@@ -8,7 +8,7 @@ Each item takes the row of a PS1 stand-in (its weapon program, hand sprite, anim
 move and icon: the PS1 has no code for the Saturn's weapons 61-63) and the Saturn's numbers from
 GAME.PRG g_EquipDefs: attack, defence, element, critical rate, MP, stun, hit type and effect,
 invincibility. The Saturn's icons of these four items in ITEM.CHR are its "未" placeholder (an
-icon used many times), so the stand-in's stock icon stays. Without the disc the stand-in rows
+icon used many times), so a stock icon stays: the stand-in's, or the one in ICONS. Without the disc the stand-in rows
 stay whole (SATURN_ITEMS_FROM_DISC 0). The output is Konami's data: build dir only, never git.
 """
 import os
@@ -26,6 +26,12 @@ ITEMS = (("ASTRAL_DAGGER", 174, 20),  # Combat knife
          ("KUSAI_MESHI", 70, 69),  # Turkey
          ("WOODLAND_SHIELD", 173, 5),  # Leather shield
          ("DOUBLE_BLADE_AXE", 175, 98))  # Claymore
+
+# a stock icon in place of the stand-in's: the knife icons (Combat knife 20, Basilard 18) have
+# their picture in rows 9-14 of the 16x16 cell, and in the 2-column list (rows 12 px apart) the
+# next row's icon covers most of it: the row looks empty. The Short sword's icon (19) is a short
+# blade over the whole cell.
+ICONS = {"ASTRAL_DAGGER": {"icon": 19, "icon_palette": 19}}
 
 FIELDS = ("attack", "defense", "element", "item_category", "weapon_id", "palette", "unknown_11",
           "player_anim", "unknown_13", "unknown_14", "lock_duration", "chain_limit", "unknown_17",
@@ -74,6 +80,7 @@ def main():
             s = saturn_row(game, sat)
             for f in FROM_SATURN:
                 row[f] = s[f]
+        row.update(ICONS.get(name, {}))
         vals = []
         for f in FIELDS:
             v = row[f]
