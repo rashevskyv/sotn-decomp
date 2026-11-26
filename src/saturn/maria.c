@@ -563,7 +563,61 @@ void func_060A8AE8(void) {
         break;
     }
 }
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A8C14, func_060A8C14);
+extern AnimationFrame g_MariaAnim_060C3704[];
+extern AnimationFrame g_MariaAnim_060C3720[];
+void func_060A9194(s32 kind, s32 velocityX);
+
+// Update the blade dash and transition into the jump or landing state.
+void func_060A8C14(void) {
+    u32 oppositeDirection;
+    s32 wall;
+
+    if (!(g_Player.padPressed & 0x0200) && (g_Player.unk44 & 0x80)) {
+        PLAYER.step = MARIA_PL_S_JUMP;
+        RicSetAnimation(g_MariaAnim_060C3704);
+        MariaSetSpeedX(FIX(-1.875));
+        PLAYER.velocityY = g_Player.unk72 ? 0 : FIX(-4.5);
+        g_Player.unk44 = (g_Player.unk44 | 0xA) & ~4;
+        PLAYER.step_s = 2;
+        return;
+    }
+
+    MariaDecelerateX(FIX(0.078125));
+    PLAYER.velocityY += FIX(0.0625);
+    if (g_Player.vram_flag & TOUCHING_GROUND) {
+        g_CurrentEntity->velocityX /= 2;
+        RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_SKID_SMOKE, 0);
+        PLAYER.facingLeft = (PLAYER.facingLeft + 1) & 1;
+        func_060A9194(3, PLAYER.velocityX);
+        PlaySfx(0x64B);
+        return;
+    }
+
+    if (PLAYER.velocityX < 0) {
+        oppositeDirection = PAD_RIGHT;
+        wall = TOUCHING_L_WALL;
+    } else if (PLAYER.velocityX > 0) {
+        oppositeDirection = PAD_LEFT;
+        wall = TOUCHING_R_WALL;
+    } else {
+        return;
+    }
+
+    if (g_Player.vram_flag & wall) {
+        PLAYER.velocityX = 0;
+    }
+    if (g_Player.padPressed & oppositeDirection) {
+        MariaDecelerateX(FIX(0.15625));
+    }
+    if (PLAYER.velocityX > -FIX(3) && PLAYER.velocityX < FIX(3)) {
+        PLAYER.facingLeft = (PLAYER.facingLeft + 1) & 1;
+        PLAYER.velocityX >>= 1;
+        RicSetAnimation(g_MariaAnim_060C3720);
+        g_Player.unk44 = 0xA;
+        PLAYER.step_s = 2;
+        PLAYER.step = MARIA_PL_S_JUMP;
+    }
+}
 void func_060A8E34(void) {
     MariaDecelerateX(FIX(0.140625));
 
