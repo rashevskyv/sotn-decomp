@@ -1799,7 +1799,64 @@ void func_060AB6C4(void) {
         }
     }
 }
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60ABAA4, func_060ABAA4);
+// Resolve right-wall contact from the right-facing sensor bank.
+void func_060ABAA4(void) {
+    Collider probe;
+    s32 i, x, y;
+    u32 effects, top, bottom;
+    const u32 slopeMask = EFFECT_UNK_8000 | EFFECT_UNK_4000 | EFFECT_UNK_0800;
+    const u32 edgeMask = EFFECT_UNK_8000 | EFFECT_UNK_0800 | EFFECT_SIDE;
+
+    if (g_unkGraphicsStruct.unk20) {
+        return;
+    }
+
+    effects = g_Player.unk04 & (slopeMask | EFFECT_UNK_0400 | EFFECT_BLOCK);
+    if (effects == (EFFECT_UNK_8000 | EFFECT_BLOCK) ||
+        effects == (EFFECT_UNK_0800 | EFFECT_BLOCK) ||
+        effects == (EFFECT_UNK_8000 | EFFECT_UNK_0800 | EFFECT_BLOCK)) {
+        g_Player.vram_flag |= TOUCHING_R_WALL;
+        return;
+    }
+
+    for (i = 0; i < NUM_VERTICAL_SENSORS; i++) {
+        Collider* wall = &g_Player.colWall[i];
+        effects = wall->effects & (slopeMask | EFFECT_BLOCK);
+        switch (effects) {
+        case EFFECT_UNK_8000 | EFFECT_UNK_4000 | EFFECT_SOLID:
+        case EFFECT_UNK_8000 | EFFECT_UNK_4000 | EFFECT_BLOCK:
+        case EFFECT_UNK_4000 | EFFECT_UNK_0800 | EFFECT_SOLID:
+        case EFFECT_UNK_4000 | EFFECT_UNK_0800 | EFFECT_BLOCK:
+        case EFFECT_UNK_8000 | EFFECT_BLOCK:
+        case EFFECT_UNK_0800 | EFFECT_BLOCK:
+        case EFFECT_BLOCK:
+            x = PLAYER.posX.val + g_RicSensorsWall[i].x + wall->unk4 - FIX(1);
+            y = PLAYER.posY.val + g_RicSensorsWall[i].y;
+            CheckCollision(x, y, &probe, 0);
+            if (!(probe.effects & EFFECT_SOLID)) {
+                g_Player.vram_flag |= TOUCHING_R_WALL;
+                PLAYER.posX.val += wall->unk4;
+                return;
+            }
+            break;
+        }
+
+        if (g_Player.vram_flag & TOUCHING_GROUND) {
+            continue;
+        }
+        effects &= slopeMask;
+        top = g_Player.colWall[0].effects;
+        bottom = g_Player.colWall[NUM_VERTICAL_SENSORS - 1].effects;
+        if ((effects == EFFECT_UNK_8000 && i != 0 &&
+             ((top & EFFECT_UNK_0800) || !(top & edgeMask))) ||
+            (effects == EFFECT_UNK_0800 && i != NUM_VERTICAL_SENSORS - 1 &&
+             ((bottom & EFFECT_UNK_8000) || !(bottom & edgeMask)))) {
+            g_Player.vram_flag |= TOUCHING_R_WALL;
+            PLAYER.posX.val += wall->unk4;
+            return;
+        }
+    }
+}
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60ABC54, func_060ABC54);
 
 #define E_NONE 0
