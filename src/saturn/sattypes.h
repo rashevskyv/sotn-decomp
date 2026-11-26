@@ -119,7 +119,8 @@ typedef enum {
 typedef union {
     s32 val;
     struct {
-#ifdef SATZ
+#if defined(SATZ) || defined(_WIN32) ||                                         \
+    (defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
         s16 lo;
         s16 hi;
 #else

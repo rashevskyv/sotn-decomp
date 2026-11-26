@@ -527,7 +527,42 @@ void func_060A8A38(void) {
         }
     }
 }
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A8AE8, func_060A8AE8);
+// Hold Maria in place during a room entry or castle teleport.
+void func_060A8AE8(void) {
+    PLAYER.velocityY = 0;
+    PLAYER.velocityX = 0;
+    g_Player.padSim = 0;
+    g_Player.demo_timer = 4;
+
+    switch (PLAYER.step_s) {
+    case 0:
+    case 2:
+    case 4:
+        if (PLAYER.step_s != 0) {
+            func_060A8A38();
+        }
+        if (PLAYER.pose == 5 && PLAYER.poseTimer == 1 &&
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, FACTORY(MARIA_BP_TELEPORT, PLAYER.step_s),
+                0) == NULL) {
+            PLAYER.poseTimer = 2;
+        }
+        if (PLAYER.poseTimer < 0) {
+            MariaSetStand(0);
+        }
+        break;
+    case 1:
+    case 3:
+    case 5:
+        if (PLAYER.poseTimer < 0) {
+            MariaSetStand(0);
+        }
+        if (g_Player.warp_flag != 0) {
+            MariaSetStand(0);
+        }
+        break;
+    }
+}
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A8C14, func_060A8C14);
 void func_060A8E34(void) {
     MariaDecelerateX(FIX(0.140625));
