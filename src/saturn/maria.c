@@ -383,6 +383,7 @@ extern AnimationFrame g_MariaAnim_060C2DA8[];
 
 bool CalcPlayerDamage(DamageParam* damage);
 s32 func_8015CAAC(s32 speed);
+void func_8015FA5C(s32 arg0);
 void func_060A7F70(s32 damageEffect, u32 damageKind, s16 prevStep, s32 prevStepS);
 
 static s32 g_MariaHitStunTimer;
@@ -668,7 +669,118 @@ void func_060A75AC(
     }
 }
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A7DF4, func_060A7DF4);
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A7F70, func_060A7F70);
+extern AnimationFrame g_MariaAnim_060C2DB8[];
+extern u8 g_MariaDeathEffectBuffer[80][64];
+extern u16 g_MariaDeathEffectRowsRemaining;
+extern u16 g_MariaDeathEffectPixelCursor;
+extern struct {
+    u8 b[4];
+} D_060D2914;
+
+void func_060A7F70(
+    s32 damageEffect, u32 damageKind, s16 prevStep, s32 prevStepS) {
+    s32 i, j;
+    u16 cursor;
+    u8 mask;
+    u8 deathKind;
+
+    switch (PLAYER.step_s) {
+    case 0:
+        PLAYER.pose = PLAYER.poseTimer = 0;
+        g_Player.unk44 = g_Player.unk46 = 0;
+        PLAYER.drawFlags &= ~ENTITY_ROTATE;
+        func_060A7508();
+        func_8015CAAC(FIX(-0.9375));
+        RicSetAnimation(g_MariaAnim_060C2DB8);
+        PLAYER.velocityY = FIX(-1.625);
+        PlaySfx(0x721);
+
+        if (damageEffect & ELEMENT_FIRE) {
+            func_8015FA5C(0);
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, FACTORY(MARIA_BP_RIC_BLINK, 0x48), 0);
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, FACTORY(MARIA_BP_DEATH_BY_FIRE, 2), 0);
+            deathKind = 1;
+        } else if (damageEffect & ELEMENT_THUNDER) {
+            func_8015FA5C(2);
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, FACTORY(MARIA_BP_RIC_BLINK, 0x4C), 0);
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, FACTORY(MARIA_BP_HIT_BY_THUNDER, 1), 0);
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, FACTORY(MARIA_BP_HIT_BY_THUNDER, 2), 0);
+            deathKind = 2;
+        } else if (damageEffect & ELEMENT_ICE) {
+            func_8015FA5C(3);
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, FACTORY(MARIA_BP_RIC_BLINK, 0x4D), 0);
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, MARIA_BP_HIT_BY_ICE, 0);
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, FACTORY(MARIA_BP_HIT_BY_ICE, 1), 0);
+            deathKind = 3;
+            PLAYER.unk1C = 0x30;
+        } else {
+            func_8015FA5C(1);
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, FACTORY(MARIA_BP_RIC_BLINK, 0x4A), 0);
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, FACTORY(MARIA_BP_MULTIPLE_EMBERS, 5), 0);
+            deathKind = 0;
+        }
+
+        // The COFF data stores the death kind as a big-endian word.
+        D_060D2914.b[0] = D_060D2914.b[1] = D_060D2914.b[2] = 0;
+        D_060D2914.b[3] = deathKind;
+        PLAYER.step_s++;
+        break;
+
+    case 1:
+        if (PLAYER.pose <= 3) {
+            break;
+        }
+        PLAYER.step_s++;
+        /* fall through */
+    case 2:
+        PLAYER.velocityY += 0xB00;
+        if (PLAYER.velocityY > 0x1000) {
+            PLAYER.velocityY >>= 2;
+            PLAYER.velocityX >>= 3;
+            g_MariaDeathEffectPixelCursor = 0;
+            g_MariaDeathEffectRowsRemaining = 0x40;
+            PLAYER.step_s++;
+        }
+        break;
+
+    case 3:
+        if (g_Timer & 1) {
+            break;
+        }
+        if ((s16)g_MariaDeathEffectRowsRemaining > 16) {
+            PLAYER.velocityY += 0x233;
+        } else {
+            PLAYER.velocityX = PLAYER.velocityY = 0;
+        }
+        // Clear one nibble in each row of the tiled 4bpp sprite.
+        for (i = 0; i < 4; i++) {
+            cursor = g_MariaDeathEffectPixelCursor;
+            mask = cursor & 1 ? 0xF0 : 0x0F;
+            for (j = 0; j < 40; j++) {
+                s32 row = ((cursor & 0xFF) >> 4) + (j >> 3) * 16;
+                s32 col = ((cursor >> 1) & 7) + (j & 7) * 8;
+                g_MariaDeathEffectBuffer[row][col] &= mask;
+            }
+            g_MariaDeathEffectPixelCursor = (cursor + 0x23) & 0xFF;
+        }
+        if (--g_MariaDeathEffectRowsRemaining == 0) {
+            PLAYER.velocityY = 0;
+            PLAYER.step_s = 0x80;
+        }
+        break;
+    }
+}
+
 // Maria's RicStepStandInAir
 void func_060A8248(void) {
     s16 palettes[] = {0, 20, 21, 22};
@@ -1257,7 +1369,6 @@ extern AnimationFrame g_MariaAnim_060C31AC[];
 extern AnimationFrame g_MariaAnim_060C33D8[];
 extern AnimationFrame g_MariaAnim_060C32BC[];
 extern AnimationFrame g_MariaAnim_060C3258[];
-void func_8015FA5C(s32 arg0);
 
 // Select the spell state and spawn its effect.
 void func_060A9F84(u32 spell) {
