@@ -886,7 +886,119 @@ void func_060A6A94(void) {
         }
     }
 }
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A6B90, func_060A6B90);
+void func_060A6B90(void) {
+    s32 facing;
+
+    if (PLAYER.velocityY < FIX(-1) && (g_Player.unk44 & 0x40) &&
+        (g_Player.padPressed & PAD_CROSS)) {
+        PLAYER.velocityY = FIX(-1);
+    }
+    if ((g_Player.vram_flag & TOUCHING_CEILING) &&
+        (PLAYER.velocityY < FIX(-1))) {
+        PLAYER.velocityY = FIX(-0.25);
+        g_Player.unk44 |= 0x20;
+    }
+    if (MariaCheckInput(0x11029)) {
+        return;
+    }
+    switch (PLAYER.step_s) {
+    case 0:
+        MariaDecelerateX(0x1400);
+        facing = MariaCheckFacing();
+        if (facing) {
+            if (g_Player.vram_flag & 0x10) {
+                MariaSetSpeedX(0x2D000);
+            } else if (g_Player.unk44 & 1) {
+                MariaSetSpeedX(0x19000);
+            } else {
+                MariaSetSpeedX(0x19800);
+            }
+            g_Player.unk44 &= ~4;
+        } else {
+            g_Player.unk44 &= ~0x10;
+        }
+        if (PLAYER.velocityY >= 0 &&
+            g_CurrentEntity->anim != g_MariaAnim_060C2B38) {
+            RicSetAnimation(g_MariaAnim_060C2B38);
+        }
+        break;
+    case 1:
+        MariaDecelerateX(0x1400);
+        func_060AA8AC(1, 1);
+        if (PLAYER.step_s >= 2) {
+            facing = MariaCheckFacing();
+            if (facing) {
+                if (g_Player.vram_flag & 0x10) {
+                    MariaSetSpeedX(0x2D000);
+                } else {
+                    MariaSetSpeedX(0x19800);
+                }
+                g_Player.unk44 &= ~4;
+            } else if ((g_Player.padPressed & PAD_RIGHT) &&
+                       !PLAYER.facingLeft) {
+                MariaSetSpeedX(0x2D000);
+                g_Player.unk44 &= ~4;
+            } else if ((g_Player.padPressed & PAD_LEFT) &&
+                       PLAYER.facingLeft) {
+                MariaSetSpeedX(0x2D000);
+                g_Player.unk44 &= ~4;
+            } else {
+                g_Player.unk44 &= ~0x10;
+            }
+        }
+        break;
+    case 0x40:
+    case 0x42:
+        MariaDecelerateX(0x1400);
+        func_060AA8AC(1, 1);
+        if (PLAYER.step_s <= 2) {
+            facing = MariaCheckFacing();
+            if (facing) {
+                MariaSetSpeedX(0x2D000);
+                g_Player.unk44 &= ~4;
+            } else {
+                g_Player.unk44 &= ~0x10;
+            }
+        } else {
+            if (((g_Player.padPressed & PAD_RIGHT) && !PLAYER.facingLeft) ||
+                ((g_Player.padPressed & PAD_LEFT) && PLAYER.facingLeft)) {
+                MariaSetSpeedX(0x2D000);
+                g_Player.unk44 &= ~4;
+            } else {
+                g_Player.unk44 &= ~0x10;
+            }
+        }
+        if (PLAYER.poseTimer < 0) {
+            g_Player.unk46 = 0;
+            PLAYER.step_s = 0;
+            RicSetAnimation(g_MariaAnim_060C2B38);
+        }
+        break;
+    case 0x70:
+        if (g_Player.unk44 & 0x80) {
+            func_060A9474();
+            if (!(g_Player.padPressed & PAD_CROSS)) {
+                PLAYER.velocityY = 0xFFFB4000;
+            }
+            g_Player.unk44 |= 0x40;
+        }
+        break;
+    }
+    if ((PLAYER.step_s == 0 || PLAYER.step_s == 1) &&
+        (g_Player.unk44 & 1) && (g_Player.padPressed & PAD_DOWN) &&
+        (g_Player.padTapped & PAD_CROSS)) {
+        RicSetAnimation(g_MariaAnim_060C2F48);
+        PLAYER.step_s = 0x70;
+        RicCreateEntFactoryFromEntity(g_CurrentEntity, 0x10051, 0);
+        g_Player.unk44 &= ~0x80;
+        PLAYER.velocityY = 0x60000;
+        if (facing) {
+            MariaSetSpeedX(0x5A000);
+        }
+        PlaySfx(0x5CA);
+    }
+}
+
 void func_060A70B4(void) {
     if (MariaCheckInput(CHECK_GROUND | CHECK_FACING | 0x20 | CHECK_ATTACK |
                         CHECK_GRAVITY_FALL) == 0) {
@@ -903,7 +1015,123 @@ void func_060A70B4(void) {
         }
     }
 }
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A714C, func_060A714C);
+void func_060A714C(void) {
+    s32 i;
+    s16 xShift;
+    s32 facing;
+
+    if ((g_Player.padTapped & PAD_CROSS) && !g_Player.unk46 &&
+        (g_Player.padPressed & PAD_DOWN)) {
+        for (i = 0; i < NUM_HORIZONTAL_SENSORS; i++) {
+            if (g_Player.colFloor[i].effects & EFFECT_SOLID_FROM_ABOVE) {
+                g_Player.timers[MARIA_PL_T_7] = 8;
+                return;
+            }
+        }
+    }
+    if (MariaCheckInput(0x4100C)) {
+        return;
+    }
+    if ((g_Player.padTapped & PAD_CROSS) && !g_Player.unk46 &&
+        !g_Player.unk72) {
+        func_060A9474();
+        return;
+    }
+    if (!g_Player.unk72 && !g_Player.unk46 &&
+        (g_Player.padTapped & PAD_TRIANGLE) && func_060A9CE8()) {
+        return;
+    }
+    MariaDecelerateX(0x2800);
+    switch (PLAYER.step_s) {
+    case 0:
+        if (g_Player.unk48 != 0) {
+            g_Player.unk48--;
+        } else if (g_unkGraphicsStruct.D_80097448 > 0x18 &&
+                   !g_Player.unk48) {
+            xShift = 9;
+            if (PLAYER.facingLeft) {
+                xShift = -xShift;
+            }
+            PLAYER.posX.i.hi += xShift;
+            PLAYER.posY.i.hi += 2;
+            RicCreateEntFactoryFromEntity(g_CurrentEntity, 0x10004, 0);
+            PLAYER.posY.i.hi -= 2;
+            PLAYER.posX.i.hi -= xShift;
+            g_Player.unk48 = 0x60;
+        }
+        if (!(g_Player.padPressed & PAD_DOWN) &&
+            (!g_Player.unk72 || !(g_Player.vram_flag & TOUCHING_CEILING))) {
+            RicSetAnimation(g_MariaAnim_060C2BEC);
+            PLAYER.step_s = 2;
+            return;
+        }
+        break;
+    case 1:
+        if (!(g_Player.padPressed & PAD_DOWN) &&
+            (!g_Player.unk72 || !(g_Player.vram_flag & TOUCHING_CEILING))) {
+            if (MariaCheckFacing()) {
+                func_060A926C(0);
+                return;
+            }
+            PLAYER.anim = g_MariaAnim_060C2BEC;
+            PLAYER.step_s = 2;
+            PLAYER.pose = 0;
+            PLAYER.poseTimer = 1;
+        }
+        break;
+    case 4:
+        if (PLAYER.poseTimer != -1) {
+            return;
+        }
+        RicSetAnimation(ric_anim_crouch);
+        PLAYER.step_s = 0;
+        break;
+    case 2:
+        if (!g_Player.unk72 || !(g_Player.vram_flag & TOUCHING_CEILING)) {
+            if (MariaCheckFacing()) {
+                func_060A926C(0);
+                return;
+            }
+            if (PLAYER.poseTimer == -1) {
+                MariaSetStand(0);
+                return;
+            }
+        }
+        break;
+    case 3:
+        if (PLAYER.poseTimer < 0) {
+            RicSetAnimation(ric_anim_crouch);
+            PLAYER.step_s = 0;
+            return;
+        }
+        break;
+    case 0x40:
+        func_060AA8AC(1, 1);
+        if (PLAYER.pose < 3) {
+            MariaCheckFacing();
+            if (!(g_Player.padPressed & PAD_DOWN) && !g_Player.unk72) {
+                PLAYER.step = MARIA_PL_S_STAND;
+                PLAYER.anim = g_MariaAnim_060C2AA8;
+                return;
+            }
+        }
+        if (PLAYER.poseTimer < 0) {
+            g_Player.unk46 = 0;
+            PLAYER.step_s = 0;
+            RicSetAnimation(ric_anim_crouch);
+        }
+        break;
+    case 0x41:
+        func_060AA8AC(1, 1);
+        if (!(g_Player.padPressed & PAD_SQUARE)) {
+            g_Player.unk46 = 0;
+            PLAYER.step_s = 0;
+            RicSetAnimation(ric_anim_crouch);
+        }
+        break;
+    }
+}
+
 void func_060A7508(void) {
     Entity* entity;
     s16 attackerOffX;
@@ -2203,8 +2431,276 @@ s32 func_060AAA2C(void) {
 
     return ret;
 }
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60AAA68, MariaCheckInput);
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60AB088, func_060AB088);
+int MariaCheckInput(s32 checks) {
+    s32 velYChange;
+    u32 effects;
+
+    if ((checks & CHECK_FACING) && g_Player.unk46 == 0) {
+        MariaCheckFacing();
+    }
+    velYChange = 0;
+    if (checks & CHECK_GRAVITY_FALL) {
+        velYChange = 0x3400;
+    }
+    if (checks & CHECK_GRAVITY_JUMP) {
+        if (PLAYER.velocityY < 0x6000 && PLAYER.velocityY > 0xFFFFE000 &&
+            !(g_Player.unk44 & 0x20) && (g_Player.padPressed & PAD_CROSS)) {
+            velYChange = 0xA66;
+        } else {
+            velYChange = 0x3400;
+        }
+    }
+    if (checks & CHECK_GRAVITY_HIT) {
+        if (PLAYER.velocityY < 0x6000 && PLAYER.velocityY > 0xFFFFE000) {
+            velYChange = 0x1A00;
+        } else {
+            velYChange = 0x3400;
+        }
+    }
+    if (g_unkGraphicsStruct.D_80097448 > 0x28) {
+        velYChange /= 4;
+    }
+    PLAYER.velocityY += velYChange;
+    if (PLAYER.velocityY > 0x70000) {
+        PLAYER.velocityY = 0x70000;
+    }
+    if ((checks & CHECK_80) && (g_Player.vram_flag & TOUCHING_CEILING) &&
+        (PLAYER.velocityY < FIX(-1))) {
+        PLAYER.velocityY = FIX(-1);
+    }
+    if (PLAYER.velocityY >= 0) {
+        if ((checks & CHECK_GROUND) && (g_Player.vram_flag & TOUCHING_GROUND)) {
+            switch (g_Player.unk46) {
+            case 0:
+            default:
+                if (g_Player.unk44 & 8) {
+                    func_060A9194(3, PLAYER.velocityX);
+                    PlaySfx(SFX_STOMP_SOFT_A);
+                    RicCreateEntFactoryFromEntity(g_CurrentEntity, 0, 0);
+                    return true;
+                }
+                if (PLAYER.velocityY > 0x6E000) {
+                    func_060A9194(1, 0);
+                    PlaySfx(SFX_STOMP_SOFT_A);
+                    RicCreateEntFactoryFromEntity(g_CurrentEntity, 0, 0);
+                } else if (g_Player.padPressed & (PAD_LEFT | PAD_RIGHT)) {
+                    if ((g_Player.unk44 & 0x10) && !g_Player.runDisable) {
+                        func_060A9304();
+                    } else {
+                        func_060A926C(0);
+                    }
+                } else {
+                    func_060A926C(0);
+                }
+                return true;
+            case 1:
+                if (PLAYER.velocityY > 0x6E000) {
+                    func_060A9194(1, 0);
+                    PlaySfx(0x647);
+                    RicCreateEntFactoryFromEntity(g_CurrentEntity, 0, 0);
+                } else {
+                    PLAYER.step = MARIA_PL_S_STAND;
+                    PLAYER.anim = g_MariaAnim_060C30EC;
+                    if (!(g_Player.unk44 & 8)) {
+                        PLAYER.velocityX = 0;
+                    } else {
+                        RicCreateEntFactoryFromEntity(g_CurrentEntity, 0, 0);
+                        PlaySfx(0x647);
+                    }
+                }
+                PLAYER.velocityY = 0;
+                g_Player.unk44 = 0;
+                return true;
+            case 2:
+                func_060A9194(0, 0);
+                PlaySfx(SFX_STOMP_SOFT_A);
+                if (!(g_Player.unk44 & 8)) {
+                    PLAYER.velocityX = 0;
+                } else {
+                    RicCreateEntFactoryFromEntity(g_CurrentEntity, 0, 0);
+                    PlaySfx(SFX_STOMP_SOFT_A);
+                }
+                PLAYER.velocityY = 0;
+                g_Player.unk44 = 0;
+                return true;
+            case 3:
+                if (PLAYER.velocityY > 0x6E000 || (g_Player.unk44 & 8)) {
+                    PlaySfx(SFX_STOMP_SOFT_A);
+                    RicCreateEntFactoryFromEntity(g_CurrentEntity, 0, 0);
+                }
+                PLAYER.velocityY = 0;
+                if (!(g_Player.unk44 & 8)) {
+                    PLAYER.velocityX = 0;
+                }
+                PLAYER.step = MARIA_PL_S_STAND;
+                PLAYER.anim = g_MariaAnim_060C30EC;
+                g_Player.unk44 = 0;
+                return true;
+            }
+        } else if ((checks & CHECK_GROUND_AFTER_HIT) &&
+                   (g_Player.vram_flag & TOUCHING_GROUND)) {
+            func_060A9194(1, PLAYER.velocityX);
+            PlaySfx(SFX_STOMP_SOFT_A);
+            RicCreateEntFactoryFromEntity(g_CurrentEntity, 0, 0);
+            return true;
+        }
+    }
+    if ((checks & CHECK_FALL) && !(g_Player.vram_flag & TOUCHING_GROUND)) {
+        if (g_Player.unk46) {
+            if (g_Player.unk46 == 1) {
+                PLAYER.step_s = 0x40;
+                PLAYER.step = MARIA_PL_S_JUMP;
+                PLAYER.anim = g_MariaAnim_060C2F48;
+                return true;
+            }
+            if (g_Player.unk46 == 3) {
+                PLAYER.step_s = 0x42;
+                PLAYER.step = MARIA_PL_S_JUMP;
+                PLAYER.anim = g_MariaAnim_060C2F48;
+                return true;
+            }
+        } else {
+            RicSetFall();
+            return true;
+        }
+    }
+    if ((checks & CHECK_CRASH) && (g_Player.padTapped & PAD_TRIANGLE) &&
+        func_060A9CE8()) {
+        return true;
+    }
+    if ((checks & CHECK_SLIDE) &&
+        !(PLAYER.facingLeft == 0 &&
+          g_Player.colFloor[2].effects & EFFECT_UNK_8000) &&
+        !(PLAYER.facingLeft &&
+          g_Player.colFloor[3].effects & EFFECT_UNK_8000) &&
+        (PLAYER.posX.i.hi < 312 || PLAYER.facingLeft != 0) &&
+        (PLAYER.posX.i.hi >= 5 || !PLAYER.facingLeft) &&
+        (g_Player.padPressed & PAD_DOWN) &&
+        (g_Player.padTapped & PAD_CROSS)) {
+        func_060A9D10();
+        return true;
+    }
+    if ((checks & CHECK_JUMP) && (g_Player.padTapped & PAD_CROSS)) {
+        func_060A9474();
+        return true;
+    }
+    if ((checks & 0x20) && (g_Player.padTapped & PAD_CROSS)) {
+        func_060A9474();
+        return true;
+    }
+    if ((checks & 0x10) && (g_Player.padTapped & PAD_CROSS) &&
+        !(g_Player.unk44 & 1)) {
+        func_060A955C();
+        return true;
+    }
+    if (checks & CHECK_ATTACK) {
+        if (g_Player.padTapped & PAD_SQUARE) {
+            if (func_060A9990()) {
+                return true;
+            }
+        } else if (g_Player.padTapped & PAD_L1) {
+            if (func_060A9BC4()) {
+                return true;
+            }
+        }
+    }
+    if ((checks & CHECK_CROUCH) && (g_Player.padPressed & PAD_DOWN)) {
+        func_060A9194(2, 0);
+        return true;
+    }
+    if ((checks & CHECK_UNK) &&
+        g_CurrentEntity->anim != g_MariaAnim_060C2E04 &&
+        (g_Player.padTapped & PAD_R1)) {
+        func_060A9E40();
+        return true;
+    }
+    return false;
+}
+
+void func_060AB088(void) {
+    s32 ret;
+    s16 y;
+    s32 i;
+    s32 effects;
+    s32 x;
+    s32 checkY;
+    s16* yPtr;
+
+    ret = 0;
+    yPtr = &PLAYER.posY.i.hi;
+    y = *yPtr;
+    if (g_Player.vram_flag & 1) {
+        return;
+    }
+    if (g_Player.unk78 == 1) {
+        return;
+    }
+    if (y > 47) {
+        if (y <= 176) {
+            return;
+        }
+        *yPtr = y + 32;
+        while (1) {
+            for (i = 0; i < NUM_HORIZONTAL_SENSORS; i++) {
+                x = PLAYER.posX.val + g_RicSensorsCeiling[i].x;
+                checkY = *yPtr + g_RicSensorsCeiling[i].y;
+                CheckCollision(x, checkY, &g_Player.colCeiling[i], 0);
+                effects = g_Player.colCeiling[i].effects & 0x41;
+                if (effects == 1 ||
+                    (g_Player.colCeiling[2].effects & 0x41) == 1 ||
+                    (g_Player.colCeiling[3].effects & 0x41) == 1) {
+                    PLAYER.velocityY = 0;
+                    ret = 1;
+                    (*yPtr)++;
+                } else {
+                    break;
+                }
+            }
+            if (!ret) {
+                break;
+            }
+            if (*yPtr - 8 <= 176) {
+                break;
+            }
+        }
+        if (ret) {
+            *yPtr -= 8;
+        } else {
+            *yPtr = 2;
+        }
+        return;
+    }
+    *yPtr = y - 16;
+    while (1) {
+        for (i = 0; i < NUM_HORIZONTAL_SENSORS; i++) {
+            x = PLAYER.posX.val + g_RicSensorsFloor[i].x;
+            checkY = *yPtr + g_RicSensorsFloor[i].y;
+            CheckCollision(x, checkY, &g_Player.colFloor[i], 0);
+            effects = g_Player.colFloor[i].effects & 0x81;
+            if (effects != 1 &&
+                (g_Player.colFloor[1].effects & 0x81) != 1 &&
+                (g_Player.colFloor[2].effects & 0x81) != 1 &&
+                (g_Player.colFloor[3].effects & 0x81) != 1) {
+                break;
+            }
+            PLAYER.velocityY = 0;
+            ret = 1;
+            (*yPtr)--;
+        }
+        if (!ret) {
+            break;
+        }
+        if (*yPtr + 8 > 47) {
+            break;
+        }
+    }
+    if (ret) {
+        *yPtr += 8;
+    } else {
+        *yPtr += 16;
+    }
+}
+
 
 // func_060AB258
 void RicGetPlayerSensor(Collider* col) {
