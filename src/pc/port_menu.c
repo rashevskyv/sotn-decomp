@@ -2945,6 +2945,11 @@ static void AddEnemy(char* line, int id) {
     const u8* s = (const u8*)g_EnemyDefs[id].name;
     char tmp[32];
     int n = 0;
+    if (!s) { // an enemy with no name: the boss list crashed on it (0.8.140)
+        fprintf(stderr, "[menu] enemy %d has no name\n", id);
+        Add(line, "???");
+        return;
+    }
     if (uk) {
         AddCells(line, (const char*)s, "");
         return;
