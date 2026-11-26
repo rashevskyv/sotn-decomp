@@ -1650,8 +1650,10 @@ static void Hud_Layout(void) {
     // 2026-11-25). Stock flickers green while the sub-weapon is usable.
     // Big digits at 3/4, step 7, centred on x 16 (the flask), top y 39.
     clut = g_Status.hearts == g_Status.heartsMax ? 0x193 : 0x196;
-    Hud_Number(&p[HUD_HEART_DIGITS], g_Status.hearts, 16, 39 + HUD_DY, 0, true,
-               3, 7, clut);
+    // 3 digits touched the MP digits: 2 px left (owner, 2026-11-26)
+    Hud_Number(&p[HUD_HEART_DIGITS], g_Status.hearts,
+               g_Status.hearts > 99 ? 14 : 16, 39 + HUD_DY, 0, true, 3, 7,
+               clut);
     // the flask needs the heart cost of the sub-weapon (Heart Broach applied)
     func_800FE3C4(&subwpn, 0, false);
     Hud_Arc(p[HUD_ARC], subwpn.heartCost);
