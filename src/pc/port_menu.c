@@ -121,6 +121,7 @@ enum {
 #define CHEAT_HELP_WORD 344 // the help words of the cheats page
 #define CHEAT_PS1_ITEMS_HELP_WORD 351
 #define P_MAXLEVEL 266 // tools/lang/uk/ua_port.json
+#define P_SKELETON_LEADER 267
 #define P_MAXLEVEL_HELP 352
 // one row of the menu: its label word, English label, one line of help
 static const struct {
@@ -2942,9 +2943,16 @@ static void DrawChoose(void) {
 
 // an enemy name of g_EnemyDefs (cells, FF end; uk after Lang_Init)
 static void AddEnemy(char* line, int id) {
-    const u8* s = (const u8*)g_EnemyDefs[id].name;
+    const u8* s;
     char tmp[32];
     int n = 0;
+
+    // The Garden loads this enemy record after the boss list can open.
+    if (id == 0x194) {
+        AddW(line, P_SKELETON_LEADER, "SKELETON LEADER");
+        return;
+    }
+    s = (const u8*)g_EnemyDefs[id].name;
     if (!s) { // an enemy with no name: the boss list crashed on it (0.8.140)
         fprintf(stderr, "[menu] enemy %d has no name\n", id);
         Add(line, "???");
