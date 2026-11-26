@@ -685,6 +685,23 @@ const char* Cheat_WarpBoss(int i) {
     return NULL;
 }
 
+// MAX LEVEL. Alucard gets the exp of level 99; the game's own level up
+// (CheckAndDoLevelUp, 5D5BC.c) then raises the level one step at a time
+// with its HP, MP and hearts gains. A familiar has no gains: its level is
+// exp / 100 + 1, and 9899 is its cap (5D5BC.c).
+void Cheat_MaxLevel(void) {
+    extern s32 g_ExpNext[];
+    int i;
+    if (g_Status.exp < g_ExpNext[99]) {
+        g_Status.exp = g_ExpNext[99];
+    }
+    for (i = 0; i < NUM_FAMILIARS; i++) {
+        g_Status.statsFamiliars[i].exp = 9899;
+        g_Status.statsFamiliars[i].level = 99;
+    }
+    fprintf(stderr, "[cheat] max level\n");
+}
+
 // Mode B, APPLY NOW. The full player reload of the demo end (5087C.c,
 // D_80097C98 0x08000000): NowLoading loads the player file, the HUD art,
 // the stage and (Alucard only) the weapons and the familiar. D_8003C730 = 3

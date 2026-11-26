@@ -1150,6 +1150,8 @@ int Cheat_Character(int game);
 // APPLY NOW: reload the player as the cheat character in place. NULL when
 // it starts, else the reason why it is refused.
 const char* Cheat_ApplyCharacter(void);
+// MAX LEVEL: Alucard and every familiar to level 99 (a one-shot action)
+void Cheat_MaxLevel(void);
 #ifdef USE_PLAYER_MARIA
 // g_Status.D_80097C40 is Alucard's Muramasa counter and Maria's second
 // animal (PSP). While one of them plays a save of the other, the owner's
