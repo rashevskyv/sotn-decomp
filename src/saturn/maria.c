@@ -1678,8 +1678,175 @@ void func_060A8470(void) {
         DAT_060D2918 = 0;
     }
 }
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A8534, func_060A8534);
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A8860, func_060A8860);
+void func_060A8534(void) {
+    switch (PLAYER.step_s) {
+    case 0:
+        g_CurrentEntity->flags |= FLAG_UNK_10000;
+        g_unkGraphicsStruct.unk28 = 4;
+        MariaDecelerateX(FIX(0.15625));
+        if (PLAYER.velocityX == 0) {
+            g_Player.timers[MARIA_PL_T_INVINCIBLE_SCENE] = 4;
+            RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_MARIA, 0);
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, FACTORY(MARIA_BP_RIC_BLINK, 9), 0);
+            D_801545AC = 0;
+            PLAYER.step_s++;
+        }
+        break;
+    case 1:
+        D_801545AA += 64;
+        PLAYER.drawFlags = ENTITY_SCALEY;
+        PLAYER.scaleY = (rsin(D_801545AA) >> 0xA) + 256;
+        if (D_801545AC) {
+            if (--D_801545AC == 0) {
+                RicCreateEntFactoryFromEntity(
+                    g_CurrentEntity, MARIA_BP_MARIA_POWERS_APPLIED, 0);
+                g_DeadPrologueTimer = 0x90;
+                PLAYER.step_s++;
+            }
+        }
+        break;
+    case 2:
+        if (--g_DeadPrologueTimer == 0) {
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, MARIA_BP_REVIVAL_COLUMN, 0);
+            PLAYER.velocityY = FIX(-1);
+            PlaySfx(0x6E2);
+            g_DeadPrologueTimer = 0x30;
+            dead_prologue_timer = 0xA0;
+            PLAYER.step_s++;
+        }
+        break;
+    case 3:
+        if (--g_DeadPrologueTimer == 0) {
+            PLAYER.velocityY = 0;
+            g_DeadPrologueTimer = 0xC0;
+            RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_36, 0);
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, FACTORY(MARIA_BP_37, 2), 0);
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, FACTORY(MARIA_BP_38, 3), 0);
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, FACTORY(MARIA_BP_39, 4), 0);
+            g_Player.timers[MARIA_PL_T_INVINCIBLE_SCENE] = 0;
+            PLAYER.step_s++;
+        }
+        if (g_Status.hp < g_Status.hpMax) {
+            g_Status.hp++;
+        }
+        dead_prologue_timer--;
+        if ((dead_prologue_timer >= 0) && (dead_prologue_timer % 20 == 0)) {
+            PlaySfx(0x6E2);
+        }
+        break;
+    case 4:
+        if (--g_DeadPrologueTimer == 0) {
+            g_DeadPrologueTimer = 0x10;
+            PLAYER.step_s++;
+        }
+        if (g_Status.hp < g_Status.hpMax) {
+            g_Status.hp++;
+        }
+        dead_prologue_timer--;
+        if ((dead_prologue_timer >= 0) && (dead_prologue_timer % 20 == 0)) {
+            PlaySfx(0x6E2);
+        }
+        break;
+    case 5:
+        if (g_DeadPrologueTimer == 5) {
+            PLAYER.pose = 6;
+            PLAYER.palette = 0;
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, MARIA_BP_BLUE_SPHERE, 0);
+        }
+        if (--g_DeadPrologueTimer == 0) {
+            PlaySfx(0x62F);
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, MARIA_BP_BLUE_CIRCLE, 0);
+            PLAYER.step_s++;
+            break;
+        }
+        if (g_Status.hp < g_Status.hpMax) {
+            g_Status.hp++;
+        }
+        dead_prologue_timer--;
+        if ((dead_prologue_timer >= 0) && (dead_prologue_timer % 20 == 0)) {
+            PlaySfx(0x6E2);
+        }
+        break;
+    case 6:
+        if (PLAYER.poseTimer < 0) {
+            PLAYER.step_s++;
+        }
+        break;
+    case 7:
+        if (PLAYER.poseTimer < 0) {
+            g_CurrentEntity->flags &= ~FLAG_UNK_10000;
+            g_unkGraphicsStruct.unk28 = 0;
+            g_Player.timers[MARIA_PL_T_INVINCIBLE_SCENE] = 4;
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, FACTORY(MARIA_BP_RIC_BLINK, 9), 0);
+        }
+        break;
+    }
+}
+
+void func_060A8860(void) {
+    s32 isTouchingGround;
+
+    isTouchingGround = 0;
+    if (PLAYER.facingLeft == 0 && (g_Player.vram_flag & TOUCHING_R_WALL)) {
+        isTouchingGround = 1;
+    }
+    if (PLAYER.facingLeft && (g_Player.vram_flag & TOUCHING_L_WALL)) {
+        isTouchingGround = 1;
+    }
+    if (PLAYER.posX.i.hi >= 312 && PLAYER.facingLeft == 0) {
+        isTouchingGround = 1;
+    }
+    if (PLAYER.posX.i.hi <= 8 && PLAYER.facingLeft) {
+        isTouchingGround = 1;
+    }
+    if ((PLAYER.facingLeft == 0 &&
+         (g_Player.colFloor[2].effects & EFFECT_UNK_8000)) ||
+        (PLAYER.facingLeft &&
+         (g_Player.colFloor[3].effects & EFFECT_UNK_8000))) {
+        isTouchingGround = 1;
+    }
+    if (isTouchingGround && PLAYER.anim != g_MariaAnim_060C2E64) {
+        RicSetAnimation(g_MariaAnim_060C2E64);
+        if (PLAYER.velocityX > FIX(1)) {
+            PLAYER.velocityX = FIX(2);
+        }
+        if (PLAYER.velocityX < FIX(-1)) {
+            PLAYER.velocityX = FIX(-2);
+        }
+        RicCreateEntFactoryFromEntity(
+            g_CurrentEntity, MARIA_BP_SKID_SMOKE, 0);
+    }
+    if (PLAYER.anim != &g_MariaAnim_060C2E4C) {
+        if (MariaCheckInput(CHECK_FALL | CHECK_CRASH)) {
+            return;
+        }
+    }
+    if (PLAYER.anim != g_MariaAnim_060C2E64 && PLAYER.pose <= 3 &&
+        MariaCheckInput(CHECK_FALL | CHECK_CRASH | CHECK_FACING |
+                        CHECK_SLIDE)) {
+        return;
+    }
+    MariaDecelerateX(FIX(0.15625));
+    if (PLAYER.step_s == 0) {
+        if (PLAYER.anim == g_MariaAnim_060C2E64 && PLAYER.pose <= 3 &&
+            !(g_GameTimer & 3)) {
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, MARIA_BP_SKID_SMOKE, 0);
+        }
+        if (PLAYER.poseTimer < 0) {
+            func_060A9194(3, PLAYER.velocityX);
+        }
+    }
+}
+
 void func_060A8A38(void) {
     s32 distance;
 
@@ -2040,8 +2207,50 @@ s32 func_060A9474(void) {
     RicSetStep(4);
     g_Entities->velocityY = FIX(-4);
 }
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A955C, func_060A955C);
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A9608, func_060A9608);
+void func_060A955C(void) {
+    if (g_Player.unk44 & 1) {
+        g_Player.unk44 &= ~0x20;
+        g_Player.unk44 |= 0x100;
+    } else {
+        g_Player.unk44 |= 0x21;
+        g_Player.unk44 &= ~2;
+    }
+    RicSetAnimation(&g_MariaAnim_060C2ADC);
+    if (MariaCheckFacing()) {
+        MariaSetSpeedX(FIX(1.5625));
+    }
+    RicSetStep(MARIA_PL_S_JUMP);
+    PLAYER.step_s = 0;
+    PLAYER.velocityY = FIX(-4.75);
+    if (g_Player.unk72) {
+        PLAYER.velocityY = 0;
+    }
+}
+
+void func_060A9608(void) {
+    AnimationFrame* anim;
+    s32 velocityX;
+
+    RicSetStep(MARIA_PL_S_HIGHJUMP);
+    anim = g_MariaAnim_060C2BB8;
+    velocityX = FIX(1.5625);
+    if (MariaCheckFacing()) {
+        anim = g_MariaAnim_060C2B04;
+        velocityX = FIX(4.75);
+    }
+    MariaSetSpeedX(velocityX);
+    PLAYER.velocityY = FIX(-7.5);
+    g_Player.high_jump_timer = 0;
+    RicSetAnimation(anim);
+    func_060AA948();
+    RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_HIGH_JUMP, 0);
+    PlaySfx(0x71D);
+    g_Player.timers[MARIA_PL_T_RUN] = 4;
+    if (g_Player.unk72) {
+        PLAYER.velocityY = 0;
+    }
+}
+
 
 // func_060A96D4
 s32 MariaCheckSubwpnChainLimit(s16 subwpnId, s16 limit) {
