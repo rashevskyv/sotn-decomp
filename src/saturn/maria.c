@@ -770,7 +770,78 @@ void func_060A9F84(u32 spell) {
     }
     RicCreateEntFactoryFromEntity(g_CurrentEntity, spells[spell].blueprint, 0);
 }
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60AA0A0, func_060AA0A0);
+extern u8 g_MariaAfterimageTimers[];
+void func_0600AA18(s32 mode);
+
+// Shared with the player update and afterimage renderer.
+s16 g_MariaPreviousAnimFrame;
+u8 g_MariaAfterimageSlots[6];
+
+// Capture the player sprite and advance the afterimage ring.
+void func_060AA0A0(void) {
+    Entity* trail = &g_Entities[E_AFTERIMAGE_1];
+    ET_AfterImage* afterimage = &trail->ext.afterImage;
+    Primitive* prim;
+    u8 slot;
+    s32 i;
+
+    if (afterimage->disableFlag) {
+        return;
+    }
+
+    if (((g_Player.padTapped | (g_Player.padHeld & ~g_Player.padPressed)) &
+         ~8U) ||
+        PLAYER.velocityY > FIX(0.5)) {
+        afterimage->index = 0;
+        afterimage->timer = 0;
+    } else {
+        if (afterimage->index > 9) {
+            return;
+        }
+        if (afterimage->timer == 0) {
+            afterimage->timer = g_MariaAfterimageTimers[afterimage->index];
+        }
+        if (--afterimage->timer == 0) {
+            afterimage->index++;
+            afterimage->timer = g_MariaAfterimageTimers[afterimage->index];
+        }
+    }
+
+    if (trail->poseTimer != 0) {
+        trail->poseTimer--;
+        return;
+    }
+
+    if (trail->primIndex >= 0) {
+        prim = &g_PrimBuf[trail->primIndex];
+        for (i = 0; prim != NULL && i < trail->entityId; i++) {
+            prim = prim->next;
+        }
+        if (prim != NULL) {
+            prim->unk6 = prim->unk8 = prim->unkA = 0x80;
+            prim->x0 = PLAYER.posX.val >> 16;
+            prim->y0 = PLAYER.posY.val >> 16;
+            prim->x1 = g_MariaPreviousAnimFrame;
+            prim->y1 = 0;
+            prim->x2 = PLAYER.facingLeft;
+            prim->y2 = PLAYER.palette;
+            func_0600AA18(1);
+        }
+    }
+
+    slot = (u8)trail->entityId;
+    for (i = 0; i < LEN(g_MariaAfterimageSlots); i++) {
+        u8 age = slot + LEN(g_MariaAfterimageSlots) - i;
+        if (age > 5) {
+            age -= LEN(g_MariaAfterimageSlots);
+        }
+        g_MariaAfterimageSlots[i] = age;
+    }
+    trail->poseTimer = 2;
+    if (++trail->entityId > 5) {
+        trail->entityId = 0;
+    }
+}
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60AA260, func_060AA260);
 
 // RicSetStep
