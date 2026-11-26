@@ -255,7 +255,7 @@ void EntityActorMaria(Entity* self) {
     case 14:
         AnimateEntity(anim_step14, self);
         MoveEntity();
-        if (self->posX.i.hi > 272) {
+        if (self->posX.i.hi > WIDE_ACTOR_EXIT_RIGHT) {
             g_CutsceneFlags |= 2;
             DestroyEntity(self);
         }

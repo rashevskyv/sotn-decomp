@@ -74,7 +74,8 @@ void EntityMariaDragonAttack(Entity* self) {
         }
 
         self->ext.mariaDragon.timer++;
-        if (self->posX.i.hi < -16 || self->posX.i.hi > 272) {
+        if (self->posX.i.hi < WIDE_ACTOR_EXIT_LEFT ||
+            self->posX.i.hi > WIDE_ACTOR_EXIT_RIGHT) {
             self->step = 4;
         }
         break;
