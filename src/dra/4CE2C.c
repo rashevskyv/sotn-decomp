@@ -283,19 +283,24 @@ static void ApronPass(TilemapRenderer* r, SPRT_16* sp16, s32 bg, u16* layout,
     }
 }
 
-// A backdrop one screen wide (or high) behind a larger room. On the PS1 it
-// fills the 256x240 view and stays still; a repeat or an edge column looks
-// wrong, so stretch it over the wide view, one quad per tile.
+// A one-screen backdrop. On the PS1 it fills the 256x240 view and stays
+// still; a repeat or an edge column looks wrong in the wide view. Stretch
+// the far layer over the whole canvas, one quad per tile. A wrapped layer
+// of one screen is still a fixed sky or moon; a wrapped layer larger than
+// one screen is room art and keeps its normal repeat.
 static bool StretchBackdrop(TilemapRenderer* r, BgLayer* bg) {
-    s32 sx = WIDE_X && bg->w == 1 && g_Tilemap.hSize > 1;
-    s32 sy = WIDE_Y && bg->h == 1 && g_Tilemap.vSize > 1;
+    s32 sx = WIDE_X && bg == g_BgLayers && bg->w == 1;
+    s32 sy = WIDE_Y && bg == g_BgLayers && bg->h == 1;
     s32 vw = DISP_STAGE_W + 2 * WIDE_X, vh = DISP_STAGE_H + 2 * WIDE_Y;
     s32 tx, ty, x, y, xa, xb, ya, yb;
     u16 tile, tpage;
     u8 u, v;
     POLY_GT4* p; // a GT4 slot stays GT4: menu and map code reuse it
 
-    if ((!sx && !sy) || (r->flags & LAYER_WRAP_BG)) {
+    if (!sx && !sy) {
+        return false;
+    }
+    if ((r->flags & LAYER_WRAP_BG) && (bg->w > 1 || bg->h > 1)) {
         return false;
     }
     for (ty = 0; ty < r->roomTileHeight; ty++) {
