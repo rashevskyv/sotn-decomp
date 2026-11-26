@@ -419,20 +419,6 @@ static const struct CastleRoom* FindRoom(int stage, int room) {
     return NULL;
 }
 
-// Rooms where the PC port crashes right after a warp (the warp test of
-// step 13): DAI 7 boss music sequence missing. DAI 0 (Maria cutscene) works
-// since 0.8.130.
-static int Crashes(int stage, int room) {
-    static const u8 crash[][2] = {{STAGE_DAI, 7}};
-    int i;
-    for (i = 0; i < LEN(crash); i++) {
-        if (stage == crash[i][0] && room == crash[i][1]) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
 // mist 0: a boss door spot, the player arrives on foot (mist does not start
 // some bosses and falls through floors)
 static void StartWarp(int stage, int room, int cx, int cy, int mist) {
@@ -467,9 +453,6 @@ const char* Cheat_Warp(int stage, int room, int cx, int cy) {
     if (!why && !r) {
         why = "pick another room";
     }
-    if (!why && Crashes(stage, room)) {
-        why = "pick another room";
-    }
     if (!why && (cx < r->left || cx > r->right || cy < r->top || cy > r->bottom)) {
         why = "pick another room";
     }
@@ -483,7 +466,7 @@ const char* Cheat_Warp(int stage, int room, int cx, int cy) {
 }
 
 // The start of a stage (the port menu's list): its first room in the game's
-// room list that does not crash, at the bottom left cell. The arrival in
+// room list, at the bottom left cell. The arrival in
 // mist (or LandOutsideWalls) takes the player out of a wall. Stages whose
 // first room is no start name their room here: DAI 1 is the spike
 // corridor (DAI 11: the chapel stairs), NZ1 0 the Karasuman room and RNZ1 0
@@ -502,8 +485,7 @@ const char* Cheat_WarpStart(int stage) {
     }
     for (i = 0; i < g_CastleRoomCount; i++) {
         const struct CastleRoom* r = &g_CastleRooms[i];
-        if (r->stage == stage && !Crashes(stage, r->room) &&
-            (want < 0 || r->room == want)) {
+        if (r->stage == stage && (want < 0 || r->room == want)) {
             return Cheat_Warp(stage, r->room, r->left, r->bottom);
         }
     }
