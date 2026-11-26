@@ -6,175 +6,205 @@ English: [README_INSTALL.md](README_INSTALL.md). Огляд проєкту: [REA
 (PlayStation, США, SLUS-00067). Збірка читає образ вашого диска і створює ігрові файли на вашому комп'ютері.
 Не просіть образи дисків чи ігрові дані. Не поширюйте їх.
 
-Рядок із позначкою `[unverified]` не пройшов повну перевірку. Інші кроки використовують ті самі скрипти й команди,
-якими створено папку гри власника (збірка 0.8.113).
-
 ## 1. Що потрібно
 
 | Що | Деталі |
 |---|---|
-| Образ вашого диска | PS1 США, SLUS-00067: файл `.cue` і його `.bin` (дамп вашого власного диска; треки 1 і 2 — це нормально). Обов'язково. |
-| Додаткові диски | PSP «The Dracula X Chronicles», Європа, ULES-00841 (`.iso` або `.cso`): Марія. Sega Saturn, Японія, T-9527G (`.bin` і `.cue`): етапи Saturn. |
-| Хост для збірки | Ubuntu 24.04 або Debian. У Windows це WSL 2 (крок 2). `[unverified]` Вільне місце на диску для збірки не вимірювали. |
-| Windows | 64-бітна Windows 10 або 11, драйвер відео з OpenGL 3.3. `[unverified]` Найнижча версія Windows. |
-| Switch | Консоль з Atmosphère і hbmenu, SD-карта. `[unverified]` Найнижчі версії прошивки й Atmosphère. |
+| Обов'язковий диск | PlayStation, США, SLUS-00067. Зберігайте `.cue` та всі треки `.bin` з копії свого диска разом. |
+| Додатковий диск PSP | The Dracula X Chronicles, Європа, ULES-00841 (`.iso` або `.cso`). Додає Марію як ігрового персонажа й назви фамільярів із PSP. |
+| Додатковий диск Saturn | Akumajou Dracula X, Японія, T-9527G (`.bin` і `.cue`). Додає етапи Saturn, звуки й зображення для вибору персонажа. |
+| Система для збірки | Ubuntu 24.04, зокрема у WSL 2 на Windows. Перша збірка завантажує інструменти й залежності. |
+| Вимоги для Windows | 64-бітна Windows 10 або 11 і відеодрайвер з OpenGL 3.3. |
+| Вимоги для Switch | Консоль з Atmosphère та hbmenu, а також SD-карта. |
 
-Образи CHD, PBP, 7z, ZIP, RAR і ECM не читаються. Спершу перетворіть їх на `.bin` і `.cue`
-(для CHD: `sudo apt install mame-tools; chdman extractcd -i game.chd -o game.cue`).
+Якщо маєте CHD зі свого диска, спочатку розпакуйте його. Установіть `mame-tools` і виконайте
+`chdman extractcd -i game.chd -o game.cue`. Використайте отримані файли CUE і BIN.
+Розпакуйте архіви ZIP, 7z і RAR перед копіюванням файлів.
 
-## 2. Створення ігрових файлів (усі платформи)
+## 2. Отримання коду й додавання образів
 
-Ігрові файли (`data/`) беруться з вашого диска. Усе робить скрипт збірки.
-
-Лише для Windows, один раз, в адміністраторському PowerShell; потім перезавантажте Windows і один раз відкрийте «Ubuntu», щоб створити користувача:
+На Windows виконайте команду один раз у PowerShell від імені адміністратора.
+Перезавантажте Windows, відкрийте Ubuntu 24.04 і створіть користувача Linux.
 
 ```powershell
 wsl --install -d Ubuntu-24.04
 ```
 
-Далі в Ubuntu (WSL) або в Linux:
+Виконайте ці команди в Ubuntu. Зберігайте клон у домашній папці Linux, щоб збірка у WSL працювала швидше.
 
 ```sh
+sudo apt update
+sudo apt install git python3
 git clone -c core.autocrlf=false --recurse-submodules -b switch https://github.com/rashevskyv/sotn-decomp.git ~/sotn-native
 cd ~/sotn-native
-# покладіть образи дисків у games/ (будь-які імена файлів). Диск C: у WSL — це /mnt/c/
-cp "/mnt/c/Users/<ви>/Downloads/Castlevania SOTN (USA) (Track 1).bin" games/
-cp "/mnt/c/Users/<ви>/Downloads/Castlevania SOTN (USA).cue" games/
-# необов'язково: інші треки, образ PSP (.iso), Saturn (.bin і .cue) також у games/
-python3 build.py --install-deps
 ```
 
-- Клон має лежати у файловій системі WSL (`~/`), не на `C:` чи `D:` (там збірка набагато повільніша).
-- `--install-deps` ставить відсутні інструменти через `sudo` і потребує мережі (apt, модулі Go, крейти Rust).
-  Без нього скрипт друкує команди встановлення і зупиняється.
-- Скрипт визначає кожен диск за вмістом, а не за іменем файлу, і друкує, що знайшов.
-- Опції: `--pc-only` (без збірки Switch, devkitPro не потрібен), `--switch-only`, `--clean`.
-- Журнал: `out/build.log`. Повторний запуск пропускає виконані кроки.
+Скопіюйте в `games/` файл CUE для PS1 і **всі** треки BIN, які він зазначає. Збережіть початкові назви файлів.
+У WSL диск C: доступний у `/mnt/c/`. Наприклад, якщо копія диска PS1 лежить у `C:\Games\Disc backup`:
 
-Що створює збірка:
+```sh
+cp "/mnt/c/Games/Disc backup/"*.cue "/mnt/c/Games/Disc backup/"*.bin games/
+```
 
-| Папка | Що |
-|---|---|
-| `out/pc/` | Лінуксова збірка для ПК із папкою `data/`, `sotn-xa.cue` і `run.sh`. Запуск: `out/pc/run.sh`. У Windows `out\pc\run.bat` запускає її в WSL. |
-| `out/sd/` | Збірка для Switch: `switch/sotn-native/sotn.nro` з її `data/`. |
+Додаткові образи PSP і Saturn також можна скопіювати в `games/`.
+Збірка визначає диски за їхнім вмістом. Якщо згодом приберете додатковий образ, почніть збірку з нового клону.
+Збірка може повторно використати розпаковані файли в `disks/`.
+Якщо крок збірки завершився з помилкою, відкрийте `out/build.log` і прочитайте першу помилку.
 
-Папка `data/` в обох однакова: файли вашого диска, HD-картинки з цього репозиторію (крок 6)
-і, якщо є диск Saturn, зшиті кімнати Saturn.
-Усередині збірки файли диска створює `bin/sotn-disk extract <sotn.cue> disks/us`
-(`make bin/sotn-disk` будує інструмент; потрібен Go 1.24). `[unverified]` Для цього посібника інструмент повторно не запускали.
+Далі виконайте кроки для Windows або Switch. Для збірки Linux чи WSL виконайте
+`python3 build.py --pc-only --install-deps` і запустіть `out/pc/run.sh`.
+На Windows файл `out\pc\run.bat` запускає цю збірку у WSL.
 
 ## 3. Windows
 
 ### 3a. Збірка `sotn.exe`
 
-`build.py` робить лінуксову збірку. Рідна програма для Windows — це крос-збірка MinGW.
-Запустіть її в WSL, у тому самому клоні, після кроку 2 (потрібні `disks/us` і `assets/`, які створив `build.py`):
+Працюйте в корені клону в Ubuntu. Спочатку підготуйте файли за допомогою скрипту збірки.
+Пропустіть першу команду, якщо вже зібрали версію для Switch у цьому клоні.
 
 ```sh
+python3 build.py --pc-only --install-deps
 sudo apt install mingw-w64
-cd ~/sotn-native
+```
+
+Перша команда видобуває дані PS1 і створює потрібні файли. Вона також збирає версію Linux у `out/pc/`.
+Наступні команди використовують ці файли, щоб створити нативну програму для Windows.
+
+```sh
+export PATH="$HOME/.cargo/bin:/usr/lib/go-1.24/bin:$PATH"
+saturn=OFF
+# Установіть saturn=ON, якщо додали образ Saturn на кроці 2.
 cmake -S . -B build/win -G Ninja \
       -DCMAKE_TOOLCHAIN_FILE=tools/psyz/psyz/cmake/windows-x86_64.cmake -DCMAKE_BUILD_TYPE=Release \
       -DENABLE_ASAN=OFF -DPSYZ_RENDERER=sdl3_gl -DPSYZ_STATIC_MODULES=ON -DSOTN_PC_DATA_DIR=data \
-      -DENABLE_SATURN_STAGES=ON
+      -DENABLE_SATURN_STAGES="$saturn" -DSATURN_STAGE_AUDIO="$saturn"
 cmake --build build/win
 ```
 
-- Приберіть `-DENABLE_SATURN_STAGES=ON`, якщо диска Saturn немає.
-- Марія вмикається сама, коли ви дали образ PSP.
-- Необов'язково: `-DSOTN_ICON=<файл.ico>` для значка програми.
-- Результат: `build/win/sotn.exe` (один файл, без DLL, без вікна консолі) і `build/win/data/` (близько 670 МБ разом з HD-картинками).
+- Якщо всі потрібні файли PSP видобуто, конфігурація вмикає Марію.
+- Щоб використати власну піктограму Windows, додайте `-DSOTN_ICON=/path/to/icon.ico` до команди CMake.
+- Щоб використати власні портрети, перегляньте `SOTN_CHARSEL_ART` у розділі [Збірка для ПК](README.uk.md#4-збирання-для-пк-linux).
+- Збірка створює `build/win/sotn.exe` і `build/win/data/`.
 
-### 3b. Папка для Windows
+### 3b. Підготовка папки Windows
+
+Спочатку підготуйте папку встановлення в Linux. Windows потребує назву файлу XA без крапки в кінці.
+
+```sh
+stage=build/win/install
+mkdir -p "$stage/data"
+cp build/win/sotn.exe "$stage/"
+cp -r build/win/data/. "$stage/data/"
+if [ -d build/win/saturn_stitches/disks/us/ST ]; then
+    cp -r build/win/saturn_stitches/disks/us/ST/. "$stage/data/ST/"
+fi
+if [ -f "$stage/data/SD/XA_STR1." ]; then
+    mv "$stage/data/SD/XA_STR1." "$stage/data/SD/XA_STR1"
+fi
+```
+
+У WSL скопіюйте підготовлені файли на диск Windows.
 
 ```sh
 mkdir -p /mnt/c/Games/sotn-native
-cp build/win/sotn.exe /mnt/c/Games/sotn-native/
-cp -r build/win/data /mnt/c/Games/sotn-native/
-# лише з диском Saturn: зшиті кімнати замінюють файли в data/ST
-cp -r build/win/saturn_stitches/disks/us/ST/. /mnt/c/Games/sotn-native/data/ST/
+cp -r "$stage/." /mnt/c/Games/sotn-native/
 ```
 
-Запустіть `C:\Games\sotn-native\sotn.exe`. Файл `sotn.ini` створюється при першому запуску зі стандартними налаштуваннями.
+Якщо збираєте на Linux, скопіюйте вміст `build/win/install/` на комп'ютер із Windows.
+
+Запустіть `C:\Games\sotn-native\sotn.exe`. Під час першого запуску гра створює `sotn.ini` з типовими налаштуваннями.
 
 ```text
 C:\Games\sotn-native\
-|-- sotn.exe          програма
-|-- sotn.ini          налаштування; створює гра, пише меню порту
-|-- sotn-xa.cue       гра записує його під час першого запуску (музика диска)
-|-- data\             ігрові дані з вашого диска
-|   `-- BIN\ BOSS\ SD\ SERVANT\ ST\ VAB\ XA\ і файли диска (DRA.BIN, ...)
-|-- music\            необов'язково, покращена музика (крок 5)
-|-- voice\            необов'язково, набори голосів jp\ psp\ (крок 5)
-|-- bu00\ bu10\       збереження карти пам'яті (створює гра)
+|-- sotn.exe
+|-- data\
+|   |-- BIN\F_TITLE0.BIN
+|   `-- SD\XA_STR1
+|-- sotn.ini         створює гра
+|-- sotn-xa.cue      гра створює його за наявності XA та відсутності CUE
+|-- music\           додатково (крок 5)
+|-- voice\           додатково (крок 5)
+|-- bu00\  bu10\      збереження, які створює гра
 `-- sotn.log, sotn.prev.log, sotn.out.log
 ```
 
-Якщо гра не знаходить `data\BIN\F_TITLE0.BIN`, вона показує повідомлення «Game data not found» і зупиняється.
-Лише цей файл перевіряється при запуску. `sotn-xa.cue`, `music\` і `voice\` необов'язкові.
-Збірка вбудовує HD-пакети в програму. Вона не створює теку `data\textures\`.
-У WSL перейменуйте `data/SD/XA_STR1.` на `data/SD/XA_STR1` перед копіюванням.
-Гра записує `sotn-xa.cue` під час першого запуску.
+Скопіюйте всю папку `data/`. Під час запуску гра перевіряє наявність `data/BIN/F_TITLE0.BIN`.
+Для музики з диска збережіть `data/SD/XA_STR1`. Пакети HD вбудовані в програму.
 
 ## 4. Nintendo Switch
 
-Скопіюйте вміст `out/sd/` у корінь SD-карти (з WSL: `cp -r out/sd/. /mnt/<диск>/`, або через Провідник: `\\wsl.localhost\Ubuntu-24.04\home\<ви>\sotn-native\out\sd\`).
-Вручну результат має бути таким:
+Зберіть версію для Switch із кореня клону в Ubuntu.
+
+```sh
+python3 build.py --switch-only --install-deps
+```
+
+Скрипт установлює відсутні інструменти через `sudo`. Він використовує devkitPro з пакетами `switch-dev`,
+`switch-mesa` і `switch-libdrm_nouveau`. Він завантажує форк SDL3 від devkitPro і застосовує латку для збірки.
+Якщо є диск Saturn, скрипт також додає кімнати й звуки Saturn.
+Команди CMake для ручної збірки й параметр `SOTN_NRO_ICON` наведені в розділі
+[Збірка для Nintendo Switch](README.uk.md#5-збирання-для-nintendo-switch).
+
+Скопіюйте **вміст** `out/sd/` у корінь SD-карти.
+У Провіднику Windows відкрийте `\\wsl.localhost\Ubuntu-24.04\home\<ви>\sotn-native\out\sd\`. Скопіюйте папку `switch` на SD-карту.
+Збережіть назву `sotn.nro`.
 
 ```text
 /switch/sotn-native/
-|-- sotn.nro          програма. Ім'я файла має бути саме sotn.nro
-|-- data/             ігрові дані з вашого диска, з data/textures/{en,uk,common}/
-|-- music/            необов'язково (крок 5)
-|-- voice/            необов'язково (крок 5)
-|-- sotn.ini          гра створює його при першому запуску
-|-- sotn-xa.cue       гра переписує його під час запуску, якщо є назва XA
-|-- bu00/ bu10/       збереження карти пам'яті
+|-- sotn.nro
+|-- data/            повна папка з даними ваших дисків
+|-- sotn-xa.cue      гра перезаписує його за наявності файлу XA
+|-- sotn.ini         створює гра
+|-- music/           додатково (крок 5)
+|-- voice/           додатково (крок 5)
+|-- bu00/  bu10/     збереження, які створює гра
 `-- sotn.log, sotn.prev.log, sotn.out.log
 ```
 
-Гра переписує `sotn-xa.cue` під час запуску, якщо існує одна з двох назв XA.
-Файл cue має бути доступним для запису.
+Залиште папку встановлення доступною для запису. Гра може використати `data/SD/XA_STR1` або `data/SD/XA_STR1.`.
+Пакети HD вбудовані в NRO. Копіюйте результат своєї збірки, щоб зберегти файли кімнат Saturn, якщо ви їх увімкнули.
+Папка для SD-карти займає близько 684 МБ із файлами PSP і Saturn, без додаткової музики й голосів.
 
-1. Вставте SD-карту в консоль. Запустіть Atmosphère.
-2. Відкрийте hbmenu і запустіть «Castlevania: SOTN». `[unverified]` Запускайте hbmenu через ігровий тайтл (повна пам'ять). Режим аплету альбому не тестували.
-3. EXIT GAME у меню порту повертає в hbmenu.
+1. Вставте SD-карту в консоль і запустіть Atmosphère.
+2. Відкрийте hbmenu через гру для доступу до повної пам'яті. Потім запустіть **Castlevania: SOTN**.
+3. У меню порту виберіть **EXIT GAME** і підтвердьте вихід, щоб повернутися до hbmenu.
 
-Порт використовує власну папку і не чіпає `/switch/sotn/`. Не копіюйте `sotn.ini` з іншої інсталяції.
-Якщо гра одразу повертається в hbmenu, прочитайте `/switch/sotn-native/sotn.log` і знайдіть рядок `[boot] data dir`.
-`[unverified]` Скільки вільного місця потрібно на SD. `data/` займає близько 670 МБ (збірка для Windows з етапами Saturn).
+Використовуйте файл налаштувань цього встановлення. Якщо гра одразу повертається до hbmenu,
+відкрийте `/switch/sotn-native/sotn.log` і знайдіть рядок `[boot] data dir`.
 
 ## 5. Необов'язково: музика і голос
 
-**Музика (`music/`).** Музика диска працює завжди. «Покращена» музика замінює її вашими файлами.
+**Музика (`music/`).** Покращена музика використовує ваші файли. Для відсутніх треків гра відтворює музику XA з диска.
 У папці лежать `<id треку>.mp3` або `.flac` (44100 Гц) і необов'язковий `loops.txt`.
-Інструмент `tools/music/ost_map.py` створює папку з офіційного альбому саундтреку (KICA-7760), який у вас є:
+Використайте пронумеровані файли зі своєї копії офіційного саундтреку (KICA-7760). Інструмент створить `out/music/`.
 
 ```sh
-python3 -I tools/music/ost_map.py copy <папка з 34 файлами "NN Title.mp3"> <вихід>/music
+python3 -I tools/music/ost_map.py copy "/path/to/your/soundtrack" "out/music"
 ```
 
-Скопіюйте цю папку `music` поруч із `sotn.exe` (або в `/switch/sotn-native/`), потім у меню порту оберіть MUSIC = ENHANCED.
+Скопіюйте `out/music/` поруч із `sotn.exe` (або в `/switch/sotn-native/`), потім у меню порту оберіть MUSIC = ENHANCED.
 Аудіо в репозиторії немає.
 
 **Голос (`voice/jp/`, `voice/psp/`).** Це кліпи `<ID>.pcm` (сирі знакові 16 біт, моно, 37800 Гц) для наборів голосів
 японського і PSP англійського. `build.py` робить їх з вашого образу PSP через `tools/voicepack/extract_voice.py`, але потрібні
 файли `manifest_voice_jp.json` і `manifest_voice_pspen.json` у `games/`. У репозиторії їх немає.
-`[unverified]` Без них набори jp і psp відтворюють англійський голос PS1. Гра працює.
-Коли папка `out/pc/voice/` існує, скопіюйте її поруч із програмою.
+Щоб видобути голоси, використайте нестиснений образ ISO для PSP й установіть `ffmpeg`. За відсутності кліпу гра відтворює англійський голос PS1.
+Для Windows скопіюйте створену папку `voice/` поруч із `sotn.exe`. Шукайте її в `out/pc/` або `out/sd/switch/sotn-native/`.
+Збірка Switch додає цю папку, якщо кліпи доступні.
 
 ## 6. HD-пакети текстур і мова
 
 HD-картинки є частиною цього репозиторію: `tools/lang/textures/{uk,en,common}` (PNG і пакований `.hdt`).
-Збірка сама копіює їх у `data/textures/<мова>/`. Нічого завантажувати не треба.
+Збірка вбудовує їх у програму для ПК та в NRO для Switch.
 
 - Картинки з `uk/` показуються з українською мовою, з `en/` — з англійською. Картинки з `common/` — з обома.
-- Вимкнути: `hd_textures = 0` у `sotn.ini` (або меню порту, DISPLAY, HD TEXTURES).
-- Без папки гра працює з вбудованими картинками. Подробиці: [docs/ASSET_SOURCES.md](docs/ASSET_SOURCES.md).
+- Щоб повернути оригінальні зображення, установіть `hd_textures = 0` у `sotn.ini` або виберіть **DISPLAY → HD TEXTURES** у меню порту. Перезапустіть гру.
+- Джерела пакетів описано в [docs/ASSET_SOURCES.md](docs/ASSET_SOURCES.md).
 
 Мова: меню порту (L3 + R3) > LANGUAGE, або `language = uk` (чи `en`) у `sotn.ini`. Зміна потребує перезапуску.
 Десять українських написів (вибір файла, табличка імені, HUD) потребують під час збірки файла `ps1vram_uk.bin`
-з українського мода Xbox 360 у `games/`. Без нього вони лишаються англійською.
+з українського мода Xbox 360 у `games/`. Для ручної збірки Windows додайте `-DSOTN_LANG_MEDIA=/path/to/folder` до команди CMake.
+Укажіть папку з цим файлом. Без нього написи залишаться англійською.
 
 ## 7. `sotn.ini`
 
@@ -207,17 +237,16 @@ HD-картинки є частиною цього репозиторію: `tool
 
 | Проблема | Що робити |
 |---|---|
-| Повідомлення «Game data not found: data/BIN/F_TITLE0.BIN» | Папки `data` немає або вона не там. Вона має бути поруч із програмою, з `BIN\F_TITLE0.BIN` всередині. Повторіть кроки 2 і 3b. |
+| Повідомлення «Game data not found: data/BIN/F_TITLE0.BIN» | Папки `data` немає або вона не там. Вона має бути поруч із програмою, з `BIN\F_TITLE0.BIN` всередині. Повторіть крок 3b або знову скопіюйте файли для Switch (крок 4). |
 | `build.py` пише «no PlayStation disc» | Покладіть `.bin` і `.cue` диска SLUS-00067 у `games/`. Прочитайте рядки, які скрипт друкує про кожен файл. |
-| `build.py` пише «Missing tools» | Запустіть `python3 build.py --install-deps` або надруковані команди. |
+| `build.py` пише «Missing tools» | Додайте `--install-deps` до команди збірки або виконайте команди, які вивів скрипт. |
 | `build.py` пише про «Windows line ends» | Склонуйте знову з `-c core.autocrlf=false`. |
 | Збірка дуже повільна | Клон лежить на диску Windows. Клонуйте всередині WSL (`~/`). |
-| Немає музики | Немає `data\SD\XA_STR1`. Перейменуйте назву з крапкою у WSL перед копіюванням. |
+| Немає музики з диска на Windows | Немає `data\SD\XA_STR1`. Повторіть підготовку папки у WSL. Якщо старий `sotn-xa.cue` вказує на ім’я з крапкою, видаліть цей CUE. Гра створить новий. |
 | Вікно не відкривається | Оновіть драйвер відео (OpenGL 3.3). Прочитайте `sotn.log`. |
-| Немає HD-картинок | Чи `hd_textures = 1`? Чи є `data\textures\<мова>\`? Шукайте рядки `[hd]` у `sotn.log`. |
+| Немає HD-картинок | Установіть `hd_textures = 1` і перезапустіть гру. Знайдіть рядки `[hd]` у `sotn.log`. |
 | Гра закривається на `Esc` | У вікні `Esc` закриває гру. Для повного екрана використовуйте `F11`. |
 | Мова не змінилась | Потрібен перезапуск. |
 | Switch: одразу назад у hbmenu | Немає даних у `/switch/sotn-native/data/`. Див. `sotn.log`, рядок `[boot] data dir`. |
 
 Стан: етапи Saturn і Марія як гравець — експериментальні.
-`[unverified]` Чиста інсталяція з готового пакета. Тест чистої інсталяції на Linux для перевірки даних пройдено (при запуску перевіряється лише `data/BIN/F_TITLE0.BIN`).

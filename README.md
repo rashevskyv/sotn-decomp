@@ -234,7 +234,8 @@ cmake -S . -B build/switch -G Ninja \
 cmake --build build/switch
 ```
 
-The result is `build/switch/sotn.nro`. The same optional settings as for PC apply.
+The result is `build/switch/sotn.nro`. Use both Saturn flags only if you extracted the Saturn disc.
+The PC portrait option applies here too. Add `-DSOTN_NRO_ICON=/path/to/icon.jpg` for a custom 256 × 256 JPEG icon.
 
 ### 5a. Build for Windows
 
@@ -248,11 +249,9 @@ cmake -S . -B build/win -G Ninja \
 cmake --build build/win
 ```
 
-The result is `build/win/sotn.exe`: one file, no DLLs, no console window.
-Put it in a folder with the game files in `data/` (as `out/pc/`). The log is `sotn.log` next to it.
-In WSL, rename `data/SD/XA_STR1.` to `XA_STR1` before you copy the folder.
-The game writes `sotn-xa.cue` at the first start.
-The build embeds the HD packs in the program. It makes no loose `data/textures/` folder.
+The build creates `build/win/sotn.exe` and `build/win/data/`. Use both Saturn flags only if you extracted the Saturn disc.
+The EXE includes the HD packs. Follow [Make the Windows folder](README_INSTALL.md#3b-make-the-windows-folder)
+to copy the game data, apply the Saturn room files when available and prepare the XA filename.
 
 ### 6. Install on the Switch
 

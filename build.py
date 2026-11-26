@@ -335,13 +335,13 @@ def check_tools(args, pc, switch):
 
 
 def check_clone():
-    if not os.path.isdir(os.path.join(ROOT, ".git")):
+    if not os.path.exists(os.path.join(ROOT, ".git")):
         raise Failed("this folder is not a git clone (a ZIP download has no submodules)")
     with open(os.path.join(ROOT, "sotn.sh"), "rb") as f:
         if b"\r\n" in f.read():
             raise Failed("this clone has Windows line ends. Clone it again with: "
                          "git clone -c core.autocrlf=false --recurse-submodules -b switch "
-                         "https://github.com/rashevskyv/sotn-native.git")
+                         "https://github.com/rashevskyv/sotn-decomp.git")
     run(["git", "submodule", "update", "--init", "--recursive"])
 
 

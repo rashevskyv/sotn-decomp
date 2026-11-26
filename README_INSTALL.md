@@ -6,174 +6,204 @@
 (PlayStation, USA, SLUS-00067). The build reads your disc image and makes the game files on your machine.
 Do not ask for disc images or game data. Do not share them.
 
-A line marked `[unverified]` was not run end to end. The other steps use the same scripts and commands that made the owner's Windows play folder (build 0.8.113).
-
 ## 1. What you need
 
 | Item | Detail |
 |---|---|
-| Your disc image | PS1 USA, SLUS-00067: a `.cue` file and its `.bin` files (a dump of your own disc; tracks 1 and 2 are normal). Required. |
-| Optional discs | PSP "The Dracula X Chronicles", Europe, ULES-00841 (`.iso` or `.cso`): Maria. Sega Saturn, Japan, T-9527G (`.bin` and `.cue`): Saturn stages. |
-| A Linux build host | Ubuntu 24.04 or Debian. On Windows this is WSL 2 (see step 2). `[unverified]` The free disk space for the build was not measured. |
-| Windows | 64-bit Windows 10 or 11, OpenGL 3.3 video driver. `[unverified]` the lowest Windows version. |
-| Switch | A console with Atmosphère and hbmenu, an SD card. `[unverified]` the lowest firmware and Atmosphère versions. |
+| Required disc | PlayStation USA, SLUS-00067. Keep the `.cue` and all `.bin` tracks from your disc dump together. |
+| Optional PSP disc | The Dracula X Chronicles, Europe, ULES-00841 (`.iso` or `.cso`). Adds playable Maria and PSP familiar names. |
+| Optional Saturn disc | Akumajou Dracula X, Japan, T-9527G (`.bin` and `.cue`). Adds Saturn stages, sound and character select art. |
+| Build host | Ubuntu 24.04, including WSL 2 on Windows. The first build downloads tools and dependencies. |
+| Windows target | 64-bit Windows 10 or 11 and a video driver with OpenGL 3.3. |
+| Switch target | A console with Atmosphère and hbmenu, and an SD card. |
 
-CHD, PBP, 7z, ZIP, RAR and ECM images are not read. Convert them to `.bin` and `.cue` first
-(for CHD: `sudo apt install mame-tools; chdman extractcd -i game.chd -o game.cue`).
+If you have a CHD from your disc, extract it first. Install `mame-tools`, then run
+`chdman extractcd -i game.chd -o game.cue`. Use the resulting cue and BIN files.
+Unpack ZIP, 7z and RAR archives before you copy the files.
 
-## 2. Make the game files (all platforms)
+## 2. Get the source and add your discs
 
-The game files (`data/`) come from your disc. The build script does it for you.
-
-Windows only, once, in an administrator PowerShell, then restart Windows and open "Ubuntu" once to make a user:
+On Windows, run this once in an administrator PowerShell. Restart Windows, then open Ubuntu 24.04 and create your Linux user.
 
 ```powershell
 wsl --install -d Ubuntu-24.04
 ```
 
-Then, in Ubuntu (WSL) or on Linux:
+Run the following commands in Ubuntu. Keep the clone in your Linux home directory for faster WSL builds.
 
 ```sh
+sudo apt update
+sudo apt install git python3
 git clone -c core.autocrlf=false --recurse-submodules -b switch https://github.com/rashevskyv/sotn-decomp.git ~/sotn-native
 cd ~/sotn-native
-# put your disc images into games/ (any file names). Windows drive C: is /mnt/c/
-cp "/mnt/c/Users/<you>/Downloads/Castlevania SOTN (USA) (Track 1).bin" games/
-cp "/mnt/c/Users/<you>/Downloads/Castlevania SOTN (USA).cue" games/
-# optional: more tracks, the PSP .iso, the Saturn .bin and .cue go into games/ too
-python3 build.py --install-deps
 ```
 
-- The clone must live in the WSL file system (`~/`), not on `C:` or `D:` (the build is much slower there).
-- `--install-deps` installs the missing tools with `sudo` and needs the network (apt, Go modules, Rust crates).
-  Without it the build prints the install commands and stops.
-- The script finds each disc by its content, not by its file name. It prints what it found.
-- Options: `--pc-only` (no Switch build, no devkitPro needed), `--switch-only`, `--clean`.
-- The log is `out/build.log`. A second run skips the steps that are done.
+Copy your PS1 cue and **all** the BIN tracks it names into `games/`. Keep their original filenames.
+In WSL, the Windows C: drive is at `/mnt/c/`. For example, if the PS1 backup is in `C:\Games\Disc backup`:
 
-What the build makes:
+```sh
+cp "/mnt/c/Games/Disc backup/"*.cue "/mnt/c/Games/Disc backup/"*.bin games/
+```
 
-| Folder | What |
-|---|---|
-| `out/pc/` | The Linux PC build with its `data/` folder, `sotn-xa.cue` and `run.sh`. Start it with `out/pc/run.sh`. On Windows, `out\pc\run.bat` starts it in WSL. |
-| `out/sd/` | The Switch build: `switch/sotn-native/sotn.nro` with its `data/`. |
+You can also copy the optional PSP and Saturn images into `games/`.
+The build identifies the discs by their content. Start with a fresh clone if you later remove an optional disc.
+The build can reuse extracted files in `disks/`.
+If a build step fails, open `out/build.log` and read the first error.
 
-The `data/` folder in both is the same game data: the files of your disc, the HD pictures of this repository
-(see step 6) and, with the Saturn disc, the stitched Saturn rooms.
-Inside the build the disc files are made by `bin/sotn-disk extract <sotn.cue> disks/us`
-(`make bin/sotn-disk` builds the tool; Go 1.24 is needed). `[unverified]` this tool was not run again for this guide.
+Choose the Windows or Switch steps below. For a Linux or WSL build, run
+`python3 build.py --pc-only --install-deps` and start `out/pc/run.sh`.
+On Windows, `out\pc\run.bat` starts that build in WSL.
 
 ## 3. Windows
 
 ### 3a. Build `sotn.exe`
 
-`build.py` makes the Linux build. The native Windows program is a MinGW cross build.
-Run it in WSL, in the same clone, after step 2 (it needs `disks/us` and `assets/` that `build.py` made):
+Work from the clone root in Ubuntu. First prepare the assets using the build script.
+Skip the first command if you already built the Switch version in this clone.
 
 ```sh
+python3 build.py --pc-only --install-deps
 sudo apt install mingw-w64
-cd ~/sotn-native
+```
+
+The first command extracts the PS1 data and generates the assets. It also builds the Linux version in `out/pc/`.
+The next commands use that preparation to build a native Windows program.
+
+```sh
+export PATH="$HOME/.cargo/bin:/usr/lib/go-1.24/bin:$PATH"
+saturn=OFF
+# Set saturn=ON if you added the Saturn disc in step 2.
 cmake -S . -B build/win -G Ninja \
       -DCMAKE_TOOLCHAIN_FILE=tools/psyz/psyz/cmake/windows-x86_64.cmake -DCMAKE_BUILD_TYPE=Release \
       -DENABLE_ASAN=OFF -DPSYZ_RENDERER=sdl3_gl -DPSYZ_STATIC_MODULES=ON -DSOTN_PC_DATA_DIR=data \
-      -DENABLE_SATURN_STAGES=ON
+      -DENABLE_SATURN_STAGES="$saturn" -DSATURN_STAGE_AUDIO="$saturn"
 cmake --build build/win
 ```
 
-- Leave out `-DENABLE_SATURN_STAGES=ON` if you have no Saturn disc.
-- Maria turns on by itself when you gave the PSP image.
-- Optional: `-DSOTN_ICON=<file.ico>` for the program icon.
-- Result: `build/win/sotn.exe` (one file, no DLL, no console window) and `build/win/data/` (about 670 MB with the HD pictures).
+- A complete PSP extraction enables Maria at configuration time.
+- To use your own Windows icon, add `-DSOTN_ICON=/path/to/icon.ico` to the CMake command.
+- To use your own character portraits, see [Build for PC](README.md#4-build-for-pc-linux) for `SOTN_CHARSEL_ART`.
+- The build creates `build/win/sotn.exe` and `build/win/data/`.
 
 ### 3b. Make the Windows folder
 
+Prepare the install folder in Linux first. Windows needs the XA filename without a trailing dot.
+
 ```sh
-mkdir -p /mnt/c/Games/sotn-native
-cp build/win/sotn.exe /mnt/c/Games/sotn-native/
-cp -r build/win/data /mnt/c/Games/sotn-native/
-# only with the Saturn disc: the stitched rooms replace the files in data/ST
-cp -r build/win/saturn_stitches/disks/us/ST/. /mnt/c/Games/sotn-native/data/ST/
+stage=build/win/install
+mkdir -p "$stage/data"
+cp build/win/sotn.exe "$stage/"
+cp -r build/win/data/. "$stage/data/"
+if [ -d build/win/saturn_stitches/disks/us/ST ]; then
+    cp -r build/win/saturn_stitches/disks/us/ST/. "$stage/data/ST/"
+fi
+if [ -f "$stage/data/SD/XA_STR1." ]; then
+    mv "$stage/data/SD/XA_STR1." "$stage/data/SD/XA_STR1"
+fi
 ```
 
-Start `C:\Games\sotn-native\sotn.exe`. `sotn.ini` is made at the first start with the default settings.
+In WSL, copy the staged files to Windows.
+
+```sh
+mkdir -p /mnt/c/Games/sotn-native
+cp -r "$stage/." /mnt/c/Games/sotn-native/
+```
+
+On a Linux host, copy the contents of `build/win/install/` to the Windows computer.
+
+Start `C:\Games\sotn-native\sotn.exe`. The game creates `sotn.ini` with default settings on first start.
 
 ```text
 C:\Games\sotn-native\
-|-- sotn.exe          the program
-|-- sotn.ini          settings; the game makes it, the port menu writes it
-|-- sotn-xa.cue       the game writes it at the first start (disc music)
-|-- data\             game data from your disc
-|   `-- BIN\ BOSS\ SD\ SERVANT\ ST\ VAB\ XA\ and the disc files (DRA.BIN, ...)
-|-- music\            optional, enhanced music (step 5)
-|-- voice\            optional, voice sets jp\ psp\ (step 5)
-|-- bu00\ bu10\       memory card saves (the game makes them)
+|-- sotn.exe
+|-- data\
+|   |-- BIN\F_TITLE0.BIN
+|   `-- SD\XA_STR1
+|-- sotn.ini         created by the game
+|-- sotn-xa.cue      created when the XA file exists and the cue is absent
+|-- music\           optional (step 5)
+|-- voice\           optional (step 5)
+|-- bu00\  bu10\      saves created by the game
 `-- sotn.log, sotn.prev.log, sotn.out.log
 ```
 
-If the game finds no `data\BIN\F_TITLE0.BIN` it shows the message "Game data not found" and stops.
-That file is the only one the start check needs. `sotn-xa.cue`, `music\` and `voice\` are optional.
-The build embeds the HD packs in the program. It makes no `data\textures\` folder.
-In WSL, rename `data/SD/XA_STR1.` to `data/SD/XA_STR1` before you copy the folder.
-The game writes `sotn-xa.cue` at the first start.
+Copy the entire `data/` folder. The game uses `data/BIN/F_TITLE0.BIN` to check it at startup.
+Keep `data/SD/XA_STR1` for music from the disc. The HD packs are embedded in the program.
 
 ## 4. Nintendo Switch
 
-Copy the content of `out/sd/` to the root of the SD card (from WSL: `cp -r out/sd/. /mnt/<drive>/`, or use Explorer on `\\wsl.localhost\Ubuntu-24.04\home\<you>\sotn-native\out\sd\`).
-By hand, the result must be:
+From the clone root in Ubuntu, build the Switch version.
+
+```sh
+python3 build.py --switch-only --install-deps
+```
+
+The script installs missing tools with `sudo`. It uses devkitPro with `switch-dev`, `switch-mesa`
+and `switch-libdrm_nouveau`. It downloads and patches the devkitPro SDL3 fork for the build.
+It also adds Saturn rooms and sound when the Saturn disc is available.
+See [Build for Nintendo Switch](README.md#5-build-for-nintendo-switch) for the manual CMake commands
+and the optional `SOTN_NRO_ICON` setting.
+
+Copy the **contents** of `out/sd/` to the root of the SD card.
+In Windows Explorer, open `\\wsl.localhost\Ubuntu-24.04\home\<you>\sotn-native\out\sd\`. Copy its `switch` folder to the SD card.
+Keep the filename `sotn.nro`.
 
 ```text
 /switch/sotn-native/
-|-- sotn.nro          the program. The file name must be exactly sotn.nro
-|-- data/             game data from your disc, with data/textures/{en,uk,common}/
-|-- music/            optional (step 5)
-|-- voice/            optional (step 5)
-|-- sotn.ini          the game makes it at the first start
-|-- sotn-xa.cue       the game rewrites it at start when an XA name exists
-|-- bu00/ bu10/       memory card saves
+|-- sotn.nro
+|-- data/            the full folder built from your discs
+|-- sotn-xa.cue      the game rewrites it when the XA file exists
+|-- sotn.ini         created by the game
+|-- music/           optional (step 5)
+|-- voice/           optional (step 5)
+|-- bu00/  bu10/     saves created by the game
 `-- sotn.log, sotn.prev.log, sotn.out.log
 ```
 
-The game rewrites `sotn-xa.cue` at start when one of the two XA names exists.
-The cue must be writable.
+Keep the install folder writable. The game can use `data/SD/XA_STR1` or `data/SD/XA_STR1.`.
+The NRO contains the HD packs. Copy the output from your build to keep its Saturn room files, if enabled.
+The SD folder is about 684 MB with the PSP and Saturn files, before optional music and voice.
 
-1. Put the SD card in the console. Start Atmosphère.
-2. Open hbmenu and start "Castlevania: SOTN". `[unverified]` Start hbmenu through a game title (full memory). The album applet mode was not tested.
-3. EXIT GAME in the port menu goes back to hbmenu.
+1. Put the SD card in the console and start Atmosphère.
+2. Open hbmenu through a game title for full memory, then start **Castlevania: SOTN**.
+3. Choose **EXIT GAME** in the port menu and confirm to return to hbmenu.
 
-The port uses its own folder and does not touch `/switch/sotn/`. Do not copy a `sotn.ini` from another install.
-If the game goes back to hbmenu at once, read `/switch/sotn-native/sotn.log` and find the line `[boot] data dir`.
-`[unverified]` The free SD space that the game needs. `data/` is about 670 MB (Windows build with the Saturn stages).
+Use the settings file created for this install. If the game returns to hbmenu at once, open
+`/switch/sotn-native/sotn.log` and find the line `[boot] data dir`.
 
 ## 5. Optional: music and voice
 
-**Music (`music/`).** The disc music always works. "Enhanced" music replaces it with your own files.
+**Music (`music/`).** Enhanced music uses your own files. Missing tracks use the XA music from your disc.
 The folder holds `<track id>.mp3` or `.flac` (44100 Hz) and an optional `loops.txt`.
-The tool `tools/music/ost_map.py` makes the folder from the official soundtrack album (KICA-7760) that you own:
+Use the numbered files from your copy of the official soundtrack (KICA-7760). The tool creates `out/music/`.
 
 ```sh
-python3 -I tools/music/ost_map.py copy <folder with the 34 "NN Title.mp3" files> <out>/music
+python3 -I tools/music/ost_map.py copy "/path/to/your/soundtrack" "out/music"
 ```
 
-Copy that `music` folder next to `sotn.exe` (or into `/switch/sotn-native/`), then pick MUSIC = ENHANCED in the port menu.
+Copy `out/music/` next to `sotn.exe` (or into `/switch/sotn-native/`), then pick MUSIC = ENHANCED in the port menu.
 No audio is in the repository.
 
 **Voice (`voice/jp/`, `voice/psp/`).** These are clips `<ID>.pcm` (raw signed 16-bit, mono, 37800 Hz) for the voice sets
 Japanese and PSP English. `build.py` makes them from your PSP image with `tools/voicepack/extract_voice.py`, but it needs
 the files `manifest_voice_jp.json` and `manifest_voice_pspen.json` in `games/`. They are not in the repository.
-`[unverified]` Without them the voice sets jp and psp play the PS1 English voice. The game works.
-When `out/pc/voice/` exists, copy it next to the program.
+For voice extraction, use an uncompressed PSP ISO and install `ffmpeg`. Without a clip, the game plays the PS1 English voice.
+For Windows, copy the generated `voice/` folder next to `sotn.exe`. Look in `out/pc/` or `out/sd/switch/sotn-native/`.
+The Switch build includes that folder when the clips are available.
 
 ## 6. HD texture packs and language
 
 The HD pictures are part of this repository: `tools/lang/textures/{uk,en,common}` (PNG and packed `.hdt`).
-The build copies them to `data/textures/<language>/` by itself. There is nothing to download.
+The build embeds them in the PC program and in the Switch NRO.
 
 - `uk/` pictures show with the Ukrainian language, `en/` with English. `common/` pictures show with both.
-- Switch them off with `hd_textures = 0` in `sotn.ini` (or the port menu, DISPLAY, HD TEXTURES).
-- Without the folder the game runs with the built-in pictures. Details: [docs/ASSET_SOURCES.md](docs/ASSET_SOURCES.md).
+- Switch to the original pictures with `hd_textures = 0` in `sotn.ini` or **DISPLAY → HD TEXTURES** in the port menu. Restart the game.
+- For the source of the packs, see [docs/ASSET_SOURCES.md](docs/ASSET_SOURCES.md).
 
 Language: port menu (L3 + R3) > LANGUAGE, or `language = uk` (or `en`) in `sotn.ini`. A change needs a restart.
 Ten Ukrainian labels (file select, name plate, HUD) need the file `ps1vram_uk.bin` of the Ukrainian Xbox 360 mod in `games/`
-at build time. Without it they stay English.
+at build time. For Windows CMake, set `-DSOTN_LANG_MEDIA=/path/to/folder` to the folder that contains this file.
+Without the file, these labels stay English.
 
 ## 7. `sotn.ini`
 
@@ -206,17 +236,16 @@ The first line shows the version. Send both files with a bug report. Do not send
 
 | Problem | What to do |
 |---|---|
-| Message "Game data not found: data/BIN/F_TITLE0.BIN" | The `data` folder is missing or in the wrong place. It must be next to the program, with `BIN\F_TITLE0.BIN` inside. Repeat step 2 and 3b. |
+| Message "Game data not found: data/BIN/F_TITLE0.BIN" | The `data` folder is missing or in the wrong place. It must be next to the program, with `BIN\F_TITLE0.BIN` inside. Repeat step 3b or copy the Switch output again (step 4). |
 | `build.py` says "no PlayStation disc" | Put the `.bin` and `.cue` of SLUS-00067 into `games/`. Read the lines the script prints for each file. |
-| `build.py` says "Missing tools" | Run `python3 build.py --install-deps`, or the commands it prints. |
+| `build.py` says "Missing tools" | Add `--install-deps` to the build command, or run the commands it prints. |
 | `build.py` says "Windows line ends" | Clone again with `-c core.autocrlf=false`. |
 | Build is very slow | The clone is on a Windows drive. Clone inside WSL (`~/`). |
-| No music | `data\SD\XA_STR1` is missing. Rename the dotted name in WSL before you copy. |
+| No disc music on Windows | `data\SD\XA_STR1` is missing. Repeat the staging step in WSL. If an old `sotn-xa.cue` still points to the dotted name, remove that cue so Windows can create a new one. |
 | The window does not open | Update the video driver (OpenGL 3.3). Read `sotn.log`. |
-| No HD pictures | `hd_textures = 1`? Is there `data\textures\<language>\`? Look for `[hd]` lines in `sotn.log`. |
+| No HD pictures | Set `hd_textures = 1` and restart the game. Look for `[hd]` lines in `sotn.log`. |
 | Game closes at `Esc` | `Esc` quits the game in a window. Use `F11` for fullscreen. |
 | Language did not change | It needs a restart. |
 | Switch: back to hbmenu at once | Data is missing in `/switch/sotn-native/data/`. See `sotn.log`, line `[boot] data dir`. |
 
 Known state: Saturn stages and Maria as a player are experimental.
-`[unverified]` A clean install from a ready package. The Linux clean-install test of the data check passed (only `data/BIN/F_TITLE0.BIN` is tested at start).
