@@ -1857,7 +1857,66 @@ void func_060ABAA4(void) {
         }
     }
 }
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60ABC54, func_060ABC54);
+// Resolve left-wall contact from the left-facing sensor bank.
+void func_060ABC54(void) {
+    Collider probe;
+    s32 i, x, y;
+    u32 effects, top, bottom;
+    const u32 slopeMask = EFFECT_UNK_8000 | EFFECT_UNK_4000 | EFFECT_UNK_0800;
+    const u32 edgeMask = EFFECT_UNK_8000 | EFFECT_UNK_0800 | EFFECT_SIDE;
+
+    if (g_unkGraphicsStruct.unk20) {
+        return;
+    }
+
+    effects = g_Player.unk04 & (slopeMask | EFFECT_UNK_0400 | EFFECT_BLOCK);
+    if (effects == (EFFECT_UNK_8000 | EFFECT_UNK_4000 | EFFECT_BLOCK) ||
+        effects == (EFFECT_UNK_0800 | EFFECT_UNK_0400 | EFFECT_BLOCK) ||
+        effects == (slopeMask | EFFECT_UNK_0400 | EFFECT_BLOCK)) {
+        g_Player.vram_flag |= TOUCHING_L_WALL;
+        return;
+    }
+
+    for (i = NUM_VERTICAL_SENSORS; i < NUM_VERTICAL_SENSORS * 2; i++) {
+        Collider* wall = &g_Player.colWall[i];
+        effects = wall->effects & (slopeMask | EFFECT_BLOCK);
+        switch (effects) {
+        case EFFECT_UNK_8000 | EFFECT_SOLID:
+        case EFFECT_UNK_8000 | EFFECT_BLOCK:
+        case EFFECT_UNK_0800 | EFFECT_SOLID:
+        case EFFECT_UNK_0800 | EFFECT_BLOCK:
+        case EFFECT_UNK_8000 | EFFECT_UNK_4000 | EFFECT_BLOCK:
+        case EFFECT_UNK_4000 | EFFECT_UNK_0800 | EFFECT_BLOCK:
+        case EFFECT_BLOCK:
+            x = PLAYER.posX.val + g_RicSensorsWall[i].x + wall->unkC + FIX(1);
+            y = PLAYER.posY.val + g_RicSensorsWall[i].y;
+            CheckCollision(x, y, &probe, 0);
+            if (!(probe.effects & EFFECT_SOLID)) {
+                g_Player.vram_flag |= TOUCHING_L_WALL;
+                PLAYER.posX.val += wall->unkC;
+                return;
+            }
+            break;
+        }
+
+        if (g_Player.vram_flag & TOUCHING_GROUND) {
+            continue;
+        }
+        effects &= slopeMask;
+        top = g_Player.colWall[NUM_VERTICAL_SENSORS].effects;
+        bottom = g_Player.colWall[NUM_VERTICAL_SENSORS * 2 - 1].effects;
+        if ((effects == (EFFECT_UNK_8000 | EFFECT_UNK_4000) &&
+             i != NUM_VERTICAL_SENSORS &&
+             ((top & EFFECT_UNK_0800) || !(top & edgeMask))) ||
+            (effects == (EFFECT_UNK_4000 | EFFECT_UNK_0800) &&
+             i != NUM_VERTICAL_SENSORS * 2 - 1 &&
+             ((bottom & EFFECT_UNK_8000) || !(bottom & edgeMask)))) {
+            g_Player.vram_flag |= TOUCHING_L_WALL;
+            PLAYER.posX.val += wall->unkC;
+            return;
+        }
+    }
+}
 
 #define E_NONE 0
 // func_060AB980
