@@ -1408,6 +1408,13 @@ bool func_800F27F4(s32 arg0) { return false; }
 bool func_800F27F4(s32 arg0) {
     if (arg0 == 0) {
         if (g_unkGraphicsStruct.D_800973FC != 0 || D_8006BB00 != 0) {
+#ifdef PLATFORM_PSYZ
+            static int n; // the faerie song waits: why, once a second
+            if (n++ % 60 == 0) {
+                fprintf(stderr, "[faerie] song blocked: 973FC %d BB00 %d\n",
+                        g_unkGraphicsStruct.D_800973FC, D_8006BB00);
+            }
+#endif
             return false;
         }
         if (D_8003C708.flags & (FLAG_UNK_40 | FLAG_UNK_20)) {
