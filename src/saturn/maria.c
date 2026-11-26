@@ -726,7 +726,50 @@ void func_060A9EC4(void) {
     PlaySfx(0x71F);
     PlaySfx(0x71A);
 }
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A9F84, func_060A9F84);
+extern AnimationFrame g_MariaAnim_060C3518[];
+extern AnimationFrame g_MariaAnim_060C31AC[];
+extern AnimationFrame g_MariaAnim_060C33D8[];
+extern AnimationFrame g_MariaAnim_060C32BC[];
+extern AnimationFrame g_MariaAnim_060C3258[];
+void func_8015FA5C(s32 arg0);
+
+// Select the spell state and spawn its effect.
+void func_060A9F84(u32 spell) {
+    static const struct {
+        AnimationFrame* anim;
+        u8 step;
+        u8 blueprint;
+        u16 sfx;
+    } spells[] = {
+        {g_MariaAnim_060C3518, 0x30, 0x53, 0x5CC},
+        {g_MariaAnim_060C31AC, 0x31, 0x54, 0x5D3},
+        {g_MariaAnim_060C33D8, 0x32, 0x55, 0x5D2},
+        {g_MariaAnim_060C32BC, 0x33, 0x56, 0x5D1},
+        {g_MariaAnim_060C3258, 0x34, 0x57, 0x5D0},
+        {g_MariaAnim_060C3258, 0x35, 0x17, 0},
+    };
+
+    if (spell >= LEN(spells)) {
+        spell = 0;
+    }
+    RicSetAnimation(spells[spell].anim);
+    RicSetStep(spells[spell].step);
+    func_8015FA5C(spell + 5);
+    g_CurrentEntity->velocityY = 0;
+    g_CurrentEntity->velocityX = 0;
+    if (PLAYER.step >= 0x31 && PLAYER.step <= 0x35) {
+        PlaySfx(0xF0000001);
+    }
+    if (spells[spell].sfx != 0) {
+        PlaySfx(spells[spell].sfx);
+    }
+    if (spell == 3) {
+        func_060AA8AC(1, 1);
+    } else if (spell == 5) {
+        RicCreateEntFactoryFromEntity(g_CurrentEntity, 0x66, 0);
+    }
+    RicCreateEntFactoryFromEntity(g_CurrentEntity, spells[spell].blueprint, 0);
+}
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60AA0A0, func_060AA0A0);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60AA260, func_060AA260);
 
