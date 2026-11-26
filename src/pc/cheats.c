@@ -62,6 +62,10 @@ int Cheat_Character(int game) {
     case CHEAT_CHAR_MARIA_PSP:
         return PLAYER_MARIA;
 #endif
+#ifdef USE_SATURN_MARIA
+    case CHEAT_CHAR_MARIA_SATURN:
+        return PLAYER_MARIA_SATURN;
+#endif
     }
     return game;
 }
@@ -69,6 +73,11 @@ int Cheat_Character(int game) {
 static int CharacterBuilt(int v) {
 #ifdef USE_PLAYER_MARIA
     if (v == CHEAT_CHAR_MARIA_PSP) {
+        return 1;
+    }
+#endif
+#ifdef USE_SATURN_MARIA
+    if (v == CHEAT_CHAR_MARIA_SATURN) {
         return 1;
     }
 #endif
