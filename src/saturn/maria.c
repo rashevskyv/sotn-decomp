@@ -1671,7 +1671,134 @@ void func_060AB294(void) {
         }
     }
 }
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60AB6C4, func_060AB6C4);
+// Resolve overhead contact while preserving a preceding floor correction.
+void func_060AB6C4(void) {
+    Collider col;
+    s32 i;
+    s32 x, y, xOffset, xMax, yOffset;
+    u32 effects, surface, slopeDirection, flags;
+
+    if (g_unkGraphicsStruct.unk20) {
+        return;
+    }
+
+    for (i = 1; i < NUM_HORIZONTAL_SENSORS; i++) {
+        Collider* ceiling = &g_Player.colCeiling[i];
+        if (ceiling->effects & EFFECT_SOLID_FROM_ABOVE) {
+            continue;
+        }
+        surface = ceiling->effects &
+                  (EFFECT_UNK_8000 | EFFECT_UNK_0800 | EFFECT_SOLID);
+        if (surface == EFFECT_SOLID || (surface & EFFECT_UNK_8000)) {
+            if ((PLAYER.step == MARIA_PL_S_SLIDE_KICK ||
+                 PLAYER.step == MARIA_PL_S_SLIDE) &&
+                !(ceiling->effects & EFFECT_SOLID)) {
+                continue;
+            }
+
+            x = PLAYER.posX.val + g_RicSensorsCeiling[i].x;
+            y = PLAYER.posY.val + g_RicSensorsCeiling[i].y;
+            CheckCollision(x, y + ceiling->unk10 + FIX(1), &col, 0);
+            effects = col.effects;
+            if (!(effects & EFFECT_SOLID)) {
+                if (ceiling->effects == EFFECT_SOLID && PLAYER.velocityY > 0) {
+                    continue;
+                }
+                g_Player.vram_flag |= TOUCHING_CEILING;
+                if (!(g_Player.vram_flag & TOUCHING_GROUND) &&
+                    (g_Player.unk04 & (EFFECT_SOLID_FROM_ABOVE | EFFECT_SOLID)) !=
+                        (EFFECT_SOLID_FROM_ABOVE | EFFECT_SOLID)) {
+                    PLAYER.posY.val += (ceiling->effects & EFFECT_UNK_8000)
+                                           ? ceiling->unk10
+                                           : ceiling->unk20;
+                }
+                return;
+            }
+
+            if ((effects & (EFFECT_UNK_0800 | EFFECT_BLOCK)) ==
+                    (EFFECT_UNK_0800 | EFFECT_SOLID) &&
+                i >= 2) {
+                slopeDirection = i == 2 ? 0 : EFFECT_UNK_4000;
+                if ((effects & EFFECT_UNK_4000) == slopeDirection) {
+                    g_Player.colFloor[i].effects = effects;
+                    g_Player.colFloor[i].unk8 = g_Player.colFloor[i].unk10;
+                }
+            }
+            if (effects == EFFECT_BLOCK) {
+                continue;
+            }
+            if (!(effects & EFFECT_UNK_0800) ||
+                (i < 2 && (effects & EFFECT_BLOCK) == EFFECT_SOLID)) {
+                g_Player.vram_flag |= TOUCHING_CEILING | TOUCHING_CEILING_SLOPE |
+                                      ((effects >> 4) & 0x700);
+                if (!(g_Player.vram_flag & TOUCHING_GROUND)) {
+                    PLAYER.posY.val += FIX(1) + ceiling->unk10 + col.unk20;
+                }
+                return;
+            }
+        }
+        if (surface == (EFFECT_UNK_0800 | EFFECT_SOLID) && i < 2) {
+            g_Player.vram_flag |= TOUCHING_CEILING | TOUCHING_CEILING_SLOPE |
+                                  ((ceiling->effects >> 4) & 0x700);
+            if (!(g_Player.vram_flag & TOUCHING_GROUND)) {
+                PLAYER.posY.val += ceiling->unk20;
+            }
+            return;
+        }
+    }
+
+    if (PLAYER.velocityY > 0) {
+        return;
+    }
+    x = PLAYER.posX.val + g_RicSensorsCeiling[0].x;
+    y = PLAYER.posY.val + g_RicSensorsCeiling[0].y - FIX(10);
+    CheckCollision(x, y, &col, 0);
+    if (col.effects & EFFECT_SOLID) {
+        return;
+    }
+    if (g_Player.colCeiling[2].effects & g_Player.colCeiling[3].effects &
+        EFFECT_UNK_0800) {
+        return;
+    }
+
+    for (i = 2; i < NUM_HORIZONTAL_SENSORS; i++) {
+        Collider* ceiling = &g_Player.colCeiling[i];
+        effects = ceiling->effects;
+        if (!(effects & EFFECT_UNK_0800)) {
+            continue;
+        }
+        flags = TOUCHING_CEILING | TOUCHING_CEILING_SLOPE |
+                ((effects >> 4) & 0x700);
+        if (i == 2) {
+            slopeDirection = EFFECT_UNK_4000;
+            xOffset = ceiling->unk4;
+            xMax = FIX(10) + xOffset;
+        } else {
+            slopeDirection = 0;
+            xOffset = ceiling->unkC;
+            xMax = FIX(10) - xOffset;
+        }
+        x = PLAYER.posX.val + g_RicSensorsCeiling[i].x + xOffset;
+        y = PLAYER.posY.val + g_RicSensorsCeiling[i].y;
+        if ((effects & EFFECT_UNK_4000) != slopeDirection) {
+            if (xMax <= 0 || !(effects & EFFECT_SOLID)) {
+                continue;
+            }
+            y += ceiling->unk8;
+            yOffset = ceiling->unk8;
+        } else {
+            yOffset = 0;
+        }
+        CheckCollision(x, y, &col, 0);
+        if (col.effects & EFFECT_SOLID) {
+            if (!(g_Player.vram_flag & TOUCHING_GROUND)) {
+                PLAYER.posY.val += col.unk20 + yOffset;
+            }
+            g_Player.vram_flag |= flags;
+            return;
+        }
+    }
+}
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60ABAA4, func_060ABAA4);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60ABC54, func_060ABC54);
 
