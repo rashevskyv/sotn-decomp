@@ -253,7 +253,12 @@ void EntityCutsceneDialogue(Entity* self) {
     u32 tempChar;
     bool endLoop;
     RECT rect;
+#ifdef PLATFORM_PSYZ
+    // holds PC pointers after CS_PTR: s32 cut them to 32 bits (portrait crash)
+    u_long ptr;
+#else
     s32 ptr;
+#endif
 
 #if TARGET == TARGET_PSP
     DisableAutoPowerOff();
