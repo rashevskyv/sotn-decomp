@@ -13,6 +13,63 @@ typedef enum {
 extern s32 g_PlayerX;
 extern s32 g_PlayerY;
 void CheckCollision(s32 x, s32 y, Collider* result, u16 flags);
+/* T123: Saturn Maria symbols used by the decompiled player update. */
+#define MARIA_PARTICLE_X ((s32*)0x60D2B80)
+#define MARIA_PARTICLE_Y ((s32*)0x60D2C10)
+#define MARIA_STAND_ANIM ((AnimationFrame*)0x060C28E8)
+#define MARIA_SPRITE_IMAGES ((SaturnSpriteImage*)0x060C51A8)
+#define MARIA_SPRITE_FRAMES ((AnimationFrame*)0x060C4BB0)
+#define MARIA_SPRITE_RESOURCE ((SaturnSpriteResource*)0x60C6D68)
+#define MARIA_PALETTE_WHITE ((u16*)0x60C6D72)
+#define MARIA_PALETTE_LOAD_SRC ((void*)0x060C16CC)
+#define MARIA_CLEAR_B ((void*)0x60D2CA0)
+#define MARIA_GRAPHICS_FLAG ((u32*)0x60C176C)
+#define MARIA_DEBUG_BYTE ((u8*)0x6038DCF)
+#define MARIA_PREV_POS ((s32*)0x60D2C00)
+#define MARIA_POS_DELTA ((s32*)0x60D2C98)
+#define MARIA_SUBWPN_ANIMS ((AnimationFrame**)0x60C28A0)
+#define MARIA_FRAME_PROPS ((FrameProperty*)0x60C37CC)
+
+extern ButtonComboState g_MariaComboButtons[2];
+extern s16 g_MariaPreviousAnimFrame;
+extern s16 g_DeadPrologueTimer;
+extern s16 D_801545AA;
+extern s16 D_801545AC;
+extern s32 dead_prologue_timer;
+extern s32 rcos(s32 angle);
+extern s32 rsin(s32 angle);
+extern void func_060A9194(s32 arg0, s32 arg1);
+extern void DestroyEntity(Entity* entity);
+extern s32 AllocPrimitives(s32 type, s32 count);
+extern s32 func_06008524(u32 dest, void* src, u32 cnt);
+extern void func_0600B104(SpritePart* part, s32 arg1, s32 count);
+extern void MariaSetInit(s32 step_s);
+extern s32 CalcPlayerDamage(DamageParam* damage);
+extern AnimationFrame g_MariaAnim_060C2B04[];
+extern AnimationFrame g_MariaAnim_060C2BB8[];
+extern AnimationFrame g_MariaAnim_060C2B38[];
+extern AnimationFrame g_MariaAnim_060C2AA8[];
+extern AnimationFrame g_MariaAnim_060C2BEC[];
+extern AnimationFrame g_MariaAnim_060C309C[];
+extern AnimationFrame g_MariaAnim_060C30EC[];
+extern AnimationFrame g_MariaAnim_060C2F48[];
+extern AnimationFrame g_MariaAnim_060C2F54[];
+extern s32 func_060A9CE8(void);
+extern s32 func_060A9990(void);
+extern s32 func_060A9BC4(void);
+extern void func_060A9E40(void);
+extern Primitive g_PrimBuf[];
+extern u32 g_Timer;
+extern u8 g_MariaAfterimageFadeSteps[];
+extern u8 g_MariaAfterimageFadeThresholds[];
+extern u16 D_609985A;
+
+typedef struct SprGourTbl {
+    u16 entry[4];
+} SprGourTbl;
+
+extern SprGourTbl* GetSpriteObjectGourTbl(SpriteObject* obj);
+void UpdateEntitySprite(Entity* self);
 
 // GetTeleportToOtherCastle
 static TeleportCheck func_060A5060(void) {
