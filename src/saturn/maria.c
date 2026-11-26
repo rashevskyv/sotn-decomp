@@ -2478,7 +2478,82 @@ void func_060AA0A0(void) {
         trail->entityId = 0;
     }
 }
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60AA260, func_060AA260);
+void func_060AA260(void) {
+    Entity* afterImage;
+    Entity* ghost;
+    Primitive* prim;
+    SpriteObject* sprite;
+    SprGourTbl* gour;
+    s32 i;
+    s32 fadeStep;
+    s32 fadeThreshold;
+    s32 resetAnim;
+    u32 color;
+
+    afterImage = &g_Entities[E_AFTERIMAGE_1];
+    resetAnim = afterImage->ext.afterImage.resetFlag;
+    prim = &g_PrimBuf[afterImage->primIndex];
+    fadeStep = g_MariaAfterimageFadeSteps[afterImage->ext.afterImage.index];
+    fadeThreshold =
+        g_MariaAfterimageFadeThresholds[afterImage->ext.afterImage.index];
+    if (prim == NULL) {
+        return;
+    }
+
+    for (i = 0; prim != NULL; i++, prim = prim->next) {
+        if ((u16)prim->unk6 > (u16)fadeThreshold) {
+            prim->unk6 -= fadeStep;
+        }
+        if ((u16)prim->unk6 > 111 && (u16)prim->unkA <= 239) {
+            prim->unkA += 6;
+        }
+        if ((u16)prim->unk6 > 87) {
+            prim->y1 = 0;
+        } else {
+            prim->y1 = 16;
+        }
+        if ((u16)prim->unk6 <= (u16)fadeThreshold) {
+            prim->x1 = 0;
+        }
+
+        if (((g_Timer ^ (u32)i) & 1) == 0) {
+            continue;
+        }
+
+        ghost = &g_Entities[E_AFTERIMAGE_1 + (i >> 1)];
+        ghost->posX.i.hi = prim->x0;
+        ghost->posY.i.hi = prim->y0;
+        ghost->animCurFrame = prim->x1;
+        ghost->unk1C = (u8)(prim->y1 >> 8);
+        ghost->facingLeft = prim->x3;
+        ghost->palette = prim->y3;
+        ghost->zPriority = D_609985A - 2;
+        if (resetAnim != 0) {
+            ghost->animCurFrame = 0;
+            prim->x1 = 0;
+        }
+
+        UpdateEntitySprite(ghost);
+        sprite = ghost->unk0;
+        sprite->slotAndStreamId = (sprite->slotAndStreamId & 0xFF80) |
+                                  ((g_MariaAfterimageSlots[0] + 64) & 0x7F);
+        if (prim->y1 != 0) {
+            sprite->flags |= 0x80;
+        } else {
+            sprite->flags &= ~0x80;
+        }
+        sprite->clutBase = D_609985A - (g_MariaAfterimageSlots[0] + 2);
+        sprite->slotAndStreamId |= 0x80;
+
+        gour = GetSpriteObjectGourTbl(sprite);
+        color = 0x8000 + (((u16)prim->unkA >> 3) << 10) +
+                (((u16)prim->unk6 >> 3) << 5) + ((u16)prim->unk6 >> 3);
+        gour->entry[0] = color;
+        gour->entry[1] = color;
+        gour->entry[2] = color;
+    }
+}
+
 
 // RicSetStep
 void RicSetStep(s16 step) {
