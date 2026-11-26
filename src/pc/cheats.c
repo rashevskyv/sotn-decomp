@@ -695,6 +695,12 @@ void Cheat_MaxLevel(void) {
     if (g_Status.exp < g_ExpNext[99]) {
         g_Status.exp = g_ExpNext[99];
     }
+    // Level up here, silently. If the player loop does it, it spawns the
+    // LEVEL UP effect, which drew broken textures (owner, 2026-11-26).
+    {
+        extern u32 CheckAndDoLevelUp(void);
+        CheckAndDoLevelUp();
+    }
     for (i = 0; i < NUM_FAMILIARS; i++) {
         g_Status.statsFamiliars[i].exp = 9899;
         g_Status.statsFamiliars[i].level = 99;
