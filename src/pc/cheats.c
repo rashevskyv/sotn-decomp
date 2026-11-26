@@ -420,10 +420,10 @@ static const struct CastleRoom* FindRoom(int stage, int room) {
 }
 
 // Rooms where the PC port crashes right after a warp (the warp test of
-// step 13): DAI 0 Maria cutscene (not ported to PC), DAI 7 boss music
-// sequence missing.
+// step 13): DAI 7 boss music sequence missing. DAI 0 (Maria cutscene) works
+// since 0.8.130.
 static int Crashes(int stage, int room) {
-    static const u8 crash[][2] = {{STAGE_DAI, 0}, {STAGE_DAI, 7}};
+    static const u8 crash[][2] = {{STAGE_DAI, 7}};
     int i;
     for (i = 0; i < LEN(crash); i++) {
         if (stage == crash[i][0] && room == crash[i][1]) {
