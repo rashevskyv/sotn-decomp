@@ -309,7 +309,7 @@ void Lang_Init(void) {
     g_Lang = 1;
     for (i = 0; i < n_entries; i++) {
         LangEntry* e = &entries[i];
-        if (e->table == T_MENU && e->index != NO_INDEX &&
+        if (e->table == T_MENU && e->index < LEN(g_MenuStr) &&
             Hash(g_MenuStr[e->index], 1) == e->hash) {
             g_MenuStr[e->index] = e->text;
             n_swap++;

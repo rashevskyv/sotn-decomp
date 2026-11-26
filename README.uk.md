@@ -234,7 +234,8 @@ cmake -S . -B build/switch -G Ninja \
 cmake --build build/switch
 ```
 
-Результат — `build/switch/sotn.nro`. Ті самі необов'язкові опції, що й для ПК.
+Результат збірки — `build/switch/sotn.nro`. Використовуйте обидва прапорці Saturn, якщо розпакували диск Saturn.
+Параметр портретів для ПК діє і тут. Для власної піктограми JPEG 256 × 256 додайте `-DSOTN_NRO_ICON=/path/to/icon.jpg`.
 
 ### 5a. Збирання для Windows
 
@@ -248,11 +249,9 @@ cmake -S . -B build/win -G Ninja \
 cmake --build build/win
 ```
 
-Результат — `build/win/sotn.exe`: один файл, без DLL, без вікна консолі.
-Покладіть його в теку з файлами гри в `data/` (як `out/pc/`). Журнал — `sotn.log` поруч із ним.
-У WSL перейменуйте `data/SD/XA_STR1.` на `XA_STR1` перед копіюванням.
-Гра записує `sotn-xa.cue` під час першого запуску.
-Збірка вбудовує HD-пакети в програму. Вона не створює теку `data/textures/`.
+Збірка створює `build/win/sotn.exe` і `build/win/data/`. Використовуйте обидва прапорці Saturn, якщо розпакували диск Saturn.
+Файл EXE містить пакети HD. Кроки копіювання даних, додавання кімнат Saturn і підготовки назви XA наведені в
+розділі [Підготовка папки Windows](README_INSTALL.uk.md#3b-підготовка-папки-windows).
 
 ### 6. Встановлення на Switch
 

@@ -198,7 +198,12 @@ static bool dialogue_started;
 #include "../cutscene_script_box.h"
 #include "../cutscene_actor_name.h"
 static void SetCutsceneEvents(u8* ptr) {
+#ifdef PLATFORM_PSYZ
+    // the script holds PS1 addresses (stage_dai.c registers the data)
+    g_Dialogue.eventCur = CS_PTR(ptr);
+#else
     g_Dialogue.eventCur = ptr + 0x100000;
+#endif
 #endif
     g_Dialogue.timer = 0;
     g_Dialogue.hasEvents = 1;
@@ -248,7 +253,12 @@ void EntityCutsceneDialogue(Entity* self) {
     u32 tempChar;
     bool endLoop;
     RECT rect;
+#ifdef PLATFORM_PSYZ
+    // holds PC pointers after CS_PTR: s32 cut them to 32 bits (portrait crash)
+    u_long ptr;
+#else
     s32 ptr;
+#endif
 
 #if TARGET == TARGET_PSP
     DisableAutoPowerOff();
@@ -529,6 +539,8 @@ void EntityCutsceneDialogue(Entity* self) {
                     ptr |= (u_long)*g_Dialogue.scriptCur++;
 #if TARGET == TARGET_PSP
                     ptr += (u_long)cutscene_script_ptr;
+#elif defined(PLATFORM_PSYZ)
+                    ptr = (u_long)CS_PTR(ptr);
 #else
                 ptr += 0x100000;
 #endif
@@ -544,6 +556,8 @@ void EntityCutsceneDialogue(Entity* self) {
 #if TARGET == TARGET_PSP
                     ptr += (u_long)cutscene_script_ptr;
                     g_Dialogue.scriptCur = (u8*)ptr;
+#elif defined(PLATFORM_PSYZ)
+                    g_Dialogue.scriptCur = CS_PTR(ptr);
 #else
                 g_Dialogue.scriptCur = (u8*)ptr + 0x100000;
 #endif
@@ -559,6 +573,8 @@ void EntityCutsceneDialogue(Entity* self) {
 #if TARGET == TARGET_PSP
                     ptr += (u_long)cutscene_script_ptr;
                     g_Dialogue.scriptCur = (u8*)ptr;
+#elif defined(PLATFORM_PSYZ)
+                    g_Dialogue.scriptCur = CS_PTR(ptr);
 #else
                 g_Dialogue.scriptCur = (u8*)ptr + 0x100000;
 #endif
@@ -625,6 +641,8 @@ void EntityCutsceneDialogue(Entity* self) {
                             ptr = (u_long)&D_894568C;
                             break;
                         }
+#elif defined(PLATFORM_PSYZ)
+                        ptr = (u_long)CS_PTR(ptr);
 #else
                     ptr += 0x100000;
 #endif

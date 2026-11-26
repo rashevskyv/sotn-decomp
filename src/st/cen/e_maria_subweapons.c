@@ -383,7 +383,8 @@ void EntityMariaCatCrashAttack(Entity* self) {
             self->step = 2;
         }
 
-        if (self->posX.i.hi < -16 || self->posX.i.hi > 272) {
+        if (self->posX.i.hi < WIDE_ACTOR_EXIT_LEFT ||
+            self->posX.i.hi > WIDE_ACTOR_EXIT_RIGHT) {
             self->step = 2;
         }
 

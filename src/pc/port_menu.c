@@ -120,6 +120,9 @@ enum {
 };
 #define CHEAT_HELP_WORD 344 // the help words of the cheats page
 #define CHEAT_PS1_ITEMS_HELP_WORD 351
+#define P_MAXLEVEL 266 // tools/lang/uk/ua_port.json
+#define P_SKELETON_LEADER 267
+#define P_MAXLEVEL_HELP 352
 // one row of the menu: its label word, English label, one line of help
 static const struct {
     s16 word;
@@ -209,6 +212,7 @@ enum {
     CH_CHARACTER,
     CH_TELEPORT,
     CH_MAP, // 100% map: the key cheat_map; texts of ITEM_MAP100
+    CH_MAXLEVEL, // a one-shot action, words P_MAXLEVEL and P_MAXLEVEL_HELP
     CH_BACK,
     N_CHEATS
 };
@@ -1616,6 +1620,12 @@ static void Activate(void) {
                 page = PAGE_MAIN;
                 Close();
             }
+        } else if (sel == CH_MAXLEVEL) {
+            if (g_GameState == Game_Play) { // no game: nothing to raise
+                Cheat_MaxLevel();
+                page = PAGE_MAIN;
+                Close(); // the level up text plays in the game
+            }
         } else if (sel == CH_BACK) {
             page = PAGE_MAIN;
             sel = cat_from;
@@ -2837,14 +2847,20 @@ static void DrawCheats(void) {
     AddW(lines[CH_MAP], menu_items[ITEM_MAP100].word, "100% MAP");
     PadTo(lines[CH_MAP], col);
     AddValue(lines[CH_MAP], g_Cheat.map ? P_ON : P_OFF, g_Cheat.map ? "ON" : "OFF");
+    Clear(lines[CH_MAXLEVEL]);
+    AddW(lines[CH_MAXLEVEL], P_MAXLEVEL, "MAX LEVEL");
     Clear(lines[CH_BACK]);
     AddW(lines[CH_BACK], P_BACK, "BACK");
     if (sel == CH_MAP) {
         help_word = menu_items[ITEM_MAP100].help;
         help_en = menu_items[ITEM_MAP100].help_en;
+    } else if (sel == CH_MAXLEVEL) {
+        help_word = P_MAXLEVEL_HELP;
+        help_en = "ALUCARD AND ALL FAMILIARS TO LEVEL 99.";
     } else { // the help words and hints of the other rows keep their numbers
-        help_word = CHEAT_HELP_WORD + sel - (sel > CH_MAP);
-        help_en = hints[sel - (sel > CH_MAP)];
+        int h = sel - (sel > CH_MAP) - (sel > CH_MAXLEVEL);
+        help_word = CHEAT_HELP_WORD + h;
+        help_en = hints[h];
     }
     if (sel == CH_ITEMS && !Saturn_Installed()) {
         help_word = CHEAT_PS1_ITEMS_HELP_WORD;
@@ -2927,9 +2943,21 @@ static void DrawChoose(void) {
 
 // an enemy name of g_EnemyDefs (cells, FF end; uk after Lang_Init)
 static void AddEnemy(char* line, int id) {
-    const u8* s = (const u8*)g_EnemyDefs[id].name;
+    const u8* s;
     char tmp[32];
     int n = 0;
+
+    // The Garden loads this enemy record after the boss list can open.
+    if (id == 0x194) {
+        AddW(line, P_SKELETON_LEADER, "SKELETON LEADER");
+        return;
+    }
+    s = (const u8*)g_EnemyDefs[id].name;
+    if (!s) { // an enemy with no name: the boss list crashed on it (0.8.140)
+        fprintf(stderr, "[menu] enemy %d has no name\n", id);
+        Add(line, "???");
+        return;
+    }
     if (uk) {
         AddCells(line, (const char*)s, "");
         return;
@@ -3527,7 +3555,8 @@ static void DrawMap(void) {
 // ---- debug overlay ------------------------------------------------------------
 
 int g_OverlayOn, g_FpsOn;
-int g_SkipCdRooms = 0, g_ShowLoadingText = 1; // sotn.ini, game.h
+// show_loading_text off by default: too quick to read (owner, 2026-11-26)
+int g_SkipCdRooms = 0, g_ShowLoadingText = 0; // sotn.ini, game.h
 int g_RoomEdgeFade = 1;                       // sotn.ini, game.h
 int g_ElevatorFront = 1;                      // sotn.ini, game.h
 u32 g_ElevatorOrnTimer;                       // the elevator entity, game.h

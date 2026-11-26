@@ -207,7 +207,7 @@ void func_us_8018CA94(Entity* self) {
             g_CutsceneFlags |= 0x2000;
         }
 
-        if (self->posX.i.hi > 272) {
+        if (self->posX.i.hi > WIDE_ACTOR_EXIT_RIGHT) {
             DestroyEntity(self);
         }
 

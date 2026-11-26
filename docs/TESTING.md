@@ -74,7 +74,16 @@ All tests in this section are PLANNED.
 | `packs_no_images` | empty `games/` | Exit 1 with "no PlayStation disc". No traceback. |
 | `packs_twice` | second run | All pack steps are skipped by their stamps. |
 
-## Release checklist
+## Source release checklist
+
+1. Check that the public branch or tag contains the source revision you tested.
+2. Follow the [English install guide](../README_INSTALL.md) to build Windows and Switch in a clean checkout. Check the same commands in the [Ukrainian guide](../README_INSTALL.uk.md).
+3. Check the local install folders for the program, data and XA filenames. With Saturn enabled, check that the install includes its stitched rooms and sound.
+4. Publish the source and guides. Keep build outputs, disc images and files generated from those images local.
+
+## Local binary checklist
+
+Use these checks for internal builds and device testing.
 
 `python3 tools/test/release_check.py [--version V] [--release <dir>] sotn.exe sotn.nro` does checks 2, 3, 4, 5, 7 (the folder part) and 8.
 It prints `PASS`, `FAIL` or `SKIP` per check and the SHA-1 of each file. The exit code is 1 if a check fails.

@@ -428,20 +428,6 @@ static const struct CastleRoom* FindRoom(int stage, int room) {
     return NULL;
 }
 
-// Rooms where the PC port crashes right after a warp (the warp test of
-// step 13): DAI 0 Maria cutscene (not ported to PC), DAI 7 boss music
-// sequence missing.
-static int Crashes(int stage, int room) {
-    static const u8 crash[][2] = {{STAGE_DAI, 0}, {STAGE_DAI, 7}};
-    int i;
-    for (i = 0; i < LEN(crash); i++) {
-        if (stage == crash[i][0] && room == crash[i][1]) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
 // mist 0: a boss door spot, the player arrives on foot (mist does not start
 // some bosses and falls through floors)
 static void StartWarp(int stage, int room, int cx, int cy, int mist) {
@@ -476,9 +462,6 @@ const char* Cheat_Warp(int stage, int room, int cx, int cy) {
     if (!why && !r) {
         why = "pick another room";
     }
-    if (!why && Crashes(stage, room)) {
-        why = "pick another room";
-    }
     if (!why && (cx < r->left || cx > r->right || cy < r->top || cy > r->bottom)) {
         why = "pick another room";
     }
@@ -492,7 +475,7 @@ const char* Cheat_Warp(int stage, int room, int cx, int cy) {
 }
 
 // The start of a stage (the port menu's list): its first room in the game's
-// room list that does not crash, at the bottom left cell. The arrival in
+// room list, at the bottom left cell. The arrival in
 // mist (or LandOutsideWalls) takes the player out of a wall. Stages whose
 // first room is no start name their room here: DAI 1 is the spike
 // corridor (DAI 11: the chapel stairs), NZ1 0 the Karasuman room and RNZ1 0
@@ -511,8 +494,7 @@ const char* Cheat_WarpStart(int stage) {
     }
     for (i = 0; i < g_CastleRoomCount; i++) {
         const struct CastleRoom* r = &g_CastleRooms[i];
-        if (r->stage == stage && !Crashes(stage, r->room) &&
-            (want < 0 || r->room == want)) {
+        if (r->stage == stage && (want < 0 || r->room == want)) {
             return Cheat_Warp(stage, r->room, r->left, r->bottom);
         }
     }
@@ -710,6 +692,29 @@ const char* Cheat_WarpBoss(int i) {
     g_WarpTarget.px = b->px;
     g_WarpTarget.py = b->py;
     return NULL;
+}
+
+// MAX LEVEL. Alucard gets the exp of level 99; the game's own level up
+// (CheckAndDoLevelUp, 5D5BC.c) then raises the level one step at a time
+// with its HP, MP and hearts gains. A familiar has no gains: its level is
+// exp / 100 + 1, and 9899 is its cap (5D5BC.c).
+void Cheat_MaxLevel(void) {
+    extern s32 g_ExpNext[];
+    int i;
+    if (g_Status.exp < g_ExpNext[99]) {
+        g_Status.exp = g_ExpNext[99];
+    }
+    // Level up here, silently. If the player loop does it, it spawns the
+    // LEVEL UP effect, which drew broken textures (owner, 2026-11-26).
+    {
+        extern u32 CheckAndDoLevelUp(void);
+        CheckAndDoLevelUp();
+    }
+    for (i = 0; i < NUM_FAMILIARS; i++) {
+        g_Status.statsFamiliars[i].exp = 9899;
+        g_Status.statsFamiliars[i].level = 99;
+    }
+    fprintf(stderr, "[cheat] max level\n");
 }
 
 // Mode B, APPLY NOW. The full player reload of the demo end (5087C.c,

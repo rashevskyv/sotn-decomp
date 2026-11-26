@@ -345,14 +345,15 @@ static void Cells(int x, int y, const char* s, int shade, u32 rgb) {
 // every frame of the Alucard HUD (DrawHudSubweapon)
 void QuickItem_Draw(void) {
     static int last = -1, frame;
-    u32 id = g_QuickItem;
-    int count = id ? g_Status.equipHandCount[id] + 1 : 0;
+    u32 id;
+    int count;
     char num[6];
     int i, n, shade;
 
 #ifdef QUICK_TEST
     const char* e = getenv("SOTN_TEST_QUICK"); // id:count, play frame 300
-    if (e && ++frame == 300 && sscanf(e, "%u:%d", &id, &count) == 2) {
+    if (e && ++frame == 300 && sscanf(e, "%u:%d", &id, &count) == 2 &&
+        id < NUM_HAND_ITEMS) {
         g_QuickItem = id;
         g_Status.equipHandCount[id] = count - 1;
         g_Status.hp = 10;

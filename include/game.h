@@ -1151,6 +1151,8 @@ int Cheat_Character(int game);
 // APPLY NOW: reload the player as the cheat character in place. NULL when
 // it starts, else the reason why it is refused.
 const char* Cheat_ApplyCharacter(void);
+// MAX LEVEL: Alucard and every familiar to level 99 (a one-shot action)
+void Cheat_MaxLevel(void);
 #ifdef USE_PLAYER_MARIA
 // g_Status.D_80097C40 is Alucard's Muramasa counter and Maria's second
 // animal (PSP). While one of them plays a save of the other, the owner's
@@ -1399,6 +1401,10 @@ const char* PortWord(int i);
 #endif
 #define WIDE_COLS ((WIDE_X + 15) >> 4)
 #define WIDE_ROWS ((WIDE_Y + 15) >> 4)
+// Cutscene actors leave the PS1 frame 16 px past its edge. The wide
+// view adds WIDE_X on each side. WIDE_X is 0 outside PLATFORM_PSYZ.
+#define WIDE_ACTOR_EXIT_LEFT (-16 - WIDE_X)
+#define WIDE_ACTOR_EXIT_RIGHT (272 + WIDE_X)
 
 typedef struct {
     /* 0x00 */ u32 drawModes;

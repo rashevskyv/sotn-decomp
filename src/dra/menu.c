@@ -2320,7 +2320,13 @@ static void MenuDrawFamiliarName(s32 i, s32 x, s32 y, MenuContext* ctx) {
     char head[16];
     s32 n, k;
 
-    if (!g_Lang && i >= FAM_STATS_YOUSEI) {
+    // owner: its card is "Sprite Card, Summons Pixie", so the familiar is
+    // "Pixie", not the PSP "Fairy" (too close to "Faerie")
+    static const char pixie[] = {0x30, 0x49, 0x58, 0x49, 0x45, 0xFF};
+
+    if (!g_Lang && i == FAM_STATS_YOUSEI) {
+        s = pixie;
+    } else if (!g_Lang && i > FAM_STATS_YOUSEI) {
         s = psp_familiar_names[i - FAM_STATS_YOUSEI];
     }
     for (n = 0; s[n] != (char)0xFF; n++) {
