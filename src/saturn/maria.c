@@ -73,7 +73,103 @@ s16 func_060A5154(void) {
     return 0;
 }
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A5208, func_060A5208);
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A54F0, func_060A54F0);
+extern s32 g_RicSensorsFloorDefault[];
+extern s32 g_RicSensorsCeilingDefault[];
+extern s32 g_RicSensorsCeilingCrouch[];
+extern s32 g_RicSensorsWallDefault[];
+extern s32 g_RicSensorsWallCrouch[];
+void func_060AB294(void);
+void func_060AB6C4(void);
+void func_060ABAA4(void);
+void func_060ABC54(void);
+
+// Move Maria and resolve floor, ceiling, and wall contacts.
+void func_060A54F0(s32 updateSensors) {
+    Collider collider;
+    s32 x, y, i;
+    s32 velocityX = PLAYER.velocityX;
+    s32 slope;
+
+    g_Player.unk04 = g_Player.vram_flag;
+    g_Player.vram_flag = 0;
+    slope = g_Player.unk04 & 0xF000;
+
+    if (updateSensors) {
+        bool crouching = (g_Player.status & PLAYER_STATUS_CROUCH) != 0;
+        for (i = 0; i < NUM_HORIZONTAL_SENSORS; i++) {
+            g_RicSensorsFloor[i].y = g_RicSensorsFloorDefault[i];
+            g_RicSensorsCeiling[i].y = crouching ? g_RicSensorsCeilingCrouch[i]
+                                                 : g_RicSensorsCeilingDefault[i];
+        }
+        for (i = 0; i < NUM_VERTICAL_SENSORS; i++) {
+            y = crouching ? g_RicSensorsWallCrouch[i] : g_RicSensorsWallDefault[i];
+            g_RicSensorsWall[i].y = y;
+            g_RicSensorsWall[i + NUM_VERTICAL_SENSORS].y = y;
+        }
+    }
+
+    if (velocityX < 0 && !(g_Player.unk04 & TOUCHING_L_WALL)) {
+        if (slope == 0xC000) {
+            velocityX = velocityX * 10 / 16;
+        } else if (slope == 0xD000) {
+            velocityX = velocityX * 13 / 16;
+        }
+        PLAYER.posX.val += velocityX;
+    } else if (velocityX > 0 && !(g_Player.unk04 & TOUCHING_R_WALL)) {
+        if (slope == 0x8000) {
+            velocityX = velocityX * 10 / 16;
+        } else if (slope == 0x9000) {
+            velocityX = velocityX * 13 / 16;
+        }
+        PLAYER.posX.val += velocityX;
+    }
+
+    PLAYER.posY.val += PLAYER.velocityY;
+    for (i = 0; i < NUM_HORIZONTAL_SENSORS; i++) {
+        x = PLAYER.posX.val + g_RicSensorsFloor[i].x;
+        y = PLAYER.posY.val + g_RicSensorsFloor[i].y;
+        CheckCollision(x, y, &g_Player.colFloor[i], 0);
+        if (g_Player.timers[MARIA_PL_T_7] &&
+            (g_Player.colFloor[i].effects & EFFECT_SOLID_FROM_ABOVE)) {
+            CheckCollision(x, y + FIX(12), &collider, 0);
+            if (!(collider.effects & EFFECT_SOLID)) {
+                g_Player.colFloor[i].effects = EFFECT_NONE;
+            }
+        }
+    }
+    func_060AB294();
+
+    for (i = 0; i < NUM_HORIZONTAL_SENSORS; i++) {
+        x = PLAYER.posX.val + g_RicSensorsCeiling[i].x;
+        y = PLAYER.posY.val + g_RicSensorsCeiling[i].y;
+        CheckCollision(x, y, &g_Player.colCeiling[i], 0);
+    }
+    func_060AB6C4();
+
+    if (((g_Player.vram_flag & TOUCHING_GROUND) && PLAYER.velocityY >= 0) ||
+        ((g_Player.vram_flag & TOUCHING_CEILING) && PLAYER.velocityY <= 0)) {
+        PLAYER.posY.val &= ~0xFFFF;
+    }
+
+    for (i = 0; i < NUM_VERTICAL_SENSORS * 2; i++) {
+        x = PLAYER.posX.val + g_RicSensorsWall[i].x;
+        y = PLAYER.posY.val + g_RicSensorsWall[i].y;
+        CheckCollision(x, y, &g_Player.colWall[i], 0);
+    }
+    func_060ABAA4();
+    func_060ABC54();
+
+    if (((g_Player.vram_flag & TOUCHING_R_WALL) && PLAYER.velocityX > 0) ||
+        ((g_Player.vram_flag & TOUCHING_L_WALL) && PLAYER.velocityX < 0)) {
+        PLAYER.posX.val &= ~0xFFFF;
+    }
+    if ((g_Player.vram_flag & TOUCHING_ANY_SLOPE) ||
+        !(g_Player.colFloor[1].effects & EFFECT_SOLID) ||
+        !(g_Player.colFloor[2].effects & EFFECT_SOLID) ||
+        !(g_Player.colFloor[3].effects & EFFECT_SOLID)) {
+        g_Player.vram_flag |= IN_AIR_OR_EDGE;
+    }
+}
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A5884, func_060A5884);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A59A8, func_060A59A8);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A5AD4, func_060A5AD4);
