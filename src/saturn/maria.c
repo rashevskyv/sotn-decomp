@@ -170,7 +170,58 @@ void func_060A54F0(s32 updateSensors) {
         g_Player.vram_flag |= IN_AIR_OR_EDGE;
     }
 }
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A5884, func_060A5884);
+ButtonComboState g_MariaComboButtons[2];
+void func_060A9EC4(void);
+
+// Track the up, down, down-forward, attack sequence for blade dash.
+void func_060A5884(void) {
+    ButtonComboState* combo = &g_MariaComboButtons[0];
+    u32 direction = g_Player.padPressed & 0xF000U;
+    u32 downForward = PAD_DOWN | (PLAYER.facingLeft ? PAD_LEFT : PAD_RIGHT);
+
+    switch (combo->buttonsCorrect) {
+    case 0:
+        if (!(g_Player.padTapped & PAD_UP)) {
+            return;
+        }
+        break;
+    case 1:
+        if (direction == PAD_DOWN) {
+            break;
+        }
+        if (--combo->timer == 0) {
+            combo->buttonsCorrect = 0;
+        }
+        return;
+    case 2:
+        if ((direction & downForward) == downForward) {
+            break;
+        }
+        if (--combo->timer == 0) {
+            combo->buttonsCorrect = 0;
+        }
+        return;
+    case 3:
+        if (--combo->timer == 0) {
+            combo->buttonsCorrect = 0;
+        }
+        if (PLAYER.step > MARIA_PL_S_JUMP) {
+            return;
+        }
+        if (g_Player.unk72 != 0) {
+            combo->buttonsCorrect = 0;
+        } else if (g_Player.unk46 == 0 && (g_Player.padTapped & PAD_SQUARE)) {
+            func_060A9EC4();
+        }
+        return;
+    default:
+        combo->buttonsCorrect = 0;
+        return;
+    }
+
+    combo->timer = 20;
+    combo->buttonsCorrect++;
+}
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A59A8, func_060A59A8);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A5AD4, func_060A5AD4);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A5BE8, func_060A5BE8);
