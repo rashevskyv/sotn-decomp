@@ -4,6 +4,9 @@
 #include "sprite.h"
 #include "items.h"
 #include "../servant_private.h"
+#ifdef PLATFORM_PSYZ
+#include <stdio.h>
+#endif
 
 static s32 s_ServantId;
 static s32 s_zPriority;
@@ -1544,6 +1547,14 @@ void UpdateServantSitOnShoulder(Entity* self) {
                 self->step++;
             }
 #else
+#ifdef PLATFORM_PSYZ
+            // the song check (owner test 2026-11-26: no song): why it stops
+            fprintf(stderr,
+                    "[pixie] perch: servant %d level %d step_s %d room "
+                    "flags 0x%x special %d\n",
+                    s_ServantId, s_SpriteStats.level, PLAYER.step_s,
+                    (*((FgLayer32*)&D_8003C708)).flags, s_RoomSpecialState);
+#endif
             if ((*((FgLayer32*)&D_8003C708)).flags &
                     (LAYOUT_RECT_PARAMS_UNKNOWN_20 |
                      LAYOUT_RECT_PARAMS_UNKNOWN_40) ||
@@ -1557,6 +1568,9 @@ void UpdateServantSitOnShoulder(Entity* self) {
                 self->step = 5;
             } else {
                 self->ext.faerie.unkB4 = 0;
+#ifdef PLATFORM_PSYZ
+                fprintf(stderr, "[pixie] song wait starts\n");
+#endif
                 if (PLAYER.step_s == 4) {
                     self->ext.faerie.frameCounter = g_SpriteFrameCount2;
                 } else {
@@ -1573,6 +1587,9 @@ void UpdateServantSitOnShoulder(Entity* self) {
         if (self->ext.faerie.frameCounter < 0) {
             self->ext.faerie.frameCounter = 0;
             if (g_api.func_800F27F4(0)) {
+#ifdef PLATFORM_PSYZ
+                fprintf(stderr, "[pixie] song starts\n");
+#endif
                 SetAnimationFrame(self, 25);
                 self->ext.faerie.unkB4 = 1;
                 self->step++;

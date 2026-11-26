@@ -1432,6 +1432,13 @@ bool func_800F27F4(s32 arg0) {
 // of binary to mismatch. Removing it from the header seems
 // to make it match everywhere
 void func_800F2860(void) {
+#ifdef PLATFORM_PSYZ
+    static s32 prev; // the faerie song steps, for the owner's test
+    if (D_801375C8 != prev) {
+        fprintf(stderr, "[faerie] song step %d\n", D_801375C8);
+        prev = D_801375C8;
+    }
+#endif
     switch (D_801375C8) {
     case 0:
         break;
