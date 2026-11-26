@@ -137,6 +137,20 @@ typedef struct {
     POLY_GT4* poly;
 } EntitiesRenderer;
 
+#ifdef PLATFORM_PSYZ
+// Royal Chapel: the confessional curtain is a prim at 159, and the familiar
+// (entity 4, PLAYER - 2) flew behind it. The owner wants it in front.
+static u16 EntityZ(Entity* e) {
+    if (e == &g_Entities[4] && e->zPriority < 160 &&
+        (g_StageId & ~STAGE_INVERTEDCASTLE_FLAG) == STAGE_DAI) {
+        return 160;
+    }
+    return e->zPriority;
+}
+#else
+#define EntityZ(e) ((e)->zPriority)
+#endif
+
 void RenderEntities(void) {
     s16 polyX;
     s16 polyY;
@@ -333,7 +347,7 @@ void RenderEntities(void) {
                 }
             }
             *r->poly = *poly;
-            addPrim(&r->ot[entity->zPriority], r->poly);
+            addPrim(&r->ot[EntityZ(entity)], r->poly);
             r->poly++;
             g_GpuUsage.gt4++;
         } else {
@@ -501,7 +515,7 @@ void RenderEntities(void) {
                     setShadeTex(poly, true);
                 }
                 *r->poly = *poly;
-                polyX = entity->zPriority;
+                polyX = EntityZ(entity);
                 if (animFrameFlags & 0x100) {
                     polyX += 4;
                 }
@@ -830,7 +844,7 @@ void RenderEntitiesPSP(void) {
                 }
             }
             *r->poly = *poly;
-            addPrim(&r->ot[entity->zPriority], r->poly);
+            addPrim(&r->ot[EntityZ(entity)], r->poly);
             r->poly++;
             g_GpuUsage.gt4++;
         } else {
@@ -1004,7 +1018,7 @@ void RenderEntitiesPSP(void) {
                     setShadeTex(poly, true);
                 }
                 *r->poly = *poly;
-                polyX = entity->zPriority;
+                polyX = EntityZ(entity);
                 if (animFrameFlags & 0x100) {
                     polyX += 4;
                 }
