@@ -3542,7 +3542,8 @@ static void DrawMap(void) {
 // ---- debug overlay ------------------------------------------------------------
 
 int g_OverlayOn, g_FpsOn;
-int g_SkipCdRooms = 0, g_ShowLoadingText = 1; // sotn.ini, game.h
+// show_loading_text off by default: too quick to read (owner, 2026-11-26)
+int g_SkipCdRooms = 0, g_ShowLoadingText = 0; // sotn.ini, game.h
 int g_RoomEdgeFade = 1;                       // sotn.ini, game.h
 int g_ElevatorFront = 1;                      // sotn.ini, game.h
 u32 g_ElevatorOrnTimer;                       // the elevator entity, game.h

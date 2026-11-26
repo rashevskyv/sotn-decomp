@@ -434,7 +434,7 @@ void Wide_SaveIni(void) {
 // spawn = <spawn point name>, cheat_* = 0|1 (cheat_character 0..2, 4), editor, overlay, fps = 0|1,
 // hd_textures = 0|1 (missing: 1), hd_dump = 0|1, music_source = original|enhanced (original; music_files = 0|1 is read too),
 // room_stitch = 0|1 (0), room_edge_fade = 0|1 (1), skip_cd_rooms = 0|1 (0), warp_map = 0|1 (1),
-// show_loading_text = 0|1 (1).
+// show_loading_text = 0|1 (0).
 // aspect = auto|4:3|16:10|16:9|21:9|2.39:1|32:9 (auto),
 // menu_confirm = auto|east|south (auto; right, bottom: the 0.8.68 names).
 // stick_dpad = 0|1 (1), stick_dead = 5..90 (35), look_stick_range_px =
