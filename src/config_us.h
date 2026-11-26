@@ -248,7 +248,12 @@ RelicDesc g_RelicDefs[] = {
     {" Faerie Card", "Summons ””Faerie”” familiar", 265, 272, 3},
     {"Demon Card", "Summons ””Devil”” familiar", 265, 272, 4},
     {" Sword Card", "Summons ””Sword”” familiar", 265, 272, 5},
+#ifdef PLATFORM_PSYZ
+    // owner: the card names its familiar, Pixie (the menu name too)
+    {"Pixie Card", "Summons ””Pixie”” familiar", 265, 272, 6},
+#else
     {"Sprite Card", "Summons ””Pixie”” familiar", 265, 272, 6},
+#endif
     {" Nosedevil Card", "Summons ””Nose−devil”” familiar", 265, 272, 7},
 #if VERSION == VER_USPROTO
     {"Heart of Vlad", "１ of ５ Treasures． Voide Curse．", 268, 275, 0},
