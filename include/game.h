@@ -1400,6 +1400,10 @@ const char* PortWord(int i);
 #endif
 #define WIDE_COLS ((WIDE_X + 15) >> 4)
 #define WIDE_ROWS ((WIDE_Y + 15) >> 4)
+// Cutscene actors leave the PS1 frame 16 px past its edge. The wide
+// view adds WIDE_X on each side. WIDE_X is 0 outside PLATFORM_PSYZ.
+#define WIDE_ACTOR_EXIT_LEFT (-16 - WIDE_X)
+#define WIDE_ACTOR_EXIT_RIGHT (272 + WIDE_X)
 
 typedef struct {
     /* 0x00 */ u32 drawModes;

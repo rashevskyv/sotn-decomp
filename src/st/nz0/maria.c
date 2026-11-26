@@ -210,7 +210,7 @@ void EntityMariaNZ0(Entity* self) {
     case 15:
         AnimateEntity(anim10, self);
         MoveEntity();
-        if (self->posX.i.hi > 0x110) {
+        if (self->posX.i.hi > WIDE_ACTOR_EXIT_RIGHT) {
             DestroyEntity(self);
         }
         break;

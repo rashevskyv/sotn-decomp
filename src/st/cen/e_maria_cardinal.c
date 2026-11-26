@@ -494,7 +494,8 @@ void EntityMariaCardinalCrashFireball(Entity* self) {
                 prim = prim->next;
             }
             if (self->ext.mariaCardinalCrash.timer > 35 &&
-                (self->posX.i.hi < -16 || self->posX.i.hi > 272)) {
+                (self->posX.i.hi < WIDE_ACTOR_EXIT_LEFT ||
+                self->posX.i.hi > WIDE_ACTOR_EXIT_RIGHT)) {
                 self->step = 2;
             }
         }
