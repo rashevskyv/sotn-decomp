@@ -12,6 +12,7 @@ typedef enum {
 
 extern s32 g_PlayerX;
 extern s32 g_PlayerY;
+void CheckCollision(s32 x, s32 y, Collider* result, u16 flags);
 
 // GetTeleportToOtherCastle
 static TeleportCheck func_060A5060(void) {
@@ -73,8 +74,155 @@ s16 func_060A5154(void) {
     return 0;
 }
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A5208, func_060A5208);
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A54F0, func_060A54F0);
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A5884, func_060A5884);
+extern s32 g_RicSensorsFloorDefault[];
+extern s32 g_RicSensorsCeilingDefault[];
+extern s32 g_RicSensorsCeilingCrouch[];
+extern s32 g_RicSensorsWallDefault[];
+extern s32 g_RicSensorsWallCrouch[];
+void func_060AB294(void);
+void func_060AB6C4(void);
+void func_060ABAA4(void);
+void func_060ABC54(void);
+
+// Move Maria and resolve floor, ceiling, and wall contacts.
+void func_060A54F0(s32 updateSensors) {
+    Collider collider;
+    s32 x, y, i;
+    s32 velocityX = PLAYER.velocityX;
+    s32 slope;
+
+    g_Player.unk04 = g_Player.vram_flag;
+    g_Player.vram_flag = 0;
+    slope = g_Player.unk04 & 0xF000;
+
+    if (updateSensors) {
+        bool crouching = (g_Player.status & PLAYER_STATUS_CROUCH) != 0;
+        for (i = 0; i < NUM_HORIZONTAL_SENSORS; i++) {
+            g_RicSensorsFloor[i].y = g_RicSensorsFloorDefault[i];
+            g_RicSensorsCeiling[i].y = crouching ? g_RicSensorsCeilingCrouch[i]
+                                                 : g_RicSensorsCeilingDefault[i];
+        }
+        for (i = 0; i < NUM_VERTICAL_SENSORS; i++) {
+            y = crouching ? g_RicSensorsWallCrouch[i] : g_RicSensorsWallDefault[i];
+            g_RicSensorsWall[i].y = y;
+            g_RicSensorsWall[i + NUM_VERTICAL_SENSORS].y = y;
+        }
+    }
+
+    if (velocityX < 0 && !(g_Player.unk04 & TOUCHING_L_WALL)) {
+        if (slope == 0xC000) {
+            velocityX = velocityX * 10 / 16;
+        } else if (slope == 0xD000) {
+            velocityX = velocityX * 13 / 16;
+        }
+        PLAYER.posX.val += velocityX;
+    } else if (velocityX > 0 && !(g_Player.unk04 & TOUCHING_R_WALL)) {
+        if (slope == 0x8000) {
+            velocityX = velocityX * 10 / 16;
+        } else if (slope == 0x9000) {
+            velocityX = velocityX * 13 / 16;
+        }
+        PLAYER.posX.val += velocityX;
+    }
+
+    PLAYER.posY.val += PLAYER.velocityY;
+    for (i = 0; i < NUM_HORIZONTAL_SENSORS; i++) {
+        x = PLAYER.posX.val + g_RicSensorsFloor[i].x;
+        y = PLAYER.posY.val + g_RicSensorsFloor[i].y;
+        CheckCollision(x, y, &g_Player.colFloor[i], 0);
+        if (g_Player.timers[MARIA_PL_T_7] &&
+            (g_Player.colFloor[i].effects & EFFECT_SOLID_FROM_ABOVE)) {
+            CheckCollision(x, y + FIX(12), &collider, 0);
+            if (!(collider.effects & EFFECT_SOLID)) {
+                g_Player.colFloor[i].effects = EFFECT_NONE;
+            }
+        }
+    }
+    func_060AB294();
+
+    for (i = 0; i < NUM_HORIZONTAL_SENSORS; i++) {
+        x = PLAYER.posX.val + g_RicSensorsCeiling[i].x;
+        y = PLAYER.posY.val + g_RicSensorsCeiling[i].y;
+        CheckCollision(x, y, &g_Player.colCeiling[i], 0);
+    }
+    func_060AB6C4();
+
+    if (((g_Player.vram_flag & TOUCHING_GROUND) && PLAYER.velocityY >= 0) ||
+        ((g_Player.vram_flag & TOUCHING_CEILING) && PLAYER.velocityY <= 0)) {
+        PLAYER.posY.val &= ~0xFFFF;
+    }
+
+    for (i = 0; i < NUM_VERTICAL_SENSORS * 2; i++) {
+        x = PLAYER.posX.val + g_RicSensorsWall[i].x;
+        y = PLAYER.posY.val + g_RicSensorsWall[i].y;
+        CheckCollision(x, y, &g_Player.colWall[i], 0);
+    }
+    func_060ABAA4();
+    func_060ABC54();
+
+    if (((g_Player.vram_flag & TOUCHING_R_WALL) && PLAYER.velocityX > 0) ||
+        ((g_Player.vram_flag & TOUCHING_L_WALL) && PLAYER.velocityX < 0)) {
+        PLAYER.posX.val &= ~0xFFFF;
+    }
+    if ((g_Player.vram_flag & TOUCHING_ANY_SLOPE) ||
+        !(g_Player.colFloor[1].effects & EFFECT_SOLID) ||
+        !(g_Player.colFloor[2].effects & EFFECT_SOLID) ||
+        !(g_Player.colFloor[3].effects & EFFECT_SOLID)) {
+        g_Player.vram_flag |= IN_AIR_OR_EDGE;
+    }
+}
+ButtonComboState g_MariaComboButtons[2];
+void func_060A9EC4(void);
+
+// Track the up, down, down-forward, attack sequence for blade dash.
+void func_060A5884(void) {
+    ButtonComboState* combo = &g_MariaComboButtons[0];
+    u32 direction = g_Player.padPressed & 0xF000U;
+    u32 downForward = PAD_DOWN | (PLAYER.facingLeft ? PAD_LEFT : PAD_RIGHT);
+
+    switch (combo->buttonsCorrect) {
+    case 0:
+        if (!(g_Player.padTapped & PAD_UP)) {
+            return;
+        }
+        break;
+    case 1:
+        if (direction == PAD_DOWN) {
+            break;
+        }
+        if (--combo->timer == 0) {
+            combo->buttonsCorrect = 0;
+        }
+        return;
+    case 2:
+        if ((direction & downForward) == downForward) {
+            break;
+        }
+        if (--combo->timer == 0) {
+            combo->buttonsCorrect = 0;
+        }
+        return;
+    case 3:
+        if (--combo->timer == 0) {
+            combo->buttonsCorrect = 0;
+        }
+        if (PLAYER.step > MARIA_PL_S_JUMP) {
+            return;
+        }
+        if (g_Player.unk72 != 0) {
+            combo->buttonsCorrect = 0;
+        } else if (g_Player.unk46 == 0 && (g_Player.padTapped & PAD_SQUARE)) {
+            func_060A9EC4();
+        }
+        return;
+    default:
+        combo->buttonsCorrect = 0;
+        return;
+    }
+
+    combo->timer = 20;
+    combo->buttonsCorrect++;
+}
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A59A8, func_060A59A8);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A5AD4, func_060A5AD4);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A5BE8, func_060A5BE8);
@@ -229,9 +377,410 @@ void func_060A7508(void) {
         PLAYER.entityRoomIndex = 1;
     }
 }
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A75AC, func_060A75AC);
+extern AnimationFrame g_MariaAnim_060C2C28[];
+extern AnimationFrame g_MariaAnim_060C2D84[];
+extern AnimationFrame g_MariaAnim_060C2DA8[];
+
+bool CalcPlayerDamage(DamageParam* damage);
+s32 func_8015CAAC(s32 speed);
+void func_8015FA5C(s32 arg0);
+void func_060A7F70(s32 damageEffect, u32 damageKind, s16 prevStep, s32 prevStepS);
+
+static s32 g_MariaHitStunTimer;
+
+// Handle knockback, elemental hit effects, and damage from impacts.
+void func_060A75AC(
+    s32 damageEffect, u32 damageKind, s16 prevStep, s32 prevStepS) {
+    DamageParam damage;
+    s16 xShift;
+    s32 i;
+
+    if (g_MariaHitStunTimer != 0) {
+        g_MariaHitStunTimer--;
+    }
+
+    switch (PLAYER.step_s) {
+    case 0:
+        PLAYER.pose = PLAYER.poseTimer = 0;
+        g_Player.unk44 = g_Player.unk46 = 0;
+        PLAYER.drawFlags &= ~ENTITY_ROTATE;
+        if (damageKind < DAMAGEKIND_16) {
+            func_060A7508();
+        } else {
+            PLAYER.entityRoomIndex = PLAYER.facingLeft;
+        }
+
+        if (damageEffect & ELEMENT_THUNDER) {
+            RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_HIT_BY_THUNDER, 0);
+            PLAYER.velocityY = FIX(-4);
+            func_8015CAAC(FIX(-1.5625));
+            PLAYER.step_s = 1;
+            RicSetAnimation(g_MariaAnim_060C2C28);
+            g_Player.damagePalette = 0;
+            RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_HIT_BY_THUNDER, 0);
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, FACTORY(MARIA_BP_RIC_BLINK, 0x46), 0);
+            g_Player.timers[MARIA_PL_T_2] = 6;
+            PlaySfx(0x5D4);
+        } else {
+            if (damageEffect & ELEMENT_ICE) {
+                damageKind = DAMAGEKIND_3;
+            }
+            if (damageKind == DAMAGEKIND_4 || damageKind == DAMAGEKIND_5) {
+                g_Player.damageTaken = PLAYER.hitPoints;
+                PLAYER.posY.val--;
+                PLAYER.velocityY = FIX(-0.5);
+                func_8015CAAC(FIX(-8));
+                PLAYER.step_s = 2;
+                RicSetAnimation(g_MariaAnim_060C2C28);
+                g_Player.timers[MARIA_PL_T_2] = 0x200;
+                PLAYER.facingLeft = PLAYER.entityRoomIndex;
+            } else if (damageKind == DAMAGEKIND_2) {
+                switch (prevStep) {
+                case MARIA_PL_S_STAND:
+                case MARIA_PL_S_WALK:
+                    PLAYER.velocityY = 0;
+                    func_8015CAAC(FIX(-1.5625));
+                    PLAYER.step_s = 6;
+                    RicSetAnimation(g_MariaAnim_060C2C28);
+                    PlaySfx(0x5D4);
+                    RicCreateEntFactoryFromEntity(
+                        g_CurrentEntity, MARIA_BP_SKID_SMOKE, 0);
+                    break;
+                case MARIA_PL_S_CROUCH:
+                    PLAYER.velocityY = 0;
+                    func_8015CAAC(FIX(-1.5625));
+                    PLAYER.step_s = 7;
+                    RicSetAnimation(g_MariaAnim_060C2D84);
+                    RicCreateEntFactoryFromEntity(
+                        g_CurrentEntity, MARIA_BP_SKID_SMOKE, 0);
+                    PlaySfx(0x5D7);
+                    break;
+                case MARIA_PL_S_FALL:
+                case MARIA_PL_S_JUMP:
+                    PLAYER.velocityY = FIX(-3);
+                    func_8015CAAC(FIX(-1.5625));
+                    PLAYER.step_s = 1;
+                    RicSetAnimation(g_MariaAnim_060C2C28);
+                    PlaySfx(0x5D4);
+                    break;
+                }
+            } else {
+                switch (prevStep) {
+                case MARIA_PL_S_CROUCH:
+                    PLAYER.velocityY = 0;
+                    func_8015CAAC(FIX(-2));
+                    PLAYER.step_s = 7;
+                    RicSetAnimation(g_MariaAnim_060C2D84);
+                    RicCreateEntFactoryFromEntity(
+                        g_CurrentEntity, MARIA_BP_SKID_SMOKE, 0);
+                    break;
+                case MARIA_PL_S_FALL:
+                case MARIA_PL_S_JUMP:
+                    PLAYER.velocityY = FIX(-3);
+                    func_8015CAAC(FIX(-2));
+                    PLAYER.step_s = 1;
+                    RicSetAnimation(g_MariaAnim_060C2DA8);
+                    break;
+                default:
+                    PLAYER.velocityY = FIX(-4);
+                    func_8015CAAC(FIX(-2));
+                    PLAYER.step_s = 1;
+                    RicSetAnimation(g_MariaAnim_060C2C28);
+                    break;
+                }
+                PlaySfx(0x5D6);
+            }
+
+            g_Player.damagePalette = 70;
+            g_Player.timers[MARIA_PL_T_2] = 6;
+            if (damageEffect & ELEMENT_FIRE) {
+                RicCreateEntFactoryFromEntity(
+                    g_CurrentEntity, FACTORY(MARIA_BP_HIT_BY_FIRE, 1), 0);
+                RicCreateEntFactoryFromEntity(
+                    g_CurrentEntity, MARIA_BP_HOLYWATER_FLAMES, 0);
+                RicCreateEntFactoryFromEntity(
+                    g_CurrentEntity, FACTORY(MARIA_BP_RIC_BLINK, 0x43), 0);
+                g_Player.damagePalette = 64;
+                g_Player.timers[MARIA_PL_T_2] = 16;
+            } else if (damageEffect & ELEMENT_CUT) {
+                RicCreateEntFactoryFromEntity(
+                    g_CurrentEntity, FACTORY(MARIA_BP_HIT_BY_CUT, 5), 0);
+                RicCreateEntFactoryFromEntity(
+                    g_CurrentEntity, FACTORY(MARIA_BP_RIC_BLINK, 0x44), 0);
+                g_Player.timers[MARIA_PL_T_2] = 16;
+            } else if (damageEffect & ELEMENT_ICE) {
+                RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_HIT_BY_ICE, 0);
+                g_Player.timers[MARIA_PL_T_2] = 12;
+                g_Player.damagePalette = 76;
+            } else {
+                if (damageEffect & ELEMENT_DARK) {
+                    RicCreateEntFactoryFromEntity(
+                        g_CurrentEntity, MARIA_BP_HIT_BY_DARK, 0);
+                    RicCreateEntFactoryFromEntity(
+                        g_CurrentEntity, FACTORY(MARIA_BP_RIC_BLINK, 0x56), 0);
+                    g_Player.timers[MARIA_PL_T_2] = 16;
+                    g_Player.damagePalette = 68;
+                }
+                if (damageEffect & ELEMENT_HOLY) {
+                    RicCreateEntFactoryFromEntity(
+                        g_CurrentEntity, MARIA_BP_HIT_BY_HOLY, 0);
+                    RicCreateEntFactoryFromEntity(
+                        g_CurrentEntity, FACTORY(MARIA_BP_RIC_BLINK, 0x57), 0);
+                    g_Player.timers[MARIA_PL_T_2] = 8;
+                    g_Player.damagePalette = 72;
+                }
+                if (!(damageEffect & (ELEMENT_FIRE | ELEMENT_THUNDER |
+                                      ELEMENT_ICE | ELEMENT_HOLY |
+                                      ELEMENT_DARK | ELEMENT_CUT))) {
+                    RicCreateEntFactoryFromEntity(
+                        g_CurrentEntity, FACTORY(MARIA_BP_RIC_BLINK, 0x53), 0);
+                }
+            }
+        }
+
+        if (g_Player.unk72 != 0) {
+            PLAYER.velocityY = 0;
+        }
+        break;
+
+    case 1:
+        if ((g_Player.vram_flag & TOUCHING_CEILING) &&
+            PLAYER.velocityY < FIX(-1)) {
+            PLAYER.velocityY = FIX(-1);
+        }
+        MariaCheckInput(CHECK_80 | CHECK_GRAVITY_HIT | CHECK_GROUND_AFTER_HIT);
+        break;
+
+    case 2:
+        if ((g_Player.unk04 & TOUCHING_ANY_SLOPE) &&
+            !(g_Player.vram_flag & TOUCHING_ANY_SLOPE)) {
+            goto bounce;
+        }
+        if ((g_Player.vram_flag & TOUCHING_ANY_SLOPE) && !(g_GameTimer & 1)) {
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, FACTORY(MARIA_BP_SMOKE_PUFF_2, 10), 0);
+        }
+        if (!(g_Player.vram_flag &
+              (TOUCHING_CEILING | TOUCHING_R_WALL | TOUCHING_L_WALL))) {
+            break;
+        }
+        if (g_Player.vram_flag & TOUCHING_CEILING) {
+            func_060A6624(1);
+            PLAYER.velocityY = 0;
+            PLAYER.velocityX /= 2;
+            g_MariaHitStunTimer = 24;
+            PLAYER.step_s = 5;
+            goto impactDamage;
+        }
+        if (g_CurrentRoom.stageID != 0x18 && g_CurrentRoom.stageID != 0x38 &&
+            g_CurrentRoom.stageID != 0x12) {
+            for (i = 2; i < NUM_VERTICAL_SENSORS; i++) {
+                if (g_Player.colWall[i].effects & EFFECT_SIDE) {
+                    break;
+                }
+            }
+            if (i == NUM_VERTICAL_SENSORS) {
+                for (i = NUM_VERTICAL_SENSORS + 2;
+                     i < NUM_VERTICAL_SENSORS * 2; i++) {
+                    if (g_Player.colWall[i].effects & EFFECT_SIDE) {
+                        break;
+                    }
+                }
+            }
+            if (i == NUM_VERTICAL_SENSORS * 2) {
+            bounce:
+                PLAYER.velocityY = FIX(-4);
+                func_8015CAAC(FIX(-1.5625));
+                xShift = PLAYER.velocityX == 0 ? -3 : 3;
+                PLAYER.posY.i.hi -= 4;
+                PLAYER.posX.i.hi += xShift;
+                RicCreateEntFactoryFromEntity(
+                    g_CurrentEntity, FACTORY(MARIA_BP_EMBERS, 9), 0);
+                PLAYER.posY.i.hi += 4;
+                PLAYER.posX.i.hi -= xShift;
+                PlaySfx(0x644);
+                func_0600FB0C(2);
+                PLAYER.step_s = 1;
+                goto impactDamage;
+            }
+        }
+
+        g_MariaHitStunTimer = 8;
+        PlaySfx(0x644);
+        PLAYER.velocityY = FIX(-2.5);
+        func_0600FB0C(2);
+        PLAYER.step_s = 3;
+        RicCreateEntFactoryFromEntity(
+            g_CurrentEntity, FACTORY(MARIA_BP_SKID_SMOKE_2, 8), 0);
+    impactDamage:
+        damage = (DamageParam){0, DAMAGEKIND_1, g_Player.damageTaken, 0};
+        if (CalcPlayerDamage(&damage)) {
+            RicSetStep(MARIA_PL_S_DEAD);
+            func_060A7F70(0, DAMAGEKIND_2, MARIA_PL_S_HIT, 2);
+        }
+        break;
+
+    case 3:
+        if (g_MariaHitStunTimer == 0) {
+            MariaSetSpeedX(FIX(0.75));
+            MariaCheckInput(CHECK_80 | CHECK_GRAVITY_HIT | CHECK_GROUND_AFTER_HIT);
+        }
+        break;
+
+    case 5:
+        MariaDecelerateX(FIX(0.15625));
+        if (g_MariaHitStunTimer != 0) {
+            if ((g_Player.vram_flag & TOUCHING_CEILING) && !(g_GameTimer & 3)) {
+                func_060A6624(0);
+            }
+        } else if ((g_Player.vram_flag & (TOUCHING_L_WALL | TOUCHING_R_WALL)) &&
+                   !(g_Player.vram_flag & 0xFF03)) {
+            PLAYER.velocityY += FIX(0.09375);
+            if (PLAYER.velocityY > FIX(7)) {
+                PLAYER.velocityY = FIX(7);
+            }
+            if (!(g_GameTimer & 3)) {
+                RicCreateEntFactoryFromEntity(
+                    g_CurrentEntity, FACTORY(MARIA_BP_SKID_SMOKE_3, 4), 0);
+            }
+        } else {
+            PLAYER.step_s = 1;
+            PLAYER.pose = PLAYER.poseTimer = 0;
+        }
+        break;
+
+    case 6:
+    case 7: {
+        u16 hitSubstep = PLAYER.step_s;
+        MariaDecelerateX(FIX(0.15625));
+        if (!(g_Player.vram_flag & TOUCHING_GROUND)) {
+            RicSetFall();
+        }
+        if (PLAYER.poseTimer < 0) {
+            if (hitSubstep == 6) {
+                MariaSetStand(PLAYER.velocityX);
+            } else {
+                func_060A9194(0, PLAYER.velocityX);
+            }
+        }
+        break;
+    }
+    }
+}
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A7DF4, func_060A7DF4);
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A7F70, func_060A7F70);
+extern AnimationFrame g_MariaAnim_060C2DB8[];
+extern u8 g_MariaDeathEffectBuffer[80][64];
+extern u16 g_MariaDeathEffectRowsRemaining;
+extern u16 g_MariaDeathEffectPixelCursor;
+extern struct {
+    u8 b[4];
+} D_060D2914;
+
+void func_060A7F70(
+    s32 damageEffect, u32 damageKind, s16 prevStep, s32 prevStepS) {
+    s32 i, j;
+    u16 cursor;
+    u8 mask;
+    u8 deathKind;
+
+    switch (PLAYER.step_s) {
+    case 0:
+        PLAYER.pose = PLAYER.poseTimer = 0;
+        g_Player.unk44 = g_Player.unk46 = 0;
+        PLAYER.drawFlags &= ~ENTITY_ROTATE;
+        func_060A7508();
+        func_8015CAAC(FIX(-0.9375));
+        RicSetAnimation(g_MariaAnim_060C2DB8);
+        PLAYER.velocityY = FIX(-1.625);
+        PlaySfx(0x721);
+
+        if (damageEffect & ELEMENT_FIRE) {
+            func_8015FA5C(0);
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, FACTORY(MARIA_BP_RIC_BLINK, 0x48), 0);
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, FACTORY(MARIA_BP_DEATH_BY_FIRE, 2), 0);
+            deathKind = 1;
+        } else if (damageEffect & ELEMENT_THUNDER) {
+            func_8015FA5C(2);
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, FACTORY(MARIA_BP_RIC_BLINK, 0x4C), 0);
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, FACTORY(MARIA_BP_HIT_BY_THUNDER, 1), 0);
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, FACTORY(MARIA_BP_HIT_BY_THUNDER, 2), 0);
+            deathKind = 2;
+        } else if (damageEffect & ELEMENT_ICE) {
+            func_8015FA5C(3);
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, FACTORY(MARIA_BP_RIC_BLINK, 0x4D), 0);
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, MARIA_BP_HIT_BY_ICE, 0);
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, FACTORY(MARIA_BP_HIT_BY_ICE, 1), 0);
+            deathKind = 3;
+            PLAYER.unk1C = 0x30;
+        } else {
+            func_8015FA5C(1);
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, FACTORY(MARIA_BP_RIC_BLINK, 0x4A), 0);
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, FACTORY(MARIA_BP_MULTIPLE_EMBERS, 5), 0);
+            deathKind = 0;
+        }
+
+        // The COFF data stores the death kind as a big-endian word.
+        D_060D2914.b[0] = D_060D2914.b[1] = D_060D2914.b[2] = 0;
+        D_060D2914.b[3] = deathKind;
+        PLAYER.step_s++;
+        break;
+
+    case 1:
+        if (PLAYER.pose <= 3) {
+            break;
+        }
+        PLAYER.step_s++;
+        /* fall through */
+    case 2:
+        PLAYER.velocityY += 0xB00;
+        if (PLAYER.velocityY > 0x1000) {
+            PLAYER.velocityY >>= 2;
+            PLAYER.velocityX >>= 3;
+            g_MariaDeathEffectPixelCursor = 0;
+            g_MariaDeathEffectRowsRemaining = 0x40;
+            PLAYER.step_s++;
+        }
+        break;
+
+    case 3:
+        if (g_Timer & 1) {
+            break;
+        }
+        if ((s16)g_MariaDeathEffectRowsRemaining > 16) {
+            PLAYER.velocityY += 0x233;
+        } else {
+            PLAYER.velocityX = PLAYER.velocityY = 0;
+        }
+        // Clear one nibble in each row of the tiled 4bpp sprite.
+        for (i = 0; i < 4; i++) {
+            cursor = g_MariaDeathEffectPixelCursor;
+            mask = cursor & 1 ? 0xF0 : 0x0F;
+            for (j = 0; j < 40; j++) {
+                s32 row = ((cursor & 0xFF) >> 4) + (j >> 3) * 16;
+                s32 col = ((cursor >> 1) & 7) + (j & 7) * 8;
+                g_MariaDeathEffectBuffer[row][col] &= mask;
+            }
+            g_MariaDeathEffectPixelCursor = (cursor + 0x23) & 0xFF;
+        }
+        if (--g_MariaDeathEffectRowsRemaining == 0) {
+            PLAYER.velocityY = 0;
+            PLAYER.step_s = 0x80;
+        }
+        break;
+    }
+}
+
 // Maria's RicStepStandInAir
 void func_060A8248(void) {
     s16 palettes[] = {0, 20, 21, 22};
@@ -380,8 +929,97 @@ void func_060A8A38(void) {
         }
     }
 }
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A8AE8, func_060A8AE8);
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A8C14, func_060A8C14);
+// Hold Maria in place during a room entry or castle teleport.
+void func_060A8AE8(void) {
+    PLAYER.velocityY = 0;
+    PLAYER.velocityX = 0;
+    g_Player.padSim = 0;
+    g_Player.demo_timer = 4;
+
+    switch (PLAYER.step_s) {
+    case 0:
+    case 2:
+    case 4:
+        if (PLAYER.step_s != 0) {
+            func_060A8A38();
+        }
+        if (PLAYER.pose == 5 && PLAYER.poseTimer == 1 &&
+            RicCreateEntFactoryFromEntity(
+                g_CurrentEntity, FACTORY(MARIA_BP_TELEPORT, PLAYER.step_s),
+                0) == NULL) {
+            PLAYER.poseTimer = 2;
+        }
+        if (PLAYER.poseTimer < 0) {
+            MariaSetStand(0);
+        }
+        break;
+    case 1:
+    case 3:
+    case 5:
+        if (PLAYER.poseTimer < 0) {
+            MariaSetStand(0);
+        }
+        if (g_Player.warp_flag != 0) {
+            MariaSetStand(0);
+        }
+        break;
+    }
+}
+extern AnimationFrame g_MariaAnim_060C3704[];
+extern AnimationFrame g_MariaAnim_060C3720[];
+void func_060A9194(s32 kind, s32 velocityX);
+
+// Update the blade dash and transition into the jump or landing state.
+void func_060A8C14(void) {
+    u32 oppositeDirection;
+    s32 wall;
+
+    if (!(g_Player.padPressed & 0x0200) && (g_Player.unk44 & 0x80)) {
+        PLAYER.step = MARIA_PL_S_JUMP;
+        RicSetAnimation(g_MariaAnim_060C3704);
+        MariaSetSpeedX(FIX(-1.875));
+        PLAYER.velocityY = g_Player.unk72 ? 0 : FIX(-4.5);
+        g_Player.unk44 = (g_Player.unk44 | 0xA) & ~4;
+        PLAYER.step_s = 2;
+        return;
+    }
+
+    MariaDecelerateX(FIX(0.078125));
+    PLAYER.velocityY += FIX(0.0625);
+    if (g_Player.vram_flag & TOUCHING_GROUND) {
+        g_CurrentEntity->velocityX /= 2;
+        RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_SKID_SMOKE, 0);
+        PLAYER.facingLeft = (PLAYER.facingLeft + 1) & 1;
+        func_060A9194(3, PLAYER.velocityX);
+        PlaySfx(0x64B);
+        return;
+    }
+
+    if (PLAYER.velocityX < 0) {
+        oppositeDirection = PAD_RIGHT;
+        wall = TOUCHING_L_WALL;
+    } else if (PLAYER.velocityX > 0) {
+        oppositeDirection = PAD_LEFT;
+        wall = TOUCHING_R_WALL;
+    } else {
+        return;
+    }
+
+    if (g_Player.vram_flag & wall) {
+        PLAYER.velocityX = 0;
+    }
+    if (g_Player.padPressed & oppositeDirection) {
+        MariaDecelerateX(FIX(0.15625));
+    }
+    if (PLAYER.velocityX > -FIX(3) && PLAYER.velocityX < FIX(3)) {
+        PLAYER.facingLeft = (PLAYER.facingLeft + 1) & 1;
+        PLAYER.velocityX >>= 1;
+        RicSetAnimation(g_MariaAnim_060C3720);
+        g_Player.unk44 = 0xA;
+        PLAYER.step_s = 2;
+        PLAYER.step = MARIA_PL_S_JUMP;
+    }
+}
 void func_060A8E34(void) {
     MariaDecelerateX(FIX(0.140625));
 
@@ -698,10 +1336,149 @@ void func_060A9DA4(void) {
     g_Player.timers[MARIA_PL_T_12] = 4;
     RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_31, 0);
 }
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A9E40, func_060A9E40);
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A9EC4, func_060A9EC4);
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A9F84, func_060A9F84);
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60AA0A0, func_060AA0A0);
+extern AnimationFrame g_MariaAnim_060C2E04[];
+
+// Start the standing backdash.
+void func_060A9E40(void) {
+    PLAYER.step = MARIA_PL_S_STAND;
+    PLAYER.step_s = 3;
+    MariaSetSpeedX(FIX(-4.375));
+    PLAYER.velocityY = 0;
+    RicSetAnimation(g_MariaAnim_060C2E04);
+    RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_SKID_SMOKE, 0);
+    g_Player.unk46 = 0;
+    PlaySfx(0x616);
+}
+void func_8015CC28(void);
+
+// Start the blade dash and enable its afterimages.
+void func_060A9EC4(void) {
+    RicSetStep(MARIA_PL_S_BLADEDASH);
+    RicSetAnimation(&g_MariaAnim_060C2ADC);
+    g_CurrentEntity->velocityY = 0;
+    MariaSetSpeedX(FIX(6.625));
+    g_Player.unk46 = 5;
+    g_Player.timers[MARIA_PL_T_12] = 4;
+    RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_BLADE_DASH, 0);
+    func_8015CC28();
+    PlaySfx(0x71F);
+    PlaySfx(0x71A);
+}
+extern AnimationFrame g_MariaAnim_060C3518[];
+extern AnimationFrame g_MariaAnim_060C31AC[];
+extern AnimationFrame g_MariaAnim_060C33D8[];
+extern AnimationFrame g_MariaAnim_060C32BC[];
+extern AnimationFrame g_MariaAnim_060C3258[];
+
+// Select the spell state and spawn its effect.
+void func_060A9F84(u32 spell) {
+    static const struct {
+        AnimationFrame* anim;
+        u8 step;
+        u8 blueprint;
+        u16 sfx;
+    } spells[] = {
+        {g_MariaAnim_060C3518, 0x30, 0x53, 0x5CC},
+        {g_MariaAnim_060C31AC, 0x31, 0x54, 0x5D3},
+        {g_MariaAnim_060C33D8, 0x32, 0x55, 0x5D2},
+        {g_MariaAnim_060C32BC, 0x33, 0x56, 0x5D1},
+        {g_MariaAnim_060C3258, 0x34, 0x57, 0x5D0},
+        {g_MariaAnim_060C3258, 0x35, 0x17, 0},
+    };
+
+    if (spell >= LEN(spells)) {
+        spell = 0;
+    }
+    RicSetAnimation(spells[spell].anim);
+    RicSetStep(spells[spell].step);
+    func_8015FA5C(spell + 5);
+    g_CurrentEntity->velocityY = 0;
+    g_CurrentEntity->velocityX = 0;
+    if (PLAYER.step >= 0x31 && PLAYER.step <= 0x35) {
+        PlaySfx(0xF0000001);
+    }
+    if (spells[spell].sfx != 0) {
+        PlaySfx(spells[spell].sfx);
+    }
+    if (spell == 3) {
+        func_060AA8AC(1, 1);
+    } else if (spell == 5) {
+        RicCreateEntFactoryFromEntity(g_CurrentEntity, 0x66, 0);
+    }
+    RicCreateEntFactoryFromEntity(g_CurrentEntity, spells[spell].blueprint, 0);
+}
+extern u8 g_MariaAfterimageTimers[];
+void func_0600AA18(s32 mode);
+
+// Shared with the player update and afterimage renderer.
+s16 g_MariaPreviousAnimFrame;
+u8 g_MariaAfterimageSlots[6];
+
+// Capture the player sprite and advance the afterimage ring.
+void func_060AA0A0(void) {
+    Entity* trail = &g_Entities[E_AFTERIMAGE_1];
+    ET_AfterImage* afterimage = &trail->ext.afterImage;
+    Primitive* prim;
+    u8 slot;
+    s32 i;
+
+    if (afterimage->disableFlag) {
+        return;
+    }
+
+    if (((g_Player.padTapped | (g_Player.padHeld & ~g_Player.padPressed)) &
+         ~8U) ||
+        PLAYER.velocityY > FIX(0.5)) {
+        afterimage->index = 0;
+        afterimage->timer = 0;
+    } else {
+        if (afterimage->index > 9) {
+            return;
+        }
+        if (afterimage->timer == 0) {
+            afterimage->timer = g_MariaAfterimageTimers[afterimage->index];
+        }
+        if (--afterimage->timer == 0) {
+            afterimage->index++;
+            afterimage->timer = g_MariaAfterimageTimers[afterimage->index];
+        }
+    }
+
+    if (trail->poseTimer != 0) {
+        trail->poseTimer--;
+        return;
+    }
+
+    if (trail->primIndex >= 0) {
+        prim = &g_PrimBuf[trail->primIndex];
+        for (i = 0; prim != NULL && i < trail->entityId; i++) {
+            prim = prim->next;
+        }
+        if (prim != NULL) {
+            prim->unk6 = prim->unk8 = prim->unkA = 0x80;
+            prim->x0 = PLAYER.posX.val >> 16;
+            prim->y0 = PLAYER.posY.val >> 16;
+            prim->x1 = g_MariaPreviousAnimFrame;
+            prim->y1 = 0;
+            prim->x2 = PLAYER.facingLeft;
+            prim->y2 = PLAYER.palette;
+            func_0600AA18(1);
+        }
+    }
+
+    slot = (u8)trail->entityId;
+    for (i = 0; i < LEN(g_MariaAfterimageSlots); i++) {
+        u8 age = slot + LEN(g_MariaAfterimageSlots) - i;
+        if (age > 5) {
+            age -= LEN(g_MariaAfterimageSlots);
+        }
+        g_MariaAfterimageSlots[i] = age;
+    }
+    trail->poseTimer = 2;
+    if (++trail->entityId > 5) {
+        trail->entityId = 0;
+    }
+}
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60AA260, func_060AA260);
 
 // RicSetStep
@@ -875,10 +1652,382 @@ void RicGetPlayerSensor(Collider* col) {
     col->unk20 = g_RicSensorsCeiling[1].y + FIX(1);
 }
 
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60AB294, func_060AB294);
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60AB6C4, func_060AB6C4);
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60ABAA4, func_060ABAA4);
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60ABC54, func_060ABC54);
+// Resolve floor contact, including one-sided surfaces and slope edges.
+void func_060AB294(void) {
+    Collider col;
+    s32 i;
+    s32 yOffset = 0;
+    s32 x, y, xOffset, xMax;
+    u32 effects, surface, slopeDirection, flags;
+
+    if (g_unkGraphicsStruct.unk20) {
+        g_Player.vram_flag = TOUCHING_GROUND;
+        return;
+    }
+    if (PLAYER.velocityY == 0 && (g_Player.unk04 & TOUCHING_GROUND)) {
+        i = 0;
+        yOffset = FIX(4);
+    } else {
+        i = 1;
+    }
+
+    for (; i < NUM_HORIZONTAL_SENSORS; i++, yOffset = 0) {
+        Collider* floor = &g_Player.colFloor[i];
+        if (floor->effects & EFFECT_SOLID_FROM_BELOW) {
+            continue;
+        }
+        if (!(floor->effects & EFFECT_SIDE) && PLAYER.velocityY < 0 &&
+            !(PLAYER.step == MARIA_PL_S_SLIDE_KICK &&
+              (floor->effects & EFFECT_UNK_8000))) {
+            continue;
+        }
+
+        surface = floor->effects &
+                  (EFFECT_UNK_8000 | EFFECT_UNK_0800 | EFFECT_SOLID);
+        if (surface == EFFECT_SOLID || (surface & EFFECT_UNK_0800)) {
+            x = PLAYER.posX.val + g_RicSensorsFloor[i].x;
+            y = PLAYER.posY.val + g_RicSensorsFloor[i].y;
+            CheckCollision(x, y + floor->unk18 - FIX(1), &col, 0);
+            effects = col.effects;
+            if (!(effects & EFFECT_SOLID)) {
+                if (floor->effects == EFFECT_SOLID && PLAYER.velocityY < 0 &&
+                    PLAYER.step != MARIA_PL_S_SLIDE_KICK) {
+                    continue;
+                }
+                PLAYER.posY.val += yOffset +
+                    ((surface & EFFECT_UNK_0800) ? floor->unk8 : floor->unk18);
+                g_Player.vram_flag |= TOUCHING_GROUND;
+                return;
+            }
+            if ((effects & (EFFECT_UNK_8000 | EFFECT_BLOCK)) ==
+                (EFFECT_UNK_8000 | EFFECT_SOLID)) {
+                if (i < 2) {
+                    g_Player.vram_flag |= (effects & 0x7000) |
+                                          TOUCHING_ANY_SLOPE | TOUCHING_GROUND;
+                    PLAYER.posY.val += yOffset + floor->unk8 + col.unk18 - FIX(1);
+                    return;
+                }
+                slopeDirection = i == 2 ? 0 : EFFECT_UNK_4000;
+                if ((effects & EFFECT_UNK_4000) == slopeDirection) {
+                    floor->effects = effects;
+                    floor->unk10 = floor->unk8;
+                }
+            }
+        }
+        if (surface == (EFFECT_UNK_8000 | EFFECT_SOLID) && i < 2) {
+            g_Player.vram_flag |= floor->effects & 0xF001;
+            PLAYER.posY.val += yOffset + floor->unk18;
+            return;
+        }
+    }
+
+    effects = g_Player.colFloor[1].effects;
+    if (effects & EFFECT_SINK) {
+        g_Player.vram_flag |= TOUCHING_GROUND | VRAM_FLAG_UNK10;
+        if (!(g_Timer & 3)) {
+            PLAYER.posY.val += FIX(1);
+        }
+        return;
+    }
+    if (effects & EFFECT_WATER) {
+        g_Player.vram_flag |= VRAM_FLAG_UNK80;
+    }
+    if (PLAYER.velocityY < 0) {
+        return;
+    }
+
+    x = PLAYER.posX.val + g_RicSensorsFloor[0].x;
+    y = PLAYER.posY.val + g_RicSensorsFloor[0].y + FIX(10);
+    CheckCollision(x, y, &col, 0);
+    if (col.effects & (EFFECT_UNK_8000 | EFFECT_SOLID)) {
+        return;
+    }
+    if (g_Player.colFloor[2].effects & g_Player.colFloor[3].effects &
+        EFFECT_UNK_8000) {
+        return;
+    }
+
+    for (i = 2; i < NUM_HORIZONTAL_SENSORS; i++) {
+        Collider* floor = &g_Player.colFloor[i];
+        effects = floor->effects;
+        if (!(effects & EFFECT_UNK_8000)) {
+            continue;
+        }
+        flags = (effects & 0x7000) | TOUCHING_ANY_SLOPE | TOUCHING_GROUND;
+        if (i == 2) {
+            slopeDirection = EFFECT_UNK_4000;
+            xOffset = floor->unk4;
+            xMax = FIX(10) + xOffset;
+        } else {
+            slopeDirection = 0;
+            xOffset = floor->unkC;
+            xMax = FIX(10) - xOffset;
+        }
+        x = PLAYER.posX.val + g_RicSensorsFloor[i].x + xOffset;
+        y = PLAYER.posY.val + g_RicSensorsFloor[i].y;
+        if ((effects & EFFECT_UNK_4000) == slopeDirection) {
+            CheckCollision(x, y, &col, 0);
+            if (col.effects & EFFECT_SOLID) {
+                PLAYER.posY.val += (col.unk18 + FIX(0.5)) & ~0xFFFF;
+                g_Player.vram_flag |= flags;
+                return;
+            }
+        } else if (xMax > 0 && (effects & EFFECT_SOLID)) {
+            CheckCollision(x, y + floor->unk10, &col, 0);
+            if (col.effects & EFFECT_SOLID) {
+                PLAYER.posY.val += col.unk18 + floor->unk10;
+                g_Player.vram_flag |= flags;
+                return;
+            }
+        }
+    }
+}
+// Resolve overhead contact while preserving a preceding floor correction.
+void func_060AB6C4(void) {
+    Collider col;
+    s32 i;
+    s32 x, y, xOffset, xMax, yOffset;
+    u32 effects, surface, slopeDirection, flags;
+
+    if (g_unkGraphicsStruct.unk20) {
+        return;
+    }
+
+    for (i = 1; i < NUM_HORIZONTAL_SENSORS; i++) {
+        Collider* ceiling = &g_Player.colCeiling[i];
+        if (ceiling->effects & EFFECT_SOLID_FROM_ABOVE) {
+            continue;
+        }
+        surface = ceiling->effects &
+                  (EFFECT_UNK_8000 | EFFECT_UNK_0800 | EFFECT_SOLID);
+        if (surface == EFFECT_SOLID || (surface & EFFECT_UNK_8000)) {
+            if ((PLAYER.step == MARIA_PL_S_SLIDE_KICK ||
+                 PLAYER.step == MARIA_PL_S_SLIDE) &&
+                !(ceiling->effects & EFFECT_SOLID)) {
+                continue;
+            }
+
+            x = PLAYER.posX.val + g_RicSensorsCeiling[i].x;
+            y = PLAYER.posY.val + g_RicSensorsCeiling[i].y;
+            CheckCollision(x, y + ceiling->unk10 + FIX(1), &col, 0);
+            effects = col.effects;
+            if (!(effects & EFFECT_SOLID)) {
+                if (ceiling->effects == EFFECT_SOLID && PLAYER.velocityY > 0) {
+                    continue;
+                }
+                g_Player.vram_flag |= TOUCHING_CEILING;
+                if (!(g_Player.vram_flag & TOUCHING_GROUND) &&
+                    (g_Player.unk04 & (EFFECT_SOLID_FROM_ABOVE | EFFECT_SOLID)) !=
+                        (EFFECT_SOLID_FROM_ABOVE | EFFECT_SOLID)) {
+                    PLAYER.posY.val += (ceiling->effects & EFFECT_UNK_8000)
+                                           ? ceiling->unk10
+                                           : ceiling->unk20;
+                }
+                return;
+            }
+
+            if ((effects & (EFFECT_UNK_0800 | EFFECT_BLOCK)) ==
+                    (EFFECT_UNK_0800 | EFFECT_SOLID) &&
+                i >= 2) {
+                slopeDirection = i == 2 ? 0 : EFFECT_UNK_4000;
+                if ((effects & EFFECT_UNK_4000) == slopeDirection) {
+                    g_Player.colFloor[i].effects = effects;
+                    g_Player.colFloor[i].unk8 = g_Player.colFloor[i].unk10;
+                }
+            }
+            if (effects == EFFECT_BLOCK) {
+                continue;
+            }
+            if (!(effects & EFFECT_UNK_0800) ||
+                (i < 2 && (effects & EFFECT_BLOCK) == EFFECT_SOLID)) {
+                g_Player.vram_flag |= TOUCHING_CEILING | TOUCHING_CEILING_SLOPE |
+                                      ((effects >> 4) & 0x700);
+                if (!(g_Player.vram_flag & TOUCHING_GROUND)) {
+                    PLAYER.posY.val += FIX(1) + ceiling->unk10 + col.unk20;
+                }
+                return;
+            }
+        }
+        if (surface == (EFFECT_UNK_0800 | EFFECT_SOLID) && i < 2) {
+            g_Player.vram_flag |= TOUCHING_CEILING | TOUCHING_CEILING_SLOPE |
+                                  ((ceiling->effects >> 4) & 0x700);
+            if (!(g_Player.vram_flag & TOUCHING_GROUND)) {
+                PLAYER.posY.val += ceiling->unk20;
+            }
+            return;
+        }
+    }
+
+    if (PLAYER.velocityY > 0) {
+        return;
+    }
+    x = PLAYER.posX.val + g_RicSensorsCeiling[0].x;
+    y = PLAYER.posY.val + g_RicSensorsCeiling[0].y - FIX(10);
+    CheckCollision(x, y, &col, 0);
+    if (col.effects & EFFECT_SOLID) {
+        return;
+    }
+    if (g_Player.colCeiling[2].effects & g_Player.colCeiling[3].effects &
+        EFFECT_UNK_0800) {
+        return;
+    }
+
+    for (i = 2; i < NUM_HORIZONTAL_SENSORS; i++) {
+        Collider* ceiling = &g_Player.colCeiling[i];
+        effects = ceiling->effects;
+        if (!(effects & EFFECT_UNK_0800)) {
+            continue;
+        }
+        flags = TOUCHING_CEILING | TOUCHING_CEILING_SLOPE |
+                ((effects >> 4) & 0x700);
+        if (i == 2) {
+            slopeDirection = EFFECT_UNK_4000;
+            xOffset = ceiling->unk4;
+            xMax = FIX(10) + xOffset;
+        } else {
+            slopeDirection = 0;
+            xOffset = ceiling->unkC;
+            xMax = FIX(10) - xOffset;
+        }
+        x = PLAYER.posX.val + g_RicSensorsCeiling[i].x + xOffset;
+        y = PLAYER.posY.val + g_RicSensorsCeiling[i].y;
+        if ((effects & EFFECT_UNK_4000) != slopeDirection) {
+            if (xMax <= 0 || !(effects & EFFECT_SOLID)) {
+                continue;
+            }
+            y += ceiling->unk8;
+            yOffset = ceiling->unk8;
+        } else {
+            yOffset = 0;
+        }
+        CheckCollision(x, y, &col, 0);
+        if (col.effects & EFFECT_SOLID) {
+            if (!(g_Player.vram_flag & TOUCHING_GROUND)) {
+                PLAYER.posY.val += col.unk20 + yOffset;
+            }
+            g_Player.vram_flag |= flags;
+            return;
+        }
+    }
+}
+// Resolve right-wall contact from the right-facing sensor bank.
+void func_060ABAA4(void) {
+    Collider probe;
+    s32 i, x, y;
+    u32 effects, top, bottom;
+    const u32 slopeMask = EFFECT_UNK_8000 | EFFECT_UNK_4000 | EFFECT_UNK_0800;
+    const u32 edgeMask = EFFECT_UNK_8000 | EFFECT_UNK_0800 | EFFECT_SIDE;
+
+    if (g_unkGraphicsStruct.unk20) {
+        return;
+    }
+
+    effects = g_Player.unk04 & (slopeMask | EFFECT_UNK_0400 | EFFECT_BLOCK);
+    if (effects == (EFFECT_UNK_8000 | EFFECT_BLOCK) ||
+        effects == (EFFECT_UNK_0800 | EFFECT_BLOCK) ||
+        effects == (EFFECT_UNK_8000 | EFFECT_UNK_0800 | EFFECT_BLOCK)) {
+        g_Player.vram_flag |= TOUCHING_R_WALL;
+        return;
+    }
+
+    for (i = 0; i < NUM_VERTICAL_SENSORS; i++) {
+        Collider* wall = &g_Player.colWall[i];
+        effects = wall->effects & (slopeMask | EFFECT_BLOCK);
+        switch (effects) {
+        case EFFECT_UNK_8000 | EFFECT_UNK_4000 | EFFECT_SOLID:
+        case EFFECT_UNK_8000 | EFFECT_UNK_4000 | EFFECT_BLOCK:
+        case EFFECT_UNK_4000 | EFFECT_UNK_0800 | EFFECT_SOLID:
+        case EFFECT_UNK_4000 | EFFECT_UNK_0800 | EFFECT_BLOCK:
+        case EFFECT_UNK_8000 | EFFECT_BLOCK:
+        case EFFECT_UNK_0800 | EFFECT_BLOCK:
+        case EFFECT_BLOCK:
+            x = PLAYER.posX.val + g_RicSensorsWall[i].x + wall->unk4 - FIX(1);
+            y = PLAYER.posY.val + g_RicSensorsWall[i].y;
+            CheckCollision(x, y, &probe, 0);
+            if (!(probe.effects & EFFECT_SOLID)) {
+                g_Player.vram_flag |= TOUCHING_R_WALL;
+                PLAYER.posX.val += wall->unk4;
+                return;
+            }
+            break;
+        }
+
+        if (g_Player.vram_flag & TOUCHING_GROUND) {
+            continue;
+        }
+        effects &= slopeMask;
+        top = g_Player.colWall[0].effects;
+        bottom = g_Player.colWall[NUM_VERTICAL_SENSORS - 1].effects;
+        if ((effects == EFFECT_UNK_8000 && i != 0 &&
+             ((top & EFFECT_UNK_0800) || !(top & edgeMask))) ||
+            (effects == EFFECT_UNK_0800 && i != NUM_VERTICAL_SENSORS - 1 &&
+             ((bottom & EFFECT_UNK_8000) || !(bottom & edgeMask)))) {
+            g_Player.vram_flag |= TOUCHING_R_WALL;
+            PLAYER.posX.val += wall->unk4;
+            return;
+        }
+    }
+}
+// Resolve left-wall contact from the left-facing sensor bank.
+void func_060ABC54(void) {
+    Collider probe;
+    s32 i, x, y;
+    u32 effects, top, bottom;
+    const u32 slopeMask = EFFECT_UNK_8000 | EFFECT_UNK_4000 | EFFECT_UNK_0800;
+    const u32 edgeMask = EFFECT_UNK_8000 | EFFECT_UNK_0800 | EFFECT_SIDE;
+
+    if (g_unkGraphicsStruct.unk20) {
+        return;
+    }
+
+    effects = g_Player.unk04 & (slopeMask | EFFECT_UNK_0400 | EFFECT_BLOCK);
+    if (effects == (EFFECT_UNK_8000 | EFFECT_UNK_4000 | EFFECT_BLOCK) ||
+        effects == (EFFECT_UNK_0800 | EFFECT_UNK_0400 | EFFECT_BLOCK) ||
+        effects == (slopeMask | EFFECT_UNK_0400 | EFFECT_BLOCK)) {
+        g_Player.vram_flag |= TOUCHING_L_WALL;
+        return;
+    }
+
+    for (i = NUM_VERTICAL_SENSORS; i < NUM_VERTICAL_SENSORS * 2; i++) {
+        Collider* wall = &g_Player.colWall[i];
+        effects = wall->effects & (slopeMask | EFFECT_BLOCK);
+        switch (effects) {
+        case EFFECT_UNK_8000 | EFFECT_SOLID:
+        case EFFECT_UNK_8000 | EFFECT_BLOCK:
+        case EFFECT_UNK_0800 | EFFECT_SOLID:
+        case EFFECT_UNK_0800 | EFFECT_BLOCK:
+        case EFFECT_UNK_8000 | EFFECT_UNK_4000 | EFFECT_BLOCK:
+        case EFFECT_UNK_4000 | EFFECT_UNK_0800 | EFFECT_BLOCK:
+        case EFFECT_BLOCK:
+            x = PLAYER.posX.val + g_RicSensorsWall[i].x + wall->unkC + FIX(1);
+            y = PLAYER.posY.val + g_RicSensorsWall[i].y;
+            CheckCollision(x, y, &probe, 0);
+            if (!(probe.effects & EFFECT_SOLID)) {
+                g_Player.vram_flag |= TOUCHING_L_WALL;
+                PLAYER.posX.val += wall->unkC;
+                return;
+            }
+            break;
+        }
+
+        if (g_Player.vram_flag & TOUCHING_GROUND) {
+            continue;
+        }
+        effects &= slopeMask;
+        top = g_Player.colWall[NUM_VERTICAL_SENSORS].effects;
+        bottom = g_Player.colWall[NUM_VERTICAL_SENSORS * 2 - 1].effects;
+        if ((effects == (EFFECT_UNK_8000 | EFFECT_UNK_4000) &&
+             i != NUM_VERTICAL_SENSORS &&
+             ((top & EFFECT_UNK_0800) || !(top & edgeMask))) ||
+            (effects == (EFFECT_UNK_4000 | EFFECT_UNK_0800) &&
+             i != NUM_VERTICAL_SENSORS * 2 - 1 &&
+             ((bottom & EFFECT_UNK_8000) || !(bottom & edgeMask)))) {
+            g_Player.vram_flag |= TOUCHING_L_WALL;
+            PLAYER.posX.val += wall->unkC;
+            return;
+        }
+    }
+}
 
 #define E_NONE 0
 // func_060AB980
