@@ -130,7 +130,94 @@ s16 func_060A5154(void) {
 
     return 0;
 }
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A5208, func_060A5208);
+void func_060A5208(u16 params) {
+    SaturnSpriteResource* res;
+    Entity* e;
+    Primitive* prim;
+    s32 i;
+    s32 radius;
+    s32 intensity;
+    s32 teleport;
+
+    (void)params;
+
+    g_CurrentEntity = &g_Entities[0];
+    DestroyEntity(g_CurrentEntity);
+    PLAYER.posX.val = 0x200000;
+    PLAYER.posY.val = 0x200000;
+    PLAYER.animSet = 0x8010;
+    PLAYER.zPriority = 0x90;
+    PLAYER.facingLeft = 0;
+    PLAYER.palette = 0;
+    PLAYER.scaleX = 0x100;
+    PLAYER.scaleY = 0x100;
+    PLAYER.unk26 = 0x18;
+
+    memset(&g_Player, 0, sizeof(g_Player));
+    memset(g_MariaComboButtons, 0, sizeof(g_MariaComboButtons));
+    memset(MARIA_CLEAR_B, 0, 24);
+    g_Player.vram_flag = 1;
+    g_Player.unk04 = 1;
+    MariaSetStand(0);
+    RicSetAnimation(MARIA_STAND_ANIM);
+
+    for (i = 0; i < 32; i++) {
+        radius = (MTH_GetRand() & 0x3FF) + 0x100;
+        intensity = (MTH_GetRand() & 0xFF) + 0x100;
+        MARIA_PARTICLE_X[i] = ((rcos(radius) << 4) * intensity) >> 8;
+        MARIA_PARTICLE_Y[i] = -(((rsin(radius) << 4) * intensity) >> 7);
+    }
+
+    res = MARIA_SPRITE_RESOURCE;
+    g_CurrentEntity->unk0 = CreateSpriteObject(
+        res->allocationIndex, res->flags, MARIA_SPRITE_IMAGES, 1);
+    g_CurrentEntity->ext.spriteEntity.frames = MARIA_SPRITE_FRAMES;
+    g_CurrentEntity->unk0->zPriority = 0x8F;
+    *MARIA_DEBUG_BYTE = 0x80;
+    *MARIA_GRAPHICS_FLAG = 1;
+    g_Player.padSim = 0;
+    g_Player.demo_timer = 16;
+
+    e = &g_Entities[E_AFTERIMAGE_1];
+    for (i = 0; i < 3; i++, e++) {
+        DestroyEntity(e);
+        e->unk0 = CreateSpriteObject(
+            res->allocationIndex, res->flags, MARIA_SPRITE_IMAGES, 1);
+        e->unk0->zPriority = 0x8F;
+        e->ext.spriteEntity.frames = MARIA_SPRITE_FRAMES;
+        e->animSet = 0x8013;
+        e->unk56 = i + 1;
+        e->palette = 0;
+        e->flags = 0x8020000;
+    }
+
+    g_Entities[E_AFTERIMAGE_1].primIndex = AllocPrimitives(0, 6);
+    g_Entities[E_AFTERIMAGE_1].flags |= FLAG_HAS_PRIMS;
+    prim = &g_PrimBuf[g_Entities[E_AFTERIMAGE_1].primIndex];
+    while (prim != NULL) {
+        prim->drawMode = 0x10A;
+        prim = prim->next;
+    }
+
+    teleport = D_80097C98;
+    if (teleport == 6) {
+        RicCreateEntFactoryFromEntity(
+            g_CurrentEntity, FACTORY(0x4D, 1), 0);
+        MariaSetInit(1);
+    }
+    if (teleport == 4) {
+        RicCreateEntFactoryFromEntity(
+            g_CurrentEntity, FACTORY(0x4D, 3), 0);
+        MariaSetInit(3);
+    }
+    if (teleport == 5) {
+        RicCreateEntFactoryFromEntity(
+            g_CurrentEntity, FACTORY(0x4D, 5), 0);
+        MariaSetInit(5);
+    }
+    func_06008524(0x25F00680, MARIA_PALETTE_LOAD_SRC, 0xA0);
+}
+
 extern s32 g_RicSensorsFloorDefault[];
 extern s32 g_RicSensorsCeilingDefault[];
 extern s32 g_RicSensorsCeilingCrouch[];
@@ -282,7 +369,425 @@ void func_060A5884(void) {
 }
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A59A8, func_060A59A8);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A5AD4, func_060A5AD4);
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A5BE8, func_060A5BE8);
+void func_060A5BE8(void) {
+    DamageParam damage;
+    SpriteObject* sprite;
+    s32 i;
+    s32 n;
+    s32 newStatus;
+    s32 statusArg;
+    s32 damageEffects;
+    s32 damageKind;
+    s32 isDeadly;
+    s32 teleport;
+    s32 vramFlag;
+    s32 div;
+    s32 deltaX;
+    s32 deltaY;
+    s32 prevX;
+    s32 prevY;
+    s16 playerStep;
+    s16 playerStepS;
+
+    damageEffects = 0;
+    damageKind = 0;
+    damage.unkC = 0;
+    g_CurrentEntity = &g_Entities[0];
+    g_Player.unk4C = 0;
+    g_Player.unk72 = func_060A5154();
+    if (g_Player.unk72 != 0) {
+        g_Player.runDisable = 1;
+    }
+
+    for (i = 0; i < 16; i++) {
+        if (g_Player.timers[i] == 0) {
+            continue;
+        }
+        switch (i) {
+        case MARIA_PL_T_2:
+            PLAYER.palette = g_Player.damagePalette;
+            break;
+        case MARIA_PL_T_INVINCIBLE_SCENE:
+            PLAYER.palette = (g_Timer & 1) ? 72 : 71;
+            func_060AA8AC(1, 4);
+            break;
+        case MARIA_PL_T_AFTERIMAGE_DISABLE:
+            func_060AA8AC(0, 0);
+            break;
+        }
+        g_Player.timers[i]--;
+        if (g_Player.timers[i] != 0) {
+            continue;
+        }
+        switch (i) {
+        case MARIA_PL_T_2:
+            RicSetInvincibilityFrames(1, 16);
+            PLAYER.palette = 0;
+            break;
+        case MARIA_PL_T_6:
+            if (PLAYER.step == 3 && PLAYER.anim != &g_MariaAnimFall) {
+                RicSetAnimation(&g_MariaAnimFall);
+                g_Player.unk44 &= ~0x10;
+            }
+            break;
+        case MARIA_PL_T_INVINCIBLE_SCENE:
+            RicSetInvincibilityFrames(1, 16);
+            break;
+        case MARIA_PL_T_AFTERIMAGE_DISABLE:
+            func_060AA948();
+            break;
+        }
+    }
+
+    if (D_80097C98 != 0) {
+        g_Player.padSim = 0;
+        g_Player.demo_timer = 16;
+    }
+    g_Player.padHeld = g_Player.padPressed;
+    if (g_Player.demo_timer != 0) {
+        g_Player.demo_timer--;
+        if (g_Player.demo_timer == 0) {
+            *MARIA_GRAPHICS_FLAG = 1;
+        }
+        g_Player.padPressed = g_Player.padSim;
+    } else {
+        g_Player.padPressed = g_pads[0].pressed;
+        if (*MARIA_GRAPHICS_FLAG != 0) {
+            *MARIA_GRAPHICS_FLAG = 0;
+            g_Player.padHeld = g_Player.padPressed;
+        }
+    }
+    g_Player.padTapped =
+        g_Player.padPressed & (g_Player.padHeld ^ g_Player.padPressed);
+
+    if (PLAYER.step != 16) {
+        teleport = func_060A5060();
+        if (teleport != 0) {
+            MariaSetInit(teleport);
+        }
+    }
+
+    playerStep = PLAYER.step;
+    playerStepS = PLAYER.step_s;
+    if (PLAYER.step == 16) {
+        func_060A59A8();
+        func_060BABE0();
+    } else if (PLAYER.step != 32) {
+        if (g_Player.grabState == 0) {
+            func_060A59A8();
+            func_060BABE0();
+        } else if (g_Player.grabState == 1) {
+            RicSetStep(12);
+        } else if ((g_Player.timers[MARIA_PL_T_INVINCIBLE_SCENE] |
+                    g_Player.timers[MARIA_PL_T_INVINCIBLE]) != 0) {
+            func_060A59A8();
+            func_060BABE0();
+        } else if (PLAYER.hitParams != 0) {
+            damage.effects = PLAYER.hitParams & ~0x1F;
+            damage.damageKind = PLAYER.hitParams & 0x1F;
+            damage.damageTaken = PLAYER.hitPoints;
+            isDeadly = CalcPlayerDamage(&damage);
+            damageEffects = damage.effects;
+            damageKind = damage.damageKind;
+            RicSetStep(isDeadly ? 16 : 10);
+        } else {
+            func_060A59A8();
+            func_060BABE0();
+        }
+    }
+
+    g_Player.prev_step = PLAYER.step;
+    g_Player.prev_step_s = PLAYER.step_s;
+    switch (PLAYER.step) {
+    case 0:
+        func_060A66C8();
+        break;
+    case 1:
+        func_060A6A1C();
+        break;
+    case 2:
+        func_060A714C();
+        break;
+    case 3:
+        func_060A70B4();
+        break;
+    case 4:
+        func_060A6B90();
+        break;
+    case 8:
+        func_060A8F2C();
+        break;
+    case 10:
+        func_060A75AC(damageEffects, damageKind, playerStep, playerStepS);
+        break;
+    case 12:
+        func_060A7DF4();
+        break;
+    case 16:
+        func_060A7F70(damageEffects, damageKind, playerStep, playerStepS);
+        break;
+    case 18:
+        func_060A8248();
+        break;
+    case 19:
+        func_060A8308();
+        break;
+    case 20:
+        func_060A83C8();
+        break;
+    case 21:
+        func_060A8470();
+        break;
+    case 22:
+        func_060A8534();
+        break;
+    case 23:
+        func_060A8860();
+        break;
+    case 24:
+        func_060A8E34();
+        break;
+    case 25:
+        func_060A6A94();
+        break;
+    case 26:
+        func_060A8C14();
+        break;
+    case 27:
+        func_060A841C();
+        break;
+    case 32:
+        func_060A8AE8();
+        break;
+    case 48:
+    case 49:
+    case 50:
+    case 51:
+    case 52:
+    case 53:
+        func_060A9064();
+        break;
+    }
+
+    g_Player.unk08 = g_Player.status;
+    newStatus = 0;
+    statusArg = 1;
+    switch (PLAYER.step) {
+    case 0:
+        if (PLAYER.step_s != 3) {
+            newStatus = NO_AFTERIMAGE;
+        }
+        break;
+    case 1:
+        newStatus = NO_AFTERIMAGE;
+        break;
+    case 2:
+        newStatus = (PLAYER.step_s == 2) ? NO_AFTERIMAGE : 0x08000020;
+        break;
+    case 3:
+    case 4:
+        newStatus = PLAYER_STATUS_UNK2000;
+        break;
+    case 8:
+        newStatus = PLAYER_STATUS_UNK20000000;
+        RicSetInvincibilityFrames(1, 4);
+        break;
+    case 10:
+        newStatus = 0x28010000;
+        if (PLAYER.step_s == 0x80) {
+            newStatus |= PLAYER_STATUS_UNK80000;
+        }
+        RicSetInvincibilityFrames(1, 48);
+        statusArg = 0;
+        break;
+    case 12:
+        newStatus = 0x28110040;
+        RicSetInvincibilityFrames(1, 48);
+        statusArg = 0;
+        break;
+    case 16:
+        newStatus = 0x28050000;
+        if (PLAYER.step_s == 0x80) {
+            newStatus |= PLAYER_STATUS_UNK80000;
+        }
+        RicSetInvincibilityFrames(1, 48);
+        statusArg = 0;
+        break;
+    case 18:
+        RicSetInvincibilityFrames(1, 48);
+        statusArg = 0;
+        break;
+    case 19:
+    case 20:
+    case 21:
+    case 27:
+    case 32:
+        newStatus = NO_AFTERIMAGE;
+        RicSetInvincibilityFrames(1, 48);
+        statusArg = 0;
+        break;
+    case 22:
+        newStatus = 0x28000000;
+        RicSetInvincibilityFrames(1, 48);
+        break;
+    case 23:
+    case 26:
+        newStatus = PLAYER_STATUS_UNK20000000;
+        if (g_CurrentRoom.stageID == 4 || g_CurrentRoom.stageID == 36) {
+            newStatus |= 0x20;
+        }
+        break;
+    case 48:
+    case 49:
+    case 50:
+    case 51:
+    case 52:
+        newStatus = PLAYER_STATUS_UNK20000000;
+        break;
+    }
+
+    if (g_Player.timers[MARIA_PL_T_ATTACK]) {
+        newStatus |= PLAYER_STATUS_UNK400;
+    }
+    if (g_Player.timers[MARIA_PL_T_10]) {
+        newStatus |= PLAYER_STATUS_SUBWPN;
+    }
+    if (g_Player.timers[MARIA_PL_T_12]) {
+        newStatus |= PLAYER_STATUS_SPELLCAST;
+    }
+    if (g_unkGraphicsStruct.D_80097448 != 0) {
+        newStatus |= PLAYER_STATUS_UNK20000;
+    }
+    newStatus |= PLAYER_STATUS_UNK10000000;
+
+    func_060A5AD4(statusArg);
+
+    g_Player.status = newStatus;
+    if (newStatus & PLAYER_STATUS_UNK20000000) {
+        g_Status.D_80097BF8 |= 1;
+    } else {
+        g_Status.D_80097BF8 &= ~2;
+    }
+
+    if ((g_Player.unk08 & PLAYER_STATUS_UNK10000) &&
+        !(g_Player.status & PLAYER_STATUS_UNK10000)) {
+        RicSetInvincibilityFrames(1, 48);
+        g_Player.timers[MARIA_PL_T_4] = 48;
+        PLAYER.palette = 0;
+    }
+    if (newStatus != 0) {
+        func_060AA8AC(1, 4);
+    }
+    if ((g_Player.timers[MARIA_PL_T_INVINCIBLE_SCENE] |
+         g_Player.timers[MARIA_PL_T_INVINCIBLE]) != 0) {
+        g_Player.status |= PLAYER_STATUS_INVINCIBLE;
+    }
+
+    g_MariaPreviousAnimFrame = PLAYER.animCurFrame;
+    func_060AA608(MARIA_FRAME_PROPS, MARIA_SUBWPN_ANIMS);
+
+    sprite = PLAYER.unk0;
+    if (PLAYER.palette == 0xFF) {
+        func_0600B104(sprite->parts, 0, 1);
+        sprite->flags |= 8;
+    } else if (PLAYER.palette != 0) {
+        if (PLAYER.palette & 0x40) {
+            sprite->clutBase = 0x8000 | (PLAYER.palette & 0xF);
+        } else {
+            func_0600B104(sprite->parts, PLAYER.palette, 1);
+        }
+    } else {
+        sprite->clutBase = *MARIA_PALETTE_WHITE;
+    }
+
+    PLAYER.hitboxState = 1;
+    PLAYER.hitParams = 0;
+    PLAYER.hitPoints = 0;
+    g_Player.runDisable = 0;
+    if (PLAYER.step == 16 && PLAYER.poseTimer < 0) {
+        PLAYER.animCurFrame |= 0x8000;
+    }
+
+    if (g_Player.status & PLAYER_STATUS_STONE) {
+        goto tail_end;
+    }
+    func_060AA0A0();
+
+    if (g_unkGraphicsStruct.D_80097448 > 40 &&
+        g_CurrentEntity->nFramesInvincibility != 0) {
+        PLAYER.velocityX = PLAYER.velocityX * 3 / 4;
+        PLAYER.velocityY = PLAYER.velocityY * 3 / 4;
+    }
+
+    prevX = MARIA_PREV_POS[0];
+    prevY = MARIA_PREV_POS[1];
+    MARIA_POS_DELTA[0] = PLAYER.posX.val - prevX;
+    MARIA_POS_DELTA[1] = PLAYER.posY.val - prevY;
+    MARIA_PREV_POS[0] = PLAYER.posX.val;
+    MARIA_PREV_POS[1] = PLAYER.posY.val;
+    vramFlag = g_Player.vram_flag;
+
+    if (ABS(PLAYER.velocityX) >= 0x20000 &&
+        ABS(PLAYER.velocityY) >= 0x20000) {
+        /* Both axes move fast: use four equal substeps. */
+        PLAYER.velocityX >>= 2;
+        PLAYER.velocityY >>= 2;
+        func_060A54F0(1);
+        for (i = 0; i < 3; i++) {
+            func_060A54F0(0);
+        }
+        PLAYER.velocityX <<= 2;
+        PLAYER.velocityY <<= 2;
+    } else {
+        div = (ABS(PLAYER.velocityX) < 0x80000) ? 12 : 8;
+        PLAYER.velocityX /= div;
+        PLAYER.velocityY /= div;
+        if (PLAYER.posY.i.hi >= 0) {
+            func_060A54F0(1);
+        }
+        n = div - 1;
+        for (i = 0; i < n; i++) {
+            if (PLAYER.posY.i.hi >= 0) {
+                func_060A54F0(0);
+            }
+        }
+        if (PLAYER.posY.i.hi < 0) {
+            PLAYER.posY.val = 0xFFFF0000;
+        }
+        PLAYER.velocityX *= div;
+        PLAYER.velocityY *= div;
+    }
+    g_Player.unk04 = vramFlag;
+
+    deltaX = PLAYER.posX.val - MARIA_PREV_POS[0];
+    if (deltaX > 0xFFFFF) {
+        deltaX = 0x100000;
+    } else if (deltaX < -0x100000) {
+        deltaX = -0x100000;
+    }
+    PLAYER.posX.val = MARIA_PREV_POS[0] + deltaX;
+
+    deltaY = PLAYER.posY.val - MARIA_PREV_POS[1];
+    if (deltaY > 0xFFFFF) {
+        deltaY = 0x100000;
+    } else if (deltaY < -0x100000) {
+        deltaY = -0x100000;
+    }
+    PLAYER.posY.val = MARIA_PREV_POS[1] + deltaY;
+
+    if (g_unkGraphicsStruct.D_80097448 > 40 &&
+        g_CurrentEntity->nFramesInvincibility != 0) {
+        PLAYER.velocityX = PLAYER.velocityX * 4 / 3;
+        PLAYER.velocityY = PLAYER.velocityY * 4 / 3;
+    }
+
+tail_end:
+    g_CurrentEntity->nFramesInvincibility = 0;
+    func_060AA260();
+    PLAYER.unk0->posX = PLAYER.posX.val;
+    PLAYER.unk0->posY = PLAYER.posY.val;
+}
+
 void func_060A6624(u16 arg0) {
     s32 xOffset;
 
