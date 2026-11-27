@@ -338,7 +338,7 @@ extern AnimationFrame g_MariaEntity87Anim0;
 extern MariaAttackDef g_MariaEntity060BCFF4CombatConfig;
 extern MariaAttackDef g_MariaEntity060BD150CombatConfig;
 s32 func_060AAA2C(void);
-extern AnimationFrame g_MariaAnimFall[];
+extern AnimationFrame g_MariaAnimFall;
 extern AnimationFrame g_MariaAnim_060C2ADC;
 extern AnimationFrame g_MariaAnim_060C2B18;
 // src/saturn/maria/enddata.c
