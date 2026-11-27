@@ -6,6 +6,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "pc.h"
+#ifdef USE_SATURN_MARIA
+#include "saturn_maria_pc.h"
+#endif
 
 extern RelicDesc g_RelicDefs[30]; // src/dra/dra.h
 void CheckCollision(s32 x, s32 y, Collider* res, s32 unk); // src/dra/dra.h
@@ -17,6 +20,7 @@ int g_CheatSaveChar = -1;
 static int s_WarpArriving;
 static int s_MusicRestart;
 static void RematchWatch(void);
+const char* Cheat_ApplyCharacter(void);
 // the boss list rematch (Cheat_WarpBoss)
 static struct {
     int boss, arrived, room, record;
@@ -211,7 +215,26 @@ void Cheat_OnFrame(void) {
         // tests: SOTN_TEST_EXP=N sets the experience once, 300 frames into
         // play (the editor /gain call, which the Windows build lacks)
         static int expWait, expDone, bossWait, dieWait, knockWait, warpWait;
-        const char* e = getenv("SOTN_TEST_EXP");
+        static int charWait;
+        const char* e;
+        // SOTN_TEST_CHAR=N changes the hero 200 play frames in, through the
+        // same full reload as the port menu. It makes hidden tests stable.
+        e = getenv("SOTN_TEST_CHAR");
+        if (e && ++charWait == 200) {
+            int want = atoi(e);
+            if (want >= 0 && want < CHEAT_CHAR_N &&
+                want != g_PlayableCharacter) {
+                g_Cheat.character = want;
+                fprintf(stderr, "[test] character: %s\n",
+                        Cheat_ApplyCharacter() ?: "ok");
+            }
+        }
+#ifdef USE_SATURN_MARIA
+        if (g_PlayableCharacter == PLAYER_MARIA_SATURN) {
+            SatMariaUpdate();
+        }
+#endif
+        e = getenv("SOTN_TEST_EXP");
         if (e && !expDone && ++expWait == 300) {
             expDone = 1;
             g_Status.exp = atoi(e);
@@ -220,7 +243,14 @@ void Cheat_OnFrame(void) {
         // game over screen, in a hidden test)
         e = getenv("SOTN_TEST_DIE");
         if (e && ++dieWait == atoi(e)) {
-            g_Status.hp = 0;
+#ifdef USE_SATURN_MARIA
+            if (g_PlayableCharacter == PLAYER_MARIA_SATURN) {
+                SatMariaHitTest(1000, 1);
+            } else
+#endif
+            {
+                g_Status.hp = 0;
+            }
             g_GameEngineStep = Engine_10;
             g_MenuStep = 0;
         }
@@ -228,9 +258,16 @@ void Cheat_OnFrame(void) {
         // left; a test of the room edge)
         e = getenv("SOTN_TEST_KNOCK");
         if (e && ++knockWait > 800 && knockWait % atoi(e) == 0) {
-            PLAYER.facingLeft = 0;
-            g_Player.unk18 = 0;
-            SetPlayerStep(Player_Hit);
+#ifdef USE_SATURN_MARIA
+            if (g_PlayableCharacter == PLAYER_MARIA_SATURN) {
+                SatMariaHitTest(12, 0);
+            } else
+#endif
+            {
+                PLAYER.facingLeft = 0;
+                g_Player.unk18 = 0;
+                SetPlayerStep(Player_Hit);
+            }
         }
         // SOTN_TEST_WARP=stage:room:cx:cy: the teleport of the editor, 400
         // play frames in
