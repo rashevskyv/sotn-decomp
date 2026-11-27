@@ -189,6 +189,7 @@ void EntityCutscene(Entity* self) {
     s32 i;
     s32 nextChar2;
 
+    CS_TRY_SKIP(self, g_SkipCutscene);
     if (self->step && g_IsCutsceneDone && !g_SkipCutscene) {
         if (g_GameClearFlag) {
             CutsceneSkip(self);
@@ -276,6 +277,7 @@ void EntityCutscene(Entity* self) {
         break;
 #endif
     case 1:
+        CS_REVEAL_LOOP
         nextChar = 0;
         // this is a huge While-loop! Don't miss it!
         while (1) {
@@ -349,6 +351,7 @@ void EntityCutscene(Entity* self) {
                     continue;
                 case CSOP_SET_WAIT:
                     g_Dialogue.nextCharTimer = CS_WAIT_TIMER();
+                    CS_REVEAL_MORE();
                     if (g_SkipCutscene) {
                         continue;
                     }
@@ -680,6 +683,7 @@ void EntityCutscene(Entity* self) {
         } // This closes the big while loop for psx
         if (nextChar == 0x20) {
             g_Dialogue.nextCharX += 2;
+            CS_REVEAL_MORE();
             return;
         }
 #endif
@@ -779,6 +783,7 @@ void EntityCutscene(Entity* self) {
         LANG_DIALOGUE_GLYPH(&rect, g_Dialogue.nextCharX, vCoord);
         g_Dialogue.nextCharX += 2;
 #endif
+        CS_REVEAL_MORE();
         break;
     case 2:
 #if TARGET == TARGET_PSP

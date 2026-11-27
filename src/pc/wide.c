@@ -416,9 +416,8 @@ void Wide_SaveIni(void) {
     fprintf(f, "skip_cd_rooms = %d\nshow_loading_text = %d\n", g_SkipCdRooms,
             g_ShowLoadingText);
     fprintf(f, "quick_item = %d\n", g_QuickEnabled);
-    fputs("; dialogue_skip: 1 = Start skips dialogues: the first press types the\n"
-          "; rest of the box, the next one goes to the next box (and stops its\n"
-          "; voice line). Start does not pause while a dialogue shows.\n"
+    fputs("; dialogue_skip: 1 = Start skips the dialogue. Cross (Switch B)\n"
+          "; reveals the current box, then advances it on the next press.\n"
           "; prologue_fast_forward: 1 = hold Cross (B on the Switch) to run the\n"
           "; prologue text scroll 4 times faster.\n"
           "; menu_fill_screen: 1 = the pause, status and equip menus fill a wide\n"

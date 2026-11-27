@@ -161,6 +161,7 @@ void EntityCutscene(Entity* self) {
     s32 nextChar2;
     s32 var_s7;
     intptr_t ptr;
+    CS_TRY_SKIP(self, g_SkipCutscene);
     switch (self->step) {
     case 0:
         if (SetCutsceneScript(cutscene_endings)) {
@@ -178,6 +179,7 @@ void EntityCutscene(Entity* self) {
         break;
 
     case 1:
+        CS_REVEAL_LOOP
         while (true) {
 #if IS_VER_INTL
             CS_FF();
@@ -268,6 +270,7 @@ void EntityCutscene(Entity* self) {
                 continue;
             case CSOP_SET_WAIT:
                 g_Dialogue.nextCharTimer = CS_WAIT_TIMER();
+                CS_REVEAL_MORE();
                 if (g_SkipCutscene) {
                     continue;
                 }
@@ -506,6 +509,7 @@ void EntityCutscene(Entity* self) {
 #else
         if (nextChar == ' ') {
             g_Dialogue.nextCharX += 2;
+            CS_REVEAL_MORE();
             break;
         }
 #ifdef FIX_UB
@@ -520,6 +524,7 @@ void EntityCutscene(Entity* self) {
         LANG_DIALOGUE_GLYPH(rect, g_Dialogue.nextCharX, y);
         g_Dialogue.nextCharX += 2;
 #endif
+        CS_REVEAL_MORE();
         break;
     case 2:
 #if REGION == REGION_EU

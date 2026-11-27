@@ -1017,7 +1017,7 @@ extern int g_StickDpad, g_StickDead, g_LookRange, g_LookDead;
 // sotn.ini map_hero_pulse = 0|1 (1), map_hero_pulse_period = 16..240 frames
 // (47): a ring round the hero room on the port map (port_menu.c)
 extern int g_MapHeroPulse, g_MapHeroPeriod;
-// sotn.ini dialogue_skip = 0|1 (0): Start skips dialogues, box by box
+// sotn.ini dialogue_skip = 0|1 (0): Start skips the whole dialogue, Cross advances boxes
 // (src/pc/voice.c). prologue_fast_forward = 0|1 (1): hold Cross (B on the
 // Switch) to speed the prologue scroll up (src/st/st0/prologue_scroll.c).
 extern int g_DialogSkip, g_PrologueFF, g_MenuFill, g_RelicHint;

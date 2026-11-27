@@ -97,6 +97,7 @@ void EntityCutsceneDialogue(Entity* self) {
     bool skipAllowed;
 
     FntPrint("moji %x\n", g_Dialogue.scriptCur);
+    CS_TRY_SKIP(self, g_SkipCutscene);
     if (self->step) {
         if (dialogue_started && !g_SkipCutscene) {
             if (g_GameClearFlag) {
@@ -145,6 +146,7 @@ void EntityCutsceneDialogue(Entity* self) {
         }
         return;
     case DIALOGUE_RUN:
+        CS_REVEAL_LOOP
         while (true) {
             CS_FF();
             if (g_Dialogue.nextCharTimer && !g_SkipCutscene) {
@@ -184,6 +186,7 @@ void EntityCutsceneDialogue(Entity* self) {
                 continue;
             case CSOP_SET_WAIT:
                 g_Dialogue.nextCharTimer = CS_WAIT_TIMER();
+                CS_REVEAL_MORE();
                 if (g_SkipCutscene) {
                     continue;
                 }
@@ -373,6 +376,7 @@ void EntityCutsceneDialogue(Entity* self) {
         }
         if (nextChar == 32) {
             g_Dialogue.nextCharX += 2;
+            CS_REVEAL_MORE();
             return;
         }
         rect.x = ((nextChar & 0xF) * 2) + 896;
@@ -382,6 +386,7 @@ void EntityCutsceneDialogue(Entity* self) {
         vCoord = (g_Dialogue.nextCharY * 12) + 384;
         LANG_DIALOGUE_GLYPH(&rect, g_Dialogue.nextCharX, vCoord);
         g_Dialogue.nextCharX += 2;
+        CS_REVEAL_MORE();
         break;
     case DIALOGUE_LOAD_PORTRAIT:
         ScaleCutsceneAvatar(2);

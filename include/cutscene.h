@@ -59,18 +59,34 @@ enum ActorNameIndices {
 // Then the next box comes from the script table of the voice set selected
 // now (Lang_NextBox, src/pc/cutscene_pc.c).
 bool Cutscene_VoiceBusy(void);
+bool Cutscene_BoxAdvancing(void);
 u8* Lang_NextBox(u8* p);
 #define CS_VOICE_WAIT()                                                        \
-    if (Cutscene_VoiceBusy()) {                                                \
+    if (!Cutscene_BoxAdvancing() && Cutscene_VoiceBusy()) {                    \
         g_Dialogue.scriptCur--;                                                \
         return;                                                                \
     }                                                                          \
     g_Dialogue.scriptCur = Lang_NextBox(g_Dialogue.scriptCur);
 u8* CutsceneAddrToPc(u32 psxAddr);
-// dialogue_skip (src/pc/voice.c): called before the timer check of the
-// script loop; Start types the rest of the box, then ends its wait.
+// Start skips presentation while the script and its events still run.
+#define CS_TRY_SKIP(self, skipping)                                            \
+    do {                                                                       \
+        if (Cutscene_TrySkip(self, &g_Dialogue, skipping)) {                   \
+            (skipping) = true;                                                 \
+        }                                                                      \
+    } while (0)
+// B reveals the text of the current box, then advances it.
 void Cutscene_Fast(u8* timer, u8** script);
-#define CS_FF() Cutscene_Fast(&g_Dialogue.nextCharTimer, (u8**)&g_Dialogue.scriptCur)
+bool Cutscene_RevealMore(const u8* script);
+#define CS_REVEAL_LOOP dialogue_text:
+#define CS_REVEAL_MORE()                                                       \
+    do {                                                                       \
+        if (Cutscene_RevealMore(g_Dialogue.scriptCur)) {                       \
+            goto dialogue_text;                                                \
+        }                                                                      \
+    } while (0)
+#define CS_FF()                                                                \
+    Cutscene_Fast(&g_Dialogue.nextCharTimer, (u8**)&g_Dialogue.scriptCur)
 #define CS_NEXT(ptr) (u16*)CutsceneAddrToPc(ptr)
 #define CS_PTR(ptr) CutsceneAddrToPc((u32)(uintptr_t)(ptr) + 0x100000)
 // The wait after a char and a SET_WAIT inside the text: shorter while a
@@ -95,7 +111,12 @@ s32 Lang_DialogueTextShift(void);
 #ifndef CS_VOICE_WAIT
 #define CS_VOICE_WAIT()
 #endif
+#ifndef CS_TRY_SKIP
+#define CS_TRY_SKIP(self, skipping) ((void)0)
+#endif
 #ifndef CS_FF
+#define CS_REVEAL_LOOP
+#define CS_REVEAL_MORE() ((void)0)
 #define CS_FF()
 #endif
 #ifndef CS_CHAR_TIMER
@@ -197,6 +218,12 @@ typedef struct {
     /* 0x3E */ u16 timer;    // global timer
     /* 0x40 */ u8* eventCur; // ptr into the event timeline
 } Dialogue;                  // size = 0x44
+
+#ifdef VERSION_PC
+bool Cutscene_TrySkip(Entity* self, Dialogue* dialogue, bool skipping);
+u8* Lang_CreditsScript(u8* stock);
+u16* Lang_CreditsGlyph(u8 ch);
+#endif
 
 // no4/cutscene
 typedef struct {
