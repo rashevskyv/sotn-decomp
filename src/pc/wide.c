@@ -765,6 +765,26 @@ int Wide_Canvas(int* x0, int* y0, int* x1, int* y1) {
     return cfg_scale ? canvas_zoom : 0;
 }
 
+// The ending keeps the 256x240 stage buffer, but its picture is 207 rows.
+#define ENDING_WIDTH ((CLIP_BOTTOM - CLIP_TOP) * 4 / 3)
+
+static bool Wide_IsEndingFrame(int w, int h) {
+    return g_GameState == Game_Ending && w == DISP_STAGE_W && h == DISP_STAGE_H;
+}
+
+void Wide_PutDispEnv(DISPENV* env) {
+    if (!cfg_scale || !Wide_IsEndingFrame(env->disp.w, env->disp.h)) {
+        PutDispEnv(env);
+        return;
+    }
+
+    // psyz's DISPLAY mode shows 240 * screen.w / 192 columns, rounded.
+    // Use a local env so the normal sync range returns on leaving the ending.
+    DISPENV ending = *env;
+    ending.screen.w = (ENDING_WIDTH * 192 + DISP_STAGE_H / 2) / DISP_STAGE_H;
+    PutDispEnv(&ending);
+}
+
 // Called on every vsync. Follows dock changes and display mode changes.
 void Wide_OnFrame(void) {
     PsyzSize d, req;
@@ -782,8 +802,7 @@ void Wide_OnFrame(void) {
         fbw = DISP_STAGE_W;
         fbh = DISP_STAGE_H;
     }
-    ending = g_GameState == Game_Ending && fbw == DISP_STAGE_W &&
-             fbh == DISP_STAGE_H;
+    ending = Wide_IsEndingFrame(fbw, fbh);
     // a stage frame: the clip of Wide_BandClip (the art rows of the room) or
     // the PS1 clip. Only the rows 20..226 must fit, so docked shows the stage
     // at scale 5 (384x216): the canvas shows the rows 16..231 and cuts the
@@ -841,11 +860,9 @@ void Wide_OnFrame(void) {
                           (keep || mfill) ? CLIP_BOTTOM : 0);
 
     if (ending) {
-        // The ending background spans one PS1 frame. Clip the cliff and
-        // actors at its edges and present that frame in its original aspect.
-        const int width = DISP_STAGE_H * 4 / 3;
-        s = MAX(MIN(d.w / width, d.h / DISP_STAGE_H), 1);
-        req = (PsyzSize){width * s, DISP_STAGE_H * s};
+        // Present the picture in 4:3 and keep the original black rows.
+        s = MAX(MIN(d.w / ENDING_WIDTH, d.h / DISP_STAGE_H), 1);
+        req = (PsyzSize){ENDING_WIDTH * s, DISP_STAGE_H * s};
         g_WideX = 0;
     } else if (fbw == DISP_STAGE_W && fbh == DISP_STAGE_H) {
         s = k;
