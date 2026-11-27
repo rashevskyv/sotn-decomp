@@ -132,7 +132,9 @@ static void GameLoopCallback(void) {
     SpawnPoint_OnFrame();
     Cheat_OnFrame();
     Editor_OnFrame();
-    Wide_OnFrame();
+    if (!g_IsMoviePlaying) {
+        Wide_OnFrame();
+    }
 #ifdef __SWITCH__
     void Switch_OnFrame(void);
     Switch_OnFrame();

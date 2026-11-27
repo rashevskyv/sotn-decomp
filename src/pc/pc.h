@@ -73,6 +73,7 @@ typedef struct FileUseContent {
 } FileLoad;
 
 extern struct InitGameParams g_GameParams;
+void Fmv_Play(void);
 bool InitGame(struct InitGameParams* params);
 void MainGame(void);
 void ResetGame(void);
