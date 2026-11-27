@@ -89,12 +89,17 @@ extern s32 func_060A9CE8(void);
 extern s32 func_060A9990(void);
 extern s32 func_060A9BC4(void);
 extern void func_060A9E40(void);
+extern s32 func_060AAA2C(void);
 #ifdef USE_SATURN_MARIA_PC
 static s16 DAT_060D1500[8];
 static s16 DAT_060D1504;
+static u8 DAT_06038FB0[0x20];
+static u8 DAT_060C16D0[0x400];
 #else
 extern s16 DAT_060D1500[];
 extern s16 DAT_060D1504;
+extern u8 DAT_06038FB0[];
+extern u8 DAT_060C16D0[];
 #endif
 #ifndef USE_SATURN_MARIA_PC
 extern Primitive g_PrimBuf[];
@@ -465,7 +470,41 @@ void func_060A59A8(void) {
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A59A8, func_060A59A8);
 #endif
 #endif
+#if defined(NON_MATCHING) || defined(USE_SATURN_MARIA_PC)
+void func_060A5AD4(s32 arg0) {
+    static const u8 tbl[8] = {0, 1, 2, 3, 4, 3, 2, 1};
+    s32 idx;
+    s32 tmp;
+
+    if ((g_Player.unk70 & 0x400) && arg0) {
+        idx = func_060AAA2C();
+        if (idx != 0) {
+            tmp = idx * 5;
+            tmp += (s32)tbl[g_Timer & 7];
+            tmp = (tmp * 0x20);
+            memcpy(&DAT_06038FB0, (u8*)DAT_060C16D0 + tmp, 0x20);
+            g_Entities[0].poseTimer = 0x4F;
+            func_060AA8AC(1, 4);
+        }
+        if (*(s32*)((u8*)&g_Player + 0x3FC) == 0x172) {
+            RicCreateEntFactoryFromEntity(g_CurrentEntity, 99, 0);
+        }
+        if (*(s32*)((u8*)&g_Player + 0x3FC) < 0x190) {
+            (*(s32*)((u8*)&g_Player + 0x3FC))++;
+        }
+    } else {
+        if (*(s32*)((u8*)&g_Player + 0x3FC) != 0) {
+            g_Entities[0].poseTimer = 0;
+            *(s32*)((u8*)&g_Player + 0x3FC) = 0;
+        }
+    }
+}
+#endif
+#ifndef USE_SATURN_MARIA_PC
+#ifndef NON_MATCHING
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A5AD4, func_060A5AD4);
+#endif
+#endif
 void func_060A5BE8(void) {
     DamageParam damage;
     SpriteObject* sprite;
