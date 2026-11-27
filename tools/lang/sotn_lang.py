@@ -1630,7 +1630,46 @@ def code_lines():
     return pairs, misses
 
 
-PACK_FILES = ("text.bin", "font8.bin", "dfont.bin", "mfont.bin", "bios.bin", "art.bin", "script.bin", "script_psp.bin")
+def write_credits(path):
+    """Translate US credit rows while retaining the stock scroll commands."""
+    import yaml
+    source = os.path.join(DATA, "assets", "st", "sel", "us", "credits.yaml")
+    with open(source, encoding="utf-8") as f:
+        script = yaml.safe_load(f)["script"]
+    translations = load_json(os.path.join(UK, "credits.json"))
+    ops = {"CREDITS_SUBTEXT": 1, "CREDITS_ENTRY": 2, "CREDITS_SECTION": 3}
+    out, row, applied = bytearray(), bytearray(), set()
+    for item in script:
+        kind = item[0]
+        if kind == "TEXT":
+            row += item[1].encode("ascii")
+        elif kind == "BYTE":
+            row.append(item[1])
+        else:
+            key = row.decode("ascii") if row.isascii() else None
+            if key in translations:
+                text = translations[key]
+                encoded, bad = enc_bios(text)
+                assert not bad and 0 < len(text) <= 25, (key, text, bad)
+                # Credits X positions are in four-pixel words, and each glyph
+                # takes three words. Start at the same center as the US title.
+                out[-1] = (77 - len(text) * 3) // 2
+                out += encoded[:-1]
+                applied.add(key)
+            else:
+                out += row
+            row.clear()
+            if kind == "END_CREDITS":
+                out.append(0)
+                break
+            out += bytes((ops[kind], item[1]))
+    assert applied == translations.keys(), translations.keys() - applied
+    with open(path, "wb") as f:
+        f.write(out)
+
+
+PACK_FILES = ("text.bin", "font8.bin", "dfont.bin", "mfont.bin", "bios.bin", "art.bin", "script.bin", "script_psp.bin", "credits.bin",
+              "bo6_phase2", "bo6_phase2psp")
 PACK_OPTIONAL = ("script_jp.bin", "script_jp_en.bin", "script_psp_en.bin")  # packed when pack made them
 
 
@@ -1786,6 +1825,14 @@ def cmd_pack(_args):
         f.write(b"SOTNLANG" + struct.pack("<II", 2, len(entries)))
         f.write(ents)
         f.write(blob)
+    write_credits(os.path.join(OUT, "credits.bin"))
+    phase_two = load_json(os.path.join(UK, "bo6_phase2.json"))
+    for name, voice in (("bo6_phase2", "ps1"), ("bo6_phase2psp", "psp")):
+        text = wrap_markup(phase_two[voice])
+        data, bad, ok = enc_dialogue(text, [])
+        assert ok and not bad and len(data) <= 96, (voice, bad)
+        with open(os.path.join(OUT, name), "wb") as f:
+            f.write(data)
     # dialogue*.bin and the uk script tables (FORMAT.md): ps1 script.bin (ua_ps1.json over ua.json;
     # ua_ps1.json is from the US PS1 English script), psp script_psp.bin (ua_psp.json over ua.json),
     # jp script_jp.bin (ua_jp.json over ua.json; ua.json is from the Japanese script)
