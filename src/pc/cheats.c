@@ -269,6 +269,25 @@ void Cheat_OnFrame(void) {
                 SetPlayerStep(Player_Hit);
             }
         }
+        // SOTN_TEST_REALHIT=1: log the first real enemy HP drop after 400
+        // play frames. Used by hidden NP3 damage evidence.
+        {
+            static int realHitWait, realHitLogged;
+            static s32 realHitLastHp = -1;
+            e = getenv("SOTN_TEST_REALHIT");
+            if (e && atoi(e) && !realHitLogged) {
+                if (realHitLastHp < 0 || ++realHitWait < 400) {
+                    realHitLastHp = g_Status.hp;
+                } else if (g_Status.hp < realHitLastHp) {
+                    fprintf(stderr, "[test] realhit: hp %d -> %d (%d)\n",
+                            (int)realHitLastHp, (int)g_Status.hp,
+                            (int)(realHitLastHp - g_Status.hp));
+                    realHitLogged = 1;
+                } else {
+                    realHitLastHp = g_Status.hp;
+                }
+            }
+        }
         // SOTN_TEST_WARP=stage:room:cx:cy: the teleport of the editor, 400
         // play frames in
         e = getenv("SOTN_TEST_WARP");
