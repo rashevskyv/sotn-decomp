@@ -132,13 +132,13 @@ void EntityFakeGrant(Entity* self) {
         entity = self - 1;
         switch (self->step_s) {
         case 0:
-            if (entity->ext.grant.unk8C) {
+            if (entity->ext.bossCoffin.unk8C) {
                 self->animCurFrame = 0;
                 self->step_s++;
             }
             break;
         case 1:
-            if (!entity->ext.grant.unk8C) {
+            if (!entity->ext.bossCoffin.unk8C) {
                 self->animCurFrame = 4;
                 self->step_s++;
             }
