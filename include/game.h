@@ -1323,6 +1323,7 @@ void Editor_RefreshAddress(void);
 #define WIDE_NO_PRIM(prim) ((prim) == NULL)
 #define WIDE_POOL(ps1, wide) (wide)
 void Wide_MoveCornerText(s32 prims, s32 left);
+void Pc_SetCaptureDrawEnv(DR_ENV* packet, DRAWENV* env);
 // The white of a warp room (src/st/wrp, src/st/rwrp) grows from the 4:3 frame
 // to the wide view in this many frames, and shrinks back the same way.
 #define WARP_WIDE_FRAMES 16

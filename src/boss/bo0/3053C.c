@@ -324,7 +324,11 @@ void func_us_801B0930(Entity* self) {
         drawEnv.clip = clip;
         drawEnv.ofs[0] = 0;
         drawEnv.ofs[1] = 0x100;
+#ifdef VERSION_PC
+        Pc_SetCaptureDrawEnv(drEnv, &drawEnv);
+#else
         SetDrawEnv(drEnv, &drawEnv);
+#endif
         prim->priority = 0xCF;
         prim->drawMode = DRAW_DEFAULT;
         prim = prim->next;

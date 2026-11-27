@@ -410,7 +410,11 @@ void EntityCtulhu(Entity* self) {
             drawEnv.clip = clipRect;
             drawEnv.ofs[0] = 0;
             drawEnv.ofs[1] = 0x100;
+#ifdef VERSION_PC
+            Pc_SetCaptureDrawEnv(dr_env, &drawEnv);
+#else
             SetDrawEnv(dr_env, &drawEnv);
+#endif
             prim = prim->next;
 
             dr_env = g_api.func_800EDB08((POLY_GT4*)prim);
