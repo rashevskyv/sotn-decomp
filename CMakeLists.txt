@@ -147,6 +147,23 @@ if(NINTENDO_SWITCH)
             SYMBOLIC COPY_ON_ERROR)
     endforeach()
 endif()
+# Saturn Maria data is local only. Missing files simply keep her card locked.
+if(USE_SATURN_MARIA)
+    set(SATURN_MARIA_DATA_DIR "${CMAKE_BINARY_DIR}/data/SATURN")
+    foreach(sat_file MARIA.PRG MARIA.CHR MAR_W.CHR)
+        set(sat_src "${CMAKE_SOURCE_DIR}/disks/saturn/${sat_file}")
+        if(EXISTS "${sat_src}")
+            set(sat_dst "${SATURN_MARIA_DATA_DIR}/${sat_file}")
+            add_custom_command(
+                OUTPUT "${sat_dst}"
+                COMMAND ${CMAKE_COMMAND} -E make_directory "${SATURN_MARIA_DATA_DIR}"
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different "${sat_src}" "${sat_dst}"
+                DEPENDS "${sat_src}"
+                VERBATIM)
+            list(APPEND SOTN_RUNTIME_DATA_FILES "${sat_dst}")
+        endif()
+    endforeach()
+endif()
 # a changed or added texture file rebuilds the object (PC) or the ELF (Switch)
 add_custom_target(sotn_runtime_data ALL DEPENDS ${SOTN_RUNTIME_DATA_FILES})
 
@@ -246,6 +263,11 @@ if(EXISTS "${MARIA_BIN}")
     option(USE_PLAYER_MARIA "PSP Maria as a playable character" ON)
 else()
     option(USE_PLAYER_MARIA "PSP Maria as a playable character" OFF)
+endif()
+
+option(USE_SATURN_MARIA "Saturn Maria as a second playable character" ON)
+if(USE_SATURN_MARIA AND NOT USE_PLAYER_MARIA)
+    message(FATAL_ERROR "USE_SATURN_MARIA needs USE_PLAYER_MARIA")
 endif()
 
 if(ENABLE_SATURN_STAGES OR USE_PLAYER_MARIA)
@@ -2906,6 +2928,15 @@ if(USE_PLAYER_MARIA)
         OBJECT_DEPENDS "${MARIA_SFX_DIR}/maria_vo.h")
 endif()
 
+if(USE_SATURN_MARIA)
+    add_compile_definitions(USE_SATURN_MARIA)
+    list(APPEND SOURCE_FILES_CORE
+        src/saturn/maria.c
+        src/pc/pl_maria_saturn.c)
+    set_source_files_properties(src/saturn/maria.c PROPERTIES
+        COMPILE_DEFINITIONS "USE_SATURN_MARIA_PC=1;SKIP_ASM=1")
+endif()
+
 # The port draws with sdl3_gl only: the HD textures and the vignette darken
 # mode (Psyz_HdTex*, Psyz_VideoSetDarken, Psyz_VideoKeepCanvas) are not in
 # sdl3_gpu, so a plain `cmake -B dir` must not take the psyz default.
@@ -2963,6 +2994,9 @@ add_dependencies(${PROJECT_NAME} sotn_runtime_data)
 target_include_directories(${PROJECT_NAME} PUBLIC
     include
     src/dra
+    src/pc
+    src/saturn
+    ${CMAKE_SOURCE_DIR}/tools/saturn/satz/include
 )
 
 target_compile_definitions(${PROJECT_NAME} PUBLIC
