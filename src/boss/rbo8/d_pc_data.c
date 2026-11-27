@@ -4,6 +4,9 @@
 // tables, and the data used by the falling ceiling blocks.
 #include "rbo8.h"
 
+// Galamoth fight progress flags (func_us_80195D80, func_us_8019953C)
+s32 D_us_80181754;
+
 static u8 anim_frames[] = {0x40, 0x01, 0xFF, 0x00};
 
 ObjInit2 BackgroundBlockInit[] = {
@@ -94,7 +97,7 @@ s16 D_us_80180F28[] = {
 s16 D_us_801811D8[] = {
     3, 4, 6, 8, 10, 7, 11, 0,
 };
-giantBroBodyPartsInit D_us_80180CD0[] = {
+largeEnemyBodyParts D_us_80180CD0[] = {
     {12, 1, 46, 11, 5}, {13, 12, 48, 12, 6}, {14, 13, 0, 13, 7},
     {15, 1, 46, 4, -3}, {16, 15, 48, 5, -4}, {17, 16, 0, 6, -5},
     {1, 0, 38, 8, 1}, {3, 0, -20, 10, 3}, {2, 3, -20, 9, 2},

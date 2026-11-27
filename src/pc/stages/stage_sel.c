@@ -43,11 +43,46 @@ static void InitCutscenePc(void) {
 
 s32 LoadFileSim(s32 fileId, s32 type);
 
+enum {
+    TITLE_WAIT_FOR_START = 2,
+    TITLE_IDLE_FRAMES = 0x800, // the idle value set by the US SEL title code
+    STREAM_INTRO = 1,
+    STREAM_ATTRACT = 2,
+};
+
+static unsigned titleIdleFrames;
+
+static void HandleTitleWithAttract(void) {
+    const bool wasWaiting = g_GameEngineStep == TITLE_WAIT_FOR_START;
+    g_Overlay.HitDetection();
+    if (!wasWaiting || g_GameEngineStep != TITLE_WAIT_FOR_START ||
+        g_pads[0].pressed || g_pads[0].tapped || g_IsUsingCd) {
+        titleIdleFrames = 0;
+        return;
+    }
+    if (++titleIdleFrames < TITLE_IDLE_FRAMES) {
+        return;
+    }
+    titleIdleFrames = 0;
+
+    const s32 previousStream = g_CurrentStream;
+    g_CurrentStream = STREAM_ATTRACT;
+    g_IsMoviePlaying = 1;
+    if (Fmv_Play()) {
+        g_CurrentStream = STREAM_INTRO;
+        g_IsMoviePlaying = 1;
+        Fmv_Play();
+    }
+    g_CurrentStream = previousStream;
+}
+
 void Psyz_ModuleStart(void* param) {
     Overlay* o = param;
     INFOF("sel: copy overlay %p -> %p (%zu bytes)", (void*)&g_Overlay, o,
           sizeof(Overlay));
     memcpy(o, &g_Overlay, sizeof(Overlay));
+    o->HitDetection = HandleTitleWithAttract;
+    titleIdleFrames = 0;
     INFOF("sel: init cutscene");
     InitCutscenePc();
     INFOF("sel: start done");
@@ -55,11 +90,7 @@ void Psyz_ModuleStart(void* param) {
 
 void Psyz_ModuleStop(void) {}
 
-void PlayMovie(void) {
-    // handles the video playback
-    // reset g_IsMoviePlaying to signal the end of video playback
-    g_IsMoviePlaying = 0;
-}
+void PlayMovie(void) { Fmv_Play(); }
 
 void func_psp_09237CB8(void) {
     // loads PSP graphics

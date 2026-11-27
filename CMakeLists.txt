@@ -371,6 +371,10 @@ set(SOURCE_FILES_PC
     src/pc/main.c
     src/pc/stubs.c
     src/pc/sotn.c
+    src/pc/fmv.c
+    src/pc/fmv_str.c
+    src/pc/fmv_mdec.c
+    src/st/sel/stream_info.c
     src/pc/replay.c
     src/pc/spawn_point.c
     src/pc/room_stitch.c
@@ -2278,7 +2282,7 @@ SET(SOURCE_FILES_BOSS_BO6
     src/pc/bosses/boss_bo6.c
     src/boss/bo6/collision.c
     src/boss/bo6/create_entity.c
-    src/boss/bo6/cutscene.c
+    src/boss/bo6/e_cutscene_dialogue.c
     src/boss/bo6/d_prize_drops.c
     src/boss/bo6/e_breakable.c
     src/boss/bo6/e_collect.c
@@ -2342,7 +2346,7 @@ SET(SOURCE_FILES_BOSS_RBO6
     src/boss/rbo6/stage_data.c
     src/boss/rbo6/tilemaps.c
     src/boss/rbo6/unk_1D7C4.c
-    src/boss/rbo6/unk_24530.c
+    src/boss/rbo6/e_conclude_fight.c
     src/boss/rbo6/unk_30D68.c
     src/boss/rbo6/unk_31738.c
     src/boss/rbo6/gen/e_laydef.c
@@ -2947,7 +2951,7 @@ endif()
 add_subdirectory(tools/psyz/psyz)
 
 # the port version: the NACP and the boot line of the log
-set(SOTN_VERSION "0.8.143")
+set(SOTN_VERSION "0.8.146")
 set_source_files_properties(src/pc/main.c PROPERTIES
     COMPILE_DEFINITIONS "SOTN_VERSION=\"${SOTN_VERSION}\"")
 

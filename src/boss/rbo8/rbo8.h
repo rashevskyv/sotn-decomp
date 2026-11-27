@@ -61,40 +61,11 @@ typedef struct {
 } GalamothHitbox;
 
 // Galamoth and its body parts use the Giant Brothers part system
-// (ext.GH_Props). This is the same layout with the padding bytes named,
-// so both views can be used on the same entity on every platform.
-typedef struct {
-    /* 0x7C */ struct Primitive* prim;
-    /* 0x80 */ s16 timer;
-    /* 0x82 */ s16 : 16;
-    /* 0x84 */ u8 unk84;
-    /* 0x85 */ s32 : 24;
-    /* 0x88 */ u8 unk88;
-    /* 0x89 */ u8 unk89;
-    /* 0x8A */ u8 unk8A;
-    /* 0x8B */ u8 unk8B;
-    /* 0x8C */ u8 unk8C;
-    /* 0x8D */ u8 unk8D;
-    /* 0x8E */ u8 unk8E;
-    /* 0x8F */ u8 : 8;
-    /* 0x90 */ s32 : 32;
-    /* 0x94 */ s32 : 32;
-    /* 0x98 */ s32 : 32;
-    /* 0x9C */ s16 rotate;
-    /* 0x9E */ s16 length;
-    /* 0xA0 */ struct Entity* parent;
-    /* 0xA4 */ s16 unkA4;
-    /* 0xA6 */ s16 rotVel;
-    /* 0xA8 */ u8 unkA8;
-    /* 0xA9 */ u8 : 8;
-    /* 0xAA */ u16 : 16;
-    /* 0xAC */ s32 : 32;
-    /* 0xB0 */ u16 unkB0[2];
-    /* 0xB4 */ u16 unkB4[2];
-} ET_Galamoth;
+// (ext.GH_Props); ET_Galamoth in include/entity.h is the same layout.
 #define GALAMOTH(entity) ((ET_Galamoth*)&(entity)->ext)
 
 #ifdef VERSION_PC
+SYNC_FIELD(ET_Galamoth, ET_8019921C, hitFloor);
 SYNC_FIELD(ET_Galamoth, ET_GurkhaHammer, prim);
 SYNC_FIELD(ET_Galamoth, ET_GurkhaHammer, timer);
 SYNC_FIELD(ET_Galamoth, ET_GurkhaHammer, unk84);
@@ -129,5 +100,13 @@ typedef struct {
     /* 0xA0 */ struct Entity* parent;
 } ET_GalamothBolt;
 #define GALAMOTH_BOLT(entity) ((ET_GalamothBolt*)&(entity)->ext)
+
+#if TARGET == TARGET_PSP
+extern s32 E_ID(UNK_17);
+extern s32 E_ID(UNK_18);
+extern s32 E_ID(UNK_19);
+extern s32 E_ID(UNK_1A);
+extern s32 E_ID(UNK_1C);
+#endif
 
 #endif // RBO8_H

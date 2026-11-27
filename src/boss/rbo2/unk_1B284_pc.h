@@ -63,6 +63,18 @@ STATIC_ASSERT(sizeof(ET_RDeath) <= sizeof(Ext), "ext too big");
 STATIC_ASSERT(sizeof(ET_RDeathPart) <= sizeof(Ext), "ext too big");
 STATIC_ASSERT(sizeof(ET_RDeathScythe) <= sizeof(Ext), "ext too big");
 
+// upstream Death (ext.deathBoss) and its balls (ext.rbo2Ball) read each other
+SYNC_FIELD(ET_DeathBoss, ET_RBO2Ball, timer);
+SYNC_FIELD(ET_DeathBoss, ET_RBO2Ball, angle);
+SYNC_FIELD(ET_DeathBoss, ET_RBO2Ball, speed);
+SYNC_FIELD(ET_DeathBoss, ET_RBO2Ball, unk88);
+SYNC_FIELD(ET_DeathBoss, ET_RBO2Ball, unk89);
+SYNC_FIELD(ET_DeathBoss, ET_RBO2Ball, unk8A);
+SYNC_FIELD(ET_DeathBoss, ET_RBO2Ball, unk8B);
+SYNC_FIELD(ET_DeathBoss, ET_RBO2Ball, unk8C);
+SYNC_FIELD(ET_DeathBoss, ET_RBO2Ball, unk8D);
+SYNC_FIELD(ET_DeathBoss, ET_RBO2Ball, parent);
+
 #define DEATH(e) ((ET_RDeath*)&(e)->ext)
 #define PART(e) ((ET_RDeathPart*)&(e)->ext)
 #define SCYTHE(e) ((ET_RDeathScythe*)&(e)->ext)
@@ -94,9 +106,10 @@ extern EInit D_us_801804B8;
 extern EInit D_us_801804C4;
 extern EInit D_us_801804DC;
 extern EInit D_us_801804E8;
-// the prize drop table doubles as Death's idle animation
-extern u16 PrizeDrops[];
-#define ANIM_DEATH_IDLE ((u8*)PrizeDrops)
+// the prize drop table doubles as Death's idle animation (D_us_8018066C)
+#define D_us_8018066C PrizeDrops
+extern u8 PrizeDrops[];
+#define ANIM_DEATH_IDLE D_us_8018066C
 
 void CreateEntityFromEntity(u16 entityId, Entity* source, Entity* entity);
 void CreateEntityFromCurrentEntity(u16 entityId, Entity* entity);
@@ -274,29 +287,8 @@ static EInitUnk22 D_us_80180B44[] = {
     {ANIMSET_OVL(5), 0x59, 8, BLEND_ADD | BLEND_TRANSP, D_us_80180AEC},
 };
 
-static s16 func_us_8019A98C_from_rcen(s16 step, s16 current, s16 target) {
-    s32 cur;
-    s16 diff;
-    s16 wrapped;
-
-    cur = current & 0xFFF;
-    diff = target - cur;
-    wrapped = diff;
-    if (diff > 0x800) {
-        wrapped = diff - 0x1000;
-    }
-    if (diff < -0x800) {
-        wrapped = diff + 0x1000;
-    }
-    if (step < abs(wrapped)) {
-        // the direction comes from the unwrapped difference
-        if (diff < 0) {
-            return cur - step;
-        }
-        return cur + step;
-    }
-    return target;
-}
+// upstream C in unk_1B284.c
+s16 _LimitAngleChange(s16 delta, s16 base, s16 target);
 
 static void func_us_8019B430(void) {
     Entity* entity;
@@ -310,473 +302,6 @@ static void func_us_8019B430(void) {
             entity->posY.i.hi = (rand() & 0x3F) + 0x20;
             entity->posX.i.hi = x;
         }
-    }
-}
-
-static void DeathSetPrimColors(Primitive* prim, u8 brightness) {
-    prim->r0 = prim->g0 = prim->b0 = brightness;
-    LOW(prim->r1) = LOW(prim->r0);
-    LOW(prim->r2) = LOW(prim->r0);
-    LOW(prim->r3) = LOW(prim->r0);
-    prim = prim->next;
-    prim->r0 = prim->g0 = prim->b0 = 0;
-    LOW(prim->r2) = LOW(prim->r0);
-    prim->r1 = prim->g1 = prim->b1 = brightness;
-    LOW(prim->r3) = LOW(prim->r1);
-    prim = prim->next;
-    prim->r0 = prim->g0 = prim->b0 = brightness;
-    prim->r1 = prim->g1 = prim->b1 = 0;
-    LOW(prim->r2) = LOW(prim->r0);
-    LOW(prim->r3) = LOW(prim->r1);
-}
-
-// Death, first form
-void func_us_8019B52C(Entity* self) {
-    Primitive* prim;
-    Entity* ball;
-    s32 primIndex;
-    s32 x, y;
-    s32 dx, dy;
-    s32 count;
-    s16 angle;
-    s16 hp;
-
-    if (self->flags & FLAG_DEAD) {
-        if (self->step != 9) {
-            SetStep(9);
-        }
-    }
-    switch (self->step) {
-    case 0:
-        InitializeEntity(g_EInitDeath1);
-        self->hitboxOffY = -5;
-        self->hitboxState = 2;
-        primIndex = g_api.AllocPrimitives(PRIM_TILE, 3);
-        if (primIndex == -1) {
-            self->step = 0;
-            break;
-        }
-        prim = &g_PrimBuf[primIndex];
-        self->primIndex = primIndex;
-        DEATH(self)->prim = prim;
-        self->flags |= FLAG_HAS_PRIMS;
-        while (prim != NULL) {
-            prim->v0 = prim->u0 = 0;
-            prim->drawMode = DRAW_HIDE | DRAW_UNK02;
-            prim->priority = self->zPriority;
-            prim = prim->next;
-        }
-        SetStep(1);
-        // fallthrough
-    case 1:
-        AnimateEntity(ANIM_DEATH_IDLE, self);
-        self->facingLeft = (GetSideToPlayer() & 1) ^ 1;
-        self->hitboxState = 0;
-        if (g_BossMgrState & BOSS_MGR_DEATH_FIGHT_ON) {
-            self->hitboxState = 2;
-            SetStep(2);
-        }
-        break;
-    case 2:
-        if (self->hitFlags & 3) {
-            SetStep(8);
-            break;
-        }
-        switch (self->step_s) {
-        case 0:
-            DEATH(self)->timer = ((Random() & 3) << 5) + 0x20;
-            x = PLAYER.posX.i.hi;
-            y = PLAYER.posY.i.hi;
-            if (x < self->posX.i.hi) {
-                x -= 0x60;
-            } else {
-                x += 0x60;
-            }
-            y -= Random() & 0x3F;
-            // the invisible primitive stores the destination point
-            prim = DEATH(self)->prim;
-            prim->x0 = x - self->posX.i.hi;
-            prim->y0 = y - self->posY.i.hi;
-            DEATH(self)->angle = rand() & 0xFFF;
-            DEATH(self)->speed = FIX(1.75);
-            self->step_s++;
-            // fallthrough
-        case 1:
-            AnimateEntity(ANIM_DEATH_IDLE, self);
-            MoveEntity();
-            prim = DEATH(self)->prim;
-            angle = func_us_8019A98C_from_rcen(
-                0x30, DEATH(self)->angle,
-                ratan2(prim->y0 - self->posY.i.hi, prim->x0 - self->posX.i.hi));
-            self->velocityX = (rcos(angle) * DEATH(self)->speed) >> 12;
-            self->velocityY = (rsin(angle) * DEATH(self)->speed) >> 12;
-            DEATH(self)->angle = angle;
-            if (DEATH(self)->speed > 0xE000) {
-                DEATH(self)->speed -= DEATH(self)->speed >> 4;
-            }
-            func_us_8019B430();
-            if (--DEATH(self)->timer == 0) {
-                self->step_s--;
-            }
-            hp = g_api.enemyDefs[ENEMY_DEATH].hitPoints;
-            if (!DEATH(self)->phase2) {
-                if (self->hitPoints < hp - hp / 4) {
-                    SetStep(3);
-                }
-            } else if (self->hitPoints < hp / 2) {
-                SetStep(4);
-            }
-            break;
-        }
-        break;
-    case 3:
-        switch (self->step_s) {
-        case 0:
-            if (!AnimateEntity(D_us_8018067C, self)) {
-                SetSubStep(1);
-            }
-            break;
-        case 1:
-            ball = self + 1;
-            CreateEntityFromEntity(E_UNK_18, self, ball);
-            ball->params = 0;
-            DEATH(ball)->parent = self;
-            ball->posX.i.hi -= 0x28;
-            ball->zPriority = self->zPriority + 1;
-            ball->posY.i.hi -= 0x1C;
-            ball = self + 2;
-            CreateEntityFromEntity(E_UNK_18, self, ball);
-            ball->params = 1;
-            DEATH(self)->timer = 0x80;
-            DEATH(ball)->parent = self;
-            ball->posX.i.hi += 0x28;
-            ball->zPriority = self->zPriority + 1;
-            self->step_s++;
-            ball->posY.i.hi -= 0x1C;
-            // fallthrough
-        case 2:
-            if (!(DEATH(self)->timer & 0xF)) {
-                PlaySfxPositional(0x6E2);
-            }
-            AnimateEntity(D_us_801806A8, self);
-            if (--DEATH(self)->timer == 0) {
-                SetSubStep(3);
-            }
-            break;
-        case 3:
-            if (!AnimateEntity(D_us_80180694, self)) {
-                PlaySfxPositional(0x7F2);
-                DEATH(self)->phase2 = 1;
-                self->step_s++;
-            }
-            break;
-        case 4:
-            if (!AnimateEntity(D_us_801806B0, self)) {
-                SetStep(2);
-            }
-            break;
-        }
-        break;
-    case 4:
-        switch (self->step_s) {
-        case 0:
-            DEATH(self)->recallBalls = 1;
-            self->velocityX = 0;
-            self->velocityY = 0;
-            self->step_s++;
-            // fallthrough
-        case 1:
-            if (!AnimateEntity(D_us_8018067C, self)) {
-                PlaySfxPositional(0x7EF);
-                SetSubStep(2);
-            }
-            break;
-        case 2:
-            AnimateEntity(D_us_801806A8, self);
-            if (DEATH(self + 1)->ready && DEATH(self + 2)->ready) {
-                DEATH(self)->ballsOpen = 1;
-                SetStep(5);
-            }
-            break;
-        }
-        break;
-    case 5:
-        AnimateEntity(D_us_801806A8, self);
-        MoveEntity();
-        DEATH(self)->orbitAngle += 0x40;
-        self->velocityY = (rsin(DEATH(self)->orbitAngle) * 0xC000) >> 12;
-        if (self->posY.i.hi < 0x68) {
-            self->velocityY += FIX(1.0 / 16);
-        } else {
-            self->velocityY -= FIX(1.0 / 16);
-        }
-        if (self->posX.i.hi < 0x80) {
-            if (self->velocityX < 0xE000) {
-                self->velocityX += 0x800;
-            }
-        } else if (self->velocityX > -0xE000) {
-            self->velocityX -= 0x800;
-        }
-        if (self->hitPoints <
-            (s16)(g_api.enemyDefs[ENEMY_DEATH].hitPoints / 3)) {
-            SetStep(6);
-        }
-        break;
-    case 6:
-        switch (self->step_s) {
-        case 0:
-            g_BossMgrState |= 4;
-            self->step_s++;
-            // fallthrough
-        case 1:
-            AnimateEntity(D_us_801806A8, self);
-            if (DEATH(self + 1)->ready && DEATH(self + 2)->ready) {
-                DEATH(self)->unk8C = 1;
-                DEATH(self)->timer = 0x40;
-                PlaySfxPositional(0x7F1);
-                self->step_s++;
-            }
-            break;
-        case 2:
-            AnimateEntity(D_us_801806A8, self);
-            if (--DEATH(self)->timer == 0) {
-                DEATH(self)->orbitAngle = 0x200;
-                SetStep(7);
-            }
-            break;
-        }
-        break;
-    case 7:
-        switch (self->step_s) {
-        case 0:
-            AnimateEntity(ANIM_DEATH_IDLE, self);
-            if (DEATH(self + 1)->ready && DEATH(self + 2)->ready) {
-                SetSubStep(1);
-            }
-            break;
-        case 1:
-            if (!AnimateEntity(D_us_801806B8, self)) {
-                DEATH(self)->ballsThrow = 1;
-                DEATH(self)->timer = 0x10;
-                SetSubStep(2);
-            }
-            if (self->pose == 4) {
-                PlaySfxPositional(0x7F0);
-            }
-            break;
-        case 2:
-            DEATH(self)->ballsThrow = 0;
-            if (--DEATH(self)->timer == 0) {
-                SetSubStep(0);
-            }
-            break;
-        }
-        MoveEntity();
-        angle = DEATH(self)->orbitAngle;
-        x = PLAYER.posX.i.hi + ((rcos(angle) * 0x60) >> 12);
-        y = PLAYER.posY.i.hi - ((rsin(angle) * 0x60) >> 12);
-        angle = ratan2(y - self->posY.i.hi, x - self->posX.i.hi);
-        DEATH(self)->speed = FIX(1.75);
-        angle = func_us_8019A98C_from_rcen(0x30, DEATH(self)->angle, angle);
-        self->velocityX = (rcos(angle) * DEATH(self)->speed) >> 12;
-        self->velocityY = (rsin(angle) * DEATH(self)->speed) >> 12;
-        DEATH(self)->angle = angle;
-        x = self->posX.i.hi + g_Tilemap.scrollX.i.hi;
-        if (x > 0x180) {
-            DEATH(self)->orbitAngle = 0x600;
-        }
-        if (x < 0x80) {
-            DEATH(self)->orbitAngle = 0x200;
-        }
-        break;
-    case 8:
-        if (!self->step_s) {
-            DEATH(self)->timer = 0x40;
-            if (GetSideToPlayer() & 1) {
-                self->velocityX = FIX(4);
-            } else {
-                self->velocityX = FIX(-4);
-            }
-            self->velocityY = FIX(-4);
-            if (Random() & 1) {
-                PlaySfxPositional(0x7F7);
-            } else {
-                PlaySfxPositional(0x7F8);
-            }
-            x = self->posX.i.hi + g_Tilemap.scrollX.i.hi;
-            if (x > 0x180) {
-                self->velocityX = FIX(-7);
-            }
-            if (x < 0x80) {
-                self->velocityX = FIX(7);
-            }
-            self->step_s++;
-        }
-        AnimateEntity(D_us_801806D0, self);
-        MoveEntity();
-        self->velocityX -= self->velocityX >> 5;
-        self->velocityY =
-            self->velocityY - (self->velocityY >> 5) + FIX(1.0 / 16);
-        if (--DEATH(self)->timer == 0) {
-            SetStep(2);
-        }
-        break;
-    case 9:
-        switch (self->step_s) {
-        case 0:
-            prim = DEATH(self)->prim;
-            self->hitboxState = 0;
-            g_BossMgrState |= 8;
-            prim->x0 = 0x90;
-            prim->y0 = 0x68;
-            PlaySfxPositional(0x7F3);
-            self->step_s++;
-            // fallthrough
-        case 1:
-            AnimateEntity(ANIM_DEATH_IDLE, self);
-            MoveEntity();
-            prim = DEATH(self)->prim;
-            dx = prim->x0 - self->posX.i.hi;
-            dy = prim->y0 - self->posY.i.hi;
-            angle = ratan2(dy, dx);
-            self->velocityX = rcos(angle) * 16;
-            self->velocityY = rsin(angle) * 16;
-            if (SquareRoot0(dx * dx + dy * dy) < 8) {
-                self->step_s++;
-            }
-            break;
-        case 2:
-            // light beams spreading from Death
-            prim = DEATH(self)->prim;
-            DEATH(self)->brightness = 0x40;
-            DEATH(self)->spread = 0;
-            self->opacity = 0x80;
-            self->drawFlags |= ENTITY_OPACITY;
-            prim->type = PRIM_G4;
-            prim->x0 = prim->x2 = self->posX.i.hi;
-            prim->y0 = prim->y1 = 0;
-            prim->y2 = prim->y3 = 0x100;
-            prim->x1 = prim->x3 = self->posX.i.hi;
-            prim->priority = 0xC0;
-            prim->drawMode = DRAW_TPAGE2 | DRAW_TPAGE | DRAW_UNK02 |
-                             DRAW_TRANSP;
-            prim = prim->next;
-            prim->type = PRIM_G4;
-            prim->x0 = prim->x2 = self->posX.i.hi;
-            prim->y0 = prim->y1 = 0;
-            prim->y2 = prim->y3 = 0x100;
-            prim->x1 = prim->x3 = self->posX.i.hi;
-            prim->priority = 0xC0;
-            prim->drawMode = DRAW_TPAGE2 | DRAW_TPAGE | DRAW_UNK02 |
-                             DRAW_TRANSP;
-            prim = prim->next;
-            prim->type = PRIM_G4;
-            prim->x0 = prim->x2 = self->posX.i.hi;
-            prim->y0 = prim->y1 = 0;
-            prim->y2 = prim->y3 = 0x100;
-            prim->x1 = prim->x3 = self->posX.i.hi;
-            prim->priority = 0xC0;
-            prim->drawMode = DRAW_TPAGE2 | DRAW_TPAGE | DRAW_UNK02 |
-                             DRAW_TRANSP;
-            DeathSetPrimColors(DEATH(self)->prim, DEATH(self)->brightness);
-            DEATH(self)->timer = 0x20;
-            PlaySfxPositional(0x636);
-            self->step_s++;
-            // fallthrough
-        case 3:
-            prim = DEATH(self)->prim->next;
-            prim->x0 = prim->x2 = prim->x2 - 2;
-            prim = prim->next;
-            prim->x1 = prim->x3 = prim->x3 + 2;
-            if (self->posX.i.hi == prim->x3 - 0x30) {
-                PlaySfxPositional(0x7F4);
-                self->step_s++;
-            }
-            break;
-        case 4:
-            count = 0;
-            DEATH(self)->spread += 4;
-            x = (s16)(self->posX.i.hi - DEATH(self)->spread);
-            if (x < 0) {
-                count = 1;
-                x = 0;
-            }
-            prim = DEATH(self)->prim;
-            prim->x0 = prim->x2 = x;
-            prim = prim->next;
-            prim->x0 = prim->x2 = x - 0x30;
-            prim->x1 = prim->x3 = x;
-            x = (s16)(self->posX.i.hi + DEATH(self)->spread);
-            if (x > 0x100) {
-                count++;
-                x = 0x100;
-            }
-            prim = DEATH(self)->prim;
-            prim->x1 = prim->x3 = x;
-            prim = prim->next->next;
-            prim->x0 = prim->x2 = x;
-            prim->x1 = prim->x3 = x + 0x30;
-            if (self->opacity) {
-                self->opacity -= 8;
-            }
-            if (DEATH(self)->brightness < 0xF0) {
-                DEATH(self)->brightness += 8;
-            }
-            DeathSetPrimColors(DEATH(self)->prim, DEATH(self)->brightness);
-            if (count == 2) {
-                self->step_s++;
-            }
-            break;
-        case 5:
-            for (prim = DEATH(self)->prim; prim != NULL; prim = prim->next) {
-                prim->drawMode = DRAW_HIDE;
-            }
-            // the second form takes over
-            CreateEntityFromEntity(E_UNK_1B, self, &g_Entities[96]);
-            self->step_s++;
-            break;
-        case 6:
-            self->animCurFrame = 0;
-            break;
-        }
-        break;
-    case 0xFF:
-        FntPrint("charal %x\n", self->animCurFrame);
-        if (g_pads[1].pressed & PAD_SQUARE) {
-            if (self->params) {
-                break;
-            }
-            self->animCurFrame++;
-            self->params |= 1;
-        } else {
-            self->params = 0;
-        }
-        if (g_pads[1].pressed & PAD_CIRCLE) {
-            if (self->step_s == 0) {
-                self->animCurFrame--;
-                self->step_s |= 1;
-            }
-        } else {
-            self->step_s = 0;
-        }
-        break;
-    }
-
-    y = self->posY.i.hi + g_Tilemap.scrollY.i.hi;
-    x = self->posX.i.hi + g_Tilemap.scrollX.i.hi;
-    if (self->velocityX < 0) {
-        if (x < 0x20) {
-            self->posX.i.hi = 0x20 - g_Tilemap.scrollX.i.hi;
-        }
-    } else if (x > 0x1E0) {
-        self->posX.i.hi = 0x1E0 - g_Tilemap.scrollX.i.hi;
-    }
-    if (self->velocityY < 0) {
-        if (y < 0x50) {
-            self->posY.i.hi = 0x50 - g_Tilemap.scrollY.i.hi;
-        }
-    } else if (y > 0xE0) {
-        self->posY.i.hi = 0xE0 - g_Tilemap.scrollY.i.hi;
     }
 }
 
@@ -1056,7 +581,7 @@ void func_us_8019DA04(Entity* self) {
         angle = PART(self)->orbitAngle;
         x = PLAYER.posX.i.hi + ((rcos(angle) * 0x60) >> 12);
         y = PLAYER.posY.i.hi - ((rsin(angle) * 0x60) >> 12);
-        angle = func_us_8019A98C_from_rcen(
+        angle = _LimitAngleChange(
             0x30, PART(self)->angle,
             ratan2(y - self->posY.i.hi, x - self->posX.i.hi));
         self->velocityX = rcos(angle) << 4;
@@ -1686,3 +1211,7 @@ STATIC_ASSERT(offsetof(ET_RDeath, timer) == offsetof(ET_RBO2Ball, timer), "ball"
 STATIC_ASSERT(offsetof(ET_RDeath, speed) == offsetof(ET_RBO2Ball, speed), "ball");
 STATIC_ASSERT(offsetof(ET_RDeath, parent) == offsetof(ET_RBO2Ball, parent), "ball");
 STATIC_ASSERT(offsetof(ET_RDeath, other) == offsetof(ET_RBO2Ball, unkA0), "ball");
+
+// func_us_8019B52C (upstream C) passes a stray third argument to
+// AnimateEntity; the PSX build has no prototype, the PC build has one.
+#define AnimateEntity(frames, entity, ...) AnimateEntity(frames, entity)

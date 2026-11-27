@@ -7,15 +7,14 @@
  * Accounts for horizontal velocity and tilemap scrolling when checking
  * the arena boundaries.
  */
-void func_us_801B37D0(void) {
-    s16 scrollX = g_Tilemap.scrollX.i.hi;
-    s32 x = g_CurrentEntity->posX.i.hi + scrollX;
+static void func_us_801B37D0(void) {
+    s32 x = g_CurrentEntity->posX.i.hi + g_Tilemap.scrollX.i.hi;
 
     if (g_CurrentEntity->velocityX > 0) {
         x += 8;
 
-        if (x >= 0x1B1) {
-            g_CurrentEntity->posX.i.hi = 0x1A8 - scrollX;
+        if (x > 0x1B0) {
+            g_CurrentEntity->posX.i.hi = 0x1A8 - g_Tilemap.scrollX.i.hi;
         }
     }
 
@@ -28,76 +27,58 @@ void func_us_801B37D0(void) {
     }
 }
 
-#ifndef VERSION_PC
-INCLUDE_ASM("boss/bo2/nonmatchings/unk_337D0", func_us_801B385C);
-
-#include "e_werewolf_attack_hitbox.h"
-
-INCLUDE_ASM("boss/bo2/nonmatchings/unk_337D0", func_us_801B503C);
-
-#include "e_werewolf_after_image.h"
-
-INCLUDE_ASM("boss/bo2/nonmatchings/unk_337D0", func_us_801B52FC);
-
-INCLUDE_ASM("boss/bo2/nonmatchings/unk_337D0", EntityWerewolfDeathFlames);
-#else
-// The Werewolf works in tandem with the Minotaur, which always sits three
-// entity slots after it. Both share the ET_Minotaur extension layout, but the
-// signal the Minotaur raises on the Werewolf is written through
-// ext.werewolf.signal, so it is read back through the same member here.
-#define MINOTAUR(self) ((self) + 3)
-
 extern EInit g_EInitWerewolfARE;
-extern EInit D_us_80180578;
-extern EInit D_us_80180584;
-extern EInit g_EInitInteractable;
 extern s32 D_us_80180AAC;
 extern s32 D_us_80180AB0;
-extern s16* sprites_bo2_3[];
+extern s16 werewolf_sensors[];
+extern s16 werewolf_sensors_ground[];
+extern u8 werewolf_anim_idle[];
+extern u8 werewolf_anim_walk[];
+extern u8 werewolf_anim_punch[];
+extern u8 werewolf_anim_jump[];
+extern u8 werewolf_anim_energy_wave[];
+extern u8 werewolf_anim_slide_attack[];
+extern u8 werewolf_anim_charge_init[];
+extern u8 werewolf_anim_charge_wait[];
+extern u8 werewolf_anim_charge_attack[];
+extern u8 werewolf_anim_charge_end[];
+extern u8 werewolf_anim_death_pain[];
+extern u8 werewolf_anim_death_melt[];
+extern u8 werewolf_anim_spin_init[];
+extern s8 werewolf_base_hitboxes[][4];
+extern u8 werewolf_base_hitbox_indices[];
+#if TARGET == TARGET_PSP
+extern s32 E_ID(WEREWOLF_ATTACK_HITBOX);
+extern s32 E_ID(UNK_1D);
+extern s32 E_ID(WEREWOLF_SPIN_ATTACK_AFTER_IMAGE);
+extern s32 E_ID(UNK_1F);
+extern s32 E_ID(WEREWOLF_DEATH_FLAMES);
+extern s32 E_ID(MINOTAUR_SPIT_LIQUID);
+#endif
 
-extern s16 D_us_80181850[]; // sensors
-extern s16 D_us_80181858[]; // sensors_ground
-extern u8 D_us_80181868[];  // anim_idle
-extern u8 D_us_80181874[];  // anim_walk
-extern u8 D_us_80181884[];  // anim_punch
-extern u8 D_us_801818A4[];  // anim_jump_back
-extern u8 D_us_801818AC[];  // anim_energy_wave
-extern u8 D_us_801818BC[];  // anim_slide_attack
-extern u8 D_us_801818D0[];
-extern u8 D_us_801818D8[];
-extern u8 D_us_801818E0[]; // anim_charge_init
-extern u8 D_us_801818EC[]; // anim_charge_attack
-extern u8 D_us_801818FC[]; // anim_death_pain
-extern u8 D_us_80181908[]; // anim_death_melt
-extern u8 D_us_80181930[]; // anim_spin_attack
-extern s8 D_us_80181958[][4];
-extern u8 D_us_801819F8[];
-extern SVECTOR D_us_80181ACC[];
-
-// Keeps the Werewolf inside the arena walls
-
-static void SpawnSpinAfterImage(Entity* self) {
-    Entity* entity;
-
-    entity = AllocEntity(&g_Entities[224], &g_Entities[TOTAL_ENTITY_COUNT]);
-    if (entity != NULL) {
-        CreateEntityFromEntity(
-            E_WEREWOLF_SPIN_ATTACK_AFTER_IMAGE, self, entity);
-        entity->facingLeft = self->facingLeft;
-        entity->rotate = self->rotate;
-        entity->params = self->animCurFrame;
-    }
-}
+#ifdef VERSION_PC
+// The Minotaur code reads and writes the Werewolf through other views
+STATIC_ASSERT(OFF(ET_WerewolfBoss, targetPosX) ==
+                  OFF(ET_Minotaur, deathPuffPosX),
+              "unsynced");
+SYNC_FIELD(ET_WerewolfBoss, ET_Minotaur, nextStep);
+SYNC_FIELD(ET_WerewolfBoss, ET_Minotaur, isReady);
+SYNC_FIELD(ET_WerewolfBoss, ET_Minotaur, hasNextStep);
+SYNC_FIELD(ET_WerewolfBoss, ET_Werewolf, signal);
+STATIC_ASSERT(OFF(ET_WerewolfBoss, parent) == OFF(ET_Werewolf, prim),
+              "unsynced");
+#endif
 
 void func_us_801B385C(Entity* self) {
     Entity* entity;
     s8* ptr;
-    s32 posX;
+    s32 i;
+    s32 posY;
     s32 arrived;
     s16 angle;
 
     FntPrint("wolf_step %x\n", self->step);
-    FntPrint("wolf_set_step %x\n", self->ext.minotaur.nextStep);
+    FntPrint("wolf_set_step %x\n", self->ext.werewolfBoss.nextStep);
     if (self->flags & FLAG_DEAD && self->step < 0x20) {
         SetStep(0x20);
     }
@@ -108,26 +89,26 @@ void func_us_801B385C(Entity* self) {
         self->hitboxState = 0;
         self->zPriority += 8;
         entity = self + 1;
-        CreateEntityFromCurrentEntity(E_WEREWOLF_ATTACK_HITBOX, entity);
+        CreateEntityFromCurrentEntity(E_ID(WEREWOLF_ATTACK_HITBOX), entity);
         // fallthrough
     case 1:
-        AnimateEntity(D_us_80181868, self);
+        AnimateEntity(werewolf_anim_idle, self);
         self->facingLeft = (GetSideToPlayer() & 1) ^ 1;
-        UnkCollisionFunc3(D_us_80181858);
+        UnkCollisionFunc3(werewolf_sensors_ground);
         switch (self->step_s) {
         case 0:
             self->palette = PAL_FLAG(PAL_FILL_WHITE);
+            self->drawFlags |= ENTITY_OPACITY;
             self->blendMode = BLEND_SUB | BLEND_TRANSP;
             self->opacity = 0;
-            self->drawFlags |= ENTITY_OPACITY;
             self->step_s++;
             // fallthrough
         case 1:
             self->opacity += 4;
             if (self->opacity == 0x80) {
+                self->palette = g_EInitWerewolfARE[3];
                 self->blendMode = BLEND_NO;
                 self->opacity = 0;
-                self->palette = g_EInitWerewolfARE[3];
                 self->step_s++;
             }
             break;
@@ -149,61 +130,62 @@ void func_us_801B385C(Entity* self) {
         break;
     case 2:
         if (!self->step_s) {
-            if (!self->ext.minotaur.moveTimer) {
-                self->ext.minotaur.moveTimer = 0x20;
+            if (!self->ext.werewolfBoss.moveTimer) {
+                self->ext.werewolfBoss.moveTimer = 0x20;
             }
-            self->ext.minotaur.isReady = false;
+            self->ext.werewolfBoss.isReady = false;
             self->step_s++;
         }
-        AnimateEntity(D_us_80181868, self);
+
+        AnimateEntity(werewolf_anim_idle, self);
         self->facingLeft = (GetSideToPlayer() & 1) ^ 1;
-        if (self->ext.minotaur.moveTimer) {
-            self->ext.minotaur.moveTimer--;
+        if (self->ext.werewolfBoss.moveTimer) {
+            self->ext.werewolfBoss.moveTimer--;
         } else {
-            self->ext.minotaur.isReady = true;
+            self->ext.werewolfBoss.isReady = true;
         }
 
-        if (self->ext.minotaur.deathPuffPosX) {
-            self->ext.minotaur.isReady = false;
+        if (self->ext.werewolfBoss.targetPosX) {
+            self->ext.werewolfBoss.isReady = false;
             SetStep(4);
-        } else if (self->ext.minotaur.hasNextStep) {
-            self->ext.minotaur.isReady = false;
-            self->ext.minotaur.hasNextStep = false;
-            SetStep(self->ext.minotaur.nextStep);
+        } else if (self->ext.werewolfBoss.hasNextStep) {
+            self->ext.werewolfBoss.isReady = false;
+            self->ext.werewolfBoss.hasNextStep = false;
+            SetStep(self->ext.werewolfBoss.nextStep);
         } else {
             entity = &PLAYER;
-            posX = entity->velocityX;
+            i = entity->velocityX;
             if (self->facingLeft) {
-                posX = -posX;
+                i = -i;
             }
             if (self->facingLeft == entity->facingLeft &&
-                GetDistanceToPlayerX() < 0x38 && posX > 0) {
-                self->ext.minotaur.isReady = false;
+                GetDistanceToPlayerX() < 0x38 && i > 0) {
+                self->ext.werewolfBoss.isReady = false;
                 SetStep(6);
             }
         }
         break;
     case 4:
-        // walk to the X position requested by the fight controller
         if (!self->step_s) {
-            posX = self->ext.minotaur.deathPuffPosX;
-            if (self->posX.i.hi > PLAYER.posX.i.hi) {
-                posX += PLAYER.posX.i.hi;
-                posX += g_Tilemap.scrollX.i.hi;
-                if (posX > 0x190) {
-                    posX = 0x190;
+            i = self->ext.werewolfBoss.targetPosX;
+            entity = &PLAYER;
+            if (self->posX.i.hi > entity->posX.i.hi) {
+                i = entity->posX.i.hi + i;
+                i += g_Tilemap.scrollX.i.hi;
+                if (i > 0x190) {
+                    i = 0x190;
                 }
             } else {
-                posX = PLAYER.posX.i.hi - posX;
-                posX += g_Tilemap.scrollX.i.hi;
-                if (posX < 0x70) {
-                    posX = 0x70;
+                i = entity->posX.i.hi - i;
+                i += g_Tilemap.scrollX.i.hi;
+                if (i < 0x70) {
+                    i = 0x70;
                 }
             }
-            self->ext.minotaur.deathPuffPosX = posX;
-            posX = self->posX.i.hi + g_Tilemap.scrollX.i.hi;
-            posX = self->ext.minotaur.deathPuffPosX - posX;
-            if (posX > 0) {
+            self->ext.werewolfBoss.targetPosX = i;
+            i = self->posX.i.hi + g_Tilemap.scrollX.i.hi;
+            i = self->ext.werewolfBoss.targetPosX - i;
+            if (i > 0) {
                 self->velocityX = FIX(1.125);
             } else {
                 self->velocityX = FIX(-1.125);
@@ -211,25 +193,25 @@ void func_us_801B385C(Entity* self) {
             self->step_s++;
         }
         self->facingLeft = (GetSideToPlayer() & 1) ^ 1;
-        AnimateEntity(D_us_80181874, self);
-        UnkCollisionFunc2(D_us_80181850);
+        AnimateEntity(werewolf_anim_walk, self);
+        UnkCollisionFunc2(werewolf_sensors);
         arrived = false;
-        posX = self->posX.i.hi + g_Tilemap.scrollX.i.hi -
-               self->ext.minotaur.deathPuffPosX;
+        i = self->posX.i.hi + g_Tilemap.scrollX.i.hi -
+            self->ext.werewolfBoss.targetPosX;
         if (self->velocityX > 0) {
-            if (posX > 0) {
+            if (i > 0) {
                 arrived = true;
             }
-        } else if (posX < 0) {
+        } else if (i < 0) {
             arrived = true;
         }
         if (arrived) {
-            self->ext.minotaur.deathPuffPosX = 0;
+            self->ext.werewolfBoss.targetPosX = 0;
             SetStep(2);
         }
         break;
     case 6:
-        if (!AnimateEntity(D_us_80181884, self)) {
+        if (!AnimateEntity(werewolf_anim_punch, self)) {
             SetStep(2);
         }
         if (!self->poseTimer && self->pose == 6) {
@@ -239,60 +221,60 @@ void func_us_801B385C(Entity* self) {
     case 8:
         switch (self->step_s) {
         case 0:
-            posX = MINOTAUR(self)->posX.i.hi - self->posX.i.hi;
-            if (self->facingLeft == MINOTAUR(self)->facingLeft &&
-                abs(posX) < 0x20) {
-                self->ext.werewolf.signal = true;
+            entity = self + 3;
+            i = entity->posX.i.hi - self->posX.i.hi;
+            if (self->facingLeft == entity->facingLeft && abs(i) < 0x20) {
+                self->ext.werewolfBoss.signal = true;
             } else {
-                self->ext.werewolf.signal = false;
+                self->ext.werewolfBoss.signal = false;
             }
-            MINOTAUR(self)->ext.minotaur.signal =
-                self->ext.werewolf.signal ^ 1;
+            entity->ext.minotaur.signal = self->ext.werewolfBoss.signal ^ 1;
             self->step_s++;
             // fallthrough
         case 1:
-            if (!AnimateEntity(D_us_801818A4, self)) {
+            if (!AnimateEntity(werewolf_anim_jump, self)) {
                 self->animCurFrame = 0x2F;
                 self->velocityX = FIX(-2.0);
                 if (self->facingLeft) {
-                    self->velocityX = FIX(2.0);
+                    self->velocityX = -self->velocityX;
                 }
                 self->velocityY = FIX(-2.0);
                 SetSubStep(3);
             }
             break;
         case 3:
-            if (UnkCollisionFunc3(D_us_80181858) & 1) {
+            if (UnkCollisionFunc3(werewolf_sensors_ground) & 1) {
                 self->step_s++;
             }
             break;
         case 4:
-            if (!AnimateEntity(D_us_801818AC, self)) {
+            if (!AnimateEntity(werewolf_anim_energy_wave, self)) {
                 SetStep(4);
             }
             if (!self->poseTimer && self->pose == 4) {
                 PlaySfxPositional(SFX_EXPLODE_F);
                 entity = AllocEntity(&g_Entities[160], &g_Entities[192]);
                 if (entity != NULL) {
-                    CreateEntityFromEntity(E_UNK_1D, self, entity);
-                    entity->ext.werewolf.prim = (Primitive*)MINOTAUR(self);
+                    CreateEntityFromEntity(E_ID(UNK_1D), self, entity);
                     entity->facingLeft = self->facingLeft;
                     entity->posY.i.hi -= 0x10;
-                    entity->ext.werewolf.signal = self->ext.werewolf.signal;
+                    entity->ext.werewolfBoss.parent = self + 3;
+                    entity->ext.werewolfBoss.signal =
+                        self->ext.werewolfBoss.signal;
                 }
             }
             break;
         }
         break;
-    case 0xA:
+    case 10:
         if (!self->step_s) {
             self->velocityX = 0;
             self->velocityY = 0;
             self->facingLeft = (GetSideToPlayer() & 1) ^ 1;
             self->step_s++;
         }
-        UnkCollisionFunc2(D_us_80181850);
-        if (!AnimateEntity(D_us_801818BC, self)) {
+        UnkCollisionFunc2(werewolf_sensors);
+        if (!AnimateEntity(werewolf_anim_slide_attack, self)) {
             SetStep(2);
         }
         self->velocityX -= self->velocityX / 16;
@@ -305,41 +287,43 @@ void func_us_801B385C(Entity* self) {
             }
         }
         break;
-    case 0xC:
+    case 12:
         if (!self->step_s) {
-            if (!AnimateEntity(D_us_801818D0, self)) {
-                self->ext.minotaur.timer = 0x80;
+            if (!AnimateEntity(werewolf_anim_charge_init, self)) {
+                self->ext.werewolfBoss.timer = 0x80;
                 self->step_s++;
             }
         } else {
-            AnimateEntity(D_us_801818D8, self);
-            if (!--self->ext.minotaur.timer) {
-                SetStep(0xE);
+            AnimateEntity(werewolf_anim_charge_wait, self);
+            if (!--self->ext.werewolfBoss.timer) {
+                SetStep(14);
             }
         }
         break;
-    case 0xE:
+    case 14:
         if (self->flags & 0xF) {
             self->blendMode = BLEND_NO;
-        } else if (g_Timer & 1) {
-            self->blendMode = BLEND_TRANSP | BLEND_ADD;
         } else {
-            self->blendMode = BLEND_SUB | BLEND_TRANSP | BLEND_ADD;
+            if (g_Timer & 1) {
+                self->blendMode = BLEND_ADD | BLEND_TRANSP;
+            } else {
+                self->blendMode = BLEND_QUARTER | BLEND_TRANSP;
+            }
         }
         switch (self->step_s) {
         case 0:
             self->velocityX = 0;
             self->velocityY = 0;
-            self->ext.werewolf.signal = false;
+            self->ext.werewolfBoss.signal = false;
             self->step_s++;
             // fallthrough
         case 1:
-            if (self->ext.werewolf.signal) {
+            if (self->ext.werewolfBoss.signal) {
                 self->step_s++;
             }
             break;
         case 2:
-            if (!AnimateEntity(D_us_801818E0, self)) {
+            if (!AnimateEntity(werewolf_anim_charge_attack, self)) {
                 SetSubStep(3);
             }
             if (!self->poseTimer && self->pose == 1) {
@@ -348,21 +332,21 @@ void func_us_801B385C(Entity* self) {
                 } else {
                     self->velocityX = FIX(-6.0);
                 }
-                self->ext.minotaur.timer = 0x30;
+                self->ext.werewolfBoss.timer = 0x30;
             }
             break;
         case 3:
-            UnkCollisionFunc2(D_us_80181850);
+            UnkCollisionFunc2(werewolf_sensors);
             self->velocityX -= self->velocityX / 64;
             self->animCurFrame = 0x2B;
-            if (!--self->ext.minotaur.timer) {
+            if (!--self->ext.werewolfBoss.timer) {
                 SetSubStep(4);
             }
             break;
         case 4:
-            UnkCollisionFunc2(D_us_80181850);
+            UnkCollisionFunc2(werewolf_sensors);
             self->velocityX -= self->velocityX / 16;
-            if (!AnimateEntity(D_us_801818EC, self)) {
+            if (!AnimateEntity(werewolf_anim_charge_end, self)) {
                 self->blendMode = BLEND_NO;
                 SetStep(4);
             }
@@ -377,22 +361,30 @@ void func_us_801B385C(Entity* self) {
             } else {
                 self->velocityX = FIX(-3.5);
             }
-            self->ext.minotaur.timer = 0x20;
-            self->animCurFrame = 0x17;
             self->velocityY = 0;
+            self->ext.werewolfBoss.timer = 0x20;
+            self->animCurFrame = 0x17;
             self->drawFlags |= ENTITY_ROTATE;
             self->step_s++;
             // fallthrough
         case 1:
-            UnkCollisionFunc2(D_us_80181850);
+            UnkCollisionFunc2(werewolf_sensors);
             self->rotate -= ROT(22.5);
             if (!(g_Timer & 8)) {
                 PlaySfxPositional(SFX_WEREWOLF_SPIN_ATTACK);
             }
-            if (!(self->ext.minotaur.timer & 3)) {
-                SpawnSpinAfterImage(self);
+            if (!(self->ext.werewolfBoss.timer & 3)) {
+                entity = AllocEntity(
+                    &g_Entities[224], &g_Entities[TOTAL_ENTITY_COUNT]);
+                if (entity != NULL) {
+                    CreateEntityFromEntity(
+                        E_ID(WEREWOLF_SPIN_ATTACK_AFTER_IMAGE), self, entity);
+                    entity->facingLeft = self->facingLeft;
+                    entity->rotate = self->rotate;
+                    entity->params = self->animCurFrame;
+                }
             }
-            if (!--self->ext.minotaur.timer) {
+            if (!--self->ext.werewolfBoss.timer) {
                 self->step_s = 2;
             }
             break;
@@ -403,11 +395,11 @@ void func_us_801B385C(Entity* self) {
         }
         break;
     case 0x16:
-        // jump attack combined with the Minotaur
         switch (self->step_s) {
         case 0:
-            self->ext.werewolf.signal = false;
-            if (MINOTAUR(self)->posX.i.hi < self->posX.i.hi) {
+            self->ext.werewolfBoss.signal = false;
+            entity = self + 3;
+            if (self->posX.i.hi > entity->posX.i.hi) {
                 self->facingLeft = 0;
             } else {
                 self->facingLeft = 1;
@@ -418,44 +410,55 @@ void func_us_801B385C(Entity* self) {
                 self->velocityX = FIX(-3.5);
             }
             self->velocityY = 0;
-            if (MINOTAUR(self)->flags & FLAG_DEAD) {
-                SetStep(0xA);
+            if (entity->flags & FLAG_DEAD) {
+                SetStep(10);
                 return;
             }
             self->step_s++;
-            // fallthrough
         case 1:
-            if (!AnimateEntity(D_us_80181930, self)) {
+            if (!AnimateEntity(werewolf_anim_spin_init, self)) {
                 self->animCurFrame = 0x17;
                 self->drawFlags |= ENTITY_ROTATE;
                 self->step_s++;
             }
             break;
         case 2:
-            UnkCollisionFunc2(D_us_80181850);
+            UnkCollisionFunc2(werewolf_sensors);
             self->rotate -= ROT(22.5);
             if (!(g_Timer & 7)) {
                 PlaySfxPositional(SFX_WEREWOLF_SPIN_ATTACK);
             }
-            if (!(self->ext.minotaur.timer & 3)) {
-                SpawnSpinAfterImage(self);
+            if (!(self->ext.werewolfBoss.timer & 3)) {
+                entity = AllocEntity(
+                    &g_Entities[224], &g_Entities[TOTAL_ENTITY_COUNT]);
+                if (entity != NULL) {
+                    CreateEntityFromEntity(
+                        E_ID(WEREWOLF_SPIN_ATTACK_AFTER_IMAGE), self, entity);
+                    entity->facingLeft = self->facingLeft;
+                    entity->rotate = self->rotate;
+                    entity->params = self->animCurFrame;
+                }
             }
-            posX = self->posX.i.hi - MINOTAUR(self)->posX.i.hi;
+            entity = self + 3;
+            i = self->posX.i.hi - entity->posX.i.hi;
             if (self->facingLeft) {
-                posX = -posX;
+                i = -i;
             }
-            if (posX < 0x20) {
-                MINOTAUR(self)->ext.minotaur.signal = true;
+            if (i < 0x20) {
+                entity->ext.minotaur.signal = true;
                 self->rotate = 0;
                 self->step_s++;
             }
-            if (MINOTAUR(self)->flags & FLAG_DEAD) {
+            if (entity->flags & FLAG_DEAD) {
                 SetSubStep(7);
             }
             break;
         case 3:
             self->velocityY = FIX(-8.5);
-            self->velocityX = (PLAYER.posX.val - self->posX.val) / 64;
+            entity = &PLAYER;
+            i = entity->posX.val - self->posX.val;
+            i /= 64;
+            self->velocityX = i;
             self->animCurFrame = 8;
             if (self->velocityX > 0) {
                 self->facingLeft = 1;
@@ -467,29 +470,30 @@ void func_us_801B385C(Entity* self) {
         case 4:
             MoveEntity();
             self->velocityY += FIX(0.25);
-            if (self->posY.i.hi + g_Tilemap.scrollY.i.hi < 0x2C) {
+            posY = self->posY.i.hi + g_Tilemap.scrollY.i.hi;
+            if (posY < 0x2C) {
                 self->posY.i.hi = 0x2C - g_Tilemap.scrollY.i.hi;
-                self->ext.minotaur.timer = 8;
+                self->ext.werewolfBoss.timer = 8;
                 self->step_s++;
             }
             break;
         case 5:
             self->animCurFrame = 0x17;
-            self->ext.minotaur.timer--;
             self->rotate -= ROT(33.75);
-            if (!self->ext.minotaur.timer) {
-                self->ext.minotaur.timer = 0xC;
+            if (!--self->ext.werewolfBoss.timer) {
+                self->ext.werewolfBoss.timer = 0xC;
                 self->step_s++;
             }
             break;
         case 6:
             self->animCurFrame = 0x1B;
             self->rotate = 0;
-            if (!--self->ext.minotaur.timer) {
-                angle = GetAngleBetweenEntities(self, &PLAYER);
+            if (!--self->ext.werewolfBoss.timer) {
+                entity = &PLAYER;
+                angle = GetAngleBetweenEntities(self, entity);
                 self->velocityX = rcos(angle) * 0x50;
                 self->velocityY = rsin(angle) * 0x50;
-                self->ext.minotaur.attack = self->attack;
+                self->ext.werewolfBoss.attack = self->attack;
                 self->attack *= 2;
                 self->step_s++;
             }
@@ -500,40 +504,47 @@ void func_us_801B385C(Entity* self) {
             if (!(g_Timer & 7)) {
                 PlaySfxPositional(SFX_WEREWOLF_SPIN_ATTACK);
             }
-            if (UnkCollisionFunc3(D_us_80181858) & 1) {
+            if (UnkCollisionFunc3(werewolf_sensors_ground) & 1) {
                 PlaySfxPositional(SFX_STOMP_HARD_B);
-                self->ext.minotaur.timer = 0x10;
-                self->attack = self->ext.minotaur.attack;
+                self->attack = self->ext.werewolfBoss.attack;
+                self->ext.werewolfBoss.timer = 0x10;
                 self->step_s++;
             }
-            if (!(self->ext.minotaur.timer & 3)) {
-                SpawnSpinAfterImage(self);
+            if (!(self->ext.werewolfBoss.timer & 3)) {
+                entity = AllocEntity(
+                    &g_Entities[224], &g_Entities[TOTAL_ENTITY_COUNT]);
+                if (entity != NULL) {
+                    CreateEntityFromEntity(
+                        E_ID(WEREWOLF_SPIN_ATTACK_AFTER_IMAGE), self, entity);
+                    entity->facingLeft = self->facingLeft;
+                    entity->rotate = self->rotate;
+                    entity->params = self->animCurFrame;
+                }
             }
             break;
         case 8:
             self->drawFlags = ENTITY_DEFAULT;
             self->animCurFrame = 0xC;
-            if (!--self->ext.minotaur.timer) {
+            if (!--self->ext.werewolfBoss.timer) {
                 SetStep(4);
             }
             break;
         }
         break;
     case 0x18:
-        // spin through the Minotaur's flame breath
         switch (self->step_s) {
         case 0:
-            self->ext.werewolf.signal = false;
+            self->ext.werewolfBoss.signal = false;
             self->facingLeft = (GetSideToPlayer() & 1) ^ 1;
             self->step_s++;
             // fallthrough
         case 1:
-            if (self->ext.werewolf.signal) {
+            if (self->ext.werewolfBoss.signal) {
                 self->step_s++;
             }
             break;
         case 2:
-            if (!AnimateEntity(D_us_80181930, self)) {
+            if (!AnimateEntity(werewolf_anim_spin_init, self)) {
                 self->animCurFrame = 0x17;
                 self->drawFlags |= ENTITY_ROTATE;
                 if (self->facingLeft) {
@@ -541,37 +552,44 @@ void func_us_801B385C(Entity* self) {
                 } else {
                     self->velocityX = FIX(-3.5);
                 }
-                self->ext.minotaur.timer = 0x40;
+                self->ext.werewolfBoss.timer = 0x40;
                 self->step_s++;
             }
             break;
         case 3:
-            UnkCollisionFunc2(D_us_80181850);
+            UnkCollisionFunc2(werewolf_sensors);
             self->rotate -= ROT(22.5);
             if (!(g_Timer & 7)) {
                 PlaySfxPositional(SFX_WEREWOLF_SPIN_ATTACK);
             }
-            if (!(self->ext.minotaur.timer & 3)) {
-                SpawnSpinAfterImage(self);
+            if (!(self->ext.werewolfBoss.timer & 3)) {
+                entity = AllocEntity(
+                    &g_Entities[224], &g_Entities[TOTAL_ENTITY_COUNT]);
+                if (entity != NULL) {
+                    CreateEntityFromEntity(
+                        E_ID(WEREWOLF_SPIN_ATTACK_AFTER_IMAGE), self, entity);
+                    entity->facingLeft = self->facingLeft;
+                    entity->rotate = self->rotate;
+                    entity->params = self->animCurFrame;
+                }
             }
-            if (!(MINOTAUR(self)->flags & FLAG_DEAD)) {
+            entity = self + 3;
+            if (!(entity->flags & FLAG_DEAD)) {
                 entity = AllocEntity(&g_Entities[160], &g_Entities[192]);
                 if (entity != NULL) {
                     CreateEntityFromEntity(
-                        E_MINOTAUR_SPIT_LIQUID, self, entity);
-                    entity->rotate = self->rotate;
+                        E_ID(MINOTAUR_SPIT_LIQUID), self, entity);
+                    angle = entity->rotate = self->rotate;
                     if (self->facingLeft) {
-                        angle = -self->rotate;
-                    } else {
-                        angle = self->rotate;
+                        angle = -angle;
                     }
                     entity->posX.val += rsin(angle) * 0xC0;
-                    entity->posY.val -= rcos(angle) * 0xC0;
+                    entity->posY.val += rcos(angle) * -0xC0;
                     entity->facingLeft = self->facingLeft;
                     entity->zPriority = self->zPriority + 1;
                 }
             }
-            if (!--self->ext.minotaur.timer) {
+            if (!--self->ext.werewolfBoss.timer) {
                 self->step_s++;
             }
             break;
@@ -582,28 +600,29 @@ void func_us_801B385C(Entity* self) {
         }
         break;
     case 0x14:
-        // spinning dive onto the player
         if (self->flags & 0xF) {
             self->blendMode = BLEND_NO;
-        } else if (g_Timer & 1) {
-            self->blendMode = BLEND_TRANSP | BLEND_ADD;
         } else {
-            self->blendMode = BLEND_SUB | BLEND_TRANSP | BLEND_ADD;
+            if (g_Timer & 1) {
+                self->blendMode = BLEND_ADD | BLEND_TRANSP;
+            } else {
+                self->blendMode = BLEND_QUARTER | BLEND_TRANSP;
+            }
         }
         switch (self->step_s) {
         case 0:
             self->facingLeft = (GetSideToPlayer() & 1) ^ 1;
-            self->ext.werewolf.signal = false;
+            self->ext.werewolfBoss.signal = false;
             self->step_s++;
             // fallthrough
         case 1:
-            if (!AnimateEntity(D_us_80181930, self)) {
+            if (!AnimateEntity(werewolf_anim_spin_init, self)) {
                 self->step_s++;
             }
             break;
         case 2:
-            self->velocityY = FIX(-4.0);
             self->velocityX = 0;
+            self->velocityY = FIX(-4.0);
             self->drawFlags = ENTITY_ROTATE;
             self->step_s++;
             // fallthrough
@@ -618,10 +637,19 @@ void func_us_801B385C(Entity* self) {
             } else {
                 self->animCurFrame = 0x19;
             }
-            if (!(self->ext.minotaur.timer & 3)) {
-                SpawnSpinAfterImage(self);
+            if (!(self->ext.werewolfBoss.timer & 3)) {
+                entity = AllocEntity(
+                    &g_Entities[224], &g_Entities[TOTAL_ENTITY_COUNT]);
+                if (entity != NULL) {
+                    CreateEntityFromEntity(
+                        E_ID(WEREWOLF_SPIN_ATTACK_AFTER_IMAGE), self, entity);
+                    entity->facingLeft = self->facingLeft;
+                    entity->rotate = self->rotate;
+                    entity->params = self->animCurFrame;
+                }
             }
-            if (self->posY.i.hi + g_Tilemap.scrollY.i.hi < 0x28) {
+            posY = self->posY.i.hi + g_Tilemap.scrollY.i.hi;
+            if (posY < 0x28) {
                 self->step_s++;
             }
             break;
@@ -652,30 +680,30 @@ void func_us_801B385C(Entity* self) {
             } else {
                 self->animCurFrame = 0x19;
             }
-            if (self->ext.werewolf.signal) {
-                self->animCurFrame = 0xA;
+            if (self->ext.werewolfBoss.signal) {
                 self->drawFlags = ENTITY_DEFAULT;
+                self->animCurFrame = 0xA;
                 self->velocityX = 0;
                 self->velocityY = FIX(2.0);
                 self->step_s++;
             }
             break;
         case 6:
-            if (UnkCollisionFunc3(D_us_80181858) & 1) {
+            if (UnkCollisionFunc3(werewolf_sensors_ground) & 1) {
                 self->animCurFrame = 0xB;
                 entity = AllocEntity(&g_Entities[160], &g_Entities[192]);
                 if (entity != NULL) {
-                    CreateEntityFromEntity(E_UNK_1F, self, entity);
+                    CreateEntityFromEntity(E_ID(UNK_1F), self, entity);
                     entity->posY.i.hi += 0x1B;
                     entity->zPriority = self->zPriority - 1;
                 }
                 PlaySfxPositional(SFX_FIREBALL_SHOT_A);
-                self->ext.minotaur.timer = 0x40;
+                self->ext.werewolfBoss.timer = 0x40;
                 self->step_s++;
             }
             break;
         case 7:
-            if (!--self->ext.minotaur.timer) {
+            if (!--self->ext.werewolfBoss.timer) {
                 self->blendMode = BLEND_NO;
                 SetStep(4);
             }
@@ -683,8 +711,9 @@ void func_us_801B385C(Entity* self) {
         }
         break;
     case 0x20:
-        self->ext.minotaur.isReady = true;
-        MINOTAUR(self)->ext.minotaur.signal = true;
+        entity = self + 3;
+        self->ext.werewolfBoss.isReady = true;
+        entity->ext.minotaur.signal = true;
         switch (self->step_s) {
         case 0:
             self->hitboxState = 0;
@@ -694,18 +723,18 @@ void func_us_801B385C(Entity* self) {
             self->step_s++;
             // fallthrough
         case 1:
-            if (UnkCollisionFunc3(D_us_80181858) & 1) {
+            if (UnkCollisionFunc3(werewolf_sensors_ground) & 1) {
                 self->step_s++;
             }
             // fallthrough
         case 2:
-            if (!AnimateEntity(D_us_801818FC, self)) {
+            if (!AnimateEntity(werewolf_anim_death_pain, self)) {
                 PlaySfxPositional(SFX_EXPLODE_A);
                 entity = AllocEntity(
                     &g_Entities[224], &g_Entities[TOTAL_ENTITY_COUNT]);
                 if (entity != NULL) {
                     CreateEntityFromEntity(
-                        E_WEREWOLF_DEATH_FLAMES, self, entity);
+                        E_ID(WEREWOLF_DEATH_FLAMES), self, entity);
                     entity->posY.i.hi += 0x1B;
                     entity->zPriority = self->zPriority;
                 }
@@ -713,12 +742,12 @@ void func_us_801B385C(Entity* self) {
             }
             break;
         case 3:
-            if (!AnimateEntity(D_us_80181908, self)) {
+            if (!AnimateEntity(werewolf_anim_death_melt, self)) {
                 SetSubStep(4);
             }
             break;
         case 4:
-            self->ext.minotaur.deathPuffPosX = 0;
+            self->ext.werewolfBoss.targetPosX = 0;
             self->animCurFrame = 0;
             break;
         }
@@ -727,8 +756,8 @@ void func_us_801B385C(Entity* self) {
 #include "../../st/pad2_anim_debug.h"
     }
 
-    ptr = *D_us_80181958;
-    ptr += D_us_801819F8[self->animCurFrame] * 4;
+    ptr = *werewolf_base_hitboxes;
+    ptr += werewolf_base_hitbox_indices[self->animCurFrame] * 4;
     self->hitboxOffX = *ptr++;
     self->hitboxOffY = *ptr++;
     self->hitboxWidth = *ptr++;
@@ -737,6 +766,21 @@ void func_us_801B385C(Entity* self) {
 }
 
 #include "e_werewolf_attack_hitbox.h"
+
+#ifndef VERSION_PC
+INCLUDE_ASM("boss/bo2/nonmatchings/unk_337D0", func_us_801B503C);
+
+#include "e_werewolf_after_image.h"
+
+INCLUDE_ASM("boss/bo2/nonmatchings/unk_337D0", func_us_801B52FC);
+
+INCLUDE_ASM("boss/bo2/nonmatchings/unk_337D0", EntityWerewolfDeathFlames);
+#else
+extern EInit D_us_80180578;
+extern EInit D_us_80180584;
+extern EInit g_EInitInteractable;
+extern s16* sprites_bo2_3[];
+extern SVECTOR D_us_80181ACC[];
 
 // Energy wave thrown by the Werewolf; it can be bounced back by the Minotaur
 // (ext.werewolf.prim holds the Minotaur entity here)
