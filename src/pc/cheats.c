@@ -3,6 +3,7 @@
 // keeps them (cheat_* = 0|1). They act only in play, outside menus and
 // loads. The item cheat writes the inventory, so a later save keeps it.
 #include <game.h>
+#include <sfx.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include "pc.h"
@@ -608,6 +609,10 @@ static void RematchWatch(void) {
     if (!s_Rematch.arrived) {
         s_Rematch.arrived = g_StageId == b->stage;
         s_Rematch.room = g_LastRoom.room;
+        if (s_Rematch.arrived && b->stage == STAGE_RCEN) {
+            // The boss warp skips the intro that fades out the room music.
+            PlaySfx(SET_STOP_MUSIC);
+        }
         return;
     }
     if (g_StageId != b->stage ||
