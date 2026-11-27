@@ -569,16 +569,26 @@ void Wide_StageFade(POLY_G4* quad, const Primitive* prim) {
     if (!Wide_HasStageSides() || canvas_zoom ||
         prim->x0 != prim->x2 || prim->x1 != prim->x3 ||
         prim->y0 != prim->y1 || prim->y2 != prim->y3 ||
-        prim->x0 > 0 || prim->x1 < DISP_STAGE_W - 1 ||
         prim->y0 > CLIP_TOP || prim->y2 < 224) {
         return;
     }
 
-    PsyzRect area = Psyz_VideoGetDrawArea();
-    quad->x0 = quad->x2 = -g_WideX;
-    quad->x1 = quad->x3 = DISP_STAGE_W + g_WideX;
-    quad->y0 = quad->y1 = area.sy;
-    quad->y2 = quad->y3 = area.ey;
+    if (prim->x0 <= 0 && prim->x1 >= DISP_STAGE_W - 1) {
+        PsyzRect area = Psyz_VideoGetDrawArea();
+        quad->x0 = quad->x2 = -g_WideX;
+        quad->x1 = quad->x3 = DISP_STAGE_W + g_WideX;
+        quad->y0 = quad->y1 = area.sy;
+        quad->y2 = quad->y3 = area.ey;
+    } else if (prim->drawMode == (DRAW_TPAGE2 | DRAW_TPAGE | DRAW_TRANSP) &&
+               prim->x0 > 0 && prim->x0 < DISP_STAGE_W &&
+               prim->r1 > prim->r0 && prim->r3 > prim->r2) {
+        // An additive gradient with its bright end at the frame edge.
+        if (prim->x1 == 0) {
+            quad->x1 = quad->x3 = -g_WideX;
+        } else if (prim->x1 == DISP_STAGE_W) {
+            quad->x1 = quad->x3 = DISP_STAGE_W + g_WideX;
+        }
+    }
 }
 
 s32 Wide_DreWallX(s32 stock, bool right) {
@@ -755,6 +765,26 @@ int Wide_Canvas(int* x0, int* y0, int* x1, int* y1) {
     return cfg_scale ? canvas_zoom : 0;
 }
 
+// The ending keeps the 256x240 stage buffer, but its picture is 207 rows.
+#define ENDING_WIDTH ((CLIP_BOTTOM - CLIP_TOP) * 4 / 3)
+
+static bool Wide_IsEndingFrame(int w, int h) {
+    return g_GameState == Game_Ending && w == DISP_STAGE_W && h == DISP_STAGE_H;
+}
+
+void Wide_PutDispEnv(DISPENV* env) {
+    if (!cfg_scale || !Wide_IsEndingFrame(env->disp.w, env->disp.h)) {
+        PutDispEnv(env);
+        return;
+    }
+
+    // psyz's DISPLAY mode shows 240 * screen.w / 192 columns, rounded.
+    // Use a local env so the normal sync range returns on leaving the ending.
+    DISPENV ending = *env;
+    ending.screen.w = (ENDING_WIDTH * 192 + DISP_STAGE_H / 2) / DISP_STAGE_H;
+    PutDispEnv(&ending);
+}
+
 // Called on every vsync. Follows dock changes and display mode changes.
 void Wide_OnFrame(void) {
     PsyzSize d, req;
@@ -772,8 +802,7 @@ void Wide_OnFrame(void) {
         fbw = DISP_STAGE_W;
         fbh = DISP_STAGE_H;
     }
-    ending = g_GameState == Game_Ending && fbw == DISP_STAGE_W &&
-             fbh == DISP_STAGE_H;
+    ending = Wide_IsEndingFrame(fbw, fbh);
     // a stage frame: the clip of Wide_BandClip (the art rows of the room) or
     // the PS1 clip. Only the rows 20..226 must fit, so docked shows the stage
     // at scale 5 (384x216): the canvas shows the rows 16..231 and cuts the
@@ -831,11 +860,9 @@ void Wide_OnFrame(void) {
                           (keep || mfill) ? CLIP_BOTTOM : 0);
 
     if (ending) {
-        // The ending background spans one PS1 frame. Clip the cliff and
-        // actors at its edges and present that frame in its original aspect.
-        const int width = DISP_STAGE_H * 4 / 3;
-        s = MAX(MIN(d.w / width, d.h / DISP_STAGE_H), 1);
-        req = (PsyzSize){width * s, DISP_STAGE_H * s};
+        // Present the picture in 4:3 and keep the original black rows.
+        s = MAX(MIN(d.w / ENDING_WIDTH, d.h / DISP_STAGE_H), 1);
+        req = (PsyzSize){ENDING_WIDTH * s, DISP_STAGE_H * s};
         g_WideX = 0;
     } else if (fbw == DISP_STAGE_W && fbh == DISP_STAGE_H) {
         s = k;
