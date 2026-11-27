@@ -61,6 +61,41 @@ ObjInit2 BackgroundBlockInit[] = {
 extern u8 bo6_pc_data_blob[];
 extern u8 bo6_pc_sprites_blob[];
 
+const u8* Lang_File(const char* name, u32* len);
+
+// The stock phase-two script plays Richter's XA clip without displaying a
+// box. Keep its event timeline and the handshake that starts the attack.
+u8* Bo6_PhaseTwoScript(void) {
+    static const u8 setup[] = {
+        SET_EVENTS(0x9A4E8), PLAY_SOUND(0x91), SCRIPT_UNKNOWN_11(),
+        SET_POS(60, 28), LOAD_PORTRAIT(0x9C2A8, 0), SET_PORTRAIT(1, 0),
+        PLAY_SOUND(0x3E1), WAIT_FOR_SOUND(), SET_SPEED(2),
+    };
+    static const u8 resume[] = {
+        SET_WAIT(45), NEXT_DIALOG(), CLOSE_DIALOG(), SET_FLAG(2),
+        SCRIPT_UNKNOWN_11(), SET_FLAG(3), SCRIPT_UNKNOWN_20(0x336),
+        END_CUTSCENE(),
+    };
+    static const u8 en[] = "Magnificent!\001But now feel my\001unbridled wrath!";
+    static const u8 enPsp[] = "Such power!\001My greatest attack!";
+    static u8 script[sizeof(setup) + 96 + sizeof(resume)];
+    const bool psp = g_VoiceSet == VOICE_PSP && Voice_SetAvailable(VOICE_PSP);
+    const u8* text = psp ? enPsp : en;
+    u32 length = strlen((const char*)text);
+    if (g_Lang) {
+        u32 size;
+        const u8* uk = Lang_File(psp ? "bo6_phase2psp" : "bo6_phase2", &size);
+        if (uk && size <= 96) {
+            text = uk;
+            length = size;
+        }
+    }
+    memcpy(script, setup, sizeof(setup));
+    memcpy(script + sizeof(setup), text, length);
+    memcpy(script + sizeof(setup) + length, resume, sizeof(resume));
+    return script;
+}
+
 static void InitCutscenePc(void) {
     // cutscene scripts, their events and the portraits are in these blocks
     static const CutsceneSymbolRange symbols[] = {

@@ -97,9 +97,10 @@ static s32 BoxFrames(const u8* p, s32 speed, const u8** end) {
 static const u8 *box_first, *box_end; // the box now typing
 static s32 box_voice = -1, last_voice = -1; // vsync the voice line began
 static s32 box_due, box_frames, box_t0, box_v0, stock_pace = -1;
-// dialogue_skip (sotn.ini): Start types the rest of the box at once, then
-// ends the wait and the voice line of the finished box
-static s32 skip_ff, skip_press, skip_hook, skip_box; // vsync stamps
+static Entity* dialogue_owner;
+static u32 dialogue_frame;
+static s32 dialogue_stage, dialogue_state;
+static bool skip_start, skip_press, skip_ff, skip_advance;
 
 // frames this step (stock n) may take of the time left; n when not paced
 static u8 Pace(s32 n, s32 rest) {
@@ -170,67 +171,91 @@ u8 Cutscene_WaitTimer(u8** pp, u8 n) {
 
 void Cutscene_SkipReset(void) {
     box_first = box_end = NULL;
-    skip_ff = skip_press = skip_hook = skip_box = 0;
+    box_voice = last_voice = -1;
+    dialogue_owner = NULL;
+    skip_start = skip_press = skip_ff = skip_advance = false;
 }
 
-// Pads (src/dra/pads.c): with dialogue_skip on, Start is the skip button
-// while a dialogue shows. It never reaches the game then (no pause).
-// A dialogue shows: its script ran this or the last frames, and a box was
-// open at most 2 s ago (a pause between two boxes counts).
+bool Cutscene_TrySkip(Entity* self, Dialogue* dialogue, bool skipping) {
+    if (self->step < 1 || self->step > 6 ||
+        !(self->flags & FLAG_HAS_PRIMS) || skipping) {
+        if (dialogue_owner == self) {
+            Cutscene_SkipReset();
+        }
+        return false;
+    }
+    if (dialogue_owner != self) {
+        Cutscene_SkipReset();
+        dialogue_owner = self;
+    }
+    dialogue_frame = g_Timer;
+    dialogue_stage = g_StageId;
+    dialogue_state = g_GameState;
+    if (!skip_start) {
+        return false;
+    }
+
+    g_api.FreePrimitives(self->primIndex);
+    self->flags &= ~FLAG_HAS_PRIMS;
+    for (int i = 0; i < 2; i++) {
+        if (dialogue->primIndex[i] != -1) {
+            g_api.FreePrimitives(dialogue->primIndex[i]);
+            dialogue->primIndex[i] = -1;
+        }
+    }
+    g_api.PlaySfx(SET_STOP_MUSIC);
+    self->step = 1;
+    self->step_s = 0;
+    Cutscene_SkipReset();
+    return true;
+}
+
 void Cutscene_PadFilter(Pad* pad) {
-    static int held, was_down; // Start taken by us; Start was down (raw)
-    s32 now = VSync(-1);
-    int down = (pad->pressed & PAD_START) != 0;
-    int tap = down && !was_down;
-    was_down = down;
-    if (!g_DialogSkip || !down) {
-        held = 0;
-        return;
+    static u32 held, previous;
+    const u32 buttons = pad->pressed & (PAD_START | PAD_CROSS);
+    const u32 tapped = buttons & ~previous;
+    previous = buttons;
+    held &= buttons;
+    if (g_DialogSkip && dialogue_owner && dialogue_stage == g_StageId &&
+        dialogue_state == g_GameState && g_Timer - dialogue_frame <= 2) {
+        held |= tapped;
+        skip_start |= (tapped & PAD_START) != 0;
+        skip_press |= (tapped & PAD_CROSS) != 0;
     }
-    if (tap && skip_hook && now - skip_hook <= 30 && skip_box &&
-        now - skip_box <= 120) {
-        held = 1;
-        skip_press = now;
-    }
-    if (held) { // until Start is up
-        pad->pressed &= ~PAD_START;
-        pad->tapped &= ~PAD_START;
-    }
+    pad->pressed &= ~held;
+    pad->tapped &= ~held;
 }
 
-// Each frame of the script loop (CS_FF, include/cutscene.h), before its
-// timer check. The press: text left in the box -> type it at once (the
-// timers are 0 until the last char); box complete -> end the wait and stop
-// the voice line, so the next op runs. Nothing outside a box is skipped.
+bool Cutscene_BoxAdvancing(void) { return skip_advance; }
+
+bool Cutscene_RevealMore(const u8* script) {
+    const u8* end;
+    return skip_ff && BoxFrames(script, 0, &end);
+}
+
 void Cutscene_Fast(u8* timer, u8** script) {
     const u8* end;
-    s32 now = VSync(-1), s;
-    int inbox = box_first && *script >= box_first && *script <= box_end;
-    skip_hook = now;
-    if (inbox) {
-        skip_box = now;
+    s32 start;
+    const bool inbox = box_first && *script >= box_first && *script <= box_end;
+    if (!inbox) {
+        skip_advance = false;
     }
-    if (skip_ff && !(inbox && BoxFrames(*script, 0, &end))) {
-        skip_ff = 0;
+    if (skip_ff && !Cutscene_RevealMore(*script)) {
+        skip_ff = false;
     }
-    if (skip_press && now - skip_press > 3) {
-        skip_press = 0;
-    }
-    if (skip_press && g_DialogSkip && inbox) {
-        skip_press = 0;
+    if (skip_press) {
         if (BoxFrames(*script, 0, &end)) {
-            skip_ff = 1;
-            fprintf(stderr, "[dlgskip] press: type the box at once\n");
-        } else {
-            fprintf(stderr, "[dlgskip] press: next box, timer %d, voice %s\n",
-                    *timer, Cutscene_VoiceClip(&s) > 0 ? "stopped" : "none");
-            *timer = 0;
-            if (Cutscene_VoiceClip(&s) > 0) {
+            skip_ff = true;
+            skip_press = false;
+        } else if (inbox) {
+            skip_advance = true;
+            skip_press = false;
+            if (Cutscene_VoiceClip(&start) > 0) {
                 g_api.PlaySfx(SET_STOP_MUSIC);
             }
         }
     }
-    if (skip_ff) {
+    if (skip_ff || skip_advance) {
         *timer = 0;
     }
 }

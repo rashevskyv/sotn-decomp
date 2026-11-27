@@ -87,6 +87,7 @@ void EntityCutsceneDialogue(Entity* self) {
     u32 ptr;
     u8* script;
 
+    CS_TRY_SKIP(self, skip_cutscene);
     if (self->step) {
         if (dialogue_started && !skip_cutscene &&
             ((g_Settings.D_8003CB04 & 0x40000) || g_GameClearFlag) &&
@@ -127,13 +128,15 @@ void EntityCutsceneDialogue(Entity* self) {
         }
         return;
     case DIALOGUE_RUN:
+        CS_REVEAL_LOOP
         while (true) {
             CS_FF();
             if (g_Dialogue.nextCharTimer && !skip_cutscene) {
                 g_Dialogue.nextCharTimer--;
                 return;
             }
-            nextChar = *g_Dialogue.scriptCur++;            switch (nextChar) {
+            nextChar = *g_Dialogue.scriptCur++;
+            switch (nextChar) {
             case CSOP_END_CUTSCENE:
                 self->step = DIALOGUE_END;
                 return;
@@ -165,6 +168,7 @@ void EntityCutsceneDialogue(Entity* self) {
                 continue;
             case CSOP_SET_WAIT:
                 g_Dialogue.nextCharTimer = CS_WAIT_TIMER();
+                CS_REVEAL_MORE();
                 if (skip_cutscene) {
                     continue;
                 }
@@ -174,7 +178,7 @@ void EntityCutsceneDialogue(Entity* self) {
                     continue;
                 }
                 prim = g_Dialogue.prim[0];
-                for (i = 1; i < 5; i++) {
+                for (i = 0; i < LEN(g_Dialogue.prim); i++) {
                     prim->drawMode = DRAW_HIDE;
                     prim = prim->next;
                 }
@@ -186,7 +190,7 @@ void EntityCutsceneDialogue(Entity* self) {
                 }
                 i = *g_Dialogue.scriptCur++;
                 j = *g_Dialogue.scriptCur++;
-                prim = g_Dialogue.prim[5];
+                prim = g_Dialogue.primPortrait;
                 uCoord = u_coords[j & 1];
                 vCoord = v_coords[j & 1];
                 prim->tpage = 0x90;
@@ -219,7 +223,7 @@ void EntityCutsceneDialogue(Entity* self) {
                 }
                 CS_VOICE_WAIT();
                 prim = g_Dialogue.prim[0];
-                for (i = 1; i < 5; i++) {
+                for (i = 0; i < LEN(g_Dialogue.prim); i++) {
                     prim->drawMode = DRAW_HIDE;
                     prim = prim->next;
                 }
@@ -235,7 +239,7 @@ void EntityCutsceneDialogue(Entity* self) {
                 }
                 g_Dialogue.startX = *g_Dialogue.scriptCur++;
                 g_Dialogue.startY = *g_Dialogue.scriptCur++;
-                prim = g_Dialogue.prim[5];
+                prim = g_Dialogue.primPortrait;
                 prim = prim->next;
                 prim->y0 = prim->y1 = g_Dialogue.startY;
                 prim->y2 = prim->y3 = g_Dialogue.startY + 72;
@@ -354,6 +358,7 @@ void EntityCutsceneDialogue(Entity* self) {
         }
         if (nextChar == 32) {
             g_Dialogue.nextCharX += 2;
+            CS_REVEAL_MORE();
             return;
         }
         rect.x = ((nextChar & 0xF) * 2) + 896;
@@ -363,6 +368,7 @@ void EntityCutsceneDialogue(Entity* self) {
         vCoord = (g_Dialogue.nextCharY * 12) + 384;
         LANG_DIALOGUE_GLYPH(&rect, g_Dialogue.nextCharX, vCoord);
         g_Dialogue.nextCharX += 2;
+        CS_REVEAL_MORE();
         break;
     case DIALOGUE_LOAD_PORTRAIT:
         ScaleCutsceneAvatar(2);
@@ -371,7 +377,7 @@ void EntityCutsceneDialogue(Entity* self) {
         }
         break;
     case DIALOGUE_START_TEXT:
-        prim = g_Dialogue.prim[5];
+        prim = g_Dialogue.primPortrait;
         prim->x0 = prim->x2 -= 4;
         prim->x1 = prim->x3 += 4;
         prim->y0 = prim->y1 -= 6;
@@ -386,7 +392,7 @@ void EntityCutsceneDialogue(Entity* self) {
         }
         break;
     case DIALOGUE_UNLOAD_PORTRAIT:
-        prim = g_Dialogue.prim[5];
+        prim = g_Dialogue.primPortrait;
         prim->x0 = prim->x2 += 4;
         prim->x1 = prim->x3 -= 4;
         prim->y0 = prim->y1 += 6;
@@ -440,7 +446,7 @@ void EntityCutsceneDialogue(Entity* self) {
             if (!uCoord) {
                 g_api.FreePrimitives(g_Dialogue.primIndex[0]);
                 g_Dialogue.primIndex[0] = -1;
-                prim = g_Dialogue.prim[5];
+                prim = g_Dialogue.primPortrait;
                 prim = prim->next;
                 prim->drawMode = DRAW_TPAGE | DRAW_TRANSP;
                 prim = prim->next;
@@ -450,7 +456,7 @@ void EntityCutsceneDialogue(Entity* self) {
             break;
         case 2:
             uCoord = false;
-            prim = g_Dialogue.prim[5];
+            prim = g_Dialogue.primPortrait;
             prim = prim->next;
             if (prim->r0 < 16) {
                 PRED(prim) = 0;
@@ -478,7 +484,7 @@ void EntityCutsceneDialogue(Entity* self) {
         }
         break;
     case DIALOGUE_CLOSE_DIALOG_BOX:
-        prim = g_Dialogue.prim[5];
+        prim = g_Dialogue.primPortrait;
         prim = prim->next;
         g_Dialogue.portraitAnimTimer--;
         if (g_Dialogue.portraitAnimTimer >= 12) {

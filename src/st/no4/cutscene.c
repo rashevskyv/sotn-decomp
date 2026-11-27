@@ -188,6 +188,7 @@ void EntityCutscene(Entity* self) {
     DisableAutoPowerOff();
 #endif
 
+    CS_TRY_SKIP(self, skip_cutscene);
     // This is a big if condition, spans 4 lines
     if ((self->step && dialogue_started && !skip_cutscene) &&
         ((g_Settings.D_8003CB04 & 1 << (self->params + 5)) ||
@@ -242,6 +243,7 @@ void EntityCutscene(Entity* self) {
         }
         break;
     case DIALOGUE_RUN:
+        CS_REVEAL_LOOP
         nextByte = 0;
         // us: loop breaks on on line 564 and closes on line 565
         // pspeu: loop breaks on lines 539 and 558 and closes on line 559
@@ -309,6 +311,7 @@ void EntityCutscene(Entity* self) {
                     continue;
                 case CSOP_SET_WAIT:
                     g_Dialogue.nextCharTimer = CS_WAIT_TIMER();
+                    CS_REVEAL_MORE();
                     if (skip_cutscene) {
                         continue;
                     }
@@ -580,6 +583,7 @@ void EntityCutscene(Entity* self) {
         } // This closes the big while loop for psx
         if (nextByte == ASCII_SPACE) {
             g_Dialogue.nextCharX += 2;
+            CS_REVEAL_MORE();
             return;
         }
 #endif
@@ -677,6 +681,7 @@ void EntityCutscene(Entity* self) {
         LANG_DIALOGUE_GLYPH(&rect, g_Dialogue.nextCharX, vCoord);
         g_Dialogue.nextCharX += 2;
 #endif
+        CS_REVEAL_MORE();
         break;
 #if TARGET == TARGET_PSP
     case DIALOGUE_LOAD_PORTRAIT:

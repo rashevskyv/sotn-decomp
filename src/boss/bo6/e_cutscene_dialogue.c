@@ -109,7 +109,11 @@ static u8 actor_name_len_ge[] = {7, 7, 5, 7, 5, 12, 4, 8, 8, 5};
 // clang-format on
 #else
 extern u8 cutscene_script_0[];
+#ifdef VERSION_PC
+extern u8* Bo6_PhaseTwoScript(void);
+#else
 extern u8 cutscene_script_1[];
+#endif
 extern u8 cutscene_script_2[];
 extern s8 D_us_8019A0C8;
 extern s8 D_us_8019A0CC;
@@ -230,6 +234,7 @@ void EntityCutsceneDialogue(Entity* self) {
     DisableAutoPowerOff();
 #endif
 
+    CS_TRY_SKIP(self, g_SkipCutscene);
     if (self->step) {
         if (g_IsCutsceneDone && !g_SkipCutscene) {
             if (g_GameClearFlag) {
@@ -281,7 +286,11 @@ void EntityCutsceneDialogue(Entity* self) {
             }
             break;
         case 1:
+#ifdef VERSION_PC
+            i = SetCutsceneScript(Bo6_PhaseTwoScript());
+#else
             i = SetCutsceneScript(cutscene_script_1);
+#endif
             SET_CUTSCENE_DATA(cutscene_data_1);
             break;
         case 2:
@@ -309,8 +318,10 @@ void EntityCutsceneDialogue(Entity* self) {
         break;
 #endif
     case DIALOGUE_RUN:
+        CS_REVEAL_LOOP
         nextChar = 0;
         while (1) {
+            CS_FF();
 #if TARGET == TARGET_PSP
             nextChar = *g_Dialogue.scriptCur++;
             endLoop = false;
@@ -378,7 +389,8 @@ void EntityCutsceneDialogue(Entity* self) {
 #endif
                     continue;
                 case CSOP_SET_WAIT:
-                    g_Dialogue.nextCharTimer = *g_Dialogue.scriptCur++;
+                    g_Dialogue.nextCharTimer = CS_WAIT_TIMER();
+                    CS_REVEAL_MORE();
                     if (g_SkipCutscene) {
                         continue;
                     }
@@ -441,6 +453,7 @@ void EntityCutsceneDialogue(Entity* self) {
                     if (g_SkipCutscene) {
                         continue;
                     }
+                    CS_VOICE_WAIT();
                     prim = g_Dialogue.prim[0];
                     for (i = 0; i < LEN(g_Dialogue.prim); i++) {
                         prim->drawMode = DRAW_HIDE;
@@ -464,7 +477,7 @@ void EntityCutsceneDialogue(Entity* self) {
                     prim->y2 = prim->y3 = g_Dialogue.startY + 0x48;
                     prim = prim->next;
                     prim->y0 = g_Dialogue.startY - 1;
-                    prim->u0 = 0xF6;
+                    prim->u0 = LANG_DIALOGUE_BOX_RIGHT() - 2;
                     g_Dialogue.portraitAnimTimer = 0x18;
                     self->step = DIALOGUE_OPEN_DIALOG_BOX;
                     self->step_s = DIALOG_BOX_INIT;
@@ -644,7 +657,7 @@ void EntityCutsceneDialogue(Entity* self) {
                     if (g_SkipCutscene) {
                         continue;
                     }
-                    g_Dialogue.nextCharTimer = g_Dialogue.unk17;
+                    g_Dialogue.nextCharTimer = CS_CHAR_TIMER(g_Dialogue.unk17);
 #if TARGET == TARGET_PSP
                     endLoop = true;
                 }
@@ -763,6 +776,7 @@ void EntityCutsceneDialogue(Entity* self) {
 #else
         if (nextChar == 0x20) {
             g_Dialogue.nextCharX += 2;
+            CS_REVEAL_MORE();
             return;
         }
         rect.x = ((nextChar & 0xF) * 2) + 0x380;
@@ -770,9 +784,10 @@ void EntityCutsceneDialogue(Entity* self) {
         rect.w = 2;
         rect.h = 8;
         vCoord = (g_Dialogue.nextCharY * 12) + 0x180;
-        MoveImage(&rect, g_Dialogue.nextCharX, vCoord);
+        LANG_DIALOGUE_GLYPH(&rect, g_Dialogue.nextCharX, vCoord);
         g_Dialogue.nextCharX += 2;
 #endif
+        CS_REVEAL_MORE();
         break;
     case DIALOGUE_LOAD_PORTRAIT:
 #if TARGET == TARGET_PSP
@@ -847,12 +862,12 @@ void EntityCutsceneDialogue(Entity* self) {
                  prim = prim->next) {
                 prim->r0 = prim->r1 = 127;
                 prim->b0 = prim->b1 = prim->g0 = prim->g1 = 0;
-                prim->x0 = prim->x1 = 247;
+                prim->x0 = prim->x1 = LANG_DIALOGUE_BOX_RIGHT() - 1;
                 prim->y0 = prim->y1 = g_Dialogue.startY + uCoord;
                 prim->priority = 510;
                 prim->drawMode = DRAW_DEFAULT;
                 prim->x2 = red_line_increment[uCoord];
-                prim->x3 = 3952;
+                prim->x3 = (LANG_DIALOGUE_BOX_RIGHT() - 1) * 16;
                 uCoord++;
             }
             self->step_s++;
