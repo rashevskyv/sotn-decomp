@@ -38,6 +38,8 @@ extern int g_RelicPage; // 1 while the relic page is up (src/dra/menu.c)
 
 int Wide_GetScale(void) { return cfg_scale; }
 
+void Wide_InvalidateLayout(void) { last_disp = (PsyzSize){0, 0}; }
+
 // aspect: the shape of the picture inside the window (auto: the window
 // shape). The game sees a display of that shape, psyz centres it in
 // the window: black bars on two sides.
@@ -67,7 +69,7 @@ static PsyzSize DisplaySize(void) {
 
 void Wide_SetAspect(int aspect) {
     g_Aspect = (aspect + WIDE_ASPECTS) % WIDE_ASPECTS;
-    last_disp.w = last_disp.h = 0; // Wide_OnFrame applies it again
+    Wide_InvalidateLayout();
     fprintf(stderr, "[video] menu: aspect %s\n", g_AspectNames[g_Aspect]);
     Wide_SaveIni();
 }
@@ -80,7 +82,7 @@ float Wide_PixelAspect(void) {
 
 void Wide_Config(int scale) {
     cfg_scale = scale;
-    last_disp.w = last_disp.h = 0; // Wide_OnFrame applies it again
+    Wide_InvalidateLayout();
     Psyz_VideoSetAspectMode(PSYZ_ASPECT_SQUARE); // 1 game px = k x k px
 }
 

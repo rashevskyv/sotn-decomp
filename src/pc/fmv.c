@@ -110,8 +110,8 @@ static bool StartAudio(void) {
            CdControlF(CdlDemute, NULL) && CdControlF(CdlReadS, (u8*)&loc);
 }
 
-static void PresentMovie(FmvStr* str, FmvStrFrame* frame, FmvMdec* mdec,
-                         const StreamInfo* info, RECT* vram) {
+static bool PresentMovie(FmvStr* str, FmvStrFrame* frame, FmvMdec* mdec,
+                         const StreamInfo* info, RECT* vram, u_long* saved) {
     MovieAudio audio = {0};
     const bool audioReady =
         PrepareAudio(&audio, str, movieNames[g_CurrentStream]);
@@ -120,7 +120,7 @@ static void PresentMovie(FmvStr* str, FmvStrFrame* frame, FmvMdec* mdec,
     if (!pixels) {
         StopAudio(&audio);
         fprintf(stderr, "[fmv] %s: %s\n", movieNames[g_CurrentStream], reason);
-        return;
+        return false;
     }
 
     DISPENV display, previous;
@@ -128,6 +128,9 @@ static void PresentMovie(FmvStr* str, FmvStrFrame* frame, FmvMdec* mdec,
     PsyzAspectMode aspect = Psyz_VideoGetAspectMode();
     SetDefDispEnv(&display, vram->x, vram->y, FMV_WIDTH, FMV_HEIGHT);
     display.isrgb24 = info->isRGB24;
+    // Native canvas uploads clip to the game framebuffer in 16-bit words.
+    // RGB24 needs 480 words for the full 320-pixel picture.
+    Psyz_VideoSetResolution(PSYZ_DEFAULT_RESOLUTION);
     Psyz_VideoSetAspectMode(PSYZ_ASPECT_SQUARE);
     LoadImage(vram, (u_long*)pixels);
     DrawSync(0);
@@ -146,6 +149,7 @@ static void PresentMovie(FmvStr* str, FmvStrFrame* frame, FmvMdec* mdec,
     unsigned shown = 1, decoded = 0, dropped = 0;
     double maxDraw = 0;
     bool newFrame = true;
+    bool finished = false;
     do {
         VSync(0);
         if (newFrame) {
@@ -174,6 +178,7 @@ static void PresentMovie(FmvStr* str, FmvStrFrame* frame, FmvMdec* mdec,
         unsigned due = elapsed * FMV_FPS / SDL_NS_PER_SECOND + 1;
         if (due > info->frameCount) {
             reason = "end";
+            finished = true;
             break;
         }
         if (due > shown) {
@@ -217,22 +222,32 @@ static void PresentMovie(FmvStr* str, FmvStrFrame* frame, FmvMdec* mdec,
 
 done:
     StopAudio(&audio);
+    SetDispMask(0);
+    ClearImage(vram, 0, 0, 0);
+    DrawSync(0);
+    VSync(0);
+
+    // Restore the whole VRAM region while the display is still blank.
+    LoadImage(vram, saved);
+    DrawSync(0);
     Psyz_VideoSetAspectMode(aspect);
     if (previous.disp.w > 0) {
         PutDispEnv(&previous);
-    } else {
-        SetDispMask(0);
+        Wide_InvalidateLayout();
+        Wide_OnFrame();
+        SetDispMask(1);
     }
     fprintf(stderr, "[fmv] %s at frame %u/%u: %s\n",
             movieNames[g_CurrentStream], shown, info->frameCount, reason);
+    return finished;
 }
 
-void Fmv_Play(void) {
+bool Fmv_Play(void) {
     const unsigned stream = g_CurrentStream;
     FmvStr str;
     if (!g_IsMoviePlaying || stream >= LEN(movieNames)) {
         g_IsMoviePlaying = 0;
-        return;
+        return false;
     }
 
     char path[sizeof(SOTN_DATA_DIR) + 20];
@@ -240,7 +255,7 @@ void Fmv_Play(void) {
     if (!FmvStr_Open(&str, path)) {
         fprintf(stderr, "[fmv] missing or invalid STR: %s\n", path);
         g_IsMoviePlaying = 0;
-        return;
+        return false;
     }
 
     const StreamInfo* info = g_Streams[stream];
@@ -249,6 +264,7 @@ void Fmv_Play(void) {
     FmvStrFrame* frame = malloc(sizeof(*frame));
     FmvMdec* mdec = FmvMdec_Open();
     u_long* saved = malloc(vram.w * vram.h * sizeof(uint16_t));
+    bool finished = false;
     if (frame && mdec && saved && FmvStr_Next(&str, frame) == FMV_STR_FRAME &&
         frame->number == 1) {
         DrawSync(0);
@@ -256,9 +272,7 @@ void Fmv_Play(void) {
         DrawSync(0);
         fprintf(stderr, "[fmv] %s: %u frames at %d fps\n", movieNames[stream],
                 info->frameCount, FMV_FPS);
-        PresentMovie(&str, frame, mdec, info, &vram);
-        LoadImage(&vram, saved);
-        DrawSync(0);
+        finished = PresentMovie(&str, frame, mdec, info, &vram, saved);
     } else {
         fprintf(stderr, "[fmv] could not start %s\n", path);
     }
@@ -269,4 +283,5 @@ void Fmv_Play(void) {
     free(frame);
     fclose(str.file);
     g_IsMoviePlaying = 0;
+    return finished;
 }
