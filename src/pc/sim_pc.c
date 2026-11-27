@@ -33,6 +33,9 @@ u8 D_80280000[110000] = {0};
 #ifdef USE_PLAYER_MARIA
 int MariaReadVab(int body, void* dst, u32 size); // pl_maria.c
 #endif
+#ifdef USE_SATURN_MARIA
+void InitPlayerMariaSaturn(void); // pl_maria_saturn.c
+#endif
 
 // a VAB of D_800A036C. Maria: her voices in the place of Richter's (vab 1)
 static int ReadPlayerVab(const char* path, u16 id, void* addr, u32 size) {
@@ -600,6 +603,15 @@ void Save_FitInstall(void) {
         }
     }
 #endif
+#ifdef USE_SATURN_MARIA
+    if (g_CheatSaveChar == PLAYER_MARIA_SATURN && !SaturnMariaPrgHere()) {
+        WARNF("save of Saturn Maria, MARIA.PRG missing: Alucard plays");
+        g_CheatSaveChar = PLAYER_ALUCARD;
+        if (g_PlayableCharacter == PLAYER_MARIA_SATURN) {
+            g_PlayableCharacter = PLAYER_ALUCARD;
+        }
+    }
+#endif
 }
 
 static bool StageOwnsAssets(void) {
@@ -706,6 +718,11 @@ s32 LoadFileSim(s32 fileId, SimFileType type) {
             case PLAYER_MARIA:
                 InitPlayerMaria();
                 return 0; // all her data is in the binary, no file
+#endif
+#ifdef USE_SATURN_MARIA
+            case PLAYER_MARIA_SATURN:
+                InitPlayerMariaSaturn();
+                return 0; // her PRG is loaded by the adapter
 #endif
             }
             sim.path = "BIN/RIC.BIN";

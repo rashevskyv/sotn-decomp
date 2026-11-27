@@ -71,6 +71,7 @@ static s32 s_CharselMariaVariant; // kept while the cursor is elsewhere
 #endif
 #ifdef USE_SATURN_MARIA
 #define CHARSEL_SATURN_MARIA 1
+s32 SaturnMariaPrgHere(void);
 #else
 #define CHARSEL_SATURN_MARIA 0
 #endif
@@ -366,11 +367,15 @@ static void CharselDraw(void) {
 
 // 1 when the card under the cursor cannot start a game yet
 static s32 CharselLocked(void) {
-#if CHARSEL_MARIA && CHARSEL_MARIA_VARIANTS && !CHARSEL_SATURN_MARIA
-    // the second Maria card waits for the C17 Saturn Maria player
+#if CHARSEL_MARIA && CHARSEL_MARIA_VARIANTS
     if (g_Charsel[s_CharselCursor].player == PLAYER_MARIA &&
         s_CharselMariaVariant == CHARSEL_MARIA_PSX) {
+#if CHARSEL_SATURN_MARIA
+        // The card starts only when the local PRG is present.
+        return !SaturnMariaPrgHere();
+#else
         return 1;
+#endif
     }
 #endif
     return 0;

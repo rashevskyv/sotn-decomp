@@ -2522,6 +2522,10 @@ typedef struct {
     /* 0x3CA 80072F9A */ u16 runDisable;
     /* 0x3CC 80072F9C */ u16 unk7C;
     /* 0x3CE 80072F9E */ u16 unk7E;
+#ifdef USE_SATURN_MARIA
+    /* The Saturn player state is larger. Keep one shared storage block. */
+    u8 saturnMariaTail[144];
+#endif
 } PlayerState; /* size = 0x3D0 */
 
 // Primitive used ad-hoc for the Player entity and the after-image effect

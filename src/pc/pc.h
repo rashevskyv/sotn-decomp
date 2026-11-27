@@ -92,6 +92,8 @@ int FileReadToBuf(const char* filename, void* dst, int offset, size_t maxlen);
 bool Io_FileExists(const char* filename);
 bool SaturnStageHere(int stageId);
 bool SaturnStageMissing(int stageId);
+s32 SaturnMariaPrgHere(void);
+s32 SaturnMariaLoadPrg(void);
 bool Saturn_Installed(void); // sim_pc.c
 bool FileAsString(bool (*cb)(const struct FileAsString* file),
                   const char* filename, void* param);
