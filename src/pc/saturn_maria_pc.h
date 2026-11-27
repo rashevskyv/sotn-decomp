@@ -5,8 +5,9 @@
 #include <stdint.h>
 #include "game.h"
 
-#ifdef USE_SATURN_MARIA_PC
 #define SAT_MARIA_BASE 0x060A5000u
+
+#ifdef USE_SATURN_MARIA_PC
 #define SAT_MARIA_ADDR(addr) \
     ((void*)(g_SaturnMariaWorkRam + ((uintptr_t)(addr) - SAT_MARIA_BASE)))
 
@@ -61,5 +62,13 @@ s32 SaturnMariaPrgHere(void);
 s32 SaturnMariaLoadPrg(void);
 void InitPlayerMariaSaturn(void);
 void SaturnMariaLogStub(const char* name);
+
+/* PRG data stays big-endian. Pointer slots hold a 32-bit offset from
+ * SAT_MARIA_BASE after load. Never store a host pointer in a PRG slot. */
+u16 SaturnMariaReadU16(const void* p);
+s16 SaturnMariaReadS16(const void* p);
+u32 SaturnMariaReadU32(const void* p);
+void* SaturnMariaPrgSlotPtr(const void* slot);
+AnimationFrame SaturnMariaReadAnimFrame(const AnimationFrame* frame);
 
 #endif

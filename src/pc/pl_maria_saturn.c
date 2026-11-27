@@ -91,9 +91,87 @@ u8 D_80174FB8;
 u8 ric_anim_stand_alt[64];
 
 static s32 s_SaturnMariaPrgLoaded;
+static s32 s_SaturnMariaPrgSize;
 
 s32 SaturnMariaPrgHere(void) {
     return Io_FileExists(SOTN_DATA_DIR "/SATURN/MARIA.PRG") ? 1 : 0;
+}
+
+static u32 SatMariaReadBe32(const u8* p) {
+    return ((u32)p[0] << 24) | ((u32)p[1] << 16) | ((u32)p[2] << 8) | p[3];
+}
+
+static void SatMariaWriteBe32(u8* p, u32 v) {
+    p[0] = (u8)(v >> 24);
+    p[1] = (u8)(v >> 16);
+    p[2] = (u8)(v >> 8);
+    p[3] = (u8)v;
+}
+
+u16 SaturnMariaReadU16(const void* p) {
+    const u8* b = (const u8*)p;
+    return (u16)(((u16)b[0] << 8) | b[1]);
+}
+
+s16 SaturnMariaReadS16(const void* p) { return (s16)SaturnMariaReadU16(p); }
+
+u32 SaturnMariaReadU32(const void* p) {
+    return SatMariaReadBe32((const u8*)p);
+}
+
+void* SaturnMariaPrgSlotPtr(const void* slot) {
+    u32 offset = SatMariaReadBe32((const u8*)slot);
+    if (offset >= (u32)s_SaturnMariaPrgSize) {
+        return NULL;
+    }
+    return g_SaturnMariaWorkRam + offset;
+}
+
+AnimationFrame SaturnMariaReadAnimFrame(const AnimationFrame* frame) {
+    AnimationFrame out;
+    out.duration = SaturnMariaReadU16(&frame->duration);
+    out.pose = SaturnMariaReadU16(&frame->pose);
+    return out;
+}
+
+/* Tables with proven 32-bit SH-2 pointers. The package arrays end at the
+ * first slot outside the PRG; the other counts come from their C consumers. */
+typedef struct {
+    u32 offset;
+    u32 count;
+    u32 stride;
+} SatMariaRelocTable;
+
+static const SatMariaRelocTable s_SatMariaRelocTables[] = {
+    {0x00003C, 2, 4},   {0x000040, 2, 4},   {0x01D36C, 11, 4},
+    {0x01D758, 72, 4},  {0x01D8A0, 14, 4},  {0x01FBB0, 382, 4},
+    {0x020A18, 55, 4},  {0x020DA8, 2, 4},   {0x020E48, 4, 4},
+    {0x020F40, 13, 4},  {0x021198, 38, 4},  {0x021414, 5, 4},
+    {0x021524, 9, 4},   {0x021770, 17, 4},  {0x0218E8, 20, 4},
+    {0x021A1C, 10, 4},  {0x021B5C, 14, 4},  {0x021CC0, 19, 4},
+    {0x021D68, 18, 12}, {0x021D6C, 18, 12}, {0x021E04, 18, 4},
+};
+
+static void SaturnMariaRelocatePrg(void) {
+    u32 i, j, relocated = 0;
+    for (i = 0; i < LEN(s_SatMariaRelocTables); i++) {
+        const SatMariaRelocTable* t = &s_SatMariaRelocTables[i];
+        for (j = 0; j < t->count; j++) {
+            u32 off = t->offset + j * t->stride;
+            u32 value;
+            if (off + 4 > (u32)s_SaturnMariaPrgSize) {
+                continue;
+            }
+            value = SatMariaReadBe32(g_SaturnMariaWorkRam + off);
+            if (value >= SAT_MARIA_BASE &&
+                value - SAT_MARIA_BASE < (u32)s_SaturnMariaPrgSize) {
+                SatMariaWriteBe32(g_SaturnMariaWorkRam + off,
+                                  value - SAT_MARIA_BASE);
+                relocated++;
+            }
+        }
+    }
+    fprintf(stderr, "[satmaria] relocated %u PRG pointers\n", relocated);
 }
 
 s32 SaturnMariaLoadPrg(void) {
@@ -113,6 +191,8 @@ s32 SaturnMariaLoadPrg(void) {
         fprintf(stderr, "[satmaria] MARIA.PRG read failed\n");
         return 0;
     }
+    s_SaturnMariaPrgSize = bytes;
+    SaturnMariaRelocatePrg();
     s_SaturnMariaPrgLoaded = 1;
     fprintf(stderr, "[satmaria] MARIA.PRG loaded: %d bytes\n", bytes);
     return 1;
