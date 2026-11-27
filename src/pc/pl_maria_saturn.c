@@ -14,14 +14,96 @@
 #define SAT_MARIA_WRAM_SIZE 0x2E0000
 u8 g_SaturnMariaWorkRam[SAT_MARIA_WRAM_SIZE];
 u8 g_SaturnMariaDebugByte;
-/* Saturn Entity is 0xB8 bytes. Keep one private array for her entities. */
+/* maria.c uses the Saturn Entity type. It is 0xF0 bytes in this build. */
 #define SAT_MARIA_ENTITY_COUNT 64
-u8 g_SaturnMariaEntityStorage[0xB8 * SAT_MARIA_ENTITY_COUNT]
+#define SAT_MARIA_ENTITY_SIZE 0xF0
+u8 g_SaturnMariaEntityStorage[SAT_MARIA_ENTITY_SIZE * SAT_MARIA_ENTITY_COUNT]
     __attribute__((aligned(16)));
 void* g_SaturnMariaCurrentEntity;
 /* Saturn Primitive is 0x28 bytes; keep a private pool for the playable path. */
 #define SAT_MARIA_PRIM_COUNT 256
 #define SAT_MARIA_PRIM_SIZE 0x28
+#define SAT_MARIA_PC_PAL 0x8114
+
+/* This mirrors src/saturn/sattypes.h Entity as the host compiler lays it out.
+ * Pointers are 8 bytes here, so the offsets are 4 bytes after the ROM ones. */
+typedef struct SatMariaEntity {
+    void* unk0;                 /* 0x00 */
+    s32 posX;                   /* 0x08 */
+    s32 posY;                   /* 0x0C */
+    s32 velocityX;              /* 0x10 */
+    s32 velocityY;              /* 0x14 */
+    s16 hitboxOffX;             /* 0x18 */
+    s16 hitboxOffY;             /* 0x1A */
+    u16 facingLeft;             /* 0x1C */
+    u16 palette;                /* 0x1E */
+    u8 unk1C;                   /* 0x20 */
+    u8 drawFlags;               /* 0x21 */
+    s16 rotate;                 /* 0x22 */
+    s16 scaleX;                 /* 0x24 */
+    s16 scaleY;                 /* 0x26 */
+    s16 unk24;                  /* 0x28 */
+    s16 unk26;                  /* 0x2A */
+    u8 pad2C[4];
+    void (*pfnUpdate)(void);    /* 0x30 */
+    u16 step;                   /* 0x38 */
+    u16 step_s;                 /* 0x3A */
+    u16 params;                 /* 0x3C */
+    u16 entityRoomIndex;        /* 0x3E */
+    u32 flags;                  /* 0x40 */
+    u16 enemyId;                /* 0x44 */
+    u16 hitboxState;            /* 0x46 */
+    s16 hitPoints;              /* 0x48 */
+    s16 attack;                 /* 0x4A */
+    s16 attackElement;          /* 0x4C */
+    u16 hitParams;              /* 0x4E */
+    u8 hitboxWidth;             /* 0x50 */
+    u8 hitboxHeight;            /* 0x51 */
+    u8 hitFlags;                /* 0x52 */
+    u8 nFramesInvincibility;    /* 0x53 */
+    u8 pad54[4];
+    void* anim;                 /* 0x58 */
+    u16 pose;                   /* 0x60 */
+    s16 poseTimer;              /* 0x62 */
+    s16 animSet;                /* 0x64 */
+    s16 animCurFrame;           /* 0x66 */
+    s16 stunFrames;             /* 0x68 */
+    s16 unk56;                  /* 0x6A */
+    u8 pad6C[4];
+    struct SatMariaEntity* parent;    /* 0x70 */
+    struct SatMariaEntity* nextPart;  /* 0x78 */
+    s16 primIndex;              /* 0x80 */
+    u16 zPriority;              /* 0x82 */
+    u16 unk68;                  /* 0x84 */
+    u16 hitEffect;              /* 0x86 */
+    u8 opacity;                 /* 0x88 */
+    u8 pad89[11];
+    u16 entityId;               /* 0x94 */
+    u8 pad96[82];
+    struct SatMariaEntity* unkB4; /* 0xE8 */
+} SatMariaEntity;
+
+typedef char sat_maria_entity_size_check[(sizeof(SatMariaEntity) == 0xF0) ? 1 : -1];
+typedef char sat_maria_entity_unkb4_check[
+    (__builtin_offsetof(SatMariaEntity, unkB4) == 0xE8) ? 1 : -1];
+
+static SatMariaEntity* SatMariaPlayer(void) {
+    return (SatMariaEntity*)g_SaturnMariaEntityStorage;
+}
+
+/* maria.c reads g_Player with the Saturn layout. This bridge sees the PC
+ * layout, so name the three fields the hit test needs by their Saturn offset. */
+typedef struct {
+    u8 pad0[0x3CC];
+    u16 timers[16];
+    u8 pad1[0x44A - 0x3CC - 0x20];
+    u16 damageTaken;
+    u8 pad2[0x450 - 0x44A - 2];
+    u16 grabState;
+} SatMariaPlayerView;
+#define SAT_PLAYER ((SatMariaPlayerView*)&g_Player)
+
+void* CreateSpriteObject(u16 charBase, u16 clutBase, void* images, s32 maxParts);
 u8 g_SaturnMariaPrimStorage[SAT_MARIA_PRIM_COUNT * SAT_MARIA_PRIM_SIZE]
     __attribute__((aligned(8)));
 
@@ -47,7 +129,9 @@ s32 SatMariaSensorsCeilingCrouch[4] = {0, 0, 0, 0};
 s32 SatMariaSensorsWallDefault[7] = {23, 16, 8, 0, -8, -8, -15};
 s32 SatMariaSensorsWallCrouch[7] = {23, 16, 8, 4, 4, 1, 1};
 
-void SatMariaDestroyEntity(void* entity) { memset(entity, 0, 0xB8); }
+void SatMariaDestroyEntity(void* entity) {
+    memset(entity, 0, sizeof(SatMariaEntity));
+}
 
 s32 SatMariaAllocPrimitives(s32 type, s32 count) {
     static s32 s_NextPrim;
@@ -222,13 +306,221 @@ extern void SatMariaGetPlayerSensor(Collider* col);
  * first-playable path does not need its own entities, so log the skip. */
 void func_060AC604(void) { SaturnMariaLogStub("func_060AC604"); }
 
+#if defined(SAT_MARIA_PC_GFX_AVAILABLE) && SAT_MARIA_PC_GFX_AVAILABLE
+#include "sat_maria_pc_gfx.h"
+
+s32 func_060AA608(FrameProperty* frameProps, AnimationFrame** anims);
+static u16 s_SatMariaClut[16];
+static short* s_SatMariaFrameSlots[0x200];
+
+static void SatMariaInstallGfx(void) {
+    RECT rect = {0x40, 0xF1, 16, 1};
+    PlayerDraw* draw;
+    Entity* e;
+    int i;
+
+    for (i = 0; i < SAT_MARIA_IMAGE_COUNT; i++) {
+        g_PlOvlSpritesheet[256 + i] = (u8*)g_SatMariaSpriteSheet[i];
+    }
+    for (i = 0; i < LEN(s_SatMariaFrameSlots); i++) {
+        s_SatMariaFrameSlots[i] = i < SAT_MARIA_FRAME_COUNT
+                                      ? g_SatMariaFrames[i]
+                                      : g_SatMariaFrames[1];
+    }
+    g_api.o.spriteBanks[0x10] = (SpriteParts**)s_SatMariaFrameSlots;
+    g_api.UpdateAnim = func_060AA608;
+    for (i = 0; i < 16; i++) {
+        s_SatMariaClut[i] = g_SatMariaPalette[i];
+    }
+    LoadImage(&rect, (u_long*)s_SatMariaClut);
+    g_ClutIds[0x114] = PAL_FLAG(0x114);
+    for (i = 0; i < 4; i++) {
+        draw = &g_PlayerDraw[i];
+        draw->enableColorBlend = 0;
+        draw->flipX = 0;
+        draw->r0 = draw->g0 = draw->b0 = 0x80;
+        draw->r1 = draw->g1 = draw->b1 = 0x80;
+        draw->r2 = draw->g2 = draw->b2 = 0x80;
+        draw->r3 = draw->g3 = draw->b3 = 0x80;
+    }
+    for (i = 0, e = &g_Entities[1]; i < 3; i++, e++) {
+        memset(e, 0, sizeof(*e));
+        e->animSet = 0x8010;
+        e->unk5A = i + 1;
+        e->palette = SAT_MARIA_PC_PAL;
+        e->flags = FLAG_UNK_20000 | FLAG_POS_CAMERA_LOCKED;
+    }
+    fprintf(stderr, "[satmaria] installed %d sprites and %d frames\n",
+            SAT_MARIA_IMAGE_COUNT, SAT_MARIA_FRAME_COUNT);
+}
+#endif
+
+/* The private array and the live entities are separate. Copy each field
+ * explicitly; never alias the two arrays. */
+static void SatMariaEntityToPc(void) {
+    SatMariaEntity* s = SatMariaPlayer();
+    Entity* p = &g_Entities[0];
+
+    p->posX.val = s->posX;
+    p->posY.val = s->posY;
+    p->velocityX = s->velocityX;
+    p->velocityY = s->velocityY;
+    p->hitboxOffX = s->hitboxOffX;
+    p->hitboxOffY = s->hitboxOffY;
+    p->facingLeft = s->facingLeft;
+    p->palette = s->palette;
+    p->drawFlags = s->drawFlags;
+    p->scaleX = s->scaleX;
+    p->scaleY = s->scaleY;
+    p->rotate = s->rotate;
+    p->step = s->step;
+    p->step_s = s->step_s;
+    p->params = s->params;
+    p->entityRoomIndex = s->entityRoomIndex;
+    p->flags = s->flags;
+    p->enemyId = s->enemyId;
+    p->hitboxState = s->hitboxState;
+    p->hitPoints = s->hitPoints;
+    p->attack = s->attack;
+    p->attackElement = s->attackElement;
+    p->hitParams = s->hitParams;
+    p->hitboxWidth = s->hitboxWidth;
+    p->hitboxHeight = s->hitboxHeight;
+    p->hitFlags = s->hitFlags;
+    p->nFramesInvincibility = s->nFramesInvincibility;
+    p->pose = s->pose;
+    p->poseTimer = s->poseTimer;
+    p->animSet = s->animSet;
+    p->animCurFrame = s->animCurFrame;
+    p->stunFrames = s->stunFrames;
+    p->unk5A = (u16)s->unk56;
+    p->primIndex = s->primIndex;
+    p->zPriority = s->zPriority;
+    p->unk68 = s->unk68;
+    p->hitEffect = s->hitEffect;
+    p->opacity = s->opacity;
+}
+
+static void SatMariaPcToEntity(void) {
+    Entity* p = &g_Entities[0];
+    SatMariaEntity* s = SatMariaPlayer();
+
+    s->posX = p->posX.val;
+    s->posY = p->posY.val;
+    s->velocityX = p->velocityX;
+    s->velocityY = p->velocityY;
+    s->hitboxOffX = p->hitboxOffX;
+    s->hitboxOffY = p->hitboxOffY;
+    s->facingLeft = p->facingLeft;
+    s->palette = p->palette;
+    s->drawFlags = p->drawFlags;
+    s->scaleX = p->scaleX;
+    s->scaleY = p->scaleY;
+    s->rotate = p->rotate;
+    s->step = p->step;
+    s->step_s = p->step_s;
+    s->params = p->params;
+    s->entityRoomIndex = p->entityRoomIndex;
+    s->flags = p->flags;
+    s->enemyId = p->enemyId;
+    s->hitboxState = p->hitboxState;
+    s->hitPoints = p->hitPoints;
+    s->attack = p->attack;
+    s->attackElement = p->attackElement;
+    s->hitParams = p->hitParams;
+    s->hitboxWidth = p->hitboxWidth;
+    s->hitboxHeight = p->hitboxHeight;
+    s->hitFlags = p->hitFlags;
+    s->nFramesInvincibility = p->nFramesInvincibility;
+    s->pose = p->pose;
+    s->poseTimer = p->poseTimer;
+    s->animSet = p->animSet;
+    s->animCurFrame = p->animCurFrame;
+    s->stunFrames = p->stunFrames;
+    s->unk56 = (s16)p->unk5A;
+    s->primIndex = (s16)p->primIndex;
+    s->zPriority = p->zPriority;
+    s->unk68 = p->unk68;
+    s->hitEffect = p->hitEffect;
+    s->opacity = p->opacity;
+}
+
 void InitPlayerMariaSaturn(void) {
     SaturnMariaLoadPrg();
+#if defined(SAT_MARIA_PC_GFX_AVAILABLE) && SAT_MARIA_PC_GFX_AVAILABLE
+    SatMariaInstallGfx();
+#endif
     g_PlOvl.D_8013C000 = func_060A5BE8;
     g_PlOvl.D_8013C004 = func_060A5208;
     g_PlOvl.D_8013C008 = func_060AC604;
     g_PlOvl.GetPlayerSensor = SatMariaGetPlayerSensor;
     fprintf(stderr, "[satmaria] player 3 ready\n");
+}
+
+/* Run one Saturn player update, then mirror the fields the PC renderer and
+ * game loop read. Called from the hidden test hook for PLAYER_MARIA_SATURN. */
+void SatMariaUpdate(void) {
+    static int s_PlayerInitDone;
+    SatMariaEntity* s = SatMariaPlayer();
+
+    // A character change reloads the stage but does not call the Saturn init
+    // callback. Run it once here so the afterimage entities have sprites.
+    if (!s_PlayerInitDone) {
+        InitPlayerMariaSaturn();
+        func_060A5208(0);
+#if defined(SAT_MARIA_PC_GFX_AVAILABLE) && SAT_MARIA_PC_GFX_AVAILABLE
+        // The stage reload replaces g_api, so install the bank again.
+        SatMariaInstallGfx();
+#endif
+        s_PlayerInitDone = 1;
+    }
+#if defined(SAT_MARIA_PC_GFX_AVAILABLE) && SAT_MARIA_PC_GFX_AVAILABLE
+    g_api.o.spriteBanks[0x10] = (SpriteParts**)s_SatMariaFrameSlots;
+    g_api.UpdateAnim = func_060AA608;
+#endif
+    SatMariaPcToEntity();
+    if (!s->unk0) {
+        s->unk0 = CreateSpriteObject(0, 0, NULL, 1);
+    }
+    s->palette = SAT_MARIA_PC_PAL;
+    s->animSet = 0x8010;
+    g_CurrentEntity = s;
+    func_060A5BE8();
+    SatMariaEntityToPc();
+}
+
+static SatMariaEntity s_SatMariaAttacker;
+
+void SatMariaHitTest(int damage, int deadly) {
+    SatMariaEntity* s = SatMariaPlayer();
+    s32 oldGrab = SAT_PLAYER->grabState;
+    u16 oldScene = SAT_PLAYER->timers[12];
+    u16 oldInvincible = SAT_PLAYER->timers[13];
+
+    // The Saturn hit branch runs only when no normal move is in progress.
+    SAT_PLAYER->grabState = 2;
+    SAT_PLAYER->timers[12] = SAT_PLAYER->timers[13] = 0;
+    s->hitParams = DAMAGEKIND_3;
+    s->hitPoints = (s16)damage;
+    SAT_PLAYER->damageTaken = (u16)damage;
+    memset(&s_SatMariaAttacker, 0, sizeof(s_SatMariaAttacker));
+    s_SatMariaAttacker.posX = s->posX - 0x180000;
+    s_SatMariaAttacker.velocityX = -0x10000;
+    s->unkB4 = &s_SatMariaAttacker;
+    if (deadly) {
+        g_Status.hp = 0;
+    }
+    SatMariaPcToEntity();
+    s->hitParams = DAMAGEKIND_3;
+    s->hitPoints = (s16)damage;
+    g_CurrentEntity = s;
+    func_060A5BE8();
+    SatMariaEntityToPc();
+    SAT_PLAYER->grabState = (u16)oldGrab;
+    SAT_PLAYER->timers[12] = oldScene;
+    SAT_PLAYER->timers[13] = oldInvincible;
+    fprintf(stderr, "[satmaria] hit test: %d damage, step %d, hp %d\n",
+            damage, g_Entities[0].step, g_Status.hp);
 }
 
 s32 MTH_GetRand(void) { return (s32)rand(); }
@@ -372,7 +664,60 @@ SAT_STUB(func_060A9064);
 SAT_STUB(func_060A926C);
 SAT_STUB(func_060A9990);
 SAT_STUB(func_060A9BC4);
-SAT_STUB(func_060AA608);
+/* Animation advance. PRG animation frames stay big-endian; each pose holds
+ * flags in its high bits and the frame index in its low nine bits. */
+s32 func_060AA608(FrameProperty* frameProps, AnimationFrame** anims) {
+    SatMariaEntity* e = g_CurrentEntity;
+    AnimationFrame* frames;
+    AnimationFrame f;
+    s32 ret = 0;
+    u16 pose;
+
+    (void)frameProps;
+    if (!e->anim) {
+        return -1;
+    }
+    frames = e->anim;
+    if (e->poseTimer == -1) {
+        return -1;
+    }
+    if (e->poseTimer == 0) {
+        e->poseTimer = (s16)SaturnMariaReadU16(&frames[e->pose].duration);
+    } else if (--e->poseTimer == 0) {
+        e->pose++;
+        f = SaturnMariaReadAnimFrame(&frames[e->pose]);
+        if (f.duration == 0) {
+            e->pose = f.pose;
+            e->poseTimer =
+                (s16)SaturnMariaReadU16(&frames[e->pose].duration);
+        } else if (f.duration == 0xFFFF) {
+            e->pose--;
+            e->poseTimer = -1;
+            ret = -1;
+        } else if (f.duration == 0xFFFE) {
+            void* slot = (u8*)anims + f.pose;
+            AnimationFrame* next =
+                (AnimationFrame*)SaturnMariaPrgSlotPtr(slot);
+            if (!next) {
+                next = frames;
+            }
+            e->anim = next;
+            e->pose = 0;
+            ret = -2;
+            e->poseTimer = (s16)SaturnMariaReadU16(&next[0].duration);
+        } else {
+            e->poseTimer = (s16)f.duration;
+        }
+    }
+    pose = (u16)e->pose;
+    e->animCurFrame = (s16)(SaturnMariaReadU16(&frames[pose].pose) & 0x1FF);
+#if defined(SAT_MARIA_PC_GFX_AVAILABLE) && SAT_MARIA_PC_GFX_AVAILABLE
+    if ((u32)e->animCurFrame < SAT_MARIA_FRAME_COUNT) {
+        g_PlayerDraw[0].flipX = g_SatMariaFlips[e->animCurFrame] ? 2 : 0;
+    }
+#endif
+    return ret;
+}
 SAT_STUB(func_060AA948);
 SAT_STUB(func_060ABE94);
 SAT_STUB(func_060BABE0);

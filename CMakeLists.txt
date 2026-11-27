@@ -2975,6 +2975,41 @@ add_executable(${PROJECT_NAME}
     ${SOURCE_FILES_PC}
     ${SOURCE_FILES_CORE})
 
+if(USE_SATURN_MARIA)
+    set(SATURN_MARIA_PC_GEN_DIR "${CMAKE_BINARY_DIR}/satmaria_pc")
+    set(SATURN_MARIA_PC_MANIFEST "${SATURN_MARIA_PC_GEN_DIR}/manifest.json")
+    set(SATURN_MARIA_PC_GFX_HEADER
+        "${SATURN_MARIA_PC_GEN_DIR}/sat_maria_pc_gfx.h")
+    set(SATURN_MARIA_PRG "${CMAKE_SOURCE_DIR}/disks/saturn/MARIA.PRG")
+    set(SATURN_MARIA_CHR "${CMAKE_SOURCE_DIR}/disks/saturn/MARIA.CHR")
+    if(EXISTS "${SATURN_MARIA_PRG}" AND EXISTS "${SATURN_MARIA_CHR}")
+        add_custom_command(
+            OUTPUT "${SATURN_MARIA_PC_GFX_HEADER}"
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${SATURN_MARIA_PC_GEN_DIR}"
+            COMMAND "${SATURN_ASSETS_BIN}" player extract maria
+                    "${SATURN_MARIA_PRG}" "${SATURN_MARIA_CHR}"
+                    "${SATURN_MARIA_PC_GEN_DIR}"
+            COMMAND "${SATURN_ASSETS_BIN}" player generate-headers
+                    "${SATURN_MARIA_PC_MANIFEST}" "${SATURN_MARIA_CHR}"
+                    "${SATURN_MARIA_PC_GEN_DIR}/gfxloads.h"
+                    "${SATURN_MARIA_PC_GEN_DIR}/palette.h"
+            COMMAND "${SATURN_ASSETS_BIN}" player generate-pc-header
+                    "${SATURN_MARIA_PC_MANIFEST}" "${SATURN_MARIA_CHR}"
+                    "${SATURN_MARIA_PRG}" "${SATURN_MARIA_PC_GFX_HEADER}"
+            DEPENDS "${SATURN_ASSETS_BIN}" "${SATURN_MARIA_PRG}"
+                    "${SATURN_MARIA_CHR}"
+            VERBATIM
+            COMMENT "Generating PC graphics from the Saturn Maria assets")
+        add_custom_target(saturn_maria_pc_gfx ALL
+            DEPENDS "${SATURN_MARIA_PC_GFX_HEADER}")
+        add_dependencies(${PROJECT_NAME} saturn_maria_pc_gfx)
+        set_source_files_properties(src/pc/pl_maria_saturn.c PROPERTIES
+            INCLUDE_DIRECTORIES "${SATURN_MARIA_PC_GEN_DIR}"
+            OBJECT_DEPENDS "${SATURN_MARIA_PC_GFX_HEADER}"
+            COMPILE_DEFINITIONS "SAT_MARIA_PC_GFX_AVAILABLE=1")
+    endif()
+endif()
+
 # Optional Windows program icon: -DSOTN_ICON=<file.ico>. The icon is a local
 # file, never in git; without it (or without a resource compiler) nothing
 # changes and the build never fails.

@@ -61,6 +61,8 @@ extern Entity* g_SaturnMariaCurrentEntity;
 s32 SaturnMariaPrgHere(void);
 s32 SaturnMariaLoadPrg(void);
 void InitPlayerMariaSaturn(void);
+void SatMariaUpdate(void);
+void SatMariaHitTest(int damage, int deadly);
 void SaturnMariaLogStub(const char* name);
 
 /* PRG data stays big-endian. Pointer slots hold a 32-bit offset from

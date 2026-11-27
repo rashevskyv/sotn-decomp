@@ -6,7 +6,9 @@
 #include <string.h>
 
 static const int BaseAddr = 0x8013C000;
-u8* g_PlOvlSpritesheet[256];
+#define PL_ARC_SPRITE_COUNT 256
+#define PL_SPRITE_TABLE_COUNT 512
+u8* g_PlOvlSpritesheet[PL_SPRITE_TABLE_COUNT];
 u8** g_PlOvlAluBatSpritesheet[1];
 static u8* g_batSpritesheetData[256];
 static u8* sprite_data = NULL;
@@ -76,7 +78,7 @@ void InitPlayerArc(const struct FileUseContent* file) {
     g_PlOvlAluBatSpritesheet[0] = g_batSpritesheetData;
 
     ParseSpritesheetTable(8 * sizeof(u32), file->length, g_PlOvlSpritesheet,
-                          LEN(g_PlOvlSpritesheet));
+                          PL_ARC_SPRITE_COUNT);
     g_imgUnk8013C200 = PreviewFrame(0x200, file->length);
     g_imgUnk8013C270 = PreviewFrame(0x270, file->length);
 }
