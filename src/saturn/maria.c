@@ -1,8 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#ifdef USE_SATURN_MARIA_PC
+/* The PC build keeps its own Richter sensor arrays with a different layout. */
+#define g_RicSensorsFloor SatMariaSensorsFloor
+#define g_RicSensorsCeiling SatMariaSensorsCeiling
+#define g_RicSensorsWall SatMariaSensorsWall
+#define g_RicSensorsFloorDefault SatMariaSensorsFloorDefault
+#define g_RicSensorsCeilingDefault SatMariaSensorsCeilingDefault
+#define g_RicSensorsCeilingCrouch SatMariaSensorsCeilingCrouch
+#define g_RicSensorsWallDefault SatMariaSensorsWallDefault
+#define g_RicSensorsWallCrouch SatMariaSensorsWallCrouch
+#endif
 #include "inc_asm.h"
 #include "sattypes.h"
 #include "maria.h"
 #include "saturn_hw.h"
+#ifdef USE_SATURN_MARIA_PC
+#include <string.h>
+#include "saturn_maria_pc.h"
+#include "satz/prototypes.h"
+#endif
 
 typedef enum {
     TELEPORT_CHECK_NONE = 0,
@@ -14,6 +30,7 @@ extern s32 g_PlayerX;
 extern s32 g_PlayerY;
 void CheckCollision(s32 x, s32 y, Collider* result, u16 flags);
 /* T123: Saturn Maria symbols used by the decompiled player update. */
+#ifndef USE_SATURN_MARIA_PC
 #define MARIA_PARTICLE_X ((s32*)0x60D2B80)
 #define MARIA_PARTICLE_Y ((s32*)0x60D2C10)
 #define MARIA_STAND_ANIM ((AnimationFrame*)0x060C28E8)
@@ -29,6 +46,7 @@ void CheckCollision(s32 x, s32 y, Collider* result, u16 flags);
 #define MARIA_POS_DELTA ((s32*)0x60D2C98)
 #define MARIA_SUBWPN_ANIMS ((AnimationFrame**)0x60C28A0)
 #define MARIA_FRAME_PROPS ((FrameProperty*)0x60C37CC)
+#endif
 
 extern ButtonComboState g_MariaComboButtons[2];
 extern s16 g_MariaPreviousAnimFrame;
@@ -58,7 +76,9 @@ extern s32 func_060A9CE8(void);
 extern s32 func_060A9990(void);
 extern s32 func_060A9BC4(void);
 extern void func_060A9E40(void);
+#ifndef USE_SATURN_MARIA_PC
 extern Primitive g_PrimBuf[];
+#endif
 extern u32 g_Timer;
 extern u8 g_MariaAfterimageFadeSteps[];
 extern u8 g_MariaAfterimageFadeThresholds[];
@@ -2479,6 +2499,11 @@ void func_060AA0A0(void) {
     }
 }
 void func_060AA260(void) {
+#ifdef USE_SATURN_MARIA_PC
+    /* PC rendering does not consume the Saturn sprite or after-image state. */
+    SaturnMariaLogStub("func_060AA260");
+    return;
+#endif
     Entity* afterImage;
     Entity* ghost;
     Primitive* prim;
