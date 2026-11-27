@@ -29,6 +29,13 @@ typedef enum {
 extern s32 g_PlayerX;
 extern s32 g_PlayerY;
 void CheckCollision(s32 x, s32 y, Collider* result, u16 flags);
+void RicSetStep(s16 step);
+void RicSetAnimation(AnimationFrame* anim);
+void MariaDecelerateX(s32 speed);
+void RicDecelerateY(s32 speed);
+void MariaSetStand(s32 velocityX);
+void MariaSetWalk(s32 arg0);
+void RicSetFall(void);
 /* T123: Saturn Maria symbols used by the decompiled player update. */
 #ifndef USE_SATURN_MARIA_PC
 #define MARIA_PARTICLE_X ((s32*)0x60D2B80)
@@ -50,10 +57,11 @@ void CheckCollision(s32 x, s32 y, Collider* result, u16 flags);
 
 extern ButtonComboState g_MariaComboButtons[2];
 extern s16 g_MariaPreviousAnimFrame;
-extern s16 g_DeadPrologueTimer;
-extern s16 D_801545AA;
-extern s16 D_801545AC;
-extern s32 dead_prologue_timer;
+/* T129: defined locally to satisfy Saturn link; addresses unknown on Saturn. */
+s16 g_DeadPrologueTimer;
+s16 D_801545AA;
+s16 D_801545AC;
+s32 dead_prologue_timer;
 extern s32 rcos(s32 angle);
 extern s32 rsin(s32 angle);
 extern void func_060A9194(s32 arg0, s32 arg1);
@@ -65,8 +73,6 @@ extern void MariaSetInit(s32 step_s);
 extern s32 CalcPlayerDamage(DamageParam* damage);
 extern AnimationFrame g_MariaAnim_060C2B04[];
 extern AnimationFrame g_MariaAnim_060C2BB8[];
-extern AnimationFrame g_MariaAnim_060C2B38[];
-extern AnimationFrame g_MariaAnim_060C2AA8[];
 extern AnimationFrame g_MariaAnim_060C2BEC[];
 extern AnimationFrame g_MariaAnim_060C309C[];
 extern AnimationFrame g_MariaAnim_060C30EC[];
@@ -82,7 +88,8 @@ extern Primitive g_PrimBuf[];
 extern u32 g_Timer;
 extern u8 g_MariaAfterimageFadeSteps[];
 extern u8 g_MariaAfterimageFadeThresholds[];
-extern u16 D_609985A;
+/* T129: Saturn address unknown; local definition for build. */
+u16 D_609985A;
 
 typedef struct SprGourTbl {
     u16 entry[4];
@@ -938,8 +945,8 @@ void func_060A6B90(void) {
             g_Player.unk44 &= ~0x10;
         }
         if (PLAYER.velocityY >= 0 &&
-            g_CurrentEntity->anim != g_MariaAnim_060C2B38) {
-            RicSetAnimation(g_MariaAnim_060C2B38);
+            g_CurrentEntity->anim != g_MariaAnimFall) {
+            RicSetAnimation(g_MariaAnimFall);
         }
         break;
     case 1:
@@ -991,7 +998,7 @@ void func_060A6B90(void) {
         if (PLAYER.poseTimer < 0) {
             g_Player.unk46 = 0;
             PLAYER.step_s = 0;
-            RicSetAnimation(g_MariaAnim_060C2B38);
+            RicSetAnimation(g_MariaAnimFall);
         }
         break;
     case 0x70:
@@ -1131,7 +1138,7 @@ void func_060A714C(void) {
             MariaCheckFacing();
             if (!(g_Player.padPressed & PAD_DOWN) && !g_Player.unk72) {
                 PLAYER.step = MARIA_PL_S_STAND;
-                PLAYER.anim = g_MariaAnim_060C2AA8;
+                PLAYER.anim = ric_anim_land_from_air_run;
                 return;
             }
         }
@@ -2346,7 +2353,7 @@ void func_060A9D10(void) {
 void func_060A9DA4(void) {
     g_Player.unk44 = 0;
     RicSetStep(MARIA_PL_S_SLIDE_KICK);
-    RicSetAnimation(&g_MariaAnim_060C2F8C);
+    RicSetAnimation(g_MariaAnim_060C2F8C);
     g_CurrentEntity->velocityY = FIX(-2);
     MariaSetSpeedX(FIX(6.625));
     func_060AA948();
