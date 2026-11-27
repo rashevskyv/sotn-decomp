@@ -57,11 +57,18 @@ void RicSetFall(void);
 
 extern ButtonComboState g_MariaComboButtons[2];
 extern s16 g_MariaPreviousAnimFrame;
-/* T129: defined locally to satisfy Saturn link; addresses unknown on Saturn. */
+/* T129: Saturn link needs definitions; PC build uses existing symbols. */
+#ifdef USE_SATURN_MARIA_PC
+extern s16 g_DeadPrologueTimer;
+extern s16 D_801545AA;
+extern s16 D_801545AC;
+extern s32 dead_prologue_timer;
+#else
 s16 g_DeadPrologueTimer;
 s16 D_801545AA;
 s16 D_801545AC;
 s32 dead_prologue_timer;
+#endif
 extern s32 rcos(s32 angle);
 extern s32 rsin(s32 angle);
 extern void func_060A9194(s32 arg0, s32 arg1);
@@ -82,14 +89,25 @@ extern s32 func_060A9CE8(void);
 extern s32 func_060A9990(void);
 extern s32 func_060A9BC4(void);
 extern void func_060A9E40(void);
+#ifdef USE_SATURN_MARIA_PC
+static s16 DAT_060D1500[8];
+static s16 DAT_060D1504;
+#else
+extern s16 DAT_060D1500[];
+extern s16 DAT_060D1504;
+#endif
 #ifndef USE_SATURN_MARIA_PC
 extern Primitive g_PrimBuf[];
 #endif
 extern u32 g_Timer;
 extern u8 g_MariaAfterimageFadeSteps[];
 extern u8 g_MariaAfterimageFadeThresholds[];
-/* T129: Saturn address unknown; local definition for build. */
+/* T129: Saturn address unknown; PC provides symbol in pl_maria_saturn.c. */
+#ifdef USE_SATURN_MARIA_PC
+extern u16 D_609985A;
+#else
 u16 D_609985A;
+#endif
 
 typedef struct SprGourTbl {
     u16 entry[4];
@@ -394,7 +412,59 @@ void func_060A5884(void) {
     combo->timer = 20;
     combo->buttonsCorrect++;
 }
+#if defined(NON_MATCHING) || defined(USE_SATURN_MARIA_PC)
+void func_060A59A8(void) {
+    s16 state = DAT_060D1504;
+    if (state == 0) {
+        if (g_Player.padPressed & 0x2000) {
+            if (!(g_Player.padPressed & 0x1000) && PLAYER.velocityY < 0) {
+                DAT_060D1500[3] = 16;
+                DAT_060D1504 = state + 1;
+            }
+        } else if (DAT_060D1500[3] > 0) {
+            DAT_060D1500[3]--;
+            if (DAT_060D1500[3] == 0) {
+                DAT_060D1504 = 0;
+            }
+        }
+    } else if (state == 1) {
+        if (g_Player.padPressed & 0x1000) {
+            DAT_060D1500[3] = 16;
+            DAT_060D1504 = state + 1;
+        } else if (DAT_060D1500[3] > 0) {
+            DAT_060D1500[3]--;
+            if (DAT_060D1500[3] == 0) {
+                DAT_060D1504 = 0;
+            }
+        }
+    } else if (state == 2) {
+        if (DAT_060D1500[3] != 0) {
+            DAT_060D1500[3]--;
+            if (DAT_060D1500[3] == 0) {
+                DAT_060D1504 = 0;
+            }
+        } else if (g_Player.padPressed & 0x0100) {
+            if (g_Player.padTapped & PAD_CROSS) {
+                if (g_Entities[0].step < 2 || g_Entities[0].step == 4 ||
+                    (g_Entities[0].step == 3 && g_Entities[0].velocityY > FIX(1.0))) {
+                    if (g_Player.unk46 == 0 && g_Status.mp >= 4) {
+                        g_Status.mp -= 4;
+                        func_060A9608();
+                        return;
+                    }
+                }
+            }
+        }
+    } else {
+        DAT_060D1504 = 0;
+    }
+}
+#endif
+#ifndef USE_SATURN_MARIA_PC
+#ifndef NON_MATCHING
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A59A8, func_060A59A8);
+#endif
+#endif
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A5AD4, func_060A5AD4);
 void func_060A5BE8(void) {
     DamageParam damage;

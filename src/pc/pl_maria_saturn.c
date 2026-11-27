@@ -663,7 +663,7 @@ SAT_STUB(func_060784A8);
 SAT_STUB(func_06078550);
 SAT_STUB(func_06078684);
 SAT_STUB(func_06078700);
-SAT_STUB(func_060A59A8);
+/* T130: func_060A59A8 decompiled in saturn/maria.c */
 SAT_STUB(func_060A5AD4);
 SAT_STUB(func_060A66C8);
 SAT_STUB(func_060A6A1C);

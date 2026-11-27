@@ -2941,7 +2941,7 @@ if(USE_SATURN_MARIA)
         src/saturn/maria.c
         src/pc/pl_maria_saturn.c)
     set_source_files_properties(src/saturn/maria.c PROPERTIES
-        COMPILE_DEFINITIONS "USE_SATURN_MARIA_PC=1;SKIP_ASM=1")
+        COMPILE_DEFINITIONS "USE_SATURN_MARIA_PC=1;SKIP_ASM=1;NON_MATCHING=1")
 endif()
 
 # The port draws with sdl3_gl only: the HD textures and the vignette darken
