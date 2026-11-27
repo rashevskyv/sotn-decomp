@@ -193,8 +193,18 @@ def box8(a):
             + c[:h, :w]) / (Z * Z)
 
 
-def colour(page, clut):
+def colour(page, clut, *, split=False):
     """The 8x ink as RGBA through one CLUT."""
+    if split:
+        # Keep the neighbouring ink in each gutter for the CLUT filter and
+        # GPU mipmaps. The PS1 VRAM page and its hash still use strip_page().
+        page = page.copy()
+        seam = STRIP_CUT * Z
+        gutter = STRIP_U * Z
+        y0, y1 = STRIP_V * Z, (STRIP_V + STRIP_ROWS) * Z
+        page.paste(page.crop((gutter, y0, 2 * gutter, y1)), (seam, 0))
+        page.paste(
+            page.crop((seam - gutter, 0, seam, STRIP_ROWS * Z)), (0, y0))
     a = np.asarray(page, np.float64) / 255
     index = box8(a) * 15  # the 1x index, sampled at every HD pixel
     # alpha: the 8x ink, grown by the 1x footprint (index 1 and up), so the
@@ -279,8 +289,8 @@ def saturn(font_path, out, check=False):
             os.makedirs(os.path.join(out, lang), exist_ok=True)
             for clut in (FILL, OUTLINE):
                 name = (f"stagename_{st}{KEY}{page_hash(words)}_c{clut}.png")
-                colour(page, clut).save(os.path.join(out, lang, name),
-                                        optimize=True)
+                colour(page, clut, split=True).save(
+                    os.path.join(out, lang, name), optimize=True)
                 print(lang, name)
 
 
@@ -321,8 +331,8 @@ def main():
     for lang, st, page_hash, page, cluts in jobs:
         for clut in cluts:
             name = f"stagename_{st}{KEY}{page_hash}_c{clut}.png"
-            colour(page, clut).save(os.path.join(out, lang, name),
-                                    optimize=True)
+            colour(page, clut, split=clut != CARD).save(
+                os.path.join(out, lang, name), optimize=True)
             print(lang, name)
 
 
