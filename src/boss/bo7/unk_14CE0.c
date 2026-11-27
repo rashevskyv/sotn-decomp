@@ -606,7 +606,6 @@ void func_us_80195C50(Entity* self) {
         LOW(prim->r3) = LOW(prim->r2);
         prim = prim->next;
 
-        x = 0x40;
         for (i = 0; i < 4; i++) {
             prim->tpage = 0x110;
             if (i & 1) {
@@ -616,16 +615,13 @@ void func_us_80195C50(Entity* self) {
                 prim->u0 = prim->u2 = 0;
                 prim->u1 = prim->u3 = 0x3F;
             }
-            prim->x0 = prim->x2 = i << 6;
             prim->priority = 0x13;
             prim->v0 = prim->v1 = 0x10;
             prim->v2 = prim->v3 = 0xF0;
-            prim->x1 = prim->x3 = x;
             prim->y0 = prim->y1 = 0x10;
             prim->y2 = prim->y3 = 0xF0;
             prim->drawMode = DRAW_DEFAULT;
             prim = prim->next;
-            x += 0x40;
         }
         g_api.PlaySfx(SFX_BOSS_LARGE_FLAMES);
         // fallthrough
@@ -730,6 +726,14 @@ void func_us_80195C50(Entity* self) {
         prim->g2 = brightness;
         LOW(prim->r3) = LOW(prim->r2);
     }
+    // The four mirrored strips cover the current view, including its sides.
+    const s32 width = 0x100 + 2 * WIDE_X;
+    for (i = 0; i < 4; i++) {
+        prim = prim->next;
+        prim->x0 = prim->x2 = i * width / 4 - WIDE_X;
+        prim->x1 = prim->x3 = (i + 1) * width / 4 - WIDE_X;
+    }
+
     if (!(g_CerberusMgrState & CERBERUS_MGR_DEAD) && !(g_Timer & 3)) {
         entity = AllocEntity(&g_Entities[224], &g_Entities[256]);
         if (entity != NULL) {
