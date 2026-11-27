@@ -945,7 +945,84 @@ void func_060A6624(u16 arg0) {
         PLAYER.velocityY = 0;
     }
 }
+#if defined(NON_MATCHING) || defined(USE_SATURN_MARIA_PC)
+void func_060A66C8(void) {
+#ifdef USE_SATURN_MARIA_PC
+    if (PLAYER.pose < 0x40 && g_Player.timers[MARIA_PL_T_POISON] == 0) {
+        if (g_unkGraphicsStruct.D_80097448 > 0x30) {
+            g_Player.timers[MARIA_PL_T_POISON] = 0x60;
+        }
+    }
+    func_060AA948();
+    switch (PLAYER.step_s) {
+    case 0:
+        if (MariaCheckFacing()) {
+            func_060A714C();
+        } else if (g_Player.padPressed & PAD_UP) {
+            PLAYER.step_s = 1;
+        }
+        break;
+    case 1:
+        if (MariaCheckFacing()) {
+            func_060A714C();
+        } else if (!(g_Player.padPressed & PAD_UP)) {
+            RicSetStand(0);
+        }
+        break;
+    default:
+        break;
+    }
+#else
+    if (PLAYER.pose < 0x40 && g_Player.timers[MARIA_PL_T_POISON] == 0) {
+        if (g_unkGraphicsStruct.D_80097448 > 0x30) {
+            s16 xMod = (PLAYER.facingLeft != 0) ? -4 : 4;
+            PLAYER.posX.i.hi += xMod;
+            PLAYER.posY.i.hi -= 0x10;
+            RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_EMBERS, 0);
+            PLAYER.posY.i.hi += 0x10;
+            PLAYER.posX.i.hi -= xMod;
+            g_Player.timers[MARIA_PL_T_POISON] = 0x60;
+        }
+    }
+    if (((s32(*)(s32))func_0600A764)(0x20FD)) {
+        return;
+    }
+    func_060AA948();
+    switch (PLAYER.step_s) {
+    case 0:
+        if (MariaCheckFacing()) {
+            func_060A714C();
+        } else if (g_Player.padPressed & PAD_UP) {
+            RicSetAnimation((AnimationFrame*)g_MariaAnim_060C2F54);
+            PLAYER.step_s = 1;
+        }
+        break;
+    case 1:
+        if (MariaCheckFacing()) {
+            func_060A714C();
+        } else if (!(g_Player.padPressed & PAD_UP)) {
+            RicSetStand(0);
+        }
+        break;
+    case 3:
+    case 0x40:
+    case 0x41:
+    case 0x42:
+        if (PLAYER.step_s == 0x40 || PLAYER.step_s == 0x41) {
+            RicSetStand(0);
+        }
+        break;
+    default:
+        break;
+    }
+#endif
+}
+#endif
+#ifndef USE_SATURN_MARIA_PC
+#ifndef NON_MATCHING
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A66C8, func_060A66C8);
+#endif
+#endif
 
 enum MariaInputChecks {
     CHECK_GROUND = 1,
