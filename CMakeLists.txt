@@ -349,6 +349,10 @@ set(SOURCE_FILES_PC
     src/pc/main.c
     src/pc/stubs.c
     src/pc/sotn.c
+    src/pc/fmv.c
+    src/pc/fmv_str.c
+    src/pc/fmv_mdec.c
+    src/st/sel/stream_info.c
     src/pc/replay.c
     src/pc/spawn_point.c
     src/pc/room_stitch.c
@@ -2916,7 +2920,7 @@ endif()
 add_subdirectory(tools/psyz/psyz)
 
 # the port version: the NACP and the boot line of the log
-set(SOTN_VERSION "0.8.144")
+set(SOTN_VERSION "0.8.145")
 set_source_files_properties(src/pc/main.c PROPERTIES
     COMPILE_DEFINITIONS "SOTN_VERSION=\"${SOTN_VERSION}\"")
 

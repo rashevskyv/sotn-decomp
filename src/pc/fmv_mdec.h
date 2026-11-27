@@ -7,8 +7,8 @@
 typedef struct FmvMdec FmvMdec;
 
 FmvMdec* FmvMdec_Open(void);
-const uint32_t* FmvMdec_Decode(FmvMdec* mdec, const FmvStrFrame* frame,
-                               bool rgb24);
+const uint32_t* FmvMdec_Decode(
+    FmvMdec* mdec, const FmvStrFrame* frame, bool rgb24);
 void FmvMdec_Close(FmvMdec* mdec);
 
 #endif

@@ -64,8 +64,8 @@ static bool RunlevelIsFrame(const uint32_t* runlevel, unsigned words) {
     return true;
 }
 
-const uint32_t* FmvMdec_Decode(FmvMdec* mdec, const FmvStrFrame* frame,
-                               bool rgb24) {
+const uint32_t* FmvMdec_Decode(
+    FmvMdec* mdec, const FmvStrFrame* frame, bool rgb24) {
     const unsigned words = frame->data[0] | (frame->data[1] << 8);
     const size_t sdkBytes = words * 8 + 16;
     if (!words || words % 32 || frame->size < 8 || frame->size > sdkBytes ||

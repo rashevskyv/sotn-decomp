@@ -13,8 +13,8 @@ enum {
 };
 
 static const uint8_t mode2Header[SYNC_AND_ADDRESS] = {
-    0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-    0xff, 0xff, 0xff, 0, 0, 0, 0, 2,
+    0,    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0,    0,    0,    0,    2,
 };
 
 static unsigned Read16(const uint8_t* p) { return p[0] | (p[1] << 8); }
@@ -79,13 +79,13 @@ FmvStrResult FmvStr_Next(FmvStr* str, FmvStrFrame* frame) {
                 Read16(head + 18) != FMV_HEIGHT) {
                 return FMV_STR_INVALID;
             }
-        } else if (Read16(head + 6) != count ||
-                   Read32(head + 8) != frame->number ||
-                   Read32(head + 12) != frame->size) {
+        } else if (
+            Read16(head + 6) != count || Read32(head + 8) != frame->number ||
+            Read32(head + 12) != frame->size) {
             return FMV_STR_INVALID;
         }
-        memcpy(frame->data + chunk * FMV_CHUNK_BYTES,
-               head + STR_HEADER_BYTES, FMV_CHUNK_BYTES);
+        memcpy(frame->data + chunk * FMV_CHUNK_BYTES, head + STR_HEADER_BYTES,
+               FMV_CHUNK_BYTES);
         if (++chunk == count) {
             return FMV_STR_FRAME;
         }
@@ -97,6 +97,11 @@ bool FmvStr_NeedsXaTrack(const FmvStr* str) {
 }
 
 bool FmvStr_WriteXaTrack(FmvStr* str, FILE* track) {
+    long pos = ftell(str->file);
+    if (!FmvStr_NeedsXaTrack(str) || pos < 0 ||
+        fseek(str->file, 0, SEEK_SET) != 0) {
+        return false;
+    }
     uint8_t sector[RAW_BYTES];
     memcpy(sector, mode2Header, sizeof(mode2Header));
     bool found = false;
@@ -120,5 +125,5 @@ bool FmvStr_WriteXaTrack(FmvStr* str, FILE* track) {
         }
     }
     ok = ok && found && !read && !ferror(str->file);
-    return fseek(str->file, 0, SEEK_SET) == 0 && ok;
+    return fseek(str->file, pos, SEEK_SET) == 0 && ok;
 }

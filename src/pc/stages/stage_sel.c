@@ -55,11 +55,7 @@ void Psyz_ModuleStart(void* param) {
 
 void Psyz_ModuleStop(void) {}
 
-void PlayMovie(void) {
-    // handles the video playback
-    // reset g_IsMoviePlaying to signal the end of video playback
-    g_IsMoviePlaying = 0;
-}
+void PlayMovie(void) { Fmv_Play(); }
 
 void func_psp_09237CB8(void) {
     // loads PSP graphics
