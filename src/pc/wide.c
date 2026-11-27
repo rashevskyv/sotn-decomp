@@ -569,16 +569,26 @@ void Wide_StageFade(POLY_G4* quad, const Primitive* prim) {
     if (!Wide_HasStageSides() || canvas_zoom ||
         prim->x0 != prim->x2 || prim->x1 != prim->x3 ||
         prim->y0 != prim->y1 || prim->y2 != prim->y3 ||
-        prim->x0 > 0 || prim->x1 < DISP_STAGE_W - 1 ||
         prim->y0 > CLIP_TOP || prim->y2 < 224) {
         return;
     }
 
-    PsyzRect area = Psyz_VideoGetDrawArea();
-    quad->x0 = quad->x2 = -g_WideX;
-    quad->x1 = quad->x3 = DISP_STAGE_W + g_WideX;
-    quad->y0 = quad->y1 = area.sy;
-    quad->y2 = quad->y3 = area.ey;
+    if (prim->x0 <= 0 && prim->x1 >= DISP_STAGE_W - 1) {
+        PsyzRect area = Psyz_VideoGetDrawArea();
+        quad->x0 = quad->x2 = -g_WideX;
+        quad->x1 = quad->x3 = DISP_STAGE_W + g_WideX;
+        quad->y0 = quad->y1 = area.sy;
+        quad->y2 = quad->y3 = area.ey;
+    } else if (prim->drawMode == (DRAW_TPAGE2 | DRAW_TPAGE | DRAW_TRANSP) &&
+               prim->x0 > 0 && prim->x0 < DISP_STAGE_W &&
+               prim->r1 > prim->r0 && prim->r3 > prim->r2) {
+        // An additive gradient with its bright end at the frame edge.
+        if (prim->x1 == 0) {
+            quad->x1 = quad->x3 = -g_WideX;
+        } else if (prim->x1 == DISP_STAGE_W) {
+            quad->x1 = quad->x3 = DISP_STAGE_W + g_WideX;
+        }
+    }
 }
 
 s32 Wide_DreWallX(s32 stock, bool right) {
