@@ -235,6 +235,8 @@ static void Wide_MoveHud(s32 i, Primitive* prim, POLY_GT4* p) {
     p->y3 -= WIDE_Y;
 }
 
+void Wide_StageFade(POLY_G4* quad, const Primitive* prim);
+
 // the flat quads of the hearts arc (PRIM_G4)
 static void Wide_MoveHudG4(s32 i, Primitive* prim, POLY_G4* p) {
     s32 dx;
@@ -490,6 +492,7 @@ void RenderPrimitives(void) {
                     }
 #ifdef PLATFORM_PSYZ
                     Wide_MoveHudG4(i, prim, &primbuf->g4);
+                    Wide_StageFade(&primbuf->g4, prim);
 #endif
                     *r->g4 = primbuf->g4;
 #if TARGET == TARGET_PSP
