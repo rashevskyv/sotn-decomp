@@ -45,9 +45,8 @@ s32 LoadFileSim(s32 fileId, s32 type);
 
 enum {
     TITLE_WAIT_FOR_START = 2,
-    TITLE_IDLE_FRAMES = 0x800, // the idle value set by the US SEL title code
+    TITLE_IDLE_FRAMES = 0x800,
     STREAM_INTRO = 1,
-    STREAM_ATTRACT = 2,
 };
 
 static unsigned titleIdleFrames;
@@ -66,13 +65,9 @@ static void HandleTitleWithAttract(void) {
     titleIdleFrames = 0;
 
     const s32 previousStream = g_CurrentStream;
-    g_CurrentStream = STREAM_ATTRACT;
+    g_CurrentStream = STREAM_INTRO;
     g_IsMoviePlaying = 1;
-    if (Fmv_Play()) {
-        g_CurrentStream = STREAM_INTRO;
-        g_IsMoviePlaying = 1;
-        Fmv_Play();
-    }
+    Fmv_Play();
     g_CurrentStream = previousStream;
 }
 
