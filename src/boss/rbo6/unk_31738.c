@@ -186,7 +186,7 @@ void func_us_801B1738(Entity* self) {
         if (ext->collapse > 0x1200) {
             D_us_80181488 = 1;
             ext->timer = 0x40;
-            CreateEntityFromCurrentEntity(E_UNK_31, &g_Entities[159]);
+            CreateEntityFromCurrentEntity(E_CONCLUDE_FIGHT, &g_Entities[159]);
             self->step++;
         }
         break;

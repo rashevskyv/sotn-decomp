@@ -256,76 +256,76 @@ u8 D_us_80180C8C[] __attribute__((aligned(4))) = {
 u8 D_us_80180C98[] __attribute__((aligned(4))) = {
 @@PCDATA 0 C98 x2 4 12 1
 };
-extern u8 D_us_80181850[];
-extern u8 D_us_80181858[];
-extern u8 D_us_80181868[];
-extern u8 D_us_80181874[];
-extern u8 D_us_80181884[];
-extern u8 D_us_801818A4[];
-extern u8 D_us_801818AC[];
-extern u8 D_us_801818BC[];
-extern u8 D_us_801818D0[];
-extern u8 D_us_801818D8[];
-extern u8 D_us_801818E0[];
-extern u8 D_us_801818EC[];
-extern u8 D_us_801818FC[];
-extern u8 D_us_80181908[];
-extern u8 D_us_80181930[];
-extern u8 D_us_80181958[];
-extern u8 D_us_801819F8[];
+extern u8 werewolf_sensors[];
+extern u8 werewolf_sensors_ground[];
+extern u8 werewolf_anim_idle[];
+extern u8 werewolf_anim_walk[];
+extern u8 werewolf_anim_punch[];
+extern u8 werewolf_anim_jump[];
+extern u8 werewolf_anim_energy_wave[];
+extern u8 werewolf_anim_slide_attack[];
+extern u8 werewolf_anim_charge_init[];
+extern u8 werewolf_anim_charge_wait[];
+extern u8 werewolf_anim_charge_attack[];
+extern u8 werewolf_anim_charge_end[];
+extern u8 werewolf_anim_death_pain[];
+extern u8 werewolf_anim_death_melt[];
+extern u8 werewolf_anim_spin_init[];
+extern u8 werewolf_base_hitboxes[];
+extern u8 werewolf_base_hitbox_indices[];
 extern u8 werewolf_attack_hitboxes[];
 extern u8 werewolf_attack_hitbox_indices[];
 extern u8 D_us_80181ACC[];
 
-u8 D_us_80181850[] __attribute__((aligned(4))) = {
+u8 werewolf_sensors[] __attribute__((aligned(4))) = {
 @@PCDATA 0 1850 x2 4 8 1
 };
-u8 D_us_80181858[] __attribute__((aligned(4))) = {
+u8 werewolf_sensors_ground[] __attribute__((aligned(4))) = {
 @@PCDATA 0 1858 x2 4 12,4 1
 };
-u8 D_us_80181868[] __attribute__((aligned(4))) = {
+u8 werewolf_anim_idle[] __attribute__((aligned(4))) = {
 @@PCDATA 0 1868 x2 4 12 1
 };
-u8 D_us_80181874[] __attribute__((aligned(4))) = {
+u8 werewolf_anim_walk[] __attribute__((aligned(4))) = {
 @@PCDATA 0 1874 x2 4 12,4 1
 };
-u8 D_us_80181884[] __attribute__((aligned(4))) = {
+u8 werewolf_anim_punch[] __attribute__((aligned(4))) = {
 @@PCDATA 0 1884 x2 4 12x2,8 1
 };
-u8 D_us_801818A4[] __attribute__((aligned(4))) = {
+u8 werewolf_anim_jump[] __attribute__((aligned(4))) = {
 @@PCDATA 0 18A4 x2 4 8 1
 };
-u8 D_us_801818AC[] __attribute__((aligned(4))) = {
+u8 werewolf_anim_energy_wave[] __attribute__((aligned(4))) = {
 @@PCDATA 0 18AC x2 4 12,4 1
 };
-u8 D_us_801818BC[] __attribute__((aligned(4))) = {
+u8 werewolf_anim_slide_attack[] __attribute__((aligned(4))) = {
 @@PCDATA 0 18BC x2 4 12,8 1
 };
-u8 D_us_801818D0[] __attribute__((aligned(4))) = {
+u8 werewolf_anim_charge_init[] __attribute__((aligned(4))) = {
 @@PCDATA 0 18D0 x2 4 8 1
 };
-u8 D_us_801818D8[] __attribute__((aligned(4))) = {
+u8 werewolf_anim_charge_wait[] __attribute__((aligned(4))) = {
 @@PCDATA 0 18D8 x2 4 8 1
 };
-u8 D_us_801818E0[] __attribute__((aligned(4))) = {
+u8 werewolf_anim_charge_attack[] __attribute__((aligned(4))) = {
 @@PCDATA 0 18E0 x2 4 12 1
 };
-u8 D_us_801818EC[] __attribute__((aligned(4))) = {
+u8 werewolf_anim_charge_end[] __attribute__((aligned(4))) = {
 @@PCDATA 0 18EC x2 4 12,4 1
 };
-u8 D_us_801818FC[] __attribute__((aligned(4))) = {
+u8 werewolf_anim_death_pain[] __attribute__((aligned(4))) = {
 @@PCDATA 0 18FC x2 4 12 1
 };
-u8 D_us_80181908[] __attribute__((aligned(4))) = {
+u8 werewolf_anim_death_melt[] __attribute__((aligned(4))) = {
 @@PCDATA 0 1908 x2 4 12x3,4 1
 };
-u8 D_us_80181930[] __attribute__((aligned(4))) = {
+u8 werewolf_anim_spin_init[] __attribute__((aligned(4))) = {
 @@PCDATA 0 1930 x2 4 12x3,4 1
 };
-u8 D_us_80181958[] __attribute__((aligned(4))) = {
+u8 werewolf_base_hitboxes[] __attribute__((aligned(4))) = {
 @@PCDATA 0 1958 x2 4 12x13,4 1
 };
-u8 D_us_801819F8[] __attribute__((aligned(4))) = {
+u8 werewolf_base_hitbox_indices[] __attribute__((aligned(4))) = {
 @@PCDATA 0 19F8 x2 4 12x5,8 1
 };
 u8 werewolf_attack_hitboxes[] __attribute__((aligned(4))) = {

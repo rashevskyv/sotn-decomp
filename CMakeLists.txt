@@ -2256,7 +2256,7 @@ SET(SOURCE_FILES_BOSS_BO6
     src/pc/bosses/boss_bo6.c
     src/boss/bo6/collision.c
     src/boss/bo6/create_entity.c
-    src/boss/bo6/cutscene.c
+    src/boss/bo6/e_cutscene_dialogue.c
     src/boss/bo6/d_prize_drops.c
     src/boss/bo6/e_breakable.c
     src/boss/bo6/e_collect.c
@@ -2320,7 +2320,7 @@ SET(SOURCE_FILES_BOSS_RBO6
     src/boss/rbo6/stage_data.c
     src/boss/rbo6/tilemaps.c
     src/boss/rbo6/unk_1D7C4.c
-    src/boss/rbo6/unk_24530.c
+    src/boss/rbo6/e_conclude_fight.c
     src/boss/rbo6/unk_30D68.c
     src/boss/rbo6/unk_31738.c
     src/boss/rbo6/gen/e_laydef.c

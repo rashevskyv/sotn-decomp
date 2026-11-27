@@ -39,7 +39,7 @@ void EntityBreakable(Entity* self) {
 INCLUDE_ASM("boss/rbo8/nonmatchings/unk_1546C", func_us_801955F8);
 #else
 // Returns non-zero when the next step would take the entity out of the room
-s32 func_us_801955F8(Entity* self, s32 facingLeft) {
+s32 func_us_801955F8(Entity* self, u16 facingLeft) {
     s32 posX;
     s32 ret;
 

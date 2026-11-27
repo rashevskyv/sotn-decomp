@@ -874,7 +874,10 @@ typedef struct {
     /* 0x80 */ s16 timer;
     /* 0x82 */ s16 : 16;
     /* 0x84 */ u8 unk84;
-    /* 0x85 */ s32 : 24;
+    // byte pads, not `s32 : 24`: MinGW (MS bitfield layout) would put a
+    // 24-bit field in a new 4-byte unit and move every later field by 4
+    /* 0x85 */ u8 : 8;
+    /* 0x86 */ s16 : 16;
     /* 0x88 */ u16 unk88;
     /* 0x8A */ s16 : 16;
     /* 0x8C */ u8 unk8C;
@@ -896,6 +899,38 @@ typedef struct {
     /* 0xB0 */ u16 unkB0[2];
     /* 0xB4 */ u16 unkB4[2];
 } ET_GurkhaHammer;
+
+// rbo8 Galamoth body and its parts; shares its layout with ET_GurkhaHammer
+typedef struct {
+    /* 0x7C */ struct Primitive* prim;
+    /* 0x80 */ s16 timer;
+    /* 0x82 */ s16 : 16;
+    /* 0x84 */ u8 unk84;
+    /* 0x85 */ u8 : 8;
+    /* 0x86 */ u16 hitFloor;
+    /* 0x88 */ u8 unk88;
+    /* 0x89 */ u8 unk89;
+    /* 0x8A */ u8 unk8A;
+    /* 0x8B */ u8 unk8B;
+    /* 0x8C */ u8 unk8C;
+    /* 0x8D */ u8 unk8D;
+    /* 0x8E */ u8 unk8E;
+    /* 0x8F */ u8 : 8;
+    /* 0x90 */ s32 : 32;
+    /* 0x94 */ s32 : 32;
+    /* 0x98 */ s32 : 32;
+    /* 0x9C */ s16 rotate;
+    /* 0x9E */ s16 length;
+    /* 0xA0 */ struct Entity* parent;
+    /* 0xA4 */ s16 unkA4;
+    /* 0xA6 */ s16 rotVel;
+    /* 0xA8 */ u8 unkA8;
+    /* 0xA9 */ u8 : 8;
+    /* 0xAA */ u16 : 16;
+    /* 0xAC */ s32 : 32;
+    /* 0xB0 */ u16 unkB0[2];
+    /* 0xB4 */ u16 unkB4[2];
+} ET_Galamoth;
 
 typedef struct {
     /* 0x7C */ struct Primitive* prim;
@@ -930,6 +965,37 @@ typedef struct {
     /* 0x7E */ u16 unk7E;
     /* 0x80 */ s16 unk80;
 } ET_FadeToWhite;
+
+typedef struct {
+#ifdef PLATFORM_64BIT
+    // prim is at the end: 8 bytes do not fit here, and the balls read this
+    // entity through ET_RBO2Ball, which has 4 bytes at 0x7C
+    /* 0x7C */ s32 : 32;
+#else
+    /* 0x7C */ struct Primitive* prim;
+#endif
+    /* 0x80 */ s16 timer;
+    /* 0x82 */ s16 angle;
+    /* 0x84 */ s32 speed;
+    /* 0x88 */ u8 unk88;
+    /* 0x89 */ u8 unk89;
+    /* 0x8A */ u8 unk8A;
+    /* 0x8B */ u8 unk8B;
+    /* 0x8C */ u8 unk8C;
+    /* 0x8D */ u8 unk8D;
+    /* 0x8E */ s16 : 16;
+    /* 0x90 */ u8 unk90;
+    /* 0x91 */ u8 : 8;
+    /* 0x92 */ s16 : 16;
+    /* 0x94 */ s16 unk94;
+    /* 0x96 */ s16 : 16;
+    /* 0x98 */ s16 unk98;
+    /* 0x9A */ s16 : 16;
+    /* 0x9C */ struct Entity* parent;
+#ifdef PLATFORM_64BIT
+    struct Primitive* prim;
+#endif
+} ET_DeathBoss;
 
 typedef struct {
     /* 0x7C */ u16 unk7C;
@@ -3929,6 +3995,46 @@ typedef struct {
 } ET_Minotaur;
 
 typedef struct {
+#ifdef PLATFORM_64BIT
+    // The Minotaur and the fight manager write the Werewolf through
+    // ET_Minotaur, the Minotaur raises signal through ET_Werewolf and the
+    // energy wave reads parent as ET_Werewolf.prim. Only the energy wave
+    // uses parent, so it can share its 8 bytes with timer and moveTimer.
+    union {
+        /* 0x7C */ struct Entity* parent;
+        struct {
+            /* 0x7C */ s32 : 32;
+            /* 0x80 */ s16 timer;
+            /* 0x82 */ s16 moveTimer;
+        };
+    };
+    /* 0x84 */ s32 targetPosX;
+    /* 0x88 */ s16 nextStep;
+    /* 0x8A */ s16 : 16;
+    /* 0x8C */ u8 : 8;
+    /* 0x8D */ u8 isReady;
+    /* 0x8E */ u8 hasNextStep;
+    u8 pad64[4];
+    /* 0x8F */ u8 signal;
+#else
+    /* 0x7C */ struct Entity* parent;
+    /* 0x80 */ s16 timer;
+    /* 0x82 */ s16 moveTimer;
+    /* 0x84 */ s32 targetPosX;
+    /* 0x88 */ s16 nextStep;
+    /* 0x8A */ s16 : 16;
+    /* 0x8C */ u8 : 8;
+    /* 0x8D */ u8 isReady;
+    /* 0x8E */ u8 hasNextStep;
+    /* 0x8F */ u8 signal;
+#endif
+    /* 0x90 */ s32 : 32;
+    /* 0x94 */ s32 : 32;
+    /* 0x98 */ s32 : 32;
+    /* 0x9C */ s32 attack;
+} ET_WerewolfBoss;
+
+typedef struct {
     /* 0x7C */ struct Primitive* prim;
     /* 0x80 */ s16 timer;
     /* 0x82 */ s16 bodyGlowPhase;
@@ -4353,20 +4459,6 @@ typedef struct {
     /* 0x7E */ s16 bobAngle;
 } ET_Shaft;
 
-// func_us_801980E4 (rbo8, rbo8_psp)
-typedef struct {
-    /* 0x7C */ u32 : 32;
-    /* 0x80 */ u32 : 32;
-    /* 0x84 */ u32 : 32;
-    /* 0x88 */ u32 : 32;
-    /* 0x8C */ u32 : 32;
-    /* 0x90 */ u32 : 32;
-    /* 0x94 */ u32 : 32;
-    /* 0x98 */ u32 : 32;
-    /* 0x9C */ u32 : 32;
-    /* 0xA0 */ struct Entity* source;
-} ET_801980E4;
-
 typedef struct {
     /* 0x7C */ struct Entity* target;
 } ET_CutsceneStage;
@@ -4396,6 +4488,9 @@ typedef struct {
 // func_us_8019921C (rbo8, rbo8_psp)
 typedef struct {
     /* 0x7C */ u32 : 32;
+#ifdef PLATFORM_64BIT
+    u32 : 32; // keeps hitFloor where ET_Galamoth has it (8-byte prim)
+#endif
     /* 0x80 */ u32 : 32;
     /* 0x84 */ s16 : 16;
     /* 0x86 */ u16 hitFloor;
@@ -4873,6 +4968,19 @@ typedef struct {
     /* 0x8C */ s16 timer;
 } ET_DraculaSummonLightning;
 
+typedef struct {
+    /* 0x7C */ struct Primitive* prim1;
+    /* 0x80 */ s16 timer;
+    /* 0x84 */ struct Primitive* prim2;
+    /* 0x88 */ struct Primitive* prim3;
+    /* 0x8C */ struct Primitive* prim4;
+    /* 0x90 */ u32 accelY;
+    /* 0x94 */ u32 : 32;
+    /* 0x98 */ u32 : 32;
+    /* 0x9C */ s16 unk9C[6];
+
+} ET_ConcludeFight;
+
 typedef union { // offset=0x7C
     struct Primitive* prim;
     ET_Placeholder ILLEGAL;
@@ -4980,6 +5088,7 @@ typedef union { // offset=0x7C
     ET_801D0B78 et_801D0B78;
     ET_WaterEffects waterEffects;
     ET_GurkhaHammer GH_Props;
+    ET_Galamoth galamoth;
     ET_TransparentWater transparentWater;
     ET_HeartRoomGoldDoor heartRoomGoldDoor;
     ET_CastleDoorTransition castleDoorTransition;
@@ -4987,6 +5096,7 @@ typedef union { // offset=0x7C
     ET_FadeToWhite fadeToWhite;
     ET_Death death;
     ET_RBO2Ball rbo2Ball;
+    ET_DeathBoss deathBoss;
     ET_SpittleBone spittleBone;
     ET_Player player;
     ET_801AF774 et_801AF774;
@@ -5207,6 +5317,7 @@ typedef union { // offset=0x7C
     ET_WhiteDragon whiteDragon;
     ET_Werewolf werewolf;
     ET_Minotaur minotaur;
+    ET_WerewolfBoss werewolfBoss;
     ET_Azaghal azaghal;
     ET_Karasuman karasuman;
     ET_PhantomSkull phantom_skull;
@@ -5239,7 +5350,6 @@ typedef union { // offset=0x7C
     ET_801B0930 et_801B0930;
     ET_801C03E8 et_801C03E8;
     ET_Shaft shaft;
-    ET_801980E4 et_801980E4;
     ET_Hippogryph hippogryph;
     ET_HippogryphEgg hippogryphEgg;
     ET_CutsceneStage cutsceneStage;
@@ -5282,6 +5392,7 @@ typedef union { // offset=0x7C
     ET_CaveTrollUnk et_caveTrollUnk;
     ET_FinalBossDracula finalDrac;
     ET_DraculaSummonLightning dracZap;
+    ET_ConcludeFight concludeFight;
 } Ext;
 
 SYNC_FIELD(ET_Player, ET_Weapon, anim);
