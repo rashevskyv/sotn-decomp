@@ -800,7 +800,11 @@ Primitive* func_psp_090E4828(Primitive* prim) {
     if (g_Status.subWeapon == 0) {
         prim->drawMode = DRAW_HIDE;
     } else {
-        if (g_PlayableCharacter == PLAYER_MARIA) {
+        if (g_PlayableCharacter == PLAYER_MARIA
+#ifdef USE_SATURN_MARIA
+            || g_PlayableCharacter == PLAYER_MARIA_SATURN
+#endif
+        ) {
             ptr = (RicSubwpnIconParams*)PTR_CVT(
                 D_psp_09147418, g_Status.subWeapon);
         } else {
@@ -1140,7 +1144,11 @@ void DrawRichterHudSubweapon(void) {
 
 #if TARGET == TARGET_PSP || defined(USE_PLAYER_MARIA)
 
-    if (g_PlayableCharacter == PLAYER_MARIA) {
+    if (g_PlayableCharacter == PLAYER_MARIA
+#ifdef USE_SATURN_MARIA
+        || g_PlayableCharacter == PLAYER_MARIA_SATURN
+#endif
+    ) {
         prim = func_psp_090E4CD0(prim);
     } else {
         prim = func_psp_090E4828(prim);

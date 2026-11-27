@@ -2934,6 +2934,9 @@ endif()
 
 if(USE_SATURN_MARIA)
     add_compile_definitions(USE_SATURN_MARIA)
+    include_directories(
+        ${CMAKE_SOURCE_DIR}/src/saturn/lib
+        ${CMAKE_SOURCE_DIR}/src/saturn/lib/cdc)
     list(APPEND SOURCE_FILES_CORE
         src/saturn/maria.c
         src/pc/pl_maria_saturn.c)

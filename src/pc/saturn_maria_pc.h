@@ -34,6 +34,7 @@ extern Entity* g_SaturnMariaCurrentEntity;
 #define RicCheckFacing SatMariaCheckFacing
 #define func_8015CAAC SatMariaFunc_8015CAAC
 #define RicSetInvincibilityFrames SatMariaSetInvincibilityFrames
+void SatMariaSetInvincibilityFrames(s32 kind, s16 invincibilityFrames);
 #define func_8015CC28 SatMariaFunc_8015CC28
 #define RicGetPlayerSensor SatMariaGetPlayerSensor
 #define func_8015F9F0 SatMariaFunc_8015F9F0
@@ -52,6 +53,10 @@ extern Entity* g_SaturnMariaCurrentEntity;
 #define MARIA_CLEAR_B ((void*)SAT_MARIA_ADDR(0x60D2CA0))
 #define MARIA_GRAPHICS_FLAG ((u32*)SAT_MARIA_ADDR(0x60C176C))
 #define MARIA_DEBUG_BYTE (&g_SaturnMariaDebugByte)
+
+s32 DMA_CpuResult(void);
+void DMA_CpuMemCopy2(void* dst, void* src, unsigned long cnt);
+void func_060BE72C(void* ptr);
 #define MARIA_PREV_POS ((s32*)SAT_MARIA_ADDR(0x60D2C00))
 #define MARIA_POS_DELTA ((s32*)SAT_MARIA_ADDR(0x60D2C98))
 #define MARIA_SUBWPN_ANIMS ((AnimationFrame**)SAT_MARIA_ADDR(0x60C28A0))

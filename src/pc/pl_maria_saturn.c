@@ -308,6 +308,9 @@ void func_060AC604(void) { SaturnMariaLogStub("func_060AC604"); }
 
 #if defined(SAT_MARIA_PC_GFX_AVAILABLE) && SAT_MARIA_PC_GFX_AVAILABLE
 #include "sat_maria_pc_gfx.h"
+#ifdef USE_PLAYER_MARIA
+extern void MarLoadGraphics(void);
+#endif
 
 s32 func_060AA608(FrameProperty* frameProps, AnimationFrame** anims);
 static u16 s_SatMariaClut[16];
@@ -334,6 +337,9 @@ static void SatMariaInstallGfx(void) {
     }
     LoadImage(&rect, (u_long*)s_SatMariaClut);
     g_ClutIds[0x114] = PAL_FLAG(0x114);
+#ifdef USE_PLAYER_MARIA
+    MarLoadGraphics();
+#endif
     for (i = 0; i < 4; i++) {
         draw = &g_PlayerDraw[i];
         draw->enableColorBlend = 0;
@@ -541,7 +547,7 @@ SAT_DATA(DAT_0605cd70);
 SAT_DATA(DAT_060D2918);
 SAT_DATA(DAT_060D2A94);
 SAT_DATA(DAT_060D2B04);
-SAT_DATA(DMA_CpuResult);
+s32 DMA_CpuResult(void) { return 0; }
 SAT_DATA(D_060D2914);
 SAT_DATA(D_609985A);
 SAT_DATA(Scl_s_reg);
@@ -639,7 +645,11 @@ SaturnMariaGourTbl* GetSpriteObjectGourTbl(void* sprite) {
 
 /* Logged no-op bodies for unported Saturn functions. */
 #define SAT_STUB(name) void name(void) { SaturnMariaLogStub(#name); }
-SAT_STUB(DMA_CpuMemCopy2);
+void DMA_CpuMemCopy2(void* dst, void* src, unsigned long cnt) {
+    if (dst && src && cnt) {
+        memcpy(dst, src, (size_t)cnt * 2);
+    }
+}
 SAT_STUB(MariaCheckFacing);
 SAT_STUB(SPR_2LookupTblNoToVram);
 SAT_STUB(SclProcess);
@@ -724,6 +734,6 @@ SAT_STUB(func_060BABE0);
 SAT_STUB(func_060BD638);
 SAT_STUB(func_060BD81C);
 SAT_STUB(func_060BDAD0);
-SAT_STUB(func_060BE72C);
+void func_060BE72C(void* ptr) { (void)ptr; SaturnMariaLogStub("func_060BE72C"); }
 SAT_STUB(func_060BF180);
 SAT_STUB(func_060BF3D0);

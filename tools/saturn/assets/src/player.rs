@@ -814,7 +814,9 @@ fn emit_pc_header(
         )));
     }
     let palette_values = manifest.palette.values()?;
-    if palette_values.len() < 16 {
+    let palette_bank = if palette_values.len() >= 32 { 1 } else { 0 };
+    let palette_start = palette_bank * PALETTE_BANK_SIZE;
+    if palette_values.len() < palette_start + PALETTE_BANK_SIZE {
         return Err(Error::Format(
             "Maria palette has fewer than sixteen colours".to_string(),
         ));
@@ -889,7 +891,7 @@ fn emit_pc_header(
                 frame.image_index
             )));
         }
-        let image_word = frame.image_index | 0x8000;
+        let image_word = (frame.image_index + 256) | 0x8000;
         out.push_str(&format!(
             "static short g_SatMariaFrame{index}[] = {{(short)0x{image_word:04X}, {}, {}, 0}};\n",
             frame.pivot_x, frame.pivot_y
@@ -909,8 +911,10 @@ fn emit_pc_header(
     out.push_str("};\n");
 
     out.push_str("\nstatic unsigned short g_SatMariaPalette[16] = {\n");
-    for word in palette_values.iter().take(16) {
-        out.push_str(&format!("    0x{word:04X},\n"));
+    for &word in &palette_values[palette_start..palette_start + PALETTE_BANK_SIZE] {
+        let color = word & 0x7FFF;
+        let out_word = if color == 0 { 0 } else { color | 0x8000 };
+        out.push_str(&format!("    0x{out_word:04X},\n"));
     }
     out.push_str("};\n");
     Ok(out)

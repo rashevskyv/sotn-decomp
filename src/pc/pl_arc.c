@@ -7,7 +7,7 @@
 
 static const int BaseAddr = 0x8013C000;
 #define PL_ARC_SPRITE_COUNT 256
-#define PL_SPRITE_TABLE_COUNT 512
+#define PL_SPRITE_TABLE_COUNT 768
 u8* g_PlOvlSpritesheet[PL_SPRITE_TABLE_COUNT];
 u8** g_PlOvlAluBatSpritesheet[1];
 static u8* g_batSpritesheetData[256];
