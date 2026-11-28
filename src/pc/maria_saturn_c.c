@@ -2442,25 +2442,32 @@ void func_060A955C(void) {
     }
 }
 
+void func_8015CC28(void);
+
 void func_060A9608(void) {
-    AnimationFrame* anim;
-    s32 velocityX;
+    s32 velocityX = FIX(1.59375);
+    AnimationFrame* anim = g_MariaAnim_060C2BB8;
+    Entity* entity;
+    s32 speed;
 
     RicSetStep(MARIA_PL_S_HIGHJUMP);
-    anim = g_MariaAnim_060C2BB8;
-    velocityX = FIX(1.5625);
     if (MariaCheckFacing()) {
+        velocityX = FIX(4.78125);
         anim = g_MariaAnim_060C2B04;
-        velocityX = FIX(4.75);
     }
-    MariaSetSpeedX(velocityX);
+    entity = g_CurrentEntity;
+    speed = velocityX;
+    if (entity->facingLeft == 1) {
+        speed = -speed;
+    }
+    entity->velocityX = speed;
     PLAYER.velocityY = FIX(-7.5);
     g_Player.high_jump_timer = 0;
     RicSetAnimation(anim);
-    func_060AA948();
+    func_8015CC28();
     RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_HIGH_JUMP, 0);
     PlaySfx(0x71D);
-    g_Player.timers[MARIA_PL_T_RUN] = 4;
+    g_Player.timers[MARIA_PL_T_12] = 4;
     if (g_Player.unk72) {
         PLAYER.velocityY = 0;
     }
@@ -2563,7 +2570,6 @@ void func_060A9E40(void) {
     g_Player.unk46 = 0;
     PlaySfx(0x616);
 }
-void func_8015CC28(void);
 
 // Start the blade dash and enable its afterimages.
 void func_060A9EC4(void) {
