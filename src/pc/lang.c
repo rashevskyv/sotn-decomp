@@ -207,6 +207,10 @@ static bool LoadText(void) {
         // no fixed cap: a cap of 64 dropped the last records of the 0.8.156
         // pack (the game-over letters and the Now Loading logo)
         art = calloc(n, sizeof(Art));
+        if (n && !art) {
+            fprintf(stderr, "[lang] uk: no memory for art.bin, no art\n");
+            n = 0;
+        }
         for (i = 0; i < n; i++) {
             u16 w = Rd16(p + 4), h = Rd16(p + 6);
             u8 nl = p[17];
@@ -814,16 +818,21 @@ void Lang_ActorName(const char* s, Primitive* prim) {
 // wide as its ink plus 1 px, a space 4 px. The text goes into a 4bpp strip of
 // PLATE_W x 11 halfwords at PLATE_X, PLATE_Y and one sprite shows it with the
 // stock plate CLUT (PAL_UNK_196: the cells use ink 6 of the 8x8 sheet). The
-// strip: rows 496..506 at x 768..831 (texture page 12). A VRAM survey of C46
-// (the first room of each stage of the castle list after a warp, Saturn rooms
-// included, and 23 of the 24 boss list fights; not DAI, not RBO1) found
-// x 768..895 empty in rows 480..511.
+// strip: rows 480..490 at x 768..831 (texture page 12, v 0xE0..0xEA). Page 12
+// rows 256..511 come from F_GAME/F_GAME2 (LoadStageTileset at y 256): their
+// texels at x 768..831 end at row 478, rows 479..511 are 0. The only other
+// writers there are the Cross / Hellfire crash lines (84B88.c D_800B0788,
+// ric pl_subweapon_cross.c, bo6): 15 bpp rows 504 and 508 at x 769..816,
+// sampled with tpage 0x11C at v 0xF8. No GFX_ENTRY, stage gfx bank or uk
+// art.bin rect reaches row 384 of this page; the 0x1C prims sample v <= 0x70.
+// Not free in the prologue: F_PROLO1 fills the page (the bridge), no plate there.
 #define PLATE_X 768
-#define PLATE_Y 496
+#define PLATE_Y 480
 #define PLATE_W 64 // halfwords: 256 texels
 #define PLATE_MAX 200 // px: the plate stays inside the 256 px frame
-_Static_assert(PLATE_X % 64 == 0 && (PLATE_Y & 255) + 11 <= 256,
-               "the plate strip in one texture page");
+_Static_assert(PLATE_X % 64 == 0 && PLATE_X + PLATE_W <= 832 &&
+                   PLATE_Y >= 479 && PLATE_Y + 11 <= 504,
+               "the plate strip in page 12, clear of F_GAME and the Cross rows");
 static s32 plate_w;
 
 // the width in px of the text, or -1 under en (the stock 8x8 plate stays)
