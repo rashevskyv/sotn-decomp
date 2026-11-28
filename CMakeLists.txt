@@ -59,6 +59,17 @@ foreach(source_file IN LISTS SOTN_TEXTURE_FILES)
     endif()
     list(APPEND SOTN_TEXTURE_USED "${source_file}")
 endforeach()
+# BO6 keeps its original portrait slots: the boss uploads sprite tiles over
+# the usual left portrait slot. Index the same HD art at BO6's VRAM addresses.
+function(sotn_bo6_portrait_alias input output)
+    set(alias "")
+    if(input MATCHES "^common/(portrait_(alucard|richter_lord|shaft))__(0|32)(_256_.*)$")
+        math(EXPR x "${CMAKE_MATCH_3} + 256")
+        set(alias "common/${CMAKE_MATCH_1}__${x}${CMAKE_MATCH_4}")
+    endif()
+    set(${output} "${alias}" PARENT_SCOPE)
+endfunction()
+
 set(SOTN_TEXTURES_C "")
 if(NOT NINTENDO_SWITCH)
     set(SOTN_TEXTURES_C "${CMAKE_BINARY_DIR}/sotn_textures.c")
@@ -81,6 +92,12 @@ if(NOT NINTENDO_SWITCH)
             "extern const unsigned char sotn_tex_${_tex_n}[], sotn_tex_${_tex_n}_e[];\n")
         string(APPEND _tex_tab_${_lang}
             "    {\"${_name}\", sotn_tex_${_tex_n}, sotn_tex_${_tex_n}_e},\n")
+        sotn_bo6_portrait_alias("${relative_file}" alias)
+        if(alias)
+            get_filename_component(alias_name "${alias}" NAME)
+            string(APPEND _tex_tab_${_lang}
+                "    {\"${alias_name}\", sotn_tex_${_tex_n}, sotn_tex_${_tex_n}_e},\n")
+        endif()
         math(EXPR _tex_n "${_tex_n} + 1")
     endforeach()
     list(REMOVE_DUPLICATES _tex_langs)
@@ -145,6 +162,11 @@ if(NINTENDO_SWITCH)
         file(MAKE_DIRECTORY "${_romfs_sub}")
         file(CREATE_LINK "${source_file}" "${SOTN_ROMFS_DIR}/${relative_file}"
             SYMBOLIC COPY_ON_ERROR)
+        sotn_bo6_portrait_alias("${relative_file}" alias)
+        if(alias)
+            file(CREATE_LINK "${source_file}" "${SOTN_ROMFS_DIR}/${alias}"
+                SYMBOLIC COPY_ON_ERROR)
+        endif()
     endforeach()
 endif()
 # Saturn Maria data is local only. Missing files simply keep her card locked.
@@ -2954,7 +2976,7 @@ endif()
 add_subdirectory(tools/psyz/psyz)
 
 # the port version: the NACP and the boot line of the log
-set(SOTN_VERSION "0.8.146")
+set(SOTN_VERSION "0.8.152")
 set_source_files_properties(src/pc/main.c PROPERTIES
     COMPILE_DEFINITIONS "SOTN_VERSION=\"${SOTN_VERSION}\"")
 
@@ -3147,6 +3169,7 @@ add_custom_command(
         "${SOTN_PYTHON3}" "${CMAKE_SOURCE_DIR}/tools/lang/sotn_lang.py" pack
         --c "${SOTN_GEN_DIR}/lang_pack_uk.c"
     DEPENDS tools/lang/sotn_lang.py tools/lang/serif_latin.py src/dra/7879C.c
+            assets/st/sel/us/credits.yaml
             ${SOTN_LANG_FILES}
     VERBATIM)
 target_sources(${PROJECT_NAME} PRIVATE "${SOTN_GEN_DIR}/castle_data.c"

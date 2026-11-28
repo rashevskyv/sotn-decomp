@@ -22,7 +22,11 @@ static u16 D_801BB0F8[0x30][0x30];
 
 u8 func_801B76F0(u8* msg) {
     // aliases g_Dialogue.prim[1]; TODO must split like src/st/st0/3101C_psx.c
+#ifdef VERSION_PC
+    const int PRIM = 2;
+#else
     const int PRIM = -LEN(g_Dialogue.prim);
+#endif
     Primitive* prim;
     s16 i;
     s16 temp_v0;
@@ -82,8 +86,10 @@ void func_801B786C(s16 nextCharY) {
 }
 
 u16* func_801B78BC(char ch) {
+#ifdef VERSION_PC
+    return Lang_CreditsGlyph((u8)ch);
+#else
     u16 jCh;
-#ifndef PLATFORM_PSYZ
 
     if (ch >= 'a') {
         jCh = ('ａ' - 'a') + ch;
@@ -115,11 +121,8 @@ u16* func_801B78BC(char ch) {
             ++jCh;
         }
     }
-#else
-    jCh = 'A';
-#endif
-
     return g_api.func_80106A28(jCh, 0);
+#endif
 }
 
 s32 EntityCutsceneCredits(Entity* entity) {
@@ -135,9 +138,15 @@ s32 EntityCutsceneCredits(Entity* entity) {
 
     switch (entity->step) {
     case 0:
+#ifdef VERSION_PC
+        if (func_801B76F0(Lang_CreditsScript(cutscene_credits))) {
+            entity->flags |= FLAG_HAS_PRIMS;
+            entity->primIndex = g_Dialogue.primIndex[2];
+#else
         if (func_801B76F0(cutscene_credits)) {
             entity->flags |= FLAG_HAS_PRIMS;
             entity->primIndex = (s32)g_Dialogue.prim[1];
+#endif
             entity->step++;
             func_801B786C(0);
             glyphIndex = 0;

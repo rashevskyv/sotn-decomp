@@ -268,6 +268,7 @@ void EntityCutscene(Entity* self) {
     RECT rect;
     u_long ptr;
 
+    CS_TRY_SKIP(self, g_SkipCutscene);
     if (g_IsCutsceneDone && !g_SkipCutscene &&
         ((g_Settings.D_8003CB04 & 1) || g_GameClearFlag) &&
         (g_pads[0].tapped == PAD_START)) {
@@ -312,6 +313,7 @@ void EntityCutscene(Entity* self) {
         }
         break;
     case DIALOGUE_RUN:
+        CS_REVEAL_LOOP
         nextByte = 0;
         // this is a huge While-loop! Don't miss it!
         while (true) {
@@ -374,6 +376,7 @@ void EntityCutscene(Entity* self) {
                     continue;
                 case CSOP_SET_WAIT:
                     g_Dialogue.nextCharTimer = CS_WAIT_TIMER();
+                    CS_REVEAL_MORE();
                     if (g_SkipCutscene) {
                         continue;
                     }
@@ -674,6 +677,7 @@ void EntityCutscene(Entity* self) {
         } // This closes the big while loop for psx
         if (nextByte == ' ') {
             g_Dialogue.nextCharX += 2;
+            CS_REVEAL_MORE();
             return;
         }
 #endif
@@ -771,6 +775,7 @@ void EntityCutscene(Entity* self) {
         LANG_DIALOGUE_GLYPH(&rect, g_Dialogue.nextCharX, vCoord);
         g_Dialogue.nextCharX += 2;
 #endif
+        CS_REVEAL_MORE();
         break;
     case DIALOGUE_LOAD_PORTRAIT:
 #if TARGET == TARGET_PSP

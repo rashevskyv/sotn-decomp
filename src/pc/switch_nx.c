@@ -9,6 +9,35 @@
 #include <string.h>
 #include <unistd.h>
 
+static AppletHookCookie audioResumeHook;
+static bool audioResumePending;
+
+static void SwitchNx_OnAppletEvent(AppletHookType type, void* param) {
+    (void)param;
+    if (type == AppletHookType_OnResume) {
+        audioResumePending = true;
+    }
+}
+
+void SwitchNx_InitAudioResume(void) {
+    Result rc = appletSetRestartMessageEnabled(true);
+    if (R_FAILED(rc)) {
+        fprintf(stderr, "[audio] could not enable Switch resume events: 0x%x\n",
+                rc);
+        return;
+    }
+    appletHook(&audioResumeHook, SwitchNx_OnAppletEvent, NULL);
+}
+
+bool SwitchNx_TakeAudioResume(void) {
+    if (!audioResumePending ||
+        appletGetFocusState() != AppletFocusState_InFocus) {
+        return false;
+    }
+    audioResumePending = false;
+    return true;
+}
+
 // The touch screen, read directly: the SDL-switch touch events are not used.
 // Fills up to max contacts in 1280x720 screen pixels, returns the count.
 int SwitchNx_Touches(float* x, float* y, int max) {

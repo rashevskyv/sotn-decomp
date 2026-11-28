@@ -2,6 +2,10 @@
 #include "dra.h"
 #include "dra_bss.h"
 
+#ifdef PLATFORM_PSYZ
+s32 Wide_DreWallX(s32 stock, bool right);
+#endif
+
 // Bat sensors are also use by the Mist form
 // Crouch sensors are also used by the Wolf form
 // Default sensors are a copy of Alucard sensors to reset modified sensors
@@ -514,10 +518,15 @@ void CheckWallRight(void) {
     s16* xPosPtr = &PLAYER.posX.i.hi;
     s32* vram_ptr = &g_Player.vram_flag;
 
+#ifdef PLATFORM_PSYZ
+    const s32 limit = Wide_DreWallX(0xF8, true);
+#else
+    const s32 limit = 0xF8;
+#endif
     if (((g_StageId == STAGE_BO6) || (g_StageId == STAGE_RBO6) ||
          (g_StageId == STAGE_DRE)) &&
-        (*xPosPtr >= 0xF8)) {
-        *xPosPtr = 0xF8;
+        (*xPosPtr >= limit)) {
+        *xPosPtr = limit;
         *vram_ptr |= 4;
         return;
     }
@@ -594,10 +603,15 @@ void CheckWallLeft(void) {
     s16* xPosPtr = &PLAYER.posX.i.hi;
     s32* vram_ptr = &g_Player.vram_flag;
 
+#ifdef PLATFORM_PSYZ
+    const s32 limit = Wide_DreWallX(8, false);
+#else
+    const s32 limit = 8;
+#endif
     if (((g_StageId == STAGE_BO6) || (g_StageId == STAGE_RBO6) ||
          (g_StageId == STAGE_DRE)) &&
-        (*xPosPtr <= 8)) {
-        *xPosPtr = 8;
+        (*xPosPtr <= limit)) {
+        *xPosPtr = limit;
         *vram_ptr |= 8;
         return;
     }

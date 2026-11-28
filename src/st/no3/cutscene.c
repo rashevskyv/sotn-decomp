@@ -220,6 +220,7 @@ void EntityCutscene(Entity* self) {
     DisableAutoPowerOff();
 #endif
 
+    CS_TRY_SKIP(self, g_SkipCutscene);
     if (self->step) {
         if (g_IsCutsceneDone && !g_SkipCutscene &&
             ((g_GameClearFlag) || (g_Settings.D_8003CB04 & 4))) {
@@ -271,6 +272,7 @@ void EntityCutscene(Entity* self) {
         }
         break;
     case 1:
+        CS_REVEAL_LOOP
         nextChar = 0;
         // this is a huge While-loop! Don't miss it!
         while (1) {
@@ -355,6 +357,7 @@ void EntityCutscene(Entity* self) {
                     continue;
                 case CSOP_SET_WAIT:
                     g_Dialogue.nextCharTimer = CS_WAIT_TIMER();
+                    CS_REVEAL_MORE();
                     if (g_SkipCutscene) {
                         continue;
                     }
@@ -696,6 +699,7 @@ void EntityCutscene(Entity* self) {
 #elif VERSION == VER_US
         if (nextChar == ' ') {
             g_Dialogue.nextCharX += 2;
+            CS_REVEAL_MORE();
             return;
         }
 #endif
@@ -794,6 +798,7 @@ void EntityCutscene(Entity* self) {
         LANG_DIALOGUE_GLYPH(&rect, g_Dialogue.nextCharX, vCoord);
         g_Dialogue.nextCharX += 2;
 #endif
+        CS_REVEAL_MORE();
         break;
     case 2:
 #if VERSION == VER_US

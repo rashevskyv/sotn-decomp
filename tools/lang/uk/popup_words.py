@@ -422,6 +422,9 @@ def selftest():
         assert max(len(render(t, gl)[0]), STOCK_RECT.get(p, 0)) == rect[p][2] - rect[p][0] and (rect[p][2] - rect[p][0]) % 2 == 0
     # 3. the strip is zero in both files; only English rects and the strip change
     d2p = page(d2)
+    # Hit flashes on page 0x1A crop these blank rows to avoid the popup strip.
+    for stock in (pg, d2p):
+        assert not any(t for row in stock[STRIP_V:0x80] for t in row[0x80:0xE0])
     allowed = [[False] * 256 for _ in range(256)]
     for l, t, r, b, _c, _m in en:
         for y in range(t, b):

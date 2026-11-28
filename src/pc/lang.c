@@ -498,10 +498,11 @@ void Lang_DialogueGlyph(RECT* rect, s32 x, s32 y) {
     if (g_Lang) {
         cell = dfont[b];
     } else {
-        cell = b > 0x20 && b < 0x80 && b - 0x20 != MENU_CELL_LT &&
-                       b - 0x20 != MENU_CELL_GT
-                   ? mfont[b - 0x20]
-                   : NULL;
+        cell = NULL;
+    }
+    if (!cell && b > 0x20 && b < 0x80 && b - 0x20 != MENU_CELL_LT &&
+        b - 0x20 != MENU_CELL_GT) {
+        cell = mfont[b - 0x20];
     }
     if (!cell) {
         MoveImage(rect, x, y + 3);
@@ -871,6 +872,42 @@ u8* Lang_SerifGlyph(int sj) {
     }
     // a blank non-space cell would not end the left-shift loop of the callers
     return ink || !c ? glyph : NULL;
+}
+
+u8* Lang_CreditsScript(u8* stock) {
+    u32 size;
+    const u8* text = g_Lang ? Lang_File("credits.bin", &size) : NULL;
+    return text ? (u8*)text : stock;
+}
+
+u16* Lang_CreditsGlyph(u8 ch) {
+    static const struct {
+        u8 ascii;
+        u16 sjis;
+    } marks[] = {
+        {',', 0x8143}, {'.', 0x8144}, {'/', 0x815E}, {'-', 0x817C},
+        {'(', 0x8169}, {')', 0x816A}, {'\'', 0x8166}, {'&', 0x8195},
+        {'"', 0x8168}, {':', 0x8146},
+    };
+    u16 sjis = 0x819A;
+    if (ch == ' ') {
+        return NULL;
+    }
+    if (ch >= 'A' && ch <= 'Z') {
+        sjis = 0x8260 + ch - 'A';
+    } else if (ch >= 'a' && ch <= 'z') {
+        sjis = 0x8281 + ch - 'a';
+    } else if (ch >= '0' && ch <= '9') {
+        sjis = 0x824F + ch - '0';
+    } else {
+        for (int i = 0; i < LEN(marks); i++) {
+            if (ch == marks[i].ascii) {
+                sjis = marks[i].sjis;
+                break;
+            }
+        }
+    }
+    return g_api.func_80106A28(sjis, 0);
 }
 
 // uk: a word of the port's own screens (tools/lang/uk/ua_port.json) as menu

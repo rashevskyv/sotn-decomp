@@ -63,6 +63,7 @@ void EntityCutscene(Entity* self) {
     s32 nextChar2;
     u_long ptr;
 
+    CS_TRY_SKIP(self, g_SkipCutscene);
     if (self->step) {
         if ((D_us_8019AF2C != 0) && !g_SkipCutscene &&
             ((g_Settings.D_8003CB04 & 0x80) || g_GameClearFlag) &&
@@ -102,6 +103,7 @@ void EntityCutscene(Entity* self) {
         break;
 
     case 1:
+        CS_REVEAL_LOOP
         // this is a huge While-loop! Don't miss it!
         while (1) {
             CS_FF();
@@ -150,6 +152,7 @@ void EntityCutscene(Entity* self) {
 
             case 3:
                 g_Dialogue.nextCharTimer = CS_WAIT_TIMER();
+                CS_REVEAL_MORE();
                 if (g_SkipCutscene) {
                     continue;
                 }
@@ -399,6 +402,7 @@ void EntityCutscene(Entity* self) {
 
         if (nextChar == ' ') {
             g_Dialogue.nextCharX += 2;
+            CS_REVEAL_MORE();
             return;
         }
 
@@ -422,6 +426,7 @@ void EntityCutscene(Entity* self) {
         MoveImage(rect, x, y);
 #endif
         g_Dialogue.nextCharX += 2;
+        CS_REVEAL_MORE();
         break;
 
     case 2:

@@ -34,6 +34,7 @@ static const char* ini_path; // NULL: settings are not saved (PC)
 char g_IniSpawn[48];
 static PsyzSize last_disp;
 static int last_fbw, last_fbh, last_rows, last_fill, last_relic;
+static bool last_ending;
 extern int g_RelicPage; // 1 while the relic page is up (src/dra/menu.c)
 
 int Wide_GetScale(void) { return cfg_scale; }
@@ -415,9 +416,8 @@ void Wide_SaveIni(void) {
     fprintf(f, "skip_cd_rooms = %d\nshow_loading_text = %d\n", g_SkipCdRooms,
             g_ShowLoadingText);
     fprintf(f, "quick_item = %d\n", g_QuickEnabled);
-    fputs("; dialogue_skip: 1 = Start skips dialogues: the first press types the\n"
-          "; rest of the box, the next one goes to the next box (and stops its\n"
-          "; voice line). Start does not pause while a dialogue shows.\n"
+    fputs("; dialogue_skip: 1 = Start skips the dialogue. Cross (Switch B)\n"
+          "; reveals the current box, then advances it on the next press.\n"
           "; prologue_fast_forward: 1 = hold Cross (B on the Switch) to run the\n"
           "; prologue text scroll 4 times faster.\n"
           "; menu_fill_screen: 1 = the pause, status and equip menus fill a wide\n"
@@ -555,6 +555,56 @@ void Wide_LoadIni(const char* path) {
 // as on a stage. zoom 0: a stage, or no wide view.
 static int canvas[4], canvas_zoom;
 
+// The PS1 stage clip of func_800E34DC: rows 20..226.
+#define CLIP_TOP 0x14
+#define CLIP_BOTTOM (0x14 + 0xCF)
+
+static bool Wide_HasStageSides(void) {
+    return cfg_scale && g_WideX > 0 && last_disp.w * 3 > last_disp.h * 4;
+}
+
+void Wide_StageFade(POLY_G4* quad, const Primitive* prim) {
+    // Use the source rectangle so camera shake does not change which
+    // screen effects reach the edges. Some full-screen quads end at row 224.
+    if (!Wide_HasStageSides() || canvas_zoom ||
+        prim->x0 != prim->x2 || prim->x1 != prim->x3 ||
+        prim->y0 != prim->y1 || prim->y2 != prim->y3 ||
+        prim->y0 > CLIP_TOP || prim->y2 < 224) {
+        return;
+    }
+
+    if (prim->x0 <= 0 && prim->x1 >= DISP_STAGE_W - 1) {
+        PsyzRect area = Psyz_VideoGetDrawArea();
+        quad->x0 = quad->x2 = -g_WideX;
+        quad->x1 = quad->x3 = DISP_STAGE_W + g_WideX;
+        quad->y0 = quad->y1 = area.sy;
+        quad->y2 = quad->y3 = area.ey;
+    } else if (prim->drawMode == (DRAW_TPAGE2 | DRAW_TPAGE | DRAW_TRANSP) &&
+               prim->x0 > 0 && prim->x0 < DISP_STAGE_W &&
+               prim->r1 > prim->r0 && prim->r3 > prim->r2) {
+        // An additive gradient with its bright end at the frame edge.
+        if (prim->x1 == 0) {
+            quad->x1 = quad->x3 = -g_WideX;
+        } else if (prim->x1 == DISP_STAGE_W) {
+            quad->x1 = quad->x3 = DISP_STAGE_W + g_WideX;
+        }
+    }
+}
+
+s32 Wide_DreWallX(s32 stock, bool right) {
+    if (g_StageId != STAGE_DRE || !Wide_HasStageSides() ||
+        g_CutsceneHasControl || g_unkGraphicsStruct.pauseEnemies) {
+        return stock;
+    }
+
+    // Keep the original 8-pixel inset at the edge of the canvas or room.
+    s32 scroll = g_Tilemap.scrollX.i.hi;
+    if (right) {
+        return MIN(stock + g_WideX, g_Tilemap.width - scroll - 8);
+    }
+    return MAX(stock - g_WideX, g_Tilemap.x - scroll + 8);
+}
+
 void Wide_Tile(TILE* tile) {
     int x = tile->x0, y = tile->y0, w = tile->w, h = tile->h;
     if (canvas_zoom) {
@@ -646,10 +696,6 @@ static PsyzSize StageRect(PsyzSize d) {
     return d;
 }
 
-// The PS1 stage clip of func_800E34DC: rows 20..226.
-#define CLIP_TOP 0x14
-#define CLIP_BOTTOM (0x14 + 0xCF)
-
 static void ScaleRange(PsyzSize req, int* lo, int* hi) {
     Wide_ScaleRange(req.w, req.h, CLIP_BOTTOM - CLIP_TOP, lo, hi);
 }
@@ -668,7 +714,7 @@ static void ClearRows(int y0, int y1) {
 // The black bars of a stage frame: on a stage start (func_800E34DC), as the
 // screen before may have drawn there, and on a new canvas.
 void Wide_ClearBars(void) {
-    if (g_WideX) {
+    if (g_WideX || (cfg_scale && g_GameState == Game_Ending)) {
         ClearRows(0, CLIP_TOP);
         ClearRows(CLIP_BOTTOM, DISP_STAGE_H);
     }
@@ -719,10 +765,31 @@ int Wide_Canvas(int* x0, int* y0, int* x1, int* y1) {
     return cfg_scale ? canvas_zoom : 0;
 }
 
+// The ending keeps the 256x240 stage buffer, but its picture is 207 rows.
+#define ENDING_WIDTH ((CLIP_BOTTOM - CLIP_TOP) * 4 / 3)
+
+static bool Wide_IsEndingFrame(int w, int h) {
+    return g_GameState == Game_Ending && w == DISP_STAGE_W && h == DISP_STAGE_H;
+}
+
+void Wide_PutDispEnv(DISPENV* env) {
+    if (!cfg_scale || !Wide_IsEndingFrame(env->disp.w, env->disp.h)) {
+        PutDispEnv(env);
+        return;
+    }
+
+    // psyz's DISPLAY mode shows 240 * screen.w / 192 columns, rounded.
+    // Use a local env so the normal sync range returns on leaving the ending.
+    DISPENV ending = *env;
+    ending.screen.w = (ENDING_WIDTH * 192 + DISP_STAGE_H / 2) / DISP_STAGE_H;
+    PutDispEnv(&ending);
+}
+
 // Called on every vsync. Follows dock changes and display mode changes.
 void Wide_OnFrame(void) {
     PsyzSize d, req;
     int fbw, fbh, k, s, lo, hi, rows, keep, mfill, prologue = 0;
+    bool ending;
     RECT* clip = &g_GpuBuffers[0].draw.clip;
 
     if (!cfg_scale) {
@@ -735,6 +802,7 @@ void Wide_OnFrame(void) {
         fbw = DISP_STAGE_W;
         fbh = DISP_STAGE_H;
     }
+    ending = Wide_IsEndingFrame(fbw, fbh);
     // a stage frame: the clip of Wide_BandClip (the art rows of the room) or
     // the PS1 clip. Only the rows 20..226 must fit, so docked shows the stage
     // at scale 5 (384x216): the canvas shows the rows 16..231 and cuts the
@@ -757,9 +825,13 @@ void Wide_OnFrame(void) {
     if (d.w <= 0 || d.h <= 0 ||
         (d.w == last_disp.w && d.h == last_disp.h && fbw == last_fbw &&
          fbh == last_fbh && rows == last_rows && g_MenuFill == last_fill &&
-         g_RelicPage == last_relic)) {
+         g_RelicPage == last_relic && ending == last_ending)) {
+        if (ending) {
+            Wide_ClearBars();
+        }
         return;
     }
+    last_ending = ending;
     last_relic = g_RelicPage;
     last_disp = d;
     last_fbw = fbw;
@@ -787,7 +859,12 @@ void Wide_OnFrame(void) {
     Psyz_VideoSetKeepRows((keep || mfill) ? CLIP_TOP : 0,
                           (keep || mfill) ? CLIP_BOTTOM : 0);
 
-    if (fbw == DISP_STAGE_W && fbh == DISP_STAGE_H) {
+    if (ending) {
+        // Present the picture in 4:3 and keep the original black rows.
+        s = MAX(MIN(d.w / ENDING_WIDTH, d.h / DISP_STAGE_H), 1);
+        req = (PsyzSize){ENDING_WIDTH * s, DISP_STAGE_H * s};
+        g_WideX = 0;
+    } else if (fbw == DISP_STAGE_W && fbh == DISP_STAGE_H) {
         s = k;
     } else {
         // title, menus, movies: the PS1 frame at the largest integer scale
@@ -838,7 +915,8 @@ void Wide_OnFrame(void) {
         canvas[3] = fbh + my;
         canvas_zoom = MAX((k + s / 2) / s, 1);
     }
-    Psyz_VideoSetAspectMode(prologue ? PSYZ_ASPECT_DISPLAY : PSYZ_ASPECT_SQUARE);
+    Psyz_VideoSetAspectMode(
+        prologue || ending ? PSYZ_ASPECT_DISPLAY : PSYZ_ASPECT_SQUARE);
     // 512 columns in a 4:3 picture: nearest repeats every 8th column, so
     // the prologue text is smoothed (sharp bilinear); the rest stays nearest
     Psyz_VideoSetLinearPresent(prologue);

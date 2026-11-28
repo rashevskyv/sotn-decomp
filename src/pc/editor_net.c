@@ -547,14 +547,27 @@ static void Handle(int fd) {
         bool LoadWeaponPrg(s32 equipIndex);
         void InitWeapon(s32 itemSlot);
         void CheckWeaponCombo(void);
+        void make_all(void);
+        extern Equipment g_EquipDefs[];
         int hand = Arg(query, "hand", 0), item = Arg(query, "item", -1);
         code = 400;
         if ((hand == 0 || hand == 1) && item >= 0 &&
             item < LEN(g_Status.equipHandCount) && g_GameState == Game_Play) {
+            // the menu's two-hand rule (src/dra/menu.c): a two-handed item
+            // takes both hands, and taking it off empties the other hand
+            if (g_EquipDefs[g_Status.equipment[hand]].itemCategory ==
+                ITEM_TWOHAND) {
+                g_Status.equipment[1 - hand] = 0;
+            }
+            if (g_EquipDefs[item].itemCategory == ITEM_TWOHAND) {
+                g_Status.equipment[1 - hand] = item;
+            }
             g_Status.equipment[hand] = item;
-            code = LoadWeaponPrg(hand) ? 200 : 409;
-            InitWeapon(hand);
+            code = LoadWeaponPrg(0) && LoadWeaponPrg(1) ? 200 : 409;
+            InitWeapon(0);
+            InitWeapon(1);
             CheckWeaponCombo(); // shield rod + shield, two Heaven Swords
+            make_all();         // the menu close: attack and defense
             fprintf(stderr, "[cheat] editor: equip hand %d item %d\n", hand,
                     item);
         }
