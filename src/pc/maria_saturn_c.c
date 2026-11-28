@@ -2278,19 +2278,12 @@ void func_8015CC28(void);
 
 void func_060A9064(void) {
     Entity* player = &PLAYER;
-    u16* stepPtr;
 
     if (player->poseTimer < 0) {
-        stepPtr = &player->step;
-        if (*stepPtr == 53) {
+        if (player->step == 53) {
             PlaySfx(0x727);
         }
-        switch (*stepPtr) {
-        case 49 ... 53:
-            PlaySfx(0xF0000002);
-            break;
-        }
-        RicSetStand(0);
+        MariaSetStand(0);
     } else {
         RicSetInvincibilityFrames(1, 50);
         func_8015CC28();
@@ -2473,8 +2466,6 @@ void func_060A955C(void) {
         PLAYER.velocityY = 0;
     }
 }
-
-void func_8015CC28(void);
 
 void func_060A9608(void) {
     s32 velocityX = FIX(1.59375);
