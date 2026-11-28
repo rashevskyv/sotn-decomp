@@ -230,11 +230,6 @@ void Cheat_OnFrame(void) {
                         Cheat_ApplyCharacter() ?: "ok");
             }
         }
-#ifdef USE_SATURN_MARIA
-        if (g_PlayableCharacter == PLAYER_MARIA_SATURN) {
-            SatMariaUpdate();
-        }
-#endif
         e = getenv("SOTN_TEST_EXP");
         if (e && !expDone && ++expWait == 300) {
             expDone = 1;
