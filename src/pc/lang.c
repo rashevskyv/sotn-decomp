@@ -807,6 +807,99 @@ void Lang_ActorName(const char* s, Primitive* prim) {
     prim->v1 = 12;
 }
 
+// The bottom-corner plate under uk (src/st/popup.h: enemy names on the right,
+// picked-up items and gold on the left): the text (8x8 cell codes, FF 00 end)
+// in the serif cells of the dialogue design (mfont.bin; a cell with no record
+// takes its 8x8 sheet cell 3 rows down, as Lang_ActorName), each letter as
+// wide as its ink plus 1 px, a space 4 px. The text goes into a 4bpp strip of
+// PLATE_W x 11 halfwords at PLATE_X, PLATE_Y and one sprite shows it with the
+// stock plate CLUT (PAL_UNK_196: the cells use ink 6 of the 8x8 sheet). The
+// strip: rows 496..506 at x 768..831 (texture page 12). A VRAM survey of C46
+// (the first room of each stage of the castle list after a warp, Saturn rooms
+// included, and 23 of the 24 boss list fights; not DAI, not RBO1) found
+// x 768..895 empty in rows 480..511.
+#define PLATE_X 768
+#define PLATE_Y 496
+#define PLATE_W 64 // halfwords: 256 texels
+#define PLATE_MAX 200 // px: the plate stays inside the 256 px frame
+_Static_assert(PLATE_X % 64 == 0 && (PLATE_Y & 255) + 11 <= 256,
+               "the plate strip in one texture page");
+static s32 plate_w;
+
+// the width in px of the text, or -1 under en (the stock 8x8 plate stays)
+s32 Lang_PlateText(const u8* s) {
+    static u8 tx[11][PLATE_W * 4];
+    static u16 strip[PLATE_W * 11];
+    RECT r = {PLATE_X, PLATE_Y, PLATE_W, 11};
+    u8 cell[44];
+    int x = 0, y, i, l, rt;
+    u8 ch;
+    if (!g_Lang) {
+        return -1;
+    }
+    memset(tx, 0, sizeof(tx));
+    for (;;) {
+        ch = *s++;
+        if (ch == DIAG_EOL && (ch = *s++) == DIAG_EOS) {
+            break;
+        }
+        if (ch == CH(' ')) {
+            x += FONT_SPACE;
+            continue;
+        }
+        if (mfont[ch]) {
+            memcpy(cell, mfont[ch], 44);
+        } else {
+            RECT k = {896 + (ch & 15) * 2, 256 + (ch >> 4) * 8, 2, 8};
+            memset(cell, 0, 12);
+            StoreImage(&k, (u_long*)(cell + 12));
+            DrawSync(0);
+        }
+        for (l = 8, rt = -1, y = 0; y < 11; y++) {
+            for (i = 0; i < 8; i++) {
+                if (cell[y * 4 + i / 2] >> (i & 1) * 4 & 15) {
+                    l = MIN(l, i);
+                    rt = MAX(rt, i);
+                }
+            }
+        }
+        if (rt < 0) { // a blank cell
+            x += FONT_SPACE;
+            continue;
+        }
+        if (x + rt - l + 1 > PLATE_MAX) {
+            break;
+        }
+        for (y = 0; y < 11; y++) {
+            for (i = l; i <= rt; i++) {
+                tx[y][x + i - l] = cell[y * 4 + i / 2] >> (i & 1) * 4 & 15;
+            }
+        }
+        x += rt - l + 2;
+    }
+    for (y = 0; y < 11; y++) {
+        for (i = 0; i < PLATE_W; i++) {
+            u8* t = &tx[y][i * 4];
+            strip[y * PLATE_W + i] = t[0] | t[1] << 4 | t[2] << 8 | t[3] << 12;
+        }
+    }
+    LoadImage(&r, (u_long*)strip);
+    DrawSync(0);
+    plate_w = x ? x - 1 : 0;
+    return plate_w;
+}
+
+// the sprite of the last Lang_PlateText: type, tpage, clut, u0, v0, u1, v1
+void Lang_PlateSprite(Primitive* prim) {
+    prim->type = PRIM_SPRT;
+    prim->tpage = (PLATE_Y & 0x100) >> 4 | PLATE_X >> 6; // 4bpp
+    prim->clut = PAL_UNK_196;
+    prim->u0 = (PLATE_X & 63) * 4;
+    prim->v0 = PLATE_Y & 255;
+    prim->u1 = plate_w;
+    prim->v1 = 11;
+}
+
 // the Shift-JIS marks with an ASCII cell (― ‐ ‘ ’ “ ” × as the nearest)
 static const u16 jis_marks[][2] = {
     {0x8140, ' '}, {0x8143, ','}, {0x8144, '.'},  {0x8146, ':'},
