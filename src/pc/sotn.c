@@ -147,8 +147,11 @@ static void GameLoopCallback(void) {
 struct InitGameParams g_GameParams;
 bool InitGame(struct InitGameParams* params) {
     g_GameParams = *params;
-    Replay_Init(params);
-    SpawnPoint_Init(params);
+    if (!Replay_Init(params)) {
+        return false;
+    }
+    SpawnPoint_Init(&g_GameParams);
+    Psyz_VideoSetInternalResolution(g_GameParams.scale);
     Psyz_SetVSyncCb(GameLoopCallback);
     if (params->diskPath) {
         if (Psyz_CdSetDiskPath(params->diskPath) < 0) {
