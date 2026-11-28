@@ -613,7 +613,38 @@ s32 func_060A9474(void) {
     g_Entities->velocityY = FIX(-4);
 }
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A955C, func_060A955C);
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A9608, func_060A9608);
+extern AnimationFrame g_MariaAnim_060C2B04[];
+extern AnimationFrame g_MariaAnim_060C2BB8[];
+
+void func_060A9608(void) {
+    s32 velocityX = FIX(1.59375);
+    // Keep the animation pointer in r10 for the Saturn compiler.
+    register AnimationFrame* anim asm("r10") = g_MariaAnim_060C2BB8;
+    Entity* entity;
+    s32 speed;
+
+    RicSetStep(MARIA_PL_S_HIGHJUMP);
+    if (MariaCheckFacing()) {
+        velocityX = FIX(4.78125);
+        anim = g_MariaAnim_060C2B04;
+    }
+    entity = g_CurrentEntity;
+    speed = velocityX;
+    if (entity->facingLeft == 1) {
+        speed = -speed;
+    }
+    entity->velocityX = speed;
+    PLAYER.velocityY = FIX(-7.5);
+    g_Player.high_jump_timer = 0;
+    RicSetAnimation(anim);
+    func_060AA948();
+    RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_HIGH_JUMP, 0);
+    PlaySfx(0x71D);
+    g_Player.timers[MARIA_PL_T_12] = 4;
+    if (g_Player.unk72) {
+        PLAYER.velocityY = 0;
+    }
+}
 
 // func_060A96D4
 s32 MariaCheckSubwpnChainLimit(s16 subwpnId, s16 limit) {
