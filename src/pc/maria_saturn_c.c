@@ -2283,6 +2283,9 @@ void func_060A9064(void) {
         if (player->step == 53) {
             PlaySfx(0x727);
         }
+        if (SaturnMariaStepDucksMusic(player->step)) {
+            PlaySfx(SET_MARIA_MUSIC_RESTORE);
+        }
         MariaSetStand(0);
     } else {
         RicSetInvincibilityFrames(1, 50);
@@ -2653,8 +2656,8 @@ void func_060A9F84(u32 spell) {
     func_8015FA5C(spell + 5);
     g_CurrentEntity->velocityY = 0;
     g_CurrentEntity->velocityX = 0;
-    if (PLAYER.step >= 0x31 && PLAYER.step <= 0x35) {
-        PlaySfx(0xF0000001);
+    if (SaturnMariaStepDucksMusic(PLAYER.step)) {
+        PlaySfx(SET_MARIA_MUSIC_DUCK);
     }
     if (spells[spell].sfx != 0) {
         PlaySfx(spells[spell].sfx);

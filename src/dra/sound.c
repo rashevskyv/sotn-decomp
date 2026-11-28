@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "dra.h"
 #include "dra_bss.h"
+#ifdef USE_SATURN_MARIA
+#include "../pc/saturn_maria_pc.h"
+#endif
 #ifdef PLATFORM_PSYZ
 #include <stdio.h> // [xa] log lines: XA music start and loop seek
 #endif
@@ -315,6 +318,10 @@ void SetCdVolume(s8 s_num, s16 arg1, s16 arg2) {
     s16 voll = g_CdVolumeTable[arg1];
     s16 volr = g_CdVolumeTable[arg2];
 
+#ifdef USE_SATURN_MARIA
+    voll = Music_ScaleMariaVolume(voll);
+    volr = Music_ScaleMariaVolume(volr);
+#endif
     SsSetSerialVol(s_num, voll, volr);
 }
 
@@ -1514,6 +1521,16 @@ void ExecSoundCommands(void) {
             AddCdSoundCommand(CD_SOUND_COMMAND_FADE_OUT_2);
             break;
 
+#ifdef USE_SATURN_MARIA
+        case SET_MARIA_MUSIC_DUCK:
+            Music_SetMariaDucking(true);
+            break;
+
+        case SET_MARIA_MUSIC_RESTORE:
+            Music_SetMariaDucking(false);
+            break;
+#endif
+
         case SET_PAUSE_SFX_SCRIPTS:
             PauseSfxScripts();
             break;
@@ -2098,6 +2115,10 @@ void func_801361F8(void) {
         SpuSetKey(SPU_OFF, g_KeyOffChannels);
         g_KeyOffChannels = 0;
         func_80131FCC();
+
+#ifdef USE_SATURN_MARIA
+        Music_UpdateMariaVolume();
+#endif
 
         if (g_MuteCd) {
             SetCdVolume(0, 0, 0);

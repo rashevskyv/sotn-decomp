@@ -19,6 +19,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef USE_SATURN_MARIA
+#include "saturn_maria_pc.h"
+#endif
 
 // dr_libs by David Reid, public domain or MIT-0 (see README, Credits)
 #define DR_MP3_IMPLEMENTATION
@@ -28,6 +31,30 @@
 #include "dr_flac.h"
 
 extern int g_MusicFiles; // wide.c, sotn.ini music_files
+
+#ifdef USE_SATURN_MARIA
+static bool s_MariaDucking;
+static s16 s_MariaVolumePercent = 100;
+
+void Music_SetMariaDucking(bool enabled) { s_MariaDucking = enabled; }
+
+void Music_UpdateMariaVolume(void) {
+    // Also restore the music if a spell ends by changing player or state.
+    if (g_PlayableCharacter != PLAYER_MARIA_SATURN ||
+        !SaturnMariaStepDucksMusic(PLAYER.step)) {
+        s_MariaDucking = false;
+    }
+
+    s16 target = s_MariaDucking ? 40 : 100;
+    if (s_MariaVolumePercent != target) {
+        s_MariaVolumePercent += s_MariaDucking ? -2 : 2;
+    }
+}
+
+s16 Music_ScaleMariaVolume(s16 volume) {
+    return volume * s_MariaVolumePercent / 100;
+}
+#endif
 
 #define RATE 44100
 #define XFADE (RATE * 40 / 1000)

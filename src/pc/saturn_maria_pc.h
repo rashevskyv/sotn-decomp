@@ -70,6 +70,20 @@ void SatMariaUpdate(void);
 void SatMariaHitTest(int damage, int deadly);
 void SaturnMariaLogStub(const char* name);
 
+#ifdef USE_SATURN_MARIA
+// These commands go through the PC port's 16-bit sound queue.
+#define SET_MARIA_MUSIC_DUCK 0x7F00
+#define SET_MARIA_MUSIC_RESTORE 0x7F01
+
+static inline bool SaturnMariaStepDucksMusic(u16 step) {
+    return step >= 49 && step <= 53;
+}
+
+void Music_SetMariaDucking(bool enabled);
+void Music_UpdateMariaVolume(void);
+s16 Music_ScaleMariaVolume(s16 volume);
+#endif
+
 /* PRG data stays big-endian. Pointer slots hold a 32-bit offset from
  * SAT_MARIA_BASE after load. Never store a host pointer in a PRG slot. */
 u16 SaturnMariaReadU16(const void* p);
