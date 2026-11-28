@@ -620,6 +620,13 @@ void HitDetection(void) {
             prim->u1 = prim->u3 = prim->u0 + 0x20;
             prim->v0 = prim->v1 = g_testCollvCoords[miscVar2];
             prim->v2 = prim->v3 = prim->v0 + 0x20;
+#ifdef VERSION_PC
+            // The bottom eight blank rows now hold Ukrainian popup art.
+            if (prim->v0 == 0x60) {
+                prim->v2 = prim->v3 = 0x78;
+                prim->y2 = prim->y3 = prim->y0 + 0x18;
+            }
+#endif
             miscVar2++;
             if (miscVar2 > 6) {
                 prim->drawMode = DRAW_HIDE;

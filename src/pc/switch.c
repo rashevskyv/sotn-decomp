@@ -1,12 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Nintendo Switch glue: boot log, optional CD audio, rumble on damage.
 #include <game.h>
+#include <libcd.h>
+#include <sfx.h>
 #include <SDL3/SDL.h>
+#include <psyz/audio.h>
 #include <psyz/video.h>
 #include <stdio.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
+
+void SwitchNx_InitAudioResume(void);
+bool SwitchNx_TakeAudioResume(void);
+bool CdSoundCommandQueueEmpty(void);
+int Psyz_AudioIsPaused(void);
+extern s16 g_PlayingXaBgmId;
 
 static bool FileExists(const char* path) {
     struct stat st;
@@ -26,6 +35,7 @@ const char* Switch_Init(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
     Wide_LoadIni(SWITCH_DIR "/sotn.ini");
+    SwitchNx_InitAudioResume();
     {
         int SwitchNx_RomfsInit(void);
         int rc = SwitchNx_RomfsInit();
@@ -58,6 +68,36 @@ const char* Switch_Init(void) {
     return ok ? cue : NULL;
 }
 
+static void Switch_ResumeCreditsAudio(void) {
+    if (g_PlayingXaBgmId != MU_STAFF_CREDITS - 0x300 ||
+        !CdSoundCommandQueueEmpty()) {
+        return;
+    }
+
+    const bool wasPaused = Psyz_AudioIsPaused();
+    // The Switch audio driver keeps its audren queue across sleep. Reopen it
+    // while keeping the emulated SPU and the current CD filter and volume.
+    Psyz_AudioDestroy();
+
+    u_char position[8];
+    bool restarted = false;
+    if (CdControl(CdlGetlocL, NULL, position) &&
+        CdControlF(CdlSetloc, position)) {
+        Music_Loop(); // keep the cursor if an enhanced music file is active
+        restarted = CdControlF(CdlReadN, NULL);
+    }
+
+    if (Psyz_AudioInit() != 0) {
+        fprintf(stderr, "[audio] Switch credits resume: device reopen failed\n");
+        return;
+    }
+    if (wasPaused) {
+        Psyz_AudioPause();
+    }
+    fprintf(stderr, "[audio] Switch credits resume: CD read %s\n",
+            restarted ? "restarted" : "failed");
+}
+
 // Called on every vsync. A short rumble when the player loses HP.
 void Switch_OnFrame(void) {
     static s32 last_hp = -1;
@@ -65,6 +105,9 @@ void Switch_OnFrame(void) {
     if (first_frame) {
         first_frame = false;
         fprintf(stderr, "[boot] first frame\n");
+    }
+    if (SwitchNx_TakeAudioResume()) {
+        Switch_ResumeCreditsAudio();
     }
     s32 hp = g_Status.hp;
     if (last_hp > 0 && hp < last_hp) {

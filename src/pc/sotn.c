@@ -271,6 +271,14 @@ void ResetGame(void) {
     ResetPlatform();
 }
 
+void Pc_SetCaptureDrawEnv(DR_ENV* packet, DRAWENV* env) {
+    SetDrawEnv(packet, env);
+    // Psyz encodes isbg as an opaque tile. An aligned VRAM fill stores
+    // transparent black, so a later 16-bit texture read skips the clear.
+    packet->code[6] = 0x02000000;
+    packet->code[7] = (u16)env->clip.x | ((u32)(u16)env->clip.y << 16);
+}
+
 int MyClearImage(RECT* rect, u_char r, u_char g, u_char b) {
     u16* vram = g_RawVram;
     vram += rect->x + rect->y * VRAM_W;
