@@ -298,7 +298,9 @@ static bool StretchBackdrop(TilemapRenderer* r, BgLayer* bg) {
     if (!sx && !sy) {
         return false;
     }
-    if ((r->flags & LAYER_WRAP_BG) && (bg->w > 1 || bg->h > 1)) {
+    // A scrolling repeat must wrap before drawing, even if its map is one cell.
+    if ((r->flags & LAYER_WRAP_BG) &&
+        (bg->w > 1 || bg->h > 1 || bg->scrollKind)) {
         return false;
     }
     for (ty = 0; ty < r->roomTileHeight; ty++) {
