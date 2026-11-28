@@ -38,7 +38,27 @@ INCLUDE_ASM("boss/bo0/nonmatchings/e_true_form", func_us_801B2044);
 
 INCLUDE_ASM("boss/bo0/nonmatchings/e_true_form", func_us_801B20F4);
 
+#if TARGET == TARGET_PSP
 INCLUDE_ASM("boss/bo0/nonmatchings/e_true_form", func_us_801B2178);
+#else
+// The foot primitive stores the floor contact flag in priority.
+s16 func_us_801B2178(Primitive* leg) {
+    s16 posY;
+    s16 floorOffset = 0;
+    s16 onGround;
+
+    posY = g_Tilemap.scrollY.i.hi + leg->y2;
+    if (posY >= 0x1CC) {
+        floorOffset = 0x1CC - posY;
+        onGround = 1;
+    } else {
+        onGround = 0;
+    }
+    leg->priority = onGround;
+    FntPrint("hit_kind %x\n", onGround);
+    return floorOffset;
+}
+#endif
 
 INCLUDE_ASM("boss/bo0/nonmatchings/e_true_form", func_us_801B21F0);
 
