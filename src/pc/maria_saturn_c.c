@@ -2581,13 +2581,21 @@ void func_060A9E40(void) {
 
 // Start the blade dash and enable its afterimages.
 void func_060A9EC4(void) {
+    s32 speed;
+    Entity* entity;
+
     RicSetStep(MARIA_PL_S_BLADEDASH);
     RicSetAnimation(&g_MariaAnim_060C2ADC);
-    g_CurrentEntity->velocityY = 0;
-    MariaSetSpeedX(FIX(6.625));
+    entity = g_CurrentEntity;
+    entity->velocityY = 0;
+    speed = FIX(6.625);
+    if (entity->facingLeft == 1) {
+        speed = -speed;
+    }
+    entity->velocityX = speed;
     g_Player.unk46 = 5;
     g_Player.timers[MARIA_PL_T_12] = 4;
-    RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_BLADE_DASH, 0);
+    RicCreateEntFactoryFromEntity(entity, MARIA_BP_BLADE_DASH, 0);
     func_8015CC28();
     PlaySfx(0x71F);
     PlaySfx(0x71A);
