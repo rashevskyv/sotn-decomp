@@ -747,7 +747,28 @@ void func_060A9DA4(void) {
     g_Player.timers[MARIA_PL_T_12] = 4;
     RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_31, 0);
 }
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A9E40, func_060A9E40);
+extern AnimationFrame g_MariaAnim_060C2E04[];
+
+void func_060A9E40(void) {
+    register s32 speed asm("r2");
+    Entity* entity;
+
+    PLAYER.step = MARIA_PL_S_STAND;
+    PLAYER.step_s = 3;
+    speed = FIX(-4.375);
+    // Keep the speed constant before the current-entity load on SH-2.
+    asm("" : : "r"(speed) : "memory");
+    entity = g_CurrentEntity;
+    if (entity->facingLeft == 1) {
+        speed = -speed;
+    }
+    entity->velocityX = speed;
+    PLAYER.velocityY = 0;
+    RicSetAnimation(g_MariaAnim_060C2E04);
+    RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_SKID_SMOKE, 0);
+    g_Player.unk46 = 0;
+    PlaySfx(0x616);
+}
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A9EC4, func_060A9EC4);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A9F84, func_060A9F84);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60AA0A0, func_060AA0A0);
