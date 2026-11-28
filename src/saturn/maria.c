@@ -612,7 +612,25 @@ s32 func_060A9474(void) {
     RicSetStep(4);
     g_Entities->velocityY = FIX(-4);
 }
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A955C, func_060A955C);
+void func_060A955C(void) {
+    if (g_Player.unk44 & 1) {
+        g_Player.unk44 &= ~0x20;
+        g_Player.unk44 |= 0x100;
+    } else {
+        g_Player.unk44 |= 0x21;
+        g_Player.unk44 &= ~2;
+    }
+    RicSetAnimation(&g_MariaAnim_060C2ADC);
+    if (MariaCheckFacing()) {
+        MariaSetSpeedX(FIX(1.5625));
+    }
+    PLAYER.step = MARIA_PL_S_JUMP;
+    PLAYER.step_s = 0;
+    PLAYER.velocityY = FIX(-4.75);
+    if (g_Player.unk72) {
+        PLAYER.velocityY = 0;
+    }
+}
 extern AnimationFrame g_MariaAnim_060C2B04[];
 extern AnimationFrame g_MariaAnim_060C2BB8[];
 
