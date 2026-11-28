@@ -357,7 +357,6 @@ static void SatMariaInstallGfx(void) {
                                       : g_SatMariaFrames[1];
     }
     g_api.o.spriteBanks[0x10] = (SpriteParts**)s_SatMariaFrameSlots;
-    g_api.UpdateAnim = func_060AA608;
     for (i = 0; i < 16; i++) {
         s_SatMariaClut[i] = g_SatMariaPalette[i];
     }
@@ -499,7 +498,6 @@ void SatMariaUpdate(void) {
     }
 #if defined(SAT_MARIA_PC_GFX_AVAILABLE) && SAT_MARIA_PC_GFX_AVAILABLE
     g_api.o.spriteBanks[0x10] = (SpriteParts**)s_SatMariaFrameSlots;
-    g_api.UpdateAnim = func_060AA608;
     SatMariaLoadClut();
 #endif
     SatMariaPcToEntity();
@@ -606,7 +604,8 @@ SAT_DATA(g_MariaAnim_060C3720);
 SAT_DATA(g_MariaAnimationGroups);
 SAT_DATA(g_MariaBlueprintColors);
 SAT_DATA(g_MariaCastleMapState);
-SAT_DATA(g_MariaCollisionProbeYOffsets);
+/* 16.16 offsets from the player position: 0, -8 and -16 px. */
+s32 g_MariaCollisionProbeYOffsets[] = {0, -8 * 0x10000, -16 * 0x10000};
 SAT_DATA(g_MariaDeathEffectBuffer);
 SAT_DATA(g_MariaDeathEffectPixelCursor);
 SAT_DATA(g_MariaDeathEffectRowsRemaining);
@@ -662,7 +661,9 @@ SaturnMariaGourTbl* GetSpriteObjectGourTbl(void* sprite) {
 }
 
 /* Logged no-op bodies for unported Saturn functions. */
-#define SAT_STUB(name) void name(void) { SaturnMariaLogStub(#name); }
+/* They return 0: the Saturn code tests some of them (func_060A9990,
+ * func_060A9BC4) as "move started". */
+#define SAT_STUB(name) s32 name(void) { SaturnMariaLogStub(#name); return 0; }
 void DMA_CpuMemCopy2(void* dst, void* src, unsigned long cnt) {
     if (dst && src && cnt) {
         memcpy(dst, src, (size_t)cnt * 2);
@@ -733,9 +734,11 @@ s32 func_060AA608(FrameProperty* frameProps, AnimationFrame** anims) {
             e->poseTimer = -1;
             ret = -1;
         } else if (f.duration == 0xFFFE) {
-            void* slot = (u8*)anims + f.pose;
+            /* anims is a PRG table of 4-byte big-endian offsets. */
             AnimationFrame* next =
-                (AnimationFrame*)SaturnMariaPrgSlotPtr(slot);
+                anims ? (AnimationFrame*)SaturnMariaPrgSlotPtr(
+                            (u8*)anims + f.pose * 4)
+                      : NULL;
             if (!next) {
                 next = frames;
             }
