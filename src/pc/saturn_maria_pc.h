@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#ifndef SATURN_MARIA_PC_H
+#define SATURN_MARIA_PC_H
+
+#include <stdint.h>
+#include "game.h"
+
+#define SAT_MARIA_BASE 0x060A5000u
+
+#ifdef USE_SATURN_MARIA_PC
+#define SAT_MARIA_ADDR(addr) \
+    ((void*)(g_SaturnMariaWorkRam + ((uintptr_t)(addr) - SAT_MARIA_BASE)))
+
+extern u8 g_SaturnMariaWorkRam[];
+extern u8 g_SaturnMariaDebugByte;
+extern u8 g_SaturnMariaEntityStorage[];
+extern u8 g_SaturnMariaPrimStorage[];
+extern Entity* g_SaturnMariaCurrentEntity;
+
+/* Saturn entities and primitives use a different layout. Give the PRG its own
+ * arrays so the PC player overlays keep their original layouts. */
+#define g_Entities ((Entity*)g_SaturnMariaEntityStorage)
+#define g_PrimBuf ((Primitive*)g_SaturnMariaPrimStorage)
+#define g_CurrentEntity g_SaturnMariaCurrentEntity
+#define DestroyEntity SatMariaDestroyEntity
+#define AllocPrimitives SatMariaAllocPrimitives
+
+/* Saturn Maria reuses Richter helper names. Keep the PC Richter symbols. */
+#define RicStepHydrostorm SatMariaStepHydrostorm
+#define RicStepGenericSubwpnCrash SatMariaStepGenericSubwpnCrash
+#define RicSetFall SatMariaSetFall
+#define RicSetStep SatMariaSetStep
+#define RicSetAnimation SatMariaSetAnimation
+#define RicCheckFacing SatMariaCheckFacing
+#define func_8015CAAC SatMariaFunc_8015CAAC
+#define RicSetInvincibilityFrames SatMariaSetInvincibilityFrames
+void SatMariaSetInvincibilityFrames(s32 kind, s16 invincibilityFrames);
+#define func_8015CC28 SatMariaFunc_8015CC28
+#define RicGetPlayerSensor SatMariaGetPlayerSensor
+#define func_8015F9F0 SatMariaFunc_8015F9F0
+#define func_8015FA5C SatMariaFunc_8015FA5C
+#define func_80162E9C SatMariaFunc_80162E9C
+#define func_8016840C SatMariaFunc_8016840C
+
+#define MARIA_PARTICLE_X ((s32*)SAT_MARIA_ADDR(0x60D2B80))
+#define MARIA_PARTICLE_Y ((s32*)SAT_MARIA_ADDR(0x60D2C10))
+#define MARIA_STAND_ANIM ((AnimationFrame*)SAT_MARIA_ADDR(0x060C28E8))
+#define MARIA_SPRITE_IMAGES ((SaturnSpriteImage*)SAT_MARIA_ADDR(0x060C51A8))
+#define MARIA_SPRITE_FRAMES ((AnimationFrame*)SAT_MARIA_ADDR(0x060C4BB0))
+#define MARIA_SPRITE_RESOURCE ((SaturnSpriteResource*)SAT_MARIA_ADDR(0x60C6D68))
+#define MARIA_PALETTE_WHITE ((u16*)SAT_MARIA_ADDR(0x60C6D72))
+#define MARIA_PALETTE_LOAD_SRC (SAT_MARIA_ADDR(0x060C16CC))
+#define MARIA_CLEAR_B ((void*)SAT_MARIA_ADDR(0x60D2CA0))
+#define MARIA_GRAPHICS_FLAG ((u32*)SAT_MARIA_ADDR(0x60C176C))
+#define MARIA_DEBUG_BYTE (&g_SaturnMariaDebugByte)
+
+s32 DMA_CpuResult(void);
+void DMA_CpuMemCopy2(void* dst, void* src, unsigned long cnt);
+void func_060BE72C(void* ptr);
+#define MARIA_PREV_POS ((s32*)SAT_MARIA_ADDR(0x60D2C00))
+#define MARIA_POS_DELTA ((s32*)SAT_MARIA_ADDR(0x60D2C98))
+#define MARIA_SUBWPN_ANIMS ((AnimationFrame**)SAT_MARIA_ADDR(0x60C28A0))
+#define MARIA_FRAME_PROPS ((FrameProperty*)SAT_MARIA_ADDR(0x60C37CC))
+#endif
+
+s32 SaturnMariaPrgHere(void);
+s32 SaturnMariaLoadPrg(void);
+void InitPlayerMariaSaturn(void);
+void SatMariaUpdate(void);
+void SatMariaHitTest(int damage, int deadly);
+void SaturnMariaLogStub(const char* name);
+
+#ifdef USE_SATURN_MARIA
+// These commands go through the PC port's 16-bit sound queue.
+#define SET_MARIA_MUSIC_DUCK 0x7F00
+#define SET_MARIA_MUSIC_RESTORE 0x7F01
+
+static inline bool SaturnMariaStepDucksMusic(u16 step) {
+    return step >= 49 && step <= 53;
+}
+
+void Music_SetMariaDucking(bool enabled);
+void Music_UpdateMariaVolume(void);
+s16 Music_ScaleMariaVolume(s16 volume);
+#endif
+
+/* PRG data stays big-endian. Pointer slots hold a 32-bit offset from
+ * SAT_MARIA_BASE after load. Never store a host pointer in a PRG slot. */
+u16 SaturnMariaReadU16(const void* p);
+s16 SaturnMariaReadS16(const void* p);
+u32 SaturnMariaReadU32(const void* p);
+void* SaturnMariaPrgSlotPtr(const void* slot);
+AnimationFrame SaturnMariaReadAnimFrame(const AnimationFrame* frame);
+
+#endif

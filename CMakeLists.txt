@@ -7,6 +7,7 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(ENABLE_SATURN_STAGES "Build the Saturn stage PC ports and connectors" OFF)
+option(USE_SATURN_MARIA "Saturn Maria as a second playable character" ON)
 
 if(MSVC)
     cmake_policy(SET CMP0091 NEW)
@@ -169,6 +170,23 @@ if(NINTENDO_SWITCH)
         endif()
     endforeach()
 endif()
+# Saturn Maria data is local only. Missing files simply keep her card locked.
+if(USE_SATURN_MARIA)
+    set(SATURN_MARIA_DATA_DIR "${CMAKE_BINARY_DIR}/data/SATURN")
+    foreach(sat_file MARIA.PRG MARIA.CHR MAR_W.CHR)
+        set(sat_src "${CMAKE_SOURCE_DIR}/disks/saturn/${sat_file}")
+        if(EXISTS "${sat_src}")
+            set(sat_dst "${SATURN_MARIA_DATA_DIR}/${sat_file}")
+            add_custom_command(
+                OUTPUT "${sat_dst}"
+                COMMAND ${CMAKE_COMMAND} -E make_directory "${SATURN_MARIA_DATA_DIR}"
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different "${sat_src}" "${sat_dst}"
+                DEPENDS "${sat_src}"
+                VERBATIM)
+            list(APPEND SOTN_RUNTIME_DATA_FILES "${sat_dst}")
+        endif()
+    endforeach()
+endif()
 # a changed or added texture file rebuilds the object (PC) or the ELF (Switch)
 add_custom_target(sotn_runtime_data ALL DEPENDS ${SOTN_RUNTIME_DATA_FILES})
 
@@ -268,6 +286,10 @@ if(EXISTS "${MARIA_BIN}")
     option(USE_PLAYER_MARIA "PSP Maria as a playable character" ON)
 else()
     option(USE_PLAYER_MARIA "PSP Maria as a playable character" OFF)
+endif()
+
+if(USE_SATURN_MARIA AND NOT USE_PLAYER_MARIA)
+    message(FATAL_ERROR "USE_SATURN_MARIA needs USE_PLAYER_MARIA")
 endif()
 
 if(ENABLE_SATURN_STAGES OR USE_PLAYER_MARIA)
@@ -2932,6 +2954,18 @@ if(USE_PLAYER_MARIA)
         OBJECT_DEPENDS "${MARIA_SFX_DIR}/maria_vo.h")
 endif()
 
+if(USE_SATURN_MARIA)
+    add_compile_definitions(USE_SATURN_MARIA)
+    include_directories(
+        ${CMAKE_SOURCE_DIR}/src/saturn/lib
+        ${CMAKE_SOURCE_DIR}/src/saturn/lib/cdc)
+    list(APPEND SOURCE_FILES_CORE
+        src/pc/maria_saturn_c.c
+        src/pc/pl_maria_saturn.c)
+    set_source_files_properties(src/pc/maria_saturn_c.c PROPERTIES
+        COMPILE_DEFINITIONS "USE_SATURN_MARIA_PC=1;SKIP_ASM=1;NON_MATCHING=1")
+endif()
+
 # The port draws with sdl3_gl only: the HD textures and the vignette darken
 # mode (Psyz_HdTex*, Psyz_VideoSetDarken, Psyz_VideoKeepCanvas) are not in
 # sdl3_gpu, so a plain `cmake -B dir` must not take the psyz default.
@@ -2942,7 +2976,7 @@ endif()
 add_subdirectory(tools/psyz/psyz)
 
 # the port version: the NACP and the boot line of the log
-set(SOTN_VERSION "0.8.152")
+set(SOTN_VERSION "0.8.153")
 set_source_files_properties(src/pc/main.c PROPERTIES
     COMPILE_DEFINITIONS "SOTN_VERSION=\"${SOTN_VERSION}\"")
 
@@ -2970,6 +3004,41 @@ add_executable(${PROJECT_NAME}
     ${SOURCE_FILES_PC}
     ${SOURCE_FILES_CORE})
 
+if(USE_SATURN_MARIA)
+    set(SATURN_MARIA_PC_GEN_DIR "${CMAKE_BINARY_DIR}/satmaria_pc")
+    set(SATURN_MARIA_PC_MANIFEST "${SATURN_MARIA_PC_GEN_DIR}/manifest.json")
+    set(SATURN_MARIA_PC_GFX_HEADER
+        "${SATURN_MARIA_PC_GEN_DIR}/sat_maria_pc_gfx.h")
+    set(SATURN_MARIA_PRG "${CMAKE_SOURCE_DIR}/disks/saturn/MARIA.PRG")
+    set(SATURN_MARIA_CHR "${CMAKE_SOURCE_DIR}/disks/saturn/MARIA.CHR")
+    if(EXISTS "${SATURN_MARIA_PRG}" AND EXISTS "${SATURN_MARIA_CHR}")
+        add_custom_command(
+            OUTPUT "${SATURN_MARIA_PC_GFX_HEADER}"
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${SATURN_MARIA_PC_GEN_DIR}"
+            COMMAND "${SATURN_ASSETS_BIN}" player extract maria
+                    "${SATURN_MARIA_PRG}" "${SATURN_MARIA_CHR}"
+                    "${SATURN_MARIA_PC_GEN_DIR}"
+            COMMAND "${SATURN_ASSETS_BIN}" player generate-headers
+                    "${SATURN_MARIA_PC_MANIFEST}" "${SATURN_MARIA_CHR}"
+                    "${SATURN_MARIA_PC_GEN_DIR}/gfxloads.h"
+                    "${SATURN_MARIA_PC_GEN_DIR}/palette.h"
+            COMMAND "${SATURN_ASSETS_BIN}" player generate-pc-header
+                    "${SATURN_MARIA_PC_MANIFEST}" "${SATURN_MARIA_CHR}"
+                    "${SATURN_MARIA_PRG}" "${SATURN_MARIA_PC_GFX_HEADER}"
+            DEPENDS "${SATURN_ASSETS_BIN}" "${SATURN_MARIA_PRG}"
+                    "${SATURN_MARIA_CHR}"
+            VERBATIM
+            COMMENT "Generating PC graphics from the Saturn Maria assets")
+        add_custom_target(saturn_maria_pc_gfx ALL
+            DEPENDS "${SATURN_MARIA_PC_GFX_HEADER}")
+        add_dependencies(${PROJECT_NAME} saturn_maria_pc_gfx)
+        set_source_files_properties(src/pc/pl_maria_saturn.c PROPERTIES
+            INCLUDE_DIRECTORIES "${SATURN_MARIA_PC_GEN_DIR}"
+            OBJECT_DEPENDS "${SATURN_MARIA_PC_GFX_HEADER}"
+            COMPILE_DEFINITIONS "SAT_MARIA_PC_GFX_AVAILABLE=1")
+    endif()
+endif()
+
 # Optional Windows program icon: -DSOTN_ICON=<file.ico>. The icon is a local
 # file, never in git; without it (or without a resource compiler) nothing
 # changes and the build never fails.
@@ -2989,6 +3058,9 @@ add_dependencies(${PROJECT_NAME} sotn_runtime_data)
 target_include_directories(${PROJECT_NAME} PUBLIC
     include
     src/dra
+    src/pc
+    src/saturn
+    ${CMAKE_SOURCE_DIR}/tools/saturn/satz/include
 )
 
 target_compile_definitions(${PROJECT_NAME} PUBLIC

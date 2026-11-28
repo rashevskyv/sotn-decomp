@@ -204,7 +204,12 @@ typedef union {
     u8 raw[0x8020];
 } WorkBuffer;
 extern WorkBuffer g_WorkBuffer;
+#ifdef USE_SATURN_MARIA_PC
+#include <stddef.h>
+extern void* memset(void* dest, int value, size_t size);
+#else
 extern void* memset(void* dest, int value, unsigned long size);
+#endif
 extern SaturnSpriteResource g_SaturnSharedSpriteBank13Resource;
 extern SaturnSpriteResource g_SaturnSharedSpriteBank12Resource;
 extern SaturnSpriteResource g_SaturnSharedSpriteBank4Resource;

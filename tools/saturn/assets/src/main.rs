@@ -274,6 +274,13 @@ enum PlayerCommand {
         directory_header: PathBuf,
         palette_header: PathBuf,
     },
+    /// Emit PC-compatible Maria sprites, frames, palette and flip flags
+    GeneratePcHeader {
+        manifest: PathBuf,
+        chr_path: PathBuf,
+        prg_path: PathBuf,
+        output: PathBuf,
+    },
 }
 
 #[derive(Subcommand)]
@@ -876,6 +883,15 @@ fn run(cli: Cli) -> saturn_assets::Result<()> {
         }) => {
             player::verify_headers(&manifest, &chr_path, &directory_header, &palette_header)?;
             println!("verify passed: the headers in the tree are what regenerate");
+        }
+        Command::Player(PlayerCommand::GeneratePcHeader {
+            manifest,
+            chr_path,
+            prg_path,
+            output,
+        }) => {
+            player::generate_pc_header(&manifest, &chr_path, &prg_path, &output)?;
+            println!("wrote {}", output.display());
         }
         Command::Bitmap(BitmapCommand::Extract {
             bitmap,

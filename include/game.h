@@ -265,6 +265,7 @@ typedef enum {
 #define PLAYER_ALUCARD 0
 #define PLAYER_RICHTER 1
 #define PLAYER_MARIA 2
+#define PLAYER_MARIA_SATURN 3 // only set when USE_SATURN_MARIA is built
 #define MAX_GOLD 999999
 #define HEART_VESSEL_INCREASE 5
 #define HEART_VESSEL_RICHTER 30
@@ -1127,8 +1128,8 @@ struct Cheats {
     int character;    // CHEAT_CHAR_*: who plays a new game or a loaded save
     int map; // the whole castle map explored (both castles), once per load
 };
-// cheat_character values. 3 and 5 are kept for later and act as 0 for now;
-// 4 needs USE_PLAYER_MARIA (Cheat_CharacterNext skips what is not built).
+// cheat_character values. 3 is kept for later and acts as 0 for now;
+// 4 needs USE_PLAYER_MARIA, 5 needs USE_SATURN_MARIA (skipped when not built).
 enum {
     CHEAT_CHAR_GAME,    // the game's own rule (Richter: cleared save, name)
     CHEAT_CHAR_ALUCARD,
@@ -2522,6 +2523,10 @@ typedef struct {
     /* 0x3CA 80072F9A */ u16 runDisable;
     /* 0x3CC 80072F9C */ u16 unk7C;
     /* 0x3CE 80072F9E */ u16 unk7E;
+#ifdef USE_SATURN_MARIA
+    /* The Saturn player state is larger. Keep one shared storage block. */
+    u8 saturnMariaTail[144];
+#endif
 } PlayerState; /* size = 0x3D0 */
 
 // Primitive used ad-hoc for the Player entity and the after-image effect

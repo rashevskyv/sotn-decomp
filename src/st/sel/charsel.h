@@ -62,13 +62,29 @@ static const Charsel g_Charsel[] = {
 #define CS_N ((s32)LEN(g_Charsel))
 
 // Maria's versions, Up/Down on her card: PSP is this port's player, PSX is
-// the classic art of the PSX/Saturn Maria. Roadmap C2 (the Saturn Maria's
-// player) starts the game for PSX in CharselLocked; until then it refuses.
-// off until a second Maria player exists: one card, no arrows
-#define CHARSEL_MARIA_VARIANTS 0
+// the Saturn Maria. The arrows are on. The PSX card starts PLAYER_MARIA_SATURN
+// when USE_SATURN_MARIA is built; until then CharselLocked refuses it.
+#define CHARSEL_MARIA_VARIANTS 1
 #if CHARSEL_MARIA
 enum { CHARSEL_MARIA_PSP, CHARSEL_MARIA_PSX };
 static s32 s_CharselMariaVariant; // kept while the cursor is elsewhere
+#endif
+#ifdef USE_SATURN_MARIA
+#define CHARSEL_SATURN_MARIA 1
+s32 SaturnMariaPrgHere(void);
+#else
+#define CHARSEL_SATURN_MARIA 0
+#endif
+
+#if CHARSEL_MARIA && CHARSEL_MARIA_VARIANTS
+// the player behind the card under the cursor
+static s32 CharselPlayer(s32 id) {
+    if (g_Charsel[id].player == PLAYER_MARIA &&
+        s_CharselMariaVariant == CHARSEL_MARIA_PSX) {
+        return PLAYER_MARIA_SATURN;
+    }
+    return g_Charsel[id].player;
+}
 #endif
 
 #define CS_VRAM_X 896
@@ -193,9 +209,18 @@ static void CharselInit(void) {
                   g_CharselArrow_up);
     CharselUpload(CS_VRAM_X, CS_ARROW_V + 8, CHARSEL_ARROW_W / 4,
                   CHARSEL_ARROW_H, g_CharselArrow_down);
+#if CHARSEL_MARIA && CHARSEL_MARIA_VARIANTS
+    if (g_PlayableCharacter == PLAYER_MARIA_SATURN) {
+        s_CharselMariaVariant = CHARSEL_MARIA_PSX;
+    }
+#endif
     s_CharselCursor = 0;
     for (i = 0; i < CS_N; i++) {
+#if CHARSEL_MARIA && CHARSEL_MARIA_VARIANTS
+        if (CharselPlayer(i) == g_PlayableCharacter) {
+#else
         if (g_Charsel[i].player == g_PlayableCharacter) {
+#endif
             s_CharselCursor = i;
         }
     }
@@ -342,8 +367,17 @@ static void CharselDraw(void) {
 
 // 1 when the card under the cursor cannot start a game yet
 static s32 CharselLocked(void) {
-    // both Maria cards start the PSP Maria player; the PSX card is her
-    // classic look (C2, a Saturn Maria player, would go here)
+#if CHARSEL_MARIA && CHARSEL_MARIA_VARIANTS
+    if (g_Charsel[s_CharselCursor].player == PLAYER_MARIA &&
+        s_CharselMariaVariant == CHARSEL_MARIA_PSX) {
+#if CHARSEL_SATURN_MARIA
+        // The card starts only when the local PRG is present.
+        return !SaturnMariaPrgHere();
+#else
+        return 1;
+#endif
+    }
+#endif
     return 0;
 }
 
@@ -388,10 +422,14 @@ static void CharselUpdate(void) {
         if (CharselLocked()) {
             g_api.PlaySfx(SFX_UI_ERROR);
         } else {
+            s32 player = g_Charsel[s_CharselCursor].player;
+#if CHARSEL_MARIA && CHARSEL_MARIA_VARIANTS
+            player = CharselPlayer(s_CharselCursor);
+#endif
             g_api.PlaySfx(SFX_UI_CONFIRM);
-            g_PlayableCharacter = g_Charsel[s_CharselCursor].player;
-            g_CheatSaveChar = g_PlayableCharacter; // save_mgr.h: save owner
-            fprintf(stderr, "[charsel] start: player %d\n", g_PlayableCharacter);
+            g_PlayableCharacter = player;
+            g_CheatSaveChar = player; // save_mgr.h: save owner
+            fprintf(stderr, "[charsel] start: player %d\n", player);
             CharselStartGame();
         }
     } else if (g_pads[0].tapped & PAD_MENU_BACK) {

@@ -464,7 +464,45 @@ void func_060A8F2C(void) {
         RicSetStep(4);
     }
 }
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A9064, func_060A9064);
+void RicSetInvincibilityFrames(s32, s16);
+
+void func_060A9064(void) {
+    register Entity* player asm("r8") = &PLAYER;
+    register u16* stepPtr asm("r8");
+
+    if (player->poseTimer < 0) {
+        stepPtr = &player->step;
+        if (*stepPtr == 53) {
+            PlaySfx(0x727);
+        }
+        switch (*stepPtr) {
+        case 49 ... 53:
+            PlaySfx(0xF0000002);
+            break;
+        }
+        RicSetStand(0);
+    } else {
+        {
+            // Keep the void call target in r0 with the Saturn compiler.
+            register void (*setInvincibility)(s32, s16) asm("r0") =
+                RicSetInvincibilityFrames;
+            asm("" : : "r"(setInvincibility));
+            setInvincibility(1, 50);
+        }
+        func_060AA948();
+        switch (player->step) {
+        case 49 ... 53:
+            break;
+        case 48:
+            MariaDecelerateX(FIX(0.109375));
+            if (*(u32*)&player->pose == 0x00140001) {
+                MariaSetSpeedX(FIX(5));
+                PlaySfx(0x725);
+            }
+            break;
+        }
+    }
+}
 
 void func_060A9130(void) { RicSetStep(0xf0); }
 
@@ -612,8 +650,57 @@ s32 func_060A9474(void) {
     RicSetStep(4);
     g_Entities->velocityY = FIX(-4);
 }
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A955C, func_060A955C);
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A9608, func_060A9608);
+void func_060A955C(void) {
+    if (g_Player.unk44 & 1) {
+        g_Player.unk44 &= ~0x20;
+        g_Player.unk44 |= 0x100;
+    } else {
+        g_Player.unk44 |= 0x21;
+        g_Player.unk44 &= ~2;
+    }
+    RicSetAnimation(&g_MariaAnim_060C2ADC);
+    if (MariaCheckFacing()) {
+        MariaSetSpeedX(FIX(1.5625));
+    }
+    PLAYER.step = MARIA_PL_S_JUMP;
+    PLAYER.step_s = 0;
+    PLAYER.velocityY = FIX(-4.75);
+    if (g_Player.unk72) {
+        PLAYER.velocityY = 0;
+    }
+}
+extern AnimationFrame g_MariaAnim_060C2B04[];
+extern AnimationFrame g_MariaAnim_060C2BB8[];
+
+void func_060A9608(void) {
+    s32 velocityX = FIX(1.59375);
+    // Keep the animation pointer in r10 for the Saturn compiler.
+    register AnimationFrame* anim asm("r10") = g_MariaAnim_060C2BB8;
+    Entity* entity;
+    s32 speed;
+
+    RicSetStep(MARIA_PL_S_HIGHJUMP);
+    if (MariaCheckFacing()) {
+        velocityX = FIX(4.78125);
+        anim = g_MariaAnim_060C2B04;
+    }
+    entity = g_CurrentEntity;
+    speed = velocityX;
+    if (entity->facingLeft == 1) {
+        speed = -speed;
+    }
+    entity->velocityX = speed;
+    PLAYER.velocityY = FIX(-7.5);
+    g_Player.high_jump_timer = 0;
+    RicSetAnimation(anim);
+    func_060AA948();
+    RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_HIGH_JUMP, 0);
+    PlaySfx(0x71D);
+    g_Player.timers[MARIA_PL_T_12] = 4;
+    if (g_Player.unk72) {
+        PLAYER.velocityY = 0;
+    }
+}
 
 // func_060A96D4
 s32 MariaCheckSubwpnChainLimit(s16 subwpnId, s16 limit) {
@@ -698,8 +785,71 @@ void func_060A9DA4(void) {
     g_Player.timers[MARIA_PL_T_12] = 4;
     RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_31, 0);
 }
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A9E40, func_060A9E40);
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A9EC4, func_060A9EC4);
+extern AnimationFrame g_MariaAnim_060C2E04[];
+
+void func_060A9E40(void) {
+    register s32 speed asm("r2");
+    Entity* entity;
+
+    PLAYER.step = MARIA_PL_S_STAND;
+    PLAYER.step_s = 3;
+    speed = FIX(-4.375);
+    // Keep the speed constant before the current-entity load on SH-2.
+    asm("" : : "r"(speed) : "memory");
+    entity = g_CurrentEntity;
+    if (entity->facingLeft == 1) {
+        speed = -speed;
+    }
+    entity->velocityX = speed;
+    PLAYER.velocityY = 0;
+    RicSetAnimation(g_MariaAnim_060C2E04);
+    RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_SKID_SMOKE, 0);
+    g_Player.unk46 = 0;
+    PlaySfx(0x616);
+}
+extern AnimationFrame g_MariaAnim_060C3518[];
+extern AnimationFrame g_MariaAnim_060C31AC[];
+extern AnimationFrame g_MariaAnim_060C33D8[];
+extern AnimationFrame g_MariaAnim_060C32BC[];
+extern AnimationFrame g_MariaAnim_060C3258[];
+
+void func_060A9EC4(void) {
+    register s32 speed asm("r2");
+    Entity* entity;
+
+    RicSetStep(MARIA_PL_S_BLADEDASH);
+    RicSetAnimation(&g_MariaAnim_060C2ADC);
+    entity = g_CurrentEntity;
+    entity->velocityY = 0;
+    // The SH-2 compiler must load speed between the two entity accesses.
+    asm("" : : "m"(entity->velocityY) : "r2");
+    speed = FIX(6.625);
+    asm("" : : "r"(speed));
+    if (entity->facingLeft == 1) {
+        speed = -speed;
+    }
+    entity->velocityX = speed;
+    g_Player.unk46 = 5;
+    g_Player.timers[MARIA_PL_T_12] = 4;
+    RicCreateEntFactoryFromEntity(entity, MARIA_BP_BLADE_DASH, 0);
+    func_060AA948();
+    PlaySfx(0x71F);
+    PlaySfx(0x71A);
+}
+
+const struct {
+    AnimationFrame* anim;
+    u8 step;
+    u8 blueprint;
+    u16 pad;
+} g_MariaSpellConfigs[] = {
+    {g_MariaAnim_060C3518, 0x30, 0x53, 0},
+    {g_MariaAnim_060C31AC, 0x31, 0x54, 0},
+    {g_MariaAnim_060C33D8, 0x32, 0x55, 0},
+    {g_MariaAnim_060C32BC, 0x33, 0x56, 0},
+    {g_MariaAnim_060C3258, 0x34, 0x57, 0},
+    {g_MariaAnim_060C3258, 0x35, 0x17, 0},
+};
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A9F84, func_060A9F84);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60AA0A0, func_060AA0A0);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60AA260, func_060AA260);
@@ -1363,7 +1513,43 @@ INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BA32C, func_060BA32C);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BA4BC, func_060BA4BC);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BA6E8, func_060BA6E8);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BA914, func_060BA914);
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BABE0, func_060BABE0);
+s32 func_060BA32C(void);
+s32 func_060BA148(void);
+s32 func_060BA4BC(void);
+s32 func_060B9FE0(void);
+s32 func_060BA6E8(void);
+s32 func_060BA914(void);
+
+void func_060BABE0(void) {
+    s32 pos = 0;
+    s32 done;
+
+    do {
+        switch (pos++) {
+        case 0:
+            done = func_060BA32C();
+            break;
+        case 1:
+            done = func_060BA148();
+            break;
+        case 2:
+            done = func_060BA4BC();
+            break;
+        case 3:
+            done = func_060B9FE0();
+            break;
+        case 4:
+            done = func_060BA6E8();
+            break;
+        case 5:
+            done = func_060BA914();
+            break;
+        default:
+            done = 1;
+            break;
+        }
+    } while (!done);
+}
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BAC78, func_060BAC78);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BADA8, func_060BADA8);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BAFF0, func_060BAFF0);
@@ -1556,8 +1742,214 @@ void func_060BD5F0(void) {
     func_060BDC7C();
 }
 
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BD638, func_060BD638);
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BD81C, func_060BD81C);
+void func_060BD638(u8 edges, u8* dst) {
+    u8* pixel;
+    s32 row;
+
+    if (edges & 0xC0) {
+        pixel = dst;
+        for (row = 0; row < 5; row++) {
+            if (!(*pixel & 0x70)) {
+                *pixel |= 0x70;
+            }
+            if (!(*pixel & 0x07)) {
+                *pixel |= 0x07;
+            }
+            pixel++;
+            if (!(*pixel & 0x70)) {
+                *pixel |= 0x70;
+            }
+            if (!(*pixel & 0x07)) {
+                *pixel |= 0x07;
+            }
+            pixel++;
+            if (!(*pixel & 0x70)) {
+                *pixel |= 0x70;
+            }
+            if (!(*pixel & 0x07)) {
+                *pixel |= 0x07;
+            }
+            pixel += CASTLE_MAP_BITMAP_PITCH - 2;
+        }
+    }
+    pixel = dst + 2;
+    if (edges & 0x30) {
+        for (row = 0; row < 5; row++) {
+            if (!(*pixel & 0x07)) {
+                *pixel |= 0x07;
+            }
+            pixel++;
+            if (!(*pixel & 0x70)) {
+                *pixel |= 0x70;
+            }
+            if (!(*pixel & 0x07)) {
+                *pixel |= 0x07;
+            }
+            pixel++;
+            if (!(*pixel & 0x70)) {
+                *pixel |= 0x70;
+            }
+            if (!(*pixel & 0x07)) {
+                *pixel |= 0x07;
+            }
+            pixel++;
+            if (!(*pixel & 0x70)) {
+                *pixel |= 0x70;
+            }
+            pixel += CASTLE_MAP_BITMAP_PITCH - 3;
+        }
+    }
+    pixel = dst + 5;
+    if (edges & 0x0C) {
+        for (row = 0; row < 5; row++) {
+            if (!(*pixel & 0x70)) {
+                *pixel |= 0x70;
+            }
+            if (!(*pixel & 0x07)) {
+                *pixel |= 0x07;
+            }
+            pixel++;
+            if (!(*pixel & 0x70)) {
+                *pixel |= 0x70;
+            }
+            if (!(*pixel & 0x07)) {
+                *pixel |= 0x07;
+            }
+            pixel++;
+            if (!(*pixel & 0x70)) {
+                *pixel |= 0x70;
+            }
+            if (!(*pixel & 0x07)) {
+                *pixel |= 0x07;
+            }
+            pixel += CASTLE_MAP_BITMAP_PITCH - 2;
+        }
+    }
+    pixel = dst + 7;
+    if (edges & 0x03) {
+        for (row = 0; row < 5; row++) {
+            if (!(*pixel & 0x07)) {
+                *pixel |= 0x07;
+            }
+            pixel++;
+            if (!(*pixel & 0x70)) {
+                *pixel |= 0x70;
+            }
+            if (!(*pixel & 0x07)) {
+                *pixel |= 0x07;
+            }
+            pixel++;
+            if (!(*pixel & 0x70)) {
+                *pixel |= 0x70;
+            }
+            if (!(*pixel & 0x07)) {
+                *pixel |= 0x07;
+            }
+            pixel++;
+            if (!(*pixel & 0x70)) {
+                *pixel |= 0x70;
+            }
+            pixel += CASTLE_MAP_BITMAP_PITCH - 3;
+        }
+    }
+}
+void func_060BD81C(u8 edges, u8* dst) {
+    u8* pixel;
+    s32 row;
+
+    pixel = dst;
+    if (!(edges & 0xC0)) {
+        for (row = 0; row < 4; row++) {
+            if ((*pixel & 0x70) != 0x70) {
+                *pixel &= 0x0F;
+            }
+            if ((*pixel & 0x07) != 0x07) {
+                *pixel &= 0xF0;
+            }
+            pixel++;
+            if ((*pixel & 0x70) != 0x70) {
+                *pixel &= 0x0F;
+            }
+            if ((*pixel & 0x07) != 0x07) {
+                *pixel &= 0xF0;
+            }
+            pixel++;
+            if ((*pixel & 0x70) != 0x70) {
+                *pixel &= 0x0F;
+            }
+            pixel += CASTLE_MAP_BITMAP_PITCH - 2;
+        }
+    }
+    pixel = dst + 2;
+    if (!(edges & 0x30)) {
+        for (row = 0; row < 4; row++) {
+            if ((*pixel & 0x07) != 0x07) {
+                *pixel &= 0xF0;
+            }
+            pixel++;
+            if ((*pixel & 0x70) != 0x70) {
+                *pixel &= 0x0F;
+            }
+            if ((*pixel & 0x07) != 0x07) {
+                *pixel &= 0xF0;
+            }
+            pixel++;
+            if ((*pixel & 0x70) != 0x70) {
+                *pixel &= 0x0F;
+            }
+            if ((*pixel & 0x07) != 0x07) {
+                *pixel &= 0xF0;
+            }
+            pixel += CASTLE_MAP_BITMAP_PITCH - 2;
+        }
+    }
+    pixel = dst + 5;
+    if (!(edges & 0x0C)) {
+        for (row = 0; row < 4; row++) {
+            if ((*pixel & 0x70) != 0x70) {
+                *pixel &= 0x0F;
+            }
+            if ((*pixel & 0x07) != 0x07) {
+                *pixel &= 0xF0;
+            }
+            pixel++;
+            if ((*pixel & 0x70) != 0x70) {
+                *pixel &= 0x0F;
+            }
+            if ((*pixel & 0x07) != 0x07) {
+                *pixel &= 0xF0;
+            }
+            pixel++;
+            if ((*pixel & 0x70) != 0x70) {
+                *pixel &= 0x0F;
+            }
+            pixel += CASTLE_MAP_BITMAP_PITCH - 2;
+        }
+    }
+    pixel = dst + 7;
+    if (!(edges & 0x03)) {
+        for (row = 0; row < 4; row++) {
+            if ((*pixel & 0x07) != 0x07) {
+                *pixel &= 0xF0;
+            }
+            pixel++;
+            if ((*pixel & 0x70) != 0x70) {
+                *pixel &= 0x0F;
+            }
+            if ((*pixel & 0x07) != 0x07) {
+                *pixel &= 0xF0;
+            }
+            pixel++;
+            if ((*pixel & 0x70) != 0x70) {
+                *pixel &= 0x0F;
+            }
+            if ((*pixel & 0x07) != 0x07) {
+                *pixel &= 0xF0;
+            }
+            pixel += CASTLE_MAP_BITMAP_PITCH - 2;
+        }
+    }
+}
 void func_060BD9E8(u8 walls, u8* dst) {
     u8* p;
     s32 i;
