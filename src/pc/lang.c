@@ -66,7 +66,7 @@ typedef struct {
     u16* texels;
     const char* name; // in the pack, after its length byte
 } Art;
-static Art art[64]; // art.bin records with a stock hash
+static Art* art; // art.bin records with a stock hash (as many as the file has)
 static int n_art;
 static Art gothic; // art.bin "gothic": the drawn gothic letters (no stock hash)
 
@@ -204,7 +204,10 @@ static bool LoadText(void) {
     if (p && len >= 12 && !memcmp(p, "SOTNART1", 8)) {
         u32 n = Rd32(p + 8);
         p += 12;
-        for (i = 0; i < n && n_art < LEN(art); i++) {
+        // no fixed cap: a cap of 64 dropped the last records of the 0.8.156
+        // pack (the game-over letters and the Now Loading logo)
+        art = calloc(n, sizeof(Art));
+        for (i = 0; i < n; i++) {
             u16 w = Rd16(p + 4), h = Rd16(p + 6);
             u8 nl = p[17];
             // a stock hash proves the place on this run; the sheet records
