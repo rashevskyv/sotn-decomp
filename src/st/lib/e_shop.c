@@ -768,18 +768,20 @@ static const char* D_us_80181310[] = {
 // 16:9 (the port view is always wide): the shop windows reach out to the
 // pause menu's frame (x -64..320, Wide_OnFrame).
 // SHOP_G: how far the item list (stock x 12..244) grows on each side.
-#define SHOP_G (WIDE_X - 9)
+// 4:3 (WIDE_X 0): no growth, the stock layout.
+#define SHOP_G MAX(WIDE_X - 9, 0)
 // the collapsed menu label (stock x 6..74) goes to x -64
-#define SHOP_LABEL_X (SHOP_G - 6)
+#define SHOP_LABEL_X MAX(SHOP_G - 6, 0)
 // the description bar (stock x 8..248) grows to x -64..320; its text keeps
 // its 240 texels and moves with the bar's left edge
-#define SHOP_DESC_W (SHOP_G - 4)
+#define SHOP_DESC_W MAX(SHOP_G - 4, 0)
 // The compare window is taller (9 rows): the item list goes 16 up, the
 // description bar 15 down (the scroll arrow under the list stays clear of
 // the compare window).
 // (the stage clip starts at row 20, so the list window top stays at row 21)
 #define SHOP_LIST_DY 3
-#define SHOP_DESC_DY 15
+// 4:3: 4 down, so the bar ends on the PS1 clip (row 227)
+#define SHOP_DESC_DY (WIDE_X ? 15 : 4)
 // The compare window. Its prims draw into the list's offscreen page (u =
 // prim x, v = prim y = screen y), and the page shows at x u + SHOP_CMP_D on
 // screen: the window's right edge on x 320. The content is u 36..252 (216
@@ -788,9 +790,10 @@ static const char* D_us_80181310[] = {
 // en: 3 letter stat names, so a narrower window (the columns from x 0x68 move
 // SHOP_COL_S left, the hand marks SHOP_MARK_S); uk: the full names. The
 // window's right edge stays at x 235 + WIDE_X, the list window's right edge.
+// 4:3 (WIDE_X 0): x 252, the stock right edge.
 #define SHOP_CMP_C 144                  // the content centre
 #define SHOP_CMP_HW (g_Lang ? 108 : 80) // the content half width
-#define SHOP_CMP_D (WIDE_X + 91 - (SHOP_CMP_HW + 8))
+#define SHOP_CMP_D (MAX(WIDE_X, 17) + 91 - (SHOP_CMP_HW + 8))
 #define SHOP_L (SHOP_CMP_C - SHOP_CMP_HW + 8)
 #define SHOP_COL_S (g_Lang ? 0 : 0x38)
 #define SHOP_MARK_S (g_Lang ? 0 : 0x20)
@@ -1068,6 +1071,13 @@ static void ShopGold(Primitive* prim) {
 #define SHOP_CMP_W 0x42
 #define SHOP_CELL(prim, c)
 #define SHOP_Y(prim, y) ((prim)->y0 = (y))
+#endif
+
+// the offscreen pages' clear (isbg): transparent black, as on the PS1
+#ifdef PLATFORM_PSYZ
+#define SHOP_CAPTURE_ENV Pc_SetCaptureDrawEnv
+#else
+#define SHOP_CAPTURE_ENV SetDrawEnv
 #endif
 
 static u8 D_us_80181328[] = {4, 0, 5, 1, 4};
@@ -2400,8 +2410,8 @@ void func_us_801B2BE4(Entity* self) {
                     PBLU(prim) = 0x10;
                     prim->priority = 0x1FB;
 #ifdef PLATFORM_PSYZ
-                    // the content page is opaque here: the highlight goes
-                    // over it, added (the text stays readable)
+                    // the highlight goes over the content page, added
+                    // (the text stays readable)
                     PRED(prim) = 0x58;
                     PGRN(prim) = 0x14;
                     PBLU(prim) = 0x14;
@@ -4258,7 +4268,7 @@ void func_us_801B56E4(Entity* self) {
                 drawEnv.ofs[0] = 0x100;
 #endif
                 drawEnv.ofs[1] = 0x100;
-                SetDrawEnv(dr_env, &drawEnv);
+                SHOP_CAPTURE_ENV(dr_env, &drawEnv);
             } else {
                 self->step = 0;
                 return;
@@ -4790,7 +4800,7 @@ void func_us_801B6324(Entity* self) {
                         drawEnv.ofs[0] = 0x100;
 #endif
                         drawEnv.ofs[1] = 0x100;
-                        SetDrawEnv(dr_env, &drawEnv);
+                        SHOP_CAPTURE_ENV(dr_env, &drawEnv);
                     } else {
                         self->step = 0;
                         g_api.FreePrimitives(self->primIndex);
@@ -5136,7 +5146,7 @@ void func_us_801B6F30(Entity* self) {
                         drawEnv.ofs[0] = 0x100;
 #endif
                         drawEnv.ofs[1] = 0x100;
-                        SetDrawEnv(dr_env, &drawEnv);
+                        SHOP_CAPTURE_ENV(dr_env, &drawEnv);
                     } else {
                         self->step = 0;
                         g_api.FreePrimitives(self->primIndex);
@@ -5472,7 +5482,7 @@ static const char* BestWord(int k) {
 // description (two lines) at the bottom. A text row's ink is y-3 (й, ї) to y+7 (descenders):
 // rows BEST_ROW apart (2..3 px between them), the next block BEST_NEXT
 // under a row (6..7 px between them).
-#define BEST_G (SHOP_G - 4)
+#define BEST_G MAX(SHOP_G - 4, 0)
 #define BEST_DY 17
 #define BEST_L (0x18 - BEST_G)  // the content's left edge
 #define BEST_R (0xE8 + BEST_G)  // the content's right edge
@@ -6390,7 +6400,7 @@ void func_us_801B8A00(Entity* self) {
                         drawEnv.ofs[0] = 0x100;
 #endif
                         drawEnv.ofs[1] = 0x100;
-                        SetDrawEnv(dr_env, &drawEnv);
+                        SHOP_CAPTURE_ENV(dr_env, &drawEnv);
                     } else {
                         self->step = 0;
                         g_api.FreePrimitives(self->primIndex);

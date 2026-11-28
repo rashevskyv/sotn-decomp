@@ -745,6 +745,10 @@ void Wide_BandClip(int y0, int y1) {
                      ? 2 * DISP_STAGE_H
                      : CLIP_BOTTOM,
                  &y0, &y1);
+    if (g_Aspect == ASPECT_4_3) { // the PS1 clip: no rows past its bars
+        y0 = MAX(y0, CLIP_TOP);
+        y1 = MIN(y1, CLIP_BOTTOM);
+    }
     y0 = Clamp(y0, 0, DISP_STAGE_H);
     y1 = Clamp(y1, y0, DISP_STAGE_H);
     d0->clip.y = d1->clip.y = y0;
@@ -801,7 +805,8 @@ static bool Wide_IsEndingFrame(int w, int h) {
 }
 
 void Wide_PutDispEnv(DISPENV* env) {
-    if (!cfg_scale || !Wide_IsEndingFrame(env->disp.w, env->disp.h)) {
+    if (!cfg_scale || g_Aspect == ASPECT_4_3 ||
+        !Wide_IsEndingFrame(env->disp.w, env->disp.h)) {
         PutDispEnv(env);
         return;
     }
@@ -820,6 +825,25 @@ void Wide_OnFrame(void) {
     bool ending;
     RECT* clip = &g_GpuBuffers[0].draw.clip;
 
+    if (cfg_scale && g_Aspect == ASPECT_4_3) {
+        // 4:3: the PS1 picture, no wide view, scaled to the window height
+        // (the psyz default output, as scale 0). Once per switch: the next
+        // aspect change (Wide_SetAspect) clears last_disp.
+        if (last_disp.w < 0) {
+            return;
+        }
+        last_disp = (PsyzSize){-1, -1};
+        g_WideX = 0;
+        canvas_zoom = 0;
+        Psyz_VideoSetKeepRows(0, 0);
+        Psyz_VideoSetAspectMode(PSYZ_ASPECT_DISPLAY);
+        // 256 columns to a non-integer width: sharp bilinear, as the prologue
+        Psyz_VideoSetLinearPresent(1);
+        Psyz_VideoSetScale(0);
+        Psyz_VideoSetResolution((PsyzSize){0, 0});
+        fprintf(stderr, "[video] aspect 4:3: the PS1 view\n");
+        return;
+    }
     if (!cfg_scale) {
         return;
     }
