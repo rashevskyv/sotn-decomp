@@ -2561,9 +2561,17 @@ extern AnimationFrame g_MariaAnim_060C2E04[];
 
 // Start the standing backdash.
 void func_060A9E40(void) {
+    s32 speed;
+    Entity* entity;
+
     PLAYER.step = MARIA_PL_S_STAND;
     PLAYER.step_s = 3;
-    MariaSetSpeedX(FIX(-4.375));
+    speed = FIX(-4.375);
+    entity = g_CurrentEntity;
+    if (entity->facingLeft == 1) {
+        speed = -speed;
+    }
+    entity->velocityX = speed;
     PLAYER.velocityY = 0;
     RicSetAnimation(g_MariaAnim_060C2E04);
     RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_SKID_SMOKE, 0);
