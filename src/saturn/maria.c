@@ -769,7 +769,49 @@ void func_060A9E40(void) {
     g_Player.unk46 = 0;
     PlaySfx(0x616);
 }
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A9EC4, func_060A9EC4);
+extern AnimationFrame g_MariaAnim_060C3518[];
+extern AnimationFrame g_MariaAnim_060C31AC[];
+extern AnimationFrame g_MariaAnim_060C33D8[];
+extern AnimationFrame g_MariaAnim_060C32BC[];
+extern AnimationFrame g_MariaAnim_060C3258[];
+
+void func_060A9EC4(void) {
+    register s32 speed asm("r2");
+    Entity* entity;
+
+    RicSetStep(MARIA_PL_S_BLADEDASH);
+    RicSetAnimation(&g_MariaAnim_060C2ADC);
+    entity = g_CurrentEntity;
+    entity->velocityY = 0;
+    // The SH-2 compiler must load speed between the two entity accesses.
+    asm("" : : "m"(entity->velocityY) : "r2");
+    speed = FIX(6.625);
+    asm("" : : "r"(speed));
+    if (entity->facingLeft == 1) {
+        speed = -speed;
+    }
+    entity->velocityX = speed;
+    g_Player.unk46 = 5;
+    g_Player.timers[MARIA_PL_T_12] = 4;
+    RicCreateEntFactoryFromEntity(entity, MARIA_BP_BLADE_DASH, 0);
+    func_060AA948();
+    PlaySfx(0x71F);
+    PlaySfx(0x71A);
+}
+
+const struct {
+    AnimationFrame* anim;
+    u8 step;
+    u8 blueprint;
+    u16 pad;
+} g_MariaSpellConfigs[] = {
+    {g_MariaAnim_060C3518, 0x30, 0x53, 0},
+    {g_MariaAnim_060C31AC, 0x31, 0x54, 0},
+    {g_MariaAnim_060C33D8, 0x32, 0x55, 0},
+    {g_MariaAnim_060C32BC, 0x33, 0x56, 0},
+    {g_MariaAnim_060C3258, 0x34, 0x57, 0},
+    {g_MariaAnim_060C3258, 0x35, 0x17, 0},
+};
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A9F84, func_060A9F84);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60AA0A0, func_060AA0A0);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60AA260, func_060AA260);
