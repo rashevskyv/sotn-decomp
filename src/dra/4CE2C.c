@@ -510,7 +510,7 @@ static void WideVignette(TilemapRenderer* r) {
 
 #ifdef PLATFORM_PSYZ
 // NZ0 elevator: the lattice tiles draw above the cab, chain and player
-#define ELEV_ORN_ORDER 0x80
+#define ELEV_ORN_ORDER 0x98 // player is at 0x94
 static int ElevatorOrnaments(void) {
     return g_ElevatorFront && g_ElevatorOrnTimer &&
            g_Timer - g_ElevatorOrnTimer < 4;
