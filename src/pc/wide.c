@@ -777,8 +777,7 @@ int Wide_ClampStageY(int scroll, int lo, int hi) {
 
     if (!cfg_scale || !g_WideX || g_Aspect == ASPECT_4_3 ||
         lo >= hi || scroll < lo || scroll > hi || g_WideBandTop ||
-        g_WideBandBottom || g_GameState != Game_Play ||
-        g_GameEngineStep != Engine_Normal || g_CutsceneHasControl ||
+        g_WideBandBottom || g_GameState != Game_Play || g_CutsceneHasControl ||
         g_DemoMode != Demo_None ||
         g_GpuBuffers[0].draw.clip.y != g_GpuBuffers[1].draw.clip.y ||
         Wide_Canvas(&x0, &y0, &x1, &y1)) {

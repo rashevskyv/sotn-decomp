@@ -298,7 +298,9 @@ static bool StretchBackdrop(TilemapRenderer* r, BgLayer* bg) {
     if (!sx && !sy) {
         return false;
     }
-    if ((r->flags & LAYER_WRAP_BG) && (bg->w > 1 || bg->h > 1)) {
+    // A scrolling repeat must wrap before drawing, even if its map is one cell.
+    if ((r->flags & LAYER_WRAP_BG) &&
+        (bg->w > 1 || bg->h > 1 || bg->scrollKind)) {
         return false;
     }
     for (ty = 0; ty < r->roomTileHeight; ty++) {
@@ -508,7 +510,7 @@ static void WideVignette(TilemapRenderer* r) {
 
 #ifdef PLATFORM_PSYZ
 // NZ0 elevator: the lattice tiles draw above the cab, chain and player
-#define ELEV_ORN_ORDER 0x80
+#define ELEV_ORN_ORDER 0x98 // player is at 0x94
 static int ElevatorOrnaments(void) {
     return g_ElevatorFront && g_ElevatorOrnTimer &&
            g_Timer - g_ElevatorOrnTimer < 4;
