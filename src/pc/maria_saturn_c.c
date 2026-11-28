@@ -2434,7 +2434,7 @@ void func_060A955C(void) {
     if (MariaCheckFacing()) {
         MariaSetSpeedX(FIX(1.5625));
     }
-    RicSetStep(MARIA_PL_S_JUMP);
+    PLAYER.step = MARIA_PL_S_JUMP;
     PLAYER.step_s = 0;
     PLAYER.velocityY = FIX(-4.75);
     if (g_Player.unk72) {
