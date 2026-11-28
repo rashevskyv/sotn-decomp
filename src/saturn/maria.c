@@ -464,7 +464,45 @@ void func_060A8F2C(void) {
         RicSetStep(4);
     }
 }
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A9064, func_060A9064);
+void RicSetInvincibilityFrames(s32, s16);
+
+void func_060A9064(void) {
+    register Entity* player asm("r8") = &PLAYER;
+    register u16* stepPtr asm("r8");
+
+    if (player->poseTimer < 0) {
+        stepPtr = &player->step;
+        if (*stepPtr == 53) {
+            PlaySfx(0x727);
+        }
+        switch (*stepPtr) {
+        case 49 ... 53:
+            PlaySfx(0xF0000002);
+            break;
+        }
+        RicSetStand(0);
+    } else {
+        {
+            // Keep the void call target in r0 with the Saturn compiler.
+            register void (*setInvincibility)(s32, s16) asm("r0") =
+                RicSetInvincibilityFrames;
+            asm("" : : "r"(setInvincibility));
+            setInvincibility(1, 50);
+        }
+        func_060AA948();
+        switch (player->step) {
+        case 49 ... 53:
+            break;
+        case 48:
+            MariaDecelerateX(FIX(0.109375));
+            if (*(u32*)&player->pose == 0x00140001) {
+                MariaSetSpeedX(FIX(5));
+                PlaySfx(0x725);
+            }
+            break;
+        }
+    }
+}
 
 void func_060A9130(void) { RicSetStep(0xf0); }
 
