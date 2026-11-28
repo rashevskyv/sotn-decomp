@@ -736,15 +736,16 @@ void DrawRichterHud(void) {
 #endif
 
     SetTexturedPrimRect(prim, 33, 20, 64, 24, 64, 40);
+    prim->tpage = 0x1B;
+#ifdef PLATFORM_PSYZ
     if (g_PlayableCharacter == PLAYER_MARIA
 #ifdef USE_SATURN_MARIA
         || g_PlayableCharacter == PLAYER_MARIA_SATURN
 #endif
     ) {
         prim->tpage = 0x24;
-    } else {
-        prim->tpage = 0x1B;
     }
+#endif
     prim->clut = 0x103;
     prim->priority = 0x1EF;
     prim->drawMode = DRAW_ABSPOS;
