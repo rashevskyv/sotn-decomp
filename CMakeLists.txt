@@ -3074,6 +3074,8 @@ target_compile_definitions(${PROJECT_NAME} PUBLIC
     SOTN_DATA_DIR="${SOTN_RUNTIME_DATA_DIR}"
 )
 
+set_property(SOURCE src/dra/5087C.c APPEND PROPERTY COMPILE_DEFINITIONS VERSION_PC)
+
 target_include_directories(psyz PUBLIC tools/psyz/psyz/include)
 target_compile_definitions(psyz PRIVATE __psyz)
 psyz_title(${PROJECT_NAME} "Castlevania: Symphony of the Night")

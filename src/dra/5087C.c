@@ -439,6 +439,12 @@ static void WideCamera(void) {
                                  g_PlayerY, 56, 200) -
                       scroll;
     scroll += put_y;
+#ifdef VERSION_PC
+    s32 view_y = Wide_ClampStageY(scroll, lo, hi);
+    // Remove the view adjustment with the look offset on the next update.
+    put_y += view_y - scroll;
+    scroll = view_y;
+#endif
     g_Tilemap.scrollY.i.hi = scroll;
     PLAYER.posY.i.hi = g_PlayerY - scroll;
     // the art rows on the screen: the clip hides the empty band of a room
