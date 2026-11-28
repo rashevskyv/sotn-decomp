@@ -772,6 +772,12 @@ static const char* D_us_80181310[] = {
 #define SHOP_G MAX(WIDE_X - 9, 0)
 // the collapsed menu label (stock x 6..74) goes to x -64
 #define SHOP_LABEL_X MAX(SHOP_G - 6, 0)
+// The menu label, the compare window and the description bar (stock OT
+// 0xBD..0xC1) go to SHOP_OT(0xBD..0xC1) = 0x1F1..0x1F5: above the room
+// edge vignette (0x1ED, src/dra/4CE2C.c) that covers the wide margins, out
+// of the HUD's 0x1EE..0x1F0 (Wide_HudShift), below the list window
+// (0x1FA..0x1FD). Their order stays.
+#define SHOP_OT(p) ((p) + 0x134)
 // the description bar (stock x 8..248) grows to x -64..320; its text keeps
 // its 240 texels and moves with the bar's left edge
 #define SHOP_DESC_W MAX(SHOP_G - 4, 0)
@@ -1062,6 +1068,7 @@ static void ShopGold(Primitive* prim) {
 }
 #else
 #define SHOP_LABEL_X 0
+#define SHOP_OT(p) (p)
 #define SHOP_LIST_DY 0
 #define SHOP_DESC_DY 0
 #define SHOP_DESC_X(prim, bar)
@@ -1622,20 +1629,20 @@ void func_us_801B15C0(Entity* self) {
                     prim->x0 = prim->x2 = 0x98;
                     prim->x1 = prim->x3 = 0xE8;
 #endif
-                    prim->priority = 0xC0;
+                    prim->priority = SHOP_OT(0xC0);
                     prim->drawMode = DRAW_HIDE;
                 } else if (i < 5) {
                     prim->type = PRIM_LINE_G2;
                     prim->r0 = prim->r1 = 0x80;
                     prim->g0 = prim->g1 = 0x80;
                     prim->b0 = prim->b1 = 0x80;
-                    prim->priority = 0xC1;
+                    prim->priority = SHOP_OT(0xC1);
                     prim->drawMode = DRAW_HIDE;
                 } else if (i == 5) {
                     PRED(prim) = 0;
                     PGRN(prim) = 0;
                     PBLU(prim) = 0x40;
-                    prim->priority = 0xBF;
+                    prim->priority = SHOP_OT(0xBF);
                     prim->drawMode = DRAW_TPAGE | DRAW_COLORS | DRAW_TRANSP;
                 } else if (i == 6) {
                     prim->type = PRIM_GT4;
@@ -1649,7 +1656,7 @@ void func_us_801B15C0(Entity* self) {
 #endif
                     prim->v0 = prim->v1 = 0;
                     prim->v2 = prim->v3 = self->ext.et_801B15C0.unk86 * 2;
-                    prim->priority = 0xC1;
+                    prim->priority = SHOP_OT(0xC1);
                     prim->drawMode = DRAW_HIDE;
                 }
                 prim = prim->next;
@@ -1746,16 +1753,16 @@ void func_us_801B15C0(Entity* self) {
             if (self->ext.et_801B15C0.unk7E >= 0x400 &&
                 self->ext.et_801B15C0.unk7E < 0xC00) {
                 if (i) {
-                    prim->priority = 0xBF;
+                    prim->priority = SHOP_OT(0xBF);
                     prim->drawMode = DRAW_DEFAULT;
                 } else {
-                    prim->priority = 0xC1;
+                    prim->priority = SHOP_OT(0xC1);
                 }
             } else {
                 if (i) {
-                    prim->priority = 0xC1;
+                    prim->priority = SHOP_OT(0xC1);
                 } else {
-                    prim->priority = 0xBF;
+                    prim->priority = SHOP_OT(0xBF);
                 }
             }
             if (i == 0) {
@@ -1988,17 +1995,17 @@ void func_us_801B15C0(Entity* self) {
             if (self->ext.et_801B15C0.unk7E >= 0x400 &&
                 self->ext.et_801B15C0.unk7E < 0xC00) {
                 if (i) {
-                    prim->priority = 0xBF;
+                    prim->priority = SHOP_OT(0xBF);
                 } else {
-                    prim->priority = 0xC1;
+                    prim->priority = SHOP_OT(0xC1);
                 }
             } else if (i) {
-                prim->priority = 0xC1;
+                prim->priority = SHOP_OT(0xC1);
                 if (self->ext.et_801B15C0.unk7E >= 0xC00) {
                     prim->drawMode = DRAW_HIDE;
                 }
             } else {
-                prim->priority = 0xBF;
+                prim->priority = SHOP_OT(0xBF);
             }
             if (i == 0) {
                 if (self->ext.et_801B15C0.unk7C) {
@@ -3516,6 +3523,29 @@ void func_us_801B4830(Entity* self) {
             prim = prim->next->next;
         }
     }
+    // 4:3, uk: the menu's collapsed label (x 6..74: prims 1..6 of
+    // func_us_801B15C0, 2 entities before, it creates this one) lies on the
+    // «Атака» row (x 44..84) of this 232 px window. It hides while the
+    // window shows (steps 3..8), every frame (func_us_801B1200 shows its
+    // lines again).
+    {
+        static s32 label_hid;
+        Entity* menu = self - 2;
+        s32 hide = !WIDE_X && g_Lang && self->step >= 3 && self->step <= 8;
+
+        if ((hide || label_hid) && (menu->flags & FLAG_HAS_PRIMS)) {
+            prim = g_PrimBuf[menu->primIndex].next;
+            for (i = 0; i < 6 && prim; i++) {
+                if (hide) {
+                    prim->drawMode |= DRAW_HIDE;
+                } else {
+                    prim->drawMode &= ~DRAW_HIDE;
+                }
+                prim = prim->next;
+            }
+        }
+        label_hid = hide;
+    }
 #endif
     switch (self->step) {
     case 0:
@@ -3540,7 +3570,7 @@ void func_us_801B4830(Entity* self) {
                     prim->r0 = prim->r1 = 0x80;
                     prim->g0 = prim->g1 = 0x80;
                     prim->b0 = prim->b1 = 0x80;
-                    prim->priority = 0xC0;
+                    prim->priority = SHOP_OT(0xC0);
                     prim->drawMode = DRAW_HIDE;
                 } else if (i < 8) {
                     prim->type = PRIM_G4;
@@ -3555,7 +3585,7 @@ void func_us_801B4830(Entity* self) {
                     prim->y0 = prim->y1 = SHOP_CMP_Y0 - 3;
                     prim->y2 = prim->y3 = SHOP_CMP_Y1 + 3;
 #endif
-                    prim->priority = 0xBF;
+                    prim->priority = SHOP_OT(0xBF);
                     prim->drawMode = DRAW_HIDE;
                 } else if (i < 10) {
                     prim->type = PRIM_GT4;
@@ -3583,7 +3613,7 @@ void func_us_801B4830(Entity* self) {
                     prim->y0 = prim->y1 = SHOP_CMP_Y0;
                     prim->y2 = prim->y3 = SHOP_CMP_Y1;
 #endif
-                    prim->priority = 0xC0;
+                    prim->priority = SHOP_OT(0xC0);
                     prim->drawMode = DRAW_HIDE;
                 } else if (i == 10) {
 #if TARGET == TARGET_PSP
@@ -3994,7 +4024,7 @@ void func_us_801B5068(Entity* self) {
                     prim->r0 = prim->r1 = 0x80;
                     prim->g0 = prim->g1 = 0x80;
                     prim->b0 = prim->b1 = 0x80;
-                    prim->priority = 0xBE;
+                    prim->priority = SHOP_OT(0xBE);
                     prim->drawMode = DRAW_HIDE;
                 } else if (i == 4) {
                     func_us_801B11A0(0, 0x180, 0xF0, 0x16);
@@ -4004,7 +4034,7 @@ void func_us_801B5068(Entity* self) {
                     prim->u1 = prim->u3 = 0xF0;
                     prim->v0 = prim->v1 = 0x80;
                     prim->v2 = prim->v3 = 0x96;
-                    prim->priority = 0xBE;
+                    prim->priority = SHOP_OT(0xBE);
                     prim->drawMode = DRAW_HIDE;
                 } else if (i == 5) {
                     prim->type = PRIM_G4;
@@ -4013,7 +4043,7 @@ void func_us_801B5068(Entity* self) {
                     prim->g2 = prim->g3 = 0x40;
                     prim->b0 = prim->b1 = 0;
                     prim->b2 = prim->b3 = 0;
-                    prim->priority = 0xBD;
+                    prim->priority = SHOP_OT(0xBD);
                     prim->drawMode = DRAW_HIDE;
                 } else if (i == 6) {
                     prim->tpage = 0x1A;
@@ -4026,7 +4056,7 @@ void func_us_801B5068(Entity* self) {
                     prim->u1 = prim->u3 = prim->u0 + 0xE;
                     prim->v0 = prim->v1 = 0xB1;
                     prim->v2 = prim->v3 = prim->v0 + 0xE;
-                    prim->priority = 0xC0;
+                    prim->priority = SHOP_OT(0xC0);
                     prim->drawMode = DRAW_HIDE;
 #ifdef PLATFORM_PSYZ
                 } else if (i == 7) { // ShopDescB
@@ -4037,7 +4067,7 @@ void func_us_801B5068(Entity* self) {
                     prim->u1 = prim->u3 = SHOP_DESC_W2;
                     prim->v0 = prim->v1 = SHOP_DESC_V2 & 0xFF;
                     prim->v2 = prim->v3 = prim->v0 + 0x16;
-                    prim->priority = 0xBE;
+                    prim->priority = SHOP_OT(0xBE);
                     prim->drawMode = DRAW_HIDE;
 #endif
                 }
