@@ -678,7 +678,7 @@ void func_060A5BE8(void) {
         if (g_Player.demo_timer == 0) {
             *MARIA_GRAPHICS_FLAG = 1;
         }
-        g_Player.padPressed = g_Player.padSim;
+        g_Player.padPressed = SatMariaPad(g_Player.padSim); // DRA: PSX bits
     } else {
         g_Player.padPressed = SatMariaPad(g_pads[0].pressed);
         if (*MARIA_GRAPHICS_FLAG != 0) {
@@ -1045,6 +1045,10 @@ void func_060A66C8(void) {
         if (g_unkGraphicsStruct.D_80097448 > 0x30) {
             g_Player.timers[MARIA_PL_T_POISON] = 0x60;
         }
+    }
+    /* Saturn func_0600A764(0x20FD): the input check runs first. */
+    if (MariaCheckInput(0x20FD)) {
+        return;
     }
     func_060AA948();
     switch (PLAYER.step_s) {
