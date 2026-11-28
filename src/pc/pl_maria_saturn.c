@@ -540,8 +540,8 @@ char* GetMenuItemName(s32 id) {
 /* Storage for Saturn-only data names. PCs never execute the PRG code. */
 #define SAT_DATA(name) unsigned char name[4096]
 SAT_DATA(DAT_00252000);
-/* The map painter touches 256 scanlines of 160 bytes each. */
-u8 DAT_002B2000[256 * 160];
+/* The map painter touches 257 scanlines of 160 bytes each. */
+u8 DAT_002B2000[257 * 160];
 SAT_DATA(DAT_0605AEC0);
 SAT_DATA(DAT_0605C6E4);
 SAT_DATA(DAT_0605cd70);
@@ -731,7 +731,6 @@ s32 func_060AA608(FrameProperty* frameProps, AnimationFrame** anims) {
 SAT_STUB(func_060AA948);
 SAT_STUB(func_060ABE94);
 SAT_STUB(func_060BABE0);
-SAT_STUB(func_060BD638);
 SAT_STUB(func_060BDAD0);
 void func_060BE72C(void* ptr) { (void)ptr; SaturnMariaLogStub("func_060BE72C"); }
 SAT_STUB(func_060BF180);

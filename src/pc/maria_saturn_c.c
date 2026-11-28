@@ -4278,7 +4278,117 @@ void func_060BD5F0(void) {
     func_060BDC7C();
 }
 
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BD638, func_060BD638);
+void func_060BD638(u8 edges, u8* dst) {
+    u8* pixel;
+    s32 row;
+
+    if (edges & 0xC0) {
+        pixel = dst;
+        for (row = 0; row < 5; row++) {
+            if (!(*pixel & 0x70)) {
+                *pixel |= 0x70;
+            }
+            if (!(*pixel & 0x07)) {
+                *pixel |= 0x07;
+            }
+            pixel++;
+            if (!(*pixel & 0x70)) {
+                *pixel |= 0x70;
+            }
+            if (!(*pixel & 0x07)) {
+                *pixel |= 0x07;
+            }
+            pixel++;
+            if (!(*pixel & 0x70)) {
+                *pixel |= 0x70;
+            }
+            if (!(*pixel & 0x07)) {
+                *pixel |= 0x07;
+            }
+            pixel += CASTLE_MAP_BITMAP_PITCH - 2;
+        }
+    }
+    pixel = dst + 2;
+    if (edges & 0x30) {
+        for (row = 0; row < 5; row++) {
+            if (!(*pixel & 0x07)) {
+                *pixel |= 0x07;
+            }
+            pixel++;
+            if (!(*pixel & 0x70)) {
+                *pixel |= 0x70;
+            }
+            if (!(*pixel & 0x07)) {
+                *pixel |= 0x07;
+            }
+            pixel++;
+            if (!(*pixel & 0x70)) {
+                *pixel |= 0x70;
+            }
+            if (!(*pixel & 0x07)) {
+                *pixel |= 0x07;
+            }
+            pixel++;
+            if (!(*pixel & 0x70)) {
+                *pixel |= 0x70;
+            }
+            pixel += CASTLE_MAP_BITMAP_PITCH - 3;
+        }
+    }
+    pixel = dst + 5;
+    if (edges & 0x0C) {
+        for (row = 0; row < 5; row++) {
+            if (!(*pixel & 0x70)) {
+                *pixel |= 0x70;
+            }
+            if (!(*pixel & 0x07)) {
+                *pixel |= 0x07;
+            }
+            pixel++;
+            if (!(*pixel & 0x70)) {
+                *pixel |= 0x70;
+            }
+            if (!(*pixel & 0x07)) {
+                *pixel |= 0x07;
+            }
+            pixel++;
+            if (!(*pixel & 0x70)) {
+                *pixel |= 0x70;
+            }
+            if (!(*pixel & 0x07)) {
+                *pixel |= 0x07;
+            }
+            pixel += CASTLE_MAP_BITMAP_PITCH - 2;
+        }
+    }
+    pixel = dst + 7;
+    if (edges & 0x03) {
+        for (row = 0; row < 5; row++) {
+            if (!(*pixel & 0x07)) {
+                *pixel |= 0x07;
+            }
+            pixel++;
+            if (!(*pixel & 0x70)) {
+                *pixel |= 0x70;
+            }
+            if (!(*pixel & 0x07)) {
+                *pixel |= 0x07;
+            }
+            pixel++;
+            if (!(*pixel & 0x70)) {
+                *pixel |= 0x70;
+            }
+            if (!(*pixel & 0x07)) {
+                *pixel |= 0x07;
+            }
+            pixel++;
+            if (!(*pixel & 0x70)) {
+                *pixel |= 0x70;
+            }
+            pixel += CASTLE_MAP_BITMAP_PITCH - 3;
+        }
+    }
+}
 void func_060BD81C(u8 edges, u8* dst) {
     u8* pixel;
     s32 row;
