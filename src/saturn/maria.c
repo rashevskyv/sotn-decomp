@@ -1363,7 +1363,43 @@ INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BA32C, func_060BA32C);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BA4BC, func_060BA4BC);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BA6E8, func_060BA6E8);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BA914, func_060BA914);
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BABE0, func_060BABE0);
+s32 func_060BA32C(void);
+s32 func_060BA148(void);
+s32 func_060BA4BC(void);
+s32 func_060B9FE0(void);
+s32 func_060BA6E8(void);
+s32 func_060BA914(void);
+
+void func_060BABE0(void) {
+    s32 pos = 0;
+    s32 done;
+
+    do {
+        switch (pos++) {
+        case 0:
+            done = func_060BA32C();
+            break;
+        case 1:
+            done = func_060BA148();
+            break;
+        case 2:
+            done = func_060BA4BC();
+            break;
+        case 3:
+            done = func_060B9FE0();
+            break;
+        case 4:
+            done = func_060BA6E8();
+            break;
+        case 5:
+            done = func_060BA914();
+            break;
+        default:
+            done = 1;
+            break;
+        }
+    } while (!done);
+}
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BAC78, func_060BAC78);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BADA8, func_060BADA8);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BAFF0, func_060BAFF0);
