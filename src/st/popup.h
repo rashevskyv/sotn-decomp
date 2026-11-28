@@ -10,6 +10,10 @@ void BottomCornerText(u8* str, u8 leftAlign) {
     u16 textWidth;
     u16 xPos;
     s16 xPos2;
+#ifdef PLATFORM_PSYZ
+    const u8* text = str;
+    s32 serif;
+#endif
 
     chIdx = (u8*)&toPrint;
     xPos = textWidth = 0;
@@ -68,6 +72,15 @@ void BottomCornerText(u8* str, u8 leftAlign) {
 #endif
     }
 
+#ifdef PLATFORM_PSYZ
+    // uk: the serif cells in one sprite, each letter as wide as its ink
+    // (src/pc/lang.c); the plate takes the width of that text
+    serif = Lang_PlateText(text);
+    if (serif >= 0) {
+        textWidth = serif;
+        xPos = 1; // one text sprite
+    }
+#endif
     g_unkGraphicsStruct.BottomCornerTextPrims =
         g_api.AllocPrimitives(PRIM_SPRT, xPos + 4);
 
@@ -152,6 +165,16 @@ void BottomCornerText(u8* str, u8 leftAlign) {
     // Reset array pointer
     chIdx = (u8*)&toPrint;
 
+#ifdef PLATFORM_PSYZ
+    if (serif >= 0) {
+        Lang_PlateSprite(prim);
+        prim->priority = 0x1F0;
+        prim->drawMode = DRAW_DEFAULT;
+        prim->x0 = xPos2;
+        prim->y0 = 0xD4 - 3; // the 8x11 baseline (row 9) on the 8x8 one (6)
+        prim = prim->next;
+    }
+#endif
     while (prim != NULL) {
         ch = *chIdx++;
         if (ch) {
