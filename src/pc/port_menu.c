@@ -123,6 +123,8 @@ enum {
 #define P_MAXLEVEL 266 // tools/lang/uk/ua_port.json
 #define P_SKELETON_LEADER 267
 #define P_MAXLEVEL_HELP 352
+#define P_MARIA_PSP 280 // the CHARACTER values of the two Marias
+#define P_MARIA_SATURN 281
 // one row of the menu: its label word, English label, one line of help
 static const struct {
     s16 word;
@@ -2806,7 +2808,8 @@ static void DrawCheats(void) {
                  {P_CHARACTER, "CHARACTER"}},
       chars[CHEAT_CHAR_N] = {{P_GAME, "GAME"},       {P_ALUCARD, "ALUCARD"},
                              {P_RICHTER, "RICHTER"}, {P_RICHTER, "RICHTER"},
-                             {P_MARIA, "MARIA"},     {P_MARIA, "MARIA"}};
+                             {P_MARIA_PSP, "MARIA (PSP)"},
+                             {P_MARIA_SATURN, "MARIA (SATURN)"}};
     static const char* const hints[N_CHEATS] = {
         "HP MP HEARTS STAY FULL.",
         "HITS DO NOTHING.",
@@ -2839,6 +2842,14 @@ static void DrawCheats(void) {
         } else {
             int shown = Cheat_CharacterNext(g_Cheat.character, 0);
             AddValue(lines[i], chars[shown].word, chars[shown].en);
+            // uk "Марія (Сатурн)" does not fit at the value column of a
+            // 256 px screen: put it right after the label instead
+            if (Width(lines[i]) > FbW() - 8 - BORDER * 2) {
+                Clear(lines[i]);
+                AddW(lines[i], names[i].word, names[i].en);
+                Add(lines[i], " ");
+                AddValue(lines[i], chars[shown].word, chars[shown].en);
+            }
         }
     }
     Clear(lines[CH_TELEPORT]);

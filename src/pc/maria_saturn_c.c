@@ -31,6 +31,22 @@ typedef enum {
 extern s32 g_PlayerX;
 extern s32 g_PlayerY;
 void CheckCollision(s32 x, s32 y, Collider* result, u16 flags);
+#ifdef USE_SATURN_MARIA_PC
+/* Saturn code passes 16.16 positions and reads 16.16 collider offsets.
+ * The PC CheckCollision (src/dra/collider.c) works in whole pixels. */
+static void SatMariaCheckCollision(s32 x, s32 y, Collider* res, u16 flags) {
+    CheckCollision(x >> 16, y >> 16, res, flags);
+    res->unk4 = FIX(res->unk4);
+    res->unk8 = FIX(res->unk8);
+    res->unkC = FIX(res->unkC);
+    res->unk10 = FIX(res->unk10);
+    res->unk14 = FIX(res->unk14);
+    res->unk18 = FIX(res->unk18);
+    res->unk1C = FIX(res->unk1C);
+    res->unk20 = FIX(res->unk20);
+}
+#define CheckCollision SatMariaCheckCollision
+#endif
 void RicSetStep(s16 step);
 void RicSetAnimation(AnimationFrame* anim);
 void MariaDecelerateX(s32 speed);
@@ -93,6 +109,49 @@ extern s32 func_060A9BC4(void);
 extern void func_060A9E40(void);
 extern s32 func_060AAA2C(void);
 #ifdef USE_SATURN_MARIA_PC
+/* Animations live in the loaded MARIA.PRG (big-endian, read by
+ * func_060AA608). The ric_anim_* names are the PSX Richter tables on PC, and
+ * the SAT_DATA placeholders in pl_maria_saturn.c are empty, so point every
+ * name at its PRG address. Addresses come from the literal pools of
+ * MariaSetStand/Walk (0x060A9210, 0x060A926C), func_060A9304, RicSetFall,
+ * func_060A9194, func_060A6A94 and func_060AA9EC. */
+#define SAT_MARIA_ANIM(addr) ((AnimationFrame*)SAT_MARIA_ADDR(addr))
+#define ric_anim_stand SAT_MARIA_ANIM(0x060C28E8)
+#define ric_anim_stand_alt SAT_MARIA_ANIM(0x060C292C)
+#define ric_anim_walk SAT_MARIA_ANIM(0x060C29B0)
+#define ric_anim_run SAT_MARIA_ANIM(0x060C2A18)
+#define ric_anim_crouch SAT_MARIA_ANIM(0x060C2AB0)
+#define ric_anim_land_from_air_run SAT_MARIA_ANIM(0x060C2AA8)
+#define g_MariaAnimFall (*SAT_MARIA_ANIM(0x060C2B38))
+#define g_MariaAnimWalkStopFacingBitSet SAT_MARIA_ANIM(0x060C2A74)
+#define g_MariaAnimWalkStopFacingBitClear SAT_MARIA_ANIM(0x060C2A40)
+#define g_MariaAnimationGroups ((AnimationFrame**)SAT_MARIA_ADDR(0x060C28A0))
+#define g_MariaFrameProperties ((FrameProperty*)SAT_MARIA_ADDR(0x060C37CC))
+/* 2ADC, 2B18 and 2E4C are scalars in maria.h and are used as &name. */
+#define g_MariaAnim_060C2ADC (*SAT_MARIA_ANIM(0x060C2ADC))
+#define g_MariaAnim_060C2B04 SAT_MARIA_ANIM(0x060C2B04)
+#define g_MariaAnim_060C2B18 (*SAT_MARIA_ANIM(0x060C2B18))
+#define g_MariaAnim_060C2BB8 SAT_MARIA_ANIM(0x060C2BB8)
+#define g_MariaAnim_060C2BEC SAT_MARIA_ANIM(0x060C2BEC)
+#define g_MariaAnim_060C2C28 SAT_MARIA_ANIM(0x060C2C28)
+#define g_MariaAnim_060C2D84 SAT_MARIA_ANIM(0x060C2D84)
+#define g_MariaAnim_060C2DA8 SAT_MARIA_ANIM(0x060C2DA8)
+#define g_MariaAnim_060C2DB8 SAT_MARIA_ANIM(0x060C2DB8)
+#define g_MariaAnim_060C2E04 SAT_MARIA_ANIM(0x060C2E04)
+#define g_MariaAnim_060C2E4C (*SAT_MARIA_ANIM(0x060C2E4C))
+#define g_MariaAnim_060C2E64 SAT_MARIA_ANIM(0x060C2E64)
+#define g_MariaAnim_060C2F48 SAT_MARIA_ANIM(0x060C2F48)
+#define g_MariaAnim_060C2F54 SAT_MARIA_ANIM(0x060C2F54)
+#define g_MariaAnim_060C2F8C SAT_MARIA_ANIM(0x060C2F8C)
+#define g_MariaAnim_060C309C SAT_MARIA_ANIM(0x060C309C)
+#define g_MariaAnim_060C30EC SAT_MARIA_ANIM(0x060C30EC)
+#define g_MariaAnim_060C31AC SAT_MARIA_ANIM(0x060C31AC)
+#define g_MariaAnim_060C3258 SAT_MARIA_ANIM(0x060C3258)
+#define g_MariaAnim_060C32BC SAT_MARIA_ANIM(0x060C32BC)
+#define g_MariaAnim_060C33D8 SAT_MARIA_ANIM(0x060C33D8)
+#define g_MariaAnim_060C3518 SAT_MARIA_ANIM(0x060C3518)
+#define g_MariaAnim_060C3704 SAT_MARIA_ANIM(0x060C3704)
+#define g_MariaAnim_060C3720 SAT_MARIA_ANIM(0x060C3720)
 static s16 DAT_060D1500[8];
 static s16 DAT_060D1504;
 static u8 DAT_06038FB0[0x20];
@@ -473,6 +532,15 @@ INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A59A8, func_060A59A8);
 #endif
 #endif
 #if defined(NON_MATCHING) || defined(USE_SATURN_MARIA_PC)
+#ifdef USE_SATURN_MARIA_PC
+/* Saturn PlayerState offset 0x3FC. The host PlayerState has other padding,
+ * and 0x3FC there is g_Player.status: the raw offset zeroed the status and
+ * the pose timer every frame, so the animation never advanced. */
+static s32 s_MariaChargeTimer;
+#define MARIA_CHARGE_TIMER s_MariaChargeTimer
+#else
+#define MARIA_CHARGE_TIMER (*(s32*)((u8*)&g_Player + 0x3FC))
+#endif
 void func_060A5AD4(s32 arg0) {
     static const u8 tbl[8] = {0, 1, 2, 3, 4, 3, 2, 1};
     s32 idx;
@@ -488,16 +556,16 @@ void func_060A5AD4(s32 arg0) {
             g_Entities[0].poseTimer = 0x4F;
             func_060AA8AC(1, 4);
         }
-        if (*(s32*)((u8*)&g_Player + 0x3FC) == 0x172) {
+        if (MARIA_CHARGE_TIMER == 0x172) {
             RicCreateEntFactoryFromEntity(g_CurrentEntity, 99, 0);
         }
-        if (*(s32*)((u8*)&g_Player + 0x3FC) < 0x190) {
-            (*(s32*)((u8*)&g_Player + 0x3FC))++;
+        if (MARIA_CHARGE_TIMER < 0x190) {
+            MARIA_CHARGE_TIMER++;
         }
     } else {
-        if (*(s32*)((u8*)&g_Player + 0x3FC) != 0) {
+        if (MARIA_CHARGE_TIMER != 0) {
             g_Entities[0].poseTimer = 0;
-            *(s32*)((u8*)&g_Player + 0x3FC) = 0;
+            MARIA_CHARGE_TIMER = 0;
         }
     }
 }
@@ -506,6 +574,29 @@ void func_060A5AD4(s32 arg0) {
 #ifndef NON_MATCHING
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A5AD4, func_060A5AD4);
 #endif
+#endif
+#ifdef USE_SATURN_MARIA_PC
+/* This file tests the Saturn PlayerPad bits (sattypes.h), but the PC
+ * g_pads hold PSX bits. Convert PSX to Saturn at each read. Circle maps to
+ * the Saturn C button (0x200), which has no PlayerPad name. */
+static u32 SatMariaPad(u32 psx) {
+    static const u16 map[][2] = {
+        {0x0004, PAD_L1},      {0x0008, PAD_R1},     {0x0010, PAD_TRIANGLE},
+        {0x0020, 0x0200},      {0x0040, PAD_CROSS},  {0x0080, PAD_SQUARE},
+        {0x0800, PAD_START},   {0x1000, PAD_UP},     {0x2000, PAD_RIGHT},
+        {0x4000, PAD_DOWN},    {0x8000, PAD_LEFT},
+    };
+    u32 sat = 0;
+    s32 i;
+    for (i = 0; i < (s32)(sizeof(map) / sizeof(map[0])); i++) {
+        if (psx & map[i][0]) {
+            sat |= map[i][1];
+        }
+    }
+    return sat;
+}
+#else
+#define SatMariaPad(pad) (pad)
 #endif
 void func_060A5BE8(void) {
     DamageParam damage;
@@ -587,9 +678,9 @@ void func_060A5BE8(void) {
         if (g_Player.demo_timer == 0) {
             *MARIA_GRAPHICS_FLAG = 1;
         }
-        g_Player.padPressed = g_Player.padSim;
+        g_Player.padPressed = SatMariaPad(g_Player.padSim); // DRA: PSX bits
     } else {
-        g_Player.padPressed = g_pads[0].pressed;
+        g_Player.padPressed = SatMariaPad(g_pads[0].pressed);
         if (*MARIA_GRAPHICS_FLAG != 0) {
             *MARIA_GRAPHICS_FLAG = 0;
             g_Player.padHeld = g_Player.padPressed;
@@ -955,18 +1046,22 @@ void func_060A66C8(void) {
             g_Player.timers[MARIA_PL_T_POISON] = 0x60;
         }
     }
+    /* Saturn func_0600A764(0x20FD): the input check runs first. */
+    if (MariaCheckInput(0x20FD)) {
+        return;
+    }
     func_060AA948();
     switch (PLAYER.step_s) {
     case 0:
         if (MariaCheckFacing()) {
-            func_060A714C();
+            MariaSetWalk(0);
         } else if (g_Player.padPressed & PAD_UP) {
             PLAYER.step_s = 1;
         }
         break;
     case 1:
         if (MariaCheckFacing()) {
-            func_060A714C();
+            MariaSetWalk(0);
         } else if (!(g_Player.padPressed & PAD_UP)) {
             RicSetStand(0);
         }
@@ -1382,9 +1477,11 @@ void func_060A7508(void) {
         PLAYER.entityRoomIndex = 1;
     }
 }
+#ifndef USE_SATURN_MARIA_PC
 extern AnimationFrame g_MariaAnim_060C2C28[];
 extern AnimationFrame g_MariaAnim_060C2D84[];
 extern AnimationFrame g_MariaAnim_060C2DA8[];
+#endif
 
 bool CalcPlayerDamage(DamageParam* damage);
 s32 func_8015CAAC(s32 speed);
@@ -1674,7 +1771,9 @@ void func_060A75AC(
     }
 }
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A7DF4, func_060A7DF4);
+#ifndef USE_SATURN_MARIA_PC
 extern AnimationFrame g_MariaAnim_060C2DB8[];
+#endif
 extern u8 g_MariaDeathEffectBuffer[80][64];
 extern u16 g_MariaDeathEffectRowsRemaining;
 extern u16 g_MariaDeathEffectPixelCursor;
@@ -2137,8 +2236,10 @@ void func_060A8AE8(void) {
         break;
     }
 }
+#ifndef USE_SATURN_MARIA_PC
 extern AnimationFrame g_MariaAnim_060C3704[];
 extern AnimationFrame g_MariaAnim_060C3720[];
+#endif
 void func_060A9194(s32 kind, s32 velocityX);
 
 // Update the blade dash and transition into the jump or landing state.
@@ -2583,7 +2684,9 @@ void func_060A9DA4(void) {
     g_Player.timers[MARIA_PL_T_12] = 4;
     RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_31, 0);
 }
+#ifndef USE_SATURN_MARIA_PC
 extern AnimationFrame g_MariaAnim_060C2E04[];
+#endif
 
 // Start the standing backdash.
 void func_060A9E40(void) {
@@ -2626,11 +2729,13 @@ void func_060A9EC4(void) {
     PlaySfx(0x71F);
     PlaySfx(0x71A);
 }
+#ifndef USE_SATURN_MARIA_PC
 extern AnimationFrame g_MariaAnim_060C3518[];
 extern AnimationFrame g_MariaAnim_060C31AC[];
 extern AnimationFrame g_MariaAnim_060C33D8[];
 extern AnimationFrame g_MariaAnim_060C32BC[];
 extern AnimationFrame g_MariaAnim_060C3258[];
+#endif
 
 // Select the spell state and spawn its effect.
 void func_060A9F84(u32 spell) {
@@ -4954,7 +5059,7 @@ void func_060BF35C(void) {
         DAT_0605cd70.unk8 += 1;
     }
 after:
-    if ((DAT_06057f68 == 0) && (g_pads[0].tapped & PAD_CROSS)) {
+    if ((DAT_06057f68 == 0) && (SatMariaPad(g_pads[0].tapped) & PAD_CROSS)) {
         D_06085534 = 6;
         DAT_06057f68 = 4;
     }
@@ -4970,7 +5075,7 @@ void func_060BF704(void) {
         DAT_0605cd70.unk8++;
         /* fall through */
     case 1:
-        if (DAT_06057f68 == 0 && (g_pads[0].tapped & PAD_CROSS)) {
+        if (DAT_06057f68 == 0 && (SatMariaPad(g_pads[0].tapped) & PAD_CROSS)) {
             D_06085534 = 6;
             DAT_06057f68 = 4;
         }
