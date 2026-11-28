@@ -5482,7 +5482,7 @@ static const char* BestWord(int k) {
 // description (two lines) at the bottom. A text row's ink is y-3 (й, ї) to y+7 (descenders):
 // rows BEST_ROW apart (2..3 px between them), the next block BEST_NEXT
 // under a row (6..7 px between them).
-#define BEST_G (SHOP_G - 4)
+#define BEST_G MAX(SHOP_G - 4, 0)
 #define BEST_DY 17
 #define BEST_L (0x18 - BEST_G)  // the content's left edge
 #define BEST_R (0xE8 + BEST_G)  // the content's right edge
