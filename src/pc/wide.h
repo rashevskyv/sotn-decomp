@@ -59,6 +59,24 @@ static inline void Wide_PsxRows(
     }
 }
 
+// Trim the scroll range on each side. Keep the trims in proportion if the
+// room is too short to hide both bars.
+static inline int Wide_ClampTallY(
+    int scroll, int lo, int hi, int top_trim, int bottom_trim) {
+    if (hi <= lo || scroll < lo || scroll > hi) {
+        return scroll;
+    }
+    if (top_trim + bottom_trim > hi - lo) {
+        top_trim = top_trim * (hi - lo) / (top_trim + bottom_trim);
+        bottom_trim = hi - lo - top_trim;
+    }
+    lo += top_trim;
+    hi -= bottom_trim;
+    return scroll < lo ? lo : scroll > hi ? hi : scroll;
+}
+
+int Wide_ClampStageY(int scroll, int lo, int hi);
+
 // A large screen tile (fade, flash) that touches an edge of the 256x240
 // frame grows by the margin on that side, so it covers the wide view.
 static inline void Wide_StretchRect(

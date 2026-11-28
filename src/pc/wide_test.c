@@ -128,6 +128,20 @@ int main(void) {
         assert(y0 == 8 && y1 == 232);
     }
 
+    // A tall room shows the same first and last world rows as the PS1.
+    assert(Wide_ClampTallY(4, 4, 260, 20, 13) == 4 + 20);
+    assert(Wide_ClampTallY(260, 4, 260, 20, 13) + 239 == 260 + 226);
+    // Docked at scale 5: visible rows 16..231.
+    assert(Wide_ClampTallY(4, 4, 260, 4, 5) + 16 == 4 + 20);
+    assert(Wide_ClampTallY(260, 4, 260, 4, 5) + 231 == 260 + 226);
+    assert(Wide_ClampTallY(130, 4, 260, 20, 13) == 130);
+    assert(Wide_ClampTallY(4, 4, 4, 20, 13) == 4); // one screen
+    assert(Wide_ClampTallY(252, 260, 516, 0, 13) == 252); // entry slide
+    assert(Wide_ClampTallY(4, 4, 260, 0, 13) == 4); // interior top limit
+    assert(Wide_ClampTallY(260, 4, 260, 20, 0) == 260);
+    assert(Wide_ClampTallY(4, 4, 14, 20, 13) == 10); // short range
+    assert(Wide_ClampTallY(14, 4, 14, 20, 13) == 10);
+
     // edge fill: a true mirror image, the art flipped next to the edge,
     // upright again past one room width
     {
