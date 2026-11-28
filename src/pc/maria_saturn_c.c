@@ -4268,13 +4268,114 @@ INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BD474, func_060BD474);
 
 void func_060BD5F0(void) {
     memset(&g_MariaCastleMapState, 0, 4);
+#ifdef USE_SATURN_MARIA_PC
+    memcpy(CASTLE_MAP_BITMAP, SAT_MARIA_ADDR(0x060C7D60),
+           CASTLE_MAP_BITMAP_SIZE);
+#else
     memcpy(CASTLE_MAP_BITMAP, g_MariaCastleMapBitmap, CASTLE_MAP_BITMAP_SIZE);
+#endif
 
     func_060BDC7C();
 }
 
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BD638, func_060BD638);
-INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BD81C, func_060BD81C);
+void func_060BD81C(u8 edges, u8* dst) {
+    u8* pixel;
+    s32 row;
+
+    pixel = dst;
+    if (!(edges & 0xC0)) {
+        for (row = 0; row < 4; row++) {
+            if ((*pixel & 0x70) != 0x70) {
+                *pixel &= 0x0F;
+            }
+            if ((*pixel & 0x07) != 0x07) {
+                *pixel &= 0xF0;
+            }
+            pixel++;
+            if ((*pixel & 0x70) != 0x70) {
+                *pixel &= 0x0F;
+            }
+            if ((*pixel & 0x07) != 0x07) {
+                *pixel &= 0xF0;
+            }
+            pixel++;
+            if ((*pixel & 0x70) != 0x70) {
+                *pixel &= 0x0F;
+            }
+            pixel += CASTLE_MAP_BITMAP_PITCH - 2;
+        }
+    }
+    pixel = dst + 2;
+    if (!(edges & 0x30)) {
+        for (row = 0; row < 4; row++) {
+            if ((*pixel & 0x07) != 0x07) {
+                *pixel &= 0xF0;
+            }
+            pixel++;
+            if ((*pixel & 0x70) != 0x70) {
+                *pixel &= 0x0F;
+            }
+            if ((*pixel & 0x07) != 0x07) {
+                *pixel &= 0xF0;
+            }
+            pixel++;
+            if ((*pixel & 0x70) != 0x70) {
+                *pixel &= 0x0F;
+            }
+            if ((*pixel & 0x07) != 0x07) {
+                *pixel &= 0xF0;
+            }
+            pixel += CASTLE_MAP_BITMAP_PITCH - 2;
+        }
+    }
+    pixel = dst + 5;
+    if (!(edges & 0x0C)) {
+        for (row = 0; row < 4; row++) {
+            if ((*pixel & 0x70) != 0x70) {
+                *pixel &= 0x0F;
+            }
+            if ((*pixel & 0x07) != 0x07) {
+                *pixel &= 0xF0;
+            }
+            pixel++;
+            if ((*pixel & 0x70) != 0x70) {
+                *pixel &= 0x0F;
+            }
+            if ((*pixel & 0x07) != 0x07) {
+                *pixel &= 0xF0;
+            }
+            pixel++;
+            if ((*pixel & 0x70) != 0x70) {
+                *pixel &= 0x0F;
+            }
+            pixel += CASTLE_MAP_BITMAP_PITCH - 2;
+        }
+    }
+    pixel = dst + 7;
+    if (!(edges & 0x03)) {
+        for (row = 0; row < 4; row++) {
+            if ((*pixel & 0x07) != 0x07) {
+                *pixel &= 0xF0;
+            }
+            pixel++;
+            if ((*pixel & 0x70) != 0x70) {
+                *pixel &= 0x0F;
+            }
+            if ((*pixel & 0x07) != 0x07) {
+                *pixel &= 0xF0;
+            }
+            pixel++;
+            if ((*pixel & 0x70) != 0x70) {
+                *pixel &= 0x0F;
+            }
+            if ((*pixel & 0x07) != 0x07) {
+                *pixel &= 0xF0;
+            }
+            pixel += CASTLE_MAP_BITMAP_PITCH - 2;
+        }
+    }
+}
 void func_060BD9E8(u8 walls, u8* dst) {
     u8* p;
     s32 i;
