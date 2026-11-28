@@ -1007,6 +1007,7 @@ void Hud_PatchVram(void);
 // Adds the red HP bar colours to the F_GAME CLUTs (palettes 0x100..) before
 // they go to VRAM (src/dra/5F60C.c).
 void Hud_PatchClut(u16* clut);
+s32 Port_PadTilt(void); // src/pc/port_menu.c, slope x 256
 // Port menu (src/pc/port_menu.c): L3+R3 opens it.
 u16 PortMenu_Pad(u16 pressed);
 // The right stick of the pad whose stick is out the most, -32768..32767
