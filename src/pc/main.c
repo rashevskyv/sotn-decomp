@@ -61,6 +61,8 @@ static void printHelp(void) {
     printf("  --spawn-point <name>  start at a named spawn point\n");
     printf("  --replay-and-exit  quit automatically once the replay or demo "
            "ends\n");
+    printf("  --replay-check     verify a detailed recording and exit on "
+           "the first difference\n");
     printf("  --replay-fast      disable frame limit during replay or demo\n");
     printf("  --editor           serve the tile editor page on port 8080\n");
     printf("  --wide <scale>     wide view at this integer scale "
@@ -101,6 +103,7 @@ static bool parseArgs(
     outParams->spawnPoint = NULL;
     outParams->exitAfterReplay = false;
     outParams->replayBoundlessFramerate = false;
+    outParams->checkReplay = false;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--help") == 0) {
@@ -167,6 +170,8 @@ static bool parseArgs(
             }
         } else if (strcmp(argv[i], "--replay-and-exit") == 0) {
             outParams->exitAfterReplay = true;
+        } else if (strcmp(argv[i], "--replay-check") == 0) {
+            outParams->checkReplay = true;
         } else if (strcmp(argv[i], "--replay-fast") == 0) {
             outParams->replayBoundlessFramerate = true;
         } else if (strcmp(argv[i], "--editor") == 0) {
@@ -181,6 +186,10 @@ static bool parseArgs(
             printf("argument %s not recognized", argv[i]);
             return false;
         }
+    }
+    if (outParams->checkReplay && !outParams->replayPath) {
+        fprintf(stderr, "--replay-check requires --replay <path>\n");
+        return false;
     }
     return true;
 }
@@ -251,7 +260,6 @@ int Main(int argc, char* argv[]) {
             return -1;
         }
     }
-    Psyz_VideoSetInternalResolution(params.scale);
     if (!InitGame(&params)) {
         return -1;
     }
@@ -306,6 +314,9 @@ int Main(int argc, char* argv[]) {
     Buttons_Update();
     MainGame();
     ResetGame();
+    if (params.checkReplay && !Replay_CheckPassed()) {
+        return EXIT_FAILURE;
+    }
     if (params.replayPath && Replay_DidDrift()) {
         return -1;
     }
