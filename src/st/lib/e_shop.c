@@ -999,6 +999,10 @@ static const u8 ShopRowY[] = {0x7B, 0x87, 0x92, 0x9C, 0xA6,
 // (stats: ShopResults), the arrow in 17 (1 row up in the stock cells) and
 // the change in 18..20, the result in 22..24 (ShopResults): «16 ↑1 17».
 #define SHOP_ARROW_X 0x88
+// The cells leave a gap after the value and none before the change: the
+// value goes 2 px left, the arrow 3 px left (the change stays in place).
+#define SHOP_VALUE_DX 2
+#define SHOP_ARROW_DX 3
 static const u8 ShopCmpXR[SHOP_CMP_N][2] = {
     // clang-format off
     {0x40, R_H1}, {0x48, R_H1}, {0x40, R_H2}, {0x48, R_H2}, // hand marks
@@ -1045,6 +1049,11 @@ static void ShopCmpPlace(Primitive* prim, s32 j) {
         prim->x0 -= SHOP_COL_S;
     } else if (row <= R_H2 && (x == 0x40 || x == 0x48)) {
         prim->x0 -= SHOP_MARK_S; // the hand marks
+    }
+    if (row < R_NUM && x >= 0x68 && x <= 0x78) {
+        prim->x0 -= SHOP_VALUE_DX;
+    } else if (row < R_NUM && x == SHOP_ARROW_X) {
+        prim->x0 -= SHOP_ARROW_DX;
     }
     ShopCellY(prim, ShopRowY[row] -
                         (x == SHOP_ARROW_X && !LANG_MENU_FONT_ON()));
@@ -3077,7 +3086,7 @@ static void ShopTint(Primitive* prim, u32 rgb) {
 // |d| left aligned in the arrow's colour, no number for none.
 static Primitive* ShopDelta(Primitive* prim, s32 d, s32 digits) {
     u32 rgb = d > 0 ? TINT_BONUS_UP : TINT_BONUS_DOWN;
-    s16 x = prim->x0 + 8;
+    s16 x = prim->x0 + 8 + SHOP_ARROW_DX; // the arrow is shifted, not this
     Primitive* p = prim->next;
 
     prim->u0 = !d ? 0x20 : d > 0 ? 0x18 : 0x28;

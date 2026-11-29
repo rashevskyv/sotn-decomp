@@ -5,8 +5,9 @@
 //
 // Left/Right pick a card, confirm or START starts the game, back returns to
 // the name entry. On Maria's card Up/Down pick her version. The cursor
-// starts on the character the name entry picked (func_801AD66C: the retail
-// RICHTER name, the CHEATS -> CHARACTER row). The pick is the player and the
+// starts on Alucard, or on Richter for the retail RICHTER name
+// (func_801AD66C); the CHEATS -> CHARACTER row only sets which Maria her
+// card shows first. The pick is the player and the
 // save owner of this game only: the CHARACTER row keeps its value and still
 // acts on a save load.
 //
@@ -217,13 +218,11 @@ static void CharselInit(void) {
                   g_CharselArrow_up);
     CharselUpload(CS_VRAM_X, CS_ARROW_V + 8, CHARSEL_ARROW_W / 4,
                   CHARSEL_ARROW_H, g_CharselArrow_down);
+    // Alucard, as the Saturn; Richter for the retail RICHTER name. The cheat
+    // CHARACTER only picks Maria's version above.
     s_CharselCursor = 0;
     for (i = 0; i < CS_N; i++) {
-#if CHARSEL_MARIA && CHARSEL_MARIA_VARIANTS
-        if (CharselPlayer(i) == g_PlayableCharacter) {
-#else
-        if (g_Charsel[i].player == g_PlayableCharacter) {
-#endif
+        if (g_Charsel[i].player == s_SelNamePlayer) {
             s_CharselCursor = i;
         }
     }

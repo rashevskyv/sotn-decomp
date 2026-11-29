@@ -367,7 +367,9 @@ void func_060AC604(void) {
 #define SAT_PRG(addr) (g_SaturnMariaWorkRam + ((addr) - SAT_MARIA_BASE))
 #define SAT_MARIA_ATTACK_ID 0xF0
 
-/* A 16-byte big-endian combat record of MARIA.PRG. */
+static void SatMariaSetAttackId(Entity* e);
+
+/* A 16-byte big-endian combat record of MARIA.PRG (0x060ABFF0). */
 static void SatMariaSetCombat(Entity* e, u32 addr) {
     const u8* r = SAT_PRG(addr);
     s32 attack = SaturnMariaReadS16(r);
@@ -386,9 +388,37 @@ static void SatMariaSetCombat(Entity* e, u32 addr) {
     e->stunFrames = r[11];
     e->hitEffect = SaturnMariaReadU16(r + 12);
     e->entityRoomIndex = SaturnMariaReadU16(r + 14);
+    SatMariaSetAttackId(e);
+}
+
+/* 0x060ABF40, the Saturn RicSetSubweaponParams: the 20-byte record
+ * 0x060C1B02 + id * 20 (the PS1 SubweaponDef). The attack doubles while
+ * the scene timer runs (g_Player +0x3E2). */
+static void SatMariaSetSubweaponParams(Entity* e, s32 id) {
+    const u8* r = SAT_PRG(0x060C1B02 + id * 20);
+    s32 attack = SaturnMariaReadS16(r);
+
+    if (SatMariaInvincibleScene()) {
+        attack *= 2;
+    }
+    if (g_api.CalcDealDamageMaria) {
+        attack = g_api.CalcDealDamageMaria(attack);
+    }
+    e->attack = attack;
+    e->attackElement = SaturnMariaReadU16(r + 4);
+    e->nFramesInvincibility = r[7];
+    e->stunFrames = SaturnMariaReadU16(r + 8);
+    e->hitboxState = SaturnMariaReadU16(r + 12);
+    e->hitEffect = SaturnMariaReadU16(r + 14);
+    e->entityRoomIndex = SaturnMariaReadU16(r + 18);
+    SatMariaSetAttackId(e);
+}
+
+/* 0x060ABE94, called by both combat setters. */
+static void SatMariaSetAttackId(Entity* e) {
     // func_060ABA08 (src/saturn/maria.c:1063): an attacker below slot 32
     // takes the least used id of 3..6. Each id has its own hit cooldown per
-    // enemy (unk6D, src/st/collision.h), so the kick and the dove no longer
+    // enemy (unk6D, src/st/collision.h), so the kick and the fireball no longer
     // block each other. The counts are taken from the live attack slots,
     // as the PS1 main loop recounts them (src/maria/pl_blueprints.c:313).
     // A tie goes to the id after the last one given, so a new attack does
@@ -439,15 +469,94 @@ static void SatMariaKickUpdate(Entity* self) {
     }
 }
 
-/* Dove (blueprint 79, func_060B9404): held at Maria's hand, then thrown.
- * Its 9 frames are PC frames from s_SatMariaDoveFrame0 on (0 = no
- * graphics). Texture slot 14 and CLUT 0x811E belong to the dove. */
-#define SAT_MARIA_DOVE_DRAW 14
-#define SAT_MARIA_DOVE_PAL 0x811E
-static s32 s_SatMariaDoveFrame0;
+/* Slide hitbox (blueprint 25, 0x060ACD98; PS1 RicEntitySlideKick). It
+ * lives while Maria slides (step 0x17, anim 0x060C2E4C) and hits from pose
+ * 2 to pose 7. */
+static void SatMariaSlideUpdate(Entity* self) {
+    SatMariaEntity* pl = SatMariaPlayer();
+
+    if (pl->step != 0x17 || pl->anim != SAT_PRG(0x060C2E4C)) {
+        DestroyEntity(self);
+        return;
+    }
+    self->posX.i.hi = pl->posX >> 16;
+    self->posY.i.hi = pl->posY >> 16;
+    self->facingLeft = pl->facingLeft;
+    if (!self->step) {
+        self->flags = FLAG_KEEP_ALIVE_OFFCAMERA | FLAG_POS_PLAYER_LOCKED |
+                      FLAG_UNK_20000;
+        self->hitboxOffX = 25;
+        self->hitboxOffY = 12;
+        self->hitboxWidth = 11;
+        self->hitboxHeight = 9;
+        SatMariaSetSubweaponParams(self, 18);
+        self->ext.subweapon.timer = self->hitboxState;
+        self->step++;
+    }
+    self->hitboxState = pl->pose > 1 ? self->ext.subweapon.timer : 0;
+    if (pl->pose > 7) {
+        DestroyEntity(self);
+    }
+}
+
+/* Slide kick hitbox (blueprint 31, 0x060ACE84; PS1 func_80160D2C). A hit
+ * sets g_Player.unk44 bit 0x80: the slide kick step bounces off it. */
+static void SatMariaSlideKickUpdate(Entity* self) {
+    SatMariaEntity* pl = SatMariaPlayer();
+
+    if (pl->step != 0x1A) {
+        DestroyEntity(self);
+        return;
+    }
+    self->posX.i.hi = pl->posX >> 16;
+    self->posY.i.hi = pl->posY >> 16;
+    self->facingLeft = pl->facingLeft;
+    if (!self->step) {
+        self->flags = FLAG_KEEP_ALIVE_OFFCAMERA | FLAG_POS_PLAYER_LOCKED |
+                      FLAG_UNK_20000;
+        self->hitboxOffX = 25;
+        self->hitboxWidth = 11;
+        self->hitboxHeight = 9;
+        SatMariaSetSubweaponParams(self, 23);
+        self->step++;
+    }
+    if (pl->animCurFrame == 0x8C) {
+        self->hitboxOffY = 0;
+    }
+    if (pl->animCurFrame == 0x8D) {
+        self->hitboxOffY = 12;
+    }
+    SatMariaSetKickHit(self->hitFlags != 0);
+    self->hitFlags = 0;
+}
+
+/* Saturn sound ids 0x700-0x72F are bank 1, the character package (the
+ * 0.BIN sound table at 0x3D5D5, 5 bytes from id 0x600, first byte 1): for
+ * Maria SD_MARI.CRT. The PS1 sounds with the same ids are monster sounds of
+ * the stage banks (0x728 is the Gremlin's), so these play the WAVs of
+ * src/pc/saturn_sfx.c, or nothing. The other ids are the common bank. */
+void SatMariaPlaySfx(s16 id) {
+    if (id >= 0x700 && id <= 0x72F) {
+        SaturnSfx_PlayMaria(id);
+        return;
+    }
+    PlaySfx(id);
+}
+
+/* Fireball (blueprint 79, func_060B9404): the Saturn square attack.
+ * Maria shoots it from her hand (the PSP version throws doves). The PRG
+ * data: combat record 0x060C7A98 (attack 15, element 0x20 HIT, 16x8 box),
+ * MP 0x060C1980[0] = 5; the charged shots are blueprints 93-95.
+ * Steps 0-1 hold it at her hand each frame; step 2 lets it go, and from
+ * then on only its own velocity moves it. Its 9 frames are PC frames from
+ * s_SatMariaFireballFrame0 on (0 = no graphics). Texture slot 14 and CLUT
+ * 0x811E belong to the fireball. */
+#define SAT_MARIA_FIREBALL_DRAW 14
+#define SAT_MARIA_FIREBALL_PAL 0x811E
+static s32 s_SatMariaFireballFrame0;
 
 /* Saturn animation {u16 duration, u16 pose}; duration 0 loops. */
-static void SatMariaDoveAnimate(Entity* self, u32 anim) {
+static void SatMariaFireballAnimate(Entity* self, u32 anim) {
     const u8* a = SAT_PRG(anim) + self->pose * 4;
 
     if (!SaturnMariaReadU16(a)) {
@@ -455,7 +564,7 @@ static void SatMariaDoveAnimate(Entity* self, u32 anim) {
         a = SAT_PRG(anim);
     }
     self->animCurFrame =
-        s_SatMariaDoveFrame0 ? s_SatMariaDoveFrame0 + SaturnMariaReadU16(a + 2)
+        s_SatMariaFireballFrame0 ? s_SatMariaFireballFrame0 + SaturnMariaReadU16(a + 2)
                              : 0;
     if (++self->poseTimer >= SaturnMariaReadU16(a)) {
         self->poseTimer = 0;
@@ -463,7 +572,7 @@ static void SatMariaDoveAnimate(Entity* self, u32 anim) {
     }
 }
 
-static void SatMariaDoveOffset(Entity* self, SatMariaEntity* pl, s32 i) {
+static void SatMariaFireballOffset(Entity* self, SatMariaEntity* pl, s32 i) {
     const s8* off = (const s8*)SAT_PRG(0x060C7AA8);
     s32 dx = off[i * 2] << 16;
 
@@ -471,7 +580,7 @@ static void SatMariaDoveOffset(Entity* self, SatMariaEntity* pl, s32 i) {
     self->posY.val = pl->posY + (off[i * 2 + 1] << 16) + pl->velocityY;
 }
 
-static void SatMariaDoveUpdate(Entity* self) {
+static void SatMariaFireballUpdate(Entity* self) {
     SatMariaEntity* pl = SatMariaPlayer();
     u8* anim = pl->anim;
     s32 v = self->params;
@@ -488,6 +597,8 @@ static void SatMariaDoveUpdate(Entity* self) {
             v = 3;
         }
         self->params = v;
+        // 0x060B9468: the PRG passes 0x060C7A98 to 0x060ABFF0. splat names
+        // that range maria/entanims, but this is the record the PRG uses.
         SatMariaSetCombat(self, 0x060C7A98);
         self->step++;
         /* fallthrough */
@@ -498,7 +609,7 @@ static void SatMariaDoveUpdate(Entity* self) {
             self->step++;
             return;
         }
-        SatMariaDoveOffset(self, pl, v + 4);
+        SatMariaFireballOffset(self, pl, v + 4);
         if (pl->pose > 3) {
             self->step++;
         }
@@ -506,25 +617,32 @@ static void SatMariaDoveUpdate(Entity* self) {
     case 2:
         // The PRG makes the sprite here: CreateSpriteObject with the images
         // at 0x060C656C, frames 0x060C6524, zPriority = Maria's - 2.
-        // ponytail: two doves in flight share slot 14, so both show the
+        // ponytail: two fireballs in flight share slot 14, so both show the
         // frame loaded last; give each its own slot if that shows.
         self->animSet = 0x8010;
-        self->unk5A = SAT_MARIA_DOVE_DRAW;
-        self->palette = SAT_MARIA_DOVE_PAL;
+        self->unk5A = SAT_MARIA_FIREBALL_DRAW;
+        self->palette = SAT_MARIA_FIREBALL_PAL;
         self->zPriority = g_Entities[0].zPriority - 2;
         self->pose = self->poseTimer = 0;
-        PlaySfx(0x728);
+        SatMariaPlaySfx(0x728); // 0x060B954C
+        // Flags at 0x060B9584/0x060B95A4: the straight fireball keeps its place
+        // in the room when the camera scrolls (FLAG_POS_CAMERA_LOCKED, the
+        // loop in src/dra/5087C.c). The diagonal one (0x00100000) has no
+        // camera lock in the PRG, so it moves with the screen.
         if (v == 3) {
             self->velocityX = self->facingLeft ? -0x27991 : 0x27991;
             self->velocityY = 0x27991;
+            self->flags = FLAG_UNK_100000;
         } else {
             self->velocityX = self->facingLeft ? -0x38000 : 0x38000;
             self->velocityY = 0;
+            self->flags = FLAG_POS_CAMERA_LOCKED | FLAG_UNK_100000;
         }
-        SatMariaDoveOffset(self, pl, v);
+        SatMariaFireballOffset(self, pl, v);
         self->step++;
         return;
     case 3:
+        // 0x060B9610-0x060B961E: the PRG sets the 6x4 box in flight
         self->hitboxWidth = 6;
         self->hitboxHeight = 4;
         self->step++;
@@ -537,14 +655,30 @@ static void SatMariaDoveUpdate(Entity* self) {
         self->posX.val += self->velocityX;
         self->posY.val += self->velocityY;
         // Anims 0x060C7AB8 (poses 1-4) and 0x060C7ACC (diagonal, 5-8).
-        SatMariaDoveAnimate(self, v == 3 ? 0x060C7ACC : 0x060C7AB8);
+        SatMariaFireballAnimate(self, v == 3 ? 0x060C7ACC : 0x060C7AB8);
         return;
     }
 }
 
-/* Blueprint 79 is the dove, 80 the kick. */
+/* The ported blueprints: their entity functions (the factory table
+ * 0x060C1F24, 6 bytes a blueprint; byte 0 indexes the function table
+ * 0x060C1DB0). */
+static PfnEntityUpdate SatMariaBlueprintUpdate(u32 blueprint) {
+    switch (blueprint) {
+    case 25:
+        return SatMariaSlideUpdate; // child 0x17
+    case 31:
+        return SatMariaSlideKickUpdate; // child 0x27
+    case 79:
+        return SatMariaFireballUpdate; // child 0x45
+    case 80:
+        return SatMariaKickUpdate; // child 0x46
+    }
+    return NULL;
+}
+
 s32 SatMariaBlueprintPorted(u32 blueprint) {
-    return blueprint == 79 || blueprint == 80;
+    return SatMariaBlueprintUpdate(blueprint) != NULL;
 }
 
 /* Saturn RicCreateEntFactoryFromEntity (saturn_maria_pc.h). Only the
@@ -575,7 +709,7 @@ Entity* SatMariaCreateEntFactory(Entity* source, u32 factoryParams, s32 arg2) {
     }
     DestroyEntity(e);
     e->entityId = SAT_MARIA_ATTACK_ID;
-    e->pfnUpdate = bp == 79 ? SatMariaDoveUpdate : SatMariaKickUpdate;
+    e->pfnUpdate = SatMariaBlueprintUpdate(bp);
     e->params = (factoryParams >> 16) & 3;
     e->posX.val = SatMariaPlayer()->posX;
     e->posY.val = SatMariaPlayer()->posY;
@@ -597,12 +731,12 @@ static short* s_SatMariaFrameSlots[0x200];
  * The player graphics queued at a stage load (MarLoadGraphics, F_GAME)
  * write that row after the install, so SatMariaUpdate sends it each frame.
  * ponytail: 32 bytes a frame; upload only after a load if it ever costs. */
-static u16 s_SatMariaDoveClut[16];
+static u16 s_SatMariaFireballClut[16];
 static void SatMariaLoadClut(void) {
     RECT rect = {0x40, 0xF1, 16, 1};
-    RECT dove = {0xE0, 0xF1, 16, 1}; // g_ClutIds[0x11E]
+    RECT fireball = {0xE0, 0xF1, 16, 1}; // g_ClutIds[0x11E]
     LoadImage(&rect, (u_long*)s_SatMariaClut);
-    LoadImage(&dove, (u_long*)s_SatMariaDoveClut);
+    LoadImage(&fireball, (u_long*)s_SatMariaFireballClut);
 }
 
 /* Saturn colour to PSX: same 5-5-5 layout; 0 stays transparent. */
@@ -627,36 +761,37 @@ void SatMariaSetChargeGlow(const u8* beColours) {
     LoadImage(&rect, (u_long*)glow);
 }
 
-/* Dove graphics (func_060B9404 step 2: resource 0x060C6DBC). MAR_W.CHR
- * holds raw 4bpp images, high nibble first, in load order; the dove starts
- * at 0xD360. (tools/saturn/assets weapon.rs puts it at 0xC9E0: resource 8,
+/* Fireball graphics (func_060B9404 step 2: resource 0x060C6DBC).
+ * MAR_W.CHR holds raw 4bpp images, high nibble first, in load order; the
+ * fireball starts at 0xD360: images 0-3 the straight shot, 4-7 the diagonal
+ * one, in the blue-white CLUT 0x060C6548 (the only CLUT of that resource). (tools/saturn/assets weapon.rs puts it at 0xC9E0: resource 8,
  * 2432 bytes, lies before resource 7 in the file, so 7 and 8 come out
  * wrong.) Images 0x060C656C: u8 w/2, u8 h/2, u16 offset in 8-byte units.
  * Frames 0x060C6524: one part each, pivot at +6/+8, image at +10.
  * Palette 0x060C6548 (count, then 16 colours). */
-#define SAT_MARIA_DOVE_CHR_OFFSET 0xD360
-#define SAT_MARIA_DOVE_CHR_SIZE 0x420
-#define SAT_MARIA_DOVE_IMAGES 8
-#define SAT_MARIA_DOVE_FRAMES 9
-static u8 s_SatMariaDoveGfx[SAT_MARIA_DOVE_IMAGES][4 + 0x100];
-static short s_SatMariaDoveFrames[SAT_MARIA_DOVE_FRAMES][4];
+#define SAT_MARIA_FIREBALL_CHR_OFFSET 0xD360
+#define SAT_MARIA_FIREBALL_CHR_SIZE 0x420
+#define SAT_MARIA_FIREBALL_IMAGES 8
+#define SAT_MARIA_FIREBALL_FRAMES 9
+static u8 s_SatMariaFireballGfx[SAT_MARIA_FIREBALL_IMAGES][4 + 0x100];
+static short s_SatMariaFireballFrames[SAT_MARIA_FIREBALL_FRAMES][4];
 
-static void SatMariaInstallDove(void) {
-    static u8 chr[SAT_MARIA_DOVE_CHR_SIZE];
+static void SatMariaInstallFireball(void) {
+    static u8 chr[SAT_MARIA_FIREBALL_CHR_SIZE];
     const u8* t = SAT_PRG(0x060C656C);
     const u8* f;
     s32 i, k, n, off, img;
-    PlayerDraw* draw = &g_PlayerDraw[SAT_MARIA_DOVE_DRAW];
+    PlayerDraw* draw = &g_PlayerDraw[SAT_MARIA_FIREBALL_DRAW];
 
-    s_SatMariaDoveFrame0 = 0;
+    s_SatMariaFireballFrame0 = 0;
     if (FileReadToBuf(SOTN_DATA_DIR "/SATURN/MAR_W.CHR", chr,
-                      SAT_MARIA_DOVE_CHR_OFFSET, sizeof(chr)) <
+                      SAT_MARIA_FIREBALL_CHR_OFFSET, sizeof(chr)) <
         (int)sizeof(chr)) {
-        fprintf(stderr, "[satmaria] MAR_W.CHR missing: dove not drawn\n");
+        fprintf(stderr, "[satmaria] MAR_W.CHR missing: fireball not drawn\n");
         return;
     }
-    for (i = 0; i < SAT_MARIA_DOVE_IMAGES; i++, t += 4) {
-        u8* g = s_SatMariaDoveGfx[i];
+    for (i = 0; i < SAT_MARIA_FIREBALL_IMAGES; i++, t += 4) {
+        u8* g = s_SatMariaFireballGfx[i];
         n = 2 * t[0] * t[1];
         off = SaturnMariaReadU16(t + 2) * 8;
         if (n > 0x100 || off + n > (s32)sizeof(chr)) {
@@ -671,23 +806,23 @@ static void SatMariaInstallDove(void) {
         g_PlOvlSpritesheet[256 + SAT_MARIA_IMAGE_COUNT + i] = g;
     }
     t = SAT_PRG(0x060C656C);
-    for (k = 1; k < SAT_MARIA_DOVE_FRAMES; k++) {
+    for (k = 1; k < SAT_MARIA_FIREBALL_FRAMES; k++) {
         f = SaturnMariaPrgSlotPtr(SAT_PRG(0x060C6524) + k * 4);
-        if (!f || (img = SaturnMariaReadU16(f + 10)) >= SAT_MARIA_DOVE_IMAGES) {
+        if (!f || (img = SaturnMariaReadU16(f + 10)) >= SAT_MARIA_FIREBALL_IMAGES) {
             return;
         }
-        s_SatMariaDoveFrames[k][0] =
+        s_SatMariaFireballFrames[k][0] =
             (short)((256 + SAT_MARIA_IMAGE_COUNT + img) | 0x8000);
-        s_SatMariaDoveFrames[k][1] = SaturnMariaReadS16(f + 6) - t[img * 4];
-        s_SatMariaDoveFrames[k][2] = SaturnMariaReadS16(f + 8) - t[img * 4 + 1];
-        s_SatMariaFrameSlots[SAT_MARIA_FRAME_COUNT + k] = s_SatMariaDoveFrames[k];
+        s_SatMariaFireballFrames[k][1] = SaturnMariaReadS16(f + 6) - t[img * 4];
+        s_SatMariaFireballFrames[k][2] = SaturnMariaReadS16(f + 8) - t[img * 4 + 1];
+        s_SatMariaFrameSlots[SAT_MARIA_FRAME_COUNT + k] = s_SatMariaFireballFrames[k];
     }
     for (i = 0; i < 16; i++) {
-        s_SatMariaDoveClut[i] = i ? SatMariaColour(SAT_PRG(0x060C6548 + 2 + i * 2)) : 0;
+        s_SatMariaFireballClut[i] = i ? SatMariaColour(SAT_PRG(0x060C6548 + 2 + i * 2)) : 0;
     }
     draw->enableColorBlend = 0;
     draw->flipX = 0;
-    s_SatMariaDoveFrame0 = SAT_MARIA_FRAME_COUNT;
+    s_SatMariaFireballFrame0 = SAT_MARIA_FRAME_COUNT;
 }
 
 static void SatMariaInstallGfx(void) {
@@ -703,7 +838,7 @@ static void SatMariaInstallGfx(void) {
                                       ? g_SatMariaFrames[i]
                                       : g_SatMariaFrames[1];
     }
-    SatMariaInstallDove();
+    SatMariaInstallFireball();
     g_api.o.spriteBanks[0x10] = (SpriteParts**)s_SatMariaFrameSlots;
     for (i = 0; i < 16; i++) {
         s_SatMariaClut[i] = g_SatMariaPalette[i];

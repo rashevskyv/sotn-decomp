@@ -123,7 +123,7 @@ extern AnimationFrame g_MariaAnim_060C2F48[];
 extern AnimationFrame g_MariaAnim_060C2F54[];
 extern s32 func_060A9CE8(void);
 extern s32 func_060A9990(s32 charged);
-extern s32 func_060A9BC4(void);
+extern void func_060A9BC4(void);
 void func_060A9DA4(void);
 extern void func_060A9E40(void);
 extern s32 func_060AAA2C(void);
@@ -502,19 +502,18 @@ void func_060A5884(void) {
     combo->buttonsCorrect++;
 }
 #if defined(NON_MATCHING) || defined(USE_SATURN_MARIA_PC)
+/* Super jump input (MARIA.PRG 0x060A59A8): Down, then Up within 16
+ * frames, then Cross within 16 frames; 4 MP (0x060A5A92). State 0 waits for
+ * Down held on a frame with no new press (padTapped +0x3B8 == 0). The old
+ * port asked for Up released and velocityY < 0, so standing never started
+ * it. State 2 accepts steps 0, 2, 3 and 4 with velocityY > 1.0, needs
+ * unk46 == 0 (+0x432) and resets on unk72 (+0x45E, a ceiling). */
 void func_060A59A8(void) {
     s16 state = DAT_060D1504;
     if (state == 0) {
-        if (s_SatMariaPadPressed & 0x2000) {
-            if (!(s_SatMariaPadPressed & 0x1000) && PLAYER.velocityY < 0) {
-                DAT_060D1500[3] = 16;
-                DAT_060D1504 = state + 1;
-            }
-        } else if (DAT_060D1500[3] > 0) {
-            DAT_060D1500[3]--;
-            if (DAT_060D1500[3] == 0) {
-                DAT_060D1504 = 0;
-            }
+        if ((s_SatMariaPadPressed & PAD_DOWN) && !s_SatMariaPadTapped) {
+            DAT_060D1500[3] = 16;
+            DAT_060D1504 = 1;
         }
     } else if (state == 1) {
         if (s_SatMariaPadPressed & 0x1000) {
@@ -527,23 +526,25 @@ void func_060A59A8(void) {
             }
         }
     } else if (state == 2) {
-        if (DAT_060D1500[3] != 0) {
-            DAT_060D1500[3]--;
-            if (DAT_060D1500[3] == 0) {
-                DAT_060D1504 = 0;
-            }
-        } else if (s_SatMariaPadPressed & 0x0100) {
-            if (s_SatMariaPadTapped & PAD_CROSS) {
-                if (g_Entities[0].step < 2 || g_Entities[0].step == 4 ||
-                    (g_Entities[0].step == 3 && g_Entities[0].velocityY > FIX(1.0))) {
-                    if (g_Player.unk46 == 0 && g_Status.mp >= 4) {
-                        g_Status.mp -= 4;
-                        func_060A9608();
-                        return;
-                    }
-                }
-            }
+        if (DAT_060D1500[3] != 0 && --DAT_060D1500[3] == 0) {
+            DAT_060D1504 = 0;
+            return;
         }
+        if (!(s_SatMariaPadPressed & PAD_CROSS) || g_Player.unk46) {
+            return;
+        }
+        if (PLAYER.step != 0 && PLAYER.step != 2 && PLAYER.step != 3 &&
+            (PLAYER.step != 4 || PLAYER.velocityY <= FIX(1.0))) {
+            return;
+        }
+        if (!g_Player.unk72) {
+            if (g_Status.mp <= 3) {
+                return;
+            }
+            g_Status.mp -= 4;
+            func_060A9608();
+        }
+        DAT_060D1504 = 0;
     } else {
         DAT_060D1504 = 0;
     }
@@ -2837,11 +2838,15 @@ int func_060A9958(int param_1) {
 const u32 pad_060a998c = 0xAAAAAAAB;
 
 #ifdef USE_SATURN_MARIA_PC
-/* Square: the dove attack. charged = square released after a hold
+/* Square: the fireball attack. charged = square released after a hold
  * (MARIA.PRG 0x060A9990). Nonzero tells MariaCheckInput that the input is
  * used (caller 0x060AAFB2 tests only r0 != 0). With too little MP the PRG
- * returns the level (r0 = r8 at 0x060A9A14, then 0x060A9B96) and starts
- * nothing; this port keeps that. */
+ * returns the level (r0 = r8 at 0x060A9A14, then 0x060A9A30 -> 0x060A9B96)
+ * and starts nothing; this port keeps that. A tap has level 0, so it
+ * returns 0; a charged release returns 1..3, and the caller then returns 2
+ * (0x060AAFE4-0x060AAFE8): the release is used up, as on the Saturn. A NULL
+ * factory returns 0 (0x060A9A46-0x060A9A4C); a step past 25 returns 0
+ * (0x060A9A84-0x060A9A88). */
 s32 func_060A9990(s32 charged) {
     s32 voice = MTH_GetRand() % 3;
     s32 level = 0;
@@ -2913,8 +2918,10 @@ s32 func_060A9990(s32 charged) {
     return 1;
 }
 
-/* Circle: the kick (MARIA.PRG 0x060A9BC4). */
-s32 func_060A9BC4(void) {
+/* Circle: the kick (MARIA.PRG 0x060A9BC4). The PRG function sets no r0:
+ * it ignores the factory result (0x060A9C86), and its caller returns 1
+ * after it on every path (0x060AB05C-0x060AB062). So it is void here. */
+void func_060A9BC4(void) {
     s32 kind;
 
     switch (PLAYER.step) {
@@ -2946,16 +2953,15 @@ s32 func_060A9BC4(void) {
         break;
     case 25:
         func_060A9DA4();
-        return 1;
+        return;
     default:
-        return 1;
+        return;
     }
     RicCreateEntFactoryFromEntity(g_CurrentEntity, (kind << 16) | 80, 0);
     PlaySfx(0x71F);
     g_Player.unk46 = 2;
     PLAYER.step_s = 0x41;
     s_SatMariaTimers[9] = 4;
-    return 1;
 }
 #else
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A9990, func_060A9990);
@@ -3155,6 +3161,18 @@ void func_060AA0A0(void) {
         trail->entityId = 0;
     }
 }
+#ifdef USE_SATURN_MARIA_PC
+s32 SatMariaInvincibleScene(void) {
+    return s_SatMariaTimers[MARIA_PL_T_INVINCIBLE_SCENE];
+}
+void SatMariaSetKickHit(s32 hit) {
+    if (hit) {
+        g_Player.unk44 |= 0x80;
+    } else {
+        g_Player.unk44 &= ~0x80;
+    }
+}
+#endif
 void func_060AA260(void) {
 #ifdef USE_SATURN_MARIA_PC
     /* PC rendering does not consume the Saturn sprite or after-image state. */

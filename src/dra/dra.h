@@ -579,6 +579,8 @@ extern RoomTeleport D_800A245C[];
 #if defined(PLATFORM_PSYZ) && defined(ENABLE_SATURN_STAGES)
 #define RETAIL_ROOM_TELEPORT_COUNT 131
 RoomTeleport* PC_GetRoomTeleport(int id);
+// src/pc/room_teleport.c: a new game of Richter or Maria, NP3 by the gate
+#define PC_TELEPORT_NEWGAME_NP3 148
 #define ROOM_TELEPORT(id) PC_GetRoomTeleport(id)
 #else
 #define ROOM_TELEPORT(id) (&D_800A245C[id])
