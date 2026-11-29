@@ -91,15 +91,6 @@ static SatMariaEntity* SatMariaPlayer(void) {
     return (SatMariaEntity*)g_SaturnMariaEntityStorage;
 }
 
-/* The debug hit test accesses these fields in the Saturn player layout. */
-typedef struct {
-    u8 pad0[0x3CC];
-    u16 timers[16];
-    u8 pad1[0x44A - 0x3CC - 0x20];
-    u16 damageTaken;
-} SatMariaPlayerView;
-#define SAT_PLAYER ((SatMariaPlayerView*)&g_Player)
-
 void* CreateSpriteObject(u16 charBase, u16 clutBase, void* images, s32 maxParts);
 u8 g_SaturnMariaPrimStorage[SAT_MARIA_PRIM_COUNT * SAT_MARIA_PRIM_SIZE]
     __attribute__((aligned(8)));
@@ -520,14 +511,10 @@ void SatMariaUpdate(void) {
     SatMariaEntityToPc();
 }
 
+u32* SatMariaSimulatedPad(void) { return &g_Player.padSim; }
+
 void SatMariaHitTest(int damage, int deadly) {
     SatMariaEntity* s = SatMariaPlayer();
-    // MARIA_PL_T_INVINCIBLE_SCENE and MARIA_PL_T_INVINCIBLE.
-    u16 oldScene = SAT_PLAYER->timers[13];
-    u16 oldInvincible = SAT_PLAYER->timers[14];
-
-    SAT_PLAYER->timers[13] = SAT_PLAYER->timers[14] = 0;
-    SAT_PLAYER->damageTaken = (u16)damage;
     SatMariaPcToEntity();
     memset(&s_SatMariaAttacker, 0, sizeof(s_SatMariaAttacker));
     s_SatMariaAttacker.posX = s->posX - 0x180000;
@@ -539,10 +526,8 @@ void SatMariaHitTest(int damage, int deadly) {
     s->hitParams = DAMAGEKIND_3;
     s->hitPoints = (s16)damage;
     g_SaturnMariaCurrentEntity = s;
-    SatMariaMain(GRAB_NONE);
+    SatMariaRunHitTest((u16)damage);
     SatMariaEntityToPc();
-    SAT_PLAYER->timers[13] = oldScene;
-    SAT_PLAYER->timers[14] = oldInvincible;
     fprintf(stderr, "[satmaria] hit test: %d damage, step %d, hp %d\n",
             damage, g_Entities[0].step, g_Status.hp);
 }

@@ -68,6 +68,8 @@ s32 SaturnMariaLoadPrg(void);
 void InitPlayerMariaSaturn(void);
 void SatMariaUpdate(void);
 void SatMariaHitTest(int damage, int deadly);
+void SatMariaRunHitTest(u16 damage);
+u32* SatMariaSimulatedPad(void);
 void SaturnMariaLogStub(const char* name);
 
 #ifdef USE_SATURN_MARIA
