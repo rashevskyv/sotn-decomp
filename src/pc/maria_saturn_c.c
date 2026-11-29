@@ -22,8 +22,16 @@
 #include "../saturn/satz/prototypes.h"
 #endif
 
-// Saturn padHeld and padSim overlap the PC engine's grab fields.
+/* g_Player here has the Saturn PlayerState layout, but the symbol is the PC
+ * one. From padPressed (host 0x3B4) to timers[7] (0x3DB) the Saturn fields
+ * cover PC fields: healAmount, damageTaken, grabState, grabDamage, unk6C-7E,
+ * runDisable. Keep those Saturn fields here. padSim is the PC field
+ * (SatMariaSimulatedPad). The PC pad fields (0x318..0x320) are not touched. */
+static u32 s_SatMariaPadPressed;
+static u32 s_SatMariaPadTapped;
 static u32 s_SatMariaPadHeld;
+static s32 s_SatMariaDemoTimer;
+static s16 s_SatMariaTimers[16];
 
 typedef enum {
     TELEPORT_CHECK_NONE = 0,
@@ -268,6 +276,9 @@ void func_060A5208(u16 params) {
     PLAYER.unk26 = 0x18;
 
     memset(&g_Player, 0, sizeof(g_Player));
+    s_SatMariaPadPressed = s_SatMariaPadTapped = s_SatMariaPadHeld = 0;
+    s_SatMariaDemoTimer = 0;
+    memset(s_SatMariaTimers, 0, sizeof(s_SatMariaTimers));
     memset(g_MariaComboButtons, 0, sizeof(g_MariaComboButtons));
     memset(MARIA_CLEAR_B, 0, 24);
     g_Player.vram_flag = 1;
@@ -290,7 +301,7 @@ void func_060A5208(u16 params) {
     *MARIA_DEBUG_BYTE = 0x80;
     *MARIA_GRAPHICS_FLAG = 1;
     (*SatMariaSimulatedPad()) = 0;
-    g_Player.demo_timer = 16;
+    s_SatMariaDemoTimer = 16;
 
     e = &g_Entities[E_AFTERIMAGE_1];
     for (i = 0; i < 3; i++, e++) {
@@ -389,7 +400,7 @@ void func_060A54F0(s32 updateSensors) {
         x = PLAYER.posX.val + g_RicSensorsFloor[i].x;
         y = PLAYER.posY.val + g_RicSensorsFloor[i].y;
         CheckCollision(x, y, &g_Player.colFloor[i], 0);
-        if (g_Player.timers[MARIA_PL_T_7] &&
+        if (s_SatMariaTimers[MARIA_PL_T_7] &&
             (g_Player.colFloor[i].effects & EFFECT_SOLID_FROM_ABOVE)) {
             CheckCollision(x, y + FIX(12), &collider, 0);
             if (!(collider.effects & EFFECT_SOLID)) {
@@ -436,12 +447,12 @@ void func_060A9EC4(void);
 // Track the up, down, down-forward, attack sequence for blade dash.
 void func_060A5884(void) {
     ButtonComboState* combo = &g_MariaComboButtons[0];
-    u32 direction = g_Player.padPressed & 0xF000U;
+    u32 direction = s_SatMariaPadPressed & 0xF000U;
     u32 downForward = PAD_DOWN | (PLAYER.facingLeft ? PAD_LEFT : PAD_RIGHT);
 
     switch (combo->buttonsCorrect) {
     case 0:
-        if (!(g_Player.padTapped & PAD_UP)) {
+        if (!(s_SatMariaPadTapped & PAD_UP)) {
             return;
         }
         break;
@@ -470,7 +481,7 @@ void func_060A5884(void) {
         }
         if (g_Player.unk72 != 0) {
             combo->buttonsCorrect = 0;
-        } else if (g_Player.unk46 == 0 && (g_Player.padTapped & PAD_SQUARE)) {
+        } else if (g_Player.unk46 == 0 && (s_SatMariaPadTapped & PAD_SQUARE)) {
             func_060A9EC4();
         }
         return;
@@ -486,8 +497,8 @@ void func_060A5884(void) {
 void func_060A59A8(void) {
     s16 state = DAT_060D1504;
     if (state == 0) {
-        if (g_Player.padPressed & 0x2000) {
-            if (!(g_Player.padPressed & 0x1000) && PLAYER.velocityY < 0) {
+        if (s_SatMariaPadPressed & 0x2000) {
+            if (!(s_SatMariaPadPressed & 0x1000) && PLAYER.velocityY < 0) {
                 DAT_060D1500[3] = 16;
                 DAT_060D1504 = state + 1;
             }
@@ -498,7 +509,7 @@ void func_060A59A8(void) {
             }
         }
     } else if (state == 1) {
-        if (g_Player.padPressed & 0x1000) {
+        if (s_SatMariaPadPressed & 0x1000) {
             DAT_060D1500[3] = 16;
             DAT_060D1504 = state + 1;
         } else if (DAT_060D1500[3] > 0) {
@@ -513,8 +524,8 @@ void func_060A59A8(void) {
             if (DAT_060D1500[3] == 0) {
                 DAT_060D1504 = 0;
             }
-        } else if (g_Player.padPressed & 0x0100) {
-            if (g_Player.padTapped & PAD_CROSS) {
+        } else if (s_SatMariaPadPressed & 0x0100) {
+            if (s_SatMariaPadTapped & PAD_CROSS) {
                 if (g_Entities[0].step < 2 || g_Entities[0].step == 4 ||
                     (g_Entities[0].step == 3 && g_Entities[0].velocityY > FIX(1.0))) {
                     if (g_Player.unk46 == 0 && g_Status.mp >= 4) {
@@ -600,19 +611,19 @@ static u32 SatMariaPad(u32 psx) {
 }
 void SatMariaMain(u16 grabState);
 void SatMariaRunHitTest(u16 damage) {
-    s16 scene = g_Player.timers[MARIA_PL_T_INVINCIBLE_SCENE];
-    s16 invincible = g_Player.timers[MARIA_PL_T_INVINCIBLE];
+    s16 scene = s_SatMariaTimers[MARIA_PL_T_INVINCIBLE_SCENE];
+    s16 invincible = s_SatMariaTimers[MARIA_PL_T_INVINCIBLE];
 
-    g_Player.timers[MARIA_PL_T_INVINCIBLE_SCENE] = 0;
-    g_Player.timers[MARIA_PL_T_INVINCIBLE] = 0;
+    s_SatMariaTimers[MARIA_PL_T_INVINCIBLE_SCENE] = 0;
+    s_SatMariaTimers[MARIA_PL_T_INVINCIBLE] = 0;
     g_Player.damageTaken = damage;
     SatMariaMain(GRAB_NONE);
-    g_Player.timers[MARIA_PL_T_INVINCIBLE_SCENE] = scene;
-    g_Player.timers[MARIA_PL_T_INVINCIBLE] = invincible;
+    s_SatMariaTimers[MARIA_PL_T_INVINCIBLE_SCENE] = scene;
+    s_SatMariaTimers[MARIA_PL_T_INVINCIBLE] = invincible;
 }
 
 // The PC grab (pl_maria_saturn.c) sends its release hit past the i-frames.
-void SatMariaClearHitTimer(void) { g_Player.timers[MARIA_PL_T_INVINCIBLE] = 0; }
+void SatMariaClearHitTimer(void) { s_SatMariaTimers[MARIA_PL_T_INVINCIBLE] = 0; }
 
 void SatMariaMain(u16 grabState) {
     DamageParam damage;
@@ -645,7 +656,7 @@ void SatMariaMain(u16 grabState) {
     }
 
     for (i = 0; i < 16; i++) {
-        if (g_Player.timers[i] == 0) {
+        if (s_SatMariaTimers[i] == 0) {
             continue;
         }
         switch (i) {
@@ -660,8 +671,8 @@ void SatMariaMain(u16 grabState) {
             func_060AA8AC(0, 0);
             break;
         }
-        g_Player.timers[i]--;
-        if (g_Player.timers[i] != 0) {
+        s_SatMariaTimers[i]--;
+        if (s_SatMariaTimers[i] != 0) {
             continue;
         }
         switch (i) {
@@ -686,24 +697,25 @@ void SatMariaMain(u16 grabState) {
 
     if (D_80097C98 != 0) {
         (*SatMariaSimulatedPad()) = 0;
-        g_Player.demo_timer = 16;
+        s_SatMariaDemoTimer = 16;
     }
-    s_SatMariaPadHeld = g_Player.padPressed;
-    if (g_Player.demo_timer != 0) {
-        g_Player.demo_timer--;
-        if (g_Player.demo_timer == 0) {
+    s_SatMariaPadHeld = s_SatMariaPadPressed;
+    if (s_SatMariaDemoTimer != 0) {
+        s_SatMariaDemoTimer--;
+        if (s_SatMariaDemoTimer == 0) {
             *MARIA_GRAPHICS_FLAG = 1;
         }
-        g_Player.padPressed = SatMariaPad((*SatMariaSimulatedPad())); // DRA: PSX bits
+        // The PC padSim holds PSX bits.
+        s_SatMariaPadPressed = SatMariaPad((*SatMariaSimulatedPad()));
     } else {
-        g_Player.padPressed = SatMariaPad(g_pads[0].pressed);
+        s_SatMariaPadPressed = SatMariaPad(g_pads[0].pressed);
         if (*MARIA_GRAPHICS_FLAG != 0) {
             *MARIA_GRAPHICS_FLAG = 0;
-            s_SatMariaPadHeld = g_Player.padPressed;
+            s_SatMariaPadHeld = s_SatMariaPadPressed;
         }
     }
-    g_Player.padTapped =
-        g_Player.padPressed & (s_SatMariaPadHeld ^ g_Player.padPressed);
+    s_SatMariaPadTapped =
+        s_SatMariaPadPressed & (s_SatMariaPadHeld ^ s_SatMariaPadPressed);
 
     if (PLAYER.step != 16) {
         teleport = func_060A5060();
@@ -723,8 +735,8 @@ void SatMariaMain(u16 grabState) {
         if (grabState >= GRAB_START) {
             func_060A59A8();
             func_060BABE0();
-        } else if ((g_Player.timers[MARIA_PL_T_INVINCIBLE_SCENE] |
-                    g_Player.timers[MARIA_PL_T_INVINCIBLE]) != 0) {
+        } else if ((s_SatMariaTimers[MARIA_PL_T_INVINCIBLE_SCENE] |
+                    s_SatMariaTimers[MARIA_PL_T_INVINCIBLE]) != 0) {
             func_060A59A8();
             func_060BABE0();
         } else if (PLAYER.hitParams != 0) {
@@ -891,13 +903,13 @@ void SatMariaMain(u16 grabState) {
         break;
     }
 
-    if (g_Player.timers[MARIA_PL_T_ATTACK]) {
+    if (s_SatMariaTimers[MARIA_PL_T_ATTACK]) {
         newStatus |= PLAYER_STATUS_UNK400;
     }
-    if (g_Player.timers[MARIA_PL_T_10]) {
+    if (s_SatMariaTimers[MARIA_PL_T_10]) {
         newStatus |= PLAYER_STATUS_SUBWPN;
     }
-    if (g_Player.timers[MARIA_PL_T_12]) {
+    if (s_SatMariaTimers[MARIA_PL_T_12]) {
         newStatus |= PLAYER_STATUS_SPELLCAST;
     }
     if (g_unkGraphicsStruct.D_80097448 != 0) {
@@ -917,14 +929,14 @@ void SatMariaMain(u16 grabState) {
     if ((g_Player.unk08 & PLAYER_STATUS_UNK10000) &&
         !(g_Player.status & PLAYER_STATUS_UNK10000)) {
         RicSetInvincibilityFrames(1, 48);
-        g_Player.timers[MARIA_PL_T_4] = 48;
+        s_SatMariaTimers[MARIA_PL_T_4] = 48;
         PLAYER.palette = 0;
     }
     if (newStatus != 0) {
         func_060AA8AC(1, 4);
     }
-    if ((g_Player.timers[MARIA_PL_T_INVINCIBLE_SCENE] |
-         g_Player.timers[MARIA_PL_T_INVINCIBLE]) != 0) {
+    if ((s_SatMariaTimers[MARIA_PL_T_INVINCIBLE_SCENE] |
+         s_SatMariaTimers[MARIA_PL_T_INVINCIBLE]) != 0) {
         g_Player.status |= PLAYER_STATUS_INVINCIBLE;
     }
 
@@ -1057,13 +1069,16 @@ void func_060A6624(u16 arg0) {
 #if defined(NON_MATCHING) || defined(USE_SATURN_MARIA_PC)
 void func_060A66C8(void) {
 #ifdef USE_SATURN_MARIA_PC
-    if (PLAYER.pose < 0x40 && g_Player.timers[MARIA_PL_T_POISON] == 0) {
+    if (PLAYER.pose < 0x40 && s_SatMariaTimers[MARIA_PL_T_POISON] == 0) {
         if (g_unkGraphicsStruct.D_80097448 > 0x30) {
-            g_Player.timers[MARIA_PL_T_POISON] = 0x60;
+            s_SatMariaTimers[MARIA_PL_T_POISON] = 0x60;
         }
     }
-    /* Saturn func_0600A764(0x20FD): the input check runs first. */
-    if (MariaCheckInput(0x20FD)) {
+    /* MARIA.PRG 0x060A6738 passes 0xC305C: UNK, SLIDE, CROUCH, ATTACK, CRASH,
+     * JUMP, FACING, FALL. The old 0x20FD (from func_0600A764, not MARIA.PRG)
+     * had CHECK_GROUND and no CHECK_ATTACK: she landed again on each frame
+     * (walk, then run, with no input) and could not attack. */
+    if (MariaCheckInput(0xC305C)) {
         return;
     }
     func_060AA948();
@@ -1071,14 +1086,14 @@ void func_060A66C8(void) {
     case 0:
         if (MariaCheckFacing()) {
             MariaSetWalk(0);
-        } else if (g_Player.padPressed & PAD_UP) {
+        } else if (s_SatMariaPadPressed & PAD_UP) {
             PLAYER.step_s = 1;
         }
         break;
     case 1:
         if (MariaCheckFacing()) {
             MariaSetWalk(0);
-        } else if (!(g_Player.padPressed & PAD_UP)) {
+        } else if (!(s_SatMariaPadPressed & PAD_UP)) {
             RicSetStand(0);
         }
         break;
@@ -1086,7 +1101,7 @@ void func_060A66C8(void) {
         break;
     }
 #else
-    if (PLAYER.pose < 0x40 && g_Player.timers[MARIA_PL_T_POISON] == 0) {
+    if (PLAYER.pose < 0x40 && s_SatMariaTimers[MARIA_PL_T_POISON] == 0) {
         if (g_unkGraphicsStruct.D_80097448 > 0x30) {
             s16 xMod = (PLAYER.facingLeft != 0) ? -4 : 4;
             PLAYER.posX.i.hi += xMod;
@@ -1094,7 +1109,7 @@ void func_060A66C8(void) {
             RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_EMBERS, 0);
             PLAYER.posY.i.hi += 0x10;
             PLAYER.posX.i.hi -= xMod;
-            g_Player.timers[MARIA_PL_T_POISON] = 0x60;
+            s_SatMariaTimers[MARIA_PL_T_POISON] = 0x60;
         }
     }
     if (((s32(*)(s32))func_0600A764)(0x20FD)) {
@@ -1105,7 +1120,7 @@ void func_060A66C8(void) {
     case 0:
         if (MariaCheckFacing()) {
             func_060A714C();
-        } else if (g_Player.padPressed & PAD_UP) {
+        } else if (s_SatMariaPadPressed & PAD_UP) {
             RicSetAnimation((AnimationFrame*)g_MariaAnim_060C2F54);
             PLAYER.step_s = 1;
         }
@@ -1113,7 +1128,7 @@ void func_060A66C8(void) {
     case 1:
         if (MariaCheckFacing()) {
             func_060A714C();
-        } else if (!(g_Player.padPressed & PAD_UP)) {
+        } else if (!(s_SatMariaPadPressed & PAD_UP)) {
             RicSetStand(0);
         }
         break;
@@ -1188,14 +1203,14 @@ void func_060A6A94(void) {
         return;
     }
 
-    g_Player.timers[8] = 8;
-    g_Player.timers[1] = 8;
+    s_SatMariaTimers[8] = 8;
+    s_SatMariaTimers[1] = 8;
 
     if (MariaCheckInput(0x8305C) == 0) {
         MariaDecelerateX(FIX(0.15625));
         if (MariaCheckFacing() == 0) {
             MariaSetStand(PLAYER.velocityX >> 1);
-            if (g_Player.timers[0xB] == 0 && !(g_Player.vram_flag & 0xC)) {
+            if (s_SatMariaTimers[0xB] == 0 && !(g_Player.vram_flag & 0xC)) {
                 if (g_Player.vram_flag & 0x20) {
                     RicSetAnimation(g_MariaAnimWalkStopFacingBitSet);
                 } else {
@@ -1216,7 +1231,7 @@ void func_060A6B90(void) {
     s32 facing;
 
     if (PLAYER.velocityY < FIX(-1) && (g_Player.unk44 & 0x40) &&
-        (g_Player.padPressed & PAD_CROSS)) {
+        (s_SatMariaPadPressed & PAD_CROSS)) {
         PLAYER.velocityY = FIX(-1);
     }
     if ((g_Player.vram_flag & TOUCHING_CEILING) &&
@@ -1260,11 +1275,11 @@ void func_060A6B90(void) {
                     MariaSetSpeedX(0x19800);
                 }
                 g_Player.unk44 &= ~4;
-            } else if ((g_Player.padPressed & PAD_RIGHT) &&
+            } else if ((s_SatMariaPadPressed & PAD_RIGHT) &&
                        !PLAYER.facingLeft) {
                 MariaSetSpeedX(0x2D000);
                 g_Player.unk44 &= ~4;
-            } else if ((g_Player.padPressed & PAD_LEFT) &&
+            } else if ((s_SatMariaPadPressed & PAD_LEFT) &&
                        PLAYER.facingLeft) {
                 MariaSetSpeedX(0x2D000);
                 g_Player.unk44 &= ~4;
@@ -1286,8 +1301,8 @@ void func_060A6B90(void) {
                 g_Player.unk44 &= ~0x10;
             }
         } else {
-            if (((g_Player.padPressed & PAD_RIGHT) && !PLAYER.facingLeft) ||
-                ((g_Player.padPressed & PAD_LEFT) && PLAYER.facingLeft)) {
+            if (((s_SatMariaPadPressed & PAD_RIGHT) && !PLAYER.facingLeft) ||
+                ((s_SatMariaPadPressed & PAD_LEFT) && PLAYER.facingLeft)) {
                 MariaSetSpeedX(0x2D000);
                 g_Player.unk44 &= ~4;
             } else {
@@ -1303,7 +1318,7 @@ void func_060A6B90(void) {
     case 0x70:
         if (g_Player.unk44 & 0x80) {
             func_060A9474();
-            if (!(g_Player.padPressed & PAD_CROSS)) {
+            if (!(s_SatMariaPadPressed & PAD_CROSS)) {
                 PLAYER.velocityY = 0xFFFB4000;
             }
             g_Player.unk44 |= 0x40;
@@ -1311,8 +1326,8 @@ void func_060A6B90(void) {
         break;
     }
     if ((PLAYER.step_s == 0 || PLAYER.step_s == 1) &&
-        (g_Player.unk44 & 1) && (g_Player.padPressed & PAD_DOWN) &&
-        (g_Player.padTapped & PAD_CROSS)) {
+        (g_Player.unk44 & 1) && (s_SatMariaPadPressed & PAD_DOWN) &&
+        (s_SatMariaPadTapped & PAD_CROSS)) {
         RicSetAnimation(g_MariaAnim_060C2F48);
         PLAYER.step_s = 0x70;
         RicCreateEntFactoryFromEntity(g_CurrentEntity, 0x10051, 0);
@@ -1330,8 +1345,8 @@ void func_060A70B4(void) {
                         CHECK_GRAVITY_FALL) == 0) {
         MariaDecelerateX(FIX(0.078125));
         if (PLAYER.step_s == 0) {
-            if ((g_Player.timers[MARIA_PL_T_5] != 0) &&
-                ((g_Player.padTapped & PAD_CROSS) != 0)) {
+            if ((s_SatMariaTimers[MARIA_PL_T_5] != 0) &&
+                ((s_SatMariaPadTapped & PAD_CROSS) != 0)) {
                 func_060A9474();
                 return;
             }
@@ -1346,11 +1361,11 @@ void func_060A714C(void) {
     s16 xShift;
     s32 facing;
 
-    if ((g_Player.padTapped & PAD_CROSS) && !g_Player.unk46 &&
-        (g_Player.padPressed & PAD_DOWN)) {
+    if ((s_SatMariaPadTapped & PAD_CROSS) && !g_Player.unk46 &&
+        (s_SatMariaPadPressed & PAD_DOWN)) {
         for (i = 0; i < NUM_HORIZONTAL_SENSORS; i++) {
             if (g_Player.colFloor[i].effects & EFFECT_SOLID_FROM_ABOVE) {
-                g_Player.timers[MARIA_PL_T_7] = 8;
+                s_SatMariaTimers[MARIA_PL_T_7] = 8;
                 return;
             }
         }
@@ -1358,13 +1373,13 @@ void func_060A714C(void) {
     if (MariaCheckInput(0x4100C)) {
         return;
     }
-    if ((g_Player.padTapped & PAD_CROSS) && !g_Player.unk46 &&
+    if ((s_SatMariaPadTapped & PAD_CROSS) && !g_Player.unk46 &&
         !g_Player.unk72) {
         func_060A9474();
         return;
     }
     if (!g_Player.unk72 && !g_Player.unk46 &&
-        (g_Player.padTapped & PAD_TRIANGLE) && func_060A9CE8()) {
+        (s_SatMariaPadTapped & PAD_TRIANGLE) && func_060A9CE8()) {
         return;
     }
     MariaDecelerateX(0x2800);
@@ -1385,7 +1400,7 @@ void func_060A714C(void) {
             PLAYER.posX.i.hi -= xShift;
             g_Player.unk48 = 0x60;
         }
-        if (!(g_Player.padPressed & PAD_DOWN) &&
+        if (!(s_SatMariaPadPressed & PAD_DOWN) &&
             (!g_Player.unk72 || !(g_Player.vram_flag & TOUCHING_CEILING))) {
             RicSetAnimation(g_MariaAnim_060C2BEC);
             PLAYER.step_s = 2;
@@ -1393,7 +1408,7 @@ void func_060A714C(void) {
         }
         break;
     case 1:
-        if (!(g_Player.padPressed & PAD_DOWN) &&
+        if (!(s_SatMariaPadPressed & PAD_DOWN) &&
             (!g_Player.unk72 || !(g_Player.vram_flag & TOUCHING_CEILING))) {
             if (MariaCheckFacing()) {
                 func_060A926C(0);
@@ -1435,7 +1450,7 @@ void func_060A714C(void) {
         func_060AA8AC(1, 1);
         if (PLAYER.pose < 3) {
             MariaCheckFacing();
-            if (!(g_Player.padPressed & PAD_DOWN) && !g_Player.unk72) {
+            if (!(s_SatMariaPadPressed & PAD_DOWN) && !g_Player.unk72) {
                 PLAYER.step = MARIA_PL_S_STAND;
                 PLAYER.anim = ric_anim_land_from_air_run;
                 return;
@@ -1449,7 +1464,7 @@ void func_060A714C(void) {
         break;
     case 0x41:
         func_060AA8AC(1, 1);
-        if (!(g_Player.padPressed & PAD_SQUARE)) {
+        if (!(s_SatMariaPadPressed & PAD_SQUARE)) {
             g_Player.unk46 = 0;
             PLAYER.step_s = 0;
             RicSetAnimation(ric_anim_crouch);
@@ -1544,7 +1559,7 @@ void func_060A75AC(
             RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_HIT_BY_THUNDER, 0);
             RicCreateEntFactoryFromEntity(
                 g_CurrentEntity, FACTORY(MARIA_BP_RIC_BLINK, 0x46), 0);
-            g_Player.timers[MARIA_PL_T_2] = 6;
+            s_SatMariaTimers[MARIA_PL_T_2] = 6;
             PlaySfx(0x5D4);
         } else {
             if (damageEffect & ELEMENT_ICE) {
@@ -1557,7 +1572,7 @@ void func_060A75AC(
                 func_8015CAAC(FIX(-8));
                 PLAYER.step_s = 2;
                 RicSetAnimation(g_MariaAnim_060C2C28);
-                g_Player.timers[MARIA_PL_T_2] = 0x200;
+                s_SatMariaTimers[MARIA_PL_T_2] = 0x200;
                 PLAYER.facingLeft = PLAYER.entityRoomIndex;
             } else if (damageKind == DAMAGEKIND_2) {
                 switch (prevStep) {
@@ -1617,7 +1632,7 @@ void func_060A75AC(
             }
 
             g_Player.damagePalette = 70;
-            g_Player.timers[MARIA_PL_T_2] = 6;
+            s_SatMariaTimers[MARIA_PL_T_2] = 6;
             if (damageEffect & ELEMENT_FIRE) {
                 RicCreateEntFactoryFromEntity(
                     g_CurrentEntity, FACTORY(MARIA_BP_HIT_BY_FIRE, 1), 0);
@@ -1626,16 +1641,16 @@ void func_060A75AC(
                 RicCreateEntFactoryFromEntity(
                     g_CurrentEntity, FACTORY(MARIA_BP_RIC_BLINK, 0x43), 0);
                 g_Player.damagePalette = 64;
-                g_Player.timers[MARIA_PL_T_2] = 16;
+                s_SatMariaTimers[MARIA_PL_T_2] = 16;
             } else if (damageEffect & ELEMENT_CUT) {
                 RicCreateEntFactoryFromEntity(
                     g_CurrentEntity, FACTORY(MARIA_BP_HIT_BY_CUT, 5), 0);
                 RicCreateEntFactoryFromEntity(
                     g_CurrentEntity, FACTORY(MARIA_BP_RIC_BLINK, 0x44), 0);
-                g_Player.timers[MARIA_PL_T_2] = 16;
+                s_SatMariaTimers[MARIA_PL_T_2] = 16;
             } else if (damageEffect & ELEMENT_ICE) {
                 RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_HIT_BY_ICE, 0);
-                g_Player.timers[MARIA_PL_T_2] = 12;
+                s_SatMariaTimers[MARIA_PL_T_2] = 12;
                 g_Player.damagePalette = 76;
             } else {
                 if (damageEffect & ELEMENT_DARK) {
@@ -1643,7 +1658,7 @@ void func_060A75AC(
                         g_CurrentEntity, MARIA_BP_HIT_BY_DARK, 0);
                     RicCreateEntFactoryFromEntity(
                         g_CurrentEntity, FACTORY(MARIA_BP_RIC_BLINK, 0x56), 0);
-                    g_Player.timers[MARIA_PL_T_2] = 16;
+                    s_SatMariaTimers[MARIA_PL_T_2] = 16;
                     g_Player.damagePalette = 68;
                 }
                 if (damageEffect & ELEMENT_HOLY) {
@@ -1651,7 +1666,7 @@ void func_060A75AC(
                         g_CurrentEntity, MARIA_BP_HIT_BY_HOLY, 0);
                     RicCreateEntFactoryFromEntity(
                         g_CurrentEntity, FACTORY(MARIA_BP_RIC_BLINK, 0x57), 0);
-                    g_Player.timers[MARIA_PL_T_2] = 8;
+                    s_SatMariaTimers[MARIA_PL_T_2] = 8;
                     g_Player.damagePalette = 72;
                 }
                 if (!(damageEffect & (ELEMENT_FIRE | ELEMENT_THUNDER |
@@ -1945,7 +1960,7 @@ void func_060A8308(void) {
         g_Player.unk46 = 0;
         RicCreateEntFactoryFromEntity(
             g_CurrentEntity, FACTORY(MARIA_BP_RIC_BLINK, 0x45), 0);
-        g_Player.timers[MARIA_PL_T_POISON] = 0x800;
+        s_SatMariaTimers[MARIA_PL_T_POISON] = 0x800;
     }
 
     if (!(g_Player.vram_flag & TOUCHING_GROUND)) {
@@ -1953,7 +1968,7 @@ void func_060A8308(void) {
         g_Player.unk46 = 0;
         RicCreateEntFactoryFromEntity(
             g_CurrentEntity, FACTORY(MARIA_BP_RIC_BLINK, 0x45), 0);
-        g_Player.timers[MARIA_PL_T_POISON] = 0x800;
+        s_SatMariaTimers[MARIA_PL_T_POISON] = 0x800;
     }
 }
 
@@ -2000,7 +2015,7 @@ void func_060A8470(void) {
         }
     }
 
-    if (g_Player.padTapped & PAD_CROSS) {
+    if (s_SatMariaPadTapped & PAD_CROSS) {
         func_060A9474();
         g_Player.unk46 = 0;
         g_Player.unk4E = 1;
@@ -2021,7 +2036,7 @@ void func_060A8534(void) {
         g_unkGraphicsStruct.unk28 = 4;
         MariaDecelerateX(FIX(0.15625));
         if (PLAYER.velocityX == 0) {
-            g_Player.timers[MARIA_PL_T_INVINCIBLE_SCENE] = 4;
+            s_SatMariaTimers[MARIA_PL_T_INVINCIBLE_SCENE] = 4;
             RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_MARIA, 0);
             RicCreateEntFactoryFromEntity(
                 g_CurrentEntity, FACTORY(MARIA_BP_RIC_BLINK, 9), 0);
@@ -2064,7 +2079,7 @@ void func_060A8534(void) {
                 g_CurrentEntity, FACTORY(MARIA_BP_38, 3), 0);
             RicCreateEntFactoryFromEntity(
                 g_CurrentEntity, FACTORY(MARIA_BP_39, 4), 0);
-            g_Player.timers[MARIA_PL_T_INVINCIBLE_SCENE] = 0;
+            s_SatMariaTimers[MARIA_PL_T_INVINCIBLE_SCENE] = 0;
             PLAYER.step_s++;
         }
         if (g_Status.hp < g_Status.hpMax) {
@@ -2119,7 +2134,7 @@ void func_060A8534(void) {
         if (PLAYER.poseTimer < 0) {
             g_CurrentEntity->flags &= ~FLAG_UNK_10000;
             g_unkGraphicsStruct.unk28 = 0;
-            g_Player.timers[MARIA_PL_T_INVINCIBLE_SCENE] = 4;
+            s_SatMariaTimers[MARIA_PL_T_INVINCIBLE_SCENE] = 4;
             RicCreateEntFactoryFromEntity(
                 g_CurrentEntity, FACTORY(MARIA_BP_RIC_BLINK, 9), 0);
         }
@@ -2227,7 +2242,7 @@ void func_060A8AE8(void) {
     PLAYER.velocityY = 0;
     PLAYER.velocityX = 0;
     (*SatMariaSimulatedPad()) = 0;
-    g_Player.demo_timer = 4;
+    s_SatMariaDemoTimer = 4;
 
     switch (PLAYER.step_s) {
     case 0:
@@ -2269,7 +2284,7 @@ void func_060A8C14(void) {
     u32 oppositeDirection;
     s32 wall;
 
-    if (!(g_Player.padPressed & 0x0200) && (g_Player.unk44 & 0x80)) {
+    if (!(s_SatMariaPadPressed & 0x0200) && (g_Player.unk44 & 0x80)) {
         PLAYER.step = MARIA_PL_S_JUMP;
         RicSetAnimation(g_MariaAnim_060C3704);
         MariaSetSpeedX(FIX(-1.875));
@@ -2303,7 +2318,7 @@ void func_060A8C14(void) {
     if (g_Player.vram_flag & wall) {
         PLAYER.velocityX = 0;
     }
-    if (g_Player.padPressed & oppositeDirection) {
+    if (s_SatMariaPadPressed & oppositeDirection) {
         MariaDecelerateX(FIX(0.15625));
     }
     if (PLAYER.velocityX > -FIX(3) && PLAYER.velocityX < FIX(3)) {
@@ -2350,13 +2365,13 @@ void func_060A8F2C(void) {
     g_Player.high_jump_timer++;
     switch (PLAYER.step_s) {
     case 0:
-        if (g_Player.padPressed & (PAD_LEFT | PAD_RIGHT)) {
+        if (s_SatMariaPadPressed & (PAD_LEFT | PAD_RIGHT)) {
             if (PLAYER.facingLeft) {
-                if (!(g_Player.padPressed & PAD_LEFT)) {
+                if (!(s_SatMariaPadPressed & PAD_LEFT)) {
                     MariaDecelerateX(FIX(0.078125));
                 }
             } else {
-                if (!(g_Player.padPressed & PAD_RIGHT)) {
+                if (!(s_SatMariaPadPressed & PAD_RIGHT)) {
                     MariaDecelerateX(FIX(0.078125));
                 }
             }
@@ -2477,15 +2492,15 @@ void MariaSetStand(s32 velocityX) {
 }
 
 void MariaSetWalk(s32 arg0) {
-    if (g_Player.timers[MARIA_PL_T_8] && !g_Player.runDisable) {
+    if (s_SatMariaTimers[MARIA_PL_T_8] && !g_Player.runDisable) {
         func_060A9304();
         return;
     }
-    g_Player.timers[MARIA_PL_T_CURSE] = 8;
-    if (g_Player.timers[MARIA_PL_T_CURSE]) {
-        g_Player.timers[MARIA_PL_T_8] = 12;
+    s_SatMariaTimers[MARIA_PL_T_CURSE] = 8;
+    if (s_SatMariaTimers[MARIA_PL_T_CURSE]) {
+        s_SatMariaTimers[MARIA_PL_T_8] = 12;
     }
-    g_Player.timers[MARIA_PL_T_CURSE] = 12;
+    s_SatMariaTimers[MARIA_PL_T_CURSE] = 12;
     g_Player.unk44 = 0;
     RicSetStep(MARIA_PL_S_WALK);
     RicSetAnimation(ric_anim_walk);
@@ -2502,7 +2517,7 @@ void func_060A9304(void) {
     RicSetStep(MARIA_PL_S_RUN);
     RicSetAnimation(ric_anim_run);
     MariaSetSpeedX(FIX(2.8125));
-    g_Player.timers[MARIA_PL_T_RUN] = 40;
+    s_SatMariaTimers[MARIA_PL_T_RUN] = 40;
     PLAYER.velocityY = 0;
     RicCreateEntFactoryFromEntity(
         g_CurrentEntity, FACTORY(MARIA_BP_SMOKE_PUFF, 5), 0);
@@ -2522,13 +2537,13 @@ void RicSetFall(void) {
     }
     RicSetStep(3);
     g_Entities->velocityY = FIX(2);
-    g_Player.timers[5] = 8;
-    g_Player.timers[6] = 8;
-    g_Player.timers[1] = 0;
-    g_Player.timers[8] = 0;
+    s_SatMariaTimers[5] = 8;
+    s_SatMariaTimers[6] = 8;
+    s_SatMariaTimers[1] = 0;
+    s_SatMariaTimers[8] = 0;
     if (g_Player.prev_step == 0x17) {
-        g_Player.timers[6] = 0;
-        g_Player.timers[5] = 0;
+        s_SatMariaTimers[6] = 0;
+        s_SatMariaTimers[5] = 0;
         g_Entities->pose = 2;
         g_Entities->poseTimer = 0x10;
         g_Entities->velocityX /= 2;
@@ -2616,7 +2631,7 @@ void func_060A9608(void) {
     func_8015CC28();
     RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_HIGH_JUMP, 0);
     PlaySfx(0x71D);
-    g_Player.timers[MARIA_PL_T_12] = 4;
+    s_SatMariaTimers[MARIA_PL_T_12] = 4;
     if (g_Player.unk72) {
         PLAYER.velocityY = 0;
     }
@@ -2692,7 +2707,7 @@ void func_060A9D10(void) {
     RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_25, 0);
     RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_SKID_SMOKE, 0);
     PlaySfx(0x617);
-    g_Player.timers[MARIA_PL_T_12] = 4;
+    s_SatMariaTimers[MARIA_PL_T_12] = 4;
 }
 void func_060A9DA4(void) {
     g_Player.unk44 = 0;
@@ -2703,7 +2718,7 @@ void func_060A9DA4(void) {
     func_060AA948();
     RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_25, 0);
     PlaySfx(0x71D);
-    g_Player.timers[MARIA_PL_T_12] = 4;
+    s_SatMariaTimers[MARIA_PL_T_12] = 4;
     RicCreateEntFactoryFromEntity(g_CurrentEntity, MARIA_BP_31, 0);
 }
 #ifndef USE_SATURN_MARIA_PC
@@ -2745,7 +2760,7 @@ void func_060A9EC4(void) {
     }
     entity->velocityX = speed;
     g_Player.unk46 = 5;
-    g_Player.timers[MARIA_PL_T_12] = 4;
+    s_SatMariaTimers[MARIA_PL_T_12] = 4;
     RicCreateEntFactoryFromEntity(entity, MARIA_BP_BLADE_DASH, 0);
     func_8015CC28();
     PlaySfx(0x71F);
@@ -2815,7 +2830,7 @@ void func_060AA0A0(void) {
         return;
     }
 
-    if (((g_Player.padTapped | (s_SatMariaPadHeld & ~g_Player.padPressed)) &
+    if (((s_SatMariaPadTapped | (s_SatMariaPadHeld & ~s_SatMariaPadPressed)) &
          ~8U) ||
         PLAYER.velocityY > FIX(0.5)) {
         afterimage->index = 0;
@@ -3005,18 +3020,18 @@ s32 RicCheckFacing(void) {
     }
 
     if (PLAYER.facingLeft == 1) {
-        if (g_Player.padPressed & PAD_RIGHT) {
+        if (s_SatMariaPadPressed & PAD_RIGHT) {
             PLAYER.facingLeft = 0;
             g_Player.unk4C = 1;
             return -1;
-        } else if (g_Player.padPressed & PAD_LEFT) {
+        } else if (s_SatMariaPadPressed & PAD_LEFT) {
             return 1;
         }
     } else {
-        if (g_Player.padPressed & PAD_RIGHT) {
+        if (s_SatMariaPadPressed & PAD_RIGHT) {
             return 1;
         }
-        if (g_Player.padPressed & PAD_LEFT) {
+        if (s_SatMariaPadPressed & PAD_LEFT) {
             PLAYER.facingLeft = 1;
             g_Player.unk4C = 1;
             return -1;
@@ -3038,12 +3053,12 @@ void RicSetInvincibilityFrames(s32 kind, s16 invincibilityFrames) {
     if (!kind) {
         RicCreateEntFactoryFromEntity(
             g_CurrentEntity, FACTORY(MARIA_BP_RIC_BLINK, 0x15), 0);
-        if (g_Player.timers[MARIA_PL_T_INVINCIBLE_SCENE] <=
+        if (s_SatMariaTimers[MARIA_PL_T_INVINCIBLE_SCENE] <=
             invincibilityFrames) {
-            g_Player.timers[MARIA_PL_T_INVINCIBLE_SCENE] = invincibilityFrames;
+            s_SatMariaTimers[MARIA_PL_T_INVINCIBLE_SCENE] = invincibilityFrames;
         }
-    } else if (g_Player.timers[MARIA_PL_T_INVINCIBLE] <= invincibilityFrames) {
-        g_Player.timers[MARIA_PL_T_INVINCIBLE] = invincibilityFrames;
+    } else if (s_SatMariaTimers[MARIA_PL_T_INVINCIBLE] <= invincibilityFrames) {
+        s_SatMariaTimers[MARIA_PL_T_INVINCIBLE] = invincibilityFrames;
     }
 }
 
@@ -3078,9 +3093,9 @@ void func_060AA8AC(s32 resetAnims, s32 arg1) {
 
     if (arg1 != 0) {
         if (arg1 <= 3) {
-            g_Player.timers[MARIA_PL_T_AFTERIMAGE_DISABLE] = 4;
+            s_SatMariaTimers[MARIA_PL_T_AFTERIMAGE_DISABLE] = 4;
         } else {
-            g_Player.timers[MARIA_PL_T_AFTERIMAGE_DISABLE] = arg1;
+            s_SatMariaTimers[MARIA_PL_T_AFTERIMAGE_DISABLE] = arg1;
         }
     }
 }
@@ -3128,7 +3143,7 @@ int MariaCheckInput(s32 checks) {
     }
     if (checks & CHECK_GRAVITY_JUMP) {
         if (PLAYER.velocityY < 0x6000 && PLAYER.velocityY > 0xFFFFE000 &&
-            !(g_Player.unk44 & 0x20) && (g_Player.padPressed & PAD_CROSS)) {
+            !(g_Player.unk44 & 0x20) && (s_SatMariaPadPressed & PAD_CROSS)) {
             velYChange = 0xA66;
         } else {
             velYChange = 0x3400;
@@ -3167,14 +3182,16 @@ int MariaCheckInput(s32 checks) {
                     func_060A9194(1, 0);
                     PlaySfx(SFX_STOMP_SOFT_A);
                     RicCreateEntFactoryFromEntity(g_CurrentEntity, 0, 0);
-                } else if (g_Player.padPressed & (PAD_LEFT | PAD_RIGHT)) {
+                } else if (s_SatMariaPadPressed & (PAD_LEFT | PAD_RIGHT)) {
                     if ((g_Player.unk44 & 0x10) && !g_Player.runDisable) {
                         func_060A9304();
                     } else {
                         func_060A926C(0);
                     }
                 } else {
-                    func_060A926C(0);
+                    // MARIA.PRG 0x060AAC2A: no direction lands in the stand
+                    PlaySfx(0x64C); // SFX_STOMP_SOFT_B in include/sfx.h
+                    MariaSetStand(0);
                 }
                 return true;
             case 1:
@@ -3248,7 +3265,7 @@ int MariaCheckInput(s32 checks) {
             return true;
         }
     }
-    if ((checks & CHECK_CRASH) && (g_Player.padTapped & PAD_TRIANGLE) &&
+    if ((checks & CHECK_CRASH) && (s_SatMariaPadTapped & PAD_TRIANGLE) &&
         func_060A9CE8()) {
         return true;
     }
@@ -3259,42 +3276,42 @@ int MariaCheckInput(s32 checks) {
           g_Player.colFloor[3].effects & EFFECT_UNK_8000) &&
         (PLAYER.posX.i.hi < 312 || PLAYER.facingLeft != 0) &&
         (PLAYER.posX.i.hi >= 5 || !PLAYER.facingLeft) &&
-        (g_Player.padPressed & PAD_DOWN) &&
-        (g_Player.padTapped & PAD_CROSS)) {
+        (s_SatMariaPadPressed & PAD_DOWN) &&
+        (s_SatMariaPadTapped & PAD_CROSS)) {
         func_060A9D10();
         return true;
     }
-    if ((checks & CHECK_JUMP) && (g_Player.padTapped & PAD_CROSS)) {
+    if ((checks & CHECK_JUMP) && (s_SatMariaPadTapped & PAD_CROSS)) {
         func_060A9474();
         return true;
     }
-    if ((checks & 0x20) && (g_Player.padTapped & PAD_CROSS)) {
+    if ((checks & 0x20) && (s_SatMariaPadTapped & PAD_CROSS)) {
         func_060A9474();
         return true;
     }
-    if ((checks & 0x10) && (g_Player.padTapped & PAD_CROSS) &&
+    if ((checks & 0x10) && (s_SatMariaPadTapped & PAD_CROSS) &&
         !(g_Player.unk44 & 1)) {
         func_060A955C();
         return true;
     }
     if (checks & CHECK_ATTACK) {
-        if (g_Player.padTapped & PAD_SQUARE) {
+        if (s_SatMariaPadTapped & PAD_SQUARE) {
             if (func_060A9990()) {
                 return true;
             }
-        } else if (g_Player.padTapped & PAD_L1) {
+        } else if (s_SatMariaPadTapped & PAD_L1) {
             if (func_060A9BC4()) {
                 return true;
             }
         }
     }
-    if ((checks & CHECK_CROUCH) && (g_Player.padPressed & PAD_DOWN)) {
+    if ((checks & CHECK_CROUCH) && (s_SatMariaPadPressed & PAD_DOWN)) {
         func_060A9194(2, 0);
         return true;
     }
     if ((checks & CHECK_UNK) &&
         g_CurrentEntity->anim != g_MariaAnim_060C2E04 &&
-        (g_Player.padTapped & PAD_R1)) {
+        (s_SatMariaPadTapped & PAD_R1)) {
         func_060A9E40();
         return true;
     }
@@ -3839,7 +3856,7 @@ void MariaSetSubweaponParams(Entity* self) {
     SubweaponDef* subweaponDef;
 
     subweaponDef = &g_MariaSubweaponDefs[self->ext.subweapon.subweaponId];
-    if (g_Player.timers[13] != 0) {
+    if (s_SatMariaTimers[13] != 0) {
         self->attack = subweaponDef->attack * 2;
     } else {
         self->attack = subweaponDef->attack;
@@ -4356,12 +4373,12 @@ void func_060BCFF4(Entity* arg0) {
         break;
     case 1:
         if (g_Entities->poseTimer < 0) {
-            g_Player.timers[0xD] = 0x7D0;
+            s_SatMariaTimers[0xD] = 0x7D0;
             arg0->step++;
         }
         break;
     default:
-        if (g_Player.timers[0xD] == 0) {
+        if (s_SatMariaTimers[0xD] == 0) {
             DestroyEntity(arg0);
             return;
         }
