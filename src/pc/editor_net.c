@@ -451,6 +451,11 @@ static void Handle(int fd) {
         }
         State();
         ReplyOut(fd, code, "application/json");
+    } else if (!strcmp(path, "/sub") && !strcmp(method, "POST")) {
+        // tests: set the sub-weapon (Maria: 1 dagger, 3 holy water ... 9)
+        g_Status.subWeapon = Arg(query, "id", 0);
+        State();
+        ReplyOut(fd, 200, "application/json");
     } else if (!strcmp(path, "/ents")) {
         // tests: the live entities (slot, id, screen x y, hp, hitbox, step,
         // params, enemy id, hitbox x y w h, facing left)

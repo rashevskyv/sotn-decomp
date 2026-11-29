@@ -660,11 +660,163 @@ static void SatMariaFireballUpdate(Entity* self) {
     }
 }
 
+/* Knife (blueprint 43, child 0x26, func_060B626C; PS1 RicEntitySubwpnKnife).
+ * The factory throws 3 knives 4 frames apart; params 0-2 put them 3 px
+ * apart. A knife starts 32 px in front of Maria and flies 10 px a frame.
+ * The Saturn sprite is frame 0xC0 of the shared bank 0 (frames 0x0604501C,
+ * image 71, 24x8): the knife item art. Its pixels are in each stage CHR,
+ * not in MARIA.CHR or MAR_W.CHR, so the PC draws the same art from the PS1
+ * VRAM (tpage 0x1C, CLUT 0x1AB, as the RIC and DRA knives). */
+static void SatMariaKnifeUpdate(Entity* self) {
+    static s32 s_Spread; // 0x060D2A7C
+    Collider col;
+    Primitive* prim;
+    s16 angle[4], xs[4], ys[4];
+    s32 i, x, y, dx, xCol;
+
+    xCol = self->velocityX > 0 ? 8 : (self->velocityX < 0 ? -8 : 0);
+    switch (self->step) {
+    case 0:
+        self->primIndex = g_api.AllocPrimitives(PRIM_GT4, 2);
+        if (self->primIndex == -1) {
+            DestroyEntity(self);
+            return;
+        }
+        self->flags = FLAG_POS_CAMERA_LOCKED | FLAG_HAS_PRIMS; // 0x08800000
+        self->ext.subweapon.subweaponId = 1; // the dagger, PRG +0xAC
+        SatMariaSetSubweaponParams(self, 1);
+        self->hitboxWidth = 4;
+        self->hitboxHeight = 2;
+        self->hitboxOffX = 4;
+        self->hitboxOffY = 0;
+        self->posX.i.hi += self->facingLeft ? -32 : 32;
+        if (self->params & 0xFF00) {
+            self->posY.i.hi +=
+                SaturnMariaReadS16(SAT_PRG(0x060C79BC) + (s_Spread++ & 7) * 2);
+        } else {
+            self->posY.i.hi += 3 * (self->params & 0xFF) - 3;
+        }
+        prim = &g_PrimBuf[self->primIndex];
+        prim->tpage = 0x1C;
+        prim->clut = 0x1AB;
+        prim->u0 = prim->u1 = 0x18;
+        prim->v0 = prim->v2 = 0x18;
+        prim->u2 = prim->u3 = 0x20;
+        prim->v1 = prim->v3 = 0;
+        prim->priority = PLAYER.zPriority + 2;
+        prim->drawMode = DRAW_HIDE | DRAW_UNK02;
+        prim = prim->next;
+        prim->type = PRIM_LINE_G2;
+        prim->priority = PLAYER.zPriority + 2;
+        prim->drawMode =
+            DRAW_TPAGE2 | DRAW_TPAGE | DRAW_HIDE | DRAW_UNK02 | DRAW_TRANSP;
+        prim->r0 = 0x7F;
+        prim->g0 = 0x3F;
+        prim->b0 = 0;
+        self->velocityX = self->facingLeft ? -0xA0000 : 0xA0000;
+        SatMariaPlaySfx(0x60C); // SFX_WEAPON_SWISH_C
+        self->step++;
+        return;
+    case 1:
+        self->ext.subweapon.timer++;
+        if (self->hitFlags == 1) {
+            self->ext.subweapon.timer = 4;
+            self->step = 3;
+            self->hitboxState = 0;
+            return;
+        }
+        for (i = 0; i < 10; i++) {
+            self->posX.i.hi += xCol > 0 ? 1 : (xCol < 0 ? -1 : 0);
+            g_api.CheckCollision(
+                self->posX.i.hi + xCol, self->posY.i.hi, &col, 0);
+            if (self->hitFlags == 2 || (col.effects & EFFECT_BLOCK)) {
+                // 0x060B64E2. ponytail: the PRG also spawns the spark
+                // FACTORY(42, 2) here; blueprint 42 is not ported.
+                self->ext.subweapon.timer = 64;
+                self->velocityX = -(self->velocityX >> 3);
+                self->velocityY = FIX(-2.5);
+                self->hitboxState = 0;
+                g_PrimBuf[self->primIndex].next->drawMode |= DRAW_HIDE;
+                SatMariaPlaySfx(0x6A4); // SFX_UI_SUBWEAPON_TINK
+                self->step++;
+                return;
+            }
+        }
+        x = self->posX.i.hi;
+        y = self->posY.i.hi;
+        dx = self->facingLeft ? -12 : 12;
+        prim = &g_PrimBuf[self->primIndex];
+        prim->x0 = prim->x2 = x - dx;
+        prim->x1 = prim->x3 = x + dx;
+        prim->y0 = prim->y1 = y - 4;
+        prim->y2 = prim->y3 = y + 4;
+        prim->drawMode &= ~DRAW_HIDE;
+        // The trail (0x060B654E): a line from 8 px behind the knife.
+        prim = prim->next;
+        prim->x0 = x - (self->facingLeft ? -8 : 8);
+        prim->x1 = x - dx * (self->ext.subweapon.timer >> 1);
+        prim->y0 = prim->y1 = y - 2;
+        prim->drawMode &= ~DRAW_HIDE;
+        return;
+    case 2:
+        // 0x060B65AA: it falls back spinning and blinks out.
+        if (--self->ext.subweapon.timer == 0) {
+            DestroyEntity(self);
+            return;
+        }
+        self->posX.val += self->velocityX;
+        self->posY.val += self->velocityY;
+        self->velocityY += FIX(0.125);
+        self->rotate += self->facingLeft ? 0x80 : -0x80;
+        prim = &g_PrimBuf[self->primIndex];
+        angle[0] = 0x800 - 0xD2;
+        angle[1] = 0xD2;
+        angle[2] = 0x800 + 0xD2;
+        angle[3] = -0xD2;
+        if (self->facingLeft) {
+            angle[0] = 0xD2;
+            angle[1] = 0x800 - 0xD2;
+            angle[2] = -0xD2;
+            angle[3] = 0x800 + 0xD2;
+        }
+        x = self->posX.i.hi;
+        y = self->posY.i.hi;
+        for (i = 0; i < 4; i++) {
+            s16 a = angle[i] + self->rotate;
+            xs[i] = x + (s16)((rcos(a) * 0xCA0) >> 0x14);
+            ys[i] = y + (s16)((rsin(a) * 0xCA0) >> 0x14);
+        }
+        prim->x0 = xs[0];
+        prim->y0 = ys[0];
+        prim->x1 = xs[1];
+        prim->y1 = ys[1];
+        prim->x2 = xs[2];
+        prim->y2 = ys[2];
+        prim->x3 = xs[3];
+        prim->y3 = ys[3];
+        // drawFlags 0x80 at timer 32: the PRG blinks it.
+        if (self->ext.subweapon.timer <= 32 && (self->ext.subweapon.timer & 2)) {
+            prim->drawMode |= DRAW_HIDE;
+        } else {
+            prim->drawMode &= ~DRAW_HIDE;
+        }
+        return;
+    case 3:
+        // 0x060B6632: after a hit it stays 4 more frames.
+        if (--self->ext.subweapon.timer < 0) {
+            DestroyEntity(self);
+        }
+        return;
+    }
+}
+
 /* The ported blueprints: their entity functions (the factory table
  * 0x060C1F24, 6 bytes a blueprint; byte 0 indexes the function table
  * 0x060C1DB0). */
 static PfnEntityUpdate SatMariaBlueprintUpdate(u32 blueprint) {
     switch (blueprint) {
+    case 43:
+        return SatMariaKnifeUpdate; // child 0x26
     case 25:
         return SatMariaSlideUpdate; // child 0x17
     case 31:
@@ -681,12 +833,72 @@ s32 SatMariaBlueprintPorted(u32 blueprint) {
     return SatMariaBlueprintUpdate(blueprint) != NULL;
 }
 
+/* A free slot. The subweapons (blueprint kind 1, B_WEAPON) go to 0x20-0x2F,
+ * where MariaCheckSubwpnChainLimit counts them; the rest to 0x12-0x1F. */
+static Entity* SatMariaFreeSlot(s32 kind) {
+    Entity* e = &g_Entities[kind == 1 ? 0x20 : 0x12];
+    Entity* end = &g_Entities[kind == 1 ? 0x30 : 0x20];
+
+    for (; e < end; e++) {
+        if (!e->entityId) {
+            DestroyEntity(e);
+            e->entityId = SAT_MARIA_ATTACK_ID;
+            return e;
+        }
+    }
+    return NULL;
+}
+
+/* The factory (PS1 RicEntityFactory) for a blueprint with a delay or more
+ * than one child. Record: {child, amount, nPerCycle | flags, tCycle,
+ * kind | origin << 3, delay}. The ported ones have origin 3: follow Maria,
+ * and stop when she is hit. */
+static void SatMariaFactoryUpdate(Entity* self) {
+    SatMariaEntity* pl = SatMariaPlayer();
+    Entity* e;
+    s32 i;
+
+    if (pl->step == 10) { // MARIA_PL_S_HIT
+        DestroyEntity(self);
+        return;
+    }
+    self->posX.val = pl->posX;
+    self->posY.val = pl->posY;
+    if (self->ext.factory.delay && --self->ext.factory.delay) {
+        return;
+    }
+    self->ext.factory.delay = self->ext.factory.tCycle;
+    for (i = 0; i < self->ext.factory.nPerCycle; i++) {
+        e = SatMariaFreeSlot(self->ext.factory.kind);
+        if (!e) {
+            if (self->ext.factory.isNonCritical) {
+                DestroyEntity(self);
+            }
+            return;
+        }
+        e->pfnUpdate = SatMariaBlueprintUpdate(self->ext.factory.newEntityId);
+        e->params = self->ext.factory.paramsBase +
+                    (self->ext.factory.incParamsKind
+                         ? self->ext.factory.spawnIndex
+                         : i);
+        e->posX.val = self->posX.val;
+        e->posY.val = self->posY.val;
+        e->facingLeft = self->facingLeft;
+        if (++self->ext.factory.spawnIndex == self->ext.factory.amount) {
+            DestroyEntity(self);
+            return;
+        }
+    }
+}
+
 /* Saturn RicCreateEntFactoryFromEntity (saturn_maria_pc.h). Only the
- * attack blueprints are ported; the others log once and get a dummy. */
+ * attack blueprints are ported; the others log once and get a dummy. A
+ * blueprint with one child and no delay is made at once, as before. */
 Entity* SatMariaCreateEntFactory(Entity* source, u32 factoryParams, s32 arg2) {
     static SatMariaEntity s_Dummy;
     static u8 s_Logged[0x100];
     u32 bp = factoryParams & 0xFFF;
+    const u8* d = SAT_PRG(0x060C1F24 + bp * 6);
     Entity* e;
 
     (void)source;
@@ -699,18 +911,26 @@ Entity* SatMariaCreateEntFactory(Entity* source, u32 factoryParams, s32 arg2) {
         memset(&s_Dummy, 0, sizeof(s_Dummy));
         return (Entity*)&s_Dummy;
     }
-    for (e = &g_Entities[0x12]; e < &g_Entities[0x20]; e++) {
-        if (!e->entityId) {
-            break;
-        }
-    }
-    if (e == &g_Entities[0x20]) {
+    e = SatMariaFreeSlot(0);
+    if (!e) {
         return NULL;
     }
-    DestroyEntity(e);
-    e->entityId = SAT_MARIA_ATTACK_ID;
-    e->pfnUpdate = SatMariaBlueprintUpdate(bp);
-    e->params = (factoryParams >> 16) & 3;
+    if (d[1] > 1 || d[5]) {
+        e->pfnUpdate = SatMariaFactoryUpdate;
+        e->flags = FLAG_KEEP_ALIVE_OFFCAMERA;
+        e->ext.factory.newEntityId = bp;
+        e->ext.factory.amount = d[1];
+        e->ext.factory.nPerCycle = d[2] & 0x3F;
+        e->ext.factory.isNonCritical = (d[2] >> 7) & 1;
+        e->ext.factory.incParamsKind = (d[2] >> 6) & 1;
+        e->ext.factory.tCycle = d[3];
+        e->ext.factory.kind = d[4] & 7;
+        e->ext.factory.delay = d[5];
+        e->ext.factory.paramsBase = (factoryParams & 0xFF0000) >> 8;
+    } else {
+        e->pfnUpdate = SatMariaBlueprintUpdate(bp);
+        e->params = (factoryParams >> 16) & 3;
+    }
     e->posX.val = SatMariaPlayer()->posX;
     e->posY.val = SatMariaPlayer()->posY;
     e->facingLeft = SatMariaPlayer()->facingLeft;
