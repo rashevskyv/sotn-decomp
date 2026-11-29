@@ -1146,6 +1146,19 @@ s32 SatMariaBlueprintPorted(u32 blueprint) {
     return SatMariaBlueprintUpdate(blueprint) != NULL;
 }
 
+/* The Owl command (0x060BA6E8) counts entity 77, the owl (blueprint 87,
+ * child 0x4D), in Saturn slots 16-30. The PC owls are PC attack entities. */
+s32 SatMariaOwlCount(void) {
+    PfnEntityUpdate owl = SatMariaBlueprintUpdate(87);
+    Entity* e;
+    s32 n = 0;
+
+    for (e = &g_Entities[16]; owl && e < &g_Entities[31]; e++) {
+        n += e->entityId && e->pfnUpdate == owl;
+    }
+    return n;
+}
+
 /* A free slot. The subweapons (blueprint kind 1, B_WEAPON) go to 0x20-0x2F,
  * where MariaCheckSubwpnChainLimit counts them; the rest to 0x12-0x1F. */
 static Entity* SatMariaFreeSlot(s32 kind) {
@@ -1958,7 +1971,6 @@ s32 func_060AA608(FrameProperty* frameProps, AnimationFrame** anims) {
     return ret;
 }
 SAT_STUB(func_060ABE94);
-SAT_STUB(func_060BABE0);
 SAT_STUB(func_060BDAD0);
 void func_060BE72C(void* ptr) { (void)ptr; SaturnMariaLogStub("func_060BE72C"); }
 SAT_STUB(func_060BF180);
