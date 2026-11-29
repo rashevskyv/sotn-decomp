@@ -1743,6 +1743,9 @@ void Update(void) {
 #endif
         SetupFileChoose();
 #ifdef PLATFORM_PSYZ
+        g_GameEngineStep = Upd_Eng_MenuPrimInit;
+        // fall through
+    case Upd_Eng_MenuPrimInit:
         if (!InitMainMenuBackgroundAndFadeMask()) {
             return;
         }
@@ -1764,7 +1767,9 @@ void Update(void) {
         func_801AECA0();
         func_801B1F4C(9);
         func_801AD490();
-#if VERSION >= VER_US
+#if defined(PLATFORM_PSYZ)
+        g_GameEngineStep = Upd_Eng_MenuFadeIn;
+#elif VERSION >= VER_US
         g_GameEngineStep += 2;
 #else
         g_GameEngineStep++;

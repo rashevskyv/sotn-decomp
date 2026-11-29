@@ -80,6 +80,9 @@ typedef enum {
     Upd_Eng_MenuFadeIn = 1,
     Upd_Eng_MainMenuIdle,
     Upd_Eng_3,
+#ifdef PLATFORM_PSYZ
+    Upd_Eng_MenuPrimInit,
+#endif
     Upd_Eng_0x10 = 0x10,
     Upd_Eng_17,
     Upd_Eng_18,

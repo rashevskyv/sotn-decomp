@@ -439,25 +439,31 @@ void HitDetection(void) {
                     x /= 2;
                     y /= 2;
                 }
-                prim = &g_PrimBuf[g_unkGraphicsStruct.primIndex];
-                while (prim != NULL) {
-                    if (prim->drawMode == DRAW_HIDE) {
-                        prim->clut = PAL_UNK_199;
-                        prim->x0 = prim->x2 = x - 13 + (Random() & 7) - 3;
-                        prim->x1 = prim->x3 = prim->x0 + 0x20;
-                        prim->y0 = prim->y1 = y - 10 + (Random() & 7) - 3;
-                        prim->y2 = prim->y3 = prim->y0 + 0x20;
-                        prim->p1 = 0;
-                        if (iterEnt->zPriority > entity->zPriority) {
-                            prim->priority = iterEnt->zPriority + 1;
-                        } else {
-                            prim->priority = entity->zPriority + 1;
+#ifdef PLATFORM_PSYZ
+                if (g_unkGraphicsStruct.primIndex >= 0) {
+#endif
+                    prim = &g_PrimBuf[g_unkGraphicsStruct.primIndex];
+                    while (prim != NULL) {
+                        if (prim->drawMode == DRAW_HIDE) {
+                            prim->clut = PAL_UNK_199;
+                            prim->x0 = prim->x2 = x - 13 + (Random() & 7) - 3;
+                            prim->x1 = prim->x3 = prim->x0 + 0x20;
+                            prim->y0 = prim->y1 = y - 10 + (Random() & 7) - 3;
+                            prim->y2 = prim->y3 = prim->y0 + 0x20;
+                            prim->p1 = 0;
+                            if (iterEnt->zPriority > entity->zPriority) {
+                                prim->priority = iterEnt->zPriority + 1;
+                            } else {
+                                prim->priority = entity->zPriority + 1;
+                            }
+                            prim->drawMode = DRAW_UNK02;
+                            break;
                         }
-                        prim->drawMode = DRAW_UNK02;
-                        break;
+                        prim = prim->next;
                     }
-                    prim = prim->next;
+#ifdef PLATFORM_PSYZ
                 }
+#endif
             }
             if (iterEnt->attack && entityHit->hitPoints != 0x7FFF) {
                 miscVar1 = g_api.DealDamage(entity, iterEnt);
@@ -704,30 +710,36 @@ void HitDetection(void) {
             otherEntity = otherEntity->nextPart;
         } while (otherEntity != NULL && otherEntity != entityHit);
     }
-    prim = &g_PrimBuf[g_unkGraphicsStruct.primIndex];
-    while (prim != NULL) {
-        if (prim->drawMode != DRAW_HIDE) {
-            miscVar2 = prim->p1;
-            prim->u0 = prim->u2 = g_testColluCoords[miscVar2];
-            prim->u1 = prim->u3 = prim->u0 + 0x20;
-            prim->v0 = prim->v1 = g_testCollvCoords[miscVar2];
-            prim->v2 = prim->v3 = prim->v0 + 0x20;
-#ifdef VERSION_PC
-            // The bottom eight blank rows now hold Ukrainian popup art.
-            if (prim->v0 == 0x60) {
-                prim->v2 = prim->v3 = 0x78;
-                prim->y2 = prim->y3 = prim->y0 + 0x18;
-            }
+#ifdef PLATFORM_PSYZ
+    if (g_unkGraphicsStruct.primIndex >= 0) {
 #endif
-            miscVar2++;
-            if (miscVar2 > 6) {
-                prim->drawMode = DRAW_HIDE;
-            } else {
-                prim->p1 = miscVar2;
+        prim = &g_PrimBuf[g_unkGraphicsStruct.primIndex];
+        while (prim != NULL) {
+            if (prim->drawMode != DRAW_HIDE) {
+                miscVar2 = prim->p1;
+                prim->u0 = prim->u2 = g_testColluCoords[miscVar2];
+                prim->u1 = prim->u3 = prim->u0 + 0x20;
+                prim->v0 = prim->v1 = g_testCollvCoords[miscVar2];
+                prim->v2 = prim->v3 = prim->v0 + 0x20;
+#ifdef VERSION_PC
+                // The bottom eight blank rows now hold Ukrainian popup art.
+                if (prim->v0 == 0x60) {
+                    prim->v2 = prim->v3 = 0x78;
+                    prim->y2 = prim->y3 = prim->y0 + 0x18;
+                }
+#endif
+                miscVar2++;
+                if (miscVar2 > 6) {
+                    prim->drawMode = DRAW_HIDE;
+                } else {
+                    prim->p1 = miscVar2;
+                }
             }
+            prim = prim->next;
         }
-        prim = prim->next;
+#ifdef PLATFORM_PSYZ
     }
+#endif
 }
 
 #include "entity_damage_display.h"
