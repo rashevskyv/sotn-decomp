@@ -611,6 +611,9 @@ void SatMariaRunHitTest(u16 damage) {
     g_Player.timers[MARIA_PL_T_INVINCIBLE] = invincible;
 }
 
+// The PC grab (pl_maria_saturn.c) sends its release hit past the i-frames.
+void SatMariaClearHitTimer(void) { g_Player.timers[MARIA_PL_T_INVINCIBLE] = 0; }
+
 void SatMariaMain(u16 grabState) {
     DamageParam damage;
     SpriteObject* sprite;
@@ -715,7 +718,8 @@ void SatMariaMain(u16 grabState) {
         func_060A59A8();
         func_060BABE0();
     } else if (PLAYER.step != 32) {
-        // Step 12 is a stub. Let the enemy finish its grab while Maria can move.
+        // Step 12 is a stub. SatMariaGrab (pl_maria_saturn.c) runs the grab
+        // and never passes a grab state here; keep the normal update.
         if (grabState >= GRAB_START) {
             func_060A59A8();
             func_060BABE0();

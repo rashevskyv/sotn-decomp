@@ -296,6 +296,8 @@ void SaturnMariaLogStub(const char* name) {
 }
 
 extern void SatMariaMain(u16 grabState);
+extern void SatMariaClearHitTimer(void);
+extern bool CalcPlayerDamage(DamageParam* damage);
 extern void func_060A5208(u16 params);
 extern void SatMariaGetPlayerSensor(Collider* col);
 
@@ -477,6 +479,58 @@ void InitPlayerMariaSaturn(void) {
     fprintf(stderr, "[satmaria] player 3 ready\n");
 }
 
+/* Saturn step 12 (func_060A7DF4) is a stub, so the PC runs the grab here
+ * like the PS1 MarStepBossGrab (src/maria/pl_steps.c:755-801). Maria stays
+ * still while held: the grabber moves her (Akmodan II) or counts her
+ * velocity (Darkwing Bat, e_darkwing_bat.c:122,151). Returns 1 while held. */
+#define SAT_MARIA_GRAB_TIMEOUT 600
+static int SatMariaGrab(void) {
+    static u16 s_LastState;
+    static int s_StateFrames;
+    Entity* p = &g_Entities[0];
+    DamageParam damage = {0};
+
+    if (g_Player.grabState != s_LastState) {
+        s_LastState = g_Player.grabState;
+        s_StateFrames = 0;
+    }
+    switch (g_Player.grabState) {
+    case GRAB_NONE:
+        return 0;
+    case GRAB_START:
+        p->velocityX = p->velocityY = 0;
+        g_Player.grabState = GRAB_HELD;
+        break;
+    case GRAB_DAMAGE:
+        damage.damageKind = DAMAGEKIND_1;
+        damage.damageTaken = g_Player.grabDamage;
+        if (!CalcPlayerDamage(&damage)) {
+            g_Player.grabState = GRAB_HELD;
+            break;
+        }
+        g_Player.grabDamage = 0; // deadly: the hit below runs the death step
+        /* fallthrough */
+    case GRAB_RELEASE:
+        // The normal hit (step 10) knocks her free. It skips the i-frames,
+        // as the PS1 sets PL_S_HIT directly.
+        g_Player.grabState = GRAB_NONE;
+        SatMariaClearHitTimer();
+        p->hitParams = DAMAGEKIND_3;
+        p->hitPoints = g_Player.grabDamage;
+        return 0;
+    }
+    // ponytail: a grabber that dies or leaves without a reset would hold
+    // her forever; free her after 10 s without a grab state change.
+    if (++s_StateFrames > SAT_MARIA_GRAB_TIMEOUT) {
+        g_Player.grabState = GRAB_NONE;
+        return 0;
+    }
+    // The Saturn update is skipped, so drop contacts as its end would.
+    p->hitParams = 0;
+    p->hitPoints = 0;
+    return 1;
+}
+
 /* Run one Saturn player update, then mirror the fields the PC renderer and
  * game loop read. The game loop calls it once per frame (g_PlOvl.D_8013C000).
  * maria_saturn_c.c reads g_SaturnMariaCurrentEntity, not the PC
@@ -500,6 +554,9 @@ void SatMariaUpdate(void) {
     g_api.o.spriteBanks[0x10] = (SpriteParts**)s_SatMariaFrameSlots;
     SatMariaLoadClut();
 #endif
+    if (SatMariaGrab()) {
+        return;
+    }
     SatMariaPcToEntity();
     if (!s->unk0) {
         s->unk0 = CreateSpriteObject(0, 0, NULL, 1);
