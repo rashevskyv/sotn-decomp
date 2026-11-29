@@ -77,13 +77,19 @@ void func_us_801B4BD0(void) {
     }
 
     primIndex = g_api.AllocPrimitives(PRIM_TILE, 6);
-    prim = &g_PrimBuf[primIndex];
-    g_Entities[65].primIndex = primIndex;
-    g_Entities[65].flags |= FLAG_HAS_PRIMS;
-    while (prim != NULL) {
-        prim->drawMode = DRAW_UNK_100 | DRAW_HIDE | DRAW_UNK02;
-        prim = prim->next;
+#ifdef PLATFORM_PSYZ
+    if (primIndex >= 0) {
+#endif
+        prim = &g_PrimBuf[primIndex];
+        g_Entities[65].primIndex = primIndex;
+        g_Entities[65].flags |= FLAG_HAS_PRIMS;
+        while (prim != NULL) {
+            prim->drawMode = DRAW_UNK_100 | DRAW_HIDE | DRAW_UNK02;
+            prim = prim->next;
+        }
+#ifdef PLATFORM_PSYZ
     }
+#endif
     g_api.TimeAttackController(
         TIMEATTACK_EVENT_SAVE_RICHTER, TIMEATTACK_SET_VISITED);
 }

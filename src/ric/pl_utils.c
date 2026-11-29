@@ -11,6 +11,11 @@ void InitRicAfterImage(void) {
     if (g_Entities[E_AFTERIMAGE_1].ext.afterImage.disableFlag) {
         return;
     }
+#ifdef PLATFORM_PSYZ
+    if (!(g_Entities[E_AFTERIMAGE_1].flags & FLAG_HAS_PRIMS)) {
+        return;
+    }
+#endif
     if ((g_Player.padTapped & GAMEBUTTONS) ||
         ((g_Player.padHeld ^ g_Player.padPressed) & g_Player.padHeld &
          GAMEBUTTONS) ||
@@ -68,6 +73,11 @@ void DrawRicAfterImage(void) {
     u8 var_s5;
     u8 resetAnim;
 
+#ifdef PLATFORM_PSYZ
+    if (!(g_Entities[E_AFTERIMAGE_1].flags & FLAG_HAS_PRIMS)) {
+        return;
+    }
+#endif
     resetAnim = g_Entities[E_AFTERIMAGE_1].ext.afterImage.resetFlag;
     prim = &g_PrimBuf[g_Entities[E_AFTERIMAGE_1].primIndex];
     i = 0;
@@ -212,11 +222,17 @@ void DisableAfterImage(s32 resetAnims, s32 arg1) {
         g_Entities[E_AFTERIMAGE_1].animCurFrame =
             g_Entities[E_AFTERIMAGE_2].animCurFrame =
                 g_Entities[E_AFTERIMAGE_3].animCurFrame = 0;
-        prim = &g_PrimBuf[g_Entities[E_AFTERIMAGE_1].primIndex];
-        while (prim) {
-            prim->x1 = 0;
-            prim = prim->next;
+#ifdef PLATFORM_PSYZ
+        if (g_Entities[E_AFTERIMAGE_1].flags & FLAG_HAS_PRIMS) {
+#endif
+            prim = &g_PrimBuf[g_Entities[E_AFTERIMAGE_1].primIndex];
+            while (prim) {
+                prim->x1 = 0;
+                prim = prim->next;
+            }
+#ifdef PLATFORM_PSYZ
         }
+#endif
     }
     g_Entities[E_AFTERIMAGE_1].ext.disableAfterImage.disableFlag = 1;
     g_Entities[E_AFTERIMAGE_1].ext.disableAfterImage.index = MaxAfterImageIndex;

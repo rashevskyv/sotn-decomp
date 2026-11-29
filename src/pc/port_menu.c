@@ -3990,7 +3990,7 @@ static struct {
     s16 x, y;
     u8 b, cell; // cell 0: mark b
     u8 r, g, bl;
-} queued[128]; // file-select labels, details and button marks
+} queued[256]; // file-select labels, details and button marks
 static int queued_count;
 
 void PortMenu_Mark(int x, int y, int b) {

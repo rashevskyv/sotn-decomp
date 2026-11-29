@@ -15,7 +15,13 @@ void func_us_801C5354(s32 resetAnims, s32 arg1) {
         g_Entities[E_ID_41].ext.disableAfterImage.resetFlag = 1;
         g_Entities[E_ID_41].animCurFrame = g_Entities[E_ID_42].animCurFrame =
             g_Entities[E_ID_43].animCurFrame = 0;
+#ifdef PLATFORM_PSYZ
+        prim = (g_Entities[E_AFTERIMAGE_1].flags & FLAG_HAS_PRIMS)
+                   ? &g_PrimBuf[g_Entities[E_AFTERIMAGE_1].primIndex]
+                   : NULL;
+#else
         prim = &g_PrimBuf[g_Entities[E_AFTERIMAGE_1].primIndex];
+#endif
         while (prim != NULL) {
 #ifdef VERSION_PC
             // on 64-bit hosts the DR_ENV pointer that DRA stores at r1

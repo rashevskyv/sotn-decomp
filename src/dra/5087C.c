@@ -1229,6 +1229,10 @@ void func_800F2404(s32 arg0) {
     SetGPUBuffRGBZero();
 }
 
+#ifdef PLATFORM_PSYZ
+bool func_801042C4(s32 arg0);
+#endif
+
 void func_800F24F4(void) {
     s32 x, y;
     s32 var_a0;
@@ -1261,7 +1265,15 @@ void func_800F24F4(void) {
             }
             var_a0 = 1;
         }
+#ifdef PLATFORM_PSYZ
+        if (!func_801042C4(var_a0)) {
+            D_80137598 = false;
+            D_8003C730 = 0;
+            return;
+        }
+#else
         func_801042C4(var_a0);
+#endif
         D_80137598 = true;
         func_80105428();
     } else {
@@ -1762,7 +1774,11 @@ void RunMainEngine(void) {
 #else
         g_unkGraphicsStruct.primIndex = AllocPrimitives(PRIM_GT4, 16);
 #endif
+#ifdef PLATFORM_PSYZ
+        if (g_unkGraphicsStruct.primIndex >= 0) {
+#else
         if (g_unkGraphicsStruct.primIndex != 0) {
+#endif
             prim = &g_PrimBuf[g_unkGraphicsStruct.primIndex];
             while (prim != NULL) {
                 prim->tpage = 0x1A;

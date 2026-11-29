@@ -393,18 +393,22 @@ void HandleTitleScreen(void) {
     func_801B1F34();
     switch (g_GameEngineStep) {
     case 0:
+#ifdef PLATFORM_PSYZ
+        // the extra quads of TitleFillCanvas
+        D_801BB010 =
+            g_api.AllocPrimitives(PRIM_SPRT, TITLE_PRIMS + TITLE_TEXT);
+        if (D_801BB010 < 0) {
+            return;
+        }
+#endif
         if (g_UseDisk != 0) {
             g_CdStep = 1;
             g_LoadFile = 0x8003;
             g_LoadOvlIdx = 0xFF;
         }
-#ifdef PLATFORM_PSYZ
-        // the extra quads of TitleFillCanvas
-        D_801BB010 =
-            g_api.AllocPrimitives(PRIM_SPRT, TITLE_PRIMS + TITLE_TEXT);
-#elif VERSION >= VER_JP12
+#if !defined(PLATFORM_PSYZ) && VERSION >= VER_JP12
         D_801BB010 = g_api.AllocPrimitives(PRIM_SPRT, 0x13);
-#else
+#elif !defined(PLATFORM_PSYZ)
         D_801BB010 = g_api.AllocPrimitives(PRIM_SPRT, 0x11);
 #endif
         prim = &g_PrimBuf[D_801BB010];

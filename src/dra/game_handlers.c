@@ -658,6 +658,13 @@ void HandlePlay(void) {
 
         g_GpuBuffers[0].draw.isbg = g_GpuBuffers[1].draw.isbg = 1;
         D_8013640C = AllocPrimitives(PRIM_GT4, 16);
+#ifdef PLATFORM_PSYZ
+        if (D_8013640C < 0) {
+            SetGPUBuffRGBZero();
+            g_GameStep++;
+            break;
+        }
+#endif
         for (prim = &g_PrimBuf[D_8013640C], i = 0, D_80136410 = 0; prim != NULL;
              i++) {
             sx = &D_800A01C0[i].x;
@@ -759,7 +766,13 @@ void HandlePlay(void) {
                 break;
             }
         }
-        FreePrimitives(D_8013640C);
+#ifdef PLATFORM_PSYZ
+        if (D_8013640C >= 0) {
+#endif
+            FreePrimitives(D_8013640C);
+#ifdef PLATFORM_PSYZ
+        }
+#endif
         if (D_80097C98 == 4 || D_80097C98 == 5 || D_80097C98 == 6) {
             func_800EA5AC(0xFFFF, 0xFF, 0xFF, 0xFF);
         }
@@ -932,6 +945,12 @@ void HandleGameOver(void) {
             g_GpuBuffers[1].draw.isbg = 1;
             g_GpuBuffers[0].draw.isbg = 1;
             D_8013640C = AllocPrimitives(PRIM_GT4, 0x103);
+#ifdef PLATFORM_PSYZ
+            if (D_8013640C < 0) {
+                g_GameStep = Gameover_11;
+                break;
+            }
+#endif
             prim = &g_PrimBuf[D_8013640C];
 
             SetTexturedPrimRect(prim, 0, 0x60, 0xFF, 0x20, 0, 0);
@@ -2045,6 +2064,12 @@ void HandleVideoPlayback(void) {
                 g_LoadFile = CdFile_24;
                 SetCgiDisplayBuffer(0x140);
                 D_8013640C = AllocPrimitives(PRIM_GT4, 2);
+#ifdef PLATFORM_PSYZ
+                if (D_8013640C < 0) {
+                    g_GameStep = 5;
+                    break;
+                }
+#endif
                 prim = &g_PrimBuf[D_8013640C];
                 SetTexturedPrimRect(prim, 44, 96, 232, 32, 0, 0);
                 func_801072BC(prim);

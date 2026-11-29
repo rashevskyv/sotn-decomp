@@ -617,8 +617,10 @@ extern s32 MainMenuMaskPrimIndex;
 
 // The serif cells draw above the fade mask. Dim them by the mask as well.
 static u32 SelectSerifColor(s32 v) {
-    Primitive* m = &g_PrimBuf[MainMenuMaskPrimIndex];
-    if (m->type == PRIM_TILE && m->priority == 0x1FD &&
+    Primitive* m = MainMenuMaskPrimIndex >= 0
+                       ? &g_PrimBuf[MainMenuMaskPrimIndex]
+                       : NULL;
+    if (m && m->type == PRIM_TILE && m->priority == 0x1FD &&
         !(m->drawMode & DRAW_HIDE)) {
         v = v * (0xFF - m->r0) / 0xFF;
     }

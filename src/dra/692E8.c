@@ -155,6 +155,11 @@ void func_801093C4(void) {
     Primitive* prim;
     s32 i;
 
+#ifdef PLATFORM_PSYZ
+    if (!(g_Entities[E_AFTERIMAGE_1].flags & FLAG_HAS_PRIMS)) {
+        return;
+    }
+#endif
     prim = &g_PrimBuf[g_Entities[E_AFTERIMAGE_1].primIndex];
     for (i = 0; i < MaxAfterImages; i++) {
         prim = prim->next;
@@ -250,13 +255,19 @@ void AluInit() {
     }
 
     g_Entities[E_AFTERIMAGE_1].primIndex = AllocPrimitives(PRIM_TILE, 8);
-    g_Entities[E_AFTERIMAGE_1].flags |= FLAG_HAS_PRIMS;
-    prim = &g_PrimBuf[g_Entities[E_AFTERIMAGE_1].primIndex];
-    for (i = 0; i < 6; i++) {
-        prim->drawMode = DRAW_UNK_100 | DRAW_HIDE | DRAW_UNK02;
-        prim = prim->next;
+#ifdef PLATFORM_PSYZ
+    if (g_Entities[E_AFTERIMAGE_1].primIndex >= 0) {
+#endif
+        g_Entities[E_AFTERIMAGE_1].flags |= FLAG_HAS_PRIMS;
+        prim = &g_PrimBuf[g_Entities[E_AFTERIMAGE_1].primIndex];
+        for (i = 0; i < 6; i++) {
+            prim->drawMode = DRAW_UNK_100 | DRAW_HIDE | DRAW_UNK02;
+            prim = prim->next;
+        }
+        func_801093C4();
+#ifdef PLATFORM_PSYZ
     }
-    func_801093C4();
+#endif
 
 #if VERSION >= VER_JP11
     TRANSFORM_LOCKOUT_TIMER = 0x10;
