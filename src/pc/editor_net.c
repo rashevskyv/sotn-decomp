@@ -206,6 +206,9 @@ static void State(void) {
     // tests: the magic and heart counts with their maxima
     Putf(",\"mp\":[%d,%d],\"hearts\":[%d,%d]", g_Status.mp, g_Status.mpMax,
          g_Status.hearts, g_Status.heartsMax);
+    // tests: the player step and facing (slot 0 is not in /ents)
+    Putf(",\"step\":[%d,%d],\"left\":%d", PLAYER.step, PLAYER.step_s,
+         PLAYER.facingLeft);
     // tests: the room's fg flags (0x40: a CD loading room) and the map rooms
     Putf(",\"roomFlags\":%d,\"roomCount\":%u", D_8003C708.flags, g_RoomCount);
     Putf(",\"equip\":[%u,%u],\"atk\":[%d,%d],\"def\":%d,\"saturn\":[%d,%d,%d,%d]}",
