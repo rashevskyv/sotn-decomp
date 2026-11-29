@@ -28,7 +28,7 @@ s32 g_WideX;
 s32 g_WideY; // always 0: stage art is drawn within the 240-row frame
 s32 g_WideBandTop, g_WideBandBottom;
 static int stage_clip; // frames left while Wide_BandClip sets the stage clip
-static int past_lock; // Wide_PastLock of this frame: 1 below, -1 above
+static int open_bar; // Wide_OpenBar of this frame: 1 top, -1 bottom
 static int cfg_scale; // 0: off, the psyz default output (PC)
 static const char* ini_path; // NULL: settings are not saved (PC)
 char g_IniSpawn[48];
@@ -786,12 +786,11 @@ void Wide_BandClip(int y0, int y1) {
                      ? 2 * DISP_STAGE_H
                      : CLIP_BOTTOM,
                  &y0, &y1);
-    // the view past a lock inside the room (Wide_ClampStageY): the art goes
-    // on to the room edge there
-    if (g_WideX && past_lock > 0) {
-        y1 = MAX(y1, g_Tilemap.vSize * 256 - g_Tilemap.scrollY.i.hi);
-    } else if (g_WideX && past_lock < 0) {
+    // a bar the view shows the room rows of (Wide_OpenBar)
+    if (g_WideX && open_bar > 0) {
         y0 = MIN(y0, -g_Tilemap.scrollY.i.hi);
+    } else if (g_WideX && open_bar < 0) {
+        y1 = MAX(y1, g_Tilemap.vSize * 256 - g_Tilemap.scrollY.i.hi);
     }
     if (g_Aspect == ASPECT_4_3) { // the PS1 clip: no rows past its bars
         y0 = MAX(y0, CLIP_TOP);
@@ -827,7 +826,7 @@ int Wide_Canvas(int* x0, int* y0, int* x1, int* y1) {
 int Wide_ClampStageY(int scroll, int lo, int hi) {
     int x0, y0, x1, y1, top, bottom, in_top, in_bottom;
 
-    past_lock = 0;
+    open_bar = 0;
     if (!cfg_scale || !g_WideX || g_Aspect == ASPECT_4_3 ||
         scroll < lo || scroll > hi || g_WideBandTop || g_WideBandBottom ||
         g_GameState != Game_Play || g_DemoMode != Demo_None ||
@@ -842,11 +841,10 @@ int Wide_ClampStageY(int scroll, int lo, int hi) {
     in_bottom = g_Tilemap.height < g_Tilemap.vSize * 256;
     top = in_top ? 0 : MAX(CLIP_TOP - y0, 0);
     bottom = in_bottom ? 0 : MAX(y1 - CLIP_BOTTOM, 0);
-    // A fixed range (a lock, a cutscene) keeps its scroll, except past a
-    // lock inside the room (Wide_PastLock)
-    past_lock = Wide_PastLock(&lo, &hi, top, bottom, in_top ? -y0 : lo,
-                              in_bottom ? g_Tilemap.vSize * 256 - y1 : hi);
-    if (!past_lock && (lo >= hi || g_CutsceneHasControl)) {
+    // A fixed range (a lock, a cutscene) keeps its scroll, and so does a bar
+    // the view shows the room rows of
+    open_bar = Wide_OpenBar(lo, hi, top, bottom, in_top, in_bottom);
+    if (open_bar || lo >= hi || g_CutsceneHasControl) {
         return scroll;
     }
     return Wide_ClampTallY(scroll, lo, hi, top, bottom);

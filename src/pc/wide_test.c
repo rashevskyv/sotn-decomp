@@ -141,21 +141,11 @@ int main(void) {
     assert(Wide_ClampTallY(260, 4, 260, 20, 0) == 260);
     assert(Wide_ClampTallY(4, 4, 14, 20, 13) == 10); // short range
     assert(Wide_ClampTallY(14, 4, 14, 20, 13) == 10);
-    // past a lock: ST0 room 0, lo == hi == 4, the art goes on below
-    {
-        int lo = 4, hi = 4;
-        assert(Wide_PastLock(&lo, &hi, 20, 0, 4, 272) == 1 && hi == 24);
-        assert(Wide_ClampTallY(4, lo, hi, 20, 0) == 24);
-        lo = hi = 4; // the art ends 10 rows below: no further
-        assert(Wide_PastLock(&lo, &hi, 20, 0, 4, 14) == 1 && hi == 14);
-        lo = hi = 260; // a lock above, the room bottom bar below
-        assert(Wide_PastLock(&lo, &hi, 0, 13, 0, 260) == -1 && lo == 247);
-        assert(Wide_ClampTallY(260, lo, hi, 0, 13) == 247);
-        lo = hi = 4; // both sides room edges: no change
-        assert(Wide_PastLock(&lo, &hi, 20, 13, 4, 4) == 0 && lo == 4 && hi == 4);
-        lo = 4, hi = 260; // a range long enough: no change
-        assert(Wide_PastLock(&lo, &hi, 20, 13, 0, 516) == 0 && hi == 260);
-    }
+    // the bar rows shown: ST0 room 0 past x 848, lo == hi == 4, a lock below
+    assert(Wide_OpenBar(4, 4, 20, 0, 0, 1) == 1);
+    assert(Wide_OpenBar(260, 260, 0, 13, 1, 0) == -1); // a lock above
+    assert(Wide_OpenBar(4, 4, 20, 13, 0, 0) == 0); // one-screen room
+    assert(Wide_OpenBar(4, 260, 20, 0, 0, 1) == 0); // the trim hides it
 
     // edge fill: a true mirror image, the art flipped next to the edge,
     // upright again past one room width
