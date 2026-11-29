@@ -1870,9 +1870,7 @@ void Update(void) {
         break;
 #endif
     case Upd_Eng_18:
-#ifdef PLATFORM_PSYZ
-        CharselDraw(); // the only way here: shown while the menu fades out
-#else
+#ifndef PLATFORM_PSYZ
         func_801AD78C();
 #endif
         if (func_801ACEC0()) {
@@ -1887,6 +1885,15 @@ void Update(void) {
                 g_GameStep++;
             }
         }
+#ifdef PLATFORM_PSYZ
+        else {
+            // the only way here: shown while the menu fades out. Not on the
+            // last frame: func_801B2D1C clears the fade mask prims, but these
+            // polys go straight to the OT and would show once unfaded, in
+            // the 256-wide stage display (Richter and Alucard only).
+            CharselDraw();
+        }
+#endif
         break;
     case Upd_Eng_FileSelect:
         SelectMainMenuOption(MAIN_MENU_CURSOR_FILE_SELECT);

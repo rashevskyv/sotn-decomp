@@ -184,6 +184,14 @@ static void CharselUploadCells(const u8* map, s32 w, s32 h, s32 u, s32 v) {
 static void CharselInit(void) {
     s32 i;
 
+#if CHARSEL_MARIA && CHARSEL_MARIA_VARIANTS
+    // before the portraits go up: Maria's art must be the version picked
+    if (g_PlayableCharacter == PLAYER_MARIA_SATURN) {
+        s_CharselMariaVariant = CHARSEL_MARIA_PSX;
+    } else if (g_PlayableCharacter == PLAYER_MARIA) {
+        s_CharselMariaVariant = CHARSEL_MARIA_PSP;
+    }
+#endif
     for (i = 0; i < CS_N; i++) {
         CharselUploadPortrait(i);
 #if CHARSEL_SATURN
@@ -209,11 +217,6 @@ static void CharselInit(void) {
                   g_CharselArrow_up);
     CharselUpload(CS_VRAM_X, CS_ARROW_V + 8, CHARSEL_ARROW_W / 4,
                   CHARSEL_ARROW_H, g_CharselArrow_down);
-#if CHARSEL_MARIA && CHARSEL_MARIA_VARIANTS
-    if (g_PlayableCharacter == PLAYER_MARIA_SATURN) {
-        s_CharselMariaVariant = CHARSEL_MARIA_PSX;
-    }
-#endif
     s_CharselCursor = 0;
     for (i = 0; i < CS_N; i++) {
 #if CHARSEL_MARIA && CHARSEL_MARIA_VARIANTS
