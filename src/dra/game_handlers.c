@@ -2041,6 +2041,14 @@ void HandleNowLoading(void) {
             D_8006C374 = 0x11;
             g_CastleFlags[PROLOGUE_COMPLETE] = 1;
         }
+#ifdef PC_TELEPORT_NEWGAME_NP3
+        // the Player select starts Richter and Maria in NP3 (charsel.h): the
+        // gate of room 0 as above, not NP3's own entry row (room 15)
+        if (g_StageId == STAGE_NP3 && g_PlayableCharacter != PLAYER_ALUCARD) {
+            D_8006C374 = PC_TELEPORT_NEWGAME_NP3;
+            g_CastleFlags[PROLOGUE_COMPLETE] = 1;
+        }
+#endif
         D_800978C4 = 1;
         SetGameState(Game_Play);
         break;
