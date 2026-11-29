@@ -455,6 +455,9 @@ static void WideCamera(void) {
 #endif
 
 s32 func_800F0CD8(s32 arg0) {
+#ifdef PLATFORM_PSYZ
+    static bool s_WasWide;
+#endif
     s32 var_s0;
     s32 ret;
     // Remaining vars might be fake. Not needed on PSP.
@@ -562,6 +565,7 @@ block_25:
     // The room hand-off above needs no change: pos + scroll is world + 256
     // and the room load keeps only the low 8 bits, so any scroll works.
     if (g_WideX || g_WideY) {
+        s_WasWide = true;
         WideCamera();
         return 0;
     }
@@ -589,6 +593,13 @@ block_25:
         g_Tilemap.scrollX.i.hi = g_PlayerX - g_unkGraphicsStruct.unk14;
         PLAYER.posX.i.hi = g_unkGraphicsStruct.unk14;
     }
+#ifdef PLATFORM_PSYZ
+    if (s_WasWide) {
+        // The stock edge branches assume the previous scroll was stock too.
+        PLAYER.posX.i.hi = g_PlayerX - g_Tilemap.scrollX.i.hi;
+        s_WasWide = false;
+    }
+#endif
     if (g_unkGraphicsStruct.unk24 != 0) {
         if (g_PlayerY < g_Tilemap.y + 140) {
             g_Tilemap.scrollY.i.hi = g_Tilemap.y + 4;
@@ -1585,6 +1596,9 @@ void RunMainEngine(void) {
     void (*RichterUpdater)(void);
     u32 tempX;
     u32 tempY;
+#ifdef PLATFORM_PSYZ
+    bool reloadRoom;
+#endif
 
 #if TARGET == TARGET_PSP
     if (g_InfiniteHearts) {
@@ -1598,6 +1612,9 @@ void RunMainEngine(void) {
         if (g_IsUsingCd) {
             return;
         }
+#ifdef PLATFORM_PSYZ
+        reloadRoom = Cheat_RoomReloadActive();
+#endif
         D_8006BB00 = 0;
         D_801375C8 = 0;
         g_PauseAllowed = true;
@@ -1642,41 +1659,47 @@ void RunMainEngine(void) {
             LoadGfxAsync(ANIMSET_DRA(4));
         }
 #ifdef PLATFORM_PSYZ
-        currentMusicId = g_StageMusicId ? g_StageMusicId
-                                        : g_StagesLba[g_StageId].musicId;
+        if (!reloadRoom) {
+#endif
+#ifdef PLATFORM_PSYZ
+            currentMusicId = g_StageMusicId ? g_StageMusicId
+                                            : g_StagesLba[g_StageId].musicId;
 #else
-        currentMusicId = g_StagesLba[g_StageId].musicId;
+            currentMusicId = g_StagesLba[g_StageId].musicId;
 #endif
 #if VERSION == VER_JP12
-        if (g_StageId == STAGE_NO3) {
-            if (D_8003C730 == 0) {
-                currentMusicId = SE_INTRO_WIND;
-            } else {
-                currentMusicId = MU_DRACULAS_CASTLE;
-                g_StagesLba[STAGE_NO3].musicId = MU_DRACULAS_CASTLE;
+            if (g_StageId == STAGE_NO3) {
+                if (D_8003C730 == 0) {
+                    currentMusicId = SE_INTRO_WIND;
+                } else {
+                    currentMusicId = MU_DRACULAS_CASTLE;
+                    g_StagesLba[STAGE_NO3].musicId = MU_DRACULAS_CASTLE;
+                }
             }
-        }
 #else
-        if (g_StageId == STAGE_NO3 && D_8003C730 == 0) {
-            currentMusicId = SE_INTRO_WIND;
-        }
+            if (g_StageId == STAGE_NO3 && D_8003C730 == 0) {
+                currentMusicId = SE_INTRO_WIND;
+            }
 #endif
-        if (
+            if (
 #if TARGET == TARGET_PSP
-            (D_8003C730 == 4) ||
+                (D_8003C730 == 4) ||
 #endif
-            (D_8003C730 == 0) && !(D_8003C708.flags & FLAG_UNK_20)) {
-            PlaySfx(currentMusicId);
-        }
+                (D_8003C730 == 0) && !(D_8003C708.flags & FLAG_UNK_20)) {
+                PlaySfx(currentMusicId);
+            }
 #ifdef PLATFORM_PSYZ
-        // cheat APPLY NOW reloads with D_8003C730 = 3 after MuteSound
-        if (Cheat_TakeMusicRestart() && !(D_8003C708.flags & FLAG_UNK_20)) {
-            PlaySfx(currentMusicId);
-            fprintf(stderr, "[cheat] apply character: music %X\n",
-                    currentMusicId);
+            // cheat APPLY NOW reloads with D_8003C730 = 3 after MuteSound
+            if (Cheat_TakeMusicRestart() && !(D_8003C708.flags & FLAG_UNK_20)) {
+                PlaySfx(currentMusicId);
+                fprintf(stderr, "[cheat] apply character: music %X\n",
+                        currentMusicId);
+            }
+#endif
+            stopMusicFlag = false;
+#ifdef PLATFORM_PSYZ
         }
 #endif
-        stopMusicFlag = false;
         func_800EA538(2);
         if (D_801375BC.def->tilesetId != 0) {
             func_800EA5E4((D_801375BC.def->tilesetId & 0xFF) + 0x7fff | 0x4000);
@@ -1694,12 +1717,20 @@ void RunMainEngine(void) {
         PLAYER.posX.i.hi = (u8)tempX;
         PLAYER.posY.i.hi = (u8)tempY;
 
-        if (PLAYER.posX.i.hi < 0x80) {
-            PLAYER.facingLeft = 0;
+#ifdef PLATFORM_PSYZ
+        if (reloadRoom) {
+            PLAYER.facingLeft = Cheat_TakeRoomReloadFacing();
+        } else {
+#endif
+            if (PLAYER.posX.i.hi < 0x80) {
+                PLAYER.facingLeft = 0;
+            }
+            if (PLAYER.posX.i.hi >= 0x80) {
+                PLAYER.facingLeft = 1;
+            }
+#ifdef PLATFORM_PSYZ
         }
-        if (PLAYER.posX.i.hi >= 0x80) {
-            PLAYER.facingLeft = 1;
-        }
+#endif
         g_Tilemap.x =
             ((D_801375BC.def - 1)->tileLayoutId - g_Tilemap.left) << 8;
         g_Tilemap.y = ((D_801375BC.def - 1)->tilesetId - g_Tilemap.top) << 8;

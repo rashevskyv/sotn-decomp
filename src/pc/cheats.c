@@ -20,6 +20,7 @@ int g_EditorOn;
 int g_CheatSaveChar = -1;
 static int s_WarpArriving;
 static int s_MusicRestart;
+static s32 s_RoomReloadFacing = -1;
 static void RematchWatch(void);
 const char* Cheat_ApplyCharacter(void);
 // the boss list rematch (Cheat_WarpBoss)
@@ -199,6 +200,9 @@ void Cheat_OnFrame(void) {
         return;
     }
     RematchWatch();
+    if (Wide_RoomRebuildPending() && Cheat_ReloadLastRoom()) {
+        return;
+    }
     {
         // MUSIC changed in the menu: stop the track, then play it again
         static int musicStop;
@@ -817,6 +821,60 @@ const char* Cheat_ApplyCharacter(void) {
     D_80097C98 = 0x08000000;
     g_GameStep = Play_PrepareNextStage;
     return NULL;
+}
+
+static bool RoomReloadBlockedByBoss(void) {
+    int i;
+
+    // Boss overlays and arenas can still hold a one-time reward after a win.
+    if ((g_StageId >= STAGE_BO7 && g_StageId <= STAGE_BO0) ||
+        (g_StageId >= STAGE_RBO8 && g_StageId <= STAGE_RBO0) ||
+        g_StageId == STAGE_DRE) {
+        return true;
+    }
+    for (i = 0; i < g_CheatBossCount; i++) {
+        const struct CheatBoss* boss = &g_CheatBosses[i];
+        if (boss->stage == g_StageId && boss->room == g_LastRoom.room) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool Cheat_ReloadLastRoom(void) {
+    int px, py;
+
+    if (Cheat_WarpRefusal() || g_GameEngineStep != Engine_Normal ||
+        PortMenu_IsOpen() || !g_PauseAllowed || g_IsMoviePlaying ||
+        g_IsUsingCd || D_80097C98 || stopMusicFlag ||
+        (g_Player.grabState >= GRAB_START &&
+         g_Player.grabState <= GRAB_RELEASE) ||
+        (g_Player.status & PLAYER_STATUS_TRANSFORM) ||
+        !g_LastRoom.active || g_LastRoom.stage != g_StageId ||
+        RoomReloadBlockedByBoss()) {
+        return false;
+    }
+    px = PLAYER.posX.i.hi + g_Tilemap.scrollX.i.hi;
+    py = PLAYER.posY.i.hi + g_Tilemap.scrollY.i.hi;
+    if (px < 0 || py < 0 || px >= g_Tilemap.hSize * 256 ||
+        py >= g_Tilemap.vSize * 256) {
+        return false;
+    }
+    g_WarpTarget = g_LastRoom;
+    g_WarpTarget.exact = 1;
+    g_WarpTarget.px = px;
+    g_WarpTarget.py = py;
+    s_RoomReloadFacing = PLAYER.facingLeft;
+    g_GameStep = Play_PrepareNextStage;
+    return true;
+}
+
+bool Cheat_RoomReloadActive(void) { return s_RoomReloadFacing >= 0; }
+
+s32 Cheat_TakeRoomReloadFacing(void) {
+    s32 facing = s_RoomReloadFacing;
+    s_RoomReloadFacing = -1;
+    return facing;
 }
 
 static int RoomHasCell(const RoomHeader* r, int cx, int cy) {
