@@ -496,6 +496,39 @@ static s16 D_8018245C[] = {
     0x98, 0x90, 0x58, 0x90, 0xA8, 0x90, 0x70, 0x78, 0x80, 0x78, 0x90, 0x78,
     0x78, 0x70, 0x88, 0x70, 0x80, 0x68, -1,   -1};
 
+#ifdef PLATFORM_PSYZ
+// The PS1 photograph is 256 columns. In a wide view the sides kept the scene
+// until step 4 (it destroys all other entities, the room 0 background too)
+// cut them to black in one frame. The spare prims 5 and 6 cover the sides
+// and darken them over the
+// last 48 frames of the sepia fade; they stay black to the end, so the sides
+// do not come back where a room has tiles beside the photograph.
+static void PhotoSides(Primitive* prim, s32 level) {
+    s32 i;
+
+    for (i = 0; i < 5; i++) {
+        prim = prim->next;
+    }
+    for (i = 0; i < 2; i++, prim = prim->next) {
+        prim->type = PRIM_G4;
+        prim->x0 = prim->x2 = i ? 0x100 : -g_WideX;
+        prim->x1 = prim->x3 = i ? 0x100 + g_WideX : 0;
+        prim->y0 = prim->y1 = -0x40;
+        prim->y2 = prim->y3 = 0x140;
+        prim->r0 = prim->g0 = prim->b0 = CLAMP(level, 0, 0xFF);
+        LOW(prim->r1) = LOW(prim->r0);
+        LOW(prim->r2) = LOW(prim->r0);
+        LOW(prim->r3) = LOW(prim->r0);
+        // over the draw env switch of steps 6..7 (0x1FD), so the quads
+        // stay in the frame buffer
+        prim->priority = 0x1FE;
+        // subtractive: the scene minus the level
+        prim->drawMode =
+            g_WideX ? DRAW_UNK_40 | DRAW_TPAGE | DRAW_TRANSP : DRAW_HIDE;
+    }
+}
+#endif
+
 void EntityCutscenePhotograph(Entity* self) {
     RECT clipRect;
     DRAWENV drawEnv;
@@ -648,6 +681,9 @@ void EntityCutscenePhotograph(Entity* self) {
             }
         }
 
+#ifdef PLATFORM_PSYZ
+        PhotoSides(prim, (0x70 - prim->b0) * 16 / 3);
+#endif
         if (dualFlag == 0) {
             return;
         }
