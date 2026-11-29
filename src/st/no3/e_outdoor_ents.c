@@ -503,7 +503,11 @@ void EntityBackgroundPineTrees(Entity* self) {
         self->unk68 = selfUnk68;
         // wide view: 16 pines fill 256 px; a 960 px view needs about 40
         primIndex = g_api.AllocPrimitives(PRIM_GT4, WIDE_POOL(32, 96));
+#ifdef PLATFORM_PSYZ
+        if (primIndex <= 0) {
+#else
         if (primIndex == 0 || (WIDE_X && primIndex == -1)) {
+#endif
             DestroyEntity(self);
             return;
         }
