@@ -656,7 +656,10 @@ SAT_DATA(g_MariaBlueprintColors);
 SAT_DATA(g_MariaCastleMapState);
 /* 16.16 offsets from the player position: 0, -8 and -16 px. */
 s32 g_MariaCollisionProbeYOffsets[] = {0, -8 * 0x10000, -16 * 0x10000};
-SAT_DATA(g_MariaDeathEffectBuffer);
+/* The death effect indexes 80 rows of 64 bytes (5120), more than SAT_DATA
+ * gives. The Saturn data (deathgfx.c) is a leftover; step 2 of the death
+ * resets the cursor and row count before the effect clears nibbles. */
+u8 g_MariaDeathEffectBuffer[80][64];
 SAT_DATA(g_MariaDeathEffectPixelCursor);
 SAT_DATA(g_MariaDeathEffectRowsRemaining);
 SAT_DATA(g_MariaEmptyAnimMarker);
