@@ -641,7 +641,7 @@ static PlayerHud g_PlayerHud;
 // Saturn Maria: the Saturn HUD art (src/pc/hud_saturn.c) over this chain
 #if defined(PLATFORM_PSYZ) && defined(USE_SATURN_MARIA)
 s32 HudSat_Extra(void);
-s32 HudSat_Draw(Primitive* prim);
+s32 HudSat_Draw(Primitive* prim, s32 pauseStep);
 void HudSat_Reload(void);
 #define HUD_SAT_EXTRA HudSat_Extra()
 #else
@@ -1847,7 +1847,8 @@ void DrawHudSubweapon() {
 #if defined(PLATFORM_PSYZ) && defined(USE_SATURN_MARIA)
         // after the stock pass, so the pause plaque timer (unk24) still runs
         if (g_PlayerHud.primIndex1 >= 0 && D_8003C744 != 5) {
-            HudSat_Draw(&g_PrimBuf[g_PlayerHud.primIndex1]);
+            HudSat_Draw(
+                &g_PrimBuf[g_PlayerHud.primIndex1], g_PlayerHud.unk24);
         }
 #endif
         return;
