@@ -792,10 +792,6 @@ void Wide_BandClip(int y0, int y1) {
     } else if (g_WideX && open_bar < 0) {
         y1 = MAX(y1, g_Tilemap.vSize * 256 - g_Tilemap.scrollY.i.hi);
     }
-    if (g_Aspect == ASPECT_4_3) { // the PS1 clip: no rows past its bars
-        y0 = MAX(y0, CLIP_TOP);
-        y1 = MIN(y1, CLIP_BOTTOM);
-    }
     y0 = Clamp(y0, 0, DISP_STAGE_H);
     y1 = Clamp(y1, y0, DISP_STAGE_H);
     d0->clip.y = d1->clip.y = y0;
@@ -879,9 +875,8 @@ void Wide_OnFrame(void) {
     RECT* clip = &g_GpuBuffers[0].draw.clip;
 
     if (cfg_scale && g_Aspect == ASPECT_4_3) {
-        // 4:3: the PS1 view. No wide columns (g_WideX 0), the PS1 camera
-        // (5087C.c runs WideCamera only with g_WideX) and the PS1 clip
-        // 20..227 (Wide_BandClip), at the largest
+        // 4:3: the PS1 view. No wide columns (g_WideX 0) and the PS1 camera
+        // (5087C.c runs WideCamera only with g_WideX), at the largest
         // integer scale that fits with square pixels: 256x240 is 768x720 at
         // 720p and 1024x960 at 1080p (4.5 is not an integer), black bars at
         // the sides. The 512-wide frames (title, prologue scroll) keep the
