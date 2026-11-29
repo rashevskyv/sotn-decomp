@@ -532,7 +532,10 @@ void HandlePlay(void) {
         if (Cheat_RoomReloadActive()) {
             // The same overlay and sound bank are already loaded. Stop only
             // the room loops (channels 20-23): rain, gears. The music plays on.
-            PlaySfx(SET_UNK_A6);
+            // NO4 keeps 22/23: its waterfall flag blocks a restart.
+            if (g_StageId != STAGE_NO4) {
+                PlaySfx(SET_UNK_A6);
+            }
             PlaySfx(SET_RELEASE_RATE_HIGH_20_21);
             g_GameStep = Play_Default;
             g_GameEngineStep = Engine_Init;
