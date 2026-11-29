@@ -255,3 +255,50 @@ int SwitchNx_HostIp(char* ip, int size) {
     snprintf(ip, size, "%s", inet_ntoa(a));
     return 0;
 }
+
+// The accelerometer of the console in handheld mode, else of the first
+// controller (Pro, Joy-Con pair: the right one), in g, the axes as SDL reads
+// a pad: x right, y up, z toward the player when held upright (pad_motion.h).
+// The HID axes of the Switch: x right, y to the top edge, z out of the face;
+// held upright, y carries the 1 g. Returns false without a sensor.
+bool SwitchNx_Accel(float a[3]) {
+    static HidSixAxisSensorHandle h[4]; // handheld, full key, Joy-Con L, R
+    static int started, logged = -1;
+    HidSixAxisSensorState st;
+    int k = -1;
+
+    if (!started) {
+        started = 1;
+        hidGetSixAxisSensorHandles(&h[0], 1, HidNpadIdType_Handheld,
+                                   HidNpadStyleTag_NpadHandheld);
+        hidGetSixAxisSensorHandles(&h[1], 1, HidNpadIdType_No1,
+                                   HidNpadStyleTag_NpadFullKey);
+        hidGetSixAxisSensorHandles(&h[2], 2, HidNpadIdType_No1,
+                                   HidNpadStyleTag_NpadJoyDual);
+        for (int i = 0; i < 4; i++) {
+            hidStartSixAxisSensor(h[i]);
+        }
+    }
+    if (hidGetNpadStyleSet(HidNpadIdType_Handheld) &
+        HidNpadStyleTag_NpadHandheld) {
+        k = 0;
+    } else if (hidGetNpadStyleSet(HidNpadIdType_No1) &
+               HidNpadStyleTag_NpadFullKey) {
+        k = 1;
+    } else if (hidGetNpadStyleSet(HidNpadIdType_No1) &
+               HidNpadStyleTag_NpadJoyDual) {
+        k = 3;
+    }
+    if (k < 0 || !hidGetSixAxisSensorStates(h[k], &st, 1)) {
+        return false;
+    }
+    a[0] = st.acceleration.x;
+    a[1] = st.acceleration.y;
+    a[2] = st.acceleration.z;
+    if (logged != k) { // sotn.log: which sensor and its axes
+        logged = k;
+        fprintf(stderr, "[pad] six-axis sensor %d accel %.2f %.2f %.2f\n", k,
+                a[0], a[1], a[2]);
+    }
+    return true;
+}
