@@ -31,6 +31,9 @@ extern Entity* g_SaturnMariaCurrentEntity;
 #define RicSetFall SatMariaSetFall
 #define RicSetStep SatMariaSetStep
 #define RicSetAnimation SatMariaSetAnimation
+/* The PC bridge spawns the attack entities in the PC entity array. */
+#define RicCreateEntFactoryFromEntity SatMariaCreateEntFactory
+Entity* SatMariaCreateEntFactory(Entity* source, u32 factoryParams, s32 arg2);
 #define RicCheckFacing SatMariaCheckFacing
 #define func_8015CAAC SatMariaFunc_8015CAAC
 #define RicSetInvincibilityFrames SatMariaSetInvincibilityFrames
@@ -70,6 +73,7 @@ void SatMariaUpdate(void);
 void SatMariaHitTest(int damage, int deadly);
 void SatMariaRunHitTest(u16 damage);
 u32* SatMariaSimulatedPad(void);
+s32* SatMariaPcDemoTimer(void);
 void SaturnMariaLogStub(const char* name);
 
 #ifdef USE_SATURN_MARIA
