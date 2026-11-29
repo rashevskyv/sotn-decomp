@@ -32,6 +32,13 @@ static u32 s_SatMariaPadTapped;
 static u32 s_SatMariaPadHeld;
 static s32 s_SatMariaDemoTimer;
 static s16 s_SatMariaTimers[16];
+#ifdef USE_SATURN_MARIA_PC
+/* The host Saturn PlayerState ends at 0x470 (4 bytes after each SH-2
+ * offset). The PC g_Player keeps saturnMariaTail for it (include/game.h). */
+typedef char sat_maria_player_size_check[
+    (sizeof(PlayerState) == 0x470) ? 1 : -1];
+s32 CreateHPNumMove(s16 number, s16 type);
+#endif
 
 typedef enum {
     TELEPORT_CHECK_NONE = 0,
@@ -115,8 +122,9 @@ extern AnimationFrame g_MariaAnim_060C30EC[];
 extern AnimationFrame g_MariaAnim_060C2F48[];
 extern AnimationFrame g_MariaAnim_060C2F54[];
 extern s32 func_060A9CE8(void);
-extern s32 func_060A9990(void);
+extern s32 func_060A9990(s32 charged);
 extern s32 func_060A9BC4(void);
+void func_060A9DA4(void);
 extern void func_060A9E40(void);
 extern s32 func_060AAA2C(void);
 #ifdef USE_SATURN_MARIA_PC
@@ -700,6 +708,13 @@ void SatMariaMain(u16 grabState) {
         s_SatMariaDemoTimer = 16;
     }
     s_SatMariaPadHeld = s_SatMariaPadPressed;
+#ifdef USE_SATURN_MARIA_PC
+    // PC stage and item code freezes the player through the PC demo_timer
+    // (quick_item.c, stage_saturn.c). Take the longer of the two timers.
+    if (*SatMariaPcDemoTimer() > s_SatMariaDemoTimer) {
+        s_SatMariaDemoTimer = *SatMariaPcDemoTimer();
+    }
+#endif
     if (s_SatMariaDemoTimer != 0) {
         s_SatMariaDemoTimer--;
         if (s_SatMariaDemoTimer == 0) {
@@ -714,6 +729,9 @@ void SatMariaMain(u16 grabState) {
             s_SatMariaPadHeld = s_SatMariaPadPressed;
         }
     }
+#ifdef USE_SATURN_MARIA_PC
+    *SatMariaPcDemoTimer() = s_SatMariaDemoTimer; // PC code may poll it
+#endif
     s_SatMariaPadTapped =
         s_SatMariaPadPressed & (s_SatMariaPadHeld ^ s_SatMariaPadPressed);
 
@@ -744,6 +762,12 @@ void SatMariaMain(u16 grabState) {
             damage.damageKind = PLAYER.hitParams & 0x1F;
             damage.damageTaken = PLAYER.hitPoints;
             isDeadly = CalcPlayerDamage(&damage);
+#ifdef USE_SATURN_MARIA_PC
+            // The red number of the PC game (DRA EntityAlucard).
+            if (damage.damageTaken) {
+                CreateHPNumMove(damage.damageTaken, 0);
+            }
+#endif
             damageEffects = damage.effects;
             damageKind = damage.damageKind;
             RicSetStep(isDeadly ? 16 : 10);
@@ -1081,12 +1105,16 @@ void func_060A66C8(void) {
     if (MariaCheckInput(0xC305C)) {
         return;
     }
-    func_060AA948();
+    // MARIA.PRG 0x060A6748-0x060A69EA. Steps 0x40 (attack), 0x41 (kick) and
+    // 0x42 (subweapon) wait for the end of the animation, then stand.
+    MariaDecelerateX(0x2800);
     switch (PLAYER.step_s) {
     case 0:
         if (MariaCheckFacing()) {
             MariaSetWalk(0);
         } else if (s_SatMariaPadPressed & PAD_UP) {
+            RicSetAnimation(SAT_MARIA_ANIM(
+                (g_Player.vram_flag & 0x20) ? 0x060C28E0 : 0x060C28D8));
             PLAYER.step_s = 1;
         }
         break;
@@ -1094,7 +1122,61 @@ void func_060A66C8(void) {
         if (MariaCheckFacing()) {
             MariaSetWalk(0);
         } else if (!(s_SatMariaPadPressed & PAD_UP)) {
-            RicSetStand(0);
+            MariaSetStand(0);
+        }
+        break;
+    case 3:
+        if (PLAYER.poseTimer < 0) {
+            if (s_SatMariaPadPressed & PAD_UP) {
+                RicSetAnimation(SAT_MARIA_ANIM(0x060C28D8));
+                PLAYER.step_s = 1;
+            } else {
+                MariaSetStand(0);
+                RicSetAnimation(SAT_MARIA_ANIM(
+                    (g_Player.vram_flag & 0x20) ? 0x060C2E40 : 0x060C2E34));
+            }
+        } else if (PLAYER.pose > 3 && MariaCheckFacing()) {
+            MariaSetWalk(0);
+        }
+        break;
+    case 0x40:
+        func_060AA8AC(1, 1);
+        if (PLAYER.poseTimer < 0) {
+            g_Player.unk46 = 0;
+            MariaSetStand(0);
+            RicSetAnimation(SAT_MARIA_ANIM(
+                (g_Player.vram_flag & 0x20) ? 0x060C3184 : 0x060C3164));
+        } else if (PLAYER.pose <= 2) {
+            MariaCheckFacing();
+        } else if (PLAYER.pose > 6) {
+            g_Player.unk46 = 0;
+        }
+        break;
+    case 0x41:
+        func_060AA8AC(1, 1);
+        if (PLAYER.pose <= 2) {
+            MariaCheckFacing();
+        }
+        if (PLAYER.poseTimer < 0) {
+            g_Player.unk46 = 0;
+            MariaSetStand(0);
+            RicSetAnimation(SAT_MARIA_ANIM(
+                (g_Player.vram_flag & 0x20) ? 0x060C2FF0 : 0x060C2FC8));
+        }
+        break;
+    case 0x42:
+        func_060AA8AC(1, 1);
+        if (PLAYER.pose <= 2) {
+            MariaCheckFacing();
+        }
+        if (PLAYER.poseTimer < 0) {
+            g_Player.unk46 = 0;
+            MariaSetStand(0);
+        } else if (PLAYER.anim == SAT_MARIA_ANIM(0x060C2EA8) ||
+                           PLAYER.anim == SAT_MARIA_ANIM(0x060C2E78)
+                       ? PLAYER.pose > 6
+                       : PLAYER.pose > 3) {
+            g_Player.unk46 = 0;
         }
         break;
     default:
@@ -1157,6 +1239,7 @@ enum MariaInputChecks {
     CHECK_FALL = 4,
     CHECK_FACING = 8,
     CHECK_JUMP = 0x10,
+    CHECK_DOUBLEJUMP = 0x20,
     CHECK_CRASH = 0x40,
     CHECK_80 = 0x80,
     CHECK_GRAVITY_HIT = 0x200,
@@ -1341,7 +1424,8 @@ void func_060A6B90(void) {
 }
 
 void func_060A70B4(void) {
-    if (MariaCheckInput(CHECK_GROUND | CHECK_FACING | 0x20 | CHECK_ATTACK |
+    if (MariaCheckInput(CHECK_GROUND | CHECK_FACING | CHECK_DOUBLEJUMP |
+                        CHECK_ATTACK |
                         CHECK_GRAVITY_FALL) == 0) {
         MariaDecelerateX(FIX(0.078125));
         if (PLAYER.step_s == 0) {
@@ -2671,7 +2755,18 @@ s32 MariaCheckSubwpnChainLimit(s16 subwpnId, s16 limit) {
     return -1;
 }
 
+#ifdef USE_SATURN_MARIA_PC
+/* Subweapon throw (UP + attack). Not ported: return 1, the "no subweapon"
+ * answer, so func_060A9990 goes on to the normal attack. */
+s32 func_060A973C(void) {
+    if (s_SatMariaPadPressed & PAD_UP) {
+        SaturnMariaLogStub("func_060A973C");
+    }
+    return 1;
+}
+#else
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A973C, func_060A973C);
+#endif
 
 int func_060A9958(int param_1) {
     int iVar2;
@@ -2687,8 +2782,122 @@ int func_060A9958(int param_1) {
 
 const u32 pad_060a998c = 0xAAAAAAAB;
 
+#ifdef USE_SATURN_MARIA_PC
+/* Square: the dove attack. charged = square released after a hold.
+ * Returns nonzero when the attack started (MARIA.PRG 0x060A9990). */
+s32 func_060A9990(s32 charged) {
+    s32 voice = MTH_GetRand() % 3;
+    s32 level = 0;
+    s32 cost;
+
+    if (charged) {
+        PLAYER.palette = 0;
+        level = func_060AAA2C();
+        if (!level) {
+            return 0;
+        }
+    } else if (!func_060A973C()) {
+        PlaySfx(0x71C + voice);
+        return 1;
+    }
+    // MP cost table (s8) at 0x060C1980: 5, 10, 30, 60.
+    cost = (s8)*(u8*)SAT_MARIA_ADDR(0x060C1980 + level);
+    if (cost > g_Status.mp) {
+        cost = 0;
+    } else {
+        g_Status.mp -= cost;
+    }
+    if (!cost) {
+        return level;
+    }
+    if (!RicCreateEntFactoryFromEntity(
+            g_CurrentEntity, charged ? level + 92 : 79, 0)) {
+        return 0;
+    }
+    PlaySfx(0x71C + voice);
+    switch (PLAYER.step) {
+    case 2:
+        if (PLAYER.step_s != 2) {
+            RicSetAnimation(SAT_MARIA_ANIM(0x060C30B0));
+            PLAYER.velocityX = 0;
+            break;
+        }
+        /* fallthrough */
+    case 0:
+    case 1:
+        PLAYER.step = 0;
+        RicSetAnimation(SAT_MARIA_ANIM(0x060C3760));
+        PLAYER.velocityX = 0;
+        break;
+    case 3:
+    case 4:
+        PLAYER.step = 4;
+        RicSetAnimation(SAT_MARIA_ANIM(
+            (s_SatMariaPadPressed & PAD_DOWN) ? 0x060C3114 : 0x060C30EC));
+        break;
+    case 25:
+        PLAYER.step = 0;
+        RicSetAnimation(SAT_MARIA_ANIM(0x060C3760));
+        RicCreateEntFactoryFromEntity(g_CurrentEntity, 0, 0);
+        break;
+    default:
+        return 0;
+    }
+    PLAYER.pose = 3;
+    g_Player.unk46 = 1;
+    PLAYER.step_s = 0x40;
+    s_SatMariaTimers[9] = 4;
+    return 1;
+}
+
+/* Circle: the kick (MARIA.PRG 0x060A9BC4). */
+s32 func_060A9BC4(void) {
+    s32 kind;
+
+    switch (PLAYER.step) {
+    case 2:
+        if (PLAYER.step_s != 2) {
+            RicSetAnimation(SAT_MARIA_ANIM(0x060C3080));
+            kind = 1;
+            PLAYER.velocityX = 0;
+            break;
+        }
+        /* fallthrough */
+    case 0:
+    case 1:
+        PLAYER.step = 0;
+        RicSetAnimation(SAT_MARIA_ANIM(0x060C2FA4));
+        kind = 0;
+        PLAYER.velocityX = 0;
+        break;
+    case 3:
+    case 4:
+        PLAYER.step = 4;
+        if (PLAYER.velocityY > 0) {
+            RicSetAnimation(SAT_MARIA_ANIM(0x060C2F18));
+            kind = 3;
+        } else {
+            RicSetAnimation(SAT_MARIA_ANIM(0x060C3734));
+            kind = 2;
+        }
+        break;
+    case 25:
+        func_060A9DA4();
+        return 1;
+    default:
+        return 1;
+    }
+    RicCreateEntFactoryFromEntity(g_CurrentEntity, (kind << 16) | 80, 0);
+    PlaySfx(0x71F);
+    g_Player.unk46 = 2;
+    PLAYER.step_s = 0x41;
+    s_SatMariaTimers[9] = 4;
+    return 1;
+}
+#else
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A9990, func_060A9990);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A9BC4, func_060A9BC4);
+#endif
 
 s32 func_060A9CE8(void) {
     s32 pad[5];
@@ -3285,22 +3494,25 @@ int MariaCheckInput(s32 checks) {
         func_060A9474();
         return true;
     }
-    if ((checks & 0x20) && (s_SatMariaPadTapped & PAD_CROSS)) {
-        func_060A9474();
-        return true;
-    }
-    if ((checks & 0x10) && (s_SatMariaPadTapped & PAD_CROSS) &&
-        !(g_Player.unk44 & 1)) {
+    // MARIA.PRG 0x060AAF6C: the air jump. 0x060A955C sets 0x21 on the first
+    // one and 0x100 on the second, so a third press does nothing.
+    if ((checks & CHECK_DOUBLEJUMP) && (s_SatMariaPadTapped & PAD_CROSS) &&
+        (g_Player.unk44 & 0x101) != 0x101) {
         func_060A955C();
         return true;
     }
+    // MARIA.PRG 0x060AAF94: tap square to attack, C (PSX circle) to kick,
+    // release square for the charged attack.
     if (checks & CHECK_ATTACK) {
         if (s_SatMariaPadTapped & PAD_SQUARE) {
-            if (func_060A9990()) {
+            if (func_060A9990(0)) {
                 return true;
             }
-        } else if (s_SatMariaPadTapped & PAD_L1) {
-            if (func_060A9BC4()) {
+        } else if (s_SatMariaPadTapped & 0x0200) {
+            func_060A9BC4();
+            return true;
+        } else if (s_SatMariaPadHeld & ~s_SatMariaPadPressed & PAD_SQUARE) {
+            if (func_060A9990(1)) {
                 return true;
             }
         }

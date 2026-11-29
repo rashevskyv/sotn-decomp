@@ -311,9 +311,195 @@ static void SatMariaGetPlayerSensorPc(Collider* col) {
     col->unk20 >>= 16;
 }
 
-/* The Saturn original is an entity update loop in the unbuilt PRG. The
- * first-playable path does not need its own entities, so log the skip. */
-void func_060AC604(void) { SaturnMariaLogStub("func_060AC604"); }
+/* Player-side PC entities: the attack hitboxes below and the DRA ones
+ * (HP numbers in 0x38-0x40, item effects). This is the PSX
+ * UpdatePlayerEntities loop (src/dra/7879C.c) for slots 4-63. */
+extern PfnEntityUpdate g_DraEntityTbl[];
+void func_060AC604(void) {
+    Entity* e;
+    s16 x, y;
+
+    for (e = &g_Entities[4]; e < &g_Entities[64]; e++) {
+        if (!e->entityId) {
+            continue;
+        }
+        if (!e->step && e->entityId < 0xD0) {
+            e->pfnUpdate = g_DraEntityTbl[e->entityId];
+        }
+        if (!e->pfnUpdate) {
+            continue;
+        }
+        if (g_unkGraphicsStruct.unk28 && !(e->flags & FLAG_UNK_10000)) {
+            continue;
+        }
+        g_CurrentEntity = e;
+        e->pfnUpdate(e);
+        if (!e->entityId || (e->flags & FLAG_KEEP_ALIVE_OFFCAMERA)) {
+            continue;
+        }
+        x = e->posX.i.hi;
+        y = e->posY.i.hi;
+        if (x > 288 + WIDE_X || x < -32 - WIDE_X || y > 256 || y < -16) {
+            DestroyEntity(e);
+        }
+    }
+}
+
+/* PRG data address to host pointer. */
+#define SAT_PRG(addr) (g_SaturnMariaWorkRam + ((addr) - SAT_MARIA_BASE))
+#define SAT_MARIA_ATTACK_ID 0xF0
+
+/* A 16-byte big-endian combat record of MARIA.PRG. */
+static void SatMariaSetCombat(Entity* e, u32 addr) {
+    const u8* r = SAT_PRG(addr);
+    s32 attack = SaturnMariaReadS16(r);
+
+    if (g_api.CalcDealDamageMaria) {
+        attack = g_api.CalcDealDamageMaria(attack);
+    }
+    e->attack = attack;
+    e->hitboxWidth = r[2];
+    e->hitboxHeight = r[3];
+    e->hitboxOffX = (s8)r[4];
+    e->hitboxOffY = (s8)r[5];
+    e->attackElement = SaturnMariaReadU16(r + 6);
+    e->hitboxState = SaturnMariaReadU16(r + 8);
+    e->nFramesInvincibility = r[10];
+    e->stunFrames = r[11];
+    e->hitEffect = SaturnMariaReadU16(r + 12);
+    e->entityRoomIndex = SaturnMariaReadU16(r + 14);
+    e->enemyId = 1; // slots below 32 use 1 (func_maria_8015F9F0)
+}
+
+/* Kick hitbox (blueprint 80). It follows Maria while her kick runs
+ * (step_s 0x41) and is live for the PRG pose window of its kind. */
+static void SatMariaKickUpdate(Entity* self) {
+    SatMariaEntity* pl = SatMariaPlayer();
+    s32 kind = self->params & 3;
+    const u8* window = SAT_PRG(0x060C21EC + kind * 4);
+
+    if (pl->step_s != 0x41) {
+        DestroyEntity(self);
+        return;
+    }
+    self->posX.val = pl->posX;
+    self->posY.val = pl->posY;
+    self->facingLeft = pl->facingLeft;
+    if (!self->step) {
+        if (pl->pose >= SaturnMariaReadU16(window)) {
+            SatMariaSetCombat(self, 0x060C21AC + kind * 16);
+            self->step++;
+        }
+    } else if (pl->pose > SaturnMariaReadU16(window + 2)) {
+        DestroyEntity(self);
+    }
+}
+
+/* Dove (blueprint 79): held at Maria's hand, then thrown. The PRG sprite
+ * is not drawn on PC: it is an invisible hitbox for now. */
+static void SatMariaDoveOffset(Entity* self, SatMariaEntity* pl, s32 i) {
+    const s8* off = (const s8*)SAT_PRG(0x060C7AA8);
+    s32 dx = off[i * 2] << 16;
+
+    self->posX.val = pl->facingLeft ? pl->posX - dx : pl->posX + dx;
+    self->posY.val = pl->posY + (off[i * 2 + 1] << 16) + pl->velocityY;
+}
+
+static void SatMariaDoveUpdate(Entity* self) {
+    SatMariaEntity* pl = SatMariaPlayer();
+    u8* anim = pl->anim;
+    s32 v = self->params;
+
+    switch (self->step) {
+    case 0:
+        if (anim == SAT_PRG(0x060C3760)) {
+            v = 0;
+        } else if (anim == SAT_PRG(0x060C30B0)) {
+            v = 1;
+        } else if (anim == SAT_PRG(0x060C30EC)) {
+            v = 2;
+        } else {
+            v = 3;
+        }
+        self->params = v;
+        SatMariaSetCombat(self, 0x060C7A98);
+        self->step++;
+        /* fallthrough */
+    case 1:
+        self->facingLeft = pl->facingLeft;
+        if (anim != SAT_PRG(0x060C3760) && anim != SAT_PRG(0x060C30B0) &&
+            anim != SAT_PRG(0x060C30EC) && anim != SAT_PRG(0x060C3114)) {
+            self->step++;
+            return;
+        }
+        SatMariaDoveOffset(self, pl, v + 4);
+        if (pl->pose > 3) {
+            self->step++;
+        }
+        return;
+    case 2:
+        PlaySfx(0x728);
+        if (v == 3) {
+            self->velocityX = self->facingLeft ? -0x27991 : 0x27991;
+            self->velocityY = 0x27991;
+        } else {
+            self->velocityX = self->facingLeft ? -0x38000 : 0x38000;
+            self->velocityY = 0;
+        }
+        SatMariaDoveOffset(self, pl, v);
+        self->step++;
+        return;
+    case 3:
+        self->hitboxWidth = 6;
+        self->hitboxHeight = 4;
+        self->step++;
+        /* fallthrough */
+    default:
+        if (self->hitFlags) {
+            DestroyEntity(self);
+            return;
+        }
+        self->posX.val += self->velocityX;
+        self->posY.val += self->velocityY;
+        return;
+    }
+}
+
+/* Saturn RicCreateEntFactoryFromEntity (saturn_maria_pc.h). Only the
+ * attack blueprints are ported; the others log once and get a dummy. */
+Entity* SatMariaCreateEntFactory(Entity* source, u32 factoryParams, s32 arg2) {
+    static SatMariaEntity s_Dummy;
+    static u8 s_Logged[0x100];
+    u32 bp = factoryParams & 0xFFF;
+    Entity* e;
+
+    (void)source;
+    (void)arg2;
+    if (bp != 79 && bp != 80) {
+        if (bp < LEN(s_Logged) && !s_Logged[bp]) {
+            s_Logged[bp] = 1;
+            fprintf(stderr, "[satmaria] stub blueprint %u\n", bp);
+        }
+        memset(&s_Dummy, 0, sizeof(s_Dummy));
+        return (Entity*)&s_Dummy;
+    }
+    for (e = &g_Entities[0x12]; e < &g_Entities[0x20]; e++) {
+        if (!e->entityId) {
+            break;
+        }
+    }
+    if (e == &g_Entities[0x20]) {
+        return NULL;
+    }
+    DestroyEntity(e);
+    e->entityId = SAT_MARIA_ATTACK_ID;
+    e->pfnUpdate = bp == 79 ? SatMariaDoveUpdate : SatMariaKickUpdate;
+    e->params = (factoryParams >> 16) & 3;
+    e->posX.val = SatMariaPlayer()->posX;
+    e->posY.val = SatMariaPlayer()->posY;
+    e->facingLeft = SatMariaPlayer()->facingLeft;
+    return e;
+}
 
 #if defined(SAT_MARIA_PC_GFX_AVAILABLE) && SAT_MARIA_PC_GFX_AVAILABLE
 #include "sat_maria_pc_gfx.h"
@@ -560,6 +746,16 @@ void SatMariaUpdate(void) {
     g_api.o.spriteBanks[0x10] = (SpriteParts**)s_SatMariaFrameSlots;
     SatMariaLoadClut();
 #endif
+    // Potions set the PC heal request; the PSX players apply it the same way.
+    if (g_Player.healKind) {
+        g_Status.hp += g_Player.healAmount;
+        func_800FE8F0();
+        CreateHPNumMove(g_Player.healAmount, 1);
+        if (g_Status.hp > g_Status.hpMax) {
+            g_Status.hp = g_Status.hpMax;
+        }
+        g_Player.healKind = 0;
+    }
     if (SatMariaGrab()) {
         return;
     }
@@ -575,6 +771,8 @@ void SatMariaUpdate(void) {
 }
 
 u32* SatMariaSimulatedPad(void) { return &g_Player.padSim; }
+/* Host 0x32C is Saturn unk32C[0], which maria_saturn_c.c never uses. */
+s32* SatMariaPcDemoTimer(void) { return &g_Player.demo_timer; }
 
 void SatMariaHitTest(int damage, int deadly) {
     SatMariaEntity* s = SatMariaPlayer();
@@ -714,8 +912,7 @@ SaturnMariaGourTbl* GetSpriteObjectGourTbl(void* sprite) {
 }
 
 /* Logged no-op bodies for unported Saturn functions. */
-/* They return 0: the Saturn code tests some of them (func_060A9990,
- * func_060A9BC4) as "move started". */
+/* They return 0, the "nothing started" answer. */
 #define SAT_STUB(name) s32 name(void) { SaturnMariaLogStub(#name); return 0; }
 void DMA_CpuMemCopy2(void* dst, void* src, unsigned long cnt) {
     if (dst && src && cnt) {
@@ -753,8 +950,6 @@ SAT_STUB(func_060A841C);
 /* func_060A926C is MariaSetWalk in MARIA.PRG (0x060A926C). */
 void MariaSetWalk(s32 arg0);
 void func_060A926C(s32 arg0) { MariaSetWalk(arg0); }
-SAT_STUB(func_060A9990);
-SAT_STUB(func_060A9BC4);
 /* Animation advance. PRG animation frames stay big-endian; each pose holds
  * flags in its high bits and the frame index in its low nine bits. */
 s32 func_060AA608(FrameProperty* frameProps, AnimationFrame** anims) {
