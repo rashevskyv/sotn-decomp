@@ -116,6 +116,7 @@ enum {
     ITEM_HDSTATS,
     ITEM_STITCH,
     ITEM_RELICHINT,
+    ITEM_HUDLIQUID,
     N_MAIN
 };
 #define CHEAT_HELP_WORD 344 // the help words of the cheats page
@@ -177,6 +178,7 @@ static const struct {
     [ITEM_HDSTATS] = {253, "HD STATS", 342, "LOG FRAME TIMES AND HD COUNTS."},
     [ITEM_STITCH] = {254, "ROOM STITCH", 343, "SIDE ROOMS PLAY AS ONE WIDE ROOM. A TEST."},
     [ITEM_RELICHINT] = {258, "RELIC HINT", 360, "A NOTE WHEN YOU PICK UP A NEW RELIC."},
+    [ITEM_HUDLIQUID] = {460, "LIQUID MOTION", 461, "THE HEARTS LIQUID WAVES, FOAMS AND SPLASHES."},
 };
 // the pages of the main menu: a category is a list of rows (-1 ends it).
 // A future "quick item" button row of Controls goes next to KEYS.
@@ -192,7 +194,7 @@ static const s8 cat_rows[][16] = {
                      ITEM_FULLSCREEN,
 #endif
                      ITEM_MENUFILL, ITEM_EDGEFADE, ITEM_LOADING,
-                     ITEM_ELEVATOR, ITEM_HD, ITEM_BACK, -1},
+                     ITEM_ELEVATOR, ITEM_HUDLIQUID, ITEM_HD, ITEM_BACK, -1},
     [CAT_LANG] = {ITEM_LANGUAGE, ITEM_VOICE, ITEM_MUSIC, ITEM_BACK, -1},
     [CAT_CONTROLS] = {ITEM_KEYS, ITEM_BUTTONS, ITEM_CONFIRM, ITEM_STICKDPAD,
                       ITEM_STICKDEAD, ITEM_LOOKRANGE, ITEM_LOOKDEAD,
@@ -419,7 +421,11 @@ static unsigned GamepadButtons(void) {
 // a DualSense): the screen slope of a level line x 256 (screen y goes down),
 // clamped to 45 degrees; 0 without one. The HUD hearts liquid follows it.
 // SDL reads "up" as (0, g, 0) upright and x < 0 when the right side is lower.
+static s32 g_PadShake; // Port_PadShake
+
 s32 Port_PadTilt(void) {
+    static float prev[3];
+    static bool seen;
     int n = 0, i, k = 0;
     float a[3], d;
     SDL_JoystickID* ids = SDL_GetGamepads(&n);
@@ -434,12 +440,26 @@ s32 Port_PadTilt(void) {
         if (SDL_GetGamepadSensorData(g, SDL_SENSOR_ACCEL, a, 3)) {
             d = SDL_sqrtf(a[1] * a[1] + a[2] * a[2]);
             k = d < 1.0f ? 0 : (int)(a[0] / d * 256.0f);
+            // the change since the last frame, less a calm hand (1.5 m/s2)
+            d = SDL_sqrtf((a[0] - prev[0]) * (a[0] - prev[0]) +
+                          (a[1] - prev[1]) * (a[1] - prev[1]) +
+                          (a[2] - prev[2]) * (a[2] - prev[2]));
+            g_PadShake = seen && d > 1.5f ? (int)((d - 1.5f) * 16.0f) : 0;
+            prev[0] = a[0];
+            prev[1] = a[1];
+            prev[2] = a[2];
+            seen = true;
         }
         break;
     }
     SDL_free(ids);
     return k < -256 ? -256 : k > 256 ? 256 : k;
 }
+
+// How hard the console shakes: the change of the accelerometer in the last
+// Port_PadTilt call, 1/16 m/s2 over a calm hand; 0 without one. The HUD
+// hearts liquid foams with it.
+s32 Port_PadShake(void) { return g_PadShake; }
 
 // The sticks: psyz maps them to no PS button. The left stick works as the
 // D-pad everywhere (stick_dpad), the right stick moves the view (WideCamera
@@ -1443,6 +1463,7 @@ static int* ToggleVar(int it) {
     case ITEM_HDSTATS: return &g_HdStats;
     case ITEM_STITCH: return &g_RoomStitch;
     case ITEM_RELICHINT: return &g_RelicHint;
+    case ITEM_HUDLIQUID: return &g_HudLiquidSim;
     }
     return NULL;
 }
@@ -3596,6 +3617,7 @@ int g_OverlayOn, g_FpsOn;
 int g_SkipCdRooms = 0, g_ShowLoadingText = 0; // sotn.ini, game.h
 int g_RoomEdgeFade = 1;                       // sotn.ini, game.h
 int g_ElevatorFront = 1;                      // sotn.ini, game.h
+int g_HudLiquidSim = 1;                       // sotn.ini, game.h
 u32 g_ElevatorOrnTimer;                       // the elevator entity, game.h
 static int room_num = -1; // the index in g_api.o.rooms, as the teleport uses
 static int fps;
