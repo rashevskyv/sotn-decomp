@@ -502,19 +502,18 @@ void func_060A5884(void) {
     combo->buttonsCorrect++;
 }
 #if defined(NON_MATCHING) || defined(USE_SATURN_MARIA_PC)
+/* Super jump input (MARIA.PRG 0x060A59A8): Down, then Up within 16
+ * frames, then Cross within 16 frames; 4 MP (0x060A5A92). State 0 waits for
+ * Down held on a frame with no new press (padTapped +0x3B8 == 0). The old
+ * port asked for Up released and velocityY < 0, so standing never started
+ * it. State 2 accepts steps 0, 2, 3 and 4 with velocityY > 1.0, needs
+ * unk46 == 0 (+0x432) and resets on unk72 (+0x45E, a ceiling). */
 void func_060A59A8(void) {
     s16 state = DAT_060D1504;
     if (state == 0) {
-        if (s_SatMariaPadPressed & 0x2000) {
-            if (!(s_SatMariaPadPressed & 0x1000) && PLAYER.velocityY < 0) {
-                DAT_060D1500[3] = 16;
-                DAT_060D1504 = state + 1;
-            }
-        } else if (DAT_060D1500[3] > 0) {
-            DAT_060D1500[3]--;
-            if (DAT_060D1500[3] == 0) {
-                DAT_060D1504 = 0;
-            }
+        if ((s_SatMariaPadPressed & PAD_DOWN) && !s_SatMariaPadTapped) {
+            DAT_060D1500[3] = 16;
+            DAT_060D1504 = 1;
         }
     } else if (state == 1) {
         if (s_SatMariaPadPressed & 0x1000) {
@@ -527,23 +526,25 @@ void func_060A59A8(void) {
             }
         }
     } else if (state == 2) {
-        if (DAT_060D1500[3] != 0) {
-            DAT_060D1500[3]--;
-            if (DAT_060D1500[3] == 0) {
-                DAT_060D1504 = 0;
-            }
-        } else if (s_SatMariaPadPressed & 0x0100) {
-            if (s_SatMariaPadTapped & PAD_CROSS) {
-                if (g_Entities[0].step < 2 || g_Entities[0].step == 4 ||
-                    (g_Entities[0].step == 3 && g_Entities[0].velocityY > FIX(1.0))) {
-                    if (g_Player.unk46 == 0 && g_Status.mp >= 4) {
-                        g_Status.mp -= 4;
-                        func_060A9608();
-                        return;
-                    }
-                }
-            }
+        if (DAT_060D1500[3] != 0 && --DAT_060D1500[3] == 0) {
+            DAT_060D1504 = 0;
+            return;
         }
+        if (!(s_SatMariaPadPressed & PAD_CROSS) || g_Player.unk46) {
+            return;
+        }
+        if (PLAYER.step != 0 && PLAYER.step != 2 && PLAYER.step != 3 &&
+            (PLAYER.step != 4 || PLAYER.velocityY <= FIX(1.0))) {
+            return;
+        }
+        if (!g_Player.unk72) {
+            if (g_Status.mp <= 3) {
+                return;
+            }
+            g_Status.mp -= 4;
+            func_060A9608();
+        }
+        DAT_060D1504 = 0;
     } else {
         DAT_060D1504 = 0;
     }
