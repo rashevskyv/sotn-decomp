@@ -128,10 +128,11 @@ static void GameLoopCallback(void) {
     // portraits (main.c, Psyz_HdTexAllow). A stage change keeps the castle
     // mode: in mode 1 the HUD digits of its first frame raised the internal
     // resolution for two frames, the new canvases took the 256-wide VRAM
-    // frame, and the view showed 4:3 with black sides
+    // frame, and the view showed 4:3 with black sides. The 4:3 view keeps
+    // mode 1 there, as before
     bool castle = g_GameState == Game_Play &&
                   (g_GameStep == Play_Default ||
-                   (g_GameStep >= Play_PrepareNextStage &&
+                   (g_WideX && g_GameStep >= Play_PrepareNextStage &&
                     g_GameStep <= Play_WaitStagePrg));
     Psyz_HdTexEnable(castle ? 2 : 1);
     Replay_OnFrame();

@@ -24,6 +24,9 @@ static void KeepStageFrame(s32 prims) {
     Primitive* prim;
     bool kept;
 
+    if (!g_WideX) { // 4:3: the PS1 freeze frame, as before
+        return;
+    }
     DrawSync(0); // MoveImage is queued
     kept = Psyz_VideoKeepCanvas(0, 0, 0, 0x100, 0x100, 0xF0);
     for (prim = &g_PrimBuf[prims]; prim; prim = prim->next) {
