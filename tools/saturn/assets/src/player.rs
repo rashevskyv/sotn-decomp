@@ -892,9 +892,12 @@ fn emit_pc_header(
             )));
         }
         let image_word = (frame.image_index + 256) | 0x8000;
+        // Saturn offsets sprite parts from the center of the image.
+        let stored_height = decoded.entries[frame.image_index as usize].stored_height;
+        let top_y = frame.pivot_y - i16::from(stored_height);
         out.push_str(&format!(
             "static short g_SatMariaFrame{index}[] = {{(short)0x{image_word:04X}, {}, {}, 0}};\n",
-            frame.pivot_x, frame.pivot_y
+            frame.pivot_x, top_y
         ));
     }
 
