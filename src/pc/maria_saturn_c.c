@@ -95,7 +95,7 @@ extern s32 AllocPrimitives(s32 type, s32 count);
 extern s32 func_06008524(u32 dest, void* src, u32 cnt);
 extern void func_0600B104(SpritePart* part, s32 arg1, s32 count);
 extern void MariaSetInit(s32 step_s);
-extern s32 CalcPlayerDamage(DamageParam* damage);
+extern bool CalcPlayerDamage(DamageParam* damage);
 extern AnimationFrame g_MariaAnim_060C2B04[];
 extern AnimationFrame g_MariaAnim_060C2BB8[];
 extern AnimationFrame g_MariaAnim_060C2BEC[];
@@ -598,7 +598,12 @@ static u32 SatMariaPad(u32 psx) {
 #else
 #define SatMariaPad(pad) (pad)
 #endif
+#ifdef USE_SATURN_MARIA_PC
+void SatMariaMain(u16 grabState) {
+#else
 void func_060A5BE8(void) {
+    u16 grabState = g_Player.grabState;
+#endif
     DamageParam damage;
     SpriteObject* sprite;
     s32 i;
@@ -702,10 +707,10 @@ void func_060A5BE8(void) {
         func_060A59A8();
         func_060BABE0();
     } else if (PLAYER.step != 32) {
-        if (g_Player.grabState == 0) {
+        if (grabState >= GRAB_HELD) {
             func_060A59A8();
             func_060BABE0();
-        } else if (g_Player.grabState == 1) {
+        } else if (grabState == GRAB_START) {
             RicSetStep(12);
         } else if ((g_Player.timers[MARIA_PL_T_INVINCIBLE_SCENE] |
                     g_Player.timers[MARIA_PL_T_INVINCIBLE]) != 0) {
@@ -1449,6 +1454,12 @@ void func_060A7508(void) {
     s16 distance;
 
     entity = PLAYER.unkB4;
+#ifdef USE_SATURN_MARIA_PC
+    if (entity == NULL) {
+        PLAYER.entityRoomIndex = PLAYER.facingLeft;
+        return;
+    }
+#endif
     if (entity->facingLeft) {
         attackerOffX = -entity->hitboxOffX;
     } else {
