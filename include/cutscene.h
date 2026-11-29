@@ -69,9 +69,11 @@ u8* Lang_NextBox(u8* p);
     g_Dialogue.scriptCur = Lang_NextBox(g_Dialogue.scriptCur);
 u8* CutsceneAddrToPc(u32 psxAddr);
 // Start skips presentation while the script and its events still run.
+// It takes primIndex, not &g_Dialogue: NO4 has a Dialogue3, whose primIndex
+// is at another offset.
 #define CS_TRY_SKIP(self, skipping)                                            \
     do {                                                                       \
-        if (Cutscene_TrySkip(self, &g_Dialogue, skipping)) {                   \
+        if (Cutscene_TrySkip(self, g_Dialogue.primIndex, skipping)) {          \
             (skipping) = true;                                                 \
         }                                                                      \
     } while (0)
@@ -220,7 +222,7 @@ typedef struct {
 } Dialogue;                  // size = 0x44
 
 #ifdef VERSION_PC
-bool Cutscene_TrySkip(Entity* self, Dialogue* dialogue, bool skipping);
+bool Cutscene_TrySkip(Entity* self, s32* primIndex, bool skipping);
 u8* Lang_CreditsScript(u8* stock);
 u16* Lang_CreditsGlyph(u8 ch);
 #endif
