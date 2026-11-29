@@ -8,6 +8,11 @@
 
 #define PAD_SHAKE_CALM 0.08f // a change under this part of g: a calm hand
 static float g_PadG; // the length of the last vector (the simulator shows it)
+static int g_PadSrc = -1; // 0 = SDL, 1..4 = six-axis handle + 1
+#ifdef __SWITCH__
+static int g_PadSign[5]; // 0 = unknown, else the latched sign of the y axis
+static float g_PadCal[3]; // last raw sample from the current source
+#endif
 
 // The acceleration of the first SDL pad with an accelerometer; 0 without one.
 static int Pad_AccelSdl(float a[3]) {
@@ -31,22 +36,51 @@ static int Pad_AccelSdl(float a[3]) {
 
 #ifdef __SWITCH__
 // The Switch reads its pads with libnx (switch_nx.c); SDL sees none there,
-// so SDL is only the fallback.
-bool SwitchNx_Accel(float a[3]);
+// so SDL is only the fallback. The gravity sign is latched once from a calm
+// sample. A shake must never flip the axes.
+bool SwitchNx_Accel(float a[3], int* id);
 
 static int Pad_Accel(float a[3]) {
-    if (!SwitchNx_Accel(a)) {
-        return Pad_AccelSdl(a);
+    int id = 0, sign;
+    float g, d;
+
+    if (!SwitchNx_Accel(a, &id)) {
+        id = 0;
+        if (!Pad_AccelSdl(a)) {
+            return 0;
+        }
     }
-    if (a[1] < 0.0f) { // gravity, not the push of the hand: the same axes
-        a[0] = -a[0];
-        a[1] = -a[1];
-        a[2] = -a[2];
+    if (g_PadSrc != id) { // a new source: drop the old calibration
+        g_PadSrc = id;
+        g_PadCal[0] = g_PadCal[1] = g_PadCal[2] = 0.0f;
+    }
+    sign = id ? g_PadSign[id] : 1;
+    if (!sign) {
+        g = SDL_sqrtf(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+        d = SDL_sqrtf((a[0] - g_PadCal[0]) * (a[0] - g_PadCal[0]) +
+                      (a[1] - g_PadCal[1]) * (a[1] - g_PadCal[1]) +
+                      (a[2] - g_PadCal[2]) * (a[2] - g_PadCal[2]));
+        if (g > 0.0f && d < g * PAD_SHAKE_CALM &&
+            a[1] * a[1] > g * g * 0.25f) {
+            sign = a[1] < 0.0f ? -1 : 1;
+            g_PadSign[id] = sign;
+        }
+    }
+    g_PadCal[0] = a[0];
+    g_PadCal[1] = a[1];
+    g_PadCal[2] = a[2];
+    if (sign) {
+        a[0] *= sign;
+        a[1] *= sign;
+        a[2] *= sign;
     }
     return 1;
 }
 #else
-#define Pad_Accel Pad_AccelSdl
+static int Pad_Accel(float a[3]) {
+    g_PadSrc = 0;
+    return Pad_AccelSdl(a);
+}
 #endif
 
 // Returns the screen slope of a level line x 256 (screen y goes down),
@@ -54,12 +88,17 @@ static int Pad_Accel(float a[3]) {
 // hand, x 1024 of g. Both 0 without a pad.
 static int Pad_Motion(int* shake) {
     static float prev[3];
-    static int seen, logged;
+    static int seen, logged, src = -1;
     int k = 0;
     float a[3], d, g;
 
     *shake = 0;
     if (Pad_Accel(a)) {
+        if (src != g_PadSrc) { // a new source: drop the old filter state
+            src = g_PadSrc;
+            seen = 0;
+            prev[0] = prev[1] = prev[2] = 0.0f;
+        }
         g = SDL_sqrtf(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
         d = SDL_sqrtf(a[1] * a[1] + a[2] * a[2]);
         k = d < g * 0.1f ? 0 : (int)(a[0] / d * 256.0f);

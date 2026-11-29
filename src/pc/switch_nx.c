@@ -257,41 +257,85 @@ int SwitchNx_HostIp(char* ip, int size) {
 }
 
 // The accelerometer of the console in handheld mode, else of the first
-// controller (Pro, Joy-Con pair: the right one), in g, the axes as SDL reads
-// a pad: x right, y up, z toward the player when held upright (pad_motion.h).
-// The HID axes of the Switch: x right, y to the top edge, z out of the face;
-// held upright, y carries the 1 g. Returns false without a sensor.
-bool SwitchNx_Accel(float a[3]) {
+// controller (Pro, Joy-Con pair: right first, then left), in the raw units
+// libnx gives. The caller latches the gravity sign once (pad_motion.h).
+// The libnx headers declare the vector and Result types; they do not state
+// the gravity direction or the units. Returns false without a sensor.
+bool SwitchNx_Accel(float a[3], int* id) {
     static HidSixAxisSensorHandle h[4]; // handheld, full key, Joy-Con L, R
-    static int started, logged = -1;
+    static u32 started; // one bit per handle; set after a successful start
+    static int logged = -1;
     HidSixAxisSensorState st;
-    int k = -1;
+    u32 sh = hidGetNpadStyleSet(HidNpadIdType_Handheld);
+    u32 s1 = hidGetNpadStyleSet(HidNpadIdType_No1);
+    Result rc;
+    int k = -1, i, cand[2], nc = 0;
 
-    if (!started) {
-        started = 1;
-        hidGetSixAxisSensorHandles(&h[0], 1, HidNpadIdType_Handheld,
-                                   HidNpadStyleTag_NpadHandheld);
-        hidGetSixAxisSensorHandles(&h[1], 1, HidNpadIdType_No1,
-                                   HidNpadStyleTag_NpadFullKey);
-        hidGetSixAxisSensorHandles(&h[2], 2, HidNpadIdType_No1,
-                                   HidNpadStyleTag_NpadJoyDual);
-        for (int i = 0; i < 4; i++) {
-            hidStartSixAxisSensor(h[i]);
+    if (!(sh & HidNpadStyleTag_NpadHandheld)) {
+        started &= ~BIT(0);
+    }
+    if (!(s1 & HidNpadStyleTag_NpadFullKey)) {
+        started &= ~BIT(1);
+    }
+    if (!(s1 & HidNpadStyleTag_NpadJoyDual)) {
+        started &= ~(BIT(2) | BIT(3));
+    }
+    if ((sh & HidNpadStyleTag_NpadHandheld) && !(started & BIT(0))) {
+        rc = hidGetSixAxisSensorHandles(&h[0], 1, HidNpadIdType_Handheld,
+                                       HidNpadStyleTag_NpadHandheld);
+        if (R_SUCCEEDED(rc)) {
+            rc = hidStartSixAxisSensor(h[0]);
+            if (R_SUCCEEDED(rc)) {
+                started |= BIT(0);
+            }
         }
     }
-    if (hidGetNpadStyleSet(HidNpadIdType_Handheld) &
-        HidNpadStyleTag_NpadHandheld) {
-        k = 0;
-    } else if (hidGetNpadStyleSet(HidNpadIdType_No1) &
-               HidNpadStyleTag_NpadFullKey) {
-        k = 1;
-    } else if (hidGetNpadStyleSet(HidNpadIdType_No1) &
-               HidNpadStyleTag_NpadJoyDual) {
-        k = 3;
+    if ((s1 & HidNpadStyleTag_NpadFullKey) && !(started & BIT(1))) {
+        rc = hidGetSixAxisSensorHandles(&h[1], 1, HidNpadIdType_No1,
+                                       HidNpadStyleTag_NpadFullKey);
+        if (R_SUCCEEDED(rc)) {
+            rc = hidStartSixAxisSensor(h[1]);
+            if (R_SUCCEEDED(rc)) {
+                started |= BIT(1);
+            }
+        }
     }
-    if (k < 0 || !hidGetSixAxisSensorStates(h[k], &st, 1)) {
+    if ((s1 & HidNpadStyleTag_NpadJoyDual) &&
+        (!(started & BIT(2)) || !(started & BIT(3)))) {
+        rc = hidGetSixAxisSensorHandles(&h[2], 2, HidNpadIdType_No1,
+                                       HidNpadStyleTag_NpadJoyDual);
+        if (R_SUCCEEDED(rc)) {
+            for (i = 2; i < 4; i++) {
+                if (started & BIT(i)) {
+                    continue;
+                }
+                rc = hidStartSixAxisSensor(h[i]);
+                if (R_SUCCEEDED(rc)) {
+                    started |= BIT(i);
+                }
+            }
+        }
+    }
+    if (sh & HidNpadStyleTag_NpadHandheld) {
+        cand[nc++] = 0;
+    } else if (s1 & HidNpadStyleTag_NpadFullKey) {
+        cand[nc++] = 1;
+    } else if (s1 & HidNpadStyleTag_NpadJoyDual) {
+        cand[nc++] = 3; // right Joy-Con first
+        cand[nc++] = 2; // then the left if the right has no data
+    }
+    for (i = 0; i < nc; i++) {
+        k = cand[i];
+        if ((started & BIT(k)) &&
+            hidGetSixAxisSensorStates(h[k], &st, 1) != 0) {
+            break;
+        }
+        k = -1;
+    }
+    if (k < 0) {
         return false;
     }
+    *id = k + 1;
     a[0] = st.acceleration.x;
     a[1] = st.acceleration.y;
     a[2] = st.acceleration.z;
