@@ -266,6 +266,10 @@ typedef enum {
 #define PLAYER_RICHTER 1
 #define PLAYER_MARIA 2
 #define PLAYER_MARIA_SATURN 3 // only set when USE_SATURN_MARIA is built
+// Saturn Maria's start maxima (src/saturn/game_2a.c:147-152)
+#define SAT_MARIA_HP_MAX 200
+#define SAT_MARIA_HEARTS_MAX 999
+#define SAT_MARIA_MP_MAX 200
 #define MAX_GOLD 999999
 #define HEART_VESSEL_INCREASE 5
 #define HEART_VESSEL_RICHTER 30

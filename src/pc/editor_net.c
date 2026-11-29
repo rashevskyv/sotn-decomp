@@ -174,6 +174,9 @@ static void State(void) {
     // tests: the hands, their attack, the defence and the Saturn items owned
     Putf(",\"hpMax\":%d,\"lv\":%d,\"exp\":%u", g_Status.hpMax, g_Status.level,
          g_Status.exp);
+    // tests: the magic and heart counts with their maxima
+    Putf(",\"mp\":[%d,%d],\"hearts\":[%d,%d]", g_Status.mp, g_Status.mpMax,
+         g_Status.hearts, g_Status.heartsMax);
     // tests: the room's fg flags (0x40: a CD loading room) and the map rooms
     Putf(",\"roomFlags\":%d,\"roomCount\":%u", D_8003C708.flags, g_RoomCount);
     Putf(",\"equip\":[%u,%u],\"atk\":[%d,%d],\"def\":%d,\"saturn\":[%d,%d,%d,%d]}",

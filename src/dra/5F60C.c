@@ -262,6 +262,16 @@ void InitStatsAndGear(bool isDeathTakingItems) {
         g_Status.heartsMax = 99;
         g_Status.mpMax = 20;
         g_Status.mp = g_Status.mpMax;
+#ifdef USE_SATURN_MARIA
+        // Saturn Maria: GAME.PRG InitStatsAndGear (src/saturn/game_2a.c:147,
+        // the g_PlayableCharacter == 2 branch; the prologue keeps Richter's)
+        if (g_PlayableCharacter == PLAYER_MARIA_SATURN && g_StageId != STAGE_ST0) {
+            g_Status.hp = g_Status.hpMax = SAT_MARIA_HP_MAX;
+            g_Status.hearts = 99;
+            g_Status.heartsMax = SAT_MARIA_HEARTS_MAX;
+            g_Status.mp = g_Status.mpMax = SAT_MARIA_MP_MAX;
+        }
+#endif
         g_Status.statsBase[STAT_STR] = 10;
         g_Status.statsBase[STAT_CON] = 10;
         g_Status.statsBase[STAT_INT] = 10;
@@ -632,7 +642,10 @@ void InitStatsAndGear(bool isDeathTakingItems) {
 
 static PlayerHud g_PlayerHud;
 
-#if TARGET == TARGET_PSP || defined(USE_PLAYER_MARIA)
+#ifdef USE_SATURN_MARIA
+// one more: the hundreds digit of the hearts (Saturn Maria has up to 999)
+#define RIC_HUD_NUM_SPRITES 11
+#elif TARGET == TARGET_PSP || defined(USE_PLAYER_MARIA)
 #define RIC_HUD_NUM_SPRITES 10
 #else
 #define RIC_HUD_NUM_SPRITES 9
@@ -746,6 +759,17 @@ void DrawRichterHud(void) {
     prim->clut = 0x103;
     prim->priority = 0x1EF;
     prim->drawMode = DRAW_ABSPOS;
+
+#ifdef USE_SATURN_MARIA
+    // the hundreds digit, left of the tens one; DrawRichterHudSubweapon
+    // shows it from 100 hearts on
+    prim = prim->next;
+    SetTexturedPrimRect(prim, 6, 27, 8, 8, 0, 96);
+    prim->tpage = 0x1B;
+    prim->clut = 0x103;
+    prim->priority = 0x1F0;
+    prim->drawMode = DRAW_HIDE;
+#endif
 
     g_PlayerHud.primIndex2 = AllocPrimitivesReverse(PRIM_GT4, 16);
 #ifdef PLATFORM_PSYZ
@@ -967,6 +991,9 @@ void DrawRichterHudSubweapon(void) {
     Primitive* prim;
     RicSubwpnIconParams* ptr;
     s32 temp_subWeapon;
+#ifdef USE_SATURN_MARIA
+    Primitive* hundreds;
+#endif
 
 #ifdef PLATFORM_PSYZ
     if (g_PlayerHud.primIndex1 < 0 || g_PlayerHud.primIndex2 < 0) {
@@ -1158,6 +1185,30 @@ void DrawRichterHudSubweapon(void) {
 
     prim->clut = altPrim->clut;
     prim->drawMode = altPrim->drawMode;
+#ifdef USE_SATURN_MARIA
+    // 100 hearts and more: the tens digit wraps, the hundreds prim (the last
+    // of the chain, DrawRichterHud) shows the rest
+    if (g_Status.hearts >= 100) {
+        altPrim->u0 = altPrim->u2 = ((g_Status.hearts / 10) % 10) * 8;
+        altPrim->u1 = altPrim->u3 = altPrim->u0 + 8;
+    }
+    hundreds = prim->next->next->next->next;
+    hundreds->u0 = hundreds->u2 = (g_Status.hearts / 100 % 10) * 8;
+    hundreds->u1 = hundreds->u3 = hundreds->u0 + 8;
+    hundreds->clut = altPrim->clut;
+    hundreds->drawMode = g_Status.hearts >= 100 ? altPrim->drawMode : DRAW_HIDE;
+    // Saturn Maria's MP comes back 1 every 16 frames while the game runs
+    // (GAME.PRG UpdateCompactStatusHud 0x06076A04, src/saturn/game_2a.c:951)
+    if (g_PlayableCharacter == PLAYER_MARIA_SATURN && !g_PlayerHud.unk24 &&
+        !(g_Status.D_80097BF8 & 1)) {
+        if (!(g_Timer & 0xF)) {
+            g_Status.mp++;
+        }
+        if (g_Status.mp > g_Status.mpMax) {
+            g_Status.mp = g_Status.mpMax;
+        }
+    }
+#endif
     prim = prim->next;
 
 #if TARGET == TARGET_PSP || defined(USE_PLAYER_MARIA)

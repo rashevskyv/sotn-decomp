@@ -1071,6 +1071,18 @@ void SatMariaUpdate(void) {
     g_api.o.spriteBanks[0x10] = (SpriteParts**)s_SatMariaFrameSlots;
     SatMariaLoadClut();
 #endif
+    // A save made before her Saturn stats (InitStatsAndGear, 5F60C.c), or a
+    // hero switch, brings smaller maxima: raise them to the Saturn start
+    // values once. They only grow from there.
+    if (g_Status.hpMax < SAT_MARIA_HP_MAX) {
+        g_Status.hp = g_Status.hpMax = SAT_MARIA_HP_MAX;
+    }
+    if (g_Status.mpMax < SAT_MARIA_MP_MAX) {
+        g_Status.mp = g_Status.mpMax = SAT_MARIA_MP_MAX;
+    }
+    if (g_Status.heartsMax < SAT_MARIA_HEARTS_MAX) {
+        g_Status.heartsMax = SAT_MARIA_HEARTS_MAX;
+    }
     // Potions set the PC heal request; the PSX players apply it the same way.
     if (g_Player.healKind) {
         g_Status.hp += g_Player.healAmount;
