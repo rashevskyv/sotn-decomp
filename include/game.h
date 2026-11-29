@@ -1008,6 +1008,7 @@ void Hud_PatchVram(void);
 // they go to VRAM (src/dra/5F60C.c).
 void Hud_PatchClut(u16* clut);
 s32 Port_PadTilt(void); // src/pc/port_menu.c, slope x 256
+s32 Port_PadShake(void); // src/pc/port_menu.c, after Port_PadTilt
 // Port menu (src/pc/port_menu.c): L3+R3 opens it.
 u16 PortMenu_Pad(u16 pressed);
 // The right stick of the pad whose stick is out the most, -32768..32767
@@ -1183,6 +1184,9 @@ extern int g_RoomEdgeFade;
 // the player (4CE2C.c). The elevator entity stamps g_ElevatorOrnTimer each
 // frame; 0 = the original order (behind them).
 extern int g_ElevatorFront;
+// sotn.ini hud_liquid_motion = 1 (default): the hearts liquid of the HUD
+// moves (waves, tilt, bubbles, foam, colour flow; 5F60C.c). 0: it stands.
+extern int g_HudLiquidSim;
 extern u32 g_ElevatorOrnTimer;
 // The door path (5087C.c) calls it before a room loads: a flushed log line
 // [room] <stage> (<zone>) id <hex> room <n> cell <x>,<y> pos <x>,<y>, and
