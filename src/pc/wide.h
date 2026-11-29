@@ -75,6 +75,19 @@ static inline int Wide_ClampTallY(
     return scroll < lo ? lo : scroll > hi ? hi : scroll;
 }
 
+// The top trim must not leave the player py above the view. On the PS1 the
+// player is above the screen top (posY < 0) only in the room exit rows
+// (scroll lo), and the PS1/Saturn movement code stops a fast player there
+// (src/ric/pl_main.c, MARIA.PRG 0x060A6436). The trim made 20 more such
+// rows: Maria hung in them after a fall from the room above (owner,
+// 2026-11-29, C66). Those rows show the bar while the player is in them.
+static inline int Wide_TrimKeepsPlayer(int scroll, int lo, int py) {
+    if (py >= scroll) {
+        return scroll;
+    }
+    return py > lo ? py : lo;
+}
+
 // The PS1 bar at the room edge on one side, a camera lock inside the room on
 // the other, and a range too short to trim the bar (Wide_ClampTallY): the
 // view shows the room rows under the bar and keeps the PS1 scroll, so no bar

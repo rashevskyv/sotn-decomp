@@ -174,6 +174,9 @@ static void State(void) {
     // tests: the hands, their attack, the defence and the Saturn items owned
     Putf(",\"hpMax\":%d,\"lv\":%d,\"exp\":%u", g_Status.hpMax, g_Status.level,
          g_Status.exp);
+    // tests: the magic and heart counts with their maxima
+    Putf(",\"mp\":[%d,%d],\"hearts\":[%d,%d]", g_Status.mp, g_Status.mpMax,
+         g_Status.hearts, g_Status.heartsMax);
     // tests: the room's fg flags (0x40: a CD loading room) and the map rooms
     Putf(",\"roomFlags\":%d,\"roomCount\":%u", D_8003C708.flags, g_RoomCount);
     Putf(",\"equip\":[%u,%u],\"atk\":[%d,%d],\"def\":%d,\"saturn\":[%d,%d,%d,%d]}",
@@ -448,6 +451,11 @@ static void Handle(int fd) {
         }
         State();
         ReplyOut(fd, code, "application/json");
+    } else if (!strcmp(path, "/sub") && !strcmp(method, "POST")) {
+        // tests: set the sub-weapon (Maria: 1 dagger, 3 holy water ... 9)
+        g_Status.subWeapon = Arg(query, "id", 0);
+        State();
+        ReplyOut(fd, 200, "application/json");
     } else if (!strcmp(path, "/ents")) {
         // tests: the live entities (slot, id, screen x y, hp, hitbox, step,
         // params, enemy id, hitbox x y w h, facing left)

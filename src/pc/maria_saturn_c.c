@@ -954,7 +954,8 @@ void SatMariaMain(u16 grabState) {
         s_SatMariaTimers[MARIA_PL_T_4] = 48;
         PLAYER.palette = 0;
     }
-    if (newStatus != 0) {
+    // MARIA.PRG 0x060A6248: and #0x8000000, so the bit test, not newStatus.
+    if (newStatus & NO_AFTERIMAGE) {
         func_060AA8AC(1, 4);
     }
     if ((s_SatMariaTimers[MARIA_PL_T_INVINCIBLE_SCENE] |
@@ -993,7 +994,7 @@ void SatMariaMain(u16 grabState) {
     func_060AA0A0();
 
     if (g_unkGraphicsStruct.D_80097448 > 40 &&
-        g_CurrentEntity->nFramesInvincibility != 0) {
+        !g_CurrentEntity->nFramesInvincibility) {
         PLAYER.velocityX = PLAYER.velocityX * 3 / 4;
         PLAYER.velocityY = PLAYER.velocityY * 3 / 4;
     }
@@ -1006,19 +1007,11 @@ void SatMariaMain(u16 grabState) {
     MARIA_PREV_POS[1] = PLAYER.posY.val;
     vramFlag = g_Player.vram_flag;
 
-    if (ABS(PLAYER.velocityX) >= 0x20000 &&
-        ABS(PLAYER.velocityY) >= 0x20000) {
-        /* Both axes move fast: use four equal substeps. */
-        PLAYER.velocityX >>= 2;
-        PLAYER.velocityY >>= 2;
-        func_060A54F0(1);
-        for (i = 0; i < 3; i++) {
-            func_060A54F0(0);
-        }
-        PLAYER.velocityX <<= 2;
-        PLAYER.velocityY <<= 2;
-    } else {
-        div = (ABS(PLAYER.velocityX) < 0x80000) ? 12 : 8;
+    // MARIA.PRG 0x060A640E: a fast move (either axis above 2.0) is cut into
+    // 8 substeps (12 when |vx| > 8.0), skipped above the screen top, as PS1
+    // Richter (src/ric/pl_main.c). A slow move is always 4 quarter steps.
+    if (ABS(PLAYER.velocityY) > 0x20000 || ABS(PLAYER.velocityX) > 0x20000) {
+        div = (ABS(PLAYER.velocityX) > 0x80000) ? 12 : 8;
         PLAYER.velocityX /= div;
         PLAYER.velocityY /= div;
         if (PLAYER.posY.i.hi >= 0) {
@@ -1035,6 +1028,16 @@ void SatMariaMain(u16 grabState) {
         }
         PLAYER.velocityX *= div;
         PLAYER.velocityY *= div;
+    } else {
+        // 0x060A64FE
+        PLAYER.velocityX >>= 2;
+        PLAYER.velocityY >>= 2;
+        func_060A54F0(1);
+        for (i = 0; i < 3; i++) {
+            func_060A54F0(0);
+        }
+        PLAYER.velocityX <<= 2;
+        PLAYER.velocityY <<= 2;
     }
     g_Player.unk04 = vramFlag;
 
@@ -1055,7 +1058,7 @@ void SatMariaMain(u16 grabState) {
     PLAYER.posY.val = MARIA_PREV_POS[1] + deltaY;
 
     if (g_unkGraphicsStruct.D_80097448 > 40 &&
-        g_CurrentEntity->nFramesInvincibility != 0) {
+        !g_CurrentEntity->nFramesInvincibility) {
         PLAYER.velocityX = PLAYER.velocityX * 4 / 3;
         PLAYER.velocityY = PLAYER.velocityY * 4 / 3;
     }
@@ -3095,6 +3098,9 @@ void func_0600AA18(s32 mode);
 // Shared with the player update and afterimage renderer.
 s16 g_MariaPreviousAnimFrame;
 u8 g_MariaAfterimageSlots[6];
+#ifdef USE_SATURN_MARIA_PC
+SatMariaGhost g_SatMariaGhosts[3];
+#endif
 
 // Capture the player sprite and advance the afterimage ring.
 void func_060AA0A0(void) {
@@ -3174,11 +3180,6 @@ void SatMariaSetKickHit(s32 hit) {
 }
 #endif
 void func_060AA260(void) {
-#ifdef USE_SATURN_MARIA_PC
-    /* PC rendering does not consume the Saturn sprite or after-image state. */
-    SaturnMariaLogStub("func_060AA260");
-    return;
-#endif
     Entity* afterImage;
     Entity* ghost;
     Primitive* prim;
@@ -3207,7 +3208,8 @@ void func_060AA260(void) {
         if ((u16)prim->unk6 > (u16)fadeThreshold) {
             prim->unk6 -= fadeStep;
         }
-        if ((u16)prim->unk6 > 111 && (u16)prim->unkA <= 239) {
+        // 0x060AA2CC: cmp/hi #111 skips, so the blue rises below 112.
+        if ((u16)prim->unk6 <= 111 && (u16)prim->unkA <= 239) {
             prim->unkA += 6;
         }
         if ((u16)prim->unk6 > 87) {
@@ -3222,8 +3224,25 @@ void func_060AA260(void) {
         if (((g_Timer ^ (u32)i) & 1) == 0) {
             continue;
         }
-
-        ghost = &g_Entities[E_AFTERIMAGE_1 + (i >> 1)];
+#ifdef USE_SATURN_MARIA_PC
+        // The PC draws the ghosts as PS1 player entities 1-3
+        // (SatMariaGhostsToPc); hand over the state the Saturn sprite gets.
+        {
+            SatMariaGhost* g = &g_SatMariaGhosts[i >> 1];
+            if (resetAnim != 0) {
+                prim->x1 = 0;
+            }
+            g->x = prim->x0;
+            g->y = prim->y0;
+            g->frame = prim->x1;
+            g->facing = (u8)prim->x2;
+            g->blend = (u8)prim->y1;
+            g->r = (u8)prim->unk6;
+            g->b = (u8)prim->unkA;
+        }
+        continue;
+#endif
+        ghost =&g_Entities[E_AFTERIMAGE_1 + (i >> 1)];
         ghost->posX.i.hi = prim->x0;
         ghost->posY.i.hi = prim->y0;
         ghost->animCurFrame = prim->x1;
