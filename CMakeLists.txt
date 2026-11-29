@@ -2984,26 +2984,42 @@ if(SOTN_PSYZ_OUNCE_PORTLIBS AND NINTENDO_SWITCH)
 endif()
 add_subdirectory(tools/psyz/psyz)
 if(NINTENDO_SWITCH2 AND SOTN_PSYZ_OUNCE_PORTLIBS)
+    if(NOT TARGET psyz)
+        message(FATAL_ERROR
+            "psyz target is missing; SOTN_PSYZ_OUNCE_PORTLIBS cannot apply")
+    endif()
+
     set(_ounce_switch_inc "${DEVKITPRO}/portlibs/switch/include")
     set(_ounce_switch_libdir "-L${DEVKITPRO}/portlibs/switch/lib")
-    foreach(_prop IN ITEMS INCLUDE_DIRECTORIES INTERFACE_INCLUDE_DIRECTORIES)
+
+    # a psyz change of these strings must stop the configure, not pass
+    function(_ounce_remove_exact _prop _item)
         get_target_property(_vals psyz ${_prop})
-        if(_vals)
-            list(REMOVE_ITEM _vals "${_ounce_switch_inc}")
-            set_property(TARGET psyz PROPERTY ${_prop} "${_vals}")
+        if(NOT _vals)
+            message(FATAL_ERROR
+                "psyz ${_prop} is not set; expected exact item '${_item}'")
         endif()
-    endforeach()
-    foreach(_prop IN ITEMS LINK_LIBRARIES INTERFACE_LINK_LIBRARIES)
-        get_target_property(_vals psyz ${_prop})
-        if(_vals)
-            list(REMOVE_ITEM _vals "${_ounce_switch_libdir}")
-            set_property(TARGET psyz PROPERTY ${_prop} "${_vals}")
+        list(FIND _vals "${_item}" _idx)
+        if(_idx LESS 0)
+            message(FATAL_ERROR
+                "psyz ${_prop} lacks '${_item}'. Refusing silent no-op.")
         endif()
-    endforeach()
+        list(REMOVE_ITEM _vals "${_item}")
+        list(FIND _vals "${_item}" _after)
+        if(_after GREATER -1)
+            message(FATAL_ERROR
+                "psyz ${_prop} still has '${_item}' after removal.")
+        endif()
+        set_property(TARGET psyz PROPERTY ${_prop} "${_vals}")
+    endfunction()
+
+    _ounce_remove_exact(INCLUDE_DIRECTORIES "${_ounce_switch_inc}")
+    _ounce_remove_exact(INTERFACE_INCLUDE_DIRECTORIES "${_ounce_switch_inc}")
+    _ounce_remove_exact(LINK_LIBRARIES "${_ounce_switch_libdir}")
+    _ounce_remove_exact(INTERFACE_LINK_LIBRARIES "${_ounce_switch_libdir}")
+
     unset(_ounce_switch_inc)
     unset(_ounce_switch_libdir)
-    unset(_prop)
-    unset(_vals)
 endif()
 
 # the port version: the NACP and the boot line of the log
