@@ -423,25 +423,29 @@ static void SatMariaSetAttackId(Entity* e) {
     // as the PS1 main loop recounts them (src/maria/pl_blueprints.c:313).
     // A tie goes to the id after the last one given, so a new attack does
     // not inherit the cooldown of an attack that just ended.
+    // Slots 0x20 and up (the sub-weapons) take ids 7..10 from their own
+    // slots (the else branch of func_060ABA08).
     {
-        static s32 s_NextId = 3;
-        s32 count[7] = {0};
-        s32 k, id, best = s_NextId;
+        static s32 s_NextId[2] = {3, 7};
+        s32 hi = e >= &g_Entities[0x20];
+        s32 lo = hi ? 7 : 3;
+        s32 count[11] = {0};
+        s32 k, id, best = s_NextId[hi];
         Entity* o;
 
-        for (o = &g_Entities[0x12]; o < &g_Entities[0x20]; o++) {
-            if (o != e && o->entityId && o->enemyId >= 3 && o->enemyId <= 6) {
+        for (o = &g_Entities[hi ? 0x20 : 0x12]; o < &g_Entities[hi ? 0x30 : 0x20]; o++) {
+            if (o != e && o->entityId && o->enemyId >= lo && o->enemyId < lo + 4) {
                 count[o->enemyId]++;
             }
         }
         for (k = 1; k < 4; k++) {
-            id = 3 + (s_NextId - 3 + k) % 4;
+            id = lo + (s_NextId[hi] - lo + k) % 4;
             if (count[id] < count[best]) {
                 best = id;
             }
         }
         e->enemyId = best;
-        s_NextId = best == 6 ? 3 : best + 1;
+        s_NextId[hi] = best == lo + 3 ? lo : best + 1;
     }
 }
 
