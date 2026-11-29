@@ -176,7 +176,8 @@ void Cutscene_SkipReset(void) {
     skip_start = skip_press = skip_ff = skip_advance = false;
 }
 
-bool Cutscene_TrySkip(Entity* self, Dialogue* dialogue, bool skipping) {
+// primIndex: the g_Dialogue.primIndex of the stage (Dialogue or Dialogue3)
+bool Cutscene_TrySkip(Entity* self, s32* primIndex, bool skipping) {
     if (self->step < 1 || self->step > 6 ||
         !(self->flags & FLAG_HAS_PRIMS) || skipping) {
         if (dialogue_owner == self) {
@@ -198,9 +199,9 @@ bool Cutscene_TrySkip(Entity* self, Dialogue* dialogue, bool skipping) {
     g_api.FreePrimitives(self->primIndex);
     self->flags &= ~FLAG_HAS_PRIMS;
     for (int i = 0; i < 2; i++) {
-        if (dialogue->primIndex[i] != -1) {
-            g_api.FreePrimitives(dialogue->primIndex[i]);
-            dialogue->primIndex[i] = -1;
+        if (primIndex[i] != -1) {
+            g_api.FreePrimitives(primIndex[i]);
+            primIndex[i] = -1;
         }
     }
     g_api.PlaySfx(SET_STOP_MUSIC);
