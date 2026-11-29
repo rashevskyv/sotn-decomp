@@ -128,8 +128,9 @@ static void Hud_Paint(u16* img, s32 n, s32 tilt, s32 vel, s32 t, s32 sweep,
     // the cut: the deepest n pixels are liquid (all pixels tied at the cut)
     // the foam stands on top of the liquid
     nf = n && n < 280 ? MIN(280, n + foam * HUD_FOAM_PX / 4096) : n;
-    lo = -16384;
-    hi = 16384;
+    // the depth reaches +-113898 (the climb at |k| 26, T194): no clipping
+    lo = -131072;
+    hi = 131072;
     while (lo < hi) {
         mid = (lo + hi + 1) >> 1;
         for (k = 0, y = 0; y < HUD_FLASK_H; y++) {
