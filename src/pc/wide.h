@@ -75,6 +75,25 @@ static inline int Wide_ClampTallY(
     return scroll < lo ? lo : scroll > hi ? hi : scroll;
 }
 
+// A camera lock inside the room on one side (the art goes on past it), the
+// room edge with its PS1 bar on the other: a range too short to trim that
+// bar (Wide_ClampTallY) goes past the lock, up to max_hi (lock below) or
+// min_lo (lock above), so the view needs no bar (owner, 2026-11-29: ST0
+// room 0 past x 848). A room edge passes min_lo = lo or max_hi = hi.
+// Returns 1 when hi moved, -1 when lo moved, else 0.
+static inline int Wide_PastLock(
+    int* lo, int* hi, int top_trim, int bottom_trim, int min_lo, int max_hi) {
+    if (*hi < *lo + top_trim && max_hi > *hi) {
+        *hi = *lo + top_trim < max_hi ? *lo + top_trim : max_hi;
+        return 1;
+    }
+    if (*lo > *hi - bottom_trim && min_lo < *lo) {
+        *lo = *hi - bottom_trim > min_lo ? *hi - bottom_trim : min_lo;
+        return -1;
+    }
+    return 0;
+}
+
 int Wide_ClampStageY(int scroll, int lo, int hi);
 
 // A large screen tile (fade, flash) that touches an edge of the 256x240

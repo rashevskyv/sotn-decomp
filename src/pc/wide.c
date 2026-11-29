@@ -28,6 +28,7 @@ s32 g_WideX;
 s32 g_WideY; // always 0: stage art is drawn within the 240-row frame
 s32 g_WideBandTop, g_WideBandBottom;
 static int stage_clip; // frames left while Wide_BandClip sets the stage clip
+static int past_lock; // Wide_PastLock of this frame: 1 below, -1 above
 static int cfg_scale; // 0: off, the psyz default output (PC)
 static const char* ini_path; // NULL: settings are not saved (PC)
 char g_IniSpawn[48];
@@ -785,6 +786,13 @@ void Wide_BandClip(int y0, int y1) {
                      ? 2 * DISP_STAGE_H
                      : CLIP_BOTTOM,
                  &y0, &y1);
+    // the view past a lock inside the room (Wide_ClampStageY): the art goes
+    // on to the room edge there
+    if (g_WideX && past_lock > 0) {
+        y1 = MAX(y1, g_Tilemap.vSize * 256 - g_Tilemap.scrollY.i.hi);
+    } else if (g_WideX && past_lock < 0) {
+        y0 = MIN(y0, -g_Tilemap.scrollY.i.hi);
+    }
     if (g_Aspect == ASPECT_4_3) { // the PS1 clip: no rows past its bars
         y0 = MAX(y0, CLIP_TOP);
         y1 = MIN(y1, CLIP_BOTTOM);
@@ -817,12 +825,12 @@ int Wide_Canvas(int* x0, int* y0, int* x1, int* y1) {
 }
 
 int Wide_ClampStageY(int scroll, int lo, int hi) {
-    int x0, y0, x1, y1;
+    int x0, y0, x1, y1, top, bottom, in_top, in_bottom;
 
+    past_lock = 0;
     if (!cfg_scale || !g_WideX || g_Aspect == ASPECT_4_3 ||
-        lo >= hi || scroll < lo || scroll > hi || g_WideBandTop ||
-        g_WideBandBottom || g_GameState != Game_Play || g_CutsceneHasControl ||
-        g_DemoMode != Demo_None ||
+        scroll < lo || scroll > hi || g_WideBandTop || g_WideBandBottom ||
+        g_GameState != Game_Play || g_DemoMode != Demo_None ||
         g_GpuBuffers[0].draw.clip.y != g_GpuBuffers[1].draw.clip.y ||
         Wide_Canvas(&x0, &y0, &x1, &y1)) {
         return scroll;
@@ -830,11 +838,18 @@ int Wide_ClampStageY(int scroll, int lo, int hi) {
     y0 = MAX(y0, 0);
     y1 = MIN(y1, DISP_STAGE_H);
     // An interior camera limit has no PS1 bar on its side.
-    return Wide_ClampTallY(scroll, lo, hi,
-                           g_Tilemap.y > 0 ? 0 : MAX(CLIP_TOP - y0, 0),
-                           g_Tilemap.height < g_Tilemap.vSize * 256
-                               ? 0
-                               : MAX(y1 - CLIP_BOTTOM, 0));
+    in_top = g_Tilemap.y > 0;
+    in_bottom = g_Tilemap.height < g_Tilemap.vSize * 256;
+    top = in_top ? 0 : MAX(CLIP_TOP - y0, 0);
+    bottom = in_bottom ? 0 : MAX(y1 - CLIP_BOTTOM, 0);
+    // A fixed range (a lock, a cutscene) keeps its scroll, except past a
+    // lock inside the room (Wide_PastLock)
+    past_lock = Wide_PastLock(&lo, &hi, top, bottom, in_top ? -y0 : lo,
+                              in_bottom ? g_Tilemap.vSize * 256 - y1 : hi);
+    if (!past_lock && (lo >= hi || g_CutsceneHasControl)) {
+        return scroll;
+    }
+    return Wide_ClampTallY(scroll, lo, hi, top, bottom);
 }
 
 // The ending keeps the 256x240 stage buffer, but its picture is 207 rows.
