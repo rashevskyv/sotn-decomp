@@ -954,7 +954,8 @@ void SatMariaMain(u16 grabState) {
         s_SatMariaTimers[MARIA_PL_T_4] = 48;
         PLAYER.palette = 0;
     }
-    if (newStatus != 0) {
+    // MARIA.PRG 0x060A6248: and #0x8000000, so the bit test, not newStatus.
+    if (newStatus & NO_AFTERIMAGE) {
         func_060AA8AC(1, 4);
     }
     if ((s_SatMariaTimers[MARIA_PL_T_INVINCIBLE_SCENE] |
@@ -3097,6 +3098,9 @@ void func_0600AA18(s32 mode);
 // Shared with the player update and afterimage renderer.
 s16 g_MariaPreviousAnimFrame;
 u8 g_MariaAfterimageSlots[6];
+#ifdef USE_SATURN_MARIA_PC
+SatMariaGhost g_SatMariaGhosts[3];
+#endif
 
 // Capture the player sprite and advance the afterimage ring.
 void func_060AA0A0(void) {
@@ -3176,11 +3180,6 @@ void SatMariaSetKickHit(s32 hit) {
 }
 #endif
 void func_060AA260(void) {
-#ifdef USE_SATURN_MARIA_PC
-    /* PC rendering does not consume the Saturn sprite or after-image state. */
-    SaturnMariaLogStub("func_060AA260");
-    return;
-#endif
     Entity* afterImage;
     Entity* ghost;
     Primitive* prim;
@@ -3209,7 +3208,8 @@ void func_060AA260(void) {
         if ((u16)prim->unk6 > (u16)fadeThreshold) {
             prim->unk6 -= fadeStep;
         }
-        if ((u16)prim->unk6 > 111 && (u16)prim->unkA <= 239) {
+        // 0x060AA2CC: cmp/hi #111 skips, so the blue rises below 112.
+        if ((u16)prim->unk6 <= 111 && (u16)prim->unkA <= 239) {
             prim->unkA += 6;
         }
         if ((u16)prim->unk6 > 87) {
@@ -3224,8 +3224,25 @@ void func_060AA260(void) {
         if (((g_Timer ^ (u32)i) & 1) == 0) {
             continue;
         }
-
-        ghost = &g_Entities[E_AFTERIMAGE_1 + (i >> 1)];
+#ifdef USE_SATURN_MARIA_PC
+        // The PC draws the ghosts as PS1 player entities 1-3
+        // (SatMariaGhostsToPc); hand over the state the Saturn sprite gets.
+        {
+            SatMariaGhost* g = &g_SatMariaGhosts[i >> 1];
+            if (resetAnim != 0) {
+                prim->x1 = 0;
+            }
+            g->x = prim->x0;
+            g->y = prim->y0;
+            g->frame = prim->x1;
+            g->facing = (u8)prim->x2;
+            g->blend = (u8)prim->y1;
+            g->r = (u8)prim->unk6;
+            g->b = (u8)prim->unkA;
+        }
+        continue;
+#endif
+        ghost =&g_Entities[E_AFTERIMAGE_1 + (i >> 1)];
         ghost->posX.i.hi = prim->x0;
         ghost->posY.i.hi = prim->y0;
         ghost->animCurFrame = prim->x1;

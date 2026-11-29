@@ -866,6 +866,34 @@ static void SatMariaInstallGfx(void) {
     fprintf(stderr, "[satmaria] installed %d sprites and %d frames\n",
             SAT_MARIA_IMAGE_COUNT, SAT_MARIA_FRAME_COUNT);
 }
+
+/* func_060AA260 tints the Saturn ghost sprites; the PC draws them like the
+ * PS1 MarUpdateAfterImages (src/maria/pl_utils.c): entities 1-3 with the
+ * colour in g_PlayerDraw[1-3]. */
+static void SatMariaGhostsToPc(void) {
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        const SatMariaGhost* g = &g_SatMariaGhosts[i];
+        Entity* e = &g_Entities[1 + i];
+        PlayerDraw* d = &g_PlayerDraw[1 + i];
+
+        e->animSet = 0x8010;
+        e->unk5A = i + 1;
+        e->palette = SAT_MARIA_PC_PAL;
+        e->posX.i.hi = g->x;
+        e->posY.i.hi = g->y;
+        e->animCurFrame = (u32)g->frame < SAT_MARIA_FRAME_COUNT ? g->frame : 0;
+        e->facingLeft = g->facing;
+        e->blendMode = g->blend;
+        e->zPriority = g_Entities[0].zPriority - 2;
+        d->r0 = d->r1 = d->r2 = d->r3 = g->r;
+        d->g0 = d->g1 = d->g2 = d->g3 = g->r;
+        d->b0 = d->b1 = d->b2 = d->b3 = g->b;
+        d->enableColorBlend = 1;
+        d->flipX = g_SatMariaFlips[e->animCurFrame] ? 2 : 0;
+    }
+}
 #else
 void SatMariaSetChargeGlow(const u8* beColours) { (void)beColours; }
 #endif
@@ -1105,6 +1133,9 @@ void SatMariaUpdate(void) {
     g_SaturnMariaCurrentEntity = s;
     SatMariaMain(g_Player.grabState);
     SatMariaEntityToPc();
+#if defined(SAT_MARIA_PC_GFX_AVAILABLE) && SAT_MARIA_PC_GFX_AVAILABLE
+    SatMariaGhostsToPc();
+#endif
 }
 
 u32* SatMariaSimulatedPad(void) { return &g_Player.padSim; }
