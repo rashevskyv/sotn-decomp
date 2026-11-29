@@ -27,16 +27,20 @@
 // MP bar: palette 10 (a red-to-white ramp) moved by 0..11 colours
 #define HUD_SAT_MP_SHIFTS 12
 
-// VRAM no one used in hidden runs of Saturn Maria (play, pause, walk):
-// the art (256x128 4bpp). Its 23 CLUTs (11 palettes, 12 MP ramps) sit in
-// the free part of the same block, two a row, under images 3 and 4 (x 192
-// of row 256 is in the second frame buffer). A prim names a CLUT by its
-// g_ClutIds slot: port slots above the stock 0x300, below NAME_CLUT 0x3FE.
+// VRAM that no stage used in VRAM dumps of 17 stages (normal, reverse,
+// ST0, Saturn) and of Saturn Maria play: x 480..511 from row 256, the right
+// half of tpage 0x17 (RARE, RNZ0 and ST0 load data to x 448..479). The art
+// takes 120x184 4bpp (s_Place; an edge at u 256 wraps to 0 in a u8), its 23
+// CLUTs (11 palettes, 12 MP ramps) the 12 rows under it, two a row. A prim names a CLUT by its g_ClutIds slot:
+// port slots above the stock 0x300, below NAME_CLUT 0x3FE.
 // Hud_PatchVram sends it again after each F_GAME load.
-#define HUD_SAT_VRAM_X 448
+#define HUD_SAT_VRAM_X 480
 #define HUD_SAT_VRAM_Y 256
+#define HUD_SAT_U0 (HUD_SAT_VRAM_X % 64 * 4) // u of the art in its tpage
+#define HUD_SAT_ART_W 120
+#define HUD_SAT_ART_H 184
 #define HUD_SAT_CLUT_X HUD_SAT_VRAM_X
-#define HUD_SAT_CLUT_Y (HUD_SAT_VRAM_Y + 48)
+#define HUD_SAT_CLUT_Y (HUD_SAT_VRAM_Y + HUD_SAT_ART_H)
 #define HUD_SAT_CLUT_SLOT 0x3E0
 
 typedef struct {
@@ -44,6 +48,13 @@ typedef struct {
 } HudSatImage;
 
 static HudSatImage s_Img[HUD_SAT_IMAGES];
+// u, v of each image in the art: the plaques (80 wide) on top, the vine
+// (48x96) under them, the digits, dash and bar (8x8) right of the vine
+static const u8 s_Place[HUD_SAT_IMAGES][2] = {
+    {0, 0},   {0, 24},  {0, 40},  {0, 48},  {0, 64},  {0, 88},
+    {48, 88}, {56, 88}, {64, 88}, {72, 88}, {80, 88}, {88, 88},
+    {96, 88}, {104, 88}, {112, 88}, {48, 96}, {56, 96}, {64, 96},
+};
 static u16 s_Tpage;
 static s32 s_State; // 0 = not loaded, 1 = ready, -1 = failed
 static s32 s_Hp;    // the shown HP: moves 5 per frame
@@ -63,7 +74,7 @@ static s32 HudSat_Upload(void) {
     static u16 dst[96 * 24]; // the biggest image: 48x96 at 4 px a word
     u16 clut[(HUD_SAT_BANKS + HUD_SAT_MP_SHIFTS) * 16];
     RECT r;
-    s32 i, k, x, y, w, h, off, u = 0, v = 0, rowH = 0;
+    s32 i, k, x, y, w, h, off, u, v;
 
     if (FileReadToBuf(HUD_SAT_PRG, tbl, HUD_SAT_IMAGES_AT, sizeof(tbl)) !=
             sizeof(tbl) ||
@@ -80,13 +91,11 @@ static s32 HudSat_Upload(void) {
         w = tbl[i * 4] * 2;
         h = tbl[i * 4 + 1] * 2;
         off = HudSat_Be16(tbl + i * 4 + 2) * 8;
-        if (w * h / 4 > LEN(dst) || off + w * h / 2 > HUD_SAT_CHR_SIZE) {
+        u = s_Place[i][0];
+        v = s_Place[i][1];
+        if (w * h / 4 > LEN(dst) || off + w * h / 2 > HUD_SAT_CHR_SIZE ||
+            u + w > HUD_SAT_ART_W || v + h > HUD_SAT_ART_H) {
             return 0;
-        }
-        if (u + w > 256) { // next row of the 256-pixel tpage
-            u = 0;
-            v += rowH;
-            rowH = 0;
         }
         // Saturn: the left pixel in the high nibble; PSX: in the low one
         for (k = 0; k < w * h / 4; k++) {
@@ -103,12 +112,10 @@ static s32 HudSat_Upload(void) {
         r.w = w / 4;
         r.h = h;
         LoadImage(&r, (u_long*)dst);
-        s_Img[i].u = u;
+        s_Img[i].u = HUD_SAT_U0 + u;
         s_Img[i].v = v;
         s_Img[i].w = w;
         s_Img[i].h = h;
-        u += w;
-        rowH = h > rowH ? h : rowH;
     }
     for (i = 0; i < HUD_SAT_BANKS * 16; i++) { // Saturn: colour 0 is clear
         clut[i] = i % 16 ? HudSat_Colour(pal + 2 + i * 2) : 0;
@@ -216,6 +223,17 @@ s32 HudSat_Draw(Primitive* p, s32 pauseStep) {
         q[i] = p;
     }
     HudSat_Sprite(q[0], 5, 1, 2, 24);
+
+    // The stock pass puts the PSP sub-weapon icons (prims 7, 8) at y 32 on
+    // the digit box (y 26..40). Saturn draws its one icon in the vine window
+    // under the box (DAT_06085d3c, y 36..46); move them there. ponytail:
+    // PSP icon art, until the Saturn icon bank is ported.
+    for (i = 7; i <= 8; i++) {
+        q[i]->y0 += 9;
+        q[i]->y1 += 9;
+        q[i]->y2 += 9;
+        q[i]->y3 += 9;
+    }
     q[0]->priority = 0x1EF;
 
     // HP: 90 pixels at full, the shown value moves 5 per frame
