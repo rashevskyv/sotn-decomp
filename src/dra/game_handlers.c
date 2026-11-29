@@ -12,6 +12,41 @@ static s32 D_8013640C;
 static s32 D_80136410;
 static NowLoadingModel g_NowLoadingModel;
 
+#ifdef PLATFORM_PSYZ
+#include <psyz/video.h>
+// The picture under a stage load (Play_LoadStageChr) is a VRAM copy of the
+// 256x240 frame: in a wide view the sides went black in one frame and the
+// HUD at the left edge was cut, a jump to 4:3. The copy of the whole wide
+// canvas stands for it (as the game-over melt). The fan edges at 255 move to
+// the frame edges (256 columns, 240 rows), so each quad samples the kept
+// canvas. A wide view without the kept canvas shows black, not the 4:3 copy.
+static void KeepStageFrame(s32 prims) {
+    Primitive* prim;
+    bool kept;
+
+    DrawSync(0); // MoveImage is queued
+    kept = Psyz_VideoKeepCanvas(0, 0, 0, 0x100, 0x100, 0xF0);
+    for (prim = &g_PrimBuf[prims]; prim; prim = prim->next) {
+        if (kept) {
+            if (prim->x0 == 0xFF) {
+                prim->x0 = 0x100;
+            }
+            if (prim->x1 == 0xFF) {
+                prim->x1 = 0x100;
+            }
+            if (prim->y0 == 0xFF) {
+                prim->y0 = prim->v0 = 0xF0;
+            }
+            if (prim->y1 == 0xFF) {
+                prim->y1 = prim->v1 = 0xF0;
+            }
+        } else if (g_WideX) {
+            prim->drawMode = DRAW_HIDE;
+        }
+    }
+}
+#endif
+
 #include "../get_lang.h"
 
 // Function used in a good number of places throughout
@@ -706,6 +741,9 @@ void HandlePlay(void) {
             prim->tpage = 0x110;
             prim = prim->next;
         }
+#ifdef PLATFORM_PSYZ
+        KeepStageFrame(D_8013640C);
+#endif
         SetGPUBuffRGBZero();
         g_GameStep++;
         break;

@@ -125,9 +125,15 @@ static void GameLoopCallback(void) {
     }
     // HD pictures are for the title, loading and game-over screens (owner,
     // 2026-11-18); while the player walks the castle only the dialogue
-    // portraits (main.c, Psyz_HdTexAllow)
-    Psyz_HdTexEnable(
-        g_GameState != Game_Play || g_GameStep != Play_Default ? 1 : 2);
+    // portraits (main.c, Psyz_HdTexAllow). A stage change keeps the castle
+    // mode: in mode 1 the HUD digits of its first frame raised the internal
+    // resolution for two frames, the new canvases took the 256-wide VRAM
+    // frame, and the view showed 4:3 with black sides
+    bool castle = g_GameState == Game_Play &&
+                  (g_GameStep == Play_Default ||
+                   (g_GameStep >= Play_PrepareNextStage &&
+                    g_GameStep <= Play_WaitStagePrg));
+    Psyz_HdTexEnable(castle ? 2 : 1);
     Replay_OnFrame();
     SpawnPoint_OnFrame();
     Cheat_OnFrame();
