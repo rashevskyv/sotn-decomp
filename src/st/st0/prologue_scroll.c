@@ -294,6 +294,12 @@ void PrologueScroll(void) {
             g_LoadFile = CdFile_Prologue;
         }
         D_801BEE08 = g_api.AllocPrimitives(PRIM_SPRT, 0x10);
+#ifdef PLATFORM_PSYZ
+        if (D_801BEE08 < 0) {
+            g_GameStep = 18;
+            return;
+        }
+#endif
         prim = &g_PrimBuf[D_801BEE08];
         for (i = 0; i < 2; i++, prim = prim->next) {
             prim->x0 = (i * 0xb0) + 0x50;
@@ -352,6 +358,12 @@ void PrologueScroll(void) {
             prim->drawMode = DRAW_HIDE;
         }
         D_801BEE0C = g_api.AllocPrimitives(PRIM_TILE, 3);
+#ifdef PLATFORM_PSYZ
+        if (D_801BEE0C < 0) {
+            g_GameStep = 18;
+            return;
+        }
+#endif
         prim = &g_PrimBuf[D_801BEE0C];
         for (i = 0; prim; prim = prim->next, i++) {
             prim->x0 = i * 0xC0;
@@ -543,6 +555,12 @@ void PrologueScroll(void) {
     case 16:
         g_api.PlaySfx(SET_UNK_82);
         primIndex = g_api.AllocPrimitives(PRIM_TILE, 3);
+#ifdef PLATFORM_PSYZ
+        if (primIndex < 0) {
+            g_GameStep = 18;
+            break;
+        }
+#endif
         prim = &g_PrimBuf[D_801BEE08];
         i = 0;
         while (prim) {
@@ -598,7 +616,13 @@ void PrologueScroll(void) {
     case 18:
         g_Settings.D_8003CB04 |= 2;
         InitClutIndices();
-        g_api.FreePrimitives(D_801BEE08);
+#ifdef PLATFORM_PSYZ
+        if (D_801BEE08 >= 0) {
+#endif
+            g_api.FreePrimitives(D_801BEE08);
+#ifdef PLATFORM_PSYZ
+        }
+#endif
 #ifdef PLATFORM_PSYZ
         if (wide_prims >= 0) {
             g_api.FreePrimitives(wide_prims);

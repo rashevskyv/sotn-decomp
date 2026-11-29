@@ -23,6 +23,11 @@ void InitPlayerAfterImage(void) {
     if (g_Entities[E_AFTERIMAGE_1].ext.afterImage.disableFlag) {
         return;
     }
+#ifdef PLATFORM_PSYZ
+    if (!(g_Entities[E_AFTERIMAGE_1].flags & FLAG_HAS_PRIMS)) {
+        return;
+    }
+#endif
     switch (PLAYER.ext.player.anim) {
     case 0x5E:
     case 0x5D:
@@ -97,6 +102,11 @@ void DrawPlayerAfterImage(void) {
     u8 temp_t1;
     u8 temp_t2;
 
+#ifdef PLATFORM_PSYZ
+    if (!(g_Entities[E_AFTERIMAGE_1].flags & FLAG_HAS_PRIMS)) {
+        return;
+    }
+#endif
     temp_t2 = g_Entities[E_AFTERIMAGE_1].ext.afterImage.resetFlag;
     prim = &g_PrimBuf[g_Entities[E_AFTERIMAGE_1].primIndex];
     plDraw = &g_PlayerDraw[1];

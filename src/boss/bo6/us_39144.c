@@ -110,6 +110,11 @@ void func_us_801B94CC(void) {
     if (g_Entities[65].ext.afterImage.disableFlag) {
         return;
     }
+#ifdef PLATFORM_PSYZ
+    if (!(g_Entities[65].flags & FLAG_HAS_PRIMS)) {
+        return;
+    }
+#endif
     if ((g_Ric.padTapped & ~(PAD_START | PAD_SELECT)) ||
         ((g_Ric.padHeld ^ g_Ric.padPressed) & g_Ric.padHeld &
          ~(PAD_START | PAD_SELECT)) ||
@@ -167,6 +172,11 @@ void func_us_801B96F4(void) {
     u8 var_s5;
     u8 resetAnim;
 
+#ifdef PLATFORM_PSYZ
+    if (!(g_Entities[65].flags & FLAG_HAS_PRIMS)) {
+        return;
+    }
+#endif
     resetAnim = g_Entities[65].ext.afterImage.resetFlag;
     prim = &g_PrimBuf[g_Entities[65].primIndex];
     i = 0;
@@ -311,11 +321,17 @@ void DisableAfterImage(s32 resetAnims, s32 time) {
         g_Entities[E_ID_41].ext.disableAfterImage.resetFlag = 1;
         g_Entities[E_ID_41].animCurFrame = g_Entities[E_ID_42].animCurFrame =
             g_Entities[E_ID_43].animCurFrame = 0;
-        prim = &g_PrimBuf[g_Entities[E_ID_41].primIndex];
-        while (prim != NULL) {
-            prim->x1 = 0;
-            prim = prim->next;
+#ifdef PLATFORM_PSYZ
+        if (g_Entities[E_ID_41].flags & FLAG_HAS_PRIMS) {
+#endif
+            prim = &g_PrimBuf[g_Entities[E_ID_41].primIndex];
+            while (prim != NULL) {
+                prim->x1 = 0;
+                prim = prim->next;
+            }
+#ifdef PLATFORM_PSYZ
         }
+#endif
     }
     g_Entities[E_ID_41].ext.disableAfterImage.disableFlag = 1;
     g_Entities[E_ID_41].ext.disableAfterImage.index = 0xA;

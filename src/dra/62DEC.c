@@ -86,17 +86,39 @@ static s32 MemCardInitAndFormat(void) {
     return 0;
 }
 
+#ifdef PLATFORM_PSYZ
+static bool func_80102EB8(void) {
+#else
 static void func_80102EB8(void) {
+#endif
     Primitive *prim1, *prim2, *prim3;
     s32 i;
 
     D_80137E58 = AllocPrimitives(PRIM_GT4, 3);
+#ifdef PLATFORM_PSYZ
+    if (D_80137E58 < 0) {
+        return false;
+    }
+#endif
     prim1 = &g_PrimBuf[D_80137E58];
 
     D_80137E5C = AllocPrimitives(PRIM_G4, 3);
+#ifdef PLATFORM_PSYZ
+    if (D_80137E5C < 0) {
+        FreePrimitives(D_80137E58);
+        return false;
+    }
+#endif
     prim2 = &g_PrimBuf[D_80137E5C];
 
     D_80137E60 = AllocPrimitives(PRIM_LINE_G2, 12);
+#ifdef PLATFORM_PSYZ
+    if (D_80137E60 < 0) {
+        FreePrimitives(D_80137E5C);
+        FreePrimitives(D_80137E58);
+        return false;
+    }
+#endif
     prim3 = &g_PrimBuf[D_80137E60];
 
     for (i = 0; i < 3; i++) {
@@ -138,6 +160,9 @@ static void func_80102EB8(void) {
         prim3->drawMode = DRAW_HIDE;
         prim3 = prim3->next;
     }
+#ifdef PLATFORM_PSYZ
+    return true;
+#endif
 }
 
 static void func_801030B4(bool arg0, Primitive* prim, bool arg2) {
@@ -946,12 +971,34 @@ static u8 D_800A3728[] = {
 
 static MATRIX D_800A37B8 = {0};
 
+#ifdef PLATFORM_PSYZ
+bool func_801042C4(s32 arg0) {
+#else
 void func_801042C4(s32 arg0) {
+#endif
     VECTOR sp10;
     s32 i;
     Primitive* prim;
     const int PrimCount = 4;
 
+#ifdef PLATFORM_PSYZ
+    D_80137E48 = AllocPrimitives(PRIM_TILE, PrimCount);
+    if (D_80137E48 < 0) {
+        return false;
+    }
+    D_80137E40 = AllocPrimitives(PRIM_GT3, 0x18);
+    if (D_80137E40 < 0) {
+        FreePrimitives(D_80137E48);
+        return false;
+    }
+    D_80137E44 = AllocPrimitives(PRIM_LINE_G2, 0x12);
+    if (D_80137E44 < 0) {
+        FreePrimitives(D_80137E40);
+        FreePrimitives(D_80137E48);
+        return false;
+    }
+
+#endif
     D_80137EE0 = arg0;
     D_80097C98 = 0;
     func_800EA5E4(0x18);
@@ -972,7 +1019,9 @@ void func_801042C4(s32 arg0) {
 
     D_801379D0.vx = D_801379D0.vy = 0;
     D_801379D0.vz = 0x100;
+#ifndef PLATFORM_PSYZ
     D_80137E48 = AllocPrimitives(PRIM_TILE, PrimCount);
+#endif
 
     prim = &g_PrimBuf[D_80137E48];
     for (i = 0; i < PrimCount; i++) {
@@ -1015,7 +1064,9 @@ void func_801042C4(s32 arg0) {
     }
 
     SetGeomScreen(0x100);
+#ifndef PLATFORM_PSYZ
     D_80137E40 = AllocPrimitives(PRIM_GT3, 0x18);
+#endif
     prim = &g_PrimBuf[D_80137E40];
     while (prim != NULL) {
         prim->u0 = 0xDB;
@@ -1029,7 +1080,9 @@ void func_801042C4(s32 arg0) {
         prim->drawMode = DRAW_HIDE;
         prim = prim->next;
     }
+#ifndef PLATFORM_PSYZ
     D_80137E44 = AllocPrimitives(PRIM_LINE_G2, 0x12);
+#endif
     prim = &g_PrimBuf[D_80137E44];
     while (prim != NULL) {
         prim->r0 = 0xFF;
@@ -1041,6 +1094,9 @@ void func_801042C4(s32 arg0) {
         prim->drawMode = DRAW_HIDE;
         prim = prim->next;
     }
+#ifdef PLATFORM_PSYZ
+    return true;
+#endif
 }
 
 static void func_80104790(s32 arg0, s32 arg1, s32 arg2) {
@@ -1461,7 +1517,13 @@ void func_80105428(void) {
                 D_801379BC++;
             } else {
                 if (D_80097924 >= 0) {
+#ifdef PLATFORM_PSYZ
+                    if (!func_80102EB8()) {
+                        goto menu_alloc_failed;
+                    }
+#else
                     func_80102EB8();
+#endif
                     D_801379BC = 0x80;
                     if (D_8006C378 < 0) {
                         D_80137E54 = 1;
@@ -1469,7 +1531,13 @@ void func_80105428(void) {
                     }
                 } else {
                     D_80097924 = 0;
+#ifdef PLATFORM_PSYZ
+                    if (!func_80102EB8()) {
+                        goto menu_alloc_failed;
+                    }
+#else
                     func_80102EB8();
+#endif
                     D_801379BC = 0x100;
                 }
             }
@@ -1489,7 +1557,13 @@ void func_80105428(void) {
                 D_80137E4C = 0;
 #endif
             } else {
+#ifdef PLATFORM_PSYZ
+                if (!func_80102EB8()) {
+                    goto menu_alloc_failed;
+                }
+#else
                 func_80102EB8();
+#endif
                 D_801379BC++;
             }
         }
@@ -1502,7 +1576,13 @@ void func_80105428(void) {
         if (HandleSaveMenu(4) != 0) {
             if (!D_80137E6C) {
                 D_80097924 = 0;
+#ifdef PLATFORM_PSYZ
+                if (!func_80102EB8()) {
+                    goto menu_alloc_failed;
+                }
+#else
                 func_80102EB8();
+#endif
                 D_801379BC = 0x100;
 #if TARGET == TARGET_PSP
                 D_80137E4C = 0;
@@ -1633,7 +1713,13 @@ void func_80105428(void) {
                 if (D_80137EE0 != 0) {
                     D_801379BC++;
                 } else {
+#ifdef PLATFORM_PSYZ
+                    if (!func_80102EB8()) {
+                        goto menu_alloc_failed;
+                    }
+#else
                     func_80102EB8();
+#endif
                     D_801379BC++;
                 }
             }
@@ -1647,7 +1733,13 @@ void func_80105428(void) {
 
         } else if (D_80137E4C >= 6 && HandleSaveMenu(0) != 0) {
             if (D_80137E4C == 9) {
+#ifdef PLATFORM_PSYZ
+                if (!func_80102EB8()) {
+                    goto menu_alloc_failed;
+                }
+#else
                 func_80102EB8();
+#endif
                 D_801379BC = 0x200;
             } else {
                 if (D_80137E4C != 6) {
@@ -1686,7 +1778,13 @@ void func_80105428(void) {
         }
         if (temp_result == -1) {
             D_80137E4C = 0xB;
+#ifdef PLATFORM_PSYZ
+            if (!func_80102EB8()) {
+                goto menu_alloc_failed;
+            }
+#else
             func_80102EB8();
+#endif
             D_801379BC++;
         }
         break;
@@ -1841,4 +1939,11 @@ void func_80105428(void) {
         (D_801379BC >= 3 && D_801379BC < 10)) {
         PlaySfx(SFX_SAVE_COFFIN_SWISH);
     }
+#ifdef PLATFORM_PSYZ
+    return;
+
+menu_alloc_failed:
+    D_801379BC = 0x20;
+    D_80137EEC = 0x60;
+#endif
 }

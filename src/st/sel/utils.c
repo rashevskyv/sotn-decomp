@@ -621,9 +621,11 @@ extern s32 MainMenuMaskPrimIndex;
 void DrawHint8x8(u8* str, s32 x, s32 y, s32 tge) {
     // the serif cells sit above the black fade mask (OT 0x1FD): dim them by
     // the mask, as the stock glyphs (OT 0x20) are dimmed
-    Primitive* m = &g_PrimBuf[MainMenuMaskPrimIndex];
+    Primitive* m = MainMenuMaskPrimIndex >= 0
+                       ? &g_PrimBuf[MainMenuMaskPrimIndex]
+                       : NULL;
     s32 v = 0xDC;
-    if (m->type == PRIM_TILE && m->priority == 0x1FD &&
+    if (m && m->type == PRIM_TILE && m->priority == 0x1FD &&
         !(m->drawMode & DRAW_HIDE)) {
         v = v * (0xFF - m->r0) / 0xFF;
     }

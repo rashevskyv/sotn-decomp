@@ -476,8 +476,12 @@ void EntityWarg(Entity* self) {
             self->palette = PAL_FILL_WHITE;
             self->opacity = 0x80;
             primIndex = g_api.AllocPrimitives(4, 3);
+#ifdef PLATFORM_PSYZ
+            if (primIndex < 0) {
+#else
             // That's weird, it should do == -1, right?
             if (!primIndex) {
+#endif
                 DestroyEntity(self);
                 DestroyEntity(self + 1);
                 return;

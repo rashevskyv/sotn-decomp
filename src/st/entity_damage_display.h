@@ -78,7 +78,11 @@ void EntityDamageDisplay(Entity* self) {
         }
 
         primIndex = g_api.AllocPrimitives(PRIM_GT4, self->ext.ndmg.nPrims);
+#ifdef PLATFORM_PSYZ
+        if (primIndex >= 0) {
+#else
         if (primIndex) {
+#endif
             self->primIndex = primIndex;
             self->flags |= FLAG_HAS_PRIMS;
             prim = (NumericPrim*)&g_PrimBuf[primIndex];

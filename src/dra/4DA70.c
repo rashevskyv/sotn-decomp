@@ -125,8 +125,13 @@ s16 AllocPrimitivesReverse(u8 type, s32 count) {
     Primitive* prim;
     s16 index;
 
+#ifdef PLATFORM_PSYZ
+    for (i = LEN(g_PrimBuf) - 1; i >= 0; i--) {
+        prim = &g_PrimBuf[i];
+#else
     for (prim = &g_PrimBuf[LEN(g_PrimBuf) - 1], i = LEN(g_PrimBuf) - 1; i >= 0;
          i--, prim--) {
+#endif
         if (prim->type == PRIM_NONE) {
             DestroyPrimitive(prim);
             if (count == 1) {
@@ -135,12 +140,20 @@ s16 AllocPrimitivesReverse(u8 type, s32 count) {
             } else {
                 prim->type = type;
                 index = AllocPrimitivesReverse(type, count - 1);
+#ifdef PLATFORM_PSYZ
+                if (index < 0) {
+                    prim->type = PRIM_NONE;
+                    return -1;
+                }
+#endif
                 prim->next = &g_PrimBuf[index];
             }
             return i;
         }
     }
-#if TARGET == TARGET_PSP
+#if defined(PLATFORM_PSYZ)
+    return -1;
+#elif TARGET == TARGET_PSP
     return 0;
 #endif
 }

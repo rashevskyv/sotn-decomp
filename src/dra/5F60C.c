@@ -665,6 +665,12 @@ void DrawRichterHud(void) {
     g_PlayerHud.unk24 = 0;
     g_PlayerHud.primIndex1 =
         AllocPrimitivesReverse(PRIM_GT4, RIC_HUD_NUM_SPRITES);
+#ifdef PLATFORM_PSYZ
+    if (g_PlayerHud.primIndex1 < 0) {
+        g_PlayerHud.primIndex2 = -1;
+        return;
+    }
+#endif
     prim = &g_PrimBuf[g_PlayerHud.primIndex1];
 
     SetTexturedPrimRect(prim, 2, 22, 32, 96, 0, 0);
@@ -742,6 +748,13 @@ void DrawRichterHud(void) {
     prim->drawMode = DRAW_ABSPOS;
 
     g_PlayerHud.primIndex2 = AllocPrimitivesReverse(PRIM_GT4, 16);
+#ifdef PLATFORM_PSYZ
+    if (g_PlayerHud.primIndex2 < 0) {
+        FreePrimitives(g_PlayerHud.primIndex1);
+        g_PlayerHud.primIndex1 = -1;
+        return;
+    }
+#endif
     for (prim = &g_PrimBuf[g_PlayerHud.primIndex2], i = 0; prim != 0; i++,
         prim = prim->next) {
         SetTexturedPrimRect(prim, 216 + i * 2, 22, 2, 96, 32 + i * 2, 0);
@@ -955,6 +968,11 @@ void DrawRichterHudSubweapon(void) {
     RicSubwpnIconParams* ptr;
     s32 temp_subWeapon;
 
+#ifdef PLATFORM_PSYZ
+    if (g_PlayerHud.primIndex1 < 0 || g_PlayerHud.primIndex2 < 0) {
+        return;
+    }
+#endif
     if (D_8003C744 == 5) {
         prim = &g_PrimBuf[g_PlayerHud.primIndex1];
         while (prim != NULL) {
@@ -1735,6 +1753,9 @@ void DrawHud(void) {
 
 #ifdef PLATFORM_PSYZ
     g_PlayerHud.primIndex1 = AllocPrimitivesReverse(PRIM_GT4, HUD_ALL);
+    if (g_PlayerHud.primIndex1 < 0) {
+        return;
+    }
 #else
     g_PlayerHud.primIndex1 = AllocPrimitivesReverse(PRIM_GT4, HUD_NUM_SPRITES);
 #endif
@@ -1792,6 +1813,9 @@ void DrawHudSubweapon() {
     }
 #ifdef PLATFORM_PSYZ
     QuickItem_Draw();
+    if (g_PlayerHud.primIndex1 < 0) {
+        return;
+    }
 #endif
     func_800EB4F8(D_800C52F8[g_Status.subWeapon], 0, 0x3C0, 0x120);
     prim = &g_PrimBuf[g_PlayerHud.primIndex1];
