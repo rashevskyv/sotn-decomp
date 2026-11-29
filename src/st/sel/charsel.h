@@ -227,7 +227,7 @@ static void CharselInit(void) {
     MenuHideAllGfx();
 }
 
-// the name in the 8x8 menu font, centred under the card (pack name on uk)
+// The fallback name centred under the card.
 static void CharselName(s32 id, s32 x, s32 sel) {
     const u8* s = (const u8*)LANG_CELL(g_Charsel[id].name);
     s32 n;
@@ -235,6 +235,12 @@ static void CharselName(s32 id, s32 x, s32 sel) {
     for (n = 0; s[n] != 0xFF; n++) {
     }
     x += (CHARSEL_FRAME_W - n * 8) / 2;
+    if (g_Lang) {
+        // The stock name's draw mode also disables dithering for the card.
+        func_801B2700(CS_ART_TPAGE, 0x20);
+        DrawSelectSerif(s, n, x, CS_NAME_Y + 8, sel ? 0xDC : 0x8A);
+        return;
+    }
     for (; *s != 0xFF; s++, x += 8) {
         DrawGlyph(x, CS_NAME_Y + 8, 8, 8, (*s & 0xF) * 8, (*s & 0xF0) / 2,
                   0x196, 0x1E, 0, sel ? 0x80 : 0x50);
@@ -303,9 +309,8 @@ static void CharselDrawCard(s32 id, s32 x, s32 sel) {
         CharselArrows(x, sel);
     }
 #endif
-    // the name in the gothic letters of the file select (uk; en with the HD
-    // letter sheet), as wide as the Saturn name at most; else the Saturn art
-    // (en), else the 8x8 font (the pack's name on uk)
+    // Use the gothic caption when available, then the Saturn name art in
+    // English or the text fallback.
     if (CharselGothic() &&
         DrawGothicCaption(g_Charsel[id].player == PLAYER_RICHTER ? "#richter"
                           : g_Charsel[id].player == PLAYER_ALUCARD
@@ -317,7 +322,7 @@ static void CharselDrawCard(s32 id, s32 x, s32 sel) {
         return;
     }
 #if CHARSEL_SATURN
-    if (!g_Lang || LANG_CELL(g_Charsel[id].name) == g_Charsel[id].name) {
+    if (!g_Lang) {
         CharselQuad(x + (CHARSEL_FRAME_W - CHARSEL_NAME_RICHTER_W * 8) / 2,
                     CS_NAME_Y, CHARSEL_NAME_RICHTER_W * 8, CS_NAME_H,
                     CS_SIDE_U, CS_NAME_V + id * CS_NAME_H,

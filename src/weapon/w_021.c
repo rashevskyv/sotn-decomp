@@ -32,6 +32,9 @@ void func_97000_8017AB54(u8* str, u8 lowerLeft) {
 
     s16 textWidth = 0;
     s32 widthTemp;
+#ifdef PLATFORM_PSYZ
+    s32 serif = g_Lang ? Lang_PlateText(str) : -1;
+#endif
     // serves two purposes, use #define for dual names
     u16 dualVar = 0;
 #define charcount dualVar
@@ -41,6 +44,11 @@ void func_97000_8017AB54(u8* str, u8 lowerLeft) {
 
     chIdx = &toPrint;
     while (1) {
+#ifdef PLATFORM_PSYZ
+        if (serif >= 0 || chIdx == toPrint + sizeof(toPrint)) {
+            break;
+        }
+#endif
         ch = *str++;
         if (ch == 0xFF) {
             ch = *str++;
@@ -71,6 +79,11 @@ void func_97000_8017AB54(u8* str, u8 lowerLeft) {
         chIdx++;
     }
 
+#ifdef PLATFORM_PSYZ
+    if (serif >= 0) {
+        charcount = 1;
+    }
+#endif
     g_unkGraphicsStruct.BottomCornerTextPrims =
         g_api.AllocPrimitives(PRIM_SPRT, charcount + 4);
     if (g_unkGraphicsStruct.BottomCornerTextPrims == -1) {
@@ -96,6 +109,14 @@ void func_97000_8017AB54(u8* str, u8 lowerLeft) {
     } else {
         xpos = 0xD4 - textWidth;
     }
+#ifdef PLATFORM_PSYZ
+    if (serif >= 0) {
+        textWidth = serif + (lowerLeft ? 4 : 0);
+        if (!lowerLeft) {
+            xpos = 0xD4 - textWidth;
+        }
+    }
+#endif
     prim->x0 = prim->x2 = xpos;
     prim->x1 = prim->x3 = xpos + textWidth + 0x20;
     prim->y0 = prim->y1 = 0xD0;
@@ -145,7 +166,18 @@ void func_97000_8017AB54(u8* str, u8 lowerLeft) {
     xpos += 0x10;
 
     chIdx = &toPrint;
-    for (prim = prim->next; prim != NULL;) {
+    prim = prim->next;
+#ifdef PLATFORM_PSYZ
+    if (serif >= 0) {
+        Lang_PlateSprite(prim);
+        prim->priority = 0x1F0;
+        prim->drawMode = DRAW_DEFAULT;
+        prim->x0 = xpos;
+        prim->y0 = 0xD4 - 3; // match the popup.h plate baseline
+        prim = prim->next;
+    }
+#endif
+    for (; prim != NULL;) {
         ch = *chIdx++;
         if (ch != 0) {
             prim->u0 = (ch & 0xF) * 8;
