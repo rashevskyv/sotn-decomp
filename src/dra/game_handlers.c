@@ -530,7 +530,13 @@ void HandlePlay(void) {
     case Play_PrepareNextStage:
 #ifdef PLATFORM_PSYZ
         if (Cheat_RoomReloadActive()) {
-            // The same overlay and sound bank are already loaded.
+            // The same overlay and sound bank are already loaded. Stop only
+            // the room loops (channels 20-23): rain, gears. The music plays on.
+            // NO4 keeps 22/23: its waterfall flag blocks a restart.
+            if (g_StageId != STAGE_NO4) {
+                PlaySfx(SET_UNK_A6);
+            }
+            PlaySfx(SET_RELEASE_RATE_HIGH_20_21);
             g_GameStep = Play_Default;
             g_GameEngineStep = Engine_Init;
             break;
