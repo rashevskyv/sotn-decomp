@@ -290,6 +290,7 @@ static const struct {
     {"relic_hint", &g_RelicHint},
     {"room_edge_fade", &g_RoomEdgeFade},
     {"elevator_front_ornaments", &g_ElevatorFront},
+    {"hud_liquid_motion", &g_HudLiquidSim},
 };
 
 static const char ini_stitch[] =
@@ -412,6 +413,10 @@ void Wide_SaveIni(void) {
     fprintf(f, "room_stitch = %d\nroom_edge_fade = %d\n", g_RoomStitch,
             g_RoomEdgeFade);
     fprintf(f, "elevator_front_ornaments = %d\n", g_ElevatorFront);
+    fputs("; hud_liquid_motion: 1 = the hearts liquid of the HUD moves: waves,\n"
+          "; tilt, bubbles, foam, splashes, colour flow. 0 = it stands still.\n",
+          f);
+    fprintf(f, "hud_liquid_motion = %d\n", g_HudLiquidSim);
     fputs(ini_loading, f);
     fprintf(f, "skip_cd_rooms = %d\nshow_loading_text = %d\n", g_SkipCdRooms,
             g_ShowLoadingText);
