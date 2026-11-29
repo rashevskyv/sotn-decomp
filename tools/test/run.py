@@ -77,6 +77,29 @@ def t_wide_maths(_o):
         assert r.returncode == 0, (r.stdout + r.stderr)[-800:]
 
 
+def t_prim_alloc(_o):
+    psyz_include = Path(REPO) / "tools" / "psyz" / "psyz" / "include"
+    if not psyz_include.is_dir():
+        raise Skip("tools/psyz is not initialized")
+    cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    if not cc:
+        raise Skip("no C compiler")
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = os.path.join(tmp, "prim_alloc_test")
+        r = sh([
+            cc, "-std=gnu17", "-g", "-O1", "-fsanitize=address,undefined",
+            "-fno-sanitize-recover=all", "-fno-omit-frame-pointer", "-no-pie",
+            "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
+            "-DPLATFORM_PSYZ", "-D__psyz", "-D_internal_version_us",
+            "-DHARD_LINK", "-DNON_MATCHING", "-DPERMUTER",
+            "-Iinclude", "-Isrc/dra", "-Isrc/pc", "-I", str(psyz_include),
+            "src/pc/prim_alloc_test.c", "src/dra/4DA70.c", "-o", exe,
+        ], cwd=REPO)
+        assert r.returncode == 0, "compile: " + r.stderr[-1500:]
+        r = sh([exe])
+        assert r.returncode == 0, (r.stdout + r.stderr)[-1500:]
+
+
 def box_lines(markup):
     """Text lines of a box: split at \\n and at a run of two or more native ops (a new speaker).
     ponytail: a guess at the op kinds; the exact check is sotn_lang.py width (needs the owner's sources)."""
@@ -269,7 +292,7 @@ def t_no_stock_in_git(_o):
     return "tracked files clean; " + r.stdout.strip().splitlines()[-1]
 
 
-OFFLINE = [t_lang_selftest, t_wide_maths, t_script_tables, t_hd_names, t_hd_parity,
+OFFLINE = [t_lang_selftest, t_wide_maths, t_prim_alloc, t_script_tables, t_hd_names, t_hd_parity,
            t_stock_guard_selftest, t_no_stock_in_git]
 
 

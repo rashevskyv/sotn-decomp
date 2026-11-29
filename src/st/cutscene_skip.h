@@ -5,8 +5,15 @@ extern s32 g_SkipCutscene;
 void CutsceneSkip(Entity* self) {
     if (g_pads[0].tapped == PAD_START) {
         g_SkipCutscene = true;
+#ifdef PLATFORM_PSYZ
+        if ((self->flags & FLAG_HAS_PRIMS) && self->primIndex >= 0) {
+            g_api.FreePrimitives(self->primIndex);
+        }
+        self->flags &= ~FLAG_HAS_PRIMS;
+#else
         g_api.FreePrimitives(self->primIndex);
         self->flags ^= FLAG_HAS_PRIMS;
+#endif
         if (g_Dialogue.primIndex[1] != -1) {
             g_api.FreePrimitives(g_Dialogue.primIndex[1]);
         }

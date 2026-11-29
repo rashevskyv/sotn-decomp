@@ -142,8 +142,9 @@ void SatMariaDestroyEntity(void* entity) {
     memset(entity, 0, sizeof(SatMariaEntity));
 }
 
+static s32 s_NextPrim;
+
 s32 SatMariaAllocPrimitives(s32 type, s32 count) {
-    static s32 s_NextPrim;
     s32 base = s_NextPrim;
     s32 i;
     if (count < 1 || base + count > SAT_MARIA_PRIM_COUNT) {
@@ -464,6 +465,11 @@ static void SatMariaPcToEntity(void) {
     s->hitEffect = p->hitEffect;
 }
 
+static void SatMariaInit(u16 params) {
+    s_NextPrim = 0;
+    func_060A5208(params);
+}
+
 void InitPlayerMariaSaturn(void) {
     SaturnMariaLoadPrg();
 #if defined(SAT_MARIA_PC_GFX_AVAILABLE) && SAT_MARIA_PC_GFX_AVAILABLE
@@ -471,7 +477,7 @@ void InitPlayerMariaSaturn(void) {
 #endif
     // The wrapper mirrors the PC and Saturn player entities around the update.
     g_PlOvl.D_8013C000 = SatMariaUpdate;
-    g_PlOvl.D_8013C004 = func_060A5208;
+    g_PlOvl.D_8013C004 = SatMariaInit;
     g_PlOvl.D_8013C008 = func_060AC604;
     g_PlOvl.GetPlayerSensor = SatMariaGetPlayerSensorPc;
     fprintf(stderr, "[satmaria] player 3 ready\n");
@@ -489,7 +495,7 @@ void SatMariaUpdate(void) {
     // callback. Run it once here so the afterimage entities have sprites.
     if (!s_PlayerInitDone) {
         InitPlayerMariaSaturn();
-        func_060A5208(0);
+        SatMariaInit(0);
 #if defined(SAT_MARIA_PC_GFX_AVAILABLE) && SAT_MARIA_PC_GFX_AVAILABLE
         // The stage reload replaces g_api, so install the bank again.
         SatMariaInstallGfx();
