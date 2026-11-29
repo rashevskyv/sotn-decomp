@@ -4,6 +4,7 @@
 #include "fmv_mdec.h"
 #include "pc.h"
 #include "../dra/dra.h"
+#include "../main/psxsdk/libspu/libspu_internal.h"
 #include "../st/sel/sel.h"
 #include <SDL3/SDL.h>
 #include <psyz/cd.h>
@@ -26,9 +27,31 @@ enum { FMV_FPS = 15 };
 typedef struct {
     char trackPath[sizeof(SOTN_DATA_DIR) + 64];
     bool mounted;
+    bool cdInputSaved;
+    u16 cdMix, cdVolL, cdVolR; // the game's SPU CD input before the movie
 } MovieAudio;
 
+void SetCdVolume(s8 s_num, s16 arg1, s16 arg2);
+
+// The XA of a movie plays through the SPU CD input. The game fades its music
+// out before the new-game movie (CdFadeOut: CD mix off, CD volume 0), so the
+// movie had no sound. The movie opens the input at SoundInit's volume, as at
+// boot, and gives the game its own CD input back at the end.
+static void OpenCdInput(MovieAudio* audio) {
+    audio->cdMix = _spu_RXX->rxx.spucnt & 1;
+    audio->cdVolL = _spu_RXX->rxx.cd_vol.left;
+    audio->cdVolR = _spu_RXX->rxx.cd_vol.right;
+    audio->cdInputSaved = true;
+    SsSetSerialAttr(SS_SERIAL_A, SS_MIX, SS_SON);
+    SetCdVolume(SS_SERIAL_A, 0x78, 0x78);
+}
+
 static void StopAudio(MovieAudio* audio) {
+    if (audio->cdInputSaved) {
+        SsSetSerialAttr(SS_SERIAL_A, SS_MIX, audio->cdMix ? SS_SON : SS_SOFF);
+        _spu_RXX->rxx.cd_vol.left = audio->cdVolL;
+        _spu_RXX->rxx.cd_vol.right = audio->cdVolR;
+    }
     if (audio->mounted) {
         CdControlF(CdlStop, NULL);
         if (Psyz_CdSetDiskPath(g_GameParams.diskPath) < 0) {
@@ -142,6 +165,8 @@ static bool PresentMovie(FmvStr* str, FmvStrFrame* frame, FmvMdec* mdec,
                 movieNames[g_CurrentStream]);
         StopAudio(&audio);
         audio = (MovieAudio){0};
+    } else {
+        OpenCdInput(&audio);
     }
     const Uint64 start = SDL_GetTicksNS();
     Uint64 nextLog = SDL_NS_PER_SECOND;
