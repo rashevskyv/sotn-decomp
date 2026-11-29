@@ -2980,8 +2980,11 @@ endif()
 # after add_subdirectory has the same effect on the pinned psyz target.
 option(SOTN_PSYZ_OUNCE_PORTLIBS
     "Skip Switch 1 Mesa paths for the Switch 2 PsyZ target" OFF)
-if(SOTN_PSYZ_OUNCE_PORTLIBS AND NINTENDO_SWITCH)
-    set(NINTENDO_SWITCH2 ON) # libounce's Switch2.cmake also sets it
+if(SOTN_PSYZ_OUNCE_PORTLIBS AND NINTENDO_SWITCH AND NOT NINTENDO_SWITCH2)
+    message(FATAL_ERROR
+        "SOTN_PSYZ_OUNCE_PORTLIBS=ON requires the Switch 2 toolchain "
+        "(NINTENDO_SWITCH2 must be set). Switch 1 build refused; "
+        "set SOTN_PSYZ_OUNCE_PORTLIBS=OFF for Switch 1.")
 endif()
 add_subdirectory(tools/psyz/psyz)
 if(NINTENDO_SWITCH2 AND SOTN_PSYZ_OUNCE_PORTLIBS)
