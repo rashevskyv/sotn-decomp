@@ -1294,10 +1294,11 @@ bool StatusPause(s32 arg0) {
 // clipped, and the HP number starts at row 17 in the mockup
 #define HUD_DY 3
 // the sub-weapon icon by g_Status.subWeapon: top-left x, y and size, scaled
-// from 16x16 (owner layout, HUD editor v20, 2026-11-29: y = editor y + HUD_DY)
+// from 16x16 (owner layout, HUD editor v20, 2026-11-29: y = editor y + HUD_DY;
+// the Bible 1 px right of it, owner 2026-11-29)
 static const u8 g_HudSubRect[10][3] = {
     {9, 30, 16}, {8, 30, 16}, {7, 29, 17}, {7, 29, 17}, {8, 31, 15},
-    {8, 30, 16}, {6, 28, 20}, {3, 23, 26}, {8, 30, 14}, {8, 30, 15},
+    {9, 30, 16}, {6, 28, 20}, {3, 23, 26}, {8, 30, 14}, {8, 30, 15},
 };
 // the third-hand item: 16x16 right of the frame
 #define HUD_THIRD_HAND_X 90
