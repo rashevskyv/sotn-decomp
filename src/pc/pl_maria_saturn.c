@@ -91,18 +91,6 @@ static SatMariaEntity* SatMariaPlayer(void) {
     return (SatMariaEntity*)g_SaturnMariaEntityStorage;
 }
 
-/* maria.c reads g_Player with the Saturn layout. This bridge sees the PC
- * layout, so name the three fields the hit test needs by their Saturn offset. */
-typedef struct {
-    u8 pad0[0x3CC];
-    u16 timers[16];
-    u8 pad1[0x44A - 0x3CC - 0x20];
-    u16 damageTaken;
-    u8 pad2[0x450 - 0x44A - 2];
-    u16 grabState;
-} SatMariaPlayerView;
-#define SAT_PLAYER ((SatMariaPlayerView*)&g_Player)
-
 void* CreateSpriteObject(u16 charBase, u16 clutBase, void* images, s32 maxParts);
 u8 g_SaturnMariaPrimStorage[SAT_MARIA_PRIM_COUNT * SAT_MARIA_PRIM_SIZE]
     __attribute__((aligned(8)));
@@ -308,7 +296,9 @@ void SaturnMariaLogStub(const char* name) {
     fprintf(stderr, "[satmaria] stub %s\n", name);
 }
 
-extern void func_060A5BE8(void);
+extern void SatMariaMain(u16 grabState);
+extern void SatMariaClearHitTimer(void);
+extern bool CalcPlayerDamage(DamageParam* damage);
 extern void func_060A5208(u16 params);
 extern void SatMariaGetPlayerSensor(Collider* col);
 
@@ -432,6 +422,8 @@ static void SatMariaEntityToPc(void) {
     p->opacity = s->opacity;
 }
 
+static SatMariaEntity s_SatMariaAttacker;
+
 /* Only the fields the PC game loop writes on the player: position (rooms,
  * warps), movement, step and the hit result. The drawing and animation
  * fields belong to the Saturn code. A stage load clears the PC entity
@@ -463,6 +455,16 @@ static void SatMariaPcToEntity(void) {
     s->nFramesInvincibility = p->nFramesInvincibility;
     s->stunFrames = p->stunFrames;
     s->hitEffect = p->hitEffect;
+
+    s->unkB4 = NULL;
+    if (p->hitParams && p->unkB8) {
+        const Entity* attacker = p->unkB8;
+        s_SatMariaAttacker.posX = attacker->posX.val;
+        s_SatMariaAttacker.velocityX = attacker->velocityX;
+        s_SatMariaAttacker.hitboxOffX = attacker->hitboxOffX;
+        s_SatMariaAttacker.facingLeft = attacker->facingLeft;
+        s->unkB4 = &s_SatMariaAttacker;
+    }
 }
 
 static void SatMariaInit(u16 params) {
@@ -481,6 +483,58 @@ void InitPlayerMariaSaturn(void) {
     g_PlOvl.D_8013C008 = func_060AC604;
     g_PlOvl.GetPlayerSensor = SatMariaGetPlayerSensorPc;
     fprintf(stderr, "[satmaria] player 3 ready\n");
+}
+
+/* Saturn step 12 (func_060A7DF4) is a stub, so the PC runs the grab here
+ * like the PS1 MarStepBossGrab (src/maria/pl_steps.c:755-801). Maria stays
+ * still while held: the grabber moves her (Akmodan II) or counts her
+ * velocity (Darkwing Bat, e_darkwing_bat.c:122,151). Returns 1 while held. */
+#define SAT_MARIA_GRAB_TIMEOUT 600
+static int SatMariaGrab(void) {
+    static u16 s_LastState;
+    static int s_StateFrames;
+    Entity* p = &g_Entities[0];
+    DamageParam damage = {0};
+
+    if (g_Player.grabState != s_LastState) {
+        s_LastState = g_Player.grabState;
+        s_StateFrames = 0;
+    }
+    switch (g_Player.grabState) {
+    case GRAB_NONE:
+        return 0;
+    case GRAB_START:
+        p->velocityX = p->velocityY = 0;
+        g_Player.grabState = GRAB_HELD;
+        break;
+    case GRAB_DAMAGE:
+        damage.damageKind = DAMAGEKIND_1;
+        damage.damageTaken = g_Player.grabDamage;
+        if (!CalcPlayerDamage(&damage)) {
+            g_Player.grabState = GRAB_HELD;
+            break;
+        }
+        g_Player.grabDamage = 0; // deadly: the hit below runs the death step
+        /* fallthrough */
+    case GRAB_RELEASE:
+        // The normal hit (step 10) knocks her free. It skips the i-frames,
+        // as the PS1 sets PL_S_HIT directly.
+        g_Player.grabState = GRAB_NONE;
+        SatMariaClearHitTimer();
+        p->hitParams = DAMAGEKIND_3;
+        p->hitPoints = g_Player.grabDamage;
+        return 0;
+    }
+    // ponytail: a grabber that dies or leaves without a reset would hold
+    // her forever; free her after 10 s without a grab state change.
+    if (++s_StateFrames > SAT_MARIA_GRAB_TIMEOUT) {
+        g_Player.grabState = GRAB_NONE;
+        return 0;
+    }
+    // The Saturn update is skipped, so drop contacts as its end would.
+    p->hitParams = 0;
+    p->hitPoints = 0;
+    return 1;
 }
 
 /* Run one Saturn player update, then mirror the fields the PC renderer and
@@ -506,6 +560,9 @@ void SatMariaUpdate(void) {
     g_api.o.spriteBanks[0x10] = (SpriteParts**)s_SatMariaFrameSlots;
     SatMariaLoadClut();
 #endif
+    if (SatMariaGrab()) {
+        return;
+    }
     SatMariaPcToEntity();
     if (!s->unk0) {
         s->unk0 = CreateSpriteObject(0, 0, NULL, 1);
@@ -513,24 +570,15 @@ void SatMariaUpdate(void) {
     s->palette = SAT_MARIA_PC_PAL;
     s->animSet = 0x8010;
     g_SaturnMariaCurrentEntity = s;
-    func_060A5BE8();
+    SatMariaMain(g_Player.grabState);
     SatMariaEntityToPc();
 }
 
-static SatMariaEntity s_SatMariaAttacker;
+u32* SatMariaSimulatedPad(void) { return &g_Player.padSim; }
 
 void SatMariaHitTest(int damage, int deadly) {
     SatMariaEntity* s = SatMariaPlayer();
-    s32 oldGrab = SAT_PLAYER->grabState;
-    u16 oldScene = SAT_PLAYER->timers[12];
-    u16 oldInvincible = SAT_PLAYER->timers[13];
-
-    // The Saturn hit branch runs only when no normal move is in progress.
-    SAT_PLAYER->grabState = 2;
-    SAT_PLAYER->timers[12] = SAT_PLAYER->timers[13] = 0;
-    s->hitParams = DAMAGEKIND_3;
-    s->hitPoints = (s16)damage;
-    SAT_PLAYER->damageTaken = (u16)damage;
+    SatMariaPcToEntity();
     memset(&s_SatMariaAttacker, 0, sizeof(s_SatMariaAttacker));
     s_SatMariaAttacker.posX = s->posX - 0x180000;
     s_SatMariaAttacker.velocityX = -0x10000;
@@ -538,15 +586,11 @@ void SatMariaHitTest(int damage, int deadly) {
     if (deadly) {
         g_Status.hp = 0;
     }
-    SatMariaPcToEntity();
     s->hitParams = DAMAGEKIND_3;
     s->hitPoints = (s16)damage;
     g_SaturnMariaCurrentEntity = s;
-    func_060A5BE8();
+    SatMariaRunHitTest((u16)damage);
     SatMariaEntityToPc();
-    SAT_PLAYER->grabState = (u16)oldGrab;
-    SAT_PLAYER->timers[12] = oldScene;
-    SAT_PLAYER->timers[13] = oldInvincible;
     fprintf(stderr, "[satmaria] hit test: %d damage, step %d, hp %d\n",
             damage, g_Entities[0].step, g_Status.hp);
 }
@@ -718,7 +762,6 @@ s32 func_060AA608(FrameProperty* frameProps, AnimationFrame** anims) {
     s32 ret = 0;
     u16 pose;
 
-    (void)frameProps;
     if (!e->anim) {
         return -1;
     }
@@ -748,6 +791,7 @@ s32 func_060AA608(FrameProperty* frameProps, AnimationFrame** anims) {
             if (!next) {
                 next = frames;
             }
+            frames = next;
             e->anim = next;
             e->pose = 0;
             ret = -2;
@@ -756,8 +800,15 @@ s32 func_060AA608(FrameProperty* frameProps, AnimationFrame** anims) {
             e->poseTimer = (s16)f.duration;
         }
     }
-    pose = (u16)e->pose;
-    e->animCurFrame = (s16)(SaturnMariaReadU16(&frames[pose].pose) & 0x1FF);
+    pose = SaturnMariaReadU16(&frames[e->pose].pose);
+    if (frameProps) {
+        const FrameProperty* props = &frameProps[pose >> 9];
+        e->hitboxOffX = props->unk0;
+        e->hitboxOffY = props->unk2;
+        e->hitboxWidth = props->hitboxWidth;
+        e->hitboxHeight = props->hitboxHeight;
+    }
+    e->animCurFrame = (s16)(pose & 0x1FF);
 #if defined(SAT_MARIA_PC_GFX_AVAILABLE) && SAT_MARIA_PC_GFX_AVAILABLE
     if ((u32)e->animCurFrame < SAT_MARIA_FRAME_COUNT) {
         g_PlayerDraw[0].flipX = g_SatMariaFlips[e->animCurFrame] ? 2 : 0;

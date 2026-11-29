@@ -22,6 +22,9 @@
 #include "../saturn/satz/prototypes.h"
 #endif
 
+// Saturn padHeld and padSim overlap the PC engine's grab fields.
+static u32 s_SatMariaPadHeld;
+
 typedef enum {
     TELEPORT_CHECK_NONE = 0,
     TELEPORT_CHECK_TO_RTOP = 2,
@@ -95,7 +98,7 @@ extern s32 AllocPrimitives(s32 type, s32 count);
 extern s32 func_06008524(u32 dest, void* src, u32 cnt);
 extern void func_0600B104(SpritePart* part, s32 arg1, s32 count);
 extern void MariaSetInit(s32 step_s);
-extern s32 CalcPlayerDamage(DamageParam* damage);
+extern bool CalcPlayerDamage(DamageParam* damage);
 extern AnimationFrame g_MariaAnim_060C2B04[];
 extern AnimationFrame g_MariaAnim_060C2BB8[];
 extern AnimationFrame g_MariaAnim_060C2BEC[];
@@ -286,7 +289,7 @@ void func_060A5208(u16 params) {
     g_CurrentEntity->unk0->zPriority = 0x8F;
     *MARIA_DEBUG_BYTE = 0x80;
     *MARIA_GRAPHICS_FLAG = 1;
-    g_Player.padSim = 0;
+    (*SatMariaSimulatedPad()) = 0;
     g_Player.demo_timer = 16;
 
     e = &g_Entities[E_AFTERIMAGE_1];
@@ -576,7 +579,6 @@ void func_060A5AD4(s32 arg0) {
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A5AD4, func_060A5AD4);
 #endif
 #endif
-#ifdef USE_SATURN_MARIA_PC
 /* This file tests the Saturn PlayerPad bits (sattypes.h), but the PC
  * g_pads hold PSX bits. Convert PSX to Saturn at each read. Circle maps to
  * the Saturn C button (0x200), which has no PlayerPad name. */
@@ -596,10 +598,23 @@ static u32 SatMariaPad(u32 psx) {
     }
     return sat;
 }
-#else
-#define SatMariaPad(pad) (pad)
-#endif
-void func_060A5BE8(void) {
+void SatMariaMain(u16 grabState);
+void SatMariaRunHitTest(u16 damage) {
+    s16 scene = g_Player.timers[MARIA_PL_T_INVINCIBLE_SCENE];
+    s16 invincible = g_Player.timers[MARIA_PL_T_INVINCIBLE];
+
+    g_Player.timers[MARIA_PL_T_INVINCIBLE_SCENE] = 0;
+    g_Player.timers[MARIA_PL_T_INVINCIBLE] = 0;
+    g_Player.damageTaken = damage;
+    SatMariaMain(GRAB_NONE);
+    g_Player.timers[MARIA_PL_T_INVINCIBLE_SCENE] = scene;
+    g_Player.timers[MARIA_PL_T_INVINCIBLE] = invincible;
+}
+
+// The PC grab (pl_maria_saturn.c) sends its release hit past the i-frames.
+void SatMariaClearHitTimer(void) { g_Player.timers[MARIA_PL_T_INVINCIBLE] = 0; }
+
+void SatMariaMain(u16 grabState) {
     DamageParam damage;
     SpriteObject* sprite;
     s32 i;
@@ -670,25 +685,25 @@ void func_060A5BE8(void) {
     }
 
     if (D_80097C98 != 0) {
-        g_Player.padSim = 0;
+        (*SatMariaSimulatedPad()) = 0;
         g_Player.demo_timer = 16;
     }
-    g_Player.padHeld = g_Player.padPressed;
+    s_SatMariaPadHeld = g_Player.padPressed;
     if (g_Player.demo_timer != 0) {
         g_Player.demo_timer--;
         if (g_Player.demo_timer == 0) {
             *MARIA_GRAPHICS_FLAG = 1;
         }
-        g_Player.padPressed = SatMariaPad(g_Player.padSim); // DRA: PSX bits
+        g_Player.padPressed = SatMariaPad((*SatMariaSimulatedPad())); // DRA: PSX bits
     } else {
         g_Player.padPressed = SatMariaPad(g_pads[0].pressed);
         if (*MARIA_GRAPHICS_FLAG != 0) {
             *MARIA_GRAPHICS_FLAG = 0;
-            g_Player.padHeld = g_Player.padPressed;
+            s_SatMariaPadHeld = g_Player.padPressed;
         }
     }
     g_Player.padTapped =
-        g_Player.padPressed & (g_Player.padHeld ^ g_Player.padPressed);
+        g_Player.padPressed & (s_SatMariaPadHeld ^ g_Player.padPressed);
 
     if (PLAYER.step != 16) {
         teleport = func_060A5060();
@@ -703,11 +718,11 @@ void func_060A5BE8(void) {
         func_060A59A8();
         func_060BABE0();
     } else if (PLAYER.step != 32) {
-        if (g_Player.grabState == 0) {
+        // Step 12 is a stub. SatMariaGrab (pl_maria_saturn.c) runs the grab
+        // and never passes a grab state here; keep the normal update.
+        if (grabState >= GRAB_START) {
             func_060A59A8();
             func_060BABE0();
-        } else if (g_Player.grabState == 1) {
-            RicSetStep(12);
         } else if ((g_Player.timers[MARIA_PL_T_INVINCIBLE_SCENE] |
                     g_Player.timers[MARIA_PL_T_INVINCIBLE]) != 0) {
             func_060A59A8();
@@ -1450,6 +1465,12 @@ void func_060A7508(void) {
     s16 distance;
 
     entity = PLAYER.unkB4;
+#ifdef USE_SATURN_MARIA_PC
+    if (entity == NULL) {
+        PLAYER.entityRoomIndex = PLAYER.facingLeft;
+        return;
+    }
+#endif
     if (entity->facingLeft) {
         attackerOffX = -entity->hitboxOffX;
     } else {
@@ -2205,7 +2226,7 @@ void func_060A8A38(void) {
 void func_060A8AE8(void) {
     PLAYER.velocityY = 0;
     PLAYER.velocityX = 0;
-    g_Player.padSim = 0;
+    (*SatMariaSimulatedPad()) = 0;
     g_Player.demo_timer = 4;
 
     switch (PLAYER.step_s) {
@@ -2794,7 +2815,7 @@ void func_060AA0A0(void) {
         return;
     }
 
-    if (((g_Player.padTapped | (g_Player.padHeld & ~g_Player.padPressed)) &
+    if (((g_Player.padTapped | (s_SatMariaPadHeld & ~g_Player.padPressed)) &
          ~8U) ||
         PLAYER.velocityY > FIX(0.5)) {
         afterimage->index = 0;

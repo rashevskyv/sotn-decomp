@@ -892,9 +892,15 @@ fn emit_pc_header(
             )));
         }
         let image_word = (frame.image_index + 256) | 0x8000;
+        // Saturn offsets sprite parts from the center of the image.
+        let entry = &decoded.entries[frame.image_index as usize];
+        // PC mirrors the X offset with the combined object and part flip.
+        let offset_x = if frame.flip { -frame.pivot_x } else { frame.pivot_x };
+        let top_x = offset_x - i16::from(entry.stored_width);
+        let top_y = frame.pivot_y - i16::from(entry.stored_height);
         out.push_str(&format!(
             "static short g_SatMariaFrame{index}[] = {{(short)0x{image_word:04X}, {}, {}, 0}};\n",
-            frame.pivot_x, frame.pivot_y
+            top_x, top_y
         ));
     }
 
