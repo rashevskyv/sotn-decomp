@@ -1566,32 +1566,60 @@ static const u32 g_HudGleam[HUD_FLASK_H] = {
     0, 0, 0, 0, 0, 0x2000, 0xf00, 0x180, 0xc0, 0x40, 0x60, 0x20,
 };
 // The liquid moves (owner, 2026-11-29). Depth unit: 1 px = 512. The surface
-// carries two small waves; the tilt follows the console on a spring, so the
-// liquid sloshes after a tilt; bubbles rise from the bottom.
-#define HUD_WAVE_AMP 280 // about 0.55 px
+// carries three waves, larger while the liquid sloshes (the tilt follows the
+// console on a spring, Hud_Arc). A slosh runs up the wall, leaves a wet film
+// on the rim that drains and drips, and throws drops from the high side.
+// Bubbles rise from the bottom and pop into drops at the surface; a fast
+// drop that falls back may bounce once. A shaken console (Port_PadShake)
+// whips the liquid: foam on top, more bubbles and drops, swirls inside. The
+// colour flows to a new one with swirls, a thin layer lets more light through
+// (paler), new hearts make it glow. sotn.ini hud_liquid_motion = 0 stops it.
+#define HUD_WAVE_AMP 420 // about 0.8 px
 #define HUD_WAVE_K 100   // phase per half pixel (4096 a turn): ~1 wave a disc
 #define HUD_WAVE_SPEED 60 // phase a frame: a wave in ~1.1 s
-#define HUD_WAVE2_AMP 140
-#define HUD_WAVE2_K 170
-#define HUD_WAVE2_SPEED (-37)
-#define HUD_BUBBLES 3
+#define HUD_WAVE2_AMP 220
+#define HUD_WAVE2_K 230
+#define HUD_WAVE2_SPEED (-45)
+#define HUD_WAVE3_AMP 110 // small fast ripples
+#define HUD_WAVE3_K 420
+#define HUD_WAVE3_SPEED 130
+#define HUD_SLOSH 300 // the waves grow by |tilt speed| x this / 4096, to 2x
+#define HUD_BUBBLES 3      // bubbles of calm liquid
+#define HUD_BUBBLES_MAX 12 // bubbles of shaken liquid
+#define HUD_FOAM_PX 50     // the foam of full shaking: pixels over the liquid
+#define HUD_SHAKE 1        // shake energy per 1/16 m/s2 of the accelerometer
+#define HUD_THIN 35        // an almost empty disc: the colour this % paler
+#define HUD_GLOW 45        // new hearts: the colour this % lighter, fading
 #define HUD_BUBBLE_SPEED 4 // the slowest rise in 1/16 px a frame (to +5)
+#define HUD_DROPS 8
+#define HUD_CLIMB 7 // the run up the wall: |tilt speed| x this ~ depth at the rim
+#define HUD_WET 24  // frames the rim stays wet after the liquid left it
+#define HUD_DROP_G 3 // drop gravity: 1/16 px a frame, each frame
 #define HUD_IN_DISC(x, y)                                                      \
     ((x) >= 0 && (x) < HUD_FLASK_W && (y) >= 0 && (y) < HUD_FLASK_H &&         \
      g_HudDisc[y] >> (x) & 1)
 // depth of the pixel x, y under the surface line (larger = deeper)
 #define HUD_DEPTH(x, y) (((y) * 2 - 25) * 256 - tilt * ((x) * 2 - 24) + w[x])
+#define HUD_FULL(x, y) ((x) >= 0 && (x) < HUD_FLASK_W && (y) >= 0 &&           \
+                        (y) < HUD_FLASK_H && fill[y] >> (x) & 1)
 
-// Paints the disc picture: n liquid pixels of 280, tilt = slope x 256, t =
-// the frame, sweep = the stock sub-weapon sparkle phase (1..14, 0 = none).
-// Colours: 1 empty glass, 2 gleam on glass, 3 gleam on liquid, 4 and 12 the
-// sweep on glass, 5..11 the liquid shades of Hud_Liquid.
-static void Hud_Paint(u16* img, s32 n, s32 tilt, s32 t, s32 sweep) {
+// Paints the disc picture: n liquid pixels of 280, tilt = slope x 256, vel =
+// its speed, t = the frame, sweep = the stock sub-weapon sparkle phase (1..14,
+// 0 = none). Colours: 1 empty glass, 2 gleam on glass, 3 gleam on liquid, 4
+// and 12 the sweep on glass, 5..11 the liquid shades of Hud_Liquid, 13 foam,
+// 14 the deep liquid.
+static void Hud_Paint(u16* img, s32 n, s32 tilt, s32 vel, s32 t, s32 sweep,
+                      s32 foam, s32 mix, s32 motion) {
     static u8 edge[HUD_FLASK_H][HUD_FLASK_W]; // 1..3 px from the rim, 0 deeper
-    static s16 bub[HUD_BUBBLES][3];           // x, y in 1/16 px, speed
+    static s16 bub[HUD_BUBBLES_MAX][3];       // x, y in 1/16 px, speed
+    static s16 drop[HUD_DROPS][4]; // x, y in 1/16 px, their speeds; x < 0 none
+    static u8 wet[HUD_FLASK_H][HUD_FLASK_W]; // frames a rim pixel stays wet
     static u32 seed = 1;
-    s32 w[HUD_FLASK_W];
-    s32 x, y, k, d, s, lo, hi, mid, thr;
+    u8 c[HUD_FLASK_H][HUD_FLASK_W];
+    u32 fill[HUD_FLASK_H];
+    s32 w[HUD_FLASK_W], top[HUD_FLASK_W];
+    s32 x, y, k, s, r, lo, hi, mid, thr, ox, oy, d, nf;
+#define HUD_RAND() (seed = seed * 1103515245 + 12345, (s32)(seed >> 16 & 0x7FFF))
 
     if (!edge[13][12]) {
         for (y = 0; y < HUD_FLASK_H; y++) {
@@ -1606,17 +1634,29 @@ static void Hud_Paint(u16* img, s32 n, s32 tilt, s32 t, s32 sweep) {
             }
         }
         edge[13][12] = 4; // the centre: marks the table made
+        for (k = 0; k < HUD_DROPS; k++) {
+            drop[k][0] = -1;
+        }
     }
+    s = 4096 + MIN((vel < 0 ? -vel : vel) * HUD_SLOSH + foam, 8192);
     for (x = 0; x < HUD_FLASK_W; x++) {
         k = x * 2 - 24;
-        w[x] = n >= 280 ? 0
-                        : (rsin(t * HUD_WAVE_SPEED + k * HUD_WAVE_K) *
-                               HUD_WAVE_AMP +
-                           rsin(t * HUD_WAVE2_SPEED + k * HUD_WAVE2_K) *
-                               HUD_WAVE2_AMP) >>
+        w[x] = n >= 280 || !motion ? 0
+                        : ((rsin(t * HUD_WAVE_SPEED + k * HUD_WAVE_K) *
+                                HUD_WAVE_AMP +
+                            rsin(t * HUD_WAVE2_SPEED + k * HUD_WAVE2_K) *
+                                HUD_WAVE2_AMP +
+                            rsin(t * HUD_WAVE3_SPEED + k * HUD_WAVE3_K) *
+                                HUD_WAVE3_AMP) >>
+                           12) * s >>
                               12;
+        if (n < 280) {
+            w[x] -= vel * HUD_CLIMB * k * k * k / 324; // up the wall
+        }
     }
     // the cut: the deepest n pixels are liquid (all pixels tied at the cut)
+    // the foam stands on top of the liquid
+    nf = n && n < 280 ? MIN(280, n + foam * HUD_FOAM_PX / 4096) : n;
     lo = -16384;
     hi = 16384;
     while (lo < hi) {
@@ -1626,64 +1666,209 @@ static void Hud_Paint(u16* img, s32 n, s32 tilt, s32 t, s32 sweep) {
                 k += HUD_IN_DISC(x, y) && HUD_DEPTH(x, y) >= mid;
             }
         }
-        if (k >= n) {
+        if (k >= nf) {
             lo = mid;
         } else {
             hi = mid - 1;
         }
     }
     thr = n ? lo : 0x3FFFFFFF; // no liquid
-    for (k = 0; k < 7 * HUD_FLASK_H; k++) {
-        img[k] = 0;
+    for (y = 0; y < HUD_FLASK_H; y++) {
+        fill[y] = 0;
+        for (x = 0; x < HUD_FLASK_W; x++) {
+            if (HUD_IN_DISC(x, y) && HUD_DEPTH(x, y) >= thr) {
+                fill[y] |= 1 << x;
+            }
+        }
+    }
+    // the top of the liquid in each column; HUD_FLASK_H = none
+    for (x = 0; x < HUD_FLASK_W; x++) {
+        for (top[x] = 0; top[x] < HUD_FLASK_H && !HUD_FULL(x, top[x]);
+             top[x]++) {
+        }
+    }
+    // the rim stays wet a while after the liquid; a dry spot may drip
+    for (y = 0; y < HUD_FLASK_H; y++) {
+        for (x = 0; x < HUD_FLASK_W; x++) {
+            if (!motion) {
+                wet[y][x] = 0;
+            }
+            if (edge[y][x] != 1 || !motion) {
+                continue;
+            }
+            if (HUD_FULL(x, y)) {
+                wet[y][x] = HUD_WET;
+            } else if (wet[y][x] && !--wet[y][x] && HUD_RAND() % 3 == 0) {
+                for (r = 0; r < HUD_DROPS; r++) {
+                    if (drop[r][0] < 0) {
+                        drop[r][0] = x << 4 | 8;
+                        drop[r][1] = y << 4 | 8;
+                        drop[r][2] = x < 12 ? 2 : -2;
+                        drop[r][3] = 2;
+                        break;
+                    }
+                }
+            }
+        }
     }
     for (y = 0; y < HUD_FLASK_H; y++) {
         for (x = 0; x < HUD_FLASK_W; x++) {
+            c[y][x] = 0;
             if (!HUD_IN_DISC(x, y)) {
                 continue;
             }
-            d = HUD_DEPTH(x, y);
             s = x * 2 + y * 2 - 49 - (sweep * 60 / 15 - 30); // to the sweep band
             s = sweep && s >= -2 && s <= 2 ? 2 : sweep && s >= -5 && s <= 5;
-            if (d >= thr) {
+            // rows under the surface; -1 = no surface (full, or the rim)
+            r = HUD_IN_DISC(x, top[x] - 1) ? y - top[x] : -1;
+            if (HUD_FULL(x, y)) {
                 k = 5; // the main colour
-                if (HUD_IN_DISC(x, y - 1) && HUD_DEPTH(x, y - 1) < thr) {
-                    k = 7; // the surface
+                if (foam > 256 && r <= foam / 1024) {
+                    d = (u32)((x * 73 + y * 151 + (t >> 1) * 37) *
+                              2654435761u) >> 29;
+                    k = d < 3 ? 13 : d < 6 ? 8 : 7; // foam
+                } else if (r == 0) {
+                    k = (x > 0 && top[x] < top[x - 1]) ||
+                                (x + 1 < HUD_FLASK_W && top[x] < top[x + 1])
+                            ? 13 // foam on a crest
+                            : 7; // the surface line
+                } else if (r == 1) {
+                    k = (x * 3 + t / 4) % 7 < 4 ? 8 : 5; // a broken light band
+                } else if (r == 2 && (x * 5 + t / 3) % 11 == 0) {
+                    k = 8;
                 } else if (x > 12 && edge[y][x] && edge[y][x] <= 2) {
                     k = edge[y][x] == 1 && y > 12 ? 11 : 6; // right: shade
                 } else if (x < 12 && edge[y][x] == 1) {
                     k = 9;
+                } else if (y >= 20 || (y == 19 && (x + y) % 2)) {
+                    k = 14; // the deep liquid
+                } else if (y >= 17 || (y == 16 && (x + y) % 2)) {
+                    k = 9;
                 } else if (x < 12 && edge[y][x] >= 2 && (x + 2 * y) % 5 == 0 &&
-                           d - thr > 1024) {
+                           r > 2) {
                     k = 8; // left: light dots
+                }
+                if (mix > 256 && (k == 5 || k == 9 || k == 14)) { // swirls
+                    d = rsin(x * 300 + y * 170 + t * 50 +
+                             (rsin(y * 260 - t * 35) >> 2));
+                    k = d > 4096 - mix / 4   ? 8
+                        : d < mix / 4 - 4096 ? 14
+                                             : k;
                 }
                 k = g_HudGleam[y] >> x & 1 ? 3 : s ? 9 - s : k;
             } else {
-                k = g_HudGleam[y] >> x & 1 ? 2 : s == 2 ? 4 : s ? 12 : 1;
+                k = g_HudGleam[y] >> x & 1 ? 2
+                    : s == 2                 ? 4
+                    : s                      ? 12
+                    : wet[y][x] > 6          ? 6 // the film on the rim
+                    : wet[y][x]              ? 11
+                                             : 1;
             }
-            img[y * 7 + x / 4] |= k << (x % 4 * 4);
+            c[y][x] = k;
         }
     }
-    for (k = 0; k < HUD_BUBBLES; k++) {
+    d = HUD_BUBBLES + foam * (HUD_BUBBLES_MAX - HUD_BUBBLES) / 4096;
+    for (k = 0; motion && k < d; k++) {
         if (!bub[k][1]) {
-            seed = seed * 1103515245 + 12345;
-            s = seed >> 16;
+            s = HUD_RAND();
             bub[k][0] = 8 + s % 9;
             bub[k][1] = (22 + s % 24) << 4; // below the disc: a delay
             bub[k][2] = HUD_BUBBLE_SPEED + s % 6;
         }
-        bub[k][1] -= bub[k][2];
+        bub[k][1] -= bub[k][2] + foam / 1024;
         y = bub[k][1] >> 4;
         if (y >= HUD_FLASK_H) {
             continue;
         }
         s = rsin(t * 70 + k * 1400);
         x = bub[k][0] + (s > 1365) - (s < -1365);
-        if (y < 0 || !HUD_IN_DISC(x, y) || HUD_DEPTH(x, y) - thr < 512) {
+        if (y < 0 || !HUD_FULL(x, y) || HUD_DEPTH(x, y) - thr < 512) {
             bub[k][1] = 0;
+            for (r = 0; HUD_FULL(x, y) && r < HUD_DROPS; r++) {
+                if (drop[r][0] < 0) { // it pops: a drop jumps up
+                    drop[r][0] = x << 4 | 8;
+                    drop[r][1] = (top[x] - 1) << 4 | 8;
+                    drop[r][2] = HUD_RAND() % 9 - 4;
+                    drop[r][3] = -(10 + HUD_RAND() % 10);
+                    break;
+                }
+            }
             continue;
         }
-        img[y * 7 + x / 4] = (img[y * 7 + x / 4] & ~(15 << (x % 4 * 4))) |
-                             7 << (x % 4 * 4); // the highlight colour
+        c[y][x] = 7; // the highlight colour
+    }
+    // a slosh throws a drop from the highest point of the surface
+    if ((vel < -5 || vel > 5) && !(t & 3) && n < 280) {
+        for (x = 0, y = 0; y < HUD_FLASK_W; y++) {
+            if (HUD_IN_DISC(y, top[y] - 1) && top[y] < top[x]) {
+                x = y;
+            }
+        }
+        for (r = 0, k = 2; k && top[x] < HUD_FLASK_H && r < HUD_DROPS; r++) {
+            if (drop[r][0] < 0) { // off the wall, back to the middle
+                drop[r][0] = x << 4 | 8;
+                drop[r][1] = (top[x] - 1) << 4 | 8;
+                drop[r][2] = (x < 12 ? 1 : -1) * (4 + HUD_RAND() % 9);
+                drop[r][3] = -(14 + HUD_RAND() % 12);
+                k--;
+            }
+        }
+    }
+    // shaken: drops jump from the surface
+    if (motion && foam > 1500 && n < 280 && HUD_RAND() % 4 == 0) {
+        x = 4 + HUD_RAND() % 18;
+        for (r = 0; top[x] < HUD_FLASK_H && HUD_IN_DISC(x, top[x] - 1) &&
+                    r < HUD_DROPS;
+             r++) {
+            if (drop[r][0] < 0) {
+                drop[r][0] = x << 4 | 8;
+                drop[r][1] = (top[x] - 1) << 4 | 8;
+                drop[r][2] = HUD_RAND() % 9 - 4;
+                drop[r][3] = -(8 + HUD_RAND() % 14);
+                break;
+            }
+        }
+    }
+    for (r = 0; motion && r < HUD_DROPS; r++) {
+        if (drop[r][0] < 0) {
+            continue;
+        }
+        ox = drop[r][0] >> 4;
+        oy = drop[r][1] >> 4;
+        drop[r][3] += HUD_DROP_G;
+        drop[r][0] += drop[r][2];
+        drop[r][1] += drop[r][3];
+        x = drop[r][0] >> 4;
+        y = drop[r][1] >> 4;
+        if (drop[r][0] < 0 || drop[r][1] < 0 || !HUD_IN_DISC(x, y)) {
+            if (HUD_IN_DISC(ox, oy) && !HUD_FULL(ox, oy) &&
+                wet[oy][ox] < HUD_WET / 2) {
+                wet[oy][ox] = HUD_WET / 2; // on the glass: it runs down
+            }
+            drop[r][0] = -1;
+            continue;
+        }
+        if (HUD_FULL(x, y) && drop[r][3] > 0) {
+            if (drop[r][3] > 10 && HUD_RAND() % 2 && top[x] > 0) {
+                drop[r][3] = -drop[r][3] / 3; // it bounces once
+                drop[r][1] = (top[x] - 1) << 4 | 8;
+                continue;
+            }
+            drop[r][0] = -1; // back in the liquid
+            continue;
+        }
+        if (!HUD_FULL(x, y)) {
+            c[y][x] = 13;
+        }
+    }
+#undef HUD_RAND
+    for (k = 0; k < 7 * HUD_FLASK_H; k++) {
+        img[k] = 0;
+    }
+    for (y = 0; y < HUD_FLASK_H; y++) {
+        for (x = 0; x < HUD_FLASK_W; x++) {
+            img[y * 7 + x / 4] |= c[y][x] << (x % 4 * 4);
+        }
     }
 }
 
@@ -1694,9 +1879,13 @@ static void Hud_Arc(Primitive* p, s32 cost, s32 sweep) {
     static const u8 glass[3] = {8, 16, 40}; // the empty disc: the orb glass
     static u16 img[7 * HUD_FLASK_H], pal[16];
     static s32 tilt, vel; // slope x 256 and its speed: a damped spring
+    static s32 foam;      // the shake energy, 0..4096
+    static s32 cur[3];    // the shown colour x 16: it flows to the new one
+    static s32 glow, last = -1; // the glow of new hearts; the last hearts
     RECT ri = {960 + HUD_FLASK_U / 4, 256 + HUD_FLASK_V, 7, HUD_FLASK_H};
     RECT rc = {HUD_FLASK_CLUT_X, HUD_FLASK_CLUT_Y, 16, 1};
-    s32 h, m, n, c, x, y;
+    s32 h, m, n, c, x, y, d, col[3];
+    u32 key;
 
     h = g_Status.hearts;
     m = g_Status.heartsMax;
@@ -1711,25 +1900,50 @@ static void Hud_Arc(Primitive* p, s32 cost, s32 sweep) {
     } else if (g_Status.subWeapon && cost > 0) {
         c = h < cost * 2 ? 2 : h < cost * 3 ? 3 : 0;
     }
-    vel = vel * 7 / 8 + (Port_PadTilt() - tilt) / 8;
-    tilt = CLAMP(tilt + vel, -384, 384);
-    Hud_Paint(img, n, tilt, g_GameTimer & 0xFFFFF, sweep);
+    if (g_HudLiquidSim) {
+        vel = vel * 7 / 8 + (Port_PadTilt() - tilt) / 8;
+        tilt = CLAMP(tilt + vel, -384, 384);
+        foam += Port_PadShake() * HUD_SHAKE;
+        foam = CLAMP(foam - foam / 48, 0, 4096);
+        glow = h > last && last >= 0 ? HUD_GLOW : glow * 9 / 10;
+    } else {
+        tilt = vel = foam = glow = 0;
+    }
+    // the colour: paler in a thin layer; it flows there, not jumps
+    for (d = x = 0; x < 3; x++) {
+        y = HUD_LIGHT(rgb[c][x], HUD_THIN * (280 - n) / 280) * 16;
+        if (!g_HudLiquidSim || last < 0) {
+            cur[x] = y;
+        }
+        cur[x] += (y - cur[x]) / 12 ? (y - cur[x]) / 12
+                                    : (y > cur[x]) - (y < cur[x]);
+        d += y > cur[x] ? y - cur[x] : cur[x] - y;
+        col[x] = HUD_LIGHT(cur[x] >> 4, glow);
+    }
+    last = h;
+    Hud_Paint(img, n, tilt, vel, g_HudLiquidSim ? g_GameTimer & 0xFFFFF : 0,
+              sweep, foam, MIN(4096, foam + d * 2), g_HudLiquidSim);
     LoadImage(&ri, (u_long*)img);
-    if (g_HudFlaskKey != (1u << 31 | c)) {
-        g_HudFlaskKey = 1u << 31 | c;
+    key = 1u << 31 | col[0] << 16 | col[1] << 8 | col[2];
+    if (g_HudFlaskKey != key) {
+        g_HudFlaskKey = key;
         for (x = 0; x < 16; x++) {
             pal[x] = 0;
         }
         pal[1] = HUD_RGB(glass[0], glass[1], glass[2]);
         pal[2] = HUD_RGB(HUD_LIGHT(glass[0], 55), HUD_LIGHT(glass[1], 55),
                          HUD_LIGHT(glass[2], 55));
-        pal[3] = HUD_RGB(HUD_LIGHT(rgb[c][0], 55), HUD_LIGHT(rgb[c][1], 55),
-                         HUD_LIGHT(rgb[c][2], 55));
+        pal[3] = HUD_RGB(HUD_LIGHT(col[0], 55), HUD_LIGHT(col[1], 55),
+                         HUD_LIGHT(col[2], 55));
         pal[4] = HUD_RGB(HUD_LIGHT(glass[0], 75), HUD_LIGHT(glass[1], 75),
                          HUD_LIGHT(glass[2], 75));
         pal[12] = HUD_RGB(HUD_LIGHT(glass[0], 40), HUD_LIGHT(glass[1], 40),
                           HUD_LIGHT(glass[2], 40));
-        Hud_Liquid(&pal[5], rgb[c][0], rgb[c][1], rgb[c][2]); // 5..11
+        Hud_Liquid(&pal[5], col[0], col[1], col[2]); // 5..11
+        pal[13] = HUD_RGB(HUD_LIGHT(col[0], 90), HUD_LIGHT(col[1], 90),
+                          HUD_LIGHT(col[2], 90)); // foam
+        pal[14] = HUD_RGB(HUD_DARK(col[0], 68), HUD_DARK(col[1], 68),
+                          HUD_DARK(col[2], 68)); // the deep liquid
         LoadImage(&rc, (u_long*)pal);
     }
     g_ClutIds[HUD_FLASK_CLUT] = GetClut(HUD_FLASK_CLUT_X, HUD_FLASK_CLUT_Y);
