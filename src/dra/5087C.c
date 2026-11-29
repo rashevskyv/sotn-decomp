@@ -379,6 +379,12 @@ static void WideCamera(void) {
     // the look offset, its frame (one step a frame: this runs more than once
     // in some frames) and the part of it in the vertical scroll now
     static s32 look_x, look_y, look_frame = -1, put_y;
+    // the vertical range of the last frame and the view offset left from a
+    // change of it: a lock that changes the range inside the room (ST0 room
+    // 0 at x 848: 512 rows to the top 256) moves the view 2 px a frame, so
+    // the PS1 bar above the room slides in with the art instead of a 20 px
+    // jump; the offset follows the player, so a fall cannot outrun it
+    static s32 last_lo_y, last_hi_y, ease_y;
     s32 lo, hi, scroll, room;
 
     Wide_ScrollRange(g_Tilemap.x, g_Tilemap.width, 256, g_WideX, 0, 256, &lo,
@@ -441,6 +447,15 @@ static void WideCamera(void) {
     scroll += put_y;
 #ifdef VERSION_PC
     s32 view_y = Wide_ClampStageY(scroll, lo, hi);
+    if (age <= 30 || g_unkGraphicsStruct.unk24) {
+        ease_y = 0;
+    } else if (lo != last_lo_y || hi != last_hi_y) {
+        ease_y = g_Tilemap.scrollY.i.hi - view_y;
+    }
+    last_lo_y = lo;
+    last_hi_y = hi;
+    ease_y -= CLAMP(ease_y, -2, 2);
+    view_y += ease_y;
     // Remove the view adjustment with the look offset on the next update.
     put_y += view_y - scroll;
     scroll = view_y;
