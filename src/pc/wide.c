@@ -259,6 +259,7 @@ static const char ini_hd[] =
 
 extern int g_BackgroundInput; // psyz sdl3_common.h
 extern int g_WarpMapPick;     // port_menu.c
+extern int g_AutoRecord;      // replay.c
 static const struct {
     const char* key;
     int* value;
@@ -291,6 +292,7 @@ static const struct {
     {"room_edge_fade", &g_RoomEdgeFade},
     {"elevator_front_ornaments", &g_ElevatorFront},
     {"hud_liquid_motion", &g_HudLiquidSim},
+    {"auto_recording", &g_AutoRecord},
 };
 
 static const char ini_stitch[] =
@@ -405,6 +407,11 @@ void Wide_SaveIni(void) {
     fprintf(f, "editor = %d\n", g_EditorOn);
     fputs(ini_overlay, f);
     fprintf(f, "overlay = %d\nfps = %d\n", g_OverlayOn, g_FpsOn);
+    fputs("; auto_recording: 1 = every start writes the input to\n"
+          "; recordings/rec1.bin (4 files kept) for bug reports. 0 = off.\n"
+          "; Read at the start: a change applies at the next start.\n",
+          f);
+    fprintf(f, "auto_recording = %d\n", g_AutoRecord);
     fputs(ini_hd, f);
     fprintf(f, "hd_textures = %d\nhd_dump = %d\nhd_stats = %d\nmusic_source = %s\n",
             g_HdTextures, g_HdDump, g_HdStats,
