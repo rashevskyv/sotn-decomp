@@ -9,6 +9,14 @@
 // a corner open in some wobble phases; past WIDE_X 128 the sides can too.
 #define VORTEX_H MIN(0xC0 + WIDE_X * 3 / 4, 0x120)
 
+#ifdef PLATFORM_PSYZ
+// The wide view shows the funnel at the sides at once, where the PS1 shows
+// it only through the shattered stage (EntityDematerializeStageBg): it fades
+// in there over this many frames (owner, 2026-11-29)
+#define VORTEX_FADE 0x80
+static s32 s_VortexFade;
+#endif
+
 void EntityBackgroundVortex(Entity* self) {
     static SVECTOR D_801C1BC8[0x100];
     static u8 D_801C23C8[0x100];
@@ -60,6 +68,9 @@ void EntityBackgroundVortex(Entity* self) {
         self->ext.bgVortex.unk9E = 0xB0;
         self->ext.bgVortex.unkA0 = 0;
         self->ext.bgVortex.unkAE = 0xD0;
+#ifdef PLATFORM_PSYZ
+        s_VortexFade = 0;
+#endif
         // Fallthrough
     case 1:
         size = 0x60;
@@ -222,7 +233,19 @@ void EntityBackgroundVortex(Entity* self) {
             scratchColor->b = (D_801C23C8[i] / var_s2);
             scratchColor->r = scratchColor->g = (D_801C23C8[i] / 2) / var_s2;
             scratchColor->cd = 4;
+#ifdef PLATFORM_PSYZ
+            if (g_WideX && s_VortexFade < VORTEX_FADE) {
+                scratchColor->r = scratchColor->r * s_VortexFade / VORTEX_FADE;
+                scratchColor->g = scratchColor->g * s_VortexFade / VORTEX_FADE;
+                scratchColor->b = scratchColor->b * s_VortexFade / VORTEX_FADE;
+            }
+#endif
         }
+#ifdef PLATFORM_PSYZ
+        if (s_VortexFade < VORTEX_FADE) {
+            s_VortexFade++;
+        }
+#endif
         prim = self->ext.bgVortex.prim;
         prim = prim->next;
         prim = prim->next;

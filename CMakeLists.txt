@@ -63,11 +63,20 @@ endforeach()
 # NO3 (Death, Alucard) and BO6 (Alucard, Richter, Shaft) load their portraits
 # at VRAM X 256/288 (tpage 0x94), not at the usual 0/32: BO6 uploads sprite
 # tiles over the usual left slot. Index the same HD art at X 256/288 too.
+# LIB (Alucard, the librarian) loads them at X 64/96. A list of aliases.
 function(sotn_portrait_alias_256 input output)
     set(alias "")
     if(input MATCHES "^common/(portrait_(alucard|death|richter_lord|shaft))__(0|32)(_256_.*)$")
         math(EXPR x "${CMAKE_MATCH_3} + 256")
-        set(alias "common/${CMAKE_MATCH_1}__${x}${CMAKE_MATCH_4}")
+        list(APPEND alias "common/${CMAKE_MATCH_1}__${x}${CMAKE_MATCH_4}")
+    endif()
+    if(input MATCHES "^common/portrait_(alucard|librarian)__(0|32)(_256_.*)$")
+        math(EXPR x "${CMAKE_MATCH_2} + 64")
+        list(APPEND alias "common/portrait_${CMAKE_MATCH_1}__${x}${CMAKE_MATCH_3}")
+    endif()
+    # the librarian has only the X 32 file
+    if(input MATCHES "^common/portrait_librarian__32(_256_.*)$")
+        list(APPEND alias "common/portrait_librarian__64${CMAKE_MATCH_1}")
     endif()
     set(${output} "${alias}" PARENT_SCOPE)
 endfunction()
@@ -94,12 +103,12 @@ if(NOT NINTENDO_SWITCH)
             "extern const unsigned char sotn_tex_${_tex_n}[], sotn_tex_${_tex_n}_e[];\n")
         string(APPEND _tex_tab_${_lang}
             "    {\"${_name}\", sotn_tex_${_tex_n}, sotn_tex_${_tex_n}_e},\n")
-        sotn_portrait_alias_256("${relative_file}" alias)
-        if(alias)
+        sotn_portrait_alias_256("${relative_file}" aliases)
+        foreach(alias IN LISTS aliases)
             get_filename_component(alias_name "${alias}" NAME)
             string(APPEND _tex_tab_${_lang}
                 "    {\"${alias_name}\", sotn_tex_${_tex_n}, sotn_tex_${_tex_n}_e},\n")
-        endif()
+        endforeach()
         math(EXPR _tex_n "${_tex_n} + 1")
     endforeach()
     list(REMOVE_DUPLICATES _tex_langs)
@@ -164,11 +173,11 @@ if(NINTENDO_SWITCH)
         file(MAKE_DIRECTORY "${_romfs_sub}")
         file(CREATE_LINK "${source_file}" "${SOTN_ROMFS_DIR}/${relative_file}"
             SYMBOLIC COPY_ON_ERROR)
-        sotn_portrait_alias_256("${relative_file}" alias)
-        if(alias)
+        sotn_portrait_alias_256("${relative_file}" aliases)
+        foreach(alias IN LISTS aliases)
             file(CREATE_LINK "${source_file}" "${SOTN_ROMFS_DIR}/${alias}"
                 SYMBOLIC COPY_ON_ERROR)
-        endif()
+        endforeach()
     endforeach()
 endif()
 # Saturn Maria data is local only. Missing files simply keep her card locked.

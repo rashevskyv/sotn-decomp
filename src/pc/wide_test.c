@@ -141,6 +141,11 @@ int main(void) {
     assert(Wide_ClampTallY(260, 4, 260, 20, 0) == 260);
     assert(Wide_ClampTallY(4, 4, 14, 20, 13) == 10); // short range
     assert(Wide_ClampTallY(14, 4, 14, 20, 13) == 10);
+    // the bar rows shown: ST0 room 0 past x 848, lo == hi == 4, a lock below
+    assert(Wide_OpenBar(4, 4, 20, 0, 0, 1) == 1);
+    assert(Wide_OpenBar(260, 260, 0, 13, 1, 0) == -1); // a lock above
+    assert(Wide_OpenBar(4, 4, 20, 13, 0, 0) == 0); // one-screen room
+    assert(Wide_OpenBar(4, 260, 20, 0, 0, 1) == 0); // the trim hides it
 
     // edge fill: a true mirror image, the art flipped next to the edge,
     // upright again past one room width
