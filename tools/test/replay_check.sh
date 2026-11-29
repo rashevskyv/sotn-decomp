@@ -25,7 +25,7 @@ for recording in "$recordings"/*; do
     name=${recording##*/}
     count=$((count + 1))
     if env -u WAYLAND_DISPLAY SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=x11 \
-        xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' \
+        timeout 600 xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' \
         "$game" "$@" --replay "$recording" --replay-check --replay-fast \
         >"$log" 2>&1 &&
         grep -q 'replay check passed:' "$log"; then
