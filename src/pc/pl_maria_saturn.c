@@ -810,11 +810,320 @@ static void SatMariaKnifeUpdate(Entity* self) {
     }
 }
 
+/* Holy Water (blueprint 6, child 7, func_060B8B24; PS1 RicEntitySubwpnHolyWater).
+ * The PRG throws a short lob with gravity, breaks on the floor or an enemy,
+ * waits 10 frames, then runs along the floor for 80 frames and drops a flame
+ * every 4 frames. The flask sprite is Maria's own (MAR_W.CHR image 19, frame
+ * 0x060C5A18[29], palette 0x060C5AF4): draw slot 15, CLUT 0x11F. */
+#define SAT_MARIA_FLASK_DRAW 15
+#define SAT_MARIA_FLASK_PAL 0x811F
+static s32 s_SatMariaFlaskFrame;
+
+/* func_060B89F0 = RicCheckHolyWaterCollision (src/ric/pl_subweapon_holywater.c). */
+static s32 SatMariaHolyWaterFloor(Entity* self, s16 baseY) {
+    const u32 full = EFFECT_UNK_8000 | EFFECT_UNK_4000 | EFFECT_UNK_2000 |
+                     EFFECT_UNK_1000 | EFFECT_UNK_0800 | EFFECT_SOLID;
+    const u32 no800 = full & ~EFFECT_UNK_0800;
+    const u32 set1 = EFFECT_UNK_8000 | EFFECT_UNK_0800 | EFFECT_SOLID;
+    const u32 set2 = EFFECT_UNK_8000 | EFFECT_SOLID;
+    Collider res1, res2;
+    s16 x = self->posX.i.hi;
+    s16 y = self->posY.i.hi + baseY;
+    s16 newY;
+    s32 eff;
+
+    g_api.CheckCollision(x, y, &res1, 0);
+    eff = res1.effects & full;
+    g_api.CheckCollision(x, y - 1 + res1.unk18, &res2, 0);
+    newY = baseY + self->posY.i.hi + res1.unk18;
+    if ((eff & set1) == EFFECT_SOLID || (eff & set1) == (EFFECT_UNK_0800 | EFFECT_SOLID)) {
+        eff = res2.effects & no800;
+        if (!(eff & EFFECT_SOLID)) {
+            self->posY.i.hi = newY;
+            return 1;
+        }
+        if ((res2.effects & set2) == set2) {
+            self->posY.i.hi = newY - 1 + res2.unk18;
+            return eff;
+        }
+        return 0;
+    }
+    if ((eff & set2) == set2) {
+        self->posY.i.hi = newY;
+        return eff & no800;
+    }
+    return 0;
+}
+
+/* The PRG wall test (0x060B8C84): 4 px ahead, 7 px up; a wall pushes it out. */
+static s32 SatMariaHolyWaterWall(Entity* self) {
+    Collider col;
+
+    if (!self->velocityX) {
+        return 0;
+    }
+    g_api.CheckCollision(self->posX.i.hi + (self->velocityX > 0 ? 4 : -4),
+                         self->posY.i.hi - 7, &col, 0);
+    if (col.effects & EFFECT_SIDE) {
+        self->posX.i.hi += self->velocityX > 0 ? col.unk14 : col.unk1C;
+        self->posX.i.lo = 0;
+        return 2;
+    }
+    return 0;
+}
+
+static void SatMariaHolyWaterFlameUpdate(Entity* self);
+static Entity* SatMariaFreeSlot(s32 kind);
+
+/* FACTORY(7, index) (0x060B8DCC): one flame, no delay, origin 0 = at the
+ * flask. The PS1 factory gives the child params = index << 8. */
+static void SatMariaHolyWaterFlame(Entity* self) {
+    Entity* e = SatMariaFreeSlot(1);
+
+    if (e) {
+        e->pfnUpdate = SatMariaHolyWaterFlameUpdate;
+        e->params = (self->ext.holywater.unk82 & 0xFF) << 8;
+        e->posX.val = self->posX.val;
+        e->posY.val = self->posY.val;
+        e->facingLeft = self->facingLeft;
+    }
+    self->ext.holywater.unk82++;
+}
+
+static void SatMariaHolyWaterUpdate(Entity* self) {
+    s32 col = 0;
+    s32 v;
+
+    if (self->step > 2) {
+        self->posY.i.hi += 5;
+    }
+    switch (self->step) {
+    case 0:
+        self->flags = FLAG_POS_CAMERA_LOCKED;
+        self->animSet = 0x8010;
+        self->animCurFrame = s_SatMariaFlaskFrame;
+        self->unk5A = SAT_MARIA_FLASK_DRAW;
+        self->palette = SAT_MARIA_FLASK_PAL;
+        self->zPriority = PLAYER.zPriority + 2;
+        self->posX.i.hi += self->facingLeft ? -16 : 16;
+        self->posY.i.hi -= 16;
+        // 0x060B8C00: Saturn rsin/rcos use the PS1 scale (4096 = 1.0).
+        self->ext.holywater.angle = (rand() & 0xFF) + 0xD80;
+        if (self->facingLeft) {
+            self->ext.holywater.angle += 0xFC00;
+        }
+        self->velocityX = rcos(self->ext.holywater.angle) * 28;
+        self->velocityY = rsin(self->ext.holywater.angle) * 28;
+        self->ext.holywater.subweaponId = 3;
+        SatMariaSetSubweaponParams(self, 3);
+        self->hitboxWidth = 5;
+        self->hitboxHeight = 4;
+        self->ext.holywater.unk80 = 0x200;
+        self->step++;
+        break;
+    case 1:
+        self->posY.val += self->velocityY;
+        self->velocityY += 0x2B00;
+        col = SatMariaHolyWaterFloor(self, 0);
+        self->posX.val += self->velocityX;
+        col |= SatMariaHolyWaterWall(self);
+        if (col & 2) {
+            self->velocityX = -self->velocityX;
+            col = 1;
+        }
+        if ((col & 1) || self->hitFlags) {
+            // ponytail: the glass shards, blueprint 40 (child 0x23), are not
+            // ported; the flames below carry the attack.
+            SatMariaPlaySfx(0x68A);
+            self->animSet = 0;
+            self->animCurFrame = 0;
+            self->hitboxState = 0;
+            self->ext.holywater.timer = 10;
+            self->step = 2;
+        }
+        break;
+    case 2:
+        // 0x060B8D8C: unlike the PS1 RIC it waits 10 frames and keeps velX.
+        if (--self->ext.holywater.timer == 0) {
+            self->ext.holywater.timer = 80;
+            self->step++;
+        }
+        break;
+    case 3:
+        if (!(self->ext.holywater.timer & 3)) {
+            SatMariaHolyWaterFlame(self);
+            self->velocityX -= self->velocityX >> 5;
+        }
+        col = SatMariaHolyWaterFloor(self, 6);
+        v = self->velocityX;
+        if ((v < 0 && (col & 0xF000) == 0xC000) ||
+            (v > 0 && (col & 0xF000) == 0x8000)) {
+            v = v * 10 / 16;
+        }
+        if ((v < 0 && (col & 0xF000) == 0xD000) ||
+            (v > 0 && (col & 0xF000) == 0x9000)) {
+            v = v * 13 / 16;
+        }
+        self->posX.val += v;
+        SatMariaHolyWaterWall(self);
+        if (!(col & 1)) {
+            self->velocityX >>= 1;
+            self->step++;
+        }
+        break;
+    case 4:
+        if (!(self->ext.holywater.timer & 3)) {
+            SatMariaHolyWaterFlame(self);
+        }
+        self->velocityY += 0x2B00;
+        if (self->velocityY > FIX(4)) {
+            self->velocityY = FIX(4);
+        }
+        self->posY.val += self->velocityY;
+        col = SatMariaHolyWaterFloor(self, 0);
+        self->posX.val += self->velocityX;
+        SatMariaHolyWaterWall(self);
+        if (col & 1) {
+            self->velocityX <<= 1;
+            self->step--;
+        }
+        break;
+    }
+    if (self->step > 2) {
+        if (--self->ext.holywater.timer < 0) {
+            DestroyEntity(self);
+            return;
+        }
+        if (self->ext.holywater.timer == 2) {
+            self->step = 5;
+        }
+        self->posY.i.hi -= 5;
+        self->hitboxState = 0;
+    }
+    // ponytail: the PRG also sets Saturn g_Player timer +0x3CE = 2 here
+    // (PS1 PL_T_3); nothing on the PC bridge reads it.
+}
+
+/* Holy Water flame (blueprint 7, child 8, func_060B9048; PS1
+ * RicEntitySubwpnHolyWaterFlame). Same steps and timing as the PS1 one; the
+ * PRG box is 5 px wide (PS1 4). The PRG draws one distorted sprite; the PC
+ * draws the PS1 flame from the DRA VRAM (tpage 0x1A, CLUT 0x1B0) in 4 GT4. */
+static void SatMariaHolyWaterFlameUpdate(Entity* self) {
+    static const u8 tex[] = {28, 0, 28, 16, 28, 32, 28, 48,
+                             60, 0, 60, 16, 60, 32, 60, 48};
+    Primitive* prim;
+    s16 xs[5], ys[5], angle, height;
+    s32 i, variant = self->params >> 8;
+    u8 texX = tex[(g_GameTimer & 7) * 2];
+    u8 texY = tex[(g_GameTimer & 7) * 2 + 1];
+    u8 r, g, b;
+
+    switch (self->step) {
+    case 0:
+        r = (rand() & 0x3F) + 0x2F;
+        g = (rand() & 0x3F) + 0x6F;
+        b = (rand() & 0x7F) + 0x6F;
+        self->primIndex = g_api.AllocPrimitives(PRIM_GT4, 4);
+        if (self->primIndex == -1) {
+            DestroyEntity(self);
+            return;
+        }
+        for (prim = &g_PrimBuf[self->primIndex], i = 0; prim; prim = prim->next, i++) {
+            prim->r0 = prim->r1 = prim->r2 = prim->r3 = r;
+            prim->g0 = prim->g1 = prim->g2 = prim->g3 = g;
+            prim->b0 = prim->b1 = prim->b2 = prim->b3 = b;
+            if (i == 0) {
+                prim->r0 = prim->r1 = prim->g0 = prim->g1 = prim->b0 = prim->b1 = 0;
+            }
+            prim->clut = PAL_UNK_1B0;
+            prim->tpage = 0x1A;
+            prim->priority = PLAYER.zPriority + 2;
+            prim->drawMode = DRAW_UNK_40 | DRAW_TPAGE2 | DRAW_TPAGE | DRAW_HIDE |
+                             DRAW_COLORS | DRAW_UNK02 | DRAW_TRANSP;
+        }
+        self->flags = FLAG_POS_CAMERA_LOCKED | FLAG_HAS_PRIMS;
+        self->ext.holywater.timer = 1;
+        self->step++;
+        return;
+    case 1:
+        if (--self->ext.holywater.timer == 0) {
+            self->ext.holywater.subweaponId = 11;
+            SatMariaSetSubweaponParams(self, 11);
+            self->ext.holywater.hitboxState = self->hitboxState;
+            self->hitboxWidth = 5;
+            // ponytail: the embers, FACTORY(4, 3) at y - 10 (child 5), are
+            // not ported.
+            self->ext.holywater.timer = 80;
+            self->ext.holywater.unk80 = (rand() & 0xF) + 0x12;
+            self->ext.holywater.angle = rand() & 0xFFF;
+            self->step++;
+        }
+        return;
+    }
+    angle = self->ext.holywater.angle;
+    self->ext.holywater.angle += 0xC0;
+    for (i = 0; i < 4; i++) {
+        xs[i] = self->posX.i.hi + (rsin(angle + i * 0x400) >> 10);
+    }
+    xs[4] = self->posX.i.hi;
+    xs[0] = self->posX.i.hi + (self->facingLeft ? 1 : -1);
+    angle = (self->ext.holywater.timer - 16) * 64 + 0xC00;
+    height = (rsin(angle) >> 8) + self->ext.holywater.unk80;
+    height = height * 3 >> 1;
+    ys[0] = self->posY.i.hi - height;
+    ys[4] = self->posY.i.hi;
+    ys[2] = (ys[0] + ys[4]) / 2;
+    ys[1] = (ys[0] + ys[2]) / 2;
+    ys[3] = (ys[2] + ys[4]) / 2;
+    if (--self->ext.holywater.timer < 0) {
+        DestroyEntity(self);
+        return;
+    }
+    self->hitboxState = (self->ext.holywater.timer & 3) || self->ext.holywater.timer < 21
+                            ? 0
+                            : self->ext.holywater.hitboxState;
+    for (prim = &g_PrimBuf[self->primIndex], i = 0; prim; prim = prim->next, i++) {
+        if (self->ext.holywater.timer <= variant * 2 + 0x18) {
+            if (prim->g0 >= 10) {
+                prim->g0 -= 5;
+            }
+            if (prim->b0 >= 10) {
+                prim->b0 -= 5;
+            }
+            if (prim->r0 >= 16) {
+                prim->r0 -= 8;
+            }
+            prim->g1 = prim->g2 = prim->g3 = prim->g0;
+            prim->r1 = prim->r2 = prim->r3 = prim->r0;
+            prim->b1 = prim->b2 = prim->b3 = prim->b0;
+        }
+        prim->x0 = xs[i] - 8;
+        prim->x1 = xs[i] + 8;
+        prim->y0 = prim->y1 = ys[i];
+        prim->x2 = xs[i + 1] - 8;
+        prim->x3 = xs[i + 1] + 8;
+        prim->y2 = prim->y3 = ys[i + 1];
+        prim->drawMode &= ~DRAW_HIDE;
+        prim->u0 = prim->u1 = texX + 0x80 - i * 7;
+        prim->u2 = prim->u3 = texX + 0x80 - (i + 1) * 7;
+        prim->v0 = prim->v2 = texY + 0x80;
+        prim->v1 = prim->v3 = texY + 0x90;
+        if (ys[4] - ys[0] < 7) {
+            DestroyEntity(self);
+            return;
+        }
+    }
+    self->hitboxHeight = height >> 1;
+    self->hitboxOffY = -height >> 1;
+}
+
 /* The ported blueprints: their entity functions (the factory table
  * 0x060C1F24, 6 bytes a blueprint; byte 0 indexes the function table
  * 0x060C1DB0). */
 static PfnEntityUpdate SatMariaBlueprintUpdate(u32 blueprint) {
     switch (blueprint) {
+    case 6:
+        return SatMariaHolyWaterUpdate; // child 7
     case 43:
         return SatMariaKnifeUpdate; // child 0x26
     case 25:
@@ -952,11 +1261,14 @@ static short* s_SatMariaFrameSlots[0x200];
  * write that row after the install, so SatMariaUpdate sends it each frame.
  * ponytail: 32 bytes a frame; upload only after a load if it ever costs. */
 static u16 s_SatMariaFireballClut[16];
+static u16 s_SatMariaFlaskClut[16];
 static void SatMariaLoadClut(void) {
     RECT rect = {0x40, 0xF1, 16, 1};
     RECT fireball = {0xE0, 0xF1, 16, 1}; // g_ClutIds[0x11E]
+    RECT flask = {0xF0, 0xF1, 16, 1};    // g_ClutIds[0x11F]
     LoadImage(&rect, (u_long*)s_SatMariaClut);
     LoadImage(&fireball, (u_long*)s_SatMariaFireballClut);
+    LoadImage(&flask, (u_long*)s_SatMariaFlaskClut);
 }
 
 /* Saturn colour to PSX: same 5-5-5 layout; 0 stays transparent. */
@@ -1045,6 +1357,44 @@ static void SatMariaInstallFireball(void) {
     s_SatMariaFireballFrame0 = SAT_MARIA_FRAME_COUNT;
 }
 
+/* The flask (func_060B8B24 step 0: resource 0x060C6D74 = images 0x060C5CF8,
+ * palette 0x060C5AF4). Frame 0x060C5A18[29] is image 19 (8x6, MAR_W.CHR
+ * 0x1140) with its pivot at 0,0. Image slot: after the 8 fireball images;
+ * frame slot: after the 9 fireball frames. */
+static void SatMariaInstallFlask(void) {
+    static u8 g[4 + 8 * 6 / 2];
+    static short frame[4];
+    const u8* t = SAT_PRG(0x060C5CF8 + 19 * 4);
+    s32 k, n = 2 * t[0] * t[1];
+    PlayerDraw* draw = &g_PlayerDraw[SAT_MARIA_FLASK_DRAW];
+    s32 img = 256 + SAT_MARIA_IMAGE_COUNT + SAT_MARIA_FIREBALL_IMAGES;
+
+    s_SatMariaFlaskFrame = 0;
+    if (n != (s32)sizeof(g) - 4 ||
+        FileReadToBuf(SOTN_DATA_DIR "/SATURN/MAR_W.CHR", g + 4,
+                      SaturnMariaReadU16(t + 2) * 8, n) < n) {
+        fprintf(stderr, "[satmaria] MAR_W.CHR flask missing: not drawn\n");
+        return;
+    }
+    g[0] = t[0] * 2;
+    g[1] = t[1] * 2;
+    g[2] = g[3] = 0;
+    for (k = 4; k < (s32)sizeof(g); k++) {
+        g[k] = (u8)((g[k] >> 4) | (g[k] << 4));
+    }
+    g_PlOvlSpritesheet[img] = g;
+    frame[0] = (short)(img | 0x8000);
+    frame[1] = -t[0];
+    frame[2] = -t[1];
+    s_SatMariaFrameSlots[SAT_MARIA_FRAME_COUNT + SAT_MARIA_FIREBALL_FRAMES] = frame;
+    for (k = 0; k < 16; k++) {
+        s_SatMariaFlaskClut[k] = k ? SatMariaColour(SAT_PRG(0x060C5AF4 + 2 + k * 2)) : 0;
+    }
+    draw->enableColorBlend = 0;
+    draw->flipX = 0;
+    s_SatMariaFlaskFrame = SAT_MARIA_FRAME_COUNT + SAT_MARIA_FIREBALL_FRAMES;
+}
+
 static void SatMariaInstallGfx(void) {
     PlayerDraw* draw;
     Entity* e;
@@ -1059,6 +1409,7 @@ static void SatMariaInstallGfx(void) {
                                       : g_SatMariaFrames[1];
     }
     SatMariaInstallFireball();
+    SatMariaInstallFlask();
     g_api.o.spriteBanks[0x10] = (SpriteParts**)s_SatMariaFrameSlots;
     for (i = 0; i < 16; i++) {
         s_SatMariaClut[i] = g_SatMariaPalette[i];
