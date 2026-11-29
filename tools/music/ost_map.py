@@ -40,6 +40,9 @@ MAP = {
 # loop end 0: the track plays once. level: gain in 1/256 to the XA's
 # loudness. Filled from `verify` (step 97). Loop start = start: no repeat
 # found, the file loops from its start to the start of its fade-out.
+# C68: the game uses a loop only when it is the PS1 loop (src/pc/music.c
+# TableLoop); for 301 303 30B 30F 311 313 315 317 31F 330 334 336 the file
+# is too short for it and the game plays the XA of that track.
 # C59 (2026-11-29): loop points re-measured against the PS1 XA for 305 30D 319
 # 31B 321 32E 332 338. 309 and 325 need the C59 MP3 edits without the fade-out
 # (codex\c59_outixed); their loop lines exist only in play\win\music\loops.txt

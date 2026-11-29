@@ -116,6 +116,10 @@ bool func_80131F68(void) {
 }
 
 #ifdef PLATFORM_PSYZ
+// the vsync of the last CdlReadN: the XA data of a looping track starts
+// there, so its timer starts there too, not 2 frames later after the Nop
+static s32 xa_read_vsync;
+
 // CSOP_NEXT_DIALOG of every cutscene asks this: 1 = a voice line still
 // plays, so the box keeps its text and portrait. Only a one-shot XA (mode
 // 2, the voices) counts; it ends on its timer. Looping music never holds a
@@ -630,6 +634,9 @@ void CdSoundCommand4(void) {
 
     case 6:
         if (DoCdCommand(CdlReadN, NULL, NULL) == 0) {
+#ifdef PLATFORM_PSYZ
+            xa_read_vsync = VSync(-1);
+#endif
             g_CdSoundCommandStep++;
         }
         break;
@@ -663,6 +670,11 @@ void CdSoundCommand4(void) {
 #endif
         SsSetSerialAttr(SS_SERIAL_A, SS_MIX, SS_SON);
         D_8013AEF4 = VSync(-1);
+#ifdef PLATFORM_PSYZ
+        if (D_80139014 != 2) { // one-shots and voices keep their timer
+            D_8013AEF4 = xa_read_vsync;
+        }
+#endif
         g_PlayingXaBgmId = g_CurrentXaConfigId;
         D_801390A0 = g_CdSoundCommandStep = 0;
         AdvanceCdSoundCommandQueue();
@@ -688,17 +700,33 @@ void CdSoundCommand6(void) {
                  g_XaMusicConfigs[g_QueuedXaBgmId + 1].cd_addr;
         cd_pos += CD_PREGAP_BLOCKS + g_CurCdPos;
 #ifdef PLATFORM_PSYZ
-        fprintf(stderr, "[xa] loop %03X seek to sector %d\n",
-                D_8013845C + 0x300, (s32)cd_pos - CD_PREGAP_BLOCKS);
+        fprintf(stderr,
+                "[xa] loop %03X seek to sector %d (start %d), vsync %d, "
+                "audio frame %u\n",
+                D_8013845C + 0x300, (s32)cd_pos - CD_PREGAP_BLOCKS,
+                (s32)(g_XaMusicConfigs[D_8013845C].cd_addr +
+                      g_XaMusicConfigs[D_8013845C].filter_channel_id +
+                      g_CurCdPos),
+                VSync(-1), Psyz_SpuTicks());
 #endif
         MakeCdLoc(cd_pos, &D_8013B640);
         g_CdSoundCommandStep++;
         /* fallthrough */
     case 1:
+#ifdef PLATFORM_PSYZ
+        // psyz seeks at once: the loop read starts in this frame, not one
+        // frame of silence after the end of the loop part
+        if (DoCdCommand(CdlSetloc, &D_8013B640, NULL) != 0) {
+            break;
+        }
+        g_CdSoundCommandStep++;
+        /* fallthrough */
+#else
         if (DoCdCommand(CdlSetloc, &D_8013B640, NULL) == 0) {
             g_CdSoundCommandStep++;
         }
         break;
+#endif
 
     case 2:
 #ifdef PLATFORM_PSYZ
@@ -706,6 +734,9 @@ void CdSoundCommand6(void) {
         Music_Loop();     // a music file loops by itself: keep its position
 #endif
         if (DoCdCommand(CdlReadN, NULL, NULL) == 0) {
+#ifdef PLATFORM_PSYZ
+            xa_read_vsync = VSync(-1);
+#endif
             g_CdSoundCommandStep++;
         }
         break;
@@ -738,6 +769,9 @@ void CdSoundCommand6(void) {
     case 4:
 #endif
         D_8013AEF4 = VSync(-1);
+#ifdef PLATFORM_PSYZ
+        D_8013AEF4 = xa_read_vsync;
+#endif
         D_8013AE90 = g_XaMusicConfigs[D_8013845C + 1].unk228;
         SetReverbDepth(g_ReverbDepth);
         g_PlayingXaBgmId = D_8013845C;
@@ -1094,6 +1128,15 @@ void func_80133FCC(void) {
     }
 
     D_8013B65C = VSync(-1) - D_8013AEF4;
+#ifdef PLATFORM_PSYZ
+    if (D_80139014 != 2) {
+        // the music times of g_XaMusicConfigs are the length of the XA data
+        // at 60 vsyncs a second; psyz's VSync(-1) counts 59.94 (VSYNC_NTSC).
+        // Unscaled, the loop part ends 0.1% before the loop read: 40-500 ms
+        // of silence, then the track goes on from the loop sector.
+        D_8013B65C = D_8013B65C * 1000 / 999;
+    }
+#endif
 
     if (D_8013AE90 >= D_8013B65C) {
         return;
@@ -1107,6 +1150,11 @@ void func_80133FCC(void) {
         g_QueuedXaBgmId = g_PlayingXaBgmId;
         D_80139014 = g_XaMusicConfigs[g_QueuedXaBgmId + 1].unk230;
         D_8013AEF4 = VSync(-1);
+#ifdef PLATFORM_PSYZ
+        // the loop part follows the intro data with no seek: its timer starts
+        // where the intro time ends, not at the frame that saw it end
+        D_8013AEF4 = VSync(-1) - (D_8013B65C - D_8013AE90) * 999 / 1000;
+#endif
         D_8013AE90 = g_XaMusicConfigs[g_QueuedXaBgmId + 1].unk228;
 #ifdef PLATFORM_PSYZ
         fprintf(stderr, "[xa] %03X intro end, mode %d in %d frames\n",
@@ -2118,6 +2166,9 @@ void func_801361F8(void) {
 
 #ifdef USE_SATURN_MARIA
         Music_UpdateMariaVolume();
+#endif
+#ifdef PLATFORM_PSYZ
+        Music_LogLoop();
 #endif
 
         if (g_MuteCd) {

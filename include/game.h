@@ -1076,6 +1076,7 @@ s32 Voice_Open(s32 id, s32 isVoice);
 // Music files music/<ID>.mp3|flac in place of the XA (src/pc/music.c)
 s32 Music_Start(s32 id, s32 mode);
 s32 Music_Loop(void);
+void Music_LogLoop(void);
 void Music_Save(s32 slot);
 s32 Music_Resume(s32 slot);
 bool Music_Playing(void);
