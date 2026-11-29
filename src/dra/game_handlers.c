@@ -528,6 +528,14 @@ void HandlePlay(void) {
         RunMainEngine();
         break;
     case Play_PrepareNextStage:
+#ifdef PLATFORM_PSYZ
+        if (Cheat_RoomReloadActive()) {
+            // The same overlay and sound bank are already loaded.
+            g_GameStep = Play_Default;
+            g_GameEngineStep = Engine_Init;
+            break;
+        }
+#endif
 #if TARGET == TARGET_PSP
         func_psp_0891B0DC(0, 0x100);
         ClearClut8bpp();

@@ -76,6 +76,12 @@ typedef struct FileUseContent {
 extern struct InitGameParams g_GameParams;
 bool Fmv_Play(void);
 void Wide_InvalidateLayout(void);
+void Wide_RequestRoomRebuild(void);
+bool Wide_RoomRebuildPending(void);
+void Wide_ClearRoomRebuild(void);
+bool Cheat_ReloadLastRoom(void);
+bool Cheat_RoomReloadActive(void);
+s32 Cheat_TakeRoomReloadFacing(void);
 bool InitGame(struct InitGameParams* params);
 void MainGame(void);
 void ResetGame(void);

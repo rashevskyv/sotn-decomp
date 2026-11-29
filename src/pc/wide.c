@@ -68,8 +68,36 @@ static PsyzSize DisplaySize(void) {
     return d;
 }
 
+static bool s_RoomRebuildRequested;
+static int s_CommittedAspect = -1;
+static int s_RoomAspect = -1;
+
+void Wide_RequestRoomRebuild(void) { s_RoomRebuildRequested = true; }
+
+bool Wide_RoomRebuildPending(void) {
+    return s_RoomRebuildRequested && cfg_scale &&
+           s_CommittedAspect == g_Aspect && s_RoomAspect != s_CommittedAspect;
+}
+
+void Wide_ClearRoomRebuild(void) {
+    s_RoomRebuildRequested = false;
+    s_RoomAspect = s_CommittedAspect;
+}
+
+static void Wide_CommitAspect(void) {
+    if (s_CommittedAspect >= 0 && s_CommittedAspect != g_Aspect) {
+        Wide_RequestRoomRebuild();
+    }
+    s_CommittedAspect = g_Aspect;
+}
+
 void Wide_SetAspect(int aspect) {
-    g_Aspect = (aspect + WIDE_ASPECTS) % WIDE_ASPECTS;
+    aspect = (aspect + WIDE_ASPECTS) % WIDE_ASPECTS;
+    if (aspect == g_Aspect) {
+        return;
+    }
+    g_Aspect = aspect;
+    Wide_RequestRoomRebuild();
     Wide_InvalidateLayout();
     fprintf(stderr, "[video] menu: aspect %s\n", g_AspectNames[g_Aspect]);
     Wide_SaveIni();
@@ -839,6 +867,7 @@ void Wide_OnFrame(void) {
         }
         last_disp = (PsyzSize){-1, -1};
         g_WideX = 0;
+        Wide_CommitAspect();
         canvas_zoom = 0;
         Psyz_VideoSetKeepRows(0, 0);
         Psyz_VideoSetAspectMode(PSYZ_ASPECT_DISPLAY);
@@ -979,6 +1008,7 @@ void Wide_OnFrame(void) {
     Psyz_VideoSetLinearPresent(prologue);
     Psyz_VideoSetScale(s);
     Psyz_VideoSetResolution(req);
+    Wide_CommitAspect();
     if (fbw == DISP_STAGE_W && fbh == DISP_STAGE_H) {
         Wide_ClearBars();
     }

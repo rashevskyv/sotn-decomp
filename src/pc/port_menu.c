@@ -3604,6 +3604,7 @@ void PortMenu_OnRoom(const RoomLoadDef* def, int cx, int cy) {
     const RoomHeader* r = (const RoomHeader*)(def - 1);
     room_num = r - g_api.o.rooms;
     g_LastRoom = (struct WarpTarget){1, g_StageId, room_num, cx, cy};
+    Wide_ClearRoomRebuild();
     // player position in the new room's pixels: the cell gives the high
     // byte, the player position on screen the low byte (the room change
     // wraps it to the cell the same way, 5087C.c)
