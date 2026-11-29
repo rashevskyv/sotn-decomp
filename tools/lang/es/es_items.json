@@ -1,0 +1,59 @@
+{
+ "EQUIP_NAME": {
+  "Astral dagger": "Daga astral",
+  "Kusai meshi": "Rancho carcel.",
+  "Forest shield": "Escudo bosque",
+  "Twin blade axe": "Hacha doble"
+ },
+ "EQUIP_DESC": {
+  "Dagger of starlight": "Daga de luz estelar",
+  "Smelly prison meal ［use］": "Rancho de prisión [usar]",
+  "Wooden shield － low DEF": "Escudo de madera: baja DEF",
+  "Two－bladed battle axe": "Hacha de guerra de doble filo"
+ },
+ "ENEMY": {
+  "Gargoyle": "Gárgola",
+  "Copper Armor": "Armad. cobre",
+  "Efreet": "Efrit",
+  "Skeleton Leader": "Jefe esquelet.",
+  "Gardener": "Jardinero",
+  "Human Face Tree": "Árbol con cara",
+  "Maria Renard": "Maria Renard",
+  "Water Leaper": "Saltador agua",
+  "Man Eater": "Devorahombres",
+  "Spectre": "Espectro",
+  "Will O' Wisp": "Fuego fatuo",
+  "Skeleton Breeder": "Criador esquel.",
+  "Skeleton Beast": "Bestia esquel.",
+  "Wight": "Tumulario",
+  "Wraith": "Aparición",
+  "Skeleton Guardian": "Guardián esq."
+ },
+ "OTHER_SJIS": {
+  " Wish to format？": " ¿Formatear？",
+  " Overwrite data？": " ¿Sobrescribir？",
+  "   Wish to save？": "  ¿Guardar？",
+  "Yes ": "Sí ",
+  "  No  ": "  No  ",
+  "Memory Card": "Memory Card",
+  "  not found．": "  no hallada．",
+  "is Defective．": "está dañada．",
+  "Memory Card is": "Memory Card",
+  "not formatted．": "sin formato．",
+  "Cannot": "No se puede",
+  "overwrite file．": "sobrescribir．",
+  "No game": "No hay datos",
+  "data found．": "de juego．",
+  "   ０ memory": "  Quedan ０",
+  "blocks available．": "bloques libres．",
+  "  Memory card": "  Memory Card",
+  "  format error．": "  error formato．",
+  "Obtained ": "Tienes "
+ },
+ "MSGBOX": {
+  "Magically sealed\\x81\\x44": "Sellado por magia.",
+  "Mist could pass\\x81\\x44": "La niebla podría pasar.",
+  "I have nothing to do\\x01with this wall\\x81\\x44\\x81\\x44\\x81\\x44": "No tengo nada que hacer/con este muro...",
+  "Something appeared near\\x01to the wooden bridge\\x81\\x44": "Algo ha aparecido junto/al puente de madera."
+ }
+}

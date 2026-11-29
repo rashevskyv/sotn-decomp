@@ -1,0 +1,10 @@
+{
+ "bios12": {
+  "private": "áéíóúüñÁÉÍÓÚÑ¿¡",
+  "serif": ""
+ },
+ "dfont": {
+  "order": "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzáéíóúüñÁÉÍÓÚÑ",
+  "punct": "!,-.:?¿¡\""
+ }
+}

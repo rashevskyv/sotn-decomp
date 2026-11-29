@@ -1397,11 +1397,15 @@ void Pc_SetCaptureDrawEnv(DR_ENV* packet, DRAWENV* env);
 // The white of a warp room (src/st/wrp, src/st/rwrp) grows from the 4:3 frame
 // to the wide view in this many frames, and shrinks back the same way.
 #define WARP_WIDE_FRAMES 16
-// The language of this run (src/pc/lang.c): 0 English, 1 Ukrainian.
-// Under English every Lang_ lookup returns its argument.
+// The language of this run (src/pc/lang.c): English, Ukrainian (the pack is in
+// the program) or Spanish (the pack is read from lang/es/). Under English every
+// Lang_ lookup returns its argument; nonzero means a translated run.
+enum { PCLANG_EN, PCLANG_UK, PCLANG_ES, PCLANG_COUNT };
 extern int g_Lang, g_LangNext;
 void Lang_Init(void);
-int Lang_Popups(void); // the uk popup records are in VRAM
+int Lang_Popups(void); // the popup records of the pack are in VRAM
+// a whole file of the pack (NULL: not there); the data stays valid
+const unsigned char* Lang_File(const char* name, unsigned int* len);
 const char* Lang_Cell(const char* s);
 const char* Lang_Sjis(const char* s);
 const char* Lang_Row(int table, int index, const char* s);

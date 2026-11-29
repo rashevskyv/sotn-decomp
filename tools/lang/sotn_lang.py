@@ -39,16 +39,21 @@ sys.dont_write_bytecode = True  # we import modules from the Picoripi tree; leav
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
 UK = os.path.join(HERE, "uk")
+# The language pack builds: uk (default), or SOTN_LANG=es. LDIR holds its sources; its text files
+# are ua*.json for uk and <lang>*.json for the others. extract, glyphs, art and vendor are uk only.
+LANG = os.environ.get("SOTN_LANG") or "uk"
+LDIR = os.path.join(HERE, LANG)
 DATA = os.environ.get("SOTN_DATA_ROOT", REPO)
 XBLA = os.environ.get("SOTN_LANG_XBLA", "")
 PICO = os.environ.get("SOTN_LANG_PICORIPI", "")
 MEDIA = os.environ.get("SOTN_LANG_MEDIA", "")
-OUT = os.environ.get("SOTN_LANG_OUT") or os.path.join(REPO, "build", "lang", "uk")
+OUT = os.environ.get("SOTN_LANG_OUT") or os.path.join(REPO, "build", "lang", LANG)
 EN = os.path.join(HERE, "en")  # en_jp.json: our English text from the Japanese script
 # the PSP text of the owner's image (disc_text.py; not in git)
 DISC_TEXT = os.environ.get("SOTN_LANG_DISC") or os.path.join(DATA, "disks", "text", "disc_text.json")
-PLACES = os.path.join(UK, "places.json")  # join_sources() without the English text (cmd_vendor)
-GLYPHS = os.path.join(UK, "glyphs.json")  # the char order of dfont.png and bios12.png
+# join_sources() without the English text (cmd_vendor); it names native strings, so any language uses it
+PLACES = os.path.join(UK, "places.json")
+GLYPHS = os.path.join(LDIR, "glyphs.json")  # the char order of dfont.png and bios12.png
 KEEP = 16  # art/<name>.png: the palette index "keep the stock texel"
 
 # ---------------------------------------------------------------- shared tables
@@ -57,6 +62,9 @@ KEEP = 16  # art/<name>.png: the palette index "keep the stock texel"
 UA_CELLS = "АБВГҐДЕЄЖЗИІЇЙКЛМНОПРСТУФХЦЧШЩЬЮЯабвгґдеєжзиіїйклмнопрстуфхцчшщьюя«»—’…"
 HOMOGLYPHS = dict(zip("АВЕКМНОРСТХІаеорсухі", "ABEKMHOPCTXIaeopcyxi"))
 HOMOGLYPHS["З"] = "3"  # the mod's З cell is pixel-equal to the stock digit 3: reuse the stock cell
+ES_LETTERS = "áéíóúüñÁÉÍÓÚÑ¿¡"  # the letters and marks of Spanish that no stock font has
+if LANG == "es":
+    UA_CELLS, HOMOGLYPHS = ES_LETTERS, {}
 FIRST_UK_CELL = 0x66  # native kana cells from ヲ on
 UK_CODE = {}
 for _ch in UA_CELLS:
@@ -76,7 +84,7 @@ DLG_LINE_CELLS = 24  # the dialogue line sprite is 192 px wide
 
 # 12x16 letters with no Shift-JIS code: private codes that make Krom2RawAdd fail over to g_CustomGlyphs.
 PRIVATE = "ҐЄЇґєїІі"  # order of the private cells in bios_glyphs_uk.bin
-CUSTOM = {ch: 0x8540 + i for i, ch in enumerate("ҐЄЇґєї")}
+CUSTOM = {ch: 0x8540 + i for i, ch in enumerate(ES_LETTERS if LANG == "es" else "ҐЄЇґєї")}
 DROP_SERIF = "ЁЪЫЭёъыэ"  # not Ukrainian, and bios_font.DESIGN has no design for them
 BIOS_FALLBACK = {"«": "≪", "»": "≫", "—": "―", "–": "－", " ": " "}
 
@@ -113,6 +121,11 @@ def fnv(data, h=2166136261):
 
 def has_cyrillic(s):
     return any("Ѐ" <= c <= "ӿ" for c in s)
+
+
+def lang_file(suffix=""):
+    """A text file of the language: uk/ua<suffix>.json, <lang>/<lang><suffix>.json."""
+    return os.path.join(LDIR, ("ua" if LANG == "uk" else LANG) + suffix + ".json")
 
 
 def need(path, what):
@@ -570,7 +583,7 @@ def join():
     table, place and the FNV-1a of its text, so the text itself comes from the US data."""
     global TABLE, TABLE_INDEX
     TABLE, TABLE_INDEX = rust_table()
-    ua = load_json(os.path.join(UK, "ua.json"))
+    ua = load_json(lang_file())
     native = {}
     for t, font, text, where in native_strings():
         native.setdefault((t, where, fnv(text.encode("utf-8"))), (font, text))
@@ -720,9 +733,9 @@ def dialogue_serif():
 
 
 def png_cells(name, cw, ch, n):
-    """n cells of cw x ch from uk/<name> (16 cells a row) as rows of bools (palette index != 0)."""
+    """n cells of cw x ch from <LDIR>/<name> (16 cells a row) as rows of bools (palette index != 0)."""
     from PIL import Image
-    im = Image.open(os.path.join(UK, name))
+    im = Image.open(os.path.join(LDIR, name))
     w, px = im.size[0], list(im.getdata())
     return [[[px[((k // 16) * ch + y) * w + (k % 16) * cw + x] != 0 for x in range(cw)] for y in range(ch)]
             for k in range(n)]
@@ -764,14 +777,16 @@ def menu_font():
            if isinstance(n, ast.Assign) and n.targets[0].id in ("SAME", "DESIGN", "CELL")}
     codes, rows = dialogue_font()
     out = {code: rows[codes[ch]] for ch, code in UK_CODE.items() if ch in codes}
-    out[Z_CELL] = rows[codes["З"]]
+    if "З" in codes:
+        out[Z_CELL] = rows[codes["З"]]
     shared = set()
     for ch, design in lat["DESIGN"].items():
         c = lat["CELL"].get(ch) or TABLE_INDEX[ch]
         out[c] = [[p == "#" for p in r] for r in design]
         shared.add(c)
     for ch, cyr in lat["SAME"].items():
-        out[TABLE_INDEX[ch]] = rows[codes[cyr]]
+        # a font with no Cyrillic (es) has the same design under the Latin letter itself
+        out[TABLE_INDEX[ch]] = rows[codes[cyr if cyr in codes else ch]]
         shared.add(TABLE_INDEX[ch])
     # the Spells combo arrows (0xE0..0xE7) stay the stock cells under en
     assert not shared & set(range(0xE0, 0xE8)), sorted(shared & set(range(0xE0, 0xE8)))
@@ -920,7 +935,8 @@ def bios_glyphs():
         private = dict(zip(g["private"], rows[len(g["serif"]):]))
         # enc_bios writes І і as the ASCII I i, drawn as the full-width 0x8268 0x8289:
         # under uk they take the designed letters, not the stock BIOS ones
-        serif[0x8268], serif[0x8289] = private["І"], private["і"]
+        if "І" in private:
+            serif[0x8268], serif[0x8289] = private["І"], private["і"]
         BIOS = (private, serif)
     return BIOS
 
@@ -1083,20 +1099,20 @@ def art_records(srcs):
     have_mod = bool(MEDIA) and os.path.isfile(os.path.join(MEDIA, "ps1vram_uk.bin"))
     mod = {r["name"]: r for r in mod_records()} if have_mod else {}
     out, missing = [], []
-    for a in load_json(os.path.join(UK, "art_map.json")):
+    for a in load_json(os.path.join(LDIR, "art_map.json")):
         name, (x, y, w, h) = a["name"], a["rect"]
         body = None
         if name in STOCK_PIXELS:
             body = mod[name]["body"] if name in mod else None
-        elif os.path.isfile(os.path.join(UK, "labels", name + ".png")):
-            im = Image.open(os.path.join(UK, "labels", name + ".png"))
+        elif os.path.isfile(os.path.join(LDIR, "labels", name + ".png")):
+            im = Image.open(os.path.join(LDIR, "labels", name + ".png"))
             px, pw = list(im.getdata()), im.size[0]
             top = y - 256 if im.size[1] == 128 else 0
             body = texels_be([px[(top + r) * pw:(top + r + 1) * pw] for r in range(h)])
         else:
             rows = a["native"] and srcs.get(a["native"][0]) and vram_rect(srcs[a["native"][0]], x, y, w, h)
             if rows:
-                d = list(Image.open(os.path.join(UK, "art", name + ".png")).getdata())
+                d = list(Image.open(os.path.join(LDIR, "art", name + ".png")).getdata())
                 body = texels_be([[s if d[r * 4 * w + c] == KEEP else d[r * 4 * w + c]
                                    for c, s in enumerate(t)] for r, t in enumerate(le_texels(rows))])
         if body is None:
@@ -1350,7 +1366,7 @@ def plate_records(srcs):
     Ukrainian word drawn, or (p["lines"]) a whole card redrawn in a font. Records as art.bin wants them (LE texels
     in "le"), one for each 32-halfword upload block the rect crosses; none without the disc."""
     import ast
-    src = open(os.path.join(UK, "plates.py"), encoding="utf-8").read()
+    src = open(os.path.join(LDIR, "plates.py"), encoding="utf-8").read()
     plates = next(ast.literal_eval(n.value) for n in ast.parse(src).body if isinstance(n, ast.Assign))
     out = []
     for name, p in plates.items():
@@ -1399,9 +1415,9 @@ def plate_records(srcs):
 def local_records():
     """uk/local/art.bin, git-ignored: the owner's pictures made from stock art (the uk title logo,
     PRESS START, Now Loading, the title background, the game-over picture). Same records as art.bin; they go into the pack as they are. None if it is missing."""
-    p = os.path.join(UK, "local", "art.bin")
+    p = os.path.join(LDIR, "local", "art.bin")
     if not os.path.isfile(p):
-        print("art: no uk/local/art.bin: the title logo, PRESS START, Now Loading, the title background and the game-over picture stay stock")
+        print(f"art: no {LANG}/local/art.bin: the title logo, PRESS START, Now Loading, the title background and the game-over picture stay stock")
         return []
     data = open(p, "rb").read()
     if data[:8] != b"SOTNART1":
@@ -1618,7 +1634,7 @@ def sel_hash(s):
 def code_lines():
     """File-select messages: [(FNV-1a of the sel literal's Shift-JIS, ua)] by places.json "code"
     (cmd_vendor), each checked against the sel literals. Returns (pairs, misses)."""
-    ua = load_json(os.path.join(UK, "ua_code.json"))
+    ua = load_json(lang_file("_code"))
     sel = us_branch(open(os.path.join(REPO, "src", "st", "sel", "select.c"), encoding="utf-8").read())
     have = {sel_hash(c_unescape(m.group(1))) for m in re.finditer(r"(?<!_S\()(?<!_S2\()" + CSTR, sel)}
     pairs, misses = [], []
@@ -1768,7 +1784,7 @@ def cmd_pack(_args):
         entries.setdefault((TABLES.index("OTHER_SJIS"), h, NO_INDEX), (FONT["sjis"], 0, data))
     print(f"file select: {len(sel_pairs)} lines matched, {len(sel_miss)} not:", sel_miss)
     # Two words of ps1_text.py (cmd_extract puts them in ua_code.json by their Xbox address).
-    code = load_json(os.path.join(UK, "ua_code.json"))
+    code = load_json(lang_file("_code"))
     # The name entry draws the file-select cancel label, which deletes a letter there: row 1 of
     # that cell (Lang_NameDelete), so the file select keeps its own word.
     cancel = [l for l in lines if l["id"] == "name entry labels:2"]
@@ -1796,13 +1812,13 @@ def cmd_pack(_args):
     # changed for the port ("row": "text"). A hyphen or space lets the familiar list split a long name.
     native = native_strings()
     rows = {where_index(w): s for t, _f, s, w in native if t == "MENU"}
-    for row, text in load_json(os.path.join(UK, "ua_menu.json")).items():
+    for row, text in load_json(lang_file("_menu")).items():
         data, bad = enc_cells(text, menu=True)
         assert not bad and int(row) in rows, f"ua_menu.json row {row}: {bad}"
         key = (TABLES.index("MENU"), fnv(stock_bytes("cell", rows[int(row)])), int(row))
         entries[key] = (FONT["cell"], 0, data)
     # ua_zones.json: the area names of the port's own screens by stage id (hash 0), menu cells
-    for sid, text in load_json(os.path.join(UK, "ua_zones.json")).items():
+    for sid, text in load_json(lang_file("_zones")).items():
         if len(sid) != 2:
             continue
         data, bad = enc_cells(text, menu=True)
@@ -1811,7 +1827,14 @@ def cmd_pack(_args):
         entries[key] = (FONT["cell"], 0, data)
         extra.add(key)
     # ua_port.json: words of the port's own screens by index (hash 0), menu cells
-    for idx, text in load_json(os.path.join(UK, "ua_port.json")).items():
+    port = load_json(lang_file("_port"))
+    # The relic hint (ids 400-429 names, 430-459 texts) shows the relic words themselves: a port
+    # file without these ids takes them from the main file (relics:N), without quote marks.
+    for i in range(30):
+        for idx, row in ((400 + i, 2 * i), (430 + i, 2 * i + 1)):
+            if str(idx) not in port and f"relics:{row}" in ua:
+                port[str(idx)] = ua[f"relics:{row}"].replace('"', "")
+    for idx, text in port.items():
         data, bad = enc_cells(text, menu=True)
         assert not bad, f"ua_port.json {idx}: {bad}"
         key = (TABLES.index("PORT"), 0, int(idx))
@@ -1828,7 +1851,7 @@ def cmd_pack(_args):
     # our English text: {"EQUIP_NAME": {en: uk}, "EQUIP_DESC": {en: uk}, "ENEMY": {en: uk}} (ENEMY: the Saturn-only enemies, gdn_entities.py)
     # and OTHER_SJIS: the Shift-JIS strings (the save room box lines, src/dra/62DEC.c; drawn
     # in the 8 px serif cells, 18 at most in the 144 px box)
-    items = load_json(os.path.join(UK, "ua_items.json"))
+    items = load_json(lang_file("_items"))
     # MSGBOX: message box labels (the text after the 2 size bytes, src/st/e_collect.h EntityMessageBox),
     # keyed by the exact bytes of the C literal on PC (the build turns the source full stop into
     # Shift-JIS 81 44): \xNN is a raw byte, other chars are UTF-8.
@@ -1853,7 +1876,7 @@ def cmd_pack(_args):
     # The status page words in sentence case (Label in src/dra/menu.c): PORT 100 + the g_MenuStr row,
     # from the same text as the MENU row (ua_menu.json wins)
     menu_uk = {l["index"]: ua[l["id"]] for l in lines if l.get("table") == "MENU" and l.get("index", NO_INDEX) != NO_INDEX}
-    menu_uk.update({int(r): t for r, t in load_json(os.path.join(UK, "ua_menu.json")).items()})
+    menu_uk.update({int(r): t for r, t in load_json(lang_file("_menu")).items()})
     for row in STATUS_ROWS:
         text = menu_uk[row]
         data, bad = enc_cells(text[:1].upper() + text[1:].lower(), menu=True)
@@ -1885,11 +1908,11 @@ def cmd_pack(_args):
     # dialogue*.bin and the uk script tables (FORMAT.md): ps1 script.bin (ua_ps1.json over ua.json;
     # ua_ps1.json is from the US PS1 English script), psp script_psp.bin (ua_psp.json over ua.json),
     # jp script_jp.bin (ua_jp.json over ua.json; ua.json is from the Japanese script)
-    psp = load_json(os.path.join(UK, "ua_psp.json"))
+    psp = load_json(lang_file("_psp"))
     rels = sorted({b["file"] for b in boxes.values()})
     counts = {}
-    for fname, over in (("dialogue.bin", load_json_opt(os.path.join(UK, "ua_ps1.json"))), ("dialogue_psp.bin", psp),
-                        ("dialogue_jp.bin", load_json_opt(os.path.join(UK, "ua_jp.json")))):
+    for fname, over in (("dialogue.bin", load_json_opt(lang_file("_ps1"))), ("dialogue_psp.bin", psp),
+                        ("dialogue_jp.bin", load_json_opt(lang_file("_jp")))):
         recs, nbad = {}, 0
         for l in lines:
             if l["kind"] != "script":
@@ -1954,7 +1977,7 @@ def cmd_pack(_args):
             print(f"{sname}: no boxes: en keeps the stock text for this voice")
     # font8.bin
     from PIL import Image
-    im = Image.open(os.path.join(UK, "font8.png"))
+    im = Image.open(os.path.join(LDIR, "font8.png"))
     px = list(im.getdata())
     cells = bytearray()
     for code in sorted(UK_CODE.values()):
@@ -1991,13 +2014,13 @@ def cmd_pack(_args):
                                                    for r in rows for i in range(4)))
     # bios.bin
     private, serif = bios_glyphs()
-    gl = [(CUSTOM[ch], 0, private[ch]) for ch in CUSTOM] + [(c, 1, rows) for c, rows in sorted(serif.items())]
+    gl = [(CUSTOM[ch], 1 if LANG == "es" else 0, private[ch]) for ch in CUSTOM] + [(c, 1, rows) for c, rows in sorted(serif.items())]
     with open(os.path.join(OUT, "bios.bin"), "wb") as f:
         f.write(b"SOTNBIOS" + struct.pack("<I", len(gl)))
         for code, flags, rows in gl:
             f.write(struct.pack("<HH", code, flags) + b"".join(struct.pack(">H", r) for r in rows))
     # art.bin
-    amap = {a["name"]: a for a in load_json(os.path.join(UK, "art_map.json"))}
+    amap = {a["name"]: a for a in load_json(os.path.join(LDIR, "art_map.json"))}
     srcs = dict(art_sources())
     recs, art_missing = art_records(srcs)
     if art_missing:
@@ -2005,7 +2028,7 @@ def cmd_pack(_args):
         if any(n in STOCK_PIXELS for n in art_missing):
             print("     the labels with stock pixels come from the Xbox 360 mod's ps1vram_uk.bin:"
                   " put it in games/ (build.py) or set SOTN_LANG_MEDIA to its folder")
-    sys.path.insert(0, UK)
+    sys.path.insert(0, LDIR)
     import popup_words
     plates = plate_records(srcs) + popup_words.records() + local_records()
     with open(os.path.join(OUT, "art.bin"), "wb") as f:
@@ -2023,6 +2046,14 @@ def cmd_pack(_args):
             name = r["name"].encode()
             f.write(struct.pack("<HHHHIIBB", r["x"], r["y"], r["w"], r["h"], r["first"], r["whole"], 1,
                                 len(name)) + name + r["le"])
+    # The two tables the port has in its own code under uk: another language brings them in its pack
+    # (src/pc/lang.c Lang_Prologue, Lang_PopupTable).
+    if LANG != "uk":
+        import prologue_text
+        with open(os.path.join(OUT, "prologue.bin"), "wb") as f:
+            f.write(prologue_text.pack_bytes(os.path.join(LDIR, "prologue.txt"), CUSTOM))
+        with open(os.path.join(OUT, "popup.bin"), "wb") as f:
+            f.write(popup_words.pack_bytes())
     print(f"text.bin {len(entries)} entries ({sum(1 for e in entries.values() if e[1])} ambiguous); "
           f"dialogue {counts}; font8.bin {len(UK_CODE)} cells; bios.bin {len(gl)} glyphs; art.bin {len(recs) + len(plates)} records")
     print("chars with no glyph:", bad_chars or "none")
@@ -2190,6 +2221,8 @@ def main():
     c_out = sys.argv[sys.argv.index("--c") + 1] if "--c" in sys.argv else None
     global TABLE, TABLE_INDEX
     TABLE, TABLE_INDEX = rust_table()
+    if LANG != "uk" and sys.argv[1] not in ("pack", "width"):
+        sys.exit(f"{sys.argv[1]}: uk only (SOTN_LANG={LANG})")
     cmds[sys.argv[1]]({})
     if c_out and sys.argv[1] == "pack":
         write_c(c_out, OUT)

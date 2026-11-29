@@ -1,0 +1,21 @@
+{
+ "cells": {
+  "á": "0x66",
+  "é": "0x67",
+  "í": "0x68",
+  "ó": "0x69",
+  "ú": "0x6A",
+  "ü": "0x6B",
+  "ñ": "0x6C",
+  "Á": "0x6D",
+  "É": "0x6E",
+  "Í": "0x6F",
+  "Ó": "0x70",
+  "Ú": "0x71",
+  "Ñ": "0x72",
+  "¿": "0x73",
+  "¡": "0x74"
+ },
+ "rule": "menu and _S strings: byte = cell code; dialogue scripts use dfont.png",
+ "sheet": "F_GAME.BIN block 24 = VRAM 896,256 (4bpp, tpage 0x1E)"
+}

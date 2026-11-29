@@ -54,8 +54,6 @@ static const char* const lang_files[2][VOICE_COUNT] = {
 static int lang_table[VOICE_COUNT];        // voice set -> its table
 static const char* lang_name[VOICE_COUNT]; // table -> its file, NULL: stock
 
-const u8* Lang_File(const char* name, u32* len);
-
 static u32 Rd32(const u8* p) {
     return p[0] | p[1] << 8 | p[2] << 16 | (u32)p[3] << 24;
 }
@@ -103,6 +101,10 @@ static const u8* LangFind(const u8* f, u32 n, const u8* p, u32 avail) {
              nMap * 8;
     }
     return NULL;
+}
+
+static const char* LangName(void) {
+    return g_Lang == PCLANG_UK ? "uk" : g_Lang == PCLANG_ES ? "es" : "en";
 }
 
 static const u8* LangTableFile(const char* name, u32* n) {
@@ -233,7 +235,7 @@ static void LangSwap(const CutsceneSymbolRange** symbols, int* count) {
     fprintf(stderr,
             "[lang] %s: %d copies of %d cutscene ranges (tables ps1=%s jp=%s "
             "psp=%s)\n",
-            g_Lang ? "uk" : "en", out, *count,
+            LangName(), out, *count,
             lang_name[lang_table[0]] ? lang_name[lang_table[0]] : "stock",
             lang_name[lang_table[1]] ? lang_name[lang_table[1]] : "stock",
             lang_name[lang_table[2]] ? lang_name[lang_table[2]] : "stock");
@@ -334,11 +336,10 @@ static u8* LangPick(const LangPos* at, const char* what) {
             break;
         }
     }
-    fprintf(
-        stderr, "[script] %s table=%s voice=%s lang=%s at=0x%08X txt=%08X%s\n",
-        what, table, g_VoiceSetNames[v], g_Lang ? "uk" : "en",
-        at->psx + at->off, BoxHash(p),
-        v != g_VoiceSet ? " (no clips of the set: ps1)" : "");
+    fprintf(stderr,
+            "[script] %s table=%s voice=%s lang=%s at=0x%08X txt=%08X%s\n",
+            what, table, g_VoiceSetNames[v], LangName(), at->psx + at->off,
+            BoxHash(p), v != g_VoiceSet ? " (no clips of the set: ps1)" : "");
     return p;
 }
 

@@ -493,8 +493,15 @@ void DrawString16x16(char* str, s32 x, s32 y, s32 tge) {
     const char* uk =
         (u8*)str == g_InputSaveName ? NULL : Lang_Gothic(str);
     // НОСІЯ (5 letters for "card") touched the frame of the 80 px card
-    // window at 16 px a letter, so it steps 14
-    s32 adv = uk && !strcmp(str, "card") ? 14 : W;
+    // window at 16 px a letter, so it steps 14; so do the Spanish words
+    // longer than the stock ones, and the longest ("juego nuevo") 13
+    s32 adv = uk && (!strcmp(str, "card") ||
+                     (g_Lang == PCLANG_ES && strlen(uk) > strlen(str)))
+                  ? 14
+                  : W;
+    if (uk && g_Lang == PCLANG_ES && strlen(uk) > 10) {
+        adv = 13;
+    }
     if (uk) {
         x += ((s32)strlen(str) * W - ((s32)strlen(uk) - 1) * adv - W) / 2;
         str = (char*)uk;

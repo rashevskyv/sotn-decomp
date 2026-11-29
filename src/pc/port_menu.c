@@ -1904,9 +1904,11 @@ static void Change(int dir) {
         }
     } else if (it == ITEM_LANGUAGE) {
         // saved only: the language of this run is fixed at boot
-        g_LangNext ^= 1;
+        g_LangNext = (g_LangNext + 1) % PCLANG_COUNT;
         fprintf(stderr, "[lang] menu: language %s at the next start\n",
-                g_LangNext ? "uk" : "en");
+                g_LangNext == PCLANG_UK   ? "uk"
+                : g_LangNext == PCLANG_ES ? "es"
+                                        : "en");
         PortIni_Save();
     } else if (it == ITEM_BUTTONS) {
         // AUTO, PLAYSTATION, XBOX, NINTENDO
@@ -3144,7 +3146,10 @@ static void ItemValue(char* line, int it) {
         }
         break;
     case ITEM_LANGUAGE:
-        AddValue(line, -1, g_LangNext ? "UK" : "EN");
+        AddValue(line, -1,
+                 g_LangNext == PCLANG_UK   ? "UK"
+                 : g_LangNext == PCLANG_ES ? "ES"
+                                         : "EN");
         if (g_LangNext != g_Lang) {
             Add(line, " ");
             AddW(line, P_RESTART, "RESTART");

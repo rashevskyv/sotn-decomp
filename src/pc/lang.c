@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Ukrainian language (tools/lang, formats in tools/lang/FORMAT.md).
-// sotn.ini `language = uk` turns it on; the language is fixed at boot.
-// The pack g_LangPackUk is built into the program by CMake. With an empty
-// pack, uk stays English. Under en only the serif Latin cells of the pause
+// The translated languages (tools/lang, formats in tools/lang/FORMAT.md).
+// sotn.ini `language = uk` or `es` turns one on; the language is fixed at
+// boot. The Ukrainian pack g_LangPackUk is built into the program by CMake;
+// the Spanish one is the files of lang/es/ in the working directory (on the
+// Switch /switch/sotn-native/lang/es/), made by `SOTN_LANG=es sotn_lang.py
+// pack`. With an empty or missing pack the game stays English. Under en only
+// the serif Latin cells of the pause
 // menu (tools/lang/serif_latin.py: letters, digits, marks and the stat
 // arrows MENU_CELL_UP, MENU_CELL_DOWN) come from the pack.
 #include <game.h>
@@ -18,8 +21,9 @@ extern const char* g_MenuStr[];
 extern const char* D_800A2D48[];
 void Lang_SetStatusLabels(const char* glyphs, const char* att, const char* def);
 
-int g_Lang;     // 0 English, 1 Ukrainian: the language of this run
+int g_Lang;     // PCLANG_EN, PCLANG_UK or PCLANG_ES: the language of this run
 int g_LangNext = INI_DEFAULT_language; // the sotn.ini value, used at the next boot
+static int pack_lang; // the pack Lang_File reads: PCLANG_ES the files, else uk
 
 enum {
     T_MENU,
@@ -74,9 +78,63 @@ static Art gothic; // art.bin "gothic": the drawn gothic letters (no stock hash)
 static u32 Rd32(const u8* p) { return p[0] | p[1] << 8 | p[2] << 16 | (u32)p[3] << 24; }
 static u16 Rd16(const u8* p) { return p[0] | p[1] << 8; }
 
+// A file of the Spanish pack, read once and kept: the callers keep pointers
+// into it.
+#define ES_DIR "lang/es/"
+#define ES_MAX_SIZE 0x100000
+static const u8* EsFile(const char* name, u32* len) {
+    static struct {
+        char name[24];
+        u8* data;
+        u32 len;
+    } files[32];
+    static int n_files;
+    char path[64];
+    FILE* f;
+    long size;
+    u8* data = NULL;
+    int i;
+    for (i = 0; i < n_files; i++) {
+        if (!strcmp(files[i].name, name)) {
+            *len = files[i].len;
+            return files[i].data;
+        }
+    }
+    if (n_files >= LEN(files) || strlen(name) >= sizeof(files[0].name)) {
+        return NULL;
+    }
+    snprintf(path, sizeof(path), ES_DIR "%s", name);
+    f = fopen(path, "rb");
+    size = 0;
+    if (f) {
+        if (!fseek(f, 0, SEEK_END) && (size = ftell(f)) > 0 &&
+            size <= ES_MAX_SIZE && !fseek(f, 0, SEEK_SET)) {
+            data = malloc(size);
+            if (data && fread(data, 1, size, f) != (size_t)size) {
+                free(data);
+                data = NULL;
+            }
+        }
+        fclose(f);
+    }
+    if (!data) {
+        fprintf(stderr, "[lang] es: no %s\n", path);
+        size = 0;
+    }
+    strcpy(files[n_files].name, name);
+    files[n_files].data = data;
+    files[n_files].len = size;
+    n_files++;
+    *len = size;
+    return data;
+}
+
 const u8* Lang_File(const char* name, u32* len) {
     const u8* p = g_LangPackUk;
     u32 i, n;
+    if (pack_lang == PCLANG_ES) {
+        return EsFile(name, len);
+    }
     if (g_LangPackUkSize < 12 || memcmp(p, "SOTNPACK", 8)) {
         return NULL;
     }
@@ -293,7 +351,7 @@ const u8* Lang_PausePlate(void) {
     return NULL;
 }
 
-// The Ukrainian pictures: after an upload that holds the stock pixels of an
+// The pictures of the pack: after an upload that holds the stock pixels of an
 // art.bin record at its VRAM place, upload the record over them.
 int __real_LoadImage(RECT* rect, u_long* p);
 int __wrap_LoadImage(RECT* rect, u_long* p) {
@@ -313,8 +371,8 @@ int __wrap_LoadImage(RECT* rect, u_long* p) {
                 a->whole) {
             __real_LoadImage(&a->rect, (u_long*)a->texels);
             if (!a->hits++) {
-                fprintf(stderr, "[lang] uk: picture %.*s placed\n",
-                        a->name[-1], a->name);
+                fprintf(stderr, "[lang] %s: picture %.*s placed\n",
+                        g_Lang == PCLANG_ES ? "es" : "uk", a->name[-1], a->name);
             }
         } else if (a->rect.x == 720 && a->rect.y == 300 &&
                    HashRows(src, a->rect.w, a->rect.h, rect->w, 0x811C9DC5) ==
@@ -325,8 +383,8 @@ int __wrap_LoadImage(RECT* rect, u_long* p) {
     return ret;
 }
 
-// Ukrainian status popup words (src/dra/7879C.c): true when every popup_*
-// record of art.bin was placed (at least one exists), so the uk table has its
+// Translated status popup words (src/dra/7879C.c): true when every popup_*
+// record of art.bin was placed (at least one exists), so their table has its
 // texels. Without them (no disc at pack time, another F_GAME) the English
 // table stays.
 int Lang_Popups(void) {
@@ -345,19 +403,42 @@ int Lang_Popups(void) {
 // "АТК" and "ЗАХ" from the five glyphs func_800F98AC loads for the status
 // page: А Т К З Х (Shift-JIS 8440 8453 844B 8448 8456).
 static const char status_glyphs[] = "\x84\x40\x84\x53\x84\x4B\x84\x48\x84\x56";
+// es "ATQ" and "DEF": A T Q D E F (8260 8273 8270 8263 8264 8265)
+static const char status_glyphs_es[] =
+    "\x82\x60\x82\x73\x82\x70\x82\x63\x82\x64\x82\x65";
+
+// every file but art.bin and the scripts: without one, text or letters would
+// be missing on screen
+static bool EsComplete(void) {
+    static const char* const need[] = {
+        "text.bin", "font8.bin", "dfont.bin", "mfont.bin", "bios.bin"};
+    u32 len;
+    int i;
+    bool ok = true;
+    for (i = 0; i < LEN(need); i++) {
+        ok &= EsFile(need[i], &len) != NULL;
+    }
+    return ok;
+}
 
 void Lang_Init(void) {
+    const char* code;
     int i;
-    g_Lang = 0;
-    if (!g_LangNext) {
+    g_Lang = PCLANG_EN;
+    if (g_LangNext == PCLANG_EN) {
         LoadMenuCells(true);
         return;
     }
-    if (!LoadText()) {
-        fprintf(stderr, "[lang] uk: the pack is empty, English stays\n");
+    pack_lang = g_LangNext;
+    code = pack_lang == PCLANG_ES ? "es" : "uk";
+    if ((pack_lang == PCLANG_ES && !EsComplete()) || !LoadText()) {
+        fprintf(stderr,
+                "[lang] %s: the pack is missing or empty, English stays\n", code);
+        pack_lang = PCLANG_EN; // the Latin menu cells of the built-in pack
+        LoadMenuCells(true);
         return;
     }
-    g_Lang = 1;
+    g_Lang = pack_lang;
     for (i = 0; i < n_entries; i++) {
         LangEntry* e = &entries[i];
         if (e->table == T_MENU && e->index < LEN(g_MenuStr) &&
@@ -388,13 +469,20 @@ void Lang_Init(void) {
     for (i = 1; i < 7; i++) {
         Swap(&D_800A2D48[i], T_HELP, 0);
     }
-    Lang_SetStatusLabels(status_glyphs, "\x00\x01\x02\xFF", "\x03\x00\x04\xFF");
+    if (g_Lang == PCLANG_ES) {
+        Lang_SetStatusLabels(
+            status_glyphs_es, "\x00\x01\x02\xFF", "\x03\x04\x05\xFF");
+    } else {
+        Lang_SetStatusLabels(
+            status_glyphs, "\x00\x01\x02\xFF", "\x03\x00\x04\xFF");
+    }
     fprintf(
         stderr,
-        "[lang] uk: %d texts, %d strings swapped, %d kept, %d 8x8 cells, "
+        "[lang] %s: %d texts, %d strings swapped, %d kept, %d 8x8 cells, "
         "%d glyphs, %d dialogue cells, %d menu cells, %d pictures\n",
-        n_entries, n_swap, n_keep, n_font8, n_glyphs, n_dfont, n_mfont, n_art);
-    fprintf(stderr, "[lang] uk: kept by table:");
+        code, n_entries, n_swap, n_keep, n_font8, n_glyphs, n_dfont, n_mfont,
+        n_art);
+    fprintf(stderr, "[lang] %s: kept by table:", code);
     for (i = 0; i < LEN(keep_by); i++) {
         fprintf(stderr, " %d", keep_by[i]);
     }
@@ -460,6 +548,18 @@ static const char* const gothic_words[][2] = {
 };
 // the cells of the drawn page, 8 a row: Б Г Д Ж З И Й Л П Ь Ю Я 1 2
 
+// es: stock lowercase letters (no accents there); the digits as under en
+static const char* const gothic_words_es[][2] = {
+    {"select", "elige"},       {"your", "tu"},
+    {"destiny", "destino"},    {"new game", "juego nuevo"},
+    {"used", "en uso"},        {"no data", "sin datos"},
+    {"no", "sin"},             {"card", "tarj."},
+    {"#card", "datos"},        {"#1", "M"},
+    {"#2", "N"},               {"#name", "nom."},
+    {"#alucard", "alucard"},   {"#richter", "richter"},
+    {"#maria", "maria"},
+};
+
 // en: only the port words, in the stock cells; the digits 1 and 2 (cells 12
 // and 13 of the drawn page, from tools/lang/uk/labels/gothic.png) on an
 // otherwise empty page, so its HD file has one fixed content
@@ -488,21 +588,27 @@ static const u16 gothic_digits[16][8] = {
     {0},
 };
 
-static const char* Lang_GothicEn(const char* word) {
+// the drawn page with only the digits
+static void LoadGothicDigits(void) {
     static u16 page[32 * 32];
     RECT r = {832, 256, 32, 32};
-    int i, y;
+    int y;
+    if (!page[16 * 32 + 18]) {
+        for (y = 0; y < 16; y++) {
+            memcpy(page + (16 + y) * 32 + 16, gothic_digits[y], 16);
+        }
+    }
+    LoadImage(&r, (u_long*)page);
+}
+
+static const char* Lang_GothicEn(const char* word) {
+    int i;
     if (word[0] != '#') {
         return NULL;
     }
     for (i = 0; i < LEN(gothic_words_en); i++) {
         if (!strcmp(word, gothic_words_en[i][0])) {
-            if (!page[16 * 32 + 18]) {
-                for (y = 0; y < 16; y++) {
-                    memcpy(page + (16 + y) * 32 + 16, gothic_digits[y], 16);
-                }
-            }
-            LoadImage(&r, (u_long*)page);
+            LoadGothicDigits();
             return gothic_words_en[i][1];
         }
     }
@@ -513,6 +619,17 @@ const char* Lang_Gothic(const char* word) {
     int i;
     if (!g_Lang) {
         return Lang_GothicEn(word);
+    }
+    if (g_Lang == PCLANG_ES) {
+        for (i = 0; i < LEN(gothic_words_es); i++) {
+            if (!strcmp(word, gothic_words_es[i][0])) {
+                if (word[0] == '#') {
+                    LoadGothicDigits();
+                }
+                return gothic_words_es[i][1];
+            }
+        }
+        return NULL;
     }
     if (!gothic.texels) {
         return NULL;

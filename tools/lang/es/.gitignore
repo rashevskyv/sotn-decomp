@@ -1,0 +1,6 @@
+# Text taken from the owner's PSP disc (es_build.py writes it): not for git.
+es.json
+es_psp.json
+# The accented letters on the stock 8x8 letters of the disc (fonts.py writes it).
+font8.png
+__pycache__/

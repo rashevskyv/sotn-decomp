@@ -318,11 +318,12 @@ int Main(int argc, char* argv[]) {
             // RomFS on the Switch, linked-in files elsewhere. No loose
             // folder, so a stale file can not replace a packed one.
 #ifdef __SWITCH__
-            Psyz_HdTexAddDir(g_Lang ? "romfs:/uk" : "romfs:/en");
+            // es draws its own words with the English letter sheets
+            Psyz_HdTexAddDir(g_Lang == PCLANG_UK ? "romfs:/uk" : "romfs:/en");
             Psyz_HdTexAddDir("romfs:/common");
 #else
             int Sotn_HdAddEmbedded(const char* lang);
-            Sotn_HdAddEmbedded(g_Lang ? "uk" : "en");
+            Sotn_HdAddEmbedded(g_Lang == PCLANG_UK ? "uk" : "en");
             Sotn_HdAddEmbedded("common");
 #endif
             // gameplay backgrounds, an experiment (owner, 2026-11-21): only

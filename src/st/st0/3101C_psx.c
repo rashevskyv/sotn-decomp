@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "st0.h"
 #include <cutscene.h>
+#ifdef PLATFORM_PSYZ
+#include <string.h>
+#endif
 
 // This file uses g_Dialogue with a different struct than cutscene.c
 typedef struct {
@@ -100,13 +103,60 @@ void func_801B1198(s16 yVal) {
 #ifdef PLATFORM_PSYZ
 // uk: the script of tools/lang/uk/prologue.txt (tools/lang/uk/prologue_text.py)
 #include "prologue_uk.h"
+
+// The translated scroll of this run: the script, the Shift-JIS codes of its
+// bytes 0x80 and up, and the start column of its first line.
+static const u8* s_Script; // NULL: the English scroll
+static u16 s_Map[0x80];
+static u32 s_MapLen;
+static u8 s_Col0;
+
+// uk has it compiled in; another language brings prologue.bin in its pack
+// ("SOTNPRL1", u32 first column, u32 n, n x u16 map, u32 size, the script
+// bytes with a last 0). Without a good file the English scroll stays.
+static void LoadPrologue(void) {
+    const u8* f;
+    unsigned int len, n, size, i;
+    s_Script = NULL;
+    s_MapLen = 0;
+    if (g_Lang == PCLANG_UK) {
+        s_Script = (const u8*)prologue_uk_script;
+        s_MapLen = LEN(prologue_uk_map);
+        for (i = 0; i < s_MapLen; i++) {
+            s_Map[i] = prologue_uk_map[i];
+        }
+        s_Col0 = PROLOGUE_UK_COL0;
+        return;
+    }
+    if (g_Lang == PCLANG_EN) {
+        return;
+    }
+    f = Lang_File("prologue.bin", &len);
+    if (!f || len < 20 || memcmp(f, "SOTNPRL1", 8)) {
+        return;
+    }
+    n = f[12] | f[13] << 8; // little endian, as every file of the pack
+    if (n > LEN(s_Map) || len < 20 + n * 2) {
+        return;
+    }
+    size = f[16 + n * 2] | f[17 + n * 2] << 8;
+    if (!size || size > len - 20 - n * 2 || f[20 + n * 2 + size - 1]) {
+        return;
+    }
+    for (i = 0; i < n; i++) {
+        s_Map[i] = f[16 + i * 2] | f[17 + i * 2] << 8;
+    }
+    s_MapLen = n;
+    s_Col0 = f[8];
+    s_Script = f + 20 + n * 2;
+}
 #endif
 
 u16* func_801B11E8(u8 ch) {
     u16 jCh;
 #ifdef PLATFORM_PSYZ
-    if (g_Lang && ch >= 0x80) { // a uk glyph: its Shift-JIS code
-        return g_api.func_80106A28(prologue_uk_map[ch - 0x80], 0);
+    if (ch >= 0x80 && ch - 0x80 < s_MapLen) { // translated: its Shift-JIS code
+        return g_api.func_80106A28(s_Map[ch - 0x80], 0);
     }
 // use raw Shift-JIS values
 #define SJIS_A 0x8260
@@ -159,10 +209,10 @@ void func_801B1298(Entity* self) {
     switch (self->step) {
     case 0:
 #ifdef PLATFORM_PSYZ
-        if (func_801B101C(g_Lang ? (u8*)prologue_uk_script
-                                 : (u8*)prologue_script_en)) {
-            if (g_Lang) { // the first line centred, as the next ones
-                g_Dialogue.startY = g_Dialogue.nextCharX + PROLOGUE_UK_COL0;
+        LoadPrologue();
+        if (func_801B101C(s_Script ? (u8*)s_Script : (u8*)prologue_script_en)) {
+            if (s_Script) { // the first line centred, as the next ones
+                g_Dialogue.startY = g_Dialogue.nextCharX + s_Col0;
             }
 #else
         if (func_801B101C((u8*)prologue_script_en)) {

@@ -1116,6 +1116,28 @@ GuardTextControl D_800ACFEC_uk[] = {
     0x20, 0x5C, 0x40, 0x64, 0x01B8, 0x0003, // 20
 };
 // POPUP_UK_END
+
+// The popup table that matches the words in VRAM: the stock one, the uk one
+// above, or the one of the language pack (popup.bin: "SOTNPOP1", u32 count,
+// count x GuardTextControl).
+static GuardTextControl* PopupTable(void) {
+    static GuardTextControl pack[LEN(D_800ACFEC_uk)];
+    const u8* f;
+    unsigned int len;
+    if (!Lang_Popups()) {
+        return D_800ACFEC;
+    }
+    if (g_Lang == PCLANG_UK) {
+        return D_800ACFEC_uk;
+    }
+    f = Lang_File("popup.bin", &len);
+    if (!f || len < 12 + sizeof(pack) || memcmp(f, "SOTNPOP1", 8) ||
+        f[8] != LEN(D_800ACFEC_uk)) {
+        return D_800ACFEC;
+    }
+    memcpy(pack, f + 12, sizeof(pack));
+    return pack;
+}
 #endif
 
 void EntityGuardText(Entity* self) {
@@ -1142,7 +1164,7 @@ void EntityGuardText(Entity* self) {
 #if TARGET == TARGET_PSP
     params_gtc = func_psp_09125DB8(&sp40, upperParams);
 #elif defined(PLATFORM_PSYZ)
-    params_gtc = &(Lang_Popups() ? D_800ACFEC_uk : D_800ACFEC)[upperParams];
+    params_gtc = &PopupTable()[upperParams];
 #else
     params_gtc = &D_800ACFEC[upperParams];
 #endif
@@ -1308,7 +1330,7 @@ void EntityGuardText(Entity* self) {
 #if TARGET == TARGET_PSP
         fixed_gtc = func_psp_09125DB8(&sp38, 5);
 #elif defined(PLATFORM_PSYZ)
-        fixed_gtc = &(Lang_Popups() ? D_800ACFEC_uk : D_800ACFEC)[5];
+        fixed_gtc = &PopupTable()[5];
 #else
         fixed_gtc = &D_800ACFEC[5];
 #endif
@@ -1330,7 +1352,7 @@ void EntityGuardText(Entity* self) {
 #if TARGET == TARGET_PSP
         fixed_gtc = func_psp_09125DB8(&sp38, 6);
 #elif defined(PLATFORM_PSYZ)
-        fixed_gtc = &(Lang_Popups() ? D_800ACFEC_uk : D_800ACFEC)[6];
+        fixed_gtc = &PopupTable()[6];
 #else
         fixed_gtc = &D_800ACFEC[6];
 #endif

@@ -1,0 +1,112 @@
+{
+ "_": "Correcciones y traducciones propias para es_build.py, por tabla y texto inglés nativo. _psp_refs: cajas de diálogo que toman tramos sueltos del guion PSP (disks/text/textos_es_psp.json).",
+ "_psp_refs": {
+  "st/rcen/cutscene_script_psx.yaml#6": [
+   [
+    "st/rcen/cutscene_script_psx.yaml#6/0"
+   ],
+   [
+    "st/rcen/cutscene_script_psx.yaml#8/1"
+   ]
+  ],
+  "st/rcen/cutscene_script_psx.yaml#8": [
+   [
+    "st/rcen/cutscene_script_psx.yaml#8/0"
+   ]
+  ],
+  "st/rcen/cutscene_script_psx.yaml#13": [
+   [
+    "st/rcen/cutscene_script_psx.yaml#13/0"
+   ]
+  ],
+  "st/top/cutscene_data.yaml#0": [
+   [
+    "st/top/cutscene_data.yaml#0/0",
+    "st/top/cutscene_data.yaml#0/1"
+   ]
+  ],
+  "st/top/cutscene_data.yaml#1": [
+   [
+    "st/top/cutscene_data.yaml#1/0"
+   ]
+  ],
+  "st/cen/cutscene_data.yaml#6": [
+   [
+    "cen:503C0:6/0"
+   ]
+  ],
+  "st/cen/cutscene_data.yaml#7": [
+   [
+    "cen:51118:0/0"
+   ]
+  ],
+  "st/dre/cutscene_script_psx.yaml#17": [
+   [
+    "st/dre/cutscene_script_psx.yaml#17/0"
+   ]
+  ],
+  "st/no3/cutscene_data.yaml#0": [
+   [
+    "st/no3/cutscene_data.yaml#0/0",
+    "st/no3/cutscene_data.yaml#0/1"
+   ]
+  ],
+  "st/no3/cutscene_data.yaml#4": [
+   [
+    "st/no3/cutscene_data.yaml#4/0",
+    "st/no3/cutscene_data.yaml#4/1"
+   ]
+  ]
+ },
+ "id": {
+  "system help:2": "Ajustes personalizados de la capa",
+  "menu words:96": "Aliados",
+    "item descriptions:42": "A la mode [usar]",
+  "bestiary:137": "Espíritu de hielo mestizo．@Siervo de Galamoth．",
+  "bestiary:140": "Ave rara．@Huye al ver gente．",
+  "bestiary:32": "Cañón hecho con cráneos@de dragón blanco．",
+  "bestiary:96": "Empalado que busca cerebro．",
+  "bestiary:126": "Momia animada del@antiguo Egipto．",
+  "bestiary:23": "Nacida del pelo de Medusa．",
+  "bestiary:90": "Cabeza de pez maestro．",
+  "bestiary:98": "Monstruo llamado \"schmoo\"．",
+  "bestiary:88": "Demonio que lleva un trueno．@Llamado \"Músico del Infierno\"．",
+  "bestiary:114": "Esqueleto animado de un@dragón enorme．",
+  "equip descriptions:13": "Pulida contra la petrificación",
+  "equip descriptions:86": "Hebilla de piedra FUE+15",
+  "equip descriptions:60": "Mejora la cura con sangre",
+  "item descriptions:168": "Parece espada de familia",
+  "item descriptions:130": "Vara ungida",
+  "item descriptions:165": "Katana de Yasutsuna [2 manos]",
+  "item descriptions:123": "Reliquia de familia materna"
+ },
+ "MENU": {
+  "Sound": "Sonido",
+  "Stereo": "Estéreo",
+  "Mono": "Mono",
+  "Defeat Minotaur and Werewolf": "Vence a Minotauro y H.lobo",
+  "Defeat Slogra and Gaibon": "Vence a Slogra y Gaibon",
+  "Defeat Ralph, Grant & Sypha": "Vence a Ralph, Grant y Sypha"
+ },
+ "HELP": {
+  "Sound settings": "Ajustes de sonido"
+ },
+ "OTHER_CELL": {
+  "Not for-": "Sin for-",
+  "matted": "mato",
+  "Error": "Error",
+  "Ferryman": "Barquero",
+  "Lisa": "Lisa",
+  "Master Librarian": "Bibliotecario",
+  "Lord Dracula": "Conde Dracula",
+  "Alucard": "Alucard"
+ },
+ "ENEMY": {
+  "Spiked Ball": "Bola pinchos",
+  "Spectral Sword ": "Espada espect."
+ },
+ "*": {
+  "Richter Belmont": "Richter Belmont",
+  "Darkwing Bat": "Murc. ala osc."
+ }
+}

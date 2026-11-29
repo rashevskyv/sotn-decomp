@@ -17,7 +17,7 @@ extern int g_Lang;
 void EntityModBanner(Entity* self) {
     static u16 page[32 * 128];
     RECT rect = {64, 256, 32, 128};
-    const u16* src = g_Lang ? s_BannerPageUk : s_BannerPageEn;
+    const u16* src = g_Lang == PCLANG_UK ? s_BannerPageUk : s_BannerPageEn;
 
     if (!self->step && !g_CastleFlags[STAGE_FLAG]) {
         memcpy(page, src, sizeof(page[0]) * 32 * BANNER_PAGE_ROWS);
