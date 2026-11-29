@@ -37,6 +37,10 @@
 
 #define RECORDINGS_DIR "recordings"
 
+// sotn.ini auto_recording (0 = off, owner 2026-11-29): a normal start
+// writes recordings/rec1.bin only when it is 1; --record always does
+int g_AutoRecord;
+
 extern bool g_IsQuitRequested;
 
 typedef struct {
@@ -847,8 +851,8 @@ bool Replay_Init(const struct InitGameParams* params) {
         if (fastReplay) {
             Psyz_VideoSetVsyncMode(PSYZ_VSYNC_LIMITLESS);
         }
-    } else {
-        // always record, useful for catching bugs
+    } else if (params->recordPath || g_AutoRecord) {
+        // sotn.ini is read before this (Win_Init, Switch_Init, --ini)
         StartRecording(params);
     }
     return true;

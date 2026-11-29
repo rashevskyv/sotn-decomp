@@ -117,6 +117,7 @@ enum {
     ITEM_STITCH,
     ITEM_RELICHINT,
     ITEM_HUDLIQUID,
+    ITEM_AUTOREC,
     N_MAIN
 };
 #define CHEAT_HELP_WORD 344 // the help words of the cheats page
@@ -179,6 +180,7 @@ static const struct {
     [ITEM_STITCH] = {254, "ROOM STITCH", 343, "SIDE ROOMS PLAY AS ONE WIDE ROOM. A TEST."},
     [ITEM_RELICHINT] = {258, "RELIC HINT", 360, "A NOTE WHEN YOU PICK UP A NEW RELIC."},
     [ITEM_HUDLIQUID] = {460, "LIQUID MOTION", 461, "THE HEARTS LIQUID WAVES, FOAMS AND SPLASHES."},
+    [ITEM_AUTOREC] = {462, "AUTO RECORDING", 463, "RECORD INPUT FOR BUGS. APPLIES AT THE NEXT START."},
 };
 // the pages of the main menu: a category is a list of rows (-1 ends it).
 // A future "quick item" button row of Controls goes next to KEYS.
@@ -203,11 +205,12 @@ static const s8 cat_rows[][16] = {
                  ITEM_WARPMAP, ITEM_DIALOGSKIP, ITEM_HEROPULSE,
                  ITEM_RELICTOG, ITEM_RELICHINT, ITEM_JPCARDS, ITEM_BACK, -1},
     [CAT_DEV] = {ITEM_OVERLAY, ITEM_FPS, ITEM_EDITOR, ITEM_HDDUMP,
-                 ITEM_HDSTATS, ITEM_STITCH, ITEM_BACK, -1},
+                 ITEM_HDSTATS, ITEM_STITCH, ITEM_AUTOREC, ITEM_BACK, -1},
 };
 static int cat;      // the category on the main page
 static int cat_from; // the line of the top page that opened a page
 extern int g_HdTextures, g_HdDump, g_HdStats, g_BackgroundInput;
+extern int g_AutoRecord; // replay.c, read once at the start
 enum {
     CH_REFILL,
     CH_INVINCIBLE,
@@ -1430,6 +1433,7 @@ static int* ToggleVar(int it) {
     case ITEM_STITCH: return &g_RoomStitch;
     case ITEM_RELICHINT: return &g_RelicHint;
     case ITEM_HUDLIQUID: return &g_HudLiquidSim;
+    case ITEM_AUTOREC: return &g_AutoRecord;
     }
     return NULL;
 }
