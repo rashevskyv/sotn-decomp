@@ -1,9 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "sel.h"
 #ifdef PLATFORM_PSYZ
+void func_801B2700(s32 tpage, s32 otIdx);
 void DrawHint8x8(u8* str, s32 x, s32 y, s32 tge);
+void DrawSelectSerif(const u8* str, s32 count, s32 x, s32 y, s32 brightness);
+
+static void DrawLocalizedHint(u8* str, s32 x, s32 y, s32 tge) {
+    if (g_Lang) {
+        DrawHint8x8(str, x, y, tge);
+    } else {
+        DrawString8x8(str, x, y, tge);
+    }
+}
+// Leave a gap between the two rows of 8x11 digits in a save summary.
+#define SAVE_STAT_Y(y, dy) ((y) + (g_Lang ? (dy) : 0))
 #else
 #define DrawHint8x8 DrawString8x8
+#define DrawLocalizedHint DrawString8x8
+#define SAVE_STAT_Y(y, dy) (y)
 #endif
 
 extern u8* ending_sprites[];
@@ -749,16 +763,38 @@ void PrintFileSelectPlaceName(s32 port, s32 slot, s32 y) {
 
     s32 stage = g_SaveSummary[port].stage[slot];
 #ifdef PLATFORM_PSYZ
+    const u8* zone = (const u8*)Lang_Zone(stage);
+    s32 row;
+    // The summary has 14 cells per line and room for three serif lines.
+    for (row = 0; zone && *zone != 0xFF && row < 3; row++) {
+        s32 len, space = 0;
+        for (len = 0; len < 14 && zone[len] != 0xFF; len++) {
+            if (zone[len] == CH(' ')) {
+                space = len;
+            }
+        }
+        if (zone[len] != 0xFF && zone[len] != CH(' ') && space > 0) {
+            len = space;
+        }
+        DrawSelectSerif(zone, len, 0xA0, y + row * 10, 0xDC);
+        zone += len;
+        while (*zone == CH(' ')) {
+            zone++;
+        }
+    }
+    if (zone) {
+        return;
+    }
     // a save of a fuller install: the inverted Saturn stages are past the table
     if (stage < 0 || stage >= LEN(stage_names)) {
         stage = LEN(stage_names) - 1;
     }
 #endif
     // SEL_AREA (table 12) rows: 2 * stage + line
-    DrawString8x8(
+    DrawLocalizedHint(
         (u8*)LANG_ROW(12, stage * 2, (const char*)stage_names[stage].line1),
         0xA0, y, 1);
-    DrawString8x8(
+    DrawLocalizedHint(
         (u8*)LANG_ROW(12, stage * 2 + 1, (const char*)stage_names[stage].line2),
         0xA0, y + 8, 1);
 #endif
@@ -1054,10 +1090,10 @@ void func_801AD78C(void) {
     DrawString12x16(STR_CANCEL, 0x130, 0x40, 1);
     DrawString12x16(STR_DECIDE, 0x130, 0x50, 1);
 #else
-    DrawString8x8(STR_SELECT, 0x134, 0x24, 1);
-    DrawString8x8(STR_INPUT, 0x134, 0x34, 1);
-    DrawString8x8((u8*)LANG_NAME_DELETE(STR_CANCEL), 0x134, 0x44, 1);
-    DrawString8x8(STR_DECIDE, 0x134, 0x54, 1);
+    DrawLocalizedHint(STR_SELECT, 0x134, 0x24, 1);
+    DrawLocalizedHint(STR_INPUT, 0x134, 0x34, 1);
+    DrawLocalizedHint((u8*)LANG_NAME_DELETE(STR_CANCEL), 0x134, 0x44, 1);
+    DrawLocalizedHint(STR_DECIDE, 0x134, 0x54, 1);
 #endif
     DrawString16x16("a b c d e f g h", 0x48, 0x70, 1);
     DrawString16x16("i j k l m n o p", 0x48, 0x88, 1);
@@ -1212,24 +1248,24 @@ void func_801ADF94(s32 flags, s32 yOffset) {
 #if VERSION >= VER_USPROTO
                 PrintFileSelectPlaceName(port, slot, y + 0x70);
 #endif
-                DrawNumber8x8(
-                    g_SaveSummary[port].level[slot], 0x94, y + 0x90, 1);
-                DrawNumber8x8(
-                    g_SaveSummary[port].playHours[slot], 0xC8, y + 0x90, 1);
-                DrawTwoDigitsNumber8x8(
-                    g_SaveSummary[port].playMinutes[slot], 0xE0, y + 0x90, 1);
-                DrawTwoDigitsNumber8x8(
-                    g_SaveSummary[port].playSeconds[slot], 0xF8, y + 0x90, 1);
-                DrawNumber8x8(
-                    g_SaveSummary[port].gold[slot], 0xB4, y + 0x98, 1);
+                DrawNumber8x8(g_SaveSummary[port].level[slot], 0x94,
+                              SAVE_STAT_Y(y + 0x90, -1), 1);
+                DrawNumber8x8(g_SaveSummary[port].playHours[slot], 0xC8,
+                              SAVE_STAT_Y(y + 0x90, -1), 1);
+                DrawTwoDigitsNumber8x8(g_SaveSummary[port].playMinutes[slot],
+                                       0xE0, SAVE_STAT_Y(y + 0x90, -1), 1);
+                DrawTwoDigitsNumber8x8(g_SaveSummary[port].playSeconds[slot],
+                                       0xF8, SAVE_STAT_Y(y + 0x90, -1), 1);
+                DrawNumber8x8(g_SaveSummary[port].gold[slot], 0xB4,
+                              SAVE_STAT_Y(y + 0x98, 1), 1);
                 percHi = g_SaveSummary[port].nRoomsExplored[slot];
                 percHi = (percHi * 1000) / 942;
                 percLo = percHi % 10;
                 percHi = percHi / 10;
-                DrawNumber8x8(percHi, 0xE8, y + 0x98, 1);
-                DrawGlyph(
-                    0xF0, y + 0x9C, 8, 4, 0xE0, 0x8C, 0x200, 0xC, 1, 0x80);
-                DrawNumber8x8(percLo, 0xF8, y + 0x98, 1);
+                DrawNumber8x8(percHi, 0xE8, SAVE_STAT_Y(y + 0x98, 1), 1);
+                DrawGlyph(0xF0, SAVE_STAT_Y(y + 0x9C, 1), 8, 4, 0xE0, 0x8C,
+                          0x200, 0xC, 1, 0x80);
+                DrawNumber8x8(percLo, 0xF8, SAVE_STAT_Y(y + 0x98, 1), 1);
             } else {
                 func_801ACBE4(GFX_UNK_12, 8);
                 func_801ACBE4(GFX_UNK_16, 8);
@@ -1264,19 +1300,24 @@ void func_801ADF94(s32 flags, s32 yOffset) {
             break;
         case -2:
 #if IS_VER_INTL
-            DrawString8x8(STR_NOTFOR, (port * 0x100) + 0x1E, 0x6C, 1);
+            DrawLocalizedHint(STR_NOTFOR, (port * 0x100) + 0x1E, 0x6C, 1);
+#ifdef PLATFORM_PSYZ
+            DrawLocalizedHint(
+                STR_MATTED, (port * 0x100) + 0x1E, g_Lang ? 0x77 : 0x74, 1);
+#else
             DrawString8x8(STR_MATTED, (port * 0x100) + 0x1E, 0x74, 1);
+#endif
 #elif REGION == REGION_JP
             DrawString12x16(STR_NOTFOR, (port * 0x100) + 0x28, 0x68, 1);
 #else
-            DrawString8x8(STR_NOTFOR, (port * 0x100) + 0x2C, 0x6C, 1);
+            DrawLocalizedHint(STR_NOTFOR, (port * 0x100) + 0x2C, 0x6C, 1);
 #endif
             break;
         case -3:
 #if REGION == REGION_JP
             DrawString12x16(STR_ERROR, (port * 0x100) + 0x32, 0x68, 1);
 #else
-            DrawString8x8(STR_ERROR, (port * 0x100) + 0x36, 0x6C, 1);
+            DrawLocalizedHint(STR_ERROR, (port * 0x100) + 0x36, 0x6C, 1);
 #endif
             break;
         default:
@@ -1342,20 +1383,24 @@ void func_801AE6D0(void) {
 #if VERSION >= VER_USPROTO
     PrintFileSelectPlaceName(port, slot, 0x48);
 #endif
-    DrawNumber8x8(g_SaveSummary[port].level[slot], 0x94, 0x68, 1);
-    DrawNumber8x8(g_SaveSummary[port].playHours[slot], 0xC8, 0x68, 1);
+    DrawNumber8x8(
+        g_SaveSummary[port].level[slot], 0x94, SAVE_STAT_Y(0x68, -1), 1);
+    DrawNumber8x8(
+        g_SaveSummary[port].playHours[slot], 0xC8, SAVE_STAT_Y(0x68, -1), 1);
     DrawTwoDigitsNumber8x8(
-        g_SaveSummary[port].playMinutes[slot], 0xE0, 0x68, 1);
+        g_SaveSummary[port].playMinutes[slot], 0xE0, SAVE_STAT_Y(0x68, -1), 1);
     DrawTwoDigitsNumber8x8(
-        g_SaveSummary[port].playSeconds[slot], 0xF8, 0x68, 1);
-    DrawNumber8x8(g_SaveSummary[port].gold[slot], 0xB4, 0x70, 1);
+        g_SaveSummary[port].playSeconds[slot], 0xF8, SAVE_STAT_Y(0x68, -1), 1);
+    DrawNumber8x8(
+        g_SaveSummary[port].gold[slot], 0xB4, SAVE_STAT_Y(0x70, 1), 1);
     percHi = g_SaveSummary[port].nRoomsExplored[slot];
     percHi = (percHi * 1000) / 942;
     percLo = percHi % 10;
     percHi = percHi / 10;
-    DrawNumber8x8(percHi, 0xE8, 0x70, 1);
-    DrawGlyph(0xF0, 0x74, 8, 4, 0xE0, 0x8C, 0x200, 0xC, 1, 0x80);
-    DrawNumber8x8(percLo, 0xF8, 0x70, 1);
+    DrawNumber8x8(percHi, 0xE8, SAVE_STAT_Y(0x70, 1), 1);
+    DrawGlyph(
+        0xF0, SAVE_STAT_Y(0x74, 1), 8, 4, 0xE0, 0x8C, 0x200, 0xC, 1, 0x80);
+    DrawNumber8x8(percLo, 0xF8, SAVE_STAT_Y(0x70, 1), 1);
 }
 
 void func_801AE9A8(void) {
