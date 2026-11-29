@@ -555,41 +555,38 @@ INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A59A8, func_060A59A8);
 #endif
 #endif
 #if defined(NON_MATCHING) || defined(USE_SATURN_MARIA_PC)
-#ifdef USE_SATURN_MARIA_PC
-/* Saturn PlayerState offset 0x3FC. The host PlayerState has other padding,
- * and 0x3FC there is g_Player.status: the raw offset zeroed the status and
- * the pose timer every frame, so the animation never advanced. */
-static s32 s_MariaChargeTimer;
-#define MARIA_CHARGE_TIMER s_MariaChargeTimer
-#else
-#define MARIA_CHARGE_TIMER (*(s32*)((u8*)&g_Player + 0x3FC))
-#endif
+/* Charge (MARIA.PRG 0x060A5AD4). Hold square: g_Player.unk3FC (Saturn
+ * +0x3FC) counts to 400 and func_060AAA2C turns it into level 1-3. From
+ * level 1 the PRG copies a glow palette (0x060C16D0, 5 pulses of 32 bytes
+ * per level) to CRAM 0x6038FB0 and sets PLAYER.palette (0x6099812) to 79.
+ * The old port tested g_Player.unk70, counted a private timer that
+ * func_060AAA2C never read, and wrote 79 to poseTimer. */
 void func_060A5AD4(s32 arg0) {
     static const u8 tbl[8] = {0, 1, 2, 3, 4, 3, 2, 1};
     s32 idx;
     s32 tmp;
 
-    if ((g_Player.unk70 & 0x400) && arg0) {
+    if ((s_SatMariaPadPressed & PAD_SQUARE) && arg0) {
         idx = func_060AAA2C();
         if (idx != 0) {
-            tmp = idx * 5;
-            tmp += (s32)tbl[g_Timer & 7];
-            tmp = (tmp * 0x20);
+            tmp = (idx * 5 + tbl[(g_Timer >> 1) & 7]) * 0x20;
+#ifdef USE_SATURN_MARIA_PC
+            SatMariaSetChargeGlow((u8*)SAT_MARIA_ADDR(0x060C16D0) + tmp);
+#else
             memcpy(&DAT_06038FB0, (u8*)DAT_060C16D0 + tmp, 0x20);
-            g_Entities[0].poseTimer = 0x4F;
+#endif
+            PLAYER.palette = 79;
             func_060AA8AC(1, 4);
         }
-        if (MARIA_CHARGE_TIMER == 0x172) {
+        if (g_Player.unk3FC == 0x172) {
             RicCreateEntFactoryFromEntity(g_CurrentEntity, 99, 0);
         }
-        if (MARIA_CHARGE_TIMER < 0x190) {
-            MARIA_CHARGE_TIMER++;
+        if (g_Player.unk3FC < 0x190) {
+            g_Player.unk3FC++;
         }
-    } else {
-        if (MARIA_CHARGE_TIMER != 0) {
-            g_Entities[0].poseTimer = 0;
-            MARIA_CHARGE_TIMER = 0;
-        }
+    } else if (g_Player.unk3FC != 0) {
+        PLAYER.palette = 0;
+        g_Player.unk3FC = 0;
     }
 }
 #endif
@@ -947,7 +944,7 @@ void SatMariaMain(u16 grabState) {
     if (newStatus & PLAYER_STATUS_UNK20000000) {
         g_Status.D_80097BF8 |= 1;
     } else {
-        g_Status.D_80097BF8 &= ~2;
+        g_Status.D_80097BF8 &= ~1; // MARIA.PRG 0x060A6216: and #-2
     }
 
     if ((g_Player.unk08 & PLAYER_STATUS_UNK10000) &&
@@ -2756,13 +2753,70 @@ s32 MariaCheckSubwpnChainLimit(s16 subwpnId, s16 limit) {
 }
 
 #ifdef USE_SATURN_MARIA_PC
-/* Subweapon throw (UP + attack). Not ported: return 1, the "no subweapon"
- * answer, so func_060A9990 goes on to the normal attack. */
+s32 func_060AC09C(SubweaponDef* actualSubweapon, s32 isItemCrash, s32 useHearts);
+/* Subweapon throw: UP + square (MARIA.PRG 0x060A973C). 0 = thrown; any
+ * other value sends func_060A9990 on to the normal attack. */
 s32 func_060A973C(void) {
-    if (s_SatMariaPadPressed & PAD_UP) {
-        SaturnMariaLogStub("func_060A973C");
+    SubweaponDef def;
+    AnimationFrame* anim;
+    s32 id;
+
+    if (!(s_SatMariaPadPressed & PAD_UP)) {
+        return 1;
     }
-    return 1;
+    id = func_060AC09C(&def, 0, 0);
+    if (id <= 0) {
+        return 1;
+    }
+    if (!def.blueprintNum) {
+        return 4;
+    }
+    // PC only: an unported subweapon entity would spend hearts and show
+    // nothing, so the normal attack runs instead (log once).
+    if (!SatMariaBlueprintPorted(def.blueprintNum)) {
+        RicCreateEntFactoryFromEntity(g_CurrentEntity, def.blueprintNum, 0);
+        return 1;
+    }
+    if (MariaCheckSubwpnChainLimit(id, def.chainLimit) < 0) {
+        return 2;
+    }
+    if (g_Player.unk72) {
+        return 5;
+    }
+    if (func_060AC09C(&def, 0, 1) <= 0) {
+        return 3;
+    }
+    RicCreateEntFactoryFromEntity(g_CurrentEntity, def.blueprintNum, 0);
+    s_SatMariaTimers[10] = 4;
+    if (id == 1 || id == 9) {
+        anim = SAT_MARIA_ANIM((g_Player.vram_flag & 0x20) ? 0x060C2F00
+                                                          : 0x060C2ED8);
+    } else {
+        anim = SAT_MARIA_ANIM((g_Player.vram_flag & 0x20) ? 0x060C2EA8
+                                                          : 0x060C2E78);
+    }
+    switch (PLAYER.step) {
+    case 0:
+    case 1:
+    case 2:
+        PLAYER.step = 0;
+        RicSetAnimation(anim);
+        break;
+    case 3:
+    case 4:
+        PLAYER.step = 4;
+        RicSetAnimation(SAT_MARIA_ANIM(0x060C2F00));
+        break;
+    case 25:
+        PLAYER.step = 0;
+        RicCreateEntFactoryFromEntity(g_CurrentEntity, 0, 0);
+        RicSetAnimation(anim);
+        break;
+    }
+    g_Player.unk46 = 3;
+    PLAYER.step_s = 0x42;
+    s_SatMariaTimers[10] = 4;
+    return 0;
 }
 #else
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60A973C, func_060A973C);
@@ -2783,8 +2837,11 @@ int func_060A9958(int param_1) {
 const u32 pad_060a998c = 0xAAAAAAAB;
 
 #ifdef USE_SATURN_MARIA_PC
-/* Square: the dove attack. charged = square released after a hold.
- * Returns nonzero when the attack started (MARIA.PRG 0x060A9990). */
+/* Square: the dove attack. charged = square released after a hold
+ * (MARIA.PRG 0x060A9990). Nonzero tells MariaCheckInput that the input is
+ * used (caller 0x060AAFB2 tests only r0 != 0). With too little MP the PRG
+ * returns the level (r0 = r8 at 0x060A9A14, then 0x060A9B96) and starts
+ * nothing; this port keeps that. */
 s32 func_060A9990(s32 charged) {
     s32 voice = MTH_GetRand() % 3;
     s32 level = 0;
@@ -2794,6 +2851,12 @@ s32 func_060A9990(s32 charged) {
         PLAYER.palette = 0;
         level = func_060AAA2C();
         if (!level) {
+            return 0;
+        }
+        // PC only: blueprints 93-95 are not ported. Do not spend MP or set
+        // the attack pose for a move that shows nothing (log once).
+        if (!SatMariaBlueprintPorted(level + 92)) {
+            RicCreateEntFactoryFromEntity(g_CurrentEntity, level + 92, 0);
             return 0;
         }
     } else if (!func_060A973C()) {
@@ -4064,10 +4127,38 @@ void func_8015FA5C(s32 arg0) {
     D_80174FB8 = g_MariaBlueprintColors[arg0][3];
 }
 
-void MariaSetSubweaponParams(Entity* self) {
-    SubweaponDef* subweaponDef;
+#ifdef USE_SATURN_MARIA_PC
+/* The PC g_MariaSubweaponDefs is a zero placeholder. Read the 16 big-endian
+ * records of MARIA.PRG 0x060C1B02 (0x14 bytes each). Id 0 costs 30000
+ * hearts, so an unknown id is never usable. */
+static SubweaponDef SatMariaSubweaponDef(u32 id) {
+    const u8* r = (const u8*)SAT_MARIA_ADDR(0x060C1B02) + (id < 16 ? id : 0) * 20;
+    SubweaponDef d;
 
-    subweaponDef = &g_MariaSubweaponDefs[self->ext.subweapon.subweaponId];
+    d.attack = SaturnMariaReadS16(r);
+    d.heartCost = SaturnMariaReadS16(r + 2);
+    d.attackElement = SaturnMariaReadU16(r + 4);
+    d.chainLimit = r[6];
+    d.nFramesInvincibility = r[7];
+    d.stunFrames = SaturnMariaReadU16(r + 8);
+    d.anim = r[10];
+    d.blueprintNum = r[11];
+    d.hitboxState = SaturnMariaReadU16(r + 12);
+    d.hitEffect = SaturnMariaReadU16(r + 14);
+    d.crashId = r[16];
+    d.unk11 = r[17];
+    d.entityRoomIndex = SaturnMariaReadU16(r + 18);
+    return d;
+}
+#define SAT_MARIA_SUBWPN(id) SatMariaSubweaponDef(id)
+#else
+#define SAT_MARIA_SUBWPN(id) g_MariaSubweaponDefs[id]
+#endif
+
+void MariaSetSubweaponParams(Entity* self) {
+    SubweaponDef def = SAT_MARIA_SUBWPN(self->ext.subweapon.subweaponId);
+    SubweaponDef* subweaponDef = &def;
+
     if (s_SatMariaTimers[13] != 0) {
         self->attack = subweaponDef->attack * 2;
     } else {
@@ -4100,10 +4191,10 @@ void func_060ABFF0(Entity* entity, MariaAttackDef* def) {
 }
 s32 func_060AC09C(
     SubweaponDef* actualSubweapon, s32 isItemCrash, s32 useHearts) {
-    SubweaponDef* subweapon;
+    SubweaponDef subweapon;
 
     if (isItemCrash == 0) {
-        *actualSubweapon = g_MariaSubweaponDefs[g_Status.subWeapon];
+        *actualSubweapon = SAT_MARIA_SUBWPN(g_Status.subWeapon);
         if (g_Status.hearts >= actualSubweapon->heartCost) {
             if (useHearts != 0) {
                 g_Status.hearts -= actualSubweapon->heartCost;
@@ -4111,8 +4202,8 @@ s32 func_060AC09C(
             return g_Status.subWeapon;
         }
     } else {
-        subweapon = &g_MariaSubweaponDefs[g_Status.subWeapon];
-        *actualSubweapon = g_MariaSubweaponDefs[subweapon->crashId];
+        subweapon = SAT_MARIA_SUBWPN(g_Status.subWeapon);
+        *actualSubweapon = SAT_MARIA_SUBWPN(subweapon.crashId);
         if (g_Status.hearts >= actualSubweapon->heartCost) {
             if (useHearts != 0) {
                 g_Status.hearts -= actualSubweapon->heartCost;
