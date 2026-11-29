@@ -415,6 +415,32 @@ static unsigned GamepadButtons(void) {
 }
 #endif
 
+// Sideways tilt of the first pad with an accelerometer (the Switch console,
+// a DualSense): the screen slope of a level line x 256 (screen y goes down),
+// clamped to 45 degrees; 0 without one. The HUD hearts liquid follows it.
+// SDL reads "up" as (0, g, 0) upright and x < 0 when the right side is lower.
+s32 Port_PadTilt(void) {
+    int n = 0, i, k = 0;
+    float a[3], d;
+    SDL_JoystickID* ids = SDL_GetGamepads(&n);
+    for (i = 0; ids && i < n; i++) {
+        SDL_Gamepad* g = SDL_GetGamepadFromID(ids[i]);
+        if (!g || !SDL_GamepadHasSensor(g, SDL_SENSOR_ACCEL)) {
+            continue;
+        }
+        if (!SDL_GamepadSensorEnabled(g, SDL_SENSOR_ACCEL)) {
+            SDL_SetGamepadSensorEnabled(g, SDL_SENSOR_ACCEL, true);
+        }
+        if (SDL_GetGamepadSensorData(g, SDL_SENSOR_ACCEL, a, 3)) {
+            d = SDL_sqrtf(a[1] * a[1] + a[2] * a[2]);
+            k = d < 1.0f ? 0 : (int)(a[0] / d * 256.0f);
+        }
+        break;
+    }
+    SDL_free(ids);
+    return k < -256 ? -256 : k > 256 ? 256 : k;
+}
+
 // The sticks: psyz maps them to no PS button. The left stick works as the
 // D-pad everywhere (stick_dpad), the right stick moves the view (WideCamera
 // in src/dra/5087C.c). Of several pads, the one whose stick is out the most
