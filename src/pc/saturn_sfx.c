@@ -187,6 +187,44 @@ static void BossMusic(s16* id) {
         g_XaMusicConfigs[g_StageMusicId + 1 - 0x300];
 }
 
+// Saturn Maria: the bank 1 ids 0x700..0x72F are her SD_MARI.CRT sounds;
+// saturn_audio.py renders them into data/SATURN/sfx/<ID>.wav. The PS1
+// sounds with these ids belong to stage monsters, so no WAV plays nothing.
+#define MARIA_FIRST 0x700
+#define MARIA_LAST 0x72F
+static Wav s_MariaWavs[MARIA_LAST - MARIA_FIRST + 1];
+
+bool SaturnSfx_PlayMaria(s16 id) {
+    Wav* w;
+    char path[256];
+    SDL_AudioSpec spec;
+
+    if (id < MARIA_FIRST || id > MARIA_LAST || !OpenDevice()) {
+        return false;
+    }
+    w = &s_MariaWavs[id - MARIA_FIRST];
+    if (!w->tried) {
+        w->tried = 1;
+        snprintf(path, sizeof(path), SOTN_DATA_DIR "/SATURN/sfx/%03X.wav", id);
+        if (!SDL_LoadWAV(path, &spec, &w->pcm, &w->len)) {
+            w->pcm = NULL;
+            fprintf(stderr, "[satsfx] Maria %03X: no file %s, no sound\n", id,
+                    path);
+        } else if (spec.format != SDL_AUDIO_S16 || spec.channels != 2 ||
+                   spec.freq != 44100) {
+            fprintf(stderr, "[satsfx] %s: not 44100 Hz s16 stereo\n", path);
+            SDL_free(w->pcm);
+            w->pcm = NULL;
+        }
+    }
+    if (!w->pcm) {
+        return false;
+    }
+    Play(w, 0x7F, 0);
+    fprintf(stderr, "[satsfx] Maria %03X: file SATURN/sfx/%03X.wav\n", id, id);
+    return true;
+}
+
 bool SaturnSfx_Play(s16* id, s32 vol, s32 pan) {
     int stage;
     Wav* w;

@@ -65,6 +65,8 @@ void func_060BE72C(void* ptr);
 #define MARIA_SUBWPN_ANIMS ((AnimationFrame**)SAT_MARIA_ADDR(0x60C28A0))
 #define MARIA_FRAME_PROPS ((FrameProperty*)SAT_MARIA_ADDR(0x60C37CC))
 #define g_Status (*(SatMariaPcStatus*)&g_Status)
+// Maria's own sounds: bank 1 ids go to her Saturn WAVs (pl_maria_saturn.c)
+#define PlaySfx SatMariaPlaySfx
 #endif
 
 s32 SaturnMariaPrgHere(void);
@@ -80,6 +82,14 @@ void SaturnMariaLogStub(const char* name);
 void SatMariaSetChargeGlow(const u8* beColours);
 /* Nonzero when SatMariaCreateEntFactory runs this blueprint. */
 s32 SatMariaBlueprintPorted(u32 blueprint);
+/* PlaySfx for Maria's code: Saturn bank 1 ids (0x700-0x72F) play her
+ * SD_MARI.CRT sounds (src/pc/saturn_sfx.c), the rest the PS1 sound. */
+void SatMariaPlaySfx(s16 id);
+bool SaturnSfx_PlayMaria(s16 id);
+/* maria_saturn_c.c state for the PC hitboxes of pl_maria_saturn.c: the
+ * scene timer, and g_Player.unk44 bit 0x80 (the slide kick hit). */
+s32 SatMariaInvincibleScene(void);
+void SatMariaSetKickHit(s32 hit);
 
 /* The PC PlayerStatus fields that the Saturn code uses. maria_saturn_c.c
  * sees the Saturn PlayerStatus type, whose offsets differ; it reads the PC

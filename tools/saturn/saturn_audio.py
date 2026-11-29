@@ -6,6 +6,7 @@ Reads the owner's Saturn files (0.BIN, SD/*.CRT, SD/*.PCM) and writes, for
 each stage, into the data folder (not into git):
   ST/<STAGE>/sfx/<ID>.wav    the stage-package sounds, 44100 Hz stereo,
                              rendered by tools/saturn/sound-player (saturn-sfx)
+  SATURN/sfx/<ID>.wav        Saturn Maria's sounds (SD_MARI.CRT, bank 1)
   ST/STAGE15/music/535.wav   the boss track SD2B.PCM, 44100 Hz stereo
   ST/STAGE15/music/loops.txt its loop points (the music/loops.txt format)
 src/pc/saturn_sfx.c and src/pc/music.c play them. A missing file plays the
@@ -34,6 +35,9 @@ STAGES = {
                                  0x90F, 0x911, 0x912, 0x913]),
     "STAGE16": ("STAGE_16.PRG", [0x8FE, 0x8FF, 0x900, 0x901, 0x903]),
 }
+# Saturn Maria (src/pc/pl_maria_saturn.c SatMariaPlaySfx): her character
+# package. The bank 1 ids of this range are hers (0x728: the fireball).
+MARIA_CRT, MARIA_BANK, MARIA_IDS = "SD_MARI.CRT", 1, range(0x700, 0x730)
 # music id (src/pc/saturn_sfx.c SATURN_BOSS_MUSIC) -> stage, Saturn file
 MUSIC = {0x535: ("STAGE15", "SD2B.PCM")}
 
@@ -105,11 +109,8 @@ def fresh(output, *inputs):
         os.path.getmtime(output) >= os.path.getmtime(i) for i in inputs)
 
 
-def convert_sfx(args, game, stage, overlay, ids, tmp):
-    crt = stage_package(game, overlay)
-    if crt is None:
-        log(f"{stage}: {overlay} is not in the 0.BIN stage table: skipped")
-        return 0
+def convert_sfx(args, game, stage, crt, bank, ids, out_dir, tmp):
+    """Renders the ids of this bank that crt holds into out_dir/<ID>.wav."""
     crt_path = os.path.join(args.disc, "SD", crt)
     common = os.path.join(args.disc, "SD", "SD_JO10.CRT")
     for need in (crt_path, common):
@@ -119,9 +120,9 @@ def convert_sfx(args, game, stage, overlay, ids, tmp):
             return 0
     done = 0
     for sfx in ids:
-        out = os.path.join(args.data, "ST", stage, "sfx", f"{sfx:03X}.wav")
-        if sfx_bank(game, sfx) != STAGE_BANK:
-            log(f"{stage} {sfx:03X}: not a stage-package sound: skipped")
+        out = os.path.join(out_dir, f"{sfx:03X}.wav")
+        if sfx_bank(game, sfx) != bank:
+            log(f"{stage} {sfx:03X}: not a sound of {crt}: skipped")
             continue
         if fresh(out, crt_path, args.player):
             done += 1
@@ -203,16 +204,28 @@ def main():
     with open(game_bin, "rb") as f:
         game = f.read()
     sfx = music = 0
+    maria = []
     try:
         with tempfile.TemporaryDirectory() as tmp:
             for stage, (overlay, ids) in STAGES.items():
-                sfx += convert_sfx(args, game, stage, overlay, ids, tmp)
+                crt = stage_package(game, overlay)
+                if crt is None:
+                    log(f"{stage}: {overlay} is not in the 0.BIN stage table: "
+                        "skipped")
+                    continue
+                sfx += convert_sfx(args, game, stage, crt, STAGE_BANK, ids,
+                                   os.path.join(args.data, "ST", stage, "sfx"),
+                                   tmp)
+            maria = [i for i in MARIA_IDS if sfx_bank(game, i) == MARIA_BANK]
+            sfx += convert_sfx(args, game, "Maria", MARIA_CRT, MARIA_BANK,
+                               maria, os.path.join(args.data, "SATURN", "sfx"),
+                               tmp)
             for music_id, (stage, source) in MUSIC.items():
                 music += convert_music(args, music_id, stage, source, tmp)
     except Exception as e:  # a bad or odd disc file must not stop the build
         log(f"conversion stopped ({type(e).__name__}: {e}): the files not "
             "written play the PS1 stand-ins")
-    total = sum(len(ids) for _, ids in STAGES.values())
+    total = sum(len(ids) for _, ids in STAGES.values()) + len(maria)
     log(f"{sfx}/{total} sounds, {music}/{len(MUSIC)} boss tracks in {args.data}")
     return 0
 
