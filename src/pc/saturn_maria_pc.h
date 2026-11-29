@@ -64,6 +64,7 @@ void func_060BE72C(void* ptr);
 #define MARIA_POS_DELTA ((s32*)SAT_MARIA_ADDR(0x60D2C98))
 #define MARIA_SUBWPN_ANIMS ((AnimationFrame**)SAT_MARIA_ADDR(0x60C28A0))
 #define MARIA_FRAME_PROPS ((FrameProperty*)SAT_MARIA_ADDR(0x60C37CC))
+#define g_Status (*(SatMariaPcStatus*)&g_Status)
 #endif
 
 s32 SaturnMariaPrgHere(void);
@@ -75,6 +76,26 @@ void SatMariaRunHitTest(u16 damage);
 u32* SatMariaSimulatedPad(void);
 s32* SatMariaPcDemoTimer(void);
 void SaturnMariaLogStub(const char* name);
+/* Charge glow (MARIA.PRG 0x060A5AD4): 16 big-endian Saturn colours. */
+void SatMariaSetChargeGlow(const u8* beColours);
+/* Nonzero when SatMariaCreateEntFactory runs this blueprint. */
+s32 SatMariaBlueprintPorted(u32 blueprint);
+
+/* The PC PlayerStatus fields that the Saturn code uses. maria_saturn_c.c
+ * sees the Saturn PlayerStatus type, whose offsets differ; it reads the PC
+ * g_Status through this view. pl_maria_saturn.c checks the offsets. */
+typedef struct {
+    u8 pad[0x274]; // PC offsetof(PlayerStatus, hp)
+    s32 hp, hpMax, hearts, heartsMax, mp, mpMax;
+    s32 statsBase[4], statsEquip[4], statsTotal[4];
+    s32 level;
+    u32 exp;
+    s32 gold, killCount;
+    u32 D_80097BF8, subWeapon;
+    u32 equipment[7];
+    u32 attackHands[2];
+    s32 defenseEquip;
+} SatMariaPcStatus;
 
 #ifdef USE_SATURN_MARIA
 // These commands go through the PC port's 16-bit sound queue.
