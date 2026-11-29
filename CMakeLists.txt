@@ -60,11 +60,12 @@ foreach(source_file IN LISTS SOTN_TEXTURE_FILES)
     endif()
     list(APPEND SOTN_TEXTURE_USED "${source_file}")
 endforeach()
-# BO6 keeps its original portrait slots: the boss uploads sprite tiles over
-# the usual left portrait slot. Index the same HD art at BO6's VRAM addresses.
-function(sotn_bo6_portrait_alias input output)
+# NO3 (Death, Alucard) and BO6 (Alucard, Richter, Shaft) load their portraits
+# at VRAM X 256/288 (tpage 0x94), not at the usual 0/32: BO6 uploads sprite
+# tiles over the usual left slot. Index the same HD art at X 256/288 too.
+function(sotn_portrait_alias_256 input output)
     set(alias "")
-    if(input MATCHES "^common/(portrait_(alucard|richter_lord|shaft))__(0|32)(_256_.*)$")
+    if(input MATCHES "^common/(portrait_(alucard|death|richter_lord|shaft))__(0|32)(_256_.*)$")
         math(EXPR x "${CMAKE_MATCH_3} + 256")
         set(alias "common/${CMAKE_MATCH_1}__${x}${CMAKE_MATCH_4}")
     endif()
@@ -93,7 +94,7 @@ if(NOT NINTENDO_SWITCH)
             "extern const unsigned char sotn_tex_${_tex_n}[], sotn_tex_${_tex_n}_e[];\n")
         string(APPEND _tex_tab_${_lang}
             "    {\"${_name}\", sotn_tex_${_tex_n}, sotn_tex_${_tex_n}_e},\n")
-        sotn_bo6_portrait_alias("${relative_file}" alias)
+        sotn_portrait_alias_256("${relative_file}" alias)
         if(alias)
             get_filename_component(alias_name "${alias}" NAME)
             string(APPEND _tex_tab_${_lang}
@@ -163,7 +164,7 @@ if(NINTENDO_SWITCH)
         file(MAKE_DIRECTORY "${_romfs_sub}")
         file(CREATE_LINK "${source_file}" "${SOTN_ROMFS_DIR}/${relative_file}"
             SYMBOLIC COPY_ON_ERROR)
-        sotn_bo6_portrait_alias("${relative_file}" alias)
+        sotn_portrait_alias_256("${relative_file}" alias)
         if(alias)
             file(CREATE_LINK "${source_file}" "${SOTN_ROMFS_DIR}/${alias}"
                 SYMBOLIC COPY_ON_ERROR)
