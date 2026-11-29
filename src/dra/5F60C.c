@@ -638,6 +638,16 @@ static PlayerHud g_PlayerHud;
 #define RIC_HUD_NUM_SPRITES 9
 #endif
 
+// Saturn Maria: the Saturn HUD art (src/pc/hud_saturn.c) over this chain
+#if defined(PLATFORM_PSYZ) && defined(USE_SATURN_MARIA)
+s32 HudSat_Extra(void);
+s32 HudSat_Draw(Primitive* prim);
+void HudSat_Reload(void);
+#define HUD_SAT_EXTRA HudSat_Extra()
+#else
+#define HUD_SAT_EXTRA 0
+#endif
+
 #ifdef PLATFORM_PSYZ
 void Hud_GetPrims(s32* index1, s32* index2) {
     *index1 = g_PlayerHud.primIndex1;
@@ -664,7 +674,7 @@ void DrawRichterHud(void) {
         g_PlayerHud.unk0C * 100 / g_PlayerHud.unk10;
     g_PlayerHud.unk24 = 0;
     g_PlayerHud.primIndex1 =
-        AllocPrimitivesReverse(PRIM_GT4, RIC_HUD_NUM_SPRITES);
+        AllocPrimitivesReverse(PRIM_GT4, RIC_HUD_NUM_SPRITES + HUD_SAT_EXTRA);
 #ifdef PLATFORM_PSYZ
     if (g_PlayerHud.primIndex1 < 0) {
         g_PlayerHud.primIndex2 = -1;
@@ -1358,6 +1368,9 @@ void Hud_PatchVram(void) {
     g_HudFlaskImgKey = 0;
     g_HudSubIconKey = 0;
     g_HudHpClut = 0;
+#ifdef USE_SATURN_MARIA
+    HudSat_Reload();
+#endif
     DrawSync(0);
     StoreImage(&r, (u_long*)vram);
     DrawSync(0);
@@ -1831,6 +1844,12 @@ void DrawHudSubweapon() {
 
     if (g_StageId == STAGE_ST0 || g_PlayableCharacter != PLAYER_ALUCARD) {
         DrawRichterHudSubweapon();
+#if defined(PLATFORM_PSYZ) && defined(USE_SATURN_MARIA)
+        // after the stock pass, so the pause plaque timer (unk24) still runs
+        if (g_PlayerHud.primIndex1 >= 0 && D_8003C744 != 5) {
+            HudSat_Draw(&g_PrimBuf[g_PlayerHud.primIndex1]);
+        }
+#endif
         return;
     }
 #ifdef PLATFORM_PSYZ
