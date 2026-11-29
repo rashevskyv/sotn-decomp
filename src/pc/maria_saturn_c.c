@@ -993,7 +993,7 @@ void SatMariaMain(u16 grabState) {
     func_060AA0A0();
 
     if (g_unkGraphicsStruct.D_80097448 > 40 &&
-        g_CurrentEntity->nFramesInvincibility != 0) {
+        !g_CurrentEntity->nFramesInvincibility) {
         PLAYER.velocityX = PLAYER.velocityX * 3 / 4;
         PLAYER.velocityY = PLAYER.velocityY * 3 / 4;
     }
@@ -1006,19 +1006,11 @@ void SatMariaMain(u16 grabState) {
     MARIA_PREV_POS[1] = PLAYER.posY.val;
     vramFlag = g_Player.vram_flag;
 
-    if (ABS(PLAYER.velocityX) >= 0x20000 &&
-        ABS(PLAYER.velocityY) >= 0x20000) {
-        /* Both axes move fast: use four equal substeps. */
-        PLAYER.velocityX >>= 2;
-        PLAYER.velocityY >>= 2;
-        func_060A54F0(1);
-        for (i = 0; i < 3; i++) {
-            func_060A54F0(0);
-        }
-        PLAYER.velocityX <<= 2;
-        PLAYER.velocityY <<= 2;
-    } else {
-        div = (ABS(PLAYER.velocityX) < 0x80000) ? 12 : 8;
+    // MARIA.PRG 0x060A640E: a fast move (either axis above 2.0) is cut into
+    // 8 substeps (12 when |vx| > 8.0), skipped above the screen top, as PS1
+    // Richter (src/ric/pl_main.c). A slow move is always 4 quarter steps.
+    if (ABS(PLAYER.velocityY) > 0x20000 || ABS(PLAYER.velocityX) > 0x20000) {
+        div = (ABS(PLAYER.velocityX) > 0x80000) ? 12 : 8;
         PLAYER.velocityX /= div;
         PLAYER.velocityY /= div;
         if (PLAYER.posY.i.hi >= 0) {
@@ -1035,6 +1027,16 @@ void SatMariaMain(u16 grabState) {
         }
         PLAYER.velocityX *= div;
         PLAYER.velocityY *= div;
+    } else {
+        // 0x060A64FE
+        PLAYER.velocityX >>= 2;
+        PLAYER.velocityY >>= 2;
+        func_060A54F0(1);
+        for (i = 0; i < 3; i++) {
+            func_060A54F0(0);
+        }
+        PLAYER.velocityX <<= 2;
+        PLAYER.velocityY <<= 2;
     }
     g_Player.unk04 = vramFlag;
 
@@ -1055,7 +1057,7 @@ void SatMariaMain(u16 grabState) {
     PLAYER.posY.val = MARIA_PREV_POS[1] + deltaY;
 
     if (g_unkGraphicsStruct.D_80097448 > 40 &&
-        g_CurrentEntity->nFramesInvincibility != 0) {
+        !g_CurrentEntity->nFramesInvincibility) {
         PLAYER.velocityX = PLAYER.velocityX * 4 / 3;
         PLAYER.velocityY = PLAYER.velocityY * 4 / 3;
     }

@@ -847,7 +847,8 @@ int Wide_ClampStageY(int scroll, int lo, int hi) {
     if (open_bar || lo >= hi || g_CutsceneHasControl) {
         return scroll;
     }
-    return Wide_ClampTallY(scroll, lo, hi, top, bottom);
+    return Wide_TrimKeepsPlayer(
+        Wide_ClampTallY(scroll, lo, hi, top, bottom), lo, g_PlayerY);
 }
 
 // The ending keeps the 256x240 stage buffer, but its picture is 207 rows.
