@@ -189,6 +189,8 @@ void Cheat_OnFrame(void) {
     if (g_GameState != Game_Play) {
         filled = mapped = 0;
         g_CheatMistRequest = 0;
+        // a reload marker left by a cancelled reload must not skip a real load
+        s_RoomReloadFacing = -1;
         if (g_GameState != Game_NowLoading) {
             // game over or title: the next load brings its own record and
             // flags, a restore would write the old save's into it
@@ -849,7 +851,11 @@ bool Cheat_ReloadLastRoom(void) {
         g_IsUsingCd || D_80097C98 || stopMusicFlag ||
         (g_Player.grabState >= GRAB_START &&
          g_Player.grabState <= GRAB_RELEASE) ||
-        (g_Player.status & PLAYER_STATUS_TRANSFORM) ||
+        // the reload re-inits g_Player: refuse while stone, poison or curse
+        // would be cleared by it
+        (g_Player.status &
+         (PLAYER_STATUS_TRANSFORM | PLAYER_STATUS_STONE |
+          PLAYER_STATUS_POISON | PLAYER_STATUS_CURSE)) ||
         !g_LastRoom.active || g_LastRoom.stage != g_StageId ||
         RoomReloadBlockedByBoss()) {
         return false;
