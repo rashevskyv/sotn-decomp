@@ -81,7 +81,7 @@ void ReadPads(void) {
         }
 #ifdef PLATFORM_PSYZ
         if (i == 0) {
-            pad->pressed = PortMenu_Pad(pad->pressed);
+            pad->pressed = Editor_Pad(PortMenu_Pad(pad->pressed));
         }
 #endif
 
