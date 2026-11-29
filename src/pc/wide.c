@@ -27,6 +27,8 @@
 s32 g_WideX;
 s32 g_WideY; // always 0: stage art is drawn within the 240-row frame
 s32 g_WideBandTop, g_WideBandBottom;
+s32 g_WideHoldY;
+static int hold_ofs; // the draw offset Wide_BandClip set for g_WideHoldY
 static int stage_clip; // frames left while Wide_BandClip sets the stage clip
 static int open_bar; // Wide_OpenBar of this frame: 1 top, -1 bottom
 static int cfg_scale; // 0: off, the psyz default output (PC)
@@ -772,15 +774,27 @@ void Wide_ClearBars(void) {
 void Wide_BandClip(int y0, int y1) {
     DRAWENV* d0 = &g_GpuBuffers[0].draw;
     DRAWENV* d1 = &g_GpuBuffers[1].draw;
-    int lo, hi;
+    int lo, hi, view = g_Tilemap.scrollY.i.hi + g_WideHoldY;
     if (d0->clip.y != d1->clip.y) {
         return; // the two-page clip of 42398.c
+    }
+    // g_WideHoldY: the stage is drawn that many rows higher; the art goes
+    // on below the lock (the room is taller), so the bottom keeps it
+    if (!g_WideX) {
+        g_WideHoldY = 0; // 4:3 has the PS1 camera
+    }
+    d0->ofs[1] += hold_ofs - g_WideHoldY;
+    d1->ofs[1] += hold_ofs - g_WideHoldY;
+    hold_ofs = g_WideHoldY;
+    if (g_WideHoldY) {
+        y0 -= g_WideHoldY;
+        y1 = g_Tilemap.vSize * 256 - view;
     }
     Wide_BandRange(g_Tilemap.y, g_Tilemap.height, 240, g_WideY, 4, 252,
                    g_WideBandTop, g_WideBandBottom, &lo, &hi);
     // no PS1 bar on a Saturn band side (art up to the band) or where a
     // camera lock (g_Tilemap.y, height) stops inside the room
-    Wide_PsxRows(lo, hi, g_Tilemap.scrollY.i.hi,
+    Wide_PsxRows(lo, hi, view,
                  g_WideBandTop || g_Tilemap.y > 0 ? -DISP_STAGE_H : CLIP_TOP,
                  g_WideBandBottom || g_Tilemap.height < g_Tilemap.vSize * 256
                      ? 2 * DISP_STAGE_H
@@ -788,9 +802,9 @@ void Wide_BandClip(int y0, int y1) {
                  &y0, &y1);
     // a bar the view shows the room rows of (Wide_OpenBar)
     if (g_WideX && open_bar > 0) {
-        y0 = MIN(y0, -g_Tilemap.scrollY.i.hi);
+        y0 = MIN(y0, -view);
     } else if (g_WideX && open_bar < 0) {
-        y1 = MAX(y1, g_Tilemap.vSize * 256 - g_Tilemap.scrollY.i.hi);
+        y1 = MAX(y1, g_Tilemap.vSize * 256 - view);
     }
     y0 = Clamp(y0, 0, DISP_STAGE_H);
     y1 = Clamp(y1, y0, DISP_STAGE_H);

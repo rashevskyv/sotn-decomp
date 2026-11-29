@@ -220,8 +220,10 @@ static void Wide_MarkHud(void) {
 }
 
 // Left HUD parts move left by the X margin, right parts move right. All
-// parts move up by the Y margin. The HUD prims are DRAW_ABSPOS at priority
-// 0x1EE..0x1F0, so a stale index does not move other prims.
+// parts move up by the Y margin and down by g_WideHoldY (the stage is
+// drawn that many rows higher, Wide_BandClip). The HUD prims are
+// DRAW_ABSPOS at priority 0x1EE..0x1F0, so a stale index does not move
+// other prims.
 static bool Wide_HudShift(s32 i, Primitive* prim, s32* dx) {
     if (g_WideHudMark[i] != g_WideHudFrame ||
         !(prim->drawMode & DRAW_ABSPOS) || prim->priority < 0x1EE ||
@@ -242,10 +244,10 @@ static void Wide_MoveHud(s32 i, Primitive* prim, POLY_GT4* p) {
     p->x1 += dx;
     p->x2 += dx;
     p->x3 += dx;
-    p->y0 -= WIDE_Y;
-    p->y1 -= WIDE_Y;
-    p->y2 -= WIDE_Y;
-    p->y3 -= WIDE_Y;
+    p->y0 += g_WideHoldY - WIDE_Y;
+    p->y1 += g_WideHoldY - WIDE_Y;
+    p->y2 += g_WideHoldY - WIDE_Y;
+    p->y3 += g_WideHoldY - WIDE_Y;
 }
 
 void Wide_StageFade(POLY_G4* quad, const Primitive* prim);
@@ -261,10 +263,10 @@ static void Wide_MoveHudG4(s32 i, Primitive* prim, POLY_G4* p) {
     p->x1 += dx;
     p->x2 += dx;
     p->x3 += dx;
-    p->y0 -= WIDE_Y;
-    p->y1 -= WIDE_Y;
-    p->y2 -= WIDE_Y;
-    p->y3 -= WIDE_Y;
+    p->y0 += g_WideHoldY - WIDE_Y;
+    p->y1 += g_WideHoldY - WIDE_Y;
+    p->y2 += g_WideHoldY - WIDE_Y;
+    p->y3 += g_WideHoldY - WIDE_Y;
 }
 #endif
 
