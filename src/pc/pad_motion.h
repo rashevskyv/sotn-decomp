@@ -9,24 +9,8 @@
 #define PAD_SHAKE_CALM 0.08f // a change under this part of g: a calm hand
 static float g_PadG; // the length of the last vector (the simulator shows it)
 
-#ifdef __SWITCH__
-// The Switch reads its pads with libnx (switch_nx.c); SDL sees none.
-bool SwitchNx_Accel(float a[3]);
-
-static int Pad_Accel(float a[3]) {
-    if (!SwitchNx_Accel(a)) {
-        return 0;
-    }
-    if (a[1] < 0.0f) { // gravity, not the push of the hand: the same axes
-        a[0] = -a[0];
-        a[1] = -a[1];
-        a[2] = -a[2];
-    }
-    return 1;
-}
-#else
 // The acceleration of the first SDL pad with an accelerometer; 0 without one.
-static int Pad_Accel(float a[3]) {
+static int Pad_AccelSdl(float a[3]) {
     int n = 0, i, got = 0;
     SDL_JoystickID* ids = SDL_GetGamepads(&n);
 
@@ -44,6 +28,25 @@ static int Pad_Accel(float a[3]) {
     SDL_free(ids);
     return got;
 }
+
+#ifdef __SWITCH__
+// The Switch reads its pads with libnx (switch_nx.c); SDL sees none there,
+// so SDL is only the fallback.
+bool SwitchNx_Accel(float a[3]);
+
+static int Pad_Accel(float a[3]) {
+    if (!SwitchNx_Accel(a)) {
+        return Pad_AccelSdl(a);
+    }
+    if (a[1] < 0.0f) { // gravity, not the push of the hand: the same axes
+        a[0] = -a[0];
+        a[1] = -a[1];
+        a[2] = -a[2];
+    }
+    return 1;
+}
+#else
+#define Pad_Accel Pad_AccelSdl
 #endif
 
 // Returns the screen slope of a level line x 256 (screen y goes down),
