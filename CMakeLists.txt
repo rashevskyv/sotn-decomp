@@ -2973,7 +2973,38 @@ set(PSYZ_RENDERER "sdl3_gl" CACHE STRING "Rendering backend: sdl3_gl")
 if(NOT PSYZ_RENDERER STREQUAL "sdl3_gl")
     message(FATAL_ERROR "the port needs PSYZ_RENDERER=sdl3_gl, not '${PSYZ_RENDERER}'")
 endif()
+# Switch 2 (libounce): the psyz commit ebcf6b03 does not add the Switch 1
+# Mesa include and lib paths there, so OunceVK's EGL/GLES from
+# portlibs/switch2 are used. That psyz commit is not published: the block
+# after add_subdirectory has the same effect on the pinned psyz target.
+option(SOTN_PSYZ_OUNCE_PORTLIBS
+    "Skip Switch 1 Mesa paths for the Switch 2 PsyZ target" OFF)
+if(SOTN_PSYZ_OUNCE_PORTLIBS AND NINTENDO_SWITCH)
+    set(NINTENDO_SWITCH2 ON) # libounce's Switch2.cmake also sets it
+endif()
 add_subdirectory(tools/psyz/psyz)
+if(NINTENDO_SWITCH2 AND SOTN_PSYZ_OUNCE_PORTLIBS)
+    set(_ounce_switch_inc "${DEVKITPRO}/portlibs/switch/include")
+    set(_ounce_switch_libdir "-L${DEVKITPRO}/portlibs/switch/lib")
+    foreach(_prop IN ITEMS INCLUDE_DIRECTORIES INTERFACE_INCLUDE_DIRECTORIES)
+        get_target_property(_vals psyz ${_prop})
+        if(_vals)
+            list(REMOVE_ITEM _vals "${_ounce_switch_inc}")
+            set_property(TARGET psyz PROPERTY ${_prop} "${_vals}")
+        endif()
+    endforeach()
+    foreach(_prop IN ITEMS LINK_LIBRARIES INTERFACE_LINK_LIBRARIES)
+        get_target_property(_vals psyz ${_prop})
+        if(_vals)
+            list(REMOVE_ITEM _vals "${_ounce_switch_libdir}")
+            set_property(TARGET psyz PROPERTY ${_prop} "${_vals}")
+        endif()
+    endforeach()
+    unset(_ounce_switch_inc)
+    unset(_ounce_switch_libdir)
+    unset(_prop)
+    unset(_vals)
+endif()
 
 # the port version: the NACP and the boot line of the log
 set(SOTN_VERSION "0.8.165")
