@@ -879,23 +879,30 @@ void Wide_OnFrame(void) {
     RECT* clip = &g_GpuBuffers[0].draw.clip;
 
     if (cfg_scale && g_Aspect == ASPECT_4_3) {
-        // 4:3: the PS1 picture, no wide view, scaled to the window height
-        // (the psyz default output, as scale 0). Once per switch: the next
-        // aspect change (Wide_SetAspect) clears last_disp.
-        if (last_disp.w < 0) {
+        // 4:3: the PS1 view. No wide columns (g_WideX 0), the PS1 camera
+        // (5087C.c runs WideCamera only with g_WideX) and the PS1 clip
+        // 20..227 (Wide_BandClip), at the largest
+        // integer scale that fits with square pixels: 256x240 is 768x720 at
+        // 720p and 1024x960 at 1080p (4.5 is not an integer), black bars at
+        // the sides. The 512-wide frames (title, prologue scroll) keep the
+        // 4:3 shape, at an integer row scale. last_disp.w holds -1 or -2
+        // (512 wide) until the next aspect change (Wide_SetAspect) clears it.
+        int wide512 = g_GpuBuffers[0].disp.disp.w > DISP_MENU_W;
+        if (last_disp.w == -1 - wide512) {
             return;
         }
-        last_disp = (PsyzSize){-1, -1};
+        last_disp = (PsyzSize){-1 - wide512, -1};
         g_WideX = 0;
         Wide_CommitAspect();
         canvas_zoom = 0;
         Psyz_VideoSetKeepRows(0, 0);
-        Psyz_VideoSetAspectMode(PSYZ_ASPECT_DISPLAY);
-        // 256 columns to a non-integer width: sharp bilinear, as the prologue
-        Psyz_VideoSetLinearPresent(1);
-        Psyz_VideoSetScale(0);
+        Psyz_VideoSetAspectMode(wide512 ? PSYZ_ASPECT_DISPLAY
+                                        : PSYZ_ASPECT_SQUARE);
+        Psyz_VideoSetLinearPresent(wide512);
+        Psyz_VideoSetScale(99); // psyz takes the largest that fits
         Psyz_VideoSetResolution((PsyzSize){0, 0});
-        fprintf(stderr, "[video] aspect 4:3: the PS1 view\n");
+        fprintf(stderr, "[video] aspect 4:3: the PS1 view%s\n",
+                wide512 ? " (512 wide, 4:3 shape)" : "");
         return;
     }
     if (!cfg_scale) {
