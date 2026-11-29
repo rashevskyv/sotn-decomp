@@ -66,7 +66,7 @@ typedef struct {
     u16* texels;
     const char* name; // in the pack, after its length byte
 } Art;
-static Art art[64]; // art.bin records with a stock hash
+static Art* art; // art.bin records with a stock hash (as many as the file has)
 static int n_art;
 static Art gothic; // art.bin "gothic": the drawn gothic letters (no stock hash)
 
@@ -204,7 +204,14 @@ static bool LoadText(void) {
     if (p && len >= 12 && !memcmp(p, "SOTNART1", 8)) {
         u32 n = Rd32(p + 8);
         p += 12;
-        for (i = 0; i < n && n_art < LEN(art); i++) {
+        // no fixed cap: a cap of 64 dropped the last records of the 0.8.156
+        // pack (the game-over letters and the Now Loading logo)
+        art = calloc(n, sizeof(Art));
+        if (n && !art) {
+            fprintf(stderr, "[lang] uk: no memory for art.bin, no art\n");
+            n = 0;
+        }
+        for (i = 0; i < n; i++) {
             u16 w = Rd16(p + 4), h = Rd16(p + 6);
             u8 nl = p[17];
             // a stock hash proves the place on this run; the sheet records
@@ -802,6 +809,104 @@ void Lang_ActorName(const char* s, Primitive* prim) {
     prim->v0 = NAME_Y & 255;
     prim->u1 = x + 1;
     prim->v1 = 12;
+}
+
+// The bottom-corner plate under uk (src/st/popup.h: enemy names on the right,
+// picked-up items and gold on the left): the text (8x8 cell codes, FF 00 end)
+// in the serif cells of the dialogue design (mfont.bin; a cell with no record
+// takes its 8x8 sheet cell 3 rows down, as Lang_ActorName), each letter as
+// wide as its ink plus 1 px, a space 4 px. The text goes into a 4bpp strip of
+// PLATE_W x 11 halfwords at PLATE_X, PLATE_Y and one sprite shows it with the
+// stock plate CLUT (PAL_UNK_196: the cells use ink 6 of the 8x8 sheet). The
+// strip: rows 480..490 at x 768..831 (texture page 12, v 0xE0..0xEA). Page 12
+// rows 256..511 come from F_GAME/F_GAME2 (LoadStageTileset at y 256): their
+// texels at x 768..831 end at row 478, rows 479..511 are 0. The only other
+// writers there are the Cross / Hellfire crash lines (84B88.c D_800B0788,
+// ric pl_subweapon_cross.c, bo6): 15 bpp rows 504 and 508 at x 769..816,
+// sampled with tpage 0x11C at v 0xF8. No GFX_ENTRY, stage gfx bank or uk
+// art.bin rect reaches row 384 of this page; the 0x1C prims sample v <= 0x70.
+// Not free in the prologue: F_PROLO1 fills the page (the bridge), no plate there.
+#define PLATE_X 768
+#define PLATE_Y 480
+#define PLATE_W 64 // halfwords: 256 texels
+#define PLATE_MAX 200 // px: the plate stays inside the 256 px frame
+_Static_assert(PLATE_X % 64 == 0 && PLATE_X + PLATE_W <= 832 &&
+                   PLATE_Y >= 479 && PLATE_Y + 11 <= 504,
+               "the plate strip in page 12, clear of F_GAME and the Cross rows");
+static s32 plate_w;
+
+// the width in px of the text, or -1 under en (the stock 8x8 plate stays)
+s32 Lang_PlateText(const u8* s) {
+    static u8 tx[11][PLATE_W * 4];
+    static u16 strip[PLATE_W * 11];
+    RECT r = {PLATE_X, PLATE_Y, PLATE_W, 11};
+    u8 cell[44];
+    int x = 0, y, i, l, rt;
+    u8 ch;
+    if (!g_Lang) {
+        return -1;
+    }
+    memset(tx, 0, sizeof(tx));
+    for (;;) {
+        ch = *s++;
+        if (ch == DIAG_EOL && (ch = *s++) == DIAG_EOS) {
+            break;
+        }
+        if (ch == CH(' ')) {
+            x += FONT_SPACE;
+            continue;
+        }
+        if (mfont[ch]) {
+            memcpy(cell, mfont[ch], 44);
+        } else {
+            RECT k = {896 + (ch & 15) * 2, 256 + (ch >> 4) * 8, 2, 8};
+            memset(cell, 0, 12);
+            StoreImage(&k, (u_long*)(cell + 12));
+            DrawSync(0);
+        }
+        for (l = 8, rt = -1, y = 0; y < 11; y++) {
+            for (i = 0; i < 8; i++) {
+                if (cell[y * 4 + i / 2] >> (i & 1) * 4 & 15) {
+                    l = MIN(l, i);
+                    rt = MAX(rt, i);
+                }
+            }
+        }
+        if (rt < 0) { // a blank cell
+            x += FONT_SPACE;
+            continue;
+        }
+        if (x + rt - l + 1 > PLATE_MAX) {
+            break;
+        }
+        for (y = 0; y < 11; y++) {
+            for (i = l; i <= rt; i++) {
+                tx[y][x + i - l] = cell[y * 4 + i / 2] >> (i & 1) * 4 & 15;
+            }
+        }
+        x += rt - l + 2;
+    }
+    for (y = 0; y < 11; y++) {
+        for (i = 0; i < PLATE_W; i++) {
+            u8* t = &tx[y][i * 4];
+            strip[y * PLATE_W + i] = t[0] | t[1] << 4 | t[2] << 8 | t[3] << 12;
+        }
+    }
+    LoadImage(&r, (u_long*)strip);
+    DrawSync(0);
+    plate_w = x ? x - 1 : 0;
+    return plate_w;
+}
+
+// the sprite of the last Lang_PlateText: type, tpage, clut, u0, v0, u1, v1
+void Lang_PlateSprite(Primitive* prim) {
+    prim->type = PRIM_SPRT;
+    prim->tpage = (PLATE_Y & 0x100) >> 4 | PLATE_X >> 6; // 4bpp
+    prim->clut = PAL_UNK_196;
+    prim->u0 = (PLATE_X & 63) * 4;
+    prim->v0 = PLATE_Y & 255;
+    prim->u1 = plate_w;
+    prim->v1 = 11;
 }
 
 // the Shift-JIS marks with an ASCII cell (― ‐ ‘ ’ “ ” × as the nearest)

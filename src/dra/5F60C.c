@@ -1250,8 +1250,8 @@ bool StatusPause(s32 arg0) {
 // Alucard HUD, the owner's layout of 2026-11-25 (HUD editor): the frame holds
 // two bars (red HP on top, blue MP below), small HP and MP numbers above and
 // below the frame. The left orb holds the sub-weapon icon; the hearts gauge
-// is a flask horseshoe round it, with a heart icon and the big hearts number
-// under it. The Pocket (third hand) icon and its count sit right of the frame.
+// is a liquid in the orb glass behind it (owner, 2026-11-28), with a heart
+// icon and the big hearts number under it. The Pocket (third hand) icon and its count sit right of the frame.
 // Hud_PatchVram makes the art.
 // The chain draws in order, and psyz keeps an HD number only when no later
 // primitive overlaps it (sdl3_gl.c Hd_OverHide): the bar and icons come
@@ -1263,7 +1263,7 @@ bool StatusPause(s32 arg0) {
 #define HUD_HEART 7
 #define HUD_THIRD_HAND 8    // the Pocket icon
 // the hearts gauge: ONE textured prim, the flask picture (HUD_FLASK_*)
-#define HUD_ARC 9
+#define HUD_ARC 9 // the liquid picture
 #define HUD_THIRD_DIGITS (HUD_ARC + 1)       // 4 prims, its count
 #define HUD_HP_DIGITS (HUD_THIRD_DIGITS + 4) // 4 prims
 #define HUD_HEART_DIGITS (HUD_HP_DIGITS + 4) // 4 prims
@@ -1303,7 +1303,9 @@ bool StatusPause(s32 arg0) {
 #define HUD_FLASK_CLUT_X 1008 // u 192..255 of the last row (v 255, y 511)
 #define HUD_FLASK_CLUT_Y 511
 #define HUD_FLASK_CLUT 0x3FD // a g_ClutIds slot (0x3FE, 0x3FF: lang.c)
-static u32 g_HudFlaskKey; // what the VRAM holds (n, colour); 0 = nothing
+static u32 g_HudFlaskKey; // what the VRAM holds (level, tilt, colour); 0 = nothing
+// the glass of the blank orb (colour 9) in the picture box: bit x of row y
+static u32 g_HudGlass[HUD_FLASK_H];
 // The status CLUT of the HP bar (Hud_HpClut): u 128..191 of the last row (v
 // 255, y 511): zero in both F_GAME files, as the other rows from 254 down;
 // g_ClutIds slot 0x3FC is unused.
@@ -1362,6 +1364,15 @@ void Hud_PatchVram(void) {
             c = HUD_PIX(orig, u, v);
             if (c == 0xA || c == 1) {
                 Hud_SetPix(vram, u, v, 9);
+            }
+        }
+    }
+    // the orb glass under the hearts picture: picture x, y = orb u - 1, v - 3
+    for (v = 0; v < HUD_FLASK_H; v++) {
+        g_HudGlass[v] = 0;
+        for (u = 0; u < HUD_FLASK_W; u++) {
+            if (u + 1 < 26 && HUD_PIX(vram, u + 1, v + 3) == 9) {
+                g_HudGlass[v] |= 1 << u;
             }
         }
     }
@@ -1468,14 +1479,11 @@ static void Hud_Number(Primitive** p, s32 value, s32 x, s32 y, s32 align,
     }
 }
 
-// Hearts gauge: a flask horseshoe round the left orb (owner HUD editor,
-// 2026-11-25), pixel-exact from g_HudFlaskPx (made by gen_flask.py, do not
-// edit): dx, dy from the centre, seg 0..35 (fill order), the empty and the
-// full colour index. It is drawn on the CPU into a 26x23 4bpp picture in free
-// VRAM with its own 16-colour CLUT, one textured prim. The picture is made
-// again only when the filled segments or the state colour change.
-#include "hud_flask_px.h"
-#define HUD_FLASK_SEGS 36
+// Hearts gauge: the liquid in the left orb glass, behind the sub-weapon icon
+// (owner, 2026-11-28). Its level is hearts / max; its surface stays level
+// when the console tilts (the accelerometer, Port_PadTilt). It is drawn on
+// the CPU into a 26x23 4bpp picture in free VRAM with its own 16-colour CLUT,
+// one textured prim, made again only when the level, tilt or colour change.
 #define HUD_FLASK_CX 16
 #define HUD_FLASK_CY (35 + HUD_DY)
 // c * t %, and c + (255 - c) * t %, rounded
@@ -1535,56 +1543,70 @@ static u16 Hud_HpClut(void) {
 }
 
 static void Hud_Arc(Primitive* p, s32 cost) {
+    // normal yellow, full green, one use or less red, two uses orange
+    static const u8 rgb[4][3] = {
+        {215, 198, 9}, {0, 224, 64}, {240, 32, 32}, {255, 136, 0}};
     static u16 img[7 * HUD_FLASK_H], pal[16];
+    static s32 tilt; // slope x 256, it lags a little behind the console
     RECT ri = {960 + HUD_FLASK_U / 4, 256 + HUD_FLASK_V, 7, HUD_FLASK_H};
     RECT rc = {HUD_FLASK_CLUT_X, HUD_FLASK_CLUT_Y, 16, 1};
-    s32 k, n, h, m, r, g, b, x, y;
+    s32 k, h, m, c, x, y, y0, y1, lvl, top, surf, dx;
     u32 key;
 
     h = g_Status.hearts;
     m = g_Status.heartsMax;
-    if (m <= 0) {
+    if (m <= 0 || !g_HudGlass[HUD_FLASK_H / 2]) {
         p->drawMode = DRAW_HIDE;
         return;
     }
     h = CLAMP(h, 0, m);
-    n = (h * HUD_FLASK_SEGS + m / 2) / m;
-    if (h && !n) {
-        n = 1;
+    lvl = (h * 256 + m / 2) / m;
+    if (h && !lvl) {
+        lvl = 1;
     }
-    r = 215, g = 198, b = 9; // the liquid colour c
+    c = 0;
     if (h == m) {
-        r = 0, g = 224, b = 64; // full: green
+        c = 1;
     } else if (g_Status.subWeapon && cost > 0) {
-        if (h < cost * 2) {
-            r = 240, g = 32, b = 32; // one use or less: red
-        } else if (h < cost * 3) {
-            r = 255, g = 136, b = 0; // two uses: orange
-        }
+        c = h < cost * 2 ? 2 : h < cost * 3 ? 3 : 0;
     }
-    key = (n + 1) << 24 | r << 16 | g << 8 | b;
+    tilt += (Port_PadTilt() - tilt) / 4;
+    key = 1u << 31 | c << 24 | (tilt + 256) << 12 | lvl;
     if (key != g_HudFlaskKey) {
         g_HudFlaskKey = key;
         for (k = 0; k < LEN(img); k++) {
             img[k] = 0;
         }
-        for (k = 0; k < HUD_FLASK_N; k++) {
-            const signed char* e = g_HudFlaskPx[k];
-            s32 c = e[2] < n ? e[4] : e[3];
-
-            x = e[0] + 13; // the box is dx -13..12, dy -13..9
-            y = e[1] + 13;
-            img[y * 7 + x / 4] |= c << (x % 4 * 4);
+        for (y0 = 0; !g_HudGlass[y0]; y0++) {
         }
-        pal[0] = 0;
-        pal[1] = HUD_RGB(88, 88, 88);
-        pal[2] = HUD_RGB(152, 152, 152);
-        pal[3] = HUD_RGB(8, 208, 8);
-        pal[4] = HUD_RGB(8, 104, 8);
-        Hud_Liquid(&pal[5], r, g, b); // entries 5..11 = roles a b d e f g h
-        for (k = 12; k < 16; k++) {
+        for (y1 = HUD_FLASK_H - 1; !g_HudGlass[y1]; y1--) {
+        }
+        top = (y1 + 1) * 256 - lvl * (y1 - y0 + 1); // x 256
+        for (y = 0; lvl && y < HUD_FLASK_H; y++) {
+            for (x = 0; x < HUD_FLASK_W; x++) {
+                dx = x - 12; // from the orb centre (orb u 13)
+                // full: no air at the top, whatever the tilt
+                surf = lvl == 256 ? y0 : (top + tilt * dx) >> 8;
+                if (!(g_HudGlass[y] >> x & 1) || y < surf) {
+                    continue;
+                }
+                k = 5; // roles: 5 main, 6 dark, 7 highlight, 8 light
+                if (y == surf) {
+                    k = 7;
+                } else if (dx > 0 && (!(g_HudGlass[y] >> (x + 1) & 1) ||
+                                      y + 1 == HUD_FLASK_H ||
+                                      !(g_HudGlass[y + 1] >> x & 1))) {
+                    k = 6; // shade at the right edge
+                } else if (dx < -4 && (x + y) % 5 == 0) {
+                    k = 8; // soft light on the left
+                }
+                img[y * 7 + x / 4] |= k << (x % 4 * 4);
+            }
+        }
+        for (k = 0; k < 16; k++) {
             pal[k] = 0;
         }
+        Hud_Liquid(&pal[5], rgb[c][0], rgb[c][1], rgb[c][2]); // 5..11
         LoadImage(&ri, (u_long*)img);
         LoadImage(&rc, (u_long*)pal);
     }

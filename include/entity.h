@@ -391,6 +391,9 @@ typedef struct {
     /* 0x86 */ s16 unk86;
     /* 0x88 */ s16 childPalette;
     /* 0x8A */ s16 unk8A;
+#ifdef PLATFORM_64BIT
+    s32 _align_parent[1]; // the factory writes parent here (ET_EntFactory)
+#endif
     /* 0x8C */ struct Entity* parent;
     /* 0x90 */ s16 unk90;
     /* 0x92 */ s16 unk92;
@@ -402,9 +405,6 @@ typedef struct {
     /* 0x9E */ s16 unk9E;
     /* 0xA0 */ s16 unkA0;
     /* 0xA4 */ byte pad[10];
-#ifdef PLATFORM_64BIT
-    s32 _align_anim[2];
-#endif
     /* 0xAC */ u8 anim;
     /* 0xAD */ u8 padAD;
     /* 0xAE */ s16 equipId;
@@ -446,6 +446,9 @@ typedef struct {
     /* 0x86 */ s16 unk86;
     /* 0x88 */ s16 childPalette;
     /* 0x8A */ s16 unk8A;
+#ifdef PLATFORM_64BIT
+    s32 _align_parent[1]; // the factory writes parent here (ET_EntFactory)
+#endif
     /* 0x8C */ struct Entity* parent;
     /* 0x90 */ struct Entity* target;
     /* 0x94 */ s16 unk94;
@@ -457,9 +460,8 @@ typedef struct {
     /* 0xA2 */ s16 unkA2;
     /* 0xA4 */ s16 unkA4;
     /* 0xA6 */ u16 : 16;
+#ifndef PLATFORM_64BIT // the two wide pointers above take these 4 bytes
     /* 0xA8 */ u32 : 32;
-#ifdef PLATFORM_64BIT
-    s32 _align_anim[1];
 #endif
     /* 0xAC */ u8 anim;
     /* 0xAD */ u8 unkAD;
@@ -475,6 +477,9 @@ typedef struct {
     /* 0x86 */ s16 unk86;
     /* 0x88 */ s16 childPalette;
     /* 0x8A */ s16 unk8A;
+#ifdef PLATFORM_64BIT
+    s32 _align_parent[1]; // the factory writes parent here (ET_EntFactory)
+#endif
     /* 0x8C */ struct Entity* parent;
     /* 0x90 */ s16 unk90;
     /* 0x92 */ s16 unk92;
@@ -487,9 +492,6 @@ typedef struct {
     /* 0xA0 */ u32 : 32;
     /* 0xA4 */ u32 : 32;
     /* 0xA8 */ u32 : 32;
-#ifdef PLATFORM_64BIT
-    s32 _align_anim[2];
-#endif
     /* 0xAC */ u8 anim;
 } ET_ShamanShieldStar;
 
@@ -5439,6 +5441,10 @@ SYNC_FIELD(ET_EntFactory, ET_8017091C, parent);
 SYNC_FIELD(ET_EntFactory, ET_Teleport, parent);
 SYNC_FIELD(ET_EntFactory, ET_MariaDoll, parent);
 SYNC_FIELD(ET_EntFactory, ET_Weapon, parent);
+// Shield Rod spell children read the parent the factory set
+SYNC_FIELD(ET_EntFactory, ET_Shield, parent);
+SYNC_FIELD(ET_EntFactory, ET_MedusaShieldLaser, parent);
+SYNC_FIELD(ET_EntFactory, ET_ShamanShieldStar, parent);
 
 SYNC_FIELD(ET_Subweapon, ET_HolyWater, subweaponId);
 SYNC_FIELD(ET_Subweapon, ET_SubwpnAxe, subweaponId);

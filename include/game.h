@@ -1007,6 +1007,7 @@ void Hud_PatchVram(void);
 // Adds the red HP bar colours to the F_GAME CLUTs (palettes 0x100..) before
 // they go to VRAM (src/dra/5F60C.c).
 void Hud_PatchClut(u16* clut);
+s32 Port_PadTilt(void); // src/pc/port_menu.c, slope x 256
 // Port menu (src/pc/port_menu.c): L3+R3 opens it.
 u16 PortMenu_Pad(u16 pressed);
 // The right stick of the pad whose stick is out the most, -32768..32767
@@ -1375,6 +1376,11 @@ void Lang_MenuCellRows(int code, unsigned char rows[44]);
 // a cutscene speaker name (cells, 0xFF 0x00 end) as one gold serif sprite:
 // sets type, tpage, clut, u0, v0, u1, v1 of prim
 void Lang_ActorName(const char* cells, Primitive* prim);
+// uk: the bottom-corner plate text (cells, 0xFF 0x00 end) in the serif cells,
+// proportional, into a VRAM strip: its width in px, or -1 under en
+s32 Lang_PlateText(const u8* cells);
+// the sprite of that strip: sets type, tpage, clut, u0, v0, u1, v1 of prim
+void Lang_PlateSprite(Primitive* prim);
 // the atlas cell of a 12x16 font code (Shift-JIS, or an ASCII letter), or -1
 int Lang_SjisCell(int sjis);
 // that cell as a 12x16 glyph (the format of func_80106A28), or NULL

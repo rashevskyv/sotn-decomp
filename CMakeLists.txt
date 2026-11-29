@@ -2976,7 +2976,7 @@ endif()
 add_subdirectory(tools/psyz/psyz)
 
 # the port version: the NACP and the boot line of the log
-set(SOTN_VERSION "0.8.154")
+set(SOTN_VERSION "0.8.159")
 set_source_files_properties(src/pc/main.c PROPERTIES
     COMPILE_DEFINITIONS "SOTN_VERSION=\"${SOTN_VERSION}\"")
 
@@ -3073,6 +3073,8 @@ target_compile_definitions(${PROJECT_NAME} PUBLIC
     __psyz
     SOTN_DATA_DIR="${SOTN_RUNTIME_DATA_DIR}"
 )
+
+set_property(SOURCE src/dra/5087C.c APPEND PROPERTY COMPILE_DEFINITIONS VERSION_PC)
 
 target_include_directories(psyz PUBLIC tools/psyz/psyz/include)
 target_compile_definitions(psyz PRIVATE __psyz)

@@ -649,10 +649,10 @@ void func_ptr_80170024(Entity* self) {
     prim->y2 = prim->y3 = selfPosY + (self->ext.shield.unk86 / 2) - 1;
     if (!self->facingLeft) {
         prim->x0 = prim->x2 = selfPosX + self->ext.shield.unk84 - 1;
-        prim->x1 = prim->x3 = 288 - 16;
+        prim->x1 = prim->x3 = WIDE_ACTOR_EXIT_RIGHT;
     } else {
         prim->x1 = prim->x3 = selfPosX - self->ext.shield.unk84;
-        prim->x0 = prim->x2 = -16;
+        prim->x0 = prim->x2 = WIDE_ACTOR_EXIT_LEFT;
     }
     prim->clut = self->ext.shield.childPalette + ((g_Timer >> 1) & 1);
     return;

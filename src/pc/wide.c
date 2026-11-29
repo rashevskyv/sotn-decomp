@@ -4,12 +4,12 @@
 // an integer scale. In stage mode
 // psyz draws a canvas of (screen / scale) game pixels; the stage code reads
 // the extra pixels per side in g_WideX. g_WideY stays 0. The stage clip
-// opens to the whole frame (rows 0..240, Wide_BandClip each frame): a tall
-// room shows in the old PS1 bar rows 0..20 and 226..240. Black bars stay
-// where the PS1 view never went: a one-screen room keeps the PS1 bars, a tall
-// room shows them only at its top and bottom (and the Saturn band, the slide
-// into a room whose top is below). Only rows 20..226 must fit, so docked shows the stage at
-// scale 5 (384x216): the canvas cuts the rows 0..16 and 231..240. A frame
+// opens to the whole frame where the room continues above or below the view.
+// In tall rooms the camera keeps the PS1 bars outside the visible canvas
+// where the scroll range permits. A one-screen room keeps the PS1 bars.
+// The Saturn band and slides into rooms with a lower top are unchanged.
+// Only rows 20..226 must fit, so docked shows the stage at
+// scale 5 (384x216) shows rows 16..231 inclusive. A frame
 // without the stage camera (cutscene clip, menus) keeps the PS1 clip 20..226
 // and the black bars (Wide_ClearBars). Other display modes show the PS1
 // frame at the largest integer scale that fits (docked 4).
@@ -25,8 +25,7 @@
 #include "wide.h"
 
 s32 g_WideX;
-s32 g_WideY; // always 0: no extra stage rows. The rows 0..20 and 226..240
-             // show the room; black only past the room top and bottom
+s32 g_WideY; // always 0: stage art is drawn within the 240-row frame
 s32 g_WideBandTop, g_WideBandBottom;
 static int stage_clip; // frames left while Wide_BandClip sets the stage clip
 static int cfg_scale; // 0: off, the psyz default output (PC)
@@ -45,6 +44,7 @@ void Wide_InvalidateLayout(void) { last_disp = (PsyzSize){0, 0}; }
 // shape). The game sees a display of that shape, psyz centres it in
 // the window: black bars on two sides.
 int g_Aspect;
+enum { ASPECT_4_3 = 1 };
 const char* const g_AspectNames[WIDE_ASPECTS] = {
     "auto", "4:3", "16:10", "16:9", "21:9", "2.39:1", "32:9"};
 static const short aspect_wh[WIDE_ASPECTS][2] = {
@@ -725,9 +725,8 @@ void Wide_ClearBars(void) {
 // frame where the room goes on above or below the view, so a tall room
 // shows in the old PS1 bar rows 0..20 and 226..240. Where the PS1 view
 // never went (the rows above the top or below the bottom of the camera
-// range, plus the PS1 bars) the rows stay black: a one-screen room keeps the
-// PS1 bars, a tall room shows them only at its top and bottom (owner). The
-// slide into a room whose top is below and the empty band of a Saturn room
+// range, plus the PS1 bars) the rows stay black. A one-screen room keeps the
+// PS1 bars. The slide into a room whose top is below and the Saturn band
 // stay black too. psyz extends the clip to the canvas rows.
 void Wide_BandClip(int y0, int y1) {
     DRAWENV* d0 = &g_GpuBuffers[0].draw;
@@ -746,6 +745,10 @@ void Wide_BandClip(int y0, int y1) {
                      ? 2 * DISP_STAGE_H
                      : CLIP_BOTTOM,
                  &y0, &y1);
+    if (g_Aspect == ASPECT_4_3) { // the PS1 clip: no rows past its bars
+        y0 = MAX(y0, CLIP_TOP);
+        y1 = MIN(y1, CLIP_BOTTOM);
+    }
     y0 = Clamp(y0, 0, DISP_STAGE_H);
     y1 = Clamp(y1, y0, DISP_STAGE_H);
     d0->clip.y = d1->clip.y = y0;
@@ -758,11 +761,40 @@ void Wide_BandClip(int y0, int y1) {
 }
 
 int Wide_Canvas(int* x0, int* y0, int* x1, int* y1) {
+    if (cfg_scale && !canvas_zoom) {
+        PsyzRect area = Psyz_VideoGetDrawArea();
+        *x0 = area.sx;
+        *y0 = area.sy;
+        *x1 = area.ex;
+        *y1 = area.ey;
+        return 0; // stage canvas; no separate UI zoom
+    }
     *x0 = canvas[0];
     *y0 = canvas[1];
     *x1 = canvas[2];
     *y1 = canvas[3];
     return cfg_scale ? canvas_zoom : 0;
+}
+
+int Wide_ClampStageY(int scroll, int lo, int hi) {
+    int x0, y0, x1, y1;
+
+    if (!cfg_scale || !g_WideX || g_Aspect == ASPECT_4_3 ||
+        lo >= hi || scroll < lo || scroll > hi || g_WideBandTop ||
+        g_WideBandBottom || g_GameState != Game_Play || g_CutsceneHasControl ||
+        g_DemoMode != Demo_None ||
+        g_GpuBuffers[0].draw.clip.y != g_GpuBuffers[1].draw.clip.y ||
+        Wide_Canvas(&x0, &y0, &x1, &y1)) {
+        return scroll;
+    }
+    y0 = MAX(y0, 0);
+    y1 = MIN(y1, DISP_STAGE_H);
+    // An interior camera limit has no PS1 bar on its side.
+    return Wide_ClampTallY(scroll, lo, hi,
+                           g_Tilemap.y > 0 ? 0 : MAX(CLIP_TOP - y0, 0),
+                           g_Tilemap.height < g_Tilemap.vSize * 256
+                               ? 0
+                               : MAX(y1 - CLIP_BOTTOM, 0));
 }
 
 // The ending keeps the 256x240 stage buffer, but its picture is 207 rows.
@@ -773,7 +805,8 @@ static bool Wide_IsEndingFrame(int w, int h) {
 }
 
 void Wide_PutDispEnv(DISPENV* env) {
-    if (!cfg_scale || !Wide_IsEndingFrame(env->disp.w, env->disp.h)) {
+    if (!cfg_scale || g_Aspect == ASPECT_4_3 ||
+        !Wide_IsEndingFrame(env->disp.w, env->disp.h)) {
         PutDispEnv(env);
         return;
     }
@@ -792,6 +825,25 @@ void Wide_OnFrame(void) {
     bool ending;
     RECT* clip = &g_GpuBuffers[0].draw.clip;
 
+    if (cfg_scale && g_Aspect == ASPECT_4_3) {
+        // 4:3: the PS1 picture, no wide view, scaled to the window height
+        // (the psyz default output, as scale 0). Once per switch: the next
+        // aspect change (Wide_SetAspect) clears last_disp.
+        if (last_disp.w < 0) {
+            return;
+        }
+        last_disp = (PsyzSize){-1, -1};
+        g_WideX = 0;
+        canvas_zoom = 0;
+        Psyz_VideoSetKeepRows(0, 0);
+        Psyz_VideoSetAspectMode(PSYZ_ASPECT_DISPLAY);
+        // 256 columns to a non-integer width: sharp bilinear, as the prologue
+        Psyz_VideoSetLinearPresent(1);
+        Psyz_VideoSetScale(0);
+        Psyz_VideoSetResolution((PsyzSize){0, 0});
+        fprintf(stderr, "[video] aspect 4:3: the PS1 view\n");
+        return;
+    }
     if (!cfg_scale) {
         return;
     }
