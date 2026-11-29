@@ -324,8 +324,11 @@ Without a file the game plays the disc music (XA), as on the PS1.
 The game's volume, fade, pause and loop commands work on both.
 
 `music/loops.txt` is optional. Each line is `id start loop_start loop_end level`:
-frames at 44100 Hz, and a gain in 1/256 (256 = no change). A loop end of 0 plays the track once.
-Without a line, a looping track repeats the whole file.
+frames at 44100 Hz, and a gain in 1/256 (256 = no change).
+A looping track uses the PS1 loop of the game's track table (`g_XaMusicConfigs`): the intro once, then the loop part.
+A `loops.txt` loop is used when it is as long as that loop part.
+Else the loop starts at `start` + intro. A file too short for that loop is not used: the disc music plays that track.
+Jingles and other tracks that play once stay one-shot.
 `tools/music/ost_map.py copy <ost folder> <game>/music` names the tracks of the soundtrack album
 and writes `loops.txt` for them. No audio is in this repository.
 

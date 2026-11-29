@@ -7,7 +7,8 @@
 // A worker thread decodes the whole file to s16 stereo while it plays; psyz
 // plays it through the CD input (volume, fades, mute and pause as on XA).
 // Looping tracks jump from the loop end to the loop start with a 40 ms
-// crossfade; a track without loop points loops the whole file. The game's
+// crossfade. The loop is the PS1 loop of g_XaMusicConfigs (TableLoop): a
+// file that does not hold it is not played, the XA plays. The game's
 // timers (D_8013AE90, D_8013AEF4) still run: their loop reads keep the file
 // at its position. The pause stack of CdSoundCommand12 keeps the position.
 // The Saturn boss track SATURN_BOSS_MUSIC plays data/ST/STAGE15/music/535.wav
@@ -31,6 +32,7 @@
 #include "dr_flac.h"
 
 extern int g_MusicFiles; // wide.c, sotn.ini music_files
+extern XaMusicConfig g_XaMusicConfigs[];
 
 #ifdef USE_SATURN_MARIA
 static bool s_MariaDucking;
@@ -202,6 +204,51 @@ static bool OpenSaturn(Track* t) {
     return t->pcm != NULL;
 }
 
+// The PS1 loop (func_80133FCC, CdSoundCommand6): a mode 1 track plays its
+// intro (config id, unk228 vsyncs), then its loop part (config id + 1) over
+// and over from the loop sector. A loops.txt loop must be as long as that
+// loop part, and a loop back to the start point is right only when the intro
+// is as long as the loop part (the intro is the loop part: 319, 325, 332).
+// Else the loop is start + intro to start + intro + loop part of the file;
+// false when the file is shorter (the soundtrack edit lacks the loop part).
+// closes a file that Open does not play
+static Track* Drop(Track* t) {
+    free(t->pcm);
+    if (t->flac) {
+        drflac_close(t->flac);
+    } else {
+        drmp3_uninit(&t->mp3);
+    }
+    memset(t, 0, sizeof(*t));
+    return NULL;
+}
+
+#define VSYNC_FRAMES (RATE / 60)
+#define LOOP_SLACK RATE // 1 s; the measured loops are within 0.02 s but 307
+static bool TableLoop(Track* t) {
+    const XaMusicConfig* c = &g_XaMusicConfigs[t->id - 0x300];
+    long intro = (long)c[0].unk228 * VSYNC_FRAMES;
+    long loop = (long)c[1].unk228 * VSYNC_FRAMES;
+
+    if (c[0].unk230 != 1) {
+        return true; // one-shot (2): no loop
+    }
+    if (t->loop_b && labs((long)(t->loop_b - t->loop_a) - loop) <= LOOP_SLACK &&
+        (t->loop_a > t->start || labs(intro - loop) <= LOOP_SLACK)) {
+        return true;
+    }
+    if (!missing_logged[t->id - 0x300]) {
+        fprintf(stderr,
+                "[music] %03X: loops.txt %.2f-%.2f s is not the PS1 loop "
+                "(intro %.2f s, loop %.2f s)\n",
+                t->id, (double)t->loop_a / RATE, (double)t->loop_b / RATE,
+                (double)intro / RATE, (double)loop / RATE);
+    }
+    t->loop_a = t->start + intro;
+    t->loop_b = t->loop_a + loop;
+    return t->loop_b <= t->frames;
+}
+
 static Track* Open(s32 id) {
     char path[32];
     unsigned rate = 0;
@@ -244,13 +291,7 @@ static Track* Open(s32 id) {
         fprintf(stderr, "[music] %03X: %s: %u Hz, %d channels, %u frames: "
                         "not 44100 Hz mono or stereo, the XA plays\n",
                 id, path, rate, t->channels, (unsigned)n);
-        if (t->flac) {
-            drflac_close(t->flac);
-        } else {
-            drmp3_uninit(&t->mp3);
-        }
-        memset(t, 0, sizeof(*t));
-        return NULL;
+        return Drop(t);
     }
     t->frames = (size_t)n;
     t->level = 256;
@@ -261,6 +302,16 @@ static Track* Open(s32 id) {
     if (t->loop_b > t->frames || t->loop_a >= t->loop_b) {
         t->loop_a = t->loop_b = 0;
     }
+    if (!TableLoop(t)) {
+        if (!missing_logged[id - 0x300]) {
+            fprintf(stderr,
+                    "[music] %03X: %s is %.2f s, the PS1 loop ends at %.2f s: "
+                    "the XA plays\n",
+                    id, path, (double)t->frames / RATE,
+                    (double)t->loop_b / RATE);
+        }
+        return Drop(t);
+    }
     if (t->loop_b) {
         t->frames = t->loop_b; // psyz never reads past the loop end
     }
@@ -269,15 +320,7 @@ static Track* Open(s32 id) {
     if (!t->thread) {
         fprintf(stderr, "[music] %03X: no memory or thread, the XA plays\n",
                 id);
-        free(t->pcm);
-        t->pcm = NULL;
-        if (t->flac) {
-            drflac_close(t->flac);
-        } else {
-            drmp3_uninit(&t->mp3);
-        }
-        memset(t, 0, sizeof(*t));
-        return NULL;
+        return Drop(t);
     }
     fprintf(stderr,
             "[music] %03X: file %s, %.1f s, %s, level %d/256, opened in "
@@ -399,6 +442,29 @@ s32 Music_Loop(void) {
     }
     Psyz_CdKeepMusic();
     return 1;
+}
+
+// each frame (func_801361F8): one log line when the playing file jumps back
+void Music_LogLoop(void) {
+    static const Track* last;
+    static long last_pos;
+    const Track* t = NULL;
+    long pos = -1;
+    int i;
+    for (i = 0; i < N_TRACKS && pos < 0; i++) {
+        t = &tracks[i];
+        pos = t->id ? Psyz_CdMusicPos(t->pcm) : -1;
+    }
+    if (pos >= 0 && t == last && pos < last_pos) {
+        fprintf(stderr,
+                "[music] %03X loop: %.3f s -> %.3f s (loop %.3f-%.3f s, "
+                "start %.3f s)\n",
+                t->id, (double)last_pos / RATE, (double)pos / RATE,
+                (double)t->a / RATE, (double)t->b / RATE,
+                (double)t->start / RATE);
+    }
+    last = pos >= 0 ? t : NULL;
+    last_pos = pos;
 }
 
 // CdSoundCommand12, after CdlPause: slot = the game's pause stack entry

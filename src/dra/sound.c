@@ -688,17 +688,33 @@ void CdSoundCommand6(void) {
                  g_XaMusicConfigs[g_QueuedXaBgmId + 1].cd_addr;
         cd_pos += CD_PREGAP_BLOCKS + g_CurCdPos;
 #ifdef PLATFORM_PSYZ
-        fprintf(stderr, "[xa] loop %03X seek to sector %d\n",
-                D_8013845C + 0x300, (s32)cd_pos - CD_PREGAP_BLOCKS);
+        fprintf(stderr,
+                "[xa] loop %03X seek to sector %d (start %d), vsync %d, "
+                "audio frame %u\n",
+                D_8013845C + 0x300, (s32)cd_pos - CD_PREGAP_BLOCKS,
+                (s32)(g_XaMusicConfigs[D_8013845C].cd_addr +
+                      g_XaMusicConfigs[D_8013845C].filter_channel_id +
+                      g_CurCdPos),
+                VSync(-1), Psyz_SpuTicks());
 #endif
         MakeCdLoc(cd_pos, &D_8013B640);
         g_CdSoundCommandStep++;
         /* fallthrough */
     case 1:
+#ifdef PLATFORM_PSYZ
+        // psyz seeks at once: the loop read starts in this frame, not one
+        // frame of silence after the end of the loop part
+        if (DoCdCommand(CdlSetloc, &D_8013B640, NULL) != 0) {
+            break;
+        }
+        g_CdSoundCommandStep++;
+        /* fallthrough */
+#else
         if (DoCdCommand(CdlSetloc, &D_8013B640, NULL) == 0) {
             g_CdSoundCommandStep++;
         }
         break;
+#endif
 
     case 2:
 #ifdef PLATFORM_PSYZ
@@ -1094,6 +1110,15 @@ void func_80133FCC(void) {
     }
 
     D_8013B65C = VSync(-1) - D_8013AEF4;
+#ifdef PLATFORM_PSYZ
+    if (D_80139014 != 2) {
+        // the music times of g_XaMusicConfigs are the length of the XA data
+        // at 60 vsyncs a second; psyz's VSync(-1) counts 59.94 (VSYNC_NTSC).
+        // Unscaled, the loop part ends 0.1% before the loop read: 40-500 ms
+        // of silence, then the track goes on from the loop sector.
+        D_8013B65C = D_8013B65C * 1000 / 999;
+    }
+#endif
 
     if (D_8013AE90 >= D_8013B65C) {
         return;
@@ -2118,6 +2143,9 @@ void func_801361F8(void) {
 
 #ifdef USE_SATURN_MARIA
         Music_UpdateMariaVolume();
+#endif
+#ifdef PLATFORM_PSYZ
+        Music_LogLoop();
 #endif
 
         if (g_MuteCd) {
