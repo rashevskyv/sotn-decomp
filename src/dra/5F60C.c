@@ -1549,8 +1549,10 @@ static const u32 g_HudGleam[HUD_FLASK_H] = {
 };
 // The liquid moves (owner, 2026-11-29). Depth unit: 1 px = 512. The surface
 // carries three waves, larger while the liquid sloshes (the tilt follows the
-// console on a spring, Hud_Arc). Bubbles rise from the bottom and pop into
-// drops at the surface; a slosh throws drops from the high side.
+// console on a spring, Hud_Arc). A slosh runs up the wall, leaves a wet film
+// on the rim that drains and drips, and throws drops from the high side.
+// Bubbles rise from the bottom and pop into drops at the surface; a fast
+// drop that falls back may bounce once.
 #define HUD_WAVE_AMP 420 // about 0.8 px
 #define HUD_WAVE_K 100   // phase per half pixel (4096 a turn): ~1 wave a disc
 #define HUD_WAVE_SPEED 60 // phase a frame: a wave in ~1.1 s
@@ -1563,7 +1565,9 @@ static const u32 g_HudGleam[HUD_FLASK_H] = {
 #define HUD_SLOSH 300 // the waves grow by |tilt speed| x this / 4096, to 2x
 #define HUD_BUBBLES 3
 #define HUD_BUBBLE_SPEED 4 // the slowest rise in 1/16 px a frame (to +5)
-#define HUD_DROPS 5
+#define HUD_DROPS 8
+#define HUD_CLIMB 7 // the run up the wall: |tilt speed| x this ~ depth at the rim
+#define HUD_WET 24  // frames the rim stays wet after the liquid left it
 #define HUD_DROP_G 3 // drop gravity: 1/16 px a frame, each frame
 #define HUD_IN_DISC(x, y)                                                      \
     ((x) >= 0 && (x) < HUD_FLASK_W && (y) >= 0 && (y) < HUD_FLASK_H &&         \
@@ -1582,11 +1586,12 @@ static void Hud_Paint(u16* img, s32 n, s32 tilt, s32 vel, s32 t, s32 sweep) {
     static u8 edge[HUD_FLASK_H][HUD_FLASK_W]; // 1..3 px from the rim, 0 deeper
     static s16 bub[HUD_BUBBLES][3];           // x, y in 1/16 px, speed
     static s16 drop[HUD_DROPS][4]; // x, y in 1/16 px, their speeds; x < 0 none
+    static u8 wet[HUD_FLASK_H][HUD_FLASK_W]; // frames a rim pixel stays wet
     static u32 seed = 1;
     u8 c[HUD_FLASK_H][HUD_FLASK_W];
     u32 fill[HUD_FLASK_H];
     s32 w[HUD_FLASK_W], top[HUD_FLASK_W];
-    s32 x, y, k, s, r, lo, hi, mid, thr;
+    s32 x, y, k, s, r, lo, hi, mid, thr, ox, oy;
 #define HUD_RAND() (seed = seed * 1103515245 + 12345, (s32)(seed >> 16 & 0x7FFF))
 
     if (!edge[13][12]) {
@@ -1618,6 +1623,9 @@ static void Hud_Paint(u16* img, s32 n, s32 tilt, s32 vel, s32 t, s32 sweep) {
                                 HUD_WAVE3_AMP) >>
                            12) * s >>
                               12;
+        if (n < 280) {
+            w[x] -= vel * HUD_CLIMB * k * k * k / 324; // up the wall
+        }
     }
     // the cut: the deepest n pixels are liquid (all pixels tied at the cut)
     lo = -16384;
@@ -1648,6 +1656,27 @@ static void Hud_Paint(u16* img, s32 n, s32 tilt, s32 vel, s32 t, s32 sweep) {
     for (x = 0; x < HUD_FLASK_W; x++) {
         for (top[x] = 0; top[x] < HUD_FLASK_H && !HUD_FULL(x, top[x]);
              top[x]++) {
+        }
+    }
+    // the rim stays wet a while after the liquid; a dry spot may drip
+    for (y = 0; y < HUD_FLASK_H; y++) {
+        for (x = 0; x < HUD_FLASK_W; x++) {
+            if (edge[y][x] != 1) {
+                continue;
+            }
+            if (HUD_FULL(x, y)) {
+                wet[y][x] = HUD_WET;
+            } else if (wet[y][x] && !--wet[y][x] && HUD_RAND() % 3 == 0) {
+                for (r = 0; r < HUD_DROPS; r++) {
+                    if (drop[r][0] < 0) {
+                        drop[r][0] = x << 4 | 8;
+                        drop[r][1] = y << 4 | 8;
+                        drop[r][2] = x < 12 ? 2 : -2;
+                        drop[r][3] = 2;
+                        break;
+                    }
+                }
+            }
         }
     }
     for (y = 0; y < HUD_FLASK_H; y++) {
@@ -1685,7 +1714,12 @@ static void Hud_Paint(u16* img, s32 n, s32 tilt, s32 vel, s32 t, s32 sweep) {
                 }
                 k = g_HudGleam[y] >> x & 1 ? 3 : s ? 9 - s : k;
             } else {
-                k = g_HudGleam[y] >> x & 1 ? 2 : s == 2 ? 4 : s ? 12 : 1;
+                k = g_HudGleam[y] >> x & 1 ? 2
+                    : s == 2                 ? 4
+                    : s                      ? 12
+                    : wet[y][x] > 6          ? 6 // the film on the rim
+                    : wet[y][x]              ? 11
+                                             : 1;
             }
             c[y][x] = k;
         }
@@ -1726,13 +1760,13 @@ static void Hud_Paint(u16* img, s32 n, s32 tilt, s32 vel, s32 t, s32 sweep) {
                 x = y;
             }
         }
-        for (r = 0; top[x] < HUD_FLASK_H && r < HUD_DROPS; r++) {
-            if (drop[r][0] < 0) {
+        for (r = 0, k = 2; k && top[x] < HUD_FLASK_H && r < HUD_DROPS; r++) {
+            if (drop[r][0] < 0) { // off the wall, back to the middle
                 drop[r][0] = x << 4 | 8;
                 drop[r][1] = (top[x] - 1) << 4 | 8;
-                drop[r][2] = (vel > 0 ? -1 : 1) * (4 + HUD_RAND() % 8);
-                drop[r][3] = -(12 + HUD_RAND() % 10);
-                break;
+                drop[r][2] = (x < 12 ? 1 : -1) * (4 + HUD_RAND() % 9);
+                drop[r][3] = -(14 + HUD_RAND() % 12);
+                k--;
             }
         }
     }
@@ -1740,14 +1774,28 @@ static void Hud_Paint(u16* img, s32 n, s32 tilt, s32 vel, s32 t, s32 sweep) {
         if (drop[r][0] < 0) {
             continue;
         }
+        ox = drop[r][0] >> 4;
+        oy = drop[r][1] >> 4;
         drop[r][3] += HUD_DROP_G;
         drop[r][0] += drop[r][2];
         drop[r][1] += drop[r][3];
         x = drop[r][0] >> 4;
         y = drop[r][1] >> 4;
-        if (drop[r][0] < 0 || drop[r][1] < 0 || !HUD_IN_DISC(x, y) ||
-            (HUD_FULL(x, y) && drop[r][3] > 0)) {
-            drop[r][0] = -1; // back in the liquid, or on the glass
+        if (drop[r][0] < 0 || drop[r][1] < 0 || !HUD_IN_DISC(x, y)) {
+            if (HUD_IN_DISC(ox, oy) && !HUD_FULL(ox, oy) &&
+                wet[oy][ox] < HUD_WET / 2) {
+                wet[oy][ox] = HUD_WET / 2; // on the glass: it runs down
+            }
+            drop[r][0] = -1;
+            continue;
+        }
+        if (HUD_FULL(x, y) && drop[r][3] > 0) {
+            if (drop[r][3] > 10 && HUD_RAND() % 2 && top[x] > 0) {
+                drop[r][3] = -drop[r][3] / 3; // it bounces once
+                drop[r][1] = (top[x] - 1) << 4 | 8;
+                continue;
+            }
+            drop[r][0] = -1; // back in the liquid
             continue;
         }
         if (!HUD_FULL(x, y)) {
