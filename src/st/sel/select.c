@@ -1,9 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "sel.h"
 #ifdef PLATFORM_PSYZ
+void func_801B2700(s32 tpage, s32 otIdx);
 void DrawHint8x8(u8* str, s32 x, s32 y, s32 tge);
+void DrawSelectSerif(const u8* str, s32 count, s32 x, s32 y, s32 brightness);
+
+static void DrawLocalizedHint(u8* str, s32 x, s32 y, s32 tge) {
+    if (g_Lang) {
+        DrawHint8x8(str, x, y, tge);
+    } else {
+        DrawString8x8(str, x, y, tge);
+    }
+}
+// Leave a gap between the two rows of 8x11 digits in a save summary.
+#define SAVE_STAT_Y(y, dy) ((y) + (g_Lang ? (dy) : 0))
 #else
 #define DrawHint8x8 DrawString8x8
+#define DrawLocalizedHint DrawString8x8
+#define SAVE_STAT_Y(y, dy) (y)
 #endif
 
 extern u8* ending_sprites[];
@@ -196,12 +210,27 @@ static void func_801AC084(s32 arg0, s32 ypos) {
 }
 
 // Creates the buttons, displays, etc on main menu
+#ifdef PLATFORM_PSYZ
+static bool InitMainMenuUI(void) {
+#else
 void InitMainMenuUI(void) {
+#endif
     Primitive* prim;
     s32 i;
 
+#ifdef PLATFORM_PSYZ
+    for (i = 0; i < NUM_GFX; i++) {
+        D_801BAF18[i][0] = -1;
+    }
+
+#endif
     // Decoration at the top left for "Select Your Destiny"
     D_801BAF18[GFX_UNK_0][0] = g_api.AllocPrimitives(PRIM_GT4, 1);
+#ifdef PLATFORM_PSYZ
+    if (D_801BAF18[GFX_UNK_0][0] < 0) {
+        goto alloc_failed;
+    }
+#endif
     prim = &g_PrimBuf[D_801BAF18[GFX_UNK_0][0]];
     SetTexturedPrimRect(prim, 0xD8, 0x10, 0x90, 0x48, 0, 0);
     func_801B1D88(prim);
@@ -212,6 +241,11 @@ void InitMainMenuUI(void) {
 
     for (i = 0; i < NUM_MENU_OPTIONS; i++) {
         D_801BAF18[i + 1][0] = g_api.AllocPrimitives(PRIM_GT4, 1);
+#ifdef PLATFORM_PSYZ
+        if (D_801BAF18[i + 1][0] < 0) {
+            goto alloc_failed;
+        }
+#endif
         prim = &g_PrimBuf[D_801BAF18[i + 1][0]];
         SetTexturedPrimRect(prim, i * 0x40 - 0x20, i * 0x28, 0x7F, 0x1F,
                             g_MenuHeadGfxU[i], g_MenuHeadGfxV[i]);
@@ -228,6 +262,11 @@ void InitMainMenuUI(void) {
 
 #if REGION == REGION_JP
     D_801BAF18[GFX_UNK_6][0] = g_api.AllocPrimitives(PRIM_GT4, 1);
+#ifdef PLATFORM_PSYZ
+    if (D_801BAF18[GFX_UNK_6][0] < 0) {
+        goto alloc_failed;
+    }
+#endif
     prim = &g_PrimBuf[D_801BAF18[GFX_UNK_6][0]];
     SetTexturedPrimRect(prim, 0x20, 0xB0, 0x10, 0x30, 0xA0, 0x50);
     func_801B1D88(prim);
@@ -237,6 +276,11 @@ void InitMainMenuUI(void) {
     prim->drawMode = DRAW_DEFAULT;
 #else
     D_801BAF18[GFX_UNK_6][0] = g_api.AllocPrimitives(PRIM_GT4, 4);
+#ifdef PLATFORM_PSYZ
+    if (D_801BAF18[GFX_UNK_6][0] < 0) {
+        goto alloc_failed;
+    }
+#endif
     prim = &g_PrimBuf[D_801BAF18[GFX_UNK_6][0]];
     SetTexturedPrimRect(prim, 0x20, 0xB0, 0x10, 0x10, 0xA0, 0x50);
     func_801B1D88(prim);
@@ -271,6 +315,11 @@ void InitMainMenuUI(void) {
 #endif
 
     D_801BAF18[GFX_UNK_7][0] = g_api.AllocPrimitives(PRIM_GT4, 1);
+#ifdef PLATFORM_PSYZ
+    if (D_801BAF18[GFX_UNK_7][0] < 0) {
+        goto alloc_failed;
+    }
+#endif
     prim = &g_PrimBuf[D_801BAF18[GFX_UNK_7][0]];
     SetTexturedPrimRect(prim, 0x70, 0x30, 0xA0, 0x30, 0, 0x50);
     func_801B1D88(prim);
@@ -280,6 +329,11 @@ void InitMainMenuUI(void) {
     prim->drawMode = DRAW_HIDE;
 
     D_801BAF18[GFX_UNK_8][0] = g_api.AllocPrimitives(PRIM_GT4, 1);
+#ifdef PLATFORM_PSYZ
+    if (D_801BAF18[GFX_UNK_8][0] < 0) {
+        goto alloc_failed;
+    }
+#endif
     prim = &g_PrimBuf[D_801BAF18[GFX_UNK_8][0]];
     SetTexturedPrimRect(prim, 0x80, 0x48, 0xF, 0xF, 0xF0, 0xF0);
     func_801B1D88(prim);
@@ -289,6 +343,11 @@ void InitMainMenuUI(void) {
     prim->drawMode = DRAW_HIDE;
 
     D_801BAF18[GFX_UNK_9][0] = g_api.AllocPrimitives(PRIM_SPRT, 3);
+#ifdef PLATFORM_PSYZ
+    if (D_801BAF18[GFX_UNK_9][0] < 0) {
+        goto alloc_failed;
+    }
+#endif
     prim = &g_PrimBuf[D_801BAF18[GFX_UNK_9][0]];
     for (i = 0; i < 3; i++, prim = prim->next) {
         prim->x0 = (i * 0x80) + 0x30;
@@ -309,6 +368,11 @@ void InitMainMenuUI(void) {
     }
 
     D_801BAF18[GFX_UNK_10][0] = g_api.AllocPrimitives(PRIM_GT4, 1);
+#ifdef PLATFORM_PSYZ
+    if (D_801BAF18[GFX_UNK_10][0] < 0) {
+        goto alloc_failed;
+    }
+#endif
     prim = &g_PrimBuf[D_801BAF18[GFX_UNK_10][0]];
     SetTexturedPrimRect(prim, 0x40, 0x68, 0x20, 0x20, 0, 0x48);
     func_801B1D88(prim);
@@ -318,6 +382,11 @@ void InitMainMenuUI(void) {
     prim->drawMode = DRAW_HIDE;
 
     D_801BAF18[GFX_WND_SAVE_SUMMARY][0] = g_api.AllocPrimitives(PRIM_GT4, 1);
+#ifdef PLATFORM_PSYZ
+    if (D_801BAF18[GFX_WND_SAVE_SUMMARY][0] < 0) {
+        goto alloc_failed;
+    }
+#endif
     prim = &g_PrimBuf[D_801BAF18[GFX_WND_SAVE_SUMMARY][0]];
     SetTexturedPrimRect(prim, 0x68, 0x58, 0xB0, 0x50, 0, 0);
     func_801B1D88(prim);
@@ -327,9 +396,19 @@ void InitMainMenuUI(void) {
     prim->drawMode = DRAW_HIDE;
 
     D_801BAF18[GFX_UNK_12][0] = g_api.AllocPrimitives(PRIM_SPRT, 8);
+#ifdef PLATFORM_PSYZ
+    if (D_801BAF18[GFX_UNK_12][0] < 0) {
+        goto alloc_failed;
+    }
+#endif
     func_801AC084(0xC, 0);
 
     D_801BAF18[GFX_WND_CARD_1][0] = g_api.AllocPrimitives(PRIM_SPRT, 1);
+#ifdef PLATFORM_PSYZ
+    if (D_801BAF18[GFX_WND_CARD_1][0] < 0) {
+        goto alloc_failed;
+    }
+#endif
     prim = &g_PrimBuf[D_801BAF18[GFX_WND_CARD_1][0]];
     prim->x0 = 0x18;
     prim->y0 = 0x38;
@@ -344,6 +423,11 @@ void InitMainMenuUI(void) {
     prim->drawMode = DRAW_HIDE;
 
     D_801BAF18[GFX_WND_CARD_2][0] = g_api.AllocPrimitives(PRIM_SPRT, 1);
+#ifdef PLATFORM_PSYZ
+    if (D_801BAF18[GFX_WND_CARD_2][0] < 0) {
+        goto alloc_failed;
+    }
+#endif
     prim = &g_PrimBuf[D_801BAF18[GFX_WND_CARD_2][0]];
     prim->x0 = 0x118;
     prim->y0 = 0x38;
@@ -358,6 +442,11 @@ void InitMainMenuUI(void) {
     prim->drawMode = DRAW_HIDE;
 
     D_801BAF18[GFX_UNK_15][0] = g_api.AllocPrimitives(PRIM_SPRT, 1);
+#ifdef PLATFORM_PSYZ
+    if (D_801BAF18[GFX_UNK_15][0] < 0) {
+        goto alloc_failed;
+    }
+#endif
     prim = &g_PrimBuf[D_801BAF18[GFX_UNK_15][0]];
 #if REGION == REGION_JP
     prim->x0 = 0x98;
@@ -376,6 +465,11 @@ void InitMainMenuUI(void) {
     prim->drawMode = DRAW_HIDE;
 
     D_801BAF18[GFX_UNK_16][0] = g_api.AllocPrimitives(PRIM_SPRT, 1);
+#ifdef PLATFORM_PSYZ
+    if (D_801BAF18[GFX_UNK_16][0] < 0) {
+        goto alloc_failed;
+    }
+#endif
     prim = &g_PrimBuf[D_801BAF18[GFX_UNK_16][0]];
     prim->x0 = 0xA0;
     prim->y0 = 0x60;
@@ -390,6 +484,11 @@ void InitMainMenuUI(void) {
     prim->drawMode = DRAW_HIDE;
 
     D_801BAF18[GFX_UNK_17][0] = g_api.AllocPrimitives(PRIM_SPRT, 1);
+#ifdef PLATFORM_PSYZ
+    if (D_801BAF18[GFX_UNK_17][0] < 0) {
+        goto alloc_failed;
+    }
+#endif
     prim = &g_PrimBuf[D_801BAF18[GFX_UNK_17][0]];
     prim->x0 = 0x60;
     prim->y0 = 0xC0;
@@ -408,6 +507,11 @@ void InitMainMenuUI(void) {
     prim->drawMode = DRAW_DEFAULT;
 
     D_801BAF18[GFX_UNK_18][0] = g_api.AllocPrimitives(PRIM_GT4, 2);
+#ifdef PLATFORM_PSYZ
+    if (D_801BAF18[GFX_UNK_18][0] < 0) {
+        goto alloc_failed;
+    }
+#endif
     prim = &g_PrimBuf[D_801BAF18[GFX_UNK_18][0]];
     SetTexturedPrimRect(prim, 0x68, 0x30, 0xB0, 0x50, 0, 0);
     func_801B1D88(prim);
@@ -424,9 +528,19 @@ void InitMainMenuUI(void) {
     prim->drawMode = DRAW_HIDE;
 
     D_801BAF18[GFX_UNK_19][0] = g_api.AllocPrimitives(PRIM_SPRT, 8);
+#ifdef PLATFORM_PSYZ
+    if (D_801BAF18[GFX_UNK_19][0] < 0) {
+        goto alloc_failed;
+    }
+#endif
     func_801AC084(0x13, -0x28);
 
     D_801BAF18[GFX_UNK_20][0] = g_api.AllocPrimitives(PRIM_SPRT, 1);
+#ifdef PLATFORM_PSYZ
+    if (D_801BAF18[GFX_UNK_20][0] < 0) {
+        goto alloc_failed;
+    }
+#endif
     prim = &g_PrimBuf[D_801BAF18[GFX_UNK_20][0]];
     prim->x0 = 0xA0;
     prim->y0 = 0x38;
@@ -439,6 +553,18 @@ void InitMainMenuUI(void) {
     prim->clut = PAL_UNK_1A1;
     prim->priority = 0x20;
     prim->drawMode = DRAW_HIDE;
+#ifdef PLATFORM_PSYZ
+    return true;
+
+alloc_failed:
+    for (i = 0; i < NUM_GFX; i++) {
+        if (D_801BAF18[i][0] >= 0) {
+            g_api.FreePrimitives(D_801BAF18[i][0]);
+            D_801BAF18[i][0] = -1;
+        }
+    }
+    return false;
+#endif
 }
 
 static void func_801ACBE4(s32 gfxId, u16 drawMode) {
@@ -459,12 +585,21 @@ void MenuHideAllGfx(void) {
     }
 }
 
+#ifdef PLATFORM_PSYZ
+static bool InitMainMenuBackgroundAndFadeMask(void) {
+#else
 void InitMainMenuBackgroundAndFadeMask(void) {
+#endif
     Primitive* prim;
     s32 i;
 
     // Seems to be the background on the main menu (dark blue/grey door thing?)
     D_801BAFC0 = g_api.AllocPrimitives(PRIM_GT4, 3);
+#ifdef PLATFORM_PSYZ
+    if (D_801BAFC0 < 0) {
+        return false;
+    }
+#endif
     prim = &g_PrimBuf[D_801BAFC0];
     for (i = 0; i < 3; i++, prim = prim->next) {
         SetTexturedPrimRect(prim, i * 0x80, 0, 0x80, 0xF0, 0, 0);
@@ -478,6 +613,12 @@ void InitMainMenuBackgroundAndFadeMask(void) {
     // away. This part creates the initial mask, then MainMenuFadeIn deals
     // with fading it out.
     MainMenuMaskPrimIndex = g_api.AllocPrimitives(PRIM_TILE, 2);
+#ifdef PLATFORM_PSYZ
+    if (MainMenuMaskPrimIndex < 0) {
+        g_api.FreePrimitives(D_801BAFC0);
+        return false;
+    }
+#endif
     prim = &g_PrimBuf[MainMenuMaskPrimIndex];
     for (i = 0; prim != NULL; i++, prim = prim->next) {
         prim->x0 = (i & 1) * 0xC0;
@@ -489,6 +630,7 @@ void InitMainMenuBackgroundAndFadeMask(void) {
     }
 #ifdef PLATFORM_PSYZ
     sel_wings = g_api.AllocPrimitives(PRIM_GT4, 2);
+    return true;
 #endif
 }
 
@@ -506,7 +648,7 @@ int Wide_Canvas(int* x0, int* y0, int* x1, int* y1);
 
 static void SelBackdropWings(void) {
     static const s16 col[] = {576, 767};
-    Primitive* bg = &g_PrimBuf[D_801BAFC0];
+    Primitive* bg;
     Primitive* prim;
     s32 i, x0, u, tw, th, w, cx0, cy0, cx1, cy1, H;
     s32 hd;
@@ -522,6 +664,7 @@ static void SelBackdropWings(void) {
     // its 240 rows fill the canvas rows, centred; a canvas wider than the
     // 384 frame shows the wings at the sides, a narrower one (4:3) crops the
     // sides. The stock art is not scaled.
+    bg = &g_PrimBuf[D_801BAFC0];
     hd = Psyz_HdTexSize(col[0], 0, 1, 0xF0, 16, &tw, &th);
     if (!hd || !Wide_Canvas(&cx0, &cy0, &cx1, &cy1) || cy1 - cy0 < 240) {
         cx0 = 0, cy0 = 0, cx1 = DISP_MENU_W, cy1 = 0xF0;
@@ -749,16 +892,38 @@ void PrintFileSelectPlaceName(s32 port, s32 slot, s32 y) {
 
     s32 stage = g_SaveSummary[port].stage[slot];
 #ifdef PLATFORM_PSYZ
+    const u8* zone = (const u8*)Lang_Zone(stage);
+    s32 row;
+    // The summary has 14 cells per line and room for three serif lines.
+    for (row = 0; zone && *zone != 0xFF && row < 3; row++) {
+        s32 len, space = 0;
+        for (len = 0; len < 14 && zone[len] != 0xFF; len++) {
+            if (zone[len] == CH(' ')) {
+                space = len;
+            }
+        }
+        if (zone[len] != 0xFF && zone[len] != CH(' ') && space > 0) {
+            len = space;
+        }
+        DrawSelectSerif(zone, len, 0xA0, y + row * 10, 0xDC);
+        zone += len;
+        while (*zone == CH(' ')) {
+            zone++;
+        }
+    }
+    if (zone) {
+        return;
+    }
     // a save of a fuller install: the inverted Saturn stages are past the table
     if (stage < 0 || stage >= LEN(stage_names)) {
         stage = LEN(stage_names) - 1;
     }
 #endif
     // SEL_AREA (table 12) rows: 2 * stage + line
-    DrawString8x8(
+    DrawLocalizedHint(
         (u8*)LANG_ROW(12, stage * 2, (const char*)stage_names[stage].line1),
         0xA0, y, 1);
-    DrawString8x8(
+    DrawLocalizedHint(
         (u8*)LANG_ROW(12, stage * 2 + 1, (const char*)stage_names[stage].line2),
         0xA0, y + 8, 1);
 #endif
@@ -1054,10 +1219,10 @@ void func_801AD78C(void) {
     DrawString12x16(STR_CANCEL, 0x130, 0x40, 1);
     DrawString12x16(STR_DECIDE, 0x130, 0x50, 1);
 #else
-    DrawString8x8(STR_SELECT, 0x134, 0x24, 1);
-    DrawString8x8(STR_INPUT, 0x134, 0x34, 1);
-    DrawString8x8((u8*)LANG_NAME_DELETE(STR_CANCEL), 0x134, 0x44, 1);
-    DrawString8x8(STR_DECIDE, 0x134, 0x54, 1);
+    DrawLocalizedHint(STR_SELECT, 0x134, 0x24, 1);
+    DrawLocalizedHint(STR_INPUT, 0x134, 0x34, 1);
+    DrawLocalizedHint((u8*)LANG_NAME_DELETE(STR_CANCEL), 0x134, 0x44, 1);
+    DrawLocalizedHint(STR_DECIDE, 0x134, 0x54, 1);
 #endif
     DrawString16x16("a b c d e f g h", 0x48, 0x70, 1);
     DrawString16x16("i j k l m n o p", 0x48, 0x88, 1);
@@ -1212,24 +1377,24 @@ void func_801ADF94(s32 flags, s32 yOffset) {
 #if VERSION >= VER_USPROTO
                 PrintFileSelectPlaceName(port, slot, y + 0x70);
 #endif
-                DrawNumber8x8(
-                    g_SaveSummary[port].level[slot], 0x94, y + 0x90, 1);
-                DrawNumber8x8(
-                    g_SaveSummary[port].playHours[slot], 0xC8, y + 0x90, 1);
-                DrawTwoDigitsNumber8x8(
-                    g_SaveSummary[port].playMinutes[slot], 0xE0, y + 0x90, 1);
-                DrawTwoDigitsNumber8x8(
-                    g_SaveSummary[port].playSeconds[slot], 0xF8, y + 0x90, 1);
-                DrawNumber8x8(
-                    g_SaveSummary[port].gold[slot], 0xB4, y + 0x98, 1);
+                DrawNumber8x8(g_SaveSummary[port].level[slot], 0x94,
+                              SAVE_STAT_Y(y + 0x90, -1), 1);
+                DrawNumber8x8(g_SaveSummary[port].playHours[slot], 0xC8,
+                              SAVE_STAT_Y(y + 0x90, -1), 1);
+                DrawTwoDigitsNumber8x8(g_SaveSummary[port].playMinutes[slot],
+                                       0xE0, SAVE_STAT_Y(y + 0x90, -1), 1);
+                DrawTwoDigitsNumber8x8(g_SaveSummary[port].playSeconds[slot],
+                                       0xF8, SAVE_STAT_Y(y + 0x90, -1), 1);
+                DrawNumber8x8(g_SaveSummary[port].gold[slot], 0xB4,
+                              SAVE_STAT_Y(y + 0x98, 1), 1);
                 percHi = g_SaveSummary[port].nRoomsExplored[slot];
                 percHi = (percHi * 1000) / 942;
                 percLo = percHi % 10;
                 percHi = percHi / 10;
-                DrawNumber8x8(percHi, 0xE8, y + 0x98, 1);
-                DrawGlyph(
-                    0xF0, y + 0x9C, 8, 4, 0xE0, 0x8C, 0x200, 0xC, 1, 0x80);
-                DrawNumber8x8(percLo, 0xF8, y + 0x98, 1);
+                DrawNumber8x8(percHi, 0xE8, SAVE_STAT_Y(y + 0x98, 1), 1);
+                DrawGlyph(0xF0, SAVE_STAT_Y(y + 0x9C, 1), 8, 4, 0xE0, 0x8C,
+                          0x200, 0xC, 1, 0x80);
+                DrawNumber8x8(percLo, 0xF8, SAVE_STAT_Y(y + 0x98, 1), 1);
             } else {
                 func_801ACBE4(GFX_UNK_12, 8);
                 func_801ACBE4(GFX_UNK_16, 8);
@@ -1264,19 +1429,24 @@ void func_801ADF94(s32 flags, s32 yOffset) {
             break;
         case -2:
 #if IS_VER_INTL
-            DrawString8x8(STR_NOTFOR, (port * 0x100) + 0x1E, 0x6C, 1);
+            DrawLocalizedHint(STR_NOTFOR, (port * 0x100) + 0x1E, 0x6C, 1);
+#ifdef PLATFORM_PSYZ
+            DrawLocalizedHint(
+                STR_MATTED, (port * 0x100) + 0x1E, g_Lang ? 0x77 : 0x74, 1);
+#else
             DrawString8x8(STR_MATTED, (port * 0x100) + 0x1E, 0x74, 1);
+#endif
 #elif REGION == REGION_JP
             DrawString12x16(STR_NOTFOR, (port * 0x100) + 0x28, 0x68, 1);
 #else
-            DrawString8x8(STR_NOTFOR, (port * 0x100) + 0x2C, 0x6C, 1);
+            DrawLocalizedHint(STR_NOTFOR, (port * 0x100) + 0x2C, 0x6C, 1);
 #endif
             break;
         case -3:
 #if REGION == REGION_JP
             DrawString12x16(STR_ERROR, (port * 0x100) + 0x32, 0x68, 1);
 #else
-            DrawString8x8(STR_ERROR, (port * 0x100) + 0x36, 0x6C, 1);
+            DrawLocalizedHint(STR_ERROR, (port * 0x100) + 0x36, 0x6C, 1);
 #endif
             break;
         default:
@@ -1342,20 +1512,24 @@ void func_801AE6D0(void) {
 #if VERSION >= VER_USPROTO
     PrintFileSelectPlaceName(port, slot, 0x48);
 #endif
-    DrawNumber8x8(g_SaveSummary[port].level[slot], 0x94, 0x68, 1);
-    DrawNumber8x8(g_SaveSummary[port].playHours[slot], 0xC8, 0x68, 1);
+    DrawNumber8x8(
+        g_SaveSummary[port].level[slot], 0x94, SAVE_STAT_Y(0x68, -1), 1);
+    DrawNumber8x8(
+        g_SaveSummary[port].playHours[slot], 0xC8, SAVE_STAT_Y(0x68, -1), 1);
     DrawTwoDigitsNumber8x8(
-        g_SaveSummary[port].playMinutes[slot], 0xE0, 0x68, 1);
+        g_SaveSummary[port].playMinutes[slot], 0xE0, SAVE_STAT_Y(0x68, -1), 1);
     DrawTwoDigitsNumber8x8(
-        g_SaveSummary[port].playSeconds[slot], 0xF8, 0x68, 1);
-    DrawNumber8x8(g_SaveSummary[port].gold[slot], 0xB4, 0x70, 1);
+        g_SaveSummary[port].playSeconds[slot], 0xF8, SAVE_STAT_Y(0x68, -1), 1);
+    DrawNumber8x8(
+        g_SaveSummary[port].gold[slot], 0xB4, SAVE_STAT_Y(0x70, 1), 1);
     percHi = g_SaveSummary[port].nRoomsExplored[slot];
     percHi = (percHi * 1000) / 942;
     percLo = percHi % 10;
     percHi = percHi / 10;
-    DrawNumber8x8(percHi, 0xE8, 0x70, 1);
-    DrawGlyph(0xF0, 0x74, 8, 4, 0xE0, 0x8C, 0x200, 0xC, 1, 0x80);
-    DrawNumber8x8(percLo, 0xF8, 0x70, 1);
+    DrawNumber8x8(percHi, 0xE8, SAVE_STAT_Y(0x70, 1), 1);
+    DrawGlyph(
+        0xF0, SAVE_STAT_Y(0x74, 1), 8, 4, 0xE0, 0x8C, 0x200, 0xC, 1, 0x80);
+    DrawNumber8x8(percLo, 0xF8, SAVE_STAT_Y(0x70, 1), 1);
 }
 
 void func_801AE9A8(void) {
@@ -1568,8 +1742,24 @@ void Update(void) {
         g_api.func_800EA5E4(ANIMSET_OVL(6));
 #endif
         SetupFileChoose();
+#ifdef PLATFORM_PSYZ
+        if (!InitMainMenuBackgroundAndFadeMask()) {
+            return;
+        }
+        if (!InitMainMenuUI()) {
+            g_api.FreePrimitives(D_801BAFC0);
+            g_api.FreePrimitives(MainMenuMaskPrimIndex);
+            MainMenuMaskPrimIndex = -1;
+            if (sel_wings >= 0) {
+                g_api.FreePrimitives(sel_wings);
+                sel_wings = -1;
+            }
+            return;
+        }
+#else
         InitMainMenuBackgroundAndFadeMask();
         InitMainMenuUI();
+#endif
         func_801ACF7C();
         func_801AECA0();
         func_801B1F4C(9);

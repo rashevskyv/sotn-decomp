@@ -12,13 +12,23 @@ typedef struct {
 } FadeProps;
 
 // BSS
+#ifdef PLATFORM_PSYZ
+static FadeProps fade = {.fadePrim = -1, .mapPrim = -1};
+#else
 static FadeProps fade;
+#endif
 
 void InitFade(void) {
     Primitive* prim;
     s32 x;
 
     fade.fadePrim = AllocPrimitives(PRIM_TILE, 4);
+#ifdef PLATFORM_PSYZ
+    if (fade.fadePrim < 0) {
+        fade.mapPrim = -1;
+        return;
+    }
+#endif
     prim = &g_PrimBuf[fade.fadePrim];
     for (x = 0; prim != NULL; x++) {
         prim->x0 = (x & 1) * 128;
@@ -31,6 +41,11 @@ void InitFade(void) {
     fade.stepFollowup = 0;
     fade.step = 0;
     fade.mapPrim = AllocPrimitives(PRIM_GT4, 1);
+#ifdef PLATFORM_PSYZ
+    if (fade.mapPrim < 0) {
+        return;
+    }
+#endif
     prim = &g_PrimBuf[fade.mapPrim];
     prim->u0 = 0;
     prim->v0 = 0;
@@ -47,6 +62,11 @@ void InitFade(void) {
 }
 
 s32 func_801025F4(void) {
+#ifdef PLATFORM_PSYZ
+    if (fade.fadePrim < 0) {
+        return 1;
+    }
+#endif
     Primitive* prim = &g_PrimBuf[fade.fadePrim];
     return prim->clut;
 }
@@ -55,6 +75,11 @@ void SetFadeWidth(s32 fadeWidth) {
     Primitive* prim;
     s32 i;
 
+#ifdef PLATFORM_PSYZ
+    if (fade.fadePrim < 0) {
+        return;
+    }
+#endif
     prim = &g_PrimBuf[fade.fadePrim];
     for (i = 0; prim != NULL; i++) {
         prim->x0 = fadeWidth / 2 * (i & 1);
@@ -71,6 +96,11 @@ void SetFadeWidth(s32 fadeWidth) {
 }
 
 static void SetMapOpacity(s32 opacity) {
+#ifdef PLATFORM_PSYZ
+    if (fade.mapPrim < 0) {
+        return;
+    }
+#endif
     Primitive* prim = &g_PrimBuf[fade.mapPrim];
 
     if (opacity == 0) {
@@ -99,6 +129,11 @@ void SetFadeMode(FadeModes fadeMode) {
     Primitive* prim1;
     Primitive* prim2;
 
+#ifdef PLATFORM_PSYZ
+    if (fade.fadePrim < 0) {
+        return;
+    }
+#endif
     prim1 = &g_PrimBuf[fade.fadePrim];
     prim2 = prim1->next;
     switch (fadeMode) {
@@ -142,6 +177,11 @@ void UpdateFade(bool skipFollowup) {
     Primitive* prim2;
     s32 prim1clut;
 
+#ifdef PLATFORM_PSYZ
+    if (fade.fadePrim < 0) {
+        return;
+    }
+#endif
     prim1 = &g_PrimBuf[fade.fadePrim];
     prim2 = prim1->next;
     prim1clut = prim1->clut;

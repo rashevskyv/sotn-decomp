@@ -2516,18 +2516,33 @@ void MenuSystemDraw(MenuContext* ctx) {
 #endif
 }
 
+#ifdef PLATFORM_PSYZ
+static bool func_800F84CC(void) {
+#else
 void func_800F84CC(void) {
+#endif
     Primitive* prim;
     s32 i;
     s32 primIndex;
 
     for (i = 0; i < NUM_MENU; i++) {
         D_801377FC[i] = AllocPrimitivesReverse(PRIM_G4, 1);
+#ifdef PLATFORM_PSYZ
+        if (D_801377FC[i] < 0) {
+            goto alloc_failed;
+        }
+#endif
         prim = &g_PrimBuf[D_801377FC[i]];
         prim->drawMode = DRAW_HIDE;
     }
 
     D_801377FC[NUM_MENU + 0] = AllocPrimitivesReverse(PRIM_GT4, 1);
+#ifdef PLATFORM_PSYZ
+    if (D_801377FC[NUM_MENU + 0] < 0) {
+        goto alloc_failed;
+    }
+    i++;
+#endif
     prim = &g_PrimBuf[D_801377FC[NUM_MENU + 0]];
 #ifdef PLATFORM_PSYZ
     // a 15x15 texel icon: square, not 42x28 (stretched 1.5 times wide)
@@ -2549,6 +2564,11 @@ void func_800F84CC(void) {
     prim->drawMode = DRAW_MENU | DRAW_HIDE;
 
     D_801377FC[NUM_MENU + 1] = AllocPrimitivesReverse(PRIM_GT4, 2);
+#ifdef PLATFORM_PSYZ
+    if (D_801377FC[NUM_MENU + 1] < 0) {
+        goto alloc_failed;
+    }
+#endif
     prim = &g_PrimBuf[D_801377FC[NUM_MENU + 1]];
     for (i = 0; prim; i++) {
         prim->x0 = prim->x2 = 7;
@@ -2570,11 +2590,26 @@ void func_800F84CC(void) {
         prim->drawMode = DRAW_HIDE;
         prim = prim->next;
     }
+#ifdef PLATFORM_PSYZ
+    return true;
+
+alloc_failed:
+    while (i > 0) {
+        FreePrimitives(D_801377FC[--i]);
+    }
+    D_801377FC[0] = -1;
+    return false;
+#endif
 }
 
 void func_800F86E4(void) {
     s32 i;
 
+#ifdef PLATFORM_PSYZ
+    if (D_801377FC[0] < 0) {
+        return;
+    }
+#endif
     for (i = 0; i < NUM_MENU; i++) {
         FreePrimitives(D_801377FC[i]);
     }
@@ -4747,8 +4782,16 @@ block_4:
         if (func_80133950()) {
             prevMusicId = currentMusicId;
             currentMusicId = 0;
+#ifdef PLATFORM_PSYZ
+            if (!func_800F84CC()) {
+                g_MenuStep = MENU_STEP_EXIT_BEGIN;
+                return;
+            }
+#endif
             func_800F6A48();
+#ifndef PLATFORM_PSYZ
             func_800F84CC();
+#endif
             LANG_MENU_FONT(1);
             RELIC_TOGGLE(1);
             SetFadeMode(FADE_FROM_BLACK);
@@ -5584,6 +5627,12 @@ block_4:
         }
         break;
     }
+#ifdef PLATFORM_PSYZ
+    if (D_801377FC[0] < 0) {
+        return;
+    }
+
+#endif
     if (g_MenuStep >= MENU_STEP_OPENED || g_MenuStep == MENU_STEP_EXIT_BEGIN ||
         g_MenuStep == MENU_STEP_EXIT_4) {
         MenuDraw();

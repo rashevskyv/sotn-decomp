@@ -149,11 +149,17 @@ void RicInit(s16 initParam) {
         e->flags = FLAG_UNK_20000 | FLAG_POS_CAMERA_LOCKED;
     }
     g_Entities[E_AFTERIMAGE_1].primIndex = g_api.AllocPrimitives(PRIM_TILE, 6);
-    g_Entities[E_AFTERIMAGE_1].flags |= FLAG_HAS_PRIMS;
-    for (prim = &g_PrimBuf[g_Entities[E_AFTERIMAGE_1].primIndex], i = 0;
-         prim != NULL; i++, prim = prim->next) {
-        prim->drawMode = DRAW_UNK_100 | DRAW_UNK02 | DRAW_HIDE;
+#ifdef PLATFORM_PSYZ
+    if (g_Entities[E_AFTERIMAGE_1].primIndex >= 0) {
+#endif
+        g_Entities[E_AFTERIMAGE_1].flags |= FLAG_HAS_PRIMS;
+        for (prim = &g_PrimBuf[g_Entities[E_AFTERIMAGE_1].primIndex], i = 0;
+             prim != NULL; i++, prim = prim->next) {
+            prim->drawMode = DRAW_UNK_100 | DRAW_UNK02 | DRAW_HIDE;
+        }
+#ifdef PLATFORM_PSYZ
     }
+#endif
     if (D_80097C98 == 6) {
         RicCreateEntFactoryFromEntity(
             g_CurrentEntity, FACTORY(BP_TELEPORT, 1), 0);

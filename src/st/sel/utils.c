@@ -613,25 +613,37 @@ void DrawGlyph8x8(s32 ch, s32 x, s32 y, s32 tge) {
 }
 
 #ifdef PLATFORM_PSYZ
-// A hint label (Select, Decide, Cancel, Yes...): the serif cells of the pause
-// menu (uk and en), as the dialogue and the shop use, instead of the 8x8 sheet.
-// The 8x8 row sits on rows 3..10 of the 8x11 cell. Without the cells (no pack)
-// the sheet stays.
 extern s32 MainMenuMaskPrimIndex;
-void DrawHint8x8(u8* str, s32 x, s32 y, s32 tge) {
-    // the serif cells sit above the black fade mask (OT 0x1FD): dim them by
-    // the mask, as the stock glyphs (OT 0x20) are dimmed
-    Primitive* m = &g_PrimBuf[MainMenuMaskPrimIndex];
-    s32 v = 0xDC;
-    if (m->type == PRIM_TILE && m->priority == 0x1FD &&
+
+// The serif cells draw above the fade mask. Dim them by the mask as well.
+static u32 SelectSerifColor(s32 v) {
+    Primitive* m = MainMenuMaskPrimIndex >= 0
+                       ? &g_PrimBuf[MainMenuMaskPrimIndex]
+                       : NULL;
+    if (m && m->type == PRIM_TILE && m->priority == 0x1FD &&
         !(m->drawMode & DRAW_HIDE)) {
         v = v * (0xFF - m->r0) / 0xFF;
     }
+    return v * 0x010101;
+}
+
+void DrawSelectSerif(const u8* str, s32 count, s32 x, s32 y, s32 brightness) {
+    u32 rgb = SelectSerifColor(brightness);
+    for (; count > 0; count--, str++, x += 8) {
+        if (Lang_MenuCellAny(*str)) {
+            PortMenu_Cell(x, y - 3, *str, rgb);
+        }
+    }
+}
+
+// Keep the menu sheet fallback for English hints with no serif cell.
+void DrawHint8x8(u8* str, s32 x, s32 y, s32 tge) {
+    u32 rgb = SelectSerifColor(0xDC);
     str = (u8*)LANG_CELL((const char*)str);
     for (; *str != 0xFF; str++, x += 8) {
         if (Lang_MenuCellAny(*str)) {
-            PortMenu_Cell(x, y - 3, *str, v * 0x010101);
-        } else {
+            PortMenu_Cell(x, y - 3, *str, rgb);
+        } else if (!g_Lang) {
             DrawGlyph8x8(*str, x, y, tge);
         }
     }
@@ -657,6 +669,14 @@ void DrawString8x8(u8* str, s32 x, s32 y, s32 tge) {
 #endif
 
 void DrawDigit8x8(s32 icon, s32 x, s32 y, s32 tge) {
+#ifdef PLATFORM_PSYZ
+    if (g_Lang) {
+        if ((u32)icon < 10) {
+            PortMenu_Cell(x, y - 3, CH('0') + icon, SelectSerifColor(0xDC));
+        }
+        return;
+    }
+#endif
     DrawGlyph(x, y, 8, 8, icon * 8 + 176, 120, 0x200, 0xC, tge, 0x40);
 }
 

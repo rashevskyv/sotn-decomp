@@ -302,12 +302,13 @@ void func_060A5208(u16 params) {
         e->flags = 0x8020000;
     }
 
-    g_Entities[E_AFTERIMAGE_1].primIndex = AllocPrimitives(0, 6);
-    g_Entities[E_AFTERIMAGE_1].flags |= FLAG_HAS_PRIMS;
-    prim = &g_PrimBuf[g_Entities[E_AFTERIMAGE_1].primIndex];
-    while (prim != NULL) {
-        prim->drawMode = 0x10A;
-        prim = prim->next;
+    e = &g_Entities[E_AFTERIMAGE_1];
+    e->primIndex = AllocPrimitives(0, 6);
+    if (e->primIndex >= 0) {
+        e->flags |= FLAG_HAS_PRIMS;
+        for (prim = &g_PrimBuf[e->primIndex]; prim != NULL; prim = prim->next) {
+            prim->drawMode = 0x10A;
+        }
     }
 
     teleport = D_80097C98;
@@ -2827,7 +2828,7 @@ void func_060AA0A0(void) {
         return;
     }
 
-    if (trail->primIndex >= 0) {
+    if (trail->flags & FLAG_HAS_PRIMS) {
         prim = &g_PrimBuf[trail->primIndex];
         for (i = 0; prim != NULL && i < trail->entityId; i++) {
             prim = prim->next;
@@ -2875,6 +2876,9 @@ void func_060AA260(void) {
     u32 color;
 
     afterImage = &g_Entities[E_AFTERIMAGE_1];
+    if (!(afterImage->flags & FLAG_HAS_PRIMS)) {
+        return;
+    }
     resetAnim = afterImage->ext.afterImage.resetFlag;
     prim = &g_PrimBuf[afterImage->primIndex];
     fadeStep = g_MariaAfterimageFadeSteps[afterImage->ext.afterImage.index];
@@ -3050,7 +3054,9 @@ void func_060AA8AC(s32 resetAnims, s32 arg1) {
             entity++;
         }
 
-        prim = &g_PrimBuf[g_Entities[1].primIndex];
+        prim = (g_Entities[E_AFTERIMAGE_1].flags & FLAG_HAS_PRIMS)
+                   ? &g_PrimBuf[g_Entities[E_AFTERIMAGE_1].primIndex]
+                   : NULL;
         while (prim != NULL) {
             prim->x1 = 0;
             prim = prim->next;

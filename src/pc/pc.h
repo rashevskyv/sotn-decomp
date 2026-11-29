@@ -49,6 +49,7 @@ struct InitGameParams {
     const char* spawnPoint;
     bool exitAfterReplay;
     bool replayBoundlessFramerate;
+    bool checkReplay;
 };
 
 struct FileOpenRead {
@@ -80,10 +81,11 @@ void MainGame(void);
 void ResetGame(void);
 
 // Controller input record/replay (src/pc/replay.c)
-void Replay_Init(const struct InitGameParams* params);
+bool Replay_Init(const struct InitGameParams* params);
 void Replay_Reset(void);
 void Replay_OnFrame(void);
 bool Replay_DidDrift(void);
+bool Replay_CheckPassed(void);
 bool Replay_DemoAborted(void);
 
 bool PcLoadStageChr(const char* path);

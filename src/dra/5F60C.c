@@ -665,6 +665,12 @@ void DrawRichterHud(void) {
     g_PlayerHud.unk24 = 0;
     g_PlayerHud.primIndex1 =
         AllocPrimitivesReverse(PRIM_GT4, RIC_HUD_NUM_SPRITES);
+#ifdef PLATFORM_PSYZ
+    if (g_PlayerHud.primIndex1 < 0) {
+        g_PlayerHud.primIndex2 = -1;
+        return;
+    }
+#endif
     prim = &g_PrimBuf[g_PlayerHud.primIndex1];
 
     SetTexturedPrimRect(prim, 2, 22, 32, 96, 0, 0);
@@ -742,6 +748,13 @@ void DrawRichterHud(void) {
     prim->drawMode = DRAW_ABSPOS;
 
     g_PlayerHud.primIndex2 = AllocPrimitivesReverse(PRIM_GT4, 16);
+#ifdef PLATFORM_PSYZ
+    if (g_PlayerHud.primIndex2 < 0) {
+        FreePrimitives(g_PlayerHud.primIndex1);
+        g_PlayerHud.primIndex1 = -1;
+        return;
+    }
+#endif
     for (prim = &g_PrimBuf[g_PlayerHud.primIndex2], i = 0; prim != 0; i++,
         prim = prim->next) {
         SetTexturedPrimRect(prim, 216 + i * 2, 22, 2, 96, 32 + i * 2, 0);
@@ -955,6 +968,11 @@ void DrawRichterHudSubweapon(void) {
     RicSubwpnIconParams* ptr;
     s32 temp_subWeapon;
 
+#ifdef PLATFORM_PSYZ
+    if (g_PlayerHud.primIndex1 < 0 || g_PlayerHud.primIndex2 < 0) {
+        return;
+    }
+#endif
     if (D_8003C744 == 5) {
         prim = &g_PrimBuf[g_PlayerHud.primIndex1];
         while (prim != NULL) {
@@ -1275,10 +1293,12 @@ bool StatusPause(s32 arg0) {
 // the whole HUD 3 px lower than the mockup: rows 0..19 of the screen are
 // clipped, and the HP number starts at row 17 in the mockup
 #define HUD_DY 3
-// the sub-weapon icon, its sparkle and dot: 16x16 in the left orb (owner
-// layout, 2026-11-25; top-left, editor y + HUD_DY)
-#define HUD_SUBWPN_X 9
-#define HUD_SUBWPN_Y (27 + HUD_DY)
+// the sub-weapon icon by g_Status.subWeapon: top-left x, y and size, scaled
+// from 16x16 (owner layout, HUD editor v20, 2026-11-29: y = editor y + HUD_DY)
+static const u8 g_HudSubRect[10][3] = {
+    {9, 30, 16}, {8, 30, 16}, {7, 29, 17}, {7, 29, 17}, {8, 31, 15},
+    {8, 30, 16}, {6, 28, 20}, {3, 23, 26}, {8, 30, 14}, {8, 30, 15},
+};
 // the third-hand item: 16x16 right of the frame
 #define HUD_THIRD_HAND_X 90
 #define HUD_THIRD_HAND_Y (23 + HUD_DY)
@@ -1304,8 +1324,6 @@ bool StatusPause(s32 arg0) {
 #define HUD_FLASK_CLUT_Y 511
 #define HUD_FLASK_CLUT 0x3FD // a g_ClutIds slot (0x3FE, 0x3FF: lang.c)
 static u32 g_HudFlaskKey; // what the VRAM holds (level, tilt, colour); 0 = nothing
-// the glass of the blank orb (colour 9) in the picture box: bit x of row y
-static u32 g_HudGlass[HUD_FLASK_H];
 // The status CLUT of the HP bar (Hud_HpClut): u 128..191 of the last row (v
 // 255, y 511): zero in both F_GAME files, as the other rows from 254 down;
 // g_ClutIds slot 0x3FC is unused.
@@ -1364,15 +1382,6 @@ void Hud_PatchVram(void) {
             c = HUD_PIX(orig, u, v);
             if (c == 0xA || c == 1) {
                 Hud_SetPix(vram, u, v, 9);
-            }
-        }
-    }
-    // the orb glass under the hearts picture: picture x, y = orb u - 1, v - 3
-    for (v = 0; v < HUD_FLASK_H; v++) {
-        g_HudGlass[v] = 0;
-        for (u = 0; u < HUD_FLASK_W; u++) {
-            if (u + 1 < 26 && HUD_PIX(vram, u + 1, v + 3) == 9) {
-                g_HudGlass[v] |= 1 << u;
             }
         }
     }
@@ -1479,11 +1488,12 @@ static void Hud_Number(Primitive** p, s32 value, s32 x, s32 y, s32 align,
     }
 }
 
-// Hearts gauge: the liquid in the left orb glass, behind the sub-weapon icon
-// (owner, 2026-11-28). Its level is hearts / max; its surface stays level
-// when the console tilts (the accelerometer, Port_PadTilt). It is drawn on
-// the CPU into a 26x23 4bpp picture in free VRAM with its own 16-colour CLUT,
-// one textured prim, made again only when the level, tilt or colour change.
+// Hearts gauge: the liquid in a disc over the left orb glass, behind the
+// sub-weapon icon (owner, 2026-11-28; the disc 2026-11-29). Its area is
+// hearts / max; its surface stays level when the console tilts (the
+// accelerometer, Port_PadTilt) and waves a little. It is drawn on the CPU
+// every frame into a 26x23 4bpp picture in free VRAM with its own 16-colour
+// CLUT, one textured prim.
 #define HUD_FLASK_CX 16
 #define HUD_FLASK_CY (35 + HUD_DY)
 // c * t %, and c + (255 - c) * t %, rounded
@@ -1542,72 +1552,184 @@ static u16 Hud_HpClut(void) {
     return HUD_HP_CLUT;
 }
 
-static void Hud_Arc(Primitive* p, s32 cost) {
+// The disc of the hearts liquid (owner layout, HUD editor v20, 2026-11-29):
+// radius 9.5 around screen (15.5, 38), 280 pixels; bit x of row y of the
+// picture box. Its gleam: a 1 px arc at radius 7.1 from -82 to -8 degrees
+// (0 = up, clockwise) and a dot at 8 degrees, white at 55 %.
+static const u32 g_HudDisc[HUD_FLASK_H] = {
+    0x0,      0x0,      0x0,      0x1000,   0x1ff00,  0x3ff80,
+    0x7ffc0,  0xfffe0,  0x1ffff0, 0x1ffff0, 0x3ffff8, 0x3ffff8,
+    0x3ffff8, 0x3ffff8, 0x3ffff8, 0x3ffff8, 0x1ffff0, 0x1ffff0,
+    0xfffe0,  0x7ffc0,  0x3ff80,  0x1ff00,  0x1000,
+};
+static const u32 g_HudGleam[HUD_FLASK_H] = {
+    0, 0, 0, 0, 0, 0x2000, 0xf00, 0x180, 0xc0, 0x40, 0x60, 0x20,
+};
+// The liquid moves (owner, 2026-11-29). Depth unit: 1 px = 512. The surface
+// carries two small waves; the tilt follows the console on a spring, so the
+// liquid sloshes after a tilt; bubbles rise from the bottom.
+#define HUD_WAVE_AMP 280 // about 0.55 px
+#define HUD_WAVE_K 100   // phase per half pixel (4096 a turn): ~1 wave a disc
+#define HUD_WAVE_SPEED 60 // phase a frame: a wave in ~1.1 s
+#define HUD_WAVE2_AMP 140
+#define HUD_WAVE2_K 170
+#define HUD_WAVE2_SPEED (-37)
+#define HUD_BUBBLES 3
+#define HUD_BUBBLE_SPEED 4 // the slowest rise in 1/16 px a frame (to +5)
+#define HUD_IN_DISC(x, y)                                                      \
+    ((x) >= 0 && (x) < HUD_FLASK_W && (y) >= 0 && (y) < HUD_FLASK_H &&         \
+     g_HudDisc[y] >> (x) & 1)
+// depth of the pixel x, y under the surface line (larger = deeper)
+#define HUD_DEPTH(x, y) (((y) * 2 - 25) * 256 - tilt * ((x) * 2 - 24) + w[x])
+
+// Paints the disc picture: n liquid pixels of 280, tilt = slope x 256, t =
+// the frame, sweep = the stock sub-weapon sparkle phase (1..14, 0 = none).
+// Colours: 1 empty glass, 2 gleam on glass, 3 gleam on liquid, 4 and 12 the
+// sweep on glass, 5..11 the liquid shades of Hud_Liquid.
+static void Hud_Paint(u16* img, s32 n, s32 tilt, s32 t, s32 sweep) {
+    static u8 edge[HUD_FLASK_H][HUD_FLASK_W]; // 1..3 px from the rim, 0 deeper
+    static s16 bub[HUD_BUBBLES][3];           // x, y in 1/16 px, speed
+    static u32 seed = 1;
+    s32 w[HUD_FLASK_W];
+    s32 x, y, k, d, s, lo, hi, mid, thr;
+
+    if (!edge[13][12]) {
+        for (y = 0; y < HUD_FLASK_H; y++) {
+            for (x = 0; x < HUD_FLASK_W; x++) {
+                for (k = 1; HUD_IN_DISC(x, y) && k < 4; k++) {
+                    if (!HUD_IN_DISC(x - k, y) || !HUD_IN_DISC(x + k, y) ||
+                        !HUD_IN_DISC(x, y - k) || !HUD_IN_DISC(x, y + k)) {
+                        edge[y][x] = k;
+                        break;
+                    }
+                }
+            }
+        }
+        edge[13][12] = 4; // the centre: marks the table made
+    }
+    for (x = 0; x < HUD_FLASK_W; x++) {
+        k = x * 2 - 24;
+        w[x] = n >= 280 ? 0
+                        : (rsin(t * HUD_WAVE_SPEED + k * HUD_WAVE_K) *
+                               HUD_WAVE_AMP +
+                           rsin(t * HUD_WAVE2_SPEED + k * HUD_WAVE2_K) *
+                               HUD_WAVE2_AMP) >>
+                              12;
+    }
+    // the cut: the deepest n pixels are liquid (all pixels tied at the cut)
+    lo = -16384;
+    hi = 16384;
+    while (lo < hi) {
+        mid = (lo + hi + 1) >> 1;
+        for (k = 0, y = 0; y < HUD_FLASK_H; y++) {
+            for (x = 0; x < HUD_FLASK_W; x++) {
+                k += HUD_IN_DISC(x, y) && HUD_DEPTH(x, y) >= mid;
+            }
+        }
+        if (k >= n) {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    thr = n ? lo : 0x3FFFFFFF; // no liquid
+    for (k = 0; k < 7 * HUD_FLASK_H; k++) {
+        img[k] = 0;
+    }
+    for (y = 0; y < HUD_FLASK_H; y++) {
+        for (x = 0; x < HUD_FLASK_W; x++) {
+            if (!HUD_IN_DISC(x, y)) {
+                continue;
+            }
+            d = HUD_DEPTH(x, y);
+            s = x * 2 + y * 2 - 49 - (sweep * 60 / 15 - 30); // to the sweep band
+            s = sweep && s >= -2 && s <= 2 ? 2 : sweep && s >= -5 && s <= 5;
+            if (d >= thr) {
+                k = 5; // the main colour
+                if (HUD_IN_DISC(x, y - 1) && HUD_DEPTH(x, y - 1) < thr) {
+                    k = 7; // the surface
+                } else if (x > 12 && edge[y][x] && edge[y][x] <= 2) {
+                    k = edge[y][x] == 1 && y > 12 ? 11 : 6; // right: shade
+                } else if (x < 12 && edge[y][x] == 1) {
+                    k = 9;
+                } else if (x < 12 && edge[y][x] >= 2 && (x + 2 * y) % 5 == 0 &&
+                           d - thr > 1024) {
+                    k = 8; // left: light dots
+                }
+                k = g_HudGleam[y] >> x & 1 ? 3 : s ? 9 - s : k;
+            } else {
+                k = g_HudGleam[y] >> x & 1 ? 2 : s == 2 ? 4 : s ? 12 : 1;
+            }
+            img[y * 7 + x / 4] |= k << (x % 4 * 4);
+        }
+    }
+    for (k = 0; k < HUD_BUBBLES; k++) {
+        if (!bub[k][1]) {
+            seed = seed * 1103515245 + 12345;
+            s = seed >> 16;
+            bub[k][0] = 8 + s % 9;
+            bub[k][1] = (22 + s % 24) << 4; // below the disc: a delay
+            bub[k][2] = HUD_BUBBLE_SPEED + s % 6;
+        }
+        bub[k][1] -= bub[k][2];
+        y = bub[k][1] >> 4;
+        if (y >= HUD_FLASK_H) {
+            continue;
+        }
+        s = rsin(t * 70 + k * 1400);
+        x = bub[k][0] + (s > 1365) - (s < -1365);
+        if (y < 0 || !HUD_IN_DISC(x, y) || HUD_DEPTH(x, y) - thr < 512) {
+            bub[k][1] = 0;
+            continue;
+        }
+        img[y * 7 + x / 4] = (img[y * 7 + x / 4] & ~(15 << (x % 4 * 4))) |
+                             7 << (x % 4 * 4); // the highlight colour
+    }
+}
+
+static void Hud_Arc(Primitive* p, s32 cost, s32 sweep) {
     // normal yellow, full green, one use or less red, two uses orange
     static const u8 rgb[4][3] = {
         {215, 198, 9}, {0, 224, 64}, {240, 32, 32}, {255, 136, 0}};
+    static const u8 glass[3] = {8, 16, 40}; // the empty disc: the orb glass
     static u16 img[7 * HUD_FLASK_H], pal[16];
-    static s32 tilt; // slope x 256, it lags a little behind the console
+    static s32 tilt, vel; // slope x 256 and its speed: a damped spring
     RECT ri = {960 + HUD_FLASK_U / 4, 256 + HUD_FLASK_V, 7, HUD_FLASK_H};
     RECT rc = {HUD_FLASK_CLUT_X, HUD_FLASK_CLUT_Y, 16, 1};
-    s32 k, h, m, c, x, y, y0, y1, lvl, top, surf, dx;
-    u32 key;
+    s32 h, m, n, c, x, y;
 
     h = g_Status.hearts;
     m = g_Status.heartsMax;
-    if (m <= 0 || !g_HudGlass[HUD_FLASK_H / 2]) {
-        p->drawMode = DRAW_HIDE;
-        return;
-    }
-    h = CLAMP(h, 0, m);
-    lvl = (h * 256 + m / 2) / m;
-    if (h && !lvl) {
-        lvl = 1;
+    h = m > 0 ? CLAMP(h, 0, m) : 0;
+    n = m > 0 ? (h * 560 + m) / (m * 2) : 0; // pixels of 280, rounded
+    if (h && !n) {
+        n = 1;
     }
     c = 0;
-    if (h == m) {
+    if (m > 0 && h == m) {
         c = 1;
     } else if (g_Status.subWeapon && cost > 0) {
         c = h < cost * 2 ? 2 : h < cost * 3 ? 3 : 0;
     }
-    tilt += (Port_PadTilt() - tilt) / 4;
-    key = 1u << 31 | c << 24 | (tilt + 256) << 12 | lvl;
-    if (key != g_HudFlaskKey) {
-        g_HudFlaskKey = key;
-        for (k = 0; k < LEN(img); k++) {
-            img[k] = 0;
+    vel = vel * 7 / 8 + (Port_PadTilt() - tilt) / 8;
+    tilt = CLAMP(tilt + vel, -384, 384);
+    Hud_Paint(img, n, tilt, g_GameTimer & 0xFFFFF, sweep);
+    LoadImage(&ri, (u_long*)img);
+    if (g_HudFlaskKey != (1u << 31 | c)) {
+        g_HudFlaskKey = 1u << 31 | c;
+        for (x = 0; x < 16; x++) {
+            pal[x] = 0;
         }
-        for (y0 = 0; !g_HudGlass[y0]; y0++) {
-        }
-        for (y1 = HUD_FLASK_H - 1; !g_HudGlass[y1]; y1--) {
-        }
-        top = (y1 + 1) * 256 - lvl * (y1 - y0 + 1); // x 256
-        for (y = 0; lvl && y < HUD_FLASK_H; y++) {
-            for (x = 0; x < HUD_FLASK_W; x++) {
-                dx = x - 12; // from the orb centre (orb u 13)
-                // full: no air at the top, whatever the tilt
-                surf = lvl == 256 ? y0 : (top + tilt * dx) >> 8;
-                if (!(g_HudGlass[y] >> x & 1) || y < surf) {
-                    continue;
-                }
-                k = 5; // roles: 5 main, 6 dark, 7 highlight, 8 light
-                if (y == surf) {
-                    k = 7;
-                } else if (dx > 0 && (!(g_HudGlass[y] >> (x + 1) & 1) ||
-                                      y + 1 == HUD_FLASK_H ||
-                                      !(g_HudGlass[y + 1] >> x & 1))) {
-                    k = 6; // shade at the right edge
-                } else if (dx < -4 && (x + y) % 5 == 0) {
-                    k = 8; // soft light on the left
-                }
-                img[y * 7 + x / 4] |= k << (x % 4 * 4);
-            }
-        }
-        for (k = 0; k < 16; k++) {
-            pal[k] = 0;
-        }
+        pal[1] = HUD_RGB(glass[0], glass[1], glass[2]);
+        pal[2] = HUD_RGB(HUD_LIGHT(glass[0], 55), HUD_LIGHT(glass[1], 55),
+                         HUD_LIGHT(glass[2], 55));
+        pal[3] = HUD_RGB(HUD_LIGHT(rgb[c][0], 55), HUD_LIGHT(rgb[c][1], 55),
+                         HUD_LIGHT(rgb[c][2], 55));
+        pal[4] = HUD_RGB(HUD_LIGHT(glass[0], 75), HUD_LIGHT(glass[1], 75),
+                         HUD_LIGHT(glass[2], 75));
+        pal[12] = HUD_RGB(HUD_LIGHT(glass[0], 40), HUD_LIGHT(glass[1], 40),
+                          HUD_LIGHT(glass[2], 40));
         Hud_Liquid(&pal[5], rgb[c][0], rgb[c][1], rgb[c][2]); // 5..11
-        LoadImage(&ri, (u_long*)img);
         LoadImage(&rc, (u_long*)pal);
     }
     g_ClutIds[HUD_FLASK_CLUT] = GetClut(HUD_FLASK_CLUT_X, HUD_FLASK_CLUT_Y);
@@ -1621,11 +1743,70 @@ static void Hud_Arc(Primitive* p, s32 cost) {
     p->drawMode = DRAW_ABSPOS;
 }
 
+// The sub-weapon icon without its small disc (owner, HUD editor "nd"). The
+// stock code loads the icon to tpage 0x1F u 0, v 0x20 every frame; this loads
+// it again with the disc colours of CLUT 0x173 cleared: the two fill colours,
+// and the dark rim except where it outlines the item.
+static void Hud_SubIcon(void) {
+    static u16 icon[4 * 16];
+    static s32 shown = -1;
+    RECT r = {0x3C0, 0x120, 4, 16};
+    u16 clut[16];
+    u8* src;
+    s32 i, x, y, c, disc, rim;
+
+    if (!g_Status.subWeapon || g_Status.subWeapon >= LEN(g_HudSubRect)) {
+        return;
+    }
+    if (shown != g_Status.subWeapon) {
+        RECT rc = {
+            (g_ClutIds[0x173] & 0x3F) << 4, g_ClutIds[0x173] >> 6, 16, 1};
+
+        shown = g_Status.subWeapon;
+        DrawSync(0);
+        StoreImage(&rc, (u_long*)clut);
+        DrawSync(0);
+        disc = rim = 0; // bit c: colour c is a disc fill or the disc rim
+        for (i = 1; i < 16; i++) {
+            c = clut[i] & 0x7FFF;
+            if (c == (4 << 5 | 2 << 10) || c == (6 << 5 | 3 << 10)) {
+                disc |= 1 << i; // RGB 0,32,16 and 0,48,24
+            } else if (c == (3 << 5 | 3 << 10)) {
+                rim |= 1 << i; // RGB 0,24,24
+            }
+        }
+        src = D_800C52F8[shown] + 4; // 16x16, 4 bits a pixel
+#define HUD_ICON(x, y)                                                         \
+    ((x) < 0 || (x) > 15 || (y) < 0 || (y) > 15                                \
+         ? 0                                                                   \
+         : src[(y) * 8 + (x) / 2] >> ((x) % 2 * 4) & 15)
+#define HUD_ITEM(x, y) (HUD_ICON(x, y) && !((disc | rim) >> HUD_ICON(x, y) & 1))
+        for (i = 0; i < LEN(icon); i++) {
+            icon[i] = 0;
+        }
+        for (y = 0; y < 16; y++) {
+            for (x = 0; x < 16; x++) {
+                c = HUD_ICON(x, y);
+                if (disc >> c & 1 ||
+                    (rim >> c & 1 && !HUD_ITEM(x - 1, y) &&
+                     !HUD_ITEM(x + 1, y) && !HUD_ITEM(x, y - 1) &&
+                     !HUD_ITEM(x, y + 1))) {
+                    c = 0;
+                }
+                icon[y * 4 + x / 4] |= c << (x % 4 * 4);
+            }
+        }
+#undef HUD_ITEM
+#undef HUD_ICON
+    }
+    LoadImage(&r, (u_long*)icon);
+}
+
 static void Hud_Layout(void) {
     Primitive* p[HUD_ALL];
     Primitive* prim;
     SubweaponDef subwpn;
-    s32 i, k;
+    s32 i, k, sweep;
     u16 clut;
 
     for (i = 0, prim = &g_PrimBuf[g_PlayerHud.primIndex1];
@@ -1635,17 +1816,22 @@ static void Hud_Layout(void) {
     if (i < HUD_ALL) {
         return;
     }
-    // sub-weapon icon, its sparkle and dot (in the left orb), the frame and
-    // the orb
-    for (i = 0; i < 5; i++) {
-        p[i]->y0 = p[i]->y1 =
-            i < 3 ? HUD_SUBWPN_Y : g_HudSpriteY[i] + HUD_DY;
+    // the frame and the orb
+    for (i = 3; i < 5; i++) {
+        p[i]->y0 = p[i]->y1 = g_HudSpriteY[i] + HUD_DY;
         p[i]->y2 = p[i]->y3 = p[i]->y0 + g_HudSpriteH[i];
-        if (i < 3) {
-            p[i]->x0 = p[i]->x2 = HUD_SUBWPN_X;
-            p[i]->x1 = p[i]->x3 = HUD_SUBWPN_X + g_HudSpriteW[i];
-        }
     }
+    // the sub-weapon icon without its small disc, at its own place and size
+    // (owner, 2026-11-29). The sparkle of that disc sweeps the liquid disc
+    // instead (Hud_Arc), and the gleam dot of the small disc is not drawn.
+    k = g_Status.subWeapon < LEN(g_HudSubRect) ? g_Status.subWeapon : 0;
+    Hud_SubIcon();
+    p[0]->x0 = p[0]->x2 = g_HudSubRect[k][0];
+    p[0]->x1 = p[0]->x3 = g_HudSubRect[k][0] + g_HudSubRect[k][2];
+    p[0]->y0 = p[0]->y1 = g_HudSubRect[k][1];
+    p[0]->y2 = p[0]->y3 = g_HudSubRect[k][1] + g_HudSubRect[k][2];
+    sweep = g_Status.subWeapon ? p[1]->p1 : 0; // 1..14 (DrawHudSubweapon)
+    p[1]->drawMode = p[2]->drawMode = DRAW_HIDE;
     p[HUD_ORB]->priority = 0x1EF; // with the flask: under the sub-weapon icon
     // HP bar: the red copy of the strip, drawn flat (mockup colours)
     prim = p[HUD_HP_BAR];
@@ -1686,7 +1872,7 @@ static void Hud_Layout(void) {
                clut);
     // the flask needs the heart cost of the sub-weapon (Heart Broach applied)
     func_800FE3C4(&subwpn, 0, false);
-    Hud_Arc(p[HUD_ARC], subwpn.heartCost);
+    Hud_Arc(p[HUD_ARC], subwpn.heartCost, sweep);
     // heart icon "x" at 3/4 (8x6 -> 6x5) at 1,43 under the flask (owner,
     // 2026-11-25)
     prim = p[HUD_HEART];
@@ -1735,6 +1921,9 @@ void DrawHud(void) {
 
 #ifdef PLATFORM_PSYZ
     g_PlayerHud.primIndex1 = AllocPrimitivesReverse(PRIM_GT4, HUD_ALL);
+    if (g_PlayerHud.primIndex1 < 0) {
+        return;
+    }
 #else
     g_PlayerHud.primIndex1 = AllocPrimitivesReverse(PRIM_GT4, HUD_NUM_SPRITES);
 #endif
@@ -1792,6 +1981,9 @@ void DrawHudSubweapon() {
     }
 #ifdef PLATFORM_PSYZ
     QuickItem_Draw();
+    if (g_PlayerHud.primIndex1 < 0) {
+        return;
+    }
 #endif
     func_800EB4F8(D_800C52F8[g_Status.subWeapon], 0, 0x3C0, 0x120);
     prim = &g_PrimBuf[g_PlayerHud.primIndex1];

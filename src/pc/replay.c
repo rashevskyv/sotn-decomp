@@ -4,6 +4,9 @@
 #include <psyz/log.h>
 #include <psyz/video.h>
 #include "pc.h"
+#include "room_stitch.h"
+#include <inttypes.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,7 +20,8 @@
 
 // Main recording header
 #define RECORDING_MAGIC "SOTN"
-#define RECORDING_VERSION 1
+#define LEGACY_RECORDING_VERSION 1
+#define RECORDING_VERSION 2
 
 // Records architecture and operating system the recorded was generated from
 #define CHUNK_MAGIC_OS "OS  "
@@ -57,6 +61,45 @@ typedef struct {
 STATIC_ASSERT(!(sizeof(DriftRecord) % 8), "must be aligned by 8");
 
 typedef struct {
+    s32 posX;
+    s32 posY;
+    s32 velocityX;
+    s32 velocityY;
+    s32 room;
+    s32 roomLeft;
+    s32 roomTop;
+    s32 engineStep;
+    u32 input;
+    u32 modFingerprint;
+    u16 step;
+    u16 substep;
+} DetailedRecord;
+STATIC_ASSERT(sizeof(DetailedRecord) == 44, "replay frame layout");
+
+typedef struct {
+    s32 posX;
+    s32 posY;
+    u32 flags;
+    u16 slot;
+    u16 id;
+    u16 step;
+    u16 substep;
+} EntityRecord;
+STATIC_ASSERT(sizeof(EntityRecord) == 20, "replay entity layout");
+
+typedef struct {
+    s32 stage;
+    s32 player;
+    s32 scale;
+    s32 wideScale;
+    s32 aspect;
+    u32 stageOwnsAssets;
+    char stageName[64];
+    char spawnPoint[64];
+} RecordedParams;
+STATIC_ASSERT(sizeof(RecordedParams) == 152, "replay parameter layout");
+
+typedef struct {
     u32 randomNext;
     s32 playableCharacter;
     s32 playerX;
@@ -83,16 +126,20 @@ static FILE* file = NULL;
 static bool didDrift = false;
 static bool exitAfterReplay = false;
 static bool fastReplay = false;
+static bool checkReplay = false;
+static bool checkPassed = false;
 static bool watchingDemo = false;
 static bool demoAborted = false;
 
 static unsigned frameCount = 0;
 static long framCountFileOffset = 0;
 
-static char* replayPadFrames = NULL;
-static DriftRecord* replayDriftRecords = NULL;
+static unsigned frameVersion = LEGACY_RECORDING_VERSION;
+static long replayFrameEnd = 0;
 static unsigned replayFrameCount = 0;
 static unsigned replayFrameCursor = 0;
+static bool recoverFrames = false;
+static RecordedParams recordedParams;
 
 static void WriteChunkHeader(
     FILE* f, const char magic[4], unsigned version, unsigned length) {
@@ -135,34 +182,123 @@ static void CaptureDriftRecord(DriftRecord* out) {
     out->gameState = g_GameState;
 }
 
-#define DRIF_FIELD_MISMATCH(field)                                             \
-    if (a->field != b->field) {                                                \
-        WARNF("  ." #field " expected=%d actual=%d", (int)b->field,            \
-              (int)a->field);                                                  \
-        matched = false;                                                       \
+static u32 ModFingerprint(void) {
+    const s32 settings[] = {
+        g_WideX,        g_WideY,        g_RoomStitch,   g_SkipCdRooms,
+        g_JpCards,      g_Cheat.refill, g_Cheat.invincible,
+        g_Cheat.walls,  g_Cheat.items,  g_Cheat.map,    g_Cheat.skipPrologue,
+        g_Cheat.character,
+    };
+    u32 hash = 2166136261u;
+    for (int i = 0; i < LEN(settings); i++) {
+        hash = (hash ^ (u32)settings[i]) * 16777619u;
     }
+    return hash;
+}
+
+static void CaptureDetailedRecord(DetailedRecord* out) {
+    out->posX = PLAYER.posX.val;
+    out->posY = PLAYER.posY.val;
+    out->velocityX = PLAYER.velocityX;
+    out->velocityY = PLAYER.velocityY;
+    out->room = g_LastRoom.active && g_LastRoom.stage == g_StageId
+                    ? g_LastRoom.room
+                    : -1;
+    out->roomLeft = g_Tilemap.left;
+    out->roomTop = g_Tilemap.top;
+    out->engineStep = g_GameEngineStep;
+    out->input = g_pads[0].pressed;
+    out->modFingerprint = ModFingerprint();
+    out->step = PLAYER.step;
+    out->substep = PLAYER.step_s;
+}
+
+static unsigned CaptureEntities(EntityRecord* records) {
+    unsigned count = 0;
+    for (unsigned i = 0; i < TOTAL_ENTITY_COUNT; i++) {
+        const Entity* entity = &g_Entities[i];
+        if (entity->entityId != 0) {
+            records[count++] = (EntityRecord){
+                entity->posX.val, entity->posY.val, entity->flags, i,
+                entity->entityId, entity->step, entity->step_s};
+        }
+    }
+    return count;
+}
+
+static bool Drift(
+    const char* field, int slot, int64_t expected, int64_t actual) {
+    if (slot < 0) {
+        WARNF("replay drift at frame %u: %s expected=%" PRId64
+              " actual=%" PRId64,
+              replayFrameCursor, field, expected, actual);
+    } else {
+        WARNF("replay drift at frame %u: entity[%d].%s expected=%" PRId64
+              " actual=%" PRId64,
+              replayFrameCursor, slot, field, expected, actual);
+    }
+    return false;
+}
+
+#define CHECK_FIELD(field)                                                     \
+    do {                                                                       \
+        if (a->field != b->field) {                                             \
+            return Drift(#field, slot, b->field, a->field);                     \
+        }                                                                      \
+    } while (0)
 
 static bool DriftRecordsMatch(const DriftRecord* a, const DriftRecord* b) {
-    bool matched = true;
-    DRIF_FIELD_MISMATCH(posXHi);
-    DRIF_FIELD_MISMATCH(posYHi);
-    DRIF_FIELD_MISMATCH(stageId);
-    DRIF_FIELD_MISMATCH(servant);
-    DRIF_FIELD_MISMATCH(subWeapon);
-    DRIF_FIELD_MISMATCH(level);
-    DRIF_FIELD_MISMATCH(hp);
-    DRIF_FIELD_MISMATCH(hpMax);
-    DRIF_FIELD_MISMATCH(mp);
-    DRIF_FIELD_MISMATCH(mpMax);
-    DRIF_FIELD_MISMATCH(hearts);
-    DRIF_FIELD_MISMATCH(heartsMax);
-    DRIF_FIELD_MISMATCH(exp);
-    DRIF_FIELD_MISMATCH(gold);
-    DRIF_FIELD_MISMATCH(randomNext);
-    DRIF_FIELD_MISMATCH(gameStep);
-    DRIF_FIELD_MISMATCH(gameState);
-    return matched;
+    const int slot = -1;
+    CHECK_FIELD(posXHi);
+    CHECK_FIELD(posYHi);
+    CHECK_FIELD(stageId);
+    CHECK_FIELD(servant);
+    CHECK_FIELD(subWeapon);
+    CHECK_FIELD(level);
+    CHECK_FIELD(hp);
+    CHECK_FIELD(hpMax);
+    CHECK_FIELD(mp);
+    CHECK_FIELD(mpMax);
+    CHECK_FIELD(hearts);
+    CHECK_FIELD(heartsMax);
+    CHECK_FIELD(exp);
+    CHECK_FIELD(gold);
+    CHECK_FIELD(randomNext);
+    CHECK_FIELD(gameStep);
+    CHECK_FIELD(gameState);
+    return true;
 }
+
+static bool DetailedRecordsMatch(
+    const DetailedRecord* a, const DetailedRecord* b) {
+    const int slot = -1;
+    CHECK_FIELD(modFingerprint);
+    CHECK_FIELD(input);
+    CHECK_FIELD(posX);
+    CHECK_FIELD(posY);
+    CHECK_FIELD(velocityX);
+    CHECK_FIELD(velocityY);
+    CHECK_FIELD(step);
+    CHECK_FIELD(substep);
+    CHECK_FIELD(room);
+    CHECK_FIELD(roomLeft);
+    CHECK_FIELD(roomTop);
+    CHECK_FIELD(engineStep);
+    return true;
+}
+
+static bool EntityRecordsMatch(const EntityRecord* a, const EntityRecord* b) {
+    const int slot = b->slot;
+    CHECK_FIELD(slot);
+    CHECK_FIELD(id);
+    CHECK_FIELD(posX);
+    CHECK_FIELD(posY);
+    CHECK_FIELD(step);
+    CHECK_FIELD(substep);
+    CHECK_FIELD(flags);
+    return true;
+}
+#undef CHECK_FIELD
 
 static void WriteOsChunk(FILE* f) {
     char osName[8] = {0};
@@ -198,6 +334,27 @@ static void WriteOsChunk(FILE* f) {
 }
 
 static void WriteParamChunk(FILE* f, const struct InitGameParams* params) {
+    if (frameVersion == RECORDING_VERSION) {
+        int Wide_GetScale(void);
+        RecordedParams state = {0};
+        state.stage = params->stage;
+        state.player = params->player;
+        state.scale = params->scale;
+        state.wideScale = Wide_GetScale();
+        state.aspect = g_Aspect;
+        state.stageOwnsAssets = params->stageOwnsAssets;
+        if (params->stageName) {
+            snprintf(state.stageName, sizeof(state.stageName), "%s",
+                     params->stageName);
+        }
+        if (params->spawnPoint) {
+            snprintf(state.spawnPoint, sizeof(state.spawnPoint), "%s",
+                     params->spawnPoint);
+        }
+        WriteChunkHeader(f, CHUNK_MAGIC_PARA, RECORDING_VERSION, sizeof(state));
+        fwrite(&state, sizeof(state), 1, f);
+        return;
+    }
     s32 stage = params->stage;
     s32 player = params->player;
     WriteChunkHeader(f, CHUNK_MAGIC_PARA, 1, sizeof(stage) + sizeof(player));
@@ -205,22 +362,39 @@ static void WriteParamChunk(FILE* f, const struct InitGameParams* params) {
     fwrite(&player, sizeof(player), 1, f);
 }
 
-static void ApplyParaChunk(FILE* f, unsigned length) {
-    long chunkEnd = ftell(f) + (long)length;
+static bool ApplyParaChunk(FILE* f, unsigned version, unsigned length) {
     s32 stage;
     s32 player;
 
-    if (fread(&stage, sizeof(stage), 1, f) != 1 ||
+    if (version == RECORDING_VERSION) {
+        RecordedParams* state = &recordedParams;
+        if (length != sizeof(*state) || fread(state, sizeof(*state), 1, f) != 1 ||
+            !memchr(state->stageName, 0, sizeof(state->stageName)) ||
+            !memchr(state->spawnPoint, 0, sizeof(state->spawnPoint)) ||
+            state->scale < 1 || state->scale > 8 ||
+            state->aspect < 0 || state->aspect >= WIDE_ASPECTS) {
+            return false;
+        }
+        g_GameParams.stage = state->stage;
+        g_GameParams.player = state->player;
+        g_GameParams.scale = state->scale;
+        g_GameParams.stageOwnsAssets = state->stageOwnsAssets != 0;
+        g_GameParams.stageName = *state->stageName ? state->stageName : NULL;
+        g_GameParams.spawnPoint = *state->spawnPoint ? state->spawnPoint : NULL;
+        g_Aspect = state->aspect;
+        Wide_Config(state->wideScale);
+        return true;
+    }
+    if (length < sizeof(stage) + sizeof(player) ||
+        fread(&stage, sizeof(stage), 1, f) != 1 ||
         fread(&player, sizeof(player), 1, f) != 1) {
-        WARNF("PARA chunk is malformed, skipping remaining bytes");
-        fseek(f, chunkEnd, SEEK_SET);
-        return;
+        return false;
     }
 
     g_GameParams.stage = stage;
     g_GameParams.player = player;
 
-    fseek(f, chunkEnd, SEEK_SET);
+    return true;
 }
 
 static void WriteInitChunk(FILE* f) {
@@ -264,7 +438,7 @@ static void WriteInitChunk(FILE* f) {
     fwrite(&g_MenuNavigation, navSize, 1, f);
 }
 
-static void ApplyInitChunk(FILE* f, unsigned length) {
+static bool ApplyInitChunk(FILE* f, unsigned length) {
     InitScalars scalars;
     unsigned blobSize;
     long chunkEnd = ftell(f) + (long)length;
@@ -323,79 +497,76 @@ static void ApplyInitChunk(FILE* f, unsigned length) {
         goto fail;
     }
 
-    fseek(f, chunkEnd, SEEK_SET);
-    return;
+    return ftell(f) <= chunkEnd;
 
 fail:
-    WARNF("INIT chunk is malformed, skipping remaining bytes");
-    fseek(f, chunkEnd, SEEK_SET);
+    return false;
 }
 
 #define FRAM_FRAME_LEN (PAD_BUF_LEN + sizeof(DriftRecord))
 
-static void LoadFramChunk(FILE* f, unsigned length) {
+static bool LoadFramChunk(FILE* f, long fileEnd, unsigned length) {
     long payloadStart = ftell(f);
-    long chunkEnd = payloadStart + (long)length;
-    unsigned frameCount;
-    long fileEnd;
-    unsigned i;
-
-    if (fread(&frameCount, sizeof(frameCount), 1, f) != 1) {
-        WARNF("FRAM chunk is malformed, skipping remaining bytes");
-        fseek(f, chunkEnd, SEEK_SET);
-        return;
+    long available = fileEnd - payloadStart;
+    if (payloadStart < 0 || available < (long)sizeof(replayFrameCount) ||
+        fread(&replayFrameCount, sizeof(replayFrameCount), 1, f) != 1) {
+        return false;
     }
-
-    fseek(f, 0, SEEK_END);
-    fileEnd = ftell(f);
-    if (length == 0 || chunkEnd > fileEnd) {
-        chunkEnd = fileEnd;
-        length = (u32)(chunkEnd - payloadStart);
-        frameCount = (length - sizeof(frameCount)) / FRAM_FRAME_LEN;
-        WARNF("FRAM chunk was not finalized with a clean shutdown; "
-              "recovering %u frames from the rest of the file",
-              frameCount);
+    if (checkReplay &&
+        (!length || (uint64_t)available != length || !replayFrameCount)) {
+        ERRORF("replay check requires a finalized, nonempty recording");
+        return false;
     }
-    fseek(f, payloadStart + sizeof(frameCount), SEEK_SET);
-
-    replayPadFrames = malloc((size_t)frameCount * PAD_BUF_LEN);
-    replayDriftRecords = malloc((size_t)frameCount * sizeof(DriftRecord));
-    for (i = 0; i < frameCount; i++) {
-        if (fread(&replayPadFrames[(size_t)i * PAD_BUF_LEN], 1, PAD_BUF_LEN,
-                  f) != PAD_BUF_LEN ||
-            fread(&replayDriftRecords[i], sizeof(DriftRecord), 1, f) != 1) {
-            WARNF("FRAM chunk has fewer frames than declared; got %u of %u", i,
-                  frameCount);
-            frameCount = i;
-            break;
+    recoverFrames = length == 0 || length > (uint64_t)available;
+    replayFrameEnd = recoverFrames ? fileEnd : payloadStart + length;
+    if (frameVersion == LEGACY_RECORDING_VERSION) {
+        unsigned availableFrames = (replayFrameEnd - ftell(f)) / FRAM_FRAME_LEN;
+        if (recoverFrames || replayFrameCount > availableFrames) {
+            replayFrameCount = availableFrames;
         }
+        recoverFrames = false;
     }
-    replayFrameCount = frameCount;
     replayFrameCursor = 0;
-
-    fseek(f, chunkEnd, SEEK_SET);
+    return recoverFrames ? ftell(f) < replayFrameEnd : replayFrameCount != 0;
 }
 
-static void ParseChunks(FILE* f) {
+static bool ParseChunks(FILE* f, long fileEnd) {
     char magic[4];
     unsigned version;
     unsigned length;
+    bool gotInit = false;
+    bool gotParams = false;
 
     while (ReadChunkHeader(f, magic, &version, &length)) {
+        long start = ftell(f);
+        if (!memcmp(magic, CHUNK_MAGIC_FRAM, 4) && version == frameVersion) {
+            return (!checkReplay || (gotInit && gotParams)) &&
+                   LoadFramChunk(f, fileEnd, length);
+        }
+        if (start < 0 || start > fileEnd ||
+            length > (uint64_t)(fileEnd - start)) {
+            return false;
+        }
         if (memcmp(magic, CHUNK_MAGIC_INIT, 4) == 0 && version == 1) {
-            ApplyInitChunk(f, length);
-        } else if (memcmp(magic, CHUNK_MAGIC_PARA, 4) == 0 && version == 1) {
-            ApplyParaChunk(f, length);
-        } else if (memcmp(magic, CHUNK_MAGIC_FRAM, 4) == 0 && version == 1) {
-            LoadFramChunk(f, length);
-        } else if (memcmp(magic, CHUNK_MAGIC_OS, 4) == 0) {
-            fseek(f, length, SEEK_CUR);
-        } else {
+            gotInit = ApplyInitChunk(f, length);
+            if (!gotInit) {
+                return false;
+            }
+        } else if (memcmp(magic, CHUNK_MAGIC_PARA, 4) == 0 &&
+                   version == frameVersion) {
+            gotParams = ApplyParaChunk(f, version, length);
+            if (!gotParams) {
+                return false;
+            }
+        } else if (memcmp(magic, CHUNK_MAGIC_OS, 4) != 0) {
             WARNF("unrecognized recording chunk '%.4s' v%u, skipping %u bytes",
                   magic, version, length);
-            fseek(f, length, SEEK_CUR);
+        }
+        if (fseek(f, start + length, SEEK_SET) != 0) {
+            return false;
         }
     }
+    return false;
 }
 
 // intervaled PAD0 input + drift detection record
@@ -408,25 +579,74 @@ static void RecordFrame(void) {
     CaptureDriftRecord(&drift);
     fwrite(&drift, sizeof(drift), 1, file);
 
+    if (frameVersion == RECORDING_VERSION) {
+        DetailedRecord state;
+        EntityRecord entities[TOTAL_ENTITY_COUNT];
+        CaptureDetailedRecord(&state);
+        unsigned count = CaptureEntities(entities);
+        fwrite(&state, sizeof(state), 1, file);
+        fwrite(&count, sizeof(count), 1, file);
+        fwrite(entities, sizeof(*entities), count, file);
+    }
+
     // ensure frame gets written in the event the game crashes right after
-    fflush(file);
+    if (fflush(file) != 0 || ferror(file)) {
+        ERRORF("recording write failed after %u frames", frameCount);
+        fclose(file);
+        file = NULL;
+        mode = REPLAY_MODE_NONE;
+        return;
+    }
     frameCount++;
 }
 
-static void ReplayFrameReal(void) {
-    Psyz_PadsSet(0, &replayPadFrames[(size_t)replayFrameCursor * PAD_BUF_LEN],
-                 PAD_BUF_LEN);
+static bool ReadReplayFrame(void) {
+    char pad[PAD_BUF_LEN];
+    DriftRecord expected;
+    DetailedRecord expectedState;
+    EntityRecord expectedEntities[TOTAL_ENTITY_COUNT];
+    unsigned expectedCount = 0;
 
-    DriftRecord live;
-    const DriftRecord* expected = &replayDriftRecords[replayFrameCursor];
-    CaptureDriftRecord(&live);
-    if (!didDrift && !DriftRecordsMatch(&live, expected)) {
-        didDrift = true;
-        WARNF("replay drifted from recording at frame %u; rest of the "
-              "playthrough may be inaccurate",
-              replayFrameCursor);
+    if (fread(pad, 1, sizeof(pad), file) != sizeof(pad) ||
+        fread(&expected, sizeof(expected), 1, file) != 1) {
+        return false;
     }
-    replayFrameCursor++;
+    if (frameVersion == RECORDING_VERSION &&
+        (fread(&expectedState, sizeof(expectedState), 1, file) != 1 ||
+         fread(&expectedCount, sizeof(expectedCount), 1, file) != 1 ||
+         expectedCount > TOTAL_ENTITY_COUNT ||
+         fread(expectedEntities, sizeof(*expectedEntities), expectedCount,
+               file) != expectedCount)) {
+        return false;
+    }
+    if (ftell(file) > replayFrameEnd) {
+        return false;
+    }
+
+    if (!didDrift) {
+        DriftRecord live;
+        CaptureDriftRecord(&live);
+        didDrift = !DriftRecordsMatch(&live, &expected);
+        if (!didDrift && frameVersion == RECORDING_VERSION) {
+            DetailedRecord state;
+            EntityRecord entities[TOTAL_ENTITY_COUNT];
+            CaptureDetailedRecord(&state);
+            unsigned count = CaptureEntities(entities);
+            didDrift = !DetailedRecordsMatch(&state, &expectedState);
+            if (!didDrift && count != expectedCount) {
+                didDrift = !Drift("entities.count", -1, expectedCount, count);
+            }
+            for (unsigned i = 0; !didDrift && i < count; i++) {
+                didDrift = !EntityRecordsMatch(&entities[i], &expectedEntities[i]);
+            }
+        }
+    }
+    if (checkReplay && didDrift) {
+        g_IsQuitRequested = true;
+    } else {
+        Psyz_PadsSet(0, pad, sizeof(pad));
+    }
+    return true;
 }
 
 static void ReplayEnded(void) {
@@ -439,9 +659,33 @@ static void ReplayEnded(void) {
 }
 
 static void ReplayFrame(void) {
-    if (replayFrameCursor < replayFrameCount) {
-        ReplayFrameReal();
-    } else {
+    if ((checkReplay && didDrift) || checkPassed) {
+        return;
+    }
+    if (recoverFrames ? ftell(file) < replayFrameEnd
+                      : replayFrameCursor < replayFrameCount) {
+        if (!ReadReplayFrame()) {
+            ERRORF("could not read replay frame %u", replayFrameCursor);
+            didDrift = true;
+            replayFrameCursor = replayFrameCount;
+            recoverFrames = false;
+            ReplayEnded();
+            return;
+        }
+        replayFrameCursor++;
+    }
+    if (!recoverFrames && replayFrameCursor == replayFrameCount &&
+        checkReplay && !didDrift) {
+        checkPassed = ftell(file) == replayFrameEnd;
+        if (checkPassed) {
+            INFOF("replay check passed: %u frames", replayFrameCursor);
+        } else {
+            ERRORF("replay has data after the last declared frame");
+            didDrift = true;
+        }
+        ReplayEnded();
+    } else if (recoverFrames ? ftell(file) >= replayFrameEnd
+                             : replayFrameCursor >= replayFrameCount) {
         ReplayEnded();
     }
 }
@@ -467,36 +711,51 @@ static void DemoFrame(void) {
     ReplayEnded();
 }
 
-static void StartReplay(const struct InitGameParams* params) {
+static bool StartReplay(const struct InitGameParams* params) {
     char magic[4];
     unsigned version;
+    long fileEnd;
 
     file = fopen(params->replayPath, "rb");
     if (!file) {
-        WARNF("failed to open '%s' for replay", params->replayPath);
-        return;
+        ERRORF("failed to open '%s' for replay", params->replayPath);
+        return false;
     }
     if (fread(magic, 1, 4, file) != 4 || memcmp(magic, RECORDING_MAGIC, 4) ||
         fread(&version, sizeof(version), 1, file) != 1) {
         ERRORF("'%s' is not a valid recording file", params->replayPath);
-        fclose(file);
-        file = NULL;
-        return;
+        goto fail;
     }
-    if (version != RECORDING_VERSION) {
-        ERRORF("'%s' has version %d but replay only accepts %d version",
-               params->replayPath, version, RECORDING_VERSION);
-        fclose(file);
-        file = NULL;
-        return;
+    if (version != LEGACY_RECORDING_VERSION && version != RECORDING_VERSION) {
+        ERRORF("'%s' has unsupported recording version %u", params->replayPath,
+               version);
+        goto fail;
     }
-    ParseChunks(file);
-    exitAfterReplay = params->exitAfterReplay;
+    checkReplay = params->checkReplay;
+    if (checkReplay && version == LEGACY_RECORDING_VERSION) {
+        ERRORF("recording version 1 supports playback; replay check requires "
+               "a detailed recording made with --record");
+        goto fail;
+    }
+    frameVersion = version;
+    if (fseek(file, 0, SEEK_END) != 0 || (fileEnd = ftell(file)) < 8 ||
+        fseek(file, 8, SEEK_SET) != 0 || !ParseChunks(file, fileEnd)) {
+        ERRORF("'%s' has invalid or incomplete recording chunks",
+               params->replayPath);
+        goto fail;
+    }
+    exitAfterReplay = params->exitAfterReplay || checkReplay;
     fastReplay = params->replayBoundlessFramerate;
     if (fastReplay) {
         Psyz_VideoSetVsyncMode(PSYZ_VSYNC_LIMITLESS);
     }
     mode = REPLAY_MODE_REPLAY;
+    return true;
+
+fail:
+    fclose(file);
+    file = NULL;
+    return false;
 }
 
 // Rotate the default recordings. rec4.bin is deleted, existing recordings are
@@ -548,17 +807,26 @@ static void StartRecording(const struct InitGameParams* params) {
         fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
     }
 #endif
+    // Keep automatic diagnostic recordings small. --record opts into the
+    // full entity snapshots used by replay check.
+    frameVersion =
+        params->recordPath ? RECORDING_VERSION : LEGACY_RECORDING_VERSION;
+    // The SDL backend can close the process directly on a window quit.
+    if (frameVersion == RECORDING_VERSION && atexit(Replay_Reset) != 0) {
+        ERRORF("failed to register recording finalization");
+        fclose(file);
+        file = NULL;
+        return;
+    }
     fwrite(RECORDING_MAGIC, 1, 4, file);
-    unsigned version = RECORDING_VERSION;
-    fwrite(&version, sizeof(version), 1, file);
+    fwrite(&frameVersion, sizeof(frameVersion), 1, file);
 
     WriteOsChunk(file);
     WriteParamChunk(file, params);
     WriteInitChunk(file);
 
-    // we don't yet know how many frames the records will be, for now user 0.
-    // if replaying will find a 0, it means the game likely crashed
-    WriteChunkHeader(file, CHUNK_MAGIC_FRAM, 1, 0);
+    // A zero payload length marks an unfinished recording.
+    WriteChunkHeader(file, CHUNK_MAGIC_FRAM, frameVersion, 0);
     framCountFileOffset = ftell(file);
     unsigned placeholderFrameCount = 0;
     fwrite(&placeholderFrameCount, sizeof(placeholderFrameCount), 1, file);
@@ -567,9 +835,11 @@ static void StartRecording(const struct InitGameParams* params) {
     mode = REPLAY_MODE_RECORD;
 }
 
-void Replay_Init(const struct InitGameParams* params) {
+bool Replay_Init(const struct InitGameParams* params) {
+    didDrift = false;
+    checkPassed = false;
     if (params->replayPath) {
-        StartReplay(params);
+        return StartReplay(params);
     } else if (params->demo >= 0) {
         watchingDemo = true;
         exitAfterReplay = params->exitAfterReplay;
@@ -581,13 +851,22 @@ void Replay_Init(const struct InitGameParams* params) {
         // always record, useful for catching bugs
         StartRecording(params);
     }
+    return true;
 }
 
 void Replay_Reset(void) {
     if (mode == REPLAY_MODE_RECORD) {
         if (file) {
-            fseek(file, framCountFileOffset, SEEK_SET);
-            fwrite(&frameCount, sizeof(frameCount), 1, file);
+            long end = ftell(file);
+            long payloadLength = end - framCountFileOffset;
+            if (payloadLength >= (long)sizeof(frameCount) &&
+                (uint64_t)payloadLength <= UINT_MAX &&
+                fseek(file, framCountFileOffset - (long)sizeof(unsigned),
+                      SEEK_SET) == 0) {
+                unsigned length = payloadLength;
+                fwrite(&length, sizeof(length), 1, file);
+                fwrite(&frameCount, sizeof(frameCount), 1, file);
+            }
             fclose(file);
             file = NULL;
         }
@@ -597,10 +876,6 @@ void Replay_Reset(void) {
             fclose(file);
             file = NULL;
         }
-        free(replayPadFrames);
-        replayPadFrames = NULL;
-        free(replayDriftRecords);
-        replayDriftRecords = NULL;
         replayFrameCount = 0;
         replayFrameCursor = 0;
         exitAfterReplay = false;
@@ -624,5 +899,7 @@ void Replay_OnFrame(void) {
 }
 
 bool Replay_DidDrift(void) { return didDrift; }
+
+bool Replay_CheckPassed(void) { return checkPassed; }
 
 bool Replay_DemoAborted(void) { return demoAborted; }

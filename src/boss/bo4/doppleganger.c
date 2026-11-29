@@ -58,12 +58,18 @@ static void func_us_801C1A38(void) {
         entity->flags = FLAG_POS_CAMERA_LOCKED;
     }
     g_Entities[E_ID_41].primIndex = g_api.AllocPrimitives(PRIM_TILE, 6);
-    g_Entities[E_ID_41].flags |= FLAG_HAS_PRIMS;
-    prim = &g_PrimBuf[g_Entities[E_ID_41].primIndex];
+#ifdef PLATFORM_PSYZ
+    if (g_Entities[E_ID_41].primIndex >= 0) {
+#endif
+        g_Entities[E_ID_41].flags |= FLAG_HAS_PRIMS;
+        prim = &g_PrimBuf[g_Entities[E_ID_41].primIndex];
 
-    for (i = 0; prim != NULL; i++, prim = prim->next) {
-        prim->drawMode = DRAW_HIDE | DRAW_UNK02;
+        for (i = 0; prim != NULL; i++, prim = prim->next) {
+            prim->drawMode = DRAW_HIDE | DRAW_UNK02;
+        }
+#ifdef PLATFORM_PSYZ
     }
+#endif
 
     for (i = 0; i < 32; i++) {
         angle = (rand() & 0x3FF) + 0x100;

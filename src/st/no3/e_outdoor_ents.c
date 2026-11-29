@@ -788,7 +788,11 @@ void EntityCastleBridge(Entity* self) {
 
         primIndex = g_api.AllocPrimitives(PRIM_GT4, primCount);
 
+#ifdef PLATFORM_PSYZ
+        if (primIndex < 0) {
+#else
         if (primIndex == 0) {
+#endif
             DestroyEntity(self);
             return;
         }
@@ -984,7 +988,11 @@ void EntityDistantBackgroundTrees(Entity* self) {
         InitializeEntity(g_EInitSpawner);
         // wide view: 12 more 30 px tiles per side (WIDE_X up to 352)
         primIndex = g_api.AllocPrimitives(PRIM_GT4, WIDE_POOL(9, 33));
+#ifdef PLATFORM_PSYZ
+        if (primIndex < 0) {
+#else
         if (primIndex == 0) {
+#endif
             DestroyEntity(self);
             return;
         }
