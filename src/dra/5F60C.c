@@ -1325,6 +1325,8 @@ static const u8 g_HudSubRect[10][3] = {
 #define HUD_FLASK_CLUT_Y 511
 #define HUD_FLASK_CLUT 0x3FD // a g_ClutIds slot (0x3FE, 0x3FF: lang.c)
 static u32 g_HudFlaskKey; // what the VRAM holds (level, tilt, colour); 0 = nothing
+static u32 g_HudFlaskImgKey; // the still flask picture in VRAM; 0 = unknown
+static u32 g_HudSubIconKey; // the icon without the disc in VRAM; 0 = none
 // The status CLUT of the HP bar (Hud_HpClut): u 128..191 of the last row (v
 // 255, y 511): zero in both F_GAME files, as the other rows from 254 down;
 // g_ClutIds slot 0x3FC is unused.
@@ -1353,6 +1355,8 @@ void Hud_PatchVram(void) {
     s32 i, u, v, c;
 
     g_HudFlaskKey = 0; // the tileset load wiped the flask: draw it again
+    g_HudFlaskImgKey = 0;
+    g_HudSubIconKey = 0;
     g_HudHpClut = 0;
     DrawSync(0);
     StoreImage(&r, (u_long*)vram);
@@ -1544,7 +1548,7 @@ static void Hud_Arc(Primitive* p, s32 cost, s32 sweep) {
     RECT ri = {960 + HUD_FLASK_U / 4, 256 + HUD_FLASK_V, 7, HUD_FLASK_H};
     RECT rc = {HUD_FLASK_CLUT_X, HUD_FLASK_CLUT_Y, 16, 1};
     s32 h, m, n, c, x, y, pad;
-    u32 key;
+    u32 key, still;
 
     h = g_Status.hearts;
     m = g_Status.heartsMax;
@@ -1559,14 +1563,21 @@ static void Hud_Arc(Primitive* p, s32 cost, s32 sweep) {
     } else if (g_Status.subWeapon && cost > 0) {
         c = h < cost * 2 ? 2 : h < cost * 3 ? 3 : 0;
     }
-    pad = g_HudLiquidSim ? Port_PadTilt() : 0; // first: it reads the shake
-    key = Hud_LiquidFrame(img, pal, h, n, c, pad,
-                          g_HudLiquidSim ? Port_PadShake() : 0,
-                          g_GameTimer & 0xFFFFF, sweep, g_HudLiquidSim);
-    LoadImage(&ri, (u_long*)img);
-    if (g_HudFlaskKey != key) {
-        g_HudFlaskKey = key;
-        LoadImage(&rc, (u_long*)pal);
+    // motion off: the picture depends on n, c and sweep only (T194)
+    still = 0x80000000u | n | c << 9 | sweep << 11;
+    if (g_HudLiquidSim || g_HudFlaskImgKey != still || !g_HudFlaskKey) {
+        pad = g_HudLiquidSim ? Port_PadTilt() : 0; // first: it reads the shake
+        key = Hud_LiquidFrame(img, pal, h, n, c, pad,
+                              g_HudLiquidSim ? Port_PadShake() : 0,
+                              g_GameTimer & 0xFFFFF, sweep, g_HudLiquidSim);
+        if (g_HudLiquidSim || g_HudFlaskImgKey != still) {
+            LoadImage(&ri, (u_long*)img);
+            g_HudFlaskImgKey = g_HudLiquidSim ? 0 : still;
+        }
+        if (g_HudFlaskKey != key) {
+            g_HudFlaskKey = key;
+            LoadImage(&rc, (u_long*)pal);
+        }
     }
     g_ClutIds[HUD_FLASK_CLUT] = GetClut(HUD_FLASK_CLUT_X, HUD_FLASK_CLUT_Y);
     x = HUD_FLASK_CX - 13;
@@ -1580,18 +1591,24 @@ static void Hud_Arc(Primitive* p, s32 cost, s32 sweep) {
 }
 
 // The sub-weapon icon without its small disc (owner, HUD editor "nd"). The
-// stock code loads the icon to tpage 0x1F u 0, v 0x20 every frame; this loads
-// it again with the disc colours of CLUT 0x173 cleared: the two fill colours,
-// and the dark rim except where it outlines the item.
+// stock code loads the icon to tpage 0x1F u 0, v 0x20; this loads it again
+// with the disc colours of CLUT 0x173 cleared: the two fill colours, and the
+// dark rim except where it outlines the item. Both load only when the
+// sub-weapon changes (g_HudSubIconKey, T194).
 static void Hud_SubIcon(void) {
     static u16 icon[4 * 16];
     static s32 shown = -1;
+    u32 key;
     RECT r = {0x3C0, 0x120, 4, 16};
     u16 clut[16];
     u8* src;
     s32 i, x, y, c, disc, rim;
 
     if (!g_Status.subWeapon || g_Status.subWeapon >= LEN(g_HudSubRect)) {
+        return;
+    }
+    key = 0x80000000u | g_Status.subWeapon;
+    if (key == g_HudSubIconKey) {
         return;
     }
     if (shown != g_Status.subWeapon) {
@@ -1635,6 +1652,7 @@ static void Hud_SubIcon(void) {
 #undef HUD_ITEM
 #undef HUD_ICON
     }
+    g_HudSubIconKey = key;
     LoadImage(&r, (u_long*)icon);
 }
 
@@ -1821,7 +1839,15 @@ void DrawHudSubweapon() {
         return;
     }
 #endif
+#ifdef PLATFORM_PSYZ
+    // the icon without its disc is in VRAM already: no stock load (T194)
+    if (g_HudSubIconKey != (0x80000000u | g_Status.subWeapon)) {
+        func_800EB4F8(D_800C52F8[g_Status.subWeapon], 0, 0x3C0, 0x120);
+        g_HudSubIconKey = 0; // the stock icon: Hud_SubIcon loads it again
+    }
+#else
     func_800EB4F8(D_800C52F8[g_Status.subWeapon], 0, 0x3C0, 0x120);
+#endif
     prim = &g_PrimBuf[g_PlayerHud.primIndex1];
     if (g_Status.subWeapon != 0) {
         prim->drawMode = DRAW_ABSPOS | DRAW_TPAGE2 | DRAW_TPAGE | DRAW_TRANSP;
