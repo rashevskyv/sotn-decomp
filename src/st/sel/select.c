@@ -1163,6 +1163,9 @@ void func_801AD590(void) {
 
 static char* D_80180468 = "richter ";
 
+#ifdef PLATFORM_PSYZ
+static s32 s_SelNamePlayer; // the retail pick: Alucard, or Richter by name
+#endif
 void func_801AD66C(void) {
     s32 i;
     s32 nSpaces;
@@ -1204,6 +1207,8 @@ void func_801AD66C(void) {
         g_PlayableCharacter = PLAYER_ALUCARD;
     }
 #ifdef PLATFORM_PSYZ
+    // charsel.h: the Player select cursor starts here, not on the cheat's pick
+    s_SelNamePlayer = g_PlayableCharacter;
     // cheat CHARACTER: the new game belongs to the character it starts with
     g_PlayableCharacter = Cheat_Character(g_PlayableCharacter);
     g_CheatSaveChar = g_PlayableCharacter;

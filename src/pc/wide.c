@@ -162,8 +162,8 @@ static const char ini_cheats[] =
 static const char ini_cheat_keys[] =
     "; cheat_map: the whole map of both castles explored (the room count too).\n"
     "; cheat_skip_prologue: a new game starts as Alucard at the castle gate.\n"
-    "; cheat_character: who plays a loaded save, and the first card of the\n"
-    "; Player select of a new game (the pick wins). 0 = the game's own rule,\n"
+    "; cheat_character: who plays a loaded save; a new game's Player select\n"
+    "; starts on Alucard and shows this Maria first. 0 = the game's own rule,\n"
     "; 1 = Alucard; 2 = Richter; 4 = Maria (PSP). 3 (Richter, Saturn)\n"
     "; and 5 (Maria, Saturn) are kept for later. A save keeps its own owner.\n";
 
