@@ -447,7 +447,8 @@ static void WideCamera(void) {
     scroll += put_y;
 #ifdef VERSION_PC
     s32 view_y = Wide_ClampStageY(scroll, lo, hi);
-    if (age <= 30 || g_unkGraphicsStruct.unk24) {
+    if (age <= 30 || g_unkGraphicsStruct.unk24 || g_CutsceneHasControl ||
+        g_DemoMode != Demo_None) {
         ease_y = 0;
     } else if (lo != last_lo_y || hi != last_hi_y) {
         ease_y = g_Tilemap.scrollY.i.hi - view_y;
