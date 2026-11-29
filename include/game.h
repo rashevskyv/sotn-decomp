@@ -1423,7 +1423,7 @@ unsigned char* Lang_ScriptStart(unsigned char* script);
 #define LANG_ROW(table, index, s) Lang_Row(table, index, s)
 const char* Lang_NameDelete(const char* s);
 #define LANG_NAME_DELETE(s) Lang_NameDelete(s)
-// uk: the Ukrainian gothic word of the file select for a stock one, or NULL
+// the gothic word of the file select for a stock one in this language, or NULL
 const char* Lang_Gothic(const char* word);
 // the pause menu's serif atlas in VRAM (1 open, 0 put the VRAM back); under
 // en it holds the stock cells and the two stat arrows only
@@ -1438,9 +1438,10 @@ int Lang_MenuFont(int on);
 int Lang_MenuFontOn(void);
 const char* Lang_Port(int index);
 const u8* Lang_EquipNameRanks(bool hand);
-// uk: the area name of a stage (tools/lang/uk/ua_zones.json), or NULL
+// translated: the area name of a stage (the zones json of the pack), or NULL
 const char* Lang_Zone(int stage);
-// uk: the 11 rows (4 bytes, 4 bits a pixel) of a serif menu cell, or NULL
+// translated: the 11 rows (4 bytes, 4 bits a pixel) of a serif menu cell, or
+// NULL
 const unsigned char* Lang_MenuCell(int code);
 // the same under en too, where only the shared cells (stat arrows) exist
 const unsigned char* Lang_MenuCellAny(int code);

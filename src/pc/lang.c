@@ -4,10 +4,10 @@
 // boot. The Ukrainian pack g_LangPackUk is built into the program by CMake;
 // the Spanish one is the files of lang/es/ in the working directory (on the
 // Switch /switch/sotn-native/lang/es/), made by `SOTN_LANG=es sotn_lang.py
-// pack`. With an empty or missing pack the game stays English. Under en only
-// the serif Latin cells of the pause
-// menu (tools/lang/serif_latin.py: letters, digits, marks and the stat
-// arrows MENU_CELL_UP, MENU_CELL_DOWN) come from the pack.
+// pack`. With an empty, missing or cut short pack the game stays English.
+// Under en only the serif Latin cells of the pause menu
+// (tools/lang/serif_latin.py: letters, digits, marks and the stat arrows
+// MENU_CELL_UP, MENU_CELL_DOWN) come from the built-in pack.
 #include <game.h>
 #include "ini_keys.h"
 #include <stdio.h>
@@ -63,7 +63,7 @@ static int n_glyphs;
 static const u8* dfont[256]; // the dialogue font: 8x11 cells, 4 bytes a row
 static int n_dfont;
 static const u8* mfont[256]; // the pause menu's serif cells by 8x8 cell code
-static u16 msjis[256]; // the 12x16 font code of a uk mfont cell (bytes 2, 3)
+static u16 msjis[256]; // the 12x16 font code of an mfont cell (bytes 2, 3)
 static int n_mfont;
 typedef struct {
     RECT rect;
@@ -149,6 +149,64 @@ const u8* Lang_File(const char* name, u32* len) {
     return NULL;
 }
 
+// The files of fixed-size records: magic[8], u32 count, the records.
+#define FONT8_REC 33 // u8 code, 8 rows of 4 bytes
+#define CELL_REC 48  // u8 code, flags, u16 sjis, 11 rows of 4 bytes
+#define GLYPH_REC 34 // u16 code, flags, 30 bytes of rows
+#define POPUP_REC 12 // a GuardTextControl (src/dra/7879C.c)
+#define N_POPUPS 21
+
+// a file that is there but does not hold what its header says
+static void Damaged(const char* name) {
+    fprintf(stderr, "[lang] %s: %s is damaged or cut short\n",
+            pack_lang == PCLANG_ES ? "es" : "uk", name);
+}
+
+// The records of a file and their count, or NULL: not there, or not whole.
+static const u8* Records(
+    const char* name, const char* magic, u32 size, u32* n) {
+    u32 len;
+    const u8* p = Lang_File(name, &len);
+    if (!p) {
+        return NULL;
+    }
+    if (len < 12 || memcmp(p, magic, 8) || Rd32(p + 8) > (len - 12) / size) {
+        Damaged(name);
+        return NULL;
+    }
+    *n = Rd32(p + 8);
+    return p + 12;
+}
+
+// text.bin, version 2: "SOTNLANG", u32 version, u32 n, n x 16-byte entries,
+// the texts. NULL unless every entry and its text lie in the file.
+static const u8* TextFile(u32* n) {
+    u32 len, i, count, blob;
+    const u8* p = Lang_File("text.bin", &len);
+    if (!p) {
+        return NULL;
+    }
+    if (len < 16 || memcmp(p, "SOTNLANG", 8) || Rd32(p + 8) != 2 ||
+        (count = Rd32(p + 12)) > (len - 16) / 16) {
+        Damaged("text.bin");
+        return NULL;
+    }
+    blob = len - 16 - count * 16;
+    for (i = 0; i < count; i++) {
+        const u8* e = p + 16 + i * 16;
+        u32 off = Rd32(e + 8), size = Rd16(e + 12);
+        u16 index = Rd16(e + 14);
+        if (off > blob || size > blob - off ||
+            (Rd16(e) == T_MENU && index != NO_INDEX &&
+             index >= LEN(g_MenuStr))) {
+            Damaged("text.bin");
+            return NULL;
+        }
+    }
+    *n = count;
+    return p;
+}
+
 // FNV-1a. Cell strings are hashed up to and with the 0xFF end mark,
 // Shift-JIS strings up to the NUL.
 static u32 Hash(const char* s, int cell) {
@@ -203,101 +261,130 @@ static void Swap(const char** p, int table, int cell) {
 // mfont.bin: the pause menu's serif cells; under en only the shared ones
 // (byte 1 of a record = 1): the Latin letters, digits, marks, stat arrows
 static void LoadMenuCells(bool sharedOnly) {
-    u32 len, i;
-    const u8* p = Lang_File("mfont.bin", &len);
-    if (p && len >= 12 && !memcmp(p, "SOTNMFN1", 8)) {
-        u32 n = Rd32(p + 8);
-        for (i = 0; i < n; i++) {
-            u8 c = p[12 + i * 48];
-            if (!sharedOnly || (p[12 + i * 48 + 1] & 1)) {
-                mfont[c] = p + 12 + i * 48 + 4;
-                msjis[c] = sharedOnly ? 0
-                                      : p[12 + i * 48 + 2] << 8 |
-                                            p[12 + i * 48 + 3];
-                n_mfont++;
-            }
+    u32 n, i;
+    const u8* p = Records("mfont.bin", "SOTNMFN1", CELL_REC, &n);
+    for (i = 0; p && i < n; i++, p += CELL_REC) {
+        u8 c = p[0];
+        if (!sharedOnly || (p[1] & 1)) {
+            mfont[c] = p + 4;
+            msjis[c] = sharedOnly ? 0 : p[2] << 8 | p[3];
+            n_mfont++;
         }
     }
 }
 
+// art.bin: "SOTNART1", u32 n, n x {u16 x, y, w, h; u32 first, whole;
+// u8 proven, name length; the name; w x h halfwords}. A record that does not
+// fit the file or the 1024x512 VRAM ends the reading, as does a name over
+// 127 bytes (its length is read back as a char).
+#define ART_HEAD 18
+static void LoadArt(void) {
+    u32 len, i, n, left;
+    const u8* p = Lang_File("art.bin", &len);
+    if (!p) {
+        return;
+    }
+    if (len < 12 || memcmp(p, "SOTNART1", 8)) {
+        Damaged("art.bin");
+        return;
+    }
+    n = Rd32(p + 8);
+    p += 12;
+    left = len - 12;
+    // no fixed cap: a cap of 64 dropped the last records of the 0.8.156
+    // pack (the game-over letters and the Now Loading logo)
+    if (n > left / ART_HEAD) {
+        Damaged("art.bin");
+        return;
+    }
+    art = calloc(n, sizeof(Art));
+    if (n && !art) {
+        fprintf(stderr, "[lang] no memory for art.bin, no art
+");
+        return;
+    }
+    for (i = 0; i < n; i++) {
+        u32 x, y, w, h, nl, size;
+        if (left < ART_HEAD) {
+            Damaged("art.bin");
+            return;
+        }
+        x = Rd16(p);
+        y = Rd16(p + 2);
+        w = Rd16(p + 4);
+        h = Rd16(p + 6);
+        nl = p[17];
+        if (nl > 127 || !w || !h || x + w > 1024 || y + h > 512 ||
+            nl + w * h * 2 > left - ART_HEAD) {
+            Damaged("art.bin");
+            return;
+        }
+        size = w * h * 2;
+        // a stock hash proves the place on this run; the sheet records
+        // are the 8x8 cells, which font8.bin already paints
+        if (nl == 6 && !memcmp(p + ART_HEAD, "gothic", 6)) {
+            gothic.rect.x = x;
+            gothic.rect.y = y;
+            gothic.rect.w = w;
+            gothic.rect.h = h;
+            gothic.texels = malloc(size);
+            memcpy(gothic.texels, p + ART_HEAD + nl, size);
+        }
+        if (p[16] && Rd32(p + 12) &&
+            !(nl >= 5 && !memcmp(p + ART_HEAD, "sheet", 5))) {
+            Art* a = &art[n_art++];
+            a->rect.x = x;
+            a->rect.y = y;
+            a->rect.w = w;
+            a->rect.h = h;
+            a->first = Rd32(p + 8);
+            a->whole = Rd32(p + 12);
+            a->name = (const char*)p + ART_HEAD;
+            a->texels = malloc(size);
+            memcpy(a->texels, p + ART_HEAD + nl, size);
+        }
+        p += ART_HEAD + nl + size;
+        left -= ART_HEAD + nl + size;
+    }
+}
+
 static bool LoadText(void) {
-    u32 len, i;
-    const u8* p = Lang_File("text.bin", &len);
+    u32 len, i, n;
+    const u8* p = TextFile(&n);
     const u8* blob;
-    if (!p || len < 16 || memcmp(p, "SOTNLANG", 8) || Rd32(p + 8) != 2) {
+    if (!p) {
         return false;
     }
-    n_entries = Rd32(p + 12);
+    n_entries = n;
     blob = p + 16 + n_entries * 16;
     entries = calloc(n_entries, sizeof(LangEntry));
     for (i = 0; i < (u32)n_entries; i++) {
         const u8* e = p + 16 + i * 16;
-        u16 n = Rd16(e + 12);
-        char* s = calloc(n + 2, 1);
-        memcpy(s, blob + Rd32(e + 8), n);
+        u16 size = Rd16(e + 12);
+        char* s = calloc(size + 2, 1);
+        memcpy(s, blob + Rd32(e + 8), size);
         entries[i].table = Rd16(e);
         entries[i].hash = Rd32(e + 4);
         entries[i].index = Rd16(e + 14);
         entries[i].text = s;
     }
-    p = Lang_File("font8.bin", &len);
-    if (p && len >= 12 && !memcmp(p, "SOTNFNT8", 8)) {
-        font8 = p + 12;
-        n_font8 = Rd32(p + 8);
+    p = Records("font8.bin", "SOTNFNT8", FONT8_REC, &n);
+    if (p) {
+        font8 = p;
+        n_font8 = n;
     }
-    p = Lang_File("dfont.bin", &len);
-    if (p && len >= 12 && !memcmp(p, "SOTNDFN1", 8)) {
-        u32 n = Rd32(p + 8);
-        for (i = 0; i < n; i++) {
-            dfont[p[12 + i * 48]] = p + 12 + i * 48 + 4;
-            n_dfont++;
-        }
+    p = Records("dfont.bin", "SOTNDFN1", CELL_REC, &n);
+    for (i = 0; p && i < n; i++, p += CELL_REC) {
+        dfont[p[0]] = p + 4;
+        n_dfont++;
     }
     LoadMenuCells(false);
-    p = Lang_File("bios.bin", &len);
-    if (p && len >= 12 && !memcmp(p, "SOTNBIOS", 8)) {
-        glyphs = p + 12;
-        n_glyphs = Rd32(p + 8);
+    p = Records("bios.bin", "SOTNBIOS", GLYPH_REC, &n);
+    if (p) {
+        glyphs = p;
+        n_glyphs = n;
     }
-    p = Lang_File("art.bin", &len);
-    if (p && len >= 12 && !memcmp(p, "SOTNART1", 8)) {
-        u32 n = Rd32(p + 8);
-        p += 12;
-        // no fixed cap: a cap of 64 dropped the last records of the 0.8.156
-        // pack (the game-over letters and the Now Loading logo)
-        art = calloc(n, sizeof(Art));
-        if (n && !art) {
-            fprintf(stderr, "[lang] uk: no memory for art.bin, no art\n");
-            n = 0;
-        }
-        for (i = 0; i < n; i++) {
-            u16 w = Rd16(p + 4), h = Rd16(p + 6);
-            u8 nl = p[17];
-            // a stock hash proves the place on this run; the sheet records
-            // are the 8x8 cells, which font8.bin already paints
-            if (nl == 6 && !memcmp(p + 18, "gothic", 6)) {
-                gothic.rect.x = Rd16(p);
-                gothic.rect.y = Rd16(p + 2);
-                gothic.rect.w = w;
-                gothic.rect.h = h;
-                gothic.texels = malloc(w * h * 2);
-                memcpy(gothic.texels, p + 18 + nl, w * h * 2);
-            }
-            if (p[16] && Rd32(p + 12) && strncmp((const char*)p + 18, "sheet", 5)) {
-                Art* a = &art[n_art++];
-                a->rect.x = Rd16(p);
-                a->rect.y = Rd16(p + 2);
-                a->rect.w = w;
-                a->rect.h = h;
-                a->first = Rd32(p + 8);
-                a->whole = Rd32(p + 12);
-                a->name = (const char*)p + 18;
-                a->texels = malloc(w * h * 2);
-                memcpy(a->texels, p + 18 + nl, w * h * 2);
-            }
-            p += 18 + nl + w * h * 2;
-        }
-    }
+    LoadArt();
     return true;
 }
 
@@ -407,18 +494,17 @@ static const char status_glyphs[] = "\x84\x40\x84\x53\x84\x4B\x84\x48\x84\x56";
 static const char status_glyphs_es[] =
     "\x82\x60\x82\x73\x82\x70\x82\x63\x82\x64\x82\x65";
 
-// every file but art.bin and the scripts: without one, text or letters would
-// be missing on screen
+// The files without which text or letters would be missing or wrong on screen:
+// each must be there and whole. Without popup.bin the pictures of the status
+// popup words would be drawn with the stock table. Without art.bin,
+// prologue.bin or a script file only that part stays English.
 static bool EsComplete(void) {
-    static const char* const need[] = {
-        "text.bin", "font8.bin", "dfont.bin", "mfont.bin", "bios.bin"};
-    u32 len;
-    int i;
-    bool ok = true;
-    for (i = 0; i < LEN(need); i++) {
-        ok &= EsFile(need[i], &len) != NULL;
-    }
-    return ok;
+    u32 n;
+    return TextFile(&n) && Records("font8.bin", "SOTNFNT8", FONT8_REC, &n) &&
+           Records("dfont.bin", "SOTNDFN1", CELL_REC, &n) &&
+           Records("mfont.bin", "SOTNMFN1", CELL_REC, &n) &&
+           Records("bios.bin", "SOTNBIOS", GLYPH_REC, &n) &&
+           Records("popup.bin", "SOTNPOP1", POPUP_REC, &n) && n == N_POPUPS;
 }
 
 void Lang_Init(void) {
@@ -433,7 +519,8 @@ void Lang_Init(void) {
     code = pack_lang == PCLANG_ES ? "es" : "uk";
     if ((pack_lang == PCLANG_ES && !EsComplete()) || !LoadText()) {
         fprintf(stderr,
-                "[lang] %s: the pack is missing or empty, English stays\n", code);
+                "[lang] %s: the pack is missing or damaged, English stays\n",
+                code);
         pack_lang = PCLANG_EN; // the Latin menu cells of the built-in pack
         LoadMenuCells(true);
         return;
@@ -652,7 +739,7 @@ const char* Lang_NameDelete(const char* s) {
 }
 
 // One dialogue character into the line buffer: the stage code moves the
-// 8x8 cell `rect` of the sheet to x, y. Under uk a byte 0x80.. is a cell of
+// 8x8 cell `rect` of the sheet to x, y. In a translation a byte is a cell of
 // the dialogue font (8x11, baseline row 9), and the 8x8 cells (baseline
 // row 6) go 3 rows down to the same baseline. The line slots are 12 rows.
 // Under en an ASCII byte takes the serif cell of the menu (mfont.bin shared
@@ -684,15 +771,15 @@ void Lang_DialogueGlyph(RECT* rect, s32 x, s32 y) {
     LoadImage(&r, (u_long*)buf);
 }
 
-// The right edge (exclusive x) of the blue cutscene box, stock 248. A uk
-// line has up to 23 cells: its ink ends at x 254 (text sprite at 64, first
-// cell at 72, 8 px a cell). The uk box ends at 257, so 2 px of blue follow
-// the text, as 2 px lie between the box and the portrait (x 6). Its border
-// tile (x 3, width = edge - 2, 255 at most) keeps 3 px off the view edge,
-// as on the left: a 256 px view gets 252, and the text there still passes.
-// The en scripts of the JP and PSP EN voice sets (PSP EN and JP-en text)
-// have lines of up to 24 cells (tools/lang/sotn_lang.py DLG_LINE_CELLS): the
-// box takes the uk width (the border tile width is a u8, so 257 at most).
+// The right edge (exclusive x) of the blue cutscene box, stock 248. A
+// translated line has up to 23 cells: its ink ends at x 254 (text sprite at 64,
+// first cell at 72, 8 px a cell). The translated box ends at 257, so 2 px of
+// blue follow the text, as 2 px lie between the box and the portrait (x 6). Its
+// border tile (x 3, width = edge - 2, 255 at most) keeps 3 px off the view
+// edge, as on the left: a 256 px view gets 252, and the text there still
+// passes. The en scripts of the JP and PSP EN voice sets (PSP EN and JP-en
+// text) have lines of up to 24 cells (tools/lang/sotn_lang.py DLG_LINE_CELLS):
+// the box takes the same width (the border tile width is a u8, so 257 at most).
 s32 Lang_DialogueBoxRight(void) {
     return g_Lang || g_VoiceSet != VOICE_PS1 ? MIN(257, 252 + g_WideX) : 248;
 }
@@ -746,7 +833,7 @@ const u8* Lang_LatinGlyph(u16 ch) {
     return NULL;
 }
 
-// The Ukrainian 8x8 letters over the cells 0x66..0x97 of the font sheet at
+// The pack's 8x8 letters (cells from 0x66 up) over the font sheet at
 // VRAM 896,256 (cell c at x 896 + (c & 15) * 2, y 256 + (c >> 4) * 8).
 void Lang_PaintFont8(void) {
     int i;
@@ -775,13 +862,13 @@ void Lang_PaintFont8(void) {
     }
 }
 
-// The pause menu (uk; en with the Latin cells) draws its cells 8x11 from an
-// atlas: the serif cells of mfont.bin, and the sheet's own 8x8 cell 3 rows
-// down for the rest (the baselines meet). Cell c is at u (c & 15) * 8,
-// v (c >> 4) * 11 of
-// texture page 0x1D; the button marks of src/pc/buttons.c follow from
-// v BUTTON_MARKS_V, a dotted row at v MENU_DOTS_V. The menu opens over that VRAM, which a stage may use:
-// it is saved on open and put back on close.
+// The pause menu (translated; en with the Latin cells) draws its cells 8x11
+// from an atlas: the serif cells of mfont.bin, and the sheet's own 8x8 cell 3
+// rows down for the rest (the baselines meet). Cell c is at u (c & 15) * 8, v
+// (c >> 4) * 11 of texture page 0x1D; the button marks of src/pc/buttons.c
+// follow from v BUTTON_MARKS_V, a dotted row at v MENU_DOTS_V. The menu opens
+// over that VRAM, which a stage may use: it is saved on open and put back on
+// close.
 #define MENU_FONT_X 832
 #define MENU_FONT_Y 256
 #define MENU_FONT_H (MENU_DOTS_V + 1)
@@ -865,7 +952,8 @@ int Lang_MenuFont(int on) {
 
 int Lang_MenuFontOn(void) { return menu_font_on; }
 
-// uk: the 11 rows (4 bytes, 4 bits a pixel) of a serif menu cell, or NULL
+// translated: the 11 rows (4 bytes, 4 bits a pixel) of a serif menu cell,
+// or NULL
 const u8* Lang_MenuCell(int code) { return g_Lang ? mfont[code & 0xFF] : NULL; }
 
 // the same under en too: there only the shared cells (the stat arrows)
@@ -1088,7 +1176,7 @@ int Lang_SjisCell(int sj) {
     if (sj < 0x80) { // the one-byte ASCII letters and space
         return sj == ' ' ? 0 : sj - 0x20;
     }
-    for (c = 0; c < 256; c++) { // uk letters, « » — ’ …
+    for (c = 0; c < 256; c++) { // the pack's letters and marks
         if (msjis[c] == sj && mfont[c]) {
             return c;
         }
@@ -1185,14 +1273,14 @@ const u8* Lang_EquipNameRanks(bool hand) {
     return ranks + (hand ? 0 : NUM_HAND_IDS);
 }
 
-// uk: a word of the port's own screens (tools/lang/uk/ua_port.json) as menu
-// cells (FF end), or NULL
+// translated: a word of the port's own screens (tools/lang/uk/ua_port.json,
+// tools/lang/es/es_port.json) as menu cells (FF end), or NULL
 const char* Lang_Port(int index) {
     return g_Lang ? Find(T_PORT, 0, index) : NULL;
 }
 
-// uk: the area name of a stage id (tools/lang/uk/ua_zones.json) as menu
-// cells (FF end), or NULL
+// translated: the area name of a stage id (tools/lang/uk/ua_zones.json,
+// tools/lang/es/es_zones.json) as menu cells (FF end), or NULL
 const char* Lang_Zone(int stage) {
     return g_Lang ? Find(T_ZONE, 0, stage) : NULL;
 }

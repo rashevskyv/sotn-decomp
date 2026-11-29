@@ -16,9 +16,10 @@ static int _symbolCount = 0;
 // tables). A table is a SOTNSCR1 file of the pack: the stage scripts rebuilt
 // with other boxes.
 //   en: ps1 = the stock scripts, jp = script_jp_en.bin, psp = script_psp_en.bin
-//   uk: ps1 = script.bin (from ua_ps1.json, the US lines), jp = script_jp.bin,
-//       psp = script_psp.bin
-// A missing en table gives the stock scripts, a missing uk table script.bin.
+//   uk, es: ps1 = script.bin (from the pack's ps1 json, the US lines),
+//       jp = script_jp.bin, psp = script_psp.bin
+// A missing or damaged en table gives the stock scripts; a translated one
+// gives script.bin, and the stock scripts without it.
 // A voice set without clips plays the US voice, so it takes the ps1 table.
 // CutscenePcAlloc copies, for each table, every registered range that starts
 // with one or more scripts of the table, one after another: the rebuilt
@@ -107,10 +108,70 @@ static const char* LangName(void) {
     return g_Lang == PCLANG_UK ? "uk" : g_Lang == PCLANG_ES ? "es" : "en";
 }
 
+// "SOTNSCR1", u32 n, n x {u32 stock hash, stockLen, newLen, nRel, nMap,
+// nameLen; the name; the new bytes (both padded to 4); nRel x {u32 pos, tgt};
+// nMap x {u32 old, new}}. True when every record lies in the file and its
+// positions lie in its scripts.
+static int LangTableValid(const u8* f, u32 len) {
+    u32 i, k, n, left;
+    const u8* r;
+    if (len < 12 || memcmp(f, "SOTNSCR1", 8)) {
+        return 0;
+    }
+    n = Rd32(f + 8);
+    r = f + 12;
+    left = len - 12;
+    for (i = 0; i < n; i++) {
+        u32 stockLen, newLen, nRel, nMap, nameLen, name, body, size;
+        const u8 *rel, *map;
+        if (left < 24) {
+            return 0;
+        }
+        stockLen = Rd32(r + 4);
+        newLen = Rd32(r + 8);
+        nRel = Rd32(r + 12);
+        nMap = Rd32(r + 16);
+        nameLen = Rd32(r + 20);
+        // each count against the file first, so the sum cannot wrap
+        if (nameLen > left || newLen > left || nRel > left / 8 || !nMap ||
+            nMap > left / 8) {
+            return 0;
+        }
+        name = (nameLen + 3) & ~3;
+        body = (newLen + 3) & ~3;
+        size = 24 + name + body + nRel * 8 + nMap * 8;
+        if (size > left) {
+            return 0;
+        }
+        rel = r + 24 + name + body;
+        map = rel + nRel * 8;
+        for (k = 0; k < nRel; k++) {
+            u32 pos = Rd32(rel + k * 8);
+            if (newLen < 4 || pos > newLen - 4) {
+                return 0;
+            }
+        }
+        for (k = 0; k < nMap; k++) {
+            if (Rd32(map + k * 8) > stockLen ||
+                Rd32(map + k * 8 + 4) > newLen) {
+                return 0;
+            }
+        }
+        r += size;
+        left -= size;
+    }
+    return 1;
+}
+
 static const u8* LangTableFile(const char* name, u32* n) {
     u32 len;
     const u8* f = name ? Lang_File(name, &len) : NULL;
-    if (!f || len < 12 || memcmp(f, "SOTNSCR1", 8)) {
+    if (!f) {
+        return NULL;
+    }
+    if (!LangTableValid(f, len)) {
+        fprintf(stderr, "[lang] %s: %s is damaged or cut short\n", LangName(),
+                name);
         return NULL;
     }
     *n = Rd32(f + 8);
