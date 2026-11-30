@@ -868,7 +868,41 @@ static bool Wide_IsEndingFrame(int w, int h) {
     return g_GameState == Game_Ending && w == DISP_STAGE_W && h == DISP_STAGE_H;
 }
 
+// 4:3 select menus (file select, name entry, character select): the 384
+// frame fills the height at the stage scale and shows its middle 320
+// columns; the sides are cut. The display and the draw clip move to those
+// columns, so psyz sees a 320 frame (its canvas, HD over it, is 320 wide).
+// The pause menu keeps all 384 columns.
+static int Menu43Crop(void) {
+    const DISPENV* d = &g_GpuBuffers[0].disp;
+    return cfg_scale && g_Aspect == ASPECT_4_3 && g_GameState != Game_Play &&
+                   d->disp.w == DISP_MENU_W && d->disp.h == DISP_MENU_H
+               ? (DISP_MENU_W - DISP_MENU_H * 4 / 3) / 2
+               : 0;
+}
+
+void Wide_PutDrawEnv(DRAWENV* env) {
+    DRAWENV crop;
+    int x = Menu43Crop();
+    if (!x || env->clip.w != DISP_MENU_W) {
+        PutDrawEnv(env);
+        return;
+    }
+    crop = *env;
+    crop.clip.x += x;
+    crop.clip.w -= 2 * x;
+    PutDrawEnv(&crop);
+}
+
 void Wide_PutDispEnv(DISPENV* env) {
+    int x = Menu43Crop();
+    if (x && env->disp.w == DISP_MENU_W) {
+        DISPENV crop = *env;
+        crop.disp.x += x;
+        crop.disp.w -= 2 * x;
+        PutDispEnv(&crop);
+        return;
+    }
     if (!cfg_scale || g_Aspect == ASPECT_4_3 ||
         !Wide_IsEndingFrame(env->disp.w, env->disp.h)) {
         PutDispEnv(env);
@@ -888,33 +922,14 @@ void Wide_OnFrame(void) {
     int fbw, fbh, k, s, lo, hi, rows, keep, mfill, prologue = 0;
     bool ending;
     RECT* clip = &g_GpuBuffers[0].draw.clip;
+    // 4:3: the PS1 view. No wide columns (g_WideX 0) and the PS1 camera
+    // (5087C.c runs WideCamera only with g_WideX), at the largest integer
+    // scale that fits, square pixels, nearest: 256x240 is 768x720 at 720p.
+    // It is a native output as 16:9 (psyz renders at that scale), so HD
+    // textures and the after-images stay sharp. The title and the select
+    // menus show the 4:3 middle (320x240) of their frame at the stage scale.
+    bool four3 = g_Aspect == ASPECT_4_3;
 
-    if (cfg_scale && g_Aspect == ASPECT_4_3) {
-        // 4:3: the PS1 view. No wide columns (g_WideX 0) and the PS1 camera
-        // (5087C.c runs WideCamera only with g_WideX), at the largest
-        // integer scale that fits with square pixels: 256x240 is 768x720 at
-        // 720p and 1024x960 at 1080p (4.5 is not an integer), black bars at
-        // the sides. The 512-wide frames (title, prologue scroll) keep the
-        // 4:3 shape, at an integer row scale. last_disp.w holds -1 or -2
-        // (512 wide) until the next aspect change (Wide_SetAspect) clears it.
-        int wide512 = g_GpuBuffers[0].disp.disp.w > DISP_MENU_W;
-        if (last_disp.w == -1 - wide512) {
-            return;
-        }
-        last_disp = (PsyzSize){-1 - wide512, -1};
-        g_WideX = 0;
-        Wide_CommitAspect();
-        canvas_zoom = 0;
-        Psyz_VideoSetKeepRows(0, 0);
-        Psyz_VideoSetAspectMode(wide512 ? PSYZ_ASPECT_DISPLAY
-                                        : PSYZ_ASPECT_SQUARE);
-        Psyz_VideoSetLinearPresent(wide512);
-        Psyz_VideoSetScale(99); // psyz takes the largest that fits
-        Psyz_VideoSetResolution((PsyzSize){0, 0});
-        fprintf(stderr, "[video] aspect 4:3: the PS1 view%s\n",
-                wide512 ? " (512 wide, 4:3 shape)" : "");
-        return;
-    }
     if (!cfg_scale) {
         return;
     }
@@ -925,7 +940,11 @@ void Wide_OnFrame(void) {
         fbw = DISP_STAGE_W;
         fbh = DISP_STAGE_H;
     }
-    ending = Wide_IsEndingFrame(fbw, fbh);
+    if (four3 && fbw == DISP_MENU_W && g_GameState == Game_Play) {
+        // 4:3 pause menu: all 384 (relic page 416) columns, as on the PS1
+        d = Psyz_VideoGetDisplaySize();
+    }
+    ending = !four3 && Wide_IsEndingFrame(fbw, fbh);
     // a stage frame: the clip of Wide_BandClip (the art rows of the room) or
     // the PS1 clip. Only the rows 20..226 must fit, so docked shows the stage
     // at scale 5 (384x216): the canvas shows the rows 16..231 and cuts the
@@ -962,23 +981,24 @@ void Wide_OnFrame(void) {
     last_rows = rows;
     last_fill = g_MenuFill;
 
-    req = StageRect(d);
+    req = four3 ? d : StageRect(d);
     ScaleRange(req, &lo, &hi);
-    k = Clamp(cfg_scale, lo, hi);
-    keep = rows && fbw == DISP_STAGE_W && fbh == DISP_STAGE_H;
+    k = four3 ? MAX(MIN(d.w / DISP_STAGE_W, d.h / DISP_STAGE_H), 1)
+              : Clamp(cfg_scale, lo, hi);
+    keep = !four3 && rows && fbw == DISP_STAGE_W && fbh == DISP_STAGE_H;
     // pause, status and equip menus: only rows 20..226 hold the picture, so
     // they fill a wide screen at one scale (menu_fill_screen)
-    mfill = g_MenuFill && fbw == DISP_MENU_W && fbh == DISP_MENU_H;
+    mfill = !four3 && g_MenuFill && fbw == DISP_MENU_W && fbh == DISP_MENU_H;
     if (!keep) {
         k = MIN(k, MAX(req.h / DISP_STAGE_H, 1)); // all 240 rows must fit
         if (fbw == DISP_STAGE_W && fbh == DISP_STAGE_H &&
-            g_GameState != Game_GameOver) { // game over fills the 16:9 canvas
+            (four3 || g_GameState != Game_GameOver)) { // game over fills 16:9
             // black bars above and below, not the VRAM rows past the frame
             req.h = MIN(req.h, DISP_STAGE_H * k);
         }
     }
-    req.w = MIN(req.w, WIDE_VIEW_MAX * k); // pillars past the view budget
-    g_WideX = (Wide_ViewW(req.w, k) - DISP_STAGE_W) / 2;
+    req.w = MIN(req.w, (four3 ? DISP_STAGE_W : WIDE_VIEW_MAX) * k);
+    g_WideX = four3 ? 0 : (Wide_ViewW(req.w, k) - DISP_STAGE_W) / 2;
     Psyz_VideoSetKeepRows((keep || mfill) ? CLIP_TOP : 0,
                           (keep || mfill) ? CLIP_BOTTOM : 0);
 
@@ -1025,6 +1045,14 @@ void Wide_OnFrame(void) {
                             d.h / (CLIP_BOTTOM - CLIP_TOP)),
                         1);
             }
+        }
+        if (four3 && g_GameState != Game_Play &&
+            (fbw == DISP_TITLE_W || fbw == DISP_MENU_W) && fbh == DISP_STAGE_H) {
+            // 4:3 title, select menus, prologue scroll: the 4:3 middle of
+            // the frame (320x240) at the stage scale; the sides are cut
+            // (Menu43Crop for the 384 menus)
+            s = k;
+            req = (PsyzSize){DISP_STAGE_H * 4 / 3 * s, DISP_STAGE_H * s};
         }
     }
     canvas_zoom = 0;
