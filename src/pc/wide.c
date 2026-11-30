@@ -874,12 +874,12 @@ static bool Wide_IsEndingFrame(int w, int h) {
 
 // The 4:3 display rules for the frames outside a stage (not Game_Play),
 // one row per PS1 frame width. All rows fill the 240 rows at the stage
-// scale k, in the 4:3 picture of the stage (768x720 at 720p).
+// scale k, in a 4:3 picture: 960x720 at 720p, 1280x960 at 1080p.
 // tv 0: square pixels, the 4:3 middle 320 columns; the sides are cut.
 // tv 1: all columns in the 4:3 picture, TV-shape pixels as on the PS1
-//       (384: 0.83 wide). psyz renders the canvas at k (integer prescale)
-//       and the present scales it down linearly (sharp bilinear); HD art
-//       is drawn over it at the display resolution (Hd_DrawOver).
+//       (384: 0.83 wide). psyz renders the canvas, HD art in it too, at k
+//       (integer prescale: 384 * k columns) and the present scales it
+//       down linearly to 320 * k (sharp bilinear).
 // Stages (256) and the pause menu (Game_Play) are not in this table.
 static const struct {
     int w;
@@ -1062,9 +1062,11 @@ void Wide_OnFrame(void) {
     // these frames are smoothed (sharp bilinear); the rest stays nearest
     Psyz_VideoSetLinearPresent(prologue || tv);
     // sharp bilinear: a tv canvas renders at s (384 * s columns, more than
-    // the 320 * s of the picture), so its present only scales down
+    // the 320 * s of the picture), so its present only scales down; psyz
+    // takes at most 8 (4K: s 9, 384 * 8 columns still more than 2880)
     if (tv || last_tv) {
-        Psyz_VideoSetInternalResolution(tv ? s : g_GameParams.scale);
+        Psyz_VideoSetInternalResolution(
+            tv ? MIN(s, PSYZ_INTERNAL_RES_MAX) : g_GameParams.scale);
     }
     last_tv = tv;
     Psyz_VideoSetScale(s);
