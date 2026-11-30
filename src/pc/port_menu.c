@@ -24,8 +24,8 @@
 // zooms about the pointer, a drag pans, a click on a room warps into that
 // room; a boss line shows the
 // bestiary picture) -> MAP -> CHOOSE (a cell with more than one
-// room). The map draws one rect per
-// room from g_CastleRooms. Input on
+// room). The map draws the game's own castle map (F_MAP.BIN, every cell
+// explored, BuildMaps); g_CastleRooms only names the rooms. Input on
 // the map: D-pad moves the cell cursor, L1/L2 zoom out, R1/R2 zoom in,
 // Square switches normal / inverted castle, Cross teleports, Circle or
 // Triangle goes back. Pointer (PC mouse, Switch touch): tap teleports, drag
@@ -229,7 +229,7 @@ enum {
 #define LINE_H 12    // 7 px glyph and 5 px space
 #define TEXT_COLS 28 // the longest line: "HTTP://255.255.255.255:8080/"
 #define BORDER 8
-#define MAX_TILES 8192
+#define MAX_TILES 16384 // a castle map is about 3600 runs
 #define MAX_OWNERS 6
 #define ZOOM_MIN 32  // cell size in 1/16 px: 2 px
 #define ZOOM_MAX 256 // 16 px
@@ -251,6 +251,16 @@ static int ox16, oy16;   // frame position of cell (0, 0), 1/16 px
 static int map_ready;
 static const struct CastleRoom* owners[MAX_OWNERS];
 static int n_owners;
+// the game's map of each castle, every cell explored (BuildMaps):
+// map_px[castle != 0][texel row][texel column] in the castle's own cells
+// (the inverted castle turned 180 degrees), colours 0 (none), 1 (room), 4
+// (save), 5 (teleporter), 14 (wall line); cell_own: the g_CastleRooms index
+// that owns an inked cell, -1 for a blank cell; map_rgb: the map palette
+static u8 map_px[2][256][256];
+static s16 cell_own[2][64][64];
+static u8 map_rgb[16][3];
+static int map_built;
+void repaintMapTilesOnCastleBlueprint(s32); // 5087C.c
 // uk words of the teleport reasons (tools/lang/uk/ua_port.json 270..279)
 enum {
     P_W_NOGAME = 270, // the help line of the greyed TELEPORT
@@ -754,18 +764,100 @@ static void Zoom(int nz, int fx, int fy) {
     zoom16 = nz;
 }
 
-// The teleport map draws the Saturn gardens off their real cells: ST15 lies
-// on rows 44 of NO3, RS15 (its 180 degree mirror) on row 19 of RNO3, so they
-// are drawn two rows away, in free cells (ST15 down, RS15 up). Only the
-// drawing and the cursor use these; the game's cells, rooms and doors stay,
-// and a warp gets the real cell back (Cheat_Warp, MapDy).
-static int MapDy(int stage) {
-    return stage == STAGE_ID_SATURN_15           ? 2
-           : stage == STAGE_ID_REVERSE_SATURN_15 ? -2
-                                                 : 0;
+static int Area(const struct CastleRoom* r) {
+    return (r->right - r->left + 1) * (r->bottom - r->top + 1);
 }
-#define RTOP(r) ((r)->top + MapDy((r)->stage))
-#define RBOT(r) ((r)->bottom + MapDy((r)->stage))
+
+// The game's map of both castles as the game paints an explored cell
+// (func_800F1B08, 5087C.c): each cell whose centre texel is not blank (as
+// the 100% MAP cheat, RevealMap) writes its 5x5 texels of the blueprint
+// where nothing is yet, room colour 2 as 1, a blank texel as the wall
+// line 14. The inverted castle is the same with its cavern cells
+// (repaintMapTilesOnCastleBlueprint), turned 180 degrees. The Saturn
+// gardens are in the blueprint at their real cells (sotn.c), as the game
+// map draws them. A rect of g_CastleRooms is the bounding box of a room,
+// so rects overlap: an inked cell belongs to the smallest rect over it.
+static void BuildMaps(void) {
+    const u8* bp = (const u8*)CASTLE_MAP_PTR;
+    RECT clut = {0, 0xFC, 16, 1}; // g_ClutIds[0x1C0], the map's (624DC.c)
+    u16 pal[16];
+    int h, bx, by, i, j, x, y, c, best;
+    u8* p;
+    map_built = 1;
+    memset(map_px, 0, sizeof(map_px));
+    for (h = 0; h < 2; h++) {
+        repaintMapTilesOnCastleBlueprint(h ? STAGE_INVERTEDCASTLE_FLAG : 0);
+        for (by = 0; by < 64; by++) {
+            for (bx = 0; bx < 64; bx++) {
+                if (!(bp[(by * 4 + 2) * WIDTH_OF_MAP_ROW_IN_BYTES + bx * 2 + 1] &
+                      15)) {
+                    continue;
+                }
+                for (j = 0; j < 5; j++) {
+                    for (i = 0; i < 5; i++) {
+                        x = bx * 4 + i;
+                        y = by * 4 + j;
+                        if (x > 255 || y > 255) {
+                            continue;
+                        }
+                        p = h ? &map_px[1][255 - y][255 - x] : &map_px[0][y][x];
+                        c = bp[y * WIDTH_OF_MAP_ROW_IN_BYTES + x / 2] >>
+                                (x & 1 ? 4 : 0) & 15;
+                        if (!*p) {
+                            *p = c == 2 ? 1 : c ? c : 14;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    repaintMapTilesOnCastleBlueprint(g_StageId & STAGE_INVERTEDCASTLE_FLAG);
+    // ponytail: smallest rect wins; a per-room cell mask from the tilemaps if
+    // a room is ever picked wrong
+    for (h = 0; h < 2; h++) {
+        for (y = 0; y < 64; y++) {
+            for (x = 0; x < 64; x++) {
+                cell_own[h][y][x] = best = -1;
+                if (!map_px[h][y * 4 + 2][x * 4 + 2]) {
+                    continue;
+                }
+                for (i = 0; i < g_CastleRoomCount; i++) {
+                    const struct CastleRoom* r = &g_CastleRooms[i];
+                    if (((r->stage >> 5) & 1) == h && x >= r->left &&
+                        x <= r->right && y >= r->top && y <= r->bottom &&
+                        (best < 0 || Area(r) < best)) {
+                        best = Area(r);
+                        cell_own[h][y][x] = i;
+                    }
+                }
+            }
+        }
+    }
+    StoreImage(&clut, (u_long*)pal);
+    DrawSync(0);
+    for (i = 0; i < 16; i++) {
+        map_rgb[i][0] = (pal[i] & 31) << 3;
+        map_rgb[i][1] = (pal[i] >> 5 & 31) << 3;
+        map_rgb[i][2] = (pal[i] >> 10 & 31) << 3;
+    }
+    fprintf(stderr,
+            "[menu] map colours 1:%02X%02X%02X 14:%02X%02X%02X "
+            "4:%02X%02X%02X 5:%02X%02X%02X\n",
+            map_rgb[1][0], map_rgb[1][1], map_rgb[1][2], map_rgb[14][0],
+            map_rgb[14][1], map_rgb[14][2], map_rgb[4][0], map_rgb[4][1],
+            map_rgb[4][2], map_rgb[5][0], map_rgb[5][1], map_rgb[5][2]);
+}
+
+// room r has cell (cx, cy): inked, inside its rect, and no smaller rect is
+// over it (rects of one size there share it: CHOOSE picks)
+static int Owns(const struct CastleRoom* r, int cx, int cy) {
+    int o;
+    if (cx < r->left || cx > r->right || cy < r->top || cy > r->bottom) {
+        return 0;
+    }
+    o = cell_own[(r->stage >> 5) & 1][cy][cx];
+    return o >= 0 && Area(&g_CastleRooms[o]) == Area(r);
+}
 
 // map_fit: the next DrawMap fits the castle's rooms into the map area (it
 // knows the hint lines) and keeps the cursor in it
@@ -776,9 +868,9 @@ static void FitCastle(int x0, int y0, int x1, int y1) {
         const struct CastleRoom* rm = &g_CastleRooms[i];
         if ((rm->stage & 0x20) == castle) {
             l = MIN(l, rm->left);
-            t = MIN(t, RTOP(rm));
+            t = MIN(t, rm->top);
             r = MAX(r, rm->right);
-            b = MAX(b, RBOT(rm));
+            b = MAX(b, rm->bottom);
         }
     }
     if (r < l) {
@@ -788,6 +880,7 @@ static void FitCastle(int x0, int y0, int x1, int y1) {
     zoom16 = MIN(((x1 - x0 - 8) << 4) / (r - l + 1),
                  ((y1 - y0 - 4) << 4) / (b - t + 1));
     zoom16 = MAX(ZOOM_MIN, MIN(ZOOM_MAX, zoom16));
+    zoom16 &= ~15; // whole pixels a cell: the map's texels stay even
     ox16 = ((x0 + x1) << 3) - (l + r + 1) * zoom16 / 2;
     oy16 = ((y0 + y1) << 3) - (t + b + 1) * zoom16 / 2;
     KeepCursorVisible();
@@ -799,15 +892,14 @@ static void FindOwners(int cx, int cy) {
     n_owners = 0;
     for (i = 0; i < g_CastleRoomCount && n_owners < MAX_OWNERS; i++) {
         r = &g_CastleRooms[i];
-        if ((r->stage & 0x20) == castle && cx >= r->left && cx <= r->right &&
-            cy >= RTOP(r) && cy <= RBOT(r)) {
+        if ((r->stage & 0x20) == castle && Owns(r, cx, cy)) {
             owners[n_owners++] = r;
         }
     }
 }
 
 static void Go(const struct CastleRoom* r) {
-    const char* why = Cheat_Warp(r->stage, r->room, cur_x, cur_y - MapDy(r->stage));
+    const char* why = Cheat_Warp(r->stage, r->room, cur_x, cur_y);
     if (why) {
         MessageWhy(why);
         page = PAGE_MAP;
@@ -839,10 +931,13 @@ static void SwitchCastle(void) {
 
 static void OpenMap(void) {
     page = PAGE_MAP;
+    if (!map_built) {
+        BuildMaps();
+    }
     if (!map_ready || castle != (g_StageId & 0x20)) {
         castle = g_StageId & 0x20;
         cur_x = D_8009791C.x & 63;
-        cur_y = (D_8009791C.y & 63) + MapDy(g_StageId);
+        cur_y = D_8009791C.y & 63;
         map_fit = 1;
         map_ready = 1;
     }
@@ -853,6 +948,9 @@ static void OpenMap(void) {
 
 static void OpenList(int boss) {
     int castle_bit, i, j, id;
+    if (!map_built) {
+        BuildMaps();
+    }
     n_items = 0;
     list_boss = boss;
     page = PAGE_LIST;
@@ -902,8 +1000,7 @@ static const struct CastleRoom* RoomAt(int cx, int cy, int c, int it) {
     int i;
     for (i = 0; i < g_CastleRoomCount; i++) {
         r = &g_CastleRooms[i];
-        if ((r->stage & 0x20) == c && cx >= r->left && cx <= r->right &&
-            cy >= RTOP(r) && cy <= RBOT(r) &&
+        if ((r->stage & 0x20) == c && Owns(r, cx, cy) &&
             (it == ITEM_ANY ? *Castle_ZoneName(r->stage) != 0
                             : ItemHas(it, r))) {
             return r;
@@ -992,15 +1089,14 @@ static void MiniWarp(int x, int y) {
     r = sel < n_items ? RoomAt(mark_cx, mark_cy, mark_c, items[sel]) : NULL;
     for (i = 0; !r && i < g_CastleRoomCount; i++) {
         const struct CastleRoom* c = &g_CastleRooms[i];
-        if ((c->stage & 0x20) == mark_c && mark_cx >= c->left &&
-            mark_cx <= c->right && mark_cy >= RTOP(c) && mark_cy <= RBOT(c)) {
+        if ((c->stage & 0x20) == mark_c && Owns(c, mark_cx, mark_cy)) {
             r = c;
         }
     }
     if (!r) {
         return;
     }
-    why = Cheat_Warp(r->stage, r->room, mark_cx, mark_cy - MapDy(r->stage));
+    why = Cheat_Warp(r->stage, r->room, mark_cx, mark_cy);
     fprintf(stderr, "[menu] mini map click %d,%d: cell %d,%d %s room %d: %s\n",
             x, y, mark_cx, mark_cy, Castle_StageName(r->stage), r->room,
             why ? why : "warp");
@@ -1745,9 +1841,10 @@ static void MapPad(u16 pressed, u16 tap) {
         fprintf(stderr, "[menu] map cursor %d,%d\n", cur_x, cur_y);
     }
     if (tap & (PAD_L1 | PAD_L2)) {
-        Zoom(zoom16 * 2 / 3, CellX(cur_x), CellY(cur_y));
+        // whole pixels a cell, one more or one less
+        Zoom(((zoom16 + 15) / 16 - 1) * 16, CellX(cur_x), CellY(cur_y));
     } else if (tap & (PAD_R1 | PAD_R2)) {
-        Zoom(zoom16 * 3 / 2, CellX(cur_x), CellY(cur_y));
+        Zoom((zoom16 / 16 + 1) * 16, CellX(cur_x), CellY(cur_y));
         KeepCursorVisible();
     } else if (tap & (PAD_SQUARE | PAD_SELECT)) {
         SwitchCastle();
@@ -3090,19 +3187,79 @@ static void DrawPicture(int x, int y, int bestiary) {
     }
 }
 
-static void StageColor(int stage, u8* r, u8* g, u8* b);
 static void ClipRect(int x, int y, int w, int h, int vx0, int vy0, int vx1,
                      int vy1, u8 r, u8 g, u8 b);
 
-// The mini map of the list page: every room of one castle, dimmed, the
-// rooms of the selected line red on top, the player's room white. It fits
+// the room the player is in
+static int IsHero(const struct CastleRoom* rm) {
+    return g_LastRoom.active && rm->stage == g_LastRoom.stage &&
+           rm->room == g_LastRoom.room;
+}
+
+// tint[cy][cx] = v on the cells room rm owns
+static void TintRoom(u8 tint[64][64], const struct CastleRoom* rm, int v) {
+    int x, y;
+    for (y = rm->top; y <= rm->bottom && y < 64; y++) {
+        for (x = rm->left; x <= rm->right && x < 64; x++) {
+            if (Owns(rm, x, y)) {
+                tint[y][x] = v;
+            }
+        }
+    }
+}
+
+// the frame pixel of texel t of cells s/16 px from origin o16: four texels a
+// cell, as even as whole pixels allow; the wall texel keeps a pixel
+static int TexPos(int o16, int s, int t) {
+    int a = (o16 + (t >> 2) * s) >> 4, b = (o16 + ((t >> 2) + 1) * s) >> 4;
+    return a + ((b - a) * (t & 3) + 3) / 4;
+}
+
+static const u8 red[3] = {255, 40, 40}, yellow[3] = {255, 240, 150},
+                white[3] = {255, 255, 255};
+
+// The game's map of castle c (0 normal, 1 inverted; map_px) from origin
+// (ox, oy), cells s/16 px, clipped to x0..x1, y0..y1: one tile per run of
+// one colour in a texel row. The room colour of a cell with tint 1 is hi,
+// with tint 2 white; dim: two thirds bright.
+static void DrawCastle(int c, int ox, int oy, int s, int x0, int y0, int x1,
+                       int y1, u8 tint[64][64], const u8* hi, int dim) {
+#define KEY(X) (map_px[c][Y][X] == 1 ? 16 + tint[Y >> 2][(X) >> 2] : map_px[c][Y][X])
+    const u8* rgb;
+    int X, Y, e, k, py, ph, px;
+    for (Y = 0; Y < 256; Y++) {
+        py = TexPos(oy, s, Y);
+        ph = TexPos(oy, s, Y + 1) - py;
+        if (ph <= 0 || py + ph <= y0 || py >= y1) {
+            continue;
+        }
+        for (X = 0; X < 256; X = e) {
+            k = KEY(X);
+            for (e = X + 1; e < 256 && KEY(e) == k; e++) {
+            }
+            if (!k) {
+                continue;
+            }
+            rgb = k == 18 ? white : k == 17 ? hi : map_rgb[k == 16 ? 1 : k];
+            px = TexPos(ox, s, X);
+            ClipRect(px, py, TexPos(ox, s, e) - px, ph, x0, y0, x1, y1,
+                     dim ? rgb[0] * 2 / 3 : rgb[0],
+                     dim ? rgb[1] * 2 / 3 : rgb[1],
+                     dim ? rgb[2] * 2 / 3 : rgb[2]);
+        }
+    }
+#undef KEY
+}
+
+// The mini map of the list page: the game's map of one castle, dimmed, the
+// rooms of the selected line red, the player's room white. It fits
 // the view right of the list box; a narrow view (4:3) gets the whole view
 // behind the half transparent box.
 static void DrawMini(int it) {
     static int bbox_of = -1, l, t, r, bt;
+    static u8 tint[64][64];
     const struct CastleRoom* rm;
-    int i, pass, x0, y0, x1, y1, vx0, vy0, vx1, vy1, x, y, w, h, hi;
-    u8 cr, cg, cb;
+    int i, x0, y0, x1, y1, vx0, vy0, vx1, vy1, x, y, w, h, hi;
 
     ViewRect(&vx0, &vy0, &vx1, &vy1);
     if (it >= ITEM_BOSS && g_CheatBosses[it - ITEM_BOSS].host != 0xFF) {
@@ -3121,9 +3278,9 @@ static void DrawMini(int it) {
             rm = &g_CastleRooms[i];
             if ((rm->stage & 0x20) == mini_castle) {
                 l = MIN(l, rm->left);
-                t = MIN(t, RTOP(rm));
+                t = MIN(t, rm->top);
                 r = MAX(r, rm->right);
-                bt = MAX(bt, RBOT(rm));
+                bt = MAX(bt, rm->bottom);
             }
         }
     }
@@ -3155,9 +3312,9 @@ static void DrawMini(int it) {
             rm = &g_CastleRooms[i];
             if ((rm->stage & 0x20) == mini_castle && ItemHas(it, rm)) {
                 hl = MIN(hl, rm->left);
-                ht = MIN(ht, RTOP(rm));
+                ht = MIN(ht, rm->top);
                 hr = MAX(hr, rm->right);
-                hb = MAX(hb, RBOT(rm));
+                hb = MAX(hb, rm->bottom);
             }
         }
         if (hr >= 0) {
@@ -3175,45 +3332,29 @@ static void DrawMini(int it) {
     mini_y0 = y0;
     mini_x1 = x1;
     mini_y1 = y1;
-    for (pass = 0; pass < 2; pass++) { // the red rooms first: on top (LIFO)
-        for (i = 0; mini_s && i < g_CastleRoomCount; i++) {
-            rm = &g_CastleRooms[i];
-            hi = ItemHas(it, rm);
-            if ((rm->stage & 0x20) != mini_castle || hi != !pass) {
-                continue;
-            }
-            x = (mini_ox + rm->left * mini_s) >> 4;
-            y = (mini_oy + RTOP(rm) * mini_s) >> 4;
-            w = ((mini_ox + (rm->right + 1) * mini_s) >> 4) - x;
-            h = ((mini_oy + (RBOT(rm) + 1) * mini_s) >> 4) - y;
-            if (mini_s >= 48) { // a gap between rooms from 3 px a cell
-                w--;
-                h--;
-            }
-            // a red ring round a small boss room (a cell or two at 720p)
-            if (hi && it >= ITEM_BOSS && w < 8 && h < 8) {
-                ClipRect(x - 4, y - 4, w + 8, 1, x0, y0, x1, y1, 255, 40, 40);
-                ClipRect(
-                    x - 4, y + h + 3, w + 8, 1, x0, y0, x1, y1, 255, 40, 40);
-                ClipRect(x - 4, y - 3, 1, h + 6, x0, y0, x1, y1, 255, 40, 40);
-                ClipRect(
-                    x + w + 3, y - 3, 1, h + 6, x0, y0, x1, y1, 255, 40, 40);
-            }
-            if (hi) {
-                cr = 255;
-                cg = cb = 40;
-            } else if (rm->stage == g_StageId && D_8009791C.x >= rm->left &&
-                       D_8009791C.x <= rm->right && D_8009791C.y >= rm->top &&
-                       D_8009791C.y <= rm->bottom) {
-                cr = cg = cb = 255;
-            } else {
-                StageColor(rm->stage, &cr, &cg, &cb);
-                cr = cr * 2 / 3;
-                cg = cg * 2 / 3;
-                cb = cb * 2 / 3;
-            }
-            ClipRect(x, y, w, h, x0, y0, x1, y1, cr, cg, cb);
+    memset(tint, 0, sizeof(tint));
+    for (i = 0; mini_s && i < g_CastleRoomCount; i++) {
+        rm = &g_CastleRooms[i];
+        hi = ItemHas(it, rm);
+        if ((rm->stage & 0x20) != mini_castle || (!hi && !IsHero(rm))) {
+            continue;
         }
+        TintRoom(tint, rm, hi ? 1 : 2);
+        x = (mini_ox + rm->left * mini_s) >> 4;
+        y = (mini_oy + rm->top * mini_s) >> 4;
+        w = ((mini_ox + (rm->right + 1) * mini_s) >> 4) - x;
+        h = ((mini_oy + (rm->bottom + 1) * mini_s) >> 4) - y;
+        // a red ring round a small boss room (a cell or two at 720p)
+        if (hi && it >= ITEM_BOSS && w < 8 && h < 8) {
+            ClipRect(x - 4, y - 4, w + 8, 1, x0, y0, x1, y1, 255, 40, 40);
+            ClipRect(x - 4, y + h + 3, w + 8, 1, x0, y0, x1, y1, 255, 40, 40);
+            ClipRect(x - 4, y - 3, 1, h + 6, x0, y0, x1, y1, 255, 40, 40);
+            ClipRect(x + w + 3, y - 3, 1, h + 6, x0, y0, x1, y1, 255, 40, 40);
+        }
+    }
+    if (mini_s) {
+        DrawCastle(mini_castle != 0, mini_ox, mini_oy, mini_s, x0, y0, x1, y1,
+                   tint, red, 1);
     }
     Rect(vx0, vy0, vx1 - vx0, vy1 - vy0, 8, 8, 24); // the background last
 }
@@ -3334,20 +3475,6 @@ static void DrawList(void) {
     DrawMini(id);
 }
 
-// one colour per stage, the same in both castles
-static void StageColor(int stage, u8* r, u8* g, u8* b) {
-    static const u8 pal[16][3] = {
-        {64, 96, 200},   {64, 160, 96},  {160, 128, 64},  {120, 72, 160},
-        {48, 140, 160},  {150, 60, 60},  {110, 110, 110}, {80, 120, 60},
-        {170, 100, 140}, {60, 90, 140},  {140, 140, 60},  {90, 60, 120},
-        {60, 150, 130},  {130, 80, 50},  {100, 100, 170}, {150, 110, 90},
-    };
-    int i = ((stage & 0x1F) ^ (stage >> 6)) & 15;
-    *r = pal[i][0];
-    *g = pal[i][1];
-    *b = pal[i][2];
-}
-
 // a rect clipped to the view
 static void ClipRect(int x, int y, int w, int h, int vx0, int vy0, int vx1,
                      int vy1, u8 r, u8 g, u8 b) {
@@ -3423,14 +3550,14 @@ static void DrawMapHints(int x0, int x1, int y1) {
 }
 
 static void DrawMap(void) {
+    static u8 tint[64][64];
+    static int view[4] = {-1}; // the logged zoom, origin and castle
     const struct CastleRoom* rm;
     char line[LINE_MAX], legend[3][LINE_MAX], tmp[24];
-    int i, j, x0, y0, x1, y1, x, y, w, h, gap, my0;
-    u8 r, g, b;
+    int i, j, x0, y0, x1, y1, x, y, w, my0;
 
     ViewRect(&x0, &y0, &x1, &y1);
     my0 = y0 + 2 * LINE_H;
-    gap = zoom16 >= 48 ? 1 : 0;
 
     // text first: drawn on top (LIFO)
     FindOwners(cur_x, cur_y);
@@ -3494,8 +3621,9 @@ static void DrawMap(void) {
         }
         x = x1 - 4 - w;
         for (i = 0; i < 3 && x >= x0 + 4 + Width(line) + 2 * SERIF_W; i++) {
-            Line(x, y0 + 3 + LINE_H, legend[i], mark_rgb[i][0], mark_rgb[i][1],
-                 mark_rgb[i][2]);
+            // save and teleporter in the map's own colours
+            const u8* c = i ? map_rgb[i == 1 ? 4 : 5] : mark_rgb[MARK_BOSS];
+            Line(x, y0 + 3 + LINE_H, legend[i], c[0], c[1], c[2]);
             x += Width(legend[i]) + (uk ? SERIF_W : CELL_W);
         }
     }
@@ -3516,15 +3644,13 @@ static void DrawMap(void) {
         u8 c;
         for (i = 0; i < g_CastleRoomCount; i++) {
             rm = &g_CastleRooms[i];
-            if (rm->stage != g_StageId || D_8009791C.x < rm->left ||
-                D_8009791C.x > rm->right || D_8009791C.y < rm->top ||
-                D_8009791C.y > rm->bottom) {
+            if ((rm->stage & 0x20) != castle || !IsHero(rm)) {
                 continue;
             }
             hx = CellX(rm->left);
-            hy = CellY(RTOP(rm));
-            hw = CellX(rm->right + 1) - hx - gap;
-            hh = CellY(RBOT(rm) + 1) - hy - gap;
+            hy = CellY(rm->top);
+            hw = CellX(rm->right + 1) - hx;
+            hh = CellY(rm->bottom + 1) - hy;
             // grows by about a third of a cell (min 2 px), fades 255 -> 80
             ex = 1 + t * MAX(2, (CellX(1) - CellX(0)) / 3) / g_MapHeroPeriod;
             c = 255 - 175 * t / g_MapHeroPeriod;
@@ -3535,10 +3661,11 @@ static void DrawMap(void) {
             break;
         }
     }
-    // markers over the rooms: a square in the middle of each marked area
+    // boss markers over the rooms: a square in the middle of each boss
+    // room (save rooms and teleporters have their colours in the map)
     for (i = 0; i < g_CastleMarkCount; i++) {
         const struct CastleMark* mk = &g_CastleMarks[i];
-        if ((mk->castle & 0x20) != castle) {
+        if ((mk->castle & 0x20) != castle || mk->kind != MARK_BOSS) {
             continue;
         }
         w = (CellX(mk->left + 1) - CellX(mk->left)) * 2 / 3;
@@ -3548,33 +3675,25 @@ static void DrawMap(void) {
         ClipRect(x, y, w, w, x0, my0, x1, map_bottom, mark_rgb[mk->kind][0],
                  mark_rgb[mk->kind][1], mark_rgb[mk->kind][2]);
     }
-    // rooms; the room of the player is white
+    // the game's map; the rooms under the cursor light yellow, the room of
+    // the player white
+    memset(tint, 0, sizeof(tint));
+    for (j = 0; j < n_owners; j++) {
+        TintRoom(tint, owners[j], 1);
+    }
     for (i = 0; i < g_CastleRoomCount; i++) {
-        rm = &g_CastleRooms[i];
-        if ((rm->stage & 0x20) != castle) {
-            continue;
+        if ((g_CastleRooms[i].stage & 0x20) == castle &&
+            IsHero(&g_CastleRooms[i])) {
+            TintRoom(tint, &g_CastleRooms[i], 2);
         }
-        x = CellX(rm->left);
-        y = CellY(RTOP(rm));
-        w = CellX(rm->right + 1) - x - gap;
-        h = CellY(RBOT(rm) + 1) - y - gap;
-        if (x >= x1 || y >= y1 || x + w <= x0 || y + h <= my0) {
-            continue;
-        }
-        for (j = 0; j < n_owners && owners[j] != rm; j++) {
-        }
-        if (rm->stage == g_StageId && D_8009791C.x >= rm->left &&
-            D_8009791C.x <= rm->right && D_8009791C.y >= rm->top &&
-            D_8009791C.y <= rm->bottom) {
-            r = g = b = 255;
-        } else if (j < n_owners) { // a room under the cursor: light yellow
-            r = 255;
-            g = 240;
-            b = 150;
-        } else {
-            StageColor(rm->stage, &r, &g, &b);
-        }
-        ClipRect(x, y, w, h, x0, my0, x1, map_bottom, r, g, b);
+    }
+    DrawCastle(castle != 0, ox16, oy16, zoom16, x0, my0, x1, map_bottom, tint,
+               yellow, 0);
+    if (view[0] != zoom16 || view[1] != ox16 || view[2] != oy16 ||
+        view[3] != castle) {
+        view[0] = zoom16, view[1] = ox16, view[2] = oy16, view[3] = castle;
+        fprintf(stderr, "[menu] map view: zoom16 %d origin %d,%d castle %d\n",
+                zoom16, ox16 >> 4, oy16 >> 4, castle != 0);
     }
     // the background last
     Rect(x0, y0, x1 - x0, y1 - y0, 8, 8, 24);
