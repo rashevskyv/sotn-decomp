@@ -3615,9 +3615,9 @@ void SatMariaSetChargeGlow(const u8* beColours) {
 /* Fireball graphics (func_060B9404 step 2: resource 0x060C6DBC).
  * MAR_W.CHR holds raw 4bpp images, high nibble first, in load order; the
  * fireball starts at 0xD360: images 0-3 the straight shot, 4-7 the diagonal
- * one, in the blue-white CLUT 0x060C6548 (the only CLUT of that resource). (tools/saturn/assets weapon.rs puts it at 0xC9E0: resource 8,
- * 2432 bytes, lies before resource 7 in the file, so 7 and 8 come out
- * wrong.) Images 0x060C656C: u8 w/2, u8 h/2, u16 offset in 8-byte units.
+ * one, in the blue-white CLUT 0x060C6548 (the only CLUT of that resource). (tools/saturn/assets weapon.rs puts it at 0xC9E0: it misses that
+ * the knuckle resource 0x060C6DC8, 2432 bytes, is loaded at 0x3AA0, before
+ * the cross; SatMariaInstallCross lists the load order.) Images 0x060C656C: u8 w/2, u8 h/2, u16 offset in 8-byte units.
  * Frames 0x060C6524: one part each, pivot at +6/+8, image at +10.
  * Palette 0x060C6548 (count, then 16 colours). */
 #define SAT_MARIA_FIREBALL_CHR_OFFSET 0xD360
