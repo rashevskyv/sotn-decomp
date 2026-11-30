@@ -674,8 +674,10 @@ void Wide_Tile(TILE* tile) {
         if (y + h >= fh) {
             h = canvas[3] - y;
         }
-    } else if (g_WideX || g_WideY) {
-        Wide_StretchRect(&x, &y, &w, &h, g_WideX, g_WideY);
+    } else if (g_WideX || g_WideY || g_WideHoldY) {
+        // a fade also covers the rows the hold moves the stage by
+        int my = g_WideHoldY < 0 ? -g_WideHoldY : g_WideHoldY;
+        Wide_StretchRect(&x, &y, &w, &h, g_WideX, g_WideY + my);
     } else {
         return;
     }
@@ -774,15 +776,25 @@ void Wide_ClearBars(void) {
 void Wide_BandClip(int y0, int y1) {
     DRAWENV* d0 = &g_GpuBuffers[0].draw;
     DRAWENV* d1 = &g_GpuBuffers[1].draw;
-    int lo, hi, view = g_Tilemap.scrollY.i.hi + g_WideHoldY;
+    int lo, hi, view;
+    // no PS1 bar on a Saturn band side (art up to the band) or where a
+    // camera lock (g_Tilemap.y, height) stops inside the room
+    bool open0 = g_WideBandTop || g_Tilemap.y > 0;
+    bool open1 =
+        g_WideBandBottom || g_Tilemap.height < g_Tilemap.vSize * 256;
     if (d0->clip.y != d1->clip.y) {
         return; // the two-page clip of 42398.c
     }
+    Wide_BandRange(g_Tilemap.y, g_Tilemap.height, 240, g_WideY, 4, 252,
+                   g_WideBandTop, g_WideBandBottom, &lo, &hi);
+    if (!g_WideX) { // 4:3 has the PS1 camera; no view past its bars
+        g_WideHoldY =
+            Wide_HoldY(g_Tilemap.scrollY.i.hi, lo, hi, open0 ? -1 : CLIP_TOP,
+                       open1 ? -1 : DISP_STAGE_H - CLIP_BOTTOM);
+    }
+    view = g_Tilemap.scrollY.i.hi + g_WideHoldY;
     // g_WideHoldY: the stage is drawn that many rows higher; the art goes
     // on below the lock (the room is taller), so the bottom keeps it
-    if (!g_WideX) {
-        g_WideHoldY = 0; // 4:3 has the PS1 camera
-    }
     d0->ofs[1] += hold_ofs - g_WideHoldY;
     d1->ofs[1] += hold_ofs - g_WideHoldY;
     hold_ofs = g_WideHoldY;
@@ -790,16 +802,8 @@ void Wide_BandClip(int y0, int y1) {
         y0 -= g_WideHoldY;
         y1 = g_Tilemap.vSize * 256 - view;
     }
-    Wide_BandRange(g_Tilemap.y, g_Tilemap.height, 240, g_WideY, 4, 252,
-                   g_WideBandTop, g_WideBandBottom, &lo, &hi);
-    // no PS1 bar on a Saturn band side (art up to the band) or where a
-    // camera lock (g_Tilemap.y, height) stops inside the room
-    Wide_PsxRows(lo, hi, view,
-                 g_WideBandTop || g_Tilemap.y > 0 ? -DISP_STAGE_H : CLIP_TOP,
-                 g_WideBandBottom || g_Tilemap.height < g_Tilemap.vSize * 256
-                     ? 2 * DISP_STAGE_H
-                     : CLIP_BOTTOM,
-                 &y0, &y1);
+    Wide_PsxRows(lo, hi, view, open0 ? -DISP_STAGE_H : CLIP_TOP,
+                 open1 ? 2 * DISP_STAGE_H : CLIP_BOTTOM, &y0, &y1);
     // a bar the view shows the room rows of (Wide_OpenBar)
     if (g_WideX && open_bar > 0) {
         y0 = MIN(y0, -view);
