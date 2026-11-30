@@ -1338,10 +1338,13 @@ static void SatMariaFlameShotUpdate(Entity* self) {
  * PRG children: 93 = 0x060B9B88 (child 82), 94 = 0x060B9D88 (child 83),
  * 95 = 0x060B96C0 (child 84). Shared start: aim index from Maria's anim
  * (as the fireball), the fireball offset table 0x060C7AA8, Maria's facing.
- * Art: the fireball frames (straight poses 0x060C7AB8).
- * ponytail: the PRG sprite art (0x060C5CF8 / 0x060C6D74) is not drawn.
+ * Art of 93/94: resource 0x060C6D74 (images 0x060C5CF8, MAR_W.CHR 0),
+ * frames 0x060C5A18; the high byte of a part's flags is its palette bank
+ * (SatMariaInstallShots). 95 keeps a fireball frame.
  */
 #define SAT_MARIA_CHARGED_SPEED 0x44000
+#define SAT_MARIA_SHOT_PAL 0x8119 // bank 0; 0x811A bank 1, 0x811B bank 3
+static s32 s_SatMariaShotFrame0;
 
 static void SatMariaChargedShotStart(Entity* self, u32 combat, u16 sfx) {
     SatMariaEntity* pl = SatMariaPlayer();
@@ -1372,24 +1375,35 @@ static void SatMariaChargedShotStart(Entity* self, u32 combat, u16 sfx) {
 
 /* Blueprint 93, child 82 (func_060B9B88). Level 1. Straight shot, combat
  * 0x060C7AE0 (attack 30, 4x8), flags 0x08000000 (camera lock only), sfx 0x722.
- * It dies on hit. ponytail: the PRG ramps the scale (+0x20/+0x22, 16 a frame,
- * caps 0x180/0x100); not ported. */
+ * It dies on hit. Frames 1-8 of 0x060C5A18 in turn (+0x52), from scale 0x40;
+ * then scaleX (+0x20) and scaleY (+0x22) grow 16 a frame up to 0x180/0x100. */
 static void SatMariaChargedShot1Update(Entity* self) {
     if (!self->step) {
         SatMariaChargedShotStart(self, 0x060C7AE0, 0x722);
         self->velocityX = self->facingLeft ? -SAT_MARIA_CHARGED_SPEED : SAT_MARIA_CHARGED_SPEED;
         self->velocityY = 0;
         self->flags = FLAG_POS_CAMERA_LOCKED;
+        // The art faces left: the PRG sets facing = !Maria's (0x060B9C7C).
+        self->facingLeft ^= 1;
+        self->palette = SAT_MARIA_SHOT_PAL;
+        self->drawFlags = ENTITY_SCALEX | ENTITY_SCALEY;
+        self->scaleX = self->scaleY = 0x40;
+        self->pose = 1;
         self->step++;
-        return;
+    } else {
+        if (self->hitFlags) {
+            DestroyEntity(self);
+            return;
+        }
+        self->posX.val += self->velocityX;
+        self->posY.val += self->velocityY;
+        self->scaleX = self->scaleX + 16 > 0x180 ? 0x180 : self->scaleX + 16;
+        self->scaleY = self->scaleY + 16 > 0x100 ? 0x100 : self->scaleY + 16;
     }
-    if (self->hitFlags) {
-        DestroyEntity(self);
-        return;
+    self->animCurFrame = s_SatMariaShotFrame0 ? s_SatMariaShotFrame0 + self->pose : 0;
+    if (++self->pose > 8) {
+        self->pose = 1;
     }
-    self->posX.val += self->velocityX;
-    self->posY.val += self->velocityY;
-    SatMariaFireballAnimate(self, 0x060C7AB8);
 }
 
 /* Blueprint 94, child 83 (func_060B9D88). Level 2. Straight shot, combat
@@ -1408,7 +1422,10 @@ static void SatMariaChargedShot2Update(Entity* self) {
     }
     self->posX.val += self->velocityX;
     self->posY.val += self->velocityY;
-    SatMariaFireballAnimate(self, 0x060C7AB8);
+    // Anim 0x060C7B10: frames 9-12 (bank 1) with frame 16 (bank 3) between.
+    SatMariaPrgAnimate(self, 0x060C7B10, s_SatMariaShotFrame0);
+    self->palette = SAT_MARIA_SHOT_PAL +
+                    (self->animCurFrame == s_SatMariaShotFrame0 + 16 ? 2 : 1);
 }
 
 /* Blueprint 95, child 84 (func_060B96C0). Level 3. It is a beam, not a shot:
@@ -3548,6 +3565,7 @@ static u16 s_SatMariaOwlClut[16];
 static u16 s_SatMariaTurtleClut[16];
 static u16 s_SatMariaDragonClut[16];
 static u16 s_SatMariaKnuckleClut[16];
+static u16 s_SatMariaShotClut[3][16];
 static void SatMariaLoadClut(void) {
     RECT rect = {0x40, 0xF1, 16, 1};
     RECT fireball = {0xE0, 0xF1, 16, 1}; // g_ClutIds[0x11E]
@@ -3557,6 +3575,8 @@ static void SatMariaLoadClut(void) {
     RECT turtle = {0x60, 0xF1, 16, 1};   // g_ClutIds[0x116]
     RECT dragon = {0x70, 0xF1, 16, 1};   // g_ClutIds[0x117]
     RECT knuckle = {0x80, 0xF1, 16, 1};  // g_ClutIds[0x118]
+    RECT shot = {0x90, 0xF1, 16, 1};     // g_ClutIds[0x119-0x11B]
+    int i;
     LoadImage(&rect, (u_long*)s_SatMariaClut);
     LoadImage(&fireball, (u_long*)s_SatMariaFireballClut);
     LoadImage(&flask, (u_long*)s_SatMariaFlaskClut);
@@ -3565,6 +3585,9 @@ static void SatMariaLoadClut(void) {
     LoadImage(&turtle, (u_long*)s_SatMariaTurtleClut);
     LoadImage(&dragon, (u_long*)s_SatMariaDragonClut);
     LoadImage(&knuckle, (u_long*)s_SatMariaKnuckleClut);
+    for (i = 0; i < 3; i++, shot.x += 16) {
+        LoadImage(&shot, (u_long*)s_SatMariaShotClut[i]);
+    }
 }
 
 /* Saturn colour to PSX: same 5-5-5 layout; 0 stays transparent. */
@@ -3795,7 +3818,7 @@ static short* SatMariaInstallFGame(s32 n, s32 row, s32* slotOut) {
  * flags 0x10 flips X, 0x20 flips Y. The image goes to sheet slot *img and
  * a frame centred on cx, cy to frame slot *slot; both move on. Returns 0
  * when MAR_W.CHR is missing. */
-static u8 s_SatMariaChrPool[0x8000];
+static u8 s_SatMariaChrPool[0x10000];
 static s32 s_SatMariaChrUsed;
 static short s_SatMariaChrFrames[64][4];
 static s32 s_SatMariaChrFramesUsed;
@@ -3968,6 +3991,28 @@ static s32 SatMariaInstallKnuckle(s32* img, s32* slot) {
     return frame0;
 }
 
+/* Charged shot art (resource 0x060C6D74, MAR_W.CHR 0): frames 1-12 of
+ * 0x060C5A18 and frame 16, at PC frame s_SatMariaShotFrame0 + n. Banks 0,
+ * 1 and 3 of palette 0x060C5AF4 go to CLUTs 0x119-0x11B. */
+static s32 SatMariaInstallShots(s32* img, s32* slot) {
+    s32 frame0 = SatMariaInstallChr(0, 0x060C5CF8, 0x060C5A18, 13, 0x060C5AF4,
+                                    s_SatMariaShotClut[0], img, slot);
+    const u8* f = SaturnMariaPrgSlotPtr(SAT_PRG(0x060C5A18) + 16 * 4);
+
+    if (!frame0 || !f) {
+        return 0;
+    }
+    *slot = frame0 + 16; // Saturn frames 13-15 are not used by 93/94
+    if (!SatMariaChrSprite(0, SAT_PRG(0x060C5CF8) + SaturnMariaReadU16(f + 10) * 4,
+                           SaturnMariaReadU16(f + 4), SaturnMariaReadS16(f + 6),
+                           SaturnMariaReadS16(f + 8), img, slot)) {
+        return 0;
+    }
+    SatMariaChrClut(0x060C5AF4, 1, s_SatMariaShotClut[1]);
+    SatMariaChrClut(0x060C5AF4, 3, s_SatMariaShotClut[2]);
+    return frame0;
+}
+
 static void SatMariaInstallGfx(void) {
     PlayerDraw* draw;
     Entity* e;
@@ -4009,6 +4054,7 @@ static void SatMariaInstallGfx(void) {
     }
     SatMariaChrClut(0x060C6D0C, 1, s_SatMariaDragonClut);
     s_SatMariaKnuckleFrame0 = SatMariaInstallKnuckle(&img, &slot);
+    s_SatMariaShotFrame0 = SatMariaInstallShots(&img, &slot);
     g_PlayerDraw[SAT_MARIA_OWL_DRAW].enableColorBlend = 0;
     g_PlayerDraw[SAT_MARIA_OWL_DRAW].flipX = 0;
     // Slot 13 shares VRAM 0x221,0x101 with ghost slot 1 (InitRenderer);
