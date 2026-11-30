@@ -36,7 +36,7 @@ static const char* ini_path; // NULL: settings are not saved (PC)
 char g_IniSpawn[48];
 static PsyzSize last_disp;
 static int last_fbw, last_fbh, last_rows, last_fill, last_relic;
-static bool last_ending;
+static bool last_ending, last_pause;
 extern int g_RelicPage; // 1 while the relic page is up (src/dra/menu.c)
 
 int Wide_GetScale(void) { return cfg_scale; }
@@ -879,26 +879,61 @@ static bool Wide_IsEndingFrame(int w, int h) {
 //       (384: 0.83 wide). psyz renders the canvas, HD art in it too, at k
 //       (integer prescale: 384 * k columns) and the present scales it
 //       down linearly to 320 * k (sharp bilinear).
-// Stages (256) and the pause menu (Game_Play) are not in this table.
-static const struct {
+// Stages (256) keep their own frame width.
+typedef struct {
     int w;
-    int tv;
-} rule43[] = {
-    {DISP_TITLE_W, 0}, // title: its art is cut to the PS1 picture (title.c)
-    {DISP_MENU_W, 1},  // select menus: file select and list, name entry,
-                       // character select, copy and erase
+    int visible;
+    bool tv, play, prologue;
+} Wide43Rule;
+
+static const Wide43Rule rule43[] = {
+    {DISP_TITLE_W, DISP_TITLE_W, false, false, false},         // title
+    {DISP_TITLE_W, DISP_TITLE_W, false, false, true}, // prologue
+    {DISP_MENU_W, DISP_MENU_W, true, false, false},   // select menus
+    {DISP_MENU_W, 320, false, true, false},           // compact pause
 };
 
-void Wide_PutDispEnv(DISPENV* env) {
+static const Wide43Rule* Wide_Rule43(int w, int h) {
+    if (g_Aspect != ASPECT_4_3 || h != DISP_STAGE_H) {
+        return NULL;
+    }
+    for (int i = 0; i < LEN(rule43); i++) {
+        if (w == rule43[i].w && (g_GameState == Game_Play) == rule43[i].play &&
+            (g_GameState == Game_PrologueEnd) == rule43[i].prologue) {
+            return &rule43[i];
+        }
+    }
+    return NULL;
+}
+
+void Wide_PutEnvs(DRAWENV* draw, DISPENV* disp) {
+    const Wide43Rule* rule =
+        cfg_scale ? Wide_Rule43(disp->disp.w, disp->disp.h) : NULL;
+    if (rule && rule->visible < rule->w) {
+        // Give psyz the actual framebuffer width for its scale calculation.
+        // Keep DRAWENV.ofs so primitives still use the original coordinates.
+        int left = (rule->w - rule->visible) / 2;
+        DRAWENV cropped_draw = *draw;
+        DISPENV cropped_disp = *disp;
+        cropped_draw.clip.x += left;
+        cropped_draw.clip.w = rule->visible;
+        cropped_disp.disp.x += left;
+        cropped_disp.disp.w = rule->visible;
+        PutDrawEnv(&cropped_draw);
+        PutDispEnv(&cropped_disp);
+        return;
+    }
+
+    PutDrawEnv(draw);
     if (!cfg_scale || g_Aspect == ASPECT_4_3 ||
-        !Wide_IsEndingFrame(env->disp.w, env->disp.h)) {
-        PutDispEnv(env);
+        !Wide_IsEndingFrame(disp->disp.w, disp->disp.h)) {
+        PutDispEnv(disp);
         return;
     }
 
     // psyz's DISPLAY mode shows 240 * screen.w / 192 columns, rounded.
     // Use a local env so the normal sync range returns on leaving the ending.
-    DISPENV ending = *env;
+    DISPENV ending = *disp;
     ending.screen.w = (ENDING_WIDTH * 192 + DISP_STAGE_H / 2) / DISP_STAGE_H;
     PutDispEnv(&ending);
 }
@@ -908,14 +943,15 @@ void Wide_OnFrame(void) {
     PsyzSize d, req;
     static int last_tv;
     int fbw, fbh, k, s, lo, hi, rows, keep, mfill, prologue = 0, tv = 0;
-    bool ending;
+    bool ending, pause;
+    const Wide43Rule* rule;
     RECT* clip = &g_GpuBuffers[0].draw.clip;
     // 4:3: the PS1 view. No wide columns (g_WideX 0) and the PS1 camera
     // (5087C.c runs WideCamera only with g_WideX), at the largest integer
     // scale that fits, square pixels, nearest: 256x240 is 768x720 at 720p.
     // It is a native output as 16:9 (psyz renders at that scale), so HD
     // textures and the after-images stay sharp. The title and the select
-    // menus follow rule43 (above Wide_PutDispEnv).
+    // menus follow rule43 (above Wide_PutEnvs).
     bool four3 = g_Aspect == ASPECT_4_3;
 
     if (!cfg_scale) {
@@ -928,10 +964,8 @@ void Wide_OnFrame(void) {
         fbw = DISP_STAGE_W;
         fbh = DISP_STAGE_H;
     }
-    if (four3 && fbw == DISP_MENU_W && g_GameState == Game_Play) {
-        // 4:3 pause menu: all 384 (relic page 416) columns, as on the PS1
-        d = Psyz_VideoGetDisplaySize();
-    }
+    rule = Wide_Rule43(fbw, fbh);
+    pause = rule && rule->play;
     ending = !four3 && Wide_IsEndingFrame(fbw, fbh);
     // a stage frame: the clip of Wide_BandClip (the art rows of the room) or
     // the PS1 clip. Only the rows 20..226 must fit, so docked shows the stage
@@ -955,13 +989,15 @@ void Wide_OnFrame(void) {
     if (d.w <= 0 || d.h <= 0 ||
         (d.w == last_disp.w && d.h == last_disp.h && fbw == last_fbw &&
          fbh == last_fbh && rows == last_rows && g_MenuFill == last_fill &&
-         g_RelicPage == last_relic && ending == last_ending)) {
+         g_RelicPage == last_relic && ending == last_ending &&
+         pause == last_pause)) {
         if (ending) {
             Wide_ClearBars();
         }
         return;
     }
     last_ending = ending;
+    last_pause = pause;
     last_relic = g_RelicPage;
     last_disp = d;
     last_fbw = fbw;
@@ -1034,13 +1070,10 @@ void Wide_OnFrame(void) {
                         1);
             }
         }
-        for (int i = 0; i < LEN(rule43); i++) {
-            if (four3 && g_GameState != Game_Play && fbw == rule43[i].w &&
-                fbh == DISP_STAGE_H) {
-                s = k;
-                req = (PsyzSize){DISP_STAGE_H * 4 / 3 * s, DISP_STAGE_H * s};
-                tv = rule43[i].tv;
-            }
+        if (rule) {
+            s = k;
+            req = (PsyzSize){320 * s, DISP_STAGE_H * s};
+            tv = rule->tv;
         }
     }
     canvas_zoom = 0;

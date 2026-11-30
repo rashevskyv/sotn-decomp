@@ -975,11 +975,11 @@ loop_5:
 #endif
             goto loop_5;
         }
-        PutDrawEnv(&g_CurrentBuffer->draw);
 #ifdef PLATFORM_PSYZ
-        void Wide_PutDispEnv(DISPENV* env);
-        Wide_PutDispEnv(&g_CurrentBuffer->disp);
+        void Wide_PutEnvs(DRAWENV* draw, DISPENV* disp);
+        Wide_PutEnvs(&g_CurrentBuffer->draw, &g_CurrentBuffer->disp);
 #else
+        PutDrawEnv(&g_CurrentBuffer->draw);
         PutDispEnv(&g_CurrentBuffer->disp);
 #endif
         DrawOTag(g_CurrentOT);
