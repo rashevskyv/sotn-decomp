@@ -553,11 +553,16 @@ void SatMariaPlaySfx(s16 id) {
  * MP 0x060C1980[0] = 5; the charged shots are blueprints 93-95.
  * Steps 0-1 hold it at her hand each frame; step 2 lets it go, and from
  * then on only its own velocity moves it. Its 9 frames are PC frames from
- * s_SatMariaFireballFrame0 on (0 = no graphics). Texture slot 14 and CLUT
- * 0x811E belong to the fireball. */
-#define SAT_MARIA_FIREBALL_DRAW 14
+ * s_SatMariaFireballFrame0 on (0 = no graphics). */
 #define SAT_MARIA_FIREBALL_PAL 0x811E
+#define SAT_MARIA_FIREBALL_IMAGES 8
+#define SAT_MARIA_FIREBALL_FRAMES 9
 static s32 s_SatMariaFireballFrame0;
+static struct {
+    RECT rect;
+    u16 pixels[0x100 / sizeof(u16)];
+} s_SatMariaFireballImages[SAT_MARIA_FIREBALL_IMAGES];
+static u8 s_SatMariaFireballFrameImage[SAT_MARIA_FIREBALL_FRAMES];
 
 /* Saturn animation {u16 duration, u16 pose}; duration 0 loops. Pose p
  * shows PC frame frame0 + p (frame0 0 = no graphics). */
@@ -576,7 +581,19 @@ static void SatMariaPrgAnimate(Entity* self, u32 anim, s32 frame0) {
 }
 
 static void SatMariaFireballAnimate(Entity* self, u32 anim) {
+    s32 frame, img;
+
     SatMariaPrgAnimate(self, anim, s_SatMariaFireballFrame0);
+    if (self->animCurFrame) {
+        frame = self->animCurFrame - s_SatMariaFireballFrame0;
+        if (frame <= 0 || frame >= SAT_MARIA_FIREBALL_FRAMES) {
+            self->animCurFrame = 0;
+            return;
+        }
+        img = s_SatMariaFireballFrameImage[frame];
+        LoadImage(&s_SatMariaFireballImages[img].rect,
+                  (u_long*)s_SatMariaFireballImages[img].pixels);
+    }
 }
 
 static void SatMariaFireballOffset(Entity* self, SatMariaEntity* pl, s32 i) {
@@ -624,10 +641,7 @@ static void SatMariaFireballUpdate(Entity* self) {
     case 2:
         // The PRG makes the sprite here: CreateSpriteObject with the images
         // at 0x060C656C, frames 0x060C6524, zPriority = Maria's - 2.
-        // ponytail: two fireballs in flight share slot 14, so both show the
-        // frame loaded last; give each its own slot if that shows.
         self->animSet = 0x8010;
-        self->unk5A = SAT_MARIA_FIREBALL_DRAW;
         self->palette = SAT_MARIA_FIREBALL_PAL;
         self->zPriority = g_Entities[0].zPriority - 2;
         self->pose = self->poseTimer = 0;
@@ -1343,6 +1357,7 @@ static void SatMariaFlameShotUpdate(Entity* self) {
  * (SatMariaInstallShots). 95 keeps a fireball frame.
  */
 #define SAT_MARIA_CHARGED_SPEED 0x44000
+#define SAT_MARIA_CHARGED_DRAW 14
 #define SAT_MARIA_SHOT_PAL 0x8119 // bank 0; 0x811A bank 1, 0x811B bank 3
 static s32 s_SatMariaShotFrame0;
 
@@ -1364,7 +1379,7 @@ static void SatMariaChargedShotStart(Entity* self, u32 combat, u16 sfx) {
     self->facingLeft = pl->facingLeft;
     SatMariaFireballOffset(self, pl, v);
     self->animSet = 0x8010;
-    self->unk5A = SAT_MARIA_FIREBALL_DRAW;
+    self->unk5A = SAT_MARIA_CHARGED_DRAW;
     self->palette = SAT_MARIA_FIREBALL_PAL;
     self->zPriority = g_Entities[0].zPriority - 2;
     self->pose = self->poseTimer = 0;
@@ -1440,6 +1455,7 @@ static void SatMariaChargedShot3Update(Entity* self) {
 
     if (!self->step) {
         SatMariaChargedShotStart(self, 0x060C7B00, 0);
+        self->unk5A = 0; // this shot uses the same texture coordinates as the fireball
         if (self->posX.i.hi > 319) {
             DestroyEntity(self);
             return;
@@ -3623,17 +3639,20 @@ void SatMariaSetChargeGlow(const u8* beColours) {
  * Palette 0x060C6548 (count, then 16 colours). */
 #define SAT_MARIA_FIREBALL_CHR_OFFSET 0xD360
 #define SAT_MARIA_FIREBALL_CHR_SIZE 0x420
-#define SAT_MARIA_FIREBALL_IMAGES 8
-#define SAT_MARIA_FIREBALL_FRAMES 9
-static u8 s_SatMariaFireballGfx[SAT_MARIA_FIREBALL_IMAGES][4 + 0x100];
-static short s_SatMariaFireballFrames[SAT_MARIA_FIREBALL_FRAMES][4];
+static struct {
+    u16 count;
+    SpritePart part;
+} s_SatMariaFireballFrames[SAT_MARIA_FIREBALL_FRAMES];
 
 static void SatMariaInstallFireball(void) {
     static u8 chr[SAT_MARIA_FIREBALL_CHR_SIZE];
     const u8* t = SAT_PRG(0x060C656C);
     const u8* f;
-    s32 i, k, n, off, img;
-    PlayerDraw* draw = &g_PlayerDraw[SAT_MARIA_FIREBALL_DRAW];
+    s32 i, k, n, off, img, u, v;
+    // Two columns on the player texture page, below slots 12/14/15
+    // and to the left of the owl. Each image has its own rectangle.
+    const s32 x0 = 0x222, y0 = 0x1B8;
+    s32 y = y0;
 
     s_SatMariaFireballFrame0 = 0;
     if (FileReadToBuf(SOTN_DATA_DIR "/SATURN/MAR_W.CHR", chr,
@@ -3643,19 +3662,26 @@ static void SatMariaInstallFireball(void) {
         return;
     }
     for (i = 0; i < SAT_MARIA_FIREBALL_IMAGES; i++, t += 4) {
-        u8* g = s_SatMariaFireballGfx[i];
-        n = 2 * t[0] * t[1];
+        RECT* r = &s_SatMariaFireballImages[i].rect;
+        u8* pixels = (u8*)s_SatMariaFireballImages[i].pixels;
+        if (i == SAT_MARIA_FIREBALL_IMAGES / 2) {
+            y = y0;
+        }
+        r->x = x0 + i / (SAT_MARIA_FIREBALL_IMAGES / 2) * 7;
+        r->y = y;
+        r->w = t[0] / 2;
+        r->h = t[1] * 2;
+        n = r->w * r->h * 2;
         off = SaturnMariaReadU16(t + 2) * 8;
-        if (n > 0x100 || off + n > (s32)sizeof(chr)) {
+        if (t[0] % 2 || r->w < 1 || r->w > 6 || !r->h ||
+            y + r->h >= 0x200 || n > (s32)sizeof(s_SatMariaFireballImages[i].pixels) ||
+            off + n > (s32)sizeof(chr)) {
             return;
         }
-        g[0] = t[0] * 2;
-        g[1] = t[1] * 2;
-        g[2] = g[3] = 0;
         for (k = 0; k < n; k++) {
-            g[4 + k] = (u8)((chr[off + k] >> 4) | (chr[off + k] << 4));
+            pixels[k] = (u8)((chr[off + k] >> 4) | (chr[off + k] << 4));
         }
-        g_PlOvlSpritesheet[256 + SAT_MARIA_IMAGE_COUNT + i] = g;
+        y += r->h + 1;
     }
     t = SAT_PRG(0x060C656C);
     for (k = 1; k < SAT_MARIA_FIREBALL_FRAMES; k++) {
@@ -3663,23 +3689,36 @@ static void SatMariaInstallFireball(void) {
         if (!f || (img = SaturnMariaReadU16(f + 10)) >= SAT_MARIA_FIREBALL_IMAGES) {
             return;
         }
-        s_SatMariaFireballFrames[k][0] =
-            (short)((256 + SAT_MARIA_IMAGE_COUNT + img) | 0x8000);
-        s_SatMariaFireballFrames[k][1] = SaturnMariaReadS16(f + 6) - t[img * 4];
-        s_SatMariaFireballFrames[k][2] = SaturnMariaReadS16(f + 8) - t[img * 4 + 1];
-        s_SatMariaFrameSlots[SAT_MARIA_FRAME_COUNT + k] = s_SatMariaFireballFrames[k];
+        const RECT* r = &s_SatMariaFireballImages[img].rect;
+        u = (r->x & 0x3F) * 4;
+        v = r->y & 0xFF;
+        s_SatMariaFireballFrameImage[k] = img;
+        s_SatMariaFireballFrames[k].count = 1;
+        s_SatMariaFireballFrames[k].part = (SpritePart){
+            .offsetx = SaturnMariaReadS16(f + 6) - t[img * 4],
+            .offsety = SaturnMariaReadS16(f + 8) - t[img * 4 + 1],
+            .width = r->w * 4,
+            .height = r->h,
+            .tileset = getTPage(0, 0, r->x, r->y) << 2,
+            .left = u,
+            .top = v,
+            .right = u + r->w * 4,
+            .bottom = v + r->h,
+        };
+        s_SatMariaFrameSlots[SAT_MARIA_FRAME_COUNT + k] =
+            (short*)&s_SatMariaFireballFrames[k];
     }
     for (i = 0; i < 16; i++) {
         s_SatMariaFireballClut[i] = i ? SatMariaColour(SAT_PRG(0x060C6548 + 2 + i * 2)) : 0;
     }
-    draw->enableColorBlend = 0;
-    draw->flipX = 0;
+    g_PlayerDraw[SAT_MARIA_CHARGED_DRAW].enableColorBlend = 0;
+    g_PlayerDraw[SAT_MARIA_CHARGED_DRAW].flipX = 0;
     s_SatMariaFireballFrame0 = SAT_MARIA_FRAME_COUNT;
 }
 
 /* The flask (func_060B8B24 step 0: resource 0x060C6D74 = images 0x060C5CF8,
  * palette 0x060C5AF4). Frame 0x060C5A18[29] is image 19 (8x6, MAR_W.CHR
- * 0x1140) with its pivot at 0,0, in palette bank 6 (flags 0x600). Image slot: after the 8 fireball images;
+ * 0x1140) with its pivot at 0,0, in palette bank 6 (flags 0x600). Image slot: after Maria's images;
  * frame slot: after the 9 fireball frames. */
 static void SatMariaInstallFlask(void) {
     static u8 g[4 + 8 * 6 / 2];
@@ -3687,7 +3726,7 @@ static void SatMariaInstallFlask(void) {
     const u8* t = SAT_PRG(0x060C5CF8 + 19 * 4);
     s32 k, n = 2 * t[0] * t[1];
     PlayerDraw* draw = &g_PlayerDraw[SAT_MARIA_FLASK_DRAW];
-    s32 img = 256 + SAT_MARIA_IMAGE_COUNT + SAT_MARIA_FIREBALL_IMAGES;
+    s32 img = 256 + SAT_MARIA_IMAGE_COUNT;
 
     s_SatMariaFlaskFrame = 0;
     if (n != (s32)sizeof(g) - 4 ||
@@ -3732,7 +3771,7 @@ static void SatMariaInstallFlask(void) {
 static void SatMariaInstallCross(void) {
     static u8 gfx[SAT_MARIA_CROSS_FRAMES][4 + 24 * 20 / 2];
     static short frames[SAT_MARIA_CROSS_FRAMES][4];
-    s32 img0 = 256 + SAT_MARIA_IMAGE_COUNT + SAT_MARIA_FIREBALL_IMAGES + 1;
+    s32 img0 = 256 + SAT_MARIA_IMAGE_COUNT + 1;
     s32 frame0 = SAT_MARIA_FRAME_COUNT + SAT_MARIA_FIREBALL_FRAMES + 1;
     s32 i, k, n, img, flags;
     const u8* f;
@@ -3788,7 +3827,7 @@ static short* SatMariaInstallFGame(s32 n, s32 row, s32* slotOut) {
     static u8 rows[24 * 64];
     static u8 g[2][4 + 16 * 24 / 2];
     static short frame[2][4];
-    s32 img = 256 + SAT_MARIA_IMAGE_COUNT + SAT_MARIA_FIREBALL_IMAGES + 1 +
+    s32 img = 256 + SAT_MARIA_IMAGE_COUNT + 1 +
               SAT_MARIA_CROSS_FRAMES + n;
     s32 slot = SAT_MARIA_FRAME_COUNT + SAT_MARIA_FIREBALL_FRAMES + 1 +
                SAT_MARIA_CROSS_FRAMES + n;
@@ -4036,7 +4075,7 @@ static void SatMariaInstallGfx(void) {
     s_SatMariaWatchFrame =
         SatMariaInstallFGame(1, 0xC0 - 0x80, &s_SatMariaWatchSlot);
     s_SatMariaChrUsed = s_SatMariaChrFramesUsed = 0;
-    img = 256 + SAT_MARIA_IMAGE_COUNT + SAT_MARIA_FIREBALL_IMAGES + 1 +
+    img = 256 + SAT_MARIA_IMAGE_COUNT + 1 +
           SAT_MARIA_CROSS_FRAMES + 2;
     slot = SAT_MARIA_FRAME_COUNT + SAT_MARIA_FIREBALL_FRAMES + 1 +
            SAT_MARIA_CROSS_FRAMES + 2;
