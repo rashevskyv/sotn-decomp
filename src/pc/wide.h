@@ -146,7 +146,7 @@ static inline int Wide_ThroneDark(int x, int m) {
 int Wide_Is16x9(void);
 int Wide_St0Throne(void);
 int Wide_StageHasPsxBars(int lo, int hi);
-int Wide_ClampStageY(int scroll, int lo, int hi);
+int Wide_ClampStageY(int scroll, int lo, int hi, int* hold);
 
 // A large screen tile (fade, flash) that touches an edge of the 256x240
 // frame grows by the margin on that side, so it covers the wide view.

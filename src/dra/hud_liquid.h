@@ -196,7 +196,7 @@ static void Hud_Paint(u16* img, s32 n, s32 tilt, s32 vel, s32 t, s32 sweep,
             r = HUD_IN_DISC(x, top[x] - 1) ? y - top[x] : -1;
             if (HUD_FULL(x, y)) {
                 k = 5; // the main colour
-                if (foam > 256 && r <= foam / 1024) {
+                if (foam > 256 && r >= 0 && r <= foam / 1024) {
                     d = (u32)((x * 73 + y * 151 + (t >> 1) * 37) *
                               2654435761u) >> 29;
                     k = d < 3 ? 13 : d < 6 ? 8 : 7; // foam

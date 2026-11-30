@@ -783,6 +783,9 @@ static void ClearRows(int y0, int y1) {
     }
 }
 
+// SetDefDrawEnv rebuilt the draw env with ofs[1] = 0: forget the old hold
+void Wide_ResetHold(void) { hold_ofs = 0; }
+
 // The black bars of a stage frame: on a stage start (func_800E34DC), as the
 // screen before may have drawn there, and on a new canvas.
 void Wide_ClearBars(void) {
@@ -867,10 +870,11 @@ int Wide_Canvas(int* x0, int* y0, int* x1, int* y1) {
     return cfg_scale ? canvas_zoom : 0;
 }
 
-int Wide_ClampStageY(int scroll, int lo, int hi) {
+int Wide_ClampStageY(int scroll, int lo, int hi, int* hold) {
     int x0, y0, x1, y1, top, bottom, in_top, in_bottom;
 
     open_bar = 0;
+    *hold = 0;
     if (!cfg_scale || !g_WideX || g_Aspect == ASPECT_4_3 ||
         Wide_StageHasPsxBars(lo, hi) || scroll < lo || scroll > hi ||
         g_WideBandTop || g_WideBandBottom ||
@@ -892,8 +896,13 @@ int Wide_ClampStageY(int scroll, int lo, int hi) {
     if (open_bar || lo >= hi || g_CutsceneHasControl) {
         return scroll;
     }
-    return Wide_TrimKeepsPlayer(
-        Wide_ClampTallY(scroll, lo, hi, top, bottom), lo, g_PlayerY);
+    // The camera keeps the player in its rows (Wide_TrimKeepsPlayer), but
+    // the view stays at the trimmed top: the stage is drawn *hold rows
+    // higher, so no bar and no view move at the top edge (C80).
+    top = Wide_ClampTallY(scroll, lo, hi, top, bottom);
+    scroll = Wide_TrimKeepsPlayer(top, lo, g_PlayerY);
+    *hold = top - scroll;
+    return scroll;
 }
 
 // The 4:3 display rules for the frames outside a stage (not Game_Play),

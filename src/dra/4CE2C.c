@@ -414,8 +414,9 @@ static void DarkQuad(TilemapRenderer* r, s32 xa, s32 xb, s32 ca, s32 cb) {
     setSemiTrans(p, true);
     p->x0 = p->x2 = xa;
     p->x1 = p->x3 = xb;
-    p->y0 = p->y1 = -WIDE_Y;
-    p->y2 = p->y3 = DISP_STAGE_H + WIDE_Y;
+    // the held view (g_WideHoldY) shows rows past the frame
+    p->y0 = p->y1 = -WIDE_Y - WIDE_ROWS * TILE_SIZE;
+    p->y2 = p->y3 = DISP_STAGE_H + WIDE_Y + WIDE_ROWS * TILE_SIZE;
     setRGB0(p, ca, ca, ca);
     setRGB2(p, ca, ca, ca);
     setRGB1(p, cb, cb, cb);
