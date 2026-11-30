@@ -27,7 +27,7 @@ FIXED_SPANS = {
     "bo6_pc_bss_blob": (0x4E758, 0x516A8 - 0x4E758),
 }
 INITIALIZER = re.compile(
-    r"^(?:(?:static|const)[ \t]+)*(\w+)[ \t]+(\w+)(?:\[[^]\n]*\])?"
+    r"^(?:(?:static|const)[ \t]+)*(\w+)[ \t]+(\w+)(?:\[([^]\n]*)\])?"
     r"(?:[ \t]+__attribute__\(\(aligned\(\d+\)\)\))?\s*=\s*\{\n(.*?)^\};",
     re.MULTILINE | re.DOTALL,
 )
@@ -40,6 +40,7 @@ def expected_layout(root, template, text):
     """Map template line numbers to disc offsets without using @@PCDATA offsets."""
     relative = template.relative_to(TEMPLATES)
     weapon = relative.parts[:2] == ("pc", "weapons")
+    sizes = {}
     if weapon:
         # splat.us.weapon.yaml: 0x4000 bytes of graphics before each code
         # overlay, at a 0x7000 stride for the slots in WEAPON0.BIN.
@@ -56,19 +57,36 @@ def expected_layout(root, template, text):
             for name, addr in re.findall(r"(?m)^(\w+)\s*=\s*0x([0-9a-fA-F]+);", config)
         }
 
+        sizes = {
+            name: int(size, 0)
+            for name, size in re.findall(
+                r"(?m)^(\w+)\s*=\s*0x[\da-fA-F]+;[^\n]*?\bsize:(0x[\da-fA-F]+|[0-9]+)",
+                config,
+            )
+        }
+
+    # Only numeric C bounds and PSX symbol metadata give independent sizes.
+    # Unsized arrays and host-only structs may have no reliable disc extent.
     types = dict(ELEMENT_SIZE)
-    for element, alias in re.findall(r"(?m)^typedef (\w+) (\w+)\[", text):
+    array_sizes = {}
+    for element, alias, bound in re.findall(
+        r"(?m)^typedef (\w+) (\w+)\[(0x[\da-fA-F]+|[0-9]+)\];", text
+    ):
         if element in ELEMENT_SIZE:
             types[alias] = ELEMENT_SIZE[element]
+            array_sizes[alias] = int(bound, 0) * types[alias]
 
+    palette_table = re.search(r"\bg_WeaponCluts\b[^;\n]*=\s*\{([^}]+)\}", text)
+    # N_ARRAY_PAL reserves 768 host bytes even for smaller US palettes.
+    padded_palettes = set(re.findall(r"&(\w+)", palette_table[1])) if weapon and palette_table else set()
     locations = {}
     errors = []
     for match in INITIALIZER.finditer(text):
-        ctype, symbol, body = match.groups()
+        ctype, symbol, bound, body = match.groups()
         lines = body.splitlines()
         if symbol not in FIXED_SPANS and not any(line.startswith("@@PCDATA ") for line in lines):
             continue
-        line_no = text.count("\n", 0, match.start(3)) + 1
+        line_no = text.count("\n", 0, match.start(4)) + 1
         if symbol in FIXED_SPANS:
             start, expected_size = FIXED_SPANS[symbol]
         elif weapon:
@@ -88,6 +106,20 @@ def expected_layout(root, template, text):
         if element_size is None and weapon and WEAPON_POINTER.search(body):
             # WeaponAnimation stores its numeric payload in a byte array.
             element_size = 1
+
+        if expected_size is None:
+            expected_size = sizes.get(symbol)
+            if expected_size is None and bound is None:
+                expected_size = array_sizes.get(ctype)
+            if (
+                expected_size is None
+                and ctype in ELEMENT_SIZE
+                and bound
+                and re.fullmatch(r"0x[\da-fA-F]+|[0-9]+", bound)
+            ):
+                expected_size = int(bound, 0) * element_size
+            if expected_size == 768 and symbol in padded_palettes:
+                expected_size = None
 
         offset = start
         for n, line in enumerate(lines, line_no):
@@ -173,9 +205,11 @@ def check_template(root, template, output):
     if next(generated, None) is not None:
         raise ValueError("generator emitted unexpected trailing text")
     print(f"{template.relative_to(TEMPLATES)}\t{runs}\t{size}\t{mismatches}\t{overwrites}\t{equivalent}")
+    if not runs:
+        print(f"  warning: {template}: no @@PCDATA runs")
     for error in errors:
         print(f"  {template}: {error}")
-    return len(errors)
+    return len(errors) + overwrites
 
 
 def main():
