@@ -896,13 +896,6 @@ int Wide_ClampStageY(int scroll, int lo, int hi) {
         Wide_ClampTallY(scroll, lo, hi, top, bottom), lo, g_PlayerY);
 }
 
-// The ending keeps the 256x240 stage buffer, but its picture is 207 rows.
-#define ENDING_WIDTH ((CLIP_BOTTOM - CLIP_TOP) * 4 / 3)
-
-static bool Wide_IsEndingFrame(int w, int h) {
-    return g_GameState == Game_Ending && w == DISP_STAGE_W && h == DISP_STAGE_H;
-}
-
 // The 4:3 display rules for the frames outside a stage (not Game_Play),
 // one row per PS1 frame width. All rows fill the 240 rows at the stage
 // scale k, in a 4:3 picture: 960x720 at 720p, 1280x960 at 1080p.
@@ -957,17 +950,7 @@ void Wide_PutEnvs(DRAWENV* draw, DISPENV* disp) {
     }
 
     PutDrawEnv(draw);
-    if (!cfg_scale || g_Aspect == ASPECT_4_3 ||
-        !Wide_IsEndingFrame(disp->disp.w, disp->disp.h)) {
-        PutDispEnv(disp);
-        return;
-    }
-
-    // psyz's DISPLAY mode shows 240 * screen.w / 192 columns, rounded.
-    // Use a local env so the normal sync range returns on leaving the ending.
-    DISPENV ending = *disp;
-    ending.screen.w = (ENDING_WIDTH * 192 + DISP_STAGE_H / 2) / DISP_STAGE_H;
-    PutDispEnv(&ending);
+    PutDispEnv(disp);
 }
 
 // Called on every vsync. Follows dock changes and display mode changes.
@@ -998,7 +981,8 @@ void Wide_OnFrame(void) {
     }
     rule = Wide_Rule43(fbw, fbh);
     pause = rule && rule->play;
-    ending = !four3 && Wide_IsEndingFrame(fbw, fbh);
+    ending = !four3 && g_GameState == Game_Ending &&
+             fbw == DISP_STAGE_W && fbh == DISP_STAGE_H;
     // a stage frame: the clip of Wide_BandClip (the art rows of the room) or
     // the PS1 clip. Only the rows 20..226 must fit, so docked shows the stage
     // at scale 5 (384x216): the canvas shows the rows 16..231 and cuts the
@@ -1053,17 +1037,13 @@ void Wide_OnFrame(void) {
             req.h = MIN(req.h, DISP_STAGE_H * k);
         }
     }
-    req.w = MIN(req.w, (four3 ? DISP_STAGE_W : WIDE_VIEW_MAX) * k);
-    g_WideX = four3 ? 0 : (Wide_ViewW(req.w, k) - DISP_STAGE_W) / 2;
+    // The ending art has no extra columns beside the stage frame.
+    req.w = MIN(req.w, ((four3 || ending) ? DISP_STAGE_W : WIDE_VIEW_MAX) * k);
+    g_WideX = four3 || ending ? 0 : (Wide_ViewW(req.w, k) - DISP_STAGE_W) / 2;
     Psyz_VideoSetKeepRows((keep || mfill) ? CLIP_TOP : 0,
                           (keep || mfill) ? CLIP_BOTTOM : 0);
 
-    if (ending) {
-        // Present the picture in 4:3 and keep the original black rows.
-        s = MAX(MIN(d.w / ENDING_WIDTH, d.h / DISP_STAGE_H), 1);
-        req = (PsyzSize){ENDING_WIDTH * s, DISP_STAGE_H * s};
-        g_WideX = 0;
-    } else if (fbw == DISP_STAGE_W && fbh == DISP_STAGE_H) {
+    if (fbw == DISP_STAGE_W && fbh == DISP_STAGE_H) {
         s = k;
     } else {
         // title, menus, movies: the PS1 frame at the largest integer scale
@@ -1121,7 +1101,7 @@ void Wide_OnFrame(void) {
         canvas_zoom = MAX((k + s / 2) / s, 1);
     }
     Psyz_VideoSetAspectMode(
-        prologue || ending || tv ? PSYZ_ASPECT_DISPLAY : PSYZ_ASPECT_SQUARE);
+        prologue || tv ? PSYZ_ASPECT_DISPLAY : PSYZ_ASPECT_SQUARE);
     // 512 or 384 columns in a 4:3 picture: nearest repeats some columns, so
     // these frames are smoothed (sharp bilinear); the rest stays nearest
     Psyz_VideoSetLinearPresent(prologue || tv);
