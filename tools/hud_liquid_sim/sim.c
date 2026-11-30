@@ -18,6 +18,7 @@ typedef short s16;
 typedef int s32;
 typedef unsigned int u32;
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define CLAMP(x, a, b) ((x) < (a) ? (a) : (x) > (b) ? (b) : (x))
 #define HUD_FLASK_W 26
 #define HUD_FLASK_H 23
