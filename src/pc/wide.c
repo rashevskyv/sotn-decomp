@@ -887,7 +887,7 @@ typedef struct {
 } Wide43Rule;
 
 static const Wide43Rule rule43[] = {
-    {DISP_TITLE_W, DISP_TITLE_W, false, false, false},         // title
+    {DISP_TITLE_W, 320, false, false, false},         // title
     {DISP_TITLE_W, DISP_TITLE_W, false, false, true}, // prologue
     {DISP_MENU_W, DISP_MENU_W, true, false, false},   // select menus
     {DISP_MENU_W, 320, false, true, false},           // compact pause

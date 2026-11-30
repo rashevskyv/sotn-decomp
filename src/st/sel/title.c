@@ -263,24 +263,32 @@ static void TitleTextLine(Primitive** p, s32 first, s32 n, s32 cx2, s32 cw,
 // is scaled to fill it and the overflow is cropped about the centre (a canvas
 // wider than the art loses rows, a narrower one columns). The stock art, or
 // no pack, is stretched. The four strips are 128 texels of the 512 each.
-static void TitleBgStrip(Primitive* prim, s32 k, PsyzRect* a) {
+static void TitleBgStrip(Primitive* prim, s32 k, PsyzRect* a, bool compact) {
     s32 aw = a->ex - a->sx, ah = a->ey - a->sy, tw, th, t0 = 0, t1 = 512;
     s32 v0 = 0, v1 = 0xF0, s0, s1;
 
     if (Psyz_HdTexSize(512, 0, 256, 0xF0, 8, &tw, &th) && tw > 0 && th > 0) {
-        if (aw * 3 <= ah * 4) {
-            // 4:3: the HD art (1672x941) holds the PS1 picture at its 4:3
-            // shape in its top 918 rows, 1224 wide and centred; the rest is
-            // new art. Show only that picture (narrower: cut its sides)
-            th = th * 918 / 941;
-            v1 = 0xF0 * 918 / 941;
-        }
-        if (aw * th > ah * tw) { // wider than the art: crop rows
-            v0 = 120 - 120 * ah * tw / (aw * th);
-            v1 = 240 - v0;
-        } else { // narrower: crop columns
-            t0 = 256 - 256 * aw * th / (ah * tw);
+        if (compact) {
+            // The stock picture covers HD columns [224,1448) and rows [0,918).
+            // Use the nearest UV coordinates in the 8-bit primitive.
+            t0 = (224 * 512 + 1672 / 2) / 1672;
             t1 = 512 - t0;
+            v1 = (918 * 240 + 941 / 2) / 941;
+        } else {
+            if (aw * 3 <= ah * 4) {
+                // 4:3: the HD art (1672x941) holds the PS1 picture at its 4:3
+                // shape in its top 918 rows, 1224 wide and centred; the rest is
+                // new art. Show only that picture (narrower: cut its sides)
+                th = th * 918 / 941;
+                v1 = 0xF0 * 918 / 941;
+            }
+            if (aw * th > ah * tw) { // wider than the art: crop rows
+                v0 = 120 - 120 * ah * tw / (aw * th);
+                v1 = 240 - v0;
+            } else { // narrower: crop columns
+                t0 = 256 - 256 * aw * th / (ah * tw);
+                t1 = 512 - t0;
+            }
         }
     }
     s0 = MAX(128 * k, t0);
@@ -301,10 +309,22 @@ static void TitleBgStrip(Primitive* prim, s32 k, PsyzRect* a) {
 // follows dock changes and the colours the step code just set.
 static void TitleFillCanvas(void) {
     PsyzRect a = Psyz_VideoGetDrawArea();
-    s32 w = a.ex - a.sx, i, n, sy, sx8, ky, py, lx0, lx1, lsx8, lsy8;
+    s32 w, i, n, sy, sx8, ky, py, lx0, lx1, lsx8, lsy8;
+    bool compact = false;
     Primitive* prim;
     Primitive* p[TITLE_PRIMS + TITLE_TEXT];
 
+    if (g_Aspect == ASPECT_4_3) {
+        // DrawArea is relative to the cropped framebuffer. The title
+        // primitives use the original 512-column coordinate space.
+        extern int Wide_Canvas(int*, int*, int*, int*);
+        compact = Wide_Canvas(&a.sx, &a.sy, &a.ex, &a.ey) &&
+                  a.ex - a.sx == 320 && a.ey - a.sy == DISP_TITLE_H;
+        if (!compact) {
+            a = Psyz_VideoGetDrawArea();
+        }
+    }
+    w = a.ex - a.sx;
     if (g_GameEngineStep == 0 || g_GameEngineStep == 5 || w <= 0) {
         return;
     }
@@ -377,7 +397,7 @@ static void TitleFillCanvas(void) {
     for (i = 7; i < TITLE_PRIMS; i++) {
         prim = p[i];
         if (i < 11) { // background: four strips over the whole canvas
-            TitleBgStrip(prim, i - 7, &a);
+            TitleBgStrip(prim, i - 7, &a, compact);
         } else if (i == 15) { // leaf shadow, bottom right corner
             prim->x0 = a.ex - 0xFF;
             prim->y0 = a.ey - 0x90;
