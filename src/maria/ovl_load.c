@@ -70,6 +70,37 @@ static u8 items_gfx[] = {
 #include "gen/items_gfx.h"
 };
 
+#ifdef PLATFORM_PSYZ
+// PSP DRA sprite bank 3, frames 0xA1..0xC0. The item and its shine
+// both use the items_gfx page loaded below.
+#define PRIZE_PART(flags, x, y, w, h, u, v) \
+    flags, x, y, w, h, 383, 120, u, v, (u) + (w), (v) + (h)
+#define PRIZE_FRAMES(flags, x, y, w, h, u, v, sx, sy)                          \
+    {2, PRIZE_PART(flags, x, y, w, h, u, v), PRIZE_PART(0, sx, sy, 16, 8, 128, 240)}, \
+    {2, PRIZE_PART(flags, x, y, w, h, u, v), PRIZE_PART(8, sx, sy, 16, 8, 128, 248)}, \
+    {2, PRIZE_PART(flags, x, y, w, h, u, v), PRIZE_PART(0, sx, sy, 16, 8, 144, 240)}, \
+    {2, PRIZE_PART(flags, x, y, w, h, u, v), PRIZE_PART(8, sx, sy, 16, 8, 144, 248)}, \
+    {2, PRIZE_PART(flags, x, y, w, h, u, v), PRIZE_PART(8, sx, (sy) - 8, 16, 16, 160, 240)}, \
+    {2, PRIZE_PART(flags, x, y, w, h, u, v), PRIZE_PART(8, sx, (sy) - 8, 16, 16, 176, 240)}, \
+    {2, PRIZE_PART(flags, x, y, w, h, u, v), PRIZE_PART(8, sx, (sy) - 8, 16, 16, 192, 240)}, \
+    {2, PRIZE_PART(flags, x, y, w, h, u, v), PRIZE_PART(8, sx, (sy) - 8, 16, 16, 208, 240)}
+static s16 s_MariaPrizeFrames[][1 + 2 * sizeof(SpritePart) / sizeof(s16)] = {
+    PRIZE_FRAMES(0, -8, -16, 16, 24, 208, 192, -8, -16),
+    PRIZE_FRAMES(4, -16, -16, 32, 24, 224, 176, -11, -12),
+    PRIZE_FRAMES(4, -16, -16, 32, 24, 224, 200, -8, -12),
+    PRIZE_FRAMES(12, -16, -24, 32, 32, 224, 224, -8, -16),
+};
+#undef PRIZE_FRAMES
+#undef PRIZE_PART
+
+s16* MariaPrizeFrame(s32 pose) {
+    if (pose < 0xA1 || pose - 0xA1 >= LEN(s_MariaPrizeFrames)) {
+        return NULL;
+    }
+    return s_MariaPrizeFrames[pose - 0xA1];
+}
+#endif
+
 static u8 hud_en[] = {
 #include "gen/hud_en.h"
 };

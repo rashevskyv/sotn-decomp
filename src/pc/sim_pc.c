@@ -365,9 +365,6 @@ s32 LoadFileSimToMem(SimKind kind) {
         if (g_StageId == STAGE_LIB) {
             func_80131EBC(aPqes_1, MU_SEQ_LIBRARIAN);
         }
-        if (g_StageId == STAGE_DAI) {
-            func_80131EBC(aPqes_1, MU_SEQ_CONFESSIONAL_BELLS);
-        }
         break;
     case SIM_6:
         LoadImage(&g_Vram.D_800ACDC0, STAGE_PRG_PTR);

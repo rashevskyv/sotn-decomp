@@ -215,7 +215,19 @@ void RenderEntities(void) {
             continue;
         }
         if (r->animSet > 0) {
-            animFrame = D_800A3B70[r->animSet][pose];
+#ifdef USE_PLAYER_MARIA
+            extern s16* MariaPrizeFrame(s32 pose);
+            if (r->animSet == ANIMSET_DRA(3) &&
+                g_PlayableCharacter == PLAYER_MARIA) {
+                animFrame = MariaPrizeFrame(pose);
+            } else {
+                animFrame = NULL;
+            }
+            if (!animFrame)
+#endif
+            {
+                animFrame = D_800A3B70[r->animSet][pose];
+            }
         } else {
             spriteBank = (s16**)g_api.o.spriteBanks;
             spriteBank = &spriteBank[r->animSet & 0x7FFF];

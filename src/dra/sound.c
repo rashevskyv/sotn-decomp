@@ -5,7 +5,9 @@
 #include "../pc/saturn_maria_pc.h"
 #endif
 #ifdef PLATFORM_PSYZ
+#include <lba.h>
 #include <stdio.h> // [xa] log lines: XA music start and loop seek
+#include <string.h>
 #endif
 
 u8 aPbav[] = {
@@ -874,10 +876,126 @@ void EnableCdReverb(s8 arg0) {
     SsSetSerialAttr(SS_SERIAL_A, SS_REV, arg0 == SS_SON);
 }
 
+#ifdef PLATFORM_PSYZ
+// PsyZ has no SEQ sequencer. For the DAI chime, play the note events of
+// SEQ_DAI.SEQ on the original stage VAB. Both tones of program 0
+// cover the notes in the sequence.
+static const u8 s_ChimeHeader[] = {
+    'p', 'Q', 'E', 'S', 0, 0, 0, 1, 1, 0xE0, 0x0F, 0xC8, 0xF2, 4, 2};
+static u8 s_ChimeData[SEQ_DAI_SEQ_LEN];
+static u8 s_ChimeNotes[24]; // note + 1 for each voice this sequence owns
+static u16 s_ChimePos;
+static u8 s_ChimeStatus;
+static u64 s_ChimeTime, s_ChimeDue;
+
+static void ChimeKeyOff(int note) {
+    for (int voice = 0; voice < LEN(s_ChimeNotes); voice++) {
+        if (s_ChimeNotes[voice] &&
+            (note < 0 || s_ChimeNotes[voice] == note + 1)) {
+            SsUtKeyOffV(voice);
+            s_ChimeNotes[voice] = 0;
+        }
+    }
+}
+
+static bool ChimeReadDelta(void) {
+    u32 delta = 0;
+    for (int i = 0; i < 4 && s_ChimePos < LEN(s_ChimeData); i++) {
+        u8 byte = s_ChimeData[s_ChimePos++];
+        delta = (delta << 7) | (byte & 0x7F);
+        if (!(byte & 0x80)) {
+            s_ChimeDue += (u64)delta * 1034482; // microseconds per quarter
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool ChimeStart(void) {
+    if (FileReadToBuf(SOTN_DATA_DIR "/ST/DAI/SEQ_DAI.SEQ", s_ChimeData,
+                      0, sizeof(s_ChimeData)) != sizeof(s_ChimeData) ||
+        memcmp(s_ChimeData, s_ChimeHeader, sizeof(s_ChimeHeader)) != 0) {
+        return false;
+    }
+    s_ChimePos = sizeof(s_ChimeHeader);
+    s_ChimeTime = s_ChimeDue = 0;
+    s_ChimeStatus = 0;
+    return ChimeReadDelta();
+}
+
+static bool ChimeUpdate(void) {
+    s_ChimeTime += 8000000; // 480 ticks per quarter * 1,000,000 / 60 Hz
+    while (s_ChimeTime >= s_ChimeDue) {
+        if (s_ChimePos >= LEN(s_ChimeData)) {
+            return false;
+        }
+        if (s_ChimeData[s_ChimePos] & 0x80) {
+            s_ChimeStatus = s_ChimeData[s_ChimePos++];
+        }
+        int len = s_ChimeStatus == 0xC0 ? 1 : 2;
+        if (s_ChimePos + len > LEN(s_ChimeData)) {
+            return false;
+        }
+        u8 a = s_ChimeData[s_ChimePos++];
+        u8 b = len == 2 ? s_ChimeData[s_ChimePos++] : 0;
+        if (a >= 0x80 || b >= 0x80) {
+            return false;
+        }
+        switch (s_ChimeStatus) {
+        case 0x90:
+            ChimeKeyOff(a);
+            if (b) {
+                int volume = b * g_SeqVolume1 / 127;
+                int vab = g_SeqInfo[g_SeqPlayingId].unk2 >> 4;
+                for (int tone = 0; tone < 2; tone++) {
+                    int voice = SsUtKeyOn(vab, 0, tone, a, 0, volume, volume);
+                    if (voice >= 0 && voice < LEN(s_ChimeNotes)) {
+                        s_ChimeNotes[voice] = a + 1;
+                    }
+                }
+            }
+            break;
+        case 0xC0:
+            if (a != 0) {
+                return false;
+            }
+            break;
+        case 0xB0:
+            // The US track sets centered pan, full channel volume and a
+            // loop spanning the whole track.
+            break;
+        case 0xFF:
+            if (a != 0x2F || b != 0 || s_ChimeDue == 0) {
+                return false;
+            }
+            ChimeKeyOff(-1);
+            s_ChimeTime -= s_ChimeDue;
+            s_ChimeDue = 0;
+            s_ChimePos = sizeof(s_ChimeHeader);
+            s_ChimeStatus = 0;
+            break;
+        default:
+            return false;
+        }
+        if (!ChimeReadDelta()) {
+            return false;
+        }
+    }
+    return true;
+}
+#endif
+
 void StopSeq(void) {
     if (g_SeqPlayingId != 0) {
-        SsSeqStop(g_SeqAccessNum);
-        SsSeqClose(g_SeqAccessNum);
+#ifdef PLATFORM_PSYZ
+        if (g_SeqPlayingId == (MU_SEQ_CONFESSIONAL_BELLS & 0xFF)) {
+            ChimeKeyOff(-1);
+        } else
+#endif
+        {
+            SsSeqStop(g_SeqAccessNum);
+            SsSeqClose(g_SeqAccessNum);
+        }
         SetReleaseRate2();
         g_SeqPlayingId = 0;
         g_SeqIsPlaying = 0;
@@ -891,6 +1009,18 @@ void PlaySeq(s16 arg0) {
         StopSeq();
     }
     index = (u8)(arg0 & 0xFF);
+#ifdef PLATFORM_PSYZ
+    if (arg0 == MU_SEQ_CONFESSIONAL_BELLS) {
+        if (ChimeStart()) {
+            g_SeqPlayingId = index;
+            g_SeqIsPlaying = 0xE;
+            g_SeqVolume1 = g_SeqVolume2 = g_SeqInfo[index].volume;
+            g_ReverbDepth = g_SeqInfo[index].reverb_depth;
+            SetReverbDepth(g_ReverbDepth);
+        }
+        return;
+    }
+#endif
     g_SeqAccessNum =
         SsSeqOpen(g_SeqPointers[index], g_SeqInfo[index].unk2 >> 4);
     g_ReverbDepth = g_SeqInfo[index].reverb_depth;
@@ -2158,6 +2288,12 @@ void func_801361F8(void) {
         ExecSfx();
         func_80135D8C();
         ExecSoundCommands();
+#ifdef PLATFORM_PSYZ
+        if (g_SeqPlayingId == (MU_SEQ_CONFESSIONAL_BELLS & 0xFF) &&
+            (g_StageId != STAGE_DAI || !ChimeUpdate())) {
+            StopSeq();
+        }
+#endif
         func_80133FCC();
         ExecCdSoundCommands();
         SpuSetKey(SPU_OFF, g_KeyOffChannels);
