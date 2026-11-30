@@ -6,13 +6,7 @@
 #include "common.h"
 
 u8 bo6_pc_data_blob[] __attribute__((aligned(8))) = {
-@@PCDATA 0 614 x2 4 12x15 1
-@@PCDATA 0 4E754 x2 4 12x240 1
-@@PCDATA 0 4F294 x2 4 12 1 8:20
-@@PCDATA 0 1214 x2 4 12x156 1
-@@PCDATA 0 1964 x2 4 12 1 B:03
-@@PCDATA 0 1971 x2 4 12 1 B:00
-@@PCDATA 0 197C x2 4 12x468,4 1
+@@PCDATA 0 614 x2 4 12x882,4 1
 };
 
 __asm__(".globl D_us_80180614\n.set D_us_80180614, bo6_pc_data_blob + 0x0\n");

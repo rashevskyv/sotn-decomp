@@ -6,15 +6,7 @@
 #include "common.h"
 
 u8 bo6_pc_sprites_blob[] __attribute__((aligned(8))) = {
-@@PCDATA 0 303C x2 4 12x5783 1
-@@PCDATA 0 13F50 x2 4 12 1 5:A0
-@@PCDATA 0 13F63 x2 4 12x73 1
-@@PCDATA 0 142CF x2 4 12 1 5:00,6:00,8:00
-@@PCDATA 0 142D4 x2 4 12x3900 1
-@@PCDATA 0 4E754 x2 4 12x1015 1
-@@PCDATA 0 4E754 x2 4 12x351 1
-@@PCDATA 0 4F7C8 x2 4 12 1 8:04,9:3D,A:1A,B:80
-@@PCDATA 0 239B8 x2 4 12x883,4 1
+@@PCDATA 0 303C x2 4 12x12008,4 1
 };
 
 __asm__(".globl D_us_80183350\n.set D_us_80183350, bo6_pc_sprites_blob + 0x314\n");
