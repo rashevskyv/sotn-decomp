@@ -559,21 +559,24 @@ void SatMariaPlaySfx(s16 id) {
 #define SAT_MARIA_FIREBALL_PAL 0x811E
 static s32 s_SatMariaFireballFrame0;
 
-/* Saturn animation {u16 duration, u16 pose}; duration 0 loops. */
-static void SatMariaFireballAnimate(Entity* self, u32 anim) {
+/* Saturn animation {u16 duration, u16 pose}; duration 0 loops. Pose p
+ * shows PC frame frame0 + p (frame0 0 = no graphics). */
+static void SatMariaPrgAnimate(Entity* self, u32 anim, s32 frame0) {
     const u8* a = SAT_PRG(anim) + self->pose * 4;
 
     if (!SaturnMariaReadU16(a)) {
         self->pose = 0;
         a = SAT_PRG(anim);
     }
-    self->animCurFrame =
-        s_SatMariaFireballFrame0 ? s_SatMariaFireballFrame0 + SaturnMariaReadU16(a + 2)
-                             : 0;
+    self->animCurFrame = frame0 ? frame0 + SaturnMariaReadU16(a + 2) : 0;
     if (++self->poseTimer >= SaturnMariaReadU16(a)) {
         self->poseTimer = 0;
         self->pose++;
     }
+}
+
+static void SatMariaFireballAnimate(Entity* self, u32 anim) {
+    SatMariaPrgAnimate(self, anim, s_SatMariaFireballFrame0);
 }
 
 static void SatMariaFireballOffset(Entity* self, SatMariaEntity* pl, s32 i) {
@@ -1138,20 +1141,33 @@ typedef struct {
     s16 flip;       // Owl func_060BC23C counter
     s16 frame;      // the Saturn animCurFrame (+0x52)
     s16 hitboxState;
+    Entity* leader;  // Dragon +0x88: the part in front
+    s16 trail[5][3]; // Dragon +0x8C: x, y, angle of the last 5 frames
+    s16 trailIdx;    // Dragon +0x62
 } SatMariaSpell;
 typedef char sat_maria_spell_size_check[
     (sizeof(SatMariaSpell) <= sizeof(((Entity*)0)->ext)) ? 1 : -1];
 #define SPELL(e) ((SatMariaSpell*)&(e)->ext)
 
 /* First PC frame of the owl (MAR_W.CHR resource 11) and turtle (9) art;
- * 0 = not installed. Texture slots 13 and 12, CLUTs 0x8115 and 0x8116
- * (the PSP Maria owl and turtle ids). */
+ * 0 = not installed (SatMariaInstallChr). Resource 9 is the water splash
+ * under the turtle; the turtle itself is in Maria's own frames. Texture
+ * slots 13 and 12, CLUTs 0x8115 and 0x8116 (the PSP Maria owl and turtle
+ * ids). */
 #define SAT_MARIA_OWL_DRAW 13
 #define SAT_MARIA_OWL_PAL 0x8115
 #define SAT_MARIA_TURTLE_DRAW 12
 #define SAT_MARIA_TURTLE_PAL 0x8116
 static s32 s_SatMariaOwlFrame0;
 static s32 s_SatMariaTurtleFrame0;
+
+/* The dragon head (MAR_W.CHR resource 12 image 3, 56x112) and body
+ * (image 4, 48x40), palette bank 1 into CLUT 0x117. Each draw slot has
+ * one VRAM area (g_PlayerDraw rect0) loaded per entity, so the head takes
+ * the turtle slot (VRAM 0x221,0x181) and all body parts the owl slot
+ * (0x231,0x181). */
+#define SAT_MARIA_DRAGON_PAL 0x8117
+static s32 s_SatMariaDragonFrame0; // head; the body is the next frame
 
 static void SatMariaSpellFollow(Entity* self, SatMariaEntity* pl) {
     self->posX.val = pl->posX;
@@ -1169,12 +1185,15 @@ static void SatMariaSpellChime(Entity* self, s32 frame) {
 /* Guardian Knuckle (blueprint 83, func_060BADA8, cast step 0x30). It
  * lives while Maria's anim is 0x060C3518. From pose 21 on, the punch
  * (combat 0x060C7B68: attack 50, 32x16 box 32 px in front) is live; Maria
- * dashes at pose 20 (func_060A9064). ponytail: the fist sprite (images
- * 0x060C67D8, frames 0x060C6770, palette 0x060C67B4: MAR_W.CHR resource 8)
- * is not drawn, its pixels are not where resource 8 points; nor the 16
- * blue trail prims (func_060BAC78). */
+ * dashes at pose 20 (func_060A9064). The fist is frame 0x060C7B3C[pose]
+ * of the frames 0x060C6770 (16 = none), at Maria's position; the PC
+ * draws it on the turtle draw slot (SatMariaInstallKnuckle). ponytail:
+ * the 16 blue trail prims (func_060BAC78) are not drawn. */
+#define SAT_MARIA_KNUCKLE_PAL 0x8118 // PAL_WPN_CAT of the PS1 Maria
+static s32 s_SatMariaKnuckleFrame0;
 static void SatMariaKnuckleUpdate(Entity* self) {
     SatMariaEntity* pl = SatMariaPlayer();
+    s32 n;
 
     if (pl->anim != SAT_PRG(0x060C3518)) {
         DestroyEntity(self);
@@ -1183,6 +1202,10 @@ static void SatMariaKnuckleUpdate(Entity* self) {
     if (!self->step) {
         self->flags = FLAG_KEEP_ALIVE_OFFCAMERA | FLAG_POS_PLAYER_LOCKED |
                       FLAG_UNK_20000;
+        self->animSet = 0x8010;
+        self->unk5A = SAT_MARIA_TURTLE_DRAW;
+        self->palette = SAT_MARIA_KNUCKLE_PAL;
+        self->zPriority = PLAYER.zPriority + 2;
         self->step++;
     }
     if (self->step == 1 && pl->pose > 20) {
@@ -1190,6 +1213,9 @@ static void SatMariaKnuckleUpdate(Entity* self) {
         self->step++;
     }
     SatMariaSpellFollow(self, pl);
+    n = pl->pose < 0x24 ? SAT_PRG(0x060C7B3C)[pl->pose] : 16;
+    self->animCurFrame =
+        s_SatMariaKnuckleFrame0 && n < 16 ? s_SatMariaKnuckleFrame0 + n : 0;
 }
 
 /* Turtle Healing (blueprint 84, func_060BAFF0, cast step 0x31). When
@@ -1312,10 +1338,13 @@ static void SatMariaFlameShotUpdate(Entity* self) {
  * PRG children: 93 = 0x060B9B88 (child 82), 94 = 0x060B9D88 (child 83),
  * 95 = 0x060B96C0 (child 84). Shared start: aim index from Maria's anim
  * (as the fireball), the fireball offset table 0x060C7AA8, Maria's facing.
- * Art: the fireball frames (straight poses 0x060C7AB8).
- * ponytail: the PRG sprite art (0x060C5CF8 / 0x060C6D74) is not drawn.
+ * Art of 93/94: resource 0x060C6D74 (images 0x060C5CF8, MAR_W.CHR 0),
+ * frames 0x060C5A18; the high byte of a part's flags is its palette bank
+ * (SatMariaInstallShots). 95 keeps a fireball frame.
  */
 #define SAT_MARIA_CHARGED_SPEED 0x44000
+#define SAT_MARIA_SHOT_PAL 0x8119 // bank 0; 0x811A bank 1, 0x811B bank 3
+static s32 s_SatMariaShotFrame0;
 
 static void SatMariaChargedShotStart(Entity* self, u32 combat, u16 sfx) {
     SatMariaEntity* pl = SatMariaPlayer();
@@ -1346,24 +1375,35 @@ static void SatMariaChargedShotStart(Entity* self, u32 combat, u16 sfx) {
 
 /* Blueprint 93, child 82 (func_060B9B88). Level 1. Straight shot, combat
  * 0x060C7AE0 (attack 30, 4x8), flags 0x08000000 (camera lock only), sfx 0x722.
- * It dies on hit. ponytail: the PRG ramps the scale (+0x20/+0x22, 16 a frame,
- * caps 0x180/0x100); not ported. */
+ * It dies on hit. Frames 1-8 of 0x060C5A18 in turn (+0x52), from scale 0x40;
+ * then scaleX (+0x20) and scaleY (+0x22) grow 16 a frame up to 0x180/0x100. */
 static void SatMariaChargedShot1Update(Entity* self) {
     if (!self->step) {
         SatMariaChargedShotStart(self, 0x060C7AE0, 0x722);
         self->velocityX = self->facingLeft ? -SAT_MARIA_CHARGED_SPEED : SAT_MARIA_CHARGED_SPEED;
         self->velocityY = 0;
         self->flags = FLAG_POS_CAMERA_LOCKED;
+        // The art faces left: the PRG sets facing = !Maria's (0x060B9C7C).
+        self->facingLeft ^= 1;
+        self->palette = SAT_MARIA_SHOT_PAL;
+        self->drawFlags = ENTITY_SCALEX | ENTITY_SCALEY;
+        self->scaleX = self->scaleY = 0x40;
+        self->pose = 1;
         self->step++;
-        return;
+    } else {
+        if (self->hitFlags) {
+            DestroyEntity(self);
+            return;
+        }
+        self->posX.val += self->velocityX;
+        self->posY.val += self->velocityY;
+        self->scaleX = self->scaleX + 16 > 0x180 ? 0x180 : self->scaleX + 16;
+        self->scaleY = self->scaleY + 16 > 0x100 ? 0x100 : self->scaleY + 16;
     }
-    if (self->hitFlags) {
-        DestroyEntity(self);
-        return;
+    self->animCurFrame = s_SatMariaShotFrame0 ? s_SatMariaShotFrame0 + self->pose : 0;
+    if (++self->pose > 8) {
+        self->pose = 1;
     }
-    self->posX.val += self->velocityX;
-    self->posY.val += self->velocityY;
-    SatMariaFireballAnimate(self, 0x060C7AB8);
 }
 
 /* Blueprint 94, child 83 (func_060B9D88). Level 2. Straight shot, combat
@@ -1382,7 +1422,10 @@ static void SatMariaChargedShot2Update(Entity* self) {
     }
     self->posX.val += self->velocityX;
     self->posY.val += self->velocityY;
-    SatMariaFireballAnimate(self, 0x060C7AB8);
+    // Anim 0x060C7B10: frames 9-12 (bank 1) with frame 16 (bank 3) between.
+    SatMariaPrgAnimate(self, 0x060C7B10, s_SatMariaShotFrame0);
+    self->palette = SAT_MARIA_SHOT_PAL +
+                    (self->animCurFrame == s_SatMariaShotFrame0 + 16 ? 2 : 1);
 }
 
 /* Blueprint 95, child 84 (func_060B96C0). Level 3. It is a beam, not a shot:
@@ -1774,35 +1817,37 @@ static void SatMariaOwlUpdate(Entity* self) {
  * part makes part n + 1 on its 4th frame). It grows for 16 frames, lives
  * as long as Maria holds her pose (the word at 0x060C33CC, 597 frames),
  * shrinks for 16 frames and is gone 6 frames later. Even parts hit
- * (combat 0x060C7BFA: attack 25, 16x16). It flies 4 px a frame and turns
- * by 8/64 of its speed a frame.
- * ponytail: the PRG turn angle (r13, from +0x30..+0x62) is not decoded,
- * so each part turns to the nearest enemy, else circles over Maria; the
- * PRG draws a textured quad (source not decoded), the PC a blue one. */
+ * (combat 0x060C7BFA: attack 25, 16x16).
+ * The head (n = 0) flies 4 px a frame and turns by 8/64 of its speed a
+ * frame to the held d-pad direction. Each part keeps x, y and angle of
+ * its last 5 frames; a body part takes the oldest of the part in front.
+ * The PRG draws a distorted sprite: corners at radius count * 63 >> 8
+ * (head) or count * 31 >> 8 (body), at angle +-0x12E or +-0x1C5 and
+ * their opposites, texture top to the front. The PC scales and rotates
+ * the entity sprite to the same corners (mirrored: top-left at +angle).
+ * ponytail: the PRG keeps the trail only when its +0x88 entity has
+ * +0x74 == 79 (not decoded); here every part keeps it. */
 static void SatMariaDragonPartUpdate(Entity* self) {
     SatMariaSpell* s = SPELL(self);
-    Primitive* prim;
-    Entity* t;
-    s16 ax, ay, a, r;
+    SatMariaSpell* l;
     s32 n = self->params;
+    s32 pad, dir, r, c, w, h;
+    s16* p;
 
     switch (self->step) {
     case 0:
-        self->primIndex = g_api.AllocPrimitives(PRIM_G4, 1);
-        if (self->primIndex == -1) {
-            DestroyEntity(self);
-            return;
-        }
-        prim = &g_PrimBuf[self->primIndex];
-        prim->priority = PLAYER.zPriority - (n - 20);
-        prim->drawMode = DRAW_HIDE;
-        self->flags = FLAG_KEEP_ALIVE_OFFCAMERA | FLAG_POS_CAMERA_LOCKED |
-                      FLAG_HAS_PRIMS;
+        self->flags = FLAG_KEEP_ALIVE_OFFCAMERA | FLAG_POS_CAMERA_LOCKED;
+        self->animSet = 0x8010;
+        self->unk5A = n ? SAT_MARIA_OWL_DRAW : SAT_MARIA_TURTLE_DRAW;
+        self->palette = SAT_MARIA_DRAGON_PAL;
+        self->zPriority = PLAYER.zPriority - (n - 20);
+        self->drawFlags = ENTITY_SCALEX | ENTITY_SCALEY | ENTITY_ROTATE;
         s->count = 0;
         if (!(n & 1)) {
             SatMariaSetCombat(self, 0x060C7BFA);
         }
         s->angle = self->facingLeft ? 0x800 : 0;
+        self->facingLeft = 1;
         self->velocityX = rcos(s->angle) * 64;
         self->velocityY = 0;
         self->step++;
@@ -1815,7 +1860,10 @@ static void SatMariaDragonPartUpdate(Entity* self) {
         break;
     case 2:
         if (s->phase++ == 3 && n <= 14) {
-            SatMariaCreateEntFactory(self, ((n + 1) << 16) | 90, 0);
+            Entity* next = SatMariaCreateEntFactory(self, ((n + 1) << 16) | 90, 0);
+            if (next && next != self) {
+                SPELL(next)->leader = self;
+            }
         }
         if (s->phase > SaturnMariaReadU16(SAT_PRG(0x060C33CC))) {
             self->step++;
@@ -1835,43 +1883,55 @@ static void SatMariaDragonPartUpdate(Entity* self) {
         self->step++;
         break;
     }
-    t = SatMariaSpellTarget(self);
-    if (t) {
-        SatMariaSpellAim(t, &ax, &ay);
-    } else {
-        ax = PLAYER.posX.i.hi + (rcos(g_GameTimer * 32) >> 6);
-        ay = PLAYER.posY.i.hi - 48 + (rsin(g_GameTimer * 32) >> 8);
+    p = s->trail[s->trailIdx];
+    s->trailIdx = s->trailIdx < 4 ? s->trailIdx + 1 : 0;
+    p[0] = self->posX.i.hi;
+    p[1] = self->posY.i.hi;
+    p[2] = s->angle;
+    if (n) {
+        if (!s->leader || s->leader->pfnUpdate != SatMariaDragonPartUpdate) {
+            s->leader = NULL; // the part in front is gone: stay
+        }
     }
-    a = ratan2(ay - self->posY.i.hi, ax - self->posX.i.hi);
-    self->velocityX += rcos(a) * 8;
-    self->velocityY += rsin(a) * 8;
-    s->angle = ratan2(self->velocityY, self->velocityX);
-    self->velocityX = rcos(s->angle) * 64;
-    self->velocityY = rsin(s->angle) * 64;
-    self->posX.val += self->velocityX;
-    self->posY.val += self->velocityY;
-    prim = &g_PrimBuf[self->primIndex];
-    r = (12 * s->count) >> 8;
-    a = s->angle + 0x200;
-    prim->x0 = self->posX.i.hi + ((rcos(a) * r) >> 12);
-    prim->y0 = self->posY.i.hi + ((rsin(a) * r) >> 12);
-    prim->x1 = self->posX.i.hi + ((rcos(a + 0x400) * r) >> 12);
-    prim->y1 = self->posY.i.hi + ((rsin(a + 0x400) * r) >> 12);
-    prim->x3 = self->posX.i.hi + ((rcos(a + 0x800) * r) >> 12);
-    prim->y3 = self->posY.i.hi + ((rsin(a + 0x800) * r) >> 12);
-    prim->x2 = self->posX.i.hi + ((rcos(a + 0xC00) * r) >> 12);
-    prim->y2 = self->posY.i.hi + ((rsin(a + 0xC00) * r) >> 12);
-    prim->r0 = prim->r1 = 0x20;
-    prim->g0 = prim->g1 = 0x60;
-    prim->b0 = prim->b1 = 0xF0;
-    prim->r2 = prim->r3 = 0x10;
-    prim->g2 = prim->g3 = 0x30;
-    prim->b2 = prim->b3 = 0xA0;
-    if (s->count) {
-        prim->drawMode &= ~DRAW_HIDE;
-    } else {
-        prim->drawMode |= DRAW_HIDE;
+    if (n && s->leader) {
+        l = SPELL(s->leader);
+        p = l->trail[l->trailIdx < 4 ? l->trailIdx + 1 : 0];
+        self->posX.i.hi = p[0];
+        self->posY.i.hi = p[1];
+        s->angle = p[2];
+    } else if (!n) {
+        pad =SatMariaPadPressed(); // Saturn bits: Up 0x1000, Down 0x2000,
+        dir = -1;                   // Left 0x4000, Right 0x8000
+        if (pad & 0x1000) {
+            dir = pad & 0x8000 ? 0xE00 : pad & 0x4000 ? 0xA00 : 0xC00;
+        } else if (pad & 0x2000) {
+            dir = pad & 0x8000 ? 0x200 : pad & 0x4000 ? 0x600 : 0x400;
+        } else if (pad & 0x8000) {
+            dir = 0;
+        } else if (pad & 0x4000) {
+            dir = 0x800;
+        }
+        if (dir >= 0) {
+            self->velocityX += rcos(dir) * 8;
+            self->velocityY += rsin(dir) * 8;
+            s->angle = ratan2(self->velocityY, self->velocityX);
+            self->velocityX = rcos(s->angle) * 64;
+            self->velocityY = rsin(s->angle) * 64;
+        } else {
+            s->angle = ratan2(self->velocityY, self->velocityX);
+        }
+        self->posX.val += self->velocityX;
+        self->posY.val += self->velocityY;
     }
+    r = (s->count * (n ? 31 : 63)) >> 8;
+    c = n ? 0x1C5 : 0x12E;
+    w = n ? 48 : 56;
+    h = n ? 40 : 112;
+    self->scaleX = r * rsin(c) / (w * 8);
+    self->scaleY = r * rcos(c) / (h * 8);
+    self->rotate = 0xC00 - s->angle;
+    self->animCurFrame =
+        s_SatMariaDragonFrame0 && s->count ? s_SatMariaDragonFrame0 + !!n : 0;
 }
 
 /* Dragon Summon (blueprint 86, func_060BBEF8, cast step 0x33). It lives
@@ -1944,6 +2004,1366 @@ static void SatMariaInvincibilityUpdate(Entity* self) {
     self->hitboxHeight = pl->hitboxHeight;
 }
 
+/* Axe (blueprint 19, child 36, func_060B668C, sub-weapon id 2).
+ * PS1 counterpart: RicEntitySubwpnThrownAxe (src/ric/pl_subweapons.c).
+ * PRG: step 0 init, step 1 flight, step 2 bounce. The start speed is random:
+ * X = -(2.0 + rand 0..1), Y = -(6.0 + rand 0..2), sign flipped when the
+ * player faces left. The blade spins 0x80 a frame (0xC0 after a bounce).
+ * It plays the swish each time the spin passes a multiple of 0x400, with
+ * volume ext unk98 (starts 0x7F, minus 8 each swish).
+ * Gravity FIX(34/128) in flight, FIX(18/128) after a bounce.
+ * A hit with hitFlags 2 bounces it: X halves and reverses, Y = -3.0.
+ * The blade corners use radius 26 in X and 21 in Y (PS1 uses 21 for both).
+ * The trail is four GT4 pieces that copy the blade every 2 frames.
+ * Art: the PS1 trail colours (D_80155E70 in PS1), tpage 0x1C, CLUT 0x1AB
+ * (the PS1 axe). The Saturn trail colour table at 0x060C79CC is not used.
+ */
+
+/* PS1 D_80155E70: 10 trail colours, RGB (the 4th byte is padding). */
+static const u8 s_SatMariaAxeRgb[10][3] = {
+    {0x4F, 0x4F, 0x4F}, {0x4F, 0x4F, 0x4F}, {0x4F, 0x4F, 0x4F},
+    {0x3F, 0x3F, 0x5F}, {0x3F, 0x3F, 0x5F}, {0x3F, 0x3F, 0x5F},
+    {0x2F, 0x2F, 0x6F}, {0x2F, 0x2F, 0x6F},
+    {0x1F, 0x1F, 0x7F}, {0x1F, 0x1F, 0x7F}};
+
+/* One blade corner: centre (cx, cy), angle ang (4096 = one turn). */
+static void SatMariaAxePoint(s32 cx, s32 cy, s32 ang, s16* x, s16* y) {
+    *x = cx + (((rcos((s16)ang) << 4) * 26) >> 16);
+    *y = cy - (((rsin((s16)ang) << 4) * 21) >> 16);
+}
+
+static void SatMariaAxeUpdate(Entity* self) {
+    Primitive* head;
+    Primitive* prim;
+    s32 i, off, rgbIdx, clut;
+    s32 a[4];
+    s16 x, y;
+
+    switch (self->step) {
+    case 0: // 0x060B66D2, init
+        self->primIndex = g_api.AllocPrimitives(PRIM_GT4, 5);
+        if (self->primIndex == -1) {
+            DestroyEntity(self);
+            return;
+        }
+        // 0x0C820000 = POS_CAMERA_LOCKED | KEEP_ALIVE_OFFCAMERA | HAS_PRIMS | UNK_20000
+        self->flags = FLAG_POS_CAMERA_LOCKED | FLAG_KEEP_ALIVE_OFFCAMERA |
+                      FLAG_HAS_PRIMS | FLAG_UNK_20000;
+        self->facingLeft = (PLAYER.facingLeft + 1) & 1;
+        self->velocityX = FIX(-2) - (rand() & 0xFFFF);
+        if (self->facingLeft) {
+            self->velocityX = -self->velocityX;
+        }
+        self->velocityY = FIX(-6) - (rand() & 0x1FFFF);
+        self->ext.subwpnAxe.unk7C = self->facingLeft ? 0x400 : 0xC00;
+        self->posY.i.hi -= 12;
+        head = &g_PrimBuf[self->primIndex];
+        for (prim = head, i = 0; prim != NULL; i++, prim = prim->next) {
+            prim->tpage = 0x1C;
+            prim->u0 = 0;
+            prim->v0 = 0;
+            prim->u1 = 0x18;
+            prim->v1 = 0;
+            prim->u2 = 0;
+            prim->v2 = 0x28;
+            prim->u3 = 0x18;
+            prim->v3 = 0x28;
+            prim->priority = PLAYER.zPriority - 2;
+            if (i != 0) {
+                prim->drawMode = DRAW_UNK_100 | DRAW_TPAGE2 | DRAW_TPAGE |
+                                 DRAW_HIDE | DRAW_COLORS | DRAW_TRANSP;
+                self->ext.subwpnAxe.unk8C[i - 1] = 0;
+                self->ext.subwpnAxe.unk90[i - 1] = 0;
+                self->ext.subwpnAxe.unk94[i - 1] = 0;
+            } else {
+                prim->drawMode = DRAW_UNK_100 | DRAW_HIDE;
+            }
+        }
+        self->ext.subwpnAxe.subweaponId = 2;
+        SatMariaSetSubweaponParams(self, 2);
+        self->hitboxWidth = 12;
+        self->hitboxHeight = 12;
+        SatMariaPlaySfx(0x60C); // SFX_WEAPON_SWISH_C
+        self->ext.subwpnAxe.unk98 = 0x7F;
+        self->step++;
+        break;
+
+    case 1: // flight, func_060B668C 0x060B688C
+        self->ext.subwpnAxe.unk7C += self->facingLeft ? -0x80 : 0x80;
+        if (!(self->ext.subwpnAxe.unk7C & 0x3FF)) {
+            g_api.PlaySfxVolPan(0x60C, self->ext.subwpnAxe.unk98, 0);
+            self->ext.subwpnAxe.unk98 -= 8;
+            if (self->ext.subwpnAxe.unk98 < 0) {
+                self->ext.subwpnAxe.unk98 = 0;
+            }
+        }
+        self->velocityY += FIX(34.0 / 128);
+        if (self->velocityY > FIX(8)) {
+            self->velocityY = FIX(8);
+        }
+        self->posX.val += self->velocityX;
+        self->posY.val += self->velocityY;
+        if (self->posY.i.hi > 0x100) {
+            DestroyEntity(self);
+            return;
+        }
+        if (self->hitFlags == 2) {
+            self->hitboxState = 0;
+            self->velocityX = -(self->velocityX / 2);
+            self->velocityY = FIX(-3);
+            self->step = 2;
+        }
+        break;
+
+    case 2: // bounce, 0x060B692A
+        self->ext.subwpnAxe.unk7C += self->facingLeft ? 0xC0 : -0xC0;
+        self->velocityY += FIX(18.0 / 128);
+        if (self->velocityY > FIX(8)) {
+            self->velocityY = FIX(8);
+        }
+        self->posX.val += self->velocityX;
+        self->posY.val += self->velocityY;
+        if (self->posY.i.hi > 0x100) {
+            DestroyEntity(self);
+            return;
+        }
+        break;
+    }
+
+    // Trail pose: each 2 frames one trail slot restarts (0x060B697C tail).
+    if (self->poseTimer == 0) {
+        i = self->pose;
+        self->ext.subwpnAxe.unk8C[i] = 0;
+        self->ext.subwpnAxe.unk90[i] = 1;
+        self->ext.subwpnAxe.unk94[i] = 1;
+        self->pose = (i + 1) & 3;
+        self->poseTimer = 2;
+    } else {
+        self->poseTimer--;
+    }
+
+    clut = ((g_GameTimer >> 1) & 1) + 0x1AB;
+    head = &g_PrimBuf[self->primIndex];
+    for (prim = head, i = 0; prim != NULL; i++, prim = prim->next) {
+        prim->clut = clut;
+        if (i == 0) {
+            if (self->facingLeft) {
+                a[0] = 0x560; a[1] = 0x2A0; a[2] = 0xAA0; a[3] = 0xD60;
+            } else {
+                a[0] = 0x2A0; a[1] = 0x560; a[2] = 0xD60; a[3] = 0xAA0;
+            }
+            off = self->ext.subwpnAxe.unk7C;
+            SatMariaAxePoint(self->posX.i.hi, self->posY.i.hi, a[0] + off, &x, &y);
+            prim->x0 = x; prim->y0 = y;
+            SatMariaAxePoint(self->posX.i.hi, self->posY.i.hi, a[1] + off, &x, &y);
+            prim->x1 = x; prim->y1 = y;
+            SatMariaAxePoint(self->posX.i.hi, self->posY.i.hi, a[2] + off, &x, &y);
+            prim->x2 = x; prim->y2 = y;
+            SatMariaAxePoint(self->posX.i.hi, self->posY.i.hi, a[3] + off, &x, &y);
+            prim->x3 = x; prim->y3 = y;
+            prim->drawMode &= ~DRAW_HIDE;
+        } else if (self->ext.subwpnAxe.unk90[i - 1]) {
+            if (self->ext.subwpnAxe.unk94[i - 1]) {
+                self->ext.subwpnAxe.unk94[i - 1] = 0;
+                prim->x0 = head->x0; prim->y0 = head->y0;
+                prim->x1 = head->x1; prim->y1 = head->y1;
+                prim->x2 = head->x2; prim->y2 = head->y2;
+                prim->x3 = head->x3; prim->y3 = head->y3;
+            }
+            rgbIdx = self->ext.subwpnAxe.unk8C[i - 1]++;
+            if (rgbIdx < 10) {
+                prim->r0 = prim->r1 = prim->r2 = prim->r3 = s_SatMariaAxeRgb[rgbIdx][0];
+                prim->g0 = prim->g1 = prim->g2 = prim->g3 = s_SatMariaAxeRgb[rgbIdx][1];
+                prim->b0 = prim->b1 = prim->b2 = prim->b3 = s_SatMariaAxeRgb[rgbIdx][2];
+                prim->drawMode &= ~DRAW_HIDE;
+            } else {
+                self->ext.subwpnAxe.unk90[i - 1] = 0;
+                prim->drawMode |= DRAW_HIDE;
+            }
+        }
+    }
+}
+
+/* Cross (blueprint 2, child 3, func_060B7A48, sub-weapon id 4, 1 heart).
+ * PS1 counterpart: RicEntitySubwpnCross (src/ric/pl_subweapon_cross.c).
+ * A boomerang: speed 0x47400 in the facing direction, slowed by 0x1400 a
+ * frame while it spins 0x80 a frame (rotate starts at 0xC00). Below 0.75 it
+ * spins 0x100 a frame and turns; then it speeds up to 2.5 and flies back.
+ * Art: the PRG frames 0x060C5F40[1-8] (anim 0x060C79F4, the same poses as
+ * the PS1 anim_cross_boomerang), installed by SatMariaInstallCross into
+ * draw slot 15 (shared with the flask) and CLUT 0x11D. */
+#define SAT_MARIA_CROSS_PAL 0x811D
+static s32 s_SatMariaCrossFrame0;
+
+static void SatMariaCrossUpdate(Entity* self) {
+    s32 accel;
+
+    switch (self->step) {
+    case 0: // 0x060B7A7E
+        self->flags = FLAG_POS_CAMERA_LOCKED | FLAG_KEEP_ALIVE_OFFCAMERA;
+        self->animSet = 0x8010;
+        self->unk5A = SAT_MARIA_FLASK_DRAW;
+        self->palette = SAT_MARIA_CROSS_PAL;
+        self->facingLeft = PLAYER.facingLeft;
+        self->zPriority = PLAYER.zPriority;
+        self->velocityX = self->facingLeft ? -0x47400 : 0x47400;
+        self->drawFlags = ENTITY_ROTATE;
+        self->rotate = 0xC00;
+        SatMariaSetSubweaponParams(self, 4);
+        self->hitboxWidth = 8;
+        self->hitboxHeight = 8;
+        self->posY.i.hi -= 8;
+        SatMariaPlaySfx(0x69F);
+        self->step++;
+        break;
+    case 1: // 0x060B7B30: wait for Maria's pose 1, then fly in the same frame
+        if (PLAYER.pose == 1) {
+            self->step++;
+        }
+        // fall through
+    case 2: // spin 0x80, slow down
+        accel = self->facingLeft ? -0x1400 : 0x1400;
+        self->rotate -= 0x80;
+        self->posX.val += self->velocityX;
+        self->velocityX -= accel;
+        if (abs(self->velocityX) <= 0xBFFF) {
+            self->step++;
+        }
+        break;
+    case 3: // spin 0x100, turn around
+        accel = self->facingLeft ? -0x1400 : 0x1400;
+        self->rotate -= 0x100;
+        self->posX.val += self->velocityX;
+        self->velocityX -= accel;
+        if (abs(self->velocityX) > 0xBFFF) {
+            self->step++;
+        }
+        break;
+    case 4: // speed up to 2.5
+        accel = self->facingLeft ? -0x1400 : 0x1400;
+        self->velocityX -= accel;
+        if (abs(self->velocityX) > 0x28000) {
+            self->step++;
+        }
+        // fall through
+    default:
+        // ponytail: the PRG tail (0x060B7C5C) also catches the cross on
+        // Maria's box and spawns the trail (blueprint 5); here it only flies
+        // on until it leaves the screen.
+        if (self->posX.i.hi < -24 || self->posX.i.hi > 344) {
+            DestroyEntity(self);
+            return;
+        }
+        self->rotate -= 0x80;
+        self->posX.val += self->velocityX;
+        break;
+    }
+    SatMariaPrgAnimate(self, 0x060C79F4, s_SatMariaCrossFrame0);
+}
+
+// Saturn Maria sub-weapon: Bible.
+// PRG: MARIA.PRG func_060B5E28 (0x060B5E28 .. ~0x060B626C), blueprint 61, child 53.
+// PS1 counterpart: RicEntitySubwpnBible (src/ric/pl_subweapons.c, sotn-decomp).
+// Sub-weapon id 5 (PL_W_BIBLE). Attack and element come from SatMariaSetSubweaponParams.
+//
+// Case lines for SatMariaBlueprintUpdate (integrator adds them):
+//   case 61: return SatMariaBibleUpdate; // child 53
+
+
+/* The PRG draws the book from the main program's sprite set (0x060457F0),
+ * not from MARIA.PRG. On PC the PS1 book (F_GAME.BIN, tpage 0x1E,
+ * CLUT 0x17F) is lost under Maria's HUD, so SatMariaInstallFGame copies it
+ * to a PC frame: draw slot 15 (shared with the flask). CLUT 0x17F (F_GAME)
+ * stays in VRAM.
+ * ponytail: the sprite mirrors when Maria faces left; the PS1 prim does
+ * not. */
+#define SAT_MARIA_BIBLE_PAL 0x817F
+static s32 s_SatMariaBibleFrame;
+
+static void SatMariaBibleUpdate(Entity* self) {
+    s32 sp48;
+    s32 sp44;
+    s32 sp40;
+    s32 psp_s8;
+    s32 psp_s7;
+    s32 psp_s6;
+    s32 psp_s5;
+    s32 psp_s4;
+    s32 psp_s3;
+    s32 psp_s2;
+    s32 psp_s1;
+
+    // ponytail: PRG seed for psp_s4 (0x060B6098..0x060B60A6) not traced yet; 0 as in the PS1 PSP build.
+    psp_s4 = 0;
+
+    switch (self->step) {
+    case 0:
+        self->flags = FLAG_KEEP_ALIVE_OFFCAMERA | FLAG_UNK_20000;
+        self->animSet = 0x8010;
+        self->unk5A = SAT_MARIA_FLASK_DRAW;
+        self->palette = SAT_MARIA_BIBLE_PAL;
+        self->animCurFrame = 0; // hidden until step 1
+        self->zPriority = PLAYER.zPriority + 1;
+        if (self->facingLeft) {
+            sp44 = 0x20;
+        } else {
+            sp44 = -0x20;
+        }
+        self->ext.et_BibleSubwpn.unk84 = sp44;
+        self->ext.et_BibleSubwpn.subweaponId = 5;
+        SatMariaSetSubweaponParams(self, 5);
+        self->hitboxWidth = 6;
+        self->hitboxHeight = 6;
+        self->step++;
+        break;
+    case 1:
+        self->animCurFrame = s_SatMariaBibleFrame;
+        self->ext.et_BibleSubwpn.unk86++;
+        self->step++;
+        // fall through
+    case 2:
+        self->ext.et_BibleSubwpn.unk7C++;
+        self->ext.et_BibleSubwpn.unk7E++;
+        if (self->ext.et_BibleSubwpn.unk7E >= 0x30) {
+            self->step++;
+        }
+        break;
+    case 3:
+        self->ext.et_BibleSubwpn.unk7C++;
+        if (self->ext.et_BibleSubwpn.unk7C >= 0x12C) {
+            self->flags &= ~FLAG_KEEP_ALIVE_OFFCAMERA;
+            if (self->facingLeft) {
+                sp40 = FIX(-12);
+            } else {
+                sp40 = FIX(12);
+            }
+            self->velocityX = sp40;
+            self->velocityY = FIX(-12);
+            SatMariaPlaySfx(0x6B2); // SFX_BIBLE_SCRAPE
+            self->ext.et_BibleSubwpn.unk86++;
+            self->step++;
+        }
+        break;
+    }
+
+    switch (self->ext.et_BibleSubwpn.unk86) {
+    case 0:
+        break;
+    case 1:
+        // Orbit around the player. Same math as the PS1 code.
+        psp_s2 = rsin(self->ext.et_BibleSubwpn.unk80);
+        psp_s1 = rcos(self->ext.et_BibleSubwpn.unk80);
+        psp_s5 = (psp_s2 * self->ext.et_BibleSubwpn.unk7E) >> 0xC;
+        psp_s3 = (psp_s1 * self->ext.et_BibleSubwpn.unk7E) >> 0xC;
+        psp_s7 = (psp_s1 * psp_s5 + psp_s2 * psp_s3);
+        sp48 = (psp_s1 * psp_s3 - psp_s2 * psp_s5);
+        psp_s5 = psp_s7 >> 0xC;
+        psp_s3 = sp48 >> 0xC;
+        psp_s2 = rsin(self->ext.et_BibleSubwpn.unk82);
+        psp_s1 = rcos(self->ext.et_BibleSubwpn.unk82);
+        psp_s7 = ((psp_s1 * psp_s5) + (psp_s2 * psp_s4)) >> 0xC;
+        psp_s6 = ((psp_s1 * psp_s4) - (psp_s2 * psp_s5)) >> 0xC;
+        psp_s4 = psp_s6;
+        if (self->facingLeft) {
+            psp_s6 = ((psp_s1 * psp_s4) + (psp_s2 * psp_s3)) >> 0xC;
+        } else {
+            psp_s6 = ((psp_s1 * psp_s4) - (psp_s2 * psp_s3)) >> 0xC;
+        }
+        self->ext.et_BibleSubwpn.unk80 += self->facingLeft ? 0x80 : -0x80;
+        self->ext.et_BibleSubwpn.unk80 &= 0xFFF;
+        self->ext.et_BibleSubwpn.unk82 += self->ext.et_BibleSubwpn.unk84;
+        if (abs(self->ext.et_BibleSubwpn.unk82) >= 0x200) {
+            self->ext.et_BibleSubwpn.unk84 *= -1;
+        }
+        self->posX.i.hi = PLAYER.posX.i.hi + psp_s7;
+        self->posY.i.hi = PLAYER.posY.i.hi + psp_s6;
+        self->zPriority = PLAYER.zPriority + (psp_s3 < 0 ? 2 : -2);
+        break;
+    case 2:
+        // Flight after the throw. Gravity is FIX(2) per frame.
+        self->posX.val += self->velocityX;
+        self->posY.val += self->velocityY;
+        self->velocityY -= FIX(2);
+        break;
+    }
+
+    if (self->ext.et_BibleSubwpn.unk86) {
+        // ponytail: PS1 spawns BP_BIBLE_TRAIL here every frame. The PRG has no
+        // trail factory call, so no trail is spawned. Add a factory call if the
+        // PRG adds one later.
+        if (g_GameTimer % 10 == 0) {
+            SatMariaPlaySfx(0x6EF); // SFX_BIBLE_SUBWPN_SWISH
+        }
+    }
+    // ponytail: PRG writes g_Player+0x3DC = 4 (0x060B5F4E) during setup. Not ported:
+    // purpose unknown, to be traced.
+}
+
+// Saturn Maria sub-weapon: Stopwatch.
+// PRG: MARIA.PRG func_060B4CF4 (0x060B4CF4 .. ~0x060B5C3C), blueprint 63, child 55.
+// PS1 counterpart: RicEntitySubwpnStopwatch (src/ric/319C4.c, sotn-decomp).
+// Sub-weapon id 6 (PL_W_STOPWATCH). Attack 0, it only freezes enemies.
+//
+// Case lines for SatMariaBlueprintUpdate (integrator adds them):
+//   case 63: return SatMariaStopwatchUpdate; // child 55
+
+/* The PS1 watch (tpage 0x1E, u 0x98, v 0xC0, 16x24, CLUT 0x17F) lies under
+ * Maria's HUD on PC, so the body is an entity sprite (draw slot 15, the frame
+ * from SatMariaInstallStopwatch); the PS1 prim corners become rotPivot,
+ * scale and rotate. The two countdown digits stay PS1 prims (tpage 0x1A,
+ * intact in VRAM). */
+static short* s_SatMariaWatchFrame;
+static s32 s_SatMariaWatchSlot;
+
+static void SatMariaStopwatchUpdate(Entity* self) {
+    s32 psp_s4;
+    s32 psp_s3;
+    s32 psp_s2;
+    s32 psp_s1;
+    s32 oy;
+    Primitive* prim;
+
+    // Pause: enemies are frozen by the time-stop flag, so end the freeze when they pause.
+    if (g_unkGraphicsStruct.pauseEnemies) {
+        g_unkGraphicsStruct.D_800973FC = 0;
+        if (self->step && self->step < 4) {
+            self->step = 4;
+        }
+    }
+
+    switch (self->step) {
+    case 0:
+        self->primIndex = g_api.AllocPrimitives(PRIM_GT4, 2);
+        if (self->primIndex == -1 || !s_SatMariaWatchFrame) {
+            SatMariaDestroyEntity(self);
+            return;
+        }
+        self->flags = FLAG_POS_CAMERA_LOCKED | FLAG_KEEP_ALIVE_OFFCAMERA |
+                      FLAG_HAS_PRIMS | FLAG_UNK_20000;
+        self->animSet = 0x8010;
+        self->unk5A = SAT_MARIA_FLASK_DRAW;
+        self->palette = SAT_MARIA_BIBLE_PAL; // CLUT 0x17F
+        self->animCurFrame = 0;               // hidden until step 1
+        self->zPriority = PLAYER.zPriority + 1;
+        prim = &g_PrimBuf[self->primIndex];
+        prim->tpage = 0x1A;
+        prim->clut = 0x186;
+        prim->priority = PLAYER.zPriority + 3;
+        prim->drawMode = DRAW_UNK_100 | DRAW_HIDE | DRAW_UNK02;
+        prim = prim->next;
+        prim->tpage = 0x1A;
+        prim->clut = 0x186;
+        prim->priority = PLAYER.zPriority + 3;
+        prim->drawMode = DRAW_UNK_100 | DRAW_HIDE | DRAW_UNK02;
+
+        // ponytail: PRG branches on (params & 0xFF00) for the crash variant
+        // (BP 66, then crash lightning). Only the normal stopwatch is ported.
+        // BP 64 (the stopwatch circle child) is not ported yet: no circle.
+        self->ext.ricStopWatch.crashIndex = 0;
+        self->ext.ricStopWatch.subweaponId = 6;
+        SatMariaSetSubweaponParams(self, 6);
+        SatMariaPlaySfx(0x6AD); // SFX_UI_ALERT_TINK
+        g_unkGraphicsStruct.D_800973FC = 1;
+        self->step++;
+        break;
+    case 1:
+        self->animCurFrame = s_SatMariaWatchSlot;
+        self->ext.ricStopWatch.unk84.val += 0x18000;
+        if (self->ext.ricStopWatch.unk84.val >= 0x1A0000) {
+            self->step++;
+        }
+        break;
+    case 2:
+        self->ext.ricStopWatch.unk84.val += 0xFFFF0000;
+        if (self->ext.ricStopWatch.unk84.val <= 0x100000) {
+            self->ext.ricStopWatch.t = 5;
+            SatMariaPlaySfx(0x6A1); // SFX_STOPWATCH_TICK
+            self->step++;
+        }
+        break;
+    case 3:
+        self->ext.ricStopWatch.unk7E++;
+        if (self->ext.ricStopWatch.unk7E > 0x50) {
+            SatMariaPlaySfx(0x6A1); // SFX_STOPWATCH_TICK
+            self->ext.ricStopWatch.unk7E = 0;
+            self->ext.ricStopWatch.unk90 = 1;
+            self->ext.ricStopWatch.t--;
+            if (self->ext.ricStopWatch.t < 0) {
+                self->step++;
+                break;
+            }
+        }
+        if (self->ext.ricStopWatch.t < 5) {
+            prim = &g_PrimBuf[self->primIndex];
+            if (self->ext.ricStopWatch.t >= 10) {
+                self->ext.ricStopWatch.unk92 = 1;
+                psp_s1 = 8 * (self->ext.ricStopWatch.t / 10);
+                prim->u0 = prim->u2 = psp_s1 + 0x18;
+                prim->v0 = prim->v1 = 0x40;
+                prim->u1 = prim->u3 = psp_s1 + 0x1E;
+                prim->v2 = prim->v3 = 0x49;
+                prim->drawMode &= ~DRAW_HIDE;
+                prim = prim->next;
+            } else {
+                self->ext.ricStopWatch.unk92 = 0;
+            }
+            psp_s1 = 8 * (self->ext.ricStopWatch.t % 10);
+            if (psp_s1 == 0) {
+                psp_s1 = 0x50;
+            }
+            prim->u0 = prim->u2 = psp_s1 + 0x18;
+            prim->v0 = prim->v1 = 0x40;
+            prim->u1 = prim->u3 = psp_s1 + 0x1E;
+            prim->v2 = prim->v3 = 0x49;
+            prim->drawMode &= ~DRAW_HIDE;
+        }
+        break;
+    case 4:
+        self->flags &= ~FLAG_POS_PLAYER_LOCKED;
+        prim = &g_PrimBuf[self->primIndex];
+        prim->drawMode |= DRAW_HIDE;
+        prim = prim->next;
+        prim->drawMode |= DRAW_HIDE;
+        self->posX.i.hi += self->facingLeft ? 6 : -6;
+        self->posY.i.hi -= self->ext.ricStopWatch.unk84.val >> 0x10;
+        self->ext.ricStopWatch.t = 0;
+        self->step++;
+        break;
+    case 5:
+        self->ext.ricStopWatch.t++;
+        if (self->ext.ricStopWatch.t >= 4) {
+            // ponytail: PS1 tints the white fill to 0x40/0x40/0x60; the
+            // entity sprite has no colour tint, so the flash stays white.
+            self->palette = PAL_FLAG(PAL_FILL_WHITE);
+            SatMariaPlaySfx(0x6A4); // SFX_UI_SUBWEAPON_TINK
+            self->step++;
+        }
+        break;
+    case 6:
+        self->ext.ricStopWatch.t++;
+        if (self->ext.ricStopWatch.t > 14) {
+            // ponytail: PS1 spawns FACTORY(BP_EMBERS, 7) here; BP 4 is not ported.
+            self->step++;
+        }
+        break;
+    case 7:
+        g_unkGraphicsStruct.D_800973FC = 0;
+        SatMariaDestroyEntity(self);
+        return;
+    }
+
+    if (!self->step) {
+        return;
+    }
+
+    if (self->step < 5) {
+        // Ease the stopwatch toward a point in front of the player.
+        psp_s1 = PLAYER.posX.val + (PLAYER.facingLeft ? FIX(8) : FIX(-8));
+        psp_s2 = PLAYER.posY.val - FIX(16);
+        self->posX.val += (psp_s1 - self->posX.val) / 12;
+        self->posY.val += (psp_s2 - self->posY.val) / 4;
+        if (PLAYER.facingLeft != self->facingLeft) {
+            if (abs(psp_s1 - self->posX.val) < FIX(1)) {
+                self->facingLeft = PLAYER.facingLeft;
+            } else if (!self->facingLeft && psp_s1 < self->posX.val) {
+                self->facingLeft = PLAYER.facingLeft;
+            } else if (self->facingLeft && self->posX.val < psp_s1) {
+                self->facingLeft = PLAYER.facingLeft;
+            }
+        }
+    }
+
+    // The body. PS1 centre: (posX -6 facing right / +6 left, posY - unk84).
+    // Frame offsets are mirrored by the renderer, rotPivotX too.
+    oy = self->step < 5 ? -(self->ext.ricStopWatch.unk84.val >> 0x10) : 0;
+    s_SatMariaWatchFrame[1] = (self->step < 5 ? -6 : 0) - 8;
+    s_SatMariaWatchFrame[2] = oy - 12;
+    self->rotPivotX = self->step < 5 ? -6 : 0;
+    self->rotPivotY = oy;
+    if (self->step < 3) {
+        if (self->ext.ricStopWatch.unk82 < 0x64) {
+            self->ext.ricStopWatch.unk82 += 4;
+        }
+        if (self->ext.ricStopWatch.unk80 < 0x1000) {
+            self->ext.ricStopWatch.unk80 += 0x80;
+        }
+        self->drawFlags = ENTITY_SCALEX | ENTITY_SCALEY | ENTITY_ROTATE;
+        self->scaleX = self->scaleY = self->ext.ricStopWatch.unk82 * 0x100 / 100;
+        // PS1 rotates the prim the same way for both facings.
+        self->rotate = self->facingLeft ? -self->ext.ricStopWatch.unk80
+                                        : self->ext.ricStopWatch.unk80;
+    } else if (self->step < 5) {
+        if (self->ext.ricStopWatch.unk84.val <= 0x100000) {
+            if (self->ext.ricStopWatch.unk90) {
+                self->ext.ricStopWatch.unk88 = (rand() % 0x40 + 0x200) * 0x100;
+                self->ext.ricStopWatch.unk90 = 0;
+            } else {
+                self->ext.ricStopWatch.unk88 = (rand() % 0x80 + 0x100) * 0x100;
+            }
+            if (self->ext.ricStopWatch.unk80 >= 0) {
+                self->ext.ricStopWatch.unk80 = -(rand() % 0x40 + 0x40);
+            } else {
+                self->ext.ricStopWatch.unk80 = rand() % 0x40 + 0x40;
+            }
+        }
+        self->ext.ricStopWatch.unk84.val += self->ext.ricStopWatch.unk88;
+        self->ext.ricStopWatch.unk88 -= 0x4000;
+        self->drawFlags = ENTITY_ROTATE;
+        self->rotate = self->facingLeft ? -self->ext.ricStopWatch.unk80
+                                        : self->ext.ricStopWatch.unk80;
+    } else {
+        // The flash: a column, half width 8 - t, half height 12 + 32 t (max 0x80).
+        psp_s4 = 8 - self->ext.ricStopWatch.t;
+        if (psp_s4 <= 0) {
+            psp_s4 = 1;
+        }
+        psp_s3 = (self->ext.ricStopWatch.t << 16 >> 11) + 0xC;
+        if (psp_s3 >= 0x80) {
+            psp_s3 = 0x80;
+        }
+        self->drawFlags = ENTITY_SCALEX | ENTITY_SCALEY;
+        self->scaleX = psp_s4 * 0x100 / 8;
+        self->scaleY = psp_s3 * 0x100 / 12;
+    }
+
+    if (self->step < 4) {
+        prim = &g_PrimBuf[self->primIndex];
+        psp_s2 = self->posY.i.hi - 0xE;
+        if (self->ext.ricStopWatch.unk92) {
+            psp_s1 = self->posX.i.hi - (self->facingLeft ? 10 : -4);
+            if (self->ext.ricStopWatch.unk7E < 8) {
+                prim->x0 = prim->x2 = psp_s1 - (self->ext.ricStopWatch.unk7E / 2);
+                prim->x1 = prim->x3 = psp_s1 + (self->ext.ricStopWatch.unk7E / 2);
+                prim->y0 = prim->y1 = (psp_s2 - 8) - (7 - self->ext.ricStopWatch.unk7E);
+                prim->y2 = prim->y3 = (psp_s2 + 8) + (7 - self->ext.ricStopWatch.unk7E);
+            } else if (self->ext.ricStopWatch.unk7E >= 0x44) {
+                psp_s4 = (0x50 - (self->ext.ricStopWatch.unk7E + 4)) / 2;
+                if (psp_s4 < 0) {
+                    psp_s4 = 0;
+                }
+                psp_s3 = self->ext.ricStopWatch.unk7E - 0x44;
+                if (psp_s3 > 8) {
+                    psp_s3 = 8;
+                }
+                prim->x0 = prim->x2 = psp_s1 - psp_s4;
+                prim->x1 = prim->x3 = psp_s1 + psp_s4;
+                prim->y0 = prim->y1 = (psp_s2 - 8) - psp_s3;
+                prim->y2 = prim->y3 = (psp_s2 + 8) + psp_s3;
+            } else {
+                prim->x0 = prim->x2 = psp_s1 - 4;
+                prim->x1 = prim->x3 = psp_s1 + 4;
+                prim->y0 = prim->y1 = psp_s2 - 8;
+                prim->y2 = prim->y3 = psp_s2 + 8;
+            }
+            psp_s1 = self->posX.i.hi - (self->facingLeft ? 4 : -10);
+            prim = prim->next;
+            if (self->ext.ricStopWatch.unk7E < 0xC) {
+                psp_s4 = (self->ext.ricStopWatch.unk7E - 4) / 2;
+                if (psp_s4 < 0) {
+                    psp_s4 = 0;
+                }
+                psp_s3 = 7 - (self->ext.ricStopWatch.unk7E - 4);
+                if (psp_s3 < 0) {
+                    psp_s3 = 0;
+                }
+                prim->x0 = prim->x2 = psp_s1 - psp_s4;
+                prim->x1 = prim->x3 = psp_s1 + psp_s4;
+                prim->y0 = prim->y1 = (psp_s2 - 8) - psp_s3;
+                prim->y2 = prim->y3 = (psp_s2 + 8) + psp_s3;
+            } else if (self->ext.ricStopWatch.unk7E >= 0x48) {
+                prim->x0 = prim->x2 = psp_s1 - ((0x50 - self->ext.ricStopWatch.unk7E) / 2);
+                prim->x1 = prim->x3 = psp_s1 + ((0x50 - self->ext.ricStopWatch.unk7E) / 2);
+                prim->y0 = prim->y1 = (psp_s2 - 8) - (-0x48 + self->ext.ricStopWatch.unk7E);
+                prim->y2 = prim->y3 = (psp_s2 + 8) + (-0x48 + self->ext.ricStopWatch.unk7E);
+            } else {
+                prim->x0 = prim->x2 = psp_s1 - 4;
+                prim->x1 = prim->x3 = psp_s1 + 4;
+                prim->y0 = prim->y1 = psp_s2 - 8;
+                prim->y2 = prim->y3 = psp_s2 + 8;
+            }
+        } else {
+            psp_s1 = self->posX.i.hi - (self->facingLeft ? 4 : -4);
+            if (self->ext.ricStopWatch.unk7E < 8) {
+                prim->x0 = prim->x2 = psp_s1 - (self->ext.ricStopWatch.unk7E / 2);
+                prim->x1 = prim->x3 = psp_s1 + (self->ext.ricStopWatch.unk7E / 2);
+                prim->y0 = prim->y1 = (psp_s2 - 8) - (7 - self->ext.ricStopWatch.unk7E);
+                prim->y2 = prim->y3 = (psp_s2 + 8) + (7 - self->ext.ricStopWatch.unk7E);
+            } else if (self->ext.ricStopWatch.unk7E >= 0x48) {
+                prim->x0 = prim->x2 = psp_s1 - ((0x50 - self->ext.ricStopWatch.unk7E) / 2);
+                prim->x1 = prim->x3 = psp_s1 + ((0x50 - self->ext.ricStopWatch.unk7E) / 2);
+                prim->y0 = prim->y1 = (psp_s2 - 8) - (-0x48 + self->ext.ricStopWatch.unk7E);
+                prim->y2 = prim->y3 = (psp_s2 + 8) + (-0x48 + self->ext.ricStopWatch.unk7E);
+            } else {
+                prim->x0 = prim->x2 = psp_s1 - 5;
+                prim->x1 = prim->x3 = psp_s1 + 5;
+                prim->y0 = prim->y1 = psp_s2 - 8;
+                prim->y2 = prim->y3 = psp_s2 + 8;
+            }
+        }
+    }
+}
+
+/* Rebound Stone (sub-weapon id 7, blueprint 50, child 42, func_060B09CC).
+ * PS1 counterpart: EntitySubwpnReboundStone (src/dra/84B88.c, also RicEntitySubwpnReboundStone).
+ * PRG literals checked against the PS1 code: launch angle 0x980 (facing left) and 0xE80
+ * (right), wall bounds -0x40..0x140, bounce angles 0x800 / 0x400 / 0x600.
+ * Speed 0x400 and life 0x40 come from the PS1 code. The trail is 16 PrimLineG2 prims. */
+
+static void SatMariaReboundBounce1(Entity* self, s32 bounceAngle) {
+    self->ext.reboundStone.stoneAngle =
+        (bounceAngle * 2) - self->ext.reboundStone.stoneAngle;
+    if (self->ext.reboundStone.unk82 == 0) {
+        self->ext.reboundStone.unk80++;
+        self->ext.reboundStone.unk82++;
+    }
+}
+
+static void SatMariaReboundBounce2(Entity* self, s32 bounceAngle) {
+    if (self->ext.reboundStone.unk82 == 0) {
+        SatMariaReboundBounce1(self, bounceAngle);
+    }
+}
+
+#define REBOUND_HIT_MASK                                                       \
+    (EFFECT_UNK_8000 | EFFECT_UNK_4000 | EFFECT_UNK_2000 | EFFECT_UNK_1000 |  \
+     EFFECT_UNK_0800 | EFFECT_BLOCK)
+#define REBOUND_KEEP_MASK                                                      \
+    (EFFECT_UNK_8000 | EFFECT_UNK_4000 | EFFECT_UNK_2000 | EFFECT_UNK_1000 |  \
+     EFFECT_UNK_0800 | EFFECT_UNK_0400 | EFFECT_UNK_0200 | EFFECT_UNK_0100)
+
+/* Probe one point of the stone path and pick the bounce angle.
+ * vertical = 1: Y probe, delta is deltaY (floor when > 0, ceiling when < 0).
+ * vertical = 0: X probe, delta is deltaX (right wall when > 0, left when < 0). */
+static void SatMariaReboundProbe(Entity* self, s32 x, s32 y, s32 delta, s32 vertical) {
+    Collider col;
+    s32 f;
+
+    g_api.CheckCollision(x, y, &col, 0);
+    f = col.effects & REBOUND_HIT_MASK;
+    if (!(f & EFFECT_SOLID)) {
+        return;
+    }
+    f &= REBOUND_KEEP_MASK;
+
+    if (vertical && delta > 0) {
+        if (f == EFFECT_NONE || (f & EFFECT_UNK_0800)) {
+            SatMariaReboundBounce1(self, 0x800);
+        }
+        if (f == EFFECT_UNK_8000) SatMariaReboundBounce2(self, 0x200);
+        if (f == (EFFECT_UNK_8000 | EFFECT_UNK_1000)) SatMariaReboundBounce2(self, 0x12E);
+        if (f == (EFFECT_UNK_8000 | EFFECT_UNK_2000)) SatMariaReboundBounce2(self, 0xA0);
+        if (f == (EFFECT_UNK_8000 | EFFECT_UNK_4000)) SatMariaReboundBounce2(self, 0x600);
+        if (f == (EFFECT_UNK_8000 | EFFECT_UNK_4000 | EFFECT_UNK_1000)) SatMariaReboundBounce2(self, 0x6D2);
+        if (f == (EFFECT_UNK_8000 | EFFECT_UNK_4000 | EFFECT_UNK_2000)) SatMariaReboundBounce2(self, 0x760);
+    }
+    if (vertical && delta < 0) {
+        if (f == EFFECT_NONE || (f & EFFECT_UNK_8000)) {
+            SatMariaReboundBounce1(self, 0x800);
+        }
+        if (f == EFFECT_UNK_0800) SatMariaReboundBounce2(self, 0xE00);
+        if (f == (EFFECT_UNK_0800 | EFFECT_UNK_1000)) SatMariaReboundBounce2(self, 0xED2);
+        if (f == (EFFECT_UNK_0800 | EFFECT_UNK_2000)) SatMariaReboundBounce2(self, 0xF60);
+        if (f == (EFFECT_UNK_0800 | EFFECT_UNK_4000)) SatMariaReboundBounce2(self, 0xA00);
+        if (f == (EFFECT_UNK_0800 | EFFECT_UNK_4000 | EFFECT_UNK_1000)) SatMariaReboundBounce2(self, 0x92E);
+        if (f == (EFFECT_UNK_0800 | EFFECT_UNK_4000 | EFFECT_UNK_2000)) SatMariaReboundBounce2(self, 0x8A0);
+    }
+    if (!vertical && delta > 0) {
+        if (f == EFFECT_NONE || TEST_BITS(f, EFFECT_UNK_4000 | EFFECT_UNK_0800) ||
+            TEST_BITS(f, EFFECT_UNK_8000 | EFFECT_UNK_4000)) {
+            SatMariaReboundBounce1(self, 0x400);
+        }
+        if (f == EFFECT_UNK_0800) SatMariaReboundBounce2(self, 0xE00);
+        if (f == (EFFECT_UNK_0800 | EFFECT_UNK_1000)) SatMariaReboundBounce2(self, 0xED2);
+        if (f == (EFFECT_UNK_0800 | EFFECT_UNK_2000)) SatMariaReboundBounce2(self, 0xF60);
+        if (f == EFFECT_UNK_8000) SatMariaReboundBounce2(self, 0x200);
+        if (f == (EFFECT_UNK_8000 | EFFECT_UNK_1000)) SatMariaReboundBounce2(self, 0x12E);
+        if (f == (EFFECT_UNK_8000 | EFFECT_UNK_2000)) SatMariaReboundBounce2(self, 0xA0);
+    }
+    if (!vertical && delta < 0) {
+        if (f == EFFECT_NONE || (f & (EFFECT_UNK_4000 | EFFECT_UNK_0800)) == EFFECT_UNK_0800 ||
+            (f & (EFFECT_UNK_8000 | EFFECT_UNK_4000)) == EFFECT_UNK_8000) {
+            SatMariaReboundBounce1(self, 0x400);
+        }
+        if (f == (EFFECT_UNK_0800 | EFFECT_UNK_4000)) SatMariaReboundBounce2(self, 0xA00);
+        if (f == (EFFECT_UNK_0800 | EFFECT_UNK_4000 | EFFECT_UNK_1000)) SatMariaReboundBounce2(self, 0x92E);
+        if (f == (EFFECT_UNK_0800 | EFFECT_UNK_4000 | EFFECT_UNK_2000)) SatMariaReboundBounce2(self, 0x8A0);
+        if (f == (EFFECT_UNK_8000 | EFFECT_UNK_4000)) SatMariaReboundBounce2(self, 0x600);
+        if (f == (EFFECT_UNK_8000 | EFFECT_UNK_4000 | EFFECT_UNK_1000)) SatMariaReboundBounce2(self, 0x6D2);
+        if (f == (EFFECT_UNK_8000 | EFFECT_UNK_4000 | EFFECT_UNK_2000)) SatMariaReboundBounce2(self, 0x760);
+    }
+}
+
+/* Rebound Stone update. Flies at speed 0x400 on stoneAngle, bounces off walls and floors,
+ * and leaves a trail of line prims that ends at the stone. Step 2 fades the trail out. */
+static void SatMariaReboundStoneUpdate(Entity* self) {
+    PrimLineG2* prim;
+    Collider collider;
+    s32 speed = 0x400;
+    s32 originX = self->posX.i.hi; // stone position at frame start (throw point on step 0)
+    s32 originY = self->posY.i.hi;
+    s32 currX, currY, deltaX, deltaY, i, colliderFlags, collX, collY;
+
+    self->ext.reboundStone.unk82 = 0;
+
+    switch (self->step) {
+    case 0:
+        self->primIndex = g_api.AllocPrimitives(PRIM_LINE_G2, 16);
+        if (self->primIndex == -1) {
+            SatMariaDestroyEntity(self);
+            return;
+        }
+        for (prim = (PrimLineG2*)&g_PrimBuf[self->primIndex], i = 0; prim != NULL;
+             i++, prim = prim->next) {
+            PGREY(prim, 0) = PGREY(prim, 1) = 0xFF;
+            prim->priority = PLAYER.zPriority + 2;
+            prim->drawMode = DRAW_TPAGE2 | DRAW_TPAGE | DRAW_UNK02 | DRAW_TRANSP;
+            if (i != 0) {
+                prim->drawMode |= DRAW_HIDE;
+            }
+            prim->x0 = prim->x1 = originX;
+            prim->y0 = prim->y1 = originY;
+            prim->timer = 20;
+        }
+        self->flags = FLAG_POS_CAMERA_LOCKED | FLAG_KEEP_ALIVE_OFFCAMERA | FLAG_HAS_PRIMS;
+        self->zPriority = PLAYER.zPriority + 2;
+        // Launch angle: 0x980 facing left, 0xE80 facing right, plus rand() in -0x40..0x3F.
+        self->ext.reboundStone.stoneAngle =
+            (PLAYER.facingLeft ? 0x980 : 0xE80) + ((rand() & 0x7F) - 0x40);
+        self->ext.reboundStone.lifeTimer = 0x40;
+        self->ext.reboundStone.subweaponId = 7;
+        SatMariaSetSubweaponParams(self, 7); // PS1 func_8011A290
+        self->hitboxWidth = 4;
+        self->hitboxHeight = 4;
+        // ponytail: PS1 sets g_Player.timers[ALU_T_USE_SUBWPN] = 4 here. No Saturn player timer
+        // mapped yet (PRG 0x060B0B.. writes it). Re-fire is limited by the throw code only.
+        g_api.CheckCollision(self->posX.i.hi, self->posY.i.hi, &collider, 0);
+        if (collider.effects & EFFECT_SOLID) {
+            self->ext.reboundStone.unk84 = 4;
+        }
+        self->step++;
+        SatMariaPlaySfx(0x60C); // SFX_WEAPON_SWISH_C
+        break;
+
+    case 1:
+        deltaX = rcos(self->ext.reboundStone.stoneAngle) * 0x10;
+        deltaY = -rsin(self->ext.reboundStone.stoneAngle) * 0x10;
+        currX = self->posX.val;
+        currY = self->posY.val;
+        if (!self->ext.reboundStone.unk84) {
+            for (i = 0; i < 6; i++) {
+                // Y probe, then X probe. A bounce sets unk82 and ends the loop.
+                SatMariaReboundProbe(self, FIX_TO_I(currX), FIX_TO_I(currY + deltaY), deltaY, 1);
+                SatMariaReboundProbe(self, FIX_TO_I(currX + deltaX), FIX_TO_I(currY), deltaX, 0);
+                if (self->ext.reboundStone.unk82) {
+                    break;
+                }
+                currX += deltaX;
+                currY += deltaY;
+            }
+        } else {
+            self->ext.reboundStone.unk84--;
+        }
+        if (self->ext.reboundStone.unk82) {
+            // ponytail: the PRG spawns the bounce spark with factory 0x2002A
+            // (bp 42, PS1 bp 10); bp 42 is not ported, so no spark.
+            SatMariaPlaySfx(0x6A4); // SFX_UI_SUBWEAPON_TINK
+        }
+        if (self->posX.i.hi < -0x40 || self->posX.i.hi > 0x140 ||
+            self->posY.i.hi < -0x40 || self->posY.i.hi > 0x140 ||
+            self->ext.reboundStone.unk80 == 15) {
+            self->step = 2;
+        } else {
+            deltaX = ((rcos(self->ext.reboundStone.stoneAngle) << 4) * speed) >> 8;
+            self->posX.val += deltaX;
+            deltaY = -((rsin(self->ext.reboundStone.stoneAngle) << 4) * speed) >> 8;
+            self->posY.val += deltaY;
+        }
+        break;
+
+    case 2:
+        if (--self->ext.reboundStone.lifeTimer == 0) {
+            SatMariaDestroyEntity(self);
+            return;
+        }
+        if (self->ext.reboundStone.lifeTimer == 0x20) {
+            self->hitboxState = 0;
+        }
+        for (prim = (PrimLineG2*)&g_PrimBuf[self->primIndex]; prim != NULL; prim = prim->next) {
+            prim->timer = 0;
+        }
+        break;
+    }
+
+    // Trail update: prim i ends at the stone when i == unk80. Line brightness fades.
+    prim = (PrimLineG2*)&g_PrimBuf[self->primIndex];
+    colliderFlags = self->step == 2 ? 4 : 2;
+    for (i = 0; prim != NULL; i++, prim = prim->next) {
+        if (self->ext.reboundStone.unk82 && i == self->ext.reboundStone.unk80) {
+            prim->x0 = originX;
+            prim->y0 = originY;
+            prim->drawMode &= ~DRAW_HIDE;
+        }
+        if (i == self->ext.reboundStone.unk80) {
+            prim->x1 = self->posX.i.hi;
+            prim->y1 = self->posY.i.hi;
+        }
+        if (!(prim->drawMode & DRAW_HIDE)) {
+            if (prim->timer) {
+                prim->timer--;
+            } else {
+                if (colliderFlags < prim->b1) {
+                    prim->b1 -= colliderFlags;
+                }
+                PGREY(prim, 0) = PGREY(prim, 1);
+            }
+        }
+    }
+}
+
+/* Vibhuti (sub-weapon id 8, blueprint 49, child 43, func_060B1474, PRG 0x060B1474-0x060B18C8).
+ * PS1 counterpart: EntitySubwpnThrownVibhuti (src/dra/84B88.c).
+ * The entity is a ring of ash puffs (FakePrim list). Each puff flies out from the player,
+ * falls with gravity, and lands on the floor. The entity itself is a hitbox that follows
+ * one puff per frame (timer & 7). Lifetime timer 0x80 (PRG literal 0x0080 checked).
+ * Puffs are white tile prims. The PRG allocates 24 entries (AllocPrimitives(3, 24)
+ * at 0x060B14A4), the PS1 code 13. */
+
+static void SatMariaVibhutiUpdate(Entity* self) {
+    Collider col;
+    FakePrim* prim;
+    s16 randomAngle;
+    s16 x, y, temp;
+    s32 i;
+
+    switch (self->step) {
+    case 0:
+        self->primIndex = g_api.AllocPrimitives(PRIM_TILE_ALT, 24);
+        if (self->primIndex == -1) {
+            SatMariaDestroyEntity(self);
+            return;
+        }
+        self->flags = FLAG_POS_CAMERA_LOCKED | FLAG_HAS_PRIMS;
+        self->ext.subweapon.subweaponId = 8; // PRG: +0xAC = 8
+        SatMariaSetSubweaponParams(self, 8);  // PRG func_060ABF40
+        self->hitboxWidth = self->hitboxHeight = 4;
+        self->ext.subweapon.timer = 0x80;
+        prim = (FakePrim*)&g_PrimBuf[self->primIndex];
+        x = self->posX.i.hi;
+        y = self->posY.i.hi - 8;
+        i = 0;
+        while (true) {
+            prim->drawMode = DRAW_UNK02;
+            prim->priority = PLAYER.zPriority + 2;
+            if (prim->next == NULL) {
+                prim->drawMode &= ~DRAW_HIDE;
+                prim->y0 = prim->x0 = prim->w = 0;
+                break;
+            }
+            prim->posX.i.hi = x;
+            prim->posY.i.hi = y;
+            prim->posX.i.lo = prim->posY.i.lo = 0;
+            randomAngle = (rand() & 0xFF) + 0x100;
+            temp = (rand() & 0xFF) + 0x80;
+            prim->velocityX.val = ((rcos(randomAngle) << 4) * temp >> 9);
+            prim->velocityX.val += FIX(0.5);
+            prim->velocityY.val = -((rsin(randomAngle) << 4) * temp >> 9);
+            prim->velocityX.val = (prim->velocityX.val * 3) >> 1;
+            if (self->facingLeft) {
+                prim->velocityX.val = -prim->velocityX.val;
+            }
+            prim->posY.i.hi -= 4;
+            prim->delay = 1;
+            prim->x0 = prim->posX.i.hi;
+            prim->y0 = prim->posY.i.hi;
+            prim->r0 = prim->g0 = prim->b0 = 0xFF;
+            prim->w = 2;
+            prim->h = 2;
+            i++;
+            prim = prim->next;
+        }
+        SatMariaPlaySfx(0x60C); // SFX_WEAPON_SWISH_C
+        // ponytail: PS1 sets g_Player.timers[ALU_T_USE_SUBWPN] = 4. No Saturn player timer mapped yet.
+        self->step++;
+        break;
+
+    case 1:
+        temp = self->facingLeft ? -2 : 2; // probe offset toward the travel direction
+        if (--self->ext.subweapon.timer == 0) {
+            SatMariaDestroyEntity(self);
+            return;
+        }
+        prim = (FakePrim*)&g_PrimBuf[self->primIndex];
+        i = 0;
+        while (true) {
+            if (prim->next == NULL) {
+                prim->drawMode &= ~DRAW_HIDE;
+                prim->y0 = prim->x0 = prim->w = 0;
+                break;
+            }
+            prim->posX.i.hi = prim->x0;
+            prim->posY.i.hi = prim->y0;
+            if (prim->delay) {
+                if (prim->velocityX.val != 0) {
+                    prim->posX.val += prim->velocityX.val;
+                    g_api.CheckCollision(prim->posX.i.hi + temp, prim->posY.i.hi, &col, 0);
+                    if (col.effects & EFFECT_SIDE) {
+                        prim->velocityX.val = 0;
+                    }
+                }
+                prim->posY.val += prim->velocityY.val;
+                prim->velocityY.val += FIX(12.0 / 128);
+                if (prim->velocityY.val > FIX(4)) {
+                    prim->velocityY.val = FIX(4);
+                }
+                if (prim->velocityY.val > 0) {
+                    g_api.CheckCollision(prim->posX.i.hi, prim->posY.i.hi, &col, 0);
+                    if (col.effects & EFFECT_SOLID) {
+                        prim->delay = 0;
+                        prim->posY.i.hi += col.unk18;
+                        prim->posY.i.hi -= (i % 3 + 1);
+                        prim->w = prim->h = 3;
+                    }
+                }
+            }
+            // The hitbox follows the puff that is due this frame.
+            if ((self->ext.subweapon.timer & 7) == i) {
+                self->posX.i.hi = prim->posX.i.hi;
+                self->posY.i.hi = prim->posY.i.hi;
+                self->hitboxWidth = self->hitboxHeight = (prim->drawMode & DRAW_HIDE) ? 0 : 4;
+                self->hitboxOffY = prim->delay ? 0 : -6;
+            }
+            if (self->hitFlags && ((self->ext.subweapon.timer + 1) & 7) == i) {
+                prim->drawMode = DRAW_HIDE;
+            }
+            if (self->ext.subweapon.timer - 1 == i) {
+                prim->drawMode = DRAW_HIDE;
+            }
+            i++;
+            prim->x0 = prim->posX.i.hi;
+            prim->y0 = prim->posY.i.hi;
+            prim = prim->next;
+        }
+        self->hitFlags = 0;
+        break;
+    }
+}
+
+/* Agunea (sub-weapon id 9, blueprint 51, child 44, func_060B1A58, PRG
+ * 0x060B1A58-0x060B1E78) and its lightning arc (blueprint 52, child 45,
+ * func_060B1E78). PS1 counterparts: RicEntitySubwpnAgunea and
+ * RicEntityAguneaHitEnemy (src/ric/2F8E8.c); the PRG follows the Richter
+ * code: no flash blueprint, factory 52 params 0, 5 hearts a bolt when
+ * hearts > 4, one free bolt when there are fewer. */
+
+static void SatMariaAguneaUpdate(Entity* self);
+
+static u8 SatMariaAguneaFade(Primitive* prim, u8 amount) {
+    u8* chan[12] = {&prim->r0, &prim->g0, &prim->b0, &prim->r1, &prim->g1, &prim->b1,
+                    &prim->r2, &prim->g2, &prim->b2, &prim->r3, &prim->g3, &prim->b3};
+    u8 isEnd = 0;
+    s32 i;
+
+    for (i = 0; i < 12; i++) { // PS1 PrimDecreaseBrightness
+        *chan[i] -= amount;
+        if (*chan[i] < 16) {
+            *chan[i] = 16;
+        } else {
+            isEnd |= 1;
+        }
+    }
+    return isEnd;
+}
+
+/* The arc (blueprint 52). It grows a chain of GT4 segments from Maria to the
+ * bolt, flashes white, then fades. The PS1 checks entityId 0x2C (child 44);
+ * PC attack entities all have SAT_MARIA_ATTACK_ID, so it checks the update
+ * function. */
+static void SatMariaAguneaHitEnemyUpdate(Entity* self) {
+    Entity* parent = self->ext.et_801291C4.parent;
+    Primitive* prim;
+    Primitive* next;
+    s16 arctan, angle, xOffset, yOffset, temp_s2;
+    s32 i, var_s3, var_s8;
+
+    self->posX.i.hi = PLAYER.posX.i.hi;
+    self->posY.i.hi = (PLAYER.posY.i.hi + PLAYER.hitboxOffY) - 8;
+
+    if (!parent || !parent->entityId || parent->pfnUpdate != SatMariaAguneaUpdate) {
+        if (self->step == 0) {
+            SatMariaDestroyEntity(self);
+            return;
+        }
+        if (self->step == 1 || self->step == 2 || self->step == 4) {
+            self->step = 3;
+        }
+    }
+
+    switch (self->step) {
+    case 0:
+        self->primIndex = g_api.AllocPrimitives(PRIM_GT4, 0x28);
+        if (self->primIndex == -1) {
+            SatMariaDestroyEntity(self);
+            return;
+        }
+        self->flags = FLAG_KEEP_ALIVE_OFFCAMERA | FLAG_HAS_PRIMS;
+        self->facingLeft = PLAYER.facingLeft;
+        self->ext.et_801291C4.unk84 = ((rand() & 0x3FF) - 0x200) & 0xFFF;
+        self->ext.et_801291C4.unk90 = (self->params >> 8) & 0xFF;
+        prim = &g_PrimBuf[self->primIndex];
+        self->ext.et_801291C4.prim1 = prim;
+        self->ext.et_801291C4.prim2 = prim;
+        for (i = 0; prim != NULL;) {
+            prim->tpage = 0x1A;
+            prim->clut = PAL_UNK_194;
+            prim->u0 = prim->u1 = i * 0x10 + 0x90;
+            prim->u2 = prim->u3 = prim->u0 + 0x10;
+            prim->v0 = prim->v2 = 0xD0;
+            prim->v1 = prim->v3 = 0xC0;
+            prim->x0 = self->posX.i.hi;
+            prim->y0 = self->posY.i.hi;
+            prim->x2 = self->posX.i.hi;
+            prim->y2 = self->posX.i.hi; // PS1 code: y2 from posX
+            prim->r0 = prim->g0 = prim->b0 = 0xF0;
+            LOW(prim->r1) = LOW(prim->r0);
+            LOW(prim->r2) = LOW(prim->r0);
+            LOW(prim->r3) = LOW(prim->r0);
+            prim->priority = self->zPriority;
+            prim->drawMode = DRAW_HIDE;
+            prim = prim->next;
+            i++;
+            if (i > 5) {
+                i = 0;
+            }
+        }
+        prim = self->ext.et_801291C4.prim1;
+        prim->x0 = self->posX.i.hi;
+        prim->y0 = self->posY.i.hi;
+        prim->x1 = prim->x0;
+        prim->y1 = prim->y1 - 0x10;
+        prim->x2 = self->posX.i.hi;
+        prim->y2 = self->posY.i.hi;
+        prim->x3 = prim->x2;
+        prim->y3 = prim->y2 - 0x10;
+        self->ext.et_801291C4.prim2 = prim;
+        while (prim != NULL) {
+            prim->clut = PAL_UNK_194;
+            prim->r0 = prim->g0 = prim->b0 = 0x80;
+            LOW(prim->r1) = LOW(prim->r0);
+            LOW(prim->r2) = LOW(prim->r0);
+            LOW(prim->r3) = LOW(prim->r0);
+            prim->priority = self->zPriority;
+            prim->drawMode = DRAW_HIDE;
+            prim = prim->next;
+        }
+        self->ext.et_801291C4.unk88 = 0;
+        self->step++;
+        break;
+
+    case 1:
+        for (i = 0; i < 2; i++) {
+            prim = self->ext.et_801291C4.prim2;
+            temp_s2 = self->ext.et_801291C4.unk84;
+            xOffset = parent->posX.i.hi - prim->x2;
+            yOffset = parent->posY.i.hi - prim->y2;
+            if (abs(xOffset) < 8 && abs(yOffset) < 8) {
+                self->step++;
+                break;
+            }
+            var_s3 = abs(xOffset) < 0x40 && abs(yOffset) < 0x40;
+            if (!self->ext.et_801291C4.unk88) {
+                self->ext.et_801291C4.unk88 = var_s3 ? 2 : 4;
+                arctan = ratan2(-yOffset, xOffset);
+                angle = arctan - temp_s2;
+                if (angle > 0x800) {
+                    angle = 0x1000 - angle;
+                }
+                if (angle < -0x800) {
+                    angle = 0x1000 + angle;
+                }
+                self->ext.et_801291C4.unk86 = var_s3 ? angle / 2 : angle / 4;
+            }
+            temp_s2 += self->ext.et_801291C4.unk86;
+            if (!var_s3) {
+                temp_s2 += 0x180 - ((rand() & 3) << 8);
+            }
+            temp_s2 &= 0xFFF;
+            next = prim->next;
+            if (next == NULL) {
+                self->step++;
+                return;
+            }
+            LOW(next->x0) = LOW(prim->x2);
+            LOW(next->x1) = LOW(prim->x3);
+            self->ext.et_801291C4.unk84 = temp_s2;
+            self->ext.et_801291C4.prim2 = next;
+            xOffset = (rcos(temp_s2) * 0xC) >> 0xC;
+            yOffset = -((rsin(temp_s2) * 0xC) >> 0xC);
+            next->x2 = next->x0 + xOffset;
+            next->y2 = next->y0 + yOffset;
+            angle = temp_s2 - 0x400;
+            var_s8 = 0x10 - (self->params * 4);
+            xOffset = (var_s8 * rcos(angle)) >> 0xC;
+            yOffset = -((var_s8 * rsin(angle)) >> 0xC);
+            next->x3 = next->x2 + xOffset;
+            next->y3 = next->y2 + yOffset;
+            next->drawMode = DRAW_COLORS | DRAW_UNK02;
+            self->ext.et_801291C4.unk88--;
+        }
+        break;
+
+    case 2:
+        if (!self->step_s) {
+            for (prim = self->ext.et_801291C4.prim1; prim != NULL; prim = prim->next) {
+                prim->clut = PAL_FILL_WHITE;
+            }
+            self->step_s++;
+            return;
+        }
+        for (prim = self->ext.et_801291C4.prim1; prim != NULL; prim = prim->next) {
+            prim->clut = PAL_UNK_194;
+            prim->r0 = prim->g0 = prim->b0 = 0x60;
+            LOW(prim->r1) = LOW(prim->r0);
+            LOW(prim->r2) = LOW(prim->r0);
+            LOW(prim->r3) = LOW(prim->r0);
+        }
+        self->step_s = 0;
+        self->step++;
+        break;
+
+    case 3:
+        var_s8 = 1;
+        for (prim = self->ext.et_801291C4.prim1; prim != NULL; prim = prim->next) {
+            var_s8 &= !SatMariaAguneaFade(prim, 4);
+        }
+        if (var_s8) {
+            for (prim = self->ext.et_801291C4.prim1; prim != NULL; prim = prim->next) {
+                prim->drawMode = DRAW_HIDE;
+            }
+            SatMariaDestroyEntity(self);
+        }
+        break;
+    }
+}
+
+/* The bolt (blueprint 51). It flies forward at FIX(6); on a hit it locks on
+ * the enemy (unkB8) while Up + attack are held and calls an arc every 12
+ * frames. ponytail: the PS1 transform early-out (g_Player.status) and the
+ * sub-weapon timer are not ported. */
+static void SatMariaAguneaUpdate(Entity* self) {
+    Primitive* prim;
+    s16 tempX, tempY;
+    Entity* arc;
+
+    switch (self->step) {
+    case 0:
+        self->primIndex = g_api.AllocPrimitives(PRIM_GT4, 1);
+        if (self->primIndex == -1) {
+            SatMariaDestroyEntity(self);
+            return;
+        }
+        self->flags = FLAG_POS_CAMERA_LOCKED | FLAG_KEEP_ALIVE_OFFCAMERA | FLAG_HAS_PRIMS;
+        self->facingLeft = PLAYER.facingLeft;
+        self->ext.agunea.subweaponId = 9;
+        SatMariaSetSubweaponParams(self, 9); // PRG func_060ABF40
+        self->hitboxWidth = self->hitboxHeight = 4;
+        self->hitboxOffX = 4;
+        self->hitboxOffY = 0;
+        self->posY.i.hi = self->ext.agunea.unk82 = PLAYER.posY.i.hi + PLAYER.hitboxOffY - 8;
+        self->posX.i.hi = self->ext.agunea.unk80 = PLAYER.posX.i.hi;
+        prim = &g_PrimBuf[self->primIndex];
+        prim->type = PRIM_LINE_G2;
+        prim->priority = PLAYER.zPriority + 2;
+        prim->drawMode = DRAW_UNK_200 | DRAW_UNK_100 | DRAW_TPAGE2 | DRAW_TPAGE | DRAW_TRANSP;
+        prim->r1 = 0x60;
+        prim->g1 = 0;
+        prim->b1 = 0x80;
+        self->velocityX = self->facingLeft ? -FIX(6) : FIX(6);
+        SatMariaPlaySfx(0x60C); // SFX_WEAPON_SWISH_C
+        self->step++;
+        break;
+
+    case 1:
+        self->posX.val += self->velocityX;
+        if (self->posX.i.hi < -0x40 || self->posX.i.hi > 0x140 ||
+            self->posY.i.hi < -0x20 || self->posY.i.hi > 0x120) {
+            self->step = 2;
+        }
+        if (self->hitFlags) {
+            self->ext.agunea.parent = self->unkB8;
+            self->step = 3;
+        }
+        break;
+
+    case 4:
+        self->posX.i.hi = self->ext.agunea.parent->posX.i.hi;
+        self->posY.i.hi = self->ext.agunea.parent->posY.i.hi;
+        if (++self->ext.agunea.unk7C < 16) {
+            break;
+        }
+        // Fallthrough
+    case 2:
+        prim = &g_PrimBuf[self->primIndex];
+        if (prim->r1 < 5) {
+            SatMariaDestroyEntity(self);
+            return;
+        }
+        break;
+
+    case 3:
+        // PRG: pad word +0x3B0 & 0x1400, Saturn PAD_UP | PAD_SQUARE (sattypes.h).
+        if ((SatMariaPadPressed() & 0x1400) != 0x1400) {
+            self->step = 4;
+        }
+        if (!self->ext.agunea.parent->entityId) {
+            self->step = 2;
+            return;
+        }
+        if (self->ext.agunea.unk7C && (self->ext.agunea.parent->hitPoints > 0x7000 ||
+                                       !self->ext.agunea.parent->hitPoints ||
+                                       !self->ext.agunea.parent->hitboxState)) {
+            self->step = 2;
+            return;
+        }
+        tempX = self->posX.i.hi = self->ext.agunea.parent->posX.i.hi;
+        tempY = self->posY.i.hi = self->ext.agunea.parent->posY.i.hi;
+        if ((self->ext.agunea.unk7C % 12) == 0) {
+            self->posX.i.hi += (rand() & 0xF) - 8;
+            self->posY.i.hi += (rand() & 0xF) - 8;
+            arc = NULL;
+            if (g_Status.hearts >= 5) {
+                g_Status.hearts -= 5;
+                arc = SatMariaCreateEntFactory(self, 52, 0);
+                SatMariaPlaySfx(0x665); // SFX_THUNDER_B
+            } else if (self->ext.agunea.unk84 == 0) {
+                arc = SatMariaCreateEntFactory(self, 52, 0);
+                SatMariaPlaySfx(0x665);
+                self->ext.agunea.unk84++;
+            } else {
+                self->step = 4;
+            }
+            if (arc) { // the PC factory does not pass the source
+                arc->ext.et_801291C4.parent = self;
+            }
+        }
+        self->posX.i.hi = tempX;
+        self->posY.i.hi = tempY;
+        self->ext.agunea.unk7C++;
+        break;
+    }
+
+    prim = &g_PrimBuf[self->primIndex];
+    if (prim->r1 >= 4) prim->r1 -= 4;
+    if (prim->g1 >= 4) prim->g1 -= 4;
+    if (prim->b1 >= 4) prim->b1 -= 4;
+    if (prim->b1 < 5) {
+        prim->drawMode |= DRAW_HIDE;
+    }
+    prim->x0 = self->ext.agunea.unk80;
+    prim->y0 = self->ext.agunea.unk82;
+    prim->x1 = self->posX.i.hi;
+    prim->y1 = self->posY.i.hi;
+}
+
 /* The ported blueprints: their entity functions (the factory table
  * 0x060C1F24, 6 bytes a blueprint; byte 0 indexes the function table
  * 0x060C1DB0). */
@@ -1981,6 +3401,22 @@ static PfnEntityUpdate SatMariaBlueprintUpdate(u32 blueprint) {
         return SatMariaChargedShot2Update; // child 83
     case 95:
         return SatMariaChargedShot3Update; // child 84
+    case 19:
+        return SatMariaAxeUpdate; // child 36
+    case 2:
+        return SatMariaCrossUpdate; // child 3
+    case 61:
+        return SatMariaBibleUpdate; // child 53
+    case 63:
+        return SatMariaStopwatchUpdate; // child 55
+    case 50:
+        return SatMariaReboundStoneUpdate; // child 42
+    case 49:
+        return SatMariaVibhutiUpdate; // child 43
+    case 51:
+        return SatMariaAguneaUpdate; // child 44
+    case 52:
+        return SatMariaAguneaHitEnemyUpdate; // child 45
     case 102:
         return SatMariaInvincibilityUpdate; // child 91
     }
@@ -2100,7 +3536,7 @@ Entity* SatMariaCreateEntFactory(Entity* source, u32 factoryParams, s32 arg2) {
         e->ext.factory.paramsBase = (factoryParams & 0xFF0000) >> 8;
     } else {
         e->pfnUpdate = SatMariaBlueprintUpdate(bp);
-        e->params = (factoryParams >> 16) & 3;
+        e->params = (factoryParams >> 16) & 0xFF; // PRG: & 0xFF0000
     }
     e->posX.val = SatMariaPlayer()->posX;
     e->posY.val = SatMariaPlayer()->posY;
@@ -2124,13 +3560,34 @@ static short* s_SatMariaFrameSlots[0x200];
  * ponytail: 32 bytes a frame; upload only after a load if it ever costs. */
 static u16 s_SatMariaFireballClut[16];
 static u16 s_SatMariaFlaskClut[16];
+static u16 s_SatMariaCrossClut[16];
+static u16 s_SatMariaOwlClut[16];
+static u16 s_SatMariaTurtleClut[16];
+static u16 s_SatMariaDragonClut[16];
+static u16 s_SatMariaKnuckleClut[16];
+static u16 s_SatMariaShotClut[3][16];
 static void SatMariaLoadClut(void) {
     RECT rect = {0x40, 0xF1, 16, 1};
     RECT fireball = {0xE0, 0xF1, 16, 1}; // g_ClutIds[0x11E]
     RECT flask = {0xF0, 0xF1, 16, 1};    // g_ClutIds[0x11F]
+    RECT cross = {0xD0, 0xF1, 16, 1};    // g_ClutIds[0x11D]
+    RECT owl = {0x50, 0xF1, 16, 1};      // g_ClutIds[0x115]
+    RECT turtle = {0x60, 0xF1, 16, 1};   // g_ClutIds[0x116]
+    RECT dragon = {0x70, 0xF1, 16, 1};   // g_ClutIds[0x117]
+    RECT knuckle = {0x80, 0xF1, 16, 1};  // g_ClutIds[0x118]
+    RECT shot = {0x90, 0xF1, 16, 1};     // g_ClutIds[0x119-0x11B]
+    int i;
     LoadImage(&rect, (u_long*)s_SatMariaClut);
     LoadImage(&fireball, (u_long*)s_SatMariaFireballClut);
     LoadImage(&flask, (u_long*)s_SatMariaFlaskClut);
+    LoadImage(&cross, (u_long*)s_SatMariaCrossClut);
+    LoadImage(&owl, (u_long*)s_SatMariaOwlClut);
+    LoadImage(&turtle, (u_long*)s_SatMariaTurtleClut);
+    LoadImage(&dragon, (u_long*)s_SatMariaDragonClut);
+    LoadImage(&knuckle, (u_long*)s_SatMariaKnuckleClut);
+    for (i = 0; i < 3; i++, shot.x += 16) {
+        LoadImage(&shot, (u_long*)s_SatMariaShotClut[i]);
+    }
 }
 
 /* Saturn colour to PSX: same 5-5-5 layout; 0 stays transparent. */
@@ -2158,9 +3615,9 @@ void SatMariaSetChargeGlow(const u8* beColours) {
 /* Fireball graphics (func_060B9404 step 2: resource 0x060C6DBC).
  * MAR_W.CHR holds raw 4bpp images, high nibble first, in load order; the
  * fireball starts at 0xD360: images 0-3 the straight shot, 4-7 the diagonal
- * one, in the blue-white CLUT 0x060C6548 (the only CLUT of that resource). (tools/saturn/assets weapon.rs puts it at 0xC9E0: resource 8,
- * 2432 bytes, lies before resource 7 in the file, so 7 and 8 come out
- * wrong.) Images 0x060C656C: u8 w/2, u8 h/2, u16 offset in 8-byte units.
+ * one, in the blue-white CLUT 0x060C6548 (the only CLUT of that resource). (tools/saturn/assets weapon.rs puts it at 0xC9E0: it misses that
+ * the knuckle resource 0x060C6DC8, 2432 bytes, is loaded at 0x3AA0, before
+ * the cross; SatMariaInstallCross lists the load order.) Images 0x060C656C: u8 w/2, u8 h/2, u16 offset in 8-byte units.
  * Frames 0x060C6524: one part each, pivot at +6/+8, image at +10.
  * Palette 0x060C6548 (count, then 16 colours). */
 #define SAT_MARIA_FIREBALL_CHR_OFFSET 0xD360
@@ -2221,7 +3678,7 @@ static void SatMariaInstallFireball(void) {
 
 /* The flask (func_060B8B24 step 0: resource 0x060C6D74 = images 0x060C5CF8,
  * palette 0x060C5AF4). Frame 0x060C5A18[29] is image 19 (8x6, MAR_W.CHR
- * 0x1140) with its pivot at 0,0. Image slot: after the 8 fireball images;
+ * 0x1140) with its pivot at 0,0, in palette bank 6 (flags 0x600). Image slot: after the 8 fireball images;
  * frame slot: after the 9 fireball frames. */
 static void SatMariaInstallFlask(void) {
     static u8 g[4 + 8 * 6 / 2];
@@ -2249,18 +3706,319 @@ static void SatMariaInstallFlask(void) {
     frame[1] = -t[0];
     frame[2] = -t[1];
     s_SatMariaFrameSlots[SAT_MARIA_FRAME_COUNT + SAT_MARIA_FIREBALL_FRAMES] = frame;
-    for (k = 0; k < 16; k++) {
-        s_SatMariaFlaskClut[k] = k ? SatMariaColour(SAT_PRG(0x060C5AF4 + 2 + k * 2)) : 0;
+    for (k = 0; k < 16; k++) { // bank 6: frame flags 0x600
+        s_SatMariaFlaskClut[k] =
+            k ? SatMariaColour(SAT_PRG(0x060C5AF4 + 2 + (6 * 16 + k) * 2)) : 0;
     }
     draw->enableColorBlend = 0;
     draw->flipX = 0;
     s_SatMariaFlaskFrame = SAT_MARIA_FRAME_COUNT + SAT_MARIA_FIREBALL_FRAMES;
 }
 
+/* The cross (func_060B7A48 step 0: resource 0x060C6D98 = images 0x060C5FB8,
+ * palette 0x060C5F74 bank 0; MAR_W.CHR 0x4420). MAR_W.CHR holds the
+ * resources in this load order: 0x060C6D74 at 0, 6D80 0x1780, 6D8C 0x1A80,
+ * 6DC8 (knuckle) 0x3AA0, 6D98 (cross) 0x4420, 6DA4 0x4B20, 6DB0 0x6360,
+ * 6DBC (fireball) 0xD360, 6DD4 0xD780, 6DE0 0xDA60, 6DEC 0xEE60, 6DF8
+ * 0xFE40; each starts where the last image table end mark of the one
+ * before points, and the last ends at the file size 0x111C0.
+ * Frames 0x060C5F40[1-8]: u16 flags at +4 (0x30 = flipped both ways),
+ * pivot at +6/+8, image (0-4, 24x20) at +10. A flipped frame gets its own
+ * reversed copy of the image. Image slots after the flask, frame slots
+ * after the flask frame. */
+#define SAT_MARIA_CROSS_CHR 0x4420
+#define SAT_MARIA_CROSS_FRAMES 8
+static void SatMariaInstallCross(void) {
+    static u8 gfx[SAT_MARIA_CROSS_FRAMES][4 + 24 * 20 / 2];
+    static short frames[SAT_MARIA_CROSS_FRAMES][4];
+    s32 img0 = 256 + SAT_MARIA_IMAGE_COUNT + SAT_MARIA_FIREBALL_IMAGES + 1;
+    s32 frame0 = SAT_MARIA_FRAME_COUNT + SAT_MARIA_FIREBALL_FRAMES + 1;
+    s32 i, k, n, img, flags;
+    const u8* f;
+    const u8* t;
+    u8* g;
+
+    s_SatMariaCrossFrame0 = 0;
+    for (i = 0; i < SAT_MARIA_CROSS_FRAMES; i++) {
+        g = gfx[i];
+        f = SaturnMariaPrgSlotPtr(SAT_PRG(0x060C5F40) + (i + 1) * 4);
+        img = f ? SaturnMariaReadU16(f + 10) : 99;
+        flags = f ? SaturnMariaReadU16(f + 4) & 0x30 : 0;
+        t = SAT_PRG(0x060C5FB8 + img * 4);
+        n = 2 * t[0] * t[1];
+        if (img > 4 || (flags && flags != 0x30) || n != (s32)sizeof(gfx[0]) - 4 ||
+            FileReadToBuf(SOTN_DATA_DIR "/SATURN/MAR_W.CHR", g + 4,
+                          SAT_MARIA_CROSS_CHR + SaturnMariaReadU16(t + 2) * 8,
+                          n) < n) {
+            fprintf(stderr, "[satmaria] MAR_W.CHR cross missing: not drawn\n");
+            return;
+        }
+        g[0] = t[0] * 2;
+        g[1] = t[1] * 2;
+        g[2] = g[3] = 0;
+        for (k = 4; k < n + 4; k++) { // Saturn: high nibble first
+            g[k] = (u8)((g[k] >> 4) | (g[k] << 4));
+        }
+        if (flags) { // both ways: the pixels in reverse order
+            for (k = 0; k < n / 2; k++) {
+                u8 b = g[4 + k];
+                g[4 + k] = (u8)((g[3 + n - k] >> 4) | (g[3 + n - k] << 4));
+                g[3 + n - k] = (u8)((b >> 4) | (b << 4));
+            }
+        }
+        g_PlOvlSpritesheet[img0 + i] = g;
+        frames[i][0] = (short)((img0 + i) | 0x8000);
+        frames[i][1] = SaturnMariaReadS16(f + 6) - t[0];
+        frames[i][2] = SaturnMariaReadS16(f + 8) - t[1];
+        s_SatMariaFrameSlots[frame0 + i] = frames[i];
+    }
+    for (k = 0; k < 16; k++) {
+        s_SatMariaCrossClut[k] = k ? SatMariaColour(SAT_PRG(0x060C5F74 + 2 + k * 2)) : 0;
+    }
+    s_SatMariaCrossFrame0 = frame0 - 1; // anim pose 1 is frame 1
+}
+
+/* The PS1 book of the Bible (DRA EntitySubwpnBible: tpage 0x1E, u 0x98,
+ * v 0xD8) and the stopwatch (v 0xC0), both 16x24, CLUT 0x17F. F_GAME.BIN
+ * puts them in tile block 27 (VRAM x 0x3A0, y 384; LoadStageTileset), row
+ * v - 0x80, halfword 6. Sprite n gets the image and frame slots after the
+ * cross. Returns the frame, or NULL when F_GAME.BIN is missing. */
+static short* SatMariaInstallFGame(s32 n, s32 row, s32* slotOut) {
+    static u8 rows[24 * 64];
+    static u8 g[2][4 + 16 * 24 / 2];
+    static short frame[2][4];
+    s32 img = 256 + SAT_MARIA_IMAGE_COUNT + SAT_MARIA_FIREBALL_IMAGES + 1 +
+              SAT_MARIA_CROSS_FRAMES + n;
+    s32 slot = SAT_MARIA_FRAME_COUNT + SAT_MARIA_FIREBALL_FRAMES + 1 +
+               SAT_MARIA_CROSS_FRAMES + n;
+    s32 y;
+
+    *slotOut = 0;
+    if (FileReadToBuf(SOTN_DATA_DIR "/BIN/F_GAME.BIN", rows,
+                      27 * 0x2000 + row * 64, sizeof(rows)) < (s32)sizeof(rows)) {
+        fprintf(stderr, "[satmaria] F_GAME.BIN sub-weapon art missing: not drawn\n");
+        return NULL;
+    }
+    g[n][0] = 16;
+    g[n][1] = 24;
+    g[n][2] = g[n][3] = 0;
+    for (y = 0; y < 24; y++) { // PS1 4bpp: the PC sheet layout already
+        memcpy(g[n] + 4 + y * 8, rows + y * 64 + 6 * 2, 8);
+    }
+    g_PlOvlSpritesheet[img] = g[n];
+    frame[n][0] = (short)(img | 0x8000);
+    frame[n][1] = -8;
+    frame[n][2] = -12;
+    s_SatMariaFrameSlots[slot] = frame[n];
+    *slotOut = slot;
+    return frame[n];
+}
+
+/* One image of a MAR_W.CHR spell resource (resource table 0x060C6E18):
+ * t is its entry (u8 w/2, u8 h/2, u16 offset in 8-byte units from chr).
+ * flags 0x10 flips X, 0x20 flips Y. The image goes to sheet slot *img and
+ * a frame centred on cx, cy to frame slot *slot; both move on. Returns 0
+ * when MAR_W.CHR is missing. */
+static u8 s_SatMariaChrPool[0x10000];
+static s32 s_SatMariaChrUsed;
+static short s_SatMariaChrFrames[64][4];
+static s32 s_SatMariaChrFramesUsed;
+static s32 SatMariaChrSprite(u32 chr, const u8* t, s32 flags, s32 cx, s32 cy,
+                             s32* img, s32* slot) {
+    s32 w = t[0] * 2, h = t[1] * 2, len = t[0] * h;
+    s32 k, x, y;
+    u8* g = s_SatMariaChrPool + s_SatMariaChrUsed;
+    short* frame;
+    u8 b;
+
+    if (s_SatMariaChrUsed + 4 + len > (s32)sizeof(s_SatMariaChrPool) ||
+        s_SatMariaChrFramesUsed >= LEN(s_SatMariaChrFrames) ||
+        FileReadToBuf(SOTN_DATA_DIR "/SATURN/MAR_W.CHR", g + 4,
+                      chr + SaturnMariaReadU16(t + 2) * 8, len) < len) {
+        fprintf(stderr, "[satmaria] MAR_W.CHR 0x%X missing: not drawn\n", chr);
+        return 0;
+    }
+    s_SatMariaChrUsed += 4 + len;
+    g[0] = w;
+    g[1] = h;
+    g[2] = g[3] = 0;
+    g += 4;
+    for (k = 0; k < len; k++) { // Saturn: high nibble first
+        g[k] = (u8)((g[k] >> 4) | (g[k] << 4));
+    }
+    for (y = 0; y < h && (flags & 0x10); y++) {
+        for (x = 0; x < w / 4; x++) {
+            b = g[y * w / 2 + x];
+            g[y * w / 2 + x] = (u8)((g[y * w / 2 + w / 2 - 1 - x] >> 4) |
+                                    (g[y * w / 2 + w / 2 - 1 - x] << 4));
+            g[y * w / 2 + w / 2 - 1 - x] = (u8)((b >> 4) | (b << 4));
+        }
+    }
+    for (y = 0; y < h / 2 && (flags & 0x20); y++) {
+        for (x = 0; x < w / 2; x++) {
+            b = g[y * w / 2 + x];
+            g[y * w / 2 + x] = g[(h - 1 - y) * w / 2 + x];
+            g[(h - 1 - y) * w / 2 + x] = b;
+        }
+    }
+    g_PlOvlSpritesheet[*img] = g - 4;
+    frame = s_SatMariaChrFrames[s_SatMariaChrFramesUsed++];
+    frame[0] = (short)(*img | 0x8000);
+    frame[1] = cx - t[0];
+    frame[2] = cy - t[1];
+    s_SatMariaFrameSlots[*slot] = frame;
+    ++*img;
+    ++*slot;
+    return 1;
+}
+
+/* Palette bank n (16 colours after the u16 count) of a resource. */
+static void SatMariaChrClut(u32 pal, s32 bank, u16* clut) {
+    s32 k;
+
+    for (k = 0; k < 16; k++) {
+        clut[k] = k ? SatMariaColour(SAT_PRG(pal + 2 + (bank * 16 + k) * 2)) : 0;
+    }
+}
+
+/* Frames 1..n-1 of a PRG frame table, one part each: flags +4, centre
+ * +6/+8, image +10 of the table images. Returns the frame of Saturn frame
+ * 0, or 0 when MAR_W.CHR is missing. */
+static s32 SatMariaInstallChr(u32 chr, u32 images, u32 frames, s32 n, u32 pal,
+                              u16* clut, s32* img, s32* slot) {
+    s32 frame0 = *slot - 1;
+    s32 i;
+    const u8* f;
+
+    for (i = 1; i < n; i++) {
+        f = SaturnMariaPrgSlotPtr(SAT_PRG(frames) + i * 4);
+        if (!f || f[0] != 1 ||
+            !SatMariaChrSprite(chr, SAT_PRG(images) + SaturnMariaReadU16(f + 10) * 4,
+                               SaturnMariaReadU16(f + 4),
+                               SaturnMariaReadS16(f + 6),
+                               SaturnMariaReadS16(f + 8), img, slot)) {
+            return 0;
+        }
+    }
+    SatMariaChrClut(pal, 0, clut);
+    return frame0;
+}
+
+/* The Guardian Knuckle fist (resource 0x060C6DC8: images 0x060C67D8,
+ * palette 0x060C67B4; MAR_W.CHR 0x3AA0, 0x980 bytes). Frames 1-15 of
+ * 0x060C6770 have 3-4 parts (flags +0, centre +2/+4, image +6, 8 bytes
+ * each, from +4); the PC frame has one image, so the parts are drawn into
+ * one image of the frame's bounding box, later parts on top.
+ * ponytail: part order on top not checked against the Saturn VDP1 order. */
+#define SAT_MARIA_KNUCKLE_CHR 0x3AA0
+#define SAT_MARIA_KNUCKLE_CHR_SIZE 0x980
+static s32 SatMariaInstallKnuckle(s32* img, s32* slot) {
+    static u8 chr[SAT_MARIA_KNUCKLE_CHR_SIZE];
+    s32 frame0 = *slot - 1;
+    s32 i, j, x, y, x0, y0, x1, y1, w, h, pw, ph, ox, oy, fl, v, d;
+    const u8* f;
+    const u8* p;
+    const u8* t;
+    const u8* src;
+    u8* g;
+    short* frame;
+
+    if (FileReadToBuf(SOTN_DATA_DIR "/SATURN/MAR_W.CHR", chr,
+                      SAT_MARIA_KNUCKLE_CHR, sizeof(chr)) < (s32)sizeof(chr)) {
+        fprintf(stderr, "[satmaria] MAR_W.CHR knuckle missing: not drawn\n");
+        return 0;
+    }
+    for (i = 1; i < 16; i++) {
+        f = SaturnMariaPrgSlotPtr(SAT_PRG(0x060C6770) + i * 4);
+        if (!f) {
+            return 0;
+        }
+        x0 = y0 = 0x7FFF;
+        x1 = y1 = -0x7FFF;
+        for (j = 0; j < f[0]; j++) {
+            p = f + 4 + j * 8;
+            t = SAT_PRG(0x060C67D8) + SaturnMariaReadU16(p + 6) * 4;
+            ox = SaturnMariaReadS16(p + 2);
+            oy = SaturnMariaReadS16(p + 4);
+            x0 = ox - t[0] < x0 ? ox - t[0] : x0;
+            y0 = oy - t[1] < y0 ? oy - t[1] : y0;
+            x1 = ox + t[0] > x1 ? ox + t[0] : x1;
+            y1 = oy + t[1] > y1 ? oy + t[1] : y1;
+        }
+        w = (x1 - x0 + 7) & ~7;
+        h = y1 - y0;
+        if (s_SatMariaChrUsed + 4 + w * h / 2 > (s32)sizeof(s_SatMariaChrPool) ||
+            s_SatMariaChrFramesUsed >= LEN(s_SatMariaChrFrames)) {
+            return 0;
+        }
+        g = s_SatMariaChrPool + s_SatMariaChrUsed;
+        s_SatMariaChrUsed += 4 + w * h / 2;
+        memset(g, 0, 4 + w * h / 2);
+        g[0] = w;
+        g[1] = h;
+        for (j = 0; j < f[0]; j++) {
+            p = f + 4 + j * 8;
+            t = SAT_PRG(0x060C67D8) + SaturnMariaReadU16(p + 6) * 4;
+            fl = SaturnMariaReadU16(p);
+            pw = t[0] * 2;
+            ph = t[1] * 2;
+            ox = SaturnMariaReadS16(p + 2) - t[0] - x0;
+            oy = SaturnMariaReadS16(p + 4) - t[1] - y0;
+            src = chr + SaturnMariaReadU16(t + 2) * 8;
+            for (y = 0; y < ph; y++) {
+                for (x = 0; x < pw; x++) {
+                    v = src[(y * pw + x) / 2]; // Saturn: high nibble first
+                    v = x & 1 ? v & 15 : v >> 4;
+                    if (!v) {
+                        continue;
+                    }
+                    d = ((oy + (fl & 0x20 ? ph - 1 - y : y)) * w + ox +
+                         (fl & 0x10 ? pw - 1 - x : x));
+                    g[4 + d / 2] = d & 1 ? (g[4 + d / 2] & 15) | (v << 4)
+                                         : (g[4 + d / 2] & 0xF0) | v;
+                }
+            }
+        }
+        g_PlOvlSpritesheet[*img] = g;
+        frame = s_SatMariaChrFrames[s_SatMariaChrFramesUsed++];
+        frame[0] = (short)(*img | 0x8000);
+        frame[1] = x0;
+        frame[2] = y0;
+        s_SatMariaFrameSlots[*slot] = frame;
+        ++*img;
+        ++*slot;
+    }
+    SatMariaChrClut(0x060C67B4, 0, s_SatMariaKnuckleClut);
+    return frame0;
+}
+
+/* Charged shot art (resource 0x060C6D74, MAR_W.CHR 0): frames 1-12 of
+ * 0x060C5A18 and frame 16, at PC frame s_SatMariaShotFrame0 + n. Banks 0,
+ * 1 and 3 of palette 0x060C5AF4 go to CLUTs 0x119-0x11B. */
+static s32 SatMariaInstallShots(s32* img, s32* slot) {
+    s32 frame0 = SatMariaInstallChr(0, 0x060C5CF8, 0x060C5A18, 13, 0x060C5AF4,
+                                    s_SatMariaShotClut[0], img, slot);
+    const u8* f = SaturnMariaPrgSlotPtr(SAT_PRG(0x060C5A18) + 16 * 4);
+
+    if (!frame0 || !f) {
+        return 0;
+    }
+    *slot = frame0 + 16; // Saturn frames 13-15 are not used by 93/94
+    if (!SatMariaChrSprite(0, SAT_PRG(0x060C5CF8) + SaturnMariaReadU16(f + 10) * 4,
+                           SaturnMariaReadU16(f + 4), SaturnMariaReadS16(f + 6),
+                           SaturnMariaReadS16(f + 8), img, slot)) {
+        return 0;
+    }
+    SatMariaChrClut(0x060C5AF4, 1, s_SatMariaShotClut[1]);
+    SatMariaChrClut(0x060C5AF4, 3, s_SatMariaShotClut[2]);
+    return frame0;
+}
+
 static void SatMariaInstallGfx(void) {
     PlayerDraw* draw;
     Entity* e;
     int i;
+    s32 img, slot;
 
     for (i = 0; i < SAT_MARIA_IMAGE_COUNT; i++) {
         g_PlOvlSpritesheet[256 + i] = (u8*)g_SatMariaSpriteSheet[i];
@@ -2272,6 +4030,40 @@ static void SatMariaInstallGfx(void) {
     }
     SatMariaInstallFireball();
     SatMariaInstallFlask();
+    SatMariaInstallCross();
+    SatMariaInstallFGame(0, 0xD8 - 0x80, &s_SatMariaBibleFrame);
+    s_SatMariaWatchFrame =
+        SatMariaInstallFGame(1, 0xC0 - 0x80, &s_SatMariaWatchSlot);
+    s_SatMariaChrUsed = s_SatMariaChrFramesUsed = 0;
+    img = 256 + SAT_MARIA_IMAGE_COUNT + SAT_MARIA_FIREBALL_IMAGES + 1 +
+          SAT_MARIA_CROSS_FRAMES + 2;
+    slot = SAT_MARIA_FRAME_COUNT + SAT_MARIA_FIREBALL_FRAMES + 1 +
+           SAT_MARIA_CROSS_FRAMES + 2;
+    s_SatMariaOwlFrame0 = SatMariaInstallChr(0xEE60, 0x060C6BB8, 0x060C6B5C, 13,
+                                             0x060C6B94, s_SatMariaOwlClut,
+                                             &img, &slot);
+    s_SatMariaTurtleFrame0 = SatMariaInstallChr(0xD780, 0x060C695C, 0x060C68E8,
+                                                19, 0x060C6938,
+                                                s_SatMariaTurtleClut, &img,
+                                                &slot);
+    s_SatMariaDragonFrame0 = slot;
+    if (!SatMariaChrSprite(0xFE40, SAT_PRG(0x060C6D50 + 3 * 4), 0, 0, 0, &img,
+                           &slot) ||
+        !SatMariaChrSprite(0xFE40, SAT_PRG(0x060C6D50 + 4 * 4), 0, 0, 0, &img,
+                           &slot)) {
+        s_SatMariaDragonFrame0 = 0;
+    }
+    SatMariaChrClut(0x060C6D0C, 1, s_SatMariaDragonClut);
+    s_SatMariaKnuckleFrame0 = SatMariaInstallKnuckle(&img, &slot);
+    s_SatMariaShotFrame0 = SatMariaInstallShots(&img, &slot);
+    g_PlayerDraw[SAT_MARIA_OWL_DRAW].enableColorBlend = 0;
+    g_PlayerDraw[SAT_MARIA_OWL_DRAW].flipX = 0;
+    // Slot 13 shares VRAM 0x221,0x101 with ghost slot 1 (InitRenderer);
+    // 0x231,0x181 (60x127 px, same tpage) is free.
+    g_PlayerDraw[SAT_MARIA_OWL_DRAW].rect0.x = 0x231;
+    g_PlayerDraw[SAT_MARIA_OWL_DRAW].rect0.y = 0x181;
+    g_PlayerDraw[SAT_MARIA_TURTLE_DRAW].enableColorBlend = 0;
+    g_PlayerDraw[SAT_MARIA_TURTLE_DRAW].flipX = 0;
     g_api.o.spriteBanks[0x10] = (SpriteParts**)s_SatMariaFrameSlots;
     for (i = 0; i < 16; i++) {
         s_SatMariaClut[i] = g_SatMariaPalette[i];
