@@ -26,7 +26,8 @@
 // bestiary picture) -> MAP -> CHOOSE (a cell with more than one
 // room). The map draws the game's own castle map (F_MAP.BIN, every cell
 // explored, BuildMaps); g_CastleRooms only names the rooms. Input on
-// the map: D-pad moves the cell cursor, L1/L2 zoom out, R1/R2 zoom in,
+// the map: D-pad moves the cursor to the next room that way (Jump), L1/L2
+// zoom out, R1/R2 zoom in,
 // Square switches normal / inverted castle, Cross teleports, Circle or
 // Triangle goes back. Pointer (PC mouse, Switch touch): tap teleports, drag
 // pans, two fingers pinch zoom, the mouse wheel zooms, a tap on the title
@@ -1819,26 +1820,68 @@ static void Capture(void) {
     }
 }
 
+// A D-pad press on the map: the cursor goes to the nearest other room in
+// that direction. From the edge of the room under the cursor (along the
+// press), every inked cell of another room ahead counts; the cost is its
+// distance ahead plus twice its distance across, so a room on the cursor's
+// row or column wins. None ahead: the cursor stays (no wrap).
+static void Jump(int dx, int dy) {
+    const struct CastleRoom* a;
+    int c = castle != 0, ex = cur_x, ey = cur_y, x, y, p, q, best = -1, bq = 0;
+    int nx = cur_x, ny = cur_y;
+    if (dx) {
+        dy = 0;
+    }
+    FindOwners(cur_x, cur_y);
+    a = n_owners ? owners[0] : NULL;
+    while (a && ex + dx >= 0 && ex + dx < 64 && ey + dy >= 0 && ey + dy < 64 &&
+           Owns(a, ex + dx, ey + dy)) {
+        ex += dx;
+        ey += dy;
+    }
+    for (y = 0; y < 64; y++) {
+        for (x = 0; x < 64; x++) {
+            if (cell_own[c][y][x] < 0 || (a && Owns(a, x, y))) {
+                continue;
+            }
+            p = dx ? (x - ex) * dx : (y - ey) * dy;
+            q = abs(dx ? y - ey : x - ex);
+            if (p > 0 && (best < 0 || p + 2 * q < best ||
+                          (p + 2 * q == best && q < bq))) {
+                best = p + 2 * q;
+                bq = q;
+                nx = x;
+                ny = y;
+            }
+        }
+    }
+    cur_x = nx;
+    cur_y = ny;
+    KeepCursorVisible();
+    FindOwners(cur_x, cur_y);
+    fprintf(stderr, "[menu] map cursor %d,%d %s room %d\n", cur_x, cur_y,
+            n_owners ? Castle_StageName(owners[0]->stage) : "-",
+            n_owners ? owners[0]->room : -1);
+}
+
 static void MapPad(u16 pressed, u16 tap) {
     int dx = 0, dy = 0;
     u16 dirs = pressed & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT);
 
-    // a held direction repeats after 12 frames, every 2 frames
+    // a held direction repeats after 12 frames, every 8 frames: a room a
+    // step
     if (dirs && dirs == hold_dir) {
         hold++;
     } else {
         hold = 0;
         hold_dir = dirs;
     }
-    if ((tap & dirs) || (hold > 12 && !(hold & 1))) {
+    if ((tap & dirs) || (hold > 12 && !(hold & 7))) {
         dx = (dirs & PAD_RIGHT ? 1 : 0) - (dirs & PAD_LEFT ? 1 : 0);
         dy = (dirs & PAD_DOWN ? 1 : 0) - (dirs & PAD_UP ? 1 : 0);
     }
     if (dx || dy) {
-        cur_x = (cur_x + dx) & 63;
-        cur_y = (cur_y + dy) & 63;
-        KeepCursorVisible();
-        fprintf(stderr, "[menu] map cursor %d,%d\n", cur_x, cur_y);
+        Jump(dx, dy);
     }
     if (tap & (PAD_L1 | PAD_L2)) {
         // whole pixels a cell, one more or one less
