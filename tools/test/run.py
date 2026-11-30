@@ -292,8 +292,16 @@ def t_no_stock_in_git(_o):
     return "tracked files clean; " + r.stdout.strip().splitlines()[-1]
 
 
+def t_pcdata_runs(_o):
+    if not (Path(REPO) / "disks" / "us").is_dir():
+        raise Skip("US disc files are not extracted")
+    r = sh([sys.executable, os.path.join(REPO, "tools", "pcdata", "check_runs.py")])
+    assert r.returncode == 0, r.stdout + r.stderr
+    return r.stdout.strip().splitlines()[-1]
+
+
 OFFLINE = [t_lang_selftest, t_wide_maths, t_prim_alloc, t_script_tables, t_hd_names, t_hd_parity,
-           t_stock_guard_selftest, t_no_stock_in_git]
+           t_stock_guard_selftest, t_no_stock_in_git, t_pcdata_runs]
 
 
 def main(argv):
