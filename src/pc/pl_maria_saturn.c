@@ -2863,6 +2863,134 @@ static void SatMariaReboundStoneUpdate(Entity* self) {
     }
 }
 
+/* Vibhuti (sub-weapon id 8, blueprint 49, child 43, func_060B1474, PRG 0x060B1474-0x060B18C8).
+ * PS1 counterpart: EntitySubwpnThrownVibhuti (src/dra/84B88.c).
+ * The entity is a ring of ash puffs (FakePrim list). Each puff flies out from the player,
+ * falls with gravity, and lands on the floor. The entity itself is a hitbox that follows
+ * one puff per frame (timer & 7). Lifetime timer 0x80 (PRG literal 0x0080 checked).
+ * Puffs are white tile prims. The PRG allocates 24 entries (AllocPrimitives(3, 24)
+ * at 0x060B14A4), the PS1 code 13. */
+
+static void SatMariaVibhutiUpdate(Entity* self) {
+    Collider col;
+    FakePrim* prim;
+    s16 randomAngle;
+    s16 x, y, temp;
+    s32 i;
+
+    switch (self->step) {
+    case 0:
+        self->primIndex = g_api.AllocPrimitives(PRIM_TILE_ALT, 24);
+        if (self->primIndex == -1) {
+            SatMariaDestroyEntity(self);
+            return;
+        }
+        self->flags = FLAG_POS_CAMERA_LOCKED | FLAG_HAS_PRIMS;
+        self->ext.subweapon.subweaponId = 8; // PRG: +0xAC = 8
+        SatMariaSetSubweaponParams(self, 8);  // PRG func_060ABF40
+        self->hitboxWidth = self->hitboxHeight = 4;
+        self->ext.subweapon.timer = 0x80;
+        prim = (FakePrim*)&g_PrimBuf[self->primIndex];
+        x = self->posX.i.hi;
+        y = self->posY.i.hi - 8;
+        i = 0;
+        while (true) {
+            prim->drawMode = DRAW_UNK02;
+            prim->priority = PLAYER.zPriority + 2;
+            if (prim->next == NULL) {
+                prim->drawMode &= ~DRAW_HIDE;
+                prim->y0 = prim->x0 = prim->w = 0;
+                break;
+            }
+            prim->posX.i.hi = x;
+            prim->posY.i.hi = y;
+            prim->posX.i.lo = prim->posY.i.lo = 0;
+            randomAngle = (rand() & 0xFF) + 0x100;
+            temp = (rand() & 0xFF) + 0x80;
+            prim->velocityX.val = ((rcos(randomAngle) << 4) * temp >> 9);
+            prim->velocityX.val += FIX(0.5);
+            prim->velocityY.val = -((rsin(randomAngle) << 4) * temp >> 9);
+            prim->velocityX.val = (prim->velocityX.val * 3) >> 1;
+            if (self->facingLeft) {
+                prim->velocityX.val = -prim->velocityX.val;
+            }
+            prim->posY.i.hi -= 4;
+            prim->delay = 1;
+            prim->x0 = prim->posX.i.hi;
+            prim->y0 = prim->posY.i.hi;
+            prim->r0 = prim->g0 = prim->b0 = 0xFF;
+            prim->w = 2;
+            prim->h = 2;
+            i++;
+            prim = prim->next;
+        }
+        SatMariaPlaySfx(0x60C); // SFX_WEAPON_SWISH_C
+        // ponytail: PS1 sets g_Player.timers[ALU_T_USE_SUBWPN] = 4. No Saturn player timer mapped yet.
+        self->step++;
+        break;
+
+    case 1:
+        temp = self->facingLeft ? -2 : 2; // probe offset toward the travel direction
+        if (--self->ext.subweapon.timer == 0) {
+            SatMariaDestroyEntity(self);
+            return;
+        }
+        prim = (FakePrim*)&g_PrimBuf[self->primIndex];
+        i = 0;
+        while (true) {
+            if (prim->next == NULL) {
+                prim->drawMode &= ~DRAW_HIDE;
+                prim->y0 = prim->x0 = prim->w = 0;
+                break;
+            }
+            prim->posX.i.hi = prim->x0;
+            prim->posY.i.hi = prim->y0;
+            if (prim->delay) {
+                if (prim->velocityX.val != 0) {
+                    prim->posX.val += prim->velocityX.val;
+                    g_api.CheckCollision(prim->posX.i.hi + temp, prim->posY.i.hi, &col, 0);
+                    if (col.effects & EFFECT_SIDE) {
+                        prim->velocityX.val = 0;
+                    }
+                }
+                prim->posY.val += prim->velocityY.val;
+                prim->velocityY.val += FIX(12.0 / 128);
+                if (prim->velocityY.val > FIX(4)) {
+                    prim->velocityY.val = FIX(4);
+                }
+                if (prim->velocityY.val > 0) {
+                    g_api.CheckCollision(prim->posX.i.hi, prim->posY.i.hi, &col, 0);
+                    if (col.effects & EFFECT_SOLID) {
+                        prim->delay = 0;
+                        prim->posY.i.hi += col.unk18;
+                        prim->posY.i.hi -= (i % 3 + 1);
+                        prim->w = prim->h = 3;
+                    }
+                }
+            }
+            // The hitbox follows the puff that is due this frame.
+            if ((self->ext.subweapon.timer & 7) == i) {
+                self->posX.i.hi = prim->posX.i.hi;
+                self->posY.i.hi = prim->posY.i.hi;
+                self->hitboxWidth = self->hitboxHeight = (prim->drawMode & DRAW_HIDE) ? 0 : 4;
+                self->hitboxOffY = prim->delay ? 0 : -6;
+            }
+            if (self->hitFlags && ((self->ext.subweapon.timer + 1) & 7) == i) {
+                prim->drawMode = DRAW_HIDE;
+            }
+            if (self->ext.subweapon.timer - 1 == i) {
+                prim->drawMode = DRAW_HIDE;
+            }
+            i++;
+            prim->x0 = prim->posX.i.hi;
+            prim->y0 = prim->posY.i.hi;
+            prim = prim->next;
+        }
+        self->hitFlags = 0;
+        break;
+    }
+}
+
 /* The ported blueprints: their entity functions (the factory table
  * 0x060C1F24, 6 bytes a blueprint; byte 0 indexes the function table
  * 0x060C1DB0). */
@@ -2910,6 +3038,8 @@ static PfnEntityUpdate SatMariaBlueprintUpdate(u32 blueprint) {
         return SatMariaStopwatchUpdate; // child 55
     case 50:
         return SatMariaReboundStoneUpdate; // child 42
+    case 49:
+        return SatMariaVibhutiUpdate; // child 43
     case 102:
         return SatMariaInvincibilityUpdate; // child 91
     }
