@@ -27,6 +27,8 @@
 s32 g_WideX;
 s32 g_WideY; // always 0: stage art is drawn within the 240-row frame
 s32 g_WideBandTop, g_WideBandBottom;
+s32 g_WideHoldY;
+static int hold_ofs; // the draw offset Wide_BandClip set for g_WideHoldY
 static int stage_clip; // frames left while Wide_BandClip sets the stage clip
 static int open_bar; // Wide_OpenBar of this frame: 1 top, -1 bottom
 static int cfg_scale; // 0: off, the psyz default output (PC)
@@ -772,15 +774,27 @@ void Wide_ClearBars(void) {
 void Wide_BandClip(int y0, int y1) {
     DRAWENV* d0 = &g_GpuBuffers[0].draw;
     DRAWENV* d1 = &g_GpuBuffers[1].draw;
-    int lo, hi;
+    int lo, hi, view = g_Tilemap.scrollY.i.hi + g_WideHoldY;
     if (d0->clip.y != d1->clip.y) {
         return; // the two-page clip of 42398.c
+    }
+    // g_WideHoldY: the stage is drawn that many rows higher; the art goes
+    // on below the lock (the room is taller), so the bottom keeps it
+    if (!g_WideX) {
+        g_WideHoldY = 0; // 4:3 has the PS1 camera
+    }
+    d0->ofs[1] += hold_ofs - g_WideHoldY;
+    d1->ofs[1] += hold_ofs - g_WideHoldY;
+    hold_ofs = g_WideHoldY;
+    if (g_WideHoldY) {
+        y0 -= g_WideHoldY;
+        y1 = g_Tilemap.vSize * 256 - view;
     }
     Wide_BandRange(g_Tilemap.y, g_Tilemap.height, 240, g_WideY, 4, 252,
                    g_WideBandTop, g_WideBandBottom, &lo, &hi);
     // no PS1 bar on a Saturn band side (art up to the band) or where a
     // camera lock (g_Tilemap.y, height) stops inside the room
-    Wide_PsxRows(lo, hi, g_Tilemap.scrollY.i.hi,
+    Wide_PsxRows(lo, hi, view,
                  g_WideBandTop || g_Tilemap.y > 0 ? -DISP_STAGE_H : CLIP_TOP,
                  g_WideBandBottom || g_Tilemap.height < g_Tilemap.vSize * 256
                      ? 2 * DISP_STAGE_H
@@ -788,13 +802,9 @@ void Wide_BandClip(int y0, int y1) {
                  &y0, &y1);
     // a bar the view shows the room rows of (Wide_OpenBar)
     if (g_WideX && open_bar > 0) {
-        y0 = MIN(y0, -g_Tilemap.scrollY.i.hi);
+        y0 = MIN(y0, -view);
     } else if (g_WideX && open_bar < 0) {
-        y1 = MAX(y1, g_Tilemap.vSize * 256 - g_Tilemap.scrollY.i.hi);
-    }
-    if (g_Aspect == ASPECT_4_3) { // the PS1 clip: no rows past its bars
-        y0 = MAX(y0, CLIP_TOP);
-        y1 = MIN(y1, CLIP_BOTTOM);
+        y1 = MAX(y1, g_Tilemap.vSize * 256 - view);
     }
     y0 = Clamp(y0, 0, DISP_STAGE_H);
     y1 = Clamp(y1, y0, DISP_STAGE_H);
@@ -880,23 +890,29 @@ void Wide_OnFrame(void) {
     RECT* clip = &g_GpuBuffers[0].draw.clip;
 
     if (cfg_scale && g_Aspect == ASPECT_4_3) {
-        // 4:3: the PS1 picture, no wide view, scaled to the window height
-        // (the psyz default output, as scale 0). Once per switch: the next
-        // aspect change (Wide_SetAspect) clears last_disp.
-        if (last_disp.w < 0) {
+        // 4:3: the PS1 view. No wide columns (g_WideX 0) and the PS1 camera
+        // (5087C.c runs WideCamera only with g_WideX), at the largest
+        // integer scale that fits with square pixels: 256x240 is 768x720 at
+        // 720p and 1024x960 at 1080p (4.5 is not an integer), black bars at
+        // the sides. The 512-wide frames (title, prologue scroll) keep the
+        // 4:3 shape, at an integer row scale. last_disp.w holds -1 or -2
+        // (512 wide) until the next aspect change (Wide_SetAspect) clears it.
+        int wide512 = g_GpuBuffers[0].disp.disp.w > DISP_MENU_W;
+        if (last_disp.w == -1 - wide512) {
             return;
         }
-        last_disp = (PsyzSize){-1, -1};
+        last_disp = (PsyzSize){-1 - wide512, -1};
         g_WideX = 0;
         Wide_CommitAspect();
         canvas_zoom = 0;
         Psyz_VideoSetKeepRows(0, 0);
-        Psyz_VideoSetAspectMode(PSYZ_ASPECT_DISPLAY);
-        // 256 columns to a non-integer width: sharp bilinear, as the prologue
-        Psyz_VideoSetLinearPresent(1);
-        Psyz_VideoSetScale(0);
+        Psyz_VideoSetAspectMode(wide512 ? PSYZ_ASPECT_DISPLAY
+                                        : PSYZ_ASPECT_SQUARE);
+        Psyz_VideoSetLinearPresent(wide512);
+        Psyz_VideoSetScale(99); // psyz takes the largest that fits
         Psyz_VideoSetResolution((PsyzSize){0, 0});
-        fprintf(stderr, "[video] aspect 4:3: the PS1 view\n");
+        fprintf(stderr, "[video] aspect 4:3: the PS1 view%s\n",
+                wide512 ? " (512 wide, 4:3 shape)" : "");
         return;
     }
     if (!cfg_scale) {

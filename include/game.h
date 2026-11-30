@@ -996,6 +996,10 @@ extern s32 g_WideY;
 // (the Saturn shows 224 lines). The wide camera keeps them out of view. The
 // stage module sets them, every stage load resets them to 0.
 extern s32 g_WideBandTop, g_WideBandBottom;
+// PC: rows the wide view stays below the camera (ST0 room 0: no view above
+// the PS1 top bar); the stage is drawn that many rows higher, the HUD is
+// not moved
+extern s32 g_WideHoldY;
 // PC: the music a stage module plays; 0 = g_StagesLba[g_StageId].musicId
 extern s32 g_StageMusicId;
 // A room shorter than the view: draw only the rows y0..y1 of the frame.

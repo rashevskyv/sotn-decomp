@@ -383,7 +383,8 @@ static void WideCamera(void) {
     // change of it: a lock that changes the range inside the room (ST0 room
     // 0 at x 848: 512 rows to the top 256) moves the view 2 px a frame, so
     // the PS1 bar above the room slides in with the art instead of a 20 px
-    // jump; the offset follows the player, so a fall cannot outrun it
+    // jump; the offset follows the player, so a fall cannot outrun it. ST0
+    // room 0 holds the view instead (g_WideHoldY)
     static s32 last_lo_y, last_hi_y, ease_y;
     s32 lo, hi, scroll, room;
 
@@ -447,7 +448,17 @@ static void WideCamera(void) {
     scroll += put_y;
 #ifdef VERSION_PC
     s32 view_y = Wide_ClampStageY(scroll, lo, hi);
-    if (age <= 30 || g_unkGraphicsStruct.unk24) {
+    // ST0 room 0 (the stairs, the hall, the Dracula fight; 512 rows tall):
+    // the view stays at or below the first row the PS1 shows under its top
+    // bar (lo + 20, the view at the gate), so no black bar is drawn at the
+    // top (owner). The camera keeps its PS1 place (a jump, the lock at
+    // x 848 that makes the room 256 rows tall), so the Dracula fight keeps
+    // its PS1 coordinates; Wide_BandClip draws the stage g_WideHoldY rows
+    // higher.
+    s32 hold = g_StageId == STAGE_ST0 && g_Tilemap.y == 0 &&
+               g_Tilemap.vSize > 1 && g_DemoMode == Demo_None;
+    if (age <= 30 || g_unkGraphicsStruct.unk24 || g_CutsceneHasControl ||
+        g_DemoMode != Demo_None || hold) {
         ease_y = 0;
     } else if (lo != last_lo_y || hi != last_hi_y) {
         ease_y = g_Tilemap.scrollY.i.hi - view_y;
@@ -459,6 +470,7 @@ static void WideCamera(void) {
     // Remove the view adjustment with the look offset on the next update.
     put_y += view_y - scroll;
     scroll = view_y;
+    g_WideHoldY = hold ? MAX(lo + 20 - scroll, 0) : 0;
 #endif
     g_Tilemap.scrollY.i.hi = scroll;
     PLAYER.posY.i.hi = g_PlayerY - scroll;
