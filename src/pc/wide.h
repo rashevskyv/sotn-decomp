@@ -122,7 +122,29 @@ static inline int Wide_OpenBar(int lo, int hi, int top_trim, int bottom_trim,
     return 0;
 }
 
+// ST0 throne in 16:9 (C77; the owner tunes these): the side pictures darken
+// outward from THRONE_VIGNETTE_START px past the PS1 picture edge to
+// THRONE_VIGNETTE_DARK (of 255) at the screen edge, ease-out over the rest
+// of the margin. The darkening fades in over THRONE_VIGNETTE_FADE frames
+// when Richter enters.
+#define THRONE_VIGNETTE_START 0
+#define THRONE_VIGNETTE_DARK 179 // 70%
+#define THRONE_VIGNETTE_FADE 20
+
+// darkness (of 255) x px out from the PS1 picture edge, margin m px wide
+static inline int Wide_ThroneDark(int x, int m) {
+    int w = m - THRONE_VIGNETTE_START;
+
+    x -= THRONE_VIGNETTE_START;
+    if (x <= 0 || w <= 0) {
+        return 0;
+    }
+    x = x < w ? x : w;
+    return THRONE_VIGNETTE_DARK * (w * w - (w - x) * (w - x)) / (w * w);
+}
+
 int Wide_Is16x9(void);
+int Wide_St0Throne(void);
 int Wide_StageHasPsxBars(int lo, int hi);
 int Wide_ClampStageY(int scroll, int lo, int hi);
 

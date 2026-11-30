@@ -265,6 +265,16 @@ int main(void) {
         assert(Wide_LookClamp(1000, -48, 1250, 32, 224) == 1000);
     }
 
+    // the throne vignette: none at the PS1 edge, max at the screen edge,
+    // ease-out (past half the max at the middle), rising
+    assert(Wide_ThroneDark(0, 85) == 0 && Wide_ThroneDark(-5, 85) == 0);
+    assert(Wide_ThroneDark(85, 85) == THRONE_VIGNETTE_DARK);
+    assert(Wide_ThroneDark(200, 85) == THRONE_VIGNETTE_DARK);
+    assert(Wide_ThroneDark(42, 85) > THRONE_VIGNETTE_DARK / 2);
+    for (x = 1; x <= 85; x++) {
+        assert(Wide_ThroneDark(x, 85) >= Wide_ThroneDark(x - 1, 85));
+    }
+
     puts("wide_test ok");
     return 0;
 }

@@ -83,11 +83,19 @@ int Wide_Is16x9(void) {
                    100 <= (long long)last_disp.h * 16;
 }
 
+static bool Wide_IsSt0PrologueRoom(void) {
+    return g_StageId == STAGE_ST0 && g_Tilemap.left == 0 && g_Tilemap.top == 2;
+}
+
 int Wide_StageHasPsxBars(int lo, int hi) {
     // ST0 room 0 contains the stairs and the route to the throne.
-    return Wide_Is16x9() &&
-           (lo == hi || (g_StageId == STAGE_ST0 && g_Tilemap.left == 0 &&
-                         g_Tilemap.top == 2));
+    return Wide_Is16x9() && (lo == hi || Wide_IsSt0PrologueRoom());
+}
+
+int Wide_St0Throne(void) {
+    return Wide_Is16x9() && Wide_IsSt0PrologueRoom() &&
+           g_Tilemap.height == 256 &&
+           (g_Tilemap.width == DISP_STAGE_W || g_PlayerX < DISP_STAGE_W);
 }
 
 static bool s_RoomRebuildRequested;

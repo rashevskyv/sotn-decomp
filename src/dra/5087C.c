@@ -388,8 +388,10 @@ static void WideCamera(void) {
     static s32 last_lo_y, last_hi_y, ease_y;
     s32 lo, hi, scroll, room;
 
-    Wide_ScrollRange(g_Tilemap.x, g_Tilemap.width, 256, g_WideX, 0, 256, &lo,
-                     &hi);
+    // the 16:9 ST0 throne: the PS1 range, the sides are scenery
+    bool throne = Wide_St0Throne();
+    Wide_ScrollRange(g_Tilemap.x, throne ? DISP_STAGE_W : g_Tilemap.width,
+                     256, throne ? 0 : g_WideX, 0, 256, &lo, &hi);
     scroll = g_PlayerX - g_unkGraphicsStruct.unk14;
     if (scroll < lo) {
         scroll = lo;
