@@ -1147,8 +1147,10 @@ typedef char sat_maria_spell_size_check[
 #define SPELL(e) ((SatMariaSpell*)&(e)->ext)
 
 /* First PC frame of the owl (MAR_W.CHR resource 11) and turtle (9) art;
- * 0 = not installed. Texture slots 13 and 12, CLUTs 0x8115 and 0x8116
- * (the PSP Maria owl and turtle ids). */
+ * 0 = not installed (SatMariaInstallChr). Resource 9 is the water splash
+ * under the turtle; the turtle itself is in Maria's own frames. Texture
+ * slots 13 and 12, CLUTs 0x8115 and 0x8116 (the PSP Maria owl and turtle
+ * ids). */
 #define SAT_MARIA_OWL_DRAW 13
 #define SAT_MARIA_OWL_PAL 0x8115
 #define SAT_MARIA_TURTLE_DRAW 12
@@ -3504,15 +3506,21 @@ static short* s_SatMariaFrameSlots[0x200];
 static u16 s_SatMariaFireballClut[16];
 static u16 s_SatMariaFlaskClut[16];
 static u16 s_SatMariaCrossClut[16];
+static u16 s_SatMariaOwlClut[16];
+static u16 s_SatMariaTurtleClut[16];
 static void SatMariaLoadClut(void) {
     RECT rect = {0x40, 0xF1, 16, 1};
     RECT fireball = {0xE0, 0xF1, 16, 1}; // g_ClutIds[0x11E]
     RECT flask = {0xF0, 0xF1, 16, 1};    // g_ClutIds[0x11F]
     RECT cross = {0xD0, 0xF1, 16, 1};    // g_ClutIds[0x11D]
+    RECT owl = {0x50, 0xF1, 16, 1};      // g_ClutIds[0x115]
+    RECT turtle = {0x60, 0xF1, 16, 1};   // g_ClutIds[0x116]
     LoadImage(&rect, (u_long*)s_SatMariaClut);
     LoadImage(&fireball, (u_long*)s_SatMariaFireballClut);
     LoadImage(&flask, (u_long*)s_SatMariaFlaskClut);
     LoadImage(&cross, (u_long*)s_SatMariaCrossClut);
+    LoadImage(&owl, (u_long*)s_SatMariaOwlClut);
+    LoadImage(&turtle, (u_long*)s_SatMariaTurtleClut);
 }
 
 /* Saturn colour to PSX: same 5-5-5 layout; 0 stays transparent. */
@@ -3733,10 +3741,86 @@ static short* SatMariaInstallFGame(s32 n, s32 row, s32* slotOut) {
     return frame[n];
 }
 
+/* A spell resource of MAR_W.CHR (resource table 0x060C6E18): images at
+ * chr (u8 w/2, u8 h/2, u16 offset in 8-byte units), palette bank 0.
+ * Frames 1..n-1 of the PRG frame table, one part each: flags +4 (0x10
+ * flip X, 0x20 flip Y), centre +6/+8, image +10. Each frame gets its own
+ * image copy in the image and frame slots *img and *slot, which move on.
+ * Returns the frame of Saturn frame 0, or 0 when MAR_W.CHR is missing. */
+static u8 s_SatMariaChrPool[0x8000];
+static s32 s_SatMariaChrUsed;
+static short s_SatMariaChrFrames[64][4];
+static s32 s_SatMariaChrFramesUsed;
+static s32 SatMariaInstallChr(u32 chr, u32 images, u32 frames, s32 n, u32 pal,
+                              u16* clut, s32* img, s32* slot) {
+    s32 frame0 = *slot - 1;
+    s32 i, k, x, y, w, h, len, flags;
+    const u8* f;
+    const u8* t;
+    u8* g;
+    u8 b;
+
+    for (i = 1; i < n; i++) {
+        f = SaturnMariaPrgSlotPtr(SAT_PRG(frames) + i * 4);
+        if (!f || f[0] != 1) {
+            return 0;
+        }
+        t = SAT_PRG(images) + SaturnMariaReadU16(f + 10) * 4;
+        flags = SaturnMariaReadU16(f + 4);
+        w = t[0] * 2;
+        h = t[1] * 2;
+        len = w / 2 * h;
+        g = s_SatMariaChrPool + s_SatMariaChrUsed;
+        if (s_SatMariaChrUsed + 4 + len > (s32)sizeof(s_SatMariaChrPool) ||
+            s_SatMariaChrFramesUsed >= LEN(s_SatMariaChrFrames) ||
+            FileReadToBuf(SOTN_DATA_DIR "/SATURN/MAR_W.CHR", g + 4,
+                          chr + SaturnMariaReadU16(t + 2) * 8, len) < len) {
+            fprintf(stderr, "[satmaria] MAR_W.CHR 0x%X missing: not drawn\n", chr);
+            return 0;
+        }
+        s_SatMariaChrUsed += 4 + len;
+        g[0] = w;
+        g[1] = h;
+        g[2] = g[3] = 0;
+        g += 4;
+        for (k = 0; k < len; k++) { // Saturn: high nibble first
+            g[k] = (u8)((g[k] >> 4) | (g[k] << 4));
+        }
+        for (y = 0; y < h && (flags & 0x10); y++) {
+            for (x = 0; x < w / 4; x++) {
+                b = g[y * w / 2 + x];
+                g[y * w / 2 + x] = (u8)((g[y * w / 2 + w / 2 - 1 - x] >> 4) |
+                                        (g[y * w / 2 + w / 2 - 1 - x] << 4));
+                g[y * w / 2 + w / 2 - 1 - x] = (u8)((b >> 4) | (b << 4));
+            }
+        }
+        for (y = 0; y < h / 2 && (flags & 0x20); y++) {
+            for (x = 0; x < w / 2; x++) {
+                b = g[y * w / 2 + x];
+                g[y * w / 2 + x] = g[(h - 1 - y) * w / 2 + x];
+                g[(h - 1 - y) * w / 2 + x] = b;
+            }
+        }
+        g_PlOvlSpritesheet[*img] = g - 4;
+        s_SatMariaFrameSlots[*slot] =
+            s_SatMariaChrFrames[s_SatMariaChrFramesUsed++];
+        s_SatMariaFrameSlots[*slot][0] = (short)(*img | 0x8000);
+        s_SatMariaFrameSlots[*slot][1] = SaturnMariaReadS16(f + 6) - t[0];
+        s_SatMariaFrameSlots[*slot][2] = SaturnMariaReadS16(f + 8) - t[1];
+        ++*img;
+        ++*slot;
+    }
+    for (k = 0; k < 16; k++) {
+        clut[k] = k ? SatMariaColour(SAT_PRG(pal + 2 + k * 2)) : 0;
+    }
+    return frame0;
+}
+
 static void SatMariaInstallGfx(void) {
     PlayerDraw* draw;
     Entity* e;
     int i;
+    s32 img, slot;
 
     for (i = 0; i < SAT_MARIA_IMAGE_COUNT; i++) {
         g_PlOvlSpritesheet[256 + i] = (u8*)g_SatMariaSpriteSheet[i];
@@ -3752,6 +3836,22 @@ static void SatMariaInstallGfx(void) {
     SatMariaInstallFGame(0, 0xD8 - 0x80, &s_SatMariaBibleFrame);
     s_SatMariaWatchFrame =
         SatMariaInstallFGame(1, 0xC0 - 0x80, &s_SatMariaWatchSlot);
+    s_SatMariaChrUsed = s_SatMariaChrFramesUsed = 0;
+    img = 256 + SAT_MARIA_IMAGE_COUNT + SAT_MARIA_FIREBALL_IMAGES + 1 +
+          SAT_MARIA_CROSS_FRAMES + 2;
+    slot = SAT_MARIA_FRAME_COUNT + SAT_MARIA_FIREBALL_FRAMES + 1 +
+           SAT_MARIA_CROSS_FRAMES + 2;
+    s_SatMariaOwlFrame0 = SatMariaInstallChr(0xEE60, 0x060C6BB8, 0x060C6B5C, 13,
+                                             0x060C6B94, s_SatMariaOwlClut,
+                                             &img, &slot);
+    s_SatMariaTurtleFrame0 = SatMariaInstallChr(0xD780, 0x060C695C, 0x060C68E8,
+                                                19, 0x060C6938,
+                                                s_SatMariaTurtleClut, &img,
+                                                &slot);
+    g_PlayerDraw[SAT_MARIA_OWL_DRAW].enableColorBlend = 0;
+    g_PlayerDraw[SAT_MARIA_OWL_DRAW].flipX = 0;
+    g_PlayerDraw[SAT_MARIA_TURTLE_DRAW].enableColorBlend = 0;
+    g_PlayerDraw[SAT_MARIA_TURTLE_DRAW].flipX = 0;
     g_api.o.spriteBanks[0x10] = (SpriteParts**)s_SatMariaFrameSlots;
     for (i = 0; i < 16; i++) {
         s_SatMariaClut[i] = g_SatMariaPalette[i];
