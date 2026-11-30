@@ -140,7 +140,7 @@ void func_psp_090E4C90(void); // 5F60C.c: the HUD copy of her second slot
 #endif
 #endif
 
-#if TARGET == TARGET_PSP && STAGE != STAGE_ST0
+#if (TARGET == TARGET_PSP || defined(USE_PLAYER_MARIA)) && STAGE != STAGE_ST0
 static AnimateEntityFrame D_psp_09246398[] = {
     POSE(5, 0xA1, 0), POSE(5, 0xA2, 0), POSE(5, 0xA3, 0),
     POSE(5, 0xA4, 0), POSE(5, 0xA5, 0), POSE(5, 0xA6, 0),
@@ -164,7 +164,9 @@ AnimateEntityFrame* g_MariaSubweaponAnimPrizeDrop[] = {
     D_psp_092463B0, D_psp_092463E0, D_psp_092463C8, D_80180C94, D_80180D80,
     D_80180C94,     D_80180C94,     D_80180C94,     D_80180DD0,
 };
+#endif
 
+#if TARGET == TARGET_PSP && STAGE != STAGE_ST0
 #if STAGE != STAGE_ST0
 const char* g_goldCollectTexts[] = {GOLD_COLLECT_TEXT};
 static u32 c_GoldPrizes[] = {1, 25, 50, 100, 250, 400, 700, 1000, 2000, 5000};
@@ -382,7 +384,7 @@ void EntityPrizeDrop(Entity* self) {
     // if self->params & 0x8000 then the item will not disappear
     itemId = self->params & 0x7FFF;
     if (self->step) {
-#if TARGET == TARGET_PSP && STAGE != STAGE_ST0
+#if (TARGET == TARGET_PSP || defined(USE_PLAYER_MARIA)) && STAGE != STAGE_ST0
         if (g_PlayableCharacter == PLAYER_MARIA) {
             AnimateEntity(g_MariaSubweaponAnimPrizeDrop[itemId], self);
         } else {
