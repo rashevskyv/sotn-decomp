@@ -214,17 +214,26 @@ static void TitleQuad(Primitive* p, s32 x0, s32 y0, s32 x1, s32 y1, s32 u0,
 static void TitleTextLine(Primitive** p, s32 first, s32 n, s32 cx2, s32 cw,
                           s32 y, s32 sx8, s32 sy) {
     s32 lo = 0x7FFF, hi = -0x7FFF, k, lc2, xs, xm, xe, u, v, h;
+    s32 last = -0x7FFF, first_end = 0x7FFF;
     Primitive *P, *E;
 
     for (k = first; k < first + n; k++) {
         lo = MIN(lo, title_text[k].x);
         hi = MAX(hi, title_text[k].x + title_text[k].w);
+        last = MAX(last, title_text[k].x);
+        first_end = MIN(first_end, title_text[k].x + title_text[k].w);
     }
     lc2 = lo + hi;
     if ((hi - lo) * sx8 > cw * 8) {
         sx8 = cw * 8 / (hi - lo); // the line must fit the canvas
     }
 #define TX(x) ((cx2 + (2 * (x) - lc2) * sx8 / 8) / 2)
+    // ponytail: a piece wholly outside the 512-column frame was not drawn
+    // (the last KONAMI piece at 4:3 720p, x 522..709 of a 960 canvas); the
+    // psyz cause is not found, so each piece keeps a column in the frame
+    while (sx8 > 1 && (TX(last) >= DISP_TITLE_W || TX(first_end) <= 0)) {
+        sx8--;
+    }
     for (k = first; k < first + n; k++) {
         P = p[k];
         E = p[TITLE_PRIMS + k];
@@ -259,6 +268,13 @@ static void TitleBgStrip(Primitive* prim, s32 k, PsyzRect* a) {
     s32 v0 = 0, v1 = 0xF0, s0, s1;
 
     if (Psyz_HdTexSize(512, 0, 256, 0xF0, 8, &tw, &th) && tw > 0 && th > 0) {
+        if (aw * 3 <= ah * 4) {
+            // 4:3: the HD art (1672x941) holds the PS1 picture at its 4:3
+            // shape in its top 918 rows, 1224 wide and centred; the rest is
+            // new art. Show only that picture (narrower: cut its sides)
+            th = th * 918 / 941;
+            v1 = 0xF0 * 918 / 941;
+        }
         if (aw * th > ah * tw) { // wider than the art: crop rows
             v0 = 120 - 120 * ah * tw / (aw * th);
             v1 = 240 - v0;

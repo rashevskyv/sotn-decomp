@@ -19,6 +19,14 @@ extern u8* D_pspeu_09254EA4;
 
 static s32 D_80180908 = 0;
 
+#ifdef PLATFORM_PSYZ
+// the 4:3 hold (Wide_BandClip) draws the stage up to 20 rows higher or
+// lower; the screen covers reach that far
+#define CARD_Y (WIDE_Y + 20)
+#else
+#define CARD_Y WIDE_Y
+#endif
+
 void EntityStageTitleFadeout(Entity* self) {
     Primitive* prim;
     s32 var_s2;
@@ -48,8 +56,8 @@ void EntityStageTitleFadeout(Entity* self) {
         prim = self->ext.stageTitleCard.prim;
         prim->x0 = prim->x2 = -WIDE_X;
         prim->x1 = prim->x3 = 0x100 + WIDE_X;
-        prim->y0 = prim->y1 = -WIDE_Y;
-        prim->y2 = prim->y3 = 0xF0 + WIDE_Y;
+        prim->y0 = prim->y1 = -CARD_Y;
+        prim->y2 = prim->y3 = 0xF0 + CARD_Y;
         prim->r0 = prim->g0 = prim->b0 = 0;
         LOW(prim->r1) = LOW(prim->r0);
         LOW(prim->r2) = LOW(prim->r0);
@@ -75,8 +83,8 @@ void EntityStageTitleFadeout(Entity* self) {
         prim->drawMode = DRAW_DEFAULT;
         prim->x0 = prim->x2 = -WIDE_X;
         prim->x1 = prim->x3 = 0x100 + WIDE_X;
-        prim->y0 = prim->y1 = -WIDE_Y;
-        prim->y2 = prim->y3 = 0xF0 + WIDE_Y;
+        prim->y0 = prim->y1 = -CARD_Y;
+        prim->y2 = prim->y3 = 0xF0 + CARD_Y;
         prim->r0 = prim->g0 = prim->b0 = 0;
         LOW(prim->r1) = LOW(prim->r0);
         LOW(prim->r2) = LOW(prim->r0);
@@ -119,8 +127,8 @@ void EntityStageTitleFadeout(Entity* self) {
     case 5:
         prim = self->ext.stageTitleCard.prim;
         while (prim) {
-            prim->y0 = prim->y1 = -WIDE_Y;
-            prim->y2 = prim->y3 = 0xF0 + WIDE_Y;
+            prim->y0 = prim->y1 = -CARD_Y;
+            prim->y2 = prim->y3 = 0xF0 + CARD_Y;
             prim->priority = 0xB0;
             prim->drawMode =
                 DRAW_UNK_40 | DRAW_TPAGE | DRAW_COLORS | DRAW_TRANSP;

@@ -4050,12 +4050,14 @@ void PortMenu_Draw(OT_TYPE* ot) {
     i = PortMenu_ConfirmEast();
     hint_ok[0] = i ? 2 : 3; // the mark of Circle (right) or Cross (bottom)
     hint_back[0] = i ? 3 : 2;
-    px_a = Wide_PixelAspect();
-    px_a = px_a > 0.98f && px_a < 1.02f ? 1 : px_a;
     px_cx = FbW() / 2;
     tile_buf ^= 1;
     tile_count = 0;
     CountFps();
+    // the queued cells and marks are game text in frame pixels: they keep
+    // the frame pixel shape, as the game's own prims (the 4:3 select menus
+    // of 384 columns, rule43 in wide.c); only the port menu is square
+    px_a = 1;
     for (i = 0; !is_open && i < queued_count; i++) {
         if (queued[i].cell) {
             const u8* rows = Lang_MenuCellAny(queued[i].cell);
@@ -4073,6 +4075,8 @@ void PortMenu_Draw(OT_TYPE* ot) {
         }
     }
     queued_count = 0;
+    px_a = Wide_PixelAspect();
+    px_a = px_a > 0.98f && px_a < 1.02f ? 1 : px_a;
     if (warp_hint && !is_open) { // the warp portal map: name and buttons
         char s[LINE_MAX];
         int x0, y0, x1, y1;

@@ -674,8 +674,10 @@ void Wide_Tile(TILE* tile) {
         if (y + h >= fh) {
             h = canvas[3] - y;
         }
-    } else if (g_WideX || g_WideY) {
-        Wide_StretchRect(&x, &y, &w, &h, g_WideX, g_WideY);
+    } else if (g_WideX || g_WideY || g_WideHoldY) {
+        // a fade also covers the rows the hold moves the stage by
+        int my = g_WideHoldY < 0 ? -g_WideHoldY : g_WideHoldY;
+        Wide_StretchRect(&x, &y, &w, &h, g_WideX, g_WideY + my);
     } else {
         return;
     }
@@ -774,15 +776,25 @@ void Wide_ClearBars(void) {
 void Wide_BandClip(int y0, int y1) {
     DRAWENV* d0 = &g_GpuBuffers[0].draw;
     DRAWENV* d1 = &g_GpuBuffers[1].draw;
-    int lo, hi, view = g_Tilemap.scrollY.i.hi + g_WideHoldY;
+    int lo, hi, view;
+    // no PS1 bar on a Saturn band side (art up to the band) or where a
+    // camera lock (g_Tilemap.y, height) stops inside the room
+    bool open0 = g_WideBandTop || g_Tilemap.y > 0;
+    bool open1 =
+        g_WideBandBottom || g_Tilemap.height < g_Tilemap.vSize * 256;
     if (d0->clip.y != d1->clip.y) {
         return; // the two-page clip of 42398.c
     }
+    Wide_BandRange(g_Tilemap.y, g_Tilemap.height, 240, g_WideY, 4, 252,
+                   g_WideBandTop, g_WideBandBottom, &lo, &hi);
+    if (!g_WideX) { // 4:3 has the PS1 camera; no view past its bars
+        g_WideHoldY =
+            Wide_HoldY(g_Tilemap.scrollY.i.hi, lo, hi, open0 ? -1 : CLIP_TOP,
+                       open1 ? -1 : DISP_STAGE_H - CLIP_BOTTOM);
+    }
+    view = g_Tilemap.scrollY.i.hi + g_WideHoldY;
     // g_WideHoldY: the stage is drawn that many rows higher; the art goes
     // on below the lock (the room is taller), so the bottom keeps it
-    if (!g_WideX) {
-        g_WideHoldY = 0; // 4:3 has the PS1 camera
-    }
     d0->ofs[1] += hold_ofs - g_WideHoldY;
     d1->ofs[1] += hold_ofs - g_WideHoldY;
     hold_ofs = g_WideHoldY;
@@ -790,16 +802,8 @@ void Wide_BandClip(int y0, int y1) {
         y0 -= g_WideHoldY;
         y1 = g_Tilemap.vSize * 256 - view;
     }
-    Wide_BandRange(g_Tilemap.y, g_Tilemap.height, 240, g_WideY, 4, 252,
-                   g_WideBandTop, g_WideBandBottom, &lo, &hi);
-    // no PS1 bar on a Saturn band side (art up to the band) or where a
-    // camera lock (g_Tilemap.y, height) stops inside the room
-    Wide_PsxRows(lo, hi, view,
-                 g_WideBandTop || g_Tilemap.y > 0 ? -DISP_STAGE_H : CLIP_TOP,
-                 g_WideBandBottom || g_Tilemap.height < g_Tilemap.vSize * 256
-                     ? 2 * DISP_STAGE_H
-                     : CLIP_BOTTOM,
-                 &y0, &y1);
+    Wide_PsxRows(lo, hi, view, open0 ? -DISP_STAGE_H : CLIP_TOP,
+                 open1 ? 2 * DISP_STAGE_H : CLIP_BOTTOM, &y0, &y1);
     // a bar the view shows the room rows of (Wide_OpenBar)
     if (g_WideX && open_bar > 0) {
         y0 = MIN(y0, -view);
@@ -868,6 +872,24 @@ static bool Wide_IsEndingFrame(int w, int h) {
     return g_GameState == Game_Ending && w == DISP_STAGE_W && h == DISP_STAGE_H;
 }
 
+// The 4:3 display rules for the frames outside a stage (not Game_Play),
+// one row per PS1 frame width. All rows fill the 240 rows at the stage
+// scale k, in a 4:3 picture: 960x720 at 720p, 1280x960 at 1080p.
+// tv 0: square pixels, the 4:3 middle 320 columns; the sides are cut.
+// tv 1: all columns in the 4:3 picture, TV-shape pixels as on the PS1
+//       (384: 0.83 wide). psyz renders the canvas, HD art in it too, at k
+//       (integer prescale: 384 * k columns) and the present scales it
+//       down linearly to 320 * k (sharp bilinear).
+// Stages (256) and the pause menu (Game_Play) are not in this table.
+static const struct {
+    int w;
+    int tv;
+} rule43[] = {
+    {DISP_TITLE_W, 0}, // title: its art is cut to the PS1 picture (title.c)
+    {DISP_MENU_W, 1},  // select menus: file select and list, name entry,
+                       // character select, copy and erase
+};
+
 void Wide_PutDispEnv(DISPENV* env) {
     if (!cfg_scale || g_Aspect == ASPECT_4_3 ||
         !Wide_IsEndingFrame(env->disp.w, env->disp.h)) {
@@ -885,36 +907,18 @@ void Wide_PutDispEnv(DISPENV* env) {
 // Called on every vsync. Follows dock changes and display mode changes.
 void Wide_OnFrame(void) {
     PsyzSize d, req;
-    int fbw, fbh, k, s, lo, hi, rows, keep, mfill, prologue = 0;
+    static int last_tv;
+    int fbw, fbh, k, s, lo, hi, rows, keep, mfill, prologue = 0, tv = 0;
     bool ending;
     RECT* clip = &g_GpuBuffers[0].draw.clip;
+    // 4:3: the PS1 view. No wide columns (g_WideX 0) and the PS1 camera
+    // (5087C.c runs WideCamera only with g_WideX), at the largest integer
+    // scale that fits, square pixels, nearest: 256x240 is 768x720 at 720p.
+    // It is a native output as 16:9 (psyz renders at that scale), so HD
+    // textures and the after-images stay sharp. The title and the select
+    // menus follow rule43 (above Wide_PutDispEnv).
+    bool four3 = g_Aspect == ASPECT_4_3;
 
-    if (cfg_scale && g_Aspect == ASPECT_4_3) {
-        // 4:3: the PS1 view. No wide columns (g_WideX 0) and the PS1 camera
-        // (5087C.c runs WideCamera only with g_WideX), at the largest
-        // integer scale that fits with square pixels: 256x240 is 768x720 at
-        // 720p and 1024x960 at 1080p (4.5 is not an integer), black bars at
-        // the sides. The 512-wide frames (title, prologue scroll) keep the
-        // 4:3 shape, at an integer row scale. last_disp.w holds -1 or -2
-        // (512 wide) until the next aspect change (Wide_SetAspect) clears it.
-        int wide512 = g_GpuBuffers[0].disp.disp.w > DISP_MENU_W;
-        if (last_disp.w == -1 - wide512) {
-            return;
-        }
-        last_disp = (PsyzSize){-1 - wide512, -1};
-        g_WideX = 0;
-        Wide_CommitAspect();
-        canvas_zoom = 0;
-        Psyz_VideoSetKeepRows(0, 0);
-        Psyz_VideoSetAspectMode(wide512 ? PSYZ_ASPECT_DISPLAY
-                                        : PSYZ_ASPECT_SQUARE);
-        Psyz_VideoSetLinearPresent(wide512);
-        Psyz_VideoSetScale(99); // psyz takes the largest that fits
-        Psyz_VideoSetResolution((PsyzSize){0, 0});
-        fprintf(stderr, "[video] aspect 4:3: the PS1 view%s\n",
-                wide512 ? " (512 wide, 4:3 shape)" : "");
-        return;
-    }
     if (!cfg_scale) {
         return;
     }
@@ -925,7 +929,11 @@ void Wide_OnFrame(void) {
         fbw = DISP_STAGE_W;
         fbh = DISP_STAGE_H;
     }
-    ending = Wide_IsEndingFrame(fbw, fbh);
+    if (four3 && fbw == DISP_MENU_W && g_GameState == Game_Play) {
+        // 4:3 pause menu: all 384 (relic page 416) columns, as on the PS1
+        d = Psyz_VideoGetDisplaySize();
+    }
+    ending = !four3 && Wide_IsEndingFrame(fbw, fbh);
     // a stage frame: the clip of Wide_BandClip (the art rows of the room) or
     // the PS1 clip. Only the rows 20..226 must fit, so docked shows the stage
     // at scale 5 (384x216): the canvas shows the rows 16..231 and cuts the
@@ -962,23 +970,24 @@ void Wide_OnFrame(void) {
     last_rows = rows;
     last_fill = g_MenuFill;
 
-    req = StageRect(d);
+    req = four3 ? d : StageRect(d);
     ScaleRange(req, &lo, &hi);
-    k = Clamp(cfg_scale, lo, hi);
-    keep = rows && fbw == DISP_STAGE_W && fbh == DISP_STAGE_H;
+    k = four3 ? MAX(MIN(d.w / DISP_STAGE_W, d.h / DISP_STAGE_H), 1)
+              : Clamp(cfg_scale, lo, hi);
+    keep = !four3 && rows && fbw == DISP_STAGE_W && fbh == DISP_STAGE_H;
     // pause, status and equip menus: only rows 20..226 hold the picture, so
     // they fill a wide screen at one scale (menu_fill_screen)
-    mfill = g_MenuFill && fbw == DISP_MENU_W && fbh == DISP_MENU_H;
+    mfill = !four3 && g_MenuFill && fbw == DISP_MENU_W && fbh == DISP_MENU_H;
     if (!keep) {
         k = MIN(k, MAX(req.h / DISP_STAGE_H, 1)); // all 240 rows must fit
         if (fbw == DISP_STAGE_W && fbh == DISP_STAGE_H &&
-            g_GameState != Game_GameOver) { // game over fills the 16:9 canvas
+            (four3 || g_GameState != Game_GameOver)) { // game over fills 16:9
             // black bars above and below, not the VRAM rows past the frame
             req.h = MIN(req.h, DISP_STAGE_H * k);
         }
     }
-    req.w = MIN(req.w, WIDE_VIEW_MAX * k); // pillars past the view budget
-    g_WideX = (Wide_ViewW(req.w, k) - DISP_STAGE_W) / 2;
+    req.w = MIN(req.w, (four3 ? DISP_STAGE_W : WIDE_VIEW_MAX) * k);
+    g_WideX = four3 ? 0 : (Wide_ViewW(req.w, k) - DISP_STAGE_W) / 2;
     Psyz_VideoSetKeepRows((keep || mfill) ? CLIP_TOP : 0,
                           (keep || mfill) ? CLIP_BOTTOM : 0);
 
@@ -1026,11 +1035,20 @@ void Wide_OnFrame(void) {
                         1);
             }
         }
+        for (int i = 0; i < LEN(rule43); i++) {
+            if (four3 && g_GameState != Game_Play && fbw == rule43[i].w &&
+                fbh == DISP_STAGE_H) {
+                s = k;
+                req = (PsyzSize){DISP_STAGE_H * 4 / 3 * s, DISP_STAGE_H * s};
+                tv = rule43[i].tv;
+            }
+        }
     }
     canvas_zoom = 0;
     if (fbw != DISP_STAGE_W || fbh != DISP_STAGE_H) {
-        // the prologue frame shows 4:3, so a frame pixel is fbh*4/3 / fbw wide
-        int cw = prologue ? req.w * fbw * 3 / (s * fbh * 4) : req.w / s;
+        // the prologue and tv frames show 4:3, so a frame pixel is
+        // fbh*4/3 / fbw wide
+        int cw = prologue || tv ? req.w * fbw * 3 / (s * fbh * 4) : req.w / s;
         int mx = (cw - fbw) / 2, my = (req.h / s - fbh) / 2;
         canvas[0] = -mx;
         canvas[1] = -my;
@@ -1039,10 +1057,18 @@ void Wide_OnFrame(void) {
         canvas_zoom = MAX((k + s / 2) / s, 1);
     }
     Psyz_VideoSetAspectMode(
-        prologue || ending ? PSYZ_ASPECT_DISPLAY : PSYZ_ASPECT_SQUARE);
-    // 512 columns in a 4:3 picture: nearest repeats every 8th column, so
-    // the prologue text is smoothed (sharp bilinear); the rest stays nearest
-    Psyz_VideoSetLinearPresent(prologue);
+        prologue || ending || tv ? PSYZ_ASPECT_DISPLAY : PSYZ_ASPECT_SQUARE);
+    // 512 or 384 columns in a 4:3 picture: nearest repeats some columns, so
+    // these frames are smoothed (sharp bilinear); the rest stays nearest
+    Psyz_VideoSetLinearPresent(prologue || tv);
+    // sharp bilinear: a tv canvas renders at s (384 * s columns, more than
+    // the 320 * s of the picture), so its present only scales down; psyz
+    // takes at most 8 (4K: s 9, 384 * 8 columns still more than 2880)
+    if (tv || last_tv) {
+        Psyz_VideoSetInternalResolution(
+            tv ? MIN(s, PSYZ_INTERNAL_RES_MAX) : g_GameParams.scale);
+    }
+    last_tv = tv;
     Psyz_VideoSetScale(s);
     Psyz_VideoSetResolution(req);
     Wide_CommitAspect();
