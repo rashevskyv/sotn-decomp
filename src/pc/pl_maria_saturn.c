@@ -2991,6 +2991,322 @@ static void SatMariaVibhutiUpdate(Entity* self) {
     }
 }
 
+/* Agunea (sub-weapon id 9, blueprint 51, child 44, func_060B1A58, PRG
+ * 0x060B1A58-0x060B1E78) and its lightning arc (blueprint 52, child 45,
+ * func_060B1E78). PS1 counterparts: RicEntitySubwpnAgunea and
+ * RicEntityAguneaHitEnemy (src/ric/2F8E8.c); the PRG follows the Richter
+ * code: no flash blueprint, factory 52 params 0, 5 hearts a bolt when
+ * hearts > 4, one free bolt when there are fewer. */
+
+static void SatMariaAguneaUpdate(Entity* self);
+
+static u8 SatMariaAguneaFade(Primitive* prim, u8 amount) {
+    u8* chan[12] = {&prim->r0, &prim->g0, &prim->b0, &prim->r1, &prim->g1, &prim->b1,
+                    &prim->r2, &prim->g2, &prim->b2, &prim->r3, &prim->g3, &prim->b3};
+    u8 isEnd = 0;
+    s32 i;
+
+    for (i = 0; i < 12; i++) { // PS1 PrimDecreaseBrightness
+        *chan[i] -= amount;
+        if (*chan[i] < 16) {
+            *chan[i] = 16;
+        } else {
+            isEnd |= 1;
+        }
+    }
+    return isEnd;
+}
+
+/* The arc (blueprint 52). It grows a chain of GT4 segments from Maria to the
+ * bolt, flashes white, then fades. The PS1 checks entityId 0x2C (child 44);
+ * PC attack entities all have SAT_MARIA_ATTACK_ID, so it checks the update
+ * function. */
+static void SatMariaAguneaHitEnemyUpdate(Entity* self) {
+    Entity* parent = self->ext.et_801291C4.parent;
+    Primitive* prim;
+    Primitive* next;
+    s16 arctan, angle, xOffset, yOffset, temp_s2;
+    s32 i, var_s3, var_s8;
+
+    self->posX.i.hi = PLAYER.posX.i.hi;
+    self->posY.i.hi = (PLAYER.posY.i.hi + PLAYER.hitboxOffY) - 8;
+
+    if (!parent || !parent->entityId || parent->pfnUpdate != SatMariaAguneaUpdate) {
+        if (self->step == 0) {
+            SatMariaDestroyEntity(self);
+            return;
+        }
+        if (self->step == 1 || self->step == 2 || self->step == 4) {
+            self->step = 3;
+        }
+    }
+
+    switch (self->step) {
+    case 0:
+        self->primIndex = g_api.AllocPrimitives(PRIM_GT4, 0x28);
+        if (self->primIndex == -1) {
+            SatMariaDestroyEntity(self);
+            return;
+        }
+        self->flags = FLAG_KEEP_ALIVE_OFFCAMERA | FLAG_HAS_PRIMS;
+        self->facingLeft = PLAYER.facingLeft;
+        self->ext.et_801291C4.unk84 = ((rand() & 0x3FF) - 0x200) & 0xFFF;
+        self->ext.et_801291C4.unk90 = (self->params >> 8) & 0xFF;
+        prim = &g_PrimBuf[self->primIndex];
+        self->ext.et_801291C4.prim1 = prim;
+        self->ext.et_801291C4.prim2 = prim;
+        for (i = 0; prim != NULL;) {
+            prim->tpage = 0x1A;
+            prim->clut = PAL_UNK_194;
+            prim->u0 = prim->u1 = i * 0x10 + 0x90;
+            prim->u2 = prim->u3 = prim->u0 + 0x10;
+            prim->v0 = prim->v2 = 0xD0;
+            prim->v1 = prim->v3 = 0xC0;
+            prim->x0 = self->posX.i.hi;
+            prim->y0 = self->posY.i.hi;
+            prim->x2 = self->posX.i.hi;
+            prim->y2 = self->posX.i.hi; // PS1 code: y2 from posX
+            prim->r0 = prim->g0 = prim->b0 = 0xF0;
+            LOW(prim->r1) = LOW(prim->r0);
+            LOW(prim->r2) = LOW(prim->r0);
+            LOW(prim->r3) = LOW(prim->r0);
+            prim->priority = self->zPriority;
+            prim->drawMode = DRAW_HIDE;
+            prim = prim->next;
+            i++;
+            if (i > 5) {
+                i = 0;
+            }
+        }
+        prim = self->ext.et_801291C4.prim1;
+        prim->x0 = self->posX.i.hi;
+        prim->y0 = self->posY.i.hi;
+        prim->x1 = prim->x0;
+        prim->y1 = prim->y1 - 0x10;
+        prim->x2 = self->posX.i.hi;
+        prim->y2 = self->posY.i.hi;
+        prim->x3 = prim->x2;
+        prim->y3 = prim->y2 - 0x10;
+        self->ext.et_801291C4.prim2 = prim;
+        while (prim != NULL) {
+            prim->clut = PAL_UNK_194;
+            prim->r0 = prim->g0 = prim->b0 = 0x80;
+            LOW(prim->r1) = LOW(prim->r0);
+            LOW(prim->r2) = LOW(prim->r0);
+            LOW(prim->r3) = LOW(prim->r0);
+            prim->priority = self->zPriority;
+            prim->drawMode = DRAW_HIDE;
+            prim = prim->next;
+        }
+        self->ext.et_801291C4.unk88 = 0;
+        self->step++;
+        break;
+
+    case 1:
+        for (i = 0; i < 2; i++) {
+            prim = self->ext.et_801291C4.prim2;
+            temp_s2 = self->ext.et_801291C4.unk84;
+            xOffset = parent->posX.i.hi - prim->x2;
+            yOffset = parent->posY.i.hi - prim->y2;
+            if (abs(xOffset) < 8 && abs(yOffset) < 8) {
+                self->step++;
+                break;
+            }
+            var_s3 = abs(xOffset) < 0x40 && abs(yOffset) < 0x40;
+            if (!self->ext.et_801291C4.unk88) {
+                self->ext.et_801291C4.unk88 = var_s3 ? 2 : 4;
+                arctan = ratan2(-yOffset, xOffset);
+                angle = arctan - temp_s2;
+                if (angle > 0x800) {
+                    angle = 0x1000 - angle;
+                }
+                if (angle < -0x800) {
+                    angle = 0x1000 + angle;
+                }
+                self->ext.et_801291C4.unk86 = var_s3 ? angle / 2 : angle / 4;
+            }
+            temp_s2 += self->ext.et_801291C4.unk86;
+            if (!var_s3) {
+                temp_s2 += 0x180 - ((rand() & 3) << 8);
+            }
+            temp_s2 &= 0xFFF;
+            next = prim->next;
+            if (next == NULL) {
+                self->step++;
+                return;
+            }
+            LOW(next->x0) = LOW(prim->x2);
+            LOW(next->x1) = LOW(prim->x3);
+            self->ext.et_801291C4.unk84 = temp_s2;
+            self->ext.et_801291C4.prim2 = next;
+            xOffset = (rcos(temp_s2) * 0xC) >> 0xC;
+            yOffset = -((rsin(temp_s2) * 0xC) >> 0xC);
+            next->x2 = next->x0 + xOffset;
+            next->y2 = next->y0 + yOffset;
+            angle = temp_s2 - 0x400;
+            var_s8 = 0x10 - (self->params * 4);
+            xOffset = (var_s8 * rcos(angle)) >> 0xC;
+            yOffset = -((var_s8 * rsin(angle)) >> 0xC);
+            next->x3 = next->x2 + xOffset;
+            next->y3 = next->y2 + yOffset;
+            next->drawMode = DRAW_COLORS | DRAW_UNK02;
+            self->ext.et_801291C4.unk88--;
+        }
+        break;
+
+    case 2:
+        if (!self->step_s) {
+            for (prim = self->ext.et_801291C4.prim1; prim != NULL; prim = prim->next) {
+                prim->clut = PAL_FILL_WHITE;
+            }
+            self->step_s++;
+            return;
+        }
+        for (prim = self->ext.et_801291C4.prim1; prim != NULL; prim = prim->next) {
+            prim->clut = PAL_UNK_194;
+            prim->r0 = prim->g0 = prim->b0 = 0x60;
+            LOW(prim->r1) = LOW(prim->r0);
+            LOW(prim->r2) = LOW(prim->r0);
+            LOW(prim->r3) = LOW(prim->r0);
+        }
+        self->step_s = 0;
+        self->step++;
+        break;
+
+    case 3:
+        var_s8 = 1;
+        for (prim = self->ext.et_801291C4.prim1; prim != NULL; prim = prim->next) {
+            var_s8 &= !SatMariaAguneaFade(prim, 4);
+        }
+        if (var_s8) {
+            for (prim = self->ext.et_801291C4.prim1; prim != NULL; prim = prim->next) {
+                prim->drawMode = DRAW_HIDE;
+            }
+            SatMariaDestroyEntity(self);
+        }
+        break;
+    }
+}
+
+/* The bolt (blueprint 51). It flies forward at FIX(6); on a hit it locks on
+ * the enemy (unkB8) while Up + attack are held and calls an arc every 12
+ * frames. ponytail: the PS1 transform early-out (g_Player.status) and the
+ * sub-weapon timer are not ported. */
+static void SatMariaAguneaUpdate(Entity* self) {
+    Primitive* prim;
+    s16 tempX, tempY;
+    Entity* arc;
+
+    switch (self->step) {
+    case 0:
+        self->primIndex = g_api.AllocPrimitives(PRIM_GT4, 1);
+        if (self->primIndex == -1) {
+            SatMariaDestroyEntity(self);
+            return;
+        }
+        self->flags = FLAG_POS_CAMERA_LOCKED | FLAG_KEEP_ALIVE_OFFCAMERA | FLAG_HAS_PRIMS;
+        self->facingLeft = PLAYER.facingLeft;
+        self->ext.agunea.subweaponId = 9;
+        SatMariaSetSubweaponParams(self, 9); // PRG func_060ABF40
+        self->hitboxWidth = self->hitboxHeight = 4;
+        self->hitboxOffX = 4;
+        self->hitboxOffY = 0;
+        self->posY.i.hi = self->ext.agunea.unk82 = PLAYER.posY.i.hi + PLAYER.hitboxOffY - 8;
+        self->posX.i.hi = self->ext.agunea.unk80 = PLAYER.posX.i.hi;
+        prim = &g_PrimBuf[self->primIndex];
+        prim->type = PRIM_LINE_G2;
+        prim->priority = PLAYER.zPriority + 2;
+        prim->drawMode = DRAW_UNK_200 | DRAW_UNK_100 | DRAW_TPAGE2 | DRAW_TPAGE | DRAW_TRANSP;
+        prim->r1 = 0x60;
+        prim->g1 = 0;
+        prim->b1 = 0x80;
+        self->velocityX = self->facingLeft ? -FIX(6) : FIX(6);
+        SatMariaPlaySfx(0x60C); // SFX_WEAPON_SWISH_C
+        self->step++;
+        break;
+
+    case 1:
+        self->posX.val += self->velocityX;
+        if (self->posX.i.hi < -0x40 || self->posX.i.hi > 0x140 ||
+            self->posY.i.hi < -0x20 || self->posY.i.hi > 0x120) {
+            self->step = 2;
+        }
+        if (self->hitFlags) {
+            self->ext.agunea.parent = self->unkB8;
+            self->step = 3;
+        }
+        break;
+
+    case 4:
+        self->posX.i.hi = self->ext.agunea.parent->posX.i.hi;
+        self->posY.i.hi = self->ext.agunea.parent->posY.i.hi;
+        if (++self->ext.agunea.unk7C < 16) {
+            break;
+        }
+        // Fallthrough
+    case 2:
+        prim = &g_PrimBuf[self->primIndex];
+        if (prim->r1 < 5) {
+            SatMariaDestroyEntity(self);
+            return;
+        }
+        break;
+
+    case 3:
+        // PRG: pad word +0x3B0 & 0x1400, Saturn PAD_UP | PAD_SQUARE (sattypes.h).
+        if ((SatMariaPadPressed() & 0x1400) != 0x1400) {
+            self->step = 4;
+        }
+        if (!self->ext.agunea.parent->entityId) {
+            self->step = 2;
+            return;
+        }
+        if (self->ext.agunea.unk7C && (self->ext.agunea.parent->hitPoints > 0x7000 ||
+                                       !self->ext.agunea.parent->hitPoints ||
+                                       !self->ext.agunea.parent->hitboxState)) {
+            self->step = 2;
+            return;
+        }
+        tempX = self->posX.i.hi = self->ext.agunea.parent->posX.i.hi;
+        tempY = self->posY.i.hi = self->ext.agunea.parent->posY.i.hi;
+        if ((self->ext.agunea.unk7C % 12) == 0) {
+            self->posX.i.hi += (rand() & 0xF) - 8;
+            self->posY.i.hi += (rand() & 0xF) - 8;
+            arc = NULL;
+            if (g_Status.hearts >= 5) {
+                g_Status.hearts -= 5;
+                arc = SatMariaCreateEntFactory(self, 52, 0);
+                SatMariaPlaySfx(0x665); // SFX_THUNDER_B
+            } else if (self->ext.agunea.unk84 == 0) {
+                arc = SatMariaCreateEntFactory(self, 52, 0);
+                SatMariaPlaySfx(0x665);
+                self->ext.agunea.unk84++;
+            } else {
+                self->step = 4;
+            }
+            if (arc) { // the PC factory does not pass the source
+                arc->ext.et_801291C4.parent = self;
+            }
+        }
+        self->posX.i.hi = tempX;
+        self->posY.i.hi = tempY;
+        self->ext.agunea.unk7C++;
+        break;
+    }
+
+    prim = &g_PrimBuf[self->primIndex];
+    if (prim->r1 >= 4) prim->r1 -= 4;
+    if (prim->g1 >= 4) prim->g1 -= 4;
+    if (prim->b1 >= 4) prim->b1 -= 4;
+    if (prim->b1 < 5) {
+        prim->drawMode |= DRAW_HIDE;
+    }
+    prim->x0 = self->ext.agunea.unk80;
+    prim->y0 = self->ext.agunea.unk82;
+    prim->x1 = self->posX.i.hi;
+    prim->y1 = self->posY.i.hi;
+}
+
 /* The ported blueprints: their entity functions (the factory table
  * 0x060C1F24, 6 bytes a blueprint; byte 0 indexes the function table
  * 0x060C1DB0). */
@@ -3040,6 +3356,10 @@ static PfnEntityUpdate SatMariaBlueprintUpdate(u32 blueprint) {
         return SatMariaReboundStoneUpdate; // child 42
     case 49:
         return SatMariaVibhutiUpdate; // child 43
+    case 51:
+        return SatMariaAguneaUpdate; // child 44
+    case 52:
+        return SatMariaAguneaHitEnemyUpdate; // child 45
     case 102:
         return SatMariaInvincibilityUpdate; // child 91
     }

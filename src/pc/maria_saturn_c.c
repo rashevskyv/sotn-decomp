@@ -31,6 +31,10 @@ static u32 s_SatMariaPadPressed;
 static u32 s_SatMariaPadTapped;
 static u32 s_SatMariaPadHeld;
 static s32 s_SatMariaDemoTimer;
+
+/* The held pad (Saturn PlayerPad bits) for the Agunea lock in
+ * pl_maria_saturn.c. */
+u32 SatMariaPadPressed(void) { return s_SatMariaPadPressed; }
 static s16 s_SatMariaTimers[16];
 #ifdef USE_SATURN_MARIA_PC
 /* The host Saturn PlayerState ends at 0x470 (4 bytes after each SH-2

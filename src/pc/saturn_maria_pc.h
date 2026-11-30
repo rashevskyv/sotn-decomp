@@ -83,6 +83,7 @@ void SatMariaUpdate(void);
 void SatMariaHitTest(int damage, int deadly);
 void SatMariaRunHitTest(u16 damage);
 u32* SatMariaSimulatedPad(void);
+u32 SatMariaPadPressed(void);
 s32* SatMariaPcDemoTimer(void);
 void SaturnMariaLogStub(const char* name);
 /* Charge glow (MARIA.PRG 0x060A5AD4): 16 big-endian Saturn colours. */
