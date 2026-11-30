@@ -2204,6 +2204,144 @@ static void SatMariaCrossUpdate(Entity* self) {
     SatMariaPrgAnimate(self, 0x060C79F4, s_SatMariaCrossFrame0);
 }
 
+// Saturn Maria sub-weapon: Bible.
+// PRG: MARIA.PRG func_060B5E28 (0x060B5E28 .. ~0x060B626C), blueprint 61, child 53.
+// PS1 counterpart: RicEntitySubwpnBible (src/ric/pl_subweapons.c, sotn-decomp).
+// Sub-weapon id 5 (PL_W_BIBLE). Attack and element come from SatMariaSetSubweaponParams.
+//
+// Case lines for SatMariaBlueprintUpdate (integrator adds them):
+//   case 61: return SatMariaBibleUpdate; // child 53
+
+
+/* The PRG draws the book from the main program's sprite set (0x060457F0),
+ * not from MARIA.PRG. On PC the PS1 book (F_GAME.BIN, tpage 0x1E,
+ * CLUT 0x17F) is lost under Maria's HUD, so SatMariaInstallBible copies it
+ * to a PC frame: draw slot 15 (shared with the flask). CLUT 0x17F (F_GAME)
+ * stays in VRAM.
+ * ponytail: the sprite mirrors when Maria faces left; the PS1 prim does
+ * not. */
+#define SAT_MARIA_BIBLE_PAL 0x817F
+static s32 s_SatMariaBibleFrame;
+
+static void SatMariaBibleUpdate(Entity* self) {
+    s32 sp48;
+    s32 sp44;
+    s32 sp40;
+    s32 psp_s8;
+    s32 psp_s7;
+    s32 psp_s6;
+    s32 psp_s5;
+    s32 psp_s4;
+    s32 psp_s3;
+    s32 psp_s2;
+    s32 psp_s1;
+
+    // ponytail: PRG seed for psp_s4 (0x060B6098..0x060B60A6) not traced yet; 0 as in the PS1 PSP build.
+    psp_s4 = 0;
+
+    switch (self->step) {
+    case 0:
+        self->flags = FLAG_KEEP_ALIVE_OFFCAMERA | FLAG_UNK_20000;
+        self->animSet = 0x8010;
+        self->unk5A = SAT_MARIA_FLASK_DRAW;
+        self->palette = SAT_MARIA_BIBLE_PAL;
+        self->animCurFrame = 0; // hidden until step 1
+        self->zPriority = PLAYER.zPriority + 1;
+        if (self->facingLeft) {
+            sp44 = 0x20;
+        } else {
+            sp44 = -0x20;
+        }
+        self->ext.et_BibleSubwpn.unk84 = sp44;
+        self->ext.et_BibleSubwpn.subweaponId = 5;
+        SatMariaSetSubweaponParams(self, 5);
+        self->hitboxWidth = 6;
+        self->hitboxHeight = 6;
+        self->step++;
+        break;
+    case 1:
+        self->animCurFrame = s_SatMariaBibleFrame;
+        self->ext.et_BibleSubwpn.unk86++;
+        self->step++;
+        // fall through
+    case 2:
+        self->ext.et_BibleSubwpn.unk7C++;
+        self->ext.et_BibleSubwpn.unk7E++;
+        if (self->ext.et_BibleSubwpn.unk7E >= 0x30) {
+            self->step++;
+        }
+        break;
+    case 3:
+        self->ext.et_BibleSubwpn.unk7C++;
+        if (self->ext.et_BibleSubwpn.unk7C >= 0x12C) {
+            self->flags &= ~FLAG_KEEP_ALIVE_OFFCAMERA;
+            if (self->facingLeft) {
+                sp40 = FIX(-12);
+            } else {
+                sp40 = FIX(12);
+            }
+            self->velocityX = sp40;
+            self->velocityY = FIX(-12);
+            SatMariaPlaySfx(0x6B2); // SFX_BIBLE_SCRAPE
+            self->ext.et_BibleSubwpn.unk86++;
+            self->step++;
+        }
+        break;
+    }
+
+    switch (self->ext.et_BibleSubwpn.unk86) {
+    case 0:
+        break;
+    case 1:
+        // Orbit around the player. Same math as the PS1 code.
+        psp_s2 = rsin(self->ext.et_BibleSubwpn.unk80);
+        psp_s1 = rcos(self->ext.et_BibleSubwpn.unk80);
+        psp_s5 = (psp_s2 * self->ext.et_BibleSubwpn.unk7E) >> 0xC;
+        psp_s3 = (psp_s1 * self->ext.et_BibleSubwpn.unk7E) >> 0xC;
+        psp_s7 = (psp_s1 * psp_s5 + psp_s2 * psp_s3);
+        sp48 = (psp_s1 * psp_s3 - psp_s2 * psp_s5);
+        psp_s5 = psp_s7 >> 0xC;
+        psp_s3 = sp48 >> 0xC;
+        psp_s2 = rsin(self->ext.et_BibleSubwpn.unk82);
+        psp_s1 = rcos(self->ext.et_BibleSubwpn.unk82);
+        psp_s7 = ((psp_s1 * psp_s5) + (psp_s2 * psp_s4)) >> 0xC;
+        psp_s6 = ((psp_s1 * psp_s4) - (psp_s2 * psp_s5)) >> 0xC;
+        psp_s4 = psp_s6;
+        if (self->facingLeft) {
+            psp_s6 = ((psp_s1 * psp_s4) + (psp_s2 * psp_s3)) >> 0xC;
+        } else {
+            psp_s6 = ((psp_s1 * psp_s4) - (psp_s2 * psp_s3)) >> 0xC;
+        }
+        self->ext.et_BibleSubwpn.unk80 += self->facingLeft ? 0x80 : -0x80;
+        self->ext.et_BibleSubwpn.unk80 &= 0xFFF;
+        self->ext.et_BibleSubwpn.unk82 += self->ext.et_BibleSubwpn.unk84;
+        if (abs(self->ext.et_BibleSubwpn.unk82) >= 0x200) {
+            self->ext.et_BibleSubwpn.unk84 *= -1;
+        }
+        self->posX.i.hi = PLAYER.posX.i.hi + psp_s7;
+        self->posY.i.hi = PLAYER.posY.i.hi + psp_s6;
+        self->zPriority = PLAYER.zPriority + (psp_s3 < 0 ? 2 : -2);
+        break;
+    case 2:
+        // Flight after the throw. Gravity is FIX(2) per frame.
+        self->posX.val += self->velocityX;
+        self->posY.val += self->velocityY;
+        self->velocityY -= FIX(2);
+        break;
+    }
+
+    if (self->ext.et_BibleSubwpn.unk86) {
+        // ponytail: PS1 spawns BP_BIBLE_TRAIL here every frame. The PRG has no
+        // trail factory call, so no trail is spawned. Add a factory call if the
+        // PRG adds one later.
+        if (g_GameTimer % 10 == 0) {
+            SatMariaPlaySfx(0x6EF); // SFX_BIBLE_SUBWPN_SWISH
+        }
+    }
+    // ponytail: PRG writes g_Player+0x3DC = 4 (0x060B5F4E) during setup. Not ported:
+    // purpose unknown, to be traced.
+}
+
 /* The ported blueprints: their entity functions (the factory table
  * 0x060C1F24, 6 bytes a blueprint; byte 0 indexes the function table
  * 0x060C1DB0). */
@@ -2245,6 +2383,8 @@ static PfnEntityUpdate SatMariaBlueprintUpdate(u32 blueprint) {
         return SatMariaAxeUpdate; // child 36
     case 2:
         return SatMariaCrossUpdate; // child 3
+    case 61:
+        return SatMariaBibleUpdate; // child 53
     case 102:
         return SatMariaInvincibilityUpdate; // child 91
     }
@@ -2582,6 +2722,40 @@ static void SatMariaInstallCross(void) {
     s_SatMariaCrossFrame0 = frame0 - 1; // anim pose 1 is frame 1
 }
 
+/* The PS1 book of the Bible (DRA EntitySubwpnBible: tpage 0x1E, u 0x98,
+ * v 0xD8, 16x24, CLUT 0x17F). F_GAME.BIN puts it in tile block 27 (VRAM
+ * x 0x3A0, y 384; LoadStageTileset), row 88, halfword 6. Image slot after
+ * the cross, frame slot after the cross frames. */
+static void SatMariaInstallBible(void) {
+    static u8 rows[24 * 64];
+    static u8 g[4 + 16 * 24 / 2];
+    static short frame[4];
+    s32 img = 256 + SAT_MARIA_IMAGE_COUNT + SAT_MARIA_FIREBALL_IMAGES + 1 +
+              SAT_MARIA_CROSS_FRAMES;
+    s32 slot = SAT_MARIA_FRAME_COUNT + SAT_MARIA_FIREBALL_FRAMES + 1 +
+               SAT_MARIA_CROSS_FRAMES;
+    s32 y;
+
+    s_SatMariaBibleFrame = 0;
+    if (FileReadToBuf(SOTN_DATA_DIR "/BIN/F_GAME.BIN", rows,
+                      27 * 0x2000 + 88 * 64, sizeof(rows)) < (s32)sizeof(rows)) {
+        fprintf(stderr, "[satmaria] F_GAME.BIN bible missing: not drawn\n");
+        return;
+    }
+    g[0] = 16;
+    g[1] = 24;
+    g[2] = g[3] = 0;
+    for (y = 0; y < 24; y++) { // PS1 4bpp: the PC sheet layout already
+        memcpy(g + 4 + y * 8, rows + y * 64 + 6 * 2, 8);
+    }
+    g_PlOvlSpritesheet[img] = g;
+    frame[0] = (short)(img | 0x8000);
+    frame[1] = -8;
+    frame[2] = -12;
+    s_SatMariaFrameSlots[slot] = frame;
+    s_SatMariaBibleFrame = slot;
+}
+
 static void SatMariaInstallGfx(void) {
     PlayerDraw* draw;
     Entity* e;
@@ -2598,6 +2772,7 @@ static void SatMariaInstallGfx(void) {
     SatMariaInstallFireball();
     SatMariaInstallFlask();
     SatMariaInstallCross();
+    SatMariaInstallBible();
     g_api.o.spriteBanks[0x10] = (SpriteParts**)s_SatMariaFrameSlots;
     for (i = 0; i < 16; i++) {
         s_SatMariaClut[i] = g_SatMariaPalette[i];
