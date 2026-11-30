@@ -27,33 +27,34 @@
 // MP bar: palette 10 (a red-to-white ramp) moved by 0..11 colours
 #define HUD_SAT_MP_SHIFTS 12
 
-// VRAM that no stage used in VRAM dumps of 17 stages (normal, reverse,
-// ST0, Saturn) and of Saturn Maria play: x 480..511 from row 256, the right
-// half of tpage 0x17 (RARE, RNZ0 and ST0 load data to x 448..479). The art
-// takes 120x184 4bpp (s_Place; an edge at u 256 wraps to 0 in a u8), its 23
-// CLUTs (11 palettes, 12 MP ramps) the 12 rows under it, two a row. A prim names a CLUT by its g_ClutIds slot:
-// port slots above the stock 0x300, below NAME_CLUT 0x3FE.
-// Hud_PatchVram sends it again after each F_GAME load.
-#define HUD_SAT_VRAM_X 480
-#define HUD_SAT_VRAM_Y 256
-#define HUD_SAT_U0 (HUD_SAT_VRAM_X % 64 * 4) // u of the art in its tpage
-#define HUD_SAT_ART_W 120
-#define HUD_SAT_ART_H 184
-#define HUD_SAT_CLUT_X HUD_SAT_VRAM_X
-#define HUD_SAT_CLUT_Y (HUD_SAT_VRAM_Y + HUD_SAT_ART_H)
+// Page 0x1C: stage banks stop above row 384 at x >= 800. Both F_GAME
+// files leave this half-page blank and Hud_PatchVram restores the HUD after
+// their upload. The CLUTs sit below the pickup text strip (y 480..490) and
+// above the Cross crash lines (y 504, 508).
+#define HUD_SAT_VRAM_X 800
+#define HUD_SAT_VRAM_Y 384
+#define HUD_SAT_U0 (HUD_SAT_VRAM_X % 64 * 4)
+#define HUD_SAT_V0 (HUD_SAT_VRAM_Y % 256)
+#define HUD_SAT_ART_W 124
+#define HUD_SAT_ART_H 96
+#define HUD_SAT_CLUT_X 768
+#define HUD_SAT_CLUT_Y 491
 #define HUD_SAT_CLUT_SLOT 0x3E0
 
 typedef struct {
-    u8 u, v, w, h;
+    u8 u, v, w, h, top;
 } HudSatImage;
 
 static HudSatImage s_Img[HUD_SAT_IMAGES];
-// u, v of each image in the art: the plaques (80 wide) on top, the vine
-// (48x96) under them, the digits, dash and bar (8x8) right of the vine
-static const u8 s_Place[HUD_SAT_IMAGES][2] = {
-    {0, 0},   {0, 24},  {0, 40},  {0, 48},  {0, 64},  {0, 88},
-    {48, 88}, {56, 88}, {64, 88}, {72, 88}, {80, 88}, {88, 88},
-    {96, 88}, {104, 88}, {112, 88}, {48, 96}, {56, 96}, {64, 96},
+// Pack the plaques beside the vine. Trim only transparent padding to keep
+// the right edge below u 256 and fit the digits in the last two rows.
+static const struct {
+    u8 u, v, top, bottom, right;
+} s_Place[HUD_SAT_IMAGES] = {
+    {44, 0, 4, 4, 0}, {44, 16}, {44, 32}, {44, 40}, {44, 56},
+    {0, 0, 0, 0, 4},
+    {44, 80}, {52, 80}, {60, 80}, {68, 80}, {76, 80}, {84, 80},
+    {92, 80}, {100, 80}, {108, 80}, {116, 80}, {44, 88}, {52, 88},
 };
 static u16 s_Tpage;
 static s32 s_State; // 0 = not loaded, 1 = ready, -1 = failed
@@ -74,7 +75,7 @@ static s32 HudSat_Upload(void) {
     static u16 dst[96 * 24]; // the biggest image: 48x96 at 4 px a word
     u16 clut[(HUD_SAT_BANKS + HUD_SAT_MP_SHIFTS) * 16];
     RECT r;
-    s32 i, k, x, y, w, h, off, u, v;
+    s32 i, k, x, y, w, h, off, u, v, srcW, srcH, top;
 
     if (FileReadToBuf(HUD_SAT_PRG, tbl, HUD_SAT_IMAGES_AT, sizeof(tbl)) !=
             sizeof(tbl) ||
@@ -88,12 +89,16 @@ static s32 HudSat_Upload(void) {
         return 0;
     }
     for (i = 0; i < HUD_SAT_IMAGES; i++) {
-        w = tbl[i * 4] * 2;
-        h = tbl[i * 4 + 1] * 2;
+        srcW = tbl[i * 4] * 2;
+        srcH = tbl[i * 4 + 1] * 2;
+        top = s_Place[i].top;
+        w = srcW - s_Place[i].right;
+        h = srcH - top - s_Place[i].bottom;
         off = HudSat_Be16(tbl + i * 4 + 2) * 8;
-        u = s_Place[i][0];
-        v = s_Place[i][1];
-        if (w * h / 4 > LEN(dst) || off + w * h / 2 > HUD_SAT_CHR_SIZE ||
+        u = s_Place[i].u;
+        v = s_Place[i].v;
+        if (w <= 0 || h <= 0 || srcW % 4 || w % 4 ||
+            w * h / 4 > LEN(dst) || off + srcW * srcH / 2 > HUD_SAT_CHR_SIZE ||
             u + w > HUD_SAT_ART_W || v + h > HUD_SAT_ART_H) {
             return 0;
         }
@@ -101,10 +106,14 @@ static s32 HudSat_Upload(void) {
         for (k = 0; k < w * h / 4; k++) {
             dst[k] = 0;
         }
-        for (y = 0; y < h; y++) {
-            for (x = 0; x < w; x++) {
-                k = chr[off + (y * w + x) / 2] >> (x & 1 ? 0 : 4) & 15;
-                dst[(y * w + x) / 4] |= k << (x % 4 * 4);
+        for (y = 0; y < srcH; y++) {
+            for (x = 0; x < srcW; x++) {
+                k = chr[off + (y * srcW + x) / 2] >> (x & 1 ? 0 : 4) & 15;
+                if (x < w && y >= top && y < top + h) {
+                    dst[((y - top) * w + x) / 4] |= k << (x % 4 * 4);
+                } else if (k) {
+                    return 0;
+                }
             }
         }
         r.x = HUD_SAT_VRAM_X + u / 4;
@@ -113,9 +122,10 @@ static s32 HudSat_Upload(void) {
         r.h = h;
         LoadImage(&r, (u_long*)dst);
         s_Img[i].u = HUD_SAT_U0 + u;
-        s_Img[i].v = v;
+        s_Img[i].v = HUD_SAT_V0 + v;
         s_Img[i].w = w;
         s_Img[i].h = h;
+        s_Img[i].top = top;
     }
     for (i = 0; i < HUD_SAT_BANKS * 16; i++) { // Saturn: colour 0 is clear
         clut[i] = i % 16 ? HudSat_Colour(pal + 2 + i * 2) : 0;
@@ -166,7 +176,7 @@ void SetTexturedPrimRect(
 static void HudSat_Sprite(Primitive* p, s32 img, s32 pal, s32 x, s32 y) {
     HudSatImage* m = &s_Img[img];
 
-    SetTexturedPrimRect(p, x, y, m->w, m->h, m->u, m->v);
+    SetTexturedPrimRect(p, x, y + m->top, m->w, m->h, m->u, m->v);
     p->tpage = s_Tpage;
     g_ClutIds[HUD_SAT_CLUT_SLOT + pal] =
         GetClut(HUD_SAT_CLUT_X + pal % 2 * 16, HUD_SAT_CLUT_Y + pal / 2);
