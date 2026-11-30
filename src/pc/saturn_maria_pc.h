@@ -96,6 +96,8 @@ bool SaturnSfx_PlayMaria(s16 id);
 /* maria_saturn_c.c state for the PC hitboxes of pl_maria_saturn.c: the
  * scene timer, and g_Player.unk44 bit 0x80 (the slide kick hit). */
 s32 SatMariaInvincibleScene(void);
+/* Invincibility (blueprint 0x66) sets the scene timer, g_Player +0x3E2. */
+void SatMariaSetInvincibleScene(s32 frames);
 void SatMariaSetKickHit(s32 hit);
 
 /* The PC PlayerStatus fields that the Saturn code uses. maria_saturn_c.c

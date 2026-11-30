@@ -3171,6 +3171,9 @@ void func_060AA0A0(void) {
 s32 SatMariaInvincibleScene(void) {
     return s_SatMariaTimers[MARIA_PL_T_INVINCIBLE_SCENE];
 }
+void SatMariaSetInvincibleScene(s32 frames) {
+    s_SatMariaTimers[MARIA_PL_T_INVINCIBLE_SCENE] = frames;
+}
 void SatMariaSetKickHit(s32 hit) {
     if (hit) {
         g_Player.unk44 |= 0x80;

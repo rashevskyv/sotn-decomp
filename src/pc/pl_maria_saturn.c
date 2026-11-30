@@ -1121,6 +1121,721 @@ static void SatMariaHolyWaterFlameUpdate(Entity* self) {
     self->hitboxOffY = -height >> 1;
 }
 
+Entity* SatMariaCreateEntFactory(Entity* source, u32 factoryParams, s32 arg2);
+
+/* Spells (cast steps 0x30-0x35, parser func_060BABE0). Their PRG fields
+ * that the PC Entity has no name for live here. */
+typedef struct {
+    Entity* target; // Owl +0x8C
+    s16 timer;      // +0x94: the summon sound, all spells
+    s16 count;      // +0x80
+    s16 life;       // Owl +0x7C
+    s16 offX, offY; // Owl +0x84/+0x86: hover point from Maria
+    s16 wait;       // Owl +0x88
+    s16 targetId;   // Owl +0x90
+    s16 angle;      // Owl +0x30, Dragon +0x1E
+    s16 phase;      // Dragon +0x82
+    s16 flip;       // Owl func_060BC23C counter
+    s16 frame;      // the Saturn animCurFrame (+0x52)
+    s16 hitboxState;
+} SatMariaSpell;
+typedef char sat_maria_spell_size_check[
+    (sizeof(SatMariaSpell) <= sizeof(((Entity*)0)->ext)) ? 1 : -1];
+#define SPELL(e) ((SatMariaSpell*)&(e)->ext)
+
+/* First PC frame of the owl (MAR_W.CHR resource 11) and turtle (9) art;
+ * 0 = not installed. Texture slots 13 and 12, CLUTs 0x8115 and 0x8116
+ * (the PSP Maria owl and turtle ids). */
+#define SAT_MARIA_OWL_DRAW 13
+#define SAT_MARIA_OWL_PAL 0x8115
+#define SAT_MARIA_TURTLE_DRAW 12
+#define SAT_MARIA_TURTLE_PAL 0x8116
+static s32 s_SatMariaOwlFrame0;
+static s32 s_SatMariaTurtleFrame0;
+
+static void SatMariaSpellFollow(Entity* self, SatMariaEntity* pl) {
+    self->posX.val = pl->posX;
+    self->posY.val = pl->posY;
+    self->facingLeft = pl->facingLeft;
+}
+
+/* Every summon plays 0x5CF once, at a frame of its own (+0x94). */
+static void SatMariaSpellChime(Entity* self, s32 frame) {
+    if (++SPELL(self)->timer == frame) {
+        SatMariaPlaySfx(0x5CF);
+    }
+}
+
+/* Guardian Knuckle (blueprint 83, func_060BADA8, cast step 0x30). It
+ * lives while Maria's anim is 0x060C3518. From pose 21 on, the punch
+ * (combat 0x060C7B68: attack 50, 32x16 box 32 px in front) is live; Maria
+ * dashes at pose 20 (func_060A9064). ponytail: the fist sprite (images
+ * 0x060C67D8, frames 0x060C6770, palette 0x060C67B4: MAR_W.CHR resource 8)
+ * is not drawn, its pixels are not where resource 8 points; nor the 16
+ * blue trail prims (func_060BAC78). */
+static void SatMariaKnuckleUpdate(Entity* self) {
+    SatMariaEntity* pl = SatMariaPlayer();
+
+    if (pl->anim != SAT_PRG(0x060C3518)) {
+        DestroyEntity(self);
+        return;
+    }
+    if (!self->step) {
+        self->flags = FLAG_KEEP_ALIVE_OFFCAMERA | FLAG_POS_PLAYER_LOCKED |
+                      FLAG_UNK_20000;
+        self->step++;
+    }
+    if (self->step == 1 && pl->pose > 20) {
+        SatMariaSetCombat(self, 0x060C7B68);
+        self->step++;
+    }
+    SatMariaSpellFollow(self, pl);
+}
+
+/* Turtle Healing (blueprint 84, func_060BAFF0, cast step 0x31). When
+ * Maria's anim turns 0x060C31E8 it heals a quarter of the max HP, once.
+ * It ends when her anim is neither 0x060C31AC nor 0x060C31E8; then the
+ * PRG makes blueprint 33 (0x060AEB18). Blueprint 88 (0x060AE3C0, params
+ * 2) is the turtle outline. The turtle frame is 0x060C7B78[Maria's pose]
+ * of the frames 0x060C68E8. ponytail: the 2 water prims are not drawn. */
+static void SatMariaTurtleUpdate(Entity* self) {
+    SatMariaEntity* pl = SatMariaPlayer();
+    s32 hp;
+
+    if (pl->anim != SAT_PRG(0x060C31AC) && pl->anim != SAT_PRG(0x060C31E8)) {
+        SatMariaCreateEntFactory(self, 0x00580021, 0);
+        DestroyEntity(self);
+        return;
+    }
+    SatMariaSpellChime(self, 56);
+    switch (self->step) {
+    case 0:
+        self->flags = FLAG_KEEP_ALIVE_OFFCAMERA | FLAG_POS_PLAYER_LOCKED |
+                      FLAG_UNK_20000;
+        self->animSet = 0x8010;
+        self->unk5A = SAT_MARIA_TURTLE_DRAW;
+        self->palette = SAT_MARIA_TURTLE_PAL;
+        self->zPriority = PLAYER.zPriority + 4;
+        SatMariaCreateEntFactory(self, 0x00020058, 0);
+        self->step++;
+        /* fallthrough */
+    case 1:
+        if (pl->anim == SAT_PRG(0x060C31E8)) {
+            hp = g_Status.hp + g_Status.hpMax / 4;
+            g_Status.hp = hp > g_Status.hpMax ? g_Status.hpMax : hp;
+            SatMariaPlaySfx(0x72F);
+            self->step++;
+        }
+        break;
+    case 2:
+        if (++SPELL(self)->count > 15) {
+            self->step++;
+        }
+        break;
+    default:
+        if (pl->pose == 26 && SPELL(self)->count) {
+            SPELL(self)->count--;
+        }
+        break;
+    }
+    SatMariaSpellFollow(self, pl);
+    SPELL(self)->frame = SAT_PRG(0x060C7B78)[pl->pose];
+    self->animCurFrame =
+        s_SatMariaTurtleFrame0 && self->step > 1 && SPELL(self)->frame < 10
+            ? s_SatMariaTurtleFrame0 + SPELL(self)->frame
+            : 0;
+}
+
+/* Flameburst shot (blueprint 89, func_060BB334). 10 px a frame at a random
+ * angle of 0x200 around Maria's front, 14 frames (anim 0x060C7B98), combat
+ * 0x060C7BB8 (attack 20, 16x16, fire); params 1 (one cast in 32) doubles
+ * the attack. The PRG sprite is fire art of the common bank (0x060474A0),
+ * not in MARIA.PRG; the PC draws the PS1 flame of the Holy Water. */
+static void SatMariaFlameShotUpdate(Entity* self) {
+    static const u8 tex[] = {28, 0, 28, 16, 28, 32, 28, 48,
+                             60, 0, 60, 16, 60, 32, 60, 48};
+    Primitive* prim;
+    s16 x, y, angle;
+    s32 k;
+
+    if (!self->step) {
+        self->primIndex = g_api.AllocPrimitives(PRIM_GT4, 1);
+        if (self->primIndex == -1) {
+            DestroyEntity(self);
+            return;
+        }
+        prim = &g_PrimBuf[self->primIndex];
+        prim->r0 = prim->r1 = prim->r2 = prim->r3 = 0x80;
+        prim->g0 = prim->g1 = prim->g2 = prim->g3 = 0x80;
+        prim->b0 = prim->b1 = prim->b2 = prim->b3 = 0x80;
+        prim->clut = PAL_UNK_1B0;
+        prim->tpage = 0x1A;
+        prim->priority = PLAYER.zPriority + 2;
+        prim->drawMode = DRAW_UNK_40 | DRAW_TPAGE2 | DRAW_TPAGE | DRAW_HIDE |
+                         DRAW_COLORS | DRAW_UNK02 | DRAW_TRANSP;
+        self->flags = FLAG_KEEP_ALIVE_OFFCAMERA | FLAG_POS_CAMERA_LOCKED |
+                      FLAG_HAS_PRIMS;
+        angle = (self->facingLeft ? 0x700 : 0xF00) + (rand() & 0x1FF);
+        self->velocityX = rcos(angle) * 160;
+        self->velocityY = -rsin(angle) * 128;
+        self->posX.val += self->velocityX * 2;
+        self->posY.val += self->velocityY * 2;
+        SatMariaSetCombat(self, 0x060C7BB8);
+        if (self->params) {
+            self->attack *= 2;
+        }
+        self->step++;
+    }
+    self->posX.val += self->velocityX;
+    self->posY.val += self->velocityY;
+    if (++self->poseTimer > 14) {
+        DestroyEntity(self);
+        return;
+    }
+    prim = &g_PrimBuf[self->primIndex];
+    x = self->posX.i.hi;
+    y = self->posY.i.hi;
+    k = (g_GameTimer + self->poseTimer) & 7;
+    prim->x0 = prim->x2 = x - 8;
+    prim->x1 = prim->x3 = x + 8;
+    prim->y0 = prim->y1 = y - 8;
+    prim->y2 = prim->y3 = y + 8;
+    prim->u0 = prim->u2 = tex[k * 2] + 0x80;
+    prim->u1 = prim->u3 = tex[k * 2] + 0x80 + 16;
+    prim->v0 = prim->v1 = tex[k * 2 + 1] + 0x80;
+    prim->v2 = prim->v3 = tex[k * 2 + 1] + 0x90;
+    prim->drawMode &= ~DRAW_HIDE;
+}
+
+/* Flameburst (blueprint 85, func_060BB4AC, cast step 0x32). Maria's anims
+ * 0x060C33D8 (raise), 0x060C3438 (charge), 0x060C34D4 (burst); while the
+ * burst anim runs it makes one shot (blueprint 89) a frame, 22 px in front
+ * of her. ponytail: the charge flame sprite (frames 0x060C6A1C,
+ * MAR_W.CHR resource 10) and the screen tint (0x060277D8) are not
+ * ported. */
+static void SatMariaFlameburstUpdate(Entity* self) {
+    SatMariaEntity* pl = SatMariaPlayer();
+    Entity* e;
+
+    if (pl->anim != SAT_PRG(0x060C33D8) && pl->anim != SAT_PRG(0x060C3438) &&
+        pl->anim != SAT_PRG(0x060C34D4)) {
+        DestroyEntity(self);
+        return;
+    }
+    SatMariaSpellChime(self, 104);
+    SatMariaSpellFollow(self, pl);
+    switch (self->step) {
+    case 0:
+        self->flags = FLAG_KEEP_ALIVE_OFFCAMERA | FLAG_POS_PLAYER_LOCKED |
+                      FLAG_UNK_20000;
+        SPELL(self)->count = (rand() & 31) == 0;
+        self->step++;
+        /* fallthrough */
+    case 1:
+        if (pl->anim == SAT_PRG(0x060C3438)) {
+            SatMariaPlaySfx(0x72A);
+            self->step++;
+        } else if (pl->pose == 15 && pl->poseTimer == 1) {
+            SatMariaCreateEntFactory(self, 0x00010058, 0);
+        }
+        return;
+    case 2:
+        if (pl->anim == SAT_PRG(0x060C34D4)) {
+            SatMariaPlaySfx(0x72B);
+            self->step++;
+        }
+        break;
+    }
+    if (pl->anim == SAT_PRG(0x060C34D4)) {
+        e = SatMariaCreateEntFactory(self, (SPELL(self)->count << 16) | 89, 0);
+        if (e && e->pfnUpdate == SatMariaFlameShotUpdate) {
+            e->posX.i.hi += pl->facingLeft ? -22 : 22;
+            e->posY.i.hi += 3;
+        }
+    }
+}
+
+/* func_060BC024: the next enemy for a summon to chase. The PRG marks the
+ * one it gives (flag 0x80000) and prefers an unmarked one ahead of the
+ * summon. ponytail: no mark on PC (that bit is a PC flag too): the first
+ * enemy ahead, else the last one on screen. */
+static Entity* SatMariaSpellTarget(Entity* self) {
+    Entity* e;
+    Entity* last = NULL;
+    s32 dir = self->facingLeft ? 1 : -1;
+
+    for (e = &g_Entities[0x40]; e < &g_Entities[0xC0]; e++) {
+        if (!e->entityId || !e->hitboxState || e->posX.i.hi < -16 ||
+            e->posX.i.hi > 336 || e->posY.i.hi > 240 || e->posY.i.hi < 0 ||
+            e->hitPoints > 0x6FFF) {
+            continue;
+        }
+        if ((e->posX.i.hi - self->posX.i.hi) * dir > 0) {
+            return e;
+        }
+        last = e;
+    }
+    return last;
+}
+
+/* The point a summon aims at: the target's hitbox. */
+static void SatMariaSpellAim(Entity* t, s16* x, s16* y) {
+    *x = t->posX.i.hi + (t->facingLeft ? -t->hitboxOffX : t->hitboxOffX);
+    *y = t->posY.i.hi + t->hitboxOffY;
+}
+
+/* func_060BC0F4: steer to the hover point (Maria + offX/offY). Returns 1
+ * while far, 2 when there, 0 when there on one axis only. */
+static s32 SatMariaOwlSteer(Entity* self) {
+    SatMariaSpell* s = SPELL(self);
+    s32 dx = (s16)(PLAYER.posX.i.hi + s->offX - self->posX.i.hi);
+    s32 dy = (s16)(PLAYER.posY.i.hi + s->offY - self->posY.i.hi);
+    s32 d2 = dx * dx + dy * dy, speed, vx, vy, r = 1;
+
+    s->angle = ratan2(-dy, dx);
+    if (d2 > 3600) {
+        speed = 40;
+    } else if (d2 > 400) {
+        speed = 16;
+    } else if (d2 > 100) {
+        speed = 10;
+    } else {
+        r = 0;
+        if (dx > 2) {
+            self->velocityX = 0x4000;
+        } else if (dx >= -2) {
+            r = 1;
+        } else {
+            self->velocityX = -0x4000;
+        }
+        if (dy > 2) {
+            self->velocityY = 0x4000;
+        } else if (dy >= -2) {
+            r++;
+        } else {
+            self->velocityY = -0x4000;
+        }
+        return r == 2 ? 2 : 0;
+    }
+    vx = rcos(s->angle) * speed;
+    vy = -rsin(s->angle) * speed;
+    if (self->velocityX > vx) {
+        self->velocityX -= 0x1000;
+    } else if (self->velocityX < vx) {
+        self->velocityX += 0x1000;
+    }
+    if (self->velocityY > vy) {
+        self->velocityY -= 0x1000;
+    } else if (self->velocityY < vy) {
+        self->velocityY += 0x1000;
+    }
+    return r;
+}
+
+/* Saturn animation {u16 duration, u16 frame} at self->anim (a PRG
+ * address); duration 0 loops. Sets the Saturn frame and the PC one. */
+static void SatMariaSpellAnimate(Entity* self, s32 frame0) {
+    const u8* a = (const u8*)self->anim + self->pose * 4;
+
+    if (!SaturnMariaReadU16(a)) {
+        self->pose = 0;
+        a = (const u8*)self->anim;
+    }
+    SPELL(self)->frame = SaturnMariaReadU16(a + 2);
+    self->animCurFrame = frame0 ? frame0 + SPELL(self)->frame : 0;
+    if (++self->poseTimer >= SaturnMariaReadU16(a)) {
+        self->poseTimer = 0;
+        self->pose++;
+    }
+}
+
+/* Owl Summon (blueprint 87, func_060BC320, cast step 0x34). Up to two
+ * owls (the parser counts them). The owl rises over Maria, hovers by her
+ * (and sits on her shoulder while she stands), and now and then dives at
+ * an enemy (state 5: combat 0x060C7CF0, attack 30, an 8x8 box) and flies
+ * off screen. After 2000 frames it slows down and fades.
+ * ponytail: no feather trail (blueprint 92) nor sparkle (blueprint 91);
+ * Unk_060AA754/784 (0x800) are not known; no fade, it just goes. */
+static void SatMariaOwlUpdate(Entity* self) {
+    static u16 s_OwlCount; // 0x060C7D00
+    SatMariaEntity* pl = SatMariaPlayer();
+    SatMariaSpell* s = SPELL(self);
+    s32 res, standing, vx, vy, n = 0;
+    s16 ax, ay, d;
+    Entity* t;
+
+    standing = pl->step == 0 && pl->step_s == 1;
+    SatMariaSpellChime(self, 88);
+    switch (self->step) {
+    case 0:
+        s->count = s_OwlCount++;
+        self->zPriority = PLAYER.zPriority + (s->count & 1 ? 4 : -4);
+        self->flags = FLAG_KEEP_ALIVE_OFFCAMERA | FLAG_POS_CAMERA_LOCKED;
+        self->animSet = 0x8010;
+        self->unk5A = SAT_MARIA_OWL_DRAW;
+        self->palette = SAT_MARIA_OWL_PAL;
+        self->anim = (AnimationFrame*)SAT_PRG(0x060C7C5C);
+        self->posX.i.hi = PLAYER.posX.i.hi + (pl->facingLeft ? -9 : 9);
+        self->posY.i.hi = PLAYER.posY.i.hi - 50;
+        self->facingLeft = !pl->facingLeft;
+        SatMariaCreateEntFactory(self, 0x00040058, 0);
+        self->step++;
+        break;
+    case 1:
+        if (pl->animCurFrame != 0x100) {
+            break;
+        }
+        SatMariaPlaySfx(0x72D);
+        self->step_s = 0;
+        self->step++;
+        break;
+    case 2:
+        if (++self->step_s > 15) {
+            SatMariaSetCombat(self, 0x060C7CF0);
+            s->hitboxState = self->hitboxState;
+            self->velocityY = FIX(-2);
+            self->step++;
+        }
+        break;
+    case 3:
+        self->velocityY += 0x2000;
+        if (self->velocityY >= 0) {
+            s->offX = self->posX.i.hi - PLAYER.posX.i.hi;
+            s->offY = self->posY.i.hi - PLAYER.posY.i.hi;
+            self->step++;
+            self->step_s = 0;
+        }
+        break;
+    case 4:
+        res = SatMariaOwlSteer(self);
+        self->hitFlags = 0;
+        if (self->step_s == 0 && ++s->wait > 100 && !(rand() & 31)) {
+            s->wait = 0;
+            t = SatMariaSpellTarget(self);
+            if (t) {
+                s->target = t;
+                s->targetId = t->entityId;
+                SatMariaSpellAim(t, &ax, &ay);
+                s->angle = ratan2(self->posY.i.hi - ay, ax - self->posX.i.hi);
+                self->velocityX = rcos(s->angle) * 48;
+                self->velocityY = -rsin(s->angle) * 48;
+                if (self->velocityY >= 0) {
+                    d = abs(0xC00 - (s->angle & 0xFFF));
+                    self->anim = (AnimationFrame*)SAT_PRG(
+                        d > 0x2AB ? 0x060C7C94 : d > 0x155 ? 0x060C7C8C : 0x060C7C84);
+                    self->pose = self->poseTimer = 0;
+                } else {
+                    self->anim = (AnimationFrame*)SAT_PRG(
+                        -self->velocityY > abs(self->velocityX) ? 0x060C7C5C : 0x060C7C70);
+                }
+                self->step++;
+                break;
+            }
+        }
+        if (self->step_s < 2) {
+            if (standing) {
+                self->step_s++;
+            }
+        } else if (standing) {
+            d = self->zPriority > PLAYER.zPriority ? 6 : -6;
+            s->offX = pl->facingLeft ? d : -d;
+            s->offY = -15;
+            if (res == 2) {
+                if (self->anim != (AnimationFrame*)SAT_PRG(0x060C7C9C)) {
+                    self->anim = (AnimationFrame*)SAT_PRG(0x060C7C9C);
+                    self->pose = self->poseTimer = 0;
+                }
+                s->life--;
+            }
+        } else {
+            s->offX = rand() & 31;
+            s->offY = -30 - (rand() & 15);
+            self->anim = (AnimationFrame*)SAT_PRG(0x060C7C5C);
+            self->poseTimer = 4;
+            self->pose = rand() & 3;
+            self->step_s = 0;
+        }
+        break;
+    case 5:
+        self->hitboxWidth = self->hitboxHeight = 8;
+        self->hitboxState = s->hitboxState;
+        t = s->target;
+        if (self->hitFlags || t->entityId != s->targetId) {
+            self->step++;
+            break;
+        }
+        SatMariaSpellAim(t, &ax, &ay);
+        ax -= self->posX.i.hi;
+        ay -= self->posY.i.hi;
+        if (abs(ax) <= 20 && abs(ay) <= 20) {
+            self->step++;
+            break;
+        }
+        d = ratan2(-ay, ax);
+        self->velocityX += rcos(d) * 16;
+        self->velocityY -= rsin(d) * 16;
+        s->angle = ratan2(-self->velocityY, self->velocityX);
+        vx = self->velocityX >> 16;
+        vy = self->velocityY >> 16;
+        if (vx * vx + vy * vy > 9) {
+            self->velocityX = rcos(s->angle) * 48;
+            self->velocityY = -rsin(s->angle) * 48;
+        }
+        break;
+    case 6:
+        if ((u16)(self->posX.i.hi + 32) > 384 || (u16)(self->posY.i.hi + 32) > 304) {
+            s->offX = rand() & 31;
+            s->offY = -30 - (rand() & 15);
+            self->anim = (AnimationFrame*)SAT_PRG(0x060C7C70);
+            self->hitboxWidth = self->hitboxHeight = 0;
+            self->step++;
+        }
+        break;
+    case 7:
+        if (!SatMariaOwlSteer(self)) {
+            self->anim = (AnimationFrame*)SAT_PRG(0x060C7C5C);
+            self->step = 4;
+            self->step_s = 0;
+        }
+        break;
+    case 100:
+        vx = self->velocityX;
+        vy = self->velocityY;
+        if (vx > 0xC000) {
+            self->velocityX -= 0x8000, n++;
+        } else if (vx < -0xC000) {
+            self->velocityX += 0x8000, n++;
+        }
+        if (vy > 0xC000) {
+            self->velocityY -= 0x8000, n++;
+        } else if (vy < -0xC000) {
+            self->velocityY += 0x8000, n++;
+        }
+        if (!n) {
+            s->count = 0x100;
+            self->step++;
+        }
+        break;
+    case 101:
+        s->count -= 9;
+        if (s->count < 0) {
+            DestroyEntity(self);
+            return;
+        }
+        break;
+    default:
+        DestroyEntity(self);
+        return;
+    }
+    // The 16-byte record has a 0x0 box; only state 5 hits.
+    if (self->step != 5) {
+        self->hitboxState = 0;
+    }
+    self->posX.val += self->velocityX;
+    self->posY.val += self->velocityY;
+    // func_060BC23C: face the way it flies; while it hovers, every 50
+    // frames, and turn away from Maria when it is by her.
+    if (self->step > 4) {
+        if (self->velocityX) {
+            self->facingLeft = self->velocityX > 0;
+        }
+    } else if (++s->flip > 50) {
+        s->flip = 0;
+        if (abs(s->offX + PLAYER.posX.i.hi - self->posX.i.hi) <= 29 &&
+            abs(s->offY + PLAYER.posY.i.hi - self->posY.i.hi) <= 29) {
+            if (self->facingLeft == PLAYER.facingLeft) {
+                self->facingLeft ^= 1;
+            }
+        } else if (self->velocityX) {
+            self->facingLeft = self->velocityX > 0;
+        }
+    }
+    if (++s->life > 2000 && self->step <= 99) {
+        self->step = 100;
+    }
+    SatMariaSpellAnimate(self, s_SatMariaOwlFrame0);
+    if ((s->frame == 5 || s->frame == 9) && self->poseTimer == 1 &&
+        (self->anim == (AnimationFrame*)SAT_PRG(0x060C7C5C) ||
+         self->anim == (AnimationFrame*)SAT_PRG(0x060C7C70) ||
+         self->anim == (AnimationFrame*)SAT_PRG(0x060C7C9C))) {
+        SatMariaPlaySfx(0x72E);
+    }
+}
+
+/* Dragon body part (blueprint 90, func_060BB868; params n = 0..15, each
+ * part makes part n + 1 on its 4th frame). It grows for 16 frames, lives
+ * as long as Maria holds her pose (the word at 0x060C33CC, 597 frames),
+ * shrinks for 16 frames and is gone 6 frames later. Even parts hit
+ * (combat 0x060C7BFA: attack 25, 16x16). It flies 4 px a frame and turns
+ * by 8/64 of its speed a frame.
+ * ponytail: the PRG turn angle (r13, from +0x30..+0x62) is not decoded,
+ * so each part turns to the nearest enemy, else circles over Maria; the
+ * PRG draws a textured quad (source not decoded), the PC a blue one. */
+static void SatMariaDragonPartUpdate(Entity* self) {
+    SatMariaSpell* s = SPELL(self);
+    Primitive* prim;
+    Entity* t;
+    s16 ax, ay, a, r;
+    s32 n = self->params;
+
+    switch (self->step) {
+    case 0:
+        self->primIndex = g_api.AllocPrimitives(PRIM_G4, 1);
+        if (self->primIndex == -1) {
+            DestroyEntity(self);
+            return;
+        }
+        prim = &g_PrimBuf[self->primIndex];
+        prim->priority = PLAYER.zPriority - (n - 20);
+        prim->drawMode = DRAW_HIDE;
+        self->flags = FLAG_KEEP_ALIVE_OFFCAMERA | FLAG_POS_CAMERA_LOCKED |
+                      FLAG_HAS_PRIMS;
+        s->count = 0;
+        if (!(n & 1)) {
+            SatMariaSetCombat(self, 0x060C7BFA);
+        }
+        s->angle = self->facingLeft ? 0x800 : 0;
+        self->velocityX = rcos(s->angle) * 64;
+        self->velocityY = 0;
+        self->step++;
+        break;
+    case 1:
+        s->count += 16;
+        if (s->count >= (n <= 11 ? 0x100 : 0x100 - (n - 11) * 48)) {
+            self->step++;
+        }
+        break;
+    case 2:
+        if (s->phase++ == 3 && n <= 14) {
+            SatMariaCreateEntFactory(self, ((n + 1) << 16) | 90, 0);
+        }
+        if (s->phase > SaturnMariaReadU16(SAT_PRG(0x060C33CC))) {
+            self->step++;
+        }
+        break;
+    case 3:
+        s->count = s->count > 15 ? s->count - 16 : 0;
+        if (!s->count) {
+            self->hitboxState = 0;
+            self->step++;
+        }
+        break;
+    case 10:
+        DestroyEntity(self);
+        return;
+    default:
+        self->step++;
+        break;
+    }
+    t = SatMariaSpellTarget(self);
+    if (t) {
+        SatMariaSpellAim(t, &ax, &ay);
+    } else {
+        ax = PLAYER.posX.i.hi + (rcos(g_GameTimer * 32) >> 6);
+        ay = PLAYER.posY.i.hi - 48 + (rsin(g_GameTimer * 32) >> 8);
+    }
+    a = ratan2(ay - self->posY.i.hi, ax - self->posX.i.hi);
+    self->velocityX += rcos(a) * 8;
+    self->velocityY += rsin(a) * 8;
+    s->angle = ratan2(self->velocityY, self->velocityX);
+    self->velocityX = rcos(s->angle) * 64;
+    self->velocityY = rsin(s->angle) * 64;
+    self->posX.val += self->velocityX;
+    self->posY.val += self->velocityY;
+    prim = &g_PrimBuf[self->primIndex];
+    r = (12 * s->count) >> 8;
+    a = s->angle + 0x200;
+    prim->x0 = self->posX.i.hi + ((rcos(a) * r) >> 12);
+    prim->y0 = self->posY.i.hi + ((rsin(a) * r) >> 12);
+    prim->x1 = self->posX.i.hi + ((rcos(a + 0x400) * r) >> 12);
+    prim->y1 = self->posY.i.hi + ((rsin(a + 0x400) * r) >> 12);
+    prim->x3 = self->posX.i.hi + ((rcos(a + 0x800) * r) >> 12);
+    prim->y3 = self->posY.i.hi + ((rsin(a + 0x800) * r) >> 12);
+    prim->x2 = self->posX.i.hi + ((rcos(a + 0xC00) * r) >> 12);
+    prim->y2 = self->posY.i.hi + ((rsin(a + 0xC00) * r) >> 12);
+    prim->r0 = prim->r1 = 0x20;
+    prim->g0 = prim->g1 = 0x60;
+    prim->b0 = prim->b1 = 0xF0;
+    prim->r2 = prim->r3 = 0x10;
+    prim->g2 = prim->g3 = 0x30;
+    prim->b2 = prim->b3 = 0xA0;
+    if (s->count) {
+        prim->drawMode &= ~DRAW_HIDE;
+    } else {
+        prim->drawMode |= DRAW_HIDE;
+    }
+}
+
+/* Dragon Summon (blueprint 86, func_060BBEF8, cast step 0x33). It lives
+ * while Maria's anim is one of 0x060C32BC, 0x060C32F8, 0x060C3390,
+ * 0x060C33B0; when it turns 0x060C3390 it makes the first body part
+ * (blueprint 90) and goes. Blueprint 88 params 3 is the dragon outline.
+ * The cast is long in the PRG too: the last anim holds 597 + 56 frames. */
+static void SatMariaDragonUpdate(Entity* self) {
+    SatMariaEntity* pl = SatMariaPlayer();
+    u8* anim = pl->anim;
+
+    if (anim != SAT_PRG(0x060C32BC) && anim != SAT_PRG(0x060C32F8) &&
+        anim != SAT_PRG(0x060C3390) && anim != SAT_PRG(0x060C33B0)) {
+        DestroyEntity(self);
+        return;
+    }
+    SatMariaSpellChime(self, 80);
+    SatMariaSpellFollow(self, pl);
+    switch (self->step) {
+    case 0:
+        self->flags = FLAG_KEEP_ALIVE_OFFCAMERA | FLAG_POS_PLAYER_LOCKED;
+        SatMariaCreateEntFactory(self, 0x00030058, 0);
+        self->step++;
+        /* fallthrough */
+    case 1:
+        if (anim == SAT_PRG(0x060C3390)) {
+            SatMariaCreateEntFactory(self, 90, 0);
+            SatMariaPlaySfx(0x72C);
+            self->step++;
+        }
+        return;
+    default:
+        DestroyEntity(self);
+        return;
+    }
+}
+
+/* Invincibility (blueprint 0x66, func_060BCFF4, cast step 0x35). It hits
+ * with Maria's own box (combat 0x060C7D02: attack 20); when her cast anim
+ * ends it starts the 2000-frame scene timer (Maria takes no damage, the
+ * sub-weapons hit twice as hard) and goes when the timer ends. Blueprint
+ * 0x17 (0x060AE3C0 x4) is the four beasts. */
+static void SatMariaInvincibilityUpdate(Entity* self) {
+    SatMariaEntity* pl = SatMariaPlayer();
+
+    switch (self->step) {
+    case 0:
+        SatMariaSetCombat(self, 0x060C7D02);
+        self->flags = FLAG_KEEP_ALIVE_OFFCAMERA | FLAG_POS_PLAYER_LOCKED |
+                      FLAG_UNK_20000;
+        self->step++;
+        break;
+    case 1:
+        if (pl->poseTimer < 0) {
+            SatMariaSetInvincibleScene(2000);
+            self->step++;
+        }
+        break;
+    default:
+        if (!SatMariaInvincibleScene()) {
+            DestroyEntity(self);
+            return;
+        }
+        break;
+    }
+    SatMariaSpellFollow(self, pl);
+    self->hitboxOffX = pl->hitboxOffX;
+    self->hitboxOffY = pl->hitboxOffY;
+    self->hitboxWidth = pl->hitboxWidth;
+    self->hitboxHeight = pl->hitboxHeight;
+}
+
 /* The ported blueprints: their entity functions (the factory table
  * 0x060C1F24, 6 bytes a blueprint; byte 0 indexes the function table
  * 0x060C1DB0). */
@@ -1138,6 +1853,22 @@ static PfnEntityUpdate SatMariaBlueprintUpdate(u32 blueprint) {
         return SatMariaFireballUpdate; // child 0x45
     case 80:
         return SatMariaKickUpdate; // child 0x46
+    case 83:
+        return SatMariaKnuckleUpdate; // child 73
+    case 84:
+        return SatMariaTurtleUpdate; // child 74
+    case 85:
+        return SatMariaFlameburstUpdate; // child 75
+    case 86:
+        return SatMariaDragonUpdate; // child 76
+    case 87:
+        return SatMariaOwlUpdate; // child 77
+    case 89:
+        return SatMariaFlameShotUpdate; // child 78
+    case 90:
+        return SatMariaDragonPartUpdate; // child 79
+    case 102:
+        return SatMariaInvincibilityUpdate; // child 91
     }
     return NULL;
 }
