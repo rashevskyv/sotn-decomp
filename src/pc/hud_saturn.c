@@ -24,8 +24,7 @@
 #define HUD_SAT_CHR_SIZE 0x1840
 #define HUD_SAT_IMAGES 18
 #define HUD_SAT_BANKS 11
-// MP bar: palette 10 (a red-to-white ramp) moved by 0..11 colours
-#define HUD_SAT_MP_SHIFTS 12
+#define HUD_SAT_MP_BANK 10
 
 // Page 0x1C: stage banks stop above row 384 at x >= 800. Both F_GAME
 // files leave this half-page blank and Hud_PatchVram restores the HUD after
@@ -73,7 +72,7 @@ static s32 HudSat_Upload(void) {
     static u8 pal[2 + HUD_SAT_BANKS * 32];
     static u8 chr[HUD_SAT_CHR_SIZE];
     static u16 dst[96 * 24]; // the biggest image: 48x96 at 4 px a word
-    u16 clut[(HUD_SAT_BANKS + HUD_SAT_MP_SHIFTS) * 16];
+    u16 clut[HUD_SAT_BANKS * 16];
     RECT r;
     s32 i, k, x, y, w, h, off, u, v, srcW, srcH, top;
 
@@ -129,12 +128,6 @@ static s32 HudSat_Upload(void) {
     }
     for (i = 0; i < HUD_SAT_BANKS * 16; i++) { // Saturn: colour 0 is clear
         clut[i] = i % 16 ? HudSat_Colour(pal + 2 + i * 2) : 0;
-    }
-    for (i = 0; i < HUD_SAT_MP_SHIFTS * 16; i++) {
-        k = i / 16 + i % 16; // shift + colour; image 17 uses colours 1..3
-        k = k > 15 ? 15 : k;
-        clut[HUD_SAT_BANKS * 16 + i] =
-            i % 16 ? HudSat_Colour(pal + 2 + (10 * 16 + k) * 2) : 0;
     }
     for (i = 0; i < LEN(clut) / 16; i++) {
         r.x = HUD_SAT_CLUT_X + i % 2 * 16;
@@ -253,16 +246,11 @@ s32 HudSat_Draw(Primitive* p, s32 pauseStep) {
     h = g_Status.hpMax > 0 ? s_Hp * 90 / g_Status.hpMax : 0;
     HudSat_Bar(q[2], 0, 4, 116, 8, h);
 
-    // MP: 57 pixels. Saturn moves palette 10 by 4 colours a step (1..14
-    // pulse at full MP, 15 else) and so reads past the 11 palettes of this
-    // resource. ponytail: a ramp shift that looks like the Saturn shot
-    // (pink; full MP pulses red to white); exact once the Saturn VRAM
-    // palette table is known.
+    // The Saturn MP command uses 16-color bank mode (CMDPMOD 0x04C0).
+    // CMDCOLR's low four bits are replaced by the texel, so steps 1..15
+    // all select bank 10. The bank is already uploaded with the HUD.
     h = g_Status.mpMax > 0 ? g_Status.mp * 57 / g_Status.mpMax : 0;
-    t = g_Timer & 16 ? g_Timer & 15 : ~g_Timer & 15; // 0..15..0
-    pal = g_Status.mp == g_Status.mpMax ? t * (HUD_SAT_MP_SHIFTS - 1) / 15
-                                        : 10;
-    HudSat_Bar(q[11], HUD_SAT_BANKS + pal, 25, 116, 4, h);
+    HudSat_Bar(q[11], HUD_SAT_MP_BANK, 25, 116, 4, h);
 
     // hearts: images 6..15 are the digits 0..9; leading zeros hidden
     t = g_Status.hearts;
