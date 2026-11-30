@@ -783,6 +783,9 @@ static void ClearRows(int y0, int y1) {
     }
 }
 
+// SetDefDrawEnv rebuilt the draw env with ofs[1] = 0: forget the old hold
+void Wide_ResetHold(void) { hold_ofs = 0; }
+
 // The black bars of a stage frame: on a stage start (func_800E34DC), as the
 // screen before may have drawn there, and on a new canvas.
 void Wide_ClearBars(void) {

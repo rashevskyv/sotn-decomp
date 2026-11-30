@@ -674,6 +674,8 @@ void func_800E34DC(s32 arg0) {
 #ifdef PLATFORM_PSYZ
     if (!arg0) {
         void Wide_ClearBars(void);
+        void Wide_ResetHold(void);
+        Wide_ResetHold(); // the env ofs is back to 0
         Wide_ClearBars(); // the clip keeps rows 20..226: black bars
     }
 #endif
