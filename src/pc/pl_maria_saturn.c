@@ -3679,12 +3679,17 @@ static void SatMariaInstallFlask(void) {
 }
 
 /* The cross (func_060B7A48 step 0: resource 0x060C6D98 = images 0x060C5FB8,
- * palette 0x060C5F74 bank 0; MAR_W.CHR 0x3AA0, after resources 1-3).
+ * palette 0x060C5F74 bank 0; MAR_W.CHR 0x4420). MAR_W.CHR holds the
+ * resources in this load order: 0x060C6D74 at 0, 6D80 0x1780, 6D8C 0x1A80,
+ * 6DC8 (knuckle) 0x3AA0, 6D98 (cross) 0x4420, 6DA4 0x4B20, 6DB0 0x6360,
+ * 6DBC (fireball) 0xD360, 6DD4 0xD780, 6DE0 0xDA60, 6DEC 0xEE60, 6DF8
+ * 0xFE40; each starts where the last image table end mark of the one
+ * before points, and the last ends at the file size 0x111C0.
  * Frames 0x060C5F40[1-8]: u16 flags at +4 (0x30 = flipped both ways),
  * pivot at +6/+8, image (0-4, 24x20) at +10. A flipped frame gets its own
  * reversed copy of the image. Image slots after the flask, frame slots
  * after the flask frame. */
-#define SAT_MARIA_CROSS_CHR 0x3AA0
+#define SAT_MARIA_CROSS_CHR 0x4420
 #define SAT_MARIA_CROSS_FRAMES 8
 static void SatMariaInstallCross(void) {
     static u8 gfx[SAT_MARIA_CROSS_FRAMES][4 + 24 * 20 / 2];
