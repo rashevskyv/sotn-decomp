@@ -2031,16 +2031,10 @@ static void SatMariaInvincibilityUpdate(Entity* self) {
  * A hit with hitFlags 2 bounces it: X halves and reverses, Y = -3.0.
  * The blade corners use radius 26 in X and 21 in Y (PS1 uses 21 for both).
  * The trail is four GT4 pieces that copy the blade every 2 frames.
- * Art: the PS1 trail colours (D_80155E70 in PS1), tpage 0x1C, CLUT 0x1AB
- * (the PS1 axe). The Saturn trail colour table at 0x060C79CC is not used.
+ * The PS1 axe texture uses tpage 0x1C and CLUT 0x1AB.
+ * Saturn supplies ten RGB555 Gouraud offsets at 0x060C79CC.
  */
-
-/* PS1 D_80155E70: 10 trail colours, RGB (the 4th byte is padding). */
-static const u8 s_SatMariaAxeRgb[10][3] = {
-    {0x4F, 0x4F, 0x4F}, {0x4F, 0x4F, 0x4F}, {0x4F, 0x4F, 0x4F},
-    {0x3F, 0x3F, 0x5F}, {0x3F, 0x3F, 0x5F}, {0x3F, 0x3F, 0x5F},
-    {0x2F, 0x2F, 0x6F}, {0x2F, 0x2F, 0x6F},
-    {0x1F, 0x1F, 0x7F}, {0x1F, 0x1F, 0x7F}};
+#define SAT_MARIA_AXE_TRAIL_FRAMES 10
 
 /* One blade corner: centre (cx, cy), angle ang (4096 = one turn). */
 static void SatMariaAxePoint(s32 cx, s32 cy, s32 ang, s16* x, s16* y) {
@@ -2187,10 +2181,12 @@ static void SatMariaAxeUpdate(Entity* self) {
                 prim->x3 = head->x3; prim->y3 = head->y3;
             }
             rgbIdx = self->ext.subwpnAxe.unk8C[i - 1]++;
-            if (rgbIdx < 10) {
-                prim->r0 = prim->r1 = prim->r2 = prim->r3 = s_SatMariaAxeRgb[rgbIdx][0];
-                prim->g0 = prim->g1 = prim->g2 = prim->g3 = s_SatMariaAxeRgb[rgbIdx][1];
-                prim->b0 = prim->b1 = prim->b2 = prim->b3 = s_SatMariaAxeRgb[rgbIdx][2];
+            if (rgbIdx < SAT_MARIA_AXE_TRAIL_FRAMES) {
+                const u8* rgb = SAT_PRG(0x060C79CC) + rgbIdx * 4;
+                // Saturn's neutral channel is 16, PS1's is 0x80.
+                prim->r0 = prim->r1 = prim->r2 = prim->r3 = rgb[0] << 3;
+                prim->g0 = prim->g1 = prim->g2 = prim->g3 = rgb[1] << 3;
+                prim->b0 = prim->b1 = prim->b2 = prim->b3 = rgb[2] << 3;
                 prim->drawMode &= ~DRAW_HIDE;
             } else {
                 self->ext.subwpnAxe.unk90[i - 1] = 0;
