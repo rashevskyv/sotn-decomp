@@ -1141,6 +1141,9 @@ typedef struct {
     s16 flip;       // Owl func_060BC23C counter
     s16 frame;      // the Saturn animCurFrame (+0x52)
     s16 hitboxState;
+    Entity* leader;  // Dragon +0x88: the part in front
+    s16 trail[5][3]; // Dragon +0x8C: x, y, angle of the last 5 frames
+    s16 trailIdx;    // Dragon +0x62
 } SatMariaSpell;
 typedef char sat_maria_spell_size_check[
     (sizeof(SatMariaSpell) <= sizeof(((Entity*)0)->ext)) ? 1 : -1];
@@ -1157,6 +1160,14 @@ typedef char sat_maria_spell_size_check[
 #define SAT_MARIA_TURTLE_PAL 0x8116
 static s32 s_SatMariaOwlFrame0;
 static s32 s_SatMariaTurtleFrame0;
+
+/* The dragon head (MAR_W.CHR resource 12 image 3, 56x112) and body
+ * (image 4, 48x40), palette bank 1 into CLUT 0x117. Each draw slot has
+ * one VRAM area (g_PlayerDraw rect0) loaded per entity, so the head takes
+ * the turtle slot (VRAM 0x221,0x181) and all body parts the owl slot
+ * (0x231,0x181). */
+#define SAT_MARIA_DRAGON_PAL 0x8117
+static s32 s_SatMariaDragonFrame0; // head; the body is the next frame
 
 static void SatMariaSpellFollow(Entity* self, SatMariaEntity* pl) {
     self->posX.val = pl->posX;
@@ -1779,35 +1790,37 @@ static void SatMariaOwlUpdate(Entity* self) {
  * part makes part n + 1 on its 4th frame). It grows for 16 frames, lives
  * as long as Maria holds her pose (the word at 0x060C33CC, 597 frames),
  * shrinks for 16 frames and is gone 6 frames later. Even parts hit
- * (combat 0x060C7BFA: attack 25, 16x16). It flies 4 px a frame and turns
- * by 8/64 of its speed a frame.
- * ponytail: the PRG turn angle (r13, from +0x30..+0x62) is not decoded,
- * so each part turns to the nearest enemy, else circles over Maria; the
- * PRG draws a textured quad (source not decoded), the PC a blue one. */
+ * (combat 0x060C7BFA: attack 25, 16x16).
+ * The head (n = 0) flies 4 px a frame and turns by 8/64 of its speed a
+ * frame to the held d-pad direction. Each part keeps x, y and angle of
+ * its last 5 frames; a body part takes the oldest of the part in front.
+ * The PRG draws a distorted sprite: corners at radius count * 63 >> 8
+ * (head) or count * 31 >> 8 (body), at angle +-0x12E or +-0x1C5 and
+ * their opposites, texture top to the front. The PC scales and rotates
+ * the entity sprite to the same corners (mirrored: top-left at +angle).
+ * ponytail: the PRG keeps the trail only when its +0x88 entity has
+ * +0x74 == 79 (not decoded); here every part keeps it. */
 static void SatMariaDragonPartUpdate(Entity* self) {
     SatMariaSpell* s = SPELL(self);
-    Primitive* prim;
-    Entity* t;
-    s16 ax, ay, a, r;
+    SatMariaSpell* l;
     s32 n = self->params;
+    s32 pad, dir, r, c, w, h;
+    s16* p;
 
     switch (self->step) {
     case 0:
-        self->primIndex = g_api.AllocPrimitives(PRIM_G4, 1);
-        if (self->primIndex == -1) {
-            DestroyEntity(self);
-            return;
-        }
-        prim = &g_PrimBuf[self->primIndex];
-        prim->priority = PLAYER.zPriority - (n - 20);
-        prim->drawMode = DRAW_HIDE;
-        self->flags = FLAG_KEEP_ALIVE_OFFCAMERA | FLAG_POS_CAMERA_LOCKED |
-                      FLAG_HAS_PRIMS;
+        self->flags = FLAG_KEEP_ALIVE_OFFCAMERA | FLAG_POS_CAMERA_LOCKED;
+        self->animSet = 0x8010;
+        self->unk5A = n ? SAT_MARIA_OWL_DRAW : SAT_MARIA_TURTLE_DRAW;
+        self->palette = SAT_MARIA_DRAGON_PAL;
+        self->zPriority = PLAYER.zPriority - (n - 20);
+        self->drawFlags = ENTITY_SCALEX | ENTITY_SCALEY | ENTITY_ROTATE;
         s->count = 0;
         if (!(n & 1)) {
             SatMariaSetCombat(self, 0x060C7BFA);
         }
         s->angle = self->facingLeft ? 0x800 : 0;
+        self->facingLeft = 1;
         self->velocityX = rcos(s->angle) * 64;
         self->velocityY = 0;
         self->step++;
@@ -1820,7 +1833,10 @@ static void SatMariaDragonPartUpdate(Entity* self) {
         break;
     case 2:
         if (s->phase++ == 3 && n <= 14) {
-            SatMariaCreateEntFactory(self, ((n + 1) << 16) | 90, 0);
+            Entity* next = SatMariaCreateEntFactory(self, ((n + 1) << 16) | 90, 0);
+            if (next && next != self) {
+                SPELL(next)->leader = self;
+            }
         }
         if (s->phase > SaturnMariaReadU16(SAT_PRG(0x060C33CC))) {
             self->step++;
@@ -1840,43 +1856,55 @@ static void SatMariaDragonPartUpdate(Entity* self) {
         self->step++;
         break;
     }
-    t = SatMariaSpellTarget(self);
-    if (t) {
-        SatMariaSpellAim(t, &ax, &ay);
-    } else {
-        ax = PLAYER.posX.i.hi + (rcos(g_GameTimer * 32) >> 6);
-        ay = PLAYER.posY.i.hi - 48 + (rsin(g_GameTimer * 32) >> 8);
+    p = s->trail[s->trailIdx];
+    s->trailIdx = s->trailIdx < 4 ? s->trailIdx + 1 : 0;
+    p[0] = self->posX.i.hi;
+    p[1] = self->posY.i.hi;
+    p[2] = s->angle;
+    if (n) {
+        if (!s->leader || s->leader->pfnUpdate != SatMariaDragonPartUpdate) {
+            s->leader = NULL; // the part in front is gone: stay
+        }
     }
-    a = ratan2(ay - self->posY.i.hi, ax - self->posX.i.hi);
-    self->velocityX += rcos(a) * 8;
-    self->velocityY += rsin(a) * 8;
-    s->angle = ratan2(self->velocityY, self->velocityX);
-    self->velocityX = rcos(s->angle) * 64;
-    self->velocityY = rsin(s->angle) * 64;
-    self->posX.val += self->velocityX;
-    self->posY.val += self->velocityY;
-    prim = &g_PrimBuf[self->primIndex];
-    r = (12 * s->count) >> 8;
-    a = s->angle + 0x200;
-    prim->x0 = self->posX.i.hi + ((rcos(a) * r) >> 12);
-    prim->y0 = self->posY.i.hi + ((rsin(a) * r) >> 12);
-    prim->x1 = self->posX.i.hi + ((rcos(a + 0x400) * r) >> 12);
-    prim->y1 = self->posY.i.hi + ((rsin(a + 0x400) * r) >> 12);
-    prim->x3 = self->posX.i.hi + ((rcos(a + 0x800) * r) >> 12);
-    prim->y3 = self->posY.i.hi + ((rsin(a + 0x800) * r) >> 12);
-    prim->x2 = self->posX.i.hi + ((rcos(a + 0xC00) * r) >> 12);
-    prim->y2 = self->posY.i.hi + ((rsin(a + 0xC00) * r) >> 12);
-    prim->r0 = prim->r1 = 0x20;
-    prim->g0 = prim->g1 = 0x60;
-    prim->b0 = prim->b1 = 0xF0;
-    prim->r2 = prim->r3 = 0x10;
-    prim->g2 = prim->g3 = 0x30;
-    prim->b2 = prim->b3 = 0xA0;
-    if (s->count) {
-        prim->drawMode &= ~DRAW_HIDE;
-    } else {
-        prim->drawMode |= DRAW_HIDE;
+    if (n && s->leader) {
+        l = SPELL(s->leader);
+        p = l->trail[l->trailIdx < 4 ? l->trailIdx + 1 : 0];
+        self->posX.i.hi = p[0];
+        self->posY.i.hi = p[1];
+        s->angle = p[2];
+    } else if (!n) {
+        pad =SatMariaPadPressed(); // Saturn bits: Up 0x1000, Down 0x2000,
+        dir = -1;                   // Left 0x4000, Right 0x8000
+        if (pad & 0x1000) {
+            dir = pad & 0x8000 ? 0xE00 : pad & 0x4000 ? 0xA00 : 0xC00;
+        } else if (pad & 0x2000) {
+            dir = pad & 0x8000 ? 0x200 : pad & 0x4000 ? 0x600 : 0x400;
+        } else if (pad & 0x8000) {
+            dir = 0;
+        } else if (pad & 0x4000) {
+            dir = 0x800;
+        }
+        if (dir >= 0) {
+            self->velocityX += rcos(dir) * 8;
+            self->velocityY += rsin(dir) * 8;
+            s->angle = ratan2(self->velocityY, self->velocityX);
+            self->velocityX = rcos(s->angle) * 64;
+            self->velocityY = rsin(s->angle) * 64;
+        } else {
+            s->angle = ratan2(self->velocityY, self->velocityX);
+        }
+        self->posX.val += self->velocityX;
+        self->posY.val += self->velocityY;
     }
+    r = (s->count * (n ? 31 : 63)) >> 8;
+    c = n ? 0x1C5 : 0x12E;
+    w = n ? 48 : 56;
+    h = n ? 40 : 112;
+    self->scaleX = r * rsin(c) / (w * 8);
+    self->scaleY = r * rcos(c) / (h * 8);
+    self->rotate = 0xC00 - s->angle;
+    self->animCurFrame =
+        s_SatMariaDragonFrame0 && s->count ? s_SatMariaDragonFrame0 + !!n : 0;
 }
 
 /* Dragon Summon (blueprint 86, func_060BBEF8, cast step 0x33). It lives
@@ -3481,7 +3509,7 @@ Entity* SatMariaCreateEntFactory(Entity* source, u32 factoryParams, s32 arg2) {
         e->ext.factory.paramsBase = (factoryParams & 0xFF0000) >> 8;
     } else {
         e->pfnUpdate = SatMariaBlueprintUpdate(bp);
-        e->params = (factoryParams >> 16) & 3;
+        e->params = (factoryParams >> 16) & 0xFF; // PRG: & 0xFF0000
     }
     e->posX.val = SatMariaPlayer()->posX;
     e->posY.val = SatMariaPlayer()->posY;
@@ -3508,6 +3536,7 @@ static u16 s_SatMariaFlaskClut[16];
 static u16 s_SatMariaCrossClut[16];
 static u16 s_SatMariaOwlClut[16];
 static u16 s_SatMariaTurtleClut[16];
+static u16 s_SatMariaDragonClut[16];
 static void SatMariaLoadClut(void) {
     RECT rect = {0x40, 0xF1, 16, 1};
     RECT fireball = {0xE0, 0xF1, 16, 1}; // g_ClutIds[0x11E]
@@ -3515,12 +3544,14 @@ static void SatMariaLoadClut(void) {
     RECT cross = {0xD0, 0xF1, 16, 1};    // g_ClutIds[0x11D]
     RECT owl = {0x50, 0xF1, 16, 1};      // g_ClutIds[0x115]
     RECT turtle = {0x60, 0xF1, 16, 1};   // g_ClutIds[0x116]
+    RECT dragon = {0x70, 0xF1, 16, 1};   // g_ClutIds[0x117]
     LoadImage(&rect, (u_long*)s_SatMariaClut);
     LoadImage(&fireball, (u_long*)s_SatMariaFireballClut);
     LoadImage(&flask, (u_long*)s_SatMariaFlaskClut);
     LoadImage(&cross, (u_long*)s_SatMariaCrossClut);
     LoadImage(&owl, (u_long*)s_SatMariaOwlClut);
     LoadImage(&turtle, (u_long*)s_SatMariaTurtleClut);
+    LoadImage(&dragon, (u_long*)s_SatMariaDragonClut);
 }
 
 /* Saturn colour to PSX: same 5-5-5 layout; 0 stays transparent. */
@@ -3741,78 +3772,93 @@ static short* SatMariaInstallFGame(s32 n, s32 row, s32* slotOut) {
     return frame[n];
 }
 
-/* A spell resource of MAR_W.CHR (resource table 0x060C6E18): images at
- * chr (u8 w/2, u8 h/2, u16 offset in 8-byte units), palette bank 0.
- * Frames 1..n-1 of the PRG frame table, one part each: flags +4 (0x10
- * flip X, 0x20 flip Y), centre +6/+8, image +10. Each frame gets its own
- * image copy in the image and frame slots *img and *slot, which move on.
- * Returns the frame of Saturn frame 0, or 0 when MAR_W.CHR is missing. */
+/* One image of a MAR_W.CHR spell resource (resource table 0x060C6E18):
+ * t is its entry (u8 w/2, u8 h/2, u16 offset in 8-byte units from chr).
+ * flags 0x10 flips X, 0x20 flips Y. The image goes to sheet slot *img and
+ * a frame centred on cx, cy to frame slot *slot; both move on. Returns 0
+ * when MAR_W.CHR is missing. */
 static u8 s_SatMariaChrPool[0x8000];
 static s32 s_SatMariaChrUsed;
 static short s_SatMariaChrFrames[64][4];
 static s32 s_SatMariaChrFramesUsed;
+static s32 SatMariaChrSprite(u32 chr, const u8* t, s32 flags, s32 cx, s32 cy,
+                             s32* img, s32* slot) {
+    s32 w = t[0] * 2, h = t[1] * 2, len = t[0] * h;
+    s32 k, x, y;
+    u8* g = s_SatMariaChrPool + s_SatMariaChrUsed;
+    short* frame;
+    u8 b;
+
+    if (s_SatMariaChrUsed + 4 + len > (s32)sizeof(s_SatMariaChrPool) ||
+        s_SatMariaChrFramesUsed >= LEN(s_SatMariaChrFrames) ||
+        FileReadToBuf(SOTN_DATA_DIR "/SATURN/MAR_W.CHR", g + 4,
+                      chr + SaturnMariaReadU16(t + 2) * 8, len) < len) {
+        fprintf(stderr, "[satmaria] MAR_W.CHR 0x%X missing: not drawn\n", chr);
+        return 0;
+    }
+    s_SatMariaChrUsed += 4 + len;
+    g[0] = w;
+    g[1] = h;
+    g[2] = g[3] = 0;
+    g += 4;
+    for (k = 0; k < len; k++) { // Saturn: high nibble first
+        g[k] = (u8)((g[k] >> 4) | (g[k] << 4));
+    }
+    for (y = 0; y < h && (flags & 0x10); y++) {
+        for (x = 0; x < w / 4; x++) {
+            b = g[y * w / 2 + x];
+            g[y * w / 2 + x] = (u8)((g[y * w / 2 + w / 2 - 1 - x] >> 4) |
+                                    (g[y * w / 2 + w / 2 - 1 - x] << 4));
+            g[y * w / 2 + w / 2 - 1 - x] = (u8)((b >> 4) | (b << 4));
+        }
+    }
+    for (y = 0; y < h / 2 && (flags & 0x20); y++) {
+        for (x = 0; x < w / 2; x++) {
+            b = g[y * w / 2 + x];
+            g[y * w / 2 + x] = g[(h - 1 - y) * w / 2 + x];
+            g[(h - 1 - y) * w / 2 + x] = b;
+        }
+    }
+    g_PlOvlSpritesheet[*img] = g - 4;
+    frame = s_SatMariaChrFrames[s_SatMariaChrFramesUsed++];
+    frame[0] = (short)(*img | 0x8000);
+    frame[1] = cx - t[0];
+    frame[2] = cy - t[1];
+    s_SatMariaFrameSlots[*slot] = frame;
+    ++*img;
+    ++*slot;
+    return 1;
+}
+
+/* Palette bank n (16 colours after the u16 count) of a resource. */
+static void SatMariaChrClut(u32 pal, s32 bank, u16* clut) {
+    s32 k;
+
+    for (k = 0; k < 16; k++) {
+        clut[k] = k ? SatMariaColour(SAT_PRG(pal + 2 + (bank * 16 + k) * 2)) : 0;
+    }
+}
+
+/* Frames 1..n-1 of a PRG frame table, one part each: flags +4, centre
+ * +6/+8, image +10 of the table images. Returns the frame of Saturn frame
+ * 0, or 0 when MAR_W.CHR is missing. */
 static s32 SatMariaInstallChr(u32 chr, u32 images, u32 frames, s32 n, u32 pal,
                               u16* clut, s32* img, s32* slot) {
     s32 frame0 = *slot - 1;
-    s32 i, k, x, y, w, h, len, flags;
+    s32 i;
     const u8* f;
-    const u8* t;
-    u8* g;
-    u8 b;
 
     for (i = 1; i < n; i++) {
         f = SaturnMariaPrgSlotPtr(SAT_PRG(frames) + i * 4);
-        if (!f || f[0] != 1) {
+        if (!f || f[0] != 1 ||
+            !SatMariaChrSprite(chr, SAT_PRG(images) + SaturnMariaReadU16(f + 10) * 4,
+                               SaturnMariaReadU16(f + 4),
+                               SaturnMariaReadS16(f + 6),
+                               SaturnMariaReadS16(f + 8), img, slot)) {
             return 0;
         }
-        t = SAT_PRG(images) + SaturnMariaReadU16(f + 10) * 4;
-        flags = SaturnMariaReadU16(f + 4);
-        w = t[0] * 2;
-        h = t[1] * 2;
-        len = w / 2 * h;
-        g = s_SatMariaChrPool + s_SatMariaChrUsed;
-        if (s_SatMariaChrUsed + 4 + len > (s32)sizeof(s_SatMariaChrPool) ||
-            s_SatMariaChrFramesUsed >= LEN(s_SatMariaChrFrames) ||
-            FileReadToBuf(SOTN_DATA_DIR "/SATURN/MAR_W.CHR", g + 4,
-                          chr + SaturnMariaReadU16(t + 2) * 8, len) < len) {
-            fprintf(stderr, "[satmaria] MAR_W.CHR 0x%X missing: not drawn\n", chr);
-            return 0;
-        }
-        s_SatMariaChrUsed += 4 + len;
-        g[0] = w;
-        g[1] = h;
-        g[2] = g[3] = 0;
-        g += 4;
-        for (k = 0; k < len; k++) { // Saturn: high nibble first
-            g[k] = (u8)((g[k] >> 4) | (g[k] << 4));
-        }
-        for (y = 0; y < h && (flags & 0x10); y++) {
-            for (x = 0; x < w / 4; x++) {
-                b = g[y * w / 2 + x];
-                g[y * w / 2 + x] = (u8)((g[y * w / 2 + w / 2 - 1 - x] >> 4) |
-                                        (g[y * w / 2 + w / 2 - 1 - x] << 4));
-                g[y * w / 2 + w / 2 - 1 - x] = (u8)((b >> 4) | (b << 4));
-            }
-        }
-        for (y = 0; y < h / 2 && (flags & 0x20); y++) {
-            for (x = 0; x < w / 2; x++) {
-                b = g[y * w / 2 + x];
-                g[y * w / 2 + x] = g[(h - 1 - y) * w / 2 + x];
-                g[(h - 1 - y) * w / 2 + x] = b;
-            }
-        }
-        g_PlOvlSpritesheet[*img] = g - 4;
-        s_SatMariaFrameSlots[*slot] =
-            s_SatMariaChrFrames[s_SatMariaChrFramesUsed++];
-        s_SatMariaFrameSlots[*slot][0] = (short)(*img | 0x8000);
-        s_SatMariaFrameSlots[*slot][1] = SaturnMariaReadS16(f + 6) - t[0];
-        s_SatMariaFrameSlots[*slot][2] = SaturnMariaReadS16(f + 8) - t[1];
-        ++*img;
-        ++*slot;
     }
-    for (k = 0; k < 16; k++) {
-        clut[k] = k ? SatMariaColour(SAT_PRG(pal + 2 + k * 2)) : 0;
-    }
+    SatMariaChrClut(pal, 0, clut);
     return frame0;
 }
 
@@ -3848,8 +3894,20 @@ static void SatMariaInstallGfx(void) {
                                                 19, 0x060C6938,
                                                 s_SatMariaTurtleClut, &img,
                                                 &slot);
+    s_SatMariaDragonFrame0 = slot;
+    if (!SatMariaChrSprite(0xFE40, SAT_PRG(0x060C6D50 + 3 * 4), 0, 0, 0, &img,
+                           &slot) ||
+        !SatMariaChrSprite(0xFE40, SAT_PRG(0x060C6D50 + 4 * 4), 0, 0, 0, &img,
+                           &slot)) {
+        s_SatMariaDragonFrame0 = 0;
+    }
+    SatMariaChrClut(0x060C6D0C, 1, s_SatMariaDragonClut);
     g_PlayerDraw[SAT_MARIA_OWL_DRAW].enableColorBlend = 0;
     g_PlayerDraw[SAT_MARIA_OWL_DRAW].flipX = 0;
+    // Slot 13 shares VRAM 0x221,0x101 with ghost slot 1 (InitRenderer);
+    // 0x231,0x181 (60x127 px, same tpage) is free.
+    g_PlayerDraw[SAT_MARIA_OWL_DRAW].rect0.x = 0x231;
+    g_PlayerDraw[SAT_MARIA_OWL_DRAW].rect0.y = 0x181;
     g_PlayerDraw[SAT_MARIA_TURTLE_DRAW].enableColorBlend = 0;
     g_PlayerDraw[SAT_MARIA_TURTLE_DRAW].flipX = 0;
     g_api.o.spriteBanks[0x10] = (SpriteParts**)s_SatMariaFrameSlots;
