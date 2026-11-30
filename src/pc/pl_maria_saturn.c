@@ -453,7 +453,7 @@ static void SatMariaSetAttackId(Entity* e) {
  * (step_s 0x41) and is live for the PRG pose window of its kind. */
 static void SatMariaKickUpdate(Entity* self) {
     SatMariaEntity* pl = SatMariaPlayer();
-    s32 kind = self->params & 3;
+    s32 kind = (self->params >> 8) & 3;
     const u8* window = SAT_PRG(0x060C21EC + kind * 4);
 
     if (pl->step_s != 0x41) {
@@ -1830,7 +1830,7 @@ static void SatMariaOwlUpdate(Entity* self) {
 static void SatMariaDragonPartUpdate(Entity* self) {
     SatMariaSpell* s = SPELL(self);
     SatMariaSpell* l;
-    s32 n = self->params;
+    s32 n = self->params >> 8;
     s32 pad, dir, r, c, w, h;
     s16* p;
 
@@ -3483,7 +3483,7 @@ static void SatMariaFactoryUpdate(Entity* self) {
             }
             return;
         }
-        e->pfnUpdate = SatMariaBlueprintUpdate(self->ext.factory.newEntityId);
+        e->pfnUpdate = SatMariaBlueprintUpdate(self->params);
         e->params = self->ext.factory.paramsBase +
                     (self->ext.factory.incParamsKind
                          ? self->ext.factory.spawnIndex
@@ -3505,6 +3505,7 @@ Entity* SatMariaCreateEntFactory(Entity* source, u32 factoryParams, s32 arg2) {
     static SatMariaEntity s_Dummy;
     static u8 s_Logged[0x100];
     u32 bp = factoryParams & 0xFFF;
+    u16 paramsBase = (factoryParams & 0xFF0000) >> 8;
     const u8* d = SAT_PRG(0x060C1F24 + bp * 6);
     Entity* e;
 
@@ -3525,7 +3526,7 @@ Entity* SatMariaCreateEntFactory(Entity* source, u32 factoryParams, s32 arg2) {
     if (d[1] > 1 || d[5]) {
         e->pfnUpdate = SatMariaFactoryUpdate;
         e->flags = FLAG_KEEP_ALIVE_OFFCAMERA;
-        e->ext.factory.newEntityId = bp;
+        e->params = bp;
         e->ext.factory.amount = d[1];
         e->ext.factory.nPerCycle = d[2] & 0x3F;
         e->ext.factory.isNonCritical = (d[2] >> 7) & 1;
@@ -3533,10 +3534,10 @@ Entity* SatMariaCreateEntFactory(Entity* source, u32 factoryParams, s32 arg2) {
         e->ext.factory.tCycle = d[3];
         e->ext.factory.kind = d[4] & 7;
         e->ext.factory.delay = d[5];
-        e->ext.factory.paramsBase = (factoryParams & 0xFF0000) >> 8;
+        e->ext.factory.paramsBase = paramsBase;
     } else {
         e->pfnUpdate = SatMariaBlueprintUpdate(bp);
-        e->params = (factoryParams >> 16) & 0xFF; // PRG: & 0xFF0000
+        e->params = paramsBase;
     }
     e->posX.val = SatMariaPlayer()->posX;
     e->posY.val = SatMariaPlayer()->posY;
