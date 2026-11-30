@@ -2646,6 +2646,223 @@ static void SatMariaStopwatchUpdate(Entity* self) {
     }
 }
 
+/* Rebound Stone (sub-weapon id 7, blueprint 50, child 42, func_060B09CC).
+ * PS1 counterpart: EntitySubwpnReboundStone (src/dra/84B88.c, also RicEntitySubwpnReboundStone).
+ * PRG literals checked against the PS1 code: launch angle 0x980 (facing left) and 0xE80
+ * (right), wall bounds -0x40..0x140, bounce angles 0x800 / 0x400 / 0x600.
+ * Speed 0x400 and life 0x40 come from the PS1 code. The trail is 16 PrimLineG2 prims. */
+
+static void SatMariaReboundBounce1(Entity* self, s32 bounceAngle) {
+    self->ext.reboundStone.stoneAngle =
+        (bounceAngle * 2) - self->ext.reboundStone.stoneAngle;
+    if (self->ext.reboundStone.unk82 == 0) {
+        self->ext.reboundStone.unk80++;
+        self->ext.reboundStone.unk82++;
+    }
+}
+
+static void SatMariaReboundBounce2(Entity* self, s32 bounceAngle) {
+    if (self->ext.reboundStone.unk82 == 0) {
+        SatMariaReboundBounce1(self, bounceAngle);
+    }
+}
+
+#define REBOUND_HIT_MASK                                                       \
+    (EFFECT_UNK_8000 | EFFECT_UNK_4000 | EFFECT_UNK_2000 | EFFECT_UNK_1000 |  \
+     EFFECT_UNK_0800 | EFFECT_BLOCK)
+#define REBOUND_KEEP_MASK                                                      \
+    (EFFECT_UNK_8000 | EFFECT_UNK_4000 | EFFECT_UNK_2000 | EFFECT_UNK_1000 |  \
+     EFFECT_UNK_0800 | EFFECT_UNK_0400 | EFFECT_UNK_0200 | EFFECT_UNK_0100)
+
+/* Probe one point of the stone path and pick the bounce angle.
+ * vertical = 1: Y probe, delta is deltaY (floor when > 0, ceiling when < 0).
+ * vertical = 0: X probe, delta is deltaX (right wall when > 0, left when < 0). */
+static void SatMariaReboundProbe(Entity* self, s32 x, s32 y, s32 delta, s32 vertical) {
+    Collider col;
+    s32 f;
+
+    g_api.CheckCollision(x, y, &col, 0);
+    f = col.effects & REBOUND_HIT_MASK;
+    if (!(f & EFFECT_SOLID)) {
+        return;
+    }
+    f &= REBOUND_KEEP_MASK;
+
+    if (vertical && delta > 0) {
+        if (f == EFFECT_NONE || (f & EFFECT_UNK_0800)) {
+            SatMariaReboundBounce1(self, 0x800);
+        }
+        if (f == EFFECT_UNK_8000) SatMariaReboundBounce2(self, 0x200);
+        if (f == (EFFECT_UNK_8000 | EFFECT_UNK_1000)) SatMariaReboundBounce2(self, 0x12E);
+        if (f == (EFFECT_UNK_8000 | EFFECT_UNK_2000)) SatMariaReboundBounce2(self, 0xA0);
+        if (f == (EFFECT_UNK_8000 | EFFECT_UNK_4000)) SatMariaReboundBounce2(self, 0x600);
+        if (f == (EFFECT_UNK_8000 | EFFECT_UNK_4000 | EFFECT_UNK_1000)) SatMariaReboundBounce2(self, 0x6D2);
+        if (f == (EFFECT_UNK_8000 | EFFECT_UNK_4000 | EFFECT_UNK_2000)) SatMariaReboundBounce2(self, 0x760);
+    }
+    if (vertical && delta < 0) {
+        if (f == EFFECT_NONE || (f & EFFECT_UNK_8000)) {
+            SatMariaReboundBounce1(self, 0x800);
+        }
+        if (f == EFFECT_UNK_0800) SatMariaReboundBounce2(self, 0xE00);
+        if (f == (EFFECT_UNK_0800 | EFFECT_UNK_1000)) SatMariaReboundBounce2(self, 0xED2);
+        if (f == (EFFECT_UNK_0800 | EFFECT_UNK_2000)) SatMariaReboundBounce2(self, 0xF60);
+        if (f == (EFFECT_UNK_0800 | EFFECT_UNK_4000)) SatMariaReboundBounce2(self, 0xA00);
+        if (f == (EFFECT_UNK_0800 | EFFECT_UNK_4000 | EFFECT_UNK_1000)) SatMariaReboundBounce2(self, 0x92E);
+        if (f == (EFFECT_UNK_0800 | EFFECT_UNK_4000 | EFFECT_UNK_2000)) SatMariaReboundBounce2(self, 0x8A0);
+    }
+    if (!vertical && delta > 0) {
+        if (f == EFFECT_NONE || TEST_BITS(f, EFFECT_UNK_4000 | EFFECT_UNK_0800) ||
+            TEST_BITS(f, EFFECT_UNK_8000 | EFFECT_UNK_4000)) {
+            SatMariaReboundBounce1(self, 0x400);
+        }
+        if (f == EFFECT_UNK_0800) SatMariaReboundBounce2(self, 0xE00);
+        if (f == (EFFECT_UNK_0800 | EFFECT_UNK_1000)) SatMariaReboundBounce2(self, 0xED2);
+        if (f == (EFFECT_UNK_0800 | EFFECT_UNK_2000)) SatMariaReboundBounce2(self, 0xF60);
+        if (f == EFFECT_UNK_8000) SatMariaReboundBounce2(self, 0x200);
+        if (f == (EFFECT_UNK_8000 | EFFECT_UNK_1000)) SatMariaReboundBounce2(self, 0x12E);
+        if (f == (EFFECT_UNK_8000 | EFFECT_UNK_2000)) SatMariaReboundBounce2(self, 0xA0);
+    }
+    if (!vertical && delta < 0) {
+        if (f == EFFECT_NONE || (f & (EFFECT_UNK_4000 | EFFECT_UNK_0800)) == EFFECT_UNK_0800 ||
+            (f & (EFFECT_UNK_8000 | EFFECT_UNK_4000)) == EFFECT_UNK_8000) {
+            SatMariaReboundBounce1(self, 0x400);
+        }
+        if (f == (EFFECT_UNK_0800 | EFFECT_UNK_4000)) SatMariaReboundBounce2(self, 0xA00);
+        if (f == (EFFECT_UNK_0800 | EFFECT_UNK_4000 | EFFECT_UNK_1000)) SatMariaReboundBounce2(self, 0x92E);
+        if (f == (EFFECT_UNK_0800 | EFFECT_UNK_4000 | EFFECT_UNK_2000)) SatMariaReboundBounce2(self, 0x8A0);
+        if (f == (EFFECT_UNK_8000 | EFFECT_UNK_4000)) SatMariaReboundBounce2(self, 0x600);
+        if (f == (EFFECT_UNK_8000 | EFFECT_UNK_4000 | EFFECT_UNK_1000)) SatMariaReboundBounce2(self, 0x6D2);
+        if (f == (EFFECT_UNK_8000 | EFFECT_UNK_4000 | EFFECT_UNK_2000)) SatMariaReboundBounce2(self, 0x760);
+    }
+}
+
+/* Rebound Stone update. Flies at speed 0x400 on stoneAngle, bounces off walls and floors,
+ * and leaves a trail of line prims that ends at the stone. Step 2 fades the trail out. */
+static void SatMariaReboundStoneUpdate(Entity* self) {
+    PrimLineG2* prim;
+    Collider collider;
+    s32 speed = 0x400;
+    s32 originX = self->posX.i.hi; // stone position at frame start (throw point on step 0)
+    s32 originY = self->posY.i.hi;
+    s32 currX, currY, deltaX, deltaY, i, colliderFlags, collX, collY;
+
+    self->ext.reboundStone.unk82 = 0;
+
+    switch (self->step) {
+    case 0:
+        self->primIndex = g_api.AllocPrimitives(PRIM_LINE_G2, 16);
+        if (self->primIndex == -1) {
+            SatMariaDestroyEntity(self);
+            return;
+        }
+        for (prim = (PrimLineG2*)&g_PrimBuf[self->primIndex], i = 0; prim != NULL;
+             i++, prim = prim->next) {
+            PGREY(prim, 0) = PGREY(prim, 1) = 0xFF;
+            prim->priority = PLAYER.zPriority + 2;
+            prim->drawMode = DRAW_TPAGE2 | DRAW_TPAGE | DRAW_UNK02 | DRAW_TRANSP;
+            if (i != 0) {
+                prim->drawMode |= DRAW_HIDE;
+            }
+            prim->x0 = prim->x1 = originX;
+            prim->y0 = prim->y1 = originY;
+            prim->timer = 20;
+        }
+        self->flags = FLAG_POS_CAMERA_LOCKED | FLAG_KEEP_ALIVE_OFFCAMERA | FLAG_HAS_PRIMS;
+        self->zPriority = PLAYER.zPriority + 2;
+        // Launch angle: 0x980 facing left, 0xE80 facing right, plus rand() in -0x40..0x3F.
+        self->ext.reboundStone.stoneAngle =
+            (PLAYER.facingLeft ? 0x980 : 0xE80) + ((rand() & 0x7F) - 0x40);
+        self->ext.reboundStone.lifeTimer = 0x40;
+        self->ext.reboundStone.subweaponId = 7;
+        SatMariaSetSubweaponParams(self, 7); // PS1 func_8011A290
+        self->hitboxWidth = 4;
+        self->hitboxHeight = 4;
+        // ponytail: PS1 sets g_Player.timers[ALU_T_USE_SUBWPN] = 4 here. No Saturn player timer
+        // mapped yet (PRG 0x060B0B.. writes it). Re-fire is limited by the throw code only.
+        g_api.CheckCollision(self->posX.i.hi, self->posY.i.hi, &collider, 0);
+        if (collider.effects & EFFECT_SOLID) {
+            self->ext.reboundStone.unk84 = 4;
+        }
+        self->step++;
+        SatMariaPlaySfx(0x60C); // SFX_WEAPON_SWISH_C
+        break;
+
+    case 1:
+        deltaX = rcos(self->ext.reboundStone.stoneAngle) * 0x10;
+        deltaY = -rsin(self->ext.reboundStone.stoneAngle) * 0x10;
+        currX = self->posX.val;
+        currY = self->posY.val;
+        if (!self->ext.reboundStone.unk84) {
+            for (i = 0; i < 6; i++) {
+                // Y probe, then X probe. A bounce sets unk82 and ends the loop.
+                SatMariaReboundProbe(self, FIX_TO_I(currX), FIX_TO_I(currY + deltaY), deltaY, 1);
+                SatMariaReboundProbe(self, FIX_TO_I(currX + deltaX), FIX_TO_I(currY), deltaX, 0);
+                if (self->ext.reboundStone.unk82) {
+                    break;
+                }
+                currX += deltaX;
+                currY += deltaY;
+            }
+        } else {
+            self->ext.reboundStone.unk84--;
+        }
+        if (self->ext.reboundStone.unk82) {
+            // ponytail: the PRG spawns the bounce spark with factory 0x2002A
+            // (bp 42, PS1 bp 10); bp 42 is not ported, so no spark.
+            SatMariaPlaySfx(0x6A4); // SFX_UI_SUBWEAPON_TINK
+        }
+        if (self->posX.i.hi < -0x40 || self->posX.i.hi > 0x140 ||
+            self->posY.i.hi < -0x40 || self->posY.i.hi > 0x140 ||
+            self->ext.reboundStone.unk80 == 15) {
+            self->step = 2;
+        } else {
+            deltaX = ((rcos(self->ext.reboundStone.stoneAngle) << 4) * speed) >> 8;
+            self->posX.val += deltaX;
+            deltaY = -((rsin(self->ext.reboundStone.stoneAngle) << 4) * speed) >> 8;
+            self->posY.val += deltaY;
+        }
+        break;
+
+    case 2:
+        if (--self->ext.reboundStone.lifeTimer == 0) {
+            SatMariaDestroyEntity(self);
+            return;
+        }
+        if (self->ext.reboundStone.lifeTimer == 0x20) {
+            self->hitboxState = 0;
+        }
+        for (prim = (PrimLineG2*)&g_PrimBuf[self->primIndex]; prim != NULL; prim = prim->next) {
+            prim->timer = 0;
+        }
+        break;
+    }
+
+    // Trail update: prim i ends at the stone when i == unk80. Line brightness fades.
+    prim = (PrimLineG2*)&g_PrimBuf[self->primIndex];
+    colliderFlags = self->step == 2 ? 4 : 2;
+    for (i = 0; prim != NULL; i++, prim = prim->next) {
+        if (self->ext.reboundStone.unk82 && i == self->ext.reboundStone.unk80) {
+            prim->x0 = originX;
+            prim->y0 = originY;
+            prim->drawMode &= ~DRAW_HIDE;
+        }
+        if (i == self->ext.reboundStone.unk80) {
+            prim->x1 = self->posX.i.hi;
+            prim->y1 = self->posY.i.hi;
+        }
+        if (!(prim->drawMode & DRAW_HIDE)) {
+            if (prim->timer) {
+                prim->timer--;
+            } else {
+                if (colliderFlags < prim->b1) {
+                    prim->b1 -= colliderFlags;
+                }
+                PGREY(prim, 0) = PGREY(prim, 1);
+            }
+        }
+    }
+}
+
 /* The ported blueprints: their entity functions (the factory table
  * 0x060C1F24, 6 bytes a blueprint; byte 0 indexes the function table
  * 0x060C1DB0). */
@@ -2691,6 +2908,8 @@ static PfnEntityUpdate SatMariaBlueprintUpdate(u32 blueprint) {
         return SatMariaBibleUpdate; // child 53
     case 63:
         return SatMariaStopwatchUpdate; // child 55
+    case 50:
+        return SatMariaReboundStoneUpdate; // child 42
     case 102:
         return SatMariaInvincibilityUpdate; // child 91
     }
