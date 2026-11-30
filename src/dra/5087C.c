@@ -6,6 +6,7 @@
 #include "servant.h" // for InitializeMode enum
 #ifdef PLATFORM_PSYZ
 #include "../pc/pc.h"
+#include "../pc/wide.h"
 #endif
 
 // fake struct for D_801375BC
@@ -243,6 +244,16 @@ s32 FindBossTeleport(u32 chunkX, u32 chunkY) {
 
 // Performs calculations for background parallax
 void func_800F0940(void) {
+#ifdef PLATFORM_PSYZ
+    // The 16:9 hold (C80, Wide_BandClip) draws the stage `held` rows higher
+    // than the camera scroll: the view starts at scroll + held. Work out the
+    // parallax for that view, then take `held` back off, as the draw env
+    // moves the backdrop up with the tiles. A layer that copies the scroll
+    // stays the same. 4:3 and ST0 (its own hold) keep their rows.
+    s32 held = WIDE_X && g_StageId != STAGE_ST0 ? Wide_HoldOfs() : 0;
+
+    g_Tilemap.scrollY.i.hi += held;
+#endif
     switch (g_BgLayers[0].scrollKind) {
     case 1:
         g_BgLayers[0].scrollX.i.hi = g_Tilemap.scrollX.i.hi;
@@ -299,6 +310,10 @@ void func_800F0940(void) {
 #endif
         break;
     }
+#ifdef PLATFORM_PSYZ
+    g_Tilemap.scrollY.i.hi -= held;
+    g_BgLayers[0].scrollY.i.hi -= held;
+#endif
 }
 
 s32 SetNextRoomToLoad(u32 x, u32 y) {

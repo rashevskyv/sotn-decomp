@@ -301,6 +301,10 @@ static bool StretchBackdrop(TilemapRenderer* r, BgLayer* bg) {
     s32 sx = WIDE_X && bg == g_BgLayers && bg->w == 1 && g_Tilemap.hSize > 1;
     s32 sy = WIDE_Y && bg == g_BgLayers && bg->h == 1;
     s32 vw = DISP_STAGE_W + 2 * WIDE_X, vh = DISP_STAGE_H + 2 * WIDE_Y;
+    // the 16:9 hold draws the stage `held` rows higher (func_800F0940 took
+    // them off the scroll): place and cull the rows in the view, then add
+    // them back for the draw env
+    s32 held = WIDE_X && g_StageId != STAGE_ST0 ? Wide_HoldOfs() : 0;
     s32 tx, ty, x, y, xa, xb, ya, yb;
     u16 tile, tpage;
     u8 u, v;
@@ -315,7 +319,7 @@ static bool StretchBackdrop(TilemapRenderer* r, BgLayer* bg) {
         return false;
     }
     for (ty = 0; ty < r->roomTileHeight; ty++) {
-        y = ty * TILE_SIZE - bg->scrollY.i.hi;
+        y = ty * TILE_SIZE - bg->scrollY.i.hi - held;
         ya = sy ? y * vh / DISP_STAGE_H - WIDE_Y : y;
         yb = sy ? (y + TILE_SIZE) * vh / DISP_STAGE_H - WIDE_Y : y + TILE_SIZE;
         if (yb <= -WIDE_Y || ya >= DISP_STAGE_H + WIDE_Y) {
@@ -347,8 +351,8 @@ static bool StretchBackdrop(TilemapRenderer* r, BgLayer* bg) {
             setRGB3(p, 0x80, 0x80, 0x80);
             p->x0 = p->x2 = xa + r->x;
             p->x1 = p->x3 = xb + r->x;
-            p->y0 = p->y1 = ya + r->y;
-            p->y2 = p->y3 = yb + r->y;
+            p->y0 = p->y1 = ya + held + r->y;
+            p->y2 = p->y3 = yb + held + r->y;
             // u8: the last texel column (row) of a page ends at 0xFF
             p->u0 = p->u2 = u;
             p->u1 = p->u3 = u == 0xF0 ? 0xFF : u + TILE_SIZE;
