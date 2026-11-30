@@ -455,10 +455,11 @@ static void WideCamera(void) {
     // x 848 that makes the room 256 rows tall), so the Dracula fight keeps
     // its PS1 coordinates; Wide_BandClip draws the stage g_WideHoldY rows
     // higher.
-    s32 hold = g_StageId == STAGE_ST0 && g_Tilemap.y == 0 &&
+    bool psxBars = Wide_StageHasPsxBars(lo, hi);
+    s32 hold = !psxBars && g_StageId == STAGE_ST0 && g_Tilemap.y == 0 &&
                g_Tilemap.vSize > 1 && g_DemoMode == Demo_None;
     if (age <= 30 || g_unkGraphicsStruct.unk24 || g_CutsceneHasControl ||
-        g_DemoMode != Demo_None || hold) {
+        g_DemoMode != Demo_None || hold || psxBars) {
         ease_y = 0;
     } else if (lo != last_lo_y || hi != last_hi_y) {
         ease_y = g_Tilemap.scrollY.i.hi - view_y;

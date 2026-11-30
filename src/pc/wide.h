@@ -122,6 +122,8 @@ static inline int Wide_OpenBar(int lo, int hi, int top_trim, int bottom_trim,
     return 0;
 }
 
+int Wide_Is16x9(void);
+int Wide_StageHasPsxBars(int lo, int hi);
 int Wide_ClampStageY(int scroll, int lo, int hi);
 
 // A large screen tile (fade, flash) that touches an edge of the 256x240
