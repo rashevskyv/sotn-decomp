@@ -47,7 +47,6 @@ void Wide_InvalidateLayout(void) { last_disp = (PsyzSize){0, 0}; }
 // shape). The game sees a display of that shape, psyz centres it in
 // the window: black bars on two sides.
 int g_Aspect;
-enum { ASPECT_4_3 = 1 };
 const char* const g_AspectNames[WIDE_ASPECTS] = {
     "auto", "4:3", "16:10", "16:9", "21:9", "2.39:1", "32:9"};
 static const short aspect_wh[WIDE_ASPECTS][2] = {
