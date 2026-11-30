@@ -872,41 +872,25 @@ static bool Wide_IsEndingFrame(int w, int h) {
     return g_GameState == Game_Ending && w == DISP_STAGE_W && h == DISP_STAGE_H;
 }
 
-// 4:3 select menus (file select, name entry, character select): the 384
-// frame fills the height at the stage scale and shows its middle 320
-// columns; the sides are cut. The display and the draw clip move to those
-// columns, so psyz sees a 320 frame (its canvas, HD over it, is 320 wide).
-// The pause menu keeps all 384 columns.
-static int Menu43Crop(void) {
-    const DISPENV* d = &g_GpuBuffers[0].disp;
-    return cfg_scale && g_Aspect == ASPECT_4_3 && g_GameState != Game_Play &&
-                   d->disp.w == DISP_MENU_W && d->disp.h == DISP_MENU_H
-               ? (DISP_MENU_W - DISP_MENU_H * 4 / 3) / 2
-               : 0;
-}
-
-void Wide_PutDrawEnv(DRAWENV* env) {
-    DRAWENV crop;
-    int x = Menu43Crop();
-    if (!x || env->clip.w != DISP_MENU_W) {
-        PutDrawEnv(env);
-        return;
-    }
-    crop = *env;
-    crop.clip.x += x;
-    crop.clip.w -= 2 * x;
-    PutDrawEnv(&crop);
-}
+// The 4:3 display rules for the frames outside a stage (not Game_Play),
+// one row per PS1 frame width. All rows fill the 240 rows at the stage
+// scale k, in the 4:3 picture of the stage (768x720 at 720p).
+// tv 0: square pixels, the 4:3 middle 320 columns; the sides are cut.
+// tv 1: all columns in the 4:3 picture, TV-shape pixels as on the PS1
+//       (384: 0.83 wide). psyz renders the canvas at k (integer prescale)
+//       and the present scales it down linearly (sharp bilinear); HD art
+//       is drawn over it at the display resolution (Hd_DrawOver).
+// Stages (256) and the pause menu (Game_Play) are not in this table.
+static const struct {
+    int w;
+    int tv;
+} rule43[] = {
+    {DISP_TITLE_W, 0}, // title: its art is cut to the PS1 picture (title.c)
+    {DISP_MENU_W, 1},  // select menus: file select and list, name entry,
+                       // character select, copy and erase
+};
 
 void Wide_PutDispEnv(DISPENV* env) {
-    int x = Menu43Crop();
-    if (x && env->disp.w == DISP_MENU_W) {
-        DISPENV crop = *env;
-        crop.disp.x += x;
-        crop.disp.w -= 2 * x;
-        PutDispEnv(&crop);
-        return;
-    }
     if (!cfg_scale || g_Aspect == ASPECT_4_3 ||
         !Wide_IsEndingFrame(env->disp.w, env->disp.h)) {
         PutDispEnv(env);
@@ -923,7 +907,8 @@ void Wide_PutDispEnv(DISPENV* env) {
 // Called on every vsync. Follows dock changes and display mode changes.
 void Wide_OnFrame(void) {
     PsyzSize d, req;
-    int fbw, fbh, k, s, lo, hi, rows, keep, mfill, prologue = 0;
+    static int last_tv;
+    int fbw, fbh, k, s, lo, hi, rows, keep, mfill, prologue = 0, tv = 0;
     bool ending;
     RECT* clip = &g_GpuBuffers[0].draw.clip;
     // 4:3: the PS1 view. No wide columns (g_WideX 0) and the PS1 camera
@@ -931,7 +916,7 @@ void Wide_OnFrame(void) {
     // scale that fits, square pixels, nearest: 256x240 is 768x720 at 720p.
     // It is a native output as 16:9 (psyz renders at that scale), so HD
     // textures and the after-images stay sharp. The title and the select
-    // menus show the 4:3 middle (320x240) of their frame at the stage scale.
+    // menus follow rule43 (above Wide_PutDispEnv).
     bool four3 = g_Aspect == ASPECT_4_3;
 
     if (!cfg_scale) {
@@ -1050,19 +1035,20 @@ void Wide_OnFrame(void) {
                         1);
             }
         }
-        if (four3 && g_GameState != Game_Play &&
-            (fbw == DISP_TITLE_W || fbw == DISP_MENU_W) && fbh == DISP_STAGE_H) {
-            // 4:3 title, select menus, prologue scroll: the 4:3 middle of
-            // the frame (320x240) at the stage scale; the sides are cut
-            // (Menu43Crop for the 384 menus)
-            s = k;
-            req = (PsyzSize){DISP_STAGE_H * 4 / 3 * s, DISP_STAGE_H * s};
+        for (int i = 0; i < LEN(rule43); i++) {
+            if (four3 && g_GameState != Game_Play && fbw == rule43[i].w &&
+                fbh == DISP_STAGE_H) {
+                s = k;
+                req = (PsyzSize){DISP_STAGE_H * 4 / 3 * s, DISP_STAGE_H * s};
+                tv = rule43[i].tv;
+            }
         }
     }
     canvas_zoom = 0;
     if (fbw != DISP_STAGE_W || fbh != DISP_STAGE_H) {
-        // the prologue frame shows 4:3, so a frame pixel is fbh*4/3 / fbw wide
-        int cw = prologue ? req.w * fbw * 3 / (s * fbh * 4) : req.w / s;
+        // the prologue and tv frames show 4:3, so a frame pixel is
+        // fbh*4/3 / fbw wide
+        int cw = prologue || tv ? req.w * fbw * 3 / (s * fbh * 4) : req.w / s;
         int mx = (cw - fbw) / 2, my = (req.h / s - fbh) / 2;
         canvas[0] = -mx;
         canvas[1] = -my;
@@ -1071,10 +1057,16 @@ void Wide_OnFrame(void) {
         canvas_zoom = MAX((k + s / 2) / s, 1);
     }
     Psyz_VideoSetAspectMode(
-        prologue || ending ? PSYZ_ASPECT_DISPLAY : PSYZ_ASPECT_SQUARE);
-    // 512 columns in a 4:3 picture: nearest repeats every 8th column, so
-    // the prologue text is smoothed (sharp bilinear); the rest stays nearest
-    Psyz_VideoSetLinearPresent(prologue);
+        prologue || ending || tv ? PSYZ_ASPECT_DISPLAY : PSYZ_ASPECT_SQUARE);
+    // 512 or 384 columns in a 4:3 picture: nearest repeats some columns, so
+    // these frames are smoothed (sharp bilinear); the rest stays nearest
+    Psyz_VideoSetLinearPresent(prologue || tv);
+    // sharp bilinear: a tv canvas renders at s (384 * s columns, more than
+    // the 320 * s of the picture), so its present only scales down
+    if (tv || last_tv) {
+        Psyz_VideoSetInternalResolution(tv ? s : g_GameParams.scale);
+    }
+    last_tv = tv;
     Psyz_VideoSetScale(s);
     Psyz_VideoSetResolution(req);
     Wide_CommitAspect();
