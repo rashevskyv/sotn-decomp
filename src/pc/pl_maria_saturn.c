@@ -1185,12 +1185,15 @@ static void SatMariaSpellChime(Entity* self, s32 frame) {
 /* Guardian Knuckle (blueprint 83, func_060BADA8, cast step 0x30). It
  * lives while Maria's anim is 0x060C3518. From pose 21 on, the punch
  * (combat 0x060C7B68: attack 50, 32x16 box 32 px in front) is live; Maria
- * dashes at pose 20 (func_060A9064). ponytail: the fist sprite (images
- * 0x060C67D8, frames 0x060C6770, palette 0x060C67B4: MAR_W.CHR resource 8)
- * is not drawn, its pixels are not where resource 8 points; nor the 16
- * blue trail prims (func_060BAC78). */
+ * dashes at pose 20 (func_060A9064). The fist is frame 0x060C7B3C[pose]
+ * of the frames 0x060C6770 (16 = none), at Maria's position; the PC
+ * draws it on the turtle draw slot (SatMariaInstallKnuckle). ponytail:
+ * the 16 blue trail prims (func_060BAC78) are not drawn. */
+#define SAT_MARIA_KNUCKLE_PAL 0x8118 // PAL_WPN_CAT of the PS1 Maria
+static s32 s_SatMariaKnuckleFrame0;
 static void SatMariaKnuckleUpdate(Entity* self) {
     SatMariaEntity* pl = SatMariaPlayer();
+    s32 n;
 
     if (pl->anim != SAT_PRG(0x060C3518)) {
         DestroyEntity(self);
@@ -1199,6 +1202,10 @@ static void SatMariaKnuckleUpdate(Entity* self) {
     if (!self->step) {
         self->flags = FLAG_KEEP_ALIVE_OFFCAMERA | FLAG_POS_PLAYER_LOCKED |
                       FLAG_UNK_20000;
+        self->animSet = 0x8010;
+        self->unk5A = SAT_MARIA_TURTLE_DRAW;
+        self->palette = SAT_MARIA_KNUCKLE_PAL;
+        self->zPriority = PLAYER.zPriority + 2;
         self->step++;
     }
     if (self->step == 1 && pl->pose > 20) {
@@ -1206,6 +1213,9 @@ static void SatMariaKnuckleUpdate(Entity* self) {
         self->step++;
     }
     SatMariaSpellFollow(self, pl);
+    n = pl->pose < 0x24 ? SAT_PRG(0x060C7B3C)[pl->pose] : 16;
+    self->animCurFrame =
+        s_SatMariaKnuckleFrame0 && n < 16 ? s_SatMariaKnuckleFrame0 + n : 0;
 }
 
 /* Turtle Healing (blueprint 84, func_060BAFF0, cast step 0x31). When
@@ -3537,6 +3547,7 @@ static u16 s_SatMariaCrossClut[16];
 static u16 s_SatMariaOwlClut[16];
 static u16 s_SatMariaTurtleClut[16];
 static u16 s_SatMariaDragonClut[16];
+static u16 s_SatMariaKnuckleClut[16];
 static void SatMariaLoadClut(void) {
     RECT rect = {0x40, 0xF1, 16, 1};
     RECT fireball = {0xE0, 0xF1, 16, 1}; // g_ClutIds[0x11E]
@@ -3545,6 +3556,7 @@ static void SatMariaLoadClut(void) {
     RECT owl = {0x50, 0xF1, 16, 1};      // g_ClutIds[0x115]
     RECT turtle = {0x60, 0xF1, 16, 1};   // g_ClutIds[0x116]
     RECT dragon = {0x70, 0xF1, 16, 1};   // g_ClutIds[0x117]
+    RECT knuckle = {0x80, 0xF1, 16, 1};  // g_ClutIds[0x118]
     LoadImage(&rect, (u_long*)s_SatMariaClut);
     LoadImage(&fireball, (u_long*)s_SatMariaFireballClut);
     LoadImage(&flask, (u_long*)s_SatMariaFlaskClut);
@@ -3552,6 +3564,7 @@ static void SatMariaLoadClut(void) {
     LoadImage(&owl, (u_long*)s_SatMariaOwlClut);
     LoadImage(&turtle, (u_long*)s_SatMariaTurtleClut);
     LoadImage(&dragon, (u_long*)s_SatMariaDragonClut);
+    LoadImage(&knuckle, (u_long*)s_SatMariaKnuckleClut);
 }
 
 /* Saturn colour to PSX: same 5-5-5 layout; 0 stays transparent. */
@@ -3867,6 +3880,94 @@ static s32 SatMariaInstallChr(u32 chr, u32 images, u32 frames, s32 n, u32 pal,
     return frame0;
 }
 
+/* The Guardian Knuckle fist (resource 0x060C6DC8: images 0x060C67D8,
+ * palette 0x060C67B4; MAR_W.CHR 0x3AA0, 0x980 bytes). Frames 1-15 of
+ * 0x060C6770 have 3-4 parts (flags +0, centre +2/+4, image +6, 8 bytes
+ * each, from +4); the PC frame has one image, so the parts are drawn into
+ * one image of the frame's bounding box, later parts on top.
+ * ponytail: part order on top not checked against the Saturn VDP1 order. */
+#define SAT_MARIA_KNUCKLE_CHR 0x3AA0
+#define SAT_MARIA_KNUCKLE_CHR_SIZE 0x980
+static s32 SatMariaInstallKnuckle(s32* img, s32* slot) {
+    static u8 chr[SAT_MARIA_KNUCKLE_CHR_SIZE];
+    s32 frame0 = *slot - 1;
+    s32 i, j, x, y, x0, y0, x1, y1, w, h, pw, ph, ox, oy, fl, v, d;
+    const u8* f;
+    const u8* p;
+    const u8* t;
+    const u8* src;
+    u8* g;
+    short* frame;
+
+    if (FileReadToBuf(SOTN_DATA_DIR "/SATURN/MAR_W.CHR", chr,
+                      SAT_MARIA_KNUCKLE_CHR, sizeof(chr)) < (s32)sizeof(chr)) {
+        fprintf(stderr, "[satmaria] MAR_W.CHR knuckle missing: not drawn\n");
+        return 0;
+    }
+    for (i = 1; i < 16; i++) {
+        f = SaturnMariaPrgSlotPtr(SAT_PRG(0x060C6770) + i * 4);
+        if (!f) {
+            return 0;
+        }
+        x0 = y0 = 0x7FFF;
+        x1 = y1 = -0x7FFF;
+        for (j = 0; j < f[0]; j++) {
+            p = f + 4 + j * 8;
+            t = SAT_PRG(0x060C67D8) + SaturnMariaReadU16(p + 6) * 4;
+            ox = SaturnMariaReadS16(p + 2);
+            oy = SaturnMariaReadS16(p + 4);
+            x0 = ox - t[0] < x0 ? ox - t[0] : x0;
+            y0 = oy - t[1] < y0 ? oy - t[1] : y0;
+            x1 = ox + t[0] > x1 ? ox + t[0] : x1;
+            y1 = oy + t[1] > y1 ? oy + t[1] : y1;
+        }
+        w = (x1 - x0 + 7) & ~7;
+        h = y1 - y0;
+        if (s_SatMariaChrUsed + 4 + w * h / 2 > (s32)sizeof(s_SatMariaChrPool) ||
+            s_SatMariaChrFramesUsed >= LEN(s_SatMariaChrFrames)) {
+            return 0;
+        }
+        g = s_SatMariaChrPool + s_SatMariaChrUsed;
+        s_SatMariaChrUsed += 4 + w * h / 2;
+        memset(g, 0, 4 + w * h / 2);
+        g[0] = w;
+        g[1] = h;
+        for (j = 0; j < f[0]; j++) {
+            p = f + 4 + j * 8;
+            t = SAT_PRG(0x060C67D8) + SaturnMariaReadU16(p + 6) * 4;
+            fl = SaturnMariaReadU16(p);
+            pw = t[0] * 2;
+            ph = t[1] * 2;
+            ox = SaturnMariaReadS16(p + 2) - t[0] - x0;
+            oy = SaturnMariaReadS16(p + 4) - t[1] - y0;
+            src = chr + SaturnMariaReadU16(t + 2) * 8;
+            for (y = 0; y < ph; y++) {
+                for (x = 0; x < pw; x++) {
+                    v = src[(y * pw + x) / 2]; // Saturn: high nibble first
+                    v = x & 1 ? v & 15 : v >> 4;
+                    if (!v) {
+                        continue;
+                    }
+                    d = ((oy + (fl & 0x20 ? ph - 1 - y : y)) * w + ox +
+                         (fl & 0x10 ? pw - 1 - x : x));
+                    g[4 + d / 2] = d & 1 ? (g[4 + d / 2] & 15) | (v << 4)
+                                         : (g[4 + d / 2] & 0xF0) | v;
+                }
+            }
+        }
+        g_PlOvlSpritesheet[*img] = g;
+        frame = s_SatMariaChrFrames[s_SatMariaChrFramesUsed++];
+        frame[0] = (short)(*img | 0x8000);
+        frame[1] = x0;
+        frame[2] = y0;
+        s_SatMariaFrameSlots[*slot] = frame;
+        ++*img;
+        ++*slot;
+    }
+    SatMariaChrClut(0x060C67B4, 0, s_SatMariaKnuckleClut);
+    return frame0;
+}
+
 static void SatMariaInstallGfx(void) {
     PlayerDraw* draw;
     Entity* e;
@@ -3907,6 +4008,7 @@ static void SatMariaInstallGfx(void) {
         s_SatMariaDragonFrame0 = 0;
     }
     SatMariaChrClut(0x060C6D0C, 1, s_SatMariaDragonClut);
+    s_SatMariaKnuckleFrame0 = SatMariaInstallKnuckle(&img, &slot);
     g_PlayerDraw[SAT_MARIA_OWL_DRAW].enableColorBlend = 0;
     g_PlayerDraw[SAT_MARIA_OWL_DRAW].flipX = 0;
     // Slot 13 shares VRAM 0x221,0x101 with ghost slot 1 (InitRenderer);
