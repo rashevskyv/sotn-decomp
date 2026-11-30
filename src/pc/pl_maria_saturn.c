@@ -3678,7 +3678,7 @@ static void SatMariaInstallFireball(void) {
 
 /* The flask (func_060B8B24 step 0: resource 0x060C6D74 = images 0x060C5CF8,
  * palette 0x060C5AF4). Frame 0x060C5A18[29] is image 19 (8x6, MAR_W.CHR
- * 0x1140) with its pivot at 0,0. Image slot: after the 8 fireball images;
+ * 0x1140) with its pivot at 0,0, in palette bank 6 (flags 0x600). Image slot: after the 8 fireball images;
  * frame slot: after the 9 fireball frames. */
 static void SatMariaInstallFlask(void) {
     static u8 g[4 + 8 * 6 / 2];
@@ -3706,8 +3706,9 @@ static void SatMariaInstallFlask(void) {
     frame[1] = -t[0];
     frame[2] = -t[1];
     s_SatMariaFrameSlots[SAT_MARIA_FRAME_COUNT + SAT_MARIA_FIREBALL_FRAMES] = frame;
-    for (k = 0; k < 16; k++) {
-        s_SatMariaFlaskClut[k] = k ? SatMariaColour(SAT_PRG(0x060C5AF4 + 2 + k * 2)) : 0;
+    for (k = 0; k < 16; k++) { // bank 6: frame flags 0x600
+        s_SatMariaFlaskClut[k] =
+            k ? SatMariaColour(SAT_PRG(0x060C5AF4 + 2 + (6 * 16 + k) * 2)) : 0;
     }
     draw->enableColorBlend = 0;
     draw->flipX = 0;
