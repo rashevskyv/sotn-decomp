@@ -89,6 +89,13 @@ static void PrologueWide(void) {
     if (wide_prims < 0) {
         return;
     }
+    if (g_Aspect == ASPECT_4_3) {
+        p = &g_PrimBuf[wide_prims];
+        for (i = 0; i < WIDE_PIECES + WIDE_CLOUDS; i++, p = p->next) {
+            p->drawMode = DRAW_HIDE;
+        }
+        return;
+    }
     p = &g_PrimBuf[D_801BEE08];
     for (n = 0; p && n < 16; p = p->next) {
         col[n++] = p;

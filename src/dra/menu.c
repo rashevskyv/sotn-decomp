@@ -63,15 +63,22 @@ static u32 g_MenuTint;
 // The status page in the layout of the PSP version: STPOS(ps1, psp)
 #define STPOS(ps1, psp) (psp)
 #define STAT_SIGN_DX 51
+// The framebuffer stays 384 wide. The 4:3 rule presents columns [32, 352).
+static bool s_CompactPause;
+#define MENU_X(wide, compact) (s_CompactPause ? (compact) : (wide))
+#define PAUSE_LEFT 32
+#define PAUSE_RIGHT 352
 // The cloak colour rows have their own window right of the settings list (the
 // uk labels reach x 184), over the preview window (g_MenuInit); stock x 168
 #define CLOAK_WIN_X 194
+#define CLOAK_DRAW_X MENU_X(CLOAK_WIN_X, 200)
 #define CLOAK_WIN_W 144
 #else
 #define MENU_TINT(rgb)
 #define STAT_SIGN(up) ((up) ? CH('+') : CH('-'))
 #define STPOS(ps1, psp) (ps1)
 #define STAT_SIGN_DX 52
+#define MENU_X(wide, compact) (wide)
 #endif
 
 extern s32 g_PrevEquippedWeapons[2];
@@ -89,12 +96,12 @@ extern s32 g_PrevEquippedWeapons[2];
 // the menu keeps its scale at 1920x1080): its block starts after the stock
 // hand count "(NN)" (x 224..256). The count is right-aligned at the window
 // edge (units digit at x 375, "99" ends at 383); a longer name scrolls.
-#define POCKET_X 256
-#define POCKET_COUNT_X 375
+#define POCKET_X MENU_X(256, 238)
+#define POCKET_COUNT_X MENU_X(375, 340)
 // px between a name and the count (a glyph has 1 px of its own); 7, so the
 // field is 8 * k px (src/pc/quick_item.c Marquee_Over)
 #define POCKET_GAP 7
-#define EQUIP_WIN_W 384
+#define EQUIP_WIN_W MENU_X(384, 312)
 #define EQ_TEXT_Y(r) (30 + (r) * 13)
 #define EQ_ICON_Y(r) (0x1A + (r) * 13)
 #define EQ_CURSOR_Y(r) ((r) * 13 + 0x1C)
@@ -715,7 +722,7 @@ void func_800F5A90(void) {
 void func_800F5AE4(MenuContext* ctx) {
     s32 i, x;
 
-    for (i = 0, x = 72; i < 3; i++, x += 128)
+    for (i = 0, x = MENU_X(72, 59); i < 3; i++, x += 128)
         MenuDrawImg(ctx, x, 201, 128, 16, (i & 1) << 7, func_800F548C(2), 0x1A1,
                     (i / 2) + 6, 1, 0);
 }
@@ -815,25 +822,46 @@ void func_800F5E68(MenuContext* ctx, s32 cursorIdx, s32 x, s32 y, s32 w, s32 h,
 #define RELIC_SPARE_Y 0x88
 #define RELIC_WIN_X (-16)
 #define RELIC_WIN_W 416
-#define RELIC_X0 RELIC_WIN_X
+#define RELIC_X0 MENU_X(RELIC_WIN_X, 36)
+#define RELIC_WIDTH MENU_X(RELIC_WIN_W, 312)
 #define RELIC_SWITCH_LIT                                                       \
     (g_RelicToggle == RELIC_TOGGLE_MODERN && (*relic & RELIC_FLAG_ACTIVE))
-#define RELIC_COL 224
+#define RELIC_COL MENU_X(224, 156)
 #define RELIC_U 0x84
 #define RELIC_W(i)                                                             \
     (g_Lang && (i) == RELIC_LONG ? RELIC_LONG_W                                \
      : !((i) & 1)                ? 0x84                                        \
                                  : 0x78)
 // the info bar as wide as the relic window while the relic page is up
+static s32 s_RelicInk, s_RelicNameWidth[NUM_RELICS];
 extern MenuContextInit g_MenuInit[NUM_MENU];
+static const MenuContextInit s_CompactWindows[NUM_MENU] = {
+    [MENU_DG_MAIN] = {36, 146, 90, 77, 0x40},
+    [MENU_DG_BG] = {PAUSE_LEFT, 0, PAUSE_RIGHT - PAUSE_LEFT, 240, 0x10},
+    [MENU_DG_EQUIP_OVERVIEW] = {36, 24, 312, 97, 0x20},
+    [MENU_DG_EQUIP_SELECTOR] = {36, 120, 312, 74, 0x20},
+    [MENU_DG_INFO_BAR] = {36, 193, 312, 31, 0x40},
+    [MENU_DG_RELICS] = {36, 24, 312, 170, 0x20},
+    [MENU_DG_SPELLS] = {36, 24, 312, 170, 0x20},
+    [MENU_DG_SETTINGS] = {36, 24, 312, 170, 0x20},
+    [MENU_DG_CLOAK_COLOR] = {200, 120, 144, 64, 0x30},
+    [MENU_DG_CFG_BUTTONS] = {196, 44, 152, 128, 0x30},
+    [MENU_DG_CLOAK_LINING] = {200, 44, 70, 32, 0x30},
+    [MENU_DG_CFG_SOUND] = {198, 112, 57, 32, 0x30},
+    [MENU_DG_WINDOW_COLORS] = {198, 76, 124, 40, 0x30},
+    [MENU_DG_TIME_ATTACK] = {36, 32, 312, 153, 0x30},
+    [MENU_DG_EQUIP_SORT] = {270, 32, 77, 183, 0x50},
+    [MENU_DG_FAMILIARS] = {36, 24, 312, 200, 0x18},
+};
+#define MENU_INIT MENU_X(g_MenuInit, s_CompactWindows)
 int g_RelicPage; // read by Wide_OnFrame: the relic page needs 416 columns, so the scale fits them
 static void RelicInfoBar(int wide) {
     MenuContext* bar = &g_Menus[MENU_DG_INFO_BAR];
     g_RelicPage = wide;
     bar->cursorX = bar->unk1.x =
-        wide ? RELIC_WIN_X : g_MenuInit[MENU_DG_INFO_BAR].cursorX;
+        wide ? RELIC_X0 : MENU_INIT[MENU_DG_INFO_BAR].cursorX;
     bar->cursorW = bar->unk1.w =
-        wide ? RELIC_WIN_W : g_MenuInit[MENU_DG_INFO_BAR].cursorW;
+        wide ? RELIC_WIDTH : MENU_INIT[MENU_DG_INFO_BAR].cursorW;
 }
 // the item name of the Pocket: the field before the count, a marquee when long
 static s32 s_PocketT;
@@ -858,7 +886,7 @@ static void EquipWide(int on) {
     int i;
     for (i = 0; i < 3; i++) {
         g_Menus[id[i]].cursorW = g_Menus[id[i]].unk1.w =
-            on ? EQUIP_WIN_W : g_MenuInit[id[i]].cursorW;
+            on ? EQUIP_WIN_W : MENU_INIT[id[i]].cursorW;
     }
 }
 // the label of the Pocket (uk: Кишеня)
@@ -914,7 +942,30 @@ static s32 QuickHandStep(bool init) {
 #define RELIC_COL 0xB0
 #define RELIC_U 0x78
 #define RELIC_W(i) 0x78
+#define MENU_INIT g_MenuInit
 #endif
+#ifdef PLATFORM_PSYZ
+static void DrawCompactRelicName(MenuContext* ctx, s32 i, s32 x, s32 y) {
+    s32 u = (i & 1) * RELIC_U;
+    s32 v = func_800F548C(i / 4 + 0x80);
+    s32 tpage = 6;
+    const s32 field = 108;
+    s32 over = s_RelicNameWidth[i] - field;
+    if (g_Lang && i == RELIC_LONG + 1) {
+        u = 0;
+        v = func_800F548C(RELIC_SPARE_Y);
+    } else if (i & 2) {
+        v = func_800F548C(i / 4 + 3);
+        tpage = 7;
+    }
+    if (over > 0) {
+        s32 phase = g_Timer % (120 + 3 * over);
+        u += MIN(MAX(phase - 60, 0) / 3, over);
+    }
+    MenuDrawSprite(ctx, x, y, field, 0x10, u, v, 0x1A1, tpage, 1, 0, 0);
+}
+#endif
+
 void DrawRelicsMenu(MenuContext* ctx) {
     s32 ctx_h;
     s32 switchFadeLevel;
@@ -953,13 +1004,15 @@ void DrawRelicsMenu(MenuContext* ctx) {
                 continue;
             }
 #ifdef PLATFORM_PSYZ
-            if (g_Lang && i == RELIC_LONG + 1) {
+            if (s_CompactPause) {
+                DrawCompactRelicName(ctx, i, spriteX + 47, spriteY);
+            } else if (g_Lang && i == RELIC_LONG + 1) {
                 MenuDrawSprite(ctx, spriteX + 0x38, spriteY, RELIC_W(i), 0x10,
                                0, func_800F548C(RELIC_SPARE_Y), 0x1A1, 6, 1, 0,
                                0);
             } else
 #endif
-            if ((i & 2) == 0) {
+                if ((i & 2) == 0) {
                 MenuDrawSprite(ctx, spriteX + 0x38, spriteY, RELIC_W(i), 0x10,
                                (i & 1) * RELIC_U, func_800F548C(i / 4 + 0x80),
                                0x1A1, 6, 1, 0, 0);
@@ -998,17 +1051,16 @@ void DrawRelicsMenu(MenuContext* ctx) {
                 switchFadeLevel = 6 - (g_RelicMenuFadeTimer - 0x24) / 6;
             }
         }
-        MenuDrawSprite(ctx, spriteX + 8, spriteY, 0x2F, 0xF, u_OnOff, 0x70,
-                       switchFadeLevel + 0x1C8, 0x1F,
-                       INDEXER == g_MenuNavigation.cursorRelic ||
-                           RELIC_SWITCH_LIT,
-                       0x40, 0);
+        MenuDrawSprite(
+            ctx, spriteX + MENU_X(8, 4), spriteY, 0x2F, 0xF, u_OnOff, 0x70,
+            switchFadeLevel + 0x1C8, 0x1F,
+            INDEXER == g_MenuNavigation.cursorRelic || RELIC_SWITCH_LIT, 0x40,
+            0);
     }
     spriteY = (g_MenuNavigation.cursorRelic / 2) * 0x13 + 0x22 + ctx_h;
-    MenuDrawRect(ctx,
-                 RELIC_X0 + ((g_MenuNavigation.cursorRelic & 1) * RELIC_COL) + 8,
-                 spriteY - 1, RELIC_W(RELIC_CUR) + 0x30,
-                 0x12, 0x60, 0, 0);
+    MenuDrawRect(
+        ctx, RELIC_X0 + ((g_MenuNavigation.cursorRelic & 1) * RELIC_COL) + 8,
+        spriteY - 1, MENU_X(RELIC_W(RELIC_CUR) + 0x30, 147), 0x12, 0x60, 0, 0);
 #undef INDEXER
 }
 
@@ -1049,7 +1101,7 @@ void ApplyJosephsCloakPalette(void) {
 
 void MenuDrawAlucardCloakPreview(MenuContext* ctx) {
 #ifdef PLATFORM_PSYZ
-    const s32 dx = CLOAK_WIN_X - 168; // port: the window is further right
+    const s32 dx = CLOAK_DRAW_X - 168; // port: the window is further right
 #else
     const s32 dx = 0;
 #endif
@@ -1105,6 +1157,7 @@ static void MenuDrawQuad(MenuContext* ctx, s32 x0, s32 y0, s32 x1, s32 y1,
 
 void MenuDrawLine(s32 x0, s32 y0, s32 x1, s32 y1, s32 isColorStatic);
 static s32 MenuStrWidth(const char* s);
+static const char* CompactStat(int i);
 
 // A window drawn inside menu dlg at x, y (w x h), as MenuDraw draws one: the
 // gradient of the window colour, dark at the top, and the white border. It
@@ -1177,12 +1230,14 @@ void func_800F6618(s32 menuDialogue, s32 bColorMode) {
     }
 #ifdef PLATFORM_PSYZ
     if (IS_QUICK_SLOT()) {
-        MenuDrawRect(context, POCKET_X - 4, EQ_CURSOR_Y(1), EQUIP_WIN_W - POCKET_X, 0xB, r, 0, 0);
+        MenuDrawRect(context, POCKET_X - 4, EQ_CURSOR_Y(1),
+                     context->cursorX + EQUIP_WIN_W - POCKET_X, 0xB, r, 0, 0);
         return;
     }
 #endif
-    MenuDrawRect(context, 0x70, EQ_CURSOR_Y(g_MenuNavigation.cursorEquip), 0x71,
-                 0xB, r, 0, 0);
+    MenuDrawRect(
+        context, MENU_X(0x70, 140), EQ_CURSOR_Y(g_MenuNavigation.cursorEquip),
+        MENU_X(0x71, 98), 0xB, r, 0, 0);
 }
 
 void func_800F66BC(
@@ -1348,7 +1403,7 @@ void MenuJosephsCloakDraw(MenuContext* ctx) {
     {
         s32 w20 = MenuStrWidth(g_MenuStr[20]);
         s32 w21 = MenuStrWidth(g_MenuStr[21]);
-        x_Start = CLOAK_WIN_X + 6;
+        x_Start = CLOAK_DRAW_X + 6;
         x_RGB = x_Start + (w20 > w21 ? w20 : w21) + 8;
         number_spacing = x_RGB - x_Start - 72 + 40;
     }
@@ -1376,7 +1431,7 @@ void MenuJosephsCloakDraw(MenuContext* ctx) {
 #ifdef PLATFORM_PSYZ
     // added after the cursor: in one OT slot the prim added last is drawn
     // first, so the cursor is over the window
-    MenuDrawPanel(MENU_DG_SETTINGS, CLOAK_WIN_X, 32, CLOAK_WIN_W, 84);
+    MenuDrawPanel(MENU_DG_SETTINGS, CLOAK_DRAW_X, 32, CLOAK_WIN_W, 84);
 #endif
     ApplyJosephsCloakPalette();
     func_800F6A48();
@@ -1385,7 +1440,7 @@ void MenuJosephsCloakDraw(MenuContext* ctx) {
 void MenuWindowColorsDraw(MenuContext* ctx) {
     s32 i;
 #if REGION != REGION_JP
-    s32 x = 0xB0;
+    s32 x = MENU_X(0xB0, 202);
 #elif TARGET == TARGET_PSP
     s32 x = 0xBC;
 #elif REGION == REGION_JP
@@ -1455,16 +1510,25 @@ void MenuTimeAttackDraw(MenuContext* ctx) {
         if (seconds == 1000000) {
             MenuDrawStr(g_MenuStr[41], cursorX + 21, cursorY, ctx);
         } else {
-            MenuDrawStr(g_MenuStr[53 + c_strTimeAttackEntry[entryIdx]],
-                        cursorX + 21, cursorY, ctx);
+#ifdef PLATFORM_PSYZ
+            if (s_CompactPause) {
+                Marquee_Str(g_MenuStr[53 + c_strTimeAttackEntry[entryIdx]],
+                            cursorX + 21, cursorY, 200, ctx, g_Timer);
+            } else
+#endif
+                MenuDrawStr(g_MenuStr[53 + c_strTimeAttackEntry[entryIdx]],
+                            cursorX + 21, cursorY, ctx);
 #if REGION == REGION_JP
             cursorX -= 100;
 #endif
-            MenuDrawInt(seconds / 10000, cursorX + 268, cursorY, ctx);
-            MenuDrawChar(CH(':'), cursorX + 276, cursorY, ctx);
-            MenuDrawTime((seconds / 100) % 100, cursorX + 292, cursorY, ctx, 2);
-            MenuDrawChar(CH(':'), cursorX + 300, cursorY, ctx);
-            MenuDrawTime(seconds % 100, cursorX + 316, cursorY, ctx, 2);
+            MenuDrawInt(
+                seconds / 10000, cursorX + MENU_X(268, 241), cursorY, ctx);
+            MenuDrawChar(CH(':'), cursorX + MENU_X(276, 249), cursorY, ctx);
+            MenuDrawTime((seconds / 100) % 100, cursorX + MENU_X(292, 265),
+                         cursorY, ctx, 2);
+            MenuDrawChar(CH(':'), cursorX + MENU_X(300, 273), cursorY, ctx);
+            MenuDrawTime(
+                seconds % 100, cursorX + MENU_X(316, 289), cursorY, ctx, 2);
         }
     }
 }
@@ -1481,12 +1545,12 @@ void MenuButtonConfigDraw(MenuContext* ctx) {
     const s32 dx = 0;
 #endif
     const s32 startX = 0xC0 + dx;
-    const s32 W = 0x54;
+    const s32 W = MENU_X(0x54, 144);
     s32 cursorX = 0x98 + dx;
 #define XVAR x
 #elif TARGET == TARGET_PSP
     const s32 startX = 0xCC;
-    const s32 W = 0x54;
+    const s32 W = MENU_X(0x54, 144);
     s32 cursorX = 0xA4;
 #define XVAR x
 #elif VERSION < VER_USPROTO
@@ -1496,7 +1560,7 @@ void MenuButtonConfigDraw(MenuContext* ctx) {
 #define XVAR cursorX
 #elif VERSION == VER_JP12
     const s32 startX = 0x80;
-    const s32 W = 0x54;
+    const s32 W = MENU_X(0x54, 144);
     s32 cursorX = 0x80;
 #define XVAR x
 #endif
@@ -1511,15 +1575,19 @@ void MenuButtonConfigDraw(MenuContext* ctx) {
         buttonId = g_Settings.buttonConfig[i];
 #ifdef PLATFORM_PSYZ
         if (MenuDrawButton(
-                ctx, buttonId, XVAR + 0x30 + buttonId * 12, 0x30 + i * 16)) {
+                ctx, buttonId,
+                MENU_X(XVAR + 0x30 + buttonId * 12, ctx->cursorX + 132),
+                0x30 + i * 16)) {
             continue;
         }
 #endif
-        MenuDrawChar(g_ChButtons[buttonId], XVAR + 0x30 + (buttonId * 12),
+        MenuDrawChar(g_ChButtons[buttonId],
+                     MENU_X(XVAR + 0x30 + (buttonId * 12), ctx->cursorX + 132),
                      0x30 + i * 16, ctx);
         if (buttonId >= 4) {
             MenuDrawChar(
-                g_ChButtons2[buttonId - 4], (XVAR + 8) + 0x30 + (buttonId * 12),
+                g_ChButtons2[buttonId - 4],
+                MENU_X((XVAR + 8) + 0x30 + (buttonId * 12), ctx->cursorX + 138),
                 0x30 + i * 16, ctx);
 #if TARGET == TARGET_PSP
             MenuDrawChar(
@@ -1537,7 +1605,7 @@ void MenuReverseCloakDraw(MenuContext* ctx) {
 #ifdef PLATFORM_PSYZ
     // port: the popup at the cloak colour window x (it covered the end of the
     // first uk label), and the bar and the popup as wide as the longer label
-    const int StrX = CLOAK_WIN_X + 4;
+    const int StrX = CLOAK_DRAW_X + 4;
     s32 ImgW = MenuStrWidth(g_MenuStr[30]);
     ImgW = MenuStrWidth(g_MenuStr[31]) > ImgW ? MenuStrWidth(g_MenuStr[31])
                                                : ImgW;
@@ -1646,41 +1714,47 @@ void MenuStatChangesDraw(void) {
         ctx = &g_Menus[MENU_DG_EQUIP_OVERVIEW];
         // Print the destination value for the square attack item
         STAT_CHANGE_TINT(g_Status.attackHands[0], g_NewAttackRightHand);
-        MenuDrawInt(g_NewAttackRightHand, 0x154, 0x50, ctx);
+        MenuDrawInt(g_NewAttackRightHand, MENU_X(0x154, 338), 0x50, ctx);
         // Show arrow icon for increasing, decreasing, or staying the same
         arrow = StatChangeArrow(g_Status.attackHands[0], g_NewAttackRightHand);
-        MenuDrawChar(arrow, 0x13C, 0x50, ctx);
+        MenuDrawChar(arrow, MENU_X(0x13C, 321), 0x50, ctx);
 
         // Same but for the circle attack item
         STAT_CHANGE_TINT(g_Status.attackHands[1], g_NewAttackLeftHand);
-        MenuDrawInt(g_NewAttackLeftHand, 0x154, 0x5A, ctx);
+        MenuDrawInt(g_NewAttackLeftHand, MENU_X(0x154, 338), 0x5A, ctx);
         arrow = StatChangeArrow(g_Status.attackHands[1], g_NewAttackLeftHand);
-        MenuDrawChar(arrow, 0x13C, 0x5A, ctx);
+        MenuDrawChar(arrow, MENU_X(0x13C, 321), 0x5A, ctx);
         // And repeat for defense.
         STAT_CHANGE_TINT(g_Status.defenseEquip, g_NewDefenseEquip);
-        MenuDrawInt(g_NewDefenseEquip, 0x154, 0x6A, ctx);
+        MenuDrawInt(g_NewDefenseEquip, MENU_X(0x154, 338), 0x6A, ctx);
         arrow = StatChangeArrow(g_Status.defenseEquip, g_NewDefenseEquip);
-        MenuDrawChar(arrow, 0x13C, 0x6A, ctx);
+        MenuDrawChar(arrow, MENU_X(0x13C, 321), 0x6A, ctx);
         MENU_TINT(0);
 
         // Iterate through the 4 stats (STR CON INT LCK) doing the same.
-        xcoord = 0x108;
+        xcoord = MENU_X(0x108, 248);
         for (i = 0; i < 4; i++) {
             ycoord = 0x22 + i * 10;
             // Name of the stat
+#ifdef PLATFORM_PSYZ
+            const char* stat = MENU_X(g_MenuStr[i + 1], CompactStat(i + 2));
+            MenuDrawStr(stat, xcoord, ycoord, ctx);
+#else
             MenuDrawStr(g_MenuStr[i + 1], xcoord, ycoord, ctx);
+#endif
             // Current value for the stat
             MenuDrawInt(g_Status.statsBase[i] + g_Status.statsEquip[i],
-                        xcoord + 0x2C, ycoord, ctx);
+                        xcoord + MENU_X(0x2C, 43), ycoord, ctx);
             // Indication of change
             arrow =
                 StatChangeArrow(g_Status.statsBase[i] + g_Status.statsEquip[i],
                                 g_NewPlayerStatsTotal[i]);
             STAT_CHANGE_TINT(g_Status.statsBase[i] + g_Status.statsEquip[i],
                              g_NewPlayerStatsTotal[i]);
-            MenuDrawChar(arrow, xcoord + 0x34, ycoord, ctx);
+            MenuDrawChar(arrow, xcoord + MENU_X(0x34, 53), ycoord, ctx);
             // Final value for the stat
-            MenuDrawInt(g_NewPlayerStatsTotal[i], xcoord + 0x4C, ycoord, ctx);
+            MenuDrawInt(g_NewPlayerStatsTotal[i], xcoord + MENU_X(0x4C, 90),
+                        ycoord, ctx);
             MENU_TINT(0);
         }
     }
@@ -1781,6 +1855,15 @@ const char* PortWord(int i) {
 // A g_MenuStr word of the status page in sentence case (Level, Gold, Poison).
 // uk: PORT 100 + row, which sotn_lang.py makes from the pack; en: the stock
 // cells once, the first letter A..Z and the rest a..z.
+static const char* CompactStat(int i) {
+    static const char* const en[] = {
+        _S("ATK"), _S("DEF"), _S("STR"), _S("CON"),
+        _S("INT"), _S("LCK"), _S("LVL"), _S("EXP"),
+    };
+    const char* uk = Lang_Port(470 + i);
+    return uk ? uk : en[i];
+}
+
 static const char* Label(int row) {
     static char cells[48][16];
     const u8* s = (const u8*)g_MenuStr[row];
@@ -1815,7 +1898,7 @@ static u32 RgbScale(u32 rgb, s32 k) {
 // to bright, the rest dark
 static void MenuDrawBar(MenuContext* ctx, s32 x, s32 y, s32 cur, s32 max,
                         u32 rgb) {
-    const s32 w = 131;
+    const s32 w = MENU_X(131, 107);
     s32 f = max > 0 ? w * cur / max : 0;
 
     f = cur > 0 && f < 1 ? 1 : f > w ? w : f;
@@ -1845,9 +1928,9 @@ static void MenuDrawDots(MenuContext* ctx, s32 x0, s32 x1, s32 y) {
 
 // value / max at y: the value ends at 186, the '/' at 194, max at 226
 static void MenuDrawPair(MenuContext* ctx, s32 v, s32 max, s32 y) {
-    MenuDrawInt(v, 178, y, ctx);
-    MenuDrawChar(CH('/'), 186, y, ctx);
-    MenuDrawInt(max, 218, y, ctx);
+    MenuDrawInt(v, MENU_X(178, 181), y, ctx);
+    MenuDrawChar(CH('/'), MENU_X(186, 190), y, ctx);
+    MenuDrawInt(max, MENU_X(218, 222), y, ctx);
 }
 
 static void MenuDrawStatusPage(MenuContext* ctx) {
@@ -1855,32 +1938,36 @@ static void MenuDrawStatusPage(MenuContext* ctx) {
     s32 x, y, i, h, v;
 
     // the portrait, 62 x 94 of the stock 64 x 96, in its frame
-    MenuDrawSprite(ctx, 10, 32, 62, 63, 1, 0x81, 0x150, 0x9C, 1, 0, 0);
-    MenuDrawSprite(ctx, 10, 95, 62, 31, 1, 0xC0, 0x150, 0x9C, 0, 0, 1);
+    MenuDrawSprite(
+        ctx, MENU_X(10, 38), 32, 62, 63, 1, 0x81, 0x150, 0x9C, 1, 0, 0);
+    MenuDrawSprite(
+        ctx, MENU_X(10, 38), 95, 62, 31, 1, 0xC0, 0x150, 0x9C, 0, 0, 1);
     if (ctx->unk1C == 0) {
-        MenuDrawFrame(9, 31, 64, 96);
-        MenuDrawFrame(78, 20, 299, 121);
-        MenuDrawFrame(102, 146, 275, 47);
-        MenuDrawFrame(102, 198, 275, 25);
+        MenuDrawFrame(MENU_X(9, 37), 31, 64, 96);
+        MenuDrawFrame(MENU_X(78, 104), 20, MENU_X(299, 244), 121);
+        MenuDrawFrame(MENU_X(102, 129), 146, MENU_X(275, 219), 47);
+        MenuDrawFrame(MENU_X(102, 129), 198, MENU_X(275, 219), 25);
     }
-    MenuDrawStr(g_MenuStr[IsAlucart() ? 42 : 0], 10, ST_Y(20), ctx);
-    MenuDrawStr(Label(8), 10, ST_Y(131), ctx);
-    MenuDrawInt(g_Status.level, 68, ST_Y(131), ctx);
+    MenuDrawStr(g_MenuStr[IsAlucart() ? 42 : 0], MENU_X(10, 38), ST_Y(20), ctx);
+    MenuDrawStr(Label(8), MENU_X(10, 38), ST_Y(131), ctx);
+    MenuDrawInt(g_Status.level, MENU_X(68, 96), ST_Y(131), ctx);
 
     // HP, MP (labels in the colour of their bars), hearts; the bars; the
     // status word in the colour of the state
     MENU_TINT(ST_RGB_HP);
-    MenuDrawStr(g_MenuStr[12], 82, ST_Y(26), ctx);
+    MenuDrawStr(g_MenuStr[12], MENU_X(82, 108), ST_Y(26), ctx);
     MENU_TINT(ST_RGB_MP);
-    MenuDrawStr(g_MenuStr[13], 82, ST_Y(38), ctx);
+    MenuDrawStr(g_MenuStr[13], MENU_X(82, 108), ST_Y(38), ctx);
     MENU_TINT(0);
-    MenuDrawStr(Label(14), 82, ST_Y(50), ctx);
+    MenuDrawStr(Label(14), MENU_X(82, 108), ST_Y(50), ctx);
     MenuDrawPair(ctx, g_Status.hp, g_Status.hpMax, ST_Y(26));
     MenuDrawPair(ctx, g_Status.mp, g_Status.mpMax, ST_Y(38));
     MenuDrawPair(ctx, g_Status.hearts, g_Status.heartsMax, ST_Y(50));
-    MenuDrawBar(ctx, 238, 28, g_Status.hp, g_Status.hpMax, ST_RGB_HP);
-    MenuDrawBar(ctx, 238, 40, g_Status.mp, g_Status.mpMax, ST_RGB_MP);
-    MenuDrawStr(Label(15), 238, ST_Y(50), ctx);
+    MenuDrawBar(
+        ctx, MENU_X(238, 235), 28, g_Status.hp, g_Status.hpMax, ST_RGB_HP);
+    MenuDrawBar(
+        ctx, MENU_X(238, 235), 40, g_Status.mp, g_Status.mpMax, ST_RGB_MP);
+    MenuDrawStr(Label(15), MENU_X(238, 235), ST_Y(50), ctx);
     i = 37;
     if (g_Player.status & PLAYER_STATUS_CURSE) {
         i = 40;
@@ -1895,75 +1982,80 @@ static void MenuDrawStatusPage(MenuContext* ctx) {
         i = 45;
     }
     MENU_TINT(i == 38 ? 0x30FF30 : i == 40 ? 0x7020FF : i == 39 ? 0x606060 : 0);
-    MenuDrawStr(Label(i), 370 - MenuStrWidth(Label(i)), ST_Y(50), ctx);
+    MenuDrawStr(
+        Label(i), MENU_X(370, 344) - MenuStrWidth(Label(i)), ST_Y(50), ctx);
     MENU_TINT(0);
-    MenuDrawDots(ctx, 82, 372, 65);
+    MenuDrawDots(ctx, MENU_X(82, 108), MENU_X(372, 343), 65);
 
     // STR..LCK: the base, then the bonus as an arrow and a number (red up,
     // blue down) ending at 226; with no bonus the base ends there
     for (i = 0, y = ST_Y(71); i < 4; i++, y += 12) {
-        MenuDrawStr(PortWord(i + 2), 82, y, ctx);
+        MenuDrawStr(MENU_X(PortWord(i + 2), CompactStat(i + 2)),
+                    MENU_X(82, 108), y, ctx);
         v = g_Status.statsEquip[i];
-        MenuDrawInt(g_Status.statsBase[i], v ? 194 : 218, y, ctx);
+        MenuDrawInt(g_Status.statsBase[i],
+                    v ? MENU_X(194, 170) : MENU_X(218, 206), y, ctx);
         if (v != 0) {
             MENU_TINT(v > 0 ? TINT_BONUS_UP : TINT_BONUS_DOWN);
-            MenuDrawChar(STAT_SIGN(v > 0), 201, y, ctx);
-            MenuDrawInt(v > 0 ? v : -v, 218, y, ctx);
+            MenuDrawChar(STAT_SIGN(v > 0), MENU_X(201, 179), y, ctx);
+            MenuDrawInt(v > 0 ? v : -v, MENU_X(218, 206), y, ctx);
             MENU_TINT(0);
         }
     }
     // Attack: each hand's button mark (the set of the port menu, the live
     // mapping) ending at 338 and its attack ending at 370; Defense
-    MenuDrawStr(PortWord(0), 238, ST_Y(71), ctx);
+    MenuDrawStr(
+        MENU_X(PortWord(0), CompactStat(0)), MENU_X(238, 219), ST_Y(71), ctx);
     for (h = 0; h < 2; h++) {
         y = ST_Y(71) + h * 12;
         buttonCFG = g_Settings.buttonConfig[h];
-        if (MenuDrawButton(ctx, buttonCFG, 338 - Buttons_Width(buttonCFG), y)) {
+        if (MenuDrawButton(ctx, buttonCFG,
+                           MENU_X(338, 309) - Buttons_Width(buttonCFG), y)) {
         } else if (buttonCFG < 4) {
-            MenuDrawChar(g_ChButtons[buttonCFG], 330, y, ctx);
+            MenuDrawChar(g_ChButtons[buttonCFG], MENU_X(330, 301), y, ctx);
         } else {
-            MenuDrawChar(g_ChButtons[buttonCFG], 322, y, ctx);
-            MenuDrawChar(g_ChButtons2[buttonCFG - 4], 330, y, ctx);
+            MenuDrawChar(g_ChButtons[buttonCFG], MENU_X(322, 293), y, ctx);
+            MenuDrawChar(g_ChButtons2[buttonCFG - 4], MENU_X(330, 301), y, ctx);
         }
-        MenuDrawInt(g_Status.attackHands[h], 362, y, ctx);
+        MenuDrawInt(g_Status.attackHands[h], MENU_X(362, 335), y, ctx);
     }
-    MenuDrawStr(PortWord(1), 238, ST_Y(95), ctx);
-    MenuDrawInt(g_Status.defenseEquip, 362, ST_Y(95), ctx);
-    MenuDrawDots(ctx, 82, 372, 120);
-    MenuDrawStr(Label(5), 82, ST_Y(124), ctx);
-    MenuDrawInt(g_Status.exp, 218, ST_Y(124), ctx);
+    MenuDrawStr(
+        MENU_X(PortWord(1), CompactStat(1)), MENU_X(238, 219), ST_Y(95), ctx);
+    MenuDrawInt(g_Status.defenseEquip, MENU_X(362, 335), ST_Y(95), ctx);
+    MenuDrawDots(ctx, MENU_X(82, 108), MENU_X(372, 343), 120);
+    MenuDrawStr(Label(5), MENU_X(82, 108), ST_Y(124), ctx);
+    MenuDrawInt(g_Status.exp, MENU_X(218, 206), ST_Y(124), ctx);
     MENU_TINT(TINT_NEXT);
-    MenuDrawStr(Label(6), 238, ST_Y(124), ctx);
+    MenuDrawStr(Label(6), MENU_X(238, 219), ST_Y(124), ctx);
     MENU_TINT(0);
-    MenuDrawInt(g_Status.level != 99
-                    ? g_ExpNext[g_Status.level + 1] - g_Status.exp
-                    : 0,
-                362, ST_Y(124), ctx);
+    MenuDrawInt(
+        g_Status.level != 99 ? g_ExpNext[g_Status.level + 1] - g_Status.exp : 0,
+        MENU_X(362, 335), ST_Y(124), ctx);
 
     // the records: Gold, Kills, Rooms ending at 232; Time (h:mm:ss), the map
     // (rooms of 942, as the save screen: 200.6% at most), relics found
     MENU_TINT(ST_RGB_GOLD);
-    MenuDrawStr(Label(7), 110, ST_Y(151), ctx);
+    MenuDrawStr(Label(7), MENU_X(110, 132), ST_Y(151), ctx);
     MENU_TINT(0);
-    MenuDrawInt(g_Status.gold, 224, ST_Y(151), ctx);
-    MenuDrawStr(Label(11), 110, ST_Y(164), ctx);
-    MenuDrawInt(g_Status.killCount, 224, ST_Y(164), ctx);
-    MenuDrawStr(Label(10), 110, ST_Y(177), ctx);
-    MenuDrawInt(g_RoomCount, 224, ST_Y(177), ctx);
+    MenuDrawInt(g_Status.gold, MENU_X(224, 223), ST_Y(151), ctx);
+    MenuDrawStr(Label(11), MENU_X(110, 132), ST_Y(164), ctx);
+    MenuDrawInt(g_Status.killCount, MENU_X(224, 223), ST_Y(164), ctx);
+    MenuDrawStr(Label(10), MENU_X(110, 132), ST_Y(177), ctx);
+    MenuDrawInt(g_RoomCount, MENU_X(224, 223), ST_Y(177), ctx);
     y = ST_Y(151);
-    MenuDrawStr(Label(9), 246, y, ctx);
-    MenuDrawInt(g_Status.timerHours, 312, y, ctx);
-    MenuDrawChar(CH(':'), 320, y, ctx);
-    MenuDrawTime(g_Status.timerMinutes, 336, y, ctx, 2);
-    MenuDrawChar(CH(':'), 344, y, ctx);
-    MenuDrawTime(g_Status.timerSeconds, 360, y, ctx, 2);
+    MenuDrawStr(Label(9), MENU_X(246, 232), y, ctx);
+    MenuDrawInt(g_Status.timerHours, MENU_X(312, 290), y, ctx);
+    MenuDrawChar(CH(':'), MENU_X(320, 298), y, ctx);
+    MenuDrawTime(g_Status.timerMinutes, MENU_X(336, 314), y, ctx, 2);
+    MenuDrawChar(CH(':'), MENU_X(344, 322), y, ctx);
+    MenuDrawTime(g_Status.timerSeconds, MENU_X(360, 338), y, ctx, 2);
     y = ST_Y(164);
     v = g_RoomCount * 1000 / 942;
-    MenuDrawStr(PortWord(6), 246, y, ctx);
-    MenuDrawInt(v / 10, 336, y, ctx);
-    MenuDrawChar(CH('.'), 344, y, ctx);
-    MenuDrawInt(v % 10, 352, y, ctx);
-    MenuDrawChar(CH('%'), 360, y, ctx);
+    MenuDrawStr(PortWord(6), MENU_X(246, 232), y, ctx);
+    MenuDrawInt(v / 10, MENU_X(336, 314), y, ctx);
+    MenuDrawChar(CH('.'), MENU_X(344, 322), y, ctx);
+    MenuDrawInt(v % 10, MENU_X(352, 330), y, ctx);
+    MenuDrawChar(CH('%'), MENU_X(360, 338), y, ctx);
     y = ST_Y(177);
     for (i = 0, v = 0; i < NUM_RELICS; i++) {
 #if SKIP_JP_RELICS
@@ -1973,14 +2065,32 @@ static void MenuDrawStatusPage(MenuContext* ctx) {
 #endif
         v += (g_Status.relics[i] & RELIC_FLAG_FOUND) != 0;
     }
-    MenuDrawStr(g_MenuStr[94], 246, y, ctx);
-    MenuDrawInt(v, 336, y, ctx);
-    MenuDrawChar(CH('/'), 344, y, ctx);
-    MenuDrawInt(NUM_AVAIL_RELICS, 360, y, ctx);
+    MenuDrawStr(g_MenuStr[94], MENU_X(246, 232), y, ctx);
+    MenuDrawInt(v, MENU_X(336, 314), y, ctx);
+    MenuDrawChar(CH('/'), MENU_X(344, 322), y, ctx);
+    MenuDrawInt(NUM_AVAIL_RELICS, MENU_X(360, 338), y, ctx);
 
     // the line of the selected main list item
-    MenuDrawStr(PortWord(7 + g_MenuNavigation.cursorMain % 5), 110, ST_Y(205),
-                ctx);
+    const char* description = PortWord(7 + g_MenuNavigation.cursorMain % 5);
+    if (s_CompactPause && MenuStrWidth(description) > 208) {
+        char first[28];
+        const s32 lineCells = sizeof(first) - 2;
+        s32 split = lineCells;
+        while (split > 0 && description[split] != 0) {
+            split--;
+        }
+        if (split == 0) {
+            split = lineCells;
+        }
+        memcpy(first, description, split);
+        first[split] = (char)0xFF;
+        first[split + 1] = 0;
+        MenuDrawStr(first, 133, ST_Y(200), ctx);
+        MenuDrawStr(description + split + (description[split] == 0), 133,
+                    ST_Y(211), ctx);
+    } else {
+        MenuDrawStr(description, MENU_X(110, 133), ST_Y(205), ctx);
+    }
 }
 #else
 #define LEVEL_NUM_DX 0
@@ -2074,10 +2184,15 @@ void MenuDrawStats(s32 menuDialogue) {
         x = 248;
         y = 88;
     } else {
-        x = 232;
+        x = MENU_X(232, 230);
         y = 80;
     }
-    func_800F66BC(D_800A2D68[0], x, y, ctx, 1);
+#ifdef PLATFORM_PSYZ
+    if (s_CompactPause) {
+        MenuDrawStr(CompactStat(0), x, y, ctx);
+    } else
+#endif
+        func_800F66BC(D_800A2D68[0], x, y, ctx, 1);
 
     buttonCFG = g_Settings.buttonConfig[0];
 #ifdef PLATFORM_PSYZ
@@ -2092,7 +2207,7 @@ void MenuDrawStats(s32 menuDialogue) {
         MenuDrawChar(g_ChButtons[buttonCFG], x + 40, y, ctx);
         MenuDrawChar(g_ChButtons2[buttonCFG - 4], x + 48, y, ctx);
     }
-    MenuDrawInt(g_Status.attackHands[0], x + 76, y, ctx);
+    MenuDrawInt(g_Status.attackHands[0], x + MENU_X(76, 68), y, ctx);
 
     buttonCFG = g_Settings.buttonConfig[1];
 #ifdef PLATFORM_PSYZ
@@ -2107,9 +2222,14 @@ void MenuDrawStats(s32 menuDialogue) {
         MenuDrawChar(g_ChButtons2[buttonCFG - 4], x + 48, y + 10, ctx);
     }
 
-    MenuDrawInt(g_Status.attackHands[1], x + 76, y + 10, ctx);
-    func_800F66BC(D_800A2D68[1], x, y + 20, ctx, 1);
-    MenuDrawInt(g_Status.defenseEquip, x + 76, y + 26, ctx);
+    MenuDrawInt(g_Status.attackHands[1], x + MENU_X(76, 68), y + 10, ctx);
+#ifdef PLATFORM_PSYZ
+    if (s_CompactPause) {
+        MenuDrawStr(CompactStat(1), x, y + 26, ctx);
+    } else
+#endif
+        func_800F66BC(D_800A2D68[1], x, y + 20, ctx, 1);
+    MenuDrawInt(g_Status.defenseEquip, x + MENU_X(76, 68), y + 26, ctx);
     if (ctx == &g_Menus[MENU_DG_BG]) {
         x = 32;
         y = 120;
@@ -2117,10 +2237,11 @@ void MenuDrawStats(s32 menuDialogue) {
 #if REGION != REGION_JP
 #ifdef PLATFORM_PSYZ
         if (IS_QUICK_SLOT()) {
-            MenuDrawStr(PocketLabel(), 8, 40, ctx);
+            MenuDrawStr(PocketLabel(), MENU_X(8, 40), 40, ctx);
         } else
 #endif
-        MenuDrawStr(g_MenuStr[g_MenuNavigation.cursorEquip + 85], 8, 40, ctx);
+            MenuDrawStr(g_MenuStr[g_MenuNavigation.cursorEquip + 85],
+                        MENU_X(8, 40), 40, ctx);
 #elif TARGET == TARGET_PSP
         func_800F66BC(
             D_800A2D68[g_MenuNavigation.cursorEquip + 0x12], 15, 40, ctx, true);
@@ -2128,12 +2249,17 @@ void MenuDrawStats(s32 menuDialogue) {
         func_800F66BC(
             D_800A2D68[g_MenuNavigation.cursorEquip + 0x12], 24, 40, ctx, true);
 #endif
-        x = 12;
+        x = MENU_X(12, 40);
         y = 70;
     }
 
     for (i = 0; i < 4; i++) {
+#ifdef PLATFORM_PSYZ
+        MenuDrawStr(
+            MENU_X(g_MenuStr[i + 1], CompactStat(i + 2)), x, y + i * 12, ctx);
+#else
         MenuDrawStr(g_MenuStr[i + 1], x, y + i * 12, ctx);
+#endif
         MenuDrawInt(g_Status.statsBase[i], x + 44, y + i * 12, ctx);
         if (g_Status.statsEquip[i] != 0) {
             // port: the bonus is an arrow and a number, blue up, red down
@@ -2267,12 +2393,13 @@ void MenuSpellsDraw(MenuContext* ctx) {
             MenuDrawChar(
                 CH('?'), startXCoord + 24 + (charNum * 8), yCoord, ctx);
         }
-        MenuDrawStr(g_MenuStr[13], STPOS(292, 320), yCoord, ctx);
-        MenuDrawInt(g_SpellDefs[spell].mpUsage, STPOS(316, 344), yCoord, ctx);
+        MenuDrawStr(g_MenuStr[13], STPOS(292, MENU_X(320, 310)), yCoord, ctx);
+        MenuDrawInt(g_SpellDefs[spell].mpUsage, STPOS(316, MENU_X(344, 339)),
+                    yCoord, ctx);
     }
     for (i = 0; i < 8; i++) {
         if (g_Status.spells[i] & 0x80) {
-            MenuDrawImg(ctx, 0x1C, i * 0x10 + 0x3C, 0xF0, 0x10, 0,
+            MenuDrawImg(ctx, MENU_X(0x1C, 38), i * 0x10 + 0x3C, 0xF0, 0x10, 0,
                         func_800F548C(i + 0x80), 0x1A1, 6, true, 0);
         }
     }
@@ -2285,8 +2412,9 @@ void MenuSpellsDraw(MenuContext* ctx) {
     }
     // The colorIntensity gets passed to the MenuRect's R and G values, making
     // it a brighter or dimmer yellow.
-    MenuDrawRect(ctx, 26, (g_MenuNavigation.cursorSpells * 0x10) + 0x3B,
-                 STPOS(300, 328), 17, colorIntensity, colorIntensity, 0);
+    MenuDrawRect(
+        ctx, MENU_X(26, 36), (g_MenuNavigation.cursorSpells * 0x10) + 0x3B,
+        STPOS(300, MENU_X(328, 312)), 17, colorIntensity, colorIntensity, 0);
 #else
     func_800F5E68(
         ctx, g_MenuNavigation.cursorSpells, 0x1A, 0x3B, 0x12C, 0x11, -1, 1);
@@ -2322,7 +2450,7 @@ static void MenuDrawFamiliarName(s32 i, s32 x, s32 y, MenuContext* ctx) {
 
     // owner: its card is "Sprite Card, Summons Pixie", so the familiar is
     // "Pixie", not the PSP "Fairy" (too close to "Faerie")
-    static const char pixie[] = {0x30, 0x49, 0x58, 0x49, 0x45, 0xFF};
+    static const char pixie[] = {0x30, 0x49, 0x58, 0x49, 0x45, 0xFF, 0};
 
     if (!g_Lang && i == FAM_STATS_YOUSEI) {
         s = pixie;
@@ -2367,10 +2495,10 @@ void MenuFamiliarsDraw(MenuContext* ctx) {
         if (D_801375E0[i] == 0) {
             continue;
         }
-        x = ((i & 1) * 172) + 48;
+        x = ((i & 1) * MENU_X(172, 156)) + MENU_X(48, 70);
         y = ((i / 2) * 40) + 68;
         if (i == FAM_STATS_NOSE_DEMON) {
-            x += 172;
+            x += MENU_X(172, 156);
         }
 #ifdef PLATFORM_PSYZ
         MenuDrawFamiliarName(i, x, y, ctx);
@@ -2383,39 +2511,57 @@ void MenuFamiliarsDraw(MenuContext* ctx) {
         } else {
             strId = 43;
         }
+#ifdef PLATFORM_PSYZ
+        MenuDrawStr(MENU_X(g_MenuStr[strId], CompactStat(6)),
+                    x + 56 + FAMILIAR_LABEL_DX, y, ctx);
+#else
         MenuDrawStr(g_MenuStr[strId], x + 56 + FAMILIAR_LABEL_DX, y, ctx);
+#endif
         MenuDrawInt(g_Status.statsFamiliars[i].level,
-                    x + 112 + FAMILIAR_LABEL_DX + LEVEL_NUM_DX / 2, y, ctx);
+                    x + MENU_X(112 + FAMILIAR_LABEL_DX + LEVEL_NUM_DX / 2, 109),
+                    y, ctx);
         if (i < FAM_STATS_YOUSEI || !FAMILIAR_JP_LABELS) {
             strId = 5;
         } else {
             strId = 44;
         }
+#ifdef PLATFORM_PSYZ
+        MenuDrawStr(MENU_X(g_MenuStr[strId], CompactStat(7)),
+                    x + 56 + FAMILIAR_LABEL_DX, y + 16, ctx);
+#else
         MenuDrawStr(g_MenuStr[strId], x + 56 + FAMILIAR_LABEL_DX, y + 16, ctx);
-        MenuDrawInt(
-            g_Status.statsFamiliars[i].exp % 100,
-            x + 112 + FAMILIAR_LABEL_DX + LEVEL_NUM_DX / 2, y + 16, ctx);
+#endif
+        MenuDrawInt(g_Status.statsFamiliars[i].exp % 100,
+                    x + MENU_X(112 + FAMILIAR_LABEL_DX + LEVEL_NUM_DX / 2, 109),
+                    y + 16, ctx);
         switch (i) {
         case FAM_STATS_BAT:
-            MenuDrawImg(ctx, 16, 64, 24, 30, 104, 129, 0x1D2, 0x1E, 1, 0);
+            MenuDrawImg(
+                ctx, MENU_X(16, 40), 64, 24, 30, 104, 129, 0x1D2, 0x1E, 1, 0);
             break;
         case FAM_STATS_GHOST:
-            MenuDrawImg(ctx, 176, 64, 40, 30, 32, 161, 0x1D1, 0x1E, 1, 0);
+            MenuDrawImg(
+                ctx, MENU_X(176, 184), 64, 40, 30, 32, 161, 0x1D1, 0x1E, 1, 0);
             break;
         case FAM_STATS_FAERIE:
-            MenuDrawImg(ctx, 12, 104, 32, 30, 72, 129, 0x1D4, 0x1E, 1, 0);
+            MenuDrawImg(
+                ctx, MENU_X(12, 36), 104, 32, 30, 72, 129, 0x1D4, 0x1E, 1, 0);
             break;
         case FAM_STATS_DEMON:
-            MenuDrawImg(ctx, 180, 104, 32, 30, 0, 225, 0x1D6, 0x1E, 1, 0);
+            MenuDrawImg(
+                ctx, MENU_X(180, 190), 104, 32, 30, 0, 225, 0x1D6, 0x1E, 1, 0);
             break;
         case FAM_STATS_SWORD:
-            MenuDrawImg(ctx, 12, 144, 32, 54, 0, 129, 0x1D0, 0x1E, 1, 0);
+            MenuDrawImg(
+                ctx, MENU_X(12, 36), 144, 32, 54, 0, 129, 0x1D0, 0x1E, 1, 0);
             break;
         case FAM_STATS_YOUSEI:
-            MenuDrawImg(ctx, 176, 144, 40, 30, 32, 129, 0x1D3, 0x1E, 1, 0);
+            MenuDrawImg(
+                ctx, MENU_X(176, 184), 144, 40, 30, 32, 129, 0x1D3, 0x1E, 1, 0);
             break;
         case FAM_STATS_NOSE_DEMON:
-            MenuDrawImg(ctx, 180, 184, 32, 38, 0, 185, 0x1D5, 0x1E, 1, 0);
+            MenuDrawImg(
+                ctx, MENU_X(180, 190), 184, 32, 38, 0, 185, 0x1D5, 0x1E, 1, 0);
             break;
         }
     }
@@ -2467,7 +2613,8 @@ static void ButtonWinPlace(void) {
     if (!Wide_Canvas(&x0, &y0, &x1, &y1)) {
         x1 = DISP_MENU_W;
     }
-    x = 30 + SettingsBarW() + 4;
+    x = MENU_X(
+        30 + SettingsBarW() + 4, s_CompactWindows[MENU_DG_CFG_BUTTONS].cursorX);
     x = MIN(x, x1 - win->cursorW - 2);
     win->cursorX = win->unk1.x = x;
 }
@@ -2484,35 +2631,35 @@ void MenuSystemDraw(MenuContext* ctx) {
     s32 strIdx;
     s32 y = 0x30;
 
-    func_800F5E68(ctx, g_MenuNavigation.cursorSettings, 30, 46, Width, 12, 4,
-                  g_MenuStep == MENU_STEP_SYSTEM);
+    func_800F5E68(ctx, g_MenuNavigation.cursorSettings, MENU_X(30, 38), 46,
+                  Width, 12, 4, g_MenuStep == MENU_STEP_SYSTEM);
 
-    MenuDrawStr(g_MenuStr[16], 0x20, y, ctx);
+    MenuDrawStr(g_MenuStr[16], MENU_X(0x20, 40), y, ctx);
     y += 0x10;
 
     strIdx = g_IsCloakLiningUnlocked ? 17 : 19;
-    MenuDrawStr(g_MenuStr[strIdx], 0x20, y, ctx);
+    MenuDrawStr(g_MenuStr[strIdx], MENU_X(0x20, 40), y, ctx);
     y += 0x10;
 
     strIdx = g_IsCloakColorUnlocked ? 18 : 19;
-    MenuDrawStr(g_MenuStr[strIdx], 0x20, y, ctx);
+    MenuDrawStr(g_MenuStr[strIdx], MENU_X(0x20, 40), y, ctx);
     y += 0x10;
 
-    MenuDrawStr(g_MenuStr[35], 0x20, y, ctx);
+    MenuDrawStr(g_MenuStr[35], MENU_X(0x20, 40), y, ctx);
     y += 0x10;
 
 #if TARGET != TARGET_PSP
-    MenuDrawStr(g_MenuStr[32], 0x20, y, ctx);
+    MenuDrawStr(g_MenuStr[32], MENU_X(0x20, 40), y, ctx);
     y += 0x10;
 #endif
 
 #if VERSION == VER_USPROTO
     do {
-        MenuDrawStr(g_MenuStr[19], 0x20, y, ctx);
+        MenuDrawStr(g_MenuStr[19], MENU_X(0x20, 40), y, ctx);
     } while (0);
 #else
     strIdx = g_GameClearFlag ? 36 : 19;
-    MenuDrawStr(g_MenuStr[strIdx], 0x20, y, ctx);
+    MenuDrawStr(g_MenuStr[strIdx], MENU_X(0x20, 40), y, ctx);
 #endif
 }
 
@@ -2728,6 +2875,7 @@ static s32 g_PageTab[2];
 
 static void MenuDrawPageTabs(MenuContext* ctx) {
     s32 i, b, rgb;
+    const s32 dx = MENU_X(0, 33);
     for (i = 0; i < 2; i++) {
         if (!g_PageTab[i]) {
             continue;
@@ -2735,12 +2883,15 @@ static void MenuDrawPageTabs(MenuContext* ctx) {
         b = i ? 6 : 5; // R1, L1: the pad bits the list reads
         rgb = g_PageTab[i] == 2 ? 0xFFD040 : 0;
         // the mark keeps its colours; the arrow flashes
-        MenuDrawButton(ctx, b, 7 + (16 - Buttons_Width(b)) / 2, i ? 177 : 132);
+        MenuDrawButton(
+            ctx, b, dx + 7 + (16 - Buttons_Width(b)) / 2, i ? 177 : 132);
         rgb = rgb ? rgb : 0xE0E0E0;
         if (i) { // down, under R1
-            MenuDrawQuad(ctx, 12, 185, 19, 185, 15, 189, 16, 189, rgb, rgb);
+            MenuDrawQuad(ctx, dx + 12, 185, dx + 19, 185, dx + 15, 189, dx + 16,
+                         189, rgb, rgb);
         } else { // up, over L1
-            MenuDrawQuad(ctx, 15, 124, 16, 124, 12, 128, 19, 128, rgb, rgb);
+            MenuDrawQuad(ctx, dx + 15, 124, dx + 16, 124, dx + 12, 128, dx + 19,
+                         128, rgb, rgb);
         }
     }
 }
@@ -2748,7 +2899,7 @@ static void MenuDrawPageTabs(MenuContext* ctx) {
 
 void func_800F8990(MenuContext* ctx, s32 x, s32 y) {
     const s32 Cols = 2;
-    const s32 Width = 168;
+    const s32 Width = MENU_X(168, 148);
     const s32 Height = 12;
 
     u8* equipOrder;
@@ -2779,7 +2930,7 @@ void func_800F8990(MenuContext* ctx, s32 x, s32 y) {
             break;
         }
 
-        myX = 40 + x + (itemIndex & 1) * Width;
+        myX = MENU_X(40, 39) + x + (itemIndex & 1) * Width;
         myY = 4 + y + (itemIndex / 2) * Height;
         if (g_IsSelectingEquipment && itemIndex == g_EquipmentCursor) {
             curX = myX + 1;
@@ -2802,13 +2953,19 @@ void func_800F8990(MenuContext* ctx, s32 x, s32 y) {
 
         LoadEquipIcon(icon, palette, i);
         func_800F892C(i, myX - 16, myY - 4, ctx);
-        MenuDrawStr(equipName, myX, myY, ctx);
+#ifdef PLATFORM_PSYZ
+        if (s_CompactPause) {
+            Marquee_Str(equipName, myX, myY, 96, ctx, g_Timer);
+        } else
+#endif
+            MenuDrawStr(equipName, myX, myY, ctx);
 
         if (D_801375CC == EQUIP_HAND && equipId != ITEM_EMPTY_HAND ||
             D_801375CC != EQUIP_HAND && equipId != ITEM_EMPTY_HEAD &&
                 equipId != ITEM_NO_ARMOR && equipId != ITEM_NO_CAPE &&
                 equipId != ITEM_NO_ACCESSORY) {
-            MenuDrawInt(equipsAmount[equipId], myX + 128, myY, ctx);
+            MenuDrawInt(
+                equipsAmount[equipId], myX + MENU_X(128, 112), myY, ctx);
         }
     }
 
@@ -2898,7 +3055,7 @@ void DrawConsumableCount(s32 itemId, s32 hand, MenuContext* ctx) {
 #endif
     *ptr++ = '\0';
     // Draw it after the item name. X=224, Y = 30 + 13*hand
-    MenuDrawStr(buf, 224, EQ_TEXT_Y(hand), ctx);
+    MenuDrawStr(buf, MENU_X(224, 205), EQ_TEXT_Y(hand), ctx);
 }
 
 u8 D_800A2D80[] = {0x00, 0x20, 0x30, 0x40, 0x50, 0x60, 0x69, 0x70, 0x75,
@@ -2907,6 +3064,21 @@ u8 D_800A2D80[] = {0x00, 0x20, 0x30, 0x40, 0x50, 0x60, 0x69, 0x70, 0x75,
                    0x80, 0x01, 0x30, 0x00, 0x80, 0x00, 0x80, 0x00
 #endif
 };
+
+#ifdef PLATFORM_PSYZ
+static void DrawEquippedName(
+    const char* name, s32 row, bool count, MenuContext* ctx) {
+    if (s_CompactPause) {
+        Marquee_Str(name, 140, EQ_TEXT_Y(row),
+                    count     ? 64
+                    : row < 2 ? 88
+                              : 80,
+                    ctx, g_Timer);
+    } else {
+        MenuDrawStr(name, 112, EQ_TEXT_Y(row), ctx);
+    }
+}
+#endif
 
 void MenuDraw(void) {
     u8 padding[32];
@@ -3078,20 +3250,32 @@ void MenuDraw(void) {
             MenuDrawStats(2);
             equipIndex = g_Status.equipment[LEFT_HAND_SLOT];
             equip = &g_EquipDefs[equipIndex];
+#ifdef PLATFORM_PSYZ
+            DrawEquippedName(equip->name, 0, equip->isConsumable, menu);
+#else
             MenuDrawStr(equip->name, 112, EQ_TEXT_Y(0), menu);
+#endif
             DrawConsumableCount(equipIndex, LEFT_HAND_SLOT, menu);
             LoadEquipIcon(equip->icon, equip->iconPalette, 0x10);
 
             equipIndex = g_Status.equipment[RIGHT_HAND_SLOT];
             equip = &g_EquipDefs[equipIndex];
+#ifdef PLATFORM_PSYZ
+            DrawEquippedName(equip->name, 1, equip->isConsumable, menu);
+#else
             MenuDrawStr(equip->name, 112, EQ_TEXT_Y(1), menu);
+#endif
             DrawConsumableCount(equipIndex, RIGHT_HAND_SLOT, menu);
             flag = equip->itemCategory == 5;
             LoadEquipIcon(equip->icon, equip->iconPalette, 0x11);
 
             for (j = 0; j < 5; j++) {
                 acc = &g_AccessoryDefs[g_Status.equipment[j + 2]];
+#ifdef PLATFORM_PSYZ
+                DrawEquippedName(acc->name, j + 2, false, menu);
+#else
                 MenuDrawStr(acc->name, 112, EQ_TEXT_Y(j + 2), menu);
+#endif
                 LoadEquipIcon(acc->icon, acc->iconPalette, j + 0x12);
             }
 #ifdef PLATFORM_PSYZ
@@ -3110,7 +3294,8 @@ void MenuDraw(void) {
             for (j = 0; j < EQUIP_ROWS; j++) {
                 if ((j == 0 || j == 1) && flag) {
                     if (j == 0) {
-                        func_800F892C(j + 0x10, 0x5E, EQ_ICON_Y(j) + 6, menu);
+                        func_800F892C(j + 0x10, MENU_X(0x5E, 123),
+                                      EQ_ICON_Y(j) + 6, menu);
                     }
 #ifdef PLATFORM_PSYZ
                 } else if (j == QUICK_SLOT) {
@@ -3119,7 +3304,8 @@ void MenuDraw(void) {
                     }
 #endif
                 } else {
-                    func_800F892C(j + 0x10, 0x5E, EQ_ICON_Y(j), menu);
+                    func_800F892C(
+                        j + 0x10, MENU_X(0x5E, 123), EQ_ICON_Y(j), menu);
                 }
             }
             func_800F6618(i, g_MenuStep != 0x40);
@@ -3184,6 +3370,10 @@ void MenuDraw(void) {
 void func_800F9690(void) {
     Primitive* prim = &g_PrimBuf[D_801377FC[NUM_MENU + 0]];
 
+#ifdef PLATFORM_PSYZ
+    SetPrimRect(
+        prim, MENU_X(27, 39), MENU_X(195, 201), MENU_X(28, 16), MENU_X(28, 16));
+#endif
     if (D_80137608 != 0) {
         prim->drawMode = DRAW_MENU;
     } else {
@@ -3229,6 +3419,8 @@ void func_800F96F4(void) {
     // pictures stay when the atlas is off
     prim = &g_PrimBuf[D_801377FC[NUM_MENU + 1]];
     for (temp_a2 = 0; temp_a2 < 2; temp_a2++, prim = prim->next) {
+        prim->x0 = prim->x2 = MENU_X(7, 40);
+        prim->x1 = prim->x3 = prim->x0 + 16;
         g_PageTab[temp_a2] = prim->drawMode == DRAW_HIDE ? 0
                              : prim->clut == 0x188    ? 1
                                                       : 2;
@@ -3455,6 +3647,11 @@ void func_800F99B8(const char* str, u32 y, bool arg2) {
         }
     }
 
+#ifdef PLATFORM_PSYZ
+    if (arg2) {
+        s_RelicInk = MIN(var_s3, var_s4) * 2;
+    }
+#endif
     LoadTPage((u_long*)D_8013794C, 0, 0, D_80137950 + x, D_80137954 + y,
               var_s4 * 2, 0x10);
     D_8013794C += var_s4 * FontHeight;
@@ -3579,8 +3776,10 @@ void func_800F9E18(s32 arg0) {
         if (g_Lang && i == RELIC_LONG / ItemsPerRow) {
             strcpy(buffer, g_RelicDefs[RELIC_LONG].name);
             func_800F99B8(buffer, (i / ItemsPerRow + 0x80) | 0x400, true);
+            s_RelicNameWidth[RELIC_LONG] = s_RelicInk;
             strcpy(buffer, g_RelicDefs[RELIC_LONG + 1].name);
             func_800F99B8(buffer, RELIC_SPARE_Y, true);
+            s_RelicNameWidth[RELIC_LONG + 1] = s_RelicInk;
             continue;
         }
 #endif
@@ -3592,6 +3791,9 @@ void func_800F9E18(s32 arg0) {
                 buffer, (nHalfScreenSize / ItemsPerRow) + 0x103, true);
         }
 
+#ifdef PLATFORM_PSYZ
+        s_RelicNameWidth[i * ItemsPerRow] = s_RelicInk;
+#endif
         strcpy(buffer, g_RelicDefs[i * ItemsPerRow + 1].name);
         if ((nHalfScreenSize & 1) == 0) {
             func_800F99B8(
@@ -3600,6 +3802,9 @@ void func_800F9E18(s32 arg0) {
             func_800F99B8(
                 buffer, (nHalfScreenSize / ItemsPerRow) + 0x303, true);
         }
+#ifdef PLATFORM_PSYZ
+        s_RelicNameWidth[i * ItemsPerRow + 1] = s_RelicInk;
+#endif
     }
 }
 #endif
@@ -4541,18 +4746,18 @@ void func_800FB9BC(void) {
 
     context = g_Menus;
     for (i = 0; i < NUM_MENU; i++, context++) {
-        context->cursorX = context->unk1.x = g_MenuInit[i].cursorX;
+        context->cursorX = context->unk1.x = MENU_INIT[i].cursorX;
 #if TARGET == TARGET_PSP
         context->cursorX += 12;
 #endif
-        context->cursorY = context->unk1.y = g_MenuInit[i].cursorY;
-        context->cursorW = context->unk1.w = g_MenuInit[i].cursorW;
-        context->cursorH = context->unk1.h = g_MenuInit[i].cursorH;
+        context->cursorY = context->unk1.y = MENU_INIT[i].cursorY;
+        context->cursorW = context->unk1.w = MENU_INIT[i].cursorW;
+        context->cursorH = context->unk1.h = MENU_INIT[i].cursorH;
         context->unk14 = 0;
         context->w = 0;
         context->unk16 = 0;
         context->h = 0;
-        context->otIdx = g_MenuInit[i].otIdx;
+        context->otIdx = MENU_INIT[i].otIdx;
         context->unk1C = 2;
     }
 #ifdef PLATFORM_PSYZ
@@ -4562,8 +4767,8 @@ void func_800FB9BC(void) {
         g_MenuNavigation.cursorRelic = NUM_AVAIL_RELICS - 1;
     }
     context = &g_Menus[MENU_DG_RELICS];
-    context->cursorX = context->unk1.x = RELIC_WIN_X;
-    context->cursorW = context->unk1.w = RELIC_WIN_W;
+    context->cursorX = context->unk1.x = RELIC_X0;
+    context->cursorW = context->unk1.w = RELIC_WIDTH;
 #endif
     g_Menus[MENU_DG_RELICS].h = g_Menus[MENU_DG_RELICS].unk16 =
         ((g_MenuNavigation.cursorRelic / ItemsPerRow) * -VertScrollWindow) /
@@ -4708,6 +4913,24 @@ void MenuHandle(void) {
 
 #if IS_VER_INTL
     D_8013784C = 0;
+#endif
+#ifdef PLATFORM_PSYZ
+    bool compact = Wide_GetScale() && g_Aspect == ASPECT_4_3;
+    if (s_CompactPause != compact) {
+        s_CompactPause = compact;
+        if (g_MenuStep != MENU_STEP_INIT) {
+            for (i = 0; i < NUM_MENU; i++) {
+                g_Menus[i].cursorX = MENU_INIT[i].cursorX;
+                g_Menus[i].cursorW = MENU_INIT[i].cursorW;
+            }
+            g_Menus[MENU_DG_RELICS].cursorX = RELIC_X0;
+            g_Menus[MENU_DG_RELICS].cursorW = RELIC_WIDTH;
+            EquipWide(
+                g_QuickEnabled && g_Menus[MENU_DG_EQUIP_OVERVIEW].unk1C != 2);
+            RelicInfoBar(g_RelicPage);
+            ButtonWinPlace();
+        }
+    }
 #endif
     D_80137614 = 1;
     func_800F97DC();

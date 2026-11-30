@@ -75,6 +75,7 @@ typedef struct FileUseContent {
 
 extern struct InitGameParams g_GameParams;
 bool Fmv_Play(void);
+int Wide_GetScale(void);
 void Wide_InvalidateLayout(void);
 void Wide_RequestRoomRebuild(void);
 bool Wide_RoomRebuildPending(void);
