@@ -2971,7 +2971,8 @@ if(USE_SATURN_MARIA)
         ${CMAKE_SOURCE_DIR}/src/saturn/lib/cdc)
     list(APPEND SOURCE_FILES_CORE
         src/pc/maria_saturn_c.c
-        src/pc/pl_maria_saturn.c)
+        src/pc/pl_maria_saturn.c
+        src/pc/hud_saturn.c)
     set_source_files_properties(src/pc/maria_saturn_c.c PROPERTIES
         COMPILE_DEFINITIONS "USE_SATURN_MARIA_PC=1;SKIP_ASM=1;NON_MATCHING=1")
 endif()
