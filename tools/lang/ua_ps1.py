@@ -54,9 +54,15 @@ SCENES = {
 }
 
 
+# overlays whose actor_names array stays in the overlay data, not in a C source
+DATA_ACTORS = {"boss/bo2": ["Alucard", "Richter"]}
+
+
 def actor_names(rel):
     """actor_names of the US branch in the cutscene source of a yaml (assets/st/no3/.. -> src/st/no3)."""
     kind, stage = rel.split("/")[:2]
+    if f"{kind}/{stage}" in DATA_ACTORS:
+        return DATA_ACTORS[f"{kind}/{stage}"]
     for path in sorted(glob.glob(os.path.join(L.REPO, "src", kind, stage, "*.c"))):
         m = re.search(r"const char\* actor_names\[\] = \{(.*?)\};", open(path, encoding="utf-8").read(), re.S)
         if m:

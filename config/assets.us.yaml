@@ -2066,6 +2066,8 @@ files:
           - [0x414, skip]
           - [0x17E0, rooms, rooms]
           - [0x17FC, skip]
+          - [0x1CCC, cutscene, cutscene_script_psx]
+          - [0x1E38, skip]
           - [0x1E4C, cmpgfx, D_us_80181E4C, 128, 128, 4]
           - [0x2120, cmpgfx, D_us_80182120, 128, 128, 4]
           - [0x2664, cmpgfx, D_us_80182664, 128, 128, 4]
@@ -2219,6 +2221,8 @@ files:
             - [0x328, skip]
             - [0x1204, rooms, rooms]
             - [0x1210, skip]
+            - [0x1A0D0, cutscene, cutscene_script_psx]
+            - [0x1A4C7, skip]
   - target: disks/us/BOSS/BO7/BO7.BIN
     asset_path: assets/boss/bo7
     src_path: src/boss/bo7

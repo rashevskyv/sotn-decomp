@@ -97,10 +97,19 @@ u8* Bo6_PhaseTwoScript(void) {
 }
 
 static void InitCutscenePc(void) {
-    // cutscene scripts, their events and the portraits are in these blocks
+    // cutscene scripts, their events and the portraits are in these blocks.
+    // The scripts (cutscene_script_0..2, assets/boss/bo6/
+    // cutscene_script_psx.yaml) are a range of their own: a uk script table
+    // matches a range from its first byte (cutscene_pc.c).
+#define BO6_SCRIPTS 0x8019A0D0
+#define BO6_EVENTS 0x8019A4C7
     static const CutsceneSymbolRange symbols[] = {
         {bo6_pc_data_blob, 0x80180614, 0x80182F70 - 0x80180614},
-        {bo6_pc_sprites_blob, 0x8018303C, 0x801A6320 - 0x8018303C},
+        {bo6_pc_sprites_blob, 0x8018303C, BO6_SCRIPTS - 0x8018303C},
+        {bo6_pc_sprites_blob + (BO6_SCRIPTS - 0x8018303C), BO6_SCRIPTS,
+         BO6_EVENTS - BO6_SCRIPTS},
+        {bo6_pc_sprites_blob + (BO6_EVENTS - 0x8018303C), BO6_EVENTS,
+         0x801A6320 - BO6_EVENTS},
     };
     CutscenePcAlloc(symbols, LEN(symbols));
 }
