@@ -559,21 +559,24 @@ void SatMariaPlaySfx(s16 id) {
 #define SAT_MARIA_FIREBALL_PAL 0x811E
 static s32 s_SatMariaFireballFrame0;
 
-/* Saturn animation {u16 duration, u16 pose}; duration 0 loops. */
-static void SatMariaFireballAnimate(Entity* self, u32 anim) {
+/* Saturn animation {u16 duration, u16 pose}; duration 0 loops. Pose p
+ * shows PC frame frame0 + p (frame0 0 = no graphics). */
+static void SatMariaPrgAnimate(Entity* self, u32 anim, s32 frame0) {
     const u8* a = SAT_PRG(anim) + self->pose * 4;
 
     if (!SaturnMariaReadU16(a)) {
         self->pose = 0;
         a = SAT_PRG(anim);
     }
-    self->animCurFrame =
-        s_SatMariaFireballFrame0 ? s_SatMariaFireballFrame0 + SaturnMariaReadU16(a + 2)
-                             : 0;
+    self->animCurFrame = frame0 ? frame0 + SaturnMariaReadU16(a + 2) : 0;
     if (++self->poseTimer >= SaturnMariaReadU16(a)) {
         self->poseTimer = 0;
         self->pose++;
     }
+}
+
+static void SatMariaFireballAnimate(Entity* self, u32 anim) {
+    SatMariaPrgAnimate(self, anim, s_SatMariaFireballFrame0);
 }
 
 static void SatMariaFireballOffset(Entity* self, SatMariaEntity* pl, s32 i) {
@@ -2124,6 +2127,83 @@ static void SatMariaAxeUpdate(Entity* self) {
     }
 }
 
+/* Cross (blueprint 2, child 3, func_060B7A48, sub-weapon id 4, 1 heart).
+ * PS1 counterpart: RicEntitySubwpnCross (src/ric/pl_subweapon_cross.c).
+ * A boomerang: speed 0x47400 in the facing direction, slowed by 0x1400 a
+ * frame while it spins 0x80 a frame (rotate starts at 0xC00). Below 0.75 it
+ * spins 0x100 a frame and turns; then it speeds up to 2.5 and flies back.
+ * Art: the PRG frames 0x060C5F40[1-8] (anim 0x060C79F4, the same poses as
+ * the PS1 anim_cross_boomerang), installed by SatMariaInstallCross into
+ * draw slot 15 (shared with the flask) and CLUT 0x11D. */
+#define SAT_MARIA_CROSS_PAL 0x811D
+static s32 s_SatMariaCrossFrame0;
+
+static void SatMariaCrossUpdate(Entity* self) {
+    s32 accel;
+
+    switch (self->step) {
+    case 0: // 0x060B7A7E
+        self->flags = FLAG_POS_CAMERA_LOCKED | FLAG_KEEP_ALIVE_OFFCAMERA;
+        self->animSet = 0x8010;
+        self->unk5A = SAT_MARIA_FLASK_DRAW;
+        self->palette = SAT_MARIA_CROSS_PAL;
+        self->facingLeft = PLAYER.facingLeft;
+        self->zPriority = PLAYER.zPriority;
+        self->velocityX = self->facingLeft ? -0x47400 : 0x47400;
+        self->drawFlags = ENTITY_ROTATE;
+        self->rotate = 0xC00;
+        SatMariaSetSubweaponParams(self, 4);
+        self->hitboxWidth = 8;
+        self->hitboxHeight = 8;
+        self->posY.i.hi -= 8;
+        SatMariaPlaySfx(0x69F);
+        self->step++;
+        break;
+    case 1: // 0x060B7B30: wait for Maria's pose 1, then fly in the same frame
+        if (PLAYER.pose == 1) {
+            self->step++;
+        }
+        // fall through
+    case 2: // spin 0x80, slow down
+        accel = self->facingLeft ? -0x1400 : 0x1400;
+        self->rotate -= 0x80;
+        self->posX.val += self->velocityX;
+        self->velocityX -= accel;
+        if (abs(self->velocityX) <= 0xBFFF) {
+            self->step++;
+        }
+        break;
+    case 3: // spin 0x100, turn around
+        accel = self->facingLeft ? -0x1400 : 0x1400;
+        self->rotate -= 0x100;
+        self->posX.val += self->velocityX;
+        self->velocityX -= accel;
+        if (abs(self->velocityX) > 0xBFFF) {
+            self->step++;
+        }
+        break;
+    case 4: // speed up to 2.5
+        accel = self->facingLeft ? -0x1400 : 0x1400;
+        self->velocityX -= accel;
+        if (abs(self->velocityX) > 0x28000) {
+            self->step++;
+        }
+        // fall through
+    default:
+        // ponytail: the PRG tail (0x060B7C5C) also catches the cross on
+        // Maria's box and spawns the trail (blueprint 5); here it only flies
+        // on until it leaves the screen.
+        if (self->posX.i.hi < -24 || self->posX.i.hi > 344) {
+            DestroyEntity(self);
+            return;
+        }
+        self->rotate -= 0x80;
+        self->posX.val += self->velocityX;
+        break;
+    }
+    SatMariaPrgAnimate(self, 0x060C79F4, s_SatMariaCrossFrame0);
+}
+
 /* The ported blueprints: their entity functions (the factory table
  * 0x060C1F24, 6 bytes a blueprint; byte 0 indexes the function table
  * 0x060C1DB0). */
@@ -2163,6 +2243,8 @@ static PfnEntityUpdate SatMariaBlueprintUpdate(u32 blueprint) {
         return SatMariaChargedShot3Update; // child 84
     case 19:
         return SatMariaAxeUpdate; // child 36
+    case 2:
+        return SatMariaCrossUpdate; // child 3
     case 102:
         return SatMariaInvincibilityUpdate; // child 91
     }
@@ -2306,13 +2388,16 @@ static short* s_SatMariaFrameSlots[0x200];
  * ponytail: 32 bytes a frame; upload only after a load if it ever costs. */
 static u16 s_SatMariaFireballClut[16];
 static u16 s_SatMariaFlaskClut[16];
+static u16 s_SatMariaCrossClut[16];
 static void SatMariaLoadClut(void) {
     RECT rect = {0x40, 0xF1, 16, 1};
     RECT fireball = {0xE0, 0xF1, 16, 1}; // g_ClutIds[0x11E]
     RECT flask = {0xF0, 0xF1, 16, 1};    // g_ClutIds[0x11F]
+    RECT cross = {0xD0, 0xF1, 16, 1};    // g_ClutIds[0x11D]
     LoadImage(&rect, (u_long*)s_SatMariaClut);
     LoadImage(&fireball, (u_long*)s_SatMariaFireballClut);
     LoadImage(&flask, (u_long*)s_SatMariaFlaskClut);
+    LoadImage(&cross, (u_long*)s_SatMariaCrossClut);
 }
 
 /* Saturn colour to PSX: same 5-5-5 layout; 0 stays transparent. */
@@ -2439,6 +2524,64 @@ static void SatMariaInstallFlask(void) {
     s_SatMariaFlaskFrame = SAT_MARIA_FRAME_COUNT + SAT_MARIA_FIREBALL_FRAMES;
 }
 
+/* The cross (func_060B7A48 step 0: resource 0x060C6D98 = images 0x060C5FB8,
+ * palette 0x060C5F74 bank 0; MAR_W.CHR 0x3AA0, after resources 1-3).
+ * Frames 0x060C5F40[1-8]: u16 flags at +4 (0x30 = flipped both ways),
+ * pivot at +6/+8, image (0-4, 24x20) at +10. A flipped frame gets its own
+ * reversed copy of the image. Image slots after the flask, frame slots
+ * after the flask frame. */
+#define SAT_MARIA_CROSS_CHR 0x3AA0
+#define SAT_MARIA_CROSS_FRAMES 8
+static void SatMariaInstallCross(void) {
+    static u8 gfx[SAT_MARIA_CROSS_FRAMES][4 + 24 * 20 / 2];
+    static short frames[SAT_MARIA_CROSS_FRAMES][4];
+    s32 img0 = 256 + SAT_MARIA_IMAGE_COUNT + SAT_MARIA_FIREBALL_IMAGES + 1;
+    s32 frame0 = SAT_MARIA_FRAME_COUNT + SAT_MARIA_FIREBALL_FRAMES + 1;
+    s32 i, k, n, img, flags;
+    const u8* f;
+    const u8* t;
+    u8* g;
+
+    s_SatMariaCrossFrame0 = 0;
+    for (i = 0; i < SAT_MARIA_CROSS_FRAMES; i++) {
+        g = gfx[i];
+        f = SaturnMariaPrgSlotPtr(SAT_PRG(0x060C5F40) + (i + 1) * 4);
+        img = f ? SaturnMariaReadU16(f + 10) : 99;
+        flags = f ? SaturnMariaReadU16(f + 4) & 0x30 : 0;
+        t = SAT_PRG(0x060C5FB8 + img * 4);
+        n = 2 * t[0] * t[1];
+        if (img > 4 || (flags && flags != 0x30) || n != (s32)sizeof(gfx[0]) - 4 ||
+            FileReadToBuf(SOTN_DATA_DIR "/SATURN/MAR_W.CHR", g + 4,
+                          SAT_MARIA_CROSS_CHR + SaturnMariaReadU16(t + 2) * 8,
+                          n) < n) {
+            fprintf(stderr, "[satmaria] MAR_W.CHR cross missing: not drawn\n");
+            return;
+        }
+        g[0] = t[0] * 2;
+        g[1] = t[1] * 2;
+        g[2] = g[3] = 0;
+        for (k = 4; k < n + 4; k++) { // Saturn: high nibble first
+            g[k] = (u8)((g[k] >> 4) | (g[k] << 4));
+        }
+        if (flags) { // both ways: the pixels in reverse order
+            for (k = 0; k < n / 2; k++) {
+                u8 b = g[4 + k];
+                g[4 + k] = (u8)((g[3 + n - k] >> 4) | (g[3 + n - k] << 4));
+                g[3 + n - k] = (u8)((b >> 4) | (b << 4));
+            }
+        }
+        g_PlOvlSpritesheet[img0 + i] = g;
+        frames[i][0] = (short)((img0 + i) | 0x8000);
+        frames[i][1] = SaturnMariaReadS16(f + 6) - t[0];
+        frames[i][2] = SaturnMariaReadS16(f + 8) - t[1];
+        s_SatMariaFrameSlots[frame0 + i] = frames[i];
+    }
+    for (k = 0; k < 16; k++) {
+        s_SatMariaCrossClut[k] = k ? SatMariaColour(SAT_PRG(0x060C5F74 + 2 + k * 2)) : 0;
+    }
+    s_SatMariaCrossFrame0 = frame0 - 1; // anim pose 1 is frame 1
+}
+
 static void SatMariaInstallGfx(void) {
     PlayerDraw* draw;
     Entity* e;
@@ -2454,6 +2597,7 @@ static void SatMariaInstallGfx(void) {
     }
     SatMariaInstallFireball();
     SatMariaInstallFlask();
+    SatMariaInstallCross();
     g_api.o.spriteBanks[0x10] = (SpriteParts**)s_SatMariaFrameSlots;
     for (i = 0; i < 16; i++) {
         s_SatMariaClut[i] = g_SatMariaPalette[i];
