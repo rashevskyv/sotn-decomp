@@ -489,6 +489,7 @@ static void Handle(int fd) {
         g_Status.subWeapon = Arg(query, "id", 0);
         g_Status.mp = Arg(query, "mp", g_Status.mp); // and the magic points
         g_Status.hp = Arg(query, "hp", g_Status.hp); // and the hit points
+        g_Status.hearts = Arg(query, "hearts", g_Status.hearts);
         State();
         ReplyOut(fd, 200, "application/json");
     } else if (!strcmp(path, "/pad") && !strcmp(method, "POST")) {
