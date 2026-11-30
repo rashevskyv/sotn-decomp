@@ -1328,6 +1328,8 @@ void Editor_OnFrame(void);
 // error; NULL while the server is off. Refresh reads the address again.
 const char* Editor_Status(void);
 void Editor_RefreshAddress(void);
+// tests: the pad 1 word from the POST /pad queue, else `pressed`
+u16 Editor_Pad(u16 pressed);
 #define WIDE_X g_WideX
 #define WIDE_Y g_WideY
 // a prim pool that fills the wide view may run out: stop, do not crash

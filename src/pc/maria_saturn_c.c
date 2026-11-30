@@ -2861,12 +2861,6 @@ s32 func_060A9990(s32 charged) {
         if (!level) {
             return 0;
         }
-        // PC only: blueprints 93-95 are not ported. Do not spend MP or set
-        // the attack pose for a move that shows nothing (log once).
-        if (!SatMariaBlueprintPorted(level + 92)) {
-            RicCreateEntFactoryFromEntity(g_CurrentEntity, level + 92, 0);
-            return 0;
-        }
     } else if (!func_060A973C()) {
         PlaySfx(0x71C + voice);
         return 1;
@@ -3170,6 +3164,9 @@ void func_060AA0A0(void) {
 #ifdef USE_SATURN_MARIA_PC
 s32 SatMariaInvincibleScene(void) {
     return s_SatMariaTimers[MARIA_PL_T_INVINCIBLE_SCENE];
+}
+void SatMariaSetInvincibleScene(s32 frames) {
+    s_SatMariaTimers[MARIA_PL_T_INVINCIBLE_SCENE] = frames;
 }
 void SatMariaSetKickHit(s32 hit) {
     if (hit) {
@@ -4605,6 +4602,304 @@ INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60B96C0, func_060B96C0);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60B99A8, func_060B99A8);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60B9B88, func_060B9B88);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60B9D88, func_060B9D88);
+#if defined(NON_MATCHING) || defined(USE_SATURN_MARIA_PC)
+/* The spell commands, MARIA.PRG 0x060B9FE0-0x060BAC74. Each parser n has a
+ * {state, timer} pair at 0x060D2CA0 + n * 4 (MARIA_CLEAR_B, cleared at init)
+ * and a facing latch at 0x060D2A80 + n * 2, set while in state 0. A state
+ * reads the held d-pad (padPressed & 0xF000): "==" is the PRG exact test,
+ * "has" its masked test. A missed state counts its 20-frame timer down and
+ * goes back to state 0. The last state wants attack (square or C) newly
+ * pressed while Maria stands, walks or crouches, and the spell's MP
+ * (0x060C7B30[spell], big-endian). On a cast the state is not reset. */
+#ifdef USE_SATURN_MARIA_PC
+#define MARIA_CMD_FACING ((s16*)SAT_MARIA_ADDR(0x060D2A80))
+#define MARIA_SPELL_COST(i)                                                    \
+    SaturnMariaReadS16((u8*)SAT_MARIA_ADDR(0x060C7B30) + (i) * 2)
+s32 SatMariaOwlCount(void); // pl_maria_saturn.c: the PC attack slots
+#else
+#define MARIA_CMD_FACING ((s16*)0x060D2A80)
+#define MARIA_SPELL_COST(i) (((s16*)0x060C7B30)[i])
+static s32 SatMariaOwlCount(void) {
+    Entity* e;
+    s32 n = 0;
+    for (e = &g_Entities[16]; e < &g_Entities[31]; e++) {
+        n += e->entityId == 77;
+    }
+    return n;
+}
+#endif
+
+static s32 SatMariaCmdNext(s16* c) {
+    c[1] = 20;
+    c[0]++;
+    return 0;
+}
+
+static s32 SatMariaCmdMiss(s16* c) {
+    if (--c[1] <= 0) {
+        c[0] = 0;
+    }
+    return 0;
+}
+
+/* The last state. Step 25 counts only for Dragon and Invincibility. */
+static s32 SatMariaCmdReady(s16* c, s32 slideOk, s32 sceneCheck) {
+    u16 step = PLAYER.step;
+
+    if (--c[1] <= 0) {
+        c[0] = 0;
+        return 0;
+    }
+    if (step > 2 && !(slideOk && step == 25)) {
+        return 0;
+    }
+    if (g_Player.unk72) {
+        c[0] = 0;
+        return 0;
+    }
+    if (g_Player.unk46) {
+        return 0;
+    }
+    if (sceneCheck && s_SatMariaTimers[MARIA_PL_T_INVINCIBLE_SCENE]) {
+        return 0; // g_Player +0x3E2
+    }
+    return (s_SatMariaPadTapped & (PAD_SQUARE | 0x200)) != 0;
+}
+
+static s32 SatMariaCmdPay(s32 spell) {
+    s32 cost = MARIA_SPELL_COST(spell);
+
+    if (cost > g_Status.mp) {
+        return 0;
+    }
+    g_Status.mp -= cost;
+    return cost != 0;
+}
+
+#define CMD_DIR (s_SatMariaPadPressed & 0xF000)
+#define CMD_HAS(m) ((CMD_DIR & (m)) == (m))
+#define CMD_STEP(cond) ((cond) ? SatMariaCmdNext(c) : SatMariaCmdMiss(c))
+
+/* 0x060B9FE0, spell 0 Guardian Knuckle: Down (new), Down+Fwd, Fwd. */
+s32 func_060B9FE0(void) {
+    s16* c = (s16*)MARIA_CLEAR_B + 0;
+    s32 fwd = MARIA_CMD_FACING[0] ? PAD_LEFT : PAD_RIGHT;
+
+    switch (c[0]) {
+    case 0:
+        MARIA_CMD_FACING[0] = PLAYER.facingLeft;
+        return (s_SatMariaPadTapped & PAD_DOWN) ? SatMariaCmdNext(c) : 0;
+    case 1:
+        return CMD_STEP(CMD_DIR == (PAD_DOWN | fwd));
+    case 2:
+        return CMD_STEP(CMD_DIR == fwd);
+    default:
+        if (!SatMariaCmdReady(c, 0, 0) || !SatMariaCmdPay(0)) {
+            return 0;
+        }
+        func_060A9F84(0);
+        return 1;
+    }
+}
+
+/* 0x060BA148, spell 1 Turtle Healing: Back (new), has Up+Back, has Up,
+ * has Up+Fwd, Fwd. */
+s32 func_060BA148(void) {
+    s16* c = (s16*)MARIA_CLEAR_B + 2;
+    s32 fwd = MARIA_CMD_FACING[1] ? PAD_LEFT : PAD_RIGHT;
+    s32 back = MARIA_CMD_FACING[1] ? PAD_RIGHT : PAD_LEFT;
+
+    switch (c[0]) {
+    case 0:
+        MARIA_CMD_FACING[1] = PLAYER.facingLeft;
+        back = PLAYER.facingLeft ? PAD_RIGHT : PAD_LEFT;
+        return (s_SatMariaPadTapped & back) ? SatMariaCmdNext(c) : 0;
+    case 1:
+        return CMD_STEP(CMD_HAS(PAD_UP | back));
+    case 2:
+        return CMD_STEP(CMD_HAS(PAD_UP));
+    case 3:
+        return CMD_STEP(CMD_HAS(PAD_UP | fwd));
+    case 4:
+        return CMD_STEP(CMD_DIR == fwd);
+    default:
+        if (!SatMariaCmdReady(c, 0, 0) || !SatMariaCmdPay(1)) {
+            return 0;
+        }
+        func_060A9F84(1);
+        return 1;
+    }
+}
+
+/* 0x060BA32C, spell 2 Flameburst: Up (new), has Down, has Down+Fwd, Fwd. */
+s32 func_060BA32C(void) {
+    s16* c = (s16*)MARIA_CLEAR_B + 4;
+    s32 fwd = MARIA_CMD_FACING[2] ? PAD_LEFT : PAD_RIGHT;
+
+    switch (c[0]) {
+    case 0:
+        MARIA_CMD_FACING[2] = PLAYER.facingLeft;
+        return (s_SatMariaPadTapped & PAD_UP) ? SatMariaCmdNext(c) : 0;
+    case 1:
+        return CMD_STEP(CMD_HAS(PAD_DOWN));
+    case 2:
+        return CMD_STEP(CMD_HAS(PAD_DOWN | fwd));
+    case 3:
+        return CMD_STEP(CMD_DIR == fwd);
+    default:
+        if (!SatMariaCmdReady(c, 0, 0) || !SatMariaCmdPay(2)) {
+            return 0;
+        }
+        func_060A9F84(2);
+        return 1;
+    }
+}
+
+/* 0x060BA4BC, spell 3 Dragon Summon: Back (new), Fwd, has Down+Fwd, Down,
+ * has Down+Back, Back, Fwd. */
+s32 func_060BA4BC(void) {
+    s16* c = (s16*)MARIA_CLEAR_B + 6;
+    s32 fwd = MARIA_CMD_FACING[3] ? PAD_LEFT : PAD_RIGHT;
+    s32 back = MARIA_CMD_FACING[3] ? PAD_RIGHT : PAD_LEFT;
+
+    switch (c[0]) {
+    case 0:
+        MARIA_CMD_FACING[3] = PLAYER.facingLeft;
+        back = PLAYER.facingLeft ? PAD_RIGHT : PAD_LEFT;
+        return (s_SatMariaPadTapped & back) ? SatMariaCmdNext(c) : 0;
+    case 1:
+        return CMD_STEP(CMD_DIR == fwd);
+    case 2:
+        return CMD_STEP(CMD_HAS(PAD_DOWN | fwd));
+    case 3:
+        return CMD_STEP(CMD_DIR == PAD_DOWN);
+    case 4:
+        return CMD_STEP(CMD_HAS(PAD_DOWN | back));
+    case 5:
+        return CMD_STEP(CMD_DIR == back);
+    case 6:
+        return CMD_STEP(CMD_DIR == fwd);
+    default:
+        if (!SatMariaCmdReady(c, 1, 0) || !SatMariaCmdPay(3)) {
+            return 0;
+        }
+        func_060A9F84(3);
+        return 1;
+    }
+}
+
+/* 0x060BA6E8, spell 4 Owl Summon: hold Up more than 60 frames, then (Up
+ * still held) Up+Fwd, Fwd, Down+Fwd, Down. With 2 owls out (entity 77 in
+ * slots 16-30) it takes the MP and casts nothing. */
+s32 func_060BA6E8(void) {
+    s16* c = (s16*)MARIA_CLEAR_B + 8;
+    s32 fwd = MARIA_CMD_FACING[4] ? PAD_LEFT : PAD_RIGHT;
+    s32 owls;
+
+    switch (c[0]) {
+    case 0:
+        MARIA_CMD_FACING[4] = PLAYER.facingLeft;
+        c[1] = (s_SatMariaPadPressed & PAD_UP) ? c[1] + 1 : 0;
+        if (c[1] > 60) {
+            c[0]++;
+        }
+        return 0;
+    case 1:
+        if (!(s_SatMariaPadPressed & PAD_UP)) {
+            c[1] = c[0] = 0;
+            return 0;
+        }
+        return CMD_DIR == (PAD_UP | fwd) ? SatMariaCmdNext(c) : 0;
+    case 2:
+        return CMD_STEP(CMD_DIR == fwd);
+    case 3:
+        return CMD_STEP(CMD_DIR == (PAD_DOWN | fwd));
+    case 4:
+        return CMD_STEP(CMD_DIR == PAD_DOWN);
+    default:
+        if (!SatMariaCmdReady(c, 0, 0)) {
+            return 0;
+        }
+        owls = SatMariaOwlCount();
+        if (!SatMariaCmdPay(4)) {
+            return 0;
+        }
+        if (owls <= 1) {
+            func_060A9F84(4);
+        }
+        return 1;
+    }
+}
+
+/* 0x060BA914, spell 5 Invincibility: Up (the only new button), then a full
+ * turn Up+Fwd, Fwd, Down+Fwd, Down, Down+Back, Back, Up+Back, then hold Up
+ * until the timer passes 60 (41 frames), let go, Down. Not while the
+ * invincibility timer (g_Player +0x3E2) runs. */
+s32 func_060BA914(void) {
+    s16* c = (s16*)MARIA_CLEAR_B + 10;
+    s32 fwd = MARIA_CMD_FACING[5] ? PAD_LEFT : PAD_RIGHT;
+    s32 back = MARIA_CMD_FACING[5] ? PAD_RIGHT : PAD_LEFT;
+
+    switch (c[0]) {
+    case 0:
+        MARIA_CMD_FACING[5] = PLAYER.facingLeft;
+        return s_SatMariaPadTapped == PAD_UP ? SatMariaCmdNext(c) : 0;
+    case 1:
+        return CMD_STEP(CMD_DIR == (PAD_UP | fwd));
+    case 2:
+        return CMD_STEP(CMD_DIR == fwd);
+    case 3:
+        return CMD_STEP(CMD_DIR == (PAD_DOWN | fwd));
+    case 4:
+        return CMD_STEP(CMD_DIR == PAD_DOWN);
+    case 5:
+        return CMD_STEP(CMD_DIR == (PAD_DOWN | back));
+    case 6:
+        return CMD_STEP(CMD_DIR == back);
+    case 7:
+        return CMD_STEP(CMD_DIR == (PAD_UP | back));
+    case 8:
+        if (!(s_SatMariaPadPressed & PAD_UP)) {
+            c[0] = 0;
+            return 0;
+        }
+        if (++c[1] > 60) {
+            c[0]++;
+            c[1] = 20;
+        }
+        return 0;
+    case 9:
+        if (!(s_SatMariaPadPressed & PAD_UP)) {
+            c[0]++;
+            c[1] = 20;
+        }
+        return 0;
+    case 10:
+        return CMD_STEP(CMD_DIR == PAD_DOWN);
+    default:
+        if (!SatMariaCmdReady(c, 1, 1) || !SatMariaCmdPay(5)) {
+            return 0;
+        }
+        func_060A9F84(5);
+        return 1;
+    }
+}
+#undef CMD_DIR
+#undef CMD_HAS
+#undef CMD_STEP
+
+/* 0x060BABE0: the parsers in this order; the first cast stops the rest. */
+void func_060BABE0(void) {
+    static s32 (*const parsers[])(void) = {
+        func_060BA32C, func_060BA148, func_060BA4BC,
+        func_060B9FE0, func_060BA6E8, func_060BA914,
+    };
+    s32 i;
+
+    for (i = 0; i < 6 && !parsers[i](); i++) {
+    }
+}
+#else
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60B9FE0, func_060B9FE0);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BA148, func_060BA148);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BA32C, func_060BA32C);
@@ -4612,6 +4907,7 @@ INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BA4BC, func_060BA4BC);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BA6E8, func_060BA6E8);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BA914, func_060BA914);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BABE0, func_060BABE0);
+#endif
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BAC78, func_060BAC78);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BADA8, func_060BADA8);
 INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60BAFF0, func_060BAFF0);

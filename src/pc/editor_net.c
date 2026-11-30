@@ -20,6 +20,7 @@
 //                                     (t 0x8000 life, 0x4000 heart, 0x2000 relic)
 //   POST /stick?x=&y=&rx=&ry=         tests: a virtual pad, left and right stick -32768..32767
 //   GET  /vram?x=&y=&w=&h=            tests: the 16 bit words of a VRAM rect
+//   POST /pad?seq=W:N,W:N             tests: pad 1 holds PSX word W for N frames
 //
 // No password: anyone on the network can use it while it is on. All work
 // runs on the game thread, one request per connection, Connection: close.
@@ -32,6 +33,7 @@
 #ifdef _WIN32
 void Editor_OnFrame(void) {} // ponytail: no winsock port, PC Linux + Switch
 void Editor_RefreshAddress(void) {}
+u16 Editor_Pad(u16 pressed) { return pressed; }
 const char* Editor_Status(void) {
     return g_EditorOn ? "NOT IN THE WINDOWS BUILD" : NULL;
 }
@@ -149,6 +151,33 @@ static int Arg(const char* query, const char* key, int def) {
     return def;
 }
 
+// tests: frame-exact pad 1 input. POST /pad?seq=W:N,W:N,... queues the PSX
+// pad word W for N game frames (ReadPads calls Editor_Pad once a frame).
+static u16 s_padWord[1024];
+static int s_padHead, s_padTail;
+u16 Editor_Pad(u16 pressed) {
+    if (s_padHead == s_padTail) {
+        return pressed;
+    }
+    return s_padWord[s_padHead++ % LEN(s_padWord)];
+}
+static int PadQueue(const char* query) {
+    const char* p = query ? strstr(query, "seq=") : NULL;
+    char* end;
+    if (p) {
+        p += 3; // at '=', then each ','
+    }
+    while (p && *p) {
+        long w = strtol(p + 1, &end, 0);
+        long k = *end == ':' ? strtol(end + 1, &end, 0) : 1;
+        while (k-- > 0 && s_padTail - s_padHead < (int)LEN(s_padWord)) {
+            s_padWord[s_padTail++ % LEN(s_padWord)] = (u16)w;
+        }
+        p = *end == ',' ? end : NULL;
+    }
+    return s_padTail - s_padHead;
+}
+
 static void State(void) {
     const char* why = Cheat_WarpRefusal();
     Putf("{\"stage\":%d,\"name\":", g_StageId);
@@ -177,6 +206,9 @@ static void State(void) {
     // tests: the magic and heart counts with their maxima
     Putf(",\"mp\":[%d,%d],\"hearts\":[%d,%d]", g_Status.mp, g_Status.mpMax,
          g_Status.hearts, g_Status.heartsMax);
+    // tests: the player step and facing (slot 0 is not in /ents)
+    Putf(",\"step\":[%d,%d],\"left\":%d", PLAYER.step, PLAYER.step_s,
+         PLAYER.facingLeft);
     // tests: the room's fg flags (0x40: a CD loading room) and the map rooms
     Putf(",\"roomFlags\":%d,\"roomCount\":%u", D_8003C708.flags, g_RoomCount);
     Putf(",\"equip\":[%u,%u],\"atk\":[%d,%d],\"def\":%d,\"saturn\":[%d,%d,%d,%d]}",
@@ -453,8 +485,14 @@ static void Handle(int fd) {
         ReplyOut(fd, code, "application/json");
     } else if (!strcmp(path, "/sub") && !strcmp(method, "POST")) {
         // tests: set the sub-weapon (Maria: 1 dagger, 3 holy water ... 9)
+        // and, with mp=, the magic points
         g_Status.subWeapon = Arg(query, "id", 0);
+        g_Status.mp = Arg(query, "mp", g_Status.mp); // and the magic points
+        g_Status.hp = Arg(query, "hp", g_Status.hp); // and the hit points
         State();
+        ReplyOut(fd, 200, "application/json");
+    } else if (!strcmp(path, "/pad") && !strcmp(method, "POST")) {
+        Putf("{\"queued\":%d}", PadQueue(query));
         ReplyOut(fd, 200, "application/json");
     } else if (!strcmp(path, "/ents")) {
         // tests: the live entities (slot, id, screen x y, hp, hitbox, step,
