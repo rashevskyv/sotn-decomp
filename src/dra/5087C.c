@@ -450,7 +450,8 @@ static void WideCamera(void) {
                       scroll;
     scroll += put_y;
 #ifdef VERSION_PC
-    s32 view_y = Wide_ClampStageY(scroll, lo, hi);
+    s32 trim_hold;
+    s32 view_y = Wide_ClampStageY(scroll, lo, hi, &trim_hold);
     // ST0 room 0 (the stairs, the hall, the Dracula fight; 512 rows tall):
     // the view stays at or below the first row the PS1 shows under its top
     // bar (lo + 20, the view at the gate), so no black bar is drawn at the
@@ -473,7 +474,7 @@ static void WideCamera(void) {
     // Remove the view adjustment with the look offset on the next update.
     put_y += view_y - scroll;
     scroll = view_y;
-    g_WideHoldY = hold ? MAX(lo + 20 - scroll, 0) : 0;
+    g_WideHoldY = hold ? MAX(lo + 20 - scroll, 0) : ease_y ? 0 : trim_hold;
 #endif
     g_Tilemap.scrollY.i.hi = scroll;
     PLAYER.posY.i.hi = g_PlayerY - scroll;
