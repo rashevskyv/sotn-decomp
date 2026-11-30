@@ -2215,7 +2215,7 @@ static void SatMariaCrossUpdate(Entity* self) {
 
 /* The PRG draws the book from the main program's sprite set (0x060457F0),
  * not from MARIA.PRG. On PC the PS1 book (F_GAME.BIN, tpage 0x1E,
- * CLUT 0x17F) is lost under Maria's HUD, so SatMariaInstallBible copies it
+ * CLUT 0x17F) is lost under Maria's HUD, so SatMariaInstallFGame copies it
  * to a PC frame: draw slot 15 (shared with the flask). CLUT 0x17F (F_GAME)
  * stays in VRAM.
  * ponytail: the sprite mirrors when Maria faces left; the PS1 prim does
@@ -2342,6 +2342,310 @@ static void SatMariaBibleUpdate(Entity* self) {
     // purpose unknown, to be traced.
 }
 
+// Saturn Maria sub-weapon: Stopwatch.
+// PRG: MARIA.PRG func_060B4CF4 (0x060B4CF4 .. ~0x060B5C3C), blueprint 63, child 55.
+// PS1 counterpart: RicEntitySubwpnStopwatch (src/ric/319C4.c, sotn-decomp).
+// Sub-weapon id 6 (PL_W_STOPWATCH). Attack 0, it only freezes enemies.
+//
+// Case lines for SatMariaBlueprintUpdate (integrator adds them):
+//   case 63: return SatMariaStopwatchUpdate; // child 55
+
+/* The PS1 watch (tpage 0x1E, u 0x98, v 0xC0, 16x24, CLUT 0x17F) lies under
+ * Maria's HUD on PC, so the body is an entity sprite (draw slot 15, the frame
+ * from SatMariaInstallStopwatch); the PS1 prim corners become rotPivot,
+ * scale and rotate. The two countdown digits stay PS1 prims (tpage 0x1A,
+ * intact in VRAM). */
+static short* s_SatMariaWatchFrame;
+static s32 s_SatMariaWatchSlot;
+
+static void SatMariaStopwatchUpdate(Entity* self) {
+    s32 psp_s4;
+    s32 psp_s3;
+    s32 psp_s2;
+    s32 psp_s1;
+    s32 oy;
+    Primitive* prim;
+
+    // Pause: enemies are frozen by the time-stop flag, so end the freeze when they pause.
+    if (g_unkGraphicsStruct.pauseEnemies) {
+        g_unkGraphicsStruct.D_800973FC = 0;
+        if (self->step && self->step < 4) {
+            self->step = 4;
+        }
+    }
+
+    switch (self->step) {
+    case 0:
+        self->primIndex = g_api.AllocPrimitives(PRIM_GT4, 2);
+        if (self->primIndex == -1 || !s_SatMariaWatchFrame) {
+            SatMariaDestroyEntity(self);
+            return;
+        }
+        self->flags = FLAG_POS_CAMERA_LOCKED | FLAG_KEEP_ALIVE_OFFCAMERA |
+                      FLAG_HAS_PRIMS | FLAG_UNK_20000;
+        self->animSet = 0x8010;
+        self->unk5A = SAT_MARIA_FLASK_DRAW;
+        self->palette = SAT_MARIA_BIBLE_PAL; // CLUT 0x17F
+        self->animCurFrame = 0;               // hidden until step 1
+        self->zPriority = PLAYER.zPriority + 1;
+        prim = &g_PrimBuf[self->primIndex];
+        prim->tpage = 0x1A;
+        prim->clut = 0x186;
+        prim->priority = PLAYER.zPriority + 3;
+        prim->drawMode = DRAW_UNK_100 | DRAW_HIDE | DRAW_UNK02;
+        prim = prim->next;
+        prim->tpage = 0x1A;
+        prim->clut = 0x186;
+        prim->priority = PLAYER.zPriority + 3;
+        prim->drawMode = DRAW_UNK_100 | DRAW_HIDE | DRAW_UNK02;
+
+        // ponytail: PRG branches on (params & 0xFF00) for the crash variant
+        // (BP 66, then crash lightning). Only the normal stopwatch is ported.
+        // BP 64 (the stopwatch circle child) is not ported yet: no circle.
+        self->ext.ricStopWatch.crashIndex = 0;
+        self->ext.ricStopWatch.subweaponId = 6;
+        SatMariaSetSubweaponParams(self, 6);
+        SatMariaPlaySfx(0x6AD); // SFX_UI_ALERT_TINK
+        g_unkGraphicsStruct.D_800973FC = 1;
+        self->step++;
+        break;
+    case 1:
+        self->animCurFrame = s_SatMariaWatchSlot;
+        self->ext.ricStopWatch.unk84.val += 0x18000;
+        if (self->ext.ricStopWatch.unk84.val >= 0x1A0000) {
+            self->step++;
+        }
+        break;
+    case 2:
+        self->ext.ricStopWatch.unk84.val += 0xFFFF0000;
+        if (self->ext.ricStopWatch.unk84.val <= 0x100000) {
+            self->ext.ricStopWatch.t = 5;
+            SatMariaPlaySfx(0x6A1); // SFX_STOPWATCH_TICK
+            self->step++;
+        }
+        break;
+    case 3:
+        self->ext.ricStopWatch.unk7E++;
+        if (self->ext.ricStopWatch.unk7E > 0x50) {
+            SatMariaPlaySfx(0x6A1); // SFX_STOPWATCH_TICK
+            self->ext.ricStopWatch.unk7E = 0;
+            self->ext.ricStopWatch.unk90 = 1;
+            self->ext.ricStopWatch.t--;
+            if (self->ext.ricStopWatch.t < 0) {
+                self->step++;
+                break;
+            }
+        }
+        if (self->ext.ricStopWatch.t < 5) {
+            prim = &g_PrimBuf[self->primIndex];
+            if (self->ext.ricStopWatch.t >= 10) {
+                self->ext.ricStopWatch.unk92 = 1;
+                psp_s1 = 8 * (self->ext.ricStopWatch.t / 10);
+                prim->u0 = prim->u2 = psp_s1 + 0x18;
+                prim->v0 = prim->v1 = 0x40;
+                prim->u1 = prim->u3 = psp_s1 + 0x1E;
+                prim->v2 = prim->v3 = 0x49;
+                prim->drawMode &= ~DRAW_HIDE;
+                prim = prim->next;
+            } else {
+                self->ext.ricStopWatch.unk92 = 0;
+            }
+            psp_s1 = 8 * (self->ext.ricStopWatch.t % 10);
+            if (psp_s1 == 0) {
+                psp_s1 = 0x50;
+            }
+            prim->u0 = prim->u2 = psp_s1 + 0x18;
+            prim->v0 = prim->v1 = 0x40;
+            prim->u1 = prim->u3 = psp_s1 + 0x1E;
+            prim->v2 = prim->v3 = 0x49;
+            prim->drawMode &= ~DRAW_HIDE;
+        }
+        break;
+    case 4:
+        self->flags &= ~FLAG_POS_PLAYER_LOCKED;
+        prim = &g_PrimBuf[self->primIndex];
+        prim->drawMode |= DRAW_HIDE;
+        prim = prim->next;
+        prim->drawMode |= DRAW_HIDE;
+        self->posX.i.hi += self->facingLeft ? 6 : -6;
+        self->posY.i.hi -= self->ext.ricStopWatch.unk84.val >> 0x10;
+        self->ext.ricStopWatch.t = 0;
+        self->step++;
+        break;
+    case 5:
+        self->ext.ricStopWatch.t++;
+        if (self->ext.ricStopWatch.t >= 4) {
+            // ponytail: PS1 tints the white fill to 0x40/0x40/0x60; the
+            // entity sprite has no colour tint, so the flash stays white.
+            self->palette = PAL_FLAG(PAL_FILL_WHITE);
+            SatMariaPlaySfx(0x6A4); // SFX_UI_SUBWEAPON_TINK
+            self->step++;
+        }
+        break;
+    case 6:
+        self->ext.ricStopWatch.t++;
+        if (self->ext.ricStopWatch.t > 14) {
+            // ponytail: PS1 spawns FACTORY(BP_EMBERS, 7) here; BP 4 is not ported.
+            self->step++;
+        }
+        break;
+    case 7:
+        g_unkGraphicsStruct.D_800973FC = 0;
+        SatMariaDestroyEntity(self);
+        return;
+    }
+
+    if (!self->step) {
+        return;
+    }
+
+    if (self->step < 5) {
+        // Ease the stopwatch toward a point in front of the player.
+        psp_s1 = PLAYER.posX.val + (PLAYER.facingLeft ? FIX(8) : FIX(-8));
+        psp_s2 = PLAYER.posY.val - FIX(16);
+        self->posX.val += (psp_s1 - self->posX.val) / 12;
+        self->posY.val += (psp_s2 - self->posY.val) / 4;
+        if (PLAYER.facingLeft != self->facingLeft) {
+            if (abs(psp_s1 - self->posX.val) < FIX(1)) {
+                self->facingLeft = PLAYER.facingLeft;
+            } else if (!self->facingLeft && psp_s1 < self->posX.val) {
+                self->facingLeft = PLAYER.facingLeft;
+            } else if (self->facingLeft && self->posX.val < psp_s1) {
+                self->facingLeft = PLAYER.facingLeft;
+            }
+        }
+    }
+
+    // The body. PS1 centre: (posX -6 facing right / +6 left, posY - unk84).
+    // Frame offsets are mirrored by the renderer, rotPivotX too.
+    oy = self->step < 5 ? -(self->ext.ricStopWatch.unk84.val >> 0x10) : 0;
+    s_SatMariaWatchFrame[1] = (self->step < 5 ? -6 : 0) - 8;
+    s_SatMariaWatchFrame[2] = oy - 12;
+    self->rotPivotX = self->step < 5 ? -6 : 0;
+    self->rotPivotY = oy;
+    if (self->step < 3) {
+        if (self->ext.ricStopWatch.unk82 < 0x64) {
+            self->ext.ricStopWatch.unk82 += 4;
+        }
+        if (self->ext.ricStopWatch.unk80 < 0x1000) {
+            self->ext.ricStopWatch.unk80 += 0x80;
+        }
+        self->drawFlags = ENTITY_SCALEX | ENTITY_SCALEY | ENTITY_ROTATE;
+        self->scaleX = self->scaleY = self->ext.ricStopWatch.unk82 * 0x100 / 100;
+        // PS1 rotates the prim the same way for both facings.
+        self->rotate = self->facingLeft ? -self->ext.ricStopWatch.unk80
+                                        : self->ext.ricStopWatch.unk80;
+    } else if (self->step < 5) {
+        if (self->ext.ricStopWatch.unk84.val <= 0x100000) {
+            if (self->ext.ricStopWatch.unk90) {
+                self->ext.ricStopWatch.unk88 = (rand() % 0x40 + 0x200) * 0x100;
+                self->ext.ricStopWatch.unk90 = 0;
+            } else {
+                self->ext.ricStopWatch.unk88 = (rand() % 0x80 + 0x100) * 0x100;
+            }
+            if (self->ext.ricStopWatch.unk80 >= 0) {
+                self->ext.ricStopWatch.unk80 = -(rand() % 0x40 + 0x40);
+            } else {
+                self->ext.ricStopWatch.unk80 = rand() % 0x40 + 0x40;
+            }
+        }
+        self->ext.ricStopWatch.unk84.val += self->ext.ricStopWatch.unk88;
+        self->ext.ricStopWatch.unk88 -= 0x4000;
+        self->drawFlags = ENTITY_ROTATE;
+        self->rotate = self->facingLeft ? -self->ext.ricStopWatch.unk80
+                                        : self->ext.ricStopWatch.unk80;
+    } else {
+        // The flash: a column, half width 8 - t, half height 12 + 32 t (max 0x80).
+        psp_s4 = 8 - self->ext.ricStopWatch.t;
+        if (psp_s4 <= 0) {
+            psp_s4 = 1;
+        }
+        psp_s3 = (self->ext.ricStopWatch.t << 16 >> 11) + 0xC;
+        if (psp_s3 >= 0x80) {
+            psp_s3 = 0x80;
+        }
+        self->drawFlags = ENTITY_SCALEX | ENTITY_SCALEY;
+        self->scaleX = psp_s4 * 0x100 / 8;
+        self->scaleY = psp_s3 * 0x100 / 12;
+    }
+
+    if (self->step < 4) {
+        prim = &g_PrimBuf[self->primIndex];
+        psp_s2 = self->posY.i.hi - 0xE;
+        if (self->ext.ricStopWatch.unk92) {
+            psp_s1 = self->posX.i.hi - (self->facingLeft ? 10 : -4);
+            if (self->ext.ricStopWatch.unk7E < 8) {
+                prim->x0 = prim->x2 = psp_s1 - (self->ext.ricStopWatch.unk7E / 2);
+                prim->x1 = prim->x3 = psp_s1 + (self->ext.ricStopWatch.unk7E / 2);
+                prim->y0 = prim->y1 = (psp_s2 - 8) - (7 - self->ext.ricStopWatch.unk7E);
+                prim->y2 = prim->y3 = (psp_s2 + 8) + (7 - self->ext.ricStopWatch.unk7E);
+            } else if (self->ext.ricStopWatch.unk7E >= 0x44) {
+                psp_s4 = (0x50 - (self->ext.ricStopWatch.unk7E + 4)) / 2;
+                if (psp_s4 < 0) {
+                    psp_s4 = 0;
+                }
+                psp_s3 = self->ext.ricStopWatch.unk7E - 0x44;
+                if (psp_s3 > 8) {
+                    psp_s3 = 8;
+                }
+                prim->x0 = prim->x2 = psp_s1 - psp_s4;
+                prim->x1 = prim->x3 = psp_s1 + psp_s4;
+                prim->y0 = prim->y1 = (psp_s2 - 8) - psp_s3;
+                prim->y2 = prim->y3 = (psp_s2 + 8) + psp_s3;
+            } else {
+                prim->x0 = prim->x2 = psp_s1 - 4;
+                prim->x1 = prim->x3 = psp_s1 + 4;
+                prim->y0 = prim->y1 = psp_s2 - 8;
+                prim->y2 = prim->y3 = psp_s2 + 8;
+            }
+            psp_s1 = self->posX.i.hi - (self->facingLeft ? 4 : -10);
+            prim = prim->next;
+            if (self->ext.ricStopWatch.unk7E < 0xC) {
+                psp_s4 = (self->ext.ricStopWatch.unk7E - 4) / 2;
+                if (psp_s4 < 0) {
+                    psp_s4 = 0;
+                }
+                psp_s3 = 7 - (self->ext.ricStopWatch.unk7E - 4);
+                if (psp_s3 < 0) {
+                    psp_s3 = 0;
+                }
+                prim->x0 = prim->x2 = psp_s1 - psp_s4;
+                prim->x1 = prim->x3 = psp_s1 + psp_s4;
+                prim->y0 = prim->y1 = (psp_s2 - 8) - psp_s3;
+                prim->y2 = prim->y3 = (psp_s2 + 8) + psp_s3;
+            } else if (self->ext.ricStopWatch.unk7E >= 0x48) {
+                prim->x0 = prim->x2 = psp_s1 - ((0x50 - self->ext.ricStopWatch.unk7E) / 2);
+                prim->x1 = prim->x3 = psp_s1 + ((0x50 - self->ext.ricStopWatch.unk7E) / 2);
+                prim->y0 = prim->y1 = (psp_s2 - 8) - (-0x48 + self->ext.ricStopWatch.unk7E);
+                prim->y2 = prim->y3 = (psp_s2 + 8) + (-0x48 + self->ext.ricStopWatch.unk7E);
+            } else {
+                prim->x0 = prim->x2 = psp_s1 - 4;
+                prim->x1 = prim->x3 = psp_s1 + 4;
+                prim->y0 = prim->y1 = psp_s2 - 8;
+                prim->y2 = prim->y3 = psp_s2 + 8;
+            }
+        } else {
+            psp_s1 = self->posX.i.hi - (self->facingLeft ? 4 : -4);
+            if (self->ext.ricStopWatch.unk7E < 8) {
+                prim->x0 = prim->x2 = psp_s1 - (self->ext.ricStopWatch.unk7E / 2);
+                prim->x1 = prim->x3 = psp_s1 + (self->ext.ricStopWatch.unk7E / 2);
+                prim->y0 = prim->y1 = (psp_s2 - 8) - (7 - self->ext.ricStopWatch.unk7E);
+                prim->y2 = prim->y3 = (psp_s2 + 8) + (7 - self->ext.ricStopWatch.unk7E);
+            } else if (self->ext.ricStopWatch.unk7E >= 0x48) {
+                prim->x0 = prim->x2 = psp_s1 - ((0x50 - self->ext.ricStopWatch.unk7E) / 2);
+                prim->x1 = prim->x3 = psp_s1 + ((0x50 - self->ext.ricStopWatch.unk7E) / 2);
+                prim->y0 = prim->y1 = (psp_s2 - 8) - (-0x48 + self->ext.ricStopWatch.unk7E);
+                prim->y2 = prim->y3 = (psp_s2 + 8) + (-0x48 + self->ext.ricStopWatch.unk7E);
+            } else {
+                prim->x0 = prim->x2 = psp_s1 - 5;
+                prim->x1 = prim->x3 = psp_s1 + 5;
+                prim->y0 = prim->y1 = psp_s2 - 8;
+                prim->y2 = prim->y3 = psp_s2 + 8;
+            }
+        }
+    }
+}
+
 /* The ported blueprints: their entity functions (the factory table
  * 0x060C1F24, 6 bytes a blueprint; byte 0 indexes the function table
  * 0x060C1DB0). */
@@ -2385,6 +2689,8 @@ static PfnEntityUpdate SatMariaBlueprintUpdate(u32 blueprint) {
         return SatMariaCrossUpdate; // child 3
     case 61:
         return SatMariaBibleUpdate; // child 53
+    case 63:
+        return SatMariaStopwatchUpdate; // child 55
     case 102:
         return SatMariaInvincibilityUpdate; // child 91
     }
@@ -2723,37 +3029,39 @@ static void SatMariaInstallCross(void) {
 }
 
 /* The PS1 book of the Bible (DRA EntitySubwpnBible: tpage 0x1E, u 0x98,
- * v 0xD8, 16x24, CLUT 0x17F). F_GAME.BIN puts it in tile block 27 (VRAM
- * x 0x3A0, y 384; LoadStageTileset), row 88, halfword 6. Image slot after
- * the cross, frame slot after the cross frames. */
-static void SatMariaInstallBible(void) {
+ * v 0xD8) and the stopwatch (v 0xC0), both 16x24, CLUT 0x17F. F_GAME.BIN
+ * puts them in tile block 27 (VRAM x 0x3A0, y 384; LoadStageTileset), row
+ * v - 0x80, halfword 6. Sprite n gets the image and frame slots after the
+ * cross. Returns the frame, or NULL when F_GAME.BIN is missing. */
+static short* SatMariaInstallFGame(s32 n, s32 row, s32* slotOut) {
     static u8 rows[24 * 64];
-    static u8 g[4 + 16 * 24 / 2];
-    static short frame[4];
+    static u8 g[2][4 + 16 * 24 / 2];
+    static short frame[2][4];
     s32 img = 256 + SAT_MARIA_IMAGE_COUNT + SAT_MARIA_FIREBALL_IMAGES + 1 +
-              SAT_MARIA_CROSS_FRAMES;
+              SAT_MARIA_CROSS_FRAMES + n;
     s32 slot = SAT_MARIA_FRAME_COUNT + SAT_MARIA_FIREBALL_FRAMES + 1 +
-               SAT_MARIA_CROSS_FRAMES;
+               SAT_MARIA_CROSS_FRAMES + n;
     s32 y;
 
-    s_SatMariaBibleFrame = 0;
+    *slotOut = 0;
     if (FileReadToBuf(SOTN_DATA_DIR "/BIN/F_GAME.BIN", rows,
-                      27 * 0x2000 + 88 * 64, sizeof(rows)) < (s32)sizeof(rows)) {
-        fprintf(stderr, "[satmaria] F_GAME.BIN bible missing: not drawn\n");
-        return;
+                      27 * 0x2000 + row * 64, sizeof(rows)) < (s32)sizeof(rows)) {
+        fprintf(stderr, "[satmaria] F_GAME.BIN sub-weapon art missing: not drawn\n");
+        return NULL;
     }
-    g[0] = 16;
-    g[1] = 24;
-    g[2] = g[3] = 0;
+    g[n][0] = 16;
+    g[n][1] = 24;
+    g[n][2] = g[n][3] = 0;
     for (y = 0; y < 24; y++) { // PS1 4bpp: the PC sheet layout already
-        memcpy(g + 4 + y * 8, rows + y * 64 + 6 * 2, 8);
+        memcpy(g[n] + 4 + y * 8, rows + y * 64 + 6 * 2, 8);
     }
-    g_PlOvlSpritesheet[img] = g;
-    frame[0] = (short)(img | 0x8000);
-    frame[1] = -8;
-    frame[2] = -12;
-    s_SatMariaFrameSlots[slot] = frame;
-    s_SatMariaBibleFrame = slot;
+    g_PlOvlSpritesheet[img] = g[n];
+    frame[n][0] = (short)(img | 0x8000);
+    frame[n][1] = -8;
+    frame[n][2] = -12;
+    s_SatMariaFrameSlots[slot] = frame[n];
+    *slotOut = slot;
+    return frame[n];
 }
 
 static void SatMariaInstallGfx(void) {
@@ -2772,7 +3080,9 @@ static void SatMariaInstallGfx(void) {
     SatMariaInstallFireball();
     SatMariaInstallFlask();
     SatMariaInstallCross();
-    SatMariaInstallBible();
+    SatMariaInstallFGame(0, 0xD8 - 0x80, &s_SatMariaBibleFrame);
+    s_SatMariaWatchFrame =
+        SatMariaInstallFGame(1, 0xC0 - 0x80, &s_SatMariaWatchSlot);
     g_api.o.spriteBanks[0x10] = (SpriteParts**)s_SatMariaFrameSlots;
     for (i = 0; i < 16; i++) {
         s_SatMariaClut[i] = g_SatMariaPalette[i];
