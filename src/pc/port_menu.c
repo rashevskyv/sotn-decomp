@@ -3331,10 +3331,11 @@ static void TintRoom(u8 tint[64][64], const struct CastleRoom* rm, int v) {
 }
 
 // the frame pixel of texel t of cells s/16 px from origin o16: four texels a
-// cell, as even as whole pixels allow; the wall texel keeps a pixel
-static int TexPos(int o16, int s, int t) {
+// cell, as even as whole pixels allow; the wall texel keeps a pixel (texel 0,
+// or texel 3 in the inverted castle, turned 180 degrees: round down there)
+static int TexPos(int o16, int s, int t, int inv) {
     int a = (o16 + (t >> 2) * s) >> 4, b = (o16 + ((t >> 2) + 1) * s) >> 4;
-    return a + ((b - a) * (t & 3) + 3) / 4;
+    return a + ((b - a) * (t & 3) + (inv ? 0 : 3)) / 4;
 }
 
 static const u8 red[3] = {255, 40, 40}, yellow[3] = {255, 240, 150},
@@ -3350,8 +3351,8 @@ static void DrawCastle(int c, int ox, int oy, int s, int x0, int y0, int x1,
     const u8* rgb;
     int X, Y, e, k, py, ph, px;
     for (Y = 0; Y < 256; Y++) {
-        py = TexPos(oy, s, Y);
-        ph = TexPos(oy, s, Y + 1) - py;
+        py = TexPos(oy, s, Y, c);
+        ph = TexPos(oy, s, Y + 1, c) - py;
         if (ph <= 0 || py + ph <= y0 || py >= y1) {
             continue;
         }
@@ -3363,8 +3364,8 @@ static void DrawCastle(int c, int ox, int oy, int s, int x0, int y0, int x1,
                 continue;
             }
             rgb = k == 18 ? white : k == 17 ? hi : map_rgb[k == 16 ? 1 : k];
-            px = TexPos(ox, s, X);
-            ClipRect(px, py, TexPos(ox, s, e) - px, ph, x0, y0, x1, y1,
+            px = TexPos(ox, s, X, c);
+            ClipRect(px, py, TexPos(ox, s, e, c) - px, ph, x0, y0, x1, y1,
                      dim ? rgb[0] * 2 / 3 : rgb[0],
                      dim ? rgb[1] * 2 / 3 : rgb[1],
                      dim ? rgb[2] * 2 / 3 : rgb[2]);
