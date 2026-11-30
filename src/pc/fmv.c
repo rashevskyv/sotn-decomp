@@ -155,6 +155,11 @@ static bool PresentMovie(FmvStr* str, FmvStrFrame* frame, FmvMdec* mdec,
     // RGB24 needs 480 words for the full 320-pixel picture.
     Psyz_VideoSetResolution(PSYZ_DEFAULT_RESOLUTION);
     Psyz_VideoSetAspectMode(PSYZ_ASPECT_SQUARE);
+    // The movie fills the window height in its own 4:3 shape (largest fit,
+    // 4.5x at 1080p), not the integer scale of the screen before it (owner,
+    // C81). Wide_OnFrame at the end gives the game its scale back; without
+    // the wide view (scale = off) the game scale is this one.
+    Psyz_VideoSetScale(0);
     LoadImage(vram, (u_long*)pixels);
     DrawSync(0);
     PutDispEnv(&display);
