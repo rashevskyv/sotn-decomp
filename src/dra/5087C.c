@@ -439,8 +439,9 @@ static void WideCamera(void) {
                    g_WideBandTop, g_WideBandBottom, &lo, &hi);
     scroll = Wide_FollowY(g_Tilemap.scrollY.i.hi - put_y, g_PlayerY, lo, hi,
                           g_Tilemap.y, g_unkGraphicsStruct.unk24 != 0);
-    // no look in a snap or in the slide into a room whose top is below
-    put_y = g_unkGraphicsStruct.unk24 || scroll < lo || scroll > hi
+    bool psxBars = Wide_StageHasPsxBars(lo, hi);
+    // Keep the original Y in the PS1 clip, on a snap or during a room slide.
+    put_y = psxBars || g_unkGraphicsStruct.unk24 || scroll < lo || scroll > hi
                 ? 0
                 : Wide_LookClamp(scroll, (CLAMP(scroll + look_y, lo, hi)) - scroll,
                                  g_PlayerY, 56, 200) -
@@ -455,7 +456,6 @@ static void WideCamera(void) {
     // x 848 that makes the room 256 rows tall), so the Dracula fight keeps
     // its PS1 coordinates; Wide_BandClip draws the stage g_WideHoldY rows
     // higher.
-    bool psxBars = Wide_StageHasPsxBars(lo, hi);
     s32 hold = !psxBars && g_StageId == STAGE_ST0 && g_Tilemap.y == 0 &&
                g_Tilemap.vSize > 1 && g_DemoMode == Demo_None;
     if (age <= 30 || g_unkGraphicsStruct.unk24 || g_CutsceneHasControl ||

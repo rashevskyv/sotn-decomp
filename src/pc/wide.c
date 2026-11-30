@@ -84,7 +84,10 @@ int Wide_Is16x9(void) {
 }
 
 int Wide_StageHasPsxBars(int lo, int hi) {
-    return Wide_Is16x9() && lo == hi;
+    // ST0 room 0 contains the stairs and the route to the throne.
+    return Wide_Is16x9() &&
+           (lo == hi || (g_StageId == STAGE_ST0 && g_Tilemap.left == 0 &&
+                         g_Tilemap.top == 2));
 }
 
 static bool s_RoomRebuildRequested;
