@@ -388,8 +388,10 @@ static void WideCamera(void) {
     static s32 last_lo_y, last_hi_y, ease_y;
     s32 lo, hi, scroll, room;
 
-    Wide_ScrollRange(g_Tilemap.x, g_Tilemap.width, 256, g_WideX, 0, 256, &lo,
-                     &hi);
+    // the 16:9 ST0 throne: the PS1 range, the sides are scenery
+    bool throne = Wide_St0Throne();
+    Wide_ScrollRange(g_Tilemap.x, throne ? DISP_STAGE_W : g_Tilemap.width,
+                     256, throne ? 0 : g_WideX, 0, 256, &lo, &hi);
     scroll = g_PlayerX - g_unkGraphicsStruct.unk14;
     if (scroll < lo) {
         scroll = lo;
@@ -439,8 +441,9 @@ static void WideCamera(void) {
                    g_WideBandTop, g_WideBandBottom, &lo, &hi);
     scroll = Wide_FollowY(g_Tilemap.scrollY.i.hi - put_y, g_PlayerY, lo, hi,
                           g_Tilemap.y, g_unkGraphicsStruct.unk24 != 0);
-    // no look in a snap or in the slide into a room whose top is below
-    put_y = g_unkGraphicsStruct.unk24 || scroll < lo || scroll > hi
+    bool psxBars = Wide_StageHasPsxBars(lo, hi);
+    // Keep the original Y in the PS1 clip, on a snap or during a room slide.
+    put_y = psxBars || g_unkGraphicsStruct.unk24 || scroll < lo || scroll > hi
                 ? 0
                 : Wide_LookClamp(scroll, (CLAMP(scroll + look_y, lo, hi)) - scroll,
                                  g_PlayerY, 56, 200) -
@@ -455,10 +458,10 @@ static void WideCamera(void) {
     // x 848 that makes the room 256 rows tall), so the Dracula fight keeps
     // its PS1 coordinates; Wide_BandClip draws the stage g_WideHoldY rows
     // higher.
-    s32 hold = g_StageId == STAGE_ST0 && g_Tilemap.y == 0 &&
+    s32 hold = !psxBars && g_StageId == STAGE_ST0 && g_Tilemap.y == 0 &&
                g_Tilemap.vSize > 1 && g_DemoMode == Demo_None;
     if (age <= 30 || g_unkGraphicsStruct.unk24 || g_CutsceneHasControl ||
-        g_DemoMode != Demo_None || hold) {
+        g_DemoMode != Demo_None || hold || psxBars) {
         ease_y = 0;
     } else if (lo != last_lo_y || hi != last_hi_y) {
         ease_y = g_Tilemap.scrollY.i.hi - view_y;

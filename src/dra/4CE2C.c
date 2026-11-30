@@ -171,6 +171,7 @@ static s32 RoomEdgeFade(s32 side) {
 static void ApronPass(TilemapRenderer* r, SPRT_16* sp16, s32 bg, u16* layout,
                       s32 startTx, s32 startTy, s32 subX, s32 subY) {
     s32 i, j, tx, ty, x0, y0, in, flip, pass, page, next;
+    bool throne = Wide_St0Throne();
     s32 patched = bg <= 1 && Apron_Has(bg);
     // bg layer 0 shows the next room only on the room grid (see NextRoom)
     s32 nextOk =
@@ -185,10 +186,11 @@ static void ApronPass(TilemapRenderer* r, SPRT_16* sp16, s32 bg, u16* layout,
     u32 slots;
     u16 tile, clut, *row;
     // room_edge_fade: no cell past a left or right room edge (screen x)
-    s32 wall0 = RoomEdgeFade(0) ? r->x - g_Tilemap.scrollX.i.hi : -0x7FFF;
-    s32 wall1 = RoomEdgeFade(1) ? r->x - g_Tilemap.scrollX.i.hi +
-                                      g_Tilemap.hSize * 256
-                                : 0x7FFF;
+    s32 wall0 = !throne && RoomEdgeFade(0) ? r->x - g_Tilemap.scrollX.i.hi
+                                           : -0x7FFF;
+    s32 wall1 = !throne && RoomEdgeFade(1) ? r->x - g_Tilemap.scrollX.i.hi +
+                                               g_Tilemap.hSize * 256
+                                           : 0x7FFF;
 
     if (!WIDE_COLS && !WIDE_ROWS && !patched) {
         return;
@@ -196,7 +198,7 @@ static void ApronPass(TilemapRenderer* r, SPRT_16* sp16, s32 bg, u16* layout,
     if (bg == 0) {
         s_NextCells[0] = s_NextCells[1] = 0;
     }
-    for (pass = 0; pass < 4; pass++) {
+    for (pass = throne ? 1 : 0; pass < (throne ? 2 : 4); pass++) {
         slots = 0;
         y0 = r->y - subY - WIDE_ROWS * TILE_SIZE;
         for (i = -WIDE_ROWS; i < N_VERTI_TILES + WIDE_ROWS;
@@ -212,10 +214,19 @@ static void ApronPass(TilemapRenderer* r, SPRT_16* sp16, s32 bg, u16* layout,
                 in = tx >= 0 && tx < r->roomTileWidth && ty >= 0 &&
                      ty < r->roomTileHeight;
                 tile = patched ? Apron_Tile(bg, tx, ty) : 0xFFFF;
-                if (in && (tile == 0xFFFF || !(tile & APRON_FLIP))) {
+                if (throne) {
+                    // The room loop draws the right margin from the map.
+                    // Reflect that same source about the centre of the view.
+                    s32 source = DISP_STAGE_W / TILE_SIZE - 1 - tx;
+                    if (tx >= 0 || source >= r->roomTileWidth || ty < 0 ||
+                        ty >= r->roomTileHeight) {
+                        continue;
+                    }
+                    tile = layout[ty * r->roomTileWidth + source];
+                    flip = 1;
+                } else if (in && (tile == 0xFFFF || !(tile & APRON_FLIP))) {
                     continue; // the room loop draws it
-                }
-                if (tile != 0xFFFF) {
+                } else if (tile != 0xFFFF) {
                     flip = tile >> 12;
                     tile &= APRON_TILE;
                 } else if (nextOk && (next = NextRoomTile(r, bg, tx, ty,
@@ -419,6 +430,7 @@ static void DarkQuad(TilemapRenderer* r, s32 xa, s32 xb, s32 ca, s32 cb) {
 #define VIGNETTE_HOLD 60
 static void WideVignette(TilemapRenderer* r) {
     static s32 fade, init, hold, room = -1, last[2], ramp[2];
+    static s32 throneFade;
     s32 edge[2], side, k, a, b, ca, cb, xa, xb, narrow, out, cover[2];
     s32 key = g_LastRoom.stage << 8 | g_LastRoom.room;
 
@@ -426,6 +438,30 @@ static void WideVignette(TilemapRenderer* r) {
         init = 1;
         Psyz_GpuRegisterCommandHandler(VIGNETTE_GP0, VignetteGp0, NULL);
     }
+
+    // ST0 throne in 16:9: both side pictures, Wide_ThroneDark as strips
+    if (Wide_St0Throne()) {
+        hold = fade = 0;
+        room = key;
+        if ((g_Tilemap.flags & LAYER_SHOW) &&
+            g_GpuUsage.drawModes + 2 <= MAX_DRAW_MODES) {
+            throneFade = MIN(throneFade + 1, THRONE_VIGNETTE_FADE);
+            VignetteMode(r, 0);
+            for (k = 0; k < VIGNETTE_STRIPS; k++) {
+                a = g_WideX * k / VIGNETTE_STRIPS;
+                b = g_WideX * (k + 1) / VIGNETTE_STRIPS;
+                ca = Wide_ThroneDark(a, g_WideX) * throneFade /
+                     THRONE_VIGNETTE_FADE;
+                cb = Wide_ThroneDark(b, g_WideX) * throneFade /
+                     THRONE_VIGNETTE_FADE;
+                DarkQuad(r, -b, -a, cb, ca);
+                DarkQuad(r, DISP_STAGE_W + a, DISP_STAGE_W + b, ca, cb);
+            }
+            VignetteMode(r, 1);
+        }
+        return;
+    }
+    throneFade = 0;
 
     edge[0] = MAX(g_Tilemap.x, 0) - g_Tilemap.scrollX.i.hi + r->x;
     edge[1] = MIN(g_Tilemap.width, g_Tilemap.hSize * 256) -
@@ -538,6 +574,7 @@ void RenderTilemap(void) {
 #ifdef PLATFORM_PSYZ
     // the apron patch may also cover cells inside the room: graphics only,
     // collision keeps reading the room layout (src/pc/apron.c)
+    bool throne = Wide_St0Throne();
     s32 patched;
     u16 patch;
     SPRT_16 _sp16;
@@ -595,7 +632,7 @@ void RenderTilemap(void) {
                 r->tpage = r->flags & LAYER_TPAGE_ID;
             }
 #ifdef PLATFORM_PSYZ
-            patched = Apron_Has(0);
+            patched = !throne && Apron_Has(0);
 #endif
 #ifdef PLATFORM_PSYZ
             fgpasses = ElevatorOrnaments() ? 2 : 1;
@@ -730,10 +767,11 @@ void RenderTilemap(void) {
             r->tpage = r->flags & LAYER_TPAGE_ID;
         }
 #ifdef PLATFORM_PSYZ
-        if (StretchBackdrop(r, bg)) {
+        if (!throne && StretchBackdrop(r, bg)) {
             goto draw_modes;
         }
-        patched = l == 0 && !(r->flags & LAYER_WRAP_BG) && Apron_Has(1);
+        patched = !throne && l == 0 && !(r->flags & LAYER_WRAP_BG) &&
+                  Apron_Has(1);
 #endif
         y0 = r->y - subY - WIDE_ROWS * TILE_SIZE;
         for (i = -WIDE_ROWS; i < N_VERTI_TILES + WIDE_ROWS;

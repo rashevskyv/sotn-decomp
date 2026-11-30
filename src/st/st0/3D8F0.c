@@ -22,6 +22,7 @@ static SVECTOR unused = {0, 0, 0};
 #ifdef PLATFORM_PSYZ
 #include <psyz/gpu.h>
 #include <psyz/video.h>
+#include "../../pc/wide.h"
 // The wide view (owner, 2026-11-29): the stage at the sides goes on and
 // breaks apart with the middle. The copy at priority 0x69 takes only the
 // 256 middle columns into VRAM 0x300; a GP0 packet after it keeps the whole
@@ -32,12 +33,16 @@ static SVECTOR unused = {0, 0, 0};
 // A tile takes u (8 bits) from a page of at most 0x3C0, so the right side
 // stops at screen x 425 (SHATTER_SIDE_MAX columns): wider views show black
 // past it. Without the kept canvas (4:3, the PS1 output) there are no side
-// tiles, as on the PS1.
+// tiles, as on the PS1. The 16:9 ST0 throne (Wide_St0Throne) has no side
+// tiles: the canvas is kept for the copy rect itself, so psyz spans the 15x15
+// tiles over the whole view and they carry both side pictures (the kept
+// canvas already has the side vignette).
 #define SHATTER_SIDE_MAX 5
 #define SHATTER_GP0 0x11 // a NOP on the PS1 GPU (VIGNETTE_GP0 is 0x10)
 #define SHATTER_N (15 * 15 + 2 * 8 * s_ShatterSides)
 static s32 s_ShatterSides; // 34 px tile columns at each side
 static s32 s_ShatterKept, s_ShatterLeft, s_ShatterRight;
+static bool s_ShatterThrone;
 static unkstr_801C06B0 D_801C06B0[15 * 15 + 2 * 8 * SHATTER_SIDE_MAX];
 
 static int ShatterGp0(const u_long* words, int n, void* user) {
@@ -46,8 +51,9 @@ static int ShatterGp0(const u_long* words, int n, void* user) {
     s_ShatterLeft = a.sx;
     s_ShatterRight = a.ex;
     s_ShatterKept = Psyz_VideoKeepCanvas(
-        words[0] & 0x3FF, (words[0] >> 10) & 0x1FF, 0x300 + a.sx, a.sy,
-        a.ex - a.sx, a.ey - a.sy);
+        words[0] & 0x3FF, (words[0] >> 10) & 0x1FF,
+        s_ShatterThrone ? 0x300 : 0x300 + a.sx, a.sy,
+        s_ShatterThrone ? DISP_STAGE_W : a.ex - a.sx, a.ey - a.sy);
     return 1;
 }
 
@@ -110,7 +116,9 @@ void EntityDematerializeStageBg(Entity* self) {
         break;
     case 2:
 #ifdef PLATFORM_PSYZ
-        s_ShatterSides = MIN((g_WideX + 33) / 34, SHATTER_SIDE_MAX);
+        s_ShatterThrone = Wide_St0Throne();
+        s_ShatterSides =
+            s_ShatterThrone ? 0 : MIN((g_WideX + 33) / 34, SHATTER_SIDE_MAX);
         primIndex = g_api.func_800EDB58(PRIM_GT4, SHATTER_N);
         if (primIndex == -1 && s_ShatterSides) {
             s_ShatterSides = 0;
@@ -189,7 +197,8 @@ void EntityDematerializeStageBg(Entity* self) {
         prim->drawMode = DRAW_UNK_800;
 #ifdef PLATFORM_PSYZ
         s_ShatterKept = 0;
-        if (s_ShatterSides && g_GpuUsage.drawModes < MAX_DRAW_MODES) {
+        if ((s_ShatterSides || s_ShatterThrone) &&
+            g_GpuUsage.drawModes < MAX_DRAW_MODES) {
             static bool init;
             DR_MODE* dr = &g_CurrentBuffer->drawModes[g_GpuUsage.drawModes++];
             if (!init) {

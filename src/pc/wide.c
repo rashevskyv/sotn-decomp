@@ -70,6 +70,34 @@ static PsyzSize DisplaySize(void) {
     return d;
 }
 
+int Wide_Is16x9(void) {
+    if (!cfg_scale || g_WideX <= 0) {
+        return false;
+    }
+    if (g_Aspect) {
+        return g_Aspect == ASPECT_16_9;
+    }
+    // Auto follows the display. Allow the same 1% rounding as DisplaySize.
+    return last_disp.h > 0 &&
+           llabs((long long)last_disp.w * 9 - (long long)last_disp.h * 16) *
+                   100 <= (long long)last_disp.h * 16;
+}
+
+static bool Wide_IsSt0PrologueRoom(void) {
+    return g_StageId == STAGE_ST0 && g_Tilemap.left == 0 && g_Tilemap.top == 2;
+}
+
+int Wide_StageHasPsxBars(int lo, int hi) {
+    // ST0 room 0 contains the stairs and the route to the throne.
+    return Wide_Is16x9() && (lo == hi || Wide_IsSt0PrologueRoom());
+}
+
+int Wide_St0Throne(void) {
+    return Wide_Is16x9() && Wide_IsSt0PrologueRoom() &&
+           g_Tilemap.height == 256 &&
+           (g_Tilemap.width == DISP_STAGE_W || g_PlayerX < DISP_STAGE_W);
+}
+
 static bool s_RoomRebuildRequested;
 static int s_CommittedAspect = -1;
 static int s_RoomAspect = -1;
@@ -803,8 +831,11 @@ void Wide_BandClip(int y0, int y1) {
     }
     Wide_PsxRows(lo, hi, view, open0 ? -DISP_STAGE_H : CLIP_TOP,
                  open1 ? 2 * DISP_STAGE_H : CLIP_BOTTOM, &y0, &y1);
-    // a bar the view shows the room rows of (Wide_OpenBar)
-    if (g_WideX && open_bar > 0) {
+    if (Wide_StageHasPsxBars(lo, hi)) {
+        y0 = MAX(y0, CLIP_TOP);
+        y1 = MIN(y1, CLIP_BOTTOM);
+    // A tall room can expose the art under a PS1 bar (Wide_OpenBar).
+    } else if (g_WideX && open_bar > 0) {
         y0 = MIN(y0, -view);
     } else if (g_WideX && open_bar < 0) {
         y1 = MAX(y1, g_Tilemap.vSize * 256 - view);
@@ -841,7 +872,8 @@ int Wide_ClampStageY(int scroll, int lo, int hi) {
 
     open_bar = 0;
     if (!cfg_scale || !g_WideX || g_Aspect == ASPECT_4_3 ||
-        scroll < lo || scroll > hi || g_WideBandTop || g_WideBandBottom ||
+        Wide_StageHasPsxBars(lo, hi) || scroll < lo || scroll > hi ||
+        g_WideBandTop || g_WideBandBottom ||
         g_GameState != Game_Play || g_DemoMode != Demo_None ||
         g_GpuBuffers[0].draw.clip.y != g_GpuBuffers[1].draw.clip.y ||
         Wide_Canvas(&x0, &y0, &x1, &y1)) {

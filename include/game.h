@@ -1295,7 +1295,7 @@ int PortMenu_ConfirmEast(void);
 // the gamepad gives the menu buttons. Returns bits.
 u32 PortMenu_MenuPad(u32 bits);
 // aspect (sotn.ini): the picture shape inside the window (black bars around it)
-enum { ASPECT_4_3 = 1, WIDE_ASPECTS = 7 };
+enum { ASPECT_4_3 = 1, ASPECT_16_9 = 3, WIDE_ASPECTS = 7 };
 extern int g_Aspect; // 0 auto: the window shape
 extern const char* const g_AspectNames[WIDE_ASPECTS];
 void Wide_SetAspect(int aspect);
