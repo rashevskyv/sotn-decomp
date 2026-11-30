@@ -2861,12 +2861,6 @@ s32 func_060A9990(s32 charged) {
         if (!level) {
             return 0;
         }
-        // PC only: blueprints 93-95 are not ported. Do not spend MP or set
-        // the attack pose for a move that shows nothing (log once).
-        if (!SatMariaBlueprintPorted(level + 92)) {
-            RicCreateEntFactoryFromEntity(g_CurrentEntity, level + 92, 0);
-            return 0;
-        }
     } else if (!func_060A973C()) {
         PlaySfx(0x71C + voice);
         return 1;

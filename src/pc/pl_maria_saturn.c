@@ -1307,6 +1307,114 @@ static void SatMariaFlameShotUpdate(Entity* self) {
     prim->drawMode &= ~DRAW_HIDE;
 }
 
+/* Charged shots: blueprints 93-95, the level 1-3 of the hold-square charge.
+ * func_060A9990 casts bp = level + 92 on release (MP 10/30/60).
+ * PRG children: 93 = 0x060B9B88 (child 82), 94 = 0x060B9D88 (child 83),
+ * 95 = 0x060B96C0 (child 84). Shared start: aim index from Maria's anim
+ * (as the fireball), the fireball offset table 0x060C7AA8, Maria's facing.
+ * Art: the fireball frames (straight poses 0x060C7AB8).
+ * ponytail: the PRG sprite art (0x060C5CF8 / 0x060C6D74) is not drawn.
+ */
+#define SAT_MARIA_CHARGED_SPEED 0x44000
+
+static void SatMariaChargedShotStart(Entity* self, u32 combat, u16 sfx) {
+    SatMariaEntity* pl = SatMariaPlayer();
+    u8* anim = pl->anim;
+    s32 v;
+
+    if (anim == SAT_PRG(0x060C3760)) {
+        v = 0;
+    } else if (anim == SAT_PRG(0x060C30B0)) {
+        v = 1;
+    } else if (anim == SAT_PRG(0x060C30EC)) {
+        v = 2;
+    } else {
+        v = 3;
+    }
+    SatMariaSetCombat(self, combat);
+    self->facingLeft = pl->facingLeft;
+    SatMariaFireballOffset(self, pl, v);
+    self->animSet = 0x8010;
+    self->unk5A = SAT_MARIA_FIREBALL_DRAW;
+    self->palette = SAT_MARIA_FIREBALL_PAL;
+    self->zPriority = g_Entities[0].zPriority - 2;
+    self->pose = self->poseTimer = 0;
+    if (sfx) {
+        SatMariaPlaySfx(sfx);
+    }
+}
+
+/* Blueprint 93, child 82 (func_060B9B88). Level 1. Straight shot, combat
+ * 0x060C7AE0 (attack 30, 4x8), flags 0x08000000 (camera lock only), sfx 0x722.
+ * It dies on hit. ponytail: the PRG ramps the scale (+0x20/+0x22, 16 a frame,
+ * caps 0x180/0x100); not ported. */
+static void SatMariaChargedShot1Update(Entity* self) {
+    if (!self->step) {
+        SatMariaChargedShotStart(self, 0x060C7AE0, 0x722);
+        self->velocityX = self->facingLeft ? -SAT_MARIA_CHARGED_SPEED : SAT_MARIA_CHARGED_SPEED;
+        self->velocityY = 0;
+        self->flags = FLAG_POS_CAMERA_LOCKED;
+        self->step++;
+        return;
+    }
+    if (self->hitFlags) {
+        DestroyEntity(self);
+        return;
+    }
+    self->posX.val += self->velocityX;
+    self->posY.val += self->velocityY;
+    SatMariaFireballAnimate(self, 0x060C7AB8);
+}
+
+/* Blueprint 94, child 83 (func_060B9D88). Level 2. Straight shot, combat
+ * 0x060C7AF0 (attack 40, 9x9), flags 0x08100000, sfx 0x723. The PRG never reads
+ * the hit flags: the shot pierces. ponytail: no afterimage trail (the PRG
+ * copies itself with params != 0; those copies have no hitbox). Off-screen
+ * culling is left to the engine, as the PRG leaves it. */
+static void SatMariaChargedShot2Update(Entity* self) {
+    if (!self->step) {
+        SatMariaChargedShotStart(self, 0x060C7AF0, 0x723);
+        self->velocityX = self->facingLeft ? -SAT_MARIA_CHARGED_SPEED : SAT_MARIA_CHARGED_SPEED;
+        self->velocityY = 0;
+        self->flags = FLAG_POS_CAMERA_LOCKED | FLAG_UNK_100000;
+        self->step++;
+        return;
+    }
+    self->posX.val += self->velocityX;
+    self->posY.val += self->velocityY;
+    SatMariaFireballAnimate(self, 0x060C7AB8);
+}
+
+/* Blueprint 95, child 84 (func_060B96C0). Level 3. It is a beam, not a shot:
+ * no velocity. Its hitbox runs from Maria's hand to the screen edge, with
+ * half-width = posX / 2 (facing left) or (320 - posX) / 2 (facing right), and
+ * offX = that width. Combat 0x060C7B00 (attack 45). It lives 4 ticks of 4
+ * frames (poseTimer, PRG +0x7D). It dies at spawn when posX > 319. The PRG
+ * beam drawing (prims) and its spawns (blueprint 96, sfx 0x724) are not ported.
+ * ponytail: drawn as one fireball frame at the hand; the beam is only the hitbox. */
+static void SatMariaChargedShot3Update(Entity* self) {
+    s32 w;
+
+    if (!self->step) {
+        SatMariaChargedShotStart(self, 0x060C7B00, 0);
+        if (self->posX.i.hi > 319) {
+            DestroyEntity(self);
+            return;
+        }
+        w = self->facingLeft ? (self->posX.i.hi >> 1) : ((320 - self->posX.i.hi) >> 1);
+        self->hitboxWidth = w;
+        self->hitboxOffX = w;
+        self->poseTimer = 4;
+        self->step++;
+        return;
+    }
+    if (!(g_GameTimer & 3) && --self->poseTimer <= 0) {
+        DestroyEntity(self);
+        return;
+    }
+    SatMariaFireballAnimate(self, 0x060C7AB8);
+}
+
 /* Flameburst (blueprint 85, func_060BB4AC, cast step 0x32). Maria's anims
  * 0x060C33D8 (raise), 0x060C3438 (charge), 0x060C34D4 (burst); while the
  * burst anim runs it makes one shot (blueprint 89) a frame, 22 px in front
@@ -1867,6 +1975,12 @@ static PfnEntityUpdate SatMariaBlueprintUpdate(u32 blueprint) {
         return SatMariaFlameShotUpdate; // child 78
     case 90:
         return SatMariaDragonPartUpdate; // child 79
+    case 93:
+        return SatMariaChargedShot1Update; // child 82
+    case 94:
+        return SatMariaChargedShot2Update; // child 83
+    case 95:
+        return SatMariaChargedShot3Update; // child 84
     case 102:
         return SatMariaInvincibilityUpdate; // child 91
     }
