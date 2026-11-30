@@ -1944,6 +1944,186 @@ static void SatMariaInvincibilityUpdate(Entity* self) {
     self->hitboxHeight = pl->hitboxHeight;
 }
 
+/* Axe (blueprint 19, child 36, func_060B668C, sub-weapon id 2).
+ * PS1 counterpart: RicEntitySubwpnThrownAxe (src/ric/pl_subweapons.c).
+ * PRG: step 0 init, step 1 flight, step 2 bounce. The start speed is random:
+ * X = -(2.0 + rand 0..1), Y = -(6.0 + rand 0..2), sign flipped when the
+ * player faces left. The blade spins 0x80 a frame (0xC0 after a bounce).
+ * It plays the swish each time the spin passes a multiple of 0x400, with
+ * volume ext unk98 (starts 0x7F, minus 8 each swish).
+ * Gravity FIX(34/128) in flight, FIX(18/128) after a bounce.
+ * A hit with hitFlags 2 bounces it: X halves and reverses, Y = -3.0.
+ * The blade corners use radius 26 in X and 21 in Y (PS1 uses 21 for both).
+ * The trail is four GT4 pieces that copy the blade every 2 frames.
+ * Art: the PS1 trail colours (D_80155E70 in PS1), tpage 0x1C, CLUT 0x1AB
+ * (the PS1 axe). The Saturn trail colour table at 0x060C79CC is not used.
+ */
+
+/* PS1 D_80155E70: 10 trail colours, RGB (the 4th byte is padding). */
+static const u8 s_SatMariaAxeRgb[10][3] = {
+    {0x4F, 0x4F, 0x4F}, {0x4F, 0x4F, 0x4F}, {0x4F, 0x4F, 0x4F},
+    {0x3F, 0x3F, 0x5F}, {0x3F, 0x3F, 0x5F}, {0x3F, 0x3F, 0x5F},
+    {0x2F, 0x2F, 0x6F}, {0x2F, 0x2F, 0x6F},
+    {0x1F, 0x1F, 0x7F}, {0x1F, 0x1F, 0x7F}};
+
+/* One blade corner: centre (cx, cy), angle ang (4096 = one turn). */
+static void SatMariaAxePoint(s32 cx, s32 cy, s32 ang, s16* x, s16* y) {
+    *x = cx + (((rcos((s16)ang) << 4) * 26) >> 16);
+    *y = cy - (((rsin((s16)ang) << 4) * 21) >> 16);
+}
+
+static void SatMariaAxeUpdate(Entity* self) {
+    Primitive* head;
+    Primitive* prim;
+    s32 i, off, rgbIdx, clut;
+    s32 a[4];
+    s16 x, y;
+
+    switch (self->step) {
+    case 0: // 0x060B66D2, init
+        self->primIndex = g_api.AllocPrimitives(PRIM_GT4, 5);
+        if (self->primIndex == -1) {
+            DestroyEntity(self);
+            return;
+        }
+        // 0x0C820000 = POS_CAMERA_LOCKED | KEEP_ALIVE_OFFCAMERA | HAS_PRIMS | UNK_20000
+        self->flags = FLAG_POS_CAMERA_LOCKED | FLAG_KEEP_ALIVE_OFFCAMERA |
+                      FLAG_HAS_PRIMS | FLAG_UNK_20000;
+        self->facingLeft = (PLAYER.facingLeft + 1) & 1;
+        self->velocityX = FIX(-2) - (rand() & 0xFFFF);
+        if (self->facingLeft) {
+            self->velocityX = -self->velocityX;
+        }
+        self->velocityY = FIX(-6) - (rand() & 0x1FFFF);
+        self->ext.subwpnAxe.unk7C = self->facingLeft ? 0x400 : 0xC00;
+        self->posY.i.hi -= 12;
+        head = &g_PrimBuf[self->primIndex];
+        for (prim = head, i = 0; prim != NULL; i++, prim = prim->next) {
+            prim->tpage = 0x1C;
+            prim->u0 = 0;
+            prim->v0 = 0;
+            prim->u1 = 0x18;
+            prim->v1 = 0;
+            prim->u2 = 0;
+            prim->v2 = 0x28;
+            prim->u3 = 0x18;
+            prim->v3 = 0x28;
+            prim->priority = PLAYER.zPriority - 2;
+            if (i != 0) {
+                prim->drawMode = DRAW_UNK_100 | DRAW_TPAGE2 | DRAW_TPAGE |
+                                 DRAW_HIDE | DRAW_COLORS | DRAW_TRANSP;
+                self->ext.subwpnAxe.unk8C[i - 1] = 0;
+                self->ext.subwpnAxe.unk90[i - 1] = 0;
+                self->ext.subwpnAxe.unk94[i - 1] = 0;
+            } else {
+                prim->drawMode = DRAW_UNK_100 | DRAW_HIDE;
+            }
+        }
+        self->ext.subwpnAxe.subweaponId = 2;
+        SatMariaSetSubweaponParams(self, 2);
+        self->hitboxWidth = 12;
+        self->hitboxHeight = 12;
+        SatMariaPlaySfx(0x60C); // SFX_WEAPON_SWISH_C
+        self->ext.subwpnAxe.unk98 = 0x7F;
+        self->step++;
+        break;
+
+    case 1: // flight, func_060B668C 0x060B688C
+        self->ext.subwpnAxe.unk7C += self->facingLeft ? -0x80 : 0x80;
+        if (!(self->ext.subwpnAxe.unk7C & 0x3FF)) {
+            g_api.PlaySfxVolPan(0x60C, self->ext.subwpnAxe.unk98, 0);
+            self->ext.subwpnAxe.unk98 -= 8;
+            if (self->ext.subwpnAxe.unk98 < 0) {
+                self->ext.subwpnAxe.unk98 = 0;
+            }
+        }
+        self->velocityY += FIX(34.0 / 128);
+        if (self->velocityY > FIX(8)) {
+            self->velocityY = FIX(8);
+        }
+        self->posX.val += self->velocityX;
+        self->posY.val += self->velocityY;
+        if (self->posY.i.hi > 0x100) {
+            DestroyEntity(self);
+            return;
+        }
+        if (self->hitFlags == 2) {
+            self->hitboxState = 0;
+            self->velocityX = -(self->velocityX / 2);
+            self->velocityY = FIX(-3);
+            self->step = 2;
+        }
+        break;
+
+    case 2: // bounce, 0x060B692A
+        self->ext.subwpnAxe.unk7C += self->facingLeft ? 0xC0 : -0xC0;
+        self->velocityY += FIX(18.0 / 128);
+        if (self->velocityY > FIX(8)) {
+            self->velocityY = FIX(8);
+        }
+        self->posX.val += self->velocityX;
+        self->posY.val += self->velocityY;
+        if (self->posY.i.hi > 0x100) {
+            DestroyEntity(self);
+            return;
+        }
+        break;
+    }
+
+    // Trail pose: each 2 frames one trail slot restarts (0x060B697C tail).
+    if (self->poseTimer == 0) {
+        i = self->pose;
+        self->ext.subwpnAxe.unk8C[i] = 0;
+        self->ext.subwpnAxe.unk90[i] = 1;
+        self->ext.subwpnAxe.unk94[i] = 1;
+        self->pose = (i + 1) & 3;
+        self->poseTimer = 2;
+    } else {
+        self->poseTimer--;
+    }
+
+    clut = ((g_GameTimer >> 1) & 1) + 0x1AB;
+    head = &g_PrimBuf[self->primIndex];
+    for (prim = head, i = 0; prim != NULL; i++, prim = prim->next) {
+        prim->clut = clut;
+        if (i == 0) {
+            if (self->facingLeft) {
+                a[0] = 0x560; a[1] = 0x2A0; a[2] = 0xAA0; a[3] = 0xD60;
+            } else {
+                a[0] = 0x2A0; a[1] = 0x560; a[2] = 0xD60; a[3] = 0xAA0;
+            }
+            off = self->ext.subwpnAxe.unk7C;
+            SatMariaAxePoint(self->posX.i.hi, self->posY.i.hi, a[0] + off, &x, &y);
+            prim->x0 = x; prim->y0 = y;
+            SatMariaAxePoint(self->posX.i.hi, self->posY.i.hi, a[1] + off, &x, &y);
+            prim->x1 = x; prim->y1 = y;
+            SatMariaAxePoint(self->posX.i.hi, self->posY.i.hi, a[2] + off, &x, &y);
+            prim->x2 = x; prim->y2 = y;
+            SatMariaAxePoint(self->posX.i.hi, self->posY.i.hi, a[3] + off, &x, &y);
+            prim->x3 = x; prim->y3 = y;
+            prim->drawMode &= ~DRAW_HIDE;
+        } else if (self->ext.subwpnAxe.unk90[i - 1]) {
+            if (self->ext.subwpnAxe.unk94[i - 1]) {
+                self->ext.subwpnAxe.unk94[i - 1] = 0;
+                prim->x0 = head->x0; prim->y0 = head->y0;
+                prim->x1 = head->x1; prim->y1 = head->y1;
+                prim->x2 = head->x2; prim->y2 = head->y2;
+                prim->x3 = head->x3; prim->y3 = head->y3;
+            }
+            rgbIdx = self->ext.subwpnAxe.unk8C[i - 1]++;
+            if (rgbIdx < 10) {
+                prim->r0 = prim->r1 = prim->r2 = prim->r3 = s_SatMariaAxeRgb[rgbIdx][0];
+                prim->g0 = prim->g1 = prim->g2 = prim->g3 = s_SatMariaAxeRgb[rgbIdx][1];
+                prim->b0 = prim->b1 = prim->b2 = prim->b3 = s_SatMariaAxeRgb[rgbIdx][2];
+                prim->drawMode &= ~DRAW_HIDE;
+            } else {
+                self->ext.subwpnAxe.unk90[i - 1] = 0;
+                prim->drawMode |= DRAW_HIDE;
+            }
+        }
+    }
+}
+
 /* The ported blueprints: their entity functions (the factory table
  * 0x060C1F24, 6 bytes a blueprint; byte 0 indexes the function table
  * 0x060C1DB0). */
@@ -1981,6 +2161,8 @@ static PfnEntityUpdate SatMariaBlueprintUpdate(u32 blueprint) {
         return SatMariaChargedShot2Update; // child 83
     case 95:
         return SatMariaChargedShot3Update; // child 84
+    case 19:
+        return SatMariaAxeUpdate; // child 36
     case 102:
         return SatMariaInvincibilityUpdate; // child 91
     }
