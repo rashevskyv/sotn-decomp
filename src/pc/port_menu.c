@@ -16,7 +16,9 @@
 // Pages: MAIN -> CONTROLS (the key and gamepad button of each PS button:
 // Cross on a line, then a key or gamepad button sets it; RESET restores the
 // defaults), MAIN -> CHEATS -> LIST (teleport: the castle map, the boss
-// list, then every stage by name; Cross warps to its start or into the boss
+// list, then every stage by name; Cross on a stage opens its room list
+// ("ROOM 3  2x1" or the boss there; Cross warps into the room, Circle goes
+// back to the stages), Cross on a boss warps into the boss
 // fight, left and right turn a page; a mini map beside it shows the rooms of
 // the line in red; the PC mouse over a line selects it, a click warps; the
 // pointer over a room selects its line, and the header line names the boss
@@ -309,16 +311,19 @@ static int capture_armed; // every input was up since the capture began
 
 // the teleport list, under a header line: the castle map, the boss list,
 // then the stages with rooms in g_CastleRooms and an area name, the normal
-// castle first. The boss list: g_CheatBosses. It scrolls; a mini map of the
+// castle first; or the room list of one stage (list_stage). The boss list: g_CheatBosses. It scrolls; a mini map of the
 // castle beside it shows the rooms of the selected line in red.
 #define ITEM_MAP (-1)
 #define ITEM_BOSSES (-2)
 #define ITEM_ANY (-3)   // not a line: a room of any place (RoomAt)
 #define ITEM_BOSS 0x100 // + the g_CheatBosses index; else a stage id
+#define ITEM_ROOM 0x1000 // + the g_CastleRooms index (the room list)
+#define IS_BOSS(it) ((it) >= ITEM_BOSS && (it) < ITEM_ROOM)
 #define BOSS_LINES 8    // the boss picture goes under the box
 static int items[96];
 static int n_items;
 static int list_boss;           // 1: the boss list
+static int list_stage = -1;     // >= 0: the room list of this stage
 static int list_top;            // the first item on screen
 static int place_sel, boss_sel; // kept for the next open
 // the cell last picked on the mini map (mark_cx -1: none): the header line
@@ -954,6 +959,7 @@ static void OpenList(int boss) {
     }
     n_items = 0;
     list_boss = boss;
+    list_stage = -1;
     page = PAGE_LIST;
     mark_cx = -1;
     mini_user = 0; // the mini map fits the view again
@@ -985,9 +991,62 @@ static void OpenList(int boss) {
     sel = place_sel < n_items ? place_sel : 0;
 }
 
+// the room list of an area: "ROOM 3  2x1" lines, the hero's room selected
+static void OpenRooms(int stage) {
+    const struct CastleRoom* r;
+    int i;
+    n_items = 0;
+    list_boss = 0;
+    list_stage = stage;
+    page = PAGE_LIST;
+    mark_cx = -1;
+    mini_user = 0;
+    sel = 0;
+    for (i = 0; i < g_CastleRoomCount && n_items < LEN(items); i++) {
+        r = &g_CastleRooms[i];
+        if (r->stage == stage) {
+            if (g_LastRoom.active && r->stage == g_LastRoom.stage &&
+                r->room == g_LastRoom.room) {
+                sel = n_items;
+            }
+            items[n_items++] = ITEM_ROOM + i;
+        }
+    }
+}
+
+// the cell a room warp lands on: the lowest row, then the leftmost cell the
+// room owns; else its first inked cell; else (left, bottom), as
+// Cheat_WarpStart
+static void RoomCell(const struct CastleRoom* r, int* cx, int* cy) {
+    int x, y, c = (r->stage & 0x20) != 0;
+    for (y = r->bottom; y >= r->top; y--) {
+        for (x = r->left; x <= r->right; x++) {
+            if (Owns(r, x, y)) {
+                *cx = x;
+                *cy = y;
+                return;
+            }
+        }
+    }
+    for (y = r->bottom; y >= r->top; y--) {
+        for (x = r->left; x <= r->right; x++) {
+            if (cell_own[c][y][x] >= 0) {
+                *cx = x;
+                *cy = y;
+                return;
+            }
+        }
+    }
+    *cx = r->left;
+    *cy = r->bottom;
+}
+
 // the list line of a castle room: its stage, or a boss fought there
 static int ItemHas(int it, const struct CastleRoom* rm) {
-    if (it >= ITEM_BOSS) {
+    if (it >= ITEM_ROOM) {
+        return rm == &g_CastleRooms[it - ITEM_ROOM];
+    }
+    if (IS_BOSS(it)) {
         return rm->stage == g_CheatBosses[it - ITEM_BOSS].host &&
                rm->room == g_CheatBosses[it - ITEM_BOSS].host_room;
     }
@@ -1765,13 +1824,28 @@ static void Activate(void) {
     } else if (page == PAGE_LIST && sel < n_items) {
         int it = items[sel];
         const char* why = NULL;
-        *(list_boss ? &boss_sel : &place_sel) = sel;
+        const struct CastleRoom* r;
+        int cx, cy;
+        if (list_stage < 0) {
+            *(list_boss ? &boss_sel : &place_sel) = sel;
+        }
         if (it == ITEM_MAP) {
             OpenMap();
+            return;
         } else if (it == ITEM_BOSSES) {
             OpenList(1);
-        } else if ((why = it >= ITEM_BOSS ? Cheat_WarpBoss(it - ITEM_BOSS)
-                                          : Cheat_WarpStart(it))) {
+            return;
+        } else if (it < ITEM_BOSS) { // an area: its room list
+            OpenRooms(it);
+            return;
+        } else if (it >= ITEM_ROOM) {
+            r = &g_CastleRooms[it - ITEM_ROOM];
+            RoomCell(r, &cx, &cy);
+            why = Cheat_Warp(r->stage, r->room, cx, cy);
+        } else {
+            why = Cheat_WarpBoss(it - ITEM_BOSS);
+        }
+        if (why) {
             MessageWhy(why); // shown in the header line
         } else {
             page = PAGE_MAIN;
@@ -2054,6 +2128,8 @@ u16 PortMenu_Pad(u16 pressed) {
             boss_sel = sel;
             OpenList(0);
             sel = 1; // the boss list line
+        } else if (page == PAGE_LIST && list_stage >= 0) {
+            OpenList(0); // back on the area line (place_sel)
         } else if (page == PAGE_LIST) {
             place_sel = sel;
             page = PAGE_CHEATS;
@@ -3063,6 +3139,9 @@ static int ItemSrc(int id) {
     if (id < 0) {
         return ROOM_BOTH;
     }
+    if (id >= ITEM_ROOM) {
+        return g_CastleRooms[id - ITEM_ROOM].src;
+    }
     if (id < ITEM_BOSS) {
         return StageSrc(id);
     }
@@ -3305,7 +3384,9 @@ static void DrawMini(int it) {
     int i, x0, y0, x1, y1, vx0, vy0, vx1, vy1, x, y, w, h, hi;
 
     ViewRect(&vx0, &vy0, &vx1, &vy1);
-    if (it >= ITEM_BOSS && g_CheatBosses[it - ITEM_BOSS].host != 0xFF) {
+    if (it >= ITEM_ROOM) {
+        mini_castle = g_CastleRooms[it - ITEM_ROOM].stage & 0x20;
+    } else if (IS_BOSS(it) && g_CheatBosses[it - ITEM_BOSS].host != 0xFF) {
         mini_castle = g_CheatBosses[it - ITEM_BOSS].host & 0x20;
     } else if (it >= 0 && it < ITEM_BOSS) {
         mini_castle = it & 0x20;
@@ -3388,7 +3469,7 @@ static void DrawMini(int it) {
         w = ((mini_ox + (rm->right + 1) * mini_s) >> 4) - x;
         h = ((mini_oy + (rm->bottom + 1) * mini_s) >> 4) - y;
         // a red ring round a small boss room (a cell or two at 720p)
-        if (hi && it >= ITEM_BOSS && w < 8 && h < 8) {
+        if (hi && it >= ITEM_BOSS && w < 8 && h < 8) { // a boss or a room
             ClipRect(x - 4, y - 4, w + 8, 1, x0, y0, x1, y1, 255, 40, 40);
             ClipRect(x - 4, y + h + 3, w + 8, 1, x0, y0, x1, y1, 255, 40, 40);
             ClipRect(x - 4, y - 3, 1, h + 6, x0, y0, x1, y1, 255, 40, 40);
@@ -3420,7 +3501,22 @@ static void ItemLine(char* line, int id) {
     } else if (id == ITEM_BOSSES) {
         AddW(line, P_BOSS, "BOSS");
         Add(line, " >");
-    } else if (id >= ITEM_BOSS) {
+    } else if (id >= ITEM_ROOM) { // "ROOM 3  2x1", or the boss fought there
+        const struct CastleRoom* r = &g_CastleRooms[id - ITEM_ROOM];
+        int b;
+        AddW(line, P_ROOM, "ROOM");
+        sprintf(tmp, " %-3d ", r->room);
+        Add(line, tmp);
+        for (b = 0; b < g_CheatBossCount; b++) {
+            if (g_CheatBosses[b].host == r->stage &&
+                g_CheatBosses[b].host_room == r->room) {
+                AddNames(line, &g_CheatBosses[b]);
+                return;
+            }
+        }
+        sprintf(tmp, "%dx%d", r->right - r->left + 1, r->bottom - r->top + 1);
+        Add(line, tmp);
+    } else if (IS_BOSS(id)) {
         AddBoss(line, &g_CheatBosses[id - ITEM_BOSS]);
     } else {
         sprintf(tmp, "%-4s ", Castle_StageName(id));
@@ -3434,13 +3530,15 @@ static void ItemLine(char* line, int id) {
 // width while the list scrolls, so the mini map beside it stays put under
 // the pointer.
 static int ListWidth(void) {
-    static int w[2], w_uk[2] = {-1, -1};
+    // [2]: the room list of stage w_stage
+    static int w[3], w_uk[3] = {-1, -1, -1}, w_stage = -1;
     char line[LINE_MAX];
-    int i, *pw = &w[list_boss];
-    if (w_uk[list_boss] == uk) {
+    int i, k = list_stage >= 0 ? 2 : list_boss, *pw = &w[k];
+    if (w_uk[k] == uk && (k < 2 || w_stage == list_stage)) {
         return *pw;
     }
-    w_uk[list_boss] = uk;
+    w_uk[k] = uk;
+    w_stage = k == 2 ? list_stage : w_stage;
     *pw = 0;
     for (i = 0; i < n_items; i++) {
         Clear(line);
@@ -3491,6 +3589,10 @@ static void DrawList(void) {
         AddNames(lines[0], &g_CheatBosses[b]);
         ClipTo(lines[0], box_min_w);
         box_mark = 0;
+    } else if (list_stage >= 0) { // the room list: its area
+        AddTag(lines[0], StageSrc(list_stage), 0);
+        AddZone(lines[0], list_stage);
+        ClipTo(lines[0], box_min_w);
     } else {
         AddW(lines[0], list_boss ? P_BOSS : P_TELEPORT,
              list_boss ? "BOSS" : "TELEPORT");
@@ -3511,7 +3613,7 @@ static void DrawList(void) {
     box_left = box_min_w = 0;
     box_mark = -1;
     id = sel < n_items ? items[sel] : ITEM_MAP;
-    if (id >= ITEM_BOSS) {
+    if (IS_BOSS(id)) {
         DrawPicture(box_x + 4, box_y + box_h + LINE_H + 8,
                     g_CheatBosses[id - ITEM_BOSS].bestiary);
     }
