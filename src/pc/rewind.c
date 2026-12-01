@@ -116,6 +116,9 @@ static bool s_loaded; // an overlay changed: the keyframes are void
 
 static u8* s_base; // the segments when the ring started
 static u32 s_baseCap;
+static u8* s_dirty; // SaveKey: one flag per block of every segment
+static int s_quiet; // frames with no keyframe after a card write
+extern u32 g_QuickItem; // src/pc/quick_item.c
 static u8* s_arena;
 static u32 s_arenaCap, s_arenaPos;
 
@@ -281,11 +284,12 @@ static void DropOldest(void) {
 
 static void SaveKey(void) {
     u32 size = sizeof(Blk); // the end mark: no keyframe has size 0
+    u8* dirty = s_dirty;    // one compare of the state per keyframe
     for (int s = 0; s < s_nsegs; s++) {
         const Seg* g = &s_segs[s];
         for (u32 off = 0; off < g->len; off += BLOCK) {
             u32 n = MIN(BLOCK, g->len - off);
-            if (memcmp(g->p + off, s_base + g->at + off, n)) {
+            if ((*dirty++ = memcmp(g->p + off, s_base + g->at + off, n) != 0)) {
                 size += sizeof(Blk) + n;
             }
         }
@@ -315,11 +319,12 @@ static void SaveKey(void) {
     memset(&k->rng, 0, sizeof(k->rng));
     RngGet(&k->rng);
     u8* out = s_arena + s_arenaPos;
+    dirty = s_dirty;
     for (int s = 0; s < s_nsegs; s++) {
         const Seg* g = &s_segs[s];
         for (u32 off = 0; off < g->len; off += BLOCK) {
             u32 n = MIN(BLOCK, g->len - off);
-            if (memcmp(g->p + off, s_base + g->at + off, n)) {
+            if (*dirty++) {
                 Blk b = {s, n, off};
                 memcpy(out, &b, sizeof(b));
                 memcpy(out + sizeof(b), g->p + off, n);
@@ -589,9 +594,14 @@ void Rewind_OnFrame(void) {
         return;
     }
     // Only plain play is kept. The port menu changes settings that are not in
-    // a keyframe, so the ring restarts when it closes
+    // a keyframe, so the ring restarts when it closes. The CD state of psyz
+    // and a card write that waits for its event are not in a keyframe either
+    if (s_quiet > 0) {
+        s_quiet--;
+        s_loaded = true;
+    }
     if (s_loaded || g_GameState != Game_Play || g_GameStep != Play_Default ||
-        g_IsMoviePlaying || PortMenu_IsOpen()) {
+        g_IsMoviePlaying || g_IsUsingCd || PortMenu_IsOpen()) {
         s_loaded = false;
         Reset();
         return;
@@ -650,6 +660,7 @@ int Rewind_Hold(void) { return s_mode == HOLD; }
 
 int Rewind_NoSave(void) {
     s_loaded = true;
+    s_quiet = 120; // the game still waits for the event of this write
     return s_mode != REC;
 }
 
@@ -694,6 +705,7 @@ void Rewind_Init(int testSeconds) {
     Cut(g_SfxScriptTimerCopy, NUM_CH * sizeof(s16), "g_SfxScriptTimerCopy");
     // game state that lives in the port files
     Also(&g_LastRoom, sizeof(g_LastRoom), "g_LastRoom");
+    Also(&g_QuickItem, sizeof(g_QuickItem), "g_QuickItem"); // the Pocket
     Also(g_Scratchpad, sizeof(g_Scratchpad), "g_Scratchpad");
     Also(g_DemoRecordingBuffer, sizeof(g_DemoRecordingBuffer),
          "g_DemoRecordingBuffer");
@@ -713,7 +725,8 @@ void Rewind_Init(int testSeconds) {
     }
     s_baseCap = core + top[0] + top[1] + top[2] + top[3];
     s_base = malloc(s_baseCap);
-    for (s_arenaCap = ARENA_MAX; s_base && s_arenaCap >= ARENA_MIN;
+    s_dirty = malloc(s_baseCap / BLOCK + LEN(s_segs)); // a part block per seg
+    for (s_arenaCap = ARENA_MAX; s_base && s_dirty && s_arenaCap >= ARENA_MIN;
          s_arenaCap /= 2) {
         if ((s_arena = malloc(s_arenaCap))) {
             break;
