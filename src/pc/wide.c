@@ -842,8 +842,12 @@ void Wide_BandClip(int y0, int y1) {
         y0 -= g_WideHoldY;
         y1 = g_Tilemap.vSize * 256 - view;
     }
-    Wide_PsxRows(lo, hi, view, open0 ? -DISP_STAGE_H : CLIP_TOP,
-                 open1 ? 2 * DISP_STAGE_H : CLIP_BOTTOM, &y0, &y1);
+    // 4:3 tall room: the PS1 camera and the real rows past its bars (owner,
+    // C91); a one-screen room keeps the PS1 bars
+    if (g_WideX || lo >= hi) {
+        Wide_PsxRows(lo, hi, view, open0 ? -DISP_STAGE_H : CLIP_TOP,
+                     open1 ? 2 * DISP_STAGE_H : CLIP_BOTTOM, &y0, &y1);
+    }
     if (Wide_StageHasPsxBars(lo, hi)) {
         y0 = MAX(y0, CLIP_TOP);
         y1 = MIN(y1, CLIP_BOTTOM);
