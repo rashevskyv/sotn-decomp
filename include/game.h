@@ -1344,8 +1344,8 @@ void Wide_MoveCornerText(s32 prims, s32 left);
 // in 4:3 and in ST0 (its own hold).
 s32 Wide_HeldY(void);
 // A stage prim chain at fixed screen rows (the NO1 sky): its drawn copy
-// moves down by Wide_HeldY, so it does not move up with the hold. Mark the
-// chain on every update.
+// moves down by Wide_HeldY, so it does not move up with the hold. The mark
+// stays until the prim is freed; mark the chain on every update.
 void Wide_MarkHeld(s32 primIndex);
 void Pc_SetCaptureDrawEnv(DR_ENV* packet, DRAWENV* env);
 // The white of a warp room (src/st/wrp, src/st/rwrp) grows from the 4:3 frame

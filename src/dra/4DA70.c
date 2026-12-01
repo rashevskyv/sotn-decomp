@@ -4,11 +4,21 @@
 #include "dra_bss.h"
 #include <scratchpad.h>
 
+#ifdef PLATFORM_PSYZ
+// a stage prim at fixed screen rows (Wide_MarkHeld); it keeps the mark
+// until the prim is freed, so a frame without UpdateGame (port menu) keeps
+// the sky still too
+static u8 g_WideHeldMark[MAX_PRIM_COUNT];
+#endif
+
 static void DestroyPrimitive(Primitive* prim) {
     s32 i;
     s32 n;
     u32* primData = (u32*)prim;
 
+#ifdef PLATFORM_PSYZ
+    g_WideHeldMark[prim - g_PrimBuf] = 0;
+#endif
     for (n = sizeof(Primitive) / sizeof(*primData), i = 0; i < n; i++) {
         *primData++ = 0;
     }
@@ -198,9 +208,6 @@ typedef struct {
 // the drawn copy moves; the game keeps its own coordinates.
 static u32 g_WideHudMark[MAX_PRIM_COUNT];
 static u32 g_WideHudFrame;
-// the frame (g_WideHudFrame of the next render) a stage marked the prim
-// with Wide_MarkHeld
-static u32 g_WideHeldMark[MAX_PRIM_COUNT];
 
 void Wide_MarkHeld(s32 primIndex) {
     Primitive* p;
@@ -211,13 +218,13 @@ void Wide_MarkHeld(s32 primIndex) {
     }
     for (p = &g_PrimBuf[primIndex], n = 0; p && n < MAX_PRIM_COUNT;
          p = p->next, n++) {
-        g_WideHeldMark[p - g_PrimBuf] = g_WideHudFrame + 1;
+        g_WideHeldMark[p - g_PrimBuf] = 1;
     }
 }
 
 // the rows a marked stage prim moves down (Wide_MarkHeld)
 static s32 Wide_HeldShift(s32 i) {
-    return g_WideHeldMark[i] == g_WideHudFrame ? Wide_HeldY() : 0;
+    return g_WideHeldMark[i] ? Wide_HeldY() : 0;
 }
 
 static void Wide_MarkHud(void) {
