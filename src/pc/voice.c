@@ -100,7 +100,12 @@ static s32 box_due, box_frames, box_t0, box_v0, stock_pace = -1;
 static Entity* dialogue_owner;
 static u32 dialogue_frame;
 static s32 dialogue_stage, dialogue_state;
-static bool skip_start, skip_press, skip_ff, skip_advance;
+static bool skip_fast, skip_press, skip_ff, skip_advance;
+static u32 fast_t0; // the frame the rest of the box was shown at once
+// Start: fast-forward. Each box shows in full for this many frames from
+// its first char, or from when Start showed the rest of it, then
+// advances; the script itself is not skipped.
+#define FAST_HOLD 12
 
 // frames this step (stock n) may take of the time left; n when not paced
 static u8 Pace(s32 n, s32 rest) {
@@ -173,10 +178,11 @@ void Cutscene_SkipReset(void) {
     box_first = box_end = NULL;
     box_voice = last_voice = -1;
     dialogue_owner = NULL;
-    skip_start = skip_press = skip_ff = skip_advance = false;
+    skip_fast = skip_press = skip_ff = skip_advance = false;
 }
 
-// primIndex: the g_Dialogue.primIndex of the stage (Dialogue or Dialogue3)
+// Tracks the running dialogue for Cutscene_PadFilter. It never skips: a
+// skip jumped past the script's end, and the endings wait for that end.
 bool Cutscene_TrySkip(Entity* self, s32* primIndex, bool skipping) {
     if (self->step < 1 || self->step > 6 ||
         !(self->flags & FLAG_HAS_PRIMS) || skipping) {
@@ -192,23 +198,7 @@ bool Cutscene_TrySkip(Entity* self, s32* primIndex, bool skipping) {
     dialogue_frame = g_Timer;
     dialogue_stage = g_StageId;
     dialogue_state = g_GameState;
-    if (!skip_start) {
-        return false;
-    }
-
-    g_api.FreePrimitives(self->primIndex);
-    self->flags &= ~FLAG_HAS_PRIMS;
-    for (int i = 0; i < 2; i++) {
-        if (primIndex[i] != -1) {
-            g_api.FreePrimitives(primIndex[i]);
-            primIndex[i] = -1;
-        }
-    }
-    g_api.PlaySfx(SET_STOP_MUSIC);
-    self->step = 1;
-    self->step_s = 0;
-    Cutscene_SkipReset();
-    return true;
+    return false;
 }
 
 void Cutscene_PadFilter(Pad* pad) {
@@ -220,7 +210,10 @@ void Cutscene_PadFilter(Pad* pad) {
     if (g_DialogSkip && dialogue_owner && dialogue_stage == g_StageId &&
         dialogue_state == g_GameState && g_Timer - dialogue_frame <= 2) {
         held |= tapped;
-        skip_start |= (tapped & PAD_START) != 0;
+        if ((tapped & PAD_START) && !skip_fast) {
+            skip_fast = true;
+            fprintf(stderr, "[dlg] fast on\n");
+        }
         skip_press |= (tapped & PAD_CROSS) != 0;
     }
     pad->pressed &= ~held;
@@ -243,6 +236,14 @@ void Cutscene_Fast(u8* timer, u8** script) {
     }
     if (skip_ff && !Cutscene_RevealMore(*script)) {
         skip_ff = false;
+        fast_t0 = g_Timer;
+    }
+    // Start: press Cross for the player, once the box has been shown
+    if (skip_fast && !skip_advance &&
+        (BoxFrames(*script, 0, &end) ||
+         (inbox && g_Timer - (fast_t0 > box_t0 ? fast_t0 : box_t0) >=
+                      FAST_HOLD))) {
+        skip_press = true;
     }
     if (skip_press) {
         if (BoxFrames(*script, 0, &end)) {

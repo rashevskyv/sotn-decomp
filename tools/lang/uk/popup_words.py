@@ -23,8 +23,9 @@ English word of the sheet with the same code and compares it with the disc.
 
 The texels: the 6 rows of English words (the rects of the table D_800ACFEC; under Ukrainian the game
 draws them only in EntityDamageDisplay, see STOCK_RECT) and a strip that is zero in F_GAME.BIN and in F_GAME2.BIN (blocks 8..11 are equal in
-both): there are too few zero texels for all the words. CRITICAL!!, PHYSICAL and the digits are not
-touched. src/pc/lang.c puts a record into VRAM only under Ukrainian and only when the stock texels of
+both): there are too few zero texels for all the words. CRITICAL!! is not in the table: EntityDamageDisplay
+draws its stock rect, so FIXED puts КРИТ!! into that rect. PHYSICAL (no popup code with its rect was found) and
+the digits are not touched. src/pc/lang.c puts a record into VRAM only under Ukrainian and only when the stock texels of
 the record (FNV of the rows) are there.
 """
 import glob
@@ -69,6 +70,9 @@ WORDS = [
 # Spirit Orb: БЛОК gets that whole rect, so no letter of the next word shows in it. {param: rect width}
 STOCK_RECT = {0: 22}
 STRIP_V, STRIP_U0, STRIP_U1 = 0x78, 0x84, 0xFF  # u1: the u of a quad is a byte, so a rect ends at 0xFF at most
+# Words at a fixed rect of EntityDamageDisplay (src/st/entity_damage_display.h), not in the table: the word
+# replaces the stock one in its rect, centred. (word, left, top, right): CRITICAL!! of a critical hit.
+FIXED = [("КРИТ!!", 0x20, 0x4A, 0x42)]
 
 # The English words of the sheet, to copy the Latin twins from and to test the drawing code.
 EN_WORDS = {0: "GUARD", 1: "POISON", 2: "CURSE", 3: "STONE", 4: "MISS!!", 8: "DEFENCE", 9: "OFFENCE",
@@ -278,9 +282,17 @@ def build(d1, d2):
         assert right <= 0xFF and bottom <= 0x100
         for y, row in enumerate(render(text, gl, right - left)):
             new[top + y][left:right] = row
+    for text, left, top, right in FIXED:
+        word = render(text, gl)
+        x = left + (right - left - len(word[0])) // 2
+        assert x >= left, f"{text} does not fit its rect"
+        for y in range(8):
+            new[top + y][left:right] = [0] * (right - left)
+            new[top + y][x:x + len(word[0])] = word[y]
     recs = []
     for band, (lo, hi) in area.items():
         top = STRIP_V if band == STRIP else band
+        lo = min([lo] + [left for _t, left, t, _r in FIXED if t == band])
         used = max(rect[p][2] for p, _t, b in WORDS if b == STRIP) if band == STRIP else hi
         u0, u1 = lo - lo % 4, used + (-used) % 4
         # the strip is zero in the stock page, which proves no place: its record starts 8 rows higher, where
@@ -380,6 +392,8 @@ def preview(out):
     bg, S, pad = (36, 36, 44, 255), 4, 6
     pal = {n: clut(d1, n) for n in {e[4] for e in en}}
     ims = [(i, join(cut1(pg, pal), en, i), join(cut1(page_, pal), tab, i)) for i in rows]
+    ims += [("F", cut1(pg, pal)((l, t, r, t + 8), 0x1B4), cut1(page_, pal)((l, t, r, t + 8), 0x1B4))
+            for _w, l, t, r in FIXED]
     wen = max(a.width for _i, a, _b in ims)
     wuk = max(b.width for _i, _a, b in ims)
     sheet = Image.new("RGBA", (24 + (wen + wuk) * S + pad * 3, (8 * S + pad) * len(ims) + pad), bg)
@@ -426,7 +440,7 @@ def selftest():
     for stock in (pg, d2p):
         assert not any(t for row in stock[STRIP_V:0x80] for t in row[0x80:0xE0])
     allowed = [[False] * 256 for _ in range(256)]
-    for l, t, r, b, _c, _m in en:
+    for l, t, r, b, _c, _m in en + [(l, t, r, t + 8, 0, 0) for _w, l, t, r in FIXED]:
         for y in range(t, b):
             for x in range(l, r):
                 allowed[y][x] = True

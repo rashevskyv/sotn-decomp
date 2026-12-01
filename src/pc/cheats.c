@@ -222,7 +222,7 @@ void Cheat_OnFrame(void) {
         // tests: SOTN_TEST_EXP=N sets the experience once, 300 frames into
         // play (the editor /gain call, which the Windows build lacks)
         static int expWait, expDone, bossWait, dieWait, knockWait, warpWait;
-        static int charWait;
+        static int charWait, killWait;
         const char* e;
         // SOTN_TEST_CHAR=N changes the hero 200 play frames in, through the
         // same full reload as the port menu. It makes hidden tests stable.
@@ -303,8 +303,48 @@ void Cheat_OnFrame(void) {
         // SOTN_TEST_BOSS=N: the boss list entry N, as the map menu does it
         e = getenv("SOTN_TEST_BOSS");
         if (e && ++bossWait == 400) {
+            // SOTN_TEST_HEAD=N: head item N first (0x22: the Spectacles,
+            // the good path after the Richter fight)
+            if (getenv("SOTN_TEST_HEAD") && *getenv("SOTN_TEST_HEAD")) {
+                g_Status.equipment[HEAD_SLOT] = atoi(getenv("SOTN_TEST_HEAD"));
+            }
+            // SOTN_TEST_SEEN=N: these "scene seen" bits of the settings
+            // (the stock Start skip of a scene seen before)
+            if (getenv("SOTN_TEST_SEEN") && *getenv("SOTN_TEST_SEEN")) {
+                g_Settings.D_8003CB04 |= strtoul(getenv("SOTN_TEST_SEEN"), NULL, 0);
+            }
             fprintf(stderr, "[test] boss %d: %s\n", atoi(e),
                     Cheat_WarpBoss(atoi(e)) ?: "ok");
+        }
+        // SOTN_TEST_KILL=N: at play frame N, the boss of SOTN_TEST_BOSS dies
+        // as from a hit (its death and the dialogue after it, in a hidden test)
+        e = getenv("SOTN_TEST_KILL");
+        // SOTN_TEST_HP=H: at frame N the boss gets H hit points (BO6: Richter's
+        // phase two and its dialogue), and dies 1500 frames later
+        const char* hp = getenv("SOTN_TEST_HP");
+        const bool lowHp = hp && *hp;
+        if (e && getenv("SOTN_TEST_BOSS") &&
+            (++killWait == atoi(e) ||
+             (lowHp && killWait == atoi(e) + 1500))) {
+            int k, enemy = g_CheatBosses[atoi(getenv("SOTN_TEST_BOSS"))].enemy[0];
+            // SOTN_TEST_KILLID=N: this enemy instead (0x147: the Shaft orb
+            // over Richter, the good path)
+            if (getenv("SOTN_TEST_KILLID") && *getenv("SOTN_TEST_KILLID")) {
+                enemy = strtol(getenv("SOTN_TEST_KILLID"), NULL, 0);
+            }
+            for (k = 0; k < TOTAL_ENTITY_COUNT; k++) {
+                if (g_Entities[k].entityId && g_Entities[k].enemyId == enemy) {
+                    fprintf(stderr, "[test] kill: enemy %03X in slot %d\n",
+                            enemy, k);
+                    if (lowHp && killWait == atoi(e)) {
+                        g_Entities[k].hitPoints = atoi(hp);
+                        break;
+                    }
+                    g_Entities[k].hitPoints = 0;
+                    g_Entities[k].flags |= FLAG_DEAD;
+                    break;
+                }
+            }
         }
     }
     if (g_Cheat.map && !mapped && g_StageId != STAGE_ST0) {
