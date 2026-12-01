@@ -15,11 +15,17 @@ import tempfile
 import zlib
 
 HEADER = struct.Struct("<8sIIIHHHHII32s16s")  # RingHeader, 84 bytes
-RECORD = struct.Struct("<IIiiiiHHhhhBB8s8s8s8s")  # RingRecord, 68 bytes
+TEXT = ["stage_name", "aspect", "character", "lang"]
+# version 2 adds g_GameState and g_GameEngineStep (game_state, engine_step)
 FIELDS = ["frame", "ms", "player_x", "player_y", "camera_x", "camera_y", "w", "h",
-          "room", "cell_x", "cell_y", "stage", "inverted", "stage_name", "aspect",
-          "character", "lang"]
-assert HEADER.size == 84 and RECORD.size == 68
+          "room", "cell_x", "cell_y", "stage", "inverted", "game_state", "engine_step"] + TEXT
+LAYOUT = {  # file version: RingRecord struct, its fields
+    1: (struct.Struct("<IIiiiiHHhhhBB8s8s8s8s"),
+        [k for k in FIELDS if k not in ("game_state", "engine_step")]),
+    2: (struct.Struct("<IIiiiiHHhhhBBBBH8s8s8s8s"), FIELDS[:15] + ["reserved"] + TEXT),
+}
+VERSION = 2
+assert HEADER.size == 84 and LAYOUT[1][0].size == 68 and LAYOUT[2][0].size == 72
 
 
 def text(b):
@@ -58,16 +64,19 @@ def read(path):
                   "max_h", "format", "capture_us", "game_version", "platform"],
                  HEADER.unpack_from(data)))
     assert h["magic"] == b"SOTNRING", "not a ring file"
-    assert h["version"] == 1 and h["format"] == 1 and h["record_bytes"] == RECORD.size, h
+    record, names = LAYOUT.get(h["version"], (None, None))
+    assert record and h["format"] == 1 and h["record_bytes"] == record.size, h
     for k in ("magic", "game_version", "platform"):
         h[k] = text(h[k])
     frames, at = [], h["header_bytes"]
-    while at + RECORD.size <= len(data) and len(frames) < h["count"]:
-        r = dict(zip(FIELDS, RECORD.unpack_from(data, at)))
-        for k in ("stage_name", "aspect", "character", "lang"):
+    while at + record.size <= len(data) and len(frames) < h["count"]:
+        r = dict.fromkeys(FIELDS, "")  # v1: no game_state, engine_step
+        r.update(zip(names, record.unpack_from(data, at)))
+        r.pop("reserved", None)
+        for k in TEXT:
             r[k] = text(r[k])
         n = r["w"] * r["h"] * 2
-        at += RECORD.size
+        at += record.size
         if at + n > len(data):
             break  # cut file
         frames.append((r, data[at:at + n]))
@@ -91,13 +100,15 @@ def decode(path, out):
     return h, frames
 
 
-def encode(path, frames, fps=30, version="test", platform="linux"):
+def encode(path, frames, fps=30, version="test", platform="linux", file_version=VERSION):
     """frames: [(record dict, rgb565 bytes)], as glitch_ring.c SaveRing writes."""
+    record, names = LAYOUT[file_version]
     with open(path, "wb") as f:
-        f.write(HEADER.pack(b"SOTNRING", 1, HEADER.size, RECORD.size, fps, len(frames), 432, 240, 1,
-                            0, version.encode(), platform.encode()))
+        f.write(HEADER.pack(b"SOTNRING", file_version, HEADER.size, record.size, fps, len(frames),
+                            432, 240, 1, 0, version.encode(), platform.encode()))
         for r, px in frames:
-            f.write(RECORD.pack(*[r[k].encode() if isinstance(r[k], str) else r[k] for k in FIELDS]))
+            v = [r.get(k, 0) for k in names]
+            f.write(record.pack(*[x.encode() if isinstance(x, str) else x for x in v]))
             f.write(px)
 
 
@@ -105,7 +116,7 @@ def selftest():
     def rec(i):
         return dict(frame=100 + i, ms=1000 + 33 * i, player_x=-5, player_y=300, camera_x=256,
                     camera_y=0, w=4, h=2, room=11, cell_x=20, cell_y=39 + i, stage=0x0B, inverted=0,
-                    stage_name="NO3", aspect="16:9", character="ALUCARD", lang="uk")
+                    game_state=2, engine_step=1, stage_name="NO3", aspect="16:9", character="ALUCARD", lang="uk")
     # pure red, green, blue, white and a ramp: RGB565 values and their RGB888
     px = struct.pack("<8H", 0xF800, 0x07E0, 0x001F, 0xFFFF, 0x0000, 0x8410, 0x0841, 0x7BEF)
     frames = [(rec(i), px) for i in range(3)]
@@ -126,6 +137,9 @@ def selftest():
         with open(ring, "r+b") as f:  # a cut file keeps its whole frames
             f.truncate(os.path.getsize(ring) - 5)
         assert len(read(ring)[1]) == 2
+        encode(ring, frames, file_version=1)  # a version 1 file still reads
+        v1 = read(ring)[1]
+        assert len(v1) == 3 and v1[0][0]["game_state"] == "" and v1[0][0]["cell_y"] == 39, v1
     print("ring_decode selftest ok")
 
 

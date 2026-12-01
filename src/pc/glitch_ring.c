@@ -49,9 +49,11 @@ typedef struct {
     Uint16 w, h;
     Sint16 room, cell_x, cell_y; // -1 outside the game
     Uint8 stage, inverted;
+    Uint8 game_state, engine_step; // g_GameState, g_GameEngineStep (v2)
+    Uint16 reserved;
     char stage_name[8], aspect[8], character[8], lang[8];
 } RingRecord;
-_Static_assert(sizeof(RingRecord) == 68, "tools/pc/ring_decode.py RECORD");
+_Static_assert(sizeof(RingRecord) == 72, "tools/pc/ring_decode.py RECORD");
 
 typedef struct {
     char magic[8]; // "SOTNRING"
@@ -358,7 +360,7 @@ static bool SaveRing(char* name, size_t size) {
     setvbuf(f, NULL, _IOFBF, 1 << 20);
     RingHeader h = {
         .magic = "SOTNRING",
-        .version = 1,
+        .version = 2,
         .header_bytes = sizeof(RingHeader),
         .record_bytes = sizeof(RingRecord),
         .fps = bug_fps,
@@ -555,6 +557,8 @@ static void FillRecord(RingRecord* r) {
     r->cell_y = play ? g_Tilemap.top + (y >> 8) : -1;
     r->stage = g_StageId & 0xFF;
     r->inverted = (g_StageId & STAGE_INVERTEDCASTLE_FLAG) != 0;
+    r->game_state = (Uint8)g_GameState;
+    r->engine_step = (Uint8)g_GameEngineStep;
     if (stage[0] == '?') {
         snprintf(r->stage_name, sizeof(r->stage_name), "ST%02X", r->stage);
     } else {
