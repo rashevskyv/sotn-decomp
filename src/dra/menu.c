@@ -5,6 +5,7 @@
 #include "servant.h" // for InitializeMode enum
 #ifdef PLATFORM_PSYZ
 #include "../pc/pc.h"
+#include "../pc/wide.h"
 #endif
 
 #if REGION != REGION_JP
@@ -960,8 +961,7 @@ static void DrawCompactRelicName(MenuContext* ctx, s32 i, s32 x, s32 y) {
         tpage = 7;
     }
     if (over > 0) {
-        s32 phase = g_Timer % (120 + 3 * over);
-        u += MIN(MAX(phase - 60, 0) / 3, over);
+        u += Wide_MarqueeOff(over, g_Timer - s_MenuOpenT);
     }
     MenuDrawSprite(ctx, x, y, field, 0x10, u, v, 0x1A1, tpage, 1, 0, 0);
 }
