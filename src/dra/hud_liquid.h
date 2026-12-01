@@ -388,7 +388,7 @@ static u32 Hud_LiquidFrame(u16* img, u16* pal, s32 h, s32 n, s32 c, s32 pad,
         v = vel < 0 ? -vel : vel;
         g_HudFoam += shake * HUD_SHAKE +
                      (v > HUD_SHAKE_VEL * 16 ? v - HUD_SHAKE_VEL * 16 : 0);
-        g_HudFoam = CLAMP(g_HudFoam - g_HudFoam / 48, 0, 4096);
+        g_HudFoam = CLAMP(g_HudFoam - (g_HudFoam + 47) / 48, 0, 4096);
         glow = h > last && last >= 0 ? HUD_GLOW : glow * 9 / 10;
         // the foam: max x energy x air; it grows to that, then settles
         y = n && n < 280 ? (HUD_FOAM_MAX * g_HudFoam >> 12) * (280 - n) / 280
