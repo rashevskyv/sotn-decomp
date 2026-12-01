@@ -652,8 +652,10 @@ void Wide_StageFade(POLY_G4* quad, const Primitive* prim) {
         quad->y2 = quad->y3 = area.ey;
     } else if (prim->drawMode == (DRAW_TPAGE2 | DRAW_TPAGE | DRAW_TRANSP) &&
                prim->x0 > 0 && prim->x0 < DISP_STAGE_W &&
-               prim->r1 > prim->r0 && prim->r3 > prim->r2) {
-        // An additive gradient with its bright end at the frame edge.
+               prim->r1 >= prim->r0 && prim->r3 >= prim->r2) {
+        // An additive gradient with its bright end at the frame edge, or
+        // flat once it is saturated (the RBO6 white flash after Dracula,
+        // e_conclude_fight.c step 7: both ends reach 0xFF).
         if (prim->x1 == 0) {
             quad->x1 = quad->x3 = -g_WideX;
         } else if (prim->x1 == DISP_STAGE_W) {
