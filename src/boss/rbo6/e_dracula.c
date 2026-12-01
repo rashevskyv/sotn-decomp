@@ -703,7 +703,16 @@ void EntityDraculaArm(Entity* self) {
             self->step_s++;
             /* fallthrough */
         case 1:
+#ifdef FIX_UB
+            // animCurFrame 0 (Dracula in the background, a kill during the
+            // dialogue) gives pose 16, past the array. On PS1 that read is
+            // FF 00 (RBO6.BIN, the padding after the next array): POSE_END,
+            // so the arm stops at once. Do the same without the read.
+            if (self->pose >= LEN(anim_arm_unswoop) ||
+                AnimateEntity(anim_arm_unswoop, self) == 0) {
+#else
             if (AnimateEntity(anim_arm_unswoop, self) == 0) {
+#endif
                 self->pose = 0;
                 self->poseTimer = 0;
                 self->step_s++;
