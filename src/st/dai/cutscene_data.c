@@ -33,3 +33,7 @@ u8 cutscene_script[] = {
 #include <gen/cutscene_events.h>
 };
 #endif
+
+#ifdef VERSION_PC
+const u32 cutscene_script_size = sizeof(cutscene_script);
+#endif

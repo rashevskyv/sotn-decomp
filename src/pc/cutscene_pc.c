@@ -129,7 +129,7 @@ static u32 LangCopies(
         LangScript* s = &lang[n_lang];
         u32 o = 0, total = 0, base = NORMALIZE_PSX_ADDR(sym->psxAddr);
         s->nSeg = 0;
-        while (s->nSeg < LANG_SEGS &&
+        while (o < sym->size && s->nSeg < LANG_SEGS &&
                (r = LangFind(f, n, sym->pcAddr + o, sym->size - o))) {
             LangSeg* g = &s->seg[s->nSeg++];
             u32 newLen = Rd32(r + 8), nRel = Rd32(r + 12);
@@ -152,13 +152,16 @@ static u32 LangCopies(
                     lang_name[t]);
             break;
         }
+        s->buf = malloc(total);
+        if (!s->buf) {
+            break;
+        }
         n_lang++;
         s->old = sym->pcAddr;
         s->size = sym->size;
         s->psx = sym->psxAddr;
         s->total = total;
         s->table = t;
-        s->buf = malloc(total);
         for (k = 0; k < s->nSeg; k++) {
             const LangSeg* g = &s->seg[k];
             const u8* rec = LangFind(
@@ -168,12 +171,16 @@ static u32 LangCopies(
             u32 i, nRel = Rd32(rec + 12);
             memcpy(s->buf + g->newOff, bytes, g->newLen);
             for (i = 0; i < nRel; i++) {
-                u32 pos = g->newOff + Rd32(rel + i * 8);
+                u32 pos = Rd32(rel + i * 8);
                 u32 tgt = NORMALIZE_PSX_ADDR(Rd32(rel + i * 8 + 4) | 0x100000);
                 u32 x;
                 if (tgt - base >= sym->size) {
                     continue; // outside the range: the stock word stays
                 }
+                if (g->newLen < 4 || pos > g->newLen - 4) {
+                    continue; // a relocation past the new text
+                }
+                pos += g->newOff;
                 x = NORMALIZE_PSX_ADDR(at) + LangMap(s, tgt - base);
                 s->buf[pos] = (x & 0xFF000) >> 12;
                 s->buf[pos + 1] = (x & 0xFF00) >> 8;
