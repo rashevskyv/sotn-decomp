@@ -110,7 +110,20 @@ static void view_rule(void) {
     }
     assert(n > 10000);
 
-    // one-screen room: the PS1 bars, 4:3 and 16:9
+    // A one-screen lock at world row 100 has room art above it.
+    WideViewIn locked = {
+        .wide = 1, .lo = 104, .hi = 104, .scroll = 104,
+        .y0 = 100 - 104, .y1 = 512 - 104, .open0 = 1, .room_h = 512,
+    };
+    v = Wide_ViewRule(&locked);
+    assert(v.dy == 0 && v.clip0 == 0 && v.clip1 == 227);
+
+    // In 16:9 the PS1 bars stay fixed even if the lock opens one side.
+    locked.psx_bars = 1;
+    v = Wide_ViewRule(&locked);
+    assert(v.dy == 0 && v.clip0 == 20 && v.clip1 == 227);
+
+    // one-screen room: the PS1 bars, 4:3 and wider than 16:9
     v = view_at(0, 1, 4, 0);
     assert(v.dy == 0 && v.clip0 == 20 && v.clip1 == 227);
     v = view_at(1, 1, 4, 0);

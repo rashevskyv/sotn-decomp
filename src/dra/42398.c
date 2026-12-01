@@ -986,6 +986,7 @@ loop_5:
 #endif
         DrawOTag(g_CurrentOT);
 #ifdef PLATFORM_PSYZ
+        PortMenu_Present();
         if (!frozen) {
             func_800EA7CC();
             func_801361F8();

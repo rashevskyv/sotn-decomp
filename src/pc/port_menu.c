@@ -2203,8 +2203,9 @@ static const struct {
 static TILE tiles[2][MAX_TILES];
 static int tile_buf;
 static int tz = 1; // Text zoom: the overlay over a title or menu frame
-static int tile_count, tile_peak;
-static P_TAG* menu_tail; // the tiles go after this prim (PortMenu_Draw)
+static int tile_count, tile_peak, overlay_start;
+static OT_TYPE overlay_ot[2]; // one entry per tile buffer
+static OT_TYPE* tile_ot;
 static int semi;         // 1: the next tiles are half transparent
 // a frame of non-square pixels (the prologue scroll: 512 columns in 4:3):
 // px_a is the width of a frame pixel on the screen over its height. The
@@ -2214,10 +2215,6 @@ static float px_a = 1;
 static int px_cx;
 
 static int clip_x0, clip_x1; // Rect keeps to [x0, x1) while x1 > x0 (Marquee)
-// The rows the stage env moves every prim up (the C80 hold): the port menu
-// and the overlay move down by them and stay in place (C86). The queued
-// game cells keep them, as the game text they belong to.
-static int menu_dy;
 
 static void Rect(int x, int y, int w, int h, u8 r, u8 g, u8 b) {
     TILE* t;
@@ -2241,10 +2238,10 @@ static void Rect(int x, int y, int w, int h, u8 r, u8 g, u8 b) {
     setSemiTrans(t, semi);
     setRGB0(t, r, g, b);
     t->x0 = x;
-    t->y0 = y + menu_dy;
+    t->y0 = y;
     t->w = w;
     t->h = h;
-    addPrim(menu_tail, t);
+    addPrim(tile_ot, t);
 }
 
 // A button mark: one tile per run of one colour, 11 rows from y - 2 (its
@@ -3973,10 +3970,6 @@ static void DrawOverlay(void) {
     tz = 1;
 }
 
-// Called at the end of RenderPrimitives with the frame's ordering table.
-// The OT is drawn in index order, so 0x1FF puts the menu on top.
-// Marks and serif cells a stage asked for this frame (PortMenu_Mark,
-// PortMenu_Cell), drawn once and forgotten.
 int g_WarpMapPick = 1; // warp_map: the portal picks the room on the map
 s32 g_WarpMapCursor[3];
 static int warp_here; // the room of the portal
@@ -4306,14 +4299,7 @@ void PortMenu_Draw(OT_TYPE* ot) {
     WindowIcon();
     drawn = 30;
     mq_now++;
-    // Closed: the head of slot 0x1FF, as the game's own prims. Open: after
-    // the last prim of that slot, so the menu covers the game's 0x1FF prims
-    // too (dialogue text, speaker names). ClearOTag links the slot to a
-    // shared terminator packet: stop at the prim before it, never write it.
-    menu_tail = (P_TAG*)&ot[0x1FF];
-    while (is_open && !isendprim(nextPrim(menu_tail))) {
-        menu_tail = nextPrim(menu_tail);
-    }
+    tile_ot = &ot[0x1FF];
     uk = Lang_Port(P_SCALE) && Lang_MenuCell(CH('A'));
     i = PortMenu_ConfirmEast();
     hint_ok[0] = i ? 2 : 3; // the mark of Circle (right) or Cross (bottom)
@@ -4326,7 +4312,6 @@ void PortMenu_Draw(OT_TYPE* ot) {
     // the frame pixel shape, as the game's own prims (the 4:3 select menus
     // of 384 columns, rule43 in wide.c); only the port menu is square
     px_a = 1;
-    menu_dy = 0;
     for (i = 0; !is_open && i < queued_count; i++) {
         if (queued[i].cell) {
             const u8* rows = Lang_MenuCellAny(queued[i].cell);
@@ -4344,7 +4329,17 @@ void PortMenu_Draw(OT_TYPE* ot) {
         }
     }
     queued_count = 0;
-    menu_dy = WIDE_X ? Wide_HoldOfs() : 0; // 4:3 keeps its rows
+    overlay_start = tile_count;
+    tile_ot = &overlay_ot[tile_buf];
+    ClearOTag(tile_ot, 1);
+    // The game-over melt takes a copy of the last scene from the draw page.
+    if (g_StageId != STAGE_ST0 &&
+        ((g_GameState == Game_Play && g_GameEngineStep == Engine_10) ||
+         (g_GameState == Game_GameOver &&
+          g_GameStep <= Gameover_AllocResources))) {
+        drawn = warp_hint = 0;
+        return;
+    }
     px_a = Wide_PixelAspect();
     px_a = px_a > 0.98f && px_a < 1.02f ? 1 : px_a;
     if (warp_hint && !is_open) { // the warp portal map: name and buttons
@@ -4395,5 +4390,16 @@ void PortMenu_Draw(OT_TYPE* ot) {
     if (tile_count > tile_peak) { // MAX_TILES is the ceiling
         tile_peak = tile_count;
         fprintf(stderr, "[menu] tiles peak %d of %d\n", tile_peak, MAX_TILES);
+    }
+}
+
+bool PortMenu_HasOverlay(void) { return tile_count > overlay_start; }
+
+void PortMenu_Present(void) {
+    DRAWENV env;
+    if (PortMenu_HasOverlay()) {
+        Wide_OverlayEnv(&env);
+        PutDrawEnv(&env);
+        DrawOTag(&overlay_ot[tile_buf]);
     }
 }
