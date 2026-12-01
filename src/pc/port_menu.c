@@ -752,30 +752,47 @@ static int CellAt(int p, int o16, int s) {
 // the top of the hint lines under the map (DrawMap sets it each frame)
 static int map_bottom = 226 - LINE_H;
 
+// move the map by (dx16, dy16); the stick's cross moves with it, so the
+// room under it stays selected
+static void Pan(int dx16, int dy16) {
+    ox16 += dx16;
+    oy16 += dy16;
+    if (free_on) {
+        free_x16 += dx16;
+        free_y16 += dy16;
+    }
+}
+
 static void KeepCursorVisible(void) {
     int x0, y0, x1, y1, z = zoom16 >> 4;
     ViewRect(&x0, &y0, &x1, &y1);
     y0 += 2 * LINE_H; // the text lines on top
     y1 = map_bottom;  // the hint lines at the bottom
     if (CellX(cur_x) < x0) {
-        ox16 += (x0 - CellX(cur_x)) << 4;
+        Pan((x0 - CellX(cur_x)) << 4, 0);
     }
     if (CellX(cur_x) + z > x1) {
-        ox16 -= (CellX(cur_x) + z - x1) << 4;
+        Pan(-((CellX(cur_x) + z - x1) << 4), 0);
     }
     if (CellY(cur_y) < y0) {
-        oy16 += (y0 - CellY(cur_y)) << 4;
+        Pan(0, (y0 - CellY(cur_y)) << 4);
     }
     if (CellY(cur_y) + z > y1) {
-        oy16 -= (CellY(cur_y) + z - y1) << 4;
+        Pan(0, -((CellY(cur_y) + z - y1) << 4));
     }
 }
 
-// zoom about the frame point (fx, fy)
+// zoom about the frame point (fx, fy); the stick's cross keeps its map point
 static void Zoom(int nz, int fx, int fy) {
     nz = nz < ZOOM_MIN ? ZOOM_MIN : nz > ZOOM_MAX ? ZOOM_MAX : nz;
     ox16 = (fx << 4) - (int)((long long)((fx << 4) - ox16) * nz / zoom16);
     oy16 = (fy << 4) - (int)((long long)((fy << 4) - oy16) * nz / zoom16);
+    if (free_on) {
+        free_x16 = (fx << 4) +
+                   (int)((long long)(free_x16 - (fx << 4)) * nz / zoom16);
+        free_y16 = (fy << 4) +
+                   (int)((long long)(free_y16 - (fy << 4)) * nz / zoom16);
+    }
     zoom16 = nz;
 }
 
@@ -924,15 +941,18 @@ static void Go(const struct CastleRoom* r) {
     }
 }
 
+static int IsHero(const struct CastleRoom* rm);
+
 static void Teleport(void) {
     FindOwners(cur_x, cur_y);
     if (n_owners == 0) {
         MessageWhy("pick another room");
     } else if (n_owners == 1) {
         Go(owners[0]);
-    } else {
+    } else { // the hero's room preselected when it is one of them
         page = PAGE_CHOOSE;
-        sel = 0;
+        for (sel = n_owners - 1; sel > 0 && !IsHero(owners[sel]); sel--) {
+        }
     }
 }
 
@@ -1388,8 +1408,7 @@ void PortMenu_Touch(int n, const int* x, const int* y) {
             pt_moved = 1;
         }
         if (pt_moved && page == PAGE_MAP) {
-            ox16 += (x[0] - pt_x[0]) << 4;
-            oy16 += (y[0] - pt_y[0]) << 4;
+            Pan((x[0] - pt_x[0]) << 4, (y[0] - pt_y[0]) << 4);
         } else if (pt_moved && pt_mini && page == PAGE_LIST &&
                    (x[0] != pt_x[0] || y[0] != pt_y[0])) {
             mini_ox += (x[0] - pt_x[0]) << 4;
@@ -1405,8 +1424,8 @@ void PortMenu_Touch(int n, const int* x, const int* y) {
         pd = abs(pt_x[0] - pt_x[1]) + abs(pt_y[0] - pt_y[1]);
         mx = (x[0] + x[1]) / 2;
         my = (y[0] + y[1]) / 2;
-        ox16 += (mx - (pt_x[0] + pt_x[1]) / 2) << 4;
-        oy16 += (my - (pt_y[0] + pt_y[1]) / 2) << 4;
+        Pan((mx - (pt_x[0] + pt_x[1]) / 2) << 4,
+            (my - (pt_y[0] + pt_y[1]) / 2) << 4);
         if (pd > 4 && d > 4) {
             Zoom(zoom16 * d / pd, mx, my);
         }
@@ -1960,15 +1979,15 @@ static void Jump(int dx, int dy) {
 
 // The left stick on the map: a free cursor at frame point (free_x16,
 // free_y16) in 1/16 px moves like a pointer; the cell under it is the cursor
-// cell, so its room is the selected one. Dead zone a quarter of the throw;
+// cell, so its room is the selected one. Dead zone the owner's stick_dead;
 // full tilt crosses the view in 90 frames (1.5 s); at the edge of the view
 // the map pans. A D-pad press ends it (MapPad).
 static void FreeCursor(void) {
     int sx, sy, x0, y0, x1, y1, cx, cy, nx, ny, over;
-    float m, v;
+    float m, v, dead = g_StickDead / 100.0f;
     ReadStick(0, &sx, &sy);
     m = sqrtf((float)sx * sx + (float)sy * sy) / 32767;
-    if (m <= 0.25f && !free_on) {
+    if (m <= dead && !free_on) {
         return;
     }
     ViewRect(&x0, &y0, &x1, &y1);
@@ -1979,9 +1998,9 @@ static void FreeCursor(void) {
         free_x16 = (CellX(cur_x) + CellX(cur_x + 1)) << 3;
         free_y16 = (CellY(cur_y) + CellY(cur_y + 1)) << 3;
     }
-    if (m > 0.25f) {
+    if (m > dead) {
         // full tilt: the castle's 64 cells (at this zoom) in 90 frames
-        v = 64 * zoom16 / 90.0f * ((m > 1 ? 1 : m) - 0.25f) / 0.75f;
+        v = 64 * zoom16 / 90.0f * ((m > 1 ? 1 : m) - dead) / (1 - dead);
         nx = free_x16 + (int)(v * sx / (m * 32767));
         ny = free_y16 + (int)(v * sy / (m * 32767));
         // past the edge of the view the map moves instead, while the
@@ -2070,10 +2089,14 @@ static void MapPad(u16 pressed, u16 tap) {
         free_on = 0;
     }
     if (tap & (PAD_L1 | PAD_L2)) {
-        // whole pixels a cell, one more or one less
-        Zoom(((zoom16 + 15) / 16 - 1) * 16, CellX(cur_x), CellY(cur_y));
+        // whole pixels a cell, one more or one less, about the stick's
+        // cross or the cursor cell
+        Zoom(((zoom16 + 15) / 16 - 1) * 16,
+             free_on ? free_x16 >> 4 : CellX(cur_x),
+             free_on ? free_y16 >> 4 : CellY(cur_y));
     } else if (tap & (PAD_R1 | PAD_R2)) {
-        Zoom((zoom16 / 16 + 1) * 16, CellX(cur_x), CellY(cur_y));
+        Zoom((zoom16 / 16 + 1) * 16, free_on ? free_x16 >> 4 : CellX(cur_x),
+             free_on ? free_y16 >> 4 : CellY(cur_y));
         KeepCursorVisible();
     } else if (tap & (PAD_SQUARE | PAD_SELECT)) {
         SwitchCastle();
@@ -2456,8 +2479,8 @@ enum {
     P_TELEPORT,
     P_NO,
     P_ROOM,
-    P_ROOMS,
-    P_NORMAL,
+    P_NORMAL = P_ROOM + 2, // 51 was "ROOMS", now unused
+
     P_INVERTED,
     P_GO,
     P_BOSS, // P_SAVE, P_WARP follow (mark_names)
@@ -3828,15 +3851,17 @@ static void DrawMap(void) {
     Clear(line);
     AddValue(line, castle ? P_INVERTED : P_NORMAL, castle ? "INVERTED" : "NORMAL");
     Add(line, "  ");
-    // a cell of rooms of one size (NP3 over NO3 at the entrance) shows the
-    // first room's name; CHOOSE picks (C106: a room count alone hid it)
-    if (n_owners >= 1) {
-        sprintf(tmp, "%s ", Castle_StageName(owners[0]->stage));
+    // every room of the cell: a cell of rooms of one size (NP3 over NO3 at
+    // the entrance) names them all, A opens CHOOSE (C106: a room count alone
+    // hid the names)
+    for (i = 0; i < n_owners; i++) {
+        sprintf(tmp, "%s%s ", i ? "  " : "", Castle_StageName(owners[i]->stage));
         Add(line, tmp);
         AddW(line, P_ROOM, "ROOM");
-        sprintf(tmp, " %d", owners[0]->room);
+        sprintf(tmp, " %d", owners[i]->room);
         Add(line, tmp);
-    } else {
+    }
+    if (!n_owners) {
         Add(line, "-");
     }
     Line(x0 + 4, y0 + 3, line, 255, 255, 255);
