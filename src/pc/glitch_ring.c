@@ -86,6 +86,7 @@ void PortIni_WriteGlitchRing(void) {
     }
 }
 
+// ponytail: every sotn.ini write must call PortIni_Save; move glitch_ring into wide.c ini_flags after C93/C95 merge.
 void PortIni_Save(void) {
     Wide_SaveIni();
     PortIni_WriteGlitchRing();
@@ -298,6 +299,10 @@ static void FreeStorage(void) {
     free(ring);
     free(png);
     free(pixels);
+    wake = NULL;
+    surface = NULL;
+    png_io = NULL;
+    ring = png = pixels = NULL;
 }
 
 static bool StartWorker(void) {
