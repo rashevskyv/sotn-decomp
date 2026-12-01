@@ -69,6 +69,7 @@ void EntityClouds(Entity* self) {
     cloudData* cloudData;
     SVECTOR* vector;
 
+    WIDE_MARK_HELD(self);
     if (!self->step) {
         InitializeEntity(g_EInitSpawner);
         primIndex = g_api.func_800EDB58(PRIM_GT4, WIDE_POOL(0x70, 0xC0));
@@ -160,7 +161,7 @@ void EntityClouds(Entity* self) {
         posX %= 0x800;
         priority = cloudData->priority;
         var_s2 = cloudData->unk4;
-        var_s2 += (0x340 - g_Tilemap.scrollY.i.hi >> 3);
+        var_s2 += (0x340 - WIDE_VIEW_Y(g_Tilemap.scrollY.i.hi) >> 3);
         gte_ldty(var_s2);
         for (sp5C = 0; sp5C < 8; sp5C++) {
             var_s2 = sp5C * 0xE0 + 0x240;

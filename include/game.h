@@ -1350,6 +1350,13 @@ void Wide_MarkHeld(s32 primIndex);
 // A stage scroll row seen through the 16:9 hold: a background that moves
 // with the scroll uses it so it does not move up with the hold.
 #define WIDE_VIEW_Y(scroll) ((scroll) + Wide_HeldY())
+// mark the prims of a background entity on every update (Wide_MarkHeld)
+#define WIDE_MARK_HELD(e)                                                      \
+    do {                                                                       \
+        if ((e)->flags & FLAG_HAS_PRIMS) {                                     \
+            Wide_MarkHeld((e)->primIndex);                                     \
+        }                                                                      \
+    } while (0)
 void Pc_SetCaptureDrawEnv(DR_ENV* packet, DRAWENV* env);
 // The white of a warp room (src/st/wrp, src/st/rwrp) grows from the 4:3 frame
 // to the wide view in this many frames, and shrinks back the same way.
@@ -1433,6 +1440,7 @@ const char* PortWord(int i);
 #define Wide_HeldY() 0
 #define Wide_MarkHeld(primIndex)
 #define WIDE_VIEW_Y(scroll) (scroll)
+#define WIDE_MARK_HELD(e)
 #endif
 #define WIDE_COLS ((WIDE_X + 15) >> 4)
 #ifdef PLATFORM_PSYZ
