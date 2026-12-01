@@ -4,21 +4,11 @@
 #include "dra_bss.h"
 #include <scratchpad.h>
 
-#ifdef PLATFORM_PSYZ
-// a stage prim at fixed screen rows (Wide_MarkHeld); it keeps the mark
-// until the prim is freed, so a frame without UpdateGame (port menu) keeps
-// the sky still too
-static u8 g_WideHeldMark[MAX_PRIM_COUNT];
-#endif
-
 static void DestroyPrimitive(Primitive* prim) {
     s32 i;
     s32 n;
     u32* primData = (u32*)prim;
 
-#ifdef PLATFORM_PSYZ
-    g_WideHeldMark[prim - g_PrimBuf] = 0;
-#endif
     for (n = sizeof(Primitive) / sizeof(*primData), i = 0; i < n; i++) {
         *primData++ = 0;
     }
@@ -209,24 +199,6 @@ typedef struct {
 static u32 g_WideHudMark[MAX_PRIM_COUNT];
 static u32 g_WideHudFrame;
 
-void Wide_MarkHeld(s32 primIndex) {
-    Primitive* p;
-    s32 n;
-
-    if (primIndex < 0 || primIndex >= MAX_PRIM_COUNT) {
-        return;
-    }
-    for (p = &g_PrimBuf[primIndex], n = 0; p && n < MAX_PRIM_COUNT;
-         p = p->next, n++) {
-        g_WideHeldMark[p - g_PrimBuf] = 1;
-    }
-}
-
-// the rows a marked stage prim of any type moves down (Wide_MarkHeld)
-static s32 Wide_HeldShift(s32 i) {
-    return g_WideHeldMark[i] ? Wide_HeldY() : 0;
-}
-
 static void Wide_MarkHud(void) {
     s32 idx[2];
     s32 i, n;
@@ -263,12 +235,8 @@ static bool Wide_HudShift(s32 i, Primitive* prim, s32* dx) {
 }
 
 static void Wide_MoveHud(s32 i, Primitive* prim, POLY_GT4* p) {
-    s32 dx, dy = Wide_HeldShift(i);
+    s32 dx;
 
-    p->y0 += dy;
-    p->y1 += dy;
-    p->y2 += dy;
-    p->y3 += dy;
     if (!Wide_HudShift(i, prim, &dx)) {
         return;
     }
@@ -286,12 +254,8 @@ void Wide_StageFade(POLY_G4* quad, const Primitive* prim);
 
 // the flat quads of the hearts arc (PRIM_G4)
 static void Wide_MoveHudG4(s32 i, Primitive* prim, POLY_G4* p) {
-    s32 dx, dy = Wide_HeldShift(i);
+    s32 dx;
 
-    p->y0 += dy;
-    p->y1 += dy;
-    p->y2 += dy;
-    p->y3 += dy;
     if (!Wide_HudShift(i, prim, &dx)) {
         return;
     }
@@ -429,7 +393,6 @@ void RenderPrimitives(void) {
                     primbuf->tile.w = prim->u0;
                     primbuf->tile.h = prim->v0;
 #ifdef PLATFORM_PSYZ
-                    primbuf->tile.y0 += Wide_HeldShift(i);
                     Wide_Tile(&primbuf->tile);
 #endif
                     *r->tile = primbuf->tile;
@@ -480,10 +443,6 @@ void RenderPrimitives(void) {
                         primbuf->g2.x1 = prim->x1 + g_cameraOffsetX;
                         primbuf->g2.y1 = prim->y1 + g_cameraOffsetY;
                     }
-#ifdef PLATFORM_PSYZ
-                    primbuf->g2.y0 += Wide_HeldShift(i);
-                    primbuf->g2.y1 += Wide_HeldShift(i);
-#endif
                     *r->g2 = primbuf->g2;
 #if TARGET == TARGET_PSP
                     if (prim->priority < 0 || prim->priority >= 0x200) {
@@ -687,11 +646,7 @@ void RenderPrimitives(void) {
                         prim->tpage +
                         (prim->drawMode & (DRAW_UNK_40 | DRAW_TPAGE2));
                     primbuf->gt3.clut = g_ClutIds[prim->clut];
-#ifdef PLATFORM_PSYZ
-                    primbuf->gt3.y0 += Wide_HeldShift(i);
-                    primbuf->gt3.y1 += Wide_HeldShift(i);
-                    primbuf->gt3.y2 += Wide_HeldShift(i);
-#endif
+
                     *r->gt3 = primbuf->gt3;
 #if TARGET == TARGET_PSP
                     if (prim->priority < 0 || prim->priority >= 0x200) {
@@ -735,9 +690,6 @@ void RenderPrimitives(void) {
                     primbuf->sprt.w = prim->u1;
                     primbuf->sprt.h = prim->v1;
                     primbuf->sprt.clut = g_ClutIds[prim->clut];
-#ifdef PLATFORM_PSYZ
-                    primbuf->sprt.y0 += Wide_HeldShift(i);
-#endif
                     *r->sprt = primbuf->sprt;
 #if TARGET == TARGET_PSP
                     if (prim->priority < 0 || prim->priority >= 0x200) {
