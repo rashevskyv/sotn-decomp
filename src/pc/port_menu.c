@@ -4080,7 +4080,7 @@ void PortMenu_Draw(OT_TYPE* ot) {
         }
     }
     queued_count = 0;
-    menu_dy = Wide_HoldOfs();
+    menu_dy = WIDE_X ? Wide_HoldOfs() : 0; // 4:3 keeps its rows
     px_a = Wide_PixelAspect();
     px_a = px_a > 0.98f && px_a < 1.02f ? 1 : px_a;
     if (warp_hint && !is_open) { // the warp portal map: name and buttons
