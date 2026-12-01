@@ -8,7 +8,14 @@
 extern EInit g_EInitInteractable;
 
 static u8 lava_priorities[] = {0, 1, 0, 0, 1, 1, 1, 0, 1, 0, 0, 1, 0, 0, 0, 0};
-static s16 lava_tpages[] = {2, 8, -4, 0, -3, -10, 4, 12, 0, 7, 1, -8};
+static s16 lava_tpages[] = {
+    2, 8, -4, 0, -3, -10, 4, 12, 0, 7, 1, -8,
+// Loop iterator can index off the end of this array (as in CAT); on PS1
+// lava_tpages[12] is the first word of lava_vec, 0 (RCAT.BIN)
+#ifdef FIX_UB
+    0,
+#endif
+};
 static SVECTOR lava_vec = {.vx = 0, .vy = 0, .vz = -512, .pad = 0};
 static SVECTOR unused = {.vx = 0, .vy = 0, .vz = -512, .pad = 0};
 
