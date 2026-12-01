@@ -443,12 +443,12 @@ void KeyOnRange(s32 minVoice, s32 maxVoice, s16 vabId, s16 prog, s16 tone,
 #ifdef USE_PLAYER_MARIA
 #include <stdlib.h>
 // SOTN_SFX_LOG=1 logs each sound ID and key-on (the Maria voice tests)
+int s_SfxLogOn = -1; // not static: src/pc/rewind.c names it
 static int SfxLog(void) {
-    static int on = -1;
-    if (on < 0) {
-        on = getenv("SOTN_SFX_LOG") != NULL;
+    if (s_SfxLogOn < 0) {
+        s_SfxLogOn = getenv("SOTN_SFX_LOG") != NULL;
     }
-    return on;
+    return s_SfxLogOn;
 }
 #endif
 
@@ -882,11 +882,12 @@ void EnableCdReverb(s8 arg0) {
 // cover the notes in the sequence.
 static const u8 s_ChimeHeader[] = {
     'p', 'Q', 'E', 'S', 0, 0, 0, 1, 1, 0xE0, 0x0F, 0xC8, 0xF2, 4, 2};
-static u8 s_ChimeData[SEQ_DAI_SEQ_LEN];
-static u8 s_ChimeNotes[24]; // note + 1 for each voice this sequence owns
-static u16 s_ChimePos;
-static u8 s_ChimeStatus;
-static u64 s_ChimeTime, s_ChimeDue;
+// not static: src/pc/rewind.c names these
+u8 s_ChimeData[SEQ_DAI_SEQ_LEN];
+u8 s_ChimeNotes[24]; // note + 1 for each voice this sequence owns
+u16 s_ChimePos;
+u8 s_ChimeStatus;
+u64 s_ChimeTime, s_ChimeDue;
 
 static void ChimeKeyOff(int note) {
     for (int voice = 0; voice < LEN(s_ChimeNotes); voice++) {

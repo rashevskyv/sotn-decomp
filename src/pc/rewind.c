@@ -16,8 +16,11 @@
 // keyframes. Each keyframe stores only the 1 KB blocks that differ from the
 // copy taken when the ring started.
 //
-// Not kept: VRAM, the SPU and the music position (psyz), and the settings of
-// the port menu (the ring restarts when the menu closes).
+// Not kept: VRAM, the SPU and the music position (psyz), the variables of the
+// sound code that follow them (SOUND_VARS), and the settings of the port menu
+// (the ring restarts when the menu closes). So the sound does not go back, and
+// game code that waits for the sound code (func_80131F68 in the CD corridors)
+// may take a few frames more or less after a rewind.
 #include <game.h>
 #include <psyz/input.h>
 #include <psyz/video.h>
@@ -54,7 +57,12 @@ extern const PsyzVitaOverlay* const g_PsyzVitaOverlays[];
 extern char g_RewindDataLo[], g_RewindDataHi[], g_RewindBssLo[],
     g_RewindBssHi[];
 extern bool g_IsQuitRequested;
-extern s32 xa_read_vsync; // src/dra/sound.c
+// src/dra/sound.c
+extern s32 xa_read_vsync;
+extern u8 s_ChimeNotes[24], s_ChimeStatus;
+extern u16 s_ChimePos;
+extern u64 s_ChimeTime, s_ChimeDue;
+extern int s_SfxLogOn;
 int Psyz_AudioIsPaused(void);
 unsigned Replay_CaptureState(void* out);
 bool Replay_StatesMatch(const void* expected, const void* actual, unsigned frame);
@@ -91,9 +99,9 @@ typedef struct {
     const char* sect;
     u8* origin;
 } Seg;
-static Seg s_core[64];
+static Seg s_core[256];
 static int s_ncore;
-static Seg s_segs[72];
+static Seg s_segs[264];
 static int s_nsegs;
 static u32 s_total;
 
@@ -128,6 +136,7 @@ static u32 s_frame; // frames since the ring started
 
 static enum { REC, SEEK, HOLD } s_mode;
 static u32 s_cur, s_target;
+static u32 s_from;         // the frame where the key went down
 static bool s_resume;      // this seek ends in play, not in a hold
 static bool s_wasPaused;   // audio, before the first step back
 static int s_holdTicks;
@@ -141,34 +150,63 @@ static u8* s_endImage;
 static u64* s_refHash;
 static u8* s_refState;
 
-// The sound code of the game keeps copies of the SPU voice status and of the
-// vsync clock. psyz owns both and they do not go back, so --rewind-test does
-// not compare this part of a keyframe.
-static const char SOUND[] = "sound";
-
-// Take a + len out of the core: dropped, or (sound) kept as its own segment
-static void Cut(void* a, u32 len, bool sound) {
+// Take a + len out of the core
+static void Cut(void* a, u32 len, const char* name) {
     u8* b = (u8*)a + len;
     for (int i = 0; i < s_ncore; i++) {
         u8* lo = s_core[i].p;
         u8* hi = lo + s_core[i].len;
-        if ((u8*)a >= lo && b <= hi && s_ncore + 2 <= LEN(s_core)) {
+        if ((u8*)a >= lo && b <= hi && s_ncore < LEN(s_core)) {
             s_core[i].len = (u8*)a - lo;
             s_core[s_ncore] = s_core[i];
             s_core[s_ncore].p = b;
             s_core[s_ncore++].len = hi - b;
-            if (sound) {
-                s_core[s_ncore] = s_core[i];
-                s_core[s_ncore].p = a;
-                s_core[s_ncore].len = len;
-                s_core[s_ncore++].sect = SOUND;
-            }
             return;
         }
     }
+    fprintf(stderr, "[rewind] %s is not in the core\n", name);
 }
-#define CUT(v) Cut(&(v), sizeof(v), false)
-#define CUT_SOUND(v) Cut(&(v), sizeof(v), true)
+#define CUT(v) Cut((void*)&(v), sizeof(v), #v);
+
+// The sound code of DRA (src/dra/sound.c) follows the SPU voices, the CD and
+// the vsync clock. psyz owns those and they do not go back, so the variables
+// of the sound code stay as they are too: the music that plays stays the
+// music the game knows. This is every variable of src/dra/bss.c that only
+// sound.c uses, and the ones it shares with the port.
+#define SOUND_VARS(X) \
+    X(D_80138454) X(g_CurrentXaConfigId) X(D_8013845C) X(g_KeyOffChannels) \
+    X(g_CdCommandResult) X(D_80138F7C) X(D_80138F80) X(g_SeqPointers) \
+    X(g_SfxRingBufferReadPos) X(D_80138FB4) X(g_VolL) X(D_80138FBC) \
+    X(g_sfxRingBufferWritePos) X(g_VolR) X(g_CurSfxDistance20_21) \
+    X(D_80139014) X(g_SfxScriptModeCopy) X(g_MuteCd) \
+    X(g_SfxScriptDistanceCopy) X(g_QueuedXaBgmId) X(g_SeqVolume1) \
+    X(D_801390A0) X(g_CurSfxVol20_21) X(D_801390A8) X(g_SeqIsPlaying) \
+    X(D_801390C8) X(D_801390CC) X(D_801390D8) X(g_SfxRingBuffer) \
+    X(g_CurSfxDistance12_19) X(g_CdCommandStatus) \
+    X(g_CdSoundCommandQueuePos) X(g_CurSfxVol12_19) X(D_80139800) \
+    X(g_CurSfxId22_23) X(D_8013980C) X(g_SeqPlayingId) X(g_XaMusicVolume) \
+    X(g_CdSoundCommandQueue) X(g_SoundCommandRingBufferReadPos) \
+    X(g_XaVolumeMultiplier) X(g_SoundCommandRingBufferWritePos) \
+    X(D_80139A74) X(g_XaFadeCounter) X(g_CdSoundCommandStep) X(g_volumeL) \
+    X(g_CurSfxDistance22_23) X(g_ReverbDepth) X(g_CurSfxVol22_23) \
+    X(D_8013AEE8) X(g_SoundInitialized) X(g_SeqVolume2) \
+    X(g_SoundCommandRingBuffer) X(D_8013B5F4) X(D_8013B618) X(D_8013B61C) \
+    X(D_8013B640) X(g_SeqAccessNum) X(g_CurSfxId20_21) X(g_CdVolume) \
+    X(D_8013B680) X(g_CdSoundCommand16) X(D_8013B688) X(D_8013B690) \
+    X(D_8013B694) X(g_volumeR) X(D_8013B69C) X(g_KeyStatus) \
+    X(g_PlayingXaBgmId) X(g_SfxVolumeMultiplier) \
+    X(g_CurrentSfxScriptSfxId) X(D_8013AE90) X(g_SfxScriptUnk6) \
+    X(D_8013AED4) X(D_8013AEDC) X(D_8013AEF4) X(g_SfxScriptMode) \
+    X(g_SfxScriptDistance) X(g_SfxScriptVolume) X(g_CurrentSfxScript) \
+    X(g_CurrentSfxScriptSfxId2) X(g_CurrentSfxId12_19) X(D_8013B65C) \
+    X(g_SfxScriptTimer) X(g_CurrentSfxScriptSfxIdCopy) X(xa_read_vsync) \
+    X(s_ChimeNotes) X(s_ChimeStatus) X(s_ChimePos) X(s_ChimeTime) \
+    X(s_ChimeDue) SFXLOG(X)
+#ifdef USE_PLAYER_MARIA
+#define SFXLOG(X) X(s_SfxLogOn)
+#else
+#define SFXLOG(X)
+#endif
 
 static void Also(void* p, u32 len, const char* name) {
     if (s_ncore < LEN(s_core)) {
@@ -200,12 +238,15 @@ static void BuildSegs(void) {
     }
 }
 
+#ifdef __GNUC__
+__attribute__((optimize("O2"))) // the test hashes 5 MB every frame
+#endif
 static u64 Hash(void) {
     u64 h = 1469598103934665603ull, w;
     Rng rng;
     for (int s = 0; s < s_nsegs; s++) {
         const u8* p = s_segs[s].p;
-        u32 n = s_segs[s].sect == SOUND ? 0 : s_segs[s].len, i;
+        u32 n = s_segs[s].len, i;
         for (i = 0; i + 8 <= n; i += 8) {
             memcpy(&w, p + i, 8);
             h = (h ^ w) * 1099511628211ull;
@@ -309,6 +350,7 @@ static void End(void) {
     if (s_testFrames) {
         TestTrialEnd();
     } else if (s_resume) {
+        fprintf(stderr, "[rewind] went back %u frames\n", s_from - s_frame);
         if (!s_wasPaused) {
             Psyz_AudioUnpause();
         }
@@ -460,14 +502,12 @@ static void TestCompare(u32 frame) {
 
 static void TestTrialEnd(void) {
     const Key* k = KEY(s_trial);
-    u32 bad = 0, runs = 0, sound = 0;
+    u32 bad = 0, runs = 0;
     for (int s = 0; s < s_nsegs; s++) {
         const Seg* g = &s_segs[s];
         const u8* ref = s_endImage + g->at;
         for (u32 i = 0; i < g->len; i++) {
-            if (g->p[i] != ref[i] && g->sect == SOUND) {
-                sound++;
-            } else if (g->p[i] != ref[i]) {
+            if (g->p[i] != ref[i]) {
                 if ((!i || g->p[i - 1] == ref[i - 1]) && runs++ < 24) {
                     fprintf(stderr, "[rewind]   differs: %s %s+0x%X\n", g->name,
                             g->sect, (u32)(g->p + i - g->origin));
@@ -478,13 +518,12 @@ static void TestTrialEnd(void) {
     }
     fprintf(stderr, "[rewind] test: keyframe %d (frame %u, %u KB) -> frame %u:"
                     " %s", s_trial, k->frame, k->size >> 10, s_testFrames,
-            s_trialDrift < 0 && !bad ? "no drift" : "DRIFT");
+            s_trialDrift < 0 && !bad ? "no drift\n" : "DRIFT");
     if (s_trialDrift >= 0 || bad) {
-        fprintf(stderr, ", first at frame %d, %u bytes differ at the end",
+        fprintf(stderr, ", first at frame %d, %u bytes differ at the end\n",
                 s_trialDrift, bad);
         s_badTrials++;
     }
-    fprintf(stderr, sound ? " (and %u bytes of sound state)\n" : "\n", sound);
     if (++s_trial < s_nkeys) {
         s_trialDrift = -1;
         Begin(KEY(s_trial), s_testFrames);
@@ -538,6 +577,7 @@ void Rewind_OnFrame(void) {
             TestRecord();
         }
     } else if (s_nkeys && KeyHeld()) {
+        s_from = s_frame;
         s_wasPaused = Psyz_AudioIsPaused();
         Psyz_AudioPause();
         Replay_Reset(); // a recording cannot follow a jump back
@@ -599,29 +639,20 @@ void Rewind_Init(int testSeconds) {
     // rebuilt by every frame, or loaded once: not state
     for (int i = 0; i < 2; i++) {
         Cut(g_GpuBuffers[i].env, sizeof(GpuBuffer) - offsetof(GpuBuffer, env),
-            false);
+            "g_GpuBuffers");
     }
-    CUT(D_8013B6A0); // VAB files
-    CUT(D_8017D350);
-    CUT(D_8018B4E0);
-    CUT(D_801A9C80);
-    CUT_SOUND(g_KeyStatus);
-    CUT_SOUND(xa_read_vsync);
-    CUT_SOUND(D_8013AEF4);
-    CUT_SOUND(D_8013B65C);
-    CUT_SOUND(D_8013AEDC);
-    CUT_SOUND(g_CurrentSfxScript);
-    CUT_SOUND(g_CurrentSfxScriptSfxId);
-    CUT_SOUND(g_CurrentSfxScriptSfxId2);
-    CUT_SOUND(g_CurrentSfxScriptSfxIdCopy);
-    CUT_SOUND(g_SfxScriptTimer);
-    Cut(g_SfxScriptTimerCopy, NUM_CH * sizeof(s16), true);
-    CUT_SOUND(D_8013AED4);
-    CUT_SOUND(g_CurrentSfxId12_19);
-    CUT_SOUND(g_SfxScriptUnk6);
-    CUT_SOUND(g_SfxScriptVolume);
-    CUT_SOUND(g_SfxScriptMode);
-    CUT_SOUND(g_SfxScriptDistance);
+    CUT(D_8013B6A0) // VAB files
+    CUT(D_8017D350)
+    CUT(D_8018B4E0)
+    CUT(D_801A9C80)
+    SOUND_VARS(CUT)
+    // the externs of these have no length. The first is four variables of
+    // bss.c in a row: g_SeqTable, D_80138784, g_CurCdPos, g_CdParam
+    Cut(g_SeqTable, g_CdParam + 2 - g_SeqTable, "g_SeqTable");
+    Cut(g_SfxScriptVolumeCopy, NUM_CH * sizeof(u16), "g_SfxScriptVolumeCopy");
+    Cut(g_CurrentSfxScriptCopy, NUM_CH * sizeof(s8*),
+        "g_CurrentSfxScriptCopy");
+    Cut(g_SfxScriptTimerCopy, NUM_CH * sizeof(s16), "g_SfxScriptTimerCopy");
     // game state that lives in the port files
     Also(&g_LastRoom, sizeof(g_LastRoom), "g_LastRoom");
     Also(g_Scratchpad, sizeof(g_Scratchpad), "g_Scratchpad");
