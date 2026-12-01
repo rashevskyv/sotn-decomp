@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <game.h>
 #include "pc.h"
+#include "glitch_ring.h"
 #include "spawn_point.h"
 #include <assert.h>
 #include <ctype.h>
@@ -180,7 +181,7 @@ static bool parseArgs(
             Wide_Config(atoi(argv[++i]));
             wide_set = true;
         } else if (strcmp(argv[i], "--ini") == 0 && i + 1 < argc) {
-            Wide_LoadIni(argv[++i]); // the Switch sotn.ini, for tests
+            PortIni_Load(argv[++i]); // the Switch sotn.ini, for tests
             wide_set = true;
         } else {
             printf("argument %s not recognized", argv[i]);
@@ -315,7 +316,9 @@ int Main(int argc, char* argv[]) {
         Psyz_HdTexStats(g_HdStats);
     }
     Buttons_Update();
+    GlitchRing_Init(SOTN_VERSION);
     MainGame();
+    GlitchRing_Shutdown();
     ResetGame();
     if (params.checkReplay && !Replay_CheckPassed()) {
         return EXIT_FAILURE;
