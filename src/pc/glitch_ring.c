@@ -90,7 +90,7 @@ typedef struct {
 int g_GlitchRing = 1;
 int g_AlbumRingFps = 30;
 int g_AlbumRingSecs = 7;
-int g_AlbumRingHome = 1;
+int g_AlbumRingHome = 0; // 1 after the Switch 1 HOME check passes
 extern int g_Lang;
 static const char* ini_path;
 static const char* sotn_version;
@@ -336,7 +336,7 @@ static void Save(void) {
 
 // The bug ring, oldest frame first, as one file. False: nothing written.
 static bool SaveRing(char* name, size_t size) {
-    char path[64];
+    char final[64], path[72];
     SDL_DateTime dt;
     Uint64 start = SDL_GetTicksNS();
     size_t bytes = 0;
@@ -352,7 +352,10 @@ static bool SaveRing(char* name, size_t size) {
     } else {
         return false;
     }
-    snprintf(path, sizeof(path), "recordings/%s", name);
+    // Write <name>.tmp, rename it after a good close: a cut write (the game
+    // closed from HOME) never leaves a half file under the final name.
+    snprintf(final, sizeof(final), "recordings/%s", name);
+    snprintf(path, sizeof(path), "%s.tmp", final);
     FILE* f = fopen(path, "wb");
     if (!f) {
         return false;
@@ -390,12 +393,16 @@ static bool SaveRing(char* name, size_t size) {
         bytes += sizeof(*r) + n * 2;
     }
     ok = fclose(f) == 0 && ok;
+    if (ok) {
+        remove(final); // the rename on Windows does not replace
+        ok = rename(path, final) == 0;
+    }
     if (!ok) {
         remove(path);
-        fprintf(stderr, "[glitch] %s: write failed\n", path);
+        fprintf(stderr, "[glitch] %s: write failed\n", final);
         return false;
     }
-    fprintf(stderr, "[glitch] %s: %u frames, %zu bytes, %.0f ms\n", path,
+    fprintf(stderr, "[glitch] %s: %u frames, %zu bytes, %.0f ms\n", final,
             bug_count, bytes + sizeof(h),
             (SDL_GetTicksNS() - start) / 1000000.0);
     return true;
