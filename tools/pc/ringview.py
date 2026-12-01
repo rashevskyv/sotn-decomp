@@ -286,6 +286,11 @@ async function frameBytes(i) {
   return cache.get(i);
 }
 const hex = v => "0x" + v.toString(16).toUpperCase().padStart(2, "0");
+// include/game.h GameState and GameEngineStep; version 1 files have none ("")
+const GAME_STATES = {0: "Init", 1: "Title", 2: "Play", 3: "GameOver", 4: "NowLoading",
+  5: "VideoPlayback", 6: "Unk6", 7: "PrologueEnd", 8: "MainMenu", 9: "Ending", 10: "Boot", 99: "99"};
+const ENGINE_STEPS = {0: "Init", 1: "Normal", 2: "Menu", 3: "3", 5: "5", 10: "10", 20: "Map", 0x70: "0x70"};
+const named = (v, names) => v === "" || v === undefined ? "—" : v + (v in names ? " (" + names[v] + ")" : "");
 async function show(i) {
   i = Math.max(0, Math.min(F.length - 1, i)); cur = i;
   const r = F[i], buf = await frameBytes(i);
@@ -310,6 +315,8 @@ async function show(i) {
     "гравець x,y " + r.player_x + ", " + r.player_y,
     "камера x,y  " + r.camera_x + ", " + r.camera_y,
     "режим       " + r.aspect + (r.inverted ? ", перевернутий замок" : ""),
+    "стан гри    " + named(r.game_state, GAME_STATES),
+    "крок рушія  " + named(r.engine_step, ENGINE_STEPS),
     "персонаж    " + r.character,
     "мова        " + r.lang,
     "розмір      " + r.w + "×" + r.h,
