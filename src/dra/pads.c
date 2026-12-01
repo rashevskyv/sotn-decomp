@@ -81,7 +81,8 @@ void ReadPads(void) {
         }
 #ifdef PLATFORM_PSYZ
         if (i == 0) {
-            pad->pressed = Editor_Pad(PortMenu_Pad(pad->pressed));
+            u16 Rewind_Pad(u16 pressed); // src/pc/rewind.c
+            pad->pressed = Rewind_Pad(Editor_Pad(PortMenu_Pad(pad->pressed)));
         }
 #endif
 

@@ -14,6 +14,8 @@ void Rewind_OnLoad(const void* slot, const char* name);
 int Rewind_Busy(void);
 // 1: no game logic this frame, the restored frame stays on screen
 int Rewind_Hold(void);
+// ReadPads, pad 1: logs the buttons the game sees, or gives the logged ones
+unsigned short Rewind_Pad(unsigned short pressed);
 // a memory card write is about to happen: 1 = refuse it (never while
 // rewinding). The kept seconds are dropped, so no replay repeats a write
 int Rewind_NoSave(void);

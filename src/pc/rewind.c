@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // State rewind (C98). The last 30 seconds of play are kept as one keyframe
-// per second plus the pad of every frame. To go back, a keyframe is restored
-// and the normal game loop runs the logged pads up to the wanted frame, with
-// no drawing and no vsync wait.
+// per second plus the buttons of every frame. To go back, a keyframe is
+// restored and the normal game loop runs the logged buttons up to the wanted
+// frame, with no drawing, no present and no vsync wait.
 //
 // A keyframe is a raw copy of the game memory, taken in the vsync callback:
 //  - the writable data of the objects linked between rewind_lo.c and
@@ -22,7 +22,6 @@
 // game code that waits for the sound code (func_80131F68 in the CD corridors)
 // may take a few frames more or less after a rewind.
 #include <game.h>
-#include <psyz/input.h>
 #include <psyz/video.h>
 #include <psyz/audio.h>
 #include "pc.h"
@@ -48,6 +47,7 @@ void Rewind_OnFrame(void) {}
 void Rewind_OnLoad(const void* slot, const char* name) {}
 int Rewind_Busy(void) { return 0; }
 int Rewind_Hold(void) { return 0; }
+u16 Rewind_Pad(u16 pressed) { return pressed; }
 int Rewind_NoSave(void) { return 0; }
 int Rewind_TestFailed(void) { return 1; }
 #else
@@ -57,6 +57,7 @@ extern const PsyzVitaOverlay* const g_PsyzVitaOverlays[];
 extern char g_RewindDataLo[], g_RewindDataHi[], g_RewindBssLo[],
     g_RewindBssHi[];
 extern bool g_IsQuitRequested;
+unsigned PortMenu_GamepadButtons(void); // src/pc/port_menu.c
 // src/dra/sound.c
 extern s32 xa_read_vsync;
 extern u8 s_ChimeData[0x178 /* SEQ_DAI_SEQ_LEN */], s_ChimeNotes[24];
@@ -72,9 +73,10 @@ bool Replay_StatesMatch(const void* expected, const void* actual, unsigned frame
 #define KEY_FRAMES 60 // one keyframe per second
 #define MAX_KEYS 31   // 30 seconds back
 #define LOG_LEN ((MAX_KEYS + 1) * KEY_FRAMES)
-#define PAD_LEN 16
 #define BLOCK 1024
-#define ARENA_MAX (24u << 20) // halved while malloc fails (Switch 1)
+// 25 seconds of play took 2.3 MB of keyframes: 12 MB holds 30 seconds of a
+// busy stage. Halved while malloc fails (Switch 1)
+#define ARENA_MAX (12u << 20)
 #define ARENA_MIN (2u << 20)
 #define HOLD_REPEAT 20 // frames between two steps while the key is held
 
@@ -132,8 +134,9 @@ static Key s_keys[MAX_KEYS];
 static int s_key0, s_nkeys;
 #define KEY(i) (&s_keys[(s_key0 + (i)) % MAX_KEYS])
 
-static u8 s_pads[LOG_LEN][PAD_LEN];
-static u32 s_frame; // frames since the ring started
+static u16 s_pads[LOG_LEN]; // the buttons of pad 1 the game saw, per frame
+static u32 s_frame;         // frames since the ring started
+static bool s_release;      // after a rewind: no buttons until its keys are up
 
 static enum { REC, SEEK, HOLD } s_mode;
 static u32 s_cur, s_target;
@@ -347,10 +350,12 @@ static void TestTrialEnd(void);
 
 static void End(void) {
     Psyz_VideoSetVsyncMode(s_vsync);
+    Psyz_VideoSkipPresent(0);
     s_mode = REC;
     if (s_testFrames) {
         TestTrialEnd();
     } else if (s_resume) {
+        s_release = true;
         fprintf(stderr, "[rewind] went back %u frames\n", s_from - s_frame);
         if (!s_wasPaused) {
             Psyz_AudioUnpause();
@@ -369,11 +374,12 @@ static void Begin(const Key* k, u32 t) {
     if (s_testFrames) {
         TestCompare(s_cur);
     }
-    Psyz_PadsSet(0, (char*)s_pads[s_cur % LOG_LEN], PAD_LEN);
     if (s_mode != SEEK) {
         s_vsync = Psyz_VideoGetVsyncMode();
         Psyz_VideoSetVsyncMode(PSYZ_VSYNC_LIMITLESS);
     }
+    // the last good frame stays on the screen, and a step is fast
+    Psyz_VideoSkipPresent(1);
     s_mode = SEEK;
     if (s_cur == s_target) {
         End();
@@ -408,7 +414,6 @@ static void SeekStep(void) {
     if (s_testFrames) {
         TestCompare(s_cur);
     }
-    Psyz_PadsSet(0, (char*)s_pads[s_cur % LOG_LEN], PAD_LEN);
     if (s_cur == s_target) {
         End();
     } else {
@@ -416,14 +421,48 @@ static void SeekStep(void) {
     }
 }
 
+// The rewind keys: L + R3 (the left shoulder and a click of the right stick)
+// on any gamepad, F9 on a keyboard. Bits 9 and 8 are
+// SDL_GAMEPAD_BUTTON_LEFT_SHOULDER and SDL_GAMEPAD_BUTTON_RIGHT_STICK.
+#define COMBO_PAD ((1u << 9) | (1u << 8))
 static int KeyHeld(void) {
 #if defined(_WIN32) || defined(__linux__)
-    // test trigger only, there is no menu item yet: F9 on the keyboard
     const bool* SDL_GetKeyboardState(int* numkeys);
-    return SDL_GetKeyboardState(NULL)[66 /* SDL_SCANCODE_F9 */];
-#else
-    return 0;
+    if (SDL_GetKeyboardState(NULL)[66 /* SDL_SCANCODE_F9 */]) {
+        return 1;
+    }
 #endif
+    return (PortMenu_GamepadButtons() & COMBO_PAD) == COMBO_PAD;
+}
+
+// Called from ReadPads with the buttons of pad 1, after the port menu. The
+// log holds what the game saw, so a replay needs no gamepad, stick or key.
+u16 Rewind_Pad(u16 pressed) {
+    if (!s_arena) {
+        return pressed;
+    }
+    if (s_mode == SEEK) {
+        return s_pads[s_cur % LOG_LEN];
+    }
+    if (s_mode == HOLD) {
+        return 0;
+    }
+    if (s_release) {
+        // the keys of the rewind are still down: they are not for the game
+        if (KeyHeld() || (PortMenu_GamepadButtons() & COMBO_PAD)) {
+            pressed = 0;
+        } else {
+            s_release = false;
+        }
+    }
+    s_pads[s_frame % LOG_LEN] = pressed;
+    return pressed;
+}
+
+// A step goes to the keyframe before this frame: a restore with no replay, so
+// it costs no time and the screen is never blank.
+static u32 PrevKey(void) {
+    return s_frame ? (s_frame - 1) / KEY_FRAMES * KEY_FRAMES : 0;
 }
 
 static void HoldStep(void) {
@@ -431,7 +470,7 @@ static void HoldStep(void) {
         // again from the keyframe: the held frames changed timers and rand()
         Seek(s_frame, true);
     } else if (++s_holdTicks % HOLD_REPEAT == 0) {
-        Seek(s_frame > KEY_FRAMES ? s_frame - KEY_FRAMES : 0, false);
+        Seek(PrevKey(), false);
     }
 }
 
@@ -569,7 +608,6 @@ void Rewind_OnFrame(void) {
     } else {
         s_frame++;
     }
-    Psyz_PadsGet(0, (char*)s_pads[s_frame % LOG_LEN], PAD_LEN);
     if (s_frame % KEY_FRAMES == 0) {
         SaveKey();
     }
@@ -582,7 +620,7 @@ void Rewind_OnFrame(void) {
         s_wasPaused = Psyz_AudioIsPaused();
         Psyz_AudioPause();
         Replay_Reset(); // a recording cannot follow a jump back
-        Seek(s_frame > KEY_FRAMES ? s_frame - KEY_FRAMES : 0, false);
+        Seek(PrevKey(), false);
     }
 }
 
