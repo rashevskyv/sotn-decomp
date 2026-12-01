@@ -1896,12 +1896,12 @@ static void Capture(void) {
 
 // A D-pad press on the map: the cursor goes to the nearest other room in
 // that direction. From the edge of the room under the cursor (along the
-// press), every inked cell of another room ahead counts; the cost is its
-// distance ahead plus twice its distance across, so a room on the cursor's
-// row or column wins. None ahead: the cursor stays (no wrap).
+// press), every inked cell of another room ahead counts; the nearest one
+// (straight-line distance) wins, on a tie the lower one. None ahead: the
+// cursor stays (no wrap).
 static void Jump(int dx, int dy) {
     const struct CastleRoom* a;
-    int c = castle != 0, ex = cur_x, ey = cur_y, x, y, p, q, best = -1, bq = 0;
+    int c = castle != 0, ex = cur_x, ey = cur_y, x, y, p, q, best = -1;
     int nx = cur_x, ny = cur_y;
     if (dx) {
         dy = 0;
@@ -1920,10 +1920,9 @@ static void Jump(int dx, int dy) {
             }
             p = dx ? (x - ex) * dx : (y - ey) * dy;
             q = abs(dx ? y - ey : x - ex);
-            if (p > 0 && (best < 0 || p + 2 * q < best ||
-                          (p + 2 * q == best && q < bq))) {
-                best = p + 2 * q;
-                bq = q;
+            if (p > 0 && (best < 0 || p * p + q * q < best ||
+                          (p * p + q * q == best && y > ny))) {
+                best = p * p + q * q;
                 nx = x;
                 ny = y;
             }
