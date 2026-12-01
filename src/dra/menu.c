@@ -68,6 +68,23 @@ static u32 g_MenuTint;
 static bool s_CompactPause;
 static u32 s_MenuOpenT; // g_Timer when the pause menu opened: marquee frame 0
 #define MENU_X(wide, compact) (s_CompactPause ? (compact) : (wide))
+// The marquee frame of a long name: only the name under the cursor moves; it
+// starts from its beginning when the cursor comes to it (owner, C106). site:
+// one per list drawn at once, key: the item under the cursor there.
+enum { MQ_EQUIP_ROW, MQ_EQUIP_LIST, MQ_RELIC, MQ_POCKET, MQ_SITES };
+static u32 CursorMarqueeT(s32 site, s32 key, bool cursor) {
+    static s32 keys[MQ_SITES];
+    static u32 t0[MQ_SITES], seen[MQ_SITES];
+    if (!cursor) {
+        return 0; // still: the start of the name
+    }
+    if (keys[site] != key || g_Timer - seen[site] > 1) {
+        keys[site] = key;
+        t0[site] = g_Timer;
+    }
+    seen[site] = g_Timer;
+    return g_Timer - t0[site];
+}
 #define PAUSE_LEFT 32
 #define PAUSE_RIGHT 352
 // The cloak colour rows have their own window right of the settings list (the
@@ -866,20 +883,16 @@ static void RelicInfoBar(int wide) {
         wide ? RELIC_WIDTH : MENU_INIT[MENU_DG_INFO_BAR].cursorW;
 }
 // the item name of the Pocket: the field before the count, a marquee when long
-static s32 s_PocketT;
+// and the cursor is on the Pocket row
 static void PocketName(const char* name, MenuContext* ctx) {
-    static const char* last;
     s32 cnt = g_Status.equipHandCount[g_QuickItem] + 1;
     // the count is drawn for a consumable only (not for the empty hand)
     s32 digits = !g_EquipDefs[g_QuickItem].isConsumable
                      ? 0
                      : 1 + (cnt > 9) + (cnt > 99);
     s32 w = POCKET_COUNT_X + 8 - 8 * digits - POCKET_GAP - POCKET_X - 16;
-    if (name != last) {
-        last = name;
-        s_PocketT = 0;
-    }
-    Marquee_Str(name, POCKET_X + 16, EQ_TEXT_Y(1), w, ctx, s_PocketT++);
+    Marquee_Str(name, POCKET_X + 16, EQ_TEXT_Y(1), w, ctx,
+                CursorMarqueeT(MQ_POCKET, g_QuickItem, IS_QUICK_SLOT()));
 }
 // the Equip windows: 400 wide with the Pocket, the stock width otherwise
 static void EquipWide(int on) {
@@ -961,7 +974,8 @@ static void DrawCompactRelicName(MenuContext* ctx, s32 i, s32 x, s32 y) {
         tpage = 7;
     }
     if (over > 0) {
-        u += Wide_MarqueeOff(over, g_Timer - s_MenuOpenT);
+        u += Wide_MarqueeOff(
+            over, CursorMarqueeT(MQ_RELIC, i, i == RELIC_CUR));
     }
     MenuDrawSprite(ctx, x, y, field, 0x10, u, v, 0x1A1, tpage, 1, 0, 0);
 }
@@ -2957,8 +2971,10 @@ void func_800F8990(MenuContext* ctx, s32 x, s32 y) {
         func_800F892C(i, myX - 16, myY - 4, ctx);
 #ifdef PLATFORM_PSYZ
         if (s_CompactPause) {
-            Marquee_Str(
-                equipName, myX, myY, 96, ctx, g_Timer - s_MenuOpenT);
+            Marquee_Str(equipName, myX, myY, 96, ctx,
+                        CursorMarqueeT(MQ_EQUIP_LIST, itemIndex,
+                                       g_IsSelectingEquipment &&
+                                           itemIndex == g_EquipmentCursor));
         } else
 #endif
             MenuDrawStr(equipName, myX, myY, ctx);
@@ -3076,7 +3092,9 @@ static void DrawEquippedName(
                     count     ? 64
                     : row < 2 ? 88
                               : 80,
-                    ctx, g_Timer - s_MenuOpenT);
+                    ctx,
+                    CursorMarqueeT(MQ_EQUIP_ROW, row,
+                                   row == g_MenuNavigation.cursorEquip));
     } else {
         MenuDrawStr(name, 112, EQ_TEXT_Y(row), ctx);
     }
@@ -5048,7 +5066,6 @@ block_4:
             g_IsSelectingEquipment = 0;
 #ifdef PLATFORM_PSYZ
             s_MenuOpenT = g_Timer; // the marquees start again (C92)
-            s_PocketT = 0;
 #endif
             g_MenuStep = MENU_STEP_OPENED;
         }
