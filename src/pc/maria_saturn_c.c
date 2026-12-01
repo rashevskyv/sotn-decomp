@@ -946,6 +946,9 @@ void SatMariaMain(u16 grabState) {
     func_060A5AD4(statusArg);
 
     g_Player.status = newStatus;
+#ifdef USE_SATURN_MARIA_PC
+    SatMariaSetPcDeathStatus(newStatus);
+#endif
     if (newStatus & PLAYER_STATUS_UNK20000000) {
         g_Status.D_80097BF8 |= 1;
     } else {

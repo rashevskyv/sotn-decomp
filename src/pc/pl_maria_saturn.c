@@ -4403,6 +4403,13 @@ u32* SatMariaSimulatedPad(void) { return &g_Player.padSim; }
 /* Host 0x32C is Saturn unk32C[0], which maria_saturn_c.c never uses. */
 s32* SatMariaPcDemoTimer(void) { return &g_Player.demo_timer; }
 
+void SatMariaSetPcDeathStatus(u32 status) {
+    // Saturn PlayerState stores status at a different offset. The stage
+    // reads DEAD and the game engine reads the death animation end bit.
+    const u32 deathFlags = PLAYER_STATUS_DEAD | PLAYER_STATUS_UNK80000;
+    g_Player.status = (g_Player.status & ~deathFlags) | (status & deathFlags);
+}
+
 void SatMariaHitTest(int damage, int deadly) {
     SatMariaEntity* s = SatMariaPlayer();
     SatMariaPcToEntity();
