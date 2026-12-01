@@ -44,10 +44,14 @@ static void SwitchNx_OnHome(AppletHookType type, void* param) {
     }
 }
 
+// sotn.ini album_ring_home = 0 keeps the libnx default mode and no hook.
 void SwitchNx_InitHomeSave(void) {
-    // The default mode (SuspendHomeSleep) does not send the focus change
-    // before the suspend; the Notify mode does. Applications only (title
-    // takeover); an applet launch keeps its mode.
+    if (!g_AlbumRingHome) {
+        return;
+    }
+    // Unverified on a console: the libnx header says only the Notify mode
+    // still gets the focus hook while HOME suspends. Applications only
+    // (title takeover); an applet launch keeps its mode.
     if (appletGetAppletType() == AppletType_Application ||
         appletGetAppletType() == AppletType_SystemApplication) {
         Result rc =
