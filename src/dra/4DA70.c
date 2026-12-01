@@ -222,7 +222,7 @@ void Wide_MarkHeld(s32 primIndex) {
     }
 }
 
-// the rows a marked stage prim moves down (Wide_MarkHeld)
+// the rows a marked stage prim of any type moves down (Wide_MarkHeld)
 static s32 Wide_HeldShift(s32 i) {
     return g_WideHeldMark[i] ? Wide_HeldY() : 0;
 }
@@ -429,6 +429,7 @@ void RenderPrimitives(void) {
                     primbuf->tile.w = prim->u0;
                     primbuf->tile.h = prim->v0;
 #ifdef PLATFORM_PSYZ
+                    primbuf->tile.y0 += Wide_HeldShift(i);
                     Wide_Tile(&primbuf->tile);
 #endif
                     *r->tile = primbuf->tile;
@@ -479,6 +480,10 @@ void RenderPrimitives(void) {
                         primbuf->g2.x1 = prim->x1 + g_cameraOffsetX;
                         primbuf->g2.y1 = prim->y1 + g_cameraOffsetY;
                     }
+#ifdef PLATFORM_PSYZ
+                    primbuf->g2.y0 += Wide_HeldShift(i);
+                    primbuf->g2.y1 += Wide_HeldShift(i);
+#endif
                     *r->g2 = primbuf->g2;
 #if TARGET == TARGET_PSP
                     if (prim->priority < 0 || prim->priority >= 0x200) {
@@ -682,7 +687,11 @@ void RenderPrimitives(void) {
                         prim->tpage +
                         (prim->drawMode & (DRAW_UNK_40 | DRAW_TPAGE2));
                     primbuf->gt3.clut = g_ClutIds[prim->clut];
-
+#ifdef PLATFORM_PSYZ
+                    primbuf->gt3.y0 += Wide_HeldShift(i);
+                    primbuf->gt3.y1 += Wide_HeldShift(i);
+                    primbuf->gt3.y2 += Wide_HeldShift(i);
+#endif
                     *r->gt3 = primbuf->gt3;
 #if TARGET == TARGET_PSP
                     if (prim->priority < 0 || prim->priority >= 0x200) {
@@ -726,6 +735,9 @@ void RenderPrimitives(void) {
                     primbuf->sprt.w = prim->u1;
                     primbuf->sprt.h = prim->v1;
                     primbuf->sprt.clut = g_ClutIds[prim->clut];
+#ifdef PLATFORM_PSYZ
+                    primbuf->sprt.y0 += Wide_HeldShift(i);
+#endif
                     *r->sprt = primbuf->sprt;
 #if TARGET == TARGET_PSP
                     if (prim->priority < 0 || prim->priority >= 0x200) {

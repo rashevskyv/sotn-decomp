@@ -724,6 +724,7 @@ void Wide_MoveCornerText(s32 prims, s32 left) {
     if ((!g_WideX && !g_WideY) || prims < 0 || prims >= MAX_PRIM_COUNT) {
         return;
     }
+    Wide_MarkHeld(prims); // it does not move up with the 16:9 hold
     for (p = &g_PrimBuf[prims]; p; p = p->next) {
         p->x0 += dx;
         p->x1 += dx;
