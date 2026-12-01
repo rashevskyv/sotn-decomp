@@ -73,7 +73,7 @@ static Uint64 notice_until;
 
 static GLuint fbo, color, pack;
 static GLsync fence;
-static bool capture_failed;
+static bool capture_failed, gl_unavailable;
 static Uint64 next_sample, presents, shots, readback_ns;
 static PsyzOverlayFrameCB previous_present;
 
@@ -380,8 +380,12 @@ static void TakeFrame(Uint64 now) {
     glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &old_pack);
     bool scissor = glIsEnabled(GL_SCISSOR_TEST);
     glDisable(GL_SCISSOR_TEST);
+    // Drop errors the game renderer left, so only our own calls count.
+    while (glGetError() != GL_NO_ERROR) {
+    }
+    capture_failed = false;
     if (!fbo && !StartReadback()) {
-        capture_failed = true;
+        gl_unavailable = true;
     } else {
         glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo);
@@ -402,7 +406,7 @@ static void TakeFrame(Uint64 now) {
     if (scissor) {
         glEnable(GL_SCISSOR_TEST);
     }
-    if (capture_failed) {
+    if (gl_unavailable) {
         fprintf(stderr, "[glitch] GL readback unavailable\n");
     }
 }
@@ -414,7 +418,7 @@ static void CollectFrame(void) {
         glDeleteSync(fence);
         fence = NULL;
         if (ready == GL_WAIT_FAILED || capture_failed) {
-            capture_failed = true;
+            capture_failed = false; // drop only this sample
         } else {
             GLint old;
             GLsizeiptr bytes = (GLsizeiptr)sample.w * sample.h * 4;
@@ -430,7 +434,7 @@ static void CollectFrame(void) {
             if (mapped) {
                 Submit(ENCODE);
             } else {
-                capture_failed = true;
+                capture_failed = false; // drop only this sample
             }
         }
     }
@@ -505,7 +509,7 @@ static void OnPresent(void) {
         Submit(SAVE);
         return;
     }
-    if (!g_GlitchRing || PortMenu_IsOpen() || menu_visible || capture_failed) {
+    if (!g_GlitchRing || PortMenu_IsOpen() || menu_visible || gl_unavailable) {
         next_sample = 0;
         return;
     }
