@@ -1,0 +1,368 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Bug frame ring viewer (recordings/ring_*.bin, see ring_decode.py).
+
+usage: ringview.py [--port N] [--bugs DIR] [--local DIR] [--no-browser]
+A local web page: type the console IP (FTP, port 5000) or pick a local folder,
+open a ring file, scrub/play/step its frames, and save one frame as PNG + TXT
+into <bugs>/<ring name>/ for the hub. Python stdlib only.
+"""
+import argparse
+import ftplib
+import http.server
+import json
+import os
+import sys
+import threading
+import urllib.parse
+import webbrowser
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ring_decode  # noqa: E402
+
+FTP_PORT, FTP_DIR = 5000, "/switch/sotn-native/recordings"
+ARGS = None
+STATE = {"state": "idle", "done": 0, "total": 0, "error": "", "name": "", "path": "",
+         "source": "", "h": None, "frames": []}
+LOCK = threading.Lock()
+
+
+def ring_names(names):
+    names = {os.path.basename(n.replace("\\", "/")) for n in names}
+    return sorted((n for n in names if n.startswith("ring_") and n.endswith(".bin")), reverse=True)
+
+
+def ftp_connect(ip):
+    ftp = ftplib.FTP()
+    ftp.connect(ip, FTP_PORT, timeout=15)
+    ftp.login()
+    return ftp
+
+
+def ftp_list(ip):
+    ftp = ftp_connect(ip)
+    try:
+        return ring_names(ftp.nlst(FTP_DIR))  # sys-ftpd: NLST only, no LIST/MLSD
+    finally:
+        ftp.close()
+
+
+def ftp_fetch(ip, name, dest):
+    ftp = ftp_connect(ip)
+    try:
+        ftp.voidcmd("TYPE I")
+        try:
+            STATE["total"] = ftp.size(FTP_DIR + "/" + name) or 0
+        except ftplib.all_errors:
+            STATE["total"] = 0
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        with open(dest + ".part", "wb") as f:
+            def got(b):
+                f.write(b)
+                STATE["done"] += len(b)
+            ftp.retrbinary("RETR " + FTP_DIR + "/" + name, got, blocksize=1 << 16)
+        os.replace(dest + ".part", dest)
+    finally:
+        ftp.close()
+
+
+def open_ring(q):
+    """Runs in a thread: download (FTP) or take (local), then parse with ring_decode."""
+    name = os.path.basename(q.get("name", ""))
+    try:
+        if q.get("src") == "ftp":
+            ip = q.get("ip", "").strip()
+            path = os.path.join(ARGS.bugs, "_cache", ip.replace(":", "_") + "_" + name)
+            STATE.update(state="download")
+            ftp_fetch(ip, name, path)
+            source = "ftp://%s:%d%s/%s" % (ip, FTP_PORT, FTP_DIR, name)
+        else:
+            path = source = os.path.join(q.get("dir") or ARGS.local, name)
+        STATE.update(state="parse")
+        h, frames = ring_decode.read(path)
+        STATE.update(state="ready", h=h, frames=frames, path=path, source=source)
+    except Exception as e:  # noqa: BLE001 - shown to the user as is
+        msg = str(e) or type(e).__name__
+        if isinstance(e, ftplib.error_perm):
+            msg += " (файл може ще записуватися - спробуйте пізніше)"
+        STATE.update(state="error", error=msg)
+
+
+def info_text(i):
+    r = STATE["frames"][i][0]
+    h = STATE["h"]
+    lines = ["source: " + STATE["source"], "ring: " + STATE["name"],
+             "index: %d / %d" % (i + 1, len(STATE["frames"])),
+             "game: %s %s, %d fps" % (h["game_version"], h["platform"], h["fps"])]
+    lines += ["%s: %s" % (k, r[k]) for k in ring_decode.FIELDS]
+    return "\n".join(lines) + "\n"
+
+
+def export(i):
+    r, px = STATE["frames"][i]
+    out = os.path.join(ARGS.bugs, os.path.splitext(STATE["name"])[0])
+    os.makedirs(out, exist_ok=True)
+    base = os.path.join(out, "%04d_%s_r%d_f%d" % (i + 1, r["stage_name"], r["room"], r["frame"]))
+    ring_decode.write_png(base + ".png", r["w"], r["h"], ring_decode.rgb565_to_rgb(px))
+    with open(base + ".txt", "w", encoding="utf-8") as f:
+        f.write(info_text(i))
+    return {"png": base + ".png", "txt": base + ".txt", "dir": out}
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def send(self, body, ctype="application/json", code=200):
+        if not isinstance(body, bytes):
+            body = json.dumps(body, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        u = urllib.parse.urlparse(self.path)
+        q = {k: v[-1] for k, v in urllib.parse.parse_qs(u.query).items()}
+        try:
+            if u.path == "/":
+                page = PAGE.replace("__LOCAL__", json.dumps(ARGS.local))
+                return self.send(page.encode(), "text/html; charset=utf-8")
+            if u.path == "/api/list":
+                if q.get("src") == "ftp":
+                    names = ftp_list(q.get("ip", "").strip())
+                else:
+                    names = ring_names(os.listdir(q.get("dir") or ARGS.local))
+                return self.send({"files": names})
+            if u.path == "/api/open":
+                with LOCK:
+                    if STATE["state"] in ("download", "parse"):
+                        return self.send({"error": "зачекайте: файл ще відкривається"}, code=409)
+                    STATE.update(state="start", done=0, total=0, error="", h=None, frames=[],
+                                 name=os.path.basename(q.get("name", "")))
+                threading.Thread(target=open_ring, args=(q,), daemon=True).start()
+                return self.send({"ok": True})
+            if u.path == "/api/status":
+                return self.send({k: STATE[k] for k in ("state", "done", "total", "error", "name")})
+            if u.path == "/api/info":
+                return self.send({"header": STATE["h"], "name": STATE["name"], "source": STATE["source"],
+                                  "frames": [r for r, _ in STATE["frames"]]})
+            if u.path == "/api/frame":
+                return self.send(STATE["frames"][int(q["i"])][1], "application/octet-stream")
+            if u.path == "/api/export":
+                return self.send(export(int(q["i"])))
+            return self.send({"error": "not found"}, code=404)
+        except Exception as e:  # noqa: BLE001
+            return self.send({"error": str(e) or type(e).__name__}, code=500)
+
+
+def serve(port):
+    try:
+        return http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    except OSError:
+        return http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+
+
+def main(argv=None):
+    global ARGS
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--bugs", default=r"D:\git\dev\sotn-native\bugs")
+    p.add_argument("--local", default=r"D:\git\dev\sotn-native\play\win\recordings")
+    p.add_argument("--no-browser", action="store_true")
+    ARGS = p.parse_args(argv)
+    srv = serve(ARGS.port)
+    url = "http://127.0.0.1:%d/" % srv.server_address[1]
+    print("ringview:", url, "(Ctrl+C - вихід)", flush=True)
+    if not ARGS.no_browser:
+        webbrowser.open(url)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+PAGE = r"""<!doctype html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Кільце кадрів</title>
+<style>
+:root { color-scheme: light dark; --bg:#fafafa; --fg:#111; --mut:#666; --bd:#ccc; --acc:#2563eb; --pan:#fff; }
+@media (prefers-color-scheme: dark) { :root { --bg:#16181c; --fg:#e8e8e8; --mut:#999; --bd:#3a3d44; --acc:#60a5fa; --pan:#1f2228; } }
+body { margin:0; padding:12px 16px; background:var(--bg); color:var(--fg); font:14px system-ui, sans-serif; }
+fieldset { border:1px solid var(--bd); border-radius:6px; margin:0 0 10px; }
+input[type=text] { width:22em; } button { cursor:pointer; }
+#files button { display:block; margin:2px 0; font-family:monospace; }
+#files button.cur { outline:2px solid var(--acc); }
+#main { display:flex; gap:16px; flex-wrap:wrap; align-items:flex-start; }
+#view { overflow:auto; max-width:100%; background:#000; }
+canvas { display:block; image-rendering:pixelated; image-rendering:crisp-edges; }
+#info { background:var(--pan); border:1px solid var(--bd); border-radius:6px; padding:8px; font-family:monospace; white-space:pre; min-width:18em; }
+#bar { display:flex; gap:8px; align-items:center; margin:8px 0; flex-wrap:wrap; }
+#seek { flex:1; min-width:200px; }
+.mut { color:var(--mut); } .err { color:#e11d48; }
+#out code { user-select:all; }
+</style></head><body>
+<fieldset><legend>Джерело</legend>
+<label><input type="radio" name="src" value="ftp" checked> Консоль (FTP), IP:</label>
+<input type="text" id="ip" placeholder="192.168.0.97" style="width:10em">
+<label style="margin-left:1em"><input type="radio" name="src" value="local"> Локальна тека:</label>
+<input type="text" id="dir">
+<button id="find">Знайти файли</button> <span id="msg" class="mut"></span>
+<div id="files"></div>
+</fieldset>
+<div id="player" hidden>
+<div id="bar">
+<button id="play" title="Пробіл">▶</button>
+<button id="prev" title="←">◀ 1</button><button id="next" title="→">1 ▶</button>
+<input type="range" id="seek" min="0" value="0">
+<span id="pos" class="mut"></span>
+<label>Масштаб <select id="zoom"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select>×</label>
+<button id="send">Передати хабу</button>
+</div>
+<div id="out"></div>
+<div id="main"><div id="view"><canvas id="cv"></canvas></div><div id="info"></div></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const LS = { get(k) { try { return localStorage.getItem(k) } catch (e) { return null } },
+             set(k, v) { try { localStorage.setItem(k, v) } catch (e) {} } };
+$("ip").value = LS.get("ip") || "";
+$("dir").value = LS.get("dir") || __LOCAL__;
+if (LS.get("src") === "local") document.querySelector("input[value=local]").checked = true;
+const src = () => document.querySelector("input[name=src]:checked").value;
+const qs = o => new URLSearchParams(o).toString();
+async function api(path, o) {
+  const r = await fetch(path + "?" + qs(o || {}));
+  const j = await r.json();
+  if (j.error) throw new Error(j.error);
+  return j;
+}
+function where() { return { src: src(), ip: $("ip").value.trim(), dir: $("dir").value.trim() }; }
+
+$("find").onclick = async () => {
+  LS.set("ip", $("ip").value.trim()); LS.set("dir", $("dir").value.trim()); LS.set("src", src());
+  $("msg").className = "mut"; $("msg").textContent = "шукаю…"; $("files").innerHTML = "";
+  try {
+    const j = await api("/api/list", where());
+    $("msg").textContent = j.files.length ? "файлів: " + j.files.length : "файлів ring_*.bin немає";
+    for (const n of j.files) {
+      const b = document.createElement("button"); b.textContent = n;
+      b.onclick = () => openRing(n, b); $("files").append(b);
+    }
+  } catch (e) { $("msg").className = "err"; $("msg").textContent = "помилка: " + e.message; }
+};
+
+let H = null, F = [], cache = new Map(), cur = 0, playing = false, opening = false;
+async function openRing(name, btn) {
+  if (opening) return; opening = true; stop();
+  document.querySelectorAll("#files button").forEach(b => b.classList.toggle("cur", b === btn));
+  $("msg").className = "mut"; $("msg").textContent = "відкриваю " + name + "…";
+  try {
+    await api("/api/open", Object.assign(where(), { name }));
+    for (;;) {
+      const s = await api("/api/status");
+      if (s.state === "error") throw new Error(s.error);
+      if (s.state === "ready") break;
+      $("msg").textContent = s.state === "download"
+        ? "завантажую " + name + ": " + (s.done / 1048576).toFixed(1) + (s.total ? " / " + (s.total / 1048576).toFixed(1) : "") + " МБ"
+          + (s.total ? " (" + Math.floor(100 * s.done / s.total) + "%)" : "")
+        : "читаю " + name + "…";
+      await new Promise(r => setTimeout(r, 200));
+    }
+    const j = await api("/api/info");
+    H = j.header; F = j.frames; cache = new Map();
+    $("msg").textContent = name + ": " + F.length + " кадрів, " + H.fps + " fps, " + H.game_version + " " + H.platform;
+    $("seek").max = Math.max(0, F.length - 1); $("out").innerHTML = "";
+    $("player").hidden = F.length === 0;
+    if (F.length) await show(0);
+  } catch (e) { $("msg").className = "err"; $("msg").textContent = "помилка: " + e.message; }
+  opening = false;
+}
+
+async function frameBytes(i) {
+  if (!cache.has(i)) cache.set(i, fetch("/api/frame?i=" + i).then(r => r.arrayBuffer()));
+  return cache.get(i);
+}
+const hex = v => "0x" + v.toString(16).toUpperCase().padStart(2, "0");
+// include/game.h GameState and GameEngineStep; version 1 files have none ("")
+const GAME_STATES = {0: "Init", 1: "Title", 2: "Play", 3: "GameOver", 4: "NowLoading",
+  5: "VideoPlayback", 6: "Unk6", 7: "PrologueEnd", 8: "MainMenu", 9: "Ending", 10: "Boot", 99: "99"};
+const ENGINE_STEPS = {0: "Init", 1: "Normal", 2: "Menu", 3: "3", 5: "5", 10: "10", 20: "Map", 0x70: "0x70"};
+const named = (v, names) => v === "" || v === undefined ? "—" : v + (v in names ? " (" + names[v] + ")" : "");
+async function show(i) {
+  i = Math.max(0, Math.min(F.length - 1, i)); cur = i;
+  const r = F[i], buf = await frameBytes(i);
+  if (cur !== i) return;
+  const cv = $("cv"), z = +$("zoom").value;
+  cv.width = r.w; cv.height = r.h; cv.style.width = r.w * z + "px"; cv.style.height = r.h * z + "px";
+  const ctx = cv.getContext("2d"), img = ctx.createImageData(r.w, r.h), px = new Uint16Array(buf), d = img.data;
+  for (let k = 0, o = 0; k < px.length; k++, o += 4) {
+    const v = px[k], R = v >> 11, G = (v >> 5) & 63, B = v & 31;
+    d[o] = (R << 3) | (R >> 2); d[o + 1] = (G << 2) | (G >> 4); d[o + 2] = (B << 3) | (B >> 2); d[o + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  $("seek").value = i;
+  $("pos").textContent = (i + 1) + " / " + F.length;
+  $("info").textContent = [
+    "кадр №      " + (i + 1) + " / " + F.length,
+    "frame       " + r.frame,
+    "ms          " + r.ms + "  (" + ((r.ms - F[0].ms) / 1000).toFixed(2) + " с від початку)",
+    "стадія      " + r.stage_name + " (" + hex(r.stage) + ")",
+    "кімната     " + r.room,
+    "клітинка    " + r.cell_x + ", " + r.cell_y,
+    "гравець x,y " + r.player_x + ", " + r.player_y,
+    "камера x,y  " + r.camera_x + ", " + r.camera_y,
+    "режим       " + r.aspect + (r.inverted ? ", перевернутий замок" : ""),
+    "стан гри    " + named(r.game_state, GAME_STATES),
+    "крок рушія  " + named(r.engine_step, ENGINE_STEPS),
+    "персонаж    " + r.character,
+    "мова        " + r.lang,
+    "розмір      " + r.w + "×" + r.h,
+  ].join("\n");
+}
+function stop() { playing = false; $("play").textContent = "▶"; }
+async function play() {
+  if (playing) return stop();
+  if (cur >= F.length - 1) await show(0);
+  playing = true; $("play").textContent = "❚❚";
+  const dt = 1000 / (H.fps || 30);
+  while (playing && cur < F.length - 1) {
+    const t = performance.now();
+    await show(cur + 1);
+    await new Promise(r => setTimeout(r, Math.max(0, dt - (performance.now() - t))));
+  }
+  stop();
+}
+$("play").onclick = play;
+$("prev").onclick = () => { stop(); show(cur - 1); };
+$("next").onclick = () => { stop(); show(cur + 1); };
+$("seek").oninput = () => { stop(); show(+$("seek").value); };
+$("zoom").onchange = () => { LS.set("zoom", $("zoom").value); show(cur); };
+if (LS.get("zoom")) $("zoom").value = LS.get("zoom");
+document.addEventListener("keydown", e => {
+  if (!F.length || e.target.tagName === "INPUT" && e.target.type === "text") return;
+  if (e.key === "ArrowLeft") { stop(); show(cur - 1); e.preventDefault(); }
+  else if (e.key === "ArrowRight") { stop(); show(cur + 1); e.preventDefault(); }
+  else if (e.key === " ") { play(); e.preventDefault(); }
+});
+$("send").onclick = async () => {
+  stop();
+  try {
+    const j = await api("/api/export", { i: cur });
+    $("out").innerHTML = "";
+    const line = (label, path) => {
+      const p = document.createElement("div"), c = document.createElement("code"), b = document.createElement("button");
+      c.textContent = path; b.textContent = "Копіювати";
+      b.onclick = () => navigator.clipboard.writeText(path).then(() => b.textContent = "Скопійовано");
+      p.append(label + " ", c, " ", b); $("out").append(p);
+    };
+    line("Збережено PNG:", j.png); line("Інфо TXT:", j.txt);
+  } catch (e) { $("out").innerHTML = ""; $("out").append("помилка: " + e.message); }
+};
+</script></body></html>
+"""
+
+if __name__ == "__main__":
+    main()

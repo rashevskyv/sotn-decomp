@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include "glitch_ring.h"
 
 static AppletHookCookie audioResumeHook;
 static bool audioResumePending;
@@ -27,6 +28,37 @@ void SwitchNx_InitAudioResume(void) {
         return;
     }
     appletHook(&audioResumeHook, SwitchNx_OnAppletEvent, NULL);
+}
+
+// The HOME menu (or sleep) puts the game in the background: save the bug
+// frame ring. The hook runs on the main thread in the SDL event pump; the
+// worker thread writes until the system suspends the game, then on resume.
+static AppletHookCookie homeHook;
+
+static void SwitchNx_OnHome(AppletHookType type, void* param) {
+    (void)param;
+    if (type == AppletHookType_OnFocusState &&
+        appletGetFocusState() == AppletFocusState_Background) {
+        fprintf(stderr, "[glitch] HOME: save the ring\n");
+        GlitchRing_SaveHome();
+    }
+}
+
+// sotn.ini album_ring_home = 0 keeps the libnx default mode and no hook.
+void SwitchNx_InitHomeSave(void) {
+    if (!g_AlbumRingHome) {
+        return;
+    }
+    // Unverified on a console: the libnx header says only the Notify mode
+    // still gets the focus hook while HOME suspends. Applications only
+    // (title takeover); an applet launch keeps its mode.
+    if (appletGetAppletType() == AppletType_Application ||
+        appletGetAppletType() == AppletType_SystemApplication) {
+        Result rc =
+            appletSetFocusHandlingMode(AppletFocusHandlingMode_SuspendHomeSleepNotify);
+        fprintf(stderr, "[glitch] HOME notify mode: 0x%x\n", rc);
+    }
+    appletHook(&homeHook, SwitchNx_OnHome, NULL);
 }
 
 bool SwitchNx_TakeAudioResume(void) {

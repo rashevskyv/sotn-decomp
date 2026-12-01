@@ -300,8 +300,13 @@ def t_pcdata_runs(_o):
     return r.stdout.strip().splitlines()[-1]
 
 
+def t_ring_decode(_o):
+    r = sh([sys.executable, os.path.join(REPO, "tools", "pc", "ring_decode.py"), "selftest"])
+    assert r.returncode == 0 and "selftest ok" in r.stdout, (r.stdout + r.stderr)[-800:]
+
+
 OFFLINE = [t_lang_selftest, t_wide_maths, t_prim_alloc, t_script_tables, t_hd_names, t_hd_parity,
-           t_stock_guard_selftest, t_no_stock_in_git, t_pcdata_runs]
+           t_stock_guard_selftest, t_no_stock_in_git, t_pcdata_runs, t_ring_decode]
 
 
 def main(argv):

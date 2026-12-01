@@ -13,6 +13,7 @@
 
 
 void SwitchNx_InitAudioResume(void);
+void SwitchNx_InitHomeSave(void);
 bool SwitchNx_TakeAudioResume(void);
 bool CdSoundCommandQueueEmpty(void);
 int Psyz_AudioIsPaused(void);
@@ -37,6 +38,7 @@ const char* Switch_Init(void) {
     setvbuf(stderr, NULL, _IONBF, 0);
     PortIni_Load(SWITCH_DIR "/sotn.ini");
     SwitchNx_InitAudioResume();
+    SwitchNx_InitHomeSave();
     {
         int SwitchNx_RomfsInit(void);
         int rc = SwitchNx_RomfsInit();
