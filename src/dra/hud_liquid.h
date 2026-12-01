@@ -1,7 +1,7 @@
 // The hearts liquid of the Switch HUD (owner, 2026-11-28/29): its colours,
 // its disc and the picture of each frame. Plain C on 26x23 pixels: 5F60C.c
 // (Hud_Arc) puts it on the screen, tools/hud_liquid_sim shows it in a window
-// on the PC. The includer gives s32/u16/u8/u32, MIN, CLAMP, rsin and
+// on the PC. The includer gives s32/u16/u8/u32, MIN, MAX, CLAMP, rsin and
 // HUD_FLASK_W/H.
 #ifndef HUD_LIQUID_H
 #define HUD_LIQUID_H
@@ -41,7 +41,8 @@ static const u32 g_HudGleam[HUD_FLASK_H] = {
 // on the rim that drains and drips, and throws drops from the high side.
 // Bubbles rise from the bottom and pop into drops at the surface; a fast
 // drop that falls back may bounce once. A shaken console (Port_PadShake)
-// whips the liquid: foam on top, more bubbles and drops, swirls inside. The
+// whips the liquid: a foam layer in the air over it (owner, 2026-11-30: not
+// more liquid, thicker in an emptier disc), more bubbles and drops. The
 // colour flows to a new one with swirls, a thin layer lets more light through
 // (paler), new hearts make it glow. sotn.ini hud_liquid_motion = 0 stops it.
 // The liquid is thick, oily (owner, 2026-11-29): it follows the tilt slowly,
@@ -59,13 +60,21 @@ static const u32 g_HudGleam[HUD_FLASK_H] = {
 #define HUD_SLOSH 300 // the waves grow by |tilt speed| x this / 4096, to 2x
 #define HUD_BUBBLES 3      // bubbles of calm liquid
 #define HUD_BUBBLES_MAX 12 // bubbles of shaken liquid
-#define HUD_FOAM_PX 36     // the foam of full shaking: pixels over the liquid
 #define HUD_BUBBLE_SPEED 4 // the slowest rise in 1/16 px a frame (to +5)
 #define HUD_DROPS 8
 #define HUD_CLIMB 11 // the run up the wall: |tilt speed| x this ~ depth at the rim
 #define HUD_WET 80 // frames the film on the rim stays after the liquid
 #define HUD_DRAIN 4 // and this more a pixel lower: it drains top first
 #define HUD_DROP_G 3 // drop gravity: 1/16 px a frame, each frame
+// the foam layer (owner-approved sim/flask_foam.html, 2026-11-30)
+#define HUD_FOAM_RATE 30 // the foam grows by this /256 of the gap a frame
+#define HUD_FOAM_MAX 2304 // foam of full shaking in an empty disc, 1/256 px (9)
+#define HUD_FOAM_DECAY 12 // it settles by this /256 px a frame
+#define HUD_FOAM_BUBBLES 7 // of 16 foam pixels are bubbles (colour 7)
+#define HUD_FOAM_POP 9     // of 16 pixels of the top foam row are popped
+// the foam noise: 0..15 for a pixel, a time step and a salt
+#define HUD_HASH(x, y, t, s)                                                   \
+    ((u32)((x) * 73 + (y) * 151 + (t) * 37 + (s)) * 0x9E3779B1u >> 28)
 #define HUD_IN_DISC(x, y)                                                      \
     ((x) >= 0 && (x) < HUD_FLASK_W && (y) >= 0 && (y) < HUD_FLASK_H &&         \
      g_HudDisc[y] >> (x) & 1)
@@ -78,9 +87,9 @@ static const u32 g_HudGleam[HUD_FLASK_H] = {
 // its speed, t = the frame, sweep = the stock sub-weapon sparkle phase (1..14,
 // 0 = none). Colours: 1 empty glass, 2 gleam on glass, 3 gleam on liquid, 4
 // and 12 the sweep on glass, 5..11 the liquid shades of Hud_Liquid, 13 foam,
-// 14 the deep liquid.
+// 14 the deep liquid. foamH = the foam layer over the liquid, 1/256 px.
 static void Hud_Paint(u16* img, s32 n, s32 tilt, s32 vel, s32 t, s32 sweep,
-                      s32 foam, s32 mix, s32 motion) {
+                      s32 foam, s32 mix, s32 motion, s32 foamH) {
     static u8 edge[HUD_FLASK_H][HUD_FLASK_W]; // 1..3 px from the rim, 0 deeper
     static s16 bub[HUD_BUBBLES_MAX][3];       // x, y in 1/16 px, speed
     static s16 drop[HUD_DROPS][4]; // x, y in 1/16 px, their speeds; x < 0 none
@@ -89,7 +98,7 @@ static void Hud_Paint(u16* img, s32 n, s32 tilt, s32 vel, s32 t, s32 sweep,
     u8 c[HUD_FLASK_H][HUD_FLASK_W];
     u32 fill[HUD_FLASK_H];
     s32 w[HUD_FLASK_W], top[HUD_FLASK_W];
-    s32 x, y, k, s, r, lo, hi, mid, thr, ox, oy, d, nf;
+    s32 x, y, k, s, r, lo, hi, mid, thr, ox, oy, d;
 #define HUD_RAND() (seed = seed * 1103515245 + 12345, (s32)(seed >> 16 & 0x7FFF))
 
     if (!edge[13][12]) {
@@ -126,8 +135,6 @@ static void Hud_Paint(u16* img, s32 n, s32 tilt, s32 vel, s32 t, s32 sweep,
         }
     }
     // the cut: the deepest n pixels are liquid (all pixels tied at the cut)
-    // the foam stands on top of the liquid
-    nf = n && n < 280 ? MIN(280, n + foam * HUD_FOAM_PX / 4096) : n;
     // the depth reaches +-113898 (the climb at |k| 26, T194): no clipping
     lo = -131072;
     hi = 131072;
@@ -138,7 +145,7 @@ static void Hud_Paint(u16* img, s32 n, s32 tilt, s32 vel, s32 t, s32 sweep,
                 k += HUD_IN_DISC(x, y) && HUD_DEPTH(x, y) >= mid;
             }
         }
-        if (k >= nf) {
+        if (k >= n) {
             lo = mid;
         } else {
             hi = mid - 1;
@@ -196,11 +203,7 @@ static void Hud_Paint(u16* img, s32 n, s32 tilt, s32 vel, s32 t, s32 sweep,
             r = HUD_IN_DISC(x, top[x] - 1) ? y - top[x] : -1;
             if (HUD_FULL(x, y)) {
                 k = 5; // the main colour
-                if (foam > 256 && r >= 0 && r <= foam / 1024) {
-                    d = (u32)((x * 73 + y * 151 + (t >> 1) * 37) *
-                              2654435761u) >> 29;
-                    k = d < 3 ? 13 : d < 6 ? 8 : 7; // foam
-                } else if (r == 0) {
+                if (r == 0) {
                     k = (x > 0 && top[x] < top[x - 1]) ||
                                 (x + 1 < HUD_FLASK_W && top[x] < top[x + 1])
                             ? 13 // foam on a crest
@@ -237,6 +240,18 @@ static void Hud_Paint(u16* img, s32 n, s32 tilt, s32 vel, s32 t, s32 sweep,
                     : wet[y][x] > 25         ? 6
                     : wet[y][x]              ? 11
                                              : 1;
+                // the foam layer over the surface, foamH thick (512 = 1 px);
+                // some pixels of its top row are popped
+                d = thr - HUD_DEPTH(x, y);
+                if (n && foamH > 0 && d <= foamH * 2 &&
+                    !(d > foamH * 2 - 512 &&
+                      HUD_HASH(x, y, t >> 2, 7) < HUD_FOAM_POP)) {
+                    k = g_HudGleam[y] >> x & 1 ? 3
+                        : s                    ? 9 - s
+                        : HUD_HASH(x, y, t >> 3, 0) < HUD_FOAM_BUBBLES
+                            ? 7
+                            : 13;
+                }
             }
             c[y][x] = k;
         }
@@ -364,6 +379,7 @@ static u32 Hud_LiquidFrame(u16* img, u16* pal, s32 h, s32 n, s32 c, s32 pad,
     static s32 tilt, vel; // slope x 256 x 16 and its speed: a damped spring
     static s32 cur[3];    // the shown colour x 16: it flows to the new one
     static s32 glow, last = -1; // the glow of new hearts; the last hearts
+    static s32 foamH;           // the foam layer, 1/256 px
     s32 x, y, d, v, col[3];
 
     if (on) {
@@ -372,10 +388,18 @@ static u32 Hud_LiquidFrame(u16* img, u16* pal, s32 h, s32 n, s32 c, s32 pad,
         v = vel < 0 ? -vel : vel;
         g_HudFoam += shake * HUD_SHAKE +
                      (v > HUD_SHAKE_VEL * 16 ? v - HUD_SHAKE_VEL * 16 : 0);
-        g_HudFoam = CLAMP(g_HudFoam - g_HudFoam / 48, 0, 4096);
+        g_HudFoam = CLAMP(g_HudFoam - (g_HudFoam + 47) / 48, 0, 4096);
         glow = h > last && last >= 0 ? HUD_GLOW : glow * 9 / 10;
+        // the foam: max x energy x air; it grows to that, then settles
+        y = n && n < 280 ? (HUD_FOAM_MAX * g_HudFoam >> 12) * (280 - n) / 280
+                         : 0;
+        if (foamH < y) {
+            foamH += MAX(1, (y - foamH) * HUD_FOAM_RATE >> 8);
+        } else {
+            foamH = MAX(y, foamH - HUD_FOAM_DECAY);
+        }
     } else {
-        tilt = vel = g_HudFoam = glow = 0;
+        tilt = vel = g_HudFoam = glow = foamH = 0;
     }
     // the colour: paler in a thin layer; it flows there, not jumps
     for (d = x = 0; x < 3; x++) {
@@ -390,7 +414,7 @@ static u32 Hud_LiquidFrame(u16* img, u16* pal, s32 h, s32 n, s32 c, s32 pad,
     }
     last = h;
     Hud_Paint(img, n, tilt / 16, vel / 16, on ? t : 0, sweep, g_HudFoam,
-              MIN(4096, g_HudFoam + d * 2), on);
+              MIN(4096, d * 2), on, foamH);
     for (x = 0; x < 16; x++) {
         pal[x] = 0;
     }
