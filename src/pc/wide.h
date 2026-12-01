@@ -47,8 +47,8 @@ static inline void Wide_BandRange(int start, int end, int fb, int m, int pad0,
 // rows c0..c1, at a scroll in [lo, hi]: no room row above lo + c0 or below
 // hi + c1 was ever shown. Narrow the clip rows *y0..*y1 (frame rows at this
 // scroll) to the rows the PS1 shows. A one-screen room (lo == hi) keeps the
-// bars c0..c1; a tall room shows them only at its top and bottom, and they
-// scroll away with the room.
+// bars c0..c1. Wide_ViewRule calls it only for one-screen rooms and for ST0
+// in 16:9; other tall rooms show the real rows (C91).
 static inline void Wide_PsxRows(
     int lo, int hi, int scroll, int c0, int c1, int* y0, int* y1) {
     if (*y0 < lo + c0 - scroll) {
@@ -120,7 +120,7 @@ static inline WideView Wide_ViewRule(const WideViewIn* in) {
 }
 
 // Trim the scroll range on each side. Keep the trims in proportion if the
-// room is too short to hide both bars.
+// room is too short for both trims.
 static inline int Wide_ClampTallY(
     int scroll, int lo, int hi, int top_trim, int bottom_trim) {
     if (hi <= lo || scroll < lo || scroll > hi) {
@@ -138,9 +138,9 @@ static inline int Wide_ClampTallY(
 // The top trim must not leave the player py above the view. On the PS1 the
 // player is above the screen top (posY < 0) only in the room exit rows
 // (scroll lo), and the PS1/Saturn movement code stops a fast player there
-// (src/ric/pl_main.c, MARIA.PRG 0x060A6436). The trim made 20 more such
-// rows: Maria hung in them after a fall from the room above (owner,
-// 2026-11-29, C66). Those rows show the bar while the player is in them.
+// (src/ric/pl_main.c, MARIA.PRG 0x060A6436). A trim makes more such rows
+// (ST0 16:9: 20, other tall rooms: 12, C95): Maria hung in them after a
+// fall from the room above (C66). They show while the player is in them.
 static inline int Wide_TrimKeepsPlayer(int scroll, int lo, int py) {
     if (py >= scroll) {
         return scroll;
