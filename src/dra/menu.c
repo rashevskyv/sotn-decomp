@@ -4047,8 +4047,11 @@ void func_800FA3C4(s32 cursorIndex, s32 arg1, s32 arg2) {
 #ifdef PLATFORM_PSYZ
         // port: a red bar under the name, as the red bars of the other lists,
         // not a white frame over the cells. It ends 2 px before the count.
+        // the columns of func_800F8990: the 4:3 window starts at x 36
+        // and its columns are 148 apart; the count tens start 104 past x0
+        x0 = menu->cursorX + MENU_X(0x28, 39) + a * MENU_X(0xA8, 148);
         if (!arg1) {
-            func_800F5E68(menu, 0, x0, y0, 0x76, 0xB, 0, 1);
+            func_800F5E68(menu, 0, x0, y0, MENU_X(0x76, 102), 0xB, 0, 1);
             return;
         }
 #endif
