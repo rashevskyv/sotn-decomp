@@ -3945,7 +3945,13 @@ void MenuHandleCursorInput(s32* nav, u8 nOptions, u32 type) {
         if (g_pads[0].repeat & (PAD_LEFT | PAD_RIGHT)) {
             *nav ^= 1;
             if (*nav == nOptions) {
+#ifdef PLATFORM_PSYZ
+                // port: the lone last item of the left column moves to the
+                // last item of the right column, one row up.
+                *nav = nOptions >= 3 ? nOptions - 2 : nOptions - 1;
+#else
                 *nav ^= 1;
+#endif
             }
         }
         if (type == 2) {
