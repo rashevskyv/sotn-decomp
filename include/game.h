@@ -2404,7 +2404,11 @@ typedef struct {
     /* 800730DC 0x04 */ TileDefinition* tileDef;
     /* 800730E0 0x08 */ f32 scrollX;
     /* 800730E4 0x0C */ f32 scrollY;
+#ifdef PLATFORM_PSYZ
+    /* 800730E8 0x10 */ u32 backdropShiftY;
+#else
     /* 800730E8 0x10 */ u32 unused10;
+#endif
     /* 800730EC 0x14 */ u32 unused14;
     /* 800730F0 0x18 */ u32 order;
     /* 800730F4 0x1C */ u32 flags;
