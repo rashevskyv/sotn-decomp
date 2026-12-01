@@ -3,6 +3,7 @@
 #include "pc.h"
 #include "glitch_ring.h"
 #include "spawn_point.h"
+#include "rewind.h"
 #include <assert.h>
 #include <ctype.h>
 #include <limits.h>
@@ -105,6 +106,7 @@ static bool parseArgs(
     outParams->exitAfterReplay = false;
     outParams->replayBoundlessFramerate = false;
     outParams->checkReplay = false;
+    outParams->rewindTest = 0;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--help") == 0) {
@@ -173,6 +175,8 @@ static bool parseArgs(
             outParams->exitAfterReplay = true;
         } else if (strcmp(argv[i], "--replay-check") == 0) {
             outParams->checkReplay = true;
+        } else if (strcmp(argv[i], "--rewind-test") == 0 && i + 1 < argc) {
+            outParams->rewindTest = atoi(argv[++i]);
         } else if (strcmp(argv[i], "--replay-fast") == 0) {
             outParams->replayBoundlessFramerate = true;
         } else if (strcmp(argv[i], "--editor") == 0) {
@@ -321,6 +325,9 @@ int Main(int argc, char* argv[]) {
     GlitchRing_Shutdown();
     ResetGame();
     if (params.checkReplay && !Replay_CheckPassed()) {
+        return EXIT_FAILURE;
+    }
+    if (params.rewindTest > 0 && Rewind_TestFailed()) {
         return EXIT_FAILURE;
     }
     if (params.replayPath && Replay_DidDrift()) {

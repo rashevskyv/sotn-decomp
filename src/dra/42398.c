@@ -907,7 +907,9 @@ loop_5:
         g_GpuUsage.tile = 0;
         g_GpuUsage.sp = 0;
 #ifdef PLATFORM_PSYZ
-        if (DebugUpdate() != 0 && !frozen) {
+        // a held rewind key keeps the restored frame (src/pc/rewind.c)
+        int Rewind_Hold(void);
+        if (DebugUpdate() != 0 && !frozen && !Rewind_Hold()) {
 #else
         if (DebugUpdate() != 0) {
 #endif

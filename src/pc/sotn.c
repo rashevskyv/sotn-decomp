@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "pc.h"
 #include "spawn_point.h"
+#include "rewind.h"
 #include "dra.h"
 #include "psyz/log.h"
 #include <psyz/video.h>
@@ -139,6 +140,7 @@ static void GameLoopCallback(void) {
                     g_GameStep <= Play_WaitStagePrg));
     Psyz_HdTexEnable(castle ? 2 : 1);
     Replay_OnFrame();
+    Rewind_OnFrame();
     SpawnPoint_OnFrame();
     Cheat_OnFrame();
     Editor_OnFrame();
@@ -160,6 +162,7 @@ bool InitGame(struct InitGameParams* params) {
     if (!Replay_Init(params)) {
         return false;
     }
+    Rewind_Init(params->rewindTest);
     SpawnPoint_Init(&g_GameParams);
     Psyz_VideoSetInternalResolution(g_GameParams.scale);
     Psyz_SetVSyncCb(GameLoopCallback);

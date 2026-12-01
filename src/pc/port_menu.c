@@ -648,6 +648,10 @@ static void Restart(void) {
 
 int PortMenu_IsOpen(void) { return is_open; }
 
+// The gamepad buttons held at the last ReadPads, one bit per
+// SDL_GamepadButton (src/pc/rewind.c: L + R3)
+unsigned PortMenu_GamepadButtons(void) { return gamepad_buttons; }
+
 // Once a frame from the main loop (42398.c), before UpdateGame. While the
 // menu is open in normal play the game stands still: the loop skips
 // UpdateGame, the sound commands, the palette steps and the play clock, and
@@ -1471,7 +1475,8 @@ static int mouse_seen = 1; // 0: a press not seen by a frame yet (fast click)
 // SOTN_TEST_PAD=switch|xbox|ps|other (tests; any other value: switch): an
 // SDL virtual pad of that type (vendor and product ids). switch-pair adds
 // an idle pad first. Keypad 6, 2, 8, 4
-// hold its right, bottom, top, left face button, keypad 5 its Start; keypad
+// hold its right, bottom, top, left face button, keypad 5 its Start, keypad
+// 0 its left shoulder, keypad . the click of its right stick; keypad
 // 1, 3, 7, 9 push its left stick left, right, up, down; keypad /, *, -, +
 // its right stick.
 static SDL_Joystick* test_pad;
@@ -1524,7 +1529,9 @@ static void TestPadKey(const SDL_Event* e) {
                 {SDL_SCANCODE_KP_2, SDL_GAMEPAD_BUTTON_SOUTH},
                 {SDL_SCANCODE_KP_8, SDL_GAMEPAD_BUTTON_NORTH},
                 {SDL_SCANCODE_KP_4, SDL_GAMEPAD_BUTTON_WEST},
-                {SDL_SCANCODE_KP_5, SDL_GAMEPAD_BUTTON_START}};
+                {SDL_SCANCODE_KP_5, SDL_GAMEPAD_BUTTON_START},
+                {SDL_SCANCODE_KP_0, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER},
+                {SDL_SCANCODE_KP_PERIOD, SDL_GAMEPAD_BUTTON_RIGHT_STICK}};
     static const struct {
         SDL_Scancode key;
         u8 axis;

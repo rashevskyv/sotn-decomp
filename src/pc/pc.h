@@ -50,6 +50,7 @@ struct InitGameParams {
     bool exitAfterReplay;
     bool replayBoundlessFramerate;
     bool checkReplay;
+    int rewindTest; // --rewind-test: seconds, 0 = off (rewind.c)
 };
 
 struct FileOpenRead {
