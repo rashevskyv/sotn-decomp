@@ -18,6 +18,9 @@ void EntityLightningThunder(Entity* self) {
         self->zPriority = 0x2A;
         self->flags &= ~FLAG_POS_CAMERA_LOCKED;
         self->facingLeft = Random() & 1;
+#ifdef PLATFORM_PSYZ
+        self->posY.i.hi += Wide_HeldY(); // the 16:9 hold view
+#endif
         sfxPan = (self->posX.i.hi >> 0x4) - 8;
         g_api.PlaySfxVolPan(SFX_THUNDER_B, 0x40, sfxPan);
     }
@@ -39,6 +42,9 @@ void EntityLightningCloud(Entity* self) {
         self->animCurFrame = self->params + 0x22;
         self->posX.i.hi = FLIP(cloudPos[self->params][0]);
         self->posY.i.hi = FLIP(cloudPos[self->params][1]);
+#ifdef PLATFORM_PSYZ
+        self->posY.i.hi += Wide_HeldY(); // the 16:9 hold view
+#endif
         self->ext.backgroundLightning.timer = 5;
     }
 

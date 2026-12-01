@@ -727,6 +727,7 @@ void Wide_MoveCornerText(s32 prims, s32 left) {
     if ((!g_WideX && !g_WideY) || prims < 0 || prims >= MAX_PRIM_COUNT) {
         return;
     }
+    Wide_MarkHeld(prims); // it does not move up with the 16:9 hold
     for (p = &g_PrimBuf[prims]; p; p = p->next) {
         p->x0 += dx;
         p->x1 += dx;
@@ -788,6 +789,14 @@ static void ClearRows(int y0, int y1) {
 
 // SetDefDrawEnv rebuilt the draw env with ofs[1] = 0: forget the old hold
 void Wide_ResetHold(void) { hold_ofs = 0; }
+
+// The rows the stage env draws everything higher now (the C80 hold,
+// Wide_BandClip). A menu canvas has its own env: 0.
+int Wide_HoldOfs(void) { return canvas_zoom ? 0 : hold_ofs; }
+
+s32 Wide_HeldY(void) {
+    return g_WideX && g_StageId != STAGE_ST0 ? Wide_HoldOfs() : 0;
+}
 
 // The black bars of a stage frame: on a stage start (func_800E34DC), as the
 // screen before may have drawn there, and on a new canvas.

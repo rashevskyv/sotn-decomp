@@ -303,6 +303,7 @@ void Entity3DBackgroundHouse(Entity* self) {
     s32* scratchpad;
     u8* iPtr;
 
+    WIDE_MARK_HELD(self);
     switch (self->step) {
     case 0:
         InitializeEntity(g_EInitInteractable);
@@ -352,6 +353,9 @@ void Entity3DBackgroundHouse(Entity* self) {
         RotMatrix(&rot, &m);
         trans.vx = self->posX.i.hi - 0x80;
         trans.vy = self->posY.i.hi - BG_HOUSE_GEOM_Y;
+#ifdef PLATFORM_PSYZ
+        trans.vy -= Wide_HeldY(); // the 16:9 hold view
+#endif
         trans.vz = *modelData++ + 0x400;
         TransMatrix(&m, &trans);
         SetRotMatrix(&m);

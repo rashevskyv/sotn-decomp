@@ -2214,6 +2214,10 @@ static float px_a = 1;
 static int px_cx;
 
 static int clip_x0, clip_x1; // Rect keeps to [x0, x1) while x1 > x0 (Marquee)
+// The rows the stage env moves every prim up (the C80 hold): the port menu
+// and the overlay move down by them and stay in place (C86). The queued
+// game cells keep them, as the game text they belong to.
+static int menu_dy;
 
 static void Rect(int x, int y, int w, int h, u8 r, u8 g, u8 b) {
     TILE* t;
@@ -2237,7 +2241,7 @@ static void Rect(int x, int y, int w, int h, u8 r, u8 g, u8 b) {
     setSemiTrans(t, semi);
     setRGB0(t, r, g, b);
     t->x0 = x;
-    t->y0 = y;
+    t->y0 = y + menu_dy;
     t->w = w;
     t->h = h;
     addPrim(menu_tail, t);
@@ -4322,6 +4326,7 @@ void PortMenu_Draw(OT_TYPE* ot) {
     // the frame pixel shape, as the game's own prims (the 4:3 select menus
     // of 384 columns, rule43 in wide.c); only the port menu is square
     px_a = 1;
+    menu_dy = 0;
     for (i = 0; !is_open && i < queued_count; i++) {
         if (queued[i].cell) {
             const u8* rows = Lang_MenuCellAny(queued[i].cell);
@@ -4339,6 +4344,7 @@ void PortMenu_Draw(OT_TYPE* ot) {
         }
     }
     queued_count = 0;
+    menu_dy = WIDE_X ? Wide_HoldOfs() : 0; // 4:3 keeps its rows
     px_a = Wide_PixelAspect();
     px_a = px_a > 0.98f && px_a < 1.02f ? 1 : px_a;
     if (warp_hint && !is_open) { // the warp portal map: name and buttons
