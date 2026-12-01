@@ -68,9 +68,9 @@ u8* Lang_NextBox(u8* p);
     }                                                                          \
     g_Dialogue.scriptCur = Lang_NextBox(g_Dialogue.scriptCur);
 u8* CutsceneAddrToPc(u32 psxAddr);
-// Start skips presentation while the script and its events still run.
-// It takes primIndex, not &g_Dialogue: NO4 has a Dialogue3, whose primIndex
-// is at another offset.
+// Tracks the dialogue for the Start fast-forward (src/pc/voice.c); it no
+// longer skips. It takes primIndex, not &g_Dialogue: NO4 has a Dialogue3,
+// whose primIndex is at another offset.
 #define CS_TRY_SKIP(self, skipping)                                            \
     do {                                                                       \
         if (Cutscene_TrySkip(self, g_Dialogue.primIndex, skipping)) {          \
