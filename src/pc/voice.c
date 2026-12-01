@@ -101,8 +101,10 @@ static Entity* dialogue_owner;
 static u32 dialogue_frame;
 static s32 dialogue_stage, dialogue_state;
 static bool skip_fast, skip_press, skip_ff, skip_advance;
+static u32 fast_t0; // the frame the rest of the box was shown at once
 // Start: fast-forward. Each box shows in full for this many frames from
-// its first char, then advances; the script itself is not skipped.
+// its first char, or from when Start showed the rest of it, then
+// advances; the script itself is not skipped.
 #define FAST_HOLD 12
 
 // frames this step (stock n) may take of the time left; n when not paced
@@ -234,11 +236,13 @@ void Cutscene_Fast(u8* timer, u8** script) {
     }
     if (skip_ff && !Cutscene_RevealMore(*script)) {
         skip_ff = false;
+        fast_t0 = g_Timer;
     }
     // Start: press Cross for the player, once the box has been shown
     if (skip_fast && !skip_advance &&
         (BoxFrames(*script, 0, &end) ||
-         (inbox && g_Timer - box_t0 >= FAST_HOLD))) {
+         (inbox && g_Timer - (fast_t0 > box_t0 ? fast_t0 : box_t0) >=
+                      FAST_HOLD))) {
         skip_press = true;
     }
     if (skip_press) {
