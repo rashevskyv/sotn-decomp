@@ -279,4 +279,20 @@ static inline int Wide_LookClamp(int base, int look, int p, int a, int b) {
     return s;
 }
 
+// The marquee offset (px) of a name `over` px wider than its field, t frames
+// after the pause menu opened: 0 for 4 s, then slide 1 px per 3 frames to
+// `over`, stand 3 s, slide back to 0, stand 3 s, and so on (owner, C92).
+static inline int Wide_MarqueeOff(int over, unsigned t) {
+    unsigned s = 3u * over, p;
+
+    if (over <= 0 || t < 240) {
+        return 0;
+    }
+    p = (t - 240) % (2 * (s + 180));
+    return p < s         ? p / 3
+           : p < s + 180 ? over
+           : p < 2 * s + 180 ? over - (int)(p - s - 180) / 3
+                             : 0;
+}
+
 #endif

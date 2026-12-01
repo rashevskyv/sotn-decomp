@@ -275,6 +275,18 @@ int main(void) {
         assert(Wide_ThroneDark(x, 85) >= Wide_ThroneDark(x - 1, 85));
     }
 
+    // the pause menu marquee: 30 px over (S = 90 frames, period 540)
+    assert(Wide_MarqueeOff(30, 239) == 0 && Wide_MarqueeOff(30, 240) == 0);
+    assert(Wide_MarqueeOff(30, 240 + 89) == 29);
+    assert(Wide_MarqueeOff(30, 240 + 90) == 30);
+    assert(Wide_MarqueeOff(30, 240 + 90 + 179) == 30);
+    assert(Wide_MarqueeOff(30, 240 + 90 + 180) == 30);
+    assert(Wide_MarqueeOff(30, 240 + 90 + 183) == 29);
+    assert(Wide_MarqueeOff(30, 240 + 180 + 180) == 0);
+    assert(Wide_MarqueeOff(30, 240 + 540) == 0);
+    assert(Wide_MarqueeOff(30, 240 + 540 + 45) == 15);
+    assert(Wide_MarqueeOff(0, 1000) == 0);
+
     puts("wide_test ok");
     return 0;
 }

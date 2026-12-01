@@ -65,6 +65,7 @@ static u32 g_MenuTint;
 #define STAT_SIGN_DX 51
 // The framebuffer stays 384 wide. The 4:3 rule presents columns [32, 352).
 static bool s_CompactPause;
+static u32 s_MenuOpenT; // g_Timer when the pause menu opened: marquee frame 0
 #define MENU_X(wide, compact) (s_CompactPause ? (compact) : (wide))
 #define PAUSE_LEFT 32
 #define PAUSE_RIGHT 352
@@ -1513,7 +1514,8 @@ void MenuTimeAttackDraw(MenuContext* ctx) {
 #ifdef PLATFORM_PSYZ
             if (s_CompactPause) {
                 Marquee_Str(g_MenuStr[53 + c_strTimeAttackEntry[entryIdx]],
-                            cursorX + 21, cursorY, 200, ctx, g_Timer);
+                            cursorX + 21, cursorY, 200, ctx,
+                            g_Timer - s_MenuOpenT);
             } else
 #endif
                 MenuDrawStr(g_MenuStr[53 + c_strTimeAttackEntry[entryIdx]],
@@ -2955,7 +2957,8 @@ void func_800F8990(MenuContext* ctx, s32 x, s32 y) {
         func_800F892C(i, myX - 16, myY - 4, ctx);
 #ifdef PLATFORM_PSYZ
         if (s_CompactPause) {
-            Marquee_Str(equipName, myX, myY, 96, ctx, g_Timer);
+            Marquee_Str(
+                equipName, myX, myY, 96, ctx, g_Timer - s_MenuOpenT);
         } else
 #endif
             MenuDrawStr(equipName, myX, myY, ctx);
@@ -3073,7 +3076,7 @@ static void DrawEquippedName(
                     count     ? 64
                     : row < 2 ? 88
                               : 80,
-                    ctx, g_Timer);
+                    ctx, g_Timer - s_MenuOpenT);
     } else {
         MenuDrawStr(name, 112, EQ_TEXT_Y(row), ctx);
     }
@@ -5043,6 +5046,10 @@ block_4:
             func_800FABEC(MENU_DG_BG);
             D_80137608 = 0;
             g_IsSelectingEquipment = 0;
+#ifdef PLATFORM_PSYZ
+            s_MenuOpenT = g_Timer; // the marquees start again (C92)
+            s_PocketT = 0;
+#endif
             g_MenuStep = MENU_STEP_OPENED;
         }
         break;

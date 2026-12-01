@@ -1060,8 +1060,8 @@ void EntityPocketFood(Entity* self);
 Entity* QuickItem_SpawnFood(u32 equipId);
 #define E_POCKET_FOOD 68 // the last of g_DraEntityTbl
 // A line of menu cells in the field x..x+w (clipped to it). Too long for w: it
-// waits 1 s, slides left 1 px per 3 frames to the end, waits, and starts over.
-// frame counts from 0 while the field is shown.
+// waits 4 s, slides left 1 px per 3 frames to the end, waits 3 s, slides back,
+// waits 3 s, and so on (Wide_MarqueeOff). frame counts from the menu open.
 void Marquee_Str(const char* str, s32 x, s32 y, s32 w, MenuContext* ctx,
                  u32 frame);
 // Serif menu cell (Lang_MenuCellAny), its 11 rows from x, y, in colour rgb.
