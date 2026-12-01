@@ -4332,14 +4332,6 @@ void PortMenu_Draw(OT_TYPE* ot) {
     overlay_start = tile_count;
     tile_ot = &overlay_ot[tile_buf];
     ClearOTag(tile_ot, 1);
-    // The game-over melt takes a copy of the last scene from the draw page.
-    if (g_StageId != STAGE_ST0 &&
-        ((g_GameState == Game_Play && g_GameEngineStep == Engine_10) ||
-         (g_GameState == Game_GameOver &&
-          g_GameStep <= Gameover_AllocResources))) {
-        drawn = warp_hint = 0;
-        return;
-    }
     px_a = Wide_PixelAspect();
     px_a = px_a > 0.98f && px_a < 1.02f ? 1 : px_a;
     if (warp_hint && !is_open) { // the warp portal map: name and buttons
@@ -4395,11 +4387,16 @@ void PortMenu_Draw(OT_TYPE* ot) {
 
 bool PortMenu_HasOverlay(void) { return tile_count > overlay_start; }
 
+// The overlay is a psyz late pass: it never reaches VRAM or the canvas, and
+// the present draws it over the frame and its HD pictures (C97). So no copy
+// of the page (the game-over melt) and no later frame keeps it.
 void PortMenu_Present(void) {
     DRAWENV env;
     if (PortMenu_HasOverlay()) {
         Wide_OverlayEnv(&env);
         PutDrawEnv(&env);
+        Psyz_VideoSetLate(1);
         DrawOTag(&overlay_ot[tile_buf]);
+        Psyz_VideoSetLate(0);
     }
 }
