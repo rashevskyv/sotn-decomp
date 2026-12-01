@@ -59,7 +59,8 @@ extern char g_RewindDataLo[], g_RewindDataHi[], g_RewindBssLo[],
 extern bool g_IsQuitRequested;
 // src/dra/sound.c
 extern s32 xa_read_vsync;
-extern u8 s_ChimeNotes[24], s_ChimeStatus;
+extern u8 s_ChimeData[0x178 /* SEQ_DAI_SEQ_LEN */], s_ChimeNotes[24];
+extern u8 s_ChimeStatus;
 extern u16 s_ChimePos;
 extern u64 s_ChimeTime, s_ChimeDue;
 extern int s_SfxLogOn;
@@ -200,8 +201,8 @@ static void Cut(void* a, u32 len, const char* name) {
     X(g_SfxScriptDistance) X(g_SfxScriptVolume) X(g_CurrentSfxScript) \
     X(g_CurrentSfxScriptSfxId2) X(g_CurrentSfxId12_19) X(D_8013B65C) \
     X(g_SfxScriptTimer) X(g_CurrentSfxScriptSfxIdCopy) X(xa_read_vsync) \
-    X(s_ChimeNotes) X(s_ChimeStatus) X(s_ChimePos) X(s_ChimeTime) \
-    X(s_ChimeDue) SFXLOG(X)
+    X(s_ChimeData) X(s_ChimeNotes) X(s_ChimeStatus) X(s_ChimePos) \
+    X(s_ChimeTime) X(s_ChimeDue) SFXLOG(X)
 #ifdef USE_PLAYER_MARIA
 #define SFXLOG(X) X(s_SfxLogOn)
 #else
