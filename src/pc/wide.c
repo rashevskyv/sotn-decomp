@@ -938,8 +938,6 @@ static const Wide43Rule* Wide_Rule43(int w, int h) {
     return NULL;
 }
 
-static bool overlay_on_page[2];
-
 void Wide_OverlayEnv(DRAWENV* out) {
     // This draw page becomes the other buffer's display page on the flip.
     const RECT* frame = &g_CurrentBuffer->next->disp.disp;
@@ -951,37 +949,15 @@ void Wide_OverlayEnv(DRAWENV* out) {
     out->ofs[0] = frame->x;
     out->ofs[1] = frame->y;
     out->isbg = 0;
-    overlay_on_page[g_CurrentBuffer - g_GpuBuffers] = true;
     if (rule && rule->visible < rule->w) {
         out->clip.x += (rule->w - rule->visible) / 2;
         out->clip.w = rule->visible;
     }
 }
 
-static void Wide_ClearOverlayBars(const DRAWENV* draw, RECT frame) {
-    RECT bar = frame;
-    int end = frame.y + frame.h;
-
-    bar.h = MIN(draw->clip.y, end) - frame.y;
-    if (bar.h > 0) {
-        ClearImage(&bar, 0, 0, 0);
-    }
-    bar.y = MAX(draw->clip.y + draw->clip.h, frame.y);
-    bar.h = end - bar.y;
-    if (bar.h > 0) {
-        ClearImage(&bar, 0, 0, 0);
-    }
-}
-
 void Wide_PutEnvs(DRAWENV* draw, DISPENV* disp) {
     const Wide43Rule* rule =
         cfg_scale ? Wide_Rule43(disp->disp.w, disp->disp.h) : NULL;
-    int page = g_CurrentBuffer - g_GpuBuffers;
-    if (overlay_on_page[page]) {
-        // The clipped game pass leaves these rows from the page's last use.
-        Wide_ClearOverlayBars(draw, g_CurrentBuffer->next->disp.disp);
-        overlay_on_page[page] = false;
-    }
     if (rule && rule->visible < rule->w) {
         // Give psyz the actual framebuffer width for its scale calculation.
         // Keep DRAWENV.ofs so primitives still use the original coordinates.
