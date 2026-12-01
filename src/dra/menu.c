@@ -69,11 +69,13 @@ static bool s_CompactPause;
 static u32 s_MenuOpenT; // g_Timer when the pause menu opened: marquee frame 0
 #define MENU_X(wide, compact) (s_CompactPause ? (compact) : (wide))
 // The marquee frame of a long name: only the name under the cursor moves; it
-// starts from its beginning when the cursor comes to it (owner, C106). site:
-// one per list drawn at once, key: the item under the cursor there.
+// starts from its beginning when the cursor comes to it and slides after 1 s,
+// not the 4 s of Wide_MarqueeOff (owner, C106). site: one per list drawn at
+// once, key: the item (id or name) under the cursor there.
 enum { MQ_EQUIP_ROW, MQ_EQUIP_LIST, MQ_RELIC, MQ_POCKET, MQ_SITES };
-static u32 CursorMarqueeT(s32 site, s32 key, bool cursor) {
-    static s32 keys[MQ_SITES];
+#define MQ_CURSOR_SKIP 180 // 240 - 60 frames of the 4 s start
+static u32 CursorMarqueeT(s32 site, intptr_t key, bool cursor) {
+    static intptr_t keys[MQ_SITES];
     static u32 t0[MQ_SITES], seen[MQ_SITES];
     if (!cursor) {
         return 0; // still: the start of the name
@@ -83,7 +85,7 @@ static u32 CursorMarqueeT(s32 site, s32 key, bool cursor) {
         t0[site] = g_Timer;
     }
     seen[site] = g_Timer;
-    return g_Timer - t0[site];
+    return g_Timer - t0[site] + MQ_CURSOR_SKIP;
 }
 #define PAUSE_LEFT 32
 #define PAUSE_RIGHT 352
@@ -2972,7 +2974,7 @@ void func_800F8990(MenuContext* ctx, s32 x, s32 y) {
 #ifdef PLATFORM_PSYZ
         if (s_CompactPause) {
             Marquee_Str(equipName, myX, myY, 96, ctx,
-                        CursorMarqueeT(MQ_EQUIP_LIST, itemIndex,
+                        CursorMarqueeT(MQ_EQUIP_LIST, equipId,
                                        g_IsSelectingEquipment &&
                                            itemIndex == g_EquipmentCursor));
         } else
@@ -3093,7 +3095,7 @@ static void DrawEquippedName(
                     : row < 2 ? 88
                               : 80,
                     ctx,
-                    CursorMarqueeT(MQ_EQUIP_ROW, row,
+                    CursorMarqueeT(MQ_EQUIP_ROW, (intptr_t)name,
                                    row == g_MenuNavigation.cursorEquip));
     } else {
         MenuDrawStr(name, 112, EQ_TEXT_Y(row), ctx);
