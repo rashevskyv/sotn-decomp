@@ -1047,6 +1047,9 @@ void Wide_SaveIni(void);
 // spawn = in sotn.ini (Switch): a --spawn-point name, empty: normal start.
 extern char g_IniSpawn[48];
 void PortMenu_Draw(OT_TYPE* ot);
+bool PortMenu_HasOverlay(void);
+void PortMenu_Present(void);
+void Wide_OverlayEnv(DRAWENV* out);
 // Mark b of the button set (PS index), its 11 rows from x, y, drawn this frame
 // over the game (the Librarian's compare window).
 void PortMenu_Mark(int x, int y, int b);
@@ -1423,17 +1426,7 @@ const char* PortWord(int i);
 #define Wide_MoveCornerText(prims, left)
 #endif
 #define WIDE_COLS ((WIDE_X + 15) >> 4)
-#ifdef PLATFORM_PSYZ
-// the held 16:9 view (g_WideHoldY, C80) shows rows past the 240-row frame;
-// 4:3 and ST0 keep their rows
-#define WIDE_HELD_Y                                                            \
-    (!WIDE_X || g_StageId == STAGE_ST0 ? 0                                     \
-     : g_WideHoldY < 0                 ? -g_WideHoldY                          \
-                                       : g_WideHoldY)
-#define WIDE_ROWS ((WIDE_Y + WIDE_HELD_Y + 15) >> 4)
-#else
 #define WIDE_ROWS ((WIDE_Y + 15) >> 4)
-#endif
 // Cutscene actors leave the PS1 frame 16 px past its edge. The wide
 // view adds WIDE_X on each side. WIDE_X is 0 outside PLATFORM_PSYZ.
 #define WIDE_ACTOR_EXIT_LEFT (-16 - WIDE_X)

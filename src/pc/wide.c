@@ -786,12 +786,7 @@ static void ClearRows(int y0, int y1) {
     }
 }
 
-// SetDefDrawEnv rebuilt the draw env with ofs[1] = 0: forget the old hold
-void Wide_ResetHold(void) { hold_ofs = 0; }
-
-// The rows the stage env draws everything higher now (the C80 hold,
-// Wide_BandClip). A menu canvas has its own env: 0.
-int Wide_HoldOfs(void) { return canvas_zoom ? 0 : hold_ofs; }
+void Wide_ResetHold(void) { hold_ofs = g_WideHoldY = 0; }
 
 // The black bars of a stage frame: on a stage start (func_800E34DC), as the
 // screen before may have drawn there, and on a new canvas.
@@ -802,14 +797,10 @@ void Wide_ClearBars(void) {
     }
 }
 
-// The stage camera calls it on every frame with the art rows of the room on
-// the screen (world rows minus the scroll). The clip opens to the whole
-// frame where the room goes on above or below the view, so a tall room
-// shows in the old PS1 bar rows 0..20 and 226..240. Where the PS1 view
-// never went (the rows above the top or below the bottom of the camera
-// range, plus the PS1 bars) the rows stay black. A one-screen room keeps the
-// PS1 bars. The slide into a room whose top is below and the Saturn band
-// stay black too. psyz extends the clip to the canvas rows.
+// The stage camera supplies the room's art rows in frame coordinates.
+// Tall rooms show real rows past the PS1 clip. Single-screen rooms keep
+// the PS1 bars. Rows outside the art, including Saturn bands, stay black.
+// Only the wide ST0 view can shift the draw offset.
 void Wide_BandClip(int y0, int y1, int hold) {
     DRAWENV* d0 = &g_GpuBuffers[0].draw;
     DRAWENV* d1 = &g_GpuBuffers[1].draw;
@@ -833,7 +824,7 @@ void Wide_BandClip(int y0, int y1, int hold) {
                    g_WideBandTop, g_WideBandBottom, &in.lo, &in.hi);
     in.psx_bars = Wide_StageHasPsxBars(in.lo, in.hi);
     v = Wide_ViewRule(&in);
-    // the stage is drawn g_WideHoldY rows higher (the only writer)
+    // the stage is drawn g_WideHoldY rows higher
     g_WideHoldY = v.dy;
     if (d0->clip.y != d1->clip.y) {
         return; // the two-page clip of 42398.c
@@ -941,9 +932,50 @@ static const Wide43Rule* Wide_Rule43(int w, int h) {
     return NULL;
 }
 
+static bool overlay_on_page[2];
+
+void Wide_OverlayEnv(DRAWENV* out) {
+    // This draw page becomes the other buffer's display page on the flip.
+    const RECT* frame = &g_CurrentBuffer->next->disp.disp;
+    const Wide43Rule* rule =
+        cfg_scale ? Wide_Rule43(frame->w, frame->h) : NULL;
+
+    *out = g_CurrentBuffer->draw;
+    out->clip = *frame;
+    out->ofs[0] = frame->x;
+    out->ofs[1] = frame->y;
+    out->isbg = 0;
+    overlay_on_page[g_CurrentBuffer - g_GpuBuffers] = true;
+    if (rule && rule->visible < rule->w) {
+        out->clip.x += (rule->w - rule->visible) / 2;
+        out->clip.w = rule->visible;
+    }
+}
+
+static void Wide_ClearOverlayBars(const DRAWENV* draw, RECT frame) {
+    RECT bar = frame;
+    int end = frame.y + frame.h;
+
+    bar.h = MIN(draw->clip.y, end) - frame.y;
+    if (bar.h > 0) {
+        ClearImage(&bar, 0, 0, 0);
+    }
+    bar.y = MAX(draw->clip.y + draw->clip.h, frame.y);
+    bar.h = end - bar.y;
+    if (bar.h > 0) {
+        ClearImage(&bar, 0, 0, 0);
+    }
+}
+
 void Wide_PutEnvs(DRAWENV* draw, DISPENV* disp) {
     const Wide43Rule* rule =
         cfg_scale ? Wide_Rule43(disp->disp.w, disp->disp.h) : NULL;
+    int page = g_CurrentBuffer - g_GpuBuffers;
+    if (overlay_on_page[page]) {
+        // The clipped game pass leaves these rows from the page's last use.
+        Wide_ClearOverlayBars(draw, g_CurrentBuffer->next->disp.disp);
+        overlay_on_page[page] = false;
+    }
     if (rule && rule->visible < rule->w) {
         // Give psyz the actual framebuffer width for its scale calculation.
         // Keep DRAWENV.ofs so primitives still use the original coordinates.

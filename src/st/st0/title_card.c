@@ -20,8 +20,7 @@ extern u8* D_pspeu_09254EA4;
 static s32 D_80180908 = 0;
 
 #ifdef PLATFORM_PSYZ
-// the 4:3 hold (Wide_BandClip) draws the stage up to 20 rows higher or
-// lower; the screen covers reach that far
+// Cover the full frame when the wide ST0 view shifts the scene.
 #define CARD_Y (WIDE_Y + 20)
 #else
 #define CARD_Y WIDE_Y
