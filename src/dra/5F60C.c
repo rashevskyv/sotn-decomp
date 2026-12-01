@@ -880,6 +880,14 @@ void func_psp_090E4968(Primitive* prim, s32 idx, s32 xOffset, s32 yOffset,
     s32 h;
     RicSubwpnIconParams* data;
 
+#ifdef PLATFORM_PSYZ
+    // MarInit copies g_Status.subWeapon into the HUD slot before MariaMain
+    // (pl_maria.c) wraps a new game's random 5..9 (InitStatsAndGear) onto
+    // her 1..4: the same wrap here keeps the read inside the 5 icons
+    if ((u32)idx >= LEN(D_psp_09147418)) {
+        idx = idx > 0 ? (idx - 1) % 4 + 1 : 0;
+    }
+#endif
     data = (RicSubwpnIconParams*)PTR_CVT(D_psp_09147418, idx);
     x = (data->x + 2 + xOffset) + (data->w * (1.0f - xScale));
     y = (data->y + 22 + yOffset) + (data->h * (1.0f - yScale));
