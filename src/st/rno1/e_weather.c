@@ -467,7 +467,7 @@ void EntityRain(Entity* self) {
                 }
 #endif
 
-                posY = -((g_Tilemap.scrollY.i.hi + Wide_HeldY()) * 5) / 4;
+                posY = -(WIDE_VIEW_Y(g_Tilemap.scrollY.i.hi) * 5) / 4;
                 while (posY < -0x14A) {
                     posY += 0x14A;
                 }
@@ -567,7 +567,7 @@ void EntityRain(Entity* self) {
                 posX += 0x90;
             }
 #endif
-            posY = -((g_Tilemap.scrollY.i.hi + Wide_HeldY()) * 5) / 4;
+            posY = -(WIDE_VIEW_Y(g_Tilemap.scrollY.i.hi) * 5) / 4;
             while (posY < -0x14A) {
                 posY += 0x14A;
             }
