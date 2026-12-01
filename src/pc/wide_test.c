@@ -74,25 +74,28 @@ static WideView view_at(int wide, int vsize, int scroll, int hold) {
 
 // C95: a tall room never shows its first and last tile row.
 static void edge_rows(void) {
-    int s;
+    int s, pin;
 
-    assert(Wide_EdgeY(4, 4, 260, 0, 240, 0, 0, 100) == 16); // top, T 12
-    assert(Wide_EdgeY(260, 4, 260, 0, 240, 0, 0, 400) == 256); // bottom, B 4
-    assert(Wide_EdgeY(130, 4, 260, 0, 240, 0, 0, 266) == 130); // middle
+    assert(Wide_EdgeY(4, 4, 260, 0, 240, 0, 0, &pin) == 16); // top, T 12
+    assert(pin == -12); // C105: the exit rows stay world rows below lo
+    assert(Wide_EdgeY(260, 4, 260, 0, 240, 0, 0, &pin) == 256); // bottom, B 4
+    assert(pin == 0);
+    assert(Wide_EdgeY(130, 4, 260, 0, 240, 0, 0, &pin) == 130); // middle
+    assert(pin == 0);
+    assert(Wide_EdgeY(19, 4, 260, 0, 240, 0, 0, &pin) == 19 && pin == 0);
     // 16:9 1080p scale 5, canvas rows 16..232: the PS1 camera
-    assert(Wide_EdgeY(4, 4, 260, 16, 232, 0, 0, 100) == 4);
-    assert(Wide_EdgeY(260, 4, 260, 16, 232, 0, 0, 400) == 260);
+    assert(Wide_EdgeY(4, 4, 260, 16, 232, 0, 0, &pin) == 4 && pin == 0);
+    assert(Wide_EdgeY(260, 4, 260, 16, 232, 0, 0, &pin) == 260);
     // a camera lock: no trim on its side
-    assert(Wide_EdgeY(4, 4, 260, 0, 240, 1, 0, 100) == 4);
-    assert(Wide_EdgeY(260, 4, 260, 0, 240, 0, 1, 400) == 260);
-    assert(Wide_EdgeY(4, 4, 4, 0, 240, 0, 0, 100) == 4); // one screen
-    // the player in the exit rows stays in view
-    assert(Wide_EdgeY(4, 4, 260, 0, 240, 0, 0, 10) == 10);
-    assert(Wide_EdgeY(4, 4, 260, 0, 240, 0, 0, 2) == 4);
-    assert(Wide_EdgeY(0, 4, 260, 0, 240, 0, 0, 100) == 0); // out of range
+    assert(Wide_EdgeY(4, 4, 260, 0, 240, 1, 0, &pin) == 4 && pin == 0);
+    assert(Wide_EdgeY(260, 4, 260, 0, 240, 0, 1, &pin) == 260);
+    assert(Wide_EdgeY(4, 4, 4, 0, 240, 0, 0, &pin) == 4 && pin == 0);
+    assert(Wide_EdgeY(0, 4, 260, 0, 240, 0, 0, &pin) == 0 && pin == 0);
+    // C105: the camera holds the trimmed top for every player row
     for (s = 4; s <= 260; s++) {
-        int y = Wide_EdgeY(s, 4, 260, 0, 240, 0, 0, s + 16);
+        int y = Wide_EdgeY(s, 4, 260, 0, 240, 0, 0, &pin);
         assert(y >= 16 && y <= 256);
+        assert(pin == (y == 16 ? -12 : 0));
     }
 }
 

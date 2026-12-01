@@ -1479,7 +1479,7 @@ block_159:
         block_293:
             PLAYER.velocityX = PLAYER.velocityX >> 3;
             PLAYER.velocityY = PLAYER.velocityY >> 3;
-            if (PLAYER.posY.i.hi >= 0) {
+            if (PLAYER.posY.i.hi >= PLAYER_PIN_Y) {
                 if (g_Player.status &
                     (PLAYER_STATUS_UNK400000 | PLAYER_STATUS_UNK40000000)) {
                     CheckStageCollision(0);
@@ -1488,12 +1488,12 @@ block_159:
                 }
             }
             for (i = 0; i < 7; i++) {
-                if (PLAYER.posY.i.hi >= 0) {
+                if (PLAYER.posY.i.hi >= PLAYER_PIN_Y) {
                     CheckStageCollision(0);
                 }
             }
-            if (PLAYER.posY.i.hi < 0) {
-                PLAYER.posY.val = FIX(-1);
+            if (PLAYER.posY.i.hi < PLAYER_PIN_Y) {
+                PLAYER.posY.val = FIX(PLAYER_PIN_Y - 1);
             }
             PLAYER.velocityX *= 8;
             PLAYER.velocityY *= 8;

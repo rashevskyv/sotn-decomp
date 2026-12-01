@@ -794,20 +794,20 @@ void RicMain(void) {
     if (abs(PLAYER.velocityY) > FIX(2) || abs(PLAYER.velocityX) > FIX(2)) {
         PLAYER.velocityX >>= 2;
         PLAYER.velocityY >>= 2;
-        if (PLAYER.posY.i.hi >= 0) {
+        if (PLAYER.posY.i.hi >= PLAYER_PIN_Y) {
             CheckStageCollision(1);
         }
-        if (PLAYER.posY.i.hi >= 0) {
+        if (PLAYER.posY.i.hi >= PLAYER_PIN_Y) {
             CheckStageCollision(0);
         }
-        if (PLAYER.posY.i.hi >= 0) {
+        if (PLAYER.posY.i.hi >= PLAYER_PIN_Y) {
             CheckStageCollision(0);
         }
-        if (PLAYER.posY.i.hi >= 0) {
+        if (PLAYER.posY.i.hi >= PLAYER_PIN_Y) {
             CheckStageCollision(0);
         }
-        if (PLAYER.posY.i.hi < 0) {
-            PLAYER.posY.val = FIX(-1);
+        if (PLAYER.posY.i.hi < PLAYER_PIN_Y) {
+            PLAYER.posY.val = FIX(PLAYER_PIN_Y - 1);
         }
         PLAYER.velocityX *= 4;
         PLAYER.velocityY *= 4;

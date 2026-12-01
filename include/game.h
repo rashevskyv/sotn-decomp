@@ -987,6 +987,16 @@ typedef struct GpuBuffer { // also called 'DB' in the PSY-Q samples
 #endif
 } GpuBuffer; // size=0x177F4
 
+// The fast-move code of the player skips the collision above the screen top
+// (posY < 0) and pins the player at row -1 there. PC: a tall room at its
+// trimmed top (C95) moves that row up by the trim, so the exit rows stay the
+// PS1 world rows and the camera stays (Wide_ClampStageY, C105). 0 on the PS1.
+#ifdef PLATFORM_PSYZ
+extern s32 g_WidePinY;
+#define PLAYER_PIN_Y g_WidePinY
+#else
+#define PLAYER_PIN_Y 0
+#endif
 #ifdef PLATFORM_PSYZ
 // Wide view (src/pc/wide.c): game pixels shown past the 256x240 frame on each
 // side. Both 0 means no margin: the original code paths run unchanged.
