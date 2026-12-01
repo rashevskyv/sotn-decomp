@@ -72,6 +72,30 @@ static WideView view_at(int wide, int vsize, int scroll, int hold) {
     return Wide_ViewRule(&in);
 }
 
+// C95: a tall room never shows its first and last tile row.
+static void edge_rows(void) {
+    int s;
+
+    assert(Wide_EdgeY(4, 4, 260, 0, 240, 0, 0, 100) == 16); // top, T 12
+    assert(Wide_EdgeY(260, 4, 260, 0, 240, 0, 0, 400) == 256); // bottom, B 4
+    assert(Wide_EdgeY(130, 4, 260, 0, 240, 0, 0, 266) == 130); // middle
+    // 16:9 1080p scale 5, canvas rows 16..232: the PS1 camera
+    assert(Wide_EdgeY(4, 4, 260, 16, 232, 0, 0, 100) == 4);
+    assert(Wide_EdgeY(260, 4, 260, 16, 232, 0, 0, 400) == 260);
+    // a camera lock: no trim on its side
+    assert(Wide_EdgeY(4, 4, 260, 0, 240, 1, 0, 100) == 4);
+    assert(Wide_EdgeY(260, 4, 260, 0, 240, 0, 1, 400) == 260);
+    assert(Wide_EdgeY(4, 4, 4, 0, 240, 0, 0, 100) == 4); // one screen
+    // the player in the exit rows stays in view
+    assert(Wide_EdgeY(4, 4, 260, 0, 240, 0, 0, 10) == 10);
+    assert(Wide_EdgeY(4, 4, 260, 0, 240, 0, 0, 2) == 4);
+    assert(Wide_EdgeY(0, 4, 260, 0, 240, 0, 0, 100) == 0); // out of range
+    for (s = 4; s <= 260; s++) {
+        int y = Wide_EdgeY(s, 4, 260, 0, 240, 0, 0, s + 16);
+        assert(y >= 16 && y <= 256);
+    }
+}
+
 static void view_rule(void) {
     WideView v;
     int n = 0;
@@ -380,6 +404,7 @@ int main(void) {
     assert(Wide_MarqueeOff(0, 1000) == 0);
 
     view_rule();
+    edge_rows();
     puts("wide_test ok");
     return 0;
 }
