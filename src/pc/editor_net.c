@@ -25,6 +25,7 @@
 // No password: anyone on the network can use it while it is on. All work
 // runs on the game thread, one request per connection, Connection: close.
 #include <game.h>
+#include "glitch_ring.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -436,7 +437,7 @@ static void Handle(int fd) {
                 } else {
                     *flags[k] = Cheat_CharacterNext(*flags[k], 0);
                 }
-                Wide_SaveIni();
+                PortIni_Save();
                 fprintf(stderr, "[cheat] editor: %s %d\n", name, *flags[k]);
                 code = 200;
             }

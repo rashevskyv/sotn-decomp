@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Nintendo Switch glue: boot log, optional CD audio, rumble on damage.
 #include <game.h>
+#include "glitch_ring.h"
 #include <libcd.h>
 #include <sfx.h>
 #include <SDL3/SDL.h>
@@ -34,7 +35,7 @@ const char* Switch_Init(void) {
     freopen(SWITCH_DIR "/sotn.log", "w", stderr);
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
-    Wide_LoadIni(SWITCH_DIR "/sotn.ini");
+    PortIni_Load(SWITCH_DIR "/sotn.ini");
     SwitchNx_InitAudioResume();
     {
         int SwitchNx_RomfsInit(void);

@@ -2,6 +2,8 @@
 // Native Windows glue: runs from the folder of sotn.exe, log file, default
 // cue sheet and sotn.ini, rumble on damage (as src/pc/switch.c).
 #include <game.h>
+#include "glitch_ring.h"
+#include <psyz/input.h>
 #include <SDL3/SDL.h>
 #include <direct.h>
 #include <fcntl.h>
@@ -82,6 +84,23 @@ void Win_Init(int* argc, char*** argv) {
 // Called on every vsync. A short rumble when the player loses HP.
 // ponytail: copy of the block in switch.c, which is not built here.
 void Win_OnFrame(void) {
+    static bool f8_down;
+    bool f8 = SDL_GetKeyboardState(NULL)[SDL_SCANCODE_F8];
+    if (f8 && !f8_down && SDL_GetKeyboardFocus()) {
+        bool mapped = false;
+        for (int i = 0; i < PSYZ_PAD_BUTTONS; i++) {
+            if (Psyz_PadsMap(PSYZ_INPUT_KEY, i, PSYZ_INPUT_QUERY) ==
+                SDL_SCANCODE_F8) {
+                mapped = true;
+                break;
+            }
+        }
+        if (!mapped) {
+            GlitchRing_Save();
+        }
+    }
+    f8_down = f8;
+
     static s32 last_hp = -1;
     s32 hp = g_Status.hp;
     if (last_hp > 0 && hp < last_hp) {

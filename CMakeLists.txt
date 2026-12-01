@@ -408,6 +408,7 @@ set(SOURCE_FILES_PC
     src/pc/fmv_mdec.c
     src/st/sel/stream_info.c
     src/pc/replay.c
+    src/pc/glitch_ring.c
     src/pc/spawn_point.c
     src/pc/room_stitch.c
     src/pc/pc.c
