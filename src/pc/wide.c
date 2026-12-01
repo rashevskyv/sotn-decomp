@@ -864,7 +864,9 @@ int Wide_ClampStageY(int scroll, int lo, int hi, int* hold) {
 
     open_bar = 0;
     *hold = 0;
-    if (!cfg_scale || !g_WideX || g_Aspect == ASPECT_4_3 ||
+    // 4:3 trims the tall-room edges too (C95), only ST0 keeps the PS1 camera
+    if (!cfg_scale ||
+        ((!g_WideX || g_Aspect == ASPECT_4_3) && g_StageId == STAGE_ST0) ||
         Wide_StageHasPsxBars(lo, hi) || scroll < lo || scroll > hi ||
         g_WideBandTop || g_WideBandBottom ||
         g_GameState != Game_Play || g_DemoMode != Demo_None ||
@@ -881,12 +883,16 @@ int Wide_ClampStageY(int scroll, int lo, int hi, int* hold) {
     bottom = in_bottom ? 0 : MAX(y1 - CLIP_BOTTOM, 0);
     // A fixed range (a lock, a cutscene) keeps its scroll, and so does a bar
     // the view shows the room rows of
-    open_bar = Wide_OpenBar(lo, hi, top, bottom, in_top, in_bottom);
-    // a tall room shows its real rows at the edges: the PS1 camera, no trim
-    // (owner, C91); ST0 keeps its trim and hold (C61, C77)
-    if (open_bar || lo >= hi || g_CutsceneHasControl ||
-        g_StageId != STAGE_ST0) {
+    open_bar = g_WideX ? Wide_OpenBar(lo, hi, top, bottom, in_top, in_bottom)
+                       : 0;
+    if (open_bar || lo >= hi || g_CutsceneHasControl) {
         return scroll;
+    }
+    // a tall room stops at tile rows 1 and N-2, no hold (owner, C95); ST0
+    // keeps its trim and hold (C61, C77)
+    if (g_StageId != STAGE_ST0) {
+        return Wide_EdgeY(
+            scroll, lo, hi, y0, y1, in_top, in_bottom, g_PlayerY);
     }
     // The camera keeps the player in its rows (Wide_TrimKeepsPlayer), but
     // the view stays at the trimmed top: the stage is drawn *hold rows

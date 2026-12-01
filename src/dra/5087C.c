@@ -698,6 +698,19 @@ block_25:
     }
 #endif
 #ifdef PLATFORM_PSYZ
+    {
+        // 4:3: a tall room stops at tile rows 1 and N-2 (C95, as WideCamera)
+        s32 lo, hi, hold;
+        s32 scroll = g_Tilemap.scrollY.i.hi;
+
+        Wide_BandRange(g_Tilemap.y, g_Tilemap.height, 240, g_WideY, 4, 252,
+                       g_WideBandTop, g_WideBandBottom, &lo, &hi);
+        scroll = Wide_ClampStageY(scroll, lo, hi, &hold);
+        if (scroll != g_Tilemap.scrollY.i.hi) {
+            g_Tilemap.scrollY.i.hi = scroll;
+            PLAYER.posY.i.hi = g_PlayerY - scroll;
+        }
+    }
     Wide_BandClip(g_Tilemap.y + g_WideBandTop - g_Tilemap.scrollY.i.hi,
                   g_Tilemap.height - g_WideBandBottom -
                       g_Tilemap.scrollY.i.hi,

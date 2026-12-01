@@ -69,7 +69,8 @@ static inline void Wide_PsxRows(
 // frame rows clip0..clip1 it may draw. Wide_BandClip is its only caller.
 // A tall room shows the PS1 camera and the real rows past the PS1 bars at
 // its top and bottom, in 4:3 and wider (owner, C91); a one-screen room keeps
-// the PS1 bars. Only ST0 keeps its 16:9 hold and bars.
+// the PS1 bars. Only ST0 keeps its 16:9 hold and bars. The camera of a tall
+// room stops at tile rows 1 and N-2 (Wide_EdgeY, C95).
 typedef struct {
     int wide;         // g_WideX != 0: 16:9 and wider
     int psx_bars;     // Wide_StageHasPsxBars
@@ -145,6 +146,21 @@ static inline int Wide_TrimKeepsPlayer(int scroll, int lo, int py) {
         return scroll;
     }
     return py > lo ? py : lo;
+}
+
+// A tall room never shows its first and last tile row (C95): the camera
+// range loses the rows of those tile rows the canvas cy0..cy1 (frame rows)
+// would show at lo = y + 4 and hi = h - 252. No trim on a camera lock side.
+#define WIDE_EDGE_TOP 12
+#define WIDE_EDGE_BOTTOM (WIDE_FRAME_H - 4)
+static inline int Wide_EdgeY(int scroll, int lo, int hi, int cy0, int cy1,
+                             int in_top, int in_bottom, int py) {
+    int top = in_top || cy0 >= WIDE_EDGE_TOP ? 0 : WIDE_EDGE_TOP - cy0;
+    int bottom =
+        in_bottom || cy1 <= WIDE_EDGE_BOTTOM ? 0 : cy1 - WIDE_EDGE_BOTTOM;
+
+    return Wide_TrimKeepsPlayer(
+        Wide_ClampTallY(scroll, lo, hi, top, bottom), lo, py);
 }
 
 // The PS1 bar at the room edge on one side, a camera lock inside the room on
