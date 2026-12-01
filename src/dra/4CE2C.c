@@ -304,7 +304,7 @@ static bool StretchBackdrop(TilemapRenderer* r, BgLayer* bg) {
     // the 16:9 hold draws the stage `held` rows higher (func_800F0940 took
     // them off the scroll): place and cull the rows in the view, then add
     // them back for the draw env
-    s32 held = WIDE_X && g_StageId != STAGE_ST0 ? Wide_HoldOfs() : 0;
+    s32 held = Wide_HeldY();
     s32 tx, ty, x, y, xa, xb, ya, yb;
     u16 tile, tpage;
     u8 u, v;

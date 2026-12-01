@@ -6,7 +6,6 @@
 #include "servant.h" // for InitializeMode enum
 #ifdef PLATFORM_PSYZ
 #include "../pc/pc.h"
-#include "../pc/wide.h"
 #endif
 
 // fake struct for D_801375BC
@@ -250,7 +249,7 @@ void func_800F0940(void) {
     // parallax for that view, then take `held` back off, as the draw env
     // moves the backdrop up with the tiles. A layer that copies the scroll
     // stays the same. 4:3 and ST0 (its own hold) keep their rows.
-    s32 held = WIDE_X && g_StageId != STAGE_ST0 ? Wide_HoldOfs() : 0;
+    s32 held = Wide_HeldY();
 
     g_Tilemap.scrollY.i.hi += held;
 #endif
