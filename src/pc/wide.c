@@ -830,6 +830,7 @@ void Wide_BandClip(int y0, int y1, int hold) {
         .open1 = g_WideBandBottom || g_Tilemap.height < g_Tilemap.vSize * 256,
         .open_bar = open_bar,
         .room_h = g_Tilemap.vSize * 256,
+        .st0 = g_StageId == STAGE_ST0,
     };
     WideView v;
 
@@ -895,7 +896,10 @@ int Wide_ClampStageY(int scroll, int lo, int hi, int* hold) {
     // A fixed range (a lock, a cutscene) keeps its scroll, and so does a bar
     // the view shows the room rows of
     open_bar = Wide_OpenBar(lo, hi, top, bottom, in_top, in_bottom);
-    if (open_bar || lo >= hi || g_CutsceneHasControl) {
+    // a tall room shows its real rows at the edges: the PS1 camera, no trim
+    // (owner, C91); ST0 keeps its trim and hold (C61, C77)
+    if (open_bar || lo >= hi || g_CutsceneHasControl ||
+        g_StageId != STAGE_ST0) {
         return scroll;
     }
     // The camera keeps the player in its rows (Wide_TrimKeepsPlayer), but

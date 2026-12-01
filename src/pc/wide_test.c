@@ -90,13 +90,23 @@ static void view_rule(void) {
         Wide_BandRange(0, in.room_h, 240, 0, 4, 252, 0, 0, &in.lo, &in.hi);
         in.y0 = -s;
         in.y1 = in.room_h - s;
-        a = Wide_ViewRule(&in);
-        b = old_band_clip(&in);
-        assert(a.dy == b.dy && a.clip0 == b.clip0 && a.clip1 == b.clip1);
-        if (!wide) {
-            assert(a.dy == 0); // 4:3: the PS1 camera, never a hold
+        for (in.st0 = 0; in.st0 < 2; in.st0++) {
+            a = Wide_ViewRule(&in);
+            b = old_band_clip(&in);
+            if (!wide || in.st0) { // 4:3 and ST0: as before C91 step 6
+                assert(a.dy == b.dy && a.clip0 == b.clip0 &&
+                       a.clip1 == b.clip1);
+            } else if (in.lo < in.hi && !bars) { // 16:9 tall: the 4:3 rows
+                in.wide = 0;
+                b = old_band_clip(&in);
+                in.wide = 1;
+                assert(a.clip0 == b.clip0 && a.clip1 == b.clip1);
+            }
+            if (!wide || !in.st0) {
+                assert(a.dy == 0); // no hold but the ST0 one
+            }
+            n++;
         }
-        n++;
     }
     assert(n > 10000);
 
@@ -111,6 +121,11 @@ static void view_rule(void) {
     v = view_at(0, 2, 130, 0);
     assert(v.clip0 == 0 && v.clip1 == 240);
     v = view_at(0, 2, 260, -13);
+    assert(v.dy == 0 && v.clip0 == 0 && v.clip1 == 240);
+    // 16:9 tall room: the same real rows, no hold (C91 step 6)
+    v = view_at(1, 2, 4, 20);
+    assert(v.dy == 0 && v.clip0 == 0 && v.clip1 == 240);
+    v = view_at(1, 2, 260, -13);
     assert(v.dy == 0 && v.clip0 == 0 && v.clip1 == 240);
     // a hand-off past the room top: black above the room
     v = view_at(0, 2, -10, 0);

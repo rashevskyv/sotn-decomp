@@ -67,6 +67,9 @@ static inline void Wide_PsxRows(
 // The stage view of one frame (C91), the one rule for every aspect: the
 // rows the stage is drawn higher (dy; the view is scroll + dy) and the
 // frame rows clip0..clip1 it may draw. Wide_BandClip is its only caller.
+// A tall room shows the PS1 camera and the real rows past the PS1 bars at
+// its top and bottom, in 4:3 and wider (owner, C91); a one-screen room keeps
+// the PS1 bars. Only ST0 keeps its 16:9 hold and bars.
 typedef struct {
     int wide;         // g_WideX != 0: 16:9 and wider
     int psx_bars;     // Wide_StageHasPsxBars
@@ -77,6 +80,7 @@ typedef struct {
     int open0, open1; // no PS1 bar on this side (a lock, a Saturn band)
     int open_bar;     // Wide_OpenBar of the camera: 1 top, -1 bottom
     int room_h;       // vSize * 256
+    int st0;          // ST0 keeps its own 16:9 hold and bars (C61, C77)
 } WideViewIn;
 
 typedef struct {
@@ -88,15 +92,13 @@ static inline WideView Wide_ViewRule(const WideViewIn* in) {
     WideView v;
     int y0 = in->y0, y1 = in->y1, view;
 
-    v.dy = in->wide ? in->hold : 0; // 4:3: the PS1 camera, never a hold
+    v.dy = in->wide && in->st0 ? in->hold : 0; // 4:3 never holds
     view = in->scroll + v.dy;
     if (v.dy) { // the art goes on below a lock (the room is taller)
         y0 -= v.dy;
         y1 = in->room_h - view;
     }
-    // 4:3 tall room: the real rows past the PS1 bars (owner, C91); a
-    // one-screen room keeps the PS1 bars
-    if (in->wide || in->lo >= in->hi) {
+    if ((in->wide && in->st0) || in->lo >= in->hi) {
         Wide_PsxRows(in->lo, in->hi, view,
                      in->open0 ? -WIDE_FRAME_H : WIDE_CLIP_TOP,
                      in->open1 ? 2 * WIDE_FRAME_H : WIDE_CLIP_BOTTOM, &y0,
