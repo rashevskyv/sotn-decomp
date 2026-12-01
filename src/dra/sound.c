@@ -120,7 +120,7 @@ bool func_80131F68(void) {
 #ifdef PLATFORM_PSYZ
 // the vsync of the last CdlReadN: the XA data of a looping track starts
 // there, so its timer starts there too, not 2 frames later after the Nop
-static s32 xa_read_vsync;
+s32 xa_read_vsync; // not static: src/pc/rewind.c names it
 
 // CSOP_NEXT_DIALOG of every cutscene asks this: 1 = a voice line still
 // plays, so the box keeps its text and portrait. Only a one-shot XA (mode

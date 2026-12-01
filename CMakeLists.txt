@@ -3061,9 +3061,22 @@ if(SOTN_PC_DATA_DIR AND NOT NINTENDO_SWITCH)
     set(SOTN_RUNTIME_DATA_DIR "${SOTN_PC_DATA_DIR}")
 endif()
 
+# State rewind (src/pc/rewind.c) copies the writable data of the objects
+# linked between rewind_lo.c and rewind_hi.c: keep stubs.c and the game core
+# together in that order.
+list(REMOVE_ITEM SOURCE_FILES_PC src/pc/stubs.c)
 add_executable(${PROJECT_NAME}
     ${SOURCE_FILES_PC}
-    ${SOURCE_FILES_CORE})
+    src/pc/rewind.c
+    src/pc/rewind_lo.c
+    src/pc/stubs.c
+    ${SOURCE_FILES_CORE}
+    src/pc/rewind_hi.c)
+if(PSYZ_STATIC_MODULES)
+    # it reads the overlay memory from the registry of static modules
+    set_property(SOURCE src/pc/rewind.c APPEND PROPERTY
+        COMPILE_DEFINITIONS SOTN_REWIND)
+endif()
 
 if(USE_SATURN_MARIA)
     set(SATURN_MARIA_PC_GEN_DIR "${CMAKE_BINARY_DIR}/satmaria_pc")

@@ -4,6 +4,7 @@
 #include "overlay.h"
 #include "../room_stitch.h"
 #include "../spawn_point.h"
+#include "../rewind.h"
 
 static const char* OverlayPath(const char* name, char* buf, int len) {
     (void)buf;
@@ -19,6 +20,7 @@ static bool LoadOverlay(PsyzModule* current, const char* name, void* o) {
         *current = 0;
     }
     *current = Psyz_ModuleOpen(OverlayPath(name, path, sizeof(path)), o);
+    Rewind_OnLoad(current, *current ? name : NULL);
     if (!*current) {
         ERRORF("failed to load overlay '%s'", name);
         return false;

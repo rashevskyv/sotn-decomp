@@ -211,6 +211,12 @@ s32 MemcardWriteFile(s32 nPort, s32 nCard, const char* name, void* data,
     s32 len;
     s32 fd;
 
+#ifdef PLATFORM_PSYZ
+    int Rewind_NoSave(void); // src/pc/rewind.c: no card write while rewinding
+    if (Rewind_NoSave()) {
+        return -2;
+    }
+#endif
     sprintf(savePath, &"bu%1d%1d:%s", nPort, nCard, name);
 
     // known PSX bug: when creating a a file with open(), any read or write
@@ -241,6 +247,12 @@ s32 MemcardWriteFile(s32 nPort, s32 nCard, const char* name, void* data,
 s32 MemcardEraseFile(s32 nPort, s32 nCard, const char* name) {
     char savePath[0x20];
 
+#ifdef PLATFORM_PSYZ
+    int Rewind_NoSave(void); // src/pc/rewind.c: no card write while rewinding
+    if (Rewind_NoSave()) {
+        return 0;
+    }
+#endif
     sprintf(savePath, "bu%1d%1d:%s", nPort, nCard, name);
     return -(erase(savePath) == 0);
 }
@@ -357,6 +369,12 @@ s32 MemcardFormat(s32 nPort, s32 nCard) {
     char savePath[0x8];
     s32 ret;
 
+#ifdef PLATFORM_PSYZ
+    int Rewind_NoSave(void); // src/pc/rewind.c: no card write while rewinding
+    if (Rewind_NoSave()) {
+        return -3;
+    }
+#endif
     D_8006C3AC &= g_MemcardPortMask[nPort];
     sprintf(savePath, "bu%1d%1d:", nPort, nCard);
     _clear_event_x();

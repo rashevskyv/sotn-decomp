@@ -5,6 +5,7 @@
 #include <psyz/video.h>
 #include "pc.h"
 #include "room_stitch.h"
+#include "rewind.h"
 #include <inttypes.h>
 #include <limits.h>
 #include <stdio.h>
@@ -893,6 +894,9 @@ void Replay_Reset(void) {
 }
 
 void Replay_OnFrame(void) {
+    if (Rewind_Busy()) {
+        return; // the rewind replays its own pad log (rewind.c)
+    }
     if (mode == REPLAY_MODE_RECORD) {
         RecordFrame();
     } else if (mode == REPLAY_MODE_REPLAY) {
@@ -900,6 +904,43 @@ void Replay_OnFrame(void) {
     } else if (watchingDemo) {
         DemoFrame();
     }
+}
+
+// The drift records of this frame in one block, for the rewind test
+// (rewind.c): at most REPLAY_STATE_MAX bytes
+typedef struct {
+    DriftRecord drift;
+    DetailedRecord detail;
+    unsigned count;
+    EntityRecord entities[TOTAL_ENTITY_COUNT];
+} FrameState;
+STATIC_ASSERT(sizeof(FrameState) <= 5248, "REPLAY_STATE_MAX of rewind.c");
+
+unsigned Replay_CaptureState(void* out) {
+    FrameState* s = out;
+    CaptureDriftRecord(&s->drift);
+    CaptureDetailedRecord(&s->detail);
+    s->count = CaptureEntities(s->entities);
+    return sizeof(*s);
+}
+
+bool Replay_StatesMatch(
+    const void* expected, const void* actual, unsigned frame) {
+    const FrameState* e = expected;
+    const FrameState* a = actual;
+    unsigned cursor = replayFrameCursor;
+    bool ok;
+    replayFrameCursor = frame; // the frame Drift() prints
+    ok = DriftRecordsMatch(&a->drift, &e->drift) &&
+         DetailedRecordsMatch(&a->detail, &e->detail);
+    if (ok && a->count != e->count) {
+        ok = Drift("entities.count", -1, e->count, a->count);
+    }
+    for (unsigned i = 0; ok && i < a->count; i++) {
+        ok = EntityRecordsMatch(&a->entities[i], &e->entities[i]);
+    }
+    replayFrameCursor = cursor;
+    return ok;
 }
 
 bool Replay_DidDrift(void) { return didDrift; }
