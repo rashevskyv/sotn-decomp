@@ -16,18 +16,20 @@ extern LayoutEntity** g_pStObjLayoutHorizontal;
 extern LayoutEntity** g_pStObjLayoutVertical;
 
 // the Maria cutscene (room 0): its script holds PS1 addresses of the
-// script+events data (cutscene_data.c, 0x80183A94..0x80183C2C) and of the
+// script+events data (cutscene_data.c) and of the
 // two portraits (gfx_data.c)
 extern u8 cutscene_script[];
+extern const u32 cutscene_script_size;
 extern u8 gfx_portrait_alucard[];
 extern u8 gfx_portrait_maria[];
 
 static void InitCutscenePc(void) {
-    static const CutsceneSymbolRange symbols[] = {
-        {cutscene_script, 0x80183a94, 0x80183c2c - 0x80183a94},
+    static CutsceneSymbolRange symbols[] = {
+        {cutscene_script, 0x80183a94, 0},
         {gfx_portrait_alucard, 0x80192c64, 0xd80},
         {gfx_portrait_maria, 0x801939e4, 0xd80},
     };
+    symbols[0].size = cutscene_script_size;
     CutscenePcAlloc(symbols, LEN(symbols));
 }
 

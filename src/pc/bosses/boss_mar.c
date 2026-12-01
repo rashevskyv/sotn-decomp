@@ -15,15 +15,17 @@ extern LayoutEntity** g_pStObjLayoutHorizontal;
 extern LayoutEntity** g_pStObjLayoutVertical;
 
 extern u8 cutscene_data[];
+extern const u32 cutscene_data_size;
 extern u8 cutscene_mar_alucard[];
 extern u8 cutscene_mar_maria[];
 
 static void InitCutscenePc(void) {
-    static const CutsceneSymbolRange symbols[] = {
-        {cutscene_data, 0x80181424, 0x1cc},
+    static CutsceneSymbolRange symbols[] = {
+        {cutscene_data, 0x80181424, 0},
         {cutscene_mar_alucard, 0x801815f0, 0xd80},
         {cutscene_mar_maria, 0x80182370, 0xd80},
     };
+    symbols[0].size = cutscene_data_size;
     CutscenePcAlloc(symbols, LEN(symbols));
 }
 
