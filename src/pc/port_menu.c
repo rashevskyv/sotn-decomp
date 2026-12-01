@@ -187,7 +187,7 @@ static const struct {
     [ITEM_RELICHINT] = {258, "RELIC HINT", 360, "A NOTE WHEN YOU PICK UP A NEW RELIC."},
     [ITEM_HUDLIQUID] = {460, "LIQUID MOTION", 461, "THE HEARTS LIQUID WAVES, FOAMS AND SPLASHES."},
     [ITEM_AUTOREC] = {462, "AUTO RECORDING", 463, "RECORD INPUT FOR BUGS. APPLIES AT THE NEXT START."},
-    [ITEM_GLITCH_SAVE] = {464, "SAVE BUG FRAMES", 465, "LAST 7 S TO A RING FILE, 30 S TO PNGS. R1+L3."},
+    [ITEM_GLITCH_SAVE] = {464, "SAVE BUG FRAMES", 465, "LAST 7 S TO A RING FILE, 30 S TO PNGS. HOLD L3."},
     [ITEM_GLITCH_RING] = {466, "GLITCH RING", 467, "KEEP RECENT FRAMES IN MEMORY."},
 };
 // the pages of the main menu: a category is a list of rows (-1 ends it).
@@ -2078,17 +2078,16 @@ u16 PortMenu_Pad(u16 pressed) {
     }
 
     {
-        // R1+L3 held 0.5 s saves the bug frames (L3+R3 is this menu, L1+R3
-        // the rewind). The game still gets R1.
+        // L3 held 1 s alone (R3 up) saves the bug frames. L3+R3 is this
+        // menu, L+R3 the rewind; the game does not read L3.
         static Uint64 bug_since;
         static bool bug_done;
-        if ((pressed & (PAD_R1 | PAD_L3 | PAD_R3)) == (PAD_R1 | PAD_L3) &&
-            !is_open) {
+        if ((pressed & (PAD_L3 | PAD_R3)) == PAD_L3 && !is_open) {
             if (!bug_since) {
                 bug_since = SDL_GetTicks();
-            } else if (!bug_done && SDL_GetTicks() - bug_since >= 500) {
+            } else if (!bug_done && SDL_GetTicks() - bug_since >= 1000) {
                 bug_done = true;
-                fprintf(stderr, "[glitch] R1+L3: save\n");
+                fprintf(stderr, "[glitch] L3: save\n");
                 GlitchRing_Save();
             }
         } else {
