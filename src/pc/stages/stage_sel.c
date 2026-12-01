@@ -12,7 +12,10 @@ extern const char* D_801803A8[10];
 
 // stubs
 RECT D_80182584 = {0};
-RECT D_8018258C = {0};
+// ending.c STEP_CLEAR_SCREEN clears the whole VRAM before the credits, as
+// the PS1 SEL.BIN data at 0x8018258C. A zero rect cleared nothing: the credit
+// rows not yet written showed the ending's castle tiles at the bottom.
+RECT D_8018258C = {0, 0, 1024, 512};
 RECT D_801825A4 = {0};
 s32 D_psp_0924F800;
 s32 D_psp_0924F808;

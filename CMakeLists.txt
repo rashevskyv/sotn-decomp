@@ -408,6 +408,7 @@ set(SOURCE_FILES_PC
     src/pc/fmv_mdec.c
     src/st/sel/stream_info.c
     src/pc/replay.c
+    src/pc/glitch_ring.c
     src/pc/spawn_point.c
     src/pc/room_stitch.c
     src/pc/pc.c
@@ -3037,7 +3038,7 @@ if(NINTENDO_SWITCH2 AND SOTN_PSYZ_OUNCE_PORTLIBS)
 endif()
 
 # the port version: the NACP and the boot line of the log
-set(SOTN_VERSION "0.8.197")
+set(SOTN_VERSION "0.8.198")
 set_source_files_properties(src/pc/main.c PROPERTIES
     COMPILE_DEFINITIONS "SOTN_VERSION=\"${SOTN_VERSION}\"")
 

@@ -11,7 +11,7 @@
 // game gets no pad input while the menu is open. Long pages scroll, with a
 // scroll bar; the mouse wheel over a box scrolls it. Changes
 // apply at once (a voice set at the next spoken line) and are saved in
-// sotn.ini by Wide_SaveIni.
+// sotn.ini by PortIni_Save.
 //
 // Pages: MAIN -> CONTROLS (the key and gamepad button of each PS button:
 // Cross on a line, then a key or gamepad button sets it; RESET restores the
@@ -43,6 +43,7 @@
 #include <psyz/input.h>
 #include "wide.h"
 #include "pc.h"
+#include "glitch_ring.h"
 #include <psyz/video.h>
 #include "room_stitch.h"
 #ifndef __SWITCH__
@@ -85,6 +86,7 @@ enum {
     ITEM_EXIT,
     ITEM_CLOSE,
     ITEM_BACK,
+    ITEM_GLITCH_SAVE,
     ITEM_SCALE,
     ITEM_ASPECT,
     ITEM_FULLSCREEN,
@@ -121,6 +123,7 @@ enum {
     ITEM_RELICHINT,
     ITEM_HUDLIQUID,
     ITEM_AUTOREC,
+    ITEM_GLITCH_RING,
     N_MAIN
 };
 #define CHEAT_HELP_WORD 344 // the help words of the cheats page
@@ -184,6 +187,8 @@ static const struct {
     [ITEM_RELICHINT] = {258, "RELIC HINT", 360, "A NOTE WHEN YOU PICK UP A NEW RELIC."},
     [ITEM_HUDLIQUID] = {460, "LIQUID MOTION", 461, "THE HEARTS LIQUID WAVES, FOAMS AND SPLASHES."},
     [ITEM_AUTOREC] = {462, "AUTO RECORDING", 463, "RECORD INPUT FOR BUGS. APPLIES AT THE NEXT START."},
+    [ITEM_GLITCH_SAVE] = {464, "SAVE LAST 30 S", 465, "SAVE RECENT FRAMES IN RECORDINGS."},
+    [ITEM_GLITCH_RING] = {466, "GLITCH RING", 467, "KEEP RECENT FRAMES IN MEMORY."},
 };
 // the pages of the main menu: a category is a list of rows (-1 ends it).
 // A future "quick item" button row of Controls goes next to KEYS.
@@ -207,8 +212,9 @@ static const s8 cat_rows[][16] = {
     [CAT_QOL] = {ITEM_SKIPPROLOGUE, ITEM_PROLOGUEFF, ITEM_CDROOMS,
                  ITEM_WARPMAP, ITEM_DIALOGSKIP, ITEM_HEROPULSE,
                  ITEM_RELICTOG, ITEM_RELICHINT, ITEM_JPCARDS, ITEM_BACK, -1},
-    [CAT_DEV] = {ITEM_OVERLAY, ITEM_FPS, ITEM_EDITOR, ITEM_HDDUMP,
-                 ITEM_HDSTATS, ITEM_STITCH, ITEM_AUTOREC, ITEM_BACK, -1},
+    [CAT_DEV] = {ITEM_OVERLAY, ITEM_FPS, ITEM_GLITCH_SAVE, ITEM_GLITCH_RING,
+                 ITEM_EDITOR, ITEM_HDDUMP, ITEM_HDSTATS, ITEM_STITCH,
+                 ITEM_AUTOREC, ITEM_BACK, -1},
 };
 static int cat;      // the category on the main page
 static int cat_from; // the line of the top page that opened a page
@@ -571,7 +577,7 @@ static void Close(void) {
 static void Quit(void) {
     SDL_Event e;
     fprintf(stderr, "[menu] exit\n");
-    Wide_SaveIni();
+    PortIni_Save();
     fflush(stderr);
     SDL_zero(e);
     e.type = SDL_EVENT_QUIT;
@@ -1590,6 +1596,7 @@ static int* ToggleVar(int it) {
     case ITEM_RELICHINT: return &g_RelicHint;
     case ITEM_HUDLIQUID: return &g_HudLiquidSim;
     case ITEM_AUTOREC: return &g_AutoRecord;
+    case ITEM_GLITCH_RING: return &g_GlitchRing;
     }
     return NULL;
 }
@@ -1615,14 +1622,14 @@ static void Change(int dir) {
             // only the values that work; the rest are kept for later
             g_Cheat.character = Cheat_CharacterNext(g_Cheat.character, dir);
             fprintf(stderr, "[cheat] menu: character %d\n", g_Cheat.character);
-            Wide_SaveIni();
+            PortIni_Save();
         } else if (flag) {
             *flag ^= 1;
             fprintf(stderr,
                     "[cheat] menu: refill %d invincible %d walls %d items %d\n",
                     g_Cheat.refill, g_Cheat.invincible, g_Cheat.walls,
                     g_Cheat.items);
-            Wide_SaveIni();
+            PortIni_Save();
         }
         return;
     }
@@ -1636,13 +1643,14 @@ static void Change(int dir) {
         }
         if (scale == WIDE_SCALE_MAX || (scale >= lo && scale <= hi)) {
             Wide_MenuSet(scale);
+            PortIni_WriteGlitchRing();
         }
 #ifndef __SWITCH__
     } else if (it == ITEM_FULLSCREEN) {
         g_Fullscreen = !Psyz_VideoGetFullscreen();
         Psyz_VideoSetFullscreen(g_Fullscreen);
         fprintf(stderr, "[video] menu: fullscreen %d\n", g_Fullscreen);
-        Wide_SaveIni();
+        PortIni_Save();
 #endif
     } else if (it == ITEM_VOICE) {
         // the next spoken line uses the new set
@@ -1652,21 +1660,21 @@ static void Change(int dir) {
         } while (!Voice_SetAvailable(g_VoiceSet));
         fprintf(
             stderr, "[voice] menu: voice %s\n", g_VoiceSetNames[g_VoiceSet]);
-        Wide_SaveIni();
+        PortIni_Save();
     } else if (it == ITEM_MUSIC) {
         if (Music_FilesAvailable()) { // the track restarts from the new source
             g_MusicFiles ^= 1;
             Music_Switched();
             fprintf(stderr, "[music] menu: music_source %s\n",
                     g_MusicFiles ? "enhanced" : "original");
-            Wide_SaveIni();
+            PortIni_Save();
         }
     } else if (it == ITEM_LANGUAGE) {
         // saved only: the language of this run is fixed at boot
         g_LangNext ^= 1;
         fprintf(stderr, "[lang] menu: language %s at the next start\n",
                 g_LangNext ? "uk" : "en");
-        Wide_SaveIni();
+        PortIni_Save();
     } else if (it == ITEM_BUTTONS) {
         // AUTO, PLAYSTATION, XBOX, NINTENDO
         static const int order[] = {-1, BUTTONS_PSX, BUTTONS_XBOX,
@@ -1679,9 +1687,13 @@ static void Change(int dir) {
         Buttons_Update();
         fprintf(stderr, "[buttons] menu: buttons %s\n",
                 g_ButtonPick < 0 ? "auto" : g_ButtonSetNames[g_ButtonPick]);
-        Wide_SaveIni();
+        PortIni_Save();
     } else if (it == ITEM_ASPECT) {
+        int before = g_Aspect;
         Wide_SetAspect(g_Aspect + dir); // at the next vsync
+        if (g_Aspect != before) {
+            PortIni_WriteGlitchRing();
+        }
     } else if (it == ITEM_CONFIRM) {
         g_MenuConfirm = (g_MenuConfirm + dir + MENU_CONFIRMS) % MENU_CONFIRMS;
         fprintf(stderr, "[pad] menu: menu_confirm %s (now %s)\n",
@@ -1689,58 +1701,58 @@ static void Change(int dir) {
                 PortMenu_ConfirmMode() == MENU_CONFIRM_AUTO
                     ? "stock"
                     : g_MenuConfirmNames[PortMenu_ConfirmMode()]);
-        Wide_SaveIni();
+        PortIni_Save();
     } else if (it == ITEM_WARPMAP) {
         g_WarpMapPick ^= 1;
         fprintf(stderr, "[warp] menu: warp_map %d\n", g_WarpMapPick);
-        Wide_SaveIni();
+        PortIni_Save();
     } else if (it == ITEM_CDROOMS || it == ITEM_LOADING) {
         flag = it == ITEM_CDROOMS ? &g_SkipCdRooms : &g_ShowLoadingText;
         *flag ^= 1;
         fprintf(stderr,
                 "[cdroom] menu: skip_cd_rooms %d show_loading_text %d\n",
                 g_SkipCdRooms, g_ShowLoadingText);
-        Wide_SaveIni();
+        PortIni_Save();
     } else if (it == ITEM_DIALOGSKIP) {
         g_DialogSkip ^= 1;
         fprintf(stderr, "[dlgskip] menu: dialogue_skip %d\n", g_DialogSkip);
-        Wide_SaveIni();
+        PortIni_Save();
     } else if (it == ITEM_MENUFILL) {
         g_MenuFill ^= 1;
         fprintf(stderr, "[video] menu: menu_fill_screen %d\n", g_MenuFill);
-        Wide_SaveIni();
+        PortIni_Save();
     } else if (it == ITEM_EDGEFADE) {
         g_RoomEdgeFade ^= 1;
         fprintf(stderr, "[video] menu: room_edge_fade %d\n", g_RoomEdgeFade);
-        Wide_SaveIni();
+        PortIni_Save();
     } else if (it == ITEM_OVERLAY || it == ITEM_FPS) {
         flag = it == ITEM_OVERLAY ? &g_OverlayOn : &g_FpsOn;
         *flag ^= 1;
         fprintf(stderr, "[overlay] menu: overlay %d fps %d\n", g_OverlayOn,
                 g_FpsOn);
-        Wide_SaveIni();
+        PortIni_Save();
     } else if (it == ITEM_EDITOR) {
         // Editor_OnFrame opens or closes the port at the next vsync
         g_EditorOn ^= 1;
         fprintf(stderr, "[editor] menu: editor %d\n", g_EditorOn);
-        Wide_SaveIni();
+        PortIni_Save();
     } else if (it == ITEM_STICKDEAD || it == ITEM_LOOKDEAD) {
         flag = it == ITEM_STICKDEAD ? &g_StickDead : &g_LookDead;
         *flag = MAX(5, MIN(90, *flag + dir * 5));
-        Wide_SaveIni();
+        PortIni_Save();
     } else if (it == ITEM_LOOKRANGE) {
         g_LookRange = MAX(0, MIN(120, g_LookRange + dir * 8));
-        Wide_SaveIni();
+        PortIni_Save();
     } else if (it == ITEM_RELICTOG) {
         g_RelicToggle ^= 1;
-        Wide_SaveIni();
+        PortIni_Save();
     } else if (it == ITEM_JPCARDS) {
         g_JpCards = (g_JpCards + dir + JP_CARDS_MODES) % JP_CARDS_MODES;
-        Wide_SaveIni(); // read once at the start
+        PortIni_Save(); // read once at the start
     } else if ((flag = ToggleVar(it))) {
         *flag ^= 1;
         fprintf(stderr, "[menu] row %d = %d\n", it, *flag);
-        Wide_SaveIni();
+        PortIni_Save();
     }
 }
 
@@ -1765,6 +1777,9 @@ static void Activate(void) {
         } else if (it == ITEM_BACK) {
             cat = CAT_TOP;
             sel = cat_from;
+        } else if (it == ITEM_GLITCH_SAVE) {
+            GlitchRing_Save();
+            Close();
         } else if (it == ITEM_CLOSE) {
             Close();
         } else if (it == ITEM_EXIT || it == ITEM_RESTART) {
@@ -1814,7 +1829,7 @@ static void Activate(void) {
         } else if (sel == CTL_RESET) {
             Psyz_PadsMapReset();
             fprintf(stderr, "[controls] menu: defaults\n");
-            Wide_SaveIni();
+            PortIni_Save();
         } else {
             page = PAGE_MAIN;
             sel = 0; // the KEYS row of its category
@@ -1866,7 +1881,7 @@ static void Bind(PsyzInputDevice dev, int code) {
     fprintf(stderr, "[controls] menu: %s %s = %s\n", ctl_rows[sel].en,
             dev == PSYZ_INPUT_KEY ? "key" : "pad",
             Psyz_PadsInputName(dev, code));
-    Wide_SaveIni();
+    PortIni_Save();
 }
 
 // A capture: wait until every input is up, then take the first key (PC)
@@ -2188,6 +2203,7 @@ static const struct {
     {'<', G("...#.", "..#..", ".#...", "#....", ".#...", "..#..", "...#.")},
     {'>', G(".#...", "..#..", "...#.", "....#", "...#.", "..#..", ".#...")},
     {'-', G(".....", ".....", ".....", "#####", ".....", ".....", ".....")},
+    {'_', G(".....", ".....", ".....", ".....", ".....", ".....", "#####")},
     {'.', G(".....", ".....", ".....", ".....", ".....", ".##..", ".##..")},
     {',', G(".....", ".....", ".....", ".....", ".##..", "..#..", ".#...")},
     {'/', G("....#", "...#.", "...#.", "..#..", ".#...", ".#...", "#....")},
@@ -3855,6 +3871,7 @@ int g_ElevatorFront = 1;                      // sotn.ini, game.h
 int g_HudLiquidSim = 1;                       // sotn.ini, game.h
 u32 g_ElevatorOrnTimer;                       // the elevator entity, game.h
 static int room_num = -1; // the index in g_api.o.rooms, as the teleport uses
+int PortMenu_Room(void) { return room_num; }
 static int fps;
 
 static const char* StageLabel(int stage) {
@@ -3968,6 +3985,33 @@ static void DrawOverlay(void) {
     Rect(x1 - (4 + maxlen * CELL_W) * tz, y0 + tz, (maxlen * CELL_W + 4) * tz,
          (n * 9 + 2) * tz, 8, 8, 24);
     tz = 1;
+}
+
+static void DrawGlitchNotice(void) {
+    const GlitchNotice* notice = GlitchRing_Notice();
+    if (!notice) {
+        return;
+    }
+    int x0, y0, x1, y1;
+    ViewRect(&x0, &y0, &x1, &y1);
+    int x = px_cx + (int)((x0 - px_cx) * px_a) + 4;
+    int y = y1 - 14;
+    int width = strlen(notice->message);
+    char folder[sizeof(notice->folder)];
+    if (notice->folder[0]) {
+        int i;
+        for (i = 0; notice->folder[i]; i++) {
+            folder[i] = SDL_toupper(notice->folder[i]);
+        }
+        folder[i] = 0;
+        y -= 18;
+        width = MAX(width, i + 1);
+        Text(x, y + 9, "RECORDINGS/", 255, 255, 255);
+        Text(x, y + 18, folder, 255, 255, 255);
+        Text(x + i * CELL_W, y + 18, "/", 255, 255, 255);
+    }
+    Text(x, y, notice->message, 255, 255, 64);
+    Rect(x - 2, y - 2, width * CELL_W + 4, y1 - y - 2, 8, 8, 24);
 }
 
 int g_WarpMapPick = 1; // warp_map: the portal picks the room on the map
@@ -4332,16 +4376,9 @@ void PortMenu_Draw(OT_TYPE* ot) {
     overlay_start = tile_count;
     tile_ot = &overlay_ot[tile_buf];
     ClearOTag(tile_ot, 1);
-    // The game-over melt takes a copy of the last scene from the draw page.
-    if (g_StageId != STAGE_ST0 &&
-        ((g_GameState == Game_Play && g_GameEngineStep == Engine_10) ||
-         (g_GameState == Game_GameOver &&
-          g_GameStep <= Gameover_AllocResources))) {
-        drawn = warp_hint = 0;
-        return;
-    }
     px_a = Wide_PixelAspect();
     px_a = px_a > 0.98f && px_a < 1.02f ? 1 : px_a;
+    DrawGlitchNotice();
     if (warp_hint && !is_open) { // the warp portal map: name and buttons
         char s[LINE_MAX];
         int x0, y0, x1, y1;
@@ -4372,6 +4409,7 @@ void PortMenu_Draw(OT_TYPE* ot) {
         DrawOverlay();
         return;
     }
+    GlitchRing_MenuDrawn();
     frame++;
     if (page == PAGE_MAIN) {
         DrawMain();
@@ -4395,11 +4433,16 @@ void PortMenu_Draw(OT_TYPE* ot) {
 
 bool PortMenu_HasOverlay(void) { return tile_count > overlay_start; }
 
+// The overlay is a psyz late pass: it never reaches VRAM or the canvas, and
+// the present draws it over the frame and its HD pictures (C97). So no copy
+// of the page (the game-over melt) and no later frame keeps it.
 void PortMenu_Present(void) {
     DRAWENV env;
     if (PortMenu_HasOverlay()) {
         Wide_OverlayEnv(&env);
         PutDrawEnv(&env);
+        Psyz_VideoSetLate(1);
         DrawOTag(&overlay_ot[tile_buf]);
+        Psyz_VideoSetLate(0);
     }
 }

@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Wide view. The Switch uses the 16:9 screen; a PC uses the whole window
-// width (an ultrawide too), up to a 960 game pixel view. The player picks
-// an integer scale. In stage mode
-// psyz draws a canvas of (screen / scale) game pixels; the stage code reads
-// the extra pixels per side in g_WideX. g_WideY stays 0. The stage clip
-// opens to the whole frame where the room continues above or below the view.
-// In tall rooms the camera keeps the PS1 bars outside the visible canvas
-// where the scroll range permits. A one-screen room keeps the PS1 bars.
-// The Saturn band and slides into rooms with a lower top are unchanged.
-// Only rows 20..226 must fit, so docked shows the stage at
-// scale 5 (384x216) shows rows 16..231 inclusive. A frame
-// without the stage camera (cutscene clip, menus) keeps the PS1 clip 20..226
-// and the black bars (Wide_ClearBars). Other display modes show the PS1
-// frame at the largest integer scale that fits (docked 4).
+// width (an ultrawide too), up to a 960 game pixel view, at an integer
+// scale the player picks. psyz draws a canvas of (screen / scale) game
+// pixels; the stage code reads the extra columns per side in g_WideX (0 in
+// 4:3). g_WideY stays 0. Stage rows, one rule for every aspect (C91, C95):
+// a tall room shows the PS1 camera and the real rows past the PS1 clip, and
+// its camera stops at tile rows 1 and N-2 where the canvas shows them
+// (Wide_EdgeY: 12 rows top, 4 bottom on a 240-row canvas). A one-screen
+// room keeps the PS1 bars (rows 20..226). Saturn bands stay black. Only ST0
+// in 16:9 keeps its hold and trim (C61, C77). Docked at scale 5 (384x216)
+// the canvas shows about rows 16..231: only rows 20..226 must fit. A frame
+// without the stage camera (cutscene clip, menus) keeps the PS1 clip and
+// the black bars (Wide_ClearBars). The port overlay is drawn last, in its
+// own pass (Wide_OverlayEnv, C94).
 #include <game.h>
 #include "pc.h"
 #include <psyz/input.h>
@@ -938,8 +938,6 @@ static const Wide43Rule* Wide_Rule43(int w, int h) {
     return NULL;
 }
 
-static bool overlay_on_page[2];
-
 void Wide_OverlayEnv(DRAWENV* out) {
     // This draw page becomes the other buffer's display page on the flip.
     const RECT* frame = &g_CurrentBuffer->next->disp.disp;
@@ -951,37 +949,15 @@ void Wide_OverlayEnv(DRAWENV* out) {
     out->ofs[0] = frame->x;
     out->ofs[1] = frame->y;
     out->isbg = 0;
-    overlay_on_page[g_CurrentBuffer - g_GpuBuffers] = true;
     if (rule && rule->visible < rule->w) {
         out->clip.x += (rule->w - rule->visible) / 2;
         out->clip.w = rule->visible;
     }
 }
 
-static void Wide_ClearOverlayBars(const DRAWENV* draw, RECT frame) {
-    RECT bar = frame;
-    int end = frame.y + frame.h;
-
-    bar.h = MIN(draw->clip.y, end) - frame.y;
-    if (bar.h > 0) {
-        ClearImage(&bar, 0, 0, 0);
-    }
-    bar.y = MAX(draw->clip.y + draw->clip.h, frame.y);
-    bar.h = end - bar.y;
-    if (bar.h > 0) {
-        ClearImage(&bar, 0, 0, 0);
-    }
-}
-
 void Wide_PutEnvs(DRAWENV* draw, DISPENV* disp) {
     const Wide43Rule* rule =
         cfg_scale ? Wide_Rule43(disp->disp.w, disp->disp.h) : NULL;
-    int page = g_CurrentBuffer - g_GpuBuffers;
-    if (overlay_on_page[page]) {
-        // The clipped game pass leaves these rows from the page's last use.
-        Wide_ClearOverlayBars(draw, g_CurrentBuffer->next->disp.disp);
-        overlay_on_page[page] = false;
-    }
     if (rule && rule->visible < rule->w) {
         // Give psyz the actual framebuffer width for its scale calculation.
         // Keep DRAWENV.ofs so primitives still use the original coordinates.
@@ -1009,8 +985,9 @@ void Wide_OnFrame(void) {
     bool ending, pause;
     const Wide43Rule* rule;
     RECT* clip = &g_GpuBuffers[0].draw.clip;
-    // 4:3: the PS1 view. No wide columns (g_WideX 0) and the PS1 camera
-    // (5087C.c runs WideCamera only with g_WideX), at the largest integer
+    // 4:3: the PS1 view. No wide columns (g_WideX 0), the stock camera
+    // (5087C.c runs WideCamera only with g_WideX) with the tall-room edge
+    // trim of C95 (Wide_ClampStageY), at the largest integer
     // scale that fits, square pixels, nearest: 256x240 is 768x720 at 720p.
     // It is a native output as 16:9 (psyz renders at that scale), so HD
     // textures and the after-images stay sharp. The title and the select
