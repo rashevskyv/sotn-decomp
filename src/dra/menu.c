@@ -5,6 +5,7 @@
 #include "servant.h" // for InitializeMode enum
 #ifdef PLATFORM_PSYZ
 #include "../pc/pc.h"
+#include "../pc/wide.h"
 #endif
 
 #if REGION != REGION_JP
@@ -65,6 +66,7 @@ static u32 g_MenuTint;
 #define STAT_SIGN_DX 51
 // The framebuffer stays 384 wide. The 4:3 rule presents columns [32, 352).
 static bool s_CompactPause;
+static u32 s_MenuOpenT; // g_Timer when the pause menu opened: marquee frame 0
 #define MENU_X(wide, compact) (s_CompactPause ? (compact) : (wide))
 #define PAUSE_LEFT 32
 #define PAUSE_RIGHT 352
@@ -959,8 +961,7 @@ static void DrawCompactRelicName(MenuContext* ctx, s32 i, s32 x, s32 y) {
         tpage = 7;
     }
     if (over > 0) {
-        s32 phase = g_Timer % (120 + 3 * over);
-        u += MIN(MAX(phase - 60, 0) / 3, over);
+        u += Wide_MarqueeOff(over, g_Timer - s_MenuOpenT);
     }
     MenuDrawSprite(ctx, x, y, field, 0x10, u, v, 0x1A1, tpage, 1, 0, 0);
 }
@@ -1513,7 +1514,8 @@ void MenuTimeAttackDraw(MenuContext* ctx) {
 #ifdef PLATFORM_PSYZ
             if (s_CompactPause) {
                 Marquee_Str(g_MenuStr[53 + c_strTimeAttackEntry[entryIdx]],
-                            cursorX + 21, cursorY, 200, ctx, g_Timer);
+                            cursorX + 21, cursorY, 200, ctx,
+                            g_Timer - s_MenuOpenT);
             } else
 #endif
                 MenuDrawStr(g_MenuStr[53 + c_strTimeAttackEntry[entryIdx]],
@@ -2955,7 +2957,8 @@ void func_800F8990(MenuContext* ctx, s32 x, s32 y) {
         func_800F892C(i, myX - 16, myY - 4, ctx);
 #ifdef PLATFORM_PSYZ
         if (s_CompactPause) {
-            Marquee_Str(equipName, myX, myY, 96, ctx, g_Timer);
+            Marquee_Str(
+                equipName, myX, myY, 96, ctx, g_Timer - s_MenuOpenT);
         } else
 #endif
             MenuDrawStr(equipName, myX, myY, ctx);
@@ -3073,7 +3076,7 @@ static void DrawEquippedName(
                     count     ? 64
                     : row < 2 ? 88
                               : 80,
-                    ctx, g_Timer);
+                    ctx, g_Timer - s_MenuOpenT);
     } else {
         MenuDrawStr(name, 112, EQ_TEXT_Y(row), ctx);
     }
@@ -4047,8 +4050,11 @@ void func_800FA3C4(s32 cursorIndex, s32 arg1, s32 arg2) {
 #ifdef PLATFORM_PSYZ
         // port: a red bar under the name, as the red bars of the other lists,
         // not a white frame over the cells. It ends 2 px before the count.
+        // the columns of func_800F8990: the 4:3 window starts at x 36
+        // and its columns are 148 apart; the count tens start 104 past x0
+        x0 = menu->cursorX + MENU_X(0x28, 39) + a * MENU_X(0xA8, 148);
         if (!arg1) {
-            func_800F5E68(menu, 0, x0, y0, 0x76, 0xB, 0, 1);
+            func_800F5E68(menu, 0, x0, y0, MENU_X(0x76, 102), 0xB, 0, 1);
             return;
         }
 #endif
@@ -5040,6 +5046,10 @@ block_4:
             func_800FABEC(MENU_DG_BG);
             D_80137608 = 0;
             g_IsSelectingEquipment = 0;
+#ifdef PLATFORM_PSYZ
+            s_MenuOpenT = g_Timer; // the marquees start again (C92)
+            s_PocketT = 0;
+#endif
             g_MenuStep = MENU_STEP_OPENED;
         }
         break;

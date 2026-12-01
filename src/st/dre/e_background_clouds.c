@@ -14,7 +14,6 @@ void EntityBackgroundClouds(Entity* self) {
 #define wx WIDE_X
 #endif
 
-    WIDE_MARK_HELD(self);
     switch (self->step) {
     case 0:
         InitializeEntity(g_EInitInteractable);
@@ -39,7 +38,7 @@ void EntityBackgroundClouds(Entity* self) {
         prim->type = PRIM_G4;
         prim->x0 = prim->x2 = -wx;
         prim->x1 = prim->x3 = 0x100 + wx;
-        prim->y0 = prim->y1 = 0x6E - WIDE_VIEW_Y(g_Tilemap.scrollY.i.hi);
+        prim->y0 = prim->y1 = 0x6E - g_Tilemap.scrollY.i.hi;
         prim->y2 = prim->y3 = 0xF0;
         setRGB0(prim, 16, 16, 16);
         LOW(prim->r1) = LOW(prim->r0);
@@ -57,7 +56,7 @@ void EntityBackgroundClouds(Entity* self) {
             camX += 95;
         }
 #endif
-        camY = 32 - WIDE_VIEW_Y(g_Tilemap.scrollY.i.hi);
+        camY = 32 - g_Tilemap.scrollY.i.hi;
         while (prim != NULL) {
             prim->tpage = 0xF;
             prim->clut = 5;

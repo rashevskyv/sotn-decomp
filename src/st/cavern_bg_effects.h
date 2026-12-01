@@ -85,8 +85,7 @@ void func_us_801C12B0(Entity* self) {
     ptr = &water_surface_lines[(self->params & 0xFF) * 5];
     // wide view: the window grows by the margins (0 in 4:3)
     scrollX = g_Tilemap.scrollX.i.hi - 0x10 - WIDE_X;
-    scrollY = WIDE_VIEW_Y(g_Tilemap.scrollY.i.hi);
-    WIDE_MARK_HELD(self);
+    scrollY = g_Tilemap.scrollY.i.hi;
     xOffset = scrollX + 0x120 + 2 * WIDE_X;
     var_s5 = &D_us_8018112C[self->animCurFrame * 4];
     var_s8 = var_s5[1];
@@ -219,8 +218,7 @@ void func_us_801C15F8(Entity* self) {
     ptr = &water_tile_rects[(self->params & 0xFF) * 4];
     i = (self->params >> 8) & 0xFF;
     scrollX = g_Tilemap.scrollX.i.hi - 0x10 - WIDE_X;
-    scrollY = WIDE_VIEW_Y(g_Tilemap.scrollY.i.hi) - 0x10 - WIDE_Y;
-    WIDE_MARK_HELD(self);
+    scrollY = g_Tilemap.scrollY.i.hi - 0x10 - WIDE_Y;
     xOffset = scrollX + 0x120 + 2 * WIDE_X;
     yOffset = scrollY + 0x100 + 2 * WIDE_Y;
 
@@ -380,8 +378,7 @@ void func_us_801C1844(Entity* self) {
     sp38 = (self->params >> 8) & 0xFF;
     ptr = &D_us_8018133C[(self->params & 0xFF) * 4];
     scrollX = g_Tilemap.scrollX.i.hi - 0x10 - WIDE_X;
-    scrollY = WIDE_VIEW_Y(g_Tilemap.scrollY.i.hi);
-    WIDE_MARK_HELD(self);
+    scrollY = g_Tilemap.scrollY.i.hi;
     xOffset = scrollX + 0x120 + 2 * WIDE_X;
     yOffset = scrollY + 0xE0;
     var_s5 = &D_us_8018112C[20];
@@ -581,8 +578,7 @@ void EntityBgColumnsParallax(Entity* self) {
     scrollX = g_Tilemap.scrollX.i.hi;
     scrollX /= 2;
     scrollX &= 0xFF;
-    scrollY = WIDE_VIEW_Y(g_Tilemap.scrollY.i.hi);
-    WIDE_MARK_HELD(self);
+    scrollY = g_Tilemap.scrollY.i.hi;
 #ifdef STAGE_IS_RNO4
     {
 #else
@@ -711,8 +707,7 @@ void func_us_801C1EE4(Entity* self) {
     scrollX *= 3;
     scrollX /= 8;
     scrollX &= 0xFF;
-    scrollY = WIDE_VIEW_Y(g_Tilemap.scrollY.i.hi);
-    WIDE_MARK_HELD(self);
+    scrollY = g_Tilemap.scrollY.i.hi;
     yOffset = 0x50 - scrollY;
     if (yOffset < 0) {
         yOffset = 0;
@@ -844,8 +839,7 @@ void func_us_801C21AC(Entity* self) {
     }
 
     posY = self->posY.i.hi;
-    scrollY = WIDE_VIEW_Y(g_Tilemap.scrollY.i.hi);
-    WIDE_MARK_HELD(self);
+    scrollY = g_Tilemap.scrollY.i.hi;
 
     if (posY >= 0) {
         scrollY %= 0x20;
@@ -1005,10 +999,6 @@ void func_us_801C2474(Entity* self) {
     }
 
     g_api.SetVolumeCommand22_23(volume, pan);
-#ifdef PLATFORM_PSYZ
-    scrollY = WIDE_VIEW_Y(scrollY); // the sound keeps the PS1 scroll
-    WIDE_MARK_HELD(self);
-#endif
     self->ext.et_801C12B0.clut++;
     if (self->ext.et_801C12B0.clut >= 0xE) {
         self->ext.et_801C12B0.clut = 0;
@@ -1114,8 +1104,7 @@ void func_us_801C2850(Entity* self) {
 
     prim = self->ext.et_801C12B0.prim;
     scrollX = g_Tilemap.scrollX.i.hi;
-    scrollY = WIDE_VIEW_Y(g_Tilemap.scrollY.i.hi);
-    WIDE_MARK_HELD(self);
+    scrollY = g_Tilemap.scrollY.i.hi;
     self->ext.et_801C12B0.unk80++;
     if (scrollY > 0x300) {
         var_s4 = 0x3E0;
@@ -1217,8 +1206,7 @@ void func_us_801C2B78(Entity* self) {
 
     prim = self->ext.et_801C12B0.prim;
     scrollX = g_Tilemap.scrollX.i.hi;
-    scrollY = WIDE_VIEW_Y(g_Tilemap.scrollY.i.hi);
-    WIDE_MARK_HELD(self);
+    scrollY = g_Tilemap.scrollY.i.hi;
     self->ext.et_801C12B0.unk80++;
     if (scrollY > 0x4D0) {
         var_s3 = 0x5B0;
@@ -1315,8 +1303,7 @@ void func_us_801C2E60(Entity* self) {
 
     prim = self->ext.et_801C12B0.prim;
     scrollX = g_Tilemap.scrollX.i.hi;
-    scrollY = WIDE_VIEW_Y(g_Tilemap.scrollY.i.hi);
-    WIDE_MARK_HELD(self);
+    scrollY = g_Tilemap.scrollY.i.hi;
     self->ext.et_801C12B0.unk80++;
     if (self->ext.et_801C12B0.unk80 >= LEN(D_us_8018152C)) {
         self->ext.et_801C12B0.unk80 = 0;
@@ -1403,8 +1390,7 @@ void func_us_801C3160(Entity* self) {
 
     prim = self->ext.et_801C12B0.prim;
     scrollX = g_Tilemap.scrollX.i.hi;
-    scrollY = WIDE_VIEW_Y(g_Tilemap.scrollY.i.hi);
-    WIDE_MARK_HELD(self);
+    scrollY = g_Tilemap.scrollY.i.hi;
     self->ext.et_801C12B0.unk80++;
     if (scrollY < 0xF0) {
         yOffset = 0xB0;
@@ -1491,8 +1477,7 @@ void func_us_801C3160(Entity* self) {
     // This is probably an alternative Primitive type
     prim = self->ext.et_801C12B0.prim;
     scrollX = g_Tilemap.scrollX.i.hi;
-    scrollY = WIDE_VIEW_Y(g_Tilemap.scrollY.i.hi);
-    WIDE_MARK_HELD(self);
+    scrollY = g_Tilemap.scrollY.i.hi;
     self->ext.et_801C12B0.unk80++;
     if (scrollY < 0xF0) {
         if (!params) {
@@ -1610,8 +1595,7 @@ void func_us_801C34EC(Entity* self) {
     tpage = *ptr;
     prim = self->ext.et_801C12B0.prim;
     scrollX = g_Tilemap.scrollX.i.hi;
-    scrollY = WIDE_VIEW_Y(g_Tilemap.scrollY.i.hi);
-    WIDE_MARK_HELD(self);
+    scrollY = g_Tilemap.scrollY.i.hi;
     self->ext.et_801C12B0.unk80++;
     if (scrollY < 0xF0) {
 #ifdef STAGE_IS_BO3
@@ -1697,8 +1681,7 @@ void func_us_801C37C8(Entity* self) {
     clut = self->ext.et_801C12B0.clut + 0xA0;
     prim = self->ext.et_801C12B0.prim;
     scrollX = g_Tilemap.scrollX.i.hi;
-    scrollY = WIDE_VIEW_Y(g_Tilemap.scrollY.i.hi);
-    WIDE_MARK_HELD(self);
+    scrollY = g_Tilemap.scrollY.i.hi;
 
     if (scrollX < 0x288 + WIDE_X) {
         xOffset = 0x218 - scrollX;
@@ -1762,8 +1745,7 @@ void func_us_801C3A04(Entity* self) {
 
     prim = self->ext.et_801C12B0.prim;
     posX = self->posX.i.hi;
-    scrollY = WIDE_VIEW_Y(g_Tilemap.scrollY.i.hi);
-    WIDE_MARK_HELD(self);
+    scrollY = g_Tilemap.scrollY.i.hi;
     self->ext.et_801C12B0.unk80++;
     yOffset = 0x120;
     yOffset -= scrollY;
@@ -1853,8 +1835,7 @@ void func_us_801C3CC4(Entity* self) {
 
     prim = self->ext.et_801C12B0.prim;
     posX = self->posX.i.hi;
-    scrollY = WIDE_VIEW_Y(g_Tilemap.scrollY.i.hi);
-    WIDE_MARK_HELD(self);
+    scrollY = g_Tilemap.scrollY.i.hi;
     self->ext.et_801C12B0.unk80++;
     if (self->ext.et_801C12B0.unk80 >= 9) {
         self->ext.et_801C12B0.unk80 = 0;
@@ -1964,8 +1945,7 @@ void func_us_801C3FB0(Entity* self) {
     scrollX *= 5;
     scrollX /= 4;
 
-    scrollY = WIDE_VIEW_Y(g_Tilemap.scrollY.i.hi);
-    WIDE_MARK_HELD(self);
+    scrollY = g_Tilemap.scrollY.i.hi;
     scrollY *= 5;
     scrollY /= 4;
     scrollY %= 0x20;
@@ -2057,8 +2037,7 @@ void func_us_801C4228(Entity* self) {
 
     prim = self->ext.et_801C12B0.prim;
     scrollX = g_Tilemap.scrollX.i.hi;
-    scrollY = WIDE_VIEW_Y(g_Tilemap.scrollY.i.hi);
-    WIDE_MARK_HELD(self);
+    scrollY = g_Tilemap.scrollY.i.hi;
     if (scrollX > 0x90) {
         xOffset = PLAYER.posX.i.hi + 0x10;
     } else {

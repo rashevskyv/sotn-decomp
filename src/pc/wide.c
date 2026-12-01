@@ -627,8 +627,8 @@ void Wide_LoadIni(const char* path) {
 static int canvas[4], canvas_zoom;
 
 // The PS1 stage clip of func_800E34DC: rows 20..226.
-#define CLIP_TOP 0x14
-#define CLIP_BOTTOM (0x14 + 0xCF)
+#define CLIP_TOP WIDE_CLIP_TOP
+#define CLIP_BOTTOM WIDE_CLIP_BOTTOM
 
 static bool Wide_HasStageSides(void) {
     return cfg_scale && g_WideX > 0 && last_disp.w * 3 > last_disp.h * 4;
@@ -727,7 +727,6 @@ void Wide_MoveCornerText(s32 prims, s32 left) {
     if ((!g_WideX && !g_WideY) || prims < 0 || prims >= MAX_PRIM_COUNT) {
         return;
     }
-    Wide_MarkHeld(prims); // it does not move up with the 16:9 hold
     for (p = &g_PrimBuf[prims]; p; p = p->next) {
         p->x0 += dx;
         p->x1 += dx;
@@ -794,10 +793,6 @@ void Wide_ResetHold(void) { hold_ofs = 0; }
 // Wide_BandClip). A menu canvas has its own env: 0.
 int Wide_HoldOfs(void) { return canvas_zoom ? 0 : hold_ofs; }
 
-s32 Wide_HeldY(void) {
-    return g_WideX && g_StageId != STAGE_ST0 ? Wide_HoldOfs() : 0;
-}
-
 // The black bars of a stage frame: on a stage start (func_800E34DC), as the
 // screen before may have drawn there, and on a new canvas.
 void Wide_ClearBars(void) {
@@ -815,48 +810,39 @@ void Wide_ClearBars(void) {
 // range, plus the PS1 bars) the rows stay black. A one-screen room keeps the
 // PS1 bars. The slide into a room whose top is below and the Saturn band
 // stay black too. psyz extends the clip to the canvas rows.
-void Wide_BandClip(int y0, int y1) {
+void Wide_BandClip(int y0, int y1, int hold) {
     DRAWENV* d0 = &g_GpuBuffers[0].draw;
     DRAWENV* d1 = &g_GpuBuffers[1].draw;
-    int lo, hi, view;
-    // no PS1 bar on a Saturn band side (art up to the band) or where a
-    // camera lock (g_Tilemap.y, height) stops inside the room
-    bool open0 = g_WideBandTop || g_Tilemap.y > 0;
-    bool open1 =
-        g_WideBandBottom || g_Tilemap.height < g_Tilemap.vSize * 256;
+    WideViewIn in = {
+        .wide = g_WideX != 0,
+        .scroll = g_Tilemap.scrollY.i.hi,
+        .hold = hold,
+        .y0 = y0,
+        .y1 = y1,
+        // no PS1 bar on a Saturn band side (art up to the band) or where a
+        // camera lock (g_Tilemap.y, height) stops inside the room
+        .open0 = g_WideBandTop || g_Tilemap.y > 0,
+        .open1 = g_WideBandBottom || g_Tilemap.height < g_Tilemap.vSize * 256,
+        .open_bar = open_bar,
+        .room_h = g_Tilemap.vSize * 256,
+        .st0 = g_StageId == STAGE_ST0,
+    };
+    WideView v;
+
+    Wide_BandRange(g_Tilemap.y, g_Tilemap.height, 240, g_WideY, 4, 252,
+                   g_WideBandTop, g_WideBandBottom, &in.lo, &in.hi);
+    in.psx_bars = Wide_StageHasPsxBars(in.lo, in.hi);
+    v = Wide_ViewRule(&in);
+    // the stage is drawn g_WideHoldY rows higher (the only writer)
+    g_WideHoldY = v.dy;
     if (d0->clip.y != d1->clip.y) {
         return; // the two-page clip of 42398.c
     }
-    Wide_BandRange(g_Tilemap.y, g_Tilemap.height, 240, g_WideY, 4, 252,
-                   g_WideBandTop, g_WideBandBottom, &lo, &hi);
-    if (!g_WideX) { // 4:3 has the PS1 camera; no view past its bars
-        g_WideHoldY =
-            Wide_HoldY(g_Tilemap.scrollY.i.hi, lo, hi, open0 ? -1 : CLIP_TOP,
-                       open1 ? -1 : DISP_STAGE_H - CLIP_BOTTOM);
-    }
-    view = g_Tilemap.scrollY.i.hi + g_WideHoldY;
-    // g_WideHoldY: the stage is drawn that many rows higher; the art goes
-    // on below the lock (the room is taller), so the bottom keeps it
-    d0->ofs[1] += hold_ofs - g_WideHoldY;
-    d1->ofs[1] += hold_ofs - g_WideHoldY;
-    hold_ofs = g_WideHoldY;
-    if (g_WideHoldY) {
-        y0 -= g_WideHoldY;
-        y1 = g_Tilemap.vSize * 256 - view;
-    }
-    Wide_PsxRows(lo, hi, view, open0 ? -DISP_STAGE_H : CLIP_TOP,
-                 open1 ? 2 * DISP_STAGE_H : CLIP_BOTTOM, &y0, &y1);
-    if (Wide_StageHasPsxBars(lo, hi)) {
-        y0 = MAX(y0, CLIP_TOP);
-        y1 = MIN(y1, CLIP_BOTTOM);
-    // A tall room can expose the art under a PS1 bar (Wide_OpenBar).
-    } else if (g_WideX && open_bar > 0) {
-        y0 = MIN(y0, -view);
-    } else if (g_WideX && open_bar < 0) {
-        y1 = MAX(y1, g_Tilemap.vSize * 256 - view);
-    }
-    y0 = Clamp(y0, 0, DISP_STAGE_H);
-    y1 = Clamp(y1, y0, DISP_STAGE_H);
+    d0->ofs[1] += hold_ofs - v.dy;
+    d1->ofs[1] += hold_ofs - v.dy;
+    hold_ofs = v.dy;
+    y0 = v.clip0;
+    y1 = v.clip1;
     d0->clip.y = d1->clip.y = y0;
     d0->clip.h = d1->clip.h = y1 - y0;
     stage_clip = 3;
@@ -905,7 +891,10 @@ int Wide_ClampStageY(int scroll, int lo, int hi, int* hold) {
     // A fixed range (a lock, a cutscene) keeps its scroll, and so does a bar
     // the view shows the room rows of
     open_bar = Wide_OpenBar(lo, hi, top, bottom, in_top, in_bottom);
-    if (open_bar || lo >= hi || g_CutsceneHasControl) {
+    // a tall room shows its real rows at the edges: the PS1 camera, no trim
+    // (owner, C91); ST0 keeps its trim and hold (C61, C77)
+    if (open_bar || lo >= hi || g_CutsceneHasControl ||
+        g_StageId != STAGE_ST0) {
         return scroll;
     }
     // The camera keeps the player in its rows (Wide_TrimKeepsPlayer), but

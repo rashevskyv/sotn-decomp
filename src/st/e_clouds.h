@@ -98,7 +98,6 @@ void EntityClouds(Entity* self) {
     s16* sp38;
     cloudData* cloudData;
 
-    WIDE_MARK_HELD(self);
     if (!self->step) {
         InitializeEntity(g_EInitInteractable);
         primIndex = g_api.func_800EDB58(PRIM_GT4, WIDE_POOL(0x60, 0xA0));

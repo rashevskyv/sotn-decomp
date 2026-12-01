@@ -59,6 +59,65 @@ static inline void Wide_PsxRows(
     }
 }
 
+// The PS1 stage clip of func_800E34DC: frame rows 20..226 of 240.
+#define WIDE_CLIP_TOP 0x14
+#define WIDE_CLIP_BOTTOM (0x14 + 0xCF)
+#define WIDE_FRAME_H 240
+
+// The stage view of one frame (C91), the one rule for every aspect: the
+// rows the stage is drawn higher (dy; the view is scroll + dy) and the
+// frame rows clip0..clip1 it may draw. Wide_BandClip is its only caller.
+// A tall room shows the PS1 camera and the real rows past the PS1 bars at
+// its top and bottom, in 4:3 and wider (owner, C91); a one-screen room keeps
+// the PS1 bars. Only ST0 keeps its 16:9 hold and bars.
+typedef struct {
+    int wide;         // g_WideX != 0: 16:9 and wider
+    int psx_bars;     // Wide_StageHasPsxBars
+    int lo, hi;       // the scroll range (Wide_BandRange)
+    int scroll;       // the camera row
+    int hold;         // the hold the 16:9 camera asks for (ST0, C80)
+    int y0, y1;       // the art rows of the room at scroll (frame rows)
+    int open0, open1; // no PS1 bar on this side (a lock, a Saturn band)
+    int open_bar;     // Wide_OpenBar of the camera: 1 top, -1 bottom
+    int room_h;       // vSize * 256
+    int st0;          // ST0 keeps its own 16:9 hold and bars (C61, C77)
+} WideViewIn;
+
+typedef struct {
+    int dy;
+    int clip0, clip1;
+} WideView;
+
+static inline WideView Wide_ViewRule(const WideViewIn* in) {
+    WideView v;
+    int y0 = in->y0, y1 = in->y1, view;
+
+    v.dy = in->wide && in->st0 ? in->hold : 0; // 4:3 never holds
+    view = in->scroll + v.dy;
+    if (v.dy) { // the art goes on below a lock (the room is taller)
+        y0 -= v.dy;
+        y1 = in->room_h - view;
+    }
+    if ((in->wide && in->st0) || in->lo >= in->hi) {
+        Wide_PsxRows(in->lo, in->hi, view,
+                     in->open0 ? -WIDE_FRAME_H : WIDE_CLIP_TOP,
+                     in->open1 ? 2 * WIDE_FRAME_H : WIDE_CLIP_BOTTOM, &y0,
+                     &y1);
+    }
+    if (in->psx_bars) {
+        y0 = y0 > WIDE_CLIP_TOP ? y0 : WIDE_CLIP_TOP;
+        y1 = y1 < WIDE_CLIP_BOTTOM ? y1 : WIDE_CLIP_BOTTOM;
+    // A tall room can expose the art under a PS1 bar (Wide_OpenBar).
+    } else if (in->wide && in->open_bar > 0) {
+        y0 = y0 < -view ? y0 : -view;
+    } else if (in->wide && in->open_bar < 0) {
+        y1 = y1 > in->room_h - view ? y1 : in->room_h - view;
+    }
+    v.clip0 = y0 < 0 ? 0 : y0 > WIDE_FRAME_H ? WIDE_FRAME_H : y0;
+    v.clip1 = y1 < v.clip0 ? v.clip0 : y1 > WIDE_FRAME_H ? WIDE_FRAME_H : y1;
+    return v;
+}
+
 // Trim the scroll range on each side. Keep the trims in proportion if the
 // room is too short to hide both bars.
 static inline int Wide_ClampTallY(
@@ -73,24 +132,6 @@ static inline int Wide_ClampTallY(
     lo += top_trim;
     hi -= bottom_trim;
     return scroll < lo ? lo : scroll > hi ? hi : scroll;
-}
-
-// 4:3 hold (the PS1 camera, the C61 ST0 idea): the rows the stage is drawn
-// higher (lower if < 0) so the view of a tall room starts at or below lo +
-// top and ends at or above hi + 240 - bottom, the rows the PS1 shows
-// between its bars. The camera keeps its PS1 place. A side < 0 is open (a
-// camera lock, a Saturn band). A one-screen room keeps the PS1 bars.
-static inline int Wide_HoldY(int scroll, int lo, int hi, int top, int bottom) {
-    if (top >= 0 && bottom >= 0 && lo + top > hi - bottom) {
-        return 0;
-    }
-    if (top >= 0 && scroll < lo + top) {
-        return lo + top - scroll;
-    }
-    if (bottom >= 0 && scroll > hi - bottom) {
-        return hi - bottom - scroll;
-    }
-    return 0;
 }
 
 // The top trim must not leave the player py above the view. On the PS1 the
@@ -277,6 +318,22 @@ static inline int Wide_LookClamp(int base, int look, int p, int a, int b) {
         s = p - b < base ? p - b : base;
     }
     return s;
+}
+
+// The marquee offset (px) of a name `over` px wider than its field, t frames
+// after the pause menu opened: 0 for 4 s, then slide 1 px per 3 frames to
+// `over`, stand 3 s, slide back to 0, stand 3 s, and so on (owner, C92).
+static inline int Wide_MarqueeOff(int over, unsigned t) {
+    unsigned s = 3u * over, p;
+
+    if (over <= 0 || t < 240) {
+        return 0;
+    }
+    p = (t - 240) % (2 * (s + 180));
+    return p < s         ? p / 3
+           : p < s + 180 ? over
+           : p < 2 * s + 180 ? over - (int)(p - s - 180) / 3
+                             : 0;
 }
 
 #endif

@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include "pc.h"
 #include "weapon.h"
+#include "wide.h"
 
 extern Equipment g_EquipDefs[]; // src/dra/dra.h
 int func_8010EDB8(void);
@@ -63,12 +64,8 @@ void Marquee_Str(const char* str, s32 x, s32 y, s32 w, MenuContext* ctx,
                  u32 frame) {
     MenuContext c = *ctx; // the window's clip rect becomes the field
     const char* s = LANG_CELL(str);
-    s32 over = Marquee_Over(s, w), ph, off = 0;
+    s32 off = Wide_MarqueeOff(Marquee_Over(s, w), frame);
 
-    if (over > 0) {
-        ph = frame % (120 + 3 * over);
-        off = ph < 60 ? 0 : ph < 60 + 3 * over ? (ph - 60) / 3 : over;
-    }
     c.unk1.x = x;
     c.unk1.w = w;
     MenuDrawStr(s, x - off, y, &c);

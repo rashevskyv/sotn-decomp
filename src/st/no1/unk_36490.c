@@ -124,12 +124,6 @@ void func_us_801B6490(Entity* self) {
     s32 q;
 #endif
 
-#ifdef PLATFORM_PSYZ
-    // C86: the sky stays at its screen rows under the 16:9 hold
-    if (self->flags & FLAG_HAS_PRIMS) {
-        Wide_MarkHeld(self->primIndex);
-    }
-#endif
     x0 = D_us_80180ED4[self->params * 2 + 0] - g_Tilemap.scrollX.i.hi;
     x1 = D_us_80180ED4[self->params * 2 + 1] - g_Tilemap.scrollX.i.hi;
     if (self->params == 4) {
@@ -580,12 +574,6 @@ void func_us_801B7188(Entity* self) {
     s32 i;
     Primitive* prim;
 
-#ifdef PLATFORM_PSYZ
-    // C86: the sky stays at its screen rows under the 16:9 hold
-    if (self->flags & FLAG_HAS_PRIMS) {
-        Wide_MarkHeld(self->primIndex);
-    }
-#endif
     if (D_us_80180EEC != 1) {
         x0 = D_us_80180ED4[self->params * 2 + 0] - g_Tilemap.scrollX.i.hi;
         x1 = D_us_80180ED4[self->params * 2 + 1] - g_Tilemap.scrollX.i.hi;
@@ -716,7 +704,7 @@ void func_us_801B7188(Entity* self) {
                 }
 #endif
 
-                posY = -(WIDE_VIEW_Y(g_Tilemap.scrollY.i.hi) * 5) / 4;
+                posY = -(g_Tilemap.scrollY.i.hi * 5) / 4;
                 while (posY < -0x14A) {
                     posY += 0x14A;
                 }
@@ -822,7 +810,7 @@ void func_us_801B7188(Entity* self) {
                 posX += 0x90;
             }
 #endif
-            posY = -(WIDE_VIEW_Y(g_Tilemap.scrollY.i.hi) * 5) / 4;
+            posY = -(g_Tilemap.scrollY.i.hi * 5) / 4;
             while (posY < -0x14A) {
                 posY += 0x14A;
             }

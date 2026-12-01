@@ -243,16 +243,6 @@ s32 FindBossTeleport(u32 chunkX, u32 chunkY) {
 
 // Performs calculations for background parallax
 void func_800F0940(void) {
-#ifdef PLATFORM_PSYZ
-    // The 16:9 hold (C80, Wide_BandClip) draws the stage `held` rows higher
-    // than the camera scroll: the view starts at scroll + held. Work out the
-    // parallax for that view, then take `held` back off, as the draw env
-    // moves the backdrop up with the tiles. A layer that copies the scroll
-    // stays the same. 4:3 and ST0 (its own hold) keep their rows.
-    s32 held = Wide_HeldY();
-
-    g_Tilemap.scrollY.i.hi += held;
-#endif
     switch (g_BgLayers[0].scrollKind) {
     case 1:
         g_BgLayers[0].scrollX.i.hi = g_Tilemap.scrollX.i.hi;
@@ -309,10 +299,6 @@ void func_800F0940(void) {
 #endif
         break;
     }
-#ifdef PLATFORM_PSYZ
-    g_Tilemap.scrollY.i.hi -= held;
-    g_BgLayers[0].scrollY.i.hi -= held;
-#endif
 }
 
 s32 SetNextRoomToLoad(u32 x, u32 y) {
@@ -463,6 +449,7 @@ static void WideCamera(void) {
                                  g_PlayerY, 56, 200) -
                       scroll;
     scroll += put_y;
+    s32 hold_y = 0;
 #ifdef VERSION_PC
     s32 trim_hold;
     s32 view_y = Wide_ClampStageY(scroll, lo, hi, &trim_hold);
@@ -471,8 +458,8 @@ static void WideCamera(void) {
     // bar (lo + 20, the view at the gate), so no black bar is drawn at the
     // top (owner). The camera keeps its PS1 place (a jump, the lock at
     // x 848 that makes the room 256 rows tall), so the Dracula fight keeps
-    // its PS1 coordinates; Wide_BandClip draws the stage g_WideHoldY rows
-    // higher.
+    // its PS1 coordinates; Wide_BandClip draws the stage hold_y rows
+    // higher (g_WideHoldY).
     s32 hold = !psxBars && g_StageId == STAGE_ST0 && g_Tilemap.y == 0 &&
                g_Tilemap.vSize > 1 && g_DemoMode == Demo_None;
     if (age <= 30 || g_unkGraphicsStruct.unk24 || g_CutsceneHasControl ||
@@ -488,14 +475,14 @@ static void WideCamera(void) {
     // Remove the view adjustment with the look offset on the next update.
     put_y += view_y - scroll;
     scroll = view_y;
-    g_WideHoldY = hold ? MAX(lo + 20 - scroll, 0) : ease_y ? 0 : trim_hold;
+    hold_y = hold ? MAX(lo + 20 - scroll, 0) : ease_y ? 0 : trim_hold;
 #endif
     g_Tilemap.scrollY.i.hi = scroll;
     PLAYER.posY.i.hi = g_PlayerY - scroll;
     // the art rows on the screen: the clip hides the empty band of a room
     // shorter than the view
     Wide_BandClip(g_Tilemap.y + g_WideBandTop - scroll,
-                  g_Tilemap.height - g_WideBandBottom - scroll);
+                  g_Tilemap.height - g_WideBandBottom - scroll, hold_y);
 }
 #endif
 
@@ -715,7 +702,8 @@ block_25:
 #ifdef PLATFORM_PSYZ
     Wide_BandClip(g_Tilemap.y + g_WideBandTop - g_Tilemap.scrollY.i.hi,
                   g_Tilemap.height - g_WideBandBottom -
-                      g_Tilemap.scrollY.i.hi);
+                      g_Tilemap.scrollY.i.hi,
+                  0);
 #endif
     return 0;
 }

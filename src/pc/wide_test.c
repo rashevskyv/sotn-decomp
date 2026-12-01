@@ -30,6 +30,108 @@ static void stage(int w, int h, int ask, int k, int view, int wx, int pillar) {
     assert((w - v * s) / 2 == pillar);
 }
 
+// Wide_BandClip before Wide_ViewRule (C91 step 1): the rule must match it.
+static WideView old_band_clip(const WideViewIn* in) {
+    WideView v;
+    int y0 = in->y0, y1 = in->y1, hold = in->wide ? in->hold : 0;
+    int view = in->scroll + hold;
+    if (hold) {
+        y0 -= hold;
+        y1 = in->room_h - view;
+    }
+    if (in->wide || in->lo >= in->hi) {
+        Wide_PsxRows(in->lo, in->hi, view, in->open0 ? -240 : 20,
+                     in->open1 ? 480 : 227, &y0, &y1);
+    }
+    if (in->psx_bars) {
+        y0 = y0 > 20 ? y0 : 20;
+        y1 = y1 < 227 ? y1 : 227;
+    } else if (in->wide && in->open_bar > 0) {
+        y0 = y0 < -view ? y0 : -view;
+    } else if (in->wide && in->open_bar < 0) {
+        y1 = y1 > in->room_h - view ? y1 : in->room_h - view;
+    }
+    y0 = y0 < 0 ? 0 : y0 > 240 ? 240 : y0;
+    y1 = y1 < y0 ? y0 : y1 > 240 ? 240 : y1;
+    v.dy = hold;
+    v.clip0 = y0;
+    v.clip1 = y1;
+    return v;
+}
+
+// A room of vsize screens, no lock, no band, at this scroll.
+static WideView view_at(int wide, int vsize, int scroll, int hold) {
+    WideViewIn in = {0};
+    in.wide = wide;
+    in.room_h = vsize * 256;
+    Wide_BandRange(0, in.room_h, 240, 0, 4, 252, 0, 0, &in.lo, &in.hi);
+    in.scroll = scroll;
+    in.hold = hold;
+    in.y0 = -scroll;
+    in.y1 = in.room_h - scroll;
+    return Wide_ViewRule(&in);
+}
+
+static void view_rule(void) {
+    WideView v;
+    int n = 0;
+
+    // the rule is the old Wide_BandClip, over all inputs
+    for (int wide = 0; wide < 2; wide++)
+    for (int bars = 0; bars < 2; bars++)
+    for (int vs = 1; vs <= 2; vs++)
+    for (int o = 0; o < 4; o++)
+    for (int ob = -1; ob <= 1; ob++)
+    for (int hold = -14; hold <= 20; hold += 17)
+    for (int s = -20; s <= 280; s += 3) {
+        WideViewIn in = {wide, bars, 0, 0, s, hold, 0, 0, o & 1, o >> 1, ob,
+                         vs * 256};
+        WideView a, b;
+        Wide_BandRange(0, in.room_h, 240, 0, 4, 252, 0, 0, &in.lo, &in.hi);
+        in.y0 = -s;
+        in.y1 = in.room_h - s;
+        for (in.st0 = 0; in.st0 < 2; in.st0++) {
+            a = Wide_ViewRule(&in);
+            b = old_band_clip(&in);
+            if (!wide || in.st0) { // 4:3 and ST0: as before C91 step 6
+                assert(a.dy == b.dy && a.clip0 == b.clip0 &&
+                       a.clip1 == b.clip1);
+            } else if (in.lo < in.hi && !bars) { // 16:9 tall: the 4:3 rows
+                in.wide = 0;
+                b = old_band_clip(&in);
+                in.wide = 1;
+                assert(a.clip0 == b.clip0 && a.clip1 == b.clip1);
+            }
+            if (!wide || !in.st0) {
+                assert(a.dy == 0); // no hold but the ST0 one
+            }
+            n++;
+        }
+    }
+    assert(n > 10000);
+
+    // one-screen room: the PS1 bars, 4:3 and 16:9
+    v = view_at(0, 1, 4, 0);
+    assert(v.dy == 0 && v.clip0 == 20 && v.clip1 == 227);
+    v = view_at(1, 1, 4, 0);
+    assert(v.dy == 0 && v.clip0 == 20 && v.clip1 == 227);
+    // 4:3 tall room: real rows at the top, in the middle, at the bottom
+    v = view_at(0, 2, 4, 20);
+    assert(v.dy == 0 && v.clip0 == 0 && v.clip1 == 240);
+    v = view_at(0, 2, 130, 0);
+    assert(v.clip0 == 0 && v.clip1 == 240);
+    v = view_at(0, 2, 260, -13);
+    assert(v.dy == 0 && v.clip0 == 0 && v.clip1 == 240);
+    // 16:9 tall room: the same real rows, no hold (C91 step 6)
+    v = view_at(1, 2, 4, 20);
+    assert(v.dy == 0 && v.clip0 == 0 && v.clip1 == 240);
+    v = view_at(1, 2, 260, -13);
+    assert(v.dy == 0 && v.clip0 == 0 && v.clip1 == 240);
+    // a hand-off past the room top: black above the room
+    v = view_at(0, 2, -10, 0);
+    assert(v.clip0 == 10 && v.clip1 == 240);
+}
+
 int main(void) {
     int x, y, w, h;
 
@@ -127,16 +229,6 @@ int main(void) {
         Wide_PsxRows(8, 8, 8, -240, 480, &y0, &y1);
         assert(y0 == 8 && y1 == 232);
     }
-
-    // 4:3 hold: a tall room shows the PS1 rows 24..486, the camera stays
-    assert(Wide_HoldY(4, 4, 260, 20, 13) == 20); // top: view row 24
-    assert(Wide_HoldY(14, 4, 260, 20, 13) == 10);
-    assert(Wide_HoldY(130, 4, 260, 20, 13) == 0);
-    assert(260 + Wide_HoldY(260, 4, 260, 20, 13) + 240 == 260 + 227);
-    assert(Wide_HoldY(4, 4, 4, 20, 13) == 0); // one screen: the PS1 bars
-    assert(Wide_HoldY(4, 4, 4, 20, -1) == 20); // ST0 lock: art below it
-    assert(Wide_HoldY(4, 4, 260, -1, 13) == 0); // a camera lock above
-    assert(Wide_HoldY(300, 4, 260, -1, 13) == -53);
 
     // A tall room shows the same first and last world rows as the PS1.
     assert(Wide_ClampTallY(4, 4, 260, 20, 13) == 4 + 20);
@@ -275,6 +367,19 @@ int main(void) {
         assert(Wide_ThroneDark(x, 85) >= Wide_ThroneDark(x - 1, 85));
     }
 
+    // the pause menu marquee: 30 px over (S = 90 frames, period 540)
+    assert(Wide_MarqueeOff(30, 239) == 0 && Wide_MarqueeOff(30, 240) == 0);
+    assert(Wide_MarqueeOff(30, 240 + 89) == 29);
+    assert(Wide_MarqueeOff(30, 240 + 90) == 30);
+    assert(Wide_MarqueeOff(30, 240 + 90 + 179) == 30);
+    assert(Wide_MarqueeOff(30, 240 + 90 + 180) == 30);
+    assert(Wide_MarqueeOff(30, 240 + 90 + 183) == 29);
+    assert(Wide_MarqueeOff(30, 240 + 180 + 180) == 0);
+    assert(Wide_MarqueeOff(30, 240 + 540) == 0);
+    assert(Wide_MarqueeOff(30, 240 + 540 + 45) == 15);
+    assert(Wide_MarqueeOff(0, 1000) == 0);
+
+    view_rule();
     puts("wide_test ok");
     return 0;
 }

@@ -1003,7 +1003,8 @@ extern s32 g_WideHoldY;
 // PC: the music a stage module plays; 0 = g_StagesLba[g_StageId].musicId
 extern s32 g_StageMusicId;
 // A room shorter than the view: draw only the rows y0..y1 of the frame.
-void Wide_BandClip(int y0, int y1);
+// hold: the rows the 16:9 camera asks the stage to be drawn higher.
+void Wide_BandClip(int y0, int y1, int hold);
 void Wide_Config(int scale);
 void Wide_OnFrame(void);
 void Wide_Tile(TILE* tile);
@@ -1060,8 +1061,8 @@ void EntityPocketFood(Entity* self);
 Entity* QuickItem_SpawnFood(u32 equipId);
 #define E_POCKET_FOOD 68 // the last of g_DraEntityTbl
 // A line of menu cells in the field x..x+w (clipped to it). Too long for w: it
-// waits 1 s, slides left 1 px per 3 frames to the end, waits, and starts over.
-// frame counts from 0 while the field is shown.
+// waits 4 s, slides left 1 px per 3 frames to the end, waits 3 s, slides back,
+// waits 3 s, and so on (Wide_MarqueeOff). frame counts from the menu open.
 void Marquee_Str(const char* str, s32 x, s32 y, s32 w, MenuContext* ctx,
                  u32 frame);
 // Serif menu cell (Lang_MenuCellAny), its 11 rows from x, y, in colour rgb.
@@ -1340,23 +1341,6 @@ u16 Editor_Pad(u16 pressed);
 #define WIDE_NO_PRIM(prim) ((prim) == NULL)
 #define WIDE_POOL(ps1, wide) (wide)
 void Wide_MoveCornerText(s32 prims, s32 left);
-// The rows the 16:9 hold (C80, g_WideHoldY) draws the stage higher now; 0
-// in 4:3 and in ST0 (its own hold).
-s32 Wide_HeldY(void);
-// A stage prim chain at fixed screen rows (the NO1 sky): its drawn copy
-// moves down by Wide_HeldY, so it does not move up with the hold. The mark
-// stays until the prim is freed; mark the chain on every update.
-void Wide_MarkHeld(s32 primIndex);
-// A stage scroll row seen through the 16:9 hold: a background that moves
-// with the scroll uses it so it does not move up with the hold.
-#define WIDE_VIEW_Y(scroll) ((scroll) + Wide_HeldY())
-// mark the prims of a background entity on every update (Wide_MarkHeld)
-#define WIDE_MARK_HELD(e)                                                      \
-    do {                                                                       \
-        if ((e)->flags & FLAG_HAS_PRIMS) {                                     \
-            Wide_MarkHeld((e)->primIndex);                                     \
-        }                                                                      \
-    } while (0)
 void Pc_SetCaptureDrawEnv(DR_ENV* packet, DRAWENV* env);
 // The white of a warp room (src/st/wrp, src/st/rwrp) grows from the 4:3 frame
 // to the wide view in this many frames, and shrinks back the same way.
@@ -1437,10 +1421,6 @@ const char* PortWord(int i);
 #define WIDE_NO_PRIM(prim) 0
 #define WIDE_POOL(ps1, wide) (ps1)
 #define Wide_MoveCornerText(prims, left)
-#define Wide_HeldY() 0
-#define Wide_MarkHeld(primIndex)
-#define WIDE_VIEW_Y(scroll) (scroll)
-#define WIDE_MARK_HELD(e)
 #endif
 #define WIDE_COLS ((WIDE_X + 15) >> 4)
 #ifdef PLATFORM_PSYZ
