@@ -154,7 +154,6 @@ void EntityClockTower3D(Entity* self) {
     u8* script;              // s1
     Primitive* prim;         // s0
 
-    WIDE_MARK_HELD(self);
     if (!self->step) {
         InitializeEntity(g_EInitInteractable);
 
@@ -193,9 +192,6 @@ void EntityClockTower3D(Entity* self) {
     SetRotMatrix(&matrix);
     transVector.vx = self->posX.i.hi - 0x80;
     transVector.vy = self->posY.i.hi - 0x80;
-#ifdef PLATFORM_PSYZ
-    transVector.vy -= Wide_HeldY(); // the 16:9 hold view
-#endif
     transVector.vz = 0x580;
     transVector.vz += self->ext.clockTower.unkAE;
     TransMatrix(&matrix, &transVector);

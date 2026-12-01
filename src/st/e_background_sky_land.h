@@ -19,7 +19,6 @@ void EntityBackgroundSkyLand(Entity* self) {
 #define lead 0
 #endif
 
-    WIDE_MARK_HELD(self);
     if (!self->step) {
         InitializeEntity(g_EInitInteractable);
         primIndex = g_api.AllocPrimitives(
