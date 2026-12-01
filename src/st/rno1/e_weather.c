@@ -122,6 +122,12 @@ void EntityFog(Entity* self) {
     s32 q, m, k;
 #endif
 
+#ifdef PLATFORM_PSYZ
+    // C86: the sky stays at its screen rows under the 16:9 hold
+    if (self->flags & FLAG_HAS_PRIMS) {
+        Wide_MarkHeld(self->primIndex);
+    }
+#endif
     aP = &animParams[weatherMode];
     if (self->step == 0) {
         InitializeEntity(g_EInitSpawner);
@@ -361,6 +367,12 @@ void EntityRain(Entity* self) {
     s32 i;
     Primitive* prim;
 
+#ifdef PLATFORM_PSYZ
+    // C86: the sky stays at its screen rows under the 16:9 hold
+    if (self->flags & FLAG_HAS_PRIMS) {
+        Wide_MarkHeld(self->primIndex);
+    }
+#endif
     if (weatherMode != WEATHER_CLEAR) {
         t = rsin((s16)g_Status.timerMinutes * 66) >> 10;
         t += 4;
@@ -455,7 +467,7 @@ void EntityRain(Entity* self) {
                 }
 #endif
 
-                posY = -(g_Tilemap.scrollY.i.hi * 5) / 4;
+                posY = -((g_Tilemap.scrollY.i.hi + Wide_HeldY()) * 5) / 4;
                 while (posY < -0x14A) {
                     posY += 0x14A;
                 }
@@ -555,7 +567,7 @@ void EntityRain(Entity* self) {
                 posX += 0x90;
             }
 #endif
-            posY = -(g_Tilemap.scrollY.i.hi * 5) / 4;
+            posY = -((g_Tilemap.scrollY.i.hi + Wide_HeldY()) * 5) / 4;
             while (posY < -0x14A) {
                 posY += 0x14A;
             }
