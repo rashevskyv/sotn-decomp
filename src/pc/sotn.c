@@ -130,14 +130,16 @@ static void GameLoopCallback(void) {
     // resolution for two frames, the new canvases took the 256-wide VRAM
     // frame, and the view showed 4:3 with black sides. The 4:3 view keeps
     // mode 1 there, as before
-    // Mode 2 can redraw HD pictures over both OTs at present. If this
-    // frame has port tiles, use the PS1 textures in the castle so that the
-    // output follows OT order (also for additive pictures, such as banners).
+    // Mode 2 draws its HD pictures again at present, over the whole frame:
+    // over the port menu too, and an additive one (the area name banner)
+    // stays there (psyz sdl3_gl.c Hd_OverHide). While the port menu is open
+    // the castle mode is 0: the frame keeps the OT order, the menu on top,
+    // and those pictures show their 1x pixels until it closes (C87)
     bool castle = g_GameState == Game_Play &&
                   (g_GameStep == Play_Default ||
                    (g_WideX && g_GameStep >= Play_PrepareNextStage &&
                     g_GameStep <= Play_WaitStagePrg));
-    Psyz_HdTexEnable(castle ? (PortMenu_HasOverlay() ? 0 : 2) : 1);
+    Psyz_HdTexEnable(castle ? (PortMenu_IsOpen() ? 0 : 2) : 1);
     Replay_OnFrame();
     SpawnPoint_OnFrame();
     Cheat_OnFrame();
