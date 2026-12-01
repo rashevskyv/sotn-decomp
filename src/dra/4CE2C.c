@@ -919,6 +919,9 @@ static void SetRoomBackgroundLayer(s32 index, LayerDef* layerDef) {
     g_BgLayers[index].flags = 0;
     g_BgLayers[index].tileDef = layerDef->tileDef;
     g_BgLayers[index].layout = layerDef->layout;
+#ifdef PLATFORM_PSYZ
+    g_BgLayers[index].backdropShiftY = 0;
+#endif
     if (g_BgLayers[index].tileDef != 0) {
         g_BgLayers[index].order = layerDef->zPriority;
         g_BgLayers[index].flags = layerDef->flags;
@@ -926,6 +929,29 @@ static void SetRoomBackgroundLayer(s32 index, LayerDef* layerDef) {
         g_BgLayers[index].h = layerDef->rect.bottom - layerDef->rect.top + 1;
         g_BgLayers[index].scrollKind = layerDef->rect.params;
         g_BgLayers[index].hideTimer = 1;
+#ifdef PLATFORM_PSYZ
+        if (g_BgLayers[index].w == 1 && g_BgLayers[index].h == 1 &&
+            g_BgLayers[index].scrollKind == 0 && layerDef->layout != NULL &&
+            !(layerDef->flags & LAYER_WRAP_BG)) {
+            s32 first = TILE_SIZE;
+            s32 end = 0;
+            s32 tile;
+
+            for (tile = 0; tile < TILE_SIZE * TILE_SIZE; tile++) {
+                if (layerDef->layout[tile]) {
+                    first = MIN(first, tile / TILE_SIZE);
+                    end = (tile / TILE_SIZE + 1) * TILE_SIZE;
+                }
+            }
+
+            // Keep the old position if moving the art can expose more of
+            // the bottom band (frame rows 226..239).
+            if (end && (end - 4 <= 226 ||
+                        end - first * TILE_SIZE >= DISP_STAGE_H)) {
+                g_BgLayers[index].backdropShiftY = first * TILE_SIZE;
+            }
+        }
+#endif
     }
 }
 
