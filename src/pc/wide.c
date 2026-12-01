@@ -790,6 +790,10 @@ void Wide_ResetHold(void) { hold_ofs = 0; }
 // Wide_BandClip). A menu canvas has its own env: 0.
 int Wide_HoldOfs(void) { return canvas_zoom ? 0 : hold_ofs; }
 
+s32 Wide_HeldY(void) {
+    return g_WideX && g_StageId != STAGE_ST0 ? Wide_HoldOfs() : 0;
+}
+
 // The black bars of a stage frame: on a stage start (func_800E34DC), as the
 // screen before may have drawn there, and on a new canvas.
 void Wide_ClearBars(void) {

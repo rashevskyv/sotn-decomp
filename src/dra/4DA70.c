@@ -198,6 +198,27 @@ typedef struct {
 // the drawn copy moves; the game keeps its own coordinates.
 static u32 g_WideHudMark[MAX_PRIM_COUNT];
 static u32 g_WideHudFrame;
+// the frame (g_WideHudFrame of the next render) a stage marked the prim
+// with Wide_MarkHeld
+static u32 g_WideHeldMark[MAX_PRIM_COUNT];
+
+void Wide_MarkHeld(s32 primIndex) {
+    Primitive* p;
+    s32 n;
+
+    if (primIndex < 0 || primIndex >= MAX_PRIM_COUNT) {
+        return;
+    }
+    for (p = &g_PrimBuf[primIndex], n = 0; p && n < MAX_PRIM_COUNT;
+         p = p->next, n++) {
+        g_WideHeldMark[p - g_PrimBuf] = g_WideHudFrame + 1;
+    }
+}
+
+// the rows a marked stage prim moves down (Wide_MarkHeld)
+static s32 Wide_HeldShift(s32 i) {
+    return g_WideHeldMark[i] == g_WideHudFrame ? Wide_HeldY() : 0;
+}
 
 static void Wide_MarkHud(void) {
     s32 idx[2];
@@ -235,8 +256,12 @@ static bool Wide_HudShift(s32 i, Primitive* prim, s32* dx) {
 }
 
 static void Wide_MoveHud(s32 i, Primitive* prim, POLY_GT4* p) {
-    s32 dx;
+    s32 dx, dy = Wide_HeldShift(i);
 
+    p->y0 += dy;
+    p->y1 += dy;
+    p->y2 += dy;
+    p->y3 += dy;
     if (!Wide_HudShift(i, prim, &dx)) {
         return;
     }
@@ -254,8 +279,12 @@ void Wide_StageFade(POLY_G4* quad, const Primitive* prim);
 
 // the flat quads of the hearts arc (PRIM_G4)
 static void Wide_MoveHudG4(s32 i, Primitive* prim, POLY_G4* p) {
-    s32 dx;
+    s32 dx, dy = Wide_HeldShift(i);
 
+    p->y0 += dy;
+    p->y1 += dy;
+    p->y2 += dy;
+    p->y3 += dy;
     if (!Wide_HudShift(i, prim, &dx)) {
         return;
     }

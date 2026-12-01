@@ -1340,6 +1340,13 @@ u16 Editor_Pad(u16 pressed);
 #define WIDE_NO_PRIM(prim) ((prim) == NULL)
 #define WIDE_POOL(ps1, wide) (wide)
 void Wide_MoveCornerText(s32 prims, s32 left);
+// The rows the 16:9 hold (C80, g_WideHoldY) draws the stage higher now; 0
+// in 4:3 and in ST0 (its own hold).
+s32 Wide_HeldY(void);
+// A stage prim chain at fixed screen rows (the NO1 sky): its drawn copy
+// moves down by Wide_HeldY, so it does not move up with the hold. Mark the
+// chain on every update.
+void Wide_MarkHeld(s32 primIndex);
 void Pc_SetCaptureDrawEnv(DR_ENV* packet, DRAWENV* env);
 // The white of a warp room (src/st/wrp, src/st/rwrp) grows from the 4:3 frame
 // to the wide view in this many frames, and shrinks back the same way.
@@ -1420,6 +1427,8 @@ const char* PortWord(int i);
 #define WIDE_NO_PRIM(prim) 0
 #define WIDE_POOL(ps1, wide) (ps1)
 #define Wide_MoveCornerText(prims, left)
+#define Wide_HeldY() 0
+#define Wide_MarkHeld(primIndex)
 #endif
 #define WIDE_COLS ((WIDE_X + 15) >> 4)
 #ifdef PLATFORM_PSYZ
