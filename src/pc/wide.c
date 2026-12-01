@@ -28,6 +28,7 @@ s32 g_WideX;
 s32 g_WideY; // always 0: stage art is drawn within the 240-row frame
 s32 g_WideBandTop, g_WideBandBottom;
 s32 g_WideHoldY;
+s32 g_WidePinY; // PLAYER_PIN_Y
 static int hold_ofs; // the draw offset Wide_BandClip set for g_WideHoldY
 static int stage_clip; // frames left while Wide_BandClip sets the stage clip
 static int open_bar; // Wide_OpenBar of this frame: 1 top, -1 bottom
@@ -864,6 +865,7 @@ int Wide_ClampStageY(int scroll, int lo, int hi, int* hold) {
 
     open_bar = 0;
     *hold = 0;
+    g_WidePinY = 0;
     // 4:3 trims the tall-room edges too (C95), only ST0 keeps the PS1 camera
     if (!cfg_scale ||
         ((!g_WideX || g_Aspect == ASPECT_4_3) && g_StageId == STAGE_ST0) ||
@@ -892,7 +894,7 @@ int Wide_ClampStageY(int scroll, int lo, int hi, int* hold) {
     // keeps its trim and hold (C61, C77)
     if (g_StageId != STAGE_ST0) {
         return Wide_EdgeY(
-            scroll, lo, hi, y0, y1, in_top, in_bottom, g_PlayerY);
+            scroll, lo, hi, y0, y1, in_top, in_bottom, &g_WidePinY);
     }
     // The camera keeps the player in its rows (Wide_TrimKeepsPlayer), but
     // the view stays at the trimmed top: the stage is drawn *hold rows

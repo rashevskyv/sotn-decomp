@@ -139,8 +139,9 @@ static inline int Wide_ClampTallY(
 // player is above the screen top (posY < 0) only in the room exit rows
 // (scroll lo), and the PS1/Saturn movement code stops a fast player there
 // (src/ric/pl_main.c, MARIA.PRG 0x060A6436). A trim makes more such rows
-// (ST0 16:9: 20, other tall rooms: 12, C95): Maria hung in them after a
+// (ST0 16:9: 20): Maria hung in them after a
 // fall from the room above (C66). They show while the player is in them.
+// Other tall rooms move the pin row instead (PLAYER_PIN_Y, C105).
 static inline int Wide_TrimKeepsPlayer(int scroll, int lo, int py) {
     if (py >= scroll) {
         return scroll;
@@ -151,16 +152,22 @@ static inline int Wide_TrimKeepsPlayer(int scroll, int lo, int py) {
 // A tall room never shows its first and last tile row (C95): the camera
 // range loses the rows of those tile rows the canvas cy0..cy1 (frame rows)
 // would show at lo = y + 4 and hi = h - 252. No trim on a camera lock side.
+// The camera holds for every player row (C105): *pin (<= 0) is the screen
+// row above which the fast-move code pins the player (PLAYER_PIN_Y), so at
+// the trimmed top the player reaches the exit rows (world < lo) as on the
+// PS1 without a camera move.
 #define WIDE_EDGE_TOP 12
 #define WIDE_EDGE_BOTTOM (WIDE_FRAME_H - 4)
 static inline int Wide_EdgeY(int scroll, int lo, int hi, int cy0, int cy1,
-                             int in_top, int in_bottom, int py) {
+                             int in_top, int in_bottom, int* pin) {
     int top = in_top || cy0 >= WIDE_EDGE_TOP ? 0 : WIDE_EDGE_TOP - cy0;
     int bottom =
         in_bottom || cy1 <= WIDE_EDGE_BOTTOM ? 0 : cy1 - WIDE_EDGE_BOTTOM;
+    int edge = Wide_ClampTallY(lo, lo, hi, top, bottom);
 
-    return Wide_TrimKeepsPlayer(
-        Wide_ClampTallY(scroll, lo, hi, top, bottom), lo, py);
+    scroll = Wide_ClampTallY(scroll, lo, hi, top, bottom);
+    *pin = scroll == edge ? lo - edge : 0;
+    return scroll;
 }
 
 // The PS1 bar at the room edge on one side, a camera lock inside the room on

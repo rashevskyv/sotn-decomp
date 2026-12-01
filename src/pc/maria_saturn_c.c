@@ -52,6 +52,7 @@ typedef enum {
 
 extern s32 g_PlayerX;
 extern s32 g_PlayerY;
+extern s32 g_WidePinY; // PLAYER_PIN_Y of game.h (C105)
 void CheckCollision(s32 x, s32 y, Collider* result, u16 flags);
 #ifdef USE_SATURN_MARIA_PC
 /* Saturn code passes 16.16 positions and reads 16.16 collider offsets.
@@ -1021,17 +1022,17 @@ void SatMariaMain(u16 grabState) {
         div = (ABS(PLAYER.velocityX) > 0x80000) ? 12 : 8;
         PLAYER.velocityX /= div;
         PLAYER.velocityY /= div;
-        if (PLAYER.posY.i.hi >= 0) {
+        if (PLAYER.posY.i.hi >= g_WidePinY) {
             func_060A54F0(1);
         }
         n = div - 1;
         for (i = 0; i < n; i++) {
-            if (PLAYER.posY.i.hi >= 0) {
+            if (PLAYER.posY.i.hi >= g_WidePinY) {
                 func_060A54F0(0);
             }
         }
-        if (PLAYER.posY.i.hi < 0) {
-            PLAYER.posY.val = 0xFFFF0000;
+        if (PLAYER.posY.i.hi < g_WidePinY) {
+            PLAYER.posY.val = FIX(g_WidePinY - 1);
         }
         PLAYER.velocityX *= div;
         PLAYER.velocityY *= div;
