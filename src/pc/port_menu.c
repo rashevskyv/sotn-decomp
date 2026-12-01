@@ -187,7 +187,7 @@ static const struct {
     [ITEM_RELICHINT] = {258, "RELIC HINT", 360, "A NOTE WHEN YOU PICK UP A NEW RELIC."},
     [ITEM_HUDLIQUID] = {460, "LIQUID MOTION", 461, "THE HEARTS LIQUID WAVES, FOAMS AND SPLASHES."},
     [ITEM_AUTOREC] = {462, "AUTO RECORDING", 463, "RECORD INPUT FOR BUGS. APPLIES AT THE NEXT START."},
-    [ITEM_GLITCH_SAVE] = {464, "SAVE LAST 30 S", 465, "SAVE RECENT FRAMES IN RECORDINGS."},
+    [ITEM_GLITCH_SAVE] = {464, "SAVE BUG FRAMES", 465, "LAST 7 S TO A RING FILE, 30 S TO PNGS. R1+L3."},
     [ITEM_GLITCH_RING] = {466, "GLITCH RING", 467, "KEEP RECENT FRAMES IN MEMORY."},
 };
 // the pages of the main menu: a category is a list of rows (-1 ends it).
@@ -2077,6 +2077,25 @@ u16 PortMenu_Pad(u16 pressed) {
         capture = 0;
     }
 
+    {
+        // R1+L3 held 0.5 s saves the bug frames (L3+R3 is this menu, L1+R3
+        // the rewind). The game still gets R1.
+        static Uint64 bug_since;
+        static bool bug_done;
+        if ((pressed & (PAD_R1 | PAD_L3 | PAD_R3)) == (PAD_R1 | PAD_L3) &&
+            !is_open) {
+            if (!bug_since) {
+                bug_since = SDL_GetTicks();
+            } else if (!bug_done && SDL_GetTicks() - bug_since >= 500) {
+                bug_done = true;
+                fprintf(stderr, "[glitch] R1+L3: save\n");
+                GlitchRing_Save();
+            }
+        } else {
+            bug_since = 0;
+            bug_done = false;
+        }
+    }
     if ((pressed & COMBO) == COMBO && (tap & COMBO)) {
         if (is_open) {
             Close();
@@ -3996,7 +4015,17 @@ static void DrawGlitchNotice(void) {
     ViewRect(&x0, &y0, &x1, &y1);
     int x = px_cx + (int)((x0 - px_cx) * px_a) + 4;
     int y = y1 - 14;
-    int width = strlen(notice->message);
+    char line[LINE_MAX], num[16];
+    Clear(line);
+    if (notice->count) { // "SAVED 210 FRAMES", uk in the serif cells
+        AddW(line, GLITCH_W_SAVED, "SAVED");
+        snprintf(num, sizeof(num), " %u ", notice->count);
+        Add(line, num);
+        AddW(line, GLITCH_W_FRAMES, "FRAMES");
+    } else {
+        AddW(line, notice->word, notice->message);
+    }
+    int width = Width(line);
     char folder[sizeof(notice->folder)];
     if (notice->folder[0]) {
         int i;
@@ -4004,14 +4033,17 @@ static void DrawGlitchNotice(void) {
             folder[i] = SDL_toupper(notice->folder[i]);
         }
         folder[i] = 0;
+        bool dir = !strchr(folder, '.'); // a PNG folder, not the ring file
         y -= 18;
-        width = MAX(width, i + 1);
+        width = MAX(width, (i + dir) * CELL_W);
         Text(x, y + 9, "RECORDINGS/", 255, 255, 255);
         Text(x, y + 18, folder, 255, 255, 255);
-        Text(x + i * CELL_W, y + 18, "/", 255, 255, 255);
+        if (dir) {
+            Text(x + i * CELL_W, y + 18, "/", 255, 255, 255);
+        }
     }
-    Text(x, y, notice->message, 255, 255, 64);
-    Rect(x - 2, y - 2, width * CELL_W + 4, y1 - y - 2, 8, 8, 24);
+    Line(x, y, line, 255, 255, 64);
+    Rect(x - 2, y - 2, width + 4, y1 - y - 2, 8, 8, 24);
 }
 
 int g_WarpMapPick = 1; // warp_map: the portal picks the room on the map
