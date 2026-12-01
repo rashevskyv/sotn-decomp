@@ -233,7 +233,7 @@ static void Wide_MarkHud(void) {
     Primitive* p;
 
     g_WideHudFrame++;
-    if (!WIDE_X && !WIDE_Y && !g_WideHoldY) { // 4:3 hold: the HUD stays
+    if (!WIDE_X && !WIDE_Y) {
         return;
     }
     Hud_GetPrims(&idx[0], &idx[1]);

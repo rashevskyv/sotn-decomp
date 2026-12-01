@@ -75,24 +75,6 @@ static inline int Wide_ClampTallY(
     return scroll < lo ? lo : scroll > hi ? hi : scroll;
 }
 
-// 4:3 hold (the PS1 camera, the C61 ST0 idea): the rows the stage is drawn
-// higher (lower if < 0) so the view of a tall room starts at or below lo +
-// top and ends at or above hi + 240 - bottom, the rows the PS1 shows
-// between its bars. The camera keeps its PS1 place. A side < 0 is open (a
-// camera lock, a Saturn band). A one-screen room keeps the PS1 bars.
-static inline int Wide_HoldY(int scroll, int lo, int hi, int top, int bottom) {
-    if (top >= 0 && bottom >= 0 && lo + top > hi - bottom) {
-        return 0;
-    }
-    if (top >= 0 && scroll < lo + top) {
-        return lo + top - scroll;
-    }
-    if (bottom >= 0 && scroll > hi - bottom) {
-        return hi - bottom - scroll;
-    }
-    return 0;
-}
-
 // The top trim must not leave the player py above the view. On the PS1 the
 // player is above the screen top (posY < 0) only in the room exit rows
 // (scroll lo), and the PS1/Saturn movement code stops a fast player there

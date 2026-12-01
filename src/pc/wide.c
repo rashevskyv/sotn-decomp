@@ -829,10 +829,8 @@ void Wide_BandClip(int y0, int y1) {
     }
     Wide_BandRange(g_Tilemap.y, g_Tilemap.height, 240, g_WideY, 4, 252,
                    g_WideBandTop, g_WideBandBottom, &lo, &hi);
-    if (!g_WideX) { // 4:3 has the PS1 camera; no view past its bars
-        g_WideHoldY =
-            Wide_HoldY(g_Tilemap.scrollY.i.hi, lo, hi, open0 ? -1 : CLIP_TOP,
-                       open1 ? -1 : DISP_STAGE_H - CLIP_BOTTOM);
+    if (!g_WideX) {
+        g_WideHoldY = 0; // 4:3 has the PS1 camera
     }
     view = g_Tilemap.scrollY.i.hi + g_WideHoldY;
     // g_WideHoldY: the stage is drawn that many rows higher; the art goes

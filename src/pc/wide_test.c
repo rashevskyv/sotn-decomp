@@ -128,16 +128,6 @@ int main(void) {
         assert(y0 == 8 && y1 == 232);
     }
 
-    // 4:3 hold: a tall room shows the PS1 rows 24..486, the camera stays
-    assert(Wide_HoldY(4, 4, 260, 20, 13) == 20); // top: view row 24
-    assert(Wide_HoldY(14, 4, 260, 20, 13) == 10);
-    assert(Wide_HoldY(130, 4, 260, 20, 13) == 0);
-    assert(260 + Wide_HoldY(260, 4, 260, 20, 13) + 240 == 260 + 227);
-    assert(Wide_HoldY(4, 4, 4, 20, 13) == 0); // one screen: the PS1 bars
-    assert(Wide_HoldY(4, 4, 4, 20, -1) == 20); // ST0 lock: art below it
-    assert(Wide_HoldY(4, 4, 260, -1, 13) == 0); // a camera lock above
-    assert(Wide_HoldY(300, 4, 260, -1, 13) == -53);
-
     // A tall room shows the same first and last world rows as the PS1.
     assert(Wide_ClampTallY(4, 4, 260, 20, 13) == 4 + 20);
     assert(Wide_ClampTallY(260, 4, 260, 20, 13) + 239 == 260 + 226);
