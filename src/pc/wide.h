@@ -59,6 +59,63 @@ static inline void Wide_PsxRows(
     }
 }
 
+// The PS1 stage clip of func_800E34DC: frame rows 20..226 of 240.
+#define WIDE_CLIP_TOP 0x14
+#define WIDE_CLIP_BOTTOM (0x14 + 0xCF)
+#define WIDE_FRAME_H 240
+
+// The stage view of one frame (C91), the one rule for every aspect: the
+// rows the stage is drawn higher (dy; the view is scroll + dy) and the
+// frame rows clip0..clip1 it may draw. Wide_BandClip is its only caller.
+typedef struct {
+    int wide;         // g_WideX != 0: 16:9 and wider
+    int psx_bars;     // Wide_StageHasPsxBars
+    int lo, hi;       // the scroll range (Wide_BandRange)
+    int scroll;       // the camera row
+    int hold;         // the hold the 16:9 camera asks for (ST0, C80)
+    int y0, y1;       // the art rows of the room at scroll (frame rows)
+    int open0, open1; // no PS1 bar on this side (a lock, a Saturn band)
+    int open_bar;     // Wide_OpenBar of the camera: 1 top, -1 bottom
+    int room_h;       // vSize * 256
+} WideViewIn;
+
+typedef struct {
+    int dy;
+    int clip0, clip1;
+} WideView;
+
+static inline WideView Wide_ViewRule(const WideViewIn* in) {
+    WideView v;
+    int y0 = in->y0, y1 = in->y1, view;
+
+    v.dy = in->wide ? in->hold : 0; // 4:3: the PS1 camera, never a hold
+    view = in->scroll + v.dy;
+    if (v.dy) { // the art goes on below a lock (the room is taller)
+        y0 -= v.dy;
+        y1 = in->room_h - view;
+    }
+    // 4:3 tall room: the real rows past the PS1 bars (owner, C91); a
+    // one-screen room keeps the PS1 bars
+    if (in->wide || in->lo >= in->hi) {
+        Wide_PsxRows(in->lo, in->hi, view,
+                     in->open0 ? -WIDE_FRAME_H : WIDE_CLIP_TOP,
+                     in->open1 ? 2 * WIDE_FRAME_H : WIDE_CLIP_BOTTOM, &y0,
+                     &y1);
+    }
+    if (in->psx_bars) {
+        y0 = y0 > WIDE_CLIP_TOP ? y0 : WIDE_CLIP_TOP;
+        y1 = y1 < WIDE_CLIP_BOTTOM ? y1 : WIDE_CLIP_BOTTOM;
+    // A tall room can expose the art under a PS1 bar (Wide_OpenBar).
+    } else if (in->wide && in->open_bar > 0) {
+        y0 = y0 < -view ? y0 : -view;
+    } else if (in->wide && in->open_bar < 0) {
+        y1 = y1 > in->room_h - view ? y1 : in->room_h - view;
+    }
+    v.clip0 = y0 < 0 ? 0 : y0 > WIDE_FRAME_H ? WIDE_FRAME_H : y0;
+    v.clip1 = y1 < v.clip0 ? v.clip0 : y1 > WIDE_FRAME_H ? WIDE_FRAME_H : y1;
+    return v;
+}
+
 // Trim the scroll range on each side. Keep the trims in proportion if the
 // room is too short to hide both bars.
 static inline int Wide_ClampTallY(

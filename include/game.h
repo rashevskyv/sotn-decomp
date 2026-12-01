@@ -1003,7 +1003,8 @@ extern s32 g_WideHoldY;
 // PC: the music a stage module plays; 0 = g_StagesLba[g_StageId].musicId
 extern s32 g_StageMusicId;
 // A room shorter than the view: draw only the rows y0..y1 of the frame.
-void Wide_BandClip(int y0, int y1);
+// hold: the rows the 16:9 camera asks the stage to be drawn higher.
+void Wide_BandClip(int y0, int y1, int hold);
 void Wide_Config(int scale);
 void Wide_OnFrame(void);
 void Wide_Tile(TILE* tile);
