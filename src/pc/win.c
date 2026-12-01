@@ -86,7 +86,7 @@ void Win_Init(int* argc, char*** argv) {
 void Win_OnFrame(void) {
     static bool f8_down;
     bool f8 = SDL_GetKeyboardState(NULL)[SDL_SCANCODE_F8];
-    if (f8 && !f8_down && SDL_GetKeyboardFocus()) {
+    if (f8 && !f8_down && SDL_GetKeyboardFocus() && !PortMenu_IsOpen()) {
         bool mapped = false;
         for (int i = 0; i < PSYZ_PAD_BUTTONS; i++) {
             if (Psyz_PadsMap(PSYZ_INPUT_KEY, i, PSYZ_INPUT_QUERY) ==
