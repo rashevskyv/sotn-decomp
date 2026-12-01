@@ -1535,6 +1535,21 @@ static void Hud_Bar(Primitive* p, s32 x, s32 y, s32 len, u16 mode) {
     p->drawMode = len ? mode : DRAW_HIDE;
 }
 
+#ifdef FIX_UB
+#include <psyz/video.h>
+// The stock digits draw at q quarters of a game pixel (5/4 or 3/4). At the
+// integer window scale those texels come out 1 or 2 device pixels wide, so the
+// digits look garbled. Without the HD digits they draw at 1x instead, one
+// device block per texel. The HD digits keep q (the HD pack is made for it).
+#define HUD_DIGITS_HD_RECT 968, 280, 20, 24, 4
+static s32 Hud_DigitQ(s32 q) {
+    int tw, th;
+    return Psyz_HdTexSize(HUD_DIGITS_HD_RECT, &tw, &th) ? q : 4;
+}
+#else
+#define Hud_DigitQ(q) (q)
+#endif
+
 // A number in 4 prims. q = scale in quarters (4 = 1x), step = digit step at
 // 1x, align: -1 = x is the left edge, 0 = the centre, 1 = the right edge.
 static void Hud_Number(Primitive** p, s32 value, s32 x, s32 y, s32 align,
@@ -1771,7 +1786,7 @@ static void Hud_Layout(void) {
     // numbers: data/textures/common has the stock digits made bigger for
     // them (tools/hud_digits.py): even pixels at 3/4 and 5/4 scale
     Hud_Number(&p[HUD_HP_DIGITS], g_PlayerHud.displayHP, 43, 17 + HUD_DY, 1,
-               false, 5, 4, 0x196);
+               false, Hud_DigitQ(5), 4, 0x196);
     // HP below 30 % yellow, below 10 % red (owner, 2026-11-24)
     i = g_PlayerHud.displayHP * 10 < g_Status.hpMax       ? 2
         : g_PlayerHud.displayHP * 10 < g_Status.hpMax * 3 ? 1
@@ -1787,15 +1802,16 @@ static void Hud_Layout(void) {
         prim->drawMode = DRAW_ABSPOS | DRAW_COLORS;
     }
     Hud_Number(
-        &p[HUD_MP_DIGITS], g_Status.mp, 43, 41 + HUD_DY, 1, false, 5, 4, 0x196);
+        &p[HUD_MP_DIGITS], g_Status.mp, 43, 41 + HUD_DY, 1, false, Hud_DigitQ(5),
+        4, 0x196);
     // hearts: normal colour, steady green (0x193) at the maximum (owner,
     // 2026-11-25). Stock flickers green while the sub-weapon is usable.
     // Big digits at 3/4, step 7, centred on x 16 (the flask), top y 39.
     clut = g_Status.hearts == g_Status.heartsMax ? 0x193 : 0x196;
     // 3 digits touched the MP digits: 2 px left (owner, 2026-11-26)
     Hud_Number(&p[HUD_HEART_DIGITS], g_Status.hearts,
-               g_Status.hearts > 99 ? 14 : 16, 39 + HUD_DY, 0, true, 3, 7,
-               clut);
+               g_Status.hearts > 99 ? 14 : 16, 39 + HUD_DY, 0, true,
+               Hud_DigitQ(3), 7, clut);
     // the flask needs the heart cost of the sub-weapon (Heart Broach applied)
     func_800FE3C4(&subwpn, 0, false);
     Hud_Arc(p[HUD_ARC], subwpn.heartCost, sweep);
@@ -1824,7 +1840,8 @@ static void Hud_Layout(void) {
         prim->drawMode = DRAW_HIDE;
     }
     Hud_Number(&p[HUD_THIRD_DIGITS], g_Status.equipHandCount[i] + 1,
-               HUD_THIRD_HAND_NX, HUD_THIRD_HAND_NY, -1, true, 3, 7, 0x196);
+               HUD_THIRD_HAND_NX, HUD_THIRD_HAND_NY, -1, true, Hud_DigitQ(3), 7,
+               0x196);
     for (k = 0; !i && k < 4; k++) {
         p[HUD_THIRD_DIGITS + k]->drawMode = DRAW_HIDE;
     }
