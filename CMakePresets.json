@@ -1,0 +1,96 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 21,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "common",
+      "hidden": true,
+      "generator": "Ninja",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "ENABLE_ASAN": "OFF",
+        "ENABLE_SATURN_STAGES": "ON",
+        "USE_PLAYER_MARIA": "ON",
+        "USE_SATURN_MARIA": "ON",
+        "PSYZ_RENDERER": "sdl3_gl",
+        "PSYZ_STATIC_MODULES": "ON",
+        "SOTN_FRAME_STATS": "ON",
+        "SOTN_PSYZ_OUNCE_PORTLIBS": "OFF",
+        "SOTN_PC_DATA_DIR": "",
+        "SOTN_ICON": "$env{SOTN_ICON}",
+        "SOTN_CHARSEL_ART": "$env{SOTN_CHARSEL_ART}",
+        "SOTN_LANG_MEDIA": "$env{SOTN_LANG_MEDIA}"
+      }
+    },
+    {
+      "name": "switch-common",
+      "hidden": true,
+      "inherits": "common",
+      "cacheVariables": {
+        "PSYZ_SDL_DIR": "$env{PSYZ_SDL_DIR}",
+        "SOTN_NRO_ICON": "$env{SOTN_NRO_ICON}"
+      }
+    },
+    {
+      "name": "linux",
+      "displayName": "Linux (static modules)",
+      "inherits": "common",
+      "binaryDir": "${sourceDir}/build/linux-static",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "",
+        "CMAKE_C_FLAGS": "-O2 -Wno-error=stringop-overflow -Wno-error=stringop-overread"
+      }
+    },
+    {
+      "name": "win",
+      "displayName": "Windows (MinGW-w64)",
+      "inherits": "common",
+      "binaryDir": "${sourceDir}/build/win",
+      "toolchainFile": "${sourceDir}/tools/psyz/psyz/cmake/windows-x86_64.cmake",
+      "cacheVariables": {
+        "SOTN_FRAME_STATS": "OFF",
+        "SOTN_PC_DATA_DIR": "data"
+      }
+    },
+    {
+      "name": "switch",
+      "displayName": "Nintendo Switch (libnx)",
+      "inherits": "switch-common",
+      "binaryDir": "${sourceDir}/build/switch",
+      "toolchainFile": "$env{DEVKITPRO}/cmake/Switch.cmake"
+    },
+    {
+      "name": "switch2",
+      "displayName": "Nintendo Switch 2 (libounce)",
+      "inherits": "switch-common",
+      "binaryDir": "${sourceDir}/build/switch2",
+      "toolchainFile": "$env{DEVKITPRO}/libounce/cmake/Switch2.cmake",
+      "cacheVariables": {
+        "OUNCE_SHARED": "OFF",
+        "SOTN_PSYZ_OUNCE_PORTLIBS": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "linux",
+      "configurePreset": "linux"
+    },
+    {
+      "name": "win",
+      "configurePreset": "win"
+    },
+    {
+      "name": "switch",
+      "configurePreset": "switch"
+    },
+    {
+      "name": "switch2",
+      "configurePreset": "switch2"
+    }
+  ]
+}
