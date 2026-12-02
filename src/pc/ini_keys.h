@@ -25,7 +25,7 @@
     NUMBER(rumble_strength, g_RumbleStrength, 100, 0, 100, CLAMP, SAVE, "Set vibration strength in percent.") \
     CHOICE(sound_mode, g_SoundMode, 0, LOG_DEFAULT, "Force stereo or mono, or follow the original game's save rules.", sound_modes, "stereo", "mono", "save") \
     CHOICE(stereo_pan, g_StereoPan, 0, LOG_DEFAULT, "Use wide-aware sound effect panning or the original PS1 panning.", stereo_pans, "strong", "ps1") \
-    NUMBER(debug_audio_haptic, g_DebugAudioHaptic, 0, 0, 1, ONE, SAVE, "Show stereo and vibration diagnostics. Only 1 enables them.") \
+    NUMBER(debug_audio_haptic, g_DebugAudioHaptic, 0, 0, 1, ONE, SAVE, "Show SFX level meters and sound source marks. Only 1 enables them.") \
     BIND(l2, 0, "W", "lefttrigger") \
     BIND(r2, 1, "E", "righttrigger") \
     BIND(l1, 2, "Q", "leftshoulder") \

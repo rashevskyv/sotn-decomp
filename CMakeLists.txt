@@ -3259,7 +3259,7 @@ target_sources(${PROJECT_NAME} PRIVATE "${SOTN_GEN_DIR}/castle_data.c"
     "${SOTN_GEN_DIR}/lang_pack_uk.c")
 # The Ukrainian pictures (art.bin) follow every LoadImage: src/pc/lang.c.
 target_link_options(${PROJECT_NAME} PRIVATE
-    -Wl,--wrap=LoadImage -Wl,--wrap=Psyz_SpuPullSamples)
+    -Wl,--wrap=LoadImage)
 # The English names of the two Saturn familiars come from the PSP English
 # menu table (make extract_disk_pspeu, or 7z x sotn.pspeu.iso ...PSPBIN/dra.bin;
 # not in git). Without dra.bin they keep the Japanese names of the US data.

@@ -1545,7 +1545,8 @@ s32 SetVolumeCommand22_23(s16 vol, s16 distance) {
 }
 
 #ifdef PLATFORM_PSYZ
-static s32 PlaySfxWithVolume(s16 sfxId, u16 sfxVol, s16 sfxPan, s16 strongPan) {
+static s32 PlaySfxWithVolume(s16 sfxId, u16 sfxVol, s16 sfxPan, s16 strongPan,
+                             u8 markKind, s16 markX) {
 #else
 s32 PlaySfxVolPan(s16 sfxId, u16 sfxVol, s16 sfxPan) {
 #endif
@@ -1556,10 +1557,14 @@ s32 PlaySfxVolPan(s16 sfxId, u16 sfxVol, s16 sfxPan) {
     }
 #ifdef PLATFORM_PSYZ
     if (SaturnSfx_Play(&sfxId, sfxVol & 0x7F, strongPan ? strongPan : sfxPan)) {
+        AudioHaptic_RecordSfx(sfxId, markKind, markX);
         return 0;
     }
 #endif
     if (sfxId > SFX_START && sfxId <= SFX_LAST) {
+#ifdef PLATFORM_PSYZ
+        AudioHaptic_RecordSfx(sfxId, markKind, markX);
+#endif
         g_SfxRingBuffer[g_sfxRingBufferWritePos].sndId = sfxId - SFX_START;
         g_SfxRingBuffer[g_sfxRingBufferWritePos].sndVol = sfxVol & 0x7F;
 #ifdef PLATFORM_PSYZ
@@ -1584,31 +1589,50 @@ s32 PlaySfxVolPan(s16 sfxId, u16 sfxVol, s16 sfxPan) {
 
 #ifdef PLATFORM_PSYZ
 s32 PlaySfxVolPan(s16 sfxId, u16 sfxVol, s16 sfxPan) {
-    return PlaySfxWithVolume(sfxId, sfxVol, sfxPan, 0);
+    u8 kind = SFX_SRC_NONE;
+    s16 x = 0;
+    if (g_SfxSourceValid) {
+        kind = SFX_SRC_CALL;
+        x = g_SfxSourceX;
+    } else if (sfxPan != 0) {
+        kind = SFX_SRC_HANDPAN;
+        x = SfxPanel_PanX(sfxPan, g_WideX);
+    }
+    return PlaySfxWithVolume(sfxId, sfxVol, sfxPan, 0, kind, x);
 }
 
 void SoundPan_PlayPositional(s16 id, u16 volume, s16 x) {
-    PlaySfxWithVolume(id, volume, 0, SoundPan_FromScreenX(x, g_WideX));
+    PlaySfxWithVolume(id, volume, 0, SoundPan_FromScreenX(x, g_WideX),
+                      SFX_SRC_CALL, x);
 }
 #endif
 
 void PlaySfx(s16 sfxId) {
 #ifdef PLATFORM_PSYZ
     s16 pan = 0;
+    u8 markKind = SFX_SRC_NONE;
+    s16 markX = 0;
 #endif
     if (!g_SoundInitialized) {
         return;
     }
 #ifdef PLATFORM_PSYZ
-    if (g_SfxSourceValid && g_StereoPan == STEREO_PAN_STRONG) {
-        s16 x = g_CurrentEntity == &PLAYER ? PLAYER.posX.i.hi : g_SfxSourceX;
-        pan = SoundPan_FromScreenX(x, g_WideX);
+    if (g_SfxSourceValid) {
+        markX = g_CurrentEntity == &PLAYER ? PLAYER.posX.i.hi : g_SfxSourceX;
+        markKind = SFX_SRC_AUTO;
+        if (g_StereoPan == STEREO_PAN_STRONG) {
+            pan = SoundPan_FromScreenX(markX, g_WideX);
+        }
     }
     if (SaturnSfx_Play(&sfxId, 0x7F, pan)) {
+        AudioHaptic_RecordSfx(sfxId, markKind, markX);
         return;
     }
 #endif
     if (sfxId > SFX_START && sfxId <= SFX_LAST) {
+#ifdef PLATFORM_PSYZ
+        AudioHaptic_RecordSfx(sfxId, markKind, markX);
+#endif
         g_SfxRingBuffer[g_sfxRingBufferWritePos].sndId = sfxId - SFX_START;
         g_SfxRingBuffer[g_sfxRingBufferWritePos].sndVol = 0xFFFF;
         g_SfxRingBuffer[g_sfxRingBufferWritePos].sndPan = 0;

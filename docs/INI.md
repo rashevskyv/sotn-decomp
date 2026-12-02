@@ -31,7 +31,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `rumble_strength` | int | `100` | 0–100 | Set vibration strength in percent. |
 | `sound_mode` | enum | `stereo` | `stereo`, `mono`, `save` | Force stereo or mono, or follow the original game's save rules. |
 | `stereo_pan` | enum | `strong` | `strong`, `ps1` | Use wide-aware sound effect panning or the original PS1 panning. |
-| `debug_audio_haptic` | int | `0` | 0–1 | Show stereo and vibration diagnostics. Only 1 enables them. |
+| `debug_audio_haptic` | int | `0` | 0–1 | Show SFX level meters and sound source marks. Only 1 enables them. |
 | `key_l2` | string | `W` | SDL key name or `none` | Keyboard binding for PS l2. |
 | `pad_l2` | string | `lefttrigger` | SDL button name or `none` | Gamepad binding for PS l2. |
 | `key_r2` | string | `E` | SDL key name or `none` | Keyboard binding for PS r2. |

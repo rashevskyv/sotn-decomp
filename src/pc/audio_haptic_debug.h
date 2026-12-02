@@ -2,21 +2,21 @@
 #ifndef AUDIO_HAPTIC_DEBUG_H
 #define AUDIO_HAPTIC_DEBUG_H
 
+#include "sfx_panel.h"
 #include <stdbool.h>
 
 extern int g_DebugAudioHaptic;
 
+// SFX only, written on the game thread only.
 typedef struct {
-    unsigned peak[2];
-    unsigned key_ons_per_second;
-    unsigned sends_per_second;
-    unsigned sfx_id;
-    int vol_l, vol_r;
+    int level[2], hold[2];
+    SfxMarks marks;
 } AudioHapticDebug;
 
 extern AudioHapticDebug g_AudioHapticDebug;
 
 void AudioHaptic_RecordKeyOn(unsigned id, int vol_l, int vol_r);
+void AudioHaptic_RecordSfx(unsigned id, int kind, int x);
 void AudioHaptic_SetChord(bool held);
 void AudioHaptic_Frame(void);
 

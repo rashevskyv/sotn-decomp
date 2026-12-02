@@ -200,7 +200,7 @@ static const struct {
     // English only for now (no uk words yet)
     [ITEM_RUMBLE] = {-1, "RUMBLE", -1, "THE PAD SHAKES WHEN YOU LOSE HP."},
     [ITEM_RUMBLE_TEST] = {-1, "RUMBLE TEST", -1, "LEFT MOTOR, THEN RIGHT. RESULT AT THE TOP."},
-    [ITEM_AVPANEL] = {-1, "SOUND/RUMBLE PANEL", -1, "SOUND AND RUMBLE NUMBERS AT THE BOTTOM."},
+    [ITEM_AVPANEL] = {-1, "SOUND/RUMBLE PANEL", -1, "SFX METERS AND SOURCE MARKS AT THE BOTTOM."},
 };
 // the pages of the main menu: a category is a list of rows (-1 ends it).
 // A future "quick item" button row of Controls goes next to KEYS.
@@ -4171,73 +4171,97 @@ static void DrawOverlay(void) {
     tz = 1;
 }
 
-// The ordering table draws the last rectangle first.
-static void AudioHapticBar(int x, int y, const char* label, unsigned peak,
-                           unsigned full, u8 r, u8 g, u8 b) {
-    const int width = 48 * tz;
-    Text(x, y, label, 255, 255, 255);
-    x += 5 * CELL_W * tz;
-    Rect(x, y + tz, width * peak / full, 5 * tz, r, g, b);
-    Rect(x, y + tz, width, 5 * tz, 44, 44, 58);
-}
-
+// SFX meters L and R at the bottom corners, one overlay bar in the middle and
+// a stripe per sound source mark. The ordering table draws the last rectangle
+// first, so the foreground is added first and the plates last.
+#define SQ(v) (px_cx + (int)(((v) - px_cx) * px_a))
 static void DrawAudioHaptic(int bottom_margin) {
     const AudioHapticDebug* a = &g_AudioHapticDebug;
-    const HapticDebug* h = &g_HapticDebug;
-    char line[48];
+    static const u8 mark_rgb[4][3] = {
+        {255, 144, 32}, {64, 255, 96}, {255, 224, 64}, {255, 64, 255}};
+    enum { METER = 48, BAR = 64 };
+    char line[16];
     int x0, y0, x1, y1;
     tz = Wide_Canvas(&x0, &y0, &x1, &y1);
+    const bool stage = !tz;
     if (!tz) {
         ViewRect(&x0, &y0, &x1, &y1);
         tz = 1;
     }
-    x0 = px_cx + (int)((x0 - px_cx) * px_a);
-    // 38 cells fit the 256 px gameplay view and a 4:3 menu.
-    enum { WIDTH = 38 * CELL_W + 8, ROWS = 7, HEIGHT = ROWS * 9 + 5 };
-    const int x = x0 + 6 * tz;
-    int y = y1 - bottom_margin - (HEIGHT + 2) * tz;
-    const int top = y;
-    AudioHapticBar(x, y, "L", a->peak[0], 32768, 100, 220, 120);
-    AudioHapticBar(x + 90 * tz, y, "R", a->peak[1], 32768, 100, 220, 120);
-    y += 9 * tz;
-    snprintf(line, sizeof(line), "MONO=%d  SFX/S=%u",
-             g_Settings.isSoundMono != 0, a->key_ons_per_second);
-    Text(x, y, line, 255, 255, 255);
-    y += 9 * tz;
-    snprintf(line, sizeof(line), "ID=%03X  VOLL=%d  VOLR=%d",
-             a->sfx_id, a->vol_l, a->vol_r);
-    Text(x, y, line, 255, 255, 255);
-    y += 9 * tz;
-    AudioHapticBar(x, y, "RUML", h->amp[0] * 100, 100, 255, 177, 72);
-    AudioHapticBar(x + 90 * tz, y, "RUMR", h->amp[1] * 100, 100, 255, 177, 72);
-    y += 9 * tz;
-#ifdef __SWITCH__
-    snprintf(line, sizeof(line), "LIBNX I=%08X H=%u PAD=%02X/%02X",
-             h->init_result, h->handles, (unsigned)h->pad_id & 0xFF, h->style);
-#elif defined(_WIN32)
-    snprintf(line, sizeof(line), "SDL I=%08X H=%u PAD=%d/%02X",
-             h->init_result, h->handles, h->pad_id, h->style);
-#else
-    snprintf(line, sizeof(line), "RUMBLE BACKEND UNAVAILABLE");
-#endif
-    Text(x, y, line, 255, 255, 255);
-    y += 9 * tz;
-    snprintf(line, sizeof(line), "SEND=%08X SEND/S=%u", h->send_result,
-             a->sends_per_second);
-    Text(x, y, line, 255, 255, 255);
-    y += 9 * tz;
-#ifdef __SWITCH__
-    snprintf(line, sizeof(line), "RUMBLE=%s %d%%  SYS=%d/%08X",
-             g_RumbleEnabled ? "DAMAGE" : "OFF", g_RumbleStrength,
-             h->permitted, h->permit_result);
-#else
-    snprintf(line, sizeof(line), "RUMBLE=%s  STRENGTH=%d%%",
-             g_RumbleEnabled ? "DAMAGE" : "OFF", g_RumbleStrength);
-#endif
-    Text(x, y, line, 255, 255, 255);
-    Rect(x - 4 * tz, top - 2 * tz, WIDTH * tz, HEIGHT * tz, 8, 8, 24);
+    const int T = tz;
+    const int L = SQ(x0), R = SQ(x1), C = (L + R) / 2;
+    const int row = y1 - bottom_margin - 9 * T;
+    const SfxOverlay o = SfxPanel_Overlay(a->level[0], a->level[1], BAR);
+
+    // markers
+    for (int i = 0; i < SFX_MARKS; i++) {
+        const SfxMark* m = &a->marks.m[i];
+        int x, off = 0, w = T;
+        if (!m->id || (!stage && m->kind != SFX_SRC_NONE)) {
+            continue;
+        }
+        x = m->kind == SFX_SRC_NONE ? (x0 + x1) / 2
+                                    : SfxPanel_ClampX(m->x, x0, x1, &off);
+        if (off) {
+            w = 3 * T;
+        }
+        const int sx = SQ(x);
+        const int top = y0 + 4 * T, bottom = row - 12 * T;
+        const int from = top + (bottom - top) * m->age / SFX_MARK_LIFE;
+        const u8* c = mark_rgb[m->kind & 3];
+        snprintf(line, sizeof(line), "%03X", m->id);
+        const int lx = sx + 17 * T > R ? sx - 19 * T : sx + 2 * T;
+        Text(lx, row - 21 * T - i * 8 * T, line, c[0], c[1], c[2]);
+        Rect(sx, from, w, bottom - from, c[0], c[1], c[2]);
+    }
+
+    // number above the bar
+    if (a->level[0] + a->level[1] > 0) {
+        const int b = SfxPanel_Balance(a->level[0], a->level[1]);
+        int n = b > 0   ? snprintf(line, sizeof(line), "L%d", b)
+                : b < 0 ? snprintf(line, sizeof(line), "R%d", -b)
+                        : snprintf(line, sizeof(line), "=");
+        if (g_Settings.isSoundMono) {
+            snprintf(line + n, sizeof(line) - n, " MONO");
+            n += 5;
+        }
+        const int w = n * CELL_W * T;
+        Text(C - w / 2, row - 9 * T, line, 255, 255, 255);
+        Rect(C - w / 2 - 2 * T, row - 10 * T, w + 3 * T, 9 * T, 8, 8, 24);
+    }
+
+    // right meter (grows left), left meter (grows right), then the bar
+    Text(R - 9 * T, row, "R", 64, 144, 255);
+    const int pr = SfxPanel_Px(a->level[1], METER) * T;
+    Rect(R - 11 * T - pr, row + T, pr, 5 * T, 64, 144, 255);
+    if (a->hold[1] > 0) {
+        Rect(R - 11 * T - SfxPanel_Px(a->hold[1], METER) * T, row + T, T, 5 * T,
+             255, 255, 255);
+    }
+    Rect(R - 59 * T, row + T, METER * T, 5 * T, 44, 44, 58);
+    Rect(R - 61 * T, row - T, 59 * T, 8 * T, 8, 8, 24);
+
+    Text(L + 4 * T, row, "L", 255, 96, 64);
+    const int pl = SfxPanel_Px(a->level[0], METER) * T;
+    Rect(L + 11 * T, row + T, pl, 5 * T, 255, 96, 64);
+    if (a->hold[0] > 0) {
+        Rect(L + 11 * T + SfxPanel_Px(a->hold[0], METER) * T - T, row + T, T,
+             5 * T, 255, 255, 255);
+    }
+    Rect(L + 11 * T, row + T, METER * T, 5 * T, 44, 44, 58);
+    Rect(L + 2 * T, row - T, 59 * T, 8 * T, 8, 8, 24);
+
+    Rect(C - 32 * T, row, o.both * T, 6 * T, 255, 255, 255);
+    if (o.tip_left) {
+        Rect(C - 32 * T + o.both * T, row, o.tip * T, 6 * T, 255, 96, 64);
+    } else {
+        Rect(C - 32 * T + o.both * T, row, o.tip * T, 6 * T, 64, 144, 255);
+    }
+    Rect(C - 32 * T, row, BAR * T, 6 * T, 44, 44, 58);
+    Rect(C - 34 * T, row - T, (BAR + 4) * T, 8 * T, 8, 8, 24);
     tz = 1;
 }
+#undef SQ
 
 // RUMBLE TEST (menu row or L+R+X): two lines at the top of the view while
 // it runs and 5 s after, also with the panel off. 38 cells fit 256 px.
@@ -4677,7 +4701,8 @@ void PortMenu_Draw(OT_TYPE* ot) {
     DrawGlitchNotice();
     DrawRumbleTest();
     if (g_DebugAudioHaptic) {
-        DrawAudioHaptic(warp_hint ? 2 * LINE_H : 0);
+        DrawAudioHaptic((warp_hint ? 2 * LINE_H : 0) +
+                        (GlitchRing_Notice() ? 16 : 0));
     }
     if (warp_hint && !is_open) { // the warp portal map: name and buttons
         char s[LINE_MAX];
