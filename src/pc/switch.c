@@ -2,9 +2,9 @@
 // Nintendo Switch glue: boot log, optional CD audio, rumble on damage.
 #include <game.h>
 #include "glitch_ring.h"
+#include "haptic.h"
 #include <libcd.h>
 #include <sfx.h>
-#include <SDL3/SDL.h>
 #include <psyz/audio.h>
 #include <psyz/video.h>
 #include <stdio.h>
@@ -114,15 +114,7 @@ void Switch_OnFrame(void) {
     }
     s32 hp = g_Status.hp;
     if (last_hp > 0 && hp < last_hp) {
-        int count = 0;
-        SDL_JoystickID* ids = SDL_GetJoysticks(&count);
-        for (int i = 0; ids && i < count; i++) {
-            SDL_Joystick* joy = SDL_GetJoystickFromID(ids[i]);
-            if (joy) {
-                SDL_RumbleJoystick(joy, 0xA000, 0xC000, 150);
-            }
-        }
-        SDL_free(ids);
+        Haptic_Pulse(HAPTIC_BOTH, 0.75f, 150);
     }
     last_hp = hp;
 

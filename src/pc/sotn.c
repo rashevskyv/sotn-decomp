@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "pc.h"
+#include "haptic.h"
 #include "spawn_point.h"
 #include "rewind.h"
 #include "dra.h"
@@ -154,6 +155,12 @@ static void GameLoopCallback(void) {
     void Win_OnFrame(void);
     Win_OnFrame();
 #endif
+    if (g_GameState != Game_Play || g_GameStep != Play_Default ||
+        g_GameEngineStep != Engine_Normal || PortMenu_IsOpen() ||
+        g_IsMoviePlaying) {
+        Haptic_Stop();
+    }
+    Haptic_Frame();
 }
 
 struct InitGameParams g_GameParams;

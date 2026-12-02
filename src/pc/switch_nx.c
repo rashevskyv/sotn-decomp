@@ -9,6 +9,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "glitch_ring.h"
+#include "haptic.h"
 
 static AppletHookCookie audioResumeHook;
 static bool audioResumePending;
@@ -377,4 +378,91 @@ bool SwitchNx_Accel(float a[3], int* id) {
                 a[0], a[1], a[2]);
     }
     return true;
+}
+
+enum { VIBRATION_SLOTS = 1 + HidNpadIdType_No8 - HidNpadIdType_No1 + 1 };
+
+static struct {
+    HidNpadStyleTag style;
+    HidVibrationDeviceHandle handles[2];
+    int count;
+} vibration[VIBRATION_SLOTS];
+static AppletHookCookie vibrationHook;
+
+static void SwitchNx_OnHapticAppletEvent(AppletHookType type, void* param) {
+    (void)param;
+    if (type == AppletHookType_OnExitRequest ||
+        (type == AppletHookType_OnFocusState &&
+         appletGetFocusState() != AppletFocusState_InFocus)) {
+        Haptic_Stop();
+    }
+}
+
+void HapticBackend_Init(void) {
+    appletHook(&vibrationHook, SwitchNx_OnHapticAppletEvent, NULL);
+}
+
+void HapticBackend_Shutdown(void) { appletUnhook(&vibrationHook); }
+
+static void SwitchNx_StopVibration(int slot) {
+    if (vibration[slot].count) {
+        const HidVibrationValue silent[2] = {
+            {0, 160, 0, 320}, {0, 160, 0, 320}};
+        hidSendVibrationValues(
+            vibration[slot].handles, silent, vibration[slot].count);
+        vibration[slot].count = 0;
+        vibration[slot].style = 0;
+    }
+}
+
+void HapticBackend_Send(const HapticValue values[2]) {
+    const bool active = (values[0].amp > 0.0f || values[1].amp > 0.0f) &&
+                        appletGetFocusState() == AppletFocusState_InFocus;
+    HidVibrationValue bands[2];
+    for (int i = 0; i < 2; i++) {
+        bands[i] = (HidVibrationValue){values[i].amp, values[i].freq_low,
+                                       values[i].amp, values[i].freq_high};
+    }
+    for (int i = 0; i < VIBRATION_SLOTS; i++) {
+        if (!active) {
+            SwitchNx_StopVibration(i);
+            continue;
+        }
+        HidNpadIdType id =
+            i == 0 ? HidNpadIdType_Handheld : HidNpadIdType_No1 + i - 1;
+        PadState pad;
+        padInitialize(&pad, id);
+        padUpdate(&pad);
+        HidNpadStyleTag style = padIsConnected(&pad) ? padGetStyleSet(&pad) : 0;
+        if (style != vibration[i].style) {
+            SwitchNx_StopVibration(i);
+            int count;
+            switch (style) {
+            case HidNpadStyleTag_NpadHandheld:
+            case HidNpadStyleTag_NpadJoyDual:
+            case HidNpadStyleTag_NpadFullKey:
+                count = 2;
+                break;
+            case HidNpadStyleTag_NpadJoyLeft:
+            case HidNpadStyleTag_NpadJoyRight:
+                count = 1;
+                break;
+            default:
+                continue;
+            }
+            if (R_FAILED(hidInitializeVibrationDevices(
+                    vibration[i].handles, count, id, style))) {
+                continue;
+            }
+            vibration[i].style = style;
+            vibration[i].count = count;
+        }
+        if (vibration[i].count &&
+            R_FAILED(hidSendVibrationValues(
+                vibration[i].handles,
+                &bands[style == HidNpadStyleTag_NpadJoyRight],
+                vibration[i].count))) {
+            SwitchNx_StopVibration(i);
+        }
+    }
 }

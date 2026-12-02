@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <game.h>
 #include "pc.h"
+#include "haptic.h"
 #include "glitch_ring.h"
 #include "spawn_point.h"
 #include "rewind.h"
@@ -321,7 +322,9 @@ int Main(int argc, char* argv[]) {
     }
     Buttons_Update();
     GlitchRing_Init(SOTN_VERSION);
+    Haptic_Init();
     MainGame();
+    Haptic_Shutdown();
     GlitchRing_Shutdown();
     ResetGame();
     if (params.checkReplay && !Replay_CheckPassed()) {
