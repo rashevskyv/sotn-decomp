@@ -86,6 +86,10 @@ WideDecision Wide_Decide(const WideInput* in) {
                                 in->clip_y + in->clip_h <= WIDE_CLIP_BOTTOM)) &&
         (in->state == WIDE_FRAME_PLAY ||
          in->state == WIDE_FRAME_GAME_OVER_STAGE);
+    bool game_over_full_height =
+        !four3 && stage_frame && !rows &&
+        (in->state == WIDE_FRAME_GAME_OVER ||
+         in->state == WIDE_FRAME_GAME_OVER_STAGE);
     // Preserve the camera clip through pauses and doors. The map needs all
     // 240 rows, so allow the clip to expire there.
     if (out.stage_clip > 0 && !(in->state == WIDE_FRAME_PLAY && !in->map)) {
@@ -98,7 +102,8 @@ WideDecision Wide_Decide(const WideInput* in) {
          fbw == last->frame.w && fbh == last->frame.h && rows == last->rows &&
          in->menu_fill == last->menu_fill &&
          in->relic_page == last->relic_page && ending == last->ending &&
-         pause == last->pause)) {
+         pause == last->pause &&
+         game_over_full_height == last->game_over_full_height)) {
         out.clear_bars = ending;
         return out;
     }
@@ -111,6 +116,7 @@ WideDecision Wide_Decide(const WideInput* in) {
         .relic_page = in->relic_page,
         .ending = ending,
         .pause = pause,
+        .game_over_full_height = game_over_full_height,
     };
 
     WideSize req = four3 ? d : Wide_StageRect(d, in->limit_stage_to_16x9);
@@ -123,9 +129,7 @@ WideDecision Wide_Decide(const WideInput* in) {
     bool mfill = !four3 && in->menu_fill && menu_frame;
     if (!keep) {
         k = Min(k, Max(req.h / WIDE_STAGE_H, 1));
-        if (stage_frame &&
-            (four3 || (in->state != WIDE_FRAME_GAME_OVER &&
-                       in->state != WIDE_FRAME_GAME_OVER_STAGE))) {
+        if (stage_frame && !game_over_full_height) {
             // Black bars above and below, not the VRAM rows past the frame.
             req.h = Min(req.h, WIDE_STAGE_H * k);
         }
@@ -134,7 +138,9 @@ WideDecision Wide_Decide(const WideInput* in) {
     // non-stage rules replace the target size and scale.
     req.w = Min(req.w, ((four3 || ending) ? WIDE_STAGE_W : WIDE_VIEW_MAX) * k);
     int next_x =
-        four3 || ending ? 0 : (Wide_ViewW(req.w, k) - WIDE_STAGE_W) / 2;
+        four3 || ending
+            ? 0
+            : Max((Wide_ViewW(req.w, k) - WIDE_STAGE_W) / 2, 0);
     out.width_changed = next_x != in->wide_x;
     Wide_UpdateX(&out.wide_x, &out.wide_gen, next_x);
     out.keep = keep;
