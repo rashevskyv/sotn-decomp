@@ -224,15 +224,15 @@ static const s8 cat_rows[][16] = {
     [CAT_LANG] = {ITEM_LANGUAGE, ITEM_VOICE, ITEM_MUSIC, ITEM_BACK, -1},
     [CAT_CONTROLS] = {ITEM_KEYS, ITEM_BUTTONS, ITEM_CONFIRM, ITEM_STICKDPAD,
                       ITEM_STICKDEAD, ITEM_LOOKRANGE, ITEM_LOOKDEAD,
-                      ITEM_PADBG, ITEM_RUMBLE, ITEM_RUMBLE_MIN,
-                      ITEM_RUMBLE_MAX, ITEM_RUMBLE_TEST,
+                      ITEM_PADBG, ITEM_RUMBLE, ITEM_RUMBLE_TEST,
                       ITEM_AVPANEL, ITEM_BACK, -1},
     [CAT_QOL] = {ITEM_SKIPPROLOGUE, ITEM_PROLOGUEFF, ITEM_CDROOMS,
                  ITEM_WARPMAP, ITEM_DIALOGSKIP, ITEM_HEROPULSE,
                  ITEM_RELICTOG, ITEM_RELICHINT, ITEM_JPCARDS, ITEM_BACK, -1},
     [CAT_DEV] = {ITEM_OVERLAY, ITEM_FPS, ITEM_GLITCH_SAVE, ITEM_GLITCH_RING,
                  ITEM_EDITOR, ITEM_HDDUMP, ITEM_HDSTATS, ITEM_STITCH,
-                 ITEM_AUTOREC, ITEM_BACK, -1},
+                 ITEM_AUTOREC, ITEM_RUMBLE_MIN, ITEM_RUMBLE_MAX,
+                 ITEM_BACK, -1},
 };
 static int cat;      // the category on the main page
 static int cat_from; // the line of the top page that opened a page
@@ -1795,7 +1795,7 @@ static void Change(int dir) {
         PortIni_Save();
     } else if (it == ITEM_RUMBLE_MIN || it == ITEM_RUMBLE_MAX) {
         flag = it == ITEM_RUMBLE_MIN ? &g_RumbleMin : &g_RumbleMax;
-        *flag = MAX(0, MIN(100, *flag + dir * 5));
+        *flag = MAX(0, MIN(100, *flag + dir));
         PortIni_Save();
     } else if (it == ITEM_JPCARDS) {
         g_JpCards = (g_JpCards + dir + JP_CARDS_MODES) % JP_CARDS_MODES;
