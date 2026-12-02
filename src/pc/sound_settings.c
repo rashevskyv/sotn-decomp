@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "sound_settings.h"
+#include "ini_keys.h"
 #include <stdlib.h>
 
-int g_SoundMode = SOUND_MODE_STEREO;
-int g_StereoPan = STEREO_PAN_STRONG;
+int g_SoundMode = INI_DEFAULT_sound_mode;
+int g_StereoPan = INI_DEFAULT_stereo_pan;
 
 bool SoundMode_IsMono(int mode, bool savedMono) {
     return mode == SOUND_MODE_MONO || (mode == SOUND_MODE_SAVE && savedMono);

@@ -1,0 +1,360 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include <game.h>
+#include "audio_haptic_debug.h"
+#include "glitch_ring.h"
+#include "haptic.h"
+#include "ini_keys.h"
+#include "room_stitch.h"
+#include "sound_settings.h"
+#include <ctype.h>
+#include <limits.h>
+#include <psyz/input.h>
+#include <psyz/video.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int g_IniScale;
+int g_Aspect = INI_DEFAULT_aspect;
+int g_Fullscreen = INI_DEFAULT_fullscreen;
+int g_StickDpad = INI_DEFAULT_stick_dpad;
+int g_StickDead = INI_DEFAULT_stick_dead;
+int g_LookRange = INI_DEFAULT_look_stick_range_px;
+int g_LookDead = INI_DEFAULT_look_stick_dead;
+int g_MapHeroPulse = INI_DEFAULT_map_hero_pulse;
+int g_MapHeroPeriod = INI_DEFAULT_map_hero_pulse_period;
+int g_JpCards = INI_DEFAULT_jp_cards;
+int g_RelicToggle = INI_DEFAULT_relic_toggle;
+int g_RelicHint = INI_DEFAULT_relic_hint;
+int g_HdTextures = INI_DEFAULT_hd_textures;
+int g_HdDump = INI_DEFAULT_hd_dump;
+int g_HdStats = INI_DEFAULT_hd_stats;
+int g_MusicFiles = INI_DEFAULT_music_source;
+int g_DialogSkip = INI_DEFAULT_dialogue_skip;
+int g_PrologueFF = INI_DEFAULT_prologue_fast_forward;
+int g_MenuFill = INI_DEFAULT_menu_fill_screen;
+int g_GlitchRing = INI_DEFAULT_glitch_ring;
+int g_AlbumRingFps = INI_DEFAULT_album_ring_fps;
+int g_AlbumRingSecs = INI_DEFAULT_album_ring_secs;
+int g_AlbumRingHome = INI_DEFAULT_album_ring_home;
+
+extern int g_BackgroundInput; // default and storage in PsyZ
+extern int g_WarpMapPick;
+extern int g_AutoRecord;
+
+static const char* ini_path;
+
+typedef enum {
+    INI_BOOL,
+    INI_ONE,
+    INI_CLAMP,
+    INI_SCALE,
+    INI_CHARACTER,
+    INI_DEFAULT,
+    INI_LOG_DEFAULT,
+    INI_VOICE,
+    INI_CONFIRM,
+    INI_RUMBLE,
+    INI_TEXT,
+    INI_BINDING,
+} IniRule;
+
+typedef enum { INI_SAVE, INI_DESKTOP, INI_LEGACY } IniSave;
+
+typedef struct {
+    const char* key;
+    const char* description;
+    IniRule rule;
+    IniSave save;
+    int* number;
+    int min, max;
+    int default_value;
+    const char* const* names;
+    char* text;
+    PsyzInputDevice device;
+    int button;
+} IniKey;
+
+#define IGNORE_ROW(...)
+#define CHOICE_NAMES(key, target, def, rule, desc, names, ...)                 \
+    const char* const names[] = {__VA_ARGS__};
+#define TEXT_STORAGE(key, target, def, limit, desc)                            \
+    char target[limit + 1] = def;
+PORT_INI_KEYS(IGNORE_ROW, CHOICE_NAMES, TEXT_STORAGE, IGNORE_ROW)
+#undef TEXT_STORAGE
+#undef CHOICE_NAMES
+#undef IGNORE_ROW
+
+#define NUMBER_ROW(row_key, target, def, lo, hi, read_rule, save_rule, desc)   \
+    {.key = #row_key,                                                          \
+     .description = desc,                                                      \
+     .rule = INI_##read_rule,                                                  \
+     .save = INI_##save_rule,                                                  \
+     .number = &target,                                                        \
+     .min = lo,                                                                \
+     .max = hi,                                                                \
+     .default_value = def},
+#define CHOICE_ROW(row_key, target, def, read_rule, desc, choices, ...)        \
+    {.key = #row_key,                                                          \
+     .description = desc,                                                      \
+     .rule = INI_##read_rule,                                                  \
+     .number = &target,                                                        \
+     .default_value = def,                                                     \
+     .names = choices,                                                         \
+     .max = sizeof(choices) / sizeof(*choices) - 1},
+#define TEXT_ROW(row_key, target, def, limit, desc)                            \
+    {.key = #row_key,                                                          \
+     .description = desc,                                                      \
+     .rule = INI_TEXT,                                                         \
+     .text = target,                                                           \
+     .max = limit},
+#define BIND_ROWS(row_key, bit, keyboard, gamepad)                             \
+    {.key = "key_" #row_key,                                                   \
+     .rule = INI_BINDING,                                                      \
+     .button = bit,                                                            \
+     .device = PSYZ_INPUT_KEY,                                                 \
+     .max = 47,                                                                \
+     .description =                                                            \
+         "Keyboard binding for PS " #row_key " (SDL key name or none)."},      \
+        {.key = "pad_" #row_key,                                               \
+         .rule = INI_BINDING,                                                  \
+         .button = bit,                                                        \
+         .device = PSYZ_INPUT_GAMEPAD,                                         \
+         .max = 47,                                                            \
+         .description = "Gamepad binding for PS " #row_key                     \
+                        " (SDL button name or none)."},
+
+static const IniKey keys[] = {
+    PORT_INI_KEYS(NUMBER_ROW, CHOICE_ROW, TEXT_ROW, BIND_ROWS)};
+
+#undef NUMBER_ROW
+#undef CHOICE_ROW
+#undef TEXT_ROW
+#undef BIND_ROWS
+
+static const char* ChoiceName(const IniKey* key, int value) {
+    return value < 0 ? "auto" : key->names[value];
+}
+
+static void ReadChoice(const IniKey* key, char* word) {
+    if (key->rule == INI_CONFIRM) {
+        if (!strcmp(word, "right")) {
+            strcpy(word, "east");
+        } else if (!strcmp(word, "bottom")) {
+            strcpy(word, "south");
+        }
+    }
+    for (int i = 0; i <= key->max; i++) {
+        if (!strcmp(word, key->names[i])) {
+            if (key->rule != INI_VOICE || Voice_SetAvailable(i)) {
+                *key->number = i;
+            }
+            return;
+        }
+    }
+    if (key->rule == INI_VOICE || key->rule == INI_RUMBLE) {
+        return;
+    }
+    *key->number = key->default_value;
+    if (key->rule == INI_LOG_DEFAULT || key->rule == INI_CONFIRM) {
+        fprintf(stderr, "[ini] %s = %s: unknown, using %s\n", key->key, word,
+                ChoiceName(key, key->default_value));
+    }
+}
+
+static int ParseNumber(const char* text, int* number) {
+    char* end;
+    long n = strtol(text, &end, 10);
+    if (end == text) {
+        return 0;
+    }
+    *number = n < INT_MIN ? INT_MIN : n > INT_MAX ? INT_MAX : (int)n;
+    return 1;
+}
+
+static void ReadValue(const IniKey* key, const char* value) {
+    char word[48];
+    int n;
+
+    if (key->names) {
+        if (sscanf(value, "%15s", word) == 1) {
+            ReadChoice(key, word);
+        }
+        return;
+    }
+    if (key->rule == INI_BINDING) {
+        size_t len = strcspn(value, "\r\n");
+        if (len > (size_t)key->max) {
+            len = key->max;
+        }
+        while (len && (value[len - 1] == ' ' || value[len - 1] == '\t')) {
+            len--;
+        }
+        if (!len) {
+            return;
+        }
+        memcpy(word, value, len);
+        word[len] = '\0';
+        n = Psyz_PadsInputFromName(key->device, word);
+        if (n == PSYZ_INPUT_UNKNOWN) {
+            fprintf(stderr, "[ini] %s = %s: unknown, kept\n", key->key, word);
+        } else {
+            Psyz_PadsMap(key->device, key->button, n);
+        }
+        return;
+    }
+
+    if (key->rule == INI_TEXT) {
+        // The previous parser ignored spawn values starting with a number.
+        size_t len = strcspn(value, " \t\r\n\v\f");
+        if (len && !ParseNumber(value, &n)) {
+            if (len > (size_t)key->max) {
+                len = key->max;
+            }
+            memcpy(key->text, value, len);
+            key->text[len] = '\0';
+        }
+        return;
+    }
+    if (!ParseNumber(value, &n)) {
+        if (key->rule == INI_SCALE && sscanf(value, "%15s", word) == 1 &&
+            !strcmp(word, "max")) {
+            *key->number = WIDE_SCALE_MAX;
+        }
+        return;
+    }
+    switch (key->rule) {
+    case INI_BOOL:
+        *key->number = n != 0;
+        break;
+    case INI_ONE:
+        *key->number = n == 1;
+        break;
+    case INI_CLAMP:
+        *key->number = n < key->min ? key->min : n > key->max ? key->max : n;
+        break;
+    case INI_SCALE:
+        if (n >= key->min && n <= key->max) {
+            *key->number = n;
+        }
+        break;
+    case INI_CHARACTER:
+        *key->number = Cheat_CharacterNext(n, 0);
+        break;
+    default:
+        break;
+    }
+}
+
+static const char* SkipSpace(const char* s) {
+    while (isspace((unsigned char)*s)) {
+        s++;
+    }
+    return s;
+}
+
+static void ReadLine(const char* line) {
+    const char* name = SkipSpace(line);
+    size_t len = strcspn(name, " \t\r\n\v\f=");
+    const char* equals = SkipSpace(name + len);
+    if (!len || *equals != '=') {
+        return;
+    }
+    for (size_t i = 0; i < sizeof(keys) / sizeof(*keys); i++) {
+        const IniKey* key = &keys[i];
+        if (len == strlen(key->key) && !strncmp(name, key->key, len)) {
+            ReadValue(key, SkipSpace(equals + 1));
+            return;
+        }
+    }
+}
+
+static void WriteKey(FILE* file, const IniKey* key) {
+    fprintf(file, "; %s\n%s = ", key->description, key->key);
+    if (key->rule == INI_BINDING) {
+        int code = Psyz_PadsMap(key->device, key->button, PSYZ_INPUT_QUERY);
+        fprintf(file, "%s\n", Psyz_PadsInputName(key->device, code));
+    } else if (key->rule == INI_TEXT) {
+        fprintf(file, "%s\n", key->text);
+    } else if (key->names) {
+        fprintf(file, "%s\n", ChoiceName(key, *key->number));
+    } else if (key->rule == INI_SCALE && *key->number == WIDE_SCALE_MAX) {
+        fputs("max\n", file);
+    } else {
+        fprintf(file, "%d\n", *key->number);
+    }
+}
+
+void PortIni_Save(void) {
+    FILE* file = ini_path ? fopen(ini_path, "w") : NULL;
+    if (!file) {
+        return;
+    }
+    fputs(
+        "; Castlevania: SOTN native port settings.\n"
+        "; The port menu (L3+R3 in game) can write this file.\n"
+        "; Lines are key = value. A line that starts with ; is a comment.\n\n",
+        file);
+    for (size_t i = 0; i < sizeof(keys) / sizeof(*keys); i++) {
+        const IniKey* key = &keys[i];
+        if (key->save == INI_LEGACY) {
+            continue;
+        }
+#ifdef __SWITCH__
+        if (key->save == INI_DESKTOP) {
+            continue;
+        }
+#endif
+        WriteKey(file, key);
+    }
+    fclose(file);
+}
+
+void PortIni_Load(const char* path) {
+    char line[256];
+    FILE* file = fopen(path, "r");
+    const int missing = file == NULL;
+
+    ini_path = path;
+    // These settings reset on every load. The others keep their current
+    // values when absent, which are the startup defaults on the first load.
+    g_IniScale = INI_DEFAULT_scale;
+    g_RumbleEnabled = INI_DEFAULT_rumble;
+    g_RumbleStrength = INI_DEFAULT_rumble_strength;
+    g_DebugAudioHaptic = INI_DEFAULT_debug_audio_haptic;
+    if (file) {
+        while (fgets(line, sizeof(line), file)) {
+            ReadLine(line);
+        }
+        fclose(file);
+    }
+
+    fprintf(stderr,
+            "[video] settings: scale %d fullscreen %d aspect %s menu_confirm "
+            "%s\n",
+            g_IniScale, g_Fullscreen, g_AspectNames[g_Aspect],
+            g_MenuConfirmNames[g_MenuConfirm]);
+#ifndef __SWITCH__
+    Psyz_VideoSetFullscreen(g_Fullscreen);
+#endif
+    fprintf(
+        stderr, "[voice] settings: voice %s\n", g_VoiceSetNames[g_VoiceSet]);
+    fprintf(stderr, "[lang] settings: language %s\n",
+            language_names[g_LangNext != 0]);
+    fprintf(stderr, "[buttons] settings: buttons %s\n",
+            g_ButtonPick < 0 ? "auto" : g_ButtonSetNames[g_ButtonPick]);
+    fprintf(stderr, "[relics] settings: jp_cards %s relic_toggle %s\n",
+            g_JpCardsNames[g_JpCards], relic_toggle_names[g_RelicToggle]);
+    fprintf(
+        stderr,
+        "[cheat] settings: refill %d invincible %d walls %d items %d "
+        "map %d skip_prologue %d character %d editor %d overlay %d fps %d\n",
+        g_Cheat.refill, g_Cheat.invincible, g_Cheat.walls, g_Cheat.items,
+        g_Cheat.map, g_Cheat.skipPrologue, g_Cheat.character, g_EditorOn,
+        g_OverlayOn, g_FpsOn);
+    Wide_Config(g_IniScale);
+    if (missing) {
+        PortIni_Save();
+        fprintf(stderr, "[video] %s missing: wrote the defaults\n", path);
+    }
+}

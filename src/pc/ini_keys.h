@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#ifndef INI_KEYS_H
+#define INI_KEYS_H
+
+// Save order. NUMBER: target, default, min, max, read rule, save rule,
+// description. CHOICE: target, default index, read rule, description, names
+// array, names. TEXT: target buffer, default, length limit, description. BIND:
+// PS button bit, default keyboard name, default gamepad name.
+// clang-format off
+#define PORT_INI_KEYS(NUMBER, CHOICE, TEXT, BIND) \
+    NUMBER(scale, g_IniScale, 5, 1, 8, SCALE, SAVE, "Set the integer output scale. max selects the highest scale that fits the screen.") \
+    NUMBER(fullscreen, g_Fullscreen, 0, 0, 1, BOOL, DESKTOP, "Start in borderless fullscreen on desktop.") \
+    CHOICE(aspect, g_Aspect, 0, LOG_DEFAULT, "Set the picture shape inside the window. auto follows the window or screen.", g_AspectNames, "auto", "4:3", "16:10", "16:9", "21:9", "2.39:1", "32:9") \
+    CHOICE(voice, g_VoiceSet, 0, VOICE, "Choose PS1 English, Japanese, or PSP English. Extra sets require clips under voice/.", g_VoiceSetNames, "ps1", "jp", "psp") \
+    CHOICE(language, g_LangNext, 0, DEFAULT, "Choose English or Ukrainian at the next start.", language_names, "en", "uk") \
+    CHOICE(buttons, g_ButtonPick, -1, DEFAULT, "Choose menu button marks. auto follows the gamepad.", g_ButtonSetNames, "switch", "xbox", "psx") \
+    CHOICE(menu_confirm, g_MenuConfirm, 0, CONFIRM, "Choose the menu confirm button. east is right, south is bottom, and auto follows the gamepad.", g_MenuConfirmNames, "auto", "east", "south") \
+    NUMBER(stick_dpad, g_StickDpad, 1, 0, 1, BOOL, SAVE, "Use the left stick as an eight-direction D-pad in the game and menus.") \
+    NUMBER(stick_dead, g_StickDead, 35, 5, 90, CLAMP, SAVE, "Set the left stick dead zone in percent.") \
+    NUMBER(look_stick_range_px, g_LookRange, 48, 0, 120, CLAMP, SAVE, "Set the right stick camera travel in game pixels. 0 disables it.") \
+    NUMBER(look_stick_dead, g_LookDead, 20, 5, 90, CLAMP, SAVE, "Set the right stick dead zone in percent.") \
+    NUMBER(map_hero_pulse, g_MapHeroPulse, 1, 0, 1, BOOL, SAVE, "Pulse a ring around the hero's room on the port map.") \
+    NUMBER(map_hero_pulse_period, g_MapHeroPeriod, 47, 16, 240, CLAMP, SAVE, "Set the map ring pulse period in frames.") \
+    CHOICE(rumble, g_RumbleEnabled, 1, RUMBLE, "Pulse vibration on HP loss or disable vibration.", rumble_names, "off", "damage") \
+    NUMBER(rumble_strength, g_RumbleStrength, 100, 0, 100, CLAMP, SAVE, "Set vibration strength in percent.") \
+    CHOICE(sound_mode, g_SoundMode, 0, LOG_DEFAULT, "Force stereo or mono, or follow the original game's save rules.", sound_modes, "stereo", "mono", "save") \
+    CHOICE(stereo_pan, g_StereoPan, 0, LOG_DEFAULT, "Use wide-aware sound effect panning or the original PS1 panning.", stereo_pans, "strong", "ps1") \
+    NUMBER(debug_audio_haptic, g_DebugAudioHaptic, 0, 0, 1, ONE, SAVE, "Show stereo and vibration diagnostics. Only 1 enables them.") \
+    BIND(l2, 0, "W", "lefttrigger") \
+    BIND(r2, 1, "E", "righttrigger") \
+    BIND(l1, 2, "Q", "leftshoulder") \
+    BIND(r1, 3, "R", "rightshoulder") \
+    BIND(triangle, 4, "S", "y") \
+    BIND(circle, 5, "D", "b") \
+    BIND(cross, 6, "X", "a") \
+    BIND(square, 7, "Z", "x") \
+    BIND(select, 8, "Backspace", "back") \
+    BIND(l3, 9, "1", "leftstick") \
+    BIND(r3, 10, "2", "rightstick") \
+    BIND(start, 11, "Return", "start") \
+    BIND(up, 12, "Up", "dpup") \
+    BIND(right, 13, "Right", "dpright") \
+    BIND(down, 14, "Down", "dpdown") \
+    BIND(left, 15, "Left", "dpleft") \
+    CHOICE(jp_cards, g_JpCards, 0, LOG_DEFAULT, "Keep all US items plus the two JP familiar cards, use JP placements, or use only the US relics.", g_JpCardsNames, "extra", "jp", "off") \
+    CHOICE(relic_toggle, g_RelicToggle, 0, LOG_DEFAULT, "Use the modern relic switch picture or the original ON/OFF picture.", relic_toggle_names, "modern", "stock") \
+    NUMBER(relic_hint, g_RelicHint, 1, 0, 1, BOOL, SAVE, "Describe each new relic in its pick-up banner.") \
+    TEXT(spawn, g_IniSpawn, "", 47, "Start at a named test point such as np3-stage15-door. Leave empty for a normal start.") \
+    NUMBER(cheat_refill, g_Cheat.refill, 0, 0, 1, BOOL, SAVE, "Keep HP, MP, and hearts full.") \
+    NUMBER(cheat_invincible, g_Cheat.invincible, 0, 0, 1, BOOL, SAVE, "Prevent damage from hits.") \
+    NUMBER(cheat_walls, g_Cheat.walls, 0, 0, 1, BOOL, SAVE, "Pass through walls as mist without draining MP or ending mist form.") \
+    NUMBER(cheat_items, g_Cheat.items, 0, 0, 1, BOOL, SAVE, "Grant all available weapons, items, and relics. The save can keep them.") \
+    NUMBER(cheat_map, g_Cheat.map, 0, 0, 1, BOOL, SAVE, "Reveal both castle maps. The save can keep them.") \
+    NUMBER(cheat_skip_prologue, g_Cheat.skipPrologue, 0, 0, 1, BOOL, SAVE, "Start a new game as Alucard at the castle gate.") \
+    NUMBER(cheat_character, g_Cheat.character, 0, 0, 5, CHARACTER, SAVE, "Select 0 for the game's rules, 1 for Alucard, 2 for Richter, 4 for PSP Maria, or 5 for Saturn Maria. Maria options depend on the build.") \
+    NUMBER(controller_background, g_BackgroundInput, 1, 0, 1, BOOL, SAVE, "Accept gamepad input while the window lacks focus.") \
+    NUMBER(warp_map, g_WarpMapPick, 1, 0, 1, BOOL, SAVE, "Choose warp destinations on the map instead of cycling through rooms.") \
+    NUMBER(editor, g_EditorOn, 0, 0, 1, BOOL, SAVE, "Serve the tile editor without a password on port 8080. Use a trusted network.") \
+    NUMBER(overlay, g_OverlayOn, 0, 0, 1, BOOL, SAVE, "Show the stage, room, map cell, and cheat status.") \
+    NUMBER(fps, g_FpsOn, 0, 0, 1, BOOL, SAVE, "Show frames per second.") \
+    NUMBER(auto_recording, g_AutoRecord, 0, 0, 1, BOOL, SAVE, "Record input to recordings/rec1.bin at startup and keep four recordings.") \
+    NUMBER(hd_textures, g_HdTextures, 1, 0, 1, BOOL, SAVE, "Replace original pictures with HD textures when available.") \
+    NUMBER(hd_dump, g_HdDump, 0, 0, 1, BOOL, SAVE, "Write sampled pictures to data/textures/dump/. This slows the game.") \
+    NUMBER(hd_stats, g_HdStats, 0, 0, 1, BOOL, SAVE, "Log HD and frame statistics every two seconds and show HD counts with fps enabled.") \
+    CHOICE(music_source, g_MusicFiles, 0, DEFAULT, "Play disc audio or use matching MP3 and FLAC tracks from music/ when available.", music_names, "original", "enhanced") \
+    NUMBER(music_files, g_MusicFiles, 0, 0, 1, BOOL, LEGACY, "Read the legacy music_source setting as 0 for original or 1 for enhanced.") \
+    NUMBER(room_stitch, g_RoomStitch, 0, 0, 1, BOOL, SAVE, "Join selected adjacent rooms into one wide room.") \
+    NUMBER(room_edge_fade, g_RoomEdgeFade, 1, 0, 1, BOOL, SAVE, "Fade wide room edges to black instead of drawing the older edge fill.") \
+    NUMBER(elevator_front_ornaments, g_ElevatorFront, 1, 0, 1, BOOL, SAVE, "Draw the Alchemy Laboratory elevator lattice in front of the lift and player.") \
+    NUMBER(hud_liquid_motion, g_HudLiquidSim, 1, 0, 1, BOOL, SAVE, "Animate the hearts liquid in the HUD.") \
+    NUMBER(skip_cd_rooms, g_SkipCdRooms, 0, 0, 1, BOOL, SAVE, "Skip the CD loading corridor between areas.") \
+    NUMBER(show_loading_text, g_ShowLoadingText, 0, 0, 1, BOOL, SAVE, "Show the loading text and logo while a stage loads.") \
+    NUMBER(quick_item, g_QuickEnabled, 1, 0, 1, BOOL, SAVE, "Enable the Pocket item slot on the Equip screen.") \
+    NUMBER(dialogue_skip, g_DialogSkip, 0, 0, 1, BOOL, SAVE, "Let Start fast-forward dialogue and Cross reveal or advance each box.") \
+    NUMBER(prologue_fast_forward, g_PrologueFF, 1, 0, 1, BOOL, SAVE, "Let holding Cross run the prologue text scroll four times faster.") \
+    NUMBER(menu_fill_screen, g_MenuFill, 1, 0, 1, BOOL, SAVE, "Fill the wide screen with the pause, status, and equip menus.") \
+    NUMBER(glitch_ring, g_GlitchRing, 1, 0, 1, BOOL, SAVE, "Keep recent PNG frames for visual bug reports.") \
+    NUMBER(album_ring_fps, g_AlbumRingFps, 30, 0, 60, CLAMP, SAVE, "Set the bug frame ring sample rate in frames per second. 0 disables it.") \
+    NUMBER(album_ring_secs, g_AlbumRingSecs, 7, 1, 30, CLAMP, SAVE, "Set how many seconds of bug frames to keep, within the memory limit.") \
+    NUMBER(album_ring_home, g_AlbumRingHome, 0, 0, 1, BOOL, SAVE, "Save recordings/ring_home.bin when the Switch HOME menu opens.")
+
+// clang-format on
+
+#define INI_NUMBER_DEFAULT(key, target, def, ...) INI_DEFAULT_##key = def,
+#define INI_CHOICE_DEFAULT(key, target, def, ...) INI_DEFAULT_##key = def,
+#define INI_SKIP_DEFAULT(...)
+enum {
+    PORT_INI_KEYS(INI_NUMBER_DEFAULT, INI_CHOICE_DEFAULT, INI_SKIP_DEFAULT,
+                  INI_SKIP_DEFAULT)
+};
+#undef INI_NUMBER_DEFAULT
+#undef INI_CHOICE_DEFAULT
+#undef INI_SKIP_DEFAULT
+
+extern int g_IniScale; // 0 before an INI or CLI option sets the scale
+void PortIni_Load(const char* path);
+void PortIni_Save(void);
+
+#endif

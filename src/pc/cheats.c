@@ -3,6 +3,7 @@
 // keeps them (cheat_* = 0|1). They act only in play, outside menus and
 // loads. The item cheat writes the inventory, so a later save keeps it.
 #include <game.h>
+#include "ini_keys.h"
 #include <sfx.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,9 +15,17 @@
 extern RelicDesc g_RelicDefs[30]; // src/dra/dra.h
 void CheckCollision(s32 x, s32 y, Collider* res, s32 unk); // src/dra/dra.h
 
-struct Cheats g_Cheat;
+struct Cheats g_Cheat = {
+    .refill = INI_DEFAULT_cheat_refill,
+    .invincible = INI_DEFAULT_cheat_invincible,
+    .walls = INI_DEFAULT_cheat_walls,
+    .items = INI_DEFAULT_cheat_items,
+    .skipPrologue = INI_DEFAULT_cheat_skip_prologue,
+    .character = INI_DEFAULT_cheat_character,
+    .map = INI_DEFAULT_cheat_map,
+};
 int g_CheatMistRequest;
-int g_EditorOn;
+int g_EditorOn = INI_DEFAULT_editor;
 int g_CheatSaveChar = -1;
 static int s_WarpArriving;
 static int s_MusicRestart;

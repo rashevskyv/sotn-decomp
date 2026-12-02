@@ -71,7 +71,7 @@ void Win_Init(int* argc, char*** argv) {
         args[n++] = "--disk";
         args[n++] = "sotn-xa.cue";
     }
-    // always: Wide_LoadIni writes the defaults when sotn.ini is missing
+    // always: PortIni_Load writes the defaults when sotn.ini is missing
     args[n++] = "--ini";
     args[n++] = "sotn.ini";
     for (int i = 1; i < *argc && n < 63; i++) {

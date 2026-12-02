@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "audio_haptic_debug.h"
+#include "ini_keys.h"
 #include "haptic.h"
 #include "sfx.h"
 #include <SDL3/SDL_timer.h>
@@ -9,7 +10,7 @@
 s32 PlaySfxVolPan(s16 sfxId, u16 sfxVol, s16 sfxPan);
 
 // Config is read before Psyz starts its audio thread.
-int g_DebugAudioHaptic;
+int g_DebugAudioHaptic = INI_DEFAULT_debug_audio_haptic;
 AudioHapticDebug g_AudioHapticDebug;
 
 static _Atomic unsigned stereo_peak;

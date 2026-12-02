@@ -4,14 +4,14 @@
 // tools/voicepack/extract_voice.py builds from the owner's PSP image. A
 // missing clip plays the US sector. Music never comes here.
 #include <game.h>
+#include "ini_keys.h"
 #include <psyz/cd.h>
 #include <cutscene.h>
 #include <sfx.h>
 #include <stdio.h>
 #include <stdlib.h>
 
-int g_VoiceSet = VOICE_PS1;
-const char* const g_VoiceSetNames[VOICE_COUNT] = {"ps1", "jp", "psp"};
+int g_VoiceSet = INI_DEFAULT_voice;
 
 // 1 if voice/<set>/ holds clips (358.pcm, the first voice id). PS1 is always
 // there; JP and PSP EN need the owner's voice folder. A set without clips is

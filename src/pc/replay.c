@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <game.h>
+#include "ini_keys.h"
 #include <psyz/input.h>
 #include <psyz/log.h>
 #include <psyz/video.h>
@@ -40,7 +41,7 @@
 
 // sotn.ini auto_recording (0 = off, owner 2026-11-29): a normal start
 // writes recordings/rec1.bin only when it is 1; --record always does
-int g_AutoRecord;
+int g_AutoRecord = INI_DEFAULT_auto_recording;
 
 extern bool g_IsQuitRequested;
 

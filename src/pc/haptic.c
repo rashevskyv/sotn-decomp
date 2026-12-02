@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "haptic.h"
+#include "ini_keys.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -7,8 +8,8 @@
 #ifdef PLATFORM_PSYZ
 enum { LOW_HZ = 160, HIGH_HZ = 320, FRAMES_PER_SECOND = 60 };
 
-int g_RumbleEnabled = 1;
-int g_RumbleStrength = 100;
+int g_RumbleEnabled = INI_DEFAULT_rumble;
+int g_RumbleStrength = INI_DEFAULT_rumble_strength;
 HapticDebug g_HapticDebug = {.pad_id = -1, .permitted = -1};
 
 static struct {

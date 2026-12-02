@@ -92,6 +92,40 @@ def t_sound_settings(_o):
         assert r.returncode == 0, (r.stdout + r.stderr)[-800:]
 
 
+def t_ini_docs(_o):
+    result = sh([sys.executable, "tools/pc/gen_ini_docs.py", "--check"], cwd=REPO)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def t_ini_round_trip(_o):
+    cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    if not cc:
+        raise Skip("no C compiler")
+    psyz_include = Path(REPO) / "tools" / "psyz" / "psyz" / "include"
+    if not psyz_include.is_dir():
+        raise Skip("tools/psyz is not initialized")
+    sources = ("ini_keys_test", "ini_keys", "haptic", "sound_settings", "cheats",
+               "buttons", "lang", "quick_item", "room_stitch", "voice")
+    with tempfile.TemporaryDirectory() as tmp:
+        temp = Path(tmp)
+        exe = temp / "ini_keys_test"
+        result = sh([
+            cc, "-std=gnu17", "-Wno-error=implicit-function-declaration",
+            "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
+            "-DPLATFORM_PSYZ", "-D__psyz",
+            "-D_internal_version_us", "-DHARD_LINK", "-DNON_MATCHING",
+            "-Iinclude", "-Isrc/dra", "-Isrc/pc", "-I", str(psyz_include),
+            *(f"src/pc/{name}.c" for name in sources), "-o", str(exe),
+        ], cwd=REPO)
+        assert result.returncode == 0, "compile: " + result.stderr[-3000:]
+        voice = temp / "voice/jp/358.pcm"
+        voice.parent.mkdir(parents=True)
+        voice.touch()
+        for args in ([], ["reload"]):
+            result = sh([str(exe), "sotn.ini", *args], cwd=tmp)
+            assert result.returncode == 0, result.stdout + result.stderr
+
+
 def t_haptic(_o):
     cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
     if not cc:
@@ -335,7 +369,8 @@ def t_ring_decode(_o):
     assert r.returncode == 0 and "selftest ok" in r.stdout, (r.stdout + r.stderr)[-800:]
 
 
-OFFLINE = [t_lang_selftest, t_wide_maths, t_sound_settings, t_haptic, t_prim_alloc, t_script_tables, t_hd_names, t_hd_parity,
+OFFLINE = [t_lang_selftest, t_wide_maths, t_sound_settings, t_haptic, t_ini_docs, t_ini_round_trip,
+           t_prim_alloc, t_script_tables, t_hd_names, t_hd_parity,
            t_stock_guard_selftest, t_no_stock_in_git, t_pcdata_runs, t_ring_decode]
 
 

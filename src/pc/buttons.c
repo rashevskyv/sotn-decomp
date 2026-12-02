@@ -9,13 +9,13 @@
 // The face buttons go by position, as sdl3_common.h maps them: Square west,
 // Circle east, Cross south, Triangle north.
 #include <game.h>
+#include "ini_keys.h"
 #include <psyz/input.h>
 #include <stdio.h>
 #include <string.h>
 
 int g_ButtonSet = BUTTONS_PSX;
-int g_ButtonPick = -1;
-const char* const g_ButtonSetNames[BUTTON_SETS] = {"switch", "xbox", "psx"};
+int g_ButtonPick = INI_DEFAULT_buttons;
 
 // The set of the marks: the pick, or under auto the family of the gamepad
 // in use (keyboard only: the last one, at first PlayStation; the Switch:

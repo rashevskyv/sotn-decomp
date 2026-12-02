@@ -6,6 +6,7 @@
 // Duplicator rule stay the stock ones. Only the food entity is its own
 // (EntityPocketFood), so no hand 1 picture, palette or sprite bank is used.
 #include <game.h>
+#include "ini_keys.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include "pc.h"
@@ -22,7 +23,7 @@ void func_800F892C(s32 index, s32 x, s32 y, void* ctx);
 void MenuDrawStr(const char* str, s32 x, s32 y, MenuContext* ctx);
 
 u32 g_QuickItem;
-int g_QuickEnabled = 1;
+int g_QuickEnabled = INI_DEFAULT_quick_item;
 int g_QuickUse;
 
 static int IsFood(u32 id) {
