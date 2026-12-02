@@ -29,9 +29,8 @@ STATIC_PAD_BSS(1);
 #ifdef PLATFORM_PSYZ
 // Wide view (B06, B08). The far background is drawn with prims fixed to the
 // 4:3 screen: the mountains tile every 0x80 px, the clouds every 0x7F px and
-// the fog every 0x90 px. Extra prims cover the side margins. The prim count
-// is fixed at the spawn, so the margin of the spawn (WIDE_COLS, in 16 px) is
-// kept in step_s.
+// the fog every 0x90 px. Extra prims cover the side margins. The background
+// stores its allocated margin in step_s. Fog keeps its spawn-time margin.
 #define BG_ROWS 13
 // w = the margin in px; mountain segments k = -1.. and 2.., cloud groups
 // beyond the 3 of the 4:3 view (they span -16..366)
@@ -50,6 +49,32 @@ static s32 BgTotal(s32 weather, s32 count, s32 q) {
     }
     return n;
 }
+
+#ifdef FIX_UB
+static bool BgResize(Entity* self, s32 oldCount, s32 newCount) {
+    Primitive* tail = &g_PrimBuf[self->primIndex];
+    s32 count = MIN(oldCount, newCount);
+    s16 extra;
+
+    if (oldCount == newCount) {
+        return true;
+    }
+    for (; count > 1; count--) {
+        tail = tail->next;
+    }
+    if (newCount < oldCount) {
+        g_api.FreePrimitives(tail->next - g_PrimBuf);
+        tail->next = NULL;
+    } else {
+        extra = g_api.AllocPrimitives(PRIM_GT4, newCount - oldCount);
+        if (extra == -1) {
+            return false;
+        }
+        tail->next = &g_PrimBuf[extra];
+    }
+    return true;
+}
+#endif
 
 // The 0x80 px segment k of the mountain texture, clipped to xMin..xMax.
 static void BgMountain(Primitive* prim, s32 k, s32 xMin, s32 xMax) {
@@ -122,6 +147,9 @@ void func_us_801B6490(Entity* self) {
     s16 temp;
 #ifdef PLATFORM_PSYZ
     s32 q;
+#ifdef FIX_UB
+    bool initPrims = self->step == 0;
+#endif
 #endif
 
     x0 = D_us_80180ED4[self->params * 2 + 0] - g_Tilemap.scrollX.i.hi;
@@ -192,6 +220,21 @@ void func_us_801B6490(Entity* self) {
             return;
         }
         self->flags |= FLAG_HAS_PRIMS;
+#if defined(PLATFORM_PSYZ) && defined(FIX_UB)
+    } else if (self->params == 4 && (WIDE_X > 0 || self->step_s != 0)) {
+        // Room 13 uses params 4. Release the margins even on return to 4:3.
+        q = MAX(WIDE_COLS, 0);
+        if (q != self->step_s &&
+            (q < self->step_s || (g_GameTimer & 0xF) == 0)) {
+            initPrims = BgResize(self, BG_COUNT(self->step_s), BG_COUNT(q));
+            if (initPrims) {
+                self->step_s = q;
+            }
+        }
+    }
+    if (initPrims) {
+        q = self->step_s;
+#endif
         prim = &g_PrimBuf[self->primIndex];
         for (i = 0, j = 0; i < BG_COUNT(q); i++) {
             switch (BG_CASE(i, q)) {
