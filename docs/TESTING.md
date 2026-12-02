@@ -28,7 +28,7 @@ Each test prints `PASS`, `FAIL` or `SKIP` and a reason. The exit code is 1 if a 
 |---|---|
 | `lang_selftest` | `tools/lang/sotn_lang.py selftest` prints `selftest ok` |
 | `wide_maths` | `src/pc/wide_test.c`, compiled in a temp folder, exits 0 |
-| `wide_decide` | A frozen `Wide_OnFrame` agrees with `Wide_Decide` on generated frame sequences and hand-written cases. |
+| `wide_decide` | Compares `Wide_Decide` with the frozen `Wide_OnFrame` across 33,600 frames. Covers the zero margin in small windows and the full-height Game Over cache transition. |
 | `sound_settings` | Sound mode override and strong SFX pan at the centre, at both edges, and off screen in two view widths. |
 | `ini_docs` | The INI table generates the committed [INI reference](INI.md) byte for byte. |
 | `ini_round_trip` | First-run defaults, changed values, reload, ranges, and legacy aliases through the port INI reader and writer. |

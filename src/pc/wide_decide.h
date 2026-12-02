@@ -35,6 +35,7 @@ typedef struct {
     bool rows;
     int menu_fill, relic_page;
     bool ending, pause;
+    bool game_over_full_height;
 } WideLayout;
 
 typedef struct {

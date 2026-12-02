@@ -291,6 +291,34 @@ static WideDecision OldWideOnFrame(const WideInput* in) {
 static WideDecision Check(const WideInput* in, const char* name, int index) {
     WideDecision old = OldWideOnFrame(in);
     WideDecision next = Wide_Decide(in);
+    WideLayout layout = old.update_layout ? old.layout : in->last_layout;
+
+    // In a wide 256x240 frame with no preserved rows, either Game Over
+    // phase uses the full target height. Compare to the old calculation
+    // with a cold cache if this rule changed under an otherwise valid key.
+    bool full_height =
+        in->aspect != ASPECT_4_3 && layout.frame.w == DISP_STAGE_W &&
+        layout.frame.h == DISP_STAGE_H && !layout.rows &&
+        (in->state == WIDE_FRAME_GAME_OVER_STAGE ||
+         in->state == WIDE_FRAME_GAME_OVER);
+    if (in->scale && !old.update_layout &&
+        full_height != in->last_layout.game_over_full_height) {
+        WideInput cold = *in;
+        cold.last_layout.display = (WideSize){0, 0};
+        old = OldWideOnFrame(&cold);
+    }
+    if (old.update_layout) {
+        old.layout.game_over_full_height = full_height;
+
+        // An active wide view whose scaled canvas has fewer than 256
+        // columns has no extra columns. Only the margin and its generation
+        // may differ from the frozen calculation.
+        if (old.wide_x < 0) {
+            old.wide_x = 0;
+            old.width_changed = in->wide_x != 0;
+            old.wide_gen = in->wide_gen + old.width_changed;
+        }
+    }
 
 #define SAME(field)                                                            \
     do {                                                                       \
@@ -313,6 +341,7 @@ static WideDecision Check(const WideInput* in, const char* name, int index) {
     SAME(layout.relic_page);
     SAME(layout.ending);
     SAME(layout.pause);
+    SAME(layout.game_over_full_height);
     SAME(wide_x);
     SAME(wide_gen);
     SAME(width_changed);
@@ -434,11 +463,12 @@ static void HandWrittenCases(void) {
     assert(!out.update_layout && out.clear_bars);
 }
 
-static void LegacyEdgeCases(void) {
+static void WideRegressionCases(void) {
     WideInput in = StageInput(ASPECT_AUTO);
     in.display = (WideSize){200, 150};
+    assert(OldWideOnFrame(&in).wide_x == -28);
     WideDecision out = Check(&in, "display narrower than the stage", 0);
-    assert(out.scale == 1 && out.wide_x == -28);
+    assert(out.scale == 1 && out.wide_x == 0 && !out.width_changed);
 
     in = StageInput(ASPECT_16_9);
     in.clip_y = 0;
@@ -447,11 +477,18 @@ static void LegacyEdgeCases(void) {
     assert(out.update_layout && out.target.h == 960);
     Advance(&in, out);
     in.state = WIDE_FRAME_GAME_OVER;
+    assert(!OldWideOnFrame(&in).update_layout);
     out = Check(&in, "cached game over transition", 1);
-    assert(!out.update_layout);
-    in.last_layout.display = (WideSize){0, 0};
-    out = Check(&in, "uncached game over transition", 2);
     assert(out.update_layout && out.target.h == 1080);
+    Advance(&in, out);
+    out = Check(&in, "cached game over transition", 2);
+    assert(!out.update_layout);
+    in.state = WIDE_FRAME_GAME_OVER_STAGE;
+    out = Check(&in, "cached game over transition", 3);
+    assert(!out.update_layout);
+    in.state = WIDE_FRAME_PLAY;
+    out = Check(&in, "cached game over transition", 4);
+    assert(out.update_layout && out.target.h == 960);
 }
 
 static uint32_t Random(void) {
@@ -533,7 +570,7 @@ static int GeneratedCases(void) {
 
 int main(void) {
     HandWrittenCases();
-    LegacyEdgeCases();
+    WideRegressionCases();
     printf("%d generated cases and hand-written cases\n", GeneratedCases());
     return 0;
 }
