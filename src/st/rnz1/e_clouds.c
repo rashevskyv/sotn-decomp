@@ -14,6 +14,9 @@ void EntityClouds(Entity* self) {
     s32 primIndex;
     s32 var_s4;
     s32 var_s5;
+#ifdef FIX_UB
+    s32 cloudEnd;
+#endif
     CloudData* var_v1;
     s16 angleX;
     s16 angleY;
@@ -69,7 +72,18 @@ void EntityClouds(Entity* self) {
         var_v1 = (CloudData*)SP(0);
         angleX = self->ext.clockTowerClouds.unk86;
         angleY = self->ext.clockTowerClouds.unk84;
+#ifdef FIX_UB
+        cloudEnd = 0x1C0;
+        if (WIDE_X) {
+            var_s5 -= 0x80;
+            angleX -= 0x500;
+            angleY -= 0x8C0;
+            cloudEnd = 0x240;
+        }
+        while (var_s5 < cloudEnd) {
+#else
         while (var_s5 < 0x1C0) {
+#endif
             var_s4 = 0x70;
             for (i = 4; i >= 0; i--) {
                 var_v1[1][i] = var_s4;
@@ -90,6 +104,11 @@ void EntityClouds(Entity* self) {
         var_v1 = (CloudData*)SP(0);
 
         while (var_v1[0][0] != 0x7FFF) {
+#ifdef FIX_UB
+            if (WIDE_X && var_v1[2][0] == 0x7FFF) {
+                break;
+            }
+#endif
             for (i = 0; i < 4; i++) {
                 prim->x0 = var_v1[0][i];
                 prim->x2 = var_v1[0][i + 1];
