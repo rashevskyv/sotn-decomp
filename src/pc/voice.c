@@ -67,9 +67,11 @@ s32 Voice_Open(s32 id, s32 isVoice) {
 s32 Cutscene_VoiceClip(s32* start);
 
 // stock frames from p to the last char of the box; *end: the op that ends it
+// the argument bytes of each CSOP
+static const u8 args[25] = {0, 0, 1, 1, 0, 2, 0, 2, 0, 2, 0, 0, 4,
+                            0, 0, 4, 1, 1, 0, 5, 2, 0, 1, 0, 1};
+
 static s32 BoxFrames(const u8* p, s32 speed, const u8** end) {
-    static const u8 args[25] = {0, 0, 1, 1, 0, 2, 0, 2, 0, 2, 0, 0, 4,
-                                0, 0, 4, 1, 1, 0, 5, 2, 0, 1, 0, 1};
     s32 t = 0, tail = 0, i;
     for (i = 0; i < 1024; i++) {
         u8 c = *p++;
@@ -92,6 +94,25 @@ static s32 BoxFrames(const u8* p, s32 speed, const u8** end) {
     }
     *end = p - 1;
     return t;
+}
+
+// 1 if the script at p types more text before the dialogue closes or the
+// script jumps
+static bool TextAhead(const u8* p) {
+    s32 i;
+    for (i = 0; i < 1024; i++) {
+        u8 c = *p++;
+        if (c >= 0x20) {
+            return true;
+        }
+        if (c == CSOP_END_CUTSCENE || c == CSOP_CLOSE_DIALOG ||
+            c == CSOP_SCRIPT_SWITCH || c == CSOP_SCRIPT_UNKNOWN_15 ||
+            c >= LEN(args)) {
+            return false;
+        }
+        p += args[c];
+    }
+    return false;
 }
 
 static const u8 *box_first, *box_end; // the box now typing
@@ -183,9 +204,10 @@ void Cutscene_SkipReset(void) {
 
 // Tracks the running dialogue for Cutscene_PadFilter. It never skips: a
 // skip jumped past the script's end, and the endings wait for that end.
-// A script that waits on a cutscene flag outside a text box shows no
-// dialogue, so Cross and Start stay the game's. The Librarian's script
-// waits so the whole time the player is in his room and in his shop.
+// A script that waits (on a flag, a sound) outside a text box with no
+// text ahead shows no dialogue, so Cross and Start stay the game's. The
+// Librarian's script waits so the whole time the player is in his room
+// and in his shop. Between two boxes the dialogue keeps them.
 bool Cutscene_TrySkip(Entity* self, const u8* script, bool skipping) {
     if (self->step < 1 || self->step > 6 ||
         !(self->flags & FLAG_HAS_PRIMS) || skipping) {
@@ -199,9 +221,8 @@ bool Cutscene_TrySkip(Entity* self, const u8* script, bool skipping) {
         dialogue_owner = self;
     }
     if (self->step == 1 &&
-        (*script == CSOP_WAIT_FOR_FLAG ||
-         *script == CSOP_WAIT_FOR_FLAG_RESET) &&
-        !(box_first && script >= box_first && script <= box_end)) {
+        !(box_first && script >= box_first && script <= box_end) &&
+        !TextAhead(script)) {
         return false;
     }
     dialogue_frame = g_Timer;

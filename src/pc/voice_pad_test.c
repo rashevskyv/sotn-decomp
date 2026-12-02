@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Cutscene_PadFilter (src/pc/voice.c): with dialogue_skip on, Cross and
-// Start belong to the dialogue only while it shows. A script parked on a
-// cutscene flag outside a text box (the Librarian's room and shop) leaves
-// them to the game.
+// Start belong to the dialogue only while it shows. A script that waits
+// outside a text box with no text ahead (the Librarian's room and shop)
+// leaves them to the game.
 #include <assert.h>
 #include <game.h>
 #include <cutscene.h>
@@ -27,9 +27,20 @@ static u32 Tap(Entity* e, const u8* script, u32 bits) {
 }
 
 int main(void) {
-    static const u8 parked[] = {CSOP_WAIT_FOR_FLAG, 0};
+    // the Librarian's idle wait and his shop (assets/st/lib/cutscene_data)
+    static const u8 parked[] = {CSOP_WAIT_FOR_FLAG,  0,
+                                CSOP_PLAY_SOUND,     0,
+                                0,                   CSOP_SCRIPT_UNKNOWN_11,
+                                CSOP_SCRIPT_SWITCH};
+    static const u8 shop[] = {CSOP_SCRIPT_UNKNOWN_11, CSOP_WAIT_FOR_FLAG_RESET,
+                              8,  CSOP_SCRIPT_UNKNOWN_23, CSOP_WAIT_FOR_FLAG,
+                              13, CSOP_SCRIPT_UNKNOWN_21, CSOP_SCRIPT_UNKNOWN_15};
+    // between two boxes: the voice of the last one ends, then text
+    static const u8 between[] = {CSOP_SCRIPT_UNKNOWN_11, CSOP_PLAY_SOUND, 0, 0,
+                                 CSOP_WAIT_FOR_SOUND,    'A',
+                                 CSOP_END_CUTSCENE};
     static const u8 box[] = {'H', 'i', CSOP_WAIT_FOR_FLAG, 1,
-                             CSOP_NEXT_DIALOG};
+                             CSOP_NEXT_DIALOG, CSOP_END_CUTSCENE};
     Entity e = {0};
     e.step = 1;
     e.flags = FLAG_HAS_PRIMS;
@@ -37,6 +48,11 @@ int main(void) {
     // the Librarian's room: no box, the script waits on flag 0
     assert(Tap(&e, parked, PAD_CROSS) == PAD_CROSS);
     assert(Tap(&e, parked, PAD_START) == PAD_START);
+    // the shop menu: A gives Cross there
+    assert(Tap(&e, shop, PAD_CROSS) == PAD_CROSS);
+    // between boxes: the dialogue keeps Start (no pause)
+    assert(Tap(&e, between, PAD_START) == 0);
+    g_Timer += 3;
     // a box typing: the dialogue takes them
     assert(Tap(&e, box + 1, PAD_CROSS) == 0);
     assert(Tap(&e, box + 1, PAD_START) == 0);
