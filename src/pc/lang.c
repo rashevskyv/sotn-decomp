@@ -6,6 +6,7 @@
 // menu (tools/lang/serif_latin.py: letters, digits, marks and the stat
 // arrows MENU_CELL_UP, MENU_CELL_DOWN) come from the pack.
 #include <game.h>
+#include "ini_keys.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,7 +19,7 @@ extern const char* D_800A2D48[];
 void Lang_SetStatusLabels(const char* glyphs, const char* att, const char* def);
 
 int g_Lang;     // 0 English, 1 Ukrainian: the language of this run
-int g_LangNext; // the sotn.ini value, used at the next boot
+int g_LangNext = INI_DEFAULT_language; // the sotn.ini value, used at the next boot
 
 enum {
     T_MENU,

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Nintendo Switch glue: boot log, optional CD audio, rumble on damage.
 #include <game.h>
-#include "glitch_ring.h"
+#include "ini_keys.h"
 #include "haptic.h"
 #include <libcd.h>
 #include <sfx.h>

@@ -87,12 +87,7 @@ typedef struct {
     Uint64 presents, shots, readback_ns;
 } SaveRequest;
 
-int g_GlitchRing = 1;
-int g_AlbumRingFps = 30;
-int g_AlbumRingSecs = 7;
-int g_AlbumRingHome = 0; // 1 after the Switch 1 HOME check passes
 extern int g_Lang;
-static const char* ini_path;
 static const char* sotn_version;
 
 static Uint8 *pixels, *png, *ring;
@@ -124,55 +119,6 @@ static GLsync fence;
 static bool capture_failed, gl_unavailable;
 static Uint64 next_sample, presents, shots, readback_ns;
 static PsyzOverlayFrameCB previous_present;
-
-void PortIni_WriteGlitchRing(void) {
-    FILE* f = ini_path ? fopen(ini_path, "a") : NULL;
-    if (f) {
-        fprintf(f, "\n; Save recent frames for visual bug reports. 0 = off.\n"
-                   "glitch_ring = %d\n", g_GlitchRing);
-        fprintf(f, "\n; The bug frame file recordings/ring_*.bin: frames per\n"
-                   "; second and seconds (RAM: about 0.2 MB a frame, 48 MB at\n"
-                   "; most). album_ring_home = 1: the Switch HOME menu saves\n"
-                   "; recordings/ring_home.bin.\n"
-                   "album_ring_fps = %d\nalbum_ring_secs = %d\n"
-                   "album_ring_home = %d\n",
-                g_AlbumRingFps, g_AlbumRingSecs, g_AlbumRingHome);
-        fclose(f);
-    }
-}
-
-// ponytail: every sotn.ini write must call PortIni_Save; move glitch_ring into wide.c ini_flags after C93/C95 merge.
-void PortIni_Save(void) {
-    Wide_SaveIni();
-    PortIni_WriteGlitchRing();
-}
-
-void PortIni_Load(const char* path) {
-    char line[256];
-    FILE* f = fopen(path, "r");
-    bool missing = !f && errno == ENOENT;
-
-    ini_path = path;
-    while (f && fgets(line, sizeof(line), f)) {
-        int on;
-        if (sscanf(line, " glitch_ring = %d", &on) == 1) {
-            g_GlitchRing = on != 0;
-        } else if (sscanf(line, " album_ring_fps = %d", &on) == 1) {
-            g_AlbumRingFps = SDL_clamp(on, 0, 60);
-        } else if (sscanf(line, " album_ring_secs = %d", &on) == 1) {
-            g_AlbumRingSecs = SDL_clamp(on, 1, 30);
-        } else if (sscanf(line, " album_ring_home = %d", &on) == 1) {
-            g_AlbumRingHome = on != 0;
-        }
-    }
-    if (f) {
-        fclose(f);
-    }
-    Wide_LoadIni(path);
-    if (missing) {
-        PortIni_WriteGlitchRing();
-    }
-}
 
 static void Encode(void) {
     Uint64 start = SDL_GetTicksNS();

@@ -1033,7 +1033,7 @@ u16 PortMenu_Pad(u16 pressed);
 // The right stick of the pad whose stick is out the most, -32768..32767
 // (SDL: up and left < 0); 0, 0 while the controller is blocked.
 void PortMenu_RightStick(int* x, int* y);
-// sotn.ini (src/pc/wide.c): stick_dpad = 0|1, stick_dead = percent,
+// sotn.ini: stick_dpad = 0|1, stick_dead = percent,
 // look_stick_range_px = game px (0 = off), look_stick_dead = percent
 extern int g_StickDpad, g_StickDead, g_LookRange, g_LookDead;
 // sotn.ini map_hero_pulse = 0|1 (1), map_hero_pulse_period = 16..240 frames
@@ -1045,7 +1045,6 @@ extern int g_MapHeroPulse, g_MapHeroPeriod;
 extern int g_DialogSkip, g_PrologueFF, g_MenuFill, g_RelicHint;
 void Cutscene_PadFilter(Pad* pad);
 void Cutscene_SkipReset(void);
-void Wide_LoadIni(const char* path);
 // scale = max: always the highest scale the output allows
 #define WIDE_SCALE_MAX 99
 // fullscreen = 0|1 (PC): the window mode at the start; F4, F11 and Esc
@@ -1053,7 +1052,6 @@ void Wide_LoadIni(const char* path);
 extern int g_Fullscreen;
 void Wide_MenuGet(int* scale, int* lo, int* hi);
 void Wide_MenuSet(int scale);
-void Wide_SaveIni(void);
 // spawn = in sotn.ini (Switch): a --spawn-point name, empty: normal start.
 extern char g_IniSpawn[48];
 void PortMenu_Draw(OT_TYPE* ot);

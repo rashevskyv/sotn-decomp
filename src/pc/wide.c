@@ -15,10 +15,7 @@
 // own pass (Wide_OverlayEnv, C94).
 #include <game.h>
 #include "pc.h"
-#include "haptic.h"
-#include "sound_settings.h"
-#include "audio_haptic_debug.h"
-#include <psyz/input.h>
+#include "ini_keys.h"
 #include <psyz/video.h>
 #include <math.h>
 #include <stdio.h>
@@ -36,27 +33,18 @@ s32 g_WidePinY; // PLAYER_PIN_Y
 static int hold_ofs; // the draw offset Wide_BandClip set for g_WideHoldY
 static int stage_clip; // frames left while Wide_BandClip sets the stage clip
 static int open_bar; // Wide_OpenBar of this frame: 1 top, -1 bottom
-static int cfg_scale; // 0: off, the psyz default output (PC)
-static const char* const sound_modes[SOUND_MODE_COUNT] = {
-    "stereo", "mono", "save"};
-static const char* const stereo_pans[STEREO_PAN_COUNT] = {"strong", "ps1"};
-static const char* ini_path; // NULL: settings are not saved (PC)
-char g_IniSpawn[48];
 static PsyzSize last_disp;
 static int last_fbw, last_fbh, last_rows, last_fill, last_relic;
 static bool last_ending, last_pause;
 extern int g_RelicPage; // 1 while the relic page is up (src/dra/menu.c)
 
-int Wide_GetScale(void) { return cfg_scale; }
+int Wide_GetScale(void) { return g_IniScale; }
 
 void Wide_InvalidateLayout(void) { last_disp = (PsyzSize){0, 0}; }
 
 // aspect: the shape of the picture inside the window (auto: the window
 // shape). The game sees a display of that shape, psyz centres it in
 // the window: black bars on two sides.
-int g_Aspect;
-const char* const g_AspectNames[WIDE_ASPECTS] = {
-    "auto", "4:3", "16:10", "16:9", "21:9", "2.39:1", "32:9"};
 static const short aspect_wh[WIDE_ASPECTS][2] = {
     {0, 0}, {4, 3}, {16, 10}, {16, 9}, {21, 9}, {239, 100}, {32, 9}};
 
@@ -79,7 +67,7 @@ static PsyzSize DisplaySize(void) {
 }
 
 int Wide_Is16x9(void) {
-    if (!cfg_scale || g_WideX <= 0) {
+    if (!g_IniScale || g_WideX <= 0) {
         return false;
     }
     if (g_Aspect) {
@@ -113,7 +101,7 @@ static int s_RoomAspect = -1;
 void Wide_RequestRoomRebuild(void) { s_RoomRebuildRequested = true; }
 
 bool Wide_RoomRebuildPending(void) {
-    return s_RoomRebuildRequested && cfg_scale &&
+    return s_RoomRebuildRequested && g_IniScale &&
            s_CommittedAspect == g_Aspect && s_RoomAspect != s_CommittedAspect;
 }
 
@@ -138,7 +126,7 @@ void Wide_SetAspect(int aspect) {
     Wide_RequestRoomRebuild();
     Wide_InvalidateLayout();
     fprintf(stderr, "[video] menu: aspect %s\n", g_AspectNames[g_Aspect]);
-    Wide_SaveIni();
+    PortIni_Save();
 }
 
 float Wide_PixelAspect(void) {
@@ -148,515 +136,9 @@ float Wide_PixelAspect(void) {
 }
 
 void Wide_Config(int scale) {
-    cfg_scale = scale;
+    g_IniScale = scale;
     Wide_InvalidateLayout();
     Psyz_VideoSetAspectMode(PSYZ_ASPECT_SQUARE); // 1 game px = k x k px
-}
-
-static const char ini_head[] =
-    "; Castlevania: SOTN native port settings.\n"
-    "; The port menu (L3+R3 in game) changes them and writes this file.\n"
-    "; Lines are key = value. A line that starts with ; is a comment.\n"
-    "\n"
-    "; scale: size of one game pixel on the screen, a whole number.\n"
-    "; The view is the screen size divided by the scale:\n"
-    ";   handheld 1280x720: 3 = 426x240, 2 = 640x360\n"
-    ";   docked 1920x1080:  5 = 384x216, 4 = 480x270, 3 = 640x360,\n"
-    ";                      2 = 960x540\n"
-    "; The game picks the nearest value that fits the screen (5 is 3 on\n"
-    "; the handheld). The stage always shows the PS1 rows with black bars\n"
-    "; above and below. At 5 the stage, map and dialogues use 5; the\n"
-    "; title, pause menu and other full screens use 4.\n"
-    "; max = always the highest scale that fits the current screen.\n"
-    "; On a PC the stage fills the window width, at most 960 game pixels:\n"
-    ";   3440x1440: 4 = 860, 5 = 688, 6 = 572 wide; 2560x1080: 3 = 852,\n"
-    ";   4 = 640, 5 = 512 wide.\n";
-
-int g_Fullscreen;
-static const char ini_fullscreen[] =
-    "\n"
-    "; fullscreen: 1 = the game starts in borderless fullscreen, 0 = in a\n"
-    "; window. F11 (or F4) switches it during the game, Esc leaves it.\n";
-
-static const char ini_voice[] =
-    "\n"
-    "; voice: ps1 = PS1 English, jp = Japanese, psp = PSP English.\n"
-    "; jp and psp need the clips in voice/jp and voice/psp\n"
-    "; (tools/voicepack/extract_voice.py). A missing clip plays PS1 English.\n";
-
-static const char ini_language[] =
-    "\n"
-    "; language: en = English, uk = Ukrainian. A change needs a restart.\n";
-
-static const char ini_cheats[] =
-    "\n"
-    "; cheats, 1 = on, 0 = off. The port menu page CHEATS switches them.\n"
-    "; Use a spare save: a save keeps the items, relics and map.\n"
-    "; cheat_refill: HP, MP and hearts stay full.\n"
-    "; cheat_invincible: hits do nothing.\n"
-    "; cheat_walls: mist form passes every wall, mist does not end, no MP drain.\n";
-
-static const char ini_cheat_keys[] =
-    "; cheat_map: the whole map of both castles explored (the room count too).\n"
-    "; cheat_skip_prologue: a new game starts as Alucard at the castle gate.\n"
-    "; cheat_character: who plays a loaded save; a new game's Player select\n"
-    "; starts on Alucard and shows this Maria first. 0 = the game's own rule,\n"
-    "; 1 = Alucard; 2 = Richter; 4 = Maria (PSP). 3 (Richter, Saturn)\n"
-    "; and 5 (Maria, Saturn) are kept for later. A save keeps its own owner.\n";
-
-int g_StickDpad = 1;  // stick_dpad in sotn.ini
-int g_StickDead = 35;  // stick_dead: percent of the left stick
-int g_LookRange = 48;  // look_stick_range_px: about the player height
-int g_MapHeroPulse = 1, g_MapHeroPeriod = 47; // sotn.ini, game.h
-int g_DialogSkip = 0, g_PrologueFF = 1, g_MenuFill = 1, g_RelicHint = 1;        // sotn.ini, game.h
-int g_LookDead = 20;   // look_stick_dead: percent of the right stick
-static const char ini_buttons[] =
-    "\n"
-    "; buttons: the button marks of the menus: auto = as the gamepad in use\n"
-    "; (keyboard only: the last gamepad, at first psx; the Switch: switch),\n"
-    "; psx = PlayStation, xbox = Xbox, switch = Nintendo.\n"
-    "; menu_confirm: the gamepad face button that confirms in the menus\n"
-    "; (title, file select, pause menu, shops, save, port menu); the other one\n"
-    "; goes back. auto = the button labelled A confirms and B goes back: east\n"
-    "; on a Nintendo pad and on the Switch, south on an Xbox or other pad; a\n"
-    "; PlayStation pad keeps Cross and Triangle. east = the right face button,\n"
-    "; south = the bottom one. The keyboard and the gameplay buttons stay as\n"
-    "; they are.\n";
-
-static const char ini_aspect[] =
-    "\n"
-    "; aspect: the shape of the picture: auto = the window or\n"
-    "; screen shape; 4:3, 16:10, 16:9, 21:9, 2.39:1 (3440x1440), 32:9 = that\n"
-    "; shape inside the window with black bars.\n";
-
-// the PS buttons of the pad word, bit 0 first (psyz/input.h)
-static const char* const ps_buttons[PSYZ_PAD_BUTTONS] = {
-    "l2",  "r2", "l1", "r1",    "triangle", "circle", "cross", "square",
-    "select", "l3", "r3", "start", "up", "right", "down", "left"};
-static const char* const input_dev[2] = {"key", "pad"};
-
-static const char ini_controls[] =
-    "\n"
-    "; key_<button>, pad_<button>: the keyboard key and the gamepad button of\n"
-    "; each PS button (player 1). Keys by their SDL name: X, Return, Left\n"
-    "; Shift, Up, Keypad 8. Gamepad buttons by position: a = bottom, b = right,\n"
-    "; x = left, y = top face button; leftshoulder, rightshoulder,\n"
-    "; lefttrigger, righttrigger, leftstick, rightstick, back, start, dpup,\n"
-    "; dpdown, dpleft, dpright. none = no input. The port menu page CONTROLS\n"
-    "; changes them; its RESET restores the defaults.\n";
-
-// key_<button> = <name> or pad_<button> = <name>: 1 if the line is one
-static int IniInput(const char* line) {
-    char dev[4], button[16], name[48];
-    int d, b, code, n;
-    if (sscanf(line, " %3[a-z]_%15[a-z0-9] = %47[^\r\n]", dev, button,
-               name) != 3) {
-        return 0;
-    }
-    for (d = 0; d < 2 && strcmp(dev, input_dev[d]); d++) {
-    }
-    for (b = 0; b < PSYZ_PAD_BUTTONS && strcmp(button, ps_buttons[b]); b++) {
-    }
-    if (d == 2 || b == PSYZ_PAD_BUTTONS) {
-        return 0;
-    }
-    for (n = strlen(name); n > 0 && (name[n - 1] == ' ' || name[n - 1] == '\t');
-         n--) {
-        name[n - 1] = 0;
-    }
-    code = Psyz_PadsInputFromName(d, name);
-    if (code == PSYZ_INPUT_UNKNOWN) {
-        fprintf(stderr, "[ini] %s_%s = %s: unknown, kept\n", dev, button, name);
-    } else {
-        Psyz_PadsMap(d, b, code);
-    }
-    return 1;
-}
-
-int g_JpCards; // JP_CARDS_EXTRA
-const char* const g_JpCardsNames[JP_CARDS_MODES] = {"extra", "jp", "off"};
-static const char ini_jp_cards[] =
-    "\n"
-    "; jp_cards: the two JP familiar cards. extra = keep all US items and\n"
-    "; add the two cards next to them, jp = the JP/PSP placement (they\n"
-    "; replace two US items), off = US (28 relics). Read at boot.\n";
-
-int g_RelicToggle; // 0 modern
-static const char* const relic_toggle_names[] = {"modern", "stock"};
-static const char ini_relic_toggle[] =
-    "\n"
-    "; relic_toggle: the relic switch picture: modern or stock (ON/OFF).\n";
-
-// key = word: the index of word in names, or the default with a log line
-static int IniWord(const char* key, const char* word, const char* const* names,
-                   int n, int def) {
-    int i;
-    for (i = 0; i < n; i++) {
-        if (!strcmp(word, names[i])) {
-            return i;
-        }
-    }
-    fprintf(stderr, "[ini] %s = %s: unknown, using %s\n", key, word, names[def]);
-    return def;
-}
-
-static const char ini_editor[] =
-    "\n"
-    "; editor: 1 = the game serves the tile editor page on port 8080\n"
-    "; (http://<console address>:8080/ in a PC browser on the same network).\n"
-    "; No password: switch it on only on a trusted network.\n";
-
-int g_HdTextures = 1; // data/textures PNG files replace pictures
-int g_HdDump;         // write the sampled pictures to data/textures/dump
-int g_HdStats;        // "[hd] stats" log lines, HD counts under the FPS
-int g_MusicFiles; // 1 = enhanced: music/<ID>.mp3 or .flac replaces the XA track
-
-static const char ini_hd[] =
-    "\n"
-    "; hd_textures: 1 = the HD pictures packed into the program replace\n"
-    "; the originals; 0 = the original pictures.\n"
-    "; hd_dump: 1 = write every picture the game draws to data/textures/dump/\n"
-    "; (for artists; slow; stock art: do not share the files).\n"
-    "; hd_stats: 1 = every 2 seconds the log gets the frame times and HD\n"
-    "; counts; with fps = 1 the corner shows the HD draws and uploads.\n"
-    "; music_source: original = the disc music (default); enhanced =\n"
-    "; music/<ID>.mp3 or .flac plays in place of the disc track with that id\n"
-    "; (tools/music/ost_map.py). Without those files the disc music plays.\n";
-
-extern int g_BackgroundInput; // psyz sdl3_common.h
-extern int g_WarpMapPick;     // port_menu.c
-extern int g_AutoRecord;      // replay.c
-static const struct {
-    const char* key;
-    int* value;
-} ini_flags[] = {
-    {"hd_textures", &g_HdTextures},
-    {"hd_dump", &g_HdDump},
-    {"hd_stats", &g_HdStats},
-    {"music_files", &g_MusicFiles},
-    {"cheat_refill", &g_Cheat.refill},
-    {"cheat_invincible", &g_Cheat.invincible},
-    {"cheat_walls", &g_Cheat.walls},
-    {"cheat_items", &g_Cheat.items},
-    {"cheat_map", &g_Cheat.map},
-    {"cheat_skip_prologue",&g_Cheat.skipPrologue},
-    {"cheat_character", &g_Cheat.character},
-    {"editor", &g_EditorOn},
-    {"overlay", &g_OverlayOn},
-    {"controller_background", &g_BackgroundInput},
-    {"warp_map", &g_WarpMapPick},
-    {"fps", &g_FpsOn},
-    {"fullscreen", &g_Fullscreen},
-    {"room_stitch", &g_RoomStitch},
-    {"skip_cd_rooms", &g_SkipCdRooms},
-    {"quick_item", &g_QuickEnabled},
-    {"show_loading_text", &g_ShowLoadingText},
-    {"dialogue_skip", &g_DialogSkip},
-    {"prologue_fast_forward", &g_PrologueFF},
-    {"menu_fill_screen", &g_MenuFill},
-    {"relic_hint", &g_RelicHint},
-    {"room_edge_fade", &g_RoomEdgeFade},
-    {"elevator_front_ornaments", &g_ElevatorFront},
-    {"hud_liquid_motion", &g_HudLiquidSim},
-    {"auto_recording", &g_AutoRecord},
-};
-
-static const char ini_stitch[] =
-    "\n"
-    "; room_stitch: 1 = some rooms side by side play as one wide room, with\n"
-    "; no fade between them (a test: src/pc/room_stitch.c lists them).\n"
-    "; room_edge_fade: 1 = in the wide view nothing shows past the left and\n"
-    "; right edge of the room (black), and the edge tile fades to black over\n"
-    "; its outer 8 pixels. 0 = the old fill (the next room, a mirror image)\n"
-    "; under a wide dark gradient.\n"
-    "; elevator_front_ornaments: 1 = the gold lattice around the elevator\n"
-    "; shaft of the Alchemy Laboratory draws in front of the elevator, its chain and\n"
-    "; you. 0 = the original order (the lattice behind them).\n";
-
-static const char ini_loading[] =
-    "\n"
-    "; skip_cd_rooms: 1 = a door into a CD loading room (the corridor between\n"
-    "; two areas) goes on to the next area at once. 0 = walk through it.\n"
-    "; show_loading_text: 1 = the NOW LOADING word and logo show while a stage\n"
-    "; loads. 0 = the screen stays black.\n"
-    "; quick_item: 1 = the Pocket: a food, medicine or the Library card,\n"
-    "; picked on the Equip screen, is used with L1 by default (L, key Q). 0 = off.\n";
-
-static const char ini_overlay[] =
-    "\n"
-    "; overlay: 1 = a corner shows the stage, room, map cell and the cheats.\n"
-    "; fps: 1 = a corner shows the frames per second.\n"
-    "; controller_background: 1 = the controller works while the window has no\n"
-    "; focus (the keyboard never does); 0 = no controller then.\n"
-    "; warp_map: 1 = the warp portal shows the map and you pick the room (with\n"
-    "; only two warp rooms open it goes to the other one at once);\n"
-    "; 0 = the portal cycles through the open rooms, as on the PS1.\n";
-
-static const char ini_spawn[] =
-    "\n"
-    "; spawn: start at a named point at boot, for tests. Empty = normal start.\n"
-    "; Names: np3-stage15-door, marble-soul, caverns-soul and the reverse\n"
-    "; castle ones: reverse-trapdoor-underground, reverse-marble-soul,\n"
-    "; reverse-caverns-soul.\n";
-
-void Wide_SaveIni(void) {
-    FILE* f;
-    int i;
-    if (!ini_path || !(f = fopen(ini_path, "w"))) {
-        return;
-    }
-    fputs(ini_head, f);
-    if (cfg_scale == WIDE_SCALE_MAX) {
-        fputs("scale = max\n", f);
-    } else {
-        fprintf(f, "scale = %d\n", cfg_scale);
-    }
-#ifndef __SWITCH__
-    fputs(ini_fullscreen, f);
-    fprintf(f, "fullscreen = %d\n", g_Fullscreen);
-#endif
-    fputs(ini_aspect, f);
-    fprintf(f, "aspect = %s\n", g_AspectNames[g_Aspect]);
-    fputs(ini_voice, f);
-    fprintf(f, "voice = %s\n", g_VoiceSetNames[g_VoiceSet]);
-    fputs(ini_language, f);
-    fprintf(f, "language = %s\n", g_LangNext ? "uk" : "en");
-    fputs(ini_buttons, f);
-    fprintf(f, "buttons = %s\n",
-            g_ButtonPick < 0 ? "auto" : g_ButtonSetNames[g_ButtonPick]);
-    fprintf(f, "menu_confirm = %s\n", g_MenuConfirmNames[g_MenuConfirm]);
-    fprintf(f, "; stick_dpad: 1 = the left stick also works as the D-pad, in the\n");
-    fprintf(f, "; game and in the menus (0 = off). 8 directions.\n");
-    fprintf(f, "stick_dpad = %d\n", g_StickDpad);
-    fprintf(f, "; stick_dead: the left stick dead zone, percent (5..90)\n");
-    fprintf(f, "stick_dead = %d\n", g_StickDead);
-    fprintf(f, "; look_stick_range_px: the right stick moves the view up to this\n");
-    fprintf(f, "; many game pixels up, down, left and right (0 = off; 48 is about\n");
-    fprintf(f, "; the player height). The view goes back when the stick is free.\n");
-    fprintf(f, "look_stick_range_px = %d\n", g_LookRange);
-    fprintf(f, "; look_stick_dead: the right stick dead zone, percent (5..90)\n");
-    fprintf(f, "look_stick_dead = %d\n", g_LookDead);
-    fprintf(f, "; map_hero_pulse: 1 = a thin ring pulses round the room of the hero\n");
-    fprintf(f, "; on the port map. map_hero_pulse_period: its length in frames (16..240).\n");
-    fprintf(f, "; 47 is prime: it does not keep step with the cursor blink (32).\n");
-    fprintf(f, "map_hero_pulse = %d\nmap_hero_pulse_period = %d\n", g_MapHeroPulse,
-            g_MapHeroPeriod);
-    fputs("\n; rumble: damage = pulse on HP loss, off = disable vibration.\n"
-          "; rumble_strength: percent of full vibration (0..100).\n",
-          f);
-    fprintf(f, "rumble = %s\nrumble_strength = %d\n",
-            g_RumbleEnabled ? "damage" : "off", g_RumbleStrength);
-    fputs("\n; sound_mode: stereo for new and loaded games, mono to lock mono,\n"
-          "; or save to keep the original game rules.\n"
-          "; stereo_pan: strong for wide-aware SFX pan, ps1 for the original.\n",
-          f);
-    fprintf(f, "sound_mode = %s\nstereo_pan = %s\n",
-            sound_modes[g_SoundMode], stereo_pans[g_StereoPan]);
-    fputs("; Show stereo and vibration diagnostics (0 or 1).\n", f);
-    fprintf(f, "debug_audio_haptic = %d\n", g_DebugAudioHaptic);
-    fputs(ini_controls, f);
-    for (i = 0; i < 2 * PSYZ_PAD_BUTTONS; i++) {
-        fprintf(f, "%s_%s = %s\n", input_dev[i & 1], ps_buttons[i >> 1],
-                Psyz_PadsInputName(i & 1, Psyz_PadsMap(i & 1, i >> 1,
-                                                       PSYZ_INPUT_QUERY)));
-    }
-    fputs(ini_jp_cards, f);
-    fprintf(f, "jp_cards = %s\n", g_JpCardsNames[g_JpCards]);
-    fputs(ini_relic_toggle, f);
-    fprintf(f, "relic_toggle = %s\n", relic_toggle_names[g_RelicToggle]);
-    fputs("; relic_hint: 1 = the pick-up banner of a new relic also shows what the\n"
-          "; relic does, in one or two smaller lines under its name (same font,\n"
-          "; fade and time as the banner). 0 = the stock banner only.\n", f);
-    fprintf(f, "relic_hint = %d\n", g_RelicHint);
-    fputs(ini_spawn, f);
-    fprintf(f, "spawn = %s\n", g_IniSpawn);
-    fputs(ini_cheats, f);
-    fputs(Saturn_Installed() ? "; cheat_items: all weapons, items and relics.\n"
-                            : "; cheat_items: all PS1 weapons, items and relics.\n",
-          f);
-    fputs(ini_cheat_keys, f);
-    for (i = 0; i < LEN(ini_flags); i++) {
-        if (!strncmp(ini_flags[i].key, "cheat_", 6)) {
-            fprintf(f, "%s = %d\n", ini_flags[i].key, *ini_flags[i].value);
-        }
-    }
-    fprintf(f, "controller_background = %d\nwarp_map = %d\n", g_BackgroundInput,
-            g_WarpMapPick);
-    fputs(ini_editor, f);
-    fprintf(f, "editor = %d\n", g_EditorOn);
-    fputs(ini_overlay, f);
-    fprintf(f, "overlay = %d\nfps = %d\n", g_OverlayOn, g_FpsOn);
-    fputs("; auto_recording: 1 = every start writes the input to\n"
-          "; recordings/rec1.bin (4 files kept) for bug reports. 0 = off.\n"
-          "; Read at the start: a change applies at the next start.\n",
-          f);
-    fprintf(f, "auto_recording = %d\n", g_AutoRecord);
-    fputs(ini_hd, f);
-    fprintf(f, "hd_textures = %d\nhd_dump = %d\nhd_stats = %d\nmusic_source = %s\n",
-            g_HdTextures, g_HdDump, g_HdStats,
-            g_MusicFiles ? "enhanced" : "original");
-    fputs(ini_stitch, f);
-    fprintf(f, "room_stitch = %d\nroom_edge_fade = %d\n", g_RoomStitch,
-            g_RoomEdgeFade);
-    fprintf(f, "elevator_front_ornaments = %d\n", g_ElevatorFront);
-    fputs("; hud_liquid_motion: 1 = the hearts liquid of the HUD moves: waves,\n"
-          "; tilt, bubbles, foam, splashes, colour flow. 0 = it stands still.\n",
-          f);
-    fprintf(f, "hud_liquid_motion = %d\n", g_HudLiquidSim);
-    fputs(ini_loading, f);
-    fprintf(f, "skip_cd_rooms = %d\nshow_loading_text = %d\n", g_SkipCdRooms,
-            g_ShowLoadingText);
-    fprintf(f, "quick_item = %d\n", g_QuickEnabled);
-    fputs("; dialogue_skip: 1 = Start fast-forwards the dialogue to its end\n"
-          "; (every box shows briefly; the voice stops). Cross (Switch B)\n"
-          "; reveals the current box, then advances it on the next press.\n"
-          "; prologue_fast_forward: 1 = hold Cross (B on the Switch) to run the\n"
-          "; prologue text scroll 4 times faster.\n"
-          "; menu_fill_screen: 1 = the pause, status and equip menus fill a wide\n"
-          "; screen (rows 20..226 at one scale), 0 = the whole frame at the\n"
-          "; largest integer scale, with black margins.\n", f);
-    fprintf(f, "dialogue_skip = %d\nprologue_fast_forward = %d\nmenu_fill_screen = %d\n",
-            g_DialogSkip, g_PrologueFF, g_MenuFill);
-    fclose(f);
-}
-
-// Reads the settings file, writes it with the defaults when it is missing.
-// Keys: scale = N, voice = ps1|jp|psp, language = en|uk,
-// buttons = auto|psx|xbox|switch (missing: auto), key_<button> and
-// pad_<button> = <input name> (IniInput),
-// jp_cards = extra|jp|off, relic_toggle = modern|stock,
-// spawn = <spawn point name>, cheat_* = 0|1 (cheat_character 0..2, 4), editor, overlay, fps = 0|1,
-// hd_textures = 0|1 (missing: 1), hd_dump = 0|1, music_source = original|enhanced (original; music_files = 0|1 is read too),
-// room_stitch = 0|1 (0), room_edge_fade = 0|1 (1), skip_cd_rooms = 0|1 (0), warp_map = 0|1 (1),
-// show_loading_text = 0|1 (0).
-// aspect = auto|4:3|16:10|16:9|21:9|2.39:1|32:9 (auto),
-// menu_confirm = auto|east|south (auto; right, bottom: the 0.8.68 names).
-// stick_dpad = 0|1 (1), stick_dead = 5..90 (35), look_stick_range_px =
-// 0..120 (48), look_stick_dead = 5..90 (20), map_hero_pulse = 0|1 (1),
-// map_hero_pulse_period = 16..240 (47).
-// A missing key keeps its default (cheats, editor, overlay and fps off).
-void Wide_LoadIni(const char* path) {
-    int scale = 5, v, i; // docked 5, handheld 3 (ScaleRange)
-    char line[128], word[32];
-    FILE* f = fopen(path, "r");
-
-    ini_path = path;
-    g_RumbleEnabled = 1;
-    g_RumbleStrength = 100;
-    g_DebugAudioHaptic = 0;
-    if (f) {
-        while (fgets(line, sizeof(line), f)) {
-            if (sscanf(line, " scale = %d", &v) == 1) {
-                if (v >= 1 && v <= 8) {
-                    scale = v;
-                }
-            } else if (sscanf(line, " scale = %15s", word) == 1) {
-                if (!strcmp(word, "max")) {
-                    scale = WIDE_SCALE_MAX;
-                }
-            } else if (sscanf(line, " aspect = %15s", word) == 1) {
-                g_Aspect = IniWord("aspect", word, g_AspectNames,
-                                   WIDE_ASPECTS, 0);
-            } else if (sscanf(line, " menu_confirm = %15s", word) == 1) {
-                if (!strcmp(word, "right") || !strcmp(word, "bottom")) {
-                    strcpy(word, word[0] == 'r' ? "east" : "south"); // 0.8.68
-                }
-                g_MenuConfirm = IniWord("menu_confirm", word,
-                                        g_MenuConfirmNames, MENU_CONFIRMS,
-                                        MENU_CONFIRM_AUTO);
-            } else if (sscanf(line, " stick_dpad = %d", &v) == 1) {
-                g_StickDpad = v != 0;
-            } else if (sscanf(line, " stick_dead = %d", &v) == 1) {
-                g_StickDead = v < 5 ? 5 : v > 90 ? 90 : v;
-            } else if (sscanf(line, " look_stick_range_px = %d", &v) == 1) {
-                g_LookRange = v < 0 ? 0 : v > 120 ? 120 : v;
-            } else if (sscanf(line, " look_stick_dead = %d", &v) == 1) {
-                g_LookDead = v < 5 ? 5 : v > 90 ? 90 : v;
-            } else if (sscanf(line, " map_hero_pulse_period = %d", &v) == 1) {
-                g_MapHeroPeriod = v < 16 ? 16 : v > 240 ? 240 : v;
-            } else if (sscanf(line, " map_hero_pulse = %d", &v) == 1) {
-                g_MapHeroPulse = v != 0;
-            } else if (sscanf(line, " debug_audio_haptic = %d", &v) == 1) {
-                g_DebugAudioHaptic = v == 1;
-            } else if (sscanf(line, " rumble = %15s", word) == 1) {
-                if (!strcmp(word, "off") || !strcmp(word, "damage")) {
-                    g_RumbleEnabled = !strcmp(word, "damage");
-                }
-            } else if (sscanf(line, " rumble_strength = %d", &v) == 1) {
-                g_RumbleStrength = v < 0 ? 0 : v > 100 ? 100 : v;
-            } else if (sscanf(line, " sound_mode = %15s", word) == 1) {
-                g_SoundMode = IniWord("sound_mode", word, sound_modes,
-                                      SOUND_MODE_COUNT, SOUND_MODE_STEREO);
-            } else if (sscanf(line, " stereo_pan = %15s", word) == 1) {
-                g_StereoPan = IniWord("stereo_pan", word, stereo_pans,
-                                      STEREO_PAN_COUNT, STEREO_PAN_STRONG);
-            } else if (sscanf(line, " voice = %15s", word) == 1) {
-                for (v = 0; v < VOICE_COUNT; v++) {
-                    if (!strcmp(word, g_VoiceSetNames[v]) &&
-                        Voice_SetAvailable(v)) { // else the PS1 voice
-                        g_VoiceSet = v;
-                    }
-                }
-            } else if (sscanf(line, " language = %15s", word) == 1) {
-                g_LangNext = !strcmp(word, "uk");
-            } else if (sscanf(line, " music_source = %15s", word) == 1) {
-                g_MusicFiles = !strcmp(word, "enhanced");
-            } else if (sscanf(line, " jp_cards = %15s", word) == 1) {
-                g_JpCards = IniWord("jp_cards", word, g_JpCardsNames,
-                                    JP_CARDS_MODES, JP_CARDS_EXTRA);
-            } else if (sscanf(line, " relic_toggle = %15s", word) == 1) {
-                g_RelicToggle = IniWord("relic_toggle", word,
-                                        relic_toggle_names, 2, 0);
-            } else if (sscanf(line, " buttons = %15s", word) == 1) {
-                g_ButtonPick = -1; // auto, and an unknown word
-                for (v = 0; v < BUTTON_SETS; v++) {
-                    if (!strcmp(word, g_ButtonSetNames[v])) {
-                        g_ButtonPick = v;
-                    }
-                }
-            } else if (IniInput(line)) {
-                // a key_ or pad_ line
-            } else if (sscanf(line, " %31[a-z_] = %d", word, &v) == 2) {
-                for (i = 0; i < LEN(ini_flags); i++) {
-                    if (!strcmp(word, ini_flags[i].key)) {
-                        *ini_flags[i].value = v != 0;
-                        if (ini_flags[i].value == &g_Cheat.character) {
-                            // a value, not a flag; unknown values act as 0
-                            g_Cheat.character = Cheat_CharacterNext(v, 0);
-                        }
-                    }
-                }
-            } else {
-                sscanf(line, " spawn = %47s", g_IniSpawn);
-            }
-        }
-        fclose(f);
-    }
-    fprintf(stderr,
-            "[video] settings: scale %d fullscreen %d aspect %s menu_confirm "
-            "%s\n",
-            scale, g_Fullscreen, g_AspectNames[g_Aspect],
-            g_MenuConfirmNames[g_MenuConfirm]);
-#ifndef __SWITCH__
-    Psyz_VideoSetFullscreen(g_Fullscreen); // before the window is shown
-#endif
-    fprintf(
-        stderr, "[voice] settings: voice %s\n", g_VoiceSetNames[g_VoiceSet]);
-    fprintf(stderr, "[lang] settings: language %s\n", g_LangNext ? "uk" : "en");
-    fprintf(stderr, "[buttons] settings: buttons %s\n",
-            g_ButtonPick < 0 ? "auto" : g_ButtonSetNames[g_ButtonPick]);
-    fprintf(stderr, "[relics] settings: jp_cards %s relic_toggle %s\n",
-            g_JpCardsNames[g_JpCards], relic_toggle_names[g_RelicToggle]);
-    fprintf(stderr,
-            "[cheat] settings: refill %d invincible %d walls %d items %d "
-            "map %d skip_prologue %d character %d editor %d overlay %d fps %d\n",
-            g_Cheat.refill, g_Cheat.invincible, g_Cheat.walls, g_Cheat.items,
-            g_Cheat.map, g_Cheat.skipPrologue, g_Cheat.character, g_EditorOn, g_OverlayOn, g_FpsOn);
-    Wide_Config(scale);
-    if (!f) {
-        Wide_SaveIni();
-        fprintf(stderr, "[video] %s missing: wrote the defaults\n", path);
-    }
 }
 
 // A title or menu frame: the part of the canvas the screen shows, in the
@@ -669,7 +151,7 @@ static int canvas[4], canvas_zoom;
 #define CLIP_BOTTOM WIDE_CLIP_BOTTOM
 
 static bool Wide_HasStageSides(void) {
-    return cfg_scale && g_WideX > 0 && last_disp.w * 3 > last_disp.h * 4;
+    return g_IniScale && g_WideX > 0 && last_disp.w * 3 > last_disp.h * 4;
 }
 
 void Wide_StageFade(POLY_G4* quad, const Primitive* prim) {
@@ -829,7 +311,7 @@ void Wide_ResetHold(void) { hold_ofs = g_WideHoldY = 0; }
 // The black bars of a stage frame: on a stage start (func_800E34DC), as the
 // screen before may have drawn there, and on a new canvas.
 void Wide_ClearBars(void) {
-    if (g_WideX || (cfg_scale && g_GameState == Game_Ending)) {
+    if (g_WideX || (g_IniScale && g_GameState == Game_Ending)) {
         ClearRows(0, CLIP_TOP);
         ClearRows(CLIP_BOTTOM, DISP_STAGE_H);
     }
@@ -882,7 +364,7 @@ void Wide_BandClip(int y0, int y1, int hold) {
 }
 
 int Wide_Canvas(int* x0, int* y0, int* x1, int* y1) {
-    if (cfg_scale && !canvas_zoom) {
+    if (g_IniScale && !canvas_zoom) {
         PsyzRect area = Psyz_VideoGetDrawArea();
         *x0 = area.sx;
         *y0 = area.sy;
@@ -894,7 +376,7 @@ int Wide_Canvas(int* x0, int* y0, int* x1, int* y1) {
     *y0 = canvas[1];
     *x1 = canvas[2];
     *y1 = canvas[3];
-    return cfg_scale ? canvas_zoom : 0;
+    return g_IniScale ? canvas_zoom : 0;
 }
 
 int Wide_ClampStageY(int scroll, int lo, int hi, int* hold) {
@@ -904,7 +386,7 @@ int Wide_ClampStageY(int scroll, int lo, int hi, int* hold) {
     *hold = 0;
     g_WidePinY = 0;
     // 4:3 trims the tall-room edges too (C95), only ST0 keeps the PS1 camera
-    if (!cfg_scale ||
+    if (!g_IniScale ||
         ((!g_WideX || g_Aspect == ASPECT_4_3) && g_StageId == STAGE_ST0) ||
         Wide_StageHasPsxBars(lo, hi) || scroll < lo || scroll > hi ||
         g_WideBandTop || g_WideBandBottom ||
@@ -985,7 +467,7 @@ void Wide_OverlayEnv(DRAWENV* out) {
     // This draw page becomes the other buffer's display page on the flip.
     const RECT* frame = &g_CurrentBuffer->next->disp.disp;
     const Wide43Rule* rule =
-        cfg_scale ? Wide_Rule43(frame->w, frame->h) : NULL;
+        g_IniScale ? Wide_Rule43(frame->w, frame->h) : NULL;
 
     *out = g_CurrentBuffer->draw;
     out->clip = *frame;
@@ -1000,7 +482,7 @@ void Wide_OverlayEnv(DRAWENV* out) {
 
 void Wide_PutEnvs(DRAWENV* draw, DISPENV* disp) {
     const Wide43Rule* rule =
-        cfg_scale ? Wide_Rule43(disp->disp.w, disp->disp.h) : NULL;
+        g_IniScale ? Wide_Rule43(disp->disp.w, disp->disp.h) : NULL;
     if (rule && rule->visible < rule->w) {
         // Give psyz the actual framebuffer width for its scale calculation.
         // Keep DRAWENV.ofs so primitives still use the original coordinates.
@@ -1037,7 +519,7 @@ void Wide_OnFrame(void) {
     // menus follow rule43 (above Wide_PutEnvs).
     bool four3 = g_Aspect == ASPECT_4_3;
 
-    if (!cfg_scale) {
+    if (!g_IniScale) {
         return;
     }
     d = DisplaySize();
@@ -1092,7 +574,7 @@ void Wide_OnFrame(void) {
     req = four3 ? d : StageRect(d);
     ScaleRange(req, &lo, &hi);
     k = four3 ? MAX(MIN(d.w / DISP_STAGE_W, d.h / DISP_STAGE_H), 1)
-              : Clamp(cfg_scale, lo, hi);
+              : Clamp(g_IniScale, lo, hi);
     keep = !four3 && rows && fbw == DISP_STAGE_W && fbh == DISP_STAGE_H;
     // pause, status and equip menus: only rows 20..226 hold the picture, so
     // they fill a wide screen at one scale (menu_fill_screen)
@@ -1201,7 +683,7 @@ void Wide_OnFrame(void) {
             "[video] output %dx%d scale %d (asked %d) "
             "frame %dx%d internal %dx%d margin x %d y %d keep rows %d "
             "aspect %s state %d step %d relic page %d\n",
-            d.w, d.h, s, cfg_scale, fbw, fbh, req.w / s & ~1,
+            d.w, d.h, s, g_IniScale, fbw, fbh, req.w / s & ~1,
             req.h / s & ~1, (int)g_WideX, (int)g_WideY, keep,
             g_AspectNames[g_Aspect], (int)g_GameState, (int)g_GameStep,
             g_RelicPage);
@@ -1210,12 +692,12 @@ void Wide_OnFrame(void) {
 // Port menu state.
 void Wide_MenuGet(int* scale, int* lo, int* hi) {
     ScaleRange(StageRect(DisplaySize()), lo, hi);
-    *scale = cfg_scale == WIDE_SCALE_MAX ? WIDE_SCALE_MAX
-             : cfg_scale                ? Clamp(cfg_scale, *lo, *hi)
+    *scale = g_IniScale == WIDE_SCALE_MAX ? WIDE_SCALE_MAX
+             : g_IniScale                ? Clamp(g_IniScale, *lo, *hi)
                                         : 0;
 }
 
 void Wide_MenuSet(int scale) {
     Wide_Config(scale);
-    Wide_SaveIni();
+    PortIni_Save();
 }

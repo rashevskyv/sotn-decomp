@@ -3,6 +3,7 @@
 #include "pc.h"
 #include "haptic.h"
 #include "glitch_ring.h"
+#include "ini_keys.h"
 #include "spawn_point.h"
 #include "rewind.h"
 #include <assert.h>

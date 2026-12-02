@@ -36,9 +36,4 @@ const GlitchNotice* GlitchRing_Notice(void);
 int PortMenu_Room(void);
 void GlitchRing_MenuDrawn(void);
 
-// Extend the protected wide settings file at its existing entry points.
-void PortIni_Load(const char* path);
-void PortIni_Save(void);
-void PortIni_WriteGlitchRing(void);
-
 #endif

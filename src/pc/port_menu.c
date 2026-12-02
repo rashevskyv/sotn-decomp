@@ -48,6 +48,7 @@
 #include "audio_haptic_debug.h"
 #include "haptic.h"
 #include "glitch_ring.h"
+#include "ini_keys.h"
 #include <psyz/video.h>
 #include "room_stitch.h"
 #ifndef __SWITCH__
@@ -372,9 +373,7 @@ static char hint_ok[2] = "\x03", hint_back[2] = "\x02"; // Cross, Circle
 // keeps the stock buttons. A press keeps the meaning it had when it began
 // until it is up, so the press that closes a menu is no jump.
 // Gameplay, the keyboard and the other buttons stay as they are.
-int g_MenuConfirm;
-const char* const g_MenuConfirmNames[MENU_CONFIRMS] = {"auto", "east",
-                                                       "south"};
+int g_MenuConfirm = INI_DEFAULT_menu_confirm;
 static int menu_pad; // frames a game menu still counts (PortMenu_MenuPad)
 
 u32 PortMenu_MenuPad(u32 bits) {
@@ -1677,7 +1676,6 @@ static void Change(int dir) {
         }
         if (scale == WIDE_SCALE_MAX || (scale >= lo && scale <= hi)) {
             Wide_MenuSet(scale);
-            PortIni_WriteGlitchRing();
         }
 #ifndef __SWITCH__
     } else if (it == ITEM_FULLSCREEN) {
@@ -1723,11 +1721,7 @@ static void Change(int dir) {
                 g_ButtonPick < 0 ? "auto" : g_ButtonSetNames[g_ButtonPick]);
         PortIni_Save();
     } else if (it == ITEM_ASPECT) {
-        int before = g_Aspect;
         Wide_SetAspect(g_Aspect + dir); // at the next vsync
-        if (g_Aspect != before) {
-            PortIni_WriteGlitchRing();
-        }
     } else if (it == ITEM_CONFIRM) {
         g_MenuConfirm = (g_MenuConfirm + dir + MENU_CONFIRMS) % MENU_CONFIRMS;
         fprintf(stderr, "[pad] menu: menu_confirm %s (now %s)\n",
@@ -4031,12 +4025,13 @@ static void DrawMap(void) {
 
 // ---- debug overlay ------------------------------------------------------------
 
-int g_OverlayOn, g_FpsOn;
+int g_OverlayOn = INI_DEFAULT_overlay, g_FpsOn = INI_DEFAULT_fps;
 // show_loading_text off by default: too quick to read (owner, 2026-11-26)
-int g_SkipCdRooms = 0, g_ShowLoadingText = 0; // sotn.ini, game.h
-int g_RoomEdgeFade = 1;                       // sotn.ini, game.h
-int g_ElevatorFront = 1;                      // sotn.ini, game.h
-int g_HudLiquidSim = 1;                       // sotn.ini, game.h
+int g_SkipCdRooms = INI_DEFAULT_skip_cd_rooms;
+int g_ShowLoadingText = INI_DEFAULT_show_loading_text;
+int g_RoomEdgeFade = INI_DEFAULT_room_edge_fade;
+int g_ElevatorFront = INI_DEFAULT_elevator_front_ornaments;
+int g_HudLiquidSim = INI_DEFAULT_hud_liquid_motion;
 u32 g_ElevatorOrnTimer;                       // the elevator entity, game.h
 static int room_num = -1; // the index in g_api.o.rooms, as the teleport uses
 int PortMenu_Room(void) { return room_num; }
@@ -4263,7 +4258,7 @@ static void DrawGlitchNotice(void) {
     Rect(x - 2, y - 2, width + 4, y1 - y - 2, 8, 8, 24);
 }
 
-int g_WarpMapPick = 1; // warp_map: the portal picks the room on the map
+int g_WarpMapPick = INI_DEFAULT_warp_map; // warp_map: the portal picks the room on the map
 s32 g_WarpMapCursor[3];
 static int warp_here; // the room of the portal
 static int warp_none; // no other room is open

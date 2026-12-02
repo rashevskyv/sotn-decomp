@@ -14,12 +14,13 @@
 // - entity lists of A's and B's entries, B's moved right by A's width and
 //   its slots and spawn flags moved clear of A's (RoomStitch_Layouts).
 #include "room_stitch.h"
+#include "ini_keys.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-int g_RoomStitch;
+int g_RoomStitch = INI_DEFAULT_room_stitch;
 int g_RoomStitchUsed = -1; // the value the loaded stage took (-1: none yet)
 
 // stage overlay name, the left room, the right room (room table indexes)
