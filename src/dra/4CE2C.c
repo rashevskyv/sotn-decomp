@@ -55,7 +55,8 @@ static bool RepeatBackdropEdges(const BgLayer* bg) {
         bg->scrollKind != 0 || (bg->flags & LAYER_WRAP_BG) ||
         g_Tilemap.hSize != 1 || g_Tilemap.vSize <= 1 ||
         !g_LastRoom.active || g_LastRoom.stage != (s32)g_StageId ||
-        !(g_StageId == STAGE_NO4 && g_LastRoom.room == 3)) {
+        !((g_StageId == STAGE_NO4 && g_LastRoom.room == 3) ||
+          (g_StageId == STAGE_RNO4 && g_LastRoom.room == 0))) {
         return false;
     }
 
