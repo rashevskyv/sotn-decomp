@@ -13,6 +13,8 @@ enum { TEST_SIDE_FRAMES = 30, NOTICE_FRAMES = 2 * TEST_SIDE_FRAMES + 300 };
 
 int g_RumbleEnabled = INI_DEFAULT_rumble;
 int g_RumbleStrength = INI_DEFAULT_rumble_strength;
+int g_RumbleMin = INI_DEFAULT_rumble_min;
+int g_RumbleMax = INI_DEFAULT_rumble_max;
 HapticDebug g_HapticDebug = {.pad_id = -1, .permitted = -1};
 
 static struct {
@@ -31,6 +33,18 @@ static const char* const mode_names[RUMBLE_MODES] = {"off", "damage", "sound"};
 
 static float ClampAmp(float amp) {
     return amp > 0.0f ? (amp < 1.0f ? amp : 1.0f) : 0.0f;
+}
+
+// The one place where a requested amplitude becomes a motor amplitude:
+// 0 stays 0, (0, 1] maps linearly onto [min, max]. min > max uses max.
+static float MapAmp(float amp) {
+    if (!(amp > 0.0f)) {
+        return 0.0f;
+    }
+    const float hi = ClampAmp(g_RumbleMax / 100.0f);
+    float lo = ClampAmp(g_RumbleMin / 100.0f);
+    lo = lo < hi ? lo : hi;
+    return lo + ClampAmp(amp) * (hi - lo);
 }
 
 static float MaxAmp(const HapticValue* value) {
@@ -208,8 +222,8 @@ void Haptic_Frame(void) {
             value = (HapticValue){on, LOW_HZ, on, HIGH_HZ};
         }
         const float strength = ClampAmp(g_RumbleStrength / 100.0f);
-        value.amp_low *= strength;
-        value.amp_high *= strength;
+        value.amp_low = MapAmp(value.amp_low) * strength;
+        value.amp_high = MapAmp(value.amp_high) * strength;
         values[i] = value;
     }
 

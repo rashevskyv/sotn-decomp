@@ -131,6 +131,8 @@ enum {
     ITEM_AUTOREC,
     ITEM_GLITCH_RING,
     ITEM_RUMBLE,
+    ITEM_RUMBLE_MIN,
+    ITEM_RUMBLE_MAX,
     ITEM_AVPANEL,
     N_MAIN
 };
@@ -199,6 +201,8 @@ static const struct {
     [ITEM_GLITCH_RING] = {466, "GLITCH RING", 467, "KEEP RECENT FRAMES IN MEMORY."},
     // English only for now (no uk words yet)
     [ITEM_RUMBLE] = {-1, "RUMBLE", -1, "SHAKE ON HP LOSS, OR ALSO ON NEAR SOUNDS."},
+    [ITEM_RUMBLE_MIN] = {-1, "RUMBLE MIN", -1, "WEAKEST VIBRATION THAT IS STILL SENT, IN PERCENT."},
+    [ITEM_RUMBLE_MAX] = {-1, "RUMBLE MAX", -1, "STRONGEST VIBRATION, IN PERCENT. LOWER IS SOFTER."},
     [ITEM_RUMBLE_TEST] = {-1, "RUMBLE TEST", -1, "LEFT MOTOR, THEN RIGHT. RESULT AT THE TOP."},
     [ITEM_AVPANEL] = {-1, "SOUND/RUMBLE PANEL", -1, "SFX METERS AND SOURCE MARKS AT THE BOTTOM."},
 };
@@ -220,7 +224,8 @@ static const s8 cat_rows[][16] = {
     [CAT_LANG] = {ITEM_LANGUAGE, ITEM_VOICE, ITEM_MUSIC, ITEM_BACK, -1},
     [CAT_CONTROLS] = {ITEM_KEYS, ITEM_BUTTONS, ITEM_CONFIRM, ITEM_STICKDPAD,
                       ITEM_STICKDEAD, ITEM_LOOKRANGE, ITEM_LOOKDEAD,
-                      ITEM_PADBG, ITEM_RUMBLE, ITEM_RUMBLE_TEST,
+                      ITEM_PADBG, ITEM_RUMBLE, ITEM_RUMBLE_MIN,
+                      ITEM_RUMBLE_MAX, ITEM_RUMBLE_TEST,
                       ITEM_AVPANEL, ITEM_BACK, -1},
     [CAT_QOL] = {ITEM_SKIPPROLOGUE, ITEM_PROLOGUEFF, ITEM_CDROOMS,
                  ITEM_WARPMAP, ITEM_DIALOGSKIP, ITEM_HEROPULSE,
@@ -1788,6 +1793,10 @@ static void Change(int dir) {
         fprintf(stderr, "[haptic] menu: rumble %s\n",
                 Haptic_ModeName(g_RumbleEnabled));
         PortIni_Save();
+    } else if (it == ITEM_RUMBLE_MIN || it == ITEM_RUMBLE_MAX) {
+        flag = it == ITEM_RUMBLE_MIN ? &g_RumbleMin : &g_RumbleMax;
+        *flag = MAX(0, MIN(100, *flag + dir * 5));
+        PortIni_Save();
     } else if (it == ITEM_JPCARDS) {
         g_JpCards = (g_JpCards + dir + JP_CARDS_MODES) % JP_CARDS_MODES;
         PortIni_Save(); // read once at the start
@@ -2971,6 +2980,12 @@ static void ItemValue(char* line, int it) {
                  g_RumbleEnabled == RUMBLE_SOUND ? "SOUND"
                  : g_RumbleEnabled               ? "DAMAGE"
                                                  : "OFF");
+        break;
+    case ITEM_RUMBLE_MIN:
+    case ITEM_RUMBLE_MAX:
+        sprintf(tmp, "< %d%% >",
+                it == ITEM_RUMBLE_MIN ? g_RumbleMin : g_RumbleMax);
+        Add(line, tmp);
         break;
     case ITEM_JPCARDS:
         AddValue(line, g_JpCards == JP_CARDS_EXTRA ? 261
