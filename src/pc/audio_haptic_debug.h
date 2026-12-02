@@ -18,6 +18,6 @@ extern AudioHapticDebug g_AudioHapticDebug;
 
 void AudioHaptic_RecordKeyOn(unsigned id, int vol_l, int vol_r);
 void AudioHaptic_SetChord(bool held);
-void AudioHaptic_Frame(bool can_test);
+void AudioHaptic_Frame(void);
 
 #endif

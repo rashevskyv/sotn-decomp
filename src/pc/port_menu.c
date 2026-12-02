@@ -92,6 +92,7 @@ enum {
     ITEM_CLOSE,
     ITEM_BACK,
     ITEM_GLITCH_SAVE,
+    ITEM_RUMBLE_TEST, // an action row: before ITEM_SCALE, no value
     ITEM_SCALE,
     ITEM_ASPECT,
     ITEM_FULLSCREEN,
@@ -129,6 +130,8 @@ enum {
     ITEM_HUDLIQUID,
     ITEM_AUTOREC,
     ITEM_GLITCH_RING,
+    ITEM_RUMBLE,
+    ITEM_AVPANEL,
     N_MAIN
 };
 #define CHEAT_HELP_WORD 344 // the help words of the cheats page
@@ -194,6 +197,10 @@ static const struct {
     [ITEM_AUTOREC] = {462, "AUTO RECORDING", 463, "RECORD INPUT FOR BUGS. APPLIES AT THE NEXT START."},
     [ITEM_GLITCH_SAVE] = {464, "SAVE BUG FRAMES", 465, "LAST 7 S TO A RING FILE, 30 S TO PNGS. HOLD L3."},
     [ITEM_GLITCH_RING] = {466, "GLITCH RING", 467, "KEEP RECENT FRAMES IN MEMORY."},
+    // English only for now (no uk words yet)
+    [ITEM_RUMBLE] = {-1, "RUMBLE", -1, "THE PAD SHAKES WHEN YOU LOSE HP."},
+    [ITEM_RUMBLE_TEST] = {-1, "RUMBLE TEST", -1, "LEFT MOTOR, THEN RIGHT. RESULT AT THE TOP."},
+    [ITEM_AVPANEL] = {-1, "SOUND/RUMBLE PANEL", -1, "SOUND AND RUMBLE NUMBERS AT THE BOTTOM."},
 };
 // the pages of the main menu: a category is a list of rows (-1 ends it).
 // A future "quick item" button row of Controls goes next to KEYS.
@@ -213,7 +220,8 @@ static const s8 cat_rows[][16] = {
     [CAT_LANG] = {ITEM_LANGUAGE, ITEM_VOICE, ITEM_MUSIC, ITEM_BACK, -1},
     [CAT_CONTROLS] = {ITEM_KEYS, ITEM_BUTTONS, ITEM_CONFIRM, ITEM_STICKDPAD,
                       ITEM_STICKDEAD, ITEM_LOOKRANGE, ITEM_LOOKDEAD,
-                      ITEM_PADBG, ITEM_BACK, -1},
+                      ITEM_PADBG, ITEM_RUMBLE, ITEM_RUMBLE_TEST,
+                      ITEM_AVPANEL, ITEM_BACK, -1},
     [CAT_QOL] = {ITEM_SKIPPROLOGUE, ITEM_PROLOGUEFF, ITEM_CDROOMS,
                  ITEM_WARPMAP, ITEM_DIALOGSKIP, ITEM_HEROPULSE,
                  ITEM_RELICTOG, ITEM_RELICHINT, ITEM_JPCARDS, ITEM_BACK, -1},
@@ -1630,6 +1638,7 @@ static int* ToggleVar(int it) {
     case ITEM_HUDLIQUID: return &g_HudLiquidSim;
     case ITEM_AUTOREC: return &g_AutoRecord;
     case ITEM_GLITCH_RING: return &g_GlitchRing;
+    case ITEM_AVPANEL: return &g_DebugAudioHaptic;
     }
     return NULL;
 }
@@ -1774,6 +1783,11 @@ static void Change(int dir) {
     } else if (it == ITEM_RELICTOG) {
         g_RelicToggle ^= 1;
         PortIni_Save();
+    } else if (it == ITEM_RUMBLE) {
+        g_RumbleEnabled ^= 1;
+        fprintf(stderr, "[haptic] menu: rumble %s\n",
+                g_RumbleEnabled ? "damage" : "off");
+        PortIni_Save();
     } else if (it == ITEM_JPCARDS) {
         g_JpCards = (g_JpCards + dir + JP_CARDS_MODES) % JP_CARDS_MODES;
         PortIni_Save(); // read once at the start
@@ -1808,6 +1822,8 @@ static void Activate(void) {
         } else if (it == ITEM_GLITCH_SAVE) {
             GlitchRing_Save();
             Close();
+        } else if (it == ITEM_RUMBLE_TEST) {
+            Haptic_StartTest(); // the menu stays open (sotn.c keeps it on)
         } else if (it == ITEM_CLOSE) {
             Close();
         } else if (it == ITEM_EXIT || it == ITEM_RESTART) {
@@ -2358,6 +2374,7 @@ static const struct {
     {'<', G("...#.", "..#..", ".#...", "#....", ".#...", "..#..", "...#.")},
     {'>', G(".#...", "..#..", "...#.", "....#", "...#.", "..#..", ".#...")},
     {'-', G(".....", ".....", ".....", "#####", ".....", ".....", ".....")},
+    {'=', G(".....", ".....", "#####", ".....", "#####", ".....", ".....")},
     {'_', G(".....", ".....", ".....", ".....", ".....", ".....", "#####")},
     {'.', G(".....", ".....", ".....", ".....", ".....", ".##..", ".##..")},
     {',', G(".....", ".....", ".....", ".....", ".##..", "..#..", ".#...")},
@@ -2948,6 +2965,10 @@ static void ItemValue(char* line, int it) {
     case ITEM_RELICTOG:
         AddValue(line, g_RelicToggle ? P_ORIGINAL : 262,
                  g_RelicToggle ? "STOCK" : "MODERN");
+        break;
+    case ITEM_RUMBLE:
+        AddValue(line, g_RumbleEnabled ? -1 : P_OFF,
+                 g_RumbleEnabled ? "DAMAGE" : "OFF");
         break;
     case ITEM_JPCARDS:
         AddValue(line, g_JpCards == JP_CARDS_EXTRA ? 261
@@ -4218,6 +4239,37 @@ static void DrawAudioHaptic(int bottom_margin) {
     tz = 1;
 }
 
+// RUMBLE TEST (menu row or L+R+X): two lines at the top of the view while
+// it runs and 5 s after, also with the panel off. 38 cells fit 256 px.
+static void DrawRumbleTest(void) {
+    const HapticDebug* h = &g_HapticDebug;
+    char a[48], b[48];
+    int x0, y0, x1, y1;
+    if (!h->notice_frames) {
+        return;
+    }
+#ifdef __SWITCH__
+    snprintf(a, sizeof(a), "RUMBLE TEST: LIBNX I=%08X H=%u", h->init_result,
+             h->handles);
+    snprintf(b, sizeof(b), "PAD=%02X/%02X SEND=%08X SYS=%d/%08X",
+             (unsigned)h->pad_id & 0xFF, h->style, h->send_result,
+             h->permitted, h->permit_result);
+#elif defined(_WIN32)
+    snprintf(a, sizeof(a), "RUMBLE TEST: SDL I=%08X H=%u", h->init_result,
+             h->handles);
+    snprintf(b, sizeof(b), "PAD=%d/%02X SEND=%08X", h->pad_id, h->style,
+             h->send_result);
+#else
+    snprintf(a, sizeof(a), "RUMBLE TEST: NO BACKEND");
+    b[0] = 0;
+#endif
+    ViewRect(&x0, &y0, &x1, &y1);
+    x0 = px_cx + (int)((x0 - px_cx) * px_a) + 4;
+    Text(x0, y0 + 3, a, 255, 255, 64);
+    Text(x0, y0 + 12, b, 255, 255, 64);
+    Rect(x0 - 2, y0 + 1, 38 * CELL_W + 4, 19, 8, 8, 24);
+}
+
 static void DrawGlitchNotice(void) {
     const GlitchNotice* notice = GlitchRing_Notice();
     if (!notice) {
@@ -4623,6 +4675,7 @@ void PortMenu_Draw(OT_TYPE* ot) {
     px_a = Wide_PixelAspect();
     px_a = px_a > 0.98f && px_a < 1.02f ? 1 : px_a;
     DrawGlitchNotice();
+    DrawRumbleTest();
     if (g_DebugAudioHaptic) {
         DrawAudioHaptic(warp_hint ? 2 * LINE_H : 0);
     }

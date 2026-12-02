@@ -107,6 +107,7 @@ static struct {
     HidNpadIdType id;
     HidNpadStyleTag style;
     u32 sides;
+    u32 raw_style; // padGetStyleSet of the pad, for the init log
 } haptic_pad;
 
 // Read handheld and numbered pads separately. SDL's first Switch slot
@@ -258,6 +259,7 @@ unsigned SwitchNx_Pad(int sticks[2][2]) {
     }
     int target = active >= 0 && SwitchNx_VibrationStyle(slots[active].style)
                      ? active : first_rumble;
+    haptic_pad.raw_style = target >= 0 ? slots[target].style : 0;
     haptic_pad.style =
         target >= 0 ? SwitchNx_VibrationStyle(slots[target].style) : 0;
     haptic_pad.id = target == 0 ? HidNpadIdType_Handheld
@@ -463,9 +465,19 @@ void HapticBackend_Init(void) {
 
 static void SwitchNx_SendVibration(const HidVibrationValue values[2]) {
     const int first = vibration.style == HidNpadStyleTag_NpadJoyRight;
+    const unsigned before = g_HapticDebug.send_result;
     g_HapticDebug.send_result = hidSendVibrationValues(
         vibration.handles, &values[first], g_HapticDebug.handles);
     g_HapticDebug.send_count++;
+    // the first 8 sends of a run and every change of the result
+    if (g_HapticDebug.send_count <= 8 || g_HapticDebug.send_result != before) {
+        fprintf(stderr,
+                "[haptic] send %u: rc 0x%x amp %.2f/%.2f handles %u test %d\n",
+                g_HapticDebug.send_count, g_HapticDebug.send_result,
+                values[first].amp_low,
+                values[g_HapticDebug.handles > 1 ? 1 : first].amp_low,
+                g_HapticDebug.handles, g_HapticDebug.testing);
+    }
 }
 
 static void SwitchNx_StopVibration(void) {
@@ -514,6 +526,19 @@ static void SwitchNx_UpdateVibrationPad(bool retry) {
         if (R_SUCCEEDED(g_HapticDebug.init_result)) {
             g_HapticDebug.handles = count;
         }
+        // a retry after a failed init repeats each frame: log 8 per run
+        static unsigned logged;
+        if (changed || logged < 8) {
+            logged++;
+            fprintf(stderr,
+                    "[haptic] init: id %d style 0x%x raw style 0x%x sides 0x%x "
+                    "handles %d rc 0x%x focus %d applet %d permitted %d\n",
+                    (int)vibration.id, (unsigned)vibration.style,
+                    (unsigned)haptic_pad.raw_style, (unsigned)vibration.sides,
+                    count, g_HapticDebug.init_result,
+                    (int)appletGetFocusState(), (int)appletGetAppletType(),
+                    g_HapticDebug.permitted);
+        }
     }
 }
 
@@ -530,8 +555,14 @@ void SwitchNx_UpdateVibration(void) {
 }
 
 void HapticBackend_Send(const HapticValue values[2]) {
-    if ((values[0].amp <= 0.0f && values[1].amp <= 0.0f) ||
-        !SwitchNx_HapticFocused()) {
+    static bool logged_focus, logged_handles; // each drop cause once a run
+    const bool silent = values[0].amp <= 0.0f && values[1].amp <= 0.0f;
+    if (silent || !SwitchNx_HapticFocused()) {
+        if (!silent && !logged_focus) {
+            logged_focus = true;
+            fprintf(stderr, "[haptic] drop: not focused (focus %d applet %d)\n",
+                    (int)appletGetFocusState(), (int)appletGetAppletType());
+        }
         SwitchNx_StopVibration();
         SwitchNx_EndVibrationTestSession();
         return;
@@ -541,6 +572,14 @@ void HapticBackend_Send(const HapticValue values[2]) {
     }
     SwitchNx_UpdateVibrationPad(true);
     if (!g_HapticDebug.handles) {
+        if (!logged_handles) {
+            logged_handles = true;
+            fprintf(stderr,
+                    "[haptic] drop: no handles (style 0x%x raw 0x%x init rc "
+                    "0x%x)\n",
+                    (unsigned)vibration.style, (unsigned)haptic_pad.raw_style,
+                    g_HapticDebug.init_result);
+        }
         return;
     }
     // The explicit diagnostic can check the motors even with the system
@@ -550,6 +589,8 @@ void HapticBackend_Send(const HapticValue values[2]) {
         vibration.test_session_attempted = true;
         g_HapticDebug.permit_result = hidBeginPermitVibrationSession();
         vibration.test_session = R_SUCCEEDED(g_HapticDebug.permit_result);
+        fprintf(stderr, "[haptic] test: system vibration off, session rc 0x%x\n",
+                g_HapticDebug.permit_result);
     }
     const HidVibrationValue bands[2] = {
         {values[0].amp, values[0].freq_low, values[0].amp, values[0].freq_high},
