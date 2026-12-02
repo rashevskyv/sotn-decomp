@@ -14,6 +14,7 @@ void EntityClouds(Entity* self) {
     s32 primIndex;
     s32 var_s4;
     s32 var_s5;
+    s32 cloudEnd;
     CloudData* var_v1;
     s16 angleX;
     s16 angleY;
@@ -69,7 +70,18 @@ void EntityClouds(Entity* self) {
         var_v1 = (CloudData*)SP(0);
         angleX = self->ext.clockTowerClouds.unk86;
         angleY = self->ext.clockTowerClouds.unk84;
-        while (var_s5 < 0x1C0) {
+        cloudEnd = 0x1C0;
+#ifdef FIX_UB
+        // wide view: one more column on the left (it starts one step back,
+        // the angles of the others stay) and one more on the right
+        if (WIDE_X) {
+            var_s5 -= 0x80;
+            angleX -= 0x500;
+            angleY -= 0x8C0;
+            cloudEnd = 0x240;
+        }
+#endif
+        while (var_s5 < cloudEnd) {
             var_s4 = 0x90;
             for (i = 4; i >= 0; i--) {
                 var_v1[1][i] = var_s4;
@@ -79,7 +91,11 @@ void EntityClouds(Entity* self) {
                 angleY += 0x1C0;
             }
             angleX += 0x280;
+#ifdef FIX_UB
+            var_v1[1][0] = WIDE_X ? 0 : 0x10; // wide view: reach the top edge
+#else
             var_v1[1][0] = 0x10;
+#endif
             var_s5 += 0x80;
             var_v1 += 2;
         }
@@ -90,6 +106,12 @@ void EntityClouds(Entity* self) {
         var_v1 = (CloudData*)SP(0);
 
         while (var_v1[0][0] != 0x7FFF) {
+#ifdef FIX_UB
+            // the last column has no next column: its strip reads stale data
+            if (WIDE_X && var_v1[2][0] == 0x7FFF) {
+                break;
+            }
+#endif
             for (i = 0; i < 4; i++) {
                 prim->x0 = var_v1[0][i];
                 prim->x2 = var_v1[0][i + 1];
