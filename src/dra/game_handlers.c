@@ -5,6 +5,7 @@
 #include "servant.h"
 #ifdef PLATFORM_PSYZ
 #include "../pc/pc.h"
+#include "../pc/sound_settings.h"
 #endif
 
 // BSS
@@ -315,6 +316,11 @@ void HandleTitle(void) {
 }
 
 void ApplySoundMode(void) {
+#ifdef PLATFORM_PSYZ
+    if (g_SoundMode == SOUND_MODE_MONO) {
+        g_Settings.isSoundMono = true;
+    }
+#endif
     if (g_Settings.isSoundMono == false) {
         PlaySfx(SET_SOUNDMODE_STEREO);
     } else {
@@ -520,6 +526,12 @@ void HandlePlay(void) {
             g_Settings.windowColors[1] = 0;
             g_Settings.windowColors[2] = 8;
             g_Settings.isCloakLiningReversed = 0;
+#ifdef PLATFORM_PSYZ
+            if (g_SoundMode != SOUND_MODE_SAVE) {
+                g_Settings.isSoundMono = SoundMode_IsMono(g_SoundMode, false);
+                ApplySoundMode();
+            } else {
+#endif
 #if REGION == REGION_EU || REGION == REGION_HK
             if (g_StageId == STAGE_ST0 ||
                 g_PlayableCharacter != PLAYER_ALUCARD) {
@@ -531,6 +543,9 @@ void HandlePlay(void) {
 #else
             g_Settings.isSoundMono = true;
             ApplySoundMode();
+#endif
+#ifdef PLATFORM_PSYZ
+            }
 #endif
             for (i = 0; i < LEN(g_Settings.equipOrderTypes); i++) {
                 g_Settings.equipOrderTypes[i] = i;

@@ -5,6 +5,7 @@
 #include "../pc/saturn_maria_pc.h"
 #endif
 #ifdef PLATFORM_PSYZ
+#include "../pc/sound_settings.h"
 #include <lba.h>
 #include <stdio.h> // [xa] log lines: XA music start and loop seek
 #include <string.h>
@@ -58,6 +59,12 @@ static s16 D_800BD17C[][2] = {
     {0x50, 0x7F}, {0x60, 0x7F}, {0x70, 0x7F}, {0x7F, 0x7F}, {0x7F, 0x70},
     {0x7F, 0x60}, {0x7F, 0x50}, {0x7F, 0x40}, {0x7F, 0x30}, {0x7F, 0x20},
     {0x7F, 0x10}, {0x7F, 0x00}};
+
+#ifdef PLATFORM_PSYZ
+bool g_SfxSourceValid;
+short g_SfxSourceX;
+s16 g_SfxStrongPan[MAX_SND_COUNT];
+#endif
 
 s32 g_DebugEnabled = 0;
 s32 D_800BD1C4 = 0;
@@ -286,6 +293,9 @@ void InitSoundVars1(void) {
         g_SfxRingBuffer[D_80138454].sndId = 0;
         g_SfxRingBuffer[D_80138454].sndVol = 0;
         g_SfxRingBuffer[D_80138454].sndPan = 0;
+#ifdef PLATFORM_PSYZ
+        g_SfxStrongPan[D_80138454] = 0;
+#endif
     }
 
     g_SfxRingBufferReadPos = 0;
@@ -309,6 +319,11 @@ void InitSoundVars1(void) {
     D_801390A0 = 0;
     g_XaVolumeMultiplier = 0x20;
     g_SfxVolumeMultiplier = 0x7F;
+#ifdef PLATFORM_PSYZ
+    if (g_SoundMode == SOUND_MODE_MONO && D_801390A8 == MONO_SOUND) {
+        g_SfxVolumeMultiplier = 108;
+    }
+#endif
     g_SeqVolume1 = 0x70;
     g_SeqVolume2 = 0x70;
     D_8013B680 = 0;
@@ -381,6 +396,12 @@ void SoundInit(void) {
     g_CdParam[0] = CdlModeSpeed | CdlModeRT | CdlModeSF;
     DoCdCommand(CdlSetmode, g_CdParam, 0);
     InitSoundVars1();
+#ifdef PLATFORM_PSYZ
+    if (g_SoundMode == SOUND_MODE_MONO) {
+        g_Settings.isSoundMono = true;
+        SetMonoStereo(MONO_SOUND);
+    }
+#endif
     SetReverbDepth(10);
     SpuSetTransferMode(0);
     SpuSetIRQCallback(NULL);
@@ -452,6 +473,17 @@ static int SfxLog(void) {
 }
 #endif
 
+#ifdef PLATFORM_PSYZ
+static void SetStrongSfxVolumes(s16 volume, s16 pan) {
+    s16 farVolume = volume;
+    if (D_801390A8 != MONO_SOUND) {
+        farVolume = volume * SoundPan_FarGain(pan) / SFX_PAN_UNITY;
+    }
+    g_VolL = pan > 0 ? farVolume : volume;
+    g_VolR = pan < 0 ? farVolume : volume;
+}
+#endif
+
 void func_80132A04(s16 voice, s16 vabId, s16 prog, s16 tone, s16 note,
                    s16 volume, s16 distance) {
 #ifdef USE_PLAYER_MARIA
@@ -459,6 +491,11 @@ void func_80132A04(s16 voice, s16 vabId, s16 prog, s16 tone, s16 note,
         fprintf(stderr, "[sfx] key-on voice %d vab %d prog %d tone %d note %d\n",
                 voice, vabId, prog, tone, note);
     }
+#endif
+#ifdef PLATFORM_PSYZ
+    if (SoundPan_IsStrong(distance)) {
+        SetStrongSfxVolumes(volume, distance);
+    } else
 #endif
     if (!distance) {
         g_VolL = volume;
@@ -1468,20 +1505,27 @@ s32 SetVolumeCommand22_23(s16 vol, s16 distance) {
     return ret;
 }
 
+#ifdef PLATFORM_PSYZ
+static s32 PlaySfxWithVolume(s16 sfxId, u16 sfxVol, s16 sfxPan, s16 strongPan) {
+#else
 s32 PlaySfxVolPan(s16 sfxId, u16 sfxVol, s16 sfxPan) {
+#endif
     s32 ret = 0;
 
     if (!g_SoundInitialized) {
         return -2;
     }
 #ifdef PLATFORM_PSYZ
-    if (SaturnSfx_Play(&sfxId, sfxVol & 0x7F, sfxPan)) {
+    if (SaturnSfx_Play(&sfxId, sfxVol & 0x7F, strongPan ? strongPan : sfxPan)) {
         return 0;
     }
 #endif
     if (sfxId > SFX_START && sfxId <= SFX_LAST) {
         g_SfxRingBuffer[g_sfxRingBufferWritePos].sndId = sfxId - SFX_START;
         g_SfxRingBuffer[g_sfxRingBufferWritePos].sndVol = sfxVol & 0x7F;
+#ifdef PLATFORM_PSYZ
+        g_SfxStrongPan[g_sfxRingBufferWritePos] = strongPan;
+#endif
         if (sfxPan < -8 || sfxPan > 8) {
             g_SfxRingBuffer[g_sfxRingBufferWritePos].sndPan = 0;
             ret = -1;
@@ -1499,12 +1543,29 @@ s32 PlaySfxVolPan(s16 sfxId, u16 sfxVol, s16 sfxPan) {
     return ret;
 }
 
+#ifdef PLATFORM_PSYZ
+s32 PlaySfxVolPan(s16 sfxId, u16 sfxVol, s16 sfxPan) {
+    return PlaySfxWithVolume(sfxId, sfxVol, sfxPan, 0);
+}
+
+void SoundPan_PlayPositional(s16 id, u16 volume, s16 x) {
+    PlaySfxWithVolume(id, volume, 0, SoundPan_FromScreenX(x, g_WideX));
+}
+#endif
+
 void PlaySfx(s16 sfxId) {
+#ifdef PLATFORM_PSYZ
+    s16 pan = 0;
+#endif
     if (!g_SoundInitialized) {
         return;
     }
 #ifdef PLATFORM_PSYZ
-    if (SaturnSfx_Play(&sfxId, 0x7F, 0)) {
+    if (g_SfxSourceValid && g_StereoPan == STEREO_PAN_STRONG) {
+        s16 x = g_CurrentEntity == &PLAYER ? PLAYER.posX.i.hi : g_SfxSourceX;
+        pan = SoundPan_FromScreenX(x, g_WideX);
+    }
+    if (SaturnSfx_Play(&sfxId, 0x7F, pan)) {
         return;
     }
 #endif
@@ -1512,6 +1573,9 @@ void PlaySfx(s16 sfxId) {
         g_SfxRingBuffer[g_sfxRingBufferWritePos].sndId = sfxId - SFX_START;
         g_SfxRingBuffer[g_sfxRingBufferWritePos].sndVol = 0xFFFF;
         g_SfxRingBuffer[g_sfxRingBufferWritePos].sndPan = 0;
+#ifdef PLATFORM_PSYZ
+        g_SfxStrongPan[g_sfxRingBufferWritePos] = pan;
+#endif
         g_sfxRingBufferWritePos++;
         if (g_sfxRingBufferWritePos == MAX_SND_COUNT) {
             g_sfxRingBufferWritePos = 0;
@@ -1614,6 +1678,22 @@ void KeyOnChannels20_21(void) {
         volume, g_CurSfxDistance20_21);
 }
 
+#ifdef PLATFORM_PSYZ
+static void UpdateVoiceVolumes22_23(u16 volume) {
+    s16 pan = g_CurSfxDistance22_23;
+    if (SoundPan_IsStrong(pan)) {
+        // SsUtSetVVol also squares its input. Keep the old near gain.
+        SetStrongSfxVolumes((volume * 127) >> 8, pan);
+    } else {
+        g_VolR = (volume * (D_800BD17C + 8)[pan][0]) >> 8;
+        g_VolL = (volume * (D_800BD17C + 8)[pan][1]) >> 8;
+        if (g_SoundMode == SOUND_MODE_MONO) {
+            g_VolL = g_VolR = MAX(g_VolL, g_VolR);
+        }
+    }
+}
+#endif
+
 void KeyOnChannels22_23(void) {
     u16 volume;
 
@@ -1623,8 +1703,12 @@ void KeyOnChannels22_23(void) {
         22, g_SfxData[g_CurSfxId22_23].vabid, g_SfxData[g_CurSfxId22_23].prog,
         g_SfxData[g_CurSfxId22_23].tone, g_SfxData[g_CurSfxId22_23].note,
         volume, g_CurSfxDistance22_23);
+#ifdef PLATFORM_PSYZ
+    UpdateVoiceVolumes22_23(volume);
+#else
     g_VolR = (volume * (D_800BD17C + 8)[g_CurSfxDistance22_23][0]) >> 8;
     g_VolL = (volume * (D_800BD17C + 8)[g_CurSfxDistance22_23][1]) >> 8;
+#endif
     SsUtSetVVol(22, g_VolL, g_VolR);
     SsUtSetVVol(23, g_VolL, g_VolR);
 }
@@ -1634,8 +1718,12 @@ void SetVolume22_23(void) {
 
     volume = (g_SfxVolumeMultiplier * g_SfxData[g_CurSfxId22_23].volume) >> 7;
     volume = (volume * g_CurSfxVol22_23) >> 7;
+#ifdef PLATFORM_PSYZ
+    UpdateVoiceVolumes22_23(volume);
+#else
     g_VolR = (volume * (D_800BD17C + 8)[g_CurSfxDistance22_23][0]) >> 8;
     g_VolL = (volume * (D_800BD17C + 8)[g_CurSfxDistance22_23][1]) >> 8;
+#endif
     SsUtSetVVol(22, g_VolL, g_VolR);
     SsUtSetVVol(23, g_VolL, g_VolR);
 }
@@ -1991,7 +2079,11 @@ void PlaySfxScript(
     if (volume == 0xFFFF) {
         g_SfxScriptVolume[channel_group] =
             (g_SfxVolumeMultiplier * g_SfxData[arg0].volume) >> 7;
+#ifdef PLATFORM_PSYZ
+        g_SfxScriptDistance[channel_group] = distance;
+#else
         g_SfxScriptDistance[channel_group] = 0;
+#endif
     } else {
         calcVolume = (g_SfxVolumeMultiplier * g_SfxData[arg0].volume) >> 7;
         g_SfxScriptVolume[channel_group] = (calcVolume * volume) >> 7;
@@ -2099,7 +2191,11 @@ void func_8013572C(s16 arg0, u16 volume, s16 distance) {
             g_CurSfxVol12_19 =
                 (g_SfxVolumeMultiplier * g_SfxData[arg0].volume) >> 7;
             if (volume == 0xFFFF) {
+#ifdef PLATFORM_PSYZ
+                g_CurSfxDistance12_19 = distance;
+#else
                 g_CurSfxDistance12_19 = 0;
+#endif
             } else {
                 g_CurSfxVol12_19 = (g_CurSfxVol12_19 * volume) >> 7;
                 g_CurSfxDistance12_19 = distance;
@@ -2176,8 +2272,17 @@ void ExecSfx(void) {
             sfxBufPos = IncrementRingBufferPos(sfxBufPos);
         }
         if (!isFound) {
+#ifdef PLATFORM_PSYZ
+            s16 pan = g_SfxStrongPan[g_SfxRingBufferReadPos];
+            if (!pan) {
+                pan = g_SfxRingBuffer[g_SfxRingBufferReadPos].sndPan;
+            }
+            func_8013572C(
+                sndId, g_SfxRingBuffer[g_SfxRingBufferReadPos].sndVol, pan);
+#else
             func_8013572C(sndId, g_SfxRingBuffer[g_SfxRingBufferReadPos].sndVol,
                           g_SfxRingBuffer[g_SfxRingBufferReadPos].sndPan);
+#endif
         }
         g_SfxRingBufferReadPos = IncrementRingBufferPos(g_SfxRingBufferReadPos);
     }

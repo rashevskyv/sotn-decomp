@@ -28,6 +28,7 @@ Each test prints `PASS`, `FAIL` or `SKIP` and a reason. The exit code is 1 if a 
 |---|---|
 | `lang_selftest` | `tools/lang/sotn_lang.py selftest` prints `selftest ok` |
 | `wide_maths` | `src/pc/wide_test.c`, compiled in a temp folder, exits 0 |
+| `sound_settings` | Sound mode override and strong SFX pan at the centre, at both edges, and off screen in two view widths. |
 | `script_tables` | Each translation file parses. Each box key exists in `places.json`, except the 13 known boxes in `run.py` (`UNPLACED`). Each line fits 24 cells. `ua_jp.json` and `ua_psp.json` hold only boxes that differ from `ua.json`. `en_jp.json` covers every box of `ua.json`. A missing `ua_jp.json` or `en_jp.json` skips its part. |
 | `hd_names` | Each PNG name in a pack folder matches the loader pattern. No file is larger than 2048 px. |
 | `hd_parity` | Each uk HD file has an en file with the same name and rect, or a line in `tools/test/hd_parity_exceptions.txt` with a reason. The same for en. No key is in both a language folder and `common/`. |

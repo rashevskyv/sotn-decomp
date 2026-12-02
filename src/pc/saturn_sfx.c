@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "pc.h"
+#include "sound_settings.h"
 
 #define FIRST 0x8F6 // the first id past the PS1 table (SFX_LAST 0x8F5)
 #define LAST 0x916  // the Saturn PlaySfx accepts 0x600..0x916
@@ -21,6 +22,7 @@
 
 extern u16 g_SfxVolumeMultiplier; // dra: the game's sfx fade, 0x7F = full
 extern XaMusicConfig g_XaMusicConfigs[];
+extern u8 D_801390A8; // dra: the applied SPU sound mode
 
 // Saturn id -> PS1 stand-in (the sound the stage played before)
 static const struct {
@@ -141,13 +143,21 @@ static SDL_AudioStream* Voice(void) {
     return s_Voices[best];
 }
 
-// vol 0..0x7F; pan -8 (left) .. 8 (right), as PlaySfxVolPan
+// vol 0..0x7F, with legacy or strong pan from the sound engine
 static void Play(Wav* w, s32 vol, s32 pan) {
     // ponytail: unity gain, not matched to the loudness of the PS1 SPU mix;
     // scale it here if the Saturn sounds stand out
     int gain = vol * g_SfxVolumeMultiplier; // 1/(0x7F*0x7F)
-    int left = pan > 0 ? gain * (8 - pan) / 8 : gain;
-    int right = pan < 0 ? gain * (8 + pan) / 8 : gain;
+    bool mono = D_801390A8 == MONO_SOUND;
+    int farGain;
+    if (SoundPan_IsStrong(pan)) {
+        int far = SoundPan_FarGain(pan);
+        farGain = gain * far * far / (SFX_PAN_UNITY * SFX_PAN_UNITY);
+    } else {
+        farGain = gain * (SFX_PAN_LEGACY_MAX - abs(pan)) / SFX_PAN_LEGACY_MAX;
+    }
+    int left = pan > 0 ? farGain : gain;
+    int right = pan < 0 ? farGain : gain;
     Uint32 i, n = w->len / 2;
     short* src = (short*)w->pcm;
     short* buf = malloc(w->len);
@@ -156,8 +166,13 @@ static void Play(Wav* w, s32 vol, s32 pan) {
         return;
     }
     for (i = 0; i + 1 < n; i += 2) {
-        buf[i] = src[i] * left / (0x7F * 0x7F);
-        buf[i + 1] = src[i + 1] * right / (0x7F * 0x7F);
+        if (mono) {
+            int sample = ((int)src[i] + src[i + 1]) / 2;
+            buf[i] = buf[i + 1] = sample * gain / (0x7F * 0x7F);
+        } else {
+            buf[i] = src[i] * left / (0x7F * 0x7F);
+            buf[i + 1] = src[i + 1] * right / (0x7F * 0x7F);
+        }
     }
     SDL_PutAudioStreamData(Voice(), buf, (int)w->len);
     free(buf);
