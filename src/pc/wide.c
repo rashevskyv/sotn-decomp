@@ -918,23 +918,27 @@ typedef struct {
     int w;
     int visible;
     bool tv, play, prologue;
+    bool wide; // also shown in the wide (16:9) shapes, the canvas widened
 } Wide43Rule;
 
 static const Wide43Rule rule43[] = {
-    {DISP_TITLE_W, 320, false, false, false},         // title
-    {DISP_TITLE_W, DISP_TITLE_W, false, false, true}, // prologue
-    {DISP_MENU_W, DISP_MENU_W, true, false, false},   // select menus
-    {DISP_MENU_W, 320, false, true, false},           // compact pause
+    {DISP_TITLE_W, 320, false, false, false, false},         // title
+    {DISP_TITLE_W, DISP_TITLE_W, false, false, true, false}, // prologue
+    {DISP_MENU_W, DISP_MENU_W, true, false, false, true},    // select menus
+    {DISP_MENU_W, 320, false, true, false, false},           // compact pause
 };
 
 static const Wide43Rule* Wide_Rule43(int w, int h) {
-    if (g_Aspect != ASPECT_4_3 || h != DISP_STAGE_H) {
+    if (h != DISP_STAGE_H) {
         return NULL;
     }
     for (int i = 0; i < LEN(rule43); i++) {
         if (w == rule43[i].w && (g_GameState == Game_Play) == rule43[i].play &&
             (g_GameState == Game_PrologueEnd) == rule43[i].prologue) {
-            return &rule43[i];
+            if (g_Aspect == ASPECT_4_3 || rule43[i].wide) {
+                return &rule43[i];
+            }
+            return NULL;
         }
     }
     return NULL;
@@ -1109,7 +1113,15 @@ void Wide_OnFrame(void) {
                         1);
             }
         }
-        if (rule) {
+        if (rule && rule->wide && !four3) {
+            // 16:9 and other wide shapes: the labels keep the 4:3 scale and
+            // place of this window height (same as the 4:3 picture); the
+            // canvas is the whole display, so the backdrop wings widen it
+            PsyzSize d43 = {MIN(d.w, d.h * 4 / 3) & ~1, d.h};
+            s = k = MAX(MIN(d43.w / DISP_STAGE_W, d43.h / DISP_STAGE_H), 1);
+            req = d;
+            tv = rule->tv;
+        } else if (rule) {
             s = k;
             req = (PsyzSize){320 * s, DISP_STAGE_H * s};
             tv = rule->tv;
