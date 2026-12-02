@@ -231,7 +231,7 @@ int main(int argc, char** argv) {
         assert(g_MusicFiles == 1 && g_StickDead == 90 && g_LookDead == 5);
         assert(g_LookRange == 0 && g_MapHeroPeriod == 240);
         assert(g_AlbumRingFps == 0 && g_AlbumRingSecs == 30);
-        assert(g_RumbleStrength == 0 && g_RumbleEnabled == 1);
+        assert(g_RumbleStrength == 0 && g_RumbleEnabled == RUMBLE_SOUND);
         assert(g_Aspect == 0 && g_SoundMode == SOUND_MODE_STEREO);
         assert(g_StereoPan == STEREO_PAN_STRONG && g_ButtonPick == -1);
         return 0;

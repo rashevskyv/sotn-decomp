@@ -1,11 +1,304 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// SFX rumble: each sound effect the game asks for gives a short HD rumble
+// of its class (sfx_rumble_table.h), scaled by the distance of its source
+// from the player and put on the side of the source. Pure C: the host test
+// sfx_rumble_test.c runs it without the game.
 #include "sfx_rumble.h"
-#include "types.h"
+#include <stdint.h>
+#include <string.h>
+#ifdef PLATFORM_PSYZ
+#include <stdio.h>
+extern int g_DebugAudioHaptic; // audio_haptic_debug.c
+#endif
+
+// not types.h: on the host it clashes with stdbool.h and size_t
+typedef uint8_t u8;
+typedef uint16_t u16;
 #include "sfx_rumble_table.h"
+
+// ======================= TUNING TABLE (one place) =======================
+// Per class: peak amplitude 0..1 and frequency (Hz) of the low band (heavy:
+// stomps, explosions, bosses) and of the high band (light: swings, clangs,
+// pickups); hold = full strength (ms), then a linear decay (ms); gap = the
+// shortest time between two rumbles of the class (ms), a repeat is dropped;
+// prio = who keeps a slot when all 4 are busy; enemy = factor for a sound of
+// an enemy or the stage (1 = same as the player's own sound, 0 = none);
+// notes = each key-on of a sequenced sound pulses again (stutter booms).
+typedef struct {
+    float low, low_hz, high, high_hz;
+    u16 hold_ms, decay_ms, gap_ms;
+    u8 prio;
+    float enemy;
+    bool notes;
+} Profile;
+
+// clang-format off
+static const Profile s_Profiles[SFX_RUMBLE_CLASSES] = {
+    //                           low  Hz   high  Hz  hold dcy  gap pr enemy notes
+    [SFX_RUMBLE_SWING]         = {.00, 160, .22, 320,  25,  35,  80, 2, .50},
+    [SFX_RUMBLE_HIT]           = {.35, 160, .40, 320,  35,  50,  50, 5, 1.0},
+    [SFX_RUMBLE_CLANG]         = {.10, 160, .50, 400,  20,  40,  60, 5, 1.0},
+    [SFX_RUMBLE_BREAK_SMALL]   = {.15, 160, .35, 320,  30,  60,  60, 3, 1.0},
+    [SFX_RUMBLE_EXPLODE_SMALL] = {.40, 140, .25, 320,  60, 120,  80, 4, 1.0},
+    [SFX_RUMBLE_EXPLODE_BIG]   = {.70, 110, .35, 280, 120, 280, 100, 7, 1.0, 1},
+    [SFX_RUMBLE_FIRE]          = {.25, 130, .15, 250,  80, 150, 120, 3, 1.0},
+    [SFX_RUMBLE_ELECTRIC]      = {.15, 160, .45, 500,  90,  90, 100, 4, 1.0, 1},
+    [SFX_RUMBLE_STOMP_SOFT]    = {.18, 120, .00, 320,  25,  40, 100, 1, .30},
+    [SFX_RUMBLE_STOMP_HARD]    = {.55, 100, .15, 320,  50,  90, 100, 5, .60},
+    [SFX_RUMBLE_DOOR]          = {.35, 110, .10, 320,  80, 160, 200, 4, 1.0},
+    [SFX_RUMBLE_RUBBLE]        = {.45, 120, .30, 300, 100, 250, 120, 5, 1.0},
+    [SFX_RUMBLE_MAGIC]         = {.20, 180, .30, 360, 100, 200, 150, 3, 1.0},
+    [SFX_RUMBLE_WING]          = {.12, 100, .00, 320,  40,  60, 150, 1, 1.0},
+    [SFX_RUMBLE_PICKUP]        = {.00, 160, .18, 400,  15,  25, 100, 1, 1.0},
+    [SFX_RUMBLE_LEVEL_UP]      = {.40, 160, .40, 320, 150, 400, 500, 6, 1.0},
+    [SFX_RUMBLE_BOSS_BIG]      = {.65,  90, .25, 250, 300, 600, 300, 8, 1.0},
+    [SFX_RUMBLE_BOSS_HURT]     = {.55, 140, .35, 320,  60, 100, 100, 6, 1.0},
+    // not an SFX: the HP drop (sotn.c). It layers over the plain damage
+    // pulse of haptic.c (0.75 both bands, 150 ms) and wins where stronger.
+    [SFX_RUMBLE_PLAYER_HURT]   = {.80, 150, .60, 320,  90, 110,   0, 9, 1.0},
+};
+// clang-format on
+
+// Distance (screen pixels from the player): full at 0, falls linearly to
+// FAR_FLOOR at FAR_PX (about one 4:3 screen), then fades to 0 over
+// OFF_FADE_PX more (off screen).
+#define FAR_PX 256
+#define FAR_FLOOR 0.15f
+#define OFF_FADE_PX 128
+// Side: the Joy-Con on the side of the source gets the full value; the other
+// one loses SIDE_DROP of it at SIDE_PX or more. Own sounds: both the same.
+#define SIDE_PX 96
+#define SIDE_DROP 0.70f
+// Anti-buzz: the mean of the last MEAN_FRAMES frames stays under MEAN_CAP,
+// no value goes over HARD_CAP; after a player hit the SFX wait HURT_MASK_MS.
+#define MEAN_FRAMES 120
+#define MEAN_CAP 0.30f
+#define HARD_CAP 0.90f
+#define HURT_MASK_MS 250
+// A re-pulse needs this much age: the key-ons of one sound in one frame give
+// one pulse. SLOTS = rumbles at the same time.
+#define NOTE_MIN_MS 50
+#define SLOTS 4
+// ========================================================================
+
+#define MS_TO_FRAMES(ms) (((unsigned)(ms) * 60 + 999) / 1000)
+#define NEVER 0xFFFF
+
+typedef struct {
+    unsigned id;
+    SfxRumbleClass cls;
+    unsigned age, hold, decay; // frames; live while age < hold + decay
+    float amp[2][2];           // [left, right][low, high], at full strength
+} Slot;
+
+static Slot s_Slots[SLOTS];
+static unsigned s_Since[SFX_RUMBLE_CLASSES]; // frames since the last pulse
+static unsigned s_Mask;                      // frames left of the hurt mask
+static float s_Ring[MEAN_FRAMES], s_RingSum;
+static unsigned s_RingPos;
+static bool s_Ready;
+
+static const char* const s_Names[SFX_RUMBLE_CLASSES] = {
+    "NONE",          "SWING",       "HIT",      "CLANG",     "BREAK_SMALL",
+    "EXPLODE_SMALL", "EXPLODE_BIG", "FIRE",     "ELECTRIC",  "STOMP_SOFT",
+    "STOMP_HARD",    "DOOR",        "RUBBLE",   "MAGIC",     "WING",
+    "PICKUP",        "LEVEL_UP",    "BOSS_BIG", "BOSS_HURT", "PLAYER_HURT",
+};
 
 SfxRumbleClass SfxRumble_ClassOf(unsigned id) {
     if (id < SFX_RUMBLE_FIRST || id > SFX_RUMBLE_LAST) {
         return SFX_RUMBLE_NONE;
     }
     return s_SfxRumbleClasses[id - SFX_RUMBLE_FIRST];
+}
+
+const char* SfxRumble_ClassName(SfxRumbleClass cls) {
+    return (unsigned)cls < SFX_RUMBLE_CLASSES ? s_Names[cls] : "?";
+}
+
+void SfxRumble_Clear(void) {
+    memset(s_Slots, 0, sizeof(s_Slots));
+    memset(s_Ring, 0, sizeof(s_Ring));
+    s_RingSum = 0;
+    s_RingPos = 0;
+    s_Mask = 0;
+    for (int i = 0; i < SFX_RUMBLE_CLASSES; i++) {
+        s_Since[i] = NEVER;
+    }
+    s_Ready = true;
+}
+
+float SfxRumble_DistanceGain(int dx) {
+    const int d = dx < 0 ? -dx : dx;
+    if (d <= FAR_PX) {
+        const float gain = 1.0f - (float)d / FAR_PX;
+        return gain > FAR_FLOOR ? gain : FAR_FLOOR;
+    }
+    if (d >= FAR_PX + OFF_FADE_PX) {
+        return 0.0f;
+    }
+    return FAR_FLOOR * (1.0f - (float)(d - FAR_PX) / OFF_FADE_PX);
+}
+
+static bool Live(const Slot* slot) {
+    return slot->age < slot->hold + slot->decay;
+}
+
+// A free slot, else the one with the lowest priority (the oldest of equals)
+// if it is not above prio. NULL: all busy with more important rumble.
+static Slot* PickSlot(unsigned prio) {
+    Slot* pick = NULL;
+    for (int i = 0; i < SLOTS; i++) {
+        Slot* slot = &s_Slots[i];
+        if (!Live(slot)) {
+            return slot;
+        }
+        const unsigned p = s_Profiles[slot->cls].prio;
+        if (p <= prio &&
+            (!pick || p < s_Profiles[pick->cls].prio ||
+             (p == s_Profiles[pick->cls].prio && slot->age > pick->age))) {
+            pick = slot;
+        }
+    }
+    return pick;
+}
+
+static void Start(unsigned id, SfxRumbleClass cls, float left, float right) {
+    const Profile* p = &s_Profiles[cls];
+    Slot* slot = PickSlot(p->prio);
+    if (!slot) {
+        return;
+    }
+    slot->id = id;
+    slot->cls = cls;
+    slot->age = 0;
+    slot->hold = MS_TO_FRAMES(p->hold_ms);
+    slot->decay = MS_TO_FRAMES(p->decay_ms);
+    slot->amp[0][0] = p->low * left;
+    slot->amp[0][1] = p->high * left;
+    slot->amp[1][0] = p->low * right;
+    slot->amp[1][1] = p->high * right;
+    s_Since[cls] = 0;
+}
+
+void SfxRumble_OnPlay(unsigned id, int vol, int dx, bool own) {
+    const SfxRumbleClass cls = SfxRumble_ClassOf(id);
+    if (!s_Ready) {
+        SfxRumble_Clear();
+    }
+    if (cls == SFX_RUMBLE_NONE || s_Mask ||
+        s_Since[cls] < MS_TO_FRAMES(s_Profiles[cls].gap_ms)) {
+        return;
+    }
+    // the volume the game asked for; stage code already lowers it with the
+    // distance (PlaySfxPositional), so the smaller of the two counts
+    float gain = vol < 0 ? 0.0f : vol > 127 ? 1.0f : vol / 127.0f;
+    float left = 1.0f, right = 1.0f;
+    if (!own) {
+        const float dist = SfxRumble_DistanceGain(dx);
+        gain = (gain < dist ? gain : dist) * s_Profiles[cls].enemy;
+        const int d = dx < 0 ? -dx : dx;
+        const float far =
+            1.0f - SIDE_DROP * (d < SIDE_PX ? (float)d / SIDE_PX : 1.0f);
+        *(dx < 0 ? &right : &left) = far;
+    }
+    if (!(gain > 0.0f)) {
+        return;
+    }
+    Start(id, cls, gain * left, gain * right);
+#ifdef PLATFORM_PSYZ
+    if (g_DebugAudioHaptic) {
+        const Profile* p = &s_Profiles[cls];
+        fprintf(stderr,
+                "[haptic] sfx %03X %s dx %d %s gain %.2f L %.2f+%.2f "
+                "R %.2f+%.2f\n",
+                id, s_Names[cls], dx, own ? "own" : "src", gain,
+                p->low * gain * left, p->high * gain * left,
+                p->low * gain * right, p->high * gain * right);
+    }
+#endif
+}
+
+void SfxRumble_OnNote(unsigned id) {
+    const SfxRumbleClass cls = SfxRumble_ClassOf(id);
+    if (!s_Profiles[cls].notes) {
+        return;
+    }
+    for (int i = 0; i < SLOTS; i++) {
+        Slot* slot = &s_Slots[i];
+        if (Live(slot) && slot->id == id &&
+            slot->age >= MS_TO_FRAMES(NOTE_MIN_MS)) {
+            slot->age = 0;
+        }
+    }
+}
+
+void SfxRumble_OnHurt(void) {
+    SfxRumble_Clear();
+    s_Mask = MS_TO_FRAMES(HURT_MASK_MS);
+    Start(0, SFX_RUMBLE_PLAYER_HURT, 1.0f, 1.0f);
+}
+
+void SfxRumble_Frame(HapticValue out[2]) {
+    if (!s_Ready) {
+        SfxRumble_Clear();
+    }
+    float level = 0.0f;
+    for (int m = 0; m < 2; m++) {
+        out[m] = (HapticValue){0, 160, 0, 320};
+        for (int i = 0; i < SLOTS; i++) {
+            const Slot* slot = &s_Slots[i];
+            if (!Live(slot)) {
+                continue;
+            }
+            const Profile* p = &s_Profiles[slot->cls];
+            const float env =
+                slot->age < slot->hold
+                    ? 1.0f
+                    : (float)(slot->hold + slot->decay - slot->age) /
+                          slot->decay;
+            // max, not sum: two booms feel like the bigger one
+            if (slot->amp[m][0] * env > out[m].amp_low) {
+                out[m].amp_low = slot->amp[m][0] * env;
+                out[m].freq_low = p->low_hz;
+            }
+            if (slot->amp[m][1] * env > out[m].amp_high) {
+                out[m].amp_high = slot->amp[m][1] * env;
+                out[m].freq_high = p->high_hz;
+            }
+        }
+        if (out[m].amp_low > level) {
+            level = out[m].amp_low;
+        }
+        if (out[m].amp_high > level) {
+            level = out[m].amp_high;
+        }
+    }
+
+    s_RingSum += level - s_Ring[s_RingPos];
+    s_Ring[s_RingPos] = level;
+    s_RingPos = (s_RingPos + 1) % MEAN_FRAMES;
+    const float mean = s_RingSum / MEAN_FRAMES;
+    const float scale = mean > MEAN_CAP ? MEAN_CAP / mean : 1.0f;
+    for (int m = 0; m < 2; m++) {
+        out[m].amp_low *= scale;
+        out[m].amp_high *= scale;
+        out[m].amp_low = out[m].amp_low < HARD_CAP ? out[m].amp_low : HARD_CAP;
+        out[m].amp_high =
+            out[m].amp_high < HARD_CAP ? out[m].amp_high : HARD_CAP;
+    }
+
+    for (int i = 0; i < SLOTS; i++) {
+        if (Live(&s_Slots[i])) {
+            s_Slots[i].age++;
+        }
+    }
+    for (int i = 0; i < SFX_RUMBLE_CLASSES; i++) {
+        if (s_Since[i] < NEVER) {
+            s_Since[i]++;
+        }
+    }
+    if (s_Mask) {
+        s_Mask--;
+    }
 }

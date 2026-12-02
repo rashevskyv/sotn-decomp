@@ -103,9 +103,20 @@ void Win_OnFrame(void) {
     f8_down = f8;
 }
 
+static float MaxOf(float a, float b) { return a > b ? a : b; }
+
 void HapticBackend_Send(const HapticValue values[2]) {
-    const Uint16 low = (Uint16)(values[0].amp * 65535.0f + 0.5f);
-    const Uint16 high = (Uint16)(values[1].amp * 65535.0f + 0.5f);
+    // SDL has a heavy (low) and a light (high) motor, no left/right pair:
+    // low band to the heavy motor, high band to the light one. The RUMBLE
+    // TEST keeps left = heavy, right = light, one motor at a time.
+    float heavy = MaxOf(values[0].amp_low, values[1].amp_low);
+    float light = MaxOf(values[0].amp_high, values[1].amp_high);
+    if (g_HapticDebug.testing) {
+        heavy = MaxOf(values[0].amp_low, values[0].amp_high);
+        light = MaxOf(values[1].amp_low, values[1].amp_high);
+    }
+    const Uint16 low = (Uint16)(heavy * 65535.0f + 0.5f);
+    const Uint16 high = (Uint16)(light * 65535.0f + 0.5f);
     // Refresh each frame. The short timeout also bounds rumble if frames stop.
     const Uint32 ms = low || high ? 50 : 0;
     int count = 0;
