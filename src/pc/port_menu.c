@@ -45,6 +45,8 @@
 #include <psyz/input.h>
 #include "wide.h"
 #include "pc.h"
+#include "audio_haptic_debug.h"
+#include "haptic.h"
 #include "glitch_ring.h"
 #include <psyz/video.h>
 #include "room_stitch.h"
@@ -2137,11 +2139,21 @@ u16 PortMenu_Pad(u16 pressed) {
 #else
     gamepad_buttons = GamepadButtons();
 #endif
+    const unsigned test_combo = (1u << SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) |
+                                (1u << SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) |
+                                (1u << SDL_GAMEPAD_BUTTON_NORTH);
+    const bool test_held = g_DebugAudioHaptic && !is_open &&
+                           (gamepad_buttons & test_combo) == test_combo;
+    AudioHaptic_SetChord(test_held);
     for (int bit = 0; gamepad_buttons && bit < PSYZ_PAD_BUTTONS; bit++) {
         int code = Psyz_PadsMap(PSYZ_INPUT_GAMEPAD, bit, PSYZ_INPUT_QUERY);
         if (code >= 0 && code < SDL_GAMEPAD_BUTTON_COUNT + 2 &&
             (gamepad_buttons & (1u << code))) {
-            pressed |= 1u << bit;
+            if (test_held && (test_combo & (1u << code))) {
+                pressed &= ~(1u << bit);
+            } else {
+                pressed |= 1u << bit;
+            }
         }
     }
     pressed = MenuButtons(pressed, is_open);
@@ -4143,6 +4155,74 @@ static void DrawOverlay(void) {
     tz = 1;
 }
 
+// The ordering table draws the last rectangle first.
+static void AudioHapticBar(int x, int y, const char* label, unsigned peak,
+                           unsigned full, u8 r, u8 g, u8 b) {
+    const int width = 48 * tz;
+    Text(x, y, label, 255, 255, 255);
+    x += 5 * CELL_W * tz;
+    Rect(x, y + tz, width * peak / full, 5 * tz, r, g, b);
+    Rect(x, y + tz, width, 5 * tz, 44, 44, 58);
+}
+
+static void DrawAudioHaptic(int bottom_margin) {
+    const AudioHapticDebug* a = &g_AudioHapticDebug;
+    const HapticDebug* h = &g_HapticDebug;
+    char line[48];
+    int x0, y0, x1, y1;
+    tz = Wide_Canvas(&x0, &y0, &x1, &y1);
+    if (!tz) {
+        ViewRect(&x0, &y0, &x1, &y1);
+        tz = 1;
+    }
+    x0 = px_cx + (int)((x0 - px_cx) * px_a);
+    // 38 cells fit the 256 px gameplay view and a 4:3 menu.
+    enum { WIDTH = 38 * CELL_W + 8, ROWS = 7, HEIGHT = ROWS * 9 + 5 };
+    const int x = x0 + 6 * tz;
+    int y = y1 - bottom_margin - (HEIGHT + 2) * tz;
+    const int top = y;
+    AudioHapticBar(x, y, "L", a->peak[0], 32768, 100, 220, 120);
+    AudioHapticBar(x + 90 * tz, y, "R", a->peak[1], 32768, 100, 220, 120);
+    y += 9 * tz;
+    snprintf(line, sizeof(line), "MONO=%d  SFX/S=%u",
+             g_Settings.isSoundMono != 0, a->key_ons_per_second);
+    Text(x, y, line, 255, 255, 255);
+    y += 9 * tz;
+    snprintf(line, sizeof(line), "ID=%03X  VOLL=%d  VOLR=%d",
+             a->sfx_id, a->vol_l, a->vol_r);
+    Text(x, y, line, 255, 255, 255);
+    y += 9 * tz;
+    AudioHapticBar(x, y, "RUML", h->amp[0] * 100, 100, 255, 177, 72);
+    AudioHapticBar(x + 90 * tz, y, "RUMR", h->amp[1] * 100, 100, 255, 177, 72);
+    y += 9 * tz;
+#ifdef __SWITCH__
+    snprintf(line, sizeof(line), "LIBNX I=%08X H=%u PAD=%02X/%02X",
+             h->init_result, h->handles, (unsigned)h->pad_id & 0xFF, h->style);
+#elif defined(_WIN32)
+    snprintf(line, sizeof(line), "SDL I=%08X H=%u PAD=%d/%02X",
+             h->init_result, h->handles, h->pad_id, h->style);
+#else
+    snprintf(line, sizeof(line), "RUMBLE BACKEND UNAVAILABLE");
+#endif
+    Text(x, y, line, 255, 255, 255);
+    y += 9 * tz;
+    snprintf(line, sizeof(line), "SEND=%08X SEND/S=%u", h->send_result,
+             a->sends_per_second);
+    Text(x, y, line, 255, 255, 255);
+    y += 9 * tz;
+#ifdef __SWITCH__
+    snprintf(line, sizeof(line), "RUMBLE=%s %d%%  SYS=%d/%08X",
+             g_RumbleEnabled ? "DAMAGE" : "OFF", g_RumbleStrength,
+             h->permitted, h->permit_result);
+#else
+    snprintf(line, sizeof(line), "RUMBLE=%s  STRENGTH=%d%%",
+             g_RumbleEnabled ? "DAMAGE" : "OFF", g_RumbleStrength);
+#endif
+    Text(x, y, line, 255, 255, 255);
+    Rect(x - 4 * tz, top - 2 * tz, WIDTH * tz, HEIGHT * tz, 8, 8, 24);
+    tz = 1;
+}
+
 static void DrawGlitchNotice(void) {
     const GlitchNotice* notice = GlitchRing_Notice();
     if (!notice) {
@@ -4548,6 +4628,9 @@ void PortMenu_Draw(OT_TYPE* ot) {
     px_a = Wide_PixelAspect();
     px_a = px_a > 0.98f && px_a < 1.02f ? 1 : px_a;
     DrawGlitchNotice();
+    if (g_DebugAudioHaptic) {
+        DrawAudioHaptic(warp_hint ? 2 * LINE_H : 0);
+    }
     if (warp_hint && !is_open) { // the warp portal map: name and buttons
         char s[LINE_MAX];
         int x0, y0, x1, y1;

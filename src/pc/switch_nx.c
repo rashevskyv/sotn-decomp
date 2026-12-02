@@ -10,6 +10,7 @@
 #include <unistd.h>
 #include "glitch_ring.h"
 #include "haptic.h"
+#include "audio_haptic_debug.h"
 
 static AppletHookCookie audioResumeHook;
 static bool audioResumePending;
@@ -87,6 +88,27 @@ int SwitchNx_Touches(float* x, float* y, int max) {
     return n;
 }
 
+// Match libnx's style-bit priority, even if HID reports extra style bits.
+static HidNpadStyleTag SwitchNx_VibrationStyle(u32 style) {
+    static const HidNpadStyleTag supported[] = {
+        HidNpadStyleTag_NpadFullKey, HidNpadStyleTag_NpadHandheld,
+        HidNpadStyleTag_NpadJoyDual, HidNpadStyleTag_NpadJoyLeft,
+        HidNpadStyleTag_NpadJoyRight,
+    };
+    for (unsigned i = 0; i < sizeof(supported) / sizeof(supported[0]); i++) {
+        if (style & supported[i]) {
+            return supported[i];
+        }
+    }
+    return 0;
+}
+
+static struct {
+    HidNpadIdType id;
+    HidNpadStyleTag style;
+    u32 sides;
+} haptic_pad;
+
 // Read handheld and numbered pads separately. SDL's first Switch slot
 // combines handheld and No. 1 but uses No. 1's button layout for both.
 unsigned SwitchNx_Pad(int sticks[2][2]) {
@@ -155,7 +177,7 @@ unsigned SwitchNx_Pad(int sticks[2][2]) {
         initialized = 1;
     }
 
-    int next = -1;
+    int next = -1, first_rumble = -1;
     unsigned buttons[PAD_SLOTS] = {0};
     int strength[2] = {0};
     memset(sticks, 0, sizeof(int[2][2]));
@@ -171,6 +193,9 @@ unsigned SwitchNx_Pad(int sticks[2][2]) {
         }
 
         u32 style = padGetStyleSet(pad);
+        if (first_rumble < 0 && SwitchNx_VibrationStyle(style)) {
+            first_rumble = i;
+        }
         const HidNpadButton* mapping = standard;
         const char* name = i == 0 ? "handheld Joy-Con" : "controller";
         if (style & HidNpadStyleTag_NpadJoyLeft) {
@@ -231,6 +256,17 @@ unsigned SwitchNx_Pad(int sticks[2][2]) {
         fprintf(stderr, "[pad] Switch handheld input active\n");
         logged_handheld = 1;
     }
+    int target = active >= 0 && SwitchNx_VibrationStyle(slots[active].style)
+                     ? active : first_rumble;
+    haptic_pad.style =
+        target >= 0 ? SwitchNx_VibrationStyle(slots[target].style) : 0;
+    haptic_pad.id = target == 0 ? HidNpadIdType_Handheld
+                               : HidNpadIdType_No1 + target - 1;
+    haptic_pad.sides = target >= 0
+        ? padGetAttributes(&slots[target].pad) &
+              (HidNpadAttribute_IsLeftConnected |
+               HidNpadAttribute_IsRightConnected)
+        : 0;
     return active >= 0 ? buttons[active] : 0;
 }
 
@@ -380,89 +416,145 @@ bool SwitchNx_Accel(float a[3], int* id) {
     return true;
 }
 
-enum { VIBRATION_SLOTS = 1 + HidNpadIdType_No8 - HidNpadIdType_No1 + 1 };
-
 static struct {
+    HidNpadIdType id;
     HidNpadStyleTag style;
+    u32 sides;
     HidVibrationDeviceHandle handles[2];
-    int count;
-} vibration[VIBRATION_SLOTS];
+    bool vibrating;
+    bool test_session;
+    bool test_session_attempted;
+} vibration;
 static AppletHookCookie vibrationHook;
+static bool vibrationPermissionRead;
+
+static bool SwitchNx_HapticFocused(void) {
+    AppletFocusState focus = appletGetFocusState();
+    AppletType type = appletGetAppletType();
+    // A foreground library applet can run while its host has lost focus.
+    return focus == AppletFocusState_InFocus ||
+           (focus != AppletFocusState_Background &&
+            type == AppletType_LibraryApplet);
+}
+
+static void SwitchNx_ReadVibrationPermission(void) {
+    vibrationPermissionRead = true;
+    bool permitted = false;
+    Result result = hidIsVibrationPermitted(&permitted);
+    g_HapticDebug.permit_result = result;
+    g_HapticDebug.permitted = R_SUCCEEDED(result) ? (int)permitted : -1;
+}
 
 static void SwitchNx_OnHapticAppletEvent(AppletHookType type, void* param) {
     (void)param;
     if (type == AppletHookType_OnExitRequest ||
-        (type == AppletHookType_OnFocusState &&
-         appletGetFocusState() != AppletFocusState_InFocus)) {
+        (type == AppletHookType_OnFocusState && !SwitchNx_HapticFocused())) {
         Haptic_Stop();
+    } else if (type == AppletHookType_OnFocusState ||
+               type == AppletHookType_OnResume) {
+        SwitchNx_ReadVibrationPermission();
     }
 }
 
 void HapticBackend_Init(void) {
+    SwitchNx_ReadVibrationPermission();
     appletHook(&vibrationHook, SwitchNx_OnHapticAppletEvent, NULL);
 }
 
-void HapticBackend_Shutdown(void) { appletUnhook(&vibrationHook); }
+static void SwitchNx_SendVibration(const HidVibrationValue values[2]) {
+    const int first = vibration.style == HidNpadStyleTag_NpadJoyRight;
+    g_HapticDebug.send_result = hidSendVibrationValues(
+        vibration.handles, &values[first], g_HapticDebug.handles);
+    g_HapticDebug.send_count++;
+}
 
-static void SwitchNx_StopVibration(int slot) {
-    if (vibration[slot].count) {
+static void SwitchNx_StopVibration(void) {
+    if (vibration.vibrating) {
         const HidVibrationValue silent[2] = {
             {0, 160, 0, 320}, {0, 160, 0, 320}};
-        hidSendVibrationValues(
-            vibration[slot].handles, silent, vibration[slot].count);
-        vibration[slot].count = 0;
-        vibration[slot].style = 0;
+        SwitchNx_SendVibration(silent);
+        vibration.vibrating = false;
+    }
+}
+
+static void SwitchNx_EndVibrationTestSession(void) {
+    if (vibration.test_session) {
+        hidEndPermitVibrationSession();
+        vibration.test_session = false;
+    }
+    vibration.test_session_attempted = false;
+}
+
+void HapticBackend_Shutdown(void) {
+    SwitchNx_StopVibration();
+    SwitchNx_EndVibrationTestSession();
+    appletUnhook(&vibrationHook);
+}
+
+static void SwitchNx_UpdateVibrationPad(bool retry) {
+    const bool changed = haptic_pad.id != vibration.id ||
+                         haptic_pad.style != vibration.style ||
+                         haptic_pad.sides != vibration.sides;
+    if (changed) {
+        SwitchNx_StopVibration();
+        vibration.id = haptic_pad.id;
+        vibration.style = haptic_pad.style;
+        vibration.sides = haptic_pad.sides;
+        g_HapticDebug.handles = 0;
+        g_HapticDebug.init_result = 0;
+        g_HapticDebug.pad_id = vibration.style ? (int)vibration.id : -1;
+        g_HapticDebug.style = vibration.style;
+    }
+    if (vibration.style && (changed || (retry && !g_HapticDebug.handles))) {
+        const int count = vibration.style == HidNpadStyleTag_NpadJoyLeft ||
+                                  vibration.style == HidNpadStyleTag_NpadJoyRight
+                              ? 1 : 2;
+        g_HapticDebug.init_result = hidInitializeVibrationDevices(
+            vibration.handles, count, vibration.id, vibration.style);
+        if (R_SUCCEEDED(g_HapticDebug.init_result)) {
+            g_HapticDebug.handles = count;
+        }
+    }
+}
+
+void SwitchNx_UpdateVibration(void) {
+    if (g_RumbleEnabled && g_RumbleStrength > 0 && SwitchNx_HapticFocused()) {
+        SwitchNx_UpdateVibrationPad(false);
+    } else if (g_DebugAudioHaptic) {
+        g_HapticDebug.pad_id = haptic_pad.style ? (int)haptic_pad.id : -1;
+        g_HapticDebug.style = haptic_pad.style;
+    }
+    if (g_DebugAudioHaptic && !vibrationPermissionRead) {
+        SwitchNx_ReadVibrationPermission();
     }
 }
 
 void HapticBackend_Send(const HapticValue values[2]) {
-    const bool active = (values[0].amp > 0.0f || values[1].amp > 0.0f) &&
-                        appletGetFocusState() == AppletFocusState_InFocus;
-    HidVibrationValue bands[2];
-    for (int i = 0; i < 2; i++) {
-        bands[i] = (HidVibrationValue){values[i].amp, values[i].freq_low,
-                                       values[i].amp, values[i].freq_high};
+    if ((values[0].amp <= 0.0f && values[1].amp <= 0.0f) ||
+        !SwitchNx_HapticFocused()) {
+        SwitchNx_StopVibration();
+        SwitchNx_EndVibrationTestSession();
+        return;
     }
-    for (int i = 0; i < VIBRATION_SLOTS; i++) {
-        if (!active) {
-            SwitchNx_StopVibration(i);
-            continue;
-        }
-        HidNpadIdType id =
-            i == 0 ? HidNpadIdType_Handheld : HidNpadIdType_No1 + i - 1;
-        PadState pad;
-        padInitialize(&pad, id);
-        padUpdate(&pad);
-        HidNpadStyleTag style = padIsConnected(&pad) ? padGetStyleSet(&pad) : 0;
-        if (style != vibration[i].style) {
-            SwitchNx_StopVibration(i);
-            int count;
-            switch (style) {
-            case HidNpadStyleTag_NpadHandheld:
-            case HidNpadStyleTag_NpadJoyDual:
-            case HidNpadStyleTag_NpadFullKey:
-                count = 2;
-                break;
-            case HidNpadStyleTag_NpadJoyLeft:
-            case HidNpadStyleTag_NpadJoyRight:
-                count = 1;
-                break;
-            default:
-                continue;
-            }
-            if (R_FAILED(hidInitializeVibrationDevices(
-                    vibration[i].handles, count, id, style))) {
-                continue;
-            }
-            vibration[i].style = style;
-            vibration[i].count = count;
-        }
-        if (vibration[i].count &&
-            R_FAILED(hidSendVibrationValues(
-                vibration[i].handles,
-                &bands[style == HidNpadStyleTag_NpadJoyRight],
-                vibration[i].count))) {
-            SwitchNx_StopVibration(i);
-        }
+    if (!g_HapticDebug.testing) {
+        SwitchNx_EndVibrationTestSession();
     }
+    SwitchNx_UpdateVibrationPad(true);
+    if (!g_HapticDebug.handles) {
+        return;
+    }
+    // The explicit diagnostic can check the motors even with the system
+    // preference off. The applet session never rewrites that preference.
+    if (g_HapticDebug.testing && g_HapticDebug.permitted == 0 &&
+        !vibration.test_session_attempted) {
+        vibration.test_session_attempted = true;
+        g_HapticDebug.permit_result = hidBeginPermitVibrationSession();
+        vibration.test_session = R_SUCCEEDED(g_HapticDebug.permit_result);
+    }
+    const HidVibrationValue bands[2] = {
+        {values[0].amp, values[0].freq_low, values[0].amp, values[0].freq_high},
+        {values[1].amp, values[1].freq_low, values[1].amp, values[1].freq_high},
+    };
+    SwitchNx_SendVibration(bands);
+    vibration.vibrating = true;
 }

@@ -17,6 +17,7 @@
 #include "pc.h"
 #include "haptic.h"
 #include "sound_settings.h"
+#include "audio_haptic_debug.h"
 #include <psyz/input.h>
 #include <psyz/video.h>
 #include <math.h>
@@ -451,6 +452,8 @@ void Wide_SaveIni(void) {
           f);
     fprintf(f, "sound_mode = %s\nstereo_pan = %s\n",
             sound_modes[g_SoundMode], stereo_pans[g_StereoPan]);
+    fputs("; Show stereo and vibration diagnostics (0 or 1).\n", f);
+    fprintf(f, "debug_audio_haptic = %d\n", g_DebugAudioHaptic);
     fputs(ini_controls, f);
     for (i = 0; i < 2 * PSYZ_PAD_BUTTONS; i++) {
         fprintf(f, "%s_%s = %s\n", input_dev[i & 1], ps_buttons[i >> 1],
@@ -540,6 +543,7 @@ void Wide_LoadIni(const char* path) {
     ini_path = path;
     g_RumbleEnabled = 1;
     g_RumbleStrength = 100;
+    g_DebugAudioHaptic = 0;
     if (f) {
         while (fgets(line, sizeof(line), f)) {
             if (sscanf(line, " scale = %d", &v) == 1) {
@@ -572,6 +576,8 @@ void Wide_LoadIni(const char* path) {
                 g_MapHeroPeriod = v < 16 ? 16 : v > 240 ? 240 : v;
             } else if (sscanf(line, " map_hero_pulse = %d", &v) == 1) {
                 g_MapHeroPulse = v != 0;
+            } else if (sscanf(line, " debug_audio_haptic = %d", &v) == 1) {
+                g_DebugAudioHaptic = v == 1;
             } else if (sscanf(line, " rumble = %15s", word) == 1) {
                 if (!strcmp(word, "off") || !strcmp(word, "damage")) {
                     g_RumbleEnabled = !strcmp(word, "damage");

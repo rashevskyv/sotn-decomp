@@ -6,6 +6,7 @@
 #endif
 #ifdef PLATFORM_PSYZ
 #include "../pc/sound_settings.h"
+#include "../pc/audio_haptic_debug.h"
 #include <lba.h>
 #include <stdio.h> // [xa] log lines: XA music start and loop seek
 #include <string.h>
@@ -437,15 +438,37 @@ void MuteSound(void) {
     InitSoundVars1();
 }
 
+#ifdef PLATFORM_PSYZ
+#define SFX_METER_ID(id) , (id)
+
+static void SfxVoiceKeyOn(s16 voice, s16 vabId, s16 prog, s16 tone, s16 note,
+                          s16 fine, s16 volL, s16 volR, s16 sfxId) {
+    if (SsUtKeyOnV(voice, vabId, prog, tone, note, fine, volL, volR) >= 0) {
+        AudioHaptic_RecordKeyOn(sfxId + SFX_START, volL, volR);
+    }
+}
+#else
+#define SFX_METER_ID(id)
+#define SfxVoiceKeyOn SsUtKeyOnV
+#endif
+
 void KeyOnRange(s32 minVoice, s32 maxVoice, s16 vabId, s16 prog, s16 tone,
-                s16 note, s16 voll, s16 volr) {
+                s16 note, s16 voll, s16 volr
+#ifdef PLATFORM_PSYZ
+                , s16 sfxId
+#endif
+) {
     s32 i;
 
     s32 didStuff = 0;
     for (i = minVoice; i < maxVoice; i += 2) {
         if (!g_KeyStatus[i]) {
-            SsUtKeyOnV(i, vabId, prog, tone, note, 0, voll, volr);
-            SsUtKeyOnV(i + 1, vabId, prog, tone + 1, note, 0, voll, volr);
+            SfxVoiceKeyOn(
+                i, vabId, prog, tone, note, 0, voll,
+                volr SFX_METER_ID(sfxId));
+            SfxVoiceKeyOn(
+                i + 1, vabId, prog, tone + 1, note, 0, voll,
+                volr SFX_METER_ID(sfxId));
             didStuff++;
             if (i == (maxVoice - 2)) {
                 D_8013AEDC = minVoice;
@@ -456,8 +479,12 @@ void KeyOnRange(s32 minVoice, s32 maxVoice, s16 vabId, s16 prog, s16 tone,
         }
     }
     if (!didStuff) {
-        SsUtKeyOnV(D_8013AEDC, vabId, prog, tone, note, 0, voll, volr);
-        SsUtKeyOnV(D_8013AEDC + 1, vabId, prog, tone + 1, note, 0, voll, volr);
+        SfxVoiceKeyOn(
+            D_8013AEDC, vabId, prog, tone, note, 0, voll,
+            volr SFX_METER_ID(sfxId));
+        SfxVoiceKeyOn(
+            D_8013AEDC + 1, vabId, prog, tone + 1, note, 0, voll,
+            volr SFX_METER_ID(sfxId));
     }
 }
 
@@ -485,7 +512,11 @@ static void SetStrongSfxVolumes(s16 volume, s16 pan) {
 #endif
 
 void func_80132A04(s16 voice, s16 vabId, s16 prog, s16 tone, s16 note,
-                   s16 volume, s16 distance) {
+                   s16 volume, s16 distance
+#ifdef PLATFORM_PSYZ
+                   , s16 sfxId
+#endif
+) {
 #ifdef USE_PLAYER_MARIA
     if (SfxLog()) {
         fprintf(stderr, "[sfx] key-on voice %d vab %d prog %d tone %d note %d\n",
@@ -507,27 +538,35 @@ void func_80132A04(s16 voice, s16 vabId, s16 prog, s16 tone, s16 note,
 
     // hardware voices 0-24
     if (voice >= 0 && voice < 24) {
-        SsUtKeyOnV(voice, vabId, prog, tone, note, 0, g_VolL, g_VolR);
-        SsUtKeyOnV(voice + 1, vabId, prog, tone + 1, note, 0, g_VolL, g_VolR);
+        SfxVoiceKeyOn(
+            voice, vabId, prog, tone, note, 0, g_VolL,
+            g_VolR SFX_METER_ID(sfxId));
+        SfxVoiceKeyOn(
+            voice + 1, vabId, prog, tone + 1, note, 0, g_VolL,
+            g_VolR SFX_METER_ID(sfxId));
         return;
     }
 
     // virtual voices 30-33 map to hardware channels 0-4,4-8,8-12,14-18
     switch (voice) {
     case 30:
-        KeyOnRange(0, 4, vabId, prog, tone, note, g_VolL, g_VolR);
+        KeyOnRange(0, 4, vabId, prog, tone, note, g_VolL,
+                   g_VolR SFX_METER_ID(sfxId));
         break;
 
     case 31:
-        KeyOnRange(4, 8, vabId, prog, tone, note, g_VolL, g_VolR);
+        KeyOnRange(4, 8, vabId, prog, tone, note, g_VolL,
+                   g_VolR SFX_METER_ID(sfxId));
         break;
 
     case 32:
-        KeyOnRange(8, 12, vabId, prog, tone, note, g_VolL, g_VolR);
+        KeyOnRange(8, 12, vabId, prog, tone, note, g_VolL,
+                   g_VolR SFX_METER_ID(sfxId));
         break;
 
     case 33:
-        KeyOnRange(14, 18, vabId, prog, tone, note, g_VolL, g_VolR);
+        KeyOnRange(14, 18, vabId, prog, tone, note, g_VolL,
+                   g_VolR SFX_METER_ID(sfxId));
         break;
     }
 }
@@ -1675,7 +1714,7 @@ void KeyOnChannels20_21(void) {
     func_80132A04(
         20, g_SfxData[g_CurSfxId20_21].vabid, g_SfxData[g_CurSfxId20_21].prog,
         g_SfxData[g_CurSfxId20_21].tone, g_SfxData[g_CurSfxId20_21].note,
-        volume, g_CurSfxDistance20_21);
+        volume, g_CurSfxDistance20_21 SFX_METER_ID(g_CurSfxId20_21));
 }
 
 #ifdef PLATFORM_PSYZ
@@ -1702,7 +1741,7 @@ void KeyOnChannels22_23(void) {
     func_80132A04(
         22, g_SfxData[g_CurSfxId22_23].vabid, g_SfxData[g_CurSfxId22_23].prog,
         g_SfxData[g_CurSfxId22_23].tone, g_SfxData[g_CurSfxId22_23].note,
-        volume, g_CurSfxDistance22_23);
+        volume, g_CurSfxDistance22_23 SFX_METER_ID(g_CurSfxId22_23));
 #ifdef PLATFORM_PSYZ
     UpdateVoiceVolumes22_23(volume);
 #else
@@ -2110,7 +2149,8 @@ void KeyOn12_19(
     }
     func_80132A04(
         (channel_group * 2) + 12, g_SfxData[arg0].vabid, g_SfxData[arg0].prog,
-        g_SfxData[arg0].tone, g_SfxData[arg0].note, volume, distance);
+        g_SfxData[arg0].tone, g_SfxData[arg0].note, volume,
+        distance SFX_METER_ID(arg0));
     g_CurrentSfxId12_19[channel_group] = arg0;
     D_8013AED4[channel_group] = g_SfxData[arg0].unk6;
 }
@@ -2316,7 +2356,8 @@ void func_80135D8C(void) {
                     g_SfxScriptTimer[i] = *g_CurrentSfxScript[i]++;
                     distance = g_SfxScriptDistance[i];
                     func_80132A04(
-                        i + 30, vab, prog, tone, note, volume, distance);
+                        i + 30, vab, prog, tone, note, volume,
+                        distance SFX_METER_ID(g_CurrentSfxScriptSfxId[i]));
                 }
             } else {
                 g_SfxScriptTimer[i]--;
@@ -2336,7 +2377,9 @@ void func_80135D8C(void) {
                     volume = (g_SfxScriptVolume[3] * volume) >> 7;
                     g_SfxScriptTimer[3] = *g_CurrentSfxScript[3]++;
                     distance = g_SfxScriptDistance[3];
-                    func_80132A04(33, vab, prog, tone, note, volume, distance);
+                    func_80132A04(
+                        33, vab, prog, tone, note, volume,
+                        distance SFX_METER_ID(g_CurrentSfxScriptSfxId[3]));
                 }
             } else {
                 g_SfxScriptTimer[3]--;

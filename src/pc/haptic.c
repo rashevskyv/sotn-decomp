@@ -9,6 +9,7 @@ enum { LOW_HZ = 160, HIGH_HZ = 320, FRAMES_PER_SECOND = 60 };
 
 int g_RumbleEnabled = 1;
 int g_RumbleStrength = 100;
+HapticDebug g_HapticDebug = {.pad_id = -1, .permitted = -1};
 
 static struct {
     HapticValue steady;
@@ -19,6 +20,7 @@ static struct {
 
 static bool initialized;
 static bool output_active;
+static HapticSide test_side;
 
 static float ClampAmp(float amp) {
     return amp > 0.0f ? (amp < 1.0f ? amp : 1.0f) : 0.0f;
@@ -29,6 +31,8 @@ static bool Enabled(void) {
 }
 
 static void Send(const HapticValue values[2]) {
+    g_HapticDebug.amp[0] = values[0].amp;
+    g_HapticDebug.amp[1] = values[1].amp;
 #if defined(__SWITCH__) || defined(_WIN32)
     HapticBackend_Send(values);
 #else
@@ -47,6 +51,7 @@ void Haptic_Init(void) {
 }
 
 void Haptic_Stop(void) {
+    g_HapticDebug.testing = 0;
     if (output_active) {
         const HapticValue silent[2] = {
             {0, LOW_HZ, HIGH_HZ}, {0, LOW_HZ, HIGH_HZ}};
@@ -54,6 +59,7 @@ void Haptic_Stop(void) {
         output_active = false;
     }
     memset(motors, 0, sizeof(motors));
+    test_side = 0;
 }
 
 void Haptic_Shutdown(void) {
@@ -94,6 +100,8 @@ void Haptic_Pulse(HapticSide side, float amp, unsigned ms) {
     }
 }
 
+void Haptic_TestFrame(HapticSide side) { test_side = side; }
+
 void Haptic_Frame(void) {
     if (!Enabled()) {
         Haptic_Stop();
@@ -114,10 +122,15 @@ void Haptic_Frame(void) {
             }
             motors[i].frames_left--;
         }
+        if (test_side) {
+            value = (HapticValue){(test_side & (1 << i)) != 0, LOW_HZ, HIGH_HZ};
+        }
         value.amp *= ClampAmp(g_RumbleStrength / 100.0f);
         values[i] = value;
     }
 
+    g_HapticDebug.testing = test_side != 0;
+    test_side = 0;
     bool active = values[0].amp > 0.0f || values[1].amp > 0.0f;
     if (active || output_active) {
         Send(values);
