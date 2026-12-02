@@ -282,6 +282,8 @@ The port menu changes most of them in the game. A missing key keeps its default.
 | `scale` | 1 to 8, `max` | 3 | Integer pixel scale of the 16:9 view. `max` always takes the highest scale that fits the screen. |
 | `fullscreen` | 0, 1 | 0 | PC: start in borderless fullscreen. F11 (or F4) switches it in the game; Esc leaves it, a second Esc quits. |
 | `voice` | `ps1`, `jp`, `psp` | `ps1` | Voice set. `jp` and `psp` need the clips in `voice/`; a missing clip plays the PS1 voice. |
+| `sound_mode` | `stereo`, `mono`, `save` | `stereo` | `stereo` starts new and loaded games in stereo. Settings > Sound can change it during play. `mono` locks mono. `save` uses the saved mode and the original rule for new games. |
+| `stereo_pan` | `strong`, `ps1` | `strong` | `strong` pans positional sounds and sounds from stage entities across the visible screen. `ps1` uses the original positional pan and centres plain sound calls. |
 | `language` | `en`, `uk` | `en` | Language. A change needs a restart. `uk` without the pack shows English. |
 | `buttons` | `switch`, `xbox`, `psx` | `switch` on Switch, `xbox` on PC | The button icons in the menus. |
 | `jp_cards` | `extra`, `jp`, `off` | `extra` | The two JP familiar cards: added next to the US items, in the JP/PSP places, or not at all. Read at start. |

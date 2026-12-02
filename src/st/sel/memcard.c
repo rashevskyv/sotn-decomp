@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "sel.h"
+#ifdef PLATFORM_PSYZ
+#include <sfx.h>
+#include "../../pc/sound_settings.h"
+#endif
 
 // BSS
 static s32 D_801BAFDC;
@@ -299,6 +303,13 @@ s32 TryLoadFromMemcard(void) {
                 if (ret < 0) {
                     return -2;
                 } else {
+#ifdef PLATFORM_PSYZ
+                    g_Settings.isSoundMono =
+                        SoundMode_IsMono(g_SoundMode, g_Settings.isSoundMono);
+                    g_api.PlaySfx(g_Settings.isSoundMono
+                                      ? SET_SOUNDMODE_MONO
+                                      : SET_SOUNDMODE_STEREO);
+#endif
                     return 1;
                 }
             }

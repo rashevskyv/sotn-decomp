@@ -64,6 +64,7 @@ extern u8 s_ChimeData[0x178 /* SEQ_DAI_SEQ_LEN */], s_ChimeNotes[24];
 extern u8 s_ChimeStatus;
 extern u16 s_ChimePos;
 extern u64 s_ChimeTime, s_ChimeDue;
+extern s16 g_SfxStrongPan[MAX_SND_COUNT];
 extern int s_SfxLogOn;
 int Psyz_AudioIsPaused(void);
 unsigned Replay_CaptureState(void* out);
@@ -189,6 +190,7 @@ static void Cut(void* a, u32 len, const char* name) {
     X(g_SfxScriptDistanceCopy) X(g_QueuedXaBgmId) X(g_SeqVolume1) \
     X(D_801390A0) X(g_CurSfxVol20_21) X(D_801390A8) X(g_SeqIsPlaying) \
     X(D_801390C8) X(D_801390CC) X(D_801390D8) X(g_SfxRingBuffer) \
+    X(g_SfxStrongPan) \
     X(g_CurSfxDistance12_19) X(g_CdCommandStatus) \
     X(g_CdSoundCommandQueuePos) X(g_CurSfxVol12_19) X(D_80139800) \
     X(g_CurSfxId22_23) X(D_8013980C) X(g_SeqPlayingId) X(g_XaMusicVolume) \

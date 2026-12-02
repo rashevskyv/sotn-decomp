@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <game.h>
+#ifdef PLATFORM_PSYZ
+#include "../pc/sound_settings.h"
+#endif
 
 // NOTE: take care here, this may appear merged with the end of the previous
 // data split but should reside here!
@@ -139,7 +142,14 @@ void Update(void) {
 #endif
         }
         g_CurrentEntity = e;
+#ifdef PLATFORM_PSYZ
+        g_SfxSourceX = e->posX.i.hi;
+        g_SfxSourceValid = true;
+#endif
         e->pfnUpdate(e);
+#ifdef PLATFORM_PSYZ
+        g_SfxSourceValid = false;
+#endif
         e->hitParams = 0;
         e->hitFlags = 0;
     }
@@ -175,7 +185,14 @@ void UpdateStageEntities(void) {
         }
 
         g_CurrentEntity = entity;
+#ifdef PLATFORM_PSYZ
+        g_SfxSourceX = entity->posX.i.hi;
+        g_SfxSourceValid = true;
+#endif
         entity->pfnUpdate(entity);
+#ifdef PLATFORM_PSYZ
+        g_SfxSourceValid = false;
+#endif
         entity->hitParams = 0;
         entity->hitFlags = 0;
     }

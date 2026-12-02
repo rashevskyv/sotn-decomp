@@ -16,6 +16,7 @@
 #include <game.h>
 #include "pc.h"
 #include "haptic.h"
+#include "sound_settings.h"
 #include <psyz/input.h>
 #include <psyz/video.h>
 #include <math.h>
@@ -35,6 +36,9 @@ static int hold_ofs; // the draw offset Wide_BandClip set for g_WideHoldY
 static int stage_clip; // frames left while Wide_BandClip sets the stage clip
 static int open_bar; // Wide_OpenBar of this frame: 1 top, -1 bottom
 static int cfg_scale; // 0: off, the psyz default output (PC)
+static const char* const sound_modes[SOUND_MODE_COUNT] = {
+    "stereo", "mono", "save"};
+static const char* const stereo_pans[STEREO_PAN_COUNT] = {"strong", "ps1"};
 static const char* ini_path; // NULL: settings are not saved (PC)
 char g_IniSpawn[48];
 static PsyzSize last_disp;
@@ -441,6 +445,12 @@ void Wide_SaveIni(void) {
           f);
     fprintf(f, "rumble = %s\nrumble_strength = %d\n",
             g_RumbleEnabled ? "damage" : "off", g_RumbleStrength);
+    fputs("\n; sound_mode: stereo for new and loaded games, mono to lock mono,\n"
+          "; or save to keep the original game rules.\n"
+          "; stereo_pan: strong for wide-aware SFX pan, ps1 for the original.\n",
+          f);
+    fprintf(f, "sound_mode = %s\nstereo_pan = %s\n",
+            sound_modes[g_SoundMode], stereo_pans[g_StereoPan]);
     fputs(ini_controls, f);
     for (i = 0; i < 2 * PSYZ_PAD_BUTTONS; i++) {
         fprintf(f, "%s_%s = %s\n", input_dev[i & 1], ps_buttons[i >> 1],
@@ -568,6 +578,12 @@ void Wide_LoadIni(const char* path) {
                 }
             } else if (sscanf(line, " rumble_strength = %d", &v) == 1) {
                 g_RumbleStrength = v < 0 ? 0 : v > 100 ? 100 : v;
+            } else if (sscanf(line, " sound_mode = %15s", word) == 1) {
+                g_SoundMode = IniWord("sound_mode", word, sound_modes,
+                                      SOUND_MODE_COUNT, SOUND_MODE_STEREO);
+            } else if (sscanf(line, " stereo_pan = %15s", word) == 1) {
+                g_StereoPan = IniWord("stereo_pan", word, stereo_pans,
+                                      STEREO_PAN_COUNT, STEREO_PAN_STRONG);
             } else if (sscanf(line, " voice = %15s", word) == 1) {
                 for (v = 0; v < VOICE_COUNT; v++) {
                     if (!strcmp(word, g_VoiceSetNames[v]) &&

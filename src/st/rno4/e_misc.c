@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "rno4.h"
+#ifdef PLATFORM_PSYZ
+#include "../../pc/sound_settings.h"
+#endif
 
 extern EInit g_EInitParticle;
 
@@ -128,6 +131,12 @@ void PlaySfxPositional(s16 sfxId) {
     }
     sfxVol = 127 - (sfxVol >> 1);
     if (sfxVol > 0) {
+#ifdef PLATFORM_PSYZ
+        if (g_StereoPan == STEREO_PAN_STRONG) {
+            SoundPan_PlayPositional(sfxId, sfxVol, g_CurrentEntity->posX.i.hi);
+            return;
+        }
+#endif
         g_api.PlaySfxVolPan(sfxId, sfxVol, sfxPan);
     }
 }
