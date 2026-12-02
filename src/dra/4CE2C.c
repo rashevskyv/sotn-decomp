@@ -45,6 +45,35 @@ typedef struct {
 
 static s32 ClampTile(s32 t, s32 n) { return t < 0 ? 0 : t >= n ? n - 1 : t; }
 
+static bool RepeatBackdropEdges(const BgLayer* bg) {
+#ifdef FIX_UB
+    PsyzRect canvas;
+    s32 scroll = bg->scrollY.i.hi;
+
+    // These tall, one-column rooms use the sprite path for a fixed 1x1 bg.
+    if (!WIDE_X || bg != g_BgLayers || bg->w != 1 || bg->h != 1 ||
+        bg->scrollKind != 0 || (bg->flags & LAYER_WRAP_BG) ||
+        g_Tilemap.hSize != 1 || g_Tilemap.vSize <= 1 ||
+        !g_LastRoom.active || g_LastRoom.stage != (s32)g_StageId ||
+        !(g_StageId == STAGE_NO4 && g_LastRoom.room == 3)) {
+        return false;
+    }
+
+    // The cropped stage canvas can leave both empty rows off screen.
+    canvas = Psyz_VideoGetDrawArea();
+    return canvas.sy < TILE_SIZE - scroll ||
+           canvas.ey > (TILE_SIZE - 1) * TILE_SIZE - scroll;
+#else
+    return false;
+#endif
+}
+
+static s32 BackdropRow(s32 ty, bool repeatEdges) {
+    // Rows 0 and 15 are empty. Keep the destination row and reuse its
+    // nearest painted row, both in the room and in the mirrored margins.
+    return repeatEdges ? MAX(1, MIN(ty, TILE_SIZE - 2)) : ty;
+}
+
 // The draw mode of a page slot with the rectangle flip of the later GPUs
 // (GP0(E1h) bits 12, 13; psyz reads the texture backwards).
 static void FlipMode(TilemapRenderer* r, s32 page, s32 flip) {
@@ -169,7 +198,8 @@ static s32 RoomEdgeFade(s32 side) {
 // without flip before the first tile of a slot and the flip mode after
 // the last one, so no other prim sees the flip.
 static void ApronPass(TilemapRenderer* r, SPRT_16* sp16, s32 bg, u16* layout,
-                      s32 startTx, s32 startTy, s32 subX, s32 subY) {
+                      s32 startTx, s32 startTy, s32 subX, s32 subY,
+                      bool repeatEdges) {
     s32 i, j, tx, ty, x0, y0, in, flip, pass, page, next;
     bool throne = Wide_St0Throne();
     s32 patched = bg <= 1 && Apron_Has(bg);
@@ -237,8 +267,9 @@ static void ApronPass(TilemapRenderer* r, SPRT_16* sp16, s32 bg, u16* layout,
                         s_NextCells[tx >= 0]++;
                     }
                 } else {
-                    row = layout +
-                          ClampTile(ty, r->roomTileHeight) * r->roomTileWidth;
+                    s32 sourceTy = BackdropRow(
+                        ClampTile(ty, r->roomTileHeight), repeatEdges);
+                    row = layout + sourceTy * r->roomTileWidth;
                     flip = 0;
                     tile = row[tx >= 0 && tx < r->roomTileWidth
                                    ? tx
@@ -714,7 +745,8 @@ void RenderTilemap(void) {
             }
 #ifdef PLATFORM_PSYZ
             if (!fgpass) {
-    ApronPass(r, sp16, 0, t->fg, startTx, startTy, subX, subY);
+                ApronPass(r, sp16, 0, t->fg, startTx, startTy, subX, subY,
+                          false);
             }
 #endif
 
@@ -768,6 +800,8 @@ void RenderTilemap(void) {
             r->tpage = r->flags & LAYER_TPAGE_ID;
         }
 #ifdef PLATFORM_PSYZ
+        bool repeatEdges = RepeatBackdropEdges(bg);
+
         if (!throne && StretchBackdrop(r, bg)) {
             goto draw_modes;
         }
@@ -788,7 +822,11 @@ void RenderTilemap(void) {
             if (ty >= r->roomTileHeight) {
                 break;
             }
+#ifdef PLATFORM_PSYZ
+            row = BackdropRow(ty, repeatEdges) * r->roomTileWidth;
+#else
             row = ty * r->roomTileWidth;
+#endif
             r->tiles = &bg->layout[startTx + row];
             for (j = -WIDE_COLS, tx = startTx - WIDE_COLS;
                  j < N_HORIZ_TILES + WIDE_COLS; j++, x0 += TILE_SIZE, tx++) {
@@ -845,7 +883,8 @@ void RenderTilemap(void) {
         }
 #ifdef PLATFORM_PSYZ
         if (!(r->flags & LAYER_WRAP_BG)) {
-            ApronPass(r, sp16, l + 1, bg->layout, startTx, startTy, subX, subY);
+            ApronPass(r, sp16, l + 1, bg->layout, startTx, startTy, subX, subY,
+                      repeatEdges);
         }
     draw_modes:
 #endif
