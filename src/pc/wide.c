@@ -15,6 +15,7 @@
 // own pass (Wide_OverlayEnv, C94).
 #include <game.h>
 #include "pc.h"
+#include "haptic.h"
 #include <psyz/input.h>
 #include <psyz/video.h>
 #include <math.h>
@@ -434,6 +435,11 @@ void Wide_SaveIni(void) {
     fprintf(f, "; 47 is prime: it does not keep step with the cursor blink (32).\n");
     fprintf(f, "map_hero_pulse = %d\nmap_hero_pulse_period = %d\n", g_MapHeroPulse,
             g_MapHeroPeriod);
+    fputs("\n; rumble: damage = pulse on HP loss, off = disable vibration.\n"
+          "; rumble_strength: percent of full vibration (0..100).\n",
+          f);
+    fprintf(f, "rumble = %s\nrumble_strength = %d\n",
+            g_RumbleEnabled ? "damage" : "off", g_RumbleStrength);
     fputs(ini_controls, f);
     for (i = 0; i < 2 * PSYZ_PAD_BUTTONS; i++) {
         fprintf(f, "%s_%s = %s\n", input_dev[i & 1], ps_buttons[i >> 1],
@@ -521,6 +527,8 @@ void Wide_LoadIni(const char* path) {
     FILE* f = fopen(path, "r");
 
     ini_path = path;
+    g_RumbleEnabled = 1;
+    g_RumbleStrength = 100;
     if (f) {
         while (fgets(line, sizeof(line), f)) {
             if (sscanf(line, " scale = %d", &v) == 1) {
@@ -553,6 +561,12 @@ void Wide_LoadIni(const char* path) {
                 g_MapHeroPeriod = v < 16 ? 16 : v > 240 ? 240 : v;
             } else if (sscanf(line, " map_hero_pulse = %d", &v) == 1) {
                 g_MapHeroPulse = v != 0;
+            } else if (sscanf(line, " rumble = %15s", word) == 1) {
+                if (!strcmp(word, "off") || !strcmp(word, "damage")) {
+                    g_RumbleEnabled = !strcmp(word, "damage");
+                }
+            } else if (sscanf(line, " rumble_strength = %d", &v) == 1) {
+                g_RumbleStrength = v < 0 ? 0 : v > 100 ? 100 : v;
             } else if (sscanf(line, " voice = %15s", word) == 1) {
                 for (v = 0; v < VOICE_COUNT; v++) {
                     if (!strcmp(word, g_VoiceSetNames[v]) &&

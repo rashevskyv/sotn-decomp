@@ -3,6 +3,7 @@
 // cue sheet and sotn.ini, rumble on damage (as src/pc/switch.c).
 #include <game.h>
 #include "glitch_ring.h"
+#include "haptic.h"
 #include <psyz/input.h>
 #include <SDL3/SDL.h>
 #include <direct.h>
@@ -82,7 +83,6 @@ void Win_Init(int* argc, char*** argv) {
 }
 
 // Called on every vsync. A short rumble when the player loses HP.
-// ponytail: copy of the block in switch.c, which is not built here.
 void Win_OnFrame(void) {
     static bool f8_down;
     bool f8 = SDL_GetKeyboardState(NULL)[SDL_SCANCODE_F8];
@@ -104,15 +104,23 @@ void Win_OnFrame(void) {
     static s32 last_hp = -1;
     s32 hp = g_Status.hp;
     if (last_hp > 0 && hp < last_hp) {
-        int count = 0;
-        SDL_JoystickID* ids = SDL_GetJoysticks(&count);
-        for (int i = 0; ids && i < count; i++) {
-            SDL_Joystick* joy = SDL_GetJoystickFromID(ids[i]);
-            if (joy) {
-                SDL_RumbleJoystick(joy, 0xA000, 0xC000, 150);
-            }
-        }
-        SDL_free(ids);
+        Haptic_Pulse(HAPTIC_BOTH, 0.75f, 150);
     }
     last_hp = hp;
+}
+
+void HapticBackend_Send(const HapticValue values[2]) {
+    const Uint16 low = (Uint16)(values[0].amp * 65535.0f + 0.5f);
+    const Uint16 high = (Uint16)(values[1].amp * 65535.0f + 0.5f);
+    // Refresh each frame. The short timeout also bounds rumble if frames stop.
+    const Uint32 ms = low || high ? 50 : 0;
+    int count = 0;
+    SDL_JoystickID* ids = SDL_GetGamepads(&count);
+    for (int i = 0; ids && i < count; i++) {
+        SDL_Gamepad* pad = SDL_GetGamepadFromID(ids[i]);
+        if (pad) {
+            SDL_RumbleGamepad(pad, low, high, ms);
+        }
+    }
+    SDL_free(ids);
 }
