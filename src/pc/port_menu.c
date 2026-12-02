@@ -741,19 +741,47 @@ static void MessageWhy(const char* why) {
     }
 }
 
-static int FbW(void) { return g_CurrentBuffer->disp.disp.w; }
-static int FbH(void) { return g_CurrentBuffer->disp.disp.h; }
+// ---- the overlay space ------------------------------------------------------
+// The port overlay (this menu, its map, the debug and SOUND/RUMBLE panels)
+// is drawn over the final display in a space of its own
+// (Psyz_VideoSetLateScreen), never in the game frame: the frame size (256,
+// 384 or 512 columns), its canvas, the 4:3 or wide view, the game scale and
+// the internal resolution do not move it. A unit is ov_s display pixels, an
+// integer from the display size alone (720 rows: 3, 1080: 5, as the stage
+// at its default scale). The layout frame is OV_W x OV_H units, the stage
+// frame the menu was made for, centred on the display; the units around it
+// (ViewRect) are the rest of the display.
+#define OV_W 256
+#define OV_H 240
+static int ov_s = 1, ov_x, ov_y, ov_dw = OV_W, ov_dh = OV_H;
+
+static void OverlaySpace(void) {
+    PsyzSize d = Psyz_VideoGetDisplaySize();
+    ov_dw = MAX(d.w, OV_W);
+    ov_dh = MAX(d.h, OV_H);
+    ov_s = MAX(1, MIN((ov_dh + OV_H / 2) / OV_H, ov_dw / OV_W));
+    ov_x = (ov_dw - OV_W * ov_s) / 2; // unit (0, 0) in display pixels
+    ov_y = (ov_dh - OV_H * ov_s) / 2;
+}
+
+// a display pixel (window or touch) to overlay units
+static void OvPoint(int sx, int sy, int* x, int* y) {
+    *x = (int)floorf((float)(sx - ov_x) / ov_s);
+    *y = (int)floorf((float)(sy - ov_y) / ov_s);
+}
+
+static int FbW(void) { return OV_W; }
+static int FbH(void) { return OV_H; }
 
 // ---- map maths --------------------------------------------------------------
 
-// The visible frame columns: the stage with its wide margins, or the whole
-// canvas of a full-screen menu (pause menu), as Wide_ScreenToFrame maps them.
+// The display in overlay units (whole units only), rows within the stage
+// clip rows 20..226 (func_800E34DC) of the layout frame.
 static void ViewRect(int* x0, int* y0, int* x1, int* y1) {
-    PsyzRect g = Psyz_VideoGetDrawArea();
-    *x0 = g.ex > g.sx ? g.sx : -g_WideX;
-    *x1 = g.ex > g.sx ? g.ex : DISP_STAGE_W + g_WideX;
-    *y0 = 20; // the stage clip rows (func_800E34DC), also in the wide view
-    *y1 = 226;
+    *x0 = -(ov_x / ov_s);
+    *x1 = (ov_dw - ov_x) / ov_s;
+    *y0 = MAX(20, -(ov_y / ov_s));
+    *y1 = MIN(226, (ov_dh - ov_y) / ov_s);
 }
 
 static int CellX(int cx) { return (ox16 + cx * zoom16) >> 4; }
@@ -1404,9 +1432,10 @@ static int warp_click = -1; // a room tapped: PortMenu_WarpPick warps there
 static int warp_cancel;             // a right click: back out of the warp map
 static long long focus_tick = -1000; // SDL ticks (ms) of the last focus gain
 
-void PortMenu_Touch(int n, const int* x, const int* y) {
-    int i, d, pd, mx, my;
-    if (WarpPointer(n, x, y)) { // the warp map: pick a room by pointer or touch
+// x, y: display pixels. The menu works in the overlay space (OvPoint).
+void PortMenu_Touch(int n, const int* sx, const int* sy) {
+    int i, d, pd, mx, my, x[2], y[2];
+    if (WarpPointer(n, sx, sy)) { // the warp map: pick a room by pointer or touch
         pt_n = 0;
         return;
     }
@@ -1415,6 +1444,9 @@ void PortMenu_Touch(int n, const int* x, const int* y) {
         return;
     }
     n = n > 2 ? 2 : n;
+    for (i = 0; i < n; i++) {
+        OvPoint(sx[i], sy[i], &x[i], &y[i]);
+    }
     if (n == 1 && pt_n != 1) {
         pt_sx = x[0];
         pt_sy = y[0];
@@ -1464,7 +1496,7 @@ void PortMenu_Touch(int n, const int* x, const int* y) {
 }
 
 // The wheel: zoom the map about the pointer, the mini map too (outside the
-// list box); over a box scroll it.
+// list box); over a box scroll it. x, y in the overlay space.
 void PortMenu_Wheel(int dir, int x, int y) {
     if (!is_open) {
         return;
@@ -1586,13 +1618,13 @@ static void OnSdlEvent(const SDL_Event* e) {
     // SDL gives window points; the present rect is in pixels (HiDPI)
     SDL_Window* w = SDL_GetWindowFromID(e->motion.windowID);
     float k = w ? SDL_GetWindowPixelDensity(w) : 1.0f;
-    if (e->type == SDL_EVENT_MOUSE_MOTION) {
-        Wide_ScreenToFrame(
-            e->motion.x * k, e->motion.y * k, &mouse_x, &mouse_y);
+    if (e->type == SDL_EVENT_MOUSE_MOTION) { // mouse_x, mouse_y: display px
+        mouse_x = (int)floorf(e->motion.x * k);
+        mouse_y = (int)floorf(e->motion.y * k);
     } else if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                e->button.button == SDL_BUTTON_LEFT) {
-        Wide_ScreenToFrame(
-            e->button.x * k, e->button.y * k, &mouse_x, &mouse_y);
+        mouse_x = (int)floorf(e->button.x * k);
+        mouse_y = (int)floorf(e->button.y * k);
         mouse_down = 1;
         mouse_seen = 0;
     } else if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
@@ -1605,7 +1637,8 @@ static void OnSdlEvent(const SDL_Event* e) {
                e->button.button == SDL_BUTTON_LEFT) {
         mouse_down = 0;
     } else if (e->type == SDL_EVENT_MOUSE_WHEEL && e->wheel.y != 0) {
-        Wide_ScreenToFrame(e->wheel.mouse_x * k, e->wheel.mouse_y * k, &x, &y);
+        OvPoint((int)floorf(e->wheel.mouse_x * k),
+                (int)floorf(e->wheel.mouse_y * k), &x, &y);
         PortMenu_Wheel(e->wheel.y > 0 ? 1 : -1, x, y);
     }
     if (prev_cb) {
@@ -2199,28 +2232,29 @@ u16 PortMenu_Pad(u16 pressed) {
         // the mouse over a line or the mini map selects; only when it
         // moves, so a resting pointer does not fight the D-pad
         static int hover_x, hover_y;
-        int cx, cy;
+        int cx, cy, ox, oy, fx, fy;
+        OvPoint(mouse_x, mouse_y, &ox, &oy);
         if (is_open && page == PAGE_LIST &&
             (mouse_x != hover_x || mouse_y != hover_y)) {
-            Hover(mouse_x, mouse_y);
+            Hover(ox, oy);
         }
         // on the map the cursor follows the pointer (not in a drag)
         if (is_open && page == PAGE_MAP && !mouse_down &&
             (mouse_x != hover_x || mouse_y != hover_y) &&
-            MapCellAt(mouse_x, mouse_y, &cx, &cy) &&
-            (cx != cur_x || cy != cur_y)) {
+            MapCellAt(ox, oy, &cx, &cy) && (cx != cur_x || cy != cur_y)) {
             free_on = 0; // the pointer takes over from the stick
             cur_x = cx;
             cur_y = cy;
             FindOwners(cx, cy);
             fprintf(stderr, "[menu] map pointer %d,%d: cell %d,%d %s room %d\n",
-                    mouse_x, mouse_y, cx, cy,
+                    ox, oy, cx, cy,
                     n_owners ? Castle_StageName(owners[0]->stage) : "-",
                     n_owners ? owners[0]->room : -1);
         }
         if (g_WarpMapCursor[0] && !is_open && !mouse_down &&
             (mouse_x != hover_x || mouse_y != hover_y)) {
-            WarpSelect(WarpNear(mouse_x, mouse_y)); // the pointer picks
+            Wide_ScreenToFrame(mouse_x, mouse_y, &fx, &fy);
+            WarpSelect(WarpNear(fx, fy)); // the pointer picks
         }
         hover_x = mouse_x;
         hover_y = mouse_y;
@@ -2399,18 +2433,10 @@ static const struct {
 
 static TILE tiles[2][MAX_TILES];
 static int tile_buf;
-static int tz = 1; // Text zoom: the overlay over a title or menu frame
 static int tile_count, tile_peak, overlay_start;
 static OT_TYPE overlay_ot[2]; // one entry per tile buffer
 static OT_TYPE* tile_ot;
 static int semi;         // 1: the next tiles are half transparent
-// a frame of non-square pixels (the prologue scroll: 512 columns in 4:3):
-// px_a is the width of a frame pixel on the screen over its height. The
-// menu draws in square pixels about the frame centre px_cx (x * 1 / px_a),
-// as Wide_ScreenToFrame maps the pointer.
-static float px_a = 1;
-static int px_cx;
-
 static int clip_x0, clip_x1; // Rect keeps to [x0, x1) while x1 > x0 (Marquee)
 
 static void Rect(int x, int y, int w, int h, u8 r, u8 g, u8 b) {
@@ -2424,11 +2450,6 @@ static void Rect(int x, int y, int w, int h, u8 r, u8 g, u8 b) {
     }
     if (tile_count >= MAX_TILES || w <= 0 || h <= 0) {
         return;
-    }
-    if (px_a != 1) {
-        int x1 = px_cx + (int)((x + w - px_cx) / px_a + 0.5f + 4096) - 4096;
-        x = px_cx + (int)((x - px_cx) / px_a + 0.5f + 4096) - 4096;
-        w = MAX(x1 - x, 1);
     }
     t = &tiles[tile_buf][tile_count++];
     setTile(t);
@@ -2468,7 +2489,7 @@ static int Mark(int x, int y, int b) {
 static void Text(int x, int y, const char* s, u8 r, u8 g, u8 b) {
     int i, row, col, run;
     const char* rows;
-    for (; *s; s++, x += CELL_W * tz) {
+    for (; *s; s++, x += CELL_W) {
         if ((u8)*s <= BUTTON_MARKS) {
             x += Mark(x, y, *s - 1) + 1 - CELL_W;
             continue;
@@ -2488,7 +2509,7 @@ static void Text(int x, int y, const char* s, u8 r, u8 g, u8 b) {
                      run++) {
                 }
                 if (run) {
-                    Rect(x + col * tz, y + row * tz, run * tz, tz, r, g, b);
+                    Rect(x + col, y + row, run, 1, r, g, b);
                 }
             }
         }
@@ -4123,8 +4144,7 @@ static void CountFps(void) {
     }
 }
 
-// Top right corner of the view; the HUD is top left. Over a title or menu
-// frame: the corner of the screen, the text zoomed to its stage size.
+// Top right corner of the overlay view (the display); the HUD is top left.
 int Wide_Canvas(int* x0, int* y0, int* x1, int* y1);
 static void DrawOverlay(void) {
     char lines[4][40];
@@ -4170,28 +4190,30 @@ static void DrawOverlay(void) {
     if (!n) {
         return;
     }
-    tz = Wide_Canvas(&x0, &y0, &x1, &y1);
-    if (!tz) {
-        ViewRect(&x0, &y0, &x1, &y1);
-        tz = 1;
-    }
-    x1 = px_cx + (int)((x1 - px_cx) * px_a); // in the square pixels of Rect
+    ViewRect(&x0, &y0, &x1, &y1);
     // text first: drawn on top (LIFO); 9 px lines, right aligned
     for (i = 0; i < n; i++) {
         len = strlen(lines[i]);
         maxlen = len > maxlen ? len : maxlen;
-        Text(x1 - (1 + len * CELL_W) * tz, y0 + (3 + i * 9) * tz, lines[i],
-             col[i][0], col[i][1], col[i][2]);
+        Text(x1 - (1 + len * CELL_W), y0 + 3 + i * 9, lines[i], col[i][0],
+             col[i][1], col[i][2]);
     }
-    Rect(x1 - (4 + maxlen * CELL_W) * tz, y0 + tz, (maxlen * CELL_W + 4) * tz,
-         (n * 9 + 2) * tz, 8, 8, 24);
-    tz = 1;
+    Rect(x1 - (4 + maxlen * CELL_W), y0 + 1, maxlen * CELL_W + 4, n * 9 + 2, 8,
+         8, 24);
+}
+
+// a game frame column (a sound source) to an overlay column
+static int FrameToOverlayX(int fx) {
+    PsyzRect g = Psyz_VideoGetDrawArea(), p = Psyz_VideoGetPresentArea();
+    float sx = g.ex > g.sx ? p.sx + (float)(fx - g.sx) * (p.ex - p.sx) /
+                                        (g.ex - g.sx)
+                           : fx;
+    return (int)floorf((sx - ov_x) / ov_s);
 }
 
 // SFX meters L and R at the bottom corners, one overlay bar in the middle and
 // a stripe per sound source mark. The ordering table draws the last rectangle
 // first, so the foreground is added first and the plates last.
-#define SQ(v) (px_cx + (int)(((v) - px_cx) * px_a))
 static void DrawAudioHaptic(int bottom_margin) {
     const AudioHapticDebug* a = &g_AudioHapticDebug;
     static const u8 mark_rgb[4][3] = {
@@ -4199,14 +4221,10 @@ static void DrawAudioHaptic(int bottom_margin) {
     enum { METER = 48, BAR = 64 };
     char line[16];
     int x0, y0, x1, y1;
-    tz = Wide_Canvas(&x0, &y0, &x1, &y1);
-    const bool stage = !tz;
-    if (!tz) {
-        ViewRect(&x0, &y0, &x1, &y1);
-        tz = 1;
-    }
-    const int T = tz;
-    const int L = SQ(x0), R = SQ(x1), C = (L + R) / 2;
+    const bool stage = !Wide_Canvas(&x0, &y0, &x1, &y1); // a stage frame
+    ViewRect(&x0, &y0, &x1, &y1);
+    const int T = 1;
+    const int L = x0, R = x1, C = (L + R) / 2;
     const int row = y1 - bottom_margin - 9 * T;
     const SfxOverlay o = SfxPanel_Overlay(a->level[0], a->level[1], BAR);
 
@@ -4218,11 +4236,12 @@ static void DrawAudioHaptic(int bottom_margin) {
             continue;
         }
         x = m->kind == SFX_SRC_NONE ? (x0 + x1) / 2
-                                    : SfxPanel_ClampX(m->x, x0, x1, &off);
+                                    : SfxPanel_ClampX(FrameToOverlayX(m->x),
+                                                      x0, x1, &off);
         if (off) {
             w = 3 * T;
         }
-        const int sx = SQ(x) - (off && x == x1 - 1 ? 2 * T : 0);
+        const int sx = x - (off && x == x1 - 1 ? 2 * T : 0);
         const int top = y0 + 4 * T, bottom = row - 12 * T;
         const int from = top + (bottom - top) * m->age / SFX_MARK_LIFE;
         const u8* c = mark_rgb[m->kind & 3];
@@ -4276,9 +4295,7 @@ static void DrawAudioHaptic(int bottom_margin) {
     }
     Rect(C - 32 * T, row, BAR * T, 6 * T, 44, 44, 58);
     Rect(C - 34 * T, row - T, (BAR + 4) * T, 8 * T, 8, 8, 24);
-    tz = 1;
 }
-#undef SQ
 
 // RUMBLE TEST (menu row or L+R+X): two lines at the top of the view while
 // it runs and 5 s after, also with the panel off. 38 cells fit 256 px.
@@ -4305,7 +4322,7 @@ static void DrawRumbleTest(void) {
     b[0] = 0;
 #endif
     ViewRect(&x0, &y0, &x1, &y1);
-    x0 = px_cx + (int)((x0 - px_cx) * px_a) + 4;
+    x0 += 4;
     Text(x0, y0 + 3, a, 255, 255, 64);
     Text(x0, y0 + 12, b, 255, 255, 64);
     Rect(x0 - 2, y0 + 1, 38 * CELL_W + 4, 19, 8, 8, 24);
@@ -4318,7 +4335,7 @@ static void DrawGlitchNotice(void) {
     }
     int x0, y0, x1, y1;
     ViewRect(&x0, &y0, &x1, &y1);
-    int x = px_cx + (int)((x0 - px_cx) * px_a) + 4;
+    int x = x0 + 4;
     int y = y1 - 14;
     char line[LINE_MAX], num[16];
     Clear(line);
@@ -4544,9 +4561,11 @@ static void WarpSelect(int r) {
 
 // While the warp map is open the pointer is ours: touching or pressing selects
 // the nearest room, lifting warps there; the hint bar cancels. 1 = handled.
+// x, y: display pixels; lx, ly: frame pixels (the game map); oy: the
+// overlay row (the hint bar).
 static int WarpPointer(int n, const int* x, const int* y) {
-    static int down, blocked, lx, ly;
-    int x0, y0, x1, y1, r;
+    static int down, blocked, lx, ly, oy;
+    int x0, y0, x1, y1, r, ox;
     if (!g_WarpMapCursor[0] || g_GameEngineStep != Engine_Map || is_open) {
         down = 0;
         return 0;
@@ -4556,8 +4575,8 @@ static int WarpPointer(int n, const int* x, const int* y) {
             down = 1;
             blocked = SDL_GetTicks() - focus_tick < 300;
         }
-        lx = x[0];
-        ly = y[0];
+        Wide_ScreenToFrame(x[0], y[0], &lx, &ly);
+        OvPoint(x[0], y[0], &ox, &oy);
         if (!blocked) {
             WarpSelect(WarpNear(lx, ly));
         }
@@ -4565,7 +4584,7 @@ static int WarpPointer(int n, const int* x, const int* y) {
         down = 0;
         ViewRect(&x0, &y0, &x1, &y1);
         if (!blocked) {
-            if (ly >= y1 - LINE_H) {
+            if (oy >= y1 - LINE_H) {
                 warp_cancel = 1;
             } else if ((r = WarpNear(lx, ly)) >= 0 && r != warp_here) {
                 warp_click = r;
@@ -4685,15 +4704,16 @@ void PortMenu_Draw(OT_TYPE* ot) {
     i = PortMenu_ConfirmEast();
     hint_ok[0] = i ? 2 : 3; // the mark of Circle (right) or Cross (bottom)
     hint_back[0] = i ? 3 : 2;
-    px_cx = FbW() / 2;
+    OverlaySpace();
     tile_buf ^= 1;
     tile_count = 0;
     CountFps();
-    // the queued cells and marks are game text in frame pixels: they keep
-    // the frame pixel shape, as the game's own prims (the 4:3 select menus
-    // of 384 columns, rule43 in wide.c); only the port menu is square
-    px_a = 1;
-    for (i = 0; !is_open && i < queued_count; i++) {
+    // the queued cells and marks are game text in frame pixels: they go to
+    // the game ordering table and keep the frame pixel shape, as the game's
+    // own prims (the 4:3 select menus of 384 columns, rule43 in wide.c).
+    // An open menu keeps them: it is drawn over the frame (the late pass),
+    // so the game picture under it stays whole (no mark without its words).
+    for (i = 0; i < queued_count; i++) {
         if (queued[i].cell) {
             const u8* rows = Lang_MenuCellAny(queued[i].cell);
             if (!rows && !uk && queued[i].cell + 0x20 < 0x7F) {
@@ -4713,8 +4733,7 @@ void PortMenu_Draw(OT_TYPE* ot) {
     overlay_start = tile_count;
     tile_ot = &overlay_ot[tile_buf];
     ClearOTag(tile_ot, 1);
-    px_a = Wide_PixelAspect();
-    px_a = px_a > 0.98f && px_a < 1.02f ? 1 : px_a;
+    // from here: the overlay space (OverlaySpace), drawn over the display
     DrawGlitchNotice();
     DrawRumbleTest();
     if (g_DebugAudioHaptic) {
@@ -4779,13 +4798,16 @@ bool PortMenu_HasOverlay(void) { return tile_count > overlay_start; }
 
 // The overlay is a psyz late pass: it never reaches VRAM or the canvas, and
 // the present draws it over the frame and its HD pictures (C97). So no copy
-// of the page (the game-over melt) and no later frame keeps it.
+// of the page (the game-over melt) and no later frame keeps it. A screen
+// pass: the overlay space (OverlaySpace) over the whole display, whatever
+// the frame size, canvas or 4:3 crop.
 void PortMenu_Present(void) {
     DRAWENV env;
     if (PortMenu_HasOverlay()) {
         Wide_OverlayEnv(&env);
         PutDrawEnv(&env);
         Psyz_VideoSetLate(1);
+        Psyz_VideoSetLateScreen(ov_s, ov_x, ov_y);
         DrawOTag(&overlay_ot[tile_buf]);
         Psyz_VideoSetLate(0);
     }

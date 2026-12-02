@@ -1288,8 +1288,9 @@ const char* Castle_StageName(int stage);
 const char* Castle_ZoneName(int stage);
 // Map screen coordinates (window or touch pixels) to game frame pixels.
 void Wide_ScreenToFrame(float sx, float sy, int* x, int* y);
-// Pointer input for the port menu map, in game frame pixels: n contacts
-// (0, 1 or 2) this frame. Mouse wheel: PortMenu_Wheel.
+// Pointer input for the port menu and the warp map, in display pixels: n
+// contacts (0, 1 or 2) this frame. Mouse wheel: PortMenu_Wheel, in the
+// units of the port overlay (port_menu.c OverlaySpace).
 void PortMenu_Touch(int n, const int* x, const int* y);
 void PortMenu_Wheel(int dir, int x, int y);
 int PortMenu_IsOpen(void);
