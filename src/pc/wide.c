@@ -23,6 +23,12 @@
 #include <string.h>
 #include "room_stitch.h"
 #include "wide.h"
+#include "wide_decide.h"
+
+_Static_assert(WIDE_STAGE_W == DISP_STAGE_W && WIDE_MENU_W == DISP_MENU_W &&
+                   WIDE_TITLE_W == DISP_TITLE_W && WIDE_STAGE_H == DISP_STAGE_H &&
+                   WIDE_STAGE_H == DISP_MENU_H && WIDE_STAGE_H == DISP_TITLE_H,
+               "wide decision frame dimensions must match the game");
 
 s32 g_WideX;
 unsigned int g_WideGen;
@@ -33,14 +39,12 @@ s32 g_WidePinY; // PLAYER_PIN_Y
 static int hold_ofs; // the draw offset Wide_BandClip set for g_WideHoldY
 static int stage_clip; // frames left while Wide_BandClip sets the stage clip
 static int open_bar; // Wide_OpenBar of this frame: 1 top, -1 bottom
-static PsyzSize last_disp;
-static int last_fbw, last_fbh, last_rows, last_fill, last_relic;
-static bool last_ending, last_pause;
+static WideLayout last_layout;
 extern int g_RelicPage; // 1 while the relic page is up (src/dra/menu.c)
 
 int Wide_GetScale(void) { return g_IniScale; }
 
-void Wide_InvalidateLayout(void) { last_disp = (PsyzSize){0, 0}; }
+void Wide_InvalidateLayout(void) { last_layout.display = (WideSize){0, 0}; }
 
 // aspect: the shape of the picture inside the window (auto: the window
 // shape). The game sees a display of that shape, psyz centres it in
@@ -48,22 +52,10 @@ void Wide_InvalidateLayout(void) { last_disp = (PsyzSize){0, 0}; }
 static const short aspect_wh[WIDE_ASPECTS][2] = {
     {0, 0}, {4, 3}, {16, 10}, {16, 9}, {21, 9}, {239, 100}, {32, 9}};
 
-static PsyzSize DisplaySize(void) {
+static WideSize DisplaySize(void) {
     PsyzSize d = Psyz_VideoGetDisplaySize();
-    int w = aspect_wh[g_Aspect][0], h = aspect_wh[g_Aspect][1];
-    // within 1% of the window shape (2.39:1 on 3440x1440): the whole window,
-    // else a row less would drop the 240-row pictures to a smaller scale
-    if (!w || d.w <= 0 || d.h <= 0 ||
-        llabs((long long)d.w * h - (long long)d.h * w) * 100 <=
-            (long long)d.h * w) {
-        return d;
-    }
-    if ((long long)d.w * h > (long long)d.h * w) {
-        d.w = (int)((long long)d.h * w / h) & ~1;
-    } else {
-        d.h = (int)((long long)d.w * h / w) & ~1;
-    }
-    return d;
+    return Wide_DisplaySize(
+        (WideSize){d.w, d.h}, aspect_wh[g_Aspect][0], aspect_wh[g_Aspect][1]);
 }
 
 int Wide_Is16x9(void) {
@@ -74,9 +66,11 @@ int Wide_Is16x9(void) {
         return g_Aspect == ASPECT_16_9;
     }
     // Auto follows the display. Allow the same 1% rounding as DisplaySize.
-    return last_disp.h > 0 &&
-           llabs((long long)last_disp.w * 9 - (long long)last_disp.h * 16) *
-                   100 <= (long long)last_disp.h * 16;
+    return last_layout.display.h > 0 &&
+           llabs((long long)last_layout.display.w * 9 -
+                 (long long)last_layout.display.h * 16) *
+                   100 <=
+               (long long)last_layout.display.h * 16;
 }
 
 static bool Wide_IsSt0PrologueRoom(void) {
@@ -108,13 +102,6 @@ bool Wide_RoomRebuildPending(void) {
 void Wide_ClearRoomRebuild(void) {
     s_RoomRebuildRequested = false;
     s_RoomAspect = s_CommittedAspect;
-}
-
-static void Wide_CommitAspect(void) {
-    if (s_CommittedAspect >= 0 && s_CommittedAspect != g_Aspect) {
-        Wide_RequestRoomRebuild();
-    }
-    s_CommittedAspect = g_Aspect;
 }
 
 void Wide_SetAspect(int aspect) {
@@ -151,7 +138,7 @@ static int canvas[4], canvas_zoom;
 #define CLIP_BOTTOM WIDE_CLIP_BOTTOM
 
 static bool Wide_HasStageSides(void) {
-    return g_IniScale && g_WideX > 0 && last_disp.w * 3 > last_disp.h * 4;
+    return g_IniScale && g_WideX > 0 && last_layout.display.w * 3 > last_layout.display.h * 4;
 }
 
 void Wide_StageFade(POLY_G4* quad, const Primitive* prim) {
@@ -277,23 +264,12 @@ void Wide_ScreenToFrame(float sx, float sy, int* x, int* y) {
 
 static int Clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
-// The screen part of a stage frame: on the Switch the largest 16:9
-// rectangle (its screens are 16:9), on a PC the whole window, so the stage
-// fills the width of any monitor.
-static PsyzSize StageRect(PsyzSize d) {
+// The stage is limited to 16:9 on Switch. A PC uses the whole display.
 #ifdef __SWITCH__
-    if (d.w * 9 > d.h * 16) {
-        d.w = d.h * 16 / 9;
-    } else {
-        d.h = d.w * 9 / 16;
-    }
+#define LIMIT_STAGE_TO_16X9 true
+#else
+#define LIMIT_STAGE_TO_16X9 false
 #endif
-    return d;
-}
-
-static void ScaleRange(PsyzSize req, int* lo, int* hi) {
-    Wide_ScaleRange(req.w, req.h, CLIP_BOTTOM - CLIP_TOP, lo, hi);
-}
 
 // The frame clear covers only the clip: black out the rows y0..y1 of both
 // pages, or they keep an old picture. A rect on a frame edge reaches the
@@ -424,50 +400,30 @@ int Wide_ClampStageY(int scroll, int lo, int hi, int* hold) {
     return scroll;
 }
 
-// The 4:3 display rules for the frames outside a stage (not Game_Play),
-// one row per PS1 frame width. All rows fill the 240 rows at the stage
-// scale k, in a 4:3 picture: 960x720 at 720p, 1280x960 at 1080p.
-// tv 0: square pixels, the 4:3 middle 320 columns; the sides are cut.
-// tv 1: all columns in the 4:3 picture, TV-shape pixels as on the PS1
-//       (384: 0.83 wide). psyz renders the canvas, HD art in it too, at k
-//       (integer prescale: 384 * k columns) and the present scales it
-//       down linearly to 320 * k (sharp bilinear).
-// Stages (256) keep their own frame width.
-typedef struct {
-    int w;
-    int visible;
-    bool tv, play, prologue;
-    bool wide; // also shown in the wide (16:9) shapes, the canvas widened
-} Wide43Rule;
-
-static const Wide43Rule rule43[] = {
-    {DISP_TITLE_W, 320, false, false, false, false},         // title
-    {DISP_TITLE_W, DISP_TITLE_W, false, false, true, false}, // prologue
-    {DISP_MENU_W, DISP_MENU_W, true, false, false, true},    // select menus
-    {DISP_MENU_W, 320, false, true, false, false},           // compact pause
-};
-
-static const Wide43Rule* Wide_Rule43(int w, int h) {
-    if (h != DISP_STAGE_H) {
-        return NULL;
+static WideFrameState FrameState(void) {
+    switch (g_GameState) {
+    case Game_Play:
+        return WIDE_FRAME_PLAY;
+    case Game_GameOver:
+        return g_GameStep < Gameover_6 || g_GameStep >= Gameover_Alt
+                   ? WIDE_FRAME_GAME_OVER_STAGE
+                   : WIDE_FRAME_GAME_OVER;
+    case Game_PrologueEnd:
+        return WIDE_FRAME_PROLOGUE_END;
+    case Game_Ending:
+        return WIDE_FRAME_ENDING;
+    default:
+        return WIDE_FRAME_OTHER;
     }
-    for (int i = 0; i < LEN(rule43); i++) {
-        if (w == rule43[i].w && (g_GameState == Game_Play) == rule43[i].play &&
-            (g_GameState == Game_PrologueEnd) == rule43[i].prologue) {
-            if (g_Aspect == ASPECT_4_3 || rule43[i].wide) {
-                return &rule43[i];
-            }
-            return NULL;
-        }
-    }
-    return NULL;
 }
 
 void Wide_OverlayEnv(DRAWENV* out) {
     // This draw page becomes the other buffer's display page on the flip.
     const RECT* frame = &g_CurrentBuffer->next->disp.disp;
     const Wide43Rule* rule =
-        g_IniScale ? Wide_Rule43(frame->w, frame->h) : NULL;
+        g_IniScale ? Wide_Rule43((WideSize){frame->w, frame->h}, FrameState(),
+                                 g_Aspect == ASPECT_4_3)
+                   : NULL;
 
     *out = g_CurrentBuffer->draw;
     out->clip = *frame;
@@ -482,7 +438,9 @@ void Wide_OverlayEnv(DRAWENV* out) {
 
 void Wide_PutEnvs(DRAWENV* draw, DISPENV* disp) {
     const Wide43Rule* rule =
-        g_IniScale ? Wide_Rule43(disp->disp.w, disp->disp.h) : NULL;
+        g_IniScale ? Wide_Rule43((WideSize){disp->disp.w, disp->disp.h},
+                                 FrameState(), g_Aspect == ASPECT_4_3)
+                   : NULL;
     if (rule && rule->visible < rule->w) {
         // Give psyz the actual framebuffer width for its scale calculation.
         // Keep DRAWENV.ofs so primitives still use the original coordinates.
@@ -504,194 +462,90 @@ void Wide_PutEnvs(DRAWENV* draw, DISPENV* disp) {
 
 // Called on every vsync. Follows dock changes and display mode changes.
 void Wide_OnFrame(void) {
-    PsyzSize d, req;
-    static int last_tv;
-    int fbw, fbh, k, s, lo, hi, rows, keep, mfill, prologue = 0, tv = 0;
-    bool ending, pause;
-    const Wide43Rule* rule;
-    RECT* clip = &g_GpuBuffers[0].draw.clip;
-    // 4:3: the PS1 view. No wide columns (g_WideX 0), the stock camera
-    // (5087C.c runs WideCamera only with g_WideX) with the tall-room edge
-    // trim of C95 (Wide_ClampStageY), at the largest integer
-    // scale that fits, square pixels, nearest: 256x240 is 768x720 at 720p.
-    // It is a native output as 16:9 (psyz renders at that scale), so HD
-    // textures and the after-images stay sharp. The title and the select
-    // menus follow rule43 (above Wide_PutEnvs).
-    bool four3 = g_Aspect == ASPECT_4_3;
-
+    static bool last_tv;
     if (!g_IniScale) {
         return;
     }
-    d = DisplaySize();
-    fbw = g_GpuBuffers[0].disp.disp.w;
-    fbh = g_GpuBuffers[0].disp.disp.h;
-    if (fbw <= 0 || fbh <= 0) {
-        fbw = DISP_STAGE_W;
-        fbh = DISP_STAGE_H;
-    }
-    rule = Wide_Rule43(fbw, fbh);
-    pause = rule && rule->play;
-    ending = !four3 && g_GameState == Game_Ending &&
-             fbw == DISP_STAGE_W && fbh == DISP_STAGE_H;
-    // a stage frame: the clip of Wide_BandClip (the art rows of the room) or
-    // the PS1 clip. Only the rows 20..226 must fit, so docked shows the stage
-    // at scale 5 (384x216): the canvas shows the rows 16..231 and cuts the
-    // rest. Game over opens the clip when the melt starts (Gameover_5,
-    // game_handlers.c), and the loading screen is a full 240-row picture:
-    // all rows fit then.
-    rows = (stage_clip > 0 || (clip->y >= CLIP_TOP &&
-                               clip->y + clip->h <= CLIP_BOTTOM)) &&
-           (g_GameState == Game_Play ||
-            (g_GameState == Game_GameOver &&
-             (g_GameStep < Gameover_6 || g_GameStep >= Gameover_Alt)));
-    // a pause (port menu, level up, status, menu fades, door, death) runs no
-    // stage camera, so the clip of the last frame stays: it must not count
-    // down to the PS1 clip. The map is the exception: its picture covers the
-    // rows 1..255, so all 240 rows must fit there
-    if (stage_clip > 0 &&
-        !(g_GameState == Game_Play && g_GameEngineStep != Engine_Map)) {
-        stage_clip--;
-    }
-    if (d.w <= 0 || d.h <= 0 ||
-        (d.w == last_disp.w && d.h == last_disp.h && fbw == last_fbw &&
-         fbh == last_fbh && rows == last_rows && g_MenuFill == last_fill &&
-         g_RelicPage == last_relic && ending == last_ending &&
-         pause == last_pause)) {
-        if (ending) {
+
+    PsyzSize d = Psyz_VideoGetDisplaySize();
+    const RECT* clip = &g_GpuBuffers[0].draw.clip;
+    const RECT* frame = &g_GpuBuffers[0].disp.disp;
+    WideInput in = {
+        .display = {d.w, d.h},
+        .frame = {frame->w, frame->h},
+        .aspect = g_Aspect,
+        .aspect_w = aspect_wh[g_Aspect][0],
+        .aspect_h = aspect_wh[g_Aspect][1],
+        .four3 = g_Aspect == ASPECT_4_3,
+        .limit_stage_to_16x9 = LIMIT_STAGE_TO_16X9,
+        .scale = g_IniScale,
+        .menu_fill = g_MenuFill,
+        .relic_page = g_RelicPage,
+        .state = FrameState(),
+        .map = g_GameEngineStep == Engine_Map,
+        .clip_y = clip->y,
+        .clip_h = clip->h,
+        .stage_clip = stage_clip,
+        .last_layout = last_layout,
+        .wide_x = g_WideX,
+        .wide_gen = g_WideGen,
+        .last_tv = last_tv,
+        .normal_internal_resolution = g_GameParams.scale,
+        .max_internal_resolution = PSYZ_INTERNAL_RES_MAX,
+        .committed_aspect = s_CommittedAspect,
+    };
+    WideDecision out = Wide_Decide(&in);
+
+    stage_clip = out.stage_clip;
+    if (!out.update_layout) {
+        if (out.clear_bars) {
             Wide_ClearBars();
         }
         return;
     }
-    last_ending = ending;
-    last_pause = pause;
-    last_relic = g_RelicPage;
-    last_disp = d;
-    last_fbw = fbw;
-    last_fbh = fbh;
-    last_rows = rows;
-    last_fill = g_MenuFill;
-
-    req = four3 ? d : StageRect(d);
-    ScaleRange(req, &lo, &hi);
-    k = four3 ? MAX(MIN(d.w / DISP_STAGE_W, d.h / DISP_STAGE_H), 1)
-              : Clamp(g_IniScale, lo, hi);
-    keep = !four3 && rows && fbw == DISP_STAGE_W && fbh == DISP_STAGE_H;
-    // pause, status and equip menus: only rows 20..226 hold the picture, so
-    // they fill a wide screen at one scale (menu_fill_screen)
-    mfill = !four3 && g_MenuFill && fbw == DISP_MENU_W && fbh == DISP_MENU_H;
-    if (!keep) {
-        k = MIN(k, MAX(req.h / DISP_STAGE_H, 1)); // all 240 rows must fit
-        if (fbw == DISP_STAGE_W && fbh == DISP_STAGE_H &&
-            (four3 || g_GameState != Game_GameOver)) { // game over fills 16:9
-            // black bars above and below, not the VRAM rows past the frame
-            req.h = MIN(req.h, DISP_STAGE_H * k);
-        }
+    last_layout = out.layout;
+    if (out.width_changed) {
+        g_WideX = out.wide_x;
+        g_WideGen = out.wide_gen;
     }
-    // The ending art has no extra columns beside the stage frame.
-    req.w = MIN(req.w, ((four3 || ending) ? DISP_STAGE_W : WIDE_VIEW_MAX) * k);
-    Wide_UpdateX(
-        &g_WideX, &g_WideGen,
-        four3 || ending ? 0 : (Wide_ViewW(req.w, k) - DISP_STAGE_W) / 2);
-    Psyz_VideoSetKeepRows((keep || mfill) ? CLIP_TOP : 0,
-                          (keep || mfill) ? CLIP_BOTTOM : 0);
+    Psyz_VideoSetKeepRows(
+        out.keep_rows ? CLIP_TOP : 0, out.keep_rows ? CLIP_BOTTOM : 0);
 
-    if (fbw == DISP_STAGE_W && fbh == DISP_STAGE_H) {
-        s = k;
-    } else {
-        // title, menus, movies: the PS1 frame at the largest integer scale
-        // that fits, nothing around it
-        // the relic page of the pause menu is 416 wide (menu.c RELIC_WIN_W)
-        s = MAX(MIN(d.w / (g_RelicPage && fbw == DISP_MENU_W &&
-                                   fbh == DISP_MENU_H
-                               ? 416
-                               : fbw),
-                    d.h / fbh),
-                1);
-        req.w = fbw * s;
-        req.h = fbh * s;
-        if (fbw == DISP_TITLE_W && fbh == DISP_TITLE_H) {
-            // title: the canvas is the whole display at that scale; the
-            // title code (src/st/sel/title.c) stretches its background
-            req = d;
-            if (g_GameState == Game_PrologueEnd) {
-                // the prologue scroll (src/st/st0/prologue_scroll.c): the
-                // 512 frame in the PS1 4:3 shape; the canvas is the whole
-                // display, the scroll code fills the sides (HD side pieces)
-                prologue = 1;
-                s = MAX(MIN(d.w / 320, d.h / 240), 1);
-            }
-        }
-        if (fbw == DISP_MENU_W && fbh == DISP_MENU_H) {
-            // pause menu: the 384 frame stays centred with black margins;
-            // the whole display is the canvas, so the uk relic window may
-            // reach past the frame (RELIC_WIN_X in src/dra/menu.c)
-            req = d;
-            if (mfill) {
-                // the relic page is 416 wide (menu.c RELIC_WIN_W): all of it
-                // must fit, so that page takes the width of 416
-                s = MAX(MIN(d.w / (g_RelicPage ? 416 : fbw),
-                            d.h / (CLIP_BOTTOM - CLIP_TOP)),
-                        1);
-            }
-        }
-        if (rule && rule->wide && !four3) {
-            // 16:9 and other wide shapes: the labels keep the 4:3 scale and
-            // place of this window height (same as the 4:3 picture); the
-            // canvas is the whole display, so the backdrop wings widen it
-            PsyzSize d43 = {MIN(d.w, d.h * 4 / 3) & ~1, d.h};
-            s = k = MAX(MIN(d43.w / DISP_STAGE_W, d43.h / DISP_STAGE_H), 1);
-            req = d;
-            tv = rule->tv;
-        } else if (rule) {
-            s = k;
-            req = (PsyzSize){320 * s, DISP_STAGE_H * s};
-            tv = rule->tv;
-        }
-    }
-    canvas_zoom = 0;
-    if (fbw != DISP_STAGE_W || fbh != DISP_STAGE_H) {
-        // the prologue and tv frames show 4:3, so a frame pixel is
-        // fbh*4/3 / fbw wide
-        int cw = prologue || tv ? req.w * fbw * 3 / (s * fbh * 4) : req.w / s;
-        int mx = (cw - fbw) / 2, my = (req.h / s - fbh) / 2;
-        canvas[0] = -mx;
-        canvas[1] = -my;
-        canvas[2] = fbw + mx;
-        canvas[3] = fbh + my;
-        canvas_zoom = MAX((k + s / 2) / s, 1);
+    canvas_zoom = out.canvas_zoom;
+    if (canvas_zoom) {
+        memcpy(canvas, out.canvas, sizeof(canvas));
     }
     Psyz_VideoSetAspectMode(
-        prologue || tv ? PSYZ_ASPECT_DISPLAY : PSYZ_ASPECT_SQUARE);
-    // 512 or 384 columns in a 4:3 picture: nearest repeats some columns, so
-    // these frames are smoothed (sharp bilinear); the rest stays nearest
-    Psyz_VideoSetLinearPresent(prologue || tv);
-    // sharp bilinear: a tv canvas renders at s (384 * s columns, more than
-    // the 320 * s of the picture), so its present only scales down; psyz
-    // takes at most 8 (4K: s 9, 384 * 8 columns still more than 2880)
-    if (tv || last_tv) {
-        Psyz_VideoSetInternalResolution(
-            tv ? MIN(s, PSYZ_INTERNAL_RES_MAX) : g_GameParams.scale);
+        out.linear_present ? PSYZ_ASPECT_DISPLAY : PSYZ_ASPECT_SQUARE);
+    Psyz_VideoSetLinearPresent(out.linear_present);
+    if (out.set_internal_resolution) {
+        Psyz_VideoSetInternalResolution(out.internal_resolution);
     }
-    last_tv = tv;
-    Psyz_VideoSetScale(s);
-    Psyz_VideoSetResolution(req);
-    Wide_CommitAspect();
-    if (fbw == DISP_STAGE_W && fbh == DISP_STAGE_H) {
+    last_tv = out.tv;
+    Psyz_VideoSetScale(out.scale);
+    Psyz_VideoSetResolution((PsyzSize){out.target.w, out.target.h});
+    if (out.request_room_rebuild) {
+        Wide_RequestRoomRebuild();
+    }
+    s_CommittedAspect = out.committed_aspect;
+    if (out.clear_bars) {
         Wide_ClearBars();
     }
     fprintf(stderr,
             "[video] output %dx%d scale %d (asked %d) "
             "frame %dx%d internal %dx%d margin x %d y %d keep rows %d "
             "aspect %s state %d step %d relic page %d\n",
-            d.w, d.h, s, g_IniScale, fbw, fbh, req.w / s & ~1,
-            req.h / s & ~1, (int)g_WideX, (int)g_WideY, keep,
-            g_AspectNames[g_Aspect], (int)g_GameState, (int)g_GameStep,
-            g_RelicPage);
+            out.layout.display.w, out.layout.display.h, out.scale, g_IniScale,
+            out.layout.frame.w, out.layout.frame.h,
+            out.target.w / out.scale & ~1, out.target.h / out.scale & ~1,
+            (int)g_WideX, (int)g_WideY, out.keep, g_AspectNames[g_Aspect],
+            (int)g_GameState, (int)g_GameStep, g_RelicPage);
 }
 
 // Port menu state.
 void Wide_MenuGet(int* scale, int* lo, int* hi) {
-    ScaleRange(StageRect(DisplaySize()), lo, hi);
+    WideSize req = Wide_StageRect(DisplaySize(), LIMIT_STAGE_TO_16X9);
+    Wide_ScaleRange(req.w, req.h, CLIP_BOTTOM - CLIP_TOP, lo, hi);
     *scale = g_IniScale == WIDE_SCALE_MAX ? WIDE_SCALE_MAX
              : g_IniScale                ? Clamp(g_IniScale, *lo, *hi)
                                         : 0;
