@@ -4205,12 +4205,12 @@ static void DrawAudioHaptic(int bottom_margin) {
         if (off) {
             w = 3 * T;
         }
-        const int sx = SQ(x);
+        const int sx = SQ(x) - (off && x == x1 - 1 ? 2 * T : 0);
         const int top = y0 + 4 * T, bottom = row - 12 * T;
         const int from = top + (bottom - top) * m->age / SFX_MARK_LIFE;
         const u8* c = mark_rgb[m->kind & 3];
         snprintf(line, sizeof(line), "%03X", m->id);
-        const int lx = sx + 17 * T > R ? sx - 19 * T : sx + 2 * T;
+        const int lx = sx + 20 * T > R ? sx - 19 * T : sx + 2 * T;
         Text(lx, row - 21 * T - i * 8 * T, line, c[0], c[1], c[2]);
         Rect(sx, from, w, bottom - from, c[0], c[1], c[2]);
     }
@@ -4702,7 +4702,9 @@ void PortMenu_Draw(OT_TYPE* ot) {
     DrawRumbleTest();
     if (g_DebugAudioHaptic) {
         DrawAudioHaptic((warp_hint ? 2 * LINE_H : 0) +
-                        (GlitchRing_Notice() ? 16 : 0));
+                        (GlitchRing_Notice()
+                             ? (GlitchRing_Notice()->folder[0] ? 34 : 16)
+                             : 0));
     }
     if (warp_hint && !is_open) { // the warp portal map: name and buttons
         char s[LINE_MAX];

@@ -82,6 +82,8 @@ int main(void) {
         SfxMarks_Age(&t);
     }
     assert(live(&t) == SFX_MARKS);
+    SfxMarks_Add(&t, 0, SFX_SRC_AUTO, 0);
+    assert(live(&t) == SFX_MARKS);
 
     puts("sfx_panel ok");
     return 0;

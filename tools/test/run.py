@@ -397,7 +397,7 @@ def t_ring_decode(_o):
     assert r.returncode == 0 and "selftest ok" in r.stdout, (r.stdout + r.stderr)[-800:]
 
 
-OFFLINE = [t_lang_selftest, t_wide_maths, t_wide_decide, t_sfx_panel, t_sound_settings,t_haptic, t_ini_docs, t_ini_round_trip,
+OFFLINE = [t_lang_selftest, t_wide_maths, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_ini_docs, t_ini_round_trip,
            t_prim_alloc, t_script_tables, t_hd_names, t_hd_parity,
            t_stock_guard_selftest, t_no_stock_in_git, t_pcdata_runs, t_ring_decode]
 

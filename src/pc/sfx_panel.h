@@ -77,6 +77,9 @@ static inline int SfxPanel_ClampX(int x, int x0, int x1, int* off) {
 }
 
 static inline void SfxMarks_Add(SfxMarks* s, unsigned id, int kind, int x) {
+    if (!id) {
+        return; // id 0 = free slot, and "nothing plays"
+    }
     for (int i = 0; i < SFX_MARKS; i++) {
         SfxMark* m = &s->m[i];
         if (m->id == id && m->kind == kind && m->age == 0) {
