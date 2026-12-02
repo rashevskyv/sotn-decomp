@@ -67,6 +67,18 @@ static void TestEngine(void) {
     SfxRumble_Frame(out);
     Near(out[0].amp_high, .22f);
 
+    // a far enemy swish does not block the own swing of the next frame: in
+    // the gap a stronger one replaces it; a weaker one in the gap is dropped
+    SfxRumble_Clear();
+    SfxRumble_OnPlay(ID_SWING, 127, 250, false);
+    SfxRumble_Frame(out);
+    assert(out[1].amp_high > 0 && out[1].amp_high < .02f);
+    SfxRumble_OnPlay(ID_SWING, 127, 0, true);
+    SfxRumble_OnPlay(ID_SWING, 127, -250, false);
+    SfxRumble_Frame(out);
+    Near(out[0].amp_high, .22f);
+    Near(out[1].amp_high, .22f);
+
     // max, not sum: HIT .35/.40 with CLANG .10/.50 gives .35/.50, each band
     // with the frequency of its winner
     SfxRumble_Clear();

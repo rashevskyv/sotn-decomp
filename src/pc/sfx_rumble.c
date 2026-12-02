@@ -93,6 +93,7 @@ typedef struct {
 
 static Slot s_Slots[SLOTS];
 static unsigned s_Since[SFX_RUMBLE_CLASSES]; // frames since the last pulse
+static float s_LastGain[SFX_RUMBLE_CLASSES]; // the gain of that pulse
 static unsigned s_Mask;                      // frames left of the hurt mask
 static float s_Ring[MEAN_FRAMES], s_RingSum;
 static unsigned s_RingPos;
@@ -163,11 +164,18 @@ static Slot* PickSlot(unsigned prio) {
     return pick;
 }
 
-static void Start(unsigned id, SfxRumbleClass cls, float left, float right) {
+// reuse: take the live slot of the class first (a stronger repeat in its gap)
+static bool Start(
+    unsigned id, SfxRumbleClass cls, float left, float right, bool reuse) {
     const Profile* p = &s_Profiles[cls];
-    Slot* slot = PickSlot(p->prio);
-    if (!slot) {
-        return;
+    Slot* slot = NULL;
+    for (int i = 0; reuse && i < SLOTS && !slot; i++) {
+        if (Live(&s_Slots[i]) && s_Slots[i].cls == cls) {
+            slot = &s_Slots[i];
+        }
+    }
+    if (!slot && !(slot = PickSlot(p->prio))) {
+        return false;
     }
     slot->id = id;
     slot->cls = cls;
@@ -179,6 +187,7 @@ static void Start(unsigned id, SfxRumbleClass cls, float left, float right) {
     slot->amp[1][0] = p->low * right;
     slot->amp[1][1] = p->high * right;
     s_Since[cls] = 0;
+    return true;
 }
 
 void SfxRumble_OnPlay(unsigned id, int vol, int dx, bool own) {
@@ -186,8 +195,7 @@ void SfxRumble_OnPlay(unsigned id, int vol, int dx, bool own) {
     if (!s_Ready) {
         SfxRumble_Clear();
     }
-    if (cls == SFX_RUMBLE_NONE || s_Mask ||
-        s_Since[cls] < MS_TO_FRAMES(s_Profiles[cls].gap_ms)) {
+    if (cls == SFX_RUMBLE_NONE || s_Mask) {
         return;
     }
     // the volume the game asked for; stage code already lowers it with the
@@ -202,10 +210,14 @@ void SfxRumble_OnPlay(unsigned id, int vol, int dx, bool own) {
             1.0f - SIDE_DROP * (d < SIDE_PX ? (float)d / SIDE_PX : 1.0f);
         *(dx < 0 ? &right : &left) = far;
     }
-    if (!(gain > 0.0f)) {
+    // inside the gap of the class only a stronger one (a near or own sound
+    // after a far one) plays, in the slot of the weaker one
+    const bool in_gap = s_Since[cls] < MS_TO_FRAMES(s_Profiles[cls].gap_ms);
+    if (!(gain > 0.0f) || (in_gap && gain <= s_LastGain[cls]) ||
+        !Start(id, cls, gain * left, gain * right, in_gap)) {
         return;
     }
-    Start(id, cls, gain * left, gain * right);
+    s_LastGain[cls] = gain;
 #ifdef PLATFORM_PSYZ
     if (g_DebugAudioHaptic) {
         const Profile* p = &s_Profiles[cls];
@@ -236,7 +248,7 @@ void SfxRumble_OnNote(unsigned id) {
 void SfxRumble_OnHurt(void) {
     SfxRumble_Clear();
     s_Mask = MS_TO_FRAMES(HURT_MASK_MS);
-    Start(0, SFX_RUMBLE_PLAYER_HURT, 1.0f, 1.0f);
+    Start(0, SFX_RUMBLE_PLAYER_HURT, 1.0f, 1.0f, false);
 }
 
 void SfxRumble_Frame(HapticValue out[2]) {
