@@ -116,10 +116,19 @@ void HapticBackend_Send(const HapticValue values[2]) {
     const Uint32 ms = low || high ? 50 : 0;
     int count = 0;
     SDL_JoystickID* ids = SDL_GetGamepads(&count);
+    g_HapticDebug.init_result = ids ? 0 : (unsigned)-1;
+    g_HapticDebug.handles = 0;
+    g_HapticDebug.pad_id = -1;
+    g_HapticDebug.style = 0;
     for (int i = 0; ids && i < count; i++) {
         SDL_Gamepad* pad = SDL_GetGamepadFromID(ids[i]);
         if (pad) {
-            SDL_RumbleGamepad(pad, low, high, ms);
+            g_HapticDebug.handles++;
+            g_HapticDebug.pad_id = (int)ids[i];
+            g_HapticDebug.style = SDL_GetGamepadType(pad);
+            g_HapticDebug.send_result =
+                SDL_RumbleGamepad(pad, low, high, ms) ? 0 : (unsigned)-1;
+            g_HapticDebug.send_count++;
         }
     }
     SDL_free(ids);

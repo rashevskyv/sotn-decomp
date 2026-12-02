@@ -12,12 +12,25 @@ typedef enum {
 extern int g_RumbleEnabled;
 extern int g_RumbleStrength;
 
+typedef struct {
+    float amp[2];
+    unsigned init_result, send_result, permit_result;
+    unsigned handles, style, send_count;
+    int pad_id;
+    int testing;
+    int permitted; // -1 until the Switch system setting has been read
+} HapticDebug;
+
+extern HapticDebug g_HapticDebug;
+
 void Haptic_Init(void);
 void Haptic_Shutdown(void);
 // Set a continuous value. An amplitude of zero clears it.
 void Haptic_Set(HapticSide side, float amp, float freq_low, float freq_high);
 // Start a pulse at 160/320 Hz, with a linear decay over game frames.
 void Haptic_Pulse(HapticSide side, float amp, unsigned ms);
+// Override both motors for the next frame of the diagnostic test.
+void Haptic_TestFrame(HapticSide side);
 void Haptic_Frame(void);
 void Haptic_Stop(void);
 

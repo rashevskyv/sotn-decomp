@@ -65,5 +65,22 @@ int main(void) {
     Haptic_Init();
     Haptic_Frame();
     assert(sends == 13);
+    // The diagnostic drives one side at a time even during a damage pulse.
+    g_RumbleEnabled = 1;
+    Haptic_Init();
+    Haptic_Pulse(HAPTIC_BOTH, 1.0f, 100);
+    Haptic_TestFrame(HAPTIC_LEFT);
+    Haptic_Frame();
+    CheckAmp(output[0].amp, 0.5f);
+    CheckAmp(output[1].amp, 0.0f);
+    Haptic_TestFrame(HAPTIC_RIGHT);
+    Haptic_Frame();
+    CheckAmp(output[0].amp, 0.0f);
+    CheckAmp(output[1].amp, 0.5f);
+    Haptic_Frame();
+    CheckAmp(output[0].amp, 0.5f * 4 / 6);
+    CheckAmp(output[1].amp, 0.5f * 4 / 6);
+    Haptic_Shutdown();
+    assert(sends == 17);
     return 0;
 }

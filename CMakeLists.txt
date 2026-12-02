@@ -402,6 +402,7 @@ endfunction()
 set(SOURCE_FILES_PC
     src/pc/main.c
     src/pc/haptic.c
+    src/pc/audio_haptic_debug.c
     src/pc/stubs.c
     src/pc/sotn.c
     src/pc/fmv.c
@@ -3039,7 +3040,7 @@ if(NINTENDO_SWITCH2 AND SOTN_PSYZ_OUNCE_PORTLIBS)
 endif()
 
 # the port version: the NACP and the boot line of the log
-set(SOTN_VERSION "0.8.201")
+set(SOTN_VERSION "0.8.202")
 set_source_files_properties(src/pc/main.c PROPERTIES
     COMPILE_DEFINITIONS "SOTN_VERSION=\"${SOTN_VERSION}\"")
 
@@ -3254,7 +3255,8 @@ target_sources(${PROJECT_NAME} PRIVATE "${SOTN_GEN_DIR}/castle_data.c"
     "${SOTN_GEN_DIR}/apron_data.c" "${SOTN_GEN_DIR}/editor_page.c"
     "${SOTN_GEN_DIR}/lang_pack_uk.c")
 # The Ukrainian pictures (art.bin) follow every LoadImage: src/pc/lang.c.
-target_link_options(${PROJECT_NAME} PRIVATE -Wl,--wrap=LoadImage)
+target_link_options(${PROJECT_NAME} PRIVATE
+    -Wl,--wrap=LoadImage -Wl,--wrap=Psyz_SpuPullSamples)
 # The English names of the two Saturn familiars come from the PSP English
 # menu table (make extract_disk_pspeu, or 7z x sotn.pspeu.iso ...PSPBIN/dra.bin;
 # not in git). Without dra.bin they keep the Japanese names of the US data.

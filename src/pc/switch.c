@@ -117,6 +117,8 @@ void Switch_OnFrame(void) {
         Haptic_Pulse(HAPTIC_BOTH, 0.75f, 150);
     }
     last_hp = hp;
+    void SwitchNx_UpdateVibration(void);
+    SwitchNx_UpdateVibration();
 
     // touch for the port menu map (switch_nx.c reads libnx)
     int SwitchNx_Touches(float* x, float* y, int max);
