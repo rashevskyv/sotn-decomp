@@ -4710,8 +4710,10 @@ void PortMenu_Draw(OT_TYPE* ot) {
     CountFps();
     // the queued cells and marks are game text in frame pixels: they go to
     // the game ordering table and keep the frame pixel shape, as the game's
-    // own prims (the 4:3 select menus of 384 columns, rule43 in wide.c)
-    for (i = 0; !is_open && i < queued_count; i++) {
+    // own prims (the 4:3 select menus of 384 columns, rule43 in wide.c).
+    // An open menu keeps them: it is drawn over the frame (the late pass),
+    // so the game picture under it stays whole (no mark without its words).
+    for (i = 0; i < queued_count; i++) {
         if (queued[i].cell) {
             const u8* rows = Lang_MenuCellAny(queued[i].cell);
             if (!rows && !uk && queued[i].cell + 0x20 < 0x7F) {
