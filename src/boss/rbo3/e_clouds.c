@@ -183,7 +183,11 @@ void EntityClouds(Entity* self) {
                     primTwo->drawMode = DRAW_HIDE;
                     break;
                 }
+#ifdef FIX_UB
+                if (primTwo->x3 < -WIDE_X) {
+#else
                 if (primTwo->x3 < 0) {
+#endif
                     primTwo->drawMode = DRAW_HIDE;
                     if (sp58 < 0) {
                         sp58 += 2;
@@ -198,7 +202,11 @@ void EntityClouds(Entity* self) {
                 primTwo->priority = priority;
                 gte_stsxy3_gt3(primTwo);
 
+#ifdef FIX_UB
+                if (primTwo->x2 > 0x100 + WIDE_X) {
+#else
                 if (primTwo->x2 > 0x100) {
+#endif
                     primTwo->drawMode = DRAW_HIDE;
                     if (sp58 > 0) {
                         break;
