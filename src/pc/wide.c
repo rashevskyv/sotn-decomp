@@ -12,7 +12,7 @@
 // the canvas shows about rows 16..231: only rows 20..226 must fit. A frame
 // without the stage camera (cutscene clip, menus) keeps the PS1 clip and
 // the black bars (Wide_ClearBars). The port overlay is drawn last, in its
-// own pass (Wide_OverlayEnv, C94).
+// own pass over the display (Wide_OverlayEnv, C94; port_menu.c OverlaySpace).
 #include <game.h>
 #include "pc.h"
 #include "ini_keys.h"
@@ -246,10 +246,10 @@ void Wide_MoveCornerText(s32 prims, s32 left) {
     }
 }
 
-// Display pixels (window or touch) to frame pixels, the coordinates of the
-// port menu prims: 0,0 is the top-left of the 256x240 frame.
-// A frame of non-square pixels (the prologue scroll) gets the port menu in
-// square pixels (port_menu.c Rect): x is in those, about the frame centre.
+// Display pixels (window or touch) to frame pixels: 0,0 is the top-left of
+// the 256x240 frame (the warp map rooms). The port menu has its own space
+// (port_menu.c OverlaySpace). A frame of non-square pixels (the prologue
+// scroll) gives x in square pixels about the frame centre.
 void Wide_ScreenToFrame(float sx, float sy, int* x, int* y) {
     PsyzRect g = Psyz_VideoGetDrawArea(), p = Psyz_VideoGetPresentArea();
     float pw = p.ex - p.sx, ph = p.ey - p.sy, a = Wide_PixelAspect();

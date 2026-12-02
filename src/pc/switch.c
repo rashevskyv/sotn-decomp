@@ -125,7 +125,8 @@ void Switch_OnFrame(void) {
     PsyzSize d = Psyz_VideoGetDisplaySize();
     for (int i = 0; i < n; i++) {
         // touch is 1280x720 screen pixels; the display may differ
-        Wide_ScreenToFrame(tx[i] * d.w / 1280, ty[i] * d.h / 720, &x[i], &y[i]);
+        x[i] = (int)(tx[i] * d.w / 1280);
+        y[i] = (int)(ty[i] * d.h / 720);
     }
     PortMenu_Touch(n, x, y);
 }
