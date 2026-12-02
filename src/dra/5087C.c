@@ -6,6 +6,14 @@
 #include "servant.h" // for InitializeMode enum
 #ifdef PLATFORM_PSYZ
 #include "../pc/pc.h"
+#include "../pc/sound_settings.h"
+/* Alucard/Richter/Maria sounds pan from PLAYER X like stage entities. */
+#define SFX_SRC_PLAYER_ON() \
+    (g_SfxSourceX = PLAYER.posX.i.hi, g_SfxSourceValid = true)
+#define SFX_SRC_PLAYER_OFF() (g_SfxSourceValid = false)
+#else
+#define SFX_SRC_PLAYER_ON()
+#define SFX_SRC_PLAYER_OFF()
 #endif
 
 // fake struct for D_801375BC
@@ -1890,6 +1898,7 @@ void RunMainEngine(void) {
         g_Player.unk7E = PLAYER.posY.i.hi;
         g_unkGraphicsStruct.shoveX.val = 0;
         g_unkGraphicsStruct.shoveY.val = 0;
+        SFX_SRC_PLAYER_ON();
         if (g_StageId == STAGE_ST0 || g_PlayableCharacter != PLAYER_ALUCARD) {
             g_PlOvl.D_8013C000();
             g_PlOvl.D_8013C008();
@@ -1897,6 +1906,7 @@ void RunMainEngine(void) {
             EntityAlucard();
             UpdatePlayerEntities();
         }
+        SFX_SRC_PLAYER_OFF();
         g_api.o.UpdateRoomPosition();
         g_api.o.Update();
 
