@@ -9,6 +9,7 @@ open a ring file, scrub/play/step its frames, and save one frame as PNG + TXT
 into <bugs>/<ring name>/ for the hub. Python stdlib only.
 """
 import argparse
+import collections
 import ftplib
 import http.server
 import json
@@ -122,6 +123,40 @@ def read_pngs(folder):
     return frames
 
 
+# Session cache of decoded FTP items: (ip, name) -> (remote size, header, frames).
+# A hit needs the same remote size, so a changed file is fetched again.
+# Memory cap: the 6 most recently used items stay, the oldest is dropped.
+CACHE_MAX = 6
+CACHE = collections.OrderedDict()
+
+
+def cache_get(key, size):
+    hit = CACHE.get(key)
+    if hit and hit[0] == size:
+        CACHE.move_to_end(key)
+        return hit[1], hit[2]
+    return None
+
+
+def cache_put(key, size, h, frames):
+    CACHE[key] = (size, h, frames)
+    CACHE.move_to_end(key)
+    while len(CACHE) > CACHE_MAX:
+        CACHE.popitem(last=False)
+
+
+def remote_size(ip, name):
+    """Ring: file size. PNG folder: PNG count (folders are never rewritten once saved)."""
+    ftp = ftp_connect(ip)
+    try:
+        if is_glitch(name):
+            return len(png_names(ftp.nlst(FTP_DIR + "/" + name)))
+        ftp.voidcmd("TYPE I")
+        return ftp.size(FTP_DIR + "/" + name) or 0
+    finally:
+        ftp.close()
+
+
 def open_ring(q):
     """Runs in a thread: download (FTP) or take (local), then parse with ring_decode."""
     name = os.path.basename(q.get("name", ""))
@@ -129,16 +164,23 @@ def open_ring(q):
         if q.get("src") == "ftp":
             ip = clean_ip(q.get("ip", ""))
             path = os.path.join(ARGS.bugs, "_cache", ip.replace(":", "_") + "_" + name)
-            STATE.update(state="download", unit="bytes")
-            (ftp_fetch_dir if is_glitch(name) else ftp_fetch)(ip, name, path)
             source = "ftp://%s:%d%s/%s" % (ip, FTP_PORT, FTP_DIR, name)
+            STATE.update(state="download", unit="bytes")
+            size = remote_size(ip, name)
+            hit = cache_get((ip, name), size)
+            if hit:
+                return STATE.update(state="ready", h=hit[0], frames=hit[1], path=path, source=source)
+            (ftp_fetch_dir if is_glitch(name) else ftp_fetch)(ip, name, path)
         else:
+            size = None
             path = source = os.path.join(q.get("dir") or ARGS.local, name)
         STATE.update(state="parse")
         if is_glitch(name):
             h, frames = {"fps": 1 / GLITCH_SECS, "game_version": "", "platform": "PNG", "kind": "png"}, read_pngs(path)
         else:
             h, frames = ring_decode.read(path)
+        if size is not None:
+            cache_put((ip, name), size, h, frames)
         STATE.update(state="ready", h=h, frames=frames, path=path, source=source)
     except Exception as e:  # noqa: BLE001 - shown to the user as is
         msg = str(e) or type(e).__name__
@@ -206,13 +248,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.send(page.encode(), "text/html; charset=utf-8")
             if u.path == "/api/list":
                 if q.get("src") == "ftp":
-                    names, labels = ftp_list(clean_ip(q.get("ip", "")))
+                    ip = clean_ip(q.get("ip", ""))
+                    names, labels = ftp_list(ip)
+                    cached = [n for n in names if (ip, n) in CACHE]
                 else:
                     d = q.get("dir") or ARGS.local
                     names = ring_names(os.listdir(d))
+                    cached = []
                     labels = {n: label(n, len(png_names(os.listdir(os.path.join(d, n)))))
                               for n in names if is_glitch(n)}
-                return self.send({"files": names, "labels": labels})
+                return self.send({"files": names, "labels": labels, "cached": cached})
             if u.path == "/api/open":
                 with LOCK:
                     if STATE["state"] in ("download", "parse"):
@@ -277,6 +322,17 @@ def selftest():
             open(os.path.join(d, n), "wb").write(png)
         fr = read_pngs(d)
         assert [f[0]["ms"] for f in fr] == [0, 500] and fr[0][0]["w"] == 426 and fr[0][0]["h"] == 240
+    CACHE.clear()
+    cache_put(("ip", "a"), 10, {}, [1])
+    assert cache_get(("ip", "a"), 10) == ({}, [1]) and cache_get(("ip", "a"), 11) is None
+    assert cache_get(("ip", "b"), 10) is None
+    for i in range(CACHE_MAX):
+        cache_put(("ip", "n%d" % i), 1, {}, [])
+    assert ("ip", "a") not in CACHE and len(CACHE) == CACHE_MAX  # oldest dropped
+    cache_get(("ip", "n0"), 1)  # touch: n0 survives the next eviction
+    cache_put(("ip", "x"), 1, {}, [])
+    assert ("ip", "n0") in CACHE and ("ip", "n1") not in CACHE
+    CACHE.clear()
     print("ringview selftest ok")
 
 
@@ -345,7 +401,8 @@ $("find").onclick = async () => {
     const j = await api("/api/list", where());
     $("msg").textContent = j.files.length ? "записів: " + j.files.length : "записів ring_*.bin / glitch_* немає";
     for (const n of j.files) {
-      const b = document.createElement("button"); b.textContent = j.labels[n] || n;
+      const b = document.createElement("button"); b.dataset.t = j.labels[n] || n;
+      b.textContent = b.dataset.t + (j.cached.includes(n) ? "  [cached]" : "");
       b.onclick = () => openRing(n, b); $("files").append(b);
     }
   } catch (e) { $("msg").className = "err"; $("msg").textContent = "помилка: " + e.message; }
@@ -371,6 +428,7 @@ async function openRing(name, btn) {
     }
     const j = await api("/api/info");
     H = j.header; F = j.frames; cache = new Map();
+    if (src() === "ftp" && btn && !btn.textContent.includes("[cached]")) btn.textContent += "  [cached]";
     $("msg").textContent = H.kind === "png" ? name + ": " + F.length + " PNG, кадр на 0.5 с"
       : name + ": " + F.length + " кадрів, " + H.fps + " fps, " + H.game_version + " " + H.platform;
     $("seek").max = Math.max(0, F.length - 1); $("out").innerHTML = "";
