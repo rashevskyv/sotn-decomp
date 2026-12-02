@@ -25,6 +25,7 @@
 #include "wide.h"
 
 s32 g_WideX;
+unsigned int g_WideGen;
 s32 g_WideY; // always 0: stage art is drawn within the 240-row frame
 s32 g_WideBandTop, g_WideBandBottom;
 s32 g_WideHoldY;
@@ -1070,7 +1071,9 @@ void Wide_OnFrame(void) {
     }
     // The ending art has no extra columns beside the stage frame.
     req.w = MIN(req.w, ((four3 || ending) ? DISP_STAGE_W : WIDE_VIEW_MAX) * k);
-    g_WideX = four3 || ending ? 0 : (Wide_ViewW(req.w, k) - DISP_STAGE_W) / 2;
+    Wide_UpdateX(
+        &g_WideX, &g_WideGen,
+        four3 || ending ? 0 : (Wide_ViewW(req.w, k) - DISP_STAGE_W) / 2);
     Psyz_VideoSetKeepRows((keep || mfill) ? CLIP_TOP : 0,
                           (keep || mfill) ? CLIP_BOTTOM : 0);
 

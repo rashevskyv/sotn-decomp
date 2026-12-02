@@ -6,6 +6,20 @@
 // Above this view width in game pixels the tile budget runs out.
 #define WIDE_VIEW_MAX 960
 
+// Changes only when the horizontal view margin changes.
+#ifdef PLATFORM_PSYZ
+extern unsigned int g_WideGen;
+#else
+#define g_WideGen 0
+#endif
+
+static inline void Wide_UpdateX(int* wide_x, unsigned int* gen, int next_x) {
+    if (*wide_x != next_x) {
+        *wide_x = next_x;
+        ++*gen;
+    }
+}
+
 // Stage scales (size of one game pixel) that fit a screen part of w x h
 // pixels: the 256 columns and the stage clip rows must fit (hi), and the
 // view w / scale must stay within WIDE_VIEW_MAX (lo). lo <= hi always.
