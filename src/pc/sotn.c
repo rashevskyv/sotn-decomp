@@ -141,6 +141,14 @@ static void GameLoopCallback(void) {
                   (g_GameStep == Play_Default ||
                    (g_WideX && g_GameStep >= Play_PrepareNextStage &&
                     g_GameStep <= Play_WaitStagePrg));
+    // Game over in a wide view has the same problem: the OT of the death
+    // frame still holds the HUD digits, the canvases were made again from
+    // the 256-wide VRAM frame, and Psyz_VideoKeepCanvas
+    // (Gameover_AllocResources) failed. The melt then showed only the 4:3
+    // middle, with the game-over picture at the sides. Mode 2 stays until
+    // the canvas is kept
+    castle |= g_WideX && g_GameState == Game_GameOver &&
+              g_GameStep < Gameover_2;
     Psyz_HdTexEnable(castle ? 2 : 1);
     Replay_OnFrame();
     Rewind_OnFrame();
