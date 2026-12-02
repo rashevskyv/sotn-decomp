@@ -183,7 +183,10 @@ void Cutscene_SkipReset(void) {
 
 // Tracks the running dialogue for Cutscene_PadFilter. It never skips: a
 // skip jumped past the script's end, and the endings wait for that end.
-bool Cutscene_TrySkip(Entity* self, s32* primIndex, bool skipping) {
+// A script that waits on a cutscene flag outside a text box shows no
+// dialogue, so Cross and Start stay the game's. The Librarian's script
+// waits so the whole time the player is in his room and in his shop.
+bool Cutscene_TrySkip(Entity* self, const u8* script, bool skipping) {
     if (self->step < 1 || self->step > 6 ||
         !(self->flags & FLAG_HAS_PRIMS) || skipping) {
         if (dialogue_owner == self) {
@@ -194,6 +197,12 @@ bool Cutscene_TrySkip(Entity* self, s32* primIndex, bool skipping) {
     if (dialogue_owner != self) {
         Cutscene_SkipReset();
         dialogue_owner = self;
+    }
+    if (self->step == 1 &&
+        (*script == CSOP_WAIT_FOR_FLAG ||
+         *script == CSOP_WAIT_FOR_FLAG_RESET) &&
+        !(box_first && script >= box_first && script <= box_end)) {
+        return false;
     }
     dialogue_frame = g_Timer;
     dialogue_stage = g_StageId;

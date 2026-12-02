@@ -69,11 +69,11 @@ u8* Lang_NextBox(u8* p);
     g_Dialogue.scriptCur = Lang_NextBox(g_Dialogue.scriptCur);
 u8* CutsceneAddrToPc(u32 psxAddr);
 // Tracks the dialogue for the Start fast-forward (src/pc/voice.c); it no
-// longer skips. It takes primIndex, not &g_Dialogue: NO4 has a Dialogue3,
-// whose primIndex is at another offset.
+// longer skips. It takes scriptCur, not &g_Dialogue: NO4 has a Dialogue3
+// (scriptCur is at 0x00 in every Dialogue type).
 #define CS_TRY_SKIP(self, skipping)                                            \
     do {                                                                       \
-        if (Cutscene_TrySkip(self, g_Dialogue.primIndex, skipping)) {          \
+        if (Cutscene_TrySkip(self, g_Dialogue.scriptCur, skipping)) {          \
             (skipping) = true;                                                 \
         }                                                                      \
     } while (0)
@@ -222,7 +222,7 @@ typedef struct {
 } Dialogue;                  // size = 0x44
 
 #ifdef VERSION_PC
-bool Cutscene_TrySkip(Entity* self, s32* primIndex, bool skipping);
+bool Cutscene_TrySkip(Entity* self, const u8* script, bool skipping);
 u8* Lang_CreditsScript(u8* stock);
 u16* Lang_CreditsGlyph(u8 ch);
 #endif
