@@ -25,6 +25,8 @@ typedef struct {
 #ifdef PLATFORM_PSYZ
 extern int g_RumbleEnabled;
 extern int g_RumbleStrength;
+extern int g_RumbleMin; // percent: the weakest vibration sent
+extern int g_RumbleMax; // percent: the strongest vibration
 
 typedef struct {
     float amp[2];

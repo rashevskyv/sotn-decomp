@@ -321,6 +321,8 @@ void PortIni_Load(const char* path) {
     g_IniScale = INI_DEFAULT_scale;
     g_RumbleEnabled = INI_DEFAULT_rumble;
     g_RumbleStrength = INI_DEFAULT_rumble_strength;
+    g_RumbleMin = INI_DEFAULT_rumble_min;
+    g_RumbleMax = INI_DEFAULT_rumble_max;
     g_DebugAudioHaptic = INI_DEFAULT_debug_audio_haptic;
     if (file) {
         while (fgets(line, sizeof(line), file)) {

@@ -23,6 +23,8 @@
     NUMBER(map_hero_pulse_period, g_MapHeroPeriod, 47, 16, 240, CLAMP, SAVE, "Set the map ring pulse period in frames.") \
     CHOICE(rumble, g_RumbleEnabled, 2, RUMBLE, "Vibrate on HP loss (damage), also on sound effects by their distance (sound), or not at all (off).", rumble_names, "off", "damage", "sound") \
     NUMBER(rumble_strength, g_RumbleStrength, 100, 0, 100, CLAMP, SAVE, "Set vibration strength in percent.") \
+    NUMBER(rumble_min, g_RumbleMin, 8, 0, 100, CLAMP, SAVE, "Set the weakest vibration that is still sent, in percent of full motor power.") \
+    NUMBER(rumble_max, g_RumbleMax, 60, 0, 100, CLAMP, SAVE, "Set the strongest vibration, in percent of full motor power.") \
     CHOICE(sound_mode, g_SoundMode, 0, LOG_DEFAULT, "Force stereo or mono, or follow the original game's save rules.", sound_modes, "stereo", "mono", "save") \
     CHOICE(stereo_pan, g_StereoPan, 0, LOG_DEFAULT, "Use wide-aware sound effect panning or the original PS1 panning.", stereo_pans, "strong", "ps1") \
     NUMBER(debug_audio_haptic, g_DebugAudioHaptic, 0, 0, 1, ONE, SAVE, "Show SFX level meters and sound source marks. Only 1 enables them.") \

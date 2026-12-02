@@ -29,6 +29,8 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `map_hero_pulse_period` | int | `47` | 16–240 | Set the map ring pulse period in frames. |
 | `rumble` | enum | `sound` | `off`, `damage`, `sound` | Vibrate on HP loss (damage), also on sound effects by their distance (sound), or not at all (off). |
 | `rumble_strength` | int | `100` | 0–100 | Set vibration strength in percent. |
+| `rumble_min` | int | `8` | 0–100 | Set the weakest vibration that is still sent, in percent of full motor power. |
+| `rumble_max` | int | `60` | 0–100 | Set the strongest vibration, in percent of full motor power. |
 | `sound_mode` | enum | `stereo` | `stereo`, `mono`, `save` | Force stereo or mono, or follow the original game's save rules. |
 | `stereo_pan` | enum | `strong` | `strong`, `ps1` | Use wide-aware sound effect panning or the original PS1 panning. |
 | `debug_audio_haptic` | int | `0` | 0–1 | Show SFX level meters and sound source marks. Only 1 enables them. |

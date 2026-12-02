@@ -28,6 +28,8 @@ static void CheckAmp(HapticValue value, float expected) {
 }
 
 int main(void) {
+    g_RumbleMin = 0; // identity mapping for the checks below
+    g_RumbleMax = 100;
     // At 60 Hz, 100 ms is six samples, followed by a zero.
     Haptic_Init();
     Haptic_Pulse(HAPTIC_BOTH, 0.75f, 100);
@@ -155,6 +157,37 @@ int main(void) {
     Haptic_Mix(sfx);
     Haptic_Frame();
     CheckAmp(output[1], 0.0f);
+    // The min..max mapping: 0 stays 0, (0, 1] goes onto [min, max], then
+    // the strength multiplies. The test (amp 1) gives max.
+    g_RumbleEnabled = 1;
+    g_RumbleStrength = 100;
+    g_RumbleMin = 10;
+    g_RumbleMax = 60;
+    Haptic_Set(HAPTIC_LEFT, 0.0f, 0, 0);
+    Haptic_Frame();
+    CheckAmp(output[0], 0.0f);
+    Haptic_Set(HAPTIC_LEFT, 1.0f, 0, 0);
+    Haptic_Frame();
+    CheckAmp(output[0], 0.6f);
+    Haptic_Set(HAPTIC_LEFT, 0.5f, 0, 0);
+    Haptic_Frame();
+    CheckAmp(output[0], 0.35f);
+    Haptic_Set(HAPTIC_LEFT, 0.01f, 0, 0);
+    Haptic_Frame();
+    CheckAmp(output[0], 0.105f);
+    g_RumbleStrength = 50; // the master multiplies the mapped value
+    Haptic_Frame();
+    CheckAmp(output[0], 0.0525f);
+    g_RumbleStrength = 100;
+    g_RumbleMin = 80; // min > max: max for both
+    Haptic_Set(HAPTIC_LEFT, 0.5f, 0, 0);
+    Haptic_Frame();
+    CheckAmp(output[0], 0.6f);
+    Haptic_Set(HAPTIC_LEFT, 0.0f, 0, 0);
+    Haptic_StartTest();
+    Haptic_Frame();
+    CheckAmp(output[0], 0.6f);
+    Haptic_Stop();
     Haptic_Shutdown();
     return 0;
 }
