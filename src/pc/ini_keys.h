@@ -21,7 +21,7 @@
     NUMBER(look_stick_dead, g_LookDead, 20, 5, 90, CLAMP, SAVE, "Set the right stick dead zone in percent.") \
     NUMBER(map_hero_pulse, g_MapHeroPulse, 1, 0, 1, BOOL, SAVE, "Pulse a ring around the hero's room on the port map.") \
     NUMBER(map_hero_pulse_period, g_MapHeroPeriod, 47, 16, 240, CLAMP, SAVE, "Set the map ring pulse period in frames.") \
-    CHOICE(rumble, g_RumbleEnabled, 1, RUMBLE, "Pulse vibration on HP loss or disable vibration.", rumble_names, "off", "damage") \
+    CHOICE(rumble, g_RumbleEnabled, 2, RUMBLE, "Vibrate on HP loss (damage), also on sound effects by their distance (sound), or not at all (off).", rumble_names, "off", "damage", "sound") \
     NUMBER(rumble_strength, g_RumbleStrength, 100, 0, 100, CLAMP, SAVE, "Set vibration strength in percent.") \
     CHOICE(sound_mode, g_SoundMode, 0, LOG_DEFAULT, "Force stereo or mono, or follow the original game's save rules.", sound_modes, "stereo", "mono", "save") \
     CHOICE(stereo_pan, g_StereoPan, 0, LOG_DEFAULT, "Use wide-aware sound effect panning or the original PS1 panning.", stereo_pans, "strong", "ps1") \

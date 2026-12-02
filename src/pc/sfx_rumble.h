@@ -2,6 +2,9 @@
 #ifndef SFX_RUMBLE_H
 #define SFX_RUMBLE_H
 
+#include "haptic.h"
+#include <stdbool.h>
+
 typedef enum {
     SFX_RUMBLE_NONE,
     SFX_RUMBLE_SWING,
@@ -23,10 +26,26 @@ typedef enum {
     SFX_RUMBLE_BOSS_BIG,
     SFX_RUMBLE_BOSS_HURT,
     SFX_RUMBLE_PLAYER_HURT, // reserved for the player HP hook
+    SFX_RUMBLE_CLASSES,
 } SfxRumbleClass;
 
 // PS1 SFX ids and Saturn stage ids (using the PS1 stand-ins).
 // Do not use for SaturnSfx_PlayMaria: her bank reuses PS1 ids 0x700..0x72F.
 SfxRumbleClass SfxRumble_ClassOf(unsigned id);
+const char* SfxRumble_ClassName(SfxRumbleClass cls);
+
+// The game asks for SFX id at volume vol (0..127). dx = source screen X
+// minus the player X; own = the player, its weapons or no source (dx 0).
+void SfxRumble_OnPlay(unsigned id, int vol, int dx, bool own);
+// A key-on of SFX id (sequenced sounds re-pulse, see the table)
+void SfxRumble_OnNote(unsigned id);
+// The player lost HP: the PLAYER_HURT row, the other slots muted a while.
+void SfxRumble_OnHurt(void);
+// Once per game frame in play: the SFX rumble of this frame (left, right).
+void SfxRumble_Frame(HapticValue out[2]);
+// Out of play (menus, movies): drop all slots.
+void SfxRumble_Clear(void);
+// The distance curve alone, for the host test: 0..1 for |dx| in pixels.
+float SfxRumble_DistanceGain(int dx);
 
 #endif

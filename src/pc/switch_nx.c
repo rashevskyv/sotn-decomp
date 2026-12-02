@@ -472,10 +472,12 @@ static void SwitchNx_SendVibration(const HidVibrationValue values[2]) {
     // the first 8 sends of a run and every change of the result
     if (g_HapticDebug.send_count <= 8 || g_HapticDebug.send_result != before) {
         fprintf(stderr,
-                "[haptic] send %u: rc 0x%x amp %.2f/%.2f handles %u test %d\n",
+                "[haptic] send %u: rc 0x%x amp %.2f+%.2f/%.2f+%.2f handles %u "
+                "test %d\n",
                 g_HapticDebug.send_count, g_HapticDebug.send_result,
-                values[first].amp_low,
+                values[first].amp_low, values[first].amp_high,
                 values[g_HapticDebug.handles > 1 ? 1 : first].amp_low,
+                values[g_HapticDebug.handles > 1 ? 1 : first].amp_high,
                 g_HapticDebug.handles, g_HapticDebug.testing);
     }
 }
@@ -556,7 +558,8 @@ void SwitchNx_UpdateVibration(void) {
 
 void HapticBackend_Send(const HapticValue values[2]) {
     static bool logged_focus, logged_handles; // each drop cause once a run
-    const bool silent = values[0].amp <= 0.0f && values[1].amp <= 0.0f;
+    const bool silent = values[0].amp_low <= 0.0f && values[0].amp_high <= 0.0f &&
+                        values[1].amp_low <= 0.0f && values[1].amp_high <= 0.0f;
     if (silent || !SwitchNx_HapticFocused()) {
         if (!silent && !logged_focus) {
             logged_focus = true;
@@ -592,10 +595,20 @@ void HapticBackend_Send(const HapticValue values[2]) {
         fprintf(stderr, "[haptic] test: system vibration off, session rc 0x%x\n",
                 g_HapticDebug.permit_result);
     }
-    const HidVibrationValue bands[2] = {
-        {values[0].amp, values[0].freq_low, values[0].amp, values[0].freq_high},
-        {values[1].amp, values[1].freq_low, values[1].amp, values[1].freq_high},
-    };
+    HidVibrationValue bands[2];
+    for (int i = 0; i < 2; i++) {
+        bands[i] = (HidVibrationValue){values[i].amp_low, values[i].freq_low,
+                                       values[i].amp_high, values[i].freq_high};
+    }
+    // One Joy-Con alone feels both sides (the stronger band of each), except
+    // in the RUMBLE TEST, which checks one side at a time.
+    if (g_HapticDebug.handles == 1 && !g_HapticDebug.testing) {
+        const int lo = values[1].amp_low > values[0].amp_low;
+        const int hi = values[1].amp_high > values[0].amp_high;
+        bands[0] = bands[1] = (HidVibrationValue){
+            values[lo].amp_low, values[lo].freq_low, values[hi].amp_high,
+            values[hi].freq_high};
+    }
     SwitchNx_SendVibration(bands);
     vibration.vibrating = true;
 }

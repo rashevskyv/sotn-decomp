@@ -198,7 +198,7 @@ static const struct {
     [ITEM_GLITCH_SAVE] = {464, "SAVE BUG FRAMES", 465, "LAST 7 S TO A RING FILE, 30 S TO PNGS. HOLD L3."},
     [ITEM_GLITCH_RING] = {466, "GLITCH RING", 467, "KEEP RECENT FRAMES IN MEMORY."},
     // English only for now (no uk words yet)
-    [ITEM_RUMBLE] = {-1, "RUMBLE", -1, "THE PAD SHAKES WHEN YOU LOSE HP."},
+    [ITEM_RUMBLE] = {-1, "RUMBLE", -1, "SHAKE ON HP LOSS, OR ALSO ON NEAR SOUNDS."},
     [ITEM_RUMBLE_TEST] = {-1, "RUMBLE TEST", -1, "LEFT MOTOR, THEN RIGHT. RESULT AT THE TOP."},
     [ITEM_AVPANEL] = {-1, "SOUND/RUMBLE PANEL", -1, "SFX METERS AND SOURCE MARKS AT THE BOTTOM."},
 };
@@ -1784,9 +1784,9 @@ static void Change(int dir) {
         g_RelicToggle ^= 1;
         PortIni_Save();
     } else if (it == ITEM_RUMBLE) {
-        g_RumbleEnabled ^= 1;
+        g_RumbleEnabled = (g_RumbleEnabled + dir + RUMBLE_MODES) % RUMBLE_MODES;
         fprintf(stderr, "[haptic] menu: rumble %s\n",
-                g_RumbleEnabled ? "damage" : "off");
+                Haptic_ModeName(g_RumbleEnabled));
         PortIni_Save();
     } else if (it == ITEM_JPCARDS) {
         g_JpCards = (g_JpCards + dir + JP_CARDS_MODES) % JP_CARDS_MODES;
@@ -2968,7 +2968,9 @@ static void ItemValue(char* line, int it) {
         break;
     case ITEM_RUMBLE:
         AddValue(line, g_RumbleEnabled ? -1 : P_OFF,
-                 g_RumbleEnabled ? "DAMAGE" : "OFF");
+                 g_RumbleEnabled == RUMBLE_SOUND ? "SOUND"
+                 : g_RumbleEnabled               ? "DAMAGE"
+                                                 : "OFF");
         break;
     case ITEM_JPCARDS:
         AddValue(line, g_JpCards == JP_CARDS_EXTRA ? 261

@@ -7,6 +7,7 @@
 #ifdef PLATFORM_PSYZ
 #include "../pc/sound_settings.h"
 #include "../pc/audio_haptic_debug.h"
+#include "../pc/sfx_rumble.h"
 #include <lba.h>
 #include <stdio.h> // [xa] log lines: XA music start and loop seek
 #include <string.h>
@@ -445,7 +446,18 @@ static void SfxVoiceKeyOn(s16 voice, s16 vabId, s16 prog, s16 tone, s16 note,
                           s16 fine, s16 volL, s16 volR, s16 sfxId) {
     if (SsUtKeyOnV(voice, vabId, prog, tone, note, fine, volL, volR) >= 0) {
         AudioHaptic_RecordKeyOn(sfxId + SFX_START, volL, volR);
+        SfxRumble_OnNote(sfxId + SFX_START);
     }
+}
+
+// SFX rumble at queue time (src/pc/sfx_rumble.c); reads the source, never
+// changes it. Own = no source, or the player and its weapons (the entities
+// below STAGE_ENTITY_START): near, both sides.
+static void SfxRumbleOnPlay(s16 sfxId, u16 vol, u8 kind, s16 x) {
+    const bool own = kind == SFX_SRC_NONE ||
+                     (g_SfxSourceValid &&
+                      g_CurrentEntity < &g_Entities[STAGE_ENTITY_START]);
+    SfxRumble_OnPlay(sfxId, vol & 0x7F, own ? 0 : x - PLAYER.posX.i.hi, own);
 }
 #else
 #define SFX_METER_ID(id)
@@ -1556,6 +1568,7 @@ s32 PlaySfxVolPan(s16 sfxId, u16 sfxVol, s16 sfxPan) {
         return -2;
     }
 #ifdef PLATFORM_PSYZ
+    SfxRumbleOnPlay(sfxId, sfxVol, markKind, markX);
     if (SaturnSfx_Play(&sfxId, sfxVol & 0x7F, strongPan ? strongPan : sfxPan)) {
         AudioHaptic_RecordSfx(sfxId, markKind, markX);
         return 0;
@@ -1624,6 +1637,7 @@ void PlaySfx(s16 sfxId) {
             pan = SoundPan_FromScreenX(markX, g_WideX);
         }
     }
+    SfxRumbleOnPlay(sfxId, 0x7F, markKind, markX);
     if (SaturnSfx_Play(&sfxId, 0x7F, pan)) {
         AudioHaptic_RecordSfx(sfxId, markKind, markX);
         return;

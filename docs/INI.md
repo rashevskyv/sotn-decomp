@@ -27,7 +27,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `look_stick_dead` | int | `20` | 5–90 | Set the right stick dead zone in percent. |
 | `map_hero_pulse` | int | `1` | 0–1 | Pulse a ring around the hero's room on the port map. |
 | `map_hero_pulse_period` | int | `47` | 16–240 | Set the map ring pulse period in frames. |
-| `rumble` | enum | `damage` | `off`, `damage` | Pulse vibration on HP loss or disable vibration. |
+| `rumble` | enum | `sound` | `off`, `damage`, `sound` | Vibrate on HP loss (damage), also on sound effects by their distance (sound), or not at all (off). |
 | `rumble_strength` | int | `100` | 0–100 | Set vibration strength in percent. |
 | `sound_mode` | enum | `stereo` | `stereo`, `mono`, `save` | Force stereo or mono, or follow the original game's save rules. |
 | `stereo_pan` | enum | `strong` | `strong`, `ps1` | Use wide-aware sound effect panning or the original PS1 panning. |

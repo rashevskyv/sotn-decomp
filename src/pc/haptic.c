@@ -17,6 +17,7 @@ HapticDebug g_HapticDebug = {.pad_id = -1, .permitted = -1};
 
 static struct {
     HapticValue steady;
+    HapticValue sfx; // Haptic_Mix, for one frame
     float pulse_amp;
     unsigned pulse_frames;
     unsigned frames_left;
@@ -26,8 +27,18 @@ static bool initialized;
 static bool output_active;
 static unsigned test_frames; // RUMBLE TEST frames left, left side first
 
+static const char* const mode_names[RUMBLE_MODES] = {"off", "damage", "sound"};
+
 static float ClampAmp(float amp) {
     return amp > 0.0f ? (amp < 1.0f ? amp : 1.0f) : 0.0f;
+}
+
+static float MaxAmp(const HapticValue* value) {
+    return value->amp_low > value->amp_high ? value->amp_low : value->amp_high;
+}
+
+const char* Haptic_ModeName(int mode) {
+    return mode >= 0 && mode < RUMBLE_MODES ? mode_names[mode] : "?";
 }
 
 static bool Enabled(void) {
@@ -35,8 +46,8 @@ static bool Enabled(void) {
 }
 
 static void Send(const HapticValue values[2]) {
-    g_HapticDebug.amp[0] = values[0].amp;
-    g_HapticDebug.amp[1] = values[1].amp;
+    g_HapticDebug.amp[0] = MaxAmp(&values[0]);
+    g_HapticDebug.amp[1] = MaxAmp(&values[1]);
 #if defined(__SWITCH__) || defined(_WIN32)
     HapticBackend_Send(values);
 #else
@@ -60,7 +71,7 @@ void Haptic_Stop(void) {
     g_HapticDebug.testing = 0;
     if (output_active) {
         const HapticValue silent[2] = {
-            {0, LOW_HZ, HIGH_HZ}, {0, LOW_HZ, HIGH_HZ}};
+            {0, LOW_HZ, 0, HIGH_HZ}, {0, LOW_HZ, 0, HIGH_HZ}};
         Send(silent);
         output_active = false;
     }
@@ -83,12 +94,24 @@ void Haptic_Set(HapticSide side, float amp, float freq_low, float freq_high) {
     if (!Enabled()) {
         return;
     }
-    const HapticValue value = {ClampAmp(amp), freq_low > 0 ? freq_low : LOW_HZ,
-                               freq_high > 0 ? freq_high : HIGH_HZ};
+    const HapticValue value = {
+        ClampAmp(amp), freq_low > 0 ? freq_low : LOW_HZ, ClampAmp(amp),
+        freq_high > 0 ? freq_high : HIGH_HZ};
     for (int i = 0; i < 2; i++) {
         if (side & (1 << i)) {
             motors[i].steady = value;
         }
+    }
+}
+
+void Haptic_Mix(const HapticValue values[2]) {
+    if (!Enabled()) {
+        return;
+    }
+    for (int i = 0; i < 2; i++) {
+        motors[i].sfx = values[i];
+        motors[i].sfx.amp_low = ClampAmp(values[i].amp_low);
+        motors[i].sfx.amp_high = ClampAmp(values[i].amp_high);
     }
 }
 
@@ -108,10 +131,11 @@ void Haptic_Pulse(HapticSide side, float amp, unsigned ms) {
 
 // One hook for every platform, called before Cheat_OnFrame: HP refill
 // restores HP later in the same frame, so the drop is seen here first.
-void Haptic_OnHp(int hp) {
+bool Haptic_OnHp(int hp) {
     static int last_hp = -1;
     static unsigned logged;
-    if (last_hp > 0 && hp < last_hp) {
+    const bool hit = last_hp > 0 && hp < last_hp;
+    if (hit) {
         Haptic_Pulse(HAPTIC_BOTH, 0.75f, 150);
         if (logged < 8) { // the first 8 per run
             logged++;
@@ -120,6 +144,7 @@ void Haptic_OnHp(int hp) {
         }
     }
     last_hp = hp;
+    return hit;
 }
 
 void Haptic_StartTest(void) {
@@ -128,7 +153,7 @@ void Haptic_StartTest(void) {
         return;
     }
     fprintf(stderr, "[haptic] test start: rumble %s strength %d\n",
-            g_RumbleEnabled ? "damage" : "off", g_RumbleStrength);
+            Haptic_ModeName(g_RumbleEnabled), g_RumbleStrength);
     test_frames = 2 * TEST_SIDE_FRAMES;
     g_HapticDebug.notice_frames = NOTICE_FRAMES;
     Haptic_TestClick(HAPTIC_LEFT);
@@ -155,27 +180,41 @@ void Haptic_Frame(void) {
 
     HapticValue values[2];
     for (int i = 0; i < 2; i++) {
-        HapticValue value = {0, LOW_HZ, HIGH_HZ};
-        if (motors[i].steady.amp > 0.0f) {
+        HapticValue value = {0, LOW_HZ, 0, HIGH_HZ};
+        if (MaxAmp(&motors[i].steady) > 0.0f) {
             value = motors[i].steady;
         }
         if (motors[i].frames_left) {
             float amp = motors[i].pulse_amp * motors[i].frames_left /
                         motors[i].pulse_frames;
-            if (amp > value.amp) {
-                value = (HapticValue){amp, LOW_HZ, HIGH_HZ};
+            if (amp > MaxAmp(&value)) {
+                value = (HapticValue){amp, LOW_HZ, amp, HIGH_HZ};
             }
             motors[i].frames_left--;
         }
-        if (test_side) {
-            value = (HapticValue){(test_side & (1 << i)) != 0, LOW_HZ, HIGH_HZ};
+        // the SFX layer wins a band where it is stronger, with its frequency
+        const HapticValue* sfx = &motors[i].sfx;
+        if (sfx->amp_low > value.amp_low) {
+            value.amp_low = sfx->amp_low;
+            value.freq_low = sfx->freq_low;
         }
-        value.amp *= ClampAmp(g_RumbleStrength / 100.0f);
+        if (sfx->amp_high > value.amp_high) {
+            value.amp_high = sfx->amp_high;
+            value.freq_high = sfx->freq_high;
+        }
+        motors[i].sfx = (HapticValue){0};
+        if (test_side) {
+            const float on = (test_side & (1 << i)) != 0;
+            value = (HapticValue){on, LOW_HZ, on, HIGH_HZ};
+        }
+        const float strength = ClampAmp(g_RumbleStrength / 100.0f);
+        value.amp_low *= strength;
+        value.amp_high *= strength;
         values[i] = value;
     }
 
     g_HapticDebug.testing = test_side != 0;
-    bool active = values[0].amp > 0.0f || values[1].amp > 0.0f;
+    bool active = MaxAmp(&values[0]) > 0.0f || MaxAmp(&values[1]) > 0.0f;
     if (active || output_active) {
         Send(values);
     }

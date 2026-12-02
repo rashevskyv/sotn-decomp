@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "pc.h"
 #include "haptic.h"
+#include "sfx_rumble.h"
 #include "audio_haptic_debug.h"
 #include "spawn_point.h"
 #include "rewind.h"
@@ -144,7 +145,9 @@ static void GameLoopCallback(void) {
     Replay_OnFrame();
     Rewind_OnFrame();
     SpawnPoint_OnFrame();
-    Haptic_OnHp(g_Status.hp); // before cheat_refill restores the HP
+    if (Haptic_OnHp(g_Status.hp)) { // before cheat_refill restores the HP
+        SfxRumble_OnHurt();
+    }
     Cheat_OnFrame();
     Editor_OnFrame();
     if (!g_IsMoviePlaying) {
@@ -164,6 +167,14 @@ static void GameLoopCallback(void) {
     // no damage rumble in menus; the RUMBLE TEST (port menu) goes on
     if (!in_play && !Haptic_TestRunning()) {
         Haptic_Stop();
+    }
+    // rumble = sound: the SFX of this frame (sfx_rumble.c), in play only
+    if (in_play && g_RumbleEnabled == RUMBLE_SOUND) {
+        HapticValue sfx[2];
+        SfxRumble_Frame(sfx);
+        Haptic_Mix(sfx);
+    } else {
+        SfxRumble_Clear();
     }
     AudioHaptic_Frame();
     Haptic_Frame();
