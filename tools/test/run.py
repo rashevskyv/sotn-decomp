@@ -173,6 +173,27 @@ def t_ini_round_trip(_o):
             assert result.returncode == 0, result.stdout + result.stderr
 
 
+def t_dialogue_pad(_o):
+    cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    if not cc:
+        raise Skip("no C compiler")
+    psyz_include = Path(REPO) / "tools" / "psyz" / "psyz" / "include"
+    if not psyz_include.is_dir():
+        raise Skip("tools/psyz is not initialized")
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = os.path.join(tmp, "voice_pad_test")
+        r = sh([
+            cc, "-std=gnu17", "-ffunction-sections", "-fdata-sections",
+            "-Wl,--gc-sections", "-DVERSION_PC", "-DPLATFORM_PSYZ", "-D__psyz",
+            "-D_internal_version_us", "-DHARD_LINK", "-DNON_MATCHING",
+            "-Iinclude", "-Isrc/dra", "-Isrc/pc", "-I", str(psyz_include),
+            "src/pc/voice_pad_test.c", "src/pc/voice.c", "-o", exe,
+        ], cwd=REPO)
+        assert r.returncode == 0, "compile: " + r.stderr[-1500:]
+        r = sh([exe])
+        assert r.returncode == 0, (r.stdout + r.stderr)[-800:]
+
+
 def t_haptic(_o):
     cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
     if not cc:
@@ -422,7 +443,7 @@ def t_ringview(_o):
 
 
 OFFLINE = [t_lang_selftest, t_wide_maths, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_sfx_rumble, t_ini_docs, t_ini_round_trip,
-           t_prim_alloc, t_script_tables, t_hd_names, t_hd_parity,
+           t_prim_alloc, t_dialogue_pad, t_script_tables, t_hd_names, t_hd_parity,
            t_stock_guard_selftest, t_no_stock_in_git, t_pcdata_runs, t_ring_decode, t_ringview]
 
 
