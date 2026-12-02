@@ -8,7 +8,8 @@
 
 s32 PlaySfxVolPan(s16 sfxId, u16 sfxVol, s16 sfxPan);
 
-// Config is read before Psyz starts its audio thread.
+// Read at boot and switched by the port menu. The audio thread only reads
+// it to skip the peak scan.
 int g_DebugAudioHaptic;
 AudioHapticDebug g_AudioHapticDebug;
 
@@ -17,10 +18,7 @@ _Static_assert(sizeof(unsigned) == 4 && ATOMIC_INT_LOCK_FREE == 2,
                "audio peaks need lock-free 32-bit atomics");
 
 static unsigned key_ons;
-static bool chord_held, test_requested;
-static Uint64 test_start;
-enum { TEST_IDLE, TEST_LEFT, TEST_RIGHT };
-static int test_phase;
+static bool chord_held;
 
 // The SDL audio callback pulls the finished S16 stereo mix. Keep both
 // channels in one atomic so the game thread can take and reset one pair.
@@ -59,12 +57,19 @@ void AudioHaptic_RecordKeyOn(unsigned id, int vol_l, int vol_r) {
     }
 }
 
+// L+R+X while the panel is on starts the RUMBLE TEST (haptic.c)
 void AudioHaptic_SetChord(bool held) {
-    test_requested |= held && !chord_held;
+    if (held && !chord_held && !Haptic_TestRunning()) {
+        Haptic_StartTest();
+    }
     chord_held = held;
 }
 
-void AudioHaptic_Frame(bool can_test) {
+void Haptic_TestClick(HapticSide side) {
+    PlaySfxVolPan(SFX_UI_CONFIRM, 0x7F, side == HAPTIC_LEFT ? -8 : 8);
+}
+
+void AudioHaptic_Frame(void) {
     if (!g_DebugAudioHaptic) {
         return;
     }
@@ -98,24 +103,5 @@ void AudioHaptic_Frame(bool can_test) {
             g_AudioHapticDebug.key_ons_per_second += rate[i].key_ons;
             g_AudioHapticDebug.sends_per_second += rate[i].sends;
         }
-    }
-
-    if (!can_test) {
-        test_phase = TEST_IDLE;
-    } else if (test_requested && test_phase == TEST_IDLE) {
-        test_start = now;
-        test_phase = TEST_LEFT;
-        PlaySfxVolPan(SFX_UI_CONFIRM, 0x7F, -8);
-    }
-    test_requested = false;
-
-    if (test_phase != TEST_IDLE && now - test_start >= 1000) {
-        test_phase = TEST_IDLE;
-    } else if (test_phase == TEST_LEFT && now - test_start >= 500) {
-        test_phase = TEST_RIGHT;
-        PlaySfxVolPan(SFX_UI_CONFIRM, 0x7F, 8);
-    }
-    if (test_phase != TEST_IDLE) {
-        Haptic_TestFrame(test_phase == TEST_LEFT ? HAPTIC_LEFT : HAPTIC_RIGHT);
     }
 }

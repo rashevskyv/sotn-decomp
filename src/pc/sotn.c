@@ -144,6 +144,7 @@ static void GameLoopCallback(void) {
     Replay_OnFrame();
     Rewind_OnFrame();
     SpawnPoint_OnFrame();
+    Haptic_OnHp(g_Status.hp); // before cheat_refill restores the HP
     Cheat_OnFrame();
     Editor_OnFrame();
     if (!g_IsMoviePlaying) {
@@ -156,14 +157,15 @@ static void GameLoopCallback(void) {
     void Win_OnFrame(void);
     Win_OnFrame();
 #endif
-    const bool can_test = g_GameState == Game_Play &&
-                          g_GameStep == Play_Default &&
-                          g_GameEngineStep == Engine_Normal &&
-                          !PortMenu_IsOpen() && !g_IsMoviePlaying;
-    if (!can_test) {
+    const bool in_play = g_GameState == Game_Play &&
+                         g_GameStep == Play_Default &&
+                         g_GameEngineStep == Engine_Normal &&
+                         !PortMenu_IsOpen() && !g_IsMoviePlaying;
+    // no damage rumble in menus; the RUMBLE TEST (port menu) goes on
+    if (!in_play && !Haptic_TestRunning()) {
         Haptic_Stop();
     }
-    AudioHaptic_Frame(can_test);
+    AudioHaptic_Frame();
     Haptic_Frame();
 }
 

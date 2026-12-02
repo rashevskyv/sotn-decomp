@@ -2,6 +2,7 @@
 #include <game.h>
 #include "pc.h"
 #include "haptic.h"
+#include "audio_haptic_debug.h"
 #include "glitch_ring.h"
 #include "spawn_point.h"
 #include "rewind.h"
@@ -322,6 +323,9 @@ int Main(int argc, char* argv[]) {
     }
     Buttons_Update();
     GlitchRing_Init(SOTN_VERSION);
+    fprintf(stderr, "[haptic] boot: rumble %s strength %d panel %d\n",
+            g_RumbleEnabled ? "damage" : "off", g_RumbleStrength,
+            g_DebugAudioHaptic);
     Haptic_Init();
     MainGame();
     Haptic_Shutdown();

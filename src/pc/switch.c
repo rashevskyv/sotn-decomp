@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Nintendo Switch glue: boot log, optional CD audio, rumble on damage.
+// Nintendo Switch glue: boot log, optional CD audio, the vibration pad.
 #include <game.h>
 #include "glitch_ring.h"
-#include "haptic.h"
 #include <libcd.h>
 #include <sfx.h>
 #include <psyz/audio.h>
@@ -101,9 +100,9 @@ static void Switch_ResumeCreditsAudio(void) {
             restarted ? "restarted" : "failed");
 }
 
-// Called on every vsync. A short rumble when the player loses HP.
+// Called on every vsync: the vibration pad and touch. The rumble on HP loss
+// is Haptic_OnHp (sotn.c).
 void Switch_OnFrame(void) {
-    static s32 last_hp = -1;
     static bool first_frame = true;
     if (first_frame) {
         first_frame = false;
@@ -112,11 +111,6 @@ void Switch_OnFrame(void) {
     if (SwitchNx_TakeAudioResume()) {
         Switch_ResumeCreditsAudio();
     }
-    s32 hp = g_Status.hp;
-    if (last_hp > 0 && hp < last_hp) {
-        Haptic_Pulse(HAPTIC_BOTH, 0.75f, 150);
-    }
-    last_hp = hp;
     void SwitchNx_UpdateVibration(void);
     SwitchNx_UpdateVibration();
 

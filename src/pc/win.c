@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Native Windows glue: runs from the folder of sotn.exe, log file, default
-// cue sheet and sotn.ini, rumble on damage (as src/pc/switch.c).
+// cue sheet and sotn.ini, the SDL rumble backend.
 #include <game.h>
 #include "glitch_ring.h"
 #include "haptic.h"
@@ -82,7 +82,8 @@ void Win_Init(int* argc, char*** argv) {
     *argv = args;
 }
 
-// Called on every vsync. A short rumble when the player loses HP.
+// Called on every vsync: F8 saves the glitch ring. The rumble on HP loss is
+// Haptic_OnHp (sotn.c); the SDL rumble backend is below.
 void Win_OnFrame(void) {
     static bool f8_down;
     bool f8 = SDL_GetKeyboardState(NULL)[SDL_SCANCODE_F8];
@@ -100,13 +101,6 @@ void Win_OnFrame(void) {
         }
     }
     f8_down = f8;
-
-    static s32 last_hp = -1;
-    s32 hp = g_Status.hp;
-    if (last_hp > 0 && hp < last_hp) {
-        Haptic_Pulse(HAPTIC_BOTH, 0.75f, 150);
-    }
-    last_hp = hp;
 }
 
 void HapticBackend_Send(const HapticValue values[2]) {

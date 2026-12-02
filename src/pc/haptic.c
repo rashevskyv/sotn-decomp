@@ -2,10 +2,13 @@
 #include "haptic.h"
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #ifdef PLATFORM_PSYZ
 enum { LOW_HZ = 160, HIGH_HZ = 320, FRAMES_PER_SECOND = 60 };
+// RUMBLE TEST: 0.5 s per side; its result line stays 5 s after the end
+enum { TEST_SIDE_FRAMES = 30, NOTICE_FRAMES = 2 * TEST_SIDE_FRAMES + 300 };
 
 int g_RumbleEnabled = 1;
 int g_RumbleStrength = 100;
@@ -20,7 +23,7 @@ static struct {
 
 static bool initialized;
 static bool output_active;
-static HapticSide test_side;
+static unsigned test_frames; // RUMBLE TEST frames left, left side first
 
 static float ClampAmp(float amp) {
     return amp > 0.0f ? (amp < 1.0f ? amp : 1.0f) : 0.0f;
@@ -40,8 +43,10 @@ static void Send(const HapticValue values[2]) {
 #endif
 }
 
+// Init also with rumble off: the menu can switch it on later, and the
+// RUMBLE TEST runs with it off. Enabled() gates the damage pulses.
 void Haptic_Init(void) {
-    if (initialized || !g_RumbleEnabled || g_RumbleStrength <= 0) {
+    if (initialized) {
         return;
     }
     initialized = true;
@@ -59,7 +64,7 @@ void Haptic_Stop(void) {
         output_active = false;
     }
     memset(motors, 0, sizeof(motors));
-    test_side = 0;
+    test_frames = 0;
 }
 
 void Haptic_Shutdown(void) {
@@ -100,10 +105,49 @@ void Haptic_Pulse(HapticSide side, float amp, unsigned ms) {
     }
 }
 
-void Haptic_TestFrame(HapticSide side) { test_side = side; }
+// One hook for every platform, called before Cheat_OnFrame: HP refill
+// restores HP later in the same frame, so the drop is seen here first.
+void Haptic_OnHp(int hp) {
+    static int last_hp = -1;
+    static unsigned logged;
+    if (last_hp > 0 && hp < last_hp) {
+        Haptic_Pulse(HAPTIC_BOTH, 0.75f, 150);
+        if (logged < 8) { // the first 8 per run
+            logged++;
+            fprintf(stderr, "[haptic] hp %d -> %d: pulse %s\n", last_hp, hp,
+                    Enabled() ? "sent" : "skipped, rumble off");
+        }
+    }
+    last_hp = hp;
+}
+
+void Haptic_StartTest(void) {
+    if (!initialized) {
+        fprintf(stderr, "[haptic] test: not started, no init\n");
+        return;
+    }
+    fprintf(stderr, "[haptic] test start: rumble %s strength %d\n",
+            g_RumbleEnabled ? "damage" : "off", g_RumbleStrength);
+    test_frames = 2 * TEST_SIDE_FRAMES;
+    g_HapticDebug.notice_frames = NOTICE_FRAMES;
+    Haptic_TestClick(HAPTIC_LEFT);
+}
+
+bool Haptic_TestRunning(void) { return test_frames != 0; }
 
 void Haptic_Frame(void) {
-    if (!Enabled()) {
+    if (g_HapticDebug.notice_frames) {
+        g_HapticDebug.notice_frames--;
+    }
+    HapticSide test_side = 0;
+    if (test_frames) {
+        test_side = test_frames > TEST_SIDE_FRAMES ? HAPTIC_LEFT : HAPTIC_RIGHT;
+        if (--test_frames == TEST_SIDE_FRAMES) {
+            Haptic_TestClick(HAPTIC_RIGHT);
+        }
+    }
+    // the test is an explicit request: it runs with rumble off too
+    if (!Enabled() && !test_side) {
         Haptic_Stop();
         return;
     }
@@ -130,11 +174,19 @@ void Haptic_Frame(void) {
     }
 
     g_HapticDebug.testing = test_side != 0;
-    test_side = 0;
     bool active = values[0].amp > 0.0f || values[1].amp > 0.0f;
     if (active || output_active) {
         Send(values);
     }
     output_active = active;
+    if (test_side && !test_frames) { // after the last test send
+        fprintf(stderr,
+                "[haptic] test end: init %08X handles %u pad %d style %02X "
+                "send %08X sends %u sys %d/%08X\n",
+                g_HapticDebug.init_result, g_HapticDebug.handles,
+                g_HapticDebug.pad_id, g_HapticDebug.style,
+                g_HapticDebug.send_result, g_HapticDebug.send_count,
+                g_HapticDebug.permitted, g_HapticDebug.permit_result);
+    }
 }
 #endif
