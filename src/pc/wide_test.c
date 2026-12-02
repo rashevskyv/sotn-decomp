@@ -4,6 +4,22 @@
 #include <stdio.h>
 #include "wide.h"
 
+static void width_generation(void) {
+    int wide_x = 0;
+    unsigned int gen = 0;
+
+    Wide_UpdateX(&wide_x, &gen, 0);
+    assert(wide_x == 0 && gen == 0);
+    Wide_UpdateX(&wide_x, &gen, 64);
+    assert(wide_x == 64 && gen == 1);
+    Wide_UpdateX(&wide_x, &gen, 64);
+    assert(wide_x == 64 && gen == 1);
+    Wide_UpdateX(&wide_x, &gen, 96);
+    assert(wide_x == 96 && gen == 2);
+    Wide_UpdateX(&wide_x, &gen, 0);
+    assert(wide_x == 0 && gen == 3);
+}
+
 static void range(int start, int end, int fb, int m, int p0, int p1, int lo,
                   int hi) {
     int a, b;
@@ -419,6 +435,7 @@ int main(void) {
     assert(Wide_MarqueeOff(30, 240 + 540 + 45) == 15);
     assert(Wide_MarqueeOff(0, 1000) == 0);
 
+    width_generation();
     view_rule();
     edge_rows();
     puts("wide_test ok");
