@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include "pc.h"
 #include "sound_settings.h"
+#include "audio_haptic_debug.h"
 
 #define FIRST 0x8F6 // the first id past the PS1 table (SFX_LAST 0x8F5)
 #define LAST 0x916  // the Saturn PlaySfx accepts 0x600..0x916
@@ -174,6 +175,8 @@ static void Play(Wav* w, s32 vol, s32 pan) {
             buf[i + 1] = src[i + 1] * right / (0x7F * 0x7F);
         }
     }
+    AudioHaptic_RecordKeyOn(0, (mono ? gain : left) / 0x7F,
+                            (mono ? gain : right) / 0x7F);
     SDL_PutAudioStreamData(Voice(), buf, (int)w->len);
     free(buf);
 }
