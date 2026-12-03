@@ -3067,7 +3067,7 @@ if(NINTENDO_SWITCH2 AND SOTN_PSYZ_OUNCE_PORTLIBS)
 endif()
 
 # the port version: the NACP and the boot line of the log
-set(SOTN_VERSION "0.8.217")
+set(SOTN_VERSION "0.8.218")
 set_source_files_properties(src/pc/main.c PROPERTIES
     COMPILE_DEFINITIONS "SOTN_VERSION=\"${SOTN_VERSION}\"")
 
@@ -3596,6 +3596,29 @@ if(ENABLE_SATURN_STAGES)
         "${CMAKE_SOURCE_DIR}/assets/st/np3"
         "${CMAKE_SOURCE_DIR}/disks/us/ST/NP3/F_NP3.BIN"
         rooms layers us/entity_layouts)
+    # the Saturn shaft's candles (NP3 room 1): np3_candle.py converts them
+    # from the disc into the build folder for stage_np3.c
+    set(np3_candle_h "${SATURN_STITCH_DIR}/src/np3/np3_candle.h")
+    add_custom_command(
+        OUTPUT "${np3_candle_h}"
+        COMMAND ${SOTN_PYTHON3} -B
+                "${CMAKE_SOURCE_DIR}/tools/saturn/entities/np3_candle.py"
+                "${CMAKE_SOURCE_DIR}/disks/saturn" "${np3_candle_h}"
+        DEPENDS
+            "${CMAKE_SOURCE_DIR}/tools/saturn/entities/np3_candle.py"
+            "${CMAKE_SOURCE_DIR}/tools/saturn/entities/saturn_sprites.py"
+            "${CMAKE_SOURCE_DIR}/disks/saturn/STAGE_01.PRG"
+            "${CMAKE_SOURCE_DIR}/disks/saturn/STAGE_01.CHR"
+            "${CMAKE_SOURCE_DIR}/disks/saturn/0.BIN"
+        VERBATIM
+        COMMENT "Converting the Saturn NP3 shaft candles")
+    add_custom_target(np3_saturn_candle DEPENDS "${np3_candle_h}")
+    add_dependencies(np3 np3_saturn_candle)
+    if(USE_SATURN_MARIA)
+        # Saturn Maria's Warg in NP3 room 0: NO3's Warg code and sprites
+        target_sources(np3 PRIVATE src/st/np3/e_saturn_warg.c
+                                   src/st/no3/gen/sprites.c)
+    endif()
     add_saturn_stitch(
         rno3 stitch-rno3
         "${CMAKE_SOURCE_DIR}/disks/saturn/RSTAGE01.PRG"

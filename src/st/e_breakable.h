@@ -46,6 +46,13 @@ void EntityBreakable(Entity* entity) {
         entity->hitboxWidth = 8;
         entity->hitboxOffY = BREAKABLE_HITBOX_OFFY[breakableType];
 #endif
+#ifdef BREAKABLE_HITBOX_OFFY_SATURN
+        // a PS1 stage's grafted Saturn breakables (NP3 type 3)
+        if (BREAKABLE_HITBOX_OFFY_SATURN[breakableType]) {
+            entity->hitboxWidth = 8;
+            entity->hitboxOffY = BREAKABLE_HITBOX_OFFY_SATURN[breakableType];
+        }
+#endif
 #ifdef STAGE_IS_BO5
         entity->hitboxOffX = 8;
         entity->hitboxOffY = 8;
