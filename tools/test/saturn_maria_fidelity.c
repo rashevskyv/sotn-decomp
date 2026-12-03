@@ -30,5 +30,13 @@ int main(void) {
     assert(SatMariaDisplayColour(0x8000) == 0x8000);
     assert(SatMariaDisplayColour(0xFFFF) == 0xFBDE);
     assert(SatMariaDisplayColour(0xB29C) == 0xB27B);
+
+    assert(SatMariaOwnStageMusic(0x41, 0)); // NO3
+    assert(SatMariaOwnStageMusic(0x41, 0x11));
+    assert(!SatMariaOwnStageMusic(0x41, 0x12)); // NO3 approach room
+    assert(SatMariaOwnStageMusic(0x07, 0x12));  // NP3, any room
+    assert(!SatMariaOwnStageMusic(0x27, 0));    // RNO3
+    assert(!SatMariaOwnStageMusic(0x00, 0));    // NO0
+    assert(!SatMariaOwnStageMusic(0x43, 0));
     return 0;
 }

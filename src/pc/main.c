@@ -18,7 +18,12 @@
 #include <unistd.h>
 #endif
 
+#ifdef USE_SATURN_MARIA
+// index = g_PlayableCharacter: "smar" is PLAYER_MARIA_SATURN (3)
+static const char* allowed_players[] = {"alu", "ric", "mar", "smar"};
+#else
 static const char* allowed_players[] = {"alu", "ric", "mar"};
+#endif
 static const char* allowed_tests[] = {"sndlib"};
 #define PARSE_PARAM(param, allowed) parseStrParam(param, allowed, LEN(allowed))
 static int parseIntParam(const char* param) {

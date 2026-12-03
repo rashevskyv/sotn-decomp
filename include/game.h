@@ -1114,6 +1114,9 @@ bool SaturnSfx_Play(s16* id, s32 vol, s32 pan);
 // the Skeleton Leader's track (Saturn SD2B.PCM): the music id after the
 // Saturn stage pair 0x533/0x534, file data/ST/STAGE15/music/535.wav
 #define SATURN_BOSS_MUSIC 0x535
+// Saturn Maria's castle entrance track (Saturn SD2C.PCM, music 0x12C of
+// func_060727DC): file data/SATURN/music/537.wav
+#define SATURN_MARIA_MUSIC 0x537
 unsigned Psyz_SpuTicks(void); // psyz/audio.h: output frames mixed so far
 // Button marks of the menus (src/pc/buttons.c), saved as buttons = in
 // sotn.ini. Mark b: the PS button of g_ChButtons (0..7), 8 Select, 9 Start,

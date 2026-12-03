@@ -9,6 +9,8 @@ each stage, into the data folder (not into git):
   SATURN/sfx/<ID>.wav        Saturn Maria's sounds (SD_MARI.CRT, bank 1)
   ST/STAGE15/music/535.wav   the boss track SD2B.PCM, 44100 Hz stereo
   ST/STAGE15/music/loops.txt its loop points (the music/loops.txt format)
+  SATURN/music/537.wav       Saturn Maria's castle entrance track SD2C.PCM
+  SATURN/music/loops.txt     its loop points
 src/pc/saturn_sfx.c and src/pc/music.c play them. A missing file plays the
 PS1 stand-in. A missing disc file is logged and skipped: exit code 0.
 """
@@ -38,8 +40,11 @@ STAGES = {
 # Saturn Maria (src/pc/pl_maria_saturn.c SatMariaPlaySfx): her character
 # package. The bank 1 ids of this range are hers (0x728: the fireball).
 MARIA_CRT, MARIA_BANK, MARIA_IDS = "SD_MARI.CRT", 1, range(0x700, 0x730)
-# music id (src/pc/saturn_sfx.c SATURN_BOSS_MUSIC) -> stage, Saturn file
-MUSIC = {0x535: ("STAGE15", "SD2B.PCM")}
+# music id (include/game.h) -> data folder, Saturn file. A folder per track:
+# each gets its own loops.txt. SATURN_MARIA_MUSIC: music 0x12C of
+# func_060727DC (src/saturn/game.c), Maria's castle entrance.
+MUSIC = {0x535: ("ST/STAGE15", "SD2B.PCM"),
+         0x537: ("SATURN", "SD2C.PCM")}
 
 SECONDS = 4.0  # render length; the silent tail is cut
 QUIET = 8  # |sample| at or below this counts as silence
@@ -151,10 +156,10 @@ def convert_sfx(args, game, stage, crt, bank, ids, out_dir, tmp):
 
 def convert_music(args, music, stage, source, tmp):
     src = os.path.join(args.disc, "SD", source)
-    out_dir = os.path.join(args.data, "ST", stage, "music")
+    out_dir = os.path.join(args.data, stage, "music")
     out = os.path.join(out_dir, f"{music:03X}.wav")
     if not os.path.exists(src):
-        log(f"{stage}: {src} missing: the boss fight keeps the stage track")
+        log(f"{stage}: {src} missing: the PS1 track plays")
         return 0
     if fresh(out, src):
         return 1
@@ -226,7 +231,7 @@ def main():
         log(f"conversion stopped ({type(e).__name__}: {e}): the files not "
             "written play the PS1 stand-ins")
     total = sum(len(ids) for _, ids in STAGES.values()) + len(maria)
-    log(f"{sfx}/{total} sounds, {music}/{len(MUSIC)} boss tracks in {args.data}")
+    log(f"{sfx}/{total} sounds, {music}/{len(MUSIC)} music tracks in {args.data}")
     return 0
 
 
