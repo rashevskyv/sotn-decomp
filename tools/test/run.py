@@ -65,6 +65,19 @@ def t_lang_selftest(_o):
     assert r.returncode == 0 and "selftest ok" in r.stdout, (r.stdout + r.stderr)[-800:]
 
 
+def t_saturn_maria_fidelity(_o):
+    cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    if not cc:
+        raise Skip("no C compiler")
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = os.path.join(tmp, "saturn_maria_fidelity_test")
+        r = sh([cc, "-std=c99", "-Isrc/pc", "tools/test/saturn_maria_fidelity.c",
+                "-o", exe], cwd=REPO)
+        assert r.returncode == 0, "compile: " + r.stderr[-1200:]
+        r = sh([exe])
+        assert r.returncode == 0, r.stderr[-1200:]
+
+
 def t_wide_maths(_o):
     cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
     if not cc:
@@ -442,7 +455,7 @@ def t_ringview(_o):
     assert r.returncode == 0 and "selftest ok" in r.stdout, (r.stdout + r.stderr)[-800:]
 
 
-OFFLINE = [t_lang_selftest, t_wide_maths, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_sfx_rumble, t_ini_docs, t_ini_round_trip,
+OFFLINE = [t_lang_selftest, t_saturn_maria_fidelity, t_wide_maths, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_sfx_rumble, t_ini_docs, t_ini_round_trip,
            t_prim_alloc, t_dialogue_pad, t_script_tables, t_hd_names, t_hd_parity,
            t_stock_guard_selftest, t_no_stock_in_git, t_pcdata_runs, t_ring_decode, t_ringview]
 
