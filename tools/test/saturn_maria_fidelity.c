@@ -68,5 +68,8 @@ int main(void) {
         }
         assert(n == 80);
     }
+    assert(!SatHorseHoofNow(1, 0) && !SatHorseHoofNow(5, 0));
+    assert(SatHorseHoofNow(2, 0) && SatHorseHoofNow(4, 64));
+    assert(!SatHorseHoofNow(3, 31) && !SatHorseHoofNow(3, 33));
     return 0;
 }

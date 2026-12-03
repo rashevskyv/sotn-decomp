@@ -6,7 +6,8 @@ Reads the owner's Saturn files (0.BIN, SD/*.CRT, SD/*.PCM) and writes, for
 each stage, into the data folder (not into git):
   ST/<STAGE>/sfx/<ID>.wav    the stage-package sounds, 44100 Hz stereo,
                              rendered by tools/saturn/sound-player (saturn-sfx)
-  SATURN/sfx/<ID>.wav        Saturn Maria's sounds (SD_MARI.CRT, bank 1)
+  SATURN/sfx/<ID>.wav        Saturn Maria's sounds (SD_MARI.CRT, bank 1),
+                             and 5DB/5DC her horse ride (SD/SDD2.PCM)
   ST/STAGE15/music/535.wav   the boss track SD2B.PCM, 44100 Hz stereo
   ST/STAGE15/music/loops.txt its loop points (the music/loops.txt format)
   SATURN/music/537.wav       Saturn Maria's castle entrance track SD2C.PCM
@@ -45,6 +46,12 @@ MARIA_CRT, MARIA_BANK, MARIA_IDS = "SD_MARI.CRT", 1, range(0x700, 0x730)
 # func_060727DC (src/saturn/game.c), Maria's castle entrance.
 MUSIC = {0x535: ("ST/STAGE15", "SD2B.PCM"),
          0x537: ("SATURN", "SD2C.PCM")}
+# Saturn Maria's horse ride (src/pc/saturn_horse.c): PlaySfx 0x5DB/0x5DC
+# are sound commands 0x5B/0x5C = voice group 0x22, clips 1 and 2. Their
+# 12-byte records (offset, length, u16 rate, u16 flags; 8-bit signed mono)
+# are at 0x0603AA24; the data is SD/SDD2.PCM, opened by 0xF000080F.
+HORSE_PCM, HORSE_TABLE, HORSE_CLIPS = "SDD2.PCM", 0x0603AA24, {0x5DB: 1,
+                                                               0x5DC: 2}
 
 SECONDS = 4.0  # render length; the silent tail is cut
 QUIET = 8  # |sample| at or below this counts as silence
@@ -187,6 +194,42 @@ def convert_music(args, music, stage, source, tmp):
     return 1
 
 
+def pcm8_to_wav(data, rate):
+    """Signed 8-bit mono at rate -> s16 stereo frames at 44100 Hz (linear)."""
+    s = [b - 256 if b > 127 else b for b in data]
+    out = bytearray()
+    for i in range(len(s) * 44100 // rate):
+        j, fr = divmod(i * rate, 44100)
+        a, b = s[j], s[min(j + 1, len(s) - 1)]
+        v = (a * (44100 - fr) + b * fr) // 44100 * 256
+        out += struct.pack("<hh", v, v)
+    return bytes(out)
+
+
+def convert_horse(args, game):
+    """Saturn Maria's horse ride clips: SD/SDD2.PCM sliced by the table."""
+    src = os.path.join(args.disc, "SD", HORSE_PCM)
+    if not os.path.exists(src):
+        log(f"horse: {src} missing: the ride is silent")
+        return
+    with open(src, "rb") as f:
+        pcm = f.read()
+    for sfx, clip in HORSE_CLIPS.items():
+        out = os.path.join(args.data, "SATURN", "sfx", f"{sfx:03X}.wav")
+        if fresh(out, src, os.path.join(args.disc, "0.BIN")):
+            continue
+        rec = HORSE_TABLE - LOAD + (clip - 1) * 12
+        start, length = be32(game, rec), be32(game, rec + 4)
+        rate = struct.unpack_from(">H", game, rec + 8)[0]
+        if not 4000 <= rate <= 44100 or not length or start + length > len(pcm):
+            log(f"horse {sfx:03X}: odd clip record {game[rec:rec + 12].hex()}: "
+                "no file")
+            continue
+        write_wav(out, pcm8_to_wav(pcm[start:start + length], rate), 2)
+        log(f"horse {sfx:03X}: {HORSE_PCM} {start:#x}+{length:#x} at {rate} Hz "
+            f"-> {out} ({length / rate:.2f} s)")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--disc", required=True, help="Saturn files: 0.BIN, SD/")
@@ -201,13 +244,18 @@ def main():
         log(f"{game_bin} missing: no Saturn sounds or boss track converted, "
             "the game plays the PS1 stand-ins")
         return 0
+    with open(game_bin, "rb") as f:
+        game = f.read()
+    try:  # plain PCM: needs no saturn-sfx
+        convert_horse(args, game)
+    except Exception as e:
+        log(f"horse sounds stopped ({type(e).__name__}: {e}): the ride is "
+            "silent")
     if not os.path.exists(args.player):
         log(f"{args.player} missing: build saturn-sfx (cmake "
             "-DSATURN_STAGE_AUDIO=ON, git submodule update --init "
             "--recursive tools/saturn/sound-player)")
         return 0
-    with open(game_bin, "rb") as f:
-        game = f.read()
     sfx = music = 0
     maria = []
     try:
