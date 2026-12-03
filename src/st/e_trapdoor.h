@@ -29,6 +29,7 @@
 #define TRAPDOOR_SET_OPEN() (g_CastleFlags[NP3_TRAPDOOR_OPEN] = 1)
 #else
 static s32 g_TrapDoorFlag = 0; // 0 = Closed, 1 = Open
+#define TRAPDOOR_SATURN() 0
 #define TRAPDOOR_CLOSED() (g_TrapDoorFlag == 0)
 #define TRAPDOOR_SET_OPEN() (g_TrapDoorFlag = 1)
 #endif
@@ -59,6 +60,11 @@ void EntityTrapDoor(Entity* self) {
             }
             g_Tilemap.fg[0xA8E / 2] = 0x6C8;
             g_Tilemap.fg[0xA90 / 2] = 0x6C9;
+            if (TRAPDOOR_SATURN()) {
+                // STAGE_0X animates from below without saving an open flag.
+                self->step = 2;
+                break;
+            }
         } else {
             self->animCurFrame = 30;
             g_Tilemap.fg[0xA8E / 2] = 0x6C8;
