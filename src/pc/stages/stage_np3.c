@@ -75,7 +75,9 @@ static void LoadSaturnCandle(Overlay* o) {
             room->load.objGfxId = NP3_CANDLE_GFX_BANK + 1;
         }
     }
-    // NP3's palette list with the candle's cluts added at its end
+    // NP3's palette list with the candle's cluts added at its end; the last
+    // 10 entries hold the candle (3), the Warg (6) and PAL_TERMINATE, so the
+    // list has no spare entries: grow s_SaturnPal before adding more
     for (n = 0; pal[n] != PAL_TERMINATE() && n < LEN(s_SaturnPal) - 10; n++) {
         s_SaturnPal[n] = pal[n];
     }
@@ -83,6 +85,9 @@ static void LoadSaturnCandle(Overlay* o) {
     s_SaturnPal[n++] = (u_long*)(NP3_CANDLE_CLUT_COUNT * COLORS_PER_PAL);
     s_SaturnPal[n++] = (u_long*)s_Np3CandlePals;
 #ifdef NP3_SATURN_WARG
+    _Static_assert(NP3_CANDLE_CLUT_BASE + NP3_CANDLE_CLUT_COUNT <=
+                       PAL_SATURN_WARG,
+                   "candle cluts overlap Warg");
     // the Warg's cluts 0-3: NO3's 0x2D0-0x2D3 (its e_warg_rider_p from 0x50,
     // then the first clut of e_zombie_p)
     s_SaturnPal[n++] = (u_long*)(PAL_SATURN_WARG * COLORS_PER_PAL);
