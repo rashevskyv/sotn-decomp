@@ -1,35 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #ifdef PLATFORM_PSYZ
-// the lid is open once it was hit (NP3_TRAPDOOR_OPEN, kept in the castle flags
-// so a reload and a save keep it) or after Death took the equipment
-#if defined(STAGE_IS_NO3)
-// The new game of Richter and both Marias (NO3, the run in through the gate
-// ends on the lid): the Saturn's NO3 lid (0x060E24A4) opens only for Alucard
-// after Death, so it stays shut for them (C152, C158) until
-// NP3_TRAPDOOR_OPEN (the Laboratory button, nz0 e_nz0_room2.c, C156)
-#define TRAPDOOR_SATURN() 0
-#define TRAPDOOR_CLOSED()                                                      \
-    (!g_CastleFlags[NP3_TRAPDOOR_OPEN] &&                                      \
-     (g_PlayableCharacter != PLAYER_ALUCARD ||                                 \
-      !g_CastleFlags[IVE_BEEN_ROBBED]))
-#else
+// Port rule (C158): the Entrance lid over the Underground Garden (NO3 and
+// NP3) is shut from above for every character until the Laboratory button
+// sets NP3_TRAPDOOR_OPEN (nz0 e_nz0_room2.c, C156, with its popup). Death
+// (IVE_BEEN_ROBBED) and a door return no longer open it, unlike the Saturn
+// (0x060E24A4, 0x060DF454). From below the lid tiles (0x6C8, 0x6C9, the
+// same as the open lid) let the player through, and a hit only plays the
+// opening: no flag is kept, so the button stays the only opener
 #ifdef USE_SATURN_MARIA
-// Saturn Maria: the Saturn's lid (entity 0x23) never reads a hit. In
-// STAGE_0X (NO3, her new game) it opens from above only for a robbed
-// Alucard (0x060E24A4; 0x060E25F0 reads 0x0605CA85 IVE_BEEN_ROBBED and
-// 0x0605C6D0 g_PlayableCharacter): shut for her. In STAGE_01 (NP3, every
-// door into the Entrance) it is always open (0x060DF308; 0x060DF454
-// returns 1). So it opens once she comes back through a door: 5087C.c
-// func_800F14CC sets NP3_TRAPDOOR_OPEN then
+// Saturn Maria below the lid: it opens by itself, as STAGE_0X does
 #define TRAPDOOR_SATURN() (g_PlayableCharacter == PLAYER_MARIA_SATURN)
 #else
 #define TRAPDOOR_SATURN() 0
 #endif
-#define TRAPDOOR_CLOSED()                                                      \
-    (!g_CastleFlags[NP3_TRAPDOOR_OPEN] &&                                      \
-     (TRAPDOOR_SATURN() || !g_CastleFlags[IVE_BEEN_ROBBED]))
-#endif
-#define TRAPDOOR_SET_OPEN() (g_CastleFlags[NP3_TRAPDOOR_OPEN] = 1)
+#define TRAPDOOR_CLOSED() (!g_CastleFlags[NP3_TRAPDOOR_OPEN])
+#define TRAPDOOR_SET_OPEN()
 #else
 static s32 g_TrapDoorFlag = 0; // 0 = Closed, 1 = Open
 #define TRAPDOOR_SATURN() 0

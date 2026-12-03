@@ -8,7 +8,8 @@ void BottomCornerText(u8* str, u8 leftAlign); // popup.c
 // Port (C156, not on the Saturn): the floor button of the Laboratory room
 // at map 14,36 opens the Entrance hatch over the Underground Garden shaft
 // for every character (e_trapdoor.h reads NP3_TRAPDOOR_OPEN, a castle flag,
-// so saves keep it). The popup shows once, when the flag turns on.
+// so saves keep it). It is the only opener (C158). The popup shows once,
+// when the flag turns on.
 static void OpenGardenHatch(void) {
     static const char en[] = "Underground Garden open";
     u8 text[48];
