@@ -7,6 +7,7 @@
 #include "../main/psxsdk/libspu/libspu_internal.h"
 #include "../st/sel/sel.h"
 #include <SDL3/SDL.h>
+#include <psyz/audio.h>
 #include <psyz/cd.h>
 #include <psyz/system.h>
 #include <psyz/video.h>
@@ -32,6 +33,7 @@ typedef struct {
 } MovieAudio;
 
 void SetCdVolume(s8 s_num, s16 arg1, s16 arg2);
+int Psyz_AudioIsPaused(void);
 
 // The XA of a movie plays through the SPU CD input. The game fades its music
 // out before the new-game movie (CdFadeOut: CD mix off, CD volume 0), so the
@@ -173,7 +175,9 @@ static bool PresentMovie(FmvStr* str, FmvStrFrame* frame, FmvMdec* mdec,
     } else {
         OpenCdInput(&audio);
     }
-    const Uint64 start = SDL_GetTicksNS();
+    Uint64 start = SDL_GetTicksNS();
+    Uint64 pausedAt = 0;
+    bool resumeAudio = false;
     Uint64 nextLog = SDL_NS_PER_SECOND;
     Uint64 totalWork = 0, maxWork = 0;
     unsigned shown = 1, decoded = 0, dropped = 0;
@@ -181,6 +185,8 @@ static bool PresentMovie(FmvStr* str, FmvStrFrame* frame, FmvMdec* mdec,
     bool newFrame = true;
     bool finished = false;
     do {
+        PortMenu_Draw(NULL);
+        PortMenu_Present();
         VSync(0);
         if (newFrame) {
             PsyzVideoStats stats;
@@ -192,18 +198,37 @@ static bool PresentMovie(FmvStr* str, FmvStrFrame* frame, FmvMdec* mdec,
         }
         PortMenu_MenuPad(0);
         ReadPads();
-        if (g_pads[0].tapped & (PAD_START | PAD_CROSS)) {
-            reason = "skipped";
-            break;
-        }
         if (Psyz_QuitRequested()) {
             reason = "quit";
+            break;
+        }
+        if (PortMenu_IsOpen()) {
+            if (!pausedAt) {
+                // The XA stops with the video while the menu is open.
+                resumeAudio = !Psyz_AudioIsPaused();
+                if (resumeAudio) {
+                    Psyz_AudioPause();
+                }
+                pausedAt = SDL_GetTicksNS();
+            }
+            continue;
+        }
+        Uint64 now = SDL_GetTicksNS();
+        if (pausedAt) {
+            start += now - pausedAt;
+            pausedAt = 0;
+            if (resumeAudio) {
+                Psyz_AudioUnpause();
+                resumeAudio = false;
+            }
+        }
+        if (g_pads[0].tapped & (PAD_START | PAD_CROSS)) {
+            reason = "skipped";
             break;
         }
 
         // Absolute deadlines prevent render time and VSync rounding from
         // accumulating as drift. The XA decoder plays 2016 frames per packet.
-        Uint64 now = SDL_GetTicksNS();
         Uint64 elapsed = now - start;
         unsigned due = elapsed * FMV_FPS / SDL_NS_PER_SECOND + 1;
         if (due > info->frameCount) {

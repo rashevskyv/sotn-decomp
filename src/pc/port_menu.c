@@ -2871,6 +2871,12 @@ static void Box(char lines[][LINE_MAX], int count, int hi, int info) {
     help_h = page == PAGE_MAIN || page == PAGE_CHEATS ? LINE_H : 0;
     x = box_left ? box_x : (FbW() - w) / 2;
     y = box_left ? box_y : (FbH() - h - help_h) / 2;
+    if (help_h) {
+        // Leave room below the box for the button hint and both help rows,
+        // within the rows the display shows (800x600: 20..220).
+        const int top = -(ov_y / ov_s), bottom = (ov_dh - ov_y) / ov_s;
+        y = MAX(top, MIN(y, bottom - h - 3 * LINE_H - 4));
+    }
     box_x = x;
     box_y = y;
     box_w = w;
@@ -4256,7 +4262,7 @@ static void DrawMinimap(int top) {
     if (!g_Minimap || g_GameState != Game_Play || g_GameStep != Play_Default ||
         g_GameEngineStep != Engine_Normal || g_StageId == STAGE_ST0 ||
         !g_canRevealMap || !g_PauseAllowed || g_CutsceneHasControl ||
-        g_DemoMode != Demo_None) {
+        g_DemoMode != Demo_None || g_IsMoviePlaying) {
         return;
     }
 
@@ -4310,9 +4316,10 @@ static void DrawMinimap(int top) {
 // a game frame column (a sound source) to an overlay column
 static int FrameToOverlayX(int fx) {
     PsyzRect g = Psyz_VideoGetDrawArea(), p = Psyz_VideoGetPresentArea();
-    float sx = g.ex > g.sx ? p.sx + (float)(fx - g.sx) * (p.ex - p.sx) /
-                                        (g.ex - g.sx)
-                           : fx;
+    if (g.ex <= g.sx || p.ex <= p.sx) {
+        return OV_W / 2;
+    }
+    float sx = p.sx + (float)(fx - g.sx) * (p.ex - p.sx) / (g.ex - g.sx);
     return (int)floorf((sx - ov_x) / ov_s);
 }
 
@@ -4838,8 +4845,9 @@ void PortMenu_Cell(int x, int y, int cell, u32 rgb) {
     }
 }
 
-// The window icon: a loose icon.png next to the program (never in git). Tried
-// once the window exists; no file, no change.
+// The window icon: a loose icon.png next to the program (never in git), and
+// on Windows the minimum size of the overlay (256x240). Tried once the window
+// exists; no file, no icon change.
 static void WindowIcon(void) {
     static int done;
     int n = 0;
@@ -4855,6 +4863,9 @@ static void WindowIcon(void) {
         return;
     }
     done = 1;
+#ifdef _WIN32
+    SDL_SetWindowMinimumSize(w[0], OV_W, OV_H);
+#endif
     if ((base = SDL_GetBasePath())) { // NULL on some targets: no icon
         snprintf(path, sizeof(path), "%sicon.png", base);
         if ((ic = SDL_LoadPNG(path))) {
@@ -4865,26 +4876,14 @@ static void WindowIcon(void) {
     SDL_free(w);
 }
 
-void PortMenu_Draw(OT_TYPE* ot) {
-    int i;
-    WindowIcon();
-    drawn = 30;
-    mq_now++;
+static void DrawQueued(OT_TYPE* ot) {
     tile_ot = &ot[0x1FF];
-    uk = Lang_Port(P_SCALE) && Lang_MenuCell(CH('A'));
-    i = PortMenu_ConfirmEast();
-    hint_ok[0] = i ? 2 : 3; // the mark of Circle (right) or Cross (bottom)
-    hint_back[0] = i ? 3 : 2;
-    OverlaySpace();
-    tile_buf ^= 1;
-    tile_count = 0;
-    CountFps();
     // the queued cells and marks are game text in frame pixels: they go to
     // the game ordering table and keep the frame pixel shape, as the game's
     // own prims (the 4:3 select menus of 384 columns, rule43 in wide.c).
     // An open menu keeps them: it is drawn over the frame (the late pass),
     // so the game picture under it stays whole (no mark without its words).
-    for (i = 0; i < queued_count; i++) {
+    for (int i = 0; i < queued_count; i++) {
         if (queued[i].cell) {
             const u8* rows = Lang_MenuCellAny(queued[i].cell);
             if (!rows && !uk && queued[i].cell + 0x20 < 0x7F) {
@@ -4901,6 +4900,24 @@ void PortMenu_Draw(OT_TYPE* ot) {
         }
     }
     queued_count = 0;
+}
+
+void PortMenu_Draw(OT_TYPE* ot) {
+    int i;
+    WindowIcon();
+    drawn = 30;
+    mq_now++;
+    uk = Lang_Port(P_SCALE) && Lang_MenuCell(CH('A'));
+    i = PortMenu_ConfirmEast();
+    hint_ok[0] = i ? 2 : 3; // the mark of Circle (right) or Cross (bottom)
+    hint_back[0] = i ? 3 : 2;
+    OverlaySpace();
+    tile_buf ^= 1;
+    tile_count = 0;
+    CountFps();
+    if (ot) { // movies have no game ordering table
+        DrawQueued(ot);
+    }
     overlay_start = tile_count;
     tile_ot = &overlay_ot[tile_buf];
     ClearOTag(tile_ot, 1);
@@ -4976,13 +4993,20 @@ bool PortMenu_HasOverlay(void) { return tile_count > overlay_start; }
 // pass: the overlay space (OverlaySpace) over the whole display, whatever
 // the frame size, canvas or 4:3 crop.
 void PortMenu_Present(void) {
+    static bool submitted;
+    const bool overlay = PortMenu_HasOverlay();
+    if (!overlay && !submitted) {
+        return;
+    }
     DRAWENV env;
-    if (PortMenu_HasOverlay()) {
-        Wide_OverlayEnv(&env);
-        PutDrawEnv(&env);
-        Psyz_VideoSetLate(1);
+    Wide_OverlayEnv(&env);
+    PutDrawEnv(&env);
+    if (Psyz_VideoSetLate(1)) {
         Psyz_VideoSetLateScreen(ov_s, ov_x, ov_y);
-        DrawOTag(&overlay_ot[tile_buf]);
+        if (overlay) {
+            DrawOTag(&overlay_ot[tile_buf]);
+        }
         Psyz_VideoSetLate(0);
+        submitted = overlay;
     }
 }
