@@ -398,12 +398,10 @@ static void CharselStartGame(void) {
     }
 #ifdef USE_SATURN_MARIA
     // the Saturn: Maria rides a horse through the NO3 approach room first
-    // (src/pc/saturn_horse.c), then goes on in NP3
-    extern int g_SatHorseRide;
+    // (src/pc/saturn_horse.c), then goes on in NO3 as Alucard on his first
+    // visit
     extern int SatHorseHere(void);
-    g_SatHorseRide =
-        g_PlayableCharacter == PLAYER_MARIA_SATURN && SatHorseHere();
-    if (g_SatHorseRide) {
+    if (g_PlayableCharacter == PLAYER_MARIA_SATURN && SatHorseHere()) {
         g_StageId = STAGE_NO3;
     }
 #endif

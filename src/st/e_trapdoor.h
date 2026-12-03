@@ -2,6 +2,14 @@
 #ifdef PLATFORM_PSYZ
 // the lid is open once it was hit (NP3_TRAPDOOR_OPEN, kept in the castle flags
 // so a reload and a save keep it) or after Death took the equipment
+#if defined(USE_SATURN_MARIA) && defined(STAGE_IS_NO3)
+// Saturn Maria's new game (NO3, after the horse ride): the Saturn's NO3 lid
+// (0x060E24A4) opens only for Alucard after Death, so it stays shut for her
+#define TRAPDOOR_SATURN() 0
+#define TRAPDOOR_CLOSED()                                                      \
+    (g_PlayableCharacter == PLAYER_MARIA_SATURN ||                             \
+     (!g_CastleFlags[NP3_TRAPDOOR_OPEN] && !g_CastleFlags[IVE_BEEN_ROBBED]))
+#else
 #ifdef USE_SATURN_MARIA
 // Saturn Maria: the Saturn's lid (STAGE_0X entity 0x23, 0x060E612C) is
 // closed at her start (no Death took anything); it opens only for the
@@ -13,6 +21,7 @@
 #define TRAPDOOR_CLOSED()                                                      \
     (!g_CastleFlags[NP3_TRAPDOOR_OPEN] &&                                      \
      (TRAPDOOR_SATURN() || !g_CastleFlags[IVE_BEEN_ROBBED]))
+#endif
 #define TRAPDOOR_SET_OPEN() (g_CastleFlags[NP3_TRAPDOOR_OPEN] = 1)
 #else
 static s32 g_TrapDoorFlag = 0; // 0 = Closed, 1 = Open

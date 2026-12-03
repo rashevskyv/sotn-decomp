@@ -12,8 +12,11 @@
 // horse rears up (frames 6-7) where she left it and the camera leaves it
 // behind (SatHorseExitFrame). Not ported: the ride's sound calls (0x5DB
 // gallop, 0x5DC neigh): on the owner's Saturn no horse sound is heard.
-// At the end of the room the game goes on in NP3 at the gate, where a new
-// game of Richter and Maria starts (PC_TELEPORT_NEWGAME_NP3).
+// At the end of the room she runs on into NO3 room 0, as Alucard does: the
+// gate run in (STAGE_0X 0x060DC87C, NO3's EntityCastleDoorTransition) and
+// the castle door (0x060E3170) have no check of the player. Then the first
+// visit of Alucard: the dark hall with Wargs (room 2), where the lights
+// come on with the stage music (EntityBackgroundLightning params 1).
 #include <stdio.h>
 #include <string.h>
 #include "dra.h"
@@ -24,8 +27,6 @@
 #define HORSE_FRAMES 18 // 9-24, then 6-7 (the riderless horse)
 #define HORSE_LAYERS 3
 #define HORSE_CLUT 0x115 // owl, turtle, dragon: no spell during the ride
-
-int g_SatHorseRide; // charsel: this new game starts with the ride
 
 typedef struct {
     u8 clut, used;
@@ -51,62 +52,7 @@ static struct {
     s16 hx, hy; // its world x and screen y
 } s;
 
-// the arrival in NP3 after a ride: 1 waits for the gate, 2 runs, 3 skids
-static int s_Arrive;
-static s32 s_ArriveVel;
-static u32 s_ArriveT; // g_Timer at the first call
-
 int SatHorseHere(void) { return Io_FileExists(HORSE_FILE); }
-
-int SatHorseArriving(void) { return s_Arrive != 0; }
-
-// Saturn 0x060DC87C, run from the castle gate (src/st/e_castle_door.h): the
-// run in of NO3's EntityCastleDoorTransition, with no check of the player.
-// Returns 1 on a frame she skids (the caller spawns the dust).
-int SatHorseArrive(void) {
-    Entity* player = &PLAYER;
-
-    switch (s_Arrive) {
-    case 0:
-        return 0;
-    case 1:
-        // the stage load runs the room's entities before the player is
-        // placed (176, PC_TELEPORT_NEWGAME_NP3): start on the third frame
-        if (!s_ArriveT) {
-            s_ArriveT = g_Timer;
-        }
-        if (g_Timer - s_ArriveT < 3) {
-            return 0;
-        }
-        g_Player.padSim = PAD_RIGHT;
-        g_Player.demo_timer = 255;
-        g_PauseAllowed = false;
-        player->posX.i.hi = 8 - g_Tilemap.scrollX.i.hi;
-        s_ArriveVel = FIX(2.5);
-        s_Arrive = 2;
-        fprintf(stderr, "[horse] arrival: the run in under the gate\n");
-        return 0;
-    case 2:
-        player->posX.val += s_ArriveVel;
-        g_Player.demo_timer = 1;
-        if (player->posX.i.hi + g_Tilemap.scrollX.i.hi > 120) {
-            g_Player.padSim = 0;
-            s_Arrive = 3;
-        }
-        return 0;
-    default:
-        if (!s_ArriveVel) {
-            g_PauseAllowed = true;
-            s_Arrive = 0;
-            fprintf(stderr, "[horse] arrival ends\n");
-            return 0;
-        }
-        s_ArriveVel -= FIX(5.0 / 32);
-        player->posX.val += s_ArriveVel;
-        g_Player.demo_timer = 1;
-        return 1;
-    }
-}
 
 static int Load(void) {
     int i, j, n = FileReadToBuf(HORSE_FILE, s_Data, 0, sizeof(s_Data));
@@ -136,7 +82,7 @@ static int Load(void) {
     return 1;
 }
 
-// the stage change to NP3; the castle entrance from then on
+// no ride (a bad HORSE.BIN): the new game starts in NP3, as without the file
 static void EndRide(Entity* self) {
     g_CastleFlags[PROLOGUE_COMPLETE] = 1;
     g_Player.padSim = 0;
@@ -291,10 +237,5 @@ void SatHorseUpdate(Entity* self) {
         g_Entities[i].animCurFrame = 0;
     }
     Draw(self, frame);
-    if (player->posX.i.hi + tilemap->scrollX.i.hi >=
-        (s32)(tilemap->hSize << 8) - 24) {
-        EndRide(self);
-        s_Arrive = 1;
-        s_ArriveT = 0;
-    }
+    // she runs out of the room into room 0, as Alucard does
 }
