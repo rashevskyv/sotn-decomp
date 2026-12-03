@@ -12,6 +12,9 @@ extern int g_AlbumRingFps, g_AlbumRingSecs, g_AlbumRingHome;
 void GlitchRing_Init(const char* version);
 void GlitchRing_Shutdown(void);
 void GlitchRing_Save(void);
+#ifndef __SWITCH__
+void GlitchRing_CheckHotkey(void);
+#endif
 void GlitchRing_SaveHome(void); // the Switch HOME menu: recordings/ring_home.bin
 
 // ua_port.json words of the notice

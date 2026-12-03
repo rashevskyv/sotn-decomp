@@ -5,6 +5,11 @@
 // serves the editor page (tools/editor/index.html, built in) and its API:
 //
 //   GET  /             the page
+//   GET  /ring                       the recordings viewer
+//   GET  /ring_decode.js             the browser decoder (SOTNRING v1 and v2)
+//   GET  /recordings                 JSON: name, size (stat), time (Unix), kind
+//   GET  /recordings/<ring.bin>      a bug frame ring, streamed by vsync
+//   GET  /recordings/<glitch>/<file> a numbered PNG or info.txt, streamed
 //   GET  /state        JSON: stage, room, player, warp state, cheats
 //   GET  /castle.json  the castle rooms in map cells (the teleport map)
 //   GET  /room.bin     the current room layers and their tile tables
@@ -22,8 +27,9 @@
 //   GET  /vram?x=&y=&w=&h=            tests: the 16 bit words of a VRAM rect
 //   POST /pad?seq=W:N,W:N             tests: pad 1 holds PSX word W for N frames
 //
-// No password: anyone on the network can use it while it is on. All work
-// runs on the game thread, one request per connection, Connection: close.
+// No password: anyone on the network can use it while it is on. A recording
+// transfer runs on its own thread, with one buffer dispatch per vsync. Each
+// connection handles one request and closes.
 #include <game.h>
 #include "ini_keys.h"
 #include <stdarg.h>
@@ -33,20 +39,27 @@
 
 #ifdef _WIN32
 void Editor_OnFrame(void) {} // ponytail: no winsock port, PC Linux + Switch
+void Editor_Shutdown(void) {}
 void Editor_RefreshAddress(void) {}
 u16 Editor_Pad(u16 pressed) { return pressed; }
 const char* Editor_Status(void) {
     return g_EditorOn ? "NOT IN THE WINDOWS BUILD" : NULL;
 }
 #else
+// Editor sockets and recordings use native descriptors, not the PS1 file API.
+#undef open
+#undef close
+#undef read
 #include <SDL3/SDL.h>
 #include <arpa/inet.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <signal.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/time.h>
 #include <unistd.h>
 
@@ -128,6 +141,7 @@ static void Reply(int fd, int code, const char* type, const void* body,
                      code == 200   ? "OK"
                      : code == 404 ? "Not Found"
                      : code == 409 ? "Conflict"
+                     : code == 503 ? "Service Unavailable"
                                    : "Bad Request",
                      type, len);
     if (SendAll(fd, head, n) == 0) {
@@ -310,11 +324,291 @@ static int Native(void) {
     return 1;
 }
 
-static void Handle(int fd) {
+// The recorder uses these names; reject every other component before lookup.
+static bool RecordingDate(const char* name) {
+    for (int i = 0; i < 15; i++) {
+        if (i == 8 ? name[i] != '_' : name[i] < '0' || name[i] > '9') {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool RingName(const char* name) {
+    return !strcmp(name, "ring_home.bin") ||
+           (strlen(name) == 24 && !strncmp(name, "ring_", 5) &&
+            RecordingDate(name + 5) && !strcmp(name + 20, ".bin"));
+}
+
+static bool GlitchName(const char* name) {
+    return strlen(name) == 22 && !strncmp(name, "glitch_", 7) &&
+           RecordingDate(name + 7);
+}
+
+static bool GlitchPng(const char* name) {
+    return strlen(name) == 6 && strspn(name, "0123456789") == 2 &&
+           !strcmp(name + 2, ".png");
+}
+
+// Switch recordings are on FAT. Linux also pins each directory and refuses
+// symlinks, including if another local process renames an entry concurrently.
+static DIR* RecordingsDir(const char* folder) {
+#ifdef __SWITCH__
+    char path[40];
+    snprintf(path, sizeof(path), "recordings/%s", folder ? folder : "");
+    return opendir(path);
+#else
+    int root = open("recordings", O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+    if (root < 0) {
+        return NULL;
+    }
+    if (folder) {
+        int sub = openat(root, folder, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+        close(root);
+        root = sub;
+    }
+    if (root < 0) {
+        return NULL;
+    }
+    DIR* dir = fdopendir(root);
+    if (!dir) {
+        close(root);
+    }
+    return dir;
+#endif
+}
+
+static void RecordingsList(int fd) {
+    DIR* dir = RecordingsDir(NULL);
+    struct dirent* entry;
+    bool first = true;
+    Put("[", 1);
+    while (dir && (entry = readdir(dir))) {
+        const char* name = entry->d_name;
+        bool ring = RingName(name);
+        struct stat st;
+        if (!ring && !GlitchName(name)) {
+            continue;
+        }
+#ifdef __SWITCH__
+        char path[40];
+        snprintf(path, sizeof(path), "recordings/%.*s", 24, name);
+        if (stat(path, &st) != 0) {
+#else
+        if (fstatat(dirfd(dir), name, &st, AT_SYMLINK_NOFOLLOW) != 0) {
+#endif
+            continue;
+        }
+        if (ring ? !S_ISREG(st.st_mode) : !S_ISDIR(st.st_mode)) {
+            continue;
+        }
+        Putf("%s{\"name\":\"%s\",\"size\":%lld,\"time\":%lld,\"kind\":\"%s\"}",
+             first ? "" : ",", name, (long long)st.st_size,
+             (long long)st.st_mtime, ring ? "ring" : "glitch");
+        first = false;
+    }
+    if (dir) {
+        closedir(dir);
+    }
+    Put("]", 1);
+    ReplyOut(fd, 200, "application/json");
+}
+
+// The game hands the worker one transfer at a time. Only the worker
+// touches the descriptors and buffer from RECORDING_ACTIVE until it goes idle.
+enum RecordingState {
+    RECORDING_IDLE,
+    RECORDING_ACTIVE,
+    RECORDING_CANCEL,
+    RECORDING_STOP,
+};
+static SDL_AtomicInt s_recording_state;
+static SDL_Thread* s_recording_worker;
+static SDL_Semaphore* s_recording_tick;
+static struct {
+    int fd, file;
+    off_t remaining;
+    int at, end, idle;
+    char buf[32 * 1024];
+} s_recording = {.fd = -1};
+
+static void RecordingClose(void) {
+    close(s_recording.file);
+    close(s_recording.fd);
+    s_recording.fd = -1;
+}
+
+static void RecordingPump(void) {
+    struct pollfd p = {s_recording.fd, POLLOUT, 0};
+    if (s_recording.fd < 0) {
+        return;
+    }
+    if (++s_recording.idle >= 120 ||
+        (poll(&p, 1, 0) > 0 && (p.revents & (POLLERR | POLLHUP | POLLNVAL)))) {
+        RecordingClose();
+        return;
+    }
+    if (!(p.revents & POLLOUT)) {
+        return;
+    }
+    if (s_recording.at == s_recording.end && s_recording.remaining > 0) {
+        int bytes = s_recording.remaining < (off_t)sizeof(s_recording.buf)
+                        ? s_recording.remaining
+                        : sizeof(s_recording.buf);
+        int n = read(s_recording.file, s_recording.buf, bytes);
+        if (n <= 0) {
+            if (n == 0 || errno != EINTR) {
+                RecordingClose();
+            }
+            return;
+        }
+        s_recording.remaining -= n;
+        s_recording.at = 0;
+        s_recording.end = n;
+    }
+    if (SDL_GetAtomicInt(&s_recording_state) != RECORDING_ACTIVE) {
+        return;
+    }
+    int n = send(p.fd, s_recording.buf + s_recording.at,
+                 s_recording.end - s_recording.at, 0);
+    if (n > 0) {
+        s_recording.idle = 0;
+        s_recording.at += n;
+        if (s_recording.at == s_recording.end && s_recording.remaining == 0) {
+            RecordingClose();
+        }
+    } else if (
+        n == 0 || (errno != EINTR && errno != EAGAIN && errno != EWOULDBLOCK)) {
+        RecordingClose();
+    }
+}
+
+static int RecordingWorker(void* unused) {
+    (void)unused;
+    SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
+    for (;;) {
+        SDL_WaitSemaphore(s_recording_tick);
+        int state = SDL_GetAtomicInt(&s_recording_state);
+        if (state == RECORDING_STOP || state == RECORDING_CANCEL) {
+            if (s_recording.fd >= 0) {
+                RecordingClose();
+            }
+            if (state == RECORDING_STOP) {
+                return 0;
+            }
+        } else if (state == RECORDING_ACTIVE) {
+            RecordingPump();
+        }
+        if (state != RECORDING_IDLE && s_recording.fd < 0) {
+            SDL_CompareAndSwapAtomicInt(
+                &s_recording_state, state, RECORDING_IDLE);
+        }
+    }
+}
+
+static bool RecordingStartWorker(void) {
+    if (!s_recording_worker) {
+        s_recording_tick = SDL_CreateSemaphore(0);
+        if (!s_recording_tick) {
+            return false;
+        }
+        s_recording_worker =
+            SDL_CreateThread(RecordingWorker, "editor-recording", NULL);
+        if (!s_recording_worker) {
+            SDL_DestroySemaphore(s_recording_tick);
+            return false;
+        }
+    }
+    return true;
+}
+
+// Allow one outstanding wake. Slow disk or Wi-Fi stays off the game thread.
+static void RecordingWake(void) {
+    if (SDL_GetSemaphoreValue(s_recording_tick) == 0) {
+        SDL_SignalSemaphore(s_recording_tick);
+    }
+}
+
+void Editor_Shutdown(void) {
+    if (s_recording_worker) {
+        SDL_SetAtomicInt(&s_recording_state, RECORDING_STOP);
+        RecordingWake();
+        SDL_WaitThread(s_recording_worker, NULL);
+        SDL_DestroySemaphore(s_recording_tick);
+    }
+}
+
+static bool RecordingServe(int fd, char* name) {
+    char* folder = NULL;
+    char* slash = strchr(name, '/');
+    const char* type = "application/octet-stream";
+    struct stat st;
+    int file = -1;
+    if (slash) {
+        *slash = '\0';
+        folder = name;
+        name = slash + 1;
+        if (!GlitchName(folder) ||
+            !(GlitchPng(name) || !strcmp(name, "info.txt"))) {
+            Reply(fd, 404, "text/plain", "not found", 9);
+            return false;
+        }
+        type = GlitchPng(name) ? "image/png" : "text/plain; charset=utf-8";
+    } else if (!RingName(name)) {
+        Reply(fd, 404, "text/plain", "not found", 9);
+        return false;
+    }
+    if (SDL_GetAtomicInt(&s_recording_state) != RECORDING_IDLE) {
+        Reply(fd, 503, "text/plain", "recording transfer in progress", 30);
+        return false;
+    }
+#ifdef __SWITCH__
+    char path[48];
+    if (folder) {
+        snprintf(path, sizeof(path), "recordings/%s/%s", folder, name);
+    } else {
+        snprintf(path, sizeof(path), "recordings/%s", name);
+    }
+    file = open(path, O_RDONLY);
+#else
+    DIR* dir = RecordingsDir(folder);
+    if (dir) {
+        file = openat(dirfd(dir), name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+        closedir(dir);
+    }
+#endif
+    if (file < 0 || fstat(file, &st) != 0 || !S_ISREG(st.st_mode) ||
+        st.st_size < 0 || fcntl(fd, F_SETFL, O_NONBLOCK) < 0) {
+        if (file >= 0) {
+            close(file);
+        }
+        Reply(fd, 404, "text/plain", "not found", 9);
+        return false;
+    }
+    if (!RecordingStartWorker()) {
+        close(file);
+        Reply(fd, 503, "text/plain", "recording worker unavailable", 28);
+        return false;
+    }
+    s_recording.fd = fd;
+    s_recording.file = file;
+    s_recording.remaining = st.st_size;
+    s_recording.at = s_recording.idle = 0;
+    s_recording.end = snprintf(
+        s_recording.buf, sizeof(s_recording.buf),
+        "HTTP/1.1 200 OK\r\nContent-Type: %s\r\nContent-Length: %lld\r\n"
+        "Connection: close\r\nCache-Control: no-store\r\n\r\n",
+        type, (long long)st.st_size);
+    SDL_SetAtomicInt(&s_recording_state, RECORDING_ACTIVE);
+    return true;
+}
+
+static bool Handle(int fd) {
     static char req[MAX_HEAD + 1];
     char method[8], path[256], *body, *query, *p;
     int n = 0, k, len = 0, code = 200;
     const char* why;
+    bool transferred = false;
     struct timeval rtv = {0, 20000}, stv = {0, 300000};
 
     req[0] = 0;
@@ -329,14 +623,14 @@ static void Handle(int fd) {
     while (n < MAX_HEAD && !strstr(req, "\r\n\r\n")) {
         k = recv(fd, req + n, MAX_HEAD - n, 0);
         if (k <= 0) {
-            return;
+            return false;
         }
         n += k;
         req[n] = 0;
     }
     body = strstr(req, "\r\n\r\n");
     if (!body || sscanf(req, "%7s %255s", method, path) != 2) {
-        return;
+        return false;
     }
     body += 4;
     p = strstr(req, "Content-Length:");
@@ -348,7 +642,7 @@ static void Handle(int fd) {
     }
     if (len < 0 || len > MAX_BODY) {
         Reply(fd, 400, "text/plain", "body too large", 14);
-        return;
+        return false;
     }
     if (len > 0) {
         k = n - (int)(body - req); // body bytes already read
@@ -358,7 +652,7 @@ static void Handle(int fd) {
             n = recv(fd, p + k, len - k, 0);
             if (n <= 0) {
                 free(p);
-                return;
+                return false;
             }
             k += n;
         }
@@ -375,6 +669,21 @@ static void Handle(int fd) {
     if (!strcmp(path, "/") || !strcmp(path, "/index.html")) {
         Reply(fd, 200, "text/html; charset=utf-8", g_EditorPage[0].text,
               g_EditorPageCount ? g_EditorPage[0].len : 0);
+    } else if (!strcmp(method, "GET") &&
+               (!strcmp(path, "/ring") || !strcmp(path, "/ring_decode.js"))) {
+        const char* name = !strcmp(path, "/ring") ? "ring.html" : "ring_decode.js";
+        for (int i = 0; i < g_EditorPageCount; i++) {
+            if (!strcmp(g_EditorPage[i].name, name)) {
+                Reply(fd, 200, !strcmp(path, "/ring") ? "text/html; charset=utf-8"
+                                                     : "text/javascript",
+                      g_EditorPage[i].text, g_EditorPage[i].len);
+                break;
+            }
+        }
+    } else if (!strcmp(method, "GET") && !strcmp(path, "/recordings")) {
+        RecordingsList(fd);
+    } else if (!strcmp(method, "GET") && !strncmp(path, "/recordings/", 12)) {
+        transferred = RecordingServe(fd, path + 12);
     } else if (!strcmp(path, "/state")) {
         State();
         ReplyOut(fd, 200, "application/json");
@@ -652,6 +961,7 @@ static void Handle(int fd) {
     if (body) {
         free(body);
     }
+    return transferred;
 }
 
 // The address line of the port menu: the URL, "NO NETWORK" or the error.
@@ -755,6 +1065,10 @@ void Editor_OnFrame(void) {
         return;
     }
     if (!g_EditorOn) {
+        if (SDL_CompareAndSwapAtomicInt(&s_recording_state, RECORDING_ACTIVE,
+                                        RECORDING_CANCEL)) {
+            RecordingWake();
+        }
         while (s_n > 0) {
             close(s_fd[--s_n]);
         }
@@ -774,6 +1088,9 @@ void Editor_OnFrame(void) {
         Start();
         return;
     }
+    if (SDL_GetAtomicInt(&s_recording_state) == RECORDING_ACTIVE) {
+        RecordingWake();
+    }
     // never wait for a client on the game thread: a connection joins the
     // list, and its request is read on the frame it has arrived. A browser
     // opens spare connections that send nothing; they go after 2 s.
@@ -787,10 +1104,9 @@ void Editor_OnFrame(void) {
             i++;
             continue;
         }
-        if (p.revents & POLLIN) {
-            Handle(s_fd[i]);
+        if (!(p.revents & POLLIN) || !Handle(s_fd[i])) {
+            close(s_fd[i]);
         }
-        close(s_fd[i]);
         s_n--;
         s_fd[i] = s_fd[s_n];
         s_age[i] = s_age[s_n];

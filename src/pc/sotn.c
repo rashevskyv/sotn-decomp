@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "pc.h"
 #include "haptic.h"
+#include "glitch_ring.h"
 #include "sfx_rumble.h"
 #include "audio_haptic_debug.h"
 #include "spawn_point.h"
@@ -164,9 +165,8 @@ static void GameLoopCallback(void) {
 #ifdef __SWITCH__
     void Switch_OnFrame(void);
     Switch_OnFrame();
-#elif defined(_WIN32)
-    void Win_OnFrame(void);
-    Win_OnFrame();
+#else
+    GlitchRing_CheckHotkey();
 #endif
     const bool in_play = g_GameState == Game_Play &&
                          g_GameStep == Play_Default &&

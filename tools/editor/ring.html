@@ -1,0 +1,250 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SOTN recordings</title>
+<style>
+:root { color-scheme:dark; --bg:#14161c; --panel:#1e2129; --line:#343846;
+        --text:#e4e6ec; --dim:#a9b1bf; --accent:#e0b040; }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,sans-serif; }
+header { display:flex; gap:16px; align-items:center; padding:10px max(16px,calc((100vw - 1120px)/2));
+         background:var(--panel); border-bottom:1px solid var(--line); }
+header a { color:var(--accent); }
+main { max-width:1152px; margin:auto; padding:24px 16px; }
+form { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+select,button { max-width:100%; padding:6px 10px; background:var(--panel); color:inherit;
+                border:1px solid var(--line); border-radius:5px; font:inherit; }
+select { min-width:min(100%,24ch); }
+:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+#status, #position { color:var(--dim); }
+#status { min-height:1.5em; margin:10px 0; }
+.viewer { display:grid; grid-template-columns:minmax(0,2fr) minmax(230px,1fr); gap:14px; }
+.player, .metadata { min-width:0; border:1px solid var(--line); background:var(--panel); border-radius:8px; }
+.screen { min-height:120px; aspect-ratio:16/10; display:grid; place-items:center; background:#090a0d;
+          border-radius:7px 7px 0 0; overflow:hidden; }
+canvas { display:block; width:100%; height:100%; object-fit:contain; image-rendering:pixelated; }
+nav { display:grid; grid-template-columns:auto minmax(64px,1fr) auto; gap:10px; align-items:center; padding:10px; }
+input[type=range] { width:100%; margin:0; accent-color:var(--accent); }
+.metadata { margin:0; padding:12px 14px; white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.55 ui-monospace,monospace; }
+@media (max-width:620px) { .viewer { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header><strong>Recordings</strong><a href="/">Tile editor</a></header>
+<main>
+  <form>
+    <label for="recording">Recording</label>
+    <select id="recording" disabled></select>
+    <button id="refresh" type="button">Refresh</button>
+  </form>
+  <p id="status" role="status"></p>
+  <div id="viewer" class="viewer" hidden>
+    <div class="player">
+      <div class="screen"><canvas id="picture" role="img" aria-label="Recorded frame"></canvas></div>
+      <nav aria-label="Frame controls">
+        <label for="seek">Frame</label>
+        <input id="seek" type="range" min="1" max="1" value="1">
+        <output id="position" for="seek"></output>
+      </nav>
+    </div>
+    <pre id="info" class="metadata"></pre>
+  </div>
+</main>
+<script src="/ring_decode.js"></script>
+<script>
+"use strict";
+const recording = document.getElementById("recording");
+const viewer = document.getElementById("viewer");
+const canvas = document.getElementById("picture");
+const seek = document.getElementById("seek");
+const position = document.getElementById("position");
+const info = document.getElementById("info");
+const status = document.getElementById("status");
+const ctx = canvas.getContext("2d");
+const buttons = ["L2", "R2", "L1", "R1", "Triangle", "Circle", "Cross", "Square",
+                 "Select", "L3", "R3", "Start", "Up", "Right", "Down", "Left"];
+const gameStates = ["Init", "Title", "Play", "GameOver", "NowLoading", "VideoPlayback",
+                    "Unk6", "PrologueEnd", "MainMenu", "Ending", "Boot"];
+const engineSteps = {0:"Init", 1:"Normal", 2:"Menu", 20:"Map"};
+let selection, frameRequest, decoder, glitchFrames, base, glitchInfo;
+
+function named(value, names) {
+  return value === "" ? "—" : names[value] ? value + " (" + names[value] + ")" : value;
+}
+
+async function get(url, signal) {
+  for (let tries = 0; ; tries++) {
+    const response = await fetch(url, {signal});
+    if (response.ok) return response;
+    if (response.status !== 503 || tries === 24) {
+      throw new Error("HTTP " + response.status);
+    }
+    await response.body.cancel();
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+}
+
+function framePosition() {
+  const count = decoder ? decoder.frames.length : glitchFrames.length;
+  seek.max = count;
+  seek.setAttribute("aria-valuetext", seek.value + " of " + count);
+  position.value = seek.value + " / " + count;
+}
+
+async function showFrame() {
+  const i = Number(seek.value) - 1;
+  framePosition();
+  if (decoder) {
+    const [r, pixels] = decoder.frames[i], h = decoder.header;
+    canvas.width = r.w;
+    canvas.height = r.h;
+    const image = ctx.createImageData(r.w, r.h);
+    rgb565ToRgba(pixels, image.data);
+    ctx.putImageData(image, 0, 0);
+    const pad = r.pad === "" ? "—" : buttons.filter((_, bit) => r.pad & (1 << bit)).join(" + ") || "None";
+    info.textContent = [
+      h.game_version + " · " + h.platform + " · " + h.fps + " fps",
+      "Game frame   " + r.frame,
+      "Time         " + r.ms + " ms (+" + (((r.ms - decoder.frames[0][0].ms) >>> 0) / 1000).toFixed(3) + " s)",
+      "Stage        " + r.stage_name + " (0x" + r.stage.toString(16).toUpperCase().padStart(2, "0") + ")" +
+        (r.inverted ? " · inverted" : ""),
+      "Room         " + r.room,
+      "Cell         " + r.cell_x + ", " + r.cell_y,
+      "Player       " + r.player_x + ", " + r.player_y,
+      "Camera       " + r.camera_x + ", " + r.camera_y,
+      "Game state   " + named(r.game_state, gameStates),
+      "Engine step  " + named(r.engine_step, engineSteps),
+      "Pad 1        " + pad,
+      "Character    " + r.character,
+      "Language     " + r.lang,
+      "Picture      " + r.w + "×" + r.h + " · " + r.aspect,
+    ].join("\n");
+    return;
+  }
+
+  frameRequest?.abort();
+  frameRequest = new AbortController();
+  const {signal} = frameRequest;
+  const frame = glitchFrames[i];
+  status.textContent = "Loading PNG frame…";
+  try {
+    const response = await get(base + "/" + frame[1], signal);
+    const image = await createImageBitmap(await response.blob());
+    if (!signal.aborted) {
+      canvas.width = image.width;
+      canvas.height = image.height;
+      ctx.drawImage(image, 0, 0);
+      info.textContent = "Time  " + frame[2] + " s from save\n" + glitchInfo;
+      status.textContent = "";
+    }
+    image.close();
+  } catch (error) {
+    if (!signal.aborted) status.textContent = "Could not load the frame · " + error.message;
+  }
+}
+
+async function openRecording() {
+  selection?.abort();
+  frameRequest?.abort();
+  selection = new AbortController();
+  const {signal} = selection;
+  decoder = glitchFrames = null;
+  viewer.hidden = true;
+  canvas.width = canvas.height = 1;
+  info.textContent = "";
+  if (!recording.value) {
+    status.textContent = recording.options.length > 1
+      ? "Choose a recording." : "No recordings found.";
+    return;
+  }
+  seek.value = 1;
+  base = "/recordings/" + encodeURIComponent(recording.value);
+  status.textContent = "Loading recording…";
+  try {
+    if (recording.selectedOptions[0].dataset.kind === "glitch") {
+      const infoText = await (await get(base + "/info.txt", signal)).text();
+      if (signal.aborted) return;
+      glitchFrames = [...infoText.matchAll(/^(\d{2}\.png) ([+-]\d+\.\d+) s \d+x\d+\r?$/gm)];
+      if (!glitchFrames.length) throw new Error("No PNG frames found in info.txt");
+      glitchInfo = infoText.split(/^\d{2}\.png /m)[0].trim();
+      status.textContent = "";
+      viewer.hidden = false;
+      await showFrame();
+      return;
+    }
+
+    const response = await get(base, signal);
+    const size = Number(response.headers.get("Content-Length"));
+    // Writer caps pixel storage at 48 MiB, with room here for all records.
+    if (!Number.isSafeInteger(size) || size < RING_HEADER_BYTES || size > 49 * 1024 * 1024) {
+      throw new Error("Invalid ring file size");
+    }
+    const data = new Uint8Array(size);
+    const reader = response.body.getReader();
+    let filled = 0;
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (signal.aborted) return;
+      if (done) break;
+      data.set(value, filled);
+      filled += value.length;
+      if (filled < RING_HEADER_BYTES) continue;
+      decoder ??= new RingDecoder(data);
+      decoder.readAvailable(filled);
+      if (decoder.frames.length) {
+        if (viewer.hidden) {
+          viewer.hidden = false;
+          showFrame();
+          status.textContent = "Downloading remaining frames…";
+        } else {
+          framePosition();
+        }
+      }
+    }
+    if (!decoder?.frames.length) throw new Error("No complete frames found");
+    status.textContent = decoder.frames.length === decoder.header.count ? "" : "Only complete frames are shown.";
+  } catch (error) {
+    if (!signal.aborted) {
+      selection.abort();
+      status.textContent = "Could not load the recording · " + error.message;
+    }
+  }
+}
+
+async function listRecordings() {
+  const refresh = document.getElementById("refresh");
+  refresh.disabled = true;
+  try {
+    const entries = await (await get("/recordings")).json();
+    const previous = recording.value;
+    recording.replaceChildren(new Option("Choose a recording", ""));
+    for (const entry of entries.sort((a, b) => b.time - a.time || b.name.localeCompare(a.name))) {
+      const kind = entry.kind === "ring" ? "Ring" : "PNG";
+      const date = new Date(entry.time * 1000).toLocaleString();
+      const size = entry.kind === "ring" ? " · " + (entry.size / 1048576).toFixed(1) + " MiB" : "";
+      const option = new Option(kind + " · " + date + size + " · " + entry.name, entry.name);
+      option.dataset.kind = entry.kind;
+      recording.add(option);
+    }
+    recording.disabled = entries.length === 0;
+    if ([...recording.options].some(option => option.value === previous)) {
+      recording.value = previous;
+    }
+    if (!recording.value) openRecording();
+  } catch (error) {
+    status.textContent = "Could not list recordings · " + error.message;
+  } finally {
+    refresh.disabled = false;
+  }
+}
+recording.addEventListener("change", openRecording);
+seek.addEventListener("input", showFrame);
+document.getElementById("refresh").addEventListener("click", listRecordings);
+listRecordings();
+</script>
+</body>
+</html>

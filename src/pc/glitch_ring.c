@@ -8,6 +8,9 @@
 #include "glitch_ring.h"
 #include "pc.h"
 #include <SDL3/SDL.h>
+#ifndef __SWITCH__
+#include <psyz/input.h>
+#endif
 #include <psyz/overlay.h>
 #include <psyz/video.h>
 #include <errno.h>
@@ -50,7 +53,7 @@ typedef struct {
     Sint16 room, cell_x, cell_y; // -1 outside the game
     Uint8 stage, inverted;
     Uint8 game_state, engine_step; // g_GameState, g_GameEngineStep (v2)
-    Uint16 reserved;
+    Uint16 pad; // pad 1 pressed word if the v2 header has the PAD1 tag
     char stage_name[8], aspect[8], character[8], lang[8];
 } RingRecord;
 _Static_assert(sizeof(RingRecord) == 72, "tools/pc/ring_decode.py RECORD");
@@ -307,10 +310,12 @@ static bool SaveRing(char* name, size_t size) {
         return false;
     }
     setvbuf(f, NULL, _IOFBF, 1 << 20);
+    // V2 readers use header_bytes and skip unknown header extensions.
+    static const char pad_tag[] = "PAD1";
     RingHeader h = {
         .magic = "SOTNRING",
         .version = 2,
-        .header_bytes = sizeof(RingHeader),
+        .header_bytes = sizeof(RingHeader) + sizeof(pad_tag) - 1,
         .record_bytes = sizeof(RingRecord),
         .fps = bug_fps,
         .count = bug_count,
@@ -329,7 +334,8 @@ static bool SaveRing(char* name, size_t size) {
 #endif
     };
     snprintf(h.game_version, sizeof(h.game_version), "%s", sotn_version);
-    bool ok = fwrite(&h, sizeof(h), 1, f) == 1;
+    bool ok = fwrite(&h, sizeof(h), 1, f) == 1 &&
+              fwrite(pad_tag, sizeof(pad_tag) - 1, 1, f) == 1;
     for (unsigned i = 0; ok && i < bug_count; i++) {
         unsigned at = (bug_oldest + i) % bug_slots;
         const RingRecord* r = &bug_meta[at];
@@ -349,7 +355,7 @@ static bool SaveRing(char* name, size_t size) {
         return false;
     }
     fprintf(stderr, "[glitch] %s: %u frames, %zu bytes, %.0f ms\n", final,
-            bug_count, bytes + sizeof(h),
+            bug_count, bytes + h.header_bytes,
             (SDL_GetTicksNS() - start) / 1000000.0);
     return true;
 }
@@ -512,6 +518,7 @@ static void FillRecord(RingRecord* r) {
     r->inverted = (g_StageId & STAGE_INVERTEDCASTLE_FLAG) != 0;
     r->game_state = (Uint8)g_GameState;
     r->engine_step = (Uint8)g_GameEngineStep;
+    r->pad = g_pads[0].pressed;
     if (stage[0] == '?') {
         snprintf(r->stage_name, sizeof(r->stage_name), "ST%02X", r->stage);
     } else {
@@ -699,6 +706,28 @@ static void Request(bool home) {
 }
 
 void GlitchRing_Save(void) { Request(false); }
+
+#ifndef __SWITCH__
+// F8 saves the rings on desktop builds unless it is mapped to a pad button.
+void GlitchRing_CheckHotkey(void) {
+    static bool f8_down;
+    bool f8 = SDL_GetKeyboardState(NULL)[SDL_SCANCODE_F8];
+    if (f8 && !f8_down && SDL_GetKeyboardFocus() && !PortMenu_IsOpen()) {
+        bool mapped = false;
+        for (int i = 0; i < PSYZ_PAD_BUTTONS; i++) {
+            if (Psyz_PadsMap(PSYZ_INPUT_KEY, i, PSYZ_INPUT_QUERY) ==
+                SDL_SCANCODE_F8) {
+                mapped = true;
+                break;
+            }
+        }
+        if (!mapped) {
+            GlitchRing_Save();
+        }
+    }
+    f8_down = f8;
+}
+#endif
 
 void GlitchRing_SaveHome(void) {
     if (g_AlbumRingHome) {
