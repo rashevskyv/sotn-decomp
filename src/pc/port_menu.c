@@ -4258,7 +4258,21 @@ static int DrawOverlay(void) {
     return y0 + n * 9 + 3;
 }
 
+extern u8 D_800A2BC0[]; // 5087C.c: the secret passages of the game map
+
+// The Select map's own picture (Minimap_Texel) around the hero at its own
+// scale: a texel is one overlay unit, a cell 4. The window of texels is
+// rebuilt only when it moves, the castle changes, g_CastleMap changes or a
+// secret passage opens; a frame only sends its runs. The hero's cell is
+// white over its room texels (the walls stay) and breathes (C146).
 static void DrawMinimap(int top) {
+    enum { MAX_COLS = 32, MAX_ROWS = 16 };
+    static u8 win[4 * MAX_ROWS + 1][4 * MAX_COLS + 1];
+    static u8 seen[sizeof(g_CastleMap)];
+    static int key[5] = {-1};
+    const u8* p;
+    int i, j, e, k, n, secrets = 0;
+
     if (!g_Minimap || g_GameState != Game_Play || g_GameStep != Play_Default ||
         g_GameEngineStep != Engine_Normal || g_StageId == STAGE_ST0 ||
         !g_canRevealMap || !g_PauseAllowed || g_CutsceneHasControl ||
@@ -4272,37 +4286,91 @@ static void DrawMinimap(int top) {
     if ((unsigned)cx >= MINIMAP_MAP_SIZE || (unsigned)cy >= MINIMAP_MAP_SIZE) {
         return;
     }
-    const bool inverted = (g_StageId & STAGE_INVERTEDCASTLE_FLAG) != 0;
-    const int first_x = Minimap_FirstCell(cx, MINIMAP_COLS);
-    const int first_y = Minimap_FirstCell(cy, MINIMAP_ROWS);
-    const int cell = MAX(2, ov_dw / ov_s / (4 * MINIMAP_COLS));
-    const int w = cell * MINIMAP_COLS;
-    const int h = cell * MINIMAP_ROWS;
+    if (!map_built) {
+        BuildMaps(); // map_rgb: the game map's palette
+    }
+    const int inv = (g_StageId & STAGE_INVERTEDCASTLE_FLAG) != 0;
+    const u8* bank = g_CastleMap + (inv ? sizeof(g_CastleMap) / 2 : 0);
+    const u8* bp = (const u8*)CASTLE_MAP_PTR;
+    // the C143 box (MINIMAP_COLS x MINIMAP_ROWS cells of `unit`), filled
+    // with cells of 4 units
+    const int unit = MAX(2, ov_dw / ov_s / (4 * MINIMAP_COLS));
+    const int cols = MIN(MAX_COLS, unit * MINIMAP_COLS / 4);
+    const int rows = MIN(MAX_ROWS, unit * MINIMAP_ROWS / 4);
+    const int fx = Minimap_FirstCell(cx, cols);
+    const int fy = Minimap_FirstCell(cy, rows);
+    const int w = 4 * cols + 1;
+    const int h = 4 * rows + 1;
     const int x0 = (ov_dw - ov_x) / ov_s - w - 3;
     const int y0 = top + 3;
+    // picture texel u of window column i: the inverted picture is turned
+    // 180 degrees and sits one texel up and left (MapCursorAt, 5087C.c)
+#define U(I, F) (inv ? 255 - (4 * (F) - 1 + (I)) : 4 * (F) + (I))
 
-    // The ordering table draws back to front. Submit the marker first.
-    if (g_GameTimer & 16) {
-        Rect(x0 + (cx - first_x) * cell, y0 + (cy - first_y) * cell,
-             cell, cell, 255, 224, 92);
+    for (n = 0, p = D_800A2BC0; *p; p += 5, n++) {
+        if (p[3 + inv] != 0xFF && g_CastleFlags[p[3 + inv]]) {
+            secrets |= 1 << n;
+        }
     }
-
-    // Draw one tile per horizontal run, scanning only the visible cells.
-    for (int y = 0; y < MINIMAP_ROWS; y++) {
-        int first = -1;
-        for (int x = 0; x <= MINIMAP_COLS; x++) {
-            if (x < MINIMAP_COLS &&
-                Minimap_Visited(g_CastleMap, inverted, first_x + x, first_y + y)) {
-                if (first < 0) {
-                    first = x;
-                }
-            } else if (first >= 0) {
-                Rect(x0 + first * cell, y0 + y * cell, (x - first) * cell,
-                     cell, 68, 89, 192);
-                first = -1;
+    if (key[0] != fx || key[1] != fy || key[2] != inv || key[3] != secrets ||
+        key[4] != cols * 64 + rows || memcmp(seen, g_CastleMap, sizeof(seen))) {
+        key[0] = fx, key[1] = fy, key[2] = inv, key[3] = secrets;
+        key[4] = cols * 64 + rows;
+        memcpy(seen, g_CastleMap, sizeof(seen));
+        for (j = 0; j < h; j++) {
+            for (i = 0; i < w; i++) {
+                win[j][i] = Minimap_Texel(bp, bank, inv, U(i, fx), U(j, fy));
+            }
+        }
+        // an open secret passage in a visited cell: its wall texel takes
+        // the room texel inside it (DrawSecretPassageOnMap)
+        for (n = 0, p = D_800A2BC0; *p; p += 5, n++) {
+            int wu = 4 * p[0] + 2, wv = 4 * p[1] + 2, du = 0, dv = 0;
+            if (!(secrets >> n & 1) ||
+                !(Minimap_CellBits(bank, inv ? 63 - p[0] : p[0],
+                                   inv ? 63 - p[1] : p[1]) & 1)) {
+                continue;
+            }
+            du = p[2] == WALL_LEFT ? -1 : p[2] == WALL_RIGHT ? 1 : 0;
+            dv = p[2] == WALL_TOP ? -1 : p[2] == WALL_BOTTOM ? 1 : 0;
+            // the window column of the wall texel (U turned back)
+            i = inv ? 256 - (wu + 2 * du) - 4 * fx : wu + 2 * du - 4 * fx;
+            j = inv ? 256 - (wv + 2 * dv) - 4 * fy : wv + 2 * dv - 4 * fy;
+            if (i >= 0 && i < w && j >= 0 && j < h) {
+                win[j][i] = Minimap_Texel(bp, bank, inv, wu + du, wv + dv);
             }
         }
     }
+#undef U
+
+    // the hero's cell: texels hx..hx+4, hy..hy+4 of the window
+    const int hx = 4 * (cx - fx), hy = 4 * (cy - fy);
+    const int a = Minimap_Breath(g_GameTimer);
+#define KEY(I)                                                                 \
+    (win[j][I] | (win[j][I] && win[j][I] != 13 && win[j][I] != 14 &&           \
+                          (I) >= hx && (I) <= hx + 4 && j >= hy && j <= hy + 4 \
+                      ? 16                                                     \
+                      : 0))
+    // one tile per run of one colour in a texel row
+    for (j = 0; j < h; j++) {
+        for (i = 0; i < w; i = e) {
+            k = KEY(i);
+            for (e = i + 1; e < w && KEY(e) == k; e++) {
+            }
+            if (!k) {
+                continue;
+            }
+            const u8* c = map_rgb[k & 15];
+            if (k & 16) { // white over the room colour, alpha a / 256
+                Rect(x0 + i, y0 + j, e - i, 1, c[0] + ((255 - c[0]) * a >> 8),
+                     c[1] + ((255 - c[1]) * a >> 8),
+                     c[2] + ((255 - c[2]) * a >> 8));
+            } else {
+                Rect(x0 + i, y0 + j, e - i, 1, c[0], c[1], c[2]);
+            }
+        }
+    }
+#undef KEY
 
     Rect(x0 - 1, y0 - 1, w + 2, 1, 184, 148, 64);
     Rect(x0 - 1, y0 + h, w + 2, 1, 184, 148, 64);
