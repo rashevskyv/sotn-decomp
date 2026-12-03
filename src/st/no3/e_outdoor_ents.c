@@ -7,6 +7,18 @@ void EntityPushAlucard(Entity* self) {
     Entity* player = &PLAYER;
     Tilemap* tilemap = &g_Tilemap;
 
+#if defined(PLATFORM_PSYZ) && defined(USE_SATURN_MARIA)
+    // the Saturn: a new game of Maria rides a horse (src/pc/saturn_horse.c)
+    extern void SatHorseUpdate(Entity * self);
+    if (g_PlayableCharacter == PLAYER_MARIA_SATURN &&
+        !g_CastleFlags[PROLOGUE_COMPLETE]) {
+        if (!self->step) {
+            InitializeEntity(g_EInitSpawner);
+        }
+        SatHorseUpdate(self);
+        return;
+    }
+#endif
     switch (self->step) {
     case 0:
         InitializeEntity(g_EInitSpawner);

@@ -2052,6 +2052,14 @@ void HandleNowLoading(void) {
                         .unk28;
             }
         }
+#ifdef USE_SATURN_MARIA
+        // a new game of Saturn Maria: the approach room, for the horse ride
+        // (src/pc/saturn_horse.c); once only
+        extern int g_SatHorseRide;
+        if (g_SatHorseRide) {
+            g_SatHorseRide = 0;
+        } else
+#endif
         if (g_StageId == STAGE_NO3 && g_PlayableCharacter != PLAYER_ALUCARD) {
             D_8006C374 = 0x11;
             g_CastleFlags[PROLOGUE_COMPLETE] = 1;

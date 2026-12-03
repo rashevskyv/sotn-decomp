@@ -396,6 +396,17 @@ static void CharselStartGame(void) {
         // NP3: the entrance with the shaft to the Saturn garden
         g_StageId = STAGE_NP3;
     }
+#ifdef USE_SATURN_MARIA
+    // the Saturn: Maria rides a horse through the NO3 approach room first
+    // (src/pc/saturn_horse.c), then goes on in NP3
+    extern int g_SatHorseRide;
+    extern int SatHorseHere(void);
+    g_SatHorseRide =
+        g_PlayableCharacter == PLAYER_MARIA_SATURN && SatHorseHere();
+    if (g_SatHorseRide) {
+        g_StageId = STAGE_NO3;
+    }
+#endif
     D_8003C730 = 0;
     D_8006C378 = -1;
     if (D_801BAF10) {

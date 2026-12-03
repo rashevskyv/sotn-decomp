@@ -108,6 +108,8 @@ bool SaturnStageHere(int stageId);
 bool SaturnStageMissing(int stageId);
 s32 SaturnMariaPrgHere(void);
 s32 SaturnMariaLoadPrg(void);
+int SatHorseHere(void); // saturn_horse.c: the horse ride's graphics are there
+extern int g_SatHorseRide; // a new game of Saturn Maria starts with the ride
 bool Saturn_Installed(void); // sim_pc.c
 bool FileAsString(bool (*cb)(const struct FileAsString* file),
                   const char* filename, void* param);
