@@ -196,6 +196,24 @@ if(USE_SATURN_MARIA)
             list(APPEND SOTN_RUNTIME_DATA_FILES "${sat_dst}")
         endif()
     endforeach()
+    # her horse ride in the NO3 approach room (src/pc/saturn_horse.c)
+    set(_horse_disc "${CMAKE_SOURCE_DIR}/disks/saturn")
+    set(_horse_in "${_horse_disc}/STAGE_0X.PRG" "${_horse_disc}/STAGE_0X.CHR"
+        "${_horse_disc}/0.BIN")
+    if(EXISTS "${_horse_disc}/STAGE_0X.PRG" AND
+       EXISTS "${_horse_disc}/STAGE_0X.CHR" AND EXISTS "${_horse_disc}/0.BIN")
+        find_program(SOTN_PYTHON3 python3)
+        set(_horse_out "${SATURN_MARIA_DATA_DIR}/HORSE.BIN")
+        set(_horse_py "${CMAKE_SOURCE_DIR}/tools/saturn/entities/no3_horse.py")
+        add_custom_command(
+            OUTPUT "${_horse_out}"
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${SATURN_MARIA_DATA_DIR}"
+            COMMAND "${SOTN_PYTHON3}" "${_horse_py}" ${_horse_in} "${_horse_out}"
+            DEPENDS ${_horse_in} "${_horse_py}"
+                    "${CMAKE_SOURCE_DIR}/tools/saturn/entities/saturn_sprites.py"
+            VERBATIM)
+        list(APPEND SOTN_RUNTIME_DATA_FILES "${_horse_out}")
+    endif()
 endif()
 # a changed or added texture file rebuilds the object (PC) or the ELF (Switch)
 add_custom_target(sotn_runtime_data ALL DEPENDS ${SOTN_RUNTIME_DATA_FILES})
@@ -2980,6 +2998,7 @@ if(USE_SATURN_MARIA)
     list(APPEND SOURCE_FILES_CORE
         src/pc/maria_saturn_c.c
         src/pc/pl_maria_saturn.c
+        src/pc/saturn_horse.c
         src/pc/hud_saturn.c)
     set_source_files_properties(src/pc/maria_saturn_c.c PROPERTIES
         COMPILE_DEFINITIONS "USE_SATURN_MARIA_PC=1;SKIP_ASM=1;NON_MATCHING=1")

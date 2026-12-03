@@ -44,4 +44,30 @@ static inline int SatMariaOwnStageMusic(unsigned stage, unsigned tileLayout) {
     return (stage == 0x41 && tileLayout != 0x12) || stage == 0x07;
 }
 
+/* The horse ride, STAGE_0X.PRG 0x060DC300 (src/pc/saturn_horse.c). Steps
+ * 5-6, the leap: the sprite starts 32 px above Maria with vy -0x46000;
+ * each frame vy += 0x1C00, y += vy, and y stops at the ground (0). */
+static inline void SatHorseLeapStep(int32_t* y, int32_t* vy) {
+    *vy += 0x1C00;
+    *y += *vy;
+    if (*y > 0) {
+        *y = 0;
+    }
+}
+
+/* Sprite frame t frames into an animation, 4 frames per pose: 0x060F5F94
+ * gallop 9-13 (loop), 0x060F5FA0 leap 14-22 (then 0: ended), 0x060F5FB4
+ * run 23-24 (loop). */
+enum { SAT_HORSE_GALLOP, SAT_HORSE_LEAP, SAT_HORSE_RUN };
+static inline int SatHorseFrame(int anim, unsigned t) {
+    switch (anim) {
+    case SAT_HORSE_GALLOP:
+        return 9 + t / 4 % 5;
+    case SAT_HORSE_LEAP:
+        return t / 4 < 9 ? 14 + (int)(t / 4) : 0;
+    default:
+        return 23 + t / 4 % 2;
+    }
+}
+
 #endif

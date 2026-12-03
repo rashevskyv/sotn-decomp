@@ -38,5 +38,26 @@ int main(void) {
     assert(!SatMariaOwnStageMusic(0x27, 0));    // RNO3
     assert(!SatMariaOwnStageMusic(0x00, 0));    // NO0
     assert(!SatMariaOwnStageMusic(0x43, 0));
+
+    // horse ride leap: 117 px high at most, on the ground after 86 frames
+    {
+        int32_t y = -32 << 16, vy = -0x46000, top = 0;
+        int frames = 0;
+        do {
+            SatHorseLeapStep(&y, &vy);
+            top = y < top ? y : top;
+            frames++;
+        } while (y < 0);
+        assert(frames == 86);
+        assert(top == -7688192);
+    }
+    assert(SatHorseFrame(SAT_HORSE_GALLOP, 0) == 9);
+    assert(SatHorseFrame(SAT_HORSE_GALLOP, 19) == 13);
+    assert(SatHorseFrame(SAT_HORSE_GALLOP, 20) == 9);
+    assert(SatHorseFrame(SAT_HORSE_LEAP, 0) == 14);
+    assert(SatHorseFrame(SAT_HORSE_LEAP, 35) == 22);
+    assert(SatHorseFrame(SAT_HORSE_LEAP, 36) == 0);
+    assert(SatHorseFrame(SAT_HORSE_RUN, 4) == 24);
+    assert(SatHorseFrame(SAT_HORSE_RUN, 8) == 23);
     return 0;
 }
