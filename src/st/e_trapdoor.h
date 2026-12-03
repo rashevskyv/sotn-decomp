@@ -5,10 +5,12 @@
 #if defined(USE_SATURN_MARIA) && defined(STAGE_IS_NO3)
 // Saturn Maria's new game (NO3, after the horse ride): the Saturn's NO3 lid
 // (0x060E24A4) opens only for Alucard after Death, so it stays shut for her
+// until NP3_TRAPDOOR_OPEN (the Laboratory button, nz0 e_nz0_room2.c)
 #define TRAPDOOR_SATURN() 0
 #define TRAPDOOR_CLOSED()                                                      \
-    (g_PlayableCharacter == PLAYER_MARIA_SATURN ||                             \
-     (!g_CastleFlags[NP3_TRAPDOOR_OPEN] && !g_CastleFlags[IVE_BEEN_ROBBED]))
+    (!g_CastleFlags[NP3_TRAPDOOR_OPEN] &&                                      \
+     (g_PlayableCharacter == PLAYER_MARIA_SATURN ||                            \
+      !g_CastleFlags[IVE_BEEN_ROBBED]))
 #else
 #ifdef USE_SATURN_MARIA
 // Saturn Maria: the Saturn's lid (entity 0x23) never reads a hit. In
