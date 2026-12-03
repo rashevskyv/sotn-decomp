@@ -779,13 +779,21 @@ void func_800F14CC(void) {
     // Richter/Maria new game (row 0x11, NO3 room 0, x 112) stands on the
     // Saturn hatch (tiles col 7-8 = x 112..143, row 42). The port keeps it
     // open when IVE_BEEN_ROBBED is set, which a non-Alucard game sets at
-    // start (Saturn Maria excepted: her hatch stays closed until two hits,
-    // e_trapdoor.h), so the player falls in at once: start past the hatch
+    // start (Saturn Maria excepted: her hatch is shut on the new game, as on
+    // the Saturn, e_trapdoor.h), so the player falls in: start past the hatch
     if ((g_StageId == STAGE_NO3 || g_StageId == STAGE_NP3) &&
         D_8006C374 == 0x11 &&
         g_PlayableCharacter != PLAYER_ALUCARD) {
         PLAYER.posX.i.hi = 176;
     }
+#ifdef USE_SATURN_MARIA
+    // the Saturn loads STAGE_0X (hatch shut for Maria) only for her new game;
+    // every door into the Entrance loads STAGE_01, where the hatch is open
+    if (g_StageId == STAGE_NP3 && g_PlayableCharacter == PLAYER_MARIA_SATURN &&
+        D_8006C374 != PC_TELEPORT_NEWGAME_NP3) {
+        g_CastleFlags[NP3_TRAPDOOR_OPEN] = 1;
+    }
+#endif
 #endif
 
     if (g_StageId & STAGE_INVERTEDCASTLE_FLAG) {
