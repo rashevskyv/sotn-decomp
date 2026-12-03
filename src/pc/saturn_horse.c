@@ -10,8 +10,11 @@
 // data/SATURN/HORSE.BIN at build time. No file: the new game starts in NP3.
 // At the leap the Saturn spawns entity 17 with params 22: the riderless
 // horse rears up (frames 6-7) where she left it and the camera leaves it
-// behind (SatHorseExitFrame). Not ported: the ride's sound calls (0x5DB
-// gallop, 0x5DC neigh): on the owner's Saturn no horse sound is heard.
+// behind (SatHorseExitFrame). Sounds: hoof beats 0x5DB every 32 frames
+// (SatHorseHoofNow) and the neigh 0x5DC at the leap (0x060DC654). They are
+// voice clips 1 and 2 of group 0x22 (0.BIN table 0x0603AA1C) in SD/SDD2.PCM,
+// which the start command 0xF000080F opens; saturn_audio.py writes them as
+// data/SATURN/sfx/5DB.wav and 5DC.wav. No file: the ride is silent.
 // At the end of the room she runs on into NO3 room 0, as Alucard does: the
 // gate run in (STAGE_0X 0x060DC87C, NO3's EntityCastleDoorTransition) and
 // the castle door (0x060E3170) have no check of the player. Then the first
@@ -22,6 +25,7 @@
 #include "dra.h"
 #include "pc.h"
 #include "saturn_maria_fidelity.h"
+#include "saturn_maria_pc.h"
 
 #define HORSE_FILE SOTN_DATA_DIR "/SATURN/HORSE.BIN"
 #define HORSE_FRAMES 18 // 9-24, then 6-7 (the riderless horse)
@@ -148,7 +152,7 @@ static void Draw(Entity* self, int frame) {
 void SatHorseUpdate(Entity* self) {
     Tilemap* tilemap = &g_Tilemap;
     Entity* player = &PLAYER;
-    int frame, i;
+    int frame, i, step;
 
     if (self->step == 0x80) {
         return;
@@ -171,6 +175,7 @@ void SatHorseUpdate(Entity* self) {
         g_PauseAllowed = false;
         fprintf(stderr, "[horse] ride starts\n");
     }
+    step = self->step;
     switch (self->step) {
     case 1:
         player->posX.val += FIX(6);
@@ -222,6 +227,14 @@ void SatHorseUpdate(Entity* self) {
         g_Player.padSim = PAD_RIGHT;
         player->posX.val += FIX(4.5);
         break;
+    }
+    if (step == 4 && self->step == 5) { // the leap: the neigh
+        fprintf(stderr, "[horse] neigh 5DC at timer %u\n", g_Timer);
+        SaturnSfx_PlayMaria(0x5DC);
+    } else if (SatHorseHoofNow(step, g_Timer)) {
+        fprintf(stderr, "[horse] hooves 5DB at timer %u step %d\n", g_Timer,
+                step);
+        SaturnSfx_PlayMaria(0x5DB);
     }
     g_Player.demo_timer = 1;
     frame = SatHorseFrame(s.anim, s.t++);

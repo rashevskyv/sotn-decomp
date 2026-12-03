@@ -246,19 +246,30 @@ static void MariaMusic(s16* id) {
 // Saturn Maria: the bank 1 ids 0x700..0x72F are her SD_MARI.CRT sounds;
 // saturn_audio.py renders them into data/SATURN/sfx/<ID>.wav. The PS1
 // sounds with these ids belong to stage monsters, so no WAV plays nothing.
+// Also her horse ride's voice clips 0x5DB (hooves) and 0x5DC (neigh),
+// src/pc/saturn_horse.c.
 #define MARIA_FIRST 0x700
 #define MARIA_LAST 0x72F
+#define HORSE_FIRST 0x5DB
+#define HORSE_LAST 0x5DC
 static Wav s_MariaWavs[MARIA_LAST - MARIA_FIRST + 1];
+static Wav s_HorseWavs[HORSE_LAST - HORSE_FIRST + 1];
 
 bool SaturnSfx_PlayMaria(s16 id) {
     Wav* w;
     char path[256];
     SDL_AudioSpec spec;
 
-    if (id < MARIA_FIRST || id > MARIA_LAST || !OpenDevice()) {
+    if (id >= HORSE_FIRST && id <= HORSE_LAST) {
+        w = &s_HorseWavs[id - HORSE_FIRST];
+    } else if (id >= MARIA_FIRST && id <= MARIA_LAST) {
+        w = &s_MariaWavs[id - MARIA_FIRST];
+    } else {
         return false;
     }
-    w = &s_MariaWavs[id - MARIA_FIRST];
+    if (!OpenDevice()) {
+        return false;
+    }
     if (!w->tried) {
         w->tried = 1;
         snprintf(path, sizeof(path), SOTN_DATA_DIR "/SATURN/sfx/%03X.wav", id);

@@ -81,4 +81,10 @@ static inline int SatHorseExitFrame(unsigned t) { return t < 2 ? 6 : 7; }
  * long with 4 steps in 5 frames (0.8 px); the 81st frame goes on. */
 static inline int SatHorseDriftNow(unsigned n) { return n % 5 != 0; }
 
+/* Hoof beats: STAGE_0X 0x060DC80A plays 0x5DB (Richter 0x5D9) when the
+ * ride is in step 2, 3 or 4 (not the leap frame) and g_Timer & 31 is 0. */
+static inline int SatHorseHoofNow(unsigned step, unsigned timer) {
+    return step >= 2 && step <= 4 && !(timer & 31);
+}
+
 #endif
