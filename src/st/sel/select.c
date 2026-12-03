@@ -1928,11 +1928,17 @@ void Update(void) {
         }
         break;
     case Upd_Eng_50:
+#ifdef PLATFORM_PSYZ
+        // C157: a Clear save would start the hints on the RICHTER name hint;
+        // the port picks Richter in the character select menu instead.
+        D_801BAF0C = 0xFF;
+#else
         if (g_GameClearFlag == SAVE_FLAG_NORMAL) {
             D_801BAF0C = 0xFF;
         } else {
             D_801BAF0C = 0x2FF;
         }
+#endif
         if (g_SaveSummary[0].padding < 0) {
             g_MemCardSelectorX = (g_MemCardSelectorX % 3) + 3;
         }
@@ -2040,7 +2046,9 @@ void Update(void) {
 #endif
             }
             if (D_801BAF0C == 0x300) {
-#if REGION == REGION_JP
+#if defined(PLATFORM_PSYZ)
+                // C157: no RICHTER name hint in the port.
+#elif REGION == REGION_JP
                 func_801B25D4("名前をＲＩＣＨＴＥＲにすると", 4);
                 func_801B25D4("リヒターでプレイできます。", 5);
 #else
