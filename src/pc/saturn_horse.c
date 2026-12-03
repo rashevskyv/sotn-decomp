@@ -8,11 +8,15 @@
 // off it at the castle gate (14-22) and her run (23-24). The graphics come
 // from the owner's disc: tools/saturn/entities/no3_horse.py writes
 // data/SATURN/HORSE.BIN at build time. No file: the new game starts in NP3.
-// Not ported: the gallop and neigh sounds (Saturn 0x5DB, 0x5DC: ids below
-// the 0x600 table that tools/saturn/saturn_audio.py renders) and entity 17,
-// which the ride spawns at the leap with params 22.
-// At the end of the room the game goes on in NP3 at the gate, where a new
-// game of Richter and Maria starts (PC_TELEPORT_NEWGAME_NP3).
+// At the leap the Saturn spawns entity 17 with params 22: the riderless
+// horse rears up (frames 6-7) where she left it and the camera leaves it
+// behind (SatHorseExitFrame). Not ported: the ride's sound calls (0x5DB
+// gallop, 0x5DC neigh): on the owner's Saturn no horse sound is heard.
+// At the end of the room she runs on into NO3 room 0, as Alucard does: the
+// gate run in (STAGE_0X 0x060DC87C, NO3's EntityCastleDoorTransition) and
+// the castle door (0x060E3170) have no check of the player. Then the first
+// visit of Alucard: the dark hall with Wargs (room 2), where the lights
+// come on with the stage music (EntityBackgroundLightning params 1).
 #include <stdio.h>
 #include <string.h>
 #include "dra.h"
@@ -20,11 +24,9 @@
 #include "saturn_maria_fidelity.h"
 
 #define HORSE_FILE SOTN_DATA_DIR "/SATURN/HORSE.BIN"
-#define HORSE_FRAMES 16
+#define HORSE_FRAMES 18 // 9-24, then 6-7 (the riderless horse)
 #define HORSE_LAYERS 3
 #define HORSE_CLUT 0x115 // owl, turtle, dragon: no spell during the ride
-
-int g_SatHorseRide; // charsel: this new game starts with the ride
 
 typedef struct {
     u8 clut, used;
@@ -45,6 +47,9 @@ static struct {
     s32 speed;
     s32 y, vy; // the leap: offset from Maria, 16.16
     u16 anim, t;
+    u16 n;      // step 3 frames
+    u16 ht;     // the riderless horse: frames since the leap, 0 = none
+    s16 hx, hy; // its world x and screen y
 } s;
 
 int SatHorseHere(void) { return Io_FileExists(HORSE_FILE); }
@@ -54,7 +59,7 @@ static int Load(void) {
     u32 end = 4 + sizeof(s_Clut) + HORSE_FRAMES * HORSE_LAYERS * 16;
     const HorseLayer* l;
 
-    if (n < (int)end || memcmp(s_Data, "HRS1", 4)) {
+    if (n < (int)end || memcmp(s_Data, "HRS2", 4)) {
         return 0;
     }
     memcpy(s_Clut, s_Data + 4, sizeof(s_Clut));
@@ -77,7 +82,7 @@ static int Load(void) {
     return 1;
 }
 
-// the stage change to NP3; the castle entrance from then on
+// no ride (a bad HORSE.BIN): the new game starts in NP3, as without the file
 static void EndRide(Entity* self) {
     g_CastleFlags[PROLOGUE_COMPLETE] = 1;
     g_Player.padSim = 0;
@@ -88,9 +93,37 @@ static void EndRide(Entity* self) {
     fprintf(stderr, "[horse] ride ends: NP3\n");
 }
 
+// one layer of a sprite frame at (x, y); frame 0 or an unused layer hides it.
+// Layers of one palette share a VRAM slot: frames 14-24 (Maria alone) use
+// no horse palette, so the riderless horse has the slot of palette 2.
+static void DrawLayer(Primitive* prim, int frame, int i, int x, int y,
+                      int priority) {
+    const HorseLayer* l =
+        &s_Layers[(frame >= 9 ? frame - 9 : frame - 6 + 16) * HORSE_LAYERS + i];
+    RECT rect;
+
+    if (!frame || !l->used) {
+        prim->drawMode = DRAW_HIDE;
+        return;
+    }
+    rect = (RECT){s_Vram[l->clut][0], s_Vram[l->clut][1], l->w / 4, l->h};
+    LoadImage(&rect, (u_long*)(s_Data + l->offset));
+    prim->tpage = 0x18;
+    prim->clut = HORSE_CLUT + l->clut;
+    prim->u0 = prim->u2 = (rect.x & 0x3F) * 4;
+    prim->u1 = prim->u3 = prim->u0 + l->w;
+    prim->v0 = prim->v1 = rect.y & 0xFF;
+    prim->v2 = prim->v3 = prim->v0 + l->h;
+    prim->x0 = prim->x2 = x + l->x;
+    prim->x1 = prim->x3 = prim->x0 + l->w;
+    prim->y0 = prim->y1 = y + l->y;
+    prim->y2 = prim->y3 = prim->y0 + l->h;
+    prim->priority = priority;
+    prim->drawMode = DRAW_DEFAULT;
+}
+
 static void Draw(Entity* self, int frame) {
     Primitive* prim = &g_PrimBuf[self->primIndex];
-    const HorseLayer* l;
     RECT rect;
     int i;
 
@@ -99,25 +132,14 @@ static void Draw(Entity* self, int frame) {
         LoadImage(&rect, (u_long*)s_Clut[i]);
     }
     for (i = 0; i < HORSE_LAYERS; i++, prim = prim->next) {
-        l = &s_Layers[(frame - 9) * HORSE_LAYERS + i];
-        if (!frame || !l->used) {
-            prim->drawMode = DRAW_HIDE;
-            continue;
-        }
-        rect = (RECT){s_Vram[l->clut][0], s_Vram[l->clut][1], l->w / 4, l->h};
-        LoadImage(&rect, (u_long*)(s_Data + l->offset));
-        prim->tpage = 0x18;
-        prim->clut = HORSE_CLUT + l->clut;
-        prim->u0 = prim->u2 = (rect.x & 0x3F) * 4;
-        prim->u1 = prim->u3 = prim->u0 + l->w;
-        prim->v0 = prim->v1 = rect.y & 0xFF;
-        prim->v2 = prim->v3 = prim->v0 + l->h;
-        prim->x0 = prim->x2 = PLAYER.posX.i.hi + l->x;
-        prim->x1 = prim->x3 = prim->x0 + l->w;
-        prim->y0 = prim->y1 = PLAYER.posY.i.hi + (s.y >> 16) + l->y;
-        prim->y2 = prim->y3 = prim->y0 + l->h;
-        prim->priority = PLAYER.zPriority + i;
-        prim->drawMode = DRAW_DEFAULT;
+        DrawLayer(prim, frame, i, PLAYER.posX.i.hi,
+                  PLAYER.posY.i.hi + (s.y >> 16), PLAYER.zPriority + i);
+    }
+    // the riderless horse: one layer, behind Maria
+    DrawLayer(prim, s.ht ? SatHorseExitFrame(s.ht - 1) : 0, 0,
+              s.hx - g_Tilemap.scrollX.i.hi, s.hy, PLAYER.zPriority - 1);
+    if (s.ht && s.ht < 0xFFFF) {
+        s.ht++;
     }
 }
 
@@ -134,7 +156,7 @@ void SatHorseUpdate(Entity* self) {
     if (!self->step_s) {
         self->step_s = 1;
         memset(&s, 0, sizeof(s));
-        i = Load() ? g_api.AllocPrimitives(PRIM_GT4, HORSE_LAYERS) : -1;
+        i = Load() ? g_api.AllocPrimitives(PRIM_GT4, HORSE_LAYERS + 1) : -1;
         if (i < 0) {
             fprintf(stderr, "[horse] no ride: %s missing or bad\n", HORSE_FILE);
             EndRide(self);
@@ -167,7 +189,9 @@ void SatHorseUpdate(Entity* self) {
         break;
     case 3:
         if (g_unkGraphicsStruct.unk14 > 128) {
-            g_unkGraphicsStruct.unk14--;
+            if (SatHorseDriftNow(s.n++)) {
+                g_unkGraphicsStruct.unk14--;
+            }
             s.speed = FIX(3.5);
         } else {
             s.speed = FIX(4.5);
@@ -178,9 +202,12 @@ void SatHorseUpdate(Entity* self) {
         }
         break;
     case 4:
-        // the Saturn plays the neigh here and spawns entity 17
         player->posX.val += FIX(4.5);
         if (tilemap->scrollX.i.hi > 0xF80) {
+            // entity 17 params 22: the riderless horse, on the ground
+            s.hx = player->posX.i.hi + tilemap->scrollX.i.hi;
+            s.hy = player->posY.i.hi;
+            s.ht = 1;
             s.y = -32 << 16;
             s.vy = -0x46000;
             s.anim = SAT_HORSE_LEAP;
@@ -210,8 +237,5 @@ void SatHorseUpdate(Entity* self) {
         g_Entities[i].animCurFrame = 0;
     }
     Draw(self, frame);
-    if (player->posX.i.hi + tilemap->scrollX.i.hi >=
-        (s32)(tilemap->hSize << 8) - 24) {
-        EndRide(self);
-    }
+    // she runs out of the room into room 0, as Alucard does
 }

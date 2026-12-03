@@ -3,11 +3,6 @@
 
 #define STAGE_IS_NP3
 
-#if defined(ENABLE_SATURN_STAGES) && defined(USE_SATURN_MARIA)
-// PC: Saturn Maria meets a Warg in room 0, as on the Saturn (STAGE_0X room 0)
-#define NP3_SATURN_WARG
-#endif
-
 enum Palettes {
     PAL_NONE = 0,
     // puff params 0,1,3
@@ -121,13 +116,6 @@ typedef enum EntityID {
     /* 0x59 */ E_GURKHA_WEAPON,
     /* 0x5A */ E_BLADE,
     /* 0x5B */ E_BLADE_WEAPON
-#ifdef NP3_SATURN_WARG
-    ,
-    // Saturn Maria's Warg in room 0 (e_saturn_warg.c, stage_np3.c)
-    E_SATURN_WARG,
-    E_SATURN_WARG_PART,
-    E_SATURN_WARG_PUFF
-#endif
 } EntityID;
 
 extern EInit g_EInitBreakable;
@@ -170,11 +158,3 @@ extern s16 g_WaterXTbl[]; // pos TBL
 // PC, Saturn stages: the sprite bank of the Saturn shaft's candle (a free
 // ANIMSET_OVL slot, stage_np3.c)
 #define NP3_SATURN_CANDLE_BANK 20
-
-#ifdef NP3_SATURN_WARG
-// NO3's Warg (e_warg.h): its sprite bank and cluts in free NP3 slots
-// (stage_np3.c loads them); cluts 0-3 of its parts
-#define NP3_SATURN_WARG_BANK 21
-#define PAL_SATURN_WARG 0x2F7
-extern EInit g_EInitWarg;
-#endif
