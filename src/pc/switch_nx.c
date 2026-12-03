@@ -112,7 +112,7 @@ static struct {
 
 // Read handheld and numbered pads separately. SDL's first Switch slot
 // combines handheld and No. 1 but uses No. 1's button layout for both.
-unsigned SwitchNx_Pad(int sticks[2][2]) {
+unsigned SwitchNx_Pad(int sticks[2][2], unsigned* raw_buttons) {
     static const HidNpadButton standard[] = {
         [SDL_GAMEPAD_BUTTON_EAST] = HidNpadButton_A,
         [SDL_GAMEPAD_BUTTON_SOUTH] = HidNpadButton_B,
@@ -182,6 +182,9 @@ unsigned SwitchNx_Pad(int sticks[2][2]) {
     unsigned buttons[PAD_SLOTS] = {0};
     int strength[2] = {0};
     memset(sticks, 0, sizeof(int[2][2]));
+    if (raw_buttons) {
+        *raw_buttons = 0;
+    }
     for (int i = 0; i < PAD_SLOTS; i++) {
         PadState* pad = &slots[i].pad;
         padUpdate(pad);
@@ -216,6 +219,9 @@ unsigned SwitchNx_Pad(int sticks[2][2]) {
         for (int b = 0; b < SDL_GAMEPAD_BUTTON_COUNT + 2; b++) {
             if (raw & mapping[b]) {
                 mask |= 1u << b;
+            }
+            if (raw_buttons && (raw & standard[b])) {
+                *raw_buttons |= 1u << b;
             }
         }
         if (style != slots[i].style || mask != slots[i].previous) {

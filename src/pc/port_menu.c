@@ -419,11 +419,12 @@ int PortMenu_ConfirmEast(void) {
 int Psyz_ControllerBlocked(void); // psyz: no controller while unfocused
 
 #ifdef __SWITCH__
-unsigned SwitchNx_Pad(int sticks[2][2]);
+unsigned SwitchNx_Pad(int sticks[2][2], unsigned* raw_buttons);
 static int switch_sticks[2][2];
 #endif
 
-// One snapshot for the game's first pad, independent of SDL's slot order.
+// The physical buttons precede focus, Switch handover and PS1 mapping.
+static unsigned raw_gamepad_buttons;
 static unsigned gamepad_buttons;
 
 #ifndef __SWITCH__
@@ -432,9 +433,6 @@ static unsigned GamepadButtons(void) {
     unsigned pressed = 0;
     int n = 0;
 
-    if (Psyz_ControllerBlocked()) {
-        return 0;
-    }
     SDL_JoystickID* ids = SDL_GetGamepads(&n);
     for (int i = 0; ids && i < n; i++) {
         SDL_Gamepad* pad = SDL_GetGamepadFromID(ids[i]);
@@ -2178,7 +2176,8 @@ u16 PortMenu_Pad(u16 pressed) {
 #ifdef __SWITCH__
     int key_count;
     const bool* keys = SDL_GetKeyboardState(&key_count);
-    gamepad_buttons = SwitchNx_Pad(switch_sticks);
+    gamepad_buttons = SwitchNx_Pad(
+        switch_sticks, g_GlitchRing ? &raw_gamepad_buttons : NULL);
     // The psyz P1 word includes SDL's combined handheld/No. 1 slot.
     // Rebuild it from the physical pad and keep any mapped keyboard keys.
     pressed = 0;
@@ -2189,7 +2188,9 @@ u16 PortMenu_Pad(u16 pressed) {
         }
     }
 #else
-    gamepad_buttons = GamepadButtons();
+    const bool blocked = Psyz_ControllerBlocked();
+    raw_gamepad_buttons = !blocked || g_GlitchRing ? GamepadButtons() : 0;
+    gamepad_buttons = blocked ? 0 : raw_gamepad_buttons;
 #endif
     const unsigned test_combo = (1u << SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) |
                                 (1u << SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) |
@@ -2417,6 +2418,7 @@ static const struct {
     {'<', G("...#.", "..#..", ".#...", "#....", ".#...", "..#..", "...#.")},
     {'>', G(".#...", "..#..", "...#.", "....#", "...#.", "..#..", ".#...")},
     {'-', G(".....", ".....", ".....", "#####", ".....", ".....", ".....")},
+    {'+', G(".....", "..#..", "..#..", "#####", "..#..", "..#..", ".....")},
     {'=', G(".....", ".....", "#####", ".....", "#####", ".....", ".....")},
     {'_', G(".....", ".....", ".....", ".....", ".....", ".....", "#####")},
     {'.', G(".....", ".....", ".....", ".....", ".....", ".##..", ".##..")},
@@ -4297,6 +4299,65 @@ static void DrawAudioHaptic(int bottom_margin) {
     Rect(C - 34 * T, row - T, (BAR + 4) * T, 8 * T, 8, 8, 24);
 }
 
+// Kept inside the presented image because the PNG ring crops window bars.
+static void DrawInputOverlay(int bottom_margin) {
+    enum { TRIGGER_L = SDL_GAMEPAD_BUTTON_COUNT, TRIGGER_R };
+    static const struct {
+        int raw;
+        u16 ps;
+        const char* label;
+        const char* ps_label;
+        const char* nintendo;
+    } keys[] = {
+        {SDL_GAMEPAD_BUTTON_DPAD_UP, PAD_UP, "U", "U"},
+        {SDL_GAMEPAD_BUTTON_DPAD_DOWN, PAD_DOWN, "D", "D"},
+        {SDL_GAMEPAD_BUTTON_DPAD_LEFT, PAD_LEFT, "<", "<"},
+        {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, PAD_RIGHT, ">", ">"},
+        {SDL_GAMEPAD_BUTTON_SOUTH, PAD_CROSS, "A", "X", "B"},
+        {SDL_GAMEPAD_BUTTON_EAST, PAD_CIRCLE, "B", "O", "A"},
+        {SDL_GAMEPAD_BUTTON_WEST, PAD_SQUARE, "X", "SQ", "Y"},
+        {SDL_GAMEPAD_BUTTON_NORTH, PAD_TRIANGLE, "Y", "TR", "X"},
+        {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, PAD_L1, "L", "L1"},
+        {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, PAD_R1, "R", "R1"},
+        {TRIGGER_L, PAD_L2, "ZL", "L2"},
+        {TRIGGER_R, PAD_R2, "ZR", "R2"},
+        {SDL_GAMEPAD_BUTTON_LEFT_STICK, PAD_L3, "L3", "L3"},
+        {SDL_GAMEPAD_BUTTON_RIGHT_STICK, PAD_R3, "R3", "R3"},
+        {SDL_GAMEPAD_BUTTON_START, PAD_START, "+", "ST"},
+        {SDL_GAMEPAD_BUTTON_BACK, PAD_SELECT, "-", "SE"},
+    };
+#ifdef __SWITCH__
+    const bool nintendo = true;
+#else
+    const bool nintendo = Psyz_PadsFamily() == PSYZ_PAD_FAMILY_NINTENDO;
+#endif
+    const u16 ps = g_pads[0].pressed;
+    PsyzRect present = Psyz_VideoGetPresentArea();
+    int x0, y0, x1, y1, left, bottom;
+    ViewRect(&x0, &y0, &x1, &y1);
+    OvPoint(present.sx, present.ey, &left, &bottom);
+    const int x = MAX(x0, left) + 4;
+    const int y = MIN(y1, bottom) - bottom_margin - 19;
+    char word[12];
+    snprintf(word, sizeof(word), "PS %04X", ps);
+    Text(x, y, "PAD", 176, 176, 192);
+    Text(x, y + 9, word, 176, 176, 192);
+    int raw_x = x + 4 * CELL_W, ps_x = x + 8 * CELL_W;
+    for (int i = 0; i < LEN(keys); i++) {
+        if (raw_gamepad_buttons & (1u << keys[i].raw)) {
+            const char* label = nintendo && keys[i].nintendo
+                                    ? keys[i].nintendo : keys[i].label;
+            Text(raw_x, y, label, 104, 255, 172);
+            raw_x += strlen(label) * CELL_W + 3;
+        }
+        if (ps & keys[i].ps) {
+            Text(ps_x, y + 9, keys[i].ps_label, 255, 224, 104);
+            ps_x += strlen(keys[i].ps_label) * CELL_W + 3;
+        }
+    }
+    Rect(x - 2, y - 2, MAX(raw_x, ps_x) - x + 2, 20, 8, 8, 24);
+}
+
 // RUMBLE TEST (menu row or L+R+X): two lines at the top of the view while
 // it runs and 5 s after, also with the panel off. 38 cells fit 256 px.
 static void DrawRumbleTest(void) {
@@ -4736,11 +4797,14 @@ void PortMenu_Draw(OT_TYPE* ot) {
     // from here: the overlay space (OverlaySpace), drawn over the display
     DrawGlitchNotice();
     DrawRumbleTest();
+    const GlitchNotice* notice = GlitchRing_Notice();
+    const int bottom_margin = (warp_hint ? 2 * LINE_H : 0) +
+                              (notice ? (notice->folder[0] ? 34 : 16) : 0);
     if (g_DebugAudioHaptic) {
-        DrawAudioHaptic((warp_hint ? 2 * LINE_H : 0) +
-                        (GlitchRing_Notice()
-                             ? (GlitchRing_Notice()->folder[0] ? 34 : 16)
-                             : 0));
+        DrawAudioHaptic(bottom_margin);
+    }
+    if (g_GlitchRing) {
+        DrawInputOverlay(bottom_margin + (g_DebugAudioHaptic ? 12 : 0));
     }
     if (warp_hint && !is_open) { // the warp portal map: name and buttons
         char s[LINE_MAX];
