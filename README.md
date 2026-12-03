@@ -351,8 +351,9 @@ sound, and the boss fight keeps the Garden track.
 | `data/ST/STAGE15/sfx/<id>.wav` | 16 Garden sounds (`8F7.wav` ... `913.wav`) |
 | `data/ST/STAGE16/sfx/<id>.wav` | 5 Prison sounds (`8FE.wav` ... `903.wav`) |
 | `data/ST/STAGE15/music/535.wav`, `loops.txt` | The boss track and its loop point |
+| `data/SATURN/music/537.wav`, `loops.txt` | Saturn Maria's castle entrance track (SD2C) |
 
-The step reads `0.BIN`, `STAGE_15.PRG`, `STAGE_16.PRG`, the `SD_*.CRT` sound packages and `SD2B.PCM`
+The step reads `0.BIN`, `STAGE_15.PRG`, `STAGE_16.PRG`, the `SD_*.CRT` sound packages, `SD2B.PCM` and `SD2C.PCM`
 from `disks/saturn/`. A missing file or a missing sound player gives a `[saturn-audio]` line in the
 build log, and the build goes on. A file that is already there is not made again.
 You can also run the script by hand: `tools/saturn/saturn_audio.py --help`.

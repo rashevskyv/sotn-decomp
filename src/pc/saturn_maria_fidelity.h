@@ -32,4 +32,11 @@ static inline uint16_t SatMariaDisplayColour(uint16_t colour) {
     return out;
 }
 
+/* Saturn func_060727DC (src/saturn/game.c): Maria (character 2) plays music
+ * 0x12C (SD2C.PCM) in the castle entrance, NO3 (0x41) except its approach
+ * room (tile layout 0x12), and NP3 (0x07). Elsewhere the stage track. */
+static inline int SatMariaOwnStageMusic(unsigned stage, unsigned tileLayout) {
+    return (stage == 0x41 && tileLayout != 0x12) || stage == 0x07;
+}
+
 #endif

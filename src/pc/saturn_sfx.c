@@ -6,7 +6,8 @@
 // a second SDL3 audio device, mixed by SDL beside the psyz SPU stream. No
 // WAV: the PS1 stand-in below plays through the PS1 sound engine.
 // The boss track id SATURN_BOSS_MUSIC gets the XA configs of the stage music
-// here; music.c plays its WAV.
+// here; music.c plays its WAV. Saturn Maria's entrance track
+// SATURN_MARIA_MUSIC the same way, in place of MU_DRACULAS_CASTLE.
 #include <game.h>
 #include <sfx.h>
 #include <SDL3/SDL.h>
@@ -15,6 +16,7 @@
 #include "pc.h"
 #include "sound_settings.h"
 #include "audio_haptic_debug.h"
+#include "saturn_maria_fidelity.h"
 
 #define FIRST 0x8F6 // the first id past the PS1 table (SFX_LAST 0x8F5)
 #define LAST 0x916  // the Saturn PlaySfx accepts 0x600..0x916
@@ -205,6 +207,42 @@ static void BossMusic(s16* id) {
         g_XaMusicConfigs[g_StageMusicId + 1 - 0x300];
 }
 
+#ifdef USE_SATURN_MARIA
+// Saturn Maria's castle entrance track (SatMariaOwnStageMusic): its XA
+// configs are MU_DRACULAS_CASTLE's; music.c plays the WAV. No WAV, or not
+// her room: the PS1 track plays.
+static void MariaMusic(s16* id) {
+    char path[256];
+    FILE* f;
+    unsigned layout;
+
+    if (g_PlayableCharacter != PLAYER_MARIA_SATURN || !g_LastRoom.active ||
+        g_LastRoom.stage != (int)g_StageId) {
+        return;
+    }
+    layout = g_api.o.rooms[g_LastRoom.room].load.tileLayoutId;
+    if (!SatMariaOwnStageMusic(g_StageId, layout)) {
+        return;
+    }
+    snprintf(path, sizeof(path), SOTN_DATA_DIR "/SATURN/music/%03X.wav",
+             SATURN_MARIA_MUSIC);
+    f = fopen(path, "rb");
+    if (!f) {
+        fprintf(stderr, "[satsfx] Maria music: no file %s, %03X plays\n", path,
+                *id);
+        return;
+    }
+    fclose(f);
+    g_XaMusicConfigs[SATURN_MARIA_MUSIC - 0x300] =
+        g_XaMusicConfigs[MU_DRACULAS_CASTLE - 0x300];
+    g_XaMusicConfigs[SATURN_MARIA_MUSIC + 1 - 0x300] =
+        g_XaMusicConfigs[MU_DRACULAS_CASTLE + 1 - 0x300];
+    fprintf(stderr, "[satsfx] Maria music: stage %02X layout %02X: %03X -> %03X\n",
+            g_StageId, layout, *id, SATURN_MARIA_MUSIC);
+    *id = SATURN_MARIA_MUSIC;
+}
+#endif
+
 // Saturn Maria: the bank 1 ids 0x700..0x72F are her SD_MARI.CRT sounds;
 // saturn_audio.py renders them into data/SATURN/sfx/<ID>.wav. The PS1
 // sounds with these ids belong to stage monsters, so no WAV plays nothing.
@@ -251,6 +289,12 @@ bool SaturnSfx_Play(s16* id, s32 vol, s32 pan) {
         BossMusic(id);
         return false;
     }
+#ifdef USE_SATURN_MARIA
+    if (*id == MU_DRACULAS_CASTLE) {
+        MariaMusic(id);
+        return false;
+    }
+#endif
     if (*id < FIRST || *id > LAST) {
         return false; // a PS1 id: the PS1 engine plays it
     }

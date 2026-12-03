@@ -13,6 +13,8 @@
 // at its position. The pause stack of CdSoundCommand12 keeps the position.
 // The Saturn boss track SATURN_BOSS_MUSIC plays data/ST/STAGE15/music/535.wav
 // (tools/saturn/saturn_audio.py) the same way, also with music_files = 0.
+// So does Saturn Maria's entrance track SATURN_MARIA_MUSIC,
+// data/SATURN/music/537.wav.
 #include <game.h>
 #include <psyz/audio.h>
 #include <psyz/cd.h>
@@ -169,15 +171,21 @@ static void Loops(Track* t, const char* path) {
     fclose(f);
 }
 
-// the Saturn boss track (tools/saturn/saturn_audio.py): one WAV, read whole
-#define SATURN_MUSIC_DIR SOTN_DATA_DIR "/ST/STAGE15/music"
+// the Saturn tracks (tools/saturn/saturn_audio.py): one WAV, read whole
+static bool SaturnTrack(s32 id) {
+    return id == SATURN_BOSS_MUSIC || id == SATURN_MARIA_MUSIC;
+}
+
 static bool OpenSaturn(Track* t) {
-    char path[256];
+    const char* dir = t->id == SATURN_MARIA_MUSIC
+                          ? SOTN_DATA_DIR "/SATURN/music"
+                          : SOTN_DATA_DIR "/ST/STAGE15/music";
+    char path[256], loops[256];
     SDL_AudioSpec spec;
     Uint8* wav;
     Uint32 len;
 
-    snprintf(path, sizeof(path), SATURN_MUSIC_DIR "/%03X.wav", t->id);
+    snprintf(path, sizeof(path), "%s/%03X.wav", dir, t->id);
     if (!SDL_LoadWAV(path, &spec, &wav, &len)) {
         return false;
     }
@@ -189,7 +197,8 @@ static bool OpenSaturn(Track* t) {
         memcpy(t->pcm, wav, len);
         t->frames = t->ready = len / 4;
         t->level = 256;
-        Loops(t, SATURN_MUSIC_DIR "/loops.txt");
+        snprintf(loops, sizeof(loops), "%s/loops.txt", dir);
+        Loops(t, loops);
         if (t->loop_b > t->frames || t->loop_a >= t->loop_b) {
             t->loop_a = t->loop_b = 0;
         }
@@ -264,7 +273,7 @@ static Track* Open(s32 id) {
         return NULL; // all held: the XA plays
     }
     t->id = id;
-    if (id == SATURN_BOSS_MUSIC) {
+    if (SaturnTrack(id)) {
         if (OpenSaturn(t)) {
             return t;
         }
@@ -346,8 +355,8 @@ s32 Music_Start(s32 id, s32 mode) {
         // CdSoundCommand4 empties the pause stack for these ids
         saved[0].track = saved[1].track = NULL;
     }
-    // the Saturn boss track has no disc music to keep: music_files 0 too
-    if (id != SATURN_BOSS_MUSIC &&
+    // the Saturn tracks have no disc music to keep: music_files 0 too
+    if (!SaturnTrack(id) &&
         (!g_MusicFiles || id < 0x300 || id > 0x340)) {
         return 0;
     }
@@ -359,7 +368,7 @@ s32 Music_Start(s32 id, s32 mode) {
         t = Open(id);
     }
     if (!t) {
-        if (id == SATURN_BOSS_MUSIC) {
+        if (SaturnTrack(id)) {
             fprintf(stderr, "[music] %03X: no file, the XA plays\n", id);
         } else if (!missing_logged[id - 0x300]) {
             missing_logged[id - 0x300] = 1;

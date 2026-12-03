@@ -1822,7 +1822,7 @@ void ExecSoundCommands(void) {
         }
 
 #ifdef PLATFORM_PSYZ
-        if (id > 0x300 && id < SATURN_BOSS_MUSIC + 2) {
+        if (id > 0x300 && id < SATURN_MARIA_MUSIC + 2) {
 #elif REGION == REGION_JP
         if (id > 0x300 && id < 0x531) {
 #elif TARGET == TARGET_PSP
