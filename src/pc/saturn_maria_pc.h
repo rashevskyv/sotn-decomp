@@ -72,7 +72,7 @@ void func_060BE72C(void* ptr);
 /* After-image ghosts from func_060AA260; pl_maria_saturn.c draws them. */
 typedef struct {
     s16 x, y, frame;
-    u8 facing, blend, r, b;
+    u8 facing, age, blend, r;
 } SatMariaGhost;
 extern SatMariaGhost g_SatMariaGhosts[3];
 

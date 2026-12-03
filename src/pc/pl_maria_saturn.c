@@ -9,6 +9,7 @@
 #include <string.h>
 #include "pc.h"
 #include "saturn_maria_pc.h"
+#include "saturn_maria_fidelity.h"
 
 /* maria_saturn_c.c reads the PC g_Status through SatMariaPcStatus. Before
  * this view its Saturn offsets wrote MP to statsBase[3] (luck). */
@@ -3531,6 +3532,17 @@ Entity* SatMariaCreateEntFactory(Entity* source, u32 factoryParams, s32 arg2) {
         memset(&s_Dummy, 0, sizeof(s_Dummy));
         return (Entity*)&s_Dummy;
     }
+    // The Saturn factory shares slots 18-47 across kind 7. On PC,
+    // cap ordinary shots at the two seen in the Saturn reference.
+    if (bp == 79) {
+        s32 count = 0;
+        for (e = &g_Entities[0x12]; e < &g_Entities[0x20]; e++) {
+            count += e->entityId && e->pfnUpdate == SatMariaFireballUpdate;
+        }
+        if (count >= 2) {
+            return NULL;
+        }
+    }
     e = SatMariaFreeSlot(0);
     if (!e) {
         return NULL;
@@ -3620,7 +3632,7 @@ void SatMariaSetChargeGlow(const u8* beColours) {
 
     glow[0] = s_SatMariaClut[0];
     for (i = 1; i < 16; i++) {
-        glow[i] = SatMariaColour(beColours + i * 2);
+        glow[i] = SatMariaDisplayColour(SatMariaColour(beColours + i * 2));
     }
     LoadImage(&rect, (u_long*)glow);
 }
@@ -4102,7 +4114,7 @@ static void SatMariaInstallGfx(void) {
     g_PlayerDraw[SAT_MARIA_TURTLE_DRAW].flipX = 0;
     g_api.o.spriteBanks[0x10] = (SpriteParts**)s_SatMariaFrameSlots;
     for (i = 0; i < 16; i++) {
-        s_SatMariaClut[i] = g_SatMariaPalette[i];
+        s_SatMariaClut[i] = SatMariaDisplayColour(g_SatMariaPalette[i]);
     }
     SatMariaLoadClut();
 #ifdef USE_PLAYER_MARIA
@@ -4146,11 +4158,14 @@ static void SatMariaGhostsToPc(void) {
         e->posY.i.hi = g->y;
         e->animCurFrame = (u32)g->frame < SAT_MARIA_FRAME_COUNT ? g->frame : 0;
         e->facingLeft = g->facing;
-        e->blendMode = g->blend;
-        e->zPriority = g_Entities[0].zPriority - 2;
+        // Approximate the Saturn Gouraud + colour calculation with PS1
+        // half-blend for newer copies and quarter-add for fading copies.
+        // Keep blue at neutral modulation as red and green fade out.
+        e->blendMode = g->blend ? BLEND_QUARTER : BLEND_TRANSP;
+        e->zPriority = g_Entities[0].zPriority - 2 - g->age;
         d->r0 = d->r1 = d->r2 = d->r3 = g->r;
         d->g0 = d->g1 = d->g2 = d->g3 = g->r;
-        d->b0 = d->b1 = d->b2 = d->b3 = g->b;
+        d->b0 = d->b1 = d->b2 = d->b3 = 0x80;
         d->enableColorBlend = 1;
         d->flipX = g_SatMariaFlips[e->animCurFrame] ? 2 : 0;
     }
@@ -4454,9 +4469,6 @@ SAT_DATA(D_609985A);
 SAT_DATA(Scl_s_reg);
 SAT_DATA(SpGourTbl);
 SAT_DATA(d_0605DB60);
-SAT_DATA(g_MariaAfterimageFadeSteps);
-SAT_DATA(g_MariaAfterimageFadeThresholds);
-SAT_DATA(g_MariaAfterimageTimers);
 SAT_DATA(g_MariaAnimFall);
 SAT_DATA(g_MariaAnimRisingEmber);
 SAT_DATA(g_MariaAnimWalkStopFacingBitClear);

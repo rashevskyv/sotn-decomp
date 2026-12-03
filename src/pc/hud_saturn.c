@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <game.h>
 #include "pc.h"
+#include "saturn_maria_fidelity.h"
 
 #define HUD_SAT_PRG SOTN_DATA_DIR "/SATURN/MARIA.PRG"
 #define HUD_SAT_CHR SOTN_DATA_DIR "/SATURN/MAR_W.CHR"
@@ -25,6 +26,7 @@
 #define HUD_SAT_IMAGES 18
 #define HUD_SAT_BANKS 11
 #define HUD_SAT_MP_BANK 10
+#define HUD_SAT_FRAME_BANK 1
 
 // Page 0x1C: stage banks stop above row 384 at x >= 800. Both F_GAME
 // files leave this half-page blank and Hud_PatchVram restores the HUD after
@@ -58,6 +60,7 @@ static const struct {
 static u16 s_Tpage;
 static s32 s_State; // 0 = not loaded, 1 = ready, -1 = failed
 static s32 s_Hp;    // the shown HP: moves 5 per frame
+static u16 s_MpColours[16];
 
 static u16 HudSat_Be16(const u8* p) { return (u16)(p[0] << 8 | p[1]); }
 
@@ -128,6 +131,12 @@ static s32 HudSat_Upload(void) {
     }
     for (i = 0; i < HUD_SAT_BANKS * 16; i++) { // Saturn: colour 0 is clear
         clut[i] = i % 16 ? HudSat_Colour(pal + 2 + i * 2) : 0;
+        if (i / 16 == HUD_SAT_FRAME_BANK) {
+            clut[i] = SatMariaDisplayColour(clut[i]);
+        }
+    }
+    for (i = 0; i < LEN(s_MpColours); i++) {
+        s_MpColours[i] = clut[HUD_SAT_MP_BANK * 16 + i];
     }
     for (i = 0; i < LEN(clut) / 16; i++) {
         r.x = HUD_SAT_CLUT_X + i % 2 * 16;
@@ -186,6 +195,23 @@ static void HudSat_Bar(Primitive* p, s32 pal, s32 x, s32 y, s32 w, s32 h) {
     p->drawMode = h > 0 ? DRAW_ABSPOS : DRAW_HIDE;
 }
 
+// GAME.PRG 0x0607689A sets up the MP polygon. 0x06076A04 selects one
+// colour, index 15 below full MP or a ping-pong pulse when full.
+static void HudSat_MpBar(Primitive* p) {
+    s32 h = g_Status.mpMax > 0 ? g_Status.mp * 57 / g_Status.mpMax : 0;
+    u16 colour = s_MpColours[SatMariaMpColourIndex(g_Timer, h == 57)];
+    p->type = PRIM_G4;
+    p->x0 = p->x2 = 25;
+    p->x1 = p->x3 = 29;
+    p->y0 = p->y1 = 116 - h;
+    p->y2 = p->y3 = 116;
+    p->r0 = p->r1 = p->r2 = p->r3 = (colour & 31) << 3;
+    p->g0 = p->g1 = p->g2 = p->g3 = ((colour >> 5) & 31) << 3;
+    p->b0 = p->b1 = p->b2 = p->b3 = ((colour >> 10) & 31) << 3;
+    p->priority = 0x1F0;
+    p->drawMode = h > 0 ? DRAW_ABSPOS | DRAW_COLORS : DRAW_HIDE;
+}
+
 s32 func_060AAA2C(void); // charge level 0..3 (maria_saturn_c.c)
 
 // The plaque in the pause: images 1..4 open "PAUSE PUSH START", then back
@@ -213,6 +239,10 @@ static s32 HudSat_PlaqueImage(s32 t, s32* y) {
 // sub-weapon (stock), 9 plaque, 10 hearts hundreds, 11 MP bar.
 // Returns 0 when the stock HUD must draw.
 s32 HudSat_Draw(Primitive* p, s32 pauseStep) {
+    static const u8 iconXY[9][2] = {
+        {20, 45}, {18, 36}, {20, 37}, {17, 40}, {20, 37},
+        {20, 37}, {25, 46}, {19, 42}, {17, 37},
+    };
     Primitive* q[12];
     s32 i, h, t, pal, y;
 
@@ -225,17 +255,15 @@ s32 HudSat_Draw(Primitive* p, s32 pauseStep) {
         }
         q[i] = p;
     }
-    HudSat_Sprite(q[0], 5, 1, 2, 24);
+    HudSat_Sprite(q[0], 5, HUD_SAT_FRAME_BANK, 2, 24);
 
-    // The stock pass puts the PSP sub-weapon icons (prims 7, 8) at y 32 on
-    // the digit box (y 26..40). Saturn draws its one icon in the vine window
-    // under the box (DAT_06085d3c, y 36..46); move them there. ponytail:
-    // PSP icon art, until the Saturn icon bank is ported.
-    for (i = 7; i <= 8; i++) {
-        q[i]->y0 += 9;
-        q[i]->y1 += 9;
-        q[i]->y2 += 9;
-        q[i]->y3 += 9;
+    // One icon below the hearts (GAME.PRG DAT_06085d3c). On PC reuse the
+    // Richter texture and place its top-left at the Saturn HUD position.
+    if (g_Status.subWeapon && g_Status.subWeapon <= LEN(iconXY)) {
+        Primitive* icon = q[7];
+        const u8* xy = iconXY[g_Status.subWeapon - 1];
+        SetTexturedPrimRect(icon, xy[0], xy[1], icon->x1 - icon->x0,
+                            icon->y2 - icon->y0, icon->u0, icon->v0);
     }
     q[0]->priority = 0x1EF;
 
@@ -246,11 +274,7 @@ s32 HudSat_Draw(Primitive* p, s32 pauseStep) {
     h = g_Status.hpMax > 0 ? s_Hp * 90 / g_Status.hpMax : 0;
     HudSat_Bar(q[2], 0, 4, 116, 8, h);
 
-    // The Saturn MP command uses 16-color bank mode (CMDPMOD 0x04C0).
-    // CMDCOLR's low four bits are replaced by the texel, so steps 1..15
-    // all select bank 10. The bank is already uploaded with the HUD.
-    h = g_Status.mpMax > 0 ? g_Status.mp * 57 / g_Status.mpMax : 0;
-    HudSat_Bar(q[11], HUD_SAT_MP_BANK, 25, 116, 4, h);
+    HudSat_MpBar(q[11]);
 
     // hearts: images 6..15 are the digits 0..9; leading zeros hidden
     t = g_Status.hearts;

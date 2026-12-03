@@ -19,6 +19,7 @@
 #ifdef USE_SATURN_MARIA_PC
 #include <string.h>
 #include "saturn_maria_pc.h"
+#include "saturn_maria_fidelity.h"
 #include "../saturn/satz/prototypes.h"
 #endif
 
@@ -190,8 +191,6 @@ extern u8 DAT_060C16D0[];
 extern Primitive g_PrimBuf[];
 #endif
 extern u32 g_Timer;
-extern u8 g_MariaAfterimageFadeSteps[];
-extern u8 g_MariaAfterimageFadeThresholds[];
 /* T129: Saturn address unknown; PC provides symbol in pl_maria_saturn.c. */
 #ifdef USE_SATURN_MARIA_PC
 extern u16 D_609985A;
@@ -1407,6 +1406,15 @@ void func_060A6B90(void) {
             RicSetAnimation(&g_MariaAnimFall);
         }
         break;
+    case 0x41:
+        // MARIA.PRG 0x060A6E28: finish the air kick before returning to fall.
+        func_060AA8AC(1, 1);
+        if (PLAYER.poseTimer < 0) {
+            g_Player.unk46 = 0;
+            PLAYER.step_s = 0;
+            RicSetAnimation(&g_MariaAnimFall);
+        }
+        break;
     case 0x70:
         if (g_Player.unk44 & 0x80) {
             func_060A9474();
@@ -1557,10 +1565,11 @@ void func_060A714C(void) {
         break;
     case 0x41:
         func_060AA8AC(1, 1);
-        if (!(s_SatMariaPadPressed & PAD_SQUARE)) {
+        // MARIA.PRG 0x060A74AA: wait for the crouch kick's end marker.
+        if (PLAYER.poseTimer < 0) {
             g_Player.unk46 = 0;
             PLAYER.step_s = 0;
-            RicSetAnimation(ric_anim_crouch);
+            RicSetAnimation(SAT_MARIA_ANIM(0x060C309C));
         }
         break;
     }
@@ -2795,10 +2804,10 @@ s32 func_060A973C(void) {
     if (g_Player.unk72) {
         return 5;
     }
-    if (func_060AC09C(&def, 0, 1) <= 0) {
-        return 3;
+    if (!RicCreateEntFactoryFromEntity(g_CurrentEntity, def.blueprintNum, 0)) {
+        return 2;
     }
-    RicCreateEntFactoryFromEntity(g_CurrentEntity, def.blueprintNum, 0);
+    g_Status.hearts -= def.heartCost;
     s_SatMariaTimers[10] = 4;
     if (id == 1 || id == 9) {
         anim = SAT_MARIA_ANIM((g_Player.vram_flag & 0x20) ? 0x060C2F00
@@ -2875,18 +2884,15 @@ s32 func_060A9990(s32 charged) {
     }
     // MP cost table (s8) at 0x060C1980: 5, 10, 30, 60.
     cost = (s8)*(u8*)SAT_MARIA_ADDR(0x060C1980 + level);
-    if (cost > g_Status.mp) {
-        cost = 0;
-    } else {
-        g_Status.mp -= cost;
-    }
-    if (!cost) {
+    if (cost <= 0 || cost > g_Status.mp) {
         return level;
     }
     if (!RicCreateEntFactoryFromEntity(
             g_CurrentEntity, charged ? level + 92 : 79, 0)) {
         return 0;
     }
+    // A rejected PC shot (including the two-shot cap) spends no MP.
+    g_Status.mp -= cost;
     PlaySfx(0x71C + voice);
     switch (PLAYER.step) {
     case 2:
@@ -3094,7 +3100,16 @@ void func_060A9F84(u32 spell) {
     }
     RicCreateEntFactoryFromEntity(g_CurrentEntity, spells[spell].blueprint, 0);
 }
+#ifdef USE_SATURN_MARIA_PC
+// The SH-2 capture and fade routines read these byte tables from MARIA.PRG.
+#define g_MariaAfterimageTimers ((const u8*)SAT_MARIA_ADDR(0x060C1988))
+#define g_MariaAfterimageFadeSteps ((const u8*)SAT_MARIA_ADDR(0x060C199C))
+#define g_MariaAfterimageFadeThresholds ((const u8*)SAT_MARIA_ADDR(0x060C19AC))
+#else
 extern u8 g_MariaAfterimageTimers[];
+extern u8 g_MariaAfterimageFadeSteps[];
+extern u8 g_MariaAfterimageFadeThresholds[];
+#endif
 void func_0600AA18(s32 mode);
 
 // Shared with the player update and afterimage renderer.
@@ -3241,9 +3256,9 @@ void func_060AA260(void) {
             g->y = prim->y0;
             g->frame = prim->x1;
             g->facing = (u8)prim->x2;
+            g->age = (afterImage->entityId + 11 - i) % 6;
             g->blend = (u8)prim->y1;
             g->r = (u8)prim->unk6;
-            g->b = (u8)prim->unkA;
         }
         continue;
 #endif
@@ -3608,7 +3623,10 @@ int MariaCheckInput(s32 checks) {
     }
     // MARIA.PRG 0x060AAF94: tap square to attack, C (PSX circle) to kick,
     // release square for the charged attack.
-    if (checks & CHECK_ATTACK) {
+    // PC cadence approximation: let the PRG attack poses play out between
+    // taps. Jump, movement and landing checks still run above this point.
+    if ((checks & CHECK_ATTACK) &&
+        !SatMariaAttackPlaying(PLAYER.step_s, PLAYER.poseTimer)) {
         if (s_SatMariaPadTapped & PAD_SQUARE) {
             if (func_060A9990(0)) {
                 return true;
