@@ -143,6 +143,21 @@ enum {
 #define P_MAXLEVEL_HELP 352
 #define P_MARIA_PSP 280 // the CHARACTER values of the two Marias
 #define P_MARIA_SATURN 281
+enum {
+    P_RUMBLE = 483,
+    P_RUMBLE_HELP,
+    P_RUMBLE_DAMAGE,
+    P_RUMBLE_SOUND,
+    P_RUMBLE_TEST,
+    P_RUMBLE_TEST_HELP,
+    P_AVPANEL,
+    P_AVPANEL_HELP,
+    P_RUMBLE_MIN,
+    P_RUMBLE_MIN_HELP,
+    P_RUMBLE_MAX,
+    P_RUMBLE_MAX_HELP,
+    P_RUMBLE_NO_BACKEND,
+};
 // one row of the menu: its label word, English label, one line of help
 static const struct {
     s16 word;
@@ -199,12 +214,11 @@ static const struct {
     [ITEM_AUTOREC] = {462, "AUTO RECORDING", 463, "RECORD INPUT FOR BUGS. APPLIES AT THE NEXT START."},
     [ITEM_GLITCH_SAVE] = {464, "SAVE BUG FRAMES", 465, "LAST 7 S TO A RING FILE, 30 S TO PNGS. HOLD L3."},
     [ITEM_GLITCH_RING] = {466, "GLITCH RING", 467, "KEEP RECENT FRAMES IN MEMORY."},
-    // English only for now (no uk words yet)
-    [ITEM_RUMBLE] = {-1, "RUMBLE", -1, "SHAKE ON HP LOSS, OR ALSO ON NEAR SOUNDS."},
-    [ITEM_RUMBLE_MIN] = {-1, "RUMBLE MIN", -1, "WEAKEST VIBRATION THAT IS STILL SENT, IN PERCENT."},
-    [ITEM_RUMBLE_MAX] = {-1, "RUMBLE MAX", -1, "STRONGEST VIBRATION, IN PERCENT. LOWER IS SOFTER."},
-    [ITEM_RUMBLE_TEST] = {-1, "RUMBLE TEST", -1, "LEFT MOTOR, THEN RIGHT. RESULT AT THE TOP."},
-    [ITEM_AVPANEL] = {-1, "SOUND/RUMBLE PANEL", -1, "SFX METERS AND SOURCE MARKS AT THE BOTTOM."},
+    [ITEM_RUMBLE] = {P_RUMBLE, "RUMBLE", P_RUMBLE_HELP, "SHAKE ON HP LOSS, OR ALSO ON NEAR SOUNDS."},
+    [ITEM_RUMBLE_MIN] = {P_RUMBLE_MIN, "RUMBLE MIN", P_RUMBLE_MIN_HELP, "WEAKEST VIBRATION THAT IS STILL SENT, IN PERCENT."},
+    [ITEM_RUMBLE_MAX] = {P_RUMBLE_MAX, "RUMBLE MAX", P_RUMBLE_MAX_HELP, "STRONGEST VIBRATION, IN PERCENT. LOWER IS SOFTER."},
+    [ITEM_RUMBLE_TEST] = {P_RUMBLE_TEST, "RUMBLE TEST", P_RUMBLE_TEST_HELP, "LEFT MOTOR, THEN RIGHT. RESULT AT THE TOP."},
+    [ITEM_AVPANEL] = {P_AVPANEL, "SOUND/RUMBLE PANEL", P_AVPANEL_HELP, "SFX METERS AND SOURCE MARKS AT THE BOTTOM."},
 };
 // the pages of the main menu: a category is a list of rows (-1 ends it).
 // A future "quick item" button row of Controls goes next to KEYS.
@@ -2997,7 +3011,9 @@ static void ItemValue(char* line, int it) {
                  g_RelicToggle ? "STOCK" : "MODERN");
         break;
     case ITEM_RUMBLE:
-        AddValue(line, g_RumbleEnabled ? -1 : P_OFF,
+        AddValue(line, g_RumbleEnabled == RUMBLE_SOUND ? P_RUMBLE_SOUND
+                       : g_RumbleEnabled               ? P_RUMBLE_DAMAGE
+                                                       : P_OFF,
                  g_RumbleEnabled == RUMBLE_SOUND ? "SOUND"
                  : g_RumbleEnabled               ? "DAMAGE"
                                                  : "OFF");
@@ -4301,31 +4317,38 @@ static void DrawAudioHaptic(int bottom_margin) {
 // it runs and 5 s after, also with the panel off. 38 cells fit 256 px.
 static void DrawRumbleTest(void) {
     const HapticDebug* h = &g_HapticDebug;
-    char a[48], b[48];
+    char a[48], b[48], label[LINE_MAX];
     int x0, y0, x1, y1;
     if (!h->notice_frames) {
         return;
     }
+    Clear(label);
+    AddW(label, P_RUMBLE_TEST, "RUMBLE TEST");
+    Add(label, ": ");
 #ifdef __SWITCH__
-    snprintf(a, sizeof(a), "RUMBLE TEST: LIBNX I=%08X H=%u", h->init_result,
-             h->handles);
+    snprintf(a, sizeof(a), "LIBNX I=%08X H=%u", h->init_result, h->handles);
     snprintf(b, sizeof(b), "PAD=%02X/%02X SEND=%08X SYS=%d/%08X",
              (unsigned)h->pad_id & 0xFF, h->style, h->send_result,
              h->permitted, h->permit_result);
 #elif defined(_WIN32)
-    snprintf(a, sizeof(a), "RUMBLE TEST: SDL I=%08X H=%u", h->init_result,
-             h->handles);
+    snprintf(a, sizeof(a), "SDL I=%08X H=%u", h->init_result, h->handles);
     snprintf(b, sizeof(b), "PAD=%d/%02X SEND=%08X", h->pad_id, h->style,
              h->send_result);
 #else
-    snprintf(a, sizeof(a), "RUMBLE TEST: NO BACKEND");
-    b[0] = 0;
+    AddW(label, P_RUMBLE_NO_BACKEND, "NO BACKEND");
+    a[0] = b[0] = 0;
 #endif
     ViewRect(&x0, &y0, &x1, &y1);
     x0 += 4;
-    Text(x0, y0 + 3, a, 255, 255, 64);
+    int label_width = Width(label);
+    int width = 38 * CELL_W;
+    if (uk) {
+        width = MAX(width, label_width + (int)strlen(a) * CELL_W);
+    }
+    Line(x0, y0 + 3, label, 255, 255, 64);
+    Text(x0 + label_width, y0 + 3, a, 255, 255, 64);
     Text(x0, y0 + 12, b, 255, 255, 64);
-    Rect(x0 - 2, y0 + 1, 38 * CELL_W + 4, 19, 8, 8, 24);
+    Rect(x0 - 2, y0 + 1, width + 4, 19, 8, 8, 24);
 }
 
 static void DrawGlitchNotice(void) {
