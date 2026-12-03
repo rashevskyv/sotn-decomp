@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The port menu is one overlay over the display (port_menu.c OverlaySpace):
 its box and the help plates under it must not move with the game frame.
-Hidden runs (drive.py, 1280x720, uk): the menu over the title (512 columns),
-the file select (384), the game in 16:9 and in 4:3. PASS: one box rect and
-the plates within one unit in all four.
+Hidden runs (drive.py, uk): compare the box and help plates over the title,
+file select and gameplay in 16:9 and 4:3 at 1280x720. Repeat gameplay at
+1920x1080 with the rounded-up overlay unit of five pixels.
 
 usage: tools/test/menu_overlay.py [<build dir>]   (default: build/linux-static)
 env:   SOTN_TEST_OUT (default ~/sotn/runs/test/menu_overlay), and drive.py's
@@ -39,10 +39,10 @@ def runs(px, w, y, rgb, min_len):
     return out
 
 
-def layout(path):
-    """(box x0, x1, top, bottom, plates x0, x1) in display pixels, or None."""
+def layout(path, unit):
+    """(box x0, x1, top, bottom, plates x0, x1) in overlay units, or None."""
     im = Image.open(path).convert("RGB")
-    (w, h), px, unit = im.size, im.load(), im.size[1] // 240
+    (w, h), px = im.size, im.load()
     top = next((y for y in range(h) if runs(px, w, y, (200, 200, 200), w // 6)), None)
     if top is None:
         return None
@@ -56,7 +56,11 @@ def layout(path):
           for r in runs(px, w, y, (8, 8, 24), w // 8)]
     if not rs:
         return None
-    return (x0, x1, top, bottom, min(r[0] for r in rs), max(r[1] for r in rs))
+    ox, oy = (w - 256 * unit) // 2, (h - 240 * unit) // 2
+    return ((x0 - ox) / unit, (x1 - ox) / unit,
+            (top - oy) / unit, (bottom + 1 - oy) / unit,
+            (min(r[0] for r in rs) - ox) / unit,
+            (max(r[1] for r in rs) - ox) / unit)
 
 
 def main():
@@ -65,20 +69,24 @@ def main():
                    check=True, stdout=subprocess.DEVNULL)
     os.makedirs(OUT, exist_ok=True)
     got = {}
-    for name, (aspect, args, steps) in RUNS.items():
+    cases = [(name, "1280x720", 3, run) for name, run in RUNS.items()]
+    cases.append(("play1080", "1920x1080", 5, RUNS["play"]))
+    for name, display, unit, (aspect, args, steps) in cases:
         ini = os.path.join(OUT, name + ".ini")
         with open(ini, "w") as f:
             f.write("scale = 3\nfullscreen = 0\nlanguage = uk\nhd_textures = 0\n"
-                    "music_files = 0\noverlay = 1\nfps = 0\naspect = %s\n" % aspect)
+                    "music_files = 0\noverlay = 1\nfps = 0\nglitch_ring = 0\n"
+                    "aspect = %s\n" % aspect)  # no PAD panel by the help plates
         env = dict(os.environ, SOTN_ARGS=args)
-        subprocess.run([sys.executable, "-I", os.path.join(HERE, "drive.py"), "1280x720", ini,
+        subprocess.run([sys.executable, "-I", os.path.join(HERE, "drive.py"), display, ini,
                         os.path.join(OUT, name)] + steps + ["s:menu"],
-                       env=env, stdout=subprocess.DEVNULL)
-        got[name] = layout(os.path.join(OUT, name, "menu.png"))
+                       check=True, env=env, stdout=subprocess.DEVNULL)
+        got[name] = layout(os.path.join(OUT, name, "menu.png"), unit)
         print(name, got[name])
     ref = got["play"]
-    bad = [n for n, g in got.items()
-           if not g or not ref or g[:4] != ref[:4] or abs(g[4] - ref[4]) > 3 or abs(g[5] - ref[5]) > 3]
+    bad = [name for name, rect in got.items()
+           if not rect or not ref or rect[:4] != ref[:4]
+           or any(abs(a - b) > 1 for a, b in zip(rect[4:], ref[4:]))]
     print("FAIL menu_overlay: " + " ".join(bad) if bad else "PASS menu_overlay")
     return 1 if bad else 0
 
