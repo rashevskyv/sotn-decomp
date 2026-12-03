@@ -43,6 +43,12 @@ extern u_long** gfxBanks[];
 extern RoomHeader rooms[];
 static u_long* s_SaturnPal[256];
 static u_long* s_SaturnCluts[] = {(u_long*)s_SaturnPal};
+#ifdef NP3_SATURN_WARG
+extern u16 e_zombie_p[];
+static u16 s_WargPal[] = {
+#include "../../st/no3/gen/e_warg_rider_p.h"
+};
+#endif
 // the room's graphics bank: the room load and the pause menu's close (it
 // draws over this VRAM) upload it
 static struct {
@@ -70,14 +76,108 @@ static void LoadSaturnCandle(Overlay* o) {
         }
     }
     // NP3's palette list with the candle's cluts added at its end
-    for (n = 0; pal[n] != PAL_TERMINATE() && n < LEN(s_SaturnPal) - 4; n++) {
+    for (n = 0; pal[n] != PAL_TERMINATE() && n < LEN(s_SaturnPal) - 10; n++) {
         s_SaturnPal[n] = pal[n];
     }
     s_SaturnPal[n++] = (u_long*)(NP3_CANDLE_CLUT_BASE * COLORS_PER_PAL);
     s_SaturnPal[n++] = (u_long*)(NP3_CANDLE_CLUT_COUNT * COLORS_PER_PAL);
     s_SaturnPal[n++] = (u_long*)s_Np3CandlePals;
+#ifdef NP3_SATURN_WARG
+    // the Warg's cluts 0-3: NO3's 0x2D0-0x2D3 (its e_warg_rider_p from 0x50,
+    // then the first clut of e_zombie_p)
+    s_SaturnPal[n++] = (u_long*)(PAL_SATURN_WARG * COLORS_PER_PAL);
+    s_SaturnPal[n++] = (u_long*)0x30;
+    s_SaturnPal[n++] = (u_long*)(s_WargPal + 0x50);
+    s_SaturnPal[n++] = (u_long*)((PAL_SATURN_WARG + 3) * COLORS_PER_PAL);
+    s_SaturnPal[n++] = (u_long*)0x10;
+    s_SaturnPal[n++] = (u_long*)e_zombie_p;
+#endif
     s_SaturnPal[n] = PAL_TERMINATE();
     o->cluts = s_SaturnCluts;
+}
+#endif
+
+#ifdef NP3_SATURN_WARG
+// Saturn Maria: room 0 (the first screen after the ride) has the Saturn's
+// Warg (STAGE_0X room 0: entity 0x4A at Saturn x 480, y 632; the Saturn's x
+// is 5/4 of the PSX x, so PSX x 384, where NO3 has its Warg) in place of the
+// PSX Owl Knight (E_OWL at 304, 641). Room 0 then loads the Warg's graphics
+// (NO3's graphics bank 6 without the zombie) instead of the Owl Knight's.
+static u8 s_WargG0[] = {
+#include "../../st/no3/gen/e_warg_rider_g0.h"
+};
+static u8 s_WargG1[] = {
+#include "../../st/no3/gen/e_warg_rider_g1.h"
+};
+static u8 s_WargG2[] = {
+#include "../../st/no3/gen/e_warg_rider_g2.h"
+};
+static u8 s_WargG3[] = {
+#include "../../st/no3/gen/e_warg_rider_g3.h"
+};
+static u8 s_WargG4[] = {
+#include "../../st/no3/gen/e_warg_rider_g4.h"
+};
+extern u8 e_explosion_g[];
+extern s16* sprites_no3_5[]; // NO3's sprite bank 6 (no3/gen/sprites.c)
+static u_long* s_WargBank[] = {
+    (u_long*)GFX_BANK_COMPRESSED,
+    GFX_ENTRY(0x100, 0x080, 128, 128, s_WargG0),
+    GFX_ENTRY(0x100, 0x0A0, 128, 128, s_WargG1),
+    GFX_ENTRY(0x180, 0x080, 128, 128, s_WargG2),
+    GFX_ENTRY(0x180, 0x0A0, 128, 128, s_WargG3),
+    GFX_ENTRY(0x100, 0x0C0, 128, 128, s_WargG4),
+    GFX_ENTRY(0x180, 0x120, 128, 128, e_explosion_g),
+    GFX_TERMINATE(),
+};
+#define NP3_WARG_GFX_BANK 17 // an empty slot of gfxBanks
+
+// moves the entry to its place in a list sorted by x (or y)
+static void SortLayoutEntry(LayoutEntity* e, bool byY) {
+    LayoutEntity t;
+#define KEY(p) (byY ? (p)->posY : (p)->posX)
+    while ((e + 1)->posX < 0xFFFE && KEY(e + 1) < KEY(e)) {
+        t = e[0], e[0] = e[1], e[1] = t;
+        e++;
+    }
+    while ((e - 1)->posX < 0xFFFE && KEY(e - 1) > KEY(e)) {
+        t = e[0], e[0] = e[-1], e[-1] = t;
+        e--;
+    }
+#undef KEY
+}
+
+// the module stays loaded across games, so each start sets room 0 for the
+// character who plays
+static void SetRoom0Enemy(void) {
+    static u8 s_OwlGfx;
+    bool warg = g_PlayableCharacter == PLAYER_MARIA_SATURN;
+    RoomHeader* room = rooms;
+    LayoutEntity* e;
+    s32 list, id;
+
+    if (!s_OwlGfx) {
+        s_OwlGfx = room->load.objGfxId;
+    }
+    spriteBanks[NP3_SATURN_WARG_BANK] = sprites_no3_5;
+    gfxBanks[NP3_WARG_GFX_BANK] = s_WargBank;
+    room->load.objGfxId = warg ? NP3_WARG_GFX_BANK + 1 : s_OwlGfx;
+    for (list = 0; list < 2; list++) {
+        e = (list ? entityLayoutVertical
+                  : entityLayoutHorizontal)[room->load.objLayoutId];
+        for (; e->posX != 0xFFFF; e++) {
+            id = e->entityId & 0x3FF;
+            if (id != E_OWL && id != E_SATURN_WARG) {
+                continue;
+            }
+            e->entityId = (e->entityId & ~0x3FF) |
+                          (warg ? E_SATURN_WARG : E_OWL);
+            e->posX = warg ? 384 : 304;
+            e->posY = warg ? 632 : 641;
+            SortLayoutEntry(e, list);
+            break;
+        }
+    }
 }
 #endif
 
@@ -91,6 +191,9 @@ void Psyz_ModuleStart(void* param) {
     PatchSlograPalettePc();
 #ifdef ENABLE_SATURN_STAGES
     LoadSaturnCandle(o);
+#endif
+#ifdef NP3_SATURN_WARG
+    SetRoom0Enemy();
 #endif
 }
 

@@ -3592,6 +3592,11 @@ if(ENABLE_SATURN_STAGES)
         COMMENT "Converting the Saturn NP3 shaft candles")
     add_custom_target(np3_saturn_candle DEPENDS "${np3_candle_h}")
     add_dependencies(np3 np3_saturn_candle)
+    if(USE_SATURN_MARIA)
+        # Saturn Maria's Warg in NP3 room 0: NO3's Warg code and sprites
+        target_sources(np3 PRIVATE src/st/np3/e_saturn_warg.c
+                                   src/st/no3/gen/sprites.c)
+    endif()
     add_saturn_stitch(
         rno3 stitch-rno3
         "${CMAKE_SOURCE_DIR}/disks/saturn/RSTAGE01.PRG"
