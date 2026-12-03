@@ -787,8 +787,8 @@ void func_800F14CC(void) {
         PLAYER.posX.i.hi = 176;
     }
 #ifdef USE_SATURN_MARIA
-    // the Saturn loads STAGE_0X (hatch shut for Maria) only for her new game;
-    // every door into the Entrance loads STAGE_01, where the hatch is open
+    // A new game starts in STAGE_0X. Doors from other stages load STAGE_01,
+    // where the hatch is open. Save loads above keep the saved castle flag.
     if (g_StageId == STAGE_NP3 && g_PlayableCharacter == PLAYER_MARIA_SATURN &&
         D_8006C374 != PC_TELEPORT_NEWGAME_NP3) {
         g_CastleFlags[NP3_TRAPDOOR_OPEN] = 1;
