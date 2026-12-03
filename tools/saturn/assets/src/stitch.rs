@@ -2003,9 +2003,12 @@ fn load_saturn_door(
     Ok(door)
 }
 
-/// NP3 room 1 candles (x, y): the bottom niche, the right chamber ledge and
-/// the lower left corner of the Saturn shaft
-const NP3_CANDLES: [(i16, i16); 3] = [(70, 989), (204, 679), (70, 477)];
+/// NP3 room 1 candles (x, y, params): the breakables of the Saturn room's
+/// layout (STAGE_01 entity layout 18, x scaled by 4/5): the lower left
+/// corner, the right chamber ledge and the bottom niche. Type 3 (params >> 12)
+/// is the Saturn's candle on a stand (np3_candle.py, NP3 e_breakable.c); the
+/// low bits are the drop.
+const NP3_CANDLES: [(i16, i16, u16); 3] = [(70, 480, 0x3000), (204, 687, 0x300E), (70, 991, 0x3000)];
 
 fn write_stitched_entity_layout(
     assets: &Path,
@@ -2047,13 +2050,17 @@ fn write_stitched_entity_layout(
         })?;
     }
     if stage == "np3" {
-        // the Saturn area has no water: drop the PSX water band (E_ID_18),
-        // and place the three candles of the Saturn room (its own are
-        // another type and sit at Saturn coordinates)
-        entities.retain(|entity| entity.id != "E_ID_18");
+        // the Saturn area has no water: drop the PSX water band (E_ID_18)
+        // and the player's water effects (E_ID_2C, EntityAlucardWaterEffect:
+        // its g_WaterXTbl row 2 is the PSX room's pool, where the Saturn has
+        // the lower left corner), and place the three candles of the Saturn
+        // room
+        entities.retain(|entity| entity.id != "E_ID_18" && entity.id != "E_ID_2C");
         let end = entities.len() - 1;
-        for (n, (x, y)) in NP3_CANDLES.iter().enumerate() {
-            let slot = 0xA0 + n as u8;
+        for (n, (x, y, params)) in NP3_CANDLES.iter().enumerate() {
+            // a slot under 0x80: HitDetection checks g_Entities[64..192] only,
+            // so a candle in slot 0xA0 (entity 224) could not be hit
+            let slot = 0x10 + n as u8;
             entities.insert(
                 end,
                 PsxEntity {
@@ -2063,7 +2070,7 @@ fn write_stitched_entity_layout(
                     flags: 0xA0,
                     slot,
                     spawn_id: 0,
-                    params: 0,
+                    params: *params,
                     y_order: None,
                 },
             );
@@ -3102,25 +3109,47 @@ const RNO3_CONFIG: ShaftStitchConfig = ShaftStitchConfig {
     },
 };
 
-/// The Saturn shaft has no tunnel to the save room, but the PSX room has one
-/// (a door at the edge of the room). Copy the PSX tiles of that door region
-/// over the stitched room, so the save room leads into the shaft (a player
-/// who walks out of the save room would be inside rock). The offset is the
-/// row of the PSX room inside the stitched room. This runs after the visual
-/// test, which compares the room with the Saturn art.
-fn patch_save_door(
-    stitch: &mut Stitch,
-    loaded: &StitchAssets,
-    rows: std::ops::RangeInclusive<usize>,
-    cols: std::ops::RangeInclusive<usize>,
-    row_offset: usize,
-) {
-    for row in rows {
-        for column in cols.clone() {
-            let from = row * TILES + column;
-            let to = (row + row_offset) * TILES + column;
-            stitch.fg[to] = loaded.fg[from];
-            stitch.bg[to] = loaded.bg[from];
+/// The Saturn shaft has no tunnel to the save room (3,42), but the PSX room
+/// has a door there: open rows 22-25 at the right edge, floor on row 26. Cut
+/// that tunnel from the shaft (column 7) to the edge with the Saturn tiles of
+/// the shaft's right chamber (rows 36-43): its upper left corner, ceiling and
+/// floor, and the shaft's background pattern. PSX tiles here did not join
+/// the Saturn rock. This runs after the visual test, which compares the room
+/// with the Saturn art.
+fn carve_np3_save_door(stitch: &mut Stitch) {
+    let at = |row: usize, column: usize| row * TILES + column;
+    let fg = stitch.fg.clone();
+    let tile = |row: usize, column: usize| fg[at(row, column)];
+    // the shaft's background, a 4x4 pattern of the room
+    const BG: [[u16; 4]; 4] = [
+        [0x56C, 0x563, 0x564, 0x55E],
+        [0x560, 0x561, 0x562, 0x55F],
+        [0x564, 0x55E, 0x56C, 0x563],
+        [0x562, 0x55F, 0x560, 0x561],
+    ];
+    let ceiling = [tile(37, 11), tile(37, 12), tile(37, 13)];
+    let floor = [tile(43, 10), tile(43, 11), tile(43, 12), tile(43, 14), tile(43, 15)];
+    // the wall turns into the ceiling
+    stitch.fg[at(20, 8)] = tile(36, 9);
+    stitch.fg[at(21, 8)] = tile(37, 9);
+    stitch.fg[at(21, 9)] = tile(37, 10);
+    for column in 10..TILES {
+        stitch.fg[at(21, column)] = ceiling[(column - 10) % 3];
+    }
+    for column in 7..TILES {
+        for row in 22..=25 {
+            stitch.fg[at(row, column)] = 0;
+        }
+        // the floor: its left end, its middle and its right end
+        stitch.fg[at(26, column)] = match column {
+            7 => floor[0],
+            8 => floor[1],
+            14 => floor[3],
+            15 => floor[4],
+            _ => floor[2],
+        };
+        for row in 21..=26 {
+            stitch.bg[at(row, column)] = BG[row % 4][column % 4];
         }
     }
 }
@@ -3187,8 +3216,8 @@ pub fn stitch_np3(
         config.visual_source,
         config.reverse,
     )?;
-    // PSX room 1 door to the save room (3,42): rows 22-25 on the right edge
-    patch_save_door(&mut stitch, &loaded, 21..=28, 8..=15, 0);
+    // the door to the save room (3,42): rows 22-25 on the right edge
+    carve_np3_save_door(&mut stitch);
     let door = load_saturn_door(prg_path, map_path, config.door_layout, config.door_slot)?;
     emit_stitched_asset_tree(
         np3_assets,

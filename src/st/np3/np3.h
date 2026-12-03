@@ -154,3 +154,7 @@ extern Primitive* FindFirstUnkPrim(Primitive* poly);
 extern Primitive* FindFirstUnkPrim2(Primitive* prim, u8 index);
 
 extern s16 g_WaterXTbl[]; // pos TBL
+
+// PC, Saturn stages: the sprite bank of the Saturn shaft's candle (a free
+// ANIMSET_OVL slot, stage_np3.c)
+#define NP3_SATURN_CANDLE_BANK 20
