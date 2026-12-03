@@ -203,6 +203,9 @@ if(USE_SATURN_MARIA)
     if(EXISTS "${_horse_disc}/STAGE_0X.PRG" AND
        EXISTS "${_horse_disc}/STAGE_0X.CHR" AND EXISTS "${_horse_disc}/0.BIN")
         find_program(SOTN_PYTHON3 python3)
+        if(NOT SOTN_PYTHON3)
+            set(SOTN_PYTHON3 python3)
+        endif()
         set(_horse_out "${SATURN_MARIA_DATA_DIR}/HORSE.BIN")
         set(_horse_py "${CMAKE_SOURCE_DIR}/tools/saturn/entities/no3_horse.py")
         add_custom_command(

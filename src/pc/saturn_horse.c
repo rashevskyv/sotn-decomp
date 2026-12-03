@@ -66,8 +66,11 @@ static int Load(void) {
     s_Layers = (const HorseLayer*)(s_Data + 4 + sizeof(s_Clut));
     for (i = 0; i < HORSE_FRAMES * HORSE_LAYERS; i++) {
         l = &s_Layers[i];
-        if (l->used && (l->clut >= HORSE_LAYERS || l->w > 124 ||
-                        l->h > 126 || l->offset + l->w / 2 * l->h > (u32)n)) {
+        // the u1 of a prim is a u8: the cape slot starts at u 132
+        if (l->used &&
+            (l->clut >= HORSE_LAYERS || l->w > (l->clut == 2 ? 120 : 124) ||
+             l->h > 126 || l->offset > (u32)n ||
+             (u32)(l->w / 2 * l->h) > (u32)n - l->offset)) {
             return 0;
         }
     }
