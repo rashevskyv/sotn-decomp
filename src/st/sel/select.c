@@ -2029,9 +2029,15 @@ void Update(void) {
                     func_801B2608("to start from beginning．", 5);
                 }
 #endif
+#ifdef PLATFORM_PSYZ
+                // C157: Richter comes from the character select menu, so the
+                // port never rotates to the "Input RICHTER" name hint.
+                D_801BAF0C = 0;
+#else
                 if (g_GameClearFlag == SAVE_FLAG_NORMAL) {
                     D_801BAF0C = 0;
                 }
+#endif
             }
             if (D_801BAF0C == 0x300) {
 #if REGION == REGION_JP
