@@ -1417,6 +1417,13 @@ static void func_80105408(void) {
     g_Player.demo_timer = 1;
 }
 
+#ifdef PLATFORM_PSYZ
+bool SavePoint_IsBusy(void) {
+    // Step 0 waits for input and 0xB is the idle end of the load animation.
+    return D_801379BC != 0 && D_801379BC != 0xB && !g_PauseAllowed;
+}
+#endif
+
 void func_80105428(void) {
 #if REGION != REGION_JP
     const s32 PAD_MASK = PAD_CROSS | PAD_TRIANGLE;

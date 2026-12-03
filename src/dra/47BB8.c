@@ -275,6 +275,12 @@ static s16 D_80136C60[VSYNC_UNK_LEN];
 void VSyncHandler(void) {
     RECT* rect;
 
+#ifdef PLATFORM_PSYZ
+    int Rewind_Hold(void);
+    if (Rewind_Hold()) {
+        return;
+    }
+#endif
     D_800A04F4++;
     D_800A04F8 = (D_800A04F4 / 4) % 32;
     nullsub_10();

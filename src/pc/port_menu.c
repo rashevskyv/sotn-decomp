@@ -702,6 +702,22 @@ int PortMenu_IsOpen(void) { return is_open; }
 // SDL_GamepadButton (src/pc/rewind.c: L + R3)
 unsigned PortMenu_GamepadButtons(void) { return gamepad_buttons; }
 
+void PortMenu_PollGamepad(void) {
+    if (Replay_IsPlaying()) {
+        gamepad_buttons = 0;
+        raw_gamepad_buttons = 0;
+        return;
+    }
+#ifdef __SWITCH__
+    gamepad_buttons = SwitchNx_Pad(
+        switch_sticks, g_GlitchRing ? &raw_gamepad_buttons : NULL);
+#else
+    const bool blocked = Psyz_ControllerBlocked();
+    raw_gamepad_buttons = !blocked || g_GlitchRing ? GamepadButtons() : 0;
+    gamepad_buttons = blocked ? 0 : raw_gamepad_buttons;
+#endif
+}
+
 // Once a frame from the main loop (42398.c), before UpdateGame. While the
 // menu is open in normal play the game stands still: the loop skips
 // UpdateGame, the sound commands, the palette steps and the play clock, and
@@ -2213,15 +2229,11 @@ u16 PortMenu_Pad(u16 pressed) {
     u16 tap;
     int count;
     const bool replay = Replay_IsPlaying();
-    if (replay) {
-        gamepad_buttons = 0; // playback already has the PS1 button word
-        raw_gamepad_buttons = 0;
-    } else {
+    PortMenu_PollGamepad();
 #ifdef __SWITCH__
+    if (!replay) {
         int key_count;
         const bool* keys = SDL_GetKeyboardState(&key_count);
-        gamepad_buttons = SwitchNx_Pad(
-            switch_sticks, g_GlitchRing ? &raw_gamepad_buttons : NULL);
         // The psyz P1 word includes SDL's combined handheld/No. 1 slot.
         // Rebuild it from the physical pad and keep any mapped keyboard keys.
         pressed = 0;
@@ -2231,12 +2243,8 @@ u16 PortMenu_Pad(u16 pressed) {
                 pressed |= 1u << bit;
             }
         }
-#else
-        const bool blocked = Psyz_ControllerBlocked();
-        raw_gamepad_buttons = !blocked || g_GlitchRing ? GamepadButtons() : 0;
-        gamepad_buttons = blocked ? 0 : raw_gamepad_buttons;
-#endif
     }
+#endif
     const unsigned test_combo = (1u << SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) |
                                 (1u << SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) |
                                 (1u << SDL_GAMEPAD_BUTTON_NORTH);

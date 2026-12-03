@@ -888,6 +888,11 @@ loop_5:
 
     while (!IS_QUIT_REQUESTED) {
 #ifdef PLATFORM_PSYZ
+        int Rewind_OnFrame(void);
+        if (Rewind_OnFrame()) {
+            VSync(0);
+            continue;
+        }
         // the port menu holds normal play: no game logic, sound commands,
         // palette steps or play clock this frame (src/pc/port_menu.c)
         int frozen = PortMenu_Freeze();
@@ -907,9 +912,7 @@ loop_5:
         g_GpuUsage.tile = 0;
         g_GpuUsage.sp = 0;
 #ifdef PLATFORM_PSYZ
-        // a held rewind key keeps the restored frame (src/pc/rewind.c)
-        int Rewind_Hold(void);
-        if (DebugUpdate() != 0 && !frozen && !Rewind_Hold()) {
+        if (DebugUpdate() != 0 && !frozen) {
 #else
         if (DebugUpdate() != 0) {
 #endif
