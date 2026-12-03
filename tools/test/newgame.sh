@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # New game through the menus, hidden (tools/test/drive.py): title -> file
-# select -> name entry -> Player select -> Alucard (ST0) and Richter (NP3).
+# select -> name entry -> Player select -> Alucard (ST0), Richter and Maria (NO3).
 # The start wipes the whole prim buffer (select.c Upd_Eng_18); 0.8.60 crashed
 # there. PASS needs the pick in the log, then the stage's first room.
 # usage: tools/test/newgame.sh [<build dir>]   (default: build/linux-static)
@@ -15,8 +15,9 @@ printf 'scale = 2\nfullscreen = 0\nlanguage = en\nhd_textures = 0\nmusic_files =
 fail=0
 # name: the Player select keys (the cursor starts on Alucard), the pick, the
 # room (Return skips the intro movie), cheat_character (4 = Maria PSP: the
-# cursor still starts on Alucard)
-for t in "alucard::0:ST0:0" "richter:Left:1:NP3:0" "cheatmaria::0:ST0:4"; do
+# cursor still starts on Alucard). Richter and Maria start in NO3 at the gate (C158).
+for t in "alucard::0:ST0:0" "richter:Left:1:NO3:0" "maria:Left,Left:2:NO3:0" \
+         "cheatmaria::0:ST0:4"; do
   IFS=: read -r name keys player room cheat <<< "$t"
   rm -rf "$OUT/$name"
   { cat "$OUT/ng.ini"; echo "cheat_character = $cheat"; } > "$OUT/ng_$name.ini"

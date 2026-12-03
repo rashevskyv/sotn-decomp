@@ -393,16 +393,17 @@ static void CharselStartGame(void) {
     if (g_PlayableCharacter == PLAYER_ALUCARD) {
         g_StageId = STAGE_ST0;
     } else {
-        // NP3: the entrance with the shaft to the Saturn garden
-        g_StageId = STAGE_NP3;
+        // NO3 as on the PS1: Richter and Maria run in through the castle
+        // gate, which shuts behind them (game_handlers.c Play_16, C158)
+        g_StageId = STAGE_NO3;
     }
 #ifdef USE_SATURN_MARIA
     // the Saturn: Maria rides a horse through the NO3 approach room first
     // (src/pc/saturn_horse.c), then goes on in NO3 as Alucard on his first
-    // visit
+    // visit; with no ride she starts in NP3 by the gate
     extern int SatHorseHere(void);
-    if (g_PlayableCharacter == PLAYER_MARIA_SATURN && SatHorseHere()) {
-        g_StageId = STAGE_NO3;
+    if (g_PlayableCharacter == PLAYER_MARIA_SATURN && !SatHorseHere()) {
+        g_StageId = STAGE_NP3;
     }
 #endif
     D_8003C730 = 0;
