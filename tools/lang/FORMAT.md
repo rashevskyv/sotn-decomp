@@ -232,6 +232,13 @@ The port hashes the first `stock_len` bytes of each `CutscenePcAlloc` range and 
 The range may go on after the script (the events): those bytes are kept and moved by `new_len - stock_len`.
 A text or flow item maps to the end of the native op before it. The last map entry is (stock_len, new_len).
 
+## namerank.bin
+
+One byte per item ID. The first 221 bytes cover hand IDs 0x00–0xDC.
+The next 90 bytes cover the body item IDs. A lower rank sorts earlier.
+Ranks use the displayed Ukrainian names and the Ukrainian alphabet. Ties use
+item ID. The Equip menu uses item ID when the Ukrainian pack has no rank table.
+
 ## lang_pack_uk.c
 
 `sotn_lang.py pack --c FILE` writes all the files above (not the dialogue files) as one C array

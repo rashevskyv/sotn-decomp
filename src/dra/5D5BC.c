@@ -97,6 +97,12 @@ s32 func_800FD6C4(EquipKind equipTypeFilter) {
         break;
     }
 
+#ifdef PLATFORM_PSYZ
+    extern s32 g_BodyListN;
+    if (g_BodyListN) {
+        return g_BodyListN;
+    }
+#endif
     for (itemCount = 0, i = 0; i < NUM_BODY_ITEMS; i++) {
         if (g_AccessoryDefs[i].equipType == equipType) {
             itemCount++;

@@ -5,6 +5,8 @@
 #include "servant.h" // for InitializeMode enum
 #ifdef PLATFORM_PSYZ
 #include "../pc/pc.h"
+#include "../pc/equip_sort.h"
+#include "../pc/ini_keys.h"
 #include "../pc/wide.h"
 #endif
 
@@ -133,6 +135,33 @@ extern s32 g_PrevEquippedWeapons[2];
 #define IS_QUICK_SLOT() (g_MenuNavigation.cursorEquip == QUICK_SLOT)
 s32 g_QuickMode, g_QuickListN;
 s32 g_HandListN = NUM_HAND_ORDER;
+s32 g_BodyListN;
+int g_EquipPadGate;
+static EqsView s_EquipSort;
+static bool s_SortPick;
+static s32 s_SortBack;
+#define PAD_MENU_SORT_MODE PAD_CIRCLE
+enum {
+    EQS_W_CATEGORY = 496, // the 11 consecutive hand category headers
+    EQS_W_BELOW = EQS_W_CATEGORY + ITEM_END,
+    EQS_W_MANUAL,
+    EQS_W_TYPE,
+    EQS_W_NAME,
+};
+
+static int* EquipSortSetting(void) {
+    return D_801375CC == EQUIP_HAND ? &g_EquipSortHand : &g_EquipSortBody;
+}
+
+static s32* EquipSortCursor(bool hand) {
+    return hand ? &g_MenuNavigation.cursorHandEquipType
+                : &g_MenuNavigation.cursorEquipType[D_801375D4];
+}
+
+static const char* EquipSortWord(int word, const char* en) {
+    const char* uk = Lang_Port(word);
+    return uk ? uk : en;
+}
 static s32 s_QuickNav, s_QuickFrom;
 #else
 #define EQUIP_ROWS NUM_ITEM_SLOTS
@@ -2855,6 +2884,55 @@ void func_800F8754(MenuContext* ctx, s32 x, s32 y) {
 }
 #endif
 
+#ifdef PLATFORM_PSYZ
+static void EquipSortHeader(s16 group, s32 x, s32 y, MenuContext* ctx) {
+    static const char* const categories[] = {
+        _S("Short Swords"), _S("Swords"), _S("Throwing Blades"), _S("Fists"),
+        _S("Maces and Rods"), _S("Two-Handed"), _S("Food"), _S("Bombs"),
+        _S("Throwables"), _S("Shields"), _S("Medicine"),
+    };
+
+    D_8013784C = 2;
+    if (group < EQS_POSITIVE) {
+        MenuDrawStr(EquipSortWord(EQS_W_CATEGORY + group, categories[group]),
+                    x, y, ctx);
+    } else {
+        bool hand = D_801375CC == EQUIP_HAND;
+        bool defense = *EquipSortSetting() == EQS_DEFENSE - !hand;
+        const char* word = defense ? EquipSortWord(1, _S("DEF"))
+                                   : EquipSortWord(0, _S("ATK"));
+        char line[32] = {0};
+        char tail[16];
+        int n = 0;
+        while ((u8)*word != 0xFF) {
+            line[n++] = *word++;
+        }
+        line[n++] = CH(' ');
+        if (group == EQS_NEGATIVE) {
+            word = EquipSortWord(EQS_W_BELOW, _S("below 0"));
+            while ((u8)*word != 0xFF) {
+                line[n++] = *word++;
+            }
+        } else {
+            s32 low = group - EQS_BUCKET;
+            if (group == EQS_POSITIVE) {
+                snprintf(tail, sizeof(tail), "1+");
+            } else if (hand && low == 100) {
+                snprintf(tail, sizeof(tail), "100+");
+            } else {
+                snprintf(tail, sizeof(tail), "%d-%d", low, low + 9);
+            }
+            for (int i = 0; tail[i]; i++) {
+                line[n++] = CH(tail[i]);
+            }
+        }
+        line[n] = (char)0xFF;
+        MenuDrawStr(line, x, y, ctx);
+    }
+    D_8013784C = 0;
+}
+#endif
+
 void MenuEquipSortDraw(MenuContext* ctx) {
 #if VERSION >= VER_USPROTO
     const s32 UnkX = 72;
@@ -2863,6 +2941,31 @@ void MenuEquipSortDraw(MenuContext* ctx) {
 #endif
     s32 i;
 
+#ifdef PLATFORM_PSYZ
+    if (ctx->unk1C == 1 && ctx->cursorH != MENU_INIT[MENU_DG_EQUIP_SORT].cursorH) {
+        return;
+    }
+    if (s_SortPick) {
+        static const struct {
+            s16 word;
+            const char* en;
+        } modes[] = {
+            {EQS_W_MANUAL, _S("Manual")}, {EQS_W_TYPE, _S("Type")},
+            {EQS_W_NAME, _S("Name")}, {0, _S("Attack")}, {1, _S("Defense")},
+        };
+        for (i = 0; i < LEN(modes); i++) {
+            if (i == EQS_TYPE && D_801375CC != EQUIP_HAND) {
+                continue;
+            }
+            int row = i - (D_801375CC != EQUIP_HAND && i > EQS_TYPE);
+            MenuDrawStr(EquipSortWord(modes[i].word, modes[i].en),
+                        ctx->cursorX + 4, ctx->cursorY + 8 + row * 16, ctx);
+        }
+        func_800F5E68(ctx, g_EquipOrderType, ctx->cursorX + 2, ctx->cursorY + 4,
+                      UnkX, 16, 0, true);
+        return;
+    }
+#endif
     for (i = 0; i < ITEM_END; i++) {
 #if REGION != REGION_JP
         MenuDrawStr(g_MenuStr[g_Settings.equipOrderTypes[i] + 99],
@@ -2955,8 +3058,21 @@ void func_800F8990(MenuContext* ctx, s32 x, s32 y) {
             curY = myY - 2;
         }
 
+#ifdef PLATFORM_PSYZ
+        if (s_EquipSort.n && s_EquipSort.kind[itemIndex] != EQS_CELL_ITEM) {
+            if (s_EquipSort.kind[itemIndex] == EQS_CELL_HEADER) {
+                EquipSortHeader(s_EquipSort.group[itemIndex], myX - 16, myY,
+                                ctx);
+            }
+            continue;
+        }
+#endif
         equipId = equipOrder[D_801375D8[itemIndex]];
-        if (equipsAmount[equipId] == 0) {
+        if (equipsAmount[equipId] == 0
+#ifdef PLATFORM_PSYZ
+            && !(s_EquipSort.n && itemIndex == 0)
+#endif
+        ) {
             continue;
         }
 
@@ -4110,6 +4226,9 @@ void MenuEquipHandlePageScroll(s32 arg0) {
     }
 
     nItems = func_800FD6C4(D_801375CC);
+#ifdef PLATFORM_PSYZ
+    s32 previous = *cursorIndex;
+#endif
     if (arg0 != 0) {
         if (g_pads[0].repeat & PAD_L1) {
             if (*cursorIndex >= ItemsPerPage) {
@@ -4144,6 +4263,11 @@ void MenuEquipHandlePageScroll(s32 arg0) {
             }
         }
     }
+#ifdef PLATFORM_PSYZ
+    if (s_EquipSort.n) {
+        *cursorIndex = Eqs_Fix(&s_EquipSort, previous, *cursorIndex);
+    }
+#endif
     func_800FA3C4(*cursorIndex, 0, 0);
 }
 
@@ -4374,6 +4498,63 @@ void func_800FAEC4(s32* cursor, u8 count, const char* str, u16 icon, u16 pal) {
 }
 
 // original name: PSX_equip_id_init
+#ifdef PLATFORM_PSYZ
+static bool func_800FB1EC(s32 arg0);
+
+static bool EquipSortRebuild(bool hand) {
+    u8* order = GetEquipOrder(D_801375CC);
+    u8* count = GetEquipCount(D_801375CC);
+    EqsRow rows[NUM_HAND_ORDER];
+    int mode = *EquipSortSetting();
+    int n = 0;
+    const bool saturn = hand && Saturn_Installed();
+    if (!hand) {
+        mode++; // Body INI choices omit Type.
+    }
+    const u8* ranks = mode == EQS_NAME ? Lang_EquipNameRanks(hand) : NULL;
+    for (int i = 0; i < (hand ? NUM_HAND_ORDER : NUM_BODY_ITEMS); i++) {
+        int id = order[i];
+        if (hand ? !saturn && IS_SATURN_HAND_ITEM(id)
+                 : g_AccessoryDefs[i].equipType != D_801375D4) {
+            continue;
+        }
+        bool pinned = func_800FB1EC(id);
+        if (!pinned && !count[id]) {
+            continue;
+        }
+        rows[n++] = (EqsRow){
+            .pos = i,
+            .id = id,
+            .cat = hand ? g_EquipDefs[id].itemCategory : 0,
+            .pinned = pinned,
+            .count = count[id],
+            .atk = hand ? g_EquipDefs[id].attack : g_AccessoryDefs[id].attBonus,
+            .def = hand ? g_EquipDefs[id].defense : g_AccessoryDefs[id].defBonus,
+            .nameRank = ranks ? ranks[id] : id,
+            .name = mode == EQS_NAME && !g_Lang
+                        ? GetEquipmentName(D_801375CC, id) : NULL,
+        };
+    }
+    int cells = Eqs_Build(mode, hand, rows, n, g_Settings.equipOrderTypes,
+                          D_801375D8, &s_EquipSort);
+    if (hand && cells) {
+        g_HandListN = cells;
+    } else if (!hand) {
+        g_BodyListN = cells;
+    }
+    return cells != 0;
+}
+
+static void EquipSortClampCursor(s32* nav, s32 size) {
+    if (*nav < 0 || *nav >= size) {
+        *nav = 0;
+    }
+    if (s_EquipSort.n) {
+        *nav = Eqs_Fix(&s_EquipSort, 0, *nav);
+    }
+}
+#endif
+
 void func_800FAF44(bool isAccessory) {
     s32 i;
     s32* ptr;
@@ -4383,6 +4564,7 @@ void func_800FAF44(bool isAccessory) {
 
 #ifdef PLATFORM_PSYZ
     g_QuickMode = 0;
+    s_EquipSort.n = g_BodyListN = 0;
 #endif
     if (!isAccessory) {
 #ifdef PLATFORM_PSYZ
@@ -4428,6 +4610,14 @@ void func_800FAF44(bool isAccessory) {
             }
         }
     }
+#ifdef PLATFORM_PSYZ
+    if (*EquipSortSetting() != EQS_MANUAL && EquipSortRebuild(!isAccessory)) {
+        MenuContext* list = &g_Menus[MENU_DG_EQUIP_SELECTOR];
+        int lastRow = MAX(0, (s_EquipSort.n + 1) / 2 - list->cursorH / 12);
+        list->h = list->unk16 = MAX(-12 * lastRow, MIN(0, list->unk16));
+        EquipSortClampCursor(EquipSortCursor(!isAccessory), s_EquipSort.n);
+    }
+#endif
 }
 
 void func_800FB004(void) {
@@ -4603,6 +4793,11 @@ s32 func_800FB23C(s32* nav, u8* order, u8* count, u32* selected) {
     nItems = func_800FD6C4(D_801375CC);
     prevCursor = *nav;
     MenuHandleCursorInput(nav, nItems, 2);
+#ifdef PLATFORM_PSYZ
+    if (s_EquipSort.n) {
+        *nav = Eqs_Fix(&s_EquipSort, prevCursor, *nav);
+    }
+#endif
     itemId = order[D_801375D8[*nav]];
     prevItemId = *selected;
     if (count[itemId] != 0) {
@@ -4647,6 +4842,11 @@ s32 func_800FB23C(s32* nav, u8* order, u8* count, u32* selected) {
     }
     make_all();
     if (g_pads[0].tapped & PAD_MENU_SORT) {
+#ifdef PLATFORM_PSYZ
+        if (s_EquipSort.n) {
+            PlaySfx(SFX_UI_ERROR);
+        } else
+#endif
         if (!g_IsSelectingEquipment) {
             if (!func_800FB1EC(itemId)) {
                 g_EquipmentCursor = *nav;
@@ -4719,6 +4919,20 @@ s32 func_800FB23C(s32* nav, u8* order, u8* count, u32* selected) {
                 }
             }
         block_5b0:
+#ifdef PLATFORM_PSYZ
+            if (s_EquipSort.n) {
+                bool hand = D_801375CC == EQUIP_HAND;
+                if (!EquipSortRebuild(hand)) {
+                    MenuContext* list = &g_Menus[MENU_DG_EQUIP_SELECTOR];
+                    s16 h = list->h, target = list->unk16;
+                    func_800FAF44(!hand);
+                    list->h = h;
+                    list->unk16 = target;
+                }
+                nItems = func_800FD6C4(D_801375CC);
+                EquipSortClampCursor(nav, nItems);
+            }
+#endif
             ret = 2;
         }
     }
@@ -4819,6 +5033,11 @@ void func_800FBAC4(void) {
         g_Settings.equipOrderTypes[i - 1] = j;
     }
     g_EquipOrderType = 0;
+#ifdef PLATFORM_PSYZ
+    if (g_EquipSortHand != EQS_MANUAL) {
+        return; // Only rotate the Type group priority in sorted modes.
+    }
+#endif
     ptr = D_801375D8;
     *ptr++ = 0;
     for (i = 0; i < ITEM_END; i++) {
@@ -4934,6 +5153,47 @@ static void RelicToggle(int on) {
 #define RELIC_TOGGLE(on) RelicToggle(on)
 #else
 #define RELIC_TOGGLE(on)
+#endif
+
+#ifdef PLATFORM_PSYZ
+static bool EquipSortOpen(s32 back) {
+    if (!(g_pads[0].tapped & PAD_MENU_SORT_MODE) || g_QuickMode ||
+        g_IsSelectingEquipment) {
+        return false;
+    }
+    s_SortPick = true;
+    s_SortBack = back;
+    g_Menus[MENU_DG_EQUIP_SORT].cursorH = D_801375CC == EQUIP_HAND ? 88 : 72;
+    g_EquipOrderType = *EquipSortSetting();
+    PlaySfx(SFX_UI_CONFIRM);
+    MenuShow(MENU_DG_EQUIP_SORT);
+    g_MenuStep = MENU_STEP_EQUIP_SORT;
+    return true;
+}
+
+static void EquipSortPopup(void) {
+    bool hand = D_801375CC == EQUIP_HAND;
+    int* setting = EquipSortSetting();
+    MenuHandleCursorInput(&g_EquipOrderType, hand ? 5 : 4, 0);
+    u16 tapped = g_pads[0].tapped;
+    if (tapped & PAD_MENU_CONFIRM_ALT) {
+        PlaySfx(SFX_UI_CONFIRM);
+        if (*setting != g_EquipOrderType) {
+            *setting = g_EquipOrderType;
+            *EquipSortCursor(hand) = 0;
+            s32 scroll = hand ? EQUIP_HAND : EQUIP_HEAD + D_801375D4;
+            g_MenuNavigation.scrollEquipType[scroll] = 0;
+            PortIni_Save();
+            func_800FB0FC();
+        }
+    } else if (!(tapped & (PAD_MENU_BACK | PAD_MENU_SORT_MODE))) {
+        return;
+    }
+    MenuHide(MENU_DG_EQUIP_SORT);
+    s_SortPick = false;
+    g_EquipOrderType = 0;
+    g_MenuStep = s_SortBack;
+}
 #endif
 
 void MenuHandle(void) {
@@ -5736,12 +5996,19 @@ block_4:
             func_800FADC0();
         }
 #ifdef PLATFORM_PSYZ
+        if (EquipSortOpen(MENU_STEP_EQUIP)) {
+            break;
+        }
         if (g_pads[0].tapped & PAD_MENU_SORT && D_801375CC == EQUIP_HAND &&
             !g_QuickMode) {
 #else
         if (g_pads[0].tapped & PAD_MENU_SORT && D_801375CC == EQUIP_HAND) {
 #endif
             PlaySfx(SFX_UI_CONFIRM);
+#ifdef PLATFORM_PSYZ
+            g_Menus[MENU_DG_EQUIP_SORT].cursorH =
+                MENU_INIT[MENU_DG_EQUIP_SORT].cursorH;
+#endif
             MenuShow(MENU_DG_EQUIP_SORT);
             g_MenuStep = MENU_STEP_EQUIP_SORT;
             g_EquipOrderType = 0;
@@ -5775,6 +6042,12 @@ block_4:
         }
         break;
     case MENU_STEP_EQUIP_SORT:
+#ifdef PLATFORM_PSYZ
+        if (s_SortPick) {
+            EquipSortPopup();
+            break;
+        }
+#endif
         func_800FB0FC();
         MenuHandleCursorInput(&g_EquipOrderType, 11, 0);
         MenuEquipHandlePageScroll(0);
@@ -5791,7 +6064,11 @@ block_4:
             g_Menus[MENU_DG_EQUIP_SELECTOR].unk16 = 0;
             g_MenuNavigation.cursorHandEquipType = 0;
             func_800FB0FC();
-        } else if (g_pads[0].tapped & PAD_MENU_BACK) {
+        } else if (g_pads[0].tapped & (PAD_MENU_BACK
+#ifdef PLATFORM_PSYZ
+                                       | PAD_MENU_SORT_MODE
+#endif
+                                       )) {
             MenuHide(MENU_DG_EQUIP_SORT);
             g_MenuStep = MENU_STEP_EQUIP;
         }
@@ -5824,6 +6101,9 @@ block_4:
 #endif
     case MENU_STEP_EQUIP_HAND:
 #ifdef PLATFORM_PSYZ
+        if (EquipSortOpen(MENU_STEP_EQUIP_HAND_INIT)) {
+            break;
+        }
         if (IS_QUICK_SLOT()) {
             if (QuickHandStep(false) == 1) {
                 goto block_191;
@@ -5856,6 +6136,11 @@ block_4:
         }
         break;
     case MENU_STEP_EQUIP_ACC_INIT:
+#ifdef PLATFORM_PSYZ
+        func_800FAF44(true);
+        EquipSortClampCursor(EquipSortCursor(false),
+                             func_800FD6C4(D_801375CC));
+#endif
         equipId =
             g_Status.equipBodyOrder
                 [D_801375D8[g_MenuNavigation.cursorEquipType[D_801375D4]]];
@@ -5864,8 +6149,15 @@ block_4:
             g_Status.equipBodyCount[equipId],
             g_AccessoryDefs[equipId].description, g_AccessoryDefs[equipId].icon,
             g_AccessoryDefs[equipId].iconPalette);
+#ifndef PLATFORM_PSYZ
         func_800FAF44(true);
+#endif
     case MENU_STEP_EQUIP_ACC:
+#ifdef PLATFORM_PSYZ
+        if (EquipSortOpen(MENU_STEP_EQUIP_ACC_INIT)) {
+            break;
+        }
+#endif
         isSecondAccessory =
             (g_MenuNavigation.cursorEquip == ACCESSORY_2_SLOT) ? 1 : 0;
         i = func_800FB23C(
@@ -5886,10 +6178,15 @@ block_4:
         break;
     }
 #ifdef PLATFORM_PSYZ
+    if (g_MenuStep >= MENU_STEP_EQUIP && g_MenuStep <= MENU_STEP_EQUIP_ACC) {
+        g_EquipPadGate = 8;
+    } else {
+        g_EquipPadGate = 0;
+        s_SortPick = false;
+    }
     if (D_801377FC[0] < 0) {
         return;
     }
-
 #endif
     if (g_MenuStep >= MENU_STEP_OPENED || g_MenuStep == MENU_STEP_EXIT_BEGIN ||
         g_MenuStep == MENU_STEP_EXIT_4) {

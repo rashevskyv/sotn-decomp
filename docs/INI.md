@@ -95,6 +95,8 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `skip_cd_rooms` | int | `0` | 0–1 | Skip the CD loading corridor between areas. |
 | `show_loading_text` | int | `0` | 0–1 | Show the loading text and logo while a stage loads. |
 | `quick_item` | int | `1` | 0–1 | Enable the Pocket item slot on the Equip screen. |
+| `equip_sort_hand` | enum | `manual` | `manual`, `type`, `name`, `attack`, `defense` | Sort the hand equipment list. Manual preserves the saved order. |
+| `equip_sort_body` | enum | `manual` | `manual`, `name`, `attack`, `defense` | Sort the body equipment list. Manual preserves the saved order. |
 | `dialogue_skip` | int | `0` | 0–1 | Let Start fast-forward dialogue and Cross reveal or advance each box. |
 | `prologue_fast_forward` | int | `1` | 0–1 | Let holding Cross run the prologue text scroll four times faster. |
 | `menu_fill_screen` | int | `1` | 0–1 | Fill the wide screen with the pause, status, and equip menus. |

@@ -73,6 +73,8 @@
     NUMBER(skip_cd_rooms, g_SkipCdRooms, 0, 0, 1, BOOL, SAVE, "Skip the CD loading corridor between areas.") \
     NUMBER(show_loading_text, g_ShowLoadingText, 0, 0, 1, BOOL, SAVE, "Show the loading text and logo while a stage loads.") \
     NUMBER(quick_item, g_QuickEnabled, 1, 0, 1, BOOL, SAVE, "Enable the Pocket item slot on the Equip screen.") \
+    CHOICE(equip_sort_hand, g_EquipSortHand, 0, DEFAULT, "Sort the hand equipment list. Manual preserves the saved order.", equip_sort_hand_names, "manual", "type", "name", "attack", "defense") \
+    CHOICE(equip_sort_body, g_EquipSortBody, 0, DEFAULT, "Sort the body equipment list. Manual preserves the saved order.", equip_sort_body_names, "manual", "name", "attack", "defense") \
     NUMBER(dialogue_skip, g_DialogSkip, 0, 0, 1, BOOL, SAVE, "Let Start fast-forward dialogue and Cross reveal or advance each box.") \
     NUMBER(prologue_fast_forward, g_PrologueFF, 1, 0, 1, BOOL, SAVE, "Let holding Cross run the prologue text scroll four times faster.") \
     NUMBER(menu_fill_screen, g_MenuFill, 1, 0, 1, BOOL, SAVE, "Fill the wide screen with the pause, status, and equip menus.") \
@@ -94,6 +96,7 @@ enum {
 #undef INI_CHOICE_DEFAULT
 #undef INI_SKIP_DEFAULT
 
+extern int g_EquipSortHand, g_EquipSortBody;
 extern int g_IniScale; // 0 before an INI or CLI option sets the scale
 void PortIni_Load(const char* path);
 void PortIni_Save(void);

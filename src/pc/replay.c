@@ -575,10 +575,49 @@ static bool ParseChunks(FILE* f, long fileEnd) {
     return false;
 }
 
+static long recordedPadOffset = -1;
+static u16 recordedPadButtons;
+
+bool Replay_IsPlaying(void) { return mode == REPLAY_MODE_REPLAY; }
+
+static void RecordWriteFailed(void) {
+    ERRORF("recording write failed after %u frames", frameCount);
+    fclose(file);
+    file = NULL;
+    mode = REPLAY_MODE_NONE;
+    recordedPadOffset = -1;
+}
+
+void Replay_RecordMenuButtons(u16 clear, u16 add) {
+    if (mode != REPLAY_MODE_RECORD || recordedPadOffset < 0 || Rewind_Busy()) {
+        return;
+    }
+
+    // VSync captures the SIO bytes for the next ReadPads. That read decides
+    // which PS1 buttons the controller's face buttons give in this menu.
+    // Save the decision in the same frame so playback needs no SDL pad.
+    long offset = recordedPadOffset;
+    recordedPadOffset = -1;
+    u16 buttons = (recordedPadButtons & ~clear) | add;
+    if (buttons == recordedPadButtons) {
+        return;
+    }
+    u16 wire = ~buttons;
+    const u8 bytes[] = {wire >> 8, wire & 0xFF};
+    long end = ftell(file);
+    if (end < 0 || fseek(file, offset + 2, SEEK_SET) ||
+        fwrite(bytes, 1, sizeof(bytes), file) != sizeof(bytes) ||
+        fseek(file, end, SEEK_SET)) {
+        RecordWriteFailed();
+    }
+}
+
 // intervaled PAD0 input + drift detection record
 static void RecordFrame(void) {
     char frame[PAD_BUF_LEN] = {0};
     Psyz_PadsGet(0, frame, sizeof(frame));
+    recordedPadOffset = frame[0] == 0 ? ftell(file) : -1;
+    recordedPadButtons = ~((u8)frame[2] << 8 | (u8)frame[3]);
     fwrite(frame, 1, sizeof(frame), file);
 
     DriftRecord drift;
@@ -597,10 +636,7 @@ static void RecordFrame(void) {
 
     // ensure frame gets written in the event the game crashes right after
     if (fflush(file) != 0 || ferror(file)) {
-        ERRORF("recording write failed after %u frames", frameCount);
-        fclose(file);
-        file = NULL;
-        mode = REPLAY_MODE_NONE;
+        RecordWriteFailed();
         return;
     }
     frameCount++;
@@ -892,6 +928,7 @@ void Replay_Reset(void) {
         fastReplay = false;
     }
     mode = REPLAY_MODE_NONE;
+    recordedPadOffset = -1;
 }
 
 void Replay_OnFrame(void) {

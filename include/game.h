@@ -1393,6 +1393,7 @@ int Lang_MenuFont(int on);
 #define MENU_CELL_GT 0x1B
 int Lang_MenuFontOn(void);
 const char* Lang_Port(int index);
+const u8* Lang_EquipNameRanks(bool hand);
 // uk: the area name of a stage (tools/lang/uk/ua_zones.json), or NULL
 const char* Lang_Zone(int stage);
 // uk: the 11 rows (4 bytes, 4 bits a pixel) of a serif menu cell, or NULL
