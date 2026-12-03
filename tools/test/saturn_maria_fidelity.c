@@ -59,5 +59,14 @@ int main(void) {
     assert(SatHorseFrame(SAT_HORSE_LEAP, 36) == 0);
     assert(SatHorseFrame(SAT_HORSE_RUN, 4) == 24);
     assert(SatHorseFrame(SAT_HORSE_RUN, 8) == 23);
+    assert(SatHorseExitFrame(0) == 6 && SatHorseExitFrame(1) == 6);
+    assert(SatHorseExitFrame(2) == 7 && SatHorseExitFrame(500) == 7);
+    {
+        unsigned n = 0, steps = 0;
+        for (; steps < 64; n++) { // 192 down to 128
+            steps += SatHorseDriftNow(n);
+        }
+        assert(n == 80);
+    }
     return 0;
 }

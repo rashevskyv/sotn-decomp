@@ -10,12 +10,16 @@
 # CLUT holds. This writes each frame as up to 3 layers, one per run of parts
 # with the same palette, in the Saturn draw order, at full Saturn width
 # (Saturn Maria is not narrowed). src/pc/saturn_horse.c reads the file.
+# At the leap the ride spawns entity 17 (0x060DEFBC) with params 22: its
+# record 0x060F69AC shows frames 6-7 (the riderless horse rearing up) of
+# the same bank with palette 0 + 2, the white horse. Those two frames
+# follow frames 9-24 in the table.
 #
 # HORSE.BIN, little endian:
-#   "HRS1"
+#   "HRS2"
 #   u16 clut[3][16]          palettes 2, 3, 4 as PSX colours, index 0 = 0
-#   frame[16] { layer[3] { u8 clut, u8 used, s16 x, s16 y, u16 w, u16 h,
-#                          u16 pad, u32 offset } }
+#   frame[18] { layer[3] { u8 clut, u8 used, s16 x, s16 y, u16 w, u16 h,
+#                          u16 pad, u32 offset } }   frames 9-24, 6, 7
 #   4bpp pixels (low nibble = left pixel), w a multiple of 4
 # x/y: the layer's top-left corner from the object position.
 import struct
@@ -25,17 +29,18 @@ from saturn_sprites import SaturnStage
 
 BANK = 0x060F3DD4
 FRAMES = 0x060F3CCC
-FIRST, COUNT = 9, 16
+# frame -> palette added to its parts' (entity 17 params 22 adds 2)
+FRAME_LIST = [(f, 0) for f in range(9, 25)] + [(6, 2), (7, 2)]
 PALETTES = (2, 3, 4)
 # the VRAM region of each palette's layer (src/pc/saturn_horse.c): w, h
 LIMITS = {2: (124, 126), 3: (120, 126), 4: (120, 126)}
 
 
-def layers(stage, frame):
+def layers(stage, frame, pal_add=0):
     """Runs of parts with the same palette: [(palette, [(attr, x, y, img)])]."""
     runs = []
     for part in stage.frame(FRAMES, frame):
-        pal = part[0] >> 8
+        pal = (part[0] >> 8) + pal_add
         if runs and runs[-1][0] == pal:
             runs[-1][1].append(part)
         else:
@@ -70,15 +75,15 @@ def main():
         sys.exit("usage: no3_horse.py STAGE_0X.PRG STAGE_0X.CHR 0.BIN HORSE.BIN")
     stage = SaturnStage(*sys.argv[1:4])
     pals = stage.palettes(BANK)
-    head = b"HRS1"
+    head = b"HRS2"
     for p in PALETTES:
         head += struct.pack("<16H", *[0 if j == 0 or not c else
                                       (c & 0x7FFF) or 0x8000
                                       for j, c in enumerate(pals[p])])
-    table_size = COUNT * 3 * 16
+    table_size = len(FRAME_LIST) * 3 * 16
     table, data = b"", b""
-    for f in range(FIRST, FIRST + COUNT):
-        runs = layers(stage, f)
+    for f, pal_add in FRAME_LIST:
+        runs = layers(stage, f, pal_add)
         assert len(runs) <= 3, f"frame {f}: {len(runs)} layers"
         assert len({p for p, _ in runs}) == len(runs), f"frame {f}: palette twice"
         for pal, parts in runs:

@@ -70,4 +70,15 @@ static inline int SatHorseFrame(int anim, unsigned t) {
     }
 }
 
+/* The riderless horse at the leap: entity 17 params 22 (0x060DEFBC, record
+ * 0x060F69AC) plays 0x060F673C {2 ticks frame 6, 2 ticks frame 7, 0xFF00
+ * hold}: it rears up on frame 7 and stays where she left it, so the
+ * camera leaves it behind at the left edge. */
+static inline int SatHorseExitFrame(unsigned t) { return t < 2 ? 6 : 7; }
+
+/* Step 3 of the ride: the Saturn moves Maria's screen x from 240 to 160
+ * (Saturn px) 1 px a frame, 80 frames; the PSX values (192 to 128) take as
+ * long with 4 steps in 5 frames (0.8 px); the 81st frame goes on. */
+static inline int SatHorseDriftNow(unsigned n) { return n % 5 != 0; }
+
 #endif

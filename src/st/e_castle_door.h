@@ -73,6 +73,19 @@ static u16 castleDoorTilesShut[] = {
 };
 #endif
 
+#if defined(STAGE_IS_NP3) && defined(PLATFORM_PSYZ) && defined(USE_SATURN_MARIA)
+int SatHorseArriving(void); // src/pc/saturn_horse.c
+int SatHorseArrive(void);   // the run in under the gate; 1: she skids
+void EntityExplosionVariantsSpawner(
+    Entity* self, u8 count, u8 params, s16 x, s16 y, u8 index, s16 xGap);
+static void SatHorseArriveStep(void) {
+    if (SatHorseArrive()) { // the dust of NO3's EntityCastleDoorTransition
+        EntityExplosionVariantsSpawner(
+            &PLAYER, 1, 1, 4, 0x18, (Random() & 3) + 1, -4);
+    }
+}
+#endif
+
 // main door to the castle that closes during intro
 void EntityCastleDoor(Entity* self) {
     s32 selfX, selfY;
@@ -128,6 +141,33 @@ void EntityCastleDoor(Entity* self) {
         for (tilePos = TILE_START, i = 0; i < 8; tilePos += TILE_STEP, i++) {
             g_Tilemap.fg[tilePos] = castleDoorTilesShut[i];
         }
+#if defined(PLATFORM_PSYZ) && defined(USE_SATURN_MARIA)
+        // Saturn Maria after her horse ride: the gate is open and swings
+        // shut behind her, as NO3 does for Alucard (steps 1 and 4 below)
+        if (SatHorseArriving()) {
+            for (tilePos = TILE_START, i = 0; i < 8;
+                 tilePos += TILE_STEP, i++) {
+                g_Tilemap.fg[tilePos] = castleDoorTilesOpen[i];
+            }
+            self->ext.castleDoor.rotate = -0x380;
+            self->step = 4;
+        }
+    }
+    if (self->step == 4) {
+        SatHorseArriveStep();
+        self->ext.castleDoor.rotate += 0x10;
+        if (self->ext.castleDoor.rotate > 0) {
+            self->ext.castleDoor.rotate = 0;
+            self->step = 6;
+            g_api.PlaySfx(SFX_START_SLAM_B);
+            tilePos = TILE_START;
+            for (i = 0; i < 8; tilePos += TILE_STEP, i++) {
+                g_Tilemap.fg[tilePos] = castleDoorTilesShut[i];
+            }
+        }
+    } else if (self->step == 6) {
+        SatHorseArriveStep();
+#endif
 #else
 #if defined(INVERTED_STAGE)
         if (1) {

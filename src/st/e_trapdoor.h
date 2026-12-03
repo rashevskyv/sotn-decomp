@@ -2,8 +2,17 @@
 #ifdef PLATFORM_PSYZ
 // the lid is open once it was hit (NP3_TRAPDOOR_OPEN, kept in the castle flags
 // so a reload and a save keep it) or after Death took the equipment
+#if defined(USE_SATURN_MARIA)
+// Saturn Maria's arrival after the horse ride runs over the lid (x 112..143)
+// and stops on it, as on the Saturn: shut for that visit
+int SatHorseArriving(void); // src/pc/saturn_horse.c
+#define TRAPDOOR_CLOSED()                                                      \
+    ((!g_CastleFlags[NP3_TRAPDOOR_OPEN] && !g_CastleFlags[IVE_BEEN_ROBBED]) || \
+     SatHorseArriving())
+#else
 #define TRAPDOOR_CLOSED()                                                      \
     (!g_CastleFlags[NP3_TRAPDOOR_OPEN] && !g_CastleFlags[IVE_BEEN_ROBBED])
+#endif
 #define TRAPDOOR_SET_OPEN() (g_CastleFlags[NP3_TRAPDOOR_OPEN] = 1)
 #else
 static s32 g_TrapDoorFlag = 0; // 0 = Closed, 1 = Open
