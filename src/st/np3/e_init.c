@@ -92,6 +92,11 @@ void EntityGurkha(Entity* self);
 void EntityGurkhaWeapon(Entity* self);
 void EntityBlade(Entity* self);
 void EntityBladeWeapon(Entity* self);
+#ifdef NP3_SATURN_WARG
+void EntityWarg(Entity* self);
+void EntityUnkId4B(Entity* self);
+void EntityWargExplosionPuffTransparent(Entity* self);
+#endif
 
 PfnEntityUpdate EntityUpdates[] = {
     EntityBreakable,
@@ -185,6 +190,11 @@ PfnEntityUpdate EntityUpdates[] = {
     EntityGurkhaWeapon,
     EntityBlade,
     EntityBladeWeapon,
+#ifdef NP3_SATURN_WARG
+    EntityWarg,
+    EntityUnkId4B,
+    EntityWargExplosionPuffTransparent,
+#endif
 };
 
 // clang-format off
@@ -222,3 +232,7 @@ EInit g_EInitGurkha = {ANIMSET_OVL(12), 0x02, 0x4C, PAL_GURKHA, ENEMY_GURKHA};
 EInit g_EInitGurkhaWeapon = {ANIMSET_OVL(12), 0x14, 0x4C, PAL_GURKHA, ENEMY_GURKHA_WEAPON};
 EInit g_EInitBlade = {ANIMSET_OVL(12), 0x02, 0x4C, PAL_BLADE, ENEMY_BLADE};
 EInit g_EInitBladeWeapon = {ANIMSET_OVL(12), 0x13, 0x4C, PAL_BLADE, ENEMY_BLADE_WEAPON};
+#ifdef NP3_SATURN_WARG
+// NO3's g_EInitWarg in NP3's free slots
+EInit g_EInitWarg = {ANIMSET_OVL(NP3_SATURN_WARG_BANK), 0x07, 0x48, PAL_SATURN_WARG, ENEMY_WARG};
+#endif
