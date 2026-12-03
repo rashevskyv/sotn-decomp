@@ -533,27 +533,37 @@ static u16 StickDirs(void) {
 void PortMenu_RightStick(int* x, int* y) { ReadStick(1, x, y); }
 
 static u16 MenuButtons(u16 pressed, int open) {
-    static const SDL_GamepadButton btn[2] = {SDL_GAMEPAD_BUTTON_EAST,
-                                             SDL_GAMEPAD_BUTTON_SOUTH};
-    static int down[2];
-    static u16 as[2]; // the PS button a held one gives, 0: as mapped
+    enum { EAST, SOUTH, NORTH };
+    static const SDL_GamepadButton btn[] = {SDL_GAMEPAD_BUTTON_EAST,
+                                            SDL_GAMEPAD_BUTTON_SOUTH,
+                                            SDL_GAMEPAD_BUTTON_NORTH};
+    static int down[LEN(btn)];
+    static u16 as[LEN(btn)]; // the PS button a held one gives, 0: as mapped
+    extern int g_EquipPadGate; // MenuHandle describes the current pause page
     int menu = open || g_GameState == Game_Title ||
                g_GameState == Game_MainMenu ||
                (g_GameState == Game_Play && g_GameEngineStep == Engine_Menu) ||
                menu_pad > 0;
     int mode = PortMenu_ConfirmMode(), i, b;
-    u16 clear = 0, add = 0, give[2] = {0, 0}; // right, bottom
+    u16 clear = 0, add = 0, give[LEN(btn)] = {0};
     if (mode == MENU_CONFIRM_EAST) {
-        give[0] = PAD_CROSS;
-        give[1] = PAD_TRIANGLE;
+        give[EAST] = PAD_CROSS;
+        give[SOUTH] = PAD_TRIANGLE;
     } else if (mode == MENU_CONFIRM_SOUTH) {
-        give[0] = PAD_TRIANGLE;
-        give[1] = PAD_CROSS;
+        give[EAST] = PAD_TRIANGLE;
+        give[SOUTH] = PAD_CROSS;
+    }
+    if (g_EquipPadGate > 0) {
+        if (mode != MENU_CONFIRM_AUTO && !open && g_GameState == Game_Play &&
+            g_GameEngineStep == Engine_Menu) {
+            give[NORTH] = PAD_CIRCLE;
+        }
+        g_EquipPadGate--;
     }
     if (menu_pad > 0) {
         menu_pad--;
     }
-    for (i = 0; i < 2; i++) {
+    for (i = 0; i < LEN(btn); i++) {
         if (!(gamepad_buttons & (1u << btn[i]))) {
             down[i] = 0;
             continue;
@@ -561,10 +571,16 @@ static u16 MenuButtons(u16 pressed, int open) {
         if (!down[i]) {
             down[i] = 1;
             as[i] = menu ? give[i] : 0;
-            fprintf(stderr, "[pad] %s button: %s\n", i ? "bottom" : "right",
-                    as[i] == PAD_CROSS      ? "ok (cross)"
-                    : as[i] == PAD_TRIANGLE ? "back (triangle)"
-                                            : "as mapped");
+            if (i != NORTH) {
+                fprintf(stderr, "[pad] %s button: %s\n",
+                        i == SOUTH ? "bottom" : "right",
+                        as[i] == PAD_CROSS      ? "ok (cross)"
+                        : as[i] == PAD_TRIANGLE ? "back (triangle)"
+                                                : "as mapped");
+            }
+        }
+        if (i == NORTH) {
+            add |= as[i]; // Equip has a physical sort button even if unbound.
         }
         for (b = 0; as[i] && b < PSYZ_PAD_BUTTONS; b++) {
             if (Psyz_PadsMap(PSYZ_INPUT_GAMEPAD, b, PSYZ_INPUT_QUERY) ==
@@ -577,6 +593,7 @@ static u16 MenuButtons(u16 pressed, int open) {
             }
         }
     }
+    Replay_RecordMenuButtons(clear, add);
     return (pressed & ~clear) | add;
 }
 
@@ -2175,22 +2192,27 @@ static void MapPad(u16 pressed, u16 tap) {
 u16 PortMenu_Pad(u16 pressed) {
     u16 tap;
     int count;
+    const bool replay = Replay_IsPlaying();
+    if (replay) {
+        gamepad_buttons = 0; // playback already has the PS1 button word
+    } else {
 #ifdef __SWITCH__
-    int key_count;
-    const bool* keys = SDL_GetKeyboardState(&key_count);
-    gamepad_buttons = SwitchNx_Pad(switch_sticks);
-    // The psyz P1 word includes SDL's combined handheld/No. 1 slot.
-    // Rebuild it from the physical pad and keep any mapped keyboard keys.
-    pressed = 0;
-    for (int bit = 0; keys && bit < PSYZ_PAD_BUTTONS; bit++) {
-        int key = Psyz_PadsMap(PSYZ_INPUT_KEY, bit, PSYZ_INPUT_QUERY);
-        if (key >= 0 && key < key_count && keys[key]) {
-            pressed |= 1u << bit;
+        int key_count;
+        const bool* keys = SDL_GetKeyboardState(&key_count);
+        gamepad_buttons = SwitchNx_Pad(switch_sticks);
+        // The psyz P1 word includes SDL's combined handheld/No. 1 slot.
+        // Rebuild it from the physical pad and keep any mapped keyboard keys.
+        pressed = 0;
+        for (int bit = 0; keys && bit < PSYZ_PAD_BUTTONS; bit++) {
+            int key = Psyz_PadsMap(PSYZ_INPUT_KEY, bit, PSYZ_INPUT_QUERY);
+            if (key >= 0 && key < key_count && keys[key]) {
+                pressed |= 1u << bit;
+            }
         }
-    }
 #else
-    gamepad_buttons = GamepadButtons();
+        gamepad_buttons = GamepadButtons();
 #endif
+    }
     const unsigned test_combo = (1u << SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) |
                                 (1u << SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) |
                                 (1u << SDL_GAMEPAD_BUTTON_NORTH);
@@ -2212,7 +2234,7 @@ u16 PortMenu_Pad(u16 pressed) {
     // the stick in the game and in every menu; the D-pad and the keys win,
     // so the game never sees left and right (or up and down) at once
     // (on the teleport map the stick moves a free cursor: FreeCursor)
-    if (!(pressed & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT)) &&
+    if (!replay && !(pressed & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT)) &&
         !(is_open && page == PAGE_MAP)) {
         pressed |= StickDirs();
     }

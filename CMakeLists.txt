@@ -433,6 +433,7 @@ set(SOURCE_FILES_PC
     src/pc/music.c
     src/pc/saturn_sfx.c
     src/pc/sfx_rumble.c
+    src/pc/equip_sort.c
     src/pc/lang.c
     src/pc/cheats.c
     src/pc/saturn_items.c
@@ -3084,6 +3085,8 @@ if(NOT CMAKE_CROSSCOMPILING)
     add_executable(sfx_rumble_test EXCLUDE_FROM_ALL
         src/pc/sfx_rumble_test.c src/pc/sfx_rumble.c)
     target_include_directories(sfx_rumble_test PRIVATE include)
+    add_executable(equip_sort_test EXCLUDE_FROM_ALL
+        src/pc/equip_sort_test.c src/pc/equip_sort.c)
 endif()
 
 if(PSYZ_STATIC_MODULES)
@@ -3259,6 +3262,7 @@ add_custom_command(
         "${SOTN_PYTHON3}" "${CMAKE_SOURCE_DIR}/tools/lang/sotn_lang.py" pack
         --c "${SOTN_GEN_DIR}/lang_pack_uk.c"
     DEPENDS tools/lang/sotn_lang.py tools/lang/serif_latin.py src/dra/7879C.c
+            src/config_us.h assets/dra/us/equipment.yaml assets/dra/us/accessories.yaml
             assets/st/sel/us/credits.yaml
             ${SOTN_LANG_FILES}
     VERBATIM)

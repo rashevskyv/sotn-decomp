@@ -1016,6 +1016,15 @@ u16* Lang_CreditsGlyph(u8 ch) {
     return g_api.func_80106A28(sjis, 0);
 }
 
+const u8* Lang_EquipNameRanks(bool hand) {
+    u32 len;
+    const u8* ranks = g_Lang ? Lang_File("namerank.bin", &len) : NULL;
+    if (!ranks || len != NUM_HAND_IDS + NUM_BODY_ITEMS) {
+        return NULL;
+    }
+    return ranks + (hand ? 0 : NUM_HAND_IDS);
+}
+
 // uk: a word of the port's own screens (tools/lang/uk/ua_port.json) as menu
 // cells (FF end), or NULL
 const char* Lang_Port(int index) {

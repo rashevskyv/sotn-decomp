@@ -1669,7 +1669,7 @@ def write_credits(path):
 
 
 PACK_FILES = ("text.bin", "font8.bin", "dfont.bin", "mfont.bin", "bios.bin", "art.bin", "script.bin", "script_psp.bin", "credits.bin",
-              "bo6_phase2", "bo6_phase2psp")
+              "bo6_phase2", "bo6_phase2psp", "namerank.bin")
 PACK_OPTIONAL = ("script_jp.bin", "script_jp_en.bin", "script_psp_en.bin")  # packed when pack made them
 
 
@@ -1707,12 +1707,46 @@ def packed_text(l, text):
     return text, data, bad
 
 
+def write_equip_name_ranks(native, translated):
+    """Rank the displayed names by item ID. PC adds four hand rows at 0xD9."""
+    alpha = {letter: i for i, letter in enumerate(
+        " абвгґдеєжзиіїйклмнопрстуфхцчшщьюя")}
+    equip = {"EQUIP_NAME": {}, "ACC_NAME": {}}
+    for table, _, name, where in native:
+        if table in equip:
+            index = int(where.split("#", 1)[1].split(".", 1)[0])
+            equip[table][index] = name
+
+    cfg = open(os.path.join(REPO, "src", "config_us.h"), encoding="utf-8").read()
+    saturn = re.findall(r"\{_S\(" + CSTR + r"\)",
+                        block_text(cfg, "g_EquipDefs[] = {"))
+    assert len(saturn) == 4
+    equip["EQUIP_NAME"].update(
+        {i: c_unescape(name) for i, name in enumerate(saturn, 0xD9)})
+
+    def sort_key(table, item):
+        index, stock = item
+        key = TABLES.index(table), fnv(stock_bytes("cell", stock)), NO_INDEX
+        name = unicodedata.normalize("NFC", translated.get(key, stock)).casefold().strip()
+        return tuple(alpha.get(c, len(alpha) + ord(c)) for c in name), index
+
+    with open(os.path.join(OUT, "namerank.bin"), "wb") as f:
+        for table, size in (("EQUIP_NAME", 0xDD), ("ACC_NAME", 90)):
+            assert set(equip[table]) == set(range(size)), table
+            ranks = bytearray(size)
+            for rank, (index, _) in enumerate(
+                    sorted(equip[table].items(), key=lambda item: sort_key(table, item))):
+                ranks[index] = rank
+            f.write(ranks)
+
+
 def cmd_pack(_args):
     lines, _, _, boxes, units, ua = join()
     os.makedirs(OUT, exist_ok=True)
     bad_chars = {}
     # text.bin
     entries = {}
+    equip_names = {}
     for l in lines:
         if l["kind"] == "script":
             continue
@@ -1720,6 +1754,8 @@ def cmd_pack(_args):
         for ch in bad:
             bad_chars[ch] = bad_chars.get(ch, 0) + 1
         key = (TABLES.index(l["table"]), fnv(stock_bytes(l["font"], l["stock"])), l.get("index", NO_INDEX))
+        if l["table"] in ("EQUIP_NAME", "ACC_NAME"):
+            equip_names.setdefault(key, _text)
         old = entries.get(key)
         flags = 1 if old and (old[2] != data or old[1]) else 0  # 1: two UA texts share one key
         entries[key] = (FONT[l["font"]], flags, old[2] if old else data)
@@ -1756,7 +1792,8 @@ def cmd_pack(_args):
         entries[(TABLES.index("OTHER_SJIS"), fnv(sjis("Maria")), NO_INDEX)] = (FONT["sjis"], 0, data)
     # ua_menu.json: g_MenuStr rows the Xbox text lacks (the Saturn familiars) or words the owner
     # changed for the port ("row": "text"). A hyphen or space lets the familiar list split a long name.
-    rows = {where_index(w): s for t, _f, s, w in native_strings() if t == "MENU"}
+    native = native_strings()
+    rows = {where_index(w): s for t, _f, s, w in native if t == "MENU"}
     for row, text in load_json(os.path.join(UK, "ua_menu.json")).items():
         data, bad = enc_cells(text, menu=True)
         assert not bad and int(row) in rows, f"ua_menu.json row {row}: {bad}"
@@ -1801,6 +1838,9 @@ def cmd_pack(_args):
             key = (TABLES.index(table), fnv(stock_bytes(font, en)), NO_INDEX)
             assert table != "ENEMY" or key not in entries, f"ua_items.json ENEMY {en}: name already in the table"
             entries[key] = (FONT[font], 0, data)
+            if table in ("EQUIP_NAME", "ACC_NAME"):
+                equip_names[key] = text
+    write_equip_name_ranks(native, equip_names)
     # The status page words in sentence case (Label in src/dra/menu.c): PORT 100 + the g_MenuStr row,
     # from the same text as the MENU row (ua_menu.json wins)
     menu_uk = {l["index"]: ua[l["id"]] for l in lines if l.get("table") == "MENU" and l.get("index", NO_INDEX) != NO_INDEX}
