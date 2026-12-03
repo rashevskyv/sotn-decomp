@@ -430,7 +430,10 @@ static void Begin(const Key* k, u32 t) {
     }
     // Draw every replayed frame, including render-to-texture operations,
     // but keep the last presented frame visible until the target is ready.
-    Psyz_VideoSkipPresent(1);
+    // The last two frames (both framebuffers) present at their own VSync,
+    // as they did when recorded: the present also draws into the shown
+    // framebuffer canvas (the HD pictures of mode 2), so VRAM depends on it.
+    Psyz_VideoSkipPresent(s_cur + 2 < s_target);
     s_mode = SEEK;
     if (s_cur == s_target) {
         End();
@@ -512,6 +515,9 @@ static void SeekStep(void) {
         } else {
             s_previewPos = s_previewEnd;
         }
+    }
+    if (s_cur + 2 == s_target) {
+        Psyz_VideoSkipPresent(0); // the last two frames present (see Begin)
     }
     if (s_cur == s_target) {
         End();
