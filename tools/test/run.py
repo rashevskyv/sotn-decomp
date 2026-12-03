@@ -165,6 +165,18 @@ def t_equip_sort(_o):
         assert result.returncode == 0, (result.stdout + result.stderr)[-1200:]
 
 
+def t_minimap(_o):
+    cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    if not cc:
+        raise Skip("no C compiler")
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = os.path.join(tmp, "minimap_test")
+        result = sh([cc, "-std=c99", "src/pc/minimap_test.c", "-o", exe], cwd=REPO)
+        assert result.returncode == 0, "compile: " + result.stderr[-1200:]
+        result = sh([exe])
+        assert result.returncode == 0, (result.stdout + result.stderr)[-1200:]
+
+
 def t_ini_docs(_o):
     result = sh([sys.executable, "tools/pc/gen_ini_docs.py", "--check"], cwd=REPO)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -468,7 +480,7 @@ def t_ringview(_o):
     assert r.returncode == 0 and "selftest ok" in r.stdout, (r.stdout + r.stderr)[-800:]
 
 
-OFFLINE = [t_lang_selftest, t_saturn_maria_fidelity, t_wide_maths, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_sfx_rumble, t_equip_sort, t_ini_docs, t_ini_round_trip,
+OFFLINE = [t_lang_selftest, t_saturn_maria_fidelity, t_wide_maths, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_sfx_rumble, t_equip_sort, t_minimap, t_ini_docs, t_ini_round_trip,
            t_prim_alloc, t_dialogue_pad, t_script_tables, t_hd_names, t_hd_parity,
            t_stock_guard_selftest, t_no_stock_in_git, t_pcdata_runs, t_ring_decode, t_ringview]
 

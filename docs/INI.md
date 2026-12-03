@@ -80,6 +80,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `controller_background` | int | `1` | 0–1 | Accept gamepad input while the window lacks focus. |
 | `warp_map` | int | `1` | 0–1 | Choose warp destinations on the map instead of cycling through rooms. |
 | `editor` | int | `0` | 0–1 | Serve the tile editor without a password on port 8080. Use a trusted network. |
+| `minimap` | int | `0` | 0–1 | Show explored rooms in a corner minimap during play. |
 | `overlay` | int | `0` | 0–1 | Show the stage, room, map cell, and cheat status. |
 | `fps` | int | `0` | 0–1 | Show frames per second. |
 | `auto_recording` | int | `0` | 0–1 | Record input to recordings/rec1.bin at startup and keep four recordings. |

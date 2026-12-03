@@ -58,6 +58,7 @@
     NUMBER(controller_background, g_BackgroundInput, 1, 0, 1, BOOL, SAVE, "Accept gamepad input while the window lacks focus.") \
     NUMBER(warp_map, g_WarpMapPick, 1, 0, 1, BOOL, SAVE, "Choose warp destinations on the map instead of cycling through rooms.") \
     NUMBER(editor, g_EditorOn, 0, 0, 1, BOOL, SAVE, "Serve the tile editor without a password on port 8080. Use a trusted network.") \
+    NUMBER(minimap, g_Minimap, 0, 0, 1, BOOL, SAVE, "Show explored rooms in a corner minimap during play.") \
     NUMBER(overlay, g_OverlayOn, 0, 0, 1, BOOL, SAVE, "Show the stage, room, map cell, and cheat status.") \
     NUMBER(fps, g_FpsOn, 0, 0, 1, BOOL, SAVE, "Show frames per second.") \
     NUMBER(auto_recording, g_AutoRecord, 0, 0, 1, BOOL, SAVE, "Record input to recordings/rec1.bin at startup and keep four recordings.") \
@@ -97,6 +98,7 @@ enum {
 #undef INI_SKIP_DEFAULT
 
 extern int g_EquipSortHand, g_EquipSortBody;
+extern int g_Minimap;
 extern int g_IniScale; // 0 before an INI or CLI option sets the scale
 void PortIni_Load(const char* path);
 void PortIni_Save(void);
