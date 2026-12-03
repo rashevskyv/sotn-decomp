@@ -2936,17 +2936,26 @@ void func_060A9BC4(void) {
     s32 kind;
 
     switch (PLAYER.step) {
-    case 2:
-        if (PLAYER.step_s != 2) {
+    case MARIA_PL_S_CROUCH:
+    case MARIA_PL_S_STAND:
+    case MARIA_PL_S_WALK:
+        // PC only: MariaCheckInput tests attack before crouch (as the PRG
+        // does), so Down + Circle pressed on the same grounded frame gave the
+        // standing kick. The port takes it as the crouch kick (C145).
+        if (SatMariaKickUsesCrouch(
+                PLAYER.step == MARIA_PL_S_CROUCH, PLAYER.step_s == 2,
+                s_SatMariaPadPressed & PAD_DOWN,
+                g_Player.vram_flag & TOUCHING_GROUND)) {
+            if (PLAYER.step != MARIA_PL_S_CROUCH) {
+                g_Player.unk44 = 0; // as func_060A9194 on crouch entry
+            }
+            PLAYER.step = MARIA_PL_S_CROUCH;
             RicSetAnimation(SAT_MARIA_ANIM(0x060C3080));
             kind = 1;
             PLAYER.velocityX = 0;
             break;
         }
-        /* fallthrough */
-    case 0:
-    case 1:
-        PLAYER.step = 0;
+        PLAYER.step = MARIA_PL_S_STAND;
         RicSetAnimation(SAT_MARIA_ANIM(0x060C2FA4));
         kind = 0;
         PLAYER.velocityX = 0;

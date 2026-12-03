@@ -12,6 +12,13 @@ int main(void) {
     }
     assert(!SatMariaAttackPlaying(0x42, 10));
 
+    assert(SatMariaKickUsesCrouch(1, 0, 1, 1));
+    assert(SatMariaKickUsesCrouch(1, 0, 0, 1));
+    assert(!SatMariaKickUsesCrouch(1, 1, 1, 1));
+    assert(SatMariaKickUsesCrouch(0, 0, 1, 1));
+    assert(!SatMariaKickUsesCrouch(0, 0, 0, 1));
+    assert(!SatMariaKickUsesCrouch(0, 0, 1, 0));
+
     for (unsigned tick = 0; tick < 16; tick++) {
         assert(SatMariaMpColourIndex(tick, 0) == 15);
         assert(SatMariaMpColourIndex(tick, 1) ==
