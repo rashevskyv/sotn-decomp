@@ -8,6 +8,11 @@ static inline int SatMariaAttackPlaying(unsigned step, int poseTimer) {
     return (step == 0x40 || step == 0x41) && poseTimer >= 0;
 }
 
+static inline int SatMariaKickUsesCrouch(
+    int crouching, int rising, int downHeld, int grounded) {
+    return crouching ? !rising : downHeld && grounded;
+}
+
 static inline unsigned SatMariaMpColourIndex(unsigned tick, int full) {
     unsigned index;
 
