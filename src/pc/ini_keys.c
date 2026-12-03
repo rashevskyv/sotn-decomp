@@ -26,6 +26,7 @@ int g_MapHeroPeriod = INI_DEFAULT_map_hero_pulse_period;
 int g_JpCards = INI_DEFAULT_jp_cards;
 int g_RelicToggle = INI_DEFAULT_relic_toggle;
 int g_RelicHint = INI_DEFAULT_relic_hint;
+int g_Minimap = INI_DEFAULT_minimap;
 int g_HdTextures = INI_DEFAULT_hd_textures;
 int g_HdDump = INI_DEFAULT_hd_dump;
 int g_HdStats = INI_DEFAULT_hd_stats;

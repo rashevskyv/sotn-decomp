@@ -49,6 +49,7 @@
 #include "haptic.h"
 #include "glitch_ring.h"
 #include "ini_keys.h"
+#include "minimap.h"
 #include <psyz/video.h>
 #include "room_stitch.h"
 #ifndef __SWITCH__
@@ -68,6 +69,7 @@ extern char** environ;
 #endif
 
 extern EnemyDef g_EnemyDefs[]; // src/dra/dra.h
+extern bool g_canRevealMap; // src/dra/dra_bss.h
 int FileReadToBuf(const char* filename, void* dst, int offset, size_t maxlen);
 
 enum {
@@ -134,6 +136,7 @@ enum {
     ITEM_RUMBLE_MIN,
     ITEM_RUMBLE_MAX,
     ITEM_AVPANEL,
+    ITEM_MINIMAP,
     N_MAIN
 };
 #define CHEAT_HELP_WORD 344 // the help words of the cheats page
@@ -157,6 +160,8 @@ enum {
     P_RUMBLE_MAX,
     P_RUMBLE_MAX_HELP,
     P_RUMBLE_NO_BACKEND,
+    P_MINIMAP = 511,
+    P_MINIMAP_HELP,
 };
 // one row of the menu: its label word, English label, one line of help
 static const struct {
@@ -183,6 +188,7 @@ static const struct {
     [ITEM_EDGEFADE] = {218, "ROOM EDGE FADE", 315, "BLACK PAST THE ROOM EDGE, THE EDGE FADES."},
     [ITEM_LOADING] = {217, "LOADING TEXT", 316, "SHOW NOW LOADING WHILE A STAGE LOADS."},
     [ITEM_ELEVATOR] = {242, "ELEVATOR ORNAMENTS", 317, "THE LABORATORY ELEVATOR LATTICE DRAWS IN FRONT."},
+    [ITEM_MINIMAP] = {P_MINIMAP, "MINIMAP", P_MINIMAP_HELP, "SHOW EXPLORED ROOMS IN THE CORNER."},
     [ITEM_HD] = {243, "HD TEXTURES", 318, "PNG TEXTURE PACKS. APPLIES AT THE NEXT START."},
     [ITEM_LANGUAGE] = {22, "LANGUAGE", 319, "GAME LANGUAGE. APPLIES AT THE NEXT START."},
     [ITEM_VOICE] = {259, "VOICE SET", 320, "VOICE AND THE MATCHING DIALOGUE SCRIPT."},
@@ -234,7 +240,8 @@ static const s8 cat_rows[][16] = {
                      ITEM_FULLSCREEN,
 #endif
                      ITEM_MENUFILL, ITEM_EDGEFADE, ITEM_LOADING,
-                     ITEM_ELEVATOR, ITEM_HUDLIQUID, ITEM_HD, ITEM_BACK, -1},
+                     ITEM_ELEVATOR, ITEM_HUDLIQUID, ITEM_MINIMAP, ITEM_HD,
+                     ITEM_BACK, -1},
     [CAT_LANG] = {ITEM_LANGUAGE, ITEM_VOICE, ITEM_MUSIC, ITEM_BACK, -1},
     [CAT_CONTROLS] = {ITEM_KEYS, ITEM_BUTTONS, ITEM_CONFIRM, ITEM_STICKDPAD,
                       ITEM_STICKDEAD, ITEM_LOOKRANGE, ITEM_LOOKDEAD,
@@ -1686,6 +1693,7 @@ static int* ToggleVar(int it) {
     case ITEM_EDGEFADE: return &g_RoomEdgeFade;
     case ITEM_DIALOGSKIP: return &g_DialogSkip;
     case ITEM_MENUFILL: return &g_MenuFill;
+    case ITEM_MINIMAP: return &g_Minimap;
     case ITEM_OVERLAY: return &g_OverlayOn;
     case ITEM_FPS: return &g_FpsOn;
     case ITEM_EDITOR: return &g_EditorOn;
@@ -4187,7 +4195,7 @@ static void CountFps(void) {
 
 // Top right corner of the overlay view (the display); the HUD is top left.
 int Wide_Canvas(int* x0, int* y0, int* x1, int* y1);
-static void DrawOverlay(void) {
+static int DrawOverlay(void) {
     char lines[4][40];
     u8 col[4][3];
     int n = 0, i, len, maxlen = 0, x0, y0, x1, y1;
@@ -4229,7 +4237,7 @@ static void DrawOverlay(void) {
         }
     }
     if (!n) {
-        return;
+        return -ov_y / ov_s;
     }
     ViewRect(&x0, &y0, &x1, &y1);
     // text first: drawn on top (LIFO); 9 px lines, right aligned
@@ -4241,6 +4249,62 @@ static void DrawOverlay(void) {
     }
     Rect(x1 - (4 + maxlen * CELL_W), y0 + 1, maxlen * CELL_W + 4, n * 9 + 2, 8,
          8, 24);
+    return y0 + n * 9 + 3;
+}
+
+static void DrawMinimap(int top) {
+    if (!g_Minimap || g_GameState != Game_Play || g_GameStep != Play_Default ||
+        g_GameEngineStep != Engine_Normal || g_StageId == STAGE_ST0 ||
+        !g_canRevealMap || !g_PauseAllowed || g_CutsceneHasControl ||
+        g_DemoMode != Demo_None) {
+        return;
+    }
+
+    // Use the same world coordinates and castle bank as the pause map.
+    const int cx = g_Tilemap.left + (g_PlayerX >> 8);
+    const int cy = g_Tilemap.top + (g_PlayerY >> 8);
+    if ((unsigned)cx >= MINIMAP_MAP_SIZE || (unsigned)cy >= MINIMAP_MAP_SIZE) {
+        return;
+    }
+    const bool inverted = (g_StageId & STAGE_INVERTEDCASTLE_FLAG) != 0;
+    const int first_x = Minimap_FirstCell(cx, MINIMAP_COLS);
+    const int first_y = Minimap_FirstCell(cy, MINIMAP_ROWS);
+    const int cell = MAX(2, ov_dw / ov_s / (4 * MINIMAP_COLS));
+    const int w = cell * MINIMAP_COLS;
+    const int h = cell * MINIMAP_ROWS;
+    const int x0 = (ov_dw - ov_x) / ov_s - w - 3;
+    const int y0 = top + 3;
+
+    // The ordering table draws back to front. Submit the marker first.
+    if (g_GameTimer & 16) {
+        Rect(x0 + (cx - first_x) * cell, y0 + (cy - first_y) * cell,
+             cell, cell, 255, 224, 92);
+    }
+
+    // Draw one tile per horizontal run, scanning only the visible cells.
+    for (int y = 0; y < MINIMAP_ROWS; y++) {
+        int first = -1;
+        for (int x = 0; x <= MINIMAP_COLS; x++) {
+            if (x < MINIMAP_COLS &&
+                Minimap_Visited(g_CastleMap, inverted, first_x + x, first_y + y)) {
+                if (first < 0) {
+                    first = x;
+                }
+            } else if (first >= 0) {
+                Rect(x0 + first * cell, y0 + y * cell, (x - first) * cell,
+                     cell, 68, 89, 192);
+                first = -1;
+            }
+        }
+    }
+
+    Rect(x0 - 1, y0 - 1, w + 2, 1, 184, 148, 64);
+    Rect(x0 - 1, y0 + h, w + 2, 1, 184, 148, 64);
+    Rect(x0 - 1, y0, 1, h, 184, 148, 64);
+    Rect(x0 + w, y0, 1, h, 184, 148, 64);
+    semi = 1;
+    Rect(x0, y0, w, h, 4, 4, 12);
+    semi = 0;
 }
 
 // a game frame column (a sound source) to an overlay column
@@ -4879,7 +4943,7 @@ void PortMenu_Draw(OT_TYPE* ot) {
     }
     warp_hint = 0;
     if (!is_open) {
-        DrawOverlay();
+        DrawMinimap(DrawOverlay());
         return;
     }
     GlitchRing_MenuDrawn();
