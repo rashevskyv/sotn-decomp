@@ -784,7 +784,10 @@ void func_800F14CC(void) {
     if ((g_StageId == STAGE_NO3 || g_StageId == STAGE_NP3) &&
         D_8006C374 == 0x11 &&
         g_PlayableCharacter != PLAYER_ALUCARD) {
-        PLAYER.posX.i.hi = 176;
+        // the new game (C158): outside the gate, where NO3's
+        // EntityCastleDoorTransition starts the run in (x 8; PROLOGUE_DONE
+        // needs x < 80 or the run would not start)
+        PLAYER.posX.i.hi = g_CastleFlags[PROLOGUE_COMPLETE] ? 176 : 8;
     }
 #ifdef USE_SATURN_MARIA
     // A new game starts in STAGE_0X. Doors from other stages load STAGE_01,

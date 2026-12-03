@@ -2061,10 +2061,17 @@ void HandleNowLoading(void) {
 #endif
         ) {
             D_8006C374 = 0x11;
-            g_CastleFlags[PROLOGUE_COMPLETE] = 1;
+#ifdef PLATFORM_PSYZ
+            // a new game of Richter or Maria: the prologue flag stays clear,
+            // so NO3's EntityCastleDoorTransition runs them in through the
+            // gate and EntityCastleDoor shuts it behind them, as for Alucard
+            // (5087C.c func_800F14CC puts them outside the gate, C158)
+            if (D_8003C730 != 0)
+#endif
+                g_CastleFlags[PROLOGUE_COMPLETE] = 1;
         }
 #ifdef PC_TELEPORT_NEWGAME_NP3
-        // the Player select starts Richter and Maria in NP3 (charsel.h): the
+        // Saturn Maria with no horse ride starts in NP3 (charsel.h): the
         // gate of room 0 as above, not NP3's own entry row (room 15)
         if (g_StageId == STAGE_NP3 && g_PlayableCharacter != PLAYER_ALUCARD) {
             D_8006C374 = PC_TELEPORT_NEWGAME_NP3;
