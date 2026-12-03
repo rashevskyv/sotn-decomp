@@ -5,11 +5,13 @@
 #if defined(STAGE_IS_NO3)
 // The new game of Richter and both Marias (NO3, the run in through the gate
 // ends on the lid): the Saturn's NO3 lid (0x060E24A4) opens only for Alucard
-// after Death, so it stays shut for them (C152, C158)
+// after Death, so it stays shut for them (C152, C158) until
+// NP3_TRAPDOOR_OPEN (the Laboratory button, nz0 e_nz0_room2.c, C156)
 #define TRAPDOOR_SATURN() 0
 #define TRAPDOOR_CLOSED()                                                      \
-    (g_PlayableCharacter != PLAYER_ALUCARD ||                                  \
-     (!g_CastleFlags[NP3_TRAPDOOR_OPEN] && !g_CastleFlags[IVE_BEEN_ROBBED]))
+    (!g_CastleFlags[NP3_TRAPDOOR_OPEN] &&                                      \
+     (g_PlayableCharacter != PLAYER_ALUCARD ||                                 \
+      !g_CastleFlags[IVE_BEEN_ROBBED]))
 #else
 #ifdef USE_SATURN_MARIA
 // Saturn Maria: the Saturn's lid (entity 0x23) never reads a hit. In
