@@ -440,17 +440,24 @@ static void Begin(const Key* k, u32 t) {
 static bool Seek(void) {
     u32 t = s_frame > HOLD_STEP ? s_frame - HOLD_STEP : 0;
     int i = s_nkeys - 1;
+    u32 limit = 0xFFFFFFFFu;
     // Rebuild both native framebuffers before presenting. A restored 15-bit
     // VRAM image alone lacks the wide/HD pixels of their host canvases.
     while (i > 0 && KEY(i)->frame + 2 > t) {
         if (KEY(i)->cardGap) {
             // The last pre-save frame may have already sampled the input
             // that starts the save on the following frame.
-            t = MIN(t, KEY(i)->frame > 1 ? KEY(i)->frame - 2 : 0);
+            limit = MIN(limit, KEY(i)->frame > 1 ? KEY(i)->frame - 2 : 0);
+            t = MIN(t, limit);
         }
         i--;
     }
-    t = MAX(t, KEY(0)->frame + 2);
+    if (t < KEY(0)->frame + 2) {
+        if (KEY(0)->frame + 2 > limit) {
+            return false; // raising t would replay into the save
+        }
+        t = KEY(0)->frame + 2;
+    }
     if (t >= s_frame) {
         return false;
     }

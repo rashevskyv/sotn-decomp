@@ -124,6 +124,7 @@ static void GameLoopCallback(void) {
     if (Rewind_Hold()) {
         void PortMenu_PollGamepad(void);
         PortMenu_PollGamepad();
+        Haptic_Stop(); // Haptic_Frame does not run during the hold
         return;
     }
     if (g_GameParams.stageOwnsAssets && g_GameState == Game_Play &&
