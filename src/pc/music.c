@@ -137,6 +137,20 @@ static void Free(Track* t) {
     memset(t, 0, sizeof(*t));
 }
 
+// At exit (main.c PortShutdown): ends the decode threads. The PCM stays, as
+// the audio callback may still read it until SDL closes the device.
+void Music_Shutdown(void) {
+    int i;
+    for (i = 0; i < N_TRACKS; i++) {
+        if (tracks[i].thread) {
+            SDL_SetAtomicInt(&tracks[i].stop, 1);
+            SDL_WaitThread(tracks[i].thread, NULL);
+            tracks[i].thread = NULL;
+            fprintf(stderr, "[exit] music thread %03X joined\n", tracks[i].id);
+        }
+    }
+}
+
 // frees the tracks that psyz does not read and the pause stack does not hold
 static void Collect(void) {
     int i;

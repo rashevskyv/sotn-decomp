@@ -7,6 +7,7 @@
 #include "ini_keys.h"
 #include "spawn_point.h"
 #include "rewind.h"
+#include <psyz/overlay.h>
 #include <assert.h>
 #include <ctype.h>
 #include <limits.h>
@@ -94,6 +95,34 @@ static void printAllowedParams(const char* allowedValues[], int n) {
     }
     printf("\n");
 }
+// Ends what the port started: the editor sockets, the worker threads, the
+// rumble, the Switch sockets. The quit of the port menu, Esc and the Switch
+// applet exit end in psyz QuitPlatform + exit(0), so MainGame never returns
+// then: QuitPlatform calls this as its destroy hook, before the GL context
+// and SDL go. A Switch NRO returns into hbloader, where a thread left
+// waiting would run on into the next homebrew (C165). Safe to call twice.
+void Editor_Shutdown(void);
+void Music_Shutdown(void);
+static PsyzOverlayDestroyCB s_PrevDestroy;
+static void PortShutdown(void) {
+    static bool done;
+    if (done) {
+        return;
+    }
+    done = true;
+    Editor_Shutdown();
+    Haptic_Shutdown();
+    GlitchRing_Shutdown();
+    Music_Shutdown();
+    fprintf(stderr, "[exit] port threads and sockets closed\n");
+}
+static void OnPlatformQuit(void) {
+    PortShutdown();
+    if (s_PrevDestroy) {
+        s_PrevDestroy();
+    }
+}
+
 int g_ArgC; // the arguments of this run, for the port menu RESTART
 char** g_ArgV;
 static bool wide_set; // --wide or --ini picked the view
@@ -333,11 +362,10 @@ int Main(int argc, char* argv[]) {
             Haptic_ModeName(g_RumbleEnabled), g_RumbleStrength,
             g_DebugAudioHaptic);
     Haptic_Init();
+    s_PrevDestroy = Psyz_OverlayDestroyCB(OnPlatformQuit);
+    atexit(PortShutdown); // an exit() that skips QuitPlatform (sim_pc.c)
     MainGame();
-    void Editor_Shutdown(void);
-    Editor_Shutdown();
-    Haptic_Shutdown();
-    GlitchRing_Shutdown();
+    PortShutdown();
     ResetGame();
     if (params.checkReplay && !Replay_CheckPassed()) {
         return EXIT_FAILURE;

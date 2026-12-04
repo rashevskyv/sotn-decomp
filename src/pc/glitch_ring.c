@@ -825,8 +825,11 @@ void GlitchRing_Shutdown(void) {
         glDeleteBuffers(1, &pack);
         glDeleteRenderbuffers(1, &color);
         glDeleteFramebuffers(1, &fbo);
+        fbo = 0;
     }
     if (worker) {
         FreeStorage();
+        worker = NULL; // a second call (main.c PortShutdown) does nothing
+        fprintf(stderr, "[exit] glitch ring worker joined\n");
     }
 }
