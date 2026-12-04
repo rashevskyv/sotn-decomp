@@ -17,6 +17,8 @@ The build reads them from your disk and makes the game files on your machine.
 
 ## Quick start
 
+**Just want to play on Windows or Switch without building?** Use [Data Maker for Windows](docs/DATAMAKER.md) ([українською](docs/DATAMAKER.uk.md)): download one zip from the release, pick your disc image, and click one button.
+
 1. Get the source. Clone it in Linux or in WSL 2 (see "Windows" below):
 
    ```sh
