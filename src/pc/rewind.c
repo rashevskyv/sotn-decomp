@@ -2,7 +2,8 @@
 // State rewind (C98). Up to 30 seconds of play are kept as one keyframe
 // per second plus the buttons of every frame. To go back, a keyframe is
 // restored and the normal game loop runs the logged buttons up to the wanted
-// frame, drawing to VRAM with no present or vsync wait.
+// frame, drawing to VRAM with no vsync wait. Only the last two replayed
+// frames present.
 //
 // A keyframe is captured between completed game frames:
 //  - the writable data of the objects linked between rewind_lo.c and
@@ -83,6 +84,8 @@ bool SavePoint_IsBusy(void);
 #define ARENA_MIN (2u << 20)
 #define HOLD_REPEAT 2 // vblanks between visible rewind steps
 #define HOLD_STEP 6
+// frames replayed after a restore: one hidden, then two presented (Begin)
+#define REPLAY_MIN 3
 #define VRAM_WIDTH 1024
 #define VRAM_HEIGHT 512
 #define VRAM_BYTES (VRAM_WIDTH * VRAM_HEIGHT * sizeof(u16))
@@ -431,8 +434,10 @@ static void Begin(const Key* k, u32 t) {
     // Draw every replayed frame, including render-to-texture operations,
     // but keep the last presented frame visible until the target is ready.
     // The last two frames (both framebuffers) present at their own VSync,
-    // as they did when recorded: the present also draws into the shown
-    // framebuffer canvas (the HD pictures of mode 2), so VRAM depends on it.
+    // as they did when recorded: the present can sync a canvas back to VRAM
+    // (a layout or resolution change), so the end VRAM depends on it. The
+    // VSync of a frame comes before its draw: the first replayed frame stays
+    // hidden, or the raw restored VRAM would show (Seek keeps REPLAY_MIN).
     Psyz_VideoSkipPresent(s_cur + 2 < s_target);
     s_mode = SEEK;
     if (s_cur == s_target) {
@@ -446,7 +451,7 @@ static bool Seek(void) {
     u32 limit = 0xFFFFFFFFu;
     // Rebuild both native framebuffers before presenting. A restored 15-bit
     // VRAM image alone lacks the wide/HD pixels of their host canvases.
-    while (i > 0 && KEY(i)->frame + 2 > t) {
+    while (i > 0 && KEY(i)->frame + REPLAY_MIN > t) {
         if (KEY(i)->cardGap) {
             // The last pre-save frame may have already sampled the input
             // that starts the save on the following frame.
@@ -455,11 +460,11 @@ static bool Seek(void) {
         }
         i--;
     }
-    if (t < KEY(0)->frame + 2) {
-        if (KEY(0)->frame + 2 > limit) {
+    if (t < KEY(0)->frame + REPLAY_MIN) {
+        if (KEY(0)->frame + REPLAY_MIN > limit) {
             return false; // raising t would replay into the save
         }
-        t = KEY(0)->frame + 2;
+        t = KEY(0)->frame + REPLAY_MIN;
     }
     if (t >= s_frame) {
         return false;
@@ -474,7 +479,7 @@ static bool Seek(void) {
         s_previewEnd = KEY(0)->pos >= s_previewPos ? KEY(0)->pos : s_arenaCap;
     }
     for (int j = 0; j < s_npreview; j++) {
-        if (s_preview[j].frame + 2 == t) {
+        if (s_preview[j].frame + REPLAY_MIN == t) {
             k = &s_preview[j];
             break;
         }
@@ -501,12 +506,12 @@ static void SeekStep(void) {
     s_cur++;
     if (s_testFrames) {
         TestCompare(s_cur);
-    } else if (s_target - s_cur > 2 &&
-               (s_target - s_cur - 2) % HOLD_STEP == 0 &&
+    } else if (s_target - s_cur > REPLAY_MIN &&
+               (s_target - s_cur - REPLAY_MIN) % HOLD_STEP == 0 &&
                s_cur >= s_previewFrom + 2 && s_npreview < LEN(s_preview) &&
                s_previewPos < s_previewEnd) {
-        // Cache states two draws before future visible steps. The output
-        // canvas is rebuilt at full resolution from each cached state.
+        // Cache states REPLAY_MIN draws before future visible steps. The
+        // output canvas is rebuilt at full resolution from each cached state.
         ReadVram(s_vram);
         u32 size = KeySize();
         if (size <= s_previewEnd - s_previewPos) {
