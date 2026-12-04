@@ -148,6 +148,13 @@ func main() {
 	}
 	fmt.Printf("PS1 done: wrote %d files to %s\n", report.FilesCount, report.DataDir)
 
+	if satInfo == nil {
+		if stale := ExistingSaturnDirs(report.DataDir); len(stale) > 0 {
+			fmt.Fprintf(os.Stderr, "Warning: existing Saturn files remain in %s (%s) while running PS1-only; stitched F_*.BIN files were reset to PS1 stock. Re-run with your Saturn JP disc or remove those folders manually if you want a clean PS1-only install.\n",
+				report.DataDir, strings.Join(stale, ", "))
+		}
+	}
+
 	if satInfo != nil {
 		assetsExe := FindHelperBinary("saturn-assets")
 		sfxExe := FindHelperBinary("saturn-sfx")

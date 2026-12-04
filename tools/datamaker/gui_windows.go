@@ -491,10 +491,13 @@ func (a *guiApp) startWork() {
 			}
 		}
 
-		a.appendLog("Extracting files (never touches sotn.ini, bu00/, bu10/, music/, or existing voice/)...")
-
 		hasSat := satInfo != nil
 		hasVoices := pspInfo != nil && (jpMan != "" || pspMan != "")
+		if hasVoices {
+			a.appendLog("Extracting files (never touches sotn.ini, bu00/, bu10/, music/, or existing sotn-xa.cue)...")
+		} else {
+			a.appendLog("Extracting files (never touches sotn.ini, bu00/, bu10/, music/, or existing voice/)...")
+		}
 		phases := 1
 		if hasSat {
 			phases++
@@ -533,6 +536,16 @@ func (a *guiApp) startWork() {
 			a.appendLog("Kept existing " + filepath.Join(report.OutputBase, "sotn-xa.cue"))
 		}
 		a.appendLog(fmt.Sprintf("PS1 done: wrote %d files to %s", report.FilesCount, report.DataDir))
+
+		if !hasSat {
+			if stale := ExistingSaturnDirs(report.DataDir); len(stale) > 0 {
+				msg := fmt.Sprintf("Warning: existing Saturn files remain in data/ (%s) while running PS1-only; stitched F_*.BIN files were reset to PS1 stock. Re-run with your Saturn JP disc or remove them manually.", strings.Join(stale, ", "))
+				a.appendLog("WARNING: " + msg)
+				if satWarning == "" {
+					satWarning = msg
+				}
+			}
+		}
 
 		if hasSat {
 			assetsExe := FindHelperBinary("saturn-assets")
