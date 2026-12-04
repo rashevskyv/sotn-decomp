@@ -3258,7 +3258,10 @@ add_custom_command(
     COMMAND "${SOTN_PYTHON3}" "${CMAKE_SOURCE_DIR}/tools/editor/bake_apron.py"
         "${SOTN_GEN_DIR}/editor_page.c" g_EditorPage
         "${CMAKE_SOURCE_DIR}/tools/editor/index.html"
+        "${CMAKE_SOURCE_DIR}/tools/editor/ring.html"
+        "${CMAKE_SOURCE_DIR}/tools/editor/ring_decode.js"
     DEPENDS tools/editor/bake_apron.py tools/editor/index.html
+            tools/editor/ring.html tools/editor/ring_decode.js
     VERBATIM)
 # The Ukrainian runtime pack (tools/lang, formats in tools/lang/FORMAT.md).
 # It is made from tools/lang/uk/ and the extracted US disc into the build dir

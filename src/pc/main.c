@@ -334,6 +334,8 @@ int Main(int argc, char* argv[]) {
             g_DebugAudioHaptic);
     Haptic_Init();
     MainGame();
+    void Editor_Shutdown(void);
+    Editor_Shutdown();
     Haptic_Shutdown();
     GlitchRing_Shutdown();
     ResetGame();

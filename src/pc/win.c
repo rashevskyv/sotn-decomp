@@ -2,9 +2,7 @@
 // Native Windows glue: runs from the folder of sotn.exe, log file, default
 // cue sheet and sotn.ini, the SDL rumble backend.
 #include <game.h>
-#include "glitch_ring.h"
 #include "haptic.h"
-#include <psyz/input.h>
 #include <SDL3/SDL.h>
 #include <direct.h>
 #include <fcntl.h>
@@ -80,27 +78,6 @@ void Win_Init(int* argc, char*** argv) {
     args[n] = NULL;
     *argc = n;
     *argv = args;
-}
-
-// Called on every vsync: F8 saves the glitch ring. The rumble on HP loss is
-// Haptic_OnHp (sotn.c); the SDL rumble backend is below.
-void Win_OnFrame(void) {
-    static bool f8_down;
-    bool f8 = SDL_GetKeyboardState(NULL)[SDL_SCANCODE_F8];
-    if (f8 && !f8_down && SDL_GetKeyboardFocus() && !PortMenu_IsOpen()) {
-        bool mapped = false;
-        for (int i = 0; i < PSYZ_PAD_BUTTONS; i++) {
-            if (Psyz_PadsMap(PSYZ_INPUT_KEY, i, PSYZ_INPUT_QUERY) ==
-                SDL_SCANCODE_F8) {
-                mapped = true;
-                break;
-            }
-        }
-        if (!mapped) {
-            GlitchRing_Save();
-        }
-    }
-    f8_down = f8;
 }
 
 static float MaxOf(float a, float b) { return a > b ? a : b; }

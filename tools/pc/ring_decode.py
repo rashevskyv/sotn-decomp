@@ -15,17 +15,18 @@ import tempfile
 import zlib
 
 HEADER = struct.Struct("<8sIIIHHHHII32s16s")  # RingHeader, 84 bytes
+PAD_TAG = b"PAD1"  # optional v2 header extension: the reserved u16 is pad 1
 TEXT = ["stage_name", "aspect", "character", "lang"]
-# version 2 adds g_GameState and g_GameEngineStep (game_state, engine_step)
+# v2 adds game_state and engine_step.
 FIELDS = ["frame", "ms", "player_x", "player_y", "camera_x", "camera_y", "w", "h",
-          "room", "cell_x", "cell_y", "stage", "inverted", "game_state", "engine_step"] + TEXT
+          "room", "cell_x", "cell_y", "stage", "inverted", "game_state", "engine_step", "pad"] + TEXT
 LAYOUT = {  # file version: RingRecord struct, its fields
     1: (struct.Struct("<IIiiiiHHhhhBB8s8s8s8s"),
-        [k for k in FIELDS if k not in ("game_state", "engine_step")]),
+        [k for k in FIELDS if k not in ("game_state", "engine_step", "pad")]),
     2: (struct.Struct("<IIiiiiHHhhhBBBBH8s8s8s8s"), FIELDS[:15] + ["reserved"] + TEXT),
 }
 VERSION = 2
-assert HEADER.size == 84 and LAYOUT[1][0].size == 68 and LAYOUT[2][0].size == 72
+assert HEADER.size == 84 and [layout.size for layout, _ in LAYOUT.values()] == [68, 72]
 
 
 def text(b):
@@ -69,10 +70,14 @@ def read(path):
     for k in ("magic", "game_version", "platform"):
         h[k] = text(h[k])
     frames, at = [], h["header_bytes"]
+    pad_end = HEADER.size + len(PAD_TAG)
+    has_pad = h["version"] == 2 and at >= pad_end and data[HEADER.size:pad_end] == PAD_TAG
     while at + record.size <= len(data) and len(frames) < h["count"]:
-        r = dict.fromkeys(FIELDS, "")  # v1: no game_state, engine_step
+        r = dict.fromkeys(FIELDS, "")  # missing fields in older versions stay blank
         r.update(zip(names, record.unpack_from(data, at)))
-        r.pop("reserved", None)
+        pad = r.pop("reserved", None)
+        if has_pad:
+            r["pad"] = pad
         for k in TEXT:
             r[k] = text(r[k])
         n = r["w"] * r["h"] * 2
@@ -103,11 +108,13 @@ def decode(path, out):
 def encode(path, frames, fps=30, version="test", platform="linux", file_version=VERSION):
     """frames: [(record dict, rgb565 bytes)], as glitch_ring.c SaveRing writes."""
     record, names = LAYOUT[file_version]
+    tag = PAD_TAG if file_version == 2 and any("pad" in r for r, _ in frames) else b""
     with open(path, "wb") as f:
-        f.write(HEADER.pack(b"SOTNRING", file_version, HEADER.size, record.size, fps, len(frames),
-                            432, 240, 1, 0, version.encode(), platform.encode()))
+        f.write(HEADER.pack(b"SOTNRING", file_version, HEADER.size + len(tag), record.size,
+                            fps, len(frames), 432, 240, 1, 0, version.encode(), platform.encode()))
+        f.write(tag)
         for r, px in frames:
-            v = [r.get(k, 0) for k in names]
+            v = [r.get("pad" if tag and k == "reserved" else k, 0) for k in names]
             f.write(record.pack(*[x.encode() if isinstance(x, str) else x for x in v]))
             f.write(px)
 
@@ -116,7 +123,7 @@ def selftest():
     def rec(i):
         return dict(frame=100 + i, ms=1000 + 33 * i, player_x=-5, player_y=300, camera_x=256,
                     camera_y=0, w=4, h=2, room=11, cell_x=20, cell_y=39 + i, stage=0x0B, inverted=0,
-                    game_state=2, engine_step=1, stage_name="NO3", aspect="16:9", character="ALUCARD", lang="uk")
+                    game_state=2, engine_step=1, pad=i * 0x2140, stage_name="NO3", aspect="16:9", character="ALUCARD", lang="uk")
     # pure red, green, blue, white and a ramp: RGB565 values and their RGB888
     px = struct.pack("<8H", 0xF800, 0x07E0, 0x001F, 0xFFFF, 0x0000, 0x8410, 0x0841, 0x7BEF)
     frames = [(rec(i), px) for i in range(3)]
