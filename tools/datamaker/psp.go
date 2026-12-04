@@ -81,6 +81,16 @@ func openPSPDisc(path string) (*pspDiscReader, error) {
 		return nil, err
 	}
 	if string(head[:4]) == "CISO" {
+		st, err := f.Stat()
+		if err != nil {
+			f.Close()
+			return nil, err
+		}
+		version := head[20]
+		if version > 1 {
+			f.Close()
+			return nil, fmt.Errorf("unsupported CSO version %d (expected <= 1)", version)
+		}
 		total := binary.LittleEndian.Uint64(head[8:16])
 		block := binary.LittleEndian.Uint32(head[16:20])
 		if block != 2048 {
@@ -88,9 +98,22 @@ func openPSPDisc(path string) (*pspDiscReader, error) {
 			return nil, fmt.Errorf("unsupported CSO block size %d (expected 2048)", block)
 		}
 		align := head[21]
+		if align > 16 {
+			f.Close()
+			return nil, fmt.Errorf("unsupported CSO index alignment shift %d", align)
+		}
+		if total == 0 || total > 4*1024*1024*1024 {
+			f.Close()
+			return nil, fmt.Errorf("invalid CSO uncompressed size %d", total)
+		}
 		n := int((total + uint64(block) - 1) / uint64(block))
-		idxBytes := make([]byte, 4*(n+1))
-		if _, err := f.ReadAt(idxBytes, 24); err != nil {
+		idxTableBytes := int64(4) * int64(n+1)
+		if 24+idxTableBytes > st.Size() {
+			f.Close()
+			return nil, errors.New("truncated CSO sector index table")
+		}
+		idxBytes := make([]byte, idxTableBytes)
+		if _, err := io.ReadFull(io.NewSectionReader(f, 24, idxTableBytes), idxBytes); err != nil {
 			f.Close()
 			return nil, err
 		}
@@ -129,10 +152,16 @@ func (p *pspDiscReader) readSector(lba uint32) ([]byte, error) {
 	}
 	a := p.csoIndex[lba] & 0x7FFFFFFF
 	b := p.csoIndex[lba+1] & 0x7FFFFFFF
+	if b < a {
+		return nil, fmt.Errorf("corrupt CSO index at sector %d (%d < %d)", lba, b, a)
+	}
 	rawOff := int64(a) << p.csoAlign
 	rawLen := int64(b-a) << p.csoAlign
 	if rawLen <= 0 {
 		return nil, io.EOF
+	}
+	if rawLen > 64*1024 {
+		return nil, fmt.Errorf("corrupt CSO sector %d compressed length %d exceeds cap", lba, rawLen)
 	}
 	comp := make([]byte, rawLen)
 	if _, err := p.f.ReadAt(comp, rawOff); err != nil {
@@ -333,19 +362,4 @@ func OpenPSPDisc(isoPath string) (*PSPDiscInfo, error) {
 	}
 
 	return info, nil
-}
-
-func ValidatePSPDiscID(isoPath string) (string, error) {
-	info, err := OpenPSPDisc(isoPath)
-	if err != nil {
-		return "", err
-	}
-	defer info.Close()
-	if !info.EUAssetsMatch {
-		if info.DiscID != ExpectedPSPID {
-			return info.DiscID, fmt.Errorf("%w (found %s, %s)", ErrPSPModifiedOrWrongRegion, info.DiscID, info.EUMismatch)
-		}
-		return info.DiscID, fmt.Errorf("%w (%s)", ErrPSPModifiedOrWrongRegion, info.EUMismatch)
-	}
-	return info.DiscID, nil
 }

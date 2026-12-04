@@ -343,7 +343,7 @@ func ExtractPSPVoiceSet(disc *PSPDiscInfo, setName, manifestPath, outBase, ffmpe
 					continue
 				}
 				dst := filepath.Join(voiceDir, job.clip.IDHex+".pcm")
-				if err := os.WriteFile(dst, pcm, 0o644); err != nil {
+				if err := atomicWriteBytes(dst, pcm); err != nil {
 					resCh <- clipResult{idHex: job.clip.IDHex, err: err}
 					continue
 				}
@@ -431,4 +431,31 @@ func ExtractPSPVoices(disc *PSPDiscInfo, outBase, jpManifestPath, pspManifestPat
 		completed += rep.TotalClips
 	}
 	return out, nil
+}
+
+func atomicWriteBytes(dst string, data []byte) error {
+	dir := filepath.Dir(dst)
+	f, err := os.CreateTemp(dir, "."+filepath.Base(dst)+".*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpPath := f.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			os.Remove(tmpPath)
+		}
+	}()
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, dst); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
 }
