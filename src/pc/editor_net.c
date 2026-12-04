@@ -529,13 +529,34 @@ static void RecordingWake(void) {
     }
 }
 
+#ifdef __SWITCH__
+void SwitchNx_NetExit(void);
+#endif
+
+// At exit (main.c PortShutdown): the worker ends, every socket closes, then
+// the Switch BSD client. A Switch NRO returns into hbloader: anything left
+// open or running lives on into the next homebrew (C165). Safe to call twice.
 void Editor_Shutdown(void) {
     if (s_recording_worker) {
         SDL_SetAtomicInt(&s_recording_state, RECORDING_STOP);
         RecordingWake();
         SDL_WaitThread(s_recording_worker, NULL);
         SDL_DestroySemaphore(s_recording_tick);
+        s_recording_worker = NULL;
+        s_recording_tick = NULL;
+        fprintf(stderr, "[exit] editor recording worker joined\n");
     }
+    while (s_n > 0) {
+        close(s_fd[--s_n]);
+    }
+    if (s_listen >= 0) {
+        close(s_listen);
+        s_listen = -1;
+        fprintf(stderr, "[exit] editor port closed\n");
+    }
+#ifdef __SWITCH__
+    SwitchNx_NetExit();
+#endif
 }
 
 static bool RecordingServe(int fd, char* name) {

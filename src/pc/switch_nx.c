@@ -305,10 +305,10 @@ int SwitchNx_RomfsInit(void) {
 
 // BSD sockets for the editor server: once, at the first switch on (sotn.ini
 // editor = 1 or the port menu). Returns 0 on success.
+static int netDone;
 int SwitchNx_NetInit(void) {
-    static int done;
     Result rc;
-    if (done) {
+    if (netDone) {
         return 0;
     }
     rc = socketInitializeDefault();
@@ -316,8 +316,18 @@ int SwitchNx_NetInit(void) {
         fprintf(stderr, "[editor] socketInitializeDefault failed: 0x%x\n", rc);
         return -1;
     }
-    done = 1;
+    netDone = 1;
     return 0;
+}
+
+// At exit, after the editor closed its sockets (Editor_Shutdown): the BSD
+// client must not outlive the NRO in hbloader (C165).
+void SwitchNx_NetExit(void) {
+    if (netDone) {
+        socketExit();
+        netDone = 0;
+        fprintf(stderr, "[exit] sockets closed\n");
+    }
 }
 
 // The console's IP address (nifm through gethostid). Returns -1 if there
