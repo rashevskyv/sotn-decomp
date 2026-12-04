@@ -5,6 +5,8 @@
 #include "../room_stitch.h"
 #include "../spawn_point.h"
 #include "../rewind.h"
+#include "../pc.h"
+#include <string.h>
 
 static const char* OverlayPath(const char* name, char* buf, int len) {
     (void)buf;
@@ -29,14 +31,38 @@ static bool LoadOverlay(PsyzModule* current, const char* name, void* o) {
     return true;
 }
 
+#ifdef ENABLE_SATURN_STAGES
+// Six stages have Saturn rooms stitched in (CMakeLists add_saturn_stitch).
+// Each is built twice: <name> with the PS1 rooms, <name>_sat with the
+// stitched ones. The stitched rooms need the Saturn disc's files (their
+// tiles in the converted F_<STAGE>.BIN, the Saturn stages behind their
+// doors). Without the Saturn disc the stage keeps its PS1 rooms.
+static const char* StageModule(const char* name) {
+    static const char* const stitched[][2] = {
+        {"np3", "np3_sat"},   {"no0", "no0_sat"},   {"no4", "no4_sat"},
+        {"rno0", "rno0_sat"}, {"rno3", "rno3_sat"}, {"rno4", "rno4_sat"}};
+    int i;
+    for (i = 0; i < LEN(stitched); i++) {
+        if (!strcmp(name, stitched[i][0]) && Saturn_Installed()) {
+            return stitched[i][1];
+        }
+    }
+    return name;
+}
+#endif
+
 static PsyzModule CurrentStageOverlay;
 s32 g_StageMusicId;
 bool LoadStageOverlay(const char* name, Overlay* o) {
+    const char* module = name;
+#ifdef ENABLE_SATURN_STAGES
+    module = StageModule(name);
+#endif
     g_PcStageLayerRenderer = NULL;
     g_PcStageNativeLayer = NULL;
     g_WideBandTop = g_WideBandBottom = 0; // a Saturn module sets its band
     g_StageMusicId = 0;                   // and its music
-    if (!LoadOverlay(&CurrentStageOverlay, name, o)) {
+    if (!LoadOverlay(&CurrentStageOverlay, module, o)) {
         return false;
     }
     RoomStitch_HookOverlay(name, o);

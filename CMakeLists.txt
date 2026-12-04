@@ -3579,16 +3579,22 @@ if(ENABLE_SATURN_STAGES)
             COMMENT "Packing ${stage} stitched stage assets")
         set_source_files_properties(${packed_sources} PROPERTIES GENERATED TRUE)
         add_custom_target(${stage}_stitch DEPENDS "${output}" "${packed_stamp}")
-        add_dependencies(${stage} ${stage}_stitch)
+        # The stage is built twice: <stage> keeps the PS1 rooms, <stage>_sat
+        # gets the stitched ones. The game loads <stage>_sat only when the
+        # Saturn disc's files are installed (src/pc/stages/overlay.c).
+        string(TOUPPER "${stage}" stage_upper)
+        set(sat ${stage}_sat)
+        add_overlay(${sat} ${SOURCE_FILES_STAGE_${stage_upper}})
+        add_dependencies(${sat} ${stage}_stitch)
         add_dependencies(${PROJECT_NAME} ${stage}_stitch)
-        get_target_property(stage_sources ${stage} SOURCES)
+        get_target_property(stage_sources ${sat} SOURCES)
         list(FILTER stage_sources EXCLUDE REGEX
             "/gen/(us/)?(rooms|e_laydef|e_layout)\\.c$")
-        set_property(TARGET ${stage} PROPERTY SOURCES "${stage_sources}")
-        target_sources(${stage} PRIVATE ${packed_sources})
-        target_include_directories(${stage} BEFORE PRIVATE
+        set_property(TARGET ${sat} PROPERTY SOURCES "${stage_sources}")
+        target_sources(${sat} PRIVATE ${packed_sources})
+        target_include_directories(${sat} BEFORE PRIVATE
             "${source_dir}" "${CMAKE_SOURCE_DIR}/src/st/${stage}")
-        target_compile_definitions(${stage} PRIVATE
+        target_compile_definitions(${sat} PRIVATE
             ENABLE_SATURN_STAGES GEN_VERSION_ANGLE)
     endfunction()
 
@@ -3616,7 +3622,7 @@ if(ENABLE_SATURN_STAGES)
         VERBATIM
         COMMENT "Converting the Saturn NP3 shaft candles")
     add_custom_target(np3_saturn_candle DEPENDS "${np3_candle_h}")
-    add_dependencies(np3 np3_saturn_candle)
+    add_dependencies(np3_sat np3_saturn_candle)
     add_saturn_stitch(
         rno3 stitch-rno3
         "${CMAKE_SOURCE_DIR}/disks/saturn/RSTAGE01.PRG"
