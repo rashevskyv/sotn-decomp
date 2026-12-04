@@ -84,8 +84,8 @@ bool SavePoint_IsBusy(void);
 #define ARENA_MIN (2u << 20)
 #define HOLD_REPEAT 2 // vblanks between visible rewind steps
 #define HOLD_STEP 6
-// frames replayed after a restore: one hidden, then two presented (Begin)
-#define REPLAY_MIN 3
+// frames replayed after a restore: two hidden, then two presented (Begin)
+#define REPLAY_MIN 4
 #define VRAM_WIDTH 1024
 #define VRAM_HEIGHT 512
 #define VRAM_BYTES (VRAM_WIDTH * VRAM_HEIGHT * sizeof(u16))
@@ -436,8 +436,10 @@ static void Begin(const Key* k, u32 t) {
     // The last two frames (both framebuffers) present at their own VSync,
     // as they did when recorded: the present can sync a canvas back to VRAM
     // (a layout or resolution change), so the end VRAM depends on it. The
-    // VSync of a frame comes before its draw: the first replayed frame stays
-    // hidden, or the raw restored VRAM would show (Seek keeps REPLAY_MIN).
+    // VSync of a frame comes before its draw and shows the other buffer, so
+    // the VSync of replayed frame j shows what frame j-2 drew: the first two
+    // replayed frames stay hidden, or the raw restored VRAM would show (Seek
+    // keeps REPLAY_MIN).
     Psyz_VideoSkipPresent(s_cur + 2 < s_target);
     s_mode = SEEK;
     if (s_cur == s_target) {
