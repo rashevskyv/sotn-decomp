@@ -60,7 +60,14 @@ func main() {
 	}
 
 	if strings.TrimSpace(*pspPath) != "" {
-		fmt.Fprintln(os.Stderr, "Note: --psp support is not yet enabled in this step")
+		pspID, pspErr := ValidatePSPDiscID(*pspPath)
+		if pspErr != nil {
+			fmt.Fprintf(os.Stderr, "Warning: PSP image check failed (%v); skipping PSP voices.\n", pspErr)
+		} else if pspID != ExpectedPSPID {
+			fmt.Fprintf(os.Stderr, "Warning: PSP disc is %s (expected %s); skipping PSP voices (voice manifests are also not bundled yet).\n", pspID, ExpectedPSPID)
+		} else {
+			fmt.Fprintf(os.Stderr, "Note: PSP EU disc (%s) verified, but voice sets (voice/jp/, voice/psp/) are skipped because voice manifests are not bundled in this release.\n", pspID)
+		}
 	}
 
 	fmt.Printf("sotn-datamaker for sotn-native %s\n", PortVersion)

@@ -428,7 +428,14 @@ func (a *guiApp) startWork() {
 		a.appendLog("Checking PlayStation 1 USA disc: " + ps1)
 
 		if psp != "" {
-			a.appendLog("Note: PSP voice input is not yet enabled in this build step and will be skipped.")
+			pspID, pspErr := ValidatePSPDiscID(psp)
+			if pspErr != nil {
+				a.appendLog(fmt.Sprintf("Warning: PSP check failed (%v); skipping voice sets.", pspErr))
+			} else if pspID != ExpectedPSPID {
+				a.appendLog(fmt.Sprintf("Warning: PSP disc is %s (expected %s); skipping voice sets.", pspID, ExpectedPSPID))
+			} else {
+				a.appendLog(fmt.Sprintf("Note: PSP EU disc (%s) recognized, but voice sets (voice/jp/, voice/psp/) are skipped (manifests not bundled yet).", pspID))
+			}
 		}
 
 		info, err := OpenAndValidatePS1US(ps1)
