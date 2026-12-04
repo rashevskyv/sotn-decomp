@@ -97,22 +97,50 @@ func FindHelperBinary(baseName string) string {
 	if runtime.GOOS == "windows" && !strings.HasSuffix(strings.ToLower(exeName), ".exe") {
 		exeName += ".exe"
 	}
-	if exe, err := os.Executable(); err == nil {
-		cand := filepath.Join(filepath.Dir(exe), exeName)
-		if fileExists(cand) {
-			return cand
-		}
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
 	}
-	if wd, err := os.Getwd(); err == nil {
-		cand := filepath.Join(wd, exeName)
-		if fileExists(cand) {
-			return cand
-		}
-	}
-	if p, err := exec.LookPath(exeName); err == nil {
-		return p
+	cand := filepath.Join(filepath.Dir(exe), exeName)
+	if fileExists(cand) {
+		return cand
 	}
 	return ""
+}
+
+// ExistingSaturnDirs returns Saturn-specific subdirectories currently present in dataDir.
+func ExistingSaturnDirs(dataDir string) []string {
+	checks := []string{
+		"SATURN",
+		filepath.Join("ST", "STAGE15"),
+		filepath.Join("ST", "STAGE16"),
+		filepath.Join("ST", "RSTAGE15"),
+		filepath.Join("ST", "RSTAGE16"),
+		filepath.Join("ST", "STAGEWARP"),
+	}
+	var found []string
+	for _, rel := range checks {
+		if st, err := os.Stat(filepath.Join(dataDir, rel)); err == nil && st.IsDir() {
+			found = append(found, filepath.ToSlash(rel)+"/")
+		}
+	}
+	return found
+}
+
+func installDirTree(srcRoot, dstRoot string) error {
+	return filepath.WalkDir(srcRoot, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		rel, err := filepath.Rel(srcRoot, path)
+		if err != nil {
+			return err
+		}
+		return atomicCopyFile(path, filepath.Join(dstRoot, rel))
+	})
 }
 
 func readSaturnISOBytes(src *DiscSource, lba, length uint32) ([]byte, error) {
@@ -366,16 +394,18 @@ func ExtractSaturnJP(info *SaturnDiscInfo, outBase, saturnAssetsExe, saturnSfxEx
 		return nil, err
 	}
 
-	// 1. Copy Maria files.
+	stageOutRoot := filepath.Join(tmpRoot, "stage_out")
+
+	// 1. Copy Maria files into staging folder.
 	mariaCopied := 0
 	for _, f := range []string{"MARIA.PRG", "MARIA.CHR", "MAR_W.CHR"} {
-		if err := atomicCopyFile(filepath.Join(discDir, f), filepath.Join(dataDir, "SATURN", f)); err != nil {
+		if err := atomicCopyFile(filepath.Join(discDir, f), filepath.Join(stageOutRoot, "SATURN", f)); err != nil {
 			return nil, err
 		}
 		mariaCopied++
 	}
 
-	// 2. Build HORSE.BIN.
+	// 2. Build HORSE.BIN into staging folder.
 	if progress != nil {
 		progress(15, "Building Saturn Maria HORSE.BIN...")
 	}
@@ -383,12 +413,12 @@ func ExtractSaturnJP(info *SaturnDiscInfo, outBase, saturnAssetsExe, saturnSfxEx
 		filepath.Join(discDir, "STAGE_0X.PRG"),
 		filepath.Join(discDir, "STAGE_0X.CHR"),
 		filepath.Join(discDir, "0.BIN"),
-		filepath.Join(dataDir, "SATURN", "HORSE.BIN"),
+		filepath.Join(stageOutRoot, "SATURN", "HORSE.BIN"),
 	); err != nil {
 		return nil, fmt.Errorf("build HORSE.BIN: %w", err)
 	}
 
-	// 3. Convert the 5 Saturn stages + 4 music XA tracks.
+	// 3. Convert the 5 Saturn stages + 4 music XA tracks into staging folder.
 	stageSpecs := []struct {
 		outStage string
 		srcStem  string
@@ -404,7 +434,7 @@ func ExtractSaturnJP(info *SaturnDiscInfo, outBase, saturnAssetsExe, saturnSfxEx
 		if progress != nil {
 			progress(20+idx*8, "Converting Saturn stage "+st.outStage+"...")
 		}
-		stageOut := filepath.Join(dataDir, "ST", st.outStage)
+		stageOut := filepath.Join(stageOutRoot, "ST", st.outStage)
 		if err := os.MkdirAll(stageOut, 0755); err != nil {
 			return nil, err
 		}
@@ -543,17 +573,26 @@ func ExtractSaturnJP(info *SaturnDiscInfo, outBase, saturnAssetsExe, saturnSfxEx
 			return nil, fmt.Errorf("saturn-assets %s failed: %w\n%s", st.cmdName, err, string(out))
 		}
 		stitchedBin := filepath.Join(stitchRoot, "disks", "us", "ST", st.upper, "F_"+st.upper+".BIN")
-		if err := atomicCopyFile(stitchedBin, ps1FStage); err != nil {
-			return nil, fmt.Errorf("install stitched F_%s.BIN: %w", st.upper, err)
+		stageStitched := filepath.Join(stageOutRoot, "ST", st.upper, "F_"+st.upper+".BIN")
+		if err := atomicCopyFile(stitchedBin, stageStitched); err != nil {
+			return nil, fmt.Errorf("stage stitched F_%s.BIN: %w", st.upper, err)
 		}
 	}
 
-	// 5. Render Saturn SFX & music WAVs.
+	// 5. Render Saturn SFX & music WAVs into staging folder.
 	if progress != nil {
 		progress(85, "Converting Saturn stage sounds and music...")
 	}
-	if err := BuildSaturnAudio(discDir, dataDir, saturnAssetsExe, saturnSfxExe, filepath.Join(tmpRoot, "audio"), logFn); err != nil {
+	if err := BuildSaturnAudio(discDir, stageOutRoot, saturnAssetsExe, saturnSfxExe, filepath.Join(tmpRoot, "audio"), logFn); err != nil {
 		return nil, fmt.Errorf("saturn audio: %w", err)
+	}
+
+	// 6. Install all completed Saturn outputs atomically after every step succeeded.
+	if progress != nil {
+		progress(95, "Installing Saturn data...")
+	}
+	if err := installDirTree(stageOutRoot, dataDir); err != nil {
+		return nil, fmt.Errorf("install Saturn data: %w", err)
 	}
 
 	if progress != nil {
