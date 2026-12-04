@@ -440,17 +440,23 @@ func (a *guiApp) startWork() {
 		a.appendLog(fmt.Sprintf("Verified PS1 USA disc (%s): %d files found.", info.DiscID, len(info.Entries)))
 
 		var satInfo *SaturnDiscInfo
+		var satWarning string
 		if saturn != "" {
 			a.appendLog("Checking Sega Saturn Japan disc: " + saturn)
 			satInfo, err = OpenAndValidateSaturnJP(saturn)
 			if err != nil {
-				a.finishWork(err, "")
-				return
-			}
-			defer satInfo.Source.Close()
-			a.appendLog(fmt.Sprintf("Verified Sega Saturn disc (%s): %d files found.", satInfo.DiscID, len(satInfo.Files)))
-			if satInfo.IsPatched {
-				a.appendLog("Warning: this Saturn disc appears to be a patched T-9527G image (missing KANJI.FON/ITEM.CHR); results may differ from a stock JP disc.")
+				if errors.Is(err, ErrSaturnModified) {
+					satWarning = ErrSaturnModified.Error()
+					a.appendLog("WARNING: " + err.Error())
+					a.appendLog("Saturn data skipped; finishing PlayStation 1 data normally.")
+					satInfo = nil
+				} else {
+					a.finishWork(err, "")
+					return
+				}
+			} else {
+				defer satInfo.Source.Close()
+				a.appendLog(fmt.Sprintf("Verified Sega Saturn disc (%s): all required SHA-1 hashes match.", satInfo.DiscID))
 			}
 		}
 
@@ -499,6 +505,9 @@ func (a *guiApp) startWork() {
 		}
 
 		var summary string
+		if satWarning != "" {
+			summary = satWarning + "\n\n"
+		}
 		if mode == TargetSwitch {
 			summary = fmt.Sprintf("Done! Wrote %d files to:\n%s\n\nCopy sotn.nro into switch\\sotn-native\\ if needed, insert the SD card into your Switch, and start sotn-native from the Homebrew Menu.",
 				report.FilesCount, report.DataDir)

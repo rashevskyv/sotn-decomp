@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -78,13 +79,16 @@ func main() {
 		fmt.Printf("Checking Saturn JP disc: %s\n", *saturnPath)
 		satInfo, err = OpenAndValidateSaturnJP(*saturnPath)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-			os.Exit(1)
-		}
-		defer satInfo.Source.Close()
-		fmt.Printf("Verified Saturn JP (%s): %d files\n", satInfo.DiscID, len(satInfo.Files))
-		if satInfo.IsPatched {
-			fmt.Println("Warning: Saturn image appears patched (missing KANJI.FON/ITEM.CHR); results may differ from stock T-9527G.")
+			if *checkOnly || !errors.Is(err, ErrSaturnModified) {
+				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+				os.Exit(1)
+			}
+			fmt.Fprintf(os.Stderr, "Warning: %v\n", err)
+			fmt.Fprintln(os.Stderr, "Stopping Saturn part; continuing with PlayStation 1 data.")
+			satInfo = nil
+		} else {
+			defer satInfo.Source.Close()
+			fmt.Printf("Verified Saturn JP (%s): %d files (all required SHA-1 hashes match)\n", satInfo.DiscID, len(satInfo.Files))
 		}
 	}
 

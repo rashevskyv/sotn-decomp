@@ -2,6 +2,9 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha1"
+	"encoding/hex"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -158,21 +161,43 @@ func TestExtractPS1StitchAssetsAndStitchMatchesReference(t *testing.T) {
 	}
 }
 
-func TestValidatePatchedSaturnUltimateImage(t *testing.T) {
-	cue := "/mnt/e/Emulators/RomHacking/Castlevania/Symphony of the Night/Saturn/ISO/Dracula_X_Ultimate_v1.1.cue"
-	if _, err := os.Stat(cue); err != nil {
-		t.Skip("Saturn Ultimate cue not present")
-	}
-	info, err := OpenAndValidateSaturnJP(cue)
+func TestSaturnHashTableMatchesDisksSaturn(t *testing.T) {
+	home, err := os.UserHomeDir()
 	if err != nil {
-		t.Fatalf("OpenAndValidateSaturnJP: %v", err)
+		t.Fatal(err)
 	}
-	defer info.Source.Close()
-	if info.DiscID != ExpectedSaturnID {
-		t.Fatalf("DiscID = %q, want %q", info.DiscID, ExpectedSaturnID)
+	satDisc := filepath.Join(home, "sotn", "sotn-decomp", "disks", "saturn")
+	if _, err := os.Stat(satDisc); err != nil {
+		t.Skip("disks/saturn not present")
 	}
-	if !info.IsPatched {
-		t.Fatalf("expected IsPatched = true for Dracula_X_Ultimate_v1.1")
+	for rel, want := range saturnRequiredHashes {
+		data, err := os.ReadFile(filepath.Join(satDisc, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatalf("missing %s: %v", rel, err)
+		}
+		sum := sha1.Sum(data)
+		got := hex.EncodeToString(sum[:])
+		if got != want {
+			t.Fatalf("SHA-1 mismatch for %s: got %s, want %s", rel, got, want)
+		}
+	}
+}
+
+func TestValidateCleanAndRejectPatchedSaturnImages(t *testing.T) {
+	cleanCue := "/mnt/d/git/dev/sotn-native/gemini/g2_out/tmp/saturn/Akumajou Dracula X - Gekka no Yasoukyoku (Japan) (2M).cue"
+	if _, err := os.Stat(cleanCue); err == nil {
+		info, err := OpenAndValidateSaturnJP(cleanCue)
+		if err != nil {
+			t.Fatalf("clean Saturn cue should pass, got: %v", err)
+		}
+		info.Source.Close()
+	}
+	patchedCue := "/mnt/e/Emulators/RomHacking/Castlevania/Symphony of the Night/Saturn/ISO/Dracula_X_Ultimate_v1.1.cue"
+	if _, err := os.Stat(patchedCue); err == nil {
+		_, err := OpenAndValidateSaturnJP(patchedCue)
+		if !errors.Is(err, ErrSaturnModified) {
+			t.Fatalf("expected ErrSaturnModified for patched image, got: %v", err)
+		}
 	}
 }
 
