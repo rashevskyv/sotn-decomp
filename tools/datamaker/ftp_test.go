@@ -69,7 +69,11 @@ func (s *fakeFTP) session(c net.Conn) {
 		case "PASV":
 			pasv, _ = net.Listen("tcp", "127.0.0.1:0")
 			port := pasv.Addr().(*net.TCPAddr).Port
-			say("227 Entering Passive Mode (10,9,8,7,%d,%d)", port/256, port%256) // wrong IP on purpose
+			if s.noSize { // some servers omit the parentheses
+				say("227 =10,9,8,7,%d,%d", port/256, port%256)
+			} else {
+				say("227 Entering Passive Mode (10,9,8,7,%d,%d).", port/256, port%256) // wrong IP on purpose
+			}
 		case "MKD":
 			if err := os.Mkdir(s.local(arg), 0755); err != nil {
 				say("550 exists")
@@ -224,6 +228,7 @@ func TestParseFTPAddr(t *testing.T) {
 		{"192.0.2.10", "192.0.2.10:5000", "anonymous"},
 		{"ftp://192.0.2.10:21/", "192.0.2.10:21", "anonymous"},
 		{"me:pw@192.0.2.10", "192.0.2.10:5000", "me"},
+		{"FTP://192.0.2.10", "192.0.2.10:5000", "anonymous"},
 	}
 	for _, c := range cases {
 		got, err := ParseFTPAddr(c.in, "", "", "")

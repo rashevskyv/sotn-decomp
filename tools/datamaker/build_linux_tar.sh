@@ -21,7 +21,7 @@ esac
 
 export PATH="/usr/lib/go-1.24/bin:$HOME/.cargo/bin:$PATH"
 
-for tool in go cargo g++ gcc strip cmake ninja make strings sha256sum tar curl; do
+for tool in go cargo g++ gcc strip cmake ninja make strings sha256sum tar readelf objdump; do
     if ! command -v "$tool" >/dev/null 2>&1; then
         echo "ERROR: missing required build tool: $tool" >&2
         exit 1
@@ -54,6 +54,7 @@ echo "==> Building saturn-sfx (C++20, static libstdc++)"
 cmake -S "$REPO_ROOT/tools/saturn/sound-player" -B "$TMP_ROOT/sfx-build" -G Ninja \
     -DCMAKE_CXX_FLAGS="-static-libgcc -static-libstdc++" \
     -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_DISABLE_FIND_PACKAGE_SDL3=ON \
     -DBUILD_TESTING=OFF
 cmake --build "$TMP_ROOT/sfx-build" --target saturn-sfx -j 4
 cp "$TMP_ROOT/sfx-build/saturn-sfx" "$STAGE_DIR/saturn-sfx"
@@ -85,6 +86,10 @@ FFMPEG_LGPL_CACHE="$FFMPEG_CACHE_DIR/ffmpeg-7.1.1-COPYING.LGPLv2.1"
 
 if [ ! -f "$FFMPEG_TAR" ] && { [ ! -f "$FFMPEG_BIN_CACHE" ] || [ ! -f "$FFMPEG_LGPL_CACHE" ]; }; then
     mkdir -p "$FFMPEG_CACHE_DIR"
+    if ! command -v curl >/dev/null 2>&1; then
+        echo "ERROR: curl is needed to download the FFmpeg source (no cache)" >&2
+        exit 1
+    fi
     curl -fsSL "https://ffmpeg.org/releases/ffmpeg-7.1.1.tar.xz" -o "$FFMPEG_TAR"
 fi
 if [ -f "$FFMPEG_TAR" ]; then
@@ -119,6 +124,20 @@ if ! grep -q 'LGPL version 2.1' "$TMP_ROOT/ffmpeg_strings.txt"; then
     echo "ERROR: could not verify LGPL version 2.1 in ffmpeg; refusing to pack" >&2
     exit 1
 fi
+
+# Only system libraries that every x86_64 glibc Linux has may be NEEDED.
+ALLOWED_LIBS="libc.so.6 libm.so.6 libpthread.so.0 libdl.so.2 ld-linux-x86-64.so.2 libgcc_s.so.1"
+for bin in ffmpeg saturn-sfx saturn-assets; do
+    for lib in $(readelf -d "$STAGE_DIR/$bin" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
+        case " $ALLOWED_LIBS " in
+            *" $lib "*) ;;
+            *) echo "ERROR: $bin needs $lib (not a base system library); refusing to pack" >&2
+               exit 1 ;;
+        esac
+    done
+    glibc="$(objdump -T "$STAGE_DIR/$bin" | sed -n 's/.*GLIBC_\([0-9.]*\).*/\1/p' | sort -uV | tail -n1)"
+    echo "    $bin needs glibc ${glibc:-none}"
+done
 
 cp "$REPO_ROOT/LICENSE" "$STAGE_DIR/LICENSE"
 cp "$FFMPEG_LGPL_CACHE" "$STAGE_DIR/COPYING.LGPLv2.1"

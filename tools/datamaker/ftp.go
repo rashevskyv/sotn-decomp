@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -24,6 +25,8 @@ type FTPTarget struct {
 
 const ftpTimeout = 60 * time.Second
 
+var pasvNumRe = regexp.MustCompile(`\d+`)
+
 // A PS1-only upload replaces the stitched Saturn F_*.BIN rooms on the console
 // with PS1 stock files; the Saturn folders there stay.
 const ftpNoSaturnWarning = "Warning: no Saturn disc in this run. The upload replaces the Saturn-stitched rooms on the Switch with PS1 files. Add your Saturn JP disc to keep the Saturn rooms."
@@ -31,7 +34,11 @@ const ftpNoSaturnWarning = "Warning: no Saturn disc in this run. The upload repl
 // ParseFTPAddr accepts HOST, HOST:PORT, [user[:pass]@]HOST[:PORT] and an
 // optional ftp:// prefix. The default port 5000 is the Switch FTP server.
 func ParseFTPAddr(s, user, pass, root string) (FTPTarget, error) {
-	s = strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(s), "ftp://"), "/")
+	s = strings.TrimSpace(s)
+	if len(s) >= 6 && strings.EqualFold(s[:6], "ftp://") {
+		s = s[6:]
+	}
+	s = strings.TrimSuffix(s, "/")
 	if at := strings.LastIndexByte(s, '@'); at >= 0 {
 		u, p, hasPass := strings.Cut(s[:at], ":")
 		if user == "" {
@@ -47,6 +54,9 @@ func ParseFTPAddr(s, user, pass, root string) (FTPTarget, error) {
 	}
 	if _, _, err := net.SplitHostPort(s); err != nil {
 		s = net.JoinHostPort(strings.Trim(s, "[]"), "5000")
+	}
+	if pass == "" {
+		pass = os.Getenv("SOTN_FTP_PASS")
 	}
 	if user == "" {
 		user = "anonymous"
@@ -120,19 +130,13 @@ func (c *ftpClient) pasv() (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	l, r := strings.IndexByte(msg, '('), strings.LastIndexByte(msg, ')')
-	if l < 0 || r < l {
+	// the last six numbers, with or without parentheses
+	f := pasvNumRe.FindAllString(msg, -1)
+	if len(f) < 6 {
 		return nil, fmt.Errorf("bad PASV reply %q", msg)
 	}
-	f := strings.Split(msg[l+1:r], ",")
-	if len(f) != 6 {
-		return nil, fmt.Errorf("bad PASV reply %q", msg)
-	}
-	p1, e1 := strconv.Atoi(strings.TrimSpace(f[4]))
-	p2, e2 := strconv.Atoi(strings.TrimSpace(f[5]))
-	if e1 != nil || e2 != nil {
-		return nil, fmt.Errorf("bad PASV reply %q", msg)
-	}
+	p1, _ := strconv.Atoi(f[len(f)-2])
+	p2, _ := strconv.Atoi(f[len(f)-1])
 	return net.DialTimeout("tcp", net.JoinHostPort(c.host, strconv.Itoa(p1*256+p2)), ftpTimeout)
 }
 
@@ -165,7 +169,6 @@ func (c *ftpClient) store(local, remote string) error {
 	_, copyErr := io.Copy(deadlineWriter{data}, f)
 	closeErr := data.Close()
 	if _, _, err := c.read(2); err != nil { // 226 or 250
-
 		return err
 	}
 	if copyErr != nil {
@@ -185,7 +188,7 @@ func (c *ftpClient) remoteSize(remote string) (int64, error) {
 	}
 	data, err := c.pasv()
 	if err != nil {
-		return -1, nil
+		return 0, err
 	}
 	code, _, err = c.cmd(0, "LIST %s", remote)
 	if err != nil {
@@ -199,30 +202,37 @@ func (c *ftpClient) remoteSize(remote string) (int64, error) {
 	_ = data.SetDeadline(time.Now().Add(ftpTimeout))
 	listing, _ := io.ReadAll(data)
 	data.Close()
-	if _, _, err := c.read(226); err != nil {
+	if _, _, err := c.read(2); err != nil {
 		return 0, err
 	}
 	base := path.Base(remote)
 	for _, line := range strings.Split(string(listing), "\n") {
 		fs := strings.Fields(line)
-		if len(fs) >= 9 && fs[len(fs)-1] == base {
-			return strconv.ParseInt(fs[4], 10, 64)
+		if len(fs) < 9 {
+			continue
+		}
+		if last := fs[len(fs)-1]; last == base || last == remote {
+			if n, err := strconv.ParseInt(fs[4], 10, 64); err == nil {
+				return n, nil
+			}
 		}
 	}
-	return 0, fmt.Errorf("%s not in LIST after upload", remote)
+	return -1, nil // names only or an unknown format: sizes not checked
 }
 
 // putFile uploads to a temp name, renames it and checks the size.
 func (c *ftpClient) putFile(local, remote string, size int64, sizeWarned *bool, log func(string)) error {
 	tmp := remote + ".dm_tmp"
-	if err := c.store(local, tmp); err != nil {
-		return err
+	err := c.store(local, tmp)
+	if err == nil {
+		_, _, _ = c.cmd(0, "DELE %s", remote) // some servers cannot rename onto a file
+		_, _, err = c.cmd(350, "RNFR %s", tmp)
 	}
-	_, _, _ = c.cmd(0, "DELE %s", remote) // some servers cannot rename onto a file
-	if _, _, err := c.cmd(350, "RNFR %s", tmp); err != nil {
-		return err
+	if err == nil {
+		_, _, err = c.cmd(250, "RNTO %s", remote)
 	}
-	if _, _, err := c.cmd(250, "RNTO %s", remote); err != nil {
+	if err != nil {
+		_, _, _ = c.cmd(0, "DELE %s", tmp) // best effort: no half file left
 		return err
 	}
 	got, err := c.remoteSize(remote)
