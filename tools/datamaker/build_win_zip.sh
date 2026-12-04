@@ -8,7 +8,8 @@ cd "$REPO_ROOT"
 
 VERSION="$(sed -n 's/^set(SOTN_VERSION "\([^"]*\)")/\1/p' CMakeLists.txt | head -n1)"
 if [ -z "$VERSION" ]; then
-    VERSION="0.8.223"
+    echo "ERROR: could not read SOTN_VERSION from CMakeLists.txt" >&2
+    exit 1
 fi
 
 OUT_ZIP="${1:-$REPO_ROOT/out/sotn-datamaker-${VERSION}-win64.zip}"
