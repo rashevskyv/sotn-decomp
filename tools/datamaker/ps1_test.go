@@ -73,7 +73,7 @@ func TestCleanISOEntryName(t *testing.T) {
 	if got, err := cleanISOEntryName("DRA.BIN;1", false); err != nil || got != "DRA.BIN" {
 		t.Fatalf("got %q, %v", got, err)
 	}
-	for _, bad := range []string{"../evil;1", "a/b;1", "..", ".", "CON", "nul.txt", "COM1", "LPT9.BIN", "TRAILING ;1"} {
+	for _, bad := range []string{"../evil;1", "a/b;1", "..", ".", "CON", "CONIN$", "conout$.bin", "nul.txt", "COM0", "COM1", "LPT0.DAT", "LPT9.BIN", "TRAILING ;1"} {
 		if _, err := cleanISOEntryName(bad, false); err == nil {
 			t.Fatalf("expected error for %q", bad)
 		}
