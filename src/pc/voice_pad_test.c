@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Cutscene_PadFilter (src/pc/voice.c): with dialogue_skip on, Cross and
 // Start belong to the dialogue only while it shows. A script that waits
-// outside a text box with no text ahead (the Librarian's room and shop)
+// outside a text box with no text ahead (the Librarian's room and shop),
+// or parked on a flag before its first box (ST0 before Dracula speaks),
 // leaves them to the game.
 #include <assert.h>
 #include <game.h>
@@ -41,9 +42,20 @@ int main(void) {
                                  CSOP_END_CUTSCENE};
     static const u8 box[] = {'H', 'i', CSOP_WAIT_FOR_FLAG, 1,
                              CSOP_NEXT_DIALOG, CSOP_END_CUTSCENE};
-    Entity e = {0};
+    // ST0: the script waits for Richter at the throne, text after it
+    // (assets/st/st0/cutscene_script_psx.yaml)
+    static const u8 st0[] = {CSOP_WAIT_FOR_FLAG, 0, CSOP_PLAY_SOUND, 0, 0x81,
+                             'D', 'i', 'e', CSOP_END_CUTSCENE};
+    Entity e = {0}, dracula = {0};
     e.step = 1;
     e.flags = FLAG_HAS_PRIMS;
+    dracula.step = 1;
+    dracula.flags = FLAG_HAS_PRIMS;
+
+    // ST0 room 0 before the dialogue: Cross jumps, Start pauses (C168)
+    assert(Tap(&dracula, st0, PAD_CROSS) == PAD_CROSS);
+    assert(Tap(&dracula, st0, PAD_CROSS) == PAD_CROSS);
+    assert(Tap(&dracula, st0, PAD_START) == PAD_START);
 
     // the Librarian's room: no box, the script waits on flag 0
     assert(Tap(&e, parked, PAD_CROSS) == PAD_CROSS);

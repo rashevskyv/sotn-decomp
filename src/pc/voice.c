@@ -207,7 +207,10 @@ void Cutscene_SkipReset(void) {
 // A script that waits (on a flag, a sound) outside a text box with no
 // text ahead shows no dialogue, so Cross and Start stay the game's. The
 // Librarian's script waits so the whole time the player is in his room
-// and in his shop. Between two boxes the dialogue keeps them.
+// and in his shop. A flag wait outside a box is the game's too, text
+// ahead or not: ST0 waits for Richter at the throne with Dracula's lines
+// ahead, and Richter must jump on the way (C168). Between two boxes the
+// dialogue keeps them.
 bool Cutscene_TrySkip(Entity* self, const u8* script, bool skipping) {
     if (self->step < 1 || self->step > 6 ||
         !(self->flags & FLAG_HAS_PRIMS) || skipping) {
@@ -222,7 +225,8 @@ bool Cutscene_TrySkip(Entity* self, const u8* script, bool skipping) {
     }
     if (self->step == 1 &&
         !(box_first && script >= box_first && script <= box_end) &&
-        !TextAhead(script)) {
+        (*script == CSOP_WAIT_FOR_FLAG ||
+         *script == CSOP_WAIT_FOR_FLAG_RESET || !TextAhead(script))) {
         return false;
     }
     dialogue_frame = g_Timer;
