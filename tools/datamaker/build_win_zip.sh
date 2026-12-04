@@ -131,9 +131,11 @@ fi
 
 cp "$REPO_ROOT/LICENSE" "$STAGE_DIR/LICENSE"
 cp "$FFMPEG_LGPL_CACHE" "$STAGE_DIR/COPYING.LGPLv2.1"
-if [ -f "$REPO_ROOT/tools/saturn/sound-player/ymir/LICENSE" ]; then
-    cp "$REPO_ROOT/tools/saturn/sound-player/ymir/LICENSE" "$STAGE_DIR/COPYING.GPLv3"
+if [ ! -f "$REPO_ROOT/tools/saturn/sound-player/ymir/LICENSE" ]; then
+    echo "ERROR: missing Ymir COPYING.GPLv3 license at $REPO_ROOT/tools/saturn/sound-player/ymir/LICENSE" >&2
+    exit 1
 fi
+cp "$REPO_ROOT/tools/saturn/sound-player/ymir/LICENSE" "$STAGE_DIR/COPYING.GPLv3"
 cp "$REPO_ROOT/tools/datamaker/THIRD_PARTY.txt" "$STAGE_DIR/THIRD_PARTY.txt"
 cp "$REPO_ROOT/docs/DATAMAKER.md" "$STAGE_DIR/DATAMAKER.md"
 cp "$REPO_ROOT/docs/DATAMAKER.uk.md" "$STAGE_DIR/DATAMAKER.uk.md"
