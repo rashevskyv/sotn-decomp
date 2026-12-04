@@ -41,7 +41,10 @@ enum {
     BUG_BUDGET = 48 * 1024 * 1024, // Switch 1: under 50 MB
 };
 
-enum Job { IDLE, ENCODE, SAVE };
+enum Job { IDLE, COLLECT, SAVE };
+// The steps of a capture, timed for info.txt: the GL calls on the render
+// thread, then the copy out of the mapped PBO on the worker.
+enum Step { T_BLIT, T_READ, T_MAP, T_UNMAP, T_COPY, STEPS };
 
 // One frame of the bug ring file. Little endian: every target is.
 typedef struct {
@@ -87,7 +90,8 @@ typedef struct {
     unsigned stage;
     int room, x, y, aspect;
     bool home;
-    Uint64 presents, shots, readback_ns;
+    Uint64 presents, shots, readback_ns, worst_ns;
+    Uint64 step_ns[STEPS], step_n[STEPS], step_max[STEPS];
 } SaveRequest;
 
 extern int g_Lang;
@@ -112,15 +116,39 @@ static SDL_Semaphore* wake;
 static SDL_AtomicInt job, stop;
 static bool tried, save_pending, saving;
 static int menu_presents;
-static Sample sample;
 static SaveRequest request;
 static GlitchNotice reply, notice;
 static Uint64 notice_until;
 
-static GLuint fbo, color, pack;
-static GLsync fence;
-static bool capture_failed, gl_unavailable;
-static Uint64 next_sample, presents, shots, readback_ns;
+// A capture takes at least three presents. Each GL step starts only after
+// the GPU signaled the fence of the step before (polled with timeout 0,
+// never waited for): present N blits the window into the set's own
+// renderbuffer, a later present reads it into the set's PBO, a
+// later one maps the PBO for the worker, which copies it out (GPU memory
+// can be uncached: the render thread never reads it). When the worker has
+// copied it, the next present unmaps it. No GL call uses a result of its
+// own frame, so a driver that syncs inside glReadPixels or the map finds
+// the work done. Three sets keep 30 fps captures while the worker spends
+// ~60 ms on a PNG (Switch). The one FBO gets the set's renderbuffer before
+// each blit and read: the driver tracks the renderbuffers, not the FBO.
+enum { SETS = 3 };
+enum { FREE, BLITTED, READ_ISSUED, READY, MAPPED };
+static GLuint fbo, color[SETS], pack[SETS];
+static GLsync fence[SETS];
+static int step[SETS];
+static Uint64 order[SETS]; // shots at the blit: the oldest set maps first
+static bool used[SETS];    // the set did a capture: its GL work is warm
+static bool fresh;         // this present touched a set that was not warm
+static bool gl_saved;      // this present saved the GL state of the game
+static GLint old_read_fb, old_draw_fb, old_pack;
+static bool old_scissor;
+static Sample samples[SETS];
+static Sample collect;       // the mapped set's sample, for the worker
+static const Uint8* mapped;  // the mapped PBO, read by the worker
+static SDL_AtomicInt copied; // the worker is done with mapped
+static bool gl_unavailable;
+static Uint64 next_sample, presents, shots, readback_ns, worst_ns;
+static Uint64 step_ns[STEPS], step_n[STEPS], step_max[STEPS];
 static PsyzOverlayFrameCB previous_present;
 
 static void Encode(void) {
@@ -229,6 +257,18 @@ static bool WriteInfo(const char* path) {
             request.readback_ns / (1000000.0 * request.shots),
             request.readback_ns / (1000000.0 * request.presents),
             encode_ns / (1000000.0 * encoded), ring_capacity);
+    // Ms per call of each step, and the worst present of the render thread.
+    static const char* const steps[STEPS] = {"blit", "read", "map", "unmap",
+                                             "worker_copy"};
+    for (int i = 0; i < STEPS; i++) {
+        fprintf(f, "ring_ms_%s=%.3f\n", steps[i],
+                request.step_n[i]
+                    ? request.step_ns[i] / (1000000.0 * request.step_n[i])
+                    : 0.0);
+        fprintf(f, "ring_max_ms_%s=%.3f\n", steps[i],
+                request.step_max[i] / 1000000.0);
+    }
+    fprintf(f, "ring_ms_worst_present=%.3f\n", request.worst_ns / 1000000.0);
     for (unsigned i = 0; i < count; i++) {
         Sample s = frames[(oldest + i) % FRAME_COUNT].sample;
         fprintf(f, "%02u.png %+.3f s %dx%d\n", i,
@@ -375,14 +415,16 @@ static void SaveAll(void) {
     }
 }
 
+static void Collect(void);
+
 static int Worker(void* unused) {
     (void)unused;
     SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
     for (;;) {
         SDL_WaitSemaphore(wake);
         int work = SDL_GetAtomicInt(&job);
-        if (work == ENCODE) {
-            Encode();
+        if (work == COLLECT) {
+            Collect();
         } else if (work == SAVE) {
             SaveAll();
         }
@@ -477,22 +519,88 @@ static void Submit(enum Job work) {
 
 static bool StartReadback(void) {
     glGenFramebuffers(1, &fbo);
-    glGenRenderbuffers(1, &color);
-    glGenBuffers(1, &pack);
-    if (!fbo || !color || !pack) {
+    glGenRenderbuffers(SETS, color);
+    glGenBuffers(SETS, pack);
+    if (!fbo || !color[0] || !pack[0]) {
         return false;
     }
     GLint old;
     glGetIntegerv(GL_RENDERBUFFER_BINDING, &old);
-    glBindRenderbuffer(GL_RENDERBUFFER, color);
-    glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, FRAME_W, FRAME_H);
-    glBindRenderbuffer(GL_RENDERBUFFER, (GLuint)old);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo);
-    glFramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                              GL_RENDERBUFFER, color);
-    glBindBuffer(GL_PIXEL_PACK_BUFFER, pack);
-    glBufferData(GL_PIXEL_PACK_BUFFER, PIXEL_BYTES, NULL, GL_STREAM_READ);
-    return glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    bool ok = true;
+    for (int i = 0; i < SETS; i++) {
+        glBindRenderbuffer(GL_RENDERBUFFER, color[i]);
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, FRAME_W, FRAME_H);
+        glFramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                                  GL_RENDERBUFFER, color[i]);
+        ok = ok && glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) ==
+                       GL_FRAMEBUFFER_COMPLETE;
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, pack[i]);
+        glBufferData(GL_PIXEL_PACK_BUFFER, PIXEL_BYTES, NULL, GL_STREAM_READ);
+    }
+    glBindRenderbuffer(GL_RENDERBUFFER, (GLuint)old);
+    return ok;
+}
+
+// Save the game's GL state before the first ring GL call of a present;
+// presents without ring GL work skip the glGet calls.
+static void TouchGl(int set) {
+    fresh |= !used[set];
+    if (gl_saved) {
+        return;
+    }
+    gl_saved = true;
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &old_read_fb);
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &old_draw_fb);
+    glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &old_pack);
+    old_scissor = glIsEnabled(GL_SCISSOR_TEST);
+    glDisable(GL_SCISSOR_TEST);
+    // Drop errors the game renderer left, so only our own calls count.
+    while (glGetError() != GL_NO_ERROR) {
+    }
+}
+
+static void RestoreGl(void) {
+    if (!gl_saved) {
+        return;
+    }
+    gl_saved = false;
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, (GLuint)old_pack);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)old_read_fb);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)old_draw_fb);
+    if (old_scissor) {
+        glEnable(GL_SCISSOR_TEST);
+    }
+}
+
+// The set's renderbuffer in the FBO, bound to target.
+static void BindSet(GLenum target, int set) {
+    glBindFramebuffer(target, fbo);
+    glFramebufferRenderbuffer(target, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER,
+                              color[set]);
+}
+
+// A fence after the set's GL step. On a GL error the sample is dropped and
+// the set is free again.
+static bool Fence(int set, int next) {
+    fence[set] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (fence[set] && glGetError() == GL_NO_ERROR) {
+        step[set] = next;
+        return true;
+    }
+    if (fence[set]) {
+        glDeleteSync(fence[set]);
+        fence[set] = NULL;
+    }
+    step[set] = FREE;
+    return false;
+}
+
+static void Timed(enum Step s, Uint64 start) {
+    Uint64 ns = SDL_GetTicksNS() - start;
+    step_ns[s] += ns;
+    step_n[s]++;
+    step_max[s] = SDL_max(step_max[s], ns);
 }
 
 // The values of the debug overlay (port_menu.c DrawOverlay) for this frame.
@@ -531,7 +639,8 @@ static void FillRecord(RingRecord* r) {
     snprintf(r->lang, sizeof(r->lang), "%s", g_Lang ? "uk" : "en");
 }
 
-static void TakeFrame(Uint64 now, bool png_due, bool bug_due) {
+// Present N: blit the window into the set's rows of the renderbuffer.
+static void TakeFrame(int set, Uint64 now, bool png_due, bool bug_due) {
     int win_w, win_h;
     SDL_Window* window = SDL_GL_GetCurrentWindow();
     if (!window || !SDL_GetWindowSizeInPixels(window, &win_w, &win_h)) {
@@ -555,49 +664,44 @@ static void TakeFrame(Uint64 now, bool png_due, bool bug_due) {
         return;
     }
 
-    GLint read_fb, draw_fb, old_pack;
-    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read_fb);
-    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw_fb);
-    glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &old_pack);
-    bool scissor = glIsEnabled(GL_SCISSOR_TEST);
-    glDisable(GL_SCISSOR_TEST);
-    // Drop errors the game renderer left, so only our own calls count.
-    while (glGetError() != GL_NO_ERROR) {
-    }
-    capture_failed = false;
+    TouchGl(set);
     if (!fbo && !StartReadback()) {
         gl_unavailable = true;
-    } else {
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo);
-        // Flip the output while scaling it down to the logical frame size.
-        glBlitFramebuffer(p.sx, win_h - p.ey, p.ex, win_h - p.sy,
-                          0, h, w, 0, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo);
-        glBindBuffer(GL_PIXEL_PACK_BUFFER, pack);
-        glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
-        fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-        capture_failed = !fence || glGetError() != GL_NO_ERROR;
-        sample = (Sample){now, w, h, png_due, bug_due};
-        if (bug_due) {
-            FillRecord(&sample.meta);
-        }
-        shots++;
-    }
-    glBindBuffer(GL_PIXEL_PACK_BUFFER, (GLuint)old_pack);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)read_fb);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)draw_fb);
-    if (scissor) {
-        glEnable(GL_SCISSOR_TEST);
-    }
-    if (gl_unavailable) {
         fprintf(stderr, "[glitch] GL readback unavailable\n");
+        return;
     }
+    Uint64 start = SDL_GetTicksNS();
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    BindSet(GL_DRAW_FRAMEBUFFER, set);
+    // Flip the output while scaling it down to the logical frame size.
+    glBlitFramebuffer(p.sx, win_h - p.ey, p.ex, win_h - p.sy,
+                      0, h, w, 0, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    if (Fence(set, BLITTED)) {
+        order[set] = shots;
+        samples[set] = (Sample){now, w, h, png_due, bug_due};
+        if (bug_due) {
+            FillRecord(&samples[set].meta);
+        }
+    }
+    shots++;
+    Timed(T_BLIT, start);
+}
+
+// The blit is done: read the set's renderbuffer into its PBO.
+static void ReadSet(int set) {
+    TouchGl(set);
+    Uint64 start = SDL_GetTicksNS();
+    BindSet(GL_READ_FRAMEBUFFER, set);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, pack[set]);
+    glReadPixels(0, 0, samples[set].w, samples[set].h, GL_RGBA,
+                 GL_UNSIGNED_BYTE, NULL);
+    Fence(set, READ_ISSUED);
+    Timed(T_READ, start);
 }
 
 // RGBA8 to RGB565 into the next bug ring slot, shrunk to fit BUG_W x BUG_H.
-static void PackBugFrame(const Uint8* src) {
-    int sw = sample.w, sh = sample.h;
+static void PackBugFrame(const Uint8* src, const Sample* sample) {
+    int sw = sample->w, sh = sample->h;
     int dh = SDL_min(sh, BUG_H), dw = sw * dh / sh;
     if (dw > BUG_W) {
         dw = BUG_W;
@@ -618,42 +722,92 @@ static void PackBugFrame(const Uint8* src) {
             *d++ = (Uint16)((p[0] >> 3) << 11 | (p[1] >> 2) << 5 | p[2] >> 3);
         }
     }
-    bug_meta[at] = sample.meta;
+    bug_meta[at] = sample->meta;
     bug_meta[at].w = (Uint16)dw;
     bug_meta[at].h = (Uint16)dh;
 }
 
-static void CollectFrame(bool idle) {
+// Worker: copy the mapped PBO once, in order, to pixels (it is free: the
+// job was IDLE), then pack the bug frame and encode the PNG from the copy.
+static void Collect(void) {
     Uint64 start = SDL_GetTicksNS();
-    GLenum ready = glClientWaitSync(fence, 0, 0);
-    if (ready != GL_TIMEOUT_EXPIRED) {
-        glDeleteSync(fence);
-        fence = NULL;
-        bool to_png = sample.png && idle;
-        bool to_bug = sample.bug && bug && !saving;
-        if (ready != GL_WAIT_FAILED && !capture_failed && (to_png || to_bug)) {
-            GLint old;
-            GLsizeiptr bytes = (GLsizeiptr)sample.w * sample.h * 4;
-            glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &old);
-            glBindBuffer(GL_PIXEL_PACK_BUFFER, pack);
-            const void* src = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, bytes,
-                                              GL_MAP_READ_BIT);
-            if (src && to_png) {
-                SDL_memcpy(pixels, src, bytes);
-                png_sample = sample;
-            }
-            if (src && to_bug) {
-                PackBugFrame(src);
-            }
-            bool mapped = src && glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
-            glBindBuffer(GL_PIXEL_PACK_BUFFER, (GLuint)old);
-            if (mapped && to_png) {
-                Submit(ENCODE);
+    Sample s = collect;
+    SDL_memcpy(pixels, mapped, (size_t)s.w * s.h * 4);
+    SDL_SetAtomicInt(&copied, 1);
+    if (s.bug) {
+        PackBugFrame(pixels, &s);
+    }
+    Timed(T_COPY, start);
+    if (s.png) {
+        png_sample = s;
+        Encode();
+    }
+}
+
+// The read is done: map the PBO for the worker. The set stays MAPPED until
+// the worker has copied it.
+static void MapSet(int set) {
+    Sample* s = &samples[set];
+    s->bug = s->bug && bug && !saving;
+    step[set] = FREE;
+    if (!s->png && !s->bug) {
+        used[set] = true;
+        return;
+    }
+    TouchGl(set);
+    Uint64 start = SDL_GetTicksNS();
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, pack[set]);
+    mapped = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0,
+                              (GLsizeiptr)s->w * s->h * 4, GL_MAP_READ_BIT);
+    Timed(T_MAP, start);
+    if (mapped) {
+        step[set] = MAPPED;
+        collect = *s;
+        SDL_SetAtomicInt(&copied, 0);
+        Submit(COLLECT);
+    }
+}
+
+// The next step of each set whose last step the GPU has finished. Nothing
+// here waits for the GPU or reads GPU memory.
+static void Advance(void) {
+    int oldest_set = -1;
+    for (int i = 0; i < SETS; i++) {
+        if (step[i] == MAPPED && SDL_GetAtomicInt(&copied)) {
+            TouchGl(i);
+            Uint64 start = SDL_GetTicksNS();
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, pack[i]);
+            glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+            mapped = NULL;
+            step[i] = FREE;
+            used[i] = true;
+            Timed(T_UNMAP, start);
+        }
+        GLenum ready = fence[i] ? glClientWaitSync(fence[i], 0, 0)
+                                : GL_TIMEOUT_EXPIRED;
+        if (ready != GL_TIMEOUT_EXPIRED) {
+            glDeleteSync(fence[i]);
+            fence[i] = NULL;
+            if (ready == GL_WAIT_FAILED) {
+                step[i] = FREE; // the sample is dropped
+            } else if (step[i] == BLITTED) {
+                ReadSet(i);
+            } else {
+                step[i] = READY;
             }
         }
-        capture_failed = false; // a bad sample is dropped alone
+        if (step[i] != FREE && step[i] != MAPPED &&
+            (oldest_set < 0 || order[i] < order[oldest_set])) {
+            oldest_set = i;
+        }
     }
-    readback_ns += SDL_GetTicksNS() - start;
+    // Frames go to the worker in capture order: the oldest set maps first,
+    // once it is READY. One mapped set at a time, only for an idle worker;
+    // a waiting save goes first.
+    if (oldest_set >= 0 && step[oldest_set] == READY && !mapped &&
+        !save_pending && SDL_GetAtomicInt(&job) == IDLE) {
+        MapSet(oldest_set);
+    }
 }
 
 static void ShowNotice(const char* message, int word) {
@@ -665,10 +819,19 @@ const GlitchNotice* GlitchRing_Notice(void) {
     return SDL_GetTicks() < notice_until ? &notice : NULL;
 }
 
-static void StartSave(void) {
+// The timing stats for info.txt and the ring header, as of now.
+static void CopyStats(void) {
     request.presents = presents;
     request.shots = shots;
     request.readback_ns = readback_ns;
+    request.worst_ns = worst_ns;
+    SDL_memcpy(request.step_ns, step_ns, sizeof(step_ns));
+    SDL_memcpy(request.step_n, step_n, sizeof(step_n));
+    SDL_memcpy(request.step_max, step_max, sizeof(step_max));
+}
+
+static void StartSave(void) {
+    CopyStats();
     save_pending = false;
     saving = true;
     Submit(SAVE);
@@ -740,6 +903,46 @@ void GlitchRing_MenuDrawn(void) {
     menu_presents = 3;
 }
 
+// The free set to capture this present into, or -1.
+static int Due(Uint64 now, bool menu_visible, bool* png_due, bool* bug_due) {
+    bool idle = SDL_GetAtomicInt(&job) == IDLE;
+    if (save_pending && idle) {
+        StartSave();
+        return -1;
+    }
+    if (!g_GlitchRing || PortMenu_IsOpen() || menu_visible || gl_unavailable ||
+        saving) {
+        next_sample = next_bug = 0;
+        return -1;
+    }
+    int set = 0;
+    while (set < SETS && step[set] != FREE) {
+        set++;
+    }
+    if (set == SETS || (!worker && (tried || !StartWorker()))) {
+        return -1;
+    }
+    Uint64 now_ns = SDL_GetTicksNS();
+    // Only the worker uses pixels, and it gets a frame only when idle.
+    *png_due = now >= next_sample;
+    // A present a little early still takes the frame: 30 fps on 60 Hz.
+    *bug_due = bug && now_ns + bug_period / 4 >= next_bug;
+    if (!*png_due && !*bug_due) {
+        return -1;
+    }
+    if (*png_due) {
+        next_sample = next_sample && now - next_sample < SAMPLE_MS
+                          ? next_sample + SAMPLE_MS
+                          : now + SAMPLE_MS;
+    }
+    if (*bug_due) {
+        next_bug = next_bug && now_ns < next_bug + bug_period
+                       ? next_bug + bug_period
+                       : now_ns + bug_period;
+    }
+    return set;
+}
+
 static void OnPresent(void) {
     if (previous_present) {
         previous_present();
@@ -759,42 +962,25 @@ static void OnPresent(void) {
         notice_until = now + 4500;
         saving = false;
     }
-    if (fence) {
-        CollectFrame(idle);
-        idle = SDL_GetAtomicInt(&job) == IDLE;
-    }
-    if (save_pending && idle) {
-        StartSave();
-        return;
-    }
-    if (!g_GlitchRing || PortMenu_IsOpen() || menu_visible || gl_unavailable ||
-        saving) {
-        next_sample = next_bug = 0;
-        return;
-    }
-    if (fence || (!worker && (tried || !StartWorker()))) {
-        return;
-    }
-    Uint64 now_ns = SDL_GetTicksNS();
-    bool png_due = idle && now >= next_sample;
-    // A present a little early still takes the frame: 30 fps on 60 Hz.
-    bool bug_due = bug && now_ns + bug_period / 4 >= next_bug;
-    if (!png_due && !bug_due) {
-        return;
-    }
-    if (png_due) {
-        next_sample = next_sample && now - next_sample < SAMPLE_MS
-                          ? next_sample + SAMPLE_MS
-                          : now + SAMPLE_MS;
-    }
-    if (bug_due) {
-        next_bug = next_bug && now_ns < next_bug + bug_period
-                       ? next_bug + bug_period
-                       : now_ns + bug_period;
-    }
+    // Due() is not timed: it can start the worker and allocate the rings.
+    fresh = false;
     Uint64 start = SDL_GetTicksNS();
-    TakeFrame(now, png_due, bug_due);
-    readback_ns += SDL_GetTicksNS() - start;
+    Advance();
+    Uint64 ns = SDL_GetTicksNS() - start;
+    bool png_due = false, bug_due = false;
+    int set = Due(now, menu_visible, &png_due, &bug_due);
+    start = SDL_GetTicksNS();
+    if (set >= 0) {
+        TakeFrame(set, now, png_due, bug_due);
+    }
+    RestoreGl();
+    ns += SDL_GetTicksNS() - start;
+    readback_ns += ns;
+    // The first pass of each set (GL objects made, driver warm-up) is not
+    // counted in the worst present.
+    if (!fresh && ns > worst_ns) {
+        worst_ns = ns;
+    }
 }
 
 void GlitchRing_Init(const char* version) {
@@ -812,18 +998,16 @@ void GlitchRing_Shutdown(void) {
         SDL_SignalSemaphore(wake);
         SDL_WaitThread(worker, NULL);
         if (save_pending) {
-            request.presents = presents;
-            request.shots = shots;
-            request.readback_ns = readback_ns;
+            CopyStats();
             SaveAll();
         }
     }
     if (fbo && SDL_GL_GetCurrentContext()) {
-        if (fence) {
-            glDeleteSync(fence);
+        for (int i = 0; i < SETS; i++) {
+            glDeleteSync(fence[i]); // 0 is ignored; a mapped PBO unmaps
         }
-        glDeleteBuffers(1, &pack);
-        glDeleteRenderbuffers(1, &color);
+        glDeleteBuffers(SETS, pack);
+        glDeleteRenderbuffers(SETS, color);
         glDeleteFramebuffers(1, &fbo);
         fbo = 0;
     }
