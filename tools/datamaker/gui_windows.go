@@ -75,23 +75,27 @@ const (
 )
 
 const (
-	idcPS1Edit     = 101
-	idcPS1Browse   = 102
-	idcSatEdit     = 103
-	idcSatBrowse   = 104
-	idcSatClear    = 105
-	idcPSPEdit     = 106
-	idcPSPBrowse   = 107
-	idcPSPClear    = 108
-	idcRadSwitch   = 109
-	idcRadWindows  = 110
-	idcOutEdit     = 111
-	idcOutBrowse   = 112
-	idcOutPreview  = 113
-	idcStartBtn    = 114
-	idcProgress    = 115
-	idcStatus      = 116
-	idcLogEdit     = 117
+	idcPS1Edit    = 101
+	idcPS1Browse  = 102
+	idcSatEdit    = 103
+	idcSatBrowse  = 104
+	idcSatClear   = 105
+	idcPSPEdit    = 106
+	idcPSPBrowse  = 107
+	idcPSPClear   = 108
+	idcRadSwitch  = 109
+	idcRadWindows = 110
+	idcOutEdit    = 111
+	idcOutBrowse  = 112
+	idcOutPreview = 113
+	idcStartBtn   = 114
+	idcProgress   = 115
+	idcStatus     = 116
+	idcLogEdit    = 117
+	idcManEdit    = 118
+	idcManFileBtn = 119
+	idcManDirBtn  = 120
+	idcManClear   = 121
 )
 
 type point struct{ X, Y int32 }
@@ -214,6 +218,7 @@ type guiApp struct {
 	ps1Edit    uintptr
 	satEdit    uintptr
 	pspEdit    uintptr
+	manEdit    uintptr
 	radSwitch  uintptr
 	radWindows uintptr
 	outEdit    uintptr
@@ -371,12 +376,12 @@ func (a *guiApp) browseFile(title string, filterPairs []string, editHwnd uintptr
 	}
 }
 
-func (a *guiApp) browseFolder() {
+func (a *guiApp) browseFolderFor(editHwnd uintptr, title string, onUpdate func()) {
 	disp := make([]uint16, 1024)
 	bi := browseInfoW{
 		HwndOwner:      a.hwnd,
 		PszDisplayName: &disp[0],
-		LpszTitle:      u16("Select your Switch SD card drive/folder, or the folder containing sotn.exe:"),
+		LpszTitle:      u16(title),
 		UlFlags:        bifReturnOnlyFSDirs | bifNewDialogStyle,
 	}
 	pidl, _, _ := pSHBrowseForFolderW.Call(uintptr(unsafe.Pointer(&bi)))
@@ -387,9 +392,15 @@ func (a *guiApp) browseFolder() {
 	pathBuf := make([]uint16, 1024)
 	ok, _, _ := pSHGetPathFromIDListW.Call(pidl, uintptr(unsafe.Pointer(&pathBuf[0])))
 	if ok != 0 {
-		setControlText(a.outEdit, syscall.UTF16ToString(pathBuf))
-		a.updateOutPreview()
+		setControlText(editHwnd, syscall.UTF16ToString(pathBuf))
+		if onUpdate != nil {
+			onUpdate()
+		}
 	}
+}
+
+func (a *guiApp) browseFolder() {
+	a.browseFolderFor(a.outEdit, "Select your Switch SD card drive/folder, or the folder containing sotn.exe:", a.updateOutPreview)
 }
 
 func (a *guiApp) startWork() {
@@ -403,6 +414,7 @@ func (a *guiApp) startWork() {
 	ps1 := strings.TrimSpace(getControlText(a.ps1Edit))
 	saturn := strings.TrimSpace(getControlText(a.satEdit))
 	psp := strings.TrimSpace(getControlText(a.pspEdit))
+	manInput := strings.TrimSpace(getControlText(a.manEdit))
 	outDir := strings.TrimSpace(getControlText(a.outEdit))
 	mode := a.targetMode()
 
@@ -427,14 +439,26 @@ func (a *guiApp) startWork() {
 		a.appendLog(fmt.Sprintf("sotn-native Data Maker (for port version %s)", PortVersion))
 		a.appendLog("Checking PlayStation 1 USA disc: " + ps1)
 
+		var pspInfo *PSPDiscInfo
+		jpMan, pspMan, autoMan := ResolveVoiceManifests(exeDirectory(), manInput, "", "")
 		if psp != "" {
-			pspID, pspErr := ValidatePSPDiscID(psp)
+			a.appendLog("Checking PSP disc: " + psp)
+			var pspErr error
+			pspInfo, pspErr = OpenPSPDisc(psp)
 			if pspErr != nil {
 				a.appendLog(fmt.Sprintf("Warning: PSP check failed (%v); skipping voice sets.", pspErr))
-			} else if pspID != ExpectedPSPID {
-				a.appendLog(fmt.Sprintf("Warning: PSP disc is %s (expected %s); skipping voice sets.", pspID, ExpectedPSPID))
 			} else {
-				a.appendLog(fmt.Sprintf("Note: PSP EU disc (%s) recognized, but voice sets (voice/jp/, voice/psp/) are skipped (manifests not bundled yet).", pspID))
+				defer pspInfo.Close()
+				if pspInfo.EUAssetsMatch {
+					a.appendLog(fmt.Sprintf("Verified PSP EU disc (%s): Maria/familiar hashes match.", pspInfo.DiscID))
+				} else {
+					a.appendLog(fmt.Sprintf("Note: PSP disc is %s (%s); voice clips will be verified by path + SHA-256.", pspInfo.DiscID, pspInfo.EUMismatch))
+				}
+				if jpMan == "" && pspMan == "" {
+					a.appendLog("Note: no voice manifests selected or found next to sotn-datamaker.exe; voice/jp/ and voice/psp/ will be skipped.")
+				} else if autoMan {
+					a.appendLog(fmt.Sprintf("Auto-detected voice manifests next to exe (jp=%v, psp=%v).", jpMan != "", pspMan != ""))
+				}
 			}
 		}
 
@@ -469,10 +493,24 @@ func (a *guiApp) startWork() {
 
 		a.appendLog("Extracting files (never touches sotn.ini, bu00/, bu10/, music/, or existing voice/)...")
 
-		ps1MaxPct := 100
-		if satInfo != nil {
-			ps1MaxPct = 50
+		hasSat := satInfo != nil
+		hasVoices := pspInfo != nil && (jpMan != "" || pspMan != "")
+		phases := 1
+		if hasSat {
+			phases++
 		}
+		if hasVoices {
+			phases++
+		}
+		ps1MaxPct := 100 / phases
+		satStartPct := ps1MaxPct
+		satSpanPct := 100 / phases
+		voiceStartPct := ps1MaxPct
+		if hasSat {
+			voiceStartPct = satStartPct + satSpanPct
+		}
+		voiceSpanPct := 100 - voiceStartPct
+
 		lastPct := -1
 		report, err := ExtractPS1US(info, outDir, mode, func(done, total int, rel string) {
 			pct := 0
@@ -496,11 +534,11 @@ func (a *guiApp) startWork() {
 		}
 		a.appendLog(fmt.Sprintf("PS1 done: wrote %d files to %s", report.FilesCount, report.DataDir))
 
-		if satInfo != nil {
+		if hasSat {
 			assetsExe := FindHelperBinary("saturn-assets")
 			sfxExe := FindHelperBinary("saturn-sfx")
 			satRep, err := ExtractSaturnJP(satInfo, report.OutputBase, assetsExe, sfxExe, a.appendLog, func(pct int, msg string) {
-				pPostMessageW.Call(a.hwnd, msgAppProgress, uintptr(50+pct/2), 0)
+				pPostMessageW.Call(a.hwnd, msgAppProgress, uintptr(satStartPct+(pct*satSpanPct)/100), 0)
 				a.appendLog(msg)
 			})
 			if err != nil {
@@ -511,16 +549,45 @@ func (a *guiApp) startWork() {
 				satRep.StagesConverted, satRep.StitchesWritten, satRep.MariaCopied))
 		}
 
+		var voiceRep *VoiceExtractReport
+		if hasVoices {
+			ffmpegExe := FindHelperBinary("ffmpeg")
+			a.appendLog("Extracting PSP voice packs (JP/PSP)...")
+			lastVPct := -1
+			voiceRep, err = ExtractPSPVoices(pspInfo, report.OutputBase, jpMan, pspMan, ffmpegExe, a.appendLog, func(done, total int) {
+				if total <= 0 {
+					return
+				}
+				pct := voiceStartPct + (done*voiceSpanPct)/total
+				if pct != lastVPct || done == total {
+					lastVPct = pct
+					pPostMessageW.Call(a.hwnd, msgAppProgress, uintptr(pct), uintptr(done))
+				}
+			})
+			if err != nil {
+				a.finishWork(err, "")
+				return
+			}
+		}
+
 		var summary string
 		if satWarning != "" {
 			summary = satWarning + "\n\n"
 		}
+		voiceSummary := ""
+		if voiceRep != nil && len(voiceRep.Sets) > 0 {
+			var parts []string
+			for _, s := range voiceRep.Sets {
+				parts = append(parts, fmt.Sprintf("voice/%s: %d/%d", s.SetName, s.Extracted, s.TotalClips))
+			}
+			voiceSummary = "\nVoices: " + strings.Join(parts, ", ")
+		}
 		if mode == TargetSwitch {
-			summary = fmt.Sprintf("Done! Wrote %d files to:\n%s\n\nCopy sotn.nro into switch\\sotn-native\\ if needed, insert the SD card into your Switch, and start sotn-native from the Homebrew Menu.",
-				report.FilesCount, report.DataDir)
+			summary += fmt.Sprintf("Done! Wrote %d files to:\n%s%s\n\nCopy sotn.nro into switch\\sotn-native\\ if needed, insert the SD card into your Switch, and start sotn-native from the Homebrew Menu.",
+				report.FilesCount, report.DataDir, voiceSummary)
 		} else {
-			summary = fmt.Sprintf("Done! Wrote %d files to:\n%s\n\nStart sotn.exe to play.",
-				report.FilesCount, report.DataDir)
+			summary += fmt.Sprintf("Done! Wrote %d files to:\n%s%s\n\nStart sotn.exe to play.",
+				report.FilesCount, report.DataDir, voiceSummary)
 		}
 		a.appendLog(strings.ReplaceAll(summary, "\n", " "))
 		a.finishWork(nil, summary)
@@ -558,10 +625,17 @@ func (a *guiApp) wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintp
 		case idcSatClear:
 			setControlText(a.satEdit, "")
 		case idcPSPBrowse:
-			a.browseFile("Select PSP Europe disc (.iso or .cso)",
+			a.browseFile("Select PSP Dracula X Chronicles disc (.iso or .cso)",
 				[]string{"PSP images (*.iso;*.cso)", "*.iso;*.cso", "All files (*.*)", "*.*"}, a.pspEdit)
 		case idcPSPClear:
 			setControlText(a.pspEdit, "")
+		case idcManFileBtn:
+			a.browseFile("Select manifest_voice_jp.json or manifest_voice_pspen.json",
+				[]string{"Voice manifests (*.json)", "*.json", "All files (*.*)", "*.*"}, a.manEdit)
+		case idcManDirBtn:
+			a.browseFolderFor(a.manEdit, "Select folder containing manifest_voice_jp.json / manifest_voice_pspen.json:", nil)
+		case idcManClear:
+			setControlText(a.manEdit, "")
 		case idcOutBrowse:
 			a.browseFolder()
 		case idcRadSwitch, idcRadWindows:
@@ -653,12 +727,21 @@ func (a *guiApp) buildControls() {
 	satClr := a.createCtrl("BUTTON", "Clear", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 568, y, 68, 24, idcSatClear)
 	y += 32
 
-	a.createCtrl("STATIC", "3. PSP Europe disc (.iso or .cso, ULES-00841) [Optional - JP/PSP voices]:", wsChild|wsVisible, 0, 16, y, 620, 18, 0)
+	a.createCtrl("STATIC", "3. PSP Dracula X Chronicles disc (.iso or .cso) [Optional - JP/PSP voices]:", wsChild|wsVisible, 0, 16, y, 620, 18, 0)
 	y += 20
 	a.pspEdit = a.createCtrl("EDIT", "", wsChild|wsVisible|wsTabStop|esAutoHScroll, wsExClientEdge, 16, y, 452, 24, idcPSPEdit)
 	pspBtn := a.createCtrl("BUTTON", "Browse...", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 476, y, 86, 24, idcPSPBrowse)
 	pspClr := a.createCtrl("BUTTON", "Clear", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 568, y, 68, 24, idcPSPClear)
 	y += 28
+
+	a.createCtrl("STATIC", "3b. Voice manifests (.json or folder) [Optional - needed for voices if not next to .exe]:", wsChild|wsVisible, 0, 16, y, 620, 18, 0)
+	y += 20
+	a.manEdit = a.createCtrl("EDIT", "", wsChild|wsVisible|wsTabStop|esAutoHScroll, wsExClientEdge, 16, y, 378, 24, idcManEdit)
+	manFileBtn := a.createCtrl("BUTTON", "File...", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 402, y, 74, 24, idcManFileBtn)
+	manDirBtn := a.createCtrl("BUTTON", "Folder...", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 482, y, 80, 24, idcManDirBtn)
+	manClr := a.createCtrl("BUTTON", "Clear", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 568, y, 68, 24, idcManClear)
+	y += 28
+
 	a.createCtrl("STATIC", "Note: ps1vram_uk.bin is not needed here (Ukrainian labels are already inside sotn.nro / sotn.exe).", wsChild|wsVisible, 0, 16, y, 620, 18, 0)
 	y += 26
 
@@ -695,10 +778,21 @@ func (a *guiApp) buildControls() {
 	}
 	a.updateOutPreview()
 
+	if jp, pp, auto := ResolveVoiceManifests(exeDirectory(), "", "", ""); auto {
+		pick := jp
+		if pick == "" {
+			pick = pp
+		}
+		if pick != "" {
+			setControlText(a.manEdit, filepath.Dir(pick))
+		}
+	}
+
 	a.controls = []uintptr{
 		a.ps1Edit, ps1Btn,
 		a.satEdit, satBtn, satClr,
 		a.pspEdit, pspBtn, pspClr,
+		a.manEdit, manFileBtn, manDirBtn, manClr,
 		a.radSwitch, a.radWindows,
 		a.outEdit, outBtn, a.startBtn,
 	}
@@ -744,7 +838,7 @@ func runGUI() error {
 		uintptr(unsafe.Pointer(className)),
 		uintptr(unsafe.Pointer(title)),
 		uintptr(style),
-		0x80000000, 0x80000000, 668, 565,
+		0x80000000, 0x80000000, 668, 616,
 		0, 0, hInst, 0,
 	)
 	if hwnd == 0 {

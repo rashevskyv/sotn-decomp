@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cross-compile sotn-datamaker and its Saturn Windows helpers in WSL
+# Cross-compile sotn-datamaker and its Windows helpers in WSL
 # and package them into one standalone Windows 10/11 zip (no game data).
 set -euo pipefail
 
@@ -19,7 +19,7 @@ esac
 
 export PATH="/usr/lib/go-1.24/bin:$HOME/.cargo/bin:$PATH"
 
-for tool in go cargo x86_64-w64-mingw32-g++ x86_64-w64-mingw32-windres cmake ninja python3; do
+for tool in go cargo x86_64-w64-mingw32-g++ x86_64-w64-mingw32-gcc x86_64-w64-mingw32-windres x86_64-w64-mingw32-strip cmake ninja make python3; do
     if ! command -v "$tool" >/dev/null 2>&1; then
         echo "ERROR: missing required build tool: $tool" >&2
         exit 1
@@ -65,6 +65,48 @@ cmake -S "$REPO_ROOT/tools/saturn/sound-player" -B "$TMP_ROOT/sfx-build" -G Ninj
 cmake --build "$TMP_ROOT/sfx-build" --target saturn-sfx -j 4
 cp "$TMP_ROOT/sfx-build/saturn-sfx.exe" "$STAGE_DIR/saturn-sfx.exe"
 
+echo "==> Preparing minimal static ffmpeg.exe (ATRAC3+ voice decoder)"
+FFMPEG_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/sotn-datamaker"
+FFMPEG_TAR="$FFMPEG_CACHE_DIR/ffmpeg-7.1.1.tar.xz"
+FFMPEG_SHA256="733984395e0dbbe5c046abda2dc49a5544e7e0e1e2366bba849222ae9e3a03b1"
+FFMPEG_EXE_CACHE="$FFMPEG_CACHE_DIR/ffmpeg-7.1.1-win64-atrac3p.exe"
+if [ -n "${FFMPEG_EXE:-}" ] && [ -f "$FFMPEG_EXE" ]; then
+    cp "$FFMPEG_EXE" "$STAGE_DIR/ffmpeg.exe"
+elif [ -f "$FFMPEG_EXE_CACHE" ]; then
+    cp "$FFMPEG_EXE_CACHE" "$STAGE_DIR/ffmpeg.exe"
+else
+    mkdir -p "$FFMPEG_CACHE_DIR" "$TMP_ROOT/ffmpeg-src" "$TMP_ROOT/ffmpeg-build"
+    if [ ! -f "$FFMPEG_TAR" ]; then
+        curl -fsSL "https://ffmpeg.org/releases/ffmpeg-7.1.1.tar.xz" -o "$FFMPEG_TAR"
+    fi
+    echo "${FFMPEG_SHA256}  ${FFMPEG_TAR}" | sha256sum -c -
+    tar -xf "$FFMPEG_TAR" -C "$TMP_ROOT/ffmpeg-src" --strip-components=1
+    (
+        cd "$TMP_ROOT/ffmpeg-build"
+        "$TMP_ROOT/ffmpeg-src/configure" \
+            --arch=x86_64 \
+            --target-os=mingw32 \
+            --cross-prefix=x86_64-w64-mingw32- \
+            --enable-static --disable-shared \
+            --extra-ldflags="-static -static-libgcc" \
+            --disable-everything \
+            --disable-programs --enable-ffmpeg \
+            --disable-doc --disable-autodetect --disable-x86asm \
+            --disable-network --disable-bsfs --disable-hwaccels \
+            --enable-small \
+            --enable-protocol=file \
+            --enable-demuxer=wav \
+            --enable-decoder=atrac3p,atrac3,pcm_s16le \
+            --enable-filter=aresample,volume,aformat \
+            --enable-encoder=pcm_s16le \
+            --enable-muxer=pcm_s16le
+        make -j 4 ffmpeg.exe
+        x86_64-w64-mingw32-strip ffmpeg.exe
+    )
+    cp "$TMP_ROOT/ffmpeg-build/ffmpeg.exe" "$FFMPEG_EXE_CACHE"
+    cp "$FFMPEG_EXE_CACHE" "$STAGE_DIR/ffmpeg.exe"
+fi
+
 cp "$REPO_ROOT/docs/DATAMAKER.md" "$STAGE_DIR/DATAMAKER.md"
 cp "$REPO_ROOT/docs/DATAMAKER.uk.md" "$STAGE_DIR/DATAMAKER.uk.md"
 
@@ -74,13 +116,13 @@ import os, sys, zipfile
 
 stage_dir, out_zip = sys.argv[1], sys.argv[2]
 root_parent = os.path.dirname(stage_dir)
-banned_ext = (".bin", ".cue", ".iso", ".cso", ".pcm", ".wav", ".xa", ".at3", ".str", ".vb", ".vh", ".seq")
+banned_ext = (".bin", ".cue", ".iso", ".cso", ".pcm", ".wav", ".xa", ".at3", ".str", ".vb", ".vh", ".seq", ".json")
 tmp_zip = out_zip + ".tmp"
 with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
     for base, _, files in sorted(os.walk(stage_dir)):
         for fn in sorted(files):
-            if fn.lower().endswith(banned_ext):
-                raise SystemExit(f"REFUSING to pack game data file: {fn}")
+            if fn.lower().endswith(banned_ext) or "manifest_voice" in fn.lower():
+                raise SystemExit(f"REFUSING to pack game data or voice manifest: {fn}")
             full = os.path.join(base, fn)
             arc = os.path.relpath(full, root_parent).replace("\\", "/")
             zf.write(full, arc)

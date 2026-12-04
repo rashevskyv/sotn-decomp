@@ -5,14 +5,28 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 )
 
+func exeDirectory() string {
+	if exe, err := os.Executable(); err == nil {
+		return filepath.Dir(exe)
+	}
+	if wd, err := os.Getwd(); err == nil {
+		return wd
+	}
+	return "."
+}
+
 func main() {
 	ps1Path := flag.String("ps1", "", "Path to PlayStation 1 USA disc image (.cue or .bin)")
 	saturnPath := flag.String("saturn", "", "Optional path to Sega Saturn JP disc image (.cue or .bin)")
-	pspPath := flag.String("psp", "", "Optional path to PSP EU disc image (.iso or .cso)")
+	pspPath := flag.String("psp", "", "Optional path to PSP Dracula X Chronicles disc image (.iso or .cso)")
+	voiceManifests := flag.String("voice-manifests", "", "Optional folder (or .json file) with manifest_voice_jp.json / manifest_voice_pspen.json")
+	voiceJP := flag.String("voice-jp", "", "Optional path to manifest_voice_jp.json")
+	voicePSP := flag.String("voice-psp", "", "Optional path to manifest_voice_pspen.json")
 	outDir := flag.String("out", "", "Output folder (Switch SD root or Windows sotn.exe folder)")
 	targetStr := flag.String("target", "switch", "Target layout: switch or windows")
 	checkOnly := flag.Bool("check-only", false, "Validate disc image(s) without writing files")
@@ -59,17 +73,6 @@ func main() {
 		os.Exit(2)
 	}
 
-	if strings.TrimSpace(*pspPath) != "" {
-		pspID, pspErr := ValidatePSPDiscID(*pspPath)
-		if pspErr != nil {
-			fmt.Fprintf(os.Stderr, "Warning: PSP image check failed (%v); skipping PSP voices.\n", pspErr)
-		} else if pspID != ExpectedPSPID {
-			fmt.Fprintf(os.Stderr, "Warning: PSP disc is %s (expected %s); skipping PSP voices (voice manifests are also not bundled yet).\n", pspID, ExpectedPSPID)
-		} else {
-			fmt.Fprintf(os.Stderr, "Note: PSP EU disc (%s) verified, but voice sets (voice/jp/, voice/psp/) are skipped because voice manifests are not bundled in this release.\n", pspID)
-		}
-	}
-
 	fmt.Printf("sotn-datamaker for sotn-native %s\n", PortVersion)
 	fmt.Printf("Checking PS1 US disc: %s\n", *ps1Path)
 
@@ -96,6 +99,28 @@ func main() {
 		} else {
 			defer satInfo.Source.Close()
 			fmt.Printf("Verified Saturn JP (%s): %d files (all required SHA-1 hashes match)\n", satInfo.DiscID, len(satInfo.Files))
+		}
+	}
+
+	var pspInfo *PSPDiscInfo
+	jpMan, pspMan, autoMan := ResolveVoiceManifests(exeDirectory(), *voiceManifests, *voiceJP, *voicePSP)
+	if strings.TrimSpace(*pspPath) != "" {
+		fmt.Printf("Checking PSP disc: %s\n", *pspPath)
+		pspInfo, err = OpenPSPDisc(*pspPath)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Warning: PSP image check failed (%v); skipping PSP voices.\n", err)
+		} else {
+			defer pspInfo.Close()
+			if pspInfo.EUAssetsMatch {
+				fmt.Printf("Verified PSP EU disc (%s): Maria/familiar hashes match.\n", pspInfo.DiscID)
+			} else {
+				fmt.Printf("Note: PSP disc is %s (%s); checking voice clips by path + SHA-256.\n", pspInfo.DiscID, pspInfo.EUMismatch)
+			}
+			if jpMan == "" && pspMan == "" {
+				fmt.Println("Note: no voice manifests given or found next to sotn-datamaker; voice/jp/ and voice/psp/ will be skipped.")
+			} else if autoMan {
+				fmt.Printf("Auto-detected voice manifests next to executable (jp=%v, psp=%v).\n", jpMan != "", pspMan != "")
+			}
 		}
 	}
 
@@ -137,5 +162,27 @@ func main() {
 		}
 		fmt.Printf("Saturn done: %d stages, %d stitches, %d Maria files, HORSE.BIN\n",
 			satReport.StagesConverted, satReport.StitchesWritten, satReport.MariaCopied)
+	}
+
+	if pspInfo != nil && (jpMan != "" || pspMan != "") {
+		ffmpegExe := FindHelperBinary("ffmpeg")
+		lastVPct := -1
+		vRep, err := ExtractPSPVoices(pspInfo, report.OutputBase, jpMan, pspMan, ffmpegExe, func(msg string) {
+			fmt.Println(" ", msg)
+		}, func(done, total int) {
+			pct := (done * 100) / total
+			if pct != lastVPct && (pct%20 == 0 || done == total) {
+				fmt.Printf("  [Voices %3d%%] %d / %d clips\n", pct, done, total)
+				lastVPct = pct
+			}
+		})
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			os.Exit(1)
+		}
+		for _, s := range vRep.Sets {
+			fmt.Printf("Voices done (%s): %d/%d clips -> %s/voice/%s\n",
+				s.SetName, s.Extracted, s.TotalClips, report.OutputBase, s.SetName)
+		}
 	}
 }

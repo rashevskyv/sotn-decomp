@@ -18,15 +18,45 @@ import (
 var ErrPSPModifiedOrWrongRegion = errors.New("This PSP image does not match the expected Europe release (ULES-00841).")
 
 var pspRequiredHashes = map[string]string{
-	"PSP_GAME/USRDIR/res/ps/PSPBIN/cen.bin":     "5e2584e90e876ac2c35c6e5a18e5760015b13fcb",
-	"PSP_GAME/USRDIR/res/ps/PSPBIN/dra.bin":     "2ba697c152e240ee0d69619f4a460d145fae04c0",
-	"PSP_GAME/USRDIR/res/ps/PSPBIN/maria.bin":   "d50f2c928f7a01fb489628658f4c72a029befbd4",
+	"PSP_GAME/USRDIR/res/ps/PSPBIN/cen.bin":       "5e2584e90e876ac2c35c6e5a18e5760015b13fcb",
+	"PSP_GAME/USRDIR/res/ps/PSPBIN/dra.bin":       "2ba697c152e240ee0d69619f4a460d145fae04c0",
+	"PSP_GAME/USRDIR/res/ps/PSPBIN/maria.bin":     "d50f2c928f7a01fb489628658f4c72a029befbd4",
 	"PSP_GAME/USRDIR/res/ps/snd_e/SE/sd_mar2.spk": "9c8f2de887a41a893515b1142f532f2998ea211f",
 }
 
 type pspISOEntry struct {
+	rel    string
 	lba    uint32
 	length uint32
+}
+
+type PSPDiscInfo struct {
+	Reader        *pspDiscReader
+	DiscID        string
+	RootLBA       uint32
+	RootLen       uint32
+	EUAssetsMatch bool
+	EUMismatch    string
+	Files         map[string]pspISOEntry
+}
+
+func (p *PSPDiscInfo) Close() error {
+	if p != nil && p.Reader != nil {
+		return p.Reader.Close()
+	}
+	return nil
+}
+
+func (p *PSPDiscInfo) EnsureFileIndex() error {
+	if p.Files != nil {
+		return nil
+	}
+	files := make(map[string]pspISOEntry)
+	if err := p.Reader.collectFiles(p.RootLBA, p.RootLen, "", files, 0); err != nil {
+		return err
+	}
+	p.Files = files
+	return nil
 }
 
 type pspDiscReader struct {
@@ -169,7 +199,7 @@ func (p *pspDiscReader) findEntry(rootLBA, rootLen uint32, targetRel string) (*p
 						lba := binary.LittleEndian.Uint32(dirBytes[off+2 : off+6])
 						size := binary.LittleEndian.Uint32(dirBytes[off+10 : off+14])
 						if !wantDir {
-							return &pspISOEntry{lba: lba, length: size}, nil
+							return &pspISOEntry{rel: targetRel, lba: lba, length: size}, nil
 						}
 						curLBA, curLen = lba, size
 						found = true
@@ -186,29 +216,77 @@ func (p *pspDiscReader) findEntry(rootLBA, rootLen uint32, targetRel string) (*p
 	return nil, nil
 }
 
-func ValidatePSPDiscID(isoPath string) (string, error) {
+func (p *pspDiscReader) collectFiles(dirLBA, dirLen uint32, prefix string, out map[string]pspISOEntry, depth int) error {
+	if depth > 16 {
+		return errors.New("PSP ISO directory tree too deep")
+	}
+	dirBytes, err := p.readBytes(dirLBA, dirLen)
+	if err != nil {
+		return fmt.Errorf("read PSP directory %q: %w", prefix, err)
+	}
+	off := 0
+	for off < len(dirBytes) {
+		recLen := int(dirBytes[off])
+		if recLen == 0 {
+			off = ((off / 2048) + 1) * 2048
+			continue
+		}
+		if off+recLen > len(dirBytes) || recLen < 34 {
+			break
+		}
+		nameLen := int(dirBytes[off+32])
+		if 33+nameLen <= recLen {
+			rawName := dirBytes[off+33 : off+33+nameLen]
+			if !(len(rawName) == 1 && (rawName[0] == 0 || rawName[0] == 1)) {
+				clean := strings.TrimRight(strings.Split(string(rawName), ";")[0], ".")
+				if clean != "" {
+					lba := binary.LittleEndian.Uint32(dirBytes[off+2 : off+6])
+					size := binary.LittleEndian.Uint32(dirBytes[off+10 : off+14])
+					isDir := (dirBytes[off+25] & 2) != 0
+					rel := clean
+					if prefix != "" {
+						rel = prefix + "/" + clean
+					}
+					if isDir {
+						if err := p.collectFiles(lba, size, rel, out, depth+1); err != nil {
+							return err
+						}
+					} else {
+						out[strings.ToLower(rel)] = pspISOEntry{rel: rel, lba: lba, length: size}
+					}
+				}
+			}
+		}
+		off += recLen
+	}
+	return nil
+}
+
+func OpenPSPDisc(isoPath string) (*PSPDiscInfo, error) {
 	if strings.TrimSpace(isoPath) == "" {
-		return "", errors.New("no PSP image path")
+		return nil, errors.New("no PSP image path")
 	}
 	r, err := openPSPDisc(isoPath)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	defer r.Close()
 
 	sec16, err := r.readSector(16)
 	if err != nil || len(sec16) < 170 || string(sec16[1:6]) != "CD001" {
-		return "", fmt.Errorf("%s is not a valid PSP ISO/CSO image", filepath.Base(isoPath))
+		r.Close()
+		return nil, fmt.Errorf("%s is not a valid PSP ISO/CSO image", filepath.Base(isoPath))
 	}
 	rootLBA := binary.LittleEndian.Uint32(sec16[158:162])
 	rootLen := binary.LittleEndian.Uint32(sec16[166:170])
 
 	umdEntry, err := r.findEntry(rootLBA, rootLen, "UMD_DATA.BIN")
 	if err != nil {
-		return "", err
+		r.Close()
+		return nil, err
 	}
 	if umdEntry == nil {
-		return "", fmt.Errorf("%s is not a PSP UMD image (UMD_DATA.BIN missing)", filepath.Base(isoPath))
+		r.Close()
+		return nil, fmt.Errorf("%s is not a PSP UMD image (UMD_DATA.BIN missing)", filepath.Base(isoPath))
 	}
 	size := umdEntry.length
 	if size > 256 {
@@ -216,31 +294,58 @@ func ValidatePSPDiscID(isoPath string) (string, error) {
 	}
 	umd, err := r.readBytes(umdEntry.lba, size)
 	if err != nil {
-		return "", err
+		r.Close()
+		return nil, err
 	}
 	id := strings.TrimSpace(strings.SplitN(string(umd), "|", 2)[0])
-	if id != ExpectedPSPID {
-		return id, fmt.Errorf("%w (found %s)", ErrPSPModifiedOrWrongRegion, id)
+
+	info := &PSPDiscInfo{
+		Reader:        r,
+		DiscID:        id,
+		RootLBA:       rootLBA,
+		RootLen:       rootLen,
+		EUAssetsMatch: true,
 	}
 
 	for rel, wantSHA1 := range pspRequiredHashes {
 		e, err := r.findEntry(rootLBA, rootLen, path.Clean(rel))
 		if err != nil {
-			return id, fmt.Errorf("read PSP %s: %w", rel, err)
+			r.Close()
+			return nil, fmt.Errorf("read PSP %s: %w", rel, err)
 		}
 		if e == nil {
-			return id, fmt.Errorf("%w (missing %s)", ErrPSPModifiedOrWrongRegion, rel)
+			info.EUAssetsMatch = false
+			info.EUMismatch = fmt.Sprintf("missing %s", rel)
+			break
 		}
 		data, err := r.readBytes(e.lba, e.length)
 		if err != nil {
-			return id, fmt.Errorf("read PSP %s: %w", rel, err)
+			r.Close()
+			return nil, fmt.Errorf("read PSP %s: %w", rel, err)
 		}
 		sum := sha1.Sum(data)
 		gotSHA1 := hex.EncodeToString(sum[:])
 		if gotSHA1 != wantSHA1 {
-			return id, fmt.Errorf("%w (%s SHA-1 mismatch)", ErrPSPModifiedOrWrongRegion, rel)
+			info.EUAssetsMatch = false
+			info.EUMismatch = fmt.Sprintf("%s SHA-1 mismatch", rel)
+			break
 		}
 	}
 
-	return id, nil
+	return info, nil
+}
+
+func ValidatePSPDiscID(isoPath string) (string, error) {
+	info, err := OpenPSPDisc(isoPath)
+	if err != nil {
+		return "", err
+	}
+	defer info.Close()
+	if !info.EUAssetsMatch {
+		if info.DiscID != ExpectedPSPID {
+			return info.DiscID, fmt.Errorf("%w (found %s, %s)", ErrPSPModifiedOrWrongRegion, info.DiscID, info.EUMismatch)
+		}
+		return info.DiscID, fmt.Errorf("%w (%s)", ErrPSPModifiedOrWrongRegion, info.EUMismatch)
+	}
+	return info.DiscID, nil
 }
