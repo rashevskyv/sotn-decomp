@@ -119,12 +119,12 @@ if [ ! -f "$FFMPEG_EXE_CACHE" ]; then
 fi
 
 cp "$FFMPEG_EXE_CACHE" "$STAGE_DIR/ffmpeg.exe"
-FF_STRINGS="$(strings "$STAGE_DIR/ffmpeg.exe")"
-if printf '%s\n' "$FF_STRINGS" | grep -qE -- '--enable-gpl|--enable-nonfree|GPL version 3'; then
+strings "$STAGE_DIR/ffmpeg.exe" > "$TMP_ROOT/ffmpeg_strings.txt"
+if grep -qE -- '--enable-gpl|--enable-nonfree|GPL version 3' "$TMP_ROOT/ffmpeg_strings.txt"; then
     echo "ERROR: ffmpeg.exe was built with GPL/nonfree options; refusing to pack" >&2
     exit 1
 fi
-if ! printf '%s\n' "$FF_STRINGS" | grep -q 'LGPL version 2.1'; then
+if ! grep -q 'LGPL version 2.1' "$TMP_ROOT/ffmpeg_strings.txt"; then
     echo "ERROR: could not verify LGPL version 2.1 in ffmpeg.exe; refusing to pack" >&2
     exit 1
 fi
