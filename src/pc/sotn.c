@@ -121,6 +121,12 @@ bool InitDraData(void);
 s32 func_800EDB58(u8 primType, s32 count);
 
 static void GameLoopCallback(void) {
+    if (Rewind_Hold()) {
+        void PortMenu_PollGamepad(void);
+        PortMenu_PollGamepad();
+        Haptic_Stop(); // Haptic_Frame does not run during the hold
+        return;
+    }
     if (g_GameParams.stageOwnsAssets && g_GameState == Game_Play &&
         g_GameStep == Play_Init && g_GameEngineStep == Engine_Init &&
         D_8003C730 == 0) {
@@ -151,7 +157,6 @@ static void GameLoopCallback(void) {
               g_GameStep < Gameover_2;
     Psyz_HdTexEnable(castle ? 2 : 1);
     Replay_OnFrame();
-    Rewind_OnFrame();
     SpawnPoint_OnFrame();
     if (Haptic_OnHp(g_Status.hp)) { // before cheat_refill restores the HP
         SfxRumble_OnHurt();

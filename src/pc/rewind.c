@@ -1,22 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// State rewind (C98). The last 30 seconds of play are kept as one keyframe
+// State rewind (C98). Up to 30 seconds of play are kept as one keyframe
 // per second plus the buttons of every frame. To go back, a keyframe is
 // restored and the normal game loop runs the logged buttons up to the wanted
-// frame, with no drawing, no present and no vsync wait.
+// frame, drawing to VRAM with no vsync wait. Only the last two replayed
+// frames present.
 //
-// A keyframe is a raw copy of the game memory, taken in the vsync callback:
+// A keyframe is captured between completed game frames:
 //  - the writable data of the objects linked between rewind_lo.c and
 //    rewind_hi.c (stubs.c and the game core: DRA, Richter, Maria), less the
 //    buffers every frame rebuilds;
 //  - the .data and .bss of the open overlays (stage, servant, weapons), from
 //    the psyz registry of statically linked modules;
-//  - the seed of rand().
+//  - the seed of rand(), VRAM and the active GPU environments.
 // Overlays are linked into the program, so every pointer in the copy stays
 // valid while the same overlays are open: an overlay load drops all
 // keyframes. Each keyframe stores only the 1 KB blocks that differ from the
 // copy taken when the ring started.
 //
-// Not kept: VRAM, the SPU and the music position (psyz), the variables of the
+// Not kept: card I/O, the SPU and the music position (psyz), the variables of the
 // sound code that follow them (SOUND_VARS), and the settings of the port menu
 // (the ring restarts when the menu closes). So the sound does not go back, and
 // game code that waits for the sound code (func_80131F68 in the CD corridors)
@@ -24,6 +25,7 @@
 #include <game.h>
 #include <psyz/video.h>
 #include <psyz/audio.h>
+#include <psyz/gpu.h>
 #include "pc.h"
 #include "dra.h"
 #include "dra_bss.h"
@@ -43,7 +45,7 @@ void Rewind_Init(int testSeconds) {
         fprintf(stderr, "[rewind] not in this build (needs static modules)\n");
     }
 }
-void Rewind_OnFrame(void) {}
+int Rewind_OnFrame(void) { return 0; }
 void Rewind_OnLoad(const void* slot, const char* name) {}
 int Rewind_Busy(void) { return 0; }
 int Rewind_Hold(void) { return 0; }
@@ -69,6 +71,7 @@ extern int s_SfxLogOn;
 int Psyz_AudioIsPaused(void);
 unsigned Replay_CaptureState(void* out);
 bool Replay_StatesMatch(const void* expected, const void* actual, unsigned frame);
+bool SavePoint_IsBusy(void);
 #define REPLAY_STATE_MAX 5248
 
 #define KEY_FRAMES 60 // one keyframe per second
@@ -79,7 +82,13 @@ bool Replay_StatesMatch(const void* expected, const void* actual, unsigned frame
 // busy stage. Halved while malloc fails (Switch 1)
 #define ARENA_MAX (12u << 20)
 #define ARENA_MIN (2u << 20)
-#define HOLD_REPEAT 20 // frames between two steps while the key is held
+#define HOLD_REPEAT 2 // vblanks between visible rewind steps
+#define HOLD_STEP 6
+// frames replayed after a restore: two hidden, then two presented (Begin)
+#define REPLAY_MIN 4
+#define VRAM_WIDTH 1024
+#define VRAM_HEIGHT 512
+#define VRAM_BYTES (VRAM_WIDTH * VRAM_HEIGHT * sizeof(u16))
 
 // ---- the state of rand() --------------------------------------------------
 // These two take the place of the psyz ones (tools/psyz/decomp/src/libc2/
@@ -105,7 +114,7 @@ typedef struct {
 } Seg;
 static Seg s_core[256];
 static int s_ncore;
-static Seg s_segs[264];
+static Seg s_segs[265];
 static int s_nsegs;
 static u32 s_total;
 
@@ -118,7 +127,9 @@ static bool s_loaded; // an overlay changed: the keyframes are void
 static u8* s_base; // the segments when the ring started
 static u32 s_baseCap;
 static u8* s_dirty; // SaveKey: one flag per block of every segment
-static int s_quiet; // frames with no keyframe after a card write
+static bool s_cardGap; // resume history with a new key after card I/O
+static RECT s_vramRect = {0, 0, VRAM_WIDTH, VRAM_HEIGHT};
+static u8* s_vram;
 extern u32 g_QuickItem; // src/pc/quick_item.c
 static u8* s_arena;
 static u32 s_arenaCap, s_arenaPos;
@@ -133,9 +144,16 @@ typedef struct {
     u32 frame;
     u32 pos, size; // in s_arena
     Rng rng;
+    DRAWENV draw;
+    DISPENV disp;
+    bool cardGap; // replay must start here or later to reach this side
 } Key;
 static Key s_keys[MAX_KEYS];
 static int s_key0, s_nkeys;
+// Use the free tail of the arena for one interval during a held rewind.
+static Key s_preview[KEY_FRAMES / HOLD_STEP];
+static int s_npreview;
+static u32 s_previewFrom, s_previewPos, s_previewEnd;
 #define KEY(i) (&s_keys[(s_key0 + (i)) % MAX_KEYS])
 
 static u16 s_pads[LOG_LEN]; // the buttons of pad 1 the game saw, per frame
@@ -145,7 +163,6 @@ static bool s_release;      // after a rewind: no buttons until its keys are up
 static enum { REC, SEEK, HOLD } s_mode;
 static u32 s_cur, s_target;
 static u32 s_from;         // the frame where the key went down
-static bool s_resume;      // this seek ends in play, not in a hold
 static bool s_wasPaused;   // audio, before the first step back
 static int s_holdTicks;
 static PsyzVsyncMode s_vsync;
@@ -238,6 +255,7 @@ static void BuildSegs(void) {
         const Seg* g = &s_core[i];
         AddSeg(g->p, g->len, g->name, g->sect, g->origin);
     }
+    AddSeg(s_vram, VRAM_BYTES, "GPU", "VRAM", s_vram);
     for (int i = 0; i < LEN(s_ovl); i++) {
         const PsyzVitaOverlay* o = s_ovl[i].ovl;
         if (o) {
@@ -255,6 +273,9 @@ static u64 Hash(void) {
     Rng rng;
     for (int s = 0; s < s_nsegs; s++) {
         const u8* p = s_segs[s].p;
+        if (p == s_vram) {
+            continue; // VRAM is checked once at the end of each trial
+        }
         u32 n = s_segs[s].len, i;
         for (i = 0; i + 8 <= n; i += 8) {
             memcpy(&w, p + i, 8);
@@ -277,6 +298,7 @@ static void Reset(void) {
     s_nkeys = 0;
     s_key0 = 0;
     s_arenaPos = 0;
+    s_cardGap = false;
 }
 
 static void DropOldest(void) {
@@ -284,9 +306,15 @@ static void DropOldest(void) {
     s_nkeys--;
 }
 
-static void SaveKey(void) {
+static void ReadVram(u8* out) {
+    DrawSync(0);
+    StoreImage(&s_vramRect, (u_long*)out);
+    DrawSync(0);
+}
+
+static u32 KeySize(void) {
     u32 size = sizeof(Blk); // the end mark: no keyframe has size 0
-    u8* dirty = s_dirty;    // one compare of the state per keyframe
+    u8* dirty = s_dirty;
     for (int s = 0; s < s_nsegs; s++) {
         const Seg* g = &s_segs[s];
         for (u32 off = 0; off < g->len; off += BLOCK) {
@@ -296,6 +324,37 @@ static void SaveKey(void) {
             }
         }
     }
+    return size;
+}
+
+// Write the blocks selected by KeySize.
+static void WriteKey(Key* k, u32 frame, u32 pos, u32 size, bool cardGap) {
+    k->frame = frame;
+    k->pos = pos;
+    k->size = size;
+    GetDrawEnv(&k->draw);
+    GetDispEnv(&k->disp);
+    k->cardGap = cardGap;
+    memset(&k->rng, 0, sizeof(k->rng));
+    RngGet(&k->rng);
+    u8* out = s_arena + pos;
+    const u8* dirty = s_dirty;
+    for (int s = 0; s < s_nsegs; s++) {
+        const Seg* g = &s_segs[s];
+        for (u32 off = 0; off < g->len; off += BLOCK) {
+            u32 n = MIN(BLOCK, g->len - off);
+            if (*dirty++) {
+                Blk b = {s, n, off};
+                memcpy(out, &b, sizeof(b));
+                memcpy(out + sizeof(b), g->p + off, n);
+                out += sizeof(b) + n;
+            }
+        }
+    }
+}
+
+static void SaveKey(bool cardGap) {
+    u32 size = KeySize();
     if (size > s_arenaCap) {
         Reset(); // this stage changes more than the arena holds
         return;
@@ -314,26 +373,7 @@ static void SaveKey(void) {
            KEY(0)->pos < s_arenaPos + size) {
         DropOldest();
     }
-    Key* k = KEY(s_nkeys++);
-    k->frame = s_frame;
-    k->pos = s_arenaPos;
-    k->size = size;
-    memset(&k->rng, 0, sizeof(k->rng));
-    RngGet(&k->rng);
-    u8* out = s_arena + s_arenaPos;
-    dirty = s_dirty;
-    for (int s = 0; s < s_nsegs; s++) {
-        const Seg* g = &s_segs[s];
-        for (u32 off = 0; off < g->len; off += BLOCK) {
-            u32 n = MIN(BLOCK, g->len - off);
-            if (*dirty++) {
-                Blk b = {s, n, off};
-                memcpy(out, &b, sizeof(b));
-                memcpy(out + sizeof(b), g->p + off, n);
-                out += sizeof(b) + n;
-            }
-        }
-    }
+    WriteKey(KEY(s_nkeys++), s_frame, s_arenaPos, size, cardGap);
     s_arenaPos += size;
 }
 
@@ -350,6 +390,18 @@ static void Restore(const Key* k) {
         p += sizeof(b) + b.n;
     }
     RngSet(&k->rng);
+    DISPENV disp = k->disp;
+    DRAWENV draw = k->draw;
+    PutDispEnv(&disp);
+    // Native canvases clip a transfer touching the active draw area.
+    // Place the draw area outside both framebuffers for the VRAM upload.
+    const u32 corner = ((VRAM_HEIGHT - 1u) << 10) | (VRAM_WIDTH - 1u);
+    Psyz_GpuWriteGP0(0xE3000000u | corner);
+    Psyz_GpuWriteGP0(0xE4000000u | corner);
+    LoadImage(&s_vramRect, (u_long*)s_vram);
+    draw.isbg = 0;
+    PutDrawEnv(&draw);
+    DrawSync(0);
 }
 
 static void TestCompare(u32 frame);
@@ -358,15 +410,9 @@ static void TestTrialEnd(void);
 static void End(void) {
     Psyz_VideoSetVsyncMode(s_vsync);
     Psyz_VideoSkipPresent(0);
-    s_mode = REC;
     if (s_testFrames) {
+        s_mode = REC;
         TestTrialEnd();
-    } else if (s_resume) {
-        s_release = true;
-        fprintf(stderr, "[rewind] went back %u frames\n", s_from - s_frame);
-        if (!s_wasPaused) {
-            Psyz_AudioUnpause();
-        }
     } else {
         s_mode = HOLD;
         s_holdTicks = 0;
@@ -385,46 +431,103 @@ static void Begin(const Key* k, u32 t) {
         s_vsync = Psyz_VideoGetVsyncMode();
         Psyz_VideoSetVsyncMode(PSYZ_VSYNC_LIMITLESS);
     }
-    // the last good frame stays on the screen, and a step is fast
-    Psyz_VideoSkipPresent(1);
+    // Draw every replayed frame, including render-to-texture operations,
+    // but keep the last presented frame visible until the target is ready.
+    // The last two frames (both framebuffers) present at their own VSync,
+    // as they did when recorded: the present can sync a canvas back to VRAM
+    // (a layout or resolution change), so the end VRAM depends on it. The
+    // VSync of a frame comes before its draw and shows the other buffer, so
+    // the VSync of replayed frame j shows what frame j-2 drew: the first two
+    // replayed frames stay hidden, or the raw restored VRAM would show (Seek
+    // keeps REPLAY_MIN).
+    Psyz_VideoSkipPresent(s_cur + 2 < s_target);
     s_mode = SEEK;
     if (s_cur == s_target) {
         End();
-    } else {
-        // nothing to draw this frame (g_CurrentOT of the main loop)
-        ClearOTag(g_CurrentBuffer->ot, OTSIZE);
     }
 }
 
-static void Seek(u32 t, bool resume) {
-    if (t < KEY(0)->frame) {
-        t = KEY(0)->frame;
+static bool Seek(void) {
+    u32 t = s_frame > HOLD_STEP ? s_frame - HOLD_STEP : 0;
+    int i = s_nkeys - 1;
+    u32 limit = 0xFFFFFFFFu;
+    // Rebuild both native framebuffers before presenting. A restored 15-bit
+    // VRAM image alone lacks the wide/HD pixels of their host canvases.
+    while (i > 0 && KEY(i)->frame + REPLAY_MIN > t) {
+        if (KEY(i)->cardGap) {
+            // The last pre-save frame may have already sampled the input
+            // that starts the save on the following frame.
+            limit = MIN(limit, KEY(i)->frame > 1 ? KEY(i)->frame - 2 : 0);
+            t = MIN(t, limit);
+        }
+        i--;
     }
-    while (KEY(s_nkeys - 1)->frame > t) {
-        s_nkeys--; // the frames after t are another future now
+    if (t < KEY(0)->frame + REPLAY_MIN) {
+        if (KEY(0)->frame + REPLAY_MIN > limit) {
+            return false; // raising t would replay into the save
+        }
+        t = KEY(0)->frame + REPLAY_MIN;
     }
-    const Key* k = KEY(s_nkeys - 1);
+    if (t >= s_frame) {
+        return false;
+    }
+    const Key* k = KEY(i);
+    s_nkeys = i + 1; // discard the old future
     s_arenaPos = k->pos + k->size;
-    s_resume = resume;
+    if (s_mode == REC || s_previewFrom != k->frame) {
+        s_npreview = 0;
+        s_previewFrom = k->frame;
+        s_previewPos = s_arenaPos;
+        s_previewEnd = KEY(0)->pos >= s_previewPos ? KEY(0)->pos : s_arenaCap;
+    }
+    for (int j = 0; j < s_npreview; j++) {
+        if (s_preview[j].frame + REPLAY_MIN == t) {
+            k = &s_preview[j];
+            break;
+        }
+    }
     Begin(k, t);
+    return true;
 }
 
 static void SeekStep(void) {
-    if (s_loaded) { // a load or a save in a replay: the replay went wrong
-        fprintf(stderr, "[rewind] load or save while replaying, stopped\n");
-        s_resume = true;
-        s_testFrames = 0;
-        End();
+    if (s_loaded) {
+        fprintf(stderr, "[rewind] overlay changed while replaying, stopped\n");
+        Psyz_VideoSetVsyncMode(s_vsync);
+        Psyz_VideoSkipPresent(0);
+        if (s_testFrames) {
+            s_badTrials++;
+            s_testDone = true;
+            g_IsQuitRequested = true;
+        } else if (!s_wasPaused) {
+            Psyz_AudioUnpause();
+        }
+        s_mode = REC;
         return;
     }
     s_cur++;
     if (s_testFrames) {
         TestCompare(s_cur);
+    } else if (s_target - s_cur > REPLAY_MIN &&
+               (s_target - s_cur - REPLAY_MIN) % HOLD_STEP == 0 &&
+               s_cur >= s_previewFrom + 2 && s_npreview < LEN(s_preview) &&
+               s_previewPos < s_previewEnd) {
+        // Cache states REPLAY_MIN draws before future visible steps. The
+        // output canvas is rebuilt at full resolution from each cached state.
+        ReadVram(s_vram);
+        u32 size = KeySize();
+        if (size <= s_previewEnd - s_previewPos) {
+            WriteKey(&s_preview[s_npreview++], s_cur, s_previewPos, size, false);
+            s_previewPos += size;
+        } else {
+            s_previewPos = s_previewEnd;
+        }
+    }
+    if (s_cur + 2 == s_target) {
+        Psyz_VideoSkipPresent(0); // the last two frames present (see Begin)
     }
     if (s_cur == s_target) {
         End();
-    } else {
-        ClearOTag(g_CurrentBuffer->ot, OTSIZE);
     }
 }
 
@@ -466,18 +569,20 @@ u16 Rewind_Pad(u16 pressed) {
     return pressed;
 }
 
-// A step goes to the keyframe before this frame: a restore with no replay, so
-// it costs no time and the screen is never blank.
-static u32 PrevKey(void) {
-    return s_frame ? (s_frame - 1) / KEY_FRAMES * KEY_FRAMES : 0;
-}
-
 static void HoldStep(void) {
     if (!KeyHeld()) {
-        // again from the keyframe: the held frames changed timers and rand()
-        Seek(s_frame, true);
-    } else if (++s_holdTicks % HOLD_REPEAT == 0) {
-        Seek(PrevKey(), false);
+        Psyz_VideoSkipPresent(0);
+        s_mode = REC;
+        s_release = true;
+        fprintf(stderr, "[rewind] went back %u frames\n", s_from - s_frame);
+        if (!s_wasPaused) {
+            Psyz_AudioUnpause();
+        }
+        return;
+    }
+    Psyz_VideoSkipPresent(1);
+    if (++s_holdTicks % HOLD_REPEAT == 0) {
+        Seek();
     }
 }
 
@@ -521,9 +626,9 @@ static void TestRecord(void) {
     s_refHash[s_frame] = Hash();
     Replay_CaptureState(s_refState + s_frame * REPLAY_STATE_MAX);
     if (s_frame == s_testFrames) {
-        u8* out = s_endImage;
+        ReadVram(s_vram);
         for (int s = 0; s < s_nsegs; s++) {
-            memcpy(out + s_segs[s].at, s_segs[s].p, s_segs[s].len);
+            memcpy(s_endImage + s_segs[s].at, s_segs[s].p, s_segs[s].len);
         }
         fprintf(stderr, "[rewind] test: %u frames recorded, %d keyframes, "
                         "%u KB of state, %u KB of keyframes\n",
@@ -550,6 +655,7 @@ static void TestCompare(u32 frame) {
 static void TestTrialEnd(void) {
     const Key* k = KEY(s_trial);
     u32 bad = 0, runs = 0;
+    ReadVram(s_vram);
     for (int s = 0; s < s_nsegs; s++) {
         const Seg* g = &s_segs[s];
         const u8* ref = s_endImage + g->at;
@@ -583,36 +689,36 @@ static void TestTrialEnd(void) {
     g_IsQuitRequested = true;
 }
 
-void Rewind_OnFrame(void) {
+int Rewind_OnFrame(void) {
     if (!s_arena || s_testDone) {
-        return;
+        return 0;
     }
     if (s_mode == SEEK) {
         SeekStep();
-        return;
+        return Rewind_Hold();
     }
     if (s_mode == HOLD) {
         HoldStep();
-        return;
-    }
-    // Only plain play is kept. The port menu changes settings that are not in
-    // a keyframe, so the ring restarts when it closes. The CD state of psyz
-    // and a card write that waits for its event are not in a keyframe either
-    if (s_quiet > 0) {
-        s_quiet--;
-        s_loaded = true;
+        return Rewind_Hold();
     }
     if (s_loaded || g_GameState != Game_Play || g_GameStep != Play_Default ||
         g_IsMoviePlaying || g_IsUsingCd || PortMenu_IsOpen()) {
         s_loaded = false;
         Reset();
-        return;
+        return 0;
+    }
+    // The card filesystem and its asynchronous events are live. Keep the
+    // history on both sides of the save, with no replay into its I/O.
+    if (SavePoint_IsBusy()) {
+        s_cardGap = true;
+        return 0;
     }
     if (!s_nkeys) {
         BuildSegs();
         if (s_total > s_baseCap) {
-            return;
+            return 0;
         }
+        ReadVram(s_vram);
         for (int s = 0; s < s_nsegs; s++) {
             memcpy(s_base + s_segs[s].at, s_segs[s].p, s_segs[s].len);
         }
@@ -620,8 +726,12 @@ void Rewind_OnFrame(void) {
     } else {
         s_frame++;
     }
-    if (s_frame % KEY_FRAMES == 0) {
-        SaveKey();
+    if (s_cardGap || s_frame % KEY_FRAMES == 0) {
+        if (s_nkeys) {
+            ReadVram(s_vram);
+        }
+        SaveKey(s_cardGap && s_nkeys);
+        s_cardGap = false;
     }
     if (s_testFrames) {
         if (s_nkeys) {
@@ -629,11 +739,13 @@ void Rewind_OnFrame(void) {
         }
     } else if (s_nkeys && KeyHeld()) {
         s_from = s_frame;
-        s_wasPaused = Psyz_AudioIsPaused();
-        Psyz_AudioPause();
-        Replay_Reset(); // a recording cannot follow a jump back
-        Seek(PrevKey(), false);
+        if (Seek()) {
+            s_wasPaused = Psyz_AudioIsPaused();
+            Psyz_AudioPause();
+            Replay_Reset(); // a recording cannot follow a jump back
+        }
     }
+    return 0;
 }
 
 void Rewind_OnLoad(const void* slot, const char* name) {
@@ -661,9 +773,11 @@ int Rewind_Busy(void) { return s_mode != REC; }
 int Rewind_Hold(void) { return s_mode == HOLD; }
 
 int Rewind_NoSave(void) {
-    s_loaded = true;
-    s_quiet = 120; // the game still waits for the event of this write
-    return s_mode != REC;
+    if (s_mode != REC) {
+        return 1;
+    }
+    s_cardGap = true;
+    return 0;
 }
 
 int Rewind_TestFailed(void) { return !s_testDone || s_badTrials; }
@@ -725,10 +839,12 @@ void Rewind_Init(int testSeconds) {
             }
         }
     }
-    s_baseCap = core + top[0] + top[1] + top[2] + top[3];
+    s_baseCap = core + top[0] + top[1] + top[2] + top[3] + VRAM_BYTES;
+    s_vram = malloc(VRAM_BYTES);
     s_base = malloc(s_baseCap);
     s_dirty = malloc(s_baseCap / BLOCK + LEN(s_segs)); // a part block per seg
-    for (s_arenaCap = ARENA_MAX; s_base && s_dirty && s_arenaCap >= ARENA_MIN;
+    for (s_arenaCap = ARENA_MAX;
+         s_vram && s_base && s_dirty && s_arenaCap >= ARENA_MIN;
          s_arenaCap /= 2) {
         if ((s_arena = malloc(s_arenaCap))) {
             break;
@@ -747,6 +863,11 @@ void Rewind_Init(int testSeconds) {
     if (!s_arena) {
         fprintf(stderr, "[rewind] off: no memory\n");
         free(s_base);
+        free(s_dirty);
+        free(s_vram);
+        free(s_endImage);
+        free(s_refHash);
+        free(s_refState);
         return;
     }
     fprintf(stderr, "[rewind] on: core %u KB, state up to %u KB, keyframes "
