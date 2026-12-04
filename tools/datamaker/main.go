@@ -17,9 +17,6 @@ func main() {
 	checkOnly := flag.Bool("check-only", false, "Validate disc image(s) without writing files")
 	showVersion := flag.Bool("version", false, "Print version and exit")
 	flag.Parse()
-	if !(runtime.GOOS == "windows" && len(os.Args) == 1) {
-		initCLIOutput()
-	}
 
 	if *showVersion {
 		fmt.Printf("sotn-datamaker for sotn-native %s\n", PortVersion)
@@ -32,6 +29,7 @@ func main() {
 		}
 		return
 	}
+	initCLIOutput()
 
 	if strings.TrimSpace(*ps1Path) == "" {
 		if runtime.GOOS != "windows" && len(os.Args) == 1 {
@@ -60,9 +58,6 @@ func main() {
 		os.Exit(2)
 	}
 
-	if strings.TrimSpace(*saturnPath) != "" {
-		fmt.Fprintln(os.Stderr, "Note: --saturn support is not yet enabled in this step")
-	}
 	if strings.TrimSpace(*pspPath) != "" {
 		fmt.Fprintln(os.Stderr, "Note: --psp support is not yet enabled in this step")
 	}
@@ -76,8 +71,23 @@ func main() {
 		os.Exit(1)
 	}
 	defer info.Image.Close()
-
 	fmt.Printf("Verified PS1 US (%s): %d files\n", info.DiscID, len(info.Entries))
+
+	var satInfo *SaturnDiscInfo
+	if strings.TrimSpace(*saturnPath) != "" {
+		fmt.Printf("Checking Saturn JP disc: %s\n", *saturnPath)
+		satInfo, err = OpenAndValidateSaturnJP(*saturnPath)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			os.Exit(1)
+		}
+		defer satInfo.Source.Close()
+		fmt.Printf("Verified Saturn JP (%s): %d files\n", satInfo.DiscID, len(satInfo.Files))
+		if satInfo.IsPatched {
+			fmt.Println("Warning: Saturn image appears patched (missing KANJI.FON/ITEM.CHR); results may differ from stock T-9527G.")
+		}
+	}
+
 	if *checkOnly {
 		return
 	}
@@ -86,7 +96,7 @@ func main() {
 	report, err := ExtractPS1US(info, *outDir, mode, func(done, total int, _ string) {
 		pct := (done * 100) / total
 		if pct != lastPct && (pct%20 == 0 || done == total) {
-			fmt.Printf("  [%3d%%] %d / %d files\n", pct, done, total)
+			fmt.Printf("  [PS1 %3d%%] %d / %d files\n", pct, done, total)
 			lastPct = pct
 		}
 	})
@@ -100,5 +110,21 @@ func main() {
 	} else if report.CueExisted {
 		fmt.Printf("Kept existing %s/sotn-xa.cue\n", report.OutputBase)
 	}
-	fmt.Printf("Done: wrote %d files to %s\n", report.FilesCount, report.DataDir)
+	fmt.Printf("PS1 done: wrote %d files to %s\n", report.FilesCount, report.DataDir)
+
+	if satInfo != nil {
+		assetsExe := FindHelperBinary("saturn-assets")
+		sfxExe := FindHelperBinary("saturn-sfx")
+		satReport, err := ExtractSaturnJP(satInfo, report.OutputBase, assetsExe, sfxExe, func(msg string) {
+			fmt.Println(" ", msg)
+		}, func(pct int, msg string) {
+			fmt.Printf("  [Saturn %3d%%] %s\n", pct, msg)
+		})
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Printf("Saturn done: %d stages, %d stitches, %d Maria files, HORSE.BIN\n",
+			satReport.StagesConverted, satReport.StitchesWritten, satReport.MariaCopied)
+	}
 }

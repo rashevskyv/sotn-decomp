@@ -427,9 +427,6 @@ func (a *guiApp) startWork() {
 		a.appendLog(fmt.Sprintf("sotn-native Data Maker (for port version %s)", PortVersion))
 		a.appendLog("Checking PlayStation 1 USA disc: " + ps1)
 
-		if saturn != "" {
-			a.appendLog("Note: Sega Saturn input is not yet enabled in this build step and will be skipped.")
-		}
 		if psp != "" {
 			a.appendLog("Note: PSP voice input is not yet enabled in this build step and will be skipped.")
 		}
@@ -440,15 +437,34 @@ func (a *guiApp) startWork() {
 			return
 		}
 		defer info.Image.Close()
-
 		a.appendLog(fmt.Sprintf("Verified PS1 USA disc (%s): %d files found.", info.DiscID, len(info.Entries)))
+
+		var satInfo *SaturnDiscInfo
+		if saturn != "" {
+			a.appendLog("Checking Sega Saturn Japan disc: " + saturn)
+			satInfo, err = OpenAndValidateSaturnJP(saturn)
+			if err != nil {
+				a.finishWork(err, "")
+				return
+			}
+			defer satInfo.Source.Close()
+			a.appendLog(fmt.Sprintf("Verified Sega Saturn disc (%s): %d files found.", satInfo.DiscID, len(satInfo.Files)))
+			if satInfo.IsPatched {
+				a.appendLog("Warning: this Saturn disc appears to be a patched T-9527G image (missing KANJI.FON/ITEM.CHR); results may differ from a stock JP disc.")
+			}
+		}
+
 		a.appendLog("Extracting files (never touches sotn.ini, bu00/, bu10/, music/, or existing voice/)...")
 
+		ps1MaxPct := 100
+		if satInfo != nil {
+			ps1MaxPct = 50
+		}
 		lastPct := -1
 		report, err := ExtractPS1US(info, outDir, mode, func(done, total int, rel string) {
 			pct := 0
 			if total > 0 {
-				pct = (done * 100) / total
+				pct = (done * ps1MaxPct) / total
 			}
 			if pct != lastPct || done == total {
 				lastPct = pct
@@ -465,7 +481,22 @@ func (a *guiApp) startWork() {
 		} else if report.CueExisted {
 			a.appendLog("Kept existing " + filepath.Join(report.OutputBase, "sotn-xa.cue"))
 		}
-		a.appendLog(fmt.Sprintf("Done! Wrote %d files to %s", report.FilesCount, report.DataDir))
+		a.appendLog(fmt.Sprintf("PS1 done: wrote %d files to %s", report.FilesCount, report.DataDir))
+
+		if satInfo != nil {
+			assetsExe := FindHelperBinary("saturn-assets")
+			sfxExe := FindHelperBinary("saturn-sfx")
+			satRep, err := ExtractSaturnJP(satInfo, report.OutputBase, assetsExe, sfxExe, a.appendLog, func(pct int, msg string) {
+				pPostMessageW.Call(a.hwnd, msgAppProgress, uintptr(50+pct/2), 0)
+				a.appendLog(msg)
+			})
+			if err != nil {
+				a.finishWork(err, "")
+				return
+			}
+			a.appendLog(fmt.Sprintf("Saturn done: %d stages, %d stitches, %d Maria files, HORSE.BIN.",
+				satRep.StagesConverted, satRep.StitchesWritten, satRep.MariaCopied))
+		}
 
 		var summary string
 		if mode == TargetSwitch {
