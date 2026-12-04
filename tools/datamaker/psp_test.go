@@ -263,3 +263,23 @@ func TestCSOReaderAndValidation(t *testing.T) {
 		t.Fatal("expected error for corrupt CSO index b < a")
 	}
 }
+
+func TestPSPReadBytesCapsBufferSize(t *testing.T) {
+	tmp := t.TempDir()
+	validPath := filepath.Join(tmp, "valid.cso")
+	if err := os.WriteFile(validPath, buildSynthCSO(1, 0, false), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r, err := openPSPDisc(validPath)
+	if err != nil {
+		t.Fatalf("openPSPDisc: %v", err)
+	}
+	defer r.Close()
+
+	if _, err := r.readBytes(0, maxISOReadBytes+1); err == nil {
+		t.Fatal("expected error for read over 1 GiB cap")
+	}
+	if _, err := r.readBytes(0, 64*1024); err == nil {
+		t.Fatal("expected error for read exceeding image size")
+	}
+}

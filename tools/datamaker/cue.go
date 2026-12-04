@@ -14,6 +14,8 @@ import (
 	"github.com/xeeynamo/sotn-decomp/tools/sotn-disk/iso9660"
 )
 
+const maxISOReadBytes = 1 << 30 // 1 GiB cap for single ISO/CSO entry reads
+
 var syncPattern = []byte{
 	0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
 	0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00,

@@ -294,3 +294,18 @@ func TestBuildSaturnAudioMatchesReference(t *testing.T) {
 		}
 	}
 }
+
+func TestSaturnReadISOBytesCapsBufferSize(t *testing.T) {
+	src := &DiscSource{
+		FileSize:   32 * 2048,
+		SectorSize: 2048,
+		DataOffset: 0,
+		BaseOffset: 0,
+	}
+	if _, err := readSaturnISOBytes(src, 0, maxISOReadBytes+1); err == nil {
+		t.Fatal("expected error for read over 1 GiB cap")
+	}
+	if _, err := readSaturnISOBytes(src, 0, 64*2048); err == nil {
+		t.Fatal("expected error for read exceeding image size")
+	}
+}

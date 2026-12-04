@@ -65,6 +65,7 @@ type pspDiscReader struct {
 	csoIndex  []uint32
 	csoAlign  uint8
 	blockSize int64
+	imageSize int64
 }
 
 func openPSPDisc(path string) (*pspDiscReader, error) {
@@ -80,12 +81,12 @@ func openPSPDisc(path string) (*pspDiscReader, error) {
 		f.Close()
 		return nil, err
 	}
+	st, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
 	if string(head[:4]) == "CISO" {
-		st, err := f.Stat()
-		if err != nil {
-			f.Close()
-			return nil, err
-		}
 		version := head[20]
 		if version > 1 {
 			f.Close()
@@ -121,9 +122,9 @@ func openPSPDisc(path string) (*pspDiscReader, error) {
 		for i := range idx {
 			idx[i] = binary.LittleEndian.Uint32(idxBytes[i*4 : i*4+4])
 		}
-		return &pspDiscReader{f: f, isCSO: true, csoIndex: idx, csoAlign: align, blockSize: 2048}, nil
+		return &pspDiscReader{f: f, isCSO: true, csoIndex: idx, csoAlign: align, blockSize: 2048, imageSize: int64(total)}, nil
 	}
-	return &pspDiscReader{f: f, blockSize: 2048}, nil
+	return &pspDiscReader{f: f, blockSize: 2048, imageSize: st.Size()}, nil
 }
 
 func (p *pspDiscReader) Close() error {
@@ -186,7 +187,16 @@ func (p *pspDiscReader) readBytes(lba, length uint32) ([]byte, error) {
 	if length == 0 {
 		return nil, nil
 	}
-	sectors := int((length + 2047) / 2048)
+	if uint64(length) > maxISOReadBytes {
+		return nil, fmt.Errorf("PSP ISO read of %d bytes exceeds %d-byte limit", length, maxISOReadBytes)
+	}
+	if p.imageSize >= 0 {
+		startOff := int64(lba) * 2048
+		if startOff >= p.imageSize || int64(length) > p.imageSize-startOff {
+			return nil, fmt.Errorf("PSP ISO read of %d bytes at LBA %d exceeds image size %d", length, lba, p.imageSize)
+		}
+	}
+	sectors := int((uint64(length) + 2047) / 2048)
 	out := make([]byte, 0, sectors*2048)
 	for i := 0; i < sectors; i++ {
 		sec, err := p.readSector(lba + uint32(i))

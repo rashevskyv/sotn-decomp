@@ -147,9 +147,21 @@ func readSaturnISOBytes(src *DiscSource, lba, length uint32) ([]byte, error) {
 	if length == 0 {
 		return nil, nil
 	}
-	sectors := int((length + 2047) / 2048)
-	out := make([]byte, 0, sectors*2048)
-	for i := 0; i < sectors; i++ {
+	if uint64(length) > maxISOReadBytes {
+		return nil, fmt.Errorf("Saturn ISO read of %d bytes exceeds %d-byte limit", length, maxISOReadBytes)
+	}
+	sectors := (uint64(length) + 2047) / 2048
+	if src == nil {
+		return nil, errors.New("nil Saturn disc source")
+	}
+	if src.SectorSize > 0 && src.FileSize >= 0 {
+		lastOff := src.BaseOffset + (int64(lba)+int64(sectors)-1)*src.SectorSize + src.DataOffset
+		if lastOff < 0 || lastOff+2048 > src.FileSize {
+			return nil, fmt.Errorf("Saturn ISO read of %d bytes at LBA %d exceeds image size %d", length, lba, src.FileSize)
+		}
+	}
+	out := make([]byte, 0, int(sectors)*2048)
+	for i := 0; i < int(sectors); i++ {
 		sec, err := src.ReadSector2048(int64(lba) + int64(i))
 		if err != nil {
 			return nil, fmt.Errorf("read sector %d: %w", int64(lba)+int64(i), err)
