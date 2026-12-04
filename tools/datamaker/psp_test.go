@@ -1,10 +1,13 @@
 package main
 
 import (
+	"bytes"
+	"compress/flate"
 	"crypto/sha1"
+	"encoding/binary"
 	"encoding/hex"
-	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"testing"
@@ -32,17 +35,21 @@ func TestPSPRequiredHashesMatchDisksPSPEU(t *testing.T) {
 	}
 }
 
-func TestValidatePSPDiscIDRejectsNonEU(t *testing.T) {
-	iso := "/mnt/e/Emulators/RomHacking/Castlevania/Dracula X Chronicles/ISO/Castlevania The Dracula X Chronicles.iso"
-	if _, err := os.Stat(iso); err != nil {
-		t.Skip("PSP ISO not present")
+func TestOpenPSPDiscRegionCheck(t *testing.T) {
+	iso := os.Getenv("SOTN_PSP_ISO")
+	if iso == "" {
+		t.Skip("SOTN_PSP_ISO not set")
 	}
-	id, err := ValidatePSPDiscID(iso)
-	if id != "ULKS-46155" {
-		t.Fatalf("got PSP disc ID %q, want ULKS-46155", id)
+	info, err := OpenPSPDisc(iso)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !errors.Is(err, ErrPSPModifiedOrWrongRegion) {
-		t.Fatalf("expected ErrPSPModifiedOrWrongRegion for ULKS-46155, got: %v", err)
+	defer info.Close()
+	if info.DiscID == "" {
+		t.Fatal("expected non-empty DiscID")
+	}
+	if info.DiscID != ExpectedPSPID && info.EUAssetsMatch {
+		t.Fatalf("unexpected EUAssetsMatch=true for %s", info.DiscID)
 	}
 }
 
@@ -79,36 +86,31 @@ func TestResolveVoiceManifests(t *testing.T) {
 }
 
 func TestPSPVoicePathLookupIgnoresOffsetAndSkipsBadClips(t *testing.T) {
-	iso := "/mnt/e/Emulators/RomHacking/Castlevania/Dracula X Chronicles/ISO/Castlevania The Dracula X Chronicles.iso"
-	jpMan := "/mnt/d/git/dev/sotn-native/voice_manifests/manifest_voice_jp.json"
-	if _, err := os.Stat(iso); err != nil {
-		t.Skip("PSP ISO not present")
+	iso := os.Getenv("SOTN_PSP_ISO")
+	manDir := os.Getenv("SOTN_VOICE_MANIFESTS")
+	if iso == "" || manDir == "" {
+		t.Skip("SOTN_PSP_ISO and SOTN_VOICE_MANIFESTS not set")
 	}
+	jpMan := filepath.Join(manDir, ManifestVoiceJP)
 	if _, err := os.Stat(jpMan); err != nil {
-		t.Skip("voice manifest not present")
+		t.Skip("manifest_voice_jp.json not found in SOTN_VOICE_MANIFESTS")
 	}
-	ffmpeg := FindHelperBinary("ffmpeg")
-	if ffmpeg == "" {
-		t.Skip("ffmpeg not installed")
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg not installed in PATH")
 	}
 
 	clips, _, err := ParseVoiceManifest(jpMan)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Build a 3-clip synthetic manifest:
-	// 1) valid clip with intentionally bogus offset (must still succeed via path lookup!)
-	// 2) missing path (must skip as missing)
-	// 3) real path with wrong sha256 (must skip as mismatch)
 	tmp := t.TempDir()
 	testMan := filepath.Join(tmp, "test_jp.json")
-	c0 := clips[0]
-	c1 := clips[1]
-	c2 := clips[2]
+	c0, c1, c2 := clips[0], clips[1], clips[2]
 	synth := `{
   "pack": "voice_jp",
   "clips": [
-    {"ps1_us_id":"` + c0.PS1USID + `","source_file":"` + c0.SourceFile + `","offset":123,"size":` + "0" + `,"sha256":"` + c0.SHA256 + `","gain_db":0,"duration_ms":` + strconv.Itoa(c0.DurationMs) + `},
+    {"ps1_us_id":"` + c0.PS1USID + `","source_file":"` + c0.SourceFile + `","offset":123,"size":0,"sha256":"` + c0.SHA256 + `","gain_db":0,"duration_ms":` + strconv.Itoa(c0.DurationMs) + `},
     {"ps1_us_id":"` + c1.PS1USID + `","source_file":"PSP_GAME/USRDIR/nonexistent_clip.at3","offset":0,"size":10,"sha256":"0000000000000000000000000000000000000000000000000000000000000000","gain_db":0,"duration_ms":1000},
     {"ps1_us_id":"` + c2.PS1USID + `","source_file":"` + c2.SourceFile + `","offset":0,"size":10,"sha256":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","gain_db":0,"duration_ms":1000}
   ]
@@ -137,5 +139,127 @@ func TestPSPVoicePathLookupIgnoresOffsetAndSkipsBadClips(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(outBase, "voice", "jp", c0.IDHex+".pcm")); err != nil {
 		t.Fatalf("expected extracted pcm for %s: %v", c0.IDHex, err)
+	}
+}
+
+func buildSynthCSO(version, align uint8, corruptInvertedIdx bool) []byte {
+	const sectors = 3
+	sec0 := make([]byte, 2048)
+	copy(sec0, "COMPRESSED_SECTOR_0")
+	sec1 := make([]byte, 2048)
+	copy(sec1, "UNCOMPRESSED_SECTOR_1")
+	sec2 := make([]byte, 2048)
+	copy(sec2, "COMPRESSED_SECTOR_2")
+
+	deflate := func(in []byte) []byte {
+		var b bytes.Buffer
+		w, _ := flate.NewWriter(&b, flate.DefaultCompression)
+		w.Write(in)
+		w.Close()
+		return b.Bytes()
+	}
+	c0 := deflate(sec0)
+	c1 := sec1 // uncompressed
+	c2 := deflate(sec2)
+
+	var out bytes.Buffer
+	head := make([]byte, 24)
+	copy(head[:4], "CISO")
+	binary.LittleEndian.PutUint32(head[4:8], 24)
+	binary.LittleEndian.PutUint64(head[8:16], sectors*2048)
+	binary.LittleEndian.PutUint32(head[16:20], 2048)
+	head[20] = version
+	head[21] = align
+	out.Write(head)
+
+	dataStart := 24 + (sectors+1)*4
+	alignSz := 1 << align
+	padToAlign := func(n int) int {
+		rem := n % alignSz
+		if rem == 0 {
+			return n
+		}
+		return n + (alignSz - rem)
+	}
+
+	off0 := padToAlign(dataStart)
+	off1 := padToAlign(off0 + len(c0))
+	off2 := padToAlign(off1 + len(c1))
+	off3 := padToAlign(off2 + len(c2))
+
+	idx := make([]uint32, sectors+1)
+	idx[0] = uint32(off0 >> align)
+	idx[1] = uint32(off1>>align) | 0x80000000 // sector 1 uncompressed
+	idx[2] = uint32(off2 >> align)
+	idx[3] = uint32(off3 >> align)
+	if corruptInvertedIdx {
+		idx[0] = uint32((off1 >> align) + 2)
+	}
+
+	for _, v := range idx {
+		var b [4]byte
+		binary.LittleEndian.PutUint32(b[:], v)
+		out.Write(b[:])
+	}
+	writeAt := func(off int, p []byte) {
+		for out.Len() < off {
+			out.WriteByte(0)
+		}
+		out.Write(p)
+	}
+	writeAt(off0, c0)
+	writeAt(off1, c1)
+	writeAt(off2, c2)
+	writeAt(off3, nil)
+	return out.Bytes()
+}
+
+func TestCSOReaderAndValidation(t *testing.T) {
+	tmp := t.TempDir()
+	validPath := filepath.Join(tmp, "valid.cso")
+	if err := os.WriteFile(validPath, buildSynthCSO(1, 0, false), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r, err := openPSPDisc(validPath)
+	if err != nil {
+		t.Fatalf("openPSPDisc valid cso: %v", err)
+	}
+	defer r.Close()
+	s0, err := r.readSector(0)
+	if err != nil || !bytes.HasPrefix(s0, []byte("COMPRESSED_SECTOR_0")) {
+		t.Fatalf("sector 0 mismatch: %v", err)
+	}
+	s1, err := r.readSector(1)
+	if err != nil || !bytes.HasPrefix(s1, []byte("UNCOMPRESSED_SECTOR_1")) {
+		t.Fatalf("sector 1 mismatch: %v", err)
+	}
+
+	badVerPath := filepath.Join(tmp, "v2.cso")
+	if err := os.WriteFile(badVerPath, buildSynthCSO(2, 0, false), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := openPSPDisc(badVerPath); err == nil {
+		t.Fatal("expected error for CSO v2")
+	}
+
+	badAlignPath := filepath.Join(tmp, "align.cso")
+	if err := os.WriteFile(badAlignPath, buildSynthCSO(1, 20, false), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := openPSPDisc(badAlignPath); err == nil {
+		t.Fatal("expected error for align > 16")
+	}
+
+	invPath := filepath.Join(tmp, "inv.cso")
+	if err := os.WriteFile(invPath, buildSynthCSO(1, 0, true), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ir, err := openPSPDisc(invPath)
+	if err != nil {
+		t.Fatalf("open inv.cso: %v", err)
+	}
+	defer ir.Close()
+	if _, err := ir.readSector(0); err == nil {
+		t.Fatal("expected error for corrupt CSO index b < a")
 	}
 }

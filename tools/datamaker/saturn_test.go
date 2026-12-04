@@ -184,20 +184,42 @@ func TestSaturnHashTableMatchesDisksSaturn(t *testing.T) {
 }
 
 func TestValidateCleanAndRejectPatchedSaturnImages(t *testing.T) {
-	cleanCue := "/mnt/d/git/dev/sotn-native/gemini/g2_out/tmp/saturn/Akumajou Dracula X - Gekka no Yasoukyoku (Japan) (2M).cue"
-	if _, err := os.Stat(cleanCue); err == nil {
+	cleanCue := os.Getenv("SOTN_SATURN_CUE")
+	patchedCue := os.Getenv("SOTN_SATURN_PATCHED_CUE")
+	if cleanCue == "" && patchedCue == "" {
+		t.Skip("SOTN_SATURN_CUE and SOTN_SATURN_PATCHED_CUE not set")
+	}
+	if cleanCue != "" {
 		info, err := OpenAndValidateSaturnJP(cleanCue)
 		if err != nil {
 			t.Fatalf("clean Saturn cue should pass, got: %v", err)
 		}
 		info.Source.Close()
 	}
-	patchedCue := "/mnt/e/Emulators/RomHacking/Castlevania/Symphony of the Night/Saturn/ISO/Dracula_X_Ultimate_v1.1.cue"
-	if _, err := os.Stat(patchedCue); err == nil {
+	if patchedCue != "" {
 		_, err := OpenAndValidateSaturnJP(patchedCue)
 		if !errors.Is(err, ErrSaturnModified) {
 			t.Fatalf("expected ErrSaturnModified for patched image, got: %v", err)
 		}
+	}
+}
+
+func TestExistingSaturnDirsAndHelperLookup(t *testing.T) {
+	tmp := t.TempDir()
+	if got := ExistingSaturnDirs(tmp); len(got) != 0 {
+		t.Fatalf("expected no Saturn dirs, got %v", got)
+	}
+	for _, rel := range []string{"SATURN", "ST/STAGE15", "ST/STAGEWARP"} {
+		if err := os.MkdirAll(filepath.Join(tmp, rel), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := ExistingSaturnDirs(tmp)
+	if len(got) != 3 {
+		t.Fatalf("expected 3 Saturn dirs, got %v", got)
+	}
+	if p := FindHelperBinary("sh"); p != "" {
+		t.Fatalf("FindHelperBinary must not search PATH/CWD, got %q", p)
 	}
 }
 

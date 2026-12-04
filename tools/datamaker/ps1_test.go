@@ -73,17 +73,20 @@ func TestCleanISOEntryName(t *testing.T) {
 	if got, err := cleanISOEntryName("DRA.BIN;1", false); err != nil || got != "DRA.BIN" {
 		t.Fatalf("got %q, %v", got, err)
 	}
-	for _, bad := range []string{"../evil;1", "a/b;1", "..", "."} {
+	for _, bad := range []string{"../evil;1", "a/b;1", "..", ".", "CON", "nul.txt", "COM1", "LPT9.BIN", "TRAILING ;1"} {
 		if _, err := cleanISOEntryName(bad, false); err == nil {
 			t.Fatalf("expected error for %q", bad)
 		}
 	}
+	if _, err := cleanISOEntryName("BADDIR.", true); err == nil {
+		t.Fatal("expected error for trailing dot on directory")
+	}
 }
 
 func TestProtectedFilesAndByteComparePS1US(t *testing.T) {
-	cue := "/mnt/e/Emulators/RomHacking/Castlevania/Symphony of the Night/PS1/ISO/Castlevania - Symphony of the Night (USA).cue"
-	if _, err := os.Stat(cue); err != nil {
-		t.Skip("PS1 US disc image not present")
+	cue := os.Getenv("SOTN_PS1_CUE")
+	if cue == "" {
+		t.Skip("SOTN_PS1_CUE not set")
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -197,5 +200,34 @@ func TestProtectedFilesAndByteComparePS1US(t *testing.T) {
 				t.Fatalf("byte mismatch in %s at offset %d", rel, i)
 			}
 		}
+	}
+}
+
+func TestParseCueUnquotedSpaces(t *testing.T) {
+	dir := t.TempDir()
+	cue := filepath.Join(dir, "spaces.cue")
+	content := "FILE My Game (USA) Track 1.bin BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n"
+	if err := os.WriteFile(cue, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+	tracks, err := ParseCue(cue)
+	if err != nil {
+		t.Fatalf("ParseCue failed: %v", err)
+	}
+	if len(tracks) != 1 || tracks[0].File != "My Game (USA) Track 1.bin" {
+		t.Fatalf("got tracks %+v", tracks)
+	}
+}
+
+func TestReject2048BytePS1ISO(t *testing.T) {
+	iso := filepath.Join(t.TempDir(), "cooked.iso")
+	buf := make([]byte, 18*2048)
+	copy(buf[16*2048+1:16*2048+6], "CD001")
+	if err := os.WriteFile(iso, buf, 0644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := OpenAndValidatePS1US(iso)
+	if err == nil || !strings.Contains(err.Error(), "2048-byte") {
+		t.Fatalf("expected 2048-byte cooked sector error, got: %v", err)
 	}
 }
