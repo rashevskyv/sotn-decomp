@@ -1,11 +1,12 @@
-# sotn-native Data Maker (Windows)
+# sotn-native Data Maker (Windows and Linux)
 
 Українською: [DATAMAKER.uk.md](DATAMAKER.uk.md). Project overview: [README.md](../README.md).
 
-Use this program if you already downloaded `sotn.nro` (Switch) or `sotn.exe` (Windows) from a release and just need the game data from your own disc.
-You do not need WSL, Go, Rust, Python, FFmpeg, or devkitPro. Everything runs offline on Windows 10 or Windows 11.
+Use this program if you already downloaded `sotn.nro` (Switch), `sotn.exe` (Windows) or the Linux `sotn` program and just need the game data from your own disc.
+You do not need WSL, Go, Rust, Python, FFmpeg, or devkitPro. Everything runs offline on Windows 10/11 (window or command line) and on x86_64 Linux (terminal).
+Any host makes the data for any target: Switch, Windows or Linux. It can also upload the Switch data over FTP (section 5).
 
-**No copyrighted game files or voice manifests are inside this zip.** All game files are read from your own disc images on your PC.
+**No copyrighted game files or voice manifests are inside this zip or archive.** All game files are read from your own disc images on your PC.
 
 ## 1. What disc images and optional files you can use
 
@@ -33,6 +34,8 @@ Notes:
 2. Right-click `sotn-datamaker-0.8.223-win64.zip` and choose **Extract All...**.
 3. Unpack **all** files into one folder (keep `sotn-datamaker.exe`, `saturn-assets.exe`, `saturn-sfx.exe`, `ffmpeg.exe`, `LICENSE`, `COPYING.LGPLv2.1`, `COPYING.GPLv3`, and `THIRD_PARTY.txt` together in the same folder).
 
+On Linux, download `sotn-datamaker-0.8.223-linux-x86_64.tar.gz` instead and unpack it with `tar xzf sotn-datamaker-0.8.223-linux-x86_64.tar.gz`. It has the same files without `.exe`. Then see section 5.
+
 ## 3. Step by step
 
 1. Double-click `sotn-datamaker.exe`.
@@ -45,8 +48,9 @@ Notes:
 5. In **4. Output target**:
    - **For Nintendo Switch**: select **Switch SD card**, click **Browse...**, and pick your SD card drive (for example `E:\`) or your `switch\sotn-native` folder.
      Look at the **Will write to:** line below the box. It should show `E:\switch\sotn-native\data\`.
-   - **For Windows PC**: select **Windows PC**, click **Browse...**, and pick the folder where `sotn.exe` sits.
+   - **For Windows PC**: select **Windows / Linux PC**, click **Browse...**, and pick the folder where `sotn.exe` sits.
      The **Will write to:** line should show `<your folder>\data\`.
+   - *(Optional)* **5. Switch FTP address**: type the address that your Switch FTP server shows (for example `192.0.2.10:5000`). Then the folder in row 4 is not needed: Data Maker builds the Switch data in a temporary folder, uploads it to `switch/sotn-native/` on the SD card, and deletes the temporary folder. Keep the Switch awake during the upload.
 6. Click **Make Game Data**.
 7. Watch the progress bar and the log box:
    - First it checks the PS1 disc ID (`SLUS-00067`) and file integrity.
@@ -89,7 +93,39 @@ In the folder with `sotn.exe`:
 
 Double-click `sotn.exe` to start playing.
 
-## 5. Five common errors and how to fix them
+### Linux PC
+
+The Linux layout is the same as the Windows one (the `out/pc` folder of `build.py`): `data/`, `sotn-xa.cue` and `voice/` next to the `sotn` program. Start the game with `./run.sh` in that folder.
+
+## 5. Command line (Windows and Linux) and FTP upload
+
+On Linux, run `./sotn-datamaker` with no options: it asks for each path in the terminal, step by step (PS1 disc, Saturn disc, PSP disc, target, then a folder or a Switch FTP address). Press Enter to skip an optional item.
+On Windows, `sotn-datamaker.exe` with no options opens the window; with options it works on the command line.
+
+| Option | Meaning |
+|---|---|
+| `--ps1 FILE` | PS1 USA `.cue` or `.bin` (required) |
+| `--saturn FILE`, `--psp FILE`, `--voice-manifests DIR` | optional discs and voice manifests |
+| `--target switch\|windows\|linux` | data layout (default `switch`) |
+| `--out DIR` | SD card root (or `switch/sotn-native`) for `switch`; the game folder for `windows`/`linux` |
+| `--ftp HOST[:PORT]` | build the `switch` data in a temporary folder and upload it; port 5000 by default (the Switch FTP server). Use without `--out`. |
+| `--ftp-user`, `--ftp-pass` | FTP login; anonymous by default. The password is never printed. |
+| `--ftp-root DIR` | FTP folder of the SD card root (default `/`) |
+| `--check-only` | only check the disc images |
+
+Examples:
+
+```text
+./sotn-datamaker --ps1 ~/discs/sotn.cue --target linux --out ~/games/sotn-native
+./sotn-datamaker --ps1 ~/discs/sotn.cue --saturn ~/discs/sotn-saturn.cue --ftp 192.0.2.10
+sotn-datamaker.exe --ps1 D:\discs\sotn.cue --target windows --out D:\games\sotn-native
+sotn-datamaker.exe --ps1 D:\discs\sotn.cue --target switch --out E:\
+sotn-datamaker.exe --ps1 D:\discs\sotn.cue --ftp 192.0.2.10:5000 --ftp-user me --ftp-pass secret
+```
+
+The FTP upload writes each file to a temporary name, renames it, and checks its size (with `SIZE`, or `LIST` if the server has no `SIZE`). A failed file is tried once more on a new connection; a second failure stops the upload with an error. Only the fresh data is uploaded: `sotn.ini`, saves and `sotn.nro` on the console are not touched. Copy `sotn.nro` to `switch/sotn-native/` yourself if it is not there yet.
+
+## 6. Five common errors and how to fix them
 
 1. **`missing .bin file "..." next to ....cue`**
    Your `.cue` file points to a `.bin` file that is not in the same folder or was renamed. Put the `.cue` and all `.bin` track files together in one folder with their original names.

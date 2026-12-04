@@ -1,9 +1,10 @@
-# sotn-native Data Maker (Windows)
+# sotn-native Data Maker (Windows і Linux)
 
 English: [DATAMAKER.md](DATAMAKER.md). Загальний опис проєкту: [README.uk.md](../README.uk.md).
 
-Ця програма потрібна, якщо ви вже завантажили готовий `sotn.nro` (Switch) або `sotn.exe` (Windows) із релізу й хочете лише створити ігрові дані зі своїх дисків.
-Вам не потрібні WSL, Go, Rust, Python, FFmpeg чи devkitPro — усе працює офлайн на Windows 10 і Windows 11.
+Ця програма потрібна, якщо ви вже завантажили готовий `sotn.nro` (Switch), `sotn.exe` (Windows) або програму `sotn` для Linux із релізу й хочете лише створити ігрові дані зі своїх дисків.
+Вам не потрібні WSL, Go, Rust, Python, FFmpeg чи devkitPro — усе працює офлайн на Windows 10/11 (вікно або командний рядок) і на Linux x86_64 (термінал).
+На будь-якій системі можна зробити дані для будь-якої платформи: Switch, Windows або Linux. Дані для Switch програма може одразу завантажити через FTP (розділ 5).
 
 **У цьому архіві немає жодних ігрових файлів чи маніфестів озвучення.** Усі дані зчитуються лише з ваших власних образів дисків.
 
@@ -33,6 +34,8 @@ English: [DATAMAKER.md](DATAMAKER.md). Загальний опис проєкт�
 2. Клацніть правою кнопкою по `sotn-datamaker-0.8.223-win64.zip` і виберіть **Видобути все... (Extract All...)**.
 3. Розпакуйте **всі** файли в одну папку (тримайте `sotn-datamaker.exe`, `saturn-assets.exe`, `saturn-sfx.exe`, `ffmpeg.exe`, `LICENSE`, `COPYING.LGPLv2.1`, `COPYING.GPLv3` та `THIRD_PARTY.txt` разом в одній папці).
 
+На Linux завантажте натомість `sotn-datamaker-0.8.223-linux-x86_64.tar.gz` і розпакуйте командою `tar xzf sotn-datamaker-0.8.223-linux-x86_64.tar.gz`. У ньому ті самі файли, лише без `.exe`. Далі див. розділ 5.
+
 ## 3. Покрокова інструкція
 
 1. Двічі клацніть `sotn-datamaker.exe`.
@@ -45,8 +48,9 @@ English: [DATAMAKER.md](DATAMAKER.md). Загальний опис проєкт�
 5. У пункті **4. Output target**:
    - **Для Nintendo Switch**: позначте **Switch SD card**, натисніть **Browse...** і виберіть диск SD-картки (наприклад, `E:\`) або папку `switch\sotn-native`.
      Перевірте рядок **Will write to:** під полем — там має бути `E:\switch\sotn-native\data\`.
-   - **Для Windows ПК**: позначте **Windows PC**, натисніть **Browse...** і виберіть папку, де лежить `sotn.exe`.
+   - **Для Windows ПК**: позначте **Windows / Linux PC**, натисніть **Browse...** і виберіть папку, де лежить `sotn.exe`.
      У рядку **Will write to:** буде `<ваша папка>\data\`.
+   - *(Необов'язково)* **5. Switch FTP address**: введіть адресу, яку показує FTP-сервер вашого Switch (наприклад, `192.0.2.10:5000`). Тоді папка в пункті 4 не потрібна: програма створить дані Switch у тимчасовій папці, завантажить їх у `switch/sotn-native/` на SD-картці й видалить тимчасову папку. Не давайте Switch заснути під час завантаження.
 6. Натисніть **Make Game Data**.
 7. Слідкуйте за смужкою прогресу та журналом:
    - Спочатку програма перевірить регіон (`SLUS-00067`) і цілісність диска.
@@ -89,7 +93,39 @@ English: [DATAMAKER.md](DATAMAKER.md). Загальний опис проєкт�
 
 Двічі клацніть `sotn.exe`, щоб грати.
 
-## 5. П'ять найчастіших помилок і як їх виправити
+### Linux ПК
+
+Структура на Linux така сама, як на Windows (папка `out/pc` від `build.py`): `data/`, `sotn-xa.cue` і `voice/` поруч із програмою `sotn`. Запускайте гру командою `./run.sh` у цій папці.
+
+## 5. Командний рядок (Windows і Linux) та завантаження через FTP
+
+На Linux запустіть `./sotn-datamaker` без параметрів: програма по черзі запитає в терміналі кожен шлях (диск PS1, диск Saturn, диск PSP, платформу, потім папку або FTP-адресу Switch). Щоб пропустити необов'язковий пункт, натисніть Enter.
+На Windows `sotn-datamaker.exe` без параметрів відкриває вікно; з параметрами працює в командному рядку.
+
+| Параметр | Значення |
+|---|---|
+| `--ps1 ФАЙЛ` | `.cue` або `.bin` PS1 USA (обов'язково) |
+| `--saturn ФАЙЛ`, `--psp ФАЙЛ`, `--voice-manifests ПАПКА` | необов'язкові диски й маніфести озвучення |
+| `--target switch\|windows\|linux` | структура даних (типово `switch`) |
+| `--out ПАПКА` | корінь SD-картки (або `switch/sotn-native`) для `switch`; папка гри для `windows`/`linux` |
+| `--ftp ХОСТ[:ПОРТ]` | створити дані `switch` у тимчасовій папці й завантажити їх; типовий порт 5000 (FTP-сервер Switch). Без `--out`. |
+| `--ftp-user`, `--ftp-pass` | логін FTP; типово анонімний. Пароль ніколи не виводиться. |
+| `--ftp-root ПАПКА` | FTP-папка кореня SD-картки (типово `/`) |
+| `--check-only` | лише перевірити образи дисків |
+
+Приклади:
+
+```text
+./sotn-datamaker --ps1 ~/discs/sotn.cue --target linux --out ~/games/sotn-native
+./sotn-datamaker --ps1 ~/discs/sotn.cue --saturn ~/discs/sotn-saturn.cue --ftp 192.0.2.10
+sotn-datamaker.exe --ps1 D:\discs\sotn.cue --target windows --out D:\games\sotn-native
+sotn-datamaker.exe --ps1 D:\discs\sotn.cue --target switch --out E:\
+sotn-datamaker.exe --ps1 D:\discs\sotn.cue --ftp 192.0.2.10:5000 --ftp-user me --ftp-pass secret
+```
+
+Через FTP кожен файл спершу записується під тимчасовою назвою, потім перейменовується, і програма перевіряє його розмір (командою `SIZE` або `LIST`, якщо `SIZE` немає). Невдалий файл програма пробує ще раз через нове з'єднання; друга невдача зупиняє завантаження з повідомленням про помилку. Завантажуються лише щойно створені дані: `sotn.ini`, збереження та `sotn.nro` на консолі не змінюються. Якщо `sotn.nro` ще немає в `switch/sotn-native/`, скопіюйте його самі.
+
+## 6. П'ять найчастіших помилок і як їх виправити
 
 1. **`missing .bin file "..." next to ....cue`**
    Файл `.cue` посилається на `.bin`, якого немає поруч або який перейменували. Покладіть `.cue` та всі файли доріжок `.bin` в одну папку з оригінальними назвами.
