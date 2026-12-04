@@ -17,6 +17,7 @@ func TestResolveOutputBase(t *testing.T) {
 		{"/tmp/sd/switch", TargetSwitch, filepath.Join("/tmp/sd", "switch", "sotn-native")},
 		{"/tmp/sd/switch/sotn-native", TargetSwitch, filepath.Join("/tmp/sd", "switch", "sotn-native")},
 		{"/tmp/win", TargetWindows, "/tmp/win"},
+		{"/tmp/linux", TargetLinux, "/tmp/linux"},
 	}
 	for _, tc := range cases {
 		got, err := ResolveOutputBase(tc.dir, tc.mode)

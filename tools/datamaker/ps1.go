@@ -17,7 +17,23 @@ type TargetMode int
 const (
 	TargetSwitch TargetMode = iota
 	TargetWindows
+	// TargetLinux: the build.py out/pc layout (SOTN_PC_DATA_DIR=data, run.sh
+	// changes to its own folder), the same files as TargetWindows.
+	TargetLinux
 )
+
+// ParseTarget maps a --target value to a TargetMode.
+func ParseTarget(s string) (TargetMode, error) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "switch", "sd":
+		return TargetSwitch, nil
+	case "windows", "win", "pc":
+		return TargetWindows, nil
+	case "linux":
+		return TargetLinux, nil
+	}
+	return 0, fmt.Errorf("invalid target %q (expected switch, windows or linux)", s)
+}
 
 type PS1Entry struct {
 	RelPath string
@@ -48,7 +64,7 @@ func ResolveOutputBase(targetDir string, mode TargetMode) (string, error) {
 		return "", errors.New("no output folder selected")
 	}
 	clean := filepath.Clean(trimmed)
-	if mode == TargetWindows {
+	if mode != TargetSwitch {
 		return clean, nil
 	}
 	base := strings.ToLower(filepath.Base(clean))
