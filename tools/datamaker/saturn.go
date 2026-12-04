@@ -72,6 +72,10 @@ var saturnRequiredHashes = map[string]string{
 	"SD/SDD2.PCM":      "da962977273c867063511cc74eed51637b374f7c",
 	"SD/SD_MARI.CRT":  "e9ded0043bd2cbd9a6e8abbf79758975673b6e8d",
 	"SD/SD_JO10.CRT":  "a25b640b3bdc100d100fdf2baea40d0160a1ec4d",
+	"SD/SD_TEI.CRT":   "86e702ea6aeb9868ed114fbd909b215bae0416da",
+	"SD/SD_ROUG.CRT":  "a4410ee5d71d2df7b8c6583671a4b3dbf3f5d871",
+	"LOAD.MAP":        "34c98d20127e3fbb698993797b7a8814d2326c54",
+	"RLOAD.MAP":       "7b4cab094299aff7679f27be646ada37257ea0cd",
 }
 
 type SaturnDiscInfo struct {
@@ -351,20 +355,9 @@ func ExtractSaturnJP(info *SaturnDiscInfo, outBase, saturnAssetsExe, saturnSfxEx
 	defer os.RemoveAll(tmpRoot)
 
 	discDir := filepath.Join(tmpRoot, "disc")
-	needed := []string{
-		"0.BIN", "GAME.PRG",
-		"MARIA.PRG", "MARIA.CHR", "MAR_W.CHR",
-		"STAGE_0X.PRG", "STAGE_0X.CHR",
-		"STAGE_01.PRG", "STAGE_01.MAP", "RSTAGE01.PRG", "RSTAGE01.MAP",
-		"STAGE_03.PRG", "STAGE_03.MAP", "RSTAGE03.PRG", "RSTAGE03.MAP",
-		"STAGE_09.PRG", "STAGE_9B.MAP", "RSTAGE09.PRG", "RSTAGE9B.MAP",
-		"STAGE_15.PRG", "STAGE_15.MAP", "STAGE_15.CHR",
-		"STAGE_16.PRG", "STAGE_16.MAP", "STAGE_16.CHR",
-		"RSTAGE15.PRG", "RSTAGE15.MAP", "RSTAGE15.CHR",
-		"RSTAGE16.PRG", "RSTAGE16.MAP", "RSTAGE16.CHR",
-		"WARP.PRG", "WARP.MAP", "WARP.CHR",
-		"SD/SD25.PCM", "SD/SD26.PCM", "SD/SD29.PCM", "SD/SD2B.PCM", "SD/SD2C.PCM",
-		"SD/SDD2.PCM", "SD/SD_MARI.CRT", "SD/SD_JO10.CRT",
+	needed := make([]string, 0, len(saturnRequiredHashes))
+	for rel := range saturnRequiredHashes {
+		needed = append(needed, rel)
 	}
 	if progress != nil {
 		progress(5, "Reading Saturn disc files...")
