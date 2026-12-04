@@ -65,6 +65,20 @@ func ResolveOutputBase(targetDir string, mode TargetMode) (string, error) {
 	return filepath.Join(clean, "switch", "sotn-native"), nil
 }
 
+func isWindowsReservedName(name string) bool {
+	stem := name
+	if dot := strings.IndexByte(stem, '.'); dot >= 0 {
+		stem = stem[:dot]
+	}
+	switch strings.ToUpper(stem) {
+	case "CON", "PRN", "AUX", "NUL",
+		"COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+		"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
+		return true
+	}
+	return false
+}
+
 func cleanISOEntryName(raw string, isDir bool) (string, error) {
 	name := raw
 	if !isDir {
@@ -72,8 +86,10 @@ func cleanISOEntryName(raw string, isDir bool) (string, error) {
 			name = name[:idx]
 		}
 		name = strings.TrimRight(name, ".")
+	} else if strings.HasSuffix(name, ".") {
+		return "", fmt.Errorf("unsafe ISO directory name %q", raw)
 	}
-	if name == "" || name == "." || name == ".." {
+	if name == "" || name == "." || name == ".." || strings.HasSuffix(name, " ") {
 		return "", fmt.Errorf("unsafe ISO entry name %q", raw)
 	}
 	if strings.ContainsAny(name, `/\:*?"<>|`) {
@@ -83,6 +99,9 @@ func cleanISOEntryName(raw string, isDir bool) (string, error) {
 		if name[i] < 0x20 {
 			return "", fmt.Errorf("control character in ISO entry name %q", raw)
 		}
+	}
+	if isWindowsReservedName(name) {
+		return "", fmt.Errorf("reserved Windows device name in ISO entry %q", raw)
 	}
 	return name, nil
 }
@@ -124,6 +143,9 @@ func OpenAndValidatePS1US(inputPath string) (*PS1DiscInfo, error) {
 		return nil, errors.New("not a valid ISO 9660 PlayStation disc image (missing CD001 descriptor); make sure you selected the .cue file or Track 1 .bin, not Track 2 audio")
 	}
 
+	if src.SectorSize == 2048 {
+		return nil, errors.New("this PlayStation 1 image uses 2048-byte cooked sectors (.iso), which drops XA audio/video tracks; use a raw 2352-byte .cue/.bin dump (MODE2/2352)")
+	}
 	if src.SectorSize == 2352 && src.DataOffset == 16 {
 		return nil, errors.New("TRACK 01 is MODE1/2352, but PlayStation 1 discs use MODE2/2352 (this looks like a non-PS1 disc)")
 	}
@@ -251,6 +273,9 @@ func checkEntryBounds(f iso9660.File, rel string, src *DiscSource) error {
 	sectors := (dataLen + 2047) / 2048
 	var needEnd int64
 	if f.IsXaStreaming() {
+		if src.SectorSize != 2352 {
+			return fmt.Errorf("%s uses XA streaming sectors and requires a raw 2352-byte .cue/.bin image (got %d-byte sectors)", rel, src.SectorSize)
+		}
 		rawLen := (dataLen/2048)*2352 + (dataLen % 2048)
 		needEnd = src.BaseOffset + extent*2352 + rawLen
 	} else {

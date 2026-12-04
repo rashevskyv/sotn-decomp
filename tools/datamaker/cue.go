@@ -97,7 +97,11 @@ func ParseCue(cuePath string) ([]CueTrack, error) {
 			if len(tokens) < 3 {
 				return nil, fmt.Errorf("invalid FILE line in CUE: %q", strings.TrimSpace(line))
 			}
-			currentFile = tokens[1]
+			if !strings.Contains(line, "\"") && len(tokens) > 3 {
+				currentFile = strings.Join(tokens[1:len(tokens)-1], " ")
+			} else {
+				currentFile = tokens[1]
+			}
 		case "TRACK":
 			if len(tokens) < 3 {
 				return nil, fmt.Errorf("invalid TRACK line in CUE: %q", strings.TrimSpace(line))
