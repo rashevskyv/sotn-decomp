@@ -1,6 +1,7 @@
 go 1.24.0
 
 use (
+	./tools/datamaker
 	./tools/gfxsotn
 	./tools/sotn-assets
 	./tools/sotn-disk
