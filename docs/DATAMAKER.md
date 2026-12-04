@@ -124,6 +124,7 @@ sotn-datamaker.exe --ps1 D:\discs\sotn.cue --ftp 192.0.2.10:5000 --ftp-user me -
 ```
 
 The FTP upload writes each file to a temporary name, renames it, and checks its size (with `SIZE`, or `LIST` if the server has no `SIZE`). A failed file is tried once more on a new connection; a second failure stops the upload with an error. Only the fresh data is uploaded: `sotn.ini`, saves and `sotn.nro` on the console are not touched. Copy `sotn.nro` to `switch/sotn-native/` yourself if it is not there yet.
+The upload replaces `data/` files and `sotn-xa.cue` on the console. If you used the Saturn disc before, add it again on every FTP run: without it the Saturn-stitched rooms on the console go back to the PS1 files.
 
 ## 6. Five common errors and how to fix them
 

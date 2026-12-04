@@ -623,6 +623,9 @@ func (a *guiApp) startWork() {
 			voiceSummary = "\nVoices: " + strings.Join(parts, ", ")
 		}
 		if ftpText != "" {
+			if !hasSat {
+				a.appendLog(ftpNoSaturnWarning)
+			}
 			n, err := UploadFTP(ftp, report.OutputBase, a.appendLog)
 			if err != nil {
 				a.finishWork(err, "")
@@ -800,7 +803,7 @@ func (a *guiApp) buildControls() {
 	a.createCtrl("STATIC", "4. Output target:", wsChild|wsVisible, 0, 16, y, 620, 18, 0)
 	y += 20
 	a.radSwitch = a.createCtrl("BUTTON", "Switch SD card (writes switch\\sotn-native\\data\\)", wsChild|wsVisible|wsTabStop|bsAutoRadioBtn, 0, 16, y, 315, 20, idcRadSwitch)
-	a.radWindows = a.createCtrl("BUTTON", "Windows / Linux PC (data\\ next to sotn.exe)", wsChild|wsVisible|wsTabStop|bsAutoRadioBtn, 0, 340, y, 296, 20, idcRadWindows)
+	a.radWindows = a.createCtrl("BUTTON", "Windows / Linux PC (data\\ next to sotn)", wsChild|wsVisible|wsTabStop|bsAutoRadioBtn, 0, 340, y, 296, 20, idcRadWindows)
 	y += 24
 	a.outEdit = a.createCtrl("EDIT", "", wsChild|wsVisible|wsTabStop|esAutoHScroll, wsExClientEdge, 16, y, 520, 24, idcOutEdit)
 	outBtn := a.createCtrl("BUTTON", "Browse...", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 544, y, 92, 24, idcOutBrowse)
@@ -808,7 +811,7 @@ func (a *guiApp) buildControls() {
 	a.outPreview = a.createCtrl("STATIC", "", wsChild|wsVisible, 0, 16, y, 620, 18, idcOutPreview)
 	y += 26
 
-	a.createCtrl("STATIC", "5. Switch FTP address, e.g. 192.0.2.10:5000 [Optional - uploads the Switch data; folder above not needed]:", wsChild|wsVisible, 0, 16, y, 620, 18, 0)
+	a.createCtrl("STATIC", "5. Switch FTP address, e.g. 192.0.2.10:5000 [Optional - uploads; no folder needed]:", wsChild|wsVisible, 0, 16, y, 620, 18, 0)
 	y += 20
 	a.ftpEdit = a.createCtrl("EDIT", "", wsChild|wsVisible|wsTabStop|esAutoHScroll, wsExClientEdge, 16, y, 620, 24, idcFTPEdit)
 	y += 32

@@ -66,7 +66,7 @@ FFMPEG_SHA256="733984395e0dbbe5c046abda2dc49a5544e7e0e1e2366bba849222ae9e3a03b1"
 FFMPEG_CFG=(
     --arch=x86_64
     --enable-static --disable-shared
-    --extra-ldflags="-static -static-libgcc"
+    --extra-ldflags="-static-libgcc"
     --disable-everything
     --disable-programs --enable-ffmpeg
     --disable-doc --disable-autodetect --disable-x86asm

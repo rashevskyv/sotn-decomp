@@ -24,6 +24,10 @@ type FTPTarget struct {
 
 const ftpTimeout = 60 * time.Second
 
+// A PS1-only upload replaces the stitched Saturn F_*.BIN rooms on the console
+// with PS1 stock files; the Saturn folders there stay.
+const ftpNoSaturnWarning = "Warning: no Saturn disc in this run. The upload replaces the Saturn-stitched rooms on the Switch with PS1 files. Add your Saturn JP disc to keep the Saturn rooms."
+
 // ParseFTPAddr accepts HOST, HOST:PORT, [user[:pass]@]HOST[:PORT] and an
 // optional ftp:// prefix. The default port 5000 is the Switch FTP server.
 func ParseFTPAddr(s, user, pass, root string) (FTPTarget, error) {
@@ -160,7 +164,8 @@ func (c *ftpClient) store(local, remote string) error {
 	}
 	_, copyErr := io.Copy(deadlineWriter{data}, f)
 	closeErr := data.Close()
-	if _, _, err := c.read(226); err != nil {
+	if _, _, err := c.read(2); err != nil { // 226 or 250
+
 		return err
 	}
 	if copyErr != nil {

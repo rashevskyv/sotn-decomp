@@ -32,6 +32,13 @@ sotn-native Data Maker - Third-Party Software & License Notices
      --enable-filter=aresample,volume,aformat
      --enable-encoder=pcm_s16le
      --enable-muxer=pcm_s16le
+   Linux archive (ffmpeg without .exe), exact configure flags:
+     --arch=x86_64
+     --enable-static --disable-shared
+     --extra-ldflags="-static-libgcc"
+     and the same flags as above from --disable-everything to
+     --enable-muxer=pcm_s16le. It links the system glibc dynamically
+     (glibc is not shipped in the archive).
 
 3. saturn-sfx.exe (tools/saturn/sound-player) & Ymir core
    saturn-sound-player : MIT License (copyright saturn_sound_player contributors)
@@ -42,6 +49,10 @@ sotn-native Data Maker - Third-Party Software & License Notices
 4. MinGW-w64 Runtime & GCC C/C++ Runtime (statically linked in Windows binaries)
    mingw-w64 runtime   : Zope Public License 2.1 (ZPL-2.1) & public domain notices
    GCC libgcc/libstdc++: GPL-3.0-with-GCC-exception (GCC Runtime Library Exception v3.1)
+   Linux archive: no MinGW. libgcc/libstdc++ are statically linked into
+   saturn-sfx and libgcc into ffmpeg (same GCC Runtime Library Exception);
+   all Linux binaries use the system glibc dynamically. sotn-datamaker
+   (Go, CGO off) is a static binary with only the Go standard library.
 
 5. Rust Crates Linked into saturn-assets.exe (from tools/saturn/assets/Cargo.lock)
   - adler2 2.0.1 (0BSD OR MIT OR Apache-2.0) - https://github.com/oyvindln/adler2

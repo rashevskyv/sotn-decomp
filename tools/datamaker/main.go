@@ -232,6 +232,9 @@ func main() {
 	}
 
 	if useFTP {
+		if satInfo == nil {
+			fmt.Fprintln(os.Stderr, ftpNoSaturnWarning)
+		}
 		n, err := UploadFTP(ftp, report.OutputBase, func(s string) { fmt.Println(s) })
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
