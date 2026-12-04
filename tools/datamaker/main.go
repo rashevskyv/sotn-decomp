@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
@@ -34,7 +35,7 @@ func main() {
 	targetStr := flag.String("target", "switch", "Target layout: switch, windows or linux")
 	ftpAddr := flag.String("ftp", "", "Optional FTP address HOST[:PORT] (default port 5000): build the switch data in a temp folder and upload it")
 	ftpUser := flag.String("ftp-user", "", "FTP user (default anonymous)")
-	ftpPass := flag.String("ftp-pass", "", "FTP password (never printed)")
+	ftpPass := flag.String("ftp-pass", "", "FTP password (never printed; or set SOTN_FTP_PASS, or use --ftp user:pass@HOST)")
 	ftpRoot := flag.String("ftp-root", "/", "FTP folder of the SD card root")
 	checkOnly := flag.Bool("check-only", false, "Validate disc image(s) without writing files")
 	showVersion := flag.Bool("version", false, "Print version and exit")
@@ -55,7 +56,7 @@ func main() {
 
 	if runtime.GOOS != "windows" && len(os.Args) == 1 {
 		fmt.Printf("sotn-datamaker for sotn-native %s (run with -h for flags)\n", PortVersion)
-		if !askPaths(ps1Path, saturnPath, pspPath, voiceManifests, targetStr, outDir, ftpAddr) {
+		if !askPaths(ps1Path, saturnPath, pspPath, voiceManifests, targetStr, outDir, ftpAddr, ftpUser, ftpPass) {
 			flag.Usage()
 			os.Exit(2)
 		}
@@ -89,6 +90,9 @@ func main() {
 		if err = CheckFTP(ftp); err != nil { // fail before the long build
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 			os.Exit(1)
+		}
+		if strings.TrimSpace(*saturnPath) == "" {
+			fmt.Fprintln(os.Stderr, ftpNoSaturnWarning)
 		}
 		tmp, err := os.MkdirTemp("", "sotn-datamaker-")
 		if err != nil {
@@ -232,7 +236,7 @@ func main() {
 	}
 
 	if useFTP {
-		if satInfo == nil {
+		if satInfo == nil && strings.TrimSpace(*saturnPath) != "" { // Saturn disc given but rejected
 			fmt.Fprintln(os.Stderr, ftpNoSaturnWarning)
 		}
 		n, err := UploadFTP(ftp, report.OutputBase, func(s string) { fmt.Println(s) })
@@ -257,7 +261,7 @@ func exit(code int) {
 
 // askPaths asks for the inputs step by step (Linux/macOS with no flags).
 // It returns false when stdin ends before the PS1 path is given.
-func askPaths(ps1, saturn, psp, manifests, target, out, ftpAddr *string) bool {
+func askPaths(ps1, saturn, psp, manifests, target, out, ftpAddr, ftpUser, ftpPass *string) bool {
 	in := bufio.NewReader(os.Stdin)
 	ask := func(prompt string) (string, bool) {
 		fmt.Print(prompt)
@@ -299,6 +303,27 @@ func askPaths(ps1, saturn, psp, manifests, target, out, ftpAddr *string) bool {
 	if mode, _ := ParseTarget(*target); mode == TargetSwitch {
 		*ftpAddr, _ = ask("5. Switch FTP address HOST[:PORT] to upload to [Enter = write to a folder]: ")
 		if *ftpAddr != "" {
+			if !strings.Contains(*ftpAddr, "@") {
+				*ftpUser, _ = ask("   FTP user [Enter = anonymous]: ")
+				if *ftpUser != "" && os.Getenv("SOTN_FTP_PASS") == "" {
+					// stty hides the typed password; without a terminal it stays visible
+					echoOff := exec.Command("stty", "-echo")
+					echoOff.Stdin = os.Stdin
+					hidden := echoOff.Run() == nil
+					if !hidden {
+						fmt.Print("   (the password will be visible) ")
+					}
+					fmt.Print("   FTP password: ")
+					p, _ := in.ReadString('\n')
+					*ftpPass = strings.TrimRight(p, "\r\n")
+					if hidden {
+						echoOn := exec.Command("stty", "echo")
+						echoOn.Stdin = os.Stdin
+						_ = echoOn.Run()
+						fmt.Println()
+					}
+				}
+			}
 			return true
 		}
 		*out, _ = ask("6. SD card folder (its root, or switch/sotn-native): ")

@@ -72,6 +72,8 @@ const (
 	mbIconError   = 0x00000010
 	mbIconInfo    = 0x00000040
 	mbIconWarning = 0x00000030
+	mbYesNo       = 0x00000004
+	idYes         = 6
 )
 
 const (
@@ -290,6 +292,14 @@ func (a *guiApp) targetMode() TargetMode {
 func (a *guiApp) updateOutPreview() {
 	outDir := strings.TrimSpace(getControlText(a.outEdit))
 	mode := a.targetMode()
+	if a.ftpEdit != 0 {
+		if ftpText := strings.TrimSpace(getControlText(a.ftpEdit)); ftpText != "" {
+			if t, err := ParseFTPAddr(ftpText, "", "", ""); err == nil {
+				setControlText(a.outPreview, "Will upload to: ftp://"+t.Addr+"/switch/sotn-native/")
+				return
+			}
+		}
+	}
 	if outDir == "" {
 		if mode == TargetSwitch {
 			setControlText(a.outPreview, "Will write to: <SD card>\\switch\\sotn-native\\data\\")
@@ -432,11 +442,23 @@ func (a *guiApp) startWork() {
 		var err error
 		if mode != TargetSwitch {
 			err = errors.New("FTP upload sends the Switch data: please select the Switch SD card target.")
-		} else if ftp, err = ParseFTPAddr(ftpText, "", "", ""); err == nil {
-			// build in a fresh temp folder: never upload saves or sotn.ini from a local folder
-			outDir, err = os.MkdirTemp("", "sotn-datamaker-")
+		} else {
+			ftp, err = ParseFTPAddr(ftpText, "", "", "")
 		}
 		if err != nil {
+			pMessageBoxW.Call(a.hwnd, uintptr(unsafe.Pointer(u16(err.Error()))),
+				uintptr(unsafe.Pointer(u16("FTP"))), mbOK|mbIconWarning)
+			return
+		}
+		if saturn == "" {
+			r, _, _ := pMessageBoxW.Call(a.hwnd, uintptr(unsafe.Pointer(u16(ftpNoSaturnWarning+"\n\nUpload without Saturn anyway?"))),
+				uintptr(unsafe.Pointer(u16("No Saturn disc"))), mbYesNo|mbIconWarning)
+			if r != idYes {
+				return
+			}
+		}
+		// build in a fresh temp folder: never upload saves or sotn.ini from a local folder
+		if outDir, err = os.MkdirTemp("", "sotn-datamaker-"); err != nil {
 			pMessageBoxW.Call(a.hwnd, uintptr(unsafe.Pointer(u16(err.Error()))),
 				uintptr(unsafe.Pointer(u16("FTP"))), mbOK|mbIconWarning)
 			return
@@ -623,7 +645,7 @@ func (a *guiApp) startWork() {
 			voiceSummary = "\nVoices: " + strings.Join(parts, ", ")
 		}
 		if ftpText != "" {
-			if !hasSat {
+			if !hasSat && saturn != "" { // Saturn disc given but rejected
 				a.appendLog(ftpNoSaturnWarning)
 			}
 			n, err := UploadFTP(ftp, report.OutputBase, a.appendLog)
@@ -695,7 +717,7 @@ func (a *guiApp) wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintp
 			a.browseFolder()
 		case idcRadSwitch, idcRadWindows:
 			a.updateOutPreview()
-		case idcOutEdit:
+		case idcOutEdit, idcFTPEdit:
 			if code == enChange {
 				a.updateOutPreview()
 			}
