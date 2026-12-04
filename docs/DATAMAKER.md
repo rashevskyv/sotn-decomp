@@ -34,7 +34,7 @@ Notes:
 2. Right-click `sotn-datamaker-0.8.223-win64.zip` and choose **Extract All...**.
 3. Unpack **all** files into one folder (keep `sotn-datamaker.exe`, `saturn-assets.exe`, `saturn-sfx.exe`, `ffmpeg.exe`, `LICENSE`, `COPYING.LGPLv2.1`, `COPYING.GPLv3`, and `THIRD_PARTY.txt` together in the same folder).
 
-On Linux, download `sotn-datamaker-0.8.223-linux-x86_64.tar.gz` instead and unpack it with `tar xzf sotn-datamaker-0.8.223-linux-x86_64.tar.gz`. It has the same files without `.exe`. Then see section 5.
+On Linux, download `sotn-datamaker-0.8.223-linux-x86_64.tar.gz` instead and unpack it with `tar xzf sotn-datamaker-0.8.223-linux-x86_64.tar.gz`. It has the same files without `.exe`. It needs an x86_64 Linux with glibc 2.39 or newer (for example Ubuntu 24.04, Debian 13, Fedora 40 or newer). Then see section 5.
 
 ## 3. Step by step
 
@@ -99,7 +99,7 @@ The Linux layout is the same as the Windows one (the `out/pc` folder of `build.p
 
 ## 5. Command line (Windows and Linux) and FTP upload
 
-On Linux, run `./sotn-datamaker` with no options: it asks for each path in the terminal, step by step (PS1 disc, Saturn disc, PSP disc, target, then a folder or a Switch FTP address). Press Enter to skip an optional item.
+On Linux, run `./sotn-datamaker` with no options: it asks for each path in the terminal, step by step (PS1 disc, Saturn disc, PSP disc, target, then a folder or a Switch FTP address, FTP user and password). Press Enter to skip an optional item. The password is hidden while you type it.
 On Windows, `sotn-datamaker.exe` with no options opens the window; with options it works on the command line.
 
 | Option | Meaning |
@@ -109,7 +109,7 @@ On Windows, `sotn-datamaker.exe` with no options opens the window; with options 
 | `--target switch\|windows\|linux` | data layout (default `switch`) |
 | `--out DIR` | SD card root (or `switch/sotn-native`) for `switch`; the game folder for `windows`/`linux` |
 | `--ftp HOST[:PORT]` | build the `switch` data in a temporary folder and upload it; port 5000 by default (the Switch FTP server). Use without `--out`. |
-| `--ftp-user`, `--ftp-pass` | FTP login; anonymous by default. The password is never printed. |
+| `--ftp-user`, `--ftp-pass` | FTP login; anonymous by default. The password is never printed. You can also write `--ftp user:pass@HOST` (the same in the window's FTP field), or set the password in the `SOTN_FTP_PASS` environment variable. |
 | `--ftp-root DIR` | FTP folder of the SD card root (default `/`) |
 | `--check-only` | only check the disc images |
 
@@ -125,6 +125,7 @@ sotn-datamaker.exe --ps1 D:\discs\sotn.cue --ftp 192.0.2.10:5000 --ftp-user me -
 
 The FTP upload writes each file to a temporary name, renames it, and checks its size (with `SIZE`, or `LIST` if the server has no `SIZE`). A failed file is tried once more on a new connection; a second failure stops the upload with an error. Only the fresh data is uploaded: `sotn.ini`, saves and `sotn.nro` on the console are not touched. Copy `sotn.nro` to `switch/sotn-native/` yourself if it is not there yet.
 The upload replaces `data/` files and `sotn-xa.cue` on the console. If you used the Saturn disc before, add it again on every FTP run: without it the Saturn-stitched rooms on the console go back to the PS1 files.
+Close sotn-native on the console before the upload. If the upload stops (Wi-Fi, sleep), run it again: it starts from the beginning and replaces every file.
 
 ## 6. Five common errors and how to fix them
 
