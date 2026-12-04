@@ -51,8 +51,10 @@ sotn-native Data Maker - Third-Party Software & License Notices
    GCC libgcc/libstdc++: GPL-3.0-with-GCC-exception (GCC Runtime Library Exception v3.1)
    Linux archive: no MinGW. libgcc/libstdc++ are statically linked into
    saturn-sfx and libgcc into ffmpeg (same GCC Runtime Library Exception);
-   all Linux binaries use the system glibc dynamically. sotn-datamaker
-   (Go, CGO off) is a static binary with only the Go standard library.
+   saturn-assets loads the system libgcc_s.so.1. All Linux binaries use the
+   system glibc dynamically; no system library is shipped. sotn-datamaker
+   (Go, CGO off) is a static binary: the Go standard library plus this
+   project's own tools/sotn-disk and tools/sotn-assets modules (AGPL-3.0).
 
 5. Rust Crates Linked into saturn-assets.exe (from tools/saturn/assets/Cargo.lock)
   - adler2 2.0.1 (0BSD OR MIT OR Apache-2.0) - https://github.com/oyvindln/adler2
