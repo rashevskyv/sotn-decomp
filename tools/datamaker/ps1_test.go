@@ -102,10 +102,10 @@ func TestProtectedFilesAndByteComparePS1US(t *testing.T) {
 		}
 	}
 	protected := map[string]string{
-		filepath.Join(sdBase, "sotn.ini"):           "custom=1\n",
-		filepath.Join(sdBase, "bu00", "save.bin"):   "save0",
-		filepath.Join(sdBase, "bu10", "save.bin"):   "save1",
-		filepath.Join(sdBase, "music", "track.ogg"): "music",
+		filepath.Join(sdBase, "sotn.ini"):               "custom=1\n",
+		filepath.Join(sdBase, "bu00", "save.bin"):       "save0",
+		filepath.Join(sdBase, "bu10", "save.bin"):       "save1",
+		filepath.Join(sdBase, "music", "track.ogg"):     "music",
 		filepath.Join(sdBase, "voice", "jp", "358.pcm"): "voice",
 	}
 	for p, c := range protected {
