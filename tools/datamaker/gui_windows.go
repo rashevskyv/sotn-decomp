@@ -96,6 +96,7 @@ const (
 	idcManFileBtn = 119
 	idcManDirBtn  = 120
 	idcManClear   = 121
+	idcFTPEdit    = 122
 )
 
 type point struct{ X, Y int32 }
@@ -222,6 +223,8 @@ type guiApp struct {
 	radSwitch  uintptr
 	radWindows uintptr
 	outEdit    uintptr
+	ftpEdit    uintptr
+	tempOut    string // the FTP build folder; finishWork removes it
 	outPreview uintptr
 	startBtn   uintptr
 	progress   uintptr
@@ -423,8 +426,25 @@ func (a *guiApp) startWork() {
 			uintptr(unsafe.Pointer(u16("Missing PS1 Disc"))), mbOK|mbIconWarning)
 		return
 	}
+	ftpText := strings.TrimSpace(getControlText(a.ftpEdit))
+	var ftp FTPTarget
+	if ftpText != "" {
+		var err error
+		if mode != TargetSwitch {
+			err = errors.New("FTP upload sends the Switch data: please select the Switch SD card target.")
+		} else if ftp, err = ParseFTPAddr(ftpText, "", "", ""); err == nil {
+			// build in a fresh temp folder: never upload saves or sotn.ini from a local folder
+			outDir, err = os.MkdirTemp("", "sotn-datamaker-")
+		}
+		if err != nil {
+			pMessageBoxW.Call(a.hwnd, uintptr(unsafe.Pointer(u16(err.Error()))),
+				uintptr(unsafe.Pointer(u16("FTP"))), mbOK|mbIconWarning)
+			return
+		}
+		a.tempOut = outDir
+	}
 	if outDir == "" {
-		pMessageBoxW.Call(a.hwnd, uintptr(unsafe.Pointer(u16("Please select where to write the game data (Switch SD card or Windows folder)."))),
+		pMessageBoxW.Call(a.hwnd, uintptr(unsafe.Pointer(u16("Please select where to write the game data (Switch SD card or Windows folder), or type a Switch FTP address."))),
 			uintptr(unsafe.Pointer(u16("Missing Output Folder"))), mbOK|mbIconWarning)
 		return
 	}
@@ -437,6 +457,13 @@ func (a *guiApp) startWork() {
 
 	go func() {
 		a.appendLog(fmt.Sprintf("sotn-native Data Maker (for port version %s)", PortVersion))
+		if ftpText != "" {
+			a.appendLog("Checking FTP " + ftp.Addr + " ...")
+			if err := CheckFTP(ftp); err != nil {
+				a.finishWork(err, "")
+				return
+			}
+		}
 		a.appendLog("Checking PlayStation 1 USA disc: " + ps1)
 
 		var pspInfo *PSPDiscInfo
@@ -595,7 +622,15 @@ func (a *guiApp) startWork() {
 			}
 			voiceSummary = "\nVoices: " + strings.Join(parts, ", ")
 		}
-		if mode == TargetSwitch {
+		if ftpText != "" {
+			n, err := UploadFTP(ftp, report.OutputBase, a.appendLog)
+			if err != nil {
+				a.finishWork(err, "")
+				return
+			}
+			summary += fmt.Sprintf("Done! Uploaded %d files to ftp://%s (switch/sotn-native/)%s\n\nCopy sotn.nro into switch/sotn-native/ if needed, then start sotn-native from the Homebrew Menu.",
+				n, ftp.Addr, voiceSummary)
+		} else if mode == TargetSwitch {
 			summary += fmt.Sprintf("Done! Wrote %d files to:\n%s%s\n\nCopy sotn.nro into switch\\sotn-native\\ if needed, insert the SD card into your Switch, and start sotn-native from the Homebrew Menu.",
 				report.FilesCount, report.DataDir, voiceSummary)
 		} else {
@@ -608,6 +643,10 @@ func (a *guiApp) startWork() {
 }
 
 func (a *guiApp) finishWork(err error, msg string) {
+	if a.tempOut != "" {
+		_ = os.RemoveAll(a.tempOut)
+		a.tempOut = ""
+	}
 	a.msgLock.Lock()
 	a.doneErr = err
 	a.doneMsg = msg
@@ -761,13 +800,18 @@ func (a *guiApp) buildControls() {
 	a.createCtrl("STATIC", "4. Output target:", wsChild|wsVisible, 0, 16, y, 620, 18, 0)
 	y += 20
 	a.radSwitch = a.createCtrl("BUTTON", "Switch SD card (writes switch\\sotn-native\\data\\)", wsChild|wsVisible|wsTabStop|bsAutoRadioBtn, 0, 16, y, 315, 20, idcRadSwitch)
-	a.radWindows = a.createCtrl("BUTTON", "Windows PC (writes data\\ next to sotn.exe)", wsChild|wsVisible|wsTabStop|bsAutoRadioBtn, 0, 340, y, 296, 20, idcRadWindows)
+	a.radWindows = a.createCtrl("BUTTON", "Windows / Linux PC (data\\ next to sotn.exe)", wsChild|wsVisible|wsTabStop|bsAutoRadioBtn, 0, 340, y, 296, 20, idcRadWindows)
 	y += 24
 	a.outEdit = a.createCtrl("EDIT", "", wsChild|wsVisible|wsTabStop|esAutoHScroll, wsExClientEdge, 16, y, 520, 24, idcOutEdit)
 	outBtn := a.createCtrl("BUTTON", "Browse...", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 544, y, 92, 24, idcOutBrowse)
 	y += 28
 	a.outPreview = a.createCtrl("STATIC", "", wsChild|wsVisible, 0, 16, y, 620, 18, idcOutPreview)
 	y += 26
+
+	a.createCtrl("STATIC", "5. Switch FTP address, e.g. 192.0.2.10:5000 [Optional - uploads the Switch data; folder above not needed]:", wsChild|wsVisible, 0, 16, y, 620, 18, 0)
+	y += 20
+	a.ftpEdit = a.createCtrl("EDIT", "", wsChild|wsVisible|wsTabStop|esAutoHScroll, wsExClientEdge, 16, y, 620, 24, idcFTPEdit)
+	y += 32
 
 	a.startBtn = a.createCtrl("BUTTON", "Make Game Data", wsChild|wsVisible|wsTabStop|bsDefPushButton, 0, 16, y, 170, 32, idcStartBtn)
 	a.progress = a.createCtrl("msctls_progress32", "", wsChild|wsVisible, 0, 198, y+4, 438, 24, idcProgress)
@@ -807,7 +851,7 @@ func (a *guiApp) buildControls() {
 		a.pspEdit, pspBtn, pspClr,
 		a.manEdit, manFileBtn, manDirBtn, manClr,
 		a.radSwitch, a.radWindows,
-		a.outEdit, outBtn, a.startBtn,
+		a.outEdit, outBtn, a.ftpEdit, a.startBtn,
 	}
 }
 
@@ -851,7 +895,7 @@ func runGUI() error {
 		uintptr(unsafe.Pointer(className)),
 		uintptr(unsafe.Pointer(title)),
 		uintptr(style),
-		0x80000000, 0x80000000, 668, 616,
+		0x80000000, 0x80000000, 668, 668,
 		0, 0, hInst, 0,
 	)
 	if hwnd == 0 {

@@ -1,13 +1,16 @@
 package main
 
 import (
+	"bufio"
 	"errors"
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 )
 
 func exeDirectory() string {
@@ -27,8 +30,12 @@ func main() {
 	voiceManifests := flag.String("voice-manifests", "", "Optional folder (or .json file) with manifest_voice_jp.json / manifest_voice_pspen.json")
 	voiceJP := flag.String("voice-jp", "", "Optional path to manifest_voice_jp.json")
 	voicePSP := flag.String("voice-psp", "", "Optional path to manifest_voice_pspen.json")
-	outDir := flag.String("out", "", "Output folder (Switch SD root or Windows sotn.exe folder)")
-	targetStr := flag.String("target", "switch", "Target layout: switch or windows")
+	outDir := flag.String("out", "", "Output folder (Switch SD root, or the folder of sotn.exe / the Linux sotn binary)")
+	targetStr := flag.String("target", "switch", "Target layout: switch, windows or linux")
+	ftpAddr := flag.String("ftp", "", "Optional FTP address HOST[:PORT] (default port 5000): build the switch data in a temp folder and upload it")
+	ftpUser := flag.String("ftp-user", "", "FTP user (default anonymous)")
+	ftpPass := flag.String("ftp-pass", "", "FTP password (never printed)")
+	ftpRoot := flag.String("ftp-root", "/", "FTP folder of the SD card root")
 	checkOnly := flag.Bool("check-only", false, "Validate disc image(s) without writing files")
 	showVersion := flag.Bool("version", false, "Print version and exit")
 	flag.Parse()
@@ -46,30 +53,61 @@ func main() {
 	}
 	initCLIOutput()
 
-	if strings.TrimSpace(*ps1Path) == "" {
-		if runtime.GOOS != "windows" && len(os.Args) == 1 {
-			fmt.Fprintf(os.Stderr, "sotn-datamaker (for sotn-native %s)\n", PortVersion)
+	if runtime.GOOS != "windows" && len(os.Args) == 1 {
+		fmt.Printf("sotn-datamaker for sotn-native %s (run with -h for flags)\n", PortVersion)
+		if !askPaths(ps1Path, saturnPath, pspPath, voiceManifests, targetStr, outDir, ftpAddr) {
 			flag.Usage()
 			os.Exit(2)
 		}
+	}
+
+	if strings.TrimSpace(*ps1Path) == "" {
 		fmt.Fprintln(os.Stderr, "Error: --ps1 is required in CLI mode")
 		flag.Usage()
 		os.Exit(2)
 	}
 
-	var mode TargetMode
-	switch strings.ToLower(strings.TrimSpace(*targetStr)) {
-	case "switch", "sd":
-		mode = TargetSwitch
-	case "windows", "win", "pc":
-		mode = TargetWindows
-	default:
-		fmt.Fprintf(os.Stderr, "Error: invalid --target %q (expected switch or windows)\n", *targetStr)
+	mode, err := ParseTarget(*targetStr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: --target: %v\n", err)
 		os.Exit(2)
 	}
 
+	var ftp FTPTarget
+	useFTP := strings.TrimSpace(*ftpAddr) != "" && !*checkOnly
+	if useFTP {
+		// Upload only a tree built fresh in this run: an existing folder
+		// may hold saves or sotn.ini that must not overwrite the console's.
+		if mode != TargetSwitch || strings.TrimSpace(*outDir) != "" {
+			fmt.Fprintln(os.Stderr, "Error: --ftp builds the switch data in a temp folder: use it with --target switch and without --out")
+			os.Exit(2)
+		}
+		if ftp, err = ParseFTPAddr(*ftpAddr, *ftpUser, *ftpPass, *ftpRoot); err != nil {
+			fmt.Fprintf(os.Stderr, "Error: --ftp: %v\n", err)
+			os.Exit(2)
+		}
+		if err = CheckFTP(ftp); err != nil { // fail before the long build
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			os.Exit(1)
+		}
+		tmp, err := os.MkdirTemp("", "sotn-datamaker-")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			os.Exit(1)
+		}
+		tempOut = tmp
+		*outDir = tmp
+		sig := make(chan os.Signal, 1)
+		signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+		go func() {
+			<-sig
+			fmt.Fprintln(os.Stderr, "Interrupted.")
+			exit(130)
+		}()
+	}
+
 	if !*checkOnly && strings.TrimSpace(*outDir) == "" {
-		fmt.Fprintln(os.Stderr, "Error: --out is required unless --check-only is set")
+		fmt.Fprintln(os.Stderr, "Error: --out (or --ftp) is required unless --check-only is set")
 		os.Exit(2)
 	}
 
@@ -79,7 +117,7 @@ func main() {
 	info, err := OpenAndValidatePS1US(*ps1Path)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-		os.Exit(1)
+		exit(1)
 	}
 	defer info.Image.Close()
 	fmt.Printf("Verified PS1 US (%s): %d files\n", info.DiscID, len(info.Entries))
@@ -91,7 +129,7 @@ func main() {
 		if err != nil {
 			if *checkOnly || !errors.Is(err, ErrSaturnModified) {
 				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-				os.Exit(1)
+				exit(1)
 			}
 			fmt.Fprintf(os.Stderr, "Warning: %v\n", err)
 			fmt.Fprintln(os.Stderr, "Stopping Saturn part; continuing with PlayStation 1 data.")
@@ -138,7 +176,7 @@ func main() {
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-		os.Exit(1)
+		exit(1)
 	}
 
 	if report.CueWritten {
@@ -165,7 +203,7 @@ func main() {
 		})
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-			os.Exit(1)
+			exit(1)
 		}
 		fmt.Printf("Saturn done: %d stages, %d stitches, %d Maria files, HORSE.BIN\n",
 			satReport.StagesConverted, satReport.StitchesWritten, satReport.MariaCopied)
@@ -185,11 +223,84 @@ func main() {
 		})
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-			os.Exit(1)
+			exit(1)
 		}
 		for _, s := range vRep.Sets {
 			fmt.Printf("Voices done (%s): %d/%d clips -> %s/voice/%s\n",
 				s.SetName, s.Extracted, s.TotalClips, report.OutputBase, s.SetName)
 		}
 	}
+
+	if useFTP {
+		n, err := UploadFTP(ftp, report.OutputBase, func(s string) { fmt.Println(s) })
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			exit(1)
+		}
+		fmt.Printf("FTP done: uploaded %d files to %s. Copy sotn.nro to switch/sotn-native/ if it is not there yet.\n", n, ftp.Addr)
+	}
+	exit(0)
+}
+
+// tempOut is the --ftp build folder; exit removes it on every exit path.
+var tempOut string
+
+func exit(code int) {
+	if tempOut != "" {
+		_ = os.RemoveAll(tempOut)
+	}
+	os.Exit(code)
+}
+
+// askPaths asks for the inputs step by step (Linux/macOS with no flags).
+// It returns false when stdin ends before the PS1 path is given.
+func askPaths(ps1, saturn, psp, manifests, target, out, ftpAddr *string) bool {
+	in := bufio.NewReader(os.Stdin)
+	ask := func(prompt string) (string, bool) {
+		fmt.Print(prompt)
+		line, err := in.ReadString('\n')
+		line = strings.TrimSpace(line)
+		// drag-and-drop into a terminal quotes the path
+		if len(line) >= 2 && (line[0] == '\'' || line[0] == '"') && line[len(line)-1] == line[0] {
+			line = line[1 : len(line)-1]
+		}
+		if strings.HasPrefix(line, "~/") {
+			if home, herr := os.UserHomeDir(); herr == nil {
+				line = filepath.Join(home, line[2:])
+			}
+		}
+		return line, err == nil || line != ""
+	}
+	var ok bool
+	if *ps1, ok = ask("1. PlayStation 1 USA disc image (.cue or .bin) [required]: "); !ok || *ps1 == "" {
+		return false
+	}
+	*saturn, _ = ask("2. Sega Saturn Japan disc image (.cue or .bin) [Enter = skip]: ")
+	*psp, _ = ask("3. PSP Dracula X Chronicles image (.iso or .cso) [Enter = skip]: ")
+	if *psp != "" {
+		*manifests, _ = ask("   Voice manifests (.json or folder) [Enter = next to this program]: ")
+	}
+	for {
+		t, _ := ask("4. Target: switch, windows or linux [linux]: ")
+		if t == "" {
+			t = "linux"
+		}
+		if _, err := ParseTarget(t); err == nil {
+			*target = t
+			break
+		} else if _, eof := in.Peek(1); eof != nil {
+			return false
+		}
+		fmt.Println("   Please type switch, windows or linux.")
+	}
+	if mode, _ := ParseTarget(*target); mode == TargetSwitch {
+		*ftpAddr, _ = ask("5. Switch FTP address HOST[:PORT] to upload to [Enter = write to a folder]: ")
+		if *ftpAddr != "" {
+			return true
+		}
+		*out, _ = ask("6. SD card folder (its root, or switch/sotn-native): ")
+	} else {
+		*out, _ = ask("5. Game folder (where sotn / sotn.exe is): ")
+	}
+	return *out != ""
 }
