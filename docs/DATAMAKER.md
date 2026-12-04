@@ -23,20 +23,20 @@ Notes:
 - Modified/fan-patched Saturn images (such as *Dracula X Ultimate*) are rejected so they do not corrupt the port. Only an unmodified Japanese `T-9527G` disc is accepted.
 - Voice clips are looked up inside the PSP image by file path and verified with SHA-256 (not by fixed byte offset), so matching clips work from EU (`ULES-00841`), USA (`ULUS-10277`), and Korean (`ULKS-46155`) images. Any clip that is missing or differs is skipped and counted in the log.
 - `manifest_voice_jp.json` (183 clips) and `manifest_voice_pspen.json` (179 clips) cannot be shipped inside the zip. Either pick them (file or folder) in row **3b** of Data Maker, or copy them next to `sotn-datamaker.exe` (or into a `voice_manifests\` folder next to `sotn-datamaker.exe`), where Data Maker finds them automatically.
-- This Data Maker matches port version **0.8.222**.
+- This Data Maker matches port version **0.8.223**.
 
 ## 2. Where to get it and how to unpack
 
 1. Download two files from the GitHub release page:
    - The port release (`sotn.nro` for Switch, or `sotn.exe` for Windows).
-   - `sotn-datamaker-0.8.222-win64.zip`.
-2. Right-click `sotn-datamaker-0.8.222-win64.zip` and choose **Extract All...**.
-3. Unpack **all** files into one folder (keep `sotn-datamaker.exe`, `saturn-assets.exe`, `saturn-sfx.exe`, and `ffmpeg.exe` together in the same folder).
+   - `sotn-datamaker-0.8.223-win64.zip`.
+2. Right-click `sotn-datamaker-0.8.223-win64.zip` and choose **Extract All...**.
+3. Unpack **all** files into one folder (keep `sotn-datamaker.exe`, `saturn-assets.exe`, `saturn-sfx.exe`, `ffmpeg.exe`, `LICENSE`, `COPYING.LGPLv2.1`, `COPYING.GPLv3`, and `THIRD_PARTY.txt` together in the same folder).
 
 ## 3. Step by step
 
 1. Double-click `sotn-datamaker.exe`.
-   You will see a window titled **sotn-native Data Maker (v0.8.222)**.
+   You will see a window titled **sotn-native Data Maker (v0.8.223)**.
 2. In **1. PlayStation 1 USA disc**, click **Browse...** and pick your `.cue` file (for example `Castlevania - Symphony of the Night (USA).cue`).
 3. *(Optional)* In **2. Sega Saturn Japan disc**, click **Browse...** and pick your unmodified Japanese Saturn `.cue` file. Leave it blank if you do not have it.
 4. *(Optional)* For PSP voice packs:
