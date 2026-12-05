@@ -57,6 +57,21 @@ static const struct {
     {44, 80}, {52, 80}, {60, 80}, {68, 80}, {76, 80}, {84, 80},
     {92, 80}, {100, 80}, {108, 80}, {116, 80}, {44, 88}, {52, 88},
 };
+// МАРІЯ at 1x, in the original 38x8 lettering area of image 0.
+// Index 9 is the flat background, 15 is the ink in every charge palette.
+#define HUD_SAT_NAME_X 19
+#define HUD_SAT_NAME_Y 8
+static const char s_NameUk[][39] = {
+    "#.....#......#......#####....#...#####",
+    "##...##.....#.#.....#....#...#..#....#",
+    "##...##.....#.#.....#....#...#..#....#",
+    "#.#.#.#....#...#....#....#...#..#....#",
+    "#.#.#.#....#...#....#####....#...#####",
+    "#..#..#....#####....#........#....#..#",
+    "#..#..#...#.....#...#........#...#...#",
+    "#.....#...#.....#...#........#..#....#",
+};
+
 static u16 s_Tpage;
 static s32 s_State; // 0 = not loaded, 1 = ready, -1 = failed
 static s32 s_Hp;    // the shown HP: moves 5 per frame
@@ -104,6 +119,7 @@ static s32 HudSat_Upload(void) {
             u + w > HUD_SAT_ART_W || v + h > HUD_SAT_ART_H) {
             return 0;
         }
+        const bool ukName = g_Lang && i == 0 && srcW == 80 && srcH == 24;
         // Saturn: the left pixel in the high nibble; PSX: in the low one
         for (k = 0; k < w * h / 4; k++) {
             dst[k] = 0;
@@ -111,6 +127,13 @@ static s32 HudSat_Upload(void) {
         for (y = 0; y < srcH; y++) {
             for (x = 0; x < srcW; x++) {
                 k = chr[off + (y * srcW + x) / 2] >> (x & 1 ? 0 : 4) & 15;
+                if (ukName && y >= HUD_SAT_NAME_Y &&
+                    y < HUD_SAT_NAME_Y + LEN(s_NameUk) && x >= HUD_SAT_NAME_X &&
+                    x < HUD_SAT_NAME_X + LEN(s_NameUk[0]) - 1) {
+                    k = s_NameUk[y - HUD_SAT_NAME_Y][x - HUD_SAT_NAME_X] == '#'
+                            ? 15
+                            : 9;
+                }
                 if (x < w && y >= top && y < top + h) {
                     dst[((y - top) * w + x) / 4] |= k << (x % 4 * 4);
                 } else if (k) {
