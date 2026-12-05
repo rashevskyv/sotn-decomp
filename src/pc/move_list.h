@@ -30,16 +30,7 @@ static const Move richter_moves[] = {
     {530, "Blade dash", BLADE},
     {531, "Subweapon", SUB},
     {567, "Rebound off enemy", SLIDE " " JUMP " !" ATTACK},
-    {532, "Flame whip (no subweapon)", CRASH},
-    {533, "Dagger crash", CRASH},
-    {534, "Axe crash", CRASH},
-    {535, "Hydro Storm (holy water)", CRASH},
-    {536, "Grand Cross (cross)", CRASH},
-    {537, "Bible crash", CRASH},
-    {538, "Stopwatch crash", CRASH},
-    {539, "Rebound Stone crash", CRASH},
-    {540, "Vibhuti crash", CRASH},
-    {541, "Agunea crash", CRASH},
+    {532, "Item crash", CRASH},
 };
 
 static const Move psp_maria_moves[] = {
@@ -52,11 +43,7 @@ static const Move psp_maria_moves[] = {
     {530, "Blade dash", BLADE},
     {531, "Subweapon", SUB},
     {546, "Swap subweapons", KICK},
-    {547, "Doll (no subweapon)", CRASH},
-    {548, "Cardinal crash", CRASH},
-    {549, "Cat crash", CRASH},
-    {550, "Turtle crash", CRASH},
-    {551, "Dragon crash", CRASH},
+    {532, "Item crash", CRASH},
 };
 
 static const Move saturn_maria_moves[] = {
