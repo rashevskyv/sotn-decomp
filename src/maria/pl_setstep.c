@@ -345,6 +345,12 @@ bool MarDoCrash(void) {
             MarSetAnimation(mar_801555C8);
         } else if (PLAYER.step == PL_S_STAND || PLAYER.step == PL_S_WALK) {
             MarSetAnimation(mar_80155588);
+#ifdef PLATFORM_PSYZ
+        } else if (PLAYER.step == PL_S_CROUCH) {
+            // From sotn-ultimate (renanbianchi), src/maria/pl_setstep.c: restore crouch after the Doll crash.
+            MarSetAnimation(mar_anim_crouch);
+            PLAYER.step_s = 0;
+#endif
         } else {
             MarSetAnimation(mar_anim_stand_relax);
         }
