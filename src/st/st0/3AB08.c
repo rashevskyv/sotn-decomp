@@ -1121,6 +1121,9 @@ void EntityCutscenePhotograph(Entity* self) {
             // The display pass also reaches rows outside the stage clip.
             Wide_SetPhotoFlash(self->step == 11 ? 0xFF : prim->r0);
             prim->drawMode = DRAW_HIDE;
+        } else {
+            // Not 16:9 (any more): the flash is reset, so show the prim.
+            prim->drawMode = DRAW_TPAGE2 | DRAW_TPAGE | DRAW_TRANSP;
         }
 #endif
         prim->g0 = prim->b0 = prim->r0;

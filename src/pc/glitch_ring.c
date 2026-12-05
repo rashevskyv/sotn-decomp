@@ -521,6 +521,7 @@ static void Submit(enum Job work) {
 }
 
 static bool StartPackBuffers(void) {
+    SDL_zeroa(pack_map);
     glGenBuffers(SETS, pack);
 #ifndef _WIN32
     if (SDL_GL_ExtensionSupported("GL_EXT_buffer_storage")) {
@@ -1051,6 +1052,9 @@ void GlitchRing_Shutdown(void) {
             glDeleteSync(fence[i]);
         }
         glDeleteBuffers(SETS, pack); // Releases the mappings after the worker joins.
+        SDL_zeroa(pack);
+        SDL_zeroa(pack_map);
+        mapped = NULL;
         glDeleteRenderbuffers(SETS, color);
         glDeleteFramebuffers(1, &fbo);
         fbo = 0;

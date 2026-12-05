@@ -82,7 +82,7 @@ int Wide_PhotoFlash(void) {
     const bool photo = g_GameState == Game_Play && D_8003C744 == 5;
     const bool handoff = g_GameState == Game_GameOver ||
                          (g_GameState == Game_PrologueEnd && g_GameStep <= 3);
-    if (g_StageId != STAGE_ST0 || g_Aspect == ASPECT_4_3 ||
+    if (g_StageId != STAGE_ST0 || !Wide_Is16x9() ||
         (!photo && !handoff)) {
         s_PhotoFlash = 0;
     }
