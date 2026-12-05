@@ -2,7 +2,7 @@ package main
 
 // PortVersion is overridden at link time via -ldflags "-X main.PortVersion=..."
 // to match SOTN_VERSION in CMakeLists.txt.
-var PortVersion = "0.8.228"
+var PortVersion = "0.8.229"
 
 const (
 	ExpectedPS1ID    = "SLUS-00067"
