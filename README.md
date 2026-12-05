@@ -302,7 +302,6 @@ The port menu changes most of them in the game. A missing key keeps its default.
 | `cheat_items` | 0, 1 | 0 | All weapons, items and relics. |
 | `cheat_map` | 0, 1 | 0 | The whole map of both castles. |
 | `cheat_skip_prologue` | 0, 1 | 0 | A new game starts as Alucard at the castle gate. |
-| `cheat_character` | 0, 1, 2, 4 | 0 | Who plays a loaded save: 0 the game's rule, 1 Alucard, 2 Richter, 4 Maria. |
 | `editor` | 0, 1 | 0 | Tile editor page on port 8080. No password: use it only on a trusted network. |
 | `overlay` | 0, 1 | 0 | A corner shows the stage, the room and the cheats. |
 | `fps` | 0, 1 | 0 | A corner shows the frames per second. |

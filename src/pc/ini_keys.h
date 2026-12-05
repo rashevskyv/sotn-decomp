@@ -55,7 +55,6 @@
     NUMBER(cheat_items, g_Cheat.items, 0, 0, 1, BOOL, SAVE, "Grant all available weapons, items, and relics. The save can keep them.") \
     NUMBER(cheat_map, g_Cheat.map, 0, 0, 1, BOOL, SAVE, "Reveal both castle maps. The save can keep them.") \
     NUMBER(cheat_skip_prologue, g_Cheat.skipPrologue, 0, 0, 1, BOOL, SAVE, "Start a new game as Alucard at the castle gate.") \
-    NUMBER(cheat_character, g_Cheat.character, 0, 0, 5, CHARACTER, SAVE, "Select 0 for the game's rules, 1 for Alucard, 2 for Richter, 4 for PSP Maria, or 5 for Saturn Maria. Maria options depend on the build.") \
     NUMBER(controller_background, g_BackgroundInput, 1, 0, 1, BOOL, SAVE, "Accept gamepad input while the window lacks focus.") \
     NUMBER(warp_map, g_WarpMapPick, 1, 0, 1, BOOL, SAVE, "Choose warp destinations on the map instead of cycling through rooms.") \
     NUMBER(editor, g_EditorOn, 0, 0, 1, BOOL, SAVE, "Serve the tile editor without a password on port 8080. Use a trusted network.") \

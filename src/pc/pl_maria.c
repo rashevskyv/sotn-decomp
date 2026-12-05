@@ -31,69 +31,6 @@ int MariaReadVab(int body, void* dst, u32 size) {
 void MARIA_Load();
 extern PlayerOvl MARIA_player;
 
-// D_80097C40 of the save owner while the other kind of player plays
-static int s_C40Stashed;
-static u32 s_C40Owner;
-// g_Status.subWeapon of each character while another one plays (her
-// animals and their subweapons share the field); s_SubHolder is the
-// character whose value g_Status.subWeapon holds, -1: the save owner
-static u32 s_Sub[PLAYER_MARIA + 1];
-static int s_SubHolder = -1;
-
-static int SaveOwner(void) {
-    return g_CheatSaveChar >= 0 ? g_CheatSaveChar : g_PlayableCharacter;
-}
-
-void Maria_ResetStash(void) {
-    s_C40Stashed = 0;
-    s_SubHolder = -1;
-    memset(s_Sub, 0, sizeof(s_Sub));
-}
-
-static void SyncSub(void) {
-    int me = g_PlayableCharacter;
-
-    if (s_SubHolder < 0) {
-        s_SubHolder = SaveOwner();
-    }
-    if (me == s_SubHolder || (unsigned)me > PLAYER_MARIA ||
-        (unsigned)s_SubHolder > PLAYER_MARIA) {
-        return;
-    }
-    s_Sub[s_SubHolder] = g_Status.subWeapon;
-    g_Status.subWeapon = s_Sub[me]; // 0: none, or her doll
-    fprintf(stderr, "[maria] subweapon: player %d keeps %u, %d gets %u\n",
-            s_SubHolder, s_Sub[s_SubHolder], me, g_Status.subWeapon);
-    s_SubHolder = me;
-}
-
-void Maria_SyncStash(void) {
-    int mine =
-        (SaveOwner() == PLAYER_MARIA) == (g_PlayableCharacter == PLAYER_MARIA);
-
-    if (!mine && !s_C40Stashed) {
-        s_C40Owner = g_Status.D_80097C40;
-        s_C40Stashed = 1;
-        g_Status.D_80097C40 = 0; // her doll, or a new Muramasa counter
-    } else if (mine && s_C40Stashed) {
-        g_Status.D_80097C40 = s_C40Owner;
-        s_C40Stashed = 0;
-    }
-    SyncSub();
-}
-
-void Maria_SaveStash(u32* subWeapon, u32* c40) {
-    int owner = SaveOwner();
-
-    if (s_C40Stashed) {
-        *c40 = s_C40Owner;
-    }
-    if (s_SubHolder >= 0 && s_SubHolder != owner &&
-        (unsigned)owner <= PLAYER_MARIA) {
-        *subWeapon = s_Sub[owner];
-    }
-}
-
 // Her animals are subweapons 0..4 (0: the doll), in both slots:
 // g_Status.subWeapon and g_Status.D_80097C40 (PSP). Richter's 5..9 (APPLY
 // NOW) wrap onto 1..4.
@@ -109,7 +46,6 @@ static void MariaMain(void) {
 
 void InitPlayerMaria(void) {
     g_CurrentEntity = &PLAYER;
-    Maria_SyncStash();
     MARIA_Load();
     g_PlOvl.D_8013C000 = MariaMain;
 }

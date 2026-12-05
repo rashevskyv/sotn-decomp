@@ -669,16 +669,11 @@ void StoreSaveData(SaveData* save, s32 block, s32 cardIcon) {
     // the PS1 layout, the Saturn items after SaveData (src/pc/saturn_items.c)
     {
         PlayerStatus status = g_Status;
-#ifdef USE_PLAYER_MARIA
-        Maria_SaveStash(&status.subWeapon, &status.D_80097C40);
-#endif
+        Cheat_SaveGear(&status);
         Status_ToPs1(dstStatus, &status, dst + 1);
     }
 #else
     *dstStatus = g_Status;
-#ifdef USE_PLAYER_MARIA
-    Maria_SaveStash(&dstStatus->subWeapon, &dstStatus->D_80097C40);
-#endif
 #endif
     *dstNav = g_MenuNavigation;
 #ifdef PLATFORM_PSYZ
@@ -730,12 +725,7 @@ s32 ApplySaveData(SaveData* save) {
     g_GameClearFlag = savePtr->info.endGameFlags;
     g_PlayableCharacter = savePtr->info.character;
 #ifdef PLATFORM_PSYZ
-    // cheat CHARACTER: another character plays, the save keeps its own
-    g_CheatSaveChar = g_PlayableCharacter;
-    g_PlayableCharacter = Cheat_Character(g_PlayableCharacter);
-#ifdef USE_PLAYER_MARIA
-    Maria_ResetStash();
-#endif
+    Cheat_ResetCharacter();
 #endif
     g_RoomCount = savePtr->info.nRoomsExplored;
     g_Tilemap.left = savePtr->info.roomX;
@@ -748,9 +738,6 @@ s32 ApplySaveData(SaveData* save) {
     Status_FromPs1(&g_Status, srcStatus, savePtr + 1);
 #else
     g_Status = *srcStatus;
-#endif
-#if defined(PLATFORM_PSYZ) && defined(USE_PLAYER_MARIA)
-    Maria_SyncStash(); // the cheat CHARACTER plays: the owner's values wait
 #endif
 #ifdef CLOCK_BUGFIX
     g_TimerCopyHours = g_Status.timerHours;

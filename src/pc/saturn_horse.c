@@ -7,7 +7,7 @@
 // is hidden; a sprite object shows her on the horse (frames 9-13), her leap
 // off it at the castle gate (14-22) and her run (23-24). The graphics come
 // from the owner's disc: tools/saturn/entities/no3_horse.py writes
-// data/SATURN/HORSE.BIN at build time. No file: the new game starts in NP3.
+// data/SATURN/HORSE.BIN at build time. Without it Maria approaches on foot.
 // At the leap the Saturn spawns entity 17 with params 22: the riderless
 // horse rears up (frames 6-7) where she left it and the camera leaves it
 // behind (SatHorseExitFrame). Sounds: hoof beats 0x5DB every 32 frames
@@ -56,8 +56,6 @@ static struct {
     s16 hx, hy; // its world x and screen y
 } s;
 
-int SatHorseHere(void) { return Io_FileExists(HORSE_FILE); }
-
 static int Load(void) {
     int i, j, n = FileReadToBuf(HORSE_FILE, s_Data, 0, sizeof(s_Data));
     u32 end = 4 + sizeof(s_Clut) + HORSE_FRAMES * HORSE_LAYERS * 16;
@@ -84,17 +82,6 @@ static int Load(void) {
         }
     }
     return 1;
-}
-
-// no ride (a bad HORSE.BIN): the new game starts in NP3, as without the file
-static void EndRide(Entity* self) {
-    g_CastleFlags[PROLOGUE_COMPLETE] = 1;
-    g_Player.padSim = 0;
-    g_Player.demo_timer = 0;
-    D_8006C374 = PC_TELEPORT_NEWGAME_NP3;
-    g_GameStep = Play_PrepareNextStage;
-    self->step = 0x80;
-    fprintf(stderr, "[horse] ride ends: NP3\n");
 }
 
 // one layer of a sprite frame at (x, y); frame 0 or an unused layer hides it.
@@ -154,26 +141,24 @@ void SatHorseUpdate(Entity* self) {
     Entity* player = &PLAYER;
     int frame, i, step;
 
-    if (self->step == 0x80) {
-        return;
-    }
     if (!self->step_s) {
         self->step_s = 1;
         memset(&s, 0, sizeof(s));
         i = Load() ? g_api.AllocPrimitives(PRIM_GT4, HORSE_LAYERS + 1) : -1;
         if (i < 0) {
-            fprintf(stderr, "[horse] no ride: %s missing or bad\n", HORSE_FILE);
-            EndRide(self);
-            return;
+            fprintf(stderr, "[horse] graphics unavailable: NO3 approach on foot\n");
+        } else {
+            self->primIndex = i;
+            self->flags |= FLAG_HAS_PRIMS;
         }
-        self->primIndex = i;
-        self->flags |= FLAG_HAS_PRIMS;
-        g_Player.padSim = 0;
+        g_Player.padSim = i < 0 ? PAD_RIGHT : 0;
         g_Player.demo_timer = 255;
         player->posX.i.hi = 0;
         g_unkGraphicsStruct.unk14 = 0;
         g_PauseAllowed = false;
-        fprintf(stderr, "[horse] ride starts\n");
+        if (i >= 0) {
+            fprintf(stderr, "[horse] ride starts\n");
+        }
     }
     step = self->step;
     switch (self->step) {
@@ -228,6 +213,10 @@ void SatHorseUpdate(Entity* self) {
         player->posX.val += FIX(4.5);
         break;
     }
+    g_Player.demo_timer = 1;
+    if (!(self->flags & FLAG_HAS_PRIMS)) {
+        return;
+    }
     if (step == 4 && self->step == 5) { // the leap: the neigh
         fprintf(stderr, "[horse] neigh 5DC at timer %u\n", g_Timer);
         SaturnSfx_PlayMaria(0x5DC);
@@ -236,7 +225,6 @@ void SatHorseUpdate(Entity* self) {
                 step);
         SaturnSfx_PlayMaria(0x5DB);
     }
-    g_Player.demo_timer = 1;
     frame = SatHorseFrame(s.anim, s.t++);
     if (!frame) { // the leap has ended
         s.anim = SAT_HORSE_RUN;

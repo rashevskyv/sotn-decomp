@@ -14,10 +14,9 @@ mkdir -p "$OUT"
 printf 'scale = 2\nfullscreen = 0\nlanguage = en\nhd_textures = 0\nmusic_files = 0\noverlay = 1\nfps = 0\n' > "$OUT/ng.ini"
 fail=0
 # name: the Player select keys (the cursor starts on Alucard), the pick, the
-# room (Return skips the intro movie), cheat_character (4 = Maria PSP: the
-# cursor still starts on Alucard). Richter and Maria start in NO3 at the gate (C158).
-for t in "alucard::0:ST0:0" "richter:Left:1:NO3:0" "maria:Left,Left:2:NO3:0" \
-         "cheatmaria::0:ST0:4"; do
+# room (Return skips the intro movie), legacy character setting. The card
+# wins over the old setting. Richter and PSP Maria start in NO3 (C158).
+for t in "alucard::0:ST0:4" "richter:Left:1:NO3:1" "maria:Left,Left:2:NO3:1"; do
   IFS=: read -r name keys player room cheat <<< "$t"
   rm -rf "$OUT/$name"
   { cat "$OUT/ng.ini"; echo "cheat_character = $cheat"; } > "$OUT/ng_$name.ini"
