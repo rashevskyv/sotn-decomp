@@ -73,7 +73,7 @@ static void TestEngine(void) {
     SfxRumble_Clear();
     SfxRumble_OnPlay(ID_SWING, 127, 378, 112, 128, 112, 0, false);
     SfxRumble_Frame(out, 0, 1);
-    Near(out[1].amp_high, .075f);
+    Near(out[1].amp_high, .22f * .075f);
     SfxRumble_OnPlay(ID_SWING, 127, 128, 112, 128, 112, 0, true);
     SfxRumble_OnPlay(ID_SWING, 127, -122, 112, 128, 112, 0, false);
     SfxRumble_Frame(out, 0, 1);
@@ -95,17 +95,17 @@ static void TestEngine(void) {
     SfxRumble_Clear();
     SfxRumble_OnPlay(ID_HIT, 127, 0, 112, 128, 112, 0, false);
     SfxRumble_Frame(out, 0, 1);
-    Near(out[0].amp_low, .35f / .40f * .5f);
-    Near(out[0].amp_high, .5f);
-    Near(out[1].amp_low, .35f / .40f * .5f * 45 / 128);
-    Near(out[1].amp_high, .5f * 45 / 128);
+    Near(out[0].amp_low, .35f * .5f);
+    Near(out[0].amp_high, .40f * .5f);
+    Near(out[1].amp_low, .35f * .5f * 45 / 128);
+    Near(out[1].amp_high, .40f * .5f * 45 / 128);
 
     // an enemy swing 64 px to the right: enemy factor 0.5, distance 0.75
     SfxRumble_Clear();
     SfxRumble_OnPlay(ID_SWING, 127, 192, 112, 128, 112, 0, false);
     SfxRumble_Frame(out, 0, 1);
-    Near(out[1].amp_high, .375f);
-    Near(out[0].amp_high, .375f * 87 / 128);
+    Near(out[1].amp_high, .22f * .375f);
+    Near(out[0].amp_high, .22f * .375f * 87 / 128);
 
     // The sound is to the left of the player but on the right half of the
     // wide screen. The player affects attenuation only.
@@ -113,12 +113,12 @@ static void TestEngine(void) {
     SfxRumble_OnPlay(ID_HIT, 127, 180, 112, 240, 112, 64, false);
     SfxRumble_Frame(out, 0, 1);
     assert(out[1].amp_high > out[0].amp_high && out[0].amp_high > 0);
-    Near(out[1].amp_high, 1 - 60.0f / 256);
+    Near(out[1].amp_high, .40f * (1 - 60.0f / 256));
 
     SfxRumble_Clear();
     SfxRumble_OnPlay(ID_HIT, 127, 128, 112, 224, 112, 64, false);
     SfxRumble_Frame(out, 0, 1);
-    Near(out[0].amp_high, 1 - 96.0f / 256);
+    Near(out[0].amp_high, .40f * (1 - 96.0f / 256));
     Near(out[1].amp_high, out[0].amp_high);
 
     SfxRumble_Clear();
@@ -214,7 +214,7 @@ static void TestMappedDistance(void) {
     SfxRumble_OnPlay(ID_EXPLODE_BIG, 127, 128, 16, 128, 16, 128, false);
     SfxRumble_Frame(out, .01f, .07f);
     const float near = Level();
-    assert(near >= .06f);
+    Near(near, .01f + .06f * .70f);
 
     SfxRumble_Clear();
     SfxRumble_OnPlay(ID_EXPLODE_BIG, 127, 128, 16, -112, 16, 128, false);
@@ -255,6 +255,29 @@ static void TestMappedDistance(void) {
     SfxRumble_Frame(out, .01f, .07f);
     Near(out[0].amp_low, .01f + .06f * .12f);
     assert(out[0].freq_low == 100);
+
+    // An enemy sound at 0 px is never stronger than the own same sound.
+    const unsigned ids[] = {ID_SWING, ID_HIT, ID_CLANG, ID_EXPLODE_BIG,
+                            ID_PICKUP, ID_WING};
+    for (int i = 0; i < 6; i++) {
+        SfxRumble_Clear();
+        SfxRumble_OnPlay(ids[i], 127, 128, 112, 128, 112, 128, true);
+        SfxRumble_Frame(out, .01f, .07f);
+        const float own = Level();
+        SfxRumble_Clear();
+        SfxRumble_OnPlay(ids[i], 127, 128, 112, 128, 112, 128, false);
+        SfxRumble_Frame(out, .01f, .07f);
+        assert(Level() <= own + 1e-6f);
+    }
+
+    // The own swing still plays in the gap after a near enemy swing.
+    SfxRumble_Clear();
+    SfxRumble_OnPlay(ID_SWING, 127, 128, 112, 128, 112, 0, false);
+    SfxRumble_Frame(out, 0, 1);
+    Near(out[0].amp_high, .22f * .5f);
+    SfxRumble_OnPlay(ID_SWING, 127, 128, 112, 128, 112, 0, true);
+    SfxRumble_Frame(out, 0, 1);
+    Near(out[0].amp_high, .22f);
 }
 
 int main(void) {

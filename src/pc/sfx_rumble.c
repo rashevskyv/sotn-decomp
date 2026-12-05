@@ -220,10 +220,8 @@ void SfxRumble_OnPlay(unsigned id, int vol, int sourceX, int sourceY,
         }
         gain = (gain < distance ? gain : distance) * p->enemy;
     }
-    // Calibrate positional effects by their dominant band, preserving the
-    // band ratio and enemy attenuation.
-    const float profileGain = own ? gain : gain / peak;
-    const float level = own ? gain * peak : gain;
+    // An enemy sound at 0 px is the own sound times the enemy factor.
+    const float level = gain * peak;
     float left = 1.0f, right = 1.0f;
     const int pan = SoundPan_FromScreenX(sourceX, wideX);
     if (sourceX != SFX_SCREEN_CENTRE_X) {
@@ -237,7 +235,7 @@ void SfxRumble_OnPlay(unsigned id, int vol, int sourceX, int sourceY,
     // after a far one) plays, in the slot of the weaker one
     const bool in_gap = s_Since[cls] < MS_TO_FRAMES(p->gap_ms);
     if (!(level > 0.0f) || (in_gap && level <= s_LastPeak[cls]) ||
-        !Start(id, cls, profileGain, left, right, distance, onScreen, in_gap)) {
+        !Start(id, cls, gain, left, right, distance, onScreen, in_gap)) {
         return;
     }
     s_LastPeak[cls] = level;
@@ -247,8 +245,8 @@ void SfxRumble_OnPlay(unsigned id, int vol, int sourceX, int sourceY,
                 "[haptic] sfx %03X %s x %d pan %d %s dist %.2f gain %.2f "
                 "L %.2f+%.2f R %.2f+%.2f\n",
                 id, s_Names[cls], sourceX, pan, own ? "own" : "src", distance,
-                gain, p->low * profileGain * left, p->high * profileGain * left,
-                p->low * profileGain * right, p->high * profileGain * right);
+                gain, p->low * gain * left, p->high * gain * left,
+                p->low * gain * right, p->high * gain * right);
     }
 #endif
 }
@@ -309,7 +307,9 @@ void SfxRumble_Frame(HapticValue out[2], float lo, float hi) {
     s_RingPos = (s_RingPos + 1) % MEAN_FRAMES;
     const float mean = s_RingSum / MEAN_FRAMES;
     const float scale = mean > MEAN_CAP ? MEAN_CAP / mean : 1.0f;
-    lo = lo < hi ? lo : hi;
+    // Same clamp as MapAmp in haptic.c: 0..1, min > max uses max.
+    hi = hi > 0.0f ? (hi < 1.0f ? hi : 1.0f) : 0.0f;
+    lo = lo > 0.0f ? (lo < hi ? lo : hi) : 0.0f;
     for (int m = 0; m < 2; m++) {
         out[m] = (HapticValue){0, 160, 0, 320};
         for (int i = 0; i < SLOTS; i++) {

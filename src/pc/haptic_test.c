@@ -43,13 +43,13 @@ static void TestSfxDistance(void) {
         HapticValue sfx[2];
         SfxRumble_Clear();
         SfxRumble_OnPlay(
-            0x60C, 127, 128, 112, 128 - distances[i], 112, 128, false);
+            0x655, 127, 128, 112, 128 - distances[i], 112, 128, false);
         SfxRumble_Frame(sfx, g_RumbleMin / 100.0f, g_RumbleMax / 100.0f);
         Haptic_Mix(sfx);
         Haptic_Frame();
-        const float left = output[0].amp_high;
-        CheckBand(output[0].amp_low, 0);
-        CheckBand(output[1].amp_high, left * .80f);
+        // EXPLODE_BIG: the low band is the dominant one
+        const float left = output[0].amp_low;
+        CheckBand(output[1].amp_low, left * .80f);
         assert(left < previous);
         if (!i) {
             near = left;

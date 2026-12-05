@@ -1636,7 +1636,7 @@ void PlaySfx(s16 sfxId) {
 #ifdef PLATFORM_PSYZ
     if (g_SfxSourceValid) {
         markX = g_CurrentEntity == &PLAYER ? PLAYER.posX.i.hi : g_SfxSourceX;
-        markY = g_SfxSourceY;
+        markY = g_CurrentEntity == &PLAYER ? PLAYER.posY.i.hi : g_SfxSourceY;
         markKind = SFX_SRC_AUTO;
         if (g_StereoPan == STEREO_PAN_STRONG) {
             pan = SoundPan_FromScreenX(markX, g_WideX);
