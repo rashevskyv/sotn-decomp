@@ -1120,27 +1120,54 @@ void RevealSecretPassageAtPlayerPositionOnMap(s32 castleFlagId) {
                              g_Tilemap.top + (g_PlayerY >> 8), castleFlagId);
 }
 
+#ifdef PLATFORM_PSYZ
+// From sotn-ultimate (renanbianchi), src/dra/5087C.c: reveal the ceilings over flooded routes.
+// Coordinates are the six ferryman tiles in the local blueprint, rotated 180 degrees.
+static const u8 reverseCavernsCeilings[][2] = {
+    {49, 20}, {47, 20}, {20, 21}, {19, 21}, {18, 21}, {15, 21}};
+#endif
+
 // original name: all_map_check
 void func_800F2014(void) {
     s32 tileX;
     s32 tileY;
     s32 subMap;
     s32 idx;
+#ifdef PLATFORM_PSYZ
+    s32 i;
+#endif
 
     if (g_canRevealMap && (g_StageId != STAGE_ST0)) {
         tileX = g_Tilemap.left + (g_PlayerX >> 8);
         tileY = g_Tilemap.top + (g_PlayerY >> 8);
-        subMap = 1 << ((3 - (tileX & 3)) * 2);
-        idx = (tileX >> 2) + (tileY * 16);
-        if (g_StageId & STAGE_INVERTEDCASTLE_FLAG) {
-            idx += 2 * 4 * WIDTH_OF_MAP_ROW_IN_BYTES;
-        }
-        if (!(g_CastleMap[idx] & subMap)) {
-            g_CastleMap[idx] |= subMap;
-            g_RoomCount++;
-            func_800F1B08(tileX, tileY, 0);
-            RevealSecretPassageOnMap(tileX, tileY, 0xFFFF);
-        }
+#ifdef PLATFORM_PSYZ
+        do {
+#endif
+            subMap = 1 << ((3 - (tileX & 3)) * 2);
+            idx = (tileX >> 2) + (tileY * 16);
+            if (g_StageId & STAGE_INVERTEDCASTLE_FLAG) {
+                idx += 2 * 4 * WIDTH_OF_MAP_ROW_IN_BYTES;
+            }
+            if (!(g_CastleMap[idx] & subMap)) {
+                g_CastleMap[idx] |= subMap;
+                g_RoomCount++;
+                func_800F1B08(tileX, tileY, 0);
+                RevealSecretPassageOnMap(tileX, tileY, 0xFFFF);
+            }
+#ifdef PLATFORM_PSYZ
+            if (g_StageId != STAGE_RNO4) {
+                break;
+            }
+            // Reveal a ceiling only from the cell directly below it.
+            for (i = 0; i < LEN(reverseCavernsCeilings); i++) {
+                if (tileX == reverseCavernsCeilings[i][0] &&
+                    tileY - 1 == reverseCavernsCeilings[i][1]) {
+                    break;
+                }
+            }
+            tileY--;
+        } while (i < LEN(reverseCavernsCeilings));
+#endif
     }
 }
 
