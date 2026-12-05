@@ -147,7 +147,12 @@ void EntityPathBlockSmallWeight(Entity* self) {
     }
 
     if (self->step < 3) {
+#if defined(PLATFORM_PSYZ) && !defined(INVERTED_STAGE)
+        // From sotn-ultimate (renanbianchi), src/st/entrance_weights.h: also collide from below.
+        collision = GetPlayerCollisionWith(self, 16, 16, 7);
+#else
         collision = GetPlayerCollisionWith(self, 16, 16, 5);
+#endif
         if (collision & 4) {
             Entity* player = &PLAYER;
 
