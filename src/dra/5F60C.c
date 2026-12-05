@@ -125,12 +125,6 @@ void InitStatsAndGear(bool isDeathTakingItems) {
         UpdateCapePalette();
         return;
     }
-#ifdef USE_PLAYER_MARIA
-    if (!isDeathTakingItems) {
-        Maria_ResetStash(); // pl_maria.c; Death keeps it
-    }
-#endif
-
     if (isDeathTakingItems == true) {
         if (g_Status.equipment[LEFT_HAND_SLOT] == ITEM_ALUCARD_SWORD) {
             g_Status.equipment[LEFT_HAND_SLOT] = ITEM_EMPTY_HAND;

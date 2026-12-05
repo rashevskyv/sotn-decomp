@@ -6,10 +6,7 @@
 // Left/Right pick a card, confirm or START starts the game, back returns to
 // the name entry. On Maria's card Up/Down pick her version. The cursor
 // starts on Alucard, or on Richter for the retail RICHTER name
-// (func_801AD66C); the CHEATS -> CHARACTER row only sets which Maria her
-// card shows first. The pick is the player and the
-// save owner of this game only: the CHARACTER row keeps its value and still
-// acts on a save load.
+// (func_801AD66C). The chosen card sets the player and the save owner.
 //
 // Art: tools/saturn/charsel_gfx.py makes charsel_gfx.h in the build dir: the
 // frame and the arrows (drawn in code), the portraits (the owner's art, else
@@ -218,8 +215,7 @@ static void CharselInit(void) {
                   g_CharselArrow_up);
     CharselUpload(CS_VRAM_X, CS_ARROW_V + 8, CHARSEL_ARROW_W / 4,
                   CHARSEL_ARROW_H, g_CharselArrow_down);
-    // Alucard, as the Saturn; Richter for the retail RICHTER name. The cheat
-    // CHARACTER only picks Maria's version above.
+    // Alucard, as on Saturn, or Richter for the retail RICHTER name.
     s_CharselCursor = 0;
     for (i = 0; i < CS_N; i++) {
         if (g_Charsel[i].player == s_SelNamePlayer) {
@@ -397,15 +393,6 @@ static void CharselStartGame(void) {
         // gate, which shuts behind them (game_handlers.c Play_16, C158)
         g_StageId = STAGE_NO3;
     }
-#ifdef USE_SATURN_MARIA
-    // the Saturn: Maria rides a horse through the NO3 approach room first
-    // (src/pc/saturn_horse.c), then goes on in NO3 as Alucard on his first
-    // visit; with no ride she starts in NP3 by the gate
-    extern int SatHorseHere(void);
-    if (g_PlayableCharacter == PLAYER_MARIA_SATURN && !SatHorseHere()) {
-        g_StageId = STAGE_NP3;
-    }
-#endif
     D_8003C730 = 0;
     D_8006C378 = -1;
     if (D_801BAF10) {
@@ -445,7 +432,7 @@ static void CharselUpdate(void) {
 #endif
             g_api.PlaySfx(SFX_UI_CONFIRM);
             g_PlayableCharacter = player;
-            g_CheatSaveChar = player; // save_mgr.h: save owner
+            Cheat_ResetCharacter();
             fprintf(stderr, "[charsel] start: player %d\n", player);
             CharselStartGame();
         }

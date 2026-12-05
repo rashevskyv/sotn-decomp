@@ -1207,11 +1207,8 @@ void func_801AD66C(void) {
         g_PlayableCharacter = PLAYER_ALUCARD;
     }
 #ifdef PLATFORM_PSYZ
-    // charsel.h: the Player select cursor starts here, not on the cheat's pick
+    // charsel.h: the Player select cursor starts on the retail name choice.
     s_SelNamePlayer = g_PlayableCharacter;
-    // cheat CHARACTER: the new game belongs to the character it starts with
-    g_PlayableCharacter = Cheat_Character(g_PlayableCharacter);
-    g_CheatSaveChar = g_PlayableCharacter;
 #endif
 }
 

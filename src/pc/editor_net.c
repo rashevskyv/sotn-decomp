@@ -764,10 +764,10 @@ static bool Handle(int fd) {
                 *flags[k] = Arg(query, "on", 1);
                 if (flags[k] != &g_Cheat.character) {
                     *flags[k] = *flags[k] != 0;
+                    PortIni_Save();
                 } else {
                     *flags[k] = Cheat_CharacterNext(*flags[k], 0);
                 }
-                PortIni_Save();
                 fprintf(stderr, "[cheat] editor: %s %d\n", name, *flags[k]);
                 code = 200;
             }

@@ -7,12 +7,14 @@
 #include <sfx.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "pc.h"
 #ifdef USE_SATURN_MARIA
 #include "saturn_maria_pc.h"
 #endif
 
 extern RelicDesc g_RelicDefs[30]; // src/dra/dra.h
+extern Equipment g_EquipDefs[];   // src/dra/dra.h
 void CheckCollision(s32 x, s32 y, Collider* res, s32 unk); // src/dra/dra.h
 
 struct Cheats g_Cheat = {
@@ -21,7 +23,7 @@ struct Cheats g_Cheat = {
     .walls = INI_DEFAULT_cheat_walls,
     .items = INI_DEFAULT_cheat_items,
     .skipPrologue = INI_DEFAULT_cheat_skip_prologue,
-    .character = INI_DEFAULT_cheat_character,
+    .character = CHEAT_CHAR_GAME,
     .map = INI_DEFAULT_cheat_map,
 };
 int g_CheatMistRequest;
@@ -66,8 +68,7 @@ static void LandOutsideWalls(void) {
             PLAYER.posY.i.hi - y);
 }
 
-// Mode A: select.c (new game) and save_mgr.h (save load) call it.
-int Cheat_Character(int game) {
+static int Cheat_Character(void) {
     switch (g_Cheat.character) {
     case CHEAT_CHAR_ALUCARD:
         return PLAYER_ALUCARD;
@@ -82,7 +83,7 @@ int Cheat_Character(int game) {
         return PLAYER_MARIA_SATURN;
 #endif
     }
-    return game;
+    return g_CheatSaveChar;
 }
 
 static int CharacterBuilt(int v) {
@@ -828,7 +829,97 @@ void Cheat_MaxLevel(void) {
     fprintf(stderr, "[cheat] max level\n");
 }
 
-// Mode B, APPLY NOW. The full player reload of the demo end (5087C.c,
+// The same status fields hold different gear and subweapons for each hero.
+typedef struct {
+    u32 hands[2];
+    u32 worn[5];
+    u32 subWeapon;
+    u32 secondary; // PSP Maria's second animal or Alucard's Muramasa counter
+} CharacterGear;
+
+static CharacterGear s_Gear[PLAYER_MARIA_SATURN + 1];
+
+void Cheat_ResetCharacter(void) {
+    const CharacterGear empty = {
+        .hands = {ITEM_EMPTY_HAND, ITEM_EMPTY_HAND},
+        .worn = {ITEM_EMPTY_HEAD, ITEM_NO_ARMOR, ITEM_NO_CAPE,
+                 ITEM_NO_ACCESSORY, ITEM_NO_ACCESSORY},
+    };
+    for (int i = 0; i < LEN(s_Gear); i++) {
+        s_Gear[i] = empty;
+    }
+    g_Cheat.character = CHEAT_CHAR_GAME;
+    g_CheatSaveChar = g_PlayableCharacter;
+}
+
+static void LoadGear(PlayerStatus* status, const CharacterGear* gear) {
+    memcpy(status->equipment, gear->hands, sizeof(gear->hands));
+    memcpy(status->wornEquipment, gear->worn, sizeof(gear->worn));
+    status->subWeapon = gear->subWeapon;
+    status->D_80097C40 = gear->secondary;
+}
+
+static void StoreGear(CharacterGear* gear, const PlayerStatus* status) {
+    memcpy(gear->hands, status->equipment, sizeof(gear->hands));
+    memcpy(gear->worn, status->wornEquipment, sizeof(gear->worn));
+    gear->subWeapon = status->subWeapon;
+    gear->secondary = status->D_80097C40;
+}
+
+static void ReturnItem(u8* count, u32 id) {
+    if (count[id] < 99) {
+        count[id]++;
+    }
+}
+
+// a guest hero's equipped items go back to the save's inventory
+static void ReturnGear(PlayerStatus* status, const CharacterGear* gear) {
+    for (int i = 0; i < 2; i++) {
+        u32 id = gear->hands[i];
+        // a two-handed weapon fills both hands but is one item
+        if (id && id < LEN(status->equipHandCount) &&
+            !(i == 1 && g_EquipDefs[id].itemCategory == ITEM_TWOHAND)) {
+            ReturnItem(status->equipHandCount, id);
+        }
+    }
+    for (int i = 0; i < 5; i++) {
+        u32 id = gear->worn[i];
+        if (id != ITEM_NO_ARMOR && id != ITEM_EMPTY_HEAD &&
+            id != ITEM_NO_CAPE && id != ITEM_NO_ACCESSORY &&
+            id < LEN(status->equipBodyCount)) {
+            ReturnItem(status->equipBodyCount, id);
+        }
+    }
+}
+
+// A save writes the owner's gear; every other hero's equipped items go
+// back to its inventory, so none is lost and none is doubled.
+void Cheat_SaveGear(PlayerStatus* status) {
+    int owner = g_CheatSaveChar, live = g_PlayableCharacter;
+    CharacterGear now;
+
+    if ((unsigned)owner >= LEN(s_Gear) || (unsigned)live >= LEN(s_Gear)) {
+        return;
+    }
+    StoreGear(&now, status);
+    for (int i = 0; i < LEN(s_Gear); i++) {
+        if (i != owner) {
+            ReturnGear(status, i == live ? &now : &s_Gear[i]);
+        }
+    }
+    if (owner != live) {
+        LoadGear(status, &s_Gear[owner]);
+    }
+}
+
+// APPLY NOW's gear swap: each hero keeps its own gear in memory
+void Cheat_SwapGear(int want) {
+    StoreGear(&s_Gear[g_PlayableCharacter], &g_Status);
+    LoadGear(&g_Status, &s_Gear[want]);
+    g_PlayableCharacter = want;
+}
+
+// APPLY NOW. The full player reload of the demo end (5087C.c,
 // D_80097C98 0x08000000): NowLoading loads the player file, the HUD art,
 // the stage and (Alucard only) the weapons and the familiar. D_8003C730 = 3
 // keeps the stats, the inventory and the castle flags. The warp target
@@ -838,12 +929,24 @@ const char* Cheat_ApplyCharacter(void) {
     const char* why = Cheat_WarpRefusal();
     int want, px, py;
 
-    if (g_CheatSaveChar < 0) {
-        g_CheatSaveChar = g_PlayableCharacter;
+    want = Cheat_Character();
+    if (want < 0) {
+        want = g_PlayableCharacter;
     }
-    want = Cheat_Character(g_CheatSaveChar);
+#ifdef USE_SATURN_MARIA
+    if (!why && want == PLAYER_MARIA_SATURN && !SaturnMariaPrgHere()) {
+        why = "MARIA.PRG missing";
+    }
+#endif
+    if (!why && ((unsigned)want >= LEN(s_Gear) ||
+                 (unsigned)g_PlayableCharacter >= LEN(s_Gear))) {
+        why = "unsupported character";
+    }
     if (!why && g_GameEngineStep == Engine_Map) {
         why = "close the map first"; // only a warp closes it itself
+    }
+    if (!why && (!g_PauseAllowed || g_Player.demo_timer)) {
+        why = "the game is busy";
     }
     if (!why && want == g_PlayableCharacter) {
         why = "already playing this hero";
@@ -863,10 +966,12 @@ const char* Cheat_ApplyCharacter(void) {
     fprintf(stderr,
             "[cheat] apply character %d -> %d: stage %02X room %d pos %d,%d\n",
             g_PlayableCharacter, want, g_StageId, g_LastRoom.room, px, py);
-    g_PlayableCharacter = want;
-#ifdef USE_PLAYER_MARIA
-    Maria_SyncStash();
-#endif
+    if (g_CheatSaveChar < 0) {
+        int choice = g_Cheat.character;
+        Cheat_ResetCharacter();
+        g_Cheat.character = choice;
+    }
+    Cheat_SwapGear(want);
     s_MusicRestart = 1;
     D_8003C730 = 3;
     D_80097C98 = 0x08000000;

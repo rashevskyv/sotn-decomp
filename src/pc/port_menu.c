@@ -1761,7 +1761,6 @@ static void Change(int dir) {
             // only the values that work; the rest are kept for later
             g_Cheat.character = Cheat_CharacterNext(g_Cheat.character, dir);
             fprintf(stderr, "[cheat] menu: character %d\n", g_Cheat.character);
-            PortIni_Save();
         } else if (flag) {
             *flag ^= 1;
             fprintf(stderr,

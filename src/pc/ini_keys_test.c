@@ -24,6 +24,44 @@ int g_HudLiquidSim = INI_DEFAULT_hud_liquid_motion;
 int g_AutoRecord = INI_DEFAULT_auto_recording;
 int g_DebugAudioHaptic = INI_DEFAULT_debug_audio_haptic;
 int g_BackgroundInput = 1;
+s32 g_PlayableCharacter;
+PlayerStatus g_Status;
+Equipment g_EquipDefs[NUM_HAND_IDS];
+
+// C176: a guest hero's gear goes back to the save's inventory, once
+static void TestGuestGear(void) {
+    enum { SWORD = 5, GREATSWORD = 7, ARMOR = 3 };
+    PlayerStatus save;
+
+    g_EquipDefs[GREATSWORD].itemCategory = ITEM_TWOHAND;
+    g_PlayableCharacter = PLAYER_RICHTER;
+    Cheat_ResetCharacter(); // Richter owns the game, empty hands
+    Cheat_SwapGear(PLAYER_ALUCARD);
+    g_Status.equipment[0] = g_Status.equipment[1] = GREATSWORD;
+    g_Status.wornEquipment[1] = ARMOR;
+    save = g_Status;
+    Cheat_SaveGear(&save);
+    assert(save.equipment[0] == ITEM_EMPTY_HAND && save.equipment[1] == 0);
+    assert(save.wornEquipment[1] == ITEM_NO_ARMOR);
+    assert(save.equipHandCount[GREATSWORD] == 1);
+    assert(save.equipBodyCount[ARMOR] == 1);
+    assert(g_Status.equipHandCount[GREATSWORD] == 0); // the game is not changed
+
+    Cheat_SwapGear(PLAYER_RICHTER); // Alucard's gear waits in memory
+    assert(g_Status.equipment[0] == ITEM_EMPTY_HAND);
+    save = g_Status;
+    Cheat_SaveGear(&save);
+    assert(save.equipHandCount[GREATSWORD] == 1);
+    assert(save.equipBodyCount[ARMOR] == 1);
+
+    Cheat_SwapGear(PLAYER_ALUCARD); // two one-handed swords are two items
+    assert(g_Status.equipment[0] == GREATSWORD);
+    g_Status.equipment[0] = g_Status.equipment[1] = SWORD;
+    save = g_Status;
+    Cheat_SaveGear(&save);
+    assert(save.equipHandCount[SWORD] == 2);
+    memset(&g_Status, 0, sizeof(g_Status));
+}
 
 static int configured_scale, applied_fullscreen;
 void Wide_Config(int scale) { configured_scale = scale; }
@@ -87,15 +125,11 @@ static const char* FixtureChoice(const char* const* choices, int index) {
 static size_t MakeFixture(FixtureKey* fixture) {
     size_t n = 0;
     enum { SAVE = 0, DESKTOP = 0, LEGACY = 1 };
-    // The low endpoint is enough except when it equals the default. In
-    // that case take the high endpoint, or 1 for the build-dependent cheat.
+    // Use the endpoint that differs from the default.
 #define NUMBER_FIXTURE(key, target, def, lo, hi, rule, save, desc)             \
     fixture[n++] = (FixtureKey) {                                              \
         #key, #def,                                                            \
-            def != lo                     ? #lo                                \
-            : !strcmp(#rule, "CHARACTER") ? "1"                                \
-                                          : #hi,                               \
-            save                                                               \
+        def != lo ? #lo : #hi, save                                         \
     };
 #define CHOICE_FIXTURE(key, target, def, rule, desc, names, ...)               \
     fixture[n++] = (FixtureKey){#key, FixtureChoice(names, def),               \
@@ -173,6 +207,7 @@ static void WriteSettings(const char* path, const char* text) {
 int main(int argc, char** argv) {
     FixtureKey fixture[KEY_COUNT];
     assert(MakeFixture(fixture) == KEY_COUNT);
+    TestGuestGear();
     assert(argc == 2 || argc == 3);
     const char* path = argv[1];
     for (int d = 0; d < 2; d++) {
@@ -194,7 +229,7 @@ int main(int argc, char** argv) {
             "look_stick_range_px = 900\r\nmap_hero_pulse_period = -1\r\n"
             "album_ring_fps = 999\r\nalbum_ring_secs = -12\r\n"
             "rumble_strength = 125\r\nrumble_balance = -99\r\ndebug_audio_haptic = -1\r\n"
-            "cheat_character = 3\r\nwarp_map = -7\r\n"
+            "cheat_character = 1\r\nwarp_map = -7\r\n"
             "voice = psp\r\nspawn = 123\r\n"
             "key_l2 = unknown key\r\n pad_l2 = lefttrigger  \t\r\n");
         PortIni_Load(path);
@@ -204,19 +239,23 @@ int main(int argc, char** argv) {
         assert(g_MapHeroPeriod == 16 && g_AlbumRingFps == 60);
         assert(g_AlbumRingSecs == 1 && g_RumbleStrength == 100);
         assert(g_RumbleBalance == -50);
-        assert(g_DebugAudioHaptic == 0 && g_Cheat.character == 0);
+        assert(g_DebugAudioHaptic == 0 && g_Cheat.character == CHEAT_CHAR_GAME);
         assert(g_WarpMapPick == 1 && g_VoiceSet == VOICE_JP);
         assert(!strcmp(g_IniSpawn, "marble-soul"));
         assert(
             Psyz_PadsMap(PSYZ_INPUT_KEY, 0, PSYZ_INPUT_QUERY) == ALT_BINDING);
         assert(Psyz_PadsMap(PSYZ_INPUT_GAMEPAD, 0, PSYZ_INPUT_QUERY) == 0);
+        g_Cheat.character = CHEAT_CHAR_RICHTER;
         PortIni_Save();
+        assert(g_Cheat.character == CHEAT_CHAR_RICHTER);
         char line[256];
+        int savedMax = 0;
         FILE* saved = Open(path, "r");
-        while (
-            fgets(line, sizeof(line), saved) && strncmp(line, "scale =", 7)) {
+        while (fgets(line, sizeof(line), saved)) {
+            assert(strncmp(line, "cheat_character", 15));
+            savedMax |= !strcmp(line, "scale = max\n");
         }
-        assert(!strcmp(line, "scale = max\n"));
+        assert(savedMax);
         fclose(saved);
 
         WriteSettings(

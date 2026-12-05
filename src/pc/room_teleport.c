@@ -30,14 +30,7 @@ static RoomTeleport s_SaturnDoorTeleports[] = {
     {128, 132, 0x0008, STAGE_ID_SATURN_WARP, STAGE_WRP},
     {128, 132, 0x0010, STAGE_ID_SATURN_WARP, STAGE_WRP},
     {128, 132, 0x0020, STAGE_ID_SATURN_WARP, STAGE_WRP},
-    // 148 (PC_TELEPORT_NEWGAME_NP3): a new game of Richter or Maria, who
-    // start in NP3 (charsel.h): room 0 by the gate, as the retail row 0x11
-    // in NO3, at x 176 past the Saturn hatch (5087C.c func_800F14CC)
-    {176, 644, 0x0000, STAGE_NP3, STAGE_NP3},
 };
-_Static_assert(LEN(s_SaturnDoorTeleports) ==
-                   PC_TELEPORT_NEWGAME_NP3 - RETAIL_ROOM_TELEPORT_COUNT + 1,
-               "PC_TELEPORT_NEWGAME_NP3 is the last row");
 
 RoomTeleport* PC_GetRoomTeleport(int id) {
     if (id < RETAIL_ROOM_TELEPORT_COUNT) {

@@ -1144,17 +1144,17 @@ extern const u8 g_ButtonRgb[BUTTON_INKS][3];
 #define BUTTON_CLUT_U 64
 #define BUTTON_CLUT_V (BUTTON_MARKS_V + BUTTON_SETS * BUTTON_MARKS / 8 * 11)
 #define BUTTON_CLUT 0x3FF
-// Cheats (src/pc/cheats.c), saved as cheat_* = 0|1 in sotn.ini.
+// Cheats (src/pc/cheats.c). The character choice applies during play.
 struct Cheats {
     int refill;       // HP, MP and hearts stay full
     int invincible;   // hits do nothing
     int walls;        // mist passes every wall and does not end
     int items;        // all weapons, items and relics, once per load
     int skipPrologue; // a new game starts as Alucard at the castle entrance
-    int character;    // CHEAT_CHAR_*: who plays a new game or a loaded save
+    int character;   // CHEAT_CHAR_*: the port menu's current choice
     int map; // the whole castle map explored (both castles), once per load
 };
-// cheat_character values. 3 is kept for later and acts as 0 for now;
+// CHARACTER values. 3 is kept for later and acts as 0 for now;
 // 4 needs USE_PLAYER_MARIA, 5 needs USE_SATURN_MARIA (skipped when not built).
 enum {
     CHEAT_CHAR_GAME,    // the game's own rule (Richter: cleared save, name)
@@ -1172,22 +1172,13 @@ extern struct Cheats g_Cheat;
 // The character the save belongs to: a new game or a loaded save sets it,
 // a save writes it (save_mgr.h). -1: not set, the save writes the player.
 extern int g_CheatSaveChar;
-// The character the cheat picks; `game` is the one the game picks itself.
-int Cheat_Character(int game);
+// Start a new playthrough with the character selected by the game or save.
+void Cheat_ResetCharacter(void);
 // APPLY NOW: reload the player as the cheat character in place. NULL when
 // it starts, else the reason why it is refused.
 const char* Cheat_ApplyCharacter(void);
 // MAX LEVEL: Alucard and every familiar to level 99 (a one-shot action)
 void Cheat_MaxLevel(void);
-#ifdef USE_PLAYER_MARIA
-// g_Status.D_80097C40 is Alucard's Muramasa counter and Maria's second
-// animal (PSP). While one of them plays a save of the other, the owner's
-// value waits in pl_maria.c and the save gets it back. g_Status.subWeapon
-// is kept the same way for each of the three characters.
-void Maria_ResetStash(void);             // a new game or a loaded save
-void Maria_SyncStash(void);              // the player changed
-void Maria_SaveStash(u32* subWeapon, u32* c40); // the values a save writes
-#endif
 // Engine_Init (5087C.c): 1 once after APPLY NOW, the stage music restarts.
 int Cheat_TakeMusicRestart(void);
 extern int g_CheatMistRequest; // a warp sets it: turn into mist once
@@ -1706,6 +1697,11 @@ typedef struct {
 
     /* 80097C44 */ FamiliarStats statsFamiliars[NUM_FAMILIARS];
 } PlayerStatus; /* size=0x334 */
+
+#ifdef PLATFORM_PSYZ
+void Cheat_SaveGear(PlayerStatus* status); // a save keeps the owner's gear
+void Cheat_SwapGear(int want);             // APPLY NOW: the hero's own gear
+#endif
 
 #ifdef PLATFORM_PSYZ
 // PC: PlayerStatus as the PS1 saves it (SaveData.status): PS1 hand items

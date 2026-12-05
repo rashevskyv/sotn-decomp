@@ -8,6 +8,9 @@ it rewrites the file with the supported keys and its own comments.
 The defaults below apply when the port first loads the file. The port
 menu controls the current settings. Some settings apply at the next start.
 
+The port menu's Character option reloads the selected hero during play.
+It applies until you start or load a game. The port ignores old `cheat_character` entries.
+
 Numeric toggles use 0 for off and nonzero for on, except
 `debug_audio_haptic`, which requires 1. Input bindings also accept
 `#<code>` for a numeric SDL input code.
@@ -77,7 +80,6 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `cheat_items` | int | `0` | 0–1 | Grant all available weapons, items, and relics. The save can keep them. |
 | `cheat_map` | int | `0` | 0–1 | Reveal both castle maps. The save can keep them. |
 | `cheat_skip_prologue` | int | `0` | 0–1 | Start a new game as Alucard at the castle gate. |
-| `cheat_character` | int | `0` | 0–5 | Select 0 for the game's rules, 1 for Alucard, 2 for Richter, 4 for PSP Maria, or 5 for Saturn Maria. Maria options depend on the build. |
 | `controller_background` | int | `1` | 0–1 | Accept gamepad input while the window lacks focus. |
 | `warp_map` | int | `1` | 0–1 | Choose warp destinations on the map instead of cycling through rooms. |
 | `editor` | int | `0` | 0–1 | Serve the tile editor without a password on port 8080. Use a trusted network. |

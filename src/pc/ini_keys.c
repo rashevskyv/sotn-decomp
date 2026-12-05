@@ -52,7 +52,6 @@ typedef enum {
     INI_ONE,
     INI_CLAMP,
     INI_SCALE,
-    INI_CHARACTER,
     INI_DEFAULT,
     INI_LOG_DEFAULT,
     INI_VOICE,
@@ -240,9 +239,6 @@ static void ReadValue(const IniKey* key, const char* value) {
         if (n >= key->min && n <= key->max) {
             *key->number = n;
         }
-        break;
-    case INI_CHARACTER:
-        *key->number = Cheat_CharacterNext(n, 0);
         break;
     default:
         break;
