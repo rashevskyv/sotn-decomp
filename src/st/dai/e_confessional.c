@@ -71,6 +71,16 @@ extern EInit g_EInitConfessionalGhost;
 extern EInit g_EInitConfessionalBlades;
 extern bool g_confessionalChimeActive;
 
+#ifdef PLATFORM_PSYZ
+// From sotn-ultimate (renanbianchi), src/st/dai/e_confessional.c: queue the prayer stop once.
+static void StopPriestPrayer(Entity* self) {
+    if (!self->ext.confessionalGhost.activateChime && g_api.func_80131F68()) {
+        g_api.PlaySfx(SET_UNK_90);
+        self->ext.confessionalGhost.activateChime = true;
+    }
+}
+#endif
+
 static AnimateEntityFrame anim_priest_move[] = {
     {9, 12}, {15, 13}, {15, 14}, {9, 15}, {15, 14}, {15, 13}, POSE_LOOP(0)};
 static AnimateEntityFrame anim_priest_sit_good[] = {
@@ -171,6 +181,9 @@ void EntityConfessionalGhost(Entity* self) {
         }
         break;
 #else
+#ifdef PLATFORM_PSYZ
+        self->ext.confessionalGhost.activateChime = false;
+#endif
         if (self->params & CONFESSIONAL_GHOST_PARISHIONER) {
             g_api.PlaySfx(SET_UNK_90);
             g_api.PlaySfx(MU_SEQ_CONFESSIONAL_BELLS);
@@ -201,7 +214,14 @@ void EntityConfessionalGhost(Entity* self) {
                 SetStep(CONFESSIONAL_GHOST_BAD_SIT);
             } else {
                 SetStep(CONFESSIONAL_GHOST_GOOD_SIT);
-#if TARGET == TARGET_PSP
+#if defined(PLATFORM_PSYZ)
+                // From sotn-ultimate (renanbianchi), src/st/dai/e_confessional.c: voice the good priest.
+                if (!(self->params & CONFESSIONAL_GHOST_PARISHIONER) &&
+                    PLAYER.step == Player_Stand &&
+                    PLAYER.step_s == Player_Stand_ChairSit) {
+                    g_api.PlaySfx(UNK_4E7);
+                }
+#elif TARGET == TARGET_PSP
                 if (!(self->params & CONFESSIONAL_GHOST_PARISHIONER)) {
                     g_api.PlaySfx(UNK_4E7);
                 }
@@ -239,7 +259,9 @@ void EntityConfessionalGhost(Entity* self) {
             if ((PLAYER.step != Player_Stand) ||
                 ((PLAYER.step_s) != Player_Stand_ChairSit)) {
                 self->ext.confessionalGhost.timer = 1;
-#if TARGET == TARGET_PSP
+#if defined(PLATFORM_PSYZ)
+                StopPriestPrayer(self);
+#elif TARGET == TARGET_PSP
                 if (g_api.func_80131F68()) {
                     g_api.PlaySfx(SET_UNK_90);
                 }
@@ -259,7 +281,12 @@ void EntityConfessionalGhost(Entity* self) {
     case CONFESSIONAL_GHOST_GOOD_DEPART:
         animPtr = ghost->animations->anim_depart;
         AnimateEntity(animPtr, self);
-#if TARGET == TARGET_PSP
+#if defined(PLATFORM_PSYZ)
+        if (!(self->params & CONFESSIONAL_GHOST_PARISHIONER) &&
+            self->ext.confessionalGhost.timer) {
+            StopPriestPrayer(self);
+        }
+#elif TARGET == TARGET_PSP
         if ((self->ext.confessionalGhost.timer) && (g_api.func_80131F68())) {
             g_api.PlaySfx(SET_UNK_90);
         }
