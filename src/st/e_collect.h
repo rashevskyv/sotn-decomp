@@ -1013,9 +1013,11 @@ extern u16 msgBoxTpage[0x600];
 // The description is the game's own text (g_api.relicDefs[].desc; uk: the
 // swapped Shift-JIS text); ASCII digits and marks of the en text become the
 // full width ones, which the font has.
+#include "relic_title_hd.h"
+
 #define RELIC_DESC 1
 #define RELIC_DESC_PRIMS 9
-#define RELIC_ANIM_PRIMS 7  // the sparkle loop at the end of the entity
+#define RELIC_ANIM_PRIMS 7
 #define RELIC_DESC_SRC 0xFA  // the text at full size: bytes of 2 px per row
 // rows of a description line (texture, sprite, box) and the first glyph row
 // that is copied: a serif cell has its 11 rows at the glyph rows 2..12
@@ -1187,6 +1189,38 @@ static void RelicDescPrims(Primitive* prim) {
 #define RELIC_ANIM_PRIMS 0x7FFF
 #endif
 
+#if defined(PLATFORM_PSYZ) && defined(STAGE_IS_NZ0)
+void EntityRelicOrb(Entity* self);
+
+static bool GardenHatchBannerReady(void) {
+    Entity* e;
+
+    for (e = &g_Entities[STAGE_ENTITY_START]; e < &g_Entities[TOTAL_ENTITY_COUNT];
+         e++) {
+        if (e->pfnUpdate == EntityRelicOrb &&
+            e->entityId != E_GARDEN_HATCH_MESSAGE &&
+            (e->step >= 5 || (e->step && e->hitFlags))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void RelicTakesBannerPriority(void) {
+    Entity* e;
+
+    for (e = &g_Entities[224]; e < &g_Entities[256]; e++) {
+        if (e->entityId != E_GARDEN_HATCH_MESSAGE || !e->step) {
+            continue;
+        }
+        g_api.FreePrimitives(e->primIndex);
+        e->flags &= ~FLAG_HAS_PRIMS;
+        e->step = 0;
+        return;
+    }
+}
+#endif
+
 // params: (& 0x7FFF) Relic ID
 void EntityRelicOrb(Entity* self) {
 #if STAGE == STAGE_ST0 || VERSION < VER_BETA_MAD
@@ -1209,6 +1243,13 @@ void EntityRelicOrb(Entity* self) {
     u16 isObtainedTextStored;
 #else
     bool isObtainedTextStored;
+#endif
+#ifdef PLATFORM_PSYZ
+#ifdef STAGE_IS_NZ0
+    const bool gardenBanner = self->entityId == E_GARDEN_HATCH_MESSAGE;
+#else
+    const bool gardenBanner = false;
+#endif
 #endif
     RECT rect;
     Primitive* prim;
@@ -1253,6 +1294,28 @@ void EntityRelicOrb(Entity* self) {
 
     switch (self->step) {
     case 0:
+#if defined(PLATFORM_PSYZ) && defined(STAGE_IS_NZ0)
+        if (gardenBanner) {
+            if (!GardenHatchBannerReady()) {
+                return;
+            }
+            primIndex = g_api.AllocPrimitives(PRIM_GT4, PrimCount);
+            if (primIndex == -1) {
+                return;
+            }
+            self->primIndex = primIndex;
+            self->flags = FLAG_HAS_PRIMS | FLAG_UNK_10000;
+            for (prim = &g_PrimBuf[primIndex]; prim != NULL; prim = prim->next) {
+                prim->drawMode = DRAW_HIDE;
+            }
+            if (g_unkGraphicsStruct.BottomCornerTextTimer) {
+                g_api.FreePrimitives(g_unkGraphicsStruct.BottomCornerTextPrims);
+                g_unkGraphicsStruct.BottomCornerTextTimer = 0;
+            }
+            self->step = 5;
+            return;
+        }
+#endif
 #if STAGE != STAGE_ST0
         // If the relic was previously obtained, do not spawn it.
         if (g_Status.relics[relicId] & RELIC_FLAG_FOUND) {
@@ -1350,6 +1413,10 @@ void EntityRelicOrb(Entity* self) {
         break;
 #endif
     case 5:
+#if defined(PLATFORM_PSYZ) && defined(STAGE_IS_NZ0)
+        if (!gardenBanner) {
+            RelicTakesBannerPriority();
+#endif
 #if STAGE != STAGE_ST0
         g_api.func_800FE044(relicId, 0x2000);
 #if VERSION >= VER_BETA_HD
@@ -1365,6 +1432,9 @@ void EntityRelicOrb(Entity* self) {
         g_Status.relics[relicId] = 3;
 #endif
 
+#if defined(PLATFORM_PSYZ) && defined(STAGE_IS_NZ0)
+        }
+#endif
         // Reserve space in the VRAM to store the pre-render texture with the
         // "obtained" relic message
         rect.x = 0;
@@ -1483,9 +1553,12 @@ void EntityRelicOrb(Entity* self) {
     msg = LANG_SJIS(g_RelicOrbTexts[0]);
     chPix = g_Pix[0];
 #ifdef PLATFORM_PSYZ
+    if (gardenBanner) {
+        msg = LANG_SJIS("Underground Garden open");
+    }
     // uk: "Отримано «" NAME "»". The stock names start with a space (for the
     // relic list): it would make a double gap after the opening quote.
-    relicUk = relicQuoted = msg != g_RelicOrbTexts[0];
+    relicUk = relicQuoted = !gardenBanner && msg != g_RelicOrbTexts[0];
 relicRetry:
 #endif
     var_v0_5 = (u8*)chPix;
@@ -1495,7 +1568,8 @@ relicRetry:
 
     msgLen = 0;
 #ifdef PLATFORM_PSYZ
-    isObtainedTextStored = false; // the retry above runs the loop again
+    // The retry above runs the loop again.
+    isObtainedTextStored = gardenBanner;
 #endif
     while (true) {
         if (*msg == 0) {
@@ -1531,10 +1605,18 @@ relicRetry:
     }
 #endif
 
-    LoadTPage(chPix, 0, 0, 0, 0x100, 0x180, 0x10);
 #ifdef RELIC_DESC
-    RelicDescBuild(g_RelicHint ? g_api.relicDefs[relicId].desc : NULL);
+    // Upload only the sampled page, keeping the stage title at VRAM x=64.
+    for (i = 1; i < 0x10; i++) {
+        memmove(chPix + i * 0x80, chPix + i * 0xC0, 0x80);
+    }
+    LoadTPage(chPix, 0, 0, 0, 0x100, 0x100, 0x10);
+    self->step_s = RelicTitleHdLoad(gardenBanner ? RELIC_HD_GARDEN : relicId);
+    RelicDescBuild(!gardenBanner && g_RelicHint ? g_api.relicDefs[relicId].desc
+                                               : NULL);
     RelicDescPrims(&g_PrimBuf[self->primIndex]);
+#else
+    LoadTPage(chPix, 0, 0, 0, 0x100, 0x180, 0x10);
 #endif
 #endif
         self->ext.relicOrb.unk7E = msgLen;
@@ -1602,6 +1684,7 @@ relicRetry:
         { // the boxes grow to the name and to the description lines
             s32 half = self->ext.relicOrb.unk7E; // the name, half in px
             s32 e;
+            s32 lines;
 
             if (s_DescW[0] / 2 > half) {
                 half = s_DescW[0] / 2;
@@ -1614,8 +1697,9 @@ relicRetry:
                 half = 0x7E; // stay inside the screen
             }
             e = (half > 0x60 ? half - 0x60 : 0) * (orbUnk7C + 1) / 8;
-            i = (s_DescW[0] ? RELIC_DESC_LH * (s_DescW[1] ? 2 : 1) +
-                                  RELIC_DESC_PAD
+            // the HD description is always one line (relic_title_hd.h)
+            lines = s_DescW[1] && !(self->step_s && RelicTitleHdReady()) ? 2 : 1;
+            i = (s_DescW[0] ? RELIC_DESC_LH * lines + RELIC_DESC_PAD
                             : RELIC_NAME_PAD) *
                 (orbUnk7C + 1) / 8;
             prim = g_PrimBuf[self->primIndex].next;
@@ -1649,16 +1733,22 @@ relicRetry:
 #endif
         prim->drawMode = DRAW_DEFAULT;
 #ifdef RELIC_DESC
-        if (self->ext.relicOrb.unk7E * 2 > 0xF0) { // a name over 240 px
-            prim->u1 = MIN(self->ext.relicOrb.unk7E * 2, 0xFF);
-        }
-        for (i = 0; i < 2; i++) { // the description under the name
-            prim = &g_PrimBuf[self->primIndex];
-            for (iconSlot = 0; iconSlot < 7 + i; iconSlot++) {
+        {
+            const bool hd = self->step_s && RelicTitleHdReady();
+
+            if (self->ext.relicOrb.unk7E * 2 > 0xF0) {
+                prim->u1 = MIN(self->ext.relicOrb.unk7E * 2, 0xFF);
+            }
+            if (self->step_s) {
+                RelicTitleHdDraw(prim->next->next->next,
+                                 self->ext.relicOrb.unk7C, hd, s_DescW[0]);
+            }
+            prim->drawMode = hd ? DRAW_HIDE : DRAW_DEFAULT;
+            for (iconSlot = 0; iconSlot < RELIC_ANIM_PRIMS; iconSlot++) {
                 prim = prim->next;
             }
-            if (s_DescW[i]) {
-                prim->drawMode = DRAW_DEFAULT;
+            for (i = 0; i < 2; i++, prim = prim->next) {
+                prim->drawMode = !hd && s_DescW[i] ? DRAW_DEFAULT : DRAW_HIDE;
             }
         }
 #endif
@@ -1756,6 +1846,12 @@ relicRetry:
         prim = prim->next;
     }
 
+#ifdef RELIC_DESC
+    // From step 9 the HD atlas uses the four sparkle primitives.
+    if (self->step == 9 && self->step_s) {
+        return;
+    }
+#endif
 #ifdef PLATFORM_PSYZ
     for (i = 3; prim != NULL && i < RELIC_ANIM_PRIMS; i++) {
 #else

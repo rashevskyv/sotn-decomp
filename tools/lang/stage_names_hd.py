@@ -6,6 +6,8 @@ usage: stage_names_hd.py <MTCORSVA.TTF> <out dir>
   writes <out>/uk/*.png and <out>/en/*.png (copy them to data/textures/uk|en)
        stage_names_hd.py <MTCORSVA.TTF> --saturn <out dir>
   the Saturn stages (SATURN): their PNGs and src/st/<stage>/banner_page.h
+       stage_names_hd.py <MTCORSVA.TTF> --relics <out dir>
+  the name and description atlases (and Garden notice) for en and uk
        stage_names_hd.py <MTCORSVA.TTF> --check
   the uk labels and the banner_page.h files against a new render
 
@@ -34,7 +36,9 @@ art.bin applied); a new label gives a new hash, read it from the
 "[hd] 64 256 32x128 4: hash ... no file" log line.
 """
 import os
+import struct
 import sys
+import unicodedata
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -310,6 +314,75 @@ def check_uk(font_path):
         print("check", name, "texels off by any level:", bad)
 
 
+def relic_ink(font_path, text, max_size, max_height):
+    for size in range(max_size, 7, -1):
+        big, box = draw(font_path, text, size, None, 0)
+        ink = big.crop(box)
+        if ink.width <= 176 * Z and ink.height <= max_height:
+            return ink, size
+    raise ValueError(f"relic banner text does not fit: {text!r}")
+
+
+def relic_cap(font_path, texts, max_size, max_height):
+    """One size for all lines of a kind: the largest whose ink fits the
+    height in every line. Only a too wide line gets a smaller size."""
+    for size in range(max_size, 7, -1):
+        boxes = [draw(font_path, t, size, None, 0)[1] for t in texts]
+        if all(b[3] - b[1] <= max_height for b in boxes):
+            return size
+    raise ValueError("relic banner lines do not fit")
+
+
+def relics(font_path, out):
+    from sotn_lang import UK, fnv, load_json, native_strings
+
+    ua = load_json(os.path.join(UK, "ua.json"))
+    port = load_json(os.path.join(UK, "ua_port.json"))
+    names, descriptions = {}, {}
+    for table, _, text, where in native_strings():
+        if table == "RELIC_NAME" or table == "RELIC_DESC":
+            i = int(where.split("#")[1].split(".")[0])
+            (names if table == "RELIC_NAME" else descriptions)[i] = text.strip()
+    assert set(names) == set(descriptions) == set(range(30))
+    for lang in ("en", "uk"):
+        folder = os.path.join(out, lang)
+        os.makedirs(folder, exist_ok=True)
+        jobs = [(0xFFFF, "Underground Garden open" if lang == "en" else port["513"], "")]
+        for i, name in names.items():
+            if lang == "en":
+                desc = descriptions[i].replace("””", '"').replace("−", "-")
+                jobs.append((i, "Obtained " + name, desc))
+            else:
+                jobs.append((i, f"Отримано «{ua[f'relics:{2 * i}']}»",
+                             ua[f"relics:{2 * i + 1}"]))
+        name_cap = relic_cap(font_path, [j[1] for j in jobs], 18, 15 * Z)
+        desc_cap = relic_cap(font_path, [unicodedata.normalize("NFKC", j[2])
+                                         for j in jobs if j[2]],
+                             min(12, name_cap - 3), 11 * Z)
+        for i, name, desc in jobs:
+            name_ink, name_size = relic_ink(font_path, name, name_cap, 15 * Z)
+            desc_size = 0
+            bands = [Image.new("L", (248 * Z, 16 * Z)) for _ in range(2)]
+            bands[0].paste(name_ink, ((bands[0].width - name_ink.width) // 2,
+                                     (bands[0].height - name_ink.height) // 2))
+            if desc:
+                desc = unicodedata.normalize("NFKC", desc)
+                desc_ink, desc_size = relic_ink(font_path, desc,
+                                               min(desc_cap, name_size - 3), 11 * Z)
+                bands[1].paste(desc_ink, ((bands[1].width - desc_ink.width) // 2,
+                                         (16 * Z - desc_ink.height) // 2))
+            # Four bands in four virtual VRAM rows (relic_title_hd.h).
+            # No CLUT key: the fill and outline colours are already baked in.
+            atlas = Image.new("RGBA", (248 * Z, 64 * Z))
+            for band, y in zip(bands, (0, 32)):
+                for j, clut in enumerate((FILL, OUTLINE)):
+                    atlas.paste(colour(band, clut), (0, y * Z + j * band.height))
+            key = fnv(struct.pack("<HH", 0xC174, i) + bytes(4))
+            atlas.save(os.path.join(folder, f"relic_{i:04x}__62_304_1x4_4_{key:08x}.png"),
+                       optimize=True)
+            print(lang, f"{i:04x}", name_size, desc_size, name, "|", desc)
+
+
 def main():
     font_path, out = sys.argv[1], sys.argv[2]
     if out == "--check":
@@ -317,6 +390,8 @@ def main():
         return check_uk(font_path)
     if out == "--saturn":
         return saturn(font_path, sys.argv[3])
+    if out == "--relics":
+        return relics(font_path, sys.argv[3])
     for lang in ("uk", "en"):
         os.makedirs(os.path.join(out, lang), exist_ok=True)
     jobs = []

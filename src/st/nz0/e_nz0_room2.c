@@ -3,35 +3,18 @@
 #ifdef PLATFORM_PSYZ
 #include "../../pc/pc.h"
 
-void BottomCornerText(u8* str, u8 leftAlign); // popup.c
-
 // Port (C156, not on the Saturn): the floor button of the Laboratory room
 // at map 14,36 opens the Entrance hatch over the Underground Garden shaft
 // for every character (e_trapdoor.h reads NP3_TRAPDOOR_OPEN, a castle flag,
 // so saves keep it). It is the only opener (C158). The popup shows once,
 // when the flag turns on.
-static void OpenGardenHatch(void) {
-    static const char en[] = "Underground Garden open";
-    u8 text[48];
-    const u8* w = (const u8*)Lang_Port(513); // tools/lang/uk/ua_port.json
-    s32 i;
-
-    if (g_Tilemap.left != 14 || g_Tilemap.top != 36 ||
-        g_CastleFlags[NP3_TRAPDOOR_OPEN] ||
-        !SaturnStageHere(STAGE_ID_SATURN_15)) {
-        return;
+static void OpenGardenHatch(Entity* self) {
+    if (g_Tilemap.left == 14 && g_Tilemap.top == 36 &&
+        !g_CastleFlags[NP3_TRAPDOOR_OPEN] &&
+        SaturnStageHere(STAGE_ID_SATURN_15)) {
+        g_CastleFlags[NP3_TRAPDOOR_OPEN] = 1;
+        self->step_s = 1; // retry if all effect entity slots are busy
     }
-    g_CastleFlags[NP3_TRAPDOOR_OPEN] = 1;
-    for (i = 0; i < LEN(text) - 2 && (w ? w[i] != 0xFF : en[i]); i++) {
-        text[i] = w ? w[i] : CH(en[i]);
-    }
-    text[i++] = 0xFF;
-    text[i] = 0;
-    if (g_unkGraphicsStruct.BottomCornerTextTimer) {
-        g_api.FreePrimitives(g_unkGraphicsStruct.BottomCornerTextPrims);
-        g_unkGraphicsStruct.BottomCornerTextTimer = 0;
-    }
-    BottomCornerText(text, true);
 }
 #endif
 
@@ -89,7 +72,7 @@ void EntityFloorButton(Entity* self) {
                 child->ext.nz0311c0.unk84 ^= 1;
                 child->ext.nz0311c0.unk88 = 1;
 #ifdef PLATFORM_PSYZ
-                OpenGardenHatch();
+                OpenGardenHatch(self);
 #endif
             }
         }
@@ -106,6 +89,15 @@ void EntityFloorButton(Entity* self) {
         }
         break;
     }
+#ifdef PLATFORM_PSYZ
+    if (self->step_s) {
+        Entity* banner = AllocEntity(&g_Entities[224], &g_Entities[256]);
+        if (banner != NULL) {
+            CreateEntityFromCurrentEntity(E_GARDEN_HATCH_MESSAGE, banner);
+            self->step_s = 0;
+        }
+    }
+#endif
     prim = self->ext.nz0311c0.prim;
     prim->x0 = self->posX.i.hi - 8;
     prim->y0 = self->posY.i.hi - 8;
