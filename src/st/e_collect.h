@@ -1017,6 +1017,7 @@ extern u16 msgBoxTpage[0x600];
 
 #define RELIC_DESC 1
 #define RELIC_DESC_PRIMS 9
+#define RELIC_ANIM_PRIMS 7
 #define RELIC_DESC_SRC 0xFA  // the text at full size: bytes of 2 px per row
 // rows of a description line (texture, sprite, box) and the first glyph row
 // that is copied: a serif cell has its 11 rows at the glyph rows 2..12
@@ -1212,13 +1213,9 @@ static void RelicTakesBannerPriority(void) {
         if (e->entityId != E_GARDEN_HATCH_MESSAGE || !e->step) {
             continue;
         }
-        if (e->step == 9 && e->ext.relicOrb.unk7C) {
-            DestroyEntity(e);
-        } else {
-            g_api.FreePrimitives(e->primIndex);
-            e->flags &= ~FLAG_HAS_PRIMS;
-            e->step = 0;
-        }
+        g_api.FreePrimitives(e->primIndex);
+        e->flags &= ~FLAG_HAS_PRIMS;
+        e->step = 0;
         return;
     }
 }
@@ -1609,10 +1606,12 @@ relicRetry:
 #endif
 
 #ifdef RELIC_DESC
-    self->step_s = RelicTitleHdLoad(gardenBanner ? RELIC_HD_GARDEN : relicId);
-    if (!self->step_s) {
-        LoadTPage(chPix, 0, 0, 0, 0x100, 0x180, 0x10);
+    // Upload only the sampled page, keeping the stage title at VRAM x=64.
+    for (i = 1; i < 0x10; i++) {
+        memmove(chPix + i * 0x80, chPix + i * 0xC0, 0x80);
     }
+    LoadTPage(chPix, 0, 0, 0, 0x100, 0x100, 0x10);
+    self->step_s = RelicTitleHdLoad(gardenBanner ? RELIC_HD_GARDEN : relicId);
     RelicDescBuild(!gardenBanner && g_RelicHint ? g_api.relicDefs[relicId].desc
                                                : NULL);
     RelicDescPrims(&g_PrimBuf[self->primIndex]);
@@ -1685,6 +1684,7 @@ relicRetry:
         { // the boxes grow to the name and to the description lines
             s32 half = self->ext.relicOrb.unk7E; // the name, half in px
             s32 e;
+            s32 lines;
 
             if (s_DescW[0] / 2 > half) {
                 half = s_DescW[0] / 2;
@@ -1697,8 +1697,9 @@ relicRetry:
                 half = 0x7E; // stay inside the screen
             }
             e = (half > 0x60 ? half - 0x60 : 0) * (orbUnk7C + 1) / 8;
-            i = (s_DescW[0] ? RELIC_DESC_LH * (s_DescW[1] ? 2 : 1) +
-                                  RELIC_DESC_PAD
+            // the HD description is always one line (relic_title_hd.h)
+            lines = s_DescW[1] && !(self->step_s && RelicTitleHdReady()) ? 2 : 1;
+            i = (s_DescW[0] ? RELIC_DESC_LH * lines + RELIC_DESC_PAD
                             : RELIC_NAME_PAD) *
                 (orbUnk7C + 1) / 8;
             prim = g_PrimBuf[self->primIndex].next;
@@ -1732,18 +1733,22 @@ relicRetry:
 #endif
         prim->drawMode = DRAW_DEFAULT;
 #ifdef RELIC_DESC
-        if (self->step_s) {
-            RelicTitleHdDraw(prim, self->ext.relicOrb.unk7C);
-        } else if (self->ext.relicOrb.unk7E * 2 > 0xF0) { // name over 240 px
-            prim->u1 = MIN(self->ext.relicOrb.unk7E * 2, 0xFF);
-        }
-        for (i = 0; i < 2; i++) { // the description under the name
-            prim = &g_PrimBuf[self->primIndex];
-            for (iconSlot = 0; iconSlot < 7 + i; iconSlot++) {
+        {
+            const bool hd = self->step_s && RelicTitleHdReady();
+
+            if (self->ext.relicOrb.unk7E * 2 > 0xF0) {
+                prim->u1 = MIN(self->ext.relicOrb.unk7E * 2, 0xFF);
+            }
+            if (self->step_s) {
+                RelicTitleHdDraw(prim->next->next->next,
+                                 self->ext.relicOrb.unk7C, hd, s_DescW[0]);
+            }
+            prim->drawMode = hd ? DRAW_HIDE : DRAW_DEFAULT;
+            for (iconSlot = 0; iconSlot < RELIC_ANIM_PRIMS; iconSlot++) {
                 prim = prim->next;
             }
-            if (s_DescW[i]) {
-                prim->drawMode = DRAW_DEFAULT;
+            for (i = 0; i < 2; i++, prim = prim->next) {
+                prim->drawMode = !hd && s_DescW[i] ? DRAW_DEFAULT : DRAW_HIDE;
             }
         }
 #endif
@@ -1842,14 +1847,12 @@ relicRetry:
     }
 
 #ifdef RELIC_DESC
-    // Once the HD title appears, its outline owns the first sparkle primitive.
-    for (i = 3; prim != NULL && i < 7; i++) {
-        if (i == 3 && self->step == 9 && self->step_s &&
-            self->ext.relicOrb.unk7C) {
-            prim = prim->next;
-            continue;
-        }
-#elif defined(PLATFORM_PSYZ)
+    // From step 9 the HD atlas uses the four sparkle primitives.
+    if (self->step == 9 && self->step_s) {
+        return;
+    }
+#endif
+#ifdef PLATFORM_PSYZ
     for (i = 3; prim != NULL && i < RELIC_ANIM_PRIMS; i++) {
 #else
     while (prim != NULL) {
