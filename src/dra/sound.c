@@ -64,7 +64,7 @@ static s16 D_800BD17C[][2] = {
 
 #ifdef PLATFORM_PSYZ
 bool g_SfxSourceValid;
-short g_SfxSourceX;
+short g_SfxSourceX, g_SfxSourceY;
 s16 g_SfxStrongPan[MAX_SND_COUNT];
 #endif
 
@@ -453,13 +453,13 @@ static void SfxVoiceKeyOn(s16 voice, s16 vabId, s16 prog, s16 tone, s16 note,
 // SFX rumble at queue time (src/pc/sfx_rumble.c); reads the source, never
 // changes it. Own sounds skip distance attenuation, including the player
 // and weapon entities below STAGE_ENTITY_START.
-static void SfxRumbleOnPlay(s16 sfxId, u16 vol, u8 kind, s16 x) {
+static void SfxRumbleOnPlay(s16 sfxId, u16 vol, u8 kind, s16 x, s16 y) {
     const bool own = kind == SFX_SRC_NONE ||
                      (g_SfxSourceValid &&
                       g_CurrentEntity < &g_Entities[STAGE_ENTITY_START]);
-    SfxRumble_OnPlay(sfxId, vol & 0x7F,
-                     kind == SFX_SRC_NONE ? SFX_SCREEN_CENTRE_X : x,
-                     PLAYER.posX.i.hi, g_WideX, own);
+    SfxRumble_OnPlay(
+        sfxId, vol & 0x7F, kind == SFX_SRC_NONE ? SFX_SCREEN_CENTRE_X : x, y,
+        PLAYER.posX.i.hi, PLAYER.posY.i.hi, g_WideX, own);
 }
 #else
 #define SFX_METER_ID(id)
@@ -1560,7 +1560,7 @@ s32 SetVolumeCommand22_23(s16 vol, s16 distance) {
 
 #ifdef PLATFORM_PSYZ
 static s32 PlaySfxWithVolume(s16 sfxId, u16 sfxVol, s16 sfxPan, s16 strongPan,
-                             u8 markKind, s16 markX) {
+                             u8 markKind, s16 markX, s16 markY) {
 #else
 s32 PlaySfxVolPan(s16 sfxId, u16 sfxVol, s16 sfxPan) {
 #endif
@@ -1570,7 +1570,7 @@ s32 PlaySfxVolPan(s16 sfxId, u16 sfxVol, s16 sfxPan) {
         return -2;
     }
 #ifdef PLATFORM_PSYZ
-    SfxRumbleOnPlay(sfxId, sfxVol, markKind, markX);
+    SfxRumbleOnPlay(sfxId, sfxVol, markKind, markX, markY);
     if (SaturnSfx_Play(&sfxId, sfxVol & 0x7F, strongPan ? strongPan : sfxPan)) {
         AudioHaptic_RecordSfx(sfxId, markKind, markX);
         return 0;
@@ -1605,20 +1605,22 @@ s32 PlaySfxVolPan(s16 sfxId, u16 sfxVol, s16 sfxPan) {
 #ifdef PLATFORM_PSYZ
 s32 PlaySfxVolPan(s16 sfxId, u16 sfxVol, s16 sfxPan) {
     u8 kind = SFX_SRC_NONE;
-    s16 x = 0;
+    s16 x = 0, y = PLAYER.posY.i.hi;
     if (g_SfxSourceValid) {
         kind = SFX_SRC_CALL;
         x = g_SfxSourceX;
+        y = g_SfxSourceY;
     } else if (sfxPan != 0) {
+        // A hand-authored pan estimates X only.
         kind = SFX_SRC_HANDPAN;
         x = SfxPanel_PanX(sfxPan, g_WideX);
     }
-    return PlaySfxWithVolume(sfxId, sfxVol, sfxPan, 0, kind, x);
+    return PlaySfxWithVolume(sfxId, sfxVol, sfxPan, 0, kind, x, y);
 }
 
-void SoundPan_PlayPositional(s16 id, u16 volume, s16 x) {
-    PlaySfxWithVolume(id, volume, 0, SoundPan_FromScreenX(x, g_WideX),
-                      SFX_SRC_CALL, x);
+void SoundPan_PlayPositional(s16 id, u16 volume, s16 x, s16 y) {
+    PlaySfxWithVolume(
+        id, volume, 0, SoundPan_FromScreenX(x, g_WideX), SFX_SRC_CALL, x, y);
 }
 #endif
 
@@ -1626,7 +1628,7 @@ void PlaySfx(s16 sfxId) {
 #ifdef PLATFORM_PSYZ
     s16 pan = 0;
     u8 markKind = SFX_SRC_NONE;
-    s16 markX = 0;
+    s16 markX = 0, markY = PLAYER.posY.i.hi;
 #endif
     if (!g_SoundInitialized) {
         return;
@@ -1634,12 +1636,13 @@ void PlaySfx(s16 sfxId) {
 #ifdef PLATFORM_PSYZ
     if (g_SfxSourceValid) {
         markX = g_CurrentEntity == &PLAYER ? PLAYER.posX.i.hi : g_SfxSourceX;
+        markY = g_SfxSourceY;
         markKind = SFX_SRC_AUTO;
         if (g_StereoPan == STEREO_PAN_STRONG) {
             pan = SoundPan_FromScreenX(markX, g_WideX);
         }
     }
-    SfxRumbleOnPlay(sfxId, 0x7F, markKind, markX);
+    SfxRumbleOnPlay(sfxId, 0x7F, markKind, markX, markY);
     if (SaturnSfx_Play(&sfxId, 0x7F, pan)) {
         AudioHaptic_RecordSfx(sfxId, markKind, markX);
         return;

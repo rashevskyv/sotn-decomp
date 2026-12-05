@@ -229,7 +229,9 @@ void Haptic_Frame(void) {
             }
             motors[i].frames_left--;
         }
-        // the SFX layer wins a band where it is stronger, with its frequency
+        value.amp_low = MapAmp(value.amp_low);
+        value.amp_high = MapAmp(value.amp_high);
+        // The SFX layer is already mapped to motor amplitudes.
         const HapticValue* sfx = &motors[i].sfx;
         if (sfx->amp_low > value.amp_low) {
             value.amp_low = sfx->amp_low;
@@ -241,13 +243,13 @@ void Haptic_Frame(void) {
         }
         motors[i].sfx = (HapticValue){0};
         if (test_side) {
-            const float on = (test_side & (1 << i)) != 0;
+            const float on = MapAmp((test_side & (1 << i)) != 0);
             value = (HapticValue){on, LOW_HZ, on, HIGH_HZ};
         }
         const float strength = ClampAmp(g_RumbleStrength / 100.0f) *
                                (Haptic_BalancePercent(1 << i) / 100.0f);
-        value.amp_low = MapAmp(value.amp_low) * strength;
-        value.amp_high = MapAmp(value.amp_high) * strength;
+        value.amp_low *= strength;
+        value.amp_high *= strength;
         values[i] = value;
     }
 

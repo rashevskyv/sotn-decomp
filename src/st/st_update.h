@@ -144,6 +144,7 @@ void Update(void) {
         g_CurrentEntity = e;
 #ifdef PLATFORM_PSYZ
         g_SfxSourceX = e->posX.i.hi;
+        g_SfxSourceY = e->posY.i.hi;
         g_SfxSourceValid = true;
 #endif
         e->pfnUpdate(e);
@@ -187,6 +188,7 @@ void UpdateStageEntities(void) {
         g_CurrentEntity = entity;
 #ifdef PLATFORM_PSYZ
         g_SfxSourceX = entity->posX.i.hi;
+        g_SfxSourceY = entity->posY.i.hi;
         g_SfxSourceValid = true;
 #endif
         entity->pfnUpdate(entity);

@@ -24,8 +24,9 @@ static inline bool SoundPan_IsStrong(int pan) {
 }
 
 extern bool g_SfxSourceValid;
-extern short g_SfxSourceX;
+extern short g_SfxSourceX, g_SfxSourceY;
 
-void SoundPan_PlayPositional(short id, unsigned short volume, short x);
+void SoundPan_PlayPositional(
+    short id, unsigned short volume, short x, short y);
 
 #endif

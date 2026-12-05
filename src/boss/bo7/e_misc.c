@@ -453,7 +453,8 @@ void PlaySfxPositional(s16 sfxId) {
     if (sfxVol > 0) {
 #ifdef PLATFORM_PSYZ
         if (g_StereoPan == STEREO_PAN_STRONG) {
-            SoundPan_PlayPositional(sfxId, sfxVol, g_CurrentEntity->posX.i.hi);
+            SoundPan_PlayPositional(sfxId, sfxVol, g_CurrentEntity->posX.i.hi,
+                                    g_CurrentEntity->posY.i.hi);
             return;
         }
 #endif
