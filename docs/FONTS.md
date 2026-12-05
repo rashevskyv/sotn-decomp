@@ -23,7 +23,7 @@ Owner rule: every uk screen (shop, menus) uses the serif font, never the stock 8
 
 | Picture | Font | Font file | Licence of the font | Font in git |
 |---|---|---|---|---|
-| uk stage banners (13), ST0 card, elevator notice; 1x labels and HD | Monotype Corsiva | `C:\Windows\Fonts\MTCORSVA.TTF` (comes with Microsoft Office) | Proprietary (Monotype) | Never |
+| uk stage banners (13), ST0 card, elevator notice; 1x labels and HD; relic banner atlases (30 relics + "Underground Garden open", en and uk, `tools/lang/textures/{en,uk}/relic_*`) | Monotype Corsiva | `C:\Windows\Fonts\MTCORSVA.TTF` (comes with Microsoft Office) | Proprietary (Monotype) | Never |
 | en stage banners, HD | Monotype Corsiva | same | Proprietary | Never |
 | en stage banners, 1x | Stock lettering, a chancery italic of the same class | PS1 disc | Stock | No |
 | "1792" card, uk (1x and the rule for HD) | Alegreya Sans Italic | `tools/lang/fonts/AlegreyaSans-Italic.ttf` | OFL-1.1 (`OFL-AlegreyaSans.txt`) | Yes |
@@ -56,6 +56,20 @@ Do not use Alegreya Sans Italic for banners: it is a sans italic and scores 0.43
 
 Rendered pictures: font licences normally allow pictures made with the font. This is not legal advice.
 The Corsiva file itself must never enter git or a release.
+
+### Relic atlases: how to regenerate
+
+The atlases are in git; a build does not need the font. To make them again,
+in WSL at the repository root (needs numpy, Pillow, lz4 and the local font):
+
+```
+python3 tools/lang/stage_names_hd.py /mnt/c/Windows/Fonts/MTCORSVA.TTF --relics /tmp/relic-art
+python3 tools/hdtex_pack.py /tmp/relic-art /tmp/relic-pack --jobs 4
+for l in en uk; do cp /tmp/relic-art/$l/relic_*.png /tmp/relic-pack/$l/relic_*.hdt tools/lang/textures/$l/; done
+```
+
+Then update the `relic_*` lines in `tools/test/hd_approved.txt`: the path and `git hash-object <file>`.
+The file names do not change: the key depends only on the relic number.
 
 ## Stand-ins to avoid
 

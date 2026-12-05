@@ -1017,7 +1017,7 @@ extern u16 msgBoxTpage[0x600];
 
 #define RELIC_DESC 1
 #define RELIC_DESC_PRIMS 9
-#define RELIC_ANIM_PRIMS 7
+#define RELIC_ANIM_PRIMS 7  // the sparkle loop at the end of the entity
 #define RELIC_DESC_SRC 0xFA  // the text at full size: bytes of 2 px per row
 // rows of a description line (texture, sprite, box) and the first glyph row
 // that is copied: a serif cell has its 11 rows at the glyph rows 2..12
@@ -1697,8 +1697,13 @@ relicRetry:
                 half = 0x7E; // stay inside the screen
             }
             e = (half > 0x60 ? half - 0x60 : 0) * (orbUnk7C + 1) / 8;
-            // the HD description is always one line (relic_title_hd.h)
-            lines = s_DescW[1] && !(self->step_s && RelicTitleHdReady()) ? 2 : 1;
+            // step_s: 0 no HD, 1 HD loaded (pixel text), 2 HD shown. Decide
+            // once, so the box and step 9 agree. The HD description is
+            // always one line (relic_title_hd.h).
+            if (orbUnk7C == 0 && self->step_s && RelicTitleHdReady()) {
+                self->step_s = 2;
+            }
+            lines = s_DescW[1] && self->step_s != 2 ? 2 : 1;
             i = (s_DescW[0] ? RELIC_DESC_LH * lines + RELIC_DESC_PAD
                             : RELIC_NAME_PAD) *
                 (orbUnk7C + 1) / 8;
@@ -1734,8 +1739,23 @@ relicRetry:
         prim->drawMode = DRAW_DEFAULT;
 #ifdef RELIC_DESC
         {
-            const bool hd = self->step_s && RelicTitleHdReady();
+            bool hd = self->step_s == 2 && RelicTitleHdReady();
+            Primitive* box;
 
+            if (self->step_s == 2 && !hd) {
+                // the HD key is lost: show the pixel lines and grow the
+                // box once by the second line (the step 8 edge rule)
+                self->step_s = 1;
+                box = prim->next;
+                for (iconSlot = 0; s_DescW[1] && iconSlot < 2; iconSlot++) {
+                    if (box->y0 >= box->y2) {
+                        box->y0 = box->y1 += RELIC_DESC_LH;
+                    } else {
+                        box->y2 = box->y3 += RELIC_DESC_LH;
+                    }
+                    box = box->next;
+                }
+            }
             if (self->ext.relicOrb.unk7E * 2 > 0xF0) {
                 prim->u1 = MIN(self->ext.relicOrb.unk7E * 2, 0xFF);
             }
