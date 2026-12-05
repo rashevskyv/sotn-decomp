@@ -5,6 +5,7 @@
 // sfx_rumble_test.c runs it without the game.
 #include "sfx_rumble.h"
 #include "sound_settings.h"
+#include <math.h>
 #include <stdint.h>
 #include <string.h>
 #ifdef PLATFORM_PSYZ
@@ -87,12 +88,13 @@ typedef struct {
     unsigned id;
     SfxRumbleClass cls;
     unsigned age, hold, decay; // frames; live while age < hold + decay
+    float peak, distance, floor[2];
     float amp[2][2];           // [left, right][low, high], at full strength
 } Slot;
 
 static Slot s_Slots[SLOTS];
 static unsigned s_Since[SFX_RUMBLE_CLASSES]; // frames since the last pulse
-static float s_LastGain[SFX_RUMBLE_CLASSES]; // the gain of that pulse
+static float s_LastPeak[SFX_RUMBLE_CLASSES]; // the peak of that pulse
 static unsigned s_Mask;                      // frames left of the hurt mask
 static float s_Ring[MEAN_FRAMES], s_RingSum;
 static unsigned s_RingPos;
@@ -128,16 +130,16 @@ void SfxRumble_Clear(void) {
     s_Ready = true;
 }
 
-float SfxRumble_DistanceGain(int dx) {
-    const int d = dx < 0 ? -dx : dx;
+float SfxRumble_DistanceGain(float dx, float dy) {
+    const float d = sqrtf(dx * dx + dy * dy);
     if (d <= FAR_PX) {
-        const float gain = 1.0f - (float)d / FAR_PX;
+        const float gain = 1.0f - d / FAR_PX;
         return gain > FAR_FLOOR ? gain : FAR_FLOOR;
     }
     if (d >= FAR_PX + OFF_FADE_PX) {
         return 0.0f;
     }
-    return FAR_FLOOR * (1.0f - (float)(d - FAR_PX) / OFF_FADE_PX);
+    return FAR_FLOOR * (1.0f - (d - FAR_PX) / OFF_FADE_PX);
 }
 
 static bool Live(const Slot* slot) {
@@ -164,8 +166,8 @@ static Slot* PickSlot(unsigned prio) {
 }
 
 // reuse: take the live slot of the class first (a stronger repeat in its gap)
-static bool Start(
-    unsigned id, SfxRumbleClass cls, float left, float right, bool reuse) {
+static bool Start(unsigned id, SfxRumbleClass cls, float gain, float left,
+                  float right, float distance, bool onScreen, bool reuse) {
     const Profile* p = &s_Profiles[cls];
     Slot* slot = NULL;
     for (int i = 0; reuse && i < SLOTS && !slot; i++) {
@@ -181,18 +183,22 @@ static bool Start(
     slot->age = 0;
     slot->hold = MS_TO_FRAMES(p->hold_ms);
     slot->decay = MS_TO_FRAMES(p->decay_ms);
-    slot->amp[0][0] = p->low * left;
-    slot->amp[0][1] = p->high * left;
-    slot->amp[1][0] = p->low * right;
-    slot->amp[1][1] = p->high * right;
+    slot->peak = (p->low > p->high ? p->low : p->high) * gain;
+    slot->distance = distance;
+    slot->floor[0] = onScreen ? left : 0.0f;
+    slot->floor[1] = onScreen ? right : 0.0f;
+    slot->amp[0][0] = p->low * gain * left;
+    slot->amp[0][1] = p->high * gain * left;
+    slot->amp[1][0] = p->low * gain * right;
+    slot->amp[1][1] = p->high * gain * right;
     s_Since[cls] = 0;
     return true;
 }
 
-void SfxRumble_OnPlay(
-    unsigned id, int vol, int sourceX, int playerX, int wideX, bool own) {
+void SfxRumble_OnPlay(unsigned id, int vol, int sourceX, int sourceY,
+                      int playerX, int playerY, int wideX, bool own) {
     const SfxRumbleClass cls = SfxRumble_ClassOf(id);
-    const int dx = sourceX - playerX;
+    const Profile* p = &s_Profiles[cls];
     if (!s_Ready) {
         SfxRumble_Clear();
     }
@@ -202,11 +208,21 @@ void SfxRumble_OnPlay(
     // the volume the game asked for; stage code already lowers it with the
     // distance (PlaySfxPositional), so the smaller of the two counts
     float gain = vol < 0 ? 0.0f : vol > 127 ? 1.0f : vol / 127.0f;
-    float left = 1.0f, right = 1.0f;
+    const bool onScreen = sourceX >= -wideX && sourceX < 256 + wideX &&
+                          sourceY >= 0 && sourceY < 240;
+    float distance = 1.0f;
+    const float peak = p->low > p->high ? p->low : p->high;
     if (!own) {
-        const float dist = SfxRumble_DistanceGain(dx);
-        gain = (gain < dist ? gain : dist) * s_Profiles[cls].enemy;
+        distance = SfxRumble_DistanceGain(
+            (float)sourceX - playerX, (float)sourceY - playerY);
+        if (onScreen && distance < FAR_FLOOR) {
+            distance = FAR_FLOOR;
+        }
+        gain = (gain < distance ? gain : distance) * p->enemy;
     }
+    // An enemy sound at 0 px is the own sound times the enemy factor.
+    const float level = gain * peak;
+    float left = 1.0f, right = 1.0f;
     const int pan = SoundPan_FromScreenX(sourceX, wideX);
     if (sourceX != SFX_SCREEN_CENTRE_X) {
         // Wide views can round the first few pixels of stereo pan to zero.
@@ -217,20 +233,19 @@ void SfxRumble_OnPlay(
     }
     // inside the gap of the class only a stronger one (a near or own sound
     // after a far one) plays, in the slot of the weaker one
-    const bool in_gap = s_Since[cls] < MS_TO_FRAMES(s_Profiles[cls].gap_ms);
-    if (!(gain > 0.0f) || (in_gap && gain <= s_LastGain[cls]) ||
-        !Start(id, cls, gain * left, gain * right, in_gap)) {
+    const bool in_gap = s_Since[cls] < MS_TO_FRAMES(p->gap_ms);
+    if (!(level > 0.0f) || (in_gap && level <= s_LastPeak[cls]) ||
+        !Start(id, cls, gain, left, right, distance, onScreen, in_gap)) {
         return;
     }
-    s_LastGain[cls] = gain;
+    s_LastPeak[cls] = level;
 #ifdef PLATFORM_PSYZ
     if (g_DebugAudioHaptic) {
-        const Profile* p = &s_Profiles[cls];
         fprintf(stderr,
-                "[haptic] sfx %03X %s x %d pan %d dx %d %s gain %.2f "
+                "[haptic] sfx %03X %s x %d pan %d %s dist %.2f gain %.2f "
                 "L %.2f+%.2f R %.2f+%.2f\n",
-                id, s_Names[cls], sourceX, pan, dx, own ? "own" : "src", gain,
-                p->low * gain * left, p->high * gain * left,
+                id, s_Names[cls], sourceX, pan, own ? "own" : "src", distance,
+                gain, p->low * gain * left, p->high * gain * left,
                 p->low * gain * right, p->high * gain * right);
     }
 #endif
@@ -253,43 +268,38 @@ void SfxRumble_OnNote(unsigned id) {
 void SfxRumble_OnHurt(void) {
     SfxRumble_Clear();
     s_Mask = MS_TO_FRAMES(HURT_MASK_MS);
-    Start(0, SFX_RUMBLE_PLAYER_HURT, 1.0f, 1.0f, false);
+    Start(0, SFX_RUMBLE_PLAYER_HURT, 1.0f, 1.0f, 1.0f, 1.0f, false, false);
 }
 
-void SfxRumble_Frame(HapticValue out[2]) {
+static float MapSfxAmp(
+    float amp, const Slot* slot, int motor, float lo, float hi) {
+    if (!(amp > 0.0f)) {
+        return 0.0f;
+    }
+    const float capped = amp < HARD_CAP ? amp : HARD_CAP;
+    // The envelope already includes distance. Scale the mapping offset too.
+    const float mapped = lo * slot->distance + (hi - lo) * capped;
+    const float floor = lo * slot->floor[motor];
+    return mapped > floor ? mapped : floor;
+}
+
+void SfxRumble_Frame(HapticValue out[2], float lo, float hi) {
     if (!s_Ready) {
         SfxRumble_Clear();
     }
+    float env[SLOTS] = {0};
     float level = 0.0f;
-    for (int m = 0; m < 2; m++) {
-        out[m] = (HapticValue){0, 160, 0, 320};
-        for (int i = 0; i < SLOTS; i++) {
-            const Slot* slot = &s_Slots[i];
-            if (!Live(slot)) {
-                continue;
-            }
-            const Profile* p = &s_Profiles[slot->cls];
-            const float env =
-                slot->age < slot->hold
-                    ? 1.0f
-                    : (float)(slot->hold + slot->decay - slot->age) /
-                          slot->decay;
-            // max, not sum: two booms feel like the bigger one
-            if (slot->amp[m][0] * env > out[m].amp_low) {
-                out[m].amp_low = slot->amp[m][0] * env;
-                out[m].freq_low = p->low_hz;
-            }
-            if (slot->amp[m][1] * env > out[m].amp_high) {
-                out[m].amp_high = slot->amp[m][1] * env;
-                out[m].freq_high = p->high_hz;
-            }
+    for (int i = 0; i < SLOTS; i++) {
+        const Slot* slot = &s_Slots[i];
+        if (!Live(slot)) {
+            continue;
         }
-        if (out[m].amp_low > level) {
-            level = out[m].amp_low;
-        }
-        if (out[m].amp_high > level) {
-            level = out[m].amp_high;
-        }
+        env[i] =
+            slot->age < slot->hold
+                ? 1.0f
+                : (float)(slot->hold + slot->decay - slot->age) / slot->decay;
+        const float peak = slot->peak * env[i];
+        level = peak > level ? peak : level;
     }
 
     s_RingSum += level - s_Ring[s_RingPos];
@@ -297,12 +307,32 @@ void SfxRumble_Frame(HapticValue out[2]) {
     s_RingPos = (s_RingPos + 1) % MEAN_FRAMES;
     const float mean = s_RingSum / MEAN_FRAMES;
     const float scale = mean > MEAN_CAP ? MEAN_CAP / mean : 1.0f;
+    // Same clamp as MapAmp in haptic.c: 0..1, min > max uses max.
+    hi = hi > 0.0f ? (hi < 1.0f ? hi : 1.0f) : 0.0f;
+    lo = lo > 0.0f ? (lo < hi ? lo : hi) : 0.0f;
     for (int m = 0; m < 2; m++) {
-        out[m].amp_low *= scale;
-        out[m].amp_high *= scale;
-        out[m].amp_low = out[m].amp_low < HARD_CAP ? out[m].amp_low : HARD_CAP;
-        out[m].amp_high =
-            out[m].amp_high < HARD_CAP ? out[m].amp_high : HARD_CAP;
+        out[m] = (HapticValue){0, 160, 0, 320};
+        for (int i = 0; i < SLOTS; i++) {
+            if (!env[i]) {
+                continue;
+            }
+            const Slot* slot = &s_Slots[i];
+            const Profile* p = &s_Profiles[slot->cls];
+            const float envelope = env[i] * scale;
+            const float low =
+                MapSfxAmp(slot->amp[m][0] * envelope, slot, m, lo, hi);
+            const float high =
+                MapSfxAmp(slot->amp[m][1] * envelope, slot, m, lo, hi);
+            // Two overlapping sounds keep the stronger motor value per band.
+            if (low > out[m].amp_low) {
+                out[m].amp_low = low;
+                out[m].freq_low = p->low_hz;
+            }
+            if (high > out[m].amp_high) {
+                out[m].amp_high = high;
+                out[m].freq_high = p->high_hz;
+            }
+        }
     }
 
     for (int i = 0; i < SLOTS; i++) {

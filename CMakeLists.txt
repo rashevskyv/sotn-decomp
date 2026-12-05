@@ -3105,8 +3105,9 @@ add_executable(${PROJECT_NAME}
 
 if(NOT CMAKE_CROSSCOMPILING)
     add_executable(sfx_rumble_test EXCLUDE_FROM_ALL
-        src/pc/sfx_rumble_test.c src/pc/sfx_rumble.c)
+        src/pc/sfx_rumble_test.c src/pc/sfx_rumble.c src/pc/sound_settings.c)
     target_include_directories(sfx_rumble_test PRIVATE include)
+    target_link_libraries(sfx_rumble_test PRIVATE m)
     add_executable(equip_sort_test EXCLUDE_FROM_ALL
         src/pc/equip_sort_test.c src/pc/equip_sort.c)
 endif()

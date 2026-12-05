@@ -144,7 +144,7 @@ def t_sfx_rumble(_o):
         exe = os.path.join(tmp, "sfx_rumble_test")
         result = sh([
             cc, "-std=c99", "-Iinclude", "src/pc/sfx_rumble_test.c",
-            "src/pc/sfx_rumble.c", "src/pc/sound_settings.c", "-o", exe,
+            "src/pc/sfx_rumble.c", "src/pc/sound_settings.c", "-lm", "-o", exe,
         ], cwd=REPO)
         assert result.returncode == 0, "compile: " + result.stderr[-1200:]
         result = sh([exe])
@@ -239,8 +239,9 @@ def t_haptic(_o):
     with tempfile.TemporaryDirectory() as tmp:
         exe = os.path.join(tmp, "haptic_test")
         r = sh([
-            cc, "-std=c99", "-DPLATFORM_PSYZ", "-D__SWITCH__",
-            "src/pc/haptic_test.c", "src/pc/haptic.c", "-o", exe,
+            cc, "-std=c99", "-DPLATFORM_PSYZ", "-D__SWITCH__", "-Iinclude",
+            "src/pc/haptic_test.c", "src/pc/haptic.c", "src/pc/sfx_rumble.c",
+            "src/pc/sound_settings.c", "-lm", "-o", exe,
         ], cwd=REPO)
         assert r.returncode == 0, "compile: " + r.stderr[-800:]
         r = sh([exe])

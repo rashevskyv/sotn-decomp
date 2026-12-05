@@ -59,8 +59,8 @@ void Haptic_StartTest(void);
 bool Haptic_TestRunning(void);
 // The click of each test side. Not in haptic.c, so the host test links.
 void Haptic_TestClick(HapticSide side);
-// The SFX rumble of this frame (left, right), mixed per band by max with
-// the pulses at the next Haptic_Frame. It lasts one frame.
+// The mapped SFX motor values (left, right), mixed per band with damage
+// at the next Haptic_Frame. It lasts one frame.
 void Haptic_Mix(const HapticValue values[2]);
 void Haptic_Frame(void);
 void Haptic_Stop(void);

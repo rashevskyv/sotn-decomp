@@ -184,7 +184,7 @@ static void GameLoopCallback(void) {
     // rumble = sound: the SFX of this frame (sfx_rumble.c), in play only
     if (in_play && g_RumbleEnabled == RUMBLE_SOUND) {
         HapticValue sfx[2];
-        SfxRumble_Frame(sfx);
+        SfxRumble_Frame(sfx, g_RumbleMin / 100.0f, g_RumbleMax / 100.0f);
         Haptic_Mix(sfx);
     } else {
         SfxRumble_Clear();

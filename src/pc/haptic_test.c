@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "haptic.h"
+#include "ini_keys.h"
+#include "sfx_rumble.h"
 #include <assert.h>
 
 static HapticValue output[2];
 static int sends;
 static int clicks[4];
+int g_DebugAudioHaptic;
 
 void HapticBackend_Init(void) {}
 void HapticBackend_Shutdown(void) {}
@@ -25,6 +28,37 @@ static void CheckBand(float actual, float expected) {
 static void CheckAmp(HapticValue value, float expected) {
     CheckBand(value.amp_low, expected);
     CheckBand(value.amp_high, expected);
+}
+
+static void TestSfxDistance(void) {
+    g_RumbleEnabled = RUMBLE_SOUND;
+    g_RumbleMin = INI_DEFAULT_rumble_min;
+    g_RumbleMax = INI_DEFAULT_rumble_max;
+    g_RumbleStrength = INI_DEFAULT_rumble_strength;
+    g_RumbleBalance = -20;
+    const int distances[] = {0, 64, 128, 256};
+    float near = 0;
+    float previous = 1.0f;
+    for (int i = 0; i < 4; i++) {
+        HapticValue sfx[2];
+        SfxRumble_Clear();
+        SfxRumble_OnPlay(
+            0x655, 127, 128, 112, 128 - distances[i], 112, 128, false);
+        SfxRumble_Frame(sfx, g_RumbleMin / 100.0f, g_RumbleMax / 100.0f);
+        Haptic_Mix(sfx);
+        Haptic_Frame();
+        // EXPLODE_BIG: the low band is the dominant one
+        const float left = output[0].amp_low;
+        CheckBand(output[1].amp_low, left * .80f);
+        assert(left < previous);
+        if (!i) {
+            near = left;
+        }
+        previous = left;
+    }
+    assert(previous <= near / 3);
+    CheckBand(previous, g_RumbleMin / 100.0f);
+    Haptic_Stop();
 }
 
 int main(void) {
@@ -229,6 +263,7 @@ int main(void) {
     Haptic_Frame();
     CheckAmp(output[0], 0.35f);
     CheckAmp(output[1], 0.50f);
+    TestSfxDistance();
     Haptic_Shutdown();
     return 0;
 }

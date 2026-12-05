@@ -9,7 +9,8 @@
 #include "../pc/sound_settings.h"
 /* Alucard/Richter/Maria sounds pan from PLAYER X like stage entities. */
 #define SFX_SRC_PLAYER_ON() \
-    (g_SfxSourceX = PLAYER.posX.i.hi, g_SfxSourceValid = true)
+    (g_SfxSourceX = PLAYER.posX.i.hi, g_SfxSourceY = PLAYER.posY.i.hi, \
+     g_SfxSourceValid = true)
 #define SFX_SRC_PLAYER_OFF() (g_SfxSourceValid = false)
 #else
 #define SFX_SRC_PLAYER_ON()
