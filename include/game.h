@@ -1055,6 +1055,9 @@ void Wide_MenuSet(int scale);
 // spawn = in sotn.ini (Switch): a --spawn-point name, empty: normal start.
 extern char g_IniSpawn[48];
 void PortMenu_Draw(OT_TYPE* ot);
+bool MoveList_Active(void);
+void MoveList_Reset(void);
+bool MoveList_Resume(u16 tapped);
 bool PortMenu_HasOverlay(void);
 void PortMenu_Present(void);
 void Wide_OverlayEnv(DRAWENV* out);

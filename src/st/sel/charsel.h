@@ -225,20 +225,31 @@ static void CharselInit(void) {
     MenuHideAllGfx();
 }
 
+static void CharselSerif(const u8* s, s32 x, s32 y, s32 sel) {
+    s32 n;
+    for (n = 0; s[n] != 0xFF; n++) {
+    }
+    DrawSelectSerif(s, n, x + (CHARSEL_FRAME_W - n * 8) / 2, y,
+                    sel ? 0xDC : 0x8A);
+}
+
 // The fallback name centred under the card.
 static void CharselName(s32 id, s32 x, s32 sel) {
     const u8* s = (const u8*)LANG_CELL(g_Charsel[id].name);
     s32 n;
 
+    if (g_Lang) {
+        s32 player = g_Charsel[id].player;
+        const u8* name = (const u8*)Lang_Port(player == PLAYER_MARIA ? 46 : 45);
+        // The stock name's draw mode also disables dithering for the card.
+        func_801B2700(CS_ART_TPAGE, 0x20);
+        CharselSerif(player != PLAYER_ALUCARD && name ? name : s,
+                     x, CS_NAME_Y + 8, sel);
+        return;
+    }
     for (n = 0; s[n] != 0xFF; n++) {
     }
     x += (CHARSEL_FRAME_W - n * 8) / 2;
-    if (g_Lang) {
-        // The stock name's draw mode also disables dithering for the card.
-        func_801B2700(CS_ART_TPAGE, 0x20);
-        DrawSelectSerif(s, n, x, CS_NAME_Y + 8, sel ? 0xDC : 0x8A);
-        return;
-    }
     for (; *s != 0xFF; s++, x += 8) {
         DrawGlyph(x, CS_NAME_Y + 8, 8, 8, (*s & 0xF) * 8, (*s & 0xF0) / 2,
                   0x196, 0x1E, 0, sel ? 0x80 : 0x50);
@@ -305,6 +316,11 @@ static void CharselDrawCard(s32 id, s32 x, s32 sel) {
 #if CHARSEL_MARIA && CHARSEL_MARIA_VARIANTS
     if (g_Charsel[id].player == PLAYER_MARIA) {
         CharselArrows(x, sel);
+        const u8* variant = (const u8*)Lang_Port(
+            s_CharselMariaVariant == CHARSEL_MARIA_PSP ? 566 : 227);
+        if (variant) {
+            CharselSerif(variant, x, CS_NAME_Y + 21, sel);
+        }
     }
 #endif
     // Use the gothic caption when available, then the Saturn name art in

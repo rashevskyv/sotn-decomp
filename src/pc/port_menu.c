@@ -565,7 +565,7 @@ static u16 MenuButtons(u16 pressed, int open) {
     static int down[LEN(btn)];
     static u16 as[LEN(btn)]; // the PS button a held one gives, 0: as mapped
     extern int g_EquipPadGate; // MenuHandle describes the current pause page
-    int menu = open || g_GameState == Game_Title ||
+    int menu = open || MoveList_Active() || g_GameState == Game_Title ||
                g_GameState == Game_MainMenu ||
                (g_GameState == Game_Play && g_GameEngineStep == Engine_Menu) ||
                menu_pad > 0;
@@ -4996,6 +4996,160 @@ static void DrawQueued(OT_TYPE* ot) {
     queued_count = 0;
 }
 
+#include "move_list.h"
+
+// two rows each: a name, then its command (22 rows); a low 16:9 view has
+// room for 5 moves only
+static int MovesPerPage(void) {
+    int x0, y0, x1, y1;
+    ViewRect(&x0, &y0, &x1, &y1);
+    return y1 - y0 >= 76 + 5 * 22 ? 6 : 5;
+}
+static int move_page;
+
+bool MoveList_Active(void) {
+    return g_GameState == Game_Play && g_GameEngineStep == Engine_0x70 &&
+           (unsigned)g_PlayableCharacter < LEN(move_lists) &&
+           move_lists[g_PlayableCharacter].moves;
+}
+
+void MoveList_Reset(void) { move_page = 0; }
+
+static int MoveListPages(void) {
+    return (move_lists[g_PlayableCharacter].count + MovesPerPage() - 1) /
+           MovesPerPage();
+}
+
+bool MoveList_Resume(u16 tapped) {
+    // Start or any face button but Square: the footer shows the back button.
+    if (tapped & (PAD_START | PAD_CIRCLE | PAD_CROSS | PAD_TRIANGLE)) {
+        wait_release = 1; // as Close: the press must not reach the game
+        return true;
+    }
+    const int pages = MoveListPages();
+    if (tapped & (PAD_LEFT | PAD_UP)) {
+        move_page = (move_page + pages - 1) % pages;
+    } else if (tapped & (PAD_RIGHT | PAD_DOWN)) {
+        move_page = (move_page + 1) % pages;
+    }
+    return false;
+}
+
+static void MoveArrow(int x, int y, int dx, int dy) {
+    // The shaft and the two wings meet at the head of the arrow.
+    for (int i = 0; i < 7; i++) {
+        Rect(x + 3 + (i - 3) * dx, y + 3 + (i - 3) * dy, 1, 1, 224, 211, 166);
+    }
+    const int tip_x = x + 3 + 3 * dx;
+    const int tip_y = y + 3 + 3 * dy;
+    const int scale = dx && dy ? 2 : 1;
+    for (int i = 1; i <= 2; i++) {
+        Rect(tip_x - i * (dx + dy) / scale, tip_y - i * (dy - dx) / scale,
+             1, 1, 224, 211, 166);
+        Rect(tip_x - i * (dx - dy) / scale, tip_y - i * (dy + dx) / scale,
+             1, 1, 224, 211, 166);
+    }
+}
+
+static int MoveText(int x, int y, int word, const char* en, bool accent) {
+    char line[LINE_MAX];
+    Clear(line);
+    AddW(line, word, en);
+    for (char* c = line; !uk && *c; c++) {
+        *c -= *c >= 'a' && *c <= 'z' ? 'a' - 'A' : 0; // the 5x7 font: capitals
+    }
+    Line(x, y, line, accent ? 242 : 238, accent ? 211 : 237, accent ? 145 : 229);
+    return Width(line);
+}
+
+static int MoveCommand(int x, int y, const char* command) {
+    static const char arrows[] = "Uu>dDz<q";
+    static const s8 dirs[][2] = {
+        {0, -1}, {1, -1}, {1, 0}, {1, 1},
+        {0, 1}, {-1, 1}, {-1, 0}, {-1, -1},
+    };
+    int start = x;
+    for (; *command; command++) {
+        const char* dir = strchr(arrows, *command);
+        if (dir) {
+            const s8* d = dirs[dir - arrows];
+            MoveArrow(x, y, d[0], d[1]);
+            x += 9;
+        } else if (*command == '\n') { // before the marks: it is mark 9
+            x = start;
+            y += 11;
+        } else if ((u8)*command <= BUTTON_MARKS) {
+            x += Mark(x, y, *command - 1) + 1;
+        } else if (*command == ' ') {
+            x += 4;
+        } else {
+            switch (*command) {
+            case '!': x += MoveText(x, y, 519, "Hold", true) + 4; break;
+            case '~': x += MoveText(x, y, 520, "Release", true) + 4; break;
+            case '#': x += MoveText(x, y, 521, "No direction", true); break;
+            case 'a': x += MoveText(x, y, 564, "1 s", true) + 4; break;
+            case 'b': x += MoveText(x, y, 565, "0.7 s", true) + 4; break;
+            default: x += MoveText(x, y, -1, (char[]){*command, 0}, true); break;
+            }
+        }
+    }
+    return x;
+}
+
+static void DrawMoveList(void) {
+    const int player = g_PlayableCharacter;
+    const int per_page = MovesPerPage();
+    if (move_page >= MoveListPages()) { // the view changed while open
+        move_page = 0;
+    }
+    const int first = move_page * per_page;
+    const int last = MIN(first + per_page, move_lists[player].count);
+    const int x = 20;
+    int x0, y0, x1, y1;
+    ViewRect(&x0, &y0, &x1, &y1);
+    // A command line break ('\n') takes 11 more rows: the last command must
+    // clear the footer line.
+    int breaks = 0;
+    for (int i = first; i < last; i++) {
+        for (const char* c = move_lists[player].moves[i].input; *c; c++) {
+            breaks += *c == '\n';
+        }
+    }
+    const int pitch =
+        MIN(24, (y1 - y0 - 76 - 11 * breaks) / (per_page - 1));
+    int w = MoveText(x, y0 + 7, move_lists[player].word, move_lists[player].en, true);
+    MoveText(x + w + 12, y0 + 7, 518, "Move list", false);
+    w = MoveText(x, y0 + 20, 522, "Facing", false);
+    MoveArrow(x + w + 4, y0 + 20, 1, 0);
+    char number[12];
+    snprintf(number, sizeof(number), "%d/%d", move_page + 1, MoveListPages());
+    char line[LINE_MAX];
+    Clear(line);
+    Add(line, number);
+    const int page_x = x + 216 - Width(line); // right end of the second row
+    Line(page_x, y0 + 20, line, 238, 237, 229);
+    MoveCommand(page_x - 26, y0 + 20, "< >");
+    Rect(x, y0 + 31, 216, 1, 104, 86, 61);
+
+    int y = y0 + 35;
+    for (int i = first; i < last; i++) {
+        const Move* move = &move_lists[player].moves[i];
+        MoveText(x, y, move->word, move->en, false);
+        MoveCommand(x + 3, y + 12, move->input); // marks: 11 rows from y - 2
+        y += pitch;
+        for (const char* c = move->input; *c; c++) {
+            y += *c == '\n' ? 11 : 0;
+        }
+    }
+
+    const int footer = y1 - 11;
+    w = MoveCommand(122 + Mark(121, footer, 9), footer, "/"); // Start
+    w += Mark(w, footer, PortMenu_ConfirmEast() ? 2 : 1) + 4;
+    MoveText(w, footer, P_CLOSE, "Close", false);
+    Rect(x, footer - 6, 216, 1, 104, 86, 61);
+    Rect(0, y0, 256, y1 - y0, 16, 16, 30); // also over the HUD at the edge
+}
+
 void PortMenu_Draw(OT_TYPE* ot) {
     int i;
     WindowIcon();
@@ -5024,7 +5178,7 @@ void PortMenu_Draw(OT_TYPE* ot) {
     if (g_DebugAudioHaptic) {
         DrawAudioHaptic(bottom_margin);
     }
-    if (g_GlitchRing) {
+    if (g_GlitchRing && !MoveList_Active()) {
         DrawInputOverlay(bottom_margin + (g_DebugAudioHaptic ? 12 : 0));
     }
     if (warp_hint && !is_open) { // the warp portal map: name and buttons
@@ -5054,6 +5208,10 @@ void PortMenu_Draw(OT_TYPE* ot) {
     }
     warp_hint = 0;
     if (!is_open) {
+        if (ot && MoveList_Active()) {
+            DrawMoveList();
+            return;
+        }
         DrawMinimap(DrawOverlay());
         return;
     }
