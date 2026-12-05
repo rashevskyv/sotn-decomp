@@ -23,6 +23,7 @@
 #include <glad/glad.h>
 #else
 #include <GLES3/gl3.h>
+#include <GLES2/gl2ext.h>
 #include <unistd.h>
 #endif
 
@@ -89,7 +90,7 @@ typedef struct {
     SDL_Time wall;
     unsigned stage;
     int room, x, y, aspect;
-    bool home;
+    bool home, persistent_pbo;
     Uint64 presents, shots, readback_ns, worst_ns;
     Uint64 step_ns[STEPS], step_n[STEPS], step_max[STEPS];
 } SaveRequest;
@@ -123,17 +124,17 @@ static Uint64 notice_until;
 // A capture takes at least three presents. Each GL step starts only after
 // the GPU signaled the fence of the step before (polled with timeout 0,
 // never waited for): present N blits the window into the set's own
-// renderbuffer, a later present reads it into the set's PBO, a
-// later one maps the PBO for the worker, which copies it out (GPU memory
-// can be uncached: the render thread never reads it). When the worker has
-// copied it, the next present unmaps it. No GL call uses a result of its
-// own frame, so a driver that syncs inside glReadPixels or the map finds
-// the work done. Three sets keep 30 fps captures while the worker spends
+// renderbuffer, a later present reads it into the set's PBO, and a
+// later one hands the PBO mapping to the worker. Each set stays busy until
+// the worker has copied the pixels. A persistent mapping lasts until shutdown;
+// the fallback maps and unmaps on every capture. The render thread never
+// reads GPU memory. Three sets keep 30 fps captures while the worker spends
 // ~60 ms on a PNG (Switch). The one FBO gets the set's renderbuffer before
 // each blit and read: the driver tracks the renderbuffers, not the FBO.
 enum { SETS = 3 };
-enum { FREE, BLITTED, READ_ISSUED, READY, MAPPED };
+enum { FREE, BLITTED, READ_ISSUED, READY, COLLECTING };
 static GLuint fbo, color[SETS], pack[SETS];
+static const Uint8* pack_map[SETS];
 static GLsync fence[SETS];
 static int step[SETS];
 static Uint64 order[SETS]; // shots at the blit: the oldest set maps first
@@ -257,6 +258,8 @@ static bool WriteInfo(const char* path) {
             request.readback_ns / (1000000.0 * request.shots),
             request.readback_ns / (1000000.0 * request.presents),
             encode_ns / (1000000.0 * encoded), ring_capacity);
+    fprintf(f, "ring_pbo_mode=%s\n",
+            request.persistent_pbo ? "persistent" : "transient");
     // Ms per call of each step, and the worst present of the render thread.
     static const char* const steps[STEPS] = {"blit", "read", "map", "unmap",
                                              "worker_copy"};
@@ -517,11 +520,50 @@ static void Submit(enum Job work) {
     SDL_SignalSemaphore(wake);
 }
 
+static bool StartPackBuffers(void) {
+    glGenBuffers(SETS, pack);
+#ifndef _WIN32
+    if (SDL_GL_ExtensionSupported("GL_EXT_buffer_storage")) {
+        PFNGLBUFFERSTORAGEEXTPROC storage =
+            (PFNGLBUFFERSTORAGEEXTPROC)SDL_GL_GetProcAddress("glBufferStorageEXT");
+        if (storage) {
+            // Coherent GPU writes are visible to the worker after the read fence.
+            const GLbitfield access =
+                GL_MAP_READ_BIT | GL_MAP_PERSISTENT_BIT_EXT | GL_MAP_COHERENT_BIT_EXT;
+            for (int i = 0; i < SETS; i++) {
+                glBindBuffer(GL_PIXEL_PACK_BUFFER, pack[i]);
+                storage(GL_PIXEL_PACK_BUFFER, PIXEL_BYTES, NULL,
+                        access | GL_CLIENT_STORAGE_BIT_EXT);
+                pack_map[i] = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0,
+                                              PIXEL_BYTES, access);
+                if (!pack_map[i]) {
+                    break;
+                }
+            }
+            if (pack_map[SETS - 1]) {
+                return true;
+            }
+            // Deleting the buffers releases any mappings and immutable storage.
+            glDeleteBuffers(SETS, pack);
+            SDL_zeroa(pack);
+            SDL_zeroa(pack_map);
+            while (glGetError() != GL_NO_ERROR) {
+            }
+            glGenBuffers(SETS, pack);
+        }
+    }
+#endif
+    for (int i = 0; i < SETS; i++) {
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, pack[i]);
+        glBufferData(GL_PIXEL_PACK_BUFFER, PIXEL_BYTES, NULL, GL_STREAM_READ);
+    }
+    return glGetError() == GL_NO_ERROR;
+}
+
 static bool StartReadback(void) {
     glGenFramebuffers(1, &fbo);
     glGenRenderbuffers(SETS, color);
-    glGenBuffers(SETS, pack);
-    if (!fbo || !color[0] || !pack[0]) {
+    if (!fbo || !color[0]) {
         return false;
     }
     GLint old;
@@ -535,11 +577,9 @@ static bool StartReadback(void) {
                                   GL_RENDERBUFFER, color[i]);
         ok = ok && glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) ==
                        GL_FRAMEBUFFER_COMPLETE;
-        glBindBuffer(GL_PIXEL_PACK_BUFFER, pack[i]);
-        glBufferData(GL_PIXEL_PACK_BUFFER, PIXEL_BYTES, NULL, GL_STREAM_READ);
     }
     glBindRenderbuffer(GL_RENDERBUFFER, (GLuint)old);
-    return ok;
+    return ok && StartPackBuffers();
 }
 
 // Save the game's GL state before the first ring GL call of a present;
@@ -744,9 +784,8 @@ static void Collect(void) {
     }
 }
 
-// The read is done: map the PBO for the worker. The set stays MAPPED until
-// the worker has copied it.
-static void MapSet(int set) {
+// The read fence has signaled. Give the worker the mapping for this set.
+static void SubmitSet(int set) {
     Sample* s = &samples[set];
     s->bug = s->bug && bug && !saving;
     step[set] = FREE;
@@ -754,14 +793,17 @@ static void MapSet(int set) {
         used[set] = true;
         return;
     }
-    TouchGl(set);
-    Uint64 start = SDL_GetTicksNS();
-    glBindBuffer(GL_PIXEL_PACK_BUFFER, pack[set]);
-    mapped = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0,
-                              (GLsizeiptr)s->w * s->h * 4, GL_MAP_READ_BIT);
-    Timed(T_MAP, start);
+    mapped = pack_map[set];
+    if (!mapped) {
+        TouchGl(set);
+        Uint64 start = SDL_GetTicksNS();
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, pack[set]);
+        mapped = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0,
+                                  (GLsizeiptr)s->w * s->h * 4, GL_MAP_READ_BIT);
+        Timed(T_MAP, start);
+    }
     if (mapped) {
-        step[set] = MAPPED;
+        step[set] = COLLECTING;
         collect = *s;
         SDL_SetAtomicInt(&copied, 0);
         Submit(COLLECT);
@@ -773,15 +815,17 @@ static void MapSet(int set) {
 static void Advance(void) {
     int oldest_set = -1;
     for (int i = 0; i < SETS; i++) {
-        if (step[i] == MAPPED && SDL_GetAtomicInt(&copied)) {
-            TouchGl(i);
-            Uint64 start = SDL_GetTicksNS();
-            glBindBuffer(GL_PIXEL_PACK_BUFFER, pack[i]);
-            glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+        if (step[i] == COLLECTING && SDL_GetAtomicInt(&copied)) {
+            if (!pack_map[i]) {
+                TouchGl(i);
+                Uint64 start = SDL_GetTicksNS();
+                glBindBuffer(GL_PIXEL_PACK_BUFFER, pack[i]);
+                glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+                Timed(T_UNMAP, start);
+            }
             mapped = NULL;
             step[i] = FREE;
             used[i] = true;
-            Timed(T_UNMAP, start);
         }
         GLenum ready = fence[i] ? glClientWaitSync(fence[i], 0, 0)
                                 : GL_TIMEOUT_EXPIRED;
@@ -796,17 +840,16 @@ static void Advance(void) {
                 step[i] = READY;
             }
         }
-        if (step[i] != FREE && step[i] != MAPPED &&
+        if (step[i] != FREE && step[i] != COLLECTING &&
             (oldest_set < 0 || order[i] < order[oldest_set])) {
             oldest_set = i;
         }
     }
-    // Frames go to the worker in capture order: the oldest set maps first,
-    // once it is READY. One mapped set at a time, only for an idle worker;
-    // a waiting save goes first.
+    // Submit the oldest set once it is READY and the worker is idle.
+    // A waiting save goes first.
     if (oldest_set >= 0 && step[oldest_set] == READY && !mapped &&
         !save_pending && SDL_GetAtomicInt(&job) == IDLE) {
-        MapSet(oldest_set);
+        SubmitSet(oldest_set);
     }
 }
 
@@ -821,6 +864,7 @@ const GlitchNotice* GlitchRing_Notice(void) {
 
 // The timing stats for info.txt and the ring header, as of now.
 static void CopyStats(void) {
+    request.persistent_pbo = pack_map[0] != NULL;
     request.presents = presents;
     request.shots = shots;
     request.readback_ns = readback_ns;
@@ -1004,9 +1048,9 @@ void GlitchRing_Shutdown(void) {
     }
     if (fbo && SDL_GL_GetCurrentContext()) {
         for (int i = 0; i < SETS; i++) {
-            glDeleteSync(fence[i]); // 0 is ignored; a mapped PBO unmaps
+            glDeleteSync(fence[i]);
         }
-        glDeleteBuffers(SETS, pack);
+        glDeleteBuffers(SETS, pack); // Releases the mappings after the worker joins.
         glDeleteRenderbuffers(SETS, color);
         glDeleteFramebuffers(1, &fbo);
         fbo = 0;
