@@ -473,6 +473,10 @@ void MarStepHit(s32 damageEffect, u32 damageKind, s16 prevStep, s32 prevStepS) {
             switch (damageKind) {
             case 2:
                 switch (prevStep) {
+#ifdef PLATFORM_PSYZ
+                // From sotn-ultimate (renanbianchi), src/maria/pl_steps.c: recover from other steps.
+                default:
+#endif
                 case PL_S_STAND:
                 case PL_S_WALK:
                     PLAYER.velocityY = 0;
