@@ -1699,7 +1699,8 @@ typedef struct {
 } PlayerStatus; /* size=0x334 */
 
 #ifdef PLATFORM_PSYZ
-void Cheat_SaveGear(PlayerStatus* status);
+void Cheat_SaveGear(PlayerStatus* status); // a save keeps the owner's gear
+void Cheat_SwapGear(int want);             // APPLY NOW: the hero's own gear
 #endif
 
 #ifdef PLATFORM_PSYZ

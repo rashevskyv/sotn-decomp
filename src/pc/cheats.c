@@ -14,6 +14,7 @@
 #endif
 
 extern RelicDesc g_RelicDefs[30]; // src/dra/dra.h
+extern Equipment g_EquipDefs[];   // src/dra/dra.h
 void CheckCollision(s32 x, s32 y, Collider* res, s32 unk); // src/dra/dra.h
 
 struct Cheats g_Cheat = {
@@ -858,11 +859,64 @@ static void LoadGear(PlayerStatus* status, const CharacterGear* gear) {
     status->D_80097C40 = gear->secondary;
 }
 
-void Cheat_SaveGear(PlayerStatus* status) {
-    if ((unsigned)g_CheatSaveChar < LEN(s_Gear) &&
-        g_CheatSaveChar != g_PlayableCharacter) {
-        LoadGear(status, &s_Gear[g_CheatSaveChar]);
+static void StoreGear(CharacterGear* gear, const PlayerStatus* status) {
+    memcpy(gear->hands, status->equipment, sizeof(gear->hands));
+    memcpy(gear->worn, status->wornEquipment, sizeof(gear->worn));
+    gear->subWeapon = status->subWeapon;
+    gear->secondary = status->D_80097C40;
+}
+
+static void ReturnItem(u8* count, u32 id) {
+    if (count[id] < 99) {
+        count[id]++;
     }
+}
+
+// a guest hero's equipped items go back to the save's inventory
+static void ReturnGear(PlayerStatus* status, const CharacterGear* gear) {
+    for (int i = 0; i < 2; i++) {
+        u32 id = gear->hands[i];
+        // a two-handed weapon fills both hands but is one item
+        if (id && id < LEN(status->equipHandCount) &&
+            !(i == 1 && g_EquipDefs[id].itemCategory == ITEM_TWOHAND)) {
+            ReturnItem(status->equipHandCount, id);
+        }
+    }
+    for (int i = 0; i < 5; i++) {
+        u32 id = gear->worn[i];
+        if (id != ITEM_NO_ARMOR && id != ITEM_EMPTY_HEAD &&
+            id != ITEM_NO_CAPE && id != ITEM_NO_ACCESSORY &&
+            id < LEN(status->equipBodyCount)) {
+            ReturnItem(status->equipBodyCount, id);
+        }
+    }
+}
+
+// A save writes the owner's gear; every other hero's equipped items go
+// back to its inventory, so none is lost and none is doubled.
+void Cheat_SaveGear(PlayerStatus* status) {
+    int owner = g_CheatSaveChar, live = g_PlayableCharacter;
+    CharacterGear now;
+
+    if ((unsigned)owner >= LEN(s_Gear) || (unsigned)live >= LEN(s_Gear)) {
+        return;
+    }
+    StoreGear(&now, status);
+    for (int i = 0; i < LEN(s_Gear); i++) {
+        if (i != owner) {
+            ReturnGear(status, i == live ? &now : &s_Gear[i]);
+        }
+    }
+    if (owner != live) {
+        LoadGear(status, &s_Gear[owner]);
+    }
+}
+
+// APPLY NOW's gear swap: each hero keeps its own gear in memory
+void Cheat_SwapGear(int want) {
+    StoreGear(&s_Gear[g_PlayableCharacter], &g_Status);
+    LoadGear(&g_Status, &s_Gear[want]);
+    g_PlayableCharacter = want;
 }
 
 // APPLY NOW. The full player reload of the demo end (5087C.c,
@@ -874,7 +928,6 @@ void Cheat_SaveGear(PlayerStatus* status) {
 const char* Cheat_ApplyCharacter(void) {
     const char* why = Cheat_WarpRefusal();
     int want, px, py;
-    CharacterGear* current;
 
     want = Cheat_Character();
     if (want < 0) {
@@ -918,13 +971,7 @@ const char* Cheat_ApplyCharacter(void) {
         Cheat_ResetCharacter();
         g_Cheat.character = choice;
     }
-    current = &s_Gear[g_PlayableCharacter];
-    memcpy(current->hands, g_Status.equipment, sizeof(current->hands));
-    memcpy(current->worn, g_Status.wornEquipment, sizeof(current->worn));
-    current->subWeapon = g_Status.subWeapon;
-    current->secondary = g_Status.D_80097C40;
-    LoadGear(&g_Status, &s_Gear[want]);
-    g_PlayableCharacter = want;
+    Cheat_SwapGear(want);
     s_MusicRestart = 1;
     D_8003C730 = 3;
     D_80097C98 = 0x08000000;

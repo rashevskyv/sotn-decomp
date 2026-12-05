@@ -1667,6 +1667,9 @@ void HandleNowLoading(void) {
                     }
 #endif
                 }
+#ifdef PLATFORM_PSYZ
+                Cheat_ResetCharacter(); // the picked player owns this game
+#endif
                 g_GameStep++;
             }
         }

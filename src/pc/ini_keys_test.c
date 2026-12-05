@@ -24,6 +24,44 @@ int g_HudLiquidSim = INI_DEFAULT_hud_liquid_motion;
 int g_AutoRecord = INI_DEFAULT_auto_recording;
 int g_DebugAudioHaptic = INI_DEFAULT_debug_audio_haptic;
 int g_BackgroundInput = 1;
+s32 g_PlayableCharacter;
+PlayerStatus g_Status;
+Equipment g_EquipDefs[NUM_HAND_IDS];
+
+// C176: a guest hero's gear goes back to the save's inventory, once
+static void TestGuestGear(void) {
+    enum { SWORD = 5, GREATSWORD = 7, ARMOR = 3 };
+    PlayerStatus save;
+
+    g_EquipDefs[GREATSWORD].itemCategory = ITEM_TWOHAND;
+    g_PlayableCharacter = PLAYER_RICHTER;
+    Cheat_ResetCharacter(); // Richter owns the game, empty hands
+    Cheat_SwapGear(PLAYER_ALUCARD);
+    g_Status.equipment[0] = g_Status.equipment[1] = GREATSWORD;
+    g_Status.wornEquipment[1] = ARMOR;
+    save = g_Status;
+    Cheat_SaveGear(&save);
+    assert(save.equipment[0] == ITEM_EMPTY_HAND && save.equipment[1] == 0);
+    assert(save.wornEquipment[1] == ITEM_NO_ARMOR);
+    assert(save.equipHandCount[GREATSWORD] == 1);
+    assert(save.equipBodyCount[ARMOR] == 1);
+    assert(g_Status.equipHandCount[GREATSWORD] == 0); // the game is not changed
+
+    Cheat_SwapGear(PLAYER_RICHTER); // Alucard's gear waits in memory
+    assert(g_Status.equipment[0] == ITEM_EMPTY_HAND);
+    save = g_Status;
+    Cheat_SaveGear(&save);
+    assert(save.equipHandCount[GREATSWORD] == 1);
+    assert(save.equipBodyCount[ARMOR] == 1);
+
+    Cheat_SwapGear(PLAYER_ALUCARD); // two one-handed swords are two items
+    assert(g_Status.equipment[0] == GREATSWORD);
+    g_Status.equipment[0] = g_Status.equipment[1] = SWORD;
+    save = g_Status;
+    Cheat_SaveGear(&save);
+    assert(save.equipHandCount[SWORD] == 2);
+    memset(&g_Status, 0, sizeof(g_Status));
+}
 
 static int configured_scale, applied_fullscreen;
 void Wide_Config(int scale) { configured_scale = scale; }
@@ -169,6 +207,7 @@ static void WriteSettings(const char* path, const char* text) {
 int main(int argc, char** argv) {
     FixtureKey fixture[KEY_COUNT];
     assert(MakeFixture(fixture) == KEY_COUNT);
+    TestGuestGear();
     assert(argc == 2 || argc == 3);
     const char* path = argv[1];
     for (int d = 0; d < 2; d++) {
