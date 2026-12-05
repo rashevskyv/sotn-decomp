@@ -1058,6 +1058,12 @@ void RicStepDead(
     }
 }
 
+#ifdef PLATFORM_PSYZ
+// From sotn-ultimate (renanbianchi), src/ric/pl_steps.c: bound the crash wait.
+enum { RIC_CRASH_WAIT_FRAMES = 300 };
+u32 g_RicCrashWaitTimer;
+#endif
+
 void RicStepStandInAir(void) {
     if (PLAYER.step_s == 0) {
         PLAYER.velocityY += 0x3800;
@@ -1065,7 +1071,12 @@ void RicStepStandInAir(void) {
             PLAYER.velocityY = 0;
             PLAYER.step_s = 1;
         }
+#ifdef PLATFORM_PSYZ
+    } else if (g_Player.unk4E || ++g_RicCrashWaitTimer >= RIC_CRASH_WAIT_FRAMES) {
+        g_RicCrashWaitTimer = 0;
+#else
     } else if (g_Player.unk4E) {
+#endif
         g_Player.unk46 = 0;
         RicSetStep(PL_S_JUMP);
         RicSetAnimation(D_80155528);
@@ -1112,7 +1123,13 @@ void RicStepHydrostorm(void) {
 }
 
 void RicStepGenericSubwpnCrash(void) {
+#ifdef PLATFORM_PSYZ
+    // From sotn-ultimate (renanbianchi), src/ric/pl_steps.c: time out ground crashes too.
+    if (g_Player.unk4E || ++g_RicCrashWaitTimer >= RIC_CRASH_WAIT_FRAMES) {
+        g_RicCrashWaitTimer = 0;
+#else
     if (g_Player.unk4E) {
+#endif
         RicSetStand(0);
         g_Player.unk46 = 0;
     }
