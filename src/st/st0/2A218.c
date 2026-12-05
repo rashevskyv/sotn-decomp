@@ -53,6 +53,10 @@ void EntityCutsceneSupport(Entity* self) {
     self->posY.i.hi = player->posY.i.hi - 1;
 
     if ((self->step != 14) && g_SkipCutscene && g_IsCutsceneDone &&
+#ifdef PLATFORM_PSYZ
+        // From sotn-ultimate (renanbianchi), src/st/st0/2A218.c: keep the dialogue wait after skip.
+        (self->step != 16) &&
+#endif
         (self->step > 4)) {
         self->step = 15;
         self->animSet = ANIMSET_DRA(0);
@@ -244,9 +248,24 @@ void EntityCutsceneSupport(Entity* self) {
         player->animCurFrame = 7;
         if (g_CutsceneFlags & 4) {
             g_Player.padSim = PAD_LEFT;
+#ifdef PLATFORM_PSYZ
+            // From sotn-ultimate (renanbianchi), src/st/st0/2A218.c: defer pause until dialogue ends.
+            if (g_CutsceneHasControl) {
+                SetStep(16);
+                break;
+            }
+#endif
             DestroyEntity(self);
             g_PauseAllowed = true;
         }
         break;
+#ifdef PLATFORM_PSYZ
+    case 16:
+        if (!g_CutsceneHasControl) {
+            DestroyEntity(self);
+            g_PauseAllowed = true;
+        }
+        break;
+#endif
     }
 }
