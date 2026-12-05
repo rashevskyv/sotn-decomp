@@ -834,6 +834,24 @@ void func_801ACFBC(s32 port, s32 slot, s32 textId) {
         s32 charIndex = func_801B2984(g_SaveSummary[port].name[slot][i]);
         strcat(playerName, D_801803D0[charIndex]);
     }
+#ifdef PLATFORM_PSYZ
+    const char* saved = g_SaveSummary[port].name[slot];
+    const char* hero = g_SaveSummary[port].character[slot] == PLAYER_RICHTER
+                           ? "Richter"
+                           : "Maria";
+    const char* localized = LANG_SJIS(hero);
+    if (localized != hero && strlen(localized) <= 16 &&
+        ((g_SaveSummary[port].character[slot] == PLAYER_RICHTER &&
+          strcmp(saved, "richter ") == 0) ||
+         ((g_SaveSummary[port].character[slot] == PLAYER_MARIA ||
+           g_SaveSummary[port].character[slot] == PLAYER_MARIA_SATURN) &&
+          strcmp(saved, "maria   ") == 0))) {
+        strcpy(playerName, localized);
+        for (i = strlen(playerName) / 2; i < 8; i++) {
+            strcat(playerName, D_801803D0[31]);
+        }
+    }
+#endif
     func_801B263C(playerName, textId);
 #if REGION == REGION_JP
     func_801B25D4(g_SaveAreaNames[g_SaveSummary[port].stage[slot]], textId + 1);
@@ -860,21 +878,15 @@ void func_801ACFBC(s32 port, s32 slot, s32 textId) {
     }
 #else
     func_801B25D4("　", textId + 1);
-#ifdef USE_PLAYER_MARIA
-    if (g_SaveSummary[port].character[slot] == PLAYER_MARIA) {
-        func_801B2608("Maria", textId + 2);
-    } else
-#endif
 #ifdef PLATFORM_PSYZ
-    if (g_SaveSummary[port].character[slot] == PLAYER_RICHTER) {
+    if (g_SaveSummary[port].character[slot] == PLAYER_MARIA ||
+        g_SaveSummary[port].character[slot] == PLAYER_MARIA_SATURN) {
+        func_801B2608("Maria", textId + 2);
+    } else if (g_SaveSummary[port].character[slot] == PLAYER_RICHTER) {
 #else
     if (g_SaveSummary[port].character[slot]) {
 #endif
         func_801B2608("Richter", textId + 2);
-#if defined(PLATFORM_PSYZ) && !defined(USE_PLAYER_MARIA)
-    } else if (g_SaveSummary[port].character[slot] == PLAYER_MARIA) {
-        func_801B2608("　", textId + 2);
-#endif
     } else if (g_SaveSummary[port].kind[slot] & SAVE_FLAG_CLEAR) {
         func_801B2608("Clear", textId + 2);
     } else if (g_SaveSummary[port].kind[slot] & SAVE_FLAG_REPLAY) {

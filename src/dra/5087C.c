@@ -2118,6 +2118,9 @@ void RunMainEngine(void) {
 #endif
                 D_800974A4 = 1;
                 g_GameEngineStep = Engine_0x70;
+#ifdef PLATFORM_PSYZ
+                MoveList_Reset();
+#endif
 #if TARGET == TARGET_PSP
                 g_MenuStep = MENU_STEP_INIT;
 #endif
@@ -2160,7 +2163,13 @@ void RunMainEngine(void) {
             ApplySoundMode();
         }
 #endif
+#ifdef PLATFORM_PSYZ
+        if ((MoveList_Active() ? MoveList_Resume(g_pads[0].tapped)
+                               : (g_pads[0].tapped & PAD_START)) &&
+            StatusPause(1)) {
+#else
         if ((g_pads[0].tapped & PAD_START) && StatusPause(1)) {
+#endif
             D_800974A4 = 0;
             g_GameEngineStep = Engine_Normal;
             PlaySfx(SET_UNPAUSE_SFX_SCRIPTS);

@@ -1815,10 +1815,12 @@ def cmd_pack(_args):
         key = (TABLES.index("PORT"), 0, int(idx))
         entries[key] = (FONT["cell"], 0, data)
         extra.add(key)
-        if idx == "513":  # Garden hatch banner uses the relic font
+        # These port words also appear in screens that use the BIOS font.
+        bios_word = {"45": "Richter", "46": "Maria", "513": "Underground Garden open"}.get(idx)
+        if bios_word:
             data, bad = enc_bios(text)
             assert not bad, f"ua_port.json {idx}: {bad}"
-            key = (TABLES.index("OTHER_SJIS"), fnv(sjis("Underground Garden open")), NO_INDEX)
+            key = (TABLES.index("OTHER_SJIS"), fnv(sjis(bios_word)), NO_INDEX)
             entries[key] = (FONT["sjis"], 0, data)
     # ua_items.json: the Saturn's own items of the port (src/config_us.h, PLATFORM_PSYZ), keyed by
     # our English text: {"EQUIP_NAME": {en: uk}, "EQUIP_DESC": {en: uk}, "ENEMY": {en: uk}} (ENEMY: the Saturn-only enemies, gdn_entities.py)
