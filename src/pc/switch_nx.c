@@ -439,6 +439,7 @@ static struct {
     HidNpadStyleTag style;
     u32 sides;
     HidVibrationDeviceHandle handles[2];
+    HidVibrationDevicePosition positions[2];
     bool vibrating;
     bool test_session;
     bool test_session_attempted;
@@ -479,11 +480,36 @@ void HapticBackend_Init(void) {
     appletHook(&vibrationHook, SwitchNx_OnHapticAppletEvent, NULL);
 }
 
-static void SwitchNx_SendVibration(const HidVibrationValue values[2]) {
-    const int first = vibration.style == HidNpadStyleTag_NpadJoyRight;
+static const char* SwitchNx_VibrationPositionName(
+    HidVibrationDevicePosition position) {
+    switch (position) {
+    case HidVibrationDevicePosition_Left:
+        return "left";
+    case HidVibrationDevicePosition_Right:
+        return "right";
+    default:
+        return "unknown";
+    }
+}
+
+static void SwitchNx_SendVibration(const HapticValue values[2]) {
+    const unsigned count = g_HapticDebug.handles;
     const unsigned before = g_HapticDebug.send_result;
-    g_HapticDebug.send_result = hidSendVibrationValues(
-        vibration.handles, &values[first], g_HapticDebug.handles);
+    HidVibrationValue ordered[2] = {0};
+    for (unsigned i = 0; i < count; i++) {
+        const HidVibrationDevicePosition position = vibration.positions[i];
+        const HapticSide side = position == HidVibrationDevicePosition_Left
+                                    ? HAPTIC_LEFT
+                                : position == HidVibrationDevicePosition_Right
+                                    ? HAPTIC_RIGHT
+                                    : 0;
+        const HapticValue value =
+            Haptic_ForMotor(values, side, count == 1, g_HapticDebug.testing);
+        ordered[i] = (HidVibrationValue){value.amp_low, value.freq_low,
+                                         value.amp_high, value.freq_high};
+    }
+    g_HapticDebug.send_result =
+        hidSendVibrationValues(vibration.handles, ordered, count);
     g_HapticDebug.send_count++;
     // the first 8 sends of a run and every change of the result
     if (g_HapticDebug.send_count <= 8 || g_HapticDebug.send_result != before) {
@@ -491,16 +517,14 @@ static void SwitchNx_SendVibration(const HidVibrationValue values[2]) {
                 "[haptic] send %u: rc 0x%x amp %.2f+%.2f/%.2f+%.2f handles %u "
                 "test %d\n",
                 g_HapticDebug.send_count, g_HapticDebug.send_result,
-                values[first].amp_low, values[first].amp_high,
-                values[g_HapticDebug.handles > 1 ? 1 : first].amp_low,
-                values[g_HapticDebug.handles > 1 ? 1 : first].amp_high,
-                g_HapticDebug.handles, g_HapticDebug.testing);
+                ordered[0].amp_low, ordered[0].amp_high, ordered[1].amp_low,
+                ordered[1].amp_high, count, g_HapticDebug.testing);
     }
 }
 
 static void SwitchNx_StopVibration(void) {
     if (vibration.vibrating) {
-        const HidVibrationValue silent[2] = {
+        const HapticValue silent[2] = {
             {0, 160, 0, 320}, {0, 160, 0, 320}};
         SwitchNx_SendVibration(silent);
         vibration.vibrating = false;
@@ -542,7 +566,27 @@ static void SwitchNx_UpdateVibrationPad(bool retry) {
         g_HapticDebug.init_result = hidInitializeVibrationDevices(
             vibration.handles, count, vibration.id, vibration.style);
         if (R_SUCCEEDED(g_HapticDebug.init_result)) {
+            Result rc[2] = {0};
+            for (int i = 0; i < count; i++) {
+                HidVibrationDeviceInfo info = {0};
+                rc[i] = hidGetVibrationDeviceInfo(vibration.handles[i], &info);
+                vibration.positions[i] =
+                    R_SUCCEEDED(rc[i]) &&
+                            (info.position == HidVibrationDevicePosition_Left ||
+                             info.position == HidVibrationDevicePosition_Right)
+                        ? info.position
+                        : HidVibrationDevicePosition_None;
+            }
             g_HapticDebug.handles = count;
+            fprintf(stderr,
+                    "[haptic] motor mapping: id %d style 0x%x "
+                    "handle 0 %s (rc 0x%x), handle 1 %s (rc 0x%x)\n",
+                    (int)vibration.id, (unsigned)vibration.style,
+                    SwitchNx_VibrationPositionName(vibration.positions[0]), rc[0],
+                    count == 2
+                        ? SwitchNx_VibrationPositionName(vibration.positions[1])
+                        : "absent",
+                    rc[1]);
         }
         // a retry after a failed init repeats each frame: log 8 per run
         static unsigned logged;
@@ -611,20 +655,6 @@ void HapticBackend_Send(const HapticValue values[2]) {
         fprintf(stderr, "[haptic] test: system vibration off, session rc 0x%x\n",
                 g_HapticDebug.permit_result);
     }
-    HidVibrationValue bands[2];
-    for (int i = 0; i < 2; i++) {
-        bands[i] = (HidVibrationValue){values[i].amp_low, values[i].freq_low,
-                                       values[i].amp_high, values[i].freq_high};
-    }
-    // One Joy-Con alone feels both sides (the stronger band of each), except
-    // in the RUMBLE TEST, which checks one side at a time.
-    if (g_HapticDebug.handles == 1 && !g_HapticDebug.testing) {
-        const int lo = values[1].amp_low > values[0].amp_low;
-        const int hi = values[1].amp_high > values[0].amp_high;
-        bands[0] = bands[1] = (HidVibrationValue){
-            values[lo].amp_low, values[lo].freq_low, values[hi].amp_high,
-            values[hi].freq_high};
-    }
-    SwitchNx_SendVibration(bands);
+    SwitchNx_SendVibration(values);
     vibration.vibrating = true;
 }

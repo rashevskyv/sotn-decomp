@@ -193,7 +193,7 @@ int main(int argc, char** argv) {
             "stick_dead = -3\r\nlook_stick_dead = 903\r\n"
             "look_stick_range_px = 900\r\nmap_hero_pulse_period = -1\r\n"
             "album_ring_fps = 999\r\nalbum_ring_secs = -12\r\n"
-            "rumble_strength = 125\r\ndebug_audio_haptic = -1\r\n"
+            "rumble_strength = 125\r\nrumble_balance = -99\r\ndebug_audio_haptic = -1\r\n"
             "cheat_character = 3\r\nwarp_map = -7\r\n"
             "voice = psp\r\nspawn = 123\r\n"
             "key_l2 = unknown key\r\n pad_l2 = lefttrigger  \t\r\n");
@@ -203,6 +203,7 @@ int main(int argc, char** argv) {
         assert(g_StickDead == 5 && g_LookDead == 90 && g_LookRange == 120);
         assert(g_MapHeroPeriod == 16 && g_AlbumRingFps == 60);
         assert(g_AlbumRingSecs == 1 && g_RumbleStrength == 100);
+        assert(g_RumbleBalance == -50);
         assert(g_DebugAudioHaptic == 0 && g_Cheat.character == 0);
         assert(g_WarpMapPick == 1 && g_VoiceSet == VOICE_JP);
         assert(!strcmp(g_IniSpawn, "marble-soul"));
@@ -224,7 +225,7 @@ int main(int argc, char** argv) {
             "stick_dead = 200\nlook_stick_dead = -1\n"
             "look_stick_range_px = -5\nmap_hero_pulse_period = 600\n"
             "album_ring_fps = -12\nalbum_ring_secs = 991\n"
-            "rumble_strength = -1\naspect = unknown\n"
+            "rumble_strength = -1\nrumble_balance = 28\naspect = unknown\n"
             "sound_mode = unknown\nstereo_pan = unknown\nbuttons = unknown\n");
         PortIni_Load(path);
         assert(configured_scale == 5 && g_MenuConfirm == MENU_CONFIRM_SOUTH);
@@ -232,6 +233,7 @@ int main(int argc, char** argv) {
         assert(g_LookRange == 0 && g_MapHeroPeriod == 240);
         assert(g_AlbumRingFps == 0 && g_AlbumRingSecs == 30);
         assert(g_RumbleStrength == 0 && g_RumbleEnabled == RUMBLE_SOUND);
+        assert(g_RumbleBalance == 25);
         assert(g_Aspect == 0 && g_SoundMode == SOUND_MODE_STEREO);
         assert(g_StereoPan == STEREO_PAN_STRONG && g_ButtonPick == -1);
         return 0;

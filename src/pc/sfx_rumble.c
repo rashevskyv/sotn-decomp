@@ -4,6 +4,7 @@
 // from the player and put on the side of the source. Pure C: the host test
 // sfx_rumble_test.c runs it without the game.
 #include "sfx_rumble.h"
+#include "sound_settings.h"
 #include <stdint.h>
 #include <string.h>
 #ifdef PLATFORM_PSYZ
@@ -65,10 +66,8 @@ static const Profile s_Profiles[SFX_RUMBLE_CLASSES] = {
 #define FAR_PX 256
 #define FAR_FLOOR 0.15f
 #define OFF_FADE_PX 128
-// Side: the Joy-Con on the side of the source gets the full value; the other
-// one loses SIDE_DROP of it at SIDE_PX or more. Own sounds: both the same.
-#define SIDE_PX 96
-#define SIDE_DROP 0.70f
+// Use the screen-based stereo gain, with a floor for the far motor.
+#define SIDE_FLOOR 0.30f
 // Anti-buzz: the mean of the last MEAN_FRAMES frames stays under MEAN_CAP,
 // no value goes over HARD_CAP; after a player hit the SFX wait HURT_MASK_MS.
 #define MEAN_FRAMES 120
@@ -190,8 +189,10 @@ static bool Start(
     return true;
 }
 
-void SfxRumble_OnPlay(unsigned id, int vol, int dx, bool own) {
+void SfxRumble_OnPlay(
+    unsigned id, int vol, int sourceX, int playerX, int wideX, bool own) {
     const SfxRumbleClass cls = SfxRumble_ClassOf(id);
+    const int dx = sourceX - playerX;
     if (!s_Ready) {
         SfxRumble_Clear();
     }
@@ -205,10 +206,14 @@ void SfxRumble_OnPlay(unsigned id, int vol, int dx, bool own) {
     if (!own) {
         const float dist = SfxRumble_DistanceGain(dx);
         gain = (gain < dist ? gain : dist) * s_Profiles[cls].enemy;
-        const int d = dx < 0 ? -dx : dx;
-        const float far =
-            1.0f - SIDE_DROP * (d < SIDE_PX ? (float)d / SIDE_PX : 1.0f);
-        *(dx < 0 ? &right : &left) = far;
+    }
+    const int pan = SoundPan_FromScreenX(sourceX, wideX);
+    if (sourceX != SFX_SCREEN_CENTRE_X) {
+        // Wide views can round the first few pixels of stereo pan to zero.
+        const int farGain = pan ? SoundPan_FarGain(pan) : SFX_PAN_UNITY - 1;
+        const float far = farGain / (float)SFX_PAN_UNITY;
+        *(sourceX < SFX_SCREEN_CENTRE_X ? &right : &left) =
+            far > SIDE_FLOOR ? far : SIDE_FLOOR;
     }
     // inside the gap of the class only a stronger one (a near or own sound
     // after a far one) plays, in the slot of the weaker one
@@ -222,9 +227,9 @@ void SfxRumble_OnPlay(unsigned id, int vol, int dx, bool own) {
     if (g_DebugAudioHaptic) {
         const Profile* p = &s_Profiles[cls];
         fprintf(stderr,
-                "[haptic] sfx %03X %s dx %d %s gain %.2f L %.2f+%.2f "
-                "R %.2f+%.2f\n",
-                id, s_Names[cls], dx, own ? "own" : "src", gain,
+                "[haptic] sfx %03X %s x %d pan %d dx %d %s gain %.2f "
+                "L %.2f+%.2f R %.2f+%.2f\n",
+                id, s_Names[cls], sourceX, pan, dx, own ? "own" : "src", gain,
                 p->low * gain * left, p->high * gain * left,
                 p->low * gain * right, p->high * gain * right);
     }

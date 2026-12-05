@@ -326,6 +326,7 @@ void PortIni_Load(const char* path) {
     g_RumbleStrength = INI_DEFAULT_rumble_strength;
     g_RumbleMin = INI_DEFAULT_rumble_min;
     g_RumbleMax = INI_DEFAULT_rumble_max;
+    g_RumbleBalance = INI_DEFAULT_rumble_balance;
     g_DebugAudioHaptic = INI_DEFAULT_debug_audio_haptic;
     if (file) {
         while (fgets(line, sizeof(line), file)) {
@@ -333,6 +334,7 @@ void PortIni_Load(const char* path) {
         }
         fclose(file);
     }
+    g_RumbleBalance -= g_RumbleBalance % 5;
 
     fprintf(stderr,
             "[video] settings: scale %d fullscreen %d aspect %s menu_confirm "

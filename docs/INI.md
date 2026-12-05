@@ -31,6 +31,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `rumble_strength` | int | `100` | 0–100 | Set vibration strength in percent. |
 | `rumble_min` | int | `1` | 0–100 | Set the weakest vibration that is still sent, in percent of full motor power. |
 | `rumble_max` | int | `7` | 0–100 | Set the strongest vibration, in percent of full motor power. |
+| `rumble_balance` | int | `0` | -50–50 | Balance vibration in steps of 5 percent. Negative favours left, positive favours right. |
 | `sound_mode` | enum | `stereo` | `stereo`, `mono`, `save` | Force stereo or mono, or follow the original game's save rules. |
 | `stereo_pan` | enum | `strong` | `strong`, `ps1` | Use wide-aware sound effect panning or the original PS1 panning. |
 | `debug_audio_haptic` | int | `0` | 0–1 | Show SFX level meters and sound source marks. Only 1 enables them. |

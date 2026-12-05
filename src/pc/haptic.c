@@ -15,6 +15,7 @@ int g_RumbleEnabled = INI_DEFAULT_rumble;
 int g_RumbleStrength = INI_DEFAULT_rumble_strength;
 int g_RumbleMin = INI_DEFAULT_rumble_min;
 int g_RumbleMax = INI_DEFAULT_rumble_max;
+int g_RumbleBalance = INI_DEFAULT_rumble_balance;
 HapticDebug g_HapticDebug = {.pad_id = -1, .permitted = -1};
 
 static struct {
@@ -47,6 +48,12 @@ static float MapAmp(float amp) {
     return lo + ClampAmp(amp) * (hi - lo);
 }
 
+int Haptic_BalancePercent(HapticSide side) {
+    const int attenuation = side == HAPTIC_LEFT ? g_RumbleBalance
+                                                : -g_RumbleBalance;
+    return attenuation > 0 ? 100 - attenuation : 100;
+}
+
 static float MaxAmp(const HapticValue* value) {
     return value->amp_low > value->amp_high ? value->amp_low : value->amp_high;
 }
@@ -57,6 +64,22 @@ const char* Haptic_ModeName(int mode) {
 
 static bool Enabled(void) {
     return initialized && g_RumbleEnabled && g_RumbleStrength > 0;
+}
+
+HapticValue Haptic_ForMotor(
+    const HapticValue values[2], HapticSide side, bool single, bool testing) {
+    // A lone or unreported motor relays both sides in normal play. The
+    // diagnostic needs a known side, so an unreported motor stays silent.
+    if (!testing && (single || !side)) {
+        const int lo = values[1].amp_low > values[0].amp_low;
+        const int hi = values[1].amp_high > values[0].amp_high;
+        return (HapticValue){values[lo].amp_low, values[lo].freq_low,
+                             values[hi].amp_high, values[hi].freq_high};
+    }
+    if (side == HAPTIC_LEFT || side == HAPTIC_RIGHT) {
+        return values[side == HAPTIC_RIGHT];
+    }
+    return (HapticValue){0, LOW_HZ, 0, HIGH_HZ};
 }
 
 static void Send(const HapticValue values[2]) {
@@ -221,7 +244,8 @@ void Haptic_Frame(void) {
             const float on = (test_side & (1 << i)) != 0;
             value = (HapticValue){on, LOW_HZ, on, HIGH_HZ};
         }
-        const float strength = ClampAmp(g_RumbleStrength / 100.0f);
+        const float strength = ClampAmp(g_RumbleStrength / 100.0f) *
+                               (Haptic_BalancePercent(1 << i) / 100.0f);
         value.amp_low = MapAmp(value.amp_low) * strength;
         value.amp_high = MapAmp(value.amp_high) * strength;
         values[i] = value;

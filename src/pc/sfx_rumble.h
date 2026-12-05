@@ -34,9 +34,10 @@ typedef enum {
 SfxRumbleClass SfxRumble_ClassOf(unsigned id);
 const char* SfxRumble_ClassName(SfxRumbleClass cls);
 
-// The game asks for SFX id at volume vol (0..127). dx = source screen X
-// minus the player X; own = the player, its weapons or no source (dx 0).
-void SfxRumble_OnPlay(unsigned id, int vol, int dx, bool own);
+// Player X affects distance gain. Source screen X and wide margin set the side.
+// Own sounds skip distance gain. Use the screen centre when no source is known.
+void SfxRumble_OnPlay(
+    unsigned id, int vol, int sourceX, int playerX, int wideX, bool own);
 // A key-on of SFX id (sequenced sounds re-pulse, see the table)
 void SfxRumble_OnNote(unsigned id);
 // The player lost HP: the PLAYER_HURT row, the other slots muted a while.

@@ -15,8 +15,8 @@ int SoundPan_FromScreenX(int x, int wideX) {
     const int edge = 8 * 16;
     const int full = 9 * 16;
     const int edgeGain = 45; // libsnd squares 45/128, about -18 dB
-    int offset = x - 128;
-    int magnitude = abs(offset) * edge / (128 + wideX);
+    int offset = x - SFX_SCREEN_CENTRE_X;
+    int magnitude = abs(offset) * edge / (SFX_SCREEN_CENTRE_X + wideX);
     int attenuation, pan;
 
     if (magnitude <= edge) {

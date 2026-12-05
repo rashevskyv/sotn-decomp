@@ -135,6 +135,7 @@ enum {
     ITEM_RUMBLE,
     ITEM_RUMBLE_MIN,
     ITEM_RUMBLE_MAX,
+    ITEM_RUMBLE_BALANCE,
     ITEM_AVPANEL,
     ITEM_MINIMAP,
     N_MAIN
@@ -162,6 +163,8 @@ enum {
     P_RUMBLE_NO_BACKEND,
     P_MINIMAP = 511,
     P_MINIMAP_HELP,
+    P_RUMBLE_BALANCE = 514,
+    P_RUMBLE_BALANCE_HELP,
 };
 // one row of the menu: its label word, English label, one line of help
 static const struct {
@@ -223,6 +226,7 @@ static const struct {
     [ITEM_RUMBLE] = {P_RUMBLE, "RUMBLE", P_RUMBLE_HELP, "SHAKE ON HP LOSS, OR ALSO ON NEAR SOUNDS."},
     [ITEM_RUMBLE_MIN] = {P_RUMBLE_MIN, "RUMBLE MIN", P_RUMBLE_MIN_HELP, "WEAKEST VIBRATION THAT IS STILL SENT, IN PERCENT."},
     [ITEM_RUMBLE_MAX] = {P_RUMBLE_MAX, "RUMBLE MAX", P_RUMBLE_MAX_HELP, "STRONGEST VIBRATION, IN PERCENT. LOWER IS SOFTER."},
+    [ITEM_RUMBLE_BALANCE] = {P_RUMBLE_BALANCE, "RUMBLE BALANCE", P_RUMBLE_BALANCE_HELP, "LEFT OR RIGHT. 100% ON BOTH SIDES IS EVEN."},
     [ITEM_RUMBLE_TEST] = {P_RUMBLE_TEST, "RUMBLE TEST", P_RUMBLE_TEST_HELP, "LEFT MOTOR, THEN RIGHT. RESULT AT THE TOP."},
     [ITEM_AVPANEL] = {P_AVPANEL, "SOUND/RUMBLE PANEL", P_AVPANEL_HELP, "SFX METERS AND SOURCE MARKS AT THE BOTTOM."},
 };
@@ -253,7 +257,7 @@ static const s8 cat_rows[][16] = {
     [CAT_DEV] = {ITEM_OVERLAY, ITEM_FPS, ITEM_GLITCH_SAVE, ITEM_GLITCH_RING,
                  ITEM_EDITOR, ITEM_HDDUMP, ITEM_HDSTATS, ITEM_STITCH,
                  ITEM_AUTOREC, ITEM_RUMBLE_MIN, ITEM_RUMBLE_MAX,
-                 ITEM_BACK, -1},
+                 ITEM_RUMBLE_BALANCE, ITEM_BACK, -1},
 };
 static int cat;      // the category on the main page
 static int cat_from; // the line of the top page that opened a page
@@ -1883,6 +1887,9 @@ static void Change(int dir) {
         flag = it == ITEM_RUMBLE_MIN ? &g_RumbleMin : &g_RumbleMax;
         *flag = MAX(0, MIN(100, *flag + dir));
         PortIni_Save();
+    } else if (it == ITEM_RUMBLE_BALANCE) {
+        g_RumbleBalance = MAX(-50, MIN(50, g_RumbleBalance + dir * 5));
+        PortIni_Save();
     } else if (it == ITEM_JPCARDS) {
         g_JpCards = (g_JpCards + dir + JP_CARDS_MODES) % JP_CARDS_MODES;
         PortIni_Save(); // read once at the start
@@ -3069,6 +3076,11 @@ static void ItemValue(char* line, int it) {
     case ITEM_RUMBLE_MAX:
         sprintf(tmp, "< %d%% >",
                 it == ITEM_RUMBLE_MIN ? g_RumbleMin : g_RumbleMax);
+        Add(line, tmp);
+        break;
+    case ITEM_RUMBLE_BALANCE:
+        sprintf(tmp, "< L %d%% R %d%% >", Haptic_BalancePercent(HAPTIC_LEFT),
+                Haptic_BalancePercent(HAPTIC_RIGHT));
         Add(line, tmp);
         break;
     case ITEM_JPCARDS:

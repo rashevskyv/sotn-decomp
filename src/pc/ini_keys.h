@@ -25,6 +25,7 @@
     NUMBER(rumble_strength, g_RumbleStrength, 100, 0, 100, CLAMP, SAVE, "Set vibration strength in percent.") \
     NUMBER(rumble_min, g_RumbleMin, 1, 0, 100, CLAMP, SAVE, "Set the weakest vibration that is still sent, in percent of full motor power.") \
     NUMBER(rumble_max, g_RumbleMax, 7, 0, 100, CLAMP, SAVE, "Set the strongest vibration, in percent of full motor power.") \
+    NUMBER(rumble_balance, g_RumbleBalance, 0, -50, 50, CLAMP, SAVE, "Balance vibration in steps of 5 percent. Negative favours left, positive favours right.") \
     CHOICE(sound_mode, g_SoundMode, 0, LOG_DEFAULT, "Force stereo or mono, or follow the original game's save rules.", sound_modes, "stereo", "mono", "save") \
     CHOICE(stereo_pan, g_StereoPan, 0, LOG_DEFAULT, "Use wide-aware sound effect panning or the original PS1 panning.", stereo_pans, "strong", "ps1") \
     NUMBER(debug_audio_haptic, g_DebugAudioHaptic, 0, 0, 1, ONE, SAVE, "Show SFX level meters and sound source marks. Only 1 enables them.") \

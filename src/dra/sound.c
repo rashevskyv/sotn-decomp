@@ -451,13 +451,15 @@ static void SfxVoiceKeyOn(s16 voice, s16 vabId, s16 prog, s16 tone, s16 note,
 }
 
 // SFX rumble at queue time (src/pc/sfx_rumble.c); reads the source, never
-// changes it. Own = no source, or the player and its weapons (the entities
-// below STAGE_ENTITY_START): near, both sides.
+// changes it. Own sounds skip distance attenuation, including the player
+// and weapon entities below STAGE_ENTITY_START.
 static void SfxRumbleOnPlay(s16 sfxId, u16 vol, u8 kind, s16 x) {
     const bool own = kind == SFX_SRC_NONE ||
                      (g_SfxSourceValid &&
                       g_CurrentEntity < &g_Entities[STAGE_ENTITY_START]);
-    SfxRumble_OnPlay(sfxId, vol & 0x7F, own ? 0 : x - PLAYER.posX.i.hi, own);
+    SfxRumble_OnPlay(sfxId, vol & 0x7F,
+                     kind == SFX_SRC_NONE ? SFX_SCREEN_CENTRE_X : x,
+                     PLAYER.posX.i.hi, g_WideX, own);
 }
 #else
 #define SFX_METER_ID(id)

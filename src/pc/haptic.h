@@ -27,6 +27,9 @@ extern int g_RumbleEnabled;
 extern int g_RumbleStrength;
 extern int g_RumbleMin; // percent: the weakest vibration sent
 extern int g_RumbleMax; // percent: the strongest vibration
+extern int g_RumbleBalance; // negative favours left, positive favours right
+
+int Haptic_BalancePercent(HapticSide side);
 
 typedef struct {
     float amp[2];
@@ -61,6 +64,10 @@ void Haptic_TestClick(HapticSide side);
 void Haptic_Mix(const HapticValue values[2]);
 void Haptic_Frame(void);
 void Haptic_Stop(void);
+
+// Route a left/right pair to one motor. Side 0 means unreported.
+HapticValue Haptic_ForMotor(
+    const HapticValue values[2], HapticSide side, bool single, bool testing);
 
 // Platform backend. Values are ordered left, right.
 void HapticBackend_Send(const HapticValue values[2]);

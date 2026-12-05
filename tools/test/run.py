@@ -144,7 +144,7 @@ def t_sfx_rumble(_o):
         exe = os.path.join(tmp, "sfx_rumble_test")
         result = sh([
             cc, "-std=c99", "-Iinclude", "src/pc/sfx_rumble_test.c",
-            "src/pc/sfx_rumble.c", "-o", exe,
+            "src/pc/sfx_rumble.c", "src/pc/sound_settings.c", "-o", exe,
         ], cwd=REPO)
         assert result.returncode == 0, "compile: " + result.stderr[-1200:]
         result = sh([exe])

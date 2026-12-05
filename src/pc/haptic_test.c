@@ -28,6 +28,21 @@ static void CheckAmp(HapticValue value, float expected) {
 }
 
 int main(void) {
+    // The HID handle list can have the right motor first.
+    const HapticValue channels[2] = {{0.7f, 160, 0.2f, 320},
+                                     {0.4f, 120, 0.5f, 400}};
+    HapticValue first = Haptic_ForMotor(channels, HAPTIC_RIGHT, false, true);
+    HapticValue second = Haptic_ForMotor(channels, HAPTIC_LEFT, false, true);
+    CheckBand(first.amp_low, 0.4f);
+    CheckBand(first.amp_high, 0.5f);
+    CheckBand(second.amp_low, 0.7f);
+    CheckBand(second.amp_high, 0.2f);
+    assert(first.freq_high == 400 && second.freq_high == 320);
+    first = Haptic_ForMotor(channels, HAPTIC_RIGHT, true, false);
+    CheckBand(first.amp_low, 0.7f);
+    CheckBand(first.amp_high, 0.5f);
+    CheckAmp(Haptic_ForMotor(channels, 0, true, true), 0.0f);
+
     g_RumbleMin = 0; // identity mapping for the checks below
     g_RumbleMax = 100;
     // At 60 Hz, 100 ms is six samples, followed by a zero.
@@ -188,6 +203,32 @@ int main(void) {
     Haptic_Frame();
     CheckAmp(output[0], 0.6f);
     Haptic_Stop();
+    g_RumbleMin = 0;
+    g_RumbleMax = 100;
+    g_RumbleBalance = -20;
+    Haptic_OnHp(100);
+    assert(Haptic_OnHp(90));
+    Haptic_Frame();
+    CheckAmp(output[0], 0.75f);
+    CheckAmp(output[1], 0.60f);
+    Haptic_Stop();
+
+    // The same left/right scalars go to gameplay and the diagnostic.
+    Haptic_StartTest();
+    for (int i = 0; i < 60; i++) {
+        Haptic_Frame();
+        CheckAmp(output[0], i < 30 ? 1.0f : 0.0f);
+        CheckAmp(output[1], i < 30 ? 0.0f : 0.8f);
+    }
+    Haptic_Stop();
+
+    g_RumbleBalance = 30;
+    const HapticValue same[2] = {{0.5f, 160, 0.5f, 320},
+                                  {0.5f, 160, 0.5f, 320}};
+    Haptic_Mix(same);
+    Haptic_Frame();
+    CheckAmp(output[0], 0.35f);
+    CheckAmp(output[1], 0.50f);
     Haptic_Shutdown();
     return 0;
 }
