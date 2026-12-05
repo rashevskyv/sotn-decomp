@@ -577,11 +577,26 @@ static void SwitchNx_UpdateVibrationPad(bool retry) {
                         ? info.position
                         : HidVibrationDevicePosition_None;
             }
+            // no clear left/right from the system: the order before C175,
+            // handle 0 left and 1 right, one Joy-Con by its style
+            const bool fallback =
+                vibration.positions[0] == HidVibrationDevicePosition_None ||
+                (count == 2 &&
+                 (vibration.positions[1] == HidVibrationDevicePosition_None ||
+                  vibration.positions[0] == vibration.positions[1]));
+            if (fallback) {
+                vibration.positions[0] =
+                    vibration.style == HidNpadStyleTag_NpadJoyRight
+                        ? HidVibrationDevicePosition_Right
+                        : HidVibrationDevicePosition_Left;
+                vibration.positions[1] = HidVibrationDevicePosition_Right;
+            }
             g_HapticDebug.handles = count;
             fprintf(stderr,
-                    "[haptic] motor mapping: id %d style 0x%x "
+                    "[haptic] motor mapping%s: id %d style 0x%x "
                     "handle 0 %s (rc 0x%x), handle 1 %s (rc 0x%x)\n",
-                    (int)vibration.id, (unsigned)vibration.style,
+                    fallback ? " fallback" : "", (int)vibration.id,
+                    (unsigned)vibration.style,
                     SwitchNx_VibrationPositionName(vibration.positions[0]), rc[0],
                     count == 2
                         ? SwitchNx_VibrationPositionName(vibration.positions[1])

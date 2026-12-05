@@ -165,6 +165,8 @@ enum {
     P_MINIMAP_HELP,
     P_RUMBLE_BALANCE = 514,
     P_RUMBLE_BALANCE_HELP,
+    P_RUMBLE_L, // the L and R of the balance value
+    P_RUMBLE_R,
 };
 // one row of the menu: its label word, English label, one line of help
 static const struct {
@@ -226,7 +228,7 @@ static const struct {
     [ITEM_RUMBLE] = {P_RUMBLE, "RUMBLE", P_RUMBLE_HELP, "SHAKE ON HP LOSS, OR ALSO ON NEAR SOUNDS."},
     [ITEM_RUMBLE_MIN] = {P_RUMBLE_MIN, "RUMBLE MIN", P_RUMBLE_MIN_HELP, "WEAKEST VIBRATION THAT IS STILL SENT, IN PERCENT."},
     [ITEM_RUMBLE_MAX] = {P_RUMBLE_MAX, "RUMBLE MAX", P_RUMBLE_MAX_HELP, "STRONGEST VIBRATION, IN PERCENT. LOWER IS SOFTER."},
-    [ITEM_RUMBLE_BALANCE] = {P_RUMBLE_BALANCE, "RUMBLE BALANCE", P_RUMBLE_BALANCE_HELP, "LEFT OR RIGHT. 100% ON BOTH SIDES IS EVEN."},
+    [ITEM_RUMBLE_BALANCE] = {P_RUMBLE_BALANCE, "RUMBLE BALANCE", P_RUMBLE_BALANCE_HELP, "LEFT OR RIGHT STRONGER. SWITCH ONLY."},
     [ITEM_RUMBLE_TEST] = {P_RUMBLE_TEST, "RUMBLE TEST", P_RUMBLE_TEST_HELP, "LEFT MOTOR, THEN RIGHT. RESULT AT THE TOP."},
     [ITEM_AVPANEL] = {P_AVPANEL, "SOUND/RUMBLE PANEL", P_AVPANEL_HELP, "SFX METERS AND SOURCE MARKS AT THE BOTTOM."},
 };
@@ -3079,8 +3081,13 @@ static void ItemValue(char* line, int it) {
         Add(line, tmp);
         break;
     case ITEM_RUMBLE_BALANCE:
-        sprintf(tmp, "< L %d%% R %d%% >", Haptic_BalancePercent(HAPTIC_LEFT),
-                Haptic_BalancePercent(HAPTIC_RIGHT));
+        // short "< L100 R80 >": it fits beside the longest uk label
+        Add(line, "< ");
+        AddW(line, P_RUMBLE_L, "L");
+        sprintf(tmp, "%d ", Haptic_BalancePercent(HAPTIC_LEFT));
+        Add(line, tmp);
+        AddW(line, P_RUMBLE_R, "R");
+        sprintf(tmp, "%d >", Haptic_BalancePercent(HAPTIC_RIGHT));
         Add(line, tmp);
         break;
     case ITEM_JPCARDS:
