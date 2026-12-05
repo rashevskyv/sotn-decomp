@@ -839,17 +839,36 @@ void func_801ACFBC(s32 port, s32 slot, s32 textId) {
     const char* hero = g_SaveSummary[port].character[slot] == PLAYER_RICHTER
                            ? "Richter"
                            : "Maria";
-    const char* localized = LANG_SJIS(hero);
-    if (localized != hero && strlen(localized) <= 16 &&
+    const u8* localized = (const u8*)LANG_SJIS(hero);
+    // name[10] may have no end: compare the 8 letters only
+    if (localized != (const u8*)hero &&
         ((g_SaveSummary[port].character[slot] == PLAYER_RICHTER &&
-          strcmp(saved, "richter ") == 0) ||
+          memcmp(saved, "richter ", 8) == 0) ||
          ((g_SaveSummary[port].character[slot] == PLAYER_MARIA ||
            g_SaveSummary[port].character[slot] == PLAYER_MARIA_SATURN) &&
-          strcmp(saved, "maria   ") == 0))) {
-        strcpy(playerName, localized);
-        for (i = strlen(playerName) / 2; i < 8; i++) {
-            strcat(playerName, D_801803D0[31]);
+          memcmp(saved, "maria   ", 8) == 0))) {
+        // func_801B1FD8 reads 2 bytes a letter; enc_bios writes an ASCII
+        // letter or space as 1 (uk i): make it full-width.
+        u8* d = (u8*)playerName;
+        for (i = 0; i < 8 && localized[0]; i++) {
+            u8 c = *localized++;
+            u16 w = c == ' '                ? 0x8140
+                    : c >= 'a' && c <= 'z' ? 0x8281 + c - 'a'
+                    : c >= 'A' && c <= 'Z' ? 0x8260 + c - 'A'
+                                           : 0;
+            if (w) {
+                *d++ = w >> 8;
+                *d++ = w;
+            } else if (localized[0]) {
+                *d++ = c;
+                *d++ = *localized++;
+            }
         }
+        for (; i < 8; i++) { // pad with the blank "　"
+            *d++ = 0x81;
+            *d++ = 0x40;
+        }
+        *d = 0;
     }
 #endif
     func_801B263C(playerName, textId);

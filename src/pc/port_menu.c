@@ -4999,7 +4999,13 @@ static void DrawQueued(OT_TYPE* ot) {
 
 #include "move_list.h"
 
-enum { MOVES_PER_PAGE = 6 }; // two rows each: a name, then its command
+// two rows each: a name, then its command (22 rows); a low 16:9 view has
+// room for 5 moves only
+static int MovesPerPage(void) {
+    int x0, y0, x1, y1;
+    ViewRect(&x0, &y0, &x1, &y1);
+    return y1 - y0 >= 76 + 5 * 22 ? 6 : 5;
+}
 static int move_page;
 
 bool MoveList_Active(void) {
@@ -5011,13 +5017,14 @@ bool MoveList_Active(void) {
 void MoveList_Reset(void) { move_page = 0; }
 
 static int MoveListPages(void) {
-    return (move_lists[g_PlayableCharacter].count + MOVES_PER_PAGE - 1) /
-           MOVES_PER_PAGE;
+    return (move_lists[g_PlayableCharacter].count + MovesPerPage() - 1) /
+           MovesPerPage();
 }
 
 bool MoveList_Resume(u16 tapped) {
     // Start or any face button but Square: the footer shows the back button.
     if (tapped & (PAD_START | PAD_CIRCLE | PAD_CROSS | PAD_TRIANGLE)) {
+        wait_release = 1; // as Close: the press must not reach the game
         return true;
     }
     const int pages = MoveListPages();
@@ -5092,35 +5099,56 @@ static int MoveCommand(int x, int y, const char* command) {
 
 static void DrawMoveList(void) {
     const int player = g_PlayableCharacter;
-    const int first = move_page * MOVES_PER_PAGE;
-    const int last = MIN(first + MOVES_PER_PAGE, move_lists[player].count);
+    const int per_page = MovesPerPage();
+    if (move_page >= MoveListPages()) { // the view changed while open
+        move_page = 0;
+    }
+    const int first = move_page * per_page;
+    const int last = MIN(first + per_page, move_lists[player].count);
     const int x = 20;
     int x0, y0, x1, y1;
     ViewRect(&x0, &y0, &x1, &y1);
-    const int pitch = MIN(24, (y1 - y0 - 54) / MOVES_PER_PAGE);
+    // A command line break ('\n') takes 11 more rows: the last command must
+    // clear the footer line.
+    int breaks = 0;
+    for (int i = first; i < last; i++) {
+        for (const char* c = move_lists[player].moves[i].input; *c; c++) {
+            breaks += *c == '\n';
+        }
+    }
+    const int pitch =
+        MIN(24, (y1 - y0 - 76 - 11 * breaks) / (per_page - 1));
     int w = MoveText(x, y0 + 7, move_lists[player].word, move_lists[player].en, true);
     MoveText(x + w + 12, y0 + 7, 518, "Move list", false);
     w = MoveText(x, y0 + 20, 522, "Facing", false);
     MoveArrow(x + w + 4, y0 + 20, 1, 0);
+    char number[12];
+    snprintf(number, sizeof(number), "%d/%d", move_page + 1, MoveListPages());
+    char line[LINE_MAX];
+    Clear(line);
+    Add(line, number);
+    const int page_x = x + 216 - Width(line); // right end of the second row
+    Line(page_x, y0 + 20, line, 238, 237, 229);
+    MoveCommand(page_x - 26, y0 + 20, "< >");
     Rect(x, y0 + 31, 216, 1, 104, 86, 61);
 
+    int y = y0 + 35;
     for (int i = first; i < last; i++) {
         const Move* move = &move_lists[player].moves[i];
-        const int y = y0 + 35 + (i - first) * pitch;
         MoveText(x, y, move->word, move->en, false);
         MoveCommand(x + 3, y + 12, move->input); // marks: 11 rows from y - 2
+        y += pitch;
+        for (const char* c = move->input; *c; c++) {
+            y += *c == '\n' ? 11 : 0;
+        }
     }
 
     const int footer = y1 - 11;
-    char number[12];
-    snprintf(number, sizeof(number), "%d/%d", move_page + 1, MoveListPages());
-    MoveCommand(x, footer, "< >");
-    MoveText(x + 27, footer, -1, number, false);
     w = MoveCommand(122 + Mark(121, footer, 9), footer, "/"); // Start
     w += Mark(w, footer, PortMenu_ConfirmEast() ? 2 : 1) + 4;
     MoveText(w, footer, P_CLOSE, "Close", false);
     Rect(x, footer - 6, 216, 1, 104, 86, 61);
-    Rect(12, y0, 232, y1 - y0, 16, 16, 30);
+    Rect(0, y0, 256, y1 - y0, 16, 16, 30); // also over the HUD at the edge
 }
 
 void PortMenu_Draw(OT_TYPE* ot) {
@@ -5151,7 +5179,7 @@ void PortMenu_Draw(OT_TYPE* ot) {
     if (g_DebugAudioHaptic) {
         DrawAudioHaptic(bottom_margin);
     }
-    if (g_GlitchRing) {
+    if (g_GlitchRing && !MoveList_Active()) {
         DrawInputOverlay(bottom_margin + (g_DebugAudioHaptic ? 12 : 0));
     }
     if (warp_hint && !is_open) { // the warp portal map: name and buttons

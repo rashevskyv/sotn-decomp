@@ -323,7 +323,7 @@ static void CharselDrawCard(s32 id, s32 x, s32 sel) {
         const u8* variant = (const u8*)Lang_Port(
             s_CharselMariaVariant == CHARSEL_MARIA_PSP ? 566 : 227);
         if (variant) {
-            CharselSerif(variant, x, CS_NAME_Y + 19, sel);
+            CharselSerif(variant, x, CS_NAME_Y + 21, sel);
         }
     }
 #endif
