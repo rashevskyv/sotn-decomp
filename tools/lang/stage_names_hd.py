@@ -6,6 +6,8 @@ usage: stage_names_hd.py <MTCORSVA.TTF> <out dir>
   writes <out>/uk/*.png and <out>/en/*.png (copy them to data/textures/uk|en)
        stage_names_hd.py <MTCORSVA.TTF> --saturn <out dir>
   the Saturn stages (SATURN): their PNGs and src/st/<stage>/banner_page.h
+       stage_names_hd.py <MTCORSVA.TTF> --relics <out dir>
+  the relic name and Garden notice PNGs for the en and uk HD packs
        stage_names_hd.py <MTCORSVA.TTF> --check
   the uk labels and the banner_page.h files against a new render
 
@@ -33,7 +35,9 @@ One file per CLUT. A page hash is the FNV-1a of the picture in VRAM (uk:
 art.bin applied); a new label gives a new hash, read it from the
 "[hd] 64 256 32x128 4: hash ... no file" log line.
 """
+import io
 import os
+import struct
 import sys
 
 import numpy as np
@@ -310,6 +314,51 @@ def check_uk(font_path):
         print("check", name, "texels off by any level:", bad)
 
 
+def relics(font_path, out):
+    from sotn_lang import UK, fnv, load_json, native_strings
+
+    ua = load_json(os.path.join(UK, "ua.json"))
+    port = load_json(os.path.join(UK, "ua_port.json"))
+    jobs = [(0xFFFF, "Underground Garden open", port["513"])]
+    for table, _, name, where in native_strings():
+        if table != "RELIC_NAME":
+            continue
+        i = int(where.split("#")[1].split(".")[0])
+        jobs.append((i, "Obtained " + name.strip(),
+                     f"Отримано «{ua[f'relics:{2 * i}']}»"))
+    assert {i for i, _, _ in jobs} == set(range(30)) | {0xFFFF}
+    for lang, column in (("en", 1), ("uk", 2)):
+        folder = os.path.join(out, lang)
+        os.makedirs(folder, exist_ok=True)
+        for job in jobs:
+            i, text = job[0], job[column]
+            for size in range(17, 9, -1):
+                big, box = draw(font_path, text, size, None, 0)
+                ink = big.crop(box)
+                if ink.width <= 176 * Z and ink.height <= 14 * Z:
+                    break
+            else:
+                raise ValueError(f"{lang}: relic {i} does not fit: {text!r}")
+            # The game samples u=0..247 and v=0..15; the final word keys
+            # the 64x16 VRAM rectangle in relic_title_hd.h.
+            page = Image.new("L", (256 * Z, 16 * Z))
+            page.paste(ink, ((248 * Z - ink.width) // 2,
+                             (16 * Z - ink.height) // 2))
+            key = fnv(bytes(64 * 16 * 2 - 4) + struct.pack("<HH", 0xC174, i))
+            for clut in (FILL, OUTLINE):
+                path = os.path.join(folder, f"relic_{i:04x}__0_256_64x16_4_{key:08x}_c{clut}.png")
+                buf = io.BytesIO()
+                colour(page, clut).save(buf, format="PNG", optimize=True)
+                data = buf.getvalue()
+                if os.path.exists(path):
+                    with open(path, "rb") as f:
+                        if f.read() == data:
+                            continue
+                with open(path, "wb") as f:
+                    f.write(data)
+            print(lang, f"{i:04x}", size, f"{ink.width / Z:g}x{ink.height / Z:g}", text)
+
+
 def main():
     font_path, out = sys.argv[1], sys.argv[2]
     if out == "--check":
@@ -317,6 +366,8 @@ def main():
         return check_uk(font_path)
     if out == "--saturn":
         return saturn(font_path, sys.argv[3])
+    if out == "--relics":
+        return relics(font_path, sys.argv[3])
     for lang in ("uk", "en"):
         os.makedirs(os.path.join(out, lang), exist_ok=True)
     jobs = []

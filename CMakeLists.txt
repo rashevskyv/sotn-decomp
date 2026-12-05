@@ -48,6 +48,35 @@ set(SOTN_TEXTURES_DIR "${CMAKE_SOURCE_DIR}/tools/lang/textures")
 file(GLOB_RECURSE SOTN_TEXTURE_FILES CONFIGURE_DEPENDS
     LIST_DIRECTORIES false
     "${SOTN_TEXTURES_DIR}/*")
+# Relic titles use the local Corsiva font, like the stage-name art. Keep
+# the font and the PNGs derived from the game text out of the source tree.
+find_file(SOTN_CORSIVA_FONT NAMES MTCORSVA.TTF mtcorsva.ttf
+    PATHS "$ENV{WINDIR}/Fonts" "/mnt/c/Windows/Fonts" NO_DEFAULT_PATH)
+set(SOTN_RELIC_TEXTURES_DIR "${CMAKE_BINARY_DIR}/relic-textures")
+if(SOTN_CORSIVA_FONT)
+    find_program(SOTN_PYTHON3 python3 REQUIRED)
+    set(_relic_textures_py "${CMAKE_SOURCE_DIR}/tools/lang/stage_names_hd.py")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        "${_relic_textures_py}" tools/lang/sotn_lang.py src/config_us.h
+        tools/lang/uk/ua.json tools/lang/uk/ua_port.json "${SOTN_CORSIVA_FONT}")
+    execute_process(
+        COMMAND "${SOTN_PYTHON3}" "${_relic_textures_py}" "${SOTN_CORSIVA_FONT}"
+            --relics "${SOTN_RELIC_TEXTURES_DIR}"
+        OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY)
+    file(GLOB _relic_texture_files LIST_DIRECTORIES false
+        "${SOTN_RELIC_TEXTURES_DIR}/*/*.png")
+    list(APPEND SOTN_TEXTURE_FILES ${_relic_texture_files})
+endif()
+
+function(sotn_texture_relative input output)
+    cmake_path(IS_PREFIX SOTN_RELIC_TEXTURES_DIR "${input}" _relic)
+    if(_relic)
+        file(RELATIVE_PATH rel "${SOTN_RELIC_TEXTURES_DIR}" "${input}")
+    else()
+        file(RELATIVE_PATH rel "${SOTN_TEXTURES_DIR}" "${input}")
+    endif()
+    set(${output} "${rel}" PARENT_SCOPE)
+endfunction()
 # Only the file the loader uses goes into a binary: the .hdt when it exists,
 # else the .png (hdtex.h Hd_Find). The .png of a packed picture stays in git as
 # the source of tools/hdtex_pack.py. (No S3TC on the GPU = no HD for that
@@ -89,7 +118,7 @@ if(NOT NINTENDO_SWITCH)
     set(_tex_langs "")
     set(_tex_n 0)
     foreach(source_file IN LISTS SOTN_TEXTURE_USED)
-        file(RELATIVE_PATH relative_file "${SOTN_TEXTURES_DIR}" "${source_file}")
+        sotn_texture_relative("${source_file}" relative_file)
         if(NOT relative_file MATCHES "^([^/]+)/([^/]+)$")
             continue()
         endif()
@@ -168,7 +197,7 @@ if(NINTENDO_SWITCH)
     set(SOTN_ROMFS_DIR "${CMAKE_BINARY_DIR}/romfs")
     file(REMOVE_RECURSE "${SOTN_ROMFS_DIR}")
     foreach(source_file IN LISTS SOTN_TEXTURE_USED)
-        file(RELATIVE_PATH relative_file "${SOTN_TEXTURES_DIR}" "${source_file}")
+        sotn_texture_relative("${source_file}" relative_file)
         get_filename_component(_romfs_sub "${SOTN_ROMFS_DIR}/${relative_file}" DIRECTORY)
         file(MAKE_DIRECTORY "${_romfs_sub}")
         file(CREATE_LINK "${source_file}" "${SOTN_ROMFS_DIR}/${relative_file}"

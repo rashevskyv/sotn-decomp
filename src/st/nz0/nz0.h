@@ -103,6 +103,9 @@ typedef enum EntityID {
     /* 0x4B */ E_UNK4B,                   // func_pspeu_0923E810
     /* 0x4C */ E_UNK4C,                   // func_pspeu_0925A980
     /* 0x4D */ E_UNK4D,                   // func_pspeu_0925A7B8
+#ifdef PLATFORM_PSYZ
+    E_GARDEN_HATCH_MESSAGE,
+#endif
     NUM_ENTITIES,
 } EntityID;
 

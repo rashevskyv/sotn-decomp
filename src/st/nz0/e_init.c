@@ -157,6 +157,9 @@ PfnEntityUpdate EntityUpdates[] = {
     EntityCutscene,
     EntityMariaNZ0,
     func_801B8E0C,
+#ifdef PLATFORM_PSYZ
+    EntityRelicOrb,
+#endif
 };
 
 // clang-format off
