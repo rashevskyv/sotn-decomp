@@ -26,7 +26,12 @@ void EntityEndConfessionalChime(Entity* self) {
         self->step = 2;
         if (g_api.func_80131F68()) {
             g_api.PlaySfx(SET_UNK_80);
+#ifdef PLATFORM_PSYZ
+            // From sotn-ultimate (renanbianchi), src/st/dai/e_end_chime.c: wait for XA to stop.
+            self->step = END_CHIME_WAIT;
+#else
             self->step++;
+#endif
         }
         break;
     case END_CHIME_WAIT: // Probably waiting for the chime sfx to not be going
