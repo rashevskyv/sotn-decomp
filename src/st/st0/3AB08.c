@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "st0.h"
+#ifdef PLATFORM_PSYZ
+#include "../../pc/wide.h"
+#endif
 #include <scratchpad.h>
 #include <sfx.h>
 #include "../clock_tower.h"
@@ -496,35 +499,59 @@ static s16 D_8018245C[] = {
     0x98, 0x90, 0x58, 0x90, 0xA8, 0x90, 0x70, 0x78, 0x80, 0x78, 0x90, 0x78,
     0x78, 0x70, 0x88, 0x70, 0x80, 0x68, -1,   -1};
 
-#ifdef PLATFORM_PSYZ
-// The PS1 photograph is 256 columns. In a wide view the sides kept the scene
-// until step 4 (it destroys all other entities, the room 0 background too)
-// cut them to black in one frame. The spare prims 5 and 6 cover the sides
-// and darken them over the
-// last 48 frames of the sepia fade; they stay black to the end, so the sides
-// do not come back where a room has tiles beside the photograph.
-static void PhotoSides(Primitive* prim, s32 level) {
-    s32 i;
+enum {
+    PHOTO_INSET = 6,
+    PHOTO_BORDER_RG = 0x70,
+    PHOTO_BORDER_B = 0x60,
+};
 
-    for (i = 0; i < 5; i++) {
+#ifdef PLATFORM_PSYZ
+static void PhotoSideQuad(Primitive* prim, s32 left, s32 right, s32 rg, s32 b) {
+    prim->type = PRIM_G4;
+    prim->x0 = prim->x2 = left;
+    prim->x1 = prim->x3 = right;
+    prim->y0 = prim->y1 = -0x40;
+    prim->y2 = prim->y3 = 0x140;
+    prim->r0 = prim->g0 = rg;
+    prim->b0 = b;
+    LOW(prim->r1) = LOW(prim->r0);
+    LOW(prim->r2) = LOW(prim->r0);
+    LOW(prim->r3) = LOW(prim->r0);
+}
+
+static void PhotoSides(Primitive* photo, bool tinting) {
+    bool wide = Wide_Is16x9();
+    s32 blue = photo->b0;
+    s32 shade = tinting ? CLAMP((0x70 - blue) * 16 / 3, 0, 0xFF) : 0xFF;
+    Primitive* prim = photo;
+
+    for (s32 i = 0; i < 5; i++) {
         prim = prim->next;
     }
-    for (i = 0; i < 2; i++, prim = prim->next) {
-        prim->type = PRIM_G4;
-        prim->x0 = prim->x2 = i ? 0x100 : -g_WideX;
-        prim->x1 = prim->x3 = i ? 0x100 + g_WideX : 0;
-        prim->y0 = prim->y1 = -0x40;
-        prim->y2 = prim->y3 = 0x140;
-        prim->r0 = prim->g0 = prim->b0 = CLAMP(level, 0, 0xFF);
-        LOW(prim->r1) = LOW(prim->r0);
-        LOW(prim->r2) = LOW(prim->r0);
-        LOW(prim->r3) = LOW(prim->r0);
-        // over the draw env switch of steps 6..7 (0x1FD), so the quads
-        // stay in the frame buffer
+    // Mask the scenery while the centre is still sampling the live scene.
+    for (s32 i = 0; i < 2; i++, prim = prim->next) {
+        s32 level = wide ? 0 : shade;
+        PhotoSideQuad(prim, i ? 0x100 : -g_WideX,
+                      i ? 0x100 + g_WideX : 0, level, level);
+        prim->priority = 0x1FE; // after the photo's capture draw environments
+        prim->drawMode = !g_WideX ? DRAW_HIDE
+                         : wide   ? DRAW_ABSPOS
+                                  : DRAW_UNK_40 | DRAW_TPAGE | DRAW_TRANSP;
+    }
+    if (!prim->next) {
+        return;
+    }
+    // Bring up the inset with the live photo's tint. The captured photo
+    // takes over with its own border at those coordinates.
+    s32 progress = 0x80 - blue;
+    s32 duration = 0x80 - D_80182438[2];
+    s32 rg = 0x18 + progress * (PHOTO_BORDER_RG - 0x18) / duration;
+    s32 b = 0x18 + progress * (PHOTO_BORDER_B - 0x18) / duration;
+    for (s32 i = 0; i < 2; i++, prim = prim->next) {
+        PhotoSideQuad(prim, i ? 0xFF - PHOTO_INSET : 0,
+                      i ? 0x100 : PHOTO_INSET, rg, b);
         prim->priority = 0x1FE;
-        // subtractive: the scene minus the level
-        prim->drawMode =
-            g_WideX ? DRAW_UNK_40 | DRAW_TPAGE | DRAW_TRANSP : DRAW_HIDE;
+        prim->drawMode = wide && tinting ? DRAW_ABSPOS : DRAW_HIDE;
     }
 }
 #endif
@@ -556,13 +583,22 @@ void EntityCutscenePhotograph(Entity* self) {
     g_Player.demo_timer = 4;
     g_Player.padSim = 0;
     g_PauseAllowed = false;
+#ifdef PLATFORM_PSYZ
+    if (self->step < 10) {
+        Wide_SetPhotoFlash(0);
+    }
+#endif
     switch (self->step) {
     case 0:
 #if TARGET == TARGET_PSP
         func_psp_0891B0BC(0);
 #endif
         InitializeEntity(g_EInit3DObject);
+#ifdef PLATFORM_PSYZ
+        primIndex = g_api.AllocPrimitives(PRIM_GT4, Wide_Is16x9() ? 9 : 8);
+#else
         primIndex = g_api.AllocPrimitives(PRIM_GT4, 8);
+#endif
         if (primIndex == -1) {
             self->step = 0;
             return;
@@ -682,7 +718,7 @@ void EntityCutscenePhotograph(Entity* self) {
         }
 
 #ifdef PLATFORM_PSYZ
-        PhotoSides(prim, (0x70 - prim->b0) * 16 / 3);
+        PhotoSides(prim, true);
 #endif
         if (dualFlag == 0) {
             return;
@@ -705,20 +741,20 @@ void EntityCutscenePhotograph(Entity* self) {
         }
 #endif
         prim->type = PRIM_GT4;
-        prim->u0 = prim->u2 = 6;
-        prim->u1 = prim->u3 = 0xF9;
+        prim->u0 = prim->u2 = PHOTO_INSET;
+        prim->u1 = prim->u3 = 0xFF - PHOTO_INSET;
 #if TARGET == TARGET_PSP
         prim->v0 = prim->v1 = 26;
         prim->v2 = prim->v3 = 26 + 0xC4;
-        prim->x0 = prim->x2 = 6;
-        prim->x1 = prim->x3 = 0xF9;
+        prim->x0 = prim->x2 = PHOTO_INSET;
+        prim->x1 = prim->x3 = 0xFF - PHOTO_INSET;
         prim->y0 = prim->y1 = 26;
         prim->y2 = prim->y3 = 26 + 0xC4;
 #else
         prim->v0 = prim->v1 = 18;
         prim->v2 = prim->v3 = 18 + 0xD4;
-        prim->x0 = prim->x2 = 6;
-        prim->x1 = prim->x3 = 0xF9;
+        prim->x0 = prim->x2 = PHOTO_INSET;
+        prim->x1 = prim->x3 = 0xFF - PHOTO_INSET;
         prim->y0 = prim->y1 = 18;
         prim->y2 = prim->y3 = 18 + 0xD4;
 #endif
@@ -733,9 +769,9 @@ void EntityCutscenePhotograph(Entity* self) {
         }
         prim->type = PRIM_ENV;
         drawEnv.isbg = 1;
-        drawEnv.r0 = 0x70;
-        drawEnv.g0 = 0x70;
-        drawEnv.b0 = 0x60;
+        drawEnv.r0 = PHOTO_BORDER_RG;
+        drawEnv.g0 = PHOTO_BORDER_RG;
+        drawEnv.b0 = PHOTO_BORDER_B;
         drawEnv.dtd = 0;
         clipRect.x = 0;
         clipRect.y = 0x100;
@@ -778,6 +814,9 @@ void EntityCutscenePhotograph(Entity* self) {
         break;
     case 4:
         prim = self->ext.cutscenePhoto.prim;
+#ifdef PLATFORM_PSYZ
+        PhotoSides(prim, false);
+#endif
         prim = prim->next;
         prim->drawMode = DRAW_HIDE;
         prim = prim->next;
@@ -1077,6 +1116,13 @@ void EntityCutscenePhotograph(Entity* self) {
         if (prim->r0 > 0xF0) {
             self->step++;
         }
+#ifdef PLATFORM_PSYZ
+        if (Wide_Is16x9()) {
+            // The display pass also reaches rows outside the stage clip.
+            Wide_SetPhotoFlash(self->step == 11 ? 0xFF : prim->r0);
+            prim->drawMode = DRAW_HIDE;
+        }
+#endif
         prim->g0 = prim->b0 = prim->r0;
         LOW(prim->r1) = LOW(prim->r0);
         LOW(prim->r2) = LOW(prim->r0);
