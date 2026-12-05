@@ -1831,10 +1831,11 @@ static void SatMariaOwlUpdate(Entity* self) {
 }
 
 /* Dragon body part (blueprint 90, func_060BB868; params n = 0..15, each
- * part makes part n + 1 on its 4th frame). It grows for 16 frames, lives
- * as long as Maria holds her pose (the word at 0x060C33CC, 597 frames),
- * shrinks for 16 frames and is gone 6 frames later. Even parts hit
- * (combat 0x060C7BFA: attack 25, 16x16).
+ * part makes part n + 1 on its 4th frame). Each part starts its lifetime
+ * as it grows (597 frames from 0x060C33CC), shrinks for up to 16 frames
+ * and is gone 6 frames later. Even parts hit
+ * (combat 0x060C7BFA: attack 25, 16x16). Timing and head offset cross-checked
+ * with sotn-ultimate, mods/sotn-ultimate/src/maria_saturn/mar_specials.h.
  * The head (n = 0) flies 4 px a frame and turns by 8/64 of its speed a
  * frame to the held d-pad direction. Each part keeps x, y and angle of
  * its last 5 frames; a body part takes the oldest of the part in front.
@@ -1860,8 +1861,13 @@ static void SatMariaDragonPartUpdate(Entity* self) {
         self->zPriority = PLAYER.zPriority - (n - 20);
         self->drawFlags = ENTITY_SCALEX | ENTITY_SCALEY | ENTITY_ROTATE;
         s->count = 0;
+        s->phase = 1;
         if (!(n & 1)) {
             SatMariaSetCombat(self, 0x060C7BFA);
+        }
+        if (!n) {
+            self->posX.i.hi += self->facingLeft ? -22 : 22;
+            self->posY.i.hi -= 12;
         }
         s->angle = self->facingLeft ? 0x800 : 0;
         self->facingLeft = 1;
@@ -1874,7 +1880,7 @@ static void SatMariaDragonPartUpdate(Entity* self) {
         if (s->count >= (n <= 11 ? 0x100 : 0x100 - (n - 11) * 48)) {
             self->step++;
         }
-        break;
+        /* fallthrough */
     case 2:
         if (s->phase++ == 3 && n <= 14) {
             Entity* next = SatMariaCreateEntFactory(self, ((n + 1) << 16) | 90, 0);
@@ -1975,8 +1981,10 @@ static void SatMariaDragonUpdate(Entity* self) {
         /* fallthrough */
     case 1:
         if (anim == SAT_PRG(0x060C3390)) {
-            SatMariaCreateEntFactory(self, 90, 0);
-            SatMariaPlaySfx(0x72C);
+            if (s_SatMariaDragonFrame0 &&
+                SatMariaCreateEntFactory(self, 90, 0)) {
+                SatMariaPlaySfx(0x72C);
+            }
             self->step++;
         }
         return;
@@ -1984,6 +1992,17 @@ static void SatMariaDragonUpdate(Entity* self) {
         DestroyEntity(self);
         return;
     }
+}
+
+static bool SatMariaHasDragonHead(void) {
+    const Entity* e;
+
+    for (e = &g_Entities[0x12]; e < &g_Entities[0x30]; e++) {
+        if (e->pfnUpdate == SatMariaDragonPartUpdate && !e->params) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /* Invincibility (blueprint 0x66, func_060BCFF4, cast step 0x35). It hits
@@ -3544,6 +3563,10 @@ Entity* SatMariaCreateEntFactory(Entity* source, u32 factoryParams, s32 arg2) {
         }
     }
     e = SatMariaFreeSlot(0);
+    if (!e && bp == 90) {
+        // Saturn kind 7 can use both ranges. The dragon needs 16 slots.
+        e = SatMariaFreeSlot(1);
+    }
     if (!e) {
         return NULL;
     }
@@ -4645,6 +4668,12 @@ s32 func_060AA608(FrameProperty* frameProps, AnimationFrame** anims) {
         } else {
             e->poseTimer = (s16)f.duration;
         }
+    }
+    // The long steering pose has no purpose if the head failed to spawn.
+    if ((u8*)frames == SAT_PRG(0x060C33B0) && e->pose == 7 &&
+        e->poseTimer == SaturnMariaReadU16(&frames[7].duration) &&
+        !SatMariaHasDragonHead()) {
+        e->poseTimer = 1;
     }
     pose = SaturnMariaReadU16(&frames[e->pose].pose);
     if (frameProps) {
