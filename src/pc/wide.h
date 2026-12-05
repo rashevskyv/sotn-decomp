@@ -222,6 +222,8 @@ static inline int Wide_ThroneDark(int x, int m) {
 }
 
 int Wide_Is16x9(void);
+void Wide_SetPhotoFlash(int level);
+int Wide_PhotoFlash(void);
 int Wide_St0Throne(void);
 int Wide_StageHasPsxBars(int lo, int hi);
 int Wide_ClampStageY(int scroll, int lo, int hi, int* hold);

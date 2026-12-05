@@ -73,6 +73,22 @@ int Wide_Is16x9(void) {
                (long long)last_layout.display.h * 16;
 }
 
+static int s_PhotoFlash;
+
+void Wide_SetPhotoFlash(int level) { s_PhotoFlash = level; }
+
+int Wide_PhotoFlash(void) {
+    // Keep the last white frame through the stage-to-scroll layout change.
+    const bool photo = g_GameState == Game_Play && D_8003C744 == 5;
+    const bool handoff = g_GameState == Game_GameOver ||
+                         (g_GameState == Game_PrologueEnd && g_GameStep <= 3);
+    if (g_StageId != STAGE_ST0 || g_Aspect == ASPECT_4_3 ||
+        (!photo && !handoff)) {
+        s_PhotoFlash = 0;
+    }
+    return s_PhotoFlash;
+}
+
 static bool Wide_IsSt0PrologueRoom(void) {
     return g_StageId == STAGE_ST0 && g_Tilemap.left == 0 && g_Tilemap.top == 2;
 }

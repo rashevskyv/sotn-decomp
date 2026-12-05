@@ -5071,7 +5071,8 @@ bool PortMenu_HasOverlay(void) { return tile_count > overlay_start; }
 void PortMenu_Present(void) {
     static bool submitted;
     const bool overlay = PortMenu_HasOverlay();
-    if (!overlay && !submitted) {
+    const int flash = Wide_PhotoFlash();
+    if (!overlay && !flash && !submitted) {
         return;
     }
     DRAWENV env;
@@ -5079,10 +5080,30 @@ void PortMenu_Present(void) {
     PutDrawEnv(&env);
     if (Psyz_VideoSetLate(1)) {
         Psyz_VideoSetLateScreen(ov_s, ov_x, ov_y);
+        OT_TYPE flash_ot;
+        DR_TPAGE additive, restore;
+        TILE tile;
+        if (flash) {
+            // Draw the flash over the entire display, under the debug overlay.
+            ClearOTag(&flash_ot, 1);
+            SetDrawTPage(&restore, 0, 0, env.tpage);
+            addPrim(&flash_ot, &restore);
+            setTile(&tile);
+            setSemiTrans(&tile, flash != 0xFF);
+            setRGB0(&tile, flash, flash, flash);
+            tile.x0 = -(ov_x + ov_s - 1) / ov_s;
+            tile.y0 = -(ov_y + ov_s - 1) / ov_s;
+            tile.w = (ov_dw - ov_x + ov_s - 1) / ov_s - tile.x0;
+            tile.h = (ov_dh - ov_y + ov_s - 1) / ov_s - tile.y0;
+            addPrim(&flash_ot, &tile);
+            SetDrawTPage(&additive, 0, 0, DRAW_TPAGE2);
+            addPrim(&flash_ot, &additive);
+            DrawOTag(&flash_ot);
+        }
         if (overlay) {
             DrawOTag(&overlay_ot[tile_buf]);
         }
         Psyz_VideoSetLate(0);
-        submitted = overlay;
+        submitted = overlay || flash;
     }
 }

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "st0.h"
 #include "disk.h"
+#ifdef PLATFORM_PSYZ
+#include "../../pc/wide.h"
+#endif
 
 #if TARGET == TARGET_PSP
 #define GET_CLUT(x, y) getClut(x, y)
@@ -240,6 +243,7 @@ static s32 IsSkipRequested(void) {
     return 0;
 }
 
+#define PROLOGUE_FLASH_START 0xFC
 #define PROLOGUE_FF 4 // the speed factor while the button is held
 #ifdef PLATFORM_PSYZ
 static s32 PrologueFFTimes(void) {
@@ -380,7 +384,7 @@ void PrologueScroll(void) {
                 prim->u0 = 0x80;
             }
             prim->v0 = 0xFF;
-            prim->r0 = prim->b0 = prim->g0 = 0xFC;
+            prim->r0 = prim->b0 = prim->g0 = PROLOGUE_FLASH_START;
             prim->priority = 4;
             prim->drawMode =
                 DRAW_TPAGE2 | DRAW_TPAGE | DRAW_COLORS | DRAW_TRANSP;
@@ -420,6 +424,12 @@ void PrologueScroll(void) {
     case 3: // 0x801B08A4
         // moon appears
         prim = &g_PrimBuf[D_801BEE0C];
+#ifdef PLATFORM_PSYZ
+        // Let both title pages draw before uncovering the new layout.
+        if (prim->r0 == PROLOGUE_FLASH_START - 8) {
+            Wide_SetPhotoFlash(0);
+        }
+#endif
         for (i = 0; prim; prim = prim->next, i++) {
             prim->r0 = prim->b0 = prim->g0 -= 4;
             if (i == 0 && !prim->r0) {
