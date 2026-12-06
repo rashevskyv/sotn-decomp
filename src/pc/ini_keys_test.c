@@ -204,6 +204,25 @@ static void WriteSettings(const char* path, const char* text) {
     fclose(file);
 }
 
+static void TestBalanceMigration(const char* path) {
+    WriteSettings(path, "saturn_balance = 0\n");
+    PortIni_Load(path);
+    assert(g_BalanceSet == BALANCE_PS1 && g_BalanceToggles == -1);
+    WriteSettings(path, "saturn_balance = 1\n");
+    PortIni_Load(path);
+    assert(g_BalanceSet == BALANCE_SATURN && g_BalanceToggles == -1);
+    WriteSettings(path, "balance_set = port\nsaturn_balance = 1\n"
+                        "balance_toggles = 16\n");
+    PortIni_Load(path);
+    assert(g_BalanceSet == BALANCE_PORT && g_BalanceToggles == 16);
+    PortIni_Save();
+    PortIni_Load(path);
+    assert(g_BalanceSet == BALANCE_PORT && g_BalanceToggles == 16);
+    WriteSettings(path, "");
+    PortIni_Load(path);
+    assert(g_BalanceSet == BALANCE_PORT && g_BalanceToggles == -1);
+}
+
 int main(int argc, char** argv) {
     FixtureKey fixture[KEY_COUNT];
     assert(MakeFixture(fixture) == KEY_COUNT);
@@ -220,6 +239,7 @@ int main(int argc, char** argv) {
         PortIni_Load(path);
         PortIni_Save();
         CheckSaved(path, fixture, 1, NULL);
+    TestBalanceMigration("balance.ini");
 
         WriteSettings(
             path,
@@ -299,5 +319,6 @@ int main(int argc, char** argv) {
     PortIni_Load(path);
     PortIni_Save();
     CheckSaved(path, fixture, 1, NULL);
+    TestBalanceMigration("balance.ini");
     return 0;
 }

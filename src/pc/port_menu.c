@@ -138,7 +138,20 @@ enum {
     ITEM_RUMBLE_BALANCE,
     ITEM_AVPANEL,
     ITEM_MINIMAP,
-    ITEM_SATURN_BALANCE,
+    ITEM_BALANCE_SET,
+    ITEM_BALANCE_SWORD_IFRAMES,
+    ITEM_BALANCE_TERMINUS_EST,
+    ITEM_BALANCE_MOURNEBLADE,
+    ITEM_BALANCE_GREAT_SWORD,
+    ITEM_BALANCE_BARE_HAND,
+    ITEM_BALANCE_HOLY_ROD,
+    ITEM_BALANCE_STAR_FLAIL,
+    ITEM_BALANCE_RUNESWORD,
+    ITEM_BALANCE_BAT_PENTAGRAM,
+    ITEM_BALANCE_BASILARD,
+    ITEM_BALANCE_NUNCHAKU,
+    ITEM_BALANCE_CROUCH_BACKDASH,
+    ITEM_BALANCE_WING_SMASH,
     N_MAIN
 };
 #define CHEAT_HELP_WORD 344 // the help words of the cheats page
@@ -168,8 +181,38 @@ enum {
     P_RUMBLE_BALANCE_HELP,
     P_RUMBLE_L, // the L and R of the balance value
     P_RUMBLE_R,
-    P_SATURN_BALANCE = 568,
-    P_SATURN_BALANCE_HELP,
+    P_BALANCE_SET = 568,
+    P_BALANCE_SET_HELP,
+    P_BALANCE_PORT,
+    P_BALANCE_PS1,
+    P_BALANCE_SATURN,
+    P_BALANCE_CUSTOM,
+    P_BALANCE_SWORD_IFRAMES,
+    P_BALANCE_SWORD_IFRAMES_HELP,
+    P_BALANCE_TERMINUS_EST,
+    P_BALANCE_TERMINUS_EST_HELP,
+    P_BALANCE_MOURNEBLADE,
+    P_BALANCE_MOURNEBLADE_HELP,
+    P_BALANCE_GREAT_SWORD,
+    P_BALANCE_GREAT_SWORD_HELP,
+    P_BALANCE_BARE_HAND,
+    P_BALANCE_BARE_HAND_HELP,
+    P_BALANCE_HOLY_ROD,
+    P_BALANCE_HOLY_ROD_HELP,
+    P_BALANCE_STAR_FLAIL,
+    P_BALANCE_STAR_FLAIL_HELP,
+    P_BALANCE_RUNESWORD,
+    P_BALANCE_RUNESWORD_HELP,
+    P_BALANCE_BAT_PENTAGRAM,
+    P_BALANCE_BAT_PENTAGRAM_HELP,
+    P_BALANCE_BASILARD,
+    P_BALANCE_BASILARD_HELP,
+    P_BALANCE_NUNCHAKU,
+    P_BALANCE_NUNCHAKU_HELP,
+    P_BALANCE_CROUCH_BACKDASH,
+    P_BALANCE_CROUCH_BACKDASH_HELP,
+    P_BALANCE_WING_SMASH,
+    P_BALANCE_WING_SMASH_HELP,
 };
 // one row of the menu: its label word, English label, one line of help
 static const struct {
@@ -216,7 +259,20 @@ static const struct {
     [ITEM_MAP100] = {41, "100% MAP", 334, "BOTH CASTLE MAPS FULLY EXPLORED."},
     [ITEM_HEROPULSE] = {249, "HERO ROOM PULSE", 335, "A RING PULSES ROUND YOUR ROOM ON THE MAP."},
     [ITEM_RELICTOG] = {250, "RELIC SWITCH", 336, "THE LOOK OF THE RELIC SWITCH."},
-    [ITEM_SATURN_BALANCE] = {P_SATURN_BALANCE, "BALANCE: PS1 / SATURN", P_SATURN_BALANCE_HELP, "CHANGES WEAPONS, ENEMIES AND MOVES."},
+    [ITEM_BALANCE_SET] = {P_BALANCE_SET, "BALANCE SET", P_BALANCE_SET_HELP, "LOAD ALL VALUES FROM THE CHOSEN SET."},
+    [ITEM_BALANCE_SWORD_IFRAMES] = {P_BALANCE_SWORD_IFRAMES, "SWORD HIT DELAY", P_BALANCE_SWORD_IFRAMES_HELP, "ENEMIES STAY INVULNERABLE FOR 14 OR 21 FRAMES."},
+    [ITEM_BALANCE_TERMINUS_EST] = {P_BALANCE_TERMINUS_EST, "TERMINUS EST", P_BALANCE_TERMINUS_EST_HELP, "CHOOSE THE LOOK OF THE TERMINUS EST SLASH."},
+    [ITEM_BALANCE_MOURNEBLADE] = {P_BALANCE_MOURNEBLADE, "MOURNEBLADE", P_BALANCE_MOURNEBLADE_HELP, "CHOOSE THE LOOK OF THE MOURNEBLADE SLASH."},
+    [ITEM_BALANCE_GREAT_SWORD] = {P_BALANCE_GREAT_SWORD, "GREAT SWORD LOCK", P_BALANCE_GREAT_SWORD_HELP, "RECOVERY AFTER ATTACK IS 18 OR 16 FRAMES."},
+    [ITEM_BALANCE_BARE_HAND] = {P_BALANCE_BARE_HAND, "BARE-HAND REACH", P_BALANCE_BARE_HAND_HELP, "SATURN INCREASES UNARMED REACH."},
+    [ITEM_BALANCE_HOLY_ROD] = {P_BALANCE_HOLY_ROD, "HOLY ROD CROUCH", P_BALANCE_HOLY_ROD_HELP, "CROUCHING HIT REACH IS 15 OR 22 PIXELS."},
+    [ITEM_BALANCE_STAR_FLAIL] = {P_BALANCE_STAR_FLAIL, "STAR FLAIL WIDTH", P_BALANCE_STAR_FLAIL_HELP, "HIT ZONE IS 16 OR 14 PIXELS WIDE."},
+    [ITEM_BALANCE_RUNESWORD] = {P_BALANCE_RUNESWORD, "RUNESWORD SHOT", P_BALANCE_RUNESWORD_HELP, "THE SHOT HIT ZONE IS 4X4 OR 6X6 PIXELS."},
+    [ITEM_BALANCE_BAT_PENTAGRAM] = {P_BALANCE_BAT_PENTAGRAM, "BAT PENTAGRAM", P_BALANCE_BAT_PENTAGRAM_HELP, "SHARDS LAST 128 OR 160 FRAMES."},
+    [ITEM_BALANCE_BASILARD] = {P_BALANCE_BASILARD, "BASILARD REACH", P_BALANCE_BASILARD_HELP, "SATURN CHANGES THE REACH AND LAST FRAME."},
+    [ITEM_BALANCE_NUNCHAKU] = {P_BALANCE_NUNCHAKU, "NUNCHAKU WIDTH", P_BALANCE_NUNCHAKU_HELP, "HIT ZONE IS 18 OR 10 PIXELS WIDE."},
+    [ITEM_BALANCE_CROUCH_BACKDASH] = {P_BALANCE_CROUCH_BACKDASH, "CROUCH BACKDASH", P_BALANCE_CROUCH_BACKDASH_HELP, "SATURN ALLOWS BACKDASH WHILE STANDING UP."},
+    [ITEM_BALANCE_WING_SMASH] = {P_BALANCE_WING_SMASH, "WING SMASH", P_BALANCE_WING_SMASH_HELP, "SATURN STARTS FASTER AND HAS NO TIMER."},
     [ITEM_JPCARDS] = {251, "JP CARDS", 337, "JP FAMILIAR CARDS. APPLIES AT THE NEXT START."},
     [ITEM_OVERLAY] = {24, "OVERLAY", 338, "THE CORNER SHOWS STAGE, ROOM AND CHEATS."},
     [ITEM_FPS] = {256, "FPS", 339, "THE CORNER SHOWS FRAMES PER SECOND."},
@@ -239,7 +295,7 @@ static const struct {
 // the pages of the main menu: a category is a list of rows (-1 ends it).
 // A future "quick item" button row of Controls goes next to KEYS.
 enum { CAT_TOP, CAT_DISPLAY, CAT_LANG, CAT_CONTROLS, CAT_QOL, CAT_DEV };
-static const s8 cat_rows[][16] = {
+static const s8 cat_rows[][28] = {
     [CAT_TOP] = {ITEM_LANGUAGE, ITEM_CAT_DISPLAY, ITEM_CAT_LANG,
                  ITEM_CAT_CONTROLS, ITEM_CAT_QOL, ITEM_CAT_CHEATS,
                  ITEM_CAT_DEV,
@@ -259,12 +315,33 @@ static const s8 cat_rows[][16] = {
                       ITEM_AVPANEL, ITEM_BACK, -1},
     [CAT_QOL] = {ITEM_SKIPPROLOGUE, ITEM_PROLOGUEFF, ITEM_CDROOMS,
                  ITEM_WARPMAP, ITEM_DIALOGSKIP, ITEM_HEROPULSE,
-                 ITEM_RELICTOG, ITEM_RELICHINT, ITEM_JPCARDS,
-                 ITEM_SATURN_BALANCE, ITEM_BACK, -1},
+                 ITEM_RELICTOG, ITEM_RELICHINT, ITEM_JPCARDS, ITEM_BACK, -1},
     [CAT_DEV] = {ITEM_OVERLAY, ITEM_FPS, ITEM_GLITCH_SAVE, ITEM_GLITCH_RING,
                  ITEM_EDITOR, ITEM_HDDUMP, ITEM_HDSTATS, ITEM_STITCH,
                  ITEM_AUTOREC, ITEM_RUMBLE_MIN, ITEM_RUMBLE_MAX,
-                 ITEM_RUMBLE_BALANCE, ITEM_BACK, -1},
+                 ITEM_RUMBLE_BALANCE, ITEM_BALANCE_SET,
+                 ITEM_BALANCE_SWORD_IFRAMES, ITEM_BALANCE_TERMINUS_EST,
+                 ITEM_BALANCE_MOURNEBLADE, ITEM_BALANCE_GREAT_SWORD,
+                 ITEM_BALANCE_BARE_HAND, ITEM_BALANCE_HOLY_ROD,
+                 ITEM_BALANCE_STAR_FLAIL, ITEM_BALANCE_RUNESWORD,
+                 ITEM_BALANCE_BAT_PENTAGRAM, ITEM_BALANCE_BASILARD,
+                 ITEM_BALANCE_NUNCHAKU, ITEM_BALANCE_CROUCH_BACKDASH,
+                 ITEM_BALANCE_WING_SMASH, ITEM_BACK, -1},
+};
+static const BalanceRule balance_rows[N_MAIN] = {
+    [ITEM_BALANCE_SWORD_IFRAMES] = BALANCE_SWORD_IFRAMES,
+    [ITEM_BALANCE_TERMINUS_EST] = BALANCE_TERMINUS_EST,
+    [ITEM_BALANCE_MOURNEBLADE] = BALANCE_MOURNEBLADE,
+    [ITEM_BALANCE_GREAT_SWORD] = BALANCE_GREAT_SWORD,
+    [ITEM_BALANCE_BARE_HAND] = BALANCE_BARE_HAND,
+    [ITEM_BALANCE_HOLY_ROD] = BALANCE_HOLY_ROD,
+    [ITEM_BALANCE_STAR_FLAIL] = BALANCE_STAR_FLAIL,
+    [ITEM_BALANCE_RUNESWORD] = BALANCE_RUNESWORD,
+    [ITEM_BALANCE_BAT_PENTAGRAM] = BALANCE_BAT_PENTAGRAM,
+    [ITEM_BALANCE_BASILARD] = BALANCE_BASILARD,
+    [ITEM_BALANCE_NUNCHAKU] = BALANCE_NUNCHAKU,
+    [ITEM_BALANCE_CROUCH_BACKDASH] = BALANCE_CROUCH_BACKDASH,
+    [ITEM_BALANCE_WING_SMASH] = BALANCE_WING_SMASH,
 };
 static int cat;      // the category on the main page
 static int cat_from; // the line of the top page that opened a page
@@ -1896,9 +1973,17 @@ static void Change(int dir) {
     } else if (it == ITEM_RUMBLE_BALANCE) {
         g_RumbleBalance = MAX(-50, MIN(50, g_RumbleBalance + dir * 5));
         PortIni_Save();
-    } else if (it == ITEM_SATURN_BALANCE) {
-        g_SaturnBalance ^= 1;
-        SaturnBalance_Apply();
+    } else if (it == ITEM_BALANCE_SET) {
+        BalanceSet set = Balance_DisplayedSet();
+        if (set == BALANCE_CUSTOM) {
+            set = dir > 0 ? BALANCE_PORT : BALANCE_SATURN;
+        } else {
+            set = (set + dir + BALANCE_CUSTOM) % BALANCE_CUSTOM;
+        }
+        Balance_Select(set);
+        PortIni_Save();
+    } else if (balance_rows[it]) {
+        Balance_Toggle(balance_rows[it]);
         PortIni_Save();
     } else if (it == ITEM_JPCARDS) {
         g_JpCards = (g_JpCards + dir + JP_CARDS_MODES) % JP_CARDS_MODES;
@@ -2980,6 +3065,12 @@ static void AddValue(char* line, int word, const char* en) {
 static int boot_val[N_MAIN], boot_set; // the values at the first draw
 
 static void ItemValue(char* line, int it) {
+    if (balance_rows[it]) {
+        bool saturn = Balance_UsesSaturn(balance_rows[it]);
+        AddValue(line, saturn ? P_BALANCE_SATURN : P_BALANCE_PS1,
+                 saturn ? "SATURN" : "PS1");
+        return;
+    }
     static const char* voices[VOICE_COUNT] = {"PS1 EN", "JP", "PSP EN"};
     static const char* sets[BUTTON_SETS] = {"NINTENDO", "XBOX",
                                             "PLAYSTATION"};
@@ -3098,9 +3189,12 @@ static void ItemValue(char* line, int it) {
         sprintf(tmp, "%d >", Haptic_BalancePercent(HAPTIC_RIGHT));
         Add(line, tmp);
         break;
-    case ITEM_SATURN_BALANCE:
-        AddValue(line, -1, g_SaturnBalance ? "SATURN" : "PS1");
+    case ITEM_BALANCE_SET: {
+        static const char* const names[] = {"PORT", "PS1", "SATURN", "CUSTOM"};
+        BalanceSet set = Balance_DisplayedSet();
+        AddValue(line, P_BALANCE_PORT + set, names[set]);
         break;
+    }
     case ITEM_JPCARDS:
         AddValue(line, g_JpCards == JP_CARDS_EXTRA ? 261
                        : g_JpCards == JP_CARDS_OFF ? P_OFF
@@ -3128,7 +3222,7 @@ static void ItemValue(char* line, int it) {
 }
 
 static void DrawMain(void) {
-    char lines[18][LINE_MAX];
+    char lines[LEN(cat_rows[0])][LINE_MAX];
     int n = MainRows(), i, it, col = 0, line, vis, ed = EditorRow();
     if (!boot_set) {
         boot_set = 1;

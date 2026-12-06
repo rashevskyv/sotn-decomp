@@ -24,7 +24,9 @@ int g_LookDead = INI_DEFAULT_look_stick_dead;
 int g_MapHeroPulse = INI_DEFAULT_map_hero_pulse;
 int g_MapHeroPeriod = INI_DEFAULT_map_hero_pulse_period;
 int g_JpCards = INI_DEFAULT_jp_cards;
-int g_SaturnBalance = INI_DEFAULT_saturn_balance;
+int g_BalanceSet = INI_DEFAULT_balance_set;
+int g_BalanceToggles = INI_DEFAULT_balance_toggles;
+static int legacy_balance;
 int g_RelicToggle = INI_DEFAULT_relic_toggle;
 int g_RelicHint = INI_DEFAULT_relic_hint;
 int g_Minimap = INI_DEFAULT_minimap;
@@ -325,11 +327,18 @@ void PortIni_Load(const char* path) {
     g_RumbleMax = INI_DEFAULT_rumble_max;
     g_RumbleBalance = INI_DEFAULT_rumble_balance;
     g_DebugAudioHaptic = INI_DEFAULT_debug_audio_haptic;
+    legacy_balance = INI_DEFAULT_saturn_balance;
+    g_BalanceSet = -1;
+    g_BalanceToggles = INI_DEFAULT_balance_toggles;
     if (file) {
         while (fgets(line, sizeof(line), file)) {
             ReadLine(line);
         }
         fclose(file);
+    }
+    if (g_BalanceSet < 0) {
+        g_BalanceSet = legacy_balance < 0 ? BALANCE_PORT
+                                        : legacy_balance ? BALANCE_SATURN : BALANCE_PS1;
     }
     g_RumbleBalance -= g_RumbleBalance % 5;
 

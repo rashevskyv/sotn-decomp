@@ -19,7 +19,7 @@ void EntityWeaponAttack(Entity* self) {
 #ifdef PLATFORM_PSYZ
     // From sotn-ultimate (renanbianchi), src/weapon/w_004.c: Holy Rod hitbox 11 X, 15 -> 22.
     extern u8 D_20000_8017B264[];
-    D_20000_8017B264[11 * 4] = g_SaturnBalance ? 22 : 15;
+    D_20000_8017B264[11 * 4] = Balance_UsesSaturn(BALANCE_HOLY_ROD) ? 22 : 15;
 #endif
     self->posX.val = PLAYER.posX.val;
     self->posY.val = PLAYER.posY.val;

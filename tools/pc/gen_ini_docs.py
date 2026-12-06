@@ -28,7 +28,7 @@ def rows():
             if rule == "SCALE":
                 allowed += ", or " + code("max")
             if save == "LEGACY":
-                desc += " The game reads this alias and saves music_source."
+                desc += " The game reads this key and omits it when saving."
             elif save == "DESKTOP":
                 desc += " The Switch omits this key when it saves."
             yield key, "int", code(default), allowed, desc

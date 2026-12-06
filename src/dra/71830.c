@@ -791,7 +791,7 @@ void PlayerStepCrouch(void) {
     }
 #ifdef PLATFORM_PSYZ
     // From sotn-ultimate (renanbianchi), src/dra/71830.c: Saturn gives backdash priority when rising from crouch.
-    if (g_SaturnBalance && PLAYER.step_s == 2 && func_8010FDF8(0x40000)) {
+    if (Balance_UsesSaturn(BALANCE_CROUCH_BACKDASH) && PLAYER.step_s == 2 && func_8010FDF8(0x40000)) {
         return;
     }
 #endif
@@ -2539,7 +2539,7 @@ void ControlBatForm(void) {
             SetPlayerAnim(0xC6);
 #ifdef PLATFORM_PSYZ
             // From sotn-ultimate (renanbianchi), src/dra/71830.c: Wing Smash starts at 6 -> 7.5 px/frame.
-            SetSpeedX(g_SaturnBalance ? FIX(7.5) : FIX(6));
+            SetSpeedX(Balance_UsesSaturn(BALANCE_WING_SMASH) ? FIX(7.5) : FIX(6));
 #else
             SetSpeedX(FIX(6));
 #endif
@@ -2781,7 +2781,7 @@ void ControlBatForm(void) {
         // When wing smash ends, force an un-transform
 #ifdef PLATFORM_PSYZ
         // From sotn-ultimate (renanbianchi), src/dra/71830.c: Wing Smash runs for 64 frames on PS1 and has no timer on Saturn.
-        if (!g_SaturnBalance && --g_WingSmashTimer == 0) {
+        if (!Balance_UsesSaturn(BALANCE_WING_SMASH) && --g_WingSmashTimer == 0) {
 #else
         if (--g_WingSmashTimer == 0) {
 #endif

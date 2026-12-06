@@ -301,7 +301,7 @@ void EntityWeaponAttack(Entity* self) {
 #ifdef PLATFORM_PSYZ
             // From sotn-ultimate (renanbianchi), src/weapon/w_017.c: Bat Pentagram shards, 128 -> 160 frames.
             self->ext.weapon.lifetime =
-                g_SaturnBalance && (self->params & 0x7F00) ? 160 : 128;
+                Balance_UsesSaturn(BALANCE_BAT_PENTAGRAM) && (self->params & 0x7F00) ? 160 : 128;
 #else
             self->ext.weapon.lifetime = 128;
 #endif

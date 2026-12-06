@@ -20,8 +20,8 @@ void EntityWeaponAttack(Entity* self) {
     extern u8 D_DD000_8017A7DC[];
     extern u8 D_DD000_8017A848[];
     // Last frame of the second swing: hitbox 4 -> 5. Hitbox 15 X: 17 -> 22.
-    D_DD000_8017A7DC[0x11] = g_SaturnBalance ? 0x0A : 0x08;
-    D_DD000_8017A848[15 * 4] = g_SaturnBalance ? 22 : 17;
+    D_DD000_8017A7DC[0x11] = Balance_UsesSaturn(BALANCE_BASILARD) ? 0x0A : 0x08;
+    D_DD000_8017A848[15 * 4] = Balance_UsesSaturn(BALANCE_BASILARD) ? 22 : 17;
 #endif
     self->posX.val = PLAYER.posX.val;
     self->posY.val = PLAYER.posY.val;

@@ -4,17 +4,54 @@
 #include <enemies.h>
 #include <items.h>
 
-int g_SaturnBalance;
+int g_BalanceSet, g_BalanceToggles;
 Equipment g_EquipDefs[217 + NUM_SATURN_HAND_ITEMS];
 EnemyDef g_EnemyDefs[400];
+Accessory g_AccessoryDefs[90];
+s32 g_StatBuffTimers[16];
 s8 D_800B0188[12 * 4];
 
 PlayerStatus g_Status;
 s32 g_ExpNext[] = {0, 0, 100, 200, 300};
 
 u32 CheckAndDoLevelUp(void);
+s32 CalcAttack(u32 equipId, u32 otherEquipId);
 
-static void CheckTables(bool saturn) {
+long SquareRoot0(long value) {
+    assert(value == 0);
+    return 0;
+}
+
+// One expected Saturn flag per preset, in Port / PS1 / Saturn order.
+static const struct {
+    BalanceRule rule;
+    bool tunable;
+    bool saturn[BALANCE_CUSTOM];
+} cases[] = {
+    {BALANCE_SWORD_IFRAMES, true, {true, false, true}},
+    {BALANCE_TERMINUS_EST, true, {false, false, true}},
+    {BALANCE_MOURNEBLADE, true, {false, false, true}},
+    {BALANCE_GREAT_SWORD, true, {true, false, true}},
+    {BALANCE_BARE_HAND, true, {false, false, true}},
+    {BALANCE_KNUCKLES, false, {true, false, true}},
+    {BALANCE_HOLY_ROD, true, {true, false, true}},
+    {BALANCE_STAR_FLAIL, true, {false, false, true}},
+    {BALANCE_RUNESWORD, true, {false, false, true}},
+    {BALANCE_BAT_PENTAGRAM, true, {false, false, true}},
+    {BALANCE_BASILARD, true, {true, false, true}},
+    {BALANCE_NUNCHAKU, true, {false, false, true}},
+    {BALANCE_JEWEL_SWORD, false, {true, false, true}},
+    {BALANCE_RICHTER_ATTACK, false, {true, false, true}},
+    {BALANCE_FIRE_WARG_DROP, false, {true, false, true}},
+    {BALANCE_SPEAR_GUARD, false, {false, false, true}},
+    {BALANCE_CROUCH_BACKDASH, true, {false, false, true}},
+    {BALANCE_WING_SMASH, true, {false, false, true}},
+    {BALANCE_FULL_MP, false, {true, false, true}},
+    {BALANCE_RICHTER_HP, false, {true, false, true}},
+    {BALANCE_TIME_STOP, false, {false, false, true}},
+};
+
+static void CheckTables(unsigned saturn) {
     static const u8 items[] = {
         104, 105, 106, 108, 110, 111, 112, 113, 115, 116, 117,
         118, 122, 123, 124, 125, 126, 139, 140, 141, 168,
@@ -24,27 +61,31 @@ static void CheckTables(bool saturn) {
         {18, 12, 18, 19, 21},
         {23, 17, 28, 30, 30},
     };
-    g_SaturnBalance = saturn;
-    SaturnBalance_Apply();
     for (size_t i = 0; i < LEN(items); i++) {
         assert(g_EquipDefs[items[i]].enemyInvincibilityFrames ==
-               (saturn ? 21 : 14));
+               ((saturn & BALANCE_SWORD_IFRAMES) ? 21 : 14));
     }
     assert(g_EquipDefs[ITEM_JEWEL_SWORD].enemyInvincibilityFrames == 0);
-    assert(g_EquipDefs[ITEM_TERMINUS_EST].unk14 == (saturn ? 5 : 2));
-    assert(g_EquipDefs[ITEM_MOURNEBLADE].unk14 == (saturn ? 6 : 2));
-    assert(g_EquipDefs[ITEM_GREAT_SWORD].lockDuration == (saturn ? 16 : 18));
+    assert(g_EquipDefs[ITEM_TERMINUS_EST].unk14 ==
+           ((saturn & BALANCE_TERMINUS_EST) ? 5 : 2));
+    assert(g_EquipDefs[ITEM_MOURNEBLADE].unk14 ==
+           ((saturn & BALANCE_MOURNEBLADE) ? 6 : 2));
+    assert(g_EquipDefs[ITEM_GREAT_SWORD].lockDuration ==
+           ((saturn & BALANCE_GREAT_SWORD) ? 16 : 18));
     for (size_t i = 0; i < LEN(hitboxes); i++) {
-        assert(D_800B0188[4 * hitboxes[i]] == reach[saturn][i]);
+        assert(D_800B0188[4 * hitboxes[i]] ==
+               reach[!!(saturn & BALANCE_BARE_HAND)][i]);
     }
-    assert(g_EnemyDefs[ENEMY_RICHTER].attack == (saturn ? 45 : 25));
-    assert(g_EnemyDefs[ENEMY_FIRE_WARG].rareItemDropRate == (saturn ? 8 : 4));
+    assert(g_EnemyDefs[ENEMY_RICHTER].attack ==
+           ((saturn & BALANCE_RICHTER_ATTACK) ? 45 : 25));
+    assert(g_EnemyDefs[ENEMY_FIRE_WARG].rareItemDropRate ==
+           ((saturn & BALANCE_FIRE_WARG_DROP) ? 8 : 4));
     assert(g_EnemyDefs[ENEMY_SPEAR_GUARD].flags ==
-           (saturn ? 0x9A00D410 : 0xAA00D410));
+           ((saturn & BALANCE_SPEAR_GUARD) ? 0x9A00D410 : 0xAA00D410));
 }
 
-static void CheckLevelUp(bool saturn, s32 mp) {
-    g_SaturnBalance = saturn;
+static void CheckLevelUp(BalanceSet set, s32 mp) {
+    Balance_Select(set);
     g_Status.level = 1;
     g_Status.exp = 200;
     g_Status.mpMax = 20;
@@ -53,15 +94,57 @@ static void CheckLevelUp(bool saturn, s32 mp) {
     assert(CheckAndDoLevelUp() == 1);
     assert(g_Status.level == 3);
     assert(g_Status.mpMax >= 28 && g_Status.mpMax <= 30);
-    assert(g_Status.mp == (saturn && mp == 20 ? g_Status.mpMax : mp));
+    assert(
+        g_Status.mp == (set != BALANCE_PS1 && mp == 20 ? g_Status.mpMax : mp));
 }
 
 int main(void) {
-    CheckTables(false);
-    CheckTables(true);
-    CheckTables(false);
-    CheckLevelUp(false, 20);
-    CheckLevelUp(true, 20);
-    CheckLevelUp(true, 19);
+    static const int gems[] = {1, 3, 6, 10, 16, 23, 32};
+
+    g_EnemyDefs[ENEMY_FIRE_WARG].hitPoints = 200;
+    g_EquipDefs[ITEM_JEWEL_SWORD].attack = 10;
+    g_EquipDefs[ITEM_GREAT_SWORD].attack = 10;
+    g_Status.equipment[ACCESSORY_1_SLOT] = ITEM_TURQUOISE;
+    g_Status.equipment[ACCESSORY_2_SLOT] = ITEM_DIAMOND;
+    for (BalanceSet set = BALANCE_PORT; set < BALANCE_CUSTOM; set++) {
+        Balance_Select(set);
+        assert(Balance_DisplayedSet() == set);
+        unsigned expected = 0;
+        for (size_t i = 0; i < LEN(cases); i++) {
+            if (cases[i].saturn[set]) {
+                expected |= cases[i].rule;
+            }
+            assert(Balance_UsesSaturn(cases[i].rule) == cases[i].saturn[set]);
+        }
+        CheckTables(expected);
+        assert(g_EnemyDefs[ENEMY_FIRE_WARG].hitPoints == 200);
+        for (size_t i = 0; i < LEN(gems); i++) {
+            assert(Balance_JewelBonus(ITEM_ZIRCON + i) ==
+                   (set == BALANCE_PS1 ? 0 : gems[i]));
+        }
+        assert(Balance_JewelBonus(ITEM_ZIRCON - 1) == 0);
+        assert(Balance_JewelBonus(ITEM_DIAMOND + 1) == 0);
+        assert(
+            CalcAttack(ITEM_JEWEL_SWORD, 0) == (set == BALANCE_PS1 ? 10 : 48));
+        assert(CalcAttack(ITEM_GREAT_SWORD, 0) == 10);
+
+        for (size_t i = 0; i < LEN(cases); i++) {
+            Balance_Toggle(cases[i].rule);
+            assert(Balance_DisplayedSet() ==
+                   (cases[i].tunable ? BALANCE_CUSTOM : set));
+            unsigned toggled =
+                expected ^ (cases[i].tunable ? cases[i].rule : 0);
+            for (size_t j = 0; j < LEN(cases); j++) {
+                assert(Balance_UsesSaturn(cases[j].rule) ==
+                       ((toggled & cases[j].rule) != 0));
+            }
+            CheckTables(toggled);
+            Balance_Select(set);
+            assert(Balance_DisplayedSet() == set);
+            CheckTables(expected);
+        }
+        CheckLevelUp(set, 20);
+        CheckLevelUp(set, 19);
+    }
     return 0;
 }

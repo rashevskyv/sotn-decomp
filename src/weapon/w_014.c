@@ -65,7 +65,7 @@ void EntityWeaponAttack(Entity* self) {
         DestroyEntityWeapon(true);
 #ifdef PLATFORM_PSYZ
         // From sotn-ultimate (renanbianchi), src/weapon/w_014.c: Runesword projectile hitbox, 4x4 -> 6x6.
-        self->hitboxWidth = self->hitboxHeight = g_SaturnBalance ? 6 : 4;
+        self->hitboxWidth = self->hitboxHeight = Balance_UsesSaturn(BALANCE_RUNESWORD) ? 6 : 4;
 #else
         self->hitboxHeight = 4;
         self->hitboxWidth = 4;
@@ -245,7 +245,7 @@ s32 func_ptr_80170004(Entity* self) {
         self->enemyId = self->ext.weapon.parent->enemyId;
 #ifdef PLATFORM_PSYZ
         // From sotn-ultimate (renanbianchi), src/weapon/w_014.c: Runesword projectile hitbox, 4x4 -> 6x6.
-        self->hitboxWidth = self->hitboxHeight = g_SaturnBalance ? 6 : 4;
+        self->hitboxWidth = self->hitboxHeight = Balance_UsesSaturn(BALANCE_RUNESWORD) ? 6 : 4;
 #else
         self->hitboxWidth = 4;
         self->hitboxHeight = 4;

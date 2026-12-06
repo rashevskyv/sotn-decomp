@@ -91,14 +91,16 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `hd_dump` | int | `0` | 0–1 | Write sampled pictures to data/textures/dump/. This slows the game. |
 | `hd_stats` | int | `0` | 0–1 | Log HD and frame statistics every two seconds and show HD counts with fps enabled. |
 | `music_source` | enum | `original` | `original`, `enhanced` | Play disc audio or use matching MP3 and FLAC tracks from music/ when available. |
-| `music_files` | int | `0` | 0–1 | Read the legacy music_source setting as 0 for original or 1 for enhanced. The game reads this alias and saves music_source. |
+| `music_files` | int | `0` | 0–1 | Read the legacy music_source setting as 0 for original or 1 for enhanced. The game reads this key and omits it when saving. |
 | `room_stitch` | int | `0` | 0–1 | Join selected adjacent rooms into one wide room. |
 | `room_edge_fade` | int | `1` | 0–1 | Fade wide room edges to black instead of drawing the older edge fill. |
 | `elevator_front_ornaments` | int | `1` | 0–1 | Draw the Alchemy Laboratory elevator lattice in front of the lift and player. |
 | `hud_liquid_motion` | int | `1` | 0–1 | Animate the hearts liquid in the HUD. |
 | `skip_cd_rooms` | int | `0` | 0–1 | Skip the CD loading corridor between areas. |
 | `show_loading_text` | int | `0` | 0–1 | Show the loading text and logo while a stage loads. |
-| `saturn_balance` | int | `0` | 0–1 | Use Saturn balance for weapons, enemies and moves. |
+| `balance_set` | enum | `port` | `port`, `ps1`, `saturn` | Base balance set. Custom toggles keep this set for all other rules. |
+| `balance_toggles` | int | `-1` | -1–8388607 | Custom Saturn rules: bit Bn-1 for each development-menu toggle. -1 uses the set defaults. |
+| `saturn_balance` | int | `-1` | 0–1 | Read the C184 balance setting as 0 for PS1 or 1 for Saturn when balance_set is absent. The game reads this key and omits it when saving. |
 | `quick_item` | int | `1` | 0–1 | Enable the Pocket item slot on the Equip screen. |
 | `equip_sort_hand` | enum | `manual` | `manual`, `type`, `name`, `attack`, `defense` | Sort the hand equipment list. Manual preserves the saved order. |
 | `equip_sort_body` | enum | `manual` | `manual`, `name`, `attack`, `defense` | Sort the body equipment list. Manual preserves the saved order. |

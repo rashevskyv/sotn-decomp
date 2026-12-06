@@ -451,6 +451,12 @@ s32 CalcAttack(u32 equipId, u32 otherEquipId) {
     if (equipId == ITEM_SWORD_FAMILIAR) {
         totalAttack += g_Status.statsFamiliars[FAM_STATS_SWORD].level;
     }
+#ifdef PLATFORM_PSYZ
+    if (equipId == ITEM_JEWEL_SWORD) {
+        totalAttack += Balance_JewelBonus(g_Status.equipment[ACCESSORY_1_SLOT]);
+        totalAttack += Balance_JewelBonus(g_Status.equipment[ACCESSORY_2_SLOT]);
+    }
+#endif
     if (g_StatBuffTimers[SBT_ATK]) {
         totalAttack += 20;
     }

@@ -34,11 +34,11 @@ void EntityWeaponAttack(Entity* self) {
     // From sotn-ultimate (renanbianchi), src/weapon/w_001.c: knuckle hitbox X offsets 4/6/8/10/11.
     // PS1 18/12/18/19/21 -> Saturn 23/17/28/30/30.
     extern u8 D_B000_8017AEF8[];
-    D_B000_8017AEF8[4 * 4] = g_SaturnBalance ? 23 : 18;
-    D_B000_8017AEF8[6 * 4] = g_SaturnBalance ? 17 : 12;
-    D_B000_8017AEF8[8 * 4] = g_SaturnBalance ? 28 : 18;
-    D_B000_8017AEF8[10 * 4] = g_SaturnBalance ? 30 : 19;
-    D_B000_8017AEF8[11 * 4] = g_SaturnBalance ? 30 : 21;
+    D_B000_8017AEF8[4 * 4] = Balance_UsesSaturn(BALANCE_KNUCKLES) ? 23 : 18;
+    D_B000_8017AEF8[6 * 4] = Balance_UsesSaturn(BALANCE_KNUCKLES) ? 17 : 12;
+    D_B000_8017AEF8[8 * 4] = Balance_UsesSaturn(BALANCE_KNUCKLES) ? 28 : 18;
+    D_B000_8017AEF8[10 * 4] = Balance_UsesSaturn(BALANCE_KNUCKLES) ? 30 : 19;
+    D_B000_8017AEF8[11 * 4] = Balance_UsesSaturn(BALANCE_KNUCKLES) ? 30 : 21;
 #endif
 
     params = (self->params & 0x7FFF) >> 8;

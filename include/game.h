@@ -1064,8 +1064,44 @@ void Wide_OverlayEnv(DRAWENV* out);
 // Mark b of the button set (PS index), its 11 rows from x, y, drawn this frame
 // over the game (the Librarian's compare window).
 void PortMenu_Mark(int x, int y, int b);
-extern int g_SaturnBalance;
-void SaturnBalance_Apply(void);
+typedef enum {
+    BALANCE_PORT,
+    BALANCE_PS1,
+    BALANCE_SATURN,
+    BALANCE_CUSTOM,
+} BalanceSet;
+
+typedef enum {
+    BALANCE_SWORD_IFRAMES = 1 << 0,
+    BALANCE_TERMINUS_EST = 1 << 1,
+    BALANCE_MOURNEBLADE = 1 << 2,
+    BALANCE_GREAT_SWORD = 1 << 3,
+    BALANCE_BARE_HAND = 1 << 5,
+    BALANCE_KNUCKLES = 1 << 6,
+    BALANCE_HOLY_ROD = 1 << 7,
+    BALANCE_STAR_FLAIL = 1 << 8,
+    BALANCE_RUNESWORD = 1 << 9,
+    BALANCE_BAT_PENTAGRAM = 1 << 10,
+    BALANCE_BASILARD = 1 << 11,
+    BALANCE_NUNCHAKU = 1 << 12,
+    BALANCE_JEWEL_SWORD = 1 << 13,
+    BALANCE_RICHTER_ATTACK = 1 << 14,
+    BALANCE_FIRE_WARG_DROP = 1 << 15,
+    BALANCE_SPEAR_GUARD = 1 << 16,
+    BALANCE_CROUCH_BACKDASH = 1 << 17,
+    BALANCE_WING_SMASH = 1 << 18,
+    BALANCE_FULL_MP = 1 << 19,
+    BALANCE_RICHTER_HP = 1 << 20,
+    BALANCE_TIME_STOP = 1 << 22,
+} BalanceRule;
+
+extern int g_BalanceSet, g_BalanceToggles;
+bool Balance_UsesSaturn(BalanceRule rule);
+BalanceSet Balance_DisplayedSet(void);
+void Balance_Select(BalanceSet set);
+void Balance_Toggle(BalanceRule rule);
+void Balance_Apply(void);
+int Balance_JewelBonus(unsigned accessory);
 // the Pocket (src/pc/quick_item.c): a food, medicine or Library card
 // (item id, 0 = none) used on L2; sotn.ini quick_item = 0|1 (1).
 extern u32 g_QuickItem;

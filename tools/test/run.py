@@ -226,7 +226,7 @@ def t_saturn_balance(_o):
             "-D_internal_version_us", "-DHARD_LINK", "-DNON_MATCHING",
             "-Iinclude", "-Isrc/dra", "-I", str(psyz_include),
             "tools/test/saturn_balance.c", "src/pc/saturn_balance.c",
-            "src/dra/5D5BC.c", "-o", str(exe),
+            "src/dra/5D5BC.c", "src/dra/menu.c", "-o", str(exe),
         ], cwd=REPO)
         assert result.returncode == 0, "compile: " + result.stderr[-3000:]
         result = sh([str(exe)])

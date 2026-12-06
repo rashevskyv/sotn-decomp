@@ -671,7 +671,7 @@ void EntityAlucard() {
     }
 #ifdef PLATFORM_PSYZ
     // From sotn-ultimate (renanbianchi), src/dra/692E8.c: time-stop dim on PS1 only.
-    if (!g_SaturnBalance && g_unkGraphicsStruct.D_800973FC != 0 &&
+    if (!Balance_UsesSaturn(BALANCE_TIME_STOP) && g_unkGraphicsStruct.D_800973FC != 0 &&
         D_80137FB8 == 0) {
 #else
     if (g_unkGraphicsStruct.D_800973FC != 0 && D_80137FB8 == 0) {
