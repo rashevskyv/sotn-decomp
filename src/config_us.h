@@ -27,6 +27,7 @@ SubweaponDef g_SubwpnDefs[] = {
 #ifdef PLATFORM_PSYZ
 // the Saturn's numbers from its GAME.PRG (tools/saturn/saturn_items.py)
 #include "saturn_items.h"
+#include "pc/woodland_spell.h"
 #endif
 
 Equipment g_EquipDefs[] = {
@@ -42,6 +43,7 @@ Equipment g_EquipDefs[] = {
      SATURN_EQUIP_WOODLAND_SHIELD},
     {_S("Twin blade axe"), "Two\x81\x7C" "bladed battle axe",
      SATURN_EQUIP_DOUBLE_BLADE_AXE},
+    [WOODLAND_SPELL] = {0},
 #endif
 };
 

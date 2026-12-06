@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "dra.h"
 #include "dra_bss.h"
+#ifdef PLATFORM_PSYZ
+#include "../pc/woodland_spell.h"
+void CheckWeaponCombo(void);
+#endif
 
 void func_8010E42C(u32 substep) {
     PLAYER.step = Player_Teleport;
@@ -429,6 +433,9 @@ int func_8010EDB8(void) {
         hand = 0;
     }
     if (attBtnsPressed == (PAD_SQUARE | PAD_CIRCLE)) {
+#ifdef PLATFORM_PSYZ
+        CheckWeaponCombo(); // balance can change while the same items stay equipped
+#endif
         if (!g_Player.unk72 && D_8013AEE4) {
             var_s2 = D_8013AEE4 & ~0x80000000;
             if (var_s2) {
@@ -541,6 +548,8 @@ block_45:
             CreateEntFactoryFromEntity(g_CurrentEntity, FACTORY(BP_57, 1), 0);
             goto block_70;
 #ifdef PLATFORM_PSYZ
+        } else if (var_s7 && equipped_id == WOODLAND_SPELL) {
+            ent6C = WoodlandSpell_Spawn(hand);
         } else if (g_QuickUse && equipped_item->unk13 == 50) {
             ent6C = QuickItem_SpawnFood(equipped_id); // not a hand 1 program
 #endif

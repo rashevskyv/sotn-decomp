@@ -3,6 +3,8 @@
 #include <game.h>
 #include <enemies.h>
 #include <items.h>
+#include "saturn_weapon_pc.h"
+#include "woodland_spell.h"
 
 extern Equipment g_EquipDefs[];
 extern EnemyDef g_EnemyDefs[];
@@ -21,12 +23,13 @@ static const unsigned set_rules[BALANCE_CUSTOM] = {
         BALANCE_SWORD_IFRAMES | BALANCE_GREAT_SWORD | BALANCE_KNUCKLES |
         BALANCE_HOLY_ROD | BALANCE_BASILARD | BALANCE_JEWEL_SWORD |
         BALANCE_RICHTER_ATTACK | BALANCE_FIRE_WARG_DROP | BALANCE_FULL_MP |
-        BALANCE_RICHTER_HP,
+        BALANCE_RICHTER_HP | BALANCE_WOODLAND_SPELL,
     [BALANCE_PS1] = 0,
     [BALANCE_SATURN] =
         TUNABLE_RULES | BALANCE_KNUCKLES | BALANCE_JEWEL_SWORD |
         BALANCE_RICHTER_ATTACK | BALANCE_FIRE_WARG_DROP | BALANCE_SPEAR_GUARD |
-        BALANCE_FULL_MP | BALANCE_RICHTER_HP | BALANCE_TIME_STOP,
+        BALANCE_FULL_MP | BALANCE_RICHTER_HP | BALANCE_TIME_STOP |
+        BALANCE_WOODLAND_SPELL,
 };
 
 bool Balance_UsesSaturn(BalanceRule rule) {
@@ -68,7 +71,35 @@ int Balance_JewelBonus(unsigned accessory) {
                : 0;
 }
 
+bool Balance_WoodlandActive(void) {
+    return g_EquipDefs[WOODLAND_SPELL].comboSub != 0;
+}
+
 void Balance_Apply(void) {
+    const bool woodland = Balance_UsesSaturn(BALANCE_WOODLAND_SPELL) &&
+                          PcSaturnWeapon_PrepareWoodland();
+    const unsigned combo = woodland ? WOODLAND_COMBO : 0;
+    g_EquipDefs[ITEM_SHIELD_ROD].comboMain = 0x3FFE | combo;
+    g_EquipDefs[ITEM_MABLUNG_SWORD].comboMain = 0x3FFE | combo;
+    g_EquipDefs[ITEM_WOODLAND_SHIELD].comboSub =
+        woodland ? combo : g_EquipDefs[ITEM_LEATHER_SHIELD].comboSub;
+    g_EquipDefs[WOODLAND_SPELL] = woodland ? (Equipment){
+        .attack = 30,
+        .itemCategory = ITEM_SWORD,
+        .weaponId = 61,
+        .unk11 = 5,
+        .playerAnim = 0xBA, // the PS1 index of the shield-spell pose
+        .unk13 = 86,
+        .chainLimit = 1,
+        .enemyInvincibilityFrames = 30,
+        .comboSub = WOODLAND_COMBO,
+        .mpUsage = WOODLAND_MP,
+        .stunFrames = 200,
+        .hitType = 2,
+        .hitEffect = 1,
+        .criticalRate = 1,
+    } : (Equipment){0};
+
     // From sotn-ultimate (renanbianchi),
     // mods/sotn-ultimate/tools/gen_saturn_balance.py: equipment values. Enemy
     // invincibility after a hit with these weapons: 14 -> 21.

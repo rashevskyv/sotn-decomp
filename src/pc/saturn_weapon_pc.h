@@ -45,6 +45,13 @@ bool PcSaturnWeapon_GetTexture(
     const PcSaturnWeapon* weapon, unsigned hand, size_t image, size_t bank,
     PcSaturnWeaponTexture* texture);
 
+bool PcSaturnWeapon_PrepareWoodland(void);
+void PcSaturnWeapon_UploadWoodland(unsigned hand);
+bool PcSaturnWeapon_WoodlandTexture(
+    unsigned hand, unsigned image, unsigned bank,
+    PcSaturnWeaponTexture* texture);
+bool PcSaturnWeapon_WoodlandPart(SatAssetPart* part);
+
 #ifndef NDEBUG
 void PcSaturnWeapon_DebugFrame(void);
 #endif

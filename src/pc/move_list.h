@@ -20,6 +20,10 @@ typedef struct {
     const char* input;
 } Move;
 
+static const Move alucard_moves[] = {
+    {WOODLAND_NAME, WOODLAND_NAME_EN, ATTACK "+" KICK},
+};
+
 static const Move richter_moves[] = {
     {532, "Item crash", CRASH},
     {530, "Blade dash", BLADE},
@@ -86,6 +90,8 @@ static const struct {
     int word;
     const char* en;
 } move_lists[] = {
+    [PLAYER_ALUCARD] = {
+        alucard_moves, LEN(alucard_moves), P_ALUCARD, "Alucard"},
     [PLAYER_RICHTER] = {
         richter_moves, LEN(richter_moves), P_RICHTER, "Richter"},
     [PLAYER_MARIA] = {

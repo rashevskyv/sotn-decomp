@@ -617,7 +617,7 @@ extern EnemyDef g_EnemyDefs[400];
 #endif
 extern Accessory g_AccessoryDefs[90];
 #ifdef PLATFORM_PSYZ
-extern Equipment g_EquipDefs[217 + NUM_SATURN_HAND_ITEMS]; // items.h
+extern Equipment g_EquipDefs[ITEM_WOODLAND_SPELL + 1];
 #else
 extern Equipment g_EquipDefs[217];
 #endif

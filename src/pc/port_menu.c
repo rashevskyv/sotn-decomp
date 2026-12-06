@@ -5102,6 +5102,7 @@ static void DrawQueued(OT_TYPE* ot) {
     queued_count = 0;
 }
 
+#include "woodland_spell.h"
 #include "move_list.h"
 
 // two rows each: a name, then its command (22 rows); a low 16:9 view has
@@ -5112,14 +5113,30 @@ static int MovesPerPage(void) {
     return y1 - y0 >= 76 + 5 * 22 ? 6 : 5;
 }
 static int move_page;
+static bool alucard_moves_open;
 
 bool MoveList_Active(void) {
-    return g_GameState == Game_Play && g_GameEngineStep == Engine_0x70 &&
+    if (g_GameState != Game_Play) {
+        return false;
+    }
+    if (g_PlayableCharacter == PLAYER_ALUCARD) {
+        return alucard_moves_open && g_GameEngineStep == Engine_Menu &&
+               Balance_WoodlandActive();
+    }
+    return g_GameEngineStep == Engine_0x70 &&
            (unsigned)g_PlayableCharacter < LEN(move_lists) &&
            move_lists[g_PlayableCharacter].moves;
 }
 
-void MoveList_Reset(void) { move_page = 0; }
+void MoveList_Reset(void) {
+    move_page = 0;
+    alucard_moves_open = false;
+}
+
+void MoveList_OpenAlucard(void) {
+    MoveList_Reset();
+    alucard_moves_open = true;
+}
 
 static int MoveListPages(void) {
     return (move_lists[g_PlayableCharacter].count + MovesPerPage() - 1) /
@@ -5241,7 +5258,14 @@ static void DrawMoveList(void) {
     for (int i = first; i < last; i++) {
         const Move* move = &move_lists[player].moves[i];
         MoveText(x, y, move->word, move->en, false);
-        MoveCommand(x + 3, y + 12, move->input); // marks: 11 rows from y - 2
+        if (player == PLAYER_ALUCARD) {
+            const char command[] = {g_Settings.buttonConfig[0] + 1, '+',
+                                    g_Settings.buttonConfig[1] + 1, 0};
+            MoveCommand(x + 3, y + 12, command);
+            MoveText(x + 3, y + 26, WOODLAND_HELP, WOODLAND_HELP_EN, false);
+        } else {
+            MoveCommand(x + 3, y + 12, move->input); // marks: 11 rows from y - 2
+        }
         y += pitch;
         for (const char* c = move->input; *c; c++) {
             y += *c == '\n' ? 11 : 0;

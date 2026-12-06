@@ -8,62 +8,82 @@
 #define WEAPON_PRG SOTN_DATA_DIR "/SATURN/WEAPON0.PRG"
 #define WEAPON_CHR SOTN_DATA_DIR "/SATURN/WEAPON0.CHR"
 
-static bool pack_atlas(PcSaturnWeapon* weapon) {
-    const SatAsset* asset = &weapon->asset;
-    if (asset->image_count > SAT_WEAPON_IMAGES ||
-        asset->palette_count > N_WEAPON_PAL) {
-        return false;
+static bool pack_image(const SatAssetImage* image, u32* atlas, unsigned stride,
+                       unsigned u, unsigned v) {
+    for (unsigned y = 0; y < image->height; ++y) {
+        u8 row[SAT_WEAPON_WIDTH];
+        if (SatAsset_DecodeRow(image, y, row, sizeof(row)) != SAT_ASSET_OK) {
+            return false;
+        }
+        for (unsigned x = 0; x < image->width; ++x) {
+            const unsigned pixel = (v + y) * stride + u + x;
+            atlas[pixel / 8] |= (u32)row[x] << (pixel % 8 * 4);
+        }
     }
+    return true;
+}
 
-    memset(weapon->atlas, 0, sizeof(weapon->atlas));
+static void pack_palette(
+    const SatAsset* asset, size_t bank, u32* words, bool translucent) {
+    for (size_t pair = 0; pair < 8; ++pair) {
+        u32 word = 0;
+        for (unsigned half = 0; half < 2; ++half) {
+            SatAssetColor color;
+            SatAsset_GetColor(asset, bank, pair * 2 + half, &color);
+            u16 rgb = color.rgba8[0] >> 3 | (color.rgba8[1] >> 3) << 5 |
+                      (color.rgba8[2] >> 3) << 10;
+            // PSX reserves word zero for transparency, including black.
+            if (color.rgba8[3]) {
+                word |= (u32)(rgb | (translucent || !rgb ? 0x8000 : 0))
+                        << (16 * half);
+            }
+        }
+        words[pair] = word;
+    }
+}
+
+static bool pack_images(const SatAsset* asset, PcSaturnWeaponImage* images,
+                        u32* pixels, unsigned width, unsigned height) {
     unsigned u = 0, v = 0, row_height = 0;
     for (size_t i = 0; i < asset->image_count; ++i) {
         SatAssetImage image;
         SatAsset_GetImage(asset, i, &image);
-        if (image.width > SAT_WEAPON_WIDTH ||
-            image.height > SAT_WEAPON_HEIGHT) {
+        if (image.width > width || image.height > height) {
             return false;
         }
-        if (u + image.width > SAT_WEAPON_WIDTH) {
+        if (u + image.width > width) {
             u = 0;
             v += row_height;
             row_height = 0;
         }
-        if (v + image.height > SAT_WEAPON_HEIGHT) {
+        if (v + image.height > height) {
             return false;
         }
-        weapon->images[i] =
-            (PcSaturnWeaponImage){u, v, image.width, image.height};
-        for (unsigned y = 0; y < image.height; ++y) {
-            u8 row[SAT_WEAPON_WIDTH];
-            if (SatAsset_DecodeRow(&image, y, row, sizeof(row)) !=
-                SAT_ASSET_OK) {
-                return false;
-            }
-            for (unsigned x = 0; x < image.width; ++x) {
-                const unsigned pixel = (v + y) * SAT_WEAPON_WIDTH + u + x;
-                weapon->atlas[pixel / 8] |= (u32)row[x] << (pixel % 8 * 4);
-            }
+        images[i] = (PcSaturnWeaponImage){u, v, image.width, image.height};
+        if (!pack_image(&image, pixels, width, u, v)) {
+            return false;
         }
         u += image.width;
         if (image.height > row_height) {
             row_height = image.height;
         }
     }
+    return true;
+}
+
+static bool pack_atlas(PcSaturnWeapon* weapon) {
+    const SatAsset* asset = &weapon->asset;
+    if (asset->image_count > SAT_WEAPON_IMAGES ||
+        asset->palette_count > N_WEAPON_PAL) {
+        return false;
+    }
+    memset(weapon->atlas, 0, sizeof(weapon->atlas));
+    if (!pack_images(asset, weapon->images, weapon->atlas, SAT_WEAPON_WIDTH,
+                     SAT_WEAPON_HEIGHT)) {
+        return false;
+    }
     for (size_t bank = 0; bank < asset->palette_count; ++bank) {
-        for (size_t pair = 0; pair < 8; ++pair) {
-            u32 word = 0;
-            for (unsigned half = 0; half < 2; ++half) {
-                SatAssetColor color;
-                SatAsset_GetColor(asset, bank, pair * 2 + half, &color);
-                u16 rgb = color.rgba8[0] >> 3 | (color.rgba8[1] >> 3) << 5 |
-                          (color.rgba8[2] >> 3) << 10;
-                // PSX reserves word zero for transparency, including black.
-                word |= (u32)(color.rgba8[3] ? (rgb ? rgb : 0x8000) : 0)
-                        << (16 * half);
-            }
-            weapon->palettes[bank][pair] = word;
-        }
+        pack_palette(asset, bank, weapon->palettes[bank], false);
     }
     return true;
 }
@@ -136,6 +156,124 @@ bool PcSaturnWeapon_GetTexture(
     texture->tpage = GetTPage(0, 0, page.x, page.y);
     texture->clut = GetClut(palette.x, palette.y);
     return true;
+}
+// Both stock Leather Shield pages leave u >= 80 empty. Keep their sprites
+// and spell usable and put the Saturn art in that strip of the equipped hand.
+enum {
+    WOODLAND_U = 80,
+    WOODLAND_WIDTH = SAT_WEAPON_WIDTH - WOODLAND_U,
+    WOODLAND_HEIGHT = 120,
+    WOODLAND_FLASH_Y = 64,
+    WOODLAND_BANK = N_WEAPON_PAL - 3,
+};
+
+static PcSaturnWeapon woodland;
+static PcSaturnWeaponImage woodland_flash;
+static u32 woodland_pixels[WOODLAND_WIDTH * WOODLAND_HEIGHT / 8];
+static u32 woodland_flash_palette[8];
+
+static u32 fingerprint(const u8* bytes, size_t size) {
+    u32 hash = 0x811C9DC5;
+    for (size_t i = 0; i < size; i++) {
+        hash = (hash ^ bytes[i]) * 0x01000193;
+    }
+    return hash;
+}
+
+bool PcSaturnWeapon_PrepareWoodland(void) {
+    static bool attempted;
+    if (attempted) {
+        return woodland.ready;
+    }
+    attempted = true;
+    bool loaded = PcSaturnWeapon_Load(&woodland, 61, 0x060D76BC, 66);
+    woodland.ready = false;
+    if (!loaded ||
+        fingerprint(woodland.prg, sizeof(woodland.prg)) != 0x24A16563 ||
+        fingerprint(woodland.chr, sizeof(woodland.chr)) != 0xB8315068) {
+        return false;
+    }
+    if (!pack_images(&woodland.asset, woodland.images, woodland_pixels,
+                     WOODLAND_WIDTH, WOODLAND_FLASH_Y)) {
+        return false;
+    }
+
+    // Resource 7: the PRG span covers the palette, image table and descriptor.
+    // CHR offsets in its image table are relative to the resource's first
+    // pixel.
+    const char* prgPath = SOTN_DATA_DIR "/SATURN/ALUCARD.PRG";
+    const char* chrPath = SOTN_DATA_DIR "/SATURN/ALC_W.CHR";
+    u8 prg[0x818], chr[0x2020];
+    if (!Io_FileExists(prgPath) || !Io_FileExists(chrPath) ||
+        FileReadToBuf(prgPath, prg, 0x26640, sizeof(prg)) != sizeof(prg) ||
+        FileReadToBuf(chrPath, chr, 0x2AA0, sizeof(chr)) != sizeof(chr) ||
+        fingerprint(prg, sizeof(prg)) != 0xC1355B99 ||
+        fingerprint(chr, sizeof(chr)) != 0x85ECA1FD) {
+        return false;
+    }
+    const SatAssetSource source = {
+        .prg = {prg, sizeof(prg)},
+        .chr = {chr, sizeof(chr)},
+        .prg_base = 0x060CB640,
+        .resource_address = 0x060CBE4C,
+        .bpp = 4,
+    };
+    SatAsset asset;
+    SatAssetImage image;
+    if (SatAsset_Open(&source, &asset) != SAT_ASSET_OK ||
+        SatAsset_GetImage(&asset, 1, &image) != SAT_ASSET_OK ||
+        image.width > WOODLAND_WIDTH ||
+        image.height > WOODLAND_HEIGHT - WOODLAND_FLASH_Y ||
+        !pack_image(
+            &image, woodland_pixels, WOODLAND_WIDTH, 0, WOODLAND_FLASH_Y)) {
+        return false;
+    }
+    pack_palette(&asset, 0, woodland_flash_palette, true);
+    woodland_flash =
+        (PcSaturnWeaponImage){0, WOODLAND_FLASH_Y, image.width, image.height};
+    woodland.ready = true;
+    return true;
+}
+
+void PcSaturnWeapon_UploadWoodland(unsigned hand) {
+    RECT r = atlas_rect(hand);
+    r.x += WOODLAND_U / 4;
+    r.w = WOODLAND_WIDTH / 4;
+    r.h = WOODLAND_HEIGHT;
+    LoadImage(&r, (u_long*)woodland_pixels);
+    for (unsigned bank = 0; bank < 3; bank++) {
+        const u32* words =
+            bank < 2 ? woodland.palettes[bank] : woodland_flash_palette;
+        unsigned offset = 0x10 + hand * N_WEAPON_PAL + WOODLAND_BANK + bank;
+        memcpy(&g_Clut[1][offset * 16], words, sizeof(woodland_flash_palette));
+        r = palette_rect(hand, WOODLAND_BANK + bank);
+        LoadImage(&r, (u_long*)words);
+    }
+}
+
+bool PcSaturnWeapon_WoodlandTexture(
+    unsigned hand, unsigned image, unsigned bank,
+    PcSaturnWeaponTexture* texture) {
+    if (bank == 2) {
+        if (!woodland.ready || hand >= 2) {
+            return false;
+        }
+        const RECT page = atlas_rect(hand);
+        texture->uv = woodland_flash;
+        texture->uv.v += hand * SAT_WEAPON_HEIGHT;
+        texture->tpage = GetTPage(0, 0, page.x, page.y);
+    } else if (
+        !PcSaturnWeapon_GetTexture(&woodland, hand, image, bank, texture)) {
+        return false;
+    }
+    texture->uv.u += WOODLAND_U;
+    // These are CPU primitives: clut is an index into g_ClutIds.
+    texture->clut = 0x110 + hand * N_WEAPON_PAL + WOODLAND_BANK + bank;
+    return true;
+}
+
+bool PcSaturnWeapon_WoodlandPart(SatAssetPart* part) {
+    return SatAsset_GetPart(&woodland.asset, 0x3E, 0, part) == SAT_ASSET_OK;
 }
 #endif
 

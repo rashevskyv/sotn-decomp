@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "dra.h"
+#include "../../src/pc/woodland_spell.h"
 #include <assert.h>
 #include <enemies.h>
 #include <items.h>
 
 int g_BalanceSet, g_BalanceToggles;
-Equipment g_EquipDefs[217 + NUM_SATURN_HAND_ITEMS];
+Equipment g_EquipDefs[WOODLAND_SPELL + 1];
+s32 D_8013AEE4;
+static bool woodlandAssets;
+
+bool PcSaturnWeapon_PrepareWoodland(void) { return woodlandAssets; }
+
+void CheckWeaponCombo(void);
 EnemyDef g_EnemyDefs[400];
 Accessory g_AccessoryDefs[90];
 s32 g_StatBuffTimers[16];
@@ -49,6 +56,7 @@ static const struct {
     {BALANCE_FULL_MP, false, {true, false, true}},
     {BALANCE_RICHTER_HP, false, {true, false, true}},
     {BALANCE_TIME_STOP, false, {false, false, true}},
+    {BALANCE_WOODLAND_SPELL, false, {true, false, true}},
 };
 
 static void CheckTables(unsigned saturn) {
@@ -98,7 +106,40 @@ static void CheckLevelUp(BalanceSet set, s32 mp) {
         g_Status.mp == (set != BALANCE_PS1 && mp == 20 ? g_Status.mpMax : mp));
 }
 
+static void CheckWoodland(void) {
+    g_EquipDefs[ITEM_LEATHER_SHIELD].comboSub = 2;
+    g_EquipDefs[0xCB].comboSub = 2; // PS1 Leather Shield spell
+    static const unsigned weapons[] = {ITEM_MABLUNG_SWORD, ITEM_SHIELD_ROD};
+    for (int assets = 0; assets <= 1; assets++) {
+        woodlandAssets = assets;
+        const BalanceSet sets[] = {BALANCE_PORT, BALANCE_SATURN, BALANCE_PS1};
+        for (int i = 0; i < LEN(sets); i++) {
+            Balance_Select(sets[i]);
+            const bool active = assets && sets[i] != BALANCE_PS1;
+            assert(Balance_WoodlandActive() == active);
+            assert(g_EquipDefs[ITEM_WOODLAND_SHIELD].comboSub ==
+                   (active ? 0x4000 : 2));
+            assert(g_EquipDefs[WOODLAND_SPELL].weaponId == (active ? 61 : 0));
+            assert(g_EquipDefs[WOODLAND_SPELL].mpUsage == (active ? 30 : 0));
+            for (int j = 0; j < LEN(weapons); j++) {
+                assert(g_EquipDefs[weapons[j]].comboMain ==
+                       (active ? 0x7FFE : 0x3FFE));
+                for (int hand = 0; hand < 2; hand++) {
+                    g_Status.equipment[hand] = ITEM_WOODLAND_SHIELD;
+                    g_Status.equipment[1 - hand] = weapons[j];
+                    CheckWeaponCombo();
+                    assert(
+                        (u32)D_8013AEE4 ==
+                        ((active ? WOODLAND_SPELL : 0xCB) | ((u32)hand << 31)));
+                }
+            }
+        }
+    }
+    g_Status.equipment[0] = g_Status.equipment[1] = 0;
+}
+
 int main(void) {
+    CheckWoodland();
     static const int gems[] = {1, 3, 6, 10, 16, 23, 32};
 
     g_EnemyDefs[ENEMY_FIRE_WARG].hitPoints = 200;

@@ -8,6 +8,7 @@
 #include "../pc/equip_sort.h"
 #include "../pc/ini_keys.h"
 #include "../pc/wide.h"
+#include "../pc/woodland_spell.h"
 #endif
 
 #if REGION != REGION_JP
@@ -2331,6 +2332,48 @@ void MenuDrawStats(s32 menuDialogue) {
     }
 }
 
+#ifdef PLATFORM_PSYZ
+static int MenuSpellCount(void) {
+    return D_801375DC + Balance_WoodlandActive();
+}
+
+static int SpellRowPitch(void) {
+    return Balance_WoodlandActive() ? 14 : 16;
+}
+
+static bool WoodlandSpellSelected(void) {
+    return Balance_WoodlandActive() &&
+           g_MenuNavigation.cursorSpells == D_801375DC;
+}
+
+static void DrawWoodlandSpell(MenuContext* ctx, int x, int y) {
+    const char* name = Lang_Port(WOODLAND_NAME);
+    MenuDrawStr(name ? name : _S("Forest Protection"), MENU_X(28, 38), y, ctx);
+    for (int hand = 0; hand < 2; hand++) {
+        s32 b = g_Settings.buttonConfig[hand];
+        s32 width = MenuDrawButton(ctx, b, x, y);
+        if (!width) {
+            MenuDrawChar(g_ChButtons[b], x, y, ctx);
+            width = 8;
+            if (b >= 4) {
+                MenuDrawChar(g_ChButtons2[b - 4], x + width, y, ctx);
+                width += 8;
+            }
+        }
+        x += width;
+        if (hand == 0) {
+            MenuDrawChar(CH('+'), x, y, ctx);
+            x += 8;
+        }
+    }
+    MenuDrawStr(g_MenuStr[13], MENU_X(320, 310), y, ctx);
+    MenuDrawInt(WOODLAND_MP, MENU_X(344, 339), y, ctx);
+}
+#else
+#define SpellRowPitch() 16
+#define MenuSpellCount() D_801375DC
+#endif
+
 void MenuSpellsDraw(MenuContext* ctx) {
     s32 buttonCFG;
     s32 spell;
@@ -2362,7 +2405,7 @@ void MenuSpellsDraw(MenuContext* ctx) {
         spell ^= 0x80;
         comboPointer = g_SpellDefs[spell].combo;
         charNum = 0;
-        yCoord = i * 0x10 + 0x40;
+        yCoord = i * SpellRowPitch() + 0x40;
         // Count up how many characters are in the combo
         while (*comboPointer != 0) {
             comboPointer++;
@@ -2452,10 +2495,18 @@ void MenuSpellsDraw(MenuContext* ctx) {
     }
     for (i = 0; i < 8; i++) {
         if (g_Status.spells[i] & 0x80) {
-            MenuDrawImg(ctx, MENU_X(0x1C, 38), i * 0x10 + 0x3C, 0xF0, 0x10, 0,
+            MenuDrawImg(ctx, MENU_X(0x1C, 38), i * SpellRowPitch() + 0x3C, 0xF0, 0x10, 0,
                         func_800F548C(i + 0x80), 0x1A1, 6, true, 0);
         }
     }
+#ifdef PLATFORM_PSYZ
+    if (Balance_WoodlandActive()) {
+        DrawWoodlandSpell(ctx, startXCoord, D_801375DC * SpellRowPitch() + 0x40);
+        const char* moves = Lang_Port(518);
+        MenuDrawChar(SQUARE, 246, 51, ctx);
+        MenuDrawStr(moves ? moves : _S("Moves"), 258, 51, ctx);
+    }
+#endif
 #if IS_VER_INTL
     // The highlighted spell glows yellow, increasing and decreasing.
     if (g_Timer & 0x20) {
@@ -2466,8 +2517,9 @@ void MenuSpellsDraw(MenuContext* ctx) {
     // The colorIntensity gets passed to the MenuRect's R and G values, making
     // it a brighter or dimmer yellow.
     MenuDrawRect(
-        ctx, MENU_X(26, 36), (g_MenuNavigation.cursorSpells * 0x10) + 0x3B,
-        STPOS(300, MENU_X(328, 312)), 17, colorIntensity, colorIntensity, 0);
+        ctx, MENU_X(26, 36), (g_MenuNavigation.cursorSpells * SpellRowPitch()) + 0x3B,
+        STPOS(300, MENU_X(328, 312)), SpellRowPitch() + 1, colorIntensity,
+        colorIntensity, 0);
 #else
     func_800F5E68(
         ctx, g_MenuNavigation.cursorSpells, 0x1A, 0x3B, 0x12C, 0x11, -1, 1);
@@ -2838,7 +2890,7 @@ void func_800F8754(MenuContext* ctx, s32 x, s32 y) {
 #define MAIN_Y(row) (4 + (row) * 16)
 #endif
 void func_800F8754(MenuContext* ctx, s32 x, s32 y) {
-    if (D_801375DC == 0) {
+    if (MenuSpellCount() == 0) {
         D_8013784C = 1;
     }
 
@@ -2859,7 +2911,7 @@ void func_800F8754(MenuContext* ctx, s32 x, s32 y) {
 void func_800F8754(MenuContext* ctx, s32 x, s32 y) {
     D_8013784C = 0;
     MenuDrawStr(D_800A2D68[3], x + 3, y + 2, ctx);
-    if (D_801375DC == 0) {
+    if (MenuSpellCount() == 0) {
         D_8013784C = 1;
     }
     MenuDrawStr(D_800A2D68[4], x + 3, y + 0x12, ctx);
@@ -2882,7 +2934,7 @@ void func_800F8754(MenuContext* ctx, s32 x, s32 y) {
 #elif REGION == REGION_JP
 void func_800F8754(MenuContext* ctx, s32 x, s32 y) {
     func_800F66BC(D_800A2D68[3], x + 0xC, y, ctx, true);
-    func_800F66BC(D_800A2D68[4], x + 6, y + 0x10, ctx, D_801375DC != 0);
+    func_800F66BC(D_800A2D68[4], x + 6, y + 0x10, ctx, MenuSpellCount() != 0);
     func_800F66BC(D_800A2D68[5], x + 6, y + 0x20, ctx, true);
     func_800F66BC(D_800A2D68[6], x, y + 0x30, ctx, true);
     func_800F66BC(
@@ -3463,6 +3515,14 @@ void MenuDraw(void) {
 #endif
             break;
         case MENU_DG_INFO_BAR:
+#ifdef PLATFORM_PSYZ
+            if (g_MenuStep == MENU_STEP_SPELL && WoodlandSpellSelected()) {
+                const char* help = Lang_Port(WOODLAND_HELP);
+                MenuDrawStr(help ? help : _S("Forest Shield + Rod/Mablung"),
+                            MENU_X(36, 43), 205, menu);
+                break;
+            }
+#endif
             func_800F5AE4(menu);
             break;
         case MENU_DG_RELICS:
@@ -4296,6 +4356,12 @@ void CheckWeaponCombo(void) {
 
     combo |= g_EquipDefs[leftHand].comboMain & g_EquipDefs[rightHand].comboSub;
 
+#ifdef PLATFORM_PSYZ
+    if (combo & g_EquipDefs[WOODLAND_SPELL].comboSub) {
+        D_8013AEE4 = handFlag + WOODLAND_SPELL;
+        return;
+    }
+#endif
     if (combo != 0) {
         for (i = 0xAA; i < 0xD9; i++) {
             if (combo & g_EquipDefs[i].comboSub) {
@@ -5267,6 +5333,11 @@ block_4:
             }
         }
         D_801375DC = i;
+#ifdef PLATFORM_PSYZ
+        if (g_MenuNavigation.cursorSpells >= MenuSpellCount()) {
+            g_MenuNavigation.cursorSpells = 0;
+        }
+#endif
         for (i = 0; i < LEN(D_801375E0); i++) {
             D_801375E0[i] = 0;
         }
@@ -5507,7 +5578,7 @@ block_4:
                 g_MenuStep = MENU_STEP_EQUIP;
                 break;
             case 1:
-                if (D_801375DC) {
+                if (MenuSpellCount()) {
                     g_MenuStep = MENU_STEP_SPELL_INIT;
                 }
                 break;
@@ -5889,32 +5960,69 @@ block_4:
         break;
 
     case MENU_STEP_SPELL_INIT:
+#ifdef PLATFORM_PSYZ
+        MoveList_Reset();
+#endif
         MenuShow(MENU_DG_INFO_BAR);
         MenuShow(MENU_DG_SPELLS);
         func_800F9808(2);
         func_800F9F40();
 #if VERSION >= VER_USPROTO
         func_800F9808(2);
-        id = g_Status.spells[g_MenuNavigation.cursorSpells];
-        id ^= SPELL_FLAG_KNOWN;
-        ShowText(g_SpellDefs[id].description, 2);
+#ifdef PLATFORM_PSYZ
+        if (!WoodlandSpellSelected())
+#endif
+        {
+            id = g_Status.spells[g_MenuNavigation.cursorSpells];
+            id ^= SPELL_FLAG_KNOWN;
+            ShowText(g_SpellDefs[id].description, 2);
+        }
 #endif
         g_MenuStep++;
         break;
     case MENU_STEP_SPELL:
+#ifdef PLATFORM_PSYZ
+        if (MoveList_Active()) {
+            if (MoveList_Resume(g_pads[0].tapped)) {
+                MoveList_Reset();
+            }
+            break;
+        }
+        if (Balance_WoodlandActive() && (g_pads[0].tapped & PAD_SQUARE)) {
+            MoveList_OpenAlucard();
+            break;
+        }
+#endif
         var_s1 = g_MenuNavigation.cursorSpells;
-        MenuHandleCursorInput(&g_MenuNavigation.cursorSpells, D_801375DC, 3);
+#ifdef PLATFORM_PSYZ
+        if (MenuSpellCount() &&
+            g_MenuNavigation.cursorSpells >= MenuSpellCount()) {
+            g_MenuNavigation.cursorSpells = MenuSpellCount() - 1;
+        }
+        if (MenuSpellCount())
+#endif
+            MenuHandleCursorInput(
+                &g_MenuNavigation.cursorSpells, MenuSpellCount(), 3);
 #if VERSION >= VER_USPROTO
         if (var_s1 != g_MenuNavigation.cursorSpells) {
 #else
         if (1) {
 #endif
             func_800F9808(2);
-            id = g_Status.spells[g_MenuNavigation.cursorSpells];
-            id ^= SPELL_FLAG_KNOWN;
-            ShowText(g_SpellDefs[id].description, 2);
+#ifdef PLATFORM_PSYZ
+            if (!WoodlandSpellSelected())
+#endif
+            {
+                id = g_Status.spells[g_MenuNavigation.cursorSpells];
+                id ^= SPELL_FLAG_KNOWN;
+                ShowText(g_SpellDefs[id].description, 2);
+            }
         }
-        if (g_pads[0].tapped & PAD_MENU_BACK) {
+        if (
+#ifdef PLATFORM_PSYZ
+            !MenuSpellCount() ||
+#endif
+            (g_pads[0].tapped & PAD_MENU_BACK)) {
             MenuShow(MENU_DG_MAIN);
             MenuShow(MENU_DG_BG);
             MenuHide(MENU_DG_INFO_BAR);

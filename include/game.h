@@ -1057,6 +1057,7 @@ extern char g_IniSpawn[48];
 void PortMenu_Draw(OT_TYPE* ot);
 bool MoveList_Active(void);
 void MoveList_Reset(void);
+void MoveList_OpenAlucard(void);
 bool MoveList_Resume(u16 tapped);
 bool PortMenu_HasOverlay(void);
 void PortMenu_Present(void);
@@ -1093,6 +1094,7 @@ typedef enum {
     BALANCE_FULL_MP = 1 << 19,
     BALANCE_RICHTER_HP = 1 << 20,
     BALANCE_TIME_STOP = 1 << 22,
+    BALANCE_WOODLAND_SPELL = 1 << 23,
 } BalanceRule;
 
 extern int g_BalanceSet, g_BalanceToggles;
@@ -1111,7 +1113,7 @@ bool UseQuickItem(void);
 void QuickItem_Draw(void);
 void EntityPocketFood(Entity* self);
 Entity* QuickItem_SpawnFood(u32 equipId);
-#define E_POCKET_FOOD 68 // the last of g_DraEntityTbl
+#define E_POCKET_FOOD 68 // index in g_DraEntityTbl
 // A line of menu cells in the field x..x+w (clipped to it). Too long for w: it
 // waits 4 s, slides left 1 px per 3 frames to the end, waits 3 s, slides back,
 // waits 3 s, and so on (Wide_MarqueeOff). frame counts from the menu open.

@@ -194,6 +194,7 @@ typedef enum HandItems {
 #define ITEM_KUSAI_MESHI 0xDA
 #define ITEM_WOODLAND_SHIELD 0xDB
 #define ITEM_DOUBLE_BLADE_AXE 0xDC
+#define ITEM_WOODLAND_SPELL 0xE2
 #define NUM_SATURN_HAND_ITEMS 4
 #define NUM_HAND_IDS 0xDD // g_Status.equipHandCount
 #define NUM_HAND_ORDER (NUM_HAND_ITEMS + NUM_SATURN_HAND_ITEMS)

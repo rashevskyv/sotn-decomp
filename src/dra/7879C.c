@@ -7,6 +7,9 @@
 #include "dra.h"
 #include "dra_bss.h"
 #include "servant.h"
+#ifdef PLATFORM_PSYZ
+#include "../pc/woodland_spell.h"
+#endif
 
 #include "../get_free_entity.h"
 
@@ -1661,10 +1664,13 @@ PfnEntityUpdate g_DraEntityTbl[] = {
     EntityNull,
 #ifdef PLATFORM_PSYZ
     EntityPocketFood, // E_POCKET_FOOD
+    EntityWoodlandFlash,
+    EntityWoodlandVine,
+    EntityWoodlandThorns,
 #endif
 };
 #ifdef PLATFORM_PSYZ
-STATIC_ASSERT(LEN(g_DraEntityTbl) == E_POCKET_FOOD + 1, "E_POCKET_FOOD");
+STATIC_ASSERT(LEN(g_DraEntityTbl) == E_WOODLAND_THORNS + 1, "DRA entity table");
 #endif
 
 extern AnimationFrame* D_psp_09234DC8;
