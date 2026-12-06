@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <game.h>
+#include <enemies.h>
 #include <items.h>
 
 extern Equipment g_EquipDefs[];
+extern EnemyDef g_EnemyDefs[];
 extern s8 D_800B0188[];
 
 void SaturnBalance_Apply(void) {
@@ -33,4 +35,12 @@ void SaturnBalance_Apply(void) {
     D_800B0188[8 * 4] = saturn ? 28 : 18;
     D_800B0188[10 * 4] = saturn ? 30 : 19;
     D_800B0188[11 * 4] = saturn ? 30 : 21;
+
+    // From sotn-ultimate (renanbianchi), mods/sotn-ultimate/tools/gen_saturn_balance.py: enemy values.
+    // Boss Richter's attack: 25 -> 45.
+    g_EnemyDefs[ENEMY_RICHTER].attack = saturn ? 45 : 25;
+    // Fire Warg's rare drop rate: 4 -> 8.
+    g_EnemyDefs[ENEMY_FIRE_WARG].rareItemDropRate = saturn ? 8 : 4;
+    // Spear Guard's flags: 0xAA00D410 -> 0x9A00D410.
+    g_EnemyDefs[ENEMY_SPEAR_GUARD].flags = saturn ? 0x9A00D410 : 0xAA00D410;
 }
