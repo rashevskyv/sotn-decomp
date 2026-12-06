@@ -68,6 +68,59 @@ int Balance_JewelBonus(unsigned accessory) {
                : 0;
 }
 
+static void ApplyPspChanges(bool usePsp) {
+#define PSP_ENEMY(row, field, ps1, psp) g_EnemyDefs[row].field = usePsp ? psp : ps1
+    PSP_ENEMY(ENEMY_FIRE_WARG, hitPoints, 200, 100);
+    PSP_ENEMY(ENEMY_TOMBSTONE, hitPoints, 5, 20);
+    PSP_ENEMY(ENEMY_TOMBSTONE, defense, 100, 20);
+    PSP_ENEMY(ENEMY_TOMBSTONE, attackElement, 0x101, 0x21);
+    PSP_ENEMY(ENEMY_BLACK_PANTHER, exp, 600, 300);
+    PSP_ENEMY(ENEMY_DODO_BIRD, exp, 111, 777);
+    PSP_ENEMY(ENEMY_BLUE_VENUS_WEED_ROOT, exp, 1000, 400);
+    PSP_ENEMY(ENEMY_BLUE_VENUS_WEED_FLOWER, exp, 1000, 400);
+    PSP_ENEMY(ENEMY_STONE_ROSE, rareItemId, 0xC6, 0x85);
+    PSP_ENEMY(ENEMY_STONE_ROSE, uncommonItemId, 0x85, 0x12B);
+    PSP_ENEMY(ENEMY_STONE_ROSE, rareItemDropRate, 8, 16);
+    PSP_ENEMY(ENEMY_CORPSEWEED_UNUSED, rareItemDropRate, 4, 8);
+    PSP_ENEMY(ENEMY_CORPSEWEED_UNUSED, uncommonItemDropRate, 8, 16);
+    PSP_ENEMY(ENEMY_AXE_KNIGHT, weaknesses, 0, ELEMENT_HIT);
+    PSP_ENEMY(ENEMY_VENUS_WEED_FLOWER, strengths, 0, ELEMENT_HIT);
+    // PSP value, effect not understood yet (balance_decisions C11)
+    PSP_ENEMY(ENEMY_GORGON, flags, 0x08603410, 0x08601410);
+    // PSP value, effect not understood yet (balance_decisions C11)
+    PSP_ENEMY(ENEMY_GORGON_HEAD, flags, 0x09402410, 0x09400410);
+    // PSP value, effect not understood yet (balance_decisions C11)
+    PSP_ENEMY(ENEMY_GORGON_ATTACK, flags, 0x8D202000, 0x8D200000);
+    // PSP value, effect not understood yet (balance_decisions C11)
+    PSP_ENEMY(ENEMY_NOVA_SKELETON, flags, 0x88003410, 0xA8003410);
+    // PSP value, effect not understood yet (balance_decisions C11)
+    PSP_ENEMY(ENEMY_KARASUMAN, flags, 0x0A003410, 0x08003410);
+    // PSP value, effect not understood yet (balance_decisions C11)
+    PSP_ENEMY(ENEMY_WEREWOLF_RARE, flags, 0x0A403410, 0x08403410);
+    // PSP value, effect not understood yet (balance_decisions C12)
+    PSP_ENEMY(ENEMY_CORPSEWEED, level, 13, 0);
+    // PSP value, effect not understood yet (balance_decisions C12)
+    PSP_ENEMY(ENEMY_CORPSEWEED, exp, 100, 0);
+    // PSP value, effect not understood yet (balance_decisions C12)
+    PSP_ENEMY(ENEMY_CORPSEWEED, rareItemId, 0x11F, 0);
+    // PSP value, effect not understood yet (balance_decisions C12)
+    PSP_ENEMY(ENEMY_CORPSEWEED, uncommonItemId, 0x110, 0);
+    // PSP value, effect not understood yet (balance_decisions C12)
+    PSP_ENEMY(ENEMY_CORPSEWEED, rareItemDropRate, 8, 0);
+    // PSP value, effect not understood yet (balance_decisions C12)
+    PSP_ENEMY(ENEMY_CORPSEWEED, uncommonItemDropRate, 16, 0);
+    // PSP value, effect not understood yet (balance_decisions C13)
+    PSP_ENEMY(ENEMY_BONE_HALBERD_ATTACK, attackElement, 0x21, 0x41);
+    // PSP value, effect not understood yet (balance_decisions C13)
+    PSP_ENEMY(ENEMY_GURKHA_WEAPON, attackElement, 0x21, 0x41);
+    // PSP value, effect not understood yet (balance_decisions C13)
+    PSP_ENEMY(ENEMY_ARCHER_ARROW, attackElement, 0x41, 0x101);
+#undef PSP_ENEMY
+
+    // C10: Combat Knife's specialMove selects virtual equipment row 0xAF.
+    g_EquipDefs[0xAF].attack = usePsp ? 26 : 15;
+}
+
 void Balance_Apply(void) {
     // From sotn-ultimate (renanbianchi),
     // mods/sotn-ultimate/tools/gen_saturn_balance.py: equipment values. Enemy
@@ -117,5 +170,7 @@ void Balance_Apply(void) {
     // Spear Guard's flags: 0xAA00D410 -> 0x9A00D410.
     g_EnemyDefs[ENEMY_SPEAR_GUARD].flags =
         Balance_UsesSaturn(BALANCE_SPEAR_GUARD) ? 0x9A00D410 : 0xAA00D410;
+
+    ApplyPspChanges(g_BalanceSet == BALANCE_PORT);
 }
 #endif

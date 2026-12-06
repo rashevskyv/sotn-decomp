@@ -84,6 +84,43 @@ static void CheckTables(unsigned saturn) {
            ((saturn & BALANCE_SPEAR_GUARD) ? 0x9A00D410 : 0xAA00D410));
 }
 
+static void CheckPspTables(bool port) {
+#define CHECK_ENEMY(row, field, ps1, psp)                                       \
+    assert(g_EnemyDefs[row].field == (port ? psp : ps1))
+    CHECK_ENEMY(148, hitPoints, 200, 100);
+    CHECK_ENEMY(113, hitPoints, 5, 20);
+    CHECK_ENEMY(113, defense, 100, 20);
+    CHECK_ENEMY(113, attackElement, 0x101, 0x21);
+    CHECK_ENEMY(37, exp, 600, 300);
+    CHECK_ENEMY(104, exp, 111, 777);
+    CHECK_ENEMY(392, exp, 1000, 400);
+    CHECK_ENEMY(393, exp, 1000, 400);
+    CHECK_ENEMY(85, rareItemId, 0xC6, 0x85);
+    CHECK_ENEMY(85, uncommonItemId, 0x85, 0x12B);
+    CHECK_ENEMY(85, rareItemDropRate, 8, 16);
+    CHECK_ENEMY(158, rareItemDropRate, 4, 8);
+    CHECK_ENEMY(158, uncommonItemDropRate, 8, 16);
+    CHECK_ENEMY(6, weaknesses, 0, 0x20);
+    CHECK_ENEMY(162, strengths, 0, 0x20);
+    CHECK_ENEMY(31, flags, 0x08603410, 0x08601410);
+    CHECK_ENEMY(32, flags, 0x09402410, 0x09400410);
+    CHECK_ENEMY(33, flags, 0x8D202000, 0x8D200000);
+    CHECK_ENEMY(126, flags, 0x88003410, 0xA8003410);
+    CHECK_ENEMY(280, flags, 0x0A003410, 0x08003410);
+    CHECK_ENEMY(389, flags, 0x0A403410, 0x08403410);
+    CHECK_ENEMY(159, level, 13, 0);
+    CHECK_ENEMY(159, exp, 100, 0);
+    CHECK_ENEMY(159, rareItemId, 0x11F, 0);
+    CHECK_ENEMY(159, uncommonItemId, 0x110, 0);
+    CHECK_ENEMY(159, rareItemDropRate, 8, 0);
+    CHECK_ENEMY(159, uncommonItemDropRate, 16, 0);
+    CHECK_ENEMY(119, attackElement, 0x21, 0x41);
+    CHECK_ENEMY(189, attackElement, 0x21, 0x41);
+    CHECK_ENEMY(306, attackElement, 0x41, 0x101);
+#undef CHECK_ENEMY
+    assert(g_EquipDefs[175].attack == (port ? 26 : 15));
+}
+
 static void CheckLevelUp(BalanceSet set, s32 mp) {
     Balance_Select(set);
     g_Status.level = 1;
@@ -101,7 +138,6 @@ static void CheckLevelUp(BalanceSet set, s32 mp) {
 int main(void) {
     static const int gems[] = {1, 3, 6, 10, 16, 23, 32};
 
-    g_EnemyDefs[ENEMY_FIRE_WARG].hitPoints = 200;
     g_EquipDefs[ITEM_JEWEL_SWORD].attack = 10;
     g_EquipDefs[ITEM_GREAT_SWORD].attack = 10;
     g_Status.equipment[ACCESSORY_1_SLOT] = ITEM_TURQUOISE;
@@ -117,7 +153,7 @@ int main(void) {
             assert(Balance_UsesSaturn(cases[i].rule) == cases[i].saturn[set]);
         }
         CheckTables(expected);
-        assert(g_EnemyDefs[ENEMY_FIRE_WARG].hitPoints == 200);
+        CheckPspTables(set == BALANCE_PORT);
         for (size_t i = 0; i < LEN(gems); i++) {
             assert(Balance_JewelBonus(ITEM_ZIRCON + i) ==
                    (set == BALANCE_PS1 ? 0 : gems[i]));
@@ -139,10 +175,16 @@ int main(void) {
                        ((toggled & cases[j].rule) != 0));
             }
             CheckTables(toggled);
+            CheckPspTables(set == BALANCE_PORT);
             Balance_Select(set);
             assert(Balance_DisplayedSet() == set);
             CheckTables(expected);
         }
+        // Start from PSP values before checking each transition back to PS1.
+        Balance_Select(BALANCE_PORT);
+        CheckPspTables(true);
+        Balance_Select(set);
+        CheckPspTables(set == BALANCE_PORT);
         CheckLevelUp(set, 20);
         CheckLevelUp(set, 19);
     }
