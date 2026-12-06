@@ -73,6 +73,7 @@
     NUMBER(hud_liquid_motion, g_HudLiquidSim, 1, 0, 1, BOOL, SAVE, "Animate the hearts liquid in the HUD.") \
     NUMBER(skip_cd_rooms, g_SkipCdRooms, 0, 0, 1, BOOL, SAVE, "Skip the CD loading corridor between areas.") \
     NUMBER(show_loading_text, g_ShowLoadingText, 0, 0, 1, BOOL, SAVE, "Show the loading text and logo while a stage loads.") \
+    NUMBER(saturn_balance, g_SaturnBalance, 0, 0, 1, BOOL, SAVE, "Use Saturn balance for weapons, enemies and moves.") \
     NUMBER(quick_item, g_QuickEnabled, 1, 0, 1, BOOL, SAVE, "Enable the Pocket item slot on the Equip screen.") \
     CHOICE(equip_sort_hand, g_EquipSortHand, 0, DEFAULT, "Sort the hand equipment list. Manual preserves the saved order.", equip_sort_hand_names, "manual", "type", "name", "attack", "defense") \
     CHOICE(equip_sort_body, g_EquipSortBody, 0, DEFAULT, "Sort the body equipment list. Manual preserves the saved order.", equip_sort_body_names, "manual", "name", "attack", "defense") \

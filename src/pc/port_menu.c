@@ -138,6 +138,7 @@ enum {
     ITEM_RUMBLE_BALANCE,
     ITEM_AVPANEL,
     ITEM_MINIMAP,
+    ITEM_SATURN_BALANCE,
     N_MAIN
 };
 #define CHEAT_HELP_WORD 344 // the help words of the cheats page
@@ -167,6 +168,8 @@ enum {
     P_RUMBLE_BALANCE_HELP,
     P_RUMBLE_L, // the L and R of the balance value
     P_RUMBLE_R,
+    P_SATURN_BALANCE = 568,
+    P_SATURN_BALANCE_HELP,
 };
 // one row of the menu: its label word, English label, one line of help
 static const struct {
@@ -213,6 +216,7 @@ static const struct {
     [ITEM_MAP100] = {41, "100% MAP", 334, "BOTH CASTLE MAPS FULLY EXPLORED."},
     [ITEM_HEROPULSE] = {249, "HERO ROOM PULSE", 335, "A RING PULSES ROUND YOUR ROOM ON THE MAP."},
     [ITEM_RELICTOG] = {250, "RELIC SWITCH", 336, "THE LOOK OF THE RELIC SWITCH."},
+    [ITEM_SATURN_BALANCE] = {P_SATURN_BALANCE, "BALANCE: PS1 / SATURN", P_SATURN_BALANCE_HELP, "CHANGES WEAPONS, ENEMIES AND MOVES."},
     [ITEM_JPCARDS] = {251, "JP CARDS", 337, "JP FAMILIAR CARDS. APPLIES AT THE NEXT START."},
     [ITEM_OVERLAY] = {24, "OVERLAY", 338, "THE CORNER SHOWS STAGE, ROOM AND CHEATS."},
     [ITEM_FPS] = {256, "FPS", 339, "THE CORNER SHOWS FRAMES PER SECOND."},
@@ -255,7 +259,8 @@ static const s8 cat_rows[][16] = {
                       ITEM_AVPANEL, ITEM_BACK, -1},
     [CAT_QOL] = {ITEM_SKIPPROLOGUE, ITEM_PROLOGUEFF, ITEM_CDROOMS,
                  ITEM_WARPMAP, ITEM_DIALOGSKIP, ITEM_HEROPULSE,
-                 ITEM_RELICTOG, ITEM_RELICHINT, ITEM_JPCARDS, ITEM_BACK, -1},
+                 ITEM_RELICTOG, ITEM_RELICHINT, ITEM_JPCARDS,
+                 ITEM_SATURN_BALANCE, ITEM_BACK, -1},
     [CAT_DEV] = {ITEM_OVERLAY, ITEM_FPS, ITEM_GLITCH_SAVE, ITEM_GLITCH_RING,
                  ITEM_EDITOR, ITEM_HDDUMP, ITEM_HDSTATS, ITEM_STITCH,
                  ITEM_AUTOREC, ITEM_RUMBLE_MIN, ITEM_RUMBLE_MAX,
@@ -1891,6 +1896,9 @@ static void Change(int dir) {
     } else if (it == ITEM_RUMBLE_BALANCE) {
         g_RumbleBalance = MAX(-50, MIN(50, g_RumbleBalance + dir * 5));
         PortIni_Save();
+    } else if (it == ITEM_SATURN_BALANCE) {
+        g_SaturnBalance ^= 1;
+        PortIni_Save();
     } else if (it == ITEM_JPCARDS) {
         g_JpCards = (g_JpCards + dir + JP_CARDS_MODES) % JP_CARDS_MODES;
         PortIni_Save(); // read once at the start
@@ -3088,6 +3096,9 @@ static void ItemValue(char* line, int it) {
         AddW(line, P_RUMBLE_R, "R");
         sprintf(tmp, "%d >", Haptic_BalancePercent(HAPTIC_RIGHT));
         Add(line, tmp);
+        break;
+    case ITEM_SATURN_BALANCE:
+        AddValue(line, -1, g_SaturnBalance ? "SATURN" : "PS1");
         break;
     case ITEM_JPCARDS:
         AddValue(line, g_JpCards == JP_CARDS_EXTRA ? 261

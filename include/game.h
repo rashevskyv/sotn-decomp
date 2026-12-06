@@ -1064,6 +1064,7 @@ void Wide_OverlayEnv(DRAWENV* out);
 // Mark b of the button set (PS index), its 11 rows from x, y, drawn this frame
 // over the game (the Librarian's compare window).
 void PortMenu_Mark(int x, int y, int b);
+extern int g_SaturnBalance;
 // the Pocket (src/pc/quick_item.c): a food, medicine or Library card
 // (item id, 0 = none) used on L2; sotn.ini quick_item = 0|1 (1).
 extern u32 g_QuickItem;

@@ -24,6 +24,7 @@ int g_LookDead = INI_DEFAULT_look_stick_dead;
 int g_MapHeroPulse = INI_DEFAULT_map_hero_pulse;
 int g_MapHeroPeriod = INI_DEFAULT_map_hero_pulse_period;
 int g_JpCards = INI_DEFAULT_jp_cards;
+int g_SaturnBalance = INI_DEFAULT_saturn_balance;
 int g_RelicToggle = INI_DEFAULT_relic_toggle;
 int g_RelicHint = INI_DEFAULT_relic_hint;
 int g_Minimap = INI_DEFAULT_minimap;

@@ -98,6 +98,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `hud_liquid_motion` | int | `1` | 0–1 | Animate the hearts liquid in the HUD. |
 | `skip_cd_rooms` | int | `0` | 0–1 | Skip the CD loading corridor between areas. |
 | `show_loading_text` | int | `0` | 0–1 | Show the loading text and logo while a stage loads. |
+| `saturn_balance` | int | `0` | 0–1 | Use Saturn balance for weapons, enemies and moves. |
 | `quick_item` | int | `1` | 0–1 | Enable the Pocket item slot on the Equip screen. |
 | `equip_sort_hand` | enum | `manual` | `manual`, `type`, `name`, `attack`, `defense` | Sort the hand equipment list. Manual preserves the saved order. |
 | `equip_sort_body` | enum | `manual` | `manual`, `name`, `attack`, `defense` | Sort the body equipment list. Manual preserves the saved order. |
