@@ -182,6 +182,11 @@ static WeaponAnimation g_SoundEvents[] = {
     {(u16**)g_Anim0, (s8*)g_Hitboxes, 0, SFX_WEAPON_SWISH_C, 0x41, 4},
     {(u16**)g_Anim0, (s8*)g_Hitboxes, 0, SFX_ALUCARD_SWORD_SWISH, 0x41, 4},
     {(u16**)g_Anim0, (s8*)g_Hitboxes, 0, SFX_WEAPON_SWISH_C, 0x41, 4},
+#ifdef PLATFORM_PSYZ
+    // From sotn-ultimate (renanbianchi), src/weapon/w_000.c: slash types 5 and 6.
+    {(u16**)g_Anim0, (s8*)g_Hitboxes, 2, SFX_WEAPON_SWISH_C, 0x41, 4},
+    {(u16**)g_Anim0, (s8*)g_Hitboxes, 1, SFX_WEAPON_SWISH_B, 0x41, 4},
+#endif
 };
 
 static u16* g_WeaponCluts[] = {

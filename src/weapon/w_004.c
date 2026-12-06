@@ -16,6 +16,11 @@ void EntityWeaponAttack(Entity* self) {
     WeaponAnimation* anim;
     s16 subType;
 
+#ifdef PLATFORM_PSYZ
+    // From sotn-ultimate (renanbianchi), src/weapon/w_004.c: Holy Rod hitbox 11 X, 15 -> 22.
+    extern s8 D_20000_8017B264[];
+    D_20000_8017B264[11 * 4] = g_SaturnBalance ? 22 : 15;
+#endif
     self->posX.val = PLAYER.posX.val;
     self->posY.val = PLAYER.posY.val;
     self->facingLeft = PLAYER.facingLeft;

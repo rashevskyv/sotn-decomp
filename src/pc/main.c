@@ -302,6 +302,7 @@ int Main(int argc, char* argv[]) {
             return -1;
         }
     }
+    SaturnBalance_Apply();
     if (!InitGame(&params)) {
         return -1;
     }

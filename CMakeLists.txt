@@ -423,6 +423,7 @@ endfunction()
 set(SOURCE_FILES_PC
     src/pc/main.c
     src/pc/ini_keys.c
+    src/pc/saturn_balance.c
     src/pc/haptic.c
     src/pc/sound_settings.c
     src/pc/audio_haptic_debug.c

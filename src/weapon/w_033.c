@@ -15,6 +15,11 @@ void EntityWeaponAttack(Entity* self) {
     WeaponAnimation* anim;
     s8 animIndex;
 
+#ifdef PLATFORM_PSYZ
+    // From sotn-ultimate (renanbianchi), src/weapon/w_033.c: Nunchaku hitbox 15 width, 18 -> 10.
+    extern s8 D_EB000_8017ABBC[];
+    D_EB000_8017ABBC[15 * 4 + 2] = g_SaturnBalance ? 10 : 18;
+#endif
     self->posX.val = PLAYER.posX.val;
     self->posY.val = PLAYER.posY.val;
     self->facingLeft = PLAYER.facingLeft;

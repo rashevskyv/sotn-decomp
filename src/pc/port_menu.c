@@ -1898,6 +1898,7 @@ static void Change(int dir) {
         PortIni_Save();
     } else if (it == ITEM_SATURN_BALANCE) {
         g_SaturnBalance ^= 1;
+        SaturnBalance_Apply();
         PortIni_Save();
     } else if (it == ITEM_JPCARDS) {
         g_JpCards = (g_JpCards + dir + JP_CARDS_MODES) % JP_CARDS_MODES;
