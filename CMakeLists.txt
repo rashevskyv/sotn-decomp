@@ -180,22 +180,27 @@ if(NINTENDO_SWITCH)
         endforeach()
     endforeach()
 endif()
-# Saturn Maria data is local only. Missing files simply keep her card locked.
+# Saturn data comes from a local disc, when present.
+set(SATURN_RUNTIME_FILES WEAPON0.PRG WEAPON0.CHR)
+if(USE_SATURN_MARIA)
+    list(APPEND SATURN_RUNTIME_FILES MARIA.PRG MARIA.CHR MAR_W.CHR)
+endif()
+foreach(sat_file IN LISTS SATURN_RUNTIME_FILES)
+    set(sat_src "${CMAKE_SOURCE_DIR}/disks/saturn/${sat_file}")
+    if(EXISTS "${sat_src}")
+        set(sat_dst "${CMAKE_BINARY_DIR}/data/SATURN/${sat_file}")
+        add_custom_command(
+            OUTPUT "${sat_dst}"
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/data/SATURN"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${sat_src}" "${sat_dst}"
+            DEPENDS "${sat_src}"
+            VERBATIM)
+        list(APPEND SOTN_RUNTIME_DATA_FILES "${sat_dst}")
+    endif()
+endforeach()
+
 if(USE_SATURN_MARIA)
     set(SATURN_MARIA_DATA_DIR "${CMAKE_BINARY_DIR}/data/SATURN")
-    foreach(sat_file MARIA.PRG MARIA.CHR MAR_W.CHR)
-        set(sat_src "${CMAKE_SOURCE_DIR}/disks/saturn/${sat_file}")
-        if(EXISTS "${sat_src}")
-            set(sat_dst "${SATURN_MARIA_DATA_DIR}/${sat_file}")
-            add_custom_command(
-                OUTPUT "${sat_dst}"
-                COMMAND ${CMAKE_COMMAND} -E make_directory "${SATURN_MARIA_DATA_DIR}"
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different "${sat_src}" "${sat_dst}"
-                DEPENDS "${sat_src}"
-                VERBATIM)
-            list(APPEND SOTN_RUNTIME_DATA_FILES "${sat_dst}")
-        endif()
-    endforeach()
     # her horse ride in the NO3 approach room (src/pc/saturn_horse.c)
     set(_horse_disc "${CMAKE_SOURCE_DIR}/disks/saturn")
     set(_horse_in "${_horse_disc}/STAGE_0X.PRG" "${_horse_disc}/STAGE_0X.CHR"
@@ -446,6 +451,8 @@ set(SOURCE_FILES_PC
     src/pc/servant_pc.c
     src/pc/stages/overlay.c
     src/pc/weapon_pc.c
+    src/pc/saturn_weapon_pc.c
+    src/saturn_assets/saturn_assets.c
     src/pc/quick_item.c
     src/pc/wide.c
     src/pc/wide_decide.c

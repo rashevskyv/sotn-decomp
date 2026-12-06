@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#ifdef PLATFORM_PSYZ
+#include "saturn_weapon_pc.h"
+#include "pc.h"
+
+#include <string.h>
+
+#define WEAPON_PRG SOTN_DATA_DIR "/SATURN/WEAPON0.PRG"
+#define WEAPON_CHR SOTN_DATA_DIR "/SATURN/WEAPON0.CHR"
+
+static bool pack_atlas(PcSaturnWeapon* weapon) {
+    const SatAsset* asset = &weapon->asset;
+    if (asset->image_count > SAT_WEAPON_IMAGES ||
+        asset->palette_count > N_WEAPON_PAL) {
+        return false;
+    }
+
+    memset(weapon->atlas, 0, sizeof(weapon->atlas));
+    unsigned u = 0, v = 0, row_height = 0;
+    for (size_t i = 0; i < asset->image_count; ++i) {
+        SatAssetImage image;
+        SatAsset_GetImage(asset, i, &image);
+        if (image.width > SAT_WEAPON_WIDTH ||
+            image.height > SAT_WEAPON_HEIGHT) {
+            return false;
+        }
+        if (u + image.width > SAT_WEAPON_WIDTH) {
+            u = 0;
+            v += row_height;
+            row_height = 0;
+        }
+        if (v + image.height > SAT_WEAPON_HEIGHT) {
+            return false;
+        }
+        weapon->images[i] =
+            (PcSaturnWeaponImage){u, v, image.width, image.height};
+        for (unsigned y = 0; y < image.height; ++y) {
+            u8 row[SAT_WEAPON_WIDTH];
+            if (SatAsset_DecodeRow(&image, y, row, sizeof(row)) !=
+                SAT_ASSET_OK) {
+                return false;
+            }
+            for (unsigned x = 0; x < image.width; ++x) {
+                const unsigned pixel = (v + y) * SAT_WEAPON_WIDTH + u + x;
+                weapon->atlas[pixel / 8] |= (u32)row[x] << (pixel % 8 * 4);
+            }
+        }
+        u += image.width;
+        if (image.height > row_height) {
+            row_height = image.height;
+        }
+    }
+    for (size_t bank = 0; bank < asset->palette_count; ++bank) {
+        for (size_t pair = 0; pair < 8; ++pair) {
+            u32 word = 0;
+            for (unsigned half = 0; half < 2; ++half) {
+                SatAssetColor color;
+                SatAsset_GetColor(asset, bank, pair * 2 + half, &color);
+                u16 rgb = color.rgba8[0] >> 3 | (color.rgba8[1] >> 3) << 5 |
+                          (color.rgba8[2] >> 3) << 10;
+                // PSX reserves word zero for transparency, including black.
+                word |= (u32)(color.rgba8[3] ? (rgb ? rgb : 0x8000) : 0)
+                        << (16 * half);
+            }
+            weapon->palettes[bank][pair] = word;
+        }
+    }
+    return true;
+}
+
+bool PcSaturnWeapon_Load(PcSaturnWeapon* weapon, unsigned slot, uint32_t frames,
+                         size_t frame_count) {
+    weapon->ready = false;
+    if (slot >= SAT_WEAPON_SLOT_COUNT || !Io_FileExists(WEAPON_PRG) ||
+        !Io_FileExists(WEAPON_CHR)) {
+        return false;
+    }
+    if (FileReadToBuf(WEAPON_PRG, weapon->prg, slot * SAT_WEAPON_PRG_SLOT_SIZE,
+                      sizeof(weapon->prg)) != sizeof(weapon->prg) ||
+        FileReadToBuf(WEAPON_CHR, weapon->chr, slot * SAT_WEAPON_CHR_SLOT_SIZE,
+                      sizeof(weapon->chr)) != sizeof(weapon->chr)) {
+        return false;
+    }
+    SatAssetSource source = {
+        .prg = {weapon->prg, sizeof(weapon->prg)},
+        .chr = {weapon->chr, sizeof(weapon->chr)},
+        .prg_base = SAT_WEAPON0_PRG_BASE,
+        .frame_table_address = frames,
+        .frame_count = frame_count,
+        .bpp = 4,
+    };
+    weapon->ready =
+        SatAsset_WeaponResource(source.prg, source.prg_base, 0,
+                                &source.resource_address) == SAT_ASSET_OK &&
+        SatAsset_Open(&source, &weapon->asset) == SAT_ASSET_OK &&
+        pack_atlas(weapon);
+    return weapon->ready;
+}
+
+static RECT atlas_rect(unsigned hand) {
+    // The stock weapon page's upper and lower halves from HandleWeaponChr.
+    return (RECT){0x240, 0x100 + hand * SAT_WEAPON_HEIGHT, SAT_WEAPON_WIDTH / 4,
+                  SAT_WEAPON_HEIGHT};
+}
+
+static RECT palette_rect(unsigned hand, size_t bank) {
+    const unsigned id = 0x10 + hand * N_WEAPON_PAL + bank;
+    // The 0x100..0x1FF CLUT group, laid out by func_800EAD7C.
+    return (RECT){(id % 16) * 16, 0xF0 + id / 16, 16, 1};
+}
+
+bool PcSaturnWeapon_Upload(const PcSaturnWeapon* weapon, unsigned hand) {
+    if (!weapon->ready || hand >= 2) {
+        return false;
+    }
+    RECT r = atlas_rect(hand);
+    LoadImage(&r, (u_long*)weapon->atlas);
+    for (size_t bank = 0; bank < weapon->asset.palette_count; ++bank) {
+        r = palette_rect(hand, bank);
+        LoadImage(&r, (u_long*)weapon->palettes[bank]);
+    }
+    return true;
+}
+
+bool PcSaturnWeapon_GetTexture(
+    const PcSaturnWeapon* weapon, unsigned hand, size_t image, size_t bank,
+    PcSaturnWeaponTexture* texture) {
+    if (!weapon->ready || hand >= 2 || image >= weapon->asset.image_count ||
+        bank >= weapon->asset.palette_count) {
+        return false;
+    }
+    const RECT page = atlas_rect(hand);
+    const RECT palette = palette_rect(hand, bank);
+    texture->uv = weapon->images[image];
+    texture->uv.v += hand * SAT_WEAPON_HEIGHT;
+    texture->tpage = GetTPage(0, 0, page.x, page.y);
+    texture->clut = GetClut(palette.x, palette.y);
+    return true;
+}
+#endif
