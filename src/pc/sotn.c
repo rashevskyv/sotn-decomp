@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "pc.h"
+#include "saturn_weapon_pc.h"
 #include "haptic.h"
 #include "glitch_ring.h"
 #include "sfx_rumble.h"
@@ -162,6 +163,9 @@ static void GameLoopCallback(void) {
     if (Haptic_OnHp(g_Status.hp)) { // before cheat_refill restores the HP
         SfxRumble_OnHurt();
     }
+#ifndef NDEBUG
+    PcSaturnWeapon_DebugFrame();
+#endif
     Cheat_OnFrame();
     Editor_OnFrame();
     if (!g_IsMoviePlaying) {

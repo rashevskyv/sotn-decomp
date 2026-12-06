@@ -138,3 +138,110 @@ bool PcSaturnWeapon_GetTexture(
     return true;
 }
 #endif
+
+#if defined(PLATFORM_PSYZ) && !defined(NDEBUG)
+#include <stdlib.h>
+
+static bool dump_preview(FILE* file, const u32* page, const u32* palette) {
+    u8 row[SAT_WEAPON_WIDTH][4];
+    for (unsigned y = 0; y < SAT_WEAPON_HEIGHT; ++y) {
+        for (unsigned x = 0; x < SAT_WEAPON_WIDTH; ++x) {
+            const unsigned pos = y * SAT_WEAPON_WIDTH + x;
+            const unsigned index = page[pos / 8] >> (pos % 8 * 4) & 15;
+            const u16 color = palette[index / 2] >> (index % 2 * 16);
+            for (unsigned c = 0; c < 3; ++c) {
+                const unsigned channel = color >> (c * 5) & 31;
+                row[x][c] = channel << 3 | channel >> 2;
+            }
+            row[x][3] = index ? 255 : 0;
+        }
+        if (fwrite(row, 1, sizeof(row), file) != sizeof(row)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool probe_hand(
+    const PcSaturnWeapon* weapon, unsigned hand, FILE* dump) {
+    static u32 saved[sizeof(weapon->atlas) / sizeof(u32)];
+    static u32 actual[sizeof(weapon->atlas) / sizeof(u32)];
+    u32 saved_palettes[2][8];
+    u32 palettes[2][8];
+    RECT page = atlas_rect(hand);
+    StoreImage(&page, (u_long*)saved);
+    for (unsigned bank = 0; bank < 2; ++bank) {
+        RECT r = palette_rect(hand, bank);
+        StoreImage(&r, (u_long*)saved_palettes[bank]);
+    }
+    DrawSync(0);
+
+    // Simulate a lost page, then use the normal upload entry point to restore
+    // it.
+    ClearImage(&page, 0, 0, 0);
+    bool ok = PcSaturnWeapon_Upload(weapon, hand);
+    StoreImage(&page, (u_long*)actual);
+    for (unsigned bank = 0; bank < 2; ++bank) {
+        RECT r = palette_rect(hand, bank);
+        StoreImage(&r, (u_long*)palettes[bank]);
+    }
+    DrawSync(0);
+    ok = ok && memcmp(actual, weapon->atlas, sizeof(actual)) == 0;
+    for (unsigned bank = 0; bank < 2; ++bank) {
+        RECT r = palette_rect(hand, bank);
+        ok = ok && memcmp(palettes[bank], weapon->palettes[bank],
+                          sizeof(palettes[bank])) == 0;
+        LoadImage(&r, (u_long*)saved_palettes[bank]);
+    }
+    LoadImage(&page, (u_long*)saved);
+    // The preview comes from the uploaded VRAM, using a different bank per
+    // hand.
+    return ok && (!dump || dump_preview(dump, actual, palettes[hand]));
+}
+
+void PcSaturnWeapon_DebugFrame(void) {
+    static int frame = -1;
+    static PcSaturnWeapon weapon;
+    if (frame < 0) {
+        const char* enabled = getenv("SOTN_TEST_SATURN_WEAPON");
+        frame = enabled && strcmp(enabled, "1") == 0 ? 0 : 121;
+    }
+    if (frame > 120 || (++frame != 1 && frame != 120)) {
+        return;
+    }
+    if (!PcSaturnWeapon_Load(&weapon, 61, UINT32_C(0x060D76BC), 66)) {
+        fprintf(
+            stderr,
+            "[saturn-weapon] slot 61 unavailable; stock weapon pages kept\n");
+        return;
+    }
+
+    const char* path =
+        frame == 1 ? getenv("SOTN_TEST_SATURN_WEAPON_PAM") : NULL;
+    FILE* dump = path && *path ? fopen(path, "wb") : NULL;
+    bool ok = weapon.asset.palette_count == 2 && weapon.asset.image_count == 16;
+    if (path && *path && !dump) {
+        ok = false;
+    }
+    if (dump) {
+        ok = fprintf(dump,
+                     "P7\nWIDTH %d\nHEIGHT %d\nDEPTH 4\nMAXVAL 255\n"
+                     "TUPLTYPE RGB_ALPHA\nENDHDR\n",
+                     SAT_WEAPON_WIDTH, 2 * SAT_WEAPON_HEIGHT) > 0 &&
+             ok;
+    }
+    if (weapon.asset.palette_count == 2) {
+        for (unsigned hand = 0; hand < 2; ++hand) {
+            PcSaturnWeaponTexture texture;
+            ok = probe_hand(&weapon, hand, dump) &&
+                 PcSaturnWeapon_GetTexture(&weapon, hand, 3, 1, &texture) &&
+                 texture.uv.v >= hand * SAT_WEAPON_HEIGHT && ok;
+        }
+    }
+    if (dump && fclose(dump) != 0) {
+        ok = false;
+    }
+    fprintf(stderr, "[saturn-weapon] slot 61 frame %d both hands: %s\n", frame,
+            ok ? "PASS" : "FAIL");
+}
+#endif
