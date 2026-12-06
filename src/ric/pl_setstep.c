@@ -363,6 +363,10 @@ bool RicDoCrash(void) {
     subWpnID = RicCheckSubweapon(&subWpn, true, true);
     g_Player.unk46 = 4;
     g_Player.unk4E = 0;
+#ifdef PLATFORM_PSYZ
+    // From sotn-ultimate (renanbianchi), src/ric/pl_setstep.c: restart the crash timeout.
+    g_RicCrashWaitTimer = 0;
+#endif
     PLAYER.velocityX = PLAYER.velocityY = 0;
     switch (subWpnID) {
     case SUBWPN_NONE:

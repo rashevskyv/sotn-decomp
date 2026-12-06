@@ -106,6 +106,12 @@ void MarStepStand(void) {
 }
 
 void MarStepWalk(void) {
+#ifdef PLATFORM_PSYZ
+    // From sotn-ultimate (renanbianchi), src/maria/pl_steps.c: resume walking after the Doll pose.
+    if (PLAYER.anim == mar_80155588 && PLAYER.poseTimer < 0) {
+        MarSetAnimation(g_Player.unk4C ? D_pspeu_092C04A8 : D_pspeu_092C0498);
+    }
+#endif
     if (!MarCheckInput(CHECK_FALL | CHECK_FACING | CHECK_JUMP | CHECK_CRASH |
                        CHECK_400 | CHECK_800 | CHECK_ATTACK | CHECK_CROUCH)) {
         MarDecelerateX(FIX(0.125));
@@ -473,6 +479,10 @@ void MarStepHit(s32 damageEffect, u32 damageKind, s16 prevStep, s32 prevStepS) {
             switch (damageKind) {
             case 2:
                 switch (prevStep) {
+#ifdef PLATFORM_PSYZ
+                // From sotn-ultimate (renanbianchi), src/maria/pl_steps.c: recover from other steps.
+                default:
+#endif
                 case PL_S_STAND:
                 case PL_S_WALK:
                     PLAYER.velocityY = 0;

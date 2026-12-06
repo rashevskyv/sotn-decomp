@@ -232,6 +232,9 @@ extern void RicSetWalk(s32);
 extern void RicSetRun(void);
 extern void RicSetFall(void);
 extern bool RicCheckInput(s32 checks);
+#ifdef PLATFORM_PSYZ
+extern u32 g_RicCrashWaitTimer;
+#endif
 extern bool RicDoCrash(void);
 extern bool RicDoAttack(void);
 extern bool RicDebug(void);

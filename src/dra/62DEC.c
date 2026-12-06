@@ -1509,6 +1509,13 @@ void func_80105428(void) {
         if (abs(PLAYER.posX.i.hi - 0x80) < 3) {
             PLAYER.posX.i.hi = 0x80;
         }
+#elif defined(PLATFORM_PSYZ)
+        // From sotn-ultimate (renanbianchi), src/dra/62DEC.c: snap both positions to the save point.
+        s16 dx = 0x80 - PLAYER.posX.i.hi;
+        if (abs(dx) <= 2) {
+            PLAYER.posX.i.hi += dx;
+            g_PlayerX += dx;
+        }
 #endif
         if (PLAYER.posX.i.hi < 0x7F) {
             g_Player.padSim = PAD_RIGHT;

@@ -85,6 +85,17 @@ typedef enum {
 static void TryShoot(void) {
     // return value not used, but function has side effects
     s32 unused = UnkCollisionFunc2(&sensors2);
+#ifdef PLATFORM_PSYZ
+    // From sotn-ultimate (renanbianchi), e_nova_skeleton_mod_slope.h: probe above the feet.
+    Collider slope;
+    g_api.CheckCollision(g_CurrentEntity->posX.i.hi,
+                         g_CurrentEntity->posY.i.hi + sensors2[1] - 1, &slope, 0);
+    if ((slope.effects & (EFFECT_UNK_8000 | EFFECT_SOLID)) ==
+            (EFFECT_UNK_8000 | EFFECT_SOLID) &&
+        slope.unk18 < 0) {
+        g_CurrentEntity->posY.i.hi += slope.unk18;
+    }
+#endif
     // if cooldown has expired...
     if (!g_CurrentEntity->ext.nova.cooldown) {
         if (GetDistanceToPlayerX() >= 0x80) {

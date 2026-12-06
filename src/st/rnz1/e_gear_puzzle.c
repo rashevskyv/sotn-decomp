@@ -133,7 +133,14 @@ void EntitySecretAreaDoor(Entity* self) {
         }
         break;
     }
+#ifdef PLATFORM_PSYZ
+    // From sotn-ultimate (renanbianchi), src/st/rnz1/e_gear_puzzle.c: skip collision while parked open.
+    if (self->step != 2 || self->step_s != 0) {
+        GetPlayerCollisionWith(self, 8, 0x20, 5);
+    }
+#else
     GetPlayerCollisionWith(self, 8, 0x20, 5);
+#endif
     if (D_us_80180FD0 == 0xF) {
         var_a1 = &D_us_80180FDC[4];
     } else {
