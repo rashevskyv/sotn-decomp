@@ -12,24 +12,34 @@
 #include "haptic.h"
 #include "audio_haptic_debug.h"
 
-static AppletHookCookie audioResumeHook;
-static bool audioResumePending;
+void Editor_Suspend(const char* reason);
+
+static AppletHookCookie lifecycleHook;
+static bool audioResumeEnabled, audioResumePending;
+
+bool SwitchNx_EditorForeground(void) {
+    return appletGetFocusState() != AppletFocusState_Background;
+}
 
 static void SwitchNx_OnAppletEvent(AppletHookType type, void* param) {
     (void)param;
     if (type == AppletHookType_OnResume) {
-        audioResumePending = true;
+        audioResumePending = audioResumeEnabled;
+        Editor_Suspend("resume");
+    } else if (type == AppletHookType_OnFocusState &&
+               !SwitchNx_EditorForeground()) {
+        Editor_Suspend("background");
     }
 }
 
-void SwitchNx_InitAudioResume(void) {
+void SwitchNx_InitAppletEvents(void) {
     Result rc = appletSetRestartMessageEnabled(true);
-    if (R_FAILED(rc)) {
+    audioResumeEnabled = R_SUCCEEDED(rc);
+    if (!audioResumeEnabled) {
         fprintf(stderr, "[audio] could not enable Switch resume events: 0x%x\n",
                 rc);
-        return;
     }
-    appletHook(&audioResumeHook, SwitchNx_OnAppletEvent, NULL);
+    appletHook(&lifecycleHook, SwitchNx_OnAppletEvent, NULL);
 }
 
 // The HOME menu (or sleep) puts the game in the background: save the bug
@@ -46,20 +56,26 @@ static void SwitchNx_OnHome(AppletHookType type, void* param) {
     }
 }
 
-// sotn.ini album_ring_home = 0 keeps the libnx default mode and no hook.
+static void SwitchNx_EnableBackgroundNotifications(void) {
+    static bool attempted;
+    if (attempted) {
+        return;
+    }
+    attempted = true;
+    // Notify mode keeps suspension and delivers the background focus hook.
+    if (appletGetAppletType() == AppletType_Application ||
+        appletGetAppletType() == AppletType_SystemApplication) {
+        Result rc = appletSetFocusHandlingMode(
+            AppletFocusHandlingMode_SuspendHomeSleepNotify);
+        fprintf(stderr, "[switch] HOME/sleep notify mode: 0x%x\n", rc);
+    }
+}
+
 void SwitchNx_InitHomeSave(void) {
     if (!g_AlbumRingHome) {
         return;
     }
-    // Unverified on a console: the libnx header says only the Notify mode
-    // still gets the focus hook while HOME suspends. Applications only
-    // (title takeover); an applet launch keeps its mode.
-    if (appletGetAppletType() == AppletType_Application ||
-        appletGetAppletType() == AppletType_SystemApplication) {
-        Result rc =
-            appletSetFocusHandlingMode(AppletFocusHandlingMode_SuspendHomeSleepNotify);
-        fprintf(stderr, "[glitch] HOME notify mode: 0x%x\n", rc);
-    }
+    SwitchNx_EnableBackgroundNotifications();
     appletHook(&homeHook, SwitchNx_OnHome, NULL);
 }
 
@@ -303,14 +319,14 @@ int SwitchNx_RomfsInit(void) {
     return (int)romfsInit();
 }
 
-// BSD sockets for the editor server: once, at the first switch on (sotn.ini
-// editor = 1 or the port menu). Returns 0 on success.
+// The editor owns this BSD client and can reopen it after sleep.
 static int netDone;
 int SwitchNx_NetInit(void) {
     Result rc;
     if (netDone) {
         return 0;
     }
+    SwitchNx_EnableBackgroundNotifications();
     rc = socketInitializeDefault();
     if (R_FAILED(rc)) {
         fprintf(stderr, "[editor] socketInitializeDefault failed: 0x%x\n", rc);
@@ -320,13 +336,12 @@ int SwitchNx_NetInit(void) {
     return 0;
 }
 
-// At exit, after the editor closed its sockets (Editor_Shutdown): the BSD
-// client must not outlive the NRO in hbloader (C165).
+// Call only after the editor and its recording worker closed their sockets.
 void SwitchNx_NetExit(void) {
     if (netDone) {
         socketExit();
         netDone = 0;
-        fprintf(stderr, "[exit] sockets closed\n");
+        fprintf(stderr, "[editor] socket service closed\n");
     }
 }
 
