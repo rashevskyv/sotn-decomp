@@ -529,8 +529,47 @@ static void RecordingWake(void) {
     }
 }
 
+static void CancelRecording(void) {
+    if (SDL_CompareAndSwapAtomicInt(&s_recording_state, RECORDING_ACTIVE,
+                                    RECORDING_CANCEL)) {
+        RecordingWake();
+    }
+}
+
+static bool CloseSockets(void) {
+    while (s_n > 0) {
+        close(s_fd[--s_n]);
+    }
+    if (s_listen < 0) {
+        return false;
+    }
+    close(s_listen);
+    s_listen = -1;
+    return true;
+}
+
 #ifdef __SWITCH__
 void SwitchNx_NetExit(void);
+bool SwitchNx_EditorForeground(void);
+
+enum { RESUME_ATTEMPTS = 8, RESUME_INTERVAL_MS = 1000 };
+static bool s_resumePending;
+static int s_resumeAttempts;
+static Uint64 s_resumeAt;
+
+// libnx calls this on the SDL event thread, which also owns the listener.
+void Editor_Suspend(const char* reason) {
+    if (s_resumePending) {
+        return;
+    }
+    if (g_EditorOn || s_listen >= 0) {
+        fprintf(stderr, "[editor] %s: closing listener and clients\n", reason);
+    }
+    s_resumePending = true;
+    s_resumeAttempts = 0;
+    CancelRecording();
+    CloseSockets();
+}
 #endif
 
 // At exit (main.c PortShutdown): the worker ends, every socket closes, then
@@ -546,12 +585,7 @@ void Editor_Shutdown(void) {
         s_recording_tick = NULL;
         fprintf(stderr, "[exit] editor recording worker joined\n");
     }
-    while (s_n > 0) {
-        close(s_fd[--s_n]);
-    }
-    if (s_listen >= 0) {
-        close(s_listen);
-        s_listen = -1;
+    if (CloseSockets()) {
         fprintf(stderr, "[exit] editor port closed\n");
     }
 #ifdef __SWITCH__
@@ -1014,13 +1048,9 @@ static int HostIp(char* ip, int size) {
 }
 #endif
 
-// The address to open on the PC. The port menu calls it when it opens.
-void Editor_RefreshAddress(void) {
+static bool RefreshAddress(void) {
     char ip[16]; // IPv4
     int r;
-    if (s_listen < 0) {
-        return; // the status names the error, or the server is off
-    }
 #ifdef __SWITCH__
     r = SwitchNx_HostIp(ip, sizeof(ip));
 #else
@@ -1030,6 +1060,14 @@ void Editor_RefreshAddress(void) {
         snprintf(s_status, sizeof(s_status), "NO NETWORK");
     } else {
         snprintf(s_status, sizeof(s_status), "HTTP://%s:%d/", ip, PORT);
+    }
+    return r == 0;
+}
+
+// The address to open on the PC. The port menu calls it when it opens.
+void Editor_RefreshAddress(void) {
+    if (s_listen >= 0) {
+        RefreshAddress();
     }
 }
 
@@ -1041,7 +1079,7 @@ const char* Editor_Status(void) {
     return s_status[0] ? s_status : "STARTING";
 }
 
-static void Start(void) {
+static bool Start(void) {
     struct sockaddr_in a;
     int one = 1;
 
@@ -1049,7 +1087,7 @@ static void Start(void) {
     if (SwitchNx_NetInit() != 0) {
         snprintf(s_status, sizeof(s_status), "NO NETWORK (SOCKETS)");
         s_failed = 1;
-        return;
+        return false;
     }
 #else
     signal(SIGPIPE, SIG_IGN); // a closed browser tab must not end the game
@@ -1061,6 +1099,9 @@ static void Start(void) {
     a.sin_addr.s_addr = htonl(INADDR_ANY);
     setsockopt(s_listen, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
     if (s_listen < 0 || bind(s_listen, (struct sockaddr*)&a, sizeof(a)) < 0 ||
+#ifdef __SWITCH__
+        fcntl(s_listen, F_SETFL, O_NONBLOCK) < 0 ||
+#endif
         listen(s_listen, 4) < 0) {
         fprintf(stderr, "[editor] port %d: %s\n", PORT, strerror(errno));
         if (s_listen >= 0) {
@@ -1069,39 +1110,81 @@ static void Start(void) {
         s_listen = -1;
         snprintf(s_status, sizeof(s_status), "PORT %d IN USE", PORT);
         s_failed = 1;
+        return false;
+    }
+#ifndef __SWITCH__
+    fcntl(s_listen, F_SETFL, fcntl(s_listen, F_GETFL, 0) | O_NONBLOCK);
+#endif
+    bool ready = RefreshAddress();
+    fprintf(stderr, "[editor] listening port %d: %s\n", PORT, s_status);
+    return ready;
+}
+
+#ifdef __SWITCH__
+static void RetryResume(void) {
+    Uint64 now = SDL_GetTicks();
+    if (now < s_resumeAt) {
         return;
     }
-    fcntl(s_listen, F_SETFL, fcntl(s_listen, F_GETFL, 0) | O_NONBLOCK);
-    Editor_RefreshAddress();
-    fprintf(stderr, "[editor] listening port %d: %s\n", PORT, s_status);
+    s_resumeAt = now + RESUME_INTERVAL_MS;
+    s_resumeAttempts--;
+    s_failed = 0;
+    // A listener bound to any address can already accept when Wi-Fi returns.
+    if (s_listen < 0 ? Start() : RefreshAddress()) {
+        s_resumeAttempts = 0;
+        fprintf(stderr, "[editor] resumed: %s\n", s_status);
+    } else if (s_resumeAttempts == 0) {
+        fprintf(stderr, "[editor] resume retries exhausted: %s\n", s_status);
+    }
 }
+#endif
 
 // Called on every vsync. The port menu switches g_EditorOn live: off closes
 // the port, on opens it again.
 void Editor_OnFrame(void) {
     static int boot = 180; // a start from sotn.ini waits 3 s: no boot delay
     int i, fd;
+#ifdef __SWITCH__
+    if (!SwitchNx_EditorForeground()) {
+        return;
+    }
+    if (s_resumePending) {
+        // The worker must close its own socket before libnx tears down BSD.
+        if (SDL_GetAtomicInt(&s_recording_state) != RECORDING_IDLE) {
+            return;
+        }
+        SwitchNx_NetExit();
+        s_resumePending = false;
+        s_failed = 0;
+        s_status[0] = 0;
+        s_resumeAttempts = g_EditorOn ? RESUME_ATTEMPTS : 0;
+        s_resumeAt = 0;
+    }
+#endif
     if (boot > 0) {
         boot--;
         return;
     }
     if (!g_EditorOn) {
-        if (SDL_CompareAndSwapAtomicInt(&s_recording_state, RECORDING_ACTIVE,
-                                        RECORDING_CANCEL)) {
-            RecordingWake();
-        }
-        while (s_n > 0) {
-            close(s_fd[--s_n]);
-        }
-        if (s_listen >= 0) {
-            close(s_listen);
-            s_listen = -1;
+#ifdef __SWITCH__
+        s_resumeAttempts = 0;
+#endif
+        CancelRecording();
+        if (CloseSockets()) {
             fprintf(stderr, "[editor] stopped\n");
         }
         s_failed = 0; // the next switch on tries again
         s_status[0] = 0;
         return;
     }
+#ifdef __SWITCH__
+    if (s_resumeAttempts > 0) {
+        RetryResume();
+        if (s_listen < 0) {
+            return;
+        }
+    }
+#endif
     if (s_failed) {
         return;
     }
