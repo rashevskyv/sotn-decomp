@@ -17,7 +17,7 @@ void EntityWeaponAttack(Entity* self) {
 
 #ifdef PLATFORM_PSYZ
     // From sotn-ultimate (renanbianchi), src/weapon/w_005.c: Star Flail hitbox 2 width, 16 -> 14.
-    extern s8 D_27000_8017B264[];
+    extern u8 D_27000_8017B264[];
     D_27000_8017B264[2 * 4 + 2] = g_SaturnBalance ? 14 : 16;
 #endif
     self->posX.val = PLAYER.posX.val;

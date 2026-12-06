@@ -252,6 +252,13 @@ void InitStatsAndGear(bool isDeathTakingItems) {
         // Richter's stats table
         g_Status.hp = 50;
         g_Status.hpMax = 50;
+#ifdef PLATFORM_PSYZ
+        // From sotn-ultimate (renanbianchi), src/dra/5F60C.c: Richter starts with 50 -> 100 HP outside the prologue.
+        if (g_SaturnBalance && g_PlayableCharacter == PLAYER_RICHTER &&
+            g_StageId != STAGE_ST0) {
+            g_Status.hp = g_Status.hpMax = 100;
+        }
+#endif
         g_Status.hearts = 30;
         g_Status.heartsMax = 99;
         g_Status.mpMax = 20;

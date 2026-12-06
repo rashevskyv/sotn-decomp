@@ -18,7 +18,7 @@ void EntityWeaponAttack(Entity* self) {
 #ifdef PLATFORM_PSYZ
     // From sotn-ultimate (renanbianchi), src/weapon/w_031.c: Basilard's second swing and hitbox 15.
     extern u8 D_DD000_8017A7DC[];
-    extern s8 D_DD000_8017A848[];
+    extern u8 D_DD000_8017A848[];
     // Last frame of the second swing: hitbox 4 -> 5. Hitbox 15 X: 17 -> 22.
     D_DD000_8017A7DC[0x11] = g_SaturnBalance ? 0x0A : 0x08;
     D_DD000_8017A848[15 * 4] = g_SaturnBalance ? 22 : 17;

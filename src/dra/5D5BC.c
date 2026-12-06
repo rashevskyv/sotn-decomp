@@ -343,7 +343,16 @@ u32 CheckAndDoLevelUp(void) {
     }
     if (g_ExpNext[g_Status.level + 1] <= g_Status.exp) {
         g_Status.level++;
+#ifdef PLATFORM_PSYZ
+        // From sotn-ultimate (renanbianchi), src/dra/5D5BC.c: full MP stays full after level-up on Saturn.
+        bool keepFullMp = g_SaturnBalance && g_Status.mp == g_Status.mpMax;
+#endif
         g_Status.mpMax += 4 + (rand() & 1);
+#ifdef PLATFORM_PSYZ
+        if (keepFullMp) {
+            g_Status.mp = g_Status.mpMax;
+        }
+#endif
         g_Status.hp += g_LevelHPIncrease[g_Status.level / 10];
         g_Status.hpMax += g_LevelHPIncrease[g_Status.level / 10];
         g_Status.heartsMax += 2;
