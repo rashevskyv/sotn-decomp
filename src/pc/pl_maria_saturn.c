@@ -1830,10 +1830,27 @@ static void SatMariaOwlUpdate(Entity* self) {
     }
 }
 
+/* Reflect the outward component before the full-size head crosses the view. */
+static void SatMariaDragonClipAxis(s32* pos, s32* velocity, s32 lo, s32 hi) {
+    s32 margin = MIN(64, (hi - lo) / 2);
+    s32 first = FIX(lo + margin);
+    s32 last = FIX(hi - margin);
+
+    if (hi < lo) {
+        return;
+    }
+    if (*pos < first) {
+        *pos = first;
+        *velocity = abs(*velocity);
+    } else if (*pos > last) {
+        *pos = last;
+        *velocity = -abs(*velocity);
+    }
+}
+
 /* Dragon body part (blueprint 90, func_060BB868; params n = 0..15, each
- * part makes part n + 1 on its 4th frame). Each part starts its lifetime
- * as it grows (597 frames from 0x060C33CC), shrinks for up to 16 frames
- * and is gone 6 frames later. Even parts hit
+ * part makes part n + 1 on its 4th frame). All parts fade with the head
+ * after its lifetime (597 frames from 0x060C33CC). Even parts hit
  * (combat 0x060C7BFA: attack 25, 16x16). Timing and head offset cross-checked
  * with sotn-ultimate, mods/sotn-ultimate/src/maria_saturn/mar_specials.h.
  * The head (n = 0) flies 4 px a frame and turns by 8/64 of its speed a
@@ -1858,7 +1875,7 @@ static void SatMariaDragonPartUpdate(Entity* self) {
         self->animSet = 0x8010;
         self->unk5A = n ? SAT_MARIA_OWL_DRAW : SAT_MARIA_TURTLE_DRAW;
         self->palette = SAT_MARIA_DRAGON_PAL;
-        self->zPriority = PLAYER.zPriority - (n - 20);
+        self->zPriority = 0x1E0 - n; // Below the HUD at 0x1EF and above.
         self->drawFlags = ENTITY_SCALEX | ENTITY_SCALEY | ENTITY_ROTATE;
         s->count = 0;
         s->phase = 1;
@@ -1886,24 +1903,23 @@ static void SatMariaDragonPartUpdate(Entity* self) {
             Entity* next = SatMariaCreateEntFactory(self, ((n + 1) << 16) | 90, 0);
             if (next && next != self) {
                 SPELL(next)->leader = self;
+                SPELL(next)->target = n ? s->target : self;
             }
         }
-        if (s->phase > SaturnMariaReadU16(SAT_PRG(0x060C33CC))) {
+        if (s->phase > SaturnMariaReadU16(SAT_PRG(0x060C33CC)) ||
+            (s->target && (s->target->pfnUpdate != SatMariaDragonPartUpdate ||
+                           s->target->step == 3))) {
             self->step++;
+            s->phase = 16;
+            self->hitboxState = 0;
+            self->drawFlags |= ENTITY_OPACITY;
         }
         break;
     case 3:
-        s->count = s->count > 15 ? s->count - 16 : 0;
-        if (!s->count) {
-            self->hitboxState = 0;
-            self->step++;
+        if (--s->phase == 0) {
+            DestroyEntity(self);
+            return;
         }
-        break;
-    case 10:
-        DestroyEntity(self);
-        return;
-    default:
-        self->step++;
         break;
     }
     p = s->trail[s->trailIdx];
@@ -1923,7 +1939,13 @@ static void SatMariaDragonPartUpdate(Entity* self) {
         self->posY.i.hi = p[1];
         s->angle = p[2];
     } else if (!n) {
-        pad =SatMariaPadPressed(); // Saturn bits: Up 0x1000, Down 0x2000,
+        const RECT* clip = &g_GpuBuffers[0].draw.clip;
+        s32 scrollX = g_Tilemap.scrollX.i.hi;
+        s32 left = MAX(-WIDE_X, -scrollX);
+        s32 right = MIN(DISP_STAGE_W + WIDE_X, (s32)g_Tilemap.hSize * 256 - scrollX);
+        s32 top = clip->y + g_WideHoldY;
+
+        pad = SatMariaPadPressed(); // Saturn bits: Up 0x1000, Down 0x2000,
         dir = -1;                   // Left 0x4000, Right 0x8000
         if (pad & 0x1000) {
             dir = pad & 0x8000 ? 0xE00 : pad & 0x4000 ? 0xA00 : 0xC00;
@@ -1940,13 +1962,19 @@ static void SatMariaDragonPartUpdate(Entity* self) {
             s->angle = ratan2(self->velocityY, self->velocityX);
             self->velocityX = rcos(s->angle) * 64;
             self->velocityY = rsin(s->angle) * 64;
-        } else {
-            s->angle = ratan2(self->velocityY, self->velocityX);
         }
         self->posX.val += self->velocityX;
         self->posY.val += self->velocityY;
+        SatMariaDragonClipAxis(&self->posX.val, &self->velocityX, left, right - 1);
+        SatMariaDragonClipAxis(
+            &self->posY.val, &self->velocityY, top, top + clip->h - 1);
+        s->angle = ratan2(self->velocityY, self->velocityX);
     }
     r = (s->count * (n ? 31 : 63)) >> 8;
+    if (self->step == 3) {
+        r = r * s->phase / 16;
+        self->opacity = s->phase * 8;
+    }
     c = n ? 0x1C5 : 0x12E;
     w = n ? 48 : 56;
     h = n ? 40 : 112;
@@ -1954,7 +1982,7 @@ static void SatMariaDragonPartUpdate(Entity* self) {
     self->scaleY = r * rcos(c) / (h * 8);
     self->rotate = 0xC00 - s->angle;
     self->animCurFrame =
-        s_SatMariaDragonFrame0 && s->count ? s_SatMariaDragonFrame0 + !!n : 0;
+        s_SatMariaDragonFrame0 && r ? s_SatMariaDragonFrame0 + !!n : 0;
 }
 
 /* Dragon Summon (blueprint 86, func_060BBEF8, cast step 0x33). It lives
