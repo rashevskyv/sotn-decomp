@@ -27,6 +27,7 @@ typedef struct {
     int jumpKickHeight;
     int dragonCrashLimit;
     int saturnSlideKickNumerator;
+    int saturnBladeDashNumerator;
     int saturnHighJumpInvincibility;
 } MariaBalance;
 

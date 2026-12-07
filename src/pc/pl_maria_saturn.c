@@ -396,9 +396,9 @@ static void SatMariaSetCombat(Entity* e, u32 addr) {
 /* 0x060ABF40, the Saturn RicSetSubweaponParams: the 20-byte record
  * 0x060C1B02 + id * 20 (the PS1 SubweaponDef). The attack doubles while
  * the scene timer runs (g_Player +0x3E2). */
-static void SatMariaSetSubweaponParams(Entity* e, s32 id) {
+static void SatMariaSetSubweaponParamsScaled(Entity* e, s32 id, s32 numerator) {
     const u8* r = SAT_PRG(0x060C1B02 + id * 20);
-    s32 attack = SaturnMariaReadS16(r);
+    s32 attack = SaturnMariaReadS16(r) * numerator / 2;
 
 #ifdef PLATFORM_PSYZ
     if (id == 23) {
@@ -419,6 +419,10 @@ static void SatMariaSetSubweaponParams(Entity* e, s32 id) {
     e->hitEffect = SaturnMariaReadU16(r + 14);
     e->entityRoomIndex = SaturnMariaReadU16(r + 18);
     SatMariaSetAttackId(e);
+}
+
+static void SatMariaSetSubweaponParams(Entity* e, s32 id) {
+    SatMariaSetSubweaponParamsScaled(e, id, 2);
 }
 
 /* 0x060ABE94, called by both combat setters. */
@@ -3447,7 +3451,8 @@ static void SatMariaBladeDashUpdate(Entity* self) {
                       FLAG_UNK_20000;
         self->hitboxWidth = 25;
         self->hitboxHeight = 20;
-        SatMariaSetSubweaponParams(self, 17);
+        SatMariaSetSubweaponParamsScaled(
+            self, 17, Balance_Maria()->saturnBladeDashNumerator);
         self->step++;
     }
 }

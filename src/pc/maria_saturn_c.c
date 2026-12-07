@@ -494,8 +494,14 @@ void func_060A5884(void) {
         }
         if (g_Player.unk72 != 0) {
             combo->buttonsCorrect = 0;
-        } else if (g_Player.unk46 == 0 && (s_SatMariaPadTapped & PAD_SQUARE)) {
-            func_060A9EC4();
+        } else if (s_SatMariaPadTapped & PAD_SQUARE) {
+            if (g_Player.unk46 == 0
+#ifdef PLATFORM_PSYZ
+                || (g_Player.unk46 == 3 && Balance_Maria()->bladeDashWithSubweapon)
+#endif
+            ) {
+                func_060A9EC4();
+            }
         }
         return;
     default:
@@ -780,6 +786,11 @@ void SatMariaMain(u16 grabState) {
         }
     }
 
+#ifdef PLATFORM_PSYZ
+    if (PLAYER.step <= MARIA_PL_S_JUMP && grabState < GRAB_START) {
+        func_060A5884();
+    }
+#endif
     g_Player.prev_step = PLAYER.step;
     g_Player.prev_step_s = PLAYER.step_s;
     switch (PLAYER.step) {
@@ -880,6 +891,13 @@ void SatMariaMain(u16 grabState) {
         RicSetInvincibilityFrames(1, 4);
 #endif
         break;
+#ifdef PLATFORM_PSYZ
+    case MARIA_PL_S_BLADEDASH:
+        if (Balance_Maria()->bladeDashInvincibility) {
+            RicSetInvincibilityFrames(1, Balance_Maria()->bladeDashInvincibility);
+        }
+        break;
+#endif
     case 10:
         newStatus = 0x28010000;
         if (PLAYER.step_s == 0x80) {

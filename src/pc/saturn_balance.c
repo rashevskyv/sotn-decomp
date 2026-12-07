@@ -56,6 +56,7 @@ const MariaBalance* Balance_Maria(void) {
         .jumpKickHeight = 5,
         .dragonCrashLimit = 300,
         .saturnSlideKickNumerator = 2,
+        .saturnBladeDashNumerator = 2,
         .saturnHighJumpInvincibility = 4,
     };
     static const MariaBalance port = {
@@ -83,6 +84,7 @@ const MariaBalance* Balance_Maria(void) {
         .dragonCrashLimit = 700,          // H1: timer > 300 -> timer > 700.
         .saturnSlideKickNumerator = 3,    // E1: 2/2 -> 3/2 of PRG attack (45 -> 67).
         .saturnHighJumpInvincibility = 16, // E2: 4 -> 16 frames.
+        .saturnBladeDashNumerator = 4,    // E3/D4: 2/2 -> 4/2 of PRG attack.
     };
     return g_BalanceSet == BALANCE_PORT ? &port : &original;
 }

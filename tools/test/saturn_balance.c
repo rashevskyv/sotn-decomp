@@ -89,6 +89,7 @@ static void CheckMariaBalance(BalanceSet set) {
     assert(maria->dragonCrashLimit == (port ? 700 : 300));
     assert(45 * maria->saturnSlideKickNumerator / 2 == (port ? 67 : 45));
     assert(maria->saturnHighJumpInvincibility == (port ? 16 : 4));
+    assert(80 * maria->saturnBladeDashNumerator / 2 == (port ? 160 : 80));
 }
 
 static void CheckTables(unsigned saturn) {
