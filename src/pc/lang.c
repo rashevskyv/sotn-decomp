@@ -254,6 +254,45 @@ static u32 HashRows(const u8* p, int w, int h, int stride, u32 hash) {
     return hash;
 }
 
+int __real_LoadImage(RECT* rect, u_long* p);
+
+// PSP Maria's HUD name plate lands on Richter's place with her own word. It is
+// Richter's uk plate (the same ЖИТТЯ and counter) with МАРІЯ for РІХТЕР.
+#define MARIA_PLATE_HASH 0xFB9BD115u // her stock rect
+static void LoadMariaPlate(const Art* a) {
+    static const char name[][25] = {
+        "#...#..##..###..###..###",
+        "##.##.#..#.#..#..#..#..#",
+        "#.#.#.#..#.#..#..#..#..#",
+        "#...#.####.###...#...###",
+        "#...#.#..#.#.....#...#.#",
+        "#...#.#..#.#....###.#..#",
+    };
+    static u8 plate[16 * 16 * 2]; // 64x16 texels, the left one in the low nibble
+    int x, y;
+    memcpy(plate, a->texels, sizeof(plate));
+    for (y = 7; y < 13; y++) {
+        for (x = 3; x < 39; x++) {
+            const int col = x - 6;
+            const int ink = col >= 0 && col < 24 && name[y - 7][col] == '#';
+            u8* b = &plate[y * 32 + x / 2];
+            *b = (*b & (x & 1 ? 0x0F : 0xF0)) | (ink ? 15 : 9) << (x & 1) * 4;
+        }
+    }
+    __real_LoadImage((RECT*)&a->rect, (u_long*)plate);
+}
+
+// the uk "PAUSE PUSH START" plate (64x16 texels), NULL without it
+const u8* Lang_PausePlate(void) {
+    int i;
+    for (i = 0; g_Lang && i < n_art; i++) {
+        if (art[i].rect.x == 720 && art[i].rect.y == 324) {
+            return art[i].texels;
+        }
+    }
+    return NULL;
+}
+
 // The Ukrainian pictures: after an upload that holds the stock pixels of an
 // art.bin record at its VRAM place, upload the record over them.
 int __real_LoadImage(RECT* rect, u_long* p);
@@ -277,6 +316,10 @@ int __wrap_LoadImage(RECT* rect, u_long* p) {
                 fprintf(stderr, "[lang] uk: picture %.*s placed\n",
                         a->name[-1], a->name);
             }
+        } else if (a->rect.x == 720 && a->rect.y == 300 &&
+                   HashRows(src, a->rect.w, a->rect.h, rect->w, 0x811C9DC5) ==
+                       MARIA_PLATE_HASH) {
+            LoadMariaPlate(a);
         }
     }
     return ret;

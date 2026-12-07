@@ -2533,6 +2533,9 @@ static const struct {
     char c;
     const char* rows;
 } font[] = {
+    {'{', G("#####", "#...#", "#...#", "#...#", "#...#", "#...#", "#...#")},
+    {'}', G("#.#.#", "#.#.#", "#.#.#", "#.#.#", "#.#.#", "#.#.#", "#####")},
+    {'~', G(".....", ".....", ".###.", "#...#", "#....", "#...#", ".###.")},
     {'A', G(".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#")},
     {'B', G("####.", "#...#", "#...#", "####.", "#...#", "#...#", "####.")},
     {'C', G(".###.", "#...#", "#....", "#....", "#....", "#...#", ".###.")},
@@ -2596,8 +2599,13 @@ static OT_TYPE* tile_ot;
 static int semi;         // 1: the next tiles are half transparent
 static int clip_x0, clip_x1; // Rect keeps to [x0, x1) while x1 > x0 (Marquee)
 
+static bool measure_only; // MoveCommandWidth: lay out, draw nothing
+
 static void Rect(int x, int y, int w, int h, u8 r, u8 g, u8 b) {
     TILE* t;
+    if (measure_only) {
+        return;
+    }
     if (clip_x1 > clip_x0) {
         if (x < clip_x0) {
             w -= clip_x0 - x;
@@ -5103,14 +5111,10 @@ static void DrawQueued(OT_TYPE* ot) {
 }
 
 #include "woodland_spell.h"
+#include <maria_balance.h>
 #include "move_list.h"
 
-enum {
-    MOVE_STATS_MP = 602,
-    MOVE_STATS_DAMAGE,
-    MOVE_STATS_SECONDS,
-    MOVE_FRAME_RATE = 60,
-};
+enum { MOVE_FRAME_RATE = 60 };
 
 static bool MoveVisible(int player, const Move* move) {
 #ifdef USE_SATURN_MARIA
@@ -5125,31 +5129,236 @@ static bool MoveHasStats(MoveStats stats) {
     return stats.mp[0] > 0 || stats.damage[0] > 0 || stats.frames > 0;
 }
 
-static int MoveCommandHeight(const Move* move) {
-    return strchr(move->input, '\n') ? 23 : 12;
-}
+// The move list is a 3-column table without borders: name, command,
+// parameters (the small 5x7 letters). All cells are left aligned and centred
+// vertically. A pass with draw = false measures.
+enum {
+    MOVE_GAP = 4,       // between the columns
+    MOVE_NAME_ROW = 11, // serif line
+    MOVE_CMD_ROW = 12,  // arrows and button marks
+    MOVE_STAT_ROW = 9,  // 5x7 line
+    MOVE_PAD = 3,       // least padding of a row
+    MOVE_HEADER = 16,
+    MOVE_FOOTER = 17,
+};
+
+typedef struct {
+    int x, w, name, cmd, stat; // left edge, width, column widths
+} MoveCols;
 
 static int MoveText(int x, int y, int word, const char* en, bool accent);
-static int MoveStatsText(int x, int y, MoveStats stats, bool draw);
+static int MoveCommand(int x, int y, const char* command);
 
-static int MoveNameWidth(const Move* move) {
-    char line[LINE_MAX];
+// the command of the active balance set
+static const char* MoveInput(const Move* move) {
+#ifdef USE_PLAYER_MARIA
+    if (g_PlayableCharacter == PLAYER_MARIA &&
+        move->stats == MOVE_BLADE_DASH && Balance_Maria()->bladeDashDoubleTap) {
+        return "> > \x01"; // forward, forward, attack
+    }
+#endif
+    return move->input;
+}
+
+static void MoveNameLine(const Move* move, char line[LINE_MAX]) {
     Clear(line);
     AddW(line, move->word, move->en);
     for (char* c = line; !uk && *c; c++) {
         *c -= *c >= 'a' && *c <= 'z' ? 'a' - 'A' : 0;
     }
-    return Width(line);
 }
 
-static bool MoveStatsOnNameRow(const Move* move, MoveStats stats) {
-    return MoveNameWidth(move) + 10 + MoveStatsText(0, 0, stats, false) <= 216;
+// Word wraps the name into `width`. Returns the number of lines;
+// *longest gets the width of the longest word.
+static int MoveName(
+    int x, int y, const Move* move, int width, int* longest, bool draw) {
+    char line[LINE_MAX], part[LINE_MAX];
+    const int cell = uk ? SERIF_W : CELL_W;
+    const char space = uk ? (char)CH(' ') : ' ';
+    const int room = width / cell;
+    int start = 0, end = 0, lines = 0, word = 0, max = 0;
+    MoveNameLine(move, line);
+    const int len = Len(line);
+    for (int i = 0; i <= len; i++) {
+        if (i < len && line[i] != space) {
+            continue;
+        }
+        max = MAX(max, i - word);
+        if (end > start && i - start > room) { // this word starts a new line
+            if (draw) {
+                memcpy(part, line + start, end - start);
+                part[end - start] = uk ? (char)0xFF : 0;
+                Line(x, y + lines * MOVE_NAME_ROW, part, 238, 237, 229);
+            }
+            lines++;
+            start = word;
+        }
+        end = i;
+        word = i + 1;
+    }
+    if (draw) {
+        memcpy(part, line + start, len - start);
+        part[len - start] = uk ? (char)0xFF : 0;
+        Line(x, y + lines * MOVE_NAME_ROW, part, 238, 237, 229);
+    }
+    if (longest) {
+        *longest = max * cell;
+    }
+    return lines + 1;
 }
 
-static int MoveHeight(const Move* move, MoveStats stats) {
-    return 12 + MoveCommandHeight(move) +
-           (MoveHasStats(stats) && !MoveStatsOnNameRow(move, stats) ? 11 : 0) +
-           (move->stats == MOVE_WOODLAND ? 14 : 0);
+// Draws or measures the command, wrapped at its spaces. Returns the number of
+// lines; *longest gets the width of the widest unbreakable part.
+static int MoveKeys(
+    int x, int y, const char* input, int width, int* longest, bool draw) {
+    int lines = 0, used = 0, max = 0;
+    while (*input) {
+        char token[32];
+        // not strchr/strcspn on marks: '\n' is a line break in the table
+        const int n = (int)strcspn(input, " \n");
+        snprintf(token, sizeof(token), "%.*s", n, input);
+        measure_only = true;
+        const int w = MoveCommand(0, 0, token);
+        measure_only = false;
+        max = MAX(max, w);
+        if (used && used + 3 + w > width) {
+            lines++;
+            used = 0;
+        }
+        used += used ? 3 : 0;
+        if (draw) {
+            MoveCommand(x + used, y + lines * MOVE_CMD_ROW, token);
+        }
+        used += w;
+        input += n;
+        if (*input == '\n') {
+            lines++;
+            used = 0;
+        }
+        input += *input != 0;
+    }
+    if (longest) {
+        *longest = max;
+    }
+    return lines + 1;
+}
+
+// MP (green), damage (red) and duration, one under another. Returns the
+// number of lines; *width gets the widest one.
+static int MoveStatLines(
+    int x, int y, MoveStats stats, int* width, bool draw) {
+    static const u8 color[3][3] = {
+        {120, 224, 120}, {244, 96, 80}, {242, 211, 145}};
+    // {, } and ~ are the 5x7 cells of the Cyrillic П, Ш and с
+    const int* values[2] = {stats.mp, stats.damage};
+    const char* label[2] = {uk ? "M{" : "MP", uk ? "}K" : "DMG"};
+    int lines = 0, max = 0;
+    for (int i = 0; i < 3; i++) {
+        char text[32];
+        int n = 0;
+        if (i < 2) {
+            if (values[i][0] <= 0) {
+                continue;
+            }
+            n = snprintf(text, sizeof(text), "%s ", label[i]);
+            for (int j = 0; j < 3 && values[i][j] > 0; j++) {
+                n += snprintf(text + n, sizeof(text) - n, "%s%d",
+                              j ? "/" : "", values[i][j]);
+            }
+        } else {
+            if (stats.frames <= 0) {
+                continue;
+            }
+            const int tenths =
+                (stats.frames * 10 + MOVE_FRAME_RATE / 2) / MOVE_FRAME_RATE;
+            n = snprintf(text, sizeof(text), "%d", tenths / 10);
+            if (tenths % 10) {
+                n += snprintf(text + n, sizeof(text) - n, "%c%d",
+                              uk ? ',' : '.', tenths % 10);
+            }
+            snprintf(text + n, sizeof(text) - n, " %s", uk ? "~" : "S");
+        }
+        if (draw) {
+            Text(x, y + lines * MOVE_STAT_ROW, text, color[i][0], color[i][1],
+                 color[i][2]);
+        }
+        max = MAX(max, (int)strlen(text) * CELL_W);
+        lines++;
+    }
+    if (width) {
+        *width = max;
+    }
+    return lines;
+}
+
+// Column widths of the page group of move `at` (a group starts at new_page).
+static MoveCols MoveColumns(int at) {
+    const int player = g_PlayableCharacter;
+    const Move* moves = move_lists[player].moves;
+    int x0, y0, x1, y1, first = at, name = 0, key = 0, stat = 0;
+    MoveCols c;
+    ViewRect(&x0, &y0, &x1, &y1);
+    c.w = MIN(x1 - x0 - 8, 328);
+    c.x = 128 - c.w / 2;
+    while (first && !moves[first].new_page) {
+        first--;
+    }
+    for (int i = first; i < move_lists[player].count; i++) {
+        int n, k, s;
+        if (i > first && moves[i].new_page) {
+            break;
+        }
+        if (!MoveVisible(player, &moves[i])) {
+            continue;
+        }
+        MoveName(0, 0, &moves[i], c.w, &n, false);
+        MoveKeys(0, 0, MoveInput(&moves[i]), c.w, &k, false);
+        MoveStatLines(
+            0, 0, move_lists[player].stats(moves[i].stats), &s, false);
+        name = MAX(name, n);
+        key = MAX(key, k);
+        stat = MAX(stat, s);
+    }
+    c.stat = stat;
+    const int rest = c.w - stat - 2 * MOVE_GAP;
+    c.name = MIN(MAX(name, rest * 52 / 100), rest - key);
+    c.cmd = rest - c.name;
+    return c;
+}
+
+// Draws or measures one table row; returns its height.
+static int MoveRow(int at, int y, bool draw) {
+    const int player = g_PlayableCharacter;
+    const Move* move = &move_lists[player].moves[at];
+    const MoveStats stats = move_lists[player].stats(move->stats);
+    const MoveCols c = MoveColumns(at);
+    char alucard[] = {g_Settings.buttonConfig[0] + 1, '+',
+                      g_Settings.buttonConfig[1] + 1, 0};
+    const char* input =
+        player == PLAYER_ALUCARD ? alucard : MoveInput(move);
+    const int name = MoveName(0, 0, move, c.name, NULL, false) * MOVE_NAME_ROW;
+    const int keys =
+        MoveKeys(0, 0, input, c.cmd, NULL, false) * MOVE_CMD_ROW;
+    const int stat =
+        MoveStatLines(0, 0, stats, NULL, false) * MOVE_STAT_ROW;
+    const int cell = MAX(MAX(name, keys), stat);
+    const int help = move->stats == MOVE_WOODLAND ? 14 : 0;
+    if (draw) {
+        const int top = y + (player == PLAYER_MARIA_SATURN ? 2 : 3);
+        // serif cells and marks draw 2 rows above their y
+        MoveName(c.x, top + (cell - name) / 2 + 2, move, c.name, NULL, true);
+        MoveKeys(c.x + c.name + MOVE_GAP, top + (cell - keys) / 2 + 2, input,
+                 c.cmd, NULL, true);
+        MoveStatLines(c.x + c.w - c.stat, top + (cell - stat) / 2 + 1, stats,
+                      NULL, true);
+        if (help) {
+            MoveText(c.x, top + cell + 3, WOODLAND_HELP, WOODLAND_HELP_EN,
+                     false);
+        }
+    }
+    // Saturn Maria's lists are full: only the others get more air
+    return cell + (player == PLAYER_MARIA_SATURN ? MOVE_PAD : 2 * MOVE_PAD) +
+           help;
 }
 
 static int move_page;
@@ -5184,19 +5393,20 @@ static int MoveListPages(int* first, int* last) {
     const Move* moves = move_lists[player].moves;
     int x0, y0, x1, y1;
     ViewRect(&x0, &y0, &x1, &y1);
-    const int room = y1 - y0 - 52; // header: 35 rows, footer: 17
+    const int room = y1 - y0 - MOVE_HEADER - MOVE_FOOTER;
     int page = 0, used = 0;
+    bool break_here = false;
     if (first) {
         *first = 0;
         *last = count;
     }
     for (int i = 0; i < count; i++) {
+        break_here |= moves[i].new_page; // also from a hidden move
         if (!MoveVisible(player, &moves[i])) {
             continue;
         }
-        const int height =
-            MoveHeight(&moves[i], move_lists[player].stats(moves[i].stats));
-        if (used && used + height > room) {
+        const int height = MoveRow(i, 0, false);
+        if (used && (break_here || used + height > room)) {
             if (first && page == move_page) {
                 *last = i;
             }
@@ -5207,6 +5417,7 @@ static int MoveListPages(int* first, int* last) {
             used = 0;
         }
         used += height;
+        break_here = false;
     }
     return page + 1;
 }
@@ -5287,61 +5498,6 @@ static int MoveCommand(int x, int y, const char* command) {
     return x;
 }
 
-static void AddMoveStat(
-    char* line, const int values[3], int word, const char* en) {
-    if (values[0] <= 0) {
-        return;
-    }
-    if (Len(line)) {
-        Add(line, "  ");
-    }
-    AddW(line, word, en);
-    Add(line, " ");
-    for (int i = 0; i < 3 && values[i] > 0; i++) {
-        char number[12];
-        snprintf(number, sizeof(number), "%s%d", i ? "/" : "", values[i]);
-        Add(line, number);
-    }
-}
-
-// MP (green), damage (red) and duration. Returns the width; draws if asked.
-static int MoveStatsText(int x, int y, MoveStats stats, bool draw) {
-    char part[3][LINE_MAX];
-    static const u8 color[3][3] = {
-        {120, 224, 120}, {244, 96, 80}, {242, 211, 145}};
-    for (int i = 0; i < 3; i++) {
-        Clear(part[i]);
-    }
-    AddMoveStat(part[0], stats.mp, MOVE_STATS_MP, "MP");
-    AddMoveStat(part[1], stats.damage, MOVE_STATS_DAMAGE, "DMG");
-    if (stats.frames > 0) {
-        const int tenths =
-            (stats.frames * 10 + MOVE_FRAME_RATE / 2) / MOVE_FRAME_RATE;
-        char time[20];
-        if (tenths % 10) {
-            snprintf(time, sizeof(time), "%d%s%d", tenths / 10, uk ? "," : ".",
-                     tenths % 10);
-        } else {
-            snprintf(time, sizeof(time), "%d", tenths / 10);
-        }
-        Add(part[2], time);
-        Add(part[2], " ");
-        AddW(part[2], MOVE_STATS_SECONDS, "S");
-    }
-    int w = 0;
-    for (int i = 0; i < 3; i++) {
-        if (!Len(part[i])) {
-            continue;
-        }
-        w += w ? 8 : 0;
-        if (draw) {
-            Line(x + w, y, part[i], color[i][0], color[i][1], color[i][2]);
-        }
-        w += Width(part[i]);
-    }
-    return w;
-}
-
 static void DrawMoveList(void) {
     const int player = g_PlayableCharacter;
     int first, last;
@@ -5350,58 +5506,37 @@ static void DrawMoveList(void) {
         move_page = 0;
         MoveListPages(&first, &last);
     }
-    const int x = 20;
     int x0, y0, x1, y1;
     ViewRect(&x0, &y0, &x1, &y1);
-    int w = MoveText(x, y0 + 7, move_lists[player].word, move_lists[player].en, true);
-    MoveText(x + w + 12, y0 + 7, 518, "Move list", false);
-    w = MoveText(x, y0 + 20, 522, "Facing", false);
-    MoveArrow(x + w + 4, y0 + 20, 1, 0);
+    const MoveCols c = MoveColumns(first);
+    int w = MoveText(
+        c.x, y0 + 4, move_lists[player].word, move_lists[player].en, true);
+    MoveText(c.x + w + 12, y0 + 4, 518, "Move list", false);
     char number[12];
     snprintf(number, sizeof(number), "%d/%d", move_page + 1, pages);
     char line[LINE_MAX];
     Clear(line);
     Add(line, number);
-    const int page_x = x + 216 - Width(line); // right end of the second row
-    Line(page_x, y0 + 20, line, 238, 237, 229);
-    MoveCommand(page_x - 26, y0 + 20, "< >");
-    Rect(x, y0 + 31, 216, 1, 104, 86, 61);
+    const int page_x = c.x + c.w - Width(line); // right end of the title row
+    Line(page_x, y0 + 4, line, 238, 237, 229);
+    MoveCommand(page_x - 26, y0 + 4, "< >");
+    Rect(c.x, y0 + 14, c.w, 1, 104, 86, 61);
 
-    int y = y0 + 35;
+    int y = y0 + MOVE_HEADER;
     for (int i = first; i < last; i++) {
-        const Move* move = &move_lists[player].moves[i];
-        if (!MoveVisible(player, move)) {
-            continue;
+        if (MoveVisible(player, &move_lists[player].moves[i])) {
+            y += MoveRow(i, y, true);
         }
-        const MoveStats stats = move_lists[player].stats(move->stats);
-        const int name = MoveText(x, y, move->word, move->en, false);
-        const bool inline_stats =
-            MoveHasStats(stats) && MoveStatsOnNameRow(move, stats);
-        if (inline_stats) {
-            MoveStatsText(x + name + 10, y, stats, true);
-        }
-        if (player == PLAYER_ALUCARD) {
-            const char command[] = {g_Settings.buttonConfig[0] + 1, '+',
-                                    g_Settings.buttonConfig[1] + 1, 0};
-            MoveCommand(x + 3, y + 12, command);
-        } else {
-            MoveCommand(x + 3, y + 12, move->input);
-        }
-        if (MoveHasStats(stats) && !inline_stats) {
-            MoveStatsText(x + 3, y + 12 + MoveCommandHeight(move), stats, true);
-        }
-        if (move->stats == MOVE_WOODLAND) {
-            MoveText(x + 3, y + MoveHeight(move, stats) - 13, WOODLAND_HELP, WOODLAND_HELP_EN, false);
-        }
-        y += MoveHeight(move, stats);
     }
 
     const int footer = y1 - 11;
+    w = MoveText(c.x, footer, 522, "Facing", false);
+    MoveArrow(c.x + w + 4, footer, 1, 0);
     w = MoveCommand(122 + Mark(121, footer, 9), footer, "/"); // Start
     w += Mark(w, footer, PortMenu_ConfirmEast() ? 2 : 1) + 4;
     MoveText(w, footer, P_CLOSE, "Close", false);
-    Rect(x, footer - 6, 216, 1, 104, 86, 61);
-    Rect(0, y0, 256, y1 - y0, 16, 16, 30); // also over the HUD at the edge
+    Rect(c.x, footer - 5, c.w, 1, 104, 86, 61);
+    Rect(x0, y0, x1 - x0, y1 - y0, 16, 16, 30); // also over the HUD
 }
 
 void PortMenu_Draw(OT_TYPE* ot) {

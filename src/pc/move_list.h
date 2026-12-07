@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commands read left to right, facing right. A plus means simultaneous input.
 // Uu>dDz<q are clockwise arrows from up. ! and ~ mark hold and release.
-// Order (owner): special attacks, then plain attacks, then movement.
+// Order (owner): special attacks, high jump and subweapon; the rest on a new page.
 #define ATTACK "\x01"
 #define KICK "\x02"
 #define JUMP "\x03"
@@ -21,6 +21,7 @@ typedef struct {
     const char* en;
     const char* input;
     MoveStat stats;
+    bool new_page; // starts a new page
 } Move;
 
 static const Move alucard_moves[] = {
@@ -33,9 +34,9 @@ static const Move richter_moves[] = {
     {527, "Slide kick", SLIDE " " JUMP, MOVE_SLIDE_KICK},
     {567, "Rebound off enemy", SLIDE " " JUMP " !" ATTACK, MOVE_SLIDE_KICK},
     {529, "High jump", HIGH, MOVE_HIGH_JUMP},
-    {523, "Whip", ATTACK, MOVE_WHIP},
-    {524, "Brandish whip", "!" ATTACK, MOVE_WHIP},
     {531, "Subweapon", SUB, MOVE_SUBWEAPON},
+    {523, "Whip", ATTACK, MOVE_WHIP, true},
+    {524, "Brandish whip", "!" ATTACK, MOVE_WHIP},
     {526, "Slide", SLIDE, MOVE_SLIDE},
     {528, "Backflip", JUMP " " JUMP " #", MOVE_NO_STATS},
     {525, "Run", "> > / < <", MOVE_NO_STATS},
@@ -46,8 +47,8 @@ static const Move psp_maria_moves[] = {
     {532, "Item crash", CRASH, MOVE_CRASH},
     {530, "Blade dash", BLADE, MOVE_BLADE_DASH},
     {529, "High jump", HIGH, MOVE_HIGH_JUMP},
-    {542, "Owl attack", ATTACK, MOVE_OWL_ATTACK},
     {531, "Subweapon", SUB, MOVE_SUBWEAPON},
+    {542, "Owl attack", ATTACK, MOVE_OWL_ATTACK, true},
     {526, "Slide", SLIDE, MOVE_SLIDE},
     {543, "Double jump", JUMP " " JUMP, MOVE_NO_STATS},
     {544, "Forward dash", R1, MOVE_NO_STATS},
@@ -65,14 +66,14 @@ static const Move saturn_maria_moves[] = {
     {561, "Dragon Summon", "< > d D z < >" CAST, MOVE_DRAGON},
     {562, "Owl Summon", "!U a u > d D" CAST, MOVE_OWL_SUMMON},
     {563, "Invincibility", "U u > d D z < q\n!U b D" CAST, MOVE_INVINCIBILITY},
-    {530, "Blade dash", BLADE, MOVE_BLADE_DASH},
+    {530, "Blade dash", BLADE, MOVE_BLADE_DASH, true},
     {557, "Slide kick", SLIDE " " KICK, MOVE_SLIDE_KICK},
     {529, "High jump", "!" HIGH, MOVE_NO_STATS},
-    {552, "Fireball", ATTACK, MOVE_FIREBALL},
+    {531, "Subweapon", SUB, MOVE_SUBWEAPON},
+    {552, "Fireball", ATTACK, MOVE_FIREBALL, true},
     {553, "Charged shot", "!" ATTACK " ~" ATTACK, MOVE_CHARGED_SHOT},
     {554, "Kick", KICK, MOVE_KICK},
     {555, "Crouching kick", "D+" KICK, MOVE_CROUCH_KICK},
-    {531, "Subweapon", SUB, MOVE_SUBWEAPON},
     {526, "Slide", SLIDE, MOVE_SLIDE},
     {556, "Triple jump", JUMP " " JUMP " " JUMP, MOVE_NO_STATS},
     {545, "Backdash", R1, MOVE_NO_STATS},

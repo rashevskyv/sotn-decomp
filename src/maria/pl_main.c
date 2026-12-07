@@ -356,6 +356,28 @@ static void CheckBladeDashInput(void) {
     up = PAD_UP;
     down = PAD_DOWN;
 
+#ifdef PLATFORM_PSYZ
+    // Port set: forward, forward, then the shared attack step (case 3).
+    if (MARIA_BALANCE(bladeDashDoubleTap, 0) &&
+        g_MarComboButtons[0].buttonsCorrect < 3) {
+        s32 tapped =
+            g_Player.padTapped & (PAD_UP | PAD_RIGHT | PAD_DOWN | PAD_LEFT);
+
+        if (tapped == forward) {
+            // the second tap also takes an attack pressed on the same frame
+            g_MarComboButtons[0].buttonsCorrect =
+                g_MarComboButtons[0].buttonsCorrect ? 3 : 1;
+            g_MarComboButtons[0].timer = 20;
+        } else if (tapped || (g_MarComboButtons[0].buttonsCorrect &&
+                              --g_MarComboButtons[0].timer == 0)) {
+            g_MarComboButtons[0].buttonsCorrect = 0;
+        }
+        if (g_MarComboButtons[0].buttonsCorrect < 3) {
+            return;
+        }
+    }
+#endif
+
     switch (g_MarComboButtons[0].buttonsCorrect) {
     case 0:
         if (g_Player.padTapped == up) {

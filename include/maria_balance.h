@@ -9,6 +9,7 @@ typedef struct {
     int bladeDashInvincibility;
     int bladeDashAttack;
     int bladeDashWithSubweapon;
+    int bladeDashDoubleTap; // forward, forward replaces up, down, down-forward
     int owlAttack;
     int owlHitCooldown;
     int dollHitCooldown;

@@ -38,6 +38,7 @@ const MariaBalance* Balance_Maria(void) {
         .highJumpInvincibility = 0,
         .bladeDashInvincibility = 0,
         .bladeDashWithSubweapon = 0,
+        .bladeDashDoubleTap = 0,
         .owlAttack = 12,
         .owlHitCooldown = 40,
         .dollHitCooldown = 16,
@@ -65,6 +66,7 @@ const MariaBalance* Balance_Maria(void) {
         .bladeDashInvincibility = 16,     // D3: 0 -> 16 frames.
         .bladeDashAttack = 30,            // D4: generated 15 -> 30.
         .bladeDashWithSubweapon = 1,      // D5: blocked -> allowed.
+        .bladeDashDoubleTap = 1,          // D19: forward, forward + attack.
         .owlAttack = 24,                  // D6: 12 -> 24.
         .owlHitCooldown = 24,             // D7: 40 -> 24 frames.
         .dollHitCooldown = 8,             // D8: 16 -> 8 frames.

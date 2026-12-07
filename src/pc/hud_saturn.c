@@ -84,6 +84,8 @@ static u16 HudSat_Colour(const u8* p) { // same 5-5-5 layout; 0 = clear
     return c ? c | 0x8000 : 0;
 }
 
+const u8* Lang_PausePlate(void); // lang.c
+
 // Reads resource 5 and sends it to VRAM.
 static s32 HudSat_Upload(void) {
     static u8 tbl[(HUD_SAT_IMAGES + 1) * 4];
@@ -120,6 +122,9 @@ static s32 HudSat_Upload(void) {
             return 0;
         }
         const bool ukName = g_Lang && i == 0 && srcW == 80 && srcH == 24;
+        // the pause plaque takes the words of the PS1 uk plate
+        const u8* ukPause =
+            i == 4 && srcW == 80 && srcH == 24 ? Lang_PausePlate() : NULL;
         // Saturn: the left pixel in the high nibble; PSX: in the low one
         for (k = 0; k < w * h / 4; k++) {
             dst[k] = 0;
@@ -133,6 +138,14 @@ static s32 HudSat_Upload(void) {
                     k = s_NameUk[y - HUD_SAT_NAME_Y][x - HUD_SAT_NAME_X] == '#'
                             ? 15
                             : 9;
+                }
+                // plaque rows 6..18, cols 4..75 from plate rows 2..12
+                if (ukPause && y >= 6 && y < 19 && x >= 4 && x < 76) {
+                    const int px = x - 10, py = y - 5;
+                    const bool ink =
+                        px >= 3 && px < 61 && py >= 2 && py < 13 &&
+                        (ukPause[py * 32 + px / 2] >> (px & 1) * 4 & 15) == 15;
+                    k = ink ? 15 : 9;
                 }
                 if (x < w && y >= top && y < top + h) {
                     dst[((y - top) * w + x) / 4] |= k << (x % 4 * 4);

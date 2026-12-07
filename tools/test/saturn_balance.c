@@ -70,6 +70,7 @@ static void CheckMariaBalance(BalanceSet set) {
     assert(maria->bladeDashInvincibility == (port ? 16 : 0));
     assert(maria->bladeDashAttack == (port ? 30 : 0));
     assert(maria->bladeDashWithSubweapon == port);
+    assert(maria->bladeDashDoubleTap == port);
     assert(maria->owlAttack == (port ? 24 : 12));
     assert(maria->owlHitCooldown == (port ? 24 : 40));
     assert(maria->dollHitCooldown == (port ? 8 : 16));
