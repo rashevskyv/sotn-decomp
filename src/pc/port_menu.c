@@ -5129,8 +5129,26 @@ static int MoveCommandHeight(const Move* move) {
     return strchr(move->input, '\n') ? 23 : 12;
 }
 
+static int MoveText(int x, int y, int word, const char* en, bool accent);
+static int MoveStatsText(int x, int y, MoveStats stats, bool draw);
+
+static int MoveNameWidth(const Move* move) {
+    char line[LINE_MAX];
+    Clear(line);
+    AddW(line, move->word, move->en);
+    for (char* c = line; !uk && *c; c++) {
+        *c -= *c >= 'a' && *c <= 'z' ? 'a' - 'A' : 0;
+    }
+    return Width(line);
+}
+
+static bool MoveStatsOnNameRow(const Move* move, MoveStats stats) {
+    return MoveNameWidth(move) + 10 + MoveStatsText(0, 0, stats, false) <= 216;
+}
+
 static int MoveHeight(const Move* move, MoveStats stats) {
-    return 12 + MoveCommandHeight(move) + (MoveHasStats(stats) ? 11 : 0) +
+    return 12 + MoveCommandHeight(move) +
+           (MoveHasStats(stats) && !MoveStatsOnNameRow(move, stats) ? 11 : 0) +
            (move->stats == MOVE_WOODLAND ? 14 : 0);
 }
 
@@ -5286,11 +5304,16 @@ static void AddMoveStat(
     }
 }
 
-static void DrawMoveStats(int x, int y, MoveStats stats) {
-    char line[LINE_MAX];
-    Clear(line);
-    AddMoveStat(line, stats.mp, MOVE_STATS_MP, "MP");
-    AddMoveStat(line, stats.damage, MOVE_STATS_DAMAGE, "DMG");
+// MP (green), damage (red) and duration. Returns the width; draws if asked.
+static int MoveStatsText(int x, int y, MoveStats stats, bool draw) {
+    char part[3][LINE_MAX];
+    static const u8 color[3][3] = {
+        {120, 224, 120}, {244, 96, 80}, {242, 211, 145}};
+    for (int i = 0; i < 3; i++) {
+        Clear(part[i]);
+    }
+    AddMoveStat(part[0], stats.mp, MOVE_STATS_MP, "MP");
+    AddMoveStat(part[1], stats.damage, MOVE_STATS_DAMAGE, "DMG");
     if (stats.frames > 0) {
         const int tenths =
             (stats.frames * 10 + MOVE_FRAME_RATE / 2) / MOVE_FRAME_RATE;
@@ -5301,14 +5324,22 @@ static void DrawMoveStats(int x, int y, MoveStats stats) {
         } else {
             snprintf(time, sizeof(time), "%d", tenths / 10);
         }
-        if (Len(line)) {
-            Add(line, "  ");
-        }
-        Add(line, time);
-        Add(line, " ");
-        AddW(line, MOVE_STATS_SECONDS, "S");
+        Add(part[2], time);
+        Add(part[2], " ");
+        AddW(part[2], MOVE_STATS_SECONDS, "S");
     }
-    Line(x, y, line, 242, 211, 145);
+    int w = 0;
+    for (int i = 0; i < 3; i++) {
+        if (!Len(part[i])) {
+            continue;
+        }
+        w += w ? 8 : 0;
+        if (draw) {
+            Line(x + w, y, part[i], color[i][0], color[i][1], color[i][2]);
+        }
+        w += Width(part[i]);
+    }
+    return w;
 }
 
 static void DrawMoveList(void) {
@@ -5343,7 +5374,12 @@ static void DrawMoveList(void) {
             continue;
         }
         const MoveStats stats = move_lists[player].stats(move->stats);
-        MoveText(x, y, move->word, move->en, false);
+        const int name = MoveText(x, y, move->word, move->en, false);
+        const bool inline_stats =
+            MoveHasStats(stats) && MoveStatsOnNameRow(move, stats);
+        if (inline_stats) {
+            MoveStatsText(x + name + 10, y, stats, true);
+        }
         if (player == PLAYER_ALUCARD) {
             const char command[] = {g_Settings.buttonConfig[0] + 1, '+',
                                     g_Settings.buttonConfig[1] + 1, 0};
@@ -5351,11 +5387,11 @@ static void DrawMoveList(void) {
         } else {
             MoveCommand(x + 3, y + 12, move->input);
         }
-        if (MoveHasStats(stats)) {
-            DrawMoveStats(x + 3, y + 12 + MoveCommandHeight(move), stats);
+        if (MoveHasStats(stats) && !inline_stats) {
+            MoveStatsText(x + 3, y + 12 + MoveCommandHeight(move), stats, true);
         }
         if (move->stats == MOVE_WOODLAND) {
-            MoveText(x + 3, y + 39, WOODLAND_HELP, WOODLAND_HELP_EN, false);
+            MoveText(x + 3, y + MoveHeight(move, stats) - 13, WOODLAND_HELP, WOODLAND_HELP_EN, false);
         }
         y += MoveHeight(move, stats);
     }
