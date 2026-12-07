@@ -74,6 +74,21 @@ void func_maria_8015FA5C(s32 arg0) {
 void MarSetSubweaponParams(Entity* entity) {
     SubweaponDef* subwpn = &subweapons_def[entity->ext.subweapon.subweaponId];
     entity->attack = subwpn->attack;
+#ifdef PLATFORM_PSYZ
+    const MariaBalance* balance = Balance_Maria();
+    switch (entity->ext.subweapon.subweaponId) {
+    case PL_W_KICK:
+        if (balance->slideKickAttack) {
+            entity->attack = balance->slideKickAttack;
+        }
+        break;
+    case PL_W_BLADE_DASH:
+        if (balance->bladeDashAttack) {
+            entity->attack = balance->bladeDashAttack;
+        }
+        break;
+    }
+#endif
     entity->attackElement = subwpn->attackElement;
     entity->hitboxState = subwpn->hitboxState + 0;
     entity->nFramesInvincibility = subwpn->nFramesInvincibility;
@@ -1330,7 +1345,9 @@ void EntityMariaOwl(Entity* self) {
         self->hitboxOffX = 0;
         self->hitboxOffY = 0;
         self->ext.mariaOwl.unkB0 = 0;
-        MarSetWeaponParams(self, 12, ELEMENT_HOLY, 2, 40, 16, 1, 0);
+        MarSetWeaponParams(
+            self, MARIA_BALANCE(owlAttack, 12), ELEMENT_HOLY, 2,
+            MARIA_BALANCE(owlHitCooldown, 40), 16, 1, 0);
         self->ext.mariaOwl.timer = 0;
         self->step++;
         break;
@@ -3044,18 +3061,25 @@ void func_pspeu_092BFD30(Entity* self) {
     self->posX.i.hi = PLAYER.posX.i.hi;
     g_Player.unk44 &= ~0x80;
     if (self->step == 0) {
-        self->attack = 30;
-        self->attackElement = ELEMENT_HIT;
-        self->hitboxState = 2;
-        self->nFramesInvincibility = 16;
-        self->stunFrames = 16;
-        self->hitEffect = 1;
-        self->entityRoomIndex = 0;
-        func_maria_8015F9F0(self);
+#ifdef PLATFORM_PSYZ
+        if (Balance_Maria()->jumpKickScalesDamage) {
+            MarSetWeaponParams(self, 30, ELEMENT_HIT, 2, 16, 16, 1, 0);
+        } else
+#endif
+        {
+            self->attack = 30;
+            self->attackElement = ELEMENT_HIT;
+            self->hitboxState = 2;
+            self->nFramesInvincibility = 16;
+            self->stunFrames = 16;
+            self->hitEffect = 1;
+            self->entityRoomIndex = 0;
+            func_maria_8015F9F0(self);
+        }
         self->hitboxOffX = 9;
-        self->hitboxOffY = 21;
+        self->hitboxOffY = MARIA_BALANCE(jumpKickOffY, 21);
         self->hitboxWidth = 4;
-        self->hitboxHeight = 5;
+        self->hitboxHeight = MARIA_BALANCE(jumpKickHeight, 5);
         self->step++;
         return;
     }

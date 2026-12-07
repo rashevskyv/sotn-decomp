@@ -4,6 +4,7 @@
 #include <assert.h>
 #include <enemies.h>
 #include <items.h>
+#include <maria_balance.h>
 
 int g_BalanceSet, g_BalanceToggles;
 Equipment g_EquipDefs[WOODLAND_SPELL + 1];
@@ -58,6 +59,37 @@ static const struct {
     {BALANCE_TIME_STOP, false, {false, false, true}},
     {BALANCE_WOODLAND_SPELL, false, {true, false, true}},
 };
+
+static void CheckMariaBalance(BalanceSet set) {
+    const MariaBalance* maria = Balance_Maria();
+    bool port = set == BALANCE_PORT;
+
+    // A zero attack override reads the original value from the generated table.
+    assert(maria->slideKickAttack == (port ? 30 : 0));
+    assert(maria->highJumpInvincibility == (port ? 16 : 0));
+    assert(maria->bladeDashInvincibility == (port ? 16 : 0));
+    assert(maria->bladeDashAttack == (port ? 30 : 0));
+    assert(maria->bladeDashWithSubweapon == port);
+    assert(maria->owlAttack == (port ? 24 : 12));
+    assert(maria->owlHitCooldown == (port ? 24 : 40));
+    assert(maria->dollHitCooldown == (port ? 8 : 16));
+    assert(maria->cardinalCrashHitCooldown == (port ? 6 : 28));
+    assert(maria->catAttack == (port ? 32 : 15));
+    assert(maria->catHitCooldown == (port ? 8 : 16));
+    assert(maria->catCrashLimit == (port ? 1800 : 301));
+    assert(maria->catCrashHitCooldown == (port ? 8 : 16));
+    assert(maria->dragonCrashAttack == (port ? 72 : 24));
+    assert(maria->dragonCrashHitCooldown == (port ? 30 : 40));
+    assert(maria->turtleFollowsFacing == port);
+    assert(maria->turtleShieldLimit == (port ? 1800 : 180));
+    assert(maria->turtleCrashHitCooldown == (port ? 16 : 32));
+    assert(maria->jumpKickScalesDamage == port);
+    assert(maria->jumpKickOffY == (port ? 25 : 21));
+    assert(maria->jumpKickHeight == (port ? 8 : 5));
+    assert(maria->dragonCrashLimit == (port ? 700 : 300));
+    assert(45 * maria->saturnSlideKickNumerator / 2 == (port ? 67 : 45));
+    assert(maria->saturnHighJumpInvincibility == (port ? 16 : 4));
+}
 
 static void CheckTables(unsigned saturn) {
     static const u8 items[] = {
@@ -228,6 +260,17 @@ int main(void) {
         CheckPspTables(set == BALANCE_PORT);
         CheckLevelUp(set, 20);
         CheckLevelUp(set, 19);
+    }
+    const BalanceSet mariaSets[] = {
+        BALANCE_PS1, BALANCE_PORT, BALANCE_PS1, BALANCE_SATURN,
+        BALANCE_PORT, BALANCE_SATURN,
+    };
+    for (size_t i = 0; i < LEN(mariaSets); i++) {
+        Balance_Select(mariaSets[i]);
+        CheckMariaBalance(mariaSets[i]);
+        Balance_Toggle(BALANCE_WING_SMASH);
+        assert(Balance_DisplayedSet() == BALANCE_CUSTOM);
+        CheckMariaBalance(mariaSets[i]);
     }
     return 0;
 }

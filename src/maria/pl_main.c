@@ -392,7 +392,16 @@ static void CheckBladeDashInput(void) {
             PLAYER.step == PL_S_FALL) {
             if (g_Player.unk72) {
                 g_MarComboButtons[0].buttonsCorrect = 0;
-            } else if (!g_Player.unk46 && (g_Player.padTapped & PAD_SQUARE)) {
+            } else if ((!g_Player.unk46 ||
+                        MARIA_BALANCE(bladeDashWithSubweapon, 0)) &&
+                       (g_Player.padTapped & PAD_SQUARE)) {
+#ifdef PLATFORM_PSYZ
+                // The dash replaces the subweapon pose, whose lock is 3.
+                // An active subweapon can still hold its own lock (1).
+                if (g_Player.unk46 == 3 && g_Player.runDisable == 3) {
+                    g_Player.runDisable = 0;
+                }
+#endif
                 MarSetBladeDash();
             }
         }
@@ -464,6 +473,9 @@ void MarMain(void) {
     s32 vramFlag;
     s32 temp;
 
+#ifdef PLATFORM_PSYZ
+    const MariaBalance* balance = Balance_Maria();
+#endif
     g_CurrentEntity = &PLAYER;
     draw = &g_PlayerDraw[0];
     if (g_Player.unk78) {
@@ -706,6 +718,11 @@ void MarMain(void) {
         newStatus = NO_AFTERIMAGE | PLAYER_STATUS_UNK2000;
         break;
     case PL_S_HIGHJUMP:
+#ifdef PLATFORM_PSYZ
+        if (balance->highJumpInvincibility) {
+            MarSetInvincibilityFrames(1, balance->highJumpInvincibility);
+        }
+#endif
         break;
     case PL_S_HIT:
         newStatus = NO_AFTERIMAGE | PLAYER_STATUS_UNK10000;
@@ -740,6 +757,11 @@ void MarMain(void) {
         newStatus = 0x80000020;
         break;
     case PL_S_BLADEDASH:
+#ifdef PLATFORM_PSYZ
+        if (balance->bladeDashInvincibility) {
+            MarSetInvincibilityFrames(1, balance->bladeDashInvincibility);
+        }
+#endif
         break;
     case PL_S_INIT:
         newStatus = NO_AFTERIMAGE;

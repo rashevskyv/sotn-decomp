@@ -2,6 +2,13 @@
 #include <game.h>
 #include <sfx.h>
 
+#ifdef PLATFORM_PSYZ
+#include <maria_balance.h>
+#define MARIA_BALANCE(field, original) (Balance_Maria()->field)
+#else
+#define MARIA_BALANCE(field, original) (original)
+#endif
+
 enum MarEntities {
     E_NONE,
     E_FACTORY,
