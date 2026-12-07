@@ -44,7 +44,7 @@ const MariaBalance* Balance_Maria(void) {
         .cardinalCrashHitCooldown = 28,
         .catAttack = 15,
         .catHitCooldown = 16,
-        .catCrashLimit = 301,
+        .catCrashLimit = 300,
         .catCrashHitCooldown = 16,
         .dragonCrashAttack = 24,
         .dragonCrashHitCooldown = 40,
@@ -70,7 +70,7 @@ const MariaBalance* Balance_Maria(void) {
         .cardinalCrashHitCooldown = 6,    // D9: 28 -> 6 frames.
         .catAttack = 32,                  // D10: attack 15 -> 32, cooldown 16 -> 8.
         .catHitCooldown = 8,
-        .catCrashLimit = 1800,            // D11: timer > 300 -> timer >= 1800.
+        .catCrashLimit = 1800,            // D11: timer > 300 -> timer > 1800.
         .catCrashHitCooldown = 8,         // D12: 16 -> 8 frames.
         .dragonCrashAttack = 72,          // D13: attack 24 -> 72, cooldown 40 -> 30.
         .dragonCrashHitCooldown = 30,

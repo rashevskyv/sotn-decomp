@@ -458,7 +458,7 @@ void EntityMariaCatCrash(Entity* self) {
             SetOpacity(self, 0);
             self->ext.mariaCat.opacity = 0;
             self->step =
-                self->ext.mariaCat.timer >= MARIA_BALANCE(catCrashLimit, 301)
+                self->ext.mariaCat.timer > MARIA_BALANCE(catCrashLimit, 300)
                     ? 5
                     : 3;
         } else {
@@ -473,7 +473,7 @@ void EntityMariaCatCrash(Entity* self) {
             self->facingLeft = PLAYER.facingLeft;
             self->posX.i.hi = PLAYER.posX.i.hi;
             self->posY.i.hi = PLAYER.posY.i.hi + 24;
-            if (self->ext.mariaCat.timer >= MARIA_BALANCE(catCrashLimit, 301)) {
+            if (self->ext.mariaCat.timer > MARIA_BALANCE(catCrashLimit, 300)) {
                 self->ext.mariaCat.opacity = 128;
                 self->step = 4;
             }

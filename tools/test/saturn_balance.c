@@ -76,7 +76,7 @@ static void CheckMariaBalance(BalanceSet set) {
     assert(maria->cardinalCrashHitCooldown == (port ? 6 : 28));
     assert(maria->catAttack == (port ? 32 : 15));
     assert(maria->catHitCooldown == (port ? 8 : 16));
-    assert(maria->catCrashLimit == (port ? 1800 : 301));
+    assert(maria->catCrashLimit == (port ? 1800 : 300));
     assert(maria->catCrashHitCooldown == (port ? 8 : 16));
     assert(maria->dragonCrashAttack == (port ? 72 : 24));
     assert(maria->dragonCrashHitCooldown == (port ? 30 : 40));
