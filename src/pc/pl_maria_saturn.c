@@ -3430,10 +3430,29 @@ static void SatMariaAguneaUpdate(Entity* self) {
     prim->y1 = self->posY.i.hi;
 }
 
+#ifdef PLATFORM_PSYZ
+/* Register Saturn hit entities by child ID from g_MariaEntityUpdates.
+ * The factory supplies position, facing and params. The update owns the
+ * lifetime and can follow Maria by reading SatMariaPlayer(). Use
+ * SatMariaSetCombat or SatMariaSetSubweaponParams to read the original PRG
+ * combat record and set up damage and per-enemy cooldowns. */
+static const PfnEntityUpdate s_SatMariaHitUpdates[] = {
+    [0] = NULL,
+};
+#endif
+
 /* The ported blueprints: their entity functions (the factory table
  * 0x060C1F24, 6 bytes a blueprint; byte 0 indexes the function table
  * 0x060C1DB0). */
 static PfnEntityUpdate SatMariaBlueprintUpdate(u32 blueprint) {
+#ifdef PLATFORM_PSYZ
+    if (blueprint < 105) {
+        u8 child = *SAT_PRG(0x060C1F24 + blueprint * 6);
+        if (child < LEN(s_SatMariaHitUpdates) && s_SatMariaHitUpdates[child]) {
+            return s_SatMariaHitUpdates[child];
+        }
+    }
+#endif
     switch (blueprint) {
     case 6:
         return SatMariaHolyWaterUpdate; // child 7
