@@ -486,8 +486,7 @@ MoveStats SatMariaMoveStats(MoveStat move) {
                            .frames = SatMariaDragonLimit()};
     case MOVE_OWL_SUMMON:
         return (MoveStats){.mp = {SatMariaSpellCost(4)},
-                           .damage = {SatMariaCombatAttack(SAT_OWL_COMBAT)},
-                           .frames = SAT_OWL_LIMIT};
+                           .damage = {SatMariaCombatAttack(SAT_OWL_COMBAT)}};
     case MOVE_INVINCIBILITY:
         return (MoveStats){
             .mp = {SatMariaSpellCost(5)},
@@ -520,10 +519,6 @@ MoveStats SatMariaMoveStats(MoveStat move) {
         return (MoveStats){
             .damage = {SatMariaSubweaponAttack(SAT_SLIDE_KICK_ATTACK, 2)}};
     case MOVE_SUBWEAPON:
-        if (g_Status.subWeapon == SAT_STOPWATCH_ID) {
-            return (MoveStats){.frames = (SAT_STOPWATCH_START_COUNT + 1) *
-                                         SAT_STOPWATCH_TICK_FRAMES};
-        }
         if (g_Status.subWeapon > 0 && g_Status.subWeapon <= 9) {
             return (MoveStats){
                 .damage = {SatMariaSubweaponAttack(g_Status.subWeapon, 2)}};

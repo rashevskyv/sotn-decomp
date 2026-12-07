@@ -11,6 +11,7 @@
 enum { VINE_LINKS = 40 };
 
 void DecelerateX(s32 amount);
+s32 CalcAttack(u32 equipId, u32 otherEquipId);
 
 static unsigned SpellHand(const Entity* self) { return self->params >> 15; }
 
@@ -75,10 +76,16 @@ static int WoodlandDamage(int attack, bool half) {
 }
 
 MoveStats WoodlandMoveStats(MoveStat move) {
-    const Equipment* spell = &g_EquipDefs[WOODLAND_SPELL];
-    return (MoveStats){
-        .mp = {spell->mpUsage},
-        .damage = {spell->attack, WoodlandDamage(spell->attack, true)}};
+    if (!Balance_WoodlandActive()) {
+        return (MoveStats){0};
+    }
+    const unsigned hand = g_Status.equipment[0] == ITEM_WOODLAND_SHIELD ? 0 : 1;
+    int attack = CalcAttack(WOODLAND_SPELL, g_Status.equipment[1 - hand]);
+    if (g_Player.status & PLAYER_STATUS_POISON) {
+        attack >>= 1;
+    }
+    return (MoveStats){.mp = {g_EquipDefs[WOODLAND_SPELL].mpUsage},
+                       .damage = {attack, WoodlandDamage(attack, true)}};
 }
 
 static void SetDamage(Entity* self, bool half) {

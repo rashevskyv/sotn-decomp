@@ -17,6 +17,7 @@ def main():
     sources = [
         "src/pc/saturn_balance.c",
         "src/pc/woodland_spell.c",
+        "src/dra/menu.c",
         "src/maria/pl_blueprints.c",
         "src/maria/pl_subweapons.c",
         "src/ric/pl_blueprints.c",

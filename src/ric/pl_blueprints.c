@@ -94,6 +94,24 @@ void func_8015FA5C(s32 arg0) {
 }
 
 #ifdef PLATFORM_PSYZ
+// The crash entities can use a different attack row from the heart cost row.
+static const u8 crashAttackIds[] = {
+#if VERSION >= VER_JP12 && TARGET != TARGET_PSP
+    [PL_W_NONE] = PL_W_FLAMEWHIP,
+#else
+    [PL_W_NONE] = PL_W_WHIP,
+#endif
+    [PL_W_DAGGER] = PL_W_DAGGER,
+    [PL_W_AXE] = PL_W_AXE,
+    [PL_W_HOLYWATER] = PL_W_HYDROSTORM,
+    [PL_W_CROSS] = PL_W_CRASH_CROSS,
+    [PL_W_BIBLE] = PL_W_BIBLE_BEAM,
+    [PL_W_STOPWATCH] = PL_W_30,
+    [PL_W_REBNDSTONE] = PL_W_CRASH_REBOUND_STONE,
+    [PL_W_VIBHUTI] = PL_W_CRASH_VIBHUTI,
+    [PL_W_AGUNEA] = PL_W_CRASH_AGUNEA,
+};
+
 MoveStats RicMoveStats(MoveStat move) {
     unsigned id;
     switch (move) {
@@ -119,7 +137,7 @@ MoveStats RicMoveStats(MoveStat move) {
             return (MoveStats){0};
         }
         if (move == MOVE_CRASH) {
-            id = subweapons_def[id].crashId;
+            id = crashAttackIds[id];
         }
         break;
     default:

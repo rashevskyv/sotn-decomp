@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "maria.h"
 
+#ifdef PLATFORM_PSYZ
+#include "../pc/move_stats.h"
+
+#define MOVE_VALUE(port, original) (port)
+
 enum {
     DOLL_ATTACK = 18,
     CAT_CRASH_ATTACK = 32,
     CARDINAL_ATTACK = 32,
-    CARDINAL_FLIGHT_LIMIT = 60,
     CARDINAL_CRASH_ATTACK = 32,
     CARDINAL_CRASH_LIMIT = 300,
     DRAGON_ATTACK = 42,
     TURTLE_VORTEX_ATTACK = 5,
     TURTLE_VORTEX_LIMIT = 240,
 };
-
-#ifdef PLATFORM_PSYZ
-#include "../pc/move_stats.h"
 
 MoveStats MarSubweaponMoveStats(unsigned id, bool crash) {
     const MariaBalance* balance = Balance_Maria();
@@ -40,8 +41,7 @@ MoveStats MarSubweaponMoveStats(unsigned id, bool crash) {
         case PL_W_CAT:
             return (MoveStats){.damage = {balance->catAttack}};
         case PL_W_CARDINAL:
-            return (MoveStats){.damage = {CARDINAL_ATTACK},
-                               .frames = CARDINAL_FLIGHT_LIMIT};
+            return (MoveStats){.damage = {CARDINAL_ATTACK}};
         case PL_W_TURTLE:
             return (MoveStats){.frames = balance->turtleShieldLimit};
         case PL_W_DRAGON:
@@ -50,6 +50,8 @@ MoveStats MarSubweaponMoveStats(unsigned id, bool crash) {
     }
     return (MoveStats){0};
 }
+#else
+#define MOVE_VALUE(port, original) (original)
 #endif
 
 // ** How to calculate self->unk5A
@@ -96,8 +98,9 @@ void EntityMariaDollAttack(Entity* self) {
         self->hitboxOffX = 0;
         self->hitboxOffY = -8;
         self->ext.mariaDoll.unkB0 = 0;
-        MarSetWeaponParams(self, DOLL_ATTACK, ELEMENT_HOLY, 2,
-                           MARIA_BALANCE(dollHitCooldown, 16), 16, 1, 0);
+        MarSetWeaponParams(self, MOVE_VALUE(DOLL_ATTACK, 18),
+                           ELEMENT_HOLY, 2, MARIA_BALANCE(dollHitCooldown, 16),
+                           16, 1, 0);
         g_Player.unk5C = 1;
         self->ext.mariaDoll.timer = 0;
         self->step = 1;
@@ -570,8 +573,9 @@ void EntityMariaCatCrashAttack(Entity* self) {
         self->hitboxOffX = 0;
         self->hitboxOffY = 0;
         self->ext.mariaCat.unkB0 = 0;
-        MarSetWeaponParams(self, CAT_CRASH_ATTACK, ELEMENT_CUT | ELEMENT_HOLY,
-                           2, MARIA_BALANCE(catCrashHitCooldown, 16), 16, 1, 0);
+        MarSetWeaponParams(self, MOVE_VALUE(CAT_CRASH_ATTACK, 32),
+                           ELEMENT_CUT | ELEMENT_HOLY, 2,
+                           MARIA_BALANCE(catCrashHitCooldown, 16), 16, 1, 0);
         g_api.PlaySfx(SFX_ALUCARD_SWORD_SWISH);
         self->step = 1;
         break;
@@ -617,7 +621,8 @@ void EntityMariaDragonAttack(Entity* self) {
         self->hitboxOffX = 0;
         self->hitboxOffY = 0;
         self->ext.mariaDragon.unkB0 = 0;
-        MarSetWeaponParams(self, DRAGON_ATTACK, ELEMENT_HOLY, 2, 16, 16, 1, 0);
+        MarSetWeaponParams(self, MOVE_VALUE(DRAGON_ATTACK, 42),
+                           ELEMENT_HOLY, 2, 16, 16, 1, 0);
         g_Player.runDisable = 1;
         self->ext.mariaDragon.timer = 0;
         self->step = 2;
@@ -1129,8 +1134,8 @@ void EntityMariaCardinalAttack(Entity* self) {
         self->hitboxOffX = 0;
         self->hitboxOffY = -20;
         self->ext.mariaCardinal.unkB0 = 0;
-        MarSetWeaponParams(self, CARDINAL_ATTACK, ELEMENT_HOLY | ELEMENT_FIRE,
-                           2, 32, 16, 1, 0);
+        MarSetWeaponParams(self, MOVE_VALUE(CARDINAL_ATTACK, 32),
+                           ELEMENT_HOLY | ELEMENT_FIRE, 2, 32, 16, 1, 0);
         g_api.PlaySfx(SFX_FIREBALL_SHOT_B);
         g_Player.runDisable = 1;
         self->ext.mariaCardinal.timer = 0;
@@ -1152,7 +1157,7 @@ void EntityMariaCardinalAttack(Entity* self) {
         self->hitboxOffY = -20;
         self->drawFlags = ENTITY_DEFAULT;
         self->ext.mariaCardinal.timer++;
-        if (self->ext.mariaCardinal.timer >= CARDINAL_FLIGHT_LIMIT) {
+        if (self->ext.mariaCardinal.timer >= 60) {
             self->step++;
         }
         break;
@@ -1221,7 +1226,8 @@ void EntityMariaCardinalCrash(Entity* self) {
         }
         break;
     case 2:
-        if (self->ext.mariaCardinal.timer > CARDINAL_CRASH_LIMIT) {
+        if (self->ext.mariaCardinal.timer >
+            MOVE_VALUE(CARDINAL_CRASH_LIMIT, 300)) {
             self->ext.mariaCardinal.opacity = 128;
             self->step = 4;
         }
@@ -1443,7 +1449,8 @@ void EntityMariaCardinalCrashFireball(Entity* self) {
         self->hitboxOffY = 0;
         self->ext.mariaCardinalCrash.unkB0 = 0;
         MarSetWeaponParams(
-            self, CARDINAL_CRASH_ATTACK, ELEMENT_HOLY | ELEMENT_FIRE, 2,
+            self, MOVE_VALUE(CARDINAL_CRASH_ATTACK, 32),
+            ELEMENT_HOLY | ELEMENT_FIRE, 2,
             MARIA_BALANCE(cardinalCrashHitCooldown, 28), 16, 1, 0);
         self->ext.mariaCardinalCrash.timer = 0;
         self->ext.mariaCardinalCrash.velocityX = (rand() % 384) + 0x80;
@@ -1833,7 +1840,8 @@ void EntityMariaTurtleCrashVortex(Entity* self) {
         self->hitboxOffY = 0;
         self->ext.mariaTurtleVortex.unkB0 = 0;
         MarSetWeaponParams(
-            self, TURTLE_VORTEX_ATTACK, ELEMENT_WATER | ELEMENT_HOLY, 2,
+            self, MOVE_VALUE(TURTLE_VORTEX_ATTACK, 5),
+            ELEMENT_WATER | ELEMENT_HOLY, 2,
             MARIA_BALANCE(turtleCrashHitCooldown, 32), 0, 2, 0);
         self->ext.mariaTurtleVortex.hitboxState = self->hitboxState;
         self->hitboxState = 0;
@@ -1851,7 +1859,8 @@ void EntityMariaTurtleCrashVortex(Entity* self) {
             self->drawFlags &= ~(ENTITY_SCALEX | ENTITY_SCALEY);
         }
         self->ext.mariaTurtleVortex.timer++;
-        if (self->ext.mariaTurtleVortex.timer >= TURTLE_VORTEX_LIMIT) {
+        if (self->ext.mariaTurtleVortex.timer >=
+            MOVE_VALUE(TURTLE_VORTEX_LIMIT, 240)) {
             self->hitboxState = 0;
             self->step = 2;
         }

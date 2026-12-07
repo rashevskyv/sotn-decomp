@@ -508,6 +508,17 @@ def t_pcdata_runs(_o):
     return r.stdout.strip().splitlines()[-1]
 
 
+def t_move_stats(_o):
+    repo = Path(REPO)
+    build = repo / "build/linux-static"
+    if not (build / "sotn").is_file() or not (build / "compile_commands.json").is_file():
+        raise Skip("Linux preset build with compile_commands.json is required")
+    if not (repo / "disks/saturn/MARIA.PRG").is_file():
+        raise Skip("Saturn MARIA.PRG is not extracted")
+    r = sh([sys.executable, os.path.join(HERE, "move_stats.py")])
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
 def t_ring_decode(_o):
     r = sh([sys.executable, os.path.join(REPO, "tools", "pc", "ring_decode.py"), "selftest"])
     assert r.returncode == 0 and "selftest ok" in r.stdout, (r.stdout + r.stderr)[-800:]
@@ -527,7 +538,7 @@ def t_ringview(_o):
 
 
 OFFLINE = [t_lang_selftest, t_saturn_maria_fidelity, t_saturn_assets, t_wide_maths, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_sfx_rumble, t_equip_sort, t_minimap, t_ini_docs, t_ini_round_trip,
-           t_saturn_balance, t_prim_alloc, t_dialogue_pad, t_script_tables, t_hd_names, t_hd_parity,
+           t_saturn_balance, t_move_stats, t_prim_alloc, t_dialogue_pad, t_script_tables, t_hd_names, t_hd_parity,
            t_stock_guard_selftest, t_no_stock_in_git, t_pcdata_runs, t_ring_decode, t_ring_decode_browser, t_ringview]
 
 
