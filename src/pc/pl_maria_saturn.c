@@ -3431,13 +3431,34 @@ static void SatMariaAguneaUpdate(Entity* self) {
 }
 
 #ifdef PLATFORM_PSYZ
+/* Saturn 0x060ACF8C: the hitbox follows Maria through pose 18. */
+static void SatMariaBladeDashUpdate(Entity* self) {
+    const SatMariaEntity* pl = SatMariaPlayer();
+
+    if (pl->step != 24 || pl->pose > 18) {
+        DestroyEntity(self);
+        return;
+    }
+    self->posX.i.hi = pl->posX >> 16;
+    self->posY.i.hi = pl->posY >> 16;
+    self->facingLeft = pl->facingLeft;
+    if (!self->step) {
+        self->flags = FLAG_KEEP_ALIVE_OFFCAMERA | FLAG_POS_PLAYER_LOCKED |
+                      FLAG_UNK_20000;
+        self->hitboxWidth = 25;
+        self->hitboxHeight = 20;
+        SatMariaSetSubweaponParams(self, 17);
+        self->step++;
+    }
+}
+
 /* Register Saturn hit entities by child ID from g_MariaEntityUpdates.
  * The factory supplies position, facing and params. The update owns the
  * lifetime and can follow Maria by reading SatMariaPlayer(). Use
  * SatMariaSetCombat or SatMariaSetSubweaponParams to read the original PRG
  * combat record and set up damage and per-enemy cooldowns. */
 static const PfnEntityUpdate s_SatMariaHitUpdates[] = {
-    [0] = NULL,
+    [24] = SatMariaBladeDashUpdate,
 };
 #endif
 
