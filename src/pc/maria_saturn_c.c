@@ -787,7 +787,7 @@ void SatMariaMain(u16 grabState) {
     }
 
 #ifdef PLATFORM_PSYZ
-    if (PLAYER.step <= MARIA_PL_S_JUMP && grabState < GRAB_START) {
+    if (Balance_Maria()->saturnBladeDashEnabled && PLAYER.step <= MARIA_PL_S_JUMP && grabState < GRAB_START) {
         func_060A5884();
     }
 #endif

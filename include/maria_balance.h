@@ -27,6 +27,7 @@ typedef struct {
     int jumpKickHeight;
     int dragonCrashLimit;
     int saturnSlideKickNumerator;
+    int saturnBladeDashEnabled; // Blade Dash is cut content on the Saturn disc.
     int saturnBladeDashNumerator;
     int saturnHighJumpInvincibility;
 } MariaBalance;
