@@ -14,6 +14,10 @@ static u8 D_80154674[][4] = {
     {16, 63, 127, 63},
     {16, 47, 63, 127}};
 
+#ifdef PLATFORM_PSYZ
+#include "../pc/move_stats.h"
+#endif
+
 static SubweaponDef subweapons_def[] = {
 #include "gen/subweapons.h"
 };
@@ -88,6 +92,42 @@ void func_8015FA5C(s32 arg0) {
     D_80174FB4 = D_80154674[arg0][2];
     D_80174FB8 = D_80154674[arg0][3];
 }
+
+#ifdef PLATFORM_PSYZ
+MoveStats RicMoveStats(MoveStat move) {
+    unsigned id;
+    switch (move) {
+    case MOVE_BLADE_DASH:
+        id = PL_W_BIBLE_BEAM;
+        break;
+    case MOVE_WHIP:
+        id = PL_W_WHIP;
+        break;
+    case MOVE_SLIDE:
+        id = PL_W_KICK;
+        break;
+    case MOVE_SLIDE_KICK:
+        id = PL_W_23;
+        break;
+    case MOVE_HIGH_JUMP:
+        id = PL_W_HIGHJUMP;
+        break;
+    case MOVE_SUBWEAPON:
+    case MOVE_CRASH:
+        id = g_Status.subWeapon;
+        if (id > PL_W_AGUNEA || (move == MOVE_SUBWEAPON && id == PL_W_NONE)) {
+            return (MoveStats){0};
+        }
+        if (move == MOVE_CRASH) {
+            id = subweapons_def[id].crashId;
+        }
+        break;
+    default:
+        return (MoveStats){0};
+    }
+    return (MoveStats){.damage = {subweapons_def[id].attack}};
+}
+#endif
 
 void RicSetSubweaponParams(Entity* entity) {
     SubweaponDef* subwpn = &subweapons_def[entity->ext.subweapon.subweaponId];

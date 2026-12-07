@@ -2890,6 +2890,10 @@ const u32 pad_060a998c = 0xAAAAAAAB;
  * (0x060AAFE4-0x060AAFE8): the release is used up, as on the Saturn. A NULL
  * factory returns 0 (0x060A9A46-0x060A9A4C); a step past 25 returns 0
  * (0x060A9A84-0x060A9A88). */
+s32 SatMariaShotCost(s32 level) {
+    return (s8) * (u8*)SAT_MARIA_ADDR(0x060C1980 + level);
+}
+
 s32 func_060A9990(s32 charged) {
     s32 voice = MTH_GetRand() % 3;
     s32 level = 0;
@@ -2906,7 +2910,7 @@ s32 func_060A9990(s32 charged) {
         return 1;
     }
     // MP cost table (s8) at 0x060C1980: 5, 10, 30, 60.
-    cost = (s8)*(u8*)SAT_MARIA_ADDR(0x060C1980 + level);
+    cost = SatMariaShotCost(level);
     if (cost <= 0 || cost > g_Status.mp) {
         return level;
     }
@@ -4671,8 +4675,10 @@ INCLUDE_ASM("asm/saturn/maria/f_nonmat", f60B9D88, func_060B9D88);
  * (0x060C7B30[spell], big-endian). On a cast the state is not reset. */
 #ifdef USE_SATURN_MARIA_PC
 #define MARIA_CMD_FACING ((s16*)SAT_MARIA_ADDR(0x060D2A80))
-#define MARIA_SPELL_COST(i)                                                    \
-    SaturnMariaReadS16((u8*)SAT_MARIA_ADDR(0x060C7B30) + (i) * 2)
+s32 SatMariaSpellCost(s32 spell) {
+    return SaturnMariaReadS16((u8*)SAT_MARIA_ADDR(0x060C7B30) + spell * 2);
+}
+#define MARIA_SPELL_COST(i) SatMariaSpellCost(i)
 s32 SatMariaOwlCount(void); // pl_maria_saturn.c: the PC attack slots
 #else
 #define MARIA_CMD_FACING ((s16*)0x060D2A80)

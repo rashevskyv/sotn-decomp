@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "pc.h"
+#include "move_stats.h"
 #include "saturn_maria_pc.h"
 #include "saturn_maria_fidelity.h"
 
@@ -369,12 +370,42 @@ void func_060AC604(void) {
 #define SAT_PRG(addr) (g_SaturnMariaWorkRam + ((addr) - SAT_MARIA_BASE))
 #define SAT_MARIA_ATTACK_ID 0xF0
 
+enum {
+    SAT_KICK_COMBAT = 0x060C21AC,
+    SAT_FIREBALL_COMBAT = 0x060C7A98,
+    SAT_CHARGED1_COMBAT = 0x060C7AE0,
+    SAT_CHARGED2_COMBAT = 0x060C7AF0,
+    SAT_CHARGED3_COMBAT = 0x060C7B00,
+    SAT_KNUCKLE_COMBAT = 0x060C7B68,
+    SAT_FLAME_COMBAT = 0x060C7BB8,
+    SAT_DRAGON_COMBAT = 0x060C7BFA,
+    SAT_OWL_COMBAT = 0x060C7CF0,
+    SAT_INVINCIBILITY_COMBAT = 0x060C7D02,
+    SAT_DRAGON_LIMIT_ADDR = 0x060C33CC,
+    SAT_OWL_LIMIT = 2000,
+    SAT_INVINCIBILITY_LIMIT = 2000,
+    SAT_DASH_ATTACK = 17,
+    SAT_SLIDE_ATTACK = 18,
+    SAT_SLIDE_KICK_ATTACK = 23,
+    SAT_STOPWATCH_ID = 6,
+    SAT_STOPWATCH_START_COUNT = 5,
+    SAT_STOPWATCH_TICK_FRAMES = 81,
+};
+
+static s32 SatMariaCombatAttack(u32 addr) {
+    return SaturnMariaReadS16(SAT_PRG(addr));
+}
+
+static s32 SatMariaDragonLimit(void) {
+    return SaturnMariaReadU16(SAT_PRG(SAT_DRAGON_LIMIT_ADDR));
+}
+
 static void SatMariaSetAttackId(Entity* e);
 
 /* A 16-byte big-endian combat record of MARIA.PRG (0x060ABFF0). */
 static void SatMariaSetCombat(Entity* e, u32 addr) {
     const u8* r = SAT_PRG(addr);
-    s32 attack = SaturnMariaReadS16(r);
+    s32 attack = SatMariaCombatAttack(addr);
 
     if (g_api.CalcDealDamageMaria) {
         attack = g_api.CalcDealDamageMaria(attack);
@@ -396,15 +427,22 @@ static void SatMariaSetCombat(Entity* e, u32 addr) {
 /* 0x060ABF40, the Saturn RicSetSubweaponParams: the 20-byte record
  * 0x060C1B02 + id * 20 (the PS1 SubweaponDef). The attack doubles while
  * the scene timer runs (g_Player +0x3E2). */
-static void SatMariaSetSubweaponParamsScaled(Entity* e, s32 id, s32 numerator) {
+static s32 SatMariaSubweaponAttack(s32 id, s32 numerator) {
     const u8* r = SAT_PRG(0x060C1B02 + id * 20);
     s32 attack = SaturnMariaReadS16(r) * numerator / 2;
 
 #ifdef PLATFORM_PSYZ
-    if (id == 23) {
+    if (id == SAT_SLIDE_KICK_ATTACK) {
         attack = attack * Balance_Maria()->saturnSlideKickNumerator / 2;
     }
 #endif
+    return attack;
+}
+
+static void SatMariaSetSubweaponParamsScaled(Entity* e, s32 id, s32 numerator) {
+    const u8* r = SAT_PRG(0x060C1B02 + id * 20);
+    s32 attack = SatMariaSubweaponAttack(id, numerator);
+
     if (SatMariaInvincibleScene()) {
         attack *= 2;
     }
@@ -424,6 +462,79 @@ static void SatMariaSetSubweaponParamsScaled(Entity* e, s32 id, s32 numerator) {
 static void SatMariaSetSubweaponParams(Entity* e, s32 id) {
     SatMariaSetSubweaponParamsScaled(e, id, 2);
 }
+
+#ifdef PLATFORM_PSYZ
+bool SatMariaMoveVisible(MoveStat move) {
+    return move != MOVE_BLADE_DASH || Balance_Maria()->saturnBladeDashEnabled;
+}
+
+MoveStats SatMariaMoveStats(MoveStat move) {
+    const MariaBalance* balance = Balance_Maria();
+    switch (move) {
+    case MOVE_KNUCKLE:
+        return (
+            MoveStats){.mp = {SatMariaSpellCost(0)},
+                       .damage = {SatMariaCombatAttack(SAT_KNUCKLE_COMBAT)}};
+    case MOVE_HEALING:
+        return (MoveStats){.mp = {SatMariaSpellCost(1)}};
+    case MOVE_FLAMEBURST:
+        return (MoveStats){.mp = {SatMariaSpellCost(2)},
+                           .damage = {SatMariaCombatAttack(SAT_FLAME_COMBAT)}};
+    case MOVE_DRAGON:
+        return (MoveStats){.mp = {SatMariaSpellCost(3)},
+                           .damage = {SatMariaCombatAttack(SAT_DRAGON_COMBAT)},
+                           .frames = SatMariaDragonLimit()};
+    case MOVE_OWL_SUMMON:
+        return (MoveStats){.mp = {SatMariaSpellCost(4)},
+                           .damage = {SatMariaCombatAttack(SAT_OWL_COMBAT)},
+                           .frames = SAT_OWL_LIMIT};
+    case MOVE_INVINCIBILITY:
+        return (MoveStats){
+            .mp = {SatMariaSpellCost(5)},
+            .damage = {SatMariaCombatAttack(SAT_INVINCIBILITY_COMBAT)},
+            .frames = SAT_INVINCIBILITY_LIMIT};
+    case MOVE_BLADE_DASH:
+        return (MoveStats){
+            .damage = {SatMariaSubweaponAttack(
+                SAT_DASH_ATTACK, balance->saturnBladeDashNumerator)}};
+    case MOVE_FIREBALL:
+        return (
+            MoveStats){.mp = {SatMariaShotCost(0)},
+                       .damage = {SatMariaCombatAttack(SAT_FIREBALL_COMBAT)}};
+    case MOVE_CHARGED_SHOT:
+        return (MoveStats){
+            .mp = {SatMariaShotCost(1), SatMariaShotCost(2),
+                   SatMariaShotCost(3)},
+            .damage = {SatMariaCombatAttack(SAT_CHARGED1_COMBAT),
+                       SatMariaCombatAttack(SAT_CHARGED2_COMBAT),
+                       SatMariaCombatAttack(SAT_CHARGED3_COMBAT)}};
+    case MOVE_KICK:
+    case MOVE_CROUCH_KICK:
+        return (MoveStats){
+            .damage = {SatMariaCombatAttack(
+                SAT_KICK_COMBAT + (move == MOVE_CROUCH_KICK ? 16 : 0))}};
+    case MOVE_SLIDE:
+        return (MoveStats){
+            .damage = {SatMariaSubweaponAttack(SAT_SLIDE_ATTACK, 2)}};
+    case MOVE_SLIDE_KICK:
+        return (MoveStats){
+            .damage = {SatMariaSubweaponAttack(SAT_SLIDE_KICK_ATTACK, 2)}};
+    case MOVE_SUBWEAPON:
+        if (g_Status.subWeapon == SAT_STOPWATCH_ID) {
+            return (MoveStats){.frames = (SAT_STOPWATCH_START_COUNT + 1) *
+                                         SAT_STOPWATCH_TICK_FRAMES};
+        }
+        if (g_Status.subWeapon > 0 && g_Status.subWeapon <= 9) {
+            return (MoveStats){
+                .damage = {SatMariaSubweaponAttack(g_Status.subWeapon, 2)}};
+        }
+        break;
+    default:
+        break;
+    }
+    return (MoveStats){0};
+}
+#endif
 
 /* 0x060ABE94, called by both combat setters. */
 static void SatMariaSetAttackId(Entity* e) {
@@ -476,7 +587,7 @@ static void SatMariaKickUpdate(Entity* self) {
     self->facingLeft = pl->facingLeft;
     if (!self->step) {
         if (pl->pose >= SaturnMariaReadU16(window)) {
-            SatMariaSetCombat(self, 0x060C21AC + kind * 16);
+            SatMariaSetCombat(self, SAT_KICK_COMBAT + kind * 16);
             self->step++;
         }
     } else if (pl->pose > SaturnMariaReadU16(window + 2)) {
@@ -504,7 +615,7 @@ static void SatMariaSlideUpdate(Entity* self) {
         self->hitboxOffY = 12;
         self->hitboxWidth = 11;
         self->hitboxHeight = 9;
-        SatMariaSetSubweaponParams(self, 18);
+        SatMariaSetSubweaponParams(self, SAT_SLIDE_ATTACK);
         self->ext.subweapon.timer = self->hitboxState;
         self->step++;
     }
@@ -532,7 +643,7 @@ static void SatMariaSlideKickUpdate(Entity* self) {
         self->hitboxOffX = 25;
         self->hitboxWidth = 11;
         self->hitboxHeight = 9;
-        SatMariaSetSubweaponParams(self, 23);
+        SatMariaSetSubweaponParams(self, SAT_SLIDE_KICK_ATTACK);
         self->step++;
     }
     if (pl->animCurFrame == 0x8C) {
@@ -634,7 +745,7 @@ static void SatMariaFireballUpdate(Entity* self) {
         self->params = v;
         // 0x060B9468: the PRG passes 0x060C7A98 to 0x060ABFF0. splat names
         // that range maria/entanims, but this is the record the PRG uses.
-        SatMariaSetCombat(self, 0x060C7A98);
+        SatMariaSetCombat(self, SAT_FIREBALL_COMBAT);
         self->step++;
         /* fallthrough */
     case 1:
@@ -1234,7 +1345,7 @@ static void SatMariaKnuckleUpdate(Entity* self) {
         self->step++;
     }
     if (self->step == 1 && pl->pose > 20) {
-        SatMariaSetCombat(self, 0x060C7B68);
+        SatMariaSetCombat(self, SAT_KNUCKLE_COMBAT);
         self->step++;
     }
     SatMariaSpellFollow(self, pl);
@@ -1331,7 +1442,7 @@ static void SatMariaFlameShotUpdate(Entity* self) {
         self->velocityY = -rsin(angle) * 128;
         self->posX.val += self->velocityX * 2;
         self->posY.val += self->velocityY * 2;
-        SatMariaSetCombat(self, 0x060C7BB8);
+        SatMariaSetCombat(self, SAT_FLAME_COMBAT);
         if (self->params) {
             self->attack *= 2;
         }
@@ -1405,7 +1516,7 @@ static void SatMariaChargedShotStart(Entity* self, u32 combat, u16 sfx) {
  * then scaleX (+0x20) and scaleY (+0x22) grow 16 a frame up to 0x180/0x100. */
 static void SatMariaChargedShot1Update(Entity* self) {
     if (!self->step) {
-        SatMariaChargedShotStart(self, 0x060C7AE0, 0x722);
+        SatMariaChargedShotStart(self, SAT_CHARGED1_COMBAT, 0x722);
         self->velocityX = self->facingLeft ? -SAT_MARIA_CHARGED_SPEED : SAT_MARIA_CHARGED_SPEED;
         self->velocityY = 0;
         self->flags = FLAG_POS_CAMERA_LOCKED;
@@ -1439,7 +1550,7 @@ static void SatMariaChargedShot1Update(Entity* self) {
  * culling is left to the engine, as the PRG leaves it. */
 static void SatMariaChargedShot2Update(Entity* self) {
     if (!self->step) {
-        SatMariaChargedShotStart(self, 0x060C7AF0, 0x723);
+        SatMariaChargedShotStart(self, SAT_CHARGED2_COMBAT, 0x723);
         self->velocityX = self->facingLeft ? -SAT_MARIA_CHARGED_SPEED : SAT_MARIA_CHARGED_SPEED;
         self->velocityY = 0;
         self->flags = FLAG_POS_CAMERA_LOCKED | FLAG_UNK_100000;
@@ -1465,7 +1576,7 @@ static void SatMariaChargedShot3Update(Entity* self) {
     s32 w;
 
     if (!self->step) {
-        SatMariaChargedShotStart(self, 0x060C7B00, 0);
+        SatMariaChargedShotStart(self, SAT_CHARGED3_COMBAT, 0);
         self->unk5A = 0; // this shot uses the same texture coordinates as the fireball
         if (self->posX.i.hi > 319) {
             DestroyEntity(self);
@@ -1669,7 +1780,7 @@ static void SatMariaOwlUpdate(Entity* self) {
         break;
     case 2:
         if (++self->step_s > 15) {
-            SatMariaSetCombat(self, 0x060C7CF0);
+            SatMariaSetCombat(self, SAT_OWL_COMBAT);
             s->hitboxState = self->hitboxState;
             self->velocityY = FIX(-2);
             self->step++;
@@ -1828,7 +1939,7 @@ static void SatMariaOwlUpdate(Entity* self) {
             self->facingLeft = self->velocityX > 0;
         }
     }
-    if (++s->life > 2000 && self->step <= 99) {
+    if (++s->life > SAT_OWL_LIMIT && self->step <= 99) {
         self->step = 100;
     }
     SatMariaSpellAnimate(self, s_SatMariaOwlFrame0);
@@ -1890,7 +2001,7 @@ static void SatMariaDragonPartUpdate(Entity* self) {
         s->count = 0;
         s->phase = 1;
         if (!(n & 1)) {
-            SatMariaSetCombat(self, 0x060C7BFA);
+            SatMariaSetCombat(self, SAT_DRAGON_COMBAT);
         }
         if (!n) {
             self->posX.i.hi += self->facingLeft ? -22 : 22;
@@ -1916,7 +2027,7 @@ static void SatMariaDragonPartUpdate(Entity* self) {
                 SPELL(next)->target = n ? s->target : self;
             }
         }
-        if (s->phase > SaturnMariaReadU16(SAT_PRG(0x060C33CC)) ||
+        if (s->phase > SatMariaDragonLimit() ||
             (s->target && (s->target->pfnUpdate != SatMariaDragonPartUpdate ||
                            s->target->step == 3))) {
             self->step++;
@@ -2053,14 +2164,14 @@ static void SatMariaInvincibilityUpdate(Entity* self) {
 
     switch (self->step) {
     case 0:
-        SatMariaSetCombat(self, 0x060C7D02);
+        SatMariaSetCombat(self, SAT_INVINCIBILITY_COMBAT);
         self->flags = FLAG_KEEP_ALIVE_OFFCAMERA | FLAG_POS_PLAYER_LOCKED |
                       FLAG_UNK_20000;
         self->step++;
         break;
     case 1:
         if (pl->poseTimer < 0) {
-            SatMariaSetInvincibleScene(2000);
+            SatMariaSetInvincibleScene(SAT_INVINCIBILITY_LIMIT);
             self->step++;
         }
         break;
@@ -2530,8 +2641,8 @@ static void SatMariaStopwatchUpdate(Entity* self) {
         // (BP 66, then crash lightning). Only the normal stopwatch is ported.
         // BP 64 (the stopwatch circle child) is not ported yet: no circle.
         self->ext.ricStopWatch.crashIndex = 0;
-        self->ext.ricStopWatch.subweaponId = 6;
-        SatMariaSetSubweaponParams(self, 6);
+        self->ext.ricStopWatch.subweaponId = SAT_STOPWATCH_ID;
+        SatMariaSetSubweaponParams(self, SAT_STOPWATCH_ID);
         SatMariaPlaySfx(0x6AD); // SFX_UI_ALERT_TINK
         g_unkGraphicsStruct.D_800973FC = 1;
         self->step++;
@@ -2546,14 +2657,14 @@ static void SatMariaStopwatchUpdate(Entity* self) {
     case 2:
         self->ext.ricStopWatch.unk84.val += 0xFFFF0000;
         if (self->ext.ricStopWatch.unk84.val <= 0x100000) {
-            self->ext.ricStopWatch.t = 5;
+            self->ext.ricStopWatch.t = SAT_STOPWATCH_START_COUNT;
             SatMariaPlaySfx(0x6A1); // SFX_STOPWATCH_TICK
             self->step++;
         }
         break;
     case 3:
         self->ext.ricStopWatch.unk7E++;
-        if (self->ext.ricStopWatch.unk7E > 0x50) {
+        if (self->ext.ricStopWatch.unk7E >= SAT_STOPWATCH_TICK_FRAMES) {
             SatMariaPlaySfx(0x6A1); // SFX_STOPWATCH_TICK
             self->ext.ricStopWatch.unk7E = 0;
             self->ext.ricStopWatch.unk90 = 1;
@@ -2563,7 +2674,7 @@ static void SatMariaStopwatchUpdate(Entity* self) {
                 break;
             }
         }
-        if (self->ext.ricStopWatch.t < 5) {
+        if (self->ext.ricStopWatch.t < SAT_STOPWATCH_START_COUNT) {
             prim = &g_PrimBuf[self->primIndex];
             if (self->ext.ricStopWatch.t >= 10) {
                 self->ext.ricStopWatch.unk92 = 1;
@@ -3452,7 +3563,7 @@ static void SatMariaBladeDashUpdate(Entity* self) {
         self->hitboxWidth = 25;
         self->hitboxHeight = 20;
         SatMariaSetSubweaponParamsScaled(
-            self, 17, Balance_Maria()->saturnBladeDashNumerator);
+            self, SAT_DASH_ATTACK, Balance_Maria()->saturnBladeDashNumerator);
         self->step++;
     }
 }

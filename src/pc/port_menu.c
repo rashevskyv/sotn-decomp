@@ -5105,13 +5105,35 @@ static void DrawQueued(OT_TYPE* ot) {
 #include "woodland_spell.h"
 #include "move_list.h"
 
-// two rows each: a name, then its command (22 rows); a low 16:9 view has
-// room for 5 moves only
-static int MovesPerPage(void) {
-    int x0, y0, x1, y1;
-    ViewRect(&x0, &y0, &x1, &y1);
-    return y1 - y0 >= 76 + 5 * 22 ? 6 : 5;
+enum {
+    MOVE_STATS_MP = 602,
+    MOVE_STATS_DAMAGE,
+    MOVE_STATS_SECONDS,
+    MOVE_FRAME_RATE = 60,
+};
+
+static bool MoveVisible(int player, const Move* move) {
+#ifdef USE_SATURN_MARIA
+    if (player == PLAYER_MARIA_SATURN) {
+        return SatMariaMoveVisible(move->stats);
+    }
+#endif
+    return true;
 }
+
+static bool MoveHasStats(MoveStats stats) {
+    return stats.mp[0] > 0 || stats.damage[0] > 0 || stats.frames > 0;
+}
+
+static int MoveCommandHeight(const Move* move) {
+    return strchr(move->input, '\n') ? 23 : 12;
+}
+
+static int MoveHeight(const Move* move, MoveStats stats) {
+    return 12 + MoveCommandHeight(move) + (MoveHasStats(stats) ? 11 : 0) +
+           (move->stats == MOVE_WOODLAND ? 14 : 0);
+}
+
 static int move_page;
 static bool alucard_moves_open;
 
@@ -5138,9 +5160,37 @@ void MoveList_OpenAlucard(void) {
     alucard_moves_open = true;
 }
 
-static int MoveListPages(void) {
-    return (move_lists[g_PlayableCharacter].count + MovesPerPage() - 1) /
-           MovesPerPage();
+static int MoveListPages(int* first, int* last) {
+    const int player = g_PlayableCharacter;
+    const int count = move_lists[player].count;
+    const Move* moves = move_lists[player].moves;
+    int x0, y0, x1, y1;
+    ViewRect(&x0, &y0, &x1, &y1);
+    const int room = y1 - y0 - 52; // header: 35 rows, footer: 17
+    int page = 0, used = 0;
+    if (first) {
+        *first = 0;
+        *last = count;
+    }
+    for (int i = 0; i < count; i++) {
+        if (!MoveVisible(player, &moves[i])) {
+            continue;
+        }
+        const int height =
+            MoveHeight(&moves[i], move_lists[player].stats(moves[i].stats));
+        if (used && used + height > room) {
+            if (first && page == move_page) {
+                *last = i;
+            }
+            page++;
+            if (first && page == move_page) {
+                *first = i;
+            }
+            used = 0;
+        }
+        used += height;
+    }
+    return page + 1;
 }
 
 bool MoveList_Resume(u16 tapped) {
@@ -5149,7 +5199,7 @@ bool MoveList_Resume(u16 tapped) {
         wait_release = 1; // as Close: the press must not reach the game
         return true;
     }
-    const int pages = MoveListPages();
+    const int pages = MoveListPages(NULL, NULL);
     if (tapped & (PAD_LEFT | PAD_UP)) {
         move_page = (move_page + pages - 1) % pages;
     } else if (tapped & (PAD_RIGHT | PAD_DOWN)) {
@@ -5219,33 +5269,65 @@ static int MoveCommand(int x, int y, const char* command) {
     return x;
 }
 
+static void AddMoveStat(
+    char* line, const int values[3], int word, const char* en) {
+    if (values[0] <= 0) {
+        return;
+    }
+    if (Len(line)) {
+        Add(line, "  ");
+    }
+    AddW(line, word, en);
+    Add(line, " ");
+    for (int i = 0; i < 3 && values[i] > 0; i++) {
+        char number[12];
+        snprintf(number, sizeof(number), "%s%d", i ? "/" : "", values[i]);
+        Add(line, number);
+    }
+}
+
+static void DrawMoveStats(int x, int y, MoveStats stats) {
+    char line[LINE_MAX];
+    Clear(line);
+    AddMoveStat(line, stats.mp, MOVE_STATS_MP, "MP");
+    AddMoveStat(line, stats.damage, MOVE_STATS_DAMAGE, "DMG");
+    if (stats.frames > 0) {
+        const int tenths =
+            (stats.frames * 10 + MOVE_FRAME_RATE / 2) / MOVE_FRAME_RATE;
+        char time[20];
+        if (tenths % 10) {
+            snprintf(time, sizeof(time), "%d%s%d", tenths / 10, uk ? "," : ".",
+                     tenths % 10);
+        } else {
+            snprintf(time, sizeof(time), "%d", tenths / 10);
+        }
+        if (Len(line)) {
+            Add(line, "  ");
+        }
+        Add(line, time);
+        Add(line, " ");
+        AddW(line, MOVE_STATS_SECONDS, "S");
+    }
+    Line(x, y, line, 242, 211, 145);
+}
+
 static void DrawMoveList(void) {
     const int player = g_PlayableCharacter;
-    const int per_page = MovesPerPage();
-    if (move_page >= MoveListPages()) { // the view changed while open
+    int first, last;
+    const int pages = MoveListPages(&first, &last);
+    if (move_page >= pages) { // the view changed while open
         move_page = 0;
+        MoveListPages(&first, &last);
     }
-    const int first = move_page * per_page;
-    const int last = MIN(first + per_page, move_lists[player].count);
     const int x = 20;
     int x0, y0, x1, y1;
     ViewRect(&x0, &y0, &x1, &y1);
-    // A command line break ('\n') takes 11 more rows: the last command must
-    // clear the footer line.
-    int breaks = 0;
-    for (int i = first; i < last; i++) {
-        for (const char* c = move_lists[player].moves[i].input; *c; c++) {
-            breaks += *c == '\n';
-        }
-    }
-    const int pitch =
-        MIN(24, (y1 - y0 - 76 - 11 * breaks) / (per_page - 1));
     int w = MoveText(x, y0 + 7, move_lists[player].word, move_lists[player].en, true);
     MoveText(x + w + 12, y0 + 7, 518, "Move list", false);
     w = MoveText(x, y0 + 20, 522, "Facing", false);
     MoveArrow(x + w + 4, y0 + 20, 1, 0);
     char number[12];
-    snprintf(number, sizeof(number), "%d/%d", move_page + 1, MoveListPages());
+    snprintf(number, sizeof(number), "%d/%d", move_page + 1, pages);
     char line[LINE_MAX];
     Clear(line);
     Add(line, number);
@@ -5257,19 +5339,25 @@ static void DrawMoveList(void) {
     int y = y0 + 35;
     for (int i = first; i < last; i++) {
         const Move* move = &move_lists[player].moves[i];
+        if (!MoveVisible(player, move)) {
+            continue;
+        }
+        const MoveStats stats = move_lists[player].stats(move->stats);
         MoveText(x, y, move->word, move->en, false);
         if (player == PLAYER_ALUCARD) {
             const char command[] = {g_Settings.buttonConfig[0] + 1, '+',
                                     g_Settings.buttonConfig[1] + 1, 0};
             MoveCommand(x + 3, y + 12, command);
-            MoveText(x + 3, y + 26, WOODLAND_HELP, WOODLAND_HELP_EN, false);
         } else {
-            MoveCommand(x + 3, y + 12, move->input); // marks: 11 rows from y - 2
+            MoveCommand(x + 3, y + 12, move->input);
         }
-        y += pitch;
-        for (const char* c = move->input; *c; c++) {
-            y += *c == '\n' ? 11 : 0;
+        if (MoveHasStats(stats)) {
+            DrawMoveStats(x + 3, y + 12 + MoveCommandHeight(move), stats);
         }
+        if (move->stats == MOVE_WOODLAND) {
+            MoveText(x + 3, y + 39, WOODLAND_HELP, WOODLAND_HELP_EN, false);
+        }
+        y += MoveHeight(move, stats);
     }
 
     const int footer = y1 - 11;

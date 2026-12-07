@@ -140,4 +140,7 @@ u32 SaturnMariaReadU32(const void* p);
 void* SaturnMariaPrgSlotPtr(const void* slot);
 AnimationFrame SaturnMariaReadAnimFrame(const AnimationFrame* frame);
 
+s32 SatMariaShotCost(s32 level);
+s32 SatMariaSpellCost(s32 spell);
+
 #endif

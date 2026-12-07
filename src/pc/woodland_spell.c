@@ -2,6 +2,8 @@
 #ifdef PLATFORM_PSYZ
 #include "woodland_spell.h"
 
+#include "move_stats.h"
+
 #include "../dra/dra.h"
 #include "../dra/dra_bss.h"
 #include "saturn_weapon_pc.h"
@@ -68,10 +70,21 @@ static void Quad(Primitive* p, int x, int y, int w, int h) {
     p->y2 = p->y3 = y + h;
 }
 
+static int WoodlandDamage(int attack, bool half) {
+    return half ? attack >> 1 : attack;
+}
+
+MoveStats WoodlandMoveStats(MoveStat move) {
+    const Equipment* spell = &g_EquipDefs[WOODLAND_SPELL];
+    return (MoveStats){
+        .mp = {spell->mpUsage},
+        .damage = {spell->attack, WoodlandDamage(spell->attack, true)}};
+}
+
 static void SetDamage(Entity* self, bool half) {
     Equipment equip;
     g_api.GetEquipProperties(SpellHand(self), &equip, WOODLAND_SPELL);
-    self->attack = half ? equip.attack >> 1 : equip.attack;
+    self->attack = WoodlandDamage(equip.attack, half);
     self->attackElement = equip.element;
     self->hitboxState = equip.hitType;
     self->hitboxWidth = self->hitboxHeight = 6;

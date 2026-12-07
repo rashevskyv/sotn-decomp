@@ -71,23 +71,48 @@ void func_maria_8015FA5C(s32 arg0) {
     D_80174FB8 = D_80154674[arg0][3];
 }
 
+#ifdef PLATFORM_PSYZ
+#include "../pc/move_stats.h"
+
+MoveStats MarSubweaponMoveStats(unsigned id, bool crash);
+
+static int MarSubweaponAttack(unsigned id) {
+    const MariaBalance* balance = Balance_Maria();
+    if (id == PL_W_KICK && balance->slideKickAttack) {
+        return balance->slideKickAttack;
+    }
+    if (id == PL_W_BLADE_DASH && balance->bladeDashAttack) {
+        return balance->bladeDashAttack;
+    }
+    return subweapons_def[id].attack;
+}
+
+MoveStats MarMoveStats(MoveStat move) {
+    const MariaBalance* balance = Balance_Maria();
+    switch (move) {
+    case MOVE_CRASH:
+    case MOVE_SUBWEAPON:
+        return MarSubweaponMoveStats(g_Status.subWeapon, move == MOVE_CRASH);
+    case MOVE_BLADE_DASH:
+        return (MoveStats){.damage = {MarSubweaponAttack(PL_W_BLADE_DASH)}};
+    case MOVE_OWL_ATTACK:
+        return (MoveStats){.damage = {balance->owlAttack}};
+    case MOVE_SLIDE:
+        return (MoveStats){.damage = {MarSubweaponAttack(PL_W_KICK)}};
+    case MOVE_HIGH_JUMP:
+        return (MoveStats){.damage = {MarSubweaponAttack(PL_W_HIGHJUMP)}};
+    default:
+        return (MoveStats){0};
+    }
+}
+#endif
+
 void MarSetSubweaponParams(Entity* entity) {
     SubweaponDef* subwpn = &subweapons_def[entity->ext.subweapon.subweaponId];
-    entity->attack = subwpn->attack;
 #ifdef PLATFORM_PSYZ
-    const MariaBalance* balance = Balance_Maria();
-    switch (entity->ext.subweapon.subweaponId) {
-    case PL_W_KICK:
-        if (balance->slideKickAttack) {
-            entity->attack = balance->slideKickAttack;
-        }
-        break;
-    case PL_W_BLADE_DASH:
-        if (balance->bladeDashAttack) {
-            entity->attack = balance->bladeDashAttack;
-        }
-        break;
-    }
+    entity->attack = MarSubweaponAttack(entity->ext.subweapon.subweaponId);
+#else
+    entity->attack = subwpn->attack;
 #endif
     entity->attackElement = subwpn->attackElement;
     entity->hitboxState = subwpn->hitboxState + 0;
