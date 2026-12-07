@@ -45,7 +45,9 @@ void EntityMariaDollAttack(Entity* self) {
         self->hitboxOffX = 0;
         self->hitboxOffY = -8;
         self->ext.mariaDoll.unkB0 = 0;
-        MarSetWeaponParams(self, 18, ELEMENT_HOLY, 2, 16, 16, 1, 0);
+        MarSetWeaponParams(
+            self, 18, ELEMENT_HOLY, 2, MARIA_BALANCE(dollHitCooldown, 16),
+            16, 1, 0);
         g_Player.unk5C = 1;
         self->ext.mariaDoll.timer = 0;
         self->step = 1;
@@ -293,7 +295,9 @@ void EntityMariaCatAttack(Entity* self) {
         self->hitboxOffX = 0;
         self->hitboxOffY = -8;
         self->ext.mariaCat.unkB0 = 0;
-        MarSetWeaponParams(self, 15, ELEMENT_HOLY, 2, 16, 16, 1, 0);
+        MarSetWeaponParams(
+            self, MARIA_BALANCE(catAttack, 15), ELEMENT_HOLY, 2,
+            MARIA_BALANCE(catHitCooldown, 16), 16, 1, 0);
         self->ext.mariaCat.timer = 0;
         g_Player.runDisable = 1;
         self->ext.mariaCat.nBounce = 3;
@@ -453,7 +457,10 @@ void EntityMariaCatCrash(Entity* self) {
         if (self->ext.mariaCat.opacity <= 0) {
             SetOpacity(self, 0);
             self->ext.mariaCat.opacity = 0;
-            self->step = self->ext.mariaCat.timer > 300 ? 5 : 3;
+            self->step =
+                self->ext.mariaCat.timer >= MARIA_BALANCE(catCrashLimit, 301)
+                    ? 5
+                    : 3;
         } else {
             SetOpacity(self, self->ext.mariaCat.opacity);
         }
@@ -466,7 +473,7 @@ void EntityMariaCatCrash(Entity* self) {
             self->facingLeft = PLAYER.facingLeft;
             self->posX.i.hi = PLAYER.posX.i.hi;
             self->posY.i.hi = PLAYER.posY.i.hi + 24;
-            if (self->ext.mariaCat.timer > 300) {
+            if (self->ext.mariaCat.timer >= MARIA_BALANCE(catCrashLimit, 301)) {
                 self->ext.mariaCat.opacity = 128;
                 self->step = 4;
             }
@@ -514,7 +521,8 @@ void EntityMariaCatCrashAttack(Entity* self) {
         self->hitboxOffY = 0;
         self->ext.mariaCat.unkB0 = 0;
         MarSetWeaponParams(
-            self, 32, ELEMENT_CUT | ELEMENT_HOLY, 2, 16, 16, 1, 0);
+            self, 32, ELEMENT_CUT | ELEMENT_HOLY, 2,
+            MARIA_BALANCE(catCrashHitCooldown, 16), 16, 1, 0);
         g_api.PlaySfx(SFX_ALUCARD_SWORD_SWISH);
         self->step = 1;
         break;
@@ -720,7 +728,9 @@ void EntityMariaDragonCrash(Entity* self) {
         self->hitboxOffY = 0;
         self->ext.mariaDragon.unkB0 = 0;
         MarSetWeaponParams(
-            self, 24, ELEMENT_HOLY | ELEMENT_THUNDER, 2, 40, 16, 1, 0);
+            self, MARIA_BALANCE(dragonCrashAttack, 24),
+            ELEMENT_HOLY | ELEMENT_THUNDER, 2,
+            MARIA_BALANCE(dragonCrashHitCooldown, 40), 16, 1, 0);
         D_pspeu_092E5900 = 0;
         self->ext.mariaDragon.timer = 0;
         self->step = 1;
@@ -792,7 +802,7 @@ void EntityMariaDragonCrash(Entity* self) {
                 g_api.PlaySfx(SFX_HIPPOGRYPH_FIRE_ATTACK);
             }
             self->ext.mariaDragon.timer++;
-            if (self->ext.mariaDragon.timer > 300) {
+            if (self->ext.mariaDragon.timer > MARIA_BALANCE(dragonCrashLimit, 300)) {
                 self->step = 3;
             }
         }
@@ -801,7 +811,7 @@ void EntityMariaDragonCrash(Entity* self) {
         self->posX.val += self->velocityX;
         self->posY.val += self->velocityY;
         self->ext.mariaDragon.timer++;
-        if (self->ext.mariaDragon.timer > 300 &&
+        if (self->ext.mariaDragon.timer > MARIA_BALANCE(dragonCrashLimit, 300) &&
             (self->posX.i.hi < -0x100 || self->posX.i.hi > 0x200 ||
              self->posY.i.hi < -0x100 || self->posY.i.hi > 0x200)) {
             self->step = 4;
@@ -872,7 +882,9 @@ void EntityMariaDragonCrashBodyPart(Entity* self) {
         self->hitboxOffY = 0;
         self->ext.mariaDragon.unkB0 = 0;
         MarSetWeaponParams(
-            self, 24, ELEMENT_HOLY | ELEMENT_THUNDER, 2, 40, 16, 1, 0);
+            self, MARIA_BALANCE(dragonCrashAttack, 24),
+            ELEMENT_HOLY | ELEMENT_THUNDER, 2,
+            MARIA_BALANCE(dragonCrashHitCooldown, 40), 16, 1, 0);
         for (i = 0; i < LEN(D_pspeu_092E5B08); i++) {
             D_pspeu_092E5B08[i] = 0;
         }
@@ -1382,7 +1394,8 @@ void EntityMariaCardinalCrashFireball(Entity* self) {
         self->hitboxOffY = 0;
         self->ext.mariaCardinalCrash.unkB0 = 0;
         MarSetWeaponParams(
-            self, 32, ELEMENT_HOLY | ELEMENT_FIRE, 2, 28, 16, 1, 0);
+            self, 32, ELEMENT_HOLY | ELEMENT_FIRE, 2,
+            MARIA_BALANCE(cardinalCrashHitCooldown, 28), 16, 1, 0);
         self->ext.mariaCardinalCrash.timer = 0;
         self->ext.mariaCardinalCrash.velocityX = (rand() % 384) + 0x80;
         self->step = 1;
@@ -1576,10 +1589,16 @@ void EntityMariaTurtleAttack(Entity* self) {
         self->step++;
         break;
     case 1:
+#ifdef PLATFORM_PSYZ
+        if (Balance_Maria()->turtleFollowsFacing) {
+            self->facingLeft = PLAYER.facingLeft;
+        }
+#endif
         self->posX.i.hi = PLAYER.posX.i.hi + self->ext.mariaTurtleAttack.x;
         self->posY.i.hi = PLAYER.posY.i.hi + 24;
         self->ext.mariaTurtleAttack.timer++;
-        if (self->ext.mariaTurtleAttack.timer >= 180) {
+        if (self->ext.mariaTurtleAttack.timer >=
+            MARIA_BALANCE(turtleShieldLimit, 180)) {
             self->step++;
         }
         break;
@@ -1765,7 +1784,8 @@ void EntityMariaTurtleCrashVortex(Entity* self) {
         self->hitboxOffY = 0;
         self->ext.mariaTurtleVortex.unkB0 = 0;
         MarSetWeaponParams(
-            self, 5, ELEMENT_WATER | ELEMENT_HOLY, 2, 32, 0, 2, 0);
+            self, 5, ELEMENT_WATER | ELEMENT_HOLY, 2,
+            MARIA_BALANCE(turtleCrashHitCooldown, 32), 0, 2, 0);
         self->ext.mariaTurtleVortex.hitboxState = self->hitboxState;
         self->hitboxState = 0;
         self->ext.mariaTurtleVortex.timer = 0;

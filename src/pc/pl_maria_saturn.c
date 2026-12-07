@@ -4,6 +4,7 @@
  * callbacks from src/saturn/maria.c. Every skipped Saturn function logs once.
  */
 #include <game.h>
+#include <maria_balance.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -399,6 +400,11 @@ static void SatMariaSetSubweaponParams(Entity* e, s32 id) {
     const u8* r = SAT_PRG(0x060C1B02 + id * 20);
     s32 attack = SaturnMariaReadS16(r);
 
+#ifdef PLATFORM_PSYZ
+    if (id == 23) {
+        attack = attack * Balance_Maria()->saturnSlideKickNumerator / 2;
+    }
+#endif
     if (SatMariaInvincibleScene()) {
         attack *= 2;
     }

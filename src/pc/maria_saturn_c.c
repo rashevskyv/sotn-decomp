@@ -16,6 +16,7 @@
 /* T134: upstream maria.h declares g_MariaAnimFall as scalar. */
 
 #include "../saturn/saturn_hw.h"
+#include <maria_balance.h>
 #ifdef USE_SATURN_MARIA_PC
 #include <string.h>
 #include "saturn_maria_pc.h"
@@ -873,7 +874,11 @@ void SatMariaMain(u16 grabState) {
         break;
     case 8:
         newStatus = PLAYER_STATUS_UNK20000000;
+#ifdef PLATFORM_PSYZ
+        RicSetInvincibilityFrames(1, Balance_Maria()->saturnHighJumpInvincibility);
+#else
         RicSetInvincibilityFrames(1, 4);
+#endif
         break;
     case 10:
         newStatus = 0x28010000;

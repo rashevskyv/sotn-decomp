@@ -3,6 +3,7 @@
 #include <game.h>
 #include <enemies.h>
 #include <items.h>
+#include <maria_balance.h>
 
 extern Equipment g_EquipDefs[];
 extern EnemyDef g_EnemyDefs[];
@@ -28,6 +29,60 @@ static const unsigned set_rules[BALANCE_CUSTOM] = {
         BALANCE_RICHTER_ATTACK | BALANCE_FIRE_WARG_DROP | BALANCE_SPEAR_GUARD |
         BALANCE_FULL_MP | BALANCE_RICHTER_HP | BALANCE_TIME_STOP,
 };
+
+const MariaBalance* Balance_Maria(void) {
+    static const MariaBalance original = {
+        .highJumpInvincibility = 0,
+        .bladeDashInvincibility = 0,
+        .bladeDashWithSubweapon = 0,
+        .owlAttack = 12,
+        .owlHitCooldown = 40,
+        .dollHitCooldown = 16,
+        .cardinalCrashHitCooldown = 28,
+        .catAttack = 15,
+        .catHitCooldown = 16,
+        .catCrashLimit = 301,
+        .catCrashHitCooldown = 16,
+        .dragonCrashAttack = 24,
+        .dragonCrashHitCooldown = 40,
+        .turtleFollowsFacing = 0,
+        .turtleShieldLimit = 180,
+        .turtleCrashHitCooldown = 32,
+        .jumpKickScalesDamage = 0,
+        .jumpKickOffY = 21,
+        .jumpKickHeight = 5,
+        .dragonCrashLimit = 300,
+        .saturnSlideKickNumerator = 2,
+        .saturnHighJumpInvincibility = 4,
+    };
+    static const MariaBalance port = {
+        .slideKickAttack = 30,            // D1: generated 20 -> 30.
+        .highJumpInvincibility = 16,      // D2: 0 -> 16 frames.
+        .bladeDashInvincibility = 16,     // D3: 0 -> 16 frames.
+        .bladeDashAttack = 30,            // D4: generated 15 -> 30.
+        .bladeDashWithSubweapon = 1,      // D5: blocked -> allowed.
+        .owlAttack = 24,                  // D6: 12 -> 24.
+        .owlHitCooldown = 24,             // D7: 40 -> 24 frames.
+        .dollHitCooldown = 8,             // D8: 16 -> 8 frames.
+        .cardinalCrashHitCooldown = 6,    // D9: 28 -> 6 frames.
+        .catAttack = 32,                  // D10: attack 15 -> 32, cooldown 16 -> 8.
+        .catHitCooldown = 8,
+        .catCrashLimit = 1800,            // D11: timer > 300 -> timer >= 1800.
+        .catCrashHitCooldown = 8,         // D12: 16 -> 8 frames.
+        .dragonCrashAttack = 72,          // D13: attack 24 -> 72, cooldown 40 -> 30.
+        .dragonCrashHitCooldown = 30,
+        .turtleFollowsFacing = 1,         // D14: on spawn -> each frame.
+        .turtleShieldLimit = 1800,        // D15: 180 -> 1800 frames.
+        .turtleCrashHitCooldown = 16,     // D16: 32 -> 16 frames.
+        .jumpKickScalesDamage = 1,        // D17: flat 30 -> 30/60 by castle.
+        .jumpKickOffY = 25,               // D18: offset 21 -> 25, height 5 -> 8.
+        .jumpKickHeight = 8,
+        .dragonCrashLimit = 700,          // H1: timer > 300 -> timer > 700.
+        .saturnSlideKickNumerator = 3,    // E1: 2/2 -> 3/2 of PRG attack (45 -> 67).
+        .saturnHighJumpInvincibility = 16, // E2: 4 -> 16 frames.
+    };
+    return g_BalanceSet == BALANCE_PORT ? &port : &original;
+}
 
 bool Balance_UsesSaturn(BalanceRule rule) {
     unsigned rules = set_rules[g_BalanceSet];
