@@ -1205,6 +1205,23 @@ static void RelicRow(Primitive* p, int x, int y, int w, int u, int uw, int v) {
     p->y2 = p->y3 = y + 1;
 }
 
+// The pixel text appears as the area name does: it brightens 3 a frame for
+// the 43 frames of the outline (RelicTitleHdDraw), in the CLUT that blends,
+// then takes the stock look. The HD outline has no pixel layer of its own.
+static void RelicPixelFadeIn(Primitive* prim, int timer) {
+    if (prim->drawMode == DRAW_HIDE) {
+        return;
+    }
+    if (timer < 43) {
+        prim->clut = PAL_UNK_19F;
+        PCOL(prim) = 3 * (timer + 1);
+        prim->drawMode = DRAW_TPAGE2 | DRAW_TPAGE | DRAW_COLORS | DRAW_TRANSP;
+    } else {
+        prim->clut = PAL_UNK_1A1;
+        PCOL(prim) = 0x80;
+    }
+}
+
 static bool RelicDissolveStart(Entity* self) {
     Primitive* old = &g_PrimBuf[self->primIndex];
     const bool hd = self->step_s == 2 && RelicTitleHdReady();
@@ -1847,11 +1864,13 @@ relicRetry:
                                  self->ext.relicOrb.unk7C, hd, s_DescW[0]);
             }
             prim->drawMode = hd ? DRAW_HIDE : DRAW_DEFAULT;
+            RelicPixelFadeIn(prim, self->ext.relicOrb.unk7C);
             for (iconSlot = 0; iconSlot < RELIC_ANIM_PRIMS; iconSlot++) {
                 prim = prim->next;
             }
             for (i = 0; i < 2; i++, prim = prim->next) {
                 prim->drawMode = !hd && s_DescW[i] ? DRAW_DEFAULT : DRAW_HIDE;
+                RelicPixelFadeIn(prim, self->ext.relicOrb.unk7C);
             }
         }
 #endif
