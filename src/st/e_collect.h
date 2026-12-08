@@ -1243,6 +1243,10 @@ static bool RelicDissolveStart(Entity* self) {
             RelicRow(prim, 0x80 - w / 2, 0xB3 + i - 16, w, 0, w,
                      0x10 + k * 0x10 + (i - 16) % lineH);
         }
+        if (!hd) {
+            // the title's CLUT blends: the rows fade out, not to black
+            prim->clut = PAL_UNK_19F;
+        }
         PGREY(prim, 0) = PGREY(prim, 1) = PGREY(prim, 2) = PGREY(prim, 3) = 128;
         // the title's stagger: the upper half goes right, the lower left
         prim->p1 = i < rows / 2 ? i * 4 : -((rows - i) * 4);
