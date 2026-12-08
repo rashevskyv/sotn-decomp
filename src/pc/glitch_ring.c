@@ -694,18 +694,20 @@ static void TakeFrame(int set, Uint64 now, bool png_due, bool bug_due) {
         // The video's non-native paths fit directly to the window.
         p = (PsyzRect){0, 0, win_w, win_h};
     }
-    // The port overlay sits at the display edges, also over side bars (4:3):
-    // record the whole window width. Rows stay the picture's, so its pixels
-    // scale as before.
-    p.sx = 0;
-    p.ex = win_w;
-    int src_w = p.ex - p.sx, src_h = p.ey - p.sy;
-    int h = SDL_min(frame.ey - frame.sy, FRAME_H);
-    if (src_w <= 0 || src_h <= 0 || h <= 0) {
+    // The port overlay (minimap, debug lines, PAD) sits at the window edges,
+    // also over the bars of a 4:3 view or a small SCALE: record the whole
+    // window. A game row stays a recorded row while the size allows; a frame
+    // only for the bug ring is blitted at its slot size.
+    const int pic_h = p.ey - p.sy, rows = frame.ey - frame.sy;
+    const int max_w = png_due ? FRAME_W : BUG_W;
+    const int max_h = png_due ? FRAME_H : BUG_H;
+    p = (PsyzRect){0, 0, win_w, win_h};
+    if (win_w <= 0 || win_h <= 0 || pic_h <= 0 || rows <= 0) {
         return;
     }
-    h = SDL_min(h, SDL_min(src_h, FRAME_W * src_h / src_w));
-    int w = (src_w * h + src_h / 2) / src_h;
+    int h = SDL_min(rows * win_h / pic_h, SDL_min(win_h, max_h));
+    h = SDL_min(h, max_w * win_h / win_w);
+    int w = (win_w * h + win_h / 2) / win_h;
     if (w <= 0 || h <= 0 || w > FRAME_W) {
         return;
     }
