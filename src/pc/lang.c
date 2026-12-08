@@ -360,8 +360,11 @@ static bool LoadText(void) {
     for (i = 0; i < (u32)n_entries; i++) {
         const u8* e = p + 16 + i * 16;
         u16 size = Rd16(e + 12);
-        char* s = calloc(size + 2, 1);
+        // 0 and 0xFF after the text: a text of a damaged pack without its own
+        // end (0xFF cells, 0 Shift-JIS) stops there; strlen stays as it was
+        char* s = calloc(size + 3, 1);
         memcpy(s, blob + Rd32(e + 8), size);
+        s[size + 1] = (char)0xFF;
         entries[i].table = Rd16(e);
         entries[i].hash = Rd32(e + 4);
         entries[i].index = Rd16(e + 14);
@@ -461,6 +464,7 @@ int __wrap_LoadImage(RECT* rect, u_long* p) {
                         g_Lang == PCLANG_ES ? "es" : "uk", a->name[-1], a->name);
             }
         } else if (a->rect.x == 720 && a->rect.y == 300 &&
+                   a->rect.w == 16 && a->rect.h == 16 && // LoadMariaPlate size
                    HashRows(src, a->rect.w, a->rect.h, rect->w, 0x811C9DC5) ==
                        MARIA_PLATE_HASH) {
             LoadMariaPlate(a);
@@ -1230,7 +1234,8 @@ u8* Lang_SerifGlyph(int sj) {
 u8* Lang_CreditsScript(u8* stock) {
     u32 size;
     const u8* text = g_Lang ? Lang_File("credits.bin", &size) : NULL;
-    return text ? (u8*)text : stock;
+    // the script ends with END_CREDITS (0), as write_credits makes it
+    return text && size && !text[size - 1] ? (u8*)text : stock;
 }
 
 u16* Lang_CreditsGlyph(u8 ch) {
