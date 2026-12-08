@@ -832,6 +832,15 @@ SATURN_STAGE_ENTITY_FN void EntitySaturnStageSpecialController(Entity* self) {
 #define SATURN_WARP_PAD_TELEPORT 142
 #define SATURN_WARP_PAD_SECTORS 16
 #define SATURN_WARP_PAD_RADIUS 0x40
+// The draw order. On the PS1 the statues, the ring and the platform are one
+// layer (0x60), and the player (0x5C) and the white tile of the warp (0x60)
+// are behind it: the white shows only in the keyhole. Here the statues and
+// the platform are layer 2 (0x40) and the ring is layer 0 (0x60), so the
+// player and the tile go under layer 2, above the disc. With the PS1 values
+// the white covered the top of the platform.
+#define SATURN_WARP_PAD_DISC_Z 0x30
+#define SATURN_WARP_PAD_PLAYER_Z 0x34
+#define SATURN_WARP_PAD_WHITE_Z 0x38
 // the flags of the player statuses that ignore UP (src/st/wrp/warp.c)
 #define SATURN_WARP_READY_MASK                                                 \
     (PLAYER_STATUS_UNK80000000 | PLAYER_STATUS_UNK40000000 |                   \
@@ -901,7 +910,7 @@ void EntityWarpRoom(Entity* self) {
                        (((rsin(angle) >> 4) * SATURN_WARP_PAD_RADIUS) >> 8);
             prim->x2 = prim->x3 = self->posX.i.hi;
             prim->y2 = prim->y3 = self->posY.i.hi;
-            prim->priority = 0x30; // behind the layers of the room (0x40, 0xA0), above the backdrop (0x20)
+            prim->priority = SATURN_WARP_PAD_DISC_Z; // above the backdrop (0x20)
             prim->drawMode = DRAW_TRANSP;
             prim = prim->next;
         }
@@ -913,7 +922,7 @@ void EntityWarpRoom(Entity* self) {
         prim->x0 = 96;
         prim->y0 = 112;
         prim->r0 = prim->g0 = prim->b0 = 0;
-        prim->priority = 0x60;
+        prim->priority = SATURN_WARP_PAD_WHITE_Z;
         prim->drawMode = DRAW_HIDE | DRAW_UNK02;
         prim = prim->next;
         prim->type = PRIM_G4;
@@ -979,7 +988,8 @@ void EntityWarpRoom(Entity* self) {
         g_Player.padSim = 0;
         g_Player.demo_timer = 128;
         g_PauseAllowed = false;
-        g_unkGraphicsStruct.g_zEntityCenter = PLAYER.zPriority = 0x5C;
+        g_unkGraphicsStruct.g_zEntityCenter = PLAYER.zPriority =
+            SATURN_WARP_PAD_PLAYER_Z;
         prim = self->ext.warpRoom.primFade;
         prim->drawMode = DRAW_TRANSP | DRAW_TPAGE | DRAW_TPAGE2;
         prim->g0 = prim->b0 = prim->r0 += 2;
@@ -993,7 +1003,8 @@ void EntityWarpRoom(Entity* self) {
         g_Player.padSim = 0;
         g_Player.demo_timer = 128;
         g_PauseAllowed = false;
-        g_unkGraphicsStruct.g_zEntityCenter = PLAYER.zPriority = 0x5C;
+        g_unkGraphicsStruct.g_zEntityCenter = PLAYER.zPriority =
+            SATURN_WARP_PAD_PLAYER_Z;
         prim = self->ext.warpRoom.primFade;
         prim->drawMode = DRAW_TRANSP | DRAW_TPAGE | DRAW_TPAGE2;
         if (prim->r0 < 0xF0) {
