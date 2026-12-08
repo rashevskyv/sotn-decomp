@@ -677,7 +677,7 @@ static void FillRecord(RingRecord* r) {
     snprintf(r->character, sizeof(r->character), "%s",
              g_PlayableCharacter >= 0 && g_PlayableCharacter < 4
                  ? names[g_PlayableCharacter] : "?");
-    snprintf(r->lang, sizeof(r->lang), "%s", g_Lang ? "uk" : "en");
+    snprintf(r->lang, sizeof(r->lang), "%s", g_Lang == 1 ? "uk" : g_Lang == 2 ? "es" : "en");
 }
 
 // Present N: blit the window into the set's rows of the renderbuffer.

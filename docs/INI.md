@@ -21,7 +21,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `fullscreen` | int | `0` | 0–1 | Start in borderless fullscreen on desktop. The Switch omits this key when it saves. |
 | `aspect` | enum | `auto` | `auto`, `4:3`, `16:10`, `16:9`, `21:9`, `2.39:1`, `32:9` | Set the picture shape inside the window. auto follows the window or screen. |
 | `voice` | enum | `ps1` | `ps1`, `jp`, `psp` | Choose PS1 English, Japanese, or PSP English. Extra sets require clips under voice/. |
-| `language` | enum | `en` | `en`, `uk` | Choose English or Ukrainian at the next start. |
+| `language` | enum | `en` | `en`, `uk`, `es` | Choose English, Ukrainian, or Spanish (needs lang/es/) at the next start. |
 | `buttons` | enum | `auto` | `auto`, `switch`, `xbox`, `psx` | Choose menu button marks. auto follows the gamepad. |
 | `menu_confirm` | enum | `auto` | `auto`, `east`, `south`, `right` and `bottom` (legacy) | Choose the menu confirm button. east is right, south is bottom, and auto follows the gamepad. |
 | `stick_dpad` | int | `1` | 0–1 | Use the left stick as an eight-direction D-pad in the game and menus. |

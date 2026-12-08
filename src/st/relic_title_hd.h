@@ -19,7 +19,8 @@ static bool RelicTitleHdLoad(u16 id) {
     RECT rect = {RELIC_HD_KEY_X, RELIC_HD_KEY_Y, 1, RELIC_HD_KEY_ROWS};
     static u32 page[RELIC_HD_KEY_ROWS / 2];
 
-    if (!g_HdTextures) {
+    // es uses the en HD folder, whose atlases hold the English words
+    if (!g_HdTextures || g_Lang == PCLANG_ES) {
         return false;
     }
     page[0] = (u32)id << 16 | 0xC174;

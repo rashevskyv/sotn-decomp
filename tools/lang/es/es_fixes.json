@@ -1,4 +1,5 @@
 {
+ "_dialogue": {"boss/bo2/cutscene_script_psx.yaml#0": "¡¿Quién eres?!"},
  "_": "Correcciones y traducciones propias para es_build.py, por tabla y texto inglés nativo. _psp_refs: cajas de diálogo que toman tramos sueltos del guion PSP (disks/text/textos_es_psp.json).",
  "_psp_refs": {
   "st/rcen/cutscene_script_psx.yaml#6": [

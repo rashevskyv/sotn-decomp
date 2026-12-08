@@ -41,7 +41,7 @@ PSP_FILES = [f"PSP_GAME/USRDIR/res/ps/{f}" for f in
 # version: (disc id, name, what it adds)
 WANT = {
     "us": ("SLUS-00067", "Castlevania: Symphony of the Night, PlayStation, USA", "the game (required)"),
-    "pspeu": ("ULES-00841", "Castlevania: The Dracula X Chronicles, PSP, Europe", "Maria, PSP familiar names"),
+    "pspeu": ("ULES-00841", "Castlevania: The Dracula X Chronicles, PSP, Europe", "Maria, PSP familiar names, the Spanish language"),
     "saturn": ("T-9527G", "Akumajou Dracula X: Gekka no Yasoukyoku, Sega Saturn, Japan",
                "Saturn stages, character select art"),
 }
@@ -398,6 +398,22 @@ def extract_psp_text():
         say(f"   voice clips: {e} (see {LOG}); the voice sets jp and psp keep the US voice")
 
 
+def spanish_pack(image):
+    """The European PSP image -> build/lang/es, the pack of `language = es`. None if it fails:
+    the game then stays English."""
+    dest = os.path.join(ROOT, "build", "lang", "es")
+    env = dict(os.environ, SOTN_LANG="es", SOTN_LANG_OUT=dest)
+    shutil.rmtree(dest, ignore_errors=True)  # no stale file in a new pack
+    try:
+        for script in (["es_extract.py", "--psp", image], ["es/fonts.py"], ["es_build.py"],
+                       ["sotn_lang.py", "pack"]):
+            run([sys.executable, os.path.join("tools", "lang", script[0])] + script[1:], env=env)
+    except Failed as e:
+        say(f"   Spanish pack: {e} (see {LOG}); built without it")
+        return None
+    return dest
+
+
 def extract_assets():
     try:  # the assets follow the PS1 disc
         key = open(os.path.join(WORK, "stamps", "disc-us")).read()
@@ -435,7 +451,7 @@ def cmake(name, options):
     return build
 
 
-def assemble(build, dest, program, saturn):
+def assemble(build, dest, program, saturn, es):
     shutil.rmtree(os.path.join(dest, "data"), ignore_errors=True)
     link_tree(os.path.join(build, "data"), os.path.join(dest, "data"))
     if saturn:  # the stitched Saturn rooms replace their PS1 files
@@ -450,6 +466,9 @@ def assemble(build, dest, program, saturn):
     write(os.path.join(dest, "sotn-xa.cue"), XA_CUE)
     if os.path.isdir(os.path.join(DISKS, "voice", "voice")):
         link_tree(os.path.join(DISKS, "voice", "voice"), os.path.join(dest, "voice"))
+    shutil.rmtree(os.path.join(dest, "lang", "es"), ignore_errors=True)
+    if es:
+        shutil.copytree(es, os.path.join(dest, "lang", "es"))
 
 
 def main():
@@ -488,6 +507,7 @@ def main():
         step("extract discs", extract_discs, found)
         step("extract assets", extract_assets)
         step("extract PSP text and voice", extract_psp_text)
+        es = step("Spanish language pack", spanish_pack, found["pspeu"]) if "pspeu" in found else None
         saturn = all(os.path.exists(os.path.join(DISKS, "saturn", f)) for f in ("0.BIN", "GAME.PRG"))
         maria = all(os.path.exists(os.path.join(DISKS, "pspeu", f)) for f in PSP_FILES)
         for version, flag in (("pspeu", maria), ("saturn", saturn)):
@@ -504,7 +524,7 @@ def main():
         if pc:
             build = step("build pc", cmake, "pc", common + ["-DPSYZ_STATIC_MODULES=ON", "-DSOTN_PC_DATA_DIR=data"])
             dest = os.path.join(OUT, "pc")
-            step("assemble out/pc", assemble, build, dest, "sotn", saturn)
+            step("assemble out/pc", assemble, build, dest, "sotn", saturn, es)
             write(os.path.join(dest, "run.sh"), '#!/bin/sh\n# settings: sotn.ini, saves: bu00/ and bu10/ in this folder\n'
                   'cd "$(dirname "$0")" && exec ./sotn --disk sotn-xa.cue --ini sotn.ini "$@"\n', 0o755)
             if os.environ.get("WSL_DISTRO_NAME"):
@@ -515,7 +535,7 @@ def main():
             build = step("build switch", cmake, "switch", common + [
                 f"-DCMAKE_TOOLCHAIN_FILE={DKP}/cmake/Switch.cmake", "-DCMAKE_BUILD_TYPE=Release",
                 f"-DPSYZ_SDL_DIR={sdl}"])
-            step("assemble out/sd", assemble, build, SD_DIR, "sotn.nro", saturn)
+            step("assemble out/sd", assemble, build, SD_DIR, "sotn.nro", saturn, es)
     except (Failed, OSError, subprocess.SubprocessError) as e:
         with open(LOG, "a") as log:
             log.write(f"FAILED at step '{current}': {e}\n")

@@ -356,7 +356,7 @@ void PortIni_Load(const char* path) {
     fprintf(
         stderr, "[voice] settings: voice %s\n", g_VoiceSetNames[g_VoiceSet]);
     fprintf(stderr, "[lang] settings: language %s\n",
-            language_names[g_LangNext != 0]);
+            language_names[g_LangNext]);
     fprintf(stderr, "[buttons] settings: buttons %s\n",
             g_ButtonPick < 0 ? "auto" : g_ButtonSetNames[g_ButtonPick]);
     fprintf(stderr, "[relics] settings: jp_cards %s relic_toggle %s\n",

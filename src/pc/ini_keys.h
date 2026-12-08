@@ -12,7 +12,7 @@
     NUMBER(fullscreen, g_Fullscreen, 0, 0, 1, BOOL, DESKTOP, "Start in borderless fullscreen on desktop.") \
     CHOICE(aspect, g_Aspect, 0, LOG_DEFAULT, "Set the picture shape inside the window. auto follows the window or screen.", g_AspectNames, "auto", "4:3", "16:10", "16:9", "21:9", "2.39:1", "32:9") \
     CHOICE(voice, g_VoiceSet, 0, VOICE, "Choose PS1 English, Japanese, or PSP English. Extra sets require clips under voice/.", g_VoiceSetNames, "ps1", "jp", "psp") \
-    CHOICE(language, g_LangNext, 0, DEFAULT, "Choose English or Ukrainian at the next start.", language_names, "en", "uk") \
+    CHOICE(language, g_LangNext, 0, DEFAULT, "Choose English, Ukrainian, or Spanish (needs lang/es/) at the next start.", language_names, "en", "uk", "es") \
     CHOICE(buttons, g_ButtonPick, -1, DEFAULT, "Choose menu button marks. auto follows the gamepad.", g_ButtonSetNames, "switch", "xbox", "psx") \
     CHOICE(menu_confirm, g_MenuConfirm, 0, CONFIRM, "Choose the menu confirm button. east is right, south is bottom, and auto follows the gamepad.", g_MenuConfirmNames, "auto", "east", "south") \
     NUMBER(stick_dpad, g_StickDpad, 1, 0, 1, BOOL, SAVE, "Use the left stick as an eight-direction D-pad in the game and menus.") \

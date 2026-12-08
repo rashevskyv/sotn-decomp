@@ -121,7 +121,7 @@ static s32 HudSat_Upload(void) {
             u + w > HUD_SAT_ART_W || v + h > HUD_SAT_ART_H) {
             return 0;
         }
-        const bool ukName = g_Lang && i == 0 && srcW == 80 && srcH == 24;
+        const bool ukName = g_Lang == PCLANG_UK && i == 0 && srcW == 80 && srcH == 24;
         // the pause plaque takes the words of the PS1 uk plate
         const u8* ukPause =
             i == 4 && srcW == 80 && srcH == 24 ? Lang_PausePlate() : NULL;

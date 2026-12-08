@@ -96,6 +96,7 @@ def build():
     gl = glyphs(pg, en)
     uk.glyphs, uk.render = glyphs, render
     uk.WORDS = assign(en, gl)
+    uk.FIXED = []  # CRITICAL!! stays English: no Spanish word fits its rect
     return uk.build(d1, d2)
 
 

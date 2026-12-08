@@ -299,8 +299,7 @@ static void LoadArt(void) {
     }
     art = calloc(n, sizeof(Art));
     if (n && !art) {
-        fprintf(stderr, "[lang] no memory for art.bin, no art
-");
+        fprintf(stderr, "[lang] no memory for art.bin, no art\n");
         return;
     }
     for (i = 0; i < n; i++) {
@@ -430,7 +429,7 @@ static void LoadMariaPlate(const Art* a) {
 // the uk "PAUSE PUSH START" plate (64x16 texels), NULL without it
 const u8* Lang_PausePlate(void) {
     int i;
-    for (i = 0; g_Lang && i < n_art; i++) {
+    for (i = 0; g_Lang == PCLANG_UK && i < n_art; i++) {
         if (art[i].rect.x == 720 && art[i].rect.y == 324) {
             return art[i].texels;
         }

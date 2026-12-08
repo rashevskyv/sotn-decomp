@@ -1652,7 +1652,7 @@ def write_credits(path):
     source = os.path.join(DATA, "assets", "st", "sel", "us", "credits.yaml")
     with open(source, encoding="utf-8") as f:
         script = yaml.safe_load(f)["script"]
-    translations = load_json(os.path.join(UK, "credits.json"))
+    translations = load_json(os.path.join(LDIR, "credits.json"))
     ops = {"CREDITS_SUBTEXT": 1, "CREDITS_ENTRY": 2, "CREDITS_SECTION": 3}
     out, row, applied = bytearray(), bytearray(), set()
     for item in script:
@@ -1726,7 +1726,7 @@ def packed_text(l, text):
 def write_equip_name_ranks(native, translated):
     """Rank the displayed names by item ID. PC adds four hand rows at 0xD9."""
     alpha = {letter: i for i, letter in enumerate(
-        " абвгґдеєжзиіїйклмнопрстуфхцчшщьюя")}
+        " abcdefghijklmnñopqrstuvwxyz" if LANG == "es" else " абвгґдеєжзиіїйклмнопрстуфхцчшщьюя")}
     equip = {"EQUIP_NAME": {}, "ACC_NAME": {}}
     for table, _, name, where in native:
         if table in equip:
@@ -1744,6 +1744,8 @@ def write_equip_name_ranks(native, translated):
         index, stock = item
         key = TABLES.index(table), fnv(stock_bytes("cell", stock)), NO_INDEX
         name = unicodedata.normalize("NFC", translated.get(key, stock)).casefold().strip()
+        if LANG == "es":
+            name = name.translate(str.maketrans("áéíóúü", "aeiouu"))
         return tuple(alpha.get(c, len(alpha) + ord(c)) for c in name), index
 
     with open(os.path.join(OUT, "namerank.bin"), "wb") as f:
@@ -1897,8 +1899,9 @@ def cmd_pack(_args):
         f.write(b"SOTNLANG" + struct.pack("<II", 2, len(entries)))
         f.write(ents)
         f.write(blob)
-    write_credits(os.path.join(OUT, "credits.bin"))
-    phase_two = load_json(os.path.join(UK, "bo6_phase2.json"))
+    if os.path.isfile(os.path.join(LDIR, "credits.json")):  # none: English credits
+        write_credits(os.path.join(OUT, "credits.bin"))
+    phase_two = load_json(os.path.join(LDIR, "bo6_phase2.json"))
     for name, voice in (("bo6_phase2", "ps1"), ("bo6_phase2psp", "psp")):
         text = wrap_markup(phase_two[voice])
         data, bad, ok = enc_dialogue(text, [])

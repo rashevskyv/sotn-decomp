@@ -30,7 +30,7 @@ import sotn_lang as L  # noqa: E402
 import dialogue_manual as M  # noqa: E402
 
 ES = os.path.join(HERE, "es")
-SOURCE = os.path.join(L.REPO, "disks", "text", "textos_es_psp.json")
+SOURCE = os.path.join(L.DATA, "disks", "text", "textos_es_psp.json")
 
 
 # ---------------------------------------------------------------- text cleanup
@@ -115,7 +115,10 @@ def strings(source, places, native):
     for p in places["lines"]:
         if p["kind"] == "script":
             continue
-        en = native[(p["table"], p["where"], p["stock"])]
+        en = native.get((p["table"], p["where"], p["stock"]))
+        if en is None:  # not in the US sources now; sotn_lang.py join() skips it too
+            print("  not in the sources:", p["id"], p["table"], p["where"])
+            continue
         es = None
         for key, table in (("id", fixes.get("id", {})), (en, fixes.get(p["table"], {})), (en, fixes.get("*", {}))):
             k = p["id"] if key == "id" else key
@@ -305,6 +308,7 @@ def dialogue(source, places, boxes_markup):
         runs = [x.strip() for x in re.split(r"(?:\{[sw]?\d*\})+", m)]
         return [x for x in runs if x][int(n)]
 
+    own = L.load_json(os.path.join(ES, "es_fixes.json")).get("_dialogue", {})  # no PSP box
     es, ps1, psp, failed = {}, {}, {}, []
     done = collections.Counter()
     for p in places["lines"]:
@@ -320,7 +324,7 @@ def dialogue(source, places, boxes_markup):
         elif x.get("es"):
             base = plain(x["es"])
         else:
-            base = None
+            base = own.get(key)
         if base is None:
             failed.append((key, "no PSP text"))
             continue
@@ -387,7 +391,8 @@ def main():
     for f in failed:
         print("  dialogue", f)
     es.update(des)
-    ids = {p["id"] for p in places["lines"]}
+    ids = {p["id"] for p in places["lines"]
+           if p["kind"] == "script" or (p["table"], p["where"], p["stock"]) in native}
     print(f"es.json: {len(es)} of {len(ids)} ids")
     for name, data in (("es.json", es), ("es_ps1.json", ps1), ("es_psp.json", psp), ("es_jp.json", {})):
         L.save_json(os.path.join(ES, name), data)
