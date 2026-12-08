@@ -340,7 +340,7 @@ int Main(int argc, char* argv[]) {
             // the stage-name banners and the ST0 title card (128x128, 4 bpp)
             Psyz_HdTexAllow(64, 256, 32, 128, 4);
             // The palette-independent relic/Garden atlas (relic_title_hd.h).
-            Psyz_HdTexAllow(62, 0x130, 1, 4, 4);
+            Psyz_HdTexAllow(62, 0x130, 1, 64, 4);
             // the HUD digits, both rows (tools/hud_digits.py)
             Psyz_HdTexAllow(968, 280, 20, 24, 4);
             // the pick-up banners of EntityLevelUpAnimation: Life, Heart,

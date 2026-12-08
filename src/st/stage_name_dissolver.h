@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#ifndef STAGE_NAME_DISSOLVER_H
+#define STAGE_NAME_DISSOLVER_H
 enum StageNameDissolverSteps {
     STAGE_NAME_DISSOLVER_INIT,
     STAGE_NAME_DISSOLVER_UPPER_HALF = 1,
@@ -55,3 +57,4 @@ static void StageNamePopupDissolver(Primitive* prim) {
         break;
     }
 }
+#endif

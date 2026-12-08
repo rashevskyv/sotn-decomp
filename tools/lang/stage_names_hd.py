@@ -371,14 +371,14 @@ def relics(font_path, out):
                                                min(desc_cap, name_size - 3), 11 * Z)
                 bands[1].paste(desc_ink, ((bands[1].width - desc_ink.width) // 2,
                                          (16 * Z - desc_ink.height) // 2))
-            # Four bands in four virtual VRAM rows (relic_title_hd.h).
+            # Four bands of 16 VRAM rows each (relic_title_hd.h).
             # No CLUT key: the fill and outline colours are already baked in.
             atlas = Image.new("RGBA", (248 * Z, 64 * Z))
             for band, y in zip(bands, (0, 32)):
                 for j, clut in enumerate((FILL, OUTLINE)):
                     atlas.paste(colour(band, clut), (0, y * Z + j * band.height))
-            key = fnv(struct.pack("<HH", 0xC174, i) + bytes(4))
-            atlas.save(os.path.join(folder, f"relic_{i:04x}__62_304_1x4_4_{key:08x}.png"),
+            key = fnv(struct.pack("<HH", 0xC174, i) + bytes(124))
+            atlas.save(os.path.join(folder, f"relic_{i:04x}__62_304_1x64_4_{key:08x}.png"),
                        optimize=True)
             print(lang, f"{i:04x}", name_size, desc_size, name, "|", desc)
 

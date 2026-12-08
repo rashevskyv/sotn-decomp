@@ -5,21 +5,24 @@ enum {
     RELIC_HD_GARDEN = 0xFFFF,
     RELIC_HD_KEY_X = 62,
     RELIC_HD_KEY_Y = 0x130,
-    RELIC_HD_KEY_ROWS = 4,
+    RELIC_HD_BAND = 16,
+    RELIC_HD_KEY_ROWS = 4 * RELIC_HD_BAND,
     RELIC_HD_SPRITE_W = 248,
 };
 
-// Keep the pixel text in its original VRAM slots. The four texel rows below
+// Keep the pixel text in its original VRAM slots. The 64 texel rows below
 // it key one atlas with the fill and outline colours baked into the PNG.
-// Each atlas row spans 16 screen pixels; no CLUT participates in lookup.
+// Four bands of 16 rows, one texel row per screen row, so the banner can
+// break into rows; no CLUT participates in lookup.
 static bool RelicTitleHdLoad(u16 id) {
     extern int g_HdTextures;
     RECT rect = {RELIC_HD_KEY_X, RELIC_HD_KEY_Y, 1, RELIC_HD_KEY_ROWS};
-    u32 page[RELIC_HD_KEY_ROWS / 2] = {(u32)id << 16 | 0xC174};
+    static u32 page[RELIC_HD_KEY_ROWS / 2];
 
     if (!g_HdTextures) {
         return false;
     }
+    page[0] = (u32)id << 16 | 0xC174;
     LoadImage(&rect, (u_long*)page);
     return true;
 }
@@ -41,8 +44,8 @@ static void RelicTitleHdPass(Primitive* prim, int row, int y,
     prim->priority = 0x1FE;
     prim->u0 = prim->u2 = U;
     prim->u1 = prim->u3 = U + 4;
-    prim->v0 = prim->v1 = V + row;
-    prim->v2 = prim->v3 = V + row + 1;
+    prim->v0 = prim->v1 = V + row * RELIC_HD_BAND;
+    prim->v2 = prim->v3 = V + (row + 1) * RELIC_HD_BAND;
     prim->x0 = prim->x2 = (256 - RELIC_HD_SPRITE_W) / 2;
     prim->x1 = prim->x3 = prim->x0 + RELIC_HD_SPRITE_W;
     prim->y0 = prim->y1 = y;

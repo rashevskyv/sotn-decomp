@@ -1014,6 +1014,8 @@ extern u16 msgBoxTpage[0x600];
 // swapped Shift-JIS text); ASCII digits and marks of the en text become the
 // full width ones, which the font has.
 #include "relic_title_hd.h"
+// the title's row dissolve, for the text of the banner when it closes
+#include "stage_name_dissolver.h"
 
 #define RELIC_DESC 1
 #define RELIC_DESC_PRIMS 9
@@ -1184,6 +1186,73 @@ static void RelicDescPrims(Primitive* prim) {
         PCOL(prim) = 0x80;
         prim->priority = 0x1FE;
     }
+}
+
+// The banner closes as the area name does (e_stage_name_us.h): the text
+// breaks into rows of 1 px (StageNamePopupDissolver, 112 frames), then the box
+// shrinks. A new prim list: the two box prims and one prim per text row.
+static void RelicRow(Primitive* p, int x, int y, int w, int u, int uw, int v) {
+    p->tpage = 0x10;
+    p->clut = PAL_UNK_1A1;
+    p->priority = 0x1FE;
+    p->u0 = p->u2 = u;
+    p->u1 = p->u3 = u + uw;
+    p->v0 = p->v1 = v;
+    p->v2 = p->v3 = v + 1;
+    p->x0 = p->x2 = x;
+    p->x1 = p->x3 = x + w;
+    p->y0 = p->y1 = y;
+    p->y2 = p->y3 = y + 1;
+}
+
+static bool RelicDissolveStart(Entity* self) {
+    Primitive* old = &g_PrimBuf[self->primIndex];
+    const bool hd = self->step_s == 2 && RelicTitleHdReady();
+    const int lines = hd ? (s_DescW[0] != 0)
+                         : (s_DescW[0] != 0) + (s_DescW[1] != 0);
+    const int lineH = hd ? 16 : RELIC_DESC_LH;
+    const int rows = 16 + lines * lineH;
+    Primitive* prim;
+    Primitive* box;
+    s32 primIndex;
+    int i, k, w;
+
+    primIndex = g_api.AllocPrimitives(PRIM_GT4, 2 + rows);
+    if (primIndex == -1) {
+        return false;
+    }
+    prim = &g_PrimBuf[primIndex];
+    for (i = 0, box = old->next; i < 2; i++, box = box->next) {
+        Primitive* next = prim->next;
+        *prim = *box;
+        prim->next = next;
+        prim = next;
+    }
+    for (i = 0; i < rows; i++, prim = prim->next) {
+        k = i < 16 ? 0 : (i - 16) / lineH; // the description line
+        if (hd) {
+            // the fill bands of the atlas: 0 name, 2 description
+            RelicRow(prim, (256 - RELIC_HD_SPRITE_W) / 2,
+                     i < 16 ? 0xA0 + i : 0xB3 + i - 16, RELIC_HD_SPRITE_W,
+                     4 * RELIC_HD_KEY_X, 4,
+                     (RELIC_HD_KEY_Y & 0xFF) + (i < 16 ? i : 32 + i - 16));
+        } else if (i < 16) {
+            RelicRow(prim, old->x0, 0xA0 + i, old->u1, 0, old->u1, i);
+        } else {
+            w = s_DescW[k];
+            RelicRow(prim, 0x80 - w / 2, 0xB3 + i - 16, w, 0, w,
+                     0x10 + k * 0x10 + (i - 16) % lineH);
+        }
+        PGREY(prim, 0) = PGREY(prim, 1) = PGREY(prim, 2) = PGREY(prim, 3) = 128;
+        // the title's stagger: the upper half goes right, the lower left
+        prim->p1 = i < rows / 2 ? i * 4 : -((rows - i) * 4);
+        prim->p2 = Random() & 3;
+        prim->p3 = 0;
+        prim->drawMode = DRAW_TPAGE2 | DRAW_TPAGE | DRAW_COLORS | DRAW_TRANSP;
+    }
+    g_api.FreePrimitives(self->primIndex);
+    self->primIndex = primIndex;
+    return true;
 }
 #else
 #define RELIC_ANIM_PRIMS 0x7FFF
@@ -1625,6 +1694,58 @@ relicRetry:
         break;
     case 7:
         // Animates the blue/green rectangle for the Obtain text bg
+#ifdef RELIC_DESC
+        // the box of the area name: it grows from the middle, 8 px a frame to
+        // each side and 4 px up and down; then the text (step 9)
+        {
+            s32 half = self->ext.relicOrb.unk7E; // the name, half in px
+            s32 left, bottom;
+            bool grows = false;
+
+            // step_s: 0 no HD, 1 HD loaded (pixel text), 2 HD shown. Decide
+            // once, so the box and step 9 agree. The HD description is
+            // always one line (relic_title_hd.h).
+            if (++self->ext.relicOrb.unk7C == 2 && self->step_s &&
+                RelicTitleHdReady()) {
+                self->step_s = 2;
+            }
+            half = MAX(half, MAX(s_DescW[0], s_DescW[1]) / 2) + 6;
+            half = CLAMP(half, 0x60, 0x7E); // stay inside the screen
+            left = 0x80 - half;
+            bottom = 0xB3 +
+                     (s_DescW[0]
+                          ? RELIC_DESC_LH *
+                                    (s_DescW[1] && self->step_s != 2 ? 2 : 1) +
+                                RELIC_DESC_PAD
+                          : RELIC_NAME_PAD);
+            prim = g_PrimBuf[self->primIndex].next;
+            for (i = 0; i < 2; i++, prim = prim->next) {
+                if (i == 0) {
+                    prim->b2 = prim->b3 = 0; // blue on top
+                } else {
+                    prim->g0 = prim->g1 = 0; // green below
+                }
+                if (prim->y0 > 0x9B) {
+                    prim->y0 = prim->y1 = MAX(prim->y0 - 4, 0x9B);
+                    grows = true;
+                }
+                if (prim->y2 < bottom) {
+                    prim->y2 = prim->y3 = MIN(prim->y2 + 4, bottom);
+                    grows = true;
+                }
+                if (prim->x0 > left) {
+                    prim->x0 = prim->x2 = MAX(prim->x0 - 8, left);
+                    prim->x1 = prim->x3 = 0x100 - prim->x0;
+                    grows = true;
+                }
+            }
+            if (!grows && self->ext.relicOrb.unk7C > 2) {
+                self->ext.relicOrb.unk7C = 0;
+                self->step = 9;
+            }
+        }
+        break;
+#endif
         prim = &g_PrimBuf[self->primIndex];
         prim = prim->next;
 #if STAGE == STAGE_ST0 || VERSION < VER_BETA_MAD
@@ -1680,48 +1801,6 @@ relicRetry:
             }
             prim = prim->next;
         }
-#ifdef RELIC_DESC
-        { // the boxes grow to the name and to the description lines
-            s32 half = self->ext.relicOrb.unk7E; // the name, half in px
-            s32 e;
-            s32 lines;
-
-            if (s_DescW[0] / 2 > half) {
-                half = s_DescW[0] / 2;
-            }
-            if (s_DescW[1] / 2 > half) {
-                half = s_DescW[1] / 2;
-            }
-            half += 6;
-            if (half > 0x7E) {
-                half = 0x7E; // stay inside the screen
-            }
-            e = (half > 0x60 ? half - 0x60 : 0) * (orbUnk7C + 1) / 8;
-            // step_s: 0 no HD, 1 HD loaded (pixel text), 2 HD shown. Decide
-            // once, so the box and step 9 agree. The HD description is
-            // always one line (relic_title_hd.h).
-            if (orbUnk7C == 0 && self->step_s && RelicTitleHdReady()) {
-                self->step_s = 2;
-            }
-            lines = s_DescW[1] && self->step_s != 2 ? 2 : 1;
-            i = (s_DescW[0] ? RELIC_DESC_LH * lines + RELIC_DESC_PAD
-                            : RELIC_NAME_PAD) *
-                (orbUnk7C + 1) / 8;
-            prim = g_PrimBuf[self->primIndex].next;
-            for (iconSlot = 0; iconSlot < 2; iconSlot++) {
-                if (prim->y0 >= prim->y2) {
-                    prim->y0 = prim->y1 += i;
-                } else {
-                    prim->y2 = prim->y3 += i;
-                }
-                prim->x0 += prim->x0 < 0x80 ? -e : e;
-                prim->x1 += prim->x1 < 0x80 ? -e : e;
-                prim->x2 += prim->x2 < 0x80 ? -e : e;
-                prim->x3 += prim->x3 < 0x80 ? -e : e;
-                prim = prim->next;
-            }
-        }
-#endif
 
         if (++self->ext.relicOrb.unk7C == 8) {
             self->step++;
@@ -1785,10 +1864,41 @@ relicRetry:
 #else
         if (self->ext.relicOrb.unk7C > 0x60) {
 #endif
+#ifdef RELIC_DESC
+            if (RelicDissolveStart(self)) {
+                self->ext.relicOrb.unk7C = 0;
+                self->step = 10;
+                return;
+            }
+#endif
             DestroyEntity(self);
             return;
         }
         break;
+#ifdef RELIC_DESC
+    case 10: // the text breaks apart
+    case 11: // and the box shrinks
+        prim = &g_PrimBuf[self->primIndex];
+        for (i = 0; i < 2; i++, prim = prim->next) {
+            if (self->step == 11) {
+                prim->y0 = prim->y1 += 2;
+                prim->y2 = prim->y3 -= 2;
+                prim->x0 = prim->x2 -= 2;
+                prim->x1 = prim->x3 += 2;
+                if (prim->y2 < prim->y0) {
+                    DestroyEntity(self);
+                    return;
+                }
+            }
+        }
+        for (; prim != NULL; prim = prim->next) {
+            StageNamePopupDissolver(prim);
+        }
+        if (self->step == 10 && ++self->ext.relicOrb.unk7C == 112) {
+            self->step = 11;
+        }
+        return;
+#endif
     }
 
     if (self->step < 2) {
