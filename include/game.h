@@ -1224,7 +1224,6 @@ const char* Cheat_ApplyCharacter(void);
 void Cheat_MaxLevel(void);
 // Engine_Init (5087C.c): 1 once after APPLY NOW, the stage music restarts.
 int Cheat_TakeMusicRestart(void);
-extern int g_CheatMistRequest; // a warp sets it: turn into mist once
 extern int g_EditorOn;         // editor = 1 in sotn.ini, or --editor (PC)
 // Debug overlay (src/pc/port_menu.c): overlay = 1 shows the stage, room,
 // map cell and cheats in a corner; fps = 1 shows the frame rate.
@@ -1251,6 +1250,10 @@ extern u32 g_ElevatorOrnTimer;
 // the room for the overlay.
 void PortMenu_OnRoom(const RoomLoadDef* def, int cx, int cy);
 void Cheat_OnFrame(void);
+// Warp into a wall (cheats.c): true = skip the player update this frame.
+bool Cheat_WarpHover(void);
+int Cheat_Hovering(void); // 0 no, 1 at a free spot, 2 in a wall
+void Cheat_HoverReload(void); // Engine_Init
 void Cheat_SkipPrologue(void); // game_handlers.c, before a stage load
 // Teleport to room `room` of `stage`, map cell (cx, cy). Returns NULL when
 // the warp starts, else the reason why it is refused.

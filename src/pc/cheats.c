@@ -26,10 +26,12 @@ struct Cheats g_Cheat = {
     .character = CHEAT_CHAR_GAME,
     .map = INI_DEFAULT_cheat_map,
 };
-int g_CheatMistRequest;
 int g_EditorOn = INI_DEFAULT_editor;
 int g_CheatSaveChar = -1;
+// 1: a warp waits for its arrival check, 2: the first player update ran
 static int s_WarpArriving;
+// the hover of a warp into a wall: 0 off, 1 free spot, 2 in a wall
+static int s_Hover;
 static int s_MusicRestart;
 static s32 s_RoomReloadFacing = -1;
 static void RematchWatch(void);
@@ -47,25 +49,96 @@ static int Solid(int x, int y) {
 }
 
 // A teleport puts the player at a cell centre, which can be inside a wall.
-// Alucard arrives in mist; anyone else moves to the nearest spot, up first,
-// where the body (centre and 16 px above it) is free.
-static void LandOutsideWalls(void) {
-    int x = PLAYER.posX.i.hi, y = PLAYER.posY.i.hi, dy, top, bottom;
-    // outside the room CheckCollision finds no wall: stay inside it
-    top = -g_Tilemap.scrollY.i.hi + 16;
-    bottom = (g_Tilemap.vSize << 8) - g_Tilemap.scrollY.i.hi - 16;
-    for (dy = 0; dy <= 256; dy += 8) {
-        if (y - dy - 16 >= top && !Solid(x, y - dy) && !Solid(x, y - dy - 16)) {
-            PLAYER.posY.i.hi = y - dy;
-            break;
-        }
-        if (y + dy < bottom && !Solid(x, y + dy) && !Solid(x, y + dy - 16)) {
-            PLAYER.posY.i.hi = y + dy;
-            break;
+// The body at screen pixel (x, y): head, centre and legs. A side that only
+// touches a wall is free: the wall sensors push the player out.
+static int InWall(int x, int y) {
+    return Solid(x, y - 16) || Solid(x, y) || Solid(x, y + 16);
+}
+
+#define HOVER_SPEED 3
+
+// RunMainEngine, once a frame at the player update (after it took the
+// position the camera counts from). True: the player hangs
+// where a warp put him inside a wall, so skip the player update (no gravity,
+// no actions). No hitbox: no damage and no pickups. The stick moves him
+// inside the room, jump lands him when the body is out of the walls.
+bool Cheat_WarpHover(void) {
+    static int ax, ay; // the arrival spot, room pixels
+    static u8 blend, hitbox;
+    static u16 z;
+    int px, py;
+    u32 pad;
+
+    if (s_WarpArriving == 1 && !g_WarpTarget.active) {
+        // one normal update first: it gives the hero a sprite
+        ax = PLAYER.posX.i.hi + g_Tilemap.scrollX.i.hi;
+        ay = PLAYER.posY.i.hi + g_Tilemap.scrollY.i.hi;
+        s_WarpArriving = 2;
+        return false;
+    }
+    if (s_WarpArriving == 2) {
+        s_WarpArriving = 0;
+        px = ax - g_Tilemap.scrollX.i.hi;
+        py = ay - g_Tilemap.scrollY.i.hi;
+        if (!g_CutsceneHasControl && InWall(px, py)) {
+            PLAYER.posX.i.hi = px;
+            PLAYER.posY.i.hi = py;
+            blend = PLAYER.blendMode;
+            hitbox = PLAYER.hitboxState;
+            z = PLAYER.zPriority;
+            s_Hover = 2;
+            fprintf(stderr, "[cheat] warp arrival: in a wall, hover\n");
         }
     }
-    fprintf(stderr, "[cheat] warp arrival: moved %d px out of walls\n",
-            PLAYER.posY.i.hi - y);
+    if (!s_Hover) {
+        return false;
+    }
+    pad = PortMenu_IsOpen() ? 0 : g_pads[0].pressed;
+    px = PLAYER.posX.i.hi + g_Tilemap.scrollX.i.hi;
+    py = PLAYER.posY.i.hi + g_Tilemap.scrollY.i.hi;
+    px += pad & PAD_LEFT ? -HOVER_SPEED : pad & PAD_RIGHT ? HOVER_SPEED : 0;
+    py += pad & PAD_UP ? -HOVER_SPEED : pad & PAD_DOWN ? HOVER_SPEED : 0;
+    // never over a room edge: no door, and CheckCollision sees the walls
+    px = CLAMP(px, 8, g_Tilemap.hSize * 256 - 8);
+    py = CLAMP(py, 24, g_Tilemap.vSize * 256 - 24);
+    PLAYER.posX.i.hi = px - g_Tilemap.scrollX.i.hi;
+    PLAYER.posY.i.hi = py - g_Tilemap.scrollY.i.hi;
+    PLAYER.velocityX = PLAYER.velocityY = 0;
+    // the walk-in lock of the arrival only runs down in the player update;
+    // frozen, it would refuse APPLY NOW
+    g_Player.demo_timer = 0;
+    PLAYER.hitFlags = 0;
+    PLAYER.hitPoints = 0;
+    s_Hover = InWall(PLAYER.posX.i.hi, PLAYER.posY.i.hi) ? 2 : 1;
+    // buttonMask[2]: the pad button of jump (D_800ACE00[2] = PAD_CROSS)
+    if ((s_Hover == 1 && !PortMenu_IsOpen() &&
+         (g_pads[0].tapped & g_Settings.buttonMask[2])) ||
+        g_CutsceneHasControl) { // a scene needs the player update
+        s_Hover = 0;
+        PLAYER.blendMode = blend;
+        PLAYER.hitboxState = hitbox;
+        PLAYER.zPriority = z;
+        // jump is held for the next update: this press is no jump
+        g_Player.padPressed = PAD_CROSS;
+        fprintf(stderr, "[cheat] warp hover: end at %d,%d\n", px, py);
+        return false;
+    }
+    PLAYER.blendMode = BLEND_TRANSP;
+    PLAYER.zPriority = 0x1C0; // in front of the wall that holds him
+    PLAYER.hitboxState = 0;
+    g_Player.padPressed = g_Player.padTapped = 0;
+    return true;
+}
+
+int Cheat_Hovering(void) { return s_Hover; }
+
+// Engine_Init: a reload at the same pixel (APPLY NOW, the wide view rebuild)
+// while hovering checks the wall again.
+void Cheat_HoverReload(void) {
+    if (s_Hover) {
+        s_Hover = 0;
+        s_WarpArriving = 1;
+    }
 }
 
 static int Cheat_Character(void) {
@@ -184,7 +257,6 @@ static void RevealMap(void) {
 void Cheat_OnFrame(void) {
     static int filled; // once per load of a save or a new game
     static int mapped; // the same for 100% MAP
-    static int mistWait;
     static int lastItems, lastMap;
 
     if (g_Cheat.items != lastItems) {
@@ -198,13 +270,13 @@ void Cheat_OnFrame(void) {
 
     if (g_GameState != Game_Play) {
         filled = mapped = 0;
-        g_CheatMistRequest = 0;
         // a reload marker left by a cancelled reload must not skip a real load
         s_RoomReloadFacing = -1;
         if (g_GameState != Game_NowLoading) {
             // game over or title: the next load brings its own record and
             // flags, a restore would write the old save's into it
             s_Rematch.boss = -1;
+            s_Hover = s_WarpArriving = 0;
         }
         return;
     }
@@ -373,14 +445,6 @@ void Cheat_OnFrame(void) {
         g_Player.timers[ALU_T_INVINCIBLE_CONSUMABLES] < 4) {
         g_Player.timers[ALU_T_INVINCIBLE_CONSUMABLES] = 4;
     }
-    if (s_WarpArriving && !g_WarpTarget.active) {
-        s_WarpArriving = 0;
-        if (g_PlayableCharacter == PLAYER_ALUCARD) {
-            g_CheatMistRequest = 1; // the player update turns into mist
-        } else {
-            LandOutsideWalls(); // no mist: leave the wall
-        }
-    }
     if (g_PlayableCharacter != PLAYER_ALUCARD) {
         if (g_Cheat.items && !filled) {
             filled = 1;
@@ -406,13 +470,6 @@ void Cheat_OnFrame(void) {
     if (g_Cheat.items && !filled) {
         filled = 1;
         FillInventory();
-    }
-    // the player update takes the request (692E8.c); give up after 5 s
-    if (!g_CheatMistRequest) {
-        mistWait = 0;
-    } else if (++mistWait > 300) {
-        g_CheatMistRequest = 0;
-        fprintf(stderr, "[cheat] mist on arrival: not taken\n");
     }
 }
 
@@ -536,9 +593,8 @@ static const struct CastleRoom* FindRoom(int stage, int room) {
     return NULL;
 }
 
-// mist 0: a boss door spot, the player arrives on foot (mist does not start
-// some bosses and falls through floors)
-static void StartWarp(int stage, int room, int cx, int cy, int mist) {
+// check 0: a boss door spot, the player arrives on foot as it is
+static void StartWarp(int stage, int room, int cx, int cy, int check) {
     if (g_GameEngineStep == Engine_Map) { // the castle map screen: close it
         g_api.SetFadeMode(FADE_HIDE_MAP);
         D_800974A4 = 0;
@@ -546,13 +602,11 @@ static void StartWarp(int stage, int room, int cx, int cy, int mist) {
         g_GameEngineStep = Engine_Normal;
     }
     g_WarpTarget = (struct WarpTarget){1, stage, room, cx, cy};
-    // arrival in mist inside a wall must be safe: these stay on until the
-    // game ends; not written to sotn.ini, so the next start has them off
+    // stays on until the game ends; not written to sotn.ini, so the next
+    // start has it off
     g_Cheat.items = 1;
-    if (mist) {
-        g_Cheat.refill = g_Cheat.walls = 1;
-        s_WarpArriving = 1;
-    }
+    s_Hover = 0;
+    s_WarpArriving = check;
     D_80097C98 = 0;
     D_8006C374 = 0; // 0x2C would force STAGE_TOP in Engine_Init
     g_GameStep = Play_PrepareNextStage;
@@ -583,8 +637,8 @@ const char* Cheat_Warp(int stage, int room, int cx, int cy) {
 }
 
 // The start of a stage (the port menu's list): its first room in the game's
-// room list, at the bottom left cell. The arrival in
-// mist (or LandOutsideWalls) takes the player out of a wall. Stages whose
+// room list, at the bottom left cell. In a wall there, the player hovers
+// (Cheat_WarpHover). Stages whose
 // first room is no start name their room here: DAI 1 is the spike
 // corridor (DAI 11: the chapel stairs), NZ1 0 the Karasuman room and RNZ1 0
 // the Darkwing Bat room (room 11: next to the Outer Wall).
@@ -614,7 +668,7 @@ const char* Cheat_WarpStart(int stage) {
 // names, 5087C.c), or a spot inside the fight trigger of a boss in a castle
 // stage; Scylla: BO3 room 0, past the Wyrm of room 1. Doppleganger10,
 // Lesser Demon, Minotaurus and Olrox come when the player walks in.
-// The player arrives on foot (no mist, no refill: a real fight).
+// The player arrives on foot (no hover, no refill: a real fight).
 // host, host_room: its castle room on the map (0xFF: none, DRE).
 // event and flags: what the boss checks to stay away once beaten.
 #define NO_EVENT 0xFF

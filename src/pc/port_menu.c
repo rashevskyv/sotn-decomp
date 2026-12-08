@@ -410,6 +410,8 @@ enum {
     P_W_OTHER_ROOM,
     P_W_STAGE_MISSING,
     P_W_SAME_HERO = 279,
+    P_HOVER_LAND = 605,
+    P_HOVER_WALL,
 };
 static char msg[48];
 static int msg_word = -1; // its uk word (P_*), -1: none
@@ -5562,7 +5564,12 @@ void PortMenu_Draw(OT_TYPE* ot) {
     DrawGlitchNotice();
     DrawRumbleTest();
     const GlitchNotice* notice = GlitchRing_Notice();
+    const int hover = !is_open && g_GameState == Game_Play &&
+                              g_GameEngineStep == Engine_Normal
+                          ? Cheat_Hovering()
+                          : 0;
     const int bottom_margin = (warp_hint ? 2 * LINE_H : 0) +
+                              (hover ? LINE_H : 0) +
                               (notice ? (notice->folder[0] ? 34 : 16) : 0);
     if (g_DebugAudioHaptic) {
         DrawAudioHaptic(bottom_margin);
@@ -5596,6 +5603,19 @@ void PortMenu_Draw(OT_TYPE* ot) {
         Rect(x0, y1 - LINE_H, x1 - x0, LINE_H, 8, 8, 24);
     }
     warp_hint = 0;
+    if (hover) { // a warp into a wall (Cheat_WarpHover)
+        char s[LINE_MAX];
+        int x0, y0, x1, y1;
+        ViewRect(&x0, &y0, &x1, &y1);
+        Clear(s);
+        if (hover == 1) {
+            AddW(s, P_HOVER_LAND, "STICK: MOVE  JUMP: LAND");
+        } else {
+            AddW(s, P_HOVER_WALL, "STICK: LEAVE THE WALL");
+        }
+        Line(x0 + 4, y1 - LINE_H + 3, s, 255, 255, 64);
+        Rect(x0, y1 - LINE_H, x1 - x0, LINE_H, 8, 8, 24);
+    }
     if (!is_open) {
         if (ot && MoveList_Active()) {
             DrawMoveList();

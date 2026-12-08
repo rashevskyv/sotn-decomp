@@ -1680,6 +1680,7 @@ void RunMainEngine(void) {
     u32 tempY;
 #ifdef PLATFORM_PSYZ
     bool reloadRoom;
+    bool hover;
 #endif
 
 #if TARGET == TARGET_PSP
@@ -1696,6 +1697,7 @@ void RunMainEngine(void) {
         }
 #ifdef PLATFORM_PSYZ
         reloadRoom = Cheat_RoomReloadActive();
+        Cheat_HoverReload();
 #endif
         D_8006BB00 = 0;
         D_801375C8 = 0;
@@ -1928,12 +1930,21 @@ void RunMainEngine(void) {
         g_Player.unk7E = PLAYER.posY.i.hi;
         g_unkGraphicsStruct.shoveX.val = 0;
         g_unkGraphicsStruct.shoveY.val = 0;
+#ifdef PLATFORM_PSYZ
+        hover = Cheat_WarpHover();
+#endif
         SFX_SRC_PLAYER_ON();
         if (g_StageId == STAGE_ST0 || g_PlayableCharacter != PLAYER_ALUCARD) {
-            g_PlOvl.D_8013C000();
+#ifdef PLATFORM_PSYZ
+            if (!hover)
+#endif
+                g_PlOvl.D_8013C000();
             g_PlOvl.D_8013C008();
         } else {
-            EntityAlucard();
+#ifdef PLATFORM_PSYZ
+            if (!hover)
+#endif
+                EntityAlucard();
             UpdatePlayerEntities();
         }
         SFX_SRC_PLAYER_OFF();
