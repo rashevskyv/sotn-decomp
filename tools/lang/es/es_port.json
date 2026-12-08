@@ -355,5 +355,10 @@
  "603": "PC",
  "604": "s",
  "605": "Stick: mover. Salto: fijar",
- "606": "Stick: sal del muro"
+ "606": "Stick: sal del muro",
+ "620": "Tamaño del minimapa",
+ "621": "Ancho y alto en casillas.",
+ "622": "Minimapa X",
+ "623": "Minimapa Y",
+ "624": "Desde la esquina superior derecha."
 }
