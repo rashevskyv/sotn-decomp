@@ -12,6 +12,7 @@ extern LayoutEntity* entityLayoutVertical[];
 extern PfnEntityUpdate* PfnEntityUpdates;
 extern LayoutEntity** g_pStObjLayoutHorizontal;
 extern LayoutEntity** g_pStObjLayoutVertical;
+extern RoomHeader rooms[];
 
 void Psyz_ModuleStart(void* param) {
     Overlay* o = param;
@@ -20,6 +21,7 @@ void Psyz_ModuleStart(void* param) {
     PfnEntityUpdates = EntityUpdates;
     g_pStObjLayoutHorizontal = entityLayoutHorizontal;
     g_pStObjLayoutVertical = entityLayoutVertical;
+    UseSaveRoomEntities(rooms, 60, 21, 58, 24);
 }
 
 void Psyz_ModuleStop(void) {}

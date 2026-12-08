@@ -15,6 +15,7 @@ extern LayoutEntity** g_pStObjLayoutVertical;
 
 extern u_long* cluts[];
 extern u16 e_slogra_p[];
+extern RoomHeader rooms[];
 
 static void PatchSlograPalettePc(void) {
     // On NP3: PAL_BULK_(0x2D90, e_slogra_p, 0x90),
@@ -40,7 +41,6 @@ static void PatchSlograPalettePc(void) {
 #include "np3_candle.h"
 extern s16** spriteBanks[];
 extern u_long** gfxBanks[];
-extern RoomHeader rooms[];
 static u_long* s_SaturnPal[256];
 static u_long* s_SaturnCluts[] = {(u_long*)s_SaturnPal};
 // the room's graphics bank: the room load and the pause menu's close (it
@@ -89,6 +89,7 @@ void Psyz_ModuleStart(void* param) {
     g_pStObjLayoutHorizontal = entityLayoutHorizontal;
     g_pStObjLayoutVertical = entityLayoutVertical;
     PatchSlograPalettePc();
+    UseSaveRoomEntities(rooms, 3, 42, 5, 39);
 #ifdef ENABLE_SATURN_STAGES
     LoadSaturnCandle(o);
 #endif
