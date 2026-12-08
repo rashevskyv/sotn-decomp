@@ -4370,11 +4370,11 @@ static void CountFps(void) {
     }
 }
 
-// Bottom right corner of the display, above the sound meter row: the HUD has
-// the top left, the minimap the top right. Its place and size come from the
-// display alone, never from the game frame, its aspect or the minimap.
+// Top right corner of the display; the HUD is top left. A layer of its own:
+// its place and size come from the display alone, never from the game frame,
+// its aspect or the minimap (it draws over the minimap where they meet).
 int Wide_Canvas(int* x0, int* y0, int* x1, int* y1);
-static void DrawOverlay(int bottom_margin) {
+static void DrawOverlay(void) {
     char lines[4][40];
     u8 col[4][3];
     int n = 0, i, len, maxlen = 0, x0, y0, x1, y1;
@@ -4419,16 +4419,15 @@ static void DrawOverlay(int bottom_margin) {
         return;
     }
     ViewRect(&x0, &y0, &x1, &y1);
-    const int top = y1 - bottom_margin - 12 - (n * 9 + 2);
     // text first: drawn on top (LIFO); 9 px lines, right aligned
     for (i = 0; i < n; i++) {
         len = strlen(lines[i]);
         maxlen = len > maxlen ? len : maxlen;
-        Text(x1 - (1 + len * CELL_W), top + 2 + i * 9, lines[i], col[i][0],
+        Text(x1 - (1 + len * CELL_W), y0 + 3 + i * 9, lines[i], col[i][0],
              col[i][1], col[i][2]);
     }
-    Rect(x1 - (4 + maxlen * CELL_W), top, maxlen * CELL_W + 4, n * 9 + 2, 8, 8,
-         24);
+    Rect(x1 - (4 + maxlen * CELL_W), y0 + 1, maxlen * CELL_W + 4, n * 9 + 2, 8,
+         8, 24);
 }
 
 extern u8 D_800A2BC0[]; // 5087C.c: the secret passages of the game map
@@ -4652,8 +4651,8 @@ static void DrawAudioHaptic(int bottom_margin) {
     Rect(C - 34 * T, row - T, (BAR + 4) * T, 8 * T, 8, 8, 24);
 }
 
-// At the left edge of the display; kept above the picture's last row, since the
-// recording crops rows to the picture (a small SCALE setting).
+// Bottom left corner of the display, from the display alone (the recording
+// takes the whole window).
 static void DrawInputOverlay(int bottom_margin) {
     enum { TRIGGER_L = SDL_GAMEPAD_BUTTON_COUNT, TRIGGER_R };
     static const struct {
@@ -4686,12 +4685,10 @@ static void DrawInputOverlay(int bottom_margin) {
     const bool nintendo = Psyz_PadsFamily() == PSYZ_PAD_FAMILY_NINTENDO;
 #endif
     const u16 ps = g_pads[0].pressed;
-    PsyzRect present = Psyz_VideoGetPresentArea();
-    int x0, y0, x1, y1, unused, bottom;
+    int x0, y0, x1, y1;
     ViewRect(&x0, &y0, &x1, &y1);
-    OvPoint(present.sx, present.ey, &unused, &bottom);
     const int x = x0 + 4;
-    const int y = MIN(y1, bottom) - bottom_margin - 19;
+    const int y = y1 - bottom_margin - 19;
     char word[12];
     snprintf(word, sizeof(word), "PS %04X", ps);
     Text(x, y, "PAD", 176, 176, 192);
@@ -5605,7 +5602,7 @@ void PortMenu_Draw(OT_TYPE* ot) {
                               (notice ? (notice->folder[0] ? 34 : 16) : 0);
     // added first: the ordering table draws it last, over every other layer
     if (!is_open && !(ot && MoveList_Active())) {
-        DrawOverlay(bottom_margin);
+        DrawOverlay();
     }
     DrawGlitchNotice();
     DrawRumbleTest();
