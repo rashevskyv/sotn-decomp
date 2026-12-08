@@ -49,10 +49,58 @@ static int Solid(int x, int y) {
 }
 
 // A teleport puts the player at a cell centre, which can be inside a wall.
-// The body at screen pixel (x, y): head, centre and legs. A side that only
-// touches a wall is free: the wall sensors push the player out.
+// The body at screen pixel (x, y): head, centre and legs, 6 px to each side.
+// The wall sensors of every hero are 7 px out: they push the last pixel out.
+// 6, not 7: a 16 px shaft keeps 4 free spots, the 3 px hover step hits one.
 static int InWall(int x, int y) {
-    return Solid(x, y - 16) || Solid(x, y) || Solid(x, y + 16);
+    int dx;
+    for (dx = -6; dx <= 6; dx += 6) {
+        if (Solid(x + dx, y - 16) || Solid(x + dx, y) ||
+            Solid(x + dx, y + 16)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// Keeps room pixel (x, y) inside the camera rect of the room, inside each
+// exit test of func_800F0CD8 (the bottom one is 28 px up on the ground):
+// no door starts. True: the spot was inside already.
+static int KeepInRoom(int* x, int* y) {
+    int cx = CLAMP(*x, g_Tilemap.x + 8, g_Tilemap.width - 8);
+    int cy = CLAMP(*y, g_Tilemap.y + 24, g_Tilemap.height - 32);
+    int inside = cx == *x && cy == *y;
+
+    *x = cx;
+    *y = cy;
+    return inside;
+}
+
+// A scene takes control while the player is in a wall: it runs the player
+// update and can walk him, and a warp is refused while it runs. Move him to
+// the nearest spot out of the walls (rings of 8 px, up first, a screen far).
+static void LeaveWall(void) {
+    int x = PLAYER.posX.i.hi + g_Tilemap.scrollX.i.hi;
+    int y = PLAYER.posY.i.hi + g_Tilemap.scrollY.i.hi;
+    int r, dx, dy, px, py;
+
+    for (r = 0; r <= 256; r += 8) {
+        for (dy = -r; dy <= r; dy += 8) {
+            for (dx = -r; dx <= r; dx += 8) {
+                px = x + dx;
+                py = y + dy;
+                if ((abs(dx) == r || abs(dy) == r) && KeepInRoom(&px, &py) &&
+                    !InWall(px - g_Tilemap.scrollX.i.hi,
+                            py - g_Tilemap.scrollY.i.hi)) {
+                    PLAYER.posX.i.hi = px - g_Tilemap.scrollX.i.hi;
+                    PLAYER.posY.i.hi = py - g_Tilemap.scrollY.i.hi;
+                    fprintf(stderr, "[cheat] scene in a wall: moved to %d,%d\n",
+                            px, py);
+                    return;
+                }
+            }
+        }
+    }
 }
 
 #define HOVER_SPEED 3
@@ -80,7 +128,12 @@ bool Cheat_WarpHover(void) {
         s_WarpArriving = 0;
         px = ax - g_Tilemap.scrollX.i.hi;
         py = ay - g_Tilemap.scrollY.i.hi;
-        if (!g_CutsceneHasControl && InWall(px, py)) {
+        if (g_CutsceneHasControl) {
+            // a scene runs the player update: no hover, but out of the wall
+            if (InWall(PLAYER.posX.i.hi, PLAYER.posY.i.hi)) {
+                LeaveWall();
+            }
+        } else if (InWall(px, py)) {
             PLAYER.posX.i.hi = px;
             PLAYER.posY.i.hi = py;
             blend = PLAYER.blendMode;
@@ -98,9 +151,7 @@ bool Cheat_WarpHover(void) {
     py = PLAYER.posY.i.hi + g_Tilemap.scrollY.i.hi;
     px += pad & PAD_LEFT ? -HOVER_SPEED : pad & PAD_RIGHT ? HOVER_SPEED : 0;
     py += pad & PAD_UP ? -HOVER_SPEED : pad & PAD_DOWN ? HOVER_SPEED : 0;
-    // never over a room edge: no door, and CheckCollision sees the walls
-    px = CLAMP(px, 8, g_Tilemap.hSize * 256 - 8);
-    py = CLAMP(py, 24, g_Tilemap.vSize * 256 - 24);
+    KeepInRoom(&px, &py);
     PLAYER.posX.i.hi = px - g_Tilemap.scrollX.i.hi;
     PLAYER.posY.i.hi = py - g_Tilemap.scrollY.i.hi;
     PLAYER.velocityX = PLAYER.velocityY = 0;
@@ -114,6 +165,9 @@ bool Cheat_WarpHover(void) {
     if ((s_Hover == 1 && !PortMenu_IsOpen() &&
          (g_pads[0].tapped & g_Settings.buttonMask[2])) ||
         g_CutsceneHasControl) { // a scene needs the player update
+        if (s_Hover == 2) {
+            LeaveWall();
+        }
         s_Hover = 0;
         PLAYER.blendMode = blend;
         PLAYER.hitboxState = hitbox;
