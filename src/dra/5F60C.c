@@ -1655,13 +1655,13 @@ static void Hud_Arc(Primitive* p, s32 cost, s32 sweep) {
     }
     room = here;
     drawn = g_GameTimer;
-    n = shown;
     c = 0;
-    if (m > 0 && h == m) {
+    if (m > 0 && h == m && shown == n) { // full: once the level is there
         c = 1;
     } else if (g_Status.subWeapon && cost > 0) {
         c = h < cost * 2 ? 2 : h < cost * 3 ? 3 : 0;
     }
+    n = shown;
     // motion off: the picture depends on n, c and sweep only (T194)
     still = 0x80000000u | n | c << 9 | sweep << 11;
     if (g_HudLiquidSim || g_HudFlaskImgKey != still || !g_HudFlaskKey) {
