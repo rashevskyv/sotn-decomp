@@ -90,6 +90,158 @@ extern s32 D_us_801D7018;
 extern s32 D_us_801D701C;
 extern s32 D_us_801D7020;
 
+#ifdef PLATFORM_PSYZ
+#include "../stage_name_dissolver.h"
+
+// The port: the notice appears and goes as the area name does
+// (e_stage_name_us.h): the box grows, the outline fades in and turns into the
+// letters, then the letters break into rows and the box shrinks. The art is
+// the stock one: 128x24 at the top of the stage name page. Prims: the box, two
+// layers of the letters, the outline, then a row each. It stays as long as the
+// stock notice did (0xE0 frames).
+#define NOTICE_ROWS 24
+
+static void NoticeText(Primitive* p, s32 clut, s32 priority) {
+    p->tpage = 0x11;
+    p->clut = clut;
+    p->u0 = p->u2 = 0;
+    p->u1 = p->u3 = 0x80;
+    p->v0 = p->v1 = 0;
+    p->v2 = p->v3 = NOTICE_ROWS;
+    p->x0 = p->x2 = 0x40;
+    p->x1 = p->x3 = 0xC0;
+    p->y0 = p->y1 = 0xA0;
+    p->y2 = p->y3 = 0xA0 + NOTICE_ROWS;
+    p->priority = priority;
+    p->drawMode = DRAW_HIDE;
+}
+
+static void NoticeShade(Primitive* p, s32 grey, s32 drawMode) {
+    PGREY(p, 0) = PGREY(p, 1) = PGREY(p, 2) = PGREY(p, 3) = grey;
+    p->drawMode = drawMode;
+}
+
+void func_us_801C10F4(Entity* self) {
+    const s32 blend = DRAW_TPAGE2 | DRAW_TPAGE | DRAW_COLORS | DRAW_TRANSP;
+    const s32 plain = DRAW_TPAGE | DRAW_COLORS | DRAW_TRANSP;
+    Primitive *box, *text, *back, *edge, *prim;
+    s32 primIndex;
+    s32 t, outline, fill, i;
+    bool grows;
+
+    if (!self->step) {
+        InitializeEntity(g_EInitInteractable);
+        primIndex = g_api.AllocPrimitives(PRIM_GT4, 4 + NOTICE_ROWS);
+        if (primIndex == -1) {
+            DestroyEntity(self);
+            return;
+        }
+        self->flags |= FLAG_HAS_PRIMS;
+        self->primIndex = primIndex;
+        box = &g_PrimBuf[primIndex];
+        box->type = PRIM_G4;
+        box->x0 = box->x1 = box->x2 = box->x3 = 128;
+        box->y0 = box->y1 = box->y2 = box->y3 = 0xAC;
+        box->r0 = box->r1 = 16;
+        box->g0 = box->g1 = 40;
+        box->b0 = box->b1 = 0;
+        box->r2 = box->r3 = 8;
+        box->g2 = box->g3 = 0;
+        box->b2 = box->b3 = 56;
+        box->priority = 0xC0;
+        box->drawMode = plain;
+        prim = box->next;
+        NoticeText(prim, PAL_UNK_19F, 0xC8);
+        prim = prim->next;
+        NoticeText(prim, PAL_UNK_19F, 0xC7);
+        prim = prim->next;
+        NoticeText(prim, PAL_UNK_19D, 0xC7);
+        for (prim = prim->next; prim != NULL; prim = prim->next) {
+            prim->drawMode = DRAW_HIDE;
+        }
+        self->ext.et_801C10F4.unk80 = 0;
+        return;
+    }
+    box = &g_PrimBuf[self->primIndex];
+    text = box->next;
+    back = text->next;
+    edge = back->next;
+
+    switch (self->step) {
+    case 1: // the box grows
+        grows = false;
+        if (box->y0 > 0x9E) {
+            box->y0 = box->y1 -= 4;
+            box->y2 = box->y3 += 4;
+            grows = true;
+        }
+        if (box->x0 > 12) {
+            box->x0 = box->x2 -= 8;
+            box->x1 = box->x3 += 8;
+            grows = true;
+        }
+        if (!grows) {
+            self->step++;
+        }
+        break;
+    case 2: // outline in (+3), then it turns into the letters, then the hold
+        t = ++self->ext.et_801C10F4.unk80;
+        outline = t <= 43 ? 3 * t : MAX(129 - 2 * (t - 43), 0);
+        fill = t <= 43 ? 0 : MIN(128 - outline + MAX(t - 108, 0) * 4, 128);
+        NoticeShade(edge, outline,
+                    outline ? plain | DRAW_TPAGE2 | (t <= 43 ? DRAW_UNK_40 : 0)
+                            : DRAW_HIDE);
+        if (fill) {
+            NoticeShade(text, fill, blend);
+            NoticeShade(back, fill, plain);
+        }
+        if (t > 0xE0) {
+            self->ext.et_801C10F4.unk80 = 128;
+            self->step++;
+        }
+        break;
+    case 3: // the second layer fades, then the rows start
+        self->ext.et_801C10F4.unk80 -= 4;
+        if (self->ext.et_801C10F4.unk80 > 0) {
+            NoticeShade(back, self->ext.et_801C10F4.unk80, plain);
+            break;
+        }
+        text->drawMode = back->drawMode = DRAW_HIDE;
+        for (i = 0, prim = edge->next; prim != NULL; i++, prim = prim->next) {
+            NoticeText(prim, PAL_UNK_19F, 0xC8);
+            prim->v0 = prim->v1 = i;
+            prim->v2 = prim->v3 = i + 1;
+            prim->y0 = prim->y1 = 0xA0 + i;
+            prim->y2 = prim->y3 = 0xA1 + i;
+            prim->p1 = i < NOTICE_ROWS / 2 ? i * 4 : -((NOTICE_ROWS - i) * 4);
+            prim->p3 = 0;
+            NoticeShade(prim, 128, blend);
+        }
+        self->ext.et_801C10F4.unk80 = 0;
+        self->step++;
+        break;
+    case 4: // the rows leave, then the box shrinks
+    case 5:
+        for (prim = edge->next; prim != NULL; prim = prim->next) {
+            StageNamePopupDissolver(prim);
+        }
+        if (self->step == 4) {
+            if (++self->ext.et_801C10F4.unk80 == 112) {
+                self->step++;
+            }
+            break;
+        }
+        box->y0 = box->y1 += 2;
+        box->y2 = box->y3 -= 2;
+        box->x0 = box->x2 -= 2;
+        box->x1 = box->x3 += 2;
+        if (box->y2 < box->y0) {
+            DestroyEntity(self);
+        }
+        break;
+    }
+}
+#else
 void func_us_801C10F4(Entity* self) {
     DRAWENV drawEnv;
     RECT clipRect;
@@ -309,3 +461,4 @@ void func_us_801C10F4(Entity* self) {
     prim->priority = 0xC4;
     prim->drawMode = DRAW_TPAGE2 | DRAW_TPAGE | DRAW_TRANSP;
 }
+#endif

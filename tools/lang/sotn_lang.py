@@ -1782,7 +1782,9 @@ def cmd_pack(_args):
     m = re.search(r"D_80137E4C == 6\) \{\s*func_800F9D88\(LANG_SJIS\(" + CSTR, dra)
     if m and "code:821FEC80" in code:
         entries[(TABLES.index("OTHER_SJIS"), fnv(sjis(c_unescape(m.group(1)))), NO_INDEX)] = (
-            FONT["sjis"], 0, enc_bios(code["code:821FEC80"])[0])
+            FONT["sjis"], 0,
+            # port (owner): a space first and no full stop, also after a new extract
+            enc_bios(" " + code["code:821FEC80"].strip(" .．"))[0])
     # PC: the file-select card of a PSP Maria save shows the sel literal "Maria". The Xbox file
     # select has no such word, so it takes her speaker name.
     sel_src = us_branch(open(os.path.join(REPO, "src", "st", "sel", "select.c"), encoding="utf-8").read())

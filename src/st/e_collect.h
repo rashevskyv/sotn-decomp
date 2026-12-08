@@ -1250,7 +1250,6 @@ static bool RelicDissolveStart(Entity* self) {
         PGREY(prim, 0) = PGREY(prim, 1) = PGREY(prim, 2) = PGREY(prim, 3) = 128;
         // the title's stagger: the upper half goes right, the lower left
         prim->p1 = i < rows / 2 ? i * 4 : -((rows - i) * 4);
-        prim->p2 = Random() & 3;
         prim->p3 = 0;
         prim->drawMode = DRAW_TPAGE2 | DRAW_TPAGE | DRAW_COLORS | DRAW_TRANSP;
     }
@@ -1709,7 +1708,8 @@ relicRetry:
             // step_s: 0 no HD, 1 HD loaded (pixel text), 2 HD shown. Decide
             // once, so the box and step 9 agree. The HD description is
             // always one line (relic_title_hd.h).
-            if (++self->ext.relicOrb.unk7C == 2 && self->step_s &&
+            // Frame 8: the HD picture has had the time to load.
+            if (++self->ext.relicOrb.unk7C == 8 && self->step_s &&
                 RelicTitleHdReady()) {
                 self->step_s = 2;
             }
@@ -1725,9 +1725,9 @@ relicRetry:
             prim = g_PrimBuf[self->primIndex].next;
             for (i = 0; i < 2; i++, prim = prim->next) {
                 if (i == 0) {
-                    prim->b2 = prim->b3 = 0; // blue on top
+                    prim->b0 = prim->b1 = 0; // blue below
                 } else {
-                    prim->g0 = prim->g1 = 0; // green below
+                    prim->g2 = prim->g3 = 0; // green on top, as the title
                 }
                 if (prim->y0 > 0x9B) {
                     prim->y0 = prim->y1 = MAX(prim->y0 - 4, 0x9B);
@@ -1743,7 +1743,7 @@ relicRetry:
                     grows = true;
                 }
             }
-            if (!grows && self->ext.relicOrb.unk7C > 2) {
+            if (!grows && self->ext.relicOrb.unk7C >= 8) {
                 self->ext.relicOrb.unk7C = 0;
                 self->step = 9;
             }
