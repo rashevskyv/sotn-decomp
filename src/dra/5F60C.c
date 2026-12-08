@@ -1623,12 +1623,20 @@ static u16 Hud_HpClut(void) {
     return HUD_HP_CLUT;
 }
 
+// The level shown moves to the real one: it pours in, drains faster. Pixels
+// of 280 a frame (a full disc: 140 and 56 frames).
+#define HUD_POUR 2
+#define HUD_EMPTY 5
+
 static void Hud_Arc(Primitive* p, s32 cost, s32 sweep) {
     static u16 img[7 * HUD_FLASK_H], pal[16];
     RECT ri = {960 + HUD_FLASK_U / 4, 256 + HUD_FLASK_V, 7, HUD_FLASK_H};
     RECT rc = {HUD_FLASK_CLUT_X, HUD_FLASK_CLUT_Y, 16, 1};
     s32 h, m, n, c, x, y, pad;
     u32 key, still;
+    static s32 shown, room;
+    static u32 drawn;
+    s32 here;
 
     h = g_Status.hearts;
     m = g_Status.heartsMax;
@@ -1637,6 +1645,17 @@ static void Hud_Arc(Primitive* p, s32 cost, s32 sweep) {
     if (h && !n) {
         n = 1;
     }
+    // after a load (the flask is wiped, or the HUD was away) or in a new room:
+    // the real level
+    here = g_StageId << 16 | g_Tilemap.left << 8 | g_Tilemap.top;
+    if (!g_HudFlaskKey || here != room || g_GameTimer - drawn > 8) {
+        shown = n;
+    } else {
+        shown += CLAMP(n - shown, -HUD_EMPTY, HUD_POUR);
+    }
+    room = here;
+    drawn = g_GameTimer;
+    n = shown;
     c = 0;
     if (m > 0 && h == m) {
         c = 1;
