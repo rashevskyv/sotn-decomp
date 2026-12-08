@@ -486,7 +486,7 @@ async function listRecordings() {
     list.replaceChildren(...[...items.values()].map(item => item.row));
     items.forEach(update);
     const current = active && items.get(active.name);
-    if (!current) openRecording(null);
+    if (!current) openRecording(items.values().next().value ?? null);   // newest
     else if (current !== active) openRecording(current);
     else pump();
   } catch (error) {
