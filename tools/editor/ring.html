@@ -11,17 +11,25 @@
 * { box-sizing:border-box; }
 [hidden] { display:none !important; }
 body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,sans-serif; }
-header { display:flex; gap:16px; align-items:center; padding:10px max(16px,calc((100vw - 1120px)/2));
+header { display:flex; gap:16px; align-items:center; padding:10px 16px;
          background:var(--panel); border-bottom:1px solid var(--line); }
 header a { color:var(--accent); }
-main { max-width:1152px; margin:auto; padding:24px 16px; }
-form { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+main { display:grid; grid-template-columns:300px minmax(0,1fr); gap:16px; max-width:1500px; margin:auto; padding:16px; align-items:start; }
+.content { min-width:0; }
+aside { min-width:0; }
+.heading { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+#list { list-style:none; margin:0; padding:3px; max-height:calc(100vh - 130px); overflow:auto; }
+#list li { margin-bottom:6px; }
+#list button { display:block; width:100%; text-align:left; line-height:1.35; }
+#list button[aria-current=true] { border-color:var(--accent); box-shadow:inset 4px 0 var(--accent); }
+#list small { display:block; color:var(--dim); overflow-wrap:anywhere; }
+progress { display:block; width:100%; height:6px; accent-color:var(--accent); }
 select,button { max-width:100%; padding:6px 10px; background:var(--panel); color:inherit;
                 border:1px solid var(--line); border-radius:5px; font:inherit; }
-select { min-width:min(100%,24ch); }
 :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 #status, #position { color:var(--dim); }
-#status { min-height:1.5em; margin:10px 0; }
+#status { min-height:1.5em; margin:0 0 6px; }
+#loading { margin-bottom:10px; }
 .viewer { display:grid; grid-template-columns:minmax(0,2fr) minmax(230px,1fr); gap:14px; }
 .player, .metadata { min-width:0; border:1px solid var(--line); background:var(--panel); border-radius:8px; }
 .screen { min-height:120px; aspect-ratio:16/10; display:grid; place-items:center; background:#090a0d;
@@ -29,21 +37,25 @@ select { min-width:min(100%,24ch); }
 canvas { display:block; width:100%; height:100%; object-fit:contain; image-rendering:pixelated; }
 nav { display:grid; grid-template-columns:auto minmax(64px,1fr) auto; gap:10px; align-items:center; padding:10px; }
 .controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:0 10px 10px; }
-.controls select { min-width:0; }
-input[type=range] { width:100%; margin:0; accent-color:var(--accent); }
+input[type=range] { width:100%; margin:0; appearance:none; height:18px; cursor:pointer;
+  background:linear-gradient(90deg,#8a7440 var(--loaded,100%),transparent var(--loaded,100%)) center/100% 6px no-repeat,linear-gradient(var(--line),var(--line)) center/100% 6px no-repeat; }
+input[type=range]::-webkit-slider-thumb { appearance:none; width:14px; height:14px; border-radius:50%; background:var(--accent); }
+input[type=range]::-moz-range-thumb { width:14px; height:14px; border:0; border-radius:50%; background:var(--accent); }
 .metadata { margin:0; padding:12px 14px; white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.55 ui-monospace,monospace; }
+@media (max-width:900px) { main { grid-template-columns:minmax(0,1fr); } #list { max-height:35vh; } }
 @media (max-width:620px) { .viewer { grid-template-columns:1fr; } }
 </style>
 </head>
 <body>
 <header><strong>Recordings</strong><a href="/">Tile editor</a></header>
 <main>
-  <form>
-    <label for="recording">Recording</label>
-    <select id="recording" disabled></select>
-    <button id="refresh" type="button">Refresh</button>
-  </form>
+  <aside>
+    <div class="heading"><strong id="recordings-label">Recording</strong><button id="refresh" type="button">Refresh</button></div>
+    <ul id="list" aria-labelledby="recordings-label"></ul>
+  </aside>
+  <div class="content">
   <p id="status" role="status"></p>
+  <div id="loading" hidden><span id="loading-text"></span><progress id="loading-bar" aria-labelledby="loading-text"></progress></div>
   <div id="viewer" class="viewer" hidden>
     <div class="player">
       <div class="screen"><canvas id="picture" role="img" aria-label="Recorded frame"></canvas></div>
@@ -65,11 +77,15 @@ input[type=range] { width:100%; margin:0; accent-color:var(--accent); }
     </div>
     <pre id="info" class="metadata"></pre>
   </div>
+  </div>
 </main>
 <script src="/ring_decode.js"></script>
 <script>
 "use strict";
-const recording = document.getElementById("recording");
+const list = document.getElementById("list");
+const loading = document.getElementById("loading");
+const loadingText = document.getElementById("loading-text");
+const loadingBar = document.getElementById("loading-bar");
 const viewer = document.getElementById("viewer");
 const canvas = document.getElementById("picture");
 const seek = document.getElementById("seek");
@@ -82,7 +98,11 @@ const buttons = ["L2", "R2", "L1", "R1", "Triangle", "Circle", "Cross", "Square"
 const gameStates = ["Init", "Title", "Play", "GameOver", "NowLoading", "VideoPlayback",
                     "Unk6", "PrologueEnd", "MainMenu", "Ending", "Boot"];
 const engineSteps = {0:"Init", 1:"Normal", 2:"Menu", 20:"Map"};
-let selection, frameRequest, decoder, glitchFrames, base, glitchInfo;
+// The game sends one recording at a time (503 for a second request), so one
+// loop does every download. A ring is at most 49 MiB in memory.
+const MEMORY_CAP = 512 * 1048576;
+const items = new Map();   // name -> recording, in list order
+let active, decoder, glitchFrames, job, pumping = false, used = 0, drawRun = 0;
 
 function named(value, names) {
   return value === "" ? "—" : names[value] ? value + " (" + names[value] + ")" : value;
@@ -101,13 +121,15 @@ async function get(url, signal) {
 }
 
 function framePosition() {
-  const count = decoder ? decoder.frames.length : glitchFrames.length;
-  seek.max = count;
-  seek.setAttribute("aria-valuetext", seek.value + " of " + count);
-  position.value = seek.value + " / " + count;
+  const total = totalFrames(active);
+  seek.max = total;
+  seek.setAttribute("aria-valuetext", seek.value + " of " + total);
+  position.value = seek.value + " / " + total;
+  seek.style.setProperty("--loaded", 100 * frameCount() / total + "%");
 }
 
 async function showFrame() {
+  const run = ++drawRun;
   const i = Number(seek.value) - 1;
   framePosition();
   if (decoder) {
@@ -138,25 +160,20 @@ async function showFrame() {
     return;
   }
 
-  frameRequest?.abort();
-  frameRequest = new AbortController();
-  const {signal} = frameRequest;
-  const frame = glitchFrames[i];
-  status.textContent = "Loading PNG frame…";
-  try {
-    const response = await get(base + "/" + frame[1], signal);
-    const image = await createImageBitmap(await response.blob());
-    if (!signal.aborted) {
-      canvas.width = image.width;
-      canvas.height = image.height;
-      ctx.drawImage(image, 0, 0);
-      info.textContent = "Time  " + frame[2] + " s from save\n" + glitchInfo;
-      status.textContent = "";
-    }
-    image.close();
-  } catch (error) {
-    if (!signal.aborted) status.textContent = "Could not load the frame · " + error.message;
+  const blob = active.blobs[i];
+  if (!blob) {
+    status.textContent = "Loading PNG frame…";
+    return;                // the loader fetches this frame next and calls again
   }
+  const image = await createImageBitmap(blob);
+  if (run === drawRun) {
+    canvas.width = image.width;
+    canvas.height = image.height;
+    ctx.drawImage(image, 0, 0);
+    info.textContent = "Time  " + glitchFrames[i][2] + " s from save\n" + active.info;
+    status.textContent = "";
+  }
+  image.close();
 }
 
 const playButton = document.getElementById("play");
@@ -165,6 +182,13 @@ let playing = false, playTimer = 0, playRun = 0;
 
 function frameCount() {
   return decoder ? decoder.frames.length : glitchFrames ? glitchFrames.length : 0;
+}
+
+// Frames the recording has, loaded or not.
+function totalFrames(item) {
+  if (item.kind === "glitch") return item.frames?.length ?? 0;
+  if (!item.decoder) return 0;
+  return item.done ? item.decoder.frames.length : item.decoder.header.count;
 }
 
 // Real time from frame i to frame i + 1, in ms. PNG rings save one frame per 0.5 s.
@@ -221,73 +245,217 @@ function recordingDate(entry) {
   return entry.time > 0 ? new Date(entry.time * 1000) : null;
 }
 
-async function openRecording() {
-  pause();
-  selection?.abort();
-  frameRequest?.abort();
-  selection = new AbortController();
-  const {signal} = selection;
-  decoder = glitchFrames = null;
-  viewer.hidden = true;
-  canvas.width = canvas.height = 1;
-  info.textContent = "";
-  if (!recording.value) {
-    status.textContent = recording.options.length > 1
-      ? "Choose a recording." : "No recordings found.";
+const mib = bytes => (bytes / 1048576).toLocaleString("uk", {minimumFractionDigits:1, maximumFractionDigits:1});
+
+function progressText(item) {
+  const ring = item.kind === "ring";
+  const loaded = ring ? item.decoder?.frames.length ?? 0 : item.blobs.filter(Boolean).length;
+  return loaded + " / " + (totalFrames(item) || "?") + " кадрів" +
+    (ring ? " · " + mib(item.filled) + " / " + mib(item.size) + " MiB" : "");
+}
+
+function fraction(item) {
+  if (item.done) return 1;
+  if (item.kind === "ring") return item.filled / item.size || 0;
+  return item.blobs.filter(Boolean).length / (item.frames?.length || 1);
+}
+
+function update(item) {
+  const state = item.error ? "помилка: " + item.error
+    : item.done ? "завантажено"
+    : job?.item === item ? "завантаження · " + progressText(item)
+    : item.skipped ? "не завантажено: ліміт пам'яті"
+    : item.filled || item.blobs.length ? "у черзі · " + progressText(item) : "у черзі";
+  item.state.textContent = state;
+  item.bar.value = fraction(item);
+  if (item !== active) return;
+  loading.hidden = item.done || Boolean(item.error);
+  loadingText.textContent = "Завантаження: " + progressText(item);
+  loadingBar.value = fraction(item);
+}
+
+function drop(item) {
+  if (job?.item === item) job.abort.abort();
+  if (item.data) used -= item.size;
+  item.data = item.decoder = item.frames = null;
+  item.blobs = [];
+  item.filled = 0;
+  item.done = false;
+}
+
+// Room for a ring. The active one may push others out, the rest only wait.
+function reserve(item) {
+  if (item.data || item.kind !== "ring") return true;
+  for (const other of items.values()) {
+    if (item !== active || used + item.size <= MEMORY_CAP) break;
+    if (other !== item && other.data) {
+      drop(other);
+      other.skipped = true;
+      update(other);
+    }
+  }
+  return item === active || used + item.size <= MEMORY_CAP;
+}
+
+function nextItem() {
+  if (!active) return null;
+  if (!active.done && !active.error) return active;
+  for (const item of items.values()) {
+    if (item.done || item.error) continue;
+    item.skipped = !reserve(item);
+    if (!item.skipped) return item;
+    update(item);
+  }
+  return null;
+}
+
+// Draw what has arrived of the active recording.
+function arrived(item) {
+  update(item);
+  if (item !== active || !totalFrames(item) || item.decoder?.frames.length === 0) return;
+  decoder = item.decoder;
+  glitchFrames = item.frames;
+  if (viewer.hidden) {
+    viewer.hidden = false;
+    status.textContent = "";
+    showFrame();
+  } else {
+    framePosition();
+  }
+}
+
+async function loadRing(item, signal) {
+  const response = await get("/recordings/" + encodeURIComponent(item.name), signal);
+  const size = Number(response.headers.get("Content-Length"));
+  // Writer caps pixel storage at 48 MiB, with room here for all records.
+  if (!Number.isSafeInteger(size) || size < RING_HEADER_BYTES || size > 49 * 1024 * 1024) {
+    throw new Error("Invalid ring file size");
+  }
+  if (item.data && item.data.length !== size) drop(item);
+  if (!item.data) {
+    item.size = size;
+    reserve(item);
+    item.data = new Uint8Array(size);
+    used += size;
+  }
+  // No Range on the server: an interrupted ring starts again at byte 0, into
+  // the same buffer, so the frames already decoded stay usable.
+  const reader = response.body.getReader();
+  let filled = 0, painted = 0;
+  for (;;) {
+    const {done, value} = await reader.read();
+    if (signal.aborted) return;
+    if (done) break;
+    item.data.set(value, filled);
+    filled += value.length;
+    item.filled = Math.max(item.filled, filled);
+    if (filled < RING_HEADER_BYTES) continue;
+    item.decoder ??= new RingDecoder(item.data);
+    item.decoder.readAvailable(filled);
+    if (performance.now() - painted > 100) {
+      painted = performance.now();
+      arrived(item);
+    }
+  }
+  if (filled < size) throw new Error("Download cut short");
+  if (!item.decoder?.frames.length) throw new Error("No complete frames found");
+  item.done = true;
+  arrived(item);
+  if (item === active && item.decoder.frames.length < item.decoder.header.count) {
+    status.textContent = "Only complete frames are shown.";
+  }
+}
+
+// One request: info.txt, or one PNG (the one on screen first).
+async function loadGlitch(item, signal) {
+  const base = "/recordings/" + encodeURIComponent(item.name) + "/";
+  if (!item.frames) {
+    const text = await (await get(base + "info.txt", signal)).text();
+    if (signal.aborted) return;
+    const frames = [...text.matchAll(/^(\d{2}\.png) ([+-]\d+\.\d+) s \d+x\d+\r?$/gm)];
+    if (!frames.length) throw new Error("No PNG frames found in info.txt");
+    item.info = text.split(/^\d{2}\.png /m)[0].trim();
+    item.frames = frames;
+    arrived(item);
     return;
   }
-  seek.value = 1;
-  base = "/recordings/" + encodeURIComponent(recording.value);
-  status.textContent = "Loading recording…";
-  try {
-    if (recording.selectedOptions[0].dataset.kind === "glitch") {
-      const infoText = await (await get(base + "/info.txt", signal)).text();
-      if (signal.aborted) return;
-      glitchFrames = [...infoText.matchAll(/^(\d{2}\.png) ([+-]\d+\.\d+) s \d+x\d+\r?$/gm)];
-      if (!glitchFrames.length) throw new Error("No PNG frames found in info.txt");
-      glitchInfo = infoText.split(/^\d{2}\.png /m)[0].trim();
-      status.textContent = "";
-      viewer.hidden = false;
-      await showFrame();
-      return;
-    }
+  let i = item === active ? Number(seek.value) - 1 : 0;
+  if (item.blobs[i]) i = item.frames.findIndex((_, n) => !item.blobs[n]);
+  const blob = await (await get(base + item.frames[i][1], signal)).blob();
+  if (signal.aborted) return;
+  item.blobs[i] = blob;       // ponytail: PNGs are small, not counted in the cap
+  item.done = item.frames.every((_, n) => item.blobs[n]);
+  arrived(item);
+  if (item === active && i === Number(seek.value) - 1) showFrame();
+}
 
-    const response = await get(base, signal);
-    const size = Number(response.headers.get("Content-Length"));
-    // Writer caps pixel storage at 48 MiB, with room here for all records.
-    if (!Number.isSafeInteger(size) || size < RING_HEADER_BYTES || size > 49 * 1024 * 1024) {
-      throw new Error("Invalid ring file size");
-    }
-    const data = new Uint8Array(size);
-    const reader = response.body.getReader();
-    let filled = 0;
-    for (;;) {
-      const {done, value} = await reader.read();
-      if (signal.aborted) return;
-      if (done) break;
-      data.set(value, filled);
-      filled += value.length;
-      if (filled < RING_HEADER_BYTES) continue;
-      decoder ??= new RingDecoder(data);
-      decoder.readAvailable(filled);
-      if (decoder.frames.length) {
-        if (viewer.hidden) {
-          viewer.hidden = false;
-          showFrame();
-          status.textContent = "Downloading remaining frames…";
-        } else {
-          framePosition();
-        }
+async function pump() {
+  if (pumping) return;
+  pumping = true;
+  for (let item; (item = nextItem());) {
+    const abort = new AbortController();
+    job = {item, abort};
+    update(item);
+    try {
+      await (item.kind === "ring" ? loadRing : loadGlitch)(item, abort.signal);
+    } catch (error) {
+      if (abort.signal.aborted) {
+        // switched away
+      } else if (error.message === "HTTP 503") {   // another tab has the slot
+        await new Promise(resolve => setTimeout(resolve, 2000));
+      } else {
+        abort.abort();
+        item.error = error.message;
+        if (item === active) status.textContent = "Could not load the recording · " + error.message;
       }
     }
-    if (!decoder?.frames.length) throw new Error("No complete frames found");
-    status.textContent = decoder.frames.length === decoder.header.count ? "" : "Only complete frames are shown.";
-  } catch (error) {
-    if (!signal.aborted) {
-      selection.abort();
-      status.textContent = "Could not load the recording · " + error.message;
-    }
+    job = null;
+    update(item);
   }
+  pumping = false;
+}
+
+function openRecording(item) {
+  pause();
+  drawRun++;
+  active?.button.removeAttribute("aria-current");
+  active = item;
+  decoder = glitchFrames = null;
+  viewer.hidden = true;
+  loading.hidden = true;
+  canvas.width = canvas.height = 1;
+  info.textContent = "";
+  if (!item) {
+    status.textContent = items.size ? "Choose a recording." : "No recordings found.";
+    return;
+  }
+  item.button.setAttribute("aria-current", "true");
+  item.error = "";
+  item.skipped = false;
+  seek.value = 1;
+  status.textContent = item.done ? "" : "Loading recording…";
+  // The new choice takes the only slot, unless it needs nothing.
+  if (!item.done && job && job.item !== item) job.abort.abort();
+  arrived(item);
+  pump();
+}
+
+function addItem(entry) {
+  const item = {...entry, filled: 0, blobs: [], done: false, error: ""};
+  const kind = entry.kind === "ring" ? "Ring" : "PNG";
+  const size = entry.kind === "ring" ? " · " + (entry.size / 1048576).toFixed(1) + " MiB" : "";
+  item.row = document.createElement("li");
+  item.button = document.createElement("button");
+  const title = document.createElement("span"), name = document.createElement("small");
+  item.state = document.createElement("small");
+  item.bar = document.createElement("progress");
+  title.textContent = kind + (entry.date ? " · " + entry.date.toLocaleString() : "") + size;
+  name.textContent = entry.name;
+  item.button.type = "button";
+  item.button.append(title, name, item.state, item.bar);
+  item.button.addEventListener("click", () => openRecording(item));
+  item.row.append(item.button);
+  return item;
 }
 
 async function listRecordings() {
@@ -295,31 +463,39 @@ async function listRecordings() {
   refresh.disabled = true;
   try {
     const entries = await (await get("/recordings")).json();
-    const previous = recording.value;
-    recording.replaceChildren(new Option("Choose a recording", ""));
     for (const entry of entries) entry.date = recordingDate(entry);
     entries.sort((a, b) => (b.date ?? 0) - (a.date ?? 0) || b.name.localeCompare(a.name));
+    const previous = new Map(items);
+    items.clear();
     for (const entry of entries) {
-      const kind = entry.kind === "ring" ? "Ring" : "PNG";
-      const date = entry.date ? " · " + entry.date.toLocaleString() : "";
-      const size = entry.kind === "ring" ? " · " + (entry.size / 1048576).toFixed(1) + " MiB" : "";
-      const option = new Option(kind + date + size + " · " + entry.name, entry.name);
-      option.dataset.kind = entry.kind;
-      recording.add(option);
+      let item = previous.get(entry.name);
+      // ring_home.bin is overwritten in place: a new size or time means reload.
+      if (item && item.size === entry.size && item.time === entry.time) {
+        previous.delete(entry.name);
+        item.error = "";
+      } else {
+        item = addItem(entry);
+      }
+      items.set(entry.name, item);
     }
-    recording.disabled = entries.length === 0;
-    if ([...recording.options].some(option => option.value === previous)) {
-      recording.value = previous;
-    }
-    if (!recording.value) openRecording();
+    for (const item of previous.values()) drop(item);
+    list.replaceChildren(...[...items.values()].map(item => item.row));
+    items.forEach(update);
+    const current = active && items.get(active.name);
+    if (!current) openRecording(null);
+    else if (current !== active) openRecording(current);
+    else pump();
   } catch (error) {
     status.textContent = "Could not list recordings · " + error.message;
   } finally {
     refresh.disabled = false;
   }
 }
-recording.addEventListener("change", openRecording);
-seek.addEventListener("input", () => { pause(); showFrame(); });
+seek.addEventListener("input", () => {
+  pause();
+  if (Number(seek.value) > frameCount()) seek.value = frameCount();
+  showFrame();
+});
 playButton.addEventListener("click", togglePlay);
 document.getElementById("prev").addEventListener("click", () => step(-1));
 document.getElementById("next").addEventListener("click", () => step(1));
