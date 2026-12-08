@@ -404,6 +404,7 @@ def spanish_pack(image):
     dest = os.path.join(ROOT, "build", "lang", "es")
     env = dict(os.environ, SOTN_LANG="es", SOTN_LANG_OUT=dest)
     shutil.rmtree(dest, ignore_errors=True)  # no stale file in a new pack
+    start = os.path.getsize(LOG) if os.path.exists(LOG) else 0
     try:
         for script in (["es_extract.py", "--psp", image], ["es/fonts.py"], ["es_build.py"],
                        ["sotn_lang.py", "pack"]):
@@ -411,6 +412,11 @@ def spanish_pack(image):
     except Failed as e:
         say(f"   Spanish pack: {e} (see {LOG}); built without it")
         return None
+    with open(LOG, encoding="utf-8", errors="replace") as log:
+        log.seek(start)
+        gaps = log.read().count("WARNING: no Spanish")
+    if gaps:
+        say(f"   Spanish pack: {gaps} texts have no Spanish yet and stay English (see {LOG})")
     return dest
 
 

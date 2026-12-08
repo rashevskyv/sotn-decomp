@@ -20,7 +20,7 @@ PS1 = {
         0: "¿Habéis encontrado\na Richter?",
         1: "No sé si es el que\nbuscáis, pero he\nhallado a un Belmont...",
         2: "¿De verdad?\n¡Entonces está aquí!",
-        3: "Pero el que vi estaba\ncon el enemigo.\nEra el señor de\neste castillo...",
+        3: "Pero aquel Belmont\nservía al enemigo.\nEra el señor de\nesta fortaleza...",
         4: "¡Eso no puede ser!\n¡Os equivocáis!\nYo... ¡debo irme!",
     },
     "st/rcen/cutscene_script_psx.yaml": {
@@ -87,7 +87,7 @@ PS1 = {
     },
     "st/nz0/cutscene_data.yaml": {
         0: "Volvemos a vernos,\nAlucard.",
-        3: ".........\nEste castillo es una\ncriatura del Caos.\nPuede adoptar muchas\nformas.",
+        3: ".........\nEl castillo es un ser\nnacido del Caos.\nPuede adoptar muchas\nformas.",
         4: "Entonces no puedo\nfiarme de mis\nrecuerdos, ¿eh?\nBueno, haré lo que\npueda. Buena suerte.",
     },
     "st/st0/cutscene_script_psx.yaml": {
