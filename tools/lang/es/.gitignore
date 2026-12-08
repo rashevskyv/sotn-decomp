@@ -3,4 +3,7 @@ es.json
 es_psp.json
 # The accented letters on the stock 8x8 letters of the disc (fonts.py writes it).
 font8.png
+# The Spanish fonts made from the repository fonts (fonts.py rewrites them on every build).
+dfont.png
+bios12.png
 __pycache__/

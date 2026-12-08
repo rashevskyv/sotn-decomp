@@ -243,7 +243,10 @@ def language(boxes):
     words = collections.Counter(re.findall(r"[a-zà-ÿœ]+", text))
     score = {k: sum(words[w] for w in v) for k, v in WORDS.items()}
     score["es"] += 3 * sum(text.count(c) for c in "¿¡ñ")
-    return max(score, key=score.get)
+    # French marks that Spanish and Italian lack: a short French script has few common words
+    score["fr"] += 3 * sum(text.count(c) for c in "çêâîôûœ")
+    best = max(score, key=score.get)
+    return best if score[best] else "?"  # no word of any list: not taken for Spanish
 
 
 def find_scripts(d):

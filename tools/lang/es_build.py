@@ -141,7 +141,7 @@ def strings(source, places, native):
         if es is None:
             if en.strip():
                 unresolved.append((p["table"], p["id"], p["where"], en))
-            continue
+            es = en  # a new string with no Spanish yet: the English one, so the pack still builds
         if out.setdefault(p["id"], es) != es:
             print("  two texts for", p["id"], repr(out[p["id"]]), repr(es), "(", repr(en), ")")
     for table, rows in fixes.items():
@@ -325,8 +325,9 @@ def dialogue(source, places, boxes_markup):
             base = plain(x["es"])
         else:
             base = own.get(key)
-        if base is None:
+        if base is None:  # a new box with no Spanish yet: the English one, so the pack still builds
             failed.append((key, "no PSP text"))
+            es[uid] = native
             continue
         es[uid] = retime(native, base)
         done["es"] += 1
@@ -384,19 +385,19 @@ def main():
     places = L.load_json(L.PLACES)
     native = {(t, where, L.fnv(text.encode("utf-8"))): text for t, font, text, where in L.native_strings()}
     es, unresolved = strings(source, places, native)
-    print(f"strings: {len(es)} ids translated, {len(unresolved)} unresolved")
+    print(f"strings: {len(es) - len(unresolved)} ids translated, {len(unresolved)} in English")
     for u in unresolved:
-        print("  unresolved", u)
+        print("  WARNING: no Spanish, the English text stays:", u)
     des, ps1, psp, failed = dialogue(source, places, native_markup())
     for f in failed:
-        print("  dialogue", f)
+        print("  WARNING: no Spanish, the English box stays:", f)
     es.update(des)
     ids = {p["id"] for p in places["lines"]
            if p["kind"] == "script" or (p["table"], p["where"], p["stock"]) in native}
-    print(f"es.json: {len(es)} of {len(ids)} ids")
+    print(f"es.json: {len(es)} of {len(ids)} ids" + ("" if len(es) == len(ids) else " (WARNING: the rest stays English)"))
     for name, data in (("es.json", es), ("es_ps1.json", ps1), ("es_psp.json", psp), ("es_jp.json", {})):
         L.save_json(os.path.join(ES, name), data)
-    return 1 if unresolved or failed or len(es) != len(ids) else 0
+    return 0  # gaps are warnings above: a missing text stays English, the pack still builds
 
 
 if __name__ == "__main__":

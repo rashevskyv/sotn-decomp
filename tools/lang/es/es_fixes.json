@@ -85,8 +85,8 @@
   "Sound": "Sonido",
   "Stereo": "Estéreo",
   "Mono": "Mono",
-  "Defeat Minotaur and Werewolf": "Vence a Minotauro y H.lobo",
-  "Defeat Slogra and Gaibon": "Vence a Slogra y Gaibon",
+  "Defeat Minotaur and Werewolf": "Vence a H.lobo y Minotauro",
+  "Defeat Slogra and Gaibon": "Vence a Gaibon y Slogra",
   "Defeat Ralph, Grant & Sypha": "Vence a Ralph, Grant y Sypha"
  },
  "HELP": {
@@ -103,11 +103,9 @@
   "Alucard": "Alucard"
  },
  "ENEMY": {
-  "Spiked Ball": "Bola pinchos",
-  "Spectral Sword ": "Espada espect."
+  "Spiked Ball": "Bola pinchos"
  },
  "*": {
-  "Richter Belmont": "Richter Belmont",
-  "Darkwing Bat": "Murc. ala osc."
+  "Richter Belmont": "Richter Belmont"
  }
 }

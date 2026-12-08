@@ -12,6 +12,7 @@ base letter plus an accent drawn here, or ? ! turned half a turn.
   dfont.png   the 8x11 dialogue and menu font: tools/lang/serif_latin.py and, for the letters it
               takes from the Cyrillic set, uk/dfont.png. It holds A-Z and a-z too.
   bios12.png  the 12x16 font: tools/lang/latin12.png as built into src/pc/latin12.h.
+The three pictures are build output (build.py runs this before the pack): not in git.
 """
 import ast
 import json
