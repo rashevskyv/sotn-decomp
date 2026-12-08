@@ -251,7 +251,7 @@ function progressText(item) {
   const ring = item.kind === "ring";
   const loaded = ring ? item.decoder?.frames.length ?? 0 : item.blobs.filter(Boolean).length;
   return loaded + " / " + (totalFrames(item) || "?") + " кадрів" +
-    (ring ? " · " + mib(item.filled) + " / " + mib(item.size) + " MiB" : "");
+    (ring ? " · " + mib(job?.item === item ? item.received : item.filled) + " / " + mib(item.size) + " MiB" : "");
 }
 
 function fraction(item) {
@@ -265,6 +265,7 @@ function update(item) {
     : item.done ? "завантажено"
     : job?.item === item ? "завантаження · " + progressText(item)
     : item.skipped ? "не завантажено: ліміт пам'яті"
+    : !active ? ""
     : item.filled || item.blobs.length ? "у черзі · " + progressText(item) : "у черзі";
   item.state.textContent = state;
   item.bar.value = fraction(item);
@@ -348,6 +349,7 @@ async function loadRing(item, signal) {
     if (done) break;
     item.data.set(value, filled);
     filled += value.length;
+    item.received = filled;   // counts from 0 again after an interruption
     item.filled = Math.max(item.filled, filled);
     if (filled < RING_HEADER_BYTES) continue;
     item.decoder ??= new RingDecoder(item.data);
@@ -395,6 +397,7 @@ async function pump() {
   for (let item; (item = nextItem());) {
     const abort = new AbortController();
     job = {item, abort};
+    item.received = 0;
     update(item);
     try {
       await (item.kind === "ring" ? loadRing : loadGlitch)(item, abort.signal);
@@ -430,6 +433,7 @@ function openRecording(item) {
     return;
   }
   item.button.setAttribute("aria-current", "true");
+  items.forEach(update);
   item.error = "";
   item.skipped = false;
   seek.value = 1;
