@@ -694,6 +694,11 @@ static void TakeFrame(int set, Uint64 now, bool png_due, bool bug_due) {
         // The video's non-native paths fit directly to the window.
         p = (PsyzRect){0, 0, win_w, win_h};
     }
+    // The port overlay sits at the display edges, also over side bars (4:3):
+    // record the whole window width. Rows stay the picture's, so its pixels
+    // scale as before.
+    p.sx = 0;
+    p.ex = win_w;
     int src_w = p.ex - p.sx, src_h = p.ey - p.sy;
     int h = SDL_min(frame.ey - frame.sy, FRAME_H);
     if (src_w <= 0 || src_h <= 0 || h <= 0) {

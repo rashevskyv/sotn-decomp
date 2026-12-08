@@ -4370,9 +4370,11 @@ static void CountFps(void) {
     }
 }
 
-// Top right corner of the overlay view (the display); the HUD is top left.
+// Bottom right corner of the display, above the sound meter row: the HUD has
+// the top left, the minimap the top right. Its place and size come from the
+// display alone, never from the game frame, its aspect or the minimap.
 int Wide_Canvas(int* x0, int* y0, int* x1, int* y1);
-static int DrawOverlay(void) {
+static void DrawOverlay(int bottom_margin) {
     char lines[4][40];
     u8 col[4][3];
     int n = 0, i, len, maxlen = 0, x0, y0, x1, y1;
@@ -4414,19 +4416,19 @@ static int DrawOverlay(void) {
         }
     }
     if (!n) {
-        return -ov_y / ov_s;
+        return;
     }
     ViewRect(&x0, &y0, &x1, &y1);
+    const int top = y1 - bottom_margin - 12 - (n * 9 + 2);
     // text first: drawn on top (LIFO); 9 px lines, right aligned
     for (i = 0; i < n; i++) {
         len = strlen(lines[i]);
         maxlen = len > maxlen ? len : maxlen;
-        Text(x1 - (1 + len * CELL_W), y0 + 3 + i * 9, lines[i], col[i][0],
+        Text(x1 - (1 + len * CELL_W), top + 2 + i * 9, lines[i], col[i][0],
              col[i][1], col[i][2]);
     }
-    Rect(x1 - (4 + maxlen * CELL_W), y0 + 1, maxlen * CELL_W + 4, n * 9 + 2, 8,
-         8, 24);
-    return y0 + n * 9 + 3;
+    Rect(x1 - (4 + maxlen * CELL_W), top, maxlen * CELL_W + 4, n * 9 + 2, 8, 8,
+         24);
 }
 
 extern u8 D_800A2BC0[]; // 5087C.c: the secret passages of the game map
@@ -4650,7 +4652,8 @@ static void DrawAudioHaptic(int bottom_margin) {
     Rect(C - 34 * T, row - T, (BAR + 4) * T, 8 * T, 8, 8, 24);
 }
 
-// Kept inside the presented image because the PNG ring crops window bars.
+// At the left edge of the display; kept above the picture's last row, since the
+// recording crops rows to the picture (a small SCALE setting).
 static void DrawInputOverlay(int bottom_margin) {
     enum { TRIGGER_L = SDL_GAMEPAD_BUTTON_COUNT, TRIGGER_R };
     static const struct {
@@ -4684,10 +4687,10 @@ static void DrawInputOverlay(int bottom_margin) {
 #endif
     const u16 ps = g_pads[0].pressed;
     PsyzRect present = Psyz_VideoGetPresentArea();
-    int x0, y0, x1, y1, left, bottom;
+    int x0, y0, x1, y1, unused, bottom;
     ViewRect(&x0, &y0, &x1, &y1);
-    OvPoint(present.sx, present.ey, &left, &bottom);
-    const int x = MAX(x0, left) + 4;
+    OvPoint(present.sx, present.ey, &unused, &bottom);
+    const int x = x0 + 4;
     const int y = MIN(y1, bottom) - bottom_margin - 19;
     char word[12];
     snprintf(word, sizeof(word), "PS %04X", ps);
@@ -5592,8 +5595,6 @@ void PortMenu_Draw(OT_TYPE* ot) {
     tile_ot = &overlay_ot[tile_buf];
     ClearOTag(tile_ot, 1);
     // from here: the overlay space (OverlaySpace), drawn over the display
-    DrawGlitchNotice();
-    DrawRumbleTest();
     const GlitchNotice* notice = GlitchRing_Notice();
     const int hover = !is_open && g_GameState == Game_Play &&
                               g_GameEngineStep == Engine_Normal
@@ -5602,6 +5603,12 @@ void PortMenu_Draw(OT_TYPE* ot) {
     const int bottom_margin = (warp_hint ? 2 * LINE_H : 0) +
                               (hover ? LINE_H : 0) +
                               (notice ? (notice->folder[0] ? 34 : 16) : 0);
+    // added first: the ordering table draws it last, over every other layer
+    if (!is_open && !(ot && MoveList_Active())) {
+        DrawOverlay(bottom_margin);
+    }
+    DrawGlitchNotice();
+    DrawRumbleTest();
     if (g_DebugAudioHaptic) {
         DrawAudioHaptic(bottom_margin);
     }
@@ -5652,7 +5659,6 @@ void PortMenu_Draw(OT_TYPE* ot) {
             DrawMoveList();
             return;
         }
-        DrawOverlay();
         DrawMinimap();
         return;
     }
