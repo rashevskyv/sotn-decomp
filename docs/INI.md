@@ -84,6 +84,9 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `warp_map` | int | `1` | 0–1 | Choose warp destinations on the map instead of cycling through rooms. |
 | `editor` | int | `0` | 0–1 | Serve the tile editor without a password on port 8080. Use a trusted network. |
 | `minimap` | int | `0` | 0–1 | Show explored rooms in a corner minimap during play. |
+| `minimap_size` | enum | `5x3` | `5x3`, `4x4`, `7x5`, `11x7` | Minimap size in map cells, width x height. |
+| `minimap_x` | int | `0` | -400–400 | Move the minimap from the top right corner. Negative is left. |
+| `minimap_y` | int | `0` | -400–400 | Move the minimap from the top right corner. Positive is down. |
 | `overlay` | int | `0` | 0–1 | Show the stage, room, map cell, and cheat status. |
 | `fps` | int | `0` | 0–1 | Show frames per second. |
 | `auto_recording` | int | `0` | 0–1 | Record input to recordings/rec1.bin at startup and keep four recordings. |

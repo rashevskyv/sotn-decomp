@@ -13,9 +13,13 @@ int main(void) {
     unsigned char map[0x800] = {0};
     int t, a, prev;
 
-    assert(Minimap_FirstCell(32, MINIMAP_COLS) == 22);
-    assert(Minimap_FirstCell(0, MINIMAP_ROWS) == 0);
-    assert(Minimap_FirstCell(63, MINIMAP_ROWS) == 53);
+    assert(g_MinimapCells[0][0] == 5 && g_MinimapCells[0][1] == 3);
+    assert(Minimap_FirstCell(32, 5) == 30);
+    assert(Minimap_FirstCell(0, 3) == 0);
+    assert(Minimap_FirstCell(63, 3) == 61);
+    assert(Minimap_Place(100, 0, 40, -10, 200) == 100);
+    assert(Minimap_Place(100, 500, 40, -10, 200) == 159);
+    assert(Minimap_Place(100, -500, 40, -10, 200) == -9);
 
     // Exercise all two-bit values and independent castle banks.
     map[16 * 2 + 1] = 0x63;

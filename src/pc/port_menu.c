@@ -138,6 +138,9 @@ enum {
     ITEM_RUMBLE_BALANCE,
     ITEM_AVPANEL,
     ITEM_MINIMAP,
+    ITEM_MINIMAP_SIZE,
+    ITEM_MINIMAP_X,
+    ITEM_MINIMAP_Y,
     ITEM_BALANCE_SET,
     ITEM_BALANCE_SWORD_IFRAMES,
     ITEM_BALANCE_TERMINUS_EST,
@@ -177,6 +180,11 @@ enum {
     P_RUMBLE_NO_BACKEND,
     P_MINIMAP = 511,
     P_MINIMAP_HELP,
+    P_MINIMAP_SIZE = 620,
+    P_MINIMAP_SIZE_HELP,
+    P_MINIMAP_X,
+    P_MINIMAP_Y,
+    P_MINIMAP_POS_HELP,
     P_RUMBLE_BALANCE = 514,
     P_RUMBLE_BALANCE_HELP,
     P_RUMBLE_L, // the L and R of the balance value
@@ -240,6 +248,9 @@ static const struct {
     [ITEM_LOADING] = {217, "LOADING TEXT", 316, "SHOW NOW LOADING WHILE A STAGE LOADS."},
     [ITEM_ELEVATOR] = {242, "ELEVATOR ORNAMENTS", 317, "THE LABORATORY ELEVATOR LATTICE DRAWS IN FRONT."},
     [ITEM_MINIMAP] = {P_MINIMAP, "MINIMAP", P_MINIMAP_HELP, "SHOW EXPLORED ROOMS IN THE CORNER."},
+    [ITEM_MINIMAP_SIZE] = {P_MINIMAP_SIZE, "MINIMAP SIZE", P_MINIMAP_SIZE_HELP, "WIDTH X HEIGHT IN MAP CELLS."},
+    [ITEM_MINIMAP_X] = {P_MINIMAP_X, "MINIMAP X", P_MINIMAP_POS_HELP, "MOVE FROM THE TOP RIGHT CORNER."},
+    [ITEM_MINIMAP_Y] = {P_MINIMAP_Y, "MINIMAP Y", P_MINIMAP_POS_HELP, "MOVE FROM THE TOP RIGHT CORNER."},
     [ITEM_HD] = {243, "HD TEXTURES", 318, "PNG TEXTURE PACKS. APPLIES AT THE NEXT START."},
     [ITEM_LANGUAGE] = {22, "LANGUAGE", 319, "GAME LANGUAGE. APPLIES AT THE NEXT START."},
     [ITEM_VOICE] = {259, "VOICE SET", 320, "VOICE AND THE MATCHING DIALOGUE SCRIPT."},
@@ -295,7 +306,7 @@ static const struct {
 // the pages of the main menu: a category is a list of rows (-1 ends it).
 // A future "quick item" button row of Controls goes next to KEYS.
 enum { CAT_TOP, CAT_DISPLAY, CAT_LANG, CAT_CONTROLS, CAT_QOL, CAT_DEV };
-static const s8 cat_rows[][28] = {
+static const s8 cat_rows[][32] = {
     [CAT_TOP] = {ITEM_LANGUAGE, ITEM_CAT_DISPLAY, ITEM_CAT_LANG,
                  ITEM_CAT_CONTROLS, ITEM_CAT_QOL, ITEM_CAT_CHEATS,
                  ITEM_CAT_DEV,
@@ -316,7 +327,8 @@ static const s8 cat_rows[][28] = {
     [CAT_QOL] = {ITEM_SKIPPROLOGUE, ITEM_PROLOGUEFF, ITEM_CDROOMS,
                  ITEM_WARPMAP, ITEM_DIALOGSKIP, ITEM_HEROPULSE,
                  ITEM_RELICTOG, ITEM_RELICHINT, ITEM_JPCARDS, ITEM_BACK, -1},
-    [CAT_DEV] = {ITEM_OVERLAY, ITEM_FPS, ITEM_GLITCH_SAVE, ITEM_GLITCH_RING,
+    [CAT_DEV] = {ITEM_OVERLAY, ITEM_FPS, ITEM_MINIMAP_SIZE, ITEM_MINIMAP_X,
+                 ITEM_MINIMAP_Y, ITEM_GLITCH_SAVE, ITEM_GLITCH_RING,
                  ITEM_EDITOR, ITEM_HDDUMP, ITEM_HDSTATS, ITEM_STITCH,
                  ITEM_AUTOREC, ITEM_RUMBLE_MIN, ITEM_RUMBLE_MAX,
                  ITEM_RUMBLE_BALANCE, ITEM_BALANCE_SET,
@@ -1975,6 +1987,13 @@ static void Change(int dir) {
     } else if (it == ITEM_RUMBLE_BALANCE) {
         g_RumbleBalance = MAX(-50, MIN(50, g_RumbleBalance + dir * 5));
         PortIni_Save();
+    } else if (it == ITEM_MINIMAP_SIZE) {
+        g_MinimapSize = (g_MinimapSize + dir + MINIMAP_SIZES) % MINIMAP_SIZES;
+        PortIni_Save();
+    } else if (it == ITEM_MINIMAP_X || it == ITEM_MINIMAP_Y) {
+        flag = it == ITEM_MINIMAP_X ? &g_MinimapX : &g_MinimapY;
+        *flag = MAX(-400, MIN(400, *flag + dir * 2));
+        PortIni_Save();
     } else if (it == ITEM_BALANCE_SET) {
         BalanceSet set = Balance_DisplayedSet();
         if (set == BALANCE_CUSTOM) {
@@ -3170,6 +3189,16 @@ static void ItemValue(char* line, int it) {
         } else {
             AddValue(line, P_OFF, "OFF");
         }
+        break;
+    case ITEM_MINIMAP_SIZE:
+        sprintf(tmp, "< %dX%d >", g_MinimapCells[g_MinimapSize][0],
+                g_MinimapCells[g_MinimapSize][1]);
+        Add(line, tmp);
+        break;
+    case ITEM_MINIMAP_X:
+    case ITEM_MINIMAP_Y:
+        sprintf(tmp, "< %d >", it == ITEM_MINIMAP_X ? g_MinimapX : g_MinimapY);
+        Add(line, tmp);
         break;
     case ITEM_RELICTOG:
         AddValue(line, g_RelicToggle ? P_ORIGINAL : 262,
@@ -4403,12 +4432,13 @@ static int DrawOverlay(void) {
 extern u8 D_800A2BC0[]; // 5087C.c: the secret passages of the game map
 
 // The Select map's own picture (Minimap_Texel) around the hero at its own
-// scale: a texel is one overlay unit, a cell 4. The window of texels is
+// scale: a texel is MINIMAP_TEXEL overlay units, a cell 4 texels. It sits in
+// the top right corner of the display (minimap_x, minimap_y move it). The window of texels is
 // rebuilt only when it moves, the castle changes, g_CastleMap changes or a
 // secret passage opens; a frame only sends its runs. The hero's cell is
 // white over its room texels (the walls stay) and breathes (C146).
-static void DrawMinimap(int top) {
-    enum { MAX_COLS = 32, MAX_ROWS = 16 };
+static void DrawMinimap(void) {
+    enum { MAX_COLS = 11, MAX_ROWS = 7, T = MINIMAP_TEXEL };
     static u8 win[4 * MAX_ROWS + 1][4 * MAX_COLS + 1];
     static u8 seen[sizeof(g_CastleMap)];
     static int key[5] = {-1};
@@ -4434,17 +4464,17 @@ static void DrawMinimap(int top) {
     const int inv = (g_StageId & STAGE_INVERTEDCASTLE_FLAG) != 0;
     const u8* bank = g_CastleMap + (inv ? sizeof(g_CastleMap) / 2 : 0);
     const u8* bp = (const u8*)CASTLE_MAP_PTR;
-    // the C143 box (MINIMAP_COLS x MINIMAP_ROWS cells of `unit`), filled
-    // with cells of 4 units
-    const int unit = MAX(2, ov_dw / ov_s / (4 * MINIMAP_COLS));
-    const int cols = MIN(MAX_COLS, unit * MINIMAP_COLS / 4);
-    const int rows = MIN(MAX_ROWS, unit * MINIMAP_ROWS / 4);
+    const int cols = g_MinimapCells[g_MinimapSize][0];
+    const int rows = g_MinimapCells[g_MinimapSize][1];
     const int fx = Minimap_FirstCell(cx, cols);
     const int fy = Minimap_FirstCell(cy, rows);
     const int w = 4 * cols + 1;
     const int h = 4 * rows + 1;
-    const int x0 = (ov_dw - ov_x) / ov_s - w - 3;
-    const int y0 = top + 3;
+    const int right = (ov_dw - ov_x) / ov_s, bottom = (ov_dh - ov_y) / ov_s;
+    const int left = -(ov_x / ov_s), top = -(ov_y / ov_s);
+    const int x0 =
+        Minimap_Place(right - T * w - 3, g_MinimapX, T * w, left, right);
+    const int y0 = Minimap_Place(top + 4, g_MinimapY, T * h, top, bottom);
     // picture texel u of window column i: the inverted picture is turned
     // 180 degrees and sits one texel up and left (MapCursorAt, 5087C.c)
 #define U(I, F) (inv ? 255 - (4 * (F) - 1 + (I)) : 4 * (F) + (I))
@@ -4504,22 +4534,23 @@ static void DrawMinimap(int top) {
             }
             const u8* c = map_rgb[k & 15];
             if (k & 16) { // white over the room colour, alpha a / 256
-                Rect(x0 + i, y0 + j, e - i, 1, c[0] + ((255 - c[0]) * a >> 8),
+                Rect(x0 + T * i, y0 + T * j, T * (e - i), T,
+                     c[0] + ((255 - c[0]) * a >> 8),
                      c[1] + ((255 - c[1]) * a >> 8),
                      c[2] + ((255 - c[2]) * a >> 8));
             } else {
-                Rect(x0 + i, y0 + j, e - i, 1, c[0], c[1], c[2]);
+                Rect(x0 + T * i, y0 + T * j, T * (e - i), T, c[0], c[1], c[2]);
             }
         }
     }
 #undef KEY
 
-    Rect(x0 - 1, y0 - 1, w + 2, 1, 184, 148, 64);
-    Rect(x0 - 1, y0 + h, w + 2, 1, 184, 148, 64);
-    Rect(x0 - 1, y0, 1, h, 184, 148, 64);
-    Rect(x0 + w, y0, 1, h, 184, 148, 64);
+    Rect(x0 - 1, y0 - 1, T * w + 2, 1, 184, 148, 64);
+    Rect(x0 - 1, y0 + T * h, T * w + 2, 1, 184, 148, 64);
+    Rect(x0 - 1, y0, 1, T * h, 184, 148, 64);
+    Rect(x0 + T * w, y0, 1, T * h, 184, 148, 64);
     semi = 1;
-    Rect(x0, y0, w, h, 4, 4, 12);
+    Rect(x0, y0, T * w, T * h, 4, 4, 12);
     semi = 0;
 }
 
@@ -5621,7 +5652,8 @@ void PortMenu_Draw(OT_TYPE* ot) {
             DrawMoveList();
             return;
         }
-        DrawMinimap(DrawOverlay());
+        DrawOverlay();
+        DrawMinimap();
         return;
     }
     GlitchRing_MenuDrawn();

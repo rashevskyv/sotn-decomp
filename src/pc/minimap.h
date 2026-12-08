@@ -4,7 +4,20 @@
 
 #include <stdbool.h>
 
-enum { MINIMAP_MAP_SIZE = 64, MINIMAP_COLS = 21, MINIMAP_ROWS = 11 };
+// a map texel is MINIMAP_TEXEL overlay units: a cell is 8, as Super Metroid's
+enum { MINIMAP_MAP_SIZE = 64, MINIMAP_TEXEL = 2, MINIMAP_SIZES = 4 };
+
+// sotn.ini minimap_size: columns, rows of cells (default first)
+static const unsigned char g_MinimapCells[MINIMAP_SIZES][2] = {
+    {5, 3}, {4, 4}, {7, 5}, {11, 7}};
+
+// the box (`size` units with its 1 unit frame) at the end of a display axis
+// of units first..last, moved by `offset`, never off the display
+static inline int Minimap_Place(int at, int offset, int size, int first,
+                                int last) {
+    at += offset;
+    return at + size + 1 > last ? last - size - 1 : at < first + 1 ? first + 1 : at;
+}
 
 static inline int Minimap_FirstCell(int player, int count) {
     const int first = player - count / 2;
