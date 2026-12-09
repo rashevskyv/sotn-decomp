@@ -669,6 +669,12 @@ def t_menu_json_broken(_o):
             assert out == want, f"{name}: the dump is not the built-in menu"
             lines = [l for l in err.splitlines() if l.startswith("[menu] menu.json: ")]
             assert len(lines) == 1 and lines[0].endswith(", built-in menu"), f"{name}: log {lines}"
+        os.remove(path)
+        for name, make in (("fifo", os.mkfifo), ("directory", os.mkdir)):  # a FIFO must not block
+            make(path)
+            rc, out, err = menu_dump(tmp, "en")
+            assert rc == 0 and out == want and "not a plain file, built-in menu" in err, f"{name}: {err[-300:]}"
+            os.remove(path) if name == "fifo" else os.rmdir(path)
         rng = random.Random(2026)
         refused = 0
         for i in range(60):
@@ -729,6 +735,8 @@ def t_menu_json_items(_o):
     case("bad format", lambda o: add_row(o, "x6", {"type": "number", "label": "X", "ini": "stick_dead",
                                                    "format": "%s"}),
          'row "x6": format must hold one %d')
+    case("key with a handler", lambda o: add_row(o, "x7", {"type": "choice", "label": "X", "ini": "voice"}),
+         'row "x7": this key needs its custom row')
     case("category in category", lambda o: qol(o).insert(0, "cat_display"), "a category inside a category")
     case("page in a page", lambda o: qol(o).insert(0, {"id": "inner", "rows": ["back"]}),
          "category inside page")

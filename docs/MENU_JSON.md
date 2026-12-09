@@ -46,7 +46,7 @@ One wrong item is skipped, with one log line, and the rest of the file stays:
 * a category inside a category (a `category` row in a page other than the top page, or a page object inside a page)
 * a category row that opens a page with no rows
 
-A missing file is normal and logs nothing.
+A missing file is normal and logs nothing. A `menu.json` that is not a plain file (a folder, a FIFO) is refused as a whole.
 
 ## Schema (version 1)
 
@@ -119,6 +119,7 @@ Types:
 
 The limits, the variable and the value names of `toggle`, `number` and `choice` rows always come from `PORT_INI_KEYS`.
 This lets a file order, hide and add rows for any existing ini key. Text, key binding and legacy keys are not menu keys.
+The keys `scale`, `fullscreen`, `aspect`, `voice`, `language`, `buttons`, `music_source` and `balance_set` need C to change (a check or an apply): they take a `custom` row with their handler only.
 
 ### Handlers
 

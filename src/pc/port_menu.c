@@ -304,8 +304,13 @@ static const MenuHandler* FindHandler(const char* name) {
 static const char* ResolveRow(const MjRow* j, MenuRow* r) {
     static const RowKind kinds[] = {KIND_TOGGLE, KIND_NUMBER, KIND_CHOICE,
                                     KIND_CUSTOM, KIND_ACTION, KIND_CATEGORY};
+    // keys whose change needs C (a check or an apply): a custom row only
+    static const char* const own_keys[] = {
+        "scale", "fullscreen", "aspect", "voice",
+        "language", "buttons", "music_source", "balance_set"};
     PortIniMenuKey key;
     int has_key = 0;
+    size_t k;
     memset(r, 0, sizeof(*r));
     r->id = j->id;
     r->kind = kinds[j->type];
@@ -333,6 +338,11 @@ static const char* ResolveRow(const MjRow* j, MenuRow* r) {
     case KIND_CHOICE:
         if (!has_key) {
             return "this type needs an ini key";
+        }
+        for (k = 0; k < sizeof(own_keys) / sizeof(*own_keys); k++) {
+            if (!strcmp(j->ini, own_keys[k])) {
+                return "this key needs its custom row";
+            }
         }
         if (r->kind == KIND_CHOICE && !key.names) {
             return "not a choice key";

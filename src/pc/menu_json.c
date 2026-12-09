@@ -10,6 +10,7 @@
 #include "menu_json.h"
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 #define JSMN_STATIC
 #define JSMN_STRICT
 #include "jsmn.h"
@@ -581,9 +582,18 @@ const char* MenuJson_Parse(const char* text, int len, const char* name,
 
 int MenuJson_LoadFile(const char* path, int view, MjRowCheck check,
                       MjMenu* out, const char** why) {
-    FILE* f = fopen(path, "rb");
+    struct stat st;
+    FILE* f;
     long size;
     *why = NULL;
+    if (stat(path, &st)) {
+        return 1;
+    }
+    if (!S_ISREG(st.st_mode)) { // a FIFO would block fopen
+        *why = "not a plain file";
+        return -1;
+    }
+    f = fopen(path, "rb");
     if (!f) {
         return 1;
     }
