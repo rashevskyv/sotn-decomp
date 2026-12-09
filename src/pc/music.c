@@ -92,6 +92,7 @@ static u8 missing_logged[0x41];
 // in Music_Start and Music_Resume only; the decode thread never touches them.
 static s32 s_NowId;
 static char s_NowName[8];
+extern s16 g_PlayingXaBgmId; // dra/bss.c
 static void SetNow(s32 id, bool file) {
     s_NowId = id;
     if (file) {
@@ -534,7 +535,8 @@ s32 Music_Resume(s32 slot) {
     Track* t;
     if (slot < 0 || slot > 1 || !saved[slot].track) {
         Disarm();
-        SetNow(0, false); // the XA resumes: its id is not kept
+        // the XA resumes: the game has put its id back (CdSoundStartXaPlayback)
+        SetNow(g_PlayingXaBgmId ? g_PlayingXaBgmId + 0x300 : 0, false);
         return 0;
     }
     t = saved[slot].track; // kept: the game repeats this step while busy
