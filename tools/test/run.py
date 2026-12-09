@@ -197,6 +197,13 @@ def t_ini_docs(_o):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+def t_ini_defaults_json(_o):
+    """tools/menu_editor/ini_defaults.json (the keys a menu.json "defaults" section can set, for
+    the menu editor) is current with src/pc/ini_keys.h and src/pc/ini_keys.c."""
+    result = sh([sys.executable, "tools/pc/gen_ini_defaults.py", "--check"], cwd=REPO)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def t_ini_round_trip(_o):
     cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
     if not cc:
@@ -205,7 +212,7 @@ def t_ini_round_trip(_o):
     if not psyz_include.is_dir():
         raise Skip("tools/psyz is not initialized")
     sources = ("ini_keys_test", "ini_keys", "haptic", "sound_settings", "cheats",
-               "buttons", "lang", "quick_item", "room_stitch", "voice")
+               "buttons", "lang", "quick_item", "room_stitch", "voice", "menu_json")
     with tempfile.TemporaryDirectory() as tmp:
         temp = Path(tmp)
         exe = temp / "ini_keys_test"
@@ -221,7 +228,7 @@ def t_ini_round_trip(_o):
         voice = temp / "voice/jp/358.pcm"
         voice.parent.mkdir(parents=True)
         voice.touch()
-        for args in ([], ["reload"]):
+        for args in ([], ["reload"], ["defaults"]):
             result = sh([str(exe), "sotn.ini", *args], cwd=tmp)
             assert result.returncode == 0, result.stdout + result.stderr
 
@@ -731,6 +738,99 @@ def t_menu_editor_preview(_o):
     return r.stdout.strip().splitlines()[-1] + f"; {len(over)} too wide rows as menu_lang.py width"
 
 
+def menu_values(out):
+    """--dump-menu stdout -> {row id: value text}."""
+    rows = {}
+    for line in out.decode("utf-8", "replace").splitlines():
+        f = line.split("\t")
+        if len(f) >= 4 and not line.startswith("#"):
+            rows[f[1]] = f[3]
+    return rows
+
+
+def t_menu_json_defaults(_o):
+    """The "defaults" section of menu.json (docs/MENU_JSON.md): none or an empty one leaves every
+    baseline as it is; values change the dump of those keys; pc and switch sections override all;
+    an unknown, denied, out-of-range or wrongly typed entry is skipped with one log line; a broken
+    or oversized file gives no defaults and the built-in menu. (A sotn.ini that wins and a missing
+    one that is written: the ini_round_trip test.)"""
+    import random
+    if not MENU_EXE.is_file():
+        raise Skip("Linux preset build is required (build/linux-static/sotn)")
+    base = json.loads(MENU_DEFAULT.read_text())
+    want = {v: menu_values(menu_baseline("en", v == "switch")) for v in ("pc", "switch")}
+
+    def dump(tmp, defaults, switch=False, raw=None):
+        doc = dict(base)
+        if defaults is not None:
+            doc["defaults"] = defaults
+        path = os.path.join(tmp, "defaults.json")
+        Path(path).write_bytes(raw if raw is not None else menu_text(doc))
+        return menu_dump(tmp, "en", switch, ["--menu-json", path])
+
+    with tempfile.TemporaryDirectory() as tmp:
+        for switch in (False, True):  # no section, or an empty one: the baseline, no log line
+            for defaults in (None, {}, {"all": {}, "pc": {}, "switch": {}}):
+                rc, out, err = dump(tmp, defaults, switch)
+                assert rc == 0 and out == menu_baseline("en", switch), f"switch={switch} {defaults}"
+                assert "[defaults]" not in err and "built-in menu" not in err, err[-300:]
+        section = {
+            "all": {"glitch_ring": 1, "overlay": "1", "scale": 3, "aspect": "16:9", "stick_dead": 50,
+                    "balance_set": "saturn", "editor": 1, "minimap_x": 9999, "nokey": 1, "spawn": "x",
+                    "look_stick_dead": "lots", "fps": True, "key_l2": "Q", "music_files": 1},
+            "pc": {"scale": 7},
+            "switch": {"scale": 2, "glitch_ring": 0},
+        }
+        for variant in ("pc", "switch"):
+            rc, out, err = dump(tmp, section, variant == "switch")
+            assert rc == 0, err[-400:]
+            got, base_rows = menu_values(out), want[variant]
+            expect = {"overlay": "< ON >", "aspect": "< 16:9 >", "stick_dead": "< 50% >",
+                      "balance_set": "< SATURN >", "scale": "< 7 >" if variant == "pc" else "< 2 >",
+                      "glitch_ring": "< ON >" if variant == "pc" else "< OFF >"}
+            for row, value in expect.items():
+                assert got[row] == value, f"{variant} {row}: {got[row]!r}, wanted {value!r}"
+            for row in ("editor", "minimap_x", "look_stick_dead", "fps", "stick_dpad"):
+                assert got[row] == base_rows[row], f"{variant} {row} must stay {base_rows[row]!r}"
+            log = [l for l in err.splitlines() if l.startswith("[defaults]")]
+            skipped = sorted(l.split('"')[1] for l in log if l.endswith(", skipped"))
+            assert skipped == ["editor", "fps", "key_l2", "look_stick_dead", "minimap_x", "music_files",
+                               "nokey", "spawn"], log
+            assert any(l.startswith("[defaults] menu.json: ") and l.endswith(" defaults") for l in log), log
+            assert "denied" in next(l for l in log if '"editor"' in l), log
+            assert len(log) == 9 and "built-in menu" not in err, log
+        rc, out, err = dump(tmp, section)  # only the values differ: the layout is the same
+        assert [l.split("\t")[:3] for l in out.decode().splitlines()] == \
+               [l.split("\t")[:3] for l in menu_baseline("en").decode().splitlines()]
+        # a defaults section of the wrong shape: no defaults, one line; the menu itself still loads
+        for name, bad in (("array", []), ("section", {"all": 5}), ("string", "x")):
+            rc, out, err = dump(tmp, bad)
+            log = [l for l in err.splitlines() if l.startswith("[defaults]")]
+            assert rc == 0 and out == menu_baseline("en"), name
+            assert len(log) == 1 and log[0].endswith("defaults ignored"), (name, log)
+        # a broken or oversized file: no defaults, one [defaults] line, the built-in menu
+        good = menu_text(dict(base, defaults={"all": {"glitch_ring": 1}}))
+        for name, data in (("truncated", good[: len(good) // 2]),
+                           ("oversized", good + b" " * (65536 - len(good) + 1)),
+                           ("version", good.replace(b'"version": 1', b'"version": 2')),
+                           ("zero byte", good[:100] + b"\0" + good[101:])):
+            rc, out, err = dump(tmp, None, raw=data)
+            log = [l for l in err.splitlines() if l.startswith("[defaults]")]
+            assert rc == 0 and out == menu_baseline("en"), name
+            assert len(log) == 1 and log[0].endswith(", defaults ignored"), (name, log)
+        # a seeded fuzz of a file with defaults: never a crash, never a hang
+        rng = random.Random(41)
+        text = menu_text(dict(base, defaults=section))
+        for _ in range(40):
+            data = bytearray(text)
+            for _ in range(rng.randint(1, 6)):
+                at = rng.randrange(len(data))
+                data[at] = rng.choice(b'{}[]",:\\-0a ') if rng.random() < 0.7 else rng.randrange(256)
+            rc, out, err = dump(tmp, None, raw=bytes(data))
+            assert rc == 0, err[-300:]
+    return "defaults show in the dump, pc and switch override, bad entries are skipped"
+
+
 def menu_bad_files():
     """name -> file bytes. Each one must be refused as a whole."""
     import random
@@ -1163,9 +1263,9 @@ def t_ringview(_o):
     assert r.returncode == 0 and "selftest ok" in r.stdout, (r.stdout + r.stderr)[-800:]
 
 
-OFFLINE = [t_lang_selftest, t_saturn_maria_fidelity, t_saturn_assets, t_wide_maths, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_sfx_rumble, t_equip_sort, t_minimap, t_ini_docs, t_ini_round_trip,
-           t_saturn_balance, t_move_stats, t_menu_dump, t_menu_json_unit, t_menu_json_default, t_menu_json_broken,
-           t_menu_editor, t_menu_editor_artifact, t_menu_editor_preview,t_menu_json_items, t_menu_json_custom, t_menu_lang_unit, t_menu_lang, t_menu_width, t_prim_alloc, t_dialogue_pad, t_script_tables, t_hd_names, t_hd_parity,
+OFFLINE = [t_lang_selftest, t_saturn_maria_fidelity, t_saturn_assets, t_wide_maths, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_sfx_rumble, t_equip_sort, t_minimap, t_ini_docs, t_ini_defaults_json, t_ini_round_trip,
+           t_saturn_balance, t_move_stats, t_menu_dump, t_menu_json_unit, t_menu_json_default, t_menu_json_broken, t_menu_json_defaults,
+           t_menu_editor, t_menu_editor_artifact, t_menu_editor_preview, t_menu_json_items, t_menu_json_custom, t_menu_lang_unit, t_menu_lang, t_menu_width, t_prim_alloc, t_dialogue_pad, t_script_tables, t_hd_names, t_hd_parity,
            t_stock_guard_selftest, t_no_stock_in_git, t_pcdata_runs, t_ring_decode, t_ring_decode_browser, t_ringview]
 
 

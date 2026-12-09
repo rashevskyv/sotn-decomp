@@ -151,6 +151,13 @@ static bool parseArgs(
     outParams->checkReplay = false;
     outParams->rewindTest = 0;
 
+    // --menu-json is read first: the "defaults" must be known when --ini loads
+    for (int i = 1; i + 1 < argc; i++) {
+        if (strcmp(argv[i], "--menu-json") == 0) {
+            void PortMenu_SetJsonPath(const char* path);
+            PortMenu_SetJsonPath(argv[i + 1]);
+        }
+    }
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--help") == 0) {
             printHelp();
@@ -228,6 +235,7 @@ static bool parseArgs(
             Wide_Config(atoi(argv[++i]));
             wide_set = true;
         } else if (strcmp(argv[i], "--ini") == 0 && i + 1 < argc) {
+            PortMenu_LoadIniDefaults(); // menu.json "defaults", then sotn.ini
             PortIni_Load(argv[++i]); // the Switch sotn.ini, for tests
             wide_set = true;
         } else if (strcmp(argv[i], "--dump-menu") == 0 && i + 1 < argc) {
@@ -235,8 +243,7 @@ static bool parseArgs(
         } else if (strcmp(argv[i], "--dump-menu-switch") == 0) {
             dump_menu_switch = true;
         } else if (strcmp(argv[i], "--menu-json") == 0 && i + 1 < argc) {
-            void PortMenu_SetJsonPath(const char* path);
-            PortMenu_SetJsonPath(argv[++i]);
+            i++; // read above
         } else if (strcmp(argv[i], "--menu-lang") == 0 && i + 1 < argc) {
             void PortMenu_SetLangPath(const char* path);
             PortMenu_SetLangPath(argv[++i]);

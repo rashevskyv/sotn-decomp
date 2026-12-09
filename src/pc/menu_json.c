@@ -424,19 +424,24 @@ static const char* ParseLists(Ctx* c, const int* rows_at, MjMenu* out) {
     return NULL;
 }
 
-const char* MenuJson_Parse(const char* text, int len, const char* name,
-                           int view, MjRowCheck check, MjMenu* out) {
-    Ctx c;
+typedef struct {
+    int cats, rows, defaults; // the tokens of the top level keys, -1: none
+} Top;
+
+// The checks both entry points share: the limits, the JSON, the shape of
+// the top level and version 1. NULL: c and top are ready, tok holds the file.
+static const char* Prepare(Ctx* c, const char* text, int len, const char* name,
+                           Top* top) {
     jsmn_parser parser;
     int i, k, n, depth = 0, in_str = 0;
-    int rows_tok = -1, cats_tok = -1, ver_tok = -1;
-    int rows_at[MJ_MAX_CATS];
+    int ver_tok = -1;
     const char* err;
     int version = 0;
 
-    memset(&c, 0, sizeof(c));
-    c.js = text;
-    c.name = name;
+    memset(c, 0, sizeof(*c));
+    c->js = text;
+    c->name = name;
+    top->cats = top->rows = top->defaults = -1;
     if (len <= 0) {
         return "the file is empty";
     }
@@ -475,11 +480,11 @@ const char* MenuJson_Parse(const char* text, int len, const char* name,
     } else if (n == 0) {
         return "the file is empty";
     }
-    c.n = n;
+    c->n = n;
     if (tok[0].type != JSMN_OBJECT) {
         return "the top level is not an object";
     }
-    if (Skip(&c, 0) != n) {
+    if (Skip(c, 0) != n) {
         return "more text after the top level object";
     }
     // jsmn takes {"a"} and {"a":1 "b":2}: every object must hold key, value
@@ -492,41 +497,58 @@ const char* MenuJson_Parse(const char* text, int len, const char* name,
                     tok[j].size != 1) {
                     return "not valid JSON (an object key without one value)";
                 }
-                j = Skip(&c, j + 1);
+                j = Skip(c, j + 1);
             }
         }
     }
     for (i = 1, k = 0; k < tok[0].size; k++) {
         int key = i, val = i + 1;
-        i = Skip(&c, val);
-        if (TokIs(&c, key, "version") && ver_tok < 0) {
+        i = Skip(c, val);
+        if (TokIs(c, key, "version") && ver_tok < 0) {
             ver_tok = val;
-        } else if (TokIs(&c, key, "categories") && cats_tok < 0) {
-            cats_tok = val;
-        } else if (TokIs(&c, key, "rows") && rows_tok < 0) {
-            rows_tok = val;
+        } else if (TokIs(c, key, "categories") && top->cats < 0) {
+            top->cats = val;
+        } else if (TokIs(c, key, "rows") && top->rows < 0) {
+            top->rows = val;
+        } else if (TokIs(c, key, "defaults") && top->defaults < 0) {
+            top->defaults = val;
         }
     }
     if (ver_tok < 0) {
         return "no version";
     }
-    if ((err = Int(&c, ver_tok, -99999, 99999, &version, "version"))) {
+    if ((err = Int(c, ver_tok, -99999, 99999, &version, "version"))) {
         return err;
     }
     if (version != 1) {
         return "version is not 1";
     }
-    if (cats_tok < 0 || tok[cats_tok].type != JSMN_ARRAY) {
+    return NULL;
+}
+
+const char* MenuJson_Parse(const char* text, int len, const char* name,
+                           int view, MjRowCheck check, MjMenu* out) {
+    Ctx c;
+    Top top;
+    int i, k, n;
+    int rows_at[MJ_MAX_CATS];
+    const char* err;
+
+    if ((err = Prepare(&c, text, len, name, &top))) {
+        return err;
+    }
+    n = c.n;
+    if (top.cats < 0 || tok[top.cats].type != JSMN_ARRAY) {
         return "categories is missing or not an array";
     }
-    if (rows_tok < 0 || tok[rows_tok].type != JSMN_OBJECT) {
+    if (top.rows < 0 || tok[top.rows].type != JSMN_OBJECT) {
         return "rows is missing or not an object";
     }
     memset(out, 0, sizeof(*out));
-    if ((err = ParseRows(&c, rows_tok, view, check, out))) {
+    if ((err = ParseRows(&c, top.rows, view, check, out))) {
         return err;
     }
-    if ((err = ParseCats(&c, cats_tok, rows_at, out))) {
+    if ((err = ParseCats(&c, top.cats, rows_at, out))) {
         return err;
     }
     // a category row: the page it opens, and the text of that page
@@ -580,11 +602,10 @@ const char* MenuJson_Parse(const char* text, int len, const char* name,
     return NULL;
 }
 
-int MenuJson_LoadFile(const char* path, int view, MjRowCheck check,
-                      MjMenu* out, const char** why) {
+// Read the file into file_buf. 0: done. 1: no such file. -1: refused (*why).
+static int ReadFile(const char* path, long* size, const char** why) {
     struct stat st;
     FILE* f;
-    long size;
     *why = NULL;
     if (stat(path, &st)) {
         return 1;
@@ -597,24 +618,132 @@ int MenuJson_LoadFile(const char* path, int view, MjRowCheck check,
     if (!f) {
         return 1;
     }
-    if (fseek(f, 0, SEEK_END) || (size = ftell(f)) < 0 || fseek(f, 0, SEEK_SET)) {
+    if (fseek(f, 0, SEEK_END) || (*size = ftell(f)) < 0 ||
+        fseek(f, 0, SEEK_SET)) {
         fclose(f);
         *why = "cannot read the file";
         return -1;
     }
-    if (size > MJ_MAX_FILE) {
+    if (*size > MJ_MAX_FILE) {
         fclose(f);
         snprintf(why_buf, sizeof(why_buf),
-                 "the file is too big (%ld bytes, limit 65536)", size);
+                 "the file is too big (%ld bytes, limit 65536)", *size);
         *why = why_buf;
         return -1;
     }
-    if (fread(file_buf, 1, (size_t)size, f) != (size_t)size) {
+    if (fread(file_buf, 1, (size_t)*size, f) != (size_t)*size) {
         fclose(f);
         *why = "cannot read the file";
         return -1;
     }
     fclose(f);
+    return 0;
+}
+
+int MenuJson_LoadFile(const char* path, int view, MjRowCheck check,
+                      MjMenu* out, const char** why) {
+    long size = 0;
+    int rc = ReadFile(path, &size, why);
+    if (rc) {
+        return rc;
+    }
     *why = MenuJson_Parse(file_buf, (int)size, "menu.json", view, check, out);
+    return *why ? -1 : 0;
+}
+
+// one section of "defaults": key, value pairs. A pair the check or the shape
+// refuses is skipped with one line; a section that is no object refuses all.
+static const char* ParseDefaultSection(Ctx* c, int sec, const char* section,
+                                       MjDefaultCheck check, MjDefaults* out) {
+    int i = sec + 1, k;
+    if (tok[sec].type != JSMN_OBJECT) {
+        snprintf(why_buf, sizeof(why_buf), "defaults: \"%s\" is not an object",
+                 section);
+        return why_buf;
+    }
+    for (k = 0; k < tok[sec].size; k++) {
+        int key = i, val = i + 1, x = 0, j;
+        char id[MJ_ID] = "?", text[MJ_DEFAULT_VALUE] = "";
+        const char* why = Str(c, key, id, sizeof(id), "the key");
+        i = Skip(c, val);
+        if (!why && tok[val].type == JSMN_STRING) {
+            why = Str(c, val, text, sizeof(text), "the value");
+        } else if (!why && tok[val].type == JSMN_PRIMITIVE) {
+            if (!(why = Int(c, val, -9999999, 9999999, &x, "the value"))) {
+                snprintf(text, sizeof(text), "%d", x);
+            }
+        } else if (!why) {
+            why = "the value is not an integer or a string";
+        }
+        if (!why && check) {
+            why = check(id, text);
+        }
+        if (why) {
+            fprintf(stderr, "[defaults] %s: %s \"%s\": %s, skipped\n",
+                    c->name, section, id, why);
+            continue;
+        }
+        for (j = 0; j < out->n && strcmp(out->list[j].key, id); j++) {
+        }
+        if (j == out->n && out->n >= MJ_MAX_DEFAULTS) {
+            fprintf(stderr, "[defaults] %s: more than %d defaults, \"%s\" "
+                    "skipped\n",
+                    c->name, MJ_MAX_DEFAULTS, id);
+            continue;
+        }
+        strcpy(out->list[j].key, id); // a later section replaces an earlier one
+        strcpy(out->list[j].value, text);
+        out->n += j == out->n;
+    }
+    return NULL;
+}
+
+const char* MenuJson_ParseDefaults(const char* text, int len, const char* name,
+                                   int view, MjDefaultCheck check,
+                                   MjDefaults* out) {
+    Ctx c;
+    Top top;
+    const char* err;
+    const char* want[2] = {"all", view == MJ_SWITCH ? "switch" : "pc"};
+    int pass, i, k;
+
+    out->n = 0;
+    if ((err = Prepare(&c, text, len, name, &top))) {
+        return err;
+    }
+    if (top.defaults < 0) {
+        return NULL;
+    }
+    if (tok[top.defaults].type != JSMN_OBJECT) {
+        return "defaults is not an object";
+    }
+    for (pass = 0; pass < 2; pass++) {
+        for (i = top.defaults + 1, k = 0; k < tok[top.defaults].size; k++) {
+            int key = i, val = i + 1;
+            i = Skip(&c, val);
+            if (TokIs(&c, key, want[pass])) { // the first of its name
+                err = ParseDefaultSection(&c, val, want[pass], check, out);
+                if (err) {
+                    out->n = 0;
+                    return err;
+                }
+                break;
+            }
+        }
+    }
+    return NULL; // another section name: left for a later version
+}
+
+int MenuJson_LoadDefaults(const char* path, int view, MjDefaultCheck check,
+                          MjDefaults* out, const char** why) {
+    long size = 0;
+    int rc;
+    out->n = 0;
+    rc = ReadFile(path, &size, why);
+    if (rc) {
+        return rc;
+    }
+    *why = MenuJson_ParseDefaults(file_buf, (int)size, "menu.json", view, check,
+                                  out);
     return *why ? -1 : 0;
 }

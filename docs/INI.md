@@ -7,6 +7,8 @@ it rewrites the file with the supported keys and its own comments.
 
 The defaults below apply when the port first loads the file. The port
 menu controls the current settings. Some settings apply at the next start.
+A `defaults` section in menu.json can change a default for a key this file
+lacks (docs/MENU_JSON.md). The Switch default of `rewind` is 0.
 
 The port menu's Character option reloads the selected hero during play.
 It applies until you start or load a game. The port ignores old `cheat_character` entries.

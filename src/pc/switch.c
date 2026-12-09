@@ -39,7 +39,9 @@ const char* Switch_Init(void) {
     // log_sync = 0: the [frame] line flushes each second, exit and the
     // crash handler flush the rest
     setvbuf(stderr, NULL, _IOFBF, 16 << 10);
-    g_Rewind = 0; // Switch default: no keyframe read-back each second
+    // rewind = 0 is a built-in Switch default (ini_keys.c); menu.json
+    // "defaults" and sotn.ini can change it
+    PortMenu_LoadIniDefaults();
     PortIni_Load(SWITCH_DIR "/sotn.ini");
     if (g_LogSync) { // every line at once, as before
         fflush(stderr);

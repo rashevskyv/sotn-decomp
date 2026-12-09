@@ -10,7 +10,8 @@ TABLE = ROOT / "src/pc/ini_keys.h"
 DOC = ROOT / "docs/INI.md"
 
 
-def rows():
+def raw_rows():
+    """(kind, fields) of every row of PORT_INI_KEYS: NUMBER, CHOICE, TEXT or BIND."""
     lines = iter(TABLE.read_text(encoding="utf-8").splitlines())
     for line in lines:
         if line.startswith("#define PORT_INI_KEYS("):
@@ -22,6 +23,13 @@ def rows():
         row = line.strip().removesuffix("\\").rstrip()
         kind, args = row.removesuffix(")").split("(", 1)
         fields = next(csv.reader([args], skipinitialspace=True, strict=True))
+        yield kind, fields
+        if not line.endswith("\\"):
+            return
+
+
+def rows():
+    for kind, fields in raw_rows():
         if kind == "NUMBER":
             key, _, default, lo, hi, rule, save, desc = fields
             allowed = f"{lo}–{hi}"
@@ -50,9 +58,7 @@ def rows():
             yield (f"pad_{button}", "string", code(gamepad), "SDL button name or " + code("none"),
                    f"Gamepad binding for PS {button}.")
         else:
-            raise ValueError(f"Unknown INI row: {row}")
-        if not line.endswith("\\"):
-            return
+            raise ValueError(f"Unknown INI row: {kind}")
 
 
 def code(text):
@@ -70,6 +76,8 @@ def generate():
         "",
         "The defaults below apply when the port first loads the file. The port",
         "menu controls the current settings. Some settings apply at the next start.",
+        "A `defaults` section in menu.json can change a default for a key this file",
+        "lacks (docs/MENU_JSON.md). The Switch default of `rewind` is 0.",
         "",
         "The port menu's Character option reloads the selected hero during play.",
         "It applies until you start or load a game. The port ignores old " + code("cheat_character") + " entries.",

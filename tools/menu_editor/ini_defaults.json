@@ -348,7 +348,8 @@
    "pc": 0,
    "switch": 0,
    "description": "Grant all available weapons, items, and relics. The save can keep them.",
-   "denied": false
+   "denied": true,
+   "reason": "denied: the save keeps the items it gives"
   },
   {
    "key": "cheat_map",
@@ -359,7 +360,8 @@
    "pc": 0,
    "switch": 0,
    "description": "Reveal both castle maps. The save can keep them.",
-   "denied": false
+   "denied": true,
+   "reason": "denied: the save keeps the map it reveals"
   },
   {
    "key": "cheat_skip_prologue",
@@ -485,7 +487,8 @@
    "pc": 0,
    "switch": 0,
    "description": "Record input to recordings/rec1.bin at startup and keep four recordings.",
-   "denied": false
+   "denied": true,
+   "reason": "denied: it writes input recordings at every start"
   },
   {
    "key": "hd_textures",
@@ -507,7 +510,8 @@
    "pc": 0,
    "switch": 0,
    "description": "Write sampled pictures to data/textures/dump/. This slows the game.",
-   "denied": false
+   "denied": true,
+   "reason": "denied: it writes pictures to data/textures/dump/ without end"
   },
   {
    "key": "hd_stats",

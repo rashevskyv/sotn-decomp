@@ -158,7 +158,12 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   const o = fresh(); o.rows.cat_display.opens = 'qol'; o.rows.cat_quality_of_life.opens = 'qol';
   ok(warns(o).some(x => /no row opens page "display"/.test(x.msg)), 'an unreachable page warns');
   const fsr = fresh(); delete fsr.rows.fullscreen.platform;
-  ok(warns(fsr).some(x => /PC only/.test(x.msg)));
+  ok(errs(fsr).some(x => /PC only/.test(x.msg)), 'fullscreen on all platforms: the Switch has no such handler');
+  // review fixes: page port words, an empty format, the top page after the platform filter
+  bad(d => { d.cats[1].word = 'x'; }, /word/);
+  bad(d => { d.cats[1].help_word = 99999; }, /help_word/);
+  { const e = fresh(); e.rows.stick_dead.format = ''; ok(errs(e).length === 0, 'an empty format is the default format'); }
+  bad(d => { d.cats[0].rows.forEach(id => { d.rows[id].platform = 'switch'; }); }, /PC the top page has no rows/);
   // the tokens limit: 2048 jsmn tokens
   const big = fresh();
   for (let i = 0; i < 60; i++) big.rows['pad' + i] = { type: 'toggle', ini: 'fps', label: 'X', help: 'Y', word: 1, help_word: 2, step: 1 };
@@ -175,6 +180,19 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   ok(true);
   const p = M.parseLayout('{"version":1,"categories":[{"id":"top","rows":["a","zz",5]}],"rows":{"a":{"type":"action","handler":"close","label":"X"},"b":5}}');
   ok(p.notes.length === 3 && p.doc.cats[0].rows.join() === 'a', JSON.stringify(p.notes));
+  // nesting: the game refuses more than 8 levels; a very deep file must not overflow the stack
+  const deep = n => '{"version":1,"categories":[{"id":"top","rows":["a"]}],"rows":{"a":{"type":"action","handler":"close","label":"X","zz":' + '['.repeat(n) + ']'.repeat(n) + '}}}';
+  ok(M.parseLayout(deep(5)).doc && /too deep/.test((() => { try { M.parseLayout(deep(6)); } catch (e) { return e.message; } })()));
+  rej(deep(30000), /too deep/);
+  ok(M.parseLayout('{"version":1,"categories":[{"id":"top","rows":["a"]}],"rows":{"a":{"type":"action","handler":"close","label":"[[[[[[[[[["}}}').doc, 'brackets in a string do not count');
+  // ids that are names of Object.prototype are plain ids
+  const q = M.parseLayout('{"version":1,"categories":[{"id":"top","rows":["__proto__","constructor","toString","close"]}],"rows":{"__proto__":{"type":"action","handler":"close","label":"P"},"close":{"type":"action","handler":"close","label":"C","constructor":1}}}');
+  ok(q.notes.length === 2 && q.doc.cats[0].rows.join() === '__proto__,close', JSON.stringify(q.notes));
+  ok(Object.keys(q.doc.rows).join() === '__proto__,close' && vm.runInContext('({}).type', sandbox) === undefined);
+  const qs = JSON.parse(M.serializeLayout(q.doc));
+  ok(Object.keys(qs.rows).join() === '__proto__,close' && Object.keys(qs.rows.close).includes('constructor'), 'reserved names survive a save');
+  ok(M.parseTr('{"__proto__":"A","constructor":"B"}').map.__proto__ === 'A');
+  ok(M.validateTr(M.parseTr('{"constructor":"B"}').map, fresh()).some(x => /no row has this id/.test(x.msg)));
 }
 
 // translation files
@@ -217,7 +235,11 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
 {
   const data = JSON.parse(fs.readFileSync(path.join(__dirname, 'ini_defaults.json'), 'utf8'));
   ok(M.DKEYS.size === data.keys.length && data.keys.length === 64, 'the page embeds ini_defaults.json: ' + M.DKEYS.size);
-  ok([...M.DKEYS.values()].filter(k => k.denied).map(k => k.key).join() === 'editor', 'editor is the one denied key');
+  // the denied keys are those of ini_keys.c (via ini_defaults.json), each with its reason
+  const denied = [...M.DKEYS.values()].filter(k => k.denied);
+  ok(denied.map(k => k.key).join() === data.keys.filter(k => k.denied).map(k => k.key).join() && denied.every(k => k.reason), 'denied keys');
+  for (const k of ['editor', 'hd_dump', 'auto_recording', 'cheat_items', 'cheat_map'])
+    ok(M.DKEYS.get(k).denied && M.checkDefault(k, 1) === M.DKEYS.get(k).reason && M.setDefault(fresh(), k, 'both', 1) !== null, `${k} is denied`);
   for (const k of M.KEYS.keys()) ok(M.DKEYS.has(k), `menu key ${k} is in ini_defaults.json`);
   // PortIni_CheckDefault (ini_keys_test.c TestDefaults) and the value shape of ParseDefaultSection (menu_json_test.c)
   const take = [['overlay', 1], ['overlay', '1'], ['fps', '1'], ['scale', 'max'], ['scale', 3], ['buttons', 'auto'], ['aspect', '16:9'],
@@ -226,7 +248,7 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   for (const [k, v] of take) ok(M.checkDefault(k, v) === null, `${k} = ${JSON.stringify(v)} is taken: ${M.checkDefault(k, v)}`);
   const refuse = [['editor', 1, /password/], ['spawn', 'x', /text key/], ['key_l2', 'Q', /binding/], ['pad_cross', '1', /binding/],
                   ['music_files', 1, /legacy/], ['saturn_balance', 1, /legacy/], ['nokey', 1, /not a key/], ['scale', 9, /out of range/],
-                  ['stick_dead', 999, /out of range/], ['cheat_map', 2, /out of range/], ['language', 1, /names/], ['aspect', '2', /names/],
+                  ['stick_dead', 999, /out of range/], ['cheat_walls', 2, /out of range/], ['language', 1, /names/], ['aspect', '2', /names/],
                   ['hd_textures', 'yes', /integer/], ['overlay', '', /integer/], ['overlay', ' 1', /integer/], ['fps', 'max', /integer/],
                   ['buttons', 'Switch', /names/], ['aspect', 'auto ', /names/], ['overlay', true, /integer or a string/], ['overlay', 1.5, /integer/],
                   ['overlay', null, /integer or a string/], ['overlay', {}, /integer or a string/], ['overlay', [1], /integer or a string/],

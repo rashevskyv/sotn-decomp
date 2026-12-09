@@ -118,9 +118,9 @@ It is one file: no network, no other file. Open it from disk in Chrome or Edge. 
 * Move: drag a row (a line shows where it lands) or use `Alt+Up`, `Alt+Down`, the "Move to..." button, or `M`. A category row stays in the top page.
 * Hide: the eye button or `Delete`. A hidden row goes to the Hidden bin; drag it back or press its eye.
 * Add a row for an existing ini key or an action ("Add row..."). Only a row that is not in the built-in layout can be deleted.
-* Defaults (the section "Defaults" below): every row with an ini key (or the key of its custom handler) shows a "Default" line with a control of the key type: a switch for 0/1, a number field with the limits (and the extra word, `max` of `scale`), a list of the names (and `auto`, `right`, `bottom` where the key takes them). "same for PC and Switch" by default; "Split PC / Switch" gives the platforms their own values. The built-in value is shown grey; a changed value is framed and has "Reset to built-in". `editor`, text and binding keys show a lock with the reason. The tab "All defaults" lists the 64 keys of `ini_defaults.json` by area, with a search, also the keys that have no row. The preview draws the default of the platform it shows (a value C draws, for example `scale`, as the plain word). The file gets `all` for a value equal on both platforms, `pc` and `switch` for the others, no value equal to the built-in one, keys in the order of `ini_defaults.json`. Opening a file drops (with a note) an entry the game would skip. The summary shows "defaults changed: N".
+* Defaults (the section "Defaults" below): every row with an ini key (or the key of its custom handler) shows a "Default" line with a control of the key type: a switch for 0/1, a number field with the limits (and the extra word, `max` of `scale`), a list of the names (and `auto`, `right`, `bottom` where the key takes them). "same for PC and Switch" by default; "Split PC / Switch" gives the platforms their own values. The built-in value is shown grey; a changed value is framed and has "Reset to built-in". A denied key (`editor`, `hd_dump`, `auto_recording`, `cheat_items`, `cheat_map`), text and binding keys show a lock with the reason. The tab "All defaults" lists the 64 keys of `ini_defaults.json` by area, with a search, also the keys that have no row. The preview draws the default of the platform it shows (a value C draws, for example `scale`, as the plain word). The file gets `all` for a value equal on both platforms, `pc` and `switch` for the others, no value equal to the built-in one, keys in the order of `ini_defaults.json`. Opening a file drops (with a note) an entry the game would skip. The summary shows "defaults changed: N".
 * Undo and redo (`Ctrl+Z`, `Ctrl+Y`). The work is kept in the browser, so a reload does not lose it. "Reset to default" asks first; it also takes back the defaults.
-* Checks run all the time with the rules of this document and of the loader: limits, unique ids, ASCII, `format`, handler and ini names, keys that need their custom row, category rows in the top page, reachable pages, a way back. Errors stop the download; warnings offer "Save anyway".
+* Checks run all the time with the rules of this document and of the loader: limits (nesting too), unique ids, ASCII, `format`, handler and ini names, keys that need their custom row, category rows in the top page, a top page with rows on the PC and on the Switch, reachable pages, a way back. Errors stop the download; warnings offer "Save anyway".
 * Download `menu.json` and put it next to `sotn.ini` (PC: next to `sotn.exe`; Switch: `switch/sotn-native/menu.json` over FTP). The translation downloads as `menu_<xx>.json`: save it as `lang/<xx>/menu.json`.
 
 What a hidden row is in the file: it is left out of the `rows` list of every page and stays in the `rows` object. The loader accepts a row that no page lists (it is read, checked and not shown; the built-in file has one: `map_100`), so the row can come back later. A hidden row still counts for the 128 rows and the 2048 tokens.
@@ -173,12 +173,14 @@ Keys that never take a default (one log line, the entry is skipped):
 | Keys | Why |
 |------|-----|
 | `editor` | It opens the tile editor server on the network without a password. Only `sotn.ini` or `--editor` turn it on. |
+| `hd_dump`, `auto_recording` | They write files (pictures, input recordings) with no user action. |
+| `cheat_items`, `cheat_map` | The save keeps what they give. |
 | `spawn` and the other text keys | A name or a path is not a setting a layout file should carry. |
 | `key_*`, `pad_*` (bindings) | Not a menu setting. |
 | `music_files`, `saturn_balance` | Legacy keys the program only reads. |
 | a key that is not in the table | Typo or a later version. |
 
-The cheat keys (`cheat_refill`, `cheat_invincible`, `cheat_walls`, `cheat_items`, `cheat_map`, `cheat_skip_prologue`) are plain toggles and are allowed.
+The other cheat keys (`cheat_refill`, `cheat_invincible`, `cheat_walls`, `cheat_skip_prologue`) are plain toggles and are allowed.
 `voice` takes a default only when the clips of that voice set are there, as with `sotn.ini`.
 
 The section is read alone, early, with the same hardening as the rest of the file: a plain file, at most 64 KiB, the token and depth limits, version 1.
