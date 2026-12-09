@@ -1,15 +1,15 @@
 # Rows of the shipped menu that are wider than the box, found by tools/lang/menu_lang.py width.
-# The line then scrolls (Marquee); the game still works. Format: lang view page row.
-# tools/test/run.py menu_width fails for a row that is over and not listed here.
+# The selected line scrolls (Marquee); a line that is not selected is cut at the box edge.
+# Format: lang view page row. tools/test/run.py menu_width fails for a row that is over and not listed here.
 #
-# The widest value is the one with the RESTART or NEXT STAGE word that shows after a change:
-# uk "< Увімк > Перезапуск", "< Додатково > Перезапуск", "< Увімк > Наступний етап";
-# es "< Sí > Siguiente fase". button_marks (es) is "< Auto: NINTENDO >" beside "Botones".
-uk pc display hd_textures
+# uk and es room_stitch, uk jp_cards and hd_stats: only the value with the RESTART or NEXT STAGE word
+# that shows after a change: uk "< Увімк > Перезапуск", "< Додатково > Перезапуск",
+# "< Увімк > Наступний етап"; es "< Sí > Siguiente fase".
+# es button_marks: "< Auto: NINTENDO >" beside "Iconos botones", each time AUTO finds a Nintendo pad
+# (the Switch always), no change needed.
 uk pc qol jp_cards
 uk pc developer hd_stats
 uk pc developer room_stitch
-uk switch display hd_textures
 uk switch qol jp_cards
 uk switch developer hd_stats
 uk switch developer room_stitch

@@ -84,6 +84,12 @@ int main(void) {
     CHECK(n == 3 && out[0] == 'a' - 0x20 && out[1] == 0x70 && out[2] == 0x72 &&
               (unsigned char)out[3] == 0xFF && !dropped,
           "cells by the map");
+    {
+        unsigned char m[ML_CMAP_REC] = {0xE9, 0, 0, 0, 0xFE};
+        MlCoder mark = {m, 1, 1}; // a map that gives the mark escape: dropped
+        n = MenuLang_Encode(&mark, "\xC3\xA9\xC3\xA9", 4, out, ML_TEXT, &dropped, drop);
+        CHECK(n == -2 && dropped == 2, "a cell of 0xFE or 0xFF is no cell");
+    }
     n = MenuLang_Encode(&cells, "\xE2\x82\xAC", 3, out, ML_TEXT, &dropped, drop);
     CHECK(n == -2 && dropped == 1, "no cell at all is -2");
     {

@@ -79,6 +79,7 @@ static int CellOf(const MlCoder* c, unsigned cp) {
     }
     if (c->cmap) {
         code = CmapFind(c, cp);
+        code = code >= 0xFE ? -1 : code; // the mark escape and the end mark of a line
     } else if (cp >= 0x20 && cp < 0x7F) { // as Add() in port_menu.c
         code = cp == '<' ? 0x02 : cp == '>' ? 0x1B : (int)cp - 0x20;
     }

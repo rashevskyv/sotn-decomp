@@ -277,10 +277,12 @@ class Words:
         return "".join(out)
 
     def squeezed_w(self, parts):
-        """The width after the game takes the space inside "< " and " >" (DrawMain)."""
+        """The width after the game takes the space inside "< " and " >" (DrawMain): the last " >"
+        anywhere ("< ON > RESTART" too), then a "< " at the start."""
         w_ = self.parts_w(parts)
         flat = "".join(p if isinstance(p, str) else "\0" for p in parts)
-        cut = (1 if flat.startswith("< ") else 0) + (1 if flat.endswith(" >") else 0)
+        k = flat.rfind(" >")
+        cut = (1 if k > 0 else 0) + (1 if flat.startswith("< ") and k != 1 else 0)
         return w_ - cut * self.cell
 
     def label_w(self, layout, row, tr):
@@ -374,7 +376,7 @@ def dump_check(lang, view, rows, layout):
                     i += 1
             return n
 
-        if px(label) != r["label"] and not any("tr" in x for x in ()):
+        if px(label) != r["label"]:
             bad.append(f"{lang} {view} {page}/{rid}: label is {px(label)} px in the dump, {r['label']} px here")
         if value != "-":
             widths = {r["_words"].parts_w(v) for v in r["_variants"]}

@@ -92,8 +92,8 @@ python3 tools/lang/menu_lang.py width --lang uk --translation lang/uk/menu.json
 `tools/lang/menu_lang.py width` checks that every row fits the box without a program build.
 For each row it adds the width of the label to the width of the widest value the row can show and compares the sum with the budget: 232 px, or 226 px on a page with more than 11 rows (a scroll bar).
 A letter is 6 px under en and 8 px under uk and es, a button mark 12 px.
-A value that does not fit first loses the two spaces inside its arrows, as the menu does.
-A row that is still too wide scrolls on the screen.
+A value that does not fit first loses the two spaces inside its arrows and the gap before it, as the menu does.
+A row that is still too wide scrolls while it is selected; a row that is not selected is cut at the box edge.
 
 ```
 python3 tools/lang/menu_lang.py width                      # en, uk and es, PC and Switch rows
@@ -103,7 +103,7 @@ python3 tools/lang/menu_lang.py width --known tools/lang/menu_width_known.txt
 
 The words come from the port json files, the values from a table in the tool that mirrors the `Val*` functions of `src/pc/port_menu.c`, the ini limits from `src/pc/ini_keys.h`.
 `--dump` checks the tool against the baselines of the `menu_dump` test (label widths, and that the value shown is one the tool lists).
-`tools/lang/menu_width_known.txt` lists the rows of the shipped menu that are too wide today (the RESTART and NEXT STAGE words after a change). The test `menu_width` fails for any other row.
+`tools/lang/menu_width_known.txt` lists the rows of the shipped menu that are too wide today (the RESTART and NEXT STAGE words after a change; es `button_marks` with "Auto: NINTENDO"). The test `menu_width` fails for any other row.
 Exit code 1: a row is over the budget and not known.
 
 ## Hard limits
