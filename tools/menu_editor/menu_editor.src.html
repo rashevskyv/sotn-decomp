@@ -108,6 +108,39 @@ dialog .item:hover:not(:disabled), dialog .item:focus-visible { background: var(
 dialog .item small { display: block; color: var(--dim); }
 dialog input[type=text] { width: 100%; }
 .fielderr { color: var(--err); font-size: .8rem; grid-column: 2; }
+/* ---- defaults: the "defaults" section of menu.json ---- */
+#viewTabs { margin: 10px 0 0; }
+#viewTabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.dnote { color: var(--dim); font-size: .88rem; }
+.chip.accent { color: var(--accent); font-weight: 600; }
+.dstrip { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin-top: 3px; font-size: .85rem; padding: 2px 6px; border-radius: 6px; border: 1px solid transparent; }
+.row > .dstrip { grid-column: 2 / -1; justify-self: start; }
+.dstrip.changed { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+.dstrip .dlab { color: var(--dim); font-weight: 600; }
+.dstrip .builtin { color: var(--hid); }
+.dstrip .pchip { font-size: .72rem; border: 1px solid var(--line); border-radius: 10px; padding: 0 8px; color: var(--dim); white-space: nowrap; }
+.dstrip .pchip.plat { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.dstrip input[type=number] { width: 6.5em; padding: 2px 6px; }
+.dstrip select { padding: 2px 6px; }
+.dstrip button { padding: 1px 8px; font-size: .8rem; }
+.dstrip button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.dstrip .ctl { display: inline-flex; gap: 4px; align-items: center; }
+.dstrip .ctl.changed select, .dstrip .ctl.changed input[type=number] { border-color: var(--warn); font-weight: 600; }
+.dstrip .lock { color: var(--dim); display: inline-flex; gap: 4px; align-items: center; }
+.dstrip .ddesc { flex-basis: 100%; color: var(--dim); font-size: .8rem; }
+.sw { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-weight: 600; }
+.sw input { appearance: none; -webkit-appearance: none; width: 34px; height: 18px; border-radius: 9px; background: var(--line); position: relative; margin: 0; cursor: pointer; transition: background .15s; }
+.sw input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left .15s; }
+.sw input:checked { background: var(--ok); }
+.sw input:checked::after { left: 18px; }
+#defaults { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px; margin: 8px 0; }
+#dSearch { flex: 1 1 260px; }
+table.dtable { width: 100%; border-collapse: collapse; }
+table.dtable th { text-align: left; padding: 8px 4px 2px; font-size: .95rem; border-bottom: 1px solid var(--line); }
+table.dtable td { padding: 4px; vertical-align: top; border-bottom: 1px solid var(--line); }
+table.dtable td.dname { width: 30%; overflow-wrap: anywhere; }
+table.dtable td.dname small { display: block; color: var(--dim); }
+table.dtable tr.changed td.dname { color: var(--warn); }
 footer { max-width: 1100px; margin: 12px auto 40px; padding: 0 12px; color: var(--dim); font-size: .8rem; }
 /* ---- the game preview (script id="preview") ---- */
 #layout { display: grid; max-width: 1680px; margin: 0 auto; padding: 0 12px; gap: 0 14px; align-items: start;
@@ -178,6 +211,7 @@ footer { max-width: 1100px; margin: 12px auto 40px; padding: 0 12px; color: var(
       <li>The standard menu is open, in English, Ukrainian and Spanish. Pick the language at the top: the tree and the game picture show it. The page edits in your browser and sends nothing anywhere.</li>
       <li>Double-click a name or press <kbd>F2</kbd> to rename it, <kbd>Shift+F2</kbd> for the help line. A rename changes the text of the language picked at the top. Drag rows to reorder them or to move them to another page. <kbd>Alt+Up</kbd> and <kbd>Alt+Down</kbd> move a row, <kbd>M</kbd> asks for a page, <kbd>Delete</kbd> hides a row. BACK, CLOSE and the rows that open a page cannot be hidden.</li>
       <li>Click a row in the game picture to select it in the tree. Click the selected row again to open its page, or BACK to go back.</li>
+      <li>Defaults: a row with a setting shows its <strong>Default</strong> under the name. Change it there, or in the tab <strong>All defaults</strong> (every setting, also those with no row). <strong>Split PC / Switch</strong> gives the two platforms different values; <strong>Reset to built-in</strong> takes the change back. The game uses a default only for a key that <code>sotn.ini</code> does not hold.</li>
       <li>A hidden row is not in any page. It stays in the file and waits in the Hidden bin, so you can drag it back.</li>
       <li>Advanced: the files. <code>menu.json</code> goes next to <code>sotn.ini</code> (PC: next to <code>sotn.exe</code>; Switch: <code>switch/sotn-native/menu.json</code> over FTP); a translation goes to <code>lang/uk/menu.json</code> or <code>lang/es/menu.json</code>.</li>
     </ul>
@@ -190,7 +224,7 @@ footer { max-width: 1100px; margin: 12px auto 40px; padding: 0 12px; color: var(
     <button id="bCollapse" type="button">Collapse all</button>
     <button id="bAdd" type="button">Add row...</button>
     <span class="sep"></span>
-    <button id="bReset" type="button">Reset to default</button>
+    <button id="bReset" type="button" title="The built-in layout, with no changed defaults">Reset to default</button>
   </div>
   <details id="advanced"><summary>Advanced: files</summary>
   <div class="bar" id="loadbar">
@@ -225,7 +259,20 @@ footer { max-width: 1100px; margin: 12px auto 40px; padding: 0 12px; color: var(
     <p><strong>No menu is open.</strong></p>
     <p>Drop a <code>menu.json</code> here, or use the buttons above.</p>
   </div>
+  <div class="bar" id="viewTabs" role="tablist" aria-label="View">
+    <button id="tabTree" type="button" role="tab" aria-selected="true" aria-controls="tree">Menu tree</button>
+    <button id="tabDefaults" type="button" role="tab" aria-selected="false" aria-controls="defaults">All defaults</button>
+    <span class="dnote"><strong>Default</strong> = the value a setting has at the start. Defaults apply only to keys missing from sotn.ini; the ini wins.</span>
+  </div>
   <div id="tree" role="tree" aria-label="Menu" hidden></div>
+  <section id="defaults" aria-label="All defaults" hidden>
+    <div class="bar">
+      <input id="dSearch" type="text" placeholder="Search a key, a row name or its text..." aria-label="Search the defaults" spellcheck="false" autocomplete="off">
+      <label><input type="checkbox" id="dChanged"> changed only</label>
+      <span id="dCount" class="dnote"></span>
+    </div>
+    <div id="dTable"></div>
+  </section>
   <div id="problems" hidden></div>
 </main>
 <footer>The checks follow <code>src/pc/menu_json.c</code> and <code>src/pc/port_menu.c</code> (docs/MENU_JSON.md). The preview draws a page as <code>DrawMain</code> and <code>Box</code> of port_menu.c do, with the game's fonts; a row in red is wider than the box with its widest value (the rule of <code>tools/lang/menu_lang.py width</code>). Values are the defaults of a first run.</footer>
@@ -243,6 +290,7 @@ const EMBED = {
   defaultText: "/*@@DEFAULT@@*/",
   keys: "/*@@KEYS@@*/",
   handlers: "/*@@HANDLERS@@*/",
+  defaults: "/*@@DEFAULTS@@*/",
 };
 const MenuModel = (() => {
   // the limits of src/pc/menu_json.h and docs/MENU_JSON.md
@@ -276,6 +324,99 @@ const MenuModel = (() => {
     return !!d;
   }
 
+  // ---- the "defaults" section (docs/MENU_JSON.md "Defaults") ------------------------
+  // The doc keeps doc.defaults = {key: {pc?, switch?}}: only the values that are not the built-in one.
+  // DKEYS: the keys of ini_defaults.json (made from ini_keys.h and ini_keys.c), in the order of that file.
+  const DKEYS = new Map(EMBED.defaults.keys.map(k => [k.key, k]));
+  const NOT_DEFAULTABLE = {};
+  for (const [kind, why] of [['text', 'a text key (a name or a path) has no default here'], ['binding', 'a key binding has no default here'], ['legacy', 'a legacy key']])
+    for (const k of EMBED.defaults.not_defaultable[kind] || []) NOT_DEFAULTABLE[k] = why;
+  const DPLATS = ['pc', 'switch'];
+  const has = (o, k) => isObj(o) && Object.prototype.hasOwnProperty.call(o, k);
+  // the words a key takes: a choice key its names and extra words, a number key its extra words (scale: max)
+  const defaultWords = key => key.type === 'choice' ? [...key.choices, ...key.extra] : key.extra;
+  // null when the game takes the value for the key, else why it skips the entry:
+  // the value shape of ParseDefaultSection (menu_json.c), then PortIni_CheckDefault (ini_keys.c)
+  function checkDefault(name, v) {
+    let text;
+    if (typeof v === 'number') {
+      if (!Number.isInteger(v) || String(v).length > 7) return 'the value is not an integer';
+      text = String(v);
+    } else if (typeof v === 'string') {
+      if (v.length > 23) return 'the value is too long (23 characters at most)';
+      if (!asciiOk(v)) return 'the value has a character that is not plain ASCII';
+      text = v;
+    } else return 'the value is not an integer or a string';
+    const key = DKEYS.get(name);
+    if (!key) return NOT_DEFAULTABLE[name] || 'not a key of sotn.ini';
+    if (key.denied) return key.reason;
+    if (key.type === 'choice') return defaultWords(key).includes(text) ? null : 'not one of the names of this key';
+    if (!/^[+-]?\d+$/.test(text)) return key.extra.includes(text) ? null : 'not an integer';
+    return +text < key.min || +text > key.max ? 'out of range for this key' : null;
+  }
+  // as the editor keeps and writes a value: the digits of a number key as a number, a word as a string
+  const normDefault = (name, v) => { const k = DKEYS.get(name); return k && k.type === 'int' && typeof v === 'string' && /^[+-]?\d+$/.test(v) ? +v : v; };
+  const builtinDefault = (name, plat) => DKEYS.get(name)[plat];
+  // the value a platform starts with when sotn.ini lacks the key
+  function getDefault(doc, name, plat) {
+    const d = doc.defaults && doc.defaults[name];
+    return d && d[plat] !== undefined ? d[plat] : builtinDefault(name, plat);
+  }
+  const defaultChanged = (doc, name, plat) => getDefault(doc, name, plat) !== builtinDefault(name, plat);
+  const defaultsChanged = doc => Object.keys(doc.defaults || {}).length;
+  function storeDefault(doc, name, pc, sw) {
+    doc.defaults = doc.defaults || {};
+    const e = {};
+    if (pc !== builtinDefault(name, 'pc')) e.pc = pc;
+    if (sw !== builtinDefault(name, 'switch')) e.switch = sw;
+    if (Object.keys(e).length) doc.defaults[name] = e; else delete doc.defaults[name];
+  }
+  // set the default of one platform ('pc', 'switch') or of both ('both'): an error text, or null when done
+  function setDefault(doc, name, plat, v) {
+    v = normDefault(name, v);
+    const e = checkDefault(name, v);
+    if (e) return e;
+    storeDefault(doc, name, plat === 'switch' ? getDefault(doc, name, 'pc') : v, plat === 'pc' ? getDefault(doc, name, 'switch') : v);
+    return null;
+  }
+  function resetDefault(doc, name) { if (doc.defaults) delete doc.defaults[name]; return null; }
+  // the file form: "all" holds a value both platforms take, "pc" and "switch" the others; a value equal to
+  // the built-in one is left out; keys in the order of ini_defaults.json; empty sections are left out
+  function defaultSections(doc) {
+    const s = { all: {}, pc: {}, switch: {} };
+    for (const name of DKEYS.keys()) {
+      if (!has(doc.defaults, name)) continue;
+      const pc = getDefault(doc, name, 'pc'), sw = getDefault(doc, name, 'switch');
+      if (pc === sw) s.all[name] = pc;
+      else for (const [p, v] of [['pc', pc], ['switch', sw]]) if (v !== builtinDefault(name, p)) s[p][name] = v;
+    }
+    for (const k of Object.keys(s)) if (!Object.keys(s[k]).length) delete s[k];
+    return s;
+  }
+  // the section of a file. An entry the game skips is dropped with a note; a section that is not an
+  // object makes the game ignore every default, so then the editor keeps none.
+  function parseDefaults(j, notes) {
+    const doc = { defaults: {} };
+    if (j === undefined) return doc.defaults;
+    const none = why => { notes.push(`defaults: ${why}, the game ignores every default: none kept`); return {}; };
+    if (!isObj(j)) return none('the section is not an object');
+    for (const s of Object.keys(j)) if (!PLATFORMS.includes(s)) notes.push(`defaults: "${s}" is not all, pc or switch: the game ignores it, dropped`);
+    for (const s of PLATFORMS) if (has(j, s) && !isObj(j[s])) return none(`"${s}" is not an object`);
+    const val = { all: {}, pc: {}, switch: {} };
+    for (const s of PLATFORMS) {
+      for (const [name, raw] of Object.entries(j[s] || {})) {
+        const e = checkDefault(name, raw);
+        if (e) notes.push(`defaults: ${s} "${name}": ${e}, dropped (the game skips it)`);
+        else val[s][name] = normDefault(name, raw);
+      }
+    }
+    for (const name of DKEYS.keys()) {
+      const pick = p => has(val[p], name) ? val[p][name] : has(val.all, name) ? val.all[name] : builtinDefault(name, p);
+      storeDefault(doc, name, pick('pc'), pick('switch'));
+    }
+    return doc.defaults;
+  }
+
   // ---- parse and write -----------------------------------------------------
   // The doc: {cats: [{id, label?, ..., rows: [id]}], rows: {id: row}, meta: {origin: {id: {page, before}}}}.
   // meta is the editor's memory (where a hidden row sat); it is never written to the file.
@@ -306,7 +447,7 @@ const MenuModel = (() => {
       cats.push(cat);
     }
     if (!cats.length || !cats[0].rows.length) throw new Error('the top page has no rows');
-    return { doc: { cats, rows, meta: { origin: {} } }, notes };
+    return { doc: { cats, rows, defaults: parseDefaults(j.defaults, notes), meta: { origin: {} } }, notes };
   }
 
   const inline = v => Array.isArray(v) ? '[' + v.map(inline).join(', ') + ']'
@@ -320,7 +461,13 @@ const MenuModel = (() => {
   }
   // stable key order, one row per line, plain ASCII
   function serializeLayout(doc) {
-    const L = ['{', ' "version": 1,', ' "categories": ['];
+    const L = ['{', ' "version": 1,'], ds = defaultSections(doc), dk = Object.keys(ds);
+    if (dk.length) {
+      L.push(' "defaults": {');
+      dk.forEach((s, i) => L.push('  ' + JSON.stringify(s) + ': ' + inline(ds[s]) + (i < dk.length - 1 ? ',' : '')));
+      L.push(' },');
+    }
+    L.push(' "categories": [');
     doc.cats.forEach((c, i) => L.push('  ' + inline(ordered(c, CAT_ORDER)) + (i < doc.cats.length - 1 ? ',' : '')));
     L.push(' ],', ' "rows": {');
     const ids = Object.keys(doc.rows);
@@ -354,7 +501,10 @@ const MenuModel = (() => {
   // jsmn token count: every string, number, array and object is one token
   const tokens = v => Array.isArray(v) ? 1 + v.reduce((n, x) => n + tokens(x), 0)
     : isObj(v) ? 1 + Object.values(v).reduce((n, x) => n + 1 + tokens(x), 0) : 1;
-  const docTokens = doc => tokens({ version: 1, categories: doc.cats.map(c => ordered(c, CAT_ORDER)), rows: doc.rows });
+  const docTokens = doc => {
+    const ds = defaultSections(doc);
+    return tokens({ version: 1, ...(Object.keys(ds).length ? { defaults: ds } : {}), categories: doc.cats.map(c => ordered(c, CAT_ORDER)), rows: doc.rows });
+  };
 
   // ---- reading the rows ------------------------------------------------------
   const refs = doc => { const s = new Set(); doc.cats.forEach(c => c.rows.forEach(r => s.add(r))); return s; };
@@ -458,6 +608,12 @@ const MenuModel = (() => {
       }
     }
     cats.forEach((c, i) => { if (i > 0) c.rows.forEach(id => { if (rows[id] && rows[id].type === 'category') add('error', `category row "${id}" is in page "${c.id}"`, 'category rows belong in the first page only', { row: id, page: i }); }); });
+    for (const [name, d] of Object.entries(doc.defaults || {})) {
+      for (const p of DPLATS) {
+        const e = isObj(d) && d[p] !== undefined ? checkDefault(name, d[p]) : null;
+        if (e) add('error', `default of ${name} on ${p === 'pc' ? 'PC' : 'Switch'}: ${e}`, 'a default takes the values of sotn.ini (ini_defaults.json); the game skips this entry', { dkey: name });
+      }
+    }
     const tk = docTokens(doc), bytes = utf8(serializeLayout(doc));
     if (tk > LIM.tokens) add('error', `${tk} JSON tokens`, 'at most 2048 JSON tokens');
     if (bytes > LIM.bytes) add('error', `${bytes} bytes`, 'at most 64 KiB');
@@ -641,9 +797,17 @@ const MenuModel = (() => {
   };
 
   const def = () => parseLayout(EMBED.defaultText).doc;
+  // the ini key whose default a row shows: its ini key, or the key of its handler (custom rows)
+  const OWN_KEY = Object.fromEntries(Object.entries(OWN).map(([k, hd]) => [hd, k]));
+  function defaultKeyOf(r) {
+    const k = r && (r.ini || OWN_KEY[r.handler] || r.handler);
+    return k && (DKEYS.has(k) || NOT_DEFAULTABLE[k]) ? k : null;
+  }
   return { LIM, KEYS, HANDLERS, OWN, parseLayout, serializeLayout, parseTr, serializeTr, looksLikeLayout, validate, validateTr,
            stats, refs, hiddenIds, pageOf, layoutText, keyKind, blockHide, hide, canPlace, place, show, addRow, deleteRow,
-           checkLayoutText, checkTrText, setLayoutText, diff, diffText, def, clone, tokens, formatOk, handlerKind };
+           checkLayoutText, checkTrText, setLayoutText, diff, diffText, def, clone, tokens, formatOk, handlerKind,
+           DKEYS, NOT_DEFAULTABLE, checkDefault, normDefault, builtinDefault, getDefault, defaultChanged, defaultsChanged,
+           setDefault, resetDefault, defaultSections, defaultWords, defaultKeyOf };
 })();
 if (typeof globalThis !== 'undefined') globalThis.MenuModel = MenuModel;
 </script>
@@ -672,7 +836,7 @@ const DEF = M.def();
 
 // S: the whole state. Undo keeps JSON copies of {doc, tr}.
 const S = { doc: null, tr: null, mode: 'layout', expanded: new Set(), sel: null, editing: null, undo: [], redo: [],
-            issues: [], drag: null, drop: null, dropErr: null, msgTimer: 0 };
+            issues: [], drag: null, drop: null, dropErr: null, msgTimer: 0, view: 'tree', dsplit: new Set() };
 
 // ---- persistence --------------------------------------------------------------
 function persist() {
@@ -731,6 +895,116 @@ function setText(id, field, v) {
   const e = v || field === 'label' ? M.checkLayoutText(field, v) : null; if (e) return e;
   M.setLayoutText(S.doc, id, field, v);
   return null;
+}
+
+// ---- defaults: the value a setting starts with when sotn.ini lacks the key ("defaults" of menu.json) -------
+// The values live in S.doc.defaults, so undo, the browser copy, files and the cloud keep them with the layout.
+const PLAT_NAME = { pc: 'PC', switch: 'Switch' };
+const isToggleKey = k => k.type === 'int' && k.min === 0 && k.max === 1 && !k.extra.length;
+const dWord = (k, v) => isToggleKey(k) ? (v ? 'ON' : 'OFF') : String(v);
+function lockSvg() {
+  const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', '14'); s.setAttribute('height', '14'); s.setAttribute('aria-hidden', 'true');
+  p.setAttribute('d', 'M6 11h12v10H6zM8.5 11V8a3.5 3.5 0 017 0v3');
+  p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '2');
+  s.append(p); return s;
+}
+function changeDefault(k, plat, v) {
+  edit(() => {
+    const e = M.setDefault(S.doc, k.key, plat, v);
+    return e && `default of ${k.key}: ${e}` + (k.type === 'int' && /range|integer/.test(e) ? ` (${k.min} to ${k.max}${k.extra.length ? ' or ' + k.extra.join(', ') : ''})` : '');
+  }, `Default of ${k.key}${plat === 'both' ? '' : ' on ' + PLAT_NAME[plat]}: ${dWord(k, M.normDefault(k.key, v))}.`);
+}
+// the control of one platform ('pc', 'switch') or of both ('both'), as the type of the key asks
+function dControl(k, plat, v, tab) {
+  const changed = plat === 'both' ? ['pc', 'switch'].some(p => M.defaultChanged(S.doc, k.key, p)) : M.defaultChanged(S.doc, k.key, plat);
+  const ctl = h('span', { class: 'ctl' + (changed ? ' changed' : '') }), id = k.key + ':' + plat;
+  const label = `Default of ${k.key}` + (plat === 'both' ? '' : ' on ' + PLAT_NAME[plat]);
+  if (isToggleKey(k)) {
+    ctl.append(h('label', { class: 'sw' }, h('input', { type: 'checkbox', role: 'switch', checked: !!v, tabindex: tab, 'data-dctl': id, 'aria-label': label,
+      onchange: ev => changeDefault(k, plat, ev.target.checked ? 1 : 0) }), v ? 'ON' : 'OFF'));
+  } else if (k.type === 'choice') {
+    ctl.append(h('select', { tabindex: tab, 'data-dctl': id, 'aria-label': label, onchange: ev => changeDefault(k, plat, ev.target.value) },
+      ...M.defaultWords(k).map(w => h('option', { value: w, selected: w === v }, w))));
+  } else {
+    const word = typeof v === 'string', back = M.builtinDefault(k.key, plat === 'switch' ? 'switch' : 'pc');
+    const num = h('input', { type: 'number', min: String(k.min), max: String(k.max), step: '1', value: word ? '' : String(v), disabled: word,
+      tabindex: tab, 'data-dctl': id, 'aria-label': `${label} (${k.min} to ${k.max})`, title: `${k.min} to ${k.max}` });
+    const commit = () => { const raw = num.value.trim(); if (raw !== '' && raw !== String(v)) changeDefault(k, plat, raw); };
+    num.addEventListener('change', commit);
+    num.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); commit(); } });
+    ctl.append(num);
+    for (const w of k.extra) {
+      ctl.append(h('button', { type: 'button', 'aria-pressed': String(v === w), tabindex: tab, 'data-dctl': id + ':' + w, title: v === w ? `Use a number instead of ${w}` : `Use the word ${w}`,
+        onclick: () => changeDefault(k, plat, v === w ? (typeof back === 'number' ? back : k.min) : w) }, w));
+    }
+  }
+  return ctl;
+}
+// the "Default" line of a key: in a tree row, in the tab All defaults and in Details
+function defaultStrip(name, full, tab) {
+  const k = M.DKEYS.get(name), strip = h('div', { class: 'dstrip', 'data-dstrip': name });
+  if (!k || k.denied) {
+    const why = k ? k.reason.replace(/^denied: /, '') : M.NOT_DEFAULTABLE[name];
+    strip.append(h('span', { class: 'lock', title: 'The game refuses a default for this key' }, lockSvg(), `Default locked: ${why}. Only sotn.ini sets it.`));
+    if (full && k) strip.append(h('span', { class: 'ddesc' }, k.description));
+    return strip;
+  }
+  const pc = M.getDefault(S.doc, name, 'pc'), sw = M.getDefault(S.doc, name, 'switch');
+  const changed = M.defaultChanged(S.doc, name, 'pc') || M.defaultChanged(S.doc, name, 'switch');
+  if (changed) strip.classList.add('changed');
+  strip.append(h('span', { class: 'dlab' }, 'Default'));
+  if (k.saved_on_switch === false && pc === sw) {
+    // a desktop key (fullscreen): the Switch has no such setting, so there is nothing to split
+    strip.append(dControl(k, 'both', pc, tab), h('span', { class: 'pchip', title: 'The Switch does not use this setting' }, 'PC setting'));
+  } else if (pc === sw && !S.dsplit.has(name)) {
+    strip.append(dControl(k, 'both', pc, tab), h('span', { class: 'pchip', title: 'PC and Switch start with the same value' }, 'same for PC and Switch'),
+      h('button', { type: 'button', tabindex: tab, title: 'Give PC and Switch different defaults', onclick: () => { S.dsplit.add(name); render(); } }, 'Split PC / Switch'));
+  } else {
+    for (const [p, v] of [['pc', pc], ['switch', sw]]) strip.append(h('span', { class: 'pchip plat' }, PLAT_NAME[p]), dControl(k, p, v, tab));
+    strip.append(h('button', { type: 'button', tabindex: tab, title: 'The Switch takes the PC value',
+      onclick: () => { S.dsplit.delete(name); if (pc !== sw) changeDefault(k, 'both', pc); else render(); } }, 'Same for both'));
+  }
+  strip.append(h('span', { class: 'builtin', title: 'The value built into the game' },
+    k.pc === k.switch ? `built-in: ${dWord(k, k.pc)}` : `built-in: PC ${dWord(k, k.pc)}, Switch ${dWord(k, k.switch)}`));
+  if (changed) strip.append(h('button', { type: 'button', tabindex: tab, onclick: () => { S.dsplit.delete(name); edit(() => M.resetDefault(S.doc, name), `Default of ${name}: back to built-in.`); } }, 'Reset to built-in'));
+  if (full) strip.append(h('span', { class: 'ddesc' }, k.description));
+  return strip;
+}
+// the area of a key in the tab All defaults: the page of the built-in layout that holds its row
+const AREA = (() => {
+  const out = {};
+  const title = i => { if (!i) return 'Top menu'; const c = DEF.cats[i], op = Object.keys(DEF.rows).find(id => DEF.rows[id].opens === c.id); return (op && M.layoutText(DEF, op, 'label')) || c.label || c.id; };
+  DEF.cats.forEach((c, i) => c.rows.forEach(id => { const k = M.defaultKeyOf(DEF.rows[id]); if (k && (!out[k] || !out[k].i)) out[k] = { i, name: title(i) }; }));
+  return out;
+})();
+function renderDefaults() {
+  const on = S.view === 'defaults' && !!S.doc;
+  $('#viewTabs').hidden = !S.doc; $('#defaults').hidden = !on;
+  $('#tabTree').setAttribute('aria-selected', String(!on)); $('#tabDefaults').setAttribute('aria-selected', String(on));
+  if (!on) return;
+  const q = $('#dSearch').value.trim().toLowerCase(), only = $('#dChanged').checked, groups = new Map();
+  let shown = 0;
+  for (const k of M.DKEYS.values()) {
+    const names = [...new Set(Object.keys(S.doc.rows).filter(id => M.defaultKeyOf(S.doc.rows[id]) === k.key).map(id => textOf(id, 'label').text || id))];
+    const changed = !!(S.doc.defaults || {})[k.key];
+    if ((only && !changed) || (q && ![k.key, k.description, ...names].some(t => t.toLowerCase().includes(q)))) continue;
+    const a = AREA[k.key] || { i: 99, name: 'Not in the menu (no row: only a default)' };
+    if (!groups.has(a.name)) groups.set(a.name, { i: a.i, list: [] });
+    groups.get(a.name).list.push({ k, names, changed });
+    shown++;
+  }
+  const table = h('table', { class: 'dtable' });
+  [...groups].sort((x, y) => x[1].i - y[1].i).forEach(([area, g]) => {
+    const tb = h('tbody', {}, h('tr', {}, h('th', { colspan: '2' }, area)));
+    for (const { k, names, changed } of g.list) {
+      tb.append(h('tr', { class: changed ? 'changed' : null }, h('td', { class: 'dname' }, h('code', {}, k.key), names.length ? h('small', {}, 'row: ' + names.join(', ')) : null),
+        h('td', {}, defaultStrip(k.key, true, '0'))));
+    }
+    table.append(tb);
+  });
+  $('#dTable').replaceChildren(shown ? table : h('p', { class: 'empty' }, 'No key matches.'));
+  $('#dCount').textContent = `${shown} of ${M.DKEYS.size} keys shown; ${M.defaultsChanged(S.doc)} changed`;
 }
 
 // ---- tree --------------------------------------------------------------------------
@@ -798,6 +1072,8 @@ function rowEl(id, page, index, hiddenCtx) {
   acts.append(btn('details', 'Details', 'All fields of the row (Enter)', 'Details'));
   if (!DEF.rows[id]) acts.append(btn('delete', 'Delete', 'Delete this row (it is not a built-in row)', 'Delete'));
   row.append(acts);
+  const dk = M.defaultKeyOf(r);
+  if (dk) row.append(defaultStrip(dk, false, tab)); // the whole width under the name and the buttons
   for (const e of errs) row.append(h('div', { class: 'rowerr' }, `${e.msg} (rule: ${e.rule})`));
   for (const e of warns) row.append(h('div', { class: 'rowwarn' }, e.msg));
   li.append(row);
@@ -819,7 +1095,7 @@ function pageList(page, hiddenCtx) {
 }
 function renderTree() {
   const tree = $('#tree');
-  tree.hidden = !S.doc; $('#welcome').hidden = !!S.doc;
+  tree.hidden = !S.doc || S.view === 'defaults'; $('#welcome').hidden = !!S.doc;
   if (!S.doc) return;
   const doc = S.doc, root = h('ul', { class: 'tree', role: 'group' });
   root.append(h('li', {}, h('div', { class: 'sect' }, 'Top menu', h('small', {}, '(the page that opens first; a category row opens its own page)')), pageList(0, false)));
@@ -858,6 +1134,7 @@ function renderStatus() {
     chip(`pages ${s.pages}/8`, s.pages > 8 ? 'bad' : ''), chip(`rows ${s.rows}/128`, s.rows > 128 ? 'bad' : ''),
     chip(`hidden ${s.hidden}`), chip(`tokens ${s.tokens}/2048`, s.tokens > 2048 ? 'bad' : ''), chip(`${s.bytes} bytes`),
     chip('vs built-in: ' + M.diffText(M.diff(S.doc, DEF))),
+    chip(`defaults changed: ${M.defaultsChanged(S.doc)}`, M.defaultsChanged(S.doc) ? 'accent' : ''),
     S.tr ? chip(`translation: ${Object.keys(S.tr.map).length} entries, ${trChanged()} changed`) : null].filter(Boolean));
 }
 function renderProblems() {
@@ -868,7 +1145,8 @@ function renderProblems() {
   const ul = h('ul');
   for (const x of all) {
     const where = x.row ? h('a', { tabindex: '0', 'data-goto': x.row }, x.row)
-      : x.page != null ? h('a', { tabindex: '0', 'data-gopage': String(x.page) }, 'page ' + (S.doc.cats[x.page] || {}).id) : (x.key || '');
+      : x.page != null ? h('a', { tabindex: '0', 'data-gopage': String(x.page) }, 'page ' + (S.doc.cats[x.page] || {}).id)
+      : x.dkey ? h('a', { tabindex: '0', 'data-dkey': x.dkey }, 'default ' + x.dkey) : (x.key || '');
     ul.append(h('li', { class: x.lvl }, x.lvl === 'error' ? 'Error' : 'Warning', x.tr ? ' (translation)' : '', ' ', where, ': ', x.msg, x.rule ? h('span', { class: 'rule' }, ` Rule: ${x.rule}.`) : ''));
   }
   box.replaceChildren(h('strong', {}, `Problems (${all.length})`), ul);
@@ -881,10 +1159,16 @@ function renderBars() {
   document.querySelectorAll('input[name=mode]').forEach(i => { i.checked = i.value === S.mode; });
 }
 function render() {
-  const hadFocus = document.activeElement && document.activeElement.closest && document.activeElement.closest('#tree');
+  const ae = document.activeElement, hadFocus = ae && ae.closest && ae.closest('#tree');
+  // a default control keeps the focus over a render (the tree, the tab All defaults and Details are drawn again)
+  const dfoc = ae && ae.dataset && ae.dataset.dctl ? { ctl: ae.dataset.dctl, row: ae.closest('.row') && ae.closest('.row').dataset.key, box: ae.closest('#tree, #dTable, dialog') } : null;
   if (S.doc) S.issues = M.validate(S.doc);
-  renderStatus(); renderTree(); renderProblems(); renderBars(); persist();
+  renderStatus(); renderTree(); renderDefaults(); renderProblems(); renderBars(); persist();
+  if (S.doc) dlg.querySelectorAll('[data-dstrip]').forEach(el => el.replaceWith(defaultStrip(el.dataset.dstrip, true, '0')));
+  const dEl = dfoc && dfoc.box && (dfoc.row ? dfoc.box.querySelector(`[data-key="${CSS.escape(dfoc.row)}"]`) : dfoc.box);
+  const dCtl = dEl && dEl.querySelector(`[data-dctl="${CSS.escape(dfoc.ctl)}"]`);
   if (S.editing) { const inp = $('input.edit'); if (inp) { inp.focus(); inp.select(); } }
+  else if (dCtl) dCtl.focus({ preventScroll: true });
   else if (hadFocus && S.sel) { const el = $(`[data-key="${CSS.escape(S.sel)}"]`); if (el) el.focus({ preventScroll: true }); }
 }
 
@@ -897,7 +1181,7 @@ function select(key, focus) {
   S.sel = key;
   document.querySelectorAll('.row').forEach(r => {
     const on = r.dataset.key === key; r.classList.toggle('sel', on); r.tabIndex = on ? 0 : -1;
-    r.querySelectorAll('button:not(.caret)').forEach(b => { b.tabIndex = on ? 0 : -1; });
+    r.querySelectorAll('button:not(.caret), .dstrip input, .dstrip select').forEach(b => { b.tabIndex = on ? 0 : -1; });
   });
   if (focus) { const el = $(`[data-key="${CSS.escape(key)}"]`); if (el) { el.focus(); el.scrollIntoView({ block: 'nearest' }); } }
 }
@@ -999,7 +1283,16 @@ $('#problems').addEventListener('click', ev => {
   const a = ev.target.closest('a'); if (!a) return;
   if (a.dataset.goto) goToRow(a.dataset.goto);
   else if (a.dataset.gopage && +a.dataset.gopage > 0) { S.expanded.add(S.doc.cats[+a.dataset.gopage].id); render(); }
+  else if (a.dataset.dkey) { S.view = 'defaults'; $('#dSearch').value = a.dataset.dkey; render(); }
 });
+// the tabs Menu tree / All defaults
+$('#tabTree').addEventListener('click', () => { S.view = 'tree'; render(); });
+$('#tabDefaults').addEventListener('click', () => { S.view = 'defaults'; S.editing = null; render(); $('#dSearch').focus(); });
+$('#dSearch').addEventListener('input', renderDefaults);
+$('#dChanged').addEventListener('change', renderDefaults);
+// a default control in a row: no row drag starts from it (the text of a number field can be selected)
+tree.addEventListener('pointerdown', ev => { const r = ev.target.closest && ev.target.closest('.dstrip') && ev.target.closest('.row'); if (r) r.draggable = false; });
+tree.addEventListener('pointerup', ev => { const r = ev.target.closest && ev.target.closest('.row'); if (r && !S.editing) r.draggable = true; });
 $('#problems').addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches('a')) ev.target.click(); });
 // open the groups that hold the row, then focus its first slot
 function goToRow(id) {
@@ -1123,6 +1416,8 @@ function detailsDialog(ref) {
   fld('word', 'Port word', h('input', { type: 'number', min: '-1', max: '9999', value: String(r.word === undefined ? -1 : r.word) }));
   fld('help_word', 'Help port word', h('input', { type: 'number', min: '-1', max: '9999', value: String(r.help_word === undefined ? -1 : r.help_word) }));
   form.append(h('p', { class: 'usage' }, 'A port word is the number of the Ukrainian and Spanish text in the port table. -1 shows the English text in every language. Labels are capitals.'));
+  const dk = M.defaultKeyOf(r);
+  if (dk) form.append(h('div', { class: 'field' }, h('span', {}, `Default of ${dk} (changes at once)`), defaultStrip(dk, true, '0')));
   form.append(h('div', { class: 'btns' }, closeBtn('Cancel'), h('button', { class: 'primary', type: 'submit' }, 'Apply')));
   form.addEventListener('submit', ev => {
     ev.preventDefault();
@@ -1276,7 +1571,7 @@ $('#bNewTr').addEventListener('click', () => {
   say(`New empty ${lang} translation. Rename rows to add entries; a row with no entry keeps its normal text.`, 'ok'); render();
 });
 $('#bDefault').addEventListener('click', () => { if (S.doc) ask('Replace the open menu with the built-in layout? Undo brings it back.', 'Replace', loadDefault); else loadDefault(); });
-$('#bReset').addEventListener('click', () => ask('Reset the layout to the built-in default? The translation stays. Undo brings it back.', 'Reset', loadDefault));
+$('#bReset').addEventListener('click', () => ask('Reset the layout and the defaults to the built-in ones? The translation stays. Undo brings it back.', 'Reset', loadDefault));
 $('#bUndo').addEventListener('click', undo);
 $('#bRedo').addEventListener('click', redo);
 $('#bExpand').addEventListener('click', () => { S.doc.cats.forEach(c => S.expanded.add(c.id)); render(); });
@@ -1419,22 +1714,37 @@ const MenuPreview = (() => {
   const label = (doc, id, lang, tr) => { const t = texts(doc, id); return addT([], lang, tr && tr[id], t.word, t.label); };
   const help = (doc, id, lang, tr) => { const t = texts(doc, id); return addT([], lang, tr && tr[id + '.help'], t.helpWord, t.help); };
   const hasValue = r => ['toggle', 'number', 'choice', 'custom'].includes(r.type);
-  // ItemValue with the settings of a first run; null for a row with no value.
-  // A value drawn by C (a handler) is the one of the menu_dump baseline.
+  // ItemValue with the settings of a first run: the default of the platform (a "defaults" value of the
+  // layout, else the built-in one); null for a row with no value.
+  // A value drawn by C (a handler) is the one of the menu_dump baseline; with a changed default it is the
+  // plain value word in < > and marked .approx (ponytail: the C text, e.g. "< AUTO: PS >", is not modelled).
   function value(doc, id, lang, plat) {
     const r = doc.rows[id];
     if (!r || !hasValue(r)) return null;
     const hd = r.handler && HANDLERS.get(r.handler);
+    const MM = MenuModel, dk = MM.defaultKeyOf(r), dkey = dk && MM.DKEYS.get(dk);
+    const onOff = (out, on) => add(word(add(out, lang, '< '), lang, on ? D.P.P_ON : D.P.P_OFF, on ? 'ON' : 'OFF'), lang, ' >');
     if (hd && VALUE_KINDS.has(hd.kind)) {
+      if (dkey && MM.defaultChanged(doc, dk, plat)) {
+        const v = MM.getDefault(doc, dk, plat);
+        const out = dkey.type === 'int' && dkey.min === 0 && dkey.max === 1 ? onOff([], v) : add([], lang, '< ' + String(v).toUpperCase() + ' >');
+        out.approx = true;
+        return out;
+      }
       const v = (D.values[lang] || {})[plat] || {}, f = v[r.handler] !== undefined ? v[r.handler] : ((D.values[lang] || {}).pc || {})[r.handler];
       return f === undefined ? add([], lang, '< ? >') : fromDump(lang, f);
     }
-    const key = KEYS.get(r.ini), dflt = D.ini[r.ini];
+    const key = KEYS.get(r.ini);
+    let dflt = D.ini[r.ini];
+    if (key && dkey) { const v = MM.getDefault(doc, r.ini, plat); dflt = dkey.type === 'choice' ? dkey.choices.indexOf(v) : v; }
     if (!key || dflt === undefined) return add([], lang, '< ? >');
     const out = [];
-    if (r.type === 'toggle') return add(word(add(out, lang, '< '), lang, dflt ? D.P.P_ON : D.P.P_OFF, dflt ? 'ON' : 'OFF'), lang, ' >');
+    if (r.type === 'toggle') return onOff(out, dflt);
     if (r.type === 'number') return add(out, lang, (r.format || '< %d >').replace(/%(%|d)/g, (m, x) => x === '%' ? '%' : String(dflt)));
-    if (r.type === 'choice') return add(out, lang, '< ' + (key.names && dflt >= 0 && dflt < key.names.length ? key.names[dflt] : 'auto').toUpperCase() + ' >');
+    if (r.type === 'choice') {
+      const v = dkey ? MM.getDefault(doc, r.ini, plat) : key.names && dflt >= 0 && dflt < key.names.length ? key.names[dflt] : 'auto';
+      return add(out, lang, '< ' + String(v).toUpperCase() + ' >');
+    }
     return add(out, lang, '< ? >');
   }
   // a field of a menu_dump line to codes, and back (DumpField)
@@ -1712,6 +2022,9 @@ function note(w) {
   const over = sc.rows.filter(r => r.over && !r.grey), el = $('#pvNote');
   const parts = [`${V.lang.toUpperCase()}, ${V.plat === 'pc' ? 'PC' : 'Switch'}: ${sc.n} rows${sc.bar ? ', scroll bar' : ''}.`];
   if (w.hidden) parts.push('The selected row is hidden: grey here, the game does not show it.');
+  const nd = M.defaultsChanged(S.doc);
+  parts.push(nd ? `Values: the ${V.plat === 'pc' ? 'PC' : 'Switch'} defaults, ${nd} changed.` : 'Values: the built-in defaults.');
+  if (sc.rows.some(r => r.value && r.value.approx)) parts.push('A changed default of a row that C code draws (scale, aspect, voice...) shows as the plain word; the game may write it a little differently.');
   el.replaceChildren(parts.join(' '));
   if (over.length) {
     const s = document.createElement('div'); s.className = 'over';

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Tests of the model of menu_editor.html in Node (no browser, no DOM).
-//   node tools/menu_editor/model_test.js [--round-out FILE] [--edit-out FILE]
+//   node tools/menu_editor/model_test.js [--round-out FILE] [--edit-out FILE] [--defaults-out FILE]
 // Checks: the embedded default is data/menu/menu_default.json; open and save is a round trip;
 // the checks of the loader; hide, move, rename and add. --round-out writes the default as the page
 // saves it, --edit-out writes a layout with a scripted edit; run.py menu_editor feeds both to the game.
@@ -213,6 +213,95 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   ok(M.diff(d, M.def()).shown === 1);
 }
 
+// the "defaults" section (docs/MENU_JSON.md "Defaults"): the data, the checks of ini_keys.c, the file form
+{
+  const data = JSON.parse(fs.readFileSync(path.join(__dirname, 'ini_defaults.json'), 'utf8'));
+  ok(M.DKEYS.size === data.keys.length && data.keys.length === 64, 'the page embeds ini_defaults.json: ' + M.DKEYS.size);
+  ok([...M.DKEYS.values()].filter(k => k.denied).map(k => k.key).join() === 'editor', 'editor is the one denied key');
+  for (const k of M.KEYS.keys()) ok(M.DKEYS.has(k), `menu key ${k} is in ini_defaults.json`);
+  // PortIni_CheckDefault (ini_keys_test.c TestDefaults) and the value shape of ParseDefaultSection (menu_json_test.c)
+  const take = [['overlay', 1], ['overlay', '1'], ['fps', '1'], ['scale', 'max'], ['scale', 3], ['buttons', 'auto'], ['aspect', '16:9'],
+                ['menu_confirm', 'bottom'], ['menu_confirm', 'right'], ['balance_set', 'saturn'], ['rumble_balance', -50], ['balance_toggles', 8388607],
+                ['cheat_walls', 1], ['rewind', 0], ['album_ring_fps', 15]];
+  for (const [k, v] of take) ok(M.checkDefault(k, v) === null, `${k} = ${JSON.stringify(v)} is taken: ${M.checkDefault(k, v)}`);
+  const refuse = [['editor', 1, /password/], ['spawn', 'x', /text key/], ['key_l2', 'Q', /binding/], ['pad_cross', '1', /binding/],
+                  ['music_files', 1, /legacy/], ['saturn_balance', 1, /legacy/], ['nokey', 1, /not a key/], ['scale', 9, /out of range/],
+                  ['stick_dead', 999, /out of range/], ['cheat_map', 2, /out of range/], ['language', 1, /names/], ['aspect', '2', /names/],
+                  ['hd_textures', 'yes', /integer/], ['overlay', '', /integer/], ['overlay', ' 1', /integer/], ['fps', 'max', /integer/],
+                  ['buttons', 'Switch', /names/], ['aspect', 'auto ', /names/], ['overlay', true, /integer or a string/], ['overlay', 1.5, /integer/],
+                  ['overlay', null, /integer or a string/], ['overlay', {}, /integer or a string/], ['overlay', [1], /integer or a string/],
+                  ['balance_toggles', 99999999, /integer/], ['aspect', 'x'.repeat(24), /too long/], ['aspect', 'line\nbreak', /ASCII/],
+                  ['aspect', 'a\\b', /ASCII/], ['rumble_balance', -51, /out of range/]];
+  for (const [k, v, re] of refuse) ok(re.test(M.checkDefault(k, v) || ''), `${k} = ${JSON.stringify(v)}: ${M.checkDefault(k, v)} !~ ${re}`);
+
+  // edits: one platform, both, back to built-in; the file form follows
+  const d = fresh();
+  ok(M.defaultsChanged(d) === 0 && M.getDefault(d, 'rewind', 'pc') === 1 && M.getDefault(d, 'rewind', 'switch') === 0, 'built-in rewind: pc 1, switch 0');
+  ok(M.setDefault(d, 'glitch_ring', 'both', 1) === null);
+  ok(M.setDefault(d, 'scale', 'pc', 'max') === null);
+  ok(M.setDefault(d, 'album_ring_fps', 'switch', '15') === null && M.getDefault(d, 'album_ring_fps', 'switch') === 15, 'digits become a number');
+  ok(M.setDefault(d, 'aspect', 'both', '16:9') === null);
+  ok(M.setDefault(d, 'rewind', 'switch', 1) === null, 'the Switch takes the PC value of rewind');
+  ok(M.setDefault(d, 'minimap', 'pc', 1) === null && M.setDefault(d, 'minimap', 'switch', 1) === null, 'equal on both platforms');
+  ok(M.setDefault(d, 'overlay', 'pc', 0) === null && !d.defaults.overlay, 'a value equal to the built-in one is not kept');
+  // refused edits change nothing
+  const before = JSON.stringify(d);
+  for (const [k, p, v] of [['editor', 'both', 1], ['scale', 'pc', 9], ['spawn', 'both', 'np3'], ['nokey', 'pc', 1], ['aspect', 'switch', '2']])
+    ok(M.setDefault(d, k, p, v) !== null, `${k} ${v} is refused`);
+  ok(JSON.stringify(d) === before, 'a refused default changes nothing');
+  ok(M.defaultsChanged(d) === 6, 'changed: ' + Object.keys(d.defaults));
+  const s = M.defaultSections(d);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(s)), {
+    all: { aspect: '16:9', minimap: 1, glitch_ring: 1, rewind: 1 }, pc: { scale: 'max' }, switch: { album_ring_fps: 15 } });
+  ok(Object.keys(s.all).join() === 'aspect,minimap,glitch_ring,rewind', 'keys in the order of ini_defaults.json: ' + Object.keys(s.all));
+  // the saved text: version, defaults, then the layout; a second save is the same text
+  const text = M.serializeLayout(d), j = JSON.parse(text);
+  ok(Object.keys(j).join() === 'version,defaults,categories,rows', Object.keys(j).join());
+  ok(text.includes(' "defaults": {\n  "all": {"aspect": "16:9", "minimap": 1, "glitch_ring": 1, "rewind": 1},\n  "pc": {"scale": "max"},\n  "switch": {"album_ring_fps": 15}\n },\n'), text.slice(0, 300));
+  const back = M.parseLayout(text);
+  ok(back.notes.length === 0 && M.serializeLayout(back.doc) === text, 'round trip with defaults');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(back.doc.defaults)), JSON.parse(JSON.stringify(d.defaults)));
+  ok(errs(back.doc).length === 0, JSON.stringify(errs(back.doc)));
+  // "defaults" and its object 2, "all" 2 + 4 pairs, "pc" 2 + 1 pair, "switch" 2 + 1 pair: 20 jsmn tokens
+  ok(M.stats(d).tokens === M.stats(fresh()).tokens + 20, 'the token count takes the defaults: ' + (M.stats(d).tokens - M.stats(fresh()).tokens));
+  // rewind on the PC only: PC 0 = Switch built-in 0, so "all"; then the Switch back to 1: pc only
+  const r = fresh();
+  ok(M.setDefault(r, 'rewind', 'pc', 0) === null && JSON.stringify(M.defaultSections(r)) === '{"all":{"rewind":0}}', JSON.stringify(M.defaultSections(r)));
+  ok(M.setDefault(r, 'rewind', 'switch', 1) === null && JSON.stringify(M.defaultSections(r)) === '{"pc":{"rewind":0},"switch":{"rewind":1}}', JSON.stringify(M.defaultSections(r)));
+  ok(M.setDefault(r, 'rewind', 'pc', 1) === null && JSON.stringify(M.defaultSections(r)) === '{"all":{"rewind":1}}');
+  ok(M.resetDefault(r, 'rewind') === null && M.defaultsChanged(r) === 0 && M.serializeLayout(r) === M.serializeLayout(fresh()), 'reset: no defaults section');
+  // a file: all, then the platform over it; an entry the game skips is dropped with a note
+  const file = JSON.parse(defText);
+  file.defaults = { all: { glitch_ring: 1, rewind: 0, overlay: 1, scale: 3, aspect: '16:9', editor: 1, nokey: 1, stick_dead: 999, language: 1,
+                           spawn: 'np3', key_l2: 'Q', fps: '1', hd_textures: 'yes', music_files: 1, menu_confirm: 'bottom', cheat_map: 2 },
+                    pc: { overlay: 0, album_ring_fps: 15 }, switch: { overlay: 1, album_ring_fps: 45 }, future: { k: 1 } };
+  const p = M.parseLayout(JSON.stringify(file));
+  const g = (k, pl) => M.getDefault(p.doc, k, pl);
+  ok(g('glitch_ring', 'pc') === 1 && g('rewind', 'pc') === 0 && g('overlay', 'pc') === 0 && g('scale', 'pc') === 3 && g('aspect', 'pc') === '16:9', 'PC values');
+  ok(g('overlay', 'switch') === 1 && g('album_ring_fps', 'switch') === 45 && g('album_ring_fps', 'pc') === 15 && g('fps', 'pc') === 1 && g('menu_confirm', 'switch') === 'bottom', 'Switch values');
+  ok(g('editor', 'pc') === 0 && g('stick_dead', 'pc') === 35 && g('language', 'pc') === 'en' && g('hd_textures', 'pc') === 1 && g('cheat_map', 'pc') === 0, 'refused entries keep the built-in value');
+  ok(p.notes.length === 10 && p.notes.some(x => /"future"/.test(x)) && p.notes.some(x => /all "editor": denied/.test(x)) && p.notes.some(x => /all "stick_dead": out of range/.test(x)), JSON.stringify(p.notes));
+  ok(errs(p.doc).length === 0);
+  // the wrong shape: no default at all
+  for (const bad of [[1], 'x', { all: { overlay: 1 }, pc: 5 }]) {
+    const f2 = JSON.parse(defText); f2.defaults = bad;
+    const q = M.parseLayout(JSON.stringify(f2));
+    ok(M.defaultsChanged(q.doc) === 0 && q.notes.length === 1 && /ignores every default/.test(q.notes[0]), JSON.stringify(q.notes));
+  }
+  // a file with no defaults section, an old browser copy with no defaults: no change
+  ok(M.parseLayout(defText).notes.length === 0 && M.defaultsChanged(M.parseLayout(defText).doc) === 0);
+  const old = fresh(); delete old.defaults;
+  ok(M.serializeLayout(old) === M.serializeLayout(fresh()) && !('defaults' in JSON.parse(M.serializeLayout(old))), 'a doc with no defaults saves as before');
+  ok(M.setDefault(old, 'fps', 'both', 1) === null && old.defaults.fps.pc === 1, 'an old copy takes a default');
+  // validate: an entry that is wrong (only a broken browser copy has one) is an error
+  const v = fresh(); v.defaults = { scale: { pc: 9 }, editor: { pc: 1 }, nokey: { switch: 1 } };
+  const ve = errs(v);
+  ok(ve.length === 3 && ve.every(x => x.dkey) && ve.some(x => /out of range/.test(x.msg)) && ve.some(x => /password/.test(x.msg)) && ve.some(x => /not a key/.test(x.msg)), JSON.stringify(ve));
+  // the key of a row: its ini key, or the key of its custom handler; text and binding keys show a lock
+  ok(M.defaultKeyOf({ type: 'toggle', ini: 'fps' }) === 'fps' && M.defaultKeyOf({ type: 'custom', handler: 'music' }) === 'music_source');
+  ok(M.defaultKeyOf({ type: 'action', handler: 'back' }) === null && M.defaultKeyOf({ type: 'custom', ini: 'spawn', handler: 'x' }) === 'spawn');
+}
+
 // the built-in default opened and saved, for the game check
 if (process.argv.includes('--round-out')) {
   const out = process.argv[process.argv.indexOf('--round-out') + 1];
@@ -234,5 +323,15 @@ if (process.argv.includes('--edit-out')) {
   assert.strictEqual(errs(d).length, 0, JSON.stringify(errs(d)));
   fs.writeFileSync(out, M.serializeLayout(d));
   console.log('wrote', out);
+}
+// the built-in layout with defaults set as the page sets them, for the game check (run.py menu_editor):
+// --dump-menu en (PC) must show OVERLAY ON, FPS ON, MINIMAP SIZE 7X5, STICK DEAD ZONE 50%; the Switch 4X4
+if (process.argv.includes('--defaults-out')) {
+  const out = process.argv[process.argv.indexOf('--defaults-out') + 1];
+  const d = fresh();
+  for (const [k, p, v] of [['overlay', 'both', 1], ['fps', 'both', 1], ['stick_dead', 'both', 50], ['minimap_size', 'pc', '7x5'], ['minimap_size', 'switch', '4x4']])
+    assert.strictEqual(M.setDefault(d, k, p, v), null, k);
+  assert.strictEqual(errs(d).length, 0, JSON.stringify(errs(d)));
+  fs.writeFileSync(out, M.serializeLayout(d));
 }
 console.log(`menu_editor model_test ok (${n} checks)`);

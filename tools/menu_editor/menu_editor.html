@@ -108,6 +108,39 @@ dialog .item:hover:not(:disabled), dialog .item:focus-visible { background: var(
 dialog .item small { display: block; color: var(--dim); }
 dialog input[type=text] { width: 100%; }
 .fielderr { color: var(--err); font-size: .8rem; grid-column: 2; }
+/* ---- defaults: the "defaults" section of menu.json ---- */
+#viewTabs { margin: 10px 0 0; }
+#viewTabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.dnote { color: var(--dim); font-size: .88rem; }
+.chip.accent { color: var(--accent); font-weight: 600; }
+.dstrip { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin-top: 3px; font-size: .85rem; padding: 2px 6px; border-radius: 6px; border: 1px solid transparent; }
+.row > .dstrip { grid-column: 2 / -1; justify-self: start; }
+.dstrip.changed { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+.dstrip .dlab { color: var(--dim); font-weight: 600; }
+.dstrip .builtin { color: var(--hid); }
+.dstrip .pchip { font-size: .72rem; border: 1px solid var(--line); border-radius: 10px; padding: 0 8px; color: var(--dim); white-space: nowrap; }
+.dstrip .pchip.plat { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.dstrip input[type=number] { width: 6.5em; padding: 2px 6px; }
+.dstrip select { padding: 2px 6px; }
+.dstrip button { padding: 1px 8px; font-size: .8rem; }
+.dstrip button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.dstrip .ctl { display: inline-flex; gap: 4px; align-items: center; }
+.dstrip .ctl.changed select, .dstrip .ctl.changed input[type=number] { border-color: var(--warn); font-weight: 600; }
+.dstrip .lock { color: var(--dim); display: inline-flex; gap: 4px; align-items: center; }
+.dstrip .ddesc { flex-basis: 100%; color: var(--dim); font-size: .8rem; }
+.sw { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-weight: 600; }
+.sw input { appearance: none; -webkit-appearance: none; width: 34px; height: 18px; border-radius: 9px; background: var(--line); position: relative; margin: 0; cursor: pointer; transition: background .15s; }
+.sw input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left .15s; }
+.sw input:checked { background: var(--ok); }
+.sw input:checked::after { left: 18px; }
+#defaults { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px; margin: 8px 0; }
+#dSearch { flex: 1 1 260px; }
+table.dtable { width: 100%; border-collapse: collapse; }
+table.dtable th { text-align: left; padding: 8px 4px 2px; font-size: .95rem; border-bottom: 1px solid var(--line); }
+table.dtable td { padding: 4px; vertical-align: top; border-bottom: 1px solid var(--line); }
+table.dtable td.dname { width: 30%; overflow-wrap: anywhere; }
+table.dtable td.dname small { display: block; color: var(--dim); }
+table.dtable tr.changed td.dname { color: var(--warn); }
 footer { max-width: 1100px; margin: 12px auto 40px; padding: 0 12px; color: var(--dim); font-size: .8rem; }
 /* ---- the game preview (script id="preview") ---- */
 #layout { display: grid; max-width: 1680px; margin: 0 auto; padding: 0 12px; gap: 0 14px; align-items: start;
@@ -178,6 +211,7 @@ footer { max-width: 1100px; margin: 12px auto 40px; padding: 0 12px; color: var(
       <li>The standard menu is open, in English, Ukrainian and Spanish. Pick the language at the top: the tree and the game picture show it. The page edits in your browser and sends nothing anywhere.</li>
       <li>Double-click a name or press <kbd>F2</kbd> to rename it, <kbd>Shift+F2</kbd> for the help line. A rename changes the text of the language picked at the top. Drag rows to reorder them or to move them to another page. <kbd>Alt+Up</kbd> and <kbd>Alt+Down</kbd> move a row, <kbd>M</kbd> asks for a page, <kbd>Delete</kbd> hides a row. BACK, CLOSE and the rows that open a page cannot be hidden.</li>
       <li>Click a row in the game picture to select it in the tree. Click the selected row again to open its page, or BACK to go back.</li>
+      <li>Defaults: a row with a setting shows its <strong>Default</strong> under the name. Change it there, or in the tab <strong>All defaults</strong> (every setting, also those with no row). <strong>Split PC / Switch</strong> gives the two platforms different values; <strong>Reset to built-in</strong> takes the change back. The game uses a default only for a key that <code>sotn.ini</code> does not hold.</li>
       <li>A hidden row is not in any page. It stays in the file and waits in the Hidden bin, so you can drag it back.</li>
       <li>Advanced: the files. <code>menu.json</code> goes next to <code>sotn.ini</code> (PC: next to <code>sotn.exe</code>; Switch: <code>switch/sotn-native/menu.json</code> over FTP); a translation goes to <code>lang/uk/menu.json</code> or <code>lang/es/menu.json</code>.</li>
     </ul>
@@ -190,7 +224,7 @@ footer { max-width: 1100px; margin: 12px auto 40px; padding: 0 12px; color: var(
     <button id="bCollapse" type="button">Collapse all</button>
     <button id="bAdd" type="button">Add row...</button>
     <span class="sep"></span>
-    <button id="bReset" type="button">Reset to default</button>
+    <button id="bReset" type="button" title="The built-in layout, with no changed defaults">Reset to default</button>
   </div>
   <details id="advanced"><summary>Advanced: files</summary>
   <div class="bar" id="loadbar">
@@ -225,7 +259,20 @@ footer { max-width: 1100px; margin: 12px auto 40px; padding: 0 12px; color: var(
     <p><strong>No menu is open.</strong></p>
     <p>Drop a <code>menu.json</code> here, or use the buttons above.</p>
   </div>
+  <div class="bar" id="viewTabs" role="tablist" aria-label="View">
+    <button id="tabTree" type="button" role="tab" aria-selected="true" aria-controls="tree">Menu tree</button>
+    <button id="tabDefaults" type="button" role="tab" aria-selected="false" aria-controls="defaults">All defaults</button>
+    <span class="dnote"><strong>Default</strong> = the value a setting has at the start. Defaults apply only to keys missing from sotn.ini; the ini wins.</span>
+  </div>
   <div id="tree" role="tree" aria-label="Menu" hidden></div>
+  <section id="defaults" aria-label="All defaults" hidden>
+    <div class="bar">
+      <input id="dSearch" type="text" placeholder="Search a key, a row name or its text..." aria-label="Search the defaults" spellcheck="false" autocomplete="off">
+      <label><input type="checkbox" id="dChanged"> changed only</label>
+      <span id="dCount" class="dnote"></span>
+    </div>
+    <div id="dTable"></div>
+  </section>
   <div id="problems" hidden></div>
 </main>
 <footer>The checks follow <code>src/pc/menu_json.c</code> and <code>src/pc/port_menu.c</code> (docs/MENU_JSON.md). The preview draws a page as <code>DrawMain</code> and <code>Box</code> of port_menu.c do, with the game's fonts; a row in red is wider than the box with its widest value (the rule of <code>tools/lang/menu_lang.py width</code>). Values are the defaults of a first run.</footer>
@@ -243,6 +290,7 @@ const EMBED = {
   defaultText: "{\n  \"version\": 1,\n  \"categories\": [\n    {\"id\": \"top\",\n     \"rows\": [\"language\", \"cat_display\", \"cat_language_sound\", \"cat_controls\", \"cat_quality_of_life\", \"cat_cheats\", \"cat_developer\", \"restart\", \"exit_game\", \"close\"]},\n    {\"id\": \"display\", \"label\": \"DISPLAY\", \"word\": 237, \"help\": \"SCALE, SHAPE, WINDOW AND TEXTURES.\", \"help_word\": 300,\n     \"rows\": [\"scale\", \"aspect\", \"fullscreen\", \"menu_fill_screen\", \"room_edge_fade\", \"show_loading_text\", \"elevator_front\", \"hud_liquid\", \"minimap\", \"hd_textures\", \"back\"]},\n    {\"id\": \"language\", \"label\": \"LANGUAGE AND SOUND\", \"word\": 238, \"help\": \"LANGUAGE, VOICE SET AND MUSIC.\", \"help_word\": 301,\n     \"rows\": [\"language\", \"voice_set\", \"music_source\", \"back\"]},\n    {\"id\": \"controls\", \"label\": \"CONTROLS\", \"word\": 200, \"help\": \"KEYS, BUTTONS, STICKS AND THE PAD.\", \"help_word\": 302,\n     \"rows\": [\"key_bindings\", \"button_marks\", \"menu_confirm\", \"stick_dpad\", \"stick_dead\", \"look_stick_range_px\", \"look_stick_dead\", \"background_input\", \"rumble\", \"rumble_test\", \"sound_rumble_panel\", \"back\"]},\n    {\"id\": \"qol\", \"label\": \"QUALITY OF LIFE\", \"word\": 239, \"help\": \"SMALL HELPS: SKIPS, HINTS, SWITCHES.\", \"help_word\": 303,\n     \"rows\": [\"skip_prologue\", \"prologue_fast_forward\", \"skip_cd_rooms\", \"warp_map\", \"dialogue_skip\", \"map_hero_pulse\", \"relic_toggle\", \"relic_hint\", \"jp_cards\", \"back\"]},\n    {\"id\": \"developer\", \"label\": \"DEVELOPER\", \"word\": 240, \"help\": \"OVERLAY, FPS, EDITOR AND TEST TOOLS.\", \"help_word\": 305,\n     \"rows\": [\"overlay\", \"fps\", \"minimap_size\", \"minimap_x\", \"minimap_y\", \"glitch_save\", \"glitch_ring\", \"editor\", \"hd_dump\", \"hd_stats\", \"room_stitch\", \"auto_record\", \"rumble_min\", \"rumble_max\", \"rumble_balance\", \"balance_set\", \"balance_sword_iframes\", \"balance_terminus_est\", \"balance_mourneblade\", \"balance_great_sword\", \"balance_bare_hand\", \"balance_holy_rod\", \"balance_star_flail\", \"balance_runesword\", \"balance_bat_pentagram\", \"balance_basilard\", \"balance_nunchaku\", \"balance_crouch_backdash\", \"balance_wing_smash\", \"back\"]}\n  ],\n  \"rows\": {\n    \"cat_display\": {\"type\": \"category\", \"opens\": \"display\"},\n    \"cat_language_sound\": {\"type\": \"category\", \"opens\": \"language\"},\n    \"cat_controls\": {\"type\": \"category\", \"opens\": \"controls\"},\n    \"cat_quality_of_life\": {\"type\": \"category\", \"opens\": \"qol\"},\n    \"cat_cheats\": {\"type\": \"category\", \"label\": \"CHEATS\", \"word\": 26, \"help\": \"CHEATS, CHARACTER AND TELEPORT.\", \"help_word\": 304, \"handler\": \"cheats\"},\n    \"cat_developer\": {\"type\": \"category\", \"opens\": \"developer\"},\n    \"key_bindings\": {\"type\": \"action\", \"label\": \"KEY BINDINGS\", \"word\": 241, \"help\": \"A KEY AND A PAD BUTTON FOR EACH PS BUTTON.\", \"help_word\": 306, \"handler\": \"keys\"},\n    \"restart\": {\"type\": \"action\", \"label\": \"RESTART\", \"word\": 34, \"help\": \"START THE GAME AGAIN. PRESS TWICE.\", \"help_word\": 307, \"handler\": \"restart\"},\n    \"exit_game\": {\"type\": \"action\", \"label\": \"EXIT GAME\", \"word\": 27, \"help\": \"QUIT THE GAME. PRESS TWICE.\", \"help_word\": 308, \"handler\": \"exit\"},\n    \"close\": {\"type\": \"action\", \"label\": \"CLOSE\", \"word\": 28, \"help\": \"CLOSE THIS MENU.\", \"help_word\": 309, \"handler\": \"close\"},\n    \"back\": {\"type\": \"action\", \"label\": \"BACK\", \"word\": 32, \"help\": \"GO BACK ONE PAGE.\", \"help_word\": 310, \"handler\": \"back\"},\n    \"scale\": {\"type\": \"custom\", \"label\": \"SCALE\", \"word\": 20, \"help\": \"PIXEL SIZE OF THE PICTURE. MAX FILLS THE SCREEN.\", \"help_word\": 311, \"ini\": \"scale\", \"handler\": \"scale\"},\n    \"aspect\": {\"type\": \"custom\", \"label\": \"ASPECT\", \"word\": 220, \"help\": \"SHAPE OF THE PICTURE INSIDE THE WINDOW.\", \"help_word\": 312, \"ini\": \"aspect\", \"handler\": \"aspect\"},\n    \"fullscreen\": {\"type\": \"custom\", \"label\": \"FULLSCREEN\", \"word\": 214, \"help\": \"WINDOW OR FULL SCREEN. THE KEY F11 TOO.\", \"help_word\": 313, \"ini\": \"fullscreen\", \"platform\": \"pc\", \"handler\": \"fullscreen\"},\n    \"menu_fill_screen\": {\"type\": \"toggle\", \"label\": \"MENU FILL\", \"word\": 236, \"help\": \"PAUSE MENUS FILL A WIDE SCREEN.\", \"help_word\": 314, \"ini\": \"menu_fill_screen\"},\n    \"room_edge_fade\": {\"type\": \"toggle\", \"label\": \"ROOM EDGE FADE\", \"word\": 218, \"help\": \"BLACK PAST THE ROOM EDGE, THE EDGE FADES.\", \"help_word\": 315, \"ini\": \"room_edge_fade\"},\n    \"show_loading_text\": {\"type\": \"toggle\", \"label\": \"LOADING TEXT\", \"word\": 217, \"help\": \"SHOW NOW LOADING WHILE A STAGE LOADS.\", \"help_word\": 316, \"ini\": \"show_loading_text\"},\n    \"elevator_front\": {\"type\": \"toggle\", \"label\": \"ELEVATOR ORNAMENTS\", \"word\": 242, \"help\": \"THE LABORATORY ELEVATOR LATTICE DRAWS IN FRONT.\", \"help_word\": 317, \"ini\": \"elevator_front_ornaments\"},\n    \"minimap\": {\"type\": \"toggle\", \"label\": \"MINIMAP\", \"word\": 511, \"help\": \"SHOW EXPLORED ROOMS IN THE CORNER.\", \"help_word\": 512, \"ini\": \"minimap\"},\n    \"minimap_size\": {\"type\": \"choice\", \"label\": \"MINIMAP SIZE\", \"word\": 620, \"help\": \"WIDTH X HEIGHT IN MAP CELLS.\", \"help_word\": 621, \"ini\": \"minimap_size\", \"handler\": \"minimap_size\"},\n    \"minimap_x\": {\"type\": \"number\", \"label\": \"MINIMAP X\", \"word\": 622, \"help\": \"MOVE FROM THE TOP RIGHT CORNER.\", \"help_word\": 624, \"ini\": \"minimap_x\", \"step\": 2, \"format\": \"< %d >\"},\n    \"minimap_y\": {\"type\": \"number\", \"label\": \"MINIMAP Y\", \"word\": 623, \"help\": \"MOVE FROM THE TOP RIGHT CORNER.\", \"help_word\": 624, \"ini\": \"minimap_y\", \"step\": 2, \"format\": \"< %d >\"},\n    \"hd_textures\": {\"type\": \"toggle\", \"label\": \"HD TEXTURES\", \"word\": 243, \"help\": \"PNG TEXTURE PACKS. APPLIES AT THE NEXT START.\", \"help_word\": 318, \"ini\": \"hd_textures\", \"restart\": true},\n    \"language\": {\"type\": \"custom\", \"label\": \"LANGUAGE\", \"word\": 22, \"help\": \"GAME LANGUAGE. APPLIES AT THE NEXT START.\", \"help_word\": 319, \"ini\": \"language\", \"handler\": \"language\"},\n    \"voice_set\": {\"type\": \"custom\", \"label\": \"VOICE SET\", \"word\": 259, \"help\": \"VOICE AND THE MATCHING DIALOGUE SCRIPT.\", \"help_word\": 320, \"ini\": \"voice\", \"handler\": \"voice\"},\n    \"music_source\": {\"type\": \"custom\", \"label\": \"MUSIC\", \"word\": 228, \"help\": \"DISC MUSIC OR ENHANCED MUSIC FILES.\", \"help_word\": 321, \"ini\": \"music_source\", \"handler\": \"music\"},\n    \"button_marks\": {\"type\": \"custom\", \"label\": \"BUTTON MARKS\", \"word\": 260, \"help\": \"THE BUTTON PICTURES SHOWN IN THE MENUS.\", \"help_word\": 322, \"ini\": \"buttons\", \"handler\": \"buttons\"},\n    \"menu_confirm\": {\"type\": \"choice\", \"label\": \"MENU CONFIRM\", \"word\": 219, \"help\": \"THE PAD BUTTON THAT CONFIRMS IN MENUS.\", \"help_word\": 323, \"ini\": \"menu_confirm\", \"handler\": \"confirm\"},\n    \"stick_dpad\": {\"type\": \"toggle\", \"label\": \"STICK AS D-PAD\", \"word\": 244, \"help\": \"THE LEFT STICK ALSO WORKS AS THE D-PAD.\", \"help_word\": 324, \"ini\": \"stick_dpad\"},\n    \"stick_dead\": {\"type\": \"number\", \"label\": \"STICK DEAD ZONE\", \"word\": 245, \"help\": \"LEFT STICK DEAD ZONE, IN PERCENT.\", \"help_word\": 325, \"ini\": \"stick_dead\", \"step\": 5, \"format\": \"< %d%% >\"},\n    \"look_stick_range_px\": {\"type\": \"number\", \"label\": \"LOOK RANGE\", \"word\": 246, \"help\": \"RIGHT STICK VIEW RANGE IN PIXELS. 0 IS OFF.\", \"help_word\": 326, \"ini\": \"look_stick_range_px\", \"step\": 8, \"handler\": \"look_range\"},\n    \"look_stick_dead\": {\"type\": \"number\", \"label\": \"LOOK DEAD ZONE\", \"word\": 247, \"help\": \"RIGHT STICK DEAD ZONE, IN PERCENT.\", \"help_word\": 327, \"ini\": \"look_stick_dead\", \"step\": 5, \"format\": \"< %d%% >\"},\n    \"background_input\": {\"type\": \"toggle\", \"label\": \"PAD IN BACKGROUND\", \"word\": 248, \"help\": \"THE PAD WORKS WHEN THE WINDOW HAS NO FOCUS.\", \"help_word\": 328, \"ini\": \"controller_background\"},\n    \"skip_prologue\": {\"type\": \"toggle\", \"label\": \"SKIP PROLOGUE\", \"word\": 40, \"help\": \"A NEW GAME STARTS AT THE CASTLE GATE.\", \"help_word\": 329, \"ini\": \"cheat_skip_prologue\"},\n    \"prologue_fast_forward\": {\"type\": \"toggle\", \"label\": \"PROLOGUE SPEED\", \"word\": 257, \"help\": \"HOLD CROSS TO SPEED IT UP. B ON THE SWITCH.\", \"help_word\": 330, \"ini\": \"prologue_fast_forward\"},\n    \"skip_cd_rooms\": {\"type\": \"toggle\", \"label\": \"SKIP CD ROOMS\", \"word\": 216, \"help\": \"A CD LOADING CORRIDOR IS SKIPPED.\", \"help_word\": 331, \"ini\": \"skip_cd_rooms\"},\n    \"warp_map\": {\"type\": \"toggle\", \"label\": \"WARP MAP\", \"word\": 255, \"help\": \"A WARP PORTAL SHOWS A MAP TO PICK THE ROOM.\", \"help_word\": 332, \"ini\": \"warp_map\"},\n    \"dialogue_skip\": {\"type\": \"toggle\", \"label\": \"DIALOGUE SKIP\", \"word\": 235, \"help\": \"START SKIPS SCENE. CROSS ADVANCES TEXT.\", \"help_word\": 333, \"ini\": \"dialogue_skip\"},\n    \"map_100\": {\"type\": \"toggle\", \"label\": \"100% MAP\", \"word\": 41, \"help\": \"BOTH CASTLE MAPS FULLY EXPLORED.\", \"help_word\": 334, \"ini\": \"cheat_map\"},\n    \"map_hero_pulse\": {\"type\": \"toggle\", \"label\": \"HERO ROOM PULSE\", \"word\": 249, \"help\": \"A RING PULSES ROUND YOUR ROOM ON THE MAP.\", \"help_word\": 335, \"ini\": \"map_hero_pulse\"},\n    \"relic_toggle\": {\"type\": \"toggle\", \"label\": \"RELIC SWITCH\", \"word\": 250, \"help\": \"THE LOOK OF THE RELIC SWITCH.\", \"help_word\": 336, \"ini\": \"relic_toggle\", \"handler\": \"relic_switch\"},\n    \"balance_set\": {\"type\": \"custom\", \"label\": \"BALANCE SET\", \"word\": 568, \"help\": \"LOAD ALL VALUES FROM THE CHOSEN SET.\", \"help_word\": 569, \"ini\": \"balance_set\", \"handler\": \"balance_set\"},\n    \"balance_sword_iframes\": {\"type\": \"custom\", \"label\": \"SWORD HIT DELAY\", \"word\": 574, \"help\": \"ENEMIES STAY INVULNERABLE FOR 14 OR 21 FRAMES.\", \"help_word\": 575, \"handler\": \"balance_sword_iframes\"},\n    \"balance_terminus_est\": {\"type\": \"custom\", \"label\": \"TERMINUS EST\", \"word\": 576, \"help\": \"CHOOSE THE LOOK OF THE TERMINUS EST SLASH.\", \"help_word\": 577, \"handler\": \"balance_terminus_est\"},\n    \"balance_mourneblade\": {\"type\": \"custom\", \"label\": \"MOURNEBLADE\", \"word\": 578, \"help\": \"CHOOSE THE LOOK OF THE MOURNEBLADE SLASH.\", \"help_word\": 579, \"handler\": \"balance_mourneblade\"},\n    \"balance_great_sword\": {\"type\": \"custom\", \"label\": \"GREAT SWORD LOCK\", \"word\": 580, \"help\": \"RECOVERY AFTER ATTACK IS 18 OR 16 FRAMES.\", \"help_word\": 581, \"handler\": \"balance_great_sword\"},\n    \"balance_bare_hand\": {\"type\": \"custom\", \"label\": \"BARE-HAND REACH\", \"word\": 582, \"help\": \"SATURN INCREASES UNARMED REACH.\", \"help_word\": 583, \"handler\": \"balance_bare_hand\"},\n    \"balance_holy_rod\": {\"type\": \"custom\", \"label\": \"HOLY ROD CROUCH\", \"word\": 584, \"help\": \"CROUCHING HIT REACH IS 15 OR 22 PIXELS.\", \"help_word\": 585, \"handler\": \"balance_holy_rod\"},\n    \"balance_star_flail\": {\"type\": \"custom\", \"label\": \"STAR FLAIL WIDTH\", \"word\": 586, \"help\": \"HIT ZONE IS 16 OR 14 PIXELS WIDE.\", \"help_word\": 587, \"handler\": \"balance_star_flail\"},\n    \"balance_runesword\": {\"type\": \"custom\", \"label\": \"RUNESWORD SHOT\", \"word\": 588, \"help\": \"THE SHOT HIT ZONE IS 4X4 OR 6X6 PIXELS.\", \"help_word\": 589, \"handler\": \"balance_runesword\"},\n    \"balance_bat_pentagram\": {\"type\": \"custom\", \"label\": \"BAT PENTAGRAM\", \"word\": 590, \"help\": \"SHARDS LAST 128 OR 160 FRAMES.\", \"help_word\": 591, \"handler\": \"balance_bat_pentagram\"},\n    \"balance_basilard\": {\"type\": \"custom\", \"label\": \"BASILARD REACH\", \"word\": 592, \"help\": \"SATURN CHANGES THE REACH AND LAST FRAME.\", \"help_word\": 593, \"handler\": \"balance_basilard\"},\n    \"balance_nunchaku\": {\"type\": \"custom\", \"label\": \"NUNCHAKU WIDTH\", \"word\": 594, \"help\": \"HIT ZONE IS 18 OR 10 PIXELS WIDE.\", \"help_word\": 595, \"handler\": \"balance_nunchaku\"},\n    \"balance_crouch_backdash\": {\"type\": \"custom\", \"label\": \"CROUCH BACKDASH\", \"word\": 596, \"help\": \"SATURN ALLOWS BACKDASH WHILE STANDING UP.\", \"help_word\": 597, \"handler\": \"balance_crouch_backdash\"},\n    \"balance_wing_smash\": {\"type\": \"custom\", \"label\": \"WING SMASH\", \"word\": 598, \"help\": \"SATURN STARTS FASTER AND HAS NO TIMER.\", \"help_word\": 599, \"handler\": \"balance_wing_smash\"},\n    \"jp_cards\": {\"type\": \"choice\", \"label\": \"JP CARDS\", \"word\": 251, \"help\": \"JP FAMILIAR CARDS. APPLIES AT THE NEXT START.\", \"help_word\": 337, \"ini\": \"jp_cards\", \"restart\": true, \"handler\": \"jp_cards\"},\n    \"overlay\": {\"type\": \"toggle\", \"label\": \"OVERLAY\", \"word\": 24, \"help\": \"THE CORNER SHOWS STAGE, ROOM AND CHEATS.\", \"help_word\": 338, \"ini\": \"overlay\"},\n    \"fps\": {\"type\": \"toggle\", \"label\": \"FPS\", \"word\": 256, \"help\": \"THE CORNER SHOWS FRAMES PER SECOND.\", \"help_word\": 339, \"ini\": \"fps\"},\n    \"editor\": {\"type\": \"toggle\", \"label\": \"EDITOR\", \"word\": 25, \"help\": \"HTTP TILE EDITOR ON PORT 8080.\", \"help_word\": 340, \"ini\": \"editor\"},\n    \"hd_dump\": {\"type\": \"toggle\", \"label\": \"HD DUMP\", \"word\": 252, \"help\": \"WRITE DRAWN PICTURES TO FILES FOR ARTISTS.\", \"help_word\": 341, \"ini\": \"hd_dump\", \"restart\": true},\n    \"hd_stats\": {\"type\": \"toggle\", \"label\": \"HD STATS\", \"word\": 253, \"help\": \"LOG FRAME TIMES AND HD COUNTS.\", \"help_word\": 342, \"ini\": \"hd_stats\", \"restart\": true},\n    \"room_stitch\": {\"type\": \"toggle\", \"label\": \"ROOM STITCH\", \"word\": 254, \"help\": \"SIDE ROOMS PLAY AS ONE WIDE ROOM. A TEST.\", \"help_word\": 343, \"ini\": \"room_stitch\", \"handler\": \"stitch\"},\n    \"relic_hint\": {\"type\": \"toggle\", \"label\": \"RELIC HINT\", \"word\": 258, \"help\": \"A NOTE WHEN YOU PICK UP A NEW RELIC.\", \"help_word\": 360, \"ini\": \"relic_hint\"},\n    \"hud_liquid\": {\"type\": \"toggle\", \"label\": \"LIQUID MOTION\", \"word\": 460, \"help\": \"THE HEARTS LIQUID WAVES, FOAMS AND SPLASHES.\", \"help_word\": 461, \"ini\": \"hud_liquid_motion\"},\n    \"auto_record\": {\"type\": \"toggle\", \"label\": \"AUTO RECORDING\", \"word\": 462, \"help\": \"RECORD INPUT FOR BUGS. APPLIES AT THE NEXT START.\", \"help_word\": 463, \"ini\": \"auto_recording\"},\n    \"glitch_save\": {\"type\": \"action\", \"label\": \"SAVE BUG FRAMES\", \"word\": 464, \"help\": \"LAST 7 S TO A RING FILE, 30 S TO PNGS. HOLD L3.\", \"help_word\": 465, \"handler\": \"glitch_save\"},\n    \"glitch_ring\": {\"type\": \"toggle\", \"label\": \"GLITCH RING\", \"word\": 466, \"help\": \"KEEP RECENT FRAMES IN MEMORY.\", \"help_word\": 467, \"ini\": \"glitch_ring\"},\n    \"rumble\": {\"type\": \"choice\", \"label\": \"RUMBLE\", \"word\": 483, \"help\": \"SHAKE ON HP LOSS, OR ALSO ON NEAR SOUNDS.\", \"help_word\": 484, \"ini\": \"rumble\", \"handler\": \"rumble\"},\n    \"rumble_min\": {\"type\": \"number\", \"label\": \"RUMBLE MIN\", \"word\": 491, \"help\": \"WEAKEST VIBRATION THAT IS STILL SENT, IN PERCENT.\", \"help_word\": 492, \"ini\": \"rumble_min\", \"step\": 1, \"format\": \"< %d%% >\"},\n    \"rumble_max\": {\"type\": \"number\", \"label\": \"RUMBLE MAX\", \"word\": 493, \"help\": \"STRONGEST VIBRATION, IN PERCENT. LOWER IS SOFTER.\", \"help_word\": 494, \"ini\": \"rumble_max\", \"step\": 1, \"format\": \"< %d%% >\"},\n    \"rumble_balance\": {\"type\": \"number\", \"label\": \"RUMBLE BALANCE\", \"word\": 514, \"help\": \"LEFT OR RIGHT STRONGER. SWITCH ONLY.\", \"help_word\": 515, \"ini\": \"rumble_balance\", \"step\": 5, \"handler\": \"rumble_balance\"},\n    \"rumble_test\": {\"type\": \"action\", \"label\": \"RUMBLE TEST\", \"word\": 487, \"help\": \"LEFT MOTOR, THEN RIGHT. RESULT AT THE TOP.\", \"help_word\": 488, \"handler\": \"rumble_test\"},\n    \"sound_rumble_panel\": {\"type\": \"toggle\", \"label\": \"SOUND/RUMBLE PANEL\", \"word\": 489, \"help\": \"SFX METERS AND SOURCE MARKS AT THE BOTTOM.\", \"help_word\": 490, \"ini\": \"debug_audio_haptic\"}\n  }\n}\n",
   keys: [{"key": "scale", "kind": "number", "min": 1, "max": 8, "names": null, "desc": "Set the integer output scale. max selects the highest scale that fits the screen."}, {"key": "fullscreen", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Start in borderless fullscreen on desktop."}, {"key": "aspect", "kind": "choice", "min": 0, "max": 6, "names": ["auto", "4:3", "16:10", "16:9", "21:9", "2.39:1", "32:9"], "desc": "Set the picture shape inside the window. auto follows the window or screen."}, {"key": "voice", "kind": "choice", "min": 0, "max": 2, "names": ["ps1", "jp", "psp"], "desc": "Choose PS1 English, Japanese, or PSP English. Extra sets require clips under voice/."}, {"key": "language", "kind": "choice", "min": 0, "max": 2, "names": ["en", "uk", "es"], "desc": "Choose English, Ukrainian, or Spanish (needs lang/es/) at the next start."}, {"key": "buttons", "kind": "choice", "min": 0, "max": 2, "names": ["switch", "xbox", "psx"], "desc": "Choose menu button marks. auto follows the gamepad."}, {"key": "menu_confirm", "kind": "choice", "min": 0, "max": 2, "names": ["auto", "east", "south"], "desc": "Choose the menu confirm button. east is right, south is bottom, and auto follows the gamepad."}, {"key": "stick_dpad", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Use the left stick as an eight-direction D-pad in the game and menus."}, {"key": "stick_dead", "kind": "number", "min": 5, "max": 90, "names": null, "desc": "Set the left stick dead zone in percent."}, {"key": "look_stick_range_px", "kind": "number", "min": 0, "max": 120, "names": null, "desc": "Set the right stick camera travel in game pixels. 0 disables it."}, {"key": "look_stick_dead", "kind": "number", "min": 5, "max": 90, "names": null, "desc": "Set the right stick dead zone in percent."}, {"key": "map_hero_pulse", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Pulse a ring around the hero's room on the port map."}, {"key": "map_hero_pulse_period", "kind": "number", "min": 16, "max": 240, "names": null, "desc": "Set the map ring pulse period in frames."}, {"key": "rumble", "kind": "choice", "min": 0, "max": 2, "names": ["off", "damage", "sound"], "desc": "Vibrate on HP loss (damage), also on sound effects by their distance (sound), or not at all (off)."}, {"key": "rumble_strength", "kind": "number", "min": 0, "max": 100, "names": null, "desc": "Set vibration strength in percent."}, {"key": "rumble_min", "kind": "number", "min": 0, "max": 100, "names": null, "desc": "Set the weakest vibration that is still sent, in percent of full motor power."}, {"key": "rumble_max", "kind": "number", "min": 0, "max": 100, "names": null, "desc": "Set the strongest vibration, in percent of full motor power."}, {"key": "rumble_balance", "kind": "number", "min": -50, "max": 50, "names": null, "desc": "Balance vibration in steps of 5 percent. Negative favours left, positive favours right. Switch only: PC gamepads have a heavy and a light motor, not a left and a right one."}, {"key": "sound_mode", "kind": "choice", "min": 0, "max": 2, "names": ["stereo", "mono", "save"], "desc": "Force stereo or mono, or follow the original game's save rules."}, {"key": "stereo_pan", "kind": "choice", "min": 0, "max": 1, "names": ["strong", "ps1"], "desc": "Use wide-aware sound effect panning or the original PS1 panning."}, {"key": "debug_audio_haptic", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Show SFX level meters and sound source marks. Only 1 enables them."}, {"key": "jp_cards", "kind": "choice", "min": 0, "max": 2, "names": ["extra", "jp", "off"], "desc": "Keep all US items plus the two JP familiar cards, use JP placements, or use only the US relics."}, {"key": "relic_toggle", "kind": "choice", "min": 0, "max": 1, "names": ["modern", "stock"], "desc": "Use the modern relic switch picture or the original ON/OFF picture."}, {"key": "relic_hint", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Describe each new relic in its pick-up banner."}, {"key": "cheat_refill", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Keep HP, MP, and hearts full."}, {"key": "cheat_invincible", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Prevent damage from hits."}, {"key": "cheat_walls", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Pass through walls as mist without draining MP or ending mist form."}, {"key": "cheat_items", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Grant all available weapons, items, and relics. The save can keep them."}, {"key": "cheat_map", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Reveal both castle maps. The save can keep them."}, {"key": "cheat_skip_prologue", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Start a new game as Alucard at the castle gate."}, {"key": "controller_background", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Accept gamepad input while the window lacks focus."}, {"key": "warp_map", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Choose warp destinations on the map instead of cycling through rooms."}, {"key": "editor", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Serve the tile editor without a password on port 8080. Use a trusted network."}, {"key": "minimap", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Show explored rooms in a corner minimap during play."}, {"key": "minimap_size", "kind": "choice", "min": 0, "max": 3, "names": ["5x3", "4x4", "7x5", "11x7"], "desc": "Minimap size in map cells, width x height."}, {"key": "minimap_x", "kind": "number", "min": -400, "max": 400, "names": null, "desc": "Move the minimap from the top right corner. Negative is left."}, {"key": "minimap_y", "kind": "number", "min": -400, "max": 400, "names": null, "desc": "Move the minimap from the top right corner. Positive is down."}, {"key": "overlay", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Show the stage, room, map cell, and cheat status."}, {"key": "fps", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Show frames per second."}, {"key": "auto_recording", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Record input to recordings/rec1.bin at startup and keep four recordings."}, {"key": "hd_textures", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Replace original pictures with HD textures when available."}, {"key": "hd_dump", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Write sampled pictures to data/textures/dump/. This slows the game."}, {"key": "hd_stats", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Log HD and frame statistics every two seconds and show HD counts with fps enabled."}, {"key": "music_source", "kind": "choice", "min": 0, "max": 1, "names": ["original", "enhanced"], "desc": "Play disc audio or use matching MP3 and FLAC tracks from music/ when available."}, {"key": "room_stitch", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Join selected adjacent rooms into one wide room."}, {"key": "room_edge_fade", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Fade wide room edges to black instead of drawing the older edge fill."}, {"key": "elevator_front_ornaments", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Draw the Alchemy Laboratory elevator lattice in front of the lift and player."}, {"key": "hud_liquid_motion", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Animate the hearts liquid in the HUD."}, {"key": "skip_cd_rooms", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Skip the CD loading corridor between areas."}, {"key": "show_loading_text", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Show the loading text and logo while a stage loads."}, {"key": "balance_set", "kind": "choice", "min": 0, "max": 2, "names": ["port", "ps1", "saturn"], "desc": "Base balance set. Custom toggles keep this set for all other rules."}, {"key": "balance_toggles", "kind": "number", "min": -1, "max": 8388607, "names": null, "desc": "Custom Saturn rules: bit Bn-1 for each development-menu toggle. -1 uses the set defaults."}, {"key": "quick_item", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Enable the Pocket item slot on the Equip screen."}, {"key": "equip_sort_hand", "kind": "choice", "min": 0, "max": 4, "names": ["manual", "type", "name", "attack", "defense"], "desc": "Sort the hand equipment list. Manual preserves the saved order."}, {"key": "equip_sort_body", "kind": "choice", "min": 0, "max": 3, "names": ["manual", "name", "attack", "defense"], "desc": "Sort the body equipment list. Manual preserves the saved order."}, {"key": "dialogue_skip", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Let Start fast-forward dialogue and Cross reveal or advance each box."}, {"key": "prologue_fast_forward", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Let holding Cross run the prologue text scroll four times faster."}, {"key": "menu_fill_screen", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Fill the wide screen with the pause, status, and equip menus."}, {"key": "glitch_ring", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Keep recent PNG frames for visual bug reports."}, {"key": "album_ring_fps", "kind": "number", "min": 0, "max": 60, "names": null, "desc": "Set the bug frame ring sample rate in frames per second. 0 disables it."}, {"key": "album_ring_secs", "kind": "number", "min": 1, "max": 30, "names": null, "desc": "Set how many seconds of bug frames to keep, within the memory limit."}, {"key": "album_ring_home", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Save recordings/ring_home.bin when the Switch HOME menu opens."}, {"key": "rewind", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Keep the last 30 seconds of play for rewind. 0 saves a VRAM read and a state compare every second. Read at start. The Switch default is 0."}, {"key": "log_sync", "kind": "number", "min": 0, "max": 1, "names": null, "desc": "Write every sotn.log line at once, sync the file to the SD card every second and on room changes, and log every button. 0 buffers the log, which is faster."}],
   handlers: [{"name": "scale", "kind": "custom", "pc": false}, {"name": "aspect", "kind": "custom", "pc": false}, {"name": "fullscreen", "kind": "custom", "pc": true}, {"name": "language", "kind": "custom", "pc": false}, {"name": "voice", "kind": "custom", "pc": false}, {"name": "music", "kind": "custom", "pc": false}, {"name": "buttons", "kind": "custom", "pc": false}, {"name": "balance_set", "kind": "custom", "pc": false}, {"name": "balance_sword_iframes", "kind": "custom", "pc": false, "balance": true}, {"name": "balance_terminus_est", "kind": "custom", "pc": false, "balance": true}, {"name": "balance_mourneblade", "kind": "custom", "pc": false, "balance": true}, {"name": "balance_great_sword", "kind": "custom", "pc": false, "balance": true}, {"name": "balance_bare_hand", "kind": "custom", "pc": false, "balance": true}, {"name": "balance_holy_rod", "kind": "custom", "pc": false, "balance": true}, {"name": "balance_star_flail", "kind": "custom", "pc": false, "balance": true}, {"name": "balance_runesword", "kind": "custom", "pc": false, "balance": true}, {"name": "balance_bat_pentagram", "kind": "custom", "pc": false, "balance": true}, {"name": "balance_basilard", "kind": "custom", "pc": false, "balance": true}, {"name": "balance_nunchaku", "kind": "custom", "pc": false, "balance": true}, {"name": "balance_crouch_backdash", "kind": "custom", "pc": false, "balance": true}, {"name": "balance_wing_smash", "kind": "custom", "pc": false, "balance": true}, {"name": "confirm", "kind": "value", "pc": false}, {"name": "look_range", "kind": "value", "pc": false}, {"name": "minimap_size", "kind": "value", "pc": false}, {"name": "relic_switch", "kind": "value", "pc": false}, {"name": "rumble", "kind": "value", "pc": false}, {"name": "rumble_balance", "kind": "value", "pc": false}, {"name": "jp_cards", "kind": "value", "pc": false}, {"name": "stitch", "kind": "value", "pc": false}, {"name": "keys", "kind": "action", "pc": false}, {"name": "cheats", "kind": "action", "pc": false}, {"name": "back", "kind": "action", "pc": false}, {"name": "close", "kind": "action", "pc": false}, {"name": "glitch_save", "kind": "action", "pc": false}, {"name": "rumble_test", "kind": "action", "pc": false}, {"name": "restart", "kind": "action", "pc": false}, {"name": "exit", "kind": "action", "pc": false}],
+  defaults: {"keys": [{"key": "scale", "type": "int", "min": 1, "max": 8, "extra": ["max"], "pc": 5, "switch": 5, "description": "Set the integer output scale. max selects the highest scale that fits the screen.", "denied": false}, {"key": "fullscreen", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 0, "switch": 0, "description": "Start in borderless fullscreen on desktop.", "saved_on_switch": false, "denied": false}, {"key": "aspect", "type": "choice", "choices": ["auto", "4:3", "16:10", "16:9", "21:9", "2.39:1", "32:9"], "extra": [], "pc": "auto", "switch": "auto", "description": "Set the picture shape inside the window. auto follows the window or screen.", "denied": false}, {"key": "voice", "type": "choice", "choices": ["ps1", "jp", "psp"], "extra": [], "pc": "ps1", "switch": "ps1", "description": "Choose PS1 English, Japanese, or PSP English. Extra sets require clips under voice/.", "denied": false}, {"key": "language", "type": "choice", "choices": ["en", "uk", "es"], "extra": [], "pc": "en", "switch": "en", "description": "Choose English, Ukrainian, or Spanish (needs lang/es/) at the next start.", "denied": false}, {"key": "buttons", "type": "choice", "choices": ["switch", "xbox", "psx"], "extra": ["auto"], "pc": "auto", "switch": "auto", "description": "Choose menu button marks. auto follows the gamepad.", "denied": false}, {"key": "menu_confirm", "type": "choice", "choices": ["auto", "east", "south"], "extra": ["right", "bottom"], "pc": "auto", "switch": "auto", "description": "Choose the menu confirm button. east is right, south is bottom, and auto follows the gamepad.", "denied": false}, {"key": "stick_dpad", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 1, "switch": 1, "description": "Use the left stick as an eight-direction D-pad in the game and menus.", "denied": false}, {"key": "stick_dead", "type": "int", "min": 5, "max": 90, "extra": [], "pc": 35, "switch": 35, "description": "Set the left stick dead zone in percent.", "denied": false}, {"key": "look_stick_range_px", "type": "int", "min": 0, "max": 120, "extra": [], "pc": 48, "switch": 48, "description": "Set the right stick camera travel in game pixels. 0 disables it.", "denied": false}, {"key": "look_stick_dead", "type": "int", "min": 5, "max": 90, "extra": [], "pc": 20, "switch": 20, "description": "Set the right stick dead zone in percent.", "denied": false}, {"key": "map_hero_pulse", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 1, "switch": 1, "description": "Pulse a ring around the hero's room on the port map.", "denied": false}, {"key": "map_hero_pulse_period", "type": "int", "min": 16, "max": 240, "extra": [], "pc": 47, "switch": 47, "description": "Set the map ring pulse period in frames.", "denied": false}, {"key": "rumble", "type": "choice", "choices": ["off", "damage", "sound"], "extra": [], "pc": "sound", "switch": "sound", "description": "Vibrate on HP loss (damage), also on sound effects by their distance (sound), or not at all (off).", "denied": false}, {"key": "rumble_strength", "type": "int", "min": 0, "max": 100, "extra": [], "pc": 100, "switch": 100, "description": "Set vibration strength in percent.", "denied": false}, {"key": "rumble_min", "type": "int", "min": 0, "max": 100, "extra": [], "pc": 1, "switch": 1, "description": "Set the weakest vibration that is still sent, in percent of full motor power.", "denied": false}, {"key": "rumble_max", "type": "int", "min": 0, "max": 100, "extra": [], "pc": 7, "switch": 7, "description": "Set the strongest vibration, in percent of full motor power.", "denied": false}, {"key": "rumble_balance", "type": "int", "min": -50, "max": 50, "extra": [], "pc": 0, "switch": 0, "description": "Balance vibration in steps of 5 percent. Negative favours left, positive favours right. Switch only: PC gamepads have a heavy and a light motor, not a left and a right one.", "denied": false}, {"key": "sound_mode", "type": "choice", "choices": ["stereo", "mono", "save"], "extra": [], "pc": "stereo", "switch": "stereo", "description": "Force stereo or mono, or follow the original game's save rules.", "denied": false}, {"key": "stereo_pan", "type": "choice", "choices": ["strong", "ps1"], "extra": [], "pc": "strong", "switch": "strong", "description": "Use wide-aware sound effect panning or the original PS1 panning.", "denied": false}, {"key": "debug_audio_haptic", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 0, "switch": 0, "description": "Show SFX level meters and sound source marks. Only 1 enables them.", "denied": false}, {"key": "jp_cards", "type": "choice", "choices": ["extra", "jp", "off"], "extra": [], "pc": "extra", "switch": "extra", "description": "Keep all US items plus the two JP familiar cards, use JP placements, or use only the US relics.", "denied": false}, {"key": "relic_toggle", "type": "choice", "choices": ["modern", "stock"], "extra": [], "pc": "modern", "switch": "modern", "description": "Use the modern relic switch picture or the original ON/OFF picture.", "denied": false}, {"key": "relic_hint", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 1, "switch": 1, "description": "Describe each new relic in its pick-up banner.", "denied": false}, {"key": "cheat_refill", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 0, "switch": 0, "description": "Keep HP, MP, and hearts full.", "denied": false}, {"key": "cheat_invincible", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 0, "switch": 0, "description": "Prevent damage from hits.", "denied": false}, {"key": "cheat_walls", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 0, "switch": 0, "description": "Pass through walls as mist without draining MP or ending mist form.", "denied": false}, {"key": "cheat_items", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 0, "switch": 0, "description": "Grant all available weapons, items, and relics. The save can keep them.", "denied": false}, {"key": "cheat_map", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 0, "switch": 0, "description": "Reveal both castle maps. The save can keep them.", "denied": false}, {"key": "cheat_skip_prologue", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 0, "switch": 0, "description": "Start a new game as Alucard at the castle gate.", "denied": false}, {"key": "controller_background", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 1, "switch": 1, "description": "Accept gamepad input while the window lacks focus.", "denied": false}, {"key": "warp_map", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 1, "switch": 1, "description": "Choose warp destinations on the map instead of cycling through rooms.", "denied": false}, {"key": "editor", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 0, "switch": 0, "description": "Serve the tile editor without a password on port 8080. Use a trusted network.", "denied": true, "reason": "denied: it opens the tile editor server without a password"}, {"key": "minimap", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 0, "switch": 0, "description": "Show explored rooms in a corner minimap during play.", "denied": false}, {"key": "minimap_size", "type": "choice", "choices": ["5x3", "4x4", "7x5", "11x7"], "extra": [], "pc": "5x3", "switch": "5x3", "description": "Minimap size in map cells, width x height.", "denied": false}, {"key": "minimap_x", "type": "int", "min": -400, "max": 400, "extra": [], "pc": 0, "switch": 0, "description": "Move the minimap from the top right corner. Negative is left.", "denied": false}, {"key": "minimap_y", "type": "int", "min": -400, "max": 400, "extra": [], "pc": 0, "switch": 0, "description": "Move the minimap from the top right corner. Positive is down.", "denied": false}, {"key": "overlay", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 0, "switch": 0, "description": "Show the stage, room, map cell, and cheat status.", "denied": false}, {"key": "fps", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 0, "switch": 0, "description": "Show frames per second.", "denied": false}, {"key": "auto_recording", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 0, "switch": 0, "description": "Record input to recordings/rec1.bin at startup and keep four recordings.", "denied": false}, {"key": "hd_textures", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 1, "switch": 1, "description": "Replace original pictures with HD textures when available.", "denied": false}, {"key": "hd_dump", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 0, "switch": 0, "description": "Write sampled pictures to data/textures/dump/. This slows the game.", "denied": false}, {"key": "hd_stats", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 0, "switch": 0, "description": "Log HD and frame statistics every two seconds and show HD counts with fps enabled.", "denied": false}, {"key": "music_source", "type": "choice", "choices": ["original", "enhanced"], "extra": [], "pc": "original", "switch": "original", "description": "Play disc audio or use matching MP3 and FLAC tracks from music/ when available.", "denied": false}, {"key": "room_stitch", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 0, "switch": 0, "description": "Join selected adjacent rooms into one wide room.", "denied": false}, {"key": "room_edge_fade", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 1, "switch": 1, "description": "Fade wide room edges to black instead of drawing the older edge fill.", "denied": false}, {"key": "elevator_front_ornaments", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 1, "switch": 1, "description": "Draw the Alchemy Laboratory elevator lattice in front of the lift and player.", "denied": false}, {"key": "hud_liquid_motion", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 1, "switch": 1, "description": "Animate the hearts liquid in the HUD.", "denied": false}, {"key": "skip_cd_rooms", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 0, "switch": 0, "description": "Skip the CD loading corridor between areas.", "denied": false}, {"key": "show_loading_text", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 0, "switch": 0, "description": "Show the loading text and logo while a stage loads.", "denied": false}, {"key": "balance_set", "type": "choice", "choices": ["port", "ps1", "saturn"], "extra": [], "pc": "port", "switch": "port", "description": "Base balance set. Custom toggles keep this set for all other rules.", "denied": false}, {"key": "balance_toggles", "type": "int", "min": -1, "max": 8388607, "extra": [], "pc": -1, "switch": -1, "description": "Custom Saturn rules: bit Bn-1 for each development-menu toggle. -1 uses the set defaults.", "denied": false}, {"key": "quick_item", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 1, "switch": 1, "description": "Enable the Pocket item slot on the Equip screen.", "denied": false}, {"key": "equip_sort_hand", "type": "choice", "choices": ["manual", "type", "name", "attack", "defense"], "extra": [], "pc": "manual", "switch": "manual", "description": "Sort the hand equipment list. Manual preserves the saved order.", "denied": false}, {"key": "equip_sort_body", "type": "choice", "choices": ["manual", "name", "attack", "defense"], "extra": [], "pc": "manual", "switch": "manual", "description": "Sort the body equipment list. Manual preserves the saved order.", "denied": false}, {"key": "dialogue_skip", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 0, "switch": 0, "description": "Let Start fast-forward dialogue and Cross reveal or advance each box.", "denied": false}, {"key": "prologue_fast_forward", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 1, "switch": 1, "description": "Let holding Cross run the prologue text scroll four times faster.", "denied": false}, {"key": "menu_fill_screen", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 1, "switch": 1, "description": "Fill the wide screen with the pause, status, and equip menus.", "denied": false}, {"key": "glitch_ring", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 0, "switch": 0, "description": "Keep recent PNG frames for visual bug reports.", "denied": false}, {"key": "album_ring_fps", "type": "int", "min": 0, "max": 60, "extra": [], "pc": 30, "switch": 30, "description": "Set the bug frame ring sample rate in frames per second. 0 disables it.", "denied": false}, {"key": "album_ring_secs", "type": "int", "min": 1, "max": 30, "extra": [], "pc": 7, "switch": 7, "description": "Set how many seconds of bug frames to keep, within the memory limit.", "denied": false}, {"key": "album_ring_home", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 0, "switch": 0, "description": "Save recordings/ring_home.bin when the Switch HOME menu opens.", "denied": false}, {"key": "rewind", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 1, "switch": 0, "description": "Keep the last 30 seconds of play for rewind. 0 saves a VRAM read and a state compare every second. Read at start. The Switch default is 0.", "denied": false}, {"key": "log_sync", "type": "int", "min": 0, "max": 1, "extra": [], "pc": 0, "switch": 0, "description": "Write every sotn.log line at once, sync the file to the SD card every second and on room changes, and log every button. 0 buffers the log, which is faster.", "denied": false}], "not_defaultable": {"text": ["spawn"], "binding": ["key_l2", "pad_l2", "key_r2", "pad_r2", "key_l1", "pad_l1", "key_r1", "pad_r1", "key_triangle", "pad_triangle", "key_circle", "pad_circle", "key_cross", "pad_cross", "key_square", "pad_square", "key_select", "pad_select", "key_l3", "pad_l3", "key_r3", "pad_r3", "key_start", "pad_start", "key_up", "pad_up", "key_right", "pad_right", "key_down", "pad_down", "key_left", "pad_left"], "legacy": ["music_files", "saturn_balance"]}},
 };
 const MenuModel = (() => {
   // the limits of src/pc/menu_json.h and docs/MENU_JSON.md
@@ -276,6 +324,99 @@ const MenuModel = (() => {
     return !!d;
   }
 
+  // ---- the "defaults" section (docs/MENU_JSON.md "Defaults") ------------------------
+  // The doc keeps doc.defaults = {key: {pc?, switch?}}: only the values that are not the built-in one.
+  // DKEYS: the keys of ini_defaults.json (made from ini_keys.h and ini_keys.c), in the order of that file.
+  const DKEYS = new Map(EMBED.defaults.keys.map(k => [k.key, k]));
+  const NOT_DEFAULTABLE = {};
+  for (const [kind, why] of [['text', 'a text key (a name or a path) has no default here'], ['binding', 'a key binding has no default here'], ['legacy', 'a legacy key']])
+    for (const k of EMBED.defaults.not_defaultable[kind] || []) NOT_DEFAULTABLE[k] = why;
+  const DPLATS = ['pc', 'switch'];
+  const has = (o, k) => isObj(o) && Object.prototype.hasOwnProperty.call(o, k);
+  // the words a key takes: a choice key its names and extra words, a number key its extra words (scale: max)
+  const defaultWords = key => key.type === 'choice' ? [...key.choices, ...key.extra] : key.extra;
+  // null when the game takes the value for the key, else why it skips the entry:
+  // the value shape of ParseDefaultSection (menu_json.c), then PortIni_CheckDefault (ini_keys.c)
+  function checkDefault(name, v) {
+    let text;
+    if (typeof v === 'number') {
+      if (!Number.isInteger(v) || String(v).length > 7) return 'the value is not an integer';
+      text = String(v);
+    } else if (typeof v === 'string') {
+      if (v.length > 23) return 'the value is too long (23 characters at most)';
+      if (!asciiOk(v)) return 'the value has a character that is not plain ASCII';
+      text = v;
+    } else return 'the value is not an integer or a string';
+    const key = DKEYS.get(name);
+    if (!key) return NOT_DEFAULTABLE[name] || 'not a key of sotn.ini';
+    if (key.denied) return key.reason;
+    if (key.type === 'choice') return defaultWords(key).includes(text) ? null : 'not one of the names of this key';
+    if (!/^[+-]?\d+$/.test(text)) return key.extra.includes(text) ? null : 'not an integer';
+    return +text < key.min || +text > key.max ? 'out of range for this key' : null;
+  }
+  // as the editor keeps and writes a value: the digits of a number key as a number, a word as a string
+  const normDefault = (name, v) => { const k = DKEYS.get(name); return k && k.type === 'int' && typeof v === 'string' && /^[+-]?\d+$/.test(v) ? +v : v; };
+  const builtinDefault = (name, plat) => DKEYS.get(name)[plat];
+  // the value a platform starts with when sotn.ini lacks the key
+  function getDefault(doc, name, plat) {
+    const d = doc.defaults && doc.defaults[name];
+    return d && d[plat] !== undefined ? d[plat] : builtinDefault(name, plat);
+  }
+  const defaultChanged = (doc, name, plat) => getDefault(doc, name, plat) !== builtinDefault(name, plat);
+  const defaultsChanged = doc => Object.keys(doc.defaults || {}).length;
+  function storeDefault(doc, name, pc, sw) {
+    doc.defaults = doc.defaults || {};
+    const e = {};
+    if (pc !== builtinDefault(name, 'pc')) e.pc = pc;
+    if (sw !== builtinDefault(name, 'switch')) e.switch = sw;
+    if (Object.keys(e).length) doc.defaults[name] = e; else delete doc.defaults[name];
+  }
+  // set the default of one platform ('pc', 'switch') or of both ('both'): an error text, or null when done
+  function setDefault(doc, name, plat, v) {
+    v = normDefault(name, v);
+    const e = checkDefault(name, v);
+    if (e) return e;
+    storeDefault(doc, name, plat === 'switch' ? getDefault(doc, name, 'pc') : v, plat === 'pc' ? getDefault(doc, name, 'switch') : v);
+    return null;
+  }
+  function resetDefault(doc, name) { if (doc.defaults) delete doc.defaults[name]; return null; }
+  // the file form: "all" holds a value both platforms take, "pc" and "switch" the others; a value equal to
+  // the built-in one is left out; keys in the order of ini_defaults.json; empty sections are left out
+  function defaultSections(doc) {
+    const s = { all: {}, pc: {}, switch: {} };
+    for (const name of DKEYS.keys()) {
+      if (!has(doc.defaults, name)) continue;
+      const pc = getDefault(doc, name, 'pc'), sw = getDefault(doc, name, 'switch');
+      if (pc === sw) s.all[name] = pc;
+      else for (const [p, v] of [['pc', pc], ['switch', sw]]) if (v !== builtinDefault(name, p)) s[p][name] = v;
+    }
+    for (const k of Object.keys(s)) if (!Object.keys(s[k]).length) delete s[k];
+    return s;
+  }
+  // the section of a file. An entry the game skips is dropped with a note; a section that is not an
+  // object makes the game ignore every default, so then the editor keeps none.
+  function parseDefaults(j, notes) {
+    const doc = { defaults: {} };
+    if (j === undefined) return doc.defaults;
+    const none = why => { notes.push(`defaults: ${why}, the game ignores every default: none kept`); return {}; };
+    if (!isObj(j)) return none('the section is not an object');
+    for (const s of Object.keys(j)) if (!PLATFORMS.includes(s)) notes.push(`defaults: "${s}" is not all, pc or switch: the game ignores it, dropped`);
+    for (const s of PLATFORMS) if (has(j, s) && !isObj(j[s])) return none(`"${s}" is not an object`);
+    const val = { all: {}, pc: {}, switch: {} };
+    for (const s of PLATFORMS) {
+      for (const [name, raw] of Object.entries(j[s] || {})) {
+        const e = checkDefault(name, raw);
+        if (e) notes.push(`defaults: ${s} "${name}": ${e}, dropped (the game skips it)`);
+        else val[s][name] = normDefault(name, raw);
+      }
+    }
+    for (const name of DKEYS.keys()) {
+      const pick = p => has(val[p], name) ? val[p][name] : has(val.all, name) ? val.all[name] : builtinDefault(name, p);
+      storeDefault(doc, name, pick('pc'), pick('switch'));
+    }
+    return doc.defaults;
+  }
+
   // ---- parse and write -----------------------------------------------------
   // The doc: {cats: [{id, label?, ..., rows: [id]}], rows: {id: row}, meta: {origin: {id: {page, before}}}}.
   // meta is the editor's memory (where a hidden row sat); it is never written to the file.
@@ -306,7 +447,7 @@ const MenuModel = (() => {
       cats.push(cat);
     }
     if (!cats.length || !cats[0].rows.length) throw new Error('the top page has no rows');
-    return { doc: { cats, rows, meta: { origin: {} } }, notes };
+    return { doc: { cats, rows, defaults: parseDefaults(j.defaults, notes), meta: { origin: {} } }, notes };
   }
 
   const inline = v => Array.isArray(v) ? '[' + v.map(inline).join(', ') + ']'
@@ -320,7 +461,13 @@ const MenuModel = (() => {
   }
   // stable key order, one row per line, plain ASCII
   function serializeLayout(doc) {
-    const L = ['{', ' "version": 1,', ' "categories": ['];
+    const L = ['{', ' "version": 1,'], ds = defaultSections(doc), dk = Object.keys(ds);
+    if (dk.length) {
+      L.push(' "defaults": {');
+      dk.forEach((s, i) => L.push('  ' + JSON.stringify(s) + ': ' + inline(ds[s]) + (i < dk.length - 1 ? ',' : '')));
+      L.push(' },');
+    }
+    L.push(' "categories": [');
     doc.cats.forEach((c, i) => L.push('  ' + inline(ordered(c, CAT_ORDER)) + (i < doc.cats.length - 1 ? ',' : '')));
     L.push(' ],', ' "rows": {');
     const ids = Object.keys(doc.rows);
@@ -354,7 +501,10 @@ const MenuModel = (() => {
   // jsmn token count: every string, number, array and object is one token
   const tokens = v => Array.isArray(v) ? 1 + v.reduce((n, x) => n + tokens(x), 0)
     : isObj(v) ? 1 + Object.values(v).reduce((n, x) => n + 1 + tokens(x), 0) : 1;
-  const docTokens = doc => tokens({ version: 1, categories: doc.cats.map(c => ordered(c, CAT_ORDER)), rows: doc.rows });
+  const docTokens = doc => {
+    const ds = defaultSections(doc);
+    return tokens({ version: 1, ...(Object.keys(ds).length ? { defaults: ds } : {}), categories: doc.cats.map(c => ordered(c, CAT_ORDER)), rows: doc.rows });
+  };
 
   // ---- reading the rows ------------------------------------------------------
   const refs = doc => { const s = new Set(); doc.cats.forEach(c => c.rows.forEach(r => s.add(r))); return s; };
@@ -458,6 +608,12 @@ const MenuModel = (() => {
       }
     }
     cats.forEach((c, i) => { if (i > 0) c.rows.forEach(id => { if (rows[id] && rows[id].type === 'category') add('error', `category row "${id}" is in page "${c.id}"`, 'category rows belong in the first page only', { row: id, page: i }); }); });
+    for (const [name, d] of Object.entries(doc.defaults || {})) {
+      for (const p of DPLATS) {
+        const e = isObj(d) && d[p] !== undefined ? checkDefault(name, d[p]) : null;
+        if (e) add('error', `default of ${name} on ${p === 'pc' ? 'PC' : 'Switch'}: ${e}`, 'a default takes the values of sotn.ini (ini_defaults.json); the game skips this entry', { dkey: name });
+      }
+    }
     const tk = docTokens(doc), bytes = utf8(serializeLayout(doc));
     if (tk > LIM.tokens) add('error', `${tk} JSON tokens`, 'at most 2048 JSON tokens');
     if (bytes > LIM.bytes) add('error', `${bytes} bytes`, 'at most 64 KiB');
@@ -641,9 +797,17 @@ const MenuModel = (() => {
   };
 
   const def = () => parseLayout(EMBED.defaultText).doc;
+  // the ini key whose default a row shows: its ini key, or the key of its handler (custom rows)
+  const OWN_KEY = Object.fromEntries(Object.entries(OWN).map(([k, hd]) => [hd, k]));
+  function defaultKeyOf(r) {
+    const k = r && (r.ini || OWN_KEY[r.handler] || r.handler);
+    return k && (DKEYS.has(k) || NOT_DEFAULTABLE[k]) ? k : null;
+  }
   return { LIM, KEYS, HANDLERS, OWN, parseLayout, serializeLayout, parseTr, serializeTr, looksLikeLayout, validate, validateTr,
            stats, refs, hiddenIds, pageOf, layoutText, keyKind, blockHide, hide, canPlace, place, show, addRow, deleteRow,
-           checkLayoutText, checkTrText, setLayoutText, diff, diffText, def, clone, tokens, formatOk, handlerKind };
+           checkLayoutText, checkTrText, setLayoutText, diff, diffText, def, clone, tokens, formatOk, handlerKind,
+           DKEYS, NOT_DEFAULTABLE, checkDefault, normDefault, builtinDefault, getDefault, defaultChanged, defaultsChanged,
+           setDefault, resetDefault, defaultSections, defaultWords, defaultKeyOf };
 })();
 if (typeof globalThis !== 'undefined') globalThis.MenuModel = MenuModel;
 </script>
@@ -672,7 +836,7 @@ const DEF = M.def();
 
 // S: the whole state. Undo keeps JSON copies of {doc, tr}.
 const S = { doc: null, tr: null, mode: 'layout', expanded: new Set(), sel: null, editing: null, undo: [], redo: [],
-            issues: [], drag: null, drop: null, dropErr: null, msgTimer: 0 };
+            issues: [], drag: null, drop: null, dropErr: null, msgTimer: 0, view: 'tree', dsplit: new Set() };
 
 // ---- persistence --------------------------------------------------------------
 function persist() {
@@ -731,6 +895,116 @@ function setText(id, field, v) {
   const e = v || field === 'label' ? M.checkLayoutText(field, v) : null; if (e) return e;
   M.setLayoutText(S.doc, id, field, v);
   return null;
+}
+
+// ---- defaults: the value a setting starts with when sotn.ini lacks the key ("defaults" of menu.json) -------
+// The values live in S.doc.defaults, so undo, the browser copy, files and the cloud keep them with the layout.
+const PLAT_NAME = { pc: 'PC', switch: 'Switch' };
+const isToggleKey = k => k.type === 'int' && k.min === 0 && k.max === 1 && !k.extra.length;
+const dWord = (k, v) => isToggleKey(k) ? (v ? 'ON' : 'OFF') : String(v);
+function lockSvg() {
+  const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', '14'); s.setAttribute('height', '14'); s.setAttribute('aria-hidden', 'true');
+  p.setAttribute('d', 'M6 11h12v10H6zM8.5 11V8a3.5 3.5 0 017 0v3');
+  p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '2');
+  s.append(p); return s;
+}
+function changeDefault(k, plat, v) {
+  edit(() => {
+    const e = M.setDefault(S.doc, k.key, plat, v);
+    return e && `default of ${k.key}: ${e}` + (k.type === 'int' && /range|integer/.test(e) ? ` (${k.min} to ${k.max}${k.extra.length ? ' or ' + k.extra.join(', ') : ''})` : '');
+  }, `Default of ${k.key}${plat === 'both' ? '' : ' on ' + PLAT_NAME[plat]}: ${dWord(k, M.normDefault(k.key, v))}.`);
+}
+// the control of one platform ('pc', 'switch') or of both ('both'), as the type of the key asks
+function dControl(k, plat, v, tab) {
+  const changed = plat === 'both' ? ['pc', 'switch'].some(p => M.defaultChanged(S.doc, k.key, p)) : M.defaultChanged(S.doc, k.key, plat);
+  const ctl = h('span', { class: 'ctl' + (changed ? ' changed' : '') }), id = k.key + ':' + plat;
+  const label = `Default of ${k.key}` + (plat === 'both' ? '' : ' on ' + PLAT_NAME[plat]);
+  if (isToggleKey(k)) {
+    ctl.append(h('label', { class: 'sw' }, h('input', { type: 'checkbox', role: 'switch', checked: !!v, tabindex: tab, 'data-dctl': id, 'aria-label': label,
+      onchange: ev => changeDefault(k, plat, ev.target.checked ? 1 : 0) }), v ? 'ON' : 'OFF'));
+  } else if (k.type === 'choice') {
+    ctl.append(h('select', { tabindex: tab, 'data-dctl': id, 'aria-label': label, onchange: ev => changeDefault(k, plat, ev.target.value) },
+      ...M.defaultWords(k).map(w => h('option', { value: w, selected: w === v }, w))));
+  } else {
+    const word = typeof v === 'string', back = M.builtinDefault(k.key, plat === 'switch' ? 'switch' : 'pc');
+    const num = h('input', { type: 'number', min: String(k.min), max: String(k.max), step: '1', value: word ? '' : String(v), disabled: word,
+      tabindex: tab, 'data-dctl': id, 'aria-label': `${label} (${k.min} to ${k.max})`, title: `${k.min} to ${k.max}` });
+    const commit = () => { const raw = num.value.trim(); if (raw !== '' && raw !== String(v)) changeDefault(k, plat, raw); };
+    num.addEventListener('change', commit);
+    num.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); commit(); } });
+    ctl.append(num);
+    for (const w of k.extra) {
+      ctl.append(h('button', { type: 'button', 'aria-pressed': String(v === w), tabindex: tab, 'data-dctl': id + ':' + w, title: v === w ? `Use a number instead of ${w}` : `Use the word ${w}`,
+        onclick: () => changeDefault(k, plat, v === w ? (typeof back === 'number' ? back : k.min) : w) }, w));
+    }
+  }
+  return ctl;
+}
+// the "Default" line of a key: in a tree row, in the tab All defaults and in Details
+function defaultStrip(name, full, tab) {
+  const k = M.DKEYS.get(name), strip = h('div', { class: 'dstrip', 'data-dstrip': name });
+  if (!k || k.denied) {
+    const why = k ? k.reason.replace(/^denied: /, '') : M.NOT_DEFAULTABLE[name];
+    strip.append(h('span', { class: 'lock', title: 'The game refuses a default for this key' }, lockSvg(), `Default locked: ${why}. Only sotn.ini sets it.`));
+    if (full && k) strip.append(h('span', { class: 'ddesc' }, k.description));
+    return strip;
+  }
+  const pc = M.getDefault(S.doc, name, 'pc'), sw = M.getDefault(S.doc, name, 'switch');
+  const changed = M.defaultChanged(S.doc, name, 'pc') || M.defaultChanged(S.doc, name, 'switch');
+  if (changed) strip.classList.add('changed');
+  strip.append(h('span', { class: 'dlab' }, 'Default'));
+  if (k.saved_on_switch === false && pc === sw) {
+    // a desktop key (fullscreen): the Switch has no such setting, so there is nothing to split
+    strip.append(dControl(k, 'both', pc, tab), h('span', { class: 'pchip', title: 'The Switch does not use this setting' }, 'PC setting'));
+  } else if (pc === sw && !S.dsplit.has(name)) {
+    strip.append(dControl(k, 'both', pc, tab), h('span', { class: 'pchip', title: 'PC and Switch start with the same value' }, 'same for PC and Switch'),
+      h('button', { type: 'button', tabindex: tab, title: 'Give PC and Switch different defaults', onclick: () => { S.dsplit.add(name); render(); } }, 'Split PC / Switch'));
+  } else {
+    for (const [p, v] of [['pc', pc], ['switch', sw]]) strip.append(h('span', { class: 'pchip plat' }, PLAT_NAME[p]), dControl(k, p, v, tab));
+    strip.append(h('button', { type: 'button', tabindex: tab, title: 'The Switch takes the PC value',
+      onclick: () => { S.dsplit.delete(name); if (pc !== sw) changeDefault(k, 'both', pc); else render(); } }, 'Same for both'));
+  }
+  strip.append(h('span', { class: 'builtin', title: 'The value built into the game' },
+    k.pc === k.switch ? `built-in: ${dWord(k, k.pc)}` : `built-in: PC ${dWord(k, k.pc)}, Switch ${dWord(k, k.switch)}`));
+  if (changed) strip.append(h('button', { type: 'button', tabindex: tab, onclick: () => { S.dsplit.delete(name); edit(() => M.resetDefault(S.doc, name), `Default of ${name}: back to built-in.`); } }, 'Reset to built-in'));
+  if (full) strip.append(h('span', { class: 'ddesc' }, k.description));
+  return strip;
+}
+// the area of a key in the tab All defaults: the page of the built-in layout that holds its row
+const AREA = (() => {
+  const out = {};
+  const title = i => { if (!i) return 'Top menu'; const c = DEF.cats[i], op = Object.keys(DEF.rows).find(id => DEF.rows[id].opens === c.id); return (op && M.layoutText(DEF, op, 'label')) || c.label || c.id; };
+  DEF.cats.forEach((c, i) => c.rows.forEach(id => { const k = M.defaultKeyOf(DEF.rows[id]); if (k && (!out[k] || !out[k].i)) out[k] = { i, name: title(i) }; }));
+  return out;
+})();
+function renderDefaults() {
+  const on = S.view === 'defaults' && !!S.doc;
+  $('#viewTabs').hidden = !S.doc; $('#defaults').hidden = !on;
+  $('#tabTree').setAttribute('aria-selected', String(!on)); $('#tabDefaults').setAttribute('aria-selected', String(on));
+  if (!on) return;
+  const q = $('#dSearch').value.trim().toLowerCase(), only = $('#dChanged').checked, groups = new Map();
+  let shown = 0;
+  for (const k of M.DKEYS.values()) {
+    const names = [...new Set(Object.keys(S.doc.rows).filter(id => M.defaultKeyOf(S.doc.rows[id]) === k.key).map(id => textOf(id, 'label').text || id))];
+    const changed = !!(S.doc.defaults || {})[k.key];
+    if ((only && !changed) || (q && ![k.key, k.description, ...names].some(t => t.toLowerCase().includes(q)))) continue;
+    const a = AREA[k.key] || { i: 99, name: 'Not in the menu (no row: only a default)' };
+    if (!groups.has(a.name)) groups.set(a.name, { i: a.i, list: [] });
+    groups.get(a.name).list.push({ k, names, changed });
+    shown++;
+  }
+  const table = h('table', { class: 'dtable' });
+  [...groups].sort((x, y) => x[1].i - y[1].i).forEach(([area, g]) => {
+    const tb = h('tbody', {}, h('tr', {}, h('th', { colspan: '2' }, area)));
+    for (const { k, names, changed } of g.list) {
+      tb.append(h('tr', { class: changed ? 'changed' : null }, h('td', { class: 'dname' }, h('code', {}, k.key), names.length ? h('small', {}, 'row: ' + names.join(', ')) : null),
+        h('td', {}, defaultStrip(k.key, true, '0'))));
+    }
+    table.append(tb);
+  });
+  $('#dTable').replaceChildren(shown ? table : h('p', { class: 'empty' }, 'No key matches.'));
+  $('#dCount').textContent = `${shown} of ${M.DKEYS.size} keys shown; ${M.defaultsChanged(S.doc)} changed`;
 }
 
 // ---- tree --------------------------------------------------------------------------
@@ -798,6 +1072,8 @@ function rowEl(id, page, index, hiddenCtx) {
   acts.append(btn('details', 'Details', 'All fields of the row (Enter)', 'Details'));
   if (!DEF.rows[id]) acts.append(btn('delete', 'Delete', 'Delete this row (it is not a built-in row)', 'Delete'));
   row.append(acts);
+  const dk = M.defaultKeyOf(r);
+  if (dk) row.append(defaultStrip(dk, false, tab)); // the whole width under the name and the buttons
   for (const e of errs) row.append(h('div', { class: 'rowerr' }, `${e.msg} (rule: ${e.rule})`));
   for (const e of warns) row.append(h('div', { class: 'rowwarn' }, e.msg));
   li.append(row);
@@ -819,7 +1095,7 @@ function pageList(page, hiddenCtx) {
 }
 function renderTree() {
   const tree = $('#tree');
-  tree.hidden = !S.doc; $('#welcome').hidden = !!S.doc;
+  tree.hidden = !S.doc || S.view === 'defaults'; $('#welcome').hidden = !!S.doc;
   if (!S.doc) return;
   const doc = S.doc, root = h('ul', { class: 'tree', role: 'group' });
   root.append(h('li', {}, h('div', { class: 'sect' }, 'Top menu', h('small', {}, '(the page that opens first; a category row opens its own page)')), pageList(0, false)));
@@ -858,6 +1134,7 @@ function renderStatus() {
     chip(`pages ${s.pages}/8`, s.pages > 8 ? 'bad' : ''), chip(`rows ${s.rows}/128`, s.rows > 128 ? 'bad' : ''),
     chip(`hidden ${s.hidden}`), chip(`tokens ${s.tokens}/2048`, s.tokens > 2048 ? 'bad' : ''), chip(`${s.bytes} bytes`),
     chip('vs built-in: ' + M.diffText(M.diff(S.doc, DEF))),
+    chip(`defaults changed: ${M.defaultsChanged(S.doc)}`, M.defaultsChanged(S.doc) ? 'accent' : ''),
     S.tr ? chip(`translation: ${Object.keys(S.tr.map).length} entries, ${trChanged()} changed`) : null].filter(Boolean));
 }
 function renderProblems() {
@@ -868,7 +1145,8 @@ function renderProblems() {
   const ul = h('ul');
   for (const x of all) {
     const where = x.row ? h('a', { tabindex: '0', 'data-goto': x.row }, x.row)
-      : x.page != null ? h('a', { tabindex: '0', 'data-gopage': String(x.page) }, 'page ' + (S.doc.cats[x.page] || {}).id) : (x.key || '');
+      : x.page != null ? h('a', { tabindex: '0', 'data-gopage': String(x.page) }, 'page ' + (S.doc.cats[x.page] || {}).id)
+      : x.dkey ? h('a', { tabindex: '0', 'data-dkey': x.dkey }, 'default ' + x.dkey) : (x.key || '');
     ul.append(h('li', { class: x.lvl }, x.lvl === 'error' ? 'Error' : 'Warning', x.tr ? ' (translation)' : '', ' ', where, ': ', x.msg, x.rule ? h('span', { class: 'rule' }, ` Rule: ${x.rule}.`) : ''));
   }
   box.replaceChildren(h('strong', {}, `Problems (${all.length})`), ul);
@@ -881,10 +1159,16 @@ function renderBars() {
   document.querySelectorAll('input[name=mode]').forEach(i => { i.checked = i.value === S.mode; });
 }
 function render() {
-  const hadFocus = document.activeElement && document.activeElement.closest && document.activeElement.closest('#tree');
+  const ae = document.activeElement, hadFocus = ae && ae.closest && ae.closest('#tree');
+  // a default control keeps the focus over a render (the tree, the tab All defaults and Details are drawn again)
+  const dfoc = ae && ae.dataset && ae.dataset.dctl ? { ctl: ae.dataset.dctl, row: ae.closest('.row') && ae.closest('.row').dataset.key, box: ae.closest('#tree, #dTable, dialog') } : null;
   if (S.doc) S.issues = M.validate(S.doc);
-  renderStatus(); renderTree(); renderProblems(); renderBars(); persist();
+  renderStatus(); renderTree(); renderDefaults(); renderProblems(); renderBars(); persist();
+  if (S.doc) dlg.querySelectorAll('[data-dstrip]').forEach(el => el.replaceWith(defaultStrip(el.dataset.dstrip, true, '0')));
+  const dEl = dfoc && dfoc.box && (dfoc.row ? dfoc.box.querySelector(`[data-key="${CSS.escape(dfoc.row)}"]`) : dfoc.box);
+  const dCtl = dEl && dEl.querySelector(`[data-dctl="${CSS.escape(dfoc.ctl)}"]`);
   if (S.editing) { const inp = $('input.edit'); if (inp) { inp.focus(); inp.select(); } }
+  else if (dCtl) dCtl.focus({ preventScroll: true });
   else if (hadFocus && S.sel) { const el = $(`[data-key="${CSS.escape(S.sel)}"]`); if (el) el.focus({ preventScroll: true }); }
 }
 
@@ -897,7 +1181,7 @@ function select(key, focus) {
   S.sel = key;
   document.querySelectorAll('.row').forEach(r => {
     const on = r.dataset.key === key; r.classList.toggle('sel', on); r.tabIndex = on ? 0 : -1;
-    r.querySelectorAll('button:not(.caret)').forEach(b => { b.tabIndex = on ? 0 : -1; });
+    r.querySelectorAll('button:not(.caret), .dstrip input, .dstrip select').forEach(b => { b.tabIndex = on ? 0 : -1; });
   });
   if (focus) { const el = $(`[data-key="${CSS.escape(key)}"]`); if (el) { el.focus(); el.scrollIntoView({ block: 'nearest' }); } }
 }
@@ -999,7 +1283,16 @@ $('#problems').addEventListener('click', ev => {
   const a = ev.target.closest('a'); if (!a) return;
   if (a.dataset.goto) goToRow(a.dataset.goto);
   else if (a.dataset.gopage && +a.dataset.gopage > 0) { S.expanded.add(S.doc.cats[+a.dataset.gopage].id); render(); }
+  else if (a.dataset.dkey) { S.view = 'defaults'; $('#dSearch').value = a.dataset.dkey; render(); }
 });
+// the tabs Menu tree / All defaults
+$('#tabTree').addEventListener('click', () => { S.view = 'tree'; render(); });
+$('#tabDefaults').addEventListener('click', () => { S.view = 'defaults'; S.editing = null; render(); $('#dSearch').focus(); });
+$('#dSearch').addEventListener('input', renderDefaults);
+$('#dChanged').addEventListener('change', renderDefaults);
+// a default control in a row: no row drag starts from it (the text of a number field can be selected)
+tree.addEventListener('pointerdown', ev => { const r = ev.target.closest && ev.target.closest('.dstrip') && ev.target.closest('.row'); if (r) r.draggable = false; });
+tree.addEventListener('pointerup', ev => { const r = ev.target.closest && ev.target.closest('.row'); if (r && !S.editing) r.draggable = true; });
 $('#problems').addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches('a')) ev.target.click(); });
 // open the groups that hold the row, then focus its first slot
 function goToRow(id) {
@@ -1123,6 +1416,8 @@ function detailsDialog(ref) {
   fld('word', 'Port word', h('input', { type: 'number', min: '-1', max: '9999', value: String(r.word === undefined ? -1 : r.word) }));
   fld('help_word', 'Help port word', h('input', { type: 'number', min: '-1', max: '9999', value: String(r.help_word === undefined ? -1 : r.help_word) }));
   form.append(h('p', { class: 'usage' }, 'A port word is the number of the Ukrainian and Spanish text in the port table. -1 shows the English text in every language. Labels are capitals.'));
+  const dk = M.defaultKeyOf(r);
+  if (dk) form.append(h('div', { class: 'field' }, h('span', {}, `Default of ${dk} (changes at once)`), defaultStrip(dk, true, '0')));
   form.append(h('div', { class: 'btns' }, closeBtn('Cancel'), h('button', { class: 'primary', type: 'submit' }, 'Apply')));
   form.addEventListener('submit', ev => {
     ev.preventDefault();
@@ -1276,7 +1571,7 @@ $('#bNewTr').addEventListener('click', () => {
   say(`New empty ${lang} translation. Rename rows to add entries; a row with no entry keeps its normal text.`, 'ok'); render();
 });
 $('#bDefault').addEventListener('click', () => { if (S.doc) ask('Replace the open menu with the built-in layout? Undo brings it back.', 'Replace', loadDefault); else loadDefault(); });
-$('#bReset').addEventListener('click', () => ask('Reset the layout to the built-in default? The translation stays. Undo brings it back.', 'Reset', loadDefault));
+$('#bReset').addEventListener('click', () => ask('Reset the layout and the defaults to the built-in ones? The translation stays. Undo brings it back.', 'Reset', loadDefault));
 $('#bUndo').addEventListener('click', undo);
 $('#bRedo').addEventListener('click', redo);
 $('#bExpand').addEventListener('click', () => { S.doc.cats.forEach(c => S.expanded.add(c.id)); render(); });
@@ -1419,22 +1714,37 @@ const MenuPreview = (() => {
   const label = (doc, id, lang, tr) => { const t = texts(doc, id); return addT([], lang, tr && tr[id], t.word, t.label); };
   const help = (doc, id, lang, tr) => { const t = texts(doc, id); return addT([], lang, tr && tr[id + '.help'], t.helpWord, t.help); };
   const hasValue = r => ['toggle', 'number', 'choice', 'custom'].includes(r.type);
-  // ItemValue with the settings of a first run; null for a row with no value.
-  // A value drawn by C (a handler) is the one of the menu_dump baseline.
+  // ItemValue with the settings of a first run: the default of the platform (a "defaults" value of the
+  // layout, else the built-in one); null for a row with no value.
+  // A value drawn by C (a handler) is the one of the menu_dump baseline; with a changed default it is the
+  // plain value word in < > and marked .approx (ponytail: the C text, e.g. "< AUTO: PS >", is not modelled).
   function value(doc, id, lang, plat) {
     const r = doc.rows[id];
     if (!r || !hasValue(r)) return null;
     const hd = r.handler && HANDLERS.get(r.handler);
+    const MM = MenuModel, dk = MM.defaultKeyOf(r), dkey = dk && MM.DKEYS.get(dk);
+    const onOff = (out, on) => add(word(add(out, lang, '< '), lang, on ? D.P.P_ON : D.P.P_OFF, on ? 'ON' : 'OFF'), lang, ' >');
     if (hd && VALUE_KINDS.has(hd.kind)) {
+      if (dkey && MM.defaultChanged(doc, dk, plat)) {
+        const v = MM.getDefault(doc, dk, plat);
+        const out = dkey.type === 'int' && dkey.min === 0 && dkey.max === 1 ? onOff([], v) : add([], lang, '< ' + String(v).toUpperCase() + ' >');
+        out.approx = true;
+        return out;
+      }
       const v = (D.values[lang] || {})[plat] || {}, f = v[r.handler] !== undefined ? v[r.handler] : ((D.values[lang] || {}).pc || {})[r.handler];
       return f === undefined ? add([], lang, '< ? >') : fromDump(lang, f);
     }
-    const key = KEYS.get(r.ini), dflt = D.ini[r.ini];
+    const key = KEYS.get(r.ini);
+    let dflt = D.ini[r.ini];
+    if (key && dkey) { const v = MM.getDefault(doc, r.ini, plat); dflt = dkey.type === 'choice' ? dkey.choices.indexOf(v) : v; }
     if (!key || dflt === undefined) return add([], lang, '< ? >');
     const out = [];
-    if (r.type === 'toggle') return add(word(add(out, lang, '< '), lang, dflt ? D.P.P_ON : D.P.P_OFF, dflt ? 'ON' : 'OFF'), lang, ' >');
+    if (r.type === 'toggle') return onOff(out, dflt);
     if (r.type === 'number') return add(out, lang, (r.format || '< %d >').replace(/%(%|d)/g, (m, x) => x === '%' ? '%' : String(dflt)));
-    if (r.type === 'choice') return add(out, lang, '< ' + (key.names && dflt >= 0 && dflt < key.names.length ? key.names[dflt] : 'auto').toUpperCase() + ' >');
+    if (r.type === 'choice') {
+      const v = dkey ? MM.getDefault(doc, r.ini, plat) : key.names && dflt >= 0 && dflt < key.names.length ? key.names[dflt] : 'auto';
+      return add(out, lang, '< ' + String(v).toUpperCase() + ' >');
+    }
     return add(out, lang, '< ? >');
   }
   // a field of a menu_dump line to codes, and back (DumpField)
@@ -1712,6 +2022,9 @@ function note(w) {
   const over = sc.rows.filter(r => r.over && !r.grey), el = $('#pvNote');
   const parts = [`${V.lang.toUpperCase()}, ${V.plat === 'pc' ? 'PC' : 'Switch'}: ${sc.n} rows${sc.bar ? ', scroll bar' : ''}.`];
   if (w.hidden) parts.push('The selected row is hidden: grey here, the game does not show it.');
+  const nd = M.defaultsChanged(S.doc);
+  parts.push(nd ? `Values: the ${V.plat === 'pc' ? 'PC' : 'Switch'} defaults, ${nd} changed.` : 'Values: the built-in defaults.');
+  if (sc.rows.some(r => r.value && r.value.approx)) parts.push('A changed default of a row that C code draws (scale, aspect, voice...) shows as the plain word; the game may write it a little differently.');
   el.replaceChildren(parts.join(' '));
   if (over.length) {
     const s = document.createElement('div'); s.className = 'over';

@@ -6,6 +6,8 @@ The page is one file with no network use. Three things are inlined, so the page 
   default   data/menu/menu_default.json (the built-in layout, byte for byte)
   keys      the menu keys of src/pc/ini_keys.h (PORT_INI_KEYS): NUMBER and CHOICE keys that are not legacy
   handlers  the table `handlers` of src/pc/port_menu.c: the names a row can give as "handler"
+  defaults  tools/menu_editor/ini_defaults.json: the keys a "defaults" section can set, their limits,
+            built-in values per platform and the denied keys
   preview   what the game preview draws with: the 5x7 font of port_menu.c, the face button marks of
             buttons.c, the serif cells and cmap of the uk and es packs (preview_font.json), the port
             words, the ini defaults, the C-drawn values of tools/test/menu_dump and the widest value
@@ -30,6 +32,7 @@ OUT = HERE / "menu_editor.html"
 DEFAULT = REPO / "data/menu/menu_default.json"
 INI_KEYS = REPO / "src/pc/ini_keys.h"
 PORT_MENU = REPO / "src/pc/port_menu.c"
+INI_DEFAULTS = HERE / "ini_defaults.json"  # made by tools/pc/gen_ini_defaults.py
 
 
 def ini_keys():
@@ -254,6 +257,8 @@ def build():
         "/*@@DEFAULT@@*/": js(DEFAULT.read_text(encoding="utf-8")),
         "/*@@KEYS@@*/": js(ini_keys()),
         "/*@@HANDLERS@@*/": js(handlers()),
+        "/*@@DEFAULTS@@*/": js({k: v for k, v in json.loads(INI_DEFAULTS.read_text(encoding="utf-8")).items()
+                                if k in ("keys", "not_defaultable")}),
         "/*@@PREVIEW@@*/": js(preview()),
         "/*@@TRANSLATIONS@@*/": js({lang: json.loads((REPO / "tools/lang" / lang / "menu.json").read_text(encoding="utf-8"))
                                     for lang in ("uk", "es")}),

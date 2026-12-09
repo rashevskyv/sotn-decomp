@@ -175,7 +175,9 @@ function gather() {
   if (S.doc) {
     const v = M.validate(S.doc);
     v.filter(x => x.lvl === 'error').forEach(x => errs.push(x.msg)); v.filter(x => x.lvl === 'warn').forEach(x => warns.push(x.msg));
-    items.push({ id: 'layout', text: M.serializeLayout(S.doc), what: 'layout', extra: { warnings: warns.length } });
+    // the defaults are a section of the layout file: they go and come with it
+    const nd = M.defaultsChanged(S.doc);
+    items.push({ id: 'layout', text: M.serializeLayout(S.doc), what: nd ? `layout (defaults changed: ${nd})` : 'layout', extra: { warnings: warns.length } });
   }
   // every language at once: the shown one (S.tr) and the others the language switch keeps (S.trs)
   const trs = Object.assign({}, S.trs || {});
@@ -360,7 +362,7 @@ def build():
     page = replace_once(page, "</style>\n</head>", CSS + "</style>\n</head>")
     page = replace_once(page, "<header>\n", "<header>\n" + BLOCK)
     page = replace_once(page, "The page edits in your browser and sends nothing anywhere.",
-                        "The page edits in your browser. It sends data to the cloud only when you press Save to cloud (the menu and all three languages).")
+                        "The page edits in your browser. It sends data to the cloud only when you press Save to cloud (the menu with its defaults, and all three languages).")
     page = replace_once(page, "      <li>A hidden row is not",
                         "      <li>On a tablet: tap Rename or Help text on a row, use the arrow buttons and Move to... to reorder, and the eye to hide. Dragging a row may not work on touch. Normal flow: Save to cloud, then tell Claude on the PC to apply the menu. Download or Copy is only a backup.</li>\n      <li>A hidden row is not")
     page = replace_once(page, "</body>", JS + "</body>")
