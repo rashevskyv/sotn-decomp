@@ -110,7 +110,9 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `dialogue_skip` | int | `0` | 0–1 | Let Start fast-forward dialogue and Cross reveal or advance each box. |
 | `prologue_fast_forward` | int | `1` | 0–1 | Let holding Cross run the prologue text scroll four times faster. |
 | `menu_fill_screen` | int | `1` | 0–1 | Fill the wide screen with the pause, status, and equip menus. |
-| `glitch_ring` | int | `1` | 0–1 | Keep recent PNG frames for visual bug reports. |
+| `glitch_ring` | int | `0` | 0–1 | Keep recent PNG frames for visual bug reports. |
 | `album_ring_fps` | int | `30` | 0–60 | Set the bug frame ring sample rate in frames per second. 0 disables it. |
 | `album_ring_secs` | int | `7` | 1–30 | Set how many seconds of bug frames to keep, within the memory limit. |
 | `album_ring_home` | int | `0` | 0–1 | Save recordings/ring_home.bin when the Switch HOME menu opens. |
+| `rewind` | int | `1` | 0–1 | Keep the last 30 seconds of play for rewind. 0 saves a VRAM read and a state compare every second. Read at start. The Switch default is 0. |
+| `log_sync` | int | `0` | 0–1 | Write every sotn.log line at once, sync the file to the SD card every second and on room changes, and log every button. 0 buffers the log, which is faster. |
