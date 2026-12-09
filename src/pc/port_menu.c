@@ -1917,6 +1917,7 @@ static void Change(int dir) {
         break;
     case KIND_CHOICE:
         *r->var = (*r->var + dir + r->hi) % r->hi;
+        fprintf(stderr, "[menu] %s = %d\n", r->id, *r->var);
         PortIni_Save();
         break;
     default: // an action or a category: nothing to change
@@ -3393,7 +3394,7 @@ static void DrawMain(void) {
                 }
                 // PadTo works in whole cells: round down, never past avail
                 k = uk ? SERIF_W : CELL_W;
-                st = MAX((avail - Width(v)) / k * k, Width(lines[i]));
+                st = MAX(MIN(st, (avail - Width(v)) / k * k), Width(lines[i]));
             }
             PadTo(lines[i], st);
             AddCells(lines[i], uk ? v : NULL, v);
@@ -3431,7 +3432,7 @@ static void DrawMain(void) {
     Box(lines + main_top, vis, line, i < 0 ? -1 : i - main_top);
 }
 
-// --dump-menu <lang> (tools/test/menu_dump.py): the text of every row, no
+// --dump-menu <lang> (run.py test menu_dump): the text of every row, no
 // window. One tab-separated line per row: category, row id, label, value
 // ("-": the row has none), help. A line is printed raw, as ItemValue and
 // AddW make it, before DrawMain fits it to the box. en: ASCII, a byte
@@ -3517,7 +3518,9 @@ int PortMenu_DumpMenu(const char* lang, bool switch_rows) {
         }
     }
     for (it = 0; it < N_MAIN; it++) { // in no category: a page of its own
-        if (!used[it] && !(switch_rows && menu_rows[it].pc_only)) {
+        // no id: a row this build leaves out (FULLSCREEN on the Switch)
+        if (!used[it] && menu_rows[it].id &&
+            !(switch_rows && menu_rows[it].pc_only)) {
             DumpRow("none", it);
         }
     }
