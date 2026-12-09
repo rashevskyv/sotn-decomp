@@ -94,7 +94,7 @@ enum {
     ITEM_CLOSE,
     ITEM_BACK,
     ITEM_GLITCH_SAVE,
-    ITEM_RUMBLE_TEST, // an action row: before ITEM_SCALE, no value
+    ITEM_RUMBLE_TEST,
     ITEM_SCALE,
     ITEM_ASPECT,
     ITEM_FULLSCREEN,
@@ -157,7 +157,6 @@ enum {
     ITEM_BALANCE_WING_SMASH,
     N_MAIN
 };
-#define HAS_VALUE(it) ((it) >= ITEM_SCALE) // a row with a value after its label
 #define CHEAT_HELP_WORD 344 // the help words of the cheats page
 #define CHEAT_PS1_ITEMS_HELP_WORD 351
 #define P_MAXLEVEL 266 // tools/lang/uk/ua_port.json
@@ -223,91 +222,160 @@ enum {
     P_BALANCE_WING_SMASH,
     P_BALANCE_WING_SMASH_HELP,
 };
-// one row of the menu: its label word, English label, one line of help
-static const struct {
-    s16 word;
-    const char* en;
-    s16 help;
-    const char* help_en;
-} menu_items[N_MAIN] = {
-    [ITEM_CAT_DISPLAY] = {237, "DISPLAY", 300, "SCALE, SHAPE, WINDOW AND TEXTURES."},
-    [ITEM_CAT_LANG] = {238, "LANGUAGE AND SOUND", 301, "LANGUAGE, VOICE SET AND MUSIC."},
-    [ITEM_CAT_CONTROLS] = {200, "CONTROLS", 302, "KEYS, BUTTONS, STICKS AND THE PAD."},
-    [ITEM_CAT_QOL] = {239, "QUALITY OF LIFE", 303, "SMALL HELPS: SKIPS, HINTS, SWITCHES."},
-    [ITEM_CAT_CHEATS] = {26, "CHEATS", 304, "CHEATS, CHARACTER AND TELEPORT."},
-    [ITEM_CAT_DEV] = {240, "DEVELOPER", 305, "OVERLAY, FPS, EDITOR AND TEST TOOLS."},
-    [ITEM_KEYS] = {241, "KEY BINDINGS", 306, "A KEY AND A PAD BUTTON FOR EACH PS BUTTON."},
-    [ITEM_RESTART] = {34, "RESTART", 307, "START THE GAME AGAIN. PRESS TWICE."},
-    [ITEM_EXIT] = {27, "EXIT GAME", 308, "QUIT THE GAME. PRESS TWICE."},
-    [ITEM_CLOSE] = {28, "CLOSE", 309, "CLOSE THIS MENU."},
-    [ITEM_BACK] = {32, "BACK", 310, "GO BACK ONE PAGE."},
-    [ITEM_SCALE] = {20, "SCALE", 311, "PIXEL SIZE OF THE PICTURE. MAX FILLS THE SCREEN."},
-    [ITEM_ASPECT] = {220, "ASPECT", 312, "SHAPE OF THE PICTURE INSIDE THE WINDOW."},
-    [ITEM_FULLSCREEN] = {214, "FULLSCREEN", 313, "WINDOW OR FULL SCREEN. THE KEY F11 TOO."},
-    [ITEM_MENUFILL] = {236, "MENU FILL", 314, "PAUSE MENUS FILL A WIDE SCREEN."},
-    [ITEM_EDGEFADE] = {218, "ROOM EDGE FADE", 315, "BLACK PAST THE ROOM EDGE, THE EDGE FADES."},
-    [ITEM_LOADING] = {217, "LOADING TEXT", 316, "SHOW NOW LOADING WHILE A STAGE LOADS."},
-    [ITEM_ELEVATOR] = {242, "ELEVATOR ORNAMENTS", 317, "THE LABORATORY ELEVATOR LATTICE DRAWS IN FRONT."},
-    [ITEM_MINIMAP] = {P_MINIMAP, "MINIMAP", P_MINIMAP_HELP, "SHOW EXPLORED ROOMS IN THE CORNER."},
-    [ITEM_MINIMAP_SIZE] = {P_MINIMAP_SIZE, "MINIMAP SIZE", P_MINIMAP_SIZE_HELP, "WIDTH X HEIGHT IN MAP CELLS."},
-    [ITEM_MINIMAP_X] = {P_MINIMAP_X, "MINIMAP X", P_MINIMAP_POS_HELP, "MOVE FROM THE TOP RIGHT CORNER."},
-    [ITEM_MINIMAP_Y] = {P_MINIMAP_Y, "MINIMAP Y", P_MINIMAP_POS_HELP, "MOVE FROM THE TOP RIGHT CORNER."},
-    [ITEM_HD] = {243, "HD TEXTURES", 318, "PNG TEXTURE PACKS. APPLIES AT THE NEXT START."},
-    [ITEM_LANGUAGE] = {22, "LANGUAGE", 319, "GAME LANGUAGE. APPLIES AT THE NEXT START."},
-    [ITEM_VOICE] = {259, "VOICE SET", 320, "VOICE AND THE MATCHING DIALOGUE SCRIPT."},
-    [ITEM_MUSIC] = {228, "MUSIC", 321, "DISC MUSIC OR ENHANCED MUSIC FILES."},
-    [ITEM_BUTTONS] = {260, "BUTTON MARKS", 322, "THE BUTTON PICTURES SHOWN IN THE MENUS."},
-    [ITEM_CONFIRM] = {219, "MENU CONFIRM", 323, "THE PAD BUTTON THAT CONFIRMS IN MENUS."},
-    [ITEM_STICKDPAD] = {244, "STICK AS D-PAD", 324, "THE LEFT STICK ALSO WORKS AS THE D-PAD."},
-    [ITEM_STICKDEAD] = {245, "STICK DEAD ZONE", 325, "LEFT STICK DEAD ZONE, IN PERCENT."},
-    [ITEM_LOOKRANGE] = {246, "LOOK RANGE", 326, "RIGHT STICK VIEW RANGE IN PIXELS. 0 IS OFF."},
-    [ITEM_LOOKDEAD] = {247, "LOOK DEAD ZONE", 327, "RIGHT STICK DEAD ZONE, IN PERCENT."},
-    [ITEM_PADBG] = {248, "PAD IN BACKGROUND", 328, "THE PAD WORKS WHEN THE WINDOW HAS NO FOCUS."},
-    [ITEM_SKIPPROLOGUE] = {40, "SKIP PROLOGUE", 329, "A NEW GAME STARTS AT THE CASTLE GATE."},
-    [ITEM_PROLOGUEFF] = {257, "PROLOGUE SPEED", 330, "HOLD CROSS TO SPEED IT UP. B ON THE SWITCH."},
-    [ITEM_CDROOMS] = {216, "SKIP CD ROOMS", 331, "A CD LOADING CORRIDOR IS SKIPPED."},
-    [ITEM_WARPMAP] = {255, "WARP MAP", 332, "A WARP PORTAL SHOWS A MAP TO PICK THE ROOM."},
-    [ITEM_DIALOGSKIP] = {235, "DIALOGUE SKIP", 333, "START SKIPS SCENE. CROSS ADVANCES TEXT."},
-    [ITEM_MAP100] = {41, "100% MAP", 334, "BOTH CASTLE MAPS FULLY EXPLORED."},
-    [ITEM_HEROPULSE] = {249, "HERO ROOM PULSE", 335, "A RING PULSES ROUND YOUR ROOM ON THE MAP."},
-    [ITEM_RELICTOG] = {250, "RELIC SWITCH", 336, "THE LOOK OF THE RELIC SWITCH."},
-    [ITEM_BALANCE_SET] = {P_BALANCE_SET, "BALANCE SET", P_BALANCE_SET_HELP, "LOAD ALL VALUES FROM THE CHOSEN SET."},
-    [ITEM_BALANCE_SWORD_IFRAMES] = {P_BALANCE_SWORD_IFRAMES, "SWORD HIT DELAY", P_BALANCE_SWORD_IFRAMES_HELP, "ENEMIES STAY INVULNERABLE FOR 14 OR 21 FRAMES."},
-    [ITEM_BALANCE_TERMINUS_EST] = {P_BALANCE_TERMINUS_EST, "TERMINUS EST", P_BALANCE_TERMINUS_EST_HELP, "CHOOSE THE LOOK OF THE TERMINUS EST SLASH."},
-    [ITEM_BALANCE_MOURNEBLADE] = {P_BALANCE_MOURNEBLADE, "MOURNEBLADE", P_BALANCE_MOURNEBLADE_HELP, "CHOOSE THE LOOK OF THE MOURNEBLADE SLASH."},
-    [ITEM_BALANCE_GREAT_SWORD] = {P_BALANCE_GREAT_SWORD, "GREAT SWORD LOCK", P_BALANCE_GREAT_SWORD_HELP, "RECOVERY AFTER ATTACK IS 18 OR 16 FRAMES."},
-    [ITEM_BALANCE_BARE_HAND] = {P_BALANCE_BARE_HAND, "BARE-HAND REACH", P_BALANCE_BARE_HAND_HELP, "SATURN INCREASES UNARMED REACH."},
-    [ITEM_BALANCE_HOLY_ROD] = {P_BALANCE_HOLY_ROD, "HOLY ROD CROUCH", P_BALANCE_HOLY_ROD_HELP, "CROUCHING HIT REACH IS 15 OR 22 PIXELS."},
-    [ITEM_BALANCE_STAR_FLAIL] = {P_BALANCE_STAR_FLAIL, "STAR FLAIL WIDTH", P_BALANCE_STAR_FLAIL_HELP, "HIT ZONE IS 16 OR 14 PIXELS WIDE."},
-    [ITEM_BALANCE_RUNESWORD] = {P_BALANCE_RUNESWORD, "RUNESWORD SHOT", P_BALANCE_RUNESWORD_HELP, "THE SHOT HIT ZONE IS 4X4 OR 6X6 PIXELS."},
-    [ITEM_BALANCE_BAT_PENTAGRAM] = {P_BALANCE_BAT_PENTAGRAM, "BAT PENTAGRAM", P_BALANCE_BAT_PENTAGRAM_HELP, "SHARDS LAST 128 OR 160 FRAMES."},
-    [ITEM_BALANCE_BASILARD] = {P_BALANCE_BASILARD, "BASILARD REACH", P_BALANCE_BASILARD_HELP, "SATURN CHANGES THE REACH AND LAST FRAME."},
-    [ITEM_BALANCE_NUNCHAKU] = {P_BALANCE_NUNCHAKU, "NUNCHAKU WIDTH", P_BALANCE_NUNCHAKU_HELP, "HIT ZONE IS 18 OR 10 PIXELS WIDE."},
-    [ITEM_BALANCE_CROUCH_BACKDASH] = {P_BALANCE_CROUCH_BACKDASH, "CROUCH BACKDASH", P_BALANCE_CROUCH_BACKDASH_HELP, "SATURN ALLOWS BACKDASH WHILE STANDING UP."},
-    [ITEM_BALANCE_WING_SMASH] = {P_BALANCE_WING_SMASH, "WING SMASH", P_BALANCE_WING_SMASH_HELP, "SATURN STARTS FASTER AND HAS NO TIMER."},
-    [ITEM_JPCARDS] = {251, "JP CARDS", 337, "JP FAMILIAR CARDS. APPLIES AT THE NEXT START."},
-    [ITEM_OVERLAY] = {24, "OVERLAY", 338, "THE CORNER SHOWS STAGE, ROOM AND CHEATS."},
-    [ITEM_FPS] = {256, "FPS", 339, "THE CORNER SHOWS FRAMES PER SECOND."},
-    [ITEM_EDITOR] = {25, "EDITOR", 340, "HTTP TILE EDITOR ON PORT 8080."},
-    [ITEM_HDDUMP] = {252, "HD DUMP", 341, "WRITE DRAWN PICTURES TO FILES FOR ARTISTS."},
-    [ITEM_HDSTATS] = {253, "HD STATS", 342, "LOG FRAME TIMES AND HD COUNTS."},
-    [ITEM_STITCH] = {254, "ROOM STITCH", 343, "SIDE ROOMS PLAY AS ONE WIDE ROOM. A TEST."},
-    [ITEM_RELICHINT] = {258, "RELIC HINT", 360, "A NOTE WHEN YOU PICK UP A NEW RELIC."},
-    [ITEM_HUDLIQUID] = {460, "LIQUID MOTION", 461, "THE HEARTS LIQUID WAVES, FOAMS AND SPLASHES."},
-    [ITEM_AUTOREC] = {462, "AUTO RECORDING", 463, "RECORD INPUT FOR BUGS. APPLIES AT THE NEXT START."},
-    [ITEM_GLITCH_SAVE] = {464, "SAVE BUG FRAMES", 465, "LAST 7 S TO A RING FILE, 30 S TO PNGS. HOLD L3."},
-    [ITEM_GLITCH_RING] = {466, "GLITCH RING", 467, "KEEP RECENT FRAMES IN MEMORY."},
-    [ITEM_RUMBLE] = {P_RUMBLE, "RUMBLE", P_RUMBLE_HELP, "SHAKE ON HP LOSS, OR ALSO ON NEAR SOUNDS."},
-    [ITEM_RUMBLE_MIN] = {P_RUMBLE_MIN, "RUMBLE MIN", P_RUMBLE_MIN_HELP, "WEAKEST VIBRATION THAT IS STILL SENT, IN PERCENT."},
-    [ITEM_RUMBLE_MAX] = {P_RUMBLE_MAX, "RUMBLE MAX", P_RUMBLE_MAX_HELP, "STRONGEST VIBRATION, IN PERCENT. LOWER IS SOFTER."},
-    [ITEM_RUMBLE_BALANCE] = {P_RUMBLE_BALANCE, "RUMBLE BALANCE", P_RUMBLE_BALANCE_HELP, "LEFT OR RIGHT STRONGER. SWITCH ONLY."},
-    [ITEM_RUMBLE_TEST] = {P_RUMBLE_TEST, "RUMBLE TEST", P_RUMBLE_TEST_HELP, "LEFT MOTOR, THEN RIGHT. RESULT AT THE TOP."},
-    [ITEM_AVPANEL] = {P_AVPANEL, "SOUND/RUMBLE PANEL", P_AVPANEL_HELP, "SFX METERS AND SOURCE MARKS AT THE BOTTOM."},
+// What Cross and left/right do with a row, and whether it shows a value.
+typedef enum {
+    KIND_ACTION,   // no value: Cross runs its activate handler
+    KIND_CATEGORY, // no value: Cross opens the category in `opens`
+    KIND_TOGGLE,   // value ON/OFF: *var flips
+    KIND_NUMBER,   // value from `fmt`: *var steps in lo..hi
+    KIND_CHOICE,   // value by handler: *var cycles 0..hi-1
+    KIND_CUSTOM,   // value and change by handlers
+} RowKind;
+#define HAS_VALUE(it) (menu_rows[it].kind >= KIND_TOGGLE) // a value after the label
+
+// One row of the menu, indexed by its ITEM_* number. A handler replaces the
+// generic work of the kind: value (the text after the label), change (left,
+// right, or Cross on a value row), activate (Cross on an action row).
+// A handler gets its own row number, so one function serves several rows.
+typedef struct MenuRow {
+    const char* id;      // stable text id: the key of a future menu.json
+    RowKind kind;
+    s16 word;            // label word of the port table (uk, es)
+    const char* en;      // English label
+    s16 help;            // help word
+    const char* help_en; // English help, one line
+    int* var;            // TOGGLE, NUMBER, CHOICE: the setting
+    const char* ini;     // its key in sotn.ini
+    s16 lo, hi, step;    // NUMBER: limits and step. CHOICE: hi = value count
+    const char* fmt;     // NUMBER: printf format of the value
+    s8 opens;            // CATEGORY: the CAT_* it opens, -1: a handler does it
+    u8 pc_only;          // not on the Switch
+    u8 restart;          // a change waits for a restart (boot_val)
+    BalanceRule balance; // the Saturn balance rule the row toggles, 0: none
+    void (*value)(char* line, int it);
+    void (*change)(int it, int dir);
+    void (*activate)(int it);
+} MenuRow;
+enum { CAT_TOP, CAT_DISPLAY, CAT_LANG, CAT_CONTROLS, CAT_QOL, CAT_DEV };
+#define MAX_CAT_ROWS 32 // rows of a category, with its -1 end mark
+static void ValScale(char* line, int it);
+static void ValVoice(char* line, int it);
+static void ValMusic(char* line, int it);
+static void ValLanguage(char* line, int it);
+static void ValButtons(char* line, int it);
+static void ValAspect(char* line, int it);
+static void ValConfirm(char* line, int it);
+static void ValLookRange(char* line, int it);
+static void ValMinimapSize(char* line, int it);
+static void ValRelicSwitch(char* line, int it);
+static void ValRumble(char* line, int it);
+static void ValRumbleBalance(char* line, int it);
+static void ValBalanceSet(char* line, int it);
+static void ValBalance(char* line, int it);
+static void ValJpCards(char* line, int it);
+static void ValStitch(char* line, int it);
+static void ChScale(int it, int dir);
+static void ChVoice(int it, int dir);
+static void ChMusic(int it, int dir);
+static void ChLanguage(int it, int dir);
+static void ChButtons(int it, int dir);
+static void ChAspect(int it, int dir);
+static void ChBalanceSet(int it, int dir);
+static void ChBalance(int it, int dir);
+static void ActCheats(int it);
+static void ActKeys(int it);
+static void ActBack(int it);
+static void ActGlitchSave(int it);
+static void ActRumbleTest(int it);
+static void ActClose(int it);
+static void ActTwoPress(int it);
+#ifndef __SWITCH__
+static void ValFullscreen(char* line, int it);
+static void ChFullscreen(int it, int dir);
+#endif
+extern int g_SkipCdRooms, g_ShowLoadingText, g_RoomEdgeFade, g_DialogSkip;
+extern int g_HdTextures, g_HdDump, g_HdStats, g_BackgroundInput;
+extern int g_AutoRecord; // replay.c, read once at the start
+static const MenuRow menu_rows[N_MAIN] = {
+    [ITEM_CAT_DISPLAY] = {"cat_display", KIND_CATEGORY, 237, "DISPLAY", 300, "SCALE, SHAPE, WINDOW AND TEXTURES.", .opens = CAT_DISPLAY},
+    [ITEM_CAT_LANG] = {"cat_language_sound", KIND_CATEGORY, 238, "LANGUAGE AND SOUND", 301, "LANGUAGE, VOICE SET AND MUSIC.", .opens = CAT_LANG},
+    [ITEM_CAT_CONTROLS] = {"cat_controls", KIND_CATEGORY, 200, "CONTROLS", 302, "KEYS, BUTTONS, STICKS AND THE PAD.", .opens = CAT_CONTROLS},
+    [ITEM_CAT_QOL] = {"cat_quality_of_life", KIND_CATEGORY, 239, "QUALITY OF LIFE", 303, "SMALL HELPS: SKIPS, HINTS, SWITCHES.", .opens = CAT_QOL},
+    [ITEM_CAT_CHEATS] = {"cat_cheats", KIND_CATEGORY, 26, "CHEATS", 304, "CHEATS, CHARACTER AND TELEPORT.", .opens = -1, .activate = ActCheats},
+    [ITEM_CAT_DEV] = {"cat_developer", KIND_CATEGORY, 240, "DEVELOPER", 305, "OVERLAY, FPS, EDITOR AND TEST TOOLS.", .opens = CAT_DEV},
+    [ITEM_KEYS] = {"key_bindings", KIND_ACTION, 241, "KEY BINDINGS", 306, "A KEY AND A PAD BUTTON FOR EACH PS BUTTON.", .activate = ActKeys},
+    [ITEM_RESTART] = {"restart", KIND_ACTION, 34, "RESTART", 307, "START THE GAME AGAIN. PRESS TWICE.", .activate = ActTwoPress},
+    [ITEM_EXIT] = {"exit_game", KIND_ACTION, 27, "EXIT GAME", 308, "QUIT THE GAME. PRESS TWICE.", .activate = ActTwoPress},
+    [ITEM_CLOSE] = {"close", KIND_ACTION, 28, "CLOSE", 309, "CLOSE THIS MENU.", .activate = ActClose},
+    [ITEM_BACK] = {"back", KIND_ACTION, 32, "BACK", 310, "GO BACK ONE PAGE.", .activate = ActBack},
+    [ITEM_SCALE] = {"scale", KIND_CUSTOM, 20, "SCALE", 311, "PIXEL SIZE OF THE PICTURE. MAX FILLS THE SCREEN.", .ini = "scale", .value = ValScale, .change = ChScale},
+    [ITEM_ASPECT] = {"aspect", KIND_CUSTOM, 220, "ASPECT", 312, "SHAPE OF THE PICTURE INSIDE THE WINDOW.", .ini = "aspect", .value = ValAspect, .change = ChAspect},
+#ifndef __SWITCH__
+    [ITEM_FULLSCREEN] = {"fullscreen", KIND_CUSTOM, 214, "FULLSCREEN", 313, "WINDOW OR FULL SCREEN. THE KEY F11 TOO.", .ini = "fullscreen", .pc_only = 1, .value = ValFullscreen, .change = ChFullscreen},
+#endif
+    [ITEM_MENUFILL] = {"menu_fill_screen", KIND_TOGGLE, 236, "MENU FILL", 314, "PAUSE MENUS FILL A WIDE SCREEN.", .var = &g_MenuFill, .ini = "menu_fill_screen"},
+    [ITEM_EDGEFADE] = {"room_edge_fade", KIND_TOGGLE, 218, "ROOM EDGE FADE", 315, "BLACK PAST THE ROOM EDGE, THE EDGE FADES.", .var = &g_RoomEdgeFade, .ini = "room_edge_fade"},
+    [ITEM_LOADING] = {"show_loading_text", KIND_TOGGLE, 217, "LOADING TEXT", 316, "SHOW NOW LOADING WHILE A STAGE LOADS.", .var = &g_ShowLoadingText, .ini = "show_loading_text"},
+    [ITEM_ELEVATOR] = {"elevator_front", KIND_TOGGLE, 242, "ELEVATOR ORNAMENTS", 317, "THE LABORATORY ELEVATOR LATTICE DRAWS IN FRONT.", .var = &g_ElevatorFront, .ini = "elevator_front_ornaments"},
+    [ITEM_MINIMAP] = {"minimap", KIND_TOGGLE, P_MINIMAP, "MINIMAP", P_MINIMAP_HELP, "SHOW EXPLORED ROOMS IN THE CORNER.", .var = &g_Minimap, .ini = "minimap"},
+    [ITEM_MINIMAP_SIZE] = {"minimap_size", KIND_CHOICE, P_MINIMAP_SIZE, "MINIMAP SIZE", P_MINIMAP_SIZE_HELP, "WIDTH X HEIGHT IN MAP CELLS.", .var = &g_MinimapSize, .ini = "minimap_size", .hi = MINIMAP_SIZES, .value = ValMinimapSize},
+    [ITEM_MINIMAP_X] = {"minimap_x", KIND_NUMBER, P_MINIMAP_X, "MINIMAP X", P_MINIMAP_POS_HELP, "MOVE FROM THE TOP RIGHT CORNER.", .var = &g_MinimapX, .ini = "minimap_x", .lo = -400, .hi = 400, .step = 2, .fmt = "< %d >"},
+    [ITEM_MINIMAP_Y] = {"minimap_y", KIND_NUMBER, P_MINIMAP_Y, "MINIMAP Y", P_MINIMAP_POS_HELP, "MOVE FROM THE TOP RIGHT CORNER.", .var = &g_MinimapY, .ini = "minimap_y", .lo = -400, .hi = 400, .step = 2, .fmt = "< %d >"},
+    [ITEM_HD] = {"hd_textures", KIND_TOGGLE, 243, "HD TEXTURES", 318, "PNG TEXTURE PACKS. APPLIES AT THE NEXT START.", .var = &g_HdTextures, .ini = "hd_textures", .restart = 1},
+    [ITEM_LANGUAGE] = {"language", KIND_CUSTOM, 22, "LANGUAGE", 319, "GAME LANGUAGE. APPLIES AT THE NEXT START.", .ini = "language", .value = ValLanguage, .change = ChLanguage},
+    [ITEM_VOICE] = {"voice_set", KIND_CUSTOM, 259, "VOICE SET", 320, "VOICE AND THE MATCHING DIALOGUE SCRIPT.", .ini = "voice", .value = ValVoice, .change = ChVoice},
+    [ITEM_MUSIC] = {"music_source", KIND_CUSTOM, 228, "MUSIC", 321, "DISC MUSIC OR ENHANCED MUSIC FILES.", .ini = "music_source", .value = ValMusic, .change = ChMusic},
+    [ITEM_BUTTONS] = {"button_marks", KIND_CUSTOM, 260, "BUTTON MARKS", 322, "THE BUTTON PICTURES SHOWN IN THE MENUS.", .ini = "buttons", .value = ValButtons, .change = ChButtons},
+    [ITEM_CONFIRM] = {"menu_confirm", KIND_CHOICE, 219, "MENU CONFIRM", 323, "THE PAD BUTTON THAT CONFIRMS IN MENUS.", .var = &g_MenuConfirm, .ini = "menu_confirm", .hi = MENU_CONFIRMS, .value = ValConfirm},
+    [ITEM_STICKDPAD] = {"stick_dpad", KIND_TOGGLE, 244, "STICK AS D-PAD", 324, "THE LEFT STICK ALSO WORKS AS THE D-PAD.", .var = &g_StickDpad, .ini = "stick_dpad"},
+    [ITEM_STICKDEAD] = {"stick_dead", KIND_NUMBER, 245, "STICK DEAD ZONE", 325, "LEFT STICK DEAD ZONE, IN PERCENT.", .var = &g_StickDead, .ini = "stick_dead", .lo = 5, .hi = 90, .step = 5, .fmt = "< %d%% >"},
+    [ITEM_LOOKRANGE] = {"look_stick_range_px", KIND_NUMBER, 246, "LOOK RANGE", 326, "RIGHT STICK VIEW RANGE IN PIXELS. 0 IS OFF.", .var = &g_LookRange, .ini = "look_stick_range_px", .lo = 0, .hi = 120, .step = 8, .value = ValLookRange},
+    [ITEM_LOOKDEAD] = {"look_stick_dead", KIND_NUMBER, 247, "LOOK DEAD ZONE", 327, "RIGHT STICK DEAD ZONE, IN PERCENT.", .var = &g_LookDead, .ini = "look_stick_dead", .lo = 5, .hi = 90, .step = 5, .fmt = "< %d%% >"},
+    [ITEM_PADBG] = {"background_input", KIND_TOGGLE, 248, "PAD IN BACKGROUND", 328, "THE PAD WORKS WHEN THE WINDOW HAS NO FOCUS.", .var = &g_BackgroundInput, .ini = "controller_background"},
+    [ITEM_SKIPPROLOGUE] = {"skip_prologue", KIND_TOGGLE, 40, "SKIP PROLOGUE", 329, "A NEW GAME STARTS AT THE CASTLE GATE.", .var = &g_Cheat.skipPrologue, .ini = "cheat_skip_prologue"},
+    [ITEM_PROLOGUEFF] = {"prologue_fast_forward", KIND_TOGGLE, 257, "PROLOGUE SPEED", 330, "HOLD CROSS TO SPEED IT UP. B ON THE SWITCH.", .var = &g_PrologueFF, .ini = "prologue_fast_forward"},
+    [ITEM_CDROOMS] = {"skip_cd_rooms", KIND_TOGGLE, 216, "SKIP CD ROOMS", 331, "A CD LOADING CORRIDOR IS SKIPPED.", .var = &g_SkipCdRooms, .ini = "skip_cd_rooms"},
+    [ITEM_WARPMAP] = {"warp_map", KIND_TOGGLE, 255, "WARP MAP", 332, "A WARP PORTAL SHOWS A MAP TO PICK THE ROOM.", .var = &g_WarpMapPick, .ini = "warp_map"},
+    [ITEM_DIALOGSKIP] = {"dialogue_skip", KIND_TOGGLE, 235, "DIALOGUE SKIP", 333, "START SKIPS SCENE. CROSS ADVANCES TEXT.", .var = &g_DialogSkip, .ini = "dialogue_skip"},
+    [ITEM_MAP100] = {"map_100", KIND_TOGGLE, 41, "100% MAP", 334, "BOTH CASTLE MAPS FULLY EXPLORED.", .var = &g_Cheat.map, .ini = "cheat_map"},
+    [ITEM_HEROPULSE] = {"map_hero_pulse", KIND_TOGGLE, 249, "HERO ROOM PULSE", 335, "A RING PULSES ROUND YOUR ROOM ON THE MAP.", .var = &g_MapHeroPulse, .ini = "map_hero_pulse"},
+    [ITEM_RELICTOG] = {"relic_toggle", KIND_TOGGLE, 250, "RELIC SWITCH", 336, "THE LOOK OF THE RELIC SWITCH.", .var = &g_RelicToggle, .ini = "relic_toggle", .value = ValRelicSwitch},
+    [ITEM_BALANCE_SET] = {"balance_set", KIND_CUSTOM, P_BALANCE_SET, "BALANCE SET", P_BALANCE_SET_HELP, "LOAD ALL VALUES FROM THE CHOSEN SET.", .ini = "balance_set", .value = ValBalanceSet, .change = ChBalanceSet},
+    [ITEM_BALANCE_SWORD_IFRAMES] = {"balance_sword_iframes", KIND_CUSTOM, P_BALANCE_SWORD_IFRAMES, "SWORD HIT DELAY", P_BALANCE_SWORD_IFRAMES_HELP, "ENEMIES STAY INVULNERABLE FOR 14 OR 21 FRAMES.", .balance = BALANCE_SWORD_IFRAMES, .value = ValBalance, .change = ChBalance},
+    [ITEM_BALANCE_TERMINUS_EST] = {"balance_terminus_est", KIND_CUSTOM, P_BALANCE_TERMINUS_EST, "TERMINUS EST", P_BALANCE_TERMINUS_EST_HELP, "CHOOSE THE LOOK OF THE TERMINUS EST SLASH.", .balance = BALANCE_TERMINUS_EST, .value = ValBalance, .change = ChBalance},
+    [ITEM_BALANCE_MOURNEBLADE] = {"balance_mourneblade", KIND_CUSTOM, P_BALANCE_MOURNEBLADE, "MOURNEBLADE", P_BALANCE_MOURNEBLADE_HELP, "CHOOSE THE LOOK OF THE MOURNEBLADE SLASH.", .balance = BALANCE_MOURNEBLADE, .value = ValBalance, .change = ChBalance},
+    [ITEM_BALANCE_GREAT_SWORD] = {"balance_great_sword", KIND_CUSTOM, P_BALANCE_GREAT_SWORD, "GREAT SWORD LOCK", P_BALANCE_GREAT_SWORD_HELP, "RECOVERY AFTER ATTACK IS 18 OR 16 FRAMES.", .balance = BALANCE_GREAT_SWORD, .value = ValBalance, .change = ChBalance},
+    [ITEM_BALANCE_BARE_HAND] = {"balance_bare_hand", KIND_CUSTOM, P_BALANCE_BARE_HAND, "BARE-HAND REACH", P_BALANCE_BARE_HAND_HELP, "SATURN INCREASES UNARMED REACH.", .balance = BALANCE_BARE_HAND, .value = ValBalance, .change = ChBalance},
+    [ITEM_BALANCE_HOLY_ROD] = {"balance_holy_rod", KIND_CUSTOM, P_BALANCE_HOLY_ROD, "HOLY ROD CROUCH", P_BALANCE_HOLY_ROD_HELP, "CROUCHING HIT REACH IS 15 OR 22 PIXELS.", .balance = BALANCE_HOLY_ROD, .value = ValBalance, .change = ChBalance},
+    [ITEM_BALANCE_STAR_FLAIL] = {"balance_star_flail", KIND_CUSTOM, P_BALANCE_STAR_FLAIL, "STAR FLAIL WIDTH", P_BALANCE_STAR_FLAIL_HELP, "HIT ZONE IS 16 OR 14 PIXELS WIDE.", .balance = BALANCE_STAR_FLAIL, .value = ValBalance, .change = ChBalance},
+    [ITEM_BALANCE_RUNESWORD] = {"balance_runesword", KIND_CUSTOM, P_BALANCE_RUNESWORD, "RUNESWORD SHOT", P_BALANCE_RUNESWORD_HELP, "THE SHOT HIT ZONE IS 4X4 OR 6X6 PIXELS.", .balance = BALANCE_RUNESWORD, .value = ValBalance, .change = ChBalance},
+    [ITEM_BALANCE_BAT_PENTAGRAM] = {"balance_bat_pentagram", KIND_CUSTOM, P_BALANCE_BAT_PENTAGRAM, "BAT PENTAGRAM", P_BALANCE_BAT_PENTAGRAM_HELP, "SHARDS LAST 128 OR 160 FRAMES.", .balance = BALANCE_BAT_PENTAGRAM, .value = ValBalance, .change = ChBalance},
+    [ITEM_BALANCE_BASILARD] = {"balance_basilard", KIND_CUSTOM, P_BALANCE_BASILARD, "BASILARD REACH", P_BALANCE_BASILARD_HELP, "SATURN CHANGES THE REACH AND LAST FRAME.", .balance = BALANCE_BASILARD, .value = ValBalance, .change = ChBalance},
+    [ITEM_BALANCE_NUNCHAKU] = {"balance_nunchaku", KIND_CUSTOM, P_BALANCE_NUNCHAKU, "NUNCHAKU WIDTH", P_BALANCE_NUNCHAKU_HELP, "HIT ZONE IS 18 OR 10 PIXELS WIDE.", .balance = BALANCE_NUNCHAKU, .value = ValBalance, .change = ChBalance},
+    [ITEM_BALANCE_CROUCH_BACKDASH] = {"balance_crouch_backdash", KIND_CUSTOM, P_BALANCE_CROUCH_BACKDASH, "CROUCH BACKDASH", P_BALANCE_CROUCH_BACKDASH_HELP, "SATURN ALLOWS BACKDASH WHILE STANDING UP.", .balance = BALANCE_CROUCH_BACKDASH, .value = ValBalance, .change = ChBalance},
+    [ITEM_BALANCE_WING_SMASH] = {"balance_wing_smash", KIND_CUSTOM, P_BALANCE_WING_SMASH, "WING SMASH", P_BALANCE_WING_SMASH_HELP, "SATURN STARTS FASTER AND HAS NO TIMER.", .balance = BALANCE_WING_SMASH, .value = ValBalance, .change = ChBalance},
+    [ITEM_JPCARDS] = {"jp_cards", KIND_CHOICE, 251, "JP CARDS", 337, "JP FAMILIAR CARDS. APPLIES AT THE NEXT START.", .var = &g_JpCards, .ini = "jp_cards", .hi = JP_CARDS_MODES, .restart = 1, .value = ValJpCards},
+    [ITEM_OVERLAY] = {"overlay", KIND_TOGGLE, 24, "OVERLAY", 338, "THE CORNER SHOWS STAGE, ROOM AND CHEATS.", .var = &g_OverlayOn, .ini = "overlay"},
+    [ITEM_FPS] = {"fps", KIND_TOGGLE, 256, "FPS", 339, "THE CORNER SHOWS FRAMES PER SECOND.", .var = &g_FpsOn, .ini = "fps"},
+    [ITEM_EDITOR] = {"editor", KIND_TOGGLE, 25, "EDITOR", 340, "HTTP TILE EDITOR ON PORT 8080.", .var = &g_EditorOn, .ini = "editor"},
+    [ITEM_HDDUMP] = {"hd_dump", KIND_TOGGLE, 252, "HD DUMP", 341, "WRITE DRAWN PICTURES TO FILES FOR ARTISTS.", .var = &g_HdDump, .ini = "hd_dump", .restart = 1},
+    [ITEM_HDSTATS] = {"hd_stats", KIND_TOGGLE, 253, "HD STATS", 342, "LOG FRAME TIMES AND HD COUNTS.", .var = &g_HdStats, .ini = "hd_stats", .restart = 1},
+    [ITEM_STITCH] = {"room_stitch", KIND_TOGGLE, 254, "ROOM STITCH", 343, "SIDE ROOMS PLAY AS ONE WIDE ROOM. A TEST.", .var = &g_RoomStitch, .ini = "room_stitch", .value = ValStitch},
+    [ITEM_RELICHINT] = {"relic_hint", KIND_TOGGLE, 258, "RELIC HINT", 360, "A NOTE WHEN YOU PICK UP A NEW RELIC.", .var = &g_RelicHint, .ini = "relic_hint"},
+    [ITEM_HUDLIQUID] = {"hud_liquid", KIND_TOGGLE, 460, "LIQUID MOTION", 461, "THE HEARTS LIQUID WAVES, FOAMS AND SPLASHES.", .var = &g_HudLiquidSim, .ini = "hud_liquid_motion"},
+    [ITEM_AUTOREC] = {"auto_record", KIND_TOGGLE, 462, "AUTO RECORDING", 463, "RECORD INPUT FOR BUGS. APPLIES AT THE NEXT START.", .var = &g_AutoRecord, .ini = "auto_recording"},
+    [ITEM_GLITCH_SAVE] = {"glitch_save", KIND_ACTION, 464, "SAVE BUG FRAMES", 465, "LAST 7 S TO A RING FILE, 30 S TO PNGS. HOLD L3.", .activate = ActGlitchSave},
+    [ITEM_GLITCH_RING] = {"glitch_ring", KIND_TOGGLE, 466, "GLITCH RING", 467, "KEEP RECENT FRAMES IN MEMORY.", .var = &g_GlitchRing, .ini = "glitch_ring"},
+    [ITEM_RUMBLE] = {"rumble", KIND_CHOICE, P_RUMBLE, "RUMBLE", P_RUMBLE_HELP, "SHAKE ON HP LOSS, OR ALSO ON NEAR SOUNDS.", .var = &g_RumbleEnabled, .ini = "rumble", .hi = RUMBLE_MODES, .value = ValRumble},
+    [ITEM_RUMBLE_MIN] = {"rumble_min", KIND_NUMBER, P_RUMBLE_MIN, "RUMBLE MIN", P_RUMBLE_MIN_HELP, "WEAKEST VIBRATION THAT IS STILL SENT, IN PERCENT.", .var = &g_RumbleMin, .ini = "rumble_min", .lo = 0, .hi = 100, .step = 1, .fmt = "< %d%% >"},
+    [ITEM_RUMBLE_MAX] = {"rumble_max", KIND_NUMBER, P_RUMBLE_MAX, "RUMBLE MAX", P_RUMBLE_MAX_HELP, "STRONGEST VIBRATION, IN PERCENT. LOWER IS SOFTER.", .var = &g_RumbleMax, .ini = "rumble_max", .lo = 0, .hi = 100, .step = 1, .fmt = "< %d%% >"},
+    [ITEM_RUMBLE_BALANCE] = {"rumble_balance", KIND_NUMBER, P_RUMBLE_BALANCE, "RUMBLE BALANCE", P_RUMBLE_BALANCE_HELP, "LEFT OR RIGHT STRONGER. SWITCH ONLY.", .var = &g_RumbleBalance, .ini = "rumble_balance", .lo = -50, .hi = 50, .step = 5, .value = ValRumbleBalance},
+    [ITEM_RUMBLE_TEST] = {"rumble_test", KIND_ACTION, P_RUMBLE_TEST, "RUMBLE TEST", P_RUMBLE_TEST_HELP, "LEFT MOTOR, THEN RIGHT. RESULT AT THE TOP.", .activate = ActRumbleTest},
+    [ITEM_AVPANEL] = {"sound_rumble_panel", KIND_TOGGLE, P_AVPANEL, "SOUND/RUMBLE PANEL", P_AVPANEL_HELP, "SFX METERS AND SOURCE MARKS AT THE BOTTOM.", .var = &g_DebugAudioHaptic, .ini = "debug_audio_haptic"},
 };
 // the pages of the main menu: a category is a list of rows (-1 ends it).
 // A future "quick item" button row of Controls goes next to KEYS.
-enum { CAT_TOP, CAT_DISPLAY, CAT_LANG, CAT_CONTROLS, CAT_QOL, CAT_DEV };
-static const s8 cat_rows[][32] = {
+static const s16 cat_rows[][MAX_CAT_ROWS] = {
     [CAT_TOP] = {ITEM_LANGUAGE, ITEM_CAT_DISPLAY, ITEM_CAT_LANG,
                  ITEM_CAT_CONTROLS, ITEM_CAT_QOL, ITEM_CAT_CHEATS,
                  ITEM_CAT_DEV,
@@ -341,101 +409,8 @@ static const s8 cat_rows[][32] = {
                  ITEM_BALANCE_NUNCHAKU, ITEM_BALANCE_CROUCH_BACKDASH,
                  ITEM_BALANCE_WING_SMASH, ITEM_BACK, -1},
 };
-static const BalanceRule balance_rows[N_MAIN] = {
-    [ITEM_BALANCE_SWORD_IFRAMES] = BALANCE_SWORD_IFRAMES,
-    [ITEM_BALANCE_TERMINUS_EST] = BALANCE_TERMINUS_EST,
-    [ITEM_BALANCE_MOURNEBLADE] = BALANCE_MOURNEBLADE,
-    [ITEM_BALANCE_GREAT_SWORD] = BALANCE_GREAT_SWORD,
-    [ITEM_BALANCE_BARE_HAND] = BALANCE_BARE_HAND,
-    [ITEM_BALANCE_HOLY_ROD] = BALANCE_HOLY_ROD,
-    [ITEM_BALANCE_STAR_FLAIL] = BALANCE_STAR_FLAIL,
-    [ITEM_BALANCE_RUNESWORD] = BALANCE_RUNESWORD,
-    [ITEM_BALANCE_BAT_PENTAGRAM] = BALANCE_BAT_PENTAGRAM,
-    [ITEM_BALANCE_BASILARD] = BALANCE_BASILARD,
-    [ITEM_BALANCE_NUNCHAKU] = BALANCE_NUNCHAKU,
-    [ITEM_BALANCE_CROUCH_BACKDASH] = BALANCE_CROUCH_BACKDASH,
-    [ITEM_BALANCE_WING_SMASH] = BALANCE_WING_SMASH,
-};
-// the stable text id of each row (the key of a future menu.json)
-static const char* const item_ids[N_MAIN] = {
-    [ITEM_CAT_DISPLAY] = "cat_display",
-    [ITEM_CAT_LANG] = "cat_language_sound",
-    [ITEM_CAT_CONTROLS] = "cat_controls",
-    [ITEM_CAT_QOL] = "cat_quality_of_life",
-    [ITEM_CAT_CHEATS] = "cat_cheats",
-    [ITEM_CAT_DEV] = "cat_developer",
-    [ITEM_KEYS] = "key_bindings",
-    [ITEM_RESTART] = "restart",
-    [ITEM_EXIT] = "exit_game",
-    [ITEM_CLOSE] = "close",
-    [ITEM_BACK] = "back",
-    [ITEM_GLITCH_SAVE] = "glitch_save",
-    [ITEM_RUMBLE_TEST] = "rumble_test",
-    [ITEM_SCALE] = "scale",
-    [ITEM_ASPECT] = "aspect",
-    [ITEM_FULLSCREEN] = "fullscreen",
-    [ITEM_MENUFILL] = "menu_fill_screen",
-    [ITEM_EDGEFADE] = "room_edge_fade",
-    [ITEM_LOADING] = "show_loading_text",
-    [ITEM_ELEVATOR] = "elevator_front",
-    [ITEM_HD] = "hd_textures",
-    [ITEM_LANGUAGE] = "language",
-    [ITEM_VOICE] = "voice_set",
-    [ITEM_MUSIC] = "music_source",
-    [ITEM_BUTTONS] = "button_marks",
-    [ITEM_CONFIRM] = "menu_confirm",
-    [ITEM_STICKDPAD] = "stick_dpad",
-    [ITEM_STICKDEAD] = "stick_dead",
-    [ITEM_LOOKRANGE] = "look_stick_range_px",
-    [ITEM_LOOKDEAD] = "look_stick_dead",
-    [ITEM_PADBG] = "background_input",
-    [ITEM_SKIPPROLOGUE] = "skip_prologue",
-    [ITEM_PROLOGUEFF] = "prologue_fast_forward",
-    [ITEM_CDROOMS] = "skip_cd_rooms",
-    [ITEM_WARPMAP] = "warp_map",
-    [ITEM_DIALOGSKIP] = "dialogue_skip",
-    [ITEM_MAP100] = "map_100",
-    [ITEM_HEROPULSE] = "map_hero_pulse",
-    [ITEM_RELICTOG] = "relic_toggle",
-    [ITEM_JPCARDS] = "jp_cards",
-    [ITEM_OVERLAY] = "overlay",
-    [ITEM_FPS] = "fps",
-    [ITEM_EDITOR] = "editor",
-    [ITEM_HDDUMP] = "hd_dump",
-    [ITEM_HDSTATS] = "hd_stats",
-    [ITEM_STITCH] = "room_stitch",
-    [ITEM_RELICHINT] = "relic_hint",
-    [ITEM_HUDLIQUID] = "hud_liquid",
-    [ITEM_AUTOREC] = "auto_record",
-    [ITEM_GLITCH_RING] = "glitch_ring",
-    [ITEM_RUMBLE] = "rumble",
-    [ITEM_RUMBLE_MIN] = "rumble_min",
-    [ITEM_RUMBLE_MAX] = "rumble_max",
-    [ITEM_RUMBLE_BALANCE] = "rumble_balance",
-    [ITEM_AVPANEL] = "sound_rumble_panel",
-    [ITEM_MINIMAP] = "minimap",
-    [ITEM_MINIMAP_SIZE] = "minimap_size",
-    [ITEM_MINIMAP_X] = "minimap_x",
-    [ITEM_MINIMAP_Y] = "minimap_y",
-    [ITEM_BALANCE_SET] = "balance_set",
-    [ITEM_BALANCE_SWORD_IFRAMES] = "balance_sword_iframes",
-    [ITEM_BALANCE_TERMINUS_EST] = "balance_terminus_est",
-    [ITEM_BALANCE_MOURNEBLADE] = "balance_mourneblade",
-    [ITEM_BALANCE_GREAT_SWORD] = "balance_great_sword",
-    [ITEM_BALANCE_BARE_HAND] = "balance_bare_hand",
-    [ITEM_BALANCE_HOLY_ROD] = "balance_holy_rod",
-    [ITEM_BALANCE_STAR_FLAIL] = "balance_star_flail",
-    [ITEM_BALANCE_RUNESWORD] = "balance_runesword",
-    [ITEM_BALANCE_BAT_PENTAGRAM] = "balance_bat_pentagram",
-    [ITEM_BALANCE_BASILARD] = "balance_basilard",
-    [ITEM_BALANCE_NUNCHAKU] = "balance_nunchaku",
-    [ITEM_BALANCE_CROUCH_BACKDASH] = "balance_crouch_backdash",
-    [ITEM_BALANCE_WING_SMASH] = "balance_wing_smash",
-};
 static int cat;      // the category on the main page
 static int cat_from; // the line of the top page that opened a page
-extern int g_HdTextures, g_HdDump, g_HdStats, g_BackgroundInput;
-extern int g_AutoRecord; // replay.c, read once at the start
 enum {
     CH_REFILL,
     CH_INVINCIBLE,
@@ -506,7 +481,8 @@ static char msg[48];
 static int msg_word = -1; // its uk word (P_*), -1: none
 static int msg_timer;
 static int click_act; // Activate runs for a mouse click
-static int exit_armed; // EXIT was pressed once: the next press quits
+#define NO_ROW (-1)
+static int exit_armed = NO_ROW; // the row (EXIT or RESTART) pressed once: the next press runs it
 
 // the Controls page: one line per PS button (bit of the pad word), then
 // RESET and BACK; the list scrolls under a header line
@@ -801,7 +777,7 @@ static int pt_n, pt_x[2], pt_y[2], pt_sx, pt_sy, pt_moved, pt_mini;
 static void Close(void) {
     is_open = 0;
     wait_release = 1;
-    exit_armed = 0;
+    exit_armed = NO_ROW;
 }
 
 // sotn.ini first, then the same quit as the window close: psyz ends the
@@ -1535,6 +1511,16 @@ static int MainRows(void) {
     return n;
 }
 static int CatItem(void) { return cat_rows[cat][MIN(sel, MainRows() - 1)]; }
+// the line of row id in category c (0 if it is not there)
+static int RowIn(int c, int id) {
+    int i;
+    for (i = 0; cat_rows[c][i] >= 0; i++) {
+        if (cat_rows[c][i] == id) {
+            return i;
+        }
+    }
+    return 0;
+}
 static int EditorRow(void) {
     int i;
     for (i = 0; Editor_Status() && cat_rows[cat][i] >= 0; i++) {
@@ -1880,41 +1866,12 @@ static void OnSdlEvent(const SDL_Event* e) {
 
 // ---- pad ----------------------------------------------------------------------
 
-// the rows that are one on/off value in a variable
-static int* ToggleVar(int it) {
-    switch (it) {
-    case ITEM_CDROOMS: return &g_SkipCdRooms;
-    case ITEM_LOADING: return &g_ShowLoadingText;
-    case ITEM_EDGEFADE: return &g_RoomEdgeFade;
-    case ITEM_DIALOGSKIP: return &g_DialogSkip;
-    case ITEM_MENUFILL: return &g_MenuFill;
-    case ITEM_MINIMAP: return &g_Minimap;
-    case ITEM_OVERLAY: return &g_OverlayOn;
-    case ITEM_FPS: return &g_FpsOn;
-    case ITEM_EDITOR: return &g_EditorOn;
-    case ITEM_WARPMAP: return &g_WarpMapPick;
-    case ITEM_ELEVATOR: return &g_ElevatorFront;
-    case ITEM_HD: return &g_HdTextures;
-    case ITEM_STICKDPAD: return &g_StickDpad;
-    case ITEM_PADBG: return &g_BackgroundInput;
-    case ITEM_SKIPPROLOGUE: return &g_Cheat.skipPrologue;
-    case ITEM_PROLOGUEFF: return &g_PrologueFF;
-    case ITEM_MAP100: return &g_Cheat.map;
-    case ITEM_HEROPULSE: return &g_MapHeroPulse;
-    case ITEM_HDDUMP: return &g_HdDump;
-    case ITEM_HDSTATS: return &g_HdStats;
-    case ITEM_STITCH: return &g_RoomStitch;
-    case ITEM_RELICHINT: return &g_RelicHint;
-    case ITEM_HUDLIQUID: return &g_HudLiquidSim;
-    case ITEM_AUTOREC: return &g_AutoRecord;
-    case ITEM_GLITCH_RING: return &g_GlitchRing;
-    case ITEM_AVPANEL: return &g_DebugAudioHaptic;
-    }
-    return NULL;
-}
-
+// left, right, or Cross on a value row: the handler of the row, else the
+// generic work of its kind
 static void Change(int dir) {
-    int scale, lo, hi, *flag, it = CatItem();
+    int it = CatItem();
+    const MenuRow* r = &menu_rows[it];
+    int* flag;
     if (page == PAGE_LIST) { // a page up or down, no wrap
         sel += dir * ListLines();
         sel = sel < 0 ? 0 : sel >= n_items ? n_items - 1 : sel;
@@ -1944,194 +1901,185 @@ static void Change(int dir) {
         }
         return;
     }
+    if (r->change) {
+        r->change(it, dir);
+        return;
+    }
+    switch (r->kind) {
+    case KIND_TOGGLE:
+        *r->var ^= 1;
+        fprintf(stderr, "[menu] %s = %d\n", r->id, *r->var);
+        PortIni_Save();
+        break;
+    case KIND_NUMBER:
+        *r->var = MAX(r->lo, MIN(r->hi, *r->var + dir * r->step));
+        PortIni_Save();
+        break;
+    case KIND_CHOICE:
+        *r->var = (*r->var + dir + r->hi) % r->hi;
+        PortIni_Save();
+        break;
+    default: // an action or a category: nothing to change
+        break;
+    }
+}
+
+static void ChScale(int it, int dir) { // lo .. hi, then MAX
+    int scale, lo, hi;
+    (void)it;
     Wide_MenuGet(&scale, &lo, &hi);
-    if (it == ITEM_SCALE) { // lo .. hi, then MAX
-        scale = scale == WIDE_SCALE_MAX ? (dir < 0 ? hi : 0)
-                : scale                 ? scale + dir
-                                        : (dir > 0 ? lo : hi);
-        if (scale == hi + 1) {
-            scale = WIDE_SCALE_MAX;
-        }
-        if (scale == WIDE_SCALE_MAX || (scale >= lo && scale <= hi)) {
-            Wide_MenuSet(scale);
-        }
+    scale = scale == WIDE_SCALE_MAX ? (dir < 0 ? hi : 0)
+            : scale                 ? scale + dir
+                                    : (dir > 0 ? lo : hi);
+    if (scale == hi + 1) {
+        scale = WIDE_SCALE_MAX;
+    }
+    if (scale == WIDE_SCALE_MAX || (scale >= lo && scale <= hi)) {
+        Wide_MenuSet(scale);
+    }
+}
+
 #ifndef __SWITCH__
-    } else if (it == ITEM_FULLSCREEN) {
-        g_Fullscreen = !Psyz_VideoGetFullscreen();
-        Psyz_VideoSetFullscreen(g_Fullscreen);
-        fprintf(stderr, "[video] menu: fullscreen %d\n", g_Fullscreen);
-        PortIni_Save();
+static void ChFullscreen(int it, int dir) {
+    (void)it, (void)dir;
+    g_Fullscreen = !Psyz_VideoGetFullscreen();
+    Psyz_VideoSetFullscreen(g_Fullscreen);
+    fprintf(stderr, "[video] menu: fullscreen %d\n", g_Fullscreen);
+    PortIni_Save();
+}
 #endif
-    } else if (it == ITEM_VOICE) {
-        // the next spoken line uses the new set
-        // only the sets whose clips are there (PS1 always)
-        do {
-            g_VoiceSet = (g_VoiceSet + dir + VOICE_COUNT) % VOICE_COUNT;
-        } while (!Voice_SetAvailable(g_VoiceSet));
-        fprintf(
-            stderr, "[voice] menu: voice %s\n", g_VoiceSetNames[g_VoiceSet]);
-        PortIni_Save();
-    } else if (it == ITEM_MUSIC) {
-        if (Music_FilesAvailable()) { // the track restarts from the new source
-            g_MusicFiles ^= 1;
-            Music_Switched();
-            fprintf(stderr, "[music] menu: music_source %s\n",
-                    g_MusicFiles ? "enhanced" : "original");
-            PortIni_Save();
-        }
-    } else if (it == ITEM_LANGUAGE) {
-        // saved only: the language of this run is fixed at boot
-        g_LangNext = (g_LangNext + 1) % PCLANG_COUNT;
-        fprintf(stderr, "[lang] menu: language %s at the next start\n",
-                g_LangNext == PCLANG_UK   ? "uk"
-                : g_LangNext == PCLANG_ES ? "es"
-                                        : "en");
-        PortIni_Save();
-    } else if (it == ITEM_BUTTONS) {
-        // AUTO, PLAYSTATION, XBOX, NINTENDO
-        static const int order[] = {-1, BUTTONS_PSX, BUTTONS_XBOX,
-                                    BUTTONS_SWITCH};
-        int i = 0;
-        while (i < 3 && order[i] != g_ButtonPick) {
-            i++;
-        }
-        g_ButtonPick = order[(i + dir + 4) % 4];
-        Buttons_Update();
-        fprintf(stderr, "[buttons] menu: buttons %s\n",
-                g_ButtonPick < 0 ? "auto" : g_ButtonSetNames[g_ButtonPick]);
-        PortIni_Save();
-    } else if (it == ITEM_ASPECT) {
-        Wide_SetAspect(g_Aspect + dir); // at the next vsync
-    } else if (it == ITEM_CONFIRM) {
-        g_MenuConfirm = (g_MenuConfirm + dir + MENU_CONFIRMS) % MENU_CONFIRMS;
-        fprintf(stderr, "[pad] menu: menu_confirm %s (now %s)\n",
-                g_MenuConfirmNames[g_MenuConfirm],
-                PortMenu_ConfirmMode() == MENU_CONFIRM_AUTO
-                    ? "stock"
-                    : g_MenuConfirmNames[PortMenu_ConfirmMode()]);
-        PortIni_Save();
-    } else if (it == ITEM_WARPMAP) {
-        g_WarpMapPick ^= 1;
-        fprintf(stderr, "[warp] menu: warp_map %d\n", g_WarpMapPick);
-        PortIni_Save();
-    } else if (it == ITEM_CDROOMS || it == ITEM_LOADING) {
-        flag = it == ITEM_CDROOMS ? &g_SkipCdRooms : &g_ShowLoadingText;
-        *flag ^= 1;
-        fprintf(stderr,
-                "[cdroom] menu: skip_cd_rooms %d show_loading_text %d\n",
-                g_SkipCdRooms, g_ShowLoadingText);
-        PortIni_Save();
-    } else if (it == ITEM_DIALOGSKIP) {
-        g_DialogSkip ^= 1;
-        fprintf(stderr, "[dlgskip] menu: dialogue_skip %d\n", g_DialogSkip);
-        PortIni_Save();
-    } else if (it == ITEM_MENUFILL) {
-        g_MenuFill ^= 1;
-        fprintf(stderr, "[video] menu: menu_fill_screen %d\n", g_MenuFill);
-        PortIni_Save();
-    } else if (it == ITEM_EDGEFADE) {
-        g_RoomEdgeFade ^= 1;
-        fprintf(stderr, "[video] menu: room_edge_fade %d\n", g_RoomEdgeFade);
-        PortIni_Save();
-    } else if (it == ITEM_OVERLAY || it == ITEM_FPS) {
-        flag = it == ITEM_OVERLAY ? &g_OverlayOn : &g_FpsOn;
-        *flag ^= 1;
-        fprintf(stderr, "[overlay] menu: overlay %d fps %d\n", g_OverlayOn,
-                g_FpsOn);
-        PortIni_Save();
-    } else if (it == ITEM_EDITOR) {
-        // Editor_OnFrame opens or closes the port at the next vsync
-        g_EditorOn ^= 1;
-        fprintf(stderr, "[editor] menu: editor %d\n", g_EditorOn);
-        PortIni_Save();
-    } else if (it == ITEM_STICKDEAD || it == ITEM_LOOKDEAD) {
-        flag = it == ITEM_STICKDEAD ? &g_StickDead : &g_LookDead;
-        *flag = MAX(5, MIN(90, *flag + dir * 5));
-        PortIni_Save();
-    } else if (it == ITEM_LOOKRANGE) {
-        g_LookRange = MAX(0, MIN(120, g_LookRange + dir * 8));
-        PortIni_Save();
-    } else if (it == ITEM_RELICTOG) {
-        g_RelicToggle ^= 1;
-        PortIni_Save();
-    } else if (it == ITEM_RUMBLE) {
-        g_RumbleEnabled = (g_RumbleEnabled + dir + RUMBLE_MODES) % RUMBLE_MODES;
-        fprintf(stderr, "[haptic] menu: rumble %s\n",
-                Haptic_ModeName(g_RumbleEnabled));
-        PortIni_Save();
-    } else if (it == ITEM_RUMBLE_MIN || it == ITEM_RUMBLE_MAX) {
-        flag = it == ITEM_RUMBLE_MIN ? &g_RumbleMin : &g_RumbleMax;
-        *flag = MAX(0, MIN(100, *flag + dir));
-        PortIni_Save();
-    } else if (it == ITEM_RUMBLE_BALANCE) {
-        g_RumbleBalance = MAX(-50, MIN(50, g_RumbleBalance + dir * 5));
-        PortIni_Save();
-    } else if (it == ITEM_MINIMAP_SIZE) {
-        g_MinimapSize = (g_MinimapSize + dir + MINIMAP_SIZES) % MINIMAP_SIZES;
-        PortIni_Save();
-    } else if (it == ITEM_MINIMAP_X || it == ITEM_MINIMAP_Y) {
-        flag = it == ITEM_MINIMAP_X ? &g_MinimapX : &g_MinimapY;
-        *flag = MAX(-400, MIN(400, *flag + dir * 2));
-        PortIni_Save();
-    } else if (it == ITEM_BALANCE_SET) {
-        BalanceSet set = Balance_DisplayedSet();
-        if (set == BALANCE_CUSTOM) {
-            set = dir > 0 ? BALANCE_PORT : BALANCE_SATURN;
-        } else {
-            set = (set + dir + BALANCE_CUSTOM) % BALANCE_CUSTOM;
-        }
-        Balance_Select(set);
-        PortIni_Save();
-    } else if (balance_rows[it]) {
-        Balance_Toggle(balance_rows[it]);
-        PortIni_Save();
-    } else if (it == ITEM_JPCARDS) {
-        g_JpCards = (g_JpCards + dir + JP_CARDS_MODES) % JP_CARDS_MODES;
-        PortIni_Save(); // read once at the start
-    } else if ((flag = ToggleVar(it))) {
-        *flag ^= 1;
-        fprintf(stderr, "[menu] row %d = %d\n", it, *flag);
+
+static void ChVoice(int it, int dir) {
+    (void)it;
+    // the next spoken line uses the new set
+    // only the sets whose clips are there (PS1 always)
+    do {
+        g_VoiceSet = (g_VoiceSet + dir + VOICE_COUNT) % VOICE_COUNT;
+    } while (!Voice_SetAvailable(g_VoiceSet));
+    fprintf(stderr, "[voice] menu: voice %s\n", g_VoiceSetNames[g_VoiceSet]);
+    PortIni_Save();
+}
+
+static void ChMusic(int it, int dir) {
+    (void)it, (void)dir;
+    if (Music_FilesAvailable()) { // the track restarts from the new source
+        g_MusicFiles ^= 1;
+        Music_Switched();
+        fprintf(stderr, "[music] menu: music_source %s\n",
+                g_MusicFiles ? "enhanced" : "original");
         PortIni_Save();
     }
 }
 
-// Cross, Circle or a tap on a line
+static void ChLanguage(int it, int dir) {
+    (void)it, (void)dir;
+    // saved only: the language of this run is fixed at boot
+    g_LangNext = (g_LangNext + 1) % PCLANG_COUNT;
+    fprintf(stderr, "[lang] menu: language %s at the next start\n",
+            g_LangNext == PCLANG_UK   ? "uk"
+            : g_LangNext == PCLANG_ES ? "es"
+                                      : "en");
+    PortIni_Save();
+}
+
+static void ChButtons(int it, int dir) {
+    // AUTO, PLAYSTATION, XBOX, NINTENDO
+    static const int order[] = {-1, BUTTONS_PSX, BUTTONS_XBOX, BUTTONS_SWITCH};
+    int i = 0;
+    (void)it;
+    while (i < 3 && order[i] != g_ButtonPick) {
+        i++;
+    }
+    g_ButtonPick = order[(i + dir + 4) % 4];
+    Buttons_Update();
+    fprintf(stderr, "[buttons] menu: buttons %s\n",
+            g_ButtonPick < 0 ? "auto" : g_ButtonSetNames[g_ButtonPick]);
+    PortIni_Save();
+}
+
+static void ChAspect(int it, int dir) {
+    (void)it;
+    Wide_SetAspect(g_Aspect + dir); // at the next vsync
+}
+
+static void ChBalanceSet(int it, int dir) {
+    BalanceSet set = Balance_DisplayedSet();
+    (void)it;
+    if (set == BALANCE_CUSTOM) {
+        set = dir > 0 ? BALANCE_PORT : BALANCE_SATURN;
+    } else {
+        set = (set + dir + BALANCE_CUSTOM) % BALANCE_CUSTOM;
+    }
+    Balance_Select(set);
+    PortIni_Save();
+}
+
+static void ChBalance(int it, int dir) {
+    (void)dir;
+    Balance_Toggle(menu_rows[it].balance);
+    PortIni_Save();
+}
+
+// Cross on an action row, or on a category that is not a list of rows
 static void Restart(void);
+static void ActCheats(int it) {
+    (void)it;
+    cat_from = sel;
+    page = PAGE_CHEATS;
+    sel = 0;
+}
+
+static void ActKeys(int it) {
+    (void)it;
+    page = PAGE_CONTROLS;
+    sel = ctl_top = 0;
+}
+
+static void ActBack(int it) {
+    (void)it;
+    cat = CAT_TOP;
+    sel = cat_from;
+}
+
+static void ActGlitchSave(int it) {
+    (void)it;
+    GlitchRing_Save();
+    Close();
+}
+
+static void ActRumbleTest(int it) {
+    (void)it;
+    Haptic_StartTest(); // the menu stays open (sotn.c keeps it on)
+}
+
+static void ActClose(int it) {
+    (void)it;
+    Close();
+}
+
+// EXIT and RESTART: the first press arms the row, the second one runs it
+static void ActTwoPress(int it) {
+    if (exit_armed == it) {
+        if (it == ITEM_EXIT) {
+            Quit();
+        } else {
+            Restart();
+        }
+    }
+    exit_armed = exit_armed == it ? NO_ROW : it;
+}
+
+// Cross, Circle or a tap on a line
 static void Activate(void) {
-    int it = page == PAGE_MAIN ? CatItem() : -1;
     if (page == PAGE_MAIN) {
-        static const s8 cat_of[] = {CAT_DISPLAY, CAT_LANG, CAT_CONTROLS,
-                                    CAT_QOL, -1, CAT_DEV};
-        if (it == ITEM_CAT_CHEATS) {
+        const int it = CatItem();
+        const MenuRow* r = &menu_rows[it];
+        if (r->activate) {
+            r->activate(it);
+        } else if (r->kind == KIND_CATEGORY) {
             cat_from = sel;
-            page = PAGE_CHEATS;
+            cat = r->opens;
             sel = 0;
-        } else if (it >= ITEM_CAT_DISPLAY && it <= ITEM_CAT_DEV) {
-            cat_from = sel;
-            cat = cat_of[it];
-            sel = 0;
-        } else if (it == ITEM_KEYS) {
-            page = PAGE_CONTROLS;
-            sel = ctl_top = 0;
-        } else if (it == ITEM_BACK) {
-            cat = CAT_TOP;
-            sel = cat_from;
-        } else if (it == ITEM_GLITCH_SAVE) {
-            GlitchRing_Save();
-            Close();
-        } else if (it == ITEM_RUMBLE_TEST) {
-            Haptic_StartTest(); // the menu stays open (sotn.c keeps it on)
-        } else if (it == ITEM_CLOSE) {
-            Close();
-        } else if (it == ITEM_EXIT || it == ITEM_RESTART) {
-            if (exit_armed == it) {
-                if (it == ITEM_EXIT) {
-                    Quit();
-                } else {
-                    Restart();
-                }
-            }
-            exit_armed = exit_armed == it ? 0 : it;
         } else {
             Change(1);
         }
@@ -2173,7 +2121,7 @@ static void Activate(void) {
             PortIni_Save();
         } else {
             page = PAGE_MAIN;
-            sel = 0; // the KEYS row of its category
+            sel = RowIn(cat, ITEM_KEYS); // back on the KEYS row
         }
     } else if (page == PAGE_CHOOSE && sel < n_owners) {
         Go(owners[sel]);
@@ -2585,7 +2533,7 @@ u16 PortMenu_Pad(u16 pressed) {
             : page == PAGE_LIST     ? n_items
                                     : n_owners;
     if (tap & ~PAD_OK) {
-        exit_armed = 0; // only a second OK on EXIT quits
+        exit_armed = NO_ROW; // only a second OK on EXIT quits
     }
     if (count <= 0) {
         page = PAGE_MAP;
@@ -2601,7 +2549,7 @@ u16 PortMenu_Pad(u16 pressed) {
         Activate();
     } else if (tap & PAD_BACK) {
         if (page == PAGE_CHEATS || page == PAGE_CONTROLS) {
-            sel = page == PAGE_CHEATS ? cat_from : 0;
+            sel = page == PAGE_CHEATS ? cat_from : RowIn(cat, ITEM_KEYS);
             page = PAGE_MAIN;
         } else if (page == PAGE_MAIN && cat != CAT_TOP) {
             cat = CAT_TOP;
@@ -3173,193 +3121,220 @@ static void AddValue(char* line, int word, const char* en) {
 static int boot_val[N_MAIN], boot_set; // the values at the first draw
 static int dump_mode; // --dump-menu: no window, no display to ask
 
-static void ItemValue(char* line, int it) {
-    if (balance_rows[it]) {
-        bool saturn = Balance_UsesSaturn(balance_rows[it]);
-        AddValue(line, saturn ? P_BALANCE_SATURN : P_BALANCE_PS1,
-                 saturn ? "SATURN" : "PS1");
-        return;
-    }
-    static const char* voices[VOICE_COUNT] = {"PS1 EN", "JP", "PSP EN"};
-    static const char* sets[BUTTON_SETS] = {"NINTENDO", "XBOX",
-                                            "PLAYSTATION"};
-    static const char* short_sets[BUTTON_SETS] = {"NINTENDO", "XBOX", "PS"};
+static void AddOnOff(char* line, int on) {
+    AddValue(line, on ? P_ON : P_OFF, on ? "ON" : "OFF");
+}
+
+static void ValScale(char* line, int it) {
     char tmp[40];
-    int scale, lo, hi, i, *flag = ToggleVar(it);
-    if (flag) {
-        AddValue(line, *flag ? P_ON : P_OFF, *flag ? "ON" : "OFF");
+    int scale, lo, hi;
+    (void)it;
+    if (dump_mode) { // no display to ask: the setting as it is
+        scale = g_IniScale;
+        lo = 1;
+    } else {
+        Wide_MenuGet(&scale, &lo, &hi);
     }
-    switch (it) {
-    case ITEM_SCALE:
-        if (dump_mode) { // no display to ask: the setting as it is
-            scale = g_IniScale;
-            lo = 1;
-        } else {
-            Wide_MenuGet(&scale, &lo, &hi);
-        }
-        if (scale == WIDE_SCALE_MAX) {
-            Add(line, "< ");
-            AddW(line, P_MAX, "MAX");
-        } else if (scale) { // MAX follows hi
-            sprintf(tmp, "%c %d >", scale > lo ? '<' : ' ', scale);
-            Add(line, tmp);
-        } else {
-            Add(line, "< ");
-            AddW(line, P_AUTO, "AUTO");
-        }
-        break;
-#ifndef __SWITCH__
-    case ITEM_FULLSCREEN:
-        i = dump_mode ? g_Fullscreen : Psyz_VideoGetFullscreen(); // F11 and Esc change it too
-        AddValue(line, i ? P_ON : P_OFF, i ? "ON" : "OFF");
-        break;
-#endif
-    case ITEM_VOICE:
-        AddValue(line, -1, voices[g_VoiceSet]);
-        break;
-    case ITEM_MUSIC:
-        if (Music_FilesAvailable()) {
-            AddValue(line, g_MusicFiles ? P_ENHANCED : P_ORIGINAL,
-                     g_MusicFiles ? "ENHANCED" : "ORIGINAL");
-        } else { // no files: the switch is off, the disc music plays
-            Add(line, "  ");
-            AddW(line, P_ORIGINAL, "ORIGINAL");
-            Add(line, " ");
-            AddW(line, P_NOFILES, "NO FILES");
-        }
-        break;
-    case ITEM_LANGUAGE:
-        AddValue(line, -1,
-                 g_LangNext == PCLANG_UK   ? "UK"
-                 : g_LangNext == PCLANG_ES ? "ES"
-                                         : "EN");
-        if (g_LangNext != g_Lang) {
-            Add(line, " ");
-            AddW(line, P_RESTART, "RESTART");
-        }
-        break;
-    case ITEM_BUTTONS:
-        if (g_ButtonPick < 0) { // "< AUTO: XBOX >"
-            Add(line, "< ");
-            AddW(line, P_AUTO, "AUTO");
-            Add(line, ": ");
-            Add(line, short_sets[g_ButtonSet]);
-            Add(line, " >");
-        } else {
-            AddValue(line, -1, sets[g_ButtonPick]);
-        }
-        break;
-    case ITEM_ASPECT:
-        if (g_Aspect) {
-            AddValue(line, -1, g_AspectNames[g_Aspect]);
-        } else {
-            AddValue(line, P_AUTO, "AUTO");
-        }
-        break;
-    case ITEM_CONFIRM:
-        Add(line, "< "); // "< AUTO: (A) >": the mark that confirms
-        if (g_MenuConfirm == MENU_CONFIRM_AUTO) {
-            AddW(line, P_AUTO, "AUTO");
-            Add(line, ": ");
-        }
-        Add(line, HINT_OK);
-        Add(line, " >");
-        break;
-    case ITEM_STICKDEAD:
-    case ITEM_LOOKDEAD:
-        sprintf(tmp, "< %d%% >", it == ITEM_STICKDEAD ? g_StickDead : g_LookDead);
-        Add(line, tmp);
-        break;
-    case ITEM_LOOKRANGE:
-        if (g_LookRange) {
-            sprintf(tmp, "< %d >", g_LookRange);
-            Add(line, tmp);
-        } else {
-            AddValue(line, P_OFF, "OFF");
-        }
-        break;
-    case ITEM_MINIMAP_SIZE:
-        sprintf(tmp, "< %dX%d >", g_MinimapCells[g_MinimapSize][0],
-                g_MinimapCells[g_MinimapSize][1]);
-        Add(line, tmp);
-        break;
-    case ITEM_MINIMAP_X:
-    case ITEM_MINIMAP_Y:
-        sprintf(tmp, "< %d >", it == ITEM_MINIMAP_X ? g_MinimapX : g_MinimapY);
-        Add(line, tmp);
-        break;
-    case ITEM_RELICTOG:
-        AddValue(line, g_RelicToggle ? P_ORIGINAL : 262,
-                 g_RelicToggle ? "STOCK" : "MODERN");
-        break;
-    case ITEM_RUMBLE:
-        AddValue(line, g_RumbleEnabled == RUMBLE_SOUND ? P_RUMBLE_SOUND
-                       : g_RumbleEnabled               ? P_RUMBLE_DAMAGE
-                                                       : P_OFF,
-                 g_RumbleEnabled == RUMBLE_SOUND ? "SOUND"
-                 : g_RumbleEnabled               ? "DAMAGE"
-                                                 : "OFF");
-        break;
-    case ITEM_RUMBLE_MIN:
-    case ITEM_RUMBLE_MAX:
-        sprintf(tmp, "< %d%% >",
-                it == ITEM_RUMBLE_MIN ? g_RumbleMin : g_RumbleMax);
-        Add(line, tmp);
-        break;
-    case ITEM_RUMBLE_BALANCE:
-        // short "< L100 R80 >": it fits beside the longest uk label
+    if (scale == WIDE_SCALE_MAX) {
         Add(line, "< ");
-        AddW(line, P_RUMBLE_L, "L");
-        sprintf(tmp, "%d ", Haptic_BalancePercent(HAPTIC_LEFT));
+        AddW(line, P_MAX, "MAX");
+    } else if (scale) { // MAX follows hi
+        sprintf(tmp, "%c %d >", scale > lo ? '<' : ' ', scale);
         Add(line, tmp);
-        AddW(line, P_RUMBLE_R, "R");
-        sprintf(tmp, "%d >", Haptic_BalancePercent(HAPTIC_RIGHT));
-        Add(line, tmp);
-        break;
-    case ITEM_BALANCE_SET: {
-        static const char* const names[] = {"PORT", "PS1", "SATURN", "CUSTOM"};
-        BalanceSet set = Balance_DisplayedSet();
-        AddValue(line, P_BALANCE_PORT + set, names[set]);
-        break;
-    }
-    case ITEM_JPCARDS:
-        AddValue(line, g_JpCards == JP_CARDS_EXTRA ? 261
-                       : g_JpCards == JP_CARDS_OFF ? P_OFF
-                                                   : -1,
-                 g_JpCards == JP_CARDS_EXTRA ? "EXTRA"
-                 : g_JpCards == JP_CARDS_OFF ? "OFF"
-                                             : "JP");
-        break;
-    }
-    // room stitch is read when a stage loads
-    if (it == ITEM_STITCH && g_RoomStitchUsed >= 0 &&
-        g_RoomStitchUsed != g_RoomStitch) {
-        Add(line, " ");
-        AddW(line, 265, "NEXT STAGE");
-    }
-    // read once at the start: a changed value waits for a restart
-    if (it == ITEM_JPCARDS || it == ITEM_HD || it == ITEM_HDDUMP ||
-        it == ITEM_HDSTATS) {
-        int now = it == ITEM_JPCARDS ? g_JpCards : *flag;
-        if (now != boot_val[it]) {
-            Add(line, " ");
-            AddW(line, P_RESTART, "RESTART");
-        }
+    } else {
+        Add(line, "< ");
+        AddW(line, P_AUTO, "AUTO");
     }
 }
 
+#ifndef __SWITCH__
+static void ValFullscreen(char* line, int it) {
+    (void)it;
+    AddOnOff(line, dump_mode ? g_Fullscreen : Psyz_VideoGetFullscreen()); // F11 and Esc change it too
+}
+#endif
+
+static void ValVoice(char* line, int it) {
+    static const char* voices[VOICE_COUNT] = {"PS1 EN", "JP", "PSP EN"};
+    (void)it;
+    AddValue(line, -1, voices[g_VoiceSet]);
+}
+
+static void ValMusic(char* line, int it) {
+    (void)it;
+    if (Music_FilesAvailable()) {
+        AddValue(line, g_MusicFiles ? P_ENHANCED : P_ORIGINAL,
+                 g_MusicFiles ? "ENHANCED" : "ORIGINAL");
+    } else { // no files: the switch is off, the disc music plays
+        Add(line, "  ");
+        AddW(line, P_ORIGINAL, "ORIGINAL");
+        Add(line, " ");
+        AddW(line, P_NOFILES, "NO FILES");
+    }
+}
+
+static void ValLanguage(char* line, int it) {
+    (void)it;
+    AddValue(line, -1,
+             g_LangNext == PCLANG_UK   ? "UK"
+             : g_LangNext == PCLANG_ES ? "ES"
+                                       : "EN");
+    if (g_LangNext != g_Lang) {
+        Add(line, " ");
+        AddW(line, P_RESTART, "RESTART");
+    }
+}
+
+static void ValButtons(char* line, int it) {
+    static const char* sets[BUTTON_SETS] = {"NINTENDO", "XBOX", "PLAYSTATION"};
+    static const char* short_sets[BUTTON_SETS] = {"NINTENDO", "XBOX", "PS"};
+    (void)it;
+    if (g_ButtonPick < 0) { // "< AUTO: XBOX >"
+        Add(line, "< ");
+        AddW(line, P_AUTO, "AUTO");
+        Add(line, ": ");
+        Add(line, short_sets[g_ButtonSet]);
+        Add(line, " >");
+    } else {
+        AddValue(line, -1, sets[g_ButtonPick]);
+    }
+}
+
+static void ValAspect(char* line, int it) {
+    (void)it;
+    if (g_Aspect) {
+        AddValue(line, -1, g_AspectNames[g_Aspect]);
+    } else {
+        AddValue(line, P_AUTO, "AUTO");
+    }
+}
+
+static void ValConfirm(char* line, int it) {
+    (void)it;
+    Add(line, "< "); // "< AUTO: (A) >": the mark that confirms
+    if (g_MenuConfirm == MENU_CONFIRM_AUTO) {
+        AddW(line, P_AUTO, "AUTO");
+        Add(line, ": ");
+    }
+    Add(line, HINT_OK);
+    Add(line, " >");
+}
+
+static void ValLookRange(char* line, int it) {
+    char tmp[40];
+    (void)it;
+    if (g_LookRange) {
+        sprintf(tmp, "< %d >", g_LookRange);
+        Add(line, tmp);
+    } else {
+        AddValue(line, P_OFF, "OFF");
+    }
+}
+
+static void ValMinimapSize(char* line, int it) {
+    char tmp[40];
+    (void)it;
+    sprintf(tmp, "< %dX%d >", g_MinimapCells[g_MinimapSize][0],
+            g_MinimapCells[g_MinimapSize][1]);
+    Add(line, tmp);
+}
+
+static void ValRelicSwitch(char* line, int it) {
+    (void)it;
+    AddValue(line, g_RelicToggle ? P_ORIGINAL : 262,
+             g_RelicToggle ? "STOCK" : "MODERN");
+}
+
+static void ValRumble(char* line, int it) {
+    (void)it;
+    AddValue(line, g_RumbleEnabled == RUMBLE_SOUND ? P_RUMBLE_SOUND
+                   : g_RumbleEnabled               ? P_RUMBLE_DAMAGE
+                                                   : P_OFF,
+             g_RumbleEnabled == RUMBLE_SOUND ? "SOUND"
+             : g_RumbleEnabled               ? "DAMAGE"
+                                             : "OFF");
+}
+
+static void ValRumbleBalance(char* line, int it) {
+    char tmp[40];
+    (void)it;
+    // short "< L100 R80 >": it fits beside the longest uk label
+    Add(line, "< ");
+    AddW(line, P_RUMBLE_L, "L");
+    sprintf(tmp, "%d ", Haptic_BalancePercent(HAPTIC_LEFT));
+    Add(line, tmp);
+    AddW(line, P_RUMBLE_R, "R");
+    sprintf(tmp, "%d >", Haptic_BalancePercent(HAPTIC_RIGHT));
+    Add(line, tmp);
+}
+
+static void ValBalanceSet(char* line, int it) {
+    static const char* const names[] = {"PORT", "PS1", "SATURN", "CUSTOM"};
+    BalanceSet set = Balance_DisplayedSet();
+    (void)it;
+    AddValue(line, P_BALANCE_PORT + set, names[set]);
+}
+
+static void ValBalance(char* line, int it) {
+    bool saturn = Balance_UsesSaturn(menu_rows[it].balance);
+    AddValue(line, saturn ? P_BALANCE_SATURN : P_BALANCE_PS1,
+             saturn ? "SATURN" : "PS1");
+}
+
+static void ValJpCards(char* line, int it) {
+    (void)it;
+    AddValue(line, g_JpCards == JP_CARDS_EXTRA ? 261
+                   : g_JpCards == JP_CARDS_OFF ? P_OFF
+                                               : -1,
+             g_JpCards == JP_CARDS_EXTRA ? "EXTRA"
+             : g_JpCards == JP_CARDS_OFF ? "OFF"
+                                         : "JP");
+}
+
+// room stitch is read when a stage loads
+static void ValStitch(char* line, int it) {
+    (void)it;
+    AddOnOff(line, g_RoomStitch);
+    if (g_RoomStitchUsed >= 0 && g_RoomStitchUsed != g_RoomStitch) {
+        Add(line, " ");
+        AddW(line, 265, "NEXT STAGE");
+    }
+}
+
+static void ItemValue(char* line, int it) {
+    const MenuRow* r = &menu_rows[it];
+    char tmp[40];
+    if (r->value) {
+        r->value(line, it);
+    } else if (r->kind == KIND_TOGGLE) {
+        AddOnOff(line, *r->var);
+    } else if (r->kind == KIND_NUMBER) {
+        sprintf(tmp, r->fmt, *r->var);
+        Add(line, tmp);
+    }
+    // read once at the start: a changed value waits for a restart
+    if (r->restart && *r->var != boot_val[it]) {
+        Add(line, " ");
+        AddW(line, P_RESTART, "RESTART");
+    }
+}
+
+// the settings that wait for a restart, as they are at the first draw
 static void BootValues(void) {
-    if (!boot_set) {
-        boot_set = 1;
-        boot_val[ITEM_JPCARDS] = g_JpCards;
-        boot_val[ITEM_HD] = g_HdTextures;
-        boot_val[ITEM_HDDUMP] = g_HdDump;
-        boot_val[ITEM_HDSTATS] = g_HdStats;
+    int it;
+    if (boot_set) {
+        return;
+    }
+    boot_set = 1;
+    for (it = 0; it < N_MAIN; it++) {
+        if (menu_rows[it].restart) {
+            boot_val[it] = *menu_rows[it].var;
+        }
     }
 }
 
 static void DrawMain(void) {
-    char lines[LEN(cat_rows[0])][LINE_MAX];
+    char lines[MAX_CAT_ROWS + 1][LINE_MAX]; // + the editor address line
     int n = MainRows(), i, it, col = 0, line, vis, ed = EditorRow();
     BootValues();
     for (i = 0; i < n; i++) {
@@ -3372,7 +3347,7 @@ static void DrawMain(void) {
             Add(lines[i], msg);
             continue;
         }
-        if (exit_armed == it && (it == ITEM_EXIT || it == ITEM_RESTART)) {
+        if (exit_armed == it) {
             if (uk) {
                 AddW(lines[i], it == ITEM_EXIT ? P_AGAIN : 264, "EXIT:");
                 Add(lines[i], " ");
@@ -3385,7 +3360,7 @@ static void DrawMain(void) {
             }
             continue;
         }
-        AddW(lines[i], menu_items[it].word, menu_items[it].en);
+        AddW(lines[i], menu_rows[it].word, menu_rows[it].en);
         if (HAS_VALUE(it) && Width(lines[i]) > col) {
             col = Width(lines[i]);
         }
@@ -3433,9 +3408,9 @@ static void DrawMain(void) {
     }
     // the help of the selected row
     it = CatItem();
-    if (!(exit_armed == it && (it == ITEM_EXIT || it == ITEM_RESTART))) {
-        help_word = menu_items[it].help;
-        help_en = menu_items[it].help_en;
+    if (exit_armed != it) {
+        help_word = menu_rows[it].help;
+        help_en = menu_rows[it].help_en;
     }
     // the lines on screen: main_top .. + MainVis(), the selected one in them
     col = MainLineOf(sel);
@@ -3472,9 +3447,9 @@ static void DumpField(const char* s) {
 
 static void DumpRow(const char* cat_name, int it) {
     char text[LINE_MAX];
-    printf("%s\t%s\t", cat_name, item_ids[it]);
+    printf("%s\t%s\t", cat_name, menu_rows[it].id);
     Clear(text);
-    AddW(text, menu_items[it].word, menu_items[it].en);
+    AddW(text, menu_rows[it].word, menu_rows[it].en);
     DumpField(text);
     printf("\t");
     if (HAS_VALUE(it)) {
@@ -3486,7 +3461,7 @@ static void DumpRow(const char* cat_name, int it) {
     }
     printf("\t");
     Clear(text);
-    AddW(text, menu_items[it].help, menu_items[it].help_en);
+    AddW(text, menu_rows[it].help, menu_rows[it].help_en);
     DumpField(text);
     printf("\n");
 }
@@ -3532,13 +3507,13 @@ int PortMenu_DumpMenu(const char* lang, bool switch_rows) {
         for (i = 0; cat_rows[c][i] >= 0; i++) {
             it = cat_rows[c][i];
             used[it] = 1;
-            if (!(switch_rows && it == ITEM_FULLSCREEN)) {
+            if (!(switch_rows && menu_rows[it].pc_only)) {
                 DumpRow(cat_names[c], it);
             }
         }
     }
     for (it = 0; it < N_MAIN; it++) { // in no category: a page of its own
-        if (!used[it] && !(switch_rows && it == ITEM_FULLSCREEN)) {
+        if (!used[it] && !(switch_rows && menu_rows[it].pc_only)) {
             DumpRow("none", it);
         }
     }
@@ -3730,7 +3705,7 @@ static void DrawCheats(void) {
     Clear(lines[CH_TELEPORT]);
     AddW(lines[CH_TELEPORT], P_TELEPORT, "TELEPORT");
     Clear(lines[CH_MAP]);
-    AddW(lines[CH_MAP], menu_items[ITEM_MAP100].word, "100% MAP");
+    AddW(lines[CH_MAP], menu_rows[ITEM_MAP100].word, "100% MAP");
     PadTo(lines[CH_MAP], col);
     AddValue(lines[CH_MAP], g_Cheat.map ? P_ON : P_OFF, g_Cheat.map ? "ON" : "OFF");
     Clear(lines[CH_MAXLEVEL]);
@@ -3738,8 +3713,8 @@ static void DrawCheats(void) {
     Clear(lines[CH_BACK]);
     AddW(lines[CH_BACK], P_BACK, "BACK");
     if (sel == CH_MAP) {
-        help_word = menu_items[ITEM_MAP100].help;
-        help_en = menu_items[ITEM_MAP100].help_en;
+        help_word = menu_rows[ITEM_MAP100].help;
+        help_en = menu_rows[ITEM_MAP100].help_en;
     } else if (sel == CH_MAXLEVEL) {
         help_word = P_MAXLEVEL_HELP;
         help_en = "ALUCARD AND ALL FAMILIARS TO LEVEL 99.";
