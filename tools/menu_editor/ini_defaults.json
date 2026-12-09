@@ -1,0 +1,812 @@
+{
+ "generated_by": "tools/pc/gen_ini_defaults.py from src/pc/ini_keys.h and src/pc/ini_keys.c",
+ "how": "menu.json: \"defaults\": {\"all\"|\"pc\"|\"switch\": {key: value}}. An int key takes an integer in min..max (a number or a string of digits; the extra words are also taken). A choice key takes one of choices or extra (a string). pc and switch are the built-in defaults. A denied key is refused by the game.",
+ "keys": [
+  {
+   "key": "scale",
+   "type": "int",
+   "min": 1,
+   "max": 8,
+   "extra": [
+    "max"
+   ],
+   "pc": 5,
+   "switch": 5,
+   "description": "Set the integer output scale. max selects the highest scale that fits the screen.",
+   "denied": false
+  },
+  {
+   "key": "fullscreen",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Start in borderless fullscreen on desktop.",
+   "saved_on_switch": false,
+   "denied": false
+  },
+  {
+   "key": "aspect",
+   "type": "choice",
+   "choices": [
+    "auto",
+    "4:3",
+    "16:10",
+    "16:9",
+    "21:9",
+    "2.39:1",
+    "32:9"
+   ],
+   "extra": [],
+   "pc": "auto",
+   "switch": "auto",
+   "description": "Set the picture shape inside the window. auto follows the window or screen.",
+   "denied": false
+  },
+  {
+   "key": "voice",
+   "type": "choice",
+   "choices": [
+    "ps1",
+    "jp",
+    "psp"
+   ],
+   "extra": [],
+   "pc": "ps1",
+   "switch": "ps1",
+   "description": "Choose PS1 English, Japanese, or PSP English. Extra sets require clips under voice/.",
+   "denied": false
+  },
+  {
+   "key": "language",
+   "type": "choice",
+   "choices": [
+    "en",
+    "uk",
+    "es"
+   ],
+   "extra": [],
+   "pc": "en",
+   "switch": "en",
+   "description": "Choose English, Ukrainian, or Spanish (needs lang/es/) at the next start.",
+   "denied": false
+  },
+  {
+   "key": "buttons",
+   "type": "choice",
+   "choices": [
+    "switch",
+    "xbox",
+    "psx"
+   ],
+   "extra": [
+    "auto"
+   ],
+   "pc": "auto",
+   "switch": "auto",
+   "description": "Choose menu button marks. auto follows the gamepad.",
+   "denied": false
+  },
+  {
+   "key": "menu_confirm",
+   "type": "choice",
+   "choices": [
+    "auto",
+    "east",
+    "south"
+   ],
+   "extra": [
+    "right",
+    "bottom"
+   ],
+   "pc": "auto",
+   "switch": "auto",
+   "description": "Choose the menu confirm button. east is right, south is bottom, and auto follows the gamepad.",
+   "denied": false
+  },
+  {
+   "key": "stick_dpad",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Use the left stick as an eight-direction D-pad in the game and menus.",
+   "denied": false
+  },
+  {
+   "key": "stick_dead",
+   "type": "int",
+   "min": 5,
+   "max": 90,
+   "extra": [],
+   "pc": 35,
+   "switch": 35,
+   "description": "Set the left stick dead zone in percent.",
+   "denied": false
+  },
+  {
+   "key": "look_stick_range_px",
+   "type": "int",
+   "min": 0,
+   "max": 120,
+   "extra": [],
+   "pc": 48,
+   "switch": 48,
+   "description": "Set the right stick camera travel in game pixels. 0 disables it.",
+   "denied": false
+  },
+  {
+   "key": "look_stick_dead",
+   "type": "int",
+   "min": 5,
+   "max": 90,
+   "extra": [],
+   "pc": 20,
+   "switch": 20,
+   "description": "Set the right stick dead zone in percent.",
+   "denied": false
+  },
+  {
+   "key": "map_hero_pulse",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Pulse a ring around the hero's room on the port map.",
+   "denied": false
+  },
+  {
+   "key": "map_hero_pulse_period",
+   "type": "int",
+   "min": 16,
+   "max": 240,
+   "extra": [],
+   "pc": 47,
+   "switch": 47,
+   "description": "Set the map ring pulse period in frames.",
+   "denied": false
+  },
+  {
+   "key": "rumble",
+   "type": "choice",
+   "choices": [
+    "off",
+    "damage",
+    "sound"
+   ],
+   "extra": [],
+   "pc": "sound",
+   "switch": "sound",
+   "description": "Vibrate on HP loss (damage), also on sound effects by their distance (sound), or not at all (off).",
+   "denied": false
+  },
+  {
+   "key": "rumble_strength",
+   "type": "int",
+   "min": 0,
+   "max": 100,
+   "extra": [],
+   "pc": 100,
+   "switch": 100,
+   "description": "Set vibration strength in percent.",
+   "denied": false
+  },
+  {
+   "key": "rumble_min",
+   "type": "int",
+   "min": 0,
+   "max": 100,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Set the weakest vibration that is still sent, in percent of full motor power.",
+   "denied": false
+  },
+  {
+   "key": "rumble_max",
+   "type": "int",
+   "min": 0,
+   "max": 100,
+   "extra": [],
+   "pc": 7,
+   "switch": 7,
+   "description": "Set the strongest vibration, in percent of full motor power.",
+   "denied": false
+  },
+  {
+   "key": "rumble_balance",
+   "type": "int",
+   "min": -50,
+   "max": 50,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Balance vibration in steps of 5 percent. Negative favours left, positive favours right. Switch only: PC gamepads have a heavy and a light motor, not a left and a right one.",
+   "denied": false
+  },
+  {
+   "key": "sound_mode",
+   "type": "choice",
+   "choices": [
+    "stereo",
+    "mono",
+    "save"
+   ],
+   "extra": [],
+   "pc": "stereo",
+   "switch": "stereo",
+   "description": "Force stereo or mono, or follow the original game's save rules.",
+   "denied": false
+  },
+  {
+   "key": "stereo_pan",
+   "type": "choice",
+   "choices": [
+    "strong",
+    "ps1"
+   ],
+   "extra": [],
+   "pc": "strong",
+   "switch": "strong",
+   "description": "Use wide-aware sound effect panning or the original PS1 panning.",
+   "denied": false
+  },
+  {
+   "key": "debug_audio_haptic",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Show SFX level meters and sound source marks. Only 1 enables them.",
+   "denied": false
+  },
+  {
+   "key": "jp_cards",
+   "type": "choice",
+   "choices": [
+    "extra",
+    "jp",
+    "off"
+   ],
+   "extra": [],
+   "pc": "extra",
+   "switch": "extra",
+   "description": "Keep all US items plus the two JP familiar cards, use JP placements, or use only the US relics.",
+   "denied": false
+  },
+  {
+   "key": "relic_toggle",
+   "type": "choice",
+   "choices": [
+    "modern",
+    "stock"
+   ],
+   "extra": [],
+   "pc": "modern",
+   "switch": "modern",
+   "description": "Use the modern relic switch picture or the original ON/OFF picture.",
+   "denied": false
+  },
+  {
+   "key": "relic_hint",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Describe each new relic in its pick-up banner.",
+   "denied": false
+  },
+  {
+   "key": "cheat_refill",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Keep HP, MP, and hearts full.",
+   "denied": false
+  },
+  {
+   "key": "cheat_invincible",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Prevent damage from hits.",
+   "denied": false
+  },
+  {
+   "key": "cheat_walls",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Pass through walls as mist without draining MP or ending mist form.",
+   "denied": false
+  },
+  {
+   "key": "cheat_items",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Grant all available weapons, items, and relics. The save can keep them.",
+   "denied": false
+  },
+  {
+   "key": "cheat_map",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Reveal both castle maps. The save can keep them.",
+   "denied": false
+  },
+  {
+   "key": "cheat_skip_prologue",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Start a new game as Alucard at the castle gate.",
+   "denied": false
+  },
+  {
+   "key": "controller_background",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Accept gamepad input while the window lacks focus.",
+   "denied": false
+  },
+  {
+   "key": "warp_map",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Choose warp destinations on the map instead of cycling through rooms.",
+   "denied": false
+  },
+  {
+   "key": "editor",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Serve the tile editor without a password on port 8080. Use a trusted network.",
+   "denied": true,
+   "reason": "denied: it opens the tile editor server without a password"
+  },
+  {
+   "key": "minimap",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Show explored rooms in a corner minimap during play.",
+   "denied": false
+  },
+  {
+   "key": "minimap_size",
+   "type": "choice",
+   "choices": [
+    "5x3",
+    "4x4",
+    "7x5",
+    "11x7"
+   ],
+   "extra": [],
+   "pc": "5x3",
+   "switch": "5x3",
+   "description": "Minimap size in map cells, width x height.",
+   "denied": false
+  },
+  {
+   "key": "minimap_x",
+   "type": "int",
+   "min": -400,
+   "max": 400,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Move the minimap from the top right corner. Negative is left.",
+   "denied": false
+  },
+  {
+   "key": "minimap_y",
+   "type": "int",
+   "min": -400,
+   "max": 400,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Move the minimap from the top right corner. Positive is down.",
+   "denied": false
+  },
+  {
+   "key": "overlay",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Show the stage, room, map cell, and cheat status.",
+   "denied": false
+  },
+  {
+   "key": "fps",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Show frames per second.",
+   "denied": false
+  },
+  {
+   "key": "auto_recording",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Record input to recordings/rec1.bin at startup and keep four recordings.",
+   "denied": false
+  },
+  {
+   "key": "hd_textures",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Replace original pictures with HD textures when available.",
+   "denied": false
+  },
+  {
+   "key": "hd_dump",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Write sampled pictures to data/textures/dump/. This slows the game.",
+   "denied": false
+  },
+  {
+   "key": "hd_stats",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Log HD and frame statistics every two seconds and show HD counts with fps enabled.",
+   "denied": false
+  },
+  {
+   "key": "music_source",
+   "type": "choice",
+   "choices": [
+    "original",
+    "enhanced"
+   ],
+   "extra": [],
+   "pc": "original",
+   "switch": "original",
+   "description": "Play disc audio or use matching MP3 and FLAC tracks from music/ when available.",
+   "denied": false
+  },
+  {
+   "key": "room_stitch",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Join selected adjacent rooms into one wide room.",
+   "denied": false
+  },
+  {
+   "key": "room_edge_fade",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Fade wide room edges to black instead of drawing the older edge fill.",
+   "denied": false
+  },
+  {
+   "key": "elevator_front_ornaments",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Draw the Alchemy Laboratory elevator lattice in front of the lift and player.",
+   "denied": false
+  },
+  {
+   "key": "hud_liquid_motion",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Animate the hearts liquid in the HUD.",
+   "denied": false
+  },
+  {
+   "key": "skip_cd_rooms",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Skip the CD loading corridor between areas.",
+   "denied": false
+  },
+  {
+   "key": "show_loading_text",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Show the loading text and logo while a stage loads.",
+   "denied": false
+  },
+  {
+   "key": "balance_set",
+   "type": "choice",
+   "choices": [
+    "port",
+    "ps1",
+    "saturn"
+   ],
+   "extra": [],
+   "pc": "port",
+   "switch": "port",
+   "description": "Base balance set. Custom toggles keep this set for all other rules.",
+   "denied": false
+  },
+  {
+   "key": "balance_toggles",
+   "type": "int",
+   "min": -1,
+   "max": 8388607,
+   "extra": [],
+   "pc": -1,
+   "switch": -1,
+   "description": "Custom Saturn rules: bit Bn-1 for each development-menu toggle. -1 uses the set defaults.",
+   "denied": false
+  },
+  {
+   "key": "quick_item",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Enable the Pocket item slot on the Equip screen.",
+   "denied": false
+  },
+  {
+   "key": "equip_sort_hand",
+   "type": "choice",
+   "choices": [
+    "manual",
+    "type",
+    "name",
+    "attack",
+    "defense"
+   ],
+   "extra": [],
+   "pc": "manual",
+   "switch": "manual",
+   "description": "Sort the hand equipment list. Manual preserves the saved order.",
+   "denied": false
+  },
+  {
+   "key": "equip_sort_body",
+   "type": "choice",
+   "choices": [
+    "manual",
+    "name",
+    "attack",
+    "defense"
+   ],
+   "extra": [],
+   "pc": "manual",
+   "switch": "manual",
+   "description": "Sort the body equipment list. Manual preserves the saved order.",
+   "denied": false
+  },
+  {
+   "key": "dialogue_skip",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Let Start fast-forward dialogue and Cross reveal or advance each box.",
+   "denied": false
+  },
+  {
+   "key": "prologue_fast_forward",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Let holding Cross run the prologue text scroll four times faster.",
+   "denied": false
+  },
+  {
+   "key": "menu_fill_screen",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Fill the wide screen with the pause, status, and equip menus.",
+   "denied": false
+  },
+  {
+   "key": "glitch_ring",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Keep recent PNG frames for visual bug reports.",
+   "denied": false
+  },
+  {
+   "key": "album_ring_fps",
+   "type": "int",
+   "min": 0,
+   "max": 60,
+   "extra": [],
+   "pc": 30,
+   "switch": 30,
+   "description": "Set the bug frame ring sample rate in frames per second. 0 disables it.",
+   "denied": false
+  },
+  {
+   "key": "album_ring_secs",
+   "type": "int",
+   "min": 1,
+   "max": 30,
+   "extra": [],
+   "pc": 7,
+   "switch": 7,
+   "description": "Set how many seconds of bug frames to keep, within the memory limit.",
+   "denied": false
+  },
+  {
+   "key": "album_ring_home",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Save recordings/ring_home.bin when the Switch HOME menu opens.",
+   "denied": false
+  },
+  {
+   "key": "rewind",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 0,
+   "description": "Keep the last 30 seconds of play for rewind. 0 saves a VRAM read and a state compare every second. Read at start. The Switch default is 0.",
+   "denied": false
+  },
+  {
+   "key": "log_sync",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Write every sotn.log line at once, sync the file to the SD card every second and on room changes, and log every button. 0 buffers the log, which is faster.",
+   "denied": false
+  }
+ ],
+ "not_defaultable": {
+  "text": [
+   "spawn"
+  ],
+  "binding": [
+   "key_l2",
+   "pad_l2",
+   "key_r2",
+   "pad_r2",
+   "key_l1",
+   "pad_l1",
+   "key_r1",
+   "pad_r1",
+   "key_triangle",
+   "pad_triangle",
+   "key_circle",
+   "pad_circle",
+   "key_cross",
+   "pad_cross",
+   "key_square",
+   "pad_square",
+   "key_select",
+   "pad_select",
+   "key_l3",
+   "pad_l3",
+   "key_r3",
+   "pad_r3",
+   "key_start",
+   "pad_start",
+   "key_up",
+   "pad_up",
+   "key_right",
+   "pad_right",
+   "key_down",
+   "pad_down",
+   "key_left",
+   "pad_left"
+  ],
+  "legacy": [
+   "music_files",
+   "saturn_balance"
+  ]
+ }
+}
