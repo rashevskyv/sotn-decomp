@@ -519,6 +519,44 @@ def t_move_stats(_o):
     assert r.returncode == 0, r.stdout + r.stderr
 
 
+def t_menu_dump(_o):
+    """The port menu text (labels, values, help) of en, uk and es, PC and Switch rows, against
+    the baselines in tools/test/menu_dump/. Run from an empty folder: no music/, so MUSIC reads
+    the same on every machine. Rewrite a baseline only when the menu text changes on purpose:
+    sotn --dump-menu <lang> [--dump-menu-switch] > tools/test/menu_dump/<lang>.<pc|switch>.txt"""
+    exe = Path(REPO) / "build/linux-static/sotn"
+    if not exe.is_file():
+        raise Skip("Linux preset build is required (build/linux-static/sotn)")
+    es_pack = Path(REPO) / "build/lang/es"  # SOTN_LANG=es sotn_lang.py pack
+    done, skipped = [], []
+    # no display: the dump must not open a window (it would fail, not show one)
+    env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
+    with tempfile.TemporaryDirectory() as tmp:
+        if es_pack.is_dir():
+            os.makedirs(os.path.join(tmp, "lang"))
+            os.symlink(es_pack, os.path.join(tmp, "lang", "es"))
+        for lang in ("en", "uk", "es"):
+            for variant, flags in (("pc", []), ("switch", ["--dump-menu-switch"])):
+                name = f"{lang}.{variant}"
+                r = subprocess.run([str(exe), "--dump-menu", lang] + flags, cwd=tmp, env=env,
+                                   capture_output=True, timeout=60)
+                if r.returncode == 3:  # no pack of that language in this build
+                    skipped.append(name)
+                    continue
+                assert r.returncode == 0, f"{name}: exit {r.returncode}: {r.stderr[-400:]!r}"
+                want = (Path(HERE) / "menu_dump" / f"{name}.txt").read_bytes()
+                if r.stdout != want:
+                    got_l, want_l = r.stdout.split(b"\n"), want.split(b"\n")
+                    n = next((i for i, (a, b) in enumerate(zip(got_l, want_l)) if a != b),
+                             min(len(got_l), len(want_l)))
+                    raise AssertionError(f"{name}: line {n + 1} differs\n  got:  {got_l[n:n + 1]}\n"
+                                         f"  want: {want_l[n:n + 1]}")
+                done.append(name)
+    if not done:
+        raise Skip("no language pack in this build")
+    return f"{len(done)} dumps equal" + (f"; no pack for {', '.join(skipped)}" if skipped else "")
+
+
 def t_ring_decode(_o):
     r = sh([sys.executable, os.path.join(REPO, "tools", "pc", "ring_decode.py"), "selftest"])
     assert r.returncode == 0 and "selftest ok" in r.stdout, (r.stdout + r.stderr)[-800:]
@@ -538,7 +576,7 @@ def t_ringview(_o):
 
 
 OFFLINE = [t_lang_selftest, t_saturn_maria_fidelity, t_saturn_assets, t_wide_maths, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_sfx_rumble, t_equip_sort, t_minimap, t_ini_docs, t_ini_round_trip,
-           t_saturn_balance, t_move_stats, t_prim_alloc, t_dialogue_pad, t_script_tables, t_hd_names, t_hd_parity,
+           t_saturn_balance, t_move_stats, t_menu_dump, t_prim_alloc, t_dialogue_pad, t_script_tables, t_hd_names, t_hd_parity,
            t_stock_guard_selftest, t_no_stock_in_git, t_pcdata_runs, t_ring_decode, t_ring_decode_browser, t_ringview]
 
 

@@ -79,6 +79,8 @@ static void printHelp(void) {
     printf("  --wide <scale>     wide view at this integer scale "
            "(default 3, 0 = off)\n");
     printf("  --ini <file>       settings file as sotn.ini on the Switch\n");
+    printf("  --dump-menu <lang> print every port menu row (en, uk, es), exit\n");
+    printf("  --dump-menu-switch with --dump-menu: hide the PC-only rows\n");
     printf("  --help             show this help message\n");
 }
 static void printAllowedParams(const char* allowedValues[], int n) {
@@ -126,6 +128,8 @@ static void OnPlatformQuit(void) {
 int g_ArgC; // the arguments of this run, for the port menu RESTART
 char** g_ArgV;
 static bool wide_set; // --wide or --ini picked the view
+static const char* dump_menu_lang; // --dump-menu <lang>: print the menu, exit
+static bool dump_menu_switch;      // --dump-menu-switch: no PC-only rows
 static bool parseArgs(
     struct InitGameParams* outParams, int argc, char* argv[]) {
     assert(!!outParams);
@@ -224,6 +228,10 @@ static bool parseArgs(
         } else if (strcmp(argv[i], "--ini") == 0 && i + 1 < argc) {
             PortIni_Load(argv[++i]); // the Switch sotn.ini, for tests
             wide_set = true;
+        } else if (strcmp(argv[i], "--dump-menu") == 0 && i + 1 < argc) {
+            dump_menu_lang = argv[++i];
+        } else if (strcmp(argv[i], "--dump-menu-switch") == 0) {
+            dump_menu_switch = true;
         } else {
             printf("argument %s not recognized", argv[i]);
             return false;
@@ -259,6 +267,10 @@ int Main(int argc, char* argv[]) {
     if (!parseArgs(&params, argc, argv)) {
         printHelp();
         return -1;
+    }
+    if (dump_menu_lang) { // no window, no game data: the menu text only
+        int PortMenu_DumpMenu(const char* lang, bool switch_rows);
+        return PortMenu_DumpMenu(dump_menu_lang, dump_menu_switch);
     }
 #ifdef __SWITCH__
     if (!params.diskPath) {

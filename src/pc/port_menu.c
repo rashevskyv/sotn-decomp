@@ -157,6 +157,7 @@ enum {
     ITEM_BALANCE_WING_SMASH,
     N_MAIN
 };
+#define HAS_VALUE(it) ((it) >= ITEM_SCALE) // a row with a value after its label
 #define CHEAT_HELP_WORD 344 // the help words of the cheats page
 #define CHEAT_PS1_ITEMS_HELP_WORD 351
 #define P_MAXLEVEL 266 // tools/lang/uk/ua_port.json
@@ -354,6 +355,82 @@ static const BalanceRule balance_rows[N_MAIN] = {
     [ITEM_BALANCE_NUNCHAKU] = BALANCE_NUNCHAKU,
     [ITEM_BALANCE_CROUCH_BACKDASH] = BALANCE_CROUCH_BACKDASH,
     [ITEM_BALANCE_WING_SMASH] = BALANCE_WING_SMASH,
+};
+// the stable text id of each row (the key of a future menu.json)
+static const char* const item_ids[N_MAIN] = {
+    [ITEM_CAT_DISPLAY] = "cat_display",
+    [ITEM_CAT_LANG] = "cat_language_sound",
+    [ITEM_CAT_CONTROLS] = "cat_controls",
+    [ITEM_CAT_QOL] = "cat_quality_of_life",
+    [ITEM_CAT_CHEATS] = "cat_cheats",
+    [ITEM_CAT_DEV] = "cat_developer",
+    [ITEM_KEYS] = "key_bindings",
+    [ITEM_RESTART] = "restart",
+    [ITEM_EXIT] = "exit_game",
+    [ITEM_CLOSE] = "close",
+    [ITEM_BACK] = "back",
+    [ITEM_GLITCH_SAVE] = "glitch_save",
+    [ITEM_RUMBLE_TEST] = "rumble_test",
+    [ITEM_SCALE] = "scale",
+    [ITEM_ASPECT] = "aspect",
+    [ITEM_FULLSCREEN] = "fullscreen",
+    [ITEM_MENUFILL] = "menu_fill_screen",
+    [ITEM_EDGEFADE] = "room_edge_fade",
+    [ITEM_LOADING] = "show_loading_text",
+    [ITEM_ELEVATOR] = "elevator_front",
+    [ITEM_HD] = "hd_textures",
+    [ITEM_LANGUAGE] = "language",
+    [ITEM_VOICE] = "voice_set",
+    [ITEM_MUSIC] = "music_source",
+    [ITEM_BUTTONS] = "button_marks",
+    [ITEM_CONFIRM] = "menu_confirm",
+    [ITEM_STICKDPAD] = "stick_dpad",
+    [ITEM_STICKDEAD] = "stick_dead",
+    [ITEM_LOOKRANGE] = "look_stick_range_px",
+    [ITEM_LOOKDEAD] = "look_stick_dead",
+    [ITEM_PADBG] = "background_input",
+    [ITEM_SKIPPROLOGUE] = "skip_prologue",
+    [ITEM_PROLOGUEFF] = "prologue_fast_forward",
+    [ITEM_CDROOMS] = "skip_cd_rooms",
+    [ITEM_WARPMAP] = "warp_map",
+    [ITEM_DIALOGSKIP] = "dialogue_skip",
+    [ITEM_MAP100] = "map_100",
+    [ITEM_HEROPULSE] = "map_hero_pulse",
+    [ITEM_RELICTOG] = "relic_toggle",
+    [ITEM_JPCARDS] = "jp_cards",
+    [ITEM_OVERLAY] = "overlay",
+    [ITEM_FPS] = "fps",
+    [ITEM_EDITOR] = "editor",
+    [ITEM_HDDUMP] = "hd_dump",
+    [ITEM_HDSTATS] = "hd_stats",
+    [ITEM_STITCH] = "room_stitch",
+    [ITEM_RELICHINT] = "relic_hint",
+    [ITEM_HUDLIQUID] = "hud_liquid",
+    [ITEM_AUTOREC] = "auto_record",
+    [ITEM_GLITCH_RING] = "glitch_ring",
+    [ITEM_RUMBLE] = "rumble",
+    [ITEM_RUMBLE_MIN] = "rumble_min",
+    [ITEM_RUMBLE_MAX] = "rumble_max",
+    [ITEM_RUMBLE_BALANCE] = "rumble_balance",
+    [ITEM_AVPANEL] = "sound_rumble_panel",
+    [ITEM_MINIMAP] = "minimap",
+    [ITEM_MINIMAP_SIZE] = "minimap_size",
+    [ITEM_MINIMAP_X] = "minimap_x",
+    [ITEM_MINIMAP_Y] = "minimap_y",
+    [ITEM_BALANCE_SET] = "balance_set",
+    [ITEM_BALANCE_SWORD_IFRAMES] = "balance_sword_iframes",
+    [ITEM_BALANCE_TERMINUS_EST] = "balance_terminus_est",
+    [ITEM_BALANCE_MOURNEBLADE] = "balance_mourneblade",
+    [ITEM_BALANCE_GREAT_SWORD] = "balance_great_sword",
+    [ITEM_BALANCE_BARE_HAND] = "balance_bare_hand",
+    [ITEM_BALANCE_HOLY_ROD] = "balance_holy_rod",
+    [ITEM_BALANCE_STAR_FLAIL] = "balance_star_flail",
+    [ITEM_BALANCE_RUNESWORD] = "balance_runesword",
+    [ITEM_BALANCE_BAT_PENTAGRAM] = "balance_bat_pentagram",
+    [ITEM_BALANCE_BASILARD] = "balance_basilard",
+    [ITEM_BALANCE_NUNCHAKU] = "balance_nunchaku",
+    [ITEM_BALANCE_CROUCH_BACKDASH] = "balance_crouch_backdash",
+    [ITEM_BALANCE_WING_SMASH] = "balance_wing_smash",
 };
 static int cat;      // the category on the main page
 static int cat_from; // the line of the top page that opened a page
@@ -3094,6 +3171,7 @@ static void AddValue(char* line, int word, const char* en) {
 
 // The words of a value row and the value itself (the part after the label).
 static int boot_val[N_MAIN], boot_set; // the values at the first draw
+static int dump_mode; // --dump-menu: no window, no display to ask
 
 static void ItemValue(char* line, int it) {
     if (balance_rows[it]) {
@@ -3113,7 +3191,12 @@ static void ItemValue(char* line, int it) {
     }
     switch (it) {
     case ITEM_SCALE:
-        Wide_MenuGet(&scale, &lo, &hi);
+        if (dump_mode) { // no display to ask: the setting as it is
+            scale = g_IniScale;
+            lo = 1;
+        } else {
+            Wide_MenuGet(&scale, &lo, &hi);
+        }
         if (scale == WIDE_SCALE_MAX) {
             Add(line, "< ");
             AddW(line, P_MAX, "MAX");
@@ -3127,7 +3210,7 @@ static void ItemValue(char* line, int it) {
         break;
 #ifndef __SWITCH__
     case ITEM_FULLSCREEN:
-        i = Psyz_VideoGetFullscreen(); // F11 and Esc change it too
+        i = dump_mode ? g_Fullscreen : Psyz_VideoGetFullscreen(); // F11 and Esc change it too
         AddValue(line, i ? P_ON : P_OFF, i ? "ON" : "OFF");
         break;
 #endif
@@ -3265,9 +3348,7 @@ static void ItemValue(char* line, int it) {
     }
 }
 
-static void DrawMain(void) {
-    char lines[LEN(cat_rows[0])][LINE_MAX];
-    int n = MainRows(), i, it, col = 0, line, vis, ed = EditorRow();
+static void BootValues(void) {
     if (!boot_set) {
         boot_set = 1;
         boot_val[ITEM_JPCARDS] = g_JpCards;
@@ -3275,6 +3356,12 @@ static void DrawMain(void) {
         boot_val[ITEM_HDDUMP] = g_HdDump;
         boot_val[ITEM_HDSTATS] = g_HdStats;
     }
+}
+
+static void DrawMain(void) {
+    char lines[LEN(cat_rows[0])][LINE_MAX];
+    int n = MainRows(), i, it, col = 0, line, vis, ed = EditorRow();
+    BootValues();
     for (i = 0; i < n; i++) {
         it = cat_rows[cat][i];
         Clear(lines[i]);
@@ -3299,14 +3386,14 @@ static void DrawMain(void) {
             continue;
         }
         AddW(lines[i], menu_items[it].word, menu_items[it].en);
-        if (it >= ITEM_SCALE && Width(lines[i]) > col) {
+        if (HAS_VALUE(it) && Width(lines[i]) > col) {
             col = Width(lines[i]);
         }
     }
     col += uk ? SERIF_W : CELL_W; // the values in one column
     for (i = 0; i < n; i++) {
         it = cat_rows[cat][i];
-        if (it >= ITEM_SCALE) {
+        if (HAS_VALUE(it)) {
             // a value too wide for the box (uk "< Додатково >") loses the
             // spaces inside its arrows, then moves left, never into the name
             char v[LINE_MAX];
@@ -3363,6 +3450,100 @@ static void DrawMain(void) {
     vis = MainVis();
     line = col - main_top;
     Box(lines + main_top, vis, line, i < 0 ? -1 : i - main_top);
+}
+
+// --dump-menu <lang> (tools/test/menu_dump.py): the text of every row, no
+// window. One tab-separated line per row: category, row id, label, value
+// ("-": the row has none), help. A line is printed raw, as ItemValue and
+// AddW make it, before DrawMain fits it to the box. en: ASCII, a byte
+// outside 32..126 as \xNN. uk and es: the cell codes in hex.
+static void DumpField(const char* s) {
+    int i, n = Len(s);
+    for (i = 0; i < n; i++) {
+        if (uk) {
+            printf(i ? " %02X" : "%02X", (u8)s[i]);
+        } else if (s[i] >= 32 && s[i] < 127) {
+            putchar(s[i]);
+        } else {
+            printf("\\x%02X", (u8)s[i]);
+        }
+    }
+}
+
+static void DumpRow(const char* cat_name, int it) {
+    char text[LINE_MAX];
+    printf("%s\t%s\t", cat_name, item_ids[it]);
+    Clear(text);
+    AddW(text, menu_items[it].word, menu_items[it].en);
+    DumpField(text);
+    printf("\t");
+    if (HAS_VALUE(it)) {
+        Clear(text);
+        ItemValue(text, it);
+        DumpField(text);
+    } else {
+        printf("-");
+    }
+    printf("\t");
+    Clear(text);
+    AddW(text, menu_items[it].help, menu_items[it].help_en);
+    DumpField(text);
+    printf("\n");
+}
+
+// 0: done; 2: bad language; 3: the pack of that language is not there
+int PortMenu_DumpMenu(const char* lang, bool switch_rows) {
+    static const char* const cat_names[] = {
+        [CAT_TOP] = "top",           [CAT_DISPLAY] = "display",
+        [CAT_LANG] = "language",     [CAT_CONTROLS] = "controls",
+        [CAT_QOL] = "qol",           [CAT_DEV] = "developer"};
+    char used[N_MAIN] = {0};
+    int want = !strcmp(lang, "en")   ? PCLANG_EN
+               : !strcmp(lang, "uk") ? PCLANG_UK
+               : !strcmp(lang, "es") ? PCLANG_ES
+                                     : -1;
+    int c, i, it;
+    if (want < 0) {
+        fprintf(stderr, "--dump-menu: the language is en, uk or es\n");
+        return 2;
+    }
+    g_LangNext = want;
+    Lang_Init();
+    if (g_Lang != want) { // Lang_Init fell back to English
+        fprintf(stderr, "[dump-menu] no %s pack: not dumped\n", lang);
+        return 3;
+    }
+    dump_mode = 1;
+    // the values a first run has: PortIni_Load resets these to the defaults
+    g_IniScale = INI_DEFAULT_scale;
+    g_RumbleEnabled = INI_DEFAULT_rumble;
+    g_RumbleMin = INI_DEFAULT_rumble_min;
+    g_RumbleMax = INI_DEFAULT_rumble_max;
+    g_RumbleBalance = INI_DEFAULT_rumble_balance;
+    g_BalanceToggles = INI_DEFAULT_balance_toggles;
+    BootValues();
+    uk = Lang_Port(P_SCALE) && Lang_MenuCell(CH('A'));
+    i = PortMenu_ConfirmEast();
+    hint_ok[0] = i ? 2 : 3;
+    hint_back[0] = i ? 3 : 2;
+    printf("# lang %s variant %s\n", lang, switch_rows ? "switch" : "pc");
+    printf("# category\trow\tlabel\tvalue\thelp\n");
+    for (c = 0; c < LEN(cat_rows); c++) {
+        for (i = 0; cat_rows[c][i] >= 0; i++) {
+            it = cat_rows[c][i];
+            used[it] = 1;
+            if (!(switch_rows && it == ITEM_FULLSCREEN)) {
+                DumpRow(cat_names[c], it);
+            }
+        }
+    }
+    for (it = 0; it < N_MAIN; it++) { // in no category: a page of its own
+        if (!used[it] && !(switch_rows && it == ITEM_FULLSCREEN)) {
+            DumpRow("none", it);
+        }
+    }
+    fflush(stdout);
+    return 0;
 }
 
 // ASCII in capitals onto a line, at most n characters
