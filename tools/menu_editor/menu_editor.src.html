@@ -206,8 +206,8 @@ footer { max-width: 1100px; margin: 12px auto 40px; padding: 0 12px; color: var(
     <input id="fileTr" type="file" accept=".json,application/json" hidden>
   </div>
   <div class="bar">
-    <span>Edit:</span>
-    <span class="seg" role="radiogroup" aria-label="What a rename changes">
+    <span hidden>Edit:</span>
+    <span class="seg" role="radiogroup" aria-label="What a rename changes" hidden>
       <label><input type="radio" name="mode" value="layout" checked><span>layout (English)</span></label>
       <label><input type="radio" name="mode" value="tr" id="modeTr" disabled><span id="modeTrText">translation</span></label>
     </span>
@@ -1325,7 +1325,9 @@ try {
 const current = () => S.mode === 'tr' && S.tr ? S.tr.lang : 'en';
 function persist() { try { localStorage.setItem(STORE, JSON.stringify({ lang: current(), trs: S.trs })); } catch (e) { /* the work stays in the page */ } }
 // after every render (undo may bring back a copy of a translation): S.trs holds the shown one
+// EN is "no translation shown" (S.tr null), so an undo copy {doc, tr} also brings back its language
 function sync() {
+  if (S.tr && S.mode === 'layout') S.mode = 'tr';
   if (S.tr && LANGS.includes(S.tr.lang)) S.trs[S.tr.lang] = S.tr.map;
   const l = current();
   document.querySelectorAll('input[name=uiLang]').forEach(i => { i.checked = i.value === l; });
@@ -1335,7 +1337,9 @@ function sync() {
 function setLang(l, quiet) {
   if (S.tr && LANGS.includes(S.tr.lang)) S.trs[S.tr.lang] = S.tr.map;
   S.editing = null;
-  if (l === 'en') S.mode = 'layout';
+  // a switch is an undo step (the same snapshot as the page script's snap()): undo and redo keep every language's edits
+  if (!quiet && l !== current()) { S.undo.push(JSON.stringify({ doc: S.doc, tr: S.tr })); S.redo = []; }
+  if (l === 'en') { S.mode = 'layout'; S.tr = null; }
   else { S.tr = { lang: l, map: S.trs[l], orig: M.clone(SHIPPED[l]) }; S.mode = 'tr'; $('#langIn').value = l; }
   if (!quiet) ME.render();
 }
@@ -1764,7 +1768,7 @@ $('#pvHidden').addEventListener('change', ev => { V.hidden = ev.target.checked; 
 
 // redraw after every render (it rewrites #status) and every selection in the tree
 let queued = 0;
-const later = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; draw(); }); };
+const later = () => { if (!queued) queued = setTimeout(() => { queued = 0; draw(); }, 0); };
 new MutationObserver(later).observe($('#status'), { childList: true });
 new MutationObserver(later).observe($('#tree'), { attributes: true, attributeFilter: ['class'], subtree: true });
 window.addEventListener('resize', () => { if (sc) fit(); });

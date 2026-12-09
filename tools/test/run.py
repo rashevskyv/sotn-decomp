@@ -698,9 +698,17 @@ def t_menu_editor_preview(_o):
     node = shutil.which("node")
     if not node:
         raise Skip("no Node")
-    r = sh([node, str(Path(REPO) / "tools/menu_editor/preview_test.js")])
+    sys.path.insert(0, os.path.join(REPO, "tools/lang"))
+    import menu_lang
+    layout = json.loads(MENU_DEFAULT.read_text(encoding="utf-8"))
+    over = [f"{lang} {view} {r['page']} {r['row']}" for lang in menu_lang.LANGS for view in ("pc", "switch")
+            for r in menu_lang.check(lang, layout, view)[0] if r["over"] > 0]
+    with tempfile.TemporaryDirectory() as tmp:
+        f = os.path.join(tmp, "over.txt")
+        Path(f).write_text("\n".join(over) + "\n", encoding="utf-8")
+        r = sh([node, str(Path(REPO) / "tools/menu_editor/preview_test.js"), "--over", f])
     assert r.returncode == 0 and "preview_test ok" in r.stdout, (r.stdout + r.stderr)[-1500:]
-    return r.stdout.strip().splitlines()[-1]
+    return r.stdout.strip().splitlines()[-1] + f"; {len(over)} too wide rows as menu_lang.py width"
 
 
 def menu_bad_files():

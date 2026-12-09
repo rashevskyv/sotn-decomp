@@ -54,6 +54,8 @@ for (const lang of ['en', 'uk', 'es']) {
   for (const lang of ['uk', 'es']) {
     const file = JSON.parse(fs.readFileSync(path.join(root, 'tools/lang', lang, 'menu.json'), 'utf8'));
     assert.deepStrictEqual(shipped[lang], file, `${lang}: the inlined translation is tools/lang/${lang}/menu.json`);
+    // Save to cloud sends every language: the shipped ones must not stop it with a warning
+    ok(M.validateTr(file, doc).length === 0, `${lang}: ${JSON.stringify(M.validateTr(file, doc).slice(0, 3))}`);
     for (const id of Object.keys(doc.rows)) {
       ok(P.toDump(lang, P.label(doc, id, lang, file)) === P.toDump(lang, P.label(doc, id, lang, null)), `${lang} ${id}: the shipped label differs from the port word`);
       ok(P.toDump(lang, P.help(doc, id, lang, file)) === P.toDump(lang, P.help(doc, id, lang, null)), `${lang} ${id}: the shipped help differs`);
@@ -94,5 +96,16 @@ for (const lang of ['en', 'uk', 'es']) {
   ok(P.pageRows(doc, disp, 'pc').includes('fullscreen') && !P.pageRows(doc, disp, 'switch').includes('fullscreen'));
   // a translation entry wins over the port word
   ok(P.toDump('uk', P.label(doc, 'scale', 'uk', { scale: 'Розмір' })) !== P.toDump('uk', P.label(doc, 'scale', 'uk', null)));
+}
+// --over FILE: the rows tools/lang/menu_lang.py width flags for the default (run.py writes it, one
+// "lang view page row" a line); the red rows of the preview must be the same
+if (process.argv.includes('--over')) {
+  const want = fs.readFileSync(process.argv[process.argv.indexOf('--over') + 1], 'utf8').split('\n').filter(Boolean).sort();
+  const doc = M.def(), got = [];
+  for (const lang of ['en', 'uk', 'es']) for (const plat of ['pc', 'switch']) {
+    doc.cats.forEach((c, p) => P.scene(doc, p, { lang, plat }).rows.filter(r => r.over).forEach(r => got.push(`${lang} ${plat} ${c.id} ${r.id}`)));
+  }
+  assert.deepStrictEqual(got.sort(), want, 'the red rows differ from menu_lang.py width');
+  ok(want.length > 0);
 }
 console.log(`menu_editor preview_test ok (${n} checks)`);
