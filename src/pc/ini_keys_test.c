@@ -273,6 +273,12 @@ static void TestDefaults(void) {
     assert(FileHas(ini, "editor = 0\n") && FileHas(ini, "aspect = 16:9\n"));
     assert(!PortIni_CheckDefault("overlay", "1"));
     assert(PortIni_CheckDefault("editor", "1") && PortIni_CheckDefault("spawn", "x"));
+    assert(PortIni_CheckDefault("hd_dump", "1") &&
+           PortIni_CheckDefault("auto_recording", "1"));
+    assert(PortIni_CheckDefault("cheat_items", "1") &&
+           PortIni_CheckDefault("cheat_map", "1"));
+    assert(!PortIni_CheckDefault("cheat_walls", "1") &&
+           !PortIni_CheckDefault("elevator_front_ornaments", "0"));
     assert(PortIni_CheckDefault("key_l2", "Q") && PortIni_CheckDefault("nokey", "1"));
     assert(PortIni_CheckDefault("music_files", "1") && PortIni_CheckDefault("scale", "9"));
     assert(!PortIni_CheckDefault("scale", "max") && !PortIni_CheckDefault("buttons", "auto"));

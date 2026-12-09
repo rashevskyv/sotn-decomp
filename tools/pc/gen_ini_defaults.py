@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Generate tools/menu_editor/ini_defaults.json: the sotn.ini keys a menu.json "defaults"
 section can set (docs/MENU_JSON.md), from src/pc/ini_keys.h and the denied / Switch tables of
-src/pc/ini_keys.c. The menu editor embeds it. Run with --check to test for drift."""
+src/pc/ini_keys.c, for a menu editor (the page does not read it yet). Run with --check to test for drift."""
 import argparse
 import json
 import re

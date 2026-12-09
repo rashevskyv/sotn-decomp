@@ -169,12 +169,14 @@ Keys that never take a default (one log line, the entry is skipped):
 | Keys | Why |
 |------|-----|
 | `editor` | It opens the tile editor server on the network without a password. Only `sotn.ini` or `--editor` turn it on. |
+| `hd_dump`, `auto_recording` | They write files (pictures, input recordings) with no user action. |
+| `cheat_items`, `cheat_map` | The save keeps what they give. |
 | `spawn` and the other text keys | A name or a path is not a setting a layout file should carry. |
 | `key_*`, `pad_*` (bindings) | Not a menu setting. |
 | `music_files`, `saturn_balance` | Legacy keys the program only reads. |
 | a key that is not in the table | Typo or a later version. |
 
-The cheat keys (`cheat_refill`, `cheat_invincible`, `cheat_walls`, `cheat_items`, `cheat_map`, `cheat_skip_prologue`) are plain toggles and are allowed.
+The other cheat keys (`cheat_refill`, `cheat_invincible`, `cheat_walls`, `cheat_skip_prologue`) are plain toggles and are allowed.
 `voice` takes a default only when the clips of that voice set are there, as with `sotn.ini`.
 
 The section is read alone, early, with the same hardening as the rest of the file: a plain file, at most 64 KiB, the token and depth limits, version 1.

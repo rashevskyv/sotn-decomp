@@ -260,13 +260,21 @@ static void ReadValue(const IniKey* key, const char* value) {
 // They are applied at the start of PortIni_Load, so sotn.ini only has to
 // win for the keys it holds.
 
-// keys that never take a default, whatever the file says
+// keys that never take a default, whatever the file says: a network server,
+// file writes without a user action, a change the save keeps. One line each
+// (tools/pc/gen_ini_defaults.py reads them).
+// clang-format off
 static const struct {
     const char* key;
     const char* why;
 } denied[] = {
     {"editor", "denied: it opens the tile editor server without a password"},
+    {"hd_dump", "denied: it writes pictures to data/textures/dump/ without end"},
+    {"auto_recording", "denied: it writes input recordings at every start"},
+    {"cheat_items", "denied: the save keeps the items it gives"},
+    {"cheat_map", "denied: the save keeps the map it reveals"},
 };
+// clang-format on
 
 // built-in values of one platform that differ from the table
 static const struct {
