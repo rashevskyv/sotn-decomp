@@ -82,6 +82,7 @@ static void printHelp(void) {
     printf("  --dump-menu <lang> print every port menu row (en, uk, es), exit\n");
     printf("  --dump-menu-switch with --dump-menu: hide the PC-only rows\n");
     printf("  --menu-json <file> read the port menu layout from <file>, not menu.json\n");
+    printf("  --menu-lang <file> read the port menu translation from <file>, not lang/<xx>/menu.json\n");
     printf("  --help             show this help message\n");
 }
 static void printAllowedParams(const char* allowedValues[], int n) {
@@ -236,6 +237,9 @@ static bool parseArgs(
         } else if (strcmp(argv[i], "--menu-json") == 0 && i + 1 < argc) {
             void PortMenu_SetJsonPath(const char* path);
             PortMenu_SetJsonPath(argv[++i]);
+        } else if (strcmp(argv[i], "--menu-lang") == 0 && i + 1 < argc) {
+            void PortMenu_SetLangPath(const char* path);
+            PortMenu_SetLangPath(argv[++i]);
         } else {
             printf("argument %s not recognized", argv[i]);
             return false;

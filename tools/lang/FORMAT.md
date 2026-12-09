@@ -19,6 +19,7 @@ Git holds only the Ukrainian side, in `tools/lang/uk/`:
 | `ua_code.json` | File-select lines (`code:<addr>`) and gothic words (`gothic:<addr>`). Not packed yet. |
 | `ua_menu.json` | `{g_MenuStr index: ua}`: MENU rows that replace the Xbox line (ДОСВІД, the two Saturn familiars). |
 | `ua_port.json` | `{index: ua}`: words of the port's own screens (PORT table): 0..5 the stat names of the status page, ATT DEF STR CON INT LCK in full, in sentence case; 6 the map word of its records; 7..11 the line of each item of the pause main list, in its order, 33 cells at most; 20..57 the words of the port menu (src/pc/port_menu.c P_*), drawn in the serif menu cells; 200..213 the words of its Controls page; 214 FULLSCREEN and 215 MAX of the main page; 216..227 more port menu and Controls words (no CD rooms, loading text, edge fade, confirm button, frame format, list, click, wheel, drag, shift, move, Saturn); 232..234 the warp map words (Warp, Select, no other warp). The pack adds 100 + row: the status page words of g_MenuStr (`STATUS_ROWS` in sotn_lang.py) in sentence case. |
+| `menu.json` | An example translation file of the port menu with the words of `ua_port.json` (`menu_lang.py export uk`); see below. Not packed. |
 | `ua_zones.json` | `{stage id, 2 hex digits: ua}`: area names (ZONE table). `proposed` lists the names not from the owner yet. |
 | `prologue.txt` | The prologue scroll text (the project's own translation): paragraphs split by a blank line, one scroll line a text line. `prologue_text.py` makes the script header of `src/st/st0/3101C_psx.c` from it at build time and checks that each line fits. |
 | `popup_words.py` | The small status popup words (GUARD, POISON, ...), drawn over the stock sheet at pack time; it also writes `D_800ACFEC_uk` in `src/dra/7879C.c`. |
@@ -144,6 +145,36 @@ struct { u8 code, shared, pad[2]; u8 rows[11][4]; } cell[count];   // 4bpp, low 
 While the uk pause menu is open, the port saves VRAM 832,256 (32x176 halfwords), writes there an atlas of
 16x16 cells of 8x11 (a cell with no record gets its 8x8 sheet cell in rows 3..10) and draws menu text
 from it with texture page 0x1D, 3 px higher. The menu restores the rect as it closes.
+
+## cmap.bin
+
+The map from a character to the 8x8 cell code that `enc_cells(menu=True)` gives it, for the text of a
+`lang/<xx>/menu.json` translation file (`src/pc/menu_lang.c`). It is made by `menu_cmap()` of
+`sotn_lang.py` from the same tables as every menu word of the pack (the stock 8x8 sheet, `UK_CODE`, the
+Latin twins of `HOMOGLYPHS`, `Z_CELL`, `NO_CELL`; es: `ES_LETTERS`), so the same text has the same cells in
+the pack and in the translation file. A character that is not in the map has no cell and is dropped.
+
+```
+char magic[8] = "SOTNCMAP"; u32 count;
+struct { u32 code_point; u8 cell; u8 pad[3]; } entry[count];   // sorted by code_point
+```
+
+## menu.json (translation file)
+
+`lang/<xx>/menu.json` (`xx` = uk, es or en) is a flat UTF-8 JSON object of strings: `"<row id>"` is the label of
+a row of the port menu, `"<row id>.help"` its help line. It is read as the menu opens, without a build; a row
+with no entry keeps its word of the pack. Limits, checks and the order of the sources: `docs/MENU_JSON.md`.
+
+```json
+{
+ "scale": "Масштаб",
+ "scale.help": "Розмір пікселя картинки. Макс. заповнює екран.",
+ "cat_display": "Екран"
+}
+```
+
+`uk/menu.json` and `es/menu.json` in git are examples with the words of `ua_port.json` and `es_port.json`
+(`menu_lang.py export <uk|es>`). `menu_lang.py width` checks the width of the rows.
 
 ## bios.bin
 

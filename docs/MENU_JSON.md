@@ -16,6 +16,96 @@ A reload resets the menu to the top page.
 It never runs inside a key capture or between the two presses of EXIT or RESTART.
 A change to the file shows the next time the menu opens.
 
+## Translation file
+
+A translation file changes the labels and help lines without a rebuild.
+It is a second JSON file, `lang/<xx>/menu.json` (`uk`, `es` or `en`, the language of this run), next to the program, in the same folder as `menu.json`.
+It is a flat object of strings: a row id is the label, `<row id>.help` is the help line.
+A category row (`cat_display`) is a row with its own id, so it has its own key, and a page id that is also a row id (`language`) cannot mix them up.
+The file is UTF-8, written as plain letters (or `\uXXXX` escapes).
+
+```json
+{
+ "cat_display": "Екран",
+ "cat_display.help": "Масштаб, формат, вікно та текстури.",
+ "scale": "Масштаб",
+ "scale.help": "Розмір пікселя картинки. Макс. заповнює екран.",
+ "back": "Назад"
+}
+```
+
+The text of a label, from the first that exists:
+
+1. the translation file (`<row id>`, `<row id>.help`)
+2. the `word` of the row, from the language pack (`Lang_Port`; `tools/lang/uk/ua_port.json`, `tools/lang/es/es_port.json`)
+3. the English `label` of the layout
+
+The same for the help line (`help_word`, `help`).
+A row with no entry in the file shows what it showed before, so a file can hold one row or all of them.
+The value words (ON, OFF, AUTO, MAX, OK, BACK, RESTART, the names of the choices) are not in this file: they stay words of the language pack.
+
+How a text is coded when the file is read:
+
+| Run | Result |
+|-----|--------|
+| uk, es | Font cell codes of the serif menu font, made with `cmap.bin` of the language pack (below). Case is kept. A letter with no cell is dropped. |
+| en | Upper case ASCII for the 5x7 font. Any other character is dropped. |
+| uk, es with no `cmap.bin` (an old es pack) | ASCII only, as the English labels are drawn. |
+
+The program logs one line with the characters it dropped (`no font cell for U+00E9`).
+A text must fit one menu line: at most 62 characters after coding (the longest help line also at most 62; a help line wider than the screen goes on two lines).
+Use `tools/lang/menu_lang.py width` to see which rows fit the box.
+
+`cmap.bin` is a file of the language pack: every code point the menu font can draw and its cell code. It is made by `tools/lang/sotn_lang.py pack` from the tables that encode the words of `ua_port.json`, so a letter has the same cell in the pack and in this file.
+The uk pack is compiled into the program, so `cmap.bin` is inside it and a loose `lang/uk/menu.json` works with no other file.
+The es pack is the files of `lang/es/` (`cmap.bin` among them).
+
+### Checks and limits
+
+| Limit | Value |
+|-------|-------|
+| File size | 64 KiB |
+| JSON tokens | 1200 |
+| Entries | 288 |
+| Key | id of 39 characters at most (letters, digits, `_`), then `.help` for a help line |
+| Text | 512 bytes in the file, 62 characters after coding |
+
+Whole file ignored, one log line, and the words of the language pack show: too big, not UTF-8 (a stray byte, an overlong form, a surrogate, a cut sequence), a zero byte, not JSON, not an object, too many tokens, not a plain file (a folder, a FIFO).
+One entry skipped, one log line, the rest stays: a duplicate key (the first stays), a bad key, a value that is not a string, a bad `\u` escape or lone surrogate, a control character, an empty text, a text that does not fit.
+A key that no row has is ignored with one line.
+A missing file is normal and logs nothing.
+
+The program reads the file together with `menu.json`: when the menu opens and the size or the modification time of either file changed.
+`--menu-lang <file>` reads another file (tests).
+
+`tools/lang/uk/menu.json` and `tools/lang/es/menu.json` are examples made by `menu_lang.py export`.
+They hold the words the game shows today, so a copy in `lang/uk/` or `lang/es/` changes nothing.
+Change a word and the row changes at the next menu open.
+
+```
+python3 tools/lang/menu_lang.py export uk -o tools/lang/uk/menu.json
+python3 tools/lang/menu_lang.py width --lang uk --translation lang/uk/menu.json
+```
+
+## Width check
+
+`tools/lang/menu_lang.py width` checks that every row fits the box without a program build.
+For each row it adds the width of the label to the width of the widest value the row can show and compares the sum with the budget: 232 px, or 226 px on a page with more than 11 rows (a scroll bar).
+A letter is 6 px under en and 8 px under uk and es, a button mark 12 px.
+A value that does not fit first loses the two spaces inside its arrows, as the menu does.
+A row that is still too wide scrolls on the screen.
+
+```
+python3 tools/lang/menu_lang.py width                      # en, uk and es, PC and Switch rows
+python3 tools/lang/menu_lang.py width --lang uk --menu menu.json --translation lang/uk/menu.json
+python3 tools/lang/menu_lang.py width --known tools/lang/menu_width_known.txt
+```
+
+The words come from the port json files, the values from a table in the tool that mirrors the `Val*` functions of `src/pc/port_menu.c`, the ini limits from `src/pc/ini_keys.h`.
+`--dump` checks the tool against the baselines of the `menu_dump` test (label widths, and that the value shown is one the tool lists).
+`tools/lang/menu_width_known.txt` lists the rows of the shipped menu that are too wide today (the RESTART and NEXT STAGE words after a change). The test `menu_width` fails for any other row.
+Exit code 1: a row is over the budget and not known.
+
 ## Hard limits
 
 | Limit | Value |

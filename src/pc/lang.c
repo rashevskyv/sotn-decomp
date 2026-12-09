@@ -1283,6 +1283,21 @@ const char* Lang_Port(int index) {
     return g_Lang ? Find(T_PORT, 0, index) : NULL;
 }
 
+// cmap.bin: "SOTNCMAP", u32 n, n x {u32 code point, u8 cell, 3 pad}, sorted
+// by code point; the text of a menu translation file (menu_lang.c) is coded with it
+#define CMAP_REC 8
+const u8* Lang_CellMap(u32* n) {
+    const u8* p = g_Lang ? Records("cmap.bin", "SOTNCMAP", CMAP_REC, n) : NULL;
+    u32 i;
+    for (i = 1; p && i < *n; i++) { // sorted, or the binary search lies
+        if (Rd32(p + i * CMAP_REC) <= Rd32(p + (i - 1) * CMAP_REC)) {
+            Damaged("cmap.bin");
+            return NULL;
+        }
+    }
+    return p;
+}
+
 // translated: the area name of a stage id (tools/lang/uk/ua_zones.json,
 // tools/lang/es/es_zones.json) as menu cells (FF end), or NULL
 const char* Lang_Zone(int stage) {

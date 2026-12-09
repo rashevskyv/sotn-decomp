@@ -51,6 +51,7 @@
 #include "ini_keys.h"
 #include "minimap.h"
 #include "menu_json.h"
+#include "menu_lang.h"
 #include <sys/stat.h>
 #include <psyz/video.h>
 #include "room_stitch.h"
@@ -192,6 +193,8 @@ typedef struct MenuRow {
     const char* en;      // English label
     s16 help;            // help word
     const char* help_en; // English help, one line
+    const char* tr;      // the translation file's label as cells (or ASCII), NULL: none
+    const char* tr_help; // its help line
     int* var;            // TOGGLE, NUMBER, CHOICE: the setting (of its ini key)
     const char* ini;     // its key in sotn.ini
     const char* const* names; // CHOICE: the value names of the ini key
@@ -396,6 +399,23 @@ static const char* menu_json_path = "menu.json"; // next to sotn.ini
 static int menu_loaded;
 static long menu_sig_time = -1, menu_sig_size = -1; // of the file at the load
 
+// The translation file (src/pc/menu_lang.c, docs/MENU_JSON.md): its texts by
+// row id and "<id>.help", coded for the language of this run.
+static MlSet tl;
+static const char* tl_path_arg; // --menu-lang <file>
+static char tl_path[48] = "lang/en/menu.json";
+static long tl_sig_time = -1, tl_sig_size = -1; // of that file at the load
+static void LoadTranslation(void);
+
+// A text of the translation file: the row's id, or the id + ".help" for the
+// help line. A row that opens a page has its own id (cat_display), so a page
+// id that is also a row id (language) cannot mix them up. NULL: none.
+static const char* TlText(const MjRow* j, int help) {
+    char key[MJ_ID + 8];
+    snprintf(key, sizeof(key), help ? "%s.help" : "%s", j->id);
+    return MenuLang_Get(&tl, key);
+}
+
 static void BuildMenu(void) {
     int c, i;
     memset(menu_rows, 0, sizeof(menu_rows));
@@ -403,10 +423,15 @@ static void BuildMenu(void) {
     n_rows = mj.n_rows;
     n_cats = mj.n_cats;
     for (i = 0; i < n_rows; i++) {
+        TlText(&mj.rows[i], 0); // a row of the other platform or a skipped
+        TlText(&mj.rows[i], 1); // one still counts as known
         if (mj.rows[i].state == MJ_ROW_OK) {
             ResolveRow(&mj.rows[i], &menu_rows[i]); // it passed CheckRow
+            menu_rows[i].tr = TlText(&mj.rows[i], 0);
+            menu_rows[i].tr_help = TlText(&mj.rows[i], 1);
         }
     }
+    MenuLang_ReportUnused(&tl, tl_path_arg ? tl_path_arg : tl_path);
     for (c = 0; c < n_cats; c++) {
         for (i = 0; i < mj.cats[c].n_rows; i++) {
             cat_rows[c][i] = mj.cats[c].rows[i];
@@ -419,19 +444,29 @@ static void BuildMenu(void) {
 // the same JSON text that is built into the program.
 static void LoadMenu(int force) {
     struct stat st;
-    long mt = -1, sz = -1;
+    long mt = -1, sz = -1, tmt = -1, tsz = -1;
     const char* why = NULL;
     int rc;
     if (stat(menu_json_path, &st) == 0) {
         mt = (long)st.st_mtime;
         sz = (long)st.st_size;
     }
-    if (menu_loaded && !force && mt == menu_sig_time && sz == menu_sig_size) {
+    snprintf(tl_path, sizeof(tl_path), "lang/%s/menu.json",
+             g_Lang == PCLANG_UK ? "uk" : g_Lang == PCLANG_ES ? "es" : "en");
+    if (stat(tl_path_arg ? tl_path_arg : tl_path, &st) == 0) {
+        tmt = (long)st.st_mtime;
+        tsz = (long)st.st_size;
+    }
+    if (menu_loaded && !force && mt == menu_sig_time && sz == menu_sig_size &&
+        tmt == tl_sig_time && tsz == tl_sig_size) {
         return;
     }
     menu_loaded = 1;
     menu_sig_time = mt;
     menu_sig_size = sz;
+    tl_sig_time = tmt;
+    tl_sig_size = tsz;
+    LoadTranslation();
     rc = MenuJson_LoadFile(menu_json_path, menu_view, CheckRow, &mj, &why);
     if (rc < 0) {
         fprintf(stderr, "[menu] menu.json: %s, built-in menu\n", why);
@@ -448,6 +483,7 @@ static void LoadMenu(int force) {
 }
 
 void PortMenu_SetJsonPath(const char* path) { menu_json_path = path; }
+void PortMenu_SetLangPath(const char* path) { tl_path_arg = path; }
 static void EnsureMenu(void) {
     if (!menu_loaded) {
         LoadMenu(0);
@@ -2916,6 +2952,41 @@ static void AddW(char* line, int i, const char* en) {
     AddCells(line, uk && i >= 0 ? Lang_Port(i) : NULL, en);
 }
 
+// A row's text: the translation file's tr (cells under uk and es, ASCII under
+// en) when the file has one, else the port word, else the English text.
+static void AddT(char* line, const char* tr, int word, const char* en) {
+    if (tr) {
+        AddCells(line, uk ? tr : NULL, tr);
+    } else {
+        AddW(line, word, en);
+    }
+}
+
+static void LoadTranslation(void) {
+    struct stat st;
+    const char* path = tl_path_arg ? tl_path_arg : tl_path;
+    const char* why = NULL;
+    MlCoder coder;
+    u32 n = 0;
+    int rc;
+    memset(&tl, 0, sizeof(tl));
+    if (stat(path, &st)) {
+        return; // no file: normal
+    }
+    memset(&coder, 0, sizeof(coder));
+    coder.cells = Lang_Port(P_SCALE) && Lang_MenuCell(CH('A'));
+    if (coder.cells) {
+        coder.cmap = Lang_CellMap(&n);
+        coder.n_cmap = coder.cmap ? n : 0;
+    }
+    rc = MenuLang_LoadFile(path, &coder, &tl, &why);
+    if (rc < 0) {
+        fprintf(stderr, "[menu] %s: %s, ignored\n", path, why);
+    } else if (rc == 0) {
+        fprintf(stderr, "[menu] %s: %d texts\n", path, tl.n);
+    }
+}
+
 // the width of a line in pixels
 static int Width(const char* s) {
     int i, w = 0, n = Len(s);
@@ -3038,6 +3109,7 @@ static int box_mark = -1, box_min_w;
 static int box_off = -1; // a greyed line (one frame): it does nothing
 static int help_word = -1; // the help line under the box (one frame)
 static const char* help_en;
+static const char* help_tr; // its text from the translation file, or NULL
 static int sb_first, sb_total, sb_top;
 static void Box(char lines[][LINE_MAX], int count, int hi, int info) {
     char hint[LINE_MAX];
@@ -3070,7 +3142,7 @@ static void Box(char lines[][LINE_MAX], int count, int hi, int info) {
         int n, k = -1;
         char sp = uk ? CH(' ') : ' ', end = uk ? (char)0xFF : 0;
         Clear(hl[0]);
-        AddW(hl[0], help_word, help_en);
+        AddT(hl[0], help_tr, help_word, help_en);
         Clear(hl[1]);
         n = Len(hl[0]);
         for (i = 1; i < n; i++) {
@@ -3142,6 +3214,7 @@ static void Box(char lines[][LINE_MAX], int count, int hi, int info) {
                  24);
         }
         help_en = NULL;
+        help_tr = NULL;
     }
     for (i = 0; box_left && i < count; i++) { // under the text, on the box
         if (i == hi || i == box_mark) {
@@ -3441,7 +3514,7 @@ static void DrawMain(void) {
             }
             continue;
         }
-        AddW(lines[i], menu_rows[it].word, menu_rows[it].en);
+        AddT(lines[i], menu_rows[it].tr, menu_rows[it].word, menu_rows[it].en);
         if (HAS_VALUE(it) && Width(lines[i]) > col) {
             col = Width(lines[i]);
         }
@@ -3496,6 +3569,7 @@ static void DrawMain(void) {
     if (exit_armed != it) {
         help_word = menu_rows[it].help;
         help_en = menu_rows[it].help_en;
+        help_tr = menu_rows[it].tr_help;
     }
     // the lines on screen: main_top .. + MainVis(), the selected one in them
     col = MainLineOf(sel);
@@ -3534,7 +3608,7 @@ static void DumpRow(const char* cat_name, int it) {
     char text[LINE_MAX];
     printf("%s\t%s\t", cat_name, menu_rows[it].id);
     Clear(text);
-    AddW(text, menu_rows[it].word, menu_rows[it].en);
+    AddT(text, menu_rows[it].tr, menu_rows[it].word, menu_rows[it].en);
     DumpField(text);
     printf("\t");
     if (HAS_VALUE(it)) {
@@ -3546,7 +3620,7 @@ static void DumpRow(const char* cat_name, int it) {
     }
     printf("\t");
     Clear(text);
-    AddW(text, menu_rows[it].help, menu_rows[it].help_en);
+    AddT(text, menu_rows[it].tr_help, menu_rows[it].help, menu_rows[it].help_en);
     DumpField(text);
     printf("\n");
 }

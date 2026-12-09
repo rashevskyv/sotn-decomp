@@ -690,6 +690,29 @@ def enc_cells(s, menu=False):
     return bytes(c for c in cells if c is not None) + b"\xff", bad
 
 
+def menu_cmap(mrows=None):
+    """{code point: menu cell code} of every character a menu string of this language can use: the
+    characters of the stock 8x8 sheet (TABLE_INDEX: ASCII, ×, the kana ...), the letters of UK_CODE
+    (es: ES_LETTERS), the Latin twins of HOMOGLYPHS, З (Z_CELL) and №. One rule with
+    enc_cells(menu=True), so a translation file with the words of ua_port.json gives the cells the
+    pack gave. A letter of this language, З and № need a serif cell design (mrows, from
+    menu_font()); a character with no cell is not in the map."""
+    mrows = menu_font()[0] if mrows is None else mrows
+    out = {}
+    for ch in sorted(set(TABLE_INDEX) | set(UK_CODE) | set(HOMOGLYPHS) | {"З", "№"}):
+        code = cells_of(ch, ua=True, menu=True)[0]
+        if code is not None and (ch in TABLE_INDEX or code in mrows):
+            out[ord(ch)] = code
+    return out
+
+
+def menu_cmap_bytes(mrows=None):
+    """cmap.bin: "SOTNCMAP", u32 count, count x {u32 code point, u8 cell, 3 bytes of padding}, sorted."""
+    cmap = menu_cmap(mrows)
+    return b"SOTNCMAP" + struct.pack("<I", len(cmap)) + b"".join(
+        struct.pack("<IB3x", cp, code) for cp, code in sorted(cmap.items()))
+
+
 def enc_actor(s):
     bad = [ch for ch, c in zip(s, cells_of(s, ua=True)) if c is None]
     return b"".join(struct.pack("<H", c) for c in cells_of(s, ua=True) if c is not None) + b"\xff\xff", bad
@@ -1684,7 +1707,7 @@ def write_credits(path):
         f.write(out)
 
 
-PACK_FILES = ("text.bin", "font8.bin", "dfont.bin", "mfont.bin", "bios.bin", "art.bin", "script.bin", "script_psp.bin", "credits.bin",
+PACK_FILES = ("text.bin", "font8.bin", "dfont.bin", "mfont.bin", "cmap.bin", "bios.bin", "art.bin", "script.bin", "script_psp.bin", "credits.bin",
               "bo6_phase2", "bo6_phase2psp", "namerank.bin")
 PACK_OPTIONAL = ("script_jp.bin", "script_jp_en.bin", "script_psp_en.bin")  # packed when pack made them
 
@@ -2015,6 +2038,10 @@ def cmd_pack(_args):
             f.write(bytes((code, 1 if code in shared else 0)) + msjis.get(code, b"\0\0")
                     + bytes((6 if r[2 * i] else 0) | (0x60 if r[2 * i + 1] else 0)
                                                    for r in rows for i in range(4)))
+    # cmap.bin: code point -> menu cell code, the same rule that enc_cells(menu=True) used for every
+    # word above (src/pc/menu_lang.c turns a lang/<xx>/menu.json text into cells with it)
+    with open(os.path.join(OUT, "cmap.bin"), "wb") as f:
+        f.write(menu_cmap_bytes(mrows))
     # bios.bin
     private, serif = bios_glyphs()
     gl = [(CUSTOM[ch], 1 if LANG == "es" else 0, private[ch]) for ch in CUSTOM] + [(c, 1, rows) for c, rows in sorted(serif.items())]

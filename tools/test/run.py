@@ -824,6 +824,225 @@ def t_menu_json_custom(_o):
     return "reorder, hide, 3 added rows, platform filter"
 
 
+def t_menu_lang_unit(_o):
+    """The translation file parser alone (src/pc/menu_lang_test.c): bad UTF-8, bad escapes, limits,
+    skipped entries, FIFO and folder, and a seeded fuzz run. Built with ASan and UBSan when the
+    compiler has them."""
+    cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    if not cc:
+        raise Skip("no C compiler")
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = os.path.join(tmp, "menu_lang_test")
+        base = [cc, "-std=gnu17", "-Wall", "-Wextra", "-Werror", "-Isrc/pc",
+                "src/pc/menu_lang.c", "src/pc/menu_lang_test.c", "-o", exe]
+        san = sh(base[:1] + ["-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all"] + base[1:],
+                 cwd=REPO)
+        note = "ASan and UBSan"
+        if san.returncode != 0:
+            plain = sh(base, cwd=REPO)
+            assert plain.returncode == 0, "compile: " + plain.stderr[-3000:]
+            note = "no sanitizers"
+        r = sh([exe])
+        assert r.returncode == 0 and "menu_lang_test ok" in r.stdout, (r.stdout + r.stderr)[-1500:]
+        return note
+
+
+MENU_LANG_TOOL = os.path.join(REPO, "tools", "lang", "menu_lang.py")
+
+
+def menu_lang_export(lang, path):
+    """The translation file of a language: uk and es from their port words, en from the layout."""
+    if lang == "en":
+        rows = json.loads(MENU_DEFAULT.read_text())["rows"]
+        obj = {}
+        for rid, r in rows.items():
+            for key, field in ((rid, "label"), (rid + ".help", "help")):
+                if r.get(field):
+                    obj[key] = r[field]
+        # a category row that takes its text from its page: the page's text under the row id
+        pages = {c["id"]: c for c in json.loads(MENU_DEFAULT.read_text())["categories"]}
+        for rid, r in rows.items():
+            if r.get("opens") and rid not in obj:
+                obj[rid], obj[rid + ".help"] = pages[r["opens"]]["label"], pages[r["opens"]]["help"]
+        Path(path).write_text(json.dumps(obj, indent=1))
+        return
+    r = sh([sys.executable, MENU_LANG_TOOL, "export", lang, "-o", path])
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def swap_field(baseline, row, field, text):
+    """The baseline dump with one field (2 label, 4 help) of every line of this row id replaced."""
+    out = []
+    for line in baseline.decode().split("\n"):
+        f = line.split("\t")
+        if len(f) == 5 and f[1] == row and not line.startswith("#"):
+            f[field] = text
+            line = "\t".join(f)
+        out.append(line)
+    return "\n".join(out).encode()
+
+
+def t_menu_lang(_o):
+    """The translation file lang/<xx>/menu.json (docs/MENU_JSON.md). A file with exactly today's words
+    of uk and es (made by menu_lang.py export), and the English texts of the layout, gives the byte
+    equal dumps of every baseline. A changed word changes only its field. A broken, oversized,
+    non-UTF-8, FIFO or folder file is ignored with one log line; a wrong entry is skipped; a fuzz run
+    never crashes. The loose lang/uk/menu.json and lang/es/menu.json are read without --menu-lang."""
+    import random
+    if not MENU_EXE.is_file():
+        raise Skip("Linux preset build is required (build/linux-static/sotn)")
+    es_pack = Path(REPO) / "build/lang/es"
+    if es_pack.is_dir() and not (es_pack / "cmap.bin").is_file():
+        raise Skip("the es pack in build/lang/es is old (no cmap.bin): SOTN_LANG=es sotn_lang.py pack")
+    done = 0
+    with tempfile.TemporaryDirectory() as tmp:
+        if es_pack.is_dir():
+            os.makedirs(os.path.join(tmp, "lang"))
+            os.symlink(es_pack, os.path.join(tmp, "lang", "es"))
+        files = {}
+        for lang in ("en", "uk", "es"):
+            files[lang] = os.path.join(tmp, f"{lang}.json")
+            menu_lang_export(lang, files[lang])
+            for switch in (False, True):
+                rc, out, err = menu_dump(tmp, lang, switch, ["--menu-lang", files[lang]])
+                if rc == 3:
+                    break
+                assert rc == 0, f"{lang} exit {rc}: {err[-400:]}"
+                assert out == menu_baseline(lang, switch), f"{lang} switch={switch}: the dump differs"
+                assert "texts" in err and "ignored" not in err and "skipped" not in err, err[-600:]
+                done += 1
+        langs = [l for l in ("en", "uk", "es") if not (l == "es" and not es_pack.is_dir())]
+        # a changed label, a changed help; en upper-cases and drops the letter it has no font for
+        want = {"en": ("shut é", "SHUT ", "SHUT IT."), "uk": ("ТЕСТ", "34 25 23 34", "34 25 23 34"),
+                "es": ("ТЕСТ", None, None)}
+        for lang in langs:
+            if lang == "es":  # es has no Cyrillic cells: Latin letters, which are the same cells in uk
+                want["es"] = ("TEST", "34 25 33 34", "34 25 33 34")
+            label, label_out, help_out = want[lang]
+            obj = json.loads(Path(files[lang]).read_text())
+            obj["close"], obj["close.help"] = label, label if lang != "en" else "shut it."
+            Path(os.path.join(tmp, "changed.json")).write_text(json.dumps(obj, ensure_ascii=False), encoding="utf-8")
+            rc, out, err = menu_dump(tmp, lang, False, ["--menu-lang", os.path.join(tmp, "changed.json")])
+            assert rc == 0, err[-400:]
+            exp = swap_field(swap_field(menu_baseline(lang), "close", 2, label_out), "close", 4, help_out)
+            assert out == exp, f"{lang}: a changed word does not change exactly its fields"
+            if lang == "en":
+                assert "no font cell for U+00E9" in err and err.count("no font cell") == 1, err[-400:]
+        # a loose lang/<xx>/menu.json is read without --menu-lang: uk with its compiled pack, es beside its pack
+        loose = os.path.join(tmp, "loose")
+        os.makedirs(os.path.join(loose, "lang", "uk"))
+        shutil.copy(files["uk"], os.path.join(loose, "lang", "uk", "menu.json"))
+        obj = json.loads(Path(files["uk"]).read_text())
+        obj["back"] = "ТЕСТ"
+        Path(os.path.join(loose, "lang", "uk", "menu.json")).write_text(json.dumps(obj, ensure_ascii=False),
+                                                                        encoding="utf-8")
+        rc, out, err = menu_dump(loose, "uk")
+        assert rc == 0 and out == swap_field(menu_baseline("uk"), "back", 2, "34 25 23 34"), err[-400:]
+        if es_pack.is_dir():
+            os.makedirs(os.path.join(loose, "lang", "es"))
+            for f in es_pack.iterdir():
+                os.symlink(f, os.path.join(loose, "lang", "es", f.name))
+            shutil.copy(files["es"], os.path.join(loose, "lang", "es", "menu.json"))
+            rc, out, err = menu_dump(loose, "es")
+            assert rc == 0 and out == menu_baseline("es") and "texts" in err, err[-400:]
+        # a file that is wrong as a whole: ignored, one log line, the words of the pack stay
+        good = Path(files["uk"]).read_bytes()
+        bad = {
+            "empty": b"", "array": b"[1,2]", "truncated": good[: len(good) // 2],
+            "oversized": good + b" " * (65536 - len(good) + 1),
+            "latin1": b'{"back": "\xe9"}', "overlong": b'{"back": "\xc0\x80"}', "surrogate": b'{"back": "\xed\xa0\x80"}',
+            "zero byte": good[:50] + b"\0" + good[51:],
+            "binary": bytes(random.Random(5).randrange(256) for _ in range(2000)),
+            "nested": b'{"a": ' + b"[" * 3000 + b"]" * 3000 + b"}",
+            "many keys": b"{" + b",".join(b'"k%d": "x"' % i for i in range(700)) + b"}",
+        }
+        path = os.path.join(tmp, "bad.json")
+        for name, data in bad.items():
+            Path(path).write_bytes(data)
+            rc, out, err = menu_dump(tmp, "uk", False, ["--menu-lang", path])
+            assert rc == 0 and out == menu_baseline("uk"), f"{name}: exit {rc} or the dump changed: {err[-300:]}"
+            lines = [l for l in err.splitlines() if l.startswith("[menu] ") and "bad.json" in l]
+            assert len(lines) == 1 and lines[0].endswith(", ignored"), f"{name}: log {lines}"
+        os.remove(path)
+        for name, make in (("fifo", os.mkfifo), ("directory", os.mkdir)):  # a FIFO must not block
+            make(path)
+            rc, out, err = menu_dump(tmp, "uk", False, ["--menu-lang", path])
+            assert rc == 0 and out == menu_baseline("uk") and "not a plain file, ignored" in err, f"{name}: {err[-300:]}"
+            os.remove(path) if name == "fifo" else os.rmdir(path)
+        rc, out, err = menu_dump(tmp, "uk", False, ["--menu-lang", os.path.join(tmp, "no_such.json")])
+        assert rc == 0 and out == menu_baseline("uk") and "no_such" not in err, "a missing file is normal"
+        # a wrong entry: skipped with one line, the rest stays
+        Path(path).write_text('{"back": "ТЕСТ", "back": "X", "nope": "X", "bad key": "X", "close": 5, '
+                              '"scale": "", "hd_dump": "ТЕСТ ТЕСТ ТЕСТ ТЕСТ ТЕСТ ТЕСТ ТЕСТ ТЕСТ ТЕСТ ТЕСТ ТЕСТ ТЕСТ ТЕСТ ТЕСТ ТЕСТ ТЕСТ"}',
+                              encoding="utf-8")
+        rc, out, err = menu_dump(tmp, "uk", False, ["--menu-lang", path])
+        assert rc == 0 and out == swap_field(menu_baseline("uk"), "back", 2, "34 25 23 34"), err[-500:]
+        for part in ('"back": duplicate key', '"nope" matches no row or page', '"bad key": bad key',
+                     '"close": the value is not a string', '"scale": the text is empty',
+                     '"hd_dump": the text is too long'):
+            assert part in err, f"no log line with {part!r}: {err[-700:]}"
+        # a seeded fuzz of the uk file
+        rng, ignored = random.Random(2026), 0
+        for i in range(60):
+            data = bytearray(good)
+            for _ in range(rng.randint(1, 5)):
+                at = rng.randrange(len(data))
+                kind = rng.randrange(8)  # mostly ASCII changes: a raw byte in a Cyrillic letter refuses the file
+                if kind == 0:
+                    data[at] = rng.randrange(256)
+                elif kind == 1:
+                    del data[at:]
+                elif kind in (2, 3):
+                    data[at] = rng.choice(b'{}[]",:\\-0a')
+                elif kind in (4, 5):
+                    data[at:at] = rng.choice((b'\\u0416', b'\\ud800', b'\\"', b'"x":"', b" "))
+                else:
+                    data[at:at + 1] = b"" if data[at] < 128 else data[at:at + 1]
+                if not data:
+                    data = bytearray(b"{")
+            Path(path).write_bytes(bytes(data))
+            rc, out, err = menu_dump(tmp, "uk", False, ["--menu-lang", path])
+            assert rc == 0 and out.startswith(b"# lang uk"), f"fuzz {i}: exit {rc}: {err[-300:]}"
+            if re.search(r"bad\.json: [^\"\n]*, ignored$", err, re.M):  # not a '"id" matches no row' line
+                ignored += 1
+                assert out == menu_baseline("uk"), f"fuzz {i}: refused file but the dump changed"
+    return f"{done} dumps equal, changed words, loose files, {len(bad)} broken files, 60 fuzz ({ignored} refused)"
+
+
+KNOWN_WIDTH = os.path.join(REPO, "tools", "lang", "menu_width_known.txt")
+
+
+def t_menu_width(_o):
+    """tools/lang/menu_lang.py width on the shipped menu in en, uk and es: no row is wider than the box
+    except the ones in tools/lang/menu_width_known.txt (they print as warnings); the widths agree with
+    the baselines of menu_dump. Then the tool on a menu and a translation file of the owner's kind:
+    a label that is too long is flagged, a short one is not."""
+    tool = [sys.executable, MENU_LANG_TOOL, "width"]
+    r = sh(tool + ["--dump", "--known", KNOWN_WIDTH])
+    assert r.returncode == 0 and "menu width: ok" in r.stdout, r.stdout[-2500:] + r.stderr[-500:]
+    known = r.stdout.count("WARN known")
+    assert "MISMATCH" not in r.stdout and "OVER " not in r.stdout, r.stdout[-1500:]
+    with tempfile.TemporaryDirectory() as tmp:
+        tr = os.path.join(tmp, "tr.json")
+        menu_lang_export("uk", tr)
+        r = sh(tool + ["--lang", "uk", "--translation", tr, "--known", KNOWN_WIDTH])
+        assert r.returncode == 0, r.stdout[-1500:]
+        obj = json.loads(Path(tr).read_text())
+        obj["scale"] = "Дуже довга назва масштабу картинки"  # 34 letters, 272 px
+        Path(tr).write_text(json.dumps(obj, ensure_ascii=False), encoding="utf-8")
+        r = sh(tool + ["--lang", "uk", "--translation", tr, "--known", KNOWN_WIDTH])
+        assert r.returncode == 1 and "display/scale" in r.stdout and "OVER" in r.stdout, r.stdout[-1500:]
+        # the owner's own menu.json: a row added with a long English label under en (6 px a letter)
+        obj = json.loads(MENU_DEFAULT.read_text())
+        obj["rows"]["quick_item"] = {"type": "toggle", "ini": "quick_item", "label": "POCKET ITEM " + "X" * 28}
+        obj["categories"][1]["rows"].insert(0, "quick_item")
+        menu = os.path.join(tmp, "menu.json")
+        Path(menu).write_text(json.dumps(obj))
+        r = sh(tool + ["--lang", "en", "--menu", menu, "--platform", "pc"])
+        assert r.returncode == 1 and "display/quick_item" in r.stdout, r.stdout[-800:]
+    return f"{known} known overflows as warnings, widths agree with the dumps"
+
+
 def t_ring_decode(_o):
     r = sh([sys.executable, os.path.join(REPO, "tools", "pc", "ring_decode.py"), "selftest"])
     assert r.returncode == 0 and "selftest ok" in r.stdout, (r.stdout + r.stderr)[-800:]
@@ -844,7 +1063,7 @@ def t_ringview(_o):
 
 OFFLINE = [t_lang_selftest, t_saturn_maria_fidelity, t_saturn_assets, t_wide_maths, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_sfx_rumble, t_equip_sort, t_minimap, t_ini_docs, t_ini_round_trip,
            t_saturn_balance, t_move_stats, t_menu_dump, t_menu_json_unit, t_menu_json_default, t_menu_json_broken,
-           t_menu_json_items, t_menu_json_custom, t_prim_alloc, t_dialogue_pad, t_script_tables, t_hd_names, t_hd_parity,
+           t_menu_json_items, t_menu_json_custom, t_menu_lang_unit, t_menu_lang, t_menu_width, t_prim_alloc, t_dialogue_pad, t_script_tables, t_hd_names, t_hd_parity,
            t_stock_guard_selftest, t_no_stock_in_git, t_pcdata_runs, t_ring_decode, t_ring_decode_browser, t_ringview]
 
 

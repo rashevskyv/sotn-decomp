@@ -1442,6 +1442,9 @@ int Lang_MenuFont(int on);
 #define MENU_CELL_GT 0x1B
 int Lang_MenuFontOn(void);
 const char* Lang_Port(int index);
+// cmap.bin of the pack: n records {u32 code point, u8 menu cell, 3 pad}, sorted
+// by code point (tools/lang/sotn_lang.py menu_cmap), or NULL
+const u8* Lang_CellMap(u32* n);
 const u8* Lang_EquipNameRanks(bool hand);
 // translated: the area name of a stage (the zones json of the pack), or NULL
 const char* Lang_Zone(int stage);
