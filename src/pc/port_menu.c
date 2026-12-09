@@ -4382,8 +4382,8 @@ static void CountFps(void) {
 // its aspect or the minimap (it draws over the minimap where they meet).
 int Wide_Canvas(int* x0, int* y0, int* x1, int* y1);
 static void DrawOverlay(void) {
-    char lines[4][40];
-    u8 col[4][3];
+    char lines[6][40];
+    u8 col[6][3];
     int n = 0, i, len, maxlen = 0, x0, y0, x1, y1;
 
     if (g_OverlayOn && g_GameState == Game_Play &&
@@ -4399,6 +4399,19 @@ static void DrawOverlay(void) {
                 g_StageId & STAGE_INVERTEDCASTLE_FLAG ? "INVERTED" : "NORMAL");
         col[n][0] = col[n][1] = col[n][2] = 255;
         n++;
+        {
+            s32 mid;
+            const char* mf = Music_NowFile(&mid);
+            if (*mf) {
+                sprintf(lines[n], "MUSIC: %.20s", mf);
+            } else if (mid) {
+                sprintf(lines[n], "MUSIC: ORIGINAL %03X", mid);
+            } else {
+                sprintf(lines[n], "MUSIC: ORIGINAL");
+            }
+            col[n][0] = col[n][1] = col[n][2] = 255;
+            n++;
+        }
         sprintf(lines[n], "%s%s%s%s%s", g_Cheat.refill ? " REFILL" : "",
                 g_Cheat.invincible ? " INV" : "", g_Cheat.walls ? " WALLS" : "",
                 g_Cheat.items ? " ITEMS" : "", g_Cheat.map ? " MAP" : "");
@@ -4415,7 +4428,7 @@ static void DrawOverlay(void) {
         col[n][0] = col[n][2] = 128;
         col[n][1] = 255;
         n++;
-        if (Psyz_HdTexGetStats(&hd_draws, &hd_uploads) && n < 4) {
+        if (Psyz_HdTexGetStats(&hd_draws, &hd_uploads) && n < 6) {
             sprintf(lines[n], "HD %d UP %d", hd_draws, hd_uploads);
             col[n][0] = col[n][2] = 128;
             col[n][1] = 255;

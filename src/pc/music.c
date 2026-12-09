@@ -87,6 +87,24 @@ static struct {
 } saved[2];
 static u8 missing_logged[0x41];
 
+// what the debug overlay shows: the id of the last track started and the file
+// stem of the music file that plays it ("" : the XA). Set on the main thread
+// in Music_Start and Music_Resume only; the decode thread never touches them.
+static s32 s_NowId;
+static char s_NowName[8];
+static void SetNow(s32 id, bool file) {
+    s_NowId = id;
+    if (file) {
+        snprintf(s_NowName, sizeof(s_NowName), "%03X", id);
+    } else {
+        s_NowName[0] = 0;
+    }
+}
+const char* Music_NowFile(s32* id) {
+    *id = s_NowId;
+    return s_NowName;
+}
+
 static int SDLCALL Decode(void* arg) {
     Track* t = arg;
     short buf[CHUNK * 2];
@@ -365,6 +383,7 @@ s32 Music_Start(s32 id, s32 mode) {
     int i;
 
     Disarm();
+    SetNow(id, false);
     if (id < 0x340) {
         // CdSoundCommand4 empties the pause stack for these ids
         saved[0].track = saved[1].track = NULL;
@@ -404,6 +423,7 @@ s32 Music_Start(s32 id, s32 mode) {
         t->a = t->start + XFADE;
     }
     Psyz_CdSetMusic(t->pcm, &t->ready, t->frames, t->start, t->a, t->b, XFADE);
+    SetNow(id, true);
     fprintf(stderr, "[music] %03X start at audio frame %u, mode %d: %s\n", id,
             Psyz_SpuTicks(), mode, t->b ? "loops" : "plays once");
     return (s32)((t->frames - t->start + 734) / 735);
@@ -514,11 +534,13 @@ s32 Music_Resume(s32 slot) {
     Track* t;
     if (slot < 0 || slot > 1 || !saved[slot].track) {
         Disarm();
+        SetNow(0, false); // the XA resumes: its id is not kept
         return 0;
     }
     t = saved[slot].track; // kept: the game repeats this step while busy
     Psyz_CdSetMusic(t->pcm, &t->ready, t->frames, saved[slot].pos, t->a, t->b,
                     XFADE);
+    SetNow(t->id, true);
     fprintf(stderr, "[music] %03X resumed at %.3f s (slot %d)\n", t->id,
             (double)saved[slot].pos / RATE, slot);
     return 1;

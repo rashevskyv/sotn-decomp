@@ -1143,6 +1143,8 @@ void Music_LogLoop(void);
 void Music_Save(s32 slot);
 s32 Music_Resume(s32 slot);
 bool Music_Playing(void);
+// the last track started: its id and the music file stem ("": the XA plays)
+const char* Music_NowFile(s32* id);
 // music/<ID> files exist (the MUSIC switch of the port menu is live)
 bool Music_FilesAvailable(void);
 extern int g_MusicFiles; // 0 original (disc XA), 1 enhanced (music/<ID> files)
