@@ -109,6 +109,29 @@ dialog .item small { display: block; color: var(--dim); }
 dialog input[type=text] { width: 100%; }
 .fielderr { color: var(--err); font-size: .8rem; grid-column: 2; }
 footer { max-width: 1100px; margin: 12px auto 40px; padding: 0 12px; color: var(--dim); font-size: .8rem; }
+/* ---- the game preview (script id="preview") ---- */
+#layout { display: grid; max-width: 1680px; margin: 0 auto; padding: 0 12px; gap: 0 14px; align-items: start;
+  grid-template-columns: minmax(360px, 1fr) minmax(0, 1.15fr); grid-template-rows: auto auto 1fr auto;
+  grid-template-areas: "top pv" "head pv" "main pv" "foot foot"; }
+#layout > header, #layout > main, #layout > footer { max-width: none; margin: 0; padding: 0; min-width: 0; }
+#top { grid-area: top; } #layout > header { grid-area: head; } #layout > main { grid-area: main; } #layout > footer { grid-area: foot; margin: 12px 0 40px; }
+#langbar { margin: 6px 0 4px; }
+.seg.big label { font-size: 1.15rem; padding: 8px 22px; font-weight: 600; }
+#langNote { color: var(--dim); font-size: .9rem; }
+#advanced { margin: 4px 0; } #advanced summary { cursor: pointer; color: var(--dim); font-size: .9rem; }
+#preview { grid-area: pv; position: sticky; top: 8px; margin: 10px 0 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-width: 0; }
+#preview h2 { font-size: 1rem; margin: 2px 0 4px; }
+#preview .bar { margin: 4px 0; }
+#pvTabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+#pvTabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+#pvWrap { overflow-x: auto; background: #000; border-radius: 4px; line-height: 0; text-align: center; }
+#pvCanvas { image-rendering: pixelated; image-rendering: crisp-edges; cursor: pointer; touch-action: manipulation; }
+#pvNote { font-size: .85rem; color: var(--dim); margin: 4px 0; }
+#pvNote .over { color: var(--err); font-weight: 600; }
+@media (max-width: 900px) {
+  #layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "top" "pv" "head" "main" "foot"; }
+  #preview { position: static; margin: 4px 0; }
+}
 @media (max-width: 640px) {
   .row { grid-template-columns: 18px 1fr; }
   .row .acts { grid-column: 2; justify-content: flex-start; }
@@ -119,19 +142,57 @@ footer { max-width: 1100px; margin: 12px auto 40px; padding: 0 12px; color: var(
 </style>
 </head>
 <body>
-<header>
+<div id="layout">
+<div id="top">
   <h1>SOTN native: menu editor</h1>
-  <details class="usage" open>
+  <div class="bar" id="langbar">
+    <span class="seg big" role="radiogroup" aria-label="Menu language">
+      <label><input type="radio" name="uiLang" value="en"><span>EN</span></label>
+      <label><input type="radio" name="uiLang" value="uk"><span>UK</span></label>
+      <label><input type="radio" name="uiLang" value="es"><span>ES</span></label>
+    </span>
+    <span id="langNote"></span>
+  </div>
+</div>
+<section id="preview" aria-label="How it looks in the game">
+  <h2>How it looks in the game</h2>
+  <div class="bar">
+    <span class="seg" role="radiogroup" aria-label="Platform">
+      <label><input type="radio" name="pvPlat" value="pc"><span>PC</span></label>
+      <label><input type="radio" name="pvPlat" value="switch"><span>Switch</span></label>
+    </span>
+    <span class="seg" role="radiogroup" aria-label="Screen shape">
+      <label><input type="radio" name="pvAspect" value="4:3"><span>4:3</span></label>
+      <label><input type="radio" name="pvAspect" value="wide"><span>16:9</span></label>
+    </span>
+    <label><input type="checkbox" id="pvHidden"> show hidden rows (grey)</label>
+  </div>
+  <div id="pvTabs" role="tablist" aria-label="Page"></div>
+  <div id="pvWrap"><canvas id="pvCanvas" width="320" height="240" role="img" aria-label="The menu page as the game draws it"></canvas></div>
+  <div id="pvNote" role="status" aria-live="polite"></div>
+</section>
+<header>
+  <details class="usage">
     <summary>How to use</summary>
     <ul>
-      <li>Open your <code>menu.json</code> (button, or drop the file on the page), or start from the built-in layout. The page edits the file in your browser and sends nothing anywhere.</li>
-      <li>Double-click a name or press <kbd>F2</kbd> to rename it, <kbd>Shift+F2</kbd> for the help line. Drag rows to reorder them or to move them to another page. <kbd>Alt+Up</kbd> and <kbd>Alt+Down</kbd> move a row, <kbd>M</kbd> asks for a page, <kbd>Delete</kbd> hides a row. BACK, CLOSE and the rows that open a page cannot be hidden.</li>
-      <li>Edit: layout (English) changes the English label only. In Ukrainian or Spanish the game shows the port word of a row (<code>word</code>), so to rename a row there use Edit: translation.</li>
+      <li>The standard menu is open, in English, Ukrainian and Spanish. Pick the language at the top: the tree and the game picture show it. The page edits in your browser and sends nothing anywhere.</li>
+      <li>Double-click a name or press <kbd>F2</kbd> to rename it, <kbd>Shift+F2</kbd> for the help line. A rename changes the text of the language picked at the top. Drag rows to reorder them or to move them to another page. <kbd>Alt+Up</kbd> and <kbd>Alt+Down</kbd> move a row, <kbd>M</kbd> asks for a page, <kbd>Delete</kbd> hides a row. BACK, CLOSE and the rows that open a page cannot be hidden.</li>
+      <li>Click a row in the game picture to select it in the tree. Click the selected row again to open its page, or BACK to go back.</li>
       <li>A hidden row is not in any page. It stays in the file and waits in the Hidden bin, so you can drag it back.</li>
-      <li>Download <code>menu.json</code> and put it next to <code>sotn.ini</code> (PC: next to <code>sotn.exe</code>; Switch: <code>switch/sotn-native/menu.json</code> over FTP). The game reads it when the menu opens.</li>
-      <li>To translate, open <code>lang/uk/menu.json</code> (or start a new one) and switch to Edit: translation. Save the result as <code>lang/uk/menu.json</code>.</li>
+      <li>Advanced: the files. <code>menu.json</code> goes next to <code>sotn.ini</code> (PC: next to <code>sotn.exe</code>; Switch: <code>switch/sotn-native/menu.json</code> over FTP); a translation goes to <code>lang/uk/menu.json</code> or <code>lang/es/menu.json</code>.</li>
     </ul>
   </details>
+  <div class="bar" id="editbar">
+    <button id="bUndo" type="button" title="Ctrl+Z">Undo</button>
+    <button id="bRedo" type="button" title="Ctrl+Y">Redo</button>
+    <span class="sep"></span>
+    <button id="bExpand" type="button">Expand all</button>
+    <button id="bCollapse" type="button">Collapse all</button>
+    <button id="bAdd" type="button">Add row...</button>
+    <span class="sep"></span>
+    <button id="bReset" type="button">Reset to default</button>
+  </div>
+  <details id="advanced"><summary>Advanced: files</summary>
   <div class="bar" id="loadbar">
     <button id="bOpen" class="primary" type="button">Open menu.json</button>
     <button id="bDefault" type="button">Start from built-in default</button>
@@ -144,24 +205,17 @@ footer { max-width: 1100px; margin: 12px auto 40px; padding: 0 12px; color: var(
     <input id="fileIn" type="file" accept=".json,application/json" multiple hidden>
     <input id="fileTr" type="file" accept=".json,application/json" hidden>
   </div>
-  <div class="bar" id="editbar">
+  <div class="bar">
     <span>Edit:</span>
     <span class="seg" role="radiogroup" aria-label="What a rename changes">
       <label><input type="radio" name="mode" value="layout" checked><span>layout (English)</span></label>
       <label><input type="radio" name="mode" value="tr" id="modeTr" disabled><span id="modeTrText">translation</span></label>
     </span>
     <span class="sep"></span>
-    <button id="bUndo" type="button" title="Ctrl+Z">Undo</button>
-    <button id="bRedo" type="button" title="Ctrl+Y">Redo</button>
-    <span class="sep"></span>
-    <button id="bExpand" type="button">Expand all</button>
-    <button id="bCollapse" type="button">Collapse all</button>
-    <button id="bAdd" type="button">Add row...</button>
-    <span class="sep"></span>
-    <button id="bSave" class="primary" type="button">Download menu.json</button>
+    <button id="bSave" type="button">Download menu.json</button>
     <button id="bSaveTr" type="button" disabled>Download translation</button>
-    <button id="bReset" type="button">Reset to default</button>
   </div>
+  </details>
   <div id="status" aria-label="Summary"></div>
   <div id="msg" role="status" aria-live="polite"></div>
   <div id="banner"></div>
@@ -174,7 +228,8 @@ footer { max-width: 1100px; margin: 12px auto 40px; padding: 0 12px; color: var(
   <div id="tree" role="tree" aria-label="Menu" hidden></div>
   <div id="problems" hidden></div>
 </main>
-<footer>The checks follow <code>src/pc/menu_json.c</code> and <code>src/pc/port_menu.c</code> (docs/MENU_JSON.md). The width of a label is not checked here: use <code>tools/lang/menu_lang.py width</code>.</footer>
+<footer>The checks follow <code>src/pc/menu_json.c</code> and <code>src/pc/port_menu.c</code> (docs/MENU_JSON.md). The preview draws a page as <code>DrawMain</code> and <code>Box</code> of port_menu.c do, with the game's fonts; a row in red is wider than the box with its widest value (the rule of <code>tools/lang/menu_lang.py width</code>). Values are the defaults of a first run.</footer>
+</div>
 <div id="dropline"></div>
 <dialog id="dlg"></dialog>
 
@@ -1244,6 +1299,477 @@ window.addEventListener('drop', ev => {
 if (restore()) say('Your last work was restored from this browser.', 'ok');
 render();
 window.MenuEditor = { S, M, render, edit, undo, redo, textOf, setText };
+})();
+</script>
+
+<script id="langs">
+'use strict';
+// ---------------------------------------------------------------------------
+// The three menus: English (the labels of the layout), Ukrainian and Spanish (the
+// shipped tools/lang/<xx>/menu.json, inlined by build_page.py). The switch at the top
+// picks the language of the tree, of a rename and of the preview: EN edits the
+// layout, UK and ES edit their translation (S.trs keeps both; S.tr is the shown one).
+// ---------------------------------------------------------------------------
+(() => {
+const ME = window.MenuEditor, S = ME.S, M = ME.M;
+const SHIPPED = "/*@@TRANSLATIONS@@*/";
+const STORE = 'sotn_menu_langs_v1', LANGS = ['uk', 'es'];
+const $ = (s, el = document) => el.querySelector(s);
+let pref = 'uk';
+S.trs = M.clone(SHIPPED);
+try {
+  const j = JSON.parse(localStorage.getItem(STORE) || 'null');
+  if (j && j.trs) for (const l of LANGS) if (j.trs[l] && typeof j.trs[l] === 'object') S.trs[l] = j.trs[l];
+  if (j && ['en', 'uk', 'es'].includes(j.lang)) pref = j.lang;
+} catch (e) { /* the shipped texts */ }
+const current = () => S.mode === 'tr' && S.tr ? S.tr.lang : 'en';
+function persist() { try { localStorage.setItem(STORE, JSON.stringify({ lang: current(), trs: S.trs })); } catch (e) { /* the work stays in the page */ } }
+// after every render (undo may bring back a copy of a translation): S.trs holds the shown one
+function sync() {
+  if (S.tr && LANGS.includes(S.tr.lang)) S.trs[S.tr.lang] = S.tr.map;
+  const l = current();
+  document.querySelectorAll('input[name=uiLang]').forEach(i => { i.checked = i.value === l; });
+  $('#langNote').textContent = l === 'en' ? 'A rename changes the English label.' : `A rename changes the ${l === 'uk' ? 'Ukrainian' : 'Spanish'} text.`;
+  persist();
+}
+function setLang(l, quiet) {
+  if (S.tr && LANGS.includes(S.tr.lang)) S.trs[S.tr.lang] = S.tr.map;
+  S.editing = null;
+  if (l === 'en') S.mode = 'layout';
+  else { S.tr = { lang: l, map: S.trs[l], orig: M.clone(SHIPPED[l]) }; S.mode = 'tr'; $('#langIn').value = l; }
+  if (!quiet) ME.render();
+}
+// the standard menu is open from the start: the built-in layout, the top page, its first row
+if (!S.doc) {
+  S.doc = M.def(); S.expanded = new Set(); S.sel = 'p0:' + S.doc.cats[0].rows[0];
+  ME.startedDefault = true;
+}
+if (!(S.tr && S.mode === 'tr')) setLang(pref, true);
+document.querySelectorAll('input[name=uiLang]').forEach(i => i.addEventListener('change', () => { if (i.checked) setLang(i.value); }));
+new MutationObserver(sync).observe($('#status'), { childList: true });
+ME.render();
+window.MenuLangs = { SHIPPED, current, setLang, sync };
+})();
+</script>
+
+<script id="preview-model">
+'use strict';
+// ---------------------------------------------------------------------------
+// The preview model: no DOM. What the port menu draws for one page of a layout,
+// after DrawMain, Box, AddW, Text and SerifText of src/pc/port_menu.c. A line is
+// a list of codes: under en ASCII bytes (1..11 a button mark), under uk and es
+// the serif cells (FE n a mark). tools/menu_editor/preview_test.js runs it in Node
+// against the menu_dump baselines.
+// ---------------------------------------------------------------------------
+const PREVIEW_DATA = "/*@@PREVIEW@@*/";
+const MenuPreview = (() => {
+  const D = PREVIEW_DATA;
+  const OV_W = 256, OV_H = 240, LINE_H = 12, BORDER = 8, MAIN_LINES = 11, TEXT_COLS = 28, CELL_W = 6, SERIF_W = 8;
+  const FE = 0xFE, LT = 0x02, GT = 0x1B, MARK_W = 11; // a face button disc; 1 px follows it
+  const KEYS = new Map(EMBED.keys.map(k => [k.key, k]));
+  const VALUE_KINDS = new Set(['value', 'custom']);
+  const HANDLERS = new Map(EMBED.handlers.map(h => [h.name, h]));
+  const CMAP = {};
+  for (const lang of ['uk', 'es']) CMAP[lang] = new Map(D.serif[lang].cmap);
+  const serif = lang => lang !== 'en';
+  const cellW = lang => serif(lang) ? SERIF_W : CELL_W;
+
+  // ---- text into codes ----------------------------------------------------
+  // Add: ASCII onto a line. uk/es: the cell c - 0x20, < and > their own cells, a mark byte FE n
+  function add(out, lang, s) {
+    for (const ch of String(s)) {
+      const c = ch.charCodeAt(0);
+      if (c > 0x7e) continue;
+      if (!serif(lang)) out.push(c);
+      else if (c >= 1 && c <= 11) out.push(FE, c);
+      else if (c >= 0x20) out.push(ch === '<' ? LT : ch === '>' ? GT : c - 0x20);
+    }
+    return out;
+  }
+  // a text of the language in its cells (cmap.bin, as menu_lang.c and the pack encode a word); a letter with no cell is dropped
+  function cells(out, lang, s) {
+    for (const ch of String(s)) { const c = CMAP[lang].get(ch.codePointAt(0)); if (c !== undefined) out.push(c); }
+    return out;
+  }
+  // AddW: the port word under uk/es, else the English text
+  function word(out, lang, n, en) {
+    const w = serif(lang) && n >= 0 ? D.words[lang][String(n)] : undefined;
+    return w !== undefined ? cells(out, lang, w) : add(out, lang, en);
+  }
+  // AddT: the translation file's text, else the port word, else the English text
+  function addT(out, lang, tr, n, en) {
+    if (tr) return serif(lang) ? cells(out, lang, tr) : add(out, lang, tr.toUpperCase());
+    return word(out, lang, n, en);
+  }
+  // the texts of a row (menu_lang.py row_texts): a category row without a label takes its page's
+  function texts(doc, id) {
+    const r = doc.rows[id] || {};
+    let label = r.label, w = r.word === undefined ? -1 : r.word, help = r.help, hw = r.help_word === undefined ? -1 : r.help_word;
+    const p = !label && r.opens ? doc.cats.find(c => c.id === r.opens) : null;
+    if (p) {
+      label = p.label || ''; w = p.word === undefined ? -1 : p.word;
+      if (!help) { help = p.help || ''; hw = p.help_word === undefined ? -1 : p.help_word; }
+    }
+    return { label: label || '', word: w, help: help || '', helpWord: hw };
+  }
+  const label = (doc, id, lang, tr) => { const t = texts(doc, id); return addT([], lang, tr && tr[id], t.word, t.label); };
+  const help = (doc, id, lang, tr) => { const t = texts(doc, id); return addT([], lang, tr && tr[id + '.help'], t.helpWord, t.help); };
+  const hasValue = r => ['toggle', 'number', 'choice', 'custom'].includes(r.type);
+  // ItemValue with the settings of a first run; null for a row with no value.
+  // A value drawn by C (a handler) is the one of the menu_dump baseline.
+  function value(doc, id, lang, plat) {
+    const r = doc.rows[id];
+    if (!r || !hasValue(r)) return null;
+    const hd = r.handler && HANDLERS.get(r.handler);
+    if (hd && VALUE_KINDS.has(hd.kind)) {
+      const v = (D.values[lang] || {})[plat] || {}, f = v[r.handler] !== undefined ? v[r.handler] : ((D.values[lang] || {}).pc || {})[r.handler];
+      return f === undefined ? add([], lang, '< ? >') : fromDump(lang, f);
+    }
+    const key = KEYS.get(r.ini), dflt = D.ini[r.ini];
+    if (!key || dflt === undefined) return add([], lang, '< ? >');
+    const out = [];
+    if (r.type === 'toggle') return add(word(add(out, lang, '< '), lang, dflt ? D.P.P_ON : D.P.P_OFF, dflt ? 'ON' : 'OFF'), lang, ' >');
+    if (r.type === 'number') return add(out, lang, (r.format || '< %d >').replace(/%(%|d)/g, (m, x) => x === '%' ? '%' : String(dflt)));
+    if (r.type === 'choice') return add(out, lang, '< ' + (key.names && dflt >= 0 && dflt < key.names.length ? key.names[dflt] : 'auto').toUpperCase() + ' >');
+    return add(out, lang, '< ? >');
+  }
+  // a field of a menu_dump line to codes, and back (DumpField)
+  function fromDump(lang, f) {
+    if (serif(lang)) return f.split(' ').map(x => parseInt(x, 16));
+    const out = [];
+    f.replace(/\\x([0-9A-F]{2})|[\s\S]/g, (m, hx) => { out.push(hx ? parseInt(hx, 16) : m.charCodeAt(0)); return m; });
+    return out;
+  }
+  function toDump(lang, codes) {
+    if (serif(lang)) return codes.map(c => c.toString(16).toUpperCase().padStart(2, '0')).join(' ');
+    return codes.map(c => c >= 32 && c < 127 ? String.fromCharCode(c) : '\\x' + c.toString(16).toUpperCase().padStart(2, '0')).join('');
+  }
+  // Width: px of a line
+  function width(lang, codes) {
+    let w = 0;
+    for (let i = 0; i < codes.length; i++) {
+      if (serif(lang) && codes[i] === FE) { w += MARK_W + 1; i++; }
+      else if (!serif(lang) && codes[i] >= 1 && codes[i] <= 11) w += MARK_W + 1;
+      else w += cellW(lang);
+    }
+    return w;
+  }
+
+  // ---- a page ----------------------------------------------------------------
+  // the rows of page p the game keeps for the platform (menu_lang.py layout_pages): a row of the other
+  // platform goes, so does a category row whose page has no row left
+  function pageRows(doc, p, plat) {
+    const shown = id => { const r = doc.rows[id]; return !!r && (!r.platform || r.platform === 'all' || r.platform === plat); };
+    const c = doc.cats[p];
+    if (!c) return [];
+    let ids = c.rows.filter(shown);
+    if (p === 0) ids = ids.filter(id => { const r = doc.rows[id]; if (r.type !== 'category' || !r.opens) return true; const pg = doc.cats.find(x => x.id === r.opens); return !!pg && pg.rows.some(shown); });
+    return ids;
+  }
+  // the widest value of a row in px (embedded from menu_lang.py), or its value now
+  function valueWidth(r, lang, v) {
+    const hd = r.handler && HANDLERS.get(r.handler), W = D.widths[lang] || {};
+    const k = hd && VALUE_KINDS.has(hd.kind) ? 'h:' + r.handler : `${r.type}:${r.ini || ''}:${r.format || ''}:${r.restart ? 1 : 0}`;
+    const k2 = `${r.type}:${r.ini || ''}::${r.restart ? 1 : 0}`;
+    return W[k] !== undefined ? W[k] : W[k2] !== undefined ? Math.max(W[k2], width(lang, v)) : width(lang, v);
+  }
+
+  // The scene of one page: DrawMain makes the lines, Box draws them. opts: {lang, plat, tr (the translation
+  // map of that language or null), sel (index in the page), top (first line shown), extra: [{id, at}] greyed rows}.
+  // Returns {ops (draw order: rects and texts), box, lines, rows, top, vis}.
+  function scene(doc, p, opts) {
+    const lang = opts.lang, plat = opts.plat, tr = opts.tr || null, cw = cellW(lang);
+    const ids = pageRows(doc, p, plat).map(id => ({ id, grey: false }));
+    [...(opts.extra || [])].sort((a, b) => a.at - b.at).forEach((x, k) => ids.splice(Math.min(x.at + k, ids.length), 0, { id: x.id, grey: true }));
+    const n = ids.length, bar = n > MAIN_LINES, vis = Math.min(MAIN_LINES, n);
+    const rows = ids.map(({ id, grey }) => ({ id, grey, label: label(doc, id, lang, tr), value: value(doc, id, lang, plat), help: help(doc, id, lang, tr) }));
+    let col = 0;
+    rows.forEach(r => { if (r.value && width(lang, r.label) > col) col = width(lang, r.label); });
+    col += cw;
+    const avail = OV_W - 8 - 2 * BORDER - (bar ? 6 : 0), budget = 232 - (bar ? 6 : 0);
+    const sp = serif(lang) ? 0 : 32, lt = serif(lang) ? LT : 60, gt = serif(lang) ? GT : 62;
+    const hint = [3, 2]; // HINT_OK, HINT_BACK as dumped: Cross, Circle (mark bytes)
+    // the baselines are dumped with Cross confirming; the Switch confirms with A (east): OK and BACK swap marks
+    const isMark = (codes, i) => serif(lang) ? codes[i - 1] === FE : codes[i] < 32;
+    const remark = codes => plat !== 'switch' ? codes : codes.map((c, i) => (c === 2 || c === 3) && isMark(codes, i) ? 5 - c : c);
+    for (const r of rows) {
+      const ln = r.label.slice();
+      if (r.value) {
+        let v = r.value.slice(), st = col;
+        if (st + width(lang, v) > avail) {
+          for (let k = v.length - 2; k > 0; k--) if (v[k] === sp && v[k + 1] === gt) { v.splice(k, 1); break; }
+          if (v.length > 1 && v[0] === lt && v[1] === sp) v.splice(1, 1);
+          st = Math.max(Math.min(st, Math.trunc((avail - width(lang, v)) / cw) * cw), width(lang, ln));
+        }
+        while (width(lang, ln) < st) add(ln, lang, ' ');
+        ln.push(...v);
+      }
+      r.line = remark(ln);
+      r.total = width(lang, r.label) + (r.value ? valueWidth(doc.rows[r.id], lang, r.value) : 0);
+      r.budget = budget; r.over = r.total > budget;
+    }
+    // the lines on screen: top .. top + vis, the selected one in them
+    const at = opts.selId == null ? -1 : rows.findIndex(r => r.id === opts.selId);
+    const sel = Math.min(at >= 0 ? at : opts.sel || 0, n - 1);
+    let top = opts.top || 0;
+    if (sel >= 0 && sel < top) top = sel; else if (sel >= top + vis) top = sel - vis + 1;
+    top = Math.max(0, Math.min(top, n - vis));
+    // Box
+    const hl = add([], lang, String.fromCharCode(hint[0]) + ': ');
+    word(hl, lang, D.P.P_OK, 'OK'); add(hl, lang, '   ' + String.fromCharCode(hint[1]) + ': '); word(hl, lang, D.P.P_BACK, 'BACK');
+    let w = serif(lang) ? width(lang, hl) : TEXT_COLS * CELL_W;
+    for (let i = top; i < top + vis; i++) w = Math.max(w, width(lang, rows[i].line));
+    w = Math.min(w + BORDER * 2 + (bar ? 6 : 0), OV_W - 8);
+    const h = vis * LINE_H - 5 + BORDER * 2, fw = OV_W - 8;
+    // the help of the selected row: two lines when wider than the frame, split at the last space that fits
+    let hlines = [];
+    if (sel >= 0) {
+      const t = rows[sel].help, spc = serif(lang) ? 0 : 32;
+      let k = -1;
+      for (let i = 1; i < t.length; i++) if (t[i] === spc && (!serif(lang) || t[i - 1] !== FE) && width(lang, t.slice(0, i)) <= fw) k = i;
+      hlines = width(lang, t) > fw && k > 0 ? [t.slice(0, k), t.slice(k + 1)] : [t];
+      hlines = hlines.filter(x => x.length);
+    }
+    const x = Math.trunc((OV_W - w) / 2);
+    const y = Math.min(Math.trunc((OV_H - h - LINE_H) / 2), OV_H - h - 3 * LINE_H - 4);
+    const ops = [], R = (x0, y0, w0, h0, rgb) => ops.push({ rect: [x0, y0, w0, h0], rgb });
+    const T = (x0, y0, codes, rgb, clip) => ops.push({ text: codes, at: [x0, y0], rgb, clip, lang, plat });
+    R(x, y, w, h, [200, 200, 200]);
+    R(x + 2, y + 2, w - 4, h - 4, [16, 16, 48]);
+    R(x, y + h, w, LINE_H + 2, [8, 8, 24]);
+    for (let l = hlines.length - 1; l >= 0; l--) {
+      const hw = Math.min(width(lang, hlines[l]), fw), hx = Math.trunc((OV_W - hw) / 2);
+      R(hx - 4, y + h + (l + 1) * LINE_H + 2, hw + 8, LINE_H + 2, [8, 8, 24]);
+      T(hx, y + h + (l + 1) * LINE_H + 6, remark(hlines[l]), [128, 200, 255], [hx, hx + hw]);
+    }
+    T(x + BORDER, y + h + 4, remark(hl), [255, 255, 64]);
+    if (bar) {
+      const ty0 = y + BORDER - 2, tl = y + h - BORDER + 1 - ty0, th = Math.max(6, Math.trunc(tl * vis / n));
+      R(x + w - 8, ty0, 4, tl, [48, 48, 96]);
+      R(x + w - 8, ty0 + Math.trunc((tl - th) * top / (n - vis)), 4, th, [220, 220, 220]);
+    }
+    const fieldW = w - BORDER * 2 - (bar ? 6 : 0);
+    for (let i = 0; i < vis; i++) {
+      const r = rows[top + i], lit = top + i === sel, c = lit ? 255 : 160;
+      T(x + BORDER, y + BORDER + i * LINE_H, r.line, r.grey ? [90, 90, 90] : [c, c, lit ? 64 : c], [x + BORDER, x + BORDER + fieldW]);
+    }
+    return { ops, box: { x, y, w, h }, rows, top, vis, sel, n, bar };
+  }
+  // the line of the box under frame row y (BoxLineAt), or -1
+  function lineAt(sc, ux, uy) {
+    const b = sc.box, t = b.y + BORDER, i = Math.floor((uy - t + 3) / LINE_H);
+    return ux >= b.x && ux < b.x + b.w && uy >= t - 3 && i >= 0 && i < sc.vis ? sc.top + i : -1;
+  }
+  return { D, OV_W, OV_H, MARK_W, FE, serif, add, cells, word, label, help, value, texts, toDump, fromDump, width, pageRows, scene, lineAt, valueWidth };
+})();
+if (typeof globalThis !== 'undefined') globalThis.MenuPreview = MenuPreview;
+</script>
+
+<script id="preview">
+'use strict';
+// ---------------------------------------------------------------------------
+// The preview on the page: a canvas next to the tree. It reads the editor only
+// through window.MenuEditor (S, M, render) and redraws after every render.
+// ---------------------------------------------------------------------------
+(() => {
+const ME = window.MenuEditor, S = ME.S, M = ME.M, P = MenuPreview, D = P.D;
+const $ = (s, el = document) => el.querySelector(s);
+const STORE = 'sotn_menu_preview_v1';
+const V = { lang: 'en', plat: 'pc', aspect: '4:3', hidden: false, top: 0, page: 0 };
+try { Object.assign(V, JSON.parse(localStorage.getItem(STORE) || '{}')); } catch (e) { /* defaults */ }
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ lang: V.lang, plat: V.plat, aspect: V.aspect, hidden: V.hidden })); } catch (e) { /* the page works without it */ } };
+const canvas = $('#pvCanvas'), ctx = canvas.getContext('2d');
+let sc = null, ox = 0, scale = 1;
+
+// ---- which page and row: from the tree selection ------------------------------------------
+function where() {
+  const doc = S.doc, m = /^(p(\d+)|h):(.*)$/.exec(S.sel || '');
+  if (!m) return { page: Math.min(V.page, doc.cats.length - 1), id: null };
+  if (m[2] !== undefined) return { page: Math.min(+m[2], doc.cats.length - 1), id: m[3] };
+  // a hidden row: the page it was in (or its page in the built-in layout), greyed there
+  const o = doc.meta && doc.meta.origin && doc.meta.origin[m[3]], def = M.def();
+  const pid = o ? o.page : (def.cats.find(c => c.rows.includes(m[3])) || {}).id;
+  const page = Math.max(0, doc.cats.findIndex(c => c.id === pid));
+  return { page, id: m[3], hidden: true };
+}
+function hiddenExtras(page, plat, want) {
+  const doc = S.doc, def = M.def(), ids = P.pageRows(doc, page, plat), out = [];
+  for (const id of M.hiddenIds(doc)) {
+    if (!want.has(id)) continue;
+    const r = doc.rows[id];
+    if (r.platform && r.platform !== 'all' && r.platform !== plat) continue;
+    const o = doc.meta && doc.meta.origin && doc.meta.origin[id];
+    const pid = o ? o.page : (def.cats.find(c => c.rows.includes(id)) || {}).id;
+    if (pid !== doc.cats[page].id) continue;
+    const at = o && o.before && ids.includes(o.before) ? ids.indexOf(o.before) : ids.length;
+    out.push({ id, at });
+  }
+  return out;
+}
+// the language of the switch at the top; its translation (uk, es), as the game reads lang/<xx>/menu.json
+const trMap = () => V.lang === 'en' ? null : S.tr && S.tr.lang === V.lang ? S.tr.map : (S.trs || {})[V.lang] || null;
+
+// ---- drawing ----------------------------------------------------------------------------------
+const glyph = (() => {
+  const cache = {};
+  return (lang, code) => {
+    const k = lang + code;
+    if (k in cache) return cache[k];
+    let px = null;
+    if (!P.serif(lang)) {
+      const rows = D.font[String.fromCharCode(code)];
+      if (rows) px = rows.map(b => [0, 1, 2, 3, 4].map(i => (b >> (4 - i)) & 1));
+    } else {
+      const hex = D.serif[lang].cells[code.toString(16).toUpperCase().padStart(2, '0')];
+      if (hex) px = Array.from({ length: 11 }, (_, r) => Array.from({ length: 8 }, (_, c) => (parseInt(hex.substr((r * 4 + (c >> 1)) * 2, 2), 16) >> ((c & 1) * 4)) & 15));
+    }
+    return (cache[k] = px);
+  };
+})();
+function drawMark(x, y, plat, b) {
+  const m = D.marks[plat === 'switch' ? 'switch' : 'pc'][b];
+  if (!m) return P.MARK_W;
+  m.forEach((row, r) => [...row].forEach((v, c) => { const i = parseInt(v, 16); if (i) { ctx.fillStyle = `rgb(${D.rgb[i].join()})`; ctx.fillRect(x + c, y - 2 + r, 1, 1); } }));
+  return P.MARK_W;
+}
+function drawText(op) {
+  const { lang, plat } = op, codes = op.text, serif = P.serif(lang);
+  let [x, y] = op.at;
+  x += ox;
+  ctx.save();
+  if (op.clip) { ctx.beginPath(); ctx.rect(op.clip[0] + ox, 0, op.clip[1] - op.clip[0], P.OV_H); ctx.clip(); }
+  ctx.fillStyle = `rgb(${op.rgb.join()})`;
+  for (let i = 0; i < codes.length; i++) {
+    const c = codes[i];
+    if (serif ? c === P.FE : c >= 1 && c <= 11) {
+      const b = (serif ? codes[++i] : c) - 1;
+      x += drawMark(x, y, plat, b) + 1;
+      ctx.fillStyle = `rgb(${op.rgb.join()})`;
+      continue;
+    }
+    const g = glyph(lang, c);
+    if (g) g.forEach((row, r) => row.forEach((v, k) => { if (v) ctx.fillRect(x + k, y + r - (serif ? 2 : 0), 1, 1); }));
+    x += serif ? 8 : 6;
+  }
+  ctx.restore();
+}
+function draw() {
+  if (!S.doc) return;
+  V.lang = window.MenuLangs ? MenuLangs.current() : V.lang;
+  if (!['en', 'uk', 'es'].includes(V.lang)) V.lang = 'en';
+  const w = where(), doc = S.doc;
+  if (w.page !== V.page) V.top = 0;
+  V.page = w.page;
+  const want = new Set(V.hidden ? M.hiddenIds(doc) : []);
+  if (w.hidden) want.add(w.id);
+  const extra = hiddenExtras(w.page, V.plat, want);
+  sc = P.scene(doc, w.page, { lang: V.lang, plat: V.plat, tr: trMap(), selId: w.id, top: V.top, extra });
+  V.top = sc.top;
+  const cw = V.aspect === 'wide' ? 427 : 320;
+  ox = Math.trunc((cw - P.OV_W) / 2);
+  if (canvas.width !== cw) canvas.width = cw;
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cw, P.OV_H);
+  for (const op of sc.ops) {
+    if (op.rect) { ctx.fillStyle = `rgb(${op.rgb.join()})`; ctx.fillRect(op.rect[0] + ox, op.rect[1], op.rect[2], op.rect[3]); }
+    else drawText(op);
+  }
+  // editor marks (not in the game): a red frame round a row that is too wide
+  ctx.strokeStyle = '#ff3030'; ctx.lineWidth = 1;
+  for (let i = 0; i < sc.vis; i++) if (sc.rows[sc.top + i].over) ctx.strokeRect(sc.box.x + ox + 3.5, sc.box.y + 8 + i * 12 - 3.5, sc.box.w - 7, 12);
+  fit();
+  tabs(w.page);
+  note(w);
+}
+function fit() {
+  const avail = $('#pvWrap').clientWidth || canvas.width;
+  scale = Math.max(1, Math.floor(avail / canvas.width));
+  canvas.style.width = canvas.width * scale + 'px';
+  canvas.style.height = P.OV_H * scale + 'px';
+}
+function pageName(i) {
+  if (i === 0) return { en: 'Top', uk: 'Головне', es: 'Inicio' }[V.lang] || 'Top';
+  const doc = S.doc, c = doc.cats[i];
+  const opener = Object.keys(doc.rows).find(id => doc.rows[id].type === 'category' && doc.rows[id].opens === c.id);
+  return (opener && ME.textOf(opener, 'label').text) || c.label || c.id;
+}
+function tabs(cur) {
+  const box = $('#pvTabs');
+  const want = S.doc.cats.map((c, i) => `${i}:${pageName(i)}:${i === cur}`).join('|');
+  if (box.dataset.k === want) return;
+  box.dataset.k = want;
+  box.replaceChildren(...S.doc.cats.map((c, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(i === cur));
+    b.textContent = pageName(i); b.addEventListener('click', () => openPage(i));
+    return b;
+  }));
+}
+function note(w) {
+  const over = sc.rows.filter(r => r.over && !r.grey), el = $('#pvNote');
+  const parts = [`${V.lang.toUpperCase()}, ${V.plat === 'pc' ? 'PC' : 'Switch'}: ${sc.n} rows${sc.bar ? ', scroll bar' : ''}.`];
+  if (w.hidden) parts.push('The selected row is hidden: grey here, the game does not show it.');
+  el.replaceChildren(parts.join(' '));
+  if (over.length) {
+    const s = document.createElement('div'); s.className = 'over';
+    s.textContent = 'Too wide (red frame): ' + over.map(r => `${ME.textOf(r.id, 'label').text || r.id} ${r.total} of ${r.budget} px`).join('; ') + '.';
+    el.append(s);
+  }
+}
+
+// ---- preview to tree ----------------------------------------------------------------------------
+function selectRow(page, id) {
+  const doc = S.doc, inPage = doc.cats[page] && doc.cats[page].rows.includes(id);
+  S.sel = inPage ? 'p' + page + ':' + id : 'h:' + id;
+  if (page > 0 && inPage) S.expanded.add(doc.cats[page].id);
+  ME.render();
+  const el = document.querySelector(`#tree [data-key="${CSS.escape(S.sel)}"]`);
+  if (el) el.scrollIntoView({ block: 'nearest' });
+}
+function openPage(i) {
+  const ids = P.pageRows(S.doc, i, V.plat);
+  V.top = 0;
+  if (ids.length) selectRow(i, ids[0]); else { V.page = i; S.sel = null; ME.render(); }
+}
+canvas.addEventListener('click', ev => {
+  if (!sc) return;
+  const r = canvas.getBoundingClientRect();
+  const ux = Math.floor((ev.clientX - r.left) / (r.width / canvas.width)) - ox, uy = Math.floor((ev.clientY - r.top) / (r.height / P.OV_H));
+  const i = P.lineAt(sc, ux, uy);
+  if (i < 0) return;
+  const row = sc.rows[i], cur = where(), d = S.doc.rows[row.id];
+  // a click on the selected row is Cross: a category opens its page, BACK goes to the top page
+  if (i === sc.sel && d.type === 'category' && d.opens) { const pg = S.doc.cats.findIndex(c => c.id === d.opens); if (pg > 0) { openPage(pg); return; } }
+  if (i === sc.sel && d.handler === 'back' && cur.page > 0) {
+    const opener = S.doc.cats[0].rows.find(id => S.doc.rows[id].opens === S.doc.cats[cur.page].id);
+    if (opener) { V.top = 0; selectRow(0, opener); return; }
+  }
+  selectRow(cur.page, row.id);
+});
+canvas.addEventListener('wheel', ev => {
+  if (!sc || sc.n <= sc.vis) return;
+  ev.preventDefault();
+  const i = Math.max(0, Math.min(sc.n - 1, sc.sel + (ev.deltaY > 0 ? 1 : -1)));
+  if (i !== sc.sel) selectRow(where().page, sc.rows[i].id);
+}, { passive: false });
+
+// ---- the switches ----------------------------------------------------------------------------------
+for (const [name, key] of [['pvPlat', 'plat'], ['pvAspect', 'aspect']]) {
+  document.querySelectorAll(`input[name=${name}]`).forEach(inp => {
+    inp.checked = inp.value === V[key];
+    inp.addEventListener('change', () => { if (inp.checked) { V[key] = inp.value; save(); draw(); } });
+  });
+}
+$('#pvHidden').checked = !!V.hidden;
+$('#pvHidden').addEventListener('change', ev => { V.hidden = ev.target.checked; save(); draw(); });
+
+// redraw after every render (it rewrites #status) and every selection in the tree
+let queued = 0;
+const later = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; draw(); }); };
+new MutationObserver(later).observe($('#status'), { childList: true });
+new MutationObserver(later).observe($('#tree'), { attributes: true, attributeFilter: ['class'], subtree: true });
+window.addEventListener('resize', () => { if (sc) fit(); });
+draw();
+window.MenuPreviewUI = { V, draw, scene: () => sc };
 })();
 </script>
 </body>

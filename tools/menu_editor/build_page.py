@@ -6,10 +6,16 @@ The page is one file with no network use. Three things are inlined, so the page 
   default   data/menu/menu_default.json (the built-in layout, byte for byte)
   keys      the menu keys of src/pc/ini_keys.h (PORT_INI_KEYS): NUMBER and CHOICE keys that are not legacy
   handlers  the table `handlers` of src/pc/port_menu.c: the names a row can give as "handler"
+  preview   what the game preview draws with: the 5x7 font of port_menu.c, the face button marks of
+            buttons.c, the serif cells and cmap of the uk and es packs (preview_font.json), the port
+            words, the ini defaults, the C-drawn values of tools/test/menu_dump and the widest value
+            of each row (tools/lang/menu_lang.py)
+  translations  tools/lang/uk/menu.json and tools/lang/es/menu.json: the page opens with all three languages
 
-usage: build_page.py [--check] [--out FILE] [--copy DIR]
+usage: build_page.py [--check] [--out FILE] [--copy DIR] [--fonts REPO]
   --check  write nothing; exit 1 when menu_editor.html is not what this script makes now
   --copy   also copy the page into DIR (play\\win next to sotn.exe)
+  --fonts  first write preview_font.json from the packs of a built tree (REPO/build/...)
 """
 import json
 import re
@@ -75,6 +81,167 @@ def handlers():
     return out
 
 
+# ---- the game preview (<script id="preview-model">): fonts, marks, words, default values ----------
+# preview_font.json: the serif menu cells (mfont.bin) and the code point -> cell map (cmap.bin) of the
+# uk and es packs. The packs are build output, so the cells are kept in git; --fonts writes the file again.
+FONTS = HERE / "preview_font.json"
+BUTTONS = REPO / "src/pc/buttons.c"
+DUMPS = REPO / "tools/test/menu_dump"
+PACKS = {"uk": "build/linux-static/lang/uk", "es": "build/lang/es"}
+
+
+def read_pack(path):
+    """{cells: {code hex: 88 hex digits, 11 rows x 4 bytes}, cmap: [[code point, cell]]} of a pack folder."""
+    import struct
+    m, c = (Path(path) / "mfont.bin").read_bytes(), (Path(path) / "cmap.bin").read_bytes()
+    assert m[:8] == b"SOTNMFN1" and c[:8] == b"SOTNCMAP", path
+    cells = {}
+    for i in range(struct.unpack_from("<I", m, 8)[0]):
+        rec = m[12 + 48 * i:12 + 48 * (i + 1)]
+        cells["%02X" % rec[0]] = rec[4:].hex().upper()
+    cmap = [list(struct.unpack_from("<IB", c, 12 + 8 * i)) for i in range(struct.unpack_from("<I", c, 8)[0])]
+    return {"cells": cells, "cmap": cmap}
+
+
+def write_fonts(root):
+    data = {lang: read_pack(Path(root) / sub) for lang, sub in PACKS.items()}
+    FONTS.write_text(json.dumps(data, indent=0, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    print(f"wrote {FONTS} from {root}")
+
+
+def font5x7():
+    """{char: 7 row bit masks, bit 4 the left pixel} of the 5x7 font of port_menu.c."""
+    text = PORT_MENU.read_text(encoding="utf-8")
+    body = text[text.index("} font[] = {"):]
+    body = body[:body.index("\n};")]
+    out = {}
+    for m in re.finditer(r"\{'(\\.|[^\\'])', G\(([^)]*)\)\}", body):
+        rows = re.findall(r'"([.#]{5})"', m.group(2))
+        assert len(rows) == 7, m.group(0)
+        out[m.group(1)[-1]] = [int(r.replace("#", "1").replace(".", "0"), 2) for r in rows]
+    assert len(out) > 50 and "A" in out and "<" in out, "port_menu.c: font not read"
+    return out
+
+
+def face_marks():
+    """The face button marks 0..3 (Square/West, Circle/East, Cross/South, Triangle/North) of the Switch and
+    PSX sets as Buttons_Rows of buttons.c draws them: 11 strings of 11 colour indexes, and the colours."""
+    src = BUTTONS.read_text(encoding="utf-8")
+    block = lambda name: src[src.index(name):src.index("};", src.index(name))]
+    disc = re.findall(r'"([.#]{11})"', block("art[][11]"))[:11]
+    glyphs = {}
+    for name, w in (("big[]", 5), ("sym7[]", 7)):
+        for m in re.finditer(r'"(.)"((?:\s*"[.#]+")+)', block(name)):
+            glyphs[m.group(1)] = (w, "".join(re.findall(r'"([.#]+)"', m.group(2))))
+    ink = {"INK_W": 1}
+    names = re.search(r"enum \{ INK_W = 1, (PS_T) = 3, ([^}]*)\}", src)
+    for i, n in enumerate([names.group(1)] + [x.strip() for x in names.group(2).split(",") if x.strip()]):
+        ink[n] = 3 + i
+    sets = re.findall(r'\{(DISC|TAB_L|TAB_R|PILL|DPAD), "([^"]*)"(?:, (\w+))?\}', block("sets[BUTTON_SETS]"))
+    rgb = [list(map(int, x)) for x in re.findall(r"\{(\d+), (\d+), (\d+)\}", block("g_ButtonRgb"))]
+    assert len(disc) == 11 and len(sets) == 33 and len(rgb) >= 11, "buttons.c: tables not read"
+    inside = lambda x, y: 0 <= x < 11 and 0 <= y < 11 and disc[y][x] == "#"
+    out = {}
+    for plat, k in (("switch", 0), ("pc", 2)):
+        marks = []
+        for b in range(4):
+            shape, t, ik = sets[k * 11 + b]
+            assert shape == "DISC", (plat, b)
+            px = [[1 if disc[y][x] == "#" else 0 for x in range(11)] for y in range(11)]
+            if ik:
+                c = ink[ik]
+                for y in range(11):
+                    for x in range(11):
+                        if px[y][x] and inside(x - 1, y) and inside(x + 1, y) and inside(x, y - 1) and inside(x, y + 1):
+                            px[y][x] = 2
+                gw, g = glyphs[t[0]]
+                for y in range(7):
+                    for x in range(gw):
+                        if g[y * gw + x] == "#":
+                            px[2 + y][(11 - gw) // 2 + x] = c
+            else:
+                gw, g = glyphs[t[0]]
+                for y in range(7):
+                    for x in range(5):
+                        if g[y * 5 + x] == "#":
+                            px[2 + y][3 + x] = 0
+            marks.append(["".join("%x" % v for v in row) for row in px])
+        out[plat] = marks
+    return {"marks": out, "rgb": rgb}
+
+
+def ini_defaults():
+    """{key: default} of the NUMBER and CHOICE keys of ini_keys.h (a CHOICE default is the index)."""
+    out = {}
+    for line in INI_KEYS.read_text(encoding="utf-8").splitlines():
+        m = re.match(r"\s*(?:NUMBER|CHOICE)\((\w+), [\w.]+, (-?\d+),", line)
+        if m:
+            out[m.group(1)] = int(m.group(2))
+    return out
+
+
+def dump_values(layout, hds):
+    """{lang: {pc|switch: {handler: value field}}} from the menu_dump baselines: the value of every row
+    whose handler draws the value in C (the default settings of a first run)."""
+    kinds = {h["name"]: h["kind"] for h in hds}
+    out = {}
+    for f in sorted(DUMPS.glob("*.txt")):
+        lang, plat = f.stem.split(".")
+        vals = out.setdefault(lang, {}).setdefault(plat, {})
+        for line in f.read_text(encoding="utf-8").splitlines():
+            if line.startswith("#") or not line:
+                continue
+            _page, rid, _label, value, _help = line.split("\t")
+            h = layout["rows"].get(rid, {}).get("handler")
+            if h and kinds.get(h) in ("value", "custom") and value != "-":
+                vals[h] = value
+    return out
+
+
+def value_widths(layout, hds):
+    """{lang: {signature: px}}: the widest value a row can show, after the squeeze of DrawMain, as
+    tools/lang/menu_lang.py width counts it. Signatures: "h:<handler>" for a row whose handler draws the
+    value, "<type>:<ini>:<format>:<restart 0|1>" for the others (every ini key in each type it allows)."""
+    sys.path.insert(0, str(REPO / "tools/lang"))
+    import menu_lang as ml
+    ids = ml.port_ids(PORT_MENU.read_text(encoding="utf-8"))
+    keys = ml.ini_keys(INI_KEYS.read_text(encoding="utf-8"))
+    value_h = [h["name"] for h in hds if h["kind"] in ("value", "custom")]
+    rows = [dict(r) for r in layout["rows"].values()]
+    rows += [{"type": "custom", "handler": h} for h in value_h]
+    for k, v in keys.items():
+        types = ["number"] + (["toggle"] if v[1:] == (0, 1) else []) if v[0] == "number" else \
+            ["choice"] + (["toggle"] if len(v[1]) == 2 else [])
+        rows += [{"type": t, "ini": k, "restart": rs} for t in types for rs in (False, True)]
+    out = {}
+    for lang in ml.LANGS:
+        words, sig = ml.Words(lang, ids), {}
+        for r in rows:
+            h = r.get("handler", "")
+            if r["type"] not in ("toggle", "number", "choice", "custom"):
+                continue
+            key = "h:" + h if h in value_h else "%s:%s:%s:%d" % (r["type"], r.get("ini", ""), r.get("format", ""), bool(r.get("restart")))
+            variants = ml.value_variants(r, keys, None)
+            if variants and key not in sig:
+                sig[key] = max(words.squeezed_w(v) for v in variants)
+        out[lang] = sig
+    return out
+
+
+def preview():
+    layout = json.loads(DEFAULT.read_text(encoding="utf-8"))
+    hds = handlers()
+    sys.path.insert(0, str(REPO / "tools/lang"))
+    import menu_lang as ml
+    ids = ml.port_ids(PORT_MENU.read_text(encoding="utf-8"))
+    fonts = json.loads(FONTS.read_text(encoding="utf-8"))
+    words = {lang: json.loads((REPO / "tools/lang" / lang / f"{pre}_port.json").read_text(encoding="utf-8"))
+             for lang, pre in (("uk", "ua"), ("es", "es"))}
+    return {"font": font5x7(), **face_marks(), "serif": fonts, "words": words,
+            "P": {n: ids[n] for n in ("P_ON", "P_OFF", "P_OK", "P_BACK")},
+            "ini": ini_defaults(), "values": dump_values(layout, hds), "widths": value_widths(layout, hds)}
+
+
 def js(value):
     # safe inside <script>: no "</"; ensure_ascii keeps U+2028/9 escaped
     s = json.dumps(value, ensure_ascii=True, indent=None)
@@ -87,6 +254,9 @@ def build():
         "/*@@DEFAULT@@*/": js(DEFAULT.read_text(encoding="utf-8")),
         "/*@@KEYS@@*/": js(ini_keys()),
         "/*@@HANDLERS@@*/": js(handlers()),
+        "/*@@PREVIEW@@*/": js(preview()),
+        "/*@@TRANSLATIONS@@*/": js({lang: json.loads((REPO / "tools/lang" / lang / "menu.json").read_text(encoding="utf-8"))
+                                    for lang in ("uk", "es")}),
     }
     for marker, value in repl.items():
         quoted = '"' + marker + '"'  # the source holds the marker as a string, so it is valid JS
@@ -96,6 +266,8 @@ def build():
 
 
 def main(argv):
+    if "--fonts" in argv:
+        write_fonts(argv[argv.index("--fonts") + 1])
     page = build()
     out = OUT
     if "--out" in argv:

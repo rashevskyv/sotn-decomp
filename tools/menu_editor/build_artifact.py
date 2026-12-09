@@ -3,11 +3,12 @@
 """Build the Artifact (claude.ai page) variant of the menu editor.
 
 It takes the page that build_page.py makes (menu_editor.src.html with the default layout, ini keys and
-handlers inlined) and changes it by text replacement only: the model script and the page script stay byte
-for byte the same (tools/test/run.py checks it). What it adds:
+handlers inlined) and changes it by text replacement only: the model, page, language and preview scripts
+stay byte for byte the same (tools/test/run.py checks it). What it adds:
   * <title> first, a claude:search meta, viewport-fit=cover with safe-area padding, light and dark theme tokens
   * big touch targets, and Rename / Help text buttons on every row (a tablet has no F2 and no double click)
-  * a third script, id="cloud": Save to cloud / Load from cloud through the artifact `db` capability, a note
+  * a last script, id="cloud": Save to cloud / Load from cloud through the artifact `db` capability (the layout
+    and every language in one click; on open a banner offers a cloud save that differs from the page), a note
     "message to Claude", the source line, and Download through the `downloads` capability
     (or Copy when downloads is not available)
 The page works without any capability: then it is the standalone editor (downloads as before).
@@ -135,7 +136,7 @@ M.def = function () {
 document.addEventListener('change', ev => { if (ev.target.matches && ev.target.matches('#fileIn, #fileTr')) pendingNames = [...ev.target.files].map(f => f.name).join(', '); }, true);
 window.addEventListener('drop', ev => { if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length) pendingNames = [...ev.dataTransfer.files].map(f => f.name).join(', '); }, true);
 $('#bNewTr').addEventListener('click', () => { if (S.tr && !Object.keys(S.tr.map).length) src.tr = { label: 'new, empty', text: trText({}) }; });
-if (S.doc) src.layout = { label: 'browser copy from your last visit', text: M.serializeLayout(S.doc) };
+if (S.doc) src.layout = { label: ME.startedDefault ? 'built-in default' : 'browser copy from your last visit', text: M.serializeLayout(S.doc) };
 if (S.tr) src.tr = { label: 'browser copy from your last visit', text: trText(S.tr.map) };
 ready = true;
 
@@ -146,8 +147,10 @@ function refresh() {
     const s = src.layout || { label: 'unknown', text: null };
     a.textContent = 'Menu: ' + s.label + (s.text !== M.serializeLayout(S.doc) ? ', edited since' : '');
   }
-  t.hidden = !S.tr;
-  if (S.tr) { const s = src.tr || { label: 'unknown', text: null }; t.textContent = `Translation ${S.tr.lang}: ` + s.label + (s.text !== trText(S.tr.map) ? ', edited since' : ''); }
+  // the languages of the switch at the top: as shipped with the game, or edited
+  const shipped = (window.MenuLangs && MenuLangs.SHIPPED) || {};
+  t.hidden = !S.trs;
+  if (S.trs) t.textContent = 'Translations: ' + Object.keys(S.trs).sort().map(l => `${l} ${shipped[l] && trText(S.trs[l]) === trText(shipped[l]) ? 'as shipped' : 'edited'}`).join(', ');
   let text;
   if (dbState === 'none') text = 'Cloud: not available, this page does not run as an Artifact. Download works as in the standalone page.';
   else if (dbState === 'connecting') text = 'Cloud: connecting...';
@@ -174,10 +177,15 @@ function gather() {
     v.filter(x => x.lvl === 'error').forEach(x => errs.push(x.msg)); v.filter(x => x.lvl === 'warn').forEach(x => warns.push(x.msg));
     items.push({ id: 'layout', text: M.serializeLayout(S.doc), what: 'layout', extra: { warnings: warns.length } });
   }
-  if (S.tr) {
-    const v = M.validateTr(S.tr.map, S.doc);
-    v.filter(x => x.lvl === 'error').forEach(x => errs.push('translation: ' + x.msg)); v.filter(x => x.lvl === 'warn').forEach(x => warns.push('translation: ' + x.msg));
-    items.push({ id: 'lang_' + S.tr.lang, text: M.serializeTr(S.tr.map, S.doc), what: 'translation ' + S.tr.lang, extra: { lang: S.tr.lang } });
+  // every language at once: the shown one (S.tr) and the others the language switch keeps (S.trs)
+  const trs = Object.assign({}, S.trs || {});
+  if (S.tr) trs[S.tr.lang] = S.tr.map;
+  for (const lang of Object.keys(trs).sort()) {
+    if (S.doc && trs[lang]) {
+      const v = M.validateTr(trs[lang], S.doc);
+      v.filter(x => x.lvl === 'error').forEach(x => errs.push(`${lang}: ` + x.msg)); v.filter(x => x.lvl === 'warn').forEach(x => warns.push(`${lang}: ` + x.msg));
+      items.push({ id: 'lang_' + lang, text: M.serializeTr(trs[lang], S.doc), what: 'translation ' + lang, extra: { lang } });
+    }
   }
   const note = $('#cNote').value.trim();
   if (note || (cloud.note && cloud.note.text)) items.push({ id: 'note', text: note, what: 'note', extra: {} });
@@ -205,7 +213,7 @@ async function saveCloud(force) {
       done.push(it.what);
       if (it.id === 'layout') { cloud.layout = rec; src.layout = { label: 'cloud saved ' + fmt(rec.updated), text: it.text }; }
       else if (it.id === 'note') cloud.note = rec;
-      else { if (!cloud.langs.includes(it.id)) cloud.langs.push(it.id); src.tr = { label: 'cloud saved ' + fmt(rec.updated), text: trText(S.tr.map) }; }
+      else { if (!cloud.langs.includes(it.id)) cloud.langs.push(it.id); if (S.tr && it.id === 'lang_' + S.tr.lang) src.tr = { label: 'cloud saved ' + fmt(rec.updated), text: trText(S.tr.map) }; }
     }
     cloud.checked = true; cloud.failed = '';
     cmsg((done.length ? `Saved to the cloud at ${fmt(new Date().toISOString())}: ${done.join(', ')}.` : 'The cloud already has this.') +
@@ -233,31 +241,33 @@ async function loadCloud() {
   const d = await peek();
   busy = false;
   if (!d) { cmsg('Cloud load failed: ' + cloud.failed + '.', 'err'); refresh(); return; }
-  const lang = langIn(), trDoc = d['lang_' + lang], parts = [];
-  if (!cloud.layout && !trDoc && !d.note) { cmsg('Nothing is saved in the cloud yet.' + (cloud.checked ? '' : ' (The answer is not confirmed: try again online.)'), 'warn'); refresh(); return; }
-  let lay = null, tr = null;
+  const parts = [], trs = {};
+  if (!cloud.layout && !cloud.langs.length && !d.note) { cmsg('Nothing is saved in the cloud yet.' + (cloud.checked ? '' : ' (The answer is not confirmed: try again online.)'), 'warn'); refresh(); return; }
+  let lay = null;
   mine++;
   try {
     if (cloud.layout) lay = M.parseLayout(cloud.layout.text);
-    if (trDoc && typeof trDoc.text === 'string') tr = M.parseTr(trDoc.text);
+    for (const k of cloud.langs) if (typeof d[k].text === 'string') trs[k.slice(5)] = M.parseTr(d[k].text).map;
   } catch (e) { mine--; cmsg('The saved file does not open: ' + e.message + '. Nothing changed.', 'err'); refresh(); return; }
   mine--;
-  if (lay || tr) {
+  const langs = Object.keys(trs).sort();
+  if (lay || langs.length) {
     if (lay) parts.push('menu');
-    if (tr) parts.push('translation ' + lang);
+    if (langs.length) parts.push('translations ' + langs.join(', '));
     ME.edit(() => {
       if (lay) { S.doc = lay.doc; S.sel = null; S.expanded = new Set(); src.layout = { label: 'cloud saved ' + fmt(cloud.layout.updated), text: M.serializeLayout(lay.doc) }; }
-      if (tr) {
-        if (!S.doc) { mine++; S.doc = M.def(); mine--; }
-        S.tr = { lang, map: tr.map, orig: M.clone(tr.map) }; S.mode = 'tr'; $('#langIn').value = lang;
-        src.tr = { label: 'cloud saved ' + fmt(trDoc.updated), text: trText(tr.map) };
+      if (!S.doc) { mine++; S.doc = M.def(); mine--; }
+      S.trs = Object.assign(S.trs || {}, trs);
+      if (S.tr && trs[S.tr.lang]) {
+        S.tr = { lang: S.tr.lang, map: trs[S.tr.lang], orig: M.clone(trs[S.tr.lang]) };
+        src.tr = { label: 'cloud saved ' + fmt(d['lang_' + S.tr.lang].updated), text: trText(S.tr.map) };
       }
       return null;
-    }, 'Loaded from the cloud: ' + parts.join(', ') + '. Undo brings back what was open.');
+    }, 'Loaded from the cloud: ' + parts.join(', ') + '. Undo brings back the menu that was open.');
   }
   if (d.note && typeof d.note.text === 'string') { $('#cNote').value = d.note.text; parts.push('note'); }
-  const others = cloud.langs.filter(k => k !== 'lang_' + lang).map(k => k.slice(5));
-  cmsg(`Loaded from the cloud: ${parts.join(', ')}.` + (!trDoc && others.length ? ` Translations in the cloud: ${others.join(', ')} (type the language code, then Load again).` : '') +
+  clearBanner();
+  cmsg(`Loaded from the cloud: ${parts.join(', ')}.` +
     (lay && lay.notes.length ? ` The editor adjusted ${lay.notes.length} thing${lay.notes.length > 1 ? 's' : ''} while opening.` : ''), 'ok');
   refresh();
 }
@@ -319,6 +329,12 @@ use('db').then(async x => {
   if (!x) return;
   const d = await peek();
   if (d && d.note && typeof d.note.text === 'string' && !$('#cNote').value) $('#cNote').value = d.note.text;
+  // a cloud save that is not what the page shows: offer it, the open menu stays until you press Load
+  const trDiffers = d && S.doc && cloud.langs.some(k => S.trs && S.trs[k.slice(5)] && d[k].text !== M.serializeTr(S.trs[k.slice(5)], S.doc));
+  if (S.doc && ((cloud.layout && M.serializeLayout(S.doc) !== cloud.layout.text) || trDiffers)) {
+    const when = (cloud.layout || d[cloud.langs[0]]).updated;
+    banner(`Cloud save from ${fmt(when)}. This page shows ${ME.startedDefault ? 'the standard menu' : 'your browser copy'}.`, button('Load it', loadCloud, true), button('Not now', clearBanner));
+  }
   refresh();
 });
 refresh();
@@ -342,11 +358,11 @@ def build():
                         '<!-- GENERATED by build_artifact.py from menu_editor.src.html. Edit the .src.html file or build_artifact.py, not this one. -->')
     page = replace_once(page, 'content="width=device-width, initial-scale=1"', 'content="width=device-width, initial-scale=1, viewport-fit=cover"')
     page = replace_once(page, "</style>\n</head>", CSS + "</style>\n</head>")
-    page = replace_once(page, "<h1>SOTN native: menu editor</h1>", "<h1>SOTN native: menu editor</h1>" + BLOCK)
-    page = replace_once(page, "The page edits the file in your browser and sends nothing anywhere.",
-                        "The page edits the file in your browser. It sends data to the cloud only when you press Save to cloud.")
-    page = replace_once(page, "      <li>Edit: layout (English)",
-                        "      <li>On a tablet: tap Rename or Help text on a row, use the arrow buttons and Move to... to reorder, and the eye to hide. Dragging a row may not work on touch. Normal flow: Save to cloud, then tell Claude on the PC to apply the menu. Download or Copy is only a backup.</li>\n      <li>Edit: layout (English)")
+    page = replace_once(page, "<header>\n", "<header>\n" + BLOCK)
+    page = replace_once(page, "The page edits in your browser and sends nothing anywhere.",
+                        "The page edits in your browser. It sends data to the cloud only when you press Save to cloud (the menu and all three languages).")
+    page = replace_once(page, "      <li>A hidden row is not",
+                        "      <li>On a tablet: tap Rename or Help text on a row, use the arrow buttons and Move to... to reorder, and the eye to hide. Dragging a row may not work on touch. Normal flow: Save to cloud, then tell Claude on the PC to apply the menu. Download or Copy is only a backup.</li>\n      <li>A hidden row is not")
     page = replace_once(page, "</body>", JS + "</body>")
     return page
 

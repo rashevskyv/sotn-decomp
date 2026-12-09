@@ -111,9 +111,10 @@ Exit code 1: a row is over the budget and not known.
 `tools/menu_editor/menu_editor.html` is a page that edits `menu.json` (and a translation file) with the mouse.
 It is one file: no network, no other file. Open it from disk in Chrome or Edge. A copy lies next to `sotn.exe` (`play\win\menu_editor.html`).
 
-* Open `menu.json` (button, or drop the file on the page), or start from the built-in layout.
+* The page opens with the built-in layout and the shipped translations (`tools/lang/uk/menu.json`, `tools/lang/es/menu.json`). The EN / UK / ES switch at the top picks the language of the tree, of a rename and of the preview. Files (open `menu.json`, a translation, downloads) are under "Advanced: files".
+* "How it looks in the game": a canvas that draws the selected page as `DrawMain` and `Box` of `port_menu.c` do, with the 5x7 font of `port_menu.c`, the serif cells and `cmap.bin` of the uk and es packs (kept in `tools/menu_editor/preview_font.json`; `build_page.py --fonts <built tree>` writes it again) and the face button marks of `buttons.c`. PC or Switch rows, 4:3 or 16:9, the scroll bar past 11 rows, the yellow selected row, the help under the box. Values are those of a first run: toggle, number and choice values come from the ini defaults, values that C draws (a handler) from the `menu_dump` baselines. A red frame marks a row that is wider than the box with its widest value (the rule of `menu_lang.py width`). A click on a row selects it in the tree; a click on the selected row opens its page (BACK goes back). Test `menu_editor_preview` checks the model against every `menu_dump` baseline.
 * The tree shows the top page; a category row opens as a node with the rows of its page. Each row shows its label, type, ini key, handler and platform.
-* Rename: double-click or `F2` (help line: `Shift+F2`). The mode switch picks what a rename changes: the layout (English `label`) or the open translation file (`lang/<xx>/menu.json`). A layout label is plain ASCII, capitals.
+* Rename: double-click or `F2` (help line: `Shift+F2`). EN changes the layout (English `label`), UK and ES change that translation (`lang/<xx>/menu.json`). A layout label is plain ASCII, capitals.
 * Move: drag a row (a line shows where it lands) or use `Alt+Up`, `Alt+Down`, the "Move to..." button, or `M`. A category row stays in the top page.
 * Hide: the eye button or `Delete`. A hidden row goes to the Hidden bin; drag it back or press its eye.
 * Add a row for an existing ini key or an action ("Add row..."). Only a row that is not in the built-in layout can be deleted.
@@ -123,12 +124,12 @@ It is one file: no network, no other file. Open it from disk in Chrome or Edge. 
 
 What a hidden row is in the file: it is left out of the `rows` list of every page and stays in the `rows` object. The loader accepts a row that no page lists (it is read, checked and not shown; the built-in file has one: `map_100`), so the row can come back later. A hidden row still counts for the 128 rows and the 2048 tokens.
 The editor does not hide the rows `back` and `close`, the rows that open a page, nor the last row of the top page.
-A layout rename changes the English `label` only: under uk and es a row with a `word` shows the port word, so rename such a row in the translation file.
-The width of a label is not checked in the page: use `tools/lang/menu_lang.py width`.
+A layout rename changes the English `label` only: under uk and es a row with a `word` shows the port word, so rename such a row with UK or ES picked.
+The preview marks rows that are too wide; `tools/lang/menu_lang.py width` stays the exact check (known overflows, other layouts).
 
 The page is made by `tools/menu_editor/build_page.py` from `menu_editor.src.html`. The script inlines `data/menu/menu_default.json`, the menu keys of `src/pc/ini_keys.h` and the handlers of `src/pc/port_menu.c`. Run it after a change to one of those files (`python3 tools/menu_editor/build_page.py --copy <game folder>`); the test `menu_editor` of `tools/test/run.py offline` fails when the page is out of date.
 
-An Artifact variant for a tablet (claude.ai page with cloud save through the `db` capability) is made by `python3 tools/menu_editor/build_artifact.py [--out FILE]`. It changes the generated page by text replacement only: the model and page scripts stay byte for byte the same (test `menu_editor_artifact`).
+An Artifact variant for a tablet (claude.ai page with cloud save through the `db` capability) is made by `python3 tools/menu_editor/build_artifact.py [--out FILE]`. It changes the generated page by text replacement only: the model, page, language and preview scripts stay byte for byte the same (test `menu_editor_artifact`). Save to cloud stores the layout and every language in one click; Load from cloud restores them all. On open, a banner offers a cloud save that differs from the page; the page shows the standard menu until you press Load it.
 
 ## Hard limits
 
