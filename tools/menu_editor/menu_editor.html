@@ -991,8 +991,7 @@ $('#problems').addEventListener('click', ev => {
 });
 $('#problems').addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches('a')) ev.target.click(); });
 // open the groups that hold the row, then focus its first slot
-function goToRow(id) {
-  const page = S.doc.cats.findIndex(c => c.rows.includes(id));
+function goToRow(id, page = S.doc.cats.findIndex(c => c.rows.includes(id))) {
   if (page > 0) S.expanded.add(S.doc.cats[page].id);
   S.sel = slotKey(page, id); render();
   const el = $(`[data-key="${CSS.escape(S.sel)}"]`); if (el) { el.focus(); el.scrollIntoView({ block: 'center' }); }
@@ -1084,7 +1083,7 @@ function moveDialog(ref) {
   S.doc.cats.forEach((c, i) => {
     const err = i === here ? 'the row is here' : M.canPlace(S.doc, id, i, here);
     items.push({ label: pageTitle(i), sub: err || `${c.rows.length} rows, goes to the end`, dis: !!err,
-                 go: () => { if (edit(() => M.place(S.doc, id, i, c.rows.length, here), `Moved "${nameOf(id)}" to ${pageTitle(i)}.`)) goToRow(id); } });
+                 go: () => { if (edit(() => M.place(S.doc, id, i, c.rows.length, here), `Moved "${nameOf(id)}" to ${pageTitle(i)}.`)) goToRow(id, i); } });
   });
   if (here >= 0) {
     const err = M.blockHide(S.doc, id);
