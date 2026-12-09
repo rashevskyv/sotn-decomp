@@ -701,7 +701,8 @@ def menu_cmap(mrows=None):
     out = {}
     for ch in sorted(set(TABLE_INDEX) | set(UK_CODE) | set(HOMOGLYPHS) | {"З", "№"}):
         code = cells_of(ch, ua=True, menu=True)[0]
-        if code is not None and (ch in TABLE_INDEX or code in mrows):
+        # 0xFE and 0xFF (邪, 月) are the mark escape and the end mark of a menu line: no cell
+        if code is not None and code < 0xFE and (ch in TABLE_INDEX or code in mrows):
             out[ord(ch)] = code
     return out
 
