@@ -30,6 +30,7 @@
 #include "dra.h"
 #include "dra_bss.h"
 #include "rewind.h"
+#include "ini_keys.h"
 #include <scratchpad.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -788,6 +789,10 @@ static bool In(const Seg* g, const void* p) {
 
 void Rewind_Init(int testSeconds) {
     u32 top[LEN(s_ovl)] = {0}, core = 0;
+    if (!g_Rewind && testSeconds <= 0) {
+        fprintf(stderr, "[rewind] off: rewind = 0\n");
+        return;
+    }
     s_core[0] = (Seg){(u8*)g_RewindDataLo, g_RewindDataHi - g_RewindDataLo, 0,
                       "core", "data", (u8*)g_RewindDataLo};
     s_core[1] = (Seg){(u8*)g_RewindBssLo, g_RewindBssHi - g_RewindBssLo, 0,

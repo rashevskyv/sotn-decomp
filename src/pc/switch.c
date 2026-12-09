@@ -36,8 +36,16 @@ const char* Switch_Init(void) {
     rename(SWITCH_DIR "/sotn.log", SWITCH_DIR "/sotn.prev.log");
     freopen(SWITCH_DIR "/sotn.log", "w", stderr);
     setvbuf(stdout, NULL, _IONBF, 0);
-    setvbuf(stderr, NULL, _IONBF, 0);
+    // log_sync = 0: the [frame] line flushes each second, exit and the
+    // crash handler flush the rest
+    setvbuf(stderr, NULL, _IOFBF, 16 << 10);
+    g_Rewind = 0; // Switch default: no keyframe read-back each second
     PortIni_Load(SWITCH_DIR "/sotn.ini");
+    if (g_LogSync) { // every line at once, as before
+        fflush(stderr);
+        freopen(SWITCH_DIR "/sotn.log", "a", stderr);
+        setvbuf(stderr, NULL, _IONBF, 0);
+    }
     SwitchNx_InitAppletEvents();
     SwitchNx_InitHomeSave();
     {

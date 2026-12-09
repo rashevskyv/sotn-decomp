@@ -692,7 +692,7 @@ static u16 MenuButtons(u16 pressed, int open) {
         if (!down[i]) {
             down[i] = 1;
             as[i] = menu ? give[i] : 0;
-            if (i != NORTH) {
+            if (i != NORTH && g_LogSync) {
                 fprintf(stderr, "[pad] %s button: %s\n",
                         i == SOUTH ? "bottom" : "right",
                         as[i] == PAD_CROSS      ? "ok (cross)"
@@ -4355,7 +4355,9 @@ void PortMenu_OnRoom(const RoomLoadDef* def, int cx, int cy) {
             (cy - r->top) * 256 + (PLAYER.posY.i.hi & 0xFF));
     fflush(stderr);
 #ifdef __SWITCH__
-    fsync(fileno(stderr)); // the last line names the room if the game hangs
+    if (g_LogSync) { // the last line names the room if the game hangs
+        fsync(fileno(stderr));
+    }
 #endif
 }
 

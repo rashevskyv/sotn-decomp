@@ -46,6 +46,8 @@ int g_GlitchRing = INI_DEFAULT_glitch_ring;
 int g_AlbumRingFps = INI_DEFAULT_album_ring_fps;
 int g_AlbumRingSecs = INI_DEFAULT_album_ring_secs;
 int g_AlbumRingHome = INI_DEFAULT_album_ring_home;
+int g_Rewind = INI_DEFAULT_rewind; // Switch_Init sets 0 before the load
+int g_LogSync = INI_DEFAULT_log_sync;
 
 extern int g_BackgroundInput; // default and storage in PsyZ
 extern int g_WarpMapPick;

@@ -85,10 +85,12 @@
     NUMBER(dialogue_skip, g_DialogSkip, 0, 0, 1, BOOL, SAVE, "Let Start fast-forward dialogue and Cross reveal or advance each box.") \
     NUMBER(prologue_fast_forward, g_PrologueFF, 1, 0, 1, BOOL, SAVE, "Let holding Cross run the prologue text scroll four times faster.") \
     NUMBER(menu_fill_screen, g_MenuFill, 1, 0, 1, BOOL, SAVE, "Fill the wide screen with the pause, status, and equip menus.") \
-    NUMBER(glitch_ring, g_GlitchRing, 1, 0, 1, BOOL, SAVE, "Keep recent PNG frames for visual bug reports.") \
+    NUMBER(glitch_ring, g_GlitchRing, 0, 0, 1, BOOL, SAVE, "Keep recent PNG frames for visual bug reports.") \
     NUMBER(album_ring_fps, g_AlbumRingFps, 30, 0, 60, CLAMP, SAVE, "Set the bug frame ring sample rate in frames per second. 0 disables it.") \
     NUMBER(album_ring_secs, g_AlbumRingSecs, 7, 1, 30, CLAMP, SAVE, "Set how many seconds of bug frames to keep, within the memory limit.") \
-    NUMBER(album_ring_home, g_AlbumRingHome, 0, 0, 1, BOOL, SAVE, "Save recordings/ring_home.bin when the Switch HOME menu opens.")
+    NUMBER(album_ring_home, g_AlbumRingHome, 0, 0, 1, BOOL, SAVE, "Save recordings/ring_home.bin when the Switch HOME menu opens.") \
+    NUMBER(rewind, g_Rewind, 1, 0, 1, BOOL, SAVE, "Keep the last 30 seconds of play for rewind. 0 saves a VRAM read and a state compare every second. Read at start. The Switch default is 0.") \
+    NUMBER(log_sync, g_LogSync, 0, 0, 1, BOOL, SAVE, "Write every sotn.log line at once, sync the file to the SD card every second and on room changes, and log every button. 0 buffers the log, which is faster.")
 
 // clang-format on
 
@@ -105,6 +107,7 @@ enum {
 
 extern int g_EquipSortHand, g_EquipSortBody;
 extern int g_Minimap, g_MinimapSize, g_MinimapX, g_MinimapY;
+extern int g_Rewind, g_LogSync;
 extern int g_IniScale; // 0 before an INI or CLI option sets the scale
 void PortIni_Load(const char* path);
 void PortIni_Save(void);

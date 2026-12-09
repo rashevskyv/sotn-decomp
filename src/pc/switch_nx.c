@@ -240,7 +240,9 @@ unsigned SwitchNx_Pad(int sticks[2][2], unsigned* raw_buttons) {
                 *raw_buttons |= 1u << b;
             }
         }
-        if (style != slots[i].style || mask != slots[i].previous) {
+        extern int g_LogSync; // sotn.ini
+        if (g_LogSync &&
+            (style != slots[i].style || mask != slots[i].previous)) {
             fprintf(stderr, "[pad] %s slot %d mask 0x%08x\n", name, i, mask);
         }
         if (style != slots[i].style) {
