@@ -671,17 +671,15 @@ def t_menu_editor(_o):
         for word in ("HD DUMP", "LOADING TEXT"):
             lines = [x for x in text.splitlines() if "\t" + word + "\t" in x]
             assert lines and all(x.startswith("none\t") for x in lines), f"{word} is still in a page"
-        # the defaults the page writes: the dump shows them (PC and Switch); a build without the
-        # "defaults" reader (docs/MENU_JSON.md "Defaults") prints no [defaults] line and is skipped
+        # the defaults the page writes: the game reads them (docs/MENU_JSON.md "Defaults") and
+        # the dump shows them, on PC and on Switch
         got = {}
         for view, flags in (("pc", []), ("switch", ["--dump-menu-switch"])):
             d = subprocess.run(args[:3] + flags + ["--menu-json", defaults_out], cwd=tmp, env=env,
                                capture_output=True, timeout=60)
             derr = d.stderr.decode("utf-8", "replace")
-            if "[defaults]" not in derr:
-                return "model test ok; the saved default and an edited layout load in the game; " \
-                       "this build reads no defaults, their game check is skipped"
-            assert d.returncode == 0 and "skipped" not in derr and "ignored" not in derr, derr[-600:]
+            assert d.returncode == 0 and "[defaults]" in derr, derr[-600:]
+            assert "skipped" not in derr and "ignored" not in derr, derr[-600:]
             got[view] = {x.split("\t")[1]: x.split("\t")[3] for x in d.stdout.decode().splitlines()
                          if x and not x.startswith("#")}
         for view, size in (("pc", "< 7X5 >"), ("switch", "< 4X4 >")):
