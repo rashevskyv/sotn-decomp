@@ -59,12 +59,12 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   // blocked
   ok(/BACK/.test(M.hide(d, 'back')), 'BACK cannot be hidden');
   ok(/CLOSE/.test(M.hide(d, 'close')), 'CLOSE cannot be hidden');
-  // a category row hides its page; the layout stays valid
+  // a row that opens a page cannot be hidden
   const e = fresh();
-  ok(M.hide(e, 'cat_developer') === null);
-  ok(errs(e).length === 0, JSON.stringify(errs(e)));
-  ok(M.show(e, 'cat_developer', M.def()) === null);
-  ok(e.cats[0].rows.join() === fresh().cats[0].rows.join(), 'a page comes back in place');
+  ok(/opens a page/.test(M.hide(e, 'cat_developer')) && e.cats[0].rows.includes('cat_developer'));
+  ok(M.hide(e, 'cat_cheats') === null, 'a category row with a handler and no page can be hidden');
+  // a bad file cannot make the editor fail
+  assert.throws(() => M.parseLayout('{"version":1,"categories":[],"rows":{}}'), /top page/);
   // the top page keeps one row
   const t = { cats: [{ id: 'top', rows: ['close'] }], rows: { close: { type: 'action', handler: 'close', label: 'CLOSE' } }, meta: { origin: {} } };
   ok(M.blockHide(t, 'close') !== null);
@@ -223,7 +223,7 @@ if (process.argv.includes('--round-out')) {
 if (process.argv.includes('--edit-out')) {
   const out = process.argv[process.argv.indexOf('--edit-out') + 1];
   const d = fresh();
-  assert.strictEqual(M.hide(d, 'cat_developer'), null);      // a whole page hidden
+  assert.strictEqual(M.hide(d, 'hd_dump'), null);            // a developer row hidden
   assert.strictEqual(M.hide(d, 'show_loading_text'), null);  // one row hidden
   assert.strictEqual(M.place(d, 'minimap', 1, 0, 1), null);  // moved to the top of its page
   assert.strictEqual(M.place(d, 'cat_controls', 0, 1, 0), null); // a category moved up

@@ -125,7 +125,8 @@ footer { max-width: 1100px; margin: 12px auto 40px; padding: 0 12px; color: var(
     <summary>How to use</summary>
     <ul>
       <li>Open your <code>menu.json</code> (button, or drop the file on the page), or start from the built-in layout. The page edits the file in your browser and sends nothing anywhere.</li>
-      <li>Double-click a name or press <kbd>F2</kbd> to rename it, <kbd>Shift+F2</kbd> for the help line. Drag rows to reorder them or to move them to another page. <kbd>Alt+Up</kbd> and <kbd>Alt+Down</kbd> move a row, <kbd>M</kbd> asks for a page, <kbd>Delete</kbd> hides a row.</li>
+      <li>Double-click a name or press <kbd>F2</kbd> to rename it, <kbd>Shift+F2</kbd> for the help line. Drag rows to reorder them or to move them to another page. <kbd>Alt+Up</kbd> and <kbd>Alt+Down</kbd> move a row, <kbd>M</kbd> asks for a page, <kbd>Delete</kbd> hides a row. BACK, CLOSE and the rows that open a page cannot be hidden.</li>
+      <li>Edit: layout (English) changes the English label only. In Ukrainian or Spanish the game shows the port word of a row (<code>word</code>), so to rename a row there use Edit: translation.</li>
       <li>A hidden row is not in any page. It stays in the file and waits in the Hidden bin, so you can drag it back.</li>
       <li>Download <code>menu.json</code> and put it next to <code>sotn.ini</code> (PC: next to <code>sotn.exe</code>; Switch: <code>switch/sotn-native/menu.json</code> over FTP). The game reads it when the menu opens.</li>
       <li>To translate, open <code>lang/uk/menu.json</code> (or start a new one) and switch to Edit: translation. Save the result as <code>lang/uk/menu.json</code>.</li>
@@ -249,6 +250,7 @@ const MenuModel = (() => {
       } else notes.push(`page "${c.id}" has no rows list: empty`);
       cats.push(cat);
     }
+    if (!cats.length || !cats[0].rows.length) throw new Error('the top page has no rows');
     return { doc: { cats, rows, meta: { origin: {} } }, notes };
   }
 
@@ -432,6 +434,7 @@ const MenuModel = (() => {
     const r = doc.rows[id];
     if (!r) return 'no such row';
     if (['back', 'close'].includes(r.handler)) return `${r.handler.toUpperCase()} keeps the menu usable: it cannot be hidden`;
+    if (r.type === 'category' && r.opens) return 'this row opens a page: hiding it would make the page unreachable';
     const top = doc.cats[0];
     if (top && top.rows.includes(id) && top.rows.length <= 1) return 'the top page needs at least one row';
     return null;
@@ -701,17 +704,19 @@ function rowEl(id, page, index, hiddenCtx) {
   const probs = problemsFor(id), errs = probs.filter(x => x.lvl === 'error'), warns = probs.filter(x => x.lvl === 'warn');
   const lab = textOf(id, 'label'), help = textOf(id, 'help');
   const isEd = f => S.editing && S.editing.key === key && S.editing.field === f;
-  const open = pg > 0 && S.expanded.has(S.doc.cats[pg].id);
+  // only a row of the top page (or in the bin) shows the page it opens as a node: no loop in a bad file
+  const nest = pg > 0 && (page === 0 || inBin);
+  const open = nest && S.expanded.has(S.doc.cats[pg].id);
   const tab = S.sel === key ? '0' : '-1';
-  const li = h('li', { role: 'treeitem', 'aria-expanded': pg > 0 ? String(open) : null });
+  const li = h('li', { role: 'treeitem', 'aria-expanded': nest ? String(open) : null });
   const row = h('div', {
     class: 'row' + (inBin || hiddenCtx ? ' hidden' : '') + (S.sel === key ? ' sel' : '') + (errs.length ? ' hasErr' : ''),
     tabindex: tab, draggable: S.editing ? 'false' : 'true',
-    'data-key': key, 'data-id': id, 'data-page': String(page), 'data-index': String(index), 'data-group': pg > 0 ? String(pg) : null,
+    'data-key': key, 'data-id': id, 'data-page': String(page), 'data-index': String(index), 'data-group': nest ? String(pg) : null,
   });
   row.append(h('span', { class: 'grip', 'aria-hidden': 'true', title: 'Drag to move' }, '≡'));
   const main = h('div', { class: 'main' }), head = h('div');
-  if (pg > 0) head.append(h('button', { class: 'caret', type: 'button', tabindex: '-1', 'aria-label': open ? 'Collapse' : 'Expand', 'data-act': 'toggle' }, open ? '▾' : '▸'));
+  if (nest) head.append(h('button', { class: 'caret', type: 'button', tabindex: '-1', 'aria-label': open ? 'Collapse' : 'Expand', 'data-act': 'toggle' }, open ? '▾' : '▸'));
   if (isEd('label')) head.append(editInput(lab.text, 'label'));
   else head.append(h('span', { class: 'lab' + (lab.own ? '' : ' dim'), 'data-act': 'rename', title: 'Double-click or F2 to rename' }, lab.text || '(no label)'));
   const badges = h('span', { class: 'badges' });

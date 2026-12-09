@@ -659,7 +659,7 @@ def t_menu_editor(_o):
         text = e.stdout.decode("utf-8", "replace")
         assert e.stdout != base and "SCREEN" in text and "PIXEL SIZE" in text and "REWIND" in text, text[:800]
         # a hidden row is still read; the dump lists it with page "none"
-        for word in ("DEVELOPER", "LOADING TEXT"):
+        for word in ("HD DUMP", "LOADING TEXT"):
             lines = [x for x in text.splitlines() if "\t" + word + "\t" in x]
             assert lines and all(x.startswith("none\t") for x in lines), f"{word} is still in a page"
     return "model test ok; the saved default and an edited layout load in the game"

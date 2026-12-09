@@ -122,7 +122,8 @@ It is one file: no network, no other file. Open it from disk in Chrome or Edge. 
 * Download `menu.json` and put it next to `sotn.ini` (PC: next to `sotn.exe`; Switch: `switch/sotn-native/menu.json` over FTP). The translation downloads as `menu_<xx>.json`: save it as `lang/<xx>/menu.json`.
 
 What a hidden row is in the file: it is left out of the `rows` list of every page and stays in the `rows` object. The loader accepts a row that no page lists (it is read, checked and not shown; the built-in file has one: `map_100`), so the row can come back later. A hidden row still counts for the 128 rows and the 2048 tokens.
-The editor does not hide the rows `back` and `close`, nor the last row of the top page. Hiding a category row hides its whole page: the page stays in `categories` and no row opens it.
+The editor does not hide the rows `back` and `close`, the rows that open a page, nor the last row of the top page.
+A layout rename changes the English `label` only: under uk and es a row with a `word` shows the port word, so rename such a row in the translation file.
 The width of a label is not checked in the page: use `tools/lang/menu_lang.py width`.
 
 The page is made by `tools/menu_editor/build_page.py` from `menu_editor.src.html`. The script inlines `data/menu/menu_default.json`, the menu keys of `src/pc/ini_keys.h` and the handlers of `src/pc/port_menu.c`. Run it after a change to one of those files (`python3 tools/menu_editor/build_page.py --copy <game folder>`); the test `menu_editor` of `tools/test/run.py offline` fails when the page is out of date.
