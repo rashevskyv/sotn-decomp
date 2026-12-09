@@ -483,6 +483,10 @@ static void LoadMenu(int force) {
 }
 
 void PortMenu_SetJsonPath(const char* path) { menu_json_path = path; }
+// the "defaults" of menu.json, before sotn.ini is read (PortIni_Load)
+void PortMenu_LoadIniDefaults(void) {
+    PortIni_LoadDefaults(menu_json_path, menu_view);
+}
 void PortMenu_SetLangPath(const char* path) { tl_path_arg = path; }
 static void EnsureMenu(void) {
     if (!menu_loaded) {
@@ -3653,6 +3657,8 @@ int PortMenu_DumpMenu(const char* lang, bool switch_rows) {
     g_RumbleMax = INI_DEFAULT_rumble_max;
     g_RumbleBalance = INI_DEFAULT_rumble_balance;
     g_BalanceToggles = INI_DEFAULT_balance_toggles;
+    PortMenu_LoadIniDefaults(); // menu.json "defaults" over the built-in values
+    PortIni_ApplyDefaults();
     BootValues();
     uk = Lang_Port(P_SCALE) && Lang_MenuCell(CH('A'));
     i = PortMenu_ConfirmEast();

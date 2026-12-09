@@ -73,4 +73,33 @@ const char* MenuJson_Parse(const char* text, int len, const char* name,
 int MenuJson_LoadFile(const char* path, int view, MjRowCheck check,
                       MjMenu* out, const char** why);
 
+// The optional "defaults" section: ini keys and their default values, for the
+// keys sotn.ini does not hold (docs/MENU_JSON.md, "Defaults"). Read alone and
+// early, before sotn.ini. The values are text as the ini holds them.
+enum { MJ_MAX_DEFAULTS = 128, MJ_DEFAULT_VALUE = 24 };
+
+typedef struct {
+    char key[MJ_ID];
+    char value[MJ_DEFAULT_VALUE];
+} MjDefault;
+
+typedef struct {
+    int n;
+    MjDefault list[MJ_MAX_DEFAULTS]; // "all" first, then the view, merged
+} MjDefaults;
+
+// An entry (key, value text): NULL to take it, else the reason to skip it.
+typedef const char* (*MjDefaultCheck)(const char* key, const char* value);
+
+// Like MenuJson_Parse, for the defaults of the view only. The same file
+// rules apply (size, depth, tokens, version 1): a broken text gives the
+// reason. A missing section is no fault: out->n is 0.
+const char* MenuJson_ParseDefaults(const char* text, int len, const char* name,
+                                   int view, MjDefaultCheck check,
+                                   MjDefaults* out);
+
+// Like MenuJson_LoadFile: 0 done, 1 no such file, -1 refused (*why).
+int MenuJson_LoadDefaults(const char* path, int view, MjDefaultCheck check,
+                          MjDefaults* out, const char** why);
+
 #endif

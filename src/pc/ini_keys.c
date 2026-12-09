@@ -4,6 +4,7 @@
 #include "glitch_ring.h"
 #include "haptic.h"
 #include "ini_keys.h"
+#include "menu_json.h"
 #include "room_stitch.h"
 #include "sound_settings.h"
 #include <ctype.h>
@@ -253,6 +254,140 @@ static void ReadValue(const IniKey* key, const char* value) {
     }
 }
 
+// ---- Defaults from menu.json (docs/MENU_JSON.md, "Defaults") ----------------
+// Layers, the last one wins: the compiled value, the built-in value of the
+// platform, the menu.json "defaults" (all, then the platform), sotn.ini.
+// They are applied at the start of PortIni_Load, so sotn.ini only has to
+// win for the keys it holds.
+
+// keys that never take a default, whatever the file says
+static const struct {
+    const char* key;
+    const char* why;
+} denied[] = {
+    {"editor", "denied: it opens the tile editor server without a password"},
+};
+
+// built-in values of one platform that differ from the table
+static const struct {
+    int view;
+    const char* key;
+    const char* value;
+} platform_builtin[] = {
+    {MJ_SWITCH, "rewind", "0"}, // no keyframe read-back each second
+};
+
+#ifdef __SWITCH__
+static int defaults_view = MJ_SWITCH;
+#else
+static int defaults_view = MJ_PC;
+#endif
+static struct {
+    const IniKey* key;
+    char value[MJ_DEFAULT_VALUE];
+} defaults[MJ_MAX_DEFAULTS];
+static int n_defaults;
+
+static const IniKey* FindKey(const char* name) {
+    for (size_t i = 0; i < sizeof(keys) / sizeof(*keys); i++) {
+        if (!strcmp(name, keys[i].key)) {
+            return &keys[i];
+        }
+    }
+    return NULL;
+}
+
+// a whole text that is an integer: no space, no trailing letter
+static int WholeInt(const char* text, long* n) {
+    char* end;
+    if (!*text || isspace((unsigned char)*text)) {
+        return 0;
+    }
+    *n = strtol(text, &end, 10);
+    return !*end;
+}
+
+// NULL: the ini parser takes this value for this key. Else why it does not.
+// Stricter than the ini on purpose: a number outside min..max is refused here
+// (the ini clamps it), a word that is no name is refused (the ini falls back).
+const char* PortIni_CheckDefault(const char* name, const char* value) {
+    const IniKey* key = FindKey(name);
+    long n;
+    if (!key) {
+        return "not a key of sotn.ini";
+    }
+    for (size_t i = 0; i < sizeof(denied) / sizeof(*denied); i++) {
+        if (!strcmp(name, denied[i].key)) {
+            return denied[i].why;
+        }
+    }
+    if (key->save == INI_LEGACY) {
+        return "a legacy key";
+    } else if (key->rule == INI_BINDING) {
+        return "a key binding has no default here";
+    } else if (key->rule == INI_TEXT) {
+        return "a text key (a name or a path) has no default here";
+    }
+    if (key->names) {
+        if (key->rule == INI_CONFIRM && (!strcmp(value, "right") ||
+                                         !strcmp(value, "bottom"))) {
+            return NULL;
+        }
+        if (key->default_value < 0 && !strcmp(value, "auto")) {
+            return NULL;
+        }
+        for (int i = 0; i <= key->max; i++) {
+            if (!strcmp(value, key->names[i])) {
+                return NULL;
+            }
+        }
+        return "not one of the names of this key";
+    }
+    if (!WholeInt(value, &n)) {
+        return key->rule == INI_SCALE && !strcmp(value, "max")
+                   ? NULL
+                   : "not an integer";
+    }
+    return n < key->min || n > key->max ? "out of range for this key" : NULL;
+}
+
+// Read the defaults of menu.json (at path) for the platform `view`. A file
+// that is not there is normal. A broken one is ignored whole, with one line.
+void PortIni_LoadDefaults(const char* path, int view) {
+    static MjDefaults list;
+    const char* why = NULL;
+    int rc = MenuJson_LoadDefaults(path, view, PortIni_CheckDefault, &list,
+                                   &why);
+    n_defaults = 0;
+    defaults_view = view;
+    if (rc < 0) {
+        fprintf(stderr, "[defaults] menu.json: %s, defaults ignored\n", why);
+        return;
+    }
+    for (int i = 0; rc == 0 && i < list.n; i++) {
+        defaults[n_defaults].key = FindKey(list.list[i].key);
+        strcpy(defaults[n_defaults++].value, list.list[i].value);
+    }
+    if (n_defaults) {
+        fprintf(stderr, "[defaults] menu.json: %d defaults\n", n_defaults);
+    }
+}
+
+// Set every key to its built-in value for the platform, then the menu.json
+// defaults over it. PortIni_Load calls this, then reads sotn.ini over it.
+void PortIni_ApplyDefaults(void) {
+    for (size_t i = 0; i < sizeof(platform_builtin) / sizeof(*platform_builtin);
+         i++) {
+        if (platform_builtin[i].view == defaults_view) {
+            ReadValue(FindKey(platform_builtin[i].key),
+                      platform_builtin[i].value);
+        }
+    }
+    for (int i = 0; i < n_defaults; i++) {
+        ReadValue(defaults[i].key, defaults[i].value);
+    }
+}
+
 // the number and choice keys a menu row can edit (a menu.json row)
 int PortIni_Find(const char* name, PortIniMenuKey* out) {
     for (size_t i = 0; i < sizeof(keys) / sizeof(*keys); i++) {
@@ -337,6 +472,7 @@ void PortIni_Save(void) {
 
 void PortIni_Load(const char* path) {
     char line[256];
+    int default_balance_set;
     FILE* file = fopen(path, "r");
     const int missing = file == NULL;
 
@@ -353,6 +489,9 @@ void PortIni_Load(const char* path) {
     legacy_balance = INI_DEFAULT_saturn_balance;
     g_BalanceSet = -1;
     g_BalanceToggles = INI_DEFAULT_balance_toggles;
+    PortIni_ApplyDefaults(); // sotn.ini below wins for the keys it holds
+    default_balance_set = g_BalanceSet < 0 ? BALANCE_PORT : g_BalanceSet;
+    g_BalanceSet = -1; // not set by sotn.ini yet
     if (file) {
         while (fgets(line, sizeof(line), file)) {
             ReadLine(line);
@@ -360,8 +499,9 @@ void PortIni_Load(const char* path) {
         fclose(file);
     }
     if (g_BalanceSet < 0) {
-        g_BalanceSet = legacy_balance < 0 ? BALANCE_PORT
-                                        : legacy_balance ? BALANCE_SATURN : BALANCE_PS1;
+        g_BalanceSet = legacy_balance < 0 ? default_balance_set
+                       : legacy_balance   ? BALANCE_SATURN
+                                          : BALANCE_PS1;
     }
     g_RumbleBalance -= g_RumbleBalance % 5;
 

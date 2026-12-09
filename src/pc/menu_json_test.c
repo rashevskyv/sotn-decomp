@@ -67,6 +67,146 @@ static unsigned Rand(void) {
     return rng >> 8;
 }
 
+// ---- the "defaults" section ------------------------------------------------
+
+static const char* DefCheck(const char* key, const char* value) {
+    if (!strcmp(key, "bad")) {
+        return "refused by the check";
+    }
+    return !strcmp(key, "num") && strcmp(value, "7") && strcmp(value, "-1") &&
+                   strcmp(value, "2") && strcmp(value, "3")
+               ? "not a good number"
+               : NULL;
+}
+
+static MjDefaults defs;
+
+static const char* DefParse(const char* text, int view) {
+    return MenuJson_ParseDefaults(text, (int)strlen(text), "test", view,
+                                  DefCheck, &defs);
+}
+
+static const char* DefGet(const char* key) {
+    for (int i = 0; i < defs.n; i++) {
+        if (!strcmp(defs.list[i].key, key)) {
+            return defs.list[i].value;
+        }
+    }
+    return NULL;
+}
+
+#define DEF_FILE(section)                                                      \
+    "{\"version\":1,\"categories\":[{\"id\":\"top\",\"rows\":[\"a\"]}],"       \
+    "\"rows\":{\"a\":{\"type\":\"toggle\",\"label\":\"A\"}}," section "}"
+
+static void TestDefaults(void) {
+    const char* why;
+    const char* sample = DEF_FILE(
+        "\"defaults\":{\"all\":{\"num\":3,\"word\":\"max\",\"both\":1,\"bad\":4},"
+        "\"pc\":{\"both\":2,\"only_pc\":\"x\"},"
+        "\"switch\":{\"both\":3,\"num\":-1},\"future\":{\"k\":1}}");
+
+    // no section, an empty one: no fault, nothing in the list
+    CHECK(DefParse(DEF_FILE("\"x\":1"), MJ_PC) == NULL && defs.n == 0,
+          "no defaults section");
+    CHECK(DefParse(DEF_FILE("\"defaults\":{}"), MJ_PC) == NULL && defs.n == 0,
+          "empty defaults section");
+    // the menu parser ignores the section
+    CHECK(Parse(sample) == NULL && menu.cats[0].n_rows == 1,
+          "the menu parser skips defaults");
+    // all, then the platform over it; the check skips one entry only
+    CHECK(DefParse(sample, MJ_PC) == NULL, "sample parses on the PC");
+    CHECK(defs.n == 4 && !strcmp(DefGet("num"), "3") &&
+              !strcmp(DefGet("word"), "max") && !strcmp(DefGet("both"), "2") &&
+              !strcmp(DefGet("only_pc"), "x") && !DefGet("bad"),
+          "PC: all, then pc over it, the check skips bad");
+    CHECK(DefParse(sample, MJ_SWITCH) == NULL && defs.n == 3 &&
+              !strcmp(DefGet("both"), "3") && !strcmp(DefGet("num"), "-1") &&
+              !DefGet("only_pc"),
+          "Switch: switch over all, no pc keys");
+    // an entry that is wrong is skipped, the others stay
+    CHECK(DefParse(DEF_FILE("\"defaults\":{\"all\":{\"a\":true,\"b\":1.5,"
+                            "\"c\":null,\"d\":{},\"e\":[1],\"f\":\"ok\","
+                            "\"g\":99999999,\"h\":\"line\\nbreak\"}}"),
+                   MJ_PC) == NULL &&
+              defs.n == 1 && !strcmp(DefGet("f"), "ok"),
+          "bool, float, null, object, array, big number and escape are skipped");
+    CHECK(DefParse(DEF_FILE("\"defaults\":{\"all\":{\"k\":\"123456789012345678901234\"}}"),
+                   MJ_PC) == NULL && defs.n == 0,
+          "a value of 24 characters is skipped");
+    // a later duplicate in one section replaces the first
+    CHECK(DefParse(DEF_FILE("\"defaults\":{\"all\":{\"k\":1,\"k\":2}}"), MJ_PC) ==
+                  NULL && defs.n == 1 && !strcmp(DefGet("k"), "2"),
+          "a duplicate key keeps the last value");
+    // the wrong shape refuses the whole section
+    why = DefParse(DEF_FILE("\"defaults\":[1]"), MJ_PC);
+    CHECK(why && strstr(why, "defaults is not an object") && defs.n == 0,
+          "defaults as an array");
+    why = DefParse(DEF_FILE("\"defaults\":{\"all\":{\"k\":1},\"pc\":5}"), MJ_PC);
+    CHECK(why && strstr(why, "\"pc\" is not an object") && defs.n == 0,
+          "a section that is no object refuses all");
+    why = DefParse(DEF_FILE("\"defaults\":{\"all\":{\"k\":1},\"switch\":5}"), MJ_PC);
+    CHECK(!why && DefGet("k"), "a bad section of the other platform is not read");
+    // the file rules of the whole file hold
+    why = MenuJson_ParseDefaults("{\"defaults\":{}}", 15, "test", MJ_PC, NULL,
+                                 &defs);
+    CHECK(why && strstr(why, "no version"), "defaults need version 1");
+    why = DefParse("{\"version\":1,\"defaults\":{\"all\":{\"k\":", MJ_PC);
+    CHECK(why && strstr(why, "cut short"), "a cut file");
+    // more than MJ_MAX_DEFAULTS keys: the rest is skipped, no overflow
+    {
+        char* t = malloc(8192);
+        char* p = t + sprintf(t, "{\"version\":1,\"defaults\":{\"all\":{");
+        for (int i = 0; i < MJ_MAX_DEFAULTS + 20; i++) {
+            p += sprintf(p, "%s\"k%d\":1", i ? "," : "", i);
+        }
+        strcpy(p, "}}}");
+        CHECK(DefParse(t, MJ_PC) == NULL && defs.n == MJ_MAX_DEFAULTS,
+              "the list is full, not over it");
+        free(t);
+    }
+    // a seeded fuzz of the sample: never a crash, a list that stays in bounds
+    {
+        char copy[1024];
+        int len0 = (int)strlen(sample), n = 0;
+        unsigned seed = 77;
+        for (int i = 0; i < 20000; i++) {
+            int len = len0, hits = 1 + (int)(seed = seed * 1103515245u + 12345u) % 5;
+            memcpy(copy, sample, len0);
+            for (int k = 0; k < hits; k++) {
+                int at;
+                seed = seed * 1103515245u + 12345u;
+                at = (int)((seed >> 8) % (unsigned)len);
+                seed = seed * 1103515245u + 12345u;
+                switch ((seed >> 8) % 4) {
+                case 0: copy[at] = (char)(seed >> 16); break;
+                case 1: len = at + 1; break;
+                case 2: copy[at] = "{}[]\",:\\-0a"[(seed >> 16) % 11]; break;
+                default:
+                    memmove(copy + at, copy + at + 1, len - at - 1);
+                    len--;
+                    break;
+                }
+                if (len < 1) {
+                    len = 1;
+                }
+            }
+            why = MenuJson_ParseDefaults(copy, len, "fuzz",
+                                         i & 1 ? MJ_SWITCH : MJ_PC, DefCheck,
+                                         &defs);
+            n += why == NULL;
+            CHECK(defs.n >= 0 && defs.n <= MJ_MAX_DEFAULTS, "fuzz defaults count");
+            for (int k = 0; !why && k < defs.n; k++) {
+                CHECK(strlen(defs.list[k].key) < MJ_ID &&
+                          strlen(defs.list[k].value) < MJ_DEFAULT_VALUE,
+                      "fuzz defaults strings");
+            }
+            CHECK(why == NULL || defs.n == 0, "a refused text leaves no defaults");
+        }
+        fprintf(stderr, "defaults fuzz: %d of 20000 changed texts still parse\n", n);
+    }
+}
+
 int main(int argc, char** argv) {
     char* text;
     char* copy;
@@ -224,6 +364,8 @@ int main(int argc, char** argv) {
             "{\"id\":\"p\",\"label\":\"P\",\"rows\":[]}],"
             "\"rows\":{\"b\":{\"type\":\"category\",\"opens\":\"p\"}}}",
             "no rows");
+
+    TestDefaults();
 
     // the built-in text, and a seeded fuzz of it
     text = argc > 1 ? Slurp(argv[1], &size) : NULL;

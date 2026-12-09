@@ -5,6 +5,7 @@
 #include "glitch_ring.h"
 #include "haptic.h"
 #include "ini_keys.h"
+#include "menu_json.h"
 #include "sound_settings.h"
 #include <psyz/input.h>
 #include <psyz/video.h>
@@ -223,6 +224,112 @@ static void TestBalanceMigration(const char* path) {
     assert(g_BalanceSet == BALANCE_PORT && g_BalanceToggles == -1);
 }
 
+// menu.json "defaults": under sotn.ini, over the built-in values
+static int FileHas(const char* path, const char* line) {
+    char text[256];
+    FILE* file = Open(path, "r");
+    int found = 0;
+    while (fgets(text, sizeof(text), file)) {
+        found |= !strcmp(text, line);
+    }
+    fclose(file);
+    return found;
+}
+
+extern int g_HdTextures, g_MusicFiles, g_Aspect;
+static void LoadFresh(void) { // the ini is not there: the defaults are in use
+    remove("no_such.ini");
+    PortIni_Load("no_such.ini");
+}
+
+static void TestDefaults(void) {
+    const char* ini = "dflt.ini";
+    const char* json = "dflt_menu.json";
+
+    WriteSettings(
+        json,
+        "{\"version\":1,\"defaults\":{\"all\":{\"glitch_ring\":1,\"rewind\":0,"
+        "\"overlay\":1,\"scale\":3,\"aspect\":\"16:9\",\"cheat_walls\":1,"
+        "\"balance_set\":\"saturn\",\"editor\":1,\"nokey\":1,\"stick_dead\":999,"
+        "\"language\":1,\"spawn\":\"np3\",\"key_l2\":\"Q\",\"fps\":\"1\","
+        "\"hd_textures\":\"yes\",\"saturn_balance\":1,\"music_files\":1,"
+        "\"menu_confirm\":\"bottom\",\"cheat_map\":2},"
+        "\"pc\":{\"overlay\":0,\"album_ring_fps\":15},"
+        "\"switch\":{\"overlay\":1,\"album_ring_fps\":45}}}");
+
+    // a missing sotn.ini: the defaults are used and written
+    remove(ini);
+    PortIni_LoadDefaults(json, MJ_PC);
+    PortIni_Load(ini);
+    assert(g_GlitchRing == 1 && g_Rewind == 0 && g_OverlayOn == 0);
+    assert(g_IniScale == 3 && g_Aspect == 3 && g_Cheat.walls == 1);
+    assert(g_BalanceSet == BALANCE_SATURN && g_AlbumRingFps == 15);
+    assert(g_FpsOn == 1 && g_MenuConfirm == MENU_CONFIRM_SOUTH);
+    // refused: a denied key, an unknown key, out of range, wrong kind
+    assert(g_EditorOn == 0 && g_StickDead == INI_DEFAULT_stick_dead);
+    assert(g_LangNext == INI_DEFAULT_language && !g_IniSpawn[0]);
+    assert(g_HdTextures == 1 && g_Cheat.map == 0 && g_MusicFiles == 0);
+    assert(FileHas(ini, "glitch_ring = 1\n") && FileHas(ini, "scale = 3\n"));
+    assert(FileHas(ini, "editor = 0\n") && FileHas(ini, "aspect = 16:9\n"));
+    assert(!PortIni_CheckDefault("overlay", "1"));
+    assert(PortIni_CheckDefault("editor", "1") && PortIni_CheckDefault("spawn", "x"));
+    assert(PortIni_CheckDefault("key_l2", "Q") && PortIni_CheckDefault("nokey", "1"));
+    assert(PortIni_CheckDefault("music_files", "1") && PortIni_CheckDefault("scale", "9"));
+    assert(!PortIni_CheckDefault("scale", "max") && !PortIni_CheckDefault("buttons", "auto"));
+    assert(PortIni_CheckDefault("aspect", "2") && PortIni_CheckDefault("overlay", ""));
+
+    // a key that sotn.ini holds keeps its value; a key it lacks takes the default
+    WriteSettings(ini, "glitch_ring = 0\nscale = 8\n");
+    PortIni_Load(ini);
+    assert(g_GlitchRing == 0 && g_IniScale == 8);
+    assert(g_Rewind == 0 && g_Cheat.walls == 1 && g_Aspect == 3);
+
+    // the Switch view: its section, no pc section
+    remove(ini);
+    PortIni_LoadDefaults(json, MJ_SWITCH);
+    PortIni_Load(ini);
+    assert(g_OverlayOn == 1 && g_AlbumRingFps == 45 && g_GlitchRing == 1);
+
+    // the built-in Switch value, and the menu.json value over it
+    g_GlitchRing = 0; // a key that is not listed keeps its value over a reload
+    PortIni_LoadDefaults("no_such_menu.json", MJ_SWITCH);
+    LoadFresh();
+    assert(g_Rewind == 0 && g_GlitchRing == 0);
+    WriteSettings(json, "{\"version\":1,\"defaults\":{\"switch\":{\"rewind\":1}}}");
+    PortIni_LoadDefaults(json, MJ_SWITCH);
+    LoadFresh();
+    assert(g_Rewind == 1);
+    PortIni_LoadDefaults("no_such_menu.json", MJ_PC);
+    LoadFresh();
+    assert(g_Rewind == INI_DEFAULT_rewind);
+
+    // a broken file is ignored as a whole
+    WriteSettings(json, "{\"version\":1,\"defaults\":{\"all\":{\"glitch_ring\":1}");
+    g_GlitchRing = 0;
+    PortIni_LoadDefaults(json, MJ_PC);
+    LoadFresh();
+    assert(g_GlitchRing == 0);
+    WriteSettings(json, "{\"version\":2,\"defaults\":{\"all\":{\"glitch_ring\":1}}}");
+    PortIni_LoadDefaults(json, MJ_PC);
+    LoadFresh();
+    assert(g_GlitchRing == 0);
+
+    // a legacy ini that sets saturn_balance beats the default balance_set
+    WriteSettings(json, "{\"version\":1,\"defaults\":{\"all\":{\"balance_set\":\"ps1\"}}}");
+    PortIni_LoadDefaults(json, MJ_PC);
+    WriteSettings(ini, "saturn_balance = 1\n");
+    PortIni_Load(ini);
+    assert(g_BalanceSet == BALANCE_SATURN);
+    WriteSettings(ini, "");
+    PortIni_Load(ini);
+    assert(g_BalanceSet == BALANCE_PS1);
+
+    PortIni_LoadDefaults("no_such_menu.json", MJ_PC);
+    remove(ini);
+    remove("no_such.ini");
+    remove(json);
+}
+
 int main(int argc, char** argv) {
     FixtureKey fixture[KEY_COUNT];
     assert(MakeFixture(fixture) == KEY_COUNT);
@@ -235,6 +342,10 @@ int main(int argc, char** argv) {
         }
     }
 
+    if (argc == 3 && !strcmp(argv[2], "defaults")) { // a fresh process
+        TestDefaults();
+        return 0;
+    }
     if (argc == 3) {
         PortIni_Load(path);
         PortIni_Save();

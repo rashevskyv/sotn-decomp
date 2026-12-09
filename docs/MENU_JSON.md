@@ -128,6 +128,72 @@ The width of a label is not checked in the page: use `tools/lang/menu_lang.py wi
 
 The page is made by `tools/menu_editor/build_page.py` from `menu_editor.src.html`. The script inlines `data/menu/menu_default.json`, the menu keys of `src/pc/ini_keys.h` and the handlers of `src/pc/port_menu.c`. Run it after a change to one of those files (`python3 tools/menu_editor/build_page.py --copy <game folder>`); the test `menu_editor` of `tools/test/run.py offline` fails when the page is out of date.
 
+## Defaults
+
+`menu.json` may hold a `defaults` section: the value a setting has when `sotn.ini` does not hold the key.
+It lets you change the built-in defaults without a new build. The section is optional; version stays 1.
+
+```json
+{
+ "version": 1,
+ "defaults": {
+  "all": {"glitch_ring": 0, "overlay": 0, "aspect": "16:9"},
+  "pc": {"scale": "max"},
+  "switch": {"rewind": 1, "album_ring_fps": 15}
+ },
+ "categories": [],
+ "rows": {}
+}
+```
+
+* `all` applies on every platform. `pc` or `switch` applies on that platform and replaces the same key of `all`.
+  Another section name is ignored.
+* A key is a key of `sotn.ini` (the table `PORT_INI_KEYS` in `src/pc/ini_keys.h`, listed with limits and built-in defaults in `tools/menu_editor/ini_defaults.json`).
+* A value is an integer or a string, as `sotn.ini` writes it: a number key takes an integer from its minimum to its maximum (`scale` also takes `max`); a choice key takes one of its names as a string (`"16:9"`, `"saturn"`, `"auto"` where the key has it). A number may also be a string of digits (`"1"`).
+  The check is stricter than the ini reader: a number outside the limits and a word that is no name are refused here (the ini reader would clamp or fall back).
+
+Layers, the last one wins:
+
+1. the value built into the program (`PORT_INI_KEYS`);
+2. the built-in value of the platform (today: `rewind = 0` on the Switch);
+3. `defaults.all`, then `defaults.pc` or `defaults.switch` of `menu.json`;
+4. `sotn.ini`.
+
+So a default only works for a key that `sotn.ini` does not hold. A `sotn.ini` that the menu or the program wrote holds every key and wins over every default; the keys of an old file that are new in a later build take the default.
+When `sotn.ini` is missing, the program writes a new one with the defaults in it.
+A change in `menu.json` takes effect at the next start (the file is read before `sotn.ini`), not when the menu opens.
+A key that only the program reads at start (for example `rewind`) follows the same rule.
+
+Keys that never take a default (one log line, the entry is skipped):
+
+| Keys | Why |
+|------|-----|
+| `editor` | It opens the tile editor server on the network without a password. Only `sotn.ini` or `--editor` turn it on. |
+| `spawn` and the other text keys | A name or a path is not a setting a layout file should carry. |
+| `key_*`, `pad_*` (bindings) | Not a menu setting. |
+| `music_files`, `saturn_balance` | Legacy keys the program only reads. |
+| a key that is not in the table | Typo or a later version. |
+
+The cheat keys (`cheat_refill`, `cheat_invincible`, `cheat_walls`, `cheat_items`, `cheat_map`, `cheat_skip_prologue`) are plain toggles and are allowed.
+`voice` takes a default only when the clips of that voice set are there, as with `sotn.ini`.
+
+The section is read alone, early, with the same hardening as the rest of the file: a plain file, at most 64 KiB, the token and depth limits, version 1.
+A file that is broken, too big or has a wrong shape (`defaults` or a section that is not an object) gives no defaults at all, with one line:
+
+```
+[defaults] menu.json: nested too deep (limit 8), defaults ignored
+```
+
+One wrong entry is skipped with one line and the rest stays:
+
+```
+[defaults] menu.json: all "editor": denied: it opens the tile editor server without a password, skipped
+[defaults] menu.json: all "scale": out of range for this key, skipped
+```
+
+The menu parser ignores the `defaults` section. `--dump-menu` shows the values the defaults give (also with `--dump-menu-switch` and `--menu-json <file>`). With no `defaults` section the dumps do not change.
+`tools/menu_editor/ini_defaults.json` is made by `python3 tools/pc/gen_ini_defaults.py` from `ini_keys.h` and `ini_keys.c`; the test `ini_defaults_json` fails when it is stale.
+
 ## Hard limits
 
 | Limit | Value |
