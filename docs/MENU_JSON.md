@@ -128,6 +128,8 @@ The width of a label is not checked in the page: use `tools/lang/menu_lang.py wi
 
 The page is made by `tools/menu_editor/build_page.py` from `menu_editor.src.html`. The script inlines `data/menu/menu_default.json`, the menu keys of `src/pc/ini_keys.h` and the handlers of `src/pc/port_menu.c`. Run it after a change to one of those files (`python3 tools/menu_editor/build_page.py --copy <game folder>`); the test `menu_editor` of `tools/test/run.py offline` fails when the page is out of date.
 
+An Artifact variant for a tablet (claude.ai page with cloud save through the `db` capability) is made by `python3 tools/menu_editor/build_artifact.py [--out FILE]`. It changes the generated page by text replacement only: the model and page scripts stay byte for byte the same (test `menu_editor_artifact`).
+
 ## Hard limits
 
 | Limit | Value |

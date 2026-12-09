@@ -665,6 +665,30 @@ def t_menu_editor(_o):
     return "model test ok; the saved default and an edited layout load in the game"
 
 
+def t_menu_editor_artifact(_o):
+    """The Artifact variant of the menu editor (build_artifact.py) keeps the model and the page script of
+    menu_editor.html byte for byte, and has the pieces an Artifact needs. Pure Python: no Node needed."""
+    editor = Path(REPO) / "tools/menu_editor"
+    with tempfile.TemporaryDirectory() as tmp:
+        out = os.path.join(tmp, "index.html")
+        r = sh([sys.executable, str(editor / "build_artifact.py"), "--out", out], cwd=REPO)
+        assert r.returncode == 0, r.stdout + r.stderr
+        art = Path(out).read_text(encoding="utf-8")
+        caps = json.loads((Path(tmp) / "CAPABILITIES.json").read_text(encoding="utf-8"))
+    base = (editor / "menu_editor.html").read_text(encoding="utf-8")
+    for sid in ("model", "ui"):
+        pat = re.compile(r'<script id="%s">([\s\S]*?)</script>' % sid)
+        a, b = pat.search(art), pat.search(base)
+        assert a and b and a.group(1) == b.group(1), f"the {sid} script of the artifact differs from menu_editor.html"
+    head = art[:art.index("</head>")]
+    assert re.search(r'<meta charset="utf-8">\s*<title>[^<]+</title>\s*<meta name="claude:search"', head), "title first"
+    assert "viewport-fit=cover" in head and "env(safe-area-inset-top)" in head
+    assert 'id="cloud"' in art and "claude.use" in art and "window.claude" in art
+    assert "alert(" not in art.split('<script id="cloud">')[1] and "confirm(" not in art.split('<script id="cloud">')[1]
+    assert caps["db"]["rules"] and caps["downloads"] is True
+    return "the artifact keeps the model and page scripts of menu_editor.html"
+
+
 def menu_bad_files():
     """name -> file bytes. Each one must be refused as a whole."""
     import random
@@ -1099,7 +1123,7 @@ def t_ringview(_o):
 
 OFFLINE = [t_lang_selftest, t_saturn_maria_fidelity, t_saturn_assets, t_wide_maths, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_sfx_rumble, t_equip_sort, t_minimap, t_ini_docs, t_ini_round_trip,
            t_saturn_balance, t_move_stats, t_menu_dump, t_menu_json_unit, t_menu_json_default, t_menu_json_broken,
-           t_menu_editor, t_menu_json_items, t_menu_json_custom, t_menu_lang_unit, t_menu_lang, t_menu_width, t_prim_alloc, t_dialogue_pad, t_script_tables, t_hd_names, t_hd_parity,
+           t_menu_editor, t_menu_editor_artifact, t_menu_json_items, t_menu_json_custom, t_menu_lang_unit, t_menu_lang, t_menu_width, t_prim_alloc, t_dialogue_pad, t_script_tables, t_hd_names, t_hd_parity,
            t_stock_guard_selftest, t_no_stock_in_git, t_pcdata_runs, t_ring_decode, t_ring_decode_browser, t_ringview]
 
 
