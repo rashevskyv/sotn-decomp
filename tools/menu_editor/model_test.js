@@ -158,7 +158,12 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   const o = fresh(); o.rows.cat_display.opens = 'qol'; o.rows.cat_quality_of_life.opens = 'qol';
   ok(warns(o).some(x => /no row opens page "display"/.test(x.msg)), 'an unreachable page warns');
   const fsr = fresh(); delete fsr.rows.fullscreen.platform;
-  ok(warns(fsr).some(x => /PC only/.test(x.msg)));
+  ok(errs(fsr).some(x => /PC only/.test(x.msg)), 'fullscreen on all platforms: the Switch has no such handler');
+  // review fixes: page port words, an empty format, the top page after the platform filter
+  bad(d => { d.cats[1].word = 'x'; }, /word/);
+  bad(d => { d.cats[1].help_word = 99999; }, /help_word/);
+  { const e = fresh(); e.rows.stick_dead.format = ''; ok(errs(e).length === 0, 'an empty format is the default format'); }
+  bad(d => { d.cats[0].rows.forEach(id => { d.rows[id].platform = 'switch'; }); }, /PC the top page has no rows/);
   // the tokens limit: 2048 jsmn tokens
   const big = fresh();
   for (let i = 0; i < 60; i++) big.rows['pad' + i] = { type: 'toggle', ini: 'fps', label: 'X', help: 'Y', word: 1, help_word: 2, step: 1 };
@@ -175,6 +180,19 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   ok(true);
   const p = M.parseLayout('{"version":1,"categories":[{"id":"top","rows":["a","zz",5]}],"rows":{"a":{"type":"action","handler":"close","label":"X"},"b":5}}');
   ok(p.notes.length === 3 && p.doc.cats[0].rows.join() === 'a', JSON.stringify(p.notes));
+  // nesting: the game refuses more than 8 levels; a very deep file must not overflow the stack
+  const deep = n => '{"version":1,"categories":[{"id":"top","rows":["a"]}],"rows":{"a":{"type":"action","handler":"close","label":"X","zz":' + '['.repeat(n) + ']'.repeat(n) + '}}}';
+  ok(M.parseLayout(deep(5)).doc && /too deep/.test((() => { try { M.parseLayout(deep(6)); } catch (e) { return e.message; } })()));
+  rej(deep(30000), /too deep/);
+  ok(M.parseLayout('{"version":1,"categories":[{"id":"top","rows":["a"]}],"rows":{"a":{"type":"action","handler":"close","label":"[[[[[[[[[["}}}').doc, 'brackets in a string do not count');
+  // ids that are names of Object.prototype are plain ids
+  const q = M.parseLayout('{"version":1,"categories":[{"id":"top","rows":["__proto__","constructor","toString","close"]}],"rows":{"__proto__":{"type":"action","handler":"close","label":"P"},"close":{"type":"action","handler":"close","label":"C","constructor":1}}}');
+  ok(q.notes.length === 2 && q.doc.cats[0].rows.join() === '__proto__,close', JSON.stringify(q.notes));
+  ok(Object.keys(q.doc.rows).join() === '__proto__,close' && vm.runInContext('({}).type', sandbox) === undefined);
+  const qs = JSON.parse(M.serializeLayout(q.doc));
+  ok(Object.keys(qs.rows).join() === '__proto__,close' && Object.keys(qs.rows.close).includes('constructor'), 'reserved names survive a save');
+  ok(M.parseTr('{"__proto__":"A","constructor":"B"}').map.__proto__ === 'A');
+  ok(M.validateTr(M.parseTr('{"constructor":"B"}').map, fresh()).some(x => /no row has this id/.test(x.msg)));
 }
 
 // translation files

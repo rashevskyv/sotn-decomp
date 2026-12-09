@@ -118,7 +118,7 @@ It is one file: no network, no other file. Open it from disk in Chrome or Edge. 
 * Hide: the eye button or `Delete`. A hidden row goes to the Hidden bin; drag it back or press its eye.
 * Add a row for an existing ini key or an action ("Add row..."). Only a row that is not in the built-in layout can be deleted.
 * Undo and redo (`Ctrl+Z`, `Ctrl+Y`). The work is kept in the browser, so a reload does not lose it. "Reset to default" asks first.
-* Checks run all the time with the rules of this document and of the loader: limits, unique ids, ASCII, `format`, handler and ini names, keys that need their custom row, category rows in the top page, reachable pages, a way back. Errors stop the download; warnings offer "Save anyway".
+* Checks run all the time with the rules of this document and of the loader: limits (nesting too), unique ids, ASCII, `format`, handler and ini names, keys that need their custom row, category rows in the top page, a top page with rows on the PC and on the Switch, reachable pages, a way back. Errors stop the download; warnings offer "Save anyway".
 * Download `menu.json` and put it next to `sotn.ini` (PC: next to `sotn.exe`; Switch: `switch/sotn-native/menu.json` over FTP). The translation downloads as `menu_<xx>.json`: save it as `lang/<xx>/menu.json`.
 
 What a hidden row is in the file: it is left out of the `rows` list of every page and stays in the `rows` object. The loader accepts a row that no page lists (it is read, checked and not shown; the built-in file has one: `map_100`), so the row can come back later. A hidden row still counts for the 128 rows and the 2048 tokens.
