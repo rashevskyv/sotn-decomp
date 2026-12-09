@@ -445,6 +445,7 @@ static void EnsureMenu(void) {
 }
 static int cat;      // the category on the main page
 static int cat_from; // the line of the top page that opened a page
+static int cheats_from; // the line of the row that opened the cheats page
 enum {
     CH_REFILL,
     CH_INVINCIBLE,
@@ -2063,7 +2064,7 @@ static void ChBalance(int it, int dir) {
 static void Restart(void);
 static void ActCheats(int it) {
     (void)it;
-    cat_from = sel;
+    cheats_from = sel; // a cheats row may sit on any page
     page = PAGE_CHEATS;
     sel = 0;
 }
@@ -2146,7 +2147,7 @@ static void Activate(void) {
             }
         } else if (sel == CH_BACK) {
             page = PAGE_MAIN;
-            sel = cat_from;
+            sel = cheats_from;
         } else {
             Change(1);
         }
@@ -2591,7 +2592,7 @@ u16 PortMenu_Pad(u16 pressed) {
         Activate();
     } else if (tap & PAD_BACK) {
         if (page == PAGE_CHEATS || page == PAGE_CONTROLS) {
-            sel = page == PAGE_CHEATS ? cat_from : RowIn(cat, ROLE_KEYS);
+            sel = page == PAGE_CHEATS ? cheats_from : RowIn(cat, ROLE_KEYS);
             page = PAGE_MAIN;
         } else if (page == PAGE_MAIN && cat != CAT_TOP) {
             cat = CAT_TOP;

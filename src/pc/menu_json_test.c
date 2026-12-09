@@ -86,6 +86,11 @@ int main(int argc, char** argv) {
     Refused("{", "cut short");
     Refused("{\"version\":1,\"categories\":[", "cut short");
     Refused("[]", "not an object");
+    Refused("{\"version\"}", "key without");
+    Refused("{\"version\":}", "key without");
+    Refused("{\"version\":1 \"x\":2}", "key without");
+    Refused("{\"version\":1,\"rows\":{\"a\":{\"type\"}}}", "key without");
+    Refused("{\"version\":1,\"x\":{\"a\":[{\"b\"}]}}", "key without");
     Refused("{} {}", "");
     Refused("{} x", "");
     Refused("{\"version\":1}", "categories");

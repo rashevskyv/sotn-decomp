@@ -481,6 +481,20 @@ const char* MenuJson_Parse(const char* text, int len, const char* name,
     if (Skip(&c, 0) != n) {
         return "more text after the top level object";
     }
+    // jsmn takes {"a"} and {"a":1 "b":2}: every object must hold key, value
+    // pairs, so that the walks below never read a token that is not there
+    for (i = 0; i < n; i++) {
+        if (tok[i].type == JSMN_OBJECT) {
+            int j = i + 1;
+            for (k = 0; k < tok[i].size; k++) {
+                if (j + 1 >= n || tok[j].type != JSMN_STRING ||
+                    tok[j].size != 1) {
+                    return "not valid JSON (an object key without one value)";
+                }
+                j = Skip(&c, j + 1);
+            }
+        }
+    }
     for (i = 1, k = 0; k < tok[0].size; k++) {
         int key = i, val = i + 1;
         i = Skip(&c, val);
