@@ -106,6 +106,27 @@ The words come from the port json files, the values from a table in the tool tha
 `tools/lang/menu_width_known.txt` lists the rows of the shipped menu that are too wide today (the RESTART and NEXT STAGE words after a change; es `button_marks` with "Auto: NINTENDO"). The test `menu_width` fails for any other row.
 Exit code 1: a row is over the budget and not known.
 
+## Menu editor
+
+`tools/menu_editor/menu_editor.html` is a page that edits `menu.json` (and a translation file) with the mouse.
+It is one file: no network, no other file. Open it from disk in Chrome or Edge. A copy lies next to `sotn.exe` (`play\win\menu_editor.html`).
+
+* Open `menu.json` (button, or drop the file on the page), or start from the built-in layout.
+* The tree shows the top page; a category row opens as a node with the rows of its page. Each row shows its label, type, ini key, handler and platform.
+* Rename: double-click or `F2` (help line: `Shift+F2`). The mode switch picks what a rename changes: the layout (English `label`) or the open translation file (`lang/<xx>/menu.json`). A layout label is plain ASCII, capitals.
+* Move: drag a row (a line shows where it lands) or use `Alt+Up`, `Alt+Down`, the "Move to..." button, or `M`. A category row stays in the top page.
+* Hide: the eye button or `Delete`. A hidden row goes to the Hidden bin; drag it back or press its eye.
+* Add a row for an existing ini key or an action ("Add row..."). Only a row that is not in the built-in layout can be deleted.
+* Undo and redo (`Ctrl+Z`, `Ctrl+Y`). The work is kept in the browser, so a reload does not lose it. "Reset to default" asks first.
+* Checks run all the time with the rules of this document and of the loader: limits, unique ids, ASCII, `format`, handler and ini names, keys that need their custom row, category rows in the top page, reachable pages, a way back. Errors stop the download; warnings offer "Save anyway".
+* Download `menu.json` and put it next to `sotn.ini` (PC: next to `sotn.exe`; Switch: `switch/sotn-native/menu.json` over FTP). The translation downloads as `menu_<xx>.json`: save it as `lang/<xx>/menu.json`.
+
+What a hidden row is in the file: it is left out of the `rows` list of every page and stays in the `rows` object. The loader accepts a row that no page lists (it is read, checked and not shown; the built-in file has one: `map_100`), so the row can come back later. A hidden row still counts for the 128 rows and the 2048 tokens.
+The editor does not hide the rows `back` and `close`, nor the last row of the top page. Hiding a category row hides its whole page: the page stays in `categories` and no row opens it.
+The width of a label is not checked in the page: use `tools/lang/menu_lang.py width`.
+
+The page is made by `tools/menu_editor/build_page.py` from `menu_editor.src.html`. The script inlines `data/menu/menu_default.json`, the menu keys of `src/pc/ini_keys.h` and the handlers of `src/pc/port_menu.c`. Run it after a change to one of those files (`python3 tools/menu_editor/build_page.py --copy <game folder>`); the test `menu_editor` of `tools/test/run.py offline` fails when the page is out of date.
+
 ## Hard limits
 
 | Limit | Value |

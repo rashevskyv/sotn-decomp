@@ -1,0 +1,1245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>SOTN native: menu editor</title>
+<!-- GENERATED from menu_editor.src.html by build_page.py. Edit the .src.html file, not this one. -->
+<style>
+:root {
+  --bg: #f6f6f8; --panel: #ffffff; --ink: #1c1d22; --dim: #62646e; --line: #d4d6dd;
+  --accent: #2f5fd0; --accent-ink: #ffffff; --sel: #e4ebfb; --err: #b3201a; --warn: #8a5a00;
+  --ok: #1d7a3c; --hid: #8b8d97; --drop: #2f5fd0; --chip: #eceef3;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14151a; --panel: #1d1f26; --ink: #e6e7ec; --dim: #9a9dab; --line: #343744;
+    --accent: #7ba0ff; --accent-ink: #0d1020; --sel: #28324f; --err: #ff7b72; --warn: #e3b341;
+    --ok: #5fd07f; --hid: #707383; --drop: #7ba0ff; --chip: #2a2d38;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, "Segoe UI", sans-serif; }
+header, main { max-width: 1100px; margin: 0 auto; padding: 0 12px; }
+h1 { font-size: 1.25rem; margin: 14px 0 4px; }
+p { margin: 4px 0; }
+.usage { color: var(--dim); font-size: .9rem; }
+.usage summary { cursor: pointer; color: var(--ink); }
+.usage ul { margin: 4px 0 4px 18px; padding: 0; }
+code, kbd { font-family: ui-monospace, Consolas, monospace; font-size: .88em; background: var(--chip); padding: 0 4px; border-radius: 3px; }
+button, select, input[type=text], input[type=number], textarea {
+  font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px;
+}
+button { cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button.icon { padding: 3px 7px; min-width: 30px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.bar { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 8px 0; }
+.bar .sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 4px; }
+.bar label { font-size: .9rem; color: var(--dim); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg label { padding: 5px 10px; cursor: pointer; color: var(--ink); background: var(--panel); position: relative; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label:has(input:checked) { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.seg label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.seg label:has(input:disabled) { opacity: .45; cursor: default; }
+#status { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; font-size: .85rem; }
+.chip { background: var(--chip); border-radius: 12px; padding: 1px 9px; white-space: nowrap; }
+.chip.bad { color: var(--err); font-weight: 600; } .chip.warn { color: var(--warn); font-weight: 600; } .chip.good { color: var(--ok); }
+#msg { min-height: 1.4em; font-size: .9rem; }
+#msg.err { color: var(--err); } #msg.ok { color: var(--ok); } #msg.warn { color: var(--warn); }
+.banner { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 8px 12px; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.banner.err { border-color: var(--err); } .banner.warn { border-color: var(--warn); }
+.banner .grow { flex: 1 1 260px; }
+.banner ul { margin: 4px 0 0 18px; padding: 0; }
+#welcome { border: 2px dashed var(--line); border-radius: 10px; padding: 28px 16px; text-align: center; margin: 14px 0; }
+#welcome.over { border-color: var(--accent); }
+body.filedrag #tree { outline: 3px dashed var(--accent); }
+#tree, #problems { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px; margin: 8px 0; }
+ul.tree, ul.tree ul { list-style: none; margin: 0; padding: 0; }
+ul.tree ul { margin-left: 22px; border-left: 1px dashed var(--line); padding-left: 6px; min-height: 8px; }
+ul.tree > li > ul.droplist { margin-left: 0; border-left: 0; padding-left: 0; }
+.sect { font-weight: 600; margin: 10px 4px 4px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.sect small { font-weight: 400; color: var(--dim); }
+.row { display: grid; grid-template-columns: 22px 1fr auto; gap: 2px 6px; align-items: center; padding: 3px 4px; border-radius: 6px; border: 1px solid transparent; position: relative; }
+.row:hover { background: var(--chip); }
+.row.sel { background: var(--sel); border-color: var(--accent); }
+.row .grip { color: var(--dim); cursor: grab; text-align: center; user-select: none; }
+.row .main { min-width: 0; }
+.row .lab { font-weight: 600; overflow-wrap: anywhere; cursor: text; }
+.row .lab.dim { font-style: italic; font-weight: 400; color: var(--dim); }
+.row .help { color: var(--dim); font-size: .82rem; overflow-wrap: anywhere; cursor: text; }
+.row .help:empty::before { content: "(no help text)"; opacity: .6; font-style: italic; }
+.row .badges { display: inline-flex; flex-wrap: wrap; gap: 3px; margin-left: 6px; vertical-align: middle; }
+.badge { font-size: .7rem; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; color: var(--dim); white-space: nowrap; font-weight: 400; }
+.badge.type { color: var(--ink); } .badge.plat { border-color: var(--warn); color: var(--warn); }
+.badge.opens { border-color: var(--accent); color: var(--accent); }
+.row .acts { display: flex; gap: 3px; flex-wrap: wrap; justify-content: flex-end; }
+.row.hidden .lab, .row.hidden .help, .row.hidden .grip { color: var(--hid); }
+.row.hidden .lab { text-decoration: line-through; text-decoration-thickness: 1px; }
+.row.hasErr { border-color: var(--err); }
+.row .rowerr { grid-column: 2 / 4; color: var(--err); font-size: .8rem; }
+.row .rowwarn { grid-column: 2 / 4; color: var(--warn); font-size: .8rem; }
+.row input.edit { width: 100%; }
+.caret { border: 0 !important; background: none !important; padding: 0 4px !important; font-size: 1rem; color: var(--dim); }
+.empty { color: var(--dim); font-style: italic; padding: 4px 8px; font-size: .85rem; list-style: none; }
+ul.bin { border: 2px dashed var(--line); border-radius: 8px; padding: 4px !important; min-height: 40px; }
+ul.bin.over, ul.droplist.over { border-color: var(--drop); background: color-mix(in srgb, var(--drop) 8%, transparent); }
+.row.into { outline: 2px solid var(--drop); background: color-mix(in srgb, var(--drop) 14%, transparent); }
+#dropline { position: fixed; height: 3px; background: var(--drop); border-radius: 2px; pointer-events: none; display: none; z-index: 50; }
+#dropline.bad { background: var(--err); }
+.row.dragging { opacity: .4; }
+#problems ul { margin: 4px 0 4px 18px; padding: 0; }
+#problems li { margin: 2px 0; } #problems li.error { color: var(--err); } #problems li.warn { color: var(--warn); }
+#problems a { color: inherit; text-decoration: underline; cursor: pointer; }
+#problems .rule { color: var(--dim); font-size: .8rem; }
+dialog { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; width: min(640px, 94vw); max-height: 90vh; padding: 14px; }
+dialog::backdrop { background: rgba(0,0,0,.45); }
+dialog h2 { margin: 0 0 8px; font-size: 1.05rem; }
+dialog .field { display: grid; grid-template-columns: 130px 1fr; gap: 6px; align-items: center; margin: 5px 0; }
+dialog .field > span { color: var(--dim); font-size: .85rem; }
+dialog .btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; flex-wrap: wrap; }
+dialog .list { max-height: 50vh; overflow: auto; border: 1px solid var(--line); border-radius: 6px; margin: 6px 0; }
+dialog .item { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
+dialog .item:hover:not(:disabled), dialog .item:focus-visible { background: var(--sel); }
+dialog .item small { display: block; color: var(--dim); }
+dialog input[type=text] { width: 100%; }
+.fielderr { color: var(--err); font-size: .8rem; grid-column: 2; }
+footer { max-width: 1100px; margin: 12px auto 40px; padding: 0 12px; color: var(--dim); font-size: .8rem; }
+@media (max-width: 640px) {
+  .row { grid-template-columns: 18px 1fr; }
+  .row .acts { grid-column: 2; justify-content: flex-start; }
+  .row .rowerr, .row .rowwarn { grid-column: 2; }
+  dialog .field { grid-template-columns: 1fr; }
+  .fielderr { grid-column: 1; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>SOTN native: menu editor</h1>
+  <details class="usage" open>
+    <summary>How to use</summary>
+    <ul>
+      <li>Open your <code>menu.json</code> (button, or drop the file on the page), or start from the built-in layout. The page edits the file in your browser and sends nothing anywhere.</li>
+      <li>Double-click a name or press <kbd>F2</kbd> to rename it, <kbd>Shift+F2</kbd> for the help line. Drag rows to reorder them or to move them to another page. <kbd>Alt+Up</kbd> and <kbd>Alt+Down</kbd> move a row, <kbd>M</kbd> asks for a page, <kbd>Delete</kbd> hides a row.</li>
+      <li>A hidden row is not in any page. It stays in the file and waits in the Hidden bin, so you can drag it back.</li>
+      <li>Download <code>menu.json</code> and put it next to <code>sotn.ini</code> (PC: next to <code>sotn.exe</code>; Switch: <code>switch/sotn-native/menu.json</code> over FTP). The game reads it when the menu opens.</li>
+      <li>To translate, open <code>lang/uk/menu.json</code> (or start a new one) and switch to Edit: translation. Save the result as <code>lang/uk/menu.json</code>.</li>
+    </ul>
+  </details>
+  <div class="bar" id="loadbar">
+    <button id="bOpen" class="primary" type="button">Open menu.json</button>
+    <button id="bDefault" type="button">Start from built-in default</button>
+    <span class="sep"></span>
+    <label for="langIn">Language</label>
+    <input id="langIn" type="text" list="langList" size="4" maxlength="8" value="uk" spellcheck="false" autocomplete="off">
+    <datalist id="langList"><option value="uk"><option value="es"><option value="en"></datalist>
+    <button id="bOpenTr" type="button">Open translation</button>
+    <button id="bNewTr" type="button">New translation</button>
+    <input id="fileIn" type="file" accept=".json,application/json" multiple hidden>
+    <input id="fileTr" type="file" accept=".json,application/json" hidden>
+  </div>
+  <div class="bar" id="editbar">
+    <span>Edit:</span>
+    <span class="seg" role="radiogroup" aria-label="What a rename changes">
+      <label><input type="radio" name="mode" value="layout" checked><span>layout (English)</span></label>
+      <label><input type="radio" name="mode" value="tr" id="modeTr" disabled><span id="modeTrText">translation</span></label>
+    </span>
+    <span class="sep"></span>
+    <button id="bUndo" type="button" title="Ctrl+Z">Undo</button>
+    <button id="bRedo" type="button" title="Ctrl+Y">Redo</button>
+    <span class="sep"></span>
+    <button id="bExpand" type="button">Expand all</button>
+    <button id="bCollapse" type="button">Collapse all</button>
+    <button id="bAdd" type="button">Add row...</button>
+    <span class="sep"></span>
+    <button id="bSave" class="primary" type="button">Download menu.json</button>
+    <button id="bSaveTr" type="button" disabled>Download translation</button>
+    <button id="bReset" type="button">Reset to default</button>
+  </div>
+  <div id="status" aria-label="Summary"></div>
+  <div id="msg" role="status" aria-live="polite"></div>
+  <div id="banner"></div>
+</header>
+<main>
+  <div id="welcome">
+    <p><strong>No menu is open.</strong></p>
+    <p>Drop a <code>menu.json</code> here, or use the buttons above.</p>
+  </div>
+  <div id="tree" role="tree" aria-label="Menu" hidden></div>
+  <div id="problems" hidden></div>
+</main>
+<footer>The checks follow <code>src/pc/menu_json.c</code> and <code>src/pc/port_menu.c</code> (docs/MENU_JSON.md). The width of a label is not checked here: use <code>tools/lang/menu_lang.py width</code>.</footer>
+<div id="dropline"></div>
+<dialog id="dlg"></dialog>
+
+<script id="model">
+'use strict';
+// ---------------------------------------------------------------------------
+// The model: no DOM here. It holds the layout, the checks of the game loader
+// and the edits. tools/menu_editor/model_test.js runs this script in Node.
+// ---------------------------------------------------------------------------
+const EMBED = {
+  defaultText: "/*@@DEFAULT@@*/",
+  keys: "/*@@KEYS@@*/",
+  handlers: "/*@@HANDLERS@@*/",
+};
+const MenuModel = (() => {
+  // the limits of src/pc/menu_json.h and docs/MENU_JSON.md
+  const LIM = { pages: 8, pageRows: 32, rows: 128, tokens: 2048, bytes: 65536,
+                id: 39, label: 47, help: 95, format: 23, trBytes: 512, trChars: 62, trEntries: 288 };
+  const TYPES = ['toggle', 'number', 'choice', 'custom', 'action', 'category'];
+  const VALUE_TYPES = ['toggle', 'number', 'choice'];
+  const PLATFORMS = ['all', 'pc', 'switch'];
+  // ini keys that need C to change: a custom row with their handler only (port_menu.c own_keys)
+  const OWN = { scale: 'scale', fullscreen: 'fullscreen', aspect: 'aspect', voice: 'voice', language: 'language',
+                buttons: 'buttons', music_source: 'music', balance_set: 'balance_set' };
+  const ROW_ORDER = ['type', 'label', 'word', 'help', 'help_word', 'ini', 'platform', 'restart', 'step', 'format', 'handler', 'opens'];
+  const CAT_ORDER = ['id', 'label', 'word', 'help', 'help_word', 'rows'];
+  const KEYS = new Map(EMBED.keys.map(k => [k.key, k]));
+  const HANDLERS = new Map(EMBED.handlers.map(h => [h.name, h]));
+  const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const idOk = s => typeof s === 'string' && /^[A-Za-z0-9_]+$/.test(s);
+  const asciiOk = s => /^[\x20-\x7e]*$/.test(s) && !s.includes('\\') && !s.includes('"');
+  const clone = v => JSON.parse(JSON.stringify(v));
+  const utf8 = s => new TextEncoder().encode(s).length;
+
+  // one %d and %% only (menu_json.c FormatOk)
+  function formatOk(f) {
+    let d = 0;
+    for (let i = 0; i < f.length; i++) {
+      if (f[i] !== '%') continue;
+      if (f[i + 1] === '%') i++;
+      else if (f[i + 1] === 'd' && !d) { d = 1; i++; }
+      else return false;
+    }
+    return !!d;
+  }
+
+  // ---- parse and write -----------------------------------------------------
+  // The doc: {cats: [{id, label?, ..., rows: [id]}], rows: {id: row}, meta: {origin: {id: {page, before}}}}.
+  // meta is the editor's memory (where a hidden row sat); it is never written to the file.
+  // Throws an Error with the reason when the game would refuse the whole file.
+  function parseLayout(text) {
+    if (utf8(text) > LIM.bytes) throw new Error('the file is too big (limit 65536 bytes)');
+    let j;
+    try { j = JSON.parse(text); } catch (e) { throw new Error('not valid JSON: ' + e.message); }
+    if (!isObj(j)) throw new Error('the top level is not an object');
+    if (j.version !== 1) throw new Error('version is not 1');
+    if (!Array.isArray(j.categories)) throw new Error('categories is missing or not an array');
+    if (!isObj(j.rows)) throw new Error('rows is missing or not an object');
+    const notes = [], rows = {}, cats = [];
+    for (const [id, r] of Object.entries(j.rows)) {
+      if (isObj(r)) rows[id] = r; else notes.push(`row "${id}" is not an object: dropped`);
+    }
+    for (const c of j.categories) {
+      if (!isObj(c)) { notes.push('a page that is not an object: dropped'); continue; }
+      const cat = { ...c, rows: [] };
+      delete cat.categories;
+      if (Array.isArray(c.rows)) {
+        for (const id of c.rows) {
+          if (typeof id !== 'string') notes.push(`page "${c.id}": an entry that is not a row id: dropped`);
+          else if (!rows[id]) notes.push(`page "${c.id}": row "${id}" is not defined: dropped`);
+          else cat.rows.push(id);
+        }
+      } else notes.push(`page "${c.id}" has no rows list: empty`);
+      cats.push(cat);
+    }
+    return { doc: { cats, rows, meta: { origin: {} } }, notes };
+  }
+
+  const inline = v => Array.isArray(v) ? '[' + v.map(inline).join(', ') + ']'
+    : isObj(v) ? '{' + Object.entries(v).map(([k, x]) => JSON.stringify(k) + ': ' + inline(x)).join(', ') + '}'
+    : JSON.stringify(v);
+  function ordered(o, order) {
+    const out = {};
+    for (const k of order) if (o[k] !== undefined) out[k] = o[k];
+    for (const k of Object.keys(o)) if (!(k in out) && o[k] !== undefined) out[k] = o[k];
+    return out;
+  }
+  // stable key order, one row per line, plain ASCII
+  function serializeLayout(doc) {
+    const L = ['{', ' "version": 1,', ' "categories": ['];
+    doc.cats.forEach((c, i) => L.push('  ' + inline(ordered(c, CAT_ORDER)) + (i < doc.cats.length - 1 ? ',' : '')));
+    L.push(' ],', ' "rows": {');
+    const ids = Object.keys(doc.rows);
+    ids.forEach((id, i) => L.push('  ' + JSON.stringify(id) + ': ' + inline(ordered(doc.rows[id], ROW_ORDER)) + (i < ids.length - 1 ? ',' : '')));
+    L.push(' }', '}');
+    return L.join('\n') + '\n';
+  }
+  // the translation file: a flat string map, entries in row order, UTF-8
+  function serializeTr(map, doc) {
+    const order = new Map();
+    for (const id of Object.keys(doc.rows)) { order.set(id, order.size); order.set(id + '.help', order.size); }
+    const keys = Object.keys(map).sort((a, b) => {
+      const ia = order.has(a) ? order.get(a) : 1e9, ib = order.has(b) ? order.get(b) : 1e9;
+      return ia - ib || (a < b ? -1 : a > b ? 1 : 0);
+    });
+    return '{\n' + keys.map(k => ' ' + JSON.stringify(k) + ': ' + JSON.stringify(map[k])).join(',\n') + '\n}\n';
+  }
+  function parseTr(text) {
+    if (utf8(text) > LIM.bytes) throw new Error('the file is too big (limit 65536 bytes)');
+    let j;
+    try { j = JSON.parse(text); } catch (e) { throw new Error('not valid JSON: ' + e.message); }
+    if (!isObj(j)) throw new Error('not an object');
+    const map = {}, notes = [];
+    for (const [k, v] of Object.entries(j)) {
+      if (typeof v === 'string') map[k] = v; else notes.push(`"${k}" is not a string: dropped`);
+    }
+    return { map, notes };
+  }
+  const looksLikeLayout = text => { try { const j = JSON.parse(text); return isObj(j) && ('categories' in j || 'version' in j); } catch (e) { return false; } };
+
+  // jsmn token count: every string, number, array and object is one token
+  const tokens = v => Array.isArray(v) ? 1 + v.reduce((n, x) => n + tokens(x), 0)
+    : isObj(v) ? 1 + Object.values(v).reduce((n, x) => n + 1 + tokens(x), 0) : 1;
+  const docTokens = doc => tokens({ version: 1, categories: doc.cats.map(c => ordered(c, CAT_ORDER)), rows: doc.rows });
+
+  // ---- reading the rows ------------------------------------------------------
+  const refs = doc => { const s = new Set(); doc.cats.forEach(c => c.rows.forEach(r => s.add(r))); return s; };
+  const hiddenIds = doc => { const s = refs(doc); return Object.keys(doc.rows).filter(id => !s.has(id)); };
+  const pageOf = (doc, row) => row.type === 'category' && row.opens ? doc.cats.findIndex(c => c.id === row.opens) : -1;
+  // the text of a row as the layout holds it; a category row without its own text uses its page
+  function layoutText(doc, id, field) {
+    const r = doc.rows[id];
+    if (!r) return '';
+    if (r[field]) return r[field];
+    const p = r.type === 'category' ? pageOf(doc, r) : -1;
+    return p > 0 ? (doc.cats[p][field] || '') : '';
+  }
+  const handlerKind = name => (HANDLERS.get(name) || {}).kind;
+  // which row type an ini key can take: 'custom', 'toggle', 'choice', 'number' or 'toggle|choice'
+  const keyKind = k => {
+    const key = KEYS.get(k);
+    if (!key) return null;
+    if (OWN[k]) return 'custom';
+    if (key.kind === 'choice') return key.names.length === 2 ? 'toggle|choice' : 'choice';
+    return key.min === 0 && key.max === 1 ? 'toggle' : 'number';
+  };
+
+  // ---- validation: the rules of menu_json.c and port_menu.c ----------------------
+  // Returns [{lvl: 'error'|'warn', msg, rule, row?, page?}]. An error means the game would
+  // skip the row or refuse the file; a warning means it loads but is probably not wanted.
+  function validate(doc) {
+    const out = [];
+    const add = (lvl, msg, rule, ref) => out.push({ lvl, msg, rule, ...ref });
+    const { cats, rows } = doc, ids = Object.keys(rows);
+    if (cats.length > LIM.pages) add('error', `${cats.length} pages`, 'at most 8 pages');
+    if (ids.length > LIM.rows) add('error', `${ids.length} rows in the file`, 'at most 128 rows (hidden rows count)');
+    if (!cats.length) add('error', 'no top page', 'the first page is the top page');
+    else if (!cats[0].rows.length) add('error', 'the top page has no rows', 'the game refuses a file whose top page is empty', { page: 0 });
+    const seenPage = new Set(), opened = new Set(), topRefs = new Set(cats[0] ? cats[0].rows : []);
+    ids.forEach(id => { const r = rows[id]; if (r.type === 'category' && r.opens) opened.add(r.opens); });
+    cats.forEach((c, i) => {
+      const at = { page: i };
+      if (!idOk(c.id) || String(c.id).length > LIM.id) add('error', `page id "${c.id}" is not letters, digits and _ (39 at most)`, 'page id', at);
+      else if (seenPage.has(c.id)) add('error', `page id "${c.id}" is used twice`, 'unique page id', at);
+      seenPage.add(c.id);
+      if (c.rows.length > LIM.pageRows) add('error', `page "${c.id}" has ${c.rows.length} rows`, 'at most 32 rows per page', at);
+      const dup = c.rows.filter((r, k) => c.rows.indexOf(r) !== k);
+      if (dup.length) add('warn', `page "${c.id}" lists ${[...new Set(dup)].join(', ')} twice`, 'a row once per page', at);
+      for (const f of ['label', 'help']) {
+        if (c[f] !== undefined && (typeof c[f] !== 'string' || !asciiOk(c[f]) || c[f].length > LIM[f]))
+          add('error', `page "${c.id}": ${f} must be plain ASCII, at most ${LIM[f]} characters`, 'ASCII text', at);
+      }
+      if (i > 0 && !opened.has(c.id)) add('warn', `no row opens page "${c.id}", it can never be reached`, 'every page reachable', at);
+      const back = c.rows.some(r => rows[r] && ['back', 'close'].includes(rows[r].handler));
+      if (!back && c.rows.length) add('warn', i ? `page "${c.id}" has no BACK row (Circle still goes back)` : 'the top page has no CLOSE row', 'a way back', at);
+    });
+    for (const id of ids) {
+      const r = rows[id], at = { row: id };
+      const bad = (msg, rule) => add('error', msg, rule, at);
+      if (!idOk(id) || id.length > LIM.id) bad(`row id "${id}" is not letters, digits and _ (39 at most)`, 'row id');
+      if (!TYPES.includes(r.type)) { bad(`unknown type "${r.type}"`, 'type is toggle, number, choice, custom, action or category'); continue; }
+      if (r.platform !== undefined && !PLATFORMS.includes(r.platform)) bad(`unknown platform "${r.platform}"`, 'platform is pc, switch or all');
+      for (const f of ['label', 'help', 'format', 'ini', 'handler', 'opens']) {
+        if (r[f] === undefined) continue;
+        const cap = LIM[f] || LIM.id;
+        if (typeof r[f] !== 'string') bad(`${f} is not a string`, 'string field');
+        else if (!asciiOk(r[f])) bad(`${f} has a character that is not plain ASCII (or a backslash or quote)`, 'plain ASCII, no escapes');
+        else if (r[f].length > cap) bad(`${f} is ${r[f].length} characters`, `${f}: at most ${cap} characters`);
+      }
+      for (const [f, lo, hi] of [['word', -1, 9999], ['help_word', -1, 9999], ['step', 1, 1000]]) {
+        if (r[f] !== undefined && !(Number.isInteger(r[f]) && r[f] >= lo && r[f] <= hi)) bad(`${f} must be a whole number from ${lo} to ${hi}`, `${f} ${lo}..${hi}`);
+      }
+      if (r.restart !== undefined && typeof r.restart !== 'boolean') bad('restart is not true or false', 'restart is a boolean');
+      if (typeof r.format === 'string' && !formatOk(r.format)) bad('format must hold exactly one %d and no other %', 'format: one %d, %% for a percent sign');
+      if (r.restart && !VALUE_TYPES.includes(r.type)) bad('restart needs a toggle, number or choice row', 'restart: value rows only');
+      const pg = r.type === 'category' ? pageOf(doc, r) : -1;
+      if (!r.label && !(r.type === 'category' && pg > 0 && cats[pg].label)) bad('the row has no label', 'every row needs a label');
+      const hd = r.handler ? HANDLERS.get(r.handler) : null;
+      if (r.handler && !hd) bad(`unknown handler "${r.handler}"`, 'handler must be a name of the handlers table');
+      if (hd && hd.pc && r.platform !== 'pc') add('warn', `handler "${r.handler}" exists on the PC only: set platform pc`, 'fullscreen is PC only', at);
+      if (r.ini && !KEYS.has(r.ini)) bad(`unknown ini key "${r.ini}"`, 'ini must be a key of PORT_INI_KEYS (not text, binding or legacy keys)');
+      const key = r.ini ? KEYS.get(r.ini) : null;
+      if (VALUE_TYPES.includes(r.type)) {
+        if (!r.ini) bad(`type ${r.type} needs an ini key`, 'toggle, number and choice need ini');
+        else if (OWN[r.ini]) bad(`the key ${r.ini} needs its custom row`, 'scale, fullscreen, aspect, voice, language, buttons, music_source and balance_set: custom row only');
+        else if (key) {
+          if (r.type === 'choice' && !key.names) bad(`${r.ini} is not a choice key`, 'choice needs a key with names');
+          if (r.type === 'number' && key.names) bad(`${r.ini} is a choice key: use type choice or toggle`, 'number needs a number key');
+          if (r.type === 'toggle' && (key.names ? key.names.length !== 2 : !(key.min === 0 && key.max === 1))) bad(`${r.ini} is not a toggle key (0 or 1)`, 'toggle needs a 0/1 key');
+        }
+        if (hd && (hd.kind === 'action' || hd.balance)) bad(`handler "${r.handler}" is not for a ${r.type} row`, 'a value row takes a value-only handler');
+      } else if (r.type === 'custom') {
+        if (!hd || hd.kind === 'action') bad('a custom row needs a value handler', 'custom: handler with a value');
+      } else if (r.type === 'action') {
+        if (!hd || hd.kind !== 'action') bad('an action row needs an action handler', 'action: back, close, restart, exit, keys, cheats, glitch_save or rumble_test');
+      } else if (r.type === 'category') {
+        if (!r.opens && !r.handler) bad('a category row needs opens or handler', 'category: opens or handler');
+        if (r.handler && hd && hd.kind !== 'action') bad('a category handler must be an action handler', 'category: action handler');
+        if (r.opens) {
+          if (!idOk(r.opens)) bad('opens is not a page id', 'opens');
+          else if (pg < 0) bad(`opens page "${r.opens}", which is not there`, 'the page must exist');
+          else if (pg === 0) bad('opens the top page', 'a category cannot open the top page');
+          else if (!cats[pg].rows.length && topRefs.has(id)) bad(`opens page "${r.opens}", which has no rows`, 'a page that opens must hold rows');
+        }
+      }
+    }
+    cats.forEach((c, i) => { if (i > 0) c.rows.forEach(id => { if (rows[id] && rows[id].type === 'category') add('error', `category row "${id}" is in page "${c.id}"`, 'category rows belong in the first page only', { row: id, page: i }); }); });
+    const tk = docTokens(doc), bytes = utf8(serializeLayout(doc));
+    if (tk > LIM.tokens) add('error', `${tk} JSON tokens`, 'at most 2048 JSON tokens');
+    if (bytes > LIM.bytes) add('error', `${bytes} bytes`, 'at most 64 KiB');
+    return out;
+  }
+  const stats = doc => ({ pages: doc.cats.length, rows: Object.keys(doc.rows).length, hidden: hiddenIds(doc).length,
+                          tokens: docTokens(doc), bytes: utf8(serializeLayout(doc)) });
+
+  // the translation file: the rules of menu_lang.c as docs/MENU_JSON.md lists them
+  function validateTr(map, doc) {
+    const out = [], add = (lvl, msg, key) => out.push({ lvl, msg, key });
+    const keys = Object.keys(map);
+    if (keys.length > LIM.trEntries) add('error', `${keys.length} entries (limit 288)`);
+    for (const k of keys) {
+      const base = k.endsWith('.help') ? k.slice(0, -5) : k, v = map[k];
+      if (!/^[A-Za-z0-9_]+$/.test(base) || base.length > LIM.id) { add('error', `bad key "${k}" (letters, digits and _, 39 at most)`, k); continue; }
+      if (typeof v !== 'string' || !v) { add('error', `"${k}": empty text (delete the entry instead)`, k); continue; }
+      if (/[\u0000-\u001f\u007f]/.test(v)) add('error', `"${k}": control character`, k);
+      if (utf8(v) > LIM.trBytes) add('error', `"${k}": over 512 bytes`, k);
+      else if ([...v].length > LIM.trChars) add('warn', `"${k}": ${[...v].length} characters, the game skips a text over 62 characters`, k);
+      if (!doc.rows[base]) add('warn', `"${k}": no row has this id, the game ignores it`, k);
+    }
+    if (utf8(serializeTr(map, doc)) > LIM.bytes) add('error', 'the file is over 64 KiB');
+    return out;
+  }
+
+  // ---- edits (each returns an error text, or null when done; nothing changes on an error) ---
+  function blockHide(doc, id) {
+    const r = doc.rows[id];
+    if (!r) return 'no such row';
+    if (['back', 'close'].includes(r.handler)) return `${r.handler.toUpperCase()} keeps the menu usable: it cannot be hidden`;
+    const top = doc.cats[0];
+    if (top && top.rows.includes(id) && top.rows.length <= 1) return 'the top page needs at least one row';
+    return null;
+  }
+  // hide: take the row out of every page. It stays in `rows`. The editor remembers where it sat.
+  function hide(doc, id) {
+    const e = blockHide(doc, id);
+    if (e) return e;
+    doc.meta = doc.meta || { origin: {} };
+    const at = doc.cats.findIndex(c => c.rows.includes(id));
+    if (at >= 0) { const rs = doc.cats[at].rows, i = rs.indexOf(id); doc.meta.origin[id] = { page: doc.cats[at].id, before: rs[i + 1] || null }; }
+    doc.cats.forEach(c => { c.rows = c.rows.filter(x => x !== id); });
+    return null;
+  }
+  // can row id go to page `to`? (from: the page it comes from, -1 for the bin)
+  function canPlace(doc, id, to, from) {
+    const r = doc.rows[id], c = doc.cats[to];
+    if (!r || !c) return 'no such page';
+    if (r.type === 'category' && to !== 0) return 'a category row belongs in the top page only';
+    if (r.type === 'category' && r.opens && c.id === r.opens) return 'a page cannot hold the row that opens it';
+    const same = from === to;
+    if (c.rows.includes(id) && !same) return 'the page already has this row';
+    if (!same && c.rows.length >= LIM.pageRows) return `page "${c.id}" is full (32 rows)`;
+    return null;
+  }
+  // move id from page `from` (-1: the bin) to page `to` at index `idx` (of the list as it is now)
+  function place(doc, id, to, idx, from) {
+    const e = canPlace(doc, id, to, from);
+    if (e) return e;
+    const dst = doc.cats[to].rows;
+    idx = Math.max(0, Math.min(idx, dst.length));
+    if (from >= 0) {
+      const src = doc.cats[from].rows, k = src.indexOf(id);
+      if (k >= 0) { src.splice(k, 1); if (from === to && k < idx) idx--; }
+    }
+    dst.splice(idx, 0, id);
+    if (doc.meta) delete doc.meta.origin[id];
+    return null;
+  }
+  // a home for a row coming back from the bin: where it was, else its page in the built-in layout, else the last page with room
+  function show(doc, id, def) {
+    const r = doc.rows[id];
+    if (!r) return 'no such row';
+    const o = doc.meta && doc.meta.origin[id];
+    let to = -1;
+    if (r.type === 'category') to = 0;
+    else if (o) to = doc.cats.findIndex(c => c.id === o.page);
+    if (to < 0 && def) { const d = def.cats.find(c => c.rows.includes(id)); if (d) to = doc.cats.findIndex(c => c.id === d.id); }
+    if (to >= 0 && canPlace(doc, id, to, -1)) to = -1;
+    if (to < 0) { for (let i = doc.cats.length - 1; i >= 0; i--) if (!canPlace(doc, id, i, -1)) { to = i; break; } }
+    if (to < 0) return 'no page has room for this row';
+    let idx = doc.cats[to].rows.length;
+    if (o && o.page === doc.cats[to].id && o.before && doc.cats[to].rows.includes(o.before)) idx = doc.cats[to].rows.indexOf(o.before);
+    return place(doc, id, to, idx, -1);
+  }
+  function uniqueId(doc, base) {
+    base = base.replace(/[^A-Za-z0-9_]/g, '_').slice(0, 34);
+    let id = base, n = 2;
+    while (doc.rows[id]) id = base + '_' + n++;
+    return id;
+  }
+  const niceName = s => s.replace(/_/g, ' ').toUpperCase().slice(0, LIM.label);
+  // the row an "Add" entry makes: {kind: 'key', key} or {kind: 'handler', name}
+  function newRow(entry) {
+    if (entry.kind === 'key') {
+      const key = KEYS.get(entry.key);
+      if (OWN[key.key]) {
+        const hd = HANDLERS.get(OWN[key.key]);
+        const r = { type: 'custom', label: niceName(key.key), ini: key.key, handler: hd.name };
+        if (hd.pc) r.platform = 'pc';
+        return r;
+      }
+      const k = keyKind(key.key);
+      const type = k === 'number' ? 'number' : k === 'choice' ? 'choice' : 'toggle';
+      const r = { type, label: niceName(key.key), ini: key.key };
+      if (type === 'number' && key.max - key.min > 100) r.step = 5;
+      return r;
+    }
+    const hd = HANDLERS.get(entry.name);
+    const r = { type: hd.kind === 'action' ? 'action' : 'custom', label: niceName(entry.name), handler: hd.name };
+    if (hd.pc) r.platform = 'pc';
+    return r;
+  }
+  function addRow(doc, entry, page) {
+    if (Object.keys(doc.rows).length >= LIM.rows) return { err: 'the file has 128 rows already' };
+    const p = doc.cats[page] ? page : doc.cats.length - 1;
+    if (doc.cats[p].rows.length >= LIM.pageRows) return { err: `page "${doc.cats[p].id}" is full (32 rows)` };
+    const id = uniqueId(doc, entry.kind === 'key' ? entry.key : entry.name);
+    doc.rows[id] = newRow(entry);
+    doc.cats[p].rows.push(id);
+    return { id };
+  }
+  // only a row that is not in the built-in layout can be deleted; the others are hidden
+  function deleteRow(doc, id, def) {
+    if (!doc.rows[id]) return 'no such row';
+    if (def && def.rows[id]) return 'a built-in row is hidden, not deleted';
+    if (Object.values(doc.rows).some(r => r.opens === id)) return 'a row opens this';
+    doc.cats.forEach(c => { c.rows = c.rows.filter(x => x !== id); });
+    delete doc.rows[id];
+    return null;
+  }
+  // text checks for a layout label or help line; null when fine
+  function checkLayoutText(field, v) {
+    if (!v && field === 'label') return 'a label cannot be empty';
+    if (!asciiOk(v)) return 'plain ASCII only (no accents, backslash or double quote)';
+    if (v.length > LIM[field]) return `at most ${LIM[field]} characters (now ${v.length})`;
+    return null;
+  }
+  function checkTrText(v) {
+    if (/[\u0000-\u001f\u007f]/.test(v)) return 'no control characters';
+    if (utf8(v) > LIM.trBytes) return 'over 512 bytes';
+    return null;
+  }
+  // write a layout text. A category row without its own text writes the text of its page.
+  function setLayoutText(doc, id, field, v) {
+    const r = doc.rows[id], pg = r.type === 'category' && !r[field] ? pageOf(doc, r) : -1;
+    const target = pg > 0 ? doc.cats[pg] : r;
+    if (v === '') delete target[field]; else target[field] = v;
+  }
+
+  // ---- the summary against the built-in layout -----------------------------------
+  function lcs(a, b) {
+    const d = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+      d[i][j] = a[i - 1] === b[j - 1] ? d[i - 1][j - 1] + 1 : Math.max(d[i - 1][j], d[i][j - 1]);
+    return d[a.length][b.length];
+  }
+  function diff(doc, def) {
+    const out = { moved: 0, hidden: 0, shown: 0, renamed: 0, added: 0 };
+    const cur = refs(doc), dr = refs(def);
+    for (const id of Object.keys(doc.rows)) {
+      if (!def.rows[id]) { out.added++; continue; }
+      if (dr.has(id) && !cur.has(id)) out.hidden++;
+      else if (!dr.has(id) && cur.has(id)) out.shown++;
+      if (doc.rows[id].label !== def.rows[id].label || doc.rows[id].help !== def.rows[id].help) out.renamed++;
+    }
+    for (const c of doc.cats) {
+      const d = def.cats.find(x => x.id === c.id);
+      if (d && (c.label !== d.label || c.help !== d.help)) out.renamed++;
+      const dl = d ? d.rows : [], inD = new Set(dl), inC = new Set(c.rows);
+      const a = c.rows.filter(r => inD.has(r)), b = dl.filter(r => inC.has(r));
+      out.moved += c.rows.filter(r => dr.has(r) && !inD.has(r)).length + (a.length - lcs(a, b));
+    }
+    return out;
+  }
+  const diffText = d => {
+    const p = Object.entries(d).filter(([, n]) => n).map(([k, n]) => `${k} ${n}`);
+    return p.length ? p.join(', ') : 'no change';
+  };
+
+  const def = () => parseLayout(EMBED.defaultText).doc;
+  return { LIM, KEYS, HANDLERS, OWN, parseLayout, serializeLayout, parseTr, serializeTr, looksLikeLayout, validate, validateTr,
+           stats, refs, hiddenIds, pageOf, layoutText, keyKind, blockHide, hide, canPlace, place, show, addRow, deleteRow,
+           checkLayoutText, checkTrText, setLayoutText, diff, diffText, def, clone, tokens, formatOk, handlerKind };
+})();
+if (typeof globalThis !== 'undefined') globalThis.MenuModel = MenuModel;
+</script>
+
+<script id="ui">
+'use strict';
+// ---------------------------------------------------------------------------
+// The page: state, undo, the tree, drag and drop, dialogs, files.
+// ---------------------------------------------------------------------------
+(() => {
+const M = MenuModel;
+const STORE = 'sotn_menu_editor_v1';
+const $ = (s, el = document) => el.querySelector(s);
+const h = (tag, attrs, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(c));
+  return e;
+};
+const DEF = M.def();
+
+// S: the whole state. Undo keeps JSON copies of {doc, tr}.
+const S = { doc: null, tr: null, mode: 'layout', expanded: new Set(), sel: null, editing: null, undo: [], redo: [],
+            issues: [], drag: null, drop: null, dropErr: null, msgTimer: 0 };
+
+// ---- persistence --------------------------------------------------------------
+function persist() {
+  try { localStorage.setItem(STORE, JSON.stringify({ doc: S.doc, tr: S.tr, mode: S.mode, expanded: [...S.expanded] })); } catch (e) { /* private mode or disk full: the work stays in the page */ }
+}
+function restore() {
+  try {
+    const j = JSON.parse(localStorage.getItem(STORE) || 'null');
+    if (j && j.doc && Array.isArray(j.doc.cats) && j.doc.rows) {
+      S.doc = j.doc; S.doc.meta = S.doc.meta || { origin: {} }; S.tr = j.tr || null;
+      S.mode = j.tr && j.mode === 'tr' ? 'tr' : 'layout'; S.expanded = new Set(j.expanded || []);
+      return true;
+    }
+  } catch (e) { /* a bad copy is ignored */ }
+  return false;
+}
+const snap = () => JSON.stringify({ doc: S.doc, tr: S.tr });
+function load(s) { const j = JSON.parse(s); S.doc = j.doc; S.tr = j.tr; if (!S.tr && S.mode === 'tr') S.mode = 'layout'; }
+function pushUndo(s) { S.undo.push(s); if (S.undo.length > 150) S.undo.shift(); S.redo = []; }
+function checkpoint() { pushUndo(snap()); }
+function undo() { if (!S.undo.length) return; S.redo.push(snap()); load(S.undo.pop()); say(''); render(); }
+function redo() { if (!S.redo.length) return; S.undo.push(snap()); load(S.redo.pop()); say(''); render(); }
+// run an edit: the model returns an error text or null; a failed edit leaves no undo step
+function edit(fn, okMsg) {
+  const before = snap();
+  const err = fn();
+  if (err) { load(before); say(err.charAt(0).toUpperCase() + err.slice(1) + '. Nothing changed.', 'err'); return false; }
+  pushUndo(before);
+  say(okMsg || '', okMsg ? 'ok' : '');
+  render();
+  return true;
+}
+function say(text, cls) {
+  const m = $('#msg'); m.textContent = text || ''; m.className = cls || '';
+  clearTimeout(S.msgTimer);
+  if (text && cls === 'ok') S.msgTimer = setTimeout(() => { m.textContent = ''; }, 6000);
+}
+
+// ---- texts: layout or translation ---------------------------------------------------
+const trOn = () => S.mode === 'tr' && S.tr;
+const trKey = (id, field) => field === 'help' ? id + '.help' : id;
+function textOf(id, field) {
+  if (trOn()) { const v = S.tr.map[trKey(id, field)]; if (v) return { text: v, own: true }; }
+  return { text: M.layoutText(S.doc, id, field), own: !trOn() };
+}
+const nameOf = id => textOf(id, 'label').text || id;
+// null when done, else the reason
+function setText(id, field, v) {
+  v = v.trim();
+  if (trOn()) {
+    const e = M.checkTrText(v); if (e) return e;
+    if (v) S.tr.map[trKey(id, field)] = v; else delete S.tr.map[trKey(id, field)];
+    return null;
+  }
+  v = v.toUpperCase();
+  const e = v || field === 'label' ? M.checkLayoutText(field, v) : null; if (e) return e;
+  M.setLayoutText(S.doc, id, field, v);
+  return null;
+}
+
+// ---- tree --------------------------------------------------------------------------
+const TYPE_TITLE = { toggle: 'ON/OFF', number: 'number', choice: 'choice', custom: 'custom (C code)', action: 'action', category: 'category' };
+function eyeSvg(off) {
+  const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', '16'); s.setAttribute('height', '16'); s.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(ns, 'path');
+  p.setAttribute('d', 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z' + (off ? 'M4 4l16 16' : 'M12 9.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z'));
+  p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '2'); p.setAttribute('stroke-linecap', 'round');
+  s.append(p); return s;
+}
+const slotKey = (page, id) => (page < 0 ? 'h:' : 'p' + page + ':') + id;
+const problemsFor = id => S.issues.filter(x => x.row === id);
+// the name of a page: the text of the row that opens it, in the language being edited
+function pageTitle(i) {
+  const c = S.doc.cats[i];
+  if (i === 0) return 'Top menu';
+  const opener = Object.keys(S.doc.rows).find(id => S.doc.rows[id].type === 'category' && S.doc.rows[id].opens === c.id);
+  return (opener && textOf(opener, 'label').text) || c.label || c.id;
+}
+
+function rowEl(id, page, index, hiddenCtx) {
+  const r = S.doc.rows[id], inBin = page < 0, key = slotKey(page, id);
+  const pg = r.type === 'category' ? M.pageOf(S.doc, r) : -1;
+  const probs = problemsFor(id), errs = probs.filter(x => x.lvl === 'error'), warns = probs.filter(x => x.lvl === 'warn');
+  const lab = textOf(id, 'label'), help = textOf(id, 'help');
+  const isEd = f => S.editing && S.editing.key === key && S.editing.field === f;
+  const open = pg > 0 && S.expanded.has(S.doc.cats[pg].id);
+  const tab = S.sel === key ? '0' : '-1';
+  const li = h('li', { role: 'treeitem', 'aria-expanded': pg > 0 ? String(open) : null });
+  const row = h('div', {
+    class: 'row' + (inBin || hiddenCtx ? ' hidden' : '') + (S.sel === key ? ' sel' : '') + (errs.length ? ' hasErr' : ''),
+    tabindex: tab, draggable: S.editing ? 'false' : 'true',
+    'data-key': key, 'data-id': id, 'data-page': String(page), 'data-index': String(index), 'data-group': pg > 0 ? String(pg) : null,
+  });
+  row.append(h('span', { class: 'grip', 'aria-hidden': 'true', title: 'Drag to move' }, '≡'));
+  const main = h('div', { class: 'main' }), head = h('div');
+  if (pg > 0) head.append(h('button', { class: 'caret', type: 'button', tabindex: '-1', 'aria-label': open ? 'Collapse' : 'Expand', 'data-act': 'toggle' }, open ? '▾' : '▸'));
+  if (isEd('label')) head.append(editInput(lab.text, 'label'));
+  else head.append(h('span', { class: 'lab' + (lab.own ? '' : ' dim'), 'data-act': 'rename', title: 'Double-click or F2 to rename' }, lab.text || '(no label)'));
+  const badges = h('span', { class: 'badges' });
+  badges.append(h('span', { class: 'badge type' }, TYPE_TITLE[r.type] || String(r.type)));
+  if (r.ini) badges.append(h('span', { class: 'badge', title: 'ini key' }, r.ini));
+  if (r.handler) badges.append(h('span', { class: 'badge', title: 'handler (C code)' }, r.handler));
+  if (r.platform && r.platform !== 'all') badges.append(h('span', { class: 'badge plat' }, r.platform + ' only'));
+  if (r.restart) badges.append(h('span', { class: 'badge' }, 'restart'));
+  if (r.type === 'category' && r.opens) badges.append(h('span', { class: 'badge opens', title: 'The page this row opens' }, pg > 0 ? `opens page ${r.opens} (${S.doc.cats[pg].rows.length} rows)` : `opens ${r.opens} (missing)`));
+  head.append(badges);
+  main.append(head);
+  if (isEd('help')) main.append(editInput(help.text, 'help'));
+  else main.append(h('div', { class: 'help', 'data-act': 'help', title: 'Double-click or Shift+F2 to edit' }, help.text));
+  row.append(main);
+  const acts = h('div', { class: 'acts' });
+  const btn = (act, label, title, kid, dis) => h('button', { class: 'icon', type: 'button', tabindex: tab, 'data-act': act, title, 'aria-label': label, disabled: dis }, kid || label);
+  if (inBin) acts.append(btn('show', 'Show', 'Show this row again (back where it was)', eyeSvg(true)));
+  else {
+    acts.append(btn('hide', 'Hide', 'Hide this row (it goes to the Hidden bin)', eyeSvg(false)));
+    acts.append(btn('up', 'Move up', 'Move up (Alt+Up)', '↑', index === 0));
+    acts.append(btn('down', 'Move down', 'Move down (Alt+Down)', '↓', index >= S.doc.cats[page].rows.length - 1));
+  }
+  acts.append(btn('move', 'Move to...', 'Move to another page (M)', 'Move to...'));
+  acts.append(btn('details', 'Details', 'All fields of the row (Enter)', 'Details'));
+  if (!DEF.rows[id]) acts.append(btn('delete', 'Delete', 'Delete this row (it is not a built-in row)', 'Delete'));
+  row.append(acts);
+  for (const e of errs) row.append(h('div', { class: 'rowerr' }, `${e.msg} (rule: ${e.rule})`));
+  for (const e of warns) row.append(h('div', { class: 'rowwarn' }, e.msg));
+  li.append(row);
+  if (open) li.append(pageList(pg, inBin || hiddenCtx));
+  return li;
+}
+function editInput(value, field) {
+  const inp = h('input', { type: 'text', class: 'edit', value, 'data-edit': field, 'aria-label': field === 'label' ? 'Name' : 'Help line', spellcheck: 'false' });
+  const wrap = h('span', {}, inp, h('div', { class: 'rowerr', 'data-editerr': '1' }));
+  wrap.style.display = 'block';
+  return wrap;
+}
+function pageList(page, hiddenCtx) {
+  const c = S.doc.cats[page];
+  const ul = h('ul', { role: 'group', class: 'droplist', 'data-list': String(page) });
+  if (!c.rows.length) ul.append(h('li', { class: 'empty' }, 'Empty page. Drop a row here.'));
+  c.rows.forEach((id, i) => { if (S.doc.rows[id]) ul.append(rowEl(id, page, i, hiddenCtx)); });
+  return ul;
+}
+function renderTree() {
+  const tree = $('#tree');
+  tree.hidden = !S.doc; $('#welcome').hidden = !!S.doc;
+  if (!S.doc) return;
+  const doc = S.doc, root = h('ul', { class: 'tree', role: 'group' });
+  root.append(h('li', {}, h('div', { class: 'sect' }, 'Top menu', h('small', {}, '(the page that opens first; a category row opens its own page)')), pageList(0, false)));
+  const opened = new Set(Object.values(doc.rows).filter(r => r.type === 'category' && r.opens).map(r => r.opens));
+  const orphan = doc.cats.map((c, i) => i).filter(i => i > 0 && !opened.has(doc.cats[i].id));
+  if (orphan.length) {
+    const ul = h('ul');
+    orphan.forEach(i => ul.append(h('li', {}, h('div', { class: 'sect' }, doc.cats[i].label || doc.cats[i].id, h('small', {}, `page ${doc.cats[i].id}`)), pageList(i, false))));
+    root.append(h('li', {}, h('div', { class: 'sect' }, 'Pages no row opens', h('small', {}, '(the game cannot reach them)')), ul));
+  }
+  const hidden = M.hiddenIds(doc);
+  const binList = h('ul', { class: 'bin droplist', 'data-list': 'bin', role: 'group' });
+  if (!hidden.length) binList.append(h('li', { class: 'empty' }, 'Nothing is hidden. Drop a row here to hide it.'));
+  hidden.forEach(id => binList.append(rowEl(id, -1, -1, true)));
+  root.append(h('li', {}, h('div', { class: 'sect' }, `Hidden (${hidden.length})`, h('small', {}, 'Not in any page. Drag a row onto a page, or press its eye.')), binList));
+  tree.replaceChildren(root);
+}
+
+function trIssues() { return S.tr ? M.validateTr(S.tr.map, S.doc) : []; }
+function trChanged() {
+  const a = S.tr.map, b = S.tr.orig || {};
+  let n = 0;
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (a[k] !== b[k]) n++;
+  return n;
+}
+function renderStatus() {
+  const st = $('#status');
+  if (!S.doc) { st.replaceChildren(); return; }
+  const s = M.stats(S.doc), e = S.issues.filter(x => x.lvl === 'error').length, w = S.issues.filter(x => x.lvl === 'warn').length;
+  const chip = (t, cls) => h('span', { class: 'chip ' + (cls || '') }, t);
+  const ti = trIssues(), te = ti.filter(x => x.lvl === 'error').length, tw = ti.filter(x => x.lvl === 'warn').length;
+  st.replaceChildren(...[
+    chip(e ? `${e} error${e > 1 ? 's' : ''}` : 'layout valid', e ? 'bad' : 'good'),
+    w ? chip(`${w} warning${w > 1 ? 's' : ''}`, 'warn') : null,
+    S.tr ? chip(`translation ${S.tr.lang}: ` + (te ? `${te} error${te > 1 ? 's' : ''}` : 'valid') + (tw ? `, ${tw} warning${tw > 1 ? 's' : ''}` : ''), te ? 'bad' : tw ? 'warn' : 'good') : null,
+    chip(`pages ${s.pages}/8`, s.pages > 8 ? 'bad' : ''), chip(`rows ${s.rows}/128`, s.rows > 128 ? 'bad' : ''),
+    chip(`hidden ${s.hidden}`), chip(`tokens ${s.tokens}/2048`, s.tokens > 2048 ? 'bad' : ''), chip(`${s.bytes} bytes`),
+    chip('vs built-in: ' + M.diffText(M.diff(S.doc, DEF))),
+    S.tr ? chip(`translation: ${Object.keys(S.tr.map).length} entries, ${trChanged()} changed`) : null].filter(Boolean));
+}
+function renderProblems() {
+  const box = $('#problems'), all = S.doc ? S.issues.map(x => ({ ...x, tr: false })) : [];
+  trIssues().forEach(x => all.push({ ...x, tr: true }));
+  box.hidden = !S.doc || !all.length;
+  if (box.hidden) return;
+  const ul = h('ul');
+  for (const x of all) {
+    const where = x.row ? h('a', { tabindex: '0', 'data-goto': x.row }, x.row)
+      : x.page != null ? h('a', { tabindex: '0', 'data-gopage': String(x.page) }, 'page ' + (S.doc.cats[x.page] || {}).id) : (x.key || '');
+    ul.append(h('li', { class: x.lvl }, x.lvl === 'error' ? 'Error' : 'Warning', x.tr ? ' (translation)' : '', ' ', where, ': ', x.msg, x.rule ? h('span', { class: 'rule' }, ` Rule: ${x.rule}.`) : ''));
+  }
+  box.replaceChildren(h('strong', {}, `Problems (${all.length})`), ul);
+}
+function renderBars() {
+  $('#bUndo').disabled = !S.undo.length; $('#bRedo').disabled = !S.redo.length;
+  for (const b of ['bExpand', 'bCollapse', 'bAdd', 'bSave', 'bReset']) $('#' + b).disabled = !S.doc;
+  $('#bSaveTr').disabled = !S.tr; $('#modeTr').disabled = !S.tr;
+  $('#modeTrText').textContent = S.tr ? `translation (${S.tr.lang})` : 'translation';
+  document.querySelectorAll('input[name=mode]').forEach(i => { i.checked = i.value === S.mode; });
+}
+function render() {
+  const hadFocus = document.activeElement && document.activeElement.closest && document.activeElement.closest('#tree');
+  if (S.doc) S.issues = M.validate(S.doc);
+  renderStatus(); renderTree(); renderProblems(); renderBars(); persist();
+  if (S.editing) { const inp = $('input.edit'); if (inp) { inp.focus(); inp.select(); } }
+  else if (hadFocus && S.sel) { const el = $(`[data-key="${CSS.escape(S.sel)}"]`); if (el) el.focus({ preventScroll: true }); }
+}
+
+// ---- selection, editing, keys ------------------------------------------------------
+function rowRefs(el) {
+  const row = el.closest ? el.closest('.row') : null; if (!row) return null;
+  return { row, key: row.dataset.key, id: row.dataset.id, page: +row.dataset.page, index: +row.dataset.index };
+}
+function select(key, focus) {
+  S.sel = key;
+  document.querySelectorAll('.row').forEach(r => {
+    const on = r.dataset.key === key; r.classList.toggle('sel', on); r.tabIndex = on ? 0 : -1;
+    r.querySelectorAll('button:not(.caret)').forEach(b => { b.tabIndex = on ? 0 : -1; });
+  });
+  if (focus) { const el = $(`[data-key="${CSS.escape(key)}"]`); if (el) { el.focus(); el.scrollIntoView({ block: 'nearest' }); } }
+}
+function startEdit(ref, field) { S.editing = { key: ref.key, id: ref.id, field }; S.sel = ref.key; render(); }
+// commit: keep the text (an error stays inline, or with blur the edit is dropped); no commit: cancel
+function finishEdit(commit, blur) {
+  const ed = S.editing; if (!ed) return;
+  const inp = $('input.edit');
+  if (commit && inp && inp.value.trim() !== textOf(ed.id, ed.field).text) {
+    const before = snap(), err = setText(ed.id, ed.field, inp.value);
+    if (err) {
+      load(before);
+      if (!blur) { const e = $('[data-editerr]'); if (e) e.textContent = err; return; }
+      say(err.charAt(0).toUpperCase() + err.slice(1) + '. The name was not changed.', 'err');
+    } else pushUndo(before);
+  }
+  S.editing = null; render();
+}
+function doHide(ref) {
+  const r = S.doc.rows[ref.id], page = r.type === 'category' && M.pageOf(S.doc, r) > 0;
+  edit(() => M.hide(S.doc, ref.id), `Hidden "${nameOf(ref.id)}"${page ? ' with its page' : ''}.`);
+}
+const doShow = ref => edit(() => M.show(S.doc, ref.id, DEF), `Shown "${nameOf(ref.id)}".`);
+function doMoveStep(ref, dir) {
+  if (ref.page < 0 || ref.index + dir < 0 || ref.index + dir >= S.doc.cats[ref.page].rows.length) return;
+  edit(() => { const rs = S.doc.cats[ref.page].rows, a = ref.index, b = a + dir; [rs[a], rs[b]] = [rs[b], rs[a]]; return null; });
+}
+const doDelete = ref => edit(() => M.deleteRow(S.doc, ref.id, DEF), 'Row deleted.');
+function toggleGroup(pg, want) {
+  const id = S.doc.cats[pg].id, has = S.expanded.has(id);
+  if (want === undefined) want = !has;
+  if (want === has) return;
+  if (want) S.expanded.add(id); else S.expanded.delete(id);
+  render();
+}
+
+document.addEventListener('keydown', ev => {
+  const t = ev.target;
+  if (t.matches && t.matches('input.edit')) {
+    if (ev.key === 'Enter') { ev.preventDefault(); finishEdit(true); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); finishEdit(false); }
+    return;
+  }
+  const typing = t.matches && t.matches('input, textarea, select');
+  if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !typing && !(t.closest && t.closest('dialog'))) {
+    const k = ev.key.toLowerCase();
+    if (k === 'z' && !ev.shiftKey) { ev.preventDefault(); undo(); return; }
+    if (k === 'y' || (k === 'z' && ev.shiftKey)) { ev.preventDefault(); redo(); return; }
+  }
+  const ref = t.closest && t.closest('#tree') && !typing ? rowRefs(t) : null;
+  if (!ref) return;
+  const rows = [...document.querySelectorAll('#tree .row')], at = rows.indexOf(ref.row), k = ev.key;
+  const go = i => { if (rows[i]) { ev.preventDefault(); select(rows[i].dataset.key, true); } };
+  if (ev.altKey && k === 'ArrowUp') { ev.preventDefault(); doMoveStep(ref, -1); }
+  else if (ev.altKey && k === 'ArrowDown') { ev.preventDefault(); doMoveStep(ref, 1); }
+  else if (k === 'ArrowUp') go(at - 1);
+  else if (k === 'ArrowDown') go(at + 1);
+  else if (k === 'Home') go(0);
+  else if (k === 'End') go(rows.length - 1);
+  else if (k === 'ArrowRight' && ref.row.dataset.group) { ev.preventDefault(); toggleGroup(+ref.row.dataset.group, true); }
+  else if (k === 'ArrowLeft' && ref.row.dataset.group) { ev.preventDefault(); toggleGroup(+ref.row.dataset.group, false); }
+  else if (k === 'F2') { ev.preventDefault(); startEdit(ref, ev.shiftKey ? 'help' : 'label'); }
+  else if (k === 'Delete') {
+    ev.preventDefault();
+    if (ref.page >= 0) doHide(ref);
+    else if (DEF.rows[ref.id]) say('A built-in row stays in the Hidden bin. Drag it to a page to show it.', 'warn');
+    else doDelete(ref);
+  }
+  else if (k === 'm' || k === 'M') { ev.preventDefault(); moveDialog(ref); }
+  else if (t === ref.row && k === 'Enter') { ev.preventDefault(); detailsDialog(ref); }
+  else if (t === ref.row && k === ' ') { ev.preventDefault(); if (ref.page < 0) doShow(ref); else doHide(ref); }
+});
+
+const tree = $('#tree');
+tree.addEventListener('click', ev => {
+  const ref = rowRefs(ev.target); if (!ref || S.editing) return;
+  const act = ev.target.closest('[data-act]'), name = act && act.dataset.act;
+  select(ref.key, false);
+  if (name === 'toggle') toggleGroup(+ref.row.dataset.group);
+  else if (name === 'hide') doHide(ref);
+  else if (name === 'show') doShow(ref);
+  else if (name === 'up') doMoveStep(ref, -1);
+  else if (name === 'down') doMoveStep(ref, 1);
+  else if (name === 'move') moveDialog(ref);
+  else if (name === 'details') detailsDialog(ref);
+  else if (name === 'delete') doDelete(ref);
+});
+tree.addEventListener('dblclick', ev => {
+  const ref = rowRefs(ev.target); if (!ref || S.editing) return;
+  const act = ev.target.closest('[data-act]'); if (!act) return;
+  if (act.dataset.act === 'rename') startEdit(ref, 'label');
+  else if (act.dataset.act === 'help') startEdit(ref, 'help');
+});
+tree.addEventListener('focusin', ev => { const ref = rowRefs(ev.target); if (ref && ref.key !== S.sel && !S.editing) select(ref.key, false); });
+tree.addEventListener('focusout', ev => {
+  if (ev.target.matches && ev.target.matches('input.edit') && S.editing) setTimeout(() => { if (S.editing) finishEdit(true, true); }, 0);
+});
+$('#problems').addEventListener('click', ev => {
+  const a = ev.target.closest('a'); if (!a) return;
+  if (a.dataset.goto) goToRow(a.dataset.goto);
+  else if (a.dataset.gopage && +a.dataset.gopage > 0) { S.expanded.add(S.doc.cats[+a.dataset.gopage].id); render(); }
+});
+$('#problems').addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches('a')) ev.target.click(); });
+// open the groups that hold the row, then focus its first slot
+function goToRow(id) {
+  const page = S.doc.cats.findIndex(c => c.rows.includes(id));
+  if (page > 0) S.expanded.add(S.doc.cats[page].id);
+  S.sel = slotKey(page, id); render();
+  const el = $(`[data-key="${CSS.escape(S.sel)}"]`); if (el) { el.focus(); el.scrollIntoView({ block: 'center' }); }
+}
+
+// ---- drag and drop ----------------------------------------------------------------------------
+// The target is worked out in dragover: a row (before or after it, or into the page it opens),
+// the empty end of a page list, or the Hidden bin. Nothing changes until a legal drop.
+const dropline = $('#dropline');
+function clearDrop() {
+  dropline.style.display = 'none'; dropline.classList.remove('bad');
+  document.querySelectorAll('.into,.over').forEach(e => e.classList.remove('into', 'over'));
+  S.drop = null; S.dropErr = null;
+}
+function endDrag() { S.drag = null; document.querySelectorAll('.dragging').forEach(e => e.classList.remove('dragging')); }
+function dropTarget(ev) {
+  const t = ev.target.closest ? ev.target : ev.target.parentElement;
+  const row = t.closest('.row');
+  if (row && !row.classList.contains('dragging')) {
+    const page = +row.dataset.page, idx = +row.dataset.index, rect = row.getBoundingClientRect();
+    const frac = (ev.clientY - rect.top) / rect.height, group = row.dataset.group;
+    if (page < 0) return { bin: true, list: row.closest('[data-list]') };
+    if (group && S.doc.rows[S.drag.id].type !== 'category' && frac > .5) return { page: +group, index: S.doc.cats[+group].rows.length, into: row };
+    return { page, index: frac < .5 ? idx : idx + 1, line: row, top: frac < .5 };
+  }
+  const list = t.closest('[data-list]');
+  if (!list) return null;
+  if (list.dataset.list === 'bin') return { bin: true, list };
+  const page = +list.dataset.list;
+  return { page, index: S.doc.cats[page].rows.length, list };
+}
+tree.addEventListener('dragstart', ev => {
+  const ref = rowRefs(ev.target);
+  if (!ref || S.editing) { ev.preventDefault(); return; }
+  S.drag = { id: ref.id, from: ref.page, index: ref.index };
+  ev.dataTransfer.effectAllowed = 'move';
+  ev.dataTransfer.setData('text/plain', ref.id);
+  ref.row.classList.add('dragging');
+});
+tree.addEventListener('dragover', ev => {
+  if (!S.drag) return;
+  const t = dropTarget(ev); clearDrop();
+  if (!t) return;
+  let err;
+  if (t.bin) err = S.drag.from < 0 ? 'same place' : M.blockHide(S.doc, S.drag.id);
+  else {
+    err = M.canPlace(S.doc, S.drag.id, t.page, S.drag.from);
+    if (!err && !t.into && S.drag.from === t.page && (t.index === S.drag.index || t.index === S.drag.index + 1)) err = 'same place';
+  }
+  if (t.bin && t.list) t.list.classList.add('over');
+  else if (t.into) t.into.classList.add('into');
+  else if (t.line) {
+    const r = t.line.getBoundingClientRect();
+    Object.assign(dropline.style, { display: 'block', left: r.left + 'px', width: r.width + 'px', top: (t.top ? r.top - 2 : r.bottom - 1) + 'px' });
+  } else if (t.list) t.list.classList.add('over');
+  dropline.classList.toggle('bad', !!err && err !== 'same place');
+  S.drop = t; S.dropErr = err;
+  if (err && err !== 'same place') say('Cannot drop here: ' + err + '.', 'err');
+  else if (!err) say('');
+  ev.preventDefault();
+  ev.dataTransfer.dropEffect = err ? 'none' : 'move';
+});
+tree.addEventListener('drop', ev => {
+  if (!S.drag) return;
+  const t = S.drop, d = S.drag, err = S.dropErr;
+  clearDrop(); endDrag();
+  if (!t) return;
+  ev.preventDefault();
+  if (err) return; // an illegal or useless drop changes nothing
+  S.sel = slotKey(t.bin ? -1 : t.page, d.id);
+  if (t.bin) edit(() => M.hide(S.doc, d.id), `Hidden "${nameOf(d.id)}".`);
+  else {
+    if (t.into) S.expanded.add(S.doc.cats[t.page].id);
+    edit(() => M.place(S.doc, d.id, t.page, t.index, d.from), `Moved "${nameOf(d.id)}".`);
+  }
+});
+tree.addEventListener('dragend', () => { clearDrop(); endDrag(); });
+tree.addEventListener('dragleave', ev => { if (!ev.relatedTarget || !tree.contains(ev.relatedTarget)) clearDrop(); });
+
+// ---- dialogs ---------------------------------------------------------------------------------------
+const dlg = $('#dlg');
+function openDialog(title, ...kids) { dlg.replaceChildren(h('h2', {}, title), ...kids); if (!dlg.open) dlg.showModal(); }
+dlg.addEventListener('mousedown', ev => { if (ev.target === dlg) dlg.close(); });
+const closeBtn = t => h('button', { type: 'button', onclick: () => dlg.close() }, t || 'Close');
+
+// the "move to..." menu: the way to move a row with no mouse or on a phone
+function moveDialog(ref) {
+  const id = ref.id, here = ref.page, list = h('div', { class: 'list' }), items = [];
+  S.doc.cats.forEach((c, i) => {
+    const err = i === here ? 'the row is here' : M.canPlace(S.doc, id, i, here);
+    items.push({ label: pageTitle(i), sub: err || `${c.rows.length} rows, goes to the end`, dis: !!err,
+                 go: () => { S.sel = slotKey(i, id); edit(() => M.place(S.doc, id, i, c.rows.length, here), `Moved "${nameOf(id)}" to ${pageTitle(i)}.`); } });
+  });
+  if (here >= 0) {
+    const err = M.blockHide(S.doc, id);
+    items.push({ label: 'Hidden bin', sub: err || 'hide the row', dis: !!err, go: () => { S.sel = slotKey(-1, id); edit(() => M.hide(S.doc, id), `Hidden "${nameOf(id)}".`); } });
+  }
+  for (const it of items) list.append(h('button', { class: 'item', type: 'button', disabled: it.dis, onclick: () => { dlg.close(); it.go(); } }, it.label, h('small', {}, it.sub)));
+  openDialog(`Move "${nameOf(id)}" to...`, list, h('div', { class: 'btns' }, closeBtn('Cancel')));
+  const first = list.querySelector('button:not(:disabled)'); if (first) first.focus();
+}
+
+// every field of a row; the layout (English) text, not the translation
+function detailsDialog(ref) {
+  const id = ref.id, r = S.doc.rows[id], fields = {};
+  const form = h('form', { method: 'dialog' });
+  const fld = (name, label, el) => { const err = h('div', { class: 'fielderr' }); fields[name] = { el, err }; form.append(h('label', { class: 'field' }, h('span', {}, label), el, err)); };
+  form.append(h('p', { class: 'usage' }, `Row id: ${id}. Type: ${r.type}${r.ini ? '. ini: ' + r.ini : ''}${r.handler ? '. handler: ' + r.handler : ''}${r.opens ? '. opens: ' + r.opens : ''}. These do not change here.`));
+  fld('label', 'Label (layout)', h('input', { type: 'text', value: M.layoutText(S.doc, id, 'label'), spellcheck: 'false' }));
+  fld('help', 'Help (layout)', h('input', { type: 'text', value: M.layoutText(S.doc, id, 'help'), spellcheck: 'false' }));
+  fld('platform', 'Platform', h('select', {}, ...['all', 'pc', 'switch'].map(p => h('option', { value: p, selected: (r.platform || 'all') === p }, p))));
+  if (['toggle', 'number', 'choice'].includes(r.type)) fld('restart', 'Shows RESTART', h('input', { type: 'checkbox', checked: !!r.restart }));
+  if (r.type === 'number') {
+    fld('step', 'Step', h('input', { type: 'number', min: '1', max: '1000', value: String(r.step || 1) }));
+    fld('format', 'Value format', h('input', { type: 'text', value: r.format || '< %d >', spellcheck: 'false' }));
+  }
+  fld('word', 'Port word', h('input', { type: 'number', min: '-1', max: '9999', value: String(r.word === undefined ? -1 : r.word) }));
+  fld('help_word', 'Help port word', h('input', { type: 'number', min: '-1', max: '9999', value: String(r.help_word === undefined ? -1 : r.help_word) }));
+  form.append(h('p', { class: 'usage' }, 'A port word is the number of the Ukrainian and Spanish text in the port table. -1 shows the English text in every language. Labels are capitals.'));
+  form.append(h('div', { class: 'btns' }, closeBtn('Cancel'), h('button', { class: 'primary', type: 'submit' }, 'Apply')));
+  form.addEventListener('submit', ev => {
+    ev.preventDefault();
+    const v = n => fields[n] && fields[n].el;
+    let bad = false;
+    const fail = (n, m) => { fields[n].err.textContent = m; bad = true; };
+    Object.values(fields).forEach(f => { f.err.textContent = ''; });
+    const lab = v('label').value.trim().toUpperCase(), help = v('help').value.trim().toUpperCase();
+    const inherits = r.type === 'category' && M.pageOf(S.doc, r) > 0;
+    const le = lab || !inherits ? M.checkLayoutText('label', lab) : null; if (le) fail('label', le);
+    const he = help ? M.checkLayoutText('help', help) : null; if (he) fail('help', he);
+    const num = (n, lo, hi) => { const raw = v(n).value.trim(), x = raw === '' ? lo : Number(raw); if (!Number.isInteger(x) || x < lo || x > hi) { fail(n, `a whole number from ${lo} to ${hi}`); return lo; } return x; };
+    const word = num('word', -1, 9999), hword = num('help_word', -1, 9999), step = v('step') ? num('step', 1, 1000) : 1;
+    if (v('format') && !M.formatOk(v('format').value)) fail('format', 'exactly one %d, and %% for a percent sign');
+    else if (v('format') && v('format').value.length > 23) fail('format', 'at most 23 characters');
+    if (bad) return;
+    dlg.close();
+    edit(() => {
+      M.setLayoutText(S.doc, id, 'label', lab); M.setLayoutText(S.doc, id, 'help', help);
+      const row = S.doc.rows[id];
+      if (v('platform').value === 'all') delete row.platform; else row.platform = v('platform').value;
+      if (v('restart')) { if (v('restart').checked) row.restart = true; else delete row.restart; }
+      if (v('step') && !(step === 1 && row.step === undefined)) row.step = step;
+      if (v('format') && !(v('format').value === '< %d >' && row.format === undefined)) row.format = v('format').value;
+      if (word === -1) delete row.word; else row.word = word;
+      if (hword === -1) delete row.help_word; else row.help_word = hword;
+      return null;
+    }, 'Row updated.');
+  });
+  openDialog(`Details of "${nameOf(id)}"`, form);
+  fields.label.el.focus();
+}
+
+// add a row for an ini key, or an action
+function addDialog() {
+  const q = h('input', { type: 'text', placeholder: 'Search a key or its text...', 'aria-label': 'Search', spellcheck: 'false' });
+  const m = /^p(\d+):/.exec(S.sel || ''), start = m && +m[1] < S.doc.cats.length ? +m[1] : Math.min(1, S.doc.cats.length - 1);
+  const sel = h('select', { 'aria-label': 'Page' }, ...S.doc.cats.map((c, i) => h('option', { value: String(i), selected: i === start }, pageTitle(i))));
+  const list = h('div', { class: 'list' }), entries = [];
+  for (const k of M.KEYS.values()) entries.push({ kind: 'key', key: k.key, sub: k.desc, tag: M.keyKind(k.key).replace('|', '/'), range: k.names ? k.names.join(' / ') : `${k.min}..${k.max}` });
+  for (const hd of M.HANDLERS.values()) {
+    if (hd.kind === 'action' || hd.balance) entries.push({ kind: 'handler', name: hd.name, sub: hd.kind === 'action' ? 'An action row: Cross runs it.' : 'A Saturn balance rule (custom row).', tag: hd.kind === 'action' ? 'action' : 'custom', range: '' });
+  }
+  const draw = () => {
+    const t = q.value.trim().toLowerCase();
+    const hit = entries.filter(e => !t || (e.key || e.name).toLowerCase().includes(t) || e.sub.toLowerCase().includes(t));
+    list.replaceChildren(...hit.slice(0, 100).map(e => h('button', { class: 'item', type: 'button', onclick: () => {
+      const page = +sel.value; dlg.close();
+      let made;
+      edit(() => { const r = M.addRow(S.doc, e, page); if (r.err) return r.err; made = r.id; return null; }, 'Row added. Rename it with F2.');
+      if (made) goToRow(made);
+    } }, h('strong', {}, e.key || e.name), ' ', h('span', { class: 'badge' }, e.tag), ' ', e.range ? h('span', { class: 'badge' }, e.range) : '', h('small', {}, e.sub))));
+    if (!hit.length) list.replaceChildren(h('div', { class: 'empty' }, 'Nothing found.'));
+  };
+  q.addEventListener('input', draw); draw();
+  openDialog('Add a row',
+    h('p', { class: 'usage' }, 'Pick a key of sotn.ini or an action. The game takes limits and value names from the key. Keys that need C code (scale, aspect, language ...) are offered as custom rows.'),
+    h('label', { class: 'field' }, h('span', {}, 'Add to page'), sel), q, list, h('div', { class: 'btns' }, closeBtn('Cancel')));
+  q.focus();
+}
+
+// ---- files --------------------------------------------------------------------------------------------
+const readFile = file => file.text ? file.text() : new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsText(file); });
+const noBom = s => s.charCodeAt(0) === 0xFEFF ? s.slice(1) : s;
+const langIn = () => $('#langIn').value.trim().toLowerCase();
+function guessLang(name) {
+  const m = /^menu[._-]([a-z]{2,8})\.json$/i.exec(name);
+  return m ? m[1].toLowerCase() : (/^[a-z]{2,8}$/.test(langIn()) ? langIn() : 'uk');
+}
+async function openFiles(files) {
+  for (const f of files) {
+    let text;
+    try { text = noBom(await readFile(f)); } catch (e) { say('Cannot read ' + f.name, 'err'); continue; }
+    if (M.looksLikeLayout(text)) openLayoutText(text, f.name); else openTrText(text, f.name);
+  }
+}
+function openLayoutText(text, name) {
+  let r;
+  try { r = M.parseLayout(text); } catch (e) { say(`${name}: ${e.message}. The game would use the built-in menu. Nothing opened.`, 'err'); return; }
+  if (S.doc) checkpoint();
+  S.doc = r.doc; S.sel = null; S.expanded = new Set();
+  showNotes(`Opened ${name}.`, r.notes);
+  render();
+}
+function openTrText(text, name) {
+  let r;
+  try { r = M.parseTr(text); } catch (e) { say(`${name}: ${e.message}. Not opened.`, 'err'); return; }
+  const lang = guessLang(name);
+  if (!S.doc) S.doc = M.def(); else checkpoint();
+  S.tr = { lang, map: r.map, orig: M.clone(r.map) };
+  $('#langIn').value = lang; S.mode = 'tr';
+  showNotes(`Opened the ${lang} translation ${name} (${Object.keys(r.map).length} entries). Edit mode: translation.`, r.notes);
+  render();
+}
+function showNotes(msg, notes) {
+  const b = $('#banner'); b.replaceChildren();
+  if (!notes.length) { say(msg, 'ok'); return; }
+  say(msg, 'warn');
+  b.append(h('div', { class: 'banner warn' }, h('div', { class: 'grow' }, h('strong', {}, 'The editor changed the file while it opened:'), h('ul', {}, ...notes.slice(0, 12).map(n => h('li', {}, n))), notes.length > 12 ? `...and ${notes.length - 12} more` : ''), h('button', { type: 'button', onclick: () => b.replaceChildren() }, 'OK')));
+}
+function download(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const a = h('a', { href: url, download: name }); document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+function banner(cls, text, ...buttons) {
+  const b = $('#banner');
+  b.replaceChildren(h('div', { class: 'banner ' + cls }, h('div', { class: 'grow' }, text), ...buttons));
+  return b;
+}
+const clearBanner = () => $('#banner').replaceChildren();
+function saveLayout(force) {
+  clearBanner();
+  const errs = S.issues.filter(x => x.lvl === 'error'), warns = S.issues.filter(x => x.lvl === 'warn');
+  if (errs.length) { banner('err', `Not saved: ${errs.length} error${errs.length > 1 ? 's' : ''}. The game would skip those rows or refuse the file. Fix them first (see Problems below).`, h('button', { type: 'button', onclick: () => $('#problems').scrollIntoView() }, 'Show problems')); return; }
+  if (warns.length && !force) {
+    banner('warn', `${warns.length} warning${warns.length > 1 ? 's' : ''}: the game loads the file, but check them (see Problems below).`,
+      h('button', { type: 'button', onclick: () => saveLayout(true) }, 'Save anyway'), h('button', { type: 'button', onclick: clearBanner }, 'Cancel'));
+    return;
+  }
+  download('menu.json', M.serializeLayout(S.doc));
+  say('Downloaded menu.json. Put it next to sotn.ini.', 'ok');
+}
+function saveTr(force) {
+  clearBanner();
+  const iss = M.validateTr(S.tr.map, S.doc), errs = iss.filter(x => x.lvl === 'error'), warns = iss.filter(x => x.lvl === 'warn');
+  const list = l => h('ul', {}, ...l.slice(0, 8).map(e => h('li', {}, e.msg)));
+  if (errs.length) { banner('err', h('span', {}, 'Not saved: the translation has errors.', list(errs))); return; }
+  if (warns.length && !force) { banner('warn', h('span', {}, `${warns.length} warning${warns.length > 1 ? 's' : ''}:`, list(warns)), h('button', { type: 'button', onclick: () => saveTr(true) }, 'Save anyway'), h('button', { type: 'button', onclick: clearBanner }, 'Cancel')); return; }
+  download(`menu_${S.tr.lang}.json`, M.serializeTr(S.tr.map, S.doc));
+  say(`Downloaded menu_${S.tr.lang}.json. Save it as lang/${S.tr.lang}/menu.json next to the game.`, 'ok');
+}
+const ask = (text, yes, fn) => { banner('warn', text, h('button', { class: 'primary', type: 'button', onclick: () => { clearBanner(); fn(); } }, yes), h('button', { type: 'button', onclick: clearBanner }, 'Cancel')).querySelector('button').focus(); };
+function loadDefault() { checkpoint(); S.doc = M.def(); S.expanded = new Set(); S.sel = null; say('Built-in layout loaded.', 'ok'); render(); }
+
+// ---- toolbar -----------------------------------------------------------------------------------------------
+$('#bOpen').addEventListener('click', () => $('#fileIn').click());
+$('#fileIn').addEventListener('change', ev => { openFiles([...ev.target.files]); ev.target.value = ''; });
+$('#bOpenTr').addEventListener('click', () => $('#fileTr').click());
+$('#fileTr').addEventListener('change', async ev => {
+  const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
+  const text = noBom(await readFile(f));
+  if (M.looksLikeLayout(text)) { say(`${f.name} is a menu layout, not a translation. Use Open menu.json.`, 'err'); return; }
+  openTrText(text, f.name.toLowerCase() === 'menu.json' ? `menu_${guessLang('')}.json` : f.name);
+});
+$('#bNewTr').addEventListener('click', () => {
+  const lang = langIn();
+  if (!/^[a-z]{2,8}$/.test(lang)) { say('Type a language code first (uk, es, en).', 'err'); return; }
+  if (!S.doc) S.doc = M.def(); else checkpoint();
+  S.tr = { lang, map: {}, orig: {} }; S.mode = 'tr';
+  say(`New empty ${lang} translation. Rename rows to add entries; a row with no entry keeps its normal text.`, 'ok'); render();
+});
+$('#bDefault').addEventListener('click', () => { if (S.doc) ask('Replace the open menu with the built-in layout? Undo brings it back.', 'Replace', loadDefault); else loadDefault(); });
+$('#bReset').addEventListener('click', () => ask('Reset the layout to the built-in default? The translation stays. Undo brings it back.', 'Reset', loadDefault));
+$('#bUndo').addEventListener('click', undo);
+$('#bRedo').addEventListener('click', redo);
+$('#bExpand').addEventListener('click', () => { S.doc.cats.forEach(c => S.expanded.add(c.id)); render(); });
+$('#bCollapse').addEventListener('click', () => { S.expanded.clear(); render(); });
+$('#bAdd').addEventListener('click', addDialog);
+$('#bSave').addEventListener('click', () => saveLayout(false));
+$('#bSaveTr').addEventListener('click', () => saveTr(false));
+document.querySelectorAll('input[name=mode]').forEach(i => i.addEventListener('change', () => { if (i.checked) { S.mode = i.value; S.editing = null; render(); } }));
+
+// files dropped on the page (a row drag carries no files, so the two never mix)
+const hasFiles = ev => ev.dataTransfer && [...ev.dataTransfer.types].includes('Files');
+window.addEventListener('dragover', ev => { if (hasFiles(ev)) { ev.preventDefault(); document.body.classList.add('filedrag'); $('#welcome').classList.add('over'); } });
+window.addEventListener('dragleave', ev => { if (!ev.relatedTarget) { document.body.classList.remove('filedrag'); $('#welcome').classList.remove('over'); } });
+window.addEventListener('drop', ev => {
+  document.body.classList.remove('filedrag'); $('#welcome').classList.remove('over');
+  if (hasFiles(ev)) { ev.preventDefault(); openFiles([...ev.dataTransfer.files]); }
+});
+
+// ---- start ------------------------------------------------------------------------------------------------------
+if (restore()) say('Your last work was restored from this browser.', 'ok');
+render();
+window.MenuEditor = { S, M, render, edit, undo, redo, textOf, setText };
+})();
+</script>
+</body>
+</html>

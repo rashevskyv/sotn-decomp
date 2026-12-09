@@ -629,6 +629,42 @@ def t_menu_json_default(_o):
     return f"{done} dumps equal"
 
 
+def t_menu_editor(_o):
+    """tools/menu_editor/menu_editor.html: it is current (the default JSON, the ini keys and the
+    handlers are inlined by build_page.py), its model passes the Node tests, and layouts it writes
+    (the default as saved, and a scripted hide + move + rename + add) load in the game."""
+    editor = Path(REPO) / "tools/menu_editor"
+    r = sh([sys.executable, str(editor / "build_page.py"), "--check"], cwd=REPO)
+    assert r.returncode == 0, r.stdout + r.stderr
+    node = shutil.which("node")
+    if not node:
+        return "page is current; no Node for the model test"
+    with tempfile.TemporaryDirectory() as tmp:
+        round_out, edit_out = os.path.join(tmp, "round.json"), os.path.join(tmp, "edit.json")
+        r = sh([node, str(editor / "model_test.js"), "--round-out", round_out, "--edit-out", edit_out])
+        assert r.returncode == 0 and "model_test ok" in r.stdout, (r.stdout + r.stderr)[-1500:]
+        exe = Path(os.environ.get("SOTN_MENU_EXE", MENU_EXE))
+        if not exe.is_file():
+            return "model test ok; no Linux build, the game check is skipped"
+        base = menu_baseline("en")
+        args = [str(exe), "--dump-menu", "en", "--menu-json"]
+        env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
+        run = lambda f: subprocess.run(args + [f], cwd=tmp, env=env, capture_output=True, timeout=60)
+        a = run(round_out)
+        assert a.returncode == 0 and a.stdout == base, "the default saved by the page dumps differently"
+        assert b"skipped" not in a.stderr and b"built-in menu" not in a.stderr, a.stderr.decode()[-400:]
+        e = run(edit_out)
+        err = e.stderr.decode("utf-8", "replace")
+        assert e.returncode == 0 and "skipped" not in err and "built-in menu" not in err, err[-600:]
+        text = e.stdout.decode("utf-8", "replace")
+        assert e.stdout != base and "SCREEN" in text and "PIXEL SIZE" in text and "REWIND" in text, text[:800]
+        # a hidden row is still read; the dump lists it with page "none"
+        for word in ("DEVELOPER", "LOADING TEXT"):
+            lines = [x for x in text.splitlines() if "\t" + word + "\t" in x]
+            assert lines and all(x.startswith("none\t") for x in lines), f"{word} is still in a page"
+    return "model test ok; the saved default and an edited layout load in the game"
+
+
 def menu_bad_files():
     """name -> file bytes. Each one must be refused as a whole."""
     import random
@@ -1063,7 +1099,7 @@ def t_ringview(_o):
 
 OFFLINE = [t_lang_selftest, t_saturn_maria_fidelity, t_saturn_assets, t_wide_maths, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_sfx_rumble, t_equip_sort, t_minimap, t_ini_docs, t_ini_round_trip,
            t_saturn_balance, t_move_stats, t_menu_dump, t_menu_json_unit, t_menu_json_default, t_menu_json_broken,
-           t_menu_json_items, t_menu_json_custom, t_menu_lang_unit, t_menu_lang, t_menu_width, t_prim_alloc, t_dialogue_pad, t_script_tables, t_hd_names, t_hd_parity,
+           t_menu_editor, t_menu_json_items, t_menu_json_custom, t_menu_lang_unit, t_menu_lang, t_menu_width, t_prim_alloc, t_dialogue_pad, t_script_tables, t_hd_names, t_hd_parity,
            t_stock_guard_selftest, t_no_stock_in_git, t_pcdata_runs, t_ring_decode, t_ring_decode_browser, t_ringview]
 
 
