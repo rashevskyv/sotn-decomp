@@ -3372,7 +3372,9 @@ static void DrawMain(void) {
             // a value too wide for the box (uk "< Додатково >") loses the
             // spaces inside its arrows, then moves left, never into the name
             char v[LINE_MAX];
-            int st = col, avail = FbW() - 8 - 2 * BORDER, k, n;
+            int st = col, k, n;
+            // Box keeps 6 px of the right edge for the scroll bar
+            int avail = FbW() - 8 - 2 * BORDER - (MainLines() > MainVis() ? 6 : 0);
             char sp = uk ? CH(' ') : ' ';
             char lt = uk ? MENU_CELL_LT : '<', gt = uk ? MENU_CELL_GT : '>';
             Clear(v);
@@ -3389,7 +3391,9 @@ static void DrawMain(void) {
                 if (n > 1 && v[0] == lt && v[1] == sp) {
                     memmove(v + 1, v + 2, n - 1);
                 }
-                st = MAX(MIN(st, avail - Width(v)), Width(lines[i]));
+                // PadTo works in whole cells: round down, never past avail
+                k = uk ? SERIF_W : CELL_W;
+                st = MAX((avail - Width(v)) / k * k, Width(lines[i]));
             }
             PadTo(lines[i], st);
             AddCells(lines[i], uk ? v : NULL, v);
