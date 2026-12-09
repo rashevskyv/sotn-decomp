@@ -931,7 +931,7 @@ function dControl(k, plat, v, tab) {
     const num = h('input', { type: 'number', min: String(k.min), max: String(k.max), step: '1', value: word ? '' : String(v), disabled: word,
       tabindex: tab, 'data-dctl': id, 'aria-label': `${label} (${k.min} to ${k.max})`, title: `${k.min} to ${k.max}` });
     const commit = () => { const raw = num.value.trim(); if (raw !== '' && raw !== String(v)) changeDefault(k, plat, raw); };
-    num.addEventListener('change', commit);
+    num.addEventListener('change', () => setTimeout(commit, 0)); // after a Tab has moved the focus, so the render keeps it there
     num.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); commit(); } });
     ctl.append(num);
     for (const w of k.extra) {
@@ -959,15 +959,15 @@ function defaultStrip(name, full, tab) {
     strip.append(dControl(k, 'both', pc, tab), h('span', { class: 'pchip', title: 'The Switch does not use this setting' }, 'PC setting'));
   } else if (pc === sw && !S.dsplit.has(name)) {
     strip.append(dControl(k, 'both', pc, tab), h('span', { class: 'pchip', title: 'PC and Switch start with the same value' }, 'same for PC and Switch'),
-      h('button', { type: 'button', tabindex: tab, title: 'Give PC and Switch different defaults', onclick: () => { S.dsplit.add(name); render(); } }, 'Split PC / Switch'));
+      h('button', { type: 'button', tabindex: tab, 'data-dctl': name + ':split', title: 'Give PC and Switch different defaults', onclick:() => { S.dsplit.add(name); render(); } }, 'Split PC / Switch'));
   } else {
     for (const [p, v] of [['pc', pc], ['switch', sw]]) strip.append(h('span', { class: 'pchip plat' }, PLAT_NAME[p]), dControl(k, p, v, tab));
-    strip.append(h('button', { type: 'button', tabindex: tab, title: 'The Switch takes the PC value',
+    strip.append(h('button', { type: 'button', tabindex: tab, 'data-dctl': name + ':same', title: 'The Switch takes the PC value',
       onclick: () => { S.dsplit.delete(name); if (pc !== sw) changeDefault(k, 'both', pc); else render(); } }, 'Same for both'));
   }
   strip.append(h('span', { class: 'builtin', title: 'The value built into the game' },
     k.pc === k.switch ? `built-in: ${dWord(k, k.pc)}` : `built-in: PC ${dWord(k, k.pc)}, Switch ${dWord(k, k.switch)}`));
-  if (changed) strip.append(h('button', { type: 'button', tabindex: tab, onclick: () => { S.dsplit.delete(name); edit(() => M.resetDefault(S.doc, name), `Default of ${name}: back to built-in.`); } }, 'Reset to built-in'));
+  if (changed) strip.append(h('button', { type: 'button', tabindex: tab, 'data-dctl': name + ':reset', onclick:() => { S.dsplit.delete(name); edit(() => M.resetDefault(S.doc, name), `Default of ${name}: back to built-in.`); } }, 'Reset to built-in'));
   if (full) strip.append(h('span', { class: 'ddesc' }, k.description));
   return strip;
 }
