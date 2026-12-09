@@ -1381,6 +1381,9 @@ extern const struct BakedFile g_ApronBaked[];
 extern const int g_ApronBakedCount;
 extern const struct BakedFile g_EditorPage[];
 extern const int g_EditorPageCount;
+// The built-in port menu layout (data/menu/menu_default.json), g_MenuDefault[0].
+extern const struct BakedFile g_MenuDefault[];
+extern const int g_MenuDefaultCount;
 // The editor server (src/pc/editor_net.c), on with g_EditorOn.
 void Editor_OnFrame(void);
 // The port menu line under EDITOR: "HTTP://<ip>:8080/", "NO NETWORK" or the

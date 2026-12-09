@@ -1,7 +1,9 @@
 # Ukrainian language pack
 
-The pack lives on the SD card in `sdmc:/switch/sotn-native/lang/uk/`.
-`tools/lang/sotn_lang.py pack` writes it to `build/lang/uk/`.
+The Ukrainian pack is compiled into the program (the generated file `lang_pack_uk.c`, made by
+`tools/lang/sotn_lang.py pack --c`); the Switch needs no pack file on the SD card.
+`tools/lang/sotn_lang.py pack` also writes the files to `build/lang/uk/`.
+A pack of another language (es) is read from `lang/<code>/` next to the program.
 All numbers are little-endian unless the text says otherwise.
 FNV-1a 32 is the hash everywhere (offset 2166136261, prime 16777619).
 

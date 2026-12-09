@@ -81,6 +81,7 @@ static void printHelp(void) {
     printf("  --ini <file>       settings file as sotn.ini on the Switch\n");
     printf("  --dump-menu <lang> print every port menu row (en, uk, es), exit\n");
     printf("  --dump-menu-switch with --dump-menu: hide the PC-only rows\n");
+    printf("  --menu-json <file> read the port menu layout from <file>, not menu.json\n");
     printf("  --help             show this help message\n");
 }
 static void printAllowedParams(const char* allowedValues[], int n) {
@@ -232,6 +233,9 @@ static bool parseArgs(
             dump_menu_lang = argv[++i];
         } else if (strcmp(argv[i], "--dump-menu-switch") == 0) {
             dump_menu_switch = true;
+        } else if (strcmp(argv[i], "--menu-json") == 0 && i + 1 < argc) {
+            void PortMenu_SetJsonPath(const char* path);
+            PortMenu_SetJsonPath(argv[++i]);
         } else {
             printf("argument %s not recognized", argv[i]);
             return false;

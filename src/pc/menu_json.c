@@ -1,0 +1,596 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The menu.json parser (docs/MENU_JSON.md). It knows the shape of the file
+// and nothing of the game: the check function of the caller tells which
+// handler and ini names exist. No malloc: the tokens and the file are static.
+//
+// Two kinds of fault. A wrong shape anywhere (broken text, a value of the
+// wrong JSON type, a limit passed) refuses the whole text. A wrong meaning
+// in one item (a duplicate id, an unknown name, a page inside a page) skips
+// that item with one line on stderr.
+#include "menu_json.h"
+#include <stdio.h>
+#include <string.h>
+#define JSMN_STATIC
+#define JSMN_STRICT
+#include "jsmn.h"
+
+static jsmntok_t tok[MJ_MAX_TOKENS];
+static char file_buf[MJ_MAX_FILE + 1];
+static char why_buf[160];
+
+typedef struct {
+    const char* js;
+    int n; // tokens
+    const char* name;
+    char where[MJ_ID + 16]; // the row or page being read, for the messages
+} Ctx;
+
+static const char* Fail(const Ctx* c, const char* field, const char* msg) {
+    snprintf(why_buf, sizeof(why_buf), "%s%s%s %s", c->where,
+             c->where[0] ? ": " : "", field, msg);
+    return why_buf;
+}
+
+static void Skipped(const Ctx* c, const char* what, const char* id,
+                    const char* why) {
+    fprintf(stderr, "[menu] %s: %s \"%s\": %s, skipped\n", c->name, what, id,
+            why);
+}
+
+// the index after the value at i (an iterative walk: no recursion)
+static int Skip(const Ctx* c, int i) {
+    int pending = 1;
+    while (pending > 0 && i < c->n) {
+        pending += tok[i].size - 1;
+        i++;
+    }
+    return i;
+}
+
+static int TokLen(int i) { return tok[i].end - tok[i].start; }
+
+static int TokIs(const Ctx* c, int i, const char* s) {
+    return tok[i].type == JSMN_STRING && TokLen(i) == (int)strlen(s) &&
+           !memcmp(c->js + tok[i].start, s, TokLen(i));
+}
+
+// plain ASCII only: no escapes, no control bytes, no UTF-8
+static const char* Str(const Ctx* c, int i, char* dst, int cap,
+                       const char* field) {
+    int k, n;
+    if (tok[i].type != JSMN_STRING) {
+        return Fail(c, field, "is not a string");
+    }
+    n = TokLen(i);
+    if (n >= cap) {
+        return Fail(c, field, "is too long");
+    }
+    for (k = 0; k < n; k++) {
+        unsigned char b = (unsigned char)c->js[tok[i].start + k];
+        if (b < 32 || b > 126 || b == '\\') {
+            return Fail(c, field, "has a character that is not plain ASCII");
+        }
+    }
+    memcpy(dst, c->js + tok[i].start, n);
+    dst[n] = 0;
+    return NULL;
+}
+
+static const char* Int(const Ctx* c, int i, int lo, int hi, int* v,
+                       const char* field) {
+    const char* s = c->js + tok[i].start;
+    int n = TokLen(i), k = 0, neg = 0, x = 0;
+    if (tok[i].type != JSMN_PRIMITIVE || n < 1 || n > 7) {
+        return Fail(c, field, "is not an integer");
+    }
+    if (s[0] == '-') {
+        neg = 1;
+        k = 1;
+    }
+    if (k >= n) {
+        return Fail(c, field, "is not an integer");
+    }
+    for (; k < n; k++) {
+        if (s[k] < '0' || s[k] > '9') {
+            return Fail(c, field, "is not an integer");
+        }
+        x = x * 10 + (s[k] - '0');
+    }
+    x = neg ? -x : x;
+    if (x < lo || x > hi) {
+        return Fail(c, field, "is out of range");
+    }
+    *v = x;
+    return NULL;
+}
+
+static const char* Bool(const Ctx* c, int i, unsigned char* v,
+                        const char* field) {
+    if (tok[i].type == JSMN_PRIMITIVE) {
+        if (TokLen(i) == 4 && !memcmp(c->js + tok[i].start, "true", 4)) {
+            *v = 1;
+            return NULL;
+        }
+        if (TokLen(i) == 5 && !memcmp(c->js + tok[i].start, "false", 5)) {
+            *v = 0;
+            return NULL;
+        }
+    }
+    return Fail(c, field, "is not true or false");
+}
+
+static int IdOk(const char* s) {
+    int k;
+    if (!s[0]) {
+        return 0;
+    }
+    for (k = 0; s[k]; k++) {
+        char ch = s[k];
+        if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+              (ch >= '0' && ch <= '9') || ch == '_')) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+// one %d and %% only: the text goes to sprintf with one int
+static int FormatOk(const char* f) {
+    int d = 0;
+    for (; *f; f++) {
+        if (*f != '%') {
+            continue;
+        }
+        if (f[1] == '%') {
+            f++;
+        } else if (f[1] == 'd' && !d) {
+            d = 1;
+            f++;
+        } else {
+            return 0;
+        }
+    }
+    return d;
+}
+
+static int FindRow(const MjMenu* m, const char* id) {
+    int i;
+    for (i = 0; i < m->n_rows; i++) {
+        if (!strcmp(m->rows[i].id, id)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static int FindCat(const MjMenu* m, const char* id) {
+    int i;
+    for (i = 0; i < m->n_cats; i++) {
+        if (!strcmp(m->cats[i].id, id)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// The fields of one row object. NULL and *skip NULL: a good row. A string:
+// the whole text is refused. *skip set: skip this row.
+static const char* ParseRow(Ctx* c, int vi, int view, MjRow* r,
+                            const char** skip) {
+    char type[16] = "", platform[16] = "";
+    const char* err;
+    int i, k;
+    *skip = NULL;
+    if (tok[vi].type != JSMN_OBJECT) {
+        return Fail(c, "row", "is not an object");
+    }
+    memset(r, 0, sizeof(*r));
+    r->word = r->help_word = -1;
+    r->step = 1;
+    r->opens_cat = -1;
+    i = vi + 1;
+    for (k = 0; k < tok[vi].size; k++) {
+        int key = i, val = i + 1;
+        err = NULL;
+        i = Skip(c, val);
+        if (TokIs(c, key, "type")) {
+            err = Str(c, val, type, sizeof(type), "type");
+        } else if (TokIs(c, key, "platform")) {
+            err = Str(c, val, platform, sizeof(platform), "platform");
+        } else if (TokIs(c, key, "ini")) {
+            err = Str(c, val, r->ini, sizeof(r->ini), "ini");
+        } else if (TokIs(c, key, "handler")) {
+            err = Str(c, val, r->handler, sizeof(r->handler), "handler");
+        } else if (TokIs(c, key, "opens")) {
+            err = Str(c, val, r->opens, sizeof(r->opens), "opens");
+        } else if (TokIs(c, key, "format")) {
+            err = Str(c, val, r->format, sizeof(r->format), "format");
+        } else if (TokIs(c, key, "label")) {
+            err = Str(c, val, r->label, sizeof(r->label), "label");
+        } else if (TokIs(c, key, "help")) {
+            err = Str(c, val, r->help, sizeof(r->help), "help");
+        } else if (TokIs(c, key, "word")) {
+            err = Int(c, val, -1, 9999, &r->word, "word");
+        } else if (TokIs(c, key, "help_word")) {
+            err = Int(c, val, -1, 9999, &r->help_word, "help_word");
+        } else if (TokIs(c, key, "step")) {
+            err = Int(c, val, 1, 1000, &r->step, "step");
+        } else if (TokIs(c, key, "restart")) {
+            err = Bool(c, val, &r->restart, "restart");
+        } // another key: left for a later version
+        if (err) {
+            return err;
+        }
+    }
+    if (!strcmp(type, "toggle")) {
+        r->type = MJ_TOGGLE;
+    } else if (!strcmp(type, "number")) {
+        r->type = MJ_NUMBER;
+    } else if (!strcmp(type, "choice")) {
+        r->type = MJ_CHOICE;
+    } else if (!strcmp(type, "custom")) {
+        r->type = MJ_CUSTOM;
+    } else if (!strcmp(type, "action")) {
+        r->type = MJ_ACTION;
+    } else if (!strcmp(type, "category")) {
+        r->type = MJ_CATEGORY;
+    } else {
+        *skip = type[0] ? "unknown type" : "no type";
+        return NULL;
+    }
+    if (!platform[0] || !strcmp(platform, "all")) {
+        r->platform = MJ_ALL;
+    } else if (!strcmp(platform, "pc")) {
+        r->platform = MJ_PC;
+    } else if (!strcmp(platform, "switch")) {
+        r->platform = MJ_SWITCH;
+    } else {
+        *skip = "unknown platform";
+        return NULL;
+    }
+    r->state = r->platform == MJ_ALL || r->platform == view ? MJ_ROW_OK
+                                                            : MJ_ROW_HIDDEN;
+    if (r->format[0] && !FormatOk(r->format)) {
+        *skip = "format must hold one %d and no other %";
+    } else if (r->type == MJ_CATEGORY && !r->opens[0] && !r->handler[0]) {
+        *skip = "a category row needs opens or handler";
+    } else if (r->type == MJ_CATEGORY && r->opens[0] && !IdOk(r->opens)) {
+        *skip = "bad opens id";
+    } else if (!r->label[0] && r->type != MJ_CATEGORY) {
+        *skip = "no label";
+    } else if (!r->label[0] && !r->opens[0]) {
+        *skip = "no label";
+    } else if (r->restart && r->type != MJ_TOGGLE && r->type != MJ_NUMBER &&
+               r->type != MJ_CHOICE) {
+        *skip = "restart needs a toggle, number or choice row";
+    }
+    return NULL;
+}
+
+static const char* ParseRows(Ctx* c, int ri, int view, MjRowCheck check,
+                             MjMenu* out) {
+    int i = ri + 1, k;
+    for (k = 0; k < tok[ri].size; k++) {
+        int key = i, val = i + 1;
+        char id[MJ_ID];
+        MjRow row;
+        const char* err;
+        const char* skip;
+        i = Skip(c, val);
+        c->where[0] = 0;
+        if ((err = Str(c, key, id, sizeof(id), "a row id"))) {
+            return err;
+        }
+        if (out->n_rows >= MJ_MAX_ROWS) {
+            return Fail(c, "rows", "has more than 128 rows");
+        }
+        snprintf(c->where, sizeof(c->where), "row \"%s\"", id);
+        err = ParseRow(c, val, view, &row, &skip);
+        c->where[0] = 0;
+        if (err) {
+            return err;
+        }
+        if (!skip && !IdOk(id)) {
+            skip = "bad id (letters, digits and _ only)";
+        } else if (!skip && FindRow(out, id) >= 0) {
+            skip = "duplicate id";
+        }
+        if (skip && !strcmp(skip, "duplicate id")) { // the first one stays
+            Skipped(c, "row", id, skip);
+            continue;
+        }
+        strcpy(row.id, id);
+        if (!skip && row.state == MJ_ROW_OK && check) {
+            skip = check(&row);
+        }
+        if (skip) {
+            Skipped(c, "row", id, skip);
+            row.state = MJ_ROW_REJECTED;
+        }
+        out->rows[out->n_rows++] = row;
+    }
+    return NULL;
+}
+
+// the pages' own fields (not the lists yet); rows_at[n] = the token of "rows"
+static const char* ParseCats(Ctx* c, int ci, int* rows_at, MjMenu* out) {
+    int i = ci + 1, e;
+    if (tok[ci].size > MJ_MAX_CATS) {
+        return Fail(c, "categories", "has more than 8 pages");
+    }
+    for (e = 0; e < tok[ci].size; e++) {
+        int obj = i, j = i + 1, k, at = -1, nested = 0;
+        MjCat* cat = &out->cats[out->n_cats];
+        const char* err;
+        i = Skip(c, obj);
+        c->where[0] = 0;
+        if (tok[obj].type != JSMN_OBJECT) {
+            return Fail(c, "a category", "is not an object");
+        }
+        memset(cat, 0, sizeof(*cat));
+        cat->word = cat->help_word = -1;
+        for (k = 0; k < tok[obj].size; k++) {
+            int key = j, val = j + 1;
+            err = NULL;
+            j = Skip(c, val);
+            if (TokIs(c, key, "id")) {
+                err = Str(c, val, cat->id, sizeof(cat->id), "category id");
+            } else if (TokIs(c, key, "label")) {
+                err = Str(c, val, cat->label, sizeof(cat->label), "label");
+            } else if (TokIs(c, key, "help")) {
+                err = Str(c, val, cat->help, sizeof(cat->help), "help");
+            } else if (TokIs(c, key, "word")) {
+                err = Int(c, val, -1, 9999, &cat->word, "word");
+            } else if (TokIs(c, key, "help_word")) {
+                err = Int(c, val, -1, 9999, &cat->help_word, "help_word");
+            } else if (TokIs(c, key, "rows")) {
+                if (tok[val].type != JSMN_ARRAY) {
+                    return Fail(c, "page rows", "is not an array");
+                }
+                at = val;
+            } else if (TokIs(c, key, "categories")) {
+                nested = 1;
+            }
+            if (err) {
+                return err;
+            }
+        }
+        if (!IdOk(cat->id)) {
+            fprintf(stderr, "[menu] %s: page \"%s\": no good id, skipped\n",
+                    c->name, cat->id);
+            continue;
+        }
+        if (FindCat(out, cat->id) >= 0) {
+            Skipped(c, "page", cat->id, "duplicate id");
+            continue;
+        }
+        if (nested) {
+            Skipped(c, "category inside page", cat->id, "pages do not nest");
+        }
+        if (at < 0) {
+            Skipped(c, "page", cat->id, "no rows");
+            continue;
+        }
+        rows_at[out->n_cats++] = at;
+    }
+    return NULL;
+}
+
+// the lists of the pages
+static const char* ParseLists(Ctx* c, const int* rows_at, MjMenu* out) {
+    int p;
+    for (p = 0; p < out->n_cats; p++) {
+        MjCat* cat = &out->cats[p];
+        int at = rows_at[p], i = at + 1, k;
+        if (tok[at].size > MJ_MAX_CAT_ROWS) {
+            snprintf(c->where, sizeof(c->where), "page \"%s\"", cat->id);
+            return Fail(c, "rows", "has more than 32 rows");
+        }
+        for (k = 0; k < tok[at].size; k++) {
+            int vi = i, r;
+            char id[MJ_ID];
+            const char* err;
+            i = Skip(c, vi);
+            if (tok[vi].type == JSMN_OBJECT) {
+                Skipped(c, "category inside page", cat->id,
+                        "a page lists row ids only");
+                continue;
+            }
+            snprintf(c->where, sizeof(c->where), "page \"%s\"", cat->id);
+            err = Str(c, vi, id, sizeof(id), "a row id");
+            c->where[0] = 0;
+            if (err) {
+                return err;
+            }
+            r = FindRow(out, id);
+            if (r < 0) {
+                fprintf(stderr,
+                        "[menu] %s: page \"%s\": row \"%s\" is not defined, "
+                        "skipped\n",
+                        c->name, cat->id, id);
+            } else if (out->rows[r].state != MJ_ROW_OK) {
+                // hidden here or already refused
+            } else if (out->rows[r].type == MJ_CATEGORY && p != 0) {
+                fprintf(stderr,
+                        "[menu] %s: page \"%s\": row \"%s\": a category "
+                        "inside a category, skipped\n",
+                        c->name, cat->id, id);
+            } else {
+                cat->rows[cat->n_rows++] = (short)r;
+            }
+        }
+    }
+    return NULL;
+}
+
+const char* MenuJson_Parse(const char* text, int len, const char* name,
+                           int view, MjRowCheck check, MjMenu* out) {
+    Ctx c;
+    jsmn_parser parser;
+    int i, k, n, depth = 0, in_str = 0;
+    int rows_tok = -1, cats_tok = -1, ver_tok = -1;
+    int rows_at[MJ_MAX_CATS];
+    const char* err;
+    int version = 0;
+
+    memset(&c, 0, sizeof(c));
+    c.js = text;
+    c.name = name;
+    if (len <= 0) {
+        return "the file is empty";
+    }
+    if (len > MJ_MAX_FILE) {
+        return "the file is too big (limit 65536 bytes)";
+    }
+    for (i = 0; i < len; i++) { // no zero byte; the depth of [ and {
+        char ch = text[i];
+        if (!ch) {
+            return "not text (a zero byte)";
+        }
+        if (in_str) {
+            if (ch == '\\') {
+                i++;
+            } else if (ch == '"') {
+                in_str = 0;
+            }
+        } else if (ch == '"') {
+            in_str = 1;
+        } else if (ch == '{' || ch == '[') {
+            if (++depth > MJ_MAX_DEPTH) {
+                return "nested too deep (limit 8)";
+            }
+        } else if ((ch == '}' || ch == ']') && depth > 0) {
+            depth--;
+        }
+    }
+    jsmn_init(&parser);
+    n = jsmn_parse(&parser, text, (size_t)len, tok, MJ_MAX_TOKENS);
+    if (n == JSMN_ERROR_NOMEM) {
+        return "too many tokens (limit 2048)";
+    } else if (n == JSMN_ERROR_PART) {
+        return "cut short (not complete JSON)";
+    } else if (n < 0) {
+        return "not valid JSON";
+    } else if (n == 0) {
+        return "the file is empty";
+    }
+    c.n = n;
+    if (tok[0].type != JSMN_OBJECT) {
+        return "the top level is not an object";
+    }
+    if (Skip(&c, 0) != n) {
+        return "more text after the top level object";
+    }
+    for (i = 1, k = 0; k < tok[0].size; k++) {
+        int key = i, val = i + 1;
+        i = Skip(&c, val);
+        if (TokIs(&c, key, "version") && ver_tok < 0) {
+            ver_tok = val;
+        } else if (TokIs(&c, key, "categories") && cats_tok < 0) {
+            cats_tok = val;
+        } else if (TokIs(&c, key, "rows") && rows_tok < 0) {
+            rows_tok = val;
+        }
+    }
+    if (ver_tok < 0) {
+        return "no version";
+    }
+    if ((err = Int(&c, ver_tok, -99999, 99999, &version, "version"))) {
+        return err;
+    }
+    if (version != 1) {
+        return "version is not 1";
+    }
+    if (cats_tok < 0 || tok[cats_tok].type != JSMN_ARRAY) {
+        return "categories is missing or not an array";
+    }
+    if (rows_tok < 0 || tok[rows_tok].type != JSMN_OBJECT) {
+        return "rows is missing or not an object";
+    }
+    memset(out, 0, sizeof(*out));
+    if ((err = ParseRows(&c, rows_tok, view, check, out))) {
+        return err;
+    }
+    if ((err = ParseCats(&c, cats_tok, rows_at, out))) {
+        return err;
+    }
+    // a category row: the page it opens, and the text of that page
+    for (i = 0; i < out->n_rows; i++) {
+        MjRow* r = &out->rows[i];
+        if (r->type != MJ_CATEGORY || r->state != MJ_ROW_OK || !r->opens[0]) {
+            continue;
+        }
+        r->opens_cat = FindCat(out, r->opens);
+        if (r->opens_cat < 0) {
+            Skipped(&c, "row", r->id, "opens a page that is not there");
+        } else if (r->opens_cat == 0) {
+            Skipped(&c, "row", r->id, "opens the top page");
+            r->opens_cat = -1;
+        } else {
+            const MjCat* cat = &out->cats[r->opens_cat];
+            if (!r->label[0]) {
+                strcpy(r->label, cat->label);
+                r->word = cat->word;
+                if (!r->help[0]) {
+                    strcpy(r->help, cat->help);
+                    r->help_word = cat->help_word;
+                }
+            }
+            if (!r->label[0]) {
+                Skipped(&c, "row", r->id, "no label");
+                r->opens_cat = -1;
+            }
+        }
+        if (r->opens_cat < 0) {
+            r->state = MJ_ROW_REJECTED;
+        }
+    }
+    if ((err = ParseLists(&c, rows_at, out))) {
+        return err;
+    }
+    // a row that opens a page with no rows is of no use
+    for (k = 0, n = 0; k < out->cats[0].n_rows; k++) {
+        const MjRow* r = &out->rows[out->cats[0].rows[k]];
+        if (r->type == MJ_CATEGORY && r->opens_cat > 0 &&
+            !out->cats[r->opens_cat].n_rows) {
+            Skipped(&c, "row", r->id, "opens a page with no rows");
+            continue;
+        }
+        out->cats[0].rows[n++] = out->cats[0].rows[k];
+    }
+    out->cats[0].n_rows = n;
+    if (!out->n_cats || !out->cats[0].n_rows) {
+        return "the top page has no rows";
+    }
+    return NULL;
+}
+
+int MenuJson_LoadFile(const char* path, int view, MjRowCheck check,
+                      MjMenu* out, const char** why) {
+    FILE* f = fopen(path, "rb");
+    long size;
+    *why = NULL;
+    if (!f) {
+        return 1;
+    }
+    if (fseek(f, 0, SEEK_END) || (size = ftell(f)) < 0 || fseek(f, 0, SEEK_SET)) {
+        fclose(f);
+        *why = "cannot read the file";
+        return -1;
+    }
+    if (size > MJ_MAX_FILE) {
+        fclose(f);
+        snprintf(why_buf, sizeof(why_buf),
+                 "the file is too big (%ld bytes, limit 65536)", size);
+        *why = why_buf;
+        return -1;
+    }
+    if (fread(file_buf, 1, (size_t)size, f) != (size_t)size) {
+        fclose(f);
+        *why = "cannot read the file";
+        return -1;
+    }
+    fclose(f);
+    *why = MenuJson_Parse(file_buf, (int)size, "menu.json", view, check, out);
+    return *why ? -1 : 0;
+}

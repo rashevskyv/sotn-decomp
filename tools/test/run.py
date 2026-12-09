@@ -557,6 +557,265 @@ def t_menu_dump(_o):
     return f"{len(done)} dumps equal" + (f"; no pack for {', '.join(skipped)}" if skipped else "")
 
 
+MENU_EXE = Path(REPO) / "build/linux-static/sotn"
+MENU_DEFAULT = Path(REPO) / "data/menu/menu_default.json"
+
+
+def menu_dump(cwd, lang, switch=False, extra=()):
+    """One --dump-menu run with no display. Returns (exit code, stdout, stderr)."""
+    env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
+    args = [str(MENU_EXE), "--dump-menu", lang] + (["--dump-menu-switch"] if switch else []) + list(extra)
+    r = subprocess.run(args, cwd=cwd, env=env, capture_output=True, timeout=60)
+    return r.returncode, r.stdout, r.stderr.decode("utf-8", "replace")
+
+
+def menu_baseline(lang, switch=False):
+    return (Path(HERE) / "menu_dump" / f"{lang}.{'switch' if switch else 'pc'}.txt").read_bytes()
+
+
+def menu_text(obj):
+    return json.dumps(obj, indent=1).encode()
+
+
+def t_menu_json_unit(_o):
+    """The menu.json parser alone (src/pc/menu_json_test.c): broken, truncated, oversized, nested
+    and wrongly typed texts, the limits, items that are skipped, and a seeded fuzz run of the
+    built-in JSON. Built with ASan and UBSan when the compiler has them."""
+    cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    if not cc:
+        raise Skip("no C compiler")
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = os.path.join(tmp, "menu_json_test")
+        base = [cc, "-std=gnu17", "-Wall", "-Wextra", "-Werror", "-Isrc/pc",
+                "src/pc/menu_json.c", "src/pc/menu_json_test.c", "-o", exe]
+        san = sh(base[:1] + ["-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all"] + base[1:],
+                 cwd=REPO)
+        note = "ASan and UBSan"
+        if san.returncode != 0:
+            plain = sh(base, cwd=REPO)
+            assert plain.returncode == 0, "compile: " + plain.stderr[-3000:]
+            note = "no sanitizers"
+        r = sh([exe, str(MENU_DEFAULT)])
+        assert r.returncode == 0 and "menu_json_test ok" in r.stdout, (r.stdout + r.stderr)[-1500:]
+        return note
+
+
+def t_menu_json_default(_o):
+    """The built-in default JSON written to menu.json, and given with --menu-json, gives the same
+    dumps as the built-in menu: every baseline of tools/test/menu_dump/ (en, uk, es; PC and Switch)."""
+    if not MENU_EXE.is_file():
+        raise Skip("Linux preset build is required (build/linux-static/sotn)")
+    es_pack = Path(REPO) / "build/lang/es"
+    done = 0
+    with tempfile.TemporaryDirectory() as tmp:
+        shutil.copy(MENU_DEFAULT, os.path.join(tmp, "menu.json"))
+        if es_pack.is_dir():
+            os.makedirs(os.path.join(tmp, "lang"))
+            os.symlink(es_pack, os.path.join(tmp, "lang", "es"))
+        other = os.path.join(tmp, "other.json")
+        shutil.copy(MENU_DEFAULT, other)
+        for lang in ("en", "uk", "es"):
+            for switch in (False, True):
+                for extra in ([], ["--menu-json", other]):
+                    rc, out, err = menu_dump(tmp, lang, switch, extra)
+                    if rc == 3:
+                        break
+                    assert rc == 0, f"{lang} exit {rc}: {err[-400:]}"
+                    assert out == menu_baseline(lang, switch), f"{lang} switch={switch} {extra}: dump differs"
+                    assert "built-in menu" not in err, err[-400:]
+                    done += 1
+    if not done:
+        raise Skip("no language pack in this build")
+    return f"{done} dumps equal"
+
+
+def menu_bad_files():
+    """name -> file bytes. Each one must be refused as a whole."""
+    import random
+    good = MENU_DEFAULT.read_bytes()
+    return {
+        "empty": b"",
+        "truncated": good[: len(good) // 2],
+        "oversized": good + b" " * (65536 - len(good) + 1),
+        "nested": b'{"version":1,"x":' + b"[" * 100 + b"]" * 100 + b"}",
+        "array": b"[1,2,3]",
+        "binary": bytes(random.Random(7).randrange(256) for _ in range(3000)),
+        "zero byte": good[:100] + b"\0" + good[101:],
+        "version text": good.replace(b'"version": 1', b'"version": "1"'),
+        "version 2": good.replace(b'"version": 1', b'"version": 2'),
+        "label number": good.replace(b'"label": "SCALE"', b'"label": 5'),
+        "rows array": good.replace(b'"rows": {', b'"rows": [', 1),
+        "many tokens": b'{"version":1,"x":[' + b",".join([b"1"] * 3000) + b"]}",
+        "no top rows": b'{"version":1,"categories":[{"id":"top","rows":[]}],"rows":{}}',
+        "trailing text": good + b" {}",
+    }
+
+
+def t_menu_json_broken(_o):
+    """A broken, truncated, oversized, nested or wrongly typed menu.json is refused as a whole:
+    one log line, the built-in menu, exit 0. A seeded fuzz of the default text never crashes."""
+    import random
+    if not MENU_EXE.is_file():
+        raise Skip("Linux preset build is required (build/linux-static/sotn)")
+    want = menu_baseline("en")
+    good = MENU_DEFAULT.read_bytes()
+    bad = menu_bad_files()
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "menu.json")
+        for name, data in bad.items():
+            Path(path).write_bytes(data)
+            rc, out, err = menu_dump(tmp, "en")
+            assert rc == 0, f"{name}: exit {rc}: {err[-300:]}"
+            assert out == want, f"{name}: the dump is not the built-in menu"
+            lines = [l for l in err.splitlines() if l.startswith("[menu] menu.json: ")]
+            assert len(lines) == 1 and lines[0].endswith(", built-in menu"), f"{name}: log {lines}"
+        rng = random.Random(2026)
+        refused = 0
+        for i in range(60):
+            data = bytearray(good)
+            for _ in range(rng.randint(1, 5)):
+                at = rng.randrange(len(data))
+                kind = rng.randrange(4)
+                if kind == 0:
+                    data[at] = rng.randrange(256)
+                elif kind == 1:
+                    del data[at:]
+                elif kind == 2:
+                    data[at] = rng.choice(b'{}[]",:\\-0a')
+                else:
+                    del data[at]
+                if not data:
+                    data = bytearray(b"{")
+            Path(path).write_bytes(bytes(data))
+            rc, out, err = menu_dump(tmp, "en")
+            assert rc == 0 and out.startswith(b"# lang en"), f"fuzz {i}: exit {rc}: {err[-300:]}"
+            if "built-in menu" in err:
+                refused += 1
+                assert out == want, f"fuzz {i}: refused file but the dump is not the built-in menu"
+        return f"{len(bad)} broken files, 60 fuzz files ({refused} refused)"
+
+
+def t_menu_json_items(_o):
+    """One wrong item is skipped with one log line and the rest of the file stays: a duplicate
+    id, an unknown handler, an unknown ini key, a category inside a category, an unknown row."""
+    if not MENU_EXE.is_file():
+        raise Skip("Linux preset build is required (build/linux-static/sotn)")
+    want = menu_baseline("en")
+    default = json.loads(MENU_DEFAULT.read_text())
+    cases = []
+
+    def case(name, edit, part):
+        obj = json.loads(json.dumps(default))
+        edit(obj)
+        cases.append((name, menu_text(obj), part))
+
+    def qol(o):
+        return next(c for c in o["categories"] if c["id"] == "qol")["rows"]
+
+    def add_row(o, rid, row):
+        o["rows"][rid] = row
+        qol(o).insert(0, rid)
+
+    case("unknown handler", lambda o: add_row(o, "x1", {"type": "action", "label": "X", "handler": "nope"}),
+         'row "x1": unknown handler')
+    case("unknown ini", lambda o: add_row(o, "x2", {"type": "toggle", "label": "X", "ini": "nope_key"}),
+         'row "x2": unknown ini key')
+    case("text key", lambda o: add_row(o, "x3", {"type": "toggle", "label": "X", "ini": "spawn"}),
+         'row "x3": unknown ini key')
+    case("not a toggle key", lambda o: add_row(o, "x4", {"type": "toggle", "label": "X", "ini": "stick_dead"}),
+         'row "x4": not a toggle key')
+    case("unknown type", lambda o: add_row(o, "x5", {"type": "slider", "label": "X"}),
+         'row "x5": unknown type')
+    case("bad format", lambda o: add_row(o, "x6", {"type": "number", "label": "X", "ini": "stick_dead",
+                                                   "format": "%s"}),
+         'row "x6": format must hold one %d')
+    case("category in category", lambda o: qol(o).insert(0, "cat_display"), "a category inside a category")
+    case("page in a page", lambda o: qol(o).insert(0, {"id": "inner", "rows": ["back"]}),
+         "category inside page")
+    case("unknown row", lambda o: qol(o).insert(0, "no_such_row"), 'row "no_such_row" is not defined')
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "menu.json")
+        for name, text, part in cases:
+            Path(path).write_bytes(text)
+            rc, out, err = menu_dump(tmp, "en")
+            assert rc == 0, f"{name}: exit {rc}"
+            assert part in err, f"{name}: no log line with {part!r}: {err[-500:]}"
+            assert "built-in menu" not in err, f"{name}: the whole file was refused: {err[-300:]}"
+            assert out == want, f"{name}: the rest of the menu changed"
+        # a duplicate id (a JSON object cannot hold one: edit the text): the first row stays
+        text = MENU_DEFAULT.read_text().replace(
+            '  "rows": {\n',
+            '  "rows": {\n    "scale": {"type": "toggle", "ini": "hd_dump", "label": "DUPFIRST"},\n', 1)
+        text = text.replace('    "cat_display"',
+                            '    "scale": {"type": "custom", "label": "DUPOTHER", "handler": "scale"},\n'
+                            '    "cat_display"', 1)
+        Path(path).write_text(text)
+        rc, out, err = menu_dump(tmp, "en")
+        assert rc == 0 and 'row "scale": duplicate id' in err, err[-500:]
+        assert "DUPFIRST" in out.decode() and "DUPOTHER" not in out.decode()
+    return f"{len(cases) + 1} skipped items"
+
+
+def t_menu_json_custom(_o):
+    """A custom menu.json: rows reordered, one hidden, generic rows added for ini keys that have no
+    row in the built-in menu (a toggle, a number, a choice); PC-only rows hidden on the Switch."""
+    if not MENU_EXE.is_file():
+        raise Skip("Linux preset build is required (build/linux-static/sotn)")
+    obj = json.loads(MENU_DEFAULT.read_text())
+
+    def page(pid):
+        return next(c for c in obj["categories"] if c["id"] == pid)["rows"]
+
+    display, qol, controls = page("display"), page("qol"), page("controls")
+    display.insert(0, display.pop(display.index("hd_textures")))  # reorder: HD first
+    display.remove("elevator_front")                               # hide
+    qol.insert(qol.index("relic_hint") + 1, "quick_item")
+    controls[controls.index("rumble") + 1:controls.index("rumble") + 1] = ["rumble_strength", "stereo_pan"]
+    display.append("pc_note")
+    obj["rows"].update({
+        "quick_item": {"type": "toggle", "ini": "quick_item", "label": "POCKET ITEM",
+                       "help": "THE POCKET SLOT OF THE EQUIP SCREEN."},
+        "rumble_strength": {"type": "number", "ini": "rumble_strength", "step": 10, "format": "< %d%% >",
+                            "label": "RUMBLE STRENGTH", "help": "VIBRATION STRENGTH IN PERCENT."},
+        "stereo_pan": {"type": "choice", "ini": "stereo_pan", "label": "STEREO PAN", "help": "SOUND PANNING."},
+        "pc_note": {"type": "toggle", "ini": "fps", "platform": "pc", "label": "FPS (PC)",
+                    "help": "ONLY ON THE PC."},
+        "not_listed": {"type": "toggle", "ini": "quick_item", "label": "NOT LISTED", "help": "H"},
+    })
+
+    def expect(switch):
+        lines = menu_baseline("en", switch).decode().split("\n")
+        head, rows = lines[:2], [l for l in lines[2:] if l]
+
+        def at(prefix):
+            return next(i for i, l in enumerate(rows) if l.startswith(prefix))
+
+        hd = rows.pop(at("display\thd_textures\t"))
+        rows.insert(at("display\t"), hd)
+        elevator = rows.pop(at("display\televator_front\t"))  # hidden: defined, listed nowhere
+        if not switch:
+            rows.insert(at("display\tback\t") + 1, "display\tpc_note\tFPS (PC)\t< OFF >\tONLY ON THE PC.")
+        rows.insert(at("qol\trelic_hint\t") + 1,
+                    "qol\tquick_item\tPOCKET ITEM\t< ON >\tTHE POCKET SLOT OF THE EQUIP SCREEN.")
+        rows[at("controls\trumble\t") + 1:at("controls\trumble\t") + 1] = [
+            "controls\trumble_strength\tRUMBLE STRENGTH\t< 100% >\tVIBRATION STRENGTH IN PERCENT.",
+            "controls\tstereo_pan\tSTEREO PAN\t< STRONG >\tSOUND PANNING."]
+        rows.insert(at("none\t"), elevator.replace("display\t", "none\t", 1))  # before map_100
+        rows.append("none\tnot_listed\tNOT LISTED\t< ON >\tH")
+        return "\n".join(head + rows) + "\n"
+
+    with tempfile.TemporaryDirectory() as tmp:
+        Path(os.path.join(tmp, "menu.json")).write_bytes(menu_text(obj))
+        for switch in (False, True):
+            rc, out, err = menu_dump(tmp, "en", switch)
+            assert rc == 0, err[-500:]
+            got, want = out.decode().split("\n"), expect(switch).split("\n")
+            n = next((i for i, (a, b) in enumerate(zip(got, want)) if a != b), min(len(got), len(want)))
+            assert got == want, f"switch={switch}: line {n + 1}\n  got:  {got[n:n + 1]}\n  want: {want[n:n + 1]}"
+            assert "built-in menu" not in err and "skipped" not in err, err[-500:]
+    return "reorder, hide, 3 added rows, platform filter"
+
+
 def t_ring_decode(_o):
     r = sh([sys.executable, os.path.join(REPO, "tools", "pc", "ring_decode.py"), "selftest"])
     assert r.returncode == 0 and "selftest ok" in r.stdout, (r.stdout + r.stderr)[-800:]
@@ -576,7 +835,8 @@ def t_ringview(_o):
 
 
 OFFLINE = [t_lang_selftest, t_saturn_maria_fidelity, t_saturn_assets, t_wide_maths, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_sfx_rumble, t_equip_sort, t_minimap, t_ini_docs, t_ini_round_trip,
-           t_saturn_balance, t_move_stats, t_menu_dump, t_prim_alloc, t_dialogue_pad, t_script_tables, t_hd_names, t_hd_parity,
+           t_saturn_balance, t_move_stats, t_menu_dump, t_menu_json_unit, t_menu_json_default, t_menu_json_broken,
+           t_menu_json_items, t_menu_json_custom, t_prim_alloc, t_dialogue_pad, t_script_tables, t_hd_names, t_hd_parity,
            t_stock_guard_selftest, t_no_stock_in_git, t_pcdata_runs, t_ring_decode, t_ring_decode_browser, t_ringview]
 
 

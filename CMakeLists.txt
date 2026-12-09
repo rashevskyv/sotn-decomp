@@ -428,6 +428,7 @@ endfunction()
 set(SOURCE_FILES_PC
     src/pc/main.c
     src/pc/ini_keys.c
+    src/pc/menu_json.c
     src/pc/saturn_balance.c
     src/pc/haptic.c
     src/pc/sound_settings.c
@@ -3273,6 +3274,14 @@ add_custom_command(
     DEPENDS tools/editor/bake_apron.py tools/editor/index.html
             tools/editor/ring.html tools/editor/ring_decode.js
     VERBATIM)
+# The built-in port menu layout: the same JSON text as a menu.json file.
+add_custom_command(
+    OUTPUT "${SOTN_GEN_DIR}/menu_default.c"
+    COMMAND "${SOTN_PYTHON3}" "${CMAKE_SOURCE_DIR}/tools/editor/bake_apron.py"
+        "${SOTN_GEN_DIR}/menu_default.c" g_MenuDefault
+        "${CMAKE_SOURCE_DIR}/data/menu/menu_default.json"
+    DEPENDS tools/editor/bake_apron.py data/menu/menu_default.json
+    VERBATIM)
 # The Ukrainian runtime pack (tools/lang, formats in tools/lang/FORMAT.md).
 # It is made from tools/lang/uk/ and the extracted US disc into the build dir
 # and the program. Optional: SOTN_LANG_MEDIA, the folder with ps1vram_uk.bin
@@ -3303,7 +3312,7 @@ add_custom_command(
     VERBATIM)
 target_sources(${PROJECT_NAME} PRIVATE "${SOTN_GEN_DIR}/castle_data.c"
     "${SOTN_GEN_DIR}/apron_data.c" "${SOTN_GEN_DIR}/editor_page.c"
-    "${SOTN_GEN_DIR}/lang_pack_uk.c")
+    "${SOTN_GEN_DIR}/menu_default.c" "${SOTN_GEN_DIR}/lang_pack_uk.c")
 # The Ukrainian pictures (art.bin) follow every LoadImage: src/pc/lang.c.
 target_link_options(${PROJECT_NAME} PRIVATE
     -Wl,--wrap=LoadImage)

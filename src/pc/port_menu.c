@@ -50,6 +50,8 @@
 #include "glitch_ring.h"
 #include "ini_keys.h"
 #include "minimap.h"
+#include "menu_json.h"
+#include <sys/stat.h>
 #include <psyz/video.h>
 #include "room_stitch.h"
 #ifndef __SWITCH__
@@ -81,82 +83,8 @@ enum {
     PAGE_LIST
 };
 extern int g_WarpMapPick; // warp_map
-enum {
-    ITEM_CAT_DISPLAY,
-    ITEM_CAT_LANG,
-    ITEM_CAT_CONTROLS,
-    ITEM_CAT_QOL,
-    ITEM_CAT_CHEATS,
-    ITEM_CAT_DEV,
-    ITEM_KEYS,
-    ITEM_RESTART,
-    ITEM_EXIT,
-    ITEM_CLOSE,
-    ITEM_BACK,
-    ITEM_GLITCH_SAVE,
-    ITEM_RUMBLE_TEST,
-    ITEM_SCALE,
-    ITEM_ASPECT,
-    ITEM_FULLSCREEN,
-    ITEM_MENUFILL,
-    ITEM_EDGEFADE,
-    ITEM_LOADING,
-    ITEM_ELEVATOR,
-    ITEM_HD,
-    ITEM_LANGUAGE,
-    ITEM_VOICE,
-    ITEM_MUSIC,
-    ITEM_BUTTONS,
-    ITEM_CONFIRM,
-    ITEM_STICKDPAD,
-    ITEM_STICKDEAD,
-    ITEM_LOOKRANGE,
-    ITEM_LOOKDEAD,
-    ITEM_PADBG,
-    ITEM_SKIPPROLOGUE,
-    ITEM_PROLOGUEFF,
-    ITEM_CDROOMS,
-    ITEM_WARPMAP,
-    ITEM_DIALOGSKIP,
-    ITEM_MAP100,
-    ITEM_HEROPULSE,
-    ITEM_RELICTOG,
-    ITEM_JPCARDS,
-    ITEM_OVERLAY,
-    ITEM_FPS,
-    ITEM_EDITOR,
-    ITEM_HDDUMP,
-    ITEM_HDSTATS,
-    ITEM_STITCH,
-    ITEM_RELICHINT,
-    ITEM_HUDLIQUID,
-    ITEM_AUTOREC,
-    ITEM_GLITCH_RING,
-    ITEM_RUMBLE,
-    ITEM_RUMBLE_MIN,
-    ITEM_RUMBLE_MAX,
-    ITEM_RUMBLE_BALANCE,
-    ITEM_AVPANEL,
-    ITEM_MINIMAP,
-    ITEM_MINIMAP_SIZE,
-    ITEM_MINIMAP_X,
-    ITEM_MINIMAP_Y,
-    ITEM_BALANCE_SET,
-    ITEM_BALANCE_SWORD_IFRAMES,
-    ITEM_BALANCE_TERMINUS_EST,
-    ITEM_BALANCE_MOURNEBLADE,
-    ITEM_BALANCE_GREAT_SWORD,
-    ITEM_BALANCE_BARE_HAND,
-    ITEM_BALANCE_HOLY_ROD,
-    ITEM_BALANCE_STAR_FLAIL,
-    ITEM_BALANCE_RUNESWORD,
-    ITEM_BALANCE_BAT_PENTAGRAM,
-    ITEM_BALANCE_BASILARD,
-    ITEM_BALANCE_NUNCHAKU,
-    ITEM_BALANCE_CROUCH_BACKDASH,
-    ITEM_BALANCE_WING_SMASH,
-    N_MAIN
-};
+#define P_MAP100 41 // the CHEATS page names its map row like the old 100% MAP row
+#define P_MAP100_HELP 334
 #define CHEAT_HELP_WORD 344 // the help words of the cheats page
 #define CHEAT_PS1_ITEMS_HELP_WORD 351
 #define P_MAXLEVEL 266 // tools/lang/uk/ua_port.json
@@ -233,31 +161,48 @@ typedef enum {
 } RowKind;
 #define HAS_VALUE(it) (menu_rows[it].kind >= KIND_TOGGLE) // a value after the label
 
-// One row of the menu, indexed by its ITEM_* number. A handler replaces the
-// generic work of the kind: value (the text after the label), change (left,
-// right, or Cross on a value row), activate (Cross on an action row).
-// A handler gets its own row number, so one function serves several rows.
-typedef struct MenuRow {
-    const char* id;      // stable text id: the key of a future menu.json
-    RowKind kind;
-    s16 word;            // label word of the port table (uk, es)
-    const char* en;      // English label
-    s16 help;            // help word
-    const char* help_en; // English help, one line
-    int* var;            // TOGGLE, NUMBER, CHOICE: the setting
-    const char* ini;     // its key in sotn.ini
-    s16 lo, hi, step;    // NUMBER: limits and step. CHOICE: hi = value count
-    const char* fmt;     // NUMBER: printf format of the value
-    s8 opens;            // CATEGORY: the CAT_* it opens, -1: a handler does it
-    u8 pc_only;          // not on the Switch
-    u8 restart;          // a change waits for a restart (boot_val)
-    BalanceRule balance; // the Saturn balance rule the row toggles, 0: none
+// What a handler row means to the rest of the menu.
+typedef enum {
+    ROLE_NONE,
+    ROLE_KEYS,    // Cross opens the controls page, which returns to this row
+    ROLE_RESTART, // two presses
+    ROLE_EXIT,    // two presses
+} RowRole;
+
+// A named piece of C that a menu.json row can use (docs/MENU_JSON.md):
+// value (the text after the label), change (left, right, or Cross on a value
+// row), activate (Cross on an action row). A handler gets its row number, so
+// one function serves several rows.
+typedef struct MenuHandler {
+    const char* name;
     void (*value)(char* line, int it);
     void (*change)(int it, int dir);
     void (*activate)(int it);
+    BalanceRule balance; // the Saturn balance rule the row toggles, 0: none
+    RowRole role;
+} MenuHandler;
+
+// One row of the menu, made from a menu.json row by ResolveRow. Its number is
+// its place in menu_rows; pages list rows by that number. Its text points
+// into mj (the parsed file).
+typedef struct MenuRow {
+    const char* id;      // the key of the row in menu.json
+    RowKind kind;
+    s16 word;            // label word of the port table (uk, es), -1: none
+    const char* en;      // English label
+    s16 help;            // help word
+    const char* help_en; // English help, one line
+    int* var;            // TOGGLE, NUMBER, CHOICE: the setting (of its ini key)
+    const char* ini;     // its key in sotn.ini
+    const char* const* names; // CHOICE: the value names of the ini key
+    int lo, hi, step;    // NUMBER: limits and step. CHOICE: hi = value count
+    const char* fmt;     // NUMBER: printf format of the value, one %d
+    int opens;           // CATEGORY: the page it opens, -1: a handler does it
+    u8 restart;          // a change waits for a restart (boot_tab)
+    const MenuHandler* h;
 } MenuRow;
-enum { CAT_TOP, CAT_DISPLAY, CAT_LANG, CAT_CONTROLS, CAT_QOL, CAT_DEV };
-#define MAX_CAT_ROWS 32 // rows of a category, with its -1 end mark
+#define CAT_TOP 0 // the first page of menu.json
+#define MAX_CAT_ROWS MJ_MAX_CAT_ROWS // rows of a page
 static void ValScale(char* line, int it);
 static void ValVoice(char* line, int it);
 static void ValMusic(char* line, int it);
@@ -296,119 +241,208 @@ static void ChFullscreen(int it, int dir);
 extern int g_SkipCdRooms, g_ShowLoadingText, g_RoomEdgeFade, g_DialogSkip;
 extern int g_HdTextures, g_HdDump, g_HdStats, g_BackgroundInput;
 extern int g_AutoRecord; // replay.c, read once at the start
-static const MenuRow menu_rows[N_MAIN] = {
-    [ITEM_CAT_DISPLAY] = {"cat_display", KIND_CATEGORY, 237, "DISPLAY", 300, "SCALE, SHAPE, WINDOW AND TEXTURES.", .opens = CAT_DISPLAY},
-    [ITEM_CAT_LANG] = {"cat_language_sound", KIND_CATEGORY, 238, "LANGUAGE AND SOUND", 301, "LANGUAGE, VOICE SET AND MUSIC.", .opens = CAT_LANG},
-    [ITEM_CAT_CONTROLS] = {"cat_controls", KIND_CATEGORY, 200, "CONTROLS", 302, "KEYS, BUTTONS, STICKS AND THE PAD.", .opens = CAT_CONTROLS},
-    [ITEM_CAT_QOL] = {"cat_quality_of_life", KIND_CATEGORY, 239, "QUALITY OF LIFE", 303, "SMALL HELPS: SKIPS, HINTS, SWITCHES.", .opens = CAT_QOL},
-    [ITEM_CAT_CHEATS] = {"cat_cheats", KIND_CATEGORY, 26, "CHEATS", 304, "CHEATS, CHARACTER AND TELEPORT.", .opens = -1, .activate = ActCheats},
-    [ITEM_CAT_DEV] = {"cat_developer", KIND_CATEGORY, 240, "DEVELOPER", 305, "OVERLAY, FPS, EDITOR AND TEST TOOLS.", .opens = CAT_DEV},
-    [ITEM_KEYS] = {"key_bindings", KIND_ACTION, 241, "KEY BINDINGS", 306, "A KEY AND A PAD BUTTON FOR EACH PS BUTTON.", .activate = ActKeys},
-    [ITEM_RESTART] = {"restart", KIND_ACTION, 34, "RESTART", 307, "START THE GAME AGAIN. PRESS TWICE.", .activate = ActTwoPress},
-    [ITEM_EXIT] = {"exit_game", KIND_ACTION, 27, "EXIT GAME", 308, "QUIT THE GAME. PRESS TWICE.", .activate = ActTwoPress},
-    [ITEM_CLOSE] = {"close", KIND_ACTION, 28, "CLOSE", 309, "CLOSE THIS MENU.", .activate = ActClose},
-    [ITEM_BACK] = {"back", KIND_ACTION, 32, "BACK", 310, "GO BACK ONE PAGE.", .activate = ActBack},
-    [ITEM_SCALE] = {"scale", KIND_CUSTOM, 20, "SCALE", 311, "PIXEL SIZE OF THE PICTURE. MAX FILLS THE SCREEN.", .ini = "scale", .value = ValScale, .change = ChScale},
-    [ITEM_ASPECT] = {"aspect", KIND_CUSTOM, 220, "ASPECT", 312, "SHAPE OF THE PICTURE INSIDE THE WINDOW.", .ini = "aspect", .value = ValAspect, .change = ChAspect},
+#define BAL(id, rule) {"balance_" #id, ValBalance, ChBalance, NULL, BALANCE_##rule}
+// The names a menu.json row can give as "handler".
+static const MenuHandler handlers[] = {
+    {"scale", ValScale, ChScale},
+    {"aspect", ValAspect, ChAspect},
 #ifndef __SWITCH__
-    [ITEM_FULLSCREEN] = {"fullscreen", KIND_CUSTOM, 214, "FULLSCREEN", 313, "WINDOW OR FULL SCREEN. THE KEY F11 TOO.", .ini = "fullscreen", .pc_only = 1, .value = ValFullscreen, .change = ChFullscreen},
+    {"fullscreen", ValFullscreen, ChFullscreen},
 #endif
-    [ITEM_MENUFILL] = {"menu_fill_screen", KIND_TOGGLE, 236, "MENU FILL", 314, "PAUSE MENUS FILL A WIDE SCREEN.", .var = &g_MenuFill, .ini = "menu_fill_screen"},
-    [ITEM_EDGEFADE] = {"room_edge_fade", KIND_TOGGLE, 218, "ROOM EDGE FADE", 315, "BLACK PAST THE ROOM EDGE, THE EDGE FADES.", .var = &g_RoomEdgeFade, .ini = "room_edge_fade"},
-    [ITEM_LOADING] = {"show_loading_text", KIND_TOGGLE, 217, "LOADING TEXT", 316, "SHOW NOW LOADING WHILE A STAGE LOADS.", .var = &g_ShowLoadingText, .ini = "show_loading_text"},
-    [ITEM_ELEVATOR] = {"elevator_front", KIND_TOGGLE, 242, "ELEVATOR ORNAMENTS", 317, "THE LABORATORY ELEVATOR LATTICE DRAWS IN FRONT.", .var = &g_ElevatorFront, .ini = "elevator_front_ornaments"},
-    [ITEM_MINIMAP] = {"minimap", KIND_TOGGLE, P_MINIMAP, "MINIMAP", P_MINIMAP_HELP, "SHOW EXPLORED ROOMS IN THE CORNER.", .var = &g_Minimap, .ini = "minimap"},
-    [ITEM_MINIMAP_SIZE] = {"minimap_size", KIND_CHOICE, P_MINIMAP_SIZE, "MINIMAP SIZE", P_MINIMAP_SIZE_HELP, "WIDTH X HEIGHT IN MAP CELLS.", .var = &g_MinimapSize, .ini = "minimap_size", .hi = MINIMAP_SIZES, .value = ValMinimapSize},
-    [ITEM_MINIMAP_X] = {"minimap_x", KIND_NUMBER, P_MINIMAP_X, "MINIMAP X", P_MINIMAP_POS_HELP, "MOVE FROM THE TOP RIGHT CORNER.", .var = &g_MinimapX, .ini = "minimap_x", .lo = -400, .hi = 400, .step = 2, .fmt = "< %d >"},
-    [ITEM_MINIMAP_Y] = {"minimap_y", KIND_NUMBER, P_MINIMAP_Y, "MINIMAP Y", P_MINIMAP_POS_HELP, "MOVE FROM THE TOP RIGHT CORNER.", .var = &g_MinimapY, .ini = "minimap_y", .lo = -400, .hi = 400, .step = 2, .fmt = "< %d >"},
-    [ITEM_HD] = {"hd_textures", KIND_TOGGLE, 243, "HD TEXTURES", 318, "PNG TEXTURE PACKS. APPLIES AT THE NEXT START.", .var = &g_HdTextures, .ini = "hd_textures", .restart = 1},
-    [ITEM_LANGUAGE] = {"language", KIND_CUSTOM, 22, "LANGUAGE", 319, "GAME LANGUAGE. APPLIES AT THE NEXT START.", .ini = "language", .value = ValLanguage, .change = ChLanguage},
-    [ITEM_VOICE] = {"voice_set", KIND_CUSTOM, 259, "VOICE SET", 320, "VOICE AND THE MATCHING DIALOGUE SCRIPT.", .ini = "voice", .value = ValVoice, .change = ChVoice},
-    [ITEM_MUSIC] = {"music_source", KIND_CUSTOM, 228, "MUSIC", 321, "DISC MUSIC OR ENHANCED MUSIC FILES.", .ini = "music_source", .value = ValMusic, .change = ChMusic},
-    [ITEM_BUTTONS] = {"button_marks", KIND_CUSTOM, 260, "BUTTON MARKS", 322, "THE BUTTON PICTURES SHOWN IN THE MENUS.", .ini = "buttons", .value = ValButtons, .change = ChButtons},
-    [ITEM_CONFIRM] = {"menu_confirm", KIND_CHOICE, 219, "MENU CONFIRM", 323, "THE PAD BUTTON THAT CONFIRMS IN MENUS.", .var = &g_MenuConfirm, .ini = "menu_confirm", .hi = MENU_CONFIRMS, .value = ValConfirm},
-    [ITEM_STICKDPAD] = {"stick_dpad", KIND_TOGGLE, 244, "STICK AS D-PAD", 324, "THE LEFT STICK ALSO WORKS AS THE D-PAD.", .var = &g_StickDpad, .ini = "stick_dpad"},
-    [ITEM_STICKDEAD] = {"stick_dead", KIND_NUMBER, 245, "STICK DEAD ZONE", 325, "LEFT STICK DEAD ZONE, IN PERCENT.", .var = &g_StickDead, .ini = "stick_dead", .lo = 5, .hi = 90, .step = 5, .fmt = "< %d%% >"},
-    [ITEM_LOOKRANGE] = {"look_stick_range_px", KIND_NUMBER, 246, "LOOK RANGE", 326, "RIGHT STICK VIEW RANGE IN PIXELS. 0 IS OFF.", .var = &g_LookRange, .ini = "look_stick_range_px", .lo = 0, .hi = 120, .step = 8, .value = ValLookRange},
-    [ITEM_LOOKDEAD] = {"look_stick_dead", KIND_NUMBER, 247, "LOOK DEAD ZONE", 327, "RIGHT STICK DEAD ZONE, IN PERCENT.", .var = &g_LookDead, .ini = "look_stick_dead", .lo = 5, .hi = 90, .step = 5, .fmt = "< %d%% >"},
-    [ITEM_PADBG] = {"background_input", KIND_TOGGLE, 248, "PAD IN BACKGROUND", 328, "THE PAD WORKS WHEN THE WINDOW HAS NO FOCUS.", .var = &g_BackgroundInput, .ini = "controller_background"},
-    [ITEM_SKIPPROLOGUE] = {"skip_prologue", KIND_TOGGLE, 40, "SKIP PROLOGUE", 329, "A NEW GAME STARTS AT THE CASTLE GATE.", .var = &g_Cheat.skipPrologue, .ini = "cheat_skip_prologue"},
-    [ITEM_PROLOGUEFF] = {"prologue_fast_forward", KIND_TOGGLE, 257, "PROLOGUE SPEED", 330, "HOLD CROSS TO SPEED IT UP. B ON THE SWITCH.", .var = &g_PrologueFF, .ini = "prologue_fast_forward"},
-    [ITEM_CDROOMS] = {"skip_cd_rooms", KIND_TOGGLE, 216, "SKIP CD ROOMS", 331, "A CD LOADING CORRIDOR IS SKIPPED.", .var = &g_SkipCdRooms, .ini = "skip_cd_rooms"},
-    [ITEM_WARPMAP] = {"warp_map", KIND_TOGGLE, 255, "WARP MAP", 332, "A WARP PORTAL SHOWS A MAP TO PICK THE ROOM.", .var = &g_WarpMapPick, .ini = "warp_map"},
-    [ITEM_DIALOGSKIP] = {"dialogue_skip", KIND_TOGGLE, 235, "DIALOGUE SKIP", 333, "START SKIPS SCENE. CROSS ADVANCES TEXT.", .var = &g_DialogSkip, .ini = "dialogue_skip"},
-    [ITEM_MAP100] = {"map_100", KIND_TOGGLE, 41, "100% MAP", 334, "BOTH CASTLE MAPS FULLY EXPLORED.", .var = &g_Cheat.map, .ini = "cheat_map"},
-    [ITEM_HEROPULSE] = {"map_hero_pulse", KIND_TOGGLE, 249, "HERO ROOM PULSE", 335, "A RING PULSES ROUND YOUR ROOM ON THE MAP.", .var = &g_MapHeroPulse, .ini = "map_hero_pulse"},
-    [ITEM_RELICTOG] = {"relic_toggle", KIND_TOGGLE, 250, "RELIC SWITCH", 336, "THE LOOK OF THE RELIC SWITCH.", .var = &g_RelicToggle, .ini = "relic_toggle", .value = ValRelicSwitch},
-    [ITEM_BALANCE_SET] = {"balance_set", KIND_CUSTOM, P_BALANCE_SET, "BALANCE SET", P_BALANCE_SET_HELP, "LOAD ALL VALUES FROM THE CHOSEN SET.", .ini = "balance_set", .value = ValBalanceSet, .change = ChBalanceSet},
-    [ITEM_BALANCE_SWORD_IFRAMES] = {"balance_sword_iframes", KIND_CUSTOM, P_BALANCE_SWORD_IFRAMES, "SWORD HIT DELAY", P_BALANCE_SWORD_IFRAMES_HELP, "ENEMIES STAY INVULNERABLE FOR 14 OR 21 FRAMES.", .balance = BALANCE_SWORD_IFRAMES, .value = ValBalance, .change = ChBalance},
-    [ITEM_BALANCE_TERMINUS_EST] = {"balance_terminus_est", KIND_CUSTOM, P_BALANCE_TERMINUS_EST, "TERMINUS EST", P_BALANCE_TERMINUS_EST_HELP, "CHOOSE THE LOOK OF THE TERMINUS EST SLASH.", .balance = BALANCE_TERMINUS_EST, .value = ValBalance, .change = ChBalance},
-    [ITEM_BALANCE_MOURNEBLADE] = {"balance_mourneblade", KIND_CUSTOM, P_BALANCE_MOURNEBLADE, "MOURNEBLADE", P_BALANCE_MOURNEBLADE_HELP, "CHOOSE THE LOOK OF THE MOURNEBLADE SLASH.", .balance = BALANCE_MOURNEBLADE, .value = ValBalance, .change = ChBalance},
-    [ITEM_BALANCE_GREAT_SWORD] = {"balance_great_sword", KIND_CUSTOM, P_BALANCE_GREAT_SWORD, "GREAT SWORD LOCK", P_BALANCE_GREAT_SWORD_HELP, "RECOVERY AFTER ATTACK IS 18 OR 16 FRAMES.", .balance = BALANCE_GREAT_SWORD, .value = ValBalance, .change = ChBalance},
-    [ITEM_BALANCE_BARE_HAND] = {"balance_bare_hand", KIND_CUSTOM, P_BALANCE_BARE_HAND, "BARE-HAND REACH", P_BALANCE_BARE_HAND_HELP, "SATURN INCREASES UNARMED REACH.", .balance = BALANCE_BARE_HAND, .value = ValBalance, .change = ChBalance},
-    [ITEM_BALANCE_HOLY_ROD] = {"balance_holy_rod", KIND_CUSTOM, P_BALANCE_HOLY_ROD, "HOLY ROD CROUCH", P_BALANCE_HOLY_ROD_HELP, "CROUCHING HIT REACH IS 15 OR 22 PIXELS.", .balance = BALANCE_HOLY_ROD, .value = ValBalance, .change = ChBalance},
-    [ITEM_BALANCE_STAR_FLAIL] = {"balance_star_flail", KIND_CUSTOM, P_BALANCE_STAR_FLAIL, "STAR FLAIL WIDTH", P_BALANCE_STAR_FLAIL_HELP, "HIT ZONE IS 16 OR 14 PIXELS WIDE.", .balance = BALANCE_STAR_FLAIL, .value = ValBalance, .change = ChBalance},
-    [ITEM_BALANCE_RUNESWORD] = {"balance_runesword", KIND_CUSTOM, P_BALANCE_RUNESWORD, "RUNESWORD SHOT", P_BALANCE_RUNESWORD_HELP, "THE SHOT HIT ZONE IS 4X4 OR 6X6 PIXELS.", .balance = BALANCE_RUNESWORD, .value = ValBalance, .change = ChBalance},
-    [ITEM_BALANCE_BAT_PENTAGRAM] = {"balance_bat_pentagram", KIND_CUSTOM, P_BALANCE_BAT_PENTAGRAM, "BAT PENTAGRAM", P_BALANCE_BAT_PENTAGRAM_HELP, "SHARDS LAST 128 OR 160 FRAMES.", .balance = BALANCE_BAT_PENTAGRAM, .value = ValBalance, .change = ChBalance},
-    [ITEM_BALANCE_BASILARD] = {"balance_basilard", KIND_CUSTOM, P_BALANCE_BASILARD, "BASILARD REACH", P_BALANCE_BASILARD_HELP, "SATURN CHANGES THE REACH AND LAST FRAME.", .balance = BALANCE_BASILARD, .value = ValBalance, .change = ChBalance},
-    [ITEM_BALANCE_NUNCHAKU] = {"balance_nunchaku", KIND_CUSTOM, P_BALANCE_NUNCHAKU, "NUNCHAKU WIDTH", P_BALANCE_NUNCHAKU_HELP, "HIT ZONE IS 18 OR 10 PIXELS WIDE.", .balance = BALANCE_NUNCHAKU, .value = ValBalance, .change = ChBalance},
-    [ITEM_BALANCE_CROUCH_BACKDASH] = {"balance_crouch_backdash", KIND_CUSTOM, P_BALANCE_CROUCH_BACKDASH, "CROUCH BACKDASH", P_BALANCE_CROUCH_BACKDASH_HELP, "SATURN ALLOWS BACKDASH WHILE STANDING UP.", .balance = BALANCE_CROUCH_BACKDASH, .value = ValBalance, .change = ChBalance},
-    [ITEM_BALANCE_WING_SMASH] = {"balance_wing_smash", KIND_CUSTOM, P_BALANCE_WING_SMASH, "WING SMASH", P_BALANCE_WING_SMASH_HELP, "SATURN STARTS FASTER AND HAS NO TIMER.", .balance = BALANCE_WING_SMASH, .value = ValBalance, .change = ChBalance},
-    [ITEM_JPCARDS] = {"jp_cards", KIND_CHOICE, 251, "JP CARDS", 337, "JP FAMILIAR CARDS. APPLIES AT THE NEXT START.", .var = &g_JpCards, .ini = "jp_cards", .hi = JP_CARDS_MODES, .restart = 1, .value = ValJpCards},
-    [ITEM_OVERLAY] = {"overlay", KIND_TOGGLE, 24, "OVERLAY", 338, "THE CORNER SHOWS STAGE, ROOM AND CHEATS.", .var = &g_OverlayOn, .ini = "overlay"},
-    [ITEM_FPS] = {"fps", KIND_TOGGLE, 256, "FPS", 339, "THE CORNER SHOWS FRAMES PER SECOND.", .var = &g_FpsOn, .ini = "fps"},
-    [ITEM_EDITOR] = {"editor", KIND_TOGGLE, 25, "EDITOR", 340, "HTTP TILE EDITOR ON PORT 8080.", .var = &g_EditorOn, .ini = "editor"},
-    [ITEM_HDDUMP] = {"hd_dump", KIND_TOGGLE, 252, "HD DUMP", 341, "WRITE DRAWN PICTURES TO FILES FOR ARTISTS.", .var = &g_HdDump, .ini = "hd_dump", .restart = 1},
-    [ITEM_HDSTATS] = {"hd_stats", KIND_TOGGLE, 253, "HD STATS", 342, "LOG FRAME TIMES AND HD COUNTS.", .var = &g_HdStats, .ini = "hd_stats", .restart = 1},
-    [ITEM_STITCH] = {"room_stitch", KIND_TOGGLE, 254, "ROOM STITCH", 343, "SIDE ROOMS PLAY AS ONE WIDE ROOM. A TEST.", .var = &g_RoomStitch, .ini = "room_stitch", .value = ValStitch},
-    [ITEM_RELICHINT] = {"relic_hint", KIND_TOGGLE, 258, "RELIC HINT", 360, "A NOTE WHEN YOU PICK UP A NEW RELIC.", .var = &g_RelicHint, .ini = "relic_hint"},
-    [ITEM_HUDLIQUID] = {"hud_liquid", KIND_TOGGLE, 460, "LIQUID MOTION", 461, "THE HEARTS LIQUID WAVES, FOAMS AND SPLASHES.", .var = &g_HudLiquidSim, .ini = "hud_liquid_motion"},
-    [ITEM_AUTOREC] = {"auto_record", KIND_TOGGLE, 462, "AUTO RECORDING", 463, "RECORD INPUT FOR BUGS. APPLIES AT THE NEXT START.", .var = &g_AutoRecord, .ini = "auto_recording"},
-    [ITEM_GLITCH_SAVE] = {"glitch_save", KIND_ACTION, 464, "SAVE BUG FRAMES", 465, "LAST 7 S TO A RING FILE, 30 S TO PNGS. HOLD L3.", .activate = ActGlitchSave},
-    [ITEM_GLITCH_RING] = {"glitch_ring", KIND_TOGGLE, 466, "GLITCH RING", 467, "KEEP RECENT FRAMES IN MEMORY.", .var = &g_GlitchRing, .ini = "glitch_ring"},
-    [ITEM_RUMBLE] = {"rumble", KIND_CHOICE, P_RUMBLE, "RUMBLE", P_RUMBLE_HELP, "SHAKE ON HP LOSS, OR ALSO ON NEAR SOUNDS.", .var = &g_RumbleEnabled, .ini = "rumble", .hi = RUMBLE_MODES, .value = ValRumble},
-    [ITEM_RUMBLE_MIN] = {"rumble_min", KIND_NUMBER, P_RUMBLE_MIN, "RUMBLE MIN", P_RUMBLE_MIN_HELP, "WEAKEST VIBRATION THAT IS STILL SENT, IN PERCENT.", .var = &g_RumbleMin, .ini = "rumble_min", .lo = 0, .hi = 100, .step = 1, .fmt = "< %d%% >"},
-    [ITEM_RUMBLE_MAX] = {"rumble_max", KIND_NUMBER, P_RUMBLE_MAX, "RUMBLE MAX", P_RUMBLE_MAX_HELP, "STRONGEST VIBRATION, IN PERCENT. LOWER IS SOFTER.", .var = &g_RumbleMax, .ini = "rumble_max", .lo = 0, .hi = 100, .step = 1, .fmt = "< %d%% >"},
-    [ITEM_RUMBLE_BALANCE] = {"rumble_balance", KIND_NUMBER, P_RUMBLE_BALANCE, "RUMBLE BALANCE", P_RUMBLE_BALANCE_HELP, "LEFT OR RIGHT STRONGER. SWITCH ONLY.", .var = &g_RumbleBalance, .ini = "rumble_balance", .lo = -50, .hi = 50, .step = 5, .value = ValRumbleBalance},
-    [ITEM_RUMBLE_TEST] = {"rumble_test", KIND_ACTION, P_RUMBLE_TEST, "RUMBLE TEST", P_RUMBLE_TEST_HELP, "LEFT MOTOR, THEN RIGHT. RESULT AT THE TOP.", .activate = ActRumbleTest},
-    [ITEM_AVPANEL] = {"sound_rumble_panel", KIND_TOGGLE, P_AVPANEL, "SOUND/RUMBLE PANEL", P_AVPANEL_HELP, "SFX METERS AND SOURCE MARKS AT THE BOTTOM.", .var = &g_DebugAudioHaptic, .ini = "debug_audio_haptic"},
+    {"language", ValLanguage, ChLanguage},
+    {"voice", ValVoice, ChVoice},
+    {"music", ValMusic, ChMusic},
+    {"buttons", ValButtons, ChButtons},
+    {"balance_set", ValBalanceSet, ChBalanceSet},
+    BAL(sword_iframes, SWORD_IFRAMES),
+    BAL(terminus_est, TERMINUS_EST),
+    BAL(mourneblade, MOURNEBLADE),
+    BAL(great_sword, GREAT_SWORD),
+    BAL(bare_hand, BARE_HAND),
+    BAL(holy_rod, HOLY_ROD),
+    BAL(star_flail, STAR_FLAIL),
+    BAL(runesword, RUNESWORD),
+    BAL(bat_pentagram, BAT_PENTAGRAM),
+    BAL(basilard, BASILARD),
+    BAL(nunchaku, NUNCHAKU),
+    BAL(crouch_backdash, CROUCH_BACKDASH),
+    BAL(wing_smash, WING_SMASH),
+    // only the text of the value: the row keeps the generic change
+    {"confirm", ValConfirm},
+    {"look_range", ValLookRange},
+    {"minimap_size", ValMinimapSize},
+    {"relic_switch", ValRelicSwitch},
+    {"rumble", ValRumble},
+    {"rumble_balance", ValRumbleBalance},
+    {"jp_cards", ValJpCards},
+    {"stitch", ValStitch},
+    // Cross on an action row or on a category row
+    {"keys", NULL, NULL, ActKeys, 0, ROLE_KEYS},
+    {"cheats", NULL, NULL, ActCheats},
+    {"back", NULL, NULL, ActBack},
+    {"close", NULL, NULL, ActClose},
+    {"glitch_save", NULL, NULL, ActGlitchSave},
+    {"rumble_test", NULL, NULL, ActRumbleTest},
+    {"restart", NULL, NULL, ActTwoPress, 0, ROLE_RESTART},
+    {"exit", NULL, NULL, ActTwoPress, 0, ROLE_EXIT},
 };
-// the pages of the main menu: a category is a list of rows (-1 ends it).
-// A future "quick item" button row of Controls goes next to KEYS.
-static const s16 cat_rows[][MAX_CAT_ROWS] = {
-    [CAT_TOP] = {ITEM_LANGUAGE, ITEM_CAT_DISPLAY, ITEM_CAT_LANG,
-                 ITEM_CAT_CONTROLS, ITEM_CAT_QOL, ITEM_CAT_CHEATS,
-                 ITEM_CAT_DEV,
-                 ITEM_RESTART,
-                 ITEM_EXIT, ITEM_CLOSE, -1},
-    [CAT_DISPLAY] = {ITEM_SCALE, ITEM_ASPECT,
-#ifndef __SWITCH__
-                     ITEM_FULLSCREEN,
+#undef BAL
+
+static const MenuHandler* FindHandler(const char* name) {
+    size_t i;
+    for (i = 0; i < sizeof(handlers) / sizeof(*handlers); i++) {
+        if (!strcmp(handlers[i].name, name)) {
+            return &handlers[i];
+        }
+    }
+    return NULL;
+}
+
+// A menu.json row as a MenuRow. NULL: it works. Else why not (the row is
+// skipped). The variable, the limits and the value names of a toggle, number
+// or choice row come from its ini key (PORT_INI_KEYS), never from the file.
+static const char* ResolveRow(const MjRow* j, MenuRow* r) {
+    static const RowKind kinds[] = {KIND_TOGGLE, KIND_NUMBER, KIND_CHOICE,
+                                    KIND_CUSTOM, KIND_ACTION, KIND_CATEGORY};
+    PortIniMenuKey key;
+    int has_key = 0;
+    memset(r, 0, sizeof(*r));
+    r->id = j->id;
+    r->kind = kinds[j->type];
+    r->word = j->word;
+    r->en = j->label;
+    r->help = j->help_word;
+    r->help_en = j->help;
+    r->step = j->step;
+    r->fmt = j->format[0] ? j->format : "< %d >";
+    r->opens = j->opens_cat;
+    r->restart = j->restart;
+    if (j->handler[0] && !(r->h = FindHandler(j->handler))) {
+        return "unknown handler";
+    }
+    if (j->ini[0]) {
+        if (!PortIni_Find(j->ini, &key)) {
+            return "unknown ini key";
+        }
+        has_key = 1;
+        r->ini = j->ini;
+    }
+    switch (r->kind) {
+    case KIND_TOGGLE:
+    case KIND_NUMBER:
+    case KIND_CHOICE:
+        if (!has_key) {
+            return "this type needs an ini key";
+        }
+        if (r->kind == KIND_CHOICE && !key.names) {
+            return "not a choice key";
+        }
+        if (r->kind == KIND_NUMBER && key.names) {
+            return "a choice key needs type choice or toggle";
+        }
+        if (r->kind == KIND_TOGGLE && (key.min != 0 || key.max != 1)) {
+            return "not a toggle key (0 or 1)";
+        }
+        r->var = key.number;
+        r->names = key.names;
+        r->lo = key.min;
+        r->hi = r->kind == KIND_CHOICE ? key.max + 1 : key.max;
+        if (r->h && (r->h->activate || r->h->balance)) {
+            return "not a handler of a value row";
+        }
+        break;
+    case KIND_CUSTOM:
+        if (!r->h || !r->h->value || r->h->activate) {
+            return "a custom row needs a value handler";
+        }
+        break;
+    case KIND_ACTION:
+    case KIND_CATEGORY:
+        if (r->h ? !r->h->activate : r->kind == KIND_ACTION) {
+            return "this type needs an action handler";
+        }
+        break;
+    }
+    return NULL;
+}
+
+static const char* CheckRow(const MjRow* j) {
+    MenuRow scratch;
+    return ResolveRow(j, &scratch);
+}
+
+// the rows and the pages, as the last BuildMenu made them
+static MjMenu mj; // the parsed menu.json: the strings of the rows
+static MenuRow menu_rows[MJ_MAX_ROWS];
+static s16 cat_rows[MJ_MAX_CATS][MAX_CAT_ROWS + 1]; // row numbers, -1 ends
+static int n_rows, n_cats;
+static int menu_view =
+#ifdef __SWITCH__
+    MJ_SWITCH;
+#else
+    MJ_PC;
 #endif
-                     ITEM_MENUFILL, ITEM_EDGEFADE, ITEM_LOADING,
-                     ITEM_ELEVATOR, ITEM_HUDLIQUID, ITEM_MINIMAP, ITEM_HD,
-                     ITEM_BACK, -1},
-    [CAT_LANG] = {ITEM_LANGUAGE, ITEM_VOICE, ITEM_MUSIC, ITEM_BACK, -1},
-    [CAT_CONTROLS] = {ITEM_KEYS, ITEM_BUTTONS, ITEM_CONFIRM, ITEM_STICKDPAD,
-                      ITEM_STICKDEAD, ITEM_LOOKRANGE, ITEM_LOOKDEAD,
-                      ITEM_PADBG, ITEM_RUMBLE, ITEM_RUMBLE_TEST,
-                      ITEM_AVPANEL, ITEM_BACK, -1},
-    [CAT_QOL] = {ITEM_SKIPPROLOGUE, ITEM_PROLOGUEFF, ITEM_CDROOMS,
-                 ITEM_WARPMAP, ITEM_DIALOGSKIP, ITEM_HEROPULSE,
-                 ITEM_RELICTOG, ITEM_RELICHINT, ITEM_JPCARDS, ITEM_BACK, -1},
-    [CAT_DEV] = {ITEM_OVERLAY, ITEM_FPS, ITEM_MINIMAP_SIZE, ITEM_MINIMAP_X,
-                 ITEM_MINIMAP_Y, ITEM_GLITCH_SAVE, ITEM_GLITCH_RING,
-                 ITEM_EDITOR, ITEM_HDDUMP, ITEM_HDSTATS, ITEM_STITCH,
-                 ITEM_AUTOREC, ITEM_RUMBLE_MIN, ITEM_RUMBLE_MAX,
-                 ITEM_RUMBLE_BALANCE, ITEM_BALANCE_SET,
-                 ITEM_BALANCE_SWORD_IFRAMES, ITEM_BALANCE_TERMINUS_EST,
-                 ITEM_BALANCE_MOURNEBLADE, ITEM_BALANCE_GREAT_SWORD,
-                 ITEM_BALANCE_BARE_HAND, ITEM_BALANCE_HOLY_ROD,
-                 ITEM_BALANCE_STAR_FLAIL, ITEM_BALANCE_RUNESWORD,
-                 ITEM_BALANCE_BAT_PENTAGRAM, ITEM_BALANCE_BASILARD,
-                 ITEM_BALANCE_NUNCHAKU, ITEM_BALANCE_CROUCH_BACKDASH,
-                 ITEM_BALANCE_WING_SMASH, ITEM_BACK, -1},
-};
+static const char* menu_json_path = "menu.json"; // next to sotn.ini
+static int menu_loaded;
+static long menu_sig_time = -1, menu_sig_size = -1; // of the file at the load
+
+static void BuildMenu(void) {
+    int c, i;
+    memset(menu_rows, 0, sizeof(menu_rows));
+    memset(cat_rows, -1, sizeof(cat_rows));
+    n_rows = mj.n_rows;
+    n_cats = mj.n_cats;
+    for (i = 0; i < n_rows; i++) {
+        if (mj.rows[i].state == MJ_ROW_OK) {
+            ResolveRow(&mj.rows[i], &menu_rows[i]); // it passed CheckRow
+        }
+    }
+    for (c = 0; c < n_cats; c++) {
+        for (i = 0; i < mj.cats[c].n_rows; i++) {
+            cat_rows[c][i] = mj.cats[c].rows[i];
+        }
+    }
+}
+
+// Read menu.json (when it is new) and make the rows. A file that is not
+// there is normal. A file that is refused as a whole gives the built-in menu,
+// the same JSON text that is built into the program.
+static void LoadMenu(int force) {
+    struct stat st;
+    long mt = -1, sz = -1;
+    const char* why = NULL;
+    int rc;
+    if (stat(menu_json_path, &st) == 0) {
+        mt = (long)st.st_mtime;
+        sz = (long)st.st_size;
+    }
+    if (menu_loaded && !force && mt == menu_sig_time && sz == menu_sig_size) {
+        return;
+    }
+    menu_loaded = 1;
+    menu_sig_time = mt;
+    menu_sig_size = sz;
+    rc = MenuJson_LoadFile(menu_json_path, menu_view, CheckRow, &mj, &why);
+    if (rc < 0) {
+        fprintf(stderr, "[menu] menu.json: %s, built-in menu\n", why);
+    }
+    if (rc == 0) {
+        fprintf(stderr, "[menu] menu.json: %d rows, %d pages\n", mj.n_rows,
+                mj.n_cats);
+    } else if ((why = MenuJson_Parse(g_MenuDefault[0].text, g_MenuDefault[0].len,
+                                     "built-in", menu_view, CheckRow, &mj))) {
+        fprintf(stderr, "[menu] built-in menu: %s\n", why); // a bug
+        memset(&mj, 0, sizeof(mj));
+    }
+    BuildMenu();
+}
+
+void PortMenu_SetJsonPath(const char* path) { menu_json_path = path; }
+static void EnsureMenu(void) {
+    if (!menu_loaded) {
+        LoadMenu(0);
+    }
+}
 static int cat;      // the category on the main page
 static int cat_from; // the line of the top page that opened a page
 enum {
@@ -1505,17 +1539,21 @@ static void Hover(int x, int y) {
 // EDITOR. Line -> row, -1 for the address line.
 static int MainRows(void) {
     int n = 0;
+    EnsureMenu();
     while (cat_rows[cat][n] >= 0) {
         n++;
     }
     return n;
 }
 static int CatItem(void) { return cat_rows[cat][MIN(sel, MainRows() - 1)]; }
-// the line of row id in category c (0 if it is not there)
-static int RowIn(int c, int id) {
+static RowRole RoleOf(int it) {
+    return menu_rows[it].h ? menu_rows[it].h->role : ROLE_NONE;
+}
+// the line of the row with this role in category c (0 if it is not there)
+static int RowIn(int c, RowRole role) {
     int i;
     for (i = 0; cat_rows[c][i] >= 0; i++) {
-        if (cat_rows[c][i] == id) {
+        if (RoleOf(cat_rows[c][i]) == role) {
             return i;
         }
     }
@@ -1524,7 +1562,7 @@ static int RowIn(int c, int id) {
 static int EditorRow(void) {
     int i;
     for (i = 0; Editor_Status() && cat_rows[cat][i] >= 0; i++) {
-        if (cat_rows[cat][i] == ITEM_EDITOR) {
+        if (menu_rows[cat_rows[cat][i]].var == &g_EditorOn) {
             return i;
         }
     }
@@ -1901,8 +1939,8 @@ static void Change(int dir) {
         }
         return;
     }
-    if (r->change) {
-        r->change(it, dir);
+    if (r->h && r->h->change) {
+        r->h->change(it, dir);
         return;
     }
     switch (r->kind) {
@@ -1916,7 +1954,7 @@ static void Change(int dir) {
         PortIni_Save();
         break;
     case KIND_CHOICE:
-        *r->var = (*r->var + dir + r->hi) % r->hi;
+        *r->var = (MAX(*r->var, 0) + dir + r->hi) % r->hi;
         fprintf(stderr, "[menu] %s = %d\n", r->id, *r->var);
         PortIni_Save();
         break;
@@ -2017,7 +2055,7 @@ static void ChBalanceSet(int it, int dir) {
 
 static void ChBalance(int it, int dir) {
     (void)dir;
-    Balance_Toggle(menu_rows[it].balance);
+    Balance_Toggle(menu_rows[it].h->balance);
     PortIni_Save();
 }
 
@@ -2061,7 +2099,7 @@ static void ActClose(int it) {
 // EXIT and RESTART: the first press arms the row, the second one runs it
 static void ActTwoPress(int it) {
     if (exit_armed == it) {
-        if (it == ITEM_EXIT) {
+        if (RoleOf(it) == ROLE_EXIT) {
             Quit();
         } else {
             Restart();
@@ -2075,8 +2113,8 @@ static void Activate(void) {
     if (page == PAGE_MAIN) {
         const int it = CatItem();
         const MenuRow* r = &menu_rows[it];
-        if (r->activate) {
-            r->activate(it);
+        if (r->h && r->h->activate) {
+            r->h->activate(it);
         } else if (r->kind == KIND_CATEGORY) {
             cat_from = sel;
             cat = r->opens;
@@ -2122,7 +2160,7 @@ static void Activate(void) {
             PortIni_Save();
         } else {
             page = PAGE_MAIN;
-            sel = RowIn(cat, ITEM_KEYS); // back on the KEYS row
+            sel = RowIn(cat, ROLE_KEYS); // back on the KEYS row
         }
     } else if (page == PAGE_CHOOSE && sel < n_owners) {
         Go(owners[sel]);
@@ -2500,6 +2538,9 @@ u16 PortMenu_Pad(u16 pressed) {
         if (is_open) {
             Close();
         } else if (drawn > 0) {
+            if (!capture && exit_armed == NO_ROW) { // never in a capture or a
+                LoadMenu(0);                        // two-press confirm
+            }
             is_open = 1;
             page = PAGE_MAIN;
             cat = CAT_TOP;
@@ -2550,7 +2591,7 @@ u16 PortMenu_Pad(u16 pressed) {
         Activate();
     } else if (tap & PAD_BACK) {
         if (page == PAGE_CHEATS || page == PAGE_CONTROLS) {
-            sel = page == PAGE_CHEATS ? cat_from : RowIn(cat, ITEM_KEYS);
+            sel = page == PAGE_CHEATS ? cat_from : RowIn(cat, ROLE_KEYS);
             page = PAGE_MAIN;
         } else if (page == PAGE_MAIN && cat != CAT_TOP) {
             cat = CAT_TOP;
@@ -3119,7 +3160,14 @@ static void AddValue(char* line, int word, const char* en) {
 }
 
 // The words of a value row and the value itself (the part after the label).
-static int boot_val[N_MAIN], boot_set; // the values at the first draw
+// the values at the first draw of the settings that wait for a restart, by
+// variable: a menu.json reload may move or add rows
+static struct {
+    int* var;
+    int val;
+} boot_tab[MJ_MAX_ROWS];
+static int n_boot;
+static int BootVal(const MenuRow* r);
 static int dump_mode; // --dump-menu: no window, no display to ask
 
 static void AddOnOff(char* line, int on) {
@@ -3277,7 +3325,7 @@ static void ValBalanceSet(char* line, int it) {
 }
 
 static void ValBalance(char* line, int it) {
-    bool saturn = Balance_UsesSaturn(menu_rows[it].balance);
+    bool saturn = Balance_UsesSaturn(menu_rows[it].h->balance);
     AddValue(line, saturn ? P_BALANCE_SATURN : P_BALANCE_PS1,
              saturn ? "SATURN" : "PS1");
 }
@@ -3305,16 +3353,25 @@ static void ValStitch(char* line, int it) {
 static void ItemValue(char* line, int it) {
     const MenuRow* r = &menu_rows[it];
     char tmp[40];
-    if (r->value) {
-        r->value(line, it);
+    if (r->h && r->h->value) {
+        r->h->value(line, it);
     } else if (r->kind == KIND_TOGGLE) {
         AddOnOff(line, *r->var);
     } else if (r->kind == KIND_NUMBER) {
-        sprintf(tmp, r->fmt, *r->var);
+        sprintf(tmp, r->fmt, *r->var); // one %d, checked by the parser
         Add(line, tmp);
+    } else if (r->kind == KIND_CHOICE) { // the name of the ini value
+        const char* name = *r->var >= 0 && *r->var < r->hi ? r->names[*r->var]
+                                                            : "auto";
+        int k;
+        for (k = 0; name[k] && k < (int)sizeof(tmp) - 1; k++) {
+            tmp[k] = name[k] >= 'a' && name[k] <= 'z' ? name[k] - 32 : name[k];
+        }
+        tmp[k] = 0;
+        AddValue(line, -1, tmp);
     }
     // read once at the start: a changed value waits for a restart
-    if (r->restart && *r->var != boot_val[it]) {
+    if (r->restart && *r->var != BootVal(r)) {
         Add(line, " ");
         AddW(line, P_RESTART, "RESTART");
     }
@@ -3322,16 +3379,28 @@ static void ItemValue(char* line, int it) {
 
 // the settings that wait for a restart, as they are at the first draw
 static void BootValues(void) {
-    int it;
-    if (boot_set) {
-        return;
-    }
-    boot_set = 1;
-    for (it = 0; it < N_MAIN; it++) {
-        if (menu_rows[it].restart) {
-            boot_val[it] = *menu_rows[it].var;
+    int it, k;
+    EnsureMenu();
+    for (it = 0; it < n_rows; it++) {
+        if (!menu_rows[it].restart) {
+            continue;
+        }
+        for (k = 0; k < n_boot && boot_tab[k].var != menu_rows[it].var; k++) {
+        }
+        if (k == n_boot && n_boot < MJ_MAX_ROWS) {
+            boot_tab[n_boot].var = menu_rows[it].var;
+            boot_tab[n_boot++].val = *menu_rows[it].var;
         }
     }
+}
+static int BootVal(const MenuRow* r) {
+    int k;
+    for (k = 0; k < n_boot; k++) {
+        if (boot_tab[k].var == r->var) {
+            return boot_tab[k].val;
+        }
+    }
+    return *r->var;
 }
 
 static void DrawMain(void) {
@@ -3341,7 +3410,7 @@ static void DrawMain(void) {
     for (i = 0; i < n; i++) {
         it = cat_rows[cat][i];
         Clear(lines[i]);
-        if (it == ITEM_RESTART && msg_timer > 0) { // the restart did not start
+        if (RoleOf(it) == ROLE_RESTART && msg_timer > 0) { // the restart did not start
             msg_timer--;
             AddW(lines[i], P_NO, "NO:");
             Add(lines[i], " ");
@@ -3350,14 +3419,14 @@ static void DrawMain(void) {
         }
         if (exit_armed == it) {
             if (uk) {
-                AddW(lines[i], it == ITEM_EXIT ? P_AGAIN : 264, "EXIT:");
+                AddW(lines[i], RoleOf(it) == ROLE_EXIT ? P_AGAIN : 264, "EXIT:");
                 Add(lines[i], " ");
                 Add(lines[i], HINT_OK);
             } else {
-                Add(lines[i], it == ITEM_EXIT ? "EXIT: " : "RESTART: ");
+                int quit = RoleOf(it) == ROLE_EXIT;
+                Add(lines[i], quit ? "EXIT: " : "RESTART: ");
                 Add(lines[i], HINT_OK);
-                Add(lines[i], it == ITEM_EXIT ? " AGAIN TO QUIT"
-                                              : " AGAIN TO RESTART");
+                Add(lines[i], quit ? " AGAIN TO QUIT" : " AGAIN TO RESTART");
             }
             continue;
         }
@@ -3473,11 +3542,7 @@ static void DumpRow(const char* cat_name, int it) {
 
 // 0: done; 2: bad language; 3: the pack of that language is not there
 int PortMenu_DumpMenu(const char* lang, bool switch_rows) {
-    static const char* const cat_names[] = {
-        [CAT_TOP] = "top",           [CAT_DISPLAY] = "display",
-        [CAT_LANG] = "language",     [CAT_CONTROLS] = "controls",
-        [CAT_QOL] = "qol",           [CAT_DEV] = "developer"};
-    char used[N_MAIN] = {0};
+    char used[MJ_MAX_ROWS] = {0};
     int want = !strcmp(lang, "en")   ? PCLANG_EN
                : !strcmp(lang, "uk") ? PCLANG_UK
                : !strcmp(lang, "es") ? PCLANG_ES
@@ -3494,6 +3559,8 @@ int PortMenu_DumpMenu(const char* lang, bool switch_rows) {
         return 3;
     }
     dump_mode = 1;
+    menu_view = switch_rows ? MJ_SWITCH : MJ_PC; // the rows of that platform
+    LoadMenu(1);
     // the values a first run has: PortIni_Load resets these to the defaults
     g_IniScale = INI_DEFAULT_scale;
     g_RumbleEnabled = INI_DEFAULT_rumble;
@@ -3508,19 +3575,16 @@ int PortMenu_DumpMenu(const char* lang, bool switch_rows) {
     hint_back[0] = i ? 3 : 2;
     printf("# lang %s variant %s\n", lang, switch_rows ? "switch" : "pc");
     printf("# category\trow\tlabel\tvalue\thelp\n");
-    for (c = 0; c < LEN(cat_rows); c++) {
+    for (c = 0; c < n_cats; c++) {
         for (i = 0; cat_rows[c][i] >= 0; i++) {
             it = cat_rows[c][i];
             used[it] = 1;
-            if (!(switch_rows && menu_rows[it].pc_only)) {
-                DumpRow(cat_names[c], it);
-            }
+            DumpRow(mj.cats[c].id, it);
         }
     }
-    for (it = 0; it < N_MAIN; it++) { // in no category: a page of its own
-        // no id: a row this build leaves out (FULLSCREEN on the Switch)
-        if (!used[it] && menu_rows[it].id &&
-            !(switch_rows && menu_rows[it].pc_only)) {
+    for (it = 0; it < n_rows; it++) { // in no page: listed last
+        // no id: a row of the other platform, or one that was skipped
+        if (!used[it] && menu_rows[it].id) {
             DumpRow("none", it);
         }
     }
@@ -3712,7 +3776,7 @@ static void DrawCheats(void) {
     Clear(lines[CH_TELEPORT]);
     AddW(lines[CH_TELEPORT], P_TELEPORT, "TELEPORT");
     Clear(lines[CH_MAP]);
-    AddW(lines[CH_MAP], menu_rows[ITEM_MAP100].word, "100% MAP");
+    AddW(lines[CH_MAP], P_MAP100, "100% MAP");
     PadTo(lines[CH_MAP], col);
     AddValue(lines[CH_MAP], g_Cheat.map ? P_ON : P_OFF, g_Cheat.map ? "ON" : "OFF");
     Clear(lines[CH_MAXLEVEL]);
@@ -3720,8 +3784,8 @@ static void DrawCheats(void) {
     Clear(lines[CH_BACK]);
     AddW(lines[CH_BACK], P_BACK, "BACK");
     if (sel == CH_MAP) {
-        help_word = menu_rows[ITEM_MAP100].help;
-        help_en = menu_rows[ITEM_MAP100].help_en;
+        help_word = P_MAP100_HELP;
+        help_en = "BOTH CASTLE MAPS FULLY EXPLORED.";
     } else if (sel == CH_MAXLEVEL) {
         help_word = P_MAXLEVEL_HELP;
         help_en = "ALUCARD AND ALL FAMILIARS TO LEVEL 99.";

@@ -109,6 +109,14 @@ extern int g_EquipSortHand, g_EquipSortBody;
 extern int g_Minimap, g_MinimapSize, g_MinimapX, g_MinimapY;
 extern int g_Rewind, g_LogSync;
 extern int g_IniScale; // 0 before an INI or CLI option sets the scale
+// One key a menu row can edit: its variable, its limits and, for a choice, the
+// value names (max + 1 of them). Not for text, key binding or legacy keys.
+typedef struct {
+    int* number;
+    const char* const* names; // NULL: a number or a toggle
+    int min, max;
+} PortIniMenuKey;
+int PortIni_Find(const char* name, PortIniMenuKey* out); // 1: found
 void PortIni_Load(const char* path);
 void PortIni_Save(void);
 

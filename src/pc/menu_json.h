@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The layout of the port menu as JSON (docs/MENU_JSON.md): one parser for the
+// menu.json file and for the built-in default (data/menu/menu_default.json).
+// Hard limits, no malloc: the file is at most MJ_MAX_FILE bytes, the parser
+// has MJ_MAX_TOKENS tokens, MJ_MAX_CATS pages of MJ_MAX_CAT_ROWS rows.
+#ifndef MENU_JSON_H
+#define MENU_JSON_H
+
+enum {
+    MJ_MAX_FILE = 64 * 1024,
+    MJ_MAX_TOKENS = 2048,
+    MJ_MAX_DEPTH = 8,
+    MJ_MAX_CATS = 8,
+    MJ_MAX_CAT_ROWS = 32,
+    MJ_MAX_ROWS = 128,
+    MJ_ID = 40,
+    MJ_LABEL = 48,
+    MJ_HELP = 96,
+    MJ_FORMAT = 24,
+};
+
+typedef enum { MJ_TOGGLE, MJ_NUMBER, MJ_CHOICE, MJ_CUSTOM, MJ_ACTION, MJ_CATEGORY } MjType;
+enum { MJ_ALL, MJ_PC, MJ_SWITCH }; // the platform of a row, and the view
+
+// the state of a row after the parse
+enum {
+    MJ_ROW_OK,
+    MJ_ROW_HIDDEN,   // another platform: no line, no message
+    MJ_ROW_REJECTED, // a message told why; no page lists it
+};
+
+typedef struct {
+    char id[MJ_ID];
+    char ini[MJ_ID];
+    char handler[MJ_ID];
+    char opens[MJ_ID]; // CATEGORY: the id of the page it opens
+    char format[MJ_FORMAT];
+    char label[MJ_LABEL];
+    char help[MJ_HELP];
+    int word, help_word; // uk and es words of the port table, -1: none
+    int step;
+    int opens_cat; // the index of `opens` in MjMenu.cats, -1: none
+    unsigned char type, platform, restart, state;
+} MjRow;
+
+typedef struct {
+    char id[MJ_ID];
+    char label[MJ_LABEL];
+    char help[MJ_HELP];
+    int word, help_word;
+    int n_rows;
+    short rows[MJ_MAX_CAT_ROWS]; // indexes in MjMenu.rows
+} MjCat;
+
+typedef struct {
+    int n_cats, n_rows;
+    MjCat cats[MJ_MAX_CATS]; // cats[0] is the top page
+    MjRow rows[MJ_MAX_ROWS];
+} MjMenu;
+
+// A row that passed the shape test: NULL to take it, else the reason to skip it.
+typedef const char* (*MjRowCheck)(const MjRow* row);
+
+// Parse text[0..len). name is the file name in the messages. view is the
+// platform of the program (MJ_PC or MJ_SWITCH). NULL: done (an item the check
+// or the shape refused is skipped with one line on stderr). Else the reason
+// the whole text is refused; out is then not to be used.
+const char* MenuJson_Parse(const char* text, int len, const char* name,
+                           int view, MjRowCheck check, MjMenu* out);
+
+// Read a file of at most MJ_MAX_FILE bytes and parse it. 0: done. 1: no such
+// file (normal). -1: refused, *why says why.
+int MenuJson_LoadFile(const char* path, int view, MjRowCheck check,
+                      MjMenu* out, const char** why);
+
+#endif

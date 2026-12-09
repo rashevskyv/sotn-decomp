@@ -253,6 +253,24 @@ static void ReadValue(const IniKey* key, const char* value) {
     }
 }
 
+// the number and choice keys a menu row can edit (a menu.json row)
+int PortIni_Find(const char* name, PortIniMenuKey* out) {
+    for (size_t i = 0; i < sizeof(keys) / sizeof(*keys); i++) {
+        const IniKey* key = &keys[i];
+        if (!key->number || key->save == INI_LEGACY ||
+            key->rule == INI_BINDING || key->rule == INI_TEXT ||
+            strcmp(name, key->key)) {
+            continue;
+        }
+        out->number = key->number;
+        out->names = key->names;
+        out->min = key->names ? 0 : key->min;
+        out->max = key->max;
+        return 1;
+    }
+    return 0;
+}
+
 static const char* SkipSpace(const char* s) {
     while (isspace((unsigned char)*s)) {
         s++;
