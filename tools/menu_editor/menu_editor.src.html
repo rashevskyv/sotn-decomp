@@ -64,7 +64,8 @@ ul.tree ul { margin-left: 22px; border-left: 1px dashed var(--line); padding-lef
 ul.tree > li > ul.droplist { margin-left: 0; border-left: 0; padding-left: 0; }
 .sect { font-weight: 600; margin: 10px 4px 4px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .sect small { font-weight: 400; color: var(--dim); }
-.row { display: grid; grid-template-columns: 22px 1fr auto; gap: 2px 6px; align-items: center; padding: 3px 4px; border-radius: 6px; border: 1px solid transparent; position: relative; }
+#tree { container-type: inline-size; }
+.row { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 4px 6px; align-items: start; padding: 6px 4px; border-radius: 6px; border: 1px solid transparent; position: relative; }
 .row:hover { background: var(--chip); }
 .row.sel { background: var(--sel); border-color: var(--accent); }
 .row .grip { color: var(--dim); cursor: grab; text-align: center; user-select: none; }
@@ -73,7 +74,7 @@ ul.tree > li > ul.droplist { margin-left: 0; border-left: 0; padding-left: 0; }
 .row .lab.dim { font-style: italic; font-weight: 400; color: var(--dim); }
 .row .help { color: var(--dim); font-size: .82rem; overflow-wrap: anywhere; cursor: text; }
 .row .help:empty::before { content: "(no help text)"; opacity: .6; font-style: italic; }
-.row .badges { display: inline-flex; flex-wrap: wrap; gap: 3px; margin-left: 6px; vertical-align: middle; }
+.row .badges { display: flex; flex-wrap: wrap; gap: 3px; margin: 2px 0; }
 .badge { font-size: .7rem; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; color: var(--dim); white-space: nowrap; font-weight: 400; }
 .badge.type { color: var(--ink); } .badge.plat { border-color: var(--warn); color: var(--warn); }
 .badge.opens { border-color: var(--accent); color: var(--accent); }
@@ -84,6 +85,12 @@ ul.tree > li > ul.droplist { margin-left: 0; border-left: 0; padding-left: 0; }
 .row .rowerr { grid-column: 2 / 4; color: var(--err); font-size: .8rem; }
 .row .rowwarn { grid-column: 2 / 4; color: var(--warn); font-size: .8rem; }
 .row input.edit { width: 100%; }
+/* a narrow tree: the buttons get their own line under the name */
+@container (max-width: 760px) {
+  .row { grid-template-columns: 22px minmax(0, 1fr); }
+  .row .acts { grid-column: 2; justify-content: flex-start; }
+  .row .rowerr, .row .rowwarn { grid-column: 2; }
+}
 .caret { border: 0 !important; background: none !important; padding: 0 4px !important; font-size: 1rem; color: var(--dim); }
 .empty { color: var(--dim); font-style: italic; padding: 4px 8px; font-size: .85rem; list-style: none; }
 ul.bin { border: 2px dashed var(--line); border-radius: 8px; padding: 4px !important; min-height: 40px; }
@@ -162,14 +169,15 @@ footer { max-width: 1100px; margin: 12px auto 40px; padding: 0 12px; color: var(
 #pvCanvas { image-rendering: pixelated; image-rendering: crisp-edges; cursor: pointer; touch-action: manipulation; }
 #pvNote { font-size: .85rem; color: var(--dim); margin: 4px 0; }
 #pvNote .over { color: var(--err); font-weight: 600; }
+#pvCanvas.title { image-rendering: auto; }
+#screenbar { margin: 4px 0; }
+#screenbar button { min-height: 44px; font-weight: 600; }
+#screenbar button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 @media (max-width: 900px) {
   #layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "top" "pv" "head" "main" "foot"; }
   #preview { position: static; margin: 4px 0; }
 }
 @media (max-width: 640px) {
-  .row { grid-template-columns: 18px 1fr; }
-  .row .acts { grid-column: 2; justify-content: flex-start; }
-  .row .rowerr, .row .rowwarn { grid-column: 2; }
   dialog .field { grid-template-columns: 1fr; }
   .fielderr { grid-column: 1; }
 }
@@ -179,6 +187,10 @@ footer { max-width: 1100px; margin: 12px auto 40px; padding: 0 12px; color: var(
 <div id="layout">
 <div id="top">
   <h1>SOTN native: menu editor</h1>
+  <div class="bar" id="screenbar" role="group" aria-label="Screen to edit">
+    <button id="bScreenGame" type="button">Меню в грі (L3+R3) / In-game menu</button>
+    <button id="bScreenTitle" type="button">Налаштування титульного екрана / Title screen options</button>
+  </div>
   <div class="bar" id="langbar">
     <span class="seg big" role="radiogroup" aria-label="Menu language">
       <label><input type="radio" name="uiLang" value="en"><span>EN</span></label>
@@ -2218,10 +2230,49 @@ const MenuPreview = (() => {
     const b = sc.box, t = b.y + BORDER, i = Math.floor((uy - t + 3) / LINE_H);
     return ux >= b.x && ux < b.x + b.w && uy >= t - 3 && i >= 0 && i < sc.vis ? sc.top + i : -1;
   }
-  return { D, OV_W, OV_H, MARK_W, FE, serif, add, cells, word, label, help, value, texts, toDump, fromDump, width, pageRows, scene, lineAt, valueWidth, C_KEY, confirmOf, marksOf };
+  // ---- the Options of the title screen (src/st/sel/title_menu.h) --------------------
+  // LineUtf8 of port_menu.c: codes back to text; button marks have no letter, a Cyrillic letter wins over its look-alike
+  const UNMAP = {};
+  for (const lang of ['uk', 'es']) {
+    const m = UNMAP[lang] = new Map();
+    for (const [cp, cell] of D.serif[lang].cmap) if (!m.has(cell) || (cp >= 0x400 && cp < 0x500 && !(m.get(cell) >= 0x400 && m.get(cell) < 0x500))) m.set(cell, cp);
+  }
+  function plain(lang, codes) {
+    let s = '';
+    for (let i = 0; i < codes.length; i++) {
+      const c = codes[i];
+      if (!serif(lang)) { if (c >= 32) s += String.fromCharCode(c); }
+      else if (c === FE) i++;
+      else s += c === LT ? '<' : c === GT ? '>' : String.fromCodePoint(UNMAP[lang].get(c) || c + 0x20);
+    }
+    return s;
+  }
+  // layout units of a 960 rows high screen, x from the middle
+  const TITLE = { lines: 11, first: 150, step: 65, head: { en: 'Options', uk: 'Налаштування', es: 'Opciones' } };
+  // the rows of page p as the title screen shows them; opts as for scene()
+  function titleScene(doc, p, opts) {
+    const lang = opts.lang, tr = opts.tr || null;
+    const rows = pageRows(doc, p, opts.plat).filter(id => !MenuModel.titleBlock(doc, id)).map(id => {
+      const v = value(doc, id, lang, opts.plat, true);
+      let text = v ? plain(lang, v) : '';
+      // on and off are words here, with no "< >"
+      if (doc.rows[id].type === 'toggle' && text.startsWith('< ')) text = text.slice(2).replace(' >', '');
+      return { id, value: v, over: false, labelText: plain(lang, label(doc, id, lang, tr)), valueText: text, helpText: plain(lang, help(doc, id, lang, tr)) };
+    });
+    const n = rows.length, vis = Math.min(TITLE.lines, n);
+    const at = opts.selId == null ? -1 : rows.findIndex(r => r.id === opts.selId);
+    const sel = Math.min(Math.max(at, 0), n - 1);
+    let top = opts.top || 0;
+    if (sel >= 0 && sel < top) top = sel; else if (sel >= top + vis) top = sel - vis + 1;
+    top = Math.max(0, Math.min(top, n - vis));
+    return { title: true, head: TITLE.head[lang], rows, n, vis, sel, top, bar: n > TITLE.lines };
+  }
+  return { D, OV_W, OV_H, MARK_W, FE, TITLE, titleScene, serif, add, cells, word, label, help, value, texts, toDump, fromDump, width, pageRows, scene, lineAt, valueWidth, C_KEY, confirmOf, marksOf };
 })();
 if (typeof globalThis !== 'undefined') globalThis.MenuPreview = MenuPreview;
 </script>
+
+<script id="title-art">window.TITLE_ART = "/*@@TITLEART@@*/";</script>
 
 <script id="preview">
 'use strict';
@@ -2311,6 +2362,79 @@ function drawText(op) {
   }
   ctx.restore();
 }
+// ---- the Options of the title screen, as TmDrawOptions of title_menu.h draws them ----------------
+// ART: the gothic font, arrows and title backgrounds, game-derived, so only in a page built from a
+// local art folder (build_page.py --out); null in the page in git, which keeps the plain box.
+const ART = window.TITLE_ART && typeof window.TITLE_ART === 'object' ? window.TITLE_ART : null;
+const IMG = {};
+if (ART) for (const [k, src] of Object.entries({ atlas: ART.atlas, up: ART.up, down: ART.down, bg_en: ART.bg.en, bg_uk: ART.bg.uk })) {
+  if (!src) continue;
+  IMG[k] = new Image();
+  IMG[k].onload = () => later();
+  IMG[k].src = src;
+}
+const ready = img => img && img.complete && img.naturalWidth;
+let goldAtlas = null;
+function gold() {
+  if (!goldAtlas && ready(IMG.atlas)) {
+    goldAtlas = document.createElement('canvas');
+    goldAtlas.width = IMG.atlas.naturalWidth; goldAtlas.height = IMG.atlas.naturalHeight;
+    const g = goldAtlas.getContext('2d');
+    g.drawImage(IMG.atlas, 0, 0);
+    g.globalCompositeOperation = 'multiply'; g.fillStyle = 'rgb(255,212,112)'; g.fillRect(0, 0, goldAtlas.width, goldAtlas.height);
+    g.globalCompositeOperation = 'destination-in'; g.drawImage(IMG.atlas, 0, 0);
+  }
+  return goldAtlas;
+}
+// a line with its middle at cy, cap = the height of a capital; align -1: from x, 0: centred, 1: ends at x.
+// A line wider than max is squeezed. An x between two digits is the smaller size sign. Returns the width.
+function titleText(str, x, cy, cap, align, max, atlas) {
+  const s = cap / ART.cap, chars = [...str.toUpperCase()], parts = [];
+  let w = 0;
+  chars.forEach((ch, i) => {
+    let k = s;
+    if (ch === 'X' && /\d/.test(chars[i - 1] || '') && /\d/.test(chars[i + 1] || '')) { ch = '×'; k = s * 0.7; }
+    const g = ART.glyphs[ch];
+    parts.push({ g, k, at: w });
+    w += g ? g[5] * k : cap * 0.41;
+  });
+  const squeeze = w > max ? max / w : 1;
+  w *= squeeze;
+  const x0 = x - (align === 0 ? w / 2 : align > 0 ? w : 0);
+  if (atlas) for (const { g, k, at } of parts) {
+    if (g) ctx.drawImage(atlas, g[0], g[1], g[2], g[3], x0 + at * squeeze, cy + cap / 2 * (k / s) - g[4] * k, g[2] * k * squeeze, g[3] * k);
+  }
+  return w;
+}
+function drawTitle() {
+  const W = V.aspect === 'wide' ? 1707 : 1280, H = 960, mid = W / 2, T = P.TITLE;
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  ox = 0;
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  const bg = ready(IMG['bg_' + V.lang]) ? IMG['bg_' + V.lang] : IMG.bg_en;
+  if (ready(bg)) {
+    const k = Math.max(W / bg.naturalWidth, H / bg.naturalHeight), bw = bg.naturalWidth * k, bh = bg.naturalHeight * k;
+    ctx.drawImage(bg, (W - bw) / 2, (H - bh) / 2, bw, bh);
+    ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = 'rgb(72,84,72)'; ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  const atlas = ready(IMG.atlas) ? IMG.atlas : null;
+  titleText(sc.head, mid, 62, 66, 0, 1100, gold());
+  for (let i = 0; i < sc.vis; i++) {
+    const r = sc.rows[sc.top + i], y = T.first + i * T.step;
+    if (sc.top + i === sc.sel) {
+      ctx.fillStyle = '#d9a83a'; ctx.fillRect(mid - 570, y - 31, 1140, 62);
+      ctx.fillStyle = '#500808'; ctx.fillRect(mid - 566, y - 27, 1132, 54);
+    }
+    const vw = r.valueText ? titleText(r.valueText, mid + 530, y, 42, 1, 600, atlas) : 0;
+    titleText(r.labelText, mid - 530, y, 42, -1, 1030 - vw, atlas);
+  }
+  const arrow = (img, y) => { if (ready(img)) ctx.drawImage(img, mid - img.naturalWidth / 3, y, img.naturalWidth * 2 / 3, img.naturalHeight * 2 / 3); };
+  if (sc.top > 0) arrow(IMG.up, 96);
+  if (sc.top + sc.vis < sc.n) arrow(IMG.down, 836);
+  if (sc.sel >= 0) titleText(sc.rows[sc.sel].helpText, mid, 912, 28, 0, 1200, atlas);
+}
 function draw() {
   if (!S.doc) return;
   V.lang = window.MenuLangs ? MenuLangs.current() : V.lang;
@@ -2318,6 +2442,19 @@ function draw() {
   const w = where(), doc = S.doc;
   if (w.page !== V.page) V.top = 0;
   V.page = w.page;
+  const title = M.isTitle(doc, w.page);
+  $('#bScreenTitle').setAttribute('aria-pressed', String(title));
+  $('#bScreenGame').setAttribute('aria-pressed', String(!title));
+  canvas.classList.toggle('title', title && !!ART);
+  if (title && ART) {
+    sc = P.titleScene(doc, w.page, { lang: V.lang, plat: V.plat, tr: trMap(), selId: w.id, top: V.top });
+    V.top = sc.top;
+    drawTitle();
+    fit();
+    tabs(w.page);
+    note(w);
+    return;
+  }
   const want = new Set(V.hidden ? M.hiddenIds(doc) : []);
   if (w.hidden) want.add(w.id);
   const extra = hiddenExtras(w.page, V.plat, want);
@@ -2325,7 +2462,7 @@ function draw() {
   V.top = sc.top;
   const cw = V.aspect === 'wide' ? 427 : 320;
   ox = Math.trunc((cw - P.OV_W) / 2);
-  if (canvas.width !== cw) canvas.width = cw;
+  if (canvas.width !== cw || canvas.height !== P.OV_H) { canvas.width = cw; canvas.height = P.OV_H; }
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cw, P.OV_H);
   for (const op of sc.ops) {
     if (op.rect) { ctx.fillStyle = `rgb(${op.rgb.join()})`; ctx.fillRect(op.rect[0] + ox, op.rect[1], op.rect[2], op.rect[3]); }
@@ -2339,8 +2476,10 @@ function draw() {
   note(w);
 }
 function fit() {
+  if (sc.title) { canvas.style.width = '100%'; canvas.style.height = 'auto'; return; }
   const avail = $('#pvWrap').clientWidth || canvas.width;
-  scale = Math.max(1, Math.floor(avail / canvas.width));
+  // whole pixels; a box narrower than the picture shrinks it, so no part is cut off
+  scale = avail < canvas.width ? avail / canvas.width : Math.floor(avail / canvas.width);
   canvas.style.width = canvas.width * scale + 'px';
   canvas.style.height = P.OV_H * scale + 'px';
 }
@@ -2367,7 +2506,7 @@ function note(w) {
   const over = sc.rows.filter(r => r.over && !r.grey), el = $('#pvNote');
   const parts = [`${V.lang.toUpperCase()}, ${V.plat === 'pc' ? 'PC' : 'Switch'}: ${sc.n} rows${sc.bar ? ', scroll bar' : ''}.`];
   if (w.hidden) parts.push('The selected row is hidden: grey here, the game does not show it.');
-  if (M.isTitle(S.doc, w.page)) parts.push('The title screen will draw these rows in its own gothic style, not in this box.');
+  if (M.isTitle(S.doc, w.page)) parts.push(sc.title ? 'The Options of the title screen. Tap a line to select it in the tree.' : 'The title screen draws these rows in its own gothic style, not in this box (this copy of the page has no game art).');
   const nd = M.defaultsChanged(S.doc);
   parts.push(nd ? `Values: the ${V.plat === 'pc' ? 'PC' : 'Switch'} defaults, ${nd} changed.` : 'Values: the built-in defaults.');
   if (sc.rows.some(r => r.value && r.value.approx)) parts.push('A changed default of a row that C code draws (aspect, music, relic switch...) shows as the plain word; the game may write it a little differently.');
@@ -2398,8 +2537,12 @@ function openPage(i) {
 canvas.addEventListener('click', ev => {
   if (!sc) return;
   const r = canvas.getBoundingClientRect();
-  const ux = Math.floor((ev.clientX - r.left) / (r.width / canvas.width)) - ox, uy = Math.floor((ev.clientY - r.top) / (r.height / P.OV_H));
-  const i = P.lineAt(sc, ux, uy);
+  const ux = Math.floor((ev.clientX - r.left) / (r.width / canvas.width)) - ox, uy = Math.floor((ev.clientY - r.top) / (r.height / canvas.height));
+  let i;
+  if (sc.title) {
+    const line = Math.floor((uy - P.TITLE.first + P.TITLE.step / 2) / P.TITLE.step);
+    i = line >= 0 && line < sc.vis ? sc.top + line : -1;
+  } else i = P.lineAt(sc, ux, uy);
   if (i < 0) return;
   const row = sc.rows[i], cur = where(), d = S.doc.rows[row.id];
   // a click on the selected row is Cross: a category opens its page, BACK goes to the top page
@@ -2433,6 +2576,17 @@ const later = () => { if (!queued) queued = setTimeout(() => { queued = 0; draw(
 new MutationObserver(later).observe($('#status'), { childList: true });
 new MutationObserver(later).observe($('#tree'), { attributes: true, attributeFilter: ['class'], subtree: true });
 window.addEventListener('resize', () => { if (sc) fit(); });
+// ---- the buttons at the top: which screen is edited ----------------------------------------------------
+const titlePage = () => S.doc ? S.doc.cats.findIndex(c => c.id === M.TITLE) : -1;
+for (const [btn, page] of [['#bScreenGame', () => 0], ['#bScreenTitle', titlePage]]) {
+  $(btn).addEventListener('click', () => {
+    const i = page();
+    if (!S.doc || i < 0) return;
+    $('#tabTree').click();
+    openPage(i);
+    window.scrollTo(0, 0);
+  });
+}
 draw();
 window.MenuPreviewUI = { V, draw, scene: () => sc };
 })();

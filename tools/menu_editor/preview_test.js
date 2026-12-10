@@ -344,6 +344,24 @@ if (process.argv.includes('--dump-menu')) {
   console.log(`menu_editor preview_test: ${steps} steps, ${runs} live dumps equal` + (skipped.size ? `; ${[...skipped].join()} skipped (no --es-pack)` : ''));
 }
 
+// the Options of the title screen: the rows of title_options as text, on/off with no "< >", defaults followed
+{
+  const doc = M.def(), p = doc.cats.findIndex(c => c.id === M.TITLE);
+  const en = P.titleScene(doc, p, { lang: 'en', plat: 'pc' });
+  ok(en.n === P.pageRows(doc, p, 'pc').length && en.vis === Math.min(11, en.n) && en.head === 'Options', 'title rows');
+  const t = en.rows.find(r => doc.rows[r.id].type === 'toggle');
+  ok(t && /^(ON|OFF)( |$)/.test(t.valueText), 'a title toggle is a word: ' + (t && t.valueText));
+  ok(en.rows.find(r => doc.rows[r.id].handler === 'back').valueText === '', 'BACK has no value');
+  const last = P.titleScene(doc, p, { lang: 'en', plat: 'pc', selId: en.rows[en.n - 1].id });
+  ok(last.sel === en.n - 1 && last.top === en.n - last.vis, 'the selected row is on screen');
+  const uk = P.titleScene(doc, p, { lang: 'uk', plat: 'pc', tr: { [t.id]: 'Ґанок їжі' } });
+  const u = uk.rows.find(r => r.id === t.id);
+  ok(u.labelText.toUpperCase() === 'ҐАНОК ЇЖІ', 'uk cells back to text: ' + u.labelText);
+  const key = M.defaultKeyOf(doc.rows[t.id]), was = M.getDefault(doc, key, 'pc');
+  M.setDefault(doc, key, 'pc', was ? 0 : 1);
+  ok(P.titleScene(doc, p, { lang: 'en', plat: 'pc' }).rows.find(r => r.id === t.id).valueText !== t.valueText, 'a changed default changes the title value');
+}
+
 // --over FILE: the rows tools/lang/menu_lang.py width flags for the default (run.py writes it, one
 // "lang view page row" a line); the red rows of the preview must be the same
 if (process.argv.includes('--over')) {

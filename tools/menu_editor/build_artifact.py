@@ -51,11 +51,15 @@ textarea { width: 100%; resize: vertical; }
 button.icon { min-width: 44px; padding: 6px 10px; }
 .row .acts { gap: 6px; }
 .row .acts svg { width: 24px; height: 24px; }
-.row .grip { font-size: 1.5rem; line-height: 44px; min-width: 44px; }
+.row .grip { font-size: 1.5rem; line-height: 1.2; align-self: stretch; min-height: 44px; }
 .caret { min-width: 44px; }
 .seg label { min-height: 44px; min-width: 44px; justify-content: center; display: inline-flex; align-items: center; }
-label.sw, label:has(> #pvHidden) { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
-label.sw input, #pvHidden { width: 24px; height: 24px; }
+label.sw, label:has(> #pvHidden) { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+#pvHidden { width: 24px; height: 24px; }
+/* the whole label is the touch target; the switch is only bigger, with its knob in the track */
+.sw input { width: 44px; height: 24px; min-height: 0; border-radius: 12px; flex: none; }
+.sw input::after { width: 20px; height: 20px; }
+.sw input:checked::after { left: 22px; }
 .dstrip button { min-width: 44px; }
 .row .lab, .row .help { padding: 2px 0; }
 #cloud { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
@@ -63,11 +67,6 @@ label.sw input, #pvHidden { width: 24px; height: 24px; }
 #cloud .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; font-size: .85rem; }
 #cloud label.note { display: block; color: var(--dim); font-size: .9rem; margin-top: 6px; }
 #cMsg { min-height: 1.4em; font-size: .9rem; } #cMsg.err { color: var(--err); } #cMsg.ok { color: var(--ok); } #cMsg.warn { color: var(--warn); }
-@media (max-width: 1100px), (pointer: coarse) {
-  .row { grid-template-columns: 44px 1fr; }
-  .row .acts { grid-column: 2; justify-content: flex-start; }
-  .row .rowerr, .row .rowwarn { grid-column: 2; }
-}
 """
 
 BLOCK = r"""
@@ -355,7 +354,7 @@ def replace_once(page, old, new):
 
 
 def build():
-    page = build_page.build()
+    page = build_page.build(art=True)  # written outside git, so the title screen art goes in
     page = replace_once(page, '<meta charset="utf-8">\n',
                         '<meta charset="utf-8">\n<title>SOTN Menu Editor</title>\n<meta name="claude:search" content="%s">\n' % SEARCH)
     page = replace_once(page, '<title>SOTN native: menu editor</title>\n', '')

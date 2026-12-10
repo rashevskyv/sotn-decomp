@@ -14,14 +14,19 @@ The page is one file with no network use. Three things are inlined, so the page 
             of each row (tools/lang/menu_lang.py)
   translations  tools/lang/uk/menu.json and tools/lang/es/menu.json: the page opens with all three languages
 
+The title screen preview also needs game art (gothic font, arrows; see ART_DIRS). It is inlined only into
+the pages written outside git (--out, --copy), and only when the art is there.
+
 usage: build_page.py [--check] [--out FILE] [--copy DIR] [--fonts REPO]
   --check  write nothing; exit 1 when menu_editor.html is not what this script makes now
   --copy   also copy the page into DIR (play\\win next to sotn.exe)
   --fonts  first write preview_font.json from the packs of a built tree (REPO/build/...)
 """
+import base64
+import io
 import json
+import os
 import re
-import shutil
 import sys
 from pathlib import Path
 
@@ -258,7 +263,66 @@ def js(value):
     return s.replace("</", "<\\/")
 
 
-def build():
+# The art of the title screen preview is game-derived: never in git, so never in menu_editor.html.
+# First folder that has the font: $SOTN_TITLEMENU_ART, the game's disks/titlemenu, the owner's art folder.
+ART_DIRS = (os.environ.get("SOTN_TITLEMENU_ART"), REPO / "disks/titlemenu",
+            "/mnt/d/git/dev/sotn-native/runs/saturn_menu_art")
+
+
+def data_url(data, mime="image/png"):
+    return f"data:{mime};base64," + base64.b64encode(data).decode("ascii")
+
+
+def background(lang):
+    """The port's title background of a language, as a small JPEG when Pillow is there; None when absent."""
+    found = sorted((REPO / "tools/lang/textures" / lang).glob(f"titlebg_{lang}__*.png"))
+    if not found:
+        return None
+    try:
+        from PIL import Image
+    except ImportError:
+        return data_url(found[0].read_bytes())
+    im = Image.open(found[0]).convert("RGB")
+    im.thumbnail((1280, 1280))
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=75)  # it is drawn darkened
+    return data_url(buf.getvalue(), "image/jpeg")
+
+
+def font_atlas(path, scale=0.5):
+    """(data URL, scale): the atlas at half size (as the game packs it) when Pillow is there."""
+    try:
+        from PIL import Image
+    except ImportError:
+        return data_url(path.read_bytes()), 1
+    im = Image.open(path).convert("RGBA")
+    im = im.resize((round(im.width * scale), round(im.height * scale)), Image.LANCZOS)
+    buf = io.BytesIO()
+    im.save(buf, "WEBP", quality=85)
+    return data_url(buf.getvalue(), "image/webp"), scale
+
+
+def title_art():
+    """{cap, glyphs: {char: [x, y, w, h, baseline, advance]}, atlas, up, down, bg} or None."""
+    for d in filter(None, ART_DIRS):
+        font = Path(d) / "gothic_font"
+        if (font / "atlas.png").is_file() and (font / "metrics.json").is_file():
+            break
+    else:
+        print("no title screen art: the title Options preview stays plain")
+        return None
+    m = json.loads((font / "metrics.json").read_text(encoding="utf-8"))
+    arrow = lambda n: data_url(p.read_bytes()) if (p := Path(d) / "hd" / n).is_file() else None
+    atlas, k = font_atlas(font / "atlas.png")
+    return {"cap": m["cap_height"] * k,
+            "glyphs": {g["char"]: [v * k for v in (*g["rect"], g["baseline"], g["advance"])]
+                       for g in m["glyphs"] if g["rect"][2] and g["rect"][3]},
+            "atlas": atlas,
+            "up": arrow("arrow_up.png"), "down": arrow("arrow_down.png"),
+            "bg": {lang: background(lang) for lang in ("en", "uk")}}
+
+
+def build(art=False):
     page = SRC.read_text(encoding="utf-8")
     repl = {
         "/*@@DEFAULT@@*/": js(DEFAULT.read_text(encoding="utf-8")),
@@ -267,6 +331,7 @@ def build():
         "/*@@DEFAULTS@@*/": js({k: v for k, v in json.loads(INI_DEFAULTS.read_text(encoding="utf-8")).items()
                                 if k in ("keys", "not_defaultable")}),
         "/*@@PREVIEW@@*/": js(preview()),
+        "/*@@TITLEART@@*/": js(title_art() if art else None),
         "/*@@TRANSLATIONS@@*/": js({lang: json.loads((REPO / "tools/lang" / lang / "menu.json").read_text(encoding="utf-8"))
                                     for lang in ("uk", "es")}),
     }
@@ -284,18 +349,20 @@ def main(argv):
     out = OUT
     if "--out" in argv:
         out = Path(argv[argv.index("--out") + 1])
-    if "--check" in argv:
+    if "--check" in argv:  # the page in git: always without art
         if not OUT.is_file() or OUT.read_text(encoding="utf-8") != page:
             print("menu_editor.html is out of date: run tools/menu_editor/build_page.py")
             return 1
         print("menu_editor.html is current")
         return 0
+    if out.resolve() != OUT:
+        page = build(art=True)
     out.write_text(page, encoding="utf-8", newline="\n")
     print(f"wrote {out} ({len(page)} bytes)")
     if "--copy" in argv:
-        dest = Path(argv[argv.index("--copy") + 1])
-        shutil.copy(out, dest / "menu_editor.html")
-        print(f"copied to {dest / 'menu_editor.html'}")
+        dest = Path(argv[argv.index("--copy") + 1]) / "menu_editor.html"
+        dest.write_text(build(art=True), encoding="utf-8", newline="\n")
+        print(f"copied to {dest}")
     return 0
 
 
