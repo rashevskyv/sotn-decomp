@@ -349,7 +349,7 @@ The page `title_options` holds the Options of the title screen. No row of the po
 
 ### The title screen menu
 
-START on the title screen opens a menu: GAME START, SOUND TEST (not built yet), OPTIONS. `title_menu = 0` in `sotn.ini` turns it off: START then starts at once. It is also off while a recording or a replay runs.
+START on the title screen opens a menu: GAME START, SOUND TEST (the Music Hall), OPTIONS. `title_menu = 0` in `sotn.ini` turns it off: START then starts at once. It is also off while a recording or a replay runs.
 
 Its art is made from game pictures, so it is not in git. Put these files into `disks/titlemenu/` (git ignores `disks/`), or point `SOTN_TITLEMENU_ART` (CMake variable or environment) at another folder, then build:
 
@@ -362,6 +362,19 @@ hd/arrow_down.png
 ```
 
 `tools/title_menu_gfx.py` packs them into the program (it needs Pillow). Without them the build works and START behaves as before.
+
+The Music Hall (SOUND TEST) takes its art from the same folder. `tools/music_hall_gfx.py` packs it:
+
+```
+musichall_bg_hd.jpg           background, 4:3
+hd/musichall_panel.png        player frame (gold), 1344x504
+hd/button_frame_small.png     frame of the selected button, 168x168
+hd/button_frame_exit.png      Exit frame, 264x192
+hd/icon_prev.png, icon_stop.png, icon_play.png, icon_pause.png,
+hd/icon_next.png, icon_repeat.png   88x88 at most
+```
+
+A missing file comes from the Saturn disc in `disks/saturn/` (`TITLE.PRG`, `TITLE.CHR`, `TITLE.MAP`). Without those it is a plain shape. The build prints the source of each piece (`music hall: PANEL <- owner`).
 
 ### `rows`
 
