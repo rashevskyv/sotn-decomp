@@ -2393,7 +2393,8 @@ function titleText(str, x, cy, cap, align, max, atlas) {
   let w = 0;
   chars.forEach((ch, i) => {
     let k = s;
-    if (ch === 'X' && /\d/.test(chars[i - 1] || '') && /\d/.test(chars[i + 1] || '')) { ch = '×'; k = s * 0.7; }
+    // under uk the cell of x reads back as the Cyrillic look-alike
+    if ((ch === 'X' || ch === 'Х') && /\d/.test(chars[i - 1] || '') && /\d/.test(chars[i + 1] || '')) { ch = '×'; k = s * 0.7; }
     const g = ART.glyphs[ch];
     parts.push({ g, k, at: w });
     w += g ? g[5] * k : cap * 0.41;

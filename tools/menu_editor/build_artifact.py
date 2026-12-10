@@ -51,6 +51,8 @@ textarea { width: 100%; resize: vertical; }
 button.icon { min-width: 44px; padding: 6px 10px; }
 .row .acts { gap: 6px; }
 .row .acts svg { width: 24px; height: 24px; }
+.row { grid-template-columns: 44px minmax(0, 1fr) auto; }
+@container (max-width: 760px) { .row { grid-template-columns: 44px minmax(0, 1fr); } }
 .row .grip { font-size: 1.5rem; line-height: 1.2; align-self: stretch; min-height: 44px; }
 .caret { min-width: 44px; }
 .seg label { min-height: 44px; min-width: 44px; justify-content: center; display: inline-flex; align-items: center; }
