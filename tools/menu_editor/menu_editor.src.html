@@ -510,7 +510,8 @@ const MenuModel = (() => {
     if (r.handler === 'back') return null;
     const keyOf = x => x.ini || OWN_KEY[x.handler];
     if (!devOnly) {
-      const d = JSON.parse(EMBED.defaultText), ids = d.categories.find(c => c.id === 'developer').rows.filter(x => d.rows[x].handler !== 'back');
+      const d = JSON.parse(EMBED.defaultText), rowsOf = p => d.categories.find(c => c.id === p).rows.flatMap(x => d.rows[x].type === 'category' ? rowsOf(d.rows[x].opens) : [x]);
+      const ids = rowsOf('developer').filter(x => d.rows[x].handler !== 'back'); // its submenus too
       devOnly = { ids: new Set(ids), keys: new Set([...ids.map(x => keyOf(d.rows[x])).filter(Boolean), 'debug_audio_haptic']) };
     }
     const key = keyOf(r);

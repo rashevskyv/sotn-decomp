@@ -13,6 +13,8 @@ This is the program folder on the PC and `sdmc:/switch/sotn-native/` on the Swit
 
 The program reads the file when the menu opens (L3+R3), and only if its size or modification time changed.
 A reload resets the menu to the top page.
+Else the menu opens where it was closed: the same page, row and scroll, until the game ends.
+From the teleport or key screens it opens on the row that leads to them.
 It never runs inside a key capture or between the two presses of EXIT or RESTART.
 A change to the file shows the next time the menu opens.
 

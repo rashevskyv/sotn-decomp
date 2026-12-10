@@ -183,7 +183,7 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   // a hidden setting can go on the title screen and stays hidden in the port menu
   ok(M.place(d, 'jp_cards', t, 0, -1) === null && M.hiddenIds(d).includes('jp_cards') && errs(d).length === 0 && warns(d).length === 0, JSON.stringify(M.validate(d)));
   // developer, denied and non-setting rows are refused
-  for (const id of ['fps', 'overlay', 'editor', 'hd_dump', 'auto_record', 'balance_set', 'balance_wing_smash', 'map_100', 'sound_rumble_panel', 'cheat_items', 'cheat_teleport', 'cheat_character', 'restart', 'cat_display'])
+  for (const id of ['fps', 'overlay', 'editor', 'hd_dump', 'auto_record', 'balance_set', 'balance_wing_smash', 'map_100', 'rumble_min', 'glitch_ring', 'sound_rumble_panel', 'cheat_items', 'cheat_teleport', 'cheat_character', 'restart', 'cat_display'])
     ok(M.canPlace(d, id, t, -1) !== null, `${id} cannot be a title screen option`);
   for (const id of ['language', 'scale', 'voice_set', 'rumble', 'cheat_walls']) ok(M.canPlace(d, id, t, -1) === null, `${id}: ${M.canPlace(d, id, t, -1)}`);
   const rows = Object.keys(d.rows).length;

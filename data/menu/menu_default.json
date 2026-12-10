@@ -10,7 +10,10 @@
   {"id": "controls", "label": "CONTROLS", "word": 200, "help": "KEYS, BUTTONS, STICKS AND THE PAD.", "help_word": 302, "rows": ["key_bindings", "button_marks", "menu_confirm", "stick_dpad", "stick_dead", "look_stick_range_px", "look_stick_dead", "background_input", "rumble", "rumble_test", "back"]},
   {"id": "qol", "label": "IMPROVEMENTS", "word": 239, "help": "SMALL HELPS: SKIPS, HINTS, SWITCHES.", "help_word": 303, "rows": ["skip_prologue", "prologue_fast_forward", "skip_cd_rooms", "warp_map", "dialogue_skip", "minimap", "minimap_size", "minimap_x", "minimap_y", "show_loading_text", "back"]},
   {"id": "cheats", "label": "CHEATS", "word": 26, "help": "CHEATS, CHARACTER AND TELEPORT.", "help_word": 304, "rows": ["cheat_refill", "cheat_invincible", "cheat_walls", "cheat_items", "cheat_character", "cheat_teleport", "map_100", "cheat_max_level", "back"]},
-  {"id": "developer", "label": "DEVELOPER", "word": 240, "help": "OVERLAY, FPS, EDITOR AND TEST TOOLS.", "help_word": 305, "rows": ["overlay", "fps", "glitch_save", "glitch_ring", "editor", "hd_dump", "hd_stats", "room_stitch", "auto_record", "rumble_min", "rumble_max", "rumble_balance", "balance_set", "balance_sword_iframes", "balance_terminus_est", "balance_mourneblade", "balance_great_sword", "balance_bare_hand", "balance_holy_rod", "balance_star_flail", "balance_runesword", "balance_bat_pentagram", "balance_basilard", "balance_nunchaku", "balance_crouch_backdash", "balance_wing_smash", "map_100", "back"]},
+  {"id": "developer", "label": "DEVELOPER", "word": 240, "help": "OVERLAY, FPS, EDITOR AND TEST TOOLS.", "help_word": 305, "rows": ["overlay", "fps", "editor", "room_stitch", "map_100", "cat_balance", "cat_vibration", "cat_recording", "back"]},
+  {"id": "balance", "label": "BALANCE", "word": 625, "help": "PS1 OR SATURN RULES, ONE BY ONE.", "help_word": 626, "rows": ["balance_set", "balance_sword_iframes", "balance_terminus_est", "balance_mourneblade", "balance_great_sword", "balance_bare_hand", "balance_holy_rod", "balance_star_flail", "balance_runesword", "balance_bat_pentagram", "balance_basilard", "balance_nunchaku", "balance_crouch_backdash", "balance_wing_smash", "back"]},
+  {"id": "vibration", "label": "VIBRATION", "word": 627, "help": "STRENGTH AND SIDES OF THE VIBRATION.", "help_word": 628, "rows": ["rumble_min", "rumble_max", "rumble_balance", "back"]},
+  {"id": "recording", "label": "RECORDING AND BUGS", "word": 629, "help": "BUG FRAMES, INPUT RECORDING AND HD LOGS.", "help_word": 630, "rows": ["glitch_save", "glitch_ring", "auto_record", "hd_dump", "hd_stats", "back"]},
   {"id": "title_options", "label": "OPTIONS", "rows": ["skip_prologue", "prologue_fast_forward", "skip_cd_rooms", "warp_map", "dialogue_skip", "minimap", "minimap_size", "minimap_x", "minimap_y", "show_loading_text", "back"]}
  ],
  "rows": {
@@ -27,6 +30,9 @@
   "cheat_teleport": {"type": "action", "label": "TELEPORT", "word": 48, "help": "OPEN THE CASTLE MAP AND WARP.", "help_word": 349, "handler": "teleport"},
   "cheat_max_level": {"type": "action", "label": "MAX LEVEL", "word": 266, "help": "ALUCARD AND ALL FAMILIARS TO LEVEL 99.", "help_word": 352, "handler": "max_level"},
   "cat_developer": {"type": "category", "opens": "developer"},
+  "cat_balance": {"type": "category", "opens": "balance"},
+  "cat_vibration": {"type": "category", "opens": "vibration"},
+  "cat_recording": {"type": "category", "opens": "recording"},
   "key_bindings": {"type": "action", "label": "EDIT CONTROLS", "word": 241, "help": "A KEY AND A PAD BUTTON FOR EACH ACTION.", "help_word": 306, "handler": "keys"},
   "restart": {"type": "action", "label": "RESTART", "word": 34, "help": "START THE GAME AGAIN. PRESS TWICE.", "help_word": 307, "handler": "restart"},
   "exit_game": {"type": "action", "label": "EXIT GAME", "word": 27, "help": "QUIT THE GAME. PRESS TWICE.", "help_word": 308, "handler": "exit"},

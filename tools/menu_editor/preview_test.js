@@ -117,15 +117,16 @@ for (const lang of ['en', 'uk', 'es']) {
   ok(val('balance_bat_pentagram', 'en') === '< SATURN >' && val('balance_wing_smash', 'en') === '< PS1 >', 'the toggles: one bit each');
 }
 
-// the box: the top page (9 rows, en) and the developer page (a long one: a scroll bar)
+// the box: the top page (9 rows, en) and the balance page (a long one: a scroll bar)
 {
   const doc = M.def();
   const top = P.scene(doc, 0, { lang: 'en', plat: 'pc', sel: 0 });
   ok(top.n === 9 && !top.bar && top.vis === 9, 'top page: 9 rows, no bar');
   ok(top.box.h === 9 * 12 - 5 + 16&& top.box.x === Math.trunc((256 - top.box.w) / 2), JSON.stringify(top.box));
   const dev = doc.cats.findIndex(c => c.id === 'developer');
-  const d = P.scene(doc, dev, { lang: 'en', plat: 'pc', sel: 20 });
-  ok(d.bar && d.vis === 11 && d.top === 10, 'the selected row scrolls into view: top ' + d.top);
+  const bal = doc.cats.findIndex(c => c.id === 'balance');
+  const d = P.scene(doc, bal, { lang: 'en', plat: 'pc', sel: 13 });
+  ok(d.bar && d.vis === 11 && d.top === 3, 'the selected row scrolls into view: top ' + d.top);
   ok(d.ops.some(o => o.rect && o.rgb.join() === '220,220,220'), 'a scroll thumb');
   ok(d.ops.filter(o => o.text && o.rgb.join() === '255,255,64').length === 2, 'the selected line and the hint are yellow');
   ok(P.lineAt(d, d.box.x + 10, d.box.y + 8 + 12 * 3) === d.top + 3, 'a click finds its line');

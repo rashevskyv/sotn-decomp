@@ -403,6 +403,7 @@ static int menu_view =
 #endif
 static const char* menu_json_path = "menu.json"; // next to sotn.ini
 static int menu_loaded;
+static int menu_new; // read again since the last open: page numbers changed
 static long menu_sig_time = -1, menu_sig_size = -1; // of the file at the load
 
 // The translation file (src/pc/menu_lang.c, docs/MENU_JSON.md): its texts by
@@ -522,6 +523,7 @@ static void LoadMenu(int force) {
         return;
     }
     menu_loaded = 1;
+    menu_new = 1;
     menu_sig_time = mt;
     menu_sig_size = sz;
     tl_sig_time = tmt;
@@ -1328,7 +1330,6 @@ static void Go(const struct CastleRoom* r) {
         MessageWhy(why);
         page = PAGE_MAP;
     } else {
-        page = PAGE_MAIN;
         Close();
     }
 }
@@ -1586,7 +1587,6 @@ static void MiniWarp(int x, int y) {
     if (why) {
         MessageWhy(why); // shown in the header line
     } else {
-        page = PAGE_MAIN;
         Close();
     }
 }
@@ -2307,7 +2307,6 @@ static void Activate(void) {
         if (why) {
             MessageWhy(why); // shown in the header line
         } else {
-            page = PAGE_MAIN;
             Close();
         }
     }
@@ -2529,6 +2528,22 @@ static void MapPad(u16 pressed, u16 tap) {
     }
 }
 
+// The menu opens where it was closed (this run only): cat, cat_up, sel and
+// main_top stay. The teleport and key screens use sel for their own lines, so
+// from them it is the row that opened them. A menu read again: the top.
+static void ReturnToPlace(void) {
+    if (menu_new) {
+        menu_new = 0;
+        cat = CAT_TOP;
+        sel = cat_depth = main_top = 0;
+    } else if (page != PAGE_MAIN) {
+        sel = RowIn(cat, page == PAGE_CONTROLS ? ROLE_KEYS : ROLE_TELEPORT);
+    }
+    page = PAGE_MAIN;
+    exit_armed = NO_ROW;
+    msg_timer = 0;
+}
+
 // Called from ReadPads for pad 1. Returns the buttons the game sees.
 u16 PortMenu_Pad(u16 pressed) {
     u16 tap;
@@ -2658,9 +2673,7 @@ u16 PortMenu_Pad(u16 pressed) {
                 LoadMenu(0);                        // two-press confirm
             }
             is_open = 1;
-            page = PAGE_MAIN;
-            cat = CAT_TOP;
-            sel = cat_depth = 0;
+            ReturnToPlace();
             Editor_RefreshAddress(); // the network may have changed
         }
         return 0;
