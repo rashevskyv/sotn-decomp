@@ -554,4 +554,14 @@ if (process.argv.includes('--defaults-out')) {
   assert.strictEqual(errs(d).length, 0, JSON.stringify(errs(d)));
   fs.writeFileSync(out, M.serializeLayout(d));
 }
+// balance rows: the default is a bit of balance_toggles, as Balance_Toggle and Balance_Select do it
+{
+  const d = fresh(), flail = 1 << 8, port = M.balanceMask(d, 'pc');
+  ok(!(port & flail) && port & 1, 'the Port set: Star Flail PS1, sword delay Saturn');
+  M.setBalanceDefault(d, flail, 'both', true);
+  ok(d.defaults.balance_toggles.pc === (port | flail) && d.defaults.balance_toggles.switch === (port | flail));
+  M.setBalanceDefault(d, flail, 'switch', false);
+  ok(M.getDefault(d, 'balance_toggles', 'switch') === -1 && M.balanceMask(d, 'pc') === (port | flail), 'back to the set: -1');
+  ok(M.setDefault(d, 'balance_set', 'both', 'saturn') === null && !d.defaults.balance_toggles && M.balanceMask(d, 'pc') & flail, 'a set drops the single rules');
+}
 console.log(`menu_editor model_test ok (${n} checks)`);

@@ -253,7 +253,7 @@ async function loadCloud() {
   mine++;
   try {
     if (cloud.layout) lay = M.parseLayout(cloud.layout.text);
-    for (const k of cloud.langs) if (typeof d[k].text === 'string') trs[k.slice(5)] = M.parseTr(d[k].text).map;
+    for (const k of cloud.langs) if (typeof d[k].text === 'string') ME.upgradeTr(trs[k.slice(5)] = M.parseTr(d[k].text).map, k.slice(5));
   } catch (e) { mine--; cmsg('The saved file does not open: ' + e.message + '. Nothing changed.', 'err'); refresh(); return; }
   mine--;
   const langs = Object.keys(trs).sort();

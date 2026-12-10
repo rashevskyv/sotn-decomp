@@ -407,10 +407,33 @@ const MenuModel = (() => {
     v = normDefault(name, v);
     const e = checkDefault(name, v);
     if (e) return e;
+    // picking a balance set drops the single rules (Balance_Select of saturn_balance.c)
+    if (name === 'balance_set') for (const p of DPLATS) if ((plat === 'both' || plat === p) && getDefault(doc, name, p) !== v) setDefault(doc, 'balance_toggles', p, -1);
     storeDefault(doc, name, plat === 'switch' ? getDefault(doc, name, 'pc') : v, plat === 'pc' ? getDefault(doc, name, 'switch') : v);
     return null;
   }
-  function resetDefault(doc, name) { if (doc.defaults) delete doc.defaults[name]; return null; }
+  function resetDefault(doc, name) {
+    if (doc.defaults) delete doc.defaults[name];
+    if (doc.defaults && name === 'balance_set') delete doc.defaults.balance_toggles;
+    return null;
+  }
+  // a balance row has no ini key: its value is one bit of balance_toggles, or comes from the set when that is -1
+  const BALANCE = EMBED.handlers.filter(h => h.balance);
+  const setMask = set => BALANCE.reduce((m, h) => set === 'saturn' || (set === 'port' && h.port) ? m | h.bit : m, 0);
+  function balanceMask(doc, plat) {
+    const tog = getDefault(doc, 'balance_toggles', plat);
+    return tog >= 0 ? tog : setMask(getDefault(doc, 'balance_set', plat));
+  }
+  // as Balance_Toggle; a mask equal to the one of the set is written as -1, so the set keeps its name
+  function setBalanceDefault(doc, bit, plat, saturn) {
+    const [pc, sw] = DPLATS.map(p => {
+      if (plat !== 'both' && plat !== p) return getDefault(doc, 'balance_toggles', p);
+      const m = saturn ? balanceMask(doc, p) | bit : balanceMask(doc, p) & ~bit;
+      return m === setMask(getDefault(doc, 'balance_set', p)) ? -1 : m;
+    });
+    storeDefault(doc, 'balance_toggles', pc, sw);
+    return null;
+  }
   // the file form: "all" holds a value both platforms take, "pc" and "switch" the others; a value equal to
   // the built-in one is left out; keys in the order of ini_defaults.json; empty sections are left out
   function defaultSections(doc) {
@@ -1079,7 +1102,7 @@ const MenuModel = (() => {
            stats, refs, hiddenIds, pageOf, layoutText, keyKind, blockHide, hide, canPlace, place, show, addRow, deleteRow,
            checkLayoutText, checkTrText, setLayoutText, diff, diffText, def, clone, dict, adopt, tokens, formatOk, handlerKind,
            DKEYS, NOT_DEFAULTABLE, checkDefault, normDefault, builtinDefault, getDefault, defaultChanged, defaultsChanged,
-           setDefault, resetDefault, defaultSections, defaultWords, defaultKeyOf, addMenu, upgrade,
+           setDefault, resetDefault, defaultSections, defaultWords, defaultKeyOf, balanceMask, setBalanceDefault, addMenu, upgrade,
            TITLE, isTitle, isTitleId, isFolder, deleteFolder, titleBlock, blockUnlist, unlist, endOf, titleFonts, setTitleFont };
 })();
 if (typeof globalThis !== 'undefined') globalThis.MenuModel = MenuModel;
@@ -1195,6 +1218,7 @@ const CHOICE_NAMES = {
   language: { en: langName('en'), uk: langName('uk'), es: langName('es') },
   voice: { ps1: 'PS1, ' + langName('en'), jp: 'Японська', psp: 'PSP, ' + langName('en') },
   jp_cards: { jp: 'Японські' },
+  balance_set: { port: 'Порт', ps1: 'PS1', saturn: 'Saturn' },
 };
 const choiceName = (k, v) => (CHOICE_NAMES[k.key] || {})[v] || String(v);
 const dWord = (k, v) => isToggleKey(k) ? (v ? 'ON' : 'OFF') : isSessionKey(k) ? SESSION_WORDS[v] || String(v) : choiceName(k, v);
@@ -1240,8 +1264,36 @@ function dControl(k, plat, v, tab) {
   }
   return ctl;
 }
+// what the "Default" line of a row is about: its ini key, or the handler name of a balance rule
+const stripName = r => M.defaultKeyOf(r) || (r && (M.HANDLERS.get(r.handler) || {}).balance ? r.handler : null);
+// the "Default" line of a balance rule: PS1 or Saturn, kept as a bit of balance_toggles
+function balanceStrip(hd, tab) {
+  const name = hd.name, strip = h('div', { class: 'dstrip', 'data-dstrip': name });
+  const sat = (doc, p) => !!(M.balanceMask(doc, p) & hd.bit), word = v => v ? 'Saturn' : 'PS1';
+  const pc = sat(S.doc, 'pc'), sw = sat(S.doc, 'switch'), builtin = sat({}, 'pc');
+  const set = (plat, v) => edit(() => M.setBalanceDefault(S.doc, hd.bit, plat, v), `Default of ${name}${plat === 'both' ? '' : ' on ' + PLAT_NAME[plat]}: ${word(v)}.`);
+  const ctl = (plat, v) => h('span', { class: 'ctl' + (v !== builtin ? ' changed' : '') },
+    h('select', { tabindex: tab, 'data-dctl': name + ':' + plat, 'aria-label': `Default of ${name}` + (plat === 'both' ? '' : ' on ' + PLAT_NAME[plat]), onchange: ev => set(plat, ev.target.value === '1') },
+      h('option', { value: '0', selected: !v }, 'PS1'), h('option', { value: '1', selected: v }, 'Saturn')));
+  const changed = pc !== builtin || sw !== builtin;
+  if (changed) strip.classList.add('changed');
+  strip.append(h('span', { class: 'dlab' }, 'Default'));
+  if (pc === sw && !S.dsplit.has(name)) {
+    strip.append(ctl('both', pc), h('span', { class: 'pchip', title: 'PC and Switch start with the same value' }, 'same for PC and Switch'),
+      h('button', { type: 'button', tabindex: tab, 'data-dctl': name + ':split', title: 'Give PC and Switch different defaults', onclick: () => { S.dsplit.add(name); render(); } }, 'Split PC / Switch'));
+  } else {
+    strip.append(h('span', { class: 'pchip plat' }, 'PC'), ctl('pc', pc), h('span', { class: 'pchip plat' }, 'Switch'), ctl('switch', sw),
+      h('button', { type: 'button', tabindex: tab, 'data-dctl': name + ':same', title: 'The Switch takes the PC value',
+        onclick: () => { S.dsplit.delete(name); if (pc !== sw) set('both', pc); else render(); } }, 'Same for both'));
+  }
+  strip.append(h('span', { class: 'builtin', title: 'The value built into the game' }, `built-in: ${word(builtin)}`));
+  if (changed) strip.append(h('button', { type: 'button', tabindex: tab, 'data-dctl': name + ':reset', onclick: () => { S.dsplit.delete(name); set('both', builtin); } }, 'Reset to built-in'));
+  return strip;
+}
 // the "Default" line of a key: in a tree row, in the tab All defaults and in Details
 function defaultStrip(name, full, tab) {
+  const hd = M.HANDLERS.get(name);
+  if (hd && hd.balance) return balanceStrip(hd, tab);
   const k = M.DKEYS.get(name), strip = h('div', { class: 'dstrip', 'data-dstrip': name });
   if (!k || k.denied) {
     const why = k ? k.reason.replace(/^denied: /, '') : M.NOT_DEFAULTABLE[name];
@@ -1374,7 +1426,7 @@ function rowEl(id, page, index, hiddenCtx) {
   acts.append(btn('details', 'Details', 'All fields of the row (Enter)', 'Details'));
   if (!DEF.rows[id] && !onTitle) acts.append(btn('delete', 'Delete', 'Delete this row (it is not a built-in row)', 'Delete'));
   row.append(acts);
-  const dk = M.defaultKeyOf(r);
+  const dk = stripName(r);
   if (dk) row.append(defaultStrip(dk, false, tab)); // the whole width under the name and the buttons
   for (const e of errs) row.append(h('div', { class: 'rowerr' }, `${e.msg} (rule: ${e.rule})`));
   for (const e of warns) row.append(h('div', { class: 'rowwarn' }, e.msg));
@@ -1796,7 +1848,7 @@ function detailsDialog(ref) {
   fld('word', 'Port word', h('input', { type: 'number', min: '-1', max: '9999', value: String(r.word === undefined ? -1 : r.word) }));
   fld('help_word', 'Help port word', h('input', { type: 'number', min: '-1', max: '9999', value: String(r.help_word === undefined ? -1 : r.help_word) }));
   form.append(h('p', { class: 'usage' }, 'A port word is the number of the Ukrainian and Spanish text in the port table. -1 shows the English text in every language. Labels are capitals.'));
-  const dk = M.defaultKeyOf(r);
+  const dk = stripName(r);
   if (dk) form.append(h('div', { class: 'field' }, h('span', {}, `Default of ${dk} (changes at once)`), defaultStrip(dk, true, '0')));
   form.append(h('div', { class: 'btns' }, closeBtn('Cancel'), h('button', { class: 'primary', type: 'submit' }, 'Apply')));
   form.addEventListener('submit', ev => {
@@ -2042,12 +2094,19 @@ const OLD_HELP = {
   uk: { cheat_refill: 'ОЗ, ОМ і серця завжди повні.', cheat_invincible: 'Удари не шкодять.', cheat_walls: 'Туман проходить крізь стіни.', cheat_items: 'Уся зброя, усі предмети й реліквії.', map_100: 'Обидві карти замку повністю відкриті.' },
   es: { cheat_refill: 'PS, PM y corazones siempre llenos.', cheat_invincible: 'Los golpes no hacen daño.', cheat_walls: 'La niebla atraviesa los muros.', cheat_items: 'Todas las armas, objetos y reliquias.', map_100: 'Los dos mapas del castillo explorados.' },
 };
+// balance words that had English item and move names: a saved text that is still the old shipped one is replaced
+const OLD_NAMES = {
+  uk: { balance_terminus_est: 'Змах Terminus Est', 'balance_terminus_est.help': 'Вибір вигляду змаху Terminus Est.', balance_mourneblade: 'Змах Mourneblade', 'balance_mourneblade.help': 'Вибір вигляду змаху Mourneblade.', balance_great_sword: 'Пауза Great Sword', balance_holy_rod: 'Присід із Holy Rod', balance_star_flail: 'Зона Star Flail', balance_runesword: 'Політ Runesword', balance_bat_pentagram: 'Bat Pentagram', balance_basilard: 'Зона Basilard', balance_nunchaku: 'Зона нунчаків', balance_wing_smash: 'Ривок кажана' },
+  es: { balance_mourneblade: 'Tajo Mourneblade', 'balance_mourneblade.help': 'Aspecto del tajo de Mourneblade.', balance_great_sword: 'Pausa Great Sword', balance_holy_rod: 'Holy Rod agachado', balance_star_flail: 'Zona Star Flail', balance_runesword: 'Vuelo Runesword', balance_bat_pentagram: 'Bat Pentagram', balance_basilard: 'Zona Basilard', balance_nunchaku: 'Zona nunchaku', balance_wing_smash: 'Embestida murciélago' },
+};
 const fill = (m, l) => {
-  for (const [k, v] of Object.entries(SHIPPED[l])) {
-    const old = k.endsWith('.help') && OLD_HELP[l][k.slice(0, -5)];
+  for (const [k, v] of Object.entries(SHIPPED[l] || {})) {
+    const old = k.endsWith('.help') && (OLD_HELP[l] || {})[k.slice(0, -5)];
     if (/^(cheat_|map_100|cat_(balance|vibration|recording|title_))/.test(k) && (m[k] === undefined || m[k] === old)) m[k] = v;
+    if (m[k] !== undefined && m[k] === (OLD_NAMES[l] || {})[k]) m[k] = v;
   }
 };
+ME.upgradeTr = fill;
 for (const l of LANGS) fill(S.trs[l], l);
 if (S.tr && LANGS.includes(S.tr.lang)) { fill(S.tr.map, S.tr.lang); fill(S.tr.orig, S.tr.lang); }
 const current = () => S.mode === 'tr' && S.tr ? S.tr.lang : 'en';

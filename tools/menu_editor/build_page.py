@@ -65,18 +65,22 @@ def ini_keys():
 def handlers():
     """[{name, kind: action|value|custom, pc}]. action: Cross runs it. value: only the text of the
     value (a toggle, number or choice row). custom: the value and the change (a custom row).
-    A balance row also has balance: True and bit: its BalanceRule of include/game.h."""
+    A balance row also has balance: True, bit: its BalanceRule of include/game.h, and port: True when
+    the Port set of saturn_balance.c takes the Saturn value."""
     text = PORT_MENU.read_text(encoding="utf-8")
     body = text[text.index("static const MenuHandler handlers[] = {"):]
     body = body[:body.index("\n};")]
     rules = {k: 1 << int(n) for k, n in re.findall(r'BALANCE_(\w+) = 1 << (\d+)', GAME_H.read_text(encoding="utf-8"))}
+    sets = (REPO / "src/pc/saturn_balance.c").read_text(encoding="utf-8")
+    port = set(re.findall(r'BALANCE_(\w+)', sets[sets.index("[BALANCE_PORT] ="):sets.index("[BALANCE_PS1] =")])) - {"PORT"}
+    assert port, "saturn_balance.c: the Port set was not read"
     out = []
     for line in body.splitlines():
         s = line.strip()
         m = re.match(r'BAL\((\w+), (\w+)\)', s)
         if m:
             out.append({"name": "balance_" + m.group(1), "kind": "custom", "pc": False, "balance": True,
-                        "bit": rules[m.group(2)]})
+                        "bit": rules[m.group(2)], "port": m.group(2) in port})
             continue
         m = re.match(r'\{"(\w+)",\s*(\w+)(?:,\s*(\w+))?(?:,\s*(\w+))?', s)
         if not m:
