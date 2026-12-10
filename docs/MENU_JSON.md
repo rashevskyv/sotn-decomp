@@ -114,6 +114,7 @@ It is one file: no network, no other file. Open it from disk in Chrome or Edge. 
 * The page opens with the built-in layout and the shipped translations (`tools/lang/uk/menu.json`, `tools/lang/es/menu.json`). The EN / UK / ES switch at the top picks the language of the tree, of a rename and of the preview. Files (open `menu.json`, a translation, downloads) are under "Advanced: files".
 * "How it looks in the game": a canvas that draws the selected page as `DrawMain` and `Box` of `port_menu.c` do, with the 5x7 font of `port_menu.c`, the serif cells and `cmap.bin` of the uk and es packs (kept in `tools/menu_editor/preview_font.json`; `build_page.py --fonts <built tree>` writes it again) and the face button marks of `buttons.c`. PC or Switch rows, 4:3 or 16:9, the scroll bar past 11 rows, the yellow selected row, the help under the box. Values are those of a first run: toggle, number and choice values come from the ini defaults, values that C draws (a handler) from the `menu_dump` baselines. A red frame marks a row that is wider than the box with its widest value (the rule of `menu_lang.py width`). A click on a row selects it in the tree; a click on the selected row opens its page (BACK goes back). Test `menu_editor_preview` checks the model against every `menu_dump` baseline.
 * The tree shows the top page; a category row opens as a node with the rows of its page. Each row shows its label, type, ini key, handler and platform.
+* "Options on the title screen" (the first section) edits the page `title_options` (below). "Add an option..." puts a setting there; it also stays in its own menu. "Remove" takes it off the title screen only. Developer settings (the rows of the built-in DEVELOPER page and the sound debug panel), denied keys, actions and submenus cannot be added; BACK stays. A rename changes the row everywhere, because the translation is keyed by row id.
 * Rename: double-click or `F2` (help line: `Shift+F2`). EN changes the layout (English `label`), UK and ES change that translation (`lang/<xx>/menu.json`). A layout label is plain ASCII, capitals.
 * Move: drag a row (a line shows where it lands) or use `Alt+Up`, `Alt+Down`, the "Move to..." button, or `M`. A category row can sit in any page, but not inside the menu it opens.
 * New menu ("New menu..."): a name and a help line in EN, UK and ES, and the page it goes into. It makes a page with a BACK row and a category row `menu_<page>` that opens it. Move rows into it with "Move to...". An empty one has a "Delete" button. Built-in menus cannot be deleted.
@@ -277,6 +278,7 @@ Each page has:
 A page that holds no row after the platform filter is not shown.
 A `category` row can sit in any page, so menus nest. BACK (or Circle) returns to the page above.
 The page `cheats` is an ordinary page. A file with the `cheats` handler and no page `cheats` (an older file) gets the built-in one.
+The page `title_options` holds the Options of the title screen. No row of the port menu opens it. The title screen is not built yet. A file with no such page gets the built-in one.
 
 ### `rows`
 

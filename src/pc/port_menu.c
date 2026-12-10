@@ -455,18 +455,15 @@ static int PageOf(const MjMenu* m, const char* id) {
     return -1;
 }
 
-// A menu.json made before the cheats page was data has the "cheats" handler
-// and no page "cheats": take that page and its rows from the built-in menu.
-static void AddBuiltinCheats(void) {
+// A menu.json with no page `id`: take that page and its rows from the
+// built-in menu.
+static void AddBuiltinPage(const char* id) {
     static MjMenu def;
     int i, k, r, p;
-    for (i = 0; i < mj.n_rows && strcmp(mj.rows[i].handler, "cheats"); i++) {
-    }
-    if (i == mj.n_rows || PageOf(&mj, "cheats") >= 0 ||
-        mj.n_cats >= MJ_MAX_CATS ||
+    if (PageOf(&mj, id) >= 0 || mj.n_cats >= MJ_MAX_CATS ||
         MenuJson_Parse(g_MenuDefault[0].text, g_MenuDefault[0].len, "built-in",
                        menu_view, CheckRow, &def) ||
-        (p = PageOf(&def, "cheats")) < 0) {
+        (p = PageOf(&def, id)) < 0) {
         return;
     }
     MjCat* to = &mj.cats[mj.n_cats++];
@@ -487,6 +484,19 @@ static void AddBuiltinCheats(void) {
             to->rows[to->n_rows++] = (short)r;
         }
     }
+}
+
+// The pages an older menu.json lacks. "cheats": only a file with the handler
+// that opens it. "title_options" (the Options of the title screen; no row of
+// the port menu opens it): every file.
+static void AddBuiltinPages(void) {
+    int i;
+    for (i = 0; i < mj.n_rows && strcmp(mj.rows[i].handler, "cheats"); i++) {
+    }
+    if (i < mj.n_rows) {
+        AddBuiltinPage("cheats");
+    }
+    AddBuiltinPage("title_options");
 }
 
 // Read menu.json (when it is new) and make the rows. A file that is not
@@ -524,7 +534,7 @@ static void LoadMenu(int force) {
     if (rc == 0) {
         fprintf(stderr, "[menu] menu.json: %d rows, %d pages\n", mj.n_rows,
                 mj.n_cats);
-        AddBuiltinCheats();
+        AddBuiltinPages();
     } else if ((why = MenuJson_Parse(g_MenuDefault[0].text, g_MenuDefault[0].len,
                                      "built-in", menu_view, CheckRow, &mj))) {
         fprintf(stderr, "[menu] built-in menu: %s\n", why); // a bug

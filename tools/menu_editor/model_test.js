@@ -167,6 +167,39 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   ok(M.upgrade(r.doc) === false, 'a second upgrade changes nothing');
 }
 
+// the Options of the title screen
+{
+  const d = fresh(), t = P(M.TITLE), q = P('qol'), page = () => d.cats[t].rows;
+  ok(M.isTitle(d, t) && page().join() === d.cats[q].rows.join(), 'pre-filled with the IMPROVEMENTS rows');
+  // adding copies the row and puts it before BACK; removing leaves the port menu alone
+  ok(M.place(d, 'hd_textures', t, M.endOf(d, t), 1) === null && d.cats[1].rows.includes('hd_textures') && page().slice(-2).join() === 'hd_textures,back');
+  ok(/already has/.test(M.canPlace(d, 'hd_textures', t, -1)));
+  ok(M.place(d, 'hd_textures', t, 0, t) === null && page()[0] === 'hd_textures' && page().filter(x => x === 'hd_textures').length === 1, 'reorder');
+  ok(M.unlist(d, 'hd_textures') === null && !page().includes('hd_textures') && d.cats[1].rows.includes('hd_textures'));
+  ok(/BACK/.test(M.unlist(d, 'back')) && /reordered or removed/.test(M.canPlace(d, 'minimap', 1, t)));
+  // hiding in the port menu keeps the title screen option; the row waits in the bin
+  ok(M.hide(d, 'minimap') === null && page().includes('minimap') && M.hiddenIds(d).includes('minimap'));
+  ok(M.show(d, 'minimap', M.def()) === null && d.cats[q].rows.includes('minimap'));
+  // a hidden setting can go on the title screen and stays hidden in the port menu
+  ok(M.place(d, 'jp_cards', t, 0, -1) === null && M.hiddenIds(d).includes('jp_cards') && errs(d).length === 0 && warns(d).length === 0, JSON.stringify(M.validate(d)));
+  // developer, denied and non-setting rows are refused
+  for (const id of ['fps', 'overlay', 'editor', 'hd_dump', 'auto_record', 'balance_set', 'balance_wing_smash', 'map_100', 'sound_rumble_panel', 'cheat_items', 'cheat_teleport', 'cheat_character', 'restart', 'cat_display'])
+    ok(M.canPlace(d, id, t, -1) !== null, `${id} cannot be a title screen option`);
+  for (const id of ['language', 'scale', 'voice_set', 'rumble', 'cheat_walls']) ok(M.canPlace(d, id, t, -1) === null, `${id}: ${M.canPlace(d, id, t, -1)}`);
+  const rows = Object.keys(d.rows).length;
+  ok(M.addRow(d, { kind: 'key', key: 'fps' }, t).err && Object.keys(d.rows).length === rows, 'a new row of a developer key is refused');
+  ok(M.addMenu(d, 'SUB', '', t).err && M.addMenu(d, 'TITLE OPTIONS', '', 0).page === 'title_options_2');
+  const bad = fresh(); bad.cats[t].rows.push('editor');
+  ok(errs(bad).some(x => /title screen option "editor"/.test(x.msg)));
+  // a file with no such page gets the built-in one; a saved page is kept as it is
+  const old = JSON.parse(defText);
+  old.categories = old.categories.filter(c => c.id !== M.TITLE);
+  const r = M.parseLayout(JSON.stringify(old));
+  ok(r.notes.length === 1 && M.serializeLayout(r.doc) === M.serializeLayout(fresh()), JSON.stringify(r.notes));
+  const mine = M.parseLayout(M.serializeLayout(d));
+  ok(mine.notes.length === 0 && mine.doc.cats[t].rows.join() === page().join());
+}
+
 // the loader rules
 {
   const bad = (mut, re) => { const d = fresh(); mut(d); const e = errs(d); ok(e.some(x => re.test(x.msg + ' ' + x.rule)), `${re} not found in ${JSON.stringify(e)}`); };
@@ -222,7 +255,8 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   rej(defText + ' '.repeat(70000), /too big/);
   ok(true);
   const p = M.parseLayout('{"version":1,"categories":[{"id":"top","rows":["a","zz",5]}],"rows":{"a":{"type":"action","handler":"close","label":"X"},"b":5}}');
-  ok(p.notes.length === 3 && p.doc.cats[0].rows.join() === 'a', JSON.stringify(p.notes));
+  // (each of these tiny files also lacks the title screen page: one note more)
+  ok(p.notes.length === 4 && p.doc.cats[0].rows.join() === 'a', JSON.stringify(p.notes));
   // nesting: the game refuses more than 8 levels; a very deep file must not overflow the stack
   const deep = n => '{"version":1,"categories":[{"id":"top","rows":["a"]}],"rows":{"a":{"type":"action","handler":"close","label":"X","zz":' + '['.repeat(n) + ']'.repeat(n) + '}}}';
   ok(M.parseLayout(deep(5)).doc && /too deep/.test((() => { try { M.parseLayout(deep(6)); } catch (e) { return e.message; } })()));
@@ -230,10 +264,10 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   ok(M.parseLayout('{"version":1,"categories":[{"id":"top","rows":["a"]}],"rows":{"a":{"type":"action","handler":"close","label":"[[[[[[[[[["}}}').doc, 'brackets in a string do not count');
   // ids that are names of Object.prototype are plain ids
   const q = M.parseLayout('{"version":1,"categories":[{"id":"top","rows":["__proto__","constructor","toString","close"]}],"rows":{"__proto__":{"type":"action","handler":"close","label":"P"},"close":{"type":"action","handler":"close","label":"C","constructor":1}}}');
-  ok(q.notes.length === 2 && q.doc.cats[0].rows.join() === '__proto__,close', JSON.stringify(q.notes));
-  ok(Object.keys(q.doc.rows).join() === '__proto__,close' && vm.runInContext('({}).type', sandbox) === undefined);
+  ok(q.notes.length === 3 && q.doc.cats[0].rows.join() === '__proto__,close', JSON.stringify(q.notes));
+  ok(Object.keys(q.doc.rows).slice(0, 2).join() === '__proto__,close' && vm.runInContext('({}).type', sandbox) === undefined);
   const qs = JSON.parse(M.serializeLayout(q.doc));
-  ok(Object.keys(qs.rows).join() === '__proto__,close' && Object.keys(qs.rows.close).includes('constructor'), 'reserved names survive a save');
+  ok(Object.keys(qs.rows).slice(0, 2).join() === '__proto__,close' && Object.keys(qs.rows.close).includes('constructor'), 'reserved names survive a save');
   ok(M.parseTr('{"__proto__":"A","constructor":"B"}').map.__proto__ === 'A');
   ok(M.validateTr(M.parseTr('{"constructor":"B"}').map, fresh()).some(x => /no row has this id/.test(x.msg)));
 }
@@ -391,6 +425,7 @@ if (process.argv.includes('--edit-out')) {
   const d = fresh();
   assert.strictEqual(M.hide(d, 'hd_dump'), null);            // a developer row hidden
   assert.strictEqual(M.hide(d, 'show_loading_text'), null);  // one row hidden
+  assert.strictEqual(M.unlist(d, 'show_loading_text'), null); // and off the title screen: in no page
   assert.strictEqual(M.place(d, 'minimap', 1, 0, 1), null);  // moved to the top of its page
   assert.strictEqual(M.place(d, 'cat_controls', 0, 1, 0), null); // a category moved up
   assert.strictEqual(M.place(d, 'map_100', 4, 0, -1), null); // a hidden row brought back

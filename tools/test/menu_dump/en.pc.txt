@@ -77,6 +77,17 @@ developer	balance_crouch_backdash	CROUCH BACKDASH	< PS1 >	SATURN ALLOWS BACKDASH
 developer	balance_wing_smash	WING SMASH	< PS1 >	SATURN STARTS FASTER AND HAS NO TIMER.
 developer	map_100	100% MAP	< OFF >	BOTH CASTLE MAPS FULLY EXPLORED.
 developer	back	BACK	-	GO BACK ONE PAGE.
+title_options	skip_prologue	SKIP PROLOGUE	< OFF >	A NEW GAME STARTS AT THE CASTLE GATE.
+title_options	prologue_fast_forward	PROLOGUE SPEED	< ON >	HOLD THE ACTION BUTTON TO SPEED UP THE PROLOGUE.
+title_options	skip_cd_rooms	SKIP CD ROOMS	< ON >	A CD LOADING CORRIDOR IS SKIPPED.
+title_options	warp_map	WARP MAP	< ON >	A WARP PORTAL SHOWS A MAP TO PICK THE ROOM.
+title_options	dialogue_skip	DIALOGUE SKIP	< ON >	START SKIPS SCENE. ACTION BUTTON ADVANCES TEXT.
+title_options	minimap	MINIMAP	< ON >	SHOW EXPLORED ROOMS IN THE CORNER.
+title_options	minimap_size	MINIMAP SIZE	< 4X4 >	WIDTH X HEIGHT IN MAP CELLS.
+title_options	minimap_x	MINIMAP X	< 0 >	MOVE FROM THE TOP RIGHT CORNER.
+title_options	minimap_y	MINIMAP Y	< 0 >	MOVE FROM THE TOP RIGHT CORNER.
+title_options	show_loading_text	LOADING TEXT	< OFF >	SHOW NOW LOADING WHILE A STAGE LOADS.
+title_options	back	BACK	-	GO BACK ONE PAGE.
 none	menu_fill_screen	MENU FILL	< ON >	PAUSE MENUS FILL A WIDE SCREEN.
 none	room_edge_fade	ROOM EDGE FADE	< ON >	BLACK PAST THE ROOM EDGE, THE EDGE FADES.
 none	elevator_front	ELEVATOR ORNAMENTS	< ON >	THE LABORATORY ELEVATOR LATTICE DRAWS IN FRONT.

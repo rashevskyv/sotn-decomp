@@ -391,7 +391,7 @@ int main(int argc, char** argv) {
     if (text) {
         why = MenuJson_Parse(text, (int)size, "built-in", MJ_PC, NULL, &menu);
         CHECK(why == NULL, why ? why : "built-in");
-        CHECK(menu.n_cats == 7, "built-in pages");
+        CHECK(menu.n_cats == 8, "built-in pages");
         why = MenuJson_Parse(text, (int)size, "built-in", MJ_SWITCH, NULL, &menu);
         CHECK(why == NULL, "built-in on the Switch");
         copy = malloc(size + 512);

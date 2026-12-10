@@ -631,6 +631,13 @@ def t_menu_json_default(_o):
                     assert out == menu_baseline(lang, switch), f"{lang} switch={switch} {extra}: dump differs"
                     assert "built-in menu" not in err, err[-400:]
                     done += 1
+        # a menu.json from before the title screen options gets the built-in page
+        old = json.loads(MENU_DEFAULT.read_text(encoding="utf-8"))
+        old["categories"] = [c for c in old["categories"] if c["id"] != "title_options"]
+        Path(other).write_bytes(menu_text(old))
+        rc, out, err = menu_dump(tmp, "en", False, ["--menu-json", other])
+        assert rc == 0 and out == menu_baseline("en"), "no title_options page: dump differs"
+        assert "skipped" not in err and "built-in menu" not in err, err[-400:]
     if not done:
         raise Skip("no language pack in this build")
     return f"{done} dumps equal"
