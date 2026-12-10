@@ -4050,6 +4050,8 @@ int PortMenu_TitleConfirm(int row) {
     return TITLE_CHANGED;
 }
 
+char Buttons_FaceLetter(int b);
+
 // a menu line (cells under uk and es, else ASCII) as UTF-8
 static void LineUtf8(const char* line, char* out, int cap) {
     u32 n_map = 0;
@@ -4058,11 +4060,9 @@ static void LineUtf8(const char* line, char* out, int cap) {
     for (i = 0; i < len && n < cap - 3; i++) {
         const u8 c = line[i];
         u32 cp = c, k;
-        if (uk && c == MARK_ESC) { // a button picture: no letter for it
-            i++;
-            continue;
-        }
-        if (uk) {
+        if (uk && c == MARK_ESC) {
+            cp = (u8)line[++i];
+        } else if (uk) {
             cp = c == (u8)MENU_CELL_LT   ? '<'
                  : c == (u8)MENU_CELL_GT ? '>'
                                          : c + 0x20;
@@ -4088,6 +4088,9 @@ static void LineUtf8(const char* line, char* out, int cap) {
                     break;
                 }
             }
+        }
+        if (cp == 2 || cp == 3) {
+            cp = Buttons_FaceLetter(cp - 1); // the title fonts use a letter
         }
         if (cp < 0x80) {
             if (cp >= 0x20) {

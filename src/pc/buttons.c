@@ -11,6 +11,7 @@
 #include <game.h>
 #include "ini_keys.h"
 #include <psyz/input.h>
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -157,6 +158,10 @@ static const char* Find(const char* const* t, int n, char c) {
 static int Width(u8 shape) { return shape == DISC || shape == DPAD ? 11 : 15; }
 
 int Buttons_Width(int b) { return Width(sets[g_ButtonSet][b].shape); }
+
+char Buttons_FaceLetter(int b) {
+    return (char)toupper((unsigned char)sets[g_ButtonSet][b].text[0]);
+}
 
 static int Disc(int x, int y) {
     return x >= 0 && x < 11 && y >= 0 && y < 11 && art[0][y][x] == '#';
