@@ -1781,6 +1781,10 @@ try {
   if (j && j.trs) for (const l of LANGS) if (j.trs[l] && typeof j.trs[l] === 'object') S.trs[l] = trDict(j.trs[l]);
   if (j && ['en', 'uk', 'es'].includes(j.lang)) pref = j.lang;
 } catch (e) { /* the shipped texts */ }
+// work saved before CHEATS was a page lacks its words: add the shipped ones, never over a saved one
+const fill = (m, l) => { for (const [k, v] of Object.entries(SHIPPED[l])) if (/^(cheat_|map_100)/.test(k) && m[k] === undefined) m[k] = v; };
+for (const l of LANGS) fill(S.trs[l], l);
+if (S.tr && LANGS.includes(S.tr.lang)) { fill(S.tr.map, S.tr.lang); fill(S.tr.orig, S.tr.lang); }
 const current = () => S.mode === 'tr' && S.tr ? S.tr.lang : 'en';
 function persist() { try { localStorage.setItem(STORE, JSON.stringify({ lang: current(), trs: S.trs })); } catch (e) { /* the work stays in the page */ } }
 // after every render (undo may bring back a copy of a translation): S.trs holds the shown one
