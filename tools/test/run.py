@@ -121,6 +121,28 @@ def t_wide_decide(_o):
         return r.stdout.strip()
 
 
+def t_cheat_save(_o):
+    """A cheated save never overwrites a clean one (src/pc/cheat_save.c)."""
+    # every card write passes the guard, and every save buffer gets the mark
+    mgr = (Path(REPO) / "src" / "save_mgr.h").read_text(encoding="utf-8")
+    write = mgr[mgr.index("s32 MemcardWriteFile(s32 nPort"):]
+    write = write[:write.index("\n}\n")]
+    assert 0 < write.find("CheatSave_MayWrite(") < write.find("open("), \
+        "MemcardWriteFile: no guard before the first open()"
+    assert "CheatSave_Set(save, Cheat_Used()" in mgr, "StoreSaveData: no mark"
+    cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    if not cc:
+        raise Skip("no C compiler")
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = os.path.join(tmp, "cheat_save_test")
+        r = sh([cc, "-std=c99", "src/pc/cheat_save_test.c",
+                "src/pc/cheat_save.c", "-o", exe], cwd=REPO)
+        assert r.returncode == 0, "compile: " + r.stderr[-800:]
+        r = sh([exe], cwd=tmp)  # its card files stay in tmp
+        assert r.returncode == 0, (r.stdout + r.stderr)[-800:]
+        return r.stdout.strip()
+
+
 def t_sfx_panel(_o):
     cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
     if not cc:
@@ -1310,7 +1332,7 @@ def t_ringview(_o):
     assert r.returncode == 0 and "selftest ok" in r.stdout, (r.stdout + r.stderr)[-800:]
 
 
-OFFLINE = [t_lang_selftest, t_saturn_maria_fidelity, t_saturn_assets, t_wide_maths, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_sfx_rumble, t_equip_sort, t_music_hall_layout, t_minimap, t_ini_docs, t_ini_defaults_json, t_ini_round_trip,
+OFFLINE = [t_lang_selftest, t_cheat_save, t_saturn_maria_fidelity, t_saturn_assets, t_wide_maths, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_sfx_rumble, t_equip_sort, t_music_hall_layout, t_minimap, t_ini_docs, t_ini_defaults_json, t_ini_round_trip,
            t_saturn_balance, t_move_stats, t_menu_dump, t_menu_json_unit, t_menu_json_default, t_menu_json_broken, t_menu_json_defaults,
            t_menu_editor, t_menu_editor_artifact, t_menu_editor_preview, t_menu_json_items, t_menu_json_custom, t_menu_lang_unit, t_menu_lang, t_menu_width, t_prim_alloc, t_dialogue_pad, t_script_tables, t_hd_names, t_hd_parity,
            t_stock_guard_selftest, t_no_stock_in_git, t_pcdata_runs, t_ring_decode, t_ring_decode_browser, t_ringview]

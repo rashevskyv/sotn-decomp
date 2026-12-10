@@ -1241,6 +1241,7 @@ void Cheat_MaxLevel(void);
 // 1: a cheat is on now, or one was used on the game in memory (a new game
 // and a loaded save start clean). For marking saves made with cheats.
 int Cheat_Used(void);
+void Cheat_MarkUsed(void); // ApplySaveData: a cheated save was loaded
 // Engine_Init (5087C.c): 1 once after APPLY NOW, the stage music restarts.
 int Cheat_TakeMusicRestart(void);
 extern int g_EditorOn;         // editor = 1 in sotn.ini, or --editor (PC)

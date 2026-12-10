@@ -37,6 +37,7 @@ static int CheatOn(void) {
 }
 
 int Cheat_Used(void) { return s_CheatUsed || CheatOn(); }
+void Cheat_MarkUsed(void) { s_CheatUsed = 1; }
 // 1: a warp waits for its arrival check, 2: the first player update ran
 static int s_WarpArriving;
 // the hover of a warp into a wall: 0 off, 1 free spot, 2 in a wall

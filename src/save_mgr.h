@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "memcard.h"
+#ifdef PLATFORM_PSYZ
+#include "pc/cheat_save.h"
+#endif
 
 void SetupEvents(void) {
 #ifndef PLATFORM_PSYZ
@@ -218,6 +221,13 @@ s32 MemcardWriteFile(s32 nPort, s32 nCard, const char* name, void* data,
     }
 #endif
     sprintf(savePath, &"bu%1d%1d:%s", nPort, nCard, name);
+#ifdef PLATFORM_PSYZ
+    // the last guard: a cheated save never goes over a clean one
+    if (!CheatSave_MayWrite(savePath, data)) {
+        fprintf(stderr, "[save] refused: cheated over clean %s\n", savePath);
+        return -2;
+    }
+#endif
 
     // known PSX bug: when creating a a file with open(), any read or write
     // will immediately fail. The workaround is to close the file and open
@@ -642,6 +652,9 @@ void StoreSaveData(SaveData* save, s32 block, s32 cardIcon) {
     dstSettings = &dst->settings;
 
     *dstHeader = h;
+#ifdef PLATFORM_PSYZ
+    CheatSave_Set(save, Cheat_Used(), -1);
+#endif
     for (i = 0; i < 10; i++) {
         dst->info.name[i] = g_Status.saveName[i];
     }
@@ -726,6 +739,9 @@ s32 ApplySaveData(SaveData* save) {
     g_PlayableCharacter = savePtr->info.character;
 #ifdef PLATFORM_PSYZ
     Cheat_ResetCharacter();
+    if (CheatSave_Marked(savePtr)) {
+        Cheat_MarkUsed(); // a cheated save stays cheated
+    }
 #endif
     g_RoomCount = savePtr->info.nRoomsExplored;
     g_Tilemap.left = savePtr->info.roomX;

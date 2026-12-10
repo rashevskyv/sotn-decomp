@@ -27,6 +27,23 @@ static s32 D_80137E60;
 static s32 g_MemCardRStep;
 static s32 g_MemCardRStepSub;
 
+#ifdef PLATFORM_PSYZ
+#include "../pc/cheat_save.h"
+static bool s_ToCheatFile; // this save went beside a clean file
+
+// a cheated game whose own file is a clean save: it will not be overwritten
+static bool CheatOverClean(void) {
+    char name[32];
+    char path[40];
+    if (!Cheat_Used() || D_80097924 < 0 || D_8006C378 < 0) {
+        return false;
+    }
+    MakeMemcardPath(name, D_8006C378);
+    sprintf(path, "bu%d0:%s", D_80097924, name);
+    return CheatSave_IsClean(path);
+}
+#endif
+
 #if TARGET == TARGET_PSP
 // PSP will place these here even if they are redeclared lower
 static s32 D_80137EE4;
@@ -292,7 +309,12 @@ static s32 HandleSaveMenu(s32 arg0) {
             }
             if (D_80137E4C == 6) {
 #if REGION != REGION_JP
-                func_800F9D88(LANG_SJIS("Data saved．"), 0, 1);
+#ifdef PLATFORM_PSYZ
+                if (s_ToCheatFile) {
+                    func_800F9D88(LANG_SJIS("Saved as C．"), 0, 1);
+                } else
+#endif
+                    func_800F9D88(LANG_SJIS("Data saved．"), 0, 1);
 #elif TARGET != TARGET_PSP
                 func_800F9D40("セーブしました　　　", 0, 1);
 #elif TARGET == TARGET_PSP
@@ -370,6 +392,11 @@ static s32 HandleSaveMenu(s32 arg0) {
 #elif TARGET == TARGET_PSP
                     func_800F9D88("データがないため　　", 0, 1);
                     func_800F9D88("上書きできません　　", 1, 0);
+#endif
+#ifdef PLATFORM_PSYZ
+                } else if (D_80137E54 == 4) {
+                    func_800F9D88(LANG_SJIS("No free file for"), 0, 1);
+                    func_800F9D88(LANG_SJIS("a cheat save．"), 1, 0);
 #endif
                 } else {
 #if IS_VER_INTL
@@ -564,7 +591,12 @@ static s32 HandleSaveMenu(s32 arg0) {
         }
         if (arg0 == 3) {
 #if IS_VER_INTL
-            func_800F9D88(LANG_SJIS(" Overwrite data？"), 0, 1);
+#ifdef PLATFORM_PSYZ
+            if (CheatOverClean()) { // nothing is overwritten
+                func_800F9D88(LANG_SJIS("   Wish to save？"), 0, 1);
+            } else
+#endif
+                func_800F9D88(LANG_SJIS(" Overwrite data？"), 0, 1);
 #elif VERSION == VER_USPROTO
             func_800F9D88("Overwrite？", 0, 1);
 #elif TARGET != TARGET_PSP
@@ -679,6 +711,9 @@ static void func_80103ED4(void) {
     s32 memCardClose;
     s32 i;
     s32 case1_state;
+#ifdef PLATFORM_PSYZ
+    int origin;
+#endif
 
     switch (D_80137E4C) {
     case 0:
@@ -750,6 +785,26 @@ static void func_80103ED4(void) {
         break;
 
     case 4:
+#ifdef PLATFORM_PSYZ
+        // a cheated game leaves a clean file alone and takes its own one.
+        // D_8006C378 moves there, so the next saves stay in it.
+        origin = -1;
+        if (Cheat_Used()) {
+            i = CheatSave_Slot(
+                D_80097924, MEMCARD_ID, D_8006C378, g_Status.saveName,
+                g_CheatSaveChar >= 0 ? g_CheatSaveChar : g_PlayableCharacter,
+                GetMemcardFreeBlockCount(D_80097924) != 0, &origin);
+            if (i < 0) {
+                D_80137E54 = 4; // "No free file for a cheat save"
+                D_80137E4C = 10;
+                break;
+            }
+            if (i != D_8006C378) {
+                s_ToCheatFile = true;
+                D_8006C378 = i;
+            }
+        }
+#endif
         MakeMemcardPath(saveFile, D_8006C378);
         // careful with i here, it's not an iterator.
         if (MemcardDetectSave(D_80097924, saveFile, 0) == 1) {
@@ -764,6 +819,9 @@ static void func_80103ED4(void) {
         // I believe the rand() call here selects the icon on the save
         // in the save-select screen.
         StoreSaveData(g_Pix, D_8006C378, rand() & 0xF);
+#ifdef PLATFORM_PSYZ
+        CheatSave_Set(g_Pix, Cheat_Used(), origin);
+#endif
 #if TARGET == TARGET_PSP
         func_psp_090DFC68();
         if (MemcardWriteFile(D_80097924, 0, saveFile, g_Pix, 1, i, 1) != 0) {
@@ -1482,6 +1540,9 @@ void func_80105428(void) {
         if (func_8010E334(0x60, 0xA0) != 0) {
             D_80137EF0 = D_80097924;
             D_80137EF4 = D_8006C378;
+#ifdef PLATFORM_PSYZ
+            s_ToCheatFile = false;
+#endif
             g_PauseAllowed = false;
             if (D_80137EE0 == 0) {
                 D_800978C4 = 0;
@@ -1572,6 +1633,12 @@ void func_80105428(void) {
 #endif
             } else {
 #ifdef PLATFORM_PSYZ
+                if (CheatOverClean()) { // it asked "save?" already: no is no
+                    D_80097924 = D_80137EF0;
+                    D_8006C378 = D_80137EF4;
+                    D_801379BC = 0x101;
+                    break;
+                }
                 if (!func_80102EB8()) {
                     goto menu_alloc_failed;
                 }

@@ -3,6 +3,7 @@
 #ifdef PLATFORM_PSYZ
 #include <sfx.h>
 #include "../../pc/sound_settings.h"
+#include "../../pc/cheat_save.h"
 #endif
 
 // BSS
@@ -81,6 +82,9 @@ void HydrateSaveSummaryEntry(s32 port, s32 slot, s32 slotValue) {
 
     g_SaveSummary[port].slot[slot] = slotValue;
     save = (SaveData*)g_Pix;
+#ifdef PLATFORM_PSYZ
+    g_SaveCheat[port][slot] = CheatSave_Marked(save);
+#endif
     g_SaveSummary[port].icon[slot] = save->info.cardIcon;
     g_SaveSummary[port].stage[slot] = save->info.stage;
     g_SaveSummary[port].roomX[slot] = save->info.roomX;
@@ -366,6 +370,10 @@ s32 func_801B3A94(s32 arg0) {
     s32 ret;
     SaveData* save;
     bool create;
+#ifdef PLATFORM_PSYZ
+    static int marked, origin;
+    int to;
+#endif
 
     FntPrint("\nrstep:%d,%d,%d\n", g_MemCardRStep,
              D_801BB000 + (D_801BAFFC * 15), D_801BB008 + (D_801BB004 * 15));
@@ -399,6 +407,28 @@ s32 func_801B3A94(s32 arg0) {
                 g_MemCardRStep--;
             } else {
                 save = (SaveData*)g_Pix;
+#ifdef PLATFORM_PSYZ
+                // The file keeps its own mark: cheats that are on now do not
+                // change a copy or a new name. A copy is nobody's cheat file.
+                marked = CheatSave_Marked(save);
+                origin = D_801BAFFC == D_801BB004 && D_801BB000 == D_801BB008
+                             ? CheatSave_Origin(save)
+                             : -1;
+                // the game just cleared (arg0 == 1) was cheated: the clean
+                // file stays, the clear goes to the cheat file
+                if (arg0 == 1 && !marked && Cheat_Used()) {
+                    to = CheatSave_Slot(
+                        D_801BB004, MEMCARD_ID, D_801BB008, save->info.name,
+                        save->info.character, 1, &origin);
+                    if (to < 0) {
+                        fprintf(stderr, "[save] clear: no file for a cheat "
+                                        "save, the clean one is kept\n");
+                        return 1;
+                    }
+                    D_801BB008 = D_8006C378 = to;
+                    marked = 1;
+                }
+#endif
                 if (arg0 != 0) {
                     if (arg0 == 1) {
                         save->info.endGameFlags |= 1;
@@ -416,6 +446,9 @@ s32 func_801B3A94(s32 arg0) {
                 // existing save game unrelated to SOTN!
                 StoreSaveData(g_Pix, D_801BB00C, save->info.cardIcon);
 #endif
+#ifdef PLATFORM_PSYZ
+                CheatSave_Set(g_Pix, marked, origin);
+#endif
                 g_MemCardRetryCount = 10;
                 g_MemCardRStep++;
             }
@@ -429,6 +462,13 @@ s32 func_801B3A94(s32 arg0) {
             create = true;
         }
         MakeMemcardPath(saveFile, D_801BB008);
+#ifdef PLATFORM_PSYZ
+        if (arg0 == 1) { // no file list here, and the block may have moved
+            char path[40];
+            sprintf(path, "bu%d0:%s", D_801BB004, saveFile);
+            create = !CheatSave_Exists(path);
+        }
+#endif
         ret = MemcardWriteFile(D_801BB004, 0, saveFile, g_Pix, 1, create);
         if (ret != 0) {
             if (!g_MemCardRetryCount--) {

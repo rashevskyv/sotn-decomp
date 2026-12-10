@@ -31,6 +31,7 @@
 // transfer runs on its own thread, with one buffer dispatch per vsync. Each
 // connection handles one request and closes.
 #include <game.h>
+#include "cheat_save.h"
 #include "ini_keys.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -996,10 +997,19 @@ static bool Handle(int fd) {
         int MemcardDetectSave(s32 nPort, u8* expectedSaveName, s32 block);
         char name[32];
         int slot = Arg(query, "slot", D_8006C378), wr = -9, cl = 0;
+        int origin = -1;
         code = 409;
+        if (g_GameState == Game_Play && slot >= 0 && slot < 15 &&
+            Cheat_Used()) { // as the coffin: never over a clean file
+            slot = CheatSave_Slot(
+                D_80097924, MEMCARD_ID, slot, g_Status.saveName,
+                g_CheatSaveChar >= 0 ? g_CheatSaveChar : g_PlayableCharacter,
+                1, &origin);
+        }
         if (g_GameState == Game_Play && slot >= 0 && slot < 15) {
             MakeMemcardPath(name, slot);
             StoreSaveData((SaveData*)g_Pix, slot, 0);
+            CheatSave_Set(g_Pix, Cheat_Used(), origin);
             wr = MemcardWriteFile(D_80097924, 0, name, g_Pix, 1,
                                   MemcardDetectSave(D_80097924, name, 0) != 1);
             for (k = 0; !wr && k < 100 && !(cl = MemcardClose(D_80097924));

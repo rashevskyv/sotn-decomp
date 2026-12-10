@@ -470,6 +470,7 @@ set(SOURCE_FILES_PC
     src/pc/equip_sort.c
     src/pc/lang.c
     src/pc/cheats.c
+    src/pc/cheat_save.c
     src/pc/saturn_items.c
     src/pc/apron.c
     src/pc/editor_net.c

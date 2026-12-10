@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// A cheated save must never overwrite a clean one. Runs in an empty folder:
+// the card files are made here.
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include "cheat_save.h"
+
+#define ID "BASLUS-00067DRAX00"
+
+// "bu00:NAME" -> "NAME" in the current folder, one folder a port
+void Psyz_AdjustPath(char* dst, const char* src, int maxlen) {
+    snprintf(dst, maxlen, "%.4s_%s", src, src + 5);
+}
+
+static const char* Path(int slot) {
+    static char p[32];
+    snprintf(p, sizeof(p), "bu00:BASLUS-00067DRAX%d%d", slot / 10, slot % 10);
+    return p;
+}
+
+static unsigned char s_block[0x2000];
+
+static void Make(int marked, int origin, const char* name) {
+    memset(s_block, 0, sizeof(s_block));
+    s_block[0] = 'S';
+    s_block[1] = 'C';
+    strcpy((char*)s_block + 0x200, name);
+    CheatSave_Set(s_block, marked, origin);
+}
+
+static void Put(int slot, int marked, int origin, const char* name) {
+    char host[64];
+    FILE* f;
+    Make(marked, origin, name);
+    Psyz_AdjustPath(host, Path(slot), sizeof(host));
+    f = fopen(host, "wb");
+    assert(f && fwrite(s_block, 1, sizeof(s_block), f) == sizeof(s_block));
+    fclose(f);
+}
+
+static int Slot(int want, const char* name, int canCreate, int* origin) {
+    return CheatSave_Slot(0, ID, want, name, 0, canCreate, origin);
+}
+
+int main(void) {
+    int origin, i;
+
+    // an old save (zeros) is clean; the mark round-trips and clears
+    Make(0, -1, "alucard ");
+    assert(!CheatSave_Marked(s_block) && CheatSave_Origin(s_block) == -1);
+    CheatSave_Set(s_block, 1, 14);
+    assert(CheatSave_Marked(s_block) && CheatSave_Origin(s_block) == 14);
+    CheatSave_Set(s_block, 0, 3);
+    assert(!CheatSave_Marked(s_block));
+
+    // THE RULE: a marked block never goes over a clean save
+    Put(0, 0, -1, "alucard ");
+    Make(1, -1, "alucard ");
+    assert(!CheatSave_MayWrite(Path(0), s_block));
+    assert(CheatSave_MayWrite(Path(1), s_block)); // no file
+    Make(0, -1, "alucard ");
+    assert(CheatSave_MayWrite(Path(0), s_block)); // clean over clean
+
+    // clean target -> the first free block, which remembers the origin
+    assert(Slot(0, "alucard ", 1, &origin) == 1 && origin == 0);
+    Put(1, 1, origin, "alucard ");
+    // the next save of the cheated game stays there
+    assert(Slot(1, "alucard ", 1, &origin) == 1 && origin == 0);
+    // loaded the clean file again: the own cheat file, not a new one
+    assert(Slot(0, "alucard ", 1, &origin) == 1 && origin == 0);
+    // another name in block 0 does not take that cheat file
+    assert(Slot(0, "other   ", 1, &origin) == 2);
+    // a marked file may be replaced by a clean or a cheated save
+    Make(1, -1, "x");
+    assert(CheatSave_MayWrite(Path(1), s_block));
+    // an empty target is kept
+    assert(Slot(7, "alucard ", 1, &origin) == 7 && origin == -1);
+
+    // a full card: no slot, never a clean one
+    for (i = 2; i < 15; i++) {
+        Put(i, 0, -1, "alucard ");
+    }
+    assert(Slot(2, "alucard ", 1, &origin) == -1);
+    assert(Slot(0, "alucard ", 1, &origin) == 1); // the own file still works
+    Put(1, 0, -1, "alucard "); // now clean: the mark is gone with it
+    assert(Slot(0, "alucard ", 1, &origin) == -1);
+    assert(Slot(0, "alucard ", 0, &origin) == -1);
+    puts("cheat save ok");
+    return 0;
+}

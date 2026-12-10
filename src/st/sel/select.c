@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "sel.h"
 #ifdef PLATFORM_PSYZ
+#include "../../pc/cheat_save.h"
 void func_801B2700(s32 tpage, s32 otIdx);
 void DrawHint8x8(u8* str, s32 x, s32 y, s32 tge);
 void DrawSelectSerif(const u8* str, s32 count, s32 x, s32 y, s32 brightness);
@@ -12,6 +13,8 @@ static void DrawLocalizedHint(u8* str, s32 x, s32 y, s32 tge) {
         DrawString8x8(str, x, y, tge);
     }
 }
+// the mark of a save made with cheats, the same letter in every language
+static u8 s_CheatC[] = {CH('C'), 0xFF};
 // Leave a gap between the two rows of 8x11 digits in a save summary.
 #define SAVE_STAT_Y(y, dy) ((y) + (g_Lang ? (dy) : 0))
 #else
@@ -1407,6 +1410,11 @@ void func_801ADF94(s32 flags, s32 yOffset) {
                 prim = &g_PrimBuf[D_801BAF18[GFX_UNK_16][0]];
                 prim->y0 = y + 0x60;
                 func_801ACFBC(port, slot, 6);
+#ifdef PLATFORM_PSYZ
+                if (g_SaveCheat[port][slot]) {
+                    DrawLocalizedHint(s_CheatC, 0xFA, y + 0x62, 1);
+                }
+#endif
 #if VERSION >= VER_USPROTO
                 PrintFileSelectPlaceName(port, slot, y + 0x70);
 #endif
@@ -1511,6 +1519,11 @@ void func_801ADF94(s32 flags, s32 yOffset) {
                     DrawGlyph(
                         x, y, 0x10, 0x10, 0x80, 0x80, 0x200, 0xC, tge, color);
                 }
+#ifdef PLATFORM_PSYZ
+                if (icon >= 0 && g_SaveCheat[port][i]) { // saved with cheats
+                    DrawLocalizedHint(s_CheatC, x + 9, y + 8, 1);
+                }
+#endif
                 if (icon >= 0) {
                     DrawGlyph(x, y, 0x10, 0x10, icon * 0x10,
                               (D_801BAF08 % 3) * 0x10, icon + 0x220, 0x16, tge,
@@ -2441,7 +2454,14 @@ void Update(void) {
             if (g_pads[0].tapped & PAD_MENU_CONFIRM) {
                 port = D_801D6B04 / 15;
                 slot = D_801D6B04 % 15;
-                if (D_801BC3EC != D_801D6B04) {
+                if (D_801BC3EC != D_801D6B04
+#ifdef PLATFORM_PSYZ
+                    // a cheated file never replaces a clean one
+                    && !(g_SaveSummary[port].icon[slot] >= 0 &&
+                         g_SaveCheat[D_801BC3EC / 15][D_801BC3EC % 15] &&
+                         !g_SaveCheat[port][slot])
+#endif
+                ) {
                     if (g_SaveSummary[port].icon[slot] >= 0) {
 #if REGION == REGION_JP
                         func_801B25D4("データが上書きされますが", 4);

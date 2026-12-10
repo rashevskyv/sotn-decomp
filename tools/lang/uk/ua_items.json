@@ -48,7 +48,10 @@
     "blocks available．": "блоків．",
     "  Memory card": "Помилка",
     "  format error．": "форматування．",
-    "Obtained ": "Отримано «"
+    "Obtained ": "Отримано «",
+    "Saved as C．": "Збережено: C",
+    "No free file for": "Немає місця для",
+    "a cheat save．": "гри з читами．"
   },
   "MSGBOX": {
     "Magically sealed\\x81\\x44": "Запечатано магією.",
