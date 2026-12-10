@@ -61,8 +61,6 @@
  "fullscreen.help": "Вікно чи весь екран. Також клавіша F11.",
  "menu_fill_screen": "Меню на весь екран",
  "menu_fill_screen.help": "Меню паузи на весь широкий екран.",
- "room_edge_fade": "Затемнення країв",
- "room_edge_fade.help": "Чорне за краєм кімнати, край згасає.",
  "show_loading_text": "Напис завантаження",
  "show_loading_text.help": "Напис завантаження між етапами.",
  "minimap": "Мінікарта",

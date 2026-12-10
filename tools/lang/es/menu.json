@@ -61,8 +61,6 @@
  "fullscreen.help": "Ventana o completa. También F11.",
  "menu_fill_screen": "Menú panorámico",
  "menu_fill_screen.help": "El menú de pausa llena la pantalla.",
- "room_edge_fade": "Bordes fundidos",
- "room_edge_fade.help": "Negro fuera de la sala, borde suave.",
  "show_loading_text": "Texto de carga",
  "show_loading_text.help": "Muestra el texto al cargar una fase.",
  "minimap": "Minimapa",

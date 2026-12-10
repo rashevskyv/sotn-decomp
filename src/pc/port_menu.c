@@ -335,6 +335,10 @@ static const char* ResolveRow(const MjRow* j, MenuRow* r) {
     if (j->handler[0] && !(r->h = FindHandler(j->handler))) {
         return "unknown handler";
     }
+    // always on, in no menu (owner): a saved menu.json that lists it too
+    if (!strcmp(j->ini, "room_edge_fade")) {
+        return "this setting is not in the menu";
+    }
     if (j->ini[0]) {
         if (!PortIni_Find(j->ini, &key)) {
             return "unknown ini key";

@@ -43,7 +43,7 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   ok(M.serializeLayout(M.parseLayout(text).doc) === text, 'second save differs');
   ok(/^[\x00-\x7e]*$/.test(text), 'output is not ASCII');
   ok(M.validate(fresh()).length === 0, 'the built-in default has problems: ' + JSON.stringify(M.validate(fresh())));
-  ok(M.hiddenIds(fresh()).sort().join() === 'elevator_front,hud_liquid,jp_cards,map_hero_pulse,menu_fill_screen,relic_hint,relic_toggle,room_edge_fade,sound_rumble_panel',
+  ok(M.hiddenIds(fresh()).sort().join() === 'elevator_front,hud_liquid,jp_cards,map_hero_pulse,menu_fill_screen,relic_hint,relic_toggle,sound_rumble_panel',
      'the hidden rows of the default: ' + M.hiddenIds(fresh()));
 }
 

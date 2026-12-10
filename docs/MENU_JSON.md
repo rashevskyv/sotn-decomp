@@ -50,7 +50,7 @@ The built-in layout:
 ```
 title_options
   language
-  title_image          scale, aspect, fullscreen (PC), hd_textures, menu_fill_screen, room_edge_fade
+  title_image          scale, aspect, fullscreen (PC), hd_textures, menu_fill_screen
   title_sound          voice_set, music_source
   title_controls       key_bindings, button_marks, menu_confirm, stick_dpad, stick_dead, look_stick_range_px, rumble, rumble_test, background_input (PC)
   title_interface      minimap, relic_hint, map_hero_pulse, hud_liquid, relic_toggle, show_loading_text

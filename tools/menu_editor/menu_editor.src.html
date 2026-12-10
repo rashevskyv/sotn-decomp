@@ -518,6 +518,12 @@ const MenuModel = (() => {
   // Returns the notes of what it added, or false when it changed nothing.
   function upgrade(doc) {
     const d = JSON.parse(EMBED.defaultText), notes = [];
+    // ROOM EDGE FADE is in no menu (owner): the game skips such a row
+    for (const id of Object.keys(doc.rows)) if (doc.rows[id].ini === 'room_edge_fade') {
+      delete doc.rows[id];
+      for (const c of doc.cats) c.rows = c.rows.filter(x => x !== id);
+      notes.push('ROOM EDGE FADE is not a menu setting any more: removed');
+    }
     const addPage = id => {
       if (doc.cats.some(c => c.id === id) || doc.cats.length >= LIM.pages) return false;
       const page = d.categories.find(c => c.id === id);
