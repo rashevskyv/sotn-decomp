@@ -255,7 +255,8 @@ def preview():
     return {"font": font5x7(), **face_marks(), "serif": fonts, "words": words,
             "P": {n: ids[n] for n in ("P_ON", "P_OFF", "P_OK", "P_BACK", "P_BALANCE_PORT", "P_BALANCE_PS1",
                                       "P_BALANCE_SATURN", "P_BALANCE_CUSTOM", "P_MAX", "P_AUTO", "P_RESTART",
-                                      "P_RUMBLE_SOUND", "P_RUMBLE_DAMAGE", "P_RUMBLE_L", "P_RUMBLE_R", "P_SESSION")},
+                                      "P_RUMBLE_SOUND", "P_RUMBLE_DAMAGE", "P_RUMBLE_L", "P_RUMBLE_R", "P_SESSION",
+                                      "P_LANG_EN", "P_JAPANESE", "P_JP_CARDS")},
             "ini": ini_defaults(), "values": dump_values(layout, hds), "widths": value_widths(layout, hds)}
 
 

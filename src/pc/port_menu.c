@@ -3005,9 +3005,14 @@ enum {
     P_WARP_GO = 232, // the warp map: Телепортуватись, Обрати, no other warp
     P_WARP_PICK,
     P_WARP_NONE,
-    P_DIALOGSKIP, // 235: DIALOGUE SKIP
-    P_MENUFILL, // 236: MENU FILL
+    P_DIALOGSKIP,    // 235: DIALOGUE SKIP
+    P_MENUFILL,      // 236: MENU FILL
     P_SESSION = 651, // a cheat on until the program closes
+    P_LANG_EN,       // 652..654: the languages by name, in PCLANG order
+    P_LANG_UK,
+    P_LANG_ES,
+    P_JAPANESE, // 655: the JP voice set
+    P_JP_CARDS, // 656: the Japanese familiar cards
 };
 #define LINE_MAX 64
 #define MARK_ESC 0xFE
@@ -3400,9 +3405,18 @@ static void ValFullscreen(char* line, int it) {
 #endif
 
 static void ValVoice(char* line, int it) {
-    static const char* voices[VOICE_COUNT] = {"PS1 EN", "JP", "PSP EN"};
+    // languages by name, never a code (owner): PS1 ENGLISH, JAPANESE, PSP
+    // ENGLISH
+    static const char* const sets[VOICE_COUNT] = {"PS1 ", "", "PSP "};
     (void)it;
-    AddValue(line, -1, voices[g_VoiceSet]);
+    Add(line, "< ");
+    Add(line, sets[g_VoiceSet]);
+    if (g_VoiceSet == 1) {
+        AddW(line, P_JAPANESE, "JAPANESE");
+    } else {
+        AddW(line, P_LANG_EN, "ENGLISH");
+    }
+    Add(line, " >");
 }
 
 static void ValMusic(char* line, int it) {
@@ -3419,11 +3433,10 @@ static void ValMusic(char* line, int it) {
 }
 
 static void ValLanguage(char* line, int it) {
+    static const char* const names[PCLANG_COUNT] = {
+        "ENGLISH", "UKRAINIAN", "SPANISH"};
     (void)it;
-    AddValue(line, -1,
-             g_LangNext == PCLANG_UK   ? "UK"
-             : g_LangNext == PCLANG_ES ? "ES"
-                                       : "EN");
+    AddValue(line, P_LANG_EN + g_LangNext, names[g_LangNext]);
     if (g_LangNext != g_Lang) {
         Add(line, " ");
         AddW(line, P_RESTART, "RESTART");
@@ -3528,12 +3541,13 @@ static void ValBalance(char* line, int it) {
 
 static void ValJpCards(char* line, int it) {
     (void)it;
-    AddValue(line, g_JpCards == JP_CARDS_EXTRA ? 261
-                   : g_JpCards == JP_CARDS_OFF ? P_OFF
-                                               : -1,
+    AddValue(line,
+             g_JpCards == JP_CARDS_EXTRA ? 261
+             : g_JpCards == JP_CARDS_OFF ? P_OFF
+                                         : P_JP_CARDS,
              g_JpCards == JP_CARDS_EXTRA ? "EXTRA"
              : g_JpCards == JP_CARDS_OFF ? "OFF"
-                                         : "JP");
+                                         : "JAPANESE");
 }
 
 // room stitch is read when a stage loads
@@ -3859,7 +3873,10 @@ static int OnPage(const MjMenu* m, int p, const MenuRow* r, int depth) {
     int i;
     for (i = 0; i < m->cats[p].n_rows; i++) {
         const MjRow* d = &m->rows[m->cats[p].rows[i]];
-        if (!strcmp(d->id, r->id) || (d->ini[0] && !strcmp(d->ini, r->ini))) {
+        // by handler too: a renamed row with a developer handler (stitch,
+        // balance_set ...) and some other ini key still does its work
+        if (!strcmp(d->id, r->id) || (d->ini[0] && !strcmp(d->ini, r->ini)) ||
+            (d->handler[0] && r->h && !strcmp(d->handler, r->h->name))) {
             return 1;
         }
         // depth: pages that open each other must not run for ever

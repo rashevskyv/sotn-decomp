@@ -160,19 +160,22 @@ for (const lang of ['en', 'uk', 'es']) {
   set('look_stick_range_px', 'both', 77); ok(val('look_stick_range_px') === '< 77 >');
   set('scale', 'both', 1); ok(val('scale') === '  1 >');
   set('scale', 'both', 'max'); ok(val('scale') === '< MAX' && !P.value(doc, 'scale', 'en', 'pc').approx);
-  set('jp_cards', 'both', 'jp'); ok(val('jp_cards') === '< JP >');
+  set('jp_cards', 'both', 'jp'); ok(val('jp_cards') === '< JAPANESE >');
   set('jp_cards', 'both', 'off'); ok(val('jp_cards') === '< OFF >');
   set('rumble', 'both', 'damage'); ok(val('rumble') === '< DAMAGE >');
   // the voice set is taken as chosen (the clips are assumed): the note of the page says so
-  set('voice', 'both', 'jp'); ok(val('voice_set') === '< JP >' && P.value(doc, 'voice_set', 'en', 'pc').assumes === 'voice');
-  set('voice', 'both', 'psp'); ok(val('voice_set') === '< PSP EN >');
-  M.resetDefault(doc, 'voice'); ok(val('voice_set') === '< PS1 EN >' && !P.value(doc, 'voice_set', 'en', 'pc').assumes);
+  set('voice', 'both', 'jp'); ok(val('voice_set') === '< JAPANESE >' && P.value(doc, 'voice_set', 'en', 'pc').assumes === 'voice');
+  set('voice', 'both', 'psp'); ok(val('voice_set') === '< PSP ENGLISH >');
+  M.resetDefault(doc, 'voice'); ok(val('voice_set') === '< PS1 ENGLISH >' && !P.value(doc, 'voice_set', 'en', 'pc').assumes);
   ok(/The preview assumes the selected voice clips are installed/.test(page) && !/\(scale, aspect, voice\.\.\.\)/.test(page), 'the note of the page');
   // the language: no override shows the viewed language (as the dump); an override shows its word, and a restart when it is not the viewed one
-  ok(['en', 'uk', 'es'].every(l => val('language', l) === P.toDump(l, P.add([], l, '< ' + l.toUpperCase() + ' >'))), 'no override: the viewed language');
+  // a language by its name in the viewed language, never its code (owner)
+  const langVal = (l, i, en) => P.toDump(l, P.add(P.word(P.add([], l, '< '), l, P.D.P.P_LANG_EN + i, en), l, ' >'));
+  ok(['en', 'uk', 'es'].every((l, i) => val('language', l) === langVal(l, i, ['ENGLISH', 'UKRAINIAN', 'SPANISH'][i])), 'no override: the viewed language');
+  ok(!/< (EN|UK|ES) >/.test(val('language', 'en')), 'no language code');
   set('language', 'pc', 'es');
-  ok(val('language', 'en', 'pc') === '< ES > RESTART', val('language', 'en', 'pc'));
-  ok(val('language', 'es', 'pc') === P.toDump('es', P.add([], 'es', '< ES >')) && val('language', 'en', 'switch') === '< EN >', 'es default: no restart in es, none on the Switch');
+  ok(val('language', 'en', 'pc') === '< SPANISH > RESTART', val('language', 'en', 'pc'));
+  ok(val('language', 'es', 'pc') === langVal('es', 2, 'SPANISH') && val('language', 'en', 'switch') === '< ENGLISH >', 'es default: no restart in es, none on the Switch');
   // a row that a saved layout moved, renamed or rewired shows by its handler, not by its id or ini key
   const d2 = M.def();
   d2.rows.look_stick_range_px.ini = 'stick_dead'; d2.rows.moved = { ...d2.rows.rumble_balance }; delete d2.rows.rumble_balance;

@@ -190,9 +190,18 @@ static void CaptureDriftRecord(DriftRecord* out) {
 
 static u32 ModFingerprint(void) {
     const s32 settings[] = {
-        g_WideX,        g_WideY,        g_RoomStitch,   g_SkipCdRooms,
-        g_JpCards,      g_Cheat.refill, g_Cheat.invincible,
-        g_Cheat.walls,  g_Cheat.items,  g_Cheat.map,    g_Cheat.skipPrologue,
+        g_WideX,
+        g_WideY,
+        g_RoomStitch,
+        g_SkipCdRooms,
+        // a cheat ON (1) and ON FOR THIS SESSION (2) play the same
+        g_JpCards,
+        !!g_Cheat.refill,
+        !!g_Cheat.invincible,
+        !!g_Cheat.walls,
+        !!g_Cheat.items,
+        !!g_Cheat.map,
+        g_Cheat.skipPrologue,
         g_Cheat.character,
     };
     u32 hash = 2166136261u;

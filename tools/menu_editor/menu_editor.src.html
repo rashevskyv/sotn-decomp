@@ -1164,7 +1164,14 @@ const PLAT_NAME = { pc: 'PC', switch: 'Switch' };
 const isToggleKey = k => k.type === 'int' && k.min === 0 && k.max === 1 && !k.extra.length;
 const isSessionKey = k => String(k.key).startsWith('cheat_') && k.max === 2;
 const SESSION_WORDS = ['OFF', 'ON', 'ON FOR THIS SESSION'];
-const dWord = (k, v) => isToggleKey(k) ? (v ? 'ON' : 'OFF') : isSessionKey(k) ? SESSION_WORDS[v] || String(v) : String(v);
+// a language is shown by its name, never by its code (owner); the file keeps the code
+const CHOICE_NAMES = {
+  language: { en: langName('en'), uk: langName('uk'), es: langName('es') },
+  voice: { ps1: 'PS1, ' + langName('en'), jp: 'Японська', psp: 'PSP, ' + langName('en') },
+  jp_cards: { jp: 'Японські' },
+};
+const choiceName = (k, v) => (CHOICE_NAMES[k.key] || {})[v] || String(v);
+const dWord = (k, v) => isToggleKey(k) ? (v ? 'ON' : 'OFF') : isSessionKey(k) ? SESSION_WORDS[v] || String(v) : choiceName(k, v);
 function lockSvg() {
   const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path');
   s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', '14'); s.setAttribute('height', '14'); s.setAttribute('aria-hidden', 'true');
@@ -1191,7 +1198,7 @@ function dControl(k, plat, v, tab) {
       ...SESSION_WORDS.map((w, i) => h('option', { value: String(i), selected: i === +v }, w))));
   } else if (k.type === 'choice') {
     ctl.append(h('select', { tabindex: tab, 'data-dctl': id, 'aria-label': label, onchange: ev => changeDefault(k, plat, ev.target.value) },
-      ...M.defaultWords(k).map(w => h('option', { value: w, selected: w === v }, w))));
+      ...M.defaultWords(k).map(w => h('option', { value: w, selected: w === v }, choiceName(k, w)))));
   } else {
     const word = typeof v === 'string', back = M.builtinDefault(k.key, plat === 'switch' ? 'switch' : 'pc');
     const num = h('input', { type: 'number', min: String(k.min), max: String(k.max), step: '1', value: word ? '' : String(v), disabled: word,
@@ -2134,11 +2141,14 @@ const MenuPreview = (() => {
         return word(add([], lang, '< '), lang, W.P_AUTO, 'AUTO');
       case 'language': { // no override: the dump asks for the viewed language; an override that is not it waits for a restart
         const names = ['en', 'uk', 'es'], next = MM.defaultChanged(doc, 'language', plat) ? names.indexOf(v) : names.indexOf(lang);
-        const out = addValue(-1, names[next].toUpperCase());
+        const out = addValue(W.P_LANG_EN + next, ['ENGLISH', 'UKRAINIAN', 'SPANISH'][next]);
         return names[next] === lang ? out : word(add(out, lang, ' '), lang, W.P_RESTART, 'RESTART');
       }
       case 'voice': { // the set as chosen: Voice_SetAvailable (the clips voice/<set>/358.pcm) is assumed true
-        const i = Math.max(0, ['ps1', 'jp', 'psp'].indexOf(v)), out = addValue(-1, ['PS1 EN', 'JP', 'PSP EN'][i]);
+        // ValVoice: "< PS1 " + ENGLISH + " >", "< " + JAPANESE + " >"
+        const i = Math.max(0, ['ps1', 'jp', 'psp'].indexOf(v));
+        const out = add(i === 1 ? word(add([], lang, '< '), lang, W.P_JAPANESE, 'JAPANESE')
+          : word(add([], lang, ['< PS1 ', '', '< PSP '][i]), lang, W.P_LANG_EN, 'ENGLISH'), lang, ' >');
         if (i) out.assumes = 'voice';
         return out;
       }
@@ -2164,7 +2174,7 @@ const MenuPreview = (() => {
         return add(add(word(out, lang, W.P_RUMBLE_R, 'R'), lang, `${balance < 0 ? 100 + balance : 100}`), lang, ' >');
       }
       case 'jp_cards':
-        return v === 'extra' ? addValue(261, 'EXTRA') : v === 'off' ? addValue(W.P_OFF, 'OFF') : addValue(-1, 'JP');
+        return v === 'extra' ? addValue(261, 'EXTRA') : v === 'off' ? addValue(W.P_OFF, 'OFF') : addValue(W.P_JP_CARDS, 'JAPANESE');
     }
     return null;
   }
@@ -2634,7 +2644,7 @@ function note(w) {
   parts.push(nd ? `Values: the ${V.plat === 'pc' ? 'PC' : 'Switch'} defaults, ${nd} changed.` : 'Values: the built-in defaults.');
   if (sc.rows.some(r => r.value && r.value.approx)) parts.push('A changed default of a row that C code draws (aspect, music, relic switch...) shows as the plain word; the game may write it a little differently.');
   if (sc.rows.some(r => r.value && S.doc.rows[r.id].handler === 'scale')) parts.push('The game may limit the configured scale to fit the display.');
-  if (sc.rows.some(r => r.value && r.value.assumes === 'voice')) parts.push('The preview assumes the selected voice clips are installed. The game uses PS1 EN when the clips are missing.');
+  if (sc.rows.some(r => r.value && r.value.assumes === 'voice')) parts.push('The preview assumes the selected voice clips are installed. The game uses PS1 English when the clips are missing.');
   el.replaceChildren(parts.join(' '));
   if (over.length) {
     const s = document.createElement('div'); s.className = 'over';
