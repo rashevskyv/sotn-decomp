@@ -1143,9 +1143,9 @@ void Music_LogLoop(void);
 void Music_Save(s32 slot);
 s32 Music_Resume(s32 slot);
 bool Music_Playing(void);
-// the last track started: its id and the music file stem ("": the XA plays)
+// The last track id and its Saturn title or enhanced music file stem.
 const char* Music_NowFile(s32* id);
-// music/<ID> files exist (the MUSIC switch of the port menu is live)
+// Replacement files exist (the MUSIC switch of the port menu is live).
 bool Music_FilesAvailable(void);
 extern int g_MusicFiles; // 0 original (disc XA), 1 enhanced (music/<ID> files)
 // the menu switched the source: 1 once, the track plays again
@@ -1156,12 +1156,25 @@ double Music_WallMs(void);
 // true = the Saturn WAV of *id plays; false = the PS1 engine plays *id (it
 // can now hold the PS1 stand-in).
 bool SaturnSfx_Play(s16* id, s32 vol, s32 pan);
-// the Skeleton Leader's track (Saturn SD2B.PCM): the music id after the
-// Saturn stage pair 0x533/0x534, file data/ST/STAGE15/music/535.wav
-#define SATURN_BOSS_MUSIC 0x535
-// Saturn Maria's castle entrance track (Saturn SD2C.PCM, music 0x12C of
-// func_060727DC): file data/SATURN/music/537.wav
-#define SATURN_MARIA_MUSIC 0x537
+// Each streaming music id reserves the following id for its XA loop config.
+enum {
+    SATURN_LEGACY_STAGE_MUSIC = 0x533,
+    SATURN_BOSS_MUSIC = 0x535,
+    SATURN_MARIA_MUSIC = 0x537,
+    SATURN_GARDEN_MUSIC = 0x539,
+    SATURN_REVERSE_GARDEN_MUSIC = 0x53B,
+    SATURN_PRISON_A_MUSIC = 0x53D,
+    SATURN_REVERSE_PRISON_MUSIC = 0x53F,
+    SATURN_PRISON_B_MUSIC = 0x541,
+    SATURN_RICHTER_MUSIC = 0x543,
+    SATURN_LIBRARIAN_MUSIC = 0x545,
+    SATURN_MUSIC_END = 0x547,
+};
+bool Music_SelectSaturn(s16 id, s16 fallback);
+void Music_SaturnStageEntry(bool prison, bool library, bool libraryCard);
+s16 Music_PrisonTrack(void);
+bool Music_LibraryCardArrival(void);
+void Music_SetLegacySaturnName(s16 track);
 unsigned Psyz_SpuTicks(void); // psyz/audio.h: output frames mixed so far
 // Button marks of the menus (src/pc/buttons.c), saved as buttons = in
 // sotn.ini. Mark b: the PS button of g_ChButtons (0..7), 8 Select, 9 Start,

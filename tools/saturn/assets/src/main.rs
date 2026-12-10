@@ -379,6 +379,7 @@ enum AudioCommand {
         /// retail pcm path
         source_path: PathBuf,
     },
+    ExportVorbis { source_path: PathBuf, output: PathBuf },
     ExportXa {
         source_path: PathBuf,
         output_dir: PathBuf,
@@ -448,6 +449,9 @@ fn run(cli: Cli) -> saturn_assets::Result<()> {
         }) => {
             audio::verify(&manifest, &source_path)?;
             println!("verify passed: exact retail match");
+        }
+        Command::Audio(AudioCommand::ExportVorbis { source_path, output }) => {
+            audio::export_vorbis(&source_path, &output)?;
         }
         Command::Audio(AudioCommand::ExportXa {
             source_path,

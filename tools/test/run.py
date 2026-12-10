@@ -41,7 +41,7 @@ HD_NAME = re.compile(r"^(?P<free>.+?)__(?P<rect>\d+_\d+_\d+x\d+_(?:4|8|16))_(?P<
                      r"(?:_c(?P<clut>[0-9a-f]{8}))?\.png$")
 HD_MAX = 2048
 HD_PACK_DIRS = {"tools/lang/textures/uk", "tools/lang/textures/en", "tools/lang/textures/common"}
-NO_GIT_EXT = (".pcm", ".mp3", ".flac", ".at3", ".at9", ".wav", ".xa")
+NO_GIT_EXT = (".pcm", ".mp3", ".flac", ".at3", ".at9", ".wav", ".ogg", ".xa")
 NO_GIT_NAMES = ("art.bin", "ps1vram_uk.bin")
 
 

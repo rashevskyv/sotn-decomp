@@ -464,6 +464,7 @@ set(SOURCE_FILES_PC
     src/pc/voice.c
     src/pc/music.c
     src/pc/music_hall.c
+    src/pc/saturn_music.c
     src/pc/saturn_sfx.c
     src/pc/sfx_rumble.c
     src/pc/equip_sort.c
@@ -3115,6 +3116,13 @@ add_executable(${PROJECT_NAME}
     ${SOURCE_FILES_CORE}
     src/pc/rewind_hi.c)
 
+add_library(sotn_vorbis STATIC src/pc/stb_vorbis.c)
+target_compile_definitions(sotn_vorbis PRIVATE STB_VORBIS_NO_PUSHDATA_API)
+if(NOT MSVC)
+    target_link_libraries(sotn_vorbis PUBLIC m)
+endif()
+target_link_libraries(${PROJECT_NAME} PRIVATE sotn_vorbis)
+
 if(NOT CMAKE_CROSSCOMPILING)
     add_executable(sfx_rumble_test EXCLUDE_FROM_ALL
         src/pc/sfx_rumble_test.c src/pc/sfx_rumble.c src/pc/sound_settings.c)
@@ -3123,12 +3131,12 @@ if(NOT CMAKE_CROSSCOMPILING)
     add_executable(equip_sort_test EXCLUDE_FROM_ALL
         src/pc/equip_sort_test.c src/pc/equip_sort.c)
     add_executable(music_hall_test EXCLUDE_FROM_ALL
-        src/pc/music_hall_test.c src/pc/music_hall.c)
+        src/pc/music_hall_test.c src/pc/music_hall.c src/pc/music.c src/pc/saturn_music.c)
     target_include_directories(music_hall_test PRIVATE include src/dra)
     target_compile_definitions(music_hall_test PRIVATE
         PLATFORM_PSYZ _internal_version_us __psyz
         SOTN_DATA_DIR="${SOTN_RUNTIME_DATA_DIR}")
-    target_link_libraries(music_hall_test PRIVATE psyz)
+    target_link_libraries(music_hall_test PRIVATE psyz sotn_vorbis)
 endif()
 
 if(PSYZ_STATIC_MODULES)

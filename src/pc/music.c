@@ -11,10 +11,8 @@
 // file that does not hold it is not played, the XA plays. The game's
 // timers (D_8013AE90, D_8013AEF4) still run: their loop reads keep the file
 // at its position. The pause stack of CdSoundCommand12 keeps the position.
-// The Saturn boss track SATURN_BOSS_MUSIC plays data/ST/STAGE15/music/535.wav
-// (tools/saturn/saturn_audio.py) the same way, also with music_files = 0.
-// So does Saturn Maria's entrance track SATURN_MARIA_MUSIC,
-// data/SATURN/music/537.wav.
+// The Saturn stages and Music Hall share data/SATURN/music/SD*.ogg.
+// Saturn playback is independent of the PS1 enhanced music setting.
 #include <game.h>
 #include <psyz/audio.h>
 #include <psyz/cd.h>
@@ -32,6 +30,7 @@
 #define DR_FLAC_IMPLEMENTATION
 #define DR_FLAC_NO_OGG
 #include "dr_flac.h"
+#include "saturn_music.h"
 
 extern int g_MusicFiles; // wide.c, sotn.ini music_files
 extern XaMusicConfig g_XaMusicConfigs[];
@@ -67,6 +66,8 @@ s16 Music_ScaleMariaVolume(s16 volume) {
 typedef struct {
     s32 id; // 0: free
     short* pcm;
+    SaturnStream* saturn;
+    bool enhanced;
     size_t ready, frames; // decoded frames (under the audio lock), allocated
     size_t start, loop_a, loop_b; // loops.txt; loop_b 0: no loop points
     size_t a, b;                  // as played: b 0 plays once
@@ -87,18 +88,120 @@ static struct {
 } saved[2];
 static u8 missing_logged[0x41];
 
-// what the debug overlay shows: the id of the last track started and the file
-// stem of the music file that plays it ("" : the XA). Set on the main thread
-// in Music_Start and Music_Resume only; the decode thread never touches them.
+typedef struct {
+    s16 id;
+    const char* title;
+    const char* ogg;
+    const char* stem;
+    const char* legacyWav;
+    const char* hallWav;
+    const char* legacyLoops;
+} SaturnTrackFile;
+
+#define SATURN_FILE(trackId, name, source)                                     \
+    .id = trackId, .title = name, .ogg = SATURN_OGG(source), .stem = source
+static const SaturnTrackFile saturnTracks[] = {
+    {SATURN_FILE(SATURN_BOSS_MUSIC, "Bloody Tears remix 2", "SD2B"),
+     .legacyWav = SATURN_BOSS_LEGACY_WAV, .hallWav = SATURN_HALL_WAV(41),
+     .legacyLoops = SOTN_DATA_DIR "/ST/STAGE15/music/loops.txt"},
+    {SATURN_FILE(SATURN_MARIA_MUSIC, "Vampire Killer rmx 2", "SD2C"),
+     .legacyWav = SATURN_MARIA_LEGACY_WAV, .hallWav = SATURN_HALL_WAV(37),
+     .legacyLoops = SOTN_DATA_DIR "/SATURN/music/loops.txt"},
+    {SATURN_FILE(SATURN_GARDEN_MUSIC, "Vampire Killer rmx 1", "SD25"),
+     .hallWav = SATURN_HALL_WAV(36)},
+    {SATURN_FILE(SATURN_REVERSE_GARDEN_MUSIC, "Beginning remix 1", "SD29"),
+     .hallWav = SATURN_HALL_WAV(38)},
+    {SATURN_FILE(SATURN_PRISON_A_MUSIC, "Chaconne c-moll A", "SD26")},
+    {SATURN_FILE(SATURN_REVERSE_PRISON_MUSIC, "Vampire Killer rmx 2", "SD2C"),
+     .hallWav = SATURN_HALL_WAV(37)},
+    {SATURN_FILE(SATURN_PRISON_B_MUSIC, "Chaconne c-moll B", "SD27")},
+    {SATURN_FILE(SATURN_RICHTER_MUSIC, "Bloody Tears remix 1", "SD2A"),
+     .hallWav = SATURN_HALL_WAV(40)},
+    {SATURN_FILE(SATURN_LIBRARIAN_MUSIC, "Master Librarian", "SD24"),
+     .hallWav = SATURN_HALL_WAV(34)},
+};
+#undef SATURN_FILE
+
+static const SaturnTrackFile* SaturnTrack(s32 id) {
+    for (int i = 0; i < LEN(saturnTracks); i++) {
+        if (saturnTracks[i].id == id) {
+            return &saturnTracks[i];
+        }
+    }
+    return NULL;
+}
+
+typedef enum { AUDIO_FLAC, AUDIO_WAV, AUDIO_OGG, AUDIO_MP3 } AudioFormat;
+static const char* const enhancedExtensions[] = {"flac", "wav", "ogg", "mp3"};
+
+static void EnhancedPath(
+    char* path, size_t size, const char* stem, AudioFormat format) {
+    snprintf(path, size, "music/%s.%s", stem, enhancedExtensions[format]);
+}
+
+static bool EnhancedFileExists(const char* stem) {
+    char path[32];
+    for (int format = 0; format < LEN(enhancedExtensions); format++) {
+        EnhancedPath(path, sizeof(path), stem, format);
+        if (SaturnMusic_FileExists(path)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool Music_EnhancedAvailable(const char* stem) {
+    return g_MusicFiles && EnhancedFileExists(stem);
+}
+
+bool Music_SelectSaturn(s16 id, s16 fallback) {
+    const SaturnTrackFile* track = SaturnTrack(id);
+    if (!track || fallback < 0x300 || fallback >= SATURN_MUSIC_END - 1 ||
+        (!Music_EnhancedAvailable(track->stem) &&
+         !SaturnMusic_FileExists(track->ogg) &&
+         !SaturnMusic_FileExists(track->legacyWav) &&
+         !SaturnMusic_FileExists(track->hallWav))) {
+        return false;
+    }
+    g_XaMusicConfigs[id - 0x300] = g_XaMusicConfigs[fallback - 0x300];
+    g_XaMusicConfigs[id + 1 - 0x300] = g_XaMusicConfigs[fallback + 1 - 0x300];
+    return true;
+}
+
+static bool s_InPrison, s_NextPrisonB, s_CardArrival;
+static s16 s_PrisonTrack = SATURN_PRISON_A_MUSIC;
+static s16 s_LegacyName;
+
+void Music_SaturnStageEntry(bool prison, bool library, bool libraryCard) {
+    if (prison && !s_InPrison) {
+        s_PrisonTrack =
+            s_NextPrisonB ? SATURN_PRISON_B_MUSIC : SATURN_PRISON_A_MUSIC;
+        s_NextPrisonB = !s_NextPrisonB;
+    }
+    s_InPrison = prison;
+    s_CardArrival = library && (libraryCard || s_CardArrival);
+}
+
+s16 Music_PrisonTrack(void) { return s_PrisonTrack; }
+bool Music_LibraryCardArrival(void) { return s_CardArrival; }
+void Music_SetLegacySaturnName(s16 track) { s_LegacyName = track; }
+
+// The overlay uses this name for Saturn and the file stem for enhanced PS1.
 static s32 s_NowId;
-static char s_NowName[8];
-extern s16 g_PlayingXaBgmId; // dra/bss.c
+static char s_NowStem[8];
+static const char* s_NowName = "";
+extern s16 g_PlayingXaBgmId;
 static void SetNow(s32 id, bool file) {
+    const SaturnTrackFile* track =
+        SaturnTrack(id == SATURN_LEGACY_STAGE_MUSIC ? s_LegacyName : id);
     s_NowId = id;
-    if (file) {
-        snprintf(s_NowName, sizeof(s_NowName), "%03X", id);
+    if (track && (file || id == SATURN_LEGACY_STAGE_MUSIC)) {
+        s_NowName = track->title;
+    } else if (file) {
+        snprintf(s_NowStem, sizeof(s_NowStem), "%03X", id);
+        s_NowName = s_NowStem;
     } else {
-        s_NowName[0] = 0;
+        s_NowName = "";
     }
 }
 const char* Music_NowFile(s32* id) {
@@ -150,9 +253,15 @@ static int SDLCALL Decode(void* arg) {
 }
 
 static void Free(Track* t) {
-    SDL_SetAtomicInt(&t->stop, 1);
-    SDL_WaitThread(t->thread, NULL);
-    free(t->pcm);
+    if (t->saturn) {
+        SaturnMusic_Close(t->saturn);
+    } else {
+        SDL_SetAtomicInt(&t->stop, 1);
+        if (t->thread) {
+            SDL_WaitThread(t->thread, NULL);
+        }
+        free(t->pcm);
+    }
     memset(t, 0, sizeof(*t));
 }
 
@@ -161,7 +270,9 @@ static void Free(Track* t) {
 void Music_Shutdown(void) {
     int i;
     for (i = 0; i < N_TRACKS; i++) {
-        if (tracks[i].thread) {
+        if (tracks[i].saturn) {
+            SaturnMusic_Join(tracks[i].saturn);
+        } else if (tracks[i].thread) {
             SDL_SetAtomicInt(&tracks[i].stop, 1);
             SDL_WaitThread(tracks[i].thread, NULL);
             tracks[i].thread = NULL;
@@ -204,46 +315,41 @@ static void Loops(Track* t, const char* path) {
     fclose(f);
 }
 
-// the Saturn tracks (tools/saturn/saturn_audio.py): one WAV, read whole
-static bool SaturnTrack(s32 id) {
-    return id == SATURN_BOSS_MUSIC || id == SATURN_MARIA_MUSIC;
-}
-
 static bool OpenSaturn(Track* t) {
-    const char* dir = t->id == SATURN_MARIA_MUSIC
-                          ? SOTN_DATA_DIR "/SATURN/music"
-                          : SOTN_DATA_DIR "/ST/STAGE15/music";
-    char path[256], loops[256];
-    SDL_AudioSpec spec;
-    Uint8* wav;
-    Uint32 len;
-
-    snprintf(path, sizeof(path), "%s/%03X.wav", dir, t->id);
-    if (!SDL_LoadWAV(path, &spec, &wav, &len)) {
+    const SaturnTrackFile* track = SaturnTrack(t->id);
+    const char* path = track->ogg;
+    SaturnStream* stream = SaturnMusic_Open(path, NULL);
+    if (!stream) {
+        path = track->legacyWav;
+        stream = SaturnMusic_Open(NULL, path);
+    }
+    if (!stream) {
+        path = track->hallWav;
+        stream = SaturnMusic_Open(NULL, path);
+    }
+    if (!stream) {
         return false;
     }
-    t->pcm = spec.format == SDL_AUDIO_S16 && spec.channels == 2 &&
-                     spec.freq == RATE && len >= RATE * 4
-                 ? malloc(len)
-                 : NULL;
-    if (t->pcm) {
-        memcpy(t->pcm, wav, len);
-        t->frames = t->ready = len / 4;
-        t->level = 256;
-        snprintf(loops, sizeof(loops), "%s/loops.txt", dir);
-        Loops(t, loops);
+    t->saturn = stream;
+    t->pcm = stream->pcm;
+    t->frames = stream->frames;
+    t->level = 256;
+    if (stream->vorbis) {
+        t->loop_a = stream->loopStart;
+        t->loop_b = stream->frames;
+    } else if (path == track->legacyWav && track->legacyLoops) {
+        Loops(t, track->legacyLoops);
         if (t->loop_b > t->frames || t->loop_a >= t->loop_b) {
             t->loop_a = t->loop_b = 0;
         }
-        fprintf(stderr, "[music] %03X: file %s, %.1f s, %s\n", t->id, path,
-                (double)t->frames / RATE,
-                t->loop_b ? "loop points" : "no loop points");
-    } else {
-        fprintf(stderr, "[music] %03X: %s: not 44100 Hz s16 stereo\n", t->id,
-                path);
     }
-    SDL_free(wav);
-    return t->pcm != NULL;
+    fprintf(stderr, "[music] %03X: %s, file %s, %.1f s\n", t->id, track->title,
+            path, (double)t->frames / RATE);
+    return true;
+}
+
+static const size_t* TrackReady(const Track* t) {
+    return t->saturn ? &t->saturn->ready : &t->ready;
 }
 
 // The PS1 loop (func_80133FCC, CdSoundCommand6): a mode 1 track plays its
@@ -255,11 +361,15 @@ static bool OpenSaturn(Track* t) {
 // false when the file is shorter (the soundtrack edit lacks the loop part).
 // closes a file that Open does not play
 static Track* Drop(Track* t) {
-    free(t->pcm);
-    if (t->flac) {
-        drflac_close(t->flac);
+    if (t->saturn) {
+        SaturnMusic_Close(t->saturn);
     } else {
-        drmp3_uninit(&t->mp3);
+        free(t->pcm);
+        if (t->flac) {
+            drflac_close(t->flac);
+        } else {
+            drmp3_uninit(&t->mp3);
+        }
     }
     memset(t, 0, sizeof(*t));
     return NULL;
@@ -291,51 +401,145 @@ static bool TableLoop(Track* t) {
     return t->loop_b <= t->frames;
 }
 
-static Track* Open(s32 id) {
-    char path[32];
-    unsigned rate = 0;
-    drmp3_uint64 n = 0;
-    Track* t = NULL;
-    int i;
+static unsigned Le32(const unsigned char* p) {
+    return (unsigned)p[0] | (unsigned)p[1] << 8 | (unsigned)p[2] << 16 |
+           (unsigned)p[3] << 24;
+}
+
+static unsigned VorbisNominalBitrate(const char* path) {
+    FILE* file = fopen(path, "rb");
+    unsigned char page[27], packet[24];
+    unsigned bitrate = 0;
+    if (!file) {
+        return 0;
+    }
+    if (fread(page, 1, sizeof(page), file) == sizeof(page) &&
+        !memcmp(page, "OggS", 4) && fseek(file, page[26], SEEK_CUR) == 0 &&
+        fread(packet, 1, sizeof(packet), file) == sizeof(packet) &&
+        packet[0] == 1 && !memcmp(packet + 1, "vorbis", 6)) {
+        unsigned nominal = Le32(packet + 20);
+        if (nominal <= 1000000) {
+            bitrate = (nominal + 500) / 1000;
+        }
+    }
+    fclose(file);
+    return bitrate;
+}
+
+static unsigned WavScore(const char* path) {
+    FILE* file = fopen(path, "rb");
+    unsigned char riff[12], header[8], format[12];
+    unsigned score = 0;
+    if (!file) {
+        return 0;
+    }
+    if (fread(riff, 1, sizeof(riff), file) == sizeof(riff) &&
+        !memcmp(riff, "RIFF", 4) && !memcmp(riff + 8, "WAVE", 4)) {
+        while (fread(header, 1, sizeof(header), file) == sizeof(header)) {
+            unsigned bytes = Le32(header + 4);
+            if (!memcmp(header, "fmt ", 4) && bytes >= sizeof(format) &&
+                fread(format, 1, sizeof(format), file) == sizeof(format)) {
+                unsigned tag = format[0] | format[1] << 8;
+                score = tag == 1 || tag == 3 || tag == 0xFFFE
+                            ? 5000
+                            : Le32(format + 8) / 125;
+                break;
+            }
+            if (bytes >= 0x7FFFFFFF ||
+                fseek(file, bytes + (bytes & 1), SEEK_CUR)) {
+                break;
+            }
+        }
+    }
+    fclose(file);
+    return score;
+}
+
+static unsigned EnhancedBitrate(const char* path, AudioFormat format) {
+    SDL_PathInfo file;
+    if (!SDL_GetPathInfo(path, &file) || file.type != SDL_PATHTYPE_FILE) {
+        return 0;
+    }
+    if (format == AUDIO_FLAC) {
+        return 5001;
+    }
+    if (format == AUDIO_WAV) {
+        return WavScore(path);
+    }
+    size_t frames;
+    Uint64 bytes = file.size;
+    if (format == AUDIO_OGG) {
+        frames = SaturnMusic_OggFrames(path);
+        if (frames) {
+            unsigned nominal = VorbisNominalBitrate(path);
+            if (nominal) {
+                return nominal;
+            }
+        }
+    } else {
+        drmp3 mp3;
+        if (!drmp3_init_file(&mp3, path, NULL)) {
+            return 0;
+        }
+        if (mp3.sampleRate == RATE && mp3.isCBR) {
+            unsigned bitrate = drmp3_hdr_bitrate_kbps(mp3.decoder.header);
+            drmp3_uninit(&mp3);
+            return bitrate;
+        }
+        frames = mp3.sampleRate == RATE ? drmp3_get_pcm_frame_count(&mp3) : 0;
+        if (mp3.streamLength <= file.size &&
+            mp3.streamLength > mp3.streamStartOffset) {
+            bytes = mp3.streamLength - mp3.streamStartOffset;
+        }
+        drmp3_uninit(&mp3);
+    }
+    if (!frames) {
+        return 0;
+    }
+    // Compare in whole kb/s, keeping Vorbis before MP3 on ties.
+    return (unsigned)(bytes * 8.0 * RATE / frames / 1000 + 0.5);
+}
+
+static Track* OpenEnhancedFile(
+    Track* t, const char* path, AudioFormat format, bool ps1Loop) {
+    unsigned rate = RATE;
+    drmp3_uint64 frames;
+    s32 id = t->id;
     Uint64 t0 = SDL_GetTicksNS();
 
-    for (i = 0; i < N_TRACKS && !t; i++) {
-        t = tracks[i].id ? NULL : &tracks[i];
-    }
-    if (!t) {
-        return NULL; // all held: the XA plays
-    }
-    t->id = id;
-    if (SaturnTrack(id)) {
-        if (OpenSaturn(t)) {
-            return t;
+    if (format == AUDIO_FLAC) {
+        t->flac = drflac_open_file(path, NULL);
+        if (!t->flac) {
+            return Drop(t);
         }
-        memset(t, 0, sizeof(*t));
-        return NULL;
-    }
-    snprintf(path, sizeof(path), "music/%03X.flac", id);
-    t->flac = drflac_open_file(path, NULL);
-    if (t->flac) {
         rate = t->flac->sampleRate;
         t->channels = t->flac->channels;
-        n = t->flac->totalPCMFrameCount;
-    } else {
-        snprintf(path, sizeof(path), "music/%03X.mp3", id);
+        frames = t->flac->totalPCMFrameCount;
+    } else if (format == AUDIO_MP3) {
         if (!drmp3_init_file(&t->mp3, path, NULL)) {
-            t->id = 0;
-            return NULL;
+            return Drop(t);
         }
         rate = t->mp3.sampleRate;
         t->channels = t->mp3.channels;
-        n = drmp3_get_pcm_frame_count(&t->mp3); // the LAME header: no scan
+        frames = drmp3_get_pcm_frame_count(&t->mp3);
+    } else {
+        t->saturn = SaturnMusic_Open(format == AUDIO_OGG ? path : NULL,
+                                     format == AUDIO_WAV ? path : NULL);
+        if (!t->saturn) {
+            return Drop(t);
+        }
+        t->channels = 2;
+        frames = t->saturn->frames;
+        t->pcm = t->saturn->pcm;
+        if (t->saturn->loopStart) {
+            t->loop_a = t->saturn->loopStart;
+            t->loop_b = frames;
+        }
     }
-    if (rate != RATE || t->channels < 1 || t->channels > 2 || n < RATE) {
-        fprintf(stderr, "[music] %03X: %s: %u Hz, %d channels, %u frames: "
-                        "not 44100 Hz mono or stereo, the XA plays\n",
-                id, path, rate, t->channels, (unsigned)n);
+    if (rate != RATE || t->channels < 1 || t->channels > 2 || frames < RATE) {
         return Drop(t);
     }
-    t->frames = (size_t)n;
+    t->frames = frames;
     t->level = 256;
     Loops(t, "music/loops.txt");
     if (t->start >= t->frames) {
@@ -344,25 +548,25 @@ static Track* Open(s32 id) {
     if (t->loop_b > t->frames || t->loop_a >= t->loop_b) {
         t->loop_a = t->loop_b = 0;
     }
-    if (!TableLoop(t)) {
+    if (ps1Loop && !TableLoop(t)) {
         if (!missing_logged[id - 0x300]) {
-            fprintf(stderr,
-                    "[music] %03X: %s is %.2f s, the PS1 loop ends at %.2f s: "
-                    "the XA plays\n",
-                    id, path, (double)t->frames / RATE,
-                    (double)t->loop_b / RATE);
+            fprintf(
+                stderr,
+                "[music] %03X: %s is %.2f s, the PS1 loop ends at %.2f s: "
+                "the XA plays\n",
+                id, path, (double)t->frames / RATE, (double)t->loop_b / RATE);
         }
         return Drop(t);
     }
-    if (t->loop_b) {
+    if (ps1Loop && t->loop_b) {
         t->frames = t->loop_b; // psyz never reads past the loop end
     }
-    t->pcm = malloc(t->frames * 4);
-    t->thread = t->pcm ? SDL_CreateThread(Decode, "music", t) : NULL;
-    if (!t->thread) {
-        fprintf(stderr, "[music] %03X: no memory or thread, the XA plays\n",
-                id);
-        return Drop(t);
+    if (!t->saturn) {
+        t->pcm = malloc(t->frames * 4);
+        t->thread = t->pcm ? SDL_CreateThread(Decode, "music", t) : NULL;
+        if (!t->thread) {
+            return Drop(t);
+        }
     }
     fprintf(stderr,
             "[music] %03X: file %s, %.1f s, %s, level %d/256, opened in "
@@ -370,7 +574,96 @@ static Track* Open(s32 id) {
             id, path, (double)t->frames / RATE,
             t->loop_b ? "loop points" : "no loop points", t->level,
             (SDL_GetTicksNS() - t0) / 1e6);
+    t->enhanced = true;
     return t;
+}
+
+static Track* OpenEnhanced(Track* t, const char* stem, bool ps1Loop) {
+    unsigned scores[LEN(enhancedExtensions)];
+    char path[32];
+    s32 id = t->id;
+    for (int format = 0; format < LEN(enhancedExtensions); format++) {
+        EnhancedPath(path, sizeof(path), stem, format);
+        scores[format] = EnhancedBitrate(path, format);
+        if (format <= AUDIO_WAV && scores[format] >= 5000) {
+            t->id = id;
+            if (OpenEnhancedFile(t, path, format, ps1Loop)) {
+                return t;
+            }
+            scores[format] = 0;
+        }
+    }
+    for (;;) {
+        int best = -1;
+        for (int format = 0; format < LEN(enhancedExtensions); format++) {
+            if (scores[format] && (best < 0 || scores[format] > scores[best])) {
+                best = format;
+            }
+        }
+        if (best < 0) {
+            return Drop(t);
+        }
+        t->id = id;
+        EnhancedPath(path, sizeof(path), stem, best);
+        if (OpenEnhancedFile(t, path, best, ps1Loop)) {
+            return t;
+        }
+        scores[best] = 0;
+    }
+}
+
+static Track* Open(s32 id) {
+    Track* t = NULL;
+    int i;
+
+    for (i = 0; i < N_TRACKS && !t; i++) {
+        t = tracks[i].id ? NULL : &tracks[i];
+    }
+    if (!t) {
+        return NULL; // all held: the XA plays
+    }
+    t->id = id;
+    const SaturnTrackFile* saturn = SaturnTrack(id);
+    if (saturn) {
+        if (g_MusicFiles && OpenEnhanced(t, saturn->stem, false)) {
+            return t;
+        }
+        t->id = id;
+        if (OpenSaturn(t)) {
+            return t;
+        }
+        memset(t, 0, sizeof(*t));
+        return NULL;
+    }
+    char stem[8];
+    snprintf(stem, sizeof(stem), "%03X", id);
+    return OpenEnhanced(t, stem, true);
+}
+
+EnhancedPreview Music_OpenEnhancedPreview(const char* stem, int id) {
+    EnhancedPreview preview = {0};
+    if (!Music_EnhancedAvailable(stem)) {
+        return preview;
+    }
+    Track* track = calloc(1, sizeof(*track));
+    if (!track) {
+        return preview;
+    }
+    track->id = id;
+    if (!OpenEnhanced(track, stem, false)) {
+        free(track);
+        return preview;
+    }
+    return (
+        EnhancedPreview){track->pcm, TrackReady(track), track->frames, track};
+}
+
+void Music_CloseEnhancedPreview(EnhancedPreview* preview) {
+    if (preview->track) {
+        Free(preview->track);
+        free(preview->track);
+        *preview = (EnhancedPreview){0};
+    }
 }
 
 // the next read plays the XA (drops a file that no read took)
@@ -390,13 +683,16 @@ s32 Music_Start(s32 id, s32 mode) {
         saved[0].track = saved[1].track = NULL;
     }
     // the Saturn tracks have no disc music to keep: music_files 0 too
-    if (!SaturnTrack(id) &&
-        (!g_MusicFiles || id < 0x300 || id > 0x340)) {
+    if (!SaturnTrack(id) && (!g_MusicFiles || id < 0x300 || id > 0x340)) {
         return 0;
     }
     Collect();
+    const SaturnTrackFile* saturn = SaturnTrack(id);
+    bool enhanced = !saturn || Music_EnhancedAvailable(saturn->stem);
     for (i = 0; i < N_TRACKS && !t; i++) {
-        t = tracks[i].id == id ? &tracks[i] : NULL; // still held: no decode
+        if (tracks[i].id == id && tracks[i].enhanced == enhanced) {
+            t = &tracks[i];
+        }
     }
     if (!t) {
         t = Open(id);
@@ -423,7 +719,8 @@ s32 Music_Start(s32 id, s32 mode) {
         // into the lead-in silence of the file
         t->a = t->start + XFADE;
     }
-    Psyz_CdSetMusic(t->pcm, &t->ready, t->frames, t->start, t->a, t->b, XFADE);
+    Psyz_CdSetMusic(
+        t->pcm, TrackReady(t), t->frames, t->start, t->a, t->b, XFADE);
     SetNow(id, true);
     fprintf(stderr, "[music] %03X start at audio frame %u, mode %d: %s\n", id,
             Psyz_SpuTicks(), mode, t->b ? "loops" : "plays once");
@@ -434,18 +731,15 @@ s32 Music_Start(s32 id, s32 mode) {
 // there; looked up once per run
 bool Music_FilesAvailable(void) {
     static int have = -1;
-    char path[32];
-    FILE* f;
-    int id;
-    for (id = 0x300; have < 0 && id <= 0x340; id++) {
-        snprintf(path, sizeof(path), "music/%03X.flac", id);
-        f = fopen(path, "rb");
-        if (!f) {
-            snprintf(path, sizeof(path), "music/%03X.mp3", id);
-            f = fopen(path, "rb");
+    char stem[8];
+    for (int id = 0x300; have < 0 && id <= 0x340; id++) {
+        snprintf(stem, sizeof(stem), "%03X", id);
+        if (EnhancedFileExists(stem)) {
+            have = 1;
         }
-        if (f) {
-            fclose(f);
+    }
+    for (int i = 0; have < 0 && i < LEN(saturnTracks); i++) {
+        if (EnhancedFileExists(saturnTracks[i].stem)) {
             have = 1;
         }
     }
@@ -500,12 +794,12 @@ void Music_LogLoop(void) {
         pos = t->id ? Psyz_CdMusicPos(t->pcm) : -1;
     }
     if (pos >= 0 && t == last && pos < last_pos) {
-        fprintf(stderr,
-                "[music] %03X loop: %.3f s -> %.3f s (loop %.3f-%.3f s, "
-                "start %.3f s)\n",
-                t->id, (double)last_pos / RATE, (double)pos / RATE,
-                (double)t->a / RATE, (double)t->b / RATE,
-                (double)t->start / RATE);
+        fprintf(
+            stderr,
+            "[music] %03X loop: %.3f s -> %.3f s (loop %.3f-%.3f s, "
+            "start %.3f s)\n",
+            t->id, (double)last_pos / RATE, (double)pos / RATE,
+            (double)t->a / RATE, (double)t->b / RATE, (double)t->start / RATE);
     }
     last = pos >= 0 ? t : NULL;
     last_pos = pos;
@@ -540,8 +834,8 @@ s32 Music_Resume(s32 slot) {
         return 0;
     }
     t = saved[slot].track; // kept: the game repeats this step while busy
-    Psyz_CdSetMusic(t->pcm, &t->ready, t->frames, saved[slot].pos, t->a, t->b,
-                    XFADE);
+    Psyz_CdSetMusic(
+        t->pcm, TrackReady(t), t->frames, saved[slot].pos, t->a, t->b, XFADE);
     SetNow(t->id, true);
     fprintf(stderr, "[music] %03X resumed at %.3f s (slot %d)\n", t->id,
             (double)saved[slot].pos / RATE, slot);

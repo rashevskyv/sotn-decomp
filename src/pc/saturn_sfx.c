@@ -5,9 +5,6 @@
 // disc into data/ST/<STAGE>/sfx/<ID>.wav, 44100 Hz s16 stereo. A WAV plays on
 // a second SDL3 audio device, mixed by SDL beside the psyz SPU stream. No
 // WAV: the PS1 stand-in below plays through the PS1 sound engine.
-// The boss track id SATURN_BOSS_MUSIC gets the XA configs of the stage music
-// here; music.c plays its WAV. Saturn Maria's entrance track
-// SATURN_MARIA_MUSIC the same way, in place of MU_DRACULAS_CASTLE.
 #include <game.h>
 #include <sfx.h>
 #include <SDL3/SDL.h>
@@ -24,7 +21,7 @@
 #define N_VOICES 8
 
 extern u16 g_SfxVolumeMultiplier; // dra: the game's sfx fade, 0x7F = full
-extern XaMusicConfig g_XaMusicConfigs[];
+extern s16 g_PlayingXaBgmId;
 extern u8 D_801390A8; // dra: the applied SPU sound mode
 
 // Saturn id -> PS1 stand-in (the sound the stage played before)
@@ -53,7 +50,7 @@ static const struct {
 };
 
 typedef struct {
-    u8 tried;  // 1: looked for the file
+    u8 tried;   // 1: looked for the file
     Uint8* pcm; // NULL: no file
     Uint32 len;
 } Wav;
@@ -63,15 +60,14 @@ static SDL_AudioDeviceID s_Device;
 static SDL_AudioStream* s_Voices[N_VOICES];
 static bool s_DeviceFailed;
 
-static const char* StageDir(int stage) {
-    return stage ? "STAGE16" : "STAGE15";
-}
+static const char* StageDir(int stage) { return stage ? "STAGE16" : "STAGE15"; }
 
 // 0: stage 15, 1: stage 16, -1: not a Saturn stage with sounds
 static int SaturnStage(void) {
-    return (int)g_StageId == STAGE_ID_SATURN_15   ? 0
-           : (int)g_StageId == STAGE_ID_SATURN_16 ? 1
-                                                  : -1;
+    return (int)g_StageId == STAGE_ID_SATURN_15 ? 0
+           : (int)g_StageId == STAGE_ID_SATURN_16
+               ? 1
+               : -1;
 }
 
 static s16 StandIn(s16 id) {
@@ -177,71 +173,34 @@ static void Play(Wav* w, s32 vol, s32 pan) {
             buf[i + 1] = src[i + 1] * right / (0x7F * 0x7F);
         }
     }
-    AudioHaptic_RecordKeyOn(0, (mono ? gain : left) / 0x7F,
-                            (mono ? gain : right) / 0x7F);
+    AudioHaptic_RecordKeyOn(
+        0, (mono ? gain : left) / 0x7F, (mono ? gain : right) / 0x7F);
     SDL_PutAudioStreamData(Voice(), buf, (int)w->len);
     free(buf);
 }
 
-// the boss track: its XA configs are the stage music's (the same disc file
-// and volume); music.c plays the WAV in place of the XA. No WAV: the stage
-// music keeps playing, as before.
-static void BossMusic(s16* id) {
-    char path[256];
-    FILE* f;
-
-    snprintf(path, sizeof(path), SOTN_DATA_DIR "/ST/STAGE15/music/%03X.wav",
-             SATURN_BOSS_MUSIC);
-    f = SaturnStage() == 0 ? fopen(path, "rb") : NULL;
-    if (!f) {
-        fprintf(stderr, "[satsfx] boss music %03X: no file %s, the stage "
-                        "music %03X plays\n",
-                *id, path, g_StageMusicId);
-        *id = (s16)g_StageMusicId;
+static void EntranceMusic(s16* id) {
+    if (!g_LastRoom.active || g_LastRoom.stage != (int)g_StageId) {
         return;
     }
-    fclose(f);
-    g_XaMusicConfigs[SATURN_BOSS_MUSIC - 0x300] =
-        g_XaMusicConfigs[g_StageMusicId - 0x300];
-    g_XaMusicConfigs[SATURN_BOSS_MUSIC + 1 - 0x300] =
-        g_XaMusicConfigs[g_StageMusicId + 1 - 0x300];
-}
-
-#ifdef USE_SATURN_MARIA
-// Saturn Maria's castle entrance track (SatMariaOwnStageMusic): its XA
-// configs are MU_DRACULAS_CASTLE's; music.c plays the WAV. No WAV, or not
-// her room: the PS1 track plays.
-static void MariaMusic(s16* id) {
-    char path[256];
-    FILE* f;
-    unsigned layout;
-
-    if (g_PlayableCharacter != PLAYER_MARIA_SATURN || !g_LastRoom.active ||
-        g_LastRoom.stage != (int)g_StageId) {
-        return;
-    }
-    layout = g_api.o.rooms[g_LastRoom.room].load.tileLayoutId;
+    unsigned layout = g_api.o.rooms[g_LastRoom.room].load.tileLayoutId;
     if (!SatMariaOwnStageMusic(g_StageId, layout)) {
         return;
     }
-    snprintf(path, sizeof(path), SOTN_DATA_DIR "/SATURN/music/%03X.wav",
-             SATURN_MARIA_MUSIC);
-    f = fopen(path, "rb");
-    if (!f) {
-        fprintf(stderr, "[satsfx] Maria music: no file %s, %03X plays\n", path,
-                *id);
+    s16 track;
+    if (g_PlayableCharacter == PLAYER_RICHTER) {
+        track = SATURN_RICHTER_MUSIC;
+#ifdef USE_SATURN_MARIA
+    } else if (g_PlayableCharacter == PLAYER_MARIA_SATURN) {
+        track = SATURN_MARIA_MUSIC;
+#endif
+    } else {
         return;
     }
-    fclose(f);
-    g_XaMusicConfigs[SATURN_MARIA_MUSIC - 0x300] =
-        g_XaMusicConfigs[MU_DRACULAS_CASTLE - 0x300];
-    g_XaMusicConfigs[SATURN_MARIA_MUSIC + 1 - 0x300] =
-        g_XaMusicConfigs[MU_DRACULAS_CASTLE + 1 - 0x300];
-    fprintf(stderr, "[satsfx] Maria music: stage %02X layout %02X: %03X -> %03X\n",
-            g_StageId, layout, *id, SATURN_MARIA_MUSIC);
-    *id = SATURN_MARIA_MUSIC;
+    if (Music_SelectSaturn(track, *id)) {
+        *id = track;
+    }
 }
-#endif
 
 // Saturn Maria: the bank 1 ids 0x700..0x72F are her SD_MARI.CRT sounds;
 // saturn_audio.py renders them into data/SATURN/sfx/<ID>.wav. The PS1
@@ -297,15 +256,27 @@ bool SaturnSfx_Play(s16* id, s32 vol, s32 pan) {
     Wav* w;
 
     if (*id == SATURN_BOSS_MUSIC) {
-        BossMusic(id);
+        if (SaturnStage() != 0 ||
+            !Music_SelectSaturn(SATURN_BOSS_MUSIC, (s16)g_StageMusicId)) {
+            *id = (s16)g_StageMusicId;
+        }
         return false;
     }
-#ifdef USE_SATURN_MARIA
     if (*id == MU_DRACULAS_CASTLE) {
-        MariaMusic(id);
+        EntranceMusic(id);
         return false;
     }
-#endif
+    if (*id == MU_SEQ_LIBRARIAN && g_StageId == STAGE_LIB &&
+        g_PlayableCharacter == PLAYER_ALUCARD && Music_LibraryCardArrival() &&
+        Music_SelectSaturn(SATURN_LIBRARIAN_MUSIC, MU_DRACULAS_CASTLE)) {
+        *id = SATURN_LIBRARIAN_MUSIC;
+        return false;
+    }
+    if (*id == SET_STOP_SEQ &&
+        g_PlayingXaBgmId == SATURN_LIBRARIAN_MUSIC - 0x300) {
+        *id = SET_STOP_MUSIC;
+        return false;
+    }
     if (*id < FIRST || *id > LAST) {
         return false; // a PS1 id: the PS1 engine plays it
     }
@@ -316,7 +287,8 @@ bool SaturnSfx_Play(s16* id, s32 vol, s32 pan) {
         return *id == 0;
     }
     Play(w, vol, pan);
-    fprintf(stderr, "[satsfx] %s %03X: file ST/%s/sfx/%03X.wav, vol %d pan %d\n",
+    fprintf(stderr,
+            "[satsfx] %s %03X: file ST/%s/sfx/%03X.wav, vol %d pan %d\n",
             StageDir(stage), *id, StageDir(stage), *id, vol, pan);
     return true;
 }

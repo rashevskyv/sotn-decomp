@@ -13,8 +13,8 @@ option(SATURN_STAGE_ENTITY_LABELS
 enable_testing()
 
 # The other arguments are the stage's own sources (src/st/<name>/*.c).
-# music "": a stage with no track (WARP); test_stage "": no room test.
-function(add_saturn_stage name source music test_stage)
+# test_stage "": no room test.
+function(add_saturn_stage name source test_stage)
     set(disc "${CMAKE_SOURCE_DIR}/disks/saturn")
     string(TOUPPER "${name}" upper)
     # Host folder for the converter output. On Switch SOTN_RUNTIME_DATA_DIR
@@ -34,23 +34,6 @@ function(add_saturn_stage name source music test_stage)
                 "${disc}/${source}.MAP"
                 "${asset_dir}"
                 --scale-model "${SATURN_STAGE_SCALE_MODEL}")
-    set(music_deps)
-    if(music)
-        list(APPEND outputs
-            "${asset_dir}/music/audio.xa"
-            "${asset_dir}/music/audio.cue"
-            "${asset_dir}/music/xa_config.h"
-            "${asset_dir}/music/xa_manifest.json")
-        list(APPEND convert_commands
-            COMMAND ${SATURN_STAGE_CARGO_BIN} run --release
-                --manifest-path "${CMAKE_SOURCE_DIR}/tools/saturn/assets/Cargo.toml"
-                -- audio export-xa
-                "${disc}/SD/${music}.PCM"
-                "${asset_dir}/music"
-                --file-number 25
-                --channel 0)
-        set(music_deps "${disc}/SD/${music}.PCM")
-    endif()
     add_custom_command(
         OUTPUT ${outputs}
         ${convert_commands}
@@ -60,7 +43,6 @@ function(add_saturn_stage name source music test_stage)
             "${disc}/${source}.PRG"
             "${disc}/${source}.MAP"
             "${disc}/${source}.CHR"
-            ${music_deps}
             "${disc}/0.BIN"
             "${disc}/GAME.PRG"
             "${disc}/LOAD.MAP"
@@ -118,7 +100,7 @@ set(SATURN_GDN_SOURCES
     src/st/stage15/prim_helpers.c
     src/st/stage15/st_common.c
     src/st/stage15/st_update.c)
-add_saturn_stage(stage15 STAGE_15 SD25 TEST_STAGE15 ${SATURN_GDN_SOURCES})
+add_saturn_stage(stage15 STAGE_15 TEST_STAGE15 ${SATURN_GDN_SOURCES})
 find_program(SATURN_GDN_PYTHON python3)
 if(NOT SATURN_GDN_PYTHON)
     message(FATAL_ERROR "python3 is required to convert the Saturn enemies")
@@ -173,7 +155,7 @@ set(SATURN_PRISON_SOURCES
     src/st/stage16/prim_helpers.c
     src/st/stage16/st_common.c
     src/st/stage16/st_update.c)
-add_saturn_stage(stage16 STAGE_16 SD26 TEST_STAGE16 ${SATURN_PRISON_SOURCES})
+add_saturn_stage(stage16 STAGE_16 TEST_STAGE16 ${SATURN_PRISON_SOURCES})
 add_saturn_gdn_entities(stage16 STAGE_16 SATURN_STAGE_PRISON)
 # Reverse Garden: the same framework (src/st/rstage15) with the PS1's Cave
 # Troll, Blue Venus Weed, Bitterfly and Cloaked Knight and the Saturn-only
@@ -201,7 +183,7 @@ set(SATURN_RGDN_SOURCES
     src/st/rstage15/prim_helpers.c
     src/st/rstage15/st_common.c
     src/st/rstage15/st_update.c)
-add_saturn_stage(rstage15 RSTAGE15 SD29 TEST_RSTAGE15 ${SATURN_RGDN_SOURCES})
+add_saturn_stage(rstage15 RSTAGE15 TEST_RSTAGE15 ${SATURN_RGDN_SOURCES})
 add_saturn_gdn_entities(rstage15 RSTAGE15 SATURN_STAGE_RGARDEN)
 # the inverted Cursed Prison: the same framework (src/st/rstage16) with the
 # Gargoyle, the PS1's Flying Zombie, Jack O'Bones and Nova Skeleton, and the
@@ -227,7 +209,7 @@ set(SATURN_RPRISON_SOURCES
     src/st/rstage16/prim_helpers.c
     src/st/rstage16/st_common.c
     src/st/rstage16/st_update.c)
-add_saturn_stage(rstage16 RSTAGE16 SD2C TEST_RSTAGE16 ${SATURN_RPRISON_SOURCES})
+add_saturn_stage(rstage16 RSTAGE16 TEST_RSTAGE16 ${SATURN_RPRISON_SOURCES})
 add_saturn_gdn_entities(rstage16 RSTAGE16 SATURN_STAGE_RPRISON)
 # The sixth warp room (WARP.PRG room 0x1E): the PS1 Warp Room framework
 # (src/st/wrp) around the rooms the converter reads from the disc. The pad is
@@ -251,17 +233,17 @@ set(SATURN_WARP_SOURCES
     src/st/wrp/prim_helpers.c
     src/st/wrp/st_common.c
     src/st/wrp/st_update.c)
-add_saturn_stage(stagewarp WARP "" "" ${SATURN_WARP_SOURCES})
+add_saturn_stage(stagewarp WARP "" ${SATURN_WARP_SOURCES})
 target_compile_definitions(stagewarp PRIVATE SATURN_STAGE_GDN SATURN_STAGE_WARP
     ENABLE_SATURN_STAGES)
 target_include_directories(stagewarp BEFORE PRIVATE src/st/wrp)
 
-# Saturn-only sounds and music (tools/saturn/saturn_audio.py): WAVs
+# Saturn-only music (OGG) and optional stage sound effects (WAV).
 # in data/ST/<STAGE>/sfx/ and data/ST/STAGE15/music/, played by
 # src/pc/saturn_sfx.c and src/pc/music.c. saturn-sfx (tools/saturn/sound-player
 # with Ymir's SCSP) renders the sequenced sounds from the stage CRTs.
 # OFF, or no Saturn files: the PS1 stand-ins play.
-option(SATURN_STAGE_AUDIO "Convert Saturn stage audio and Music Hall tracks" OFF)
+option(SATURN_STAGE_AUDIO "Convert Saturn stage and character sound effects" OFF)
 set(SATURN_SOUND_PLAYER_DIR "${CMAKE_SOURCE_DIR}/tools/saturn/sound-player"
     CACHE PATH "saturn-sound-player source (a git submodule, with Ymir)")
 if(SATURN_STAGE_AUDIO)
@@ -283,15 +265,18 @@ if(SATURN_STAGE_AUDIO)
         set(saturn_audio_player_args --player ${player_dir}/saturn-sfx)
         set(saturn_audio_deps saturn_sound_player)
     endif()
-    add_custom_target(saturn_stage_audio ALL
-        COMMAND ${SATURN_GDN_PYTHON} -B
-                "${CMAKE_SOURCE_DIR}/tools/saturn/saturn_audio.py"
-                --disc "${CMAKE_SOURCE_DIR}/disks/saturn"
-                --data "${CMAKE_BINARY_DIR}/data"
-                --cargo "${SATURN_STAGE_CARGO_BIN}"
-                --assets "${CMAKE_SOURCE_DIR}/tools/saturn/assets/Cargo.toml"
-                ${saturn_audio_player_args}
-        DEPENDS ${saturn_audio_deps}
-        VERBATIM
-        COMMENT "Converting Saturn stage audio and Music Hall tracks")
+else()
+    set(saturn_audio_player_args --music-only)
 endif()
+add_custom_target(saturn_stage_audio ALL
+    COMMAND ${SATURN_GDN_PYTHON} -B
+            "${CMAKE_SOURCE_DIR}/tools/saturn/saturn_audio.py"
+            --disc "${CMAKE_SOURCE_DIR}/disks/saturn"
+            --data "${CMAKE_BINARY_DIR}/data"
+            --cargo "${SATURN_STAGE_CARGO_BIN}"
+            --assets "${CMAKE_SOURCE_DIR}/tools/saturn/assets/Cargo.toml"
+            ${saturn_audio_player_args}
+    DEPENDS ${saturn_audio_deps}
+    VERBATIM
+    COMMENT "Converting Saturn stage audio and Music Hall tracks")
+add_dependencies(${PROJECT_NAME} saturn_stage_audio)

@@ -235,3 +235,44 @@ pub fn verify(manifest_path: &Path, source_path: &Path) -> Result<()> {
         source_path.display()
     )))
 }
+
+/// Export the whole Saturn stream and its original loop point for port playback.
+pub fn export_vorbis(source: &Path, output: &Path) -> Result<()> {
+    use std::io::BufWriter;
+    use std::num::{NonZeroU32, NonZeroU8};
+    use vorbis_rs::{VorbisBitrateManagementStrategy, VorbisEncoderBuilder};
+
+    let data = std::fs::read(source)?;
+    let header = adpcm::parse_stereo_header(&data)?;
+    let (_, payload, _) = split(Codec::Stereo, &data)?;
+    let samples = decode(Codec::Stereo, payload);
+    let sink = BufWriter::new(std::fs::File::create(output)?);
+    let serial = i32::from_le_bytes(data[12..16].try_into().unwrap());
+    let mut builder = VorbisEncoderBuilder::new_with_serial(
+        NonZeroU32::new(adpcm::SAMPLE_RATE).unwrap(),
+        NonZeroU8::new(2).unwrap(),
+        sink,
+        serial,
+    );
+    let encode_error = |err: vorbis_rs::VorbisError| Error::Format(err.to_string());
+    builder.bitrate_management_strategy(VorbisBitrateManagementStrategy::QualityVbr {
+        target_quality: 0.5,
+    });
+    if let Some(start) = header.loop_point.filter(|p| (*p as usize) < samples.len() / 2) {
+        builder.comment_tag("LOOPSTART", start.to_string()).map_err(encode_error)?;
+    }
+    let mut encoder = builder.build().map_err(encode_error)?;
+    let mut left = [0.0; 4096];
+    let mut right = [0.0; 4096];
+    for block in samples.chunks(left.len() * 2) {
+        let frames = block.len() / 2;
+        for (index, pair) in block.chunks_exact(2).enumerate() {
+            left[index] = f32::from(pair[0]) / 32768.0;
+            right[index] = f32::from(pair[1]) / 32768.0;
+        }
+        encoder.encode_audio_block([&left[..frames], &right[..frames]]).map_err(encode_error)?;
+    }
+    let mut sink = encoder.finish().map_err(encode_error)?;
+    std::io::Write::flush(&mut sink)?;
+    Ok(())
+}

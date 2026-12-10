@@ -147,7 +147,7 @@ import os, sys, zipfile
 
 stage_dir, out_zip = sys.argv[1], sys.argv[2]
 root_parent = os.path.dirname(stage_dir)
-banned_ext = (".bin", ".cue", ".iso", ".cso", ".pcm", ".wav", ".xa", ".at3", ".str", ".vb", ".vh", ".seq", ".json")
+banned_ext = (".bin", ".cue", ".iso", ".cso", ".pcm", ".wav", ".ogg", ".xa", ".at3", ".str", ".vb", ".vh", ".seq", ".json")
 tmp_zip = out_zip + ".tmp"
 with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
     for base, _, files in sorted(os.walk(stage_dir)):

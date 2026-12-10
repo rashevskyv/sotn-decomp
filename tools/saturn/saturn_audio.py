@@ -8,20 +8,14 @@ each stage, into the data folder (not into git):
                              rendered by tools/saturn/sound-player (saturn-sfx)
   SATURN/sfx/<ID>.wav        Saturn Maria's sounds (SD_MARI.CRT, bank 1),
                              and 5DB/5DC her horse ride (SD/SDD2.PCM)
-  ST/STAGE15/music/535.wav   the boss track SD2B.PCM, 44100 Hz stereo
-  ST/STAGE15/music/loops.txt its loop points (the music/loops.txt format)
-  SATURN/music/537.wav       Saturn Maria's castle entrance track SD2C.PCM
-  SATURN/music/loops.txt     its loop points
-  SATURN/music_hall/<No>.wav  the 43 Music Hall tracks, 44100 Hz stereo
+  SATURN/music/SDxx.ogg     Saturn-only music, including the Cursed Prison themes
 src/pc/saturn_sfx.c and src/pc/music.c play them. A missing file plays the
 PS1 stand-in. A missing disc file is logged and skipped: exit code 0.
 """
 import argparse
-import json
 import os
 from pathlib import Path
 import re
-import shutil
 import struct
 import subprocess
 import sys
@@ -44,11 +38,6 @@ STAGES = {
 # Saturn Maria (src/pc/pl_maria_saturn.c SatMariaPlaySfx): her character
 # package. The bank 1 ids of this range are hers (0x728: the fireball).
 MARIA_CRT, MARIA_BANK, MARIA_IDS = "SD_MARI.CRT", 1, range(0x700, 0x730)
-# music id (include/game.h) -> data folder, Saturn file. A folder per track:
-# each gets its own loops.txt. SATURN_MARIA_MUSIC: music 0x12C of
-# func_060727DC (src/saturn/game.c), Maria's castle entrance.
-MUSIC = {0x535: ("ST/STAGE15", "SD2B.PCM"),
-         0x537: ("SATURN", "SD2C.PCM")}
 # Saturn Maria's horse ride (src/pc/saturn_horse.c): PlaySfx 0x5DB/0x5DC
 # are sound commands 0x5B/0x5C = voice group 0x22, clips 1 and 2. Their
 # 12-byte records (offset, length, u16 rate, u16 flags; 8-bit signed mono)
@@ -164,49 +153,31 @@ def convert_sfx(args, game, stage, crt, bank, ids, out_dir, tmp):
     return done
 
 
-def convert_music(args, music, destination, source, tmp, *, write_loop=True):
-    src = os.path.join(args.disc, "SD", source)
-    out_dir = os.path.join(args.data, destination)
-    name = f"{music:03X}" if write_loop else str(music)
-    out = os.path.join(out_dir, name + ".wav")
-    if not os.path.exists(src):
-        log(f"{destination}: {src} missing: the PS1 track plays")
-        return 0
-    if fresh(out, src):
-        return 1
-    work = os.path.join(tmp, source)
-    run = subprocess.run(
-        [args.cargo, "run", "--release", "--quiet", "--manifest-path",
-         args.assets, "--", "audio", "extract", "stereo", src, work],
-        capture_output=True, text=True)
-    if run.returncode:
-        log(f"{destination}: {source} decode failed: {run.stderr.strip()}")
-        return 0
-    with open(os.path.join(work, "manifest.json")) as f:
-        manifest = json.load(f)
-    frames = manifest["samples"] // 2
-    loop = (manifest.get("header") or {}).get("loop_point")
-    os.makedirs(out_dir, exist_ok=True)
-    shutil.move(os.path.join(work, "audio.wav"), out + ".tmp")
-    os.replace(out + ".tmp", out)
-    # music.c: "ID start loop_start loop_end", frames at 44100 Hz
-    if write_loop:
-        with open(os.path.join(out_dir, "loops.txt"), "w") as f:
-            if loop is not None and loop < frames:
-                f.write(f"{music:03X} 0 {loop} {frames}\n")
-    log(f"{source} -> {out} ({frames / 44100:.1f} s)")
-    return 1
-
-
-def convert_music_hall(args):
+def convert_saturn_music(args):
     table = Path(__file__).resolve().parents[1] / "datamaker/music_hall_tracks.inc"
-    tracks = re.findall(r'^MUSIC_HALL_TRACK\((\d+), "(SD[0-9A-F]{2}\.PCM)",',
-                        table.read_text(encoding="utf-8"), re.MULTILINE)
-    with tempfile.TemporaryDirectory() as tmp:
-        count = sum(convert_music(args, int(number), "SATURN/music_hall",
-                                  source, tmp, write_loop=False)
-                    for number, source in tracks)
-    log(f"Music Hall: {count}/{len(tracks)} WAVs in {args.data}")
+    rows = table.read_text(encoding="utf-8")
+    stems = re.findall(r'^MUSIC_HALL_TRACK\(\d+, "(SD[0-9A-F]{2})", .*, 0\)$',
+                       rows, re.MULTILINE)
+    stems += re.findall(r'^PRISON_MUSIC\("(SD[0-9A-F]{2})"\)$', rows, re.MULTILINE)
+    out = Path(args.data) / "SATURN/music"
+    out.mkdir(parents=True, exist_ok=True)
+    count = 0
+    with tempfile.TemporaryDirectory(dir=out) as work:
+        for stem in stems:
+            source = Path(args.disc) / "SD" / (stem + ".PCM")
+            target = out / (stem + ".ogg")
+            temp = Path(work) / target.name
+            if not source.is_file():
+                log(f"{source} missing: skipped")
+                continue
+            if not fresh(target, source):
+                subprocess.run(
+                    [args.cargo, "run", "--release", "--quiet", "--manifest-path",
+                     args.assets, "--", "audio", "export-vorbis", source, temp],
+                    check=True)
+                temp.replace(target)
+            count += 1
+    log(f"Saturn music: {count}/{len(stems)} OGG files in {out}")
 
 
 def pcm8_to_wav(data, rate):
@@ -250,14 +221,17 @@ def main():
     p.add_argument("--disc", required=True, help="Saturn files: 0.BIN, SD/")
     p.add_argument("--data", required=True, help="the game's data folder")
     p.add_argument("--player", help="saturn-sfx binary for sequenced sounds")
+    p.add_argument("--music-only", action="store_true", help="skip Saturn sound effects")
     p.add_argument("--cargo", default="cargo")
     p.add_argument("--assets", required=True,
                    help="tools/saturn/assets/Cargo.toml")
     args = p.parse_args()
+    convert_saturn_music(args)
+    if args.music_only:
+        return 0
     game_bin = os.path.join(args.disc, "0.BIN")
     if not os.path.exists(game_bin):
-        log(f"{game_bin} missing: no Saturn sounds or boss track converted, "
-            "the game plays the PS1 stand-ins")
+        log(f"{game_bin} missing: Saturn sound effects skipped")
         return 0
     with open(game_bin, "rb") as f:
         game = f.read()
@@ -266,11 +240,6 @@ def main():
     except Exception as e:
         log(f"horse sounds stopped ({type(e).__name__}: {e}): the ride is "
             "silent")
-    convert_music_hall(args)
-    with tempfile.TemporaryDirectory() as tmp:
-        music = sum(convert_music(args, mid, stage + "/music", source, tmp)
-                    for mid, (stage, source) in MUSIC.items())
-    log(f"{music}/{len(MUSIC)} stage and character music tracks in {args.data}")
     if not args.player:
         return 0
     if not os.path.exists(args.player):

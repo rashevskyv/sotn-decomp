@@ -5,7 +5,7 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"errors"
-	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -231,7 +231,10 @@ func TestBuildSaturnAudioMatchesReference(t *testing.T) {
 	}
 	satDisc := filepath.Join(home, "sotn", "sotn-decomp", "disks", "saturn")
 	refData := filepath.Join(home, "sotn", "sotn-decomp", "build", "switch2", "data")
-	assetsBin := filepath.Join(home, "sotn", "sotn-decomp", "build", "switch2", "saturn_assets", "release", "saturn-assets")
+	assetsBin := os.Getenv("SOTN_SATURN_ASSETS")
+	if assetsBin == "" {
+		assetsBin = filepath.Join("..", "saturn", "assets", "target", "release", "saturn-assets")
+	}
 	sfxBin := filepath.Join(home, "sotn", "sotn-decomp", "build", "switch2", "saturn-sound-player", "saturn-sfx")
 	if _, err := os.Stat(assetsBin); err != nil {
 		t.Skip("pre-built saturn-assets not present")
@@ -249,21 +252,26 @@ func TestBuildSaturnAudioMatchesReference(t *testing.T) {
 		t.Fatalf("BuildSaturnAudio: %v", err)
 	}
 
-	hall := filepath.Join(outData, "SATURN", "music_hall")
-	entries, err := os.ReadDir(hall)
-	if err != nil || len(entries) != 43 {
-		t.Fatalf("Music Hall: want 43 WAVs, got %d: %v", len(entries), err)
+	musicDir := filepath.Join(outData, "SATURN", "music")
+	entries, err := os.ReadDir(musicDir)
+	if err != nil || len(entries) != 11 {
+		t.Fatalf("Saturn music: want 11 OGG files, got %d: %v", len(entries), err)
 	}
-	for number := 1; number <= 43; number++ {
-		file, err := os.Stat(filepath.Join(hall, fmt.Sprintf("%d.wav", number)))
-		if err != nil || file.Size() <= 44 {
-			t.Fatalf("Music Hall track %d is missing or empty: %v", number, err)
+	for _, stem := range saturnMusicStems() {
+		file, err := os.Open(filepath.Join(musicDir, stem+".ogg"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var header [4]byte
+		_, err = io.ReadFull(file, header[:])
+		file.Close()
+		if err != nil || string(header[:]) != "OggS" {
+			t.Fatalf("Saturn music %s is not OGG: %v", stem, err)
 		}
 	}
 
 	checkDirs := []string{
 		filepath.Join("SATURN", "sfx"),
-		filepath.Join("SATURN", "music"),
 		filepath.Join("ST", "STAGE15", "sfx"),
 		filepath.Join("ST", "STAGE16", "sfx"),
 	}
@@ -290,22 +298,7 @@ func TestBuildSaturnAudioMatchesReference(t *testing.T) {
 			}
 		}
 	}
-	for _, relFile := range []string{
-		filepath.Join("ST", "STAGE15", "music", "535.wav"),
-		filepath.Join("ST", "STAGE15", "music", "loops.txt"),
-	} {
-		want, err := os.ReadFile(filepath.Join(refData, relFile))
-		if err != nil {
-			t.Fatal(err)
-		}
-		got, err := os.ReadFile(filepath.Join(outData, relFile))
-		if err != nil {
-			t.Fatalf("missing generated %s: %v", relFile, err)
-		}
-		if !bytes.Equal(got, want) {
-			t.Fatalf("%s differs from reference", relFile)
-		}
-	}
+
 }
 
 func TestSaturnReadISOBytesCapsBufferSize(t *testing.T) {

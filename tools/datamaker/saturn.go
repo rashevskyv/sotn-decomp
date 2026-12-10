@@ -403,8 +403,8 @@ func ExtractSaturnJP(info *SaturnDiscInfo, outBase, saturnAssetsExe, saturnSfxEx
 	for rel := range saturnRequiredHashes {
 		needed = append(needed, rel)
 	}
-	for _, track := range musicHallTracks() {
-		rel := "SD/" + track.pcm
+	for _, stem := range saturnMusicStems() {
+		rel := "SD/" + stem + ".PCM"
 		if _, alreadyNeeded := saturnRequiredHashes[rel]; !alreadyNeeded {
 			needed = append(needed, rel)
 		}
@@ -443,17 +443,16 @@ func ExtractSaturnJP(info *SaturnDiscInfo, outBase, saturnAssetsExe, saturnSfxEx
 		return nil, fmt.Errorf("build HORSE.BIN: %w", err)
 	}
 
-	// 3. Convert the 5 Saturn stages + 4 music XA tracks into staging folder.
+	// 3. Convert the 5 Saturn stages into the staging folder.
 	stageSpecs := []struct {
 		outStage string
 		srcStem  string
-		pcm      string
 	}{
-		{"STAGE15", "STAGE_15", "SD25"},
-		{"STAGE16", "STAGE_16", "SD26"},
-		{"RSTAGE15", "RSTAGE15", "SD29"},
-		{"RSTAGE16", "RSTAGE16", "SD2C"},
-		{"STAGEWARP", "WARP", ""},
+		{"STAGE15", "STAGE_15"},
+		{"STAGE16", "STAGE_16"},
+		{"RSTAGE15", "RSTAGE15"},
+		{"RSTAGE16", "RSTAGE16"},
+		{"STAGEWARP", "WARP"},
 	}
 	for idx, st := range stageSpecs {
 		if progress != nil {
@@ -474,20 +473,7 @@ func ExtractSaturnJP(info *SaturnDiscInfo, outBase, saturnAssetsExe, saturnSfxEx
 		if out, err := cmd.CombinedOutput(); err != nil {
 			return nil, fmt.Errorf("saturn-assets convert-psx %s failed: %w\n%s", st.outStage, err, string(out))
 		}
-		if st.pcm != "" {
-			musicOut := filepath.Join(stageOut, "music")
-			xaCmd := exec.Command(saturnAssetsExe,
-				"audio", "export-xa",
-				filepath.Join(discDir, "SD", st.pcm+".PCM"),
-				musicOut,
-				"--file-number", "25",
-				"--channel", "0",
-			)
-			hideCmdWindow(xaCmd)
-			if out, err := xaCmd.CombinedOutput(); err != nil {
-				return nil, fmt.Errorf("saturn-assets export-xa %s failed: %w\n%s", st.outStage, err, string(out))
-			}
-		}
+
 	}
 
 	// 4. Generate the 6 F_<STAGE>.BIN stitches over PS1 files.

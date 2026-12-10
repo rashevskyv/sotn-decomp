@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Run from the CMake data root's parent with SDL_AUDIODRIVER=dummy.
-// Run as music_hall_test saturn or music_hall_test ps1 <sotn-xa.cue>.
+// Modes: saturn, ps1 <sotn-xa.cue>, legacy, enhanced, quality <seconds>.
 #undef NDEBUG
 #include "music_hall.h"
 #include "game.h"
@@ -14,8 +14,14 @@
 
 XaMusicConfig g_XaMusicConfigs[] = {
 #include "gen/us/xa_music_config.h"
+    [SATURN_MUSIC_END - 0x300 - 1] = {0},
 };
 
+int g_MusicFiles;
+#ifdef USE_SATURN_MARIA
+s32 g_PlayableCharacter;
+Entity g_Entities[TOTAL_ENTITY_COUNT];
+#endif
 s16 g_PlayingXaBgmId;
 s32 g_CurCdPos;
 s16 g_CdVolume;
@@ -51,59 +57,134 @@ static void Tick(void) {
     SDL_Delay(10);
 }
 
+static bool DecodeSomeAudio(void) {
+    short samples[2048];
+    for (int i = 0; i < 120; i++) {
+        size_t frames = Psyz_CdPullSamples(samples, SDL_arraysize(samples) / 2);
+        for (size_t j = 0; j < frames * 2; j++) {
+            if (samples[j]) {
+                return true;
+            }
+        }
+        SDL_Delay(10);
+    }
+    return false;
+}
+
+static void CheckStageMusic(void) {
+    const struct {
+        s16 id;
+        const char* title;
+    } routes[] = {
+        {SATURN_GARDEN_MUSIC, "Vampire Killer rmx 1"},
+        {SATURN_REVERSE_PRISON_MUSIC, "Vampire Killer rmx 2"},
+        {SATURN_MARIA_MUSIC, "Vampire Killer rmx 2"},
+        {SATURN_REVERSE_GARDEN_MUSIC, "Beginning remix 1"},
+        {SATURN_BOSS_MUSIC, "Bloody Tears remix 2"},
+        {SATURN_RICHTER_MUSIC, "Bloody Tears remix 1"},
+        {SATURN_LIBRARIAN_MUSIC, "Master Librarian"},
+        {SATURN_PRISON_A_MUSIC, "Chaconne c-moll A"},
+        {SATURN_PRISON_B_MUSIC, "Chaconne c-moll B"},
+    };
+    u_char mode = CdlModeRT | CdlModeSF;
+    CdControl(CdlSetmode, &mode, NULL);
+    CdDeMute();
+
+    for (size_t i = 0; i < SDL_arraysize(routes); i++) {
+        s16 track = routes[i].id;
+        assert(Music_SelectSaturn(track, MU_PRAYER));
+        assert(Music_Start(track, 1) > 0);
+        CdControl(CdlReadN, NULL, NULL);
+        assert(DecodeSomeAudio());
+        s32 id;
+        assert(!strcmp(Music_NowFile(&id), routes[i].title) && id == track);
+        CdStop();
+        printf("Gameplay audio %03X: %s\n", track, routes[i].title);
+    }
+    Music_SaturnStageEntry(true, false, false);
+    assert(Music_PrisonTrack() == SATURN_PRISON_A_MUSIC);
+    Music_SaturnStageEntry(true, false, false);
+    assert(Music_PrisonTrack() == SATURN_PRISON_A_MUSIC);
+    Music_SaturnStageEntry(false, true, true);
+    assert(Music_LibraryCardArrival());
+    Music_SaturnStageEntry(false, true, false);
+    assert(Music_LibraryCardArrival());
+    Music_SaturnStageEntry(true, false, false);
+    assert(!Music_LibraryCardArrival());
+    assert(Music_PrisonTrack() == SATURN_PRISON_B_MUSIC);
+}
+
 static void WaitForPlayback(int number) {
     for (int i = 0; i < 200 && MusicHall_Elapsed() < 0.12; i++) {
         Tick();
     }
     assert(MusicHall_Current() == number);
     assert(MusicHall_Elapsed() >= 0.12);
-    short samples[2048];
-    bool heard = false;
-    for (int i = 0; i < 100 && !heard; i++) {
-        Tick();
-        size_t frames = Psyz_CdPullSamples(samples, SDL_arraysize(samples) / 2);
-        for (size_t j = 0; j < frames * 2; j++) {
-            heard |= samples[j] != 0;
-        }
-    }
-    assert(heard);
+    assert(DecodeSomeAudio());
     printf(
         "Played %02d (%.3f s, decoded audio)\n", number, MusicHall_Elapsed());
 }
 
-static void FinishWav(void) {
+static void FinishFile(void) {
     short samples[4096];
-    const int chunk = SDL_arraysize(samples) / 2;
-    int frames = (MusicHall_Length(MusicHall_Current()) + 1) * 44100;
-    for (; frames > 0; frames -= chunk) {
-        Psyz_CdPullSamples(samples, chunk);
+    double previous = MusicHall_Elapsed();
+    for (int i = 0; i < 2500; i++) {
+        Psyz_CdPullSamples(samples, SDL_arraysize(samples) / 2);
+        MusicHall_Update();
+        double position = MusicHall_Elapsed();
+        if (!MusicHall_Current() || position < previous) {
+            return;
+        }
+        previous = position;
+        SDL_Delay(1); // give the Vorbis decoder time to publish PCM
     }
-    Tick();
+    assert(!"end of the music file was not observed");
 }
 
 int main(int argc, char** argv) {
     assert(argc >= 2);
     bool saturn = !strcmp(argv[1], "saturn");
-    assert((saturn && argc == 2) || (!strcmp(argv[1], "ps1") && argc == 3));
+    bool ps1 = !strcmp(argv[1], "ps1");
+    bool legacy = !strcmp(argv[1], "legacy");
+    bool enhanced = !strcmp(argv[1], "enhanced");
+    bool quality = !strcmp(argv[1], "quality");
+    assert(((saturn || enhanced || legacy) && argc == 2) ||
+           ((ps1 || quality) && argc == 3));
     assert(SDL_setenv_unsafe("SDL_AUDIODRIVER", "dummy", 1) == 0);
     assert(CdInit());
-    if (!saturn) {
+    if (ps1) {
         assert(Psyz_CdSetDiskPath(argv[2]) == 0);
         MusicHall_SetPs1Available(true);
     }
     assert(Psyz_AudioInit() == 0);
+    g_MusicFiles = enhanced || quality;
+
+    if (quality) {
+        assert(MusicHall_Play(34));
+        double delta = MusicHall_Length(34) - SDL_atof(argv[2]);
+        assert(delta > -0.05 && delta < 0.05);
+        WaitForPlayback(34);
+        MusicHall_Stop();
+        Psyz_AudioDestroy();
+        SDL_Quit();
+        return 0;
+    }
 
     int count = MusicHall_TrackCount();
     assert(count == 43);
     assert(!MusicHall_GetTrack(0) && !MusicHall_GetTrack(count + 1));
-    assert(MusicHall_GetSource(0) == MUSIC_HALL_UNAVAILABLE);
     assert(!MusicHall_Play(count + 1));
     for (int number = 1; number <= count; number++) {
         const MusicHallTrack* track = MusicHall_GetTrack(number);
         MusicHallSource source = MusicHall_GetSource(number);
-        MusicHallSource want = saturn         ? MUSIC_HALL_SATURN
-                               : track->ps1Id ? MUSIC_HALL_PS1
-                                              : MUSIC_HALL_UNAVAILABLE;
+        MusicHallSource want = MUSIC_HALL_UNAVAILABLE;
+        if ((saturn || enhanced) && !track->ps1Id) {
+            want = MUSIC_HALL_SATURN;
+        } else if ((ps1 && track->ps1Id) || (enhanced && number == 1)) {
+            want = MUSIC_HALL_PS1;
+        } else if (legacy && (number == 34 || number == 37 || number == 41)) {
+            want = MUSIC_HALL_SATURN;
+        }
         assert(track->number == number && *track->english && *track->japanese);
         assert(source == want);
         assert((MusicHall_Length(number) > 0) ==
@@ -112,10 +193,11 @@ int main(int argc, char** argv) {
                track->english, MusicHall_Length(number));
     }
 
+    int first = ps1 || enhanced ? 1 : 34;
     g_PlayingXaBgmId = MU_PRAYER - 0x300;
     g_CdVolume = 75;
-    assert(MusicHall_Play(1));
-    WaitForPlayback(1);
+    assert(MusicHall_Play(first));
+    WaitForPlayback(first);
     MusicHall_Pause(true);
     double paused = MusicHall_Elapsed();
     for (int i = 0; i < 12; i++) {
@@ -127,36 +209,67 @@ int main(int argc, char** argv) {
         Tick();
     }
     assert(MusicHall_Elapsed() > paused);
-    assert(MusicHall_Previous());
-    WaitForPlayback(43);
-    assert(MusicHall_Next());
-    WaitForPlayback(1);
-    assert(MusicHall_Play(saturn ? 34 : 5));
-    WaitForPlayback(saturn ? 34 : 5);
+
+    if (saturn || ps1) {
+        assert(MusicHall_Previous());
+        WaitForPlayback(ps1 ? 43 : 42);
+        assert(MusicHall_Next());
+        WaitForPlayback(first);
+        assert(MusicHall_Play(ps1 ? 5 : 36));
+        WaitForPlayback(ps1 ? 5 : 36);
+    }
+    if (legacy) {
+        assert(MusicHall_Play(37));
+        WaitForPlayback(37);
+        assert(MusicHall_Play(41));
+        WaitForPlayback(41);
+    }
+    if (saturn) {
+        for (int track = 34; track <= 42; track++) {
+            assert(MusicHall_Play(track));
+            WaitForPlayback(track);
+        }
+    }
+    if (enhanced) {
+        assert(MusicHall_Length(1) != MusicHall_GetTrack(1)->saturnSeconds);
+        assert(MusicHall_Play(34));
+        WaitForPlayback(34);
+        assert(MusicHall_Length(34) == 2.0); // the short HD FLAC test fixture
+        g_MusicFiles = 0;
+        assert(MusicHall_Play(34));
+        assert(MusicHall_Length(34) == MusicHall_GetTrack(34)->saturnSeconds);
+        WaitForPlayback(34);
+    }
     MusicHall_Stop();
     Tick();
     assert(saves == 1 && restores == 1);
     assert(g_PlayingXaBgmId == MU_PRAYER - 0x300 && g_CdVolume == 75);
     assert(!MusicHall_Current() && MusicHall_Elapsed() == 0);
 
-    MusicHall_SetPs1Available(false);
-    assert(MusicHall_GetSource(1) ==
-           (saturn ? MUSIC_HALL_SATURN : MUSIC_HALL_UNAVAILABLE));
-    if (saturn) {
-        assert(MusicHall_Play(14));
-        WaitForPlayback(14);
+    if (saturn || enhanced) {
+        g_MusicFiles = enhanced;
+        assert(MusicHall_Play(34));
+        WaitForPlayback(34);
         MusicHall_SetRepeat(true);
-        FinishWav();
-        assert(MusicHall_Current() == 14 && MusicHall_Elapsed() < 1);
+        FinishFile();
+        assert(MusicHall_Current() == 34 && MusicHall_Elapsed() < 1);
         MusicHall_SetRepeat(false);
-        FinishWav();
+        FinishFile();
         assert(!MusicHall_Current() && MusicHall_Elapsed() == 0);
         Tick();
         assert(saves == 2 && restores == 2);
         puts("Repeat and automatic title restore passed");
-    } else {
+    }
+    if (saturn) {
+        CheckStageMusic();
+    }
+    MusicHall_SetPs1Available(false);
+    if (ps1) {
+        assert(!Music_SelectSaturn(SATURN_RICHTER_MUSIC, MU_DRACULAS_CASTLE));
         assert(!MusicHall_Next() && !MusicHall_Previous());
     }
+    void Music_Shutdown(void);
+    Music_Shutdown();
     Psyz_CdSetDiskPath(NULL);
     Psyz_AudioDestroy();
     SDL_Quit();

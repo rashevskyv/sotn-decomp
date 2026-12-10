@@ -8,9 +8,7 @@
 #include <psyz/gpu.h>
 #include <psyz/module.h>
 #include "pc.h"
-#ifndef SATURN_STAGE_WARP // the sixth warp room has no track
-#include "music/xa_config.h"
-#endif
+#include "../saturn_music.h"
 #endif
 #include "overlay.h"
 #include "../spawn_point.h"
@@ -107,34 +105,38 @@ static bool SaturnStageLoadMasonry(void) {
 extern s32 g_CurCdPos;
 extern XaMusicConfig g_XaMusicConfigs[];
 
-enum {
-    SATURN_STAGE_MUSIC = 0x533,
-    SATURN_STAGE_MUSIC_LOOP_POINT,
-};
-
-static void SaturnStageConfigureMusic(void) {
-    XaMusicConfig* start = &g_XaMusicConfigs[SATURN_STAGE_MUSIC - 0x300];
-    XaMusicConfig* loop =
-        &g_XaMusicConfigs[SATURN_STAGE_MUSIC_LOOP_POINT - 0x300];
-    u32 base = 0U - (u32)g_CurCdPos;
-
-    Psyz_CdSetDiskPath(SATURN_STAGE_ASSET_DIR "/music/audio.cue");
-    *start = (XaMusicConfig){
-        base,
-        SATURN_XA_INTRO_VSYNC,
-        SATURN_XA_FILE_NUMBER,
-        SATURN_XA_CHANNEL,
-        80,
-        0,
-        1};
-    *loop = (XaMusicConfig){
-        base + SATURN_XA_LOOP_SECTOR,
-        SATURN_XA_LOOP_VSYNC,
-        SATURN_XA_FILE_NUMBER,
-        SATURN_XA_CHANNEL,
-        80,
-        0,
-        0};
+static s16 SaturnStageConfigureMusic(void) {
+    const char* cue = SATURN_STAGE_ASSET_DIR "/music/audio.cue";
+    // XA parameters of the old Data Maker files, for existing installs.
+#if defined(SATURN_STAGE_PRISON)
+    s16 track = Music_PrisonTrack();
+    const s16 legacy = SATURN_PRISON_A_MUSIC;
+    const int intro = 3, loop = 8125, loopSector = 1;
+#elif defined(SATURN_STAGE_RPRISON)
+    const s16 track = SATURN_REVERSE_PRISON_MUSIC, legacy = track;
+    const int intro = 1872, loop = 3856, loopSector = 585;
+#elif defined(SATURN_STAGE_RGARDEN)
+    const s16 track = SATURN_REVERSE_GARDEN_MUSIC, legacy = track;
+    const int intro = 1648, loop = 8195, loopSector = 515;
+#else
+    const s16 track = SATURN_GARDEN_MUSIC, legacy = track;
+    const int intro = 784, loop = 5654, loopSector = 245;
+#endif
+    if (Music_SelectSaturn(track, MU_DRACULAS_CASTLE)) {
+        return track;
+    }
+    if (track != legacy && Music_SelectSaturn(legacy, MU_DRACULAS_CASTLE)) {
+        return legacy;
+    }
+    if (!SaturnMusic_FileExists(cue) || Psyz_CdSetDiskPath(cue) < 0) {
+        return MU_NO_AUDIO;
+    }
+    const u32 base = 0U - (u32)g_CurCdPos;
+    XaMusicConfig* start = &g_XaMusicConfigs[SATURN_LEGACY_STAGE_MUSIC - 0x300];
+    start[0] = (XaMusicConfig){base, intro, 25, 0, 80, 0, 1};
+    start[1] = (XaMusicConfig){base + loopSector, loop, 25, 0, 80, 0, 0};
+    Music_SetLegacySaturnName(legacy);
+    return SATURN_LEGACY_STAGE_MUSIC;
 }
 #endif
 
@@ -1602,10 +1604,7 @@ void Psyz_ModuleStart(void* param) {
     // the Saturn warp room has no music, as the PS1 one
     g_StageMusicId = MU_NO_AUDIO;
 #else
-    SaturnStageConfigureMusic();
-    // the engine starts it as stage music: at the stage start and when
-    // the player leaves a save room (5087C.c), as on the PS1
-    g_StageMusicId = SATURN_STAGE_MUSIC;
+    g_StageMusicId = SaturnStageConfigureMusic();
 #endif
     // 224 art rows in each 256-row screen: 16 empty rows at the room top
     // and bottom (native_room*_layer*.map.bin)

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "music_hall.h"
+#include "saturn_music.h"
 
 #include "game.h"
 #include "sfx.h"
@@ -9,6 +10,7 @@
 #include <psyz/audio.h>
 #include <psyz/cd.h>
 #include <stdio.h>
+#include <string.h>
 
 #define RATE 44100U
 #define FRAMES_PER_VSYNC (RATE / 60)
@@ -17,12 +19,13 @@
 #define XA_SECTORS_PER_SECOND (2 * CD_SECTORS_PER_SECOND)
 
 #define MUSIC_HALL_TRACK(number, pcm, jp, en, seconds, xa)                     \
-    {number,  jp, en, SOTN_DATA_DIR "/SATURN/music_hall/" #number ".wav",      \
-     seconds, xa},
+    {number, jp, en, SATURN_OGG(pcm), seconds, xa},
+#define PRISON_MUSIC(pcm)
 static const MusicHallTrack tracks[] = {
 #include "../../tools/datamaker/music_hall_tracks.inc"
 };
 #undef MUSIC_HALL_TRACK
+#undef PRISON_MUSIC
 
 extern XaMusicConfig g_XaMusicConfigs[];
 extern s16 g_PlayingXaBgmId;
@@ -38,8 +41,8 @@ void MakeCdLoc(u32 address, CdlLOC* location);
 static bool s_Ps1Available;
 static bool s_Paused, s_Reading, s_Repeat, s_OwnsCd, s_RestoreTitle;
 static const MusicHallTrack* s_Track;
-static Uint8* s_Wav;
-static size_t s_WavFrames;
+static SaturnStream* s_Stream;
+static EnhancedPreview s_Enhanced;
 static unsigned s_Position, s_XaStart;
 static bool s_XaLoopPart;
 static s16 s_TitleVolume;
@@ -66,17 +69,46 @@ void MusicHall_SetPs1Available(bool mounted) {
             CD_PREGAP;
 }
 
+static const char* LegacyHallPath(char* path, size_t size, int number) {
+    snprintf(path, size, SOTN_DATA_DIR "/SATURN/music_hall/%d.wav", number);
+    if (!SaturnMusic_FileExists(path)) {
+        if (number == 37) {
+            return SATURN_MARIA_LEGACY_WAV;
+        }
+        if (number == 41) {
+            return SATURN_BOSS_LEGACY_WAV;
+        }
+    }
+    return path;
+}
+
+static void EnhancedStem(const MusicHallTrack* track, char* stem, size_t size) {
+    if (track->ps1Id) {
+        snprintf(stem, size, "%03X", track->ps1Id);
+    } else {
+        snprintf(stem, size, "%.4s", strrchr(track->file, '/') + 1);
+    }
+}
+
 MusicHallSource MusicHall_GetSource(int number) {
     const MusicHallTrack* track = MusicHall_GetTrack(number);
+    char legacy[256];
     if (!track) {
         return MUSIC_HALL_UNAVAILABLE;
     }
-    FILE* file = fopen(track->file, "rb");
-    if (file) {
-        fclose(file);
-        return MUSIC_HALL_SATURN;
+    char stem[8];
+    EnhancedStem(track, stem, sizeof(stem));
+    if (Music_EnhancedAvailable(stem)) {
+        return track->ps1Id ? MUSIC_HALL_PS1 : MUSIC_HALL_SATURN;
     }
-    return Ps1Config(track) ? MUSIC_HALL_PS1 : MUSIC_HALL_UNAVAILABLE;
+    if (Ps1Config(track)) {
+        return MUSIC_HALL_PS1;
+    }
+    return ((!track->ps1Id && SaturnMusic_FileExists(track->file)) ||
+            SaturnMusic_FileExists(
+                LegacyHallPath(legacy, sizeof(legacy), number)))
+               ? MUSIC_HALL_SATURN
+               : MUSIC_HALL_UNAVAILABLE;
 }
 
 static unsigned XaFrames(const XaMusicConfig* config) {
@@ -88,22 +120,36 @@ static unsigned Ps1Frames(const XaMusicConfig* config) {
 }
 
 double MusicHall_Length(int number) {
+    if (s_Track && s_Track->number == number && s_Enhanced.pcm) {
+        return s_Enhanced.frames / (double)RATE;
+    }
     switch (MusicHall_GetSource(number)) {
     case MUSIC_HALL_SATURN:
         return MusicHall_GetTrack(number)->saturnSeconds;
-    case MUSIC_HALL_PS1:
-        return Ps1Frames(Ps1Config(MusicHall_GetTrack(number))) / (double)RATE;
+    case MUSIC_HALL_PS1: {
+        const MusicHallTrack* track = MusicHall_GetTrack(number);
+        const XaMusicConfig* config = Ps1Config(track);
+        return config ? Ps1Frames(config) / (double)RATE : track->saturnSeconds;
+    }
     default:
         return 0;
     }
+}
+
+static const short* PreviewPcm(void) {
+    return s_Stream ? s_Stream->pcm : s_Enhanced.pcm;
+}
+
+static size_t PreviewFrames(void) {
+    return s_Stream ? s_Stream->frames : s_Enhanced.frames;
 }
 
 static unsigned Position(void) {
     if (!s_Reading) {
         return s_Position;
     }
-    if (s_Wav) {
-        long pos = Psyz_CdMusicPos((const short*)s_Wav);
+    if (PreviewPcm()) {
+        long pos = Psyz_CdMusicPos(PreviewPcm());
         return pos >= 0 ? (unsigned)pos : s_Position;
     }
     return s_Position + (Psyz_SpuTicks() - s_XaStart);
@@ -118,34 +164,35 @@ static void ReleaseRead(void) {
     if (s_OwnsCd) {
         CdStop();
     }
-    SDL_free(s_Wav);
-    s_Wav = NULL;
+    SaturnMusic_Close(s_Stream);
+    s_Stream = NULL;
+    Music_CloseEnhancedPreview(&s_Enhanced);
     s_Reading = false;
     s_Position = 0;
 }
 
 bool MusicHall_Play(int number) {
     const MusicHallTrack* track = MusicHall_GetTrack(number);
-    SDL_AudioSpec spec;
-    Uint8* wav = NULL;
-    Uint32 bytes = 0;
-
+    SaturnStream* stream = NULL;
     if (!track) {
         return false;
     }
-    if (SDL_LoadWAV(track->file, &spec, &wav, &bytes) &&
-        (spec.freq != RATE || spec.format != SDL_AUDIO_S16 ||
-         spec.channels != 2 || bytes < 4 || bytes % 4)) {
-        SDL_free(wav);
-        wav = NULL;
-    }
-    if (!wav && !Ps1Config(track)) {
-        return false;
+    char stem[8];
+    EnhancedStem(track, stem, sizeof(stem));
+    EnhancedPreview enhanced = Music_OpenEnhancedPreview(stem, track->ps1Id);
+    if (!enhanced.pcm && !Ps1Config(track)) {
+        char legacy[256];
+        stream =
+            SaturnMusic_Open(track->ps1Id ? NULL : track->file,
+                             LegacyHallPath(legacy, sizeof(legacy), number));
+        if (!stream) {
+            return false;
+        }
     }
     ReleaseRead();
     s_Track = track;
-    s_Wav = wav;
-    s_WavFrames = bytes / 4;
+    s_Stream = stream;
+    s_Enhanced = enhanced;
     s_Paused = false;
     return true;
 }
@@ -203,9 +250,10 @@ static void StartRead(const XaMusicConfig* config) {
     s_XaLoopPart = false;
 
     CdControl(CdlSetmode, &mode, NULL);
-    if (s_Wav) {
-        Psyz_CdSetMusic((const short*)s_Wav, &s_WavFrames, s_WavFrames,
-                        s_Position, 0, 0, 0);
+    if (PreviewPcm()) {
+        const size_t* ready = s_Stream ? &s_Stream->ready : s_Enhanced.ready;
+        Psyz_CdSetMusic(
+            PreviewPcm(), ready, PreviewFrames(), s_Position, 0, 0, 0);
         g_CdVolume = 100;
     } else {
         unsigned offset = s_Position;
@@ -237,8 +285,8 @@ void MusicHall_Update(void) {
     if (!s_Track || s_Paused) {
         return;
     }
-    const XaMusicConfig* config = s_Wav ? NULL : Ps1Config(s_Track);
-    if (!s_Wav && !config) {
+    const XaMusicConfig* config = PreviewPcm() ? NULL : Ps1Config(s_Track);
+    if (!PreviewPcm() && !config) {
         MusicHall_Stop();
         return;
     }
@@ -258,7 +306,7 @@ void MusicHall_Update(void) {
         s_OwnsCd = true;
     }
     unsigned position = Position();
-    unsigned end = s_Wav ? (unsigned)s_WavFrames : Ps1Frames(config);
+    unsigned end = PreviewPcm() ? (unsigned)PreviewFrames() : Ps1Frames(config);
     if (position >= end) {
         if (!s_Repeat) {
             MusicHall_Stop();

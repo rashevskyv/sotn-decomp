@@ -15,19 +15,11 @@ SeqData g_SeqInfo[] = {
 XaMusicConfig g_XaMusicConfigs[] = {
 #include GEN_VERSION(xa_music_config.h)
 #ifdef PLATFORM_PSYZ
-    // 0x533/0x534: the Saturn stage music (stage_saturn.c); 0x535/0x536:
-    // the Saturn boss track, a copy of them; 0x537/0x538: Saturn Maria's
-    // entrance track, a copy of MU_DRACULAS_CASTLE (src/pc/saturn_sfx.c)
-    {0},
-    {0},
-    {0},
-    {0},
-    {0},
-    {0},
+    [SATURN_MUSIC_END - 0x300 - 1] = {0},
 #endif
 };
 #ifdef PLATFORM_PSYZ
-STATIC_ASSERT(LEN(g_XaMusicConfigs) == SATURN_MARIA_MUSIC + 2 - 0x300,
+STATIC_ASSERT(LEN(g_XaMusicConfigs) == SATURN_MUSIC_END - 0x300,
               "xa table size");
 #endif
 

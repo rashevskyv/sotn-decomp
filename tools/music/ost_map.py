@@ -4,6 +4,7 @@
 
     python3 -I ost_map.py copy OST_DIR OUT_DIR
     python3 -I ost_map.py verify OST_DIR XA_STR1
+    python3 -I ost_map.py import SOURCE_DIR OUT_DIR
 
 copy: OUT_DIR/<ID>.mp3 for each PS1 track id (3 upper hex digits, the start
 id of the track: 30F.mp3), and OUT_DIR/loops.txt with the loop points that
@@ -15,9 +16,16 @@ each soundtrack file, finds the soundtrack start of the PS1 intro and loop by
 cross-correlation, and prints the durations, the ratios and the loop points.
 Needs ffmpeg and numpy. Nothing is written.
 
+import: use files named by game id (30F, SD2C, etc.) with any extension.
+FFprobe identifies audio streams. Select the best source per id and write
+lossless 44100 Hz stereo FLAC files for the game. Requires FFmpeg/FFprobe.
+
 No audio is in this repository. The owner rips or buys the soundtrack.
 """
 import glob
+import json
+from pathlib import Path
+import tempfile
 import os
 import re
 import shutil
@@ -252,9 +260,74 @@ def seam(ost, seg, la, period):
     return 0, 0, 0.0, "whole file"
 
 
+# Source encodings that can preserve the original samples, including PCM in
+# arbitrary containers. Resampling comes after the source has been selected.
+LOSSLESS = {"alac", "ape", "flac", "mlp", "shorten", "tak", "truehd",
+            "tta", "wavpack"}
+LOSSY_TIE = {"mp3": 1, "aac": 2, "vorbis": 3, "opus": 4}
+
+
+def import_quality(path):
+    probe = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "a:0",
+         "-show_entries", "stream=codec_name,bit_rate,duration:format=duration,size",
+         "-of", "json", str(path)], capture_output=True, text=True)
+    if probe.returncode:
+        return None
+    info = json.loads(probe.stdout)
+    streams = info.get("streams", [])
+    if not streams:
+        return None
+    stream = streams[0]
+    codec = stream["codec_name"]
+    file_info = info.get("format", {})
+    bitrate = stream.get("bit_rate")
+    duration = stream.get("duration", file_info.get("duration", "N/A"))
+    if bitrate not in (None, "N/A"):
+        rate = round(int(bitrate) / 1000)
+    elif duration != "N/A" and float(duration) > 0:
+        rate = round(int(file_info.get("size", path.stat().st_size)) * 8 /
+                     float(duration) / 1000)
+    else:
+        rate = 0
+    uncompressed = codec.startswith("pcm_") and codec not in {"pcm_alaw", "pcm_mulaw"}
+    lossless = codec in LOSSLESS or uncompressed
+    return lossless, codec == "flac", rate, LOSSY_TIE.get(codec, 0)
+
+
+def import_audio(source_dir, output_dir):
+    source, output = Path(source_dir).resolve(), Path(output_dir).resolve()
+    if source == output:
+        raise SystemExit("Use a separate output directory for the music import.")
+    stems = {f"{track:03X}" for track in MAP}
+    stems.update(f"SD{number:02X}" for number in range(0x23, 0x2E))
+    best = {}
+    for path in sorted(source.iterdir()):
+        stem = path.stem.upper()
+        if stem not in stems or not path.is_file():
+            continue
+        quality = import_quality(path)
+        if quality is not None and (stem not in best or quality > best[stem][0]):
+            best[stem] = quality, path
+    if not best:
+        raise SystemExit("No audio found with a known PS1 or Saturn track id.")
+    output.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output) as scratch:
+        for stem, (_, path) in sorted(best.items()):
+            target = Path(scratch) / f"{stem}.flac"
+            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(path),
+                            "-map", "0:a:0", "-ar", str(RATE), "-ac", "2",
+                            "-c:a", "flac", "-sample_fmt", "s16", str(target)],
+                           check=True)
+            target.replace(output / target.name)
+            print(f"{path.name} -> {target.name}")
+
+
 if __name__ == "__main__":
     if len(sys.argv) == 4 and sys.argv[1] == "copy":
         copy(sys.argv[2], sys.argv[3])
+    elif len(sys.argv) == 4 and sys.argv[1] == "import":
+        import_audio(sys.argv[2], sys.argv[3])
     elif len(sys.argv) == 4 and sys.argv[1] == "verify":
         verify(sys.argv[2], sys.argv[3])
     else:
