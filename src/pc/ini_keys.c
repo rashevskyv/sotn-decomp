@@ -58,6 +58,7 @@ static const char* ini_path;
 
 typedef enum {
     INI_BOOL,
+    INI_SESSION, // 0, 1, or 2: this run only, saved as 0
     INI_ONE,
     INI_CLAMP,
     INI_SCALE,
@@ -238,6 +239,9 @@ static void ReadValue(const IniKey* key, const char* value) {
     case INI_BOOL:
         *key->number = n != 0;
         break;
+    case INI_SESSION:
+        *key->number = n == 2 ? 2 : n != 0;
+        break;
     case INI_ONE:
         *key->number = n == 1;
         break;
@@ -273,6 +277,7 @@ static const struct {
     {"auto_recording", "denied: it writes input recordings at every start"},
     {"cheat_items", "denied: the save keeps the items it gives"},
     {"cheat_map", "denied: the save keeps the map it reveals"},
+    {"cheat_max_level", "denied: the save keeps the level it gives"},
 };
 // clang-format on
 
@@ -410,6 +415,17 @@ void PortIni_ApplyDefaults(void) {
 }
 
 // the number and choice keys a menu row can edit (a menu.json row)
+int g_TitleMenu = INI_DEFAULT_title_menu; // the menu after START (title_menu.h)
+
+int PortIni_Denied(const char* name) {
+    for (size_t i = 0; i < sizeof(denied) / sizeof(*denied); i++) {
+        if (!strcmp(name, denied[i].key)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int PortIni_Find(const char* name, PortIniMenuKey* out) {
     for (size_t i = 0; i < sizeof(keys) / sizeof(*keys); i++) {
         const IniKey* key = &keys[i];
@@ -422,6 +438,7 @@ int PortIni_Find(const char* name, PortIniMenuKey* out) {
         out->names = key->names;
         out->min = key->names ? 0 : key->min;
         out->max = key->max;
+        out->session = key->rule == INI_SESSION;
         return 1;
     }
     return 0;
@@ -461,6 +478,8 @@ static void WriteKey(FILE* file, const IniKey* key) {
         fprintf(file, "%s\n", ChoiceName(key, *key->number));
     } else if (key->rule == INI_SCALE && *key->number == WIDE_SCALE_MAX) {
         fputs("max\n", file);
+    } else if (key->rule == INI_SESSION && *key->number == 2) {
+        fputs("0\n", file); // off at the next start
     } else {
         fprintf(file, "%d\n", *key->number);
     }

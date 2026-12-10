@@ -317,7 +317,7 @@ static const char* ParseRows(Ctx* c, int ri, int view, MjRowCheck check,
 static const char* ParseCats(Ctx* c, int ci, int* rows_at, MjMenu* out) {
     int i = ci + 1, e;
     if (tok[ci].size > MJ_MAX_CATS) {
-        return Fail(c, "categories", "has more than 16 pages");
+        return Fail(c, "categories", "has more than 32 pages");
     }
     for (e = 0; e < tok[ci].size; e++) {
         int obj = i, j = i + 1, k, at = -1, nested = 0;
@@ -565,10 +565,6 @@ const char* MenuJson_Parse(const char* text, int len, const char* name,
         } else if (r->opens_cat == 0) {
             Skipped(&c, "row", r->id, "opens the top page");
             r->opens_cat = -1;
-        } else if (!strcmp(r->opens, "title_options")) {
-            // the title screen reads that page; the port menu never opens it
-            Skipped(&c, "row", r->id, "opens the title screen options");
-            r->opens_cat = -1;
         } else {
             const MjCat* cat = &out->cats[r->opens_cat];
             if (!r->label[0]) {
@@ -591,7 +587,10 @@ const char* MenuJson_Parse(const char* text, int len, const char* name,
     if ((err = ParseLists(&c, rows_at, out))) {
         return err;
     }
-    // a row that opens a page with no rows is of no use. Again while a page
+    // The pages of the title screen (title_*) open each other only: the port
+    // menu never opens one, and none opens a page of the port menu. Per page,
+    // for a row can be on several.
+    // A row that opens a page with no rows is of no use. Again while a page
     // loses its last row this way (a menu that held only an empty menu).
     for (i = 1; i;) {
         int p;
@@ -599,8 +598,17 @@ const char* MenuJson_Parse(const char* text, int len, const char* name,
             MjCat* cat = &out->cats[p];
             for (k = 0, n = 0; k < cat->n_rows; k++) {
                 const MjRow* r = &out->rows[cat->rows[k]];
-                if (r->type == MJ_CATEGORY && r->opens_cat > 0 &&
-                    !out->cats[r->opens_cat].n_rows) {
+                const int sub = r->type == MJ_CATEGORY && r->opens_cat > 0;
+                if (sub && MenuJson_IsTitlePage(out->cats[r->opens_cat].id) !=
+                               MenuJson_IsTitlePage(cat->id)) {
+                    Skipped(&c, "row", r->id,
+                            MenuJson_IsTitlePage(cat->id)
+                                ? "a title page opens title pages only"
+                                : "opens the title screen options");
+                    i = 1;
+                    continue;
+                }
+                if (sub && !out->cats[r->opens_cat].n_rows) {
                     Skipped(&c, "row", r->id, "opens a page with no rows");
                     i = 1;
                     continue;
@@ -613,7 +621,7 @@ const char* MenuJson_Parse(const char* text, int len, const char* name,
     if (!out->n_cats || !out->cats[0].n_rows) {
         return "the top page has no rows";
     }
-    if (!strcmp(out->cats[0].id, "title_options")) {
+    if (MenuJson_IsTitlePage(out->cats[0].id)) {
         return "the top page is the title screen options";
     }
     return NULL;

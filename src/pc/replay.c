@@ -190,14 +190,26 @@ static void CaptureDriftRecord(DriftRecord* out) {
 
 static u32 ModFingerprint(void) {
     const s32 settings[] = {
-        g_WideX,        g_WideY,        g_RoomStitch,   g_SkipCdRooms,
-        g_JpCards,      g_Cheat.refill, g_Cheat.invincible,
-        g_Cheat.walls,  g_Cheat.items,  g_Cheat.map,    g_Cheat.skipPrologue,
+        g_WideX,
+        g_WideY,
+        g_RoomStitch,
+        g_SkipCdRooms,
+        // a cheat ON (1) and ON FOR THIS SESSION (2) play the same
+        g_JpCards,
+        !!g_Cheat.refill,
+        !!g_Cheat.invincible,
+        !!g_Cheat.walls,
+        !!g_Cheat.items,
+        !!g_Cheat.map,
+        g_Cheat.skipPrologue,
         g_Cheat.character,
     };
     u32 hash = 2166136261u;
     for (int i = 0; i < LEN(settings); i++) {
         hash = (hash ^ (u32)settings[i]) * 16777619u;
+    }
+    if (g_Cheat.maxLevel) { // only when on: older recordings keep their hash
+        hash = (hash ^ 0x4C564Cu) * 16777619u;
     }
     return hash;
 }
@@ -579,6 +591,7 @@ static long recordedPadOffset = -1;
 static u16 recordedPadButtons;
 
 bool Replay_IsPlaying(void) { return mode == REPLAY_MODE_REPLAY; }
+bool Replay_IsActive(void) { return mode != REPLAY_MODE_NONE; }
 
 static void RecordWriteFailed(void) {
     ERRORF("recording write failed after %u frames", frameCount);

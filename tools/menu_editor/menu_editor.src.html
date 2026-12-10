@@ -310,7 +310,7 @@ const EMBED = {
 };
 const MenuModel = (() => {
   // the limits of src/pc/menu_json.h and docs/MENU_JSON.md
-  const LIM = { pages: 16, pageRows: 32, rows: 128, tokens: 2048, bytes: 65536, depth: 8,
+  const LIM = { pages: 32, pageRows: 32, rows: 128, tokens: 2048, bytes: 65536, depth: 8,
                 id: 39, label: 47, help: 95, format: 23, trBytes: 512, trChars: 62, trEntries: 288 };
   const TYPES = ['toggle', 'number', 'choice', 'custom', 'action', 'category'];
   const VALUE_TYPES = ['toggle', 'number', 'choice'];
@@ -482,7 +482,7 @@ const MenuModel = (() => {
       cats.push(cat);
     }
     if (!cats.length || !cats[0].rows.length) throw new Error('the top page has no rows');
-    if (cats[0].id === 'title_options') throw new Error('the top page is the title screen options');
+    if (isTitleId(cats[0].id)) throw new Error('the top page is the title screen options');
     const doc = { cats, rows, defaults: parseDefaults(j.defaults, notes), meta: { origin: dict() } };
     notes.push(...(upgrade(doc) || []));
     return { doc, notes };
@@ -498,6 +498,8 @@ const MenuModel = (() => {
       // as the game: a row past the row limit is left out
       for (const r of page.rows) if (!doc.rows[r] && Object.keys(doc.rows).length < LIM.rows) doc.rows[r] = d.rows[r];
       doc.cats.push({ ...page, rows: page.rows.filter(r => doc.rows[r]) });
+      // a title page comes with its folders
+      if (isTitleId(id)) for (const r of page.rows) if (doc.rows[r] && d.rows[r].type === 'category') addPage(d.rows[r].opens);
       return true;
     };
     const openers = Object.keys(doc.rows).filter(id => doc.rows[id].handler === 'cheats');
@@ -524,21 +526,57 @@ const MenuModel = (() => {
     }
     if (subs.length) notes.push('this file is older than the DEVELOPER submenus: added ' + subs.join(', ') + ' with their rows from DEVELOPER');
     if (addPage(TITLE)) notes.push('this file is older than the title screen options: added the built-in ones');
+    else if (addFolders(doc, d)) notes.push('this file is older than the title screen folders: added them');
     return notes.length ? notes : false;
+  }
+  // the title screen was one flat list, pre-filled with these rows
+  const FLAT_TITLE = 'skip_prologue,prologue_fast_forward,skip_cd_rooms,warp_map,dialogue_skip,minimap,minimap_size,minimap_x,minimap_y,show_loading_text,back';
+  // A flat title page gets the built-in folders. The untouched built-in list is replaced; a list the user
+  // changed stays, and the folders bring only the rows it does not have. "folders" marks the page as done,
+  // so a deleted folder never comes back.
+  function addFolders(doc, d) {
+    const t = doc.cats.find(c => c.id === TITLE);
+    if (!t || t.folders || doc.cats.some(c => c !== t && isTitleId(c.id))) return false;
+    const untouched = t.rows.join() === FLAT_TITLE, have = new Set(untouched ? [] : t.rows), add = [];
+    const isBack = x => d.rows[x].handler === 'back';
+    const take = x => { if (!doc.rows[x] && Object.keys(doc.rows).length < LIM.rows) doc.rows[x] = d.rows[x]; return !!doc.rows[x]; };
+    for (const id of d.categories.find(c => c.id === TITLE).rows) {
+      if (isBack(id)) continue;
+      if (d.rows[id].type !== 'category') { if (!have.has(id) && take(id)) add.push(id); continue; }
+      const page = d.categories.find(c => c.id === d.rows[id].opens), rows = page.rows.filter(x => isBack(x) || !have.has(x));
+      if (rows.every(isBack) || doc.rows[id] || doc.cats.length >= LIM.pages || !take(id)) continue;
+      doc.cats.push({ ...page, rows: rows.filter(take) });
+      add.push(id);
+    }
+    const back = t.rows.filter(x => doc.rows[x] && doc.rows[x].handler === 'back');
+    const rest = untouched ? [] : t.rows.filter(x => !back.includes(x));
+    t.rows = [...rest, ...add].slice(0, LIM.pageRows - back.length).concat(back);
+    t.folders = 1;
+    return true;
   }
 
   // ---- the Options of the title screen ---------------------------------------------
-  // A page no row of the port menu opens. It lists rows that also sit on other pages, so it
-  // does not count for "hidden", and adding a row to it copies the row.
+  // The page "title_options" and its folders (pages "title_..."). No row of the port menu opens
+  // them, and their rows open no other page. They list settings that also sit on other pages, so they
+  // do not count for "hidden", and adding a setting to one copies it.
   const TITLE = 'title_options';
-  const isTitle = (doc, i) => !!doc.cats[i] && doc.cats[i].id === TITLE;
+  const isTitleId = id => typeof id === 'string' && (id === TITLE || id.startsWith('title_'));
+  const isTitle = (doc, i) => !!doc.cats[i] && isTitleId(doc.cats[i].id);
+  // a row that opens a folder of the title screen
+  const isFolder = (doc, id) => { const r = doc.rows[id]; return !!r && r.type === 'category' && isTitleId(r.opens); };
+  const TITLE_ACTIONS = new Set(['back', 'keys', 'rumble_test', 'max_level']);
+  // cheats may be there, although two are denied as defaults and DEVELOPER lists the 100% map too
+  const CHEAT_KEYS = new Set(['cheat_refill', 'cheat_invincible', 'cheat_walls', 'cheat_items', 'cheat_map', 'cheat_max_level']);
   let devOnly = null; // the rows and keys of the built-in DEVELOPER page, and the sound debug panel
-  // null when row id can be a title screen option, else why not: a plain setting (or BACK) only
+  // null when row id can be on a title screen page, else why not: a setting, a cheat, a title
+  // folder, BACK, the key screen or the rumble test (the same rule as TitleAllowed of port_menu.c)
   function titleBlock(doc, id) {
     const r = doc.rows[id];
     if (!r) return 'no such row';
-    if (r.handler === 'back') return null;
+    if (r.type !== 'category' && TITLE_ACTIONS.has(r.handler)) return null;
+    if (r.type === 'category') return isFolder(doc, id) && r.opens !== TITLE && !r.handler ? null : 'the title screen opens only its own folders';
     const keyOf = x => x.ini || OWN_KEY[x.handler];
+    if (CHEAT_KEYS.has(keyOf(r)) && r.type !== 'action') return null;
     if (!devOnly) {
       const d = JSON.parse(EMBED.defaultText), rowsOf = p => d.categories.find(c => c.id === p).rows.flatMap(x => d.rows[x].type === 'category' ? rowsOf(d.rows[x].opens) : [x]);
       const ids = rowsOf('developer').filter(x => d.rows[x].handler !== 'back'); // its submenus too
@@ -547,15 +585,34 @@ const MenuModel = (() => {
     const key = keyOf(r);
     if (devOnly.ids.has(id) || devOnly.keys.has(key)) return 'a developer setting cannot be on the title screen';
     if (key && (DKEYS.get(key) || {}).denied) return `${key} is a denied key, it cannot be on the title screen`;
-    if (!key || r.type === 'action' || r.type === 'category') return 'only a setting can be on the title screen';
+    if (!key || r.type === 'action') return 'only a setting can be on the title screen';
     return null;
   }
   const blockUnlist = (doc, id) => doc.rows[id] && doc.rows[id].handler === 'back' ? 'BACK keeps the screen usable: it cannot be removed' : null;
-  // take a row off the title screen; its place in the port menu stays
-  function unlist(doc, id) {
+  // take a row off a title screen page (the root when not given); its place in the port menu stays.
+  // A folder row deletes the folder.
+  function unlist(doc, id, page = doc.cats.findIndex(c => c.id === TITLE)) {
     const e = blockUnlist(doc, id);
     if (e) return e;
-    doc.cats.forEach(c => { if (c.id === TITLE) c.rows = c.rows.filter(x => x !== id); });
+    if (isFolder(doc, id)) return deleteFolder(doc, id);
+    if (isTitle(doc, page)) doc.cats[page].rows = doc.cats[page].rows.filter(x => x !== id);
+    return null;
+  }
+  // the folder row, its page and the folders inside it; the settings stay in the port menu
+  function deleteFolder(doc, id) {
+    if (!isFolder(doc, id) || doc.rows[id].opens === TITLE) return 'not a folder';
+    const gone = new Set();
+    const walk = pid => {
+      const c = doc.cats.find(x => x.id === pid);
+      if (!c || pid === TITLE || gone.has(pid)) return;
+      gone.add(pid);
+      c.rows.forEach(x => { if (isFolder(doc, x)) walk(doc.rows[x].opens); });
+    };
+    walk(doc.rows[id].opens);
+    const rows = Object.keys(doc.rows).filter(x => x === id || (isFolder(doc, x) && gone.has(doc.rows[x].opens)));
+    doc.cats = doc.cats.filter(c => !gone.has(c.id));
+    doc.cats.forEach(c => { c.rows = c.rows.filter(x => !rows.includes(x)); });
+    rows.forEach(x => { delete doc.rows[x]; });
     return null;
   }
   // where a row added to page i goes: the end; on the title screen before BACK
@@ -621,9 +678,9 @@ const MenuModel = (() => {
   };
 
   // ---- reading the rows ------------------------------------------------------
-  // the rows the port menu shows (the title screen page does not count)
-  const refs = doc => { const s = new Set(); doc.cats.forEach(c => { if (c.id !== TITLE) c.rows.forEach(r => s.add(r)); }); return s; };
-  const hiddenIds = doc => { const s = refs(doc); return Object.keys(doc.rows).filter(id => !s.has(id)); };
+  // the rows the port menu shows (the title screen pages do not count)
+  const refs = doc => { const s = new Set(); doc.cats.forEach(c => { if (!isTitleId(c.id)) c.rows.forEach(r => s.add(r)); }); return s; };
+  const hiddenIds = doc => { const s = refs(doc); return Object.keys(doc.rows).filter(id => !s.has(id) && !isFolder(doc, id)); };
   const pageOf = (doc, row) => row.type === 'category' && row.opens ? doc.cats.findIndex(c => c.id === row.opens) : -1;
   // the text of a row as the layout holds it; a category row without its own text uses its page
   function layoutText(doc, id, field) {
@@ -634,13 +691,15 @@ const MenuModel = (() => {
     return p > 0 ? (doc.cats[p][field] || '') : '';
   }
   const handlerKind = name => (HANDLERS.get(name) || {}).kind;
+  // a cheat: 0 off, 1 on, 2 on for this session (INI_SESSION of ini_keys.c)
+  const isSessionKey = k => String(k.key).startsWith('cheat_') && k.max === 2;
   // which row type an ini key can take: 'custom', 'toggle', 'choice', 'number' or 'toggle|choice'
   const keyKind = k => {
     const key = KEYS.get(k);
     if (!key) return null;
     if (OWN[k]) return 'custom';
     if (key.kind === 'choice') return key.names.length === 2 ? 'toggle|choice' : 'choice';
-    return key.min === 0 && key.max === 1 ? 'toggle' : 'number';
+    return isSessionKey(key) || (key.min === 0 && key.max === 1) ? 'toggle' : 'number';
   };
 
   // ---- validation: the rules of menu_json.c and port_menu.c ----------------------
@@ -651,10 +710,16 @@ const MenuModel = (() => {
     const add = (lvl, msg, rule, ref) => out.push({ lvl, msg, rule, ...ref });
     const { cats, rows } = doc, ids = Object.keys(rows);
     if (cats.length > LIM.pages) add('error', `${cats.length} pages`, `at most ${LIM.pages} pages`);
+    cats.forEach((c, i) => c.rows.forEach(id => {
+      const r = rows[id];
+      if (!r || r.type !== 'category') return;
+      if (!isTitleId(c.id) && isTitleId(r.opens)) add('error', `row "${id}" opens a title screen page`, 'the port menu never opens a title screen page', { row: id, page: i });
+      else if (isTitleId(c.id) && isTitleId(r.opens) && r.opens !== c.id && under(doc, r.opens, c.id)) add('error', `folder "${id}" leads back to its own page`, 'a folder cannot hold itself', { row: id, page: i });
+    }));
     if (ids.length > LIM.rows) add('error', `${ids.length} rows in the file`, 'at most 128 rows (hidden rows count)');
     if (!cats.length) add('error', 'no top page', 'the first page is the top page');
     else if (!cats[0].rows.length) add('error', 'the top page has no rows', 'the game refuses a file whose top page is empty', { page: 0 });
-    const seenPage = new Set(), opened = new Set(), listed = refs(doc);
+    const seenPage = new Set(), opened = new Set();
     ids.forEach(id => { const r = rows[id]; if (r.type === 'category' && r.opens) opened.add(r.opens); });
     cats.forEach((c, i) => {
       const at = { page: i };
@@ -672,9 +737,9 @@ const MenuModel = (() => {
         if (c[f] !== undefined && !(Number.isInteger(c[f]) && c[f] >= -1 && c[f] <= 9999)) add('error', `page "${c.id}": ${f} must be a whole number from -1 to 9999`, `${f} -1..9999`, at);
       }
       if (i > 0 && !opened.has(c.id) && c.id !== TITLE) add('warn', `no row opens page "${c.id}", it can never be reached`, 'every page reachable', at);
-      if (c.id === TITLE) for (const r of c.rows) {
+      if (isTitleId(c.id)) for (const r of c.rows) {
         const e = rows[r] && titleBlock(doc, r);
-        if (e) add('error', `title screen option "${r}": ${e}`, 'the title screen takes plain settings only', { row: r, page: i });
+        if (e) add('error', `title screen option "${r}": ${e}`, 'the title screen takes settings, cheats and its own folders', { row: r, page: i });
       }
       const back = c.rows.some(r => rows[r] && ['back', 'close'].includes(rows[r].handler));
       if (!back && c.rows.length) add('warn', i ? `page "${c.id}" has no BACK row (Circle still goes back)` : 'the top page has no CLOSE row', 'a way back', at);
@@ -711,7 +776,7 @@ const MenuModel = (() => {
         else if (key) {
           if (r.type === 'choice' && !key.names) bad(`${r.ini} is not a choice key`, 'choice needs a key with names');
           if (r.type === 'number' && key.names) bad(`${r.ini} is a choice key: use type choice or toggle`, 'number needs a number key');
-          if (r.type === 'toggle' && (key.names ? key.names.length !== 2 : !(key.min === 0 && key.max === 1))) bad(`${r.ini} is not a toggle key (0 or 1)`, 'toggle needs a 0/1 key');
+          if (r.type === 'toggle' && (key.names ? key.names.length !== 2 : !(isSessionKey(key) || (key.min === 0 && key.max === 1)))) bad(`${r.ini} is not a toggle key (0 or 1)`, 'toggle needs a 0/1 key');
         }
         if (hd && (hd.kind === 'action' || hd.balance)) bad(`handler "${r.handler}" is not for a ${r.type} row`, 'a value row takes a value-only handler');
       } else if (r.type === 'custom') {
@@ -726,7 +791,7 @@ const MenuModel = (() => {
           else if (pg < 0) bad(`opens page "${r.opens}", which is not there`, 'the page must exist');
           else if (pg === 0) bad('opens the top page', 'a category cannot open the top page');
           else if (r.opens === TITLE) bad('opens the title screen options', 'the port menu never opens that page');
-          else if (!cats[pg].rows.length && listed.has(id)) bad(`opens page "${r.opens}", which has no rows`, 'a page that opens must hold rows');
+          else if (!cats[pg].rows.length && cats.some(c => c.rows.includes(id))) bad(`opens page "${r.opens}", which has no rows`, 'a page that opens must hold rows');
         }
       }
     }
@@ -784,9 +849,9 @@ const MenuModel = (() => {
     const e = blockHide(doc, id);
     if (e) return e;
     doc.meta = doc.meta || { origin: dict() };
-    const at = doc.cats.findIndex(c => c.id !== TITLE && c.rows.includes(id));
+    const at = doc.cats.findIndex(c => !isTitleId(c.id) && c.rows.includes(id));
     if (at >= 0) { const rs = doc.cats[at].rows, i = rs.indexOf(id); doc.meta.origin[id] = { page: doc.cats[at].id, before: rs[i + 1] || null }; }
-    doc.cats.forEach(c => { if (c.id !== TITLE) c.rows = c.rows.filter(x => x !== id); });
+    doc.cats.forEach(c => { if (!isTitleId(c.id)) c.rows = c.rows.filter(x => x !== id); });
     return null;
   }
   // is page `target` the page `from` or a menu inside it? (page ids)
@@ -802,9 +867,11 @@ const MenuModel = (() => {
     const r = doc.rows[id], c = doc.cats[to];
     if (!r || !c) return 'no such page';
     if (r.type === 'category' && r.opens && under(doc, r.opens, c.id)) return 'a menu cannot go inside itself';
-    const same = from === to;
-    if (!same && isTitle(doc, from)) return 'a title screen option is only reordered or removed';
-    if (!same && isTitle(doc, to)) { const e = titleBlock(doc, id); if (e) return e; }
+    const same = from === to, onTitle = isTitle(doc, to);
+    if (isFolder(doc, id) && !onTitle) return 'a title screen folder stays on the title screen';
+    if (!same && isTitle(doc, from) && !onTitle) return 'a title screen option stays on the title screen (use Remove)';
+    if (!same && isTitle(doc, from) && r.handler === 'back') return 'BACK stays in its folder';
+    if (!same && onTitle) { const e = titleBlock(doc, id); if (e) return e; }
     if (c.rows.includes(id) && !same) return 'the page already has this row';
     if (!same && c.rows.length >= LIM.pageRows) return `page "${c.id}" is full (32 rows)`;
     return null;
@@ -815,7 +882,8 @@ const MenuModel = (() => {
     if (e) return e;
     const dst = doc.cats[to].rows;
     idx = Math.max(0, Math.min(idx, dst.length));
-    const copy = isTitle(doc, to) && from !== to; // the row stays where it is
+    // from the port menu to the title screen the row stays where it is; between title pages it moves
+    const copy = isTitle(doc, to) && from !== to && !isTitle(doc, from);
     if (from >= 0 && !copy) {
       const src = doc.cats[from].rows, k = src.indexOf(id);
       if (k >= 0) { src.splice(k, 1); if (from === to && k < idx) idx--; }
@@ -832,7 +900,7 @@ const MenuModel = (() => {
     let to = -1;
     if (o) to = doc.cats.findIndex(c => c.id === o.page);
     else if (r.type === 'category') to = 0;
-    if (to < 0 && def) { const d = def.cats.find(c => c.rows.includes(id)); if (d) to = doc.cats.findIndex(c => c.id === d.id); }
+    if (to < 0 && def) { const d = def.cats.find(c => !isTitleId(c.id) && c.rows.includes(id)); if (d) to = doc.cats.findIndex(c => c.id === d.id); }
     if (to >= 0 && canPlace(doc, id, to, -1)) to = -1;
     if (to < 0) { for (let i = doc.cats.length - 1; i >= 0; i--) if (!isTitle(doc, i) && !canPlace(doc, id, i, -1)) { to = i; break; } }
     if (to < 0) return 'no page has room for this row';
@@ -882,6 +950,7 @@ const MenuModel = (() => {
   // only a row that is not in the built-in layout can be deleted; the others are hidden
   function deleteRow(doc, id, def) {
     if (!doc.rows[id]) return 'no such row';
+    if (isFolder(doc, id)) return deleteFolder(doc, id); // built-in folders too
     if (def && def.rows[id]) return 'a built-in row is hidden, not deleted';
     if (doc.rows[id].type === 'category' && pageOf(doc, doc.rows[id]) > 0) return deleteMenu(doc, id, def);
     doc.cats.forEach(c => { c.rows = c.rows.filter(x => x !== id); });
@@ -907,12 +976,13 @@ const MenuModel = (() => {
     if (bad) return { err: bad };
     const up = doc.cats[parent];
     if (!up) return { err: 'no such page' };
-    if (up.id === TITLE) return { err: 'the title screen options have no submenus' };
     if (up.rows.length >= LIM.pageRows) return { err: `page "${up.id}" is full (32 rows)` };
     if (doc.cats.length >= LIM.pages) return { err: `the menu has ${LIM.pages} pages already` };
     let back = Object.keys(doc.rows).find(x => doc.rows[x].handler === 'back');
     if (Object.keys(doc.rows).length + (back ? 1 : 2) > LIM.rows) return { err: 'the file has 128 rows already' };
-    const base = label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 28) || 'menu';
+    const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 22) || 'menu';
+    // the id says which screen the page is on: "title_..." is the title screen only
+    const base = isTitleId(up.id) ? 'title_' + slug.replace(/^title_/, '') : isTitleId(slug) ? 'menu_' + slug : slug;
     let page = base, n = 2;
     while (page === TITLE || doc.cats.some(c => c.id === page) || doc.rows['menu_' + page]) page = base + '_' + n++;
     if (!back) { back = uniqueId(doc, 'back'); doc.rows[back] = { type: 'action', label: 'BACK', word: 32, help: 'GO BACK ONE PAGE.', help_word: 310, handler: 'back' }; }
@@ -984,7 +1054,7 @@ const MenuModel = (() => {
            checkLayoutText, checkTrText, setLayoutText, diff, diffText, def, clone, dict, adopt, tokens, formatOk, handlerKind,
            DKEYS, NOT_DEFAULTABLE, checkDefault, normDefault, builtinDefault, getDefault, defaultChanged, defaultsChanged,
            setDefault, resetDefault, defaultSections, defaultWords, defaultKeyOf, addMenu, upgrade,
-           TITLE, isTitle, titleBlock, blockUnlist, unlist, endOf };
+           TITLE, isTitle, isTitleId, isFolder, deleteFolder, titleBlock, blockUnlist, unlist, endOf };
 })();
 if (typeof globalThis !== 'undefined') globalThis.MenuModel = MenuModel;
 </script>
@@ -1092,7 +1162,16 @@ function setText(id, field, v) {
 // The values live in S.doc.defaults, so undo, the browser copy, files and the cloud keep them with the layout.
 const PLAT_NAME = { pc: 'PC', switch: 'Switch' };
 const isToggleKey = k => k.type === 'int' && k.min === 0 && k.max === 1 && !k.extra.length;
-const dWord = (k, v) => isToggleKey(k) ? (v ? 'ON' : 'OFF') : String(v);
+const isSessionKey = k => String(k.key).startsWith('cheat_') && k.max === 2;
+const SESSION_WORDS = ['OFF', 'ON', 'ON FOR THIS SESSION'];
+// a language is shown by its name, never by its code (owner); the file keeps the code
+const CHOICE_NAMES = {
+  language: { en: langName('en'), uk: langName('uk'), es: langName('es') },
+  voice: { ps1: 'PS1, ' + langName('en'), jp: 'Японська', psp: 'PSP, ' + langName('en') },
+  jp_cards: { jp: 'Японські' },
+};
+const choiceName = (k, v) => (CHOICE_NAMES[k.key] || {})[v] || String(v);
+const dWord = (k, v) => isToggleKey(k) ? (v ? 'ON' : 'OFF') : isSessionKey(k) ? SESSION_WORDS[v] || String(v) : choiceName(k, v);
 function lockSvg() {
   const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path');
   s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', '14'); s.setAttribute('height', '14'); s.setAttribute('aria-hidden', 'true');
@@ -1114,9 +1193,12 @@ function dControl(k, plat, v, tab) {
   if (isToggleKey(k)) {
     ctl.append(h('label', { class: 'sw' }, h('input', { type: 'checkbox', role: 'switch', checked: !!v, tabindex: tab, 'data-dctl': id, 'aria-label': label,
       onchange: ev => changeDefault(k, plat, ev.target.checked ? 1 : 0) }), v ? 'ON' : 'OFF'));
+  } else if (isSessionKey(k)) {
+    ctl.append(h('select', { tabindex: tab, 'data-dctl': id, 'aria-label': label, onchange: ev => changeDefault(k, plat, +ev.target.value) },
+      ...SESSION_WORDS.map((w, i) => h('option', { value: String(i), selected: i === +v }, w))));
   } else if (k.type === 'choice') {
     ctl.append(h('select', { tabindex: tab, 'data-dctl': id, 'aria-label': label, onchange: ev => changeDefault(k, plat, ev.target.value) },
-      ...M.defaultWords(k).map(w => h('option', { value: w, selected: w === v }, w))));
+      ...M.defaultWords(k).map(w => h('option', { value: w, selected: w === v }, choiceName(k, w)))));
   } else {
     const word = typeof v === 'string', back = M.builtinDefault(k.key, plat === 'switch' ? 'switch' : 'pc');
     const num = h('input', { type: 'number', min: String(k.min), max: String(k.max), step: '1', value: word ? '' : String(v), disabled: word,
@@ -1216,7 +1298,7 @@ function pageTitle(i) {
   if (i === 0) return 'Top menu';
   if (c.id === M.TITLE) return 'Options on the title screen';
   const opener = Object.keys(S.doc.rows).find(id => S.doc.rows[id].type === 'category' && S.doc.rows[id].opens === c.id);
-  return (opener && textOf(opener, 'label').text) || c.label || c.id;
+  return (M.isTitle(S.doc, i) ? 'Title screen: ' : '') + ((opener && textOf(opener, 'label').text) || c.label || c.id);
 }
 
 function rowEl(id, page, index, hiddenCtx) {
@@ -1256,12 +1338,13 @@ function rowEl(id, page, index, hiddenCtx) {
   const btn = (act, label, title, kid, dis) => h('button', { class: 'icon', type: 'button', tabindex: tab, 'data-act': act, title, 'aria-label': label, disabled: dis }, kid || label);
   if (inBin) acts.append(btn('show', 'Show', 'Show this row again (back where it was)', eyeSvg(true)));
   else {
-    if (onTitle) acts.append(btn('hide', 'Remove', 'Remove from the title screen (the setting stays in its menu)', 'Remove', !!M.blockUnlist(S.doc, id)));
+    if (onTitle && M.isFolder(S.doc, id)) acts.append(btn('hide', 'Delete folder', 'Delete this folder and the folders in it (the settings stay in the L3+R3 menu; Undo brings it back)', 'Delete folder'));
+    else if (onTitle) acts.append(btn('hide', 'Remove', 'Remove from the title screen (the setting stays in its menu)', 'Remove', !!M.blockUnlist(S.doc, id)));
     else acts.append(btn('hide', 'Hide', 'Hide this row (it goes to the Hidden bin)', eyeSvg(false)));
     acts.append(btn('up', 'Move up', 'Move up (Alt+Up)', '↑', index === 0));
     acts.append(btn('down', 'Move down', 'Move down (Alt+Down)', '↓', index >= S.doc.cats[page].rows.length - 1));
   }
-  if (!onTitle) acts.append(btn('move', 'Move to...', 'Move to another page (M)', 'Move to...'));
+  if (!(onTitle && r.handler === 'back')) acts.append(btn('move', 'Move to...', onTitle ? 'Move to another folder (M)' : 'Move to another page (M)', 'Move to...'));
   acts.append(btn('details', 'Details', 'All fields of the row (Enter)', 'Details'));
   if (!DEF.rows[id] && !onTitle) acts.append(btn('delete', 'Delete', 'Delete this row (it is not a built-in row)', 'Delete'));
   row.append(acts);
@@ -1282,6 +1365,9 @@ function editInput(value, field) {
 function pageList(page, hiddenCtx) {
   const c = S.doc.cats[page];
   const ul = h('ul', { role: 'group', class: 'droplist', 'data-list': String(page) });
+  if (M.isTitle(S.doc, page) && !hiddenCtx) ul.append(h('li', { class: 'bar' },
+    h('button', { class: 'primary', type: 'button', 'data-addopt': c.id, onclick: () => titleDialog(page) }, 'Add an option...'),
+    h('button', { type: 'button', 'data-newfolder': c.id, onclick: () => menuDialog(page) }, 'New folder...')));
   if (!c.rows.length) ul.append(h('li', { class: 'empty' }, 'Empty page. Drop a row here.'));
   TRAIL.add(page);
   c.rows.forEach((id, i) => { if (S.doc.rows[id]) ul.append(rowEl(id, page, i, hiddenCtx)); });
@@ -1303,8 +1389,8 @@ function renderTree() {
   if (!S.doc) return;
   const doc = S.doc, root = h('ul', { class: 'tree', role: 'group' });
   const title = doc.cats.findIndex(c => c.id === M.TITLE);
-  if (title >= 0) root.append(h('li', {}, h('div', { class: 'sect' }, 'Options on the title screen', h('small', {}, '(not in the L3+R3 menu; a new name here also changes it there)')),
-    h('div', { class: 'bar' }, h('button', { class: 'primary', type: 'button', onclick: () => titleDialog(title) }, 'Add an option...')), pageList(title, false)));
+  if (title >= 0) root.append(h('li', {}, h('div', { class: 'sect' }, 'Options on the title screen', h('small', {}, '(folders open with the arrow; not in the L3+R3 menu; a new name of a setting also changes it there)')),
+    pageList(title, false)));
   root.append(h('li', {}, h('div', { class: 'sect' }, 'Top menu', h('small', {}, '(the page that opens first; a category row opens its own page)')), pageList(0, false)));
   const opened = new Set(Object.values(doc.rows).filter(r => r.type === 'category' && r.opens).map(r => r.opens));
   const orphan = doc.cats.map((c, i) => i).filter(i => i > 0 && i !== title && !opened.has(doc.cats[i].id));
@@ -1408,7 +1494,7 @@ function finishEdit(commit, blur) {
   S.editing = null; render();
 }
 function doHide(ref) {
-  if (M.isTitle(S.doc, ref.page)) { edit(() => M.unlist(S.doc, ref.id), `Removed "${nameOf(ref.id)}" from the title screen.`); return; }
+  if (M.isTitle(S.doc, ref.page)) { removeTitle(ref.id, ref.page); return; }
   const r = S.doc.rows[ref.id], page = r.type === 'category' && M.pageOf(S.doc, r) > 0;
   // the selection follows the row into the bin, so render keeps the keyboard focus on it
   const prev = S.sel; S.sel = slotKey(-1, ref.id);
@@ -1416,7 +1502,7 @@ function doHide(ref) {
 }
 // the page of a row in the port menu; the title screen only when it is nowhere else
 function homeOf(id) {
-  const p = S.doc.cats.findIndex(c => c.id !== M.TITLE && c.rows.includes(id));
+  const p = S.doc.cats.findIndex(c => !M.isTitleId(c.id) && c.rows.includes(id));
   return p >= 0 ? p : S.doc.cats.findIndex(c => c.rows.includes(id));
 }
 function doShow(ref) {
@@ -1435,11 +1521,17 @@ function doMoveStep(ref, dir) {
 }
 // the translation map of a language: the shown one is S.tr.map
 const trMap = l => S.tr && S.tr.lang === l ? S.tr.map : S.trs && S.trs[l];
-const doDelete = ref => edit(() => {
-  const menu = S.doc.rows[ref.id].type === 'category', e = M.deleteRow(S.doc, ref.id, DEF);
-  if (!e && menu) for (const l of ['uk', 'es']) { const m = trMap(l); if (m) { delete m[ref.id]; delete m[ref.id + '.help']; } }
+// run a delete; the translations of the menu rows it took go too
+function dropRows(fn) {
+  const menus = Object.keys(S.doc.rows).filter(id => S.doc.rows[id].type === 'category'), e = fn();
+  if (!e) for (const id of menus) if (!S.doc.rows[id]) for (const l of ['uk', 'es']) { const m = trMap(l); if (m) { delete m[id]; delete m[id + '.help']; } }
   return e;
-}, 'Deleted.');
+}
+const doDelete = ref => edit(() => dropRows(() => M.deleteRow(S.doc, ref.id, DEF)), 'Deleted.');
+const removeTitle = (id, page) => {
+  const folder = M.isFolder(S.doc, id), name = nameOf(id);
+  return edit(() => dropRows(() => M.unlist(S.doc, id, page)), folder ? `Deleted the folder "${name}". Undo brings it back.` : `Removed "${name}" from the title screen.`);
+};
 function toggleGroup(pg, want) {
   const id = S.doc.cats[pg].id, has = S.expanded.has(id);
   if (want === undefined) want = !has;
@@ -1480,7 +1572,7 @@ document.addEventListener('keydown', ev => {
     else if (DEF.rows[ref.id]) say('A built-in row stays in the Hidden bin. Drag it to a page to show it.', 'warn');
     else doDelete(ref);
   }
-  else if (k === 'm' || k === 'M') { ev.preventDefault(); if (!M.isTitle(S.doc, ref.page)) moveDialog(ref); }
+  else if (k === 'm' || k === 'M') { ev.preventDefault(); if (!(M.isTitle(S.doc, ref.page) && S.doc.rows[ref.id].handler === 'back')) moveDialog(ref); }
   else if (t === ref.row && k === 'Enter') { ev.preventDefault(); detailsDialog(ref); }
   else if (t === ref.row && k === ' ') { ev.preventDefault(); if (ref.page < 0) doShow(ref); else doHide(ref); }
 });
@@ -1548,7 +1640,9 @@ function dropTarget(ev) {
     const page = +row.dataset.page, idx = +row.dataset.index, rect = row.getBoundingClientRect();
     const frac = (ev.clientY - rect.top) / rect.height, group = row.dataset.group;
     if (page < 0) return { bin: true, list: row.closest('[data-list]') };
-    if (group && S.doc.rows[S.drag.id].type !== 'category' && frac > .5) return { page: +group, index: S.doc.cats[+group].rows.length, into: row };
+    // into a menu: its lower half; a title folder goes into another by the middle of the row
+    const sub = S.doc.rows[S.drag.id].type !== 'category' ? frac > .5 : M.isFolder(S.doc, S.drag.id) && M.isTitle(S.doc, +group) && frac > .3 && frac < .7;
+    if (group && sub) return { page: +group, index: M.endOf(S.doc, +group), into: row };
     return { page, index: frac < .5 ? idx : idx + 1, line: row, top: frac < .5 };
   }
   const list = t.closest('[data-list]');
@@ -1596,7 +1690,7 @@ tree.addEventListener('drop', ev => {
   ev.preventDefault();
   if (err) return; // an illegal or useless drop changes nothing
   S.sel = slotKey(t.bin ? -1 : t.page, d.id);
-  if (t.bin && M.isTitle(S.doc, d.from)) edit(() => M.unlist(S.doc, d.id), `Removed "${nameOf(d.id)}" from the title screen.`);
+  if (t.bin && M.isTitle(S.doc, d.from)) removeTitle(d.id, d.from);
   else if (t.bin) edit(() => M.hide(S.doc, d.id), `Hidden "${nameOf(d.id)}".`);
   else {
     if (t.into) S.expanded.add(S.doc.cats[t.page].id);
@@ -1615,13 +1709,15 @@ const closeBtn = t => h('button', { type: 'button', onclick: () => dlg.close() }
 // the "move to..." menu: the way to move a row with no mouse or on a phone
 function moveDialog(ref) {
   const id = ref.id, here = ref.page, list = h('div', { class: 'list' }), items = [];
+  const onTitle = M.isTitle(S.doc, here), folder = M.isFolder(S.doc, id);
   S.doc.cats.forEach((c, i) => {
+    if ((onTitle || folder) && !M.isTitle(S.doc, i)) return; // title rows move between title folders only
     const err = i === here ? 'the row is here' : M.canPlace(S.doc, id, i, here);
-    const copy = M.isTitle(S.doc, i);
+    const copy = M.isTitle(S.doc, i) && !onTitle;
     items.push({ label: pageTitle(i), sub: err || (copy ? 'adds it there too; it stays in this menu' : `${c.rows.length} rows, goes to the end`), dis: !!err,
                  go: () => { if (edit(() => M.place(S.doc, id, i, M.endOf(S.doc, i), here), `${copy ? 'Added' : 'Moved'} "${nameOf(id)}" to ${pageTitle(i)}.`)) goToRow(id, i); } });
   });
-  if (here >= 0) {
+  if (here >= 0 && !onTitle) {
     const err = M.blockHide(S.doc, id);
     items.push({ label: 'Hidden bin', sub: err || 'hide the row', dis: !!err, go: () => { if (edit(() => M.hide(S.doc, id), `Hidden "${nameOf(id)}".`)) select(slotKey(-1, id), true); } });
   }
@@ -1634,15 +1730,15 @@ function moveDialog(ref) {
 function titleDialog(t) {
   const list = h('div', { class: 'list' });
   for (const id of Object.keys(S.doc.rows)) {
-    if (M.canPlace(S.doc, id, t, -1)) continue;
+    if (M.isFolder(S.doc, id) || M.canPlace(S.doc, id, t, -1)) continue;
     const from = S.doc.cats.findIndex((c, i) => i !== t && c.rows.includes(id));
     list.append(h('button', { class: 'item', type: 'button', onclick: () => {
       dlg.close();
-      if (edit(() => M.place(S.doc, id, t, M.endOf(S.doc, t), -1), `Added "${nameOf(id)}" to the title screen.`)) goToRow(id, t);
+      if (edit(() => M.place(S.doc, id, t, M.endOf(S.doc, t), -1), `Added "${nameOf(id)}" to ${pageTitle(t)}.`)) goToRow(id, t);
     } }, nameOf(id), h('small', {}, from < 0 ? 'hidden in the L3+R3 menu' : 'from ' + pageTitle(from))));
   }
   if (!list.firstChild) list.append(h('div', { class: 'empty' }, 'Every setting is there already.'));
-  openDialog('Add an option to the title screen', list, h('div', { class: 'btns' }, closeBtn('Cancel')));
+  openDialog(`Add an option to "${pageTitle(t)}"`, list, h('div', { class: 'btns' }, closeBtn('Cancel')));
   const first = list.querySelector('button'); if (first) first.focus();
 }
 
@@ -1699,15 +1795,15 @@ function detailsDialog(ref) {
 }
 
 // a new menu: its name and help line in the three languages, and the page it goes into
-function menuDialog() {
-  const fields = {}, form = h('form', { method: 'dialog', class: 'newmenu' });
+function menuDialog(into) {
+  const isFolder = M.isTitle(S.doc, into), fields = {}, form = h('form', { method: 'dialog', class: 'newmenu' });
   const fld = (name, label, el) => { fields[name] = el; form.append(h('label', { class: 'field' }, h('span', {}, label), el)); };
   const text = () => h('input', { type: 'text', spellcheck: 'false' });
   for (const l of ['uk', 'es', 'en']) { fld(l, `Name (${langName(l)})`, text()); fld(l + '_help', `Help (${langName(l)})`, text()); }
-  fld('parent', 'Put it into', h('select', {}, ...S.doc.cats.map((c, i) => M.isTitle(S.doc, i) ? null : h('option', { value: String(i) }, pageTitle(i))).filter(Boolean)));
+  fld('parent', 'Put it into', h('select', {}, ...S.doc.cats.map((c, i) => h('option', { value: String(i), selected: i === into }, pageTitle(i)))));
   const err = h('div', { class: 'rowerr', role: 'alert' });
-  form.append(h('p', { class: 'usage' }, 'English is capitals, no accents. An empty Ukrainian or Spanish name shows the English one. The new menu has a BACK row; use "Move to..." to put rows into it. An empty menu has a Delete button.'),
-    err, h('div', { class: 'btns' }, closeBtn('Cancel'), h('button', { class: 'primary', type: 'submit' }, 'Create menu')));
+  form.append(h('p', { class: 'usage' }, 'English is capitals, no accents. An empty Ukrainian or Spanish name shows the English one. The new menu has a BACK row; use "Move to..." to put rows into it. An empty menu has a Delete button. A folder of the title screen can be deleted at any time.'),
+    err, h('div', { class: 'btns' }, closeBtn('Cancel'), h('button', { class: 'primary', type: 'submit' }, isFolder ? 'Create folder' : 'Create menu')));
   form.addEventListener('submit', ev => {
     ev.preventDefault();
     const v = n => fields[n].value.trim();
@@ -1727,7 +1823,7 @@ function menuDialog() {
     if (trBad) err.textContent = trBad;
     if (ok) { dlg.close(); goToRow(made); }
   });
-  openDialog('New menu', form);
+  openDialog(isFolder ? 'New folder' : 'New menu', form);
   fields.en.focus();
 }
 
@@ -1860,7 +1956,7 @@ $('#bRedo').addEventListener('click', redo);
 $('#bExpand').addEventListener('click', () => { S.doc.cats.forEach(c => S.expanded.add(c.id)); render(); });
 $('#bCollapse').addEventListener('click', () => { S.expanded.clear(); render(); });
 $('#bAdd').addEventListener('click', addDialog);
-$('#bMenu').addEventListener('click', menuDialog);
+$('#bMenu').addEventListener('click', () => menuDialog(0));
 $('#bSave').addEventListener('click', () => saveLayout(false));
 $('#bSaveTr').addEventListener('click', () => saveTr(false));
 document.querySelectorAll('input[name=mode]').forEach(i => i.addEventListener('change', () => { if (i.checked) { S.mode = i.value; S.editing = null; render(); } }));
@@ -1903,8 +1999,18 @@ try {
   if (j && j.trs) for (const l of LANGS) if (j.trs[l] && typeof j.trs[l] === 'object') S.trs[l] = trDict(j.trs[l]);
   if (j && ['en', 'uk', 'es'].includes(j.lang)) pref = j.lang;
 } catch (e) { /* the shipped texts */ }
-// work saved before CHEATS or the DEVELOPER submenus lacks their words: add the shipped ones, never over a saved one
-const fill = (m, l) => { for (const [k, v] of Object.entries(SHIPPED[l])) if (/^(cheat_|map_100|cat_(balance|vibration|recording))/.test(k) && m[k] === undefined) m[k] = v; };
+// work saved before CHEATS, the DEVELOPER submenus or the title folders lacks their words: add the shipped
+// ones, never over a saved one. A cheat help line that is still the old shipped one gets the new warning.
+const OLD_HELP = {
+  uk: { cheat_refill: 'ОЗ, ОМ і серця завжди повні.', cheat_invincible: 'Удари не шкодять.', cheat_walls: 'Туман проходить крізь стіни.', cheat_items: 'Уся зброя, усі предмети й реліквії.', map_100: 'Обидві карти замку повністю відкриті.' },
+  es: { cheat_refill: 'PS, PM y corazones siempre llenos.', cheat_invincible: 'Los golpes no hacen daño.', cheat_walls: 'La niebla atraviesa los muros.', cheat_items: 'Todas las armas, objetos y reliquias.', map_100: 'Los dos mapas del castillo explorados.' },
+};
+const fill = (m, l) => {
+  for (const [k, v] of Object.entries(SHIPPED[l])) {
+    const old = k.endsWith('.help') && OLD_HELP[l][k.slice(0, -5)];
+    if (/^(cheat_|map_100|cat_(balance|vibration|recording|title_))/.test(k) && (m[k] === undefined || m[k] === old)) m[k] = v;
+  }
+};
 for (const l of LANGS) fill(S.trs[l], l);
 if (S.tr && LANGS.includes(S.tr.lang)) { fill(S.tr.map, S.tr.lang); fill(S.tr.orig, S.tr.lang); }
 const current = () => S.mode === 'tr' && S.tr ? S.tr.lang : 'en';
@@ -2035,11 +2141,14 @@ const MenuPreview = (() => {
         return word(add([], lang, '< '), lang, W.P_AUTO, 'AUTO');
       case 'language': { // no override: the dump asks for the viewed language; an override that is not it waits for a restart
         const names = ['en', 'uk', 'es'], next = MM.defaultChanged(doc, 'language', plat) ? names.indexOf(v) : names.indexOf(lang);
-        const out = addValue(-1, names[next].toUpperCase());
+        const out = addValue(W.P_LANG_EN + next, ['ENGLISH', 'UKRAINIAN', 'SPANISH'][next]);
         return names[next] === lang ? out : word(add(out, lang, ' '), lang, W.P_RESTART, 'RESTART');
       }
       case 'voice': { // the set as chosen: Voice_SetAvailable (the clips voice/<set>/358.pcm) is assumed true
-        const i = Math.max(0, ['ps1', 'jp', 'psp'].indexOf(v)), out = addValue(-1, ['PS1 EN', 'JP', 'PSP EN'][i]);
+        // ValVoice: "< PS1 " + ENGLISH + " >", "< " + JAPANESE + " >"
+        const i = Math.max(0, ['ps1', 'jp', 'psp'].indexOf(v));
+        const out = add(i === 1 ? word(add([], lang, '< '), lang, W.P_JAPANESE, 'JAPANESE')
+          : word(add([], lang, ['< PS1 ', '', '< PSP '][i]), lang, W.P_LANG_EN, 'ENGLISH'), lang, ' >');
         if (i) out.assumes = 'voice';
         return out;
       }
@@ -2065,7 +2174,7 @@ const MenuPreview = (() => {
         return add(add(word(out, lang, W.P_RUMBLE_R, 'R'), lang, `${balance < 0 ? 100 + balance : 100}`), lang, ' >');
       }
       case 'jp_cards':
-        return v === 'extra' ? addValue(261, 'EXTRA') : v === 'off' ? addValue(W.P_OFF, 'OFF') : addValue(-1, 'JP');
+        return v === 'extra' ? addValue(261, 'EXTRA') : v === 'off' ? addValue(W.P_OFF, 'OFF') : addValue(W.P_JP_CARDS, 'JAPANESE');
     }
     return null;
   }
@@ -2081,7 +2190,8 @@ const MenuPreview = (() => {
     const hd = r.handler && HANDLERS.get(r.handler);
     if (hd && VALUE_KINDS.has(hd.kind) && Object.prototype.hasOwnProperty.call(C_KEY, r.handler)) return cValue(doc, r.handler, lang, plat, game);
     const MM = MenuModel, dk = MM.defaultKeyOf(r), dkey = dk && MM.DKEYS.get(dk);
-    const onOff = (out, on) => add(word(add(out, lang, '< '), lang, on ? D.P.P_ON : D.P.P_OFF, on ? 'ON' : 'OFF'), lang, ' >');
+    // 2: a cheat on for this session
+    const onOff = (out, on) => add(word(add(out, lang, '< '), lang, on === 2 ? D.P.P_SESSION : on ? D.P.P_ON : D.P.P_OFF, on === 2 ? 'SESSION' : on ? 'ON' : 'OFF'), lang, ' >');
     const addValue = (n, en) => add(word(add([], lang, '< '), lang, n, en), lang, ' >');
     // the balance rows (ValBalanceSet, ValBalance and Balance_UsesSaturn of saturn_balance.c): the set and
     // the toggles decide them; the port set with no toggles is the dump value below
@@ -2098,7 +2208,7 @@ const MenuPreview = (() => {
       // the dump values already hold the defaults of the built-in menu
       if (dkey && MM.getDefault(doc, dk, plat) !== MM.getDefault(MM.def(), dk, plat)) {
         const v = MM.getDefault(doc, dk, plat);
-        const out = dkey.type === 'int' && dkey.min === 0 && dkey.max === 1 ? onOff([], v) : add([], lang, '< ' + String(v).toUpperCase() + ' >');
+        const out = dkey.type === 'int' && dkey.min === 0 && (dkey.max === 1 || (dk.startsWith('cheat_') && dkey.max === 2)) ? onOff([], v) : add([], lang, '< ' + String(v).toUpperCase() + ' >');
         out.approx = true;
         return out;
       }
@@ -2284,7 +2394,10 @@ const MenuPreview = (() => {
     let top = opts.top || 0;
     if (sel >= 0 && sel < top) top = sel; else if (sel >= top + vis) top = sel - vis + 1;
     top = Math.max(0, Math.min(top, n - vis));
-    return { title: true, head: TITLE.head[lang], rows, n, vis, sel, top, bar: n > TITLE.lines };
+    // a folder is headed by its own name
+    const id = doc.cats[p].id, opener = id !== MenuModel.TITLE && Object.keys(doc.rows).find(x => doc.rows[x].type === 'category' && doc.rows[x].opens === id);
+    const head = opener ? plain(lang, label(doc, opener, lang, tr)) : TITLE.head[lang];
+    return { title: true, head, rows, n, vis, sel, top, bar: n > TITLE.lines };
   }
   return { D, OV_W, OV_H, MARK_W, FE, TITLE, titleScene, serif, add, cells, word, label, help, value, texts, toDump, fromDump, width, pageRows, scene, lineAt, valueWidth, C_KEY, confirmOf, marksOf };
 })();
@@ -2508,7 +2621,7 @@ function pageName(i) {
   const doc = S.doc, c = doc.cats[i];
   if (c.id === M.TITLE) return 'Title screen options';
   const opener = Object.keys(doc.rows).find(id => doc.rows[id].type === 'category' && doc.rows[id].opens === c.id);
-  return (opener && ME.textOf(opener, 'label').text) || c.label || c.id;
+  return (M.isTitle(doc, i) ? 'Title: ' : '') + ((opener && ME.textOf(opener, 'label').text) || c.label || c.id);
 }
 function tabs(cur) {
   const box = $('#pvTabs');
@@ -2526,12 +2639,12 @@ function note(w) {
   const over = sc.rows.filter(r => r.over && !r.grey), el = $('#pvNote');
   const parts = [`${langName(V.lang)}, ${V.plat === 'pc' ? 'PC' : 'Switch'}: ${sc.n} rows${sc.bar ? ', scroll bar' : ''}.`];
   if (w.hidden) parts.push('The selected row is hidden: grey here, the game does not show it.');
-  if (M.isTitle(S.doc, w.page)) parts.push(sc.title ? 'The Options of the title screen. Tap a line to select it in the tree.' : 'The title screen draws these rows in its own gothic style, not in this box (this copy of the page has no game art).');
+  if (M.isTitle(S.doc, w.page)) parts.push(sc.title ? 'The Options of the title screen. Tap a folder to go in, BACK to go out, any other line to select it in the tree.' : 'The title screen draws these rows in its own gothic style, not in this box (this copy of the page has no game art).');
   const nd = M.defaultsChanged(S.doc);
   parts.push(nd ? `Values: the ${V.plat === 'pc' ? 'PC' : 'Switch'} defaults, ${nd} changed.` : 'Values: the built-in defaults.');
   if (sc.rows.some(r => r.value && r.value.approx)) parts.push('A changed default of a row that C code draws (aspect, music, relic switch...) shows as the plain word; the game may write it a little differently.');
   if (sc.rows.some(r => r.value && S.doc.rows[r.id].handler === 'scale')) parts.push('The game may limit the configured scale to fit the display.');
-  if (sc.rows.some(r => r.value && r.value.assumes === 'voice')) parts.push('The preview assumes the selected voice clips are installed. The game uses PS1 EN when the clips are missing.');
+  if (sc.rows.some(r => r.value && r.value.assumes === 'voice')) parts.push('The preview assumes the selected voice clips are installed. The game uses PS1 English when the clips are missing.');
   el.replaceChildren(parts.join(' '));
   if (over.length) {
     const s = document.createElement('div'); s.className = 'over';
@@ -2566,10 +2679,15 @@ canvas.addEventListener('click', ev => {
   if (i < 0) return;
   const row = sc.rows[i], cur = where(), d = S.doc.rows[row.id];
   // a click on the selected row is Cross: a category opens its page, BACK goes to the top page
-  if (i === sc.sel && d.type === 'category' && d.opens) { const pg = S.doc.cats.findIndex(c => c.id === d.opens); if (pg > 0) { openPage(pg); return; } }
-  if (i === sc.sel && d.handler === 'back' && cur.page > 0) {
-    const opener = S.doc.cats[0].rows.find(id => S.doc.rows[id].opens === S.doc.cats[cur.page].id);
-    if (opener) { V.top = 0; selectRow(0, opener); return; }
+  // on the title screen one tap is enough
+  const go = i === sc.sel || M.isTitle(S.doc, cur.page);
+  if (go && d.type === 'category' && d.opens) { const pg = S.doc.cats.findIndex(c => c.id === d.opens); if (pg > 0) { openPage(pg); return; } }
+  if (go && d.handler === 'back' && cur.page > 0) {
+    const id = S.doc.cats[cur.page].id;
+    for (let p = 0; p < S.doc.cats.length; p++) {
+      const opener = S.doc.cats[p].rows.find(x => S.doc.rows[x] && S.doc.rows[x].opens === id);
+      if (opener) { V.top = 0; selectRow(p, opener); return; }
+    }
   }
   selectRow(cur.page, row.id);
 });

@@ -11,7 +11,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 bash "$HERE/setup.sh" "$@" > /dev/null
 OUT=${SOTN_TEST_OUT:-$HOME/sotn/runs/test/newgame}
 mkdir -p "$OUT"
-printf 'scale = 2\nfullscreen = 0\nlanguage = en\nhd_textures = 0\nmusic_files = 0\noverlay = 1\nfps = 0\n' > "$OUT/ng.ini"
+printf 'scale = 2\nfullscreen = 0\nlanguage = en\nhd_textures = 0\nmusic_files = 0\noverlay = 1\nfps = 0\ntitle_menu = 0\n' > "$OUT/ng.ini"
 fail=0
 # name: the Player select keys (the cursor starts on Alucard), the pick, the
 # room (Return skips the intro movie), legacy character setting. The card

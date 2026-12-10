@@ -52,6 +52,7 @@
 #include "minimap.h"
 #include "menu_json.h"
 #include "menu_lang.h"
+#include "title_options.h"
 #include <sys/stat.h>
 #include <psyz/video.h>
 #include "room_stitch.h"
@@ -230,7 +231,7 @@ static void ValCharacter(char* line, int it);
 static void ChCharacter(int it, int dir);
 static void ActCharacter(int it);
 static void ActTeleport(int it);
-static void ActMaxLevel(int it);
+static void ActNone(int it);
 static void ActCheats(int it);
 static void ActKeys(int it);
 static void ActBack(int it);
@@ -285,7 +286,7 @@ static const MenuHandler handlers[] = {
      ROLE_CHARACTER},
     // Cross on an action row or on a category row
     {"teleport", NULL, NULL, ActTeleport, 0, ROLE_TELEPORT},
-    {"max_level", NULL, NULL, ActMaxLevel},
+    {"max_level", NULL, NULL, ActNone}, // older files: see ResolveRow
     {"keys", NULL, NULL, ActKeys, 0, ROLE_KEYS},
     {"cheats", NULL, NULL, ActCheats},
     {"back", NULL, NULL, ActBack},
@@ -341,6 +342,17 @@ static const char* ResolveRow(const MjRow* j, MenuRow* r) {
         has_key = 1;
         r->ini = j->ini;
     }
+    // MAX LEVEL was a button; now it is the switch of its cheat, also in a
+    // menu.json that still names the action
+    if (r->h && !strcmp(r->h->name, "max_level")) {
+        PortIni_Find("cheat_max_level", &key);
+        r->kind = KIND_TOGGLE;
+        r->h = NULL;
+        r->var = key.number;
+        r->ini = "cheat_max_level";
+        r->hi = key.max;
+        return NULL;
+    }
     switch (r->kind) {
     case KIND_TOGGLE:
     case KIND_NUMBER:
@@ -359,7 +371,8 @@ static const char* ResolveRow(const MjRow* j, MenuRow* r) {
         if (r->kind == KIND_NUMBER && key.names) {
             return "a choice key needs type choice or toggle";
         }
-        if (r->kind == KIND_TOGGLE && (key.min != 0 || key.max != 1)) {
+        if (r->kind == KIND_TOGGLE && !key.session &&
+            (key.min != 0 || key.max != 1)) {
             return "not a toggle key (0 or 1)";
         }
         r->var = key.number;
@@ -404,6 +417,7 @@ static int menu_view =
 static const char* menu_json_path = "menu.json"; // next to sotn.ini
 static int menu_loaded;
 static int menu_new; // read again since the last open: page numbers changed
+static int menu_gen; // counts the reads (the title screen's page stack)
 static long menu_sig_time = -1, menu_sig_size = -1; // of the file at the load
 
 // The translation file (src/pc/menu_lang.c, docs/MENU_JSON.md): its texts by
@@ -480,6 +494,16 @@ static void AddBuiltinPage(const char* id) {
                 continue;
             }
             mj.rows[mj.n_rows++] = *from;
+            // a submenu of the title screen: its page too, and its number
+            // in this menu
+            if (from->type == MJ_CATEGORY && from->opens_cat > 0 &&
+                MenuJson_IsTitlePage(from->opens)) {
+                AddBuiltinPage(from->opens);
+                mj.rows[r].opens_cat = PageOf(&mj, mj.rows[r].opens);
+                if (mj.rows[r].opens_cat < 0) {
+                    mj.rows[r].state = MJ_ROW_REJECTED;
+                }
+            }
         }
         if (mj.rows[r].state == MJ_ROW_OK) {
             to->rows[to->n_rows++] = (short)r;
@@ -524,6 +548,7 @@ static void LoadMenu(int force) {
     }
     menu_loaded = 1;
     menu_new = 1;
+    menu_gen++;
     menu_sig_time = mt;
     menu_sig_size = sz;
     tl_sig_time = tmt;
@@ -915,8 +940,11 @@ static u16 MenuButtons(u16 pressed, int open) {
 // pointer gestures
 static int pt_n, pt_x[2], pt_y[2], pt_sx, pt_sy, pt_moved, pt_mini;
 
+static int keys_only; // the key screen alone, opened by the title screen
+
 static void Close(void) {
     is_open = 0;
+    keys_only = 0;
     wait_release = 1;
     exit_armed = NO_ROW;
 }
@@ -2010,24 +2038,17 @@ static void OnSdlEvent(const SDL_Event* e) {
 
 // left, right, or Cross on a value row: the handler of the row, else the
 // generic work of its kind
-static void Change(int dir) {
-    int it = CatItem();
+// left, right, or OK on a value row: also the title screen options
+static void ChangeRow(int it, int dir) {
     const MenuRow* r = &menu_rows[it];
-    if (page == PAGE_LIST) { // a page up or down, no wrap
-        sel += dir * ListLines();
-        sel = sel < 0 ? 0 : sel >= n_items ? n_items - 1 : sel;
-        return;
-    }
-    if (page == PAGE_CONTROLS) {
-        return;
-    }
     if (r->h && r->h->change) {
         r->h->change(it, dir);
         return;
     }
     switch (r->kind) {
     case KIND_TOGGLE:
-        *r->var ^= 1;
+        // hi 2, a cheat: OFF, ON, ON FOR THIS SESSION
+        *r->var = r->hi == 2 ? (*r->var + (dir < 0 ? 2 : 1)) % 3 : *r->var ^ 1;
         fprintf(stderr, "[menu] %s = %d\n", r->id, *r->var);
         PortIni_Save();
         break;
@@ -2043,6 +2064,18 @@ static void Change(int dir) {
     default: // an action or a category: nothing to change
         break;
     }
+}
+
+static void Change(int dir) {
+    if (page == PAGE_LIST) { // a page up or down, no wrap
+        sel += dir * ListLines();
+        sel = sel < 0 ? 0 : sel >= n_items ? n_items - 1 : sel;
+        return;
+    }
+    if (page == PAGE_CONTROLS) {
+        return;
+    }
+    ChangeRow(CatItem(), dir);
 }
 
 static void ChScale(int it, int dir) { // lo .. hi, then MAX
@@ -2207,13 +2240,7 @@ static void ActTeleport(int it) {
     }
 }
 
-static void ActMaxLevel(int it) {
-    (void)it;
-    if (g_GameState == Game_Play) { // no game: nothing to raise
-        Cheat_MaxLevel();
-        Close(); // the level up text plays in the game
-    }
-}
+static void ActNone(int it) { (void)it; }
 
 static void ActKeys(int it) {
     (void)it;
@@ -2274,6 +2301,8 @@ static void Activate(void) {
             Psyz_PadsMapReset();
             fprintf(stderr, "[controls] menu: defaults\n");
             PortIni_Save();
+        } else if (keys_only) {
+            Close();
         } else {
             page = PAGE_MAIN;
             sel = RowIn(cat, ROLE_KEYS); // back on the KEYS row
@@ -2718,7 +2747,9 @@ u16 PortMenu_Pad(u16 pressed) {
     } else if (tap & PAD_OK) {
         Activate();
     } else if (tap & PAD_BACK) {
-        if (page == PAGE_CONTROLS) {
+        if (page == PAGE_CONTROLS && keys_only) {
+            Close();
+        } else if (page == PAGE_CONTROLS) {
             sel = RowIn(cat, ROLE_KEYS);
             page = PAGE_MAIN;
         } else if (page == PAGE_MAIN && cat != CAT_TOP) {
@@ -2974,8 +3005,14 @@ enum {
     P_WARP_GO = 232, // the warp map: Телепортуватись, Обрати, no other warp
     P_WARP_PICK,
     P_WARP_NONE,
-    P_DIALOGSKIP, // 235: DIALOGUE SKIP
-    P_MENUFILL, // 236: MENU FILL
+    P_DIALOGSKIP,    // 235: DIALOGUE SKIP
+    P_MENUFILL,      // 236: MENU FILL
+    P_SESSION = 651, // a cheat on until the program closes
+    P_LANG_EN,       // 652..654: the languages by name, in PCLANG order
+    P_LANG_UK,
+    P_LANG_ES,
+    P_JAPANESE, // 655: the JP voice set
+    P_JP_CARDS, // 656: the Japanese familiar cards
 };
 #define LINE_MAX 64
 #define MARK_ESC 0xFE
@@ -3368,9 +3405,18 @@ static void ValFullscreen(char* line, int it) {
 #endif
 
 static void ValVoice(char* line, int it) {
-    static const char* voices[VOICE_COUNT] = {"PS1 EN", "JP", "PSP EN"};
+    // languages by name, never a code (owner): PS1 ENGLISH, JAPANESE, PSP
+    // ENGLISH
+    static const char* const sets[VOICE_COUNT] = {"PS1 ", "", "PSP "};
     (void)it;
-    AddValue(line, -1, voices[g_VoiceSet]);
+    Add(line, "< ");
+    Add(line, sets[g_VoiceSet]);
+    if (g_VoiceSet == 1) {
+        AddW(line, P_JAPANESE, "JAPANESE");
+    } else {
+        AddW(line, P_LANG_EN, "ENGLISH");
+    }
+    Add(line, " >");
 }
 
 static void ValMusic(char* line, int it) {
@@ -3387,11 +3433,10 @@ static void ValMusic(char* line, int it) {
 }
 
 static void ValLanguage(char* line, int it) {
+    static const char* const names[PCLANG_COUNT] = {
+        "ENGLISH", "UKRAINIAN", "SPANISH"};
     (void)it;
-    AddValue(line, -1,
-             g_LangNext == PCLANG_UK   ? "UK"
-             : g_LangNext == PCLANG_ES ? "ES"
-                                       : "EN");
+    AddValue(line, P_LANG_EN + g_LangNext, names[g_LangNext]);
     if (g_LangNext != g_Lang) {
         Add(line, " ");
         AddW(line, P_RESTART, "RESTART");
@@ -3496,12 +3541,13 @@ static void ValBalance(char* line, int it) {
 
 static void ValJpCards(char* line, int it) {
     (void)it;
-    AddValue(line, g_JpCards == JP_CARDS_EXTRA ? 261
-                   : g_JpCards == JP_CARDS_OFF ? P_OFF
-                                               : -1,
+    AddValue(line,
+             g_JpCards == JP_CARDS_EXTRA ? 261
+             : g_JpCards == JP_CARDS_OFF ? P_OFF
+                                         : P_JP_CARDS,
              g_JpCards == JP_CARDS_EXTRA ? "EXTRA"
              : g_JpCards == JP_CARDS_OFF ? "OFF"
-                                         : "JP");
+                                         : "JAPANESE");
 }
 
 // room stitch is read when a stage loads
@@ -3532,6 +3578,8 @@ static void ItemValue(char* line, int it) {
     char tmp[40];
     if (r->h && r->h->value) {
         r->h->value(line, it);
+    } else if (r->kind == KIND_TOGGLE && r->hi == 2 && *r->var == 2) {
+        AddValue(line, P_SESSION, "SESSION");
     } else if (r->kind == KIND_TOGGLE) {
         AddOnOff(line, *r->var);
     } else if (r->kind == KIND_NUMBER) {
@@ -3794,6 +3842,321 @@ int PortMenu_DumpMenu(const char* lang, bool switch_rows) {
     }
     fflush(stdout);
     return 0;
+}
+
+// ---- the Options of the title screen (title_options.h) ------------------------
+
+int PortMenu_TitleMenuOn(void) {
+    // a recording holds the presses of the menu it was made with: START
+    // keeps its old meaning while one runs
+    return g_TitleMenu && !Replay_IsActive();
+}
+
+// the submenus open above "title_options": the page, the row that opened it
+// and its place among the rows shown. Not the stack of the L3+R3 menu.
+static struct {
+    int page, it, row;
+} title_up[MJ_MAX_CATS];
+static int title_depth, title_gen;
+
+void PortMenu_TitleOpen(void) {
+    LoadMenu(0);
+    BootValues();
+    title_depth = 0;
+    title_gen = menu_gen;
+    // the L3+R3 menu sets this when it draws; it may not have drawn yet
+    uk = Lang_Port(P_SCALE) && Lang_MenuCell(CH('A'));
+}
+
+// 1: the row, or its ini key, is on page p or on a submenu under it
+static int OnPage(const MjMenu* m, int p, const MenuRow* r, int depth) {
+    int i;
+    for (i = 0; i < m->cats[p].n_rows; i++) {
+        const MjRow* d = &m->rows[m->cats[p].rows[i]];
+        // by handler too: a renamed row with a developer handler (stitch,
+        // balance_set ...) and some other ini key still does its work
+        if (!strcmp(d->id, r->id) || (d->ini[0] && !strcmp(d->ini, r->ini)) ||
+            (d->handler[0] && r->h && !strcmp(d->handler, r->h->name))) {
+            return 1;
+        }
+        // depth: pages that open each other must not run for ever
+        if (d->opens_cat >= 0 && depth < 3 &&
+            OnPage(m, d->opens_cat, r, depth + 1)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// the cheats the title screen offers: they wait in memory for the game.
+// Not TELEPORT (needs a room) and not CHARACTER (a new game and a load set it
+// again, Cheat_ResetCharacter).
+static int TitleCheat(const MenuRow* r) {
+    static const char* const keys[] = {"cheat_refill", "cheat_invincible",
+                                       "cheat_walls", "cheat_items",
+                                       "cheat_map", "cheat_max_level"};
+    size_t i;
+    for (i = 0; r->ini && r->kind == KIND_TOGGLE &&
+                i < sizeof(keys) / sizeof(*keys);
+         i++) {
+        if (!strcmp(r->ini, keys[i])) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// A plain setting, BACK, a submenu of title pages, a cheat, the key screen or
+// the rumble test. Else no row or key of the built-in DEVELOPER page or its
+// submenus and no denied key, even from a file edited by hand.
+static int TitleAllowed(int it) {
+    static MjMenu def;
+    static int def_ok;
+    const MenuRow* r = &menu_rows[it];
+    int p;
+    if (!r->id) { // skipped by the parser
+        return 0;
+    }
+    if (r->h && (!strcmp(r->h->name, "back") || !strcmp(r->h->name, "keys") ||
+                 !strcmp(r->h->name, "rumble_test"))) {
+        return 1;
+    }
+    if (r->kind == KIND_CATEGORY) {
+        return !r->h && r->opens > 0 &&
+               MenuJson_IsTitlePage(mj.cats[r->opens].id);
+    }
+    if (TitleCheat(r)) { // before the next test: 100% MAP is a developer row
+        return 1;
+    }
+    if (!HAS_VALUE(it) || (r->h && r->h->activate) || !r->ini ||
+        PortIni_Denied(r->ini) || !strcmp(r->ini, "debug_audio_haptic")) {
+        return 0;
+    }
+    if (!def_ok) {
+        def_ok = !MenuJson_Parse(g_MenuDefault[0].text, g_MenuDefault[0].len,
+                                 "built-in", menu_view, CheckRow, &def);
+    }
+    p = def_ok ? PageOf(&def, "developer") : -1;
+    return p < 0 || !OnPage(&def, p, r, 0);
+}
+
+// the menu row of title row n, -1: none; *count: how many there are
+static int TitleRow(int n, int* count) {
+    int p, i, found = -1, c = 0;
+    EnsureMenu();
+    if (title_gen != menu_gen) { // read again: the page numbers changed
+        title_gen = menu_gen;
+        title_depth = 0;
+    }
+    p = title_depth ? title_up[title_depth - 1].page
+                    : PageOf(&mj, "title_options");
+    for (i = 0; p >= 0 && cat_rows[p][i] >= 0; i++) {
+        if (TitleAllowed(cat_rows[p][i])) {
+            if (c++ == n) {
+                found = cat_rows[p][i];
+            }
+        }
+    }
+    if (count) {
+        *count = c;
+    }
+    return found;
+}
+
+int PortMenu_TitleRows(void) {
+    int n;
+    TitleRow(-1, &n);
+    return n;
+}
+
+int PortMenu_TitleBack(void) {
+    TitleRow(-1, NULL); // drops a stale stack
+    return title_depth ? title_up[--title_depth].row : -1;
+}
+
+int PortMenu_TitleConfirm(int row) {
+    const int it = TitleRow(row, NULL);
+    const MenuRow* r;
+    int i, to;
+    if (it < 0) {
+        return TITLE_NOTHING;
+    }
+    r = &menu_rows[it];
+    if (HAS_VALUE(it)) {
+        ChangeRow(it, 1);
+        return TITLE_CHANGED;
+    }
+    if (r->kind == KIND_CATEGORY) {
+        // a page that is already open above goes back up to it, so BACK
+        // always ends
+        to = r->opens;
+        if (to == PageOf(&mj, "title_options")) {
+            title_depth = 0;
+            return TITLE_ENTERED;
+        }
+        for (i = 0; i < title_depth; i++) {
+            if (title_up[i].page == to) {
+                title_depth = i + 1;
+                return TITLE_ENTERED;
+            }
+        }
+        if (title_depth >= MJ_MAX_CATS) {
+            return TITLE_NOTHING;
+        }
+        title_up[title_depth].page = to;
+        title_up[title_depth].it = it;
+        title_up[title_depth++].row = row;
+        return TITLE_ENTERED;
+    }
+    if (!strcmp(r->h->name, "back")) {
+        return TITLE_LEAVE;
+    }
+    if (!strcmp(r->h->name, "rumble_test")) {
+        Haptic_StartTest();
+    } else { // "keys": the key screen of the port menu, over the title
+        is_open = 1;
+        keys_only = 1;
+        page = PAGE_CONTROLS;
+        sel = ctl_top = 0;
+        capture = 0;
+        exit_armed = NO_ROW;
+        msg_timer = 0;
+    }
+    return TITLE_CHANGED;
+}
+
+// a menu line (cells under uk and es, else ASCII) as UTF-8
+static void LineUtf8(const char* line, char* out, int cap) {
+    u32 n_map = 0;
+    const u8* map = uk ? Lang_CellMap(&n_map) : NULL;
+    int i, n = 0, len = Len(line);
+    for (i = 0; i < len && n < cap - 3; i++) {
+        const u8 c = line[i];
+        u32 cp = c, k;
+        if (uk && c == MARK_ESC) { // a button picture: no letter for it
+            i++;
+            continue;
+        }
+        if (uk) {
+            cp = c == (u8)MENU_CELL_LT   ? '<'
+                 : c == (u8)MENU_CELL_GT ? '>'
+                                         : c + 0x20;
+            // the pack's own cells; a Cyrillic letter before its look-alike
+            for (k = 0; map && k < n_map && c != (u8)MENU_CELL_LT &&
+                        c != (u8)MENU_CELL_GT;
+                 k++) {
+                const u8* m = map + k * ML_CMAP_REC;
+                const u32 v = m[0] | m[1] << 8 | m[2] << 16;
+                if (m[4] == c) {
+                    cp = v;
+                    if (v >= 0x400 && v < 0x500) {
+                        break;
+                    }
+                    while (++k < n_map) {
+                        const u8* o = map + k * ML_CMAP_REC;
+                        const u32 w = o[0] | o[1] << 8 | o[2] << 16;
+                        if (o[4] == c && w >= 0x400 && w < 0x500) {
+                            cp = w;
+                            break;
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        if (cp < 0x80) {
+            if (cp >= 0x20) {
+                out[n++] = (char)cp;
+            }
+        } else if (cp < 0x800) {
+            out[n++] = (char)(0xC0 | cp >> 6);
+            out[n++] = (char)(0x80 | (cp & 0x3F));
+        } else {
+            out[n++] = (char)(0xE0 | cp >> 12);
+            out[n++] = (char)(0x80 | (cp >> 6 & 0x3F));
+            out[n++] = (char)(0x80 | (cp & 0x3F));
+        }
+    }
+    out[n] = 0;
+}
+
+void PortMenu_TitleRowText(int row, int part, char* out, int cap) {
+    const int it = TitleRow(row, NULL);
+    char line[LINE_MAX];
+    out[0] = 0;
+    if (it < 0) {
+        return;
+    }
+    const MenuRow* r = &menu_rows[it];
+    if (part == TITLE_ROW_VALUE && !HAS_VALUE(it)) {
+        return;
+    }
+    Clear(line);
+    if (part == TITLE_ROW_LABEL) {
+        AddT(line, r->tr, r->word, r->en);
+    } else if (part == TITLE_ROW_HELP) {
+        AddT(line, r->tr_help, r->help, r->help_en);
+    } else {
+        ItemValue(line, it);
+    }
+    LineUtf8(line, out, cap);
+    if (part == TITLE_ROW_VALUE && r->kind == KIND_TOGGLE) {
+        // on and off are words here, with no "< >" (the restart note stays)
+        char* end = strstr(out, " >");
+        if (!strncmp(out, "< ", 2) && end) {
+            memmove(end, end + 2, strlen(end + 2) + 1);
+            memmove(out, out + 2, strlen(out + 2) + 1);
+        }
+    }
+}
+
+int PortMenu_TitleRowChange(int row, int dir) {
+    const int it = TitleRow(row, NULL);
+    if (it < 0 || !HAS_VALUE(it)) {
+        return 0;
+    }
+    ChangeRow(it, dir);
+    return 1;
+}
+
+void PortMenu_TitleHeading(char* out, int cap) {
+    char line[LINE_MAX];
+    out[0] = 0;
+    TitleRow(-1, NULL);
+    if (!title_depth) {
+        return;
+    }
+    const MenuRow* r = &menu_rows[title_up[title_depth - 1].it];
+    Clear(line);
+    AddT(line, r->tr, r->word, r->en);
+    LineUtf8(line, out, cap);
+}
+
+// What the code does: ON is saved in sotn.ini, so it stays after a restart;
+// SESSION is saved as off. A cheat that is on applies to every game that is
+// started or loaded, and a save keeps what it gave.
+const char* PortMenu_TitleWarning(int row, int n) {
+    static const char* const text[2][3][2] = {
+        {{"Cheat on. It stays on, even after a restart, until turned off.",
+          "A saved game keeps what the cheat gave."},
+         {"Чит увімкнено. Діє й після перезапуску, доки не вимкнете.",
+          "Збереження запам'ятає те, що дав чит."},
+         {"Truco activo. Sigue tras reiniciar, hasta que lo quites.",
+          "La partida guardada conserva lo que dio el truco."}},
+        {{"Cheat on for this session. It is off after a restart.",
+          "A saved game keeps what the cheat gave."},
+         {"Чит увімкнено на сеанс. Після перезапуску вимкнеться.",
+          "Збереження запам'ятає те, що дав чит."},
+         {"Truco activo en esta sesión. Al reiniciar se quita.",
+          "La partida guardada conserva lo que dio el truco."}}};
+    const int it = TitleRow(row, NULL);
+    if (it < 0 || !TitleCheat(&menu_rows[it]) || !*menu_rows[it].var) {
+        return NULL;
+    }
+    return text[*menu_rows[it].var == 2]
+               [g_Lang == PCLANG_UK   ? 1
+                : g_Lang == PCLANG_ES ? 2
+                                      : 0][n & 1];
 }
 
 // ASCII in capitals onto a line, at most n characters

@@ -148,8 +148,9 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   ok(M.deleteRow(d, b.id, M.def()) === null && M.deleteRow(d, a.id, M.def()) === null);
   ok(d.cats.length === fresh().cats.length && !d.rows[a.id] && !d.rows[b.id] && d.cats[0].rows.join() === fresh().cats[0].rows.join());
   ok(M.addMenu(d, '', '', 0).err && M.addMenu(d, 'Ö', '', 0).err);
-  for (let i = d.cats.length; i < 16; i++) ok(!M.addMenu(d, 'M', '', 0).err);
-  ok(/16 pages/.test(M.addMenu(d, 'M', '', 0).err) && errs(d).length === 0, JSON.stringify(errs(d)));
+  // each from a page with room: the pages run out before the rows of one page do
+  for (let i = d.cats.length; i < 32; i++) ok(!M.addMenu(d, 'M', '', i - 1).err);
+  ok(/32 pages/.test(M.addMenu(d, 'M', '', 0).err) && errs(d).length === 0, JSON.stringify(errs(d)));
 }
 
 // work saved before CHEATS was a page gets the page; the other edits stay
@@ -158,6 +159,7 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   old.categories = old.categories.filter(c => c.id !== 'cheats');
   for (const id of Object.keys(old.rows)) if (id.startsWith('cheat_')) delete old.rows[id];
   delete old.rows.cat_cheats.opens;
+  old.categories.forEach(c => { c.rows = c.rows.filter(x => old.rows[x]); });
   old.rows.fps.label = 'MY FPS';
   old.categories[0].rows = old.categories[0].rows.filter(x => x !== 'cat_cheats'); // the owner hid it
   const r = M.parseLayout(JSON.stringify(old));
@@ -184,54 +186,94 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   ok(page('balance').join() === fresh().cats[P('balance')].rows.join());
   ok(page('vibration').join() === 'rumble_min,rumble_max,back' && page('controls')[0] === 'rumble_balance');
   ok(!page('recording').includes('hd_stats') && M.hiddenIds(d).includes('hd_stats') && d.rows.fps.label === 'MY FPS');
-  const twice = x => x.cats.filter(c => c.id !== M.TITLE).flatMap(c => c.rows).filter((y, i, a) => y !== 'back' && a.indexOf(y) !== i).join();
+  const twice = x => x.cats.filter(c => !M.isTitleId(c.id)).flatMap(c => c.rows).filter((y, i, a) => y !== 'back' && a.indexOf(y) !== i).join();
   ok(twice(d) === twice(fresh()), 'no new row on two pages: ' + twice(d)); // map_100 is on CHEATS and DEVELOPER
   ok(errs(d).length === 0 && warns(d).length === 0, JSON.stringify(M.validate(d)));
   ok(M.upgrade(d) === false, 'a second upgrade changes nothing');
 }
 
-// the Options of the title screen
+// the Options of the title screen: the root page and its folders
+const FLAT = ['skip_prologue', 'prologue_fast_forward', 'skip_cd_rooms', 'warp_map', 'dialogue_skip', 'minimap', 'minimap_size', 'minimap_x', 'minimap_y', 'show_loading_text', 'back'];
+const noTitle = j => {
+  j.categories = j.categories.filter(c => !M.isTitleId(c.id));
+  for (const id of Object.keys(j.rows)) if (id.startsWith('cat_title_')) delete j.rows[id];
+  return j;
+};
 {
-  const d = fresh(), t = P(M.TITLE), q = P('qol'), page = () => d.cats[t].rows;
-  ok(M.isTitle(d, t) && page().join() === d.cats[q].rows.join(), 'pre-filled with the IMPROVEMENTS rows');
+  const d = fresh(), t = P(M.TITLE), page = () => d.cats[t].rows, pg = id => d.cats.findIndex(c => c.id === id), rowsOf = id => d.cats[pg(id)].rows;
+  ok(page().join() === 'language,cat_title_image,cat_title_sound,cat_title_controls,cat_title_interface,cat_title_improvements,cat_title_cheats,back', page().join());
+  ok(rowsOf('title_interface').includes('minimap') && !d.cats.some(c => M.isTitleId(c.id) && c.rows.some(x => /^minimap_/.test(x))), 'one minimap switch');
+  ok(errs(d).length === 0 && warns(d).length === 0, JSON.stringify(M.validate(d)));
+  ok(!M.hiddenIds(d).some(x => M.isFolder(d, x)), 'a folder row is not in the Hidden bin');
   // adding copies the row and puts it before BACK; removing leaves the port menu alone
   ok(M.place(d, 'hd_textures', t, M.endOf(d, t), 1) === null && d.cats[1].rows.includes('hd_textures') && page().slice(-2).join() === 'hd_textures,back');
   ok(/already has/.test(M.canPlace(d, 'hd_textures', t, -1)));
   ok(M.place(d, 'hd_textures', t, 0, t) === null && page()[0] === 'hd_textures' && page().filter(x => x === 'hd_textures').length === 1, 'reorder');
   ok(M.unlist(d, 'hd_textures') === null && !page().includes('hd_textures') && d.cats[1].rows.includes('hd_textures'));
-  ok(/BACK/.test(M.unlist(d, 'back')) && /reordered or removed/.test(M.canPlace(d, 'minimap', 1, t)));
-  // hiding in the port menu keeps the title screen option; the row waits in the bin
-  ok(M.hide(d, 'minimap') === null && page().includes('minimap') && M.hiddenIds(d).includes('minimap'));
-  ok(M.show(d, 'minimap', M.def()) === null && d.cats[q].rows.includes('minimap'));
-  // a hidden setting can go on the title screen and stays hidden in the port menu
-  ok(M.place(d, 'jp_cards', t, 0, -1) === null && M.hiddenIds(d).includes('jp_cards') && errs(d).length === 0 && warns(d).length === 0, JSON.stringify(M.validate(d)));
-  // developer, denied and non-setting rows are refused
-  for (const id of ['fps', 'overlay', 'editor', 'hd_dump', 'auto_record', 'balance_set', 'balance_wing_smash', 'map_100', 'rumble_min', 'glitch_ring', 'sound_rumble_panel', 'cheat_items', 'cheat_teleport', 'cheat_character', 'restart', 'cat_display'])
+  ok(/BACK/.test(M.unlist(d, 'back')) && /stays on the title screen/.test(M.canPlace(d, 'language', 1, t)) && /BACK/.test(M.canPlace(d, 'back', pg('title_sound'), t)));
+  // between title pages a row moves, and leaves only the page it came from
+  ok(M.place(d, 'minimap', pg('title_image'), 0, pg('title_interface')) === null && rowsOf('title_image')[0] === 'minimap' && !rowsOf('title_interface').includes('minimap'));
+  ok(M.unlist(d, 'minimap', pg('title_image')) === null && !rowsOf('title_image').includes('minimap') && d.cats[P('qol')].rows.includes('minimap'));
+  // hiding in the port menu keeps the title screen option
+  ok(M.hide(d, 'scale') === null && rowsOf('title_image').includes('scale') && M.hiddenIds(d).includes('scale'));
+  ok(M.show(d, 'scale', M.def()) === null && d.cats[P('display')].rows.includes('scale'));
+  // developer rows, actions and port menu submenus are refused; settings and cheat switches are not
+  for (const id of ['fps', 'overlay', 'editor', 'hd_dump', 'auto_record', 'balance_set', 'balance_wing_smash', 'rumble_min', 'glitch_ring', 'sound_rumble_panel', 'cheat_teleport', 'cheat_character', 'glitch_save', 'restart', 'cat_display', 'cat_cheats'])
     ok(M.canPlace(d, id, t, -1) !== null, `${id} cannot be a title screen option`);
-  for (const id of ['language', 'scale', 'voice_set', 'rumble', 'cheat_walls']) ok(M.canPlace(d, id, t, -1) === null, `${id}: ${M.canPlace(d, id, t, -1)}`);
+  for (const id of ['scale', 'voice_set', 'rumble', 'cheat_walls', 'cheat_items', 'map_100', 'cheat_invincible']) ok(M.canPlace(d, id, t, -1) === null, `${id}: ${M.canPlace(d, id, t, -1)}`);
   const rows = Object.keys(d.rows).length;
   ok(M.addRow(d, { kind: 'key', key: 'fps' }, t).err && Object.keys(d.rows).length === rows, 'a new row of a developer key is refused');
-  ok(M.addMenu(d, 'SUB', '', t).err && M.addMenu(d, 'TITLE OPTIONS', '', 0).page === 'title_options_2');
-  const bad = fresh(); bad.cats[t].rows.push('editor');
-  ok(errs(bad).some(x => /title screen option "editor"/.test(x.msg)));
-  const opener = fresh(); opener.rows.cat_display = { ...opener.rows.cat_display, opens: M.TITLE };
-  ok(errs(opener).some(x => /opens the title screen options/.test(x.msg)), 'no row of the port menu opens the title screen page');
-  const first = JSON.parse(defText); first.categories.unshift(...first.categories.splice(first.categories.findIndex(c => c.id === M.TITLE), 1));
-  ok(/title screen options/.test((() => { try { M.parseLayout(JSON.stringify(first)); } catch (e) { return e.message; } })()), 'the title screen page is never the top page');
-  // an old file at the row limit: the page comes with the rows that fit, no id without a row
-  const full = JSON.parse(defText);
-  full.categories = full.categories.filter(c => c.id !== M.TITLE);
-  delete full.rows.minimap_size; full.categories.forEach(c => { c.rows = c.rows.filter(x => x !== 'minimap_size'); });
-  for (let i = 0; Object.keys(full.rows).length < 128; i++) full.rows['zz' + i] = { type: 'action', handler: 'close', label: 'Z' };
-  const fu = M.parseLayout(JSON.stringify(full)).doc, ft = fu.cats.find(c => c.id === M.TITLE);
-  ok(Object.keys(fu.rows).length === 128 && !ft.rows.includes('minimap_size') && ft.rows.every(x => fu.rows[x]), 'row limit on upgrade');
-  // a file with no such page gets the built-in one; a saved page is kept as it is
-  const old = JSON.parse(defText);
-  old.categories = old.categories.filter(c => c.id !== M.TITLE);
-  const r = M.parseLayout(JSON.stringify(old));
-  ok(r.notes.length === 1 && M.serializeLayout(r.doc) === M.serializeLayout(fresh()), JSON.stringify(r.notes));
-  const mine = M.parseLayout(M.serializeLayout(d));
-  ok(mine.notes.length === 0 && mine.doc.cats[t].rows.join() === page().join());
+  // folders: new, nested, moved, renamed, deleted
+  const a = M.addMenu(d, 'MY FOLDER', '', t);
+  ok(a.page === 'title_my_folder' && page().slice(-2).join() === a.id + ',back', JSON.stringify(a));
+  const b = M.addMenu(d, 'DEEP', '', pg(a.page));
+  ok(b.page === 'title_deep' && rowsOf(a.page).includes(b.id));
+  ok(M.addMenu(d, 'TITLE OPTIONS', '', 0).page === 'menu_title_options', 'a port menu page never gets a title id');
+  ok(M.place(d, 'cat_title_sound', pg(b.page), 0, t) === null && rowsOf(b.page)[0] === 'cat_title_sound' && !page().includes('cat_title_sound'));
+  ok(/inside itself/.test(M.canPlace(d, a.id, pg(b.page), t)) && /title screen/.test(M.canPlace(d, a.id, 0, t)));
+  ok(errs(d).length === 0, JSON.stringify(errs(d)));
+  const back = M.parseLayout(M.serializeLayout(d));
+  ok(back.notes.length === 0 && M.serializeLayout(back.doc) === M.serializeLayout(d), JSON.stringify(back.notes));
+  ok(M.deleteRow(d, a.id, M.def()) === null && ![a.page, b.page, 'title_sound'].some(x => pg(x) >= 0) && !d.rows[a.id] && !d.rows[b.id] && !d.rows.cat_title_sound && d.rows.voice_set);
+  ok(M.unlist(d, 'cat_title_image') === null && pg('title_image') < 0 && errs(d).length === 0, 'a built-in folder can go');
+  // every folder deleted: they stay deleted when the file is opened again
+  for (const x of page().filter(x => M.isFolder(d, x))) ok(M.deleteFolder(d, x) === null);
+  ok(M.parseLayout(M.serializeLayout(d)).doc.cats.filter(c => M.isTitleId(c.id)).length === 1);
+  // what a hand edit can break
+  const bad = fresh(); bad.cats[t].rows.push('editor', 'cat_display');
+  ok(errs(bad).some(x => /title screen option "editor"/.test(x.msg)) && errs(bad).some(x => /title screen option "cat_display"/.test(x.msg)));
+  const open = fresh(); open.cats[0].rows.push('cat_title_image');
+  ok(errs(open).some(x => /opens a title screen page/.test(x.msg)), 'no row of the port menu opens a title page');
+  const loop = fresh(); loop.rows.cat_loop = { type: 'category', label: 'L', opens: 'title_options' }; loop.cats[pg('title_sound')] && loop.cats.find(c => c.id === 'title_sound').rows.push('cat_loop');
+  ok(errs(loop).some(x => /opens the title screen options/.test(x.msg)));
+  const first = JSON.parse(defText); first.categories.unshift(...first.categories.splice(first.categories.findIndex(c => c.id === 'title_image'), 1));
+  ok(/title screen options/.test((() => { try { M.parseLayout(JSON.stringify(first)); } catch (e) { return e.message; } })()), 'a title page is never the top page');
+}
+
+// upgrades of the title screen
+{
+  const title = doc => doc.cats.find(c => c.id === M.TITLE).rows;
+  // pages and rows, whatever the order of the rows object
+  const same = doc => JSON.stringify([doc.cats, Object.keys(doc.rows).sort().map(k => doc.rows[k])]);
+  // a file with no title page gets the built-in one with all folders
+  const r = M.parseLayout(JSON.stringify(noTitle(JSON.parse(defText))));
+  ok(r.notes.length === 1 && same(r.doc) === same(fresh()), JSON.stringify(r.notes));
+  // the old flat list, untouched: replaced by the built-in folders
+  const flat = rows => { const j = noTitle(JSON.parse(defText)); j.categories.push({ id: M.TITLE, label: 'OPTIONS', rows }); return M.parseLayout(JSON.stringify(j)); };
+  const u = flat(FLAT);
+  ok(/folders/.test(u.notes.join()) && same(u.doc) === same(fresh()), M.serializeLayout(u.doc));
+  // a list the user changed stays on top; the folders bring only what it lacks
+  const c = flat(['minimap_size', 'scale', 'skip_prologue', 'back']).doc;
+  ok(title(c).slice(0, 4).join() === 'minimap_size,scale,skip_prologue,language' && title(c).slice(-1)[0] === 'back', title(c).join());
+  const img = c.cats.find(x => x.id === 'title_image').rows;
+  ok(!img.includes('scale') && img.includes('aspect') && errs(c).length === 0 && warns(c).length === 0, JSON.stringify(M.validate(c)));
+  ok(M.upgrade(c) === false, 'a second upgrade changes nothing');
+  // at the row limit: no folder without its row, no id without a row
+  const full = noTitle(JSON.parse(defText));
+  for (let i = 0; Object.keys(full.rows).length < 126; i++) full.rows['zz' + i] = { type: 'action', handler: 'close', label: 'Z' };
+  const fu = M.parseLayout(JSON.stringify(full)).doc;
+  ok(Object.keys(fu.rows).length === 128 && fu.cats.every(x => x.rows.every(y => fu.rows[y])));
+  ok(fu.cats.filter(x => M.isTitleId(x.id)).every(x => x.id === M.TITLE || Object.values(fu.rows).some(y => y.opens === x.id)), 'every folder page has its row');
 }
 
 // the loader rules
@@ -254,7 +296,7 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   bad(d => { d.cats[1].rows.push('close'); d.cats[1].rows.push('close'); d.cats[2].rows = []; for (let i = 0; i < 33; i++) d.cats[2].rows.push('fps'); }, /32 rows/);
   bad(d => { d.rows.cat_display.opens = 'nowhere'; }, /not there/);
   bad(d => { d.rows.cat_display.opens = 'top'; }, /top page/);
-  bad(d => { for (let i = 0; i < 10; i++) d.cats.push({ id: 'x' + i, rows: ['back'] }); }, /16 pages/);
+  bad(d => { for (let i = 0; i < 16; i++) d.cats.push({ id: 'x' + i, rows: ['back'] }); }, /32 pages/);
   bad(d => { for (let i = 0; i < 100; i++) d.rows['extra' + i] = { type: 'toggle', ini: 'fps', label: 'X' }; }, /128 rows/);
   bad(d => { d.rows.fps.label = ''; }, /no label/);
   bad(d => { d.rows.back.handler = 'scale'; }, /action handler/);
@@ -345,7 +387,7 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
 // the "defaults" section (docs/MENU_JSON.md "Defaults"): the data, the checks of ini_keys.c, the file form
 {
   const data = JSON.parse(fs.readFileSync(path.join(__dirname, 'ini_defaults.json'), 'utf8'));
-  ok(M.DKEYS.size === data.keys.length && data.keys.length === 64, 'the page embeds ini_defaults.json: ' + M.DKEYS.size);
+  ok(M.DKEYS.size === data.keys.length && data.keys.length >= 64, 'the page embeds ini_defaults.json: ' + M.DKEYS.size);
   // the denied keys are those of ini_keys.c (via ini_defaults.json), each with its reason
   const denied = [...M.DKEYS.values()].filter(k => k.denied);
   ok(denied.map(k => k.key).join() === data.keys.filter(k => k.denied).map(k => k.key).join() && denied.every(k => k.reason), 'denied keys');
@@ -359,7 +401,7 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   for (const [k, v] of take) ok(M.checkDefault(k, v) === null, `${k} = ${JSON.stringify(v)} is taken: ${M.checkDefault(k, v)}`);
   const refuse = [['editor', 1, /password/], ['spawn', 'x', /text key/], ['key_l2', 'Q', /binding/], ['pad_cross', '1', /binding/],
                   ['music_files', 1, /legacy/], ['saturn_balance', 1, /legacy/], ['nokey', 1, /not a key/], ['scale', 9, /out of range/],
-                  ['stick_dead', 999, /out of range/], ['cheat_walls', 2, /out of range/], ['language', 1, /names/], ['aspect', '2', /names/],
+                  ['stick_dead', 999, /out of range/], ['cheat_walls', 3, /out of range/], ['language', 1, /names/], ['aspect', '2', /names/],
                   ['hd_textures', 'yes', /integer/], ['overlay', '', /integer/], ['overlay', ' 1', /integer/], ['fps', 'max', /integer/],
                   ['buttons', 'Switch', /names/], ['aspect', 'auto ', /names/], ['overlay', true, /integer or a string/], ['overlay', 1.5, /integer/],
                   ['overlay', null, /integer or a string/], ['overlay', {}, /integer or a string/], ['overlay', [1], /integer or a string/],
@@ -459,7 +501,7 @@ if (process.argv.includes('--edit-out')) {
   const d = fresh();
   assert.strictEqual(M.hide(d, 'hd_dump'), null);            // a developer row hidden
   assert.strictEqual(M.hide(d, 'show_loading_text'), null);  // one row hidden
-  assert.strictEqual(M.unlist(d, 'show_loading_text'), null); // and off the title screen: in no page
+  assert.strictEqual(M.unlist(d, 'show_loading_text', d.cats.findIndex(c => c.id === 'title_interface')), null); // and off the title screen: in no page
   assert.strictEqual(M.place(d, 'minimap', 1, 0, 1), null);  // moved to the top of its page
   assert.strictEqual(M.place(d, 'cat_controls', 0, 1, 0), null); // a category moved up
   assert.strictEqual(M.place(d, 'map_100', 4, 0, -1), null); // a hidden row brought back

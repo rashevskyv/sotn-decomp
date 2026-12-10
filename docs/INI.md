@@ -76,11 +76,12 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `relic_toggle` | enum | `modern` | `modern`, `stock` | Use the modern relic switch picture or the original ON/OFF picture. |
 | `relic_hint` | int | `1` | 0–1 | Describe each new relic in its pick-up banner. |
 | `spawn` | string | (empty) | Up to 47 non-space bytes | Start at a named test point such as np3-stage15-door. Leave empty for a normal start. |
-| `cheat_refill` | int | `0` | 0–1 | Keep HP, MP, and hearts full. |
-| `cheat_invincible` | int | `0` | 0–1 | Prevent damage from hits. |
-| `cheat_walls` | int | `0` | 0–1 | Pass through walls as mist without draining MP or ending mist form. |
-| `cheat_items` | int | `0` | 0–1 | Grant all available weapons, items, and relics. The save can keep them. |
-| `cheat_map` | int | `0` | 0–1 | Reveal both castle maps. The save can keep them. |
+| `cheat_refill` | int | `0` | 0–2 | Keep HP, MP, and hearts full. 2: on until the program closes. |
+| `cheat_invincible` | int | `0` | 0–2 | Prevent damage from hits. 2: on until the program closes. |
+| `cheat_walls` | int | `0` | 0–2 | Pass through walls as mist without draining MP or ending mist form. 2: on until the program closes. |
+| `cheat_items` | int | `0` | 0–2 | Grant all available weapons, items, and relics. The save can keep them. 2: on until the program closes. |
+| `cheat_map` | int | `0` | 0–2 | Reveal both castle maps. The save can keep them. 2: on until the program closes. |
+| `cheat_max_level` | int | `0` | 0–2 | Raise Alucard and every familiar to level 99 in each game. The save can keep it. 2: on until the program closes. |
 | `cheat_skip_prologue` | int | `0` | 0–1 | Start a new game as Alucard at the castle gate. |
 | `controller_background` | int | `1` | 0–1 | Accept gamepad input while the window lacks focus. |
 | `warp_map` | int | `1` | 0–1 | Choose warp destinations on the map instead of cycling through rooms. |
@@ -102,6 +103,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `elevator_front_ornaments` | int | `1` | 0–1 | Draw the Alchemy Laboratory elevator lattice in front of the lift and player. |
 | `hud_liquid_motion` | int | `1` | 0–1 | Animate the hearts liquid in the HUD. |
 | `skip_cd_rooms` | int | `0` | 0–1 | Skip the CD loading corridor between areas. |
+| `title_menu` | int | `1` | 0–1 | Show the Saturn-style menu after START on the title screen. 0 starts at once, as the original. |
 | `show_loading_text` | int | `0` | 0–1 | Show the loading text and logo while a stage loads. |
 | `balance_set` | enum | `port` | `port`, `ps1`, `saturn` | Base balance set. Custom toggles keep this set for all other rules. |
 | `balance_toggles` | int | `-1` | -1–8388607 | Custom Saturn rules: bit Bn-1 for each development-menu toggle. -1 uses the set defaults. |

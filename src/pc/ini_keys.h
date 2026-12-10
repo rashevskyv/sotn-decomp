@@ -49,11 +49,12 @@
     CHOICE(relic_toggle, g_RelicToggle, 0, LOG_DEFAULT, "Use the modern relic switch picture or the original ON/OFF picture.", relic_toggle_names, "modern", "stock") \
     NUMBER(relic_hint, g_RelicHint, 1, 0, 1, BOOL, SAVE, "Describe each new relic in its pick-up banner.") \
     TEXT(spawn, g_IniSpawn, "", 47, "Start at a named test point such as np3-stage15-door. Leave empty for a normal start.") \
-    NUMBER(cheat_refill, g_Cheat.refill, 0, 0, 1, BOOL, SAVE, "Keep HP, MP, and hearts full.") \
-    NUMBER(cheat_invincible, g_Cheat.invincible, 0, 0, 1, BOOL, SAVE, "Prevent damage from hits.") \
-    NUMBER(cheat_walls, g_Cheat.walls, 0, 0, 1, BOOL, SAVE, "Pass through walls as mist without draining MP or ending mist form.") \
-    NUMBER(cheat_items, g_Cheat.items, 0, 0, 1, BOOL, SAVE, "Grant all available weapons, items, and relics. The save can keep them.") \
-    NUMBER(cheat_map, g_Cheat.map, 0, 0, 1, BOOL, SAVE, "Reveal both castle maps. The save can keep them.") \
+    NUMBER(cheat_refill, g_Cheat.refill, 0, 0, 2, SESSION, SAVE, "Keep HP, MP, and hearts full. 2: on until the program closes.") \
+    NUMBER(cheat_invincible, g_Cheat.invincible, 0, 0, 2, SESSION, SAVE, "Prevent damage from hits. 2: on until the program closes.") \
+    NUMBER(cheat_walls, g_Cheat.walls, 0, 0, 2, SESSION, SAVE, "Pass through walls as mist without draining MP or ending mist form. 2: on until the program closes.") \
+    NUMBER(cheat_items, g_Cheat.items, 0, 0, 2, SESSION, SAVE, "Grant all available weapons, items, and relics. The save can keep them. 2: on until the program closes.") \
+    NUMBER(cheat_map, g_Cheat.map, 0, 0, 2, SESSION, SAVE, "Reveal both castle maps. The save can keep them. 2: on until the program closes.") \
+    NUMBER(cheat_max_level, g_Cheat.maxLevel, 0, 0, 2, SESSION, SAVE, "Raise Alucard and every familiar to level 99 in each game. The save can keep it. 2: on until the program closes.") \
     NUMBER(cheat_skip_prologue, g_Cheat.skipPrologue, 0, 0, 1, BOOL, SAVE, "Start a new game as Alucard at the castle gate.") \
     NUMBER(controller_background, g_BackgroundInput, 1, 0, 1, BOOL, SAVE, "Accept gamepad input while the window lacks focus.") \
     NUMBER(warp_map, g_WarpMapPick, 1, 0, 1, BOOL, SAVE, "Choose warp destinations on the map instead of cycling through rooms.") \
@@ -75,6 +76,7 @@
     NUMBER(elevator_front_ornaments, g_ElevatorFront, 1, 0, 1, BOOL, SAVE, "Draw the Alchemy Laboratory elevator lattice in front of the lift and player.") \
     NUMBER(hud_liquid_motion, g_HudLiquidSim, 1, 0, 1, BOOL, SAVE, "Animate the hearts liquid in the HUD.") \
     NUMBER(skip_cd_rooms, g_SkipCdRooms, 0, 0, 1, BOOL, SAVE, "Skip the CD loading corridor between areas.") \
+    NUMBER(title_menu, g_TitleMenu, 1, 0, 1, BOOL, SAVE, "Show the Saturn-style menu after START on the title screen. 0 starts at once, as the original.") \
     NUMBER(show_loading_text, g_ShowLoadingText, 0, 0, 1, BOOL, SAVE, "Show the loading text and logo while a stage loads.") \
     CHOICE(balance_set, g_BalanceSet, 0, DEFAULT, "Base balance set. Custom toggles keep this set for all other rules.", balance_sets, "port", "ps1", "saturn") \
     NUMBER(balance_toggles, g_BalanceToggles, -1, -1, 8388607, CLAMP, SAVE, "Custom Saturn rules: bit Bn-1 for each development-menu toggle. -1 uses the set defaults.") \
@@ -108,6 +110,7 @@ enum {
 extern int g_EquipSortHand, g_EquipSortBody;
 extern int g_Minimap, g_MinimapSize, g_MinimapX, g_MinimapY;
 extern int g_Rewind, g_LogSync;
+extern int g_TitleMenu;
 extern int g_IniScale; // 0 before an INI or CLI option sets the scale
 // One key a menu row can edit: its variable, its limits and, for a choice, the
 // value names (max + 1 of them). Not for text, key binding or legacy keys.
@@ -115,8 +118,10 @@ typedef struct {
     int* number;
     const char* const* names; // NULL: a number or a toggle
     int min, max;
+    int session; // a cheat: 0 off, 1 on, 2 on until the program closes
 } PortIniMenuKey;
 int PortIni_Find(const char* name, PortIniMenuKey* out); // 1: found
+int PortIni_Denied(const char* name); // 1: no file may set it (menu.json)
 void PortIni_Load(const char* path);
 // Defaults from the "defaults" section of menu.json (docs/MENU_JSON.md).
 // LoadDefaults reads and checks them (view: MJ_PC or MJ_SWITCH). Load applies

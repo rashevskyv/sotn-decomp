@@ -173,10 +173,11 @@ def value_variants(row, keys, names):
         if h == "stitch":
             out.append(out[0] + [" ", w(265, "NEXT STAGE")])
     elif h == "language":
-        out = [["< " + n.upper() + " >"] for n in keys["language"][1]]
-        out.append(["< ES >", " ", w("P_RESTART", "RESTART")])
+        names = [w(n, en) for n, en in (("P_LANG_EN", "ENGLISH"), ("P_LANG_UK", "UKRAINIAN"), ("P_LANG_ES", "SPANISH"))]
+        out = [["< ", n, " >"] for n in names] + [["< ", n, " >", " ", w("P_RESTART", "RESTART")] for n in names]
     elif h == "voice":
-        out = [["< PS1 EN >"], ["< JP >"], ["< PSP EN >"]]
+        out = [["< PS1 ", w("P_LANG_EN", "ENGLISH"), " >"], ["< ", w("P_JAPANESE", "JAPANESE"), " >"],
+               ["< PSP ", w("P_LANG_EN", "ENGLISH"), " >"]]
     elif h == "music":
         out = [["< ", w("P_ORIGINAL", "ORIGINAL"), " >"], ["< ", w("P_ENHANCED", "ENHANCED"), " >"],
                ["  ", w("P_ORIGINAL", "ORIGINAL"), " ", w("P_NOFILES", "NO FILES")]]
@@ -203,11 +204,13 @@ def value_variants(row, keys, names):
     elif h.startswith("balance_"):
         out = [["< ", w("P_BALANCE_PS1", "PS1"), " >"], ["< ", w("P_BALANCE_SATURN", "SATURN"), " >"]]
     elif h == "jp_cards":
-        out = [["< ", w(261, "EXTRA"), " >"], ["< JP >"], ["< ", w("P_OFF", "OFF"), " >"]]
+        out = [["< ", w(261, "EXTRA"), " >"], ["< ", w("P_JP_CARDS", "JAPANESE"), " >"], ["< ", w("P_OFF", "OFF"), " >"]]
     if out is None:  # generic rows: the ini key gives the values
         key = keys.get(ini)
         if kind == "toggle":
             out = toggle()
+            if ini.startswith("cheat_") and key and key[0] == "number" and key[2] == 2:
+                out.append(["< ", w(651, "SESSION"), " >"])
         elif kind == "number" and key and key[0] == "number":
             fmt = row.get("format", "< %d >")
             # the ends, 0, and the largest number of each digit count in between

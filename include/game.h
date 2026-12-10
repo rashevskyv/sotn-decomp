@@ -1211,6 +1211,7 @@ struct Cheats {
     int skipPrologue; // a new game starts as Alucard at the castle entrance
     int character;   // CHEAT_CHAR_*: the port menu's current choice
     int map; // the whole castle map explored (both castles), once per load
+    int maxLevel; // Alucard and the familiars at level 99, once per load
 };
 // CHARACTER values. 3 is kept for later and acts as 0 for now;
 // 4 needs USE_PLAYER_MARIA, 5 needs USE_SATURN_MARIA (skipped when not built).
@@ -1237,6 +1238,9 @@ void Cheat_ResetCharacter(void);
 const char* Cheat_ApplyCharacter(void);
 // MAX LEVEL: Alucard and every familiar to level 99 (a one-shot action)
 void Cheat_MaxLevel(void);
+// 1: a cheat is on now, or one was used on the game in memory (a new game
+// and a loaded save start clean). For marking saves made with cheats.
+int Cheat_Used(void);
 // Engine_Init (5087C.c): 1 once after APPLY NOW, the stage music restarts.
 int Cheat_TakeMusicRestart(void);
 extern int g_EditorOn;         // editor = 1 in sotn.ini, or --editor (PC)

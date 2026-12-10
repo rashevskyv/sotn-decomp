@@ -10,7 +10,7 @@ enum {
     MJ_MAX_FILE = 64 * 1024,
     MJ_MAX_TOKENS = 2048,
     MJ_MAX_DEPTH = 8,
-    MJ_MAX_CATS = 16,
+    MJ_MAX_CATS = 32,
     MJ_MAX_CAT_ROWS = 32,
     MJ_MAX_ROWS = 128,
     MJ_ID = 40,
@@ -57,6 +57,15 @@ typedef struct {
     MjCat cats[MJ_MAX_CATS]; // cats[0] is the top page
     MjRow rows[MJ_MAX_ROWS];
 } MjMenu;
+
+// 1: a page of the title screen ("title_options" and every "title_*")
+static inline int MenuJson_IsTitlePage(const char* id) {
+    const char* p = "title_";
+    while (*p && *id == *p) {
+        id++, p++;
+    }
+    return !*p;
+}
 
 // A row that passed the shape test: NULL to take it, else the reason to skip it.
 typedef const char* (*MjRowCheck)(const MjRow* row);
