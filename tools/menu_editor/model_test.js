@@ -401,7 +401,7 @@ const noTitle = j => {
   for (const [k, v] of take) ok(M.checkDefault(k, v) === null, `${k} = ${JSON.stringify(v)} is taken: ${M.checkDefault(k, v)}`);
   const refuse = [['editor', 1, /password/], ['spawn', 'x', /text key/], ['key_l2', 'Q', /binding/], ['pad_cross', '1', /binding/],
                   ['music_files', 1, /legacy/], ['saturn_balance', 1, /legacy/], ['nokey', 1, /not a key/], ['scale', 9, /out of range/],
-                  ['stick_dead', 999, /out of range/], ['cheat_walls', 2, /out of range/], ['language', 1, /names/], ['aspect', '2', /names/],
+                  ['stick_dead', 999, /out of range/], ['cheat_walls', 3, /out of range/], ['language', 1, /names/], ['aspect', '2', /names/],
                   ['hd_textures', 'yes', /integer/], ['overlay', '', /integer/], ['overlay', ' 1', /integer/], ['fps', 'max', /integer/],
                   ['buttons', 'Switch', /names/], ['aspect', 'auto ', /names/], ['overlay', true, /integer or a string/], ['overlay', 1.5, /integer/],
                   ['overlay', null, /integer or a string/], ['overlay', {}, /integer or a string/], ['overlay', [1], /integer or a string/],

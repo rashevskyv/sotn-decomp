@@ -566,7 +566,7 @@ const MenuModel = (() => {
   const isFolder = (doc, id) => { const r = doc.rows[id]; return !!r && r.type === 'category' && isTitleId(r.opens); };
   const TITLE_ACTIONS = new Set(['back', 'keys', 'rumble_test', 'max_level']);
   // cheats may be there, although two are denied as defaults and DEVELOPER lists the 100% map too
-  const CHEAT_KEYS = new Set(['cheat_refill', 'cheat_invincible', 'cheat_walls', 'cheat_items', 'cheat_map']);
+  const CHEAT_KEYS = new Set(['cheat_refill', 'cheat_invincible', 'cheat_walls', 'cheat_items', 'cheat_map', 'cheat_max_level']);
   let devOnly = null; // the rows and keys of the built-in DEVELOPER page, and the sound debug panel
   // null when row id can be on a title screen page, else why not: a setting, a cheat, a title
   // folder, BACK, the key screen or the rumble test (the same rule as TitleAllowed of port_menu.c)
