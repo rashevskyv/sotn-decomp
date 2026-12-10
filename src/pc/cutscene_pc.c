@@ -6,6 +6,14 @@
 #include <string.h>
 #include "pc.h"
 
+void Cutscene_ClearTextRow(RECT* rect) {
+    // The line is 64 VRAM words wide and at most 16 pixels high.
+    // Use the glyph upload path for the entire line, including spaces
+    // and the unused tail. The upload flushes queued GPU commands.
+    static u_long blank[64 * 16 * sizeof(u16) / sizeof(u_long)];
+    LoadImage(rect, blank);
+}
+
 static const CutsceneSymbolRange* _symbols = NULL;
 static int _symbolCount = 0;
 

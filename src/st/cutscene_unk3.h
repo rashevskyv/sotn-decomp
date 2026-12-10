@@ -23,7 +23,11 @@ static void CutsceneUnk3(s16 nextCharY) {
     rect.w = 64;
     rect.h = 12;
 #endif
+#ifdef PLATFORM_PSYZ
+    Cutscene_ClearTextRow(&rect);
+#else
     ClearImage(&rect, 0, 0, 0);
+#endif
 #if TARGET == TARGET_PSP
     memset(cutsceneUnk3Unknown, 0, LEN(cutsceneUnk3Unknown));
 #endif

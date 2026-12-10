@@ -55,6 +55,7 @@ enum ActorNameIndices {
 #define CUTSCENE_FLAG_NONE 0
 
 #ifdef PLATFORM_PSYZ
+void Cutscene_ClearTextRow(RECT* rect);
 // 1 while a voice line plays: CSOP_NEXT_DIALOG waits (src/dra/sound.c).
 // Then the next box comes from the script table of the voice set selected
 // now (Lang_NextBox, src/pc/cutscene_pc.c).
