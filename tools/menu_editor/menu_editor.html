@@ -470,6 +470,7 @@ const MenuModel = (() => {
       cats.push(cat);
     }
     if (!cats.length || !cats[0].rows.length) throw new Error('the top page has no rows');
+    if (cats[0].id === 'title_options') throw new Error('the top page is the title screen options');
     const doc = { cats, rows, defaults: parseDefaults(j.defaults, notes), meta: { origin: dict() } };
     notes.push(...(upgrade(doc) || []));
     return { doc, notes };
@@ -482,8 +483,9 @@ const MenuModel = (() => {
     const addPage = id => {
       if (doc.cats.some(c => c.id === id) || doc.cats.length >= LIM.pages) return false;
       const page = d.categories.find(c => c.id === id);
-      for (const r of page.rows) if (!doc.rows[r]) doc.rows[r] = d.rows[r];
-      doc.cats.push({ ...page, rows: [...page.rows] });
+      // as the game: a row past the row limit is left out
+      for (const r of page.rows) if (!doc.rows[r] && Object.keys(doc.rows).length < LIM.rows) doc.rows[r] = d.rows[r];
+      doc.cats.push({ ...page, rows: page.rows.filter(r => doc.rows[r]) });
       return true;
     };
     const openers = Object.keys(doc.rows).filter(id => doc.rows[id].handler === 'cheats');
@@ -692,6 +694,7 @@ const MenuModel = (() => {
           if (!idOk(r.opens)) bad('opens is not a page id', 'opens');
           else if (pg < 0) bad(`opens page "${r.opens}", which is not there`, 'the page must exist');
           else if (pg === 0) bad('opens the top page', 'a category cannot open the top page');
+          else if (r.opens === TITLE) bad('opens the title screen options', 'the port menu never opens that page');
           else if (!cats[pg].rows.length && listed.has(id)) bad(`opens page "${r.opens}", which has no rows`, 'a page that opens must hold rows');
         }
       }

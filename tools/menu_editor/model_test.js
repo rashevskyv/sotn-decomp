@@ -191,6 +191,17 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   ok(M.addMenu(d, 'SUB', '', t).err && M.addMenu(d, 'TITLE OPTIONS', '', 0).page === 'title_options_2');
   const bad = fresh(); bad.cats[t].rows.push('editor');
   ok(errs(bad).some(x => /title screen option "editor"/.test(x.msg)));
+  const opener = fresh(); opener.rows.cat_display = { ...opener.rows.cat_display, opens: M.TITLE };
+  ok(errs(opener).some(x => /opens the title screen options/.test(x.msg)), 'no row of the port menu opens the title screen page');
+  const first = JSON.parse(defText); first.categories.unshift(...first.categories.splice(first.categories.findIndex(c => c.id === M.TITLE), 1));
+  ok(/title screen options/.test((() => { try { M.parseLayout(JSON.stringify(first)); } catch (e) { return e.message; } })()), 'the title screen page is never the top page');
+  // an old file at the row limit: the page comes with the rows that fit, no id without a row
+  const full = JSON.parse(defText);
+  full.categories = full.categories.filter(c => c.id !== M.TITLE);
+  delete full.rows.minimap_size; full.categories.forEach(c => { c.rows = c.rows.filter(x => x !== 'minimap_size'); });
+  for (let i = 0; Object.keys(full.rows).length < 128; i++) full.rows['zz' + i] = { type: 'action', handler: 'close', label: 'Z' };
+  const fu = M.parseLayout(JSON.stringify(full)).doc, ft = fu.cats.find(c => c.id === M.TITLE);
+  ok(Object.keys(fu.rows).length === 128 && !ft.rows.includes('minimap_size') && ft.rows.every(x => fu.rows[x]), 'row limit on upgrade');
   // a file with no such page gets the built-in one; a saved page is kept as it is
   const old = JSON.parse(defText);
   old.categories = old.categories.filter(c => c.id !== M.TITLE);

@@ -278,7 +278,7 @@ Each page has:
 A page that holds no row after the platform filter is not shown.
 A `category` row can sit in any page, so menus nest. BACK (or Circle) returns to the page above.
 The page `cheats` is an ordinary page. A file with the `cheats` handler and no page `cheats` (an older file) gets the built-in one.
-The page `title_options` holds the Options of the title screen. No row of the port menu opens it. The title screen is not built yet. A file with no such page gets the built-in one.
+The page `title_options` holds the Options of the title screen. No row of the port menu opens it (such a row is skipped). The title screen is not built yet. A file with no such page gets the built-in one.
 
 ### `rows`
 

@@ -378,6 +378,16 @@ int main(int argc, char** argv) {
                 "\"b\":{\"type\":\"category\",\"opens\":\"p\"}}}") == NULL &&
               menu.cats[0].n_rows == 1,
           "row that opens an empty page is dropped");
+    // the title screen options are never opened from the port menu
+    CHECK(Parse("{\"version\":1,\"categories\":[{\"id\":\"top\",\"rows\":[\"a\",\"b\"]},"
+                "{\"id\":\"title_options\",\"label\":\"T\",\"rows\":[\"a\"]}],"
+                "\"rows\":{\"a\":{\"type\":\"toggle\",\"label\":\"A\"},"
+                "\"b\":{\"type\":\"category\",\"opens\":\"title_options\"}}}") == NULL &&
+              menu.cats[0].n_rows == 1 && menu.cats[1].n_rows == 1,
+          "a row that opens title_options is skipped");
+    Refused("{\"version\":1,\"categories\":[{\"id\":\"title_options\",\"rows\":[\"a\"]}],"
+            "\"rows\":{\"a\":{\"type\":\"toggle\",\"label\":\"A\"}}}",
+            "title screen options");
     Refused("{\"version\":1,\"categories\":[{\"id\":\"top\",\"rows\":[\"b\"]},"
             "{\"id\":\"p\",\"label\":\"P\",\"rows\":[]}],"
             "\"rows\":{\"b\":{\"type\":\"category\",\"opens\":\"p\"}}}",

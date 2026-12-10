@@ -565,6 +565,10 @@ const char* MenuJson_Parse(const char* text, int len, const char* name,
         } else if (r->opens_cat == 0) {
             Skipped(&c, "row", r->id, "opens the top page");
             r->opens_cat = -1;
+        } else if (!strcmp(r->opens, "title_options")) {
+            // the title screen reads that page; the port menu never opens it
+            Skipped(&c, "row", r->id, "opens the title screen options");
+            r->opens_cat = -1;
         } else {
             const MjCat* cat = &out->cats[r->opens_cat];
             if (!r->label[0]) {
@@ -608,6 +612,9 @@ const char* MenuJson_Parse(const char* text, int len, const char* name,
     }
     if (!out->n_cats || !out->cats[0].n_rows) {
         return "the top page has no rows";
+    }
+    if (!strcmp(out->cats[0].id, "title_options")) {
+        return "the top page is the title screen options";
     }
     return NULL;
 }
