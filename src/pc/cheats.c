@@ -25,10 +25,18 @@ struct Cheats g_Cheat = {
     .skipPrologue = INI_DEFAULT_cheat_skip_prologue,
     .character = CHEAT_CHAR_GAME,
     .map = INI_DEFAULT_cheat_map,
+    .maxLevel = INI_DEFAULT_cheat_max_level,
 };
 int g_EditorOn = INI_DEFAULT_editor;
 int g_CheatSaveChar = -1;
-int g_CheatMaxLevelPending; // title_menu.h; this run only
+static int s_CheatUsed; // on the game in memory (Cheat_Used)
+
+static int CheatOn(void) {
+    return g_Cheat.refill || g_Cheat.invincible || g_Cheat.walls ||
+           g_Cheat.items || g_Cheat.map || g_Cheat.maxLevel;
+}
+
+int Cheat_Used(void) { return s_CheatUsed || CheatOn(); }
 // 1: a warp waits for its arrival check, 2: the first player update ran
 static int s_WarpArriving;
 // the hover of a warp into a wall: 0 off, 1 free spot, 2 in a wall
@@ -312,19 +320,24 @@ static void RevealMap(void) {
 void Cheat_OnFrame(void) {
     static int filled; // once per load of a save or a new game
     static int mapped; // the same for 100% MAP
-    static int lastItems, lastMap;
+    static int levelled; // and MAX LEVEL
+    static int lastItems, lastMap, lastLevel;
 
-    if (g_Cheat.items != lastItems) {
-        lastItems = g_Cheat.items;
+    if (!!g_Cheat.items != lastItems) { // ON and SESSION are both on
+        lastItems = !!g_Cheat.items;
         filled = 0; // switched on again in the menu: fill again
     }
-    if (g_Cheat.map != lastMap) {
-        lastMap = g_Cheat.map;
+    if (!!g_Cheat.map != lastMap) {
+        lastMap = !!g_Cheat.map;
         mapped = 0;
+    }
+    if (!!g_Cheat.maxLevel != lastLevel) {
+        lastLevel = !!g_Cheat.maxLevel;
+        levelled = 0;
     }
 
     if (g_GameState != Game_Play) {
-        filled = mapped = 0;
+        filled = mapped = levelled = 0;
         // a reload marker left by a cancelled reload must not skip a real load
         s_RoomReloadFacing = -1;
         if (g_GameState != Game_NowLoading) {
@@ -337,13 +350,6 @@ void Cheat_OnFrame(void) {
     }
     if (g_GameStep != Play_Default || g_GameEngineStep != Engine_Normal) {
         return;
-    }
-    // MAX LEVEL picked on the title screen: in the first game after it. Not
-    // in the prologue: Alucard's game starts with new stats after it.
-    if (g_CheatMaxLevelPending && g_StageId != STAGE_ST0 &&
-        !g_Player.demo_timer) {
-        g_CheatMaxLevelPending = 0;
-        Cheat_MaxLevel();
     }
     RematchWatch();
     if (Wide_RoomRebuildPending() && Cheat_ReloadLastRoom()) {
@@ -490,6 +496,15 @@ void Cheat_OnFrame(void) {
                 }
             }
         }
+    }
+    if (CheatOn()) {
+        s_CheatUsed = 1;
+    }
+    // not in the prologue: Alucard's game starts with new stats after it
+    if (g_Cheat.maxLevel && !levelled && g_StageId != STAGE_ST0 &&
+        !g_Player.demo_timer) {
+        levelled = 1;
+        Cheat_MaxLevel();
     }
     if (g_Cheat.map && !mapped && g_StageId != STAGE_ST0) {
         mapped = 1;
@@ -664,9 +679,11 @@ static void StartWarp(int stage, int room, int cx, int cy, int check) {
         g_GameEngineStep = Engine_Normal;
     }
     g_WarpTarget = (struct WarpTarget){1, stage, room, cx, cy};
-    // stays on until the game ends; not written to sotn.ini, so the next
-    // start has it off
-    g_Cheat.items = 1;
+    // ON FOR THIS SESSION: sotn.ini keeps it off
+    if (!g_Cheat.items) {
+        g_Cheat.items = 2;
+    }
+    s_CheatUsed = 1;
     s_Hover = 0;
     s_WarpArriving = check;
     D_80097C98 = 0;
@@ -966,6 +983,7 @@ void Cheat_ResetCharacter(void) {
     }
     g_Cheat.character = CHEAT_CHAR_GAME;
     g_CheatSaveChar = g_PlayableCharacter;
+    s_CheatUsed = 0; // a new game or a loaded save
 }
 
 static void LoadGear(PlayerStatus* status, const CharacterGear* gear) {
@@ -1088,6 +1106,7 @@ const char* Cheat_ApplyCharacter(void) {
         g_Cheat.character = choice;
     }
     Cheat_SwapGear(want);
+    s_CheatUsed = 1;
     s_MusicRestart = 1;
     D_8003C730 = 3;
     D_80097C98 = 0x08000000;

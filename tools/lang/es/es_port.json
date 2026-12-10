@@ -224,7 +224,7 @@
  "267": "Jefe esqueleto",
  "280": "Maria PSP",
  "281": "Maria Saturn",
- "352": "Alucard y todos los familiares a nivel 99.",
+ "352": "Nivel 99 para todos. Apagarlo no lo baja.",
  "460": "Líquido animado",
  "461": "Los corazones ondean y salpican.",
  "462": "Grabar partida",
@@ -372,10 +372,11 @@
  "642": "Voces y música.",
  "643": "Interfaz",
  "644": "Minimapa, pistas y textos.",
- "645": "Siguen activos hasta quitarlos. La partida los guarda.",
- "646": "Sigue hasta quitarlo. La partida guarda los valores.",
+ "645": "Sí se guarda. Sesión dura hasta salir del juego.",
+ "646": "Siempre llenos. La partida guarda los valores.",
  "647": "Actúa al instante. Aquí puedes apagarlo.",
- "648": "La niebla cruza muros hasta que lo quites.",
- "649": "Sigue tras reiniciar. La partida guarda los objetos.",
- "650": "Sigue tras reiniciar. La partida guarda el mapa."
+ "648": "La niebla atraviesa los muros.",
+ "649": "Todos los objetos. Apagarlo no los quita.",
+ "650": "Ambos mapas. Apagarlo no los oculta.",
+ "651": "Sesión"
 }

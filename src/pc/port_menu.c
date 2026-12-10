@@ -231,7 +231,7 @@ static void ValCharacter(char* line, int it);
 static void ChCharacter(int it, int dir);
 static void ActCharacter(int it);
 static void ActTeleport(int it);
-static void ActMaxLevel(int it);
+static void ActNone(int it);
 static void ActCheats(int it);
 static void ActKeys(int it);
 static void ActBack(int it);
@@ -286,7 +286,7 @@ static const MenuHandler handlers[] = {
      ROLE_CHARACTER},
     // Cross on an action row or on a category row
     {"teleport", NULL, NULL, ActTeleport, 0, ROLE_TELEPORT},
-    {"max_level", NULL, NULL, ActMaxLevel},
+    {"max_level", NULL, NULL, ActNone}, // older files: see ResolveRow
     {"keys", NULL, NULL, ActKeys, 0, ROLE_KEYS},
     {"cheats", NULL, NULL, ActCheats},
     {"back", NULL, NULL, ActBack},
@@ -342,6 +342,17 @@ static const char* ResolveRow(const MjRow* j, MenuRow* r) {
         has_key = 1;
         r->ini = j->ini;
     }
+    // MAX LEVEL was a button; now it is the switch of its cheat, also in a
+    // menu.json that still names the action
+    if (r->h && !strcmp(r->h->name, "max_level")) {
+        PortIni_Find("cheat_max_level", &key);
+        r->kind = KIND_TOGGLE;
+        r->h = NULL;
+        r->var = key.number;
+        r->ini = "cheat_max_level";
+        r->hi = key.max;
+        return NULL;
+    }
     switch (r->kind) {
     case KIND_TOGGLE:
     case KIND_NUMBER:
@@ -360,7 +371,8 @@ static const char* ResolveRow(const MjRow* j, MenuRow* r) {
         if (r->kind == KIND_NUMBER && key.names) {
             return "a choice key needs type choice or toggle";
         }
-        if (r->kind == KIND_TOGGLE && (key.min != 0 || key.max != 1)) {
+        if (r->kind == KIND_TOGGLE && !key.session &&
+            (key.min != 0 || key.max != 1)) {
             return "not a toggle key (0 or 1)";
         }
         r->var = key.number;
@@ -2035,7 +2047,8 @@ static void ChangeRow(int it, int dir) {
     }
     switch (r->kind) {
     case KIND_TOGGLE:
-        *r->var ^= 1;
+        // hi 2, a cheat: OFF, ON, ON FOR THIS SESSION
+        *r->var = r->hi == 2 ? (*r->var + (dir < 0 ? 2 : 1)) % 3 : *r->var ^ 1;
         fprintf(stderr, "[menu] %s = %d\n", r->id, *r->var);
         PortIni_Save();
         break;
@@ -2227,13 +2240,7 @@ static void ActTeleport(int it) {
     }
 }
 
-static void ActMaxLevel(int it) {
-    (void)it;
-    if (g_GameState == Game_Play) { // no game: nothing to raise
-        Cheat_MaxLevel();
-        Close(); // the level up text plays in the game
-    }
-}
+static void ActNone(int it) { (void)it; }
 
 static void ActKeys(int it) {
     (void)it;
@@ -3000,6 +3007,7 @@ enum {
     P_WARP_NONE,
     P_DIALOGSKIP, // 235: DIALOGUE SKIP
     P_MENUFILL, // 236: MENU FILL
+    P_SESSION = 651, // a cheat on until the program closes
 };
 #define LINE_MAX 64
 #define MARK_ESC 0xFE
@@ -3556,6 +3564,8 @@ static void ItemValue(char* line, int it) {
     char tmp[40];
     if (r->h && r->h->value) {
         r->h->value(line, it);
+    } else if (r->kind == KIND_TOGGLE && r->hi == 2 && *r->var == 2) {
+        AddValue(line, P_SESSION, "SESSION");
     } else if (r->kind == KIND_TOGGLE) {
         AddOnOff(line, *r->var);
     } else if (r->kind == KIND_NUMBER) {
@@ -3867,11 +3877,8 @@ static int OnPage(const MjMenu* m, int p, const MenuRow* r, int depth) {
 static int TitleCheat(const MenuRow* r) {
     static const char* const keys[] = {"cheat_refill", "cheat_invincible",
                                        "cheat_walls", "cheat_items",
-                                       "cheat_map"};
+                                       "cheat_map", "cheat_max_level"};
     size_t i;
-    if (r->h && !strcmp(r->h->name, "max_level")) {
-        return 1;
-    }
     for (i = 0; r->ini && r->kind == KIND_TOGGLE &&
                 i < sizeof(keys) / sizeof(*keys);
          i++) {
@@ -3987,11 +3994,7 @@ int PortMenu_TitleConfirm(int row) {
     if (!strcmp(r->h->name, "back")) {
         return TITLE_LEAVE;
     }
-    if (!strcmp(r->h->name, "max_level")) {
-        g_CheatMaxLevelPending ^= 1;
-        fprintf(stderr, "[cheat] title: max level %d\n",
-                g_CheatMaxLevelPending);
-    } else if (!strcmp(r->h->name, "rumble_test")) {
+    if (!strcmp(r->h->name, "rumble_test")) {
         Haptic_StartTest();
     } else { // "keys": the key screen of the port menu, over the title
         is_open = 1;
@@ -4063,15 +4066,12 @@ static void LineUtf8(const char* line, char* out, int cap) {
 void PortMenu_TitleRowText(int row, int part, char* out, int cap) {
     const int it = TitleRow(row, NULL);
     char line[LINE_MAX];
-    int max_level;
     out[0] = 0;
     if (it < 0) {
         return;
     }
     const MenuRow* r = &menu_rows[it];
-    // on the title screen MAX LEVEL is a switch: it waits for the game
-    max_level = r->h && !strcmp(r->h->name, "max_level");
-    if (part == TITLE_ROW_VALUE && !HAS_VALUE(it) && !max_level) {
+    if (part == TITLE_ROW_VALUE && !HAS_VALUE(it)) {
         return;
     }
     Clear(line);
@@ -4079,13 +4079,11 @@ void PortMenu_TitleRowText(int row, int part, char* out, int cap) {
         AddT(line, r->tr, r->word, r->en);
     } else if (part == TITLE_ROW_HELP) {
         AddT(line, r->tr_help, r->help, r->help_en);
-    } else if (max_level) {
-        AddOnOff(line, g_CheatMaxLevelPending);
     } else {
         ItemValue(line, it);
     }
     LineUtf8(line, out, cap);
-    if (part == TITLE_ROW_VALUE && (r->kind == KIND_TOGGLE || max_level)) {
+    if (part == TITLE_ROW_VALUE && r->kind == KIND_TOGGLE) {
         // on and off are words here, with no "< >" (the restart note stays)
         char* end = strstr(out, " >");
         if (!strncmp(out, "< ", 2) && end) {
@@ -4117,35 +4115,31 @@ void PortMenu_TitleHeading(char* out, int cap) {
     LineUtf8(line, out, cap);
 }
 
-// What the code does: a cheat is a key of sotn.ini, so it stays on after a
-// restart too; MAX LEVEL is kept in memory until a game runs. A save keeps
-// what a cheat gave.
+// What the code does: ON is saved in sotn.ini, so it stays after a restart;
+// SESSION is saved as off. A cheat that is on applies to every game that is
+// started or loaded, and a save keeps what it gave.
 const char* PortMenu_TitleWarning(int row, int n) {
     static const char* const text[2][3][2] = {
         {{"Cheat on. It stays on, even after a restart, until turned off.",
-          "A saved game keeps the cheated items, map and level."},
+          "A saved game keeps what the cheat gave."},
          {"Чит увімкнено. Діє й після перезапуску, доки не вимкнете.",
-          "Збереження запам'ятає речі, мапу й рівень із читів."},
+          "Збереження запам'ятає те, що дав чит."},
          {"Truco activo. Sigue tras reiniciar, hasta que lo quites.",
-          "La partida guardada conserva objetos, mapa y nivel."}},
-        {{"Max level comes when a game starts or loads.",
-          "A saved game keeps the level."},
-         {"Найвищий рівень буде, щойно почнеться гра.",
-          "Збереження запам'ятає цей рівень."},
-         {"El nivel máximo llega al empezar o cargar una partida.",
-          "La partida guardada conserva el nivel."}}};
+          "La partida guardada conserva lo que dio el truco."}},
+        {{"Cheat on for this session. It is off after a restart.",
+          "A saved game keeps what the cheat gave."},
+         {"Чит увімкнено на сеанс. Після перезапуску вимкнеться.",
+          "Збереження запам'ятає те, що дав чит."},
+         {"Truco activo en esta sesión. Al reiniciar se quita.",
+          "La partida guardada conserva lo que dio el truco."}}};
     const int it = TitleRow(row, NULL);
-    int max_level;
-    if (it < 0 || !TitleCheat(&menu_rows[it])) {
+    if (it < 0 || !TitleCheat(&menu_rows[it]) || !*menu_rows[it].var) {
         return NULL;
     }
-    max_level = !menu_rows[it].var;
-    if (max_level ? !g_CheatMaxLevelPending : !*menu_rows[it].var) {
-        return NULL;
-    }
-    return text[max_level][g_Lang == PCLANG_UK   ? 1
-                           : g_Lang == PCLANG_ES ? 2
-                                                 : 0][n & 1];
+    return text[*menu_rows[it].var == 2]
+               [g_Lang == PCLANG_UK   ? 1
+                : g_Lang == PCLANG_ES ? 2
+                                      : 0][n & 1];
 }
 
 // ASCII in capitals onto a line, at most n characters

@@ -208,6 +208,8 @@ def value_variants(row, keys, names):
         key = keys.get(ini)
         if kind == "toggle":
             out = toggle()
+            if ini.startswith("cheat_") and key and key[0] == "number" and key[2] == 2:
+                out.append(["< ", w(651, "SESSION"), " >"])
         elif kind == "number" and key and key[0] == "number":
             fmt = row.get("format", "< %d >")
             # the ends, 0, and the largest number of each digit count in between

@@ -224,13 +224,14 @@ Keys that never take a default (one log line, the entry is skipped):
 |------|-----|
 | `editor` | It opens the tile editor server on the network without a password. Only `sotn.ini` or `--editor` turn it on. |
 | `hd_dump`, `auto_recording` | They write files (pictures, input recordings) with no user action. |
-| `cheat_items`, `cheat_map` | The save keeps what they give. |
+| `cheat_items`, `cheat_map`, `cheat_max_level` | The save keeps what they give. |
 | `spawn` and the other text keys | A name or a path is not a setting a layout file should carry. |
 | `key_*`, `pad_*` (bindings) | Not a menu setting. |
 | `music_files`, `saturn_balance` | Legacy keys the program only reads. |
 | a key that is not in the table | Typo or a later version. |
 
-The other cheat keys (`cheat_refill`, `cheat_invincible`, `cheat_walls`, `cheat_skip_prologue`) are plain toggles and are allowed.
+The other cheat keys (`cheat_refill`, `cheat_invincible`, `cheat_walls`, `cheat_skip_prologue`) are toggles and are allowed.
+`cheat_refill`, `cheat_invincible`, `cheat_walls`, `cheat_items`, `cheat_map` and `cheat_max_level` have three values: 0 off, 1 on, 2 on for this session (saved to `sotn.ini` as 0, so off at the next start).
 `voice` takes a default only when the clips of that voice set are there, as with `sotn.ini`.
 
 The section is read alone, early, with the same hardening as the rest of the file: a plain file, at most 64 KiB, the token and depth limits, version 1.
@@ -362,7 +363,7 @@ Unknown keys are ignored, so a later version can add keys.
 
 Types:
 
-* `toggle`: an ini key with the values 0 and 1 (a choice key with two names too). The row shows ON or OFF, or the text of its value handler.
+* `toggle`: an ini key with the values 0 and 1 (a choice key with two names too). The row shows ON or OFF, or the text of its value handler. The six cheat keys with a third value (2) show ON, OFF or SESSION.
 * `number`: an ini number key. The limits come from the key, not from the file.
 * `choice`: an ini key with named values. The row shows the name in capitals, or the text of a value handler.
 * `custom`: no generic work; its `handler` gives the value text and the change. Needs a handler that has a value function.

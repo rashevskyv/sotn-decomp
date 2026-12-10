@@ -223,7 +223,9 @@ def value_widths(layout, hds):
     rows = [dict(r) for r in layout["rows"].values()]
     rows += [{"type": "custom", "handler": h} for h in value_h]
     for k, v in keys.items():
-        types = ["number"] + (["toggle"] if v[1:] == (0, 1) else []) if v[0] == "number" else \
+        # a cheat key with 2 (on for this session) is a toggle too
+        toggle = v[1:] == (0, 1) or (k.startswith("cheat_") and v[1:] == (0, 2))
+        types = ["number"] + (["toggle"] if toggle else []) if v[0] == "number" else \
             ["choice"] + (["toggle"] if len(v[1]) == 2 else [])
         rows += [{"type": t, "ini": k, "restart": rs} for t in types for rs in (False, True)]
     out = {}
@@ -253,7 +255,7 @@ def preview():
     return {"font": font5x7(), **face_marks(), "serif": fonts, "words": words,
             "P": {n: ids[n] for n in ("P_ON", "P_OFF", "P_OK", "P_BACK", "P_BALANCE_PORT", "P_BALANCE_PS1",
                                       "P_BALANCE_SATURN", "P_BALANCE_CUSTOM", "P_MAX", "P_AUTO", "P_RESTART",
-                                      "P_RUMBLE_SOUND", "P_RUMBLE_DAMAGE", "P_RUMBLE_L", "P_RUMBLE_R")},
+                                      "P_RUMBLE_SOUND", "P_RUMBLE_DAMAGE", "P_RUMBLE_L", "P_RUMBLE_R", "P_SESSION")},
             "ini": ini_defaults(), "values": dump_values(layout, hds), "widths": value_widths(layout, hds)}
 
 

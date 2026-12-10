@@ -130,7 +130,8 @@ static size_t MakeFixture(FixtureKey* fixture) {
 #define NUMBER_FIXTURE(key, target, def, lo, hi, rule, save, desc)             \
     fixture[n++] = (FixtureKey) {                                              \
         #key, #def,                                                            \
-        def != lo ? #lo : #hi, save                                         \
+        /* a SESSION key never saves its 2: TestSessionCheats */               \
+        !strcmp(#rule, "SESSION") ? "1" : def != lo ? #lo : #hi, save          \
     };
 #define CHOICE_FIXTURE(key, target, def, rule, desc, names, ...)               \
     fixture[n++] = (FixtureKey){#key, FixtureChoice(names, def),               \
@@ -242,6 +243,22 @@ static void LoadFresh(void) { // the ini is not there: the defaults are in use
     PortIni_Load("no_such.ini");
 }
 
+// a cheat: 0 and 1 are saved, 2 (ON FOR THIS SESSION) works now, saves as 0
+static void TestSessionCheats(void) {
+    const char* ini = "session.ini";
+    WriteSettings(ini, "cheat_items = 1\ncheat_max_level = 2\ncheat_walls = 7\n");
+    PortIni_Load(ini);
+    assert(g_Cheat.items == 1 && g_Cheat.maxLevel == 2 && g_Cheat.walls == 1);
+    assert(Cheat_Used());
+    PortIni_Save();
+    assert(FileHas(ini, "cheat_items = 1\n"));
+    assert(FileHas(ini, "cheat_max_level = 0\n"));
+    PortIni_Load(ini); // the next start
+    assert(g_Cheat.items == 1 && g_Cheat.maxLevel == 0);
+    WriteSettings(ini, "cheat_items = 0\ncheat_walls = 0\n");
+    PortIni_Load(ini);
+}
+
 static void TestDefaults(void) {
     const char* ini = "dflt.ini";
     const char* json = "dflt_menu.json";
@@ -350,6 +367,7 @@ int main(int argc, char** argv) {
 
     if (argc == 3 && !strcmp(argv[2], "defaults")) { // a fresh process
         TestDefaults();
+        TestSessionCheats();
         return 0;
     }
     if (argc == 3) {

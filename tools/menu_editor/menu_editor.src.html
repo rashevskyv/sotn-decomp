@@ -691,13 +691,15 @@ const MenuModel = (() => {
     return p > 0 ? (doc.cats[p][field] || '') : '';
   }
   const handlerKind = name => (HANDLERS.get(name) || {}).kind;
+  // a cheat: 0 off, 1 on, 2 on for this session (INI_SESSION of ini_keys.c)
+  const isSessionKey = k => String(k.key).startsWith('cheat_') && k.max === 2;
   // which row type an ini key can take: 'custom', 'toggle', 'choice', 'number' or 'toggle|choice'
   const keyKind = k => {
     const key = KEYS.get(k);
     if (!key) return null;
     if (OWN[k]) return 'custom';
     if (key.kind === 'choice') return key.names.length === 2 ? 'toggle|choice' : 'choice';
-    return key.min === 0 && key.max === 1 ? 'toggle' : 'number';
+    return isSessionKey(key) || (key.min === 0 && key.max === 1) ? 'toggle' : 'number';
   };
 
   // ---- validation: the rules of menu_json.c and port_menu.c ----------------------
@@ -774,7 +776,7 @@ const MenuModel = (() => {
         else if (key) {
           if (r.type === 'choice' && !key.names) bad(`${r.ini} is not a choice key`, 'choice needs a key with names');
           if (r.type === 'number' && key.names) bad(`${r.ini} is a choice key: use type choice or toggle`, 'number needs a number key');
-          if (r.type === 'toggle' && (key.names ? key.names.length !== 2 : !(key.min === 0 && key.max === 1))) bad(`${r.ini} is not a toggle key (0 or 1)`, 'toggle needs a 0/1 key');
+          if (r.type === 'toggle' && (key.names ? key.names.length !== 2 : !(isSessionKey(key) || (key.min === 0 && key.max === 1)))) bad(`${r.ini} is not a toggle key (0 or 1)`, 'toggle needs a 0/1 key');
         }
         if (hd && (hd.kind === 'action' || hd.balance)) bad(`handler "${r.handler}" is not for a ${r.type} row`, 'a value row takes a value-only handler');
       } else if (r.type === 'custom') {
@@ -1160,7 +1162,9 @@ function setText(id, field, v) {
 // The values live in S.doc.defaults, so undo, the browser copy, files and the cloud keep them with the layout.
 const PLAT_NAME = { pc: 'PC', switch: 'Switch' };
 const isToggleKey = k => k.type === 'int' && k.min === 0 && k.max === 1 && !k.extra.length;
-const dWord = (k, v) => isToggleKey(k) ? (v ? 'ON' : 'OFF') : String(v);
+const isSessionKey = k => String(k.key).startsWith('cheat_') && k.max === 2;
+const SESSION_WORDS = ['OFF', 'ON', 'ON FOR THIS SESSION'];
+const dWord = (k, v) => isToggleKey(k) ? (v ? 'ON' : 'OFF') : isSessionKey(k) ? SESSION_WORDS[v] || String(v) : String(v);
 function lockSvg() {
   const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path');
   s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', '14'); s.setAttribute('height', '14'); s.setAttribute('aria-hidden', 'true');
@@ -1182,6 +1186,9 @@ function dControl(k, plat, v, tab) {
   if (isToggleKey(k)) {
     ctl.append(h('label', { class: 'sw' }, h('input', { type: 'checkbox', role: 'switch', checked: !!v, tabindex: tab, 'data-dctl': id, 'aria-label': label,
       onchange: ev => changeDefault(k, plat, ev.target.checked ? 1 : 0) }), v ? 'ON' : 'OFF'));
+  } else if (isSessionKey(k)) {
+    ctl.append(h('select', { tabindex: tab, 'data-dctl': id, 'aria-label': label, onchange: ev => changeDefault(k, plat, +ev.target.value) },
+      ...SESSION_WORDS.map((w, i) => h('option', { value: String(i), selected: i === +v }, w))));
   } else if (k.type === 'choice') {
     ctl.append(h('select', { tabindex: tab, 'data-dctl': id, 'aria-label': label, onchange: ev => changeDefault(k, plat, ev.target.value) },
       ...M.defaultWords(k).map(w => h('option', { value: w, selected: w === v }, w))));
@@ -2173,7 +2180,8 @@ const MenuPreview = (() => {
     const hd = r.handler && HANDLERS.get(r.handler);
     if (hd && VALUE_KINDS.has(hd.kind) && Object.prototype.hasOwnProperty.call(C_KEY, r.handler)) return cValue(doc, r.handler, lang, plat, game);
     const MM = MenuModel, dk = MM.defaultKeyOf(r), dkey = dk && MM.DKEYS.get(dk);
-    const onOff = (out, on) => add(word(add(out, lang, '< '), lang, on ? D.P.P_ON : D.P.P_OFF, on ? 'ON' : 'OFF'), lang, ' >');
+    // 2: a cheat on for this session
+    const onOff = (out, on) => add(word(add(out, lang, '< '), lang, on === 2 ? D.P.P_SESSION : on ? D.P.P_ON : D.P.P_OFF, on === 2 ? 'SESSION' : on ? 'ON' : 'OFF'), lang, ' >');
     const addValue = (n, en) => add(word(add([], lang, '< '), lang, n, en), lang, ' >');
     // the balance rows (ValBalanceSet, ValBalance and Balance_UsesSaturn of saturn_balance.c): the set and
     // the toggles decide them; the port set with no toggles is the dump value below
@@ -2190,7 +2198,7 @@ const MenuPreview = (() => {
       // the dump values already hold the defaults of the built-in menu
       if (dkey && MM.getDefault(doc, dk, plat) !== MM.getDefault(MM.def(), dk, plat)) {
         const v = MM.getDefault(doc, dk, plat);
-        const out = dkey.type === 'int' && dkey.min === 0 && dkey.max === 1 ? onOff([], v) : add([], lang, '< ' + String(v).toUpperCase() + ' >');
+        const out = dkey.type === 'int' && dkey.min === 0 && (dkey.max === 1 || (dk.startsWith('cheat_') && dkey.max === 2)) ? onOff([], v) : add([], lang, '< ' + String(v).toUpperCase() + ' >');
         out.approx = true;
         return out;
       }
