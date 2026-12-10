@@ -3648,10 +3648,12 @@ static void DrawMain(void) {
         help_en = menu_rows[it].help_en;
         help_tr = menu_rows[it].tr_help;
     }
-    // ALL ITEMS gives less without the Saturn files; a translation file wins
-    if (menu_rows[it].var == &g_Cheat.items && !help_tr && !Saturn_Installed()) {
+    // ALL ITEMS gives less without the Saturn files: the pack word says so
+    // (the shipped uk/es menu.json help says "all", so it must not win here)
+    if (menu_rows[it].var == &g_Cheat.items && !Saturn_Installed()) {
         help_word = CHEAT_PS1_ITEMS_HELP_WORD;
         help_en = "YOU HAVE ALL PS1 WEAPONS, ITEMS AND RELICS.";
+        help_tr = NULL;
     }
     if (RoleOf(it) == ROLE_TELEPORT && g_GameState != Game_Play) {
         help_word = P_W_NOGAME;

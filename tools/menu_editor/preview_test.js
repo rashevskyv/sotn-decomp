@@ -322,7 +322,8 @@ if (process.argv.includes('--dump-menu')) {
         assert(f, `${where}: no row ${row} in the dump`);
         const want = P.toDump(lang, P.value(doc, row, lang, plat)), pages = doc.cats.filter(c => c.rows.includes(row)).map(c => c.id);
         ok(f[3] === want, `${where} ${row}: the game draws ${f[3]}, the preview ${want}; defaults ${JSON.stringify(doc.defaults[ROWS[id]])}`);
-        ok(pages.includes(f[0]), `${where} ${row}: the page ${f[0]} is not one of ${pages}`);
+        // a hidden row (jp_cards in the built-in menu) is dumped with the page "none"
+        ok(pages.length ? pages.includes(f[0]) : f[0] === 'none', `${where} ${row}: the page ${f[0]} is not one of ${pages}`);
       }
     };
     const same = Object.fromEntries(Object.keys(ROWS).map(id => [id, id]));
