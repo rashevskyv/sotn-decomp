@@ -28,6 +28,7 @@ struct Cheats g_Cheat = {
 };
 int g_EditorOn = INI_DEFAULT_editor;
 int g_CheatSaveChar = -1;
+int g_CheatMaxLevelPending; // title_menu.h; this run only
 // 1: a warp waits for its arrival check, 2: the first player update ran
 static int s_WarpArriving;
 // the hover of a warp into a wall: 0 off, 1 free spot, 2 in a wall
@@ -336,6 +337,13 @@ void Cheat_OnFrame(void) {
     }
     if (g_GameStep != Play_Default || g_GameEngineStep != Engine_Normal) {
         return;
+    }
+    // MAX LEVEL picked on the title screen: in the first game after it. Not
+    // in the prologue: Alucard's game starts with new stats after it.
+    if (g_CheatMaxLevelPending && g_StageId != STAGE_ST0 &&
+        !g_Player.demo_timer) {
+        g_CheatMaxLevelPending = 0;
+        Cheat_MaxLevel();
     }
     RematchWatch();
     if (Wide_RoomRebuildPending() && Cheat_ReloadLastRoom()) {

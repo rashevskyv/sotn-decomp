@@ -1224,6 +1224,7 @@ void Cheat_ResetCharacter(void);
 const char* Cheat_ApplyCharacter(void);
 // MAX LEVEL: Alucard and every familiar to level 99 (a one-shot action)
 void Cheat_MaxLevel(void);
+extern int g_CheatMaxLevelPending; // 1: do it when the next game runs
 // Engine_Init (5087C.c): 1 once after APPLY NOW, the stage music restarts.
 int Cheat_TakeMusicRestart(void);
 extern int g_EditorOn;         // editor = 1 in sotn.ini, or --editor (PC)

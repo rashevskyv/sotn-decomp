@@ -405,6 +405,7 @@ static int menu_view =
 static const char* menu_json_path = "menu.json"; // next to sotn.ini
 static int menu_loaded;
 static int menu_new; // read again since the last open: page numbers changed
+static int menu_gen; // counts the reads (the title screen's page stack)
 static long menu_sig_time = -1, menu_sig_size = -1; // of the file at the load
 
 // The translation file (src/pc/menu_lang.c, docs/MENU_JSON.md): its texts by
@@ -481,6 +482,16 @@ static void AddBuiltinPage(const char* id) {
                 continue;
             }
             mj.rows[mj.n_rows++] = *from;
+            // a submenu of the title screen: its page too, and its number
+            // in this menu
+            if (from->type == MJ_CATEGORY && from->opens_cat > 0 &&
+                MenuJson_IsTitlePage(from->opens)) {
+                AddBuiltinPage(from->opens);
+                mj.rows[r].opens_cat = PageOf(&mj, mj.rows[r].opens);
+                if (mj.rows[r].opens_cat < 0) {
+                    mj.rows[r].state = MJ_ROW_REJECTED;
+                }
+            }
         }
         if (mj.rows[r].state == MJ_ROW_OK) {
             to->rows[to->n_rows++] = (short)r;
@@ -525,6 +536,7 @@ static void LoadMenu(int force) {
     }
     menu_loaded = 1;
     menu_new = 1;
+    menu_gen++;
     menu_sig_time = mt;
     menu_sig_size = sz;
     tl_sig_time = tmt;
@@ -916,8 +928,11 @@ static u16 MenuButtons(u16 pressed, int open) {
 // pointer gestures
 static int pt_n, pt_x[2], pt_y[2], pt_sx, pt_sy, pt_moved, pt_mini;
 
+static int keys_only; // the key screen alone, opened by the title screen
+
 static void Close(void) {
     is_open = 0;
+    keys_only = 0;
     wait_release = 1;
     exit_armed = NO_ROW;
 }
@@ -2279,6 +2294,8 @@ static void Activate(void) {
             Psyz_PadsMapReset();
             fprintf(stderr, "[controls] menu: defaults\n");
             PortIni_Save();
+        } else if (keys_only) {
+            Close();
         } else {
             page = PAGE_MAIN;
             sel = RowIn(cat, ROLE_KEYS); // back on the KEYS row
@@ -2723,7 +2740,9 @@ u16 PortMenu_Pad(u16 pressed) {
     } else if (tap & PAD_OK) {
         Activate();
     } else if (tap & PAD_BACK) {
-        if (page == PAGE_CONTROLS) {
+        if (page == PAGE_CONTROLS && keys_only) {
+            Close();
+        } else if (page == PAGE_CONTROLS) {
             sel = RowIn(cat, ROLE_KEYS);
             page = PAGE_MAIN;
         } else if (page == PAGE_MAIN && cat != CAT_TOP) {
@@ -3809,9 +3828,18 @@ int PortMenu_TitleMenuOn(void) {
     return g_TitleMenu && !Replay_IsActive();
 }
 
+// the submenus open above "title_options": the page, the row that opened it
+// and its place among the rows shown. Not the stack of the L3+R3 menu.
+static struct {
+    int page, it, row;
+} title_up[MJ_MAX_CATS];
+static int title_depth, title_gen;
+
 void PortMenu_TitleOpen(void) {
     LoadMenu(0);
     BootValues();
+    title_depth = 0;
+    title_gen = menu_gen;
     // the L3+R3 menu sets this when it draws; it may not have drawn yet
     uk = Lang_Port(P_SCALE) && Lang_MenuCell(CH('A'));
 }
@@ -3833,9 +3861,30 @@ static int OnPage(const MjMenu* m, int p, const MenuRow* r, int depth) {
     return 0;
 }
 
-// The rule of the menu editor (titleBlock): a plain setting or BACK. No row
-// or key of the built-in DEVELOPER page or its submenus, no denied key, even
-// from a file edited by hand.
+// the cheats the title screen offers: they wait in memory for the game.
+// Not TELEPORT (needs a room) and not CHARACTER (a new game and a load set it
+// again, Cheat_ResetCharacter).
+static int TitleCheat(const MenuRow* r) {
+    static const char* const keys[] = {"cheat_refill", "cheat_invincible",
+                                       "cheat_walls", "cheat_items",
+                                       "cheat_map"};
+    size_t i;
+    if (r->h && !strcmp(r->h->name, "max_level")) {
+        return 1;
+    }
+    for (i = 0; r->ini && r->kind == KIND_TOGGLE &&
+                i < sizeof(keys) / sizeof(*keys);
+         i++) {
+        if (!strcmp(r->ini, keys[i])) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// A plain setting, BACK, a submenu of title pages, a cheat, the key screen or
+// the rumble test. Else no row or key of the built-in DEVELOPER page or its
+// submenus and no denied key, even from a file edited by hand.
 static int TitleAllowed(int it) {
     static MjMenu def;
     static int def_ok;
@@ -3844,7 +3893,15 @@ static int TitleAllowed(int it) {
     if (!r->id) { // skipped by the parser
         return 0;
     }
-    if (r->h && !strcmp(r->h->name, "back")) {
+    if (r->h && (!strcmp(r->h->name, "back") || !strcmp(r->h->name, "keys") ||
+                 !strcmp(r->h->name, "rumble_test"))) {
+        return 1;
+    }
+    if (r->kind == KIND_CATEGORY) {
+        return !r->h && r->opens > 0 &&
+               MenuJson_IsTitlePage(mj.cats[r->opens].id);
+    }
+    if (TitleCheat(r)) { // before the next test: 100% MAP is a developer row
         return 1;
     }
     if (!HAS_VALUE(it) || (r->h && r->h->activate) || !r->ini ||
@@ -3863,7 +3920,12 @@ static int TitleAllowed(int it) {
 static int TitleRow(int n, int* count) {
     int p, i, found = -1, c = 0;
     EnsureMenu();
-    p = PageOf(&mj, "title_options");
+    if (title_gen != menu_gen) { // read again: the page numbers changed
+        title_gen = menu_gen;
+        title_depth = 0;
+    }
+    p = title_depth ? title_up[title_depth - 1].page
+                    : PageOf(&mj, "title_options");
     for (i = 0; p >= 0 && cat_rows[p][i] >= 0; i++) {
         if (TitleAllowed(cat_rows[p][i])) {
             if (c++ == n) {
@@ -3883,9 +3945,64 @@ int PortMenu_TitleRows(void) {
     return n;
 }
 
-int PortMenu_TitleRowIsBack(int row) {
+int PortMenu_TitleBack(void) {
+    TitleRow(-1, NULL); // drops a stale stack
+    return title_depth ? title_up[--title_depth].row : -1;
+}
+
+int PortMenu_TitleConfirm(int row) {
     const int it = TitleRow(row, NULL);
-    return it >= 0 && !HAS_VALUE(it);
+    const MenuRow* r;
+    int i, to;
+    if (it < 0) {
+        return TITLE_NOTHING;
+    }
+    r = &menu_rows[it];
+    if (HAS_VALUE(it)) {
+        ChangeRow(it, 1);
+        return TITLE_CHANGED;
+    }
+    if (r->kind == KIND_CATEGORY) {
+        // a page that is already open above goes back up to it, so BACK
+        // always ends
+        to = r->opens;
+        if (to == PageOf(&mj, "title_options")) {
+            title_depth = 0;
+            return TITLE_ENTERED;
+        }
+        for (i = 0; i < title_depth; i++) {
+            if (title_up[i].page == to) {
+                title_depth = i + 1;
+                return TITLE_ENTERED;
+            }
+        }
+        if (title_depth >= MJ_MAX_CATS) {
+            return TITLE_NOTHING;
+        }
+        title_up[title_depth].page = to;
+        title_up[title_depth].it = it;
+        title_up[title_depth++].row = row;
+        return TITLE_ENTERED;
+    }
+    if (!strcmp(r->h->name, "back")) {
+        return TITLE_LEAVE;
+    }
+    if (!strcmp(r->h->name, "max_level")) {
+        g_CheatMaxLevelPending ^= 1;
+        fprintf(stderr, "[cheat] title: max level %d\n",
+                g_CheatMaxLevelPending);
+    } else if (!strcmp(r->h->name, "rumble_test")) {
+        Haptic_StartTest();
+    } else { // "keys": the key screen of the port menu, over the title
+        is_open = 1;
+        keys_only = 1;
+        page = PAGE_CONTROLS;
+        sel = ctl_top = 0;
+        capture = 0;
+        exit_armed = NO_ROW;
+        msg_timer = 0;
+    }
+    return TITLE_CHANGED;
 }
 
 // a menu line (cells under uk and es, else ASCII) as UTF-8
@@ -3946,21 +4063,29 @@ static void LineUtf8(const char* line, char* out, int cap) {
 void PortMenu_TitleRowText(int row, int part, char* out, int cap) {
     const int it = TitleRow(row, NULL);
     char line[LINE_MAX];
+    int max_level;
     out[0] = 0;
-    if (it < 0 || (part == TITLE_ROW_VALUE && !HAS_VALUE(it))) {
+    if (it < 0) {
         return;
     }
     const MenuRow* r = &menu_rows[it];
+    // on the title screen MAX LEVEL is a switch: it waits for the game
+    max_level = r->h && !strcmp(r->h->name, "max_level");
+    if (part == TITLE_ROW_VALUE && !HAS_VALUE(it) && !max_level) {
+        return;
+    }
     Clear(line);
     if (part == TITLE_ROW_LABEL) {
         AddT(line, r->tr, r->word, r->en);
     } else if (part == TITLE_ROW_HELP) {
         AddT(line, r->tr_help, r->help, r->help_en);
+    } else if (max_level) {
+        AddOnOff(line, g_CheatMaxLevelPending);
     } else {
         ItemValue(line, it);
     }
     LineUtf8(line, out, cap);
-    if (part == TITLE_ROW_VALUE && r->kind == KIND_TOGGLE) {
+    if (part == TITLE_ROW_VALUE && (r->kind == KIND_TOGGLE || max_level)) {
         // on and off are words here, with no "< >" (the restart note stays)
         char* end = strstr(out, " >");
         if (!strncmp(out, "< ", 2) && end) {
@@ -3970,11 +4095,57 @@ void PortMenu_TitleRowText(int row, int part, char* out, int cap) {
     }
 }
 
-void PortMenu_TitleRowChange(int row, int dir) {
+int PortMenu_TitleRowChange(int row, int dir) {
     const int it = TitleRow(row, NULL);
-    if (it >= 0 && HAS_VALUE(it)) {
-        ChangeRow(it, dir);
+    if (it < 0 || !HAS_VALUE(it)) {
+        return 0;
     }
+    ChangeRow(it, dir);
+    return 1;
+}
+
+void PortMenu_TitleHeading(char* out, int cap) {
+    char line[LINE_MAX];
+    out[0] = 0;
+    TitleRow(-1, NULL);
+    if (!title_depth) {
+        return;
+    }
+    const MenuRow* r = &menu_rows[title_up[title_depth - 1].it];
+    Clear(line);
+    AddT(line, r->tr, r->word, r->en);
+    LineUtf8(line, out, cap);
+}
+
+// What the code does: a cheat is a key of sotn.ini, so it stays on after a
+// restart too; MAX LEVEL is kept in memory until a game runs. A save keeps
+// what a cheat gave.
+const char* PortMenu_TitleWarning(int row, int n) {
+    static const char* const text[2][3][2] = {
+        {{"Cheat on. It stays on, even after a restart, until turned off.",
+          "A saved game keeps the cheated items, map and level."},
+         {"Чит увімкнено. Діє й після перезапуску, доки не вимкнете.",
+          "Збереження запам'ятає речі, мапу й рівень із читів."},
+         {"Truco activo. Sigue tras reiniciar, hasta que lo quites.",
+          "La partida guardada conserva objetos, mapa y nivel."}},
+        {{"Max level comes when a game starts or loads.",
+          "A saved game keeps the level."},
+         {"Найвищий рівень буде, щойно почнеться гра.",
+          "Збереження запам'ятає цей рівень."},
+         {"El nivel máximo llega al empezar o cargar una partida.",
+          "La partida guardada conserva el nivel."}}};
+    const int it = TitleRow(row, NULL);
+    int max_level;
+    if (it < 0 || !TitleCheat(&menu_rows[it])) {
+        return NULL;
+    }
+    max_level = !menu_rows[it].var;
+    if (max_level ? !g_CheatMaxLevelPending : !*menu_rows[it].var) {
+        return NULL;
+    }
+    return text[max_level][g_Lang == PCLANG_UK   ? 1
+                           : g_Lang == PCLANG_ES ? 2
+                                                 : 0][n & 1];
 }
 
 // ASCII in capitals onto a line, at most n characters

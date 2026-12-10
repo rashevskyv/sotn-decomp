@@ -58,6 +58,15 @@ typedef struct {
     MjRow rows[MJ_MAX_ROWS];
 } MjMenu;
 
+// 1: a page of the title screen ("title_options" and every "title_*")
+static inline int MenuJson_IsTitlePage(const char* id) {
+    const char* p = "title_";
+    while (*p && *id == *p) {
+        id++, p++;
+    }
+    return !*p;
+}
+
 // A row that passed the shape test: NULL to take it, else the reason to skip it.
 typedef const char* (*MjRowCheck)(const MjRow* row);
 

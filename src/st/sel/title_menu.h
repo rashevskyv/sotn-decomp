@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // PC: the Saturn-style title menu. START opens it: one entry at a time in the
 // gold frame (GAME START, SOUND TEST, OPTIONS). OPTIONS shows the rows of the
-// menu.json page "title_options". Included by title.c.
+// menu.json page "title_options" and its submenus (other title_* pages).
+// Included by title.c.
 //
 // Art: tools/title_menu_gfx.py makes title_menu_gfx.h in the build dir from
 // disks/titlemenu/ (game-derived, never in git). Without it TITLE_MENU_ART is
@@ -315,8 +316,9 @@ static void TmDrawOptions(void) {
     char label[200], value[200];
     int i;
 
-    TmText(TmWord("Options", UK_OPTIONS, "Opciones"), 0, 62, 66, 0, 1100,
-           TM_GOLD);
+    PortMenu_TitleHeading(label, sizeof(label));
+    TmText(label[0] ? label : TmWord("Options", UK_OPTIONS, "Opciones"), 0, 62,
+           66, 0, 1100, TM_GOLD);
     for (i = 0; i < TM_LINES && s_TmTop + i < n; i++) {
         const int row = s_TmTop + i;
         const float y = 150 + i * 65;
@@ -343,7 +345,12 @@ static void TmDrawOptions(void) {
     if (s_TmTop + TM_LINES < n) {
         TmArrow(836, TM_DOWN_U, TM_DOWN_V, TM_DOWN_W, TM_DOWN_H);
     }
-    if (s_TmRow < n) {
+    if (PortMenu_TitleWarning(s_TmRow, 0)) { // in place of the help line
+        TmText(PortMenu_TitleWarning(s_TmRow, 0), 0, 890, 30, 0, 1200,
+               TM_GOLD);
+        TmText(PortMenu_TitleWarning(s_TmRow, 1), 0, 934, 30, 0, 1200,
+               TM_GOLD);
+    } else if (s_TmRow < n) {
         PortMenu_TitleRowText(s_TmRow, TITLE_ROW_HELP, label, sizeof(label));
         TmText(label, 0, 912, 28, 0, 1200, TM_WHITE);
     }
@@ -432,16 +439,34 @@ static bool TitleMenuUpdate(Primitive* prims) {
         if (s_TmRow >= n) {
             s_TmRow = 0;
         }
-        if (back || (confirm && n && PortMenu_TitleRowIsBack(s_TmRow))) {
-            s_TmState = TM_MAIN;
-            g_api.PlaySfx(SFX_UI_MP_FULL);
-        } else if (n && (step & (PAD_UP | PAD_DOWN))) {
+        if (!back && n && confirm) {
+            const int did = PortMenu_TitleConfirm(s_TmRow);
+
+            back = did == TITLE_LEAVE;
+            if (did == TITLE_ENTERED) {
+                s_TmRow = s_TmTop = 0;
+            }
+            if (did != TITLE_NOTHING && !back) {
+                g_api.PlaySfx(SFX_UI_MOVE);
+            }
+        } else if (!back && n && (step & (PAD_UP | PAD_DOWN))) {
             s_TmRow = (s_TmRow + (step & PAD_UP ? n - 1 : 1)) % n;
             g_api.PlaySfx(SFX_UI_MOVE);
-        } else if (n && !PortMenu_TitleRowIsBack(s_TmRow) &&
-                   (confirm || (step & (PAD_LEFT | PAD_RIGHT)))) {
-            PortMenu_TitleRowChange(s_TmRow, step & PAD_LEFT ? -1 : 1);
-            g_api.PlaySfx(SFX_UI_MOVE);
+        } else if (!back && n && (step & (PAD_LEFT | PAD_RIGHT))) {
+            if (PortMenu_TitleRowChange(s_TmRow, step & PAD_LEFT ? -1 : 1)) {
+                g_api.PlaySfx(SFX_UI_MOVE);
+            }
+        }
+        if (back) { // one level up, the cursor on the row that was opened
+            const int up = PortMenu_TitleBack();
+
+            if (up < 0) {
+                s_TmState = TM_MAIN;
+            } else {
+                s_TmRow = up;
+                s_TmTop = 0;
+            }
+            g_api.PlaySfx(SFX_UI_MP_FULL);
         }
         s_TmTop = MIN(s_TmTop, s_TmRow);
         s_TmTop = MAX(s_TmTop, s_TmRow - TM_LINES + 1);
