@@ -21,6 +21,17 @@ int main(void) {
         assert(Near((900 * a->ratio / 2 - x) / s, a->cx));
         assert(Near((450 - y) / s, a->cy));
     }
+    // the frames of the player and of Exit end equally far above the bottom
+    // (boxes as in music_hall_menu.h; the Exit art ends 1 of 192 rows early)
+    for (i = 0; i < MH_ANCHORS; i++) {
+        const MhAnchor* a = &g_MhAnchors[i];
+        const float ph = 300 * a->player.s, eh = 192 * 0.55f * a->exit.s;
+        const float player = (int)(a->player.y * 900 - ph / 2 + 0.5f) + ph;
+        const float quit =
+            (int)(a->exit.y * 900 - eh / 2 + 0.5f) + eh * 191 / 192;
+
+        assert(player - quit < 1 && quit - player < 1);
+    }
     // real screens
     assert(MhNearest(5.0f / 4) == &g_MhAnchors[0]);
     assert(MhNearest(1366.0f / 768) == &g_MhAnchors[2]);

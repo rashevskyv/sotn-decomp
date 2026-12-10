@@ -248,8 +248,8 @@ static void MhDrawTitle(const MhPlace* at) {
     float x, y;
 
     MhPut(at, w, h, &x, &y);
-    // no backing here (owner): the text and its shadow only; gold as the mock
-    MhText(title, x + w / 2, y + h / 2, cap, 0, w, TM_GOLD, false);
+    // no backing here (owner): white text and its shadow only
+    MhText(title, x + w / 2, y + h / 2, cap, 0, w, TM_WHITE, false);
 }
 
 // Hraie, Pauza, Zupyneno, Nedostupno, Povtor, Vykhid
@@ -302,7 +302,7 @@ static void MhDrawPlayer(const MhPlace* at) {
                TM_WHITE, true);
         if (s_MhRepeat) {
             MhText(TmWord("Repeat", UK_REPEAT, "Repetir"), x + pw - 64 * s,
-                   y + ph * 0.49f, 32 * s, 1, pw * 0.3f, TM_GOLD, true);
+                   y + ph * 0.49f, 32 * s, 1, pw * 0.3f, TM_WHITE, true);
         }
         // front to back: icons, their shadows, the frame of the selected one
         for (i = 0; i < LEN(icons); i++) {
