@@ -505,6 +505,24 @@ const MenuModel = (() => {
       for (const id of openers) if (!doc.rows[id].opens) doc.rows[id] = { ...doc.rows[id], opens: 'cheats' };
       notes.push('this file is older than the CHEATS page: added the page with its rows');
     }
+    // DEVELOPER got submenus (editor only: the game shows such an old page as it is). A row on
+    // DEVELOPER moves into its submenu and a new row comes; a row put elsewhere or hidden stays there.
+    const dev = doc.cats.find(c => c.id === 'developer'), subs = [];
+    let at = doc.cats.indexOf(dev) + 1;
+    if (dev) for (const opener of d.categories.find(c => c.id === 'developer').rows.filter(x => d.rows[x].type === 'category')) {
+      const page = d.categories.find(c => c.id === d.rows[opener].opens);
+      if (doc.rows[opener] || doc.cats.some(c => c.id === page.id) || doc.cats.length >= LIM.pages || Object.keys(doc.rows).length >= LIM.rows) continue;
+      const rows = page.rows.filter(r => dev.rows.includes(r) || !doc.rows[r]);
+      if (!rows.some(r => d.rows[r].handler !== 'back')) continue;
+      doc.rows[opener] = d.rows[opener];
+      for (const r of rows) if (!doc.rows[r] && Object.keys(doc.rows).length < LIM.rows) doc.rows[r] = d.rows[r];
+      dev.rows = dev.rows.filter(r => !rows.includes(r) || d.rows[r].handler === 'back');
+      const b = dev.rows.findIndex(r => doc.rows[r].handler === 'back');
+      dev.rows.splice(b < 0 ? dev.rows.length : b, 0, opener);
+      doc.cats.splice(at++, 0, { ...page, rows: rows.filter(r => doc.rows[r]) });
+      subs.push(page.label);
+    }
+    if (subs.length) notes.push('this file is older than the DEVELOPER submenus: added ' + subs.join(', ') + ' with their rows from DEVELOPER');
     if (addPage(TITLE)) notes.push('this file is older than the title screen options: added the built-in ones');
     return notes.length ? notes : false;
   }
@@ -1019,7 +1037,7 @@ function restore() {
     const j = JSON.parse(localStorage.getItem(STORE) || 'null');
     if (j && j.doc && Array.isArray(j.doc.cats) && j.doc.rows) {
       adoptState(j.doc, j.tr);
-      M.upgrade(S.doc); // work saved before CHEATS was a page
+      M.upgrade(S.doc); // work saved before CHEATS, the title options or the DEVELOPER submenus
       S.mode = j.tr && j.mode === 'tr' ? 'tr' : 'layout'; S.expanded = new Set(j.expanded || []);
       return true;
     }
@@ -1773,7 +1791,7 @@ function openTrText(text, name) {
   if (!S.doc) S.doc = M.def(); else checkpoint();
   S.tr = { lang, map: r.map, orig: M.dict(r.map) };
   $('#langIn').value = lang; S.mode = 'tr';
-  showNotes(`Opened the ${langName(lang)} translation${name} (${Object.keys(r.map).length} entries). Edit mode: translation.`, r.notes);
+  showNotes(`Opened the ${langName(lang)} translation ${name} (${Object.keys(r.map).length} entries). Edit mode: translation.`, r.notes);
   render();
 }
 function showNotes(msg, notes) {
@@ -1885,8 +1903,8 @@ try {
   if (j && j.trs) for (const l of LANGS) if (j.trs[l] && typeof j.trs[l] === 'object') S.trs[l] = trDict(j.trs[l]);
   if (j && ['en', 'uk', 'es'].includes(j.lang)) pref = j.lang;
 } catch (e) { /* the shipped texts */ }
-// work saved before CHEATS was a page lacks its words: add the shipped ones, never over a saved one
-const fill = (m, l) => { for (const [k, v] of Object.entries(SHIPPED[l])) if (/^(cheat_|map_100)/.test(k) && m[k] === undefined) m[k] = v; };
+// work saved before CHEATS or the DEVELOPER submenus lacks their words: add the shipped ones, never over a saved one
+const fill = (m, l) => { for (const [k, v] of Object.entries(SHIPPED[l])) if (/^(cheat_|map_100|cat_(balance|vibration|recording))/.test(k) && m[k] === undefined) m[k] = v; };
 for (const l of LANGS) fill(S.trs[l], l);
 if (S.tr && LANGS.includes(S.tr.lang)) { fill(S.tr.map, S.tr.lang); fill(S.tr.orig, S.tr.lang); }
 const current = () => S.mode === 'tr' && S.tr ? S.tr.lang : 'en';

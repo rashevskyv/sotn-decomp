@@ -167,6 +167,29 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   ok(M.upgrade(r.doc) === false, 'a second upgrade changes nothing');
 }
 
+// work saved before the DEVELOPER submenus: their rows move into them; a row the owner moved or hid stays
+{
+  const old = JSON.parse(defText), subOf = id => old.categories.find(c => c.id === id);
+  const dev = subOf('developer'), subs = dev.rows.filter(x => x.startsWith('cat_'));
+  dev.rows = dev.rows.flatMap(x => subs.includes(x) ? subOf(old.rows[x].opens).rows.filter(y => y !== 'back') : [x]);
+  old.categories = old.categories.filter(c => !subs.some(x => old.rows[x].opens === c.id));
+  for (const x of subs) delete old.rows[x];
+  dev.rows = dev.rows.filter(x => x !== 'rumble_balance' && x !== 'hd_stats'); // the owner hid hd_stats
+  subOf('controls').rows.splice(0, 0, 'rumble_balance'); // and moved rumble_balance
+  old.rows.fps.label = 'MY FPS';
+  const r = M.parseLayout(JSON.stringify(old)), d = r.doc, page = id => d.cats.find(c => c.id === id).rows;
+  ok(r.notes.length === 1 && /DEVELOPER submenus/.test(r.notes[0]), JSON.stringify(r.notes));
+  ok(page('developer').join() === fresh().cats[P('developer')].rows.join(), page('developer').join());
+  ok(d.cats.map(c => c.id).join() === fresh().cats.map(c => c.id).join(), 'the pages in the built-in order');
+  ok(page('balance').join() === fresh().cats[P('balance')].rows.join());
+  ok(page('vibration').join() === 'rumble_min,rumble_max,back' && page('controls')[0] === 'rumble_balance');
+  ok(!page('recording').includes('hd_stats') && M.hiddenIds(d).includes('hd_stats') && d.rows.fps.label === 'MY FPS');
+  const twice = x => x.cats.filter(c => c.id !== M.TITLE).flatMap(c => c.rows).filter((y, i, a) => y !== 'back' && a.indexOf(y) !== i).join();
+  ok(twice(d) === twice(fresh()), 'no new row on two pages: ' + twice(d)); // map_100 is on CHEATS and DEVELOPER
+  ok(errs(d).length === 0 && warns(d).length === 0, JSON.stringify(M.validate(d)));
+  ok(M.upgrade(d) === false, 'a second upgrade changes nothing');
+}
+
 // the Options of the title screen
 {
   const d = fresh(), t = P(M.TITLE), q = P('qol'), page = () => d.cats[t].rows;
