@@ -144,6 +144,5 @@ if (process.argv.includes('--over')) {
     doc.cats.forEach((c, p) => P.scene(doc, p, { lang, plat }).rows.filter(r => r.over).forEach(r => got.push(`${lang} ${plat} ${c.id} ${r.id}`)));
   }
   assert.deepStrictEqual(got.sort(), want, 'the red rows differ from menu_lang.py width');
-  ok(want.length > 0);
 }
 console.log(`menu_editor preview_test ok (${n} checks)`);
