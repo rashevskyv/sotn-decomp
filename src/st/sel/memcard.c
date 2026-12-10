@@ -4,6 +4,7 @@
 #include <sfx.h>
 #include "../../pc/sound_settings.h"
 #include "../../pc/cheat_save.h"
+#include <stdint.h>
 #endif
 
 // BSS
@@ -365,7 +366,13 @@ void func_801B3A54(s32 arg0, s32 arg1) {
     D_801BB008 = arg1;
 }
 
+#ifdef PLATFORM_PSYZ
+// a name change passes g_InputSaveName: an s32 cut the pointer and the
+// strcpy below crashed the game (select.c has the prototype)
+s32 func_801B3A94(intptr_t arg0) {
+#else
 s32 func_801B3A94(s32 arg0) {
+#endif
     char saveFile[0x20];
     s32 ret;
     SaveData* save;

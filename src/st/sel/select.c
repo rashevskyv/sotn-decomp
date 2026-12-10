@@ -2,6 +2,9 @@
 #include "sel.h"
 #ifdef PLATFORM_PSYZ
 #include "../../pc/cheat_save.h"
+#include <stdint.h>
+// memcard.c: 0 copy, 1 game clear, else the new name (a pointer: 64 bits)
+s32 func_801B3A94(intptr_t arg0);
 void func_801B2700(s32 tpage, s32 otIdx);
 void DrawHint8x8(u8* str, s32 x, s32 y, s32 tge);
 void DrawSelectSerif(const u8* str, s32 count, s32 x, s32 y, s32 brightness);
