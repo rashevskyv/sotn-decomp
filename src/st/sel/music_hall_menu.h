@@ -246,8 +246,8 @@ static void MhDrawTitle(const MhPlace* at) {
     float x, y;
 
     MhPut(at, w, h, &x, &y);
+    // no backing here (owner): the text and its shadow only
     MhText(title, x + w / 2, y + h / 2, cap, 0, w, TM_WHITE);
-    MhBacking(x, y, w, h);
 }
 
 // Hraie, Pauza, Zupyneno, Nedostupno, Povtor, Vykhid
