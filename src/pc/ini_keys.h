@@ -75,6 +75,7 @@
     NUMBER(elevator_front_ornaments, g_ElevatorFront, 1, 0, 1, BOOL, SAVE, "Draw the Alchemy Laboratory elevator lattice in front of the lift and player.") \
     NUMBER(hud_liquid_motion, g_HudLiquidSim, 1, 0, 1, BOOL, SAVE, "Animate the hearts liquid in the HUD.") \
     NUMBER(skip_cd_rooms, g_SkipCdRooms, 0, 0, 1, BOOL, SAVE, "Skip the CD loading corridor between areas.") \
+    NUMBER(title_menu, g_TitleMenu, 1, 0, 1, BOOL, SAVE, "Show the Saturn-style menu after START on the title screen. 0 starts at once, as the original.") \
     NUMBER(show_loading_text, g_ShowLoadingText, 0, 0, 1, BOOL, SAVE, "Show the loading text and logo while a stage loads.") \
     CHOICE(balance_set, g_BalanceSet, 0, DEFAULT, "Base balance set. Custom toggles keep this set for all other rules.", balance_sets, "port", "ps1", "saturn") \
     NUMBER(balance_toggles, g_BalanceToggles, -1, -1, 8388607, CLAMP, SAVE, "Custom Saturn rules: bit Bn-1 for each development-menu toggle. -1 uses the set defaults.") \
@@ -108,6 +109,7 @@ enum {
 extern int g_EquipSortHand, g_EquipSortBody;
 extern int g_Minimap, g_MinimapSize, g_MinimapX, g_MinimapY;
 extern int g_Rewind, g_LogSync;
+extern int g_TitleMenu;
 extern int g_IniScale; // 0 before an INI or CLI option sets the scale
 // One key a menu row can edit: its variable, its limits and, for a choice, the
 // value names (max + 1 of them). Not for text, key binding or legacy keys.
@@ -117,6 +119,7 @@ typedef struct {
     int min, max;
 } PortIniMenuKey;
 int PortIni_Find(const char* name, PortIniMenuKey* out); // 1: found
+int PortIni_Denied(const char* name); // 1: no file may set it (menu.json)
 void PortIni_Load(const char* path);
 // Defaults from the "defaults" section of menu.json (docs/MENU_JSON.md).
 // LoadDefaults reads and checks them (view: MJ_PC or MJ_SWITCH). Load applies

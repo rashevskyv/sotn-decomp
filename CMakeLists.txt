@@ -3444,6 +3444,27 @@ add_custom_command(
 add_custom_target(charsel_gfx DEPENDS "${_charsel_h}")
 add_dependencies(sel charsel_gfx)
 target_include_directories(sel PRIVATE "${SOTN_GEN_DIR}/charsel")
+# The title menu art (src/st/sel/title_menu.h): the gothic font and the gold
+# frame. Game-derived, so from a local folder that git ignores (disks/), into
+# the program. Without it the title screen works as before.
+set(SOTN_TITLEMENU_ART "$ENV{SOTN_TITLEMENU_ART}" CACHE PATH
+    "folder of the title menu art; empty: disks/titlemenu")
+set(_titlemenu_dir "${SOTN_TITLEMENU_ART}")
+if(NOT _titlemenu_dir)
+    set(_titlemenu_dir "${CMAKE_SOURCE_DIR}/disks/titlemenu")
+endif()
+file(GLOB_RECURSE _titlemenu_art CONFIGURE_DEPENDS
+    "${_titlemenu_dir}/*.png" "${_titlemenu_dir}/*.json")
+set(_titlemenu_h "${SOTN_GEN_DIR}/titlemenu/title_menu_gfx.h")
+add_custom_command(
+    OUTPUT "${_titlemenu_h}"
+    COMMAND "${SOTN_PYTHON3}" "${CMAKE_SOURCE_DIR}/tools/title_menu_gfx.py"
+        "${_titlemenu_dir}" "${_titlemenu_h}"
+    DEPENDS tools/title_menu_gfx.py ${_titlemenu_art}
+    VERBATIM)
+add_custom_target(titlemenu_gfx DEPENDS "${_titlemenu_h}")
+add_dependencies(sel titlemenu_gfx)
+target_include_directories(sel PRIVATE "${SOTN_GEN_DIR}/titlemenu")
 add_overlay(no0 ${SOURCE_FILES_STAGE_NO0})
 add_overlay(no1 ${SOURCE_FILES_STAGE_NO1})
 add_overlay(lib ${SOURCE_FILES_STAGE_LIB})

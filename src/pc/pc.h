@@ -93,6 +93,7 @@ bool Replay_Init(const struct InitGameParams* params);
 void Replay_Reset(void);
 void Replay_OnFrame(void);
 bool Replay_IsPlaying(void);
+bool Replay_IsActive(void); // playing or recording
 void Replay_RecordMenuButtons(u16 clear, u16 add);
 bool Replay_DidDrift(void);
 bool Replay_CheckPassed(void);

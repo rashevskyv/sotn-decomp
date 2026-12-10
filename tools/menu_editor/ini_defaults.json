@@ -593,6 +593,17 @@
    "denied": false
   },
   {
+   "key": "title_menu",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Show the Saturn-style menu after START on the title screen. 0 starts at once, as the original.",
+   "denied": false
+  },
+  {
    "key": "show_loading_text",
    "type": "int",
    "min": 0,

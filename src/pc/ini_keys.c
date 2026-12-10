@@ -410,6 +410,17 @@ void PortIni_ApplyDefaults(void) {
 }
 
 // the number and choice keys a menu row can edit (a menu.json row)
+int g_TitleMenu = INI_DEFAULT_title_menu; // the menu after START (title_menu.h)
+
+int PortIni_Denied(const char* name) {
+    for (size_t i = 0; i < sizeof(denied) / sizeof(*denied); i++) {
+        if (!strcmp(name, denied[i].key)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int PortIni_Find(const char* name, PortIniMenuKey* out) {
     for (size_t i = 0; i < sizeof(keys) / sizeof(*keys); i++) {
         const IniKey* key = &keys[i];

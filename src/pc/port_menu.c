@@ -52,6 +52,7 @@
 #include "minimap.h"
 #include "menu_json.h"
 #include "menu_lang.h"
+#include "title_options.h"
 #include <sys/stat.h>
 #include <psyz/video.h>
 #include "room_stitch.h"
@@ -2010,17 +2011,9 @@ static void OnSdlEvent(const SDL_Event* e) {
 
 // left, right, or Cross on a value row: the handler of the row, else the
 // generic work of its kind
-static void Change(int dir) {
-    int it = CatItem();
+// left, right, or OK on a value row: also the title screen options
+static void ChangeRow(int it, int dir) {
     const MenuRow* r = &menu_rows[it];
-    if (page == PAGE_LIST) { // a page up or down, no wrap
-        sel += dir * ListLines();
-        sel = sel < 0 ? 0 : sel >= n_items ? n_items - 1 : sel;
-        return;
-    }
-    if (page == PAGE_CONTROLS) {
-        return;
-    }
     if (r->h && r->h->change) {
         r->h->change(it, dir);
         return;
@@ -2043,6 +2036,18 @@ static void Change(int dir) {
     default: // an action or a category: nothing to change
         break;
     }
+}
+
+static void Change(int dir) {
+    if (page == PAGE_LIST) { // a page up or down, no wrap
+        sel += dir * ListLines();
+        sel = sel < 0 ? 0 : sel >= n_items ? n_items - 1 : sel;
+        return;
+    }
+    if (page == PAGE_CONTROLS) {
+        return;
+    }
+    ChangeRow(CatItem(), dir);
 }
 
 static void ChScale(int it, int dir) { // lo .. hi, then MAX
@@ -3794,6 +3799,171 @@ int PortMenu_DumpMenu(const char* lang, bool switch_rows) {
     }
     fflush(stdout);
     return 0;
+}
+
+// ---- the Options of the title screen (title_options.h) ------------------------
+
+int PortMenu_TitleMenuOn(void) {
+    // a recording holds the presses of the menu it was made with: START
+    // keeps its old meaning while one runs
+    return g_TitleMenu && !Replay_IsActive();
+}
+
+void PortMenu_TitleOpen(void) {
+    LoadMenu(0);
+    BootValues();
+    // the L3+R3 menu sets this when it draws; it may not have drawn yet
+    uk = Lang_Port(P_SCALE) && Lang_MenuCell(CH('A'));
+}
+
+// The rule of the menu editor (titleBlock): a plain setting or BACK. No row
+// or key of the built-in DEVELOPER page, no denied key, even from a file
+// edited by hand.
+static int TitleAllowed(int it) {
+    static MjMenu def;
+    static int def_ok;
+    const MenuRow* r = &menu_rows[it];
+    int p, i;
+    if (!r->id) { // skipped by the parser
+        return 0;
+    }
+    if (r->h && !strcmp(r->h->name, "back")) {
+        return 1;
+    }
+    if (!HAS_VALUE(it) || (r->h && r->h->activate) || !r->ini ||
+        PortIni_Denied(r->ini) || !strcmp(r->ini, "debug_audio_haptic")) {
+        return 0;
+    }
+    if (!def_ok) {
+        def_ok = !MenuJson_Parse(g_MenuDefault[0].text, g_MenuDefault[0].len,
+                                 "built-in", menu_view, CheckRow, &def);
+    }
+    p = def_ok ? PageOf(&def, "developer") : -1;
+    for (i = 0; p >= 0 && i < def.cats[p].n_rows; i++) {
+        const MjRow* d = &def.rows[def.cats[p].rows[i]];
+        if (!strcmp(d->id, r->id) || (d->ini[0] && !strcmp(d->ini, r->ini))) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+// the menu row of title row n, -1: none; *count: how many there are
+static int TitleRow(int n, int* count) {
+    int p, i, found = -1, c = 0;
+    EnsureMenu();
+    p = PageOf(&mj, "title_options");
+    for (i = 0; p >= 0 && cat_rows[p][i] >= 0; i++) {
+        if (TitleAllowed(cat_rows[p][i])) {
+            if (c++ == n) {
+                found = cat_rows[p][i];
+            }
+        }
+    }
+    if (count) {
+        *count = c;
+    }
+    return found;
+}
+
+int PortMenu_TitleRows(void) {
+    int n;
+    TitleRow(-1, &n);
+    return n;
+}
+
+int PortMenu_TitleRowIsBack(int row) {
+    const int it = TitleRow(row, NULL);
+    return it >= 0 && !HAS_VALUE(it);
+}
+
+// a menu line (cells under uk and es, else ASCII) as UTF-8
+static void LineUtf8(const char* line, char* out, int cap) {
+    u32 n_map = 0;
+    const u8* map = uk ? Lang_CellMap(&n_map) : NULL;
+    int i, n = 0, len = Len(line);
+    for (i = 0; i < len && n < cap - 3; i++) {
+        const u8 c = line[i];
+        u32 cp = c, k;
+        if (uk && c == MARK_ESC) { // a button picture: no letter for it
+            i++;
+            continue;
+        }
+        if (uk) {
+            cp = c == (u8)MENU_CELL_LT   ? '<'
+                 : c == (u8)MENU_CELL_GT ? '>'
+                                         : c + 0x20;
+            // the pack's own cells; a Cyrillic letter before its look-alike
+            for (k = 0; map && k < n_map && c != (u8)MENU_CELL_LT &&
+                        c != (u8)MENU_CELL_GT;
+                 k++) {
+                const u8* m = map + k * ML_CMAP_REC;
+                const u32 v = m[0] | m[1] << 8 | m[2] << 16;
+                if (m[4] == c) {
+                    cp = v;
+                    if (v >= 0x400 && v < 0x500) {
+                        break;
+                    }
+                    while (++k < n_map) {
+                        const u8* o = map + k * ML_CMAP_REC;
+                        const u32 w = o[0] | o[1] << 8 | o[2] << 16;
+                        if (o[4] == c && w >= 0x400 && w < 0x500) {
+                            cp = w;
+                            break;
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        if (cp < 0x80) {
+            if (cp >= 0x20) {
+                out[n++] = (char)cp;
+            }
+        } else if (cp < 0x800) {
+            out[n++] = (char)(0xC0 | cp >> 6);
+            out[n++] = (char)(0x80 | (cp & 0x3F));
+        } else {
+            out[n++] = (char)(0xE0 | cp >> 12);
+            out[n++] = (char)(0x80 | (cp >> 6 & 0x3F));
+            out[n++] = (char)(0x80 | (cp & 0x3F));
+        }
+    }
+    out[n] = 0;
+}
+
+void PortMenu_TitleRowText(int row, int part, char* out, int cap) {
+    const int it = TitleRow(row, NULL);
+    char line[LINE_MAX];
+    out[0] = 0;
+    if (it < 0 || (part == TITLE_ROW_VALUE && !HAS_VALUE(it))) {
+        return;
+    }
+    const MenuRow* r = &menu_rows[it];
+    Clear(line);
+    if (part == TITLE_ROW_LABEL) {
+        AddT(line, r->tr, r->word, r->en);
+    } else if (part == TITLE_ROW_HELP) {
+        AddT(line, r->tr_help, r->help, r->help_en);
+    } else {
+        ItemValue(line, it);
+    }
+    LineUtf8(line, out, cap);
+    if (part == TITLE_ROW_VALUE && r->kind == KIND_TOGGLE) {
+        // on and off are words here, with no "< >" (the restart note stays)
+        char* end = strstr(out, " >");
+        if (!strncmp(out, "< ", 2) && end) {
+            memmove(end, end + 2, strlen(end + 2) + 1);
+            memmove(out, out + 2, strlen(out + 2) + 1);
+        }
+    }
+}
+
+void PortMenu_TitleRowChange(int row, int dir) {
+    const int it = TitleRow(row, NULL);
+    if (it >= 0 && HAS_VALUE(it)) {
+        ChangeRow(it, dir);
+    }
 }
 
 // ASCII in capitals onto a line, at most n characters

@@ -579,6 +579,7 @@ static long recordedPadOffset = -1;
 static u16 recordedPadButtons;
 
 bool Replay_IsPlaying(void) { return mode == REPLAY_MODE_REPLAY; }
+bool Replay_IsActive(void) { return mode != REPLAY_MODE_NONE; }
 
 static void RecordWriteFailed(void) {
     ERRORF("recording write failed after %u frames", frameCount);

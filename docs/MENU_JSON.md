@@ -322,7 +322,23 @@ Each page has:
 A page that holds no row after the platform filter is not shown.
 A `category` row can sit in any page, so menus nest. BACK (or Circle) returns to the page above.
 The page `cheats` is an ordinary page. A file with the `cheats` handler and no page `cheats` (an older file) gets the built-in one.
-The page `title_options` holds the Options of the title screen. No row of the port menu opens it (such a row is skipped). The title screen is not built yet. A file with no such page gets the built-in one.
+The page `title_options` holds the Options of the title screen. No row of the port menu opens it (such a row is skipped). A file with no such page gets the built-in one. The title screen shows the rows the editor would allow, also from a file edited by hand.
+
+### The title screen menu
+
+START on the title screen opens a menu: GAME START, SOUND TEST (not built yet), OPTIONS. `title_menu = 0` in `sotn.ini` turns it off: START then starts at once. It is also off while a recording or a replay runs.
+
+Its art is made from game pictures, so it is not in git. Put these files into `disks/titlemenu/` (git ignores `disks/`), or point `SOTN_TITLEMENU_ART` (CMake variable or environment) at another folder, then build:
+
+```
+gothic_font/atlas.png
+gothic_font/metrics.json
+hd/frame_big.png
+hd/arrow_up.png
+hd/arrow_down.png
+```
+
+`tools/title_menu_gfx.py` packs them into the program (it needs Pillow). Without them the build works and START behaves as before.
 
 ### `rows`
 

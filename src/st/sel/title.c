@@ -414,6 +414,10 @@ static void TitleFillCanvas(void) {
 }
 #endif
 
+#ifdef PLATFORM_PSYZ
+#include "title_menu.h"
+#endif
+
 void HandleTitleScreen(void) {
     Primitive* prim;
     Primitive* prim15;
@@ -430,6 +434,7 @@ void HandleTitleScreen(void) {
     switch (g_GameEngineStep) {
     case 0:
 #ifdef PLATFORM_PSYZ
+        TitleMenuReset();
         // the extra quads of TitleFillCanvas
         D_801BB010 =
             g_api.AllocPrimitives(PRIM_SPRT, TITLE_PRIMS + TITLE_TEXT);
@@ -709,6 +714,12 @@ void HandleTitleScreen(void) {
                 }
             }
         }
+#ifdef PLATFORM_PSYZ
+        // START opens the title menu; GAME START there moves to step 3
+        if (TitleMenuUpdate(&g_PrimBuf[D_801BB010])) {
+            break;
+        }
+#endif
         if (g_pads[0].tapped & PAD_START) {
             g_api.PlaySfx(SFX_START_SLAM_B);
             g_GameEngineStep++;

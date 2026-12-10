@@ -102,6 +102,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `elevator_front_ornaments` | int | `1` | 0–1 | Draw the Alchemy Laboratory elevator lattice in front of the lift and player. |
 | `hud_liquid_motion` | int | `1` | 0–1 | Animate the hearts liquid in the HUD. |
 | `skip_cd_rooms` | int | `0` | 0–1 | Skip the CD loading corridor between areas. |
+| `title_menu` | int | `1` | 0–1 | Show the Saturn-style menu after START on the title screen. 0 starts at once, as the original. |
 | `show_loading_text` | int | `0` | 0–1 | Show the loading text and logo while a stage loads. |
 | `balance_set` | enum | `port` | `port`, `ps1`, `saturn` | Base balance set. Custom toggles keep this set for all other rules. |
 | `balance_toggles` | int | `-1` | -1–8388607 | Custom Saturn rules: bit Bn-1 for each development-menu toggle. -1 uses the set defaults. |
