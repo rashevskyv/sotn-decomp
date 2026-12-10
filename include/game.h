@@ -1121,6 +1121,7 @@ void Marquee_Str(const char* str, s32 x, s32 y, s32 w, MenuContext* ctx,
                  u32 frame);
 // Serif menu cell (Lang_MenuCellAny), its 11 rows from x, y, in colour rgb.
 void PortMenu_Cell(int x, int y, int cell, u32 rgb);
+void PortMenu_BoxedCell(int x, int y, int cell, u32 rgb); // on a black square
 // The stat bonus colours of the status page, the Librarian's compare window.
 #define TINT_BONUS_UP 0x5070FF   // blue: a stat that goes up
 #define TINT_BONUS_DOWN 0xFF3030 // red: a stat that goes down

@@ -5812,6 +5812,7 @@ static struct {
     s16 x, y;
     u8 b, cell; // cell 0: mark b
     u8 r, g, bl;
+    u8 box; // 1: the cell on a black square (PortMenu_BoxedCell)
 } queued[256]; // file-select labels, details and button marks
 static int queued_count;
 
@@ -5824,11 +5825,20 @@ void PortMenu_Mark(int x, int y, int b) {
     }
 }
 
+void PortMenu_BoxedCell(int x, int y, int cell, u32 rgb) {
+    int n = queued_count;
+    PortMenu_Cell(x, y, cell, rgb);
+    if (queued_count > n) {
+        queued[n].box = 1;
+    }
+}
+
 void PortMenu_Cell(int x, int y, int cell, u32 rgb) {
     if (queued_count < LEN(queued) && cell) {
         queued[queued_count].x = x;
         queued[queued_count].y = y;
         queued[queued_count].cell = cell;
+        queued[queued_count].box = 0;
         queued[queued_count].r = rgb >> 16;
         queued[queued_count].g = rgb >> 8;
         queued[queued_count++].bl = rgb;
@@ -5884,6 +5894,9 @@ static void DrawQueued(OT_TYPE* ot) {
             } else {
                 Cell(queued[i].x, queued[i].y, rows, queued[i].r,
                      queued[i].g, queued[i].bl);
+            }
+            if (queued[i].box) { // added later, drawn first: under the cell
+                Rect(queued[i].x - 1, queued[i].y, SERIF_W + 2, 11, 0, 0, 0);
             }
         } else {
             Mark(queued[i].x, queued[i].y + 2, queued[i].b);

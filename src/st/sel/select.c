@@ -13,8 +13,12 @@ static void DrawLocalizedHint(u8* str, s32 x, s32 y, s32 tge) {
         DrawString8x8(str, x, y, tge);
     }
 }
-// the mark of a save made with cheats, the same letter in every language
-static u8 s_CheatC[] = {CH('C'), 0xFF};
+// the mark of a save made with cheats, the same letter in every language:
+// a red C on a black square, at the place of an 8x8 letter at x, y
+static void DrawCheatMark(s32 x, s32 y) {
+    static u8 c[] = {CH('C'), 0xFF};
+    PortMenu_BoxedCell(x, y - 3, *(u8*)LANG_CELL((const char*)c), 0xFF2020);
+}
 // Leave a gap between the two rows of 8x11 digits in a save summary.
 #define SAVE_STAT_Y(y, dy) ((y) + (g_Lang ? (dy) : 0))
 #else
@@ -1412,7 +1416,7 @@ void func_801ADF94(s32 flags, s32 yOffset) {
                 func_801ACFBC(port, slot, 6);
 #ifdef PLATFORM_PSYZ
                 if (g_SaveCheat[port][slot]) {
-                    DrawLocalizedHint(s_CheatC, 0xFA, y + 0x62, 1);
+                    DrawCheatMark(0xFA, y + 0x62);
                 }
 #endif
 #if VERSION >= VER_USPROTO
@@ -1521,7 +1525,7 @@ void func_801ADF94(s32 flags, s32 yOffset) {
                 }
 #ifdef PLATFORM_PSYZ
                 if (icon >= 0 && g_SaveCheat[port][i]) { // saved with cheats
-                    DrawLocalizedHint(s_CheatC, x + 9, y + 8, 1);
+                    DrawCheatMark(x + 9, y + 8);
                 }
 #endif
                 if (icon >= 0) {
