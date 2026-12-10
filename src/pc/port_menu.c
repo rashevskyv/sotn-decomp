@@ -661,10 +661,10 @@ static const struct {
     s16 word;
     const char* en;
 } ctl_rows[] = {
-    {6, 201, "CROSS"}, {5, 202, "CIRCLE"}, {7, 203, "SQUARE"},
-    {4, 204, "TRIANGLE"}, {2, -1, "L1"}, {3, -1, "R1"}, {0, -1, "L2"},
-    {1, -1, "R2"}, {11, -1, "START"}, {8, -1, "SELECT"}, {12, 205, "UP"},
-    {14, 206, "DOWN"}, {15, 207, "LEFT"}, {13, 208, "RIGHT"}, {9, -1, "L3"},
+    {6, 201, "Cross"}, {5, 202, "Circle"}, {7, 203, "Square"},
+    {4, 204, "Triangle"}, {2, -1, "L1"}, {3, -1, "R1"}, {0, -1, "L2"},
+    {1, -1, "R2"}, {11, -1, "Start"}, {8, -1, "Select"}, {12, 205, "Up"},
+    {14, 206, "Down"}, {15, 207, "Left"}, {13, 208, "Right"}, {9, -1, "L3"},
     {10, -1, "R3"},
 };
 #define N_CTL_BUTTONS 16
@@ -1088,11 +1088,8 @@ int PortMenu_Freeze(void) {
 }
 
 static void Message(const char* s) {
-    int i;
-    for (i = 0; s[i] && i < (int)sizeof(msg) - 1; i++) {
-        msg[i] = s[i] >= 'a' && s[i] <= 'z' ? s[i] - 32 : s[i];
-    }
-    msg[i] = 0;
+    snprintf(msg, sizeof(msg), "%s", s);
+    msg[0] -= msg[0] >= 'a' && msg[0] <= 'z' ? 32 : 0;
     msg_word = -1;
     msg_timer = 150;
 }
@@ -2814,7 +2811,34 @@ static const struct {
     {'X', G("#...#", "#...#", ".#.#.", "..#..", ".#.#.", "#...#", "#...#")},
     {'Y', G("#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#..")},
     {'Z', G("#####", "....#", "...#.", "..#..", ".#...", "#....", "#####")},
-    {'0', G(".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###.")},
+    // lower case: the x height is rows 2..6, a descender ends on row 6
+    {'a', G(".....", ".....", ".###.", "....#", ".####", "#...#", ".####")},
+    {'b', G("#....", "#....", "####.", "#...#", "#...#", "#...#", "####.")},
+    {'c', G(".....", ".....", ".###.", "#....", "#....", "#...#", ".###.")},
+    {'d', G("....#", "....#", ".####", "#...#", "#...#", "#...#", ".####")},
+    {'e', G(".....", ".....", ".###.", "#...#", "#####", "#....", ".###.")},
+    {'f', G("..##.", ".#..#", ".#...", "###..", ".#...", ".#...", ".#...")},
+    {'g', G(".....", ".....", ".####", "#...#", ".####", "....#", ".###.")},
+    {'h', G("#....", "#....", "#.##.", "##..#", "#...#", "#...#", "#...#")},
+    {'i', G("..#..", ".....", ".##..", "..#..", "..#..", "..#..", ".###.")},
+    {'j', G("...#.", ".....", "..##.", "...#.", "...#.", "#..#.", ".##..")},
+    {'k', G("#....", "#....", "#..#.", "#.#..", "##...", "#.#..", "#..#.")},
+    {'l', G(".##..", "..#..", "..#..", "..#..", "..#..", "..#..", ".###.")},
+    {'m', G(".....", ".....", "##.#.", "#.#.#", "#.#.#", "#.#.#", "#.#.#")},
+    {'n', G(".....", ".....", "#.##.", "##..#", "#...#", "#...#", "#...#")},
+    {'o', G(".....", ".....", ".###.", "#...#", "#...#", "#...#", ".###.")},
+    {'p', G(".....", ".....", "####.", "#...#", "####.", "#....", "#....")},
+    {'q', G(".....", ".....", ".####", "#...#", ".####", "....#", "....#")},
+    {'r', G(".....", ".....", "#.##.", "##..#", "#....", "#....", "#....")},
+    {'s', G(".....", ".....", ".####", "#....", ".###.", "....#", "####.")},
+    {'t', G(".#...", ".#...", "###..", ".#...", ".#...", ".#..#", "..##.")},
+    {'u', G(".....", ".....", "#...#", "#...#", "#...#", "#..##", ".##.#")},
+    {'v', G(".....", ".....", "#...#", "#...#", "#...#", ".#.#.", "..#..")},
+    {'w', G(".....", ".....", "#...#", "#...#", "#.#.#", "#.#.#", ".#.#.")},
+    {'x', G(".....", ".....", "#...#", ".#.#.", "..#..", ".#.#.", "#...#")},
+    {'y', G(".....", ".....", "#...#", "#...#", ".####", "....#", ".###.")},
+    {'z', G(".....", ".....", "#####", "...#.", "..#..", ".#...", "#####")},
+    {'0',G(".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###.")},
     {'1', G("..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###.")},
     {'2', G(".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####")},
     {'3', G("#####", "...#.", "..#..", "...#.", "....#", "#...#", ".###.")},
@@ -3248,7 +3272,7 @@ static void Box(char lines[][LINE_MAX], int count, int hi, int info) {
     Add(hint, "   ");
     Add(hint, HINT_BACK);
     Add(hint, ": ");
-    AddW(hint, P_BACK, "BACK");
+    AddW(hint, P_BACK, "Back");
     w = uk || box_left ? Width(hint) : TEXT_COLS * CELL_W;
     w = MAX(w, box_min_w);
     for (i = 0; i < count; i++) { // as wide as the longest line
@@ -3376,7 +3400,7 @@ static int BootVal(const MenuRow* r);
 static int dump_mode; // --dump-menu: no window, no display to ask
 
 static void AddOnOff(char* line, int on) {
-    AddValue(line, on ? P_ON : P_OFF, on ? "ON" : "OFF");
+    AddValue(line, on ? P_ON : P_OFF, on ? "On" : "Off");
 }
 
 static void ValScale(char* line, int it) {
@@ -3391,13 +3415,13 @@ static void ValScale(char* line, int it) {
     }
     if (scale == WIDE_SCALE_MAX) {
         Add(line, "< ");
-        AddW(line, P_MAX, "MAX");
+        AddW(line, P_MAX, "Max");
     } else if (scale) { // MAX follows hi
         sprintf(tmp, "%c %d >", scale > lo ? '<' : ' ', scale);
         Add(line, tmp);
     } else {
         Add(line, "< ");
-        AddW(line, P_AUTO, "AUTO");
+        AddW(line, P_AUTO, "Auto");
     }
 }
 
@@ -3416,9 +3440,9 @@ static void ValVoice(char* line, int it) {
     Add(line, "< ");
     Add(line, sets[g_VoiceSet]);
     if (g_VoiceSet == 1) {
-        AddW(line, P_JAPANESE, "JAPANESE");
+        AddW(line, P_JAPANESE, "Japanese");
     } else {
-        AddW(line, P_LANG_EN, "ENGLISH");
+        AddW(line, P_LANG_EN, "English");
     }
     Add(line, " >");
 }
@@ -3427,33 +3451,33 @@ static void ValMusic(char* line, int it) {
     (void)it;
     if (Music_FilesAvailable()) {
         AddValue(line, g_MusicFiles ? P_ENHANCED : P_ORIGINAL,
-                 g_MusicFiles ? "ENHANCED" : "ORIGINAL");
+                 g_MusicFiles ? "Enhanced" : "Original");
     } else { // no files: the switch is off, the disc music plays
         Add(line, "  ");
-        AddW(line, P_ORIGINAL, "ORIGINAL");
+        AddW(line, P_ORIGINAL, "Original");
         Add(line, " ");
-        AddW(line, P_NOFILES, "NO FILES");
+        AddW(line, P_NOFILES, "No files");
     }
 }
 
 static void ValLanguage(char* line, int it) {
     static const char* const names[PCLANG_COUNT] = {
-        "ENGLISH", "UKRAINIAN", "SPANISH"};
+        "English", "Ukrainian", "Spanish"};
     (void)it;
     AddValue(line, P_LANG_EN + g_LangNext, names[g_LangNext]);
     if (g_LangNext != g_Lang) {
         Add(line, " ");
-        AddW(line, P_RESTART, "RESTART");
+        AddW(line, P_RESTART, "Restart");
     }
 }
 
 static void ValButtons(char* line, int it) {
-    static const char* sets[BUTTON_SETS] = {"NINTENDO", "XBOX", "PLAYSTATION"};
-    static const char* short_sets[BUTTON_SETS] = {"NINTENDO", "XBOX", "PS"};
+    static const char* sets[BUTTON_SETS] = {"Nintendo", "Xbox", "PlayStation"};
+    static const char* short_sets[BUTTON_SETS] = {"Nintendo", "Xbox", "PS"};
     (void)it;
     if (g_ButtonPick < 0) { // "< AUTO: XBOX >"
         Add(line, "< ");
-        AddW(line, P_AUTO, "AUTO");
+        AddW(line, P_AUTO, "Auto");
         Add(line, ": ");
         Add(line, short_sets[g_ButtonSet]);
         Add(line, " >");
@@ -3467,7 +3491,7 @@ static void ValAspect(char* line, int it) {
     if (g_Aspect) {
         AddValue(line, -1, g_AspectNames[g_Aspect]);
     } else {
-        AddValue(line, P_AUTO, "AUTO");
+        AddValue(line, P_AUTO, "Auto");
     }
 }
 
@@ -3475,7 +3499,7 @@ static void ValConfirm(char* line, int it) {
     (void)it;
     Add(line, "< "); // "< AUTO: (A) >": the mark that confirms
     if (g_MenuConfirm == MENU_CONFIRM_AUTO) {
-        AddW(line, P_AUTO, "AUTO");
+        AddW(line, P_AUTO, "Auto");
         Add(line, ": ");
     }
     Add(line, HINT_OK);
@@ -3489,14 +3513,14 @@ static void ValLookRange(char* line, int it) {
         sprintf(tmp, "< %d >", g_LookRange);
         Add(line, tmp);
     } else {
-        AddValue(line, P_OFF, "OFF");
+        AddValue(line, P_OFF, "Off");
     }
 }
 
 static void ValMinimapSize(char* line, int it) {
     char tmp[40];
     (void)it;
-    sprintf(tmp, "< %dX%d >", g_MinimapCells[g_MinimapSize][0],
+    sprintf(tmp, "< %dx%d >", g_MinimapCells[g_MinimapSize][0],
             g_MinimapCells[g_MinimapSize][1]);
     Add(line, tmp);
 }
@@ -3504,7 +3528,7 @@ static void ValMinimapSize(char* line, int it) {
 static void ValRelicSwitch(char* line, int it) {
     (void)it;
     AddValue(line, g_RelicToggle ? P_ORIGINAL : 262,
-             g_RelicToggle ? "STOCK" : "MODERN");
+             g_RelicToggle ? "Stock" : "Modern");
 }
 
 static void ValRumble(char* line, int it) {
@@ -3512,9 +3536,9 @@ static void ValRumble(char* line, int it) {
     AddValue(line, g_RumbleEnabled == RUMBLE_SOUND ? P_RUMBLE_SOUND
                    : g_RumbleEnabled               ? P_RUMBLE_DAMAGE
                                                    : P_OFF,
-             g_RumbleEnabled == RUMBLE_SOUND ? "SOUND"
-             : g_RumbleEnabled               ? "DAMAGE"
-                                             : "OFF");
+             g_RumbleEnabled == RUMBLE_SOUND ? "Sound"
+             : g_RumbleEnabled               ? "Damage"
+                                             : "Off");
 }
 
 static void ValRumbleBalance(char* line, int it) {
@@ -3531,7 +3555,7 @@ static void ValRumbleBalance(char* line, int it) {
 }
 
 static void ValBalanceSet(char* line, int it) {
-    static const char* const names[] = {"PORT", "PS1", "SATURN", "CUSTOM"};
+    static const char* const names[] = {"Port", "PS1", "Saturn", "Custom"};
     BalanceSet set = Balance_DisplayedSet();
     (void)it;
     AddValue(line, P_BALANCE_PORT + set, names[set]);
@@ -3540,7 +3564,7 @@ static void ValBalanceSet(char* line, int it) {
 static void ValBalance(char* line, int it) {
     bool saturn = Balance_UsesSaturn(menu_rows[it].h->balance);
     AddValue(line, saturn ? P_BALANCE_SATURN : P_BALANCE_PS1,
-             saturn ? "SATURN" : "PS1");
+             saturn ? "Saturn" : "PS1");
 }
 
 static void ValJpCards(char* line, int it) {
@@ -3549,9 +3573,9 @@ static void ValJpCards(char* line, int it) {
              g_JpCards == JP_CARDS_EXTRA ? 261
              : g_JpCards == JP_CARDS_OFF ? P_OFF
                                          : P_JP_CARDS,
-             g_JpCards == JP_CARDS_EXTRA ? "EXTRA"
-             : g_JpCards == JP_CARDS_OFF ? "OFF"
-                                         : "JAPANESE");
+             g_JpCards == JP_CARDS_EXTRA ? "Extra"
+             : g_JpCards == JP_CARDS_OFF ? "Off"
+                                         : "Japanese");
 }
 
 // room stitch is read when a stage loads
@@ -3560,7 +3584,7 @@ static void ValStitch(char* line, int it) {
     AddOnOff(line, g_RoomStitch);
     if (g_RoomStitchUsed >= 0 && g_RoomStitchUsed != g_RoomStitch) {
         Add(line, " ");
-        AddW(line, 265, "NEXT STAGE");
+        AddW(line, 265, "Next stage");
     }
 }
 
@@ -3568,10 +3592,10 @@ static void ValCharacter(char* line, int it) {
     static const struct {
         int word;
         const char* en;
-    } chars[CHEAT_CHAR_N] = {{P_GAME, "GAME"},       {P_ALUCARD, "ALUCARD"},
-                             {P_RICHTER, "RICHTER"}, {P_RICHTER, "RICHTER"},
-                             {P_MARIA_PSP, "MARIA (PSP)"},
-                             {P_MARIA_SATURN, "MARIA (SATURN)"}};
+    } chars[CHEAT_CHAR_N] = {{P_GAME, "Game"},       {P_ALUCARD, "Alucard"},
+                             {P_RICHTER, "Richter"}, {P_RICHTER, "Richter"},
+                             {P_MARIA_PSP, "Maria (PSP)"},
+                             {P_MARIA_SATURN, "Maria (Saturn)"}};
     int shown = Cheat_CharacterNext(g_Cheat.character, 0);
     (void)it;
     AddValue(line, chars[shown].word, chars[shown].en);
@@ -3583,7 +3607,7 @@ static void ItemValue(char* line, int it) {
     if (r->h && r->h->value) {
         r->h->value(line, it);
     } else if (r->kind == KIND_TOGGLE && r->hi == 2 && *r->var == 2) {
-        AddValue(line, P_SESSION, "SESSION");
+        AddValue(line, P_SESSION, "Session");
     } else if (r->kind == KIND_TOGGLE) {
         AddOnOff(line, *r->var);
     } else if (r->kind == KIND_NUMBER) {
@@ -3592,17 +3616,14 @@ static void ItemValue(char* line, int it) {
     } else if (r->kind == KIND_CHOICE) { // the name of the ini value
         const char* name = *r->var >= 0 && *r->var < r->hi ? r->names[*r->var]
                                                             : "auto";
-        int k;
-        for (k = 0; name[k] && k < (int)sizeof(tmp) - 1; k++) {
-            tmp[k] = name[k] >= 'a' && name[k] <= 'z' ? name[k] - 32 : name[k];
-        }
-        tmp[k] = 0;
+        snprintf(tmp, sizeof(tmp), "%s", name);
+        tmp[0] -= tmp[0] >= 'a' && tmp[0] <= 'z' ? 32 : 0;
         AddValue(line, -1, tmp);
     }
     // read once at the start: a changed value waits for a restart
     if (r->restart && *r->var != BootVal(r)) {
         Add(line, " ");
-        AddW(line, P_RESTART, "RESTART");
+        AddW(line, P_RESTART, "Restart");
     }
 }
 
@@ -3648,21 +3669,21 @@ static void DrawMain(void) {
         }
         if (RoleOf(it) == ROLE_RESTART && msg_timer > 0) { // the restart did not start
             msg_timer--;
-            AddW(lines[i], P_NO, "NO:");
+            AddW(lines[i], P_NO, "No:");
             Add(lines[i], " ");
             Add(lines[i], msg);
             continue;
         }
         if (exit_armed == it) {
             if (uk) {
-                AddW(lines[i], RoleOf(it) == ROLE_EXIT ? P_AGAIN : 264, "EXIT:");
+                AddW(lines[i], RoleOf(it) == ROLE_EXIT ? P_AGAIN : 264, "Exit:");
                 Add(lines[i], " ");
                 Add(lines[i], HINT_OK);
             } else {
                 int quit = RoleOf(it) == ROLE_EXIT;
-                Add(lines[i], quit ? "EXIT: " : "RESTART: ");
+                Add(lines[i], quit ? "Exit: " : "Restart: ");
                 Add(lines[i], HINT_OK);
-                Add(lines[i], quit ? " AGAIN TO QUIT" : " AGAIN TO RESTART");
+                Add(lines[i], quit ? " again to quit" : " again to restart");
             }
             continue;
         }
@@ -3727,12 +3748,12 @@ static void DrawMain(void) {
     // (the shipped uk/es menu.json help says "all", so it must not win here)
     if (menu_rows[it].var == &g_Cheat.items && !Saturn_Installed()) {
         help_word = CHEAT_PS1_ITEMS_HELP_WORD;
-        help_en = "YOU HAVE ALL PS1 WEAPONS, ITEMS AND RELICS.";
+        help_en = "You have all PS1 weapons, items and relics.";
         help_tr = NULL;
     }
     if (RoleOf(it) == ROLE_TELEPORT && g_GameState != Game_Play) {
         help_word = P_W_NOGAME;
-        help_en = "START OR LOAD A GAME TO USE THE TELEPORT.";
+        help_en = "Start or load a game to use the teleport.";
         help_tr = NULL;
     }
     // the lines on screen: main_top .. + MainVis(), the selected one in them
@@ -4168,14 +4189,11 @@ const char* PortMenu_TitleWarning(int row, int n) {
                                       : 0][n & 1];
 }
 
-// ASCII in capitals onto a line, at most n characters
-static void AddUpper(char* line, const char* s, int n) {
+// a name onto a line, at most n characters, the first one a capital
+static void AddCut(char* line, const char* s, int n) {
     char tmp[24];
-    int i;
-    for (i = 0; s[i] && i < n && i < (int)sizeof(tmp) - 1; i++) {
-        tmp[i] = s[i] >= 'a' && s[i] <= 'z' ? s[i] - 32 : s[i];
-    }
-    tmp[i] = 0;
+    snprintf(tmp, MIN(n + 1, (int)sizeof(tmp)), "%s", s);
+    tmp[0] -= tmp[0] >= 'a' && tmp[0] <= 'z' ? 32 : 0;
     Add(line, tmp);
 }
 
@@ -4192,8 +4210,8 @@ static void AddPadInput(char* line, int code) {
         {"righttrigger", 4, -1, ""}, {"leftshoulder", 5, -1, ""},
         {"rightshoulder", 6, -1, ""}, {"lefttrigger", 7, -1, ""},
         {"back", 8, -1, ""},      {"start", 9, -1, ""},
-        {"dpup", 10, 205, "UP"},  {"dpdown", 10, 206, "DOWN"},
-        {"dpleft", 10, 207, "LEFT"}, {"dpright", 10, 208, "RIGHT"},
+        {"dpup", 10, 205, "Up"},  {"dpdown", 10, 206, "Down"},
+        {"dpleft", 10, 207, "Left"}, {"dpright", 10, 208, "Right"},
     };
     const char* name = Psyz_PadsInputName(PSYZ_INPUT_GAMEPAD, code);
     char m[2] = {0, 0};
@@ -4218,12 +4236,12 @@ static void AddPadInput(char* line, int code) {
                                              : (name[0] == 'l' ? "LS" : "RS"));
         return;
     }
-    AddUpper(line, name, 8);
+    AddCut(line, name, 8);
 }
 
 static void AddKeyInput(char* line, int code) {
-    AddUpper(line, code < 0 ? "-" : Psyz_PadsInputName(PSYZ_INPUT_KEY, code),
-             10);
+    AddCut(line, code < 0 ? "-" : Psyz_PadsInputName(PSYZ_INPUT_KEY, code),
+           10);
 }
 
 static void DrawControls(void) {
@@ -4235,7 +4253,7 @@ static void DrawControls(void) {
         if (i < N_CTL_BUTTONS) {
             AddW(cell, ctl_rows[i].word, ctl_rows[i].en);
         } else {
-            AddW(cell, P_BUTTON, "BUTTON");
+            AddW(cell, P_BUTTON, "Button");
         }
         col1 = Width(cell) > col1 ? Width(cell) : col1;
         Clear(cell);
@@ -4243,7 +4261,7 @@ static void DrawControls(void) {
             AddKeyInput(cell, Psyz_PadsMap(PSYZ_INPUT_KEY, ctl_rows[i].bit,
                                            PSYZ_INPUT_QUERY));
         } else {
-            AddW(cell, P_KEYBOARD, "KEYBOARD");
+            AddW(cell, P_KEYBOARD, "Keyboard");
         }
         col2 = Width(cell) > col2 ? Width(cell) : col2;
     }
@@ -4257,25 +4275,25 @@ static void DrawControls(void) {
     // the header: the column names, or the capture prompt and its seconds
     Clear(lines[0]);
     if (capture) {
-        AddW(lines[0], P_PRESS, "PRESS A KEY OR BUTTON");
+        AddW(lines[0], P_PRESS, "Press a key or button");
         sprintf(tmp, " %d", (capture + 59) / 60);
         Add(lines[0], tmp);
     } else {
-        AddW(lines[0], P_BUTTON, "BUTTON");
+        AddW(lines[0], P_BUTTON, "Button");
         PadTo(lines[0], col1);
         if (CTL_KEYS) {
-            AddW(lines[0], P_KEYBOARD, "KEYBOARD");
+            AddW(lines[0], P_KEYBOARD, "Keyboard");
             PadTo(lines[0], col2);
         }
-        AddW(lines[0], P_GAMEPAD, "GAMEPAD");
+        AddW(lines[0], P_GAMEPAD, "Gamepad");
     }
     for (i = 1; i <= CTL_LINES; i++) {
         k = ctl_top + i - 1;
         Clear(lines[i]);
         if (k == CTL_RESET) {
-            AddW(lines[i], P_DEFAULTS, "RESET TO DEFAULTS");
+            AddW(lines[i], P_DEFAULTS, "Reset to defaults");
         } else if (k == CTL_BACK) {
-            AddW(lines[i], P_BACK, "BACK");
+            AddW(lines[i], P_BACK, "Back");
         } else {
             AddW(lines[i], ctl_rows[k].word, ctl_rows[k].en);
             PadTo(lines[i], col1);
@@ -4340,7 +4358,7 @@ static void AddTag(char* line, int src, int pad) {
 // "[SS] SATURN  [PS] PSX": what the tags mean (no tag: in both games)
 static void AddLegend(char* line) {
     Add(line, "[SS] ");
-    AddW(line, P_SATURN, "SATURN");
+    AddW(line, P_SATURN, "Saturn");
     Add(line, "  [PS] PSX");
 }
 
@@ -4349,7 +4367,7 @@ static void AddRoom(char* line, const struct CastleRoom* rm) {
     char tmp[16];
     sprintf(tmp, "%-5s ", Castle_StageName(rm->stage));
     Add(line, tmp);
-    AddW(line, P_ROOM, "ROOM");
+    AddW(line, P_ROOM, "Room");
     sprintf(tmp, " %d", rm->room);
     Add(line, tmp);
 }
@@ -4372,7 +4390,7 @@ static void AddEnemy(char* line, int id) {
 
     // The Garden loads this enemy record after the boss list can open.
     if (id == 0x194) {
-        AddW(line, P_SKELETON_LEADER, "SKELETON LEADER");
+        AddW(line, P_SKELETON_LEADER, "Skeleton leader");
         return;
     }
     s = (const u8*)g_EnemyDefs[id].name;
@@ -4386,7 +4404,7 @@ static void AddEnemy(char* line, int id) {
         return;
     }
     for (; *s != 0xFF && n < (int)sizeof(tmp) - 1; s++) {
-        tmp[n++] = *s + 0x20 >= 'a' && *s + 0x20 <= 'z' ? *s : *s + 0x20;
+        tmp[n++] = *s + 0x20;
     }
     tmp[n] = 0;
     Add(line, tmp);
@@ -4666,7 +4684,7 @@ static void AddZone(char* line, int id) {
     if (uk_name) {
         AddCells(line, uk_name, "");
     } else {
-        AddUpper(line, Castle_ZoneName(id), 23);
+        AddCut(line, Castle_ZoneName(id), 23);
     }
 }
 
@@ -4674,14 +4692,14 @@ static void AddZone(char* line, int id) {
 static void ItemLine(char* line, int id) {
     char tmp[8];
     if (id == ITEM_MAP) {
-        AddW(line, P_CASTLE_MAP, "CASTLE MAP");
+        AddW(line, P_CASTLE_MAP, "Castle map");
     } else if (id == ITEM_BOSSES) {
-        AddW(line, P_BOSS, "BOSS");
+        AddW(line, P_BOSS, "Boss");
         Add(line, " >");
     } else if (id >= ITEM_ROOM) { // "ROOM 3  2x1", or the boss fought there
         const struct CastleRoom* r = &g_CastleRooms[id - ITEM_ROOM];
         int b;
-        AddW(line, P_ROOM, "ROOM");
+        AddW(line, P_ROOM, "Room");
         sprintf(tmp, " %-3d ", r->room);
         Add(line, tmp);
         for (b = 0; b < g_CheatBossCount; b++) {
@@ -4772,7 +4790,7 @@ static void DrawList(void) {
         ClipTo(lines[0], box_min_w);
     } else {
         AddW(lines[0], list_boss ? P_BOSS : P_TELEPORT,
-             list_boss ? "BOSS" : "TELEPORT");
+             list_boss ? "Boss" : "Teleport");
         Add(lines[0], "  ");
         AddLegend(lines[0]);
     }
@@ -4818,7 +4836,7 @@ static void ClipRect(int x, int y, int w, int h, int vx0, int vy0, int vx1,
 }
 
 // MARK_BOSS, MARK_SAVE, MARK_WARP
-static const char* mark_names[] = {"BOSS", "SAVE", "WARP"};
+static const char* mark_names[] = {"Boss", "Save", "Warp"};
 static const u8 mark_rgb[][3] = {{255, 64, 255}, {230, 40, 40}, {255, 220, 0}};
 
 // The hints under the map, over a band that hides the rooms: the pad
@@ -4831,19 +4849,19 @@ static void DrawMapHints(int x0, int x1, int y1) {
     for (i = 0; i < LEN(seg); i++) {
         Clear(seg[i]);
     }
-    Add(seg[n], HINT_OK), Add(seg[n], " "), AddW(seg[n++], P_GO, "GO");
-    Add(seg[n], HINT_BACK), Add(seg[n], " "), AddW(seg[n++], P_LIST, "LIST");
-    Add(seg[n], "\x0B "), AddW(seg[n++], P_MOVE, "MOVE"); // the D-pad
-    Add(seg[n], "\x06/\x07 "), AddW(seg[n++], P_SCALE, "ZOOM"); // L1/R1
+    Add(seg[n], HINT_OK), Add(seg[n], " "), AddW(seg[n++], P_GO, "Go");
+    Add(seg[n], HINT_BACK), Add(seg[n], " "), AddW(seg[n++], P_LIST, "List");
+    Add(seg[n], "\x0B "), AddW(seg[n++], P_MOVE, "Move"); // the D-pad
+    Add(seg[n], "\x06/\x07 "), AddW(seg[n++], P_SCALE, "Zoom"); // L1/R1
     Add(seg[n], HINT_CASTLE), Add(seg[n], gap);
     AddW(seg[n++], castle ? P_NORMAL : P_INVERTED,
-         castle ? "NORMAL" : "INVERTED");
+         castle ? "Normal" : "Inverted");
     n_pad = n;
 #ifndef __SWITCH__
-    AddW(seg[n], P_CLICK, "CLICK"), Add(seg[n], ": "), AddW(seg[n++], P_GO, "GO");
-    AddW(seg[n], P_WHEEL, "WHEEL"), Add(seg[n], ": ");
-    AddW(seg[n++], P_SCALE, "ZOOM");
-    AddW(seg[n], P_DRAG, "DRAG"), Add(seg[n], ": "), AddW(seg[n++], P_PAN, "PAN");
+    AddW(seg[n], P_CLICK, "Click"), Add(seg[n], ": "), AddW(seg[n++], P_GO, "Go");
+    AddW(seg[n], P_WHEEL, "Wheel"), Add(seg[n], ": ");
+    AddW(seg[n++], P_SCALE, "Zoom");
+    AddW(seg[n], P_DRAG, "Drag"), Add(seg[n], ": "), AddW(seg[n++], P_PAN, "Pan");
 #endif
     // a line takes segments while they fit; the mouse starts a new line,
     // light blue
@@ -4885,7 +4903,7 @@ static void DrawMap(void) {
     FindOwners(cur_x, cur_y);
     // the castle name looks like a menu toggle: a tap on it switches
     Clear(line);
-    AddValue(line, castle ? P_INVERTED : P_NORMAL, castle ? "INVERTED" : "NORMAL");
+    AddValue(line, castle ? P_INVERTED : P_NORMAL, castle ? "Inverted" : "Normal");
     Add(line, "  ");
     // every room of the cell: a cell of rooms of one size (NP3 over NO3 at
     // the entrance) names them all, A opens CHOOSE (C106: a room count alone
@@ -4893,7 +4911,7 @@ static void DrawMap(void) {
     for (i = 0; i < n_owners; i++) {
         sprintf(tmp, "%s%s ", i ? "  " : "", Castle_StageName(owners[i]->stage));
         Add(line, tmp);
-        AddW(line, P_ROOM, "ROOM");
+        AddW(line, P_ROOM, "Room");
         sprintf(tmp, " %d", owners[i]->room);
         Add(line, tmp);
     }
@@ -5454,7 +5472,7 @@ static void DrawRumbleTest(void) {
         return;
     }
     Clear(label);
-    AddW(label, P_RUMBLE_TEST, "RUMBLE TEST");
+    AddW(label, P_RUMBLE_TEST, "Rumble test");
     Add(label, ": ");
 #ifdef __SWITCH__
     snprintf(a, sizeof(a), "LIBNX I=%08X H=%u", h->init_result, h->handles);
@@ -5466,7 +5484,7 @@ static void DrawRumbleTest(void) {
     snprintf(b, sizeof(b), "PAD=%d/%02X SEND=%08X", h->pad_id, h->style,
              h->send_result);
 #else
-    AddW(label, P_RUMBLE_NO_BACKEND, "NO BACKEND");
+    AddW(label, P_RUMBLE_NO_BACKEND, "No backend");
     a[0] = b[0] = 0;
 #endif
     ViewRect(&x0, &y0, &x1, &y1);
@@ -5494,25 +5512,21 @@ static void DrawGlitchNotice(void) {
     char line[LINE_MAX], num[16];
     Clear(line);
     if (notice->count) { // "SAVED 210 FRAMES", uk in the serif cells
-        AddW(line, GLITCH_W_SAVED, "SAVED");
+        AddW(line, GLITCH_W_SAVED, "Saved");
         snprintf(num, sizeof(num), " %u ", notice->count);
         Add(line, num);
-        AddW(line, GLITCH_W_FRAMES, "FRAMES");
+        AddW(line, GLITCH_W_FRAMES, "frames");
     } else {
         AddW(line, notice->word, notice->message);
     }
     int width = Width(line);
-    char folder[sizeof(notice->folder)];
-    if (notice->folder[0]) {
-        int i;
-        for (i = 0; notice->folder[i]; i++) {
-            folder[i] = SDL_toupper(notice->folder[i]);
-        }
-        folder[i] = 0;
+    const char* folder = notice->folder;
+    if (folder[0]) {
+        const int i = strlen(folder);
         bool dir = !strchr(folder, '.'); // a PNG folder, not the ring file
         y -= 18;
         width = MAX(width, (i + dir) * CELL_W);
-        Text(x, y + 9, "RECORDINGS/", 255, 255, 255);
+        Text(x, y + 9, "recordings/", 255, 255, 255);
         Text(x, y + 18, folder, 255, 255, 255);
         if (dir) {
             Text(x + i * CELL_W, y + 18, "/", 255, 255, 255);
@@ -5931,9 +5945,6 @@ static const char* MoveInput(const Move* move) {
 static void MoveNameLine(const Move* move, char line[LINE_MAX]) {
     Clear(line);
     AddW(line, move->word, move->en);
-    for (char* c = line; !uk && *c; c++) {
-        *c -= *c >= 'a' && *c <= 'z' ? 'a' - 'A' : 0;
-    }
 }
 
 // Word wraps the name into `width`. Returns the number of lines;
@@ -6019,7 +6030,7 @@ static int MoveStatLines(
         {120, 224, 120}, {244, 96, 80}, {242, 211, 145}};
     // {, } and ~ are the 5x7 cells of the Cyrillic П, Ш and с
     const int* values[2] = {stats.mp, stats.damage};
-    const char* label[2] = {uk ? "M{" : "MP", uk ? "}K" : "DMG"};
+    const char* label[2] = {uk ? "M{" : "MP", uk ? "}k" : "Dmg"};
     int lines = 0, max = 0;
     for (int i = 0; i < 3; i++) {
         char text[32];
@@ -6044,7 +6055,7 @@ static int MoveStatLines(
                 n += snprintf(text + n, sizeof(text) - n, "%c%d",
                               uk ? ',' : '.', tenths % 10);
             }
-            snprintf(text + n, sizeof(text) - n, " %s", uk ? "~" : "S");
+            snprintf(text + n, sizeof(text) - n, " %s", uk ? "~" : "s");
         }
         if (draw) {
             Text(x, y + lines * MOVE_STAT_ROW, text, color[i][0], color[i][1],
@@ -6225,9 +6236,6 @@ static int MoveText(int x, int y, int word, const char* en, bool accent) {
     char line[LINE_MAX];
     Clear(line);
     AddW(line, word, en);
-    for (char* c = line; !uk && *c; c++) {
-        *c -= *c >= 'a' && *c <= 'z' ? 'a' - 'A' : 0; // the 5x7 font: capitals
-    }
     Line(x, y, line, accent ? 242 : 238, accent ? 211 : 237, accent ? 145 : 229);
     return Width(line);
 }
@@ -6353,7 +6361,7 @@ void PortMenu_Draw(OT_TYPE* ot) {
         ViewRect(&x0, &y0, &x1, &y1);
         Clear(s);
         if (warp_none) {
-            AddW(s, P_WARP_NONE, "NO OTHER WARP UNLOCKED YET");
+            AddW(s, P_WARP_NONE, "No other warp unlocked yet");
             Line(x0 + 4, y1 - 2 * LINE_H + 3, s, 255, 160, 64);
         } else {
             AddZone(s, WarpZone(warp_cur));
@@ -6362,12 +6370,12 @@ void PortMenu_Draw(OT_TYPE* ot) {
         Rect(x0, y1 - 2 * LINE_H, x1 - x0, LINE_H, 8, 8, 24);
         Clear(s);
         if (!warp_none) {
-            Add(s, HINT_OK), Add(s, " "), AddW(s, P_WARP_GO, "WARP");
+            Add(s, HINT_OK), Add(s, " "), AddW(s, P_WARP_GO, "Warp");
             Add(s, "  ");
         }
-        Add(s, HINT_BACK), Add(s, " "), AddW(s, P_BACK, "BACK");
+        Add(s, HINT_BACK), Add(s, " "), AddW(s, P_BACK, "Back");
         if (!warp_none) {
-            Add(s, "  \x0B "), AddW(s, P_WARP_PICK, "SELECT");
+            Add(s, "  \x0B "), AddW(s, P_WARP_PICK, "Select");
         }
         Line(x0 + 4, y1 - LINE_H + 3, s, 255, 255, 64);
         Rect(x0, y1 - LINE_H, x1 - x0, LINE_H, 8, 8, 24);
@@ -6379,9 +6387,9 @@ void PortMenu_Draw(OT_TYPE* ot) {
         ViewRect(&x0, &y0, &x1, &y1);
         Clear(s);
         if (hover == 1) {
-            AddW(s, P_HOVER_LAND, "STICK: MOVE  JUMP: LAND");
+            AddW(s, P_HOVER_LAND, "Stick: move  Jump: land");
         } else {
-            AddW(s, P_HOVER_WALL, "STICK: LEAVE THE WALL");
+            AddW(s, P_HOVER_WALL, "Stick: leave the wall");
         }
         Line(x0 + 4, y1 - LINE_H + 3, s, 255, 255, 64);
         Rect(x0, y1 - LINE_H, x1 - x0, LINE_H, 8, 8, 24);

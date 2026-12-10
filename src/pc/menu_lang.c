@@ -71,11 +71,8 @@ static int CmapFind(const MlCoder* c, unsigned cp) {
 // the output byte of a code point, -1: none
 static int CellOf(const MlCoder* c, unsigned cp) {
     int code = -1;
-    if (!c->cells) { // the 5x7 font: upper case ASCII
-        if (cp < 0x20 || cp >= 0x7F) {
-            return -1;
-        }
-        return cp >= 'a' && cp <= 'z' ? (int)cp - 32 : (int)cp;
+    if (!c->cells) { // the 5x7 font: ASCII
+        return cp < 0x20 || cp >= 0x7F ? -1 : (int)cp;
     }
     if (c->cmap) {
         code = CmapFind(c, cp);

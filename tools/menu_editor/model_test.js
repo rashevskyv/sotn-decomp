@@ -279,7 +279,7 @@ const noTitle = j => {
   const r = M.parseLayout(JSON.stringify(noTitle(JSON.parse(defText))));
   ok(r.notes.length === 1 && same(r.doc) === same(fresh()), JSON.stringify(r.notes));
   // the old flat list, untouched: replaced by the built-in folders
-  const flat = rows => { const j = noTitle(JSON.parse(defText)); j.categories.push({ id: M.TITLE, label: 'OPTIONS', rows }); return M.parseLayout(JSON.stringify(j)); };
+  const flat = rows => { const j = noTitle(JSON.parse(defText)); j.categories.push({ id: M.TITLE, label: 'Options', rows }); return M.parseLayout(JSON.stringify(j)); };
   const u = flat(FLAT);
   ok(/folders/.test(u.notes.join()) && same(u.doc) === same(fresh()), M.serializeLayout(u.doc));
   // a list the user changed stays on top; the folders bring only what it lacks
@@ -430,7 +430,7 @@ const noTitle = j => {
   for (const [k, v, re] of refuse) ok(re.test(M.checkDefault(k, v) || ''), `${k} = ${JSON.stringify(v)}: ${M.checkDefault(k, v)} !~ ${re}`);
 
   // the built-in menu has its own defaults; the checks below start with none
-  ok(M.defaultsChanged(fresh()) === 6 && M.getDefault(fresh(), 'scale', 'pc') === 'max' && M.getDefault(fresh(), 'minimap_size', 'switch') === '4x4', 'built-in defaults');
+  ok(M.defaultsChanged(fresh()) === 7 &&M.getDefault(fresh(), 'scale', 'pc') === 'max' && M.getDefault(fresh(), 'minimap_size', 'switch') === '4x4', 'built-in defaults');
   const none = () => { const x = fresh(); x.defaults = {}; return x; };
   // edits: one platform, both, back to built-in; the file form follows
   const d = none();
@@ -556,7 +556,9 @@ if (process.argv.includes('--defaults-out')) {
 }
 // balance rows: the default is a bit of balance_toggles, as Balance_Toggle and Balance_Select do it
 {
-  const d = fresh(), flail = 1 << 8, port = M.balanceMask(d, 'pc');
+  const d = fresh(), flail = 1 << 8;
+  ok(M.setDefault(d, 'balance_set', 'both', 'port') === null);
+  const port = M.balanceMask(d, 'pc');
   ok(!(port & flail) && port & 1, 'the Port set: Star Flail PS1, sword delay Saturn');
   M.setBalanceDefault(d, flail, 'both', true);
   ok(d.defaults.balance_toggles.pc === (port | flail) && d.defaults.balance_toggles.switch === (port | flail));

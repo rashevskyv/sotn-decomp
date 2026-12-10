@@ -76,9 +76,9 @@ int main(void) {
 
     // coders
     n = MenuLang_Encode(&ascii, "Hello, w0rld", 12, out, ML_TEXT, &dropped, drop);
-    CHECK(n == 12 && !strcmp(out, "HELLO, W0RLD") && !dropped, "ASCII upper case");
+    CHECK(n == 12 && !strcmp(out, "Hello, w0rld") && !dropped, "ASCII as written");
     n = MenuLang_Encode(&ascii, "a\xD0\x96" "b", 4, out, ML_TEXT, &dropped, drop);
-    CHECK(n == 2 && !strcmp(out, "AB") && dropped == 1 && drop[0] == 0x416,
+    CHECK(n == 2 && !strcmp(out, "ab") && dropped == 1 && drop[0] == 0x416,
           "ASCII drops a letter it has no cell for");
     n = MenuLang_Encode(&cells, "a\xD0\x96\xC3\xA1", 5, out, ML_TEXT, &dropped, drop);
     CHECK(n == 3 && out[0] == 'a' - 0x20 && out[1] == 0x70 && out[2] == 0x72 &&

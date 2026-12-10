@@ -688,9 +688,9 @@ def t_menu_editor(_o):
         err = e.stderr.decode("utf-8", "replace")
         assert e.returncode == 0 and "skipped" not in err and "built-in menu" not in err, err[-600:]
         text = e.stdout.decode("utf-8", "replace")
-        assert e.stdout != base and "SCREEN" in text and "PIXEL SIZE" in text and "REWIND" in text, text[:800]
+        assert e.stdout != base and "SCREEN" in text and "PIXEL SIZE" in text and "Rewind" in text, text[:800]
         # a hidden row is still read; the dump lists it with page "none"
-        for word in ("HD DUMP", "LOADING TEXT"):
+        for word in ("HD dump", "Loading text"):
             lines = [x for x in text.splitlines() if "\t" + word + "\t" in x]
             assert lines and all(x.startswith("none\t") for x in lines), f"{word} is still in a page"
         # the defaults the page writes: the game reads them (docs/MENU_JSON.md "Defaults") and
@@ -704,9 +704,9 @@ def t_menu_editor(_o):
             assert "skipped" not in derr and "ignored" not in derr, derr[-600:]
             got[view] = {x.split("\t")[1]: x.split("\t")[3] for x in d.stdout.decode().splitlines()
                          if x and not x.startswith("#")}
-        for view, size in (("pc", "< 7X5 >"), ("switch", "< 4X4 >")):
+        for view, size in (("pc", "< 7x5 >"), ("switch", "< 4x4 >")):
             v = got[view]
-            assert v["overlay"] == "< ON >" and v["fps"] == "< ON >" and v["stick_dead"] == "< 50% >", (view, v)
+            assert v["overlay"] == "< On >" and v["fps"] == "< On >" and v["stick_dead"] == "< 50% >", (view, v)
             assert v["minimap_size"] == size, (view, v["minimap_size"])
     return "model test ok; the saved default, an edited layout and the defaults the page writes load in the game"
 
@@ -811,7 +811,11 @@ def t_menu_json_defaults(_o):
             want[view] = menu_values(plain[view])
             built_in = menu_values(menu_baseline("en", switch))
             changed = {k for k in built_in if built_in[k] != want[view][k]}
-            assert changed == {"scale", "minimap", "minimap_size", "skip_cd_rooms", "dialogue_skip"} | \
+            # the Saturn preset: its row and the rules the port set leaves on PS1
+            saturn = {"balance_" + n for n in ("set", "terminus_est", "mourneblade", "bare_hand", "star_flail",
+                                               "runesword", "bat_pentagram", "nunchaku", "crouch_backdash",
+                                               "wing_smash")}
+            assert changed == {"scale", "minimap", "minimap_size", "skip_cd_rooms", "dialogue_skip"} | saturn | \
                 (set() if switch else {"fullscreen"}), (view, changed)
         section = {
             "all": {"glitch_ring": 1, "overlay": "1", "scale": 3, "aspect": "16:9", "stick_dead": 50,
@@ -824,9 +828,9 @@ def t_menu_json_defaults(_o):
             rc, out, err = dump(tmp, section, variant == "switch")
             assert rc == 0, err[-400:]
             got, base_rows = menu_values(out), want[variant]
-            expect = {"overlay": "< ON >", "aspect": "< 16:9 >", "stick_dead": "< 50% >",
-                      "balance_set": "< SATURN >", "scale": "< 7 >" if variant == "pc" else "< 2 >",
-                      "glitch_ring": "< ON >" if variant == "pc" else "< OFF >"}
+            expect = {"overlay": "< On >", "aspect": "< 16:9 >", "stick_dead": "< 50% >",
+                      "balance_set": "< Saturn >", "scale": "< 7 >" if variant == "pc" else "< 2 >",
+                      "glitch_ring": "< On >" if variant == "pc" else "< Off >"}
             for row, value in expect.items():
                 assert got[row] == value, f"{variant} {row}: {got[row]!r}, wanted {value!r}"
             for row in ("editor", "minimap_x", "look_stick_dead", "fps", "stick_dpad"):
@@ -885,7 +889,7 @@ def menu_bad_files():
         "zero byte": good[:100] + b"\0" + good[101:],
         "version text": good.replace(b'"version": 1', b'"version": "1"'),
         "version 2": good.replace(b'"version": 1', b'"version": 2'),
-        "label number": good.replace(b'"label": "SCALE"', b'"label": 5'),
+        "label number": good.replace(b'"label": "Scale"', b'"label": 5'),
         "rows array": good.replace(b'"rows": {', b'"rows": [', 1),
         "many tokens": b'{"version":1,"x":[' + b",".join([b"1"] * 3000) + b"]}",
         # it keeps the defaults of the built-in file: only the menu is refused
@@ -1047,14 +1051,14 @@ def t_menu_json_custom(_o):
         aspect = rows.pop(at("display\taspect\t"))  # hidden: defined, listed nowhere
         rows.pop(at("title_image\taspect\t"))
         if not switch:
-            rows.insert(at("display\tback\t") + 1, "display\tpc_note\tFPS (PC)\t< OFF >\tONLY ON THE PC.")
+            rows.insert(at("display\tback\t") + 1, "display\tpc_note\tFPS (PC)\t< Off >\tONLY ON THE PC.")
         rows.insert(at("qol\twarp_map\t") + 1,
-                    "qol\tquick_item\tPOCKET ITEM\t< ON >\tTHE POCKET SLOT OF THE EQUIP SCREEN.")
+                    "qol\tquick_item\tPOCKET ITEM\t< On >\tTHE POCKET SLOT OF THE EQUIP SCREEN.")
         rows[at("controls\trumble\t") + 1:at("controls\trumble\t") + 1] = [
             "controls\trumble_strength\tRUMBLE STRENGTH\t< 100% >\tVIBRATION STRENGTH IN PERCENT.",
-            "controls\tstereo_pan\tSTEREO PAN\t< STRONG >\tSOUND PANNING."]
+            "controls\tstereo_pan\tSTEREO PAN\t< Strong >\tSOUND PANNING."]
         rows.insert(at("none\t"), aspect.replace("display\t", "none\t", 1))  # defined before the others
-        rows.append("none\tnot_listed\tNOT LISTED\t< ON >\tH")
+        rows.append("none\tnot_listed\tNOT LISTED\t< On >\tH")
         return "\n".join(head + rows) + "\n"
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -1157,8 +1161,8 @@ def t_menu_lang(_o):
                 assert "texts" in err and "ignored" not in err and "skipped" not in err, err[-600:]
                 done += 1
         langs = [l for l in ("en", "uk", "es") if not (l == "es" and not es_pack.is_dir())]
-        # a changed label, a changed help; en upper-cases and drops the letter it has no font for
-        want = {"en": ("shut é", "SHUT ", "SHUT IT."), "uk": ("ТЕСТ", "34 25 23 34", "34 25 23 34"),
+        # a changed label, a changed help; en drops the letter it has no font for
+        want = {"en": ("shut é", "shut ", "shut it."),"uk": ("ТЕСТ", "34 25 23 34", "34 25 23 34"),
                 "es": ("ТЕСТ", None, None)}
         for lang in langs:
             if lang == "es":  # es has no Cyrillic cells: Latin letters, which are the same cells in uk

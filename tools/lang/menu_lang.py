@@ -157,7 +157,7 @@ def w(name, en):
 
 
 def toggle():
-    return [["< ", w("P_ON", "ON"), " >"], ["< ", w("P_OFF", "OFF"), " >"]]
+    return [["< ", w("P_ON", "On"), " >"], ["< ", w("P_OFF", "Off"), " >"]]
 
 
 def value_variants(row, keys, names):
@@ -165,63 +165,63 @@ def value_variants(row, keys, names):
     h, ini, kind = row.get("handler", ""), row.get("ini", ""), row["type"]
     out = None
     if h == "scale":
-        out = [["< ", w("P_MAX", "MAX")], ["< ", w("P_AUTO", "AUTO")], ["< 8 >"]]
+        out = [["< ", w("P_MAX", "Max")], ["< ", w("P_AUTO", "Auto")], ["< 8 >"]]
     elif h == "aspect":
-        out = [["< ", w("P_AUTO", "AUTO"), " >"]] + [["< " + n.upper() + " >"] for n in keys["aspect"][1][1:]]
+        out = [["< ", w("P_AUTO", "Auto"), " >"]] + [["< " + n[:1].upper() + n[1:] + " >"] for n in keys["aspect"][1][1:]]
     elif h == "fullscreen" or h == "stitch":
         out = toggle()
         if h == "stitch":
-            out.append(out[0] + [" ", w(265, "NEXT STAGE")])
+            out.append(out[0] + [" ", w(265, "Next stage")])
     elif h == "language":
-        names = [w(n, en) for n, en in (("P_LANG_EN", "ENGLISH"), ("P_LANG_UK", "UKRAINIAN"), ("P_LANG_ES", "SPANISH"))]
-        out = [["< ", n, " >"] for n in names] + [["< ", n, " >", " ", w("P_RESTART", "RESTART")] for n in names]
+        names = [w(n, en) for n, en in (("P_LANG_EN", "English"), ("P_LANG_UK", "Ukrainian"), ("P_LANG_ES", "Spanish"))]
+        out = [["< ", n, " >"] for n in names] + [["< ", n, " >", " ", w("P_RESTART", "Restart")] for n in names]
     elif h == "voice":
-        out = [["< PS1 ", w("P_LANG_EN", "ENGLISH"), " >"], ["< ", w("P_JAPANESE", "JAPANESE"), " >"],
-               ["< PSP ", w("P_LANG_EN", "ENGLISH"), " >"]]
+        out = [["< PS1 ", w("P_LANG_EN", "English"), " >"], ["< ", w("P_JAPANESE", "Japanese"), " >"],
+               ["< PSP ", w("P_LANG_EN", "English"), " >"]]
     elif h == "music":
-        out = [["< ", w("P_ORIGINAL", "ORIGINAL"), " >"], ["< ", w("P_ENHANCED", "ENHANCED"), " >"],
-               ["  ", w("P_ORIGINAL", "ORIGINAL"), " ", w("P_NOFILES", "NO FILES")]]
+        out = [["< ", w("P_ORIGINAL", "Original"), " >"], ["< ", w("P_ENHANCED", "Enhanced"), " >"],
+               ["  ", w("P_ORIGINAL", "Original"), " ", w("P_NOFILES", "No files")]]
     elif h == "buttons":
-        out = [["< ", w("P_AUTO", "AUTO"), ": NINTENDO >"], ["< NINTENDO >"], ["< XBOX >"], ["< PLAYSTATION >"]]
+        out = [["< ", w("P_AUTO", "Auto"), ": Nintendo >"], ["< Nintendo >"], ["< Xbox >"], ["< PlayStation >"]]
     elif h == "confirm":
-        out = [["< ", w("P_AUTO", "AUTO"), ": ", MARK_PART, " >"], ["< ", MARK_PART, " >"]]
+        out = [["< ", w("P_AUTO", "Auto"), ": ", MARK_PART, " >"], ["< ", MARK_PART, " >"]]
     elif h == "look_range":
-        out = [["< %d >" % v] for v in (1, 48, 120)] + [["< ", w("P_OFF", "OFF"), " >"]]
+        out = [["< %d >" % v] for v in (1, 48, 120)] + [["< ", w("P_OFF", "Off"), " >"]]
     elif h == "minimap_size":
-        out = [["< " + n.upper() + " >"] for n in keys["minimap_size"][1]]
+        out = [["< " + n[:1].upper() + n[1:] + " >"] for n in keys["minimap_size"][1]]
     elif h == "relic_switch":
-        out = [["< ", w("P_ORIGINAL", "STOCK"), " >"], ["< ", w(262, "MODERN"), " >"]]
+        out = [["< ", w("P_ORIGINAL", "Stock"), " >"], ["< ", w(262, "Modern"), " >"]]
     elif h == "rumble":
-        out = [["< ", w("P_OFF", "OFF"), " >"], ["< ", w("P_RUMBLE_DAMAGE", "DAMAGE"), " >"],
-               ["< ", w("P_RUMBLE_SOUND", "SOUND"), " >"]]
+        out = [["< ", w("P_OFF", "Off"), " >"], ["< ", w("P_RUMBLE_DAMAGE", "Damage"), " >"],
+               ["< ", w("P_RUMBLE_SOUND", "Sound"), " >"]]
     elif h == "rumble_balance":
         out = [["< ", w("P_RUMBLE_L", "L"), "100 ", w("P_RUMBLE_R", "R"), "100 >"]]
     elif h == "cheat_character":
-        out = [["< ", w(n, en), " >"] for n, en in (("P_GAME", "GAME"), ("P_ALUCARD", "ALUCARD"), ("P_RICHTER", "RICHTER"),
-                                                    ("P_MARIA_PSP", "MARIA (PSP)"), ("P_MARIA_SATURN", "MARIA (SATURN)"))]
+        out = [["< ", w(n, en), " >"] for n, en in (("P_GAME", "Game"), ("P_ALUCARD", "Alucard"), ("P_RICHTER", "Richter"),
+                                                    ("P_MARIA_PSP", "Maria (PSP)"), ("P_MARIA_SATURN", "Maria (Saturn)"))]
     elif h == "balance_set":
-        out = [["< ", w("P_BALANCE_" + n, n), " >"] for n in ("PORT", "PS1", "SATURN", "CUSTOM")]
+        out = [["< ", w("P_BALANCE_" + n.upper(), n), " >"] for n in ("Port", "PS1", "Saturn", "Custom")]
     elif h.startswith("balance_"):
-        out = [["< ", w("P_BALANCE_PS1", "PS1"), " >"], ["< ", w("P_BALANCE_SATURN", "SATURN"), " >"]]
+        out = [["< ", w("P_BALANCE_PS1", "PS1"), " >"], ["< ", w("P_BALANCE_SATURN", "Saturn"), " >"]]
     elif h == "jp_cards":
-        out = [["< ", w(261, "EXTRA"), " >"], ["< ", w("P_JP_CARDS", "JAPANESE"), " >"], ["< ", w("P_OFF", "OFF"), " >"]]
+        out = [["< ", w(261, "Extra"), " >"], ["< ", w("P_JP_CARDS", "Japanese"), " >"], ["< ", w("P_OFF", "Off"), " >"]]
     if out is None:  # generic rows: the ini key gives the values
         key = keys.get(ini)
         if kind == "toggle":
             out = toggle()
             if ini.startswith("cheat_") and key and key[0] == "number" and key[2] == 2:
-                out.append(["< ", w(651, "SESSION"), " >"])
+                out.append(["< ", w(651, "Session"), " >"])
         elif kind == "number" and key and key[0] == "number":
             fmt = row.get("format", "< %d >")
             # the ends, 0, and the largest number of each digit count in between
             vals = {key[1], key[2]} | {v for v in [0] + [10 ** k - 1 for k in range(1, 8)] if key[1] <= v <= key[2]}
             out = [[fmt % v] for v in sorted(vals)]
         elif kind == "choice" and key and key[0] == "choice":
-            out = [["< " + n.upper() + " >"] for n in key[1]]
+            out = [["< " + n[:1].upper() + n[1:] + " >"] for n in key[1]]
         elif kind in ("custom", "action", "category"):
             out = [] if kind != "custom" else [["< ? >"]]
     if row.get("restart") and out and h != "language":
-        out = out + [out[0] + [" ", w("P_RESTART", "RESTART")]]
+        out = out + [out[0] + [" ", w("P_RESTART", "Restart")]]
     return out or []
 
 
@@ -294,7 +294,7 @@ class Words:
     def label_w(self, layout, row, tr):
         label, word, _h, _hw = row_texts(layout, row)
         if tr and row["id"] in tr:
-            return self.text_w(tr[row["id"]], True) if self.lang != "en" else self.text_w(tr[row["id"]].upper())
+            return self.text_w(tr[row["id"]], True) if self.lang != "en" else self.text_w(tr[row["id"]])
         return self.word_w(word, label) if word >= 0 else self.english_w(label)
 
     def help_w(self, layout, row, tr):

@@ -74,34 +74,34 @@ for (const lang of ['en', 'uk', 'es']) {
   doc.rows.stick_dead.format = '%d PERCENT';
   ok(P.toDump('en', P.value(doc, 'stick_dead', 'en', 'pc')) === '35 PERCENT');
   doc.rows.fps.type = 'toggle';
-  ok(P.toDump('en', P.value(doc, 'minimap', 'en', 'pc')) === '< ON >');
+  ok(P.toDump('en', P.value(doc, 'minimap', 'en', 'pc')) === '< On >');
 }
 
 // the values follow the defaults of the layout, for the platform of the preview
 {
   const doc = M.def();
   const val = (id, lang, plat) => P.toDump(lang, P.value(doc, id, lang, plat));
-  ok(M.setDefault(doc, 'overlay', 'both', 1) === null && val('overlay', 'en', 'pc') === '< ON >' && val('overlay', 'en', 'switch') === '< ON >');
-  ok(M.setDefault(doc, 'minimap', 'pc', 0) === null && val('minimap', 'en', 'pc') === '< OFF >' && val('minimap', 'en', 'switch') === '< ON >', 'the PC only');
-  ok(M.setDefault(doc, 'minimap_size', 'switch', '5x3') === null && val('minimap_size', 'en', 'switch') === '< 5X3 >' && val('minimap_size', 'en', 'pc') === '< 4X4 >');
+  ok(M.setDefault(doc, 'overlay', 'both', 1) === null && val('overlay', 'en', 'pc') === '< On >' && val('overlay', 'en', 'switch') === '< On >');
+  ok(M.setDefault(doc, 'minimap', 'pc', 0) === null && val('minimap', 'en', 'pc') === '< Off >' && val('minimap', 'en', 'switch') === '< On >', 'the PC only');
+  ok(M.setDefault(doc, 'minimap_size', 'switch', '5x3') === null && val('minimap_size', 'en', 'switch') === '< 5x3 >' && val('minimap_size', 'en', 'pc') === '< 4x4 >');
   ok(M.setDefault(doc, 'stick_dead', 'both', 50) === null && val('stick_dead', 'en', 'pc') === '< 50% >', val('stick_dead', 'en', 'pc'));
   ok(val('overlay', 'uk', 'pc') !== P.toDump('uk', P.value(M.def(), 'overlay', 'uk', 'pc')), 'uk: the ON word of the pack');
   // the scene of the page draws them
   const qol = doc.cats.findIndex(c => c.id === 'qol');
   const line = plat => P.toDump('en', P.scene(doc, qol, { lang: 'en', plat }).rows.find(r => r.id === 'minimap_size').value);
-  ok(line('pc') === '< 4X4 >' && line('switch') === '< 5X3 >');
+  ok(line('pc') === '< 4x4 >' && line('switch') === '< 5x3 >');
   // scale follows ValScale for both built-in and changed defaults
-  ok(val('scale', 'en', 'pc') === '< MAX' && !P.value(doc, 'scale', 'en', 'pc').approx);
-  ok(M.setDefault(doc, 'scale', 'pc', 3) === null && val('scale', 'en', 'pc') === '< 3 >' && !P.value(doc, 'scale', 'en', 'pc').approx && val('scale', 'en', 'switch') === '< MAX', 'scale 3 on the PC only');
+  ok(val('scale', 'en', 'pc') === '< Max' && !P.value(doc, 'scale', 'en', 'pc').approx);
+  ok(M.setDefault(doc, 'scale', 'pc', 3) === null && val('scale', 'en', 'pc') === '< 3 >' && !P.value(doc, 'scale', 'en', 'pc').approx && val('scale', 'en', 'switch') === '< Max', 'scale 3 on the PC only');
   // a handler the page does not model stays the plain word, marked approximate
   ok(M.setDefault(doc, 'aspect', 'pc', '16:9') === null && val('aspect', 'en', 'pc') === '< 16:9 >' && P.value(doc, 'aspect', 'en', 'pc').approx);
-  ok(M.setDefault(doc, 'fullscreen', 'pc', 0) === null && val('fullscreen', 'en', 'pc') === '< OFF >');
+  ok(M.setDefault(doc, 'fullscreen', 'pc', 0) === null && val('fullscreen', 'en', 'pc') === '< Off >');
   // the built-in Switch value of rewind (0) shows on a rewind row
   M.addRow(doc, { kind: 'key', key: 'rewind' }, 2);
-  ok(val('rewind', 'en', 'pc') === '< ON >' && val('rewind', 'en', 'switch') === '< OFF >', 'rewind: on on the PC, off on the Switch');
+  ok(val('rewind', 'en', 'pc') === '< On >' && val('rewind', 'en', 'switch') === '< Off >', 'rewind: on on the PC, off on the Switch');
   // a reset gives the value of the program, which differs from the built-in menu
   for (const k of Object.keys(doc.defaults)) M.resetDefault(doc, k);
-  ok(val('overlay', 'en', 'pc') === '< OFF >' && val('scale', 'en', 'pc') === '< 5 >' && !P.value(doc, 'scale', 'en', 'pc').approx, val('scale', 'en', 'pc'));
+  ok(val('overlay', 'en', 'pc') === '< Off >' && val('scale', 'en', 'pc') === '< 5 >' && !P.value(doc, 'scale', 'en', 'pc').approx, val('scale', 'en', 'pc'));
 }
 
 // the balance rows follow the balance_set and balance_toggles defaults (Balance_UsesSaturn, Balance_DisplayedSet)
@@ -110,11 +110,14 @@ for (const lang of ['en', 'uk', 'es']) {
   const val = (id, lang) => P.toDump(lang, P.value(doc, id, lang, 'pc'));
   const bal = Object.keys(doc.rows).filter(id => (M.HANDLERS.get(doc.rows[id].handler) || {}).balance);
   ok(bal.length === 13, 'balance rows: ' + bal.length);
-  ok(M.setDefault(doc, 'balance_set', 'both', 'saturn') === null && val('balance_set', 'en') === '< SATURN >' && !P.value(doc, 'balance_set', 'en', 'pc').approx);
-  ok(bal.every(id => val(id, 'en') === '< SATURN >'), 'the saturn set: every rule SATURN');
-  ok(val('balance_set', 'uk') !== P.toDump('uk', P.value(M.def(), 'balance_set', 'uk', 'pc')), 'uk: the word of the set');
-  ok(M.setDefault(doc, 'balance_toggles', 'both', 1 << 10) === null && val('balance_set', 'en') === '< CUSTOM >');
-  ok(val('balance_bat_pentagram', 'en') === '< SATURN >' && val('balance_wing_smash', 'en') === '< PS1 >', 'the toggles: one bit each');
+  ok(M.setDefault(doc, 'balance_set', 'both', 'saturn') === null && val('balance_set', 'en') === '< Saturn >' && !P.value(doc, 'balance_set', 'en', 'pc').approx);
+  ok(bal.every(id => val(id, 'en') === '< Saturn >'), 'the saturn set: every rule Saturn');
+  // the built-in default is the Saturn set, so compare with the PS1 set
+  const ps1 = M.def();
+  M.setDefault(ps1, 'balance_set', 'both', 'ps1');
+  ok(val('balance_set', 'uk') !== P.toDump('uk', P.value(ps1, 'balance_set', 'uk', 'pc')), 'uk: the word of the set');
+  ok(M.setDefault(doc, 'balance_toggles', 'both', 1 << 10) === null && val('balance_set', 'en') === '< Custom >');
+  ok(val('balance_bat_pentagram', 'en') === '< Saturn >' && val('balance_wing_smash', 'en') === '< PS1 >', 'the toggles: one bit each');
 }
 
 // the box: the top page (9 rows, en) and the balance page (a long one: a scroll bar)
@@ -149,38 +152,38 @@ for (const lang of ['en', 'uk', 'es']) {
   set('rumble_balance', 'both', -20); ok(val('rumble_balance') === '< L100 R80 >', val('rumble_balance'));
   set('rumble_balance', 'both', 20); ok(val('rumble_balance') === '< L80 R100 >');
   set('rumble_balance', 'both', 0); ok(val('rumble_balance') === '< L100 R100 >');
-  set('buttons', 'both', 'switch'); ok(val('button_marks') === '< NINTENDO >');
-  set('buttons', 'both', 'psx'); ok(val('button_marks') === '< PLAYSTATION >');
-  set('buttons', 'both', 'auto'); ok(val('button_marks', 'en', 'switch') === '< AUTO: PS >', 'the headless dump has the PlayStation set for auto');
+  set('buttons', 'both', 'switch'); ok(val('button_marks') === '< Nintendo >');
+  set('buttons', 'both', 'psx'); ok(val('button_marks') === '< PlayStation >');
+  set('buttons', 'both', 'auto'); ok(val('button_marks', 'en', 'switch') === '< Auto: PS >', 'the headless dump has the PlayStation set for auto');
   set('menu_confirm', 'both', 'east'); ok(val('menu_confirm') === '< \\x02 >', val('menu_confirm'));
   set('menu_confirm', 'both', 'right'); ok(val('menu_confirm') === '< \\x02 >');
   set('menu_confirm', 'both', 'bottom'); ok(val('menu_confirm') === '< \\x03 >');
-  set('menu_confirm', 'both', 'auto'); ok(val('menu_confirm') === '< AUTO: \\x03 >');
-  set('look_stick_range_px', 'both', 0); ok(val('look_stick_range_px') === '< OFF >');
+  set('menu_confirm', 'both', 'auto'); ok(val('menu_confirm') === '< Auto: \\x03 >');
+  set('look_stick_range_px', 'both', 0); ok(val('look_stick_range_px') === '< Off >');
   set('look_stick_range_px', 'both', 77); ok(val('look_stick_range_px') === '< 77 >');
   set('scale', 'both', 1); ok(val('scale') === '  1 >');
-  set('scale', 'both', 'max'); ok(val('scale') === '< MAX' && !P.value(doc, 'scale', 'en', 'pc').approx);
-  set('jp_cards', 'both', 'jp'); ok(val('jp_cards') === '< JAPANESE >');
-  set('jp_cards', 'both', 'off'); ok(val('jp_cards') === '< OFF >');
-  set('rumble', 'both', 'damage'); ok(val('rumble') === '< DAMAGE >');
+  set('scale', 'both', 'max'); ok(val('scale') === '< Max' && !P.value(doc, 'scale', 'en', 'pc').approx);
+  set('jp_cards', 'both', 'jp'); ok(val('jp_cards') === '< Japanese >');
+  set('jp_cards', 'both', 'off'); ok(val('jp_cards') === '< Off >');
+  set('rumble', 'both', 'damage'); ok(val('rumble') === '< Damage >');
   // the voice set is taken as chosen (the clips are assumed): the note of the page says so
-  set('voice', 'both', 'jp'); ok(val('voice_set') === '< JAPANESE >' && P.value(doc, 'voice_set', 'en', 'pc').assumes === 'voice');
-  set('voice', 'both', 'psp'); ok(val('voice_set') === '< PSP ENGLISH >');
-  M.resetDefault(doc, 'voice'); ok(val('voice_set') === '< PS1 ENGLISH >' && !P.value(doc, 'voice_set', 'en', 'pc').assumes);
+  set('voice', 'both', 'jp'); ok(val('voice_set') === '< Japanese >' && P.value(doc, 'voice_set', 'en', 'pc').assumes === 'voice');
+  set('voice', 'both', 'psp'); ok(val('voice_set') === '< PSP English >');
+  M.resetDefault(doc, 'voice'); ok(val('voice_set') === '< PS1 English >' && !P.value(doc, 'voice_set', 'en', 'pc').assumes);
   ok(/The preview assumes the selected voice clips are installed/.test(page) && !/\(scale, aspect, voice\.\.\.\)/.test(page), 'the note of the page');
   // the language: no override shows the viewed language (as the dump); an override shows its word, and a restart when it is not the viewed one
   // a language by its name in the viewed language, never its code (owner)
   const langVal = (l, i, en) => P.toDump(l, P.add(P.word(P.add([], l, '< '), l, P.D.P.P_LANG_EN + i, en), l, ' >'));
-  ok(['en', 'uk', 'es'].every((l, i) => val('language', l) === langVal(l, i, ['ENGLISH', 'UKRAINIAN', 'SPANISH'][i])), 'no override: the viewed language');
+  ok(['en', 'uk', 'es'].every((l, i) => val('language', l) === langVal(l, i, ['English', 'Ukrainian', 'Spanish'][i])), 'no override: the viewed language');
   ok(!/< (EN|UK|ES) >/.test(val('language', 'en')), 'no language code');
   set('language', 'pc', 'es');
-  ok(val('language', 'en', 'pc') === '< SPANISH > RESTART', val('language', 'en', 'pc'));
-  ok(val('language', 'es', 'pc') === langVal('es', 2, 'SPANISH') && val('language', 'en', 'switch') === '< ENGLISH >', 'es default: no restart in es, none on the Switch');
+  ok(val('language', 'en', 'pc') === '< Spanish > Restart', val('language', 'en', 'pc'));
+  ok(val('language', 'es', 'pc') === langVal('es', 2, 'Spanish') && val('language', 'en', 'switch') === '< English >', 'es default: no restart in es, none on the Switch');
   // a row that a saved layout moved, renamed or rewired shows by its handler, not by its id or ini key
   const d2 = M.def();
   d2.rows.look_stick_range_px.ini = 'stick_dead'; d2.rows.moved = { ...d2.rows.rumble_balance }; delete d2.rows.rumble_balance;
   assert.strictEqual(M.setDefault(d2, 'rumble_balance', 'pc', -20), null); assert.strictEqual(M.setDefault(d2, 'look_stick_range_px', 'pc', 0), null);
-  ok(P.toDump('en', P.value(d2, 'moved', 'en', 'pc')) === '< L100 R80 >' && P.toDump('en', P.value(d2, 'look_stick_range_px', 'en', 'pc')) === '< OFF >', 'by the handler');
+  ok(P.toDump('en', P.value(d2, 'moved', 'en', 'pc')) === '< L100 R80 >' && P.toDump('en', P.value(d2, 'look_stick_range_px', 'en', 'pc')) === '< Off >', 'by the handler');
 }
 
 // the game applies different auto button sets and rounds vibration balance during startup.
@@ -195,8 +198,8 @@ for (const lang of ['en', 'uk', 'es']) {
     file.defaults = { all: { rumble_balance: all }, switch: { rumble_balance: sw } };
     const doc = M.parseLayout(JSON.stringify(file)).doc;
     for (const [plat, marks, gameBalance, dumpBalance] of [
-      ['pc', '< AUTO: PS >', pcGame, pcDump],
-      ['switch', '< AUTO: NINTENDO >', swGame, swDump],
+      ['pc', '< Auto: PS >', pcGame, pcDump],
+      ['switch', '< Auto: Nintendo >', swGame, swDump],
     ]) {
       const shown = id => {
         const index = doc.cats.findIndex(c => c.rows.includes(id));
@@ -205,7 +208,7 @@ for (const lang of ['en', 'uk', 'es']) {
       };
       ok(shown('button_marks') === marks, plat + ': auto button set in the scene');
       ok(shown('rumble_balance') === gameBalance, plat + ': startup rumble balance');
-      ok(P.toDump('en', P.value(doc, 'button_marks', 'en', plat)) === '< AUTO: PS >', plat + ': auto button set in the dump');
+      ok(P.toDump('en', P.value(doc, 'button_marks', 'en', plat)) === '< Auto: PS >', plat + ': auto button set in the dump');
       ok(P.toDump('en', P.value(doc, 'rumble_balance', 'en', plat)) === dumpBalance, plat + ': raw rumble balance in the dump');
     }
   }
@@ -352,12 +355,12 @@ if (process.argv.includes('--dump-menu')) {
   const doc = M.def(), root = doc.cats.findIndex(c => c.id === M.TITLE);
   const top = P.titleScene(doc, root, { lang: 'en', plat: 'pc' });
   ok(top.n === P.pageRows(doc, root, 'pc').length && top.head === 'Options', 'title rows, folders too');
-  ok(top.rows.find(r => r.id === 'cat_title_cheats').valueText === '' && top.rows.find(r => r.id === 'cat_title_cheats').labelText === 'CHEATS', 'a folder has its name and no value');
+  ok(top.rows.find(r => r.id === 'cat_title_cheats').valueText === '' && top.rows.find(r => r.id === 'cat_title_cheats').labelText === 'Cheats', 'a folder has its name and no value');
   const p = doc.cats.findIndex(c => c.id === 'title_interface');
   const en = P.titleScene(doc, p, { lang: 'en', plat: 'pc' });
-  ok(en.n === P.pageRows(doc, p, 'pc').length && en.vis === Math.min(11, en.n) && en.head === 'INTERFACE', 'a folder is headed by its name: ' + en.head);
+  ok(en.n === P.pageRows(doc, p, 'pc').length && en.vis === Math.min(11, en.n) && en.head === 'Interface', 'a folder is headed by its name: ' + en.head);
   const t = en.rows.find(r => doc.rows[r.id].type === 'toggle');
-  ok(t && /^(ON|OFF)( |$)/.test(t.valueText), 'a title toggle is a word: ' + (t && t.valueText));
+  ok(t && /^(On|Off)( |$)/.test(t.valueText), 'a title toggle is a word: ' + (t && t.valueText));
   ok(en.rows.find(r => doc.rows[r.id].handler === 'back').valueText === '', 'BACK has no value');
   const last = P.titleScene(doc, p, { lang: 'en', plat: 'pc', selId: en.rows[en.n - 1].id });
   ok(last.sel === en.n - 1 && last.top === en.n - last.vis, 'the selected row is on screen');

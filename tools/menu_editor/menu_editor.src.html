@@ -969,7 +969,7 @@ const MenuModel = (() => {
     while (doc.rows[id]) id = base + '_' + n++;
     return id;
   }
-  const niceName = s => s.replace(/_/g, ' ').toUpperCase().slice(0, LIM.label);
+  const niceName = s => s.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()).slice(0, LIM.label);
   // the row an "Add" entry makes: {kind: 'key', key} or {kind: 'handler', name}
   function newRow(entry) {
     if (entry.kind === 'key') {
@@ -1207,7 +1207,6 @@ function setText(id, field, v) {
     if (v) S.tr.map[trKey(id, field)] = v; else delete S.tr.map[trKey(id, field)];
     return null;
   }
-  v = v.toUpperCase();
   const e = v || field === 'label' ? M.checkLayoutText(field, v) : null; if (e) return e;
   M.setLayoutText(S.doc, id, field, v);
   return null;
@@ -1853,7 +1852,7 @@ function detailsDialog(ref) {
   }
   fld('word', 'Port word', h('input', { type: 'number', min: '-1', max: '9999', value: String(r.word === undefined ? -1 : r.word) }));
   fld('help_word', 'Help port word', h('input', { type: 'number', min: '-1', max: '9999', value: String(r.help_word === undefined ? -1 : r.help_word) }));
-  form.append(h('p', { class: 'usage' }, 'A port word is the number of the Ukrainian and Spanish text in the port table. -1 shows the English text in every language. Labels are capitals.'));
+  form.append(h('p', { class: 'usage' }, 'A port word is the number of the Ukrainian and Spanish text in the port table. -1 shows the English text in every language.'));
   const dk = stripName(r);
   if (dk) form.append(h('div', { class: 'field' }, h('span', {}, `Default of ${dk} (changes at once)`), defaultStrip(dk, true, '0')));
   form.append(h('div', { class: 'btns' }, closeBtn('Cancel'), h('button', { class: 'primary', type: 'submit' }, 'Apply')));
@@ -1863,7 +1862,7 @@ function detailsDialog(ref) {
     let bad = false;
     const fail = (n, m) => { fields[n].err.textContent = m; bad = true; };
     Object.values(fields).forEach(f => { f.err.textContent = ''; });
-    const lab = v('label').value.trim().toUpperCase(), help = v('help').value.trim().toUpperCase();
+    const lab = v('label').value.trim(), help = v('help').value.trim();
     const inherits = r.type === 'category' && M.pageOf(S.doc, r) > 0;
     const le = lab || !inherits ? M.checkLayoutText('label', lab) : null; if (le) fail('label', le);
     const he = help ? M.checkLayoutText('help', help) : null; if (he) fail('help', he);
@@ -1897,7 +1896,7 @@ function menuDialog(into) {
   for (const l of ['uk', 'es', 'en']) { fld(l, `Name (${langName(l)})`, text()); fld(l + '_help', `Help (${langName(l)})`, text()); }
   fld('parent', 'Put it into', h('select', {}, ...S.doc.cats.map((c, i) => h('option', { value: String(i), selected: i === into }, pageTitle(i)))));
   const err = h('div', { class: 'rowerr', role: 'alert' });
-  form.append(h('p', { class: 'usage' }, 'English is capitals, no accents. An empty Ukrainian or Spanish name shows the English one. The new menu has a BACK row; use "Move to..." to put rows into it. An empty menu has a Delete button. A folder of the title screen can be deleted at any time.'),
+  form.append(h('p', { class: 'usage' }, 'English has no accents. An empty Ukrainian or Spanish name shows the English one. The new menu has a BACK row; use "Move to..." to put rows into it. An empty menu has a Delete button. A folder of the title screen can be deleted at any time.'),
     err, h('div', { class: 'btns' }, closeBtn('Cancel'), h('button', { class: 'primary', type: 'submit' }, isFolder ? 'Create folder' : 'Create menu')));
   form.addEventListener('submit', ev => {
     ev.preventDefault();
@@ -1905,7 +1904,7 @@ function menuDialog(into) {
     const trBad = ['uk', 'uk_help', 'es', 'es_help'].map(n => M.checkTrText(v(n))).find(Boolean);
     let made;
     const ok = !trBad && edit(() => {
-      const r = M.addMenu(S.doc, v('en').toUpperCase(), v('en_help').toUpperCase(), +v('parent'));
+      const r = M.addMenu(S.doc, v('en'), v('en_help'), +v('parent'));
       if (r.err) { err.textContent = r.err; return r.err; }
       made = r.id;
       for (const l of ['uk', 'es']) {
@@ -2170,6 +2169,7 @@ const MenuPreview = (() => {
   for (const lang of ['uk', 'es']) CMAP[lang] = new Map(D.serif[lang].cmap);
   const serif = lang => lang !== 'en';
   const cellW = lang => serif(lang) ? SERIF_W : CELL_W;
+  const cap = v => String(v).charAt(0).toUpperCase() + String(v).slice(1);
 
   // ---- text into codes ----------------------------------------------------
   // Add: ASCII onto a line. uk/es: the cell c - 0x20, < and > their own cells, a mark byte FE n
@@ -2195,7 +2195,7 @@ const MenuPreview = (() => {
   }
   // AddT: the translation file's text, else the port word, else the English text
   function addT(out, lang, tr, n, en) {
-    if (tr) return serif(lang) ? cells(out, lang, tr) : add(out, lang, tr.toUpperCase());
+    if (tr) return serif(lang) ? cells(out, lang, tr) : add(out, lang, tr);
     return word(out, lang, n, en);
   }
   // the texts of a row (menu_lang.py row_texts): a category row without a label takes its page's
@@ -2238,37 +2238,37 @@ const MenuPreview = (() => {
     const addValue = (n, en) => add(word(add([], lang, '< '), lang, n, en), lang, ' >');
     switch (handler) {
       case 'scale': // "< MAX" has no closing >, 1 has no left arrow; the AUTO branch is no default (min 1)
-        if (v === 'max') return word(add([], lang, '< '), lang, W.P_MAX, 'MAX');
+        if (v === 'max') return word(add([], lang, '< '), lang, W.P_MAX, 'Max');
         if (v) return add([], lang, `${v > 1 ? '<' : ' '} ${v} >`);
-        return word(add([], lang, '< '), lang, W.P_AUTO, 'AUTO');
+        return word(add([], lang, '< '), lang, W.P_AUTO, 'Auto');
       case 'language': { // no override: the dump asks for the viewed language; an override that is not it waits for a restart
         const names = ['en', 'uk', 'es'], next = MM.defaultChanged(doc, 'language', plat) ? names.indexOf(v) : names.indexOf(lang);
-        const out = addValue(W.P_LANG_EN + next, ['ENGLISH', 'UKRAINIAN', 'SPANISH'][next]);
-        return names[next] === lang ? out : word(add(out, lang, ' '), lang, W.P_RESTART, 'RESTART');
+        const out = addValue(W.P_LANG_EN + next, ['English', 'Ukrainian', 'Spanish'][next]);
+        return names[next] === lang ? out : word(add(out, lang, ' '), lang, W.P_RESTART, 'Restart');
       }
       case 'voice': { // the set as chosen: Voice_SetAvailable (the clips voice/<set>/358.pcm) is assumed true
         // ValVoice: "< PS1 " + ENGLISH + " >", "< " + JAPANESE + " >"
         const i = Math.max(0, ['ps1', 'jp', 'psp'].indexOf(v));
-        const out = add(i === 1 ? word(add([], lang, '< '), lang, W.P_JAPANESE, 'JAPANESE')
-          : word(add([], lang, ['< PS1 ', '', '< PSP '][i]), lang, W.P_LANG_EN, 'ENGLISH'), lang, ' >');
+        const out = add(i === 1 ? word(add([], lang, '< '), lang, W.P_JAPANESE, 'Japanese')
+          : word(add([], lang, ['< PS1 ', '', '< PSP '][i]), lang, W.P_LANG_EN, 'English'), lang, ' >');
         if (i) out.assumes = 'voice';
         return out;
       }
       case 'buttons': {
         const i = ['switch', 'xbox', 'psx'].indexOf(v);
-        if (i >= 0) return addValue(-1, ['NINTENDO', 'XBOX', 'PLAYSTATION'][i]);
-        const name = game && plat === 'switch' ? 'NINTENDO' : 'PS';
-        return add(word(add([], lang, '< '), lang, W.P_AUTO, 'AUTO'), lang, ': ' + name + ' >');
+        if (i >= 0) return addValue(-1, ['Nintendo', 'Xbox', 'PlayStation'][i]);
+        const name = game && plat === 'switch' ? 'Nintendo' : 'PS';
+        return add(word(add([], lang, '< '), lang, W.P_AUTO, 'Auto'), lang, ': ' + name + ' >');
       }
       case 'confirm': {
         const c = confirmOf(doc, plat), out = add([], lang, '< ');
-        if (c.auto) add(word(out, lang, W.P_AUTO, 'AUTO'), lang, ': ');
+        if (c.auto) add(word(out, lang, W.P_AUTO, 'Auto'), lang, ': ');
         return add(add(out, lang, String.fromCharCode(c.dumpEast ? 2 : 3)), lang, ' >');
       }
       case 'look_range':
-        return v ? add([], lang, `< ${v} >`) : addValue(W.P_OFF, 'OFF');
+        return v ? add([], lang, `< ${v} >`) : addValue(W.P_OFF, 'Off');
       case 'rumble':
-        return v === 'sound' ? addValue(W.P_RUMBLE_SOUND, 'SOUND') : v === 'damage' ? addValue(W.P_RUMBLE_DAMAGE, 'DAMAGE') : addValue(W.P_OFF, 'OFF');
+        return v === 'sound' ? addValue(W.P_RUMBLE_SOUND, 'Sound') : v === 'damage' ? addValue(W.P_RUMBLE_DAMAGE, 'Damage') : addValue(W.P_OFF, 'Off');
       case 'rumble_balance': { // Haptic_BalancePercent: the side the balance leans away from is cut by that many percent
         const balance = game ? v - v % 5 : v; // PortIni_Load rounds toward zero.
         const out = word(add([], lang, '< '), lang, W.P_RUMBLE_L, 'L');
@@ -2276,7 +2276,7 @@ const MenuPreview = (() => {
         return add(add(word(out, lang, W.P_RUMBLE_R, 'R'), lang, `${balance < 0 ? 100 + balance : 100}`), lang, ' >');
       }
       case 'jp_cards':
-        return v === 'extra' ? addValue(261, 'EXTRA') : v === 'off' ? addValue(W.P_OFF, 'OFF') : addValue(W.P_JP_CARDS, 'JAPANESE');
+        return v === 'extra' ? addValue(261, 'Extra') : v === 'off' ? addValue(W.P_OFF, 'Off') : addValue(W.P_JP_CARDS, 'Japanese');
     }
     return null;
   }
@@ -2293,24 +2293,24 @@ const MenuPreview = (() => {
     if (hd && VALUE_KINDS.has(hd.kind) && Object.prototype.hasOwnProperty.call(C_KEY, r.handler)) return cValue(doc, r.handler, lang, plat, game);
     const MM = MenuModel, dk = MM.defaultKeyOf(r), dkey = dk && MM.DKEYS.get(dk);
     // 2: a cheat on for this session
-    const onOff = (out, on) => add(word(add(out, lang, '< '), lang, on === 2 ? D.P.P_SESSION : on ? D.P.P_ON : D.P.P_OFF, on === 2 ? 'SESSION' : on ? 'ON' : 'OFF'), lang, ' >');
+    const onOff = (out, on) => add(word(add(out, lang, '< '), lang, on === 2 ? D.P.P_SESSION : on ? D.P.P_ON : D.P.P_OFF, on === 2 ? 'Session' : on ? 'On' : 'Off'), lang, ' >');
     const addValue = (n, en) => add(word(add([], lang, '< '), lang, n, en), lang, ' >');
     // the balance rows (ValBalanceSet, ValBalance and Balance_UsesSaturn of saturn_balance.c): the set and
-    // the toggles decide them; the port set with no toggles is the dump value below
+    // the toggles decide them
     const set = MM.getDefault(doc, 'balance_set', plat), tog = MM.getDefault(doc, 'balance_toggles', plat);
     if (hd && r.handler === 'balance_set') {
       const i = tog >= 0 ? 3 : ['port', 'ps1', 'saturn'].indexOf(set);
-      return addValue(D.P.P_BALANCE_PORT + i, ['PORT', 'PS1', 'SATURN', 'CUSTOM'][i]);
+      return addValue(D.P.P_BALANCE_PORT + i, ['Port', 'PS1', 'Saturn', 'Custom'][i]);
     }
-    if (hd && hd.balance && (set !== 'port' || tog >= 0)) {
-      const sat = tog >= 0 ? (tog & hd.bit) !== 0 : set === 'saturn';
-      return addValue(sat ? D.P.P_BALANCE_SATURN : D.P.P_BALANCE_PS1, sat ? 'SATURN' : 'PS1');
+    if (hd && hd.balance) {
+      const sat = tog >= 0 ? (tog & hd.bit) !== 0 : set === 'saturn' || (set === 'port' && hd.port);
+      return addValue(sat ? D.P.P_BALANCE_SATURN : D.P.P_BALANCE_PS1, sat ? 'Saturn' : 'PS1');
     }
     if (hd && VALUE_KINDS.has(hd.kind)) {
       // the dump values already hold the defaults of the built-in menu
       if (dkey && MM.getDefault(doc, dk, plat) !== MM.getDefault(MM.def(), dk, plat)) {
         const v = MM.getDefault(doc, dk, plat);
-        const out = dkey.type === 'int' && dkey.min === 0 && (dkey.max === 1 || (dk.startsWith('cheat_') && dkey.max === 2)) ? onOff([], v) : add([], lang, '< ' + String(v).toUpperCase() + ' >');
+        const out = dkey.type === 'int' && dkey.min === 0 && (dkey.max === 1 || (dk.startsWith('cheat_') && dkey.max === 2)) ? onOff([], v) : add([], lang, '< ' + cap(v) + ' >');
         out.approx = true;
         return out;
       }
@@ -2326,7 +2326,7 @@ const MenuPreview = (() => {
     if (r.type === 'number') return add(out, lang, (r.format || '< %d >').replace(/%(%|d)/g, (m, x) => x === '%' ? '%' : String(dflt)));
     if (r.type === 'choice') {
       const v = dkey ? MM.getDefault(doc, r.ini, plat) : key.names && dflt >= 0 && dflt < key.names.length ? key.names[dflt] : 'auto';
-      return add(out, lang, '< ' + String(v).toUpperCase() + ' >');
+      return add(out, lang, '< ' + cap(v) + ' >');
     }
     return add(out, lang, '< ? >');
   }
@@ -2417,7 +2417,7 @@ const MenuPreview = (() => {
     top = Math.max(0, Math.min(top, n - vis));
     // Box
     const hl = add([], lang, String.fromCharCode(hint[0]) + ': ');
-    word(hl, lang, D.P.P_OK, 'OK'); add(hl, lang, '   ' + String.fromCharCode(hint[1]) + ': '); word(hl, lang, D.P.P_BACK, 'BACK');
+    word(hl, lang, D.P.P_OK, 'OK'); add(hl, lang, '   ' + String.fromCharCode(hint[1]) + ': '); word(hl, lang, D.P.P_BACK, 'Back');
     let w = serif(lang) ? width(lang, hl) : TEXT_COLS * CELL_W;
     for (let i = top; i < top + vis; i++) w = Math.max(w, width(lang, rows[i].line));
     w = Math.min(w + BORDER * 2 + (bar ? 6 : 0), OV_W - 8);

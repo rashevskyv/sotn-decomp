@@ -1,131 +1,130 @@
 # lang en variant switch
 # category	row	label	value	help
-top	cat_display	DISPLAY	-	SCALE, SHAPE, WINDOW AND TEXTURES.
-top	cat_language_sound	LANGUAGE AND SOUND	-	LANGUAGE, VOICE SET AND MUSIC.
-top	cat_controls	CONTROLS	-	KEYS, BUTTONS, STICKS AND THE PAD.
-top	cat_quality_of_life	IMPROVEMENTS	-	SMALL HELPS: SKIPS, HINTS, SWITCHES.
-top	cat_cheats	CHEATS	-	CHEATS, CHARACTER AND TELEPORT.
-top	cat_developer	DEVELOPER	-	OVERLAY, FPS, EDITOR AND TEST TOOLS.
-top	restart	RESTART	-	START THE GAME AGAIN. PRESS TWICE.
-top	exit_game	EXIT GAME	-	QUIT THE GAME. PRESS TWICE.
-top	close	CLOSE	-	CLOSE THIS MENU.
-display	scale	SCALE	< MAX	PIXEL SIZE OF THE PICTURE. MAX FILLS THE SCREEN.
-display	aspect	ASPECT	< AUTO >	SHAPE OF THE PICTURE INSIDE THE WINDOW.
-display	hd_textures	HD TEXTURES	< ON >	PNG TEXTURE PACKS. APPLIES AT THE NEXT START.
-display	back	BACK	-	GO BACK ONE PAGE.
-language	language	LANGUAGE	< ENGLISH >	GAME LANGUAGE. APPLIES AT THE NEXT START.
-language	voice_set	VOICE SET	< PS1 ENGLISH >	VOICE AND THE MATCHING DIALOGUE SCRIPT.
-language	music_source	MUSIC	  ORIGINAL NO FILES	DISC MUSIC OR ENHANCED MUSIC FILES.
-language	back	BACK	-	GO BACK ONE PAGE.
-controls	key_bindings	EDIT CONTROLS	-	A KEY AND A PAD BUTTON FOR EACH ACTION.
-controls	button_marks	BUTTON PICTURES	< AUTO: PS >	THE BUTTON PICTURES SHOWN IN THE MENUS.
-controls	menu_confirm	MENU CONFIRM	< AUTO: \x03 >	THE PAD BUTTON THAT CONFIRMS AN ACTION.
-controls	stick_dpad	STICK AS D-PAD	< ON >	THE LEFT STICK WORKS AS THE D-PAD.
-controls	stick_dead	STICK DEAD ZONE	< 35% >	LEFT STICK DEAD ZONE, IN PERCENT.
-controls	look_stick_range_px	LOOK RANGE	< 48 >	RIGHT STICK VIEW RANGE IN PIXELS. 0 IS OFF.
-controls	look_stick_dead	LOOK DEAD ZONE	< 20% >	RIGHT STICK DEAD ZONE, IN PERCENT.
-controls	rumble	RUMBLE	< SOUND >	SHAKE ON HP LOSS, OR ALSO ON NEAR SOUNDS.
-controls	rumble_test	RUMBLE TEST	-	LEFT MOTOR, THEN RIGHT. RESULT AT THE TOP.
-controls	back	BACK	-	GO BACK ONE PAGE.
-qol	skip_prologue	SKIP PROLOGUE	< OFF >	A NEW GAME STARTS AT THE CASTLE GATE.
-qol	prologue_fast_forward	PROLOGUE SPEED	< ON >	HOLD THE ACTION BUTTON TO SPEED UP THE PROLOGUE.
-qol	skip_cd_rooms	SKIP CD ROOMS	< ON >	A CD LOADING CORRIDOR IS SKIPPED.
-qol	warp_map	WARP MAP	< ON >	A WARP PORTAL SHOWS A MAP TO PICK THE ROOM.
-qol	dialogue_skip	DIALOGUE SKIP	< ON >	START SKIPS SCENE. ACTION BUTTON ADVANCES TEXT.
-qol	minimap	MINIMAP	< ON >	SHOW EXPLORED ROOMS IN THE CORNER.
-qol	minimap_size	MINIMAP SIZE	< 4X4 >	WIDTH X HEIGHT IN MAP CELLS.
-qol	minimap_x	MINIMAP X	< 0 >	MOVE FROM THE TOP RIGHT CORNER.
-qol	minimap_y	MINIMAP Y	< 0 >	MOVE FROM THE TOP RIGHT CORNER.
-qol	show_loading_text	LOADING TEXT	< OFF >	SHOW NOW LOADING WHILE A STAGE LOADS.
-qol	back	BACK	-	GO BACK ONE PAGE.
-cheats	cheat_refill	HP MP HEARTS	< OFF >	ALWAYS FULL. A SAVE KEEPS THE VALUES.
-cheats	cheat_invincible	NO DAMAGE	< OFF >	ACTS AT ONCE. YOU CAN TURN IT OFF HERE.
-cheats	cheat_walls	MIST WALLS	< OFF >	MIST FORM PASSES THROUGH WALLS.
-cheats	cheat_items	ALL ITEMS	< OFF >	ALL ITEMS. OFF DOES NOT TAKE THEM BACK.
-cheats	cheat_character	CHARACTER	< GAME >	LEFT AND RIGHT PICK. OK APPLIES AT ONCE.
-cheats	cheat_teleport	TELEPORT	-	OPEN THE CASTLE MAP AND WARP.
-cheats	map_100	100% MAP	< OFF >	BOTH MAPS. OFF DOES NOT HIDE THEM AGAIN.
-cheats	cheat_max_level	MAX LEVEL	< OFF >	LEVEL 99 FOR ALL. OFF DOES NOT LOWER IT.
-cheats	back	BACK	-	GO BACK ONE PAGE.
-developer	overlay	OVERLAY	< OFF >	THE CORNER SHOWS STAGE, ROOM AND CHEATS.
-developer	fps	FPS	< OFF >	THE CORNER SHOWS FRAMES PER SECOND.
-developer	editor	EDITOR	< OFF >	HTTP TILE EDITOR ON PORT 8080.
-developer	room_stitch	ROOM STITCH	< OFF >	SIDE ROOMS PLAY AS ONE WIDE ROOM. A TEST.
-developer	cat_balance	BALANCE	-	PS1 OR SATURN RULES, ONE BY ONE.
-developer	cat_vibration	VIBRATION	-	STRENGTH AND SIDES OF THE VIBRATION.
-developer	cat_recording	RECORDING AND BUGS	-	BUG FRAMES, INPUT RECORDING AND HD LOGS.
-developer	back	BACK	-	GO BACK ONE PAGE.
-balance	balance_set	BALANCE SET	< PORT >	LOAD ALL VALUES FROM THE CHOSEN SET.
-balance	balance_sword_iframes	SWORD HIT DELAY	< SATURN >	ENEMIES STAY INVULNERABLE FOR 14 OR 21 FRAMES.
-balance	balance_terminus_est	TERMINUS EST	< PS1 >	CHOOSE THE LOOK OF THE TERMINUS EST SLASH.
-balance	balance_mourneblade	MOURNEBLADE	< PS1 >	CHOOSE THE LOOK OF THE MOURNEBLADE SLASH.
-balance	balance_great_sword	GREAT SWORD LOCK	< SATURN >	RECOVERY AFTER ATTACK IS 18 OR 16 FRAMES.
-balance	balance_bare_hand	BARE-HAND REACH	< PS1 >	SATURN INCREASES UNARMED REACH.
-balance	balance_holy_rod	HOLY ROD CROUCH	< SATURN >	CROUCHING HIT REACH IS 15 OR 22 PIXELS.
-balance	balance_star_flail	STAR FLAIL WIDTH	< PS1 >	HIT ZONE IS 16 OR 14 PIXELS WIDE.
-balance	balance_runesword	RUNESWORD SHOT	< PS1 >	THE SHOT HIT ZONE IS 4X4 OR 6X6 PIXELS.
-balance	balance_bat_pentagram	BAT PENTAGRAM	< PS1 >	SHARDS LAST 128 OR 160 FRAMES.
-balance	balance_basilard	BASILARD REACH	< SATURN >	SATURN CHANGES THE REACH AND LAST FRAME.
-balance	balance_nunchaku	NUNCHAKU WIDTH	< PS1 >	HIT ZONE IS 18 OR 10 PIXELS WIDE.
-balance	balance_crouch_backdash	CROUCH BACKDASH	< PS1 >	SATURN ALLOWS BACKDASH WHILE STANDING UP.
-balance	balance_wing_smash	WING SMASH	< PS1 >	SATURN STARTS FASTER AND HAS NO TIMER.
-balance	back	BACK	-	GO BACK ONE PAGE.
-vibration	rumble_min	RUMBLE MIN	< 1% >	WEAKEST VIBRATION THAT IS STILL SENT, IN PERCENT.
-vibration	rumble_max	RUMBLE MAX	< 7% >	STRONGEST VIBRATION, IN PERCENT. LOWER IS SOFTER.
-vibration	rumble_balance	RUMBLE BALANCE	< L100 R100 >	LEFT OR RIGHT STRONGER. SWITCH ONLY.
-vibration	back	BACK	-	GO BACK ONE PAGE.
-recording	glitch_save	SAVE BUG FRAMES	-	LAST 7 S TO A RING FILE, 30 S TO PNGS. HOLD L3.
-recording	glitch_ring	GLITCH RING	< OFF >	KEEP RECENT FRAMES IN MEMORY.
-recording	auto_record	AUTO RECORDING	< OFF >	RECORD INPUT FOR BUGS. APPLIES AT THE NEXT START.
-recording	hd_dump	HD DUMP	< OFF >	WRITE DRAWN PICTURES TO FILES FOR ARTISTS.
-recording	hd_stats	HD STATS	< OFF >	LOG FRAME TIMES AND HD COUNTS.
-recording	back	BACK	-	GO BACK ONE PAGE.
-title_options	language	LANGUAGE	< ENGLISH >	GAME LANGUAGE. APPLIES AT THE NEXT START.
-title_options	cat_title_image	IMAGE	-	SCALE, SHAPE, WINDOW AND TEXTURES.
-title_options	cat_title_sound	SOUND	-	VOICE SET AND MUSIC.
-title_options	cat_title_controls	CONTROLS	-	KEYS, BUTTONS, STICKS AND THE PAD.
-title_options	cat_title_interface	INTERFACE	-	MINIMAP, HINTS AND SCREEN TEXT.
-title_options	cat_title_improvements	IMPROVEMENTS	-	SMALL HELPS: SKIPS, HINTS, SWITCHES.
-title_options	cat_title_cheats	CHEATS	-	ON STAYS. SESSION ENDS WITH THE GAME. A SAVE KEEPS THEM.
-title_options	back	BACK	-	GO BACK ONE PAGE.
-title_image	scale	SCALE	< MAX	PIXEL SIZE OF THE PICTURE. MAX FILLS THE SCREEN.
-title_image	aspect	ASPECT	< AUTO >	SHAPE OF THE PICTURE INSIDE THE WINDOW.
-title_image	hd_textures	HD TEXTURES	< ON >	PNG TEXTURE PACKS. APPLIES AT THE NEXT START.
-title_image	menu_fill_screen	MENU FILL	< ON >	PAUSE MENUS FILL A WIDE SCREEN.
-title_image	room_edge_fade	ROOM EDGE FADE	< ON >	BLACK PAST THE ROOM EDGE, THE EDGE FADES.
-title_image	back	BACK	-	GO BACK ONE PAGE.
-title_sound	voice_set	VOICE SET	< PS1 ENGLISH >	VOICE AND THE MATCHING DIALOGUE SCRIPT.
-title_sound	music_source	MUSIC	  ORIGINAL NO FILES	DISC MUSIC OR ENHANCED MUSIC FILES.
-title_sound	back	BACK	-	GO BACK ONE PAGE.
-title_controls	key_bindings	EDIT CONTROLS	-	A KEY AND A PAD BUTTON FOR EACH ACTION.
-title_controls	button_marks	BUTTON PICTURES	< AUTO: PS >	THE BUTTON PICTURES SHOWN IN THE MENUS.
-title_controls	menu_confirm	MENU CONFIRM	< AUTO: \x03 >	THE PAD BUTTON THAT CONFIRMS AN ACTION.
-title_controls	stick_dpad	STICK AS D-PAD	< ON >	THE LEFT STICK WORKS AS THE D-PAD.
-title_controls	stick_dead	STICK DEAD ZONE	< 35% >	LEFT STICK DEAD ZONE, IN PERCENT.
-title_controls	look_stick_range_px	LOOK RANGE	< 48 >	RIGHT STICK VIEW RANGE IN PIXELS. 0 IS OFF.
-title_controls	rumble	RUMBLE	< SOUND >	SHAKE ON HP LOSS, OR ALSO ON NEAR SOUNDS.
-title_controls	rumble_test	RUMBLE TEST	-	LEFT MOTOR, THEN RIGHT. RESULT AT THE TOP.
-title_controls	back	BACK	-	GO BACK ONE PAGE.
-title_interface	minimap	MINIMAP	< ON >	SHOW EXPLORED ROOMS IN THE CORNER.
-title_interface	relic_hint	RELIC HINT	< ON >	A NOTE WHEN YOU PICK UP A NEW RELIC.
-title_interface	map_hero_pulse	HERO ROOM PULSE	< ON >	A RING PULSES ROUND YOUR ROOM ON THE MAP.
-title_interface	hud_liquid	LIQUID MOTION	< ON >	THE HEARTS LIQUID WAVES, FOAMS AND SPLASHES.
-title_interface	relic_toggle	RELIC SWITCH	< MODERN >	THE LOOK OF THE RELIC SWITCH.
-title_interface	show_loading_text	LOADING TEXT	< OFF >	SHOW NOW LOADING WHILE A STAGE LOADS.
-title_interface	back	BACK	-	GO BACK ONE PAGE.
-title_improvements	skip_prologue	SKIP PROLOGUE	< OFF >	A NEW GAME STARTS AT THE CASTLE GATE.
-title_improvements	prologue_fast_forward	PROLOGUE SPEED	< ON >	HOLD THE ACTION BUTTON TO SPEED UP THE PROLOGUE.
-title_improvements	dialogue_skip	DIALOGUE SKIP	< ON >	START SKIPS SCENE. ACTION BUTTON ADVANCES TEXT.
-title_improvements	skip_cd_rooms	SKIP CD ROOMS	< ON >	A CD LOADING CORRIDOR IS SKIPPED.
-title_improvements	warp_map	WARP MAP	< ON >	A WARP PORTAL SHOWS A MAP TO PICK THE ROOM.
-title_improvements	jp_cards	JP CARDS	< EXTRA >	JP FAMILIAR CARDS. APPLIES AT THE NEXT START.
-title_improvements	back	BACK	-	GO BACK ONE PAGE.
-title_cheats	cheat_invincible	NO DAMAGE	< OFF >	ACTS AT ONCE. YOU CAN TURN IT OFF HERE.
-title_cheats	cheat_refill	HP MP HEARTS	< OFF >	ALWAYS FULL. A SAVE KEEPS THE VALUES.
-title_cheats	cheat_walls	MIST WALLS	< OFF >	MIST FORM PASSES THROUGH WALLS.
-title_cheats	cheat_items	ALL ITEMS	< OFF >	ALL ITEMS. OFF DOES NOT TAKE THEM BACK.
-title_cheats	map_100	100% MAP	< OFF >	BOTH MAPS. OFF DOES NOT HIDE THEM AGAIN.
-title_cheats	cheat_max_level	MAX LEVEL	< OFF >	LEVEL 99 FOR ALL. OFF DOES NOT LOWER IT.
-title_cheats	back	BACK	-	GO BACK ONE PAGE.
-none	elevator_front	ELEVATOR ORNAMENTS	< ON >	THE LABORATORY ELEVATOR LATTICE DRAWS IN FRONT.
-none	sound_rumble_panel	SOUND/RUMBLE PANEL	< OFF >	SFX METERS AND SOURCE MARKS AT THE BOTTOM.
+top	cat_display	Display	-	Scale, shape, window and textures.
+top	cat_language_sound	Language and sound	-	Language, voice set and music.
+top	cat_controls	Controls	-	Keys, buttons, sticks and the pad.
+top	cat_quality_of_life	Improvements	-	Small helps: skips, hints, switches.
+top	cat_cheats	Cheats	-	Cheats, character and teleport.
+top	cat_developer	Developer	-	Overlay, FPS, editor and test tools.
+top	restart	Restart	-	Start the game again. Press twice.
+top	exit_game	Exit game	-	Quit the game. Press twice.
+top	close	Close	-	Close this menu.
+display	scale	Scale	< Max	Pixel size of the picture. Max fills the screen.
+display	aspect	Aspect	< Auto >	Shape of the picture inside the window.
+display	hd_textures	HD textures	< On >	PNG texture packs. Applies at the next start.
+display	back	Back	-	Go back one page.
+language	language	Language	< English >	Game language. Applies at the next start.
+language	voice_set	Voice set	< PS1 English >	Voice and the matching dialogue script.
+language	music_source	Music	  Original No files	Disc music or enhanced music files.
+language	back	Back	-	Go back one page.
+controls	key_bindings	Edit controls	-	A key and a pad button for each action.
+controls	button_marks	Button pictures	< Auto: PS >	The button pictures shown in the menus.
+controls	menu_confirm	Menu confirm	< Auto: \x03 >	The pad button that confirms an action.
+controls	stick_dpad	Stick as D-pad	< On >	The left stick works as the D-pad.
+controls	stick_dead	Stick dead zone	< 35% >	Left stick dead zone, in percent.
+controls	look_stick_range_px	Look range	< 48 >	Right stick view range in pixels. 0 is off.
+controls	look_stick_dead	Look dead zone	< 20% >	Right stick dead zone, in percent.
+controls	rumble	Rumble	< Sound >	Shake on HP loss, or also on near sounds.
+controls	rumble_test	Rumble test	-	Left motor, then right. Result at the top.
+controls	back	Back	-	Go back one page.
+qol	skip_prologue	Skip prologue	< Off >	A new game starts at the castle gate.
+qol	prologue_fast_forward	Prologue speed	< On >	Hold the action button to speed up the prologue.
+qol	skip_cd_rooms	Skip CD rooms	< On >	A CD loading corridor is skipped.
+qol	warp_map	Warp map	< On >	A warp portal shows a map to pick the room.
+qol	dialogue_skip	Dialogue skip	< On >	Start skips scene. Action button advances text.
+qol	minimap	Minimap	< On >	Show explored rooms in the corner.
+qol	minimap_size	Minimap size	< 4x4 >	Width x height in map cells.
+qol	minimap_x	Minimap X	< 0 >	Move from the top right corner.
+qol	minimap_y	Minimap Y	< 0 >	Move from the top right corner.
+qol	show_loading_text	Loading text	< Off >	Show Now Loading while a stage loads.
+qol	back	Back	-	Go back one page.
+cheats	cheat_refill	God mode	< Off >	Always full. A save keeps the values.
+cheats	cheat_invincible	No damage	< Off >	Acts at once. You can turn it off here.
+cheats	cheat_walls	Mist walls	< Off >	Mist form passes through walls.
+cheats	cheat_items	All items	< Off >	All items. Off does not take them back.
+cheats	cheat_character	Change character	< Game >	Left and right pick. OK applies at once.
+cheats	map_100	100% map	< Off >	Both maps at 100%. Off does not hide them.
+cheats	cheat_max_level	Max level	< Off >	Alucard and all familiars go to level 99.
+cheats	cheat_teleport	Teleport	-	Go to a chosen room of the castle.
+cheats	back	Back	-	Go back one page.
+developer	overlay	Overlay	< Off >	The corner shows stage, room and cheats.
+developer	fps	FPS	< Off >	The corner shows frames per second.
+developer	editor	Editor	< Off >	HTTP tile editor on port 8080.
+developer	room_stitch	Room stitch	< Off >	Side rooms play as one wide room. A test.
+developer	cat_balance	Balance	-	PS1 or Saturn rules, one by one.
+developer	cat_vibration	Vibration	-	Strength and sides of the vibration.
+developer	cat_recording	Recording and bugs	-	Bug frames, input recording and HD logs.
+developer	back	Back	-	Go back one page.
+balance	balance_set	Balance preset	< Saturn >	Load all values from the chosen set.
+balance	balance_sword_iframes	Sword hit delay	< Saturn >	Enemies stay invulnerable for 14 or 21 frames.
+balance	balance_terminus_est	Terminus Est: slash	< Saturn >	Choose the look of the Terminus Est slash.
+balance	balance_mourneblade	Mourneblade: slash	< Saturn >	Choose the look of the Mourneblade slash.
+balance	balance_great_sword	Great Sword: lock	< Saturn >	Recovery after attack is 18 or 16 frames.
+balance	balance_bare_hand	Bare-hand reach	< Saturn >	Saturn increases unarmed reach.
+balance	balance_holy_rod	Holy Rod: crouch	< Saturn >	Crouching hit reach is 15 or 22 pixels.
+balance	balance_star_flail	Star Flail: width	< Saturn >	Hit zone is 16 or 14 pixels wide.
+balance	balance_runesword	Runesword: shot	< Saturn >	The shot hit zone is 4x4 or 6x6 pixels.
+balance	balance_bat_pentagram	Bat pentagram	< Saturn >	Shards last 128 or 160 frames.
+balance	balance_basilard	Basilard: reach	< Saturn >	Saturn changes the reach and last frame.
+balance	balance_nunchaku	Nunchaku: width	< Saturn >	Hit zone is 18 or 10 pixels wide.
+balance	balance_crouch_backdash	Crouch backdash	< Saturn >	Saturn allows backdash while standing up.
+balance	balance_wing_smash	Wing smash	< Saturn >	Saturn starts faster and has no timer.
+balance	back	Back	-	Go back one page.
+vibration	rumble_min	Rumble min	< 1% >	Weakest vibration that is still sent, in percent.
+vibration	rumble_max	Rumble max	< 7% >	Strongest vibration, in percent. Lower is softer.
+vibration	rumble_balance	Rumble balance	< L100 R100 >	Left or right stronger. Switch only.
+vibration	back	Back	-	Go back one page.
+recording	glitch_save	Save bug frames	-	Last 7 s to a ring file, 30 s to PNGs. Hold L3.
+recording	glitch_ring	Glitch ring	< Off >	Keep recent frames in memory.
+recording	auto_record	Auto recording	< Off >	Record input for bugs. Applies at the next start.
+recording	hd_dump	HD dump	< Off >	Write drawn pictures to files for artists.
+recording	hd_stats	HD stats	< Off >	Log frame times and HD counts.
+recording	back	Back	-	Go back one page.
+title_options	language	Language	< English >	Game language. Applies at the next start.
+title_options	cat_title_image	Image	-	Scale, shape, window and textures.
+title_options	cat_title_sound	Sound	-	Voice set and music.
+title_options	cat_title_controls	Controls	-	Keys, buttons, sticks and the pad.
+title_options	cat_title_interface	Interface	-	Minimap, hints and screen text.
+title_options	cat_title_improvements	Improvements	-	Small helps: skips, hints, switches.
+title_options	cat_title_cheats	Cheats	-	On stays. Session ends with the game. A save keeps them.
+title_options	back	Back	-	Go back one page.
+title_image	scale	Scale	< Max	Pixel size of the picture. Max fills the screen.
+title_image	aspect	Aspect	< Auto >	Shape of the picture inside the window.
+title_image	hd_textures	HD textures	< On >	PNG texture packs. Applies at the next start.
+title_image	menu_fill_screen	Menu fill	< On >	Pause menus fill a wide screen.
+title_image	back	Back	-	Go back one page.
+title_sound	voice_set	Voice set	< PS1 English >	Voice and the matching dialogue script.
+title_sound	music_source	Music	  Original No files	Disc music or enhanced music files.
+title_sound	back	Back	-	Go back one page.
+title_controls	key_bindings	Edit controls	-	A key and a pad button for each action.
+title_controls	button_marks	Button pictures	< Auto: PS >	The button pictures shown in the menus.
+title_controls	menu_confirm	Menu confirm	< Auto: \x03 >	The pad button that confirms an action.
+title_controls	stick_dpad	Stick as D-pad	< On >	The left stick works as the D-pad.
+title_controls	stick_dead	Stick dead zone	< 35% >	Left stick dead zone, in percent.
+title_controls	look_stick_range_px	Look range	< 48 >	Right stick view range in pixels. 0 is off.
+title_controls	rumble	Rumble	< Sound >	Shake on HP loss, or also on near sounds.
+title_controls	rumble_test	Rumble test	-	Left motor, then right. Result at the top.
+title_controls	back	Back	-	Go back one page.
+title_interface	minimap	Minimap	< On >	Show explored rooms in the corner.
+title_interface	relic_hint	Relic hint	< On >	A note when you pick up a new relic.
+title_interface	map_hero_pulse	Hero room pulse	< On >	A ring pulses round your room on the map.
+title_interface	hud_liquid	Liquid motion	< On >	The hearts liquid waves, foams and splashes.
+title_interface	relic_toggle	Relic switch	< Modern >	The look of the relic switch.
+title_interface	show_loading_text	Loading text	< Off >	Show Now Loading while a stage loads.
+title_interface	back	Back	-	Go back one page.
+title_improvements	skip_prologue	Skip prologue	< Off >	A new game starts at the castle gate.
+title_improvements	prologue_fast_forward	Prologue speed	< On >	Hold the action button to speed up the prologue.
+title_improvements	dialogue_skip	Dialogue skip	< On >	Start skips scene. Action button advances text.
+title_improvements	skip_cd_rooms	Skip CD rooms	< On >	A CD loading corridor is skipped.
+title_improvements	warp_map	Warp map	< On >	A warp portal shows a map to pick the room.
+title_improvements	jp_cards	JP cards	< Extra >	JP familiar cards. Applies at the next start.
+title_improvements	back	Back	-	Go back one page.
+title_cheats	cheat_invincible	No damage	< Off >	Acts at once. You can turn it off here.
+title_cheats	cheat_refill	God mode	< Off >	Always full. A save keeps the values.
+title_cheats	cheat_walls	Mist walls	< Off >	Mist form passes through walls.
+title_cheats	cheat_items	All items	< Off >	All items. Off does not take them back.
+title_cheats	map_100	100% map	< Off >	Both maps at 100%. Off does not hide them.
+title_cheats	cheat_max_level	Max level	< Off >	Alucard and all familiars go to level 99.
+title_cheats	back	Back	-	Go back one page.
+none	elevator_front	Elevator ornaments	< On >	The laboratory elevator lattice draws in front.
+none	sound_rumble_panel	Sound/rumble panel	< Off >	SFX meters and source marks at the bottom.

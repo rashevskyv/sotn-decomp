@@ -115,7 +115,7 @@ How a text is coded when the file is read:
 | Run | Result |
 |-----|--------|
 | uk, es | Font cell codes of the serif menu font, made with `cmap.bin` of the language pack (below). Case is kept. A letter with no cell is dropped. |
-| en | Upper case ASCII for the 5x7 font. Any other character is dropped. |
+| en | ASCII for the 5x7 font, case kept. Any other character is dropped. |
 | uk, es with no `cmap.bin` (an old es pack) | ASCII only, as the English labels are drawn. |
 
 The program logs one line with the characters it dropped (`no font cell for U+00E9`).
@@ -181,7 +181,7 @@ It is one file: no network, no other file. Open it from disk in Chrome or Edge. 
 * "How it looks in the game": a canvas that draws the selected page as `DrawMain` and `Box` of `port_menu.c` do, with the 5x7 font of `port_menu.c`, the serif cells and `cmap.bin` of the uk and es packs (kept in `tools/menu_editor/preview_font.json`; `build_page.py --fonts <built tree>` writes it again) and the face button marks of `buttons.c`. PC or Switch rows, 4:3 or 16:9, the scroll bar past 11 rows, the yellow selected row, the help under the box. Values are those of a first run: toggle, number and choice values come from the ini defaults, values that C draws (a handler) from the `menu_dump` baselines. A red frame marks a row that is wider than the box with its widest value (the rule of `menu_lang.py width`). A click on a row selects it in the tree; a click on the selected row opens its page (BACK goes back). Test `menu_editor_preview` checks the model against every `menu_dump` baseline.
 * The tree shows the top page; a category row opens as a node with the rows of its page. Each row shows its label, type, ini key, handler and platform.
 * "Options on the title screen" (the first section) edits the title pages (above). Open a folder with its arrow. Each folder has "Add an option..." and "New folder...". "Move to..." (or `M`, or a drag) moves a row to another folder; a drop on the middle of a folder row puts a folder inside it. Up and down buttons reorder. "Remove" takes a setting off that page only. "Delete folder" removes a folder with the folders in it, built-in ones too; the settings stay in the port menu, and Undo brings the folder back. The preview shows the folder of the selected row; tap a folder to go in and BACK to go out. A rename changes a setting everywhere, because the translation is keyed by row id.
-* Rename: double-click or `F2` (help line: `Shift+F2`). EN changes the layout (English `label`), UK and ES change that translation (`lang/<xx>/menu.json`). A layout label is plain ASCII, capitals.
+* Rename: double-click or `F2` (help line: `Shift+F2`). EN changes the layout (English `label`), UK and ES change that translation (`lang/<xx>/menu.json`). A layout label is plain ASCII, in sentence case.
 * Move: drag a row (a line shows where it lands) or use `Alt+Up`, `Alt+Down`, the "Move to..." button, or `M`. A category row can sit in any page, but not inside the menu it opens. A move to a page that has the row already only takes it off the page it comes from. The editor takes 100% MAP (`map_100`) off DEVELOPER in older work: it is on CHEATS only.
 * New menu ("New menu..."): a name and a help line in EN, UK and ES, and the page it goes into. It makes a page with a BACK row and a category row `menu_<page>` that opens it. Move rows into it with "Move to...". An empty one has a "Delete" button. Built-in menus of the port menu cannot be deleted.
 * A menu saved before CHEATS was a page (browser, cloud or file) gets that page and its rows when it opens; the other edits stay.
@@ -384,7 +384,7 @@ An object: row id (letters, digits and `_`) to row.
 |-----|---------|
 | `type` | `toggle`, `number`, `choice`, `custom`, `action` or `category`. Required. |
 | `ini` | A key of `sotn.ini` (the table `PORT_INI_KEYS` in `src/pc/ini_keys.h`). Required for `toggle`, `number` and `choice`. |
-| `label` | English label, capitals. Required (a `category` row may take it from its page). |
+| `label` | English label, in sentence case. Required (a `category` row may take it from its page). |
 | `word` | Number of the Ukrainian and Spanish label in the port table (`tools/lang/uk/ua_port.json`). `-1` or absent: the English label shows. |
 | `help`, `help_word` | The help line of the row, in English and as a port word. |
 | `step` | `number`: the step of left and right, 1 to 1000. Default 1. |
@@ -400,7 +400,7 @@ Types:
 
 * `toggle`: an ini key with the values 0 and 1 (a choice key with two names too). The row shows ON or OFF, or the text of its value handler. The six cheat keys with a third value (2) show ON, OFF or SESSION.
 * `number`: an ini number key. The limits come from the key, not from the file.
-* `choice`: an ini key with named values. The row shows the name in capitals, or the text of a value handler.
+* `choice`: an ini key with named values. The row shows the name with a capital first letter, or the text of a value handler.
 * `custom`: no generic work; its `handler` gives the value text and the change. Needs a handler that has a value function.
 * `action`: Cross runs its `handler`. Needs an action handler.
 * `category`: Cross opens the page in `opens`, or runs the action handler.

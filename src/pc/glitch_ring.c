@@ -287,7 +287,7 @@ static void Save(void) {
     unsigned written = 0;
     bool ok = false;
 
-    reply = (GlitchNotice){"NO RECENT FRAMES", GLITCH_W_NONE, 0, ""};
+    reply = (GlitchNotice){"No recent frames", GLITCH_W_NONE, 0, ""};
     if (!count) {
         return;
     }
@@ -315,11 +315,11 @@ static void Save(void) {
         }
     }
     if (!ok) {
-        reply = (GlitchNotice){"GLITCH SAVE FAILED", GLITCH_W_FAILED, 0, ""};
+        reply = (GlitchNotice){"Glitch save failed", GLITCH_W_FAILED, 0, ""};
         fprintf(stderr, "[glitch] save failed\n");
         return;
     }
-    snprintf(message, sizeof(message), "SAVED %u FRAMES", count);
+    snprintf(message, sizeof(message), "Saved %u frames", count);
     reply.message = message;
     reply.word = GLITCH_W_SAVED;
     reply.count = count;
@@ -410,11 +410,11 @@ static void SaveAll(void) {
         Save();
     }
     if (SaveRing(name, sizeof(name))) {
-        snprintf(message, sizeof(message), "SAVED %u FRAMES", bug_count);
+        snprintf(message, sizeof(message), "Saved %u frames", bug_count);
         reply = (GlitchNotice){message, GLITCH_W_SAVED, bug_count, ""};
         snprintf(reply.folder, sizeof(reply.folder), "%s", name);
     } else if (request.home || bug_count) {
-        reply = (GlitchNotice){"GLITCH SAVE FAILED", GLITCH_W_FAILED, 0, ""};
+        reply = (GlitchNotice){"Glitch save failed", GLITCH_W_FAILED, 0, ""};
     }
 }
 
@@ -895,13 +895,13 @@ static void Request(bool home) {
     }
     if (!worker) {
         if (!home) {
-            ShowNotice(tried ? "GLITCH RING UNAVAILABLE" : "NO RECENT FRAMES",
+            ShowNotice(tried ? "Glitch ring unavailable" : "No recent frames",
                        tried ? GLITCH_W_UNAVAILABLE : GLITCH_W_NONE);
         }
         return;
     }
     if (!SDL_GetCurrentTime(&request.wall)) {
-        ShowNotice("GLITCH SAVE FAILED", GLITCH_W_FAILED);
+        ShowNotice("Glitch save failed", GLITCH_W_FAILED);
         return;
     }
     bool playing = g_GameState == Game_Play;
