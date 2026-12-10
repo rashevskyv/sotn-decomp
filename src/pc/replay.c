@@ -199,6 +199,9 @@ static u32 ModFingerprint(void) {
     for (int i = 0; i < LEN(settings); i++) {
         hash = (hash ^ (u32)settings[i]) * 16777619u;
     }
+    if (g_Cheat.maxLevel) { // only when on: older recordings keep their hash
+        hash = (hash ^ 0x4C564Cu) * 16777619u;
+    }
     return hash;
 }
 
