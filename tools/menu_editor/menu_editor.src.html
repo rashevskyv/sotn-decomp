@@ -528,6 +528,13 @@ const MenuModel = (() => {
       subs.push(page.label);
     }
     if (subs.length) notes.push('this file is older than the DEVELOPER submenus: added ' + subs.join(', ') + ' with their rows from DEVELOPER');
+    // 100% MAP left DEVELOPER (owner): it is on CHEATS only, before BACK when it comes there
+    const cheats = doc.cats.find(c => c.id === 'cheats');
+    if (dev && cheats && dev.rows.includes('map_100') && (cheats.rows.includes('map_100') || cheats.rows.length < LIM.pageRows)) {
+      dev.rows = dev.rows.filter(x => x !== 'map_100');
+      if (!cheats.rows.includes('map_100')) { const b = cheats.rows.findIndex(x => (doc.rows[x] || {}).handler === 'back'); cheats.rows.splice(b < 0 ? cheats.rows.length : b, 0, 'map_100'); }
+      notes.push('100% MAP is on CHEATS only now: taken off DEVELOPER');
+    }
     if (addPage(TITLE)) notes.push('this file is older than the title screen options: added the built-in ones');
     else if (addFolders(doc, d)) notes.push('this file is older than the title screen folders: added them');
     return notes.length ? notes : false;
@@ -568,7 +575,7 @@ const MenuModel = (() => {
   // a row that opens a folder of the title screen
   const isFolder = (doc, id) => { const r = doc.rows[id]; return !!r && r.type === 'category' && isTitleId(r.opens); };
   const TITLE_ACTIONS = new Set(['back', 'keys', 'rumble_test', 'max_level']);
-  // cheats may be there, although two are denied as defaults and DEVELOPER lists the 100% map too
+  // cheats may be there, although two are denied as defaults
   const CHEAT_KEYS = new Set(['cheat_refill', 'cheat_invincible', 'cheat_walls', 'cheat_items', 'cheat_map', 'cheat_max_level']);
   let devOnly = null; // the rows and keys of the built-in DEVELOPER page, and the sound debug panel
   // null when row id can be on a title screen page, else why not: a setting, a cheat, a title
@@ -889,8 +896,10 @@ const MenuModel = (() => {
     if (!same && isTitle(doc, from) && !onTitle) return 'a title screen option stays on the title screen (use Remove)';
     if (!same && isTitle(doc, from) && r.handler === 'back') return 'BACK stays in its folder';
     if (!same && onTitle) { const e = titleBlock(doc, id); if (e) return e; }
-    if (c.rows.includes(id) && !same) return 'the page already has this row';
-    if (!same && c.rows.length >= LIM.pageRows) return `page "${c.id}" is full (32 rows)`;
+    // a row the page has already: the move only takes it off the page it comes from (a merge)
+    const merge = !same && c.rows.includes(id);
+    if (merge && (from < 0 || (onTitle && !isTitle(doc, from)))) return 'the page already has this row';
+    if (!same && !merge && c.rows.length >= LIM.pageRows) return `page "${c.id}" is full (32 rows)`;
     return null;
   }
   // move id from page `from` (-1: the bin) to page `to` at index `idx` (of the list as it is now)
@@ -905,7 +914,7 @@ const MenuModel = (() => {
       const src = doc.cats[from].rows, k = src.indexOf(id);
       if (k >= 0) { src.splice(k, 1); if (from === to && k < idx) idx--; }
     }
-    dst.splice(idx, 0, id);
+    if (from === to || !dst.includes(id)) dst.splice(idx, 0, id);
     if (doc.meta && !isTitle(doc, to)) delete doc.meta.origin[id];
     return null;
   }

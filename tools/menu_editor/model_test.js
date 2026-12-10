@@ -187,9 +187,29 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   ok(page('vibration').join() === 'rumble_min,rumble_max,back' && page('controls')[0] === 'rumble_balance');
   ok(!page('recording').includes('hd_stats') && M.hiddenIds(d).includes('hd_stats') && d.rows.fps.label === 'MY FPS');
   const twice = x => x.cats.filter(c => !M.isTitleId(c.id)).flatMap(c => c.rows).filter((y, i, a) => y !== 'back' && a.indexOf(y) !== i).join();
-  ok(twice(d) === twice(fresh()), 'no new row on two pages: ' + twice(d)); // map_100 is on CHEATS and DEVELOPER
+  ok(twice(d) === '' && twice(fresh()) === '', 'no row on two pages: ' + twice(d));
   ok(errs(d).length === 0 && warns(d).length === 0, JSON.stringify(M.validate(d)));
   ok(M.upgrade(d) === false, 'a second upgrade changes nothing');
+}
+
+// 100% MAP left DEVELOPER: an older file or saved work has it on DEVELOPER too, or only there
+{
+  const rowsOf = (d, id) => d.cats.find(c => c.id === id).rows;
+  ok(!rowsOf(fresh(), 'developer').includes('map_100') && rowsOf(fresh(), 'cheats').includes('map_100'));
+  const both = JSON.parse(defText), cat = id => both.categories.find(c => c.id === id);
+  cat('developer').rows.splice(0, 0, 'map_100');
+  let r = M.parseLayout(JSON.stringify(both));
+  ok(rowsOf(r.doc, 'cheats').join() === rowsOf(fresh(), 'cheats').join() && !rowsOf(r.doc, 'developer').includes('map_100'), 'on both: off DEVELOPER');
+  ok(r.notes.some(x => /100% MAP/.test(x)) && M.upgrade(r.doc) === false, JSON.stringify(r.notes));
+  cat('cheats').rows = cat('cheats').rows.filter(x => x !== 'map_100');
+  r = M.parseLayout(JSON.stringify(both));
+  ok(rowsOf(r.doc, 'cheats').slice(-2).join() === 'map_100,back' && !rowsOf(r.doc, 'developer').includes('map_100'), 'only on DEVELOPER: moved to CHEATS');
+  // a move to a page that has the row already only takes it off the page it comes from
+  const d = fresh(), dev = P('developer'), ch = P('cheats');
+  d.cats[dev].rows.splice(0, 0, 'cheat_walls');
+  ok(/already has/.test(M.canPlace(d, 'cheat_walls', ch, -1)), 'from the bin: refused');
+  ok(M.place(d, 'cheat_walls', ch, 0, dev) === null && !d.cats[dev].rows.includes('cheat_walls') &&
+     d.cats[ch].rows.join() === fresh().cats[ch].rows.join(), 'merged: ' + d.cats[ch].rows.join());
 }
 
 // the Options of the title screen: the root page and its folders
