@@ -71,7 +71,7 @@ for (const lang of ['en', 'uk', 'es']) {
   doc.rows.stick_dead.format = '%d PERCENT';
   ok(P.toDump('en', P.value(doc, 'stick_dead', 'en', 'pc')) === '35 PERCENT');
   doc.rows.fps.type = 'toggle';
-  ok(P.toDump('en', P.value(doc, 'minimap', 'en', 'pc')) === '< OFF >');
+  ok(P.toDump('en', P.value(doc, 'minimap', 'en', 'pc')) === '< ON >');
 }
 
 // the values follow the defaults of the layout, for the platform of the preview
@@ -79,24 +79,24 @@ for (const lang of ['en', 'uk', 'es']) {
   const doc = M.def();
   const val = (id, lang, plat) => P.toDump(lang, P.value(doc, id, lang, plat));
   ok(M.setDefault(doc, 'overlay', 'both', 1) === null && val('overlay', 'en', 'pc') === '< ON >' && val('overlay', 'en', 'switch') === '< ON >');
-  ok(M.setDefault(doc, 'minimap', 'pc', 1) === null && val('minimap', 'en', 'pc') === '< ON >' && val('minimap', 'en', 'switch') === '< OFF >', 'the PC only');
-  ok(M.setDefault(doc, 'minimap_size', 'switch', '4x4') === null && val('minimap_size', 'en', 'switch') === '< 4X4 >' && val('minimap_size', 'en', 'pc') === '< 5X3 >');
+  ok(M.setDefault(doc, 'minimap', 'pc', 0) === null && val('minimap', 'en', 'pc') === '< OFF >' && val('minimap', 'en', 'switch') === '< ON >', 'the PC only');
+  ok(M.setDefault(doc, 'minimap_size', 'switch', '5x3') === null && val('minimap_size', 'en', 'switch') === '< 5X3 >' && val('minimap_size', 'en', 'pc') === '< 4X4 >');
   ok(M.setDefault(doc, 'stick_dead', 'both', 50) === null && val('stick_dead', 'en', 'pc') === '< 50% >', val('stick_dead', 'en', 'pc'));
   ok(val('overlay', 'uk', 'pc') !== P.toDump('uk', P.value(M.def(), 'overlay', 'uk', 'pc')), 'uk: the ON word of the pack');
   // the scene of the page draws them
-  const dev = doc.cats.findIndex(c => c.id === 'developer');
-  const line = plat => P.toDump('en', P.scene(doc, dev, { lang: 'en', plat }).rows.find(r => r.id === 'minimap_size').value);
-  ok(line('pc') === '< 5X3 >' && line('switch') === '< 4X4 >');
-  // a row the C code draws: the baseline while the default is built-in, else the plain word (approximate)
-  ok(val('scale', 'en', 'pc') === '< 5 >' && !P.value(doc, 'scale', 'en', 'pc').approx);
-  ok(M.setDefault(doc, 'scale', 'pc', 'max') === null && val('scale', 'en', 'pc') === '< MAX >' && P.value(doc, 'scale', 'en', 'pc').approx && val('scale', 'en', 'switch') === '< 5 >');
-  ok(M.setDefault(doc, 'fullscreen', 'pc', 1) === null && val('fullscreen', 'en', 'pc') === '< ON >');
+  const qol = doc.cats.findIndex(c => c.id === 'qol');
+  const line = plat => P.toDump('en', P.scene(doc, qol, { lang: 'en', plat }).rows.find(r => r.id === 'minimap_size').value);
+  ok(line('pc') === '< 4X4 >' && line('switch') === '< 5X3 >');
+  // a row the C code draws: the baseline while the default is the built-in menu's, else the plain word (approximate)
+  ok(val('scale', 'en', 'pc') === '< MAX' && !P.value(doc, 'scale', 'en', 'pc').approx);
+  ok(M.setDefault(doc, 'scale', 'pc', 3) === null && val('scale', 'en', 'pc') === '< 3 >' && P.value(doc, 'scale', 'en', 'pc').approx && val('scale', 'en', 'switch') === '< MAX');
+  ok(M.setDefault(doc, 'fullscreen', 'pc', 0) === null && val('fullscreen', 'en', 'pc') === '< OFF >');
   // the built-in Switch value of rewind (0) shows on a rewind row
   M.addRow(doc, { kind: 'key', key: 'rewind' }, 2);
   ok(val('rewind', 'en', 'pc') === '< ON >' && val('rewind', 'en', 'switch') === '< OFF >', 'rewind: on on the PC, off on the Switch');
-  // a reset brings the baseline back
+  // a reset gives the value of the program, which differs from the built-in menu
   for (const k of Object.keys(doc.defaults)) M.resetDefault(doc, k);
-  ok(val('overlay', 'en', 'pc') === '< OFF >' && val('scale', 'en', 'pc') === '< 5 >');
+  ok(val('overlay', 'en', 'pc') === '< OFF >' && P.value(doc, 'scale', 'en', 'pc').approx);
 }
 
 // the balance rows follow the balance_set and balance_toggles defaults (Balance_UsesSaturn, Balance_DisplayedSet)
@@ -112,12 +112,12 @@ for (const lang of ['en', 'uk', 'es']) {
   ok(val('balance_bat_pentagram', 'en') === '< SATURN >' && val('balance_wing_smash', 'en') === '< PS1 >', 'the toggles: one bit each');
 }
 
-// the box: the top page (10 rows, en) and the developer page (30 rows: a scroll bar)
+// the box: the top page (9 rows, en) and the developer page (a long one: a scroll bar)
 {
   const doc = M.def();
   const top = P.scene(doc, 0, { lang: 'en', plat: 'pc', sel: 0 });
-  ok(top.n === 10 && !top.bar && top.vis === 10, 'top page: 10 rows, no bar');
-  ok(top.box.h === 10 * 12 - 5 + 16 && top.box.x === Math.trunc((256 - top.box.w) / 2), JSON.stringify(top.box));
+  ok(top.n === 9 && !top.bar && top.vis === 9, 'top page: 9 rows, no bar');
+  ok(top.box.h === 9 * 12 - 5 + 16&& top.box.x === Math.trunc((256 - top.box.w) / 2), JSON.stringify(top.box));
   const dev = doc.cats.findIndex(c => c.id === 'developer');
   const d = P.scene(doc, dev, { lang: 'en', plat: 'pc', sel: 20 });
   ok(d.bar && d.vis === 11 && d.top === 10, 'the selected row scrolls into view: top ' + d.top);

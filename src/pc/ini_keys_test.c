@@ -259,7 +259,7 @@ static void TestDefaults(void) {
 
     // a missing sotn.ini: the defaults are used and written
     remove(ini);
-    PortIni_LoadDefaults(json, MJ_PC);
+    PortIni_LoadDefaults(json, MJ_PC, NULL, 0);
     PortIni_Load(ini);
     assert(g_GlitchRing == 1 && g_Rewind == 0 && g_OverlayOn == 0);
     assert(g_IniScale == 3 && g_Aspect == 3 && g_Cheat.walls == 1);
@@ -292,37 +292,37 @@ static void TestDefaults(void) {
 
     // the Switch view: its section, no pc section
     remove(ini);
-    PortIni_LoadDefaults(json, MJ_SWITCH);
+    PortIni_LoadDefaults(json, MJ_SWITCH, NULL, 0);
     PortIni_Load(ini);
     assert(g_OverlayOn == 1 && g_AlbumRingFps == 45 && g_GlitchRing == 1);
 
     // the built-in Switch value, and the menu.json value over it
     g_GlitchRing = 0; // a key that is not listed keeps its value over a reload
-    PortIni_LoadDefaults("no_such_menu.json", MJ_SWITCH);
+    PortIni_LoadDefaults("no_such_menu.json", MJ_SWITCH, NULL, 0);
     LoadFresh();
     assert(g_Rewind == 0 && g_GlitchRing == 0);
     WriteSettings(json, "{\"version\":1,\"defaults\":{\"switch\":{\"rewind\":1}}}");
-    PortIni_LoadDefaults(json, MJ_SWITCH);
+    PortIni_LoadDefaults(json, MJ_SWITCH, NULL, 0);
     LoadFresh();
     assert(g_Rewind == 1);
-    PortIni_LoadDefaults("no_such_menu.json", MJ_PC);
+    PortIni_LoadDefaults("no_such_menu.json", MJ_PC, NULL, 0);
     LoadFresh();
     assert(g_Rewind == INI_DEFAULT_rewind);
 
     // a broken file is ignored as a whole
     WriteSettings(json, "{\"version\":1,\"defaults\":{\"all\":{\"glitch_ring\":1}");
     g_GlitchRing = 0;
-    PortIni_LoadDefaults(json, MJ_PC);
+    PortIni_LoadDefaults(json, MJ_PC, NULL, 0);
     LoadFresh();
     assert(g_GlitchRing == 0);
     WriteSettings(json, "{\"version\":2,\"defaults\":{\"all\":{\"glitch_ring\":1}}}");
-    PortIni_LoadDefaults(json, MJ_PC);
+    PortIni_LoadDefaults(json, MJ_PC, NULL, 0);
     LoadFresh();
     assert(g_GlitchRing == 0);
 
     // a legacy ini that sets saturn_balance beats the default balance_set
     WriteSettings(json, "{\"version\":1,\"defaults\":{\"all\":{\"balance_set\":\"ps1\"}}}");
-    PortIni_LoadDefaults(json, MJ_PC);
+    PortIni_LoadDefaults(json, MJ_PC, NULL, 0);
     WriteSettings(ini, "saturn_balance = 1\n");
     PortIni_Load(ini);
     assert(g_BalanceSet == BALANCE_SATURN);
@@ -330,7 +330,7 @@ static void TestDefaults(void) {
     PortIni_Load(ini);
     assert(g_BalanceSet == BALANCE_PS1);
 
-    PortIni_LoadDefaults("no_such_menu.json", MJ_PC);
+    PortIni_LoadDefaults("no_such_menu.json", MJ_PC, NULL, 0);
     remove(ini);
     remove("no_such.ini");
     remove(json);

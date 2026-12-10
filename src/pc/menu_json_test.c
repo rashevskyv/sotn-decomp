@@ -305,11 +305,11 @@ int main(int argc, char** argv) {
     // too many pages, too many rows in a page
     {
         char t[1024] = "{\"version\":1,\"categories\":[";
-        for (i = 0; i < 9; i++) {
+        for (i = 0; i < MJ_MAX_CATS + 1; i++) {
             strcat(t, i ? ",{\"id\":\"c\",\"rows\":[]}" : "{\"id\":\"top\",\"rows\":[]}");
         }
         strcat(t, "],\"rows\":{}}");
-        Refused(t, "more than 8 pages");
+        Refused(t, "more than 16 pages");
     }
     {
         char t[2048] = "{\"version\":1,\"categories\":[{\"id\":\"top\",\"rows\":[";
@@ -345,14 +345,32 @@ int main(int argc, char** argv) {
         CHECK(menu.cats[0].n_rows == 1, "unknown handler and other platform skip the row");
         CHECK(menu.rows[2].state == MJ_ROW_HIDDEN, "row of the other platform is hidden");
     }
-    // a category inside a category
+    // a page object inside a page, and a row that opens its own page
     CHECK(Parse("{\"version\":1,\"categories\":[{\"id\":\"top\",\"rows\":[\"a\",\"b\"]},"
                 "{\"id\":\"p\",\"label\":\"P\",\"rows\":[\"b\",\"a\",{\"id\":\"q\"}],"
                 "\"categories\":[{\"id\":\"r\"}]}],"
                 "\"rows\":{\"a\":{\"type\":\"toggle\",\"label\":\"A\"},"
                 "\"b\":{\"type\":\"category\",\"opens\":\"p\"}}}") == NULL &&
               menu.cats[1].n_rows == 1 && menu.cats[0].n_rows == 2,
-          "category inside category skips the item");
+          "a page that opens itself skips the item");
+    // a menu inside a menu
+    CHECK(Parse("{\"version\":1,\"categories\":[{\"id\":\"top\",\"rows\":[\"b\"]},"
+                "{\"id\":\"p\",\"label\":\"P\",\"rows\":[\"c\"]},"
+                "{\"id\":\"q\",\"label\":\"Q\",\"rows\":[\"a\"]}],"
+                "\"rows\":{\"a\":{\"type\":\"toggle\",\"label\":\"A\"},"
+                "\"b\":{\"type\":\"category\",\"opens\":\"p\"},"
+                "\"c\":{\"type\":\"category\",\"opens\":\"q\"}}}") == NULL &&
+              menu.cats[1].n_rows == 1 && menu.cats[2].n_rows == 1,
+          "a menu inside a menu stays");
+    // a chain that ends in an empty page goes away as a whole
+    CHECK(Parse("{\"version\":1,\"categories\":[{\"id\":\"top\",\"rows\":[\"a\",\"b\"]},"
+                "{\"id\":\"p\",\"label\":\"P\",\"rows\":[\"c\"]},"
+                "{\"id\":\"q\",\"label\":\"Q\",\"rows\":[]}],"
+                "\"rows\":{\"a\":{\"type\":\"toggle\",\"label\":\"A\"},"
+                "\"b\":{\"type\":\"category\",\"opens\":\"p\"},"
+                "\"c\":{\"type\":\"category\",\"opens\":\"q\"}}}") == NULL &&
+              menu.cats[0].n_rows == 1 && menu.cats[1].n_rows == 0,
+          "a menu that holds only an empty menu is dropped");
     // a page row that opens a page with no rows is dropped
     CHECK(Parse("{\"version\":1,\"categories\":[{\"id\":\"top\",\"rows\":[\"a\",\"b\"]},"
                 "{\"id\":\"p\",\"label\":\"P\",\"rows\":[]}],"
@@ -373,7 +391,7 @@ int main(int argc, char** argv) {
     if (text) {
         why = MenuJson_Parse(text, (int)size, "built-in", MJ_PC, NULL, &menu);
         CHECK(why == NULL, why ? why : "built-in");
-        CHECK(menu.n_cats == 6, "built-in pages");
+        CHECK(menu.n_cats == 7, "built-in pages");
         why = MenuJson_Parse(text, (int)size, "built-in", MJ_SWITCH, NULL, &menu);
         CHECK(why == NULL, "built-in on the Switch");
         copy = malloc(size + 512);

@@ -122,7 +122,8 @@ void PortIni_Load(const char* path);
 // LoadDefaults reads and checks them (view: MJ_PC or MJ_SWITCH). Load applies
 // them under sotn.ini; ApplyDefaults is also for a run that reads no ini.
 const char* PortIni_CheckDefault(const char* name, const char* value);
-void PortIni_LoadDefaults(const char* path, int view);
+void PortIni_LoadDefaults(const char* path, int view, const char* builtin,
+                          int builtin_len);
 void PortIni_ApplyDefaults(void);
 void PortMenu_LoadIniDefaults(void); // port_menu.c: LoadDefaults of menu.json
 void PortIni_Save(void);

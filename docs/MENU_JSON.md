@@ -3,7 +3,7 @@
 The port menu (L3+R3 in game) takes its pages and rows from a JSON text.
 The program holds one built-in copy: `data/menu/menu_default.json`.
 It is built into the program (`g_MenuDefault`) and read by the same parser as a user file.
-With no `menu.json` the built-in layout shows.
+With no `menu.json` the built-in layout shows, and its `defaults` section applies.
 
 ## Where the file is
 
@@ -115,7 +115,9 @@ It is one file: no network, no other file. Open it from disk in Chrome or Edge. 
 * "How it looks in the game": a canvas that draws the selected page as `DrawMain` and `Box` of `port_menu.c` do, with the 5x7 font of `port_menu.c`, the serif cells and `cmap.bin` of the uk and es packs (kept in `tools/menu_editor/preview_font.json`; `build_page.py --fonts <built tree>` writes it again) and the face button marks of `buttons.c`. PC or Switch rows, 4:3 or 16:9, the scroll bar past 11 rows, the yellow selected row, the help under the box. Values are those of a first run: toggle, number and choice values come from the ini defaults, values that C draws (a handler) from the `menu_dump` baselines. A red frame marks a row that is wider than the box with its widest value (the rule of `menu_lang.py width`). A click on a row selects it in the tree; a click on the selected row opens its page (BACK goes back). Test `menu_editor_preview` checks the model against every `menu_dump` baseline.
 * The tree shows the top page; a category row opens as a node with the rows of its page. Each row shows its label, type, ini key, handler and platform.
 * Rename: double-click or `F2` (help line: `Shift+F2`). EN changes the layout (English `label`), UK and ES change that translation (`lang/<xx>/menu.json`). A layout label is plain ASCII, capitals.
-* Move: drag a row (a line shows where it lands) or use `Alt+Up`, `Alt+Down`, the "Move to..." button, or `M`. A category row stays in the top page.
+* Move: drag a row (a line shows where it lands) or use `Alt+Up`, `Alt+Down`, the "Move to..." button, or `M`. A category row can sit in any page, but not inside the menu it opens.
+* New menu ("New menu..."): a name and a help line in EN, UK and ES, and the page it goes into. It makes a page with a BACK row and a category row `menu_<page>` that opens it. Move rows into it with "Move to...". An empty one has a "Delete" button. Built-in menus cannot be deleted.
+* A menu saved before CHEATS was a page (browser, cloud or file) gets that page and its rows when it opens; the other edits stay.
 * Hide: the eye button or `Delete`. A hidden row goes to the Hidden bin; drag it back or press its eye.
 * Add a row for an existing ini key or an action ("Add row..."). Only a row that is not in the built-in layout can be deleted.
 * Defaults (the section "Defaults" below): every row with an ini key (or the key of its custom handler) shows a "Default" line with a control of the key type: a switch for 0/1, a number field with the limits (and the extra word, `max` of `scale`), a list of the names (and `auto`, `right`, `bottom` where the key takes them). "same for PC and Switch" by default; "Split PC / Switch" gives the platforms their own values. The built-in value is shown grey; a changed value is framed and has "Reset to built-in". A denied key (`editor`, `hd_dump`, `auto_recording`, `cheat_items`, `cheat_map`), text and binding keys show a lock with the reason. The tab "All defaults" lists the 64 keys of `ini_defaults.json` by area, with a search, also the keys that have no row. The preview draws the default of the platform it shows (a value C draws, for example `scale`, as the plain word). The file gets `all` for a value equal on both platforms, `pc` and `switch` for the others, no value equal to the built-in one, keys in the order of `ini_defaults.json`. Opening a file drops (with a note) an entry the game would skip. The summary shows "defaults changed: N".
@@ -124,7 +126,7 @@ It is one file: no network, no other file. Open it from disk in Chrome or Edge. 
 * Download `menu.json` and put it next to `sotn.ini` (PC: next to `sotn.exe`; Switch: `switch/sotn-native/menu.json` over FTP). The translation downloads as `menu_<xx>.json`: save it as `lang/<xx>/menu.json`.
 
 What a hidden row is in the file: it is left out of the `rows` list of every page and stays in the `rows` object. The loader accepts a row that no page lists (it is read, checked and not shown; the built-in file has one: `map_100`), so the row can come back later. A hidden row still counts for the 128 rows and the 2048 tokens.
-The editor does not hide the rows `back` and `close`, the rows that open a page, nor the last row of the top page.
+The editor does not hide the rows `back` and `close`, the rows that open a page (a row with a handler, such as CHEATS, can be hidden), nor the last row of the top page.
 A layout rename changes the English `label` only: under uk and es a row with a `word` shows the port word, so rename such a row with UK or ES picked.
 The preview marks rows that are too wide; `tools/lang/menu_lang.py width` stays the exact check (known overflows, other layouts).
 
@@ -155,6 +157,9 @@ It lets you change the built-in defaults without a new build. The section is opt
 * A key is a key of `sotn.ini` (the table `PORT_INI_KEYS` in `src/pc/ini_keys.h`, listed with limits and built-in defaults in `tools/menu_editor/ini_defaults.json`).
 * A value is an integer or a string, as `sotn.ini` writes it: a number key takes an integer from its minimum to its maximum (`scale` also takes `max`); a choice key takes one of its names as a string (`"16:9"`, `"saturn"`, `"auto"` where the key has it). A number may also be a string of digits (`"1"`).
   The check is stricter than the ini reader: a number outside the limits and a word that is no name are refused here (the ini reader would clamp or fall back).
+
+With no `menu.json` file, or a broken one, the section of the built-in menu applies (today: `scale` max, `fullscreen`, `minimap` 4x4, `skip_cd_rooms`, `dialogue_skip`).
+A user file replaces it: a file with no section gives no defaults.
 
 Layers, the last one wins:
 
@@ -207,7 +212,7 @@ The menu parser ignores the `defaults` section. `--dump-menu` shows the values t
 | File size | 64 KiB |
 | JSON tokens | 2048 |
 | Nesting | 8 levels |
-| Pages | 8 |
+| Pages | 16 |
 | Rows per page | 32 |
 | Rows in the file | 128 |
 | Strings | plain ASCII, no `\` escapes; id 39, label 47, help 95, format 23 characters |
@@ -227,7 +232,7 @@ One wrong item is skipped, with one log line, and the rest of the file stays:
 * an unknown `type`, `platform`, `handler` or `ini` key
 * a row that does not fit its type (see below), or a bad `format`
 * a page that lists a row id that does not exist
-* a category inside a category (a `category` row in a page other than the top page, or a page object inside a page)
+* a page object inside a page, or a `category` row inside the page it opens
 * a category row that opens a page with no rows
 
 A missing file is normal and logs nothing. A `menu.json` that is not a plain file (a folder, a FIFO) is refused as a whole.
@@ -270,7 +275,8 @@ Each page has:
 | `label`, `word`, `help`, `help_word` | The text of the page. A `category` row without its own text takes it from the page it opens. |
 
 A page that holds no row after the platform filter is not shown.
-`category` rows belong in the top page only. A page opens from the top page and BACK (or Circle) returns to it.
+A `category` row can sit in any page, so menus nest. BACK (or Circle) returns to the page above.
+The page `cheats` is an ordinary page. A file with the `cheats` handler and no page `cheats` (an older file) gets the built-in one.
 
 ### `rows`
 
@@ -314,7 +320,10 @@ The keys `scale`, `fullscreen`, `aspect`, `voice`, `language`, `buttons`, `music
 | `balance_sword_iframes`, `balance_terminus_est`, `balance_mourneblade`, `balance_great_sword`, `balance_bare_hand`, `balance_holy_rod`, `balance_star_flail`, `balance_runesword`, `balance_bat_pentagram`, `balance_basilard`, `balance_nunchaku`, `balance_crouch_backdash`, `balance_wing_smash` | `custom` | One Saturn balance rule each. |
 | `confirm`, `look_range`, `minimap_size`, `relic_switch`, `rumble`, `rumble_balance`, `jp_cards`, `stitch` | `toggle`, `number`, `choice` | Only the text of the value; the change stays generic. |
 | `keys` | `action` | Opens the key bindings page. |
-| `cheats` | `action` or `category` | Opens the cheats page. |
+| `cheats` | `action` or `category` | Opens the page in `opens`, else the page `cheats`. |
+| `cheat_character` | `custom` | Left and right pick the character, Cross applies it. |
+| `teleport` | `action` | Opens the teleport map. Grey with no game. |
+| `max_level` | `action` | Alucard and the familiars to level 99. |
 | `back`, `close`, `glitch_save`, `rumble_test` | `action` | |
 | `restart`, `exit` | `action` | Two presses. |
 

@@ -747,16 +747,17 @@ def menu_values(out):
 
 
 def t_menu_json_defaults(_o):
-    """The "defaults" section of menu.json (docs/MENU_JSON.md): none or an empty one leaves every
-    baseline as it is; values change the dump of those keys; pc and switch sections override all;
+    """The "defaults" section of menu.json (docs/MENU_JSON.md): a file with none or an empty one
+    gives no defaults; values change the dump of those keys; pc and switch sections override all;
     an unknown, denied, out-of-range or wrongly typed entry is skipped with one log line; a broken
-    or oversized file gives no defaults and the built-in menu. (A sotn.ini that wins and a missing
+    or oversized file gives the built-in menu and its defaults. (A sotn.ini that wins and a missing
     one that is written: the ini_round_trip test.)"""
     import random
     if not MENU_EXE.is_file():
         raise Skip("Linux preset build is required (build/linux-static/sotn)")
     base = json.loads(MENU_DEFAULT.read_text())
-    want = {v: menu_values(menu_baseline("en", v == "switch")) for v in ("pc", "switch")}
+    base.pop("defaults")
+    plain, want = {}, {}
 
     def dump(tmp, defaults, switch=False, raw=None):
         doc = dict(base)
@@ -767,11 +768,17 @@ def t_menu_json_defaults(_o):
         return menu_dump(tmp, "en", switch, ["--menu-json", path])
 
     with tempfile.TemporaryDirectory() as tmp:
-        for switch in (False, True):  # no section, or an empty one: the baseline, no log line
+        for switch in (False, True):  # no section, or an empty one: no defaults, no log line
+            view = "switch" if switch else "pc"
             for defaults in (None, {}, {"all": {}, "pc": {}, "switch": {}}):
                 rc, out, err = dump(tmp, defaults, switch)
-                assert rc == 0 and out == menu_baseline("en", switch), f"switch={switch} {defaults}"
+                assert rc == 0 and out == plain.setdefault(view, out), f"switch={switch} {defaults}"
                 assert "[defaults]" not in err and "built-in menu" not in err, err[-300:]
+            want[view] = menu_values(plain[view])
+            built_in = menu_values(menu_baseline("en", switch))
+            changed = {k for k in built_in if built_in[k] != want[view][k]}
+            assert changed == {"scale", "minimap", "minimap_size", "skip_cd_rooms", "dialogue_skip"} | \
+                (set() if switch else {"fullscreen"}), (view, changed)
         section = {
             "all": {"glitch_ring": 1, "overlay": "1", "scale": 3, "aspect": "16:9", "stick_dead": 50,
                     "balance_set": "saturn", "editor": 1, "minimap_x": 9999, "nokey": 1, "spawn": "x",
@@ -800,22 +807,23 @@ def t_menu_json_defaults(_o):
         rc, out, err = dump(tmp, section)  # only the values differ: the layout is the same
         assert [l.split("\t")[:3] for l in out.decode().splitlines()] == \
                [l.split("\t")[:3] for l in menu_baseline("en").decode().splitlines()]
-        # a defaults section of the wrong shape: no defaults, one line; the menu itself still loads
-        for name, bad in (("array", []), ("section", {"all": 5}), ("string", "x")):
-            rc, out, err = dump(tmp, bad)
+
+        def ignored(name, rc, out, err):  # one "ignored" line, then the built-in defaults
             log = [l for l in err.splitlines() if l.startswith("[defaults]")]
             assert rc == 0 and out == menu_baseline("en"), name
-            assert len(log) == 1 and log[0].endswith("defaults ignored"), (name, log)
-        # a broken or oversized file: no defaults, one [defaults] line, the built-in menu
+            assert len(log) == 2 and log[0].endswith("defaults ignored") and \
+                log[1].startswith("[defaults] built-in: "), (name, log)
+
+        # a defaults section of the wrong shape; the menu itself still loads
+        for name, bad in (("array", []), ("section", {"all": 5}), ("string", "x")):
+            ignored(name, *dump(tmp, bad))
+        # a broken or oversized file
         good = menu_text(dict(base, defaults={"all": {"glitch_ring": 1}}))
         for name, data in (("truncated", good[: len(good) // 2]),
                            ("oversized", good + b" " * (65536 - len(good) + 1)),
                            ("version", good.replace(b'"version": 1', b'"version": 2')),
                            ("zero byte", good[:100] + b"\0" + good[101:])):
-            rc, out, err = dump(tmp, None, raw=data)
-            log = [l for l in err.splitlines() if l.startswith("[defaults]")]
-            assert rc == 0 and out == menu_baseline("en"), name
-            assert len(log) == 1 and log[0].endswith(", defaults ignored"), (name, log)
+            ignored(name, *dump(tmp, None, raw=data))
         # a seeded fuzz of a file with defaults: never a crash, never a hang
         rng = random.Random(41)
         text = menu_text(dict(base, defaults=section))
@@ -846,7 +854,8 @@ def menu_bad_files():
         "label number": good.replace(b'"label": "SCALE"', b'"label": 5'),
         "rows array": good.replace(b'"rows": {', b'"rows": [', 1),
         "many tokens": b'{"version":1,"x":[' + b",".join([b"1"] * 3000) + b"]}",
-        "no top rows": b'{"version":1,"categories":[{"id":"top","rows":[]}],"rows":{}}',
+        # it keeps the defaults of the built-in file: only the menu is refused
+        "no top rows": menu_text(dict(json.loads(good), categories=[{"id": "top", "rows": []}], rows={})),
         "trailing text": good + b" {}",
     }
 
@@ -903,7 +912,7 @@ def t_menu_json_broken(_o):
 
 def t_menu_json_items(_o):
     """One wrong item is skipped with one log line and the rest of the file stays: a duplicate
-    id, an unknown handler, an unknown ini key, a category inside a category, an unknown row."""
+    id, an unknown handler, an unknown ini key, a menu inside itself, an unknown row."""
     if not MENU_EXE.is_file():
         raise Skip("Linux preset build is required (build/linux-static/sotn)")
     want = menu_baseline("en")
@@ -937,7 +946,7 @@ def t_menu_json_items(_o):
          'row "x6": format must hold one %d')
     case("key with a handler", lambda o: add_row(o, "x7", {"type": "choice", "label": "X", "ini": "voice"}),
          'row "x7": this key needs its custom row')
-    case("category in category", lambda o: qol(o).insert(0, "cat_display"), "a category inside a category")
+    case("menu in itself", lambda o: qol(o).insert(0, "cat_quality_of_life"), "opens its own page")
     case("page in a page", lambda o: qol(o).insert(0, {"id": "inner", "rows": ["back"]}),
          "category inside page")
     case("unknown row", lambda o: qol(o).insert(0, "no_such_row"), 'row "no_such_row" is not defined')
@@ -952,11 +961,11 @@ def t_menu_json_items(_o):
             assert out == want, f"{name}: the rest of the menu changed"
         # a duplicate id (a JSON object cannot hold one: edit the text): the first row stays
         text = MENU_DEFAULT.read_text().replace(
-            '  "rows": {\n',
-            '  "rows": {\n    "scale": {"type": "toggle", "ini": "hd_dump", "label": "DUPFIRST"},\n', 1)
-        text = text.replace('    "cat_display"',
-                            '    "scale": {"type": "custom", "label": "DUPOTHER", "handler": "scale"},\n'
-                            '    "cat_display"', 1)
+            ' "rows": {\n',
+            ' "rows": {\n  "scale": {"type": "toggle", "ini": "hd_dump", "label": "DUPFIRST"},\n', 1)
+        text = text.replace('  "cat_display": {',
+                            '  "scale": {"type": "custom", "label": "DUPOTHER", "handler": "scale"},\n'
+                            '  "cat_display": {', 1)
         Path(path).write_text(text)
         rc, out, err = menu_dump(tmp, "en")
         assert rc == 0 and 'row "scale": duplicate id' in err, err[-500:]
@@ -976,8 +985,8 @@ def t_menu_json_custom(_o):
 
     display, qol, controls = page("display"), page("qol"), page("controls")
     display.insert(0, display.pop(display.index("hd_textures")))  # reorder: HD first
-    display.remove("elevator_front")                               # hide
-    qol.insert(qol.index("relic_hint") + 1, "quick_item")
+    display.remove("aspect")                                       # hide
+    qol.insert(qol.index("warp_map") + 1, "quick_item")
     controls[controls.index("rumble") + 1:controls.index("rumble") + 1] = ["rumble_strength", "stereo_pan"]
     display.append("pc_note")
     obj["rows"].update({
@@ -1000,15 +1009,15 @@ def t_menu_json_custom(_o):
 
         hd = rows.pop(at("display\thd_textures\t"))
         rows.insert(at("display\t"), hd)
-        elevator = rows.pop(at("display\televator_front\t"))  # hidden: defined, listed nowhere
+        aspect = rows.pop(at("display\taspect\t"))  # hidden: defined, listed nowhere
         if not switch:
             rows.insert(at("display\tback\t") + 1, "display\tpc_note\tFPS (PC)\t< OFF >\tONLY ON THE PC.")
-        rows.insert(at("qol\trelic_hint\t") + 1,
+        rows.insert(at("qol\twarp_map\t") + 1,
                     "qol\tquick_item\tPOCKET ITEM\t< ON >\tTHE POCKET SLOT OF THE EQUIP SCREEN.")
         rows[at("controls\trumble\t") + 1:at("controls\trumble\t") + 1] = [
             "controls\trumble_strength\tRUMBLE STRENGTH\t< 100% >\tVIBRATION STRENGTH IN PERCENT.",
             "controls\tstereo_pan\tSTEREO PAN\t< STRONG >\tSOUND PANNING."]
-        rows.insert(at("none\t"), elevator.replace("display\t", "none\t", 1))  # before map_100
+        rows.insert(at("none\t"), aspect.replace("display\t", "none\t", 1))  # defined before the others
         rows.append("none\tnot_listed\tNOT LISTED\t< ON >\tH")
         return "\n".join(head + rows) + "\n"
 

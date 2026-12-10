@@ -317,7 +317,7 @@ static const char* ParseRows(Ctx* c, int ri, int view, MjRowCheck check,
 static const char* ParseCats(Ctx* c, int ci, int* rows_at, MjMenu* out) {
     int i = ci + 1, e;
     if (tok[ci].size > MJ_MAX_CATS) {
-        return Fail(c, "categories", "has more than 8 pages");
+        return Fail(c, "categories", "has more than 16 pages");
     }
     for (e = 0; e < tok[ci].size; e++) {
         int obj = i, j = i + 1, k, at = -1, nested = 0;
@@ -366,7 +366,8 @@ static const char* ParseCats(Ctx* c, int ci, int* rows_at, MjMenu* out) {
             continue;
         }
         if (nested) {
-            Skipped(c, "category inside page", cat->id, "pages do not nest");
+            Skipped(c, "category inside page", cat->id,
+                    "pages nest by category rows only");
         }
         if (at < 0) {
             Skipped(c, "page", cat->id, "no rows");
@@ -411,10 +412,11 @@ static const char* ParseLists(Ctx* c, const int* rows_at, MjMenu* out) {
                         c->name, cat->id, id);
             } else if (out->rows[r].state != MJ_ROW_OK) {
                 // hidden here or already refused
-            } else if (out->rows[r].type == MJ_CATEGORY && p != 0) {
+            } else if (out->rows[r].type == MJ_CATEGORY && p != 0 &&
+                       out->rows[r].opens_cat == p) {
                 fprintf(stderr,
-                        "[menu] %s: page \"%s\": row \"%s\": a category "
-                        "inside a category, skipped\n",
+                        "[menu] %s: page \"%s\": row \"%s\": opens its own "
+                        "page, skipped\n",
                         c->name, cat->id, id);
             } else {
                 cat->rows[cat->n_rows++] = (short)r;
@@ -585,17 +587,25 @@ const char* MenuJson_Parse(const char* text, int len, const char* name,
     if ((err = ParseLists(&c, rows_at, out))) {
         return err;
     }
-    // a row that opens a page with no rows is of no use
-    for (k = 0, n = 0; k < out->cats[0].n_rows; k++) {
-        const MjRow* r = &out->rows[out->cats[0].rows[k]];
-        if (r->type == MJ_CATEGORY && r->opens_cat > 0 &&
-            !out->cats[r->opens_cat].n_rows) {
-            Skipped(&c, "row", r->id, "opens a page with no rows");
-            continue;
+    // a row that opens a page with no rows is of no use. Again while a page
+    // loses its last row this way (a menu that held only an empty menu).
+    for (i = 1; i;) {
+        int p;
+        for (i = 0, p = 0; p < out->n_cats; p++) {
+            MjCat* cat = &out->cats[p];
+            for (k = 0, n = 0; k < cat->n_rows; k++) {
+                const MjRow* r = &out->rows[cat->rows[k]];
+                if (r->type == MJ_CATEGORY && r->opens_cat > 0 &&
+                    !out->cats[r->opens_cat].n_rows) {
+                    Skipped(&c, "row", r->id, "opens a page with no rows");
+                    i = 1;
+                    continue;
+                }
+                cat->rows[n++] = cat->rows[k];
+            }
+            cat->n_rows = n;
         }
-        out->cats[0].rows[n++] = out->cats[0].rows[k];
     }
-    out->cats[0].n_rows = n;
     if (!out->n_cats || !out->cats[0].n_rows) {
         return "the top page has no rows";
     }

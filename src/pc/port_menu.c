@@ -77,20 +77,14 @@ int FileReadToBuf(const char* filename, void* dst, int offset, size_t maxlen);
 
 enum {
     PAGE_MAIN,
-    PAGE_CHEATS,
     PAGE_MAP,
     PAGE_CHOOSE,
     PAGE_CONTROLS,
     PAGE_LIST
 };
 extern int g_WarpMapPick; // warp_map
-#define P_MAP100 41 // the CHEATS page names its map row like the old 100% MAP row
-#define P_MAP100_HELP 334
-#define CHEAT_HELP_WORD 344 // the help words of the cheats page
-#define CHEAT_PS1_ITEMS_HELP_WORD 351
-#define P_MAXLEVEL 266 // tools/lang/uk/ua_port.json
-#define P_SKELETON_LEADER 267
-#define P_MAXLEVEL_HELP 352
+#define CHEAT_PS1_ITEMS_HELP_WORD 351 // ALL ITEMS without the Saturn files
+#define P_SKELETON_LEADER 267 // tools/lang/uk/ua_port.json
 #define P_MARIA_PSP 280 // the CHARACTER values of the two Marias
 #define P_MARIA_SATURN 281
 enum {
@@ -168,6 +162,8 @@ typedef enum {
     ROLE_KEYS,    // Cross opens the controls page, which returns to this row
     ROLE_RESTART, // two presses
     ROLE_EXIT,    // two presses
+    ROLE_TELEPORT,  // grey with no game; the teleport pages return to it
+    ROLE_CHARACTER, // shows why the character did not change
 } RowRole;
 
 // A named piece of C that a menu.json row can use (docs/MENU_JSON.md):
@@ -230,6 +226,11 @@ static void ChButtons(int it, int dir);
 static void ChAspect(int it, int dir);
 static void ChBalanceSet(int it, int dir);
 static void ChBalance(int it, int dir);
+static void ValCharacter(char* line, int it);
+static void ChCharacter(int it, int dir);
+static void ActCharacter(int it);
+static void ActTeleport(int it);
+static void ActMaxLevel(int it);
 static void ActCheats(int it);
 static void ActKeys(int it);
 static void ActBack(int it);
@@ -279,7 +280,12 @@ static const MenuHandler handlers[] = {
     {"rumble_balance", ValRumbleBalance},
     {"jp_cards", ValJpCards},
     {"stitch", ValStitch},
+    // a value and an action: left and right pick, Cross applies
+    {"cheat_character", ValCharacter, ChCharacter, ActCharacter, 0,
+     ROLE_CHARACTER},
     // Cross on an action row or on a category row
+    {"teleport", NULL, NULL, ActTeleport, 0, ROLE_TELEPORT},
+    {"max_level", NULL, NULL, ActMaxLevel},
     {"keys", NULL, NULL, ActKeys, 0, ROLE_KEYS},
     {"cheats", NULL, NULL, ActCheats},
     {"back", NULL, NULL, ActBack},
@@ -365,7 +371,7 @@ static const char* ResolveRow(const MjRow* j, MenuRow* r) {
         }
         break;
     case KIND_CUSTOM:
-        if (!r->h || !r->h->value || r->h->activate) {
+        if (!r->h || !r->h->value) {
             return "a custom row needs a value handler";
         }
         break;
@@ -439,6 +445,50 @@ static void BuildMenu(void) {
     }
 }
 
+static int PageOf(const MjMenu* m, const char* id) {
+    int c;
+    for (c = 0; c < m->n_cats; c++) {
+        if (!strcmp(m->cats[c].id, id)) {
+            return c;
+        }
+    }
+    return -1;
+}
+
+// A menu.json made before the cheats page was data has the "cheats" handler
+// and no page "cheats": take that page and its rows from the built-in menu.
+static void AddBuiltinCheats(void) {
+    static MjMenu def;
+    int i, k, r, p;
+    for (i = 0; i < mj.n_rows && strcmp(mj.rows[i].handler, "cheats"); i++) {
+    }
+    if (i == mj.n_rows || PageOf(&mj, "cheats") >= 0 ||
+        mj.n_cats >= MJ_MAX_CATS ||
+        MenuJson_Parse(g_MenuDefault[0].text, g_MenuDefault[0].len, "built-in",
+                       menu_view, CheckRow, &def) ||
+        (p = PageOf(&def, "cheats")) < 0) {
+        return;
+    }
+    MjCat* to = &mj.cats[mj.n_cats++];
+    *to = def.cats[p];
+    to->n_rows = 0;
+    for (i = 0; i < def.cats[p].n_rows; i++) {
+        const MjRow* from = &def.rows[def.cats[p].rows[i]];
+        for (k = 0; k < mj.n_rows && strcmp(mj.rows[k].id, from->id); k++) {
+        }
+        r = k;
+        if (k == mj.n_rows) {
+            if (mj.n_rows >= MJ_MAX_ROWS) {
+                continue;
+            }
+            mj.rows[mj.n_rows++] = *from;
+        }
+        if (mj.rows[r].state == MJ_ROW_OK) {
+            to->rows[to->n_rows++] = (short)r;
+        }
+    }
+}
+
 // Read menu.json (when it is new) and make the rows. A file that is not
 // there is normal. A file that is refused as a whole gives the built-in menu,
 // the same JSON text that is built into the program.
@@ -474,6 +524,7 @@ static void LoadMenu(int force) {
     if (rc == 0) {
         fprintf(stderr, "[menu] menu.json: %d rows, %d pages\n", mj.n_rows,
                 mj.n_cats);
+        AddBuiltinCheats();
     } else if ((why = MenuJson_Parse(g_MenuDefault[0].text, g_MenuDefault[0].len,
                                      "built-in", menu_view, CheckRow, &mj))) {
         fprintf(stderr, "[menu] built-in menu: %s\n", why); // a bug
@@ -485,7 +536,8 @@ static void LoadMenu(int force) {
 void PortMenu_SetJsonPath(const char* path) { menu_json_path = path; }
 // the "defaults" of menu.json, before sotn.ini is read (PortIni_Load)
 void PortMenu_LoadIniDefaults(void) {
-    PortIni_LoadDefaults(menu_json_path, menu_view);
+    PortIni_LoadDefaults(menu_json_path, menu_view, g_MenuDefault[0].text,
+                         g_MenuDefault[0].len);
 }
 void PortMenu_SetLangPath(const char* path) { tl_path_arg = path; }
 static void EnsureMenu(void) {
@@ -494,20 +546,12 @@ static void EnsureMenu(void) {
     }
 }
 static int cat;      // the category on the main page
-static int cat_from; // the line of the top page that opened a page
-static int cheats_from; // the line of the row that opened the cheats page
-enum {
-    CH_REFILL,
-    CH_INVINCIBLE,
-    CH_WALLS,
-    CH_ITEMS,
-    CH_CHARACTER,
-    CH_TELEPORT,
-    CH_MAP, // 100% map: the key cheat_map; texts of ITEM_MAP100
-    CH_MAXLEVEL, // a one-shot action, words P_MAXLEVEL and P_MAXLEVEL_HELP
-    CH_BACK,
-    N_CHEATS
-};
+// the pages above it and the line that opened the next one; a page is in
+// the list once, so MJ_MAX_CATS is enough
+static struct {
+    int cat, sel;
+} cat_up[MJ_MAX_CATS];
+static int cat_depth;
 
 #define COMBO (PAD_L3 | PAD_R3)
 #define CELL_W 6     // 5 px glyph and 1 px space
@@ -1693,7 +1737,6 @@ static void Tap(int x, int y) {
         return;
     }
     i = page == PAGE_MAIN       ? MainVis()
-        : page == PAGE_CHEATS   ? N_CHEATS
         : page == PAGE_CONTROLS ? CTL_LINES + 1
         : page == PAGE_LIST     ? ListLines() + 1
                                 : n_owners;
@@ -1960,34 +2003,12 @@ static void OnSdlEvent(const SDL_Event* e) {
 static void Change(int dir) {
     int it = CatItem();
     const MenuRow* r = &menu_rows[it];
-    int* flag;
     if (page == PAGE_LIST) { // a page up or down, no wrap
         sel += dir * ListLines();
         sel = sel < 0 ? 0 : sel >= n_items ? n_items - 1 : sel;
         return;
     }
     if (page == PAGE_CONTROLS) {
-        return;
-    }
-    if (page == PAGE_CHEATS) {
-        flag = sel == CH_REFILL       ? &g_Cheat.refill
-               : sel == CH_INVINCIBLE ? &g_Cheat.invincible
-               : sel == CH_WALLS      ? &g_Cheat.walls
-               : sel == CH_ITEMS      ? &g_Cheat.items
-               : sel == CH_MAP        ? &g_Cheat.map
-                                      : NULL;
-        if (sel == CH_CHARACTER) {
-            // only the values that work; the rest are kept for later
-            g_Cheat.character = Cheat_CharacterNext(g_Cheat.character, dir);
-            fprintf(stderr, "[cheat] menu: character %d\n", g_Cheat.character);
-        } else if (flag) {
-            *flag ^= 1;
-            fprintf(stderr,
-                    "[cheat] menu: refill %d invincible %d walls %d items %d\n",
-                    g_Cheat.refill, g_Cheat.invincible, g_Cheat.walls,
-                    g_Cheat.items);
-            PortIni_Save();
-        }
         return;
     }
     if (r->h && r->h->change) {
@@ -2112,11 +2133,76 @@ static void ChBalance(int it, int dir) {
 
 // Cross on an action row, or on a category that is not a list of rows
 static void Restart(void);
-static void ActCheats(int it) {
-    (void)it;
-    cheats_from = sel; // a cheats row may sit on any page
-    page = PAGE_CHEATS;
+// into a page. A page that is already above (two menus that open each other)
+// goes back up to it, so BACK always ends at the top.
+static void OpenCat(int to) {
+    int i;
+    for (i = 0; i < cat_depth; i++) {
+        if (cat_up[i].cat == to) {
+            cat_depth = i;
+            cat = to;
+            sel = 0;
+            return;
+        }
+    }
+    if (to != cat && cat_depth < MJ_MAX_CATS) {
+        cat_up[cat_depth].cat = cat;
+        cat_up[cat_depth++].sel = sel;
+    }
+    cat = to;
     sel = 0;
+}
+
+static void CatBack(void) {
+    if (cat_depth > 0) {
+        cat = cat_up[--cat_depth].cat;
+        sel = cat_up[cat_depth].sel;
+    } else {
+        cat = CAT_TOP;
+        sel = 0;
+    }
+}
+
+static void ActCheats(int it) {
+    int to = menu_rows[it].opens > 0 ? menu_rows[it].opens
+                                     : PageOf(&mj, "cheats");
+    if (to > 0 && cat_rows[to][0] >= 0) {
+        OpenCat(to);
+    }
+}
+
+// only the values that work; the rest are kept for later
+static void ChCharacter(int it, int dir) {
+    (void)it;
+    g_Cheat.character = Cheat_CharacterNext(g_Cheat.character, dir);
+    fprintf(stderr, "[cheat] menu: character %d\n", g_Cheat.character);
+}
+
+static void ActCharacter(int it) {
+    const char* why;
+    if (click_act) { // a click picks the next one, it does not apply
+        ChCharacter(it, 1);
+    } else if ((why = Cheat_ApplyCharacter())) {
+        MessageWhy(why); // shown in the CHARACTER line
+    } else {
+        Close();
+    }
+}
+
+static void ActTeleport(int it) {
+    (void)it;
+    if (g_GameState == Game_Play) { // else grey: the help line says why
+        map_ready = 0;              // the map, on the player's room
+        OpenMap();
+    }
+}
+
+static void ActMaxLevel(int it) {
+    (void)it;
+    if (g_GameState == Game_Play) { // no game: nothing to raise
+        Cheat_MaxLevel();
+        Close(); // the level up text plays in the game
+    }
 }
 
 static void ActKeys(int it) {
@@ -2127,8 +2213,7 @@ static void ActKeys(int it) {
 
 static void ActBack(int it) {
     (void)it;
-    cat = CAT_TOP;
-    sel = cat_from;
+    CatBack();
 }
 
 static void ActGlitchSave(int it) {
@@ -2167,37 +2252,7 @@ static void Activate(void) {
         if (r->h && r->h->activate) {
             r->h->activate(it);
         } else if (r->kind == KIND_CATEGORY) {
-            cat_from = sel;
-            cat = r->opens;
-            sel = 0;
-        } else {
-            Change(1);
-        }
-    } else if (page == PAGE_CHEATS) {
-        if (sel == CH_TELEPORT && g_GameState != Game_Play) {
-            // greyed out: the help line says why
-        } else if (sel == CH_TELEPORT) {
-            map_ready = 0; // the map, on the player's room
-            OpenMap();
-        } else if (sel == CH_CHARACTER && click_act) {
-            Change(1);
-        } else if (sel == CH_CHARACTER) {
-            const char* why = Cheat_ApplyCharacter();
-            if (why) {
-                MessageWhy(why); // shown in the CHARACTER line
-            } else {
-                page = PAGE_MAIN;
-                Close();
-            }
-        } else if (sel == CH_MAXLEVEL) {
-            if (g_GameState == Game_Play) { // no game: nothing to raise
-                Cheat_MaxLevel();
-                page = PAGE_MAIN;
-                Close(); // the level up text plays in the game
-            }
-        } else if (sel == CH_BACK) {
-            page = PAGE_MAIN;
-            sel = cheats_from;
+            OpenCat(r->opens);
         } else {
             Change(1);
         }
@@ -2595,7 +2650,7 @@ u16 PortMenu_Pad(u16 pressed) {
             is_open = 1;
             page = PAGE_MAIN;
             cat = CAT_TOP;
-            sel = cat_from = 0;
+            sel = cat_depth = 0;
             Editor_RefreshAddress(); // the network may have changed
         }
         return 0;
@@ -2621,7 +2676,6 @@ u16 PortMenu_Pad(u16 pressed) {
         return 0;
     }
     count = page == PAGE_MAIN       ? MainRows()
-            : page == PAGE_CHEATS   ? N_CHEATS
             : page == PAGE_CONTROLS ? N_CTL
             : page == PAGE_LIST     ? n_items
                                     : n_owners;
@@ -2641,12 +2695,11 @@ u16 PortMenu_Pad(u16 pressed) {
     } else if (tap & PAD_OK) {
         Activate();
     } else if (tap & PAD_BACK) {
-        if (page == PAGE_CHEATS || page == PAGE_CONTROLS) {
-            sel = page == PAGE_CHEATS ? cheats_from : RowIn(cat, ROLE_KEYS);
+        if (page == PAGE_CONTROLS) {
+            sel = RowIn(cat, ROLE_KEYS);
             page = PAGE_MAIN;
         } else if (page == PAGE_MAIN && cat != CAT_TOP) {
-            cat = CAT_TOP;
-            sel = cat_from;
+            CatBack();
         } else if (page == PAGE_CHOOSE) {
             page = PAGE_MAP;
         } else if (page == PAGE_LIST && list_boss) {
@@ -2657,8 +2710,8 @@ u16 PortMenu_Pad(u16 pressed) {
             OpenList(0); // back on the area line (place_sel)
         } else if (page == PAGE_LIST) {
             place_sel = sel;
-            page = PAGE_CHEATS;
-            sel = CH_TELEPORT;
+            page = PAGE_MAIN; // the page with TELEPORT, on that row
+            sel = RowIn(cat, ROLE_TELEPORT);
         } else {
             Close();
         }
@@ -3163,7 +3216,7 @@ static void Box(char lines[][LINE_MAX], int count, int hi, int info) {
         }
     }
     // reserved per page, not per row: the box must not move with the row
-    help_h = page == PAGE_MAIN || page == PAGE_CHEATS ? LINE_H : 0;
+    help_h = page == PAGE_MAIN ? LINE_H : 0;
     x = box_left ? box_x : (FbW() - w) / 2;
     y = box_left ? box_y : (FbH() - h - help_h) / 2;
     if (help_h) {
@@ -3438,6 +3491,19 @@ static void ValStitch(char* line, int it) {
     }
 }
 
+static void ValCharacter(char* line, int it) {
+    static const struct {
+        int word;
+        const char* en;
+    } chars[CHEAT_CHAR_N] = {{P_GAME, "GAME"},       {P_ALUCARD, "ALUCARD"},
+                             {P_RICHTER, "RICHTER"}, {P_RICHTER, "RICHTER"},
+                             {P_MARIA_PSP, "MARIA (PSP)"},
+                             {P_MARIA_SATURN, "MARIA (SATURN)"}};
+    int shown = Cheat_CharacterNext(g_Cheat.character, 0);
+    (void)it;
+    AddValue(line, chars[shown].word, chars[shown].en);
+}
+
 static void ItemValue(char* line, int it) {
     const MenuRow* r = &menu_rows[it];
     char tmp[40];
@@ -3494,10 +3560,17 @@ static int BootVal(const MenuRow* r) {
 static void DrawMain(void) {
     char lines[MAX_CAT_ROWS + 1][LINE_MAX]; // + the editor address line
     int n = MainRows(), i, it, col = 0, line, vis, ed = EditorRow();
+    int msg_line = -1; // a line that holds a message, not its row
     BootValues();
     for (i = 0; i < n; i++) {
         it = cat_rows[cat][i];
         Clear(lines[i]);
+        if (RoleOf(it) == ROLE_CHARACTER && msg_timer > 0) { // why not
+            msg_timer--;
+            AddW(lines[i], msg_word, msg);
+            msg_line = i;
+            continue;
+        }
         if (RoleOf(it) == ROLE_RESTART && msg_timer > 0) { // the restart did not start
             msg_timer--;
             AddW(lines[i], P_NO, "NO:");
@@ -3526,7 +3599,7 @@ static void DrawMain(void) {
     col += uk ? SERIF_W : CELL_W; // the values in one column
     for (i = 0; i < n; i++) {
         it = cat_rows[cat][i];
-        if (HAS_VALUE(it)) {
+        if (HAS_VALUE(it) && i != msg_line) {
             // a value too wide for the box (uk "< Додатково >") loses the
             // spaces inside its arrows, then moves left, never into the name
             char v[LINE_MAX];
@@ -3575,6 +3648,16 @@ static void DrawMain(void) {
         help_en = menu_rows[it].help_en;
         help_tr = menu_rows[it].tr_help;
     }
+    // ALL ITEMS gives less without the Saturn files; a translation file wins
+    if (menu_rows[it].var == &g_Cheat.items && !help_tr && !Saturn_Installed()) {
+        help_word = CHEAT_PS1_ITEMS_HELP_WORD;
+        help_en = "YOU HAVE ALL PS1 WEAPONS, ITEMS AND RELICS.";
+    }
+    if (RoleOf(it) == ROLE_TELEPORT && g_GameState != Game_Play) {
+        help_word = P_W_NOGAME;
+        help_en = "START OR LOAD A GAME TO USE THE TELEPORT.";
+        help_tr = NULL;
+    }
     // the lines on screen: main_top .. + MainVis(), the selected one in them
     col = MainLineOf(sel);
     if (col < main_top) {
@@ -3587,6 +3670,11 @@ static void DrawMain(void) {
     sb_top = main_top;
     vis = MainVis();
     line = col - main_top;
+    for (it = 0; it < n && g_GameState != Game_Play; it++) {
+        if (RoleOf(cat_rows[cat][it]) == ROLE_TELEPORT) {
+            box_off = MainLineOf(it) - main_top; // grey: nowhere to go
+        }
+    }
     Box(lines + main_top, vis, line, i < 0 ? -1 : i - main_top);
 }
 
@@ -3809,94 +3897,6 @@ static void DrawControls(void) {
     sb_total = N_CTL;
     sb_top = ctl_top;
     Box(lines, CTL_LINES + 1, sel - ctl_top + 1, 0);
-}
-
-static void DrawCheats(void) {
-    static const struct {
-        int word;
-        const char* en;
-    } names[] = {{P_REFILL, "HP MP HEARTS"}, {P_INVINCIBLE, "NO DAMAGE"},
-                 {P_WALLS, "MIST WALLS"},    {P_ITEMS, "ALL ITEMS"},
-                 {P_CHARACTER, "CHARACTER"}},
-      chars[CHEAT_CHAR_N] = {{P_GAME, "GAME"},       {P_ALUCARD, "ALUCARD"},
-                             {P_RICHTER, "RICHTER"}, {P_RICHTER, "RICHTER"},
-                             {P_MARIA_PSP, "MARIA (PSP)"},
-                             {P_MARIA_SATURN, "MARIA (SATURN)"}};
-    static const char* const hints[N_CHEATS] = {
-        "HP MP HEARTS STAY FULL.",
-        "HITS DO NOTHING.",
-        "MIST FORM PASSES THROUGH WALLS.",
-        "YOU HAVE ALL WEAPONS, ITEMS AND RELICS.",
-        "LEFT AND RIGHT PICK. OK APPLIES AT ONCE.",
-        "OPEN THE CASTLE MAP AND WARP.",
-        "GO BACK ONE PAGE."};
-    int flags[4];
-    char lines[N_CHEATS][LINE_MAX], tmp[40];
-    int i, col = 0;
-    flags[0] = g_Cheat.refill;
-    flags[1] = g_Cheat.invincible;
-    flags[2] = g_Cheat.walls;
-    flags[3] = g_Cheat.items;
-    for (i = 0; i <= CH_CHARACTER; i++) {
-        Clear(lines[i]);
-        AddW(lines[i], names[i].word, names[i].en);
-        col = Width(lines[i]) > col ? Width(lines[i]) : col;
-    }
-    col = uk ? col + SERIF_W : 15 * CELL_W; // en: "%-14s < %s >"
-    for (i = 0; i <= CH_CHARACTER; i++) {
-        PadTo(lines[i], col);
-        if (i < CH_CHARACTER) {
-            AddValue(lines[i], flags[i] ? P_ON : P_OFF, flags[i] ? "ON" : "OFF");
-        } else if (msg_timer > 0) { // why the character did not change
-            msg_timer--;
-            Clear(lines[i]);
-            AddW(lines[i], msg_word, msg);
-        } else {
-            int shown = Cheat_CharacterNext(g_Cheat.character, 0);
-            AddValue(lines[i], chars[shown].word, chars[shown].en);
-            // uk "Марія (Сатурн)" does not fit at the value column of a
-            // 256 px screen: put it right after the label instead
-            if (Width(lines[i]) > FbW() - 8 - BORDER * 2) {
-                Clear(lines[i]);
-                AddW(lines[i], names[i].word, names[i].en);
-                Add(lines[i], " ");
-                AddValue(lines[i], chars[shown].word, chars[shown].en);
-            }
-        }
-    }
-    Clear(lines[CH_TELEPORT]);
-    AddW(lines[CH_TELEPORT], P_TELEPORT, "TELEPORT");
-    Clear(lines[CH_MAP]);
-    AddW(lines[CH_MAP], P_MAP100, "100% MAP");
-    PadTo(lines[CH_MAP], col);
-    AddValue(lines[CH_MAP], g_Cheat.map ? P_ON : P_OFF, g_Cheat.map ? "ON" : "OFF");
-    Clear(lines[CH_MAXLEVEL]);
-    AddW(lines[CH_MAXLEVEL], P_MAXLEVEL, "MAX LEVEL");
-    Clear(lines[CH_BACK]);
-    AddW(lines[CH_BACK], P_BACK, "BACK");
-    if (sel == CH_MAP) {
-        help_word = P_MAP100_HELP;
-        help_en = "BOTH CASTLE MAPS FULLY EXPLORED.";
-    } else if (sel == CH_MAXLEVEL) {
-        help_word = P_MAXLEVEL_HELP;
-        help_en = "ALUCARD AND ALL FAMILIARS TO LEVEL 99.";
-    } else { // the help words and hints of the other rows keep their numbers
-        int h = sel - (sel > CH_MAP) - (sel > CH_MAXLEVEL);
-        help_word = CHEAT_HELP_WORD + h;
-        help_en = hints[h];
-    }
-    if (sel == CH_ITEMS && !Saturn_Installed()) {
-        help_word = CHEAT_PS1_ITEMS_HELP_WORD;
-        help_en = "YOU HAVE ALL PS1 WEAPONS, ITEMS AND RELICS.";
-    }
-    if (g_GameState != Game_Play) { // no game: the teleport has nowhere to go
-        box_off = CH_TELEPORT;
-        if (sel == CH_TELEPORT) {
-            help_word = P_W_NOGAME;
-            help_en = "START OR LOAD A GAME TO USE THE TELEPORT.";
-        }
-    }
-    Box(lines, N_CHEATS, sel, -1);
 }
 
 // Which game has a place (CastleRoom.src): the Saturn only, the PlayStation
@@ -6001,8 +6001,6 @@ void PortMenu_Draw(OT_TYPE* ot) {
     frame++;
     if (page == PAGE_MAIN) {
         DrawMain();
-    } else if (page == PAGE_CHEATS) {
-        DrawCheats();
     } else if (page == PAGE_CONTROLS) {
         DrawControls();
     } else if (page == PAGE_LIST) {

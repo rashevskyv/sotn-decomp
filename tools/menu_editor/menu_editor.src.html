@@ -108,6 +108,7 @@ dialog .item:hover:not(:disabled), dialog .item:focus-visible { background: var(
 dialog .item small { display: block; color: var(--dim); }
 dialog input[type=text] { width: 100%; }
 .fielderr { color: var(--err); font-size: .8rem; grid-column: 2; }
+#bMenu, .newmenu input, .newmenu select, .newmenu button { min-height: 44px; }
 /* ---- defaults: the "defaults" section of menu.json ---- */
 #viewTabs { margin: 10px 0 0; }
 #viewTabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
@@ -209,7 +210,8 @@ footer { max-width: 1100px; margin: 12px auto 40px; padding: 0 12px; color: var(
     <summary>How to use</summary>
     <ul>
       <li>The standard menu is open, in English, Ukrainian and Spanish. Pick the language at the top: the tree and the game picture show it. The page edits in your browser and sends nothing anywhere.</li>
-      <li>Double-click a name or press <kbd>F2</kbd> to rename it, <kbd>Shift+F2</kbd> for the help line. A rename changes the text of the language picked at the top. Drag rows to reorder them or to move them to another page. <kbd>Alt+Up</kbd> and <kbd>Alt+Down</kbd> move a row, <kbd>M</kbd> asks for a page, <kbd>Delete</kbd> hides a row. BACK, CLOSE and the rows that open a page cannot be hidden.</li>
+      <li>Double-click a name or press <kbd>F2</kbd> to rename it, <kbd>Shift+F2</kbd> for the help line. A rename changes the text of the language picked at the top. Drag rows to reorder them or to move them to another page. <kbd>Alt+Up</kbd> and <kbd>Alt+Down</kbd> move a row, <kbd>M</kbd> asks for a page, <kbd>Delete</kbd> hides a row. BACK, CLOSE and the rows that open a page cannot be hidden (CHEATS can).</li>
+      <li><strong>New menu...</strong> makes a submenu, in the top menu or inside another one. Move rows into it with <strong>Move to...</strong>. When it is empty, its <strong>Delete</strong> button removes it.</li>
       <li>Click a row in the game picture to select it in the tree. Click the selected row again to open its page, or BACK to go back.</li>
       <li>Defaults: a row with a setting shows its <strong>Default</strong> under the name. Change it there, or in the tab <strong>All defaults</strong> (every setting, also those with no row). <strong>Split PC / Switch</strong> gives the two platforms different values; <strong>Reset to built-in</strong> takes the change back. The game uses a default only for a key that <code>sotn.ini</code> does not hold.</li>
       <li>A hidden row is not in any page. It stays in the file and waits in the Hidden bin, so you can drag it back.</li>
@@ -223,6 +225,7 @@ footer { max-width: 1100px; margin: 12px auto 40px; padding: 0 12px; color: var(
     <button id="bExpand" type="button">Expand all</button>
     <button id="bCollapse" type="button">Collapse all</button>
     <button id="bAdd" type="button">Add row...</button>
+    <button id="bMenu" class="primary" type="button">New menu...</button>
     <span class="sep"></span>
     <button id="bReset" type="button" title="The built-in layout, with no changed defaults">Reset to default</button>
   </div>
@@ -294,7 +297,7 @@ const EMBED = {
 };
 const MenuModel = (() => {
   // the limits of src/pc/menu_json.h and docs/MENU_JSON.md
-  const LIM = { pages: 8, pageRows: 32, rows: 128, tokens: 2048, bytes: 65536, depth: 8,
+  const LIM = { pages: 16, pageRows: 32, rows: 128, tokens: 2048, bytes: 65536, depth: 8,
                 id: 39, label: 47, help: 95, format: 23, trBytes: 512, trChars: 62, trEntries: 288 };
   const TYPES = ['toggle', 'number', 'choice', 'custom', 'action', 'category'];
   const VALUE_TYPES = ['toggle', 'number', 'choice'];
@@ -466,7 +469,20 @@ const MenuModel = (() => {
       cats.push(cat);
     }
     if (!cats.length || !cats[0].rows.length) throw new Error('the top page has no rows');
-    return { doc: { cats, rows, defaults: parseDefaults(j.defaults, notes), meta: { origin: dict() } }, notes };
+    const doc = { cats, rows, defaults: parseDefaults(j.defaults, notes), meta: { origin: dict() } };
+    if (upgrade(doc)) notes.push('this file is older than the CHEATS page: added the page with its rows');
+    return { doc, notes };
+  }
+  // A menu saved before CHEATS was a page (the game drew it itself): add that page and its
+  // rows from the built-in layout. True when it changed the doc.
+  function upgrade(doc) {
+    const openers = Object.keys(doc.rows).filter(id => doc.rows[id].handler === 'cheats');
+    if (!openers.length || doc.cats.some(c => c.id === 'cheats') || doc.cats.length >= LIM.pages) return false;
+    const d = JSON.parse(EMBED.defaultText), page = d.categories.find(c => c.id === 'cheats');
+    for (const id of page.rows) if (!doc.rows[id]) doc.rows[id] = d.rows[id];
+    doc.cats.push({ ...page, rows: [...page.rows] });
+    for (const id of openers) if (!doc.rows[id].opens) doc.rows[id] = { ...doc.rows[id], opens: 'cheats' };
+    return true;
   }
 
   const inline = v => Array.isArray(v) ? '[' + v.map(inline).join(', ') + ']'
@@ -554,11 +570,11 @@ const MenuModel = (() => {
     const out = [];
     const add = (lvl, msg, rule, ref) => out.push({ lvl, msg, rule, ...ref });
     const { cats, rows } = doc, ids = Object.keys(rows);
-    if (cats.length > LIM.pages) add('error', `${cats.length} pages`, 'at most 8 pages');
+    if (cats.length > LIM.pages) add('error', `${cats.length} pages`, `at most ${LIM.pages} pages`);
     if (ids.length > LIM.rows) add('error', `${ids.length} rows in the file`, 'at most 128 rows (hidden rows count)');
     if (!cats.length) add('error', 'no top page', 'the first page is the top page');
     else if (!cats[0].rows.length) add('error', 'the top page has no rows', 'the game refuses a file whose top page is empty', { page: 0 });
-    const seenPage = new Set(), opened = new Set(), topRefs = new Set(cats[0] ? cats[0].rows : []);
+    const seenPage = new Set(), opened = new Set(), listed = refs(doc);
     ids.forEach(id => { const r = rows[id]; if (r.type === 'category' && r.opens) opened.add(r.opens); });
     cats.forEach((c, i) => {
       const at = { page: i };
@@ -617,7 +633,7 @@ const MenuModel = (() => {
       } else if (r.type === 'custom') {
         if (!hd || hd.kind === 'action') bad('a custom row needs a value handler', 'custom: handler with a value');
       } else if (r.type === 'action') {
-        if (!hd || hd.kind !== 'action') bad('an action row needs an action handler', 'action: back, close, restart, exit, keys, cheats, glitch_save or rumble_test');
+        if (!hd || hd.kind !== 'action') bad('an action row needs an action handler', 'action: back, close, restart, exit, keys, cheats, teleport, max_level, glitch_save or rumble_test');
       } else if (r.type === 'category') {
         if (!r.opens && !r.handler) bad('a category row needs opens or handler', 'category: opens or handler');
         if (r.handler && hd && hd.kind !== 'action') bad('a category handler must be an action handler', 'category: action handler');
@@ -625,11 +641,11 @@ const MenuModel = (() => {
           if (!idOk(r.opens)) bad('opens is not a page id', 'opens');
           else if (pg < 0) bad(`opens page "${r.opens}", which is not there`, 'the page must exist');
           else if (pg === 0) bad('opens the top page', 'a category cannot open the top page');
-          else if (!cats[pg].rows.length && topRefs.has(id)) bad(`opens page "${r.opens}", which has no rows`, 'a page that opens must hold rows');
+          else if (!cats[pg].rows.length && listed.has(id)) bad(`opens page "${r.opens}", which has no rows`, 'a page that opens must hold rows');
         }
       }
     }
-    cats.forEach((c, i) => { if (i > 0) c.rows.forEach(id => { if (rows[id] && rows[id].type === 'category') add('error', `category row "${id}" is in page "${c.id}"`, 'category rows belong in the first page only', { row: id, page: i }); }); });
+    cats.forEach((c, i) => { if (i > 0) c.rows.forEach(id => { if (rows[id] && rows[id].type === 'category' && rows[id].opens === c.id) add('error', `row "${id}" is inside the page it opens`, 'a menu cannot hold itself', { row: id, page: i }); }); });
     for (const [name, d] of Object.entries(doc.defaults || {})) {
       for (const p of DPLATS) {
         const e = isObj(d) && d[p] !== undefined ? checkDefault(name, d[p]) : null;
@@ -673,7 +689,7 @@ const MenuModel = (() => {
     const r = doc.rows[id];
     if (!r) return 'no such row';
     if (['back', 'close'].includes(r.handler)) return `${r.handler.toUpperCase()} keeps the menu usable: it cannot be hidden`;
-    if (r.type === 'category' && r.opens) return 'this row opens a page: hiding it would make the page unreachable';
+    if (r.type === 'category' && r.opens && !r.handler) return 'this row opens a page: hiding it would make the page unreachable';
     const top = doc.cats[0];
     if (top && top.rows.includes(id) && top.rows.length <= 1) return 'the top page needs at least one row';
     return null;
@@ -688,12 +704,19 @@ const MenuModel = (() => {
     doc.cats.forEach(c => { c.rows = c.rows.filter(x => x !== id); });
     return null;
   }
+  // is page `target` the page `from` or a menu inside it? (page ids)
+  function under(doc, from, target, seen = new Set()) {
+    if (from === target) return true;
+    if (seen.has(from)) return false;
+    seen.add(from);
+    const c = doc.cats.find(x => x.id === from);
+    return !!c && c.rows.some(id => { const r = doc.rows[id]; return r && r.type === 'category' && r.opens && under(doc, r.opens, target, seen); });
+  }
   // can row id go to page `to`? (from: the page it comes from, -1 for the bin)
   function canPlace(doc, id, to, from) {
     const r = doc.rows[id], c = doc.cats[to];
     if (!r || !c) return 'no such page';
-    if (r.type === 'category' && to !== 0) return 'a category row belongs in the top page only';
-    if (r.type === 'category' && r.opens && c.id === r.opens) return 'a page cannot hold the row that opens it';
+    if (r.type === 'category' && r.opens && under(doc, r.opens, c.id)) return 'a menu cannot go inside itself';
     const same = from === to;
     if (c.rows.includes(id) && !same) return 'the page already has this row';
     if (!same && c.rows.length >= LIM.pageRows) return `page "${c.id}" is full (32 rows)`;
@@ -719,8 +742,8 @@ const MenuModel = (() => {
     if (!r) return 'no such row';
     const o = doc.meta && doc.meta.origin[id];
     let to = -1;
-    if (r.type === 'category') to = 0;
-    else if (o) to = doc.cats.findIndex(c => c.id === o.page);
+    if (o) to = doc.cats.findIndex(c => c.id === o.page);
+    else if (r.type === 'category') to = 0;
     if (to < 0 && def) { const d = def.cats.find(c => c.rows.includes(id)); if (d) to = doc.cats.findIndex(c => c.id === d.id); }
     if (to >= 0 && canPlace(doc, id, to, -1)) to = -1;
     if (to < 0) { for (let i = doc.cats.length - 1; i >= 0; i--) if (!canPlace(doc, id, i, -1)) { to = i; break; } }
@@ -770,10 +793,44 @@ const MenuModel = (() => {
   function deleteRow(doc, id, def) {
     if (!doc.rows[id]) return 'no such row';
     if (def && def.rows[id]) return 'a built-in row is hidden, not deleted';
-    if (Object.values(doc.rows).some(r => r.opens === id)) return 'a row opens this';
+    if (doc.rows[id].type === 'category' && pageOf(doc, doc.rows[id]) > 0) return deleteMenu(doc, id, def);
     doc.cats.forEach(c => { c.rows = c.rows.filter(x => x !== id); });
     delete doc.rows[id];
     return null;
+  }
+  // delete the menu a row opens: its page and that row. Only an empty one (BACK does not count).
+  function deleteMenu(doc, id, def) {
+    const page = doc.cats[pageOf(doc, doc.rows[id])];
+    if (def && def.cats.some(c => c.id === page.id)) return 'a built-in menu stays';
+    const left = page.rows.filter(x => !(doc.rows[x] && doc.rows[x].handler === 'back'));
+    if (left.length) return `the menu is not empty: move its ${left.length} row${left.length > 1 ? 's' : ''} out first`;
+    const gone = Object.keys(doc.rows).filter(x => doc.rows[x].type === 'category' && doc.rows[x].opens === page.id);
+    doc.cats = doc.cats.filter(c => c !== page);
+    doc.cats.forEach(c => { c.rows = c.rows.filter(x => !gone.includes(x)); });
+    gone.forEach(x => { delete doc.rows[x]; });
+    return null;
+  }
+  // a new menu: a page with a BACK row, and the row `menu_<page>` that opens it, put in page
+  // `parent` before its BACK, CLOSE, RESTART or EXIT rows. Returns {id, page} or {err}.
+  function addMenu(doc, label, help, parent) {
+    const bad = checkLayoutText('label', label) || (help ? checkLayoutText('help', help) : null);
+    if (bad) return { err: bad };
+    const up = doc.cats[parent];
+    if (!up) return { err: 'no such page' };
+    if (up.rows.length >= LIM.pageRows) return { err: `page "${up.id}" is full (32 rows)` };
+    if (doc.cats.length >= LIM.pages) return { err: `the menu has ${LIM.pages} pages already` };
+    let back = Object.keys(doc.rows).find(x => doc.rows[x].handler === 'back');
+    if (Object.keys(doc.rows).length + (back ? 1 : 2) > LIM.rows) return { err: 'the file has 128 rows already' };
+    const base = label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 28) || 'menu';
+    let page = base, n = 2;
+    while (doc.cats.some(c => c.id === page) || doc.rows['menu_' + page]) page = base + '_' + n++;
+    if (!back) { back = uniqueId(doc, 'back'); doc.rows[back] = { type: 'action', label: 'BACK', word: 32, help: 'GO BACK ONE PAGE.', help_word: 310, handler: 'back' }; }
+    const id = 'menu_' + page;
+    doc.rows[id] = help ? { type: 'category', label, help, opens: page } : { type: 'category', label, opens: page };
+    const at = up.rows.findIndex(x => doc.rows[x] && ['back', 'close', 'restart', 'exit'].includes(doc.rows[x].handler));
+    up.rows.splice(at < 0 ? up.rows.length : at, 0, id);
+    doc.cats.push({ id: page, rows: [back] });
+    return { id, page };
   }
   // text checks for a layout label or help line; null when fine
   function checkLayoutText(field, v) {
@@ -835,7 +892,7 @@ const MenuModel = (() => {
            stats, refs, hiddenIds, pageOf, layoutText, keyKind, blockHide, hide, canPlace, place, show, addRow, deleteRow,
            checkLayoutText, checkTrText, setLayoutText, diff, diffText, def, clone, dict, adopt, tokens, formatOk, handlerKind,
            DKEYS, NOT_DEFAULTABLE, checkDefault, normDefault, builtinDefault, getDefault, defaultChanged, defaultsChanged,
-           setDefault, resetDefault, defaultSections, defaultWords, defaultKeyOf };
+           setDefault, resetDefault, defaultSections, defaultWords, defaultKeyOf, addMenu, upgrade };
 })();
 if (typeof globalThis !== 'undefined') globalThis.MenuModel = MenuModel;
 </script>
@@ -885,6 +942,7 @@ function restore() {
     const j = JSON.parse(localStorage.getItem(STORE) || 'null');
     if (j && j.doc && Array.isArray(j.doc.cats) && j.doc.rows) {
       adoptState(j.doc, j.tr);
+      M.upgrade(S.doc); // work saved before CHEATS was a page
       S.mode = j.tr && j.mode === 'tr' ? 'tr' : 'layout'; S.expanded = new Set(j.expanded || []);
       return true;
     }
@@ -1071,8 +1129,8 @@ function rowEl(id, page, index, hiddenCtx) {
   const probs = problemsFor(id), errs = probs.filter(x => x.lvl === 'error'), warns = probs.filter(x => x.lvl === 'warn');
   const lab = textOf(id, 'label'), help = textOf(id, 'help');
   const isEd = f => S.editing && S.editing.key === key && S.editing.field === f;
-  // only a row of the top page (or in the bin) shows the page it opens as a node: no loop in a bad file
-  const nest = pg > 0 && (page === 0 || inBin);
+  // a page that is already above this row is not shown again: no loop in a bad file
+  const nest = pg > 0 && !TRAIL.has(pg);
   const open = nest && S.expanded.has(S.doc.cats[pg].id);
   const tab = S.sel === key ? '0' : '-1';
   const li = h('li', { role: 'treeitem', 'aria-expanded': nest ? String(open) : null });
@@ -1128,8 +1186,19 @@ function pageList(page, hiddenCtx) {
   const c = S.doc.cats[page];
   const ul = h('ul', { role: 'group', class: 'droplist', 'data-list': String(page) });
   if (!c.rows.length) ul.append(h('li', { class: 'empty' }, 'Empty page. Drop a row here.'));
+  TRAIL.add(page);
   c.rows.forEach((id, i) => { if (S.doc.rows[id]) ul.append(rowEl(id, page, i, hiddenCtx)); });
+  TRAIL.delete(page);
   return ul;
+}
+const TRAIL = new Set(); // the pages being drawn, from the top
+// open every group from the top down to page `page`
+function expandTo(page) {
+  for (let n = 0; page > 0 && n < S.doc.cats.length; n++) {
+    const id = S.doc.cats[page].id;
+    S.expanded.add(id);
+    page = S.doc.cats.findIndex(c => c.rows.some(x => S.doc.rows[x] && S.doc.rows[x].type === 'category' && S.doc.rows[x].opens === id));
+  }
 }
 function renderTree() {
   const tree = $('#tree');
@@ -1169,7 +1238,7 @@ function renderStatus() {
     chip(e ? `${e} error${e > 1 ? 's' : ''}` : 'layout valid', e ? 'bad' : 'good'),
     w ? chip(`${w} warning${w > 1 ? 's' : ''}`, 'warn') : null,
     S.tr ? chip(`translation ${S.tr.lang}: ` + (te ? `${te} error${te > 1 ? 's' : ''}` : 'valid') + (tw ? `, ${tw} warning${tw > 1 ? 's' : ''}` : ''), te ? 'bad' : tw ? 'warn' : 'good') : null,
-    chip(`pages ${s.pages}/8`, s.pages > 8 ? 'bad' : ''), chip(`rows ${s.rows}/128`, s.rows > 128 ? 'bad' : ''),
+    chip(`pages ${s.pages}/${M.LIM.pages}`, s.pages > M.LIM.pages ? 'bad' : ''), chip(`rows ${s.rows}/128`, s.rows > 128 ? 'bad' : ''),
     chip(`hidden ${s.hidden}`), chip(`tokens ${s.tokens}/2048`, s.tokens > 2048 ? 'bad' : ''), chip(`${s.bytes} bytes`),
     chip('vs built-in: ' + M.diffText(M.diff(S.doc, DEF))),
     chip(`defaults changed: ${M.defaultsChanged(S.doc)}`, M.defaultsChanged(S.doc) ? 'accent' : ''),
@@ -1249,7 +1318,7 @@ function doShow(ref) {
     const e = M.show(S.doc, ref.id, DEF);
     if (e) return e;
     const page = S.doc.cats.findIndex(c => c.rows.includes(ref.id));
-    if (page > 0) S.expanded.add(S.doc.cats[page].id);
+    expandTo(page);
     S.sel = slotKey(page, ref.id);
     return null;
   }, `Shown "${nameOf(ref.id)}".`);
@@ -1258,7 +1327,13 @@ function doMoveStep(ref, dir) {
   if (ref.page < 0 || ref.index + dir < 0 || ref.index + dir >= S.doc.cats[ref.page].rows.length) return;
   edit(() => { const rs = S.doc.cats[ref.page].rows, a = ref.index, b = a + dir; [rs[a], rs[b]] = [rs[b], rs[a]]; return null; });
 }
-const doDelete = ref => edit(() => M.deleteRow(S.doc, ref.id, DEF), 'Row deleted.');
+// the translation map of a language: the shown one is S.tr.map
+const trMap = l => S.tr && S.tr.lang === l ? S.tr.map : S.trs && S.trs[l];
+const doDelete = ref => edit(() => {
+  const menu = S.doc.rows[ref.id].type === 'category', e = M.deleteRow(S.doc, ref.id, DEF);
+  if (!e && menu) for (const l of ['uk', 'es']) { const m = trMap(l); if (m) { delete m[ref.id]; delete m[ref.id + '.help']; } }
+  return e;
+}, 'Deleted.');
 function toggleGroup(pg, want) {
   const id = S.doc.cats[pg].id, has = S.expanded.has(id);
   if (want === undefined) want = !has;
@@ -1345,7 +1420,7 @@ tree.addEventListener('pointerup', ev => { const r = ev.target.closest && ev.tar
 $('#problems').addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches('a')) ev.target.click(); });
 // open the groups that hold the row, then focus its first slot
 function goToRow(id, page = S.doc.cats.findIndex(c => c.rows.includes(id))) {
-  if (page > 0) S.expanded.add(S.doc.cats[page].id);
+  expandTo(page);
   S.sel = slotKey(page, id); render();
   const el = $(`[data-key="${CSS.escape(S.sel)}"]`); if (el) { el.focus(); el.scrollIntoView({ block: 'center' }); }
 }
@@ -1499,6 +1574,41 @@ function detailsDialog(ref) {
   fields.label.el.focus();
 }
 
+// a new menu: its name and help line in the three languages, and the page it goes into
+function menuDialog() {
+  const fields = {}, form = h('form', { method: 'dialog', class: 'newmenu' });
+  const fld = (name, label, el) => { fields[name] = el; form.append(h('label', { class: 'field' }, h('span', {}, label), el)); };
+  const text = () => h('input', { type: 'text', spellcheck: 'false' });
+  fld('en', 'Name (English)', text()); fld('en_help', 'Help (English)', text());
+  fld('uk', 'Name (Ukrainian)', text()); fld('uk_help', 'Help (Ukrainian)', text());
+  fld('es', 'Name (Spanish)', text()); fld('es_help', 'Help (Spanish)', text());
+  fld('parent', 'Put it into', h('select', {}, ...S.doc.cats.map((c, i) => h('option', { value: String(i) }, pageTitle(i)))));
+  const err = h('div', { class: 'rowerr', role: 'alert' });
+  form.append(h('p', { class: 'usage' }, 'English is capitals, no accents. An empty Ukrainian or Spanish name shows the English one. The new menu has a BACK row; use "Move to..." to put rows into it. An empty menu has a Delete button.'),
+    err, h('div', { class: 'btns' }, closeBtn('Cancel'), h('button', { class: 'primary', type: 'submit' }, 'Create menu')));
+  form.addEventListener('submit', ev => {
+    ev.preventDefault();
+    const v = n => fields[n].value.trim();
+    const trBad = ['uk', 'uk_help', 'es', 'es_help'].map(n => M.checkTrText(v(n))).find(Boolean);
+    let made;
+    const ok = !trBad && edit(() => {
+      const r = M.addMenu(S.doc, v('en').toUpperCase(), v('en_help').toUpperCase(), +v('parent'));
+      if (r.err) { err.textContent = r.err; return r.err; }
+      made = r.id;
+      for (const l of ['uk', 'es']) {
+        const m = trMap(l);
+        if (m && v(l)) m[r.id] = v(l);
+        if (m && v(l + '_help')) m[r.id + '.help'] = v(l + '_help');
+      }
+      return null;
+    }, 'Menu created. Move rows into it with "Move to...".');
+    if (trBad) err.textContent = trBad;
+    if (ok) { dlg.close(); goToRow(made); }
+  });
+  openDialog('New menu', form);
+  fields.en.focus();
+}
+
 // add a row for an ini key, or an action
 function addDialog() {
   const q = h('input', { type: 'text', placeholder: 'Search a key or its text...', 'aria-label': 'Search', spellcheck: 'false' });
@@ -1628,6 +1738,7 @@ $('#bRedo').addEventListener('click', redo);
 $('#bExpand').addEventListener('click', () => { S.doc.cats.forEach(c => S.expanded.add(c.id)); render(); });
 $('#bCollapse').addEventListener('click', () => { S.expanded.clear(); render(); });
 $('#bAdd').addEventListener('click', addDialog);
+$('#bMenu').addEventListener('click', menuDialog);
 $('#bSave').addEventListener('click', () => saveLayout(false));
 $('#bSaveTr').addEventListener('click', () => saveTr(false));
 document.querySelectorAll('input[name=mode]').forEach(i => i.addEventListener('change', () => { if (i.checked) { S.mode = i.value; S.editing = null; render(); } }));
@@ -1790,7 +1901,8 @@ const MenuPreview = (() => {
       return addValue(sat ? D.P.P_BALANCE_SATURN : D.P.P_BALANCE_PS1, sat ? 'SATURN' : 'PS1');
     }
     if (hd && VALUE_KINDS.has(hd.kind)) {
-      if (dkey && MM.defaultChanged(doc, dk, plat)) {
+      // the dump values already hold the defaults of the built-in menu
+      if (dkey && MM.getDefault(doc, dk, plat) !== MM.getDefault(MM.def(), dk, plat)) {
         const v = MM.getDefault(doc, dk, plat);
         const out = dkey.type === 'int' && dkey.min === 0 && dkey.max === 1 ? onOff([], v) : add([], lang, '< ' + String(v).toUpperCase() + ' >');
         out.approx = true;

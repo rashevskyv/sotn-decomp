@@ -195,6 +195,9 @@ def value_variants(row, keys, names):
                ["< ", w("P_RUMBLE_SOUND", "SOUND"), " >"]]
     elif h == "rumble_balance":
         out = [["< ", w("P_RUMBLE_L", "L"), "100 ", w("P_RUMBLE_R", "R"), "100 >"]]
+    elif h == "cheat_character":
+        out = [["< ", w(n, en), " >"] for n, en in (("P_GAME", "GAME"), ("P_ALUCARD", "ALUCARD"), ("P_RICHTER", "RICHTER"),
+                                                    ("P_MARIA_PSP", "MARIA (PSP)"), ("P_MARIA_SATURN", "MARIA (SATURN)"))]
     elif h == "balance_set":
         out = [["< ", w("P_BALANCE_" + n, n), " >"] for n in ("PORT", "PS1", "SATURN", "CUSTOM")]
     elif h.startswith("balance_"):

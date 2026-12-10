@@ -359,25 +359,38 @@ const char* PortIni_CheckDefault(const char* name, const char* value) {
     return n < key->min || n > key->max ? "out of range for this key" : NULL;
 }
 
+static MjDefaults default_list;
+
+static void TakeDefaults(const char* name) {
+    for (int i = 0; i < default_list.n; i++) {
+        defaults[n_defaults].key = FindKey(default_list.list[i].key);
+        strcpy(defaults[n_defaults++].value, default_list.list[i].value);
+    }
+    if (n_defaults) {
+        fprintf(stderr, "[defaults] %s: %d defaults\n", name, n_defaults);
+    }
+}
+
 // Read the defaults of menu.json (at path) for the platform `view`. A file
-// that is not there is normal. A broken one is ignored whole, with one line.
-void PortIni_LoadDefaults(const char* path, int view) {
-    static MjDefaults list;
+// that is not there is normal: then the built-in menu text (may be NULL)
+// gives them. A broken one is ignored whole, with one line, and the built-in
+// text gives them too.
+void PortIni_LoadDefaults(const char* path, int view, const char* builtin,
+                          int builtin_len) {
     const char* why = NULL;
-    int rc = MenuJson_LoadDefaults(path, view, PortIni_CheckDefault, &list,
-                                   &why);
+    int rc = MenuJson_LoadDefaults(path, view, PortIni_CheckDefault,
+                                   &default_list, &why);
     n_defaults = 0;
     defaults_view = view;
     if (rc < 0) {
         fprintf(stderr, "[defaults] menu.json: %s, defaults ignored\n", why);
-        return;
     }
-    for (int i = 0; rc == 0 && i < list.n; i++) {
-        defaults[n_defaults].key = FindKey(list.list[i].key);
-        strcpy(defaults[n_defaults++].value, list.list[i].value);
-    }
-    if (n_defaults) {
-        fprintf(stderr, "[defaults] menu.json: %d defaults\n", n_defaults);
+    if (rc == 0) {
+        TakeDefaults("menu.json");
+    } else if (builtin &&
+               !MenuJson_ParseDefaults(builtin, builtin_len, "built-in", view,
+                                       PortIni_CheckDefault, &default_list)) {
+        TakeDefaults("built-in");
     }
 }
 

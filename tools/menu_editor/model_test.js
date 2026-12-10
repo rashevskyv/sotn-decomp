@@ -25,6 +25,7 @@ const ok = (cond, msg) => { assert(cond, msg); n++; };
 const errs = doc => M.validate(doc).filter(x => x.lvl === 'error');
 const warns = doc => M.validate(doc).filter(x => x.lvl === 'warn');
 const fresh = () => M.parseLayout(defText).doc;
+const P = id => fresh().cats.findIndex(c => c.id === id); // the index of a built-in page
 
 // the embedded default is the file
 const embedded = vm.runInContext('EMBED.defaultText', sandbox);
@@ -42,7 +43,8 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   ok(M.serializeLayout(M.parseLayout(text).doc) === text, 'second save differs');
   ok(/^[\x00-\x7e]*$/.test(text), 'output is not ASCII');
   ok(M.validate(fresh()).length === 0, 'the built-in default has problems: ' + JSON.stringify(M.validate(fresh())));
-  ok(M.hiddenIds(fresh()).join() === 'map_100', 'map_100 is the one unreferenced row of the default');
+  ok(M.hiddenIds(fresh()).sort().join() === 'elevator_front,hud_liquid,jp_cards,map_hero_pulse,menu_fill_screen,relic_hint,relic_toggle,room_edge_fade,sound_rumble_panel',
+     'the hidden rows of the default: ' + M.hiddenIds(fresh()));
 }
 
 // hide / show: hidden rows leave every page and stay in rows
@@ -55,14 +57,16 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   ok(out.rows.fps && !out.categories.some(c => c.rows.includes('fps')));
   ok(errs(d).length === 0 && warns(d).length === 0);
   ok(M.show(d, 'fps', M.def()) === null);
-  ok(d.cats[5].rows.join() === fresh().cats[5].rows.join(), 'show puts the row back where it was');
+  ok(d.cats[P('developer')].rows.join() === fresh().cats[P('developer')].rows.join(), 'show puts the row back where it was');
   // blocked
   ok(/BACK/.test(M.hide(d, 'back')), 'BACK cannot be hidden');
   ok(/CLOSE/.test(M.hide(d, 'close')), 'CLOSE cannot be hidden');
   // a row that opens a page cannot be hidden
   const e = fresh();
   ok(/opens a page/.test(M.hide(e, 'cat_developer')) && e.cats[0].rows.includes('cat_developer'));
-  ok(M.hide(e, 'cat_cheats') === null, 'a category row with a handler and no page can be hidden');
+  ok(M.hide(e, 'cat_cheats') === null, 'CHEATS (a category row with a handler) can be hidden');
+  ok(errs(e).length === 0 && warns(e).length === 0);
+  ok(M.show(e, 'cat_cheats', M.def()) === null && e.cats[0].rows.join() === fresh().cats[0].rows.join());
   // a bad file cannot make the editor fail
   assert.throws(() => M.parseLayout('{"version":1,"categories":[],"rows":{}}'), /top page/);
   // the top page keeps one row
@@ -73,10 +77,10 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
 // move between pages and inside one page
 {
   const d = fresh();
-  ok(M.place(d, 'fps', 1, 0, 5) === null);
-  ok(d.cats[1].rows[0] === 'fps' && !d.cats[5].rows.includes('fps'));
+  ok(M.place(d, 'fps', 1, 0, P('developer')) === null);
+  ok(d.cats[1].rows[0] === 'fps' && !d.cats[P('developer')].rows.includes('fps'));
   ok(M.place(d, 'fps', 1, 3, 1) === null && d.cats[1].rows[2] === 'fps', 'moving down inside a page adjusts the index');
-  ok(M.place(d, 'cat_display', 1, 0, 0) !== null, 'a category row cannot leave the top page');
+  ok(M.place(d, 'cat_display', 1, 0, 0) !== null, 'a menu cannot go inside itself');
   ok(M.place(d, 'fps', 1, 0, 1) === null);
   ok(errs(d).length === 0);
   // a full page refuses
@@ -124,6 +128,45 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   ok(M.KEYS.size > 50 && M.HANDLERS.size >= 30);
 }
 
+// new menus: create, nest, fill, delete when empty
+{
+  const d = fresh();
+  const a = M.addMenu(d, 'MY MENU', 'MY HELP.', 0);
+  ok(a.id === 'menu_my_menu' && d.rows[a.id].opens === a.page && errs(d).length === 0 && warns(d).length === 0, JSON.stringify([a, M.validate(d)]));
+  const top = d.cats[0].rows;
+  ok(top.indexOf(a.id) === top.indexOf('restart') - 1, 'a new menu goes before RESTART');
+  const pa = d.cats.findIndex(c => c.id === a.page);
+  const b = M.addMenu(d, 'MY MENU', '', pa), pb = d.cats.findIndex(c => c.id === b.page);
+  ok(b.page === 'my_menu_2' && d.cats[pa].rows.join() === b.id + ',back', JSON.stringify(b));
+  ok(M.canPlace(d, a.id, pb, 0) !== null, 'a menu cannot go into its own submenu');
+  ok(M.place(d, 'fps', pb, 0, P('developer')) === null && errs(d).length === 0);
+  ok(/not empty/.test(M.deleteRow(d, b.id, M.def())), 'a menu with rows is not deleted');
+  ok(/not empty/.test(M.deleteRow(d, a.id, M.def())));
+  const back = M.parseLayout(M.serializeLayout(d)).doc;
+  ok(back.cats.length === d.cats.length && back.rows[b.id].opens === b.page, 'new menus survive a save');
+  ok(M.place(d, 'fps', P('developer'), 0, pb) === null);
+  ok(M.deleteRow(d, b.id, M.def()) === null && M.deleteRow(d, a.id, M.def()) === null);
+  ok(d.cats.length === fresh().cats.length && !d.rows[a.id] && !d.rows[b.id] && d.cats[0].rows.join() === fresh().cats[0].rows.join());
+  ok(M.addMenu(d, '', '', 0).err && M.addMenu(d, 'Ö', '', 0).err);
+  for (let i = d.cats.length; i < 16; i++) ok(!M.addMenu(d, 'M', '', 0).err);
+  ok(/16 pages/.test(M.addMenu(d, 'M', '', 0).err) && errs(d).length === 0, JSON.stringify(errs(d)));
+}
+
+// work saved before CHEATS was a page gets the page; the other edits stay
+{
+  const old = JSON.parse(defText);
+  old.categories = old.categories.filter(c => c.id !== 'cheats');
+  for (const id of Object.keys(old.rows)) if (id.startsWith('cheat_')) delete old.rows[id];
+  delete old.rows.cat_cheats.opens;
+  old.rows.fps.label = 'MY FPS';
+  old.categories[0].rows = old.categories[0].rows.filter(x => x !== 'cat_cheats'); // the owner hid it
+  const r = M.parseLayout(JSON.stringify(old));
+  const page = r.doc.cats.find(c => c.id === 'cheats');
+  ok(r.notes.length === 1 && page.rows.length === 9 && r.doc.rows.cat_cheats.opens === 'cheats' && r.doc.rows.fps.label === 'MY FPS');
+  ok(!r.doc.cats[0].rows.includes('cat_cheats') && errs(r.doc).length === 0 && warns(r.doc).length === 0, JSON.stringify(M.validate(r.doc)));
+  ok(M.upgrade(r.doc) === false, 'a second upgrade changes nothing');
+}
+
 // the loader rules
 {
   const bad = (mut, re) => { const d = fresh(); mut(d); const e = errs(d); ok(e.some(x => re.test(x.msg + ' ' + x.rule)), `${re} not found in ${JSON.stringify(e)}`); };
@@ -140,11 +183,11 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   bad(d => { d.rows.fps.step = 0; }, /step/);
   bad(d => { d.rows.fps.restart = 'yes'; }, /restart/);
   bad(d => { d.rows.back.restart = true; }, /restart/);
-  bad(d => { d.cats[1].rows.push('cat_cheats'); }, /first page/);
+  bad(d => { d.cats[1].rows.push('cat_display'); }, /hold itself/);
   bad(d => { d.cats[1].rows.push('close'); d.cats[1].rows.push('close'); d.cats[2].rows = []; for (let i = 0; i < 33; i++) d.cats[2].rows.push('fps'); }, /32 rows/);
   bad(d => { d.rows.cat_display.opens = 'nowhere'; }, /not there/);
   bad(d => { d.rows.cat_display.opens = 'top'; }, /top page/);
-  bad(d => { d.cats.push({ id: 'x1', rows: ['back'] }, { id: 'x2', rows: ['back'] }, { id: 'x3', rows: ['back'] }, { id: 'x4', rows: ['back'] }); }, /8 pages/);
+  bad(d => { for (let i = 0; i < 10; i++) d.cats.push({ id: 'x' + i, rows: ['back'] }); }, /16 pages/);
   bad(d => { for (let i = 0; i < 100; i++) d.rows['extra' + i] = { type: 'toggle', ini: 'fps', label: 'X' }; }, /128 rows/);
   bad(d => { d.rows.fps.label = ''; }, /no label/);
   bad(d => { d.rows.back.handler = 'scale'; }, /action handler/);
@@ -227,7 +270,7 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   M.addRow(d, { kind: 'key', key: 'rewind' }, 2);
   const x = M.diff(d, M.def());
   ok(x.hidden === 2 && x.moved === 1 && x.renamed === 1 && x.added === 1, JSON.stringify(x));
-  M.place(d, 'map_100', 1, 0, -1);
+  M.place(d, 'jp_cards', 1, 0, -1);
   ok(M.diff(d, M.def()).shown === 1);
 }
 
@@ -256,8 +299,11 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
                   ['aspect', 'a\\b', /ASCII/], ['rumble_balance', -51, /out of range/]];
   for (const [k, v, re] of refuse) ok(re.test(M.checkDefault(k, v) || ''), `${k} = ${JSON.stringify(v)}: ${M.checkDefault(k, v)} !~ ${re}`);
 
+  // the built-in menu has its own defaults; the checks below start with none
+  ok(M.defaultsChanged(fresh()) === 6 && M.getDefault(fresh(), 'scale', 'pc') === 'max' && M.getDefault(fresh(), 'minimap_size', 'switch') === '4x4', 'built-in defaults');
+  const none = () => { const x = fresh(); x.defaults = {}; return x; };
   // edits: one platform, both, back to built-in; the file form follows
-  const d = fresh();
+  const d = none();
   ok(M.defaultsChanged(d) === 0 && M.getDefault(d, 'rewind', 'pc') === 1 && M.getDefault(d, 'rewind', 'switch') === 0, 'built-in rewind: pc 1, switch 0');
   ok(M.setDefault(d, 'glitch_ring', 'both', 1) === null);
   ok(M.setDefault(d, 'scale', 'pc', 'max') === null);
@@ -285,13 +331,13 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   assert.deepStrictEqual(JSON.parse(JSON.stringify(back.doc.defaults)), JSON.parse(JSON.stringify(d.defaults)));
   ok(errs(back.doc).length === 0, JSON.stringify(errs(back.doc)));
   // "defaults" and its object 2, "all" 2 + 4 pairs, "pc" 2 + 1 pair, "switch" 2 + 1 pair: 20 jsmn tokens
-  ok(M.stats(d).tokens === M.stats(fresh()).tokens + 20, 'the token count takes the defaults: ' + (M.stats(d).tokens - M.stats(fresh()).tokens));
+  ok(M.stats(d).tokens === M.stats(none()).tokens + 20, 'the token count takes the defaults: ' + (M.stats(d).tokens - M.stats(none()).tokens));
   // rewind on the PC only: PC 0 = Switch built-in 0, so "all"; then the Switch back to 1: pc only
-  const r = fresh();
+  const r = none();
   ok(M.setDefault(r, 'rewind', 'pc', 0) === null && JSON.stringify(M.defaultSections(r)) === '{"all":{"rewind":0}}', JSON.stringify(M.defaultSections(r)));
   ok(M.setDefault(r, 'rewind', 'switch', 1) === null && JSON.stringify(M.defaultSections(r)) === '{"pc":{"rewind":0},"switch":{"rewind":1}}', JSON.stringify(M.defaultSections(r)));
   ok(M.setDefault(r, 'rewind', 'pc', 1) === null && JSON.stringify(M.defaultSections(r)) === '{"all":{"rewind":1}}');
-  ok(M.resetDefault(r, 'rewind') === null && M.defaultsChanged(r) === 0 && M.serializeLayout(r) === M.serializeLayout(fresh()), 'reset: no defaults section');
+  ok(M.resetDefault(r, 'rewind') === null && M.defaultsChanged(r) === 0 && M.serializeLayout(r) === M.serializeLayout(none()), 'reset: no defaults section');
   // a file: all, then the platform over it; an entry the game skips is dropped with a note
   const file = JSON.parse(defText);
   file.defaults = { all: { glitch_ring: 1, rewind: 0, overlay: 1, scale: 3, aspect: '16:9', editor: 1, nokey: 1, stick_dead: 999, language: 1,
@@ -319,9 +365,10 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
     ok(M.getDefault(q.doc, 'overlay', other) === 1 && M.getDefault(q.doc, 'fps', other) === 1, `${other} keeps all and its own`);
   }
   // a file with no defaults section, an old browser copy with no defaults: no change
-  ok(M.parseLayout(defText).notes.length === 0 && M.defaultsChanged(M.parseLayout(defText).doc) === 0);
+  const bare = JSON.parse(defText); delete bare.defaults;
+  ok(M.parseLayout(JSON.stringify(bare)).notes.length === 0 && M.defaultsChanged(M.parseLayout(JSON.stringify(bare)).doc) === 0);
   const old = fresh(); delete old.defaults;
-  ok(M.serializeLayout(old) === M.serializeLayout(fresh()) && !('defaults' in JSON.parse(M.serializeLayout(old))), 'a doc with no defaults saves as before');
+  ok(M.serializeLayout(old) === M.serializeLayout(none()) && !('defaults' in JSON.parse(M.serializeLayout(old))), 'a doc with no defaults saves as before');
   ok(M.setDefault(old, 'fps', 'both', 1) === null && old.defaults.fps.pc === 1, 'an old copy takes a default');
   // validate: an entry that is wrong (only a broken browser copy has one) is an error
   const v = fresh(); v.defaults = { scale: { pc: 9 }, editor: { pc: 1 }, nokey: { switch: 1 } };
