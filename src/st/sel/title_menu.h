@@ -412,9 +412,12 @@ static void TmDrawOptions(void) {
         PortMenu_TitleRowText(row, TITLE_ROW_LABEL, label, sizeof(label));
         PortMenu_TitleRowText(row, TITLE_ROW_VALUE, value, sizeof(value));
         if (value[0]) {
-            vw = TmText(value, 530, y, 42, 1, 600, TM_WHITE, values);
+            vw = TmText(value, 530, values ? y : y + 4, values ? 42 : 38, 1,
+                        600, TM_WHITE, values);
         }
-        TmText(label, -530, y, 42, -1, 1030 - vw, TM_WHITE, names);
+        // Leave room for the gothic accents inside the selection frame.
+        TmText(label, -530, names ? y : y + 4, names ? 42 : 38, -1, 1030 - vw,
+               TM_WHITE, names);
     }
     // more rows above or under: the arrows of the title menu
     if (s_TmTop > 0) {
