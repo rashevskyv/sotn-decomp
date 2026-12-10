@@ -247,7 +247,7 @@ func TestBuildSaturnAudioMatchesReference(t *testing.T) {
 	}
 
 	outData := filepath.Join(t.TempDir(), "data")
-	tmpDir := t.TempDir()
+	tmpDir := filepath.Join(t.TempDir(), "audio") // as ExtractSaturnJP: not created yet
 	if err := BuildSaturnAudio(satDisc, outData, assetsBin, sfxBin, tmpDir, nil); err != nil {
 		t.Fatalf("BuildSaturnAudio: %v", err)
 	}

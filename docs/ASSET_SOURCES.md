@@ -155,4 +155,6 @@ UNKNOWN: the portrait keys were confirmed on Linux only (step 98 report).
 | psyz | Xeeynamo/psyz, our fork in `tools/psyz` | MIT |
 | SDL3 (devkitPro fork for the Switch) | libsdl.org | zlib |
 | dr_mp3, dr_flac | mackron/dr_libs | public domain or MIT-0 |
+| stb_vorbis v1.25 (`src/pc/stb_vorbis.c`) | nothings/stb | public domain or MIT |
+| vorbis_rs, aoTuV libvorbis, libogg (saturn-assets) | crates.io | BSD-3-Clause |
 | Alegreya Sans Italic | `tools/lang/fonts/` | OFL-1.1 |

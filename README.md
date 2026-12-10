@@ -380,6 +380,8 @@ The mod files are not public yet.
 - sotn-ultimate: the Saturn stages and the Saturn character select screen are ported from its translation of the Saturn code.
 - devkitPro and its SDL fork for the Switch.
 - [dr_mp3](https://github.com/mackron/dr_libs) v0.7.5 and dr_flac v0.13.5 by David Reid (public domain or MIT-0, `src/pc/dr_mp3.h`, `src/pc/dr_flac.h`, dr_libs commit 7f032b9): the music file decoders.
+- [stb_vorbis](https://github.com/nothings/stb) v1.25 by Sean Barrett (public domain or MIT, `src/pc/stb_vorbis.c`): the Ogg Vorbis music decoder.
+- [vorbis_rs](https://github.com/ComunidadAylas/vorbis-rs) by Alejandro González with aoTuV libvorbis and libogg (BSD-3-Clause, linked into `tools/saturn/assets`): the Saturn music encoder.
 - [Alegreya Sans](https://github.com/huertatipografica/Alegreya-Sans) by The Alegreya Sans Project Authors (SIL Open Font License 1.1, `tools/lang/fonts/OFL-AlegreyaSans.txt`).
 - Picoripi: the Ukrainian translation tool.
 

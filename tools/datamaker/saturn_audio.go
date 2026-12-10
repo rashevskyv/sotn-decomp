@@ -327,6 +327,10 @@ func convertSaturnMusic(discDir, dataDir, assetsExe, tmpDir string, logFn func(s
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return err
 	}
+	// ExtractSaturnJP passes a tmpDir that does not exist yet
+	if err := os.MkdirAll(tmpDir, 0755); err != nil {
+		return err
+	}
 	stems := saturnMusicStems()
 	count := 0
 	for _, stem := range stems {
@@ -341,7 +345,11 @@ func convertSaturnMusic(discDir, dataDir, assetsExe, tmpDir string, logFn func(s
 		cmd := exec.Command(assetsExe, "audio", "export-vorbis", src, temp)
 		hideCmdWindow(cmd)
 		if out, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("encode %s: %w (%s)", src, err, strings.TrimSpace(string(out)))
+			// a bad disc file must not stop the Data Maker: the PS1 music plays
+			if logFn != nil {
+				logFn(fmt.Sprintf("Saturn music: encode %s failed, skipped: %v (%s)", stem+".PCM", err, strings.TrimSpace(string(out))))
+			}
+			continue
 		}
 		if err := atomicCopyFile(temp, filepath.Join(dir, stem+".ogg")); err != nil {
 			return err

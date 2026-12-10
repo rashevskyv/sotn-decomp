@@ -122,6 +122,13 @@ bool func_80131F68(void) {
         ret = 1;
     } else {
         ret = (g_PlayingXaBgmId != 0);
+#ifdef PLATFORM_PSYZ
+        // the Saturn librarian track stands in for the PS1 sequence: the
+        // shop must not stop it before each voice line (lib/e_shop.c)
+        if (g_PlayingXaBgmId == SATURN_LIBRARIAN_MUSIC - 0x300) {
+            ret = false;
+        }
+#endif
     }
     return ret;
 }

@@ -171,10 +171,13 @@ def convert_saturn_music(args):
                 log(f"{source} missing: skipped")
                 continue
             if not fresh(target, source):
-                subprocess.run(
-                    [args.cargo, "run", "--release", "--quiet", "--manifest-path",
-                     args.assets, "--", "audio", "export-vorbis", source, temp],
-                    check=True)
+                # a bad disc file must not stop the build: the PS1 music plays
+                if subprocess.run(
+                        [args.cargo, "run", "--release", "--quiet",
+                         "--manifest-path", args.assets, "--", "audio",
+                         "export-vorbis", source, temp]).returncode:
+                    log(f"{source}: OGG encode failed: skipped")
+                    continue
                 temp.replace(target)
             count += 1
     log(f"Saturn music: {count}/{len(stems)} OGG files in {out}")
