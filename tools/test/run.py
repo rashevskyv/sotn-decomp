@@ -633,7 +633,8 @@ def t_menu_json_default(_o):
                     done += 1
         # a menu.json from before the title screen options gets the built-in page
         old = json.loads(MENU_DEFAULT.read_text(encoding="utf-8"))
-        old["categories"] = [c for c in old["categories"] if c["id"] != "title_options"]
+        old["categories"] = [c for c in old["categories"] if not c["id"].startswith("title_")]
+        old["rows"] = {k: v for k, v in old["rows"].items() if not k.startswith("cat_title_")}
         Path(other).write_bytes(menu_text(old))
         rc, out, err = menu_dump(tmp, "en", False, ["--menu-json", other])
         assert rc == 0 and out == menu_baseline("en"), "no title_options page: dump differs"
@@ -1005,6 +1006,7 @@ def t_menu_json_custom(_o):
     display, qol, controls = page("display"), page("qol"), page("controls")
     display.insert(0, display.pop(display.index("hd_textures")))  # reorder: HD first
     display.remove("aspect")                                       # hide
+    page("title_image").remove("aspect")                           # on the title screen too
     qol.insert(qol.index("warp_map") + 1, "quick_item")
     controls[controls.index("rumble") + 1:controls.index("rumble") + 1] = ["rumble_strength", "stereo_pan"]
     display.append("pc_note")
@@ -1029,6 +1031,7 @@ def t_menu_json_custom(_o):
         hd = rows.pop(at("display\thd_textures\t"))
         rows.insert(at("display\t"), hd)
         aspect = rows.pop(at("display\taspect\t"))  # hidden: defined, listed nowhere
+        rows.pop(at("title_image\taspect\t"))
         if not switch:
             rows.insert(at("display\tback\t") + 1, "display\tpc_note\tFPS (PC)\t< OFF >\tONLY ON THE PC.")
         rows.insert(at("qol\twarp_map\t") + 1,

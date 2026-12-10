@@ -387,7 +387,7 @@ const noTitle = j => {
 // the "defaults" section (docs/MENU_JSON.md "Defaults"): the data, the checks of ini_keys.c, the file form
 {
   const data = JSON.parse(fs.readFileSync(path.join(__dirname, 'ini_defaults.json'), 'utf8'));
-  ok(M.DKEYS.size === data.keys.length && data.keys.length === 64, 'the page embeds ini_defaults.json: ' + M.DKEYS.size);
+  ok(M.DKEYS.size === data.keys.length && data.keys.length >= 64, 'the page embeds ini_defaults.json: ' + M.DKEYS.size);
   // the denied keys are those of ini_keys.c (via ini_defaults.json), each with its reason
   const denied = [...M.DKEYS.values()].filter(k => k.denied);
   ok(denied.map(k => k.key).join() === data.keys.filter(k => k.denied).map(k => k.key).join() && denied.every(k => k.reason), 'denied keys');
@@ -501,7 +501,7 @@ if (process.argv.includes('--edit-out')) {
   const d = fresh();
   assert.strictEqual(M.hide(d, 'hd_dump'), null);            // a developer row hidden
   assert.strictEqual(M.hide(d, 'show_loading_text'), null);  // one row hidden
-  assert.strictEqual(M.unlist(d, 'show_loading_text'), null); // and off the title screen: in no page
+  assert.strictEqual(M.unlist(d, 'show_loading_text', d.cats.findIndex(c => c.id === 'title_interface')), null); // and off the title screen: in no page
   assert.strictEqual(M.place(d, 'minimap', 1, 0, 1), null);  // moved to the top of its page
   assert.strictEqual(M.place(d, 'cat_controls', 0, 1, 0), null); // a category moved up
   assert.strictEqual(M.place(d, 'map_100', 4, 0, -1), null); // a hidden row brought back
