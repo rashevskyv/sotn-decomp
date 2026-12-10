@@ -305,10 +305,18 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   ok(p.notes.length === 10 && p.notes.some(x => /"future"/.test(x)) && p.notes.some(x => /all "editor": denied/.test(x)) && p.notes.some(x => /all "stick_dead": out of range/.test(x)), JSON.stringify(p.notes));
   ok(errs(p.doc).length === 0);
   // the wrong shape: no default at all
-  for (const bad of [[1], 'x', { all: { overlay: 1 }, pc: 5 }]) {
+  for (const bad of [[1], 'x', { all: 5, pc: { overlay: 1 } }]) {
     const f2 = JSON.parse(defText); f2.defaults = bad;
     const q = M.parseLayout(JSON.stringify(f2));
     ok(M.defaultsChanged(q.doc) === 0 && q.notes.length === 1 && /ignores every default/.test(q.notes[0]), JSON.stringify(q.notes));
+  }
+  // a bad "pc" or "switch": the game reads only "all" and its own one, so the other platform keeps its defaults
+  for (const [bad, plat, other] of [['pc', 'pc', 'switch'], ['switch', 'switch', 'pc']]) {
+    const f2 = JSON.parse(defText); f2.defaults = { all: { overlay: 1 }, [bad]: 5, [other]: { fps: 1 } };
+    const q = M.parseLayout(JSON.stringify(f2));
+    ok(q.notes.length === 1 && /ignores every default on the/.test(q.notes[0]), JSON.stringify(q.notes));
+    ok(M.getDefault(q.doc, 'overlay', plat) === M.builtinDefault('overlay', plat) && M.getDefault(q.doc, 'fps', plat) === M.builtinDefault('fps', plat), `${plat} keeps none`);
+    ok(M.getDefault(q.doc, 'overlay', other) === 1 && M.getDefault(q.doc, 'fps', other) === 1, `${other} keeps all and its own`);
   }
   // a file with no defaults section, an old browser copy with no defaults: no change
   ok(M.parseLayout(defText).notes.length === 0 && M.defaultsChanged(M.parseLayout(defText).doc) === 0);

@@ -408,25 +408,28 @@ const MenuModel = (() => {
     for (const k of Object.keys(s)) if (!Object.keys(s[k]).length) delete s[k];
     return s;
   }
-  // the section of a file. An entry the game skips is dropped with a note; a section that is not an
-  // object makes the game ignore every default, so then the editor keeps none.
+  // the section of a file. An entry the game skips is dropped with a note. A section that is not an
+  // object makes the game ignore every default (MenuJson_ParseDefaults), so then the editor keeps none;
+  // the game reads only "all" and its own platform, so a bad "pc" or "switch" costs that platform only.
   function parseDefaults(j, notes) {
     const doc = { defaults: dict() };
     if (j === undefined) return doc.defaults;
     const none = why => { notes.push(`defaults: ${why}, the game ignores every default: none kept`); return dict(); };
     if (!isObj(j)) return none('the section is not an object');
     for (const s of Object.keys(j)) if (!PLATFORMS.includes(s)) notes.push(`defaults: "${s}" is not all, pc or switch: the game ignores it, dropped`);
-    for (const s of PLATFORMS) if (has(j, s) && !isObj(j[s])) return none(`"${s}" is not an object`);
+    if (has(j, 'all') && !isObj(j.all)) return none('"all" is not an object');
+    const off = DPLATS.filter(p => has(j, p) && !isObj(j[p]));
+    for (const p of off) notes.push(`defaults: "${p}" is not an object, the game ignores every default on the ${p === 'pc' ? 'PC' : 'Switch'}: none kept there`);
     const val = { all: {}, pc: {}, switch: {} };
     for (const s of PLATFORMS) {
-      for (const [name, raw] of Object.entries(j[s] || {})) {
+      for (const [name, raw] of Object.entries(isObj(j[s]) ? j[s] : {})) {
         const e = checkDefault(name, raw);
         if (e) notes.push(`defaults: ${s} "${name}": ${e}, dropped (the game skips it)`);
         else val[s][name] = normDefault(name, raw);
       }
     }
     for (const name of DKEYS.keys()) {
-      const pick = p => has(val[p], name) ? val[p][name] : has(val.all, name) ? val.all[name] : builtinDefault(name, p);
+      const pick = p => off.includes(p) ? builtinDefault(name, p) : has(val[p], name) ? val[p][name] : has(val.all, name) ? val.all[name] : builtinDefault(name, p);
       storeDefault(doc, name, pick('pc'), pick('switch'));
     }
     return doc.defaults;
@@ -871,9 +874,11 @@ function persist() {
   }
 }
 // JSON copies (undo, localStorage) become maps with no prototype again
-function adoptState(doc, tr) {
+// trs: every language of the switch at the top (an undo copy has them all, so no language loses work)
+function adoptState(doc, tr, trs) {
   S.doc = doc && M.adopt(doc);
   S.tr = tr ? { lang: tr.lang, map: M.dict(tr.map), orig: M.dict(tr.orig) } : null;
+  if (trs) { S.trs = {}; for (const l of Object.keys(trs)) S.trs[l] = M.dict(trs[l]); }
 }
 function restore() {
   try {
@@ -886,8 +891,8 @@ function restore() {
   } catch (e) { /* a bad copy is ignored */ }
   return false;
 }
-const snap = () => JSON.stringify({ doc: S.doc, tr: S.tr });
-function load(s) { const j = JSON.parse(s); adoptState(j.doc, j.tr); if (!S.tr && S.mode === 'tr') S.mode = 'layout'; }
+const snap = () => JSON.stringify({ doc: S.doc, tr: S.tr, trs: S.trs });
+function load(s) { const j = JSON.parse(s); adoptState(j.doc, j.tr, j.trs); if (!S.tr && S.mode === 'tr') S.mode = 'layout'; }
 function pushUndo(s) { S.undo.push(s); if (S.undo.length > 150) S.undo.shift(); S.redo = []; }
 function checkpoint() { pushUndo(snap()); }
 function undo() { if (!S.undo.length) return; S.redo.push(snap()); load(S.undo.pop()); say(''); render(); }
@@ -1657,10 +1662,12 @@ const SHIPPED = "/*@@TRANSLATIONS@@*/";
 const STORE = 'sotn_menu_langs_v1', LANGS = ['uk', 'es'];
 const $ = (s, el = document) => el.querySelector(s);
 let pref = 'uk';
-S.trs = M.clone(SHIPPED);
+// a translation map: no prototype (a row id like constructor or __proto__ is a plain key), strings only
+const trDict = m => { const d = M.dict(); for (const [k, v] of Object.entries(m || {})) if (typeof v === 'string') d[k] = v; return d; };
+S.trs = { uk: trDict(SHIPPED.uk), es: trDict(SHIPPED.es) };
 try {
   const j = JSON.parse(localStorage.getItem(STORE) || 'null');
-  if (j && j.trs) for (const l of LANGS) if (j.trs[l] && typeof j.trs[l] === 'object') S.trs[l] = j.trs[l];
+  if (j && j.trs) for (const l of LANGS) if (j.trs[l] && typeof j.trs[l] === 'object') S.trs[l] = trDict(j.trs[l]);
   if (j && ['en', 'uk', 'es'].includes(j.lang)) pref = j.lang;
 } catch (e) { /* the shipped texts */ }
 const current = () => S.mode === 'tr' && S.tr ? S.tr.lang : 'en';
@@ -1679,9 +1686,9 @@ function setLang(l, quiet) {
   if (S.tr && LANGS.includes(S.tr.lang)) S.trs[S.tr.lang] = S.tr.map;
   S.editing = null;
   // a switch is an undo step (the same snapshot as the page script's snap()): undo and redo keep every language's edits
-  if (!quiet && l !== current()) { S.undo.push(JSON.stringify({ doc: S.doc, tr: S.tr })); S.redo = []; }
+  if (!quiet && l !== current()) { S.undo.push(JSON.stringify({ doc: S.doc, tr: S.tr, trs: S.trs })); S.redo = []; }
   if (l === 'en') { S.mode = 'layout'; S.tr = null; }
-  else { S.tr = { lang: l, map: S.trs[l], orig: M.clone(SHIPPED[l]) }; S.mode = 'tr'; $('#langIn').value = l; }
+  else { S.tr = { lang: l, map: S.trs[l], orig: trDict(SHIPPED[l]) }; S.mode = 'tr'; $('#langIn').value = l; }
   if (!quiet) ME.render();
 }
 // the standard menu is open from the start: the built-in layout, the top page, its first row
@@ -1770,6 +1777,18 @@ const MenuPreview = (() => {
     const hd = r.handler && HANDLERS.get(r.handler);
     const MM = MenuModel, dk = MM.defaultKeyOf(r), dkey = dk && MM.DKEYS.get(dk);
     const onOff = (out, on) => add(word(add(out, lang, '< '), lang, on ? D.P.P_ON : D.P.P_OFF, on ? 'ON' : 'OFF'), lang, ' >');
+    const addValue = (n, en) => add(word(add([], lang, '< '), lang, n, en), lang, ' >');
+    // the balance rows (ValBalanceSet, ValBalance and Balance_UsesSaturn of saturn_balance.c): the set and
+    // the toggles decide them; the port set with no toggles is the dump value below
+    const set = MM.getDefault(doc, 'balance_set', plat), tog = MM.getDefault(doc, 'balance_toggles', plat);
+    if (hd && r.handler === 'balance_set') {
+      const i = tog >= 0 ? 3 : ['port', 'ps1', 'saturn'].indexOf(set);
+      return addValue(D.P.P_BALANCE_PORT + i, ['PORT', 'PS1', 'SATURN', 'CUSTOM'][i]);
+    }
+    if (hd && hd.balance && (set !== 'port' || tog >= 0)) {
+      const sat = tog >= 0 ? (tog & hd.bit) !== 0 : set === 'saturn';
+      return addValue(sat ? D.P.P_BALANCE_SATURN : D.P.P_BALANCE_PS1, sat ? 'SATURN' : 'PS1');
+    }
     if (hd && VALUE_KINDS.has(hd.kind)) {
       if (dkey && MM.defaultChanged(doc, dk, plat)) {
         const v = MM.getDefault(doc, dk, plat);

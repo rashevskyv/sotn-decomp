@@ -32,6 +32,7 @@ OUT = HERE / "menu_editor.html"
 DEFAULT = REPO / "data/menu/menu_default.json"
 INI_KEYS = REPO / "src/pc/ini_keys.h"
 PORT_MENU = REPO / "src/pc/port_menu.c"
+GAME_H = REPO / "include/game.h"  # the BalanceRule bits of the balance rows
 INI_DEFAULTS = HERE / "ini_defaults.json"  # made by tools/pc/gen_ini_defaults.py
 
 
@@ -58,16 +59,19 @@ def ini_keys():
 
 def handlers():
     """[{name, kind: action|value|custom, pc}]. action: Cross runs it. value: only the text of the
-    value (a toggle, number or choice row). custom: the value and the change (a custom row)."""
+    value (a toggle, number or choice row). custom: the value and the change (a custom row).
+    A balance row also has balance: True and bit: its BalanceRule of include/game.h."""
     text = PORT_MENU.read_text(encoding="utf-8")
     body = text[text.index("static const MenuHandler handlers[] = {"):]
     body = body[:body.index("\n};")]
+    rules = {k: 1 << int(n) for k, n in re.findall(r'BALANCE_(\w+) = 1 << (\d+)', GAME_H.read_text(encoding="utf-8"))}
     out = []
     for line in body.splitlines():
         s = line.strip()
-        m = re.match(r'BAL\((\w+),', s)
+        m = re.match(r'BAL\((\w+), (\w+)\)', s)
         if m:
-            out.append({"name": "balance_" + m.group(1), "kind": "custom", "pc": False, "balance": True})
+            out.append({"name": "balance_" + m.group(1), "kind": "custom", "pc": False, "balance": True,
+                        "bit": rules[m.group(2)]})
             continue
         m = re.match(r'\{"(\w+)",\s*(\w+)(?:,\s*(\w+))?(?:,\s*(\w+))?', s)
         if not m:
@@ -241,7 +245,8 @@ def preview():
     words = {lang: json.loads((REPO / "tools/lang" / lang / f"{pre}_port.json").read_text(encoding="utf-8"))
              for lang, pre in (("uk", "ua"), ("es", "es"))}
     return {"font": font5x7(), **face_marks(), "serif": fonts, "words": words,
-            "P": {n: ids[n] for n in ("P_ON", "P_OFF", "P_OK", "P_BACK")},
+            "P": {n: ids[n] for n in ("P_ON", "P_OFF", "P_OK", "P_BACK", "P_BALANCE_PORT", "P_BALANCE_PS1",
+                                      "P_BALANCE_SATURN", "P_BALANCE_CUSTOM")},
             "ini": ini_defaults(), "values": dump_values(layout, hds), "widths": value_widths(layout, hds)}
 
 

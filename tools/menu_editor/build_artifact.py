@@ -53,7 +53,10 @@ button.icon { min-width: 44px; padding: 6px 10px; }
 .row .acts svg { width: 24px; height: 24px; }
 .row .grip { font-size: 1.5rem; line-height: 44px; min-width: 44px; }
 .caret { min-width: 44px; }
-.seg label { min-height: 44px; display: inline-flex; align-items: center; }
+.seg label { min-height: 44px; min-width: 44px; justify-content: center; display: inline-flex; align-items: center; }
+label.sw, label:has(> #pvHidden) { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+label.sw input, #pvHidden { width: 24px; height: 24px; }
+.dstrip button { min-width: 44px; }
 .row .lab, .row .help { padding: 2px 0; }
 #cloud { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
 #cloud .flow { margin: 2px 0 6px; padding-left: 10px; border-left: 4px solid var(--accent); }
