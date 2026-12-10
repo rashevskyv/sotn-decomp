@@ -3130,6 +3130,8 @@ if(NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(sfx_rumble_test PRIVATE m)
     add_executable(equip_sort_test EXCLUDE_FROM_ALL
         src/pc/equip_sort_test.c src/pc/equip_sort.c)
+    add_executable(music_hall_layout_test EXCLUDE_FROM_ALL
+        src/pc/music_hall_layout_test.c)
     add_executable(music_hall_test EXCLUDE_FROM_ALL
         src/pc/music_hall_test.c src/pc/music_hall.c src/pc/music.c src/pc/saturn_music.c)
     target_include_directories(music_hall_test PRIVATE include src/dra)
@@ -3479,7 +3481,25 @@ add_custom_command(
     DEPENDS tools/title_menu_gfx.py tools/menu_editor/preview_font.json
         ${_titlemenu_art}
     VERBATIM)
-add_custom_target(titlemenu_gfx DEPENDS "${_titlemenu_h}")
+# The Music Hall art (src/st/sel/music_hall_menu.h): the owner's from the same
+# folder, else the Saturn disc's, else plain shapes.
+file(GLOB _musichall_art CONFIGURE_DEPENDS "${_titlemenu_dir}/musichall_bg_hd.jpg")
+file(GLOB _musichall_disc CONFIGURE_DEPENDS "${_charsel_disc}/TITLE.PRG"
+    "${_charsel_disc}/TITLE.CHR" "${_charsel_disc}/TITLE.MAP")
+set(_musichall_inputs "${SOTN_GEN_DIR}/titlemenu/music_hall_inputs.txt")
+# Rebuild the header when an asset is added or removed.
+file(CONFIGURE OUTPUT "${_musichall_inputs}"
+    CONTENT "${_titlemenu_art}\n${_musichall_art}\n${_musichall_disc}\n" @ONLY)
+set(_musichall_h "${SOTN_GEN_DIR}/titlemenu/music_hall_gfx.h")
+add_custom_command(
+    OUTPUT "${_musichall_h}"
+    COMMAND "${SOTN_PYTHON3}" "${CMAKE_SOURCE_DIR}/tools/music_hall_gfx.py"
+        "${_charsel_disc}" "${_titlemenu_dir}" "${_musichall_h}"
+    DEPENDS tools/music_hall_gfx.py tools/saturn/tile_dumper.py
+        "${_musichall_inputs}" ${_titlemenu_art} ${_musichall_art}
+        ${_musichall_disc}
+    VERBATIM)
+add_custom_target(titlemenu_gfx DEPENDS "${_titlemenu_h}" "${_musichall_h}")
 add_dependencies(sel titlemenu_gfx)
 target_include_directories(sel PRIVATE "${SOTN_GEN_DIR}/titlemenu")
 add_overlay(no0 ${SOURCE_FILES_STAGE_NO0})

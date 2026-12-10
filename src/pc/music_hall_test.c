@@ -196,6 +196,14 @@ int main(int argc, char** argv) {
     int first = ps1 || enhanced ? 1 : 34;
     g_PlayingXaBgmId = MU_PRAYER - 0x300;
     g_CdVolume = 75;
+    MusicHall_StopTrack();
+    MusicHall_Stop(); // leaving without playing leaves the title music alone
+    assert(!titleCommand);
+    assert(MusicHall_Play(first));
+    MusicHall_Update();
+    assert(titleCommand == SET_UNK_10);
+    MusicHall_StopTrack(); // while the save is still queued
+    assert(titleCommand == SET_UNK_10);
     assert(MusicHall_Play(first));
     WaitForPlayback(first);
     MusicHall_Pause(true);
@@ -240,6 +248,14 @@ int main(int argc, char** argv) {
         assert(MusicHall_Length(34) == MusicHall_GetTrack(34)->saturnSeconds);
         WaitForPlayback(34);
     }
+    MusicHall_Pause(true);
+    MusicHall_StopTrack();
+    Tick();
+    assert(!MusicHall_Current() && MusicHall_Elapsed() == 0);
+    assert(saves == 1 && restores == 0 && !g_PlayingXaBgmId);
+    assert(MusicHall_Play(first));
+    WaitForPlayback(first);
+    MusicHall_StopTrack();
     MusicHall_Stop();
     Tick();
     assert(saves == 1 && restores == 1);
@@ -257,8 +273,13 @@ int main(int argc, char** argv) {
         FinishFile();
         assert(!MusicHall_Current() && MusicHall_Elapsed() == 0);
         Tick();
+        assert(saves == 2 && restores == 1 && !g_PlayingXaBgmId);
+        assert(MusicHall_Play(34));
+        WaitForPlayback(34);
+        MusicHall_Stop();
+        Tick();
         assert(saves == 2 && restores == 2);
-        puts("Repeat and automatic title restore passed");
+        puts("Repeat, natural finish and title restore on exit passed");
     }
     if (saturn) {
         CheckStageMusic();

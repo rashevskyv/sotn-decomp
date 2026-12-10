@@ -209,10 +209,16 @@ void MusicHall_Pause(bool paused) {
     s_Paused = paused;
 }
 
-void MusicHall_Stop(void) {
+// Keeps s_OwnsCd and s_RestoreTitle, so the next Play does not save the title
+// music again. A save still in the game's queue is left to finish.
+void MusicHall_StopTrack(void) {
     ReleaseRead();
     s_Track = NULL;
     s_Paused = false;
+}
+
+void MusicHall_Stop(void) {
+    MusicHall_StopTrack();
     if (s_OwnsCd) {
         SsSetSerialAttr(SS_SERIAL_A, SS_MIX, SS_SOFF);
         g_CdVolume = s_TitleVolume;
@@ -287,7 +293,7 @@ void MusicHall_Update(void) {
     }
     const XaMusicConfig* config = PreviewPcm() ? NULL : Ps1Config(s_Track);
     if (!PreviewPcm() && !config) {
-        MusicHall_Stop();
+        MusicHall_StopTrack();
         return;
     }
     if (!s_OwnsCd) {
@@ -309,7 +315,7 @@ void MusicHall_Update(void) {
     unsigned end = PreviewPcm() ? (unsigned)PreviewFrames() : Ps1Frames(config);
     if (position >= end) {
         if (!s_Repeat) {
-            MusicHall_Stop();
+            MusicHall_StopTrack();
             return;
         }
         s_Position = 0;

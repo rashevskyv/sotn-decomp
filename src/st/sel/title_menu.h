@@ -30,7 +30,7 @@
 #define TM_WHITE 0x808080
 #define TM_GOLD 0x386A80 // 0xBBGGRR, 0x80 is the picture's own colour
 
-enum { TM_CLOSED, TM_MAIN, TM_OPTIONS };
+enum { TM_CLOSED, TM_MAIN, TM_OPTIONS, TM_HALL };
 enum { TM_GAME_START, TM_SOUND_TEST, TM_OPTION_SCREEN, TM_ENTRIES };
 
 static s32 s_TmState, s_TmEntry, s_TmRow, s_TmTop, s_TmNote;
@@ -354,14 +354,15 @@ static const char* TmWord(const char* en, const char* uk, const char* es) {
 
 // The sel overlay is compiled through sotn_str, which writes the source as
 // Shift-JIS: text outside ASCII must be \u escapes.
-// Pochaty hru, Muzychna zala, Nalashtuvannia, Skoro bude
+// Pochaty hru, Muzychna zala, Nalashtuvannia
 #define UK_START "\u041F\u043E\u0447\u0430\u0442\u0438 \u0433\u0440\u0443"
 #define UK_SOUND                                                               \
     "\u041C\u0443\u0437\u0438\u0447\u043D\u0430 \u0437\u0430\u043B\u0430"
 #define UK_OPTIONS                                                             \
     "\u041D\u0430\u043B\u0430\u0448\u0442\u0443\u0432\u0430\u043D\u043D\u044F"
-#define UK_SOON "\u0421\u043A\u043E\u0440\u043E \u0431\u0443\u0434\u0435"
 #define ES_SOUND "Sala de m\u00FAsica"
+
+#include "music_hall_menu.h"
 
 static void TmDrawMain(void) {
     const char* label =
@@ -378,9 +379,9 @@ static void TmDrawMain(void) {
     TmFrame(688, MAX(448.0f, w + 150), 80);
     TmArrow(616, TM_UP_U, TM_UP_V, TM_UP_W, TM_UP_H);
     TmArrow(736, TM_DOWN_U, TM_DOWN_V, TM_DOWN_W, TM_DOWN_H);
-    if (s_TmNote) {
+    if (s_TmNote) { // the Music Hall did not open
         s_TmNote--;
-        TmText(TmWord("Coming soon", UK_SOON, "Muy pronto"), 0, 790, 32, 0,
+        TmText(TmWord("Unavailable", UK_NONE, "No disponible"), 0, 790, 32, 0,
                1100, TM_GOLD, serif);
     }
 }
@@ -457,7 +458,10 @@ static void TmTitlePrims(Primitive* prim, bool options) {
     }
 }
 
-static void TitleMenuReset(void) { s_TmState = TM_CLOSED; }
+static void TitleMenuReset(void) {
+    MhClose();
+    s_TmState = TM_CLOSED;
+}
 
 // Once a frame of the PRESS START step. false: the menu is closed and does
 // not want this press, the title goes on as before.
@@ -497,9 +501,17 @@ static bool TitleMenuUpdate(Primitive* prims) {
                 g_api.PlaySfx(SFX_START_SLAM_B);
                 g_GameEngineStep++;
                 return true;
-            case TM_SOUND_TEST: // phase 2: the Music Hall opens here
-                s_TmNote = 120;
-                g_api.PlaySfx(SFX_UI_MP_FULL);
+            case TM_SOUND_TEST: // the Music Hall
+                if (MhOpen()) {
+                    s_TmState = TM_HALL;
+                    s_TmNote = 0;
+                    g_api.PlaySfx(SFX_UI_MOVE);
+                    confirm = false;
+                    step = 0;
+                } else {
+                    s_TmNote = 120;
+                    g_api.PlaySfx(SFX_UI_MP_FULL);
+                }
                 break;
             case TM_OPTION_SCREEN:
                 PortMenu_TitleOpen();
@@ -549,10 +561,15 @@ static bool TitleMenuUpdate(Primitive* prims) {
         s_TmTop = MIN(s_TmTop, s_TmRow);
         s_TmTop = MAX(s_TmTop, s_TmRow - TM_LINES + 1);
     }
-    TmTitlePrims(prims, s_TmState == TM_OPTIONS);
+    if (s_TmState == TM_HALL && !MhInput(step, confirm, back)) {
+        s_TmState = TM_MAIN;
+    }
+    TmTitlePrims(prims, s_TmState != TM_MAIN);
     TmLayout();
     if (s_TmState == TM_OPTIONS) {
         TmDrawOptions();
+    } else if (s_TmState == TM_HALL) {
+        MhDraw();
     } else {
         TmDrawMain();
     }
