@@ -35,6 +35,7 @@ enum { TM_GAME_START, TM_SOUND_TEST, TM_OPTION_SCREEN, TM_ENTRIES };
 
 static s32 s_TmState, s_TmEntry, s_TmRow, s_TmTop, s_TmNote;
 static float s_TmCx, s_TmY0, s_TmKx, s_TmKy; // layout units to the canvas
+static float s_TmOut = 0.75f; // screen pixels per layout unit
 
 static u16 s_TmUnder[TM_VRAM_W * TM_ROWS]; // what the key rect covers
 
@@ -113,6 +114,7 @@ static void TmLayout(void) {
     s_TmY0 = a.sy;
     s_TmKy = h / 960.0f;
     s_TmKx = pw > 0 && ph > 0 ? w * ph / (pw * 960.0f) : s_TmKy;
+    s_TmOut = ph > 0 ? ph / 960.0f : 0.75f;
 }
 
 static s32 TmX(float x) { return (s32)floorf(s_TmCx + x * s_TmKx + 0.5f); }
@@ -166,8 +168,8 @@ static void TmRect(float x, float y, float w, float h, u8 r, u8 g, u8 b) {
     g_GpuUsage.g4++;
 }
 
-// the next code point of UTF-8 text, in capitals (the font has no others)
-static u32 TmNext(const char** s) {
+// the next code point of UTF-8 text
+static u32 TmDecode(const char** s) {
     const u8* p = (const u8*)*s;
     u32 c = *p++;
 
@@ -179,6 +181,13 @@ static u32 TmNext(const char** s) {
         }
     }
     *s = (const char*)p;
+    return c;
+}
+
+// the same in capitals (the gothic font has no others)
+static u32 TmNext(const char** s) {
+    u32 c = TmDecode(s);
+
     if ((c >= 'a' && c <= 'z') || (c >= 0xE0 && c <= 0xFE && c != 0xF7) ||
         (c >= 0x430 && c <= 0x44F)) {
         c -= 0x20;
@@ -201,15 +210,44 @@ static const struct TmGlyph* TmFind(u32 cp) {
     return NULL;
 }
 
+// TmRun in the serif font of the game: cells 8 pixels apart, a capital is
+// rows 1..9 of the 11
+static float TmSerifRun(const char* str, float x, float cy, float cap,
+                        float squeeze, u32 rgb, bool draw) {
+    // a pixel of a cell in layout units: a whole number of screen pixels,
+    // so every stem has the same width
+    const float s = MAX(1, (int)(cap / 9 * s_TmOut + 0.5f)) / s_TmOut;
+    float pen = 0;
+
+    while (*str) {
+        const u32 cp = TmDecode(&str);
+        int i;
+
+        for (i = 0; draw && i < LEN(g_TmSerif); i++) {
+            if (g_TmSerif[i].cp == cp) {
+                TmQuad(x + pen * squeeze, cy - 5.5f * s,
+                       TM_SERIF_W * s * squeeze, TM_SERIF_H * s, g_TmSerif[i].u,
+                       g_TmSerif[i].v, TM_SERIF_TW, TM_SERIF_TH, rgb);
+                break;
+            }
+        }
+        pen += 8 * s;
+    }
+    return pen;
+}
+
 // One pass over a line: its width, and with draw the quads from x. s is the
 // size of an atlas pixel in layout units. An x between two digits is the
 // sign of a size (4x4), 30% smaller (owner).
 static float TmRun(const char* str, float x, float cy, float cap, float squeeze,
-                   u32 rgb, bool draw) {
+                   u32 rgb, bool draw, bool serif) {
     const float s = cap / TM_CAP;
     float pen = 0;
     u32 prev = 0, cp;
 
+    if (serif) {
+        return TmSerifRun(str, x, cy, cap, squeeze, rgb, draw);
+    }
     while (*str) {
         const struct TmGlyph* g;
         float k = s;
@@ -243,14 +281,49 @@ static float TmRun(const char* str, float x, float cy, float cap, float squeeze,
 // a line with its middle at cy, cap = the height of a capital; align -1: from
 // x, 0: centred on x, 1: ends at x. A line wider than max is squeezed.
 static float TmText(const char* str, float x, float cy, float cap, int align,
-                    float max, u32 rgb) {
-    float w = TmRun(str, 0, cy, cap, 1, rgb, false);
+                    float max, u32 rgb, bool serif) {
+    float w = TmRun(str, 0, cy, cap, 1, rgb, false, serif);
     float squeeze = w > max ? max / w : 1;
 
     w *= squeeze;
     x -= align == 0 ? w / 2 : align > 0 ? w : 0;
-    TmRun(str, x, cy, cap, squeeze, rgb, true);
+    TmRun(str, x, cy, cap, squeeze, rgb, true, serif);
     return w;
+}
+
+#define TM_HELP_W 1240 // the widest line of a description (4:3 is 1280)
+
+// the description at the bottom: one line, or two broken at the space that
+// makes the longer one shortest
+static void TmHelp(char* str, bool serif) {
+    const float cap = serif ? 32 : 28;
+    char *p, *cut = NULL;
+    float best = 0;
+
+    if (TmRun(str, 0, 0, cap, 1, 0, false, serif) > TM_HELP_W) {
+        for (p = str; *p; p++) {
+            float a, b;
+
+            if (*p != ' ') {
+                continue;
+            }
+            *p = 0;
+            a = TmRun(str, 0, 0, cap, 1, 0, false, serif);
+            b = TmRun(p + 1, 0, 0, cap, 1, 0, false, serif);
+            *p = ' ';
+            if (!cut || MAX(a, b) < best) {
+                cut = p;
+                best = MAX(a, b);
+            }
+        }
+    }
+    if (!cut) {
+        TmText(str, 0, 912, cap, 0, TM_HELP_W, TM_WHITE, serif);
+        return;
+    }
+    *cut = 0;
+    TmText(str, 0, 890, cap, 0, TM_HELP_W, TM_WHITE, serif);
+    TmText(cut + 1, 0, 934, cap, 0, TM_HELP_W, TM_WHITE, serif);
 }
 
 // the gold frame: the ends keep their shape, the middle stretches
@@ -297,28 +370,32 @@ static void TmDrawMain(void) {
         : s_TmEntry == TM_SOUND_TEST
             ? TmWord("Sound test", UK_SOUND, ES_SOUND)
             : TmWord("Options", UK_OPTIONS, "Opciones");
-    float w = TmRun(label, 0, 0, 46, 1, 0, false);
+    const bool serif = PortMenu_TitleSerif(TITLE_ROW_LABEL);
+    float w = TmRun(label, 0, 0, 46, 1, 0, false, serif);
 
     // in one OT slot the primitive added first is drawn last, on top
-    TmText(label, 0, 688, 46, 0, 1100, TM_WHITE);
+    TmText(label, 0, 688, 46, 0, 1100, TM_WHITE, serif);
     TmFrame(688, MAX(448.0f, w + 150), 80);
     TmArrow(616, TM_UP_U, TM_UP_V, TM_UP_W, TM_UP_H);
     TmArrow(736, TM_DOWN_U, TM_DOWN_V, TM_DOWN_W, TM_DOWN_H);
     if (s_TmNote) {
         s_TmNote--;
         TmText(TmWord("Coming soon", UK_SOON, "Muy pronto"), 0, 790, 32, 0,
-               1100, TM_GOLD);
+               1100, TM_GOLD, serif);
     }
 }
 
 static void TmDrawOptions(void) {
     const int n = PortMenu_TitleRows();
+    const bool names = PortMenu_TitleSerif(TITLE_ROW_LABEL);
+    const bool values = PortMenu_TitleSerif(TITLE_ROW_VALUE);
+    const bool help = PortMenu_TitleSerif(TITLE_ROW_HELP);
     char label[200], value[200];
     int i;
 
     PortMenu_TitleHeading(label, sizeof(label));
     TmText(label[0] ? label : TmWord("Options", UK_OPTIONS, "Opciones"), 0, 62,
-           66, 0, 1100, TM_GOLD);
+           66, 0, 1100, TM_GOLD, names);
     for (i = 0; i < TM_LINES && s_TmTop + i < n; i++) {
         const int row = s_TmTop + i;
         const float y = 150 + i * 65;
@@ -334,9 +411,9 @@ static void TmDrawOptions(void) {
         PortMenu_TitleRowText(row, TITLE_ROW_LABEL, label, sizeof(label));
         PortMenu_TitleRowText(row, TITLE_ROW_VALUE, value, sizeof(value));
         if (value[0]) {
-            vw = TmText(value, 530, y, 42, 1, 600, TM_WHITE);
+            vw = TmText(value, 530, y, 42, 1, 600, TM_WHITE, values);
         }
-        TmText(label, -530, y, 42, -1, 1030 - vw, TM_WHITE);
+        TmText(label, -530, y, 42, -1, 1030 - vw, TM_WHITE, names);
     }
     // more rows above or under: the arrows of the title menu
     if (s_TmTop > 0) {
@@ -346,13 +423,14 @@ static void TmDrawOptions(void) {
         TmArrow(836, TM_DOWN_U, TM_DOWN_V, TM_DOWN_W, TM_DOWN_H);
     }
     if (PortMenu_TitleWarning(s_TmRow, 0)) { // in place of the help line
-        TmText(PortMenu_TitleWarning(s_TmRow, 0), 0, 890, 30, 0, 1200,
-               TM_GOLD);
-        TmText(PortMenu_TitleWarning(s_TmRow, 1), 0, 934, 30, 0, 1200,
-               TM_GOLD);
+        // the serif lines are wider: smaller, so they squeeze less
+        for (i = 0; i < 2; i++) {
+            TmText(PortMenu_TitleWarning(s_TmRow, i), 0, 890 + i * 44,
+                   help ? 27 : 30, 0, TM_HELP_W, TM_GOLD, help);
+        }
     } else if (s_TmRow < n) {
         PortMenu_TitleRowText(s_TmRow, TITLE_ROW_HELP, label, sizeof(label));
-        TmText(label, 0, 912, 28, 0, 1200, TM_WHITE);
+        TmHelp(label, help);
     }
 }
 

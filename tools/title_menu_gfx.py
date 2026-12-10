@@ -10,6 +10,11 @@ usage: title_menu_gfx.py <art dir> <out.h>
 The header has one PNG atlas, 2048 wide, and where each piece is, in texels of
 the 256xTM_ROWS 4 bpp rect it replaces (8 atlas pixels each). A missing file:
 TITLE_MENU_ART 0, and START works as before.
+
+The atlas also gets the serif font of the game (the 8x11 cells of item
+descriptions, tools/menu_editor/preview_font.json: uk, es and ASCII), each
+pixel SERIF_PX atlas pixels with no smoothing, with a shadow 1 pixel right and
+down.
 """
 import io
 import json
@@ -20,6 +25,26 @@ SIZE = 2048  # psyz takes no larger HD picture
 T = 8        # atlas pixels per texel
 USE = 255 * T  # a texture coordinate is a byte: the last texel is not used
 FONT_SCALE = 0.5
+SERIF_PX = 4  # atlas pixels per pixel of a serif cell
+SERIF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "menu_editor", "preview_font.json")
+
+
+def serif_cells():
+    """{code point: 11 rows of 8 booleans}, the uk cell first."""
+    with open(SERIF, encoding="utf-8") as f:
+        packs = json.load(f)
+    out = {}
+    for lang in ("uk", "es"):
+        cells = packs[lang]["cells"]
+        # < and > have cells of their own (MENU_CELL_LT, MENU_CELL_GT)
+        for cp, cell in [[ord("<"), 0x02], [ord(">"), 0x1B]] + packs[lang]["cmap"]:
+            hex_ = cells.get("%02X" % cell)
+            if hex_ and 0x20 < cp < 0x2200 and cp not in out:
+                b = bytes.fromhex(hex_)
+                out[cp] = [[bool(b[r * 4 + c // 2] >> (c % 2 * 4) & 15) for c in range(8)]
+                           for r in range(11)]
+    assert all(ord(c) in out for c in "AZaz09.,<>ЄяґÑó"), "preview_font.json: letters missing"
+    return out
 
 
 def write(path, text):
@@ -75,6 +100,18 @@ def main(art, out):
         table.append((ord(g["char"]), px // T, py // T, up(w) // T,
                       round(g["advance"] * s)))
     table.sort()
+    serif = []
+    sw, sh = up(9 * SERIF_PX), up(12 * SERIF_PX)  # 8x11 and the shadow
+    for cp, cell in sorted(serif_cells().items()):
+        px, py = place(sw + T, sh + T)
+        im = Image.new("RGBA", (9, 12))
+        for dx, dy, rgba in ((1, 1, (16, 8, 32, 255)), (0, 0, (240, 240, 240, 255))):
+            for r, row in enumerate(cell):
+                for c, ink in enumerate(row):
+                    if ink:
+                        im.putpixel((c + dx, r + dy), rgba)
+        atlas.paste(im.resize((9 * SERIF_PX, 12 * SERIF_PX), Image.NEAREST), (px, py))
+        serif.append((cp, px // T, py // T))
     pieces = {}
     for key, n in (("FRAME", names[2]), ("UP", names[3]), ("DOWN", names[4])):
         im = load(n)
@@ -93,7 +130,12 @@ def main(art, out):
          f"#define TM_ROWS {rows}",
          f"#define TM_CAP {round(metrics['cap_height'] * s)}",
          f"#define TM_BASE {base}",
-         f"#define TM_CELL_H {cell_h}"]
+         f"#define TM_CELL_H {cell_h}",
+         # a serif glyph: its box in texels and in pixels of the cell
+         f"#define TM_SERIF_TW {sw // T}",
+         f"#define TM_SERIF_TH {sh // T}",
+         f"#define TM_SERIF_W {sw // SERIF_PX}",
+         f"#define TM_SERIF_H {sh // SERIF_PX}"]
     for k, (u, v, w, h) in pieces.items():
         c += [f"#define TM_{k}_U {u}", f"#define TM_{k}_V {v}",
               f"#define TM_{k}_W {w}", f"#define TM_{k}_H {h}"]
@@ -101,11 +143,15 @@ def main(art, out):
              " unsigned short adv; } g_TmGlyphs[] = {")
     c += [f"    {{0x{cp:04X}, {u}, {v}, {w}, {adv}}}," for cp, u, v, w, adv in table]
     c.append("};")
+    c.append("static const struct TmSerif { unsigned short cp; unsigned char u, v; }"
+             " g_TmSerif[] = {")
+    c += [f"    {{0x{cp:04X}, {u}, {v}}}," for cp, u, v in serif]
+    c.append("};")
     c.append("static const unsigned char g_TmPng[] = {")
     c += ["    " + ",".join(str(b) for b in data[i:i + 32]) + "," for i in range(0, len(data), 32)]
     c.append("};")
     write(out, "\n".join(c) + "\n")
-    print(f"title menu: {len(table)} glyphs, atlas {len(data) // 1024} KB")
+    print(f"title menu: {len(table)} gothic and {len(serif)} serif glyphs, atlas {len(data) // 1024} KB")
 
 
 if __name__ == "__main__":

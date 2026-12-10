@@ -427,8 +427,35 @@ static const char* ParseLists(Ctx* c, const int* rows_at, MjMenu* out) {
 }
 
 typedef struct {
-    int cats, rows, defaults; // the tokens of the top level keys, -1: none
+    // the tokens of the top level keys, -1: none
+    int cats, rows, defaults, title_fonts;
 } Top;
+
+// "title_fonts": {"names", "values", "description"}, each "gothic" or
+// "serif". Anything else keeps the default of that part.
+static void ParseTitleFonts(const Ctx* c, int at, MjMenu* out) {
+    static const char* const part[3] = {"names", "values", "description"};
+    int i, k, p;
+
+    out->title_serif[2] = 1;
+    if (at < 0 || tok[at].type != JSMN_OBJECT) {
+        return;
+    }
+    for (i = at + 1, k = 0; k < tok[at].size; k++) {
+        const int key = i, val = i + 1;
+        i = Skip(c, val);
+        for (p = 0; p < 3; p++) {
+            if (!TokIs(c, key, part[p])) {
+                continue;
+            }
+            if (TokIs(c, val, "serif")) {
+                out->title_serif[p] = 1;
+            } else if (TokIs(c, val, "gothic")) {
+                out->title_serif[p] = 0;
+            }
+        }
+    }
+}
 
 // The checks both entry points share: the limits, the JSON, the shape of
 // the top level and version 1. NULL: c and top are ready, tok holds the file.
@@ -443,7 +470,7 @@ static const char* Prepare(Ctx* c, const char* text, int len, const char* name,
     memset(c, 0, sizeof(*c));
     c->js = text;
     c->name = name;
-    top->cats = top->rows = top->defaults = -1;
+    top->cats = top->rows = top->defaults = top->title_fonts = -1;
     if (len <= 0) {
         return "the file is empty";
     }
@@ -514,6 +541,8 @@ static const char* Prepare(Ctx* c, const char* text, int len, const char* name,
             top->rows = val;
         } else if (TokIs(c, key, "defaults") && top->defaults < 0) {
             top->defaults = val;
+        } else if (TokIs(c, key, "title_fonts") && top->title_fonts < 0) {
+            top->title_fonts = val;
         }
     }
     if (ver_tok < 0) {
@@ -547,6 +576,7 @@ const char* MenuJson_Parse(const char* text, int len, const char* name,
         return "rows is missing or not an object";
     }
     memset(out, 0, sizeof(*out));
+    ParseTitleFonts(&c, top.title_fonts, out);
     if ((err = ParseRows(&c, top.rows, view, check, out))) {
         return err;
     }
