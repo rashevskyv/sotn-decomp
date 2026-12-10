@@ -154,7 +154,7 @@ function refresh() {
   // the languages of the switch at the top: as shipped with the game, or edited
   const shipped = (window.MenuLangs && MenuLangs.SHIPPED) || {};
   t.hidden = !S.trs;
-  if (S.trs) t.textContent = 'Translations: ' + Object.keys(S.trs).sort().map(l => `${l} ${shipped[l] && trText(S.trs[l]) === trText(shipped[l]) ? 'as shipped' : 'edited'}`).join(', ');
+  if (S.trs) t.textContent = 'Translations: ' + Object.keys(S.trs).sort().map(l => `${langName(l)} ${shipped[l] && trText(S.trs[l]) === trText(shipped[l]) ? 'as shipped' : 'edited'}`).join(', ');
   let text;
   if (dbState === 'none') text = 'Cloud: not available, this page does not run as an Artifact. Download works as in the standalone page.';
   else if (dbState === 'connecting') text = 'Cloud: connecting...';
@@ -189,8 +189,8 @@ function gather() {
   for (const lang of Object.keys(trs).sort()) {
     if (S.doc && trs[lang]) {
       const v = M.validateTr(trs[lang], S.doc);
-      v.filter(x => x.lvl === 'error').forEach(x => errs.push(`${lang}: ` + x.msg)); v.filter(x => x.lvl === 'warn').forEach(x => warns.push(`${lang}: ` + x.msg));
-      items.push({ id: 'lang_' + lang, text: M.serializeTr(trs[lang], S.doc), what: 'translation ' + lang, extra: { lang } });
+      v.filter(x => x.lvl === 'error').forEach(x => errs.push(`${langName(lang)}: ` + x.msg)); v.filter(x => x.lvl === 'warn').forEach(x => warns.push(`${langName(lang)}: ` + x.msg));
+      items.push({ id: 'lang_' + lang, text: M.serializeTr(trs[lang], S.doc), what: 'translation ' + langName(lang), extra: { lang } });
     }
   }
   const note = $('#cNote').value.trim();
@@ -259,7 +259,7 @@ async function loadCloud() {
   const langs = Object.keys(trs).sort();
   if (lay || langs.length) {
     if (lay) parts.push('menu');
-    if (langs.length) parts.push('translations ' + langs.join(', '));
+    if (langs.length) parts.push('translations ' + langs.map(langName).join(', '));
     ME.edit(() => {
       if (lay) { S.doc = lay.doc; S.sel = null; S.expanded = new Set(); src.layout = { label: 'cloud saved ' + fmt(cloud.layout.updated), text: M.serializeLayout(lay.doc) }; }
       if (!S.doc) { mine++; S.doc = M.def(); mine--; }

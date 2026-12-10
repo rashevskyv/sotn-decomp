@@ -193,9 +193,9 @@ footer { max-width: 1100px; margin: 12px auto 40px; padding: 0 12px; color: var(
   </div>
   <div class="bar" id="langbar">
     <span class="seg big" role="radiogroup" aria-label="Menu language">
-      <label><input type="radio" name="uiLang" value="en"><span>EN</span></label>
-      <label><input type="radio" name="uiLang" value="uk"><span>UK</span></label>
-      <label><input type="radio" name="uiLang" value="es"><span>ES</span></label>
+      <label><input type="radio" name="uiLang" value="uk"><span>Українська</span></label>
+      <label><input type="radio" name="uiLang" value="es"><span>Іспанська</span></label>
+      <label><input type="radio" name="uiLang" value="en"><span>Англійська</span></label>
     </span>
     <span id="langNote"></span>
   </div>
@@ -258,7 +258,7 @@ footer { max-width: 1100px; margin: 12px auto 40px; padding: 0 12px; color: var(
   <div class="bar">
     <span hidden>Edit:</span>
     <span class="seg" role="radiogroup" aria-label="What a rename changes" hidden>
-      <label><input type="radio" name="mode" value="layout" checked><span>layout (English)</span></label>
+      <label><input type="radio" name="mode" value="layout" checked><span>layout (Англійська)</span></label>
       <label><input type="radio" name="mode" value="tr" id="modeTr" disabled><span id="modeTrText">translation</span></label>
     </span>
     <span class="sep"></span>
@@ -978,6 +978,9 @@ if (typeof globalThis !== 'undefined') globalThis.MenuModel = MenuModel;
 // ---------------------------------------------------------------------------
 (() => {
 const M = MenuModel;
+// a language as the user reads it; the code stays in files and storage. Another language shows its code.
+const LANG_NAMES = { en: 'Англійська', uk: 'Українська', es: 'Іспанська' };
+const langName = window.langName = l => LANG_NAMES[l] || l;
 const STORE = 'sotn_menu_editor_v1';
 const $ = (s, el = document) => el.querySelector(s);
 const h = (tag, attrs, ...kids) => {
@@ -1316,7 +1319,7 @@ function renderStatus() {
   st.replaceChildren(...[
     chip(e ? `${e} error${e > 1 ? 's' : ''}` : 'layout valid', e ? 'bad' : 'good'),
     w ? chip(`${w} warning${w > 1 ? 's' : ''}`, 'warn') : null,
-    S.tr ? chip(`translation ${S.tr.lang}: ` + (te ? `${te} error${te > 1 ? 's' : ''}` : 'valid') + (tw ? `, ${tw} warning${tw > 1 ? 's' : ''}` : ''), te ? 'bad' : tw ? 'warn' : 'good') : null,
+    S.tr ? chip(`translation ${langName(S.tr.lang)}: `+ (te ? `${te} error${te > 1 ? 's' : ''}` : 'valid') + (tw ? `, ${tw} warning${tw > 1 ? 's' : ''}` : ''), te ? 'bad' : tw ? 'warn' : 'good') : null,
     chip(`pages ${s.pages}/${M.LIM.pages}`, s.pages > M.LIM.pages ? 'bad' : ''), chip(`rows ${s.rows}/128`, s.rows > 128 ? 'bad' : ''),
     chip(`hidden ${s.hidden}`), chip(`tokens ${s.tokens}/2048`, s.tokens > 2048 ? 'bad' : ''), chip(`${s.bytes} bytes`),
     chip('vs built-in: ' + M.diffText(M.diff(S.doc, DEF))),
@@ -1341,7 +1344,7 @@ function renderBars() {
   $('#bUndo').disabled = !S.undo.length; $('#bRedo').disabled = !S.redo.length;
   for (const b of ['bExpand', 'bCollapse', 'bAdd', 'bSave', 'bReset']) $('#' + b).disabled = !S.doc;
   $('#bSaveTr').disabled = !S.tr; $('#modeTr').disabled = !S.tr;
-  $('#modeTrText').textContent = S.tr ? `translation (${S.tr.lang})` : 'translation';
+  $('#modeTrText').textContent = S.tr ? `translation (${langName(S.tr.lang)})` : 'translation';
   document.querySelectorAll('input[name=mode]').forEach(i => { i.checked = i.value === S.mode; });
 }
 function render() {
@@ -1682,9 +1685,7 @@ function menuDialog() {
   const fields = {}, form = h('form', { method: 'dialog', class: 'newmenu' });
   const fld = (name, label, el) => { fields[name] = el; form.append(h('label', { class: 'field' }, h('span', {}, label), el)); };
   const text = () => h('input', { type: 'text', spellcheck: 'false' });
-  fld('en', 'Name (English)', text()); fld('en_help', 'Help (English)', text());
-  fld('uk', 'Name (Ukrainian)', text()); fld('uk_help', 'Help (Ukrainian)', text());
-  fld('es', 'Name (Spanish)', text()); fld('es_help', 'Help (Spanish)', text());
+  for (const l of ['uk', 'es', 'en']) { fld(l, `Name (${langName(l)})`, text()); fld(l + '_help', `Help (${langName(l)})`, text()); }
   fld('parent', 'Put it into', h('select', {}, ...S.doc.cats.map((c, i) => M.isTitle(S.doc, i) ? null : h('option', { value: String(i) }, pageTitle(i))).filter(Boolean)));
   const err = h('div', { class: 'rowerr', role: 'alert' });
   form.append(h('p', { class: 'usage' }, 'English is capitals, no accents. An empty Ukrainian or Spanish name shows the English one. The new menu has a BACK row; use "Move to..." to put rows into it. An empty menu has a Delete button.'),
@@ -1772,7 +1773,7 @@ function openTrText(text, name) {
   if (!S.doc) S.doc = M.def(); else checkpoint();
   S.tr = { lang, map: r.map, orig: M.dict(r.map) };
   $('#langIn').value = lang; S.mode = 'tr';
-  showNotes(`Opened the ${lang} translation ${name} (${Object.keys(r.map).length} entries). Edit mode: translation.`, r.notes);
+  showNotes(`Opened the ${langName(lang)} translation${name} (${Object.keys(r.map).length} entries). Edit mode: translation.`, r.notes);
   render();
 }
 function showNotes(msg, notes) {
@@ -1832,7 +1833,7 @@ $('#bNewTr').addEventListener('click', () => {
   if (!/^[a-z]{2,8}$/.test(lang)) { say('Type a language code first (uk, es, en).', 'err'); return; }
   if (!S.doc) S.doc = M.def(); else checkpoint();
   S.tr = { lang, map: M.dict(), orig: M.dict() }; S.mode = 'tr';
-  say(`New empty ${lang} translation. Rename rows to add entries; a row with no entry keeps its normal text.`, 'ok'); render();
+  say(`New empty ${langName(lang)} translation. Rename rows to add entries; a row with no entry keeps its normal text.`, 'ok'); render();
 });
 $('#bDefault').addEventListener('click', () => { if (S.doc) ask('Replace the open menu with the built-in layout? Undo brings it back.', 'Replace', loadDefault); else loadDefault(); });
 $('#bReset').addEventListener('click', () => ask('Reset the layout and the defaults to the built-in ones? The translation stays. Undo brings it back.', 'Reset', loadDefault));
@@ -1897,7 +1898,7 @@ function sync() {
   if (S.tr && LANGS.includes(S.tr.lang)) S.trs[S.tr.lang] = S.tr.map;
   const l = current();
   document.querySelectorAll('input[name=uiLang]').forEach(i => { i.checked = i.value === l; });
-  $('#langNote').textContent = l === 'en' ? 'A rename changes the English label.' : `A rename changes the ${l === 'uk' ? 'Ukrainian' : 'Spanish'} text.`;
+  $('#langNote').textContent = `A rename changes this text: ${langName(l)}.`;
   persist();
 }
 function setLang(l, quiet) {
@@ -2505,7 +2506,7 @@ function tabs(cur) {
 }
 function note(w) {
   const over = sc.rows.filter(r => r.over && !r.grey), el = $('#pvNote');
-  const parts = [`${V.lang.toUpperCase()}, ${V.plat === 'pc' ? 'PC' : 'Switch'}: ${sc.n} rows${sc.bar ? ', scroll bar' : ''}.`];
+  const parts = [`${langName(V.lang)}, ${V.plat === 'pc' ? 'PC' : 'Switch'}: ${sc.n} rows${sc.bar ? ', scroll bar' : ''}.`];
   if (w.hidden) parts.push('The selected row is hidden: grey here, the game does not show it.');
   if (M.isTitle(S.doc, w.page)) parts.push(sc.title ? 'The Options of the title screen. Tap a line to select it in the tree.' : 'The title screen draws these rows in its own gothic style, not in this box (this copy of the page has no game art).');
   const nd = M.defaultsChanged(S.doc);
