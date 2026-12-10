@@ -4119,6 +4119,11 @@ int PortMenu_TitleRowChange(int row, int dir) {
     return 1;
 }
 
+int PortMenu_TitleSerif(int part) {
+    EnsureMenu();
+    return mj.title_serif[part];
+}
+
 void PortMenu_TitleHeading(char* out, int cap) {
     char line[LINE_MAX];
     out[0] = 0;

@@ -56,6 +56,8 @@ typedef struct {
     int n_cats, n_rows;
     MjCat cats[MJ_MAX_CATS]; // cats[0] is the top page
     MjRow rows[MJ_MAX_ROWS];
+    // "title_fonts": names, values, description of the title screen; 1: serif
+    unsigned char title_serif[3];
 } MjMenu;
 
 // 1: a page of the title screen ("title_options" and every "title_*")

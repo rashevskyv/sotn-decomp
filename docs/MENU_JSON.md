@@ -60,6 +60,28 @@ title_options
 
 The editor upgrades an older file. A file with no `title_options` gets the built-in page and folders. A file with the old flat list that was not changed gets the built-in layout. A changed flat list stays, and the folders add only the rows it does not have.
 
+## Title screen fonts
+
+The optional top-level key `title_fonts` picks the fonts of the title screen menu.
+
+```json
+"title_fonts": { "names": "gothic", "values": "gothic", "description": "serif" }
+```
+
+| Key | Text | Default |
+|-----|------|---------|
+| `names` | the main menu entry, the heading and the row names | `gothic` |
+| `values` | the values of the rows | `gothic` |
+| `description` | the description at the bottom, and the cheat warning | `serif` |
+
+* `gothic` is the title menu font, in capitals.
+* `serif` is the game font of item descriptions (8x11 cells), in `en`, `es` and `uk`.
+* A missing key or an unknown value gives the default.
+* A long description wraps to two lines.
+* The pixel font of the port menu is not a choice: it has ASCII only.
+
+The editor has three lists for these fonts above the title screen rows.
+
 ## Translation file
 
 A translation file changes the labels and help lines without a rebuild.

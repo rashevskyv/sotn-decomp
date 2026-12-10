@@ -378,6 +378,25 @@ int main(int argc, char** argv) {
                 "\"b\":{\"type\":\"category\",\"opens\":\"p\"}}}") == NULL &&
               menu.cats[0].n_rows == 1,
           "row that opens an empty page is dropped");
+    // "title_fonts": gothic, gothic, serif unless the file says else; a value
+    // it does not know keeps the default
+#define FONTS(f)                                                               \
+    "{\"version\":1," f "\"categories\":[{\"id\":\"top\",\"rows\":[\"a\"]}],"  \
+    "\"rows\":{\"a\":{\"type\":\"toggle\",\"label\":\"A\"}}}"
+    CHECK(Parse(FONTS("")) == NULL && !menu.title_serif[0] &&
+              !menu.title_serif[1] && menu.title_serif[2],
+          "no title_fonts: the defaults");
+    CHECK(Parse(FONTS("\"title_fonts\":{\"names\":\"serif\",\"values\":"
+                      "\"serif\",\"description\":\"gothic\"},")) == NULL &&
+              menu.title_serif[0] && menu.title_serif[1] &&
+              !menu.title_serif[2],
+          "title_fonts is read");
+    CHECK(Parse(FONTS("\"title_fonts\":{\"names\":\"pixel\",\"values\":1,"
+                      "\"description\":[\"gothic\"]},")) == NULL &&
+              !menu.title_serif[0] && !menu.title_serif[1] &&
+              menu.title_serif[2],
+          "unknown fonts: the defaults");
+#undef FONTS
     // the title screen options are never opened from the port menu
     CHECK(Parse("{\"version\":1,\"categories\":[{\"id\":\"top\",\"rows\":[\"a\",\"b\"]},"
                 "{\"id\":\"title_options\",\"label\":\"T\",\"rows\":[\"a\"]}],"

@@ -489,6 +489,18 @@ const noTitle = j => {
   ok(M.defaultKeyOf({ type: 'action', handler: 'back' }) === null && M.defaultKeyOf({ type: 'custom', ini: 'spawn', handler: 'x' }) === 'spawn');
 }
 
+// the fonts of the title screen: only a part that is not the default is saved
+{
+  const d = fresh();
+  ok(!M.serializeLayout(d).includes('title_fonts') && M.titleFonts(d).names === 'gothic' && M.titleFonts(d).description === 'serif', 'an old file has the default fonts');
+  ok(M.setTitleFont(d, 'names', 'serif') === null && M.setTitleFont(d, 'description', 'gothic') === null && M.setTitleFont(d, 'values', 'pixel') !== null);
+  const back = M.parseLayout(M.serializeLayout(d)).doc;
+  ok(JSON.stringify(M.titleFonts(back)) === '{"names":"serif","values":"gothic","description":"gothic"}', JSON.stringify(back.title_fonts));
+  ok(M.setTitleFont(d, 'names', 'gothic') === null && M.setTitleFont(d, 'description', 'serif') === null && !('title_fonts' in d), 'back to the defaults: no key');
+  const odd = M.parseLayout(M.serializeLayout(fresh()).replace('"version": 1,', '"version": 1, "title_fonts": {"names": "pixel", "x": 1},'));
+  ok(!odd.doc.title_fonts && odd.notes.filter(x => x.startsWith('title_fonts')).length === 2, 'unknown fonts are dropped');
+}
+
 // the built-in default opened and saved, for the game check
 if (process.argv.includes('--round-out')) {
   const out = process.argv[process.argv.indexOf('--round-out') + 1];

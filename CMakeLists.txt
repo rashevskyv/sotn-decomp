@@ -3476,7 +3476,8 @@ add_custom_command(
     OUTPUT "${_titlemenu_h}"
     COMMAND "${SOTN_PYTHON3}" "${CMAKE_SOURCE_DIR}/tools/title_menu_gfx.py"
         "${_titlemenu_dir}" "${_titlemenu_h}"
-    DEPENDS tools/title_menu_gfx.py ${_titlemenu_art}
+    DEPENDS tools/title_menu_gfx.py tools/menu_editor/preview_font.json
+        ${_titlemenu_art}
     VERBATIM)
 add_custom_target(titlemenu_gfx DEPENDS "${_titlemenu_h}")
 add_dependencies(sel titlemenu_gfx)

@@ -17,6 +17,9 @@ int PortMenu_TitleRows(void);   // the rows of the open page it may show
 int PortMenu_TitleConfirm(int row);
 // one submenu up: the row that opened it; -1: this is "title_options"
 int PortMenu_TitleBack(void);
+// 1: menu.json "title_fonts" gives this part (TITLE_ROW_*) the serif font,
+// 0: the gothic one
+int PortMenu_TitleSerif(int part);
 // UTF-8: the name of the open submenu, "" on "title_options"
 void PortMenu_TitleHeading(char* out, int cap);
 // UTF-8 text of a row; "" for the value of BACK, a submenu or an action

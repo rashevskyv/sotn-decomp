@@ -484,6 +484,9 @@ const MenuModel = (() => {
     if (!cats.length || !cats[0].rows.length) throw new Error('the top page has no rows');
     if (isTitleId(cats[0].id)) throw new Error('the top page is the title screen options');
     const doc = { cats, rows, defaults: parseDefaults(j.defaults, notes), meta: { origin: dict() } };
+    if (isObj(j.title_fonts)) for (const [k, v] of Object.entries(j.title_fonts)) {
+      if (setTitleFont(doc, k, v)) notes.push(`title_fonts: "${k}": the game uses the default, dropped`);
+    }
     notes.push(...(upgrade(doc) || []));
     return { doc, notes };
   }
@@ -630,6 +633,19 @@ const MenuModel = (() => {
     for (const k of Object.keys(o)) if (!(k in out) && o[k] !== undefined) out[k] = o[k];
     return out;
   }
+  // ---- the fonts of the title screen ("title_fonts" of menu.json) ----
+  // The doc keeps doc.title_fonts only for the parts that are not the default.
+  const TITLE_FONTS = { names: 'gothic', values: 'gothic', description: 'serif' };
+  const FONTS = ['gothic', 'serif'];
+  const titleFonts = doc => ({ ...TITLE_FONTS, ...(doc.title_fonts || {}) });
+  // null: done; else why not
+  function setTitleFont(doc, part, font) {
+    if (!has(TITLE_FONTS, part) || !FONTS.includes(font)) return 'no such font';
+    const f = { ...doc.title_fonts };
+    if (font === TITLE_FONTS[part]) delete f[part]; else f[part] = font;
+    if (Object.keys(f).length) doc.title_fonts = f; else delete doc.title_fonts;
+    return null;
+  }
   // stable key order, one row per line, plain ASCII
   function serializeLayout(doc) {
     const L = ['{', ' "version": 1,'], ds = defaultSections(doc), dk = Object.keys(ds);
@@ -638,6 +654,7 @@ const MenuModel = (() => {
       dk.forEach((s, i) => L.push('  ' + JSON.stringify(s) + ': ' + inline(ds[s]) + (i < dk.length - 1 ? ',' : '')));
       L.push(' },');
     }
+    if (doc.title_fonts) L.push(' "title_fonts": ' + inline(doc.title_fonts) + ',');
     L.push(' "categories": [');
     doc.cats.forEach((c, i) => L.push('  ' + inline(ordered(c, CAT_ORDER)) + (i < doc.cats.length - 1 ? ',' : '')));
     L.push(' ],', ' "rows": {');
@@ -674,7 +691,7 @@ const MenuModel = (() => {
     : isObj(v) ? 1 + Object.values(v).reduce((n, x) => n + 1 + tokens(x), 0) : 1;
   const docTokens = doc => {
     const ds = defaultSections(doc);
-    return tokens({ version: 1, ...(Object.keys(ds).length ? { defaults: ds } : {}), categories: doc.cats.map(c => ordered(c, CAT_ORDER)), rows: doc.rows });
+    return tokens({ version: 1, ...(Object.keys(ds).length ? { defaults: ds } : {}), ...(doc.title_fonts ? { title_fonts: doc.title_fonts } : {}), categories: doc.cats.map(c => ordered(c, CAT_ORDER)), rows: doc.rows });
   };
 
   // ---- reading the rows ------------------------------------------------------
@@ -1054,7 +1071,7 @@ const MenuModel = (() => {
            checkLayoutText, checkTrText, setLayoutText, diff, diffText, def, clone, dict, adopt, tokens, formatOk, handlerKind,
            DKEYS, NOT_DEFAULTABLE, checkDefault, normDefault, builtinDefault, getDefault, defaultChanged, defaultsChanged,
            setDefault, resetDefault, defaultSections, defaultWords, defaultKeyOf, addMenu, upgrade,
-           TITLE, isTitle, isTitleId, isFolder, deleteFolder, titleBlock, blockUnlist, unlist, endOf };
+           TITLE, isTitle, isTitleId, isFolder, deleteFolder, titleBlock, blockUnlist, unlist, endOf, titleFonts, setTitleFont };
 })();
 if (typeof globalThis !== 'undefined') globalThis.MenuModel = MenuModel;
 </script>
@@ -1362,6 +1379,17 @@ function editInput(value, field) {
   wrap.style.display = 'block';
   return wrap;
 }
+// the three fonts of the title screen
+function titleFontBar() {
+  const now = M.titleFonts(S.doc);
+  return h('div', { class: 'sect' }, ...[['names', 'Font of names'], ['values', 'Font of values'], ['description', 'Font of descriptions']].map(([part, text]) => {
+    const sel = h('select', { 'data-font': part },
+      h('option', { value: 'gothic' }, 'Gothic'), h('option', { value: 'serif' }, 'Serif (game text)'));
+    sel.value = now[part];
+    sel.addEventListener('change', () => edit(() => M.setTitleFont(S.doc, part, sel.value), text + ' changed.'));
+    return h('label', {}, h('small', {}, text + ' '), sel);
+  }));
+}
 function pageList(page, hiddenCtx) {
   const c = S.doc.cats[page];
   const ul = h('ul', { role: 'group', class: 'droplist', 'data-list': String(page) });
@@ -1390,7 +1418,7 @@ function renderTree() {
   const doc = S.doc, root = h('ul', { class: 'tree', role: 'group' });
   const title = doc.cats.findIndex(c => c.id === M.TITLE);
   if (title >= 0) root.append(h('li', {}, h('div', { class: 'sect' }, 'Options on the title screen', h('small', {}, '(folders open with the arrow; not in the L3+R3 menu; a new name of a setting also changes it there)')),
-    pageList(title, false)));
+    titleFontBar(), pageList(title, false)));
   root.append(h('li', {}, h('div', { class: 'sect' }, 'Top menu', h('small', {}, '(the page that opens first; a category row opens its own page)')), pageList(0, false)));
   const opened = new Set(Object.values(doc.rows).filter(r => r.type === 'category' && r.opens).map(r => r.opens));
   const orphan = doc.cats.map((c, i) => i).filter(i => i > 0 && i !== title && !opened.has(doc.cats[i].id));
@@ -2518,9 +2546,32 @@ function gold() {
   }
   return goldAtlas;
 }
+// the serif cell of a character, as tools/title_menu_gfx.py picks it: uk first, then es
+const SERIF = new Map();
+for (const lang of ['uk', 'es']) for (const [cp, cell] of [[60, 2], [62, 27], ...D.serif[lang].cmap]) {
+  if (cp > 32 && cp < 0x2200 && !SERIF.has(cp) && D.serif[lang].cells[cell.toString(16).toUpperCase().padStart(2, '0')]) SERIF.set(cp, [lang, cell]);
+}
+// TmSerifRun: cells 8 pixels apart, a capital is rows 1..9, a shadow 1 pixel right and down
+function titleSerif(str, x, cy, cap, align, max, atlas) {
+  // a whole number of screen pixels, as on a 720 rows screen (0.75 per unit)
+  const s = Math.max(1, Math.round(cap / 9 * 0.75)) / 0.75, chars = [...str];
+  const squeeze = Math.min(1, max / (chars.length * 8 * s)), w = chars.length * 8 * s * squeeze;
+  const x0 = x - (align === 0 ? w / 2 : align > 0 ? w : 0), sx = s * squeeze;
+  if (atlas) chars.forEach((ch, i) => {
+    const at = SERIF.get(ch.codePointAt(0)), px = at && glyph(at[0], at[1]);
+    if (!px) return;
+    for (const [d, colour] of [[1, '#100820'], [0, atlas === goldAtlas ? '#f0c869' : '#f0f0f0']]) {
+      ctx.fillStyle = colour;
+      px.forEach((row, r) => row.forEach((v, c) => { if (v) ctx.fillRect(x0 + (i * 8 + c + d) * sx, cy + (r + d - 5.5) * s, sx, s); }));
+    }
+  });
+  return w;
+}
 // a line with its middle at cy, cap = the height of a capital; align -1: from x, 0: centred, 1: ends at x.
 // A line wider than max is squeezed. An x between two digits is the smaller size sign. Returns the width.
-function titleText(str, x, cy, cap, align, max, atlas) {
+// With serif the line is in the game's serif cells and keeps its small letters.
+function titleText(str, x, cy, cap, align, max, atlas, serif) {
+  if (serif) return titleSerif(str, x, cy, cap, align, max, atlas);
   const s = cap / ART.cap, chars = [...str.toUpperCase()], parts = [];
   let w = 0;
   chars.forEach((ch, i) => {
@@ -2553,20 +2604,33 @@ function drawTitle() {
     ctx.globalCompositeOperation = 'source-over';
   }
   const atlas = ready(IMG.atlas) ? IMG.atlas : null;
-  titleText(sc.head, mid, 62, 66, 0, 1100, gold());
+  const fonts = M.titleFonts(S.doc), names = fonts.names === 'serif', values = fonts.values === 'serif';
+  titleText(sc.head, mid, 62, 66, 0, 1100, gold(), names);
   for (let i = 0; i < sc.vis; i++) {
     const r = sc.rows[sc.top + i], y = T.first + i * T.step;
     if (sc.top + i === sc.sel) {
       ctx.fillStyle = '#d9a83a'; ctx.fillRect(mid - 570, y - 31, 1140, 62);
       ctx.fillStyle = '#500808'; ctx.fillRect(mid - 566, y - 27, 1132, 54);
     }
-    const vw = r.valueText ? titleText(r.valueText, mid + 530, y, 42, 1, 600, atlas) : 0;
-    titleText(r.labelText, mid - 530, y, 42, -1, 1030 - vw, atlas);
+    const vw = r.valueText ? titleText(r.valueText, mid + 530, y, 42, 1, 600, atlas, values) : 0;
+    titleText(r.labelText, mid - 530, y, 42, -1, 1030 - vw, atlas, names);
   }
   const arrow = (img, y) => { if (ready(img)) ctx.drawImage(img, mid - img.naturalWidth / 3, y, img.naturalWidth * 2 / 3, img.naturalHeight * 2 / 3); };
   if (sc.top > 0) arrow(IMG.up, 96);
   if (sc.top + sc.vis < sc.n) arrow(IMG.down, 836);
-  if (sc.sel >= 0) titleText(sc.rows[sc.sel].helpText, mid, 912, 28, 0, 1200, atlas);
+  if (sc.sel >= 0) {
+    // TmHelp: one line, or two broken at the space that makes the longer one shortest
+    const text = sc.rows[sc.sel].helpText, serif = fonts.description === 'serif', cap = serif ? 32 : 28;
+    const width = t => titleText(t, 0, 0, cap, -1, Infinity, null, serif);
+    let cut = -1, best = Infinity;
+    if (width(text) > 1240) for (let i = 0; i < text.length; i++) {
+      if (text[i] !== ' ') continue;
+      const w = Math.max(width(text.slice(0, i)), width(text.slice(i + 1)));
+      if (w < best) { best = w; cut = i; }
+    }
+    const lines = cut < 0 ? [[text, 912]] : [[text.slice(0, cut), 890], [text.slice(cut + 1), 934]];
+    for (const [t, y] of lines) titleText(t, mid, y, cap, 0, 1240, atlas, serif);
+  }
 }
 function draw() {
   if (!S.doc) return;
