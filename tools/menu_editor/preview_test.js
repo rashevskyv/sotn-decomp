@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Tests of the game preview of menu_editor.html in Node (no browser, no DOM).
-//   node tools/menu_editor/preview_test.js
+//   node tools/menu_editor/preview_test.js [--over FILE] [--dump-menu EXE [--es-pack DIR]]
 // For the built-in layout, the preview model gives every page, row, label, value and help of the
-// menu_dump baselines (tools/test/menu_dump/<en|uk|es>.<pc|switch>.txt) byte for byte. The values of
-// rows whose handler draws the value in C are copied from those baselines when the page is built, so
-// for them the test only checks the lookup; labels, help lines and the toggle, number and choice values
-// are made by the model. Also: the box geometry of DrawMain/Box, the scroll bar and the width check.
+// menu_dump baselines (tools/test/menu_dump/<en|uk|es>.<pc|switch>.txt) byte for byte. The model builds
+// labels, help, standard values and the C handler values covered by this task. The remaining C
+// handler values come from the baselines. Also: the box geometry of DrawMain/Box, the scroll bar and the width check.
+// --dump-menu EXE (a Linux build of the game): the nine rows the C handlers draw (scale, language, voice_set,
+// button_marks, menu_confirm, look_stick_range_px, rumble, rumble_balance, jp_cards) are compared with a live
+// `EXE --dump-menu <lang> [--dump-menu-switch] --menu-json LAYOUT` for every value the editor accepts, in en, uk
+// and es (es needs --es-pack: the es pack folder) and on both views; the layout is the editor's own export.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -87,16 +90,18 @@ for (const lang of ['en', 'uk', 'es']) {
   const qol = doc.cats.findIndex(c => c.id === 'qol');
   const line = plat => P.toDump('en', P.scene(doc, qol, { lang: 'en', plat }).rows.find(r => r.id === 'minimap_size').value);
   ok(line('pc') === '< 4X4 >' && line('switch') === '< 5X3 >');
-  // a row the C code draws: the baseline while the default is the built-in menu's, else the plain word (approximate)
+  // scale follows ValScale for both built-in and changed defaults
   ok(val('scale', 'en', 'pc') === '< MAX' && !P.value(doc, 'scale', 'en', 'pc').approx);
-  ok(M.setDefault(doc, 'scale', 'pc', 3) === null && val('scale', 'en', 'pc') === '< 3 >' && P.value(doc, 'scale', 'en', 'pc').approx && val('scale', 'en', 'switch') === '< MAX');
+  ok(M.setDefault(doc, 'scale', 'pc', 3) === null && val('scale', 'en', 'pc') === '< 3 >' && !P.value(doc, 'scale', 'en', 'pc').approx && val('scale', 'en', 'switch') === '< MAX', 'scale 3 on the PC only');
+  // a handler the page does not model stays the plain word, marked approximate
+  ok(M.setDefault(doc, 'aspect', 'pc', '16:9') === null && val('aspect', 'en', 'pc') === '< 16:9 >' && P.value(doc, 'aspect', 'en', 'pc').approx);
   ok(M.setDefault(doc, 'fullscreen', 'pc', 0) === null && val('fullscreen', 'en', 'pc') === '< OFF >');
   // the built-in Switch value of rewind (0) shows on a rewind row
   M.addRow(doc, { kind: 'key', key: 'rewind' }, 2);
   ok(val('rewind', 'en', 'pc') === '< ON >' && val('rewind', 'en', 'switch') === '< OFF >', 'rewind: on on the PC, off on the Switch');
   // a reset gives the value of the program, which differs from the built-in menu
   for (const k of Object.keys(doc.defaults)) M.resetDefault(doc, k);
-  ok(val('overlay', 'en', 'pc') === '< OFF >' && P.value(doc, 'scale', 'en', 'pc').approx);
+  ok(val('overlay', 'en', 'pc') === '< OFF >' && val('scale', 'en', 'pc') === '< 5 >' && !P.value(doc, 'scale', 'en', 'pc').approx, val('scale', 'en', 'pc'));
 }
 
 // the balance rows follow the balance_set and balance_toggles defaults (Balance_UsesSaturn, Balance_DisplayedSet)
@@ -135,6 +140,208 @@ for (const lang of ['en', 'uk', 'es']) {
   // a translation entry wins over the port word
   ok(P.toDump('uk', P.label(doc, 'scale', 'uk', { scale: 'Розмір' })) !== P.toDump('uk', P.label(doc, 'scale', 'uk', null)));
 }
+// the values of the C handlers by their examples (the live dump below checks them all), with no game
+{
+  const doc = M.def();
+  const val = (id, lang = 'en', plat = 'pc') => P.toDump(lang, P.value(doc, id, lang, plat));
+  const set = (k, plat, v) => assert.strictEqual(M.setDefault(doc, k, plat, v), null, `${k} ${v}`);
+  set('rumble_balance', 'both', -20); ok(val('rumble_balance') === '< L100 R80 >', val('rumble_balance'));
+  set('rumble_balance', 'both', 20); ok(val('rumble_balance') === '< L80 R100 >');
+  set('rumble_balance', 'both', 0); ok(val('rumble_balance') === '< L100 R100 >');
+  set('buttons', 'both', 'switch'); ok(val('button_marks') === '< NINTENDO >');
+  set('buttons', 'both', 'psx'); ok(val('button_marks') === '< PLAYSTATION >');
+  set('buttons', 'both', 'auto'); ok(val('button_marks', 'en', 'switch') === '< AUTO: PS >', 'the headless dump has the PlayStation set for auto');
+  set('menu_confirm', 'both', 'east'); ok(val('menu_confirm') === '< \\x02 >', val('menu_confirm'));
+  set('menu_confirm', 'both', 'right'); ok(val('menu_confirm') === '< \\x02 >');
+  set('menu_confirm', 'both', 'bottom'); ok(val('menu_confirm') === '< \\x03 >');
+  set('menu_confirm', 'both', 'auto'); ok(val('menu_confirm') === '< AUTO: \\x03 >');
+  set('look_stick_range_px', 'both', 0); ok(val('look_stick_range_px') === '< OFF >');
+  set('look_stick_range_px', 'both', 77); ok(val('look_stick_range_px') === '< 77 >');
+  set('scale', 'both', 1); ok(val('scale') === '  1 >');
+  set('scale', 'both', 'max'); ok(val('scale') === '< MAX' && !P.value(doc, 'scale', 'en', 'pc').approx);
+  set('jp_cards', 'both', 'jp'); ok(val('jp_cards') === '< JP >');
+  set('jp_cards', 'both', 'off'); ok(val('jp_cards') === '< OFF >');
+  set('rumble', 'both', 'damage'); ok(val('rumble') === '< DAMAGE >');
+  // the voice set is taken as chosen (the clips are assumed): the note of the page says so
+  set('voice', 'both', 'jp'); ok(val('voice_set') === '< JP >' && P.value(doc, 'voice_set', 'en', 'pc').assumes === 'voice');
+  set('voice', 'both', 'psp'); ok(val('voice_set') === '< PSP EN >');
+  M.resetDefault(doc, 'voice'); ok(val('voice_set') === '< PS1 EN >' && !P.value(doc, 'voice_set', 'en', 'pc').assumes);
+  ok(/The preview assumes the selected voice clips are installed/.test(page) && !/\(scale, aspect, voice\.\.\.\)/.test(page), 'the note of the page');
+  // the language: no override shows the viewed language (as the dump); an override shows its word, and a restart when it is not the viewed one
+  ok(['en', 'uk', 'es'].every(l => val('language', l) === P.toDump(l, P.add([], l, '< ' + l.toUpperCase() + ' >'))), 'no override: the viewed language');
+  set('language', 'pc', 'es');
+  ok(val('language', 'en', 'pc') === '< ES > RESTART', val('language', 'en', 'pc'));
+  ok(val('language', 'es', 'pc') === P.toDump('es', P.add([], 'es', '< ES >')) && val('language', 'en', 'switch') === '< EN >', 'es default: no restart in es, none on the Switch');
+  // a row that a saved layout moved, renamed or rewired shows by its handler, not by its id or ini key
+  const d2 = M.def();
+  d2.rows.look_stick_range_px.ini = 'stick_dead'; d2.rows.moved = { ...d2.rows.rumble_balance }; delete d2.rows.rumble_balance;
+  assert.strictEqual(M.setDefault(d2, 'rumble_balance', 'pc', -20), null); assert.strictEqual(M.setDefault(d2, 'look_stick_range_px', 'pc', 0), null);
+  ok(P.toDump('en', P.value(d2, 'moved', 'en', 'pc')) === '< L100 R80 >' && P.toDump('en', P.value(d2, 'look_stick_range_px', 'en', 'pc')) === '< OFF >', 'by the handler');
+}
+
+// the game applies different auto button sets and rounds vibration balance during startup.
+// An existing layout can set a common default and override it for just one platform.
+{
+  const file = JSON.parse(M.serializeLayout(M.def()));
+  for (const [all, sw, pcGame, swGame, pcDump, swDump] of [
+    [-23, 23, '< L100 R80 >', '< L80 R100 >', '< L100 R77 >', '< L77 R100 >'],
+    [23, -23, '< L80 R100 >', '< L100 R80 >', '< L77 R100 >', '< L100 R77 >'],
+    [-4, 4, '< L100 R100 >', '< L100 R100 >', '< L100 R96 >', '< L96 R100 >'],
+  ]) {
+    file.defaults = { all: { rumble_balance: all }, switch: { rumble_balance: sw } };
+    const doc = M.parseLayout(JSON.stringify(file)).doc;
+    for (const [plat, marks, gameBalance, dumpBalance] of [
+      ['pc', '< AUTO: PS >', pcGame, pcDump],
+      ['switch', '< AUTO: NINTENDO >', swGame, swDump],
+    ]) {
+      const shown = id => {
+        const index = doc.cats.findIndex(c => c.rows.includes(id));
+        const scene = P.scene(doc, index, { lang: 'en', plat });
+        return P.toDump('en', scene.rows.find(r => r.id === id).value);
+      };
+      ok(shown('button_marks') === marks, plat + ': auto button set in the scene');
+      ok(shown('rumble_balance') === gameBalance, plat + ': startup rumble balance');
+      ok(P.toDump('en', P.value(doc, 'button_marks', 'en', plat)) === '< AUTO: PS >', plat + ': auto button set in the dump');
+      ok(P.toDump('en', P.value(doc, 'rumble_balance', 'en', plat)) === dumpBalance, plat + ': raw rumble balance in the dump');
+    }
+  }
+}
+
+// explicit marks in the scene: the confirm default and the button set decide; auto keeps the hardware of the
+// platform (south on the PC, east on the Switch); an explicit default is shown as it is, never swapped twice
+{
+  const m = P.D.marks;
+  ok(['switch', 'xbox', 'pc'].every(k => m[k].length === 4 && m[k].every(g => g.length === 11 && g.every(r => r.length === 11))), 'a mark is 11 x 11');
+  ok(JSON.stringify(m.xbox[1]) !== JSON.stringify(m.pc[1]) && JSON.stringify(m.xbox[1]) !== JSON.stringify(m.switch[1]), 'the east marks of the three sets differ');
+  ok(P.width('en', [2]) === 12 && P.width('uk', [P.FE, 2]) === 12 && P.MARK_W === 11, 'a mark is 11 px and 1 px follows it');
+  for (const lang of ['en', 'uk']) {
+    // where the mark byte n stands in a line (en: the code, uk: the code after FE), or -1
+    const at = (codes, n) => codes.findIndex((c, i) => c === n && (lang === 'en' || codes[i - 1] === P.FE));
+    for (const plat of ['pc', 'switch']) {
+      const hw = plat === 'switch' ? 'switch' : 'pc';
+      // [confirm default, the OK mark in the scene (2 east, 3 south), buttons default, the set of the canvas]
+      const cases = [['auto', plat === 'switch' ? 2 : 3, 'auto', hw], ['east', 2, 'xbox', 'xbox'], ['right', 2, 'xbox', 'xbox'], ['south', 3, 'xbox', 'xbox'], ['bottom', 3, 'xbox', 'xbox'],
+                     ['east', 2, 'psx', 'pc'], ['south', 3, 'switch', 'switch'], ['right', 2, 'auto', hw], ['bottom', 3, 'psx', 'pc']];
+      const scenes = {};
+      for (const [cf, okMark, bs, set] of cases) {
+        const doc = M.def();
+        assert.strictEqual(M.setDefault(doc, 'menu_confirm', plat, cf), null);
+        assert.strictEqual(M.setDefault(doc, 'buttons', plat, bs), null);
+        const sc = P.scene(doc, doc.cats.findIndex(c => c.id === 'controls'), { lang, plat, selId: 'menu_confirm' });
+        const row = sc.rows.find(r => r.id === 'menu_confirm'), where = `${lang} ${plat} confirm ${cf} buttons ${bs}`;
+        ok(at(row.line, okMark) >= 0 && at(row.line, 5 - okMark) < 0, `${where}: the mark of the row`);
+        const hint = sc.ops.find(o => o.text && o.at[1] === sc.box.y + sc.box.h + 4).text;
+        ok(at(hint, okMark) >= 0 && at(hint, 5 - okMark) > at(hint, okMark), `${where}: the hint is OK then BACK`);
+        ok(sc.east === (okMark === 2) && sc.set === set && sc.ops.every(o => !o.text || o.set === set), `${where}: the button set ${sc.set}`);
+        scenes[cf + '/' + bs] = { sc, row };
+      }
+      // east and south have marks of the same size: the box, the row and the hint do not move
+      const [e, so] = [scenes['east/xbox'], scenes['south/xbox']];
+      ok(e.sc.box.w === so.sc.box.w && e.sc.box.h === so.sc.box.h && P.width(lang, e.row.line) === P.width(lang, so.row.line), `${lang} ${plat}: the same geometry`);
+      ok(scenes['right/xbox'].row.line.join() === e.row.line.join() && scenes['bottom/xbox'].row.line.join() === so.row.line.join(), `${lang} ${plat}: right and bottom are east and south`);
+    }
+    // the hardware default: the Switch swaps the dumped marks once, the PC not at all
+    const a = p => P.scene(M.def(), M.def().cats.findIndex(c => c.id === 'controls'), { lang, plat: p, selId: 'menu_confirm' });
+    ok(at(a('pc').rows.find(r => r.id === 'menu_confirm').line, 3) >= 0 && at(a('switch').rows.find(r => r.id === 'menu_confirm').line, 2) >= 0, `${lang}: auto is south on the PC and east on the Switch`);
+  }
+}
+
+// --dump-menu EXE: the rows of the C handlers against a live dump of the game (see the head of the file)
+const argOf = name => process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null;
+if (process.argv.includes('--dump-menu')) {
+  assert(argOf('--dump-menu'), '--dump-menu needs a game executable path');
+  const cp = require('child_process'), os = require('os');
+  const exe = path.resolve(argOf('--dump-menu')), esPack = argOf('--es-pack') ? path.resolve(argOf('--es-pack')) : null;
+  assert(fs.statSync(exe).isFile(), `--dump-menu: no game at ${exe}`);
+  assert(!esPack || fs.statSync(esPack).isDirectory(), `--es-pack: no folder ${esPack}`);
+  // row id of the default layout -> the ini key whose default it shows
+  const ROWS = { scale: 'scale', language: 'language', voice_set: 'voice', button_marks: 'buttons', menu_confirm: 'menu_confirm',
+                 look_stick_range_px: 'look_stick_range_px', rumble: 'rumble', rumble_balance: 'rumble_balance', jp_cards: 'jp_cards' };
+  // every value the editor takes for a key: each integer, each name and each alias
+  const accepted = key => {
+    const d = M.DKEYS.get(key), out = [];
+    if (d.type === 'int') for (let v = d.min; v <= d.max; v++) out.push(v);
+    else out.push(...d.choices);
+    return out.concat(d.extra);
+  };
+  const vals = {};
+  for (const [id, key] of Object.entries(ROWS)) {
+    vals[key] = accepted(key);
+    ok(M.def().rows[id] && P.C_KEY[M.def().rows[id].handler] === key, `${id}: its handler shows the default of ${key}`);
+  }
+  const steps = Math.max(...Object.values(vals).map(a => a.length));
+  // the PC and Switch walk the value lists in opposite directions, so both views see every value
+  const build = i => {
+    const doc = M.def();
+    for (const [key, a] of Object.entries(vals)) {
+      assert.strictEqual(M.setDefault(doc, key, 'pc', a[i % a.length]), null, `${key} pc ${a[i % a.length]}`);
+      assert.strictEqual(M.setDefault(doc, key, 'switch', a[a.length - 1 - (i % a.length)]), null, `${key} switch`);
+    }
+    return doc;
+  };
+  // the rows renamed, rewired to another ini key and put on other pages: the handler still decides
+  const moved = doc => {
+    const ids = {}, pages = doc.cats.map((c, p) => p).filter(p => p > 0 && doc.cats[p].id !== 'developer');
+    const rewire = { look_stick_range_px: 'stick_dead', rumble_balance: 'rumble_min', menu_confirm: 'minimap_size', jp_cards: 'minimap_size', rumble: 'sound_mode' };
+    Object.keys(ROWS).forEach((id, k) => {
+      const nid = 'moved_' + id;
+      doc.rows[nid] = { ...doc.rows[id], ...(rewire[id] ? { ini: rewire[id] } : {}) };
+      delete doc.rows[id];
+      doc.cats.forEach(c => { const at = c.rows.indexOf(id); if (at >= 0) c.rows.splice(at, 1); });
+      doc.cats[pages[k % pages.length]].rows.push(nid);
+      ids[id] = nid;
+    });
+    return ids;
+  };
+  const env = { ...process.env };
+  delete env.DISPLAY; delete env.WAYLAND_DISPLAY;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'preview_dump_'));
+  let runs = 0;
+  const skipped = new Set();
+  try {
+    // the clips Voice_SetAvailable looks for (it opens voice/<set>/358.pcm): with them jp and psp can be chosen
+    for (const vs of ['jp', 'psp']) {
+      fs.mkdirSync(path.join(tmp, 'voice', vs), { recursive: true });
+      fs.writeFileSync(path.join(tmp, 'voice', vs, '358.pcm'), '');
+    }
+    if (esPack) { fs.mkdirSync(path.join(tmp, 'lang')); fs.symlinkSync(esPack, path.join(tmp, 'lang', 'es'), 'dir'); }
+    const layout = path.join(tmp, 'layout.json');
+    // one dump of the game for a layout, and the nine rows against the preview
+    const dump = (lang, plat, doc, ids) => {
+      fs.writeFileSync(layout, M.serializeLayout(doc));
+      const args = ['--dump-menu', lang, ...(plat === 'switch' ? ['--dump-menu-switch'] : []), '--menu-json', layout];
+      const r = cp.spawnSync(exe, args, { cwd: tmp, env, encoding: 'utf8', timeout: 60000, maxBuffer: 1 << 24 });
+      runs++;
+      const where = `${lang} ${plat}`;
+      assert(r.status === 0, `${where}: --dump-menu exit ${r.status} ${r.error || ''}: ${String(r.stderr).slice(-400)}`);
+      assert(!/built-in menu|skipped|ignored/.test(r.stderr), `${where}: the game refused the layout: ${r.stderr.slice(-400)}`);
+      const got = new Map(r.stdout.split('\n').filter(l => l && !l.startsWith('#')).map(l => l.split('\t')).map(f => [f[1], f]));
+      assert(got.size > 40, `${where}: the dump has ${got.size} rows`);
+      for (const id of Object.keys(ROWS)) {
+        const row = ids[id], f = got.get(row);
+        assert(f, `${where}: no row ${row} in the dump`);
+        const want = P.toDump(lang, P.value(doc, row, lang, plat)), pages = doc.cats.filter(c => c.rows.includes(row)).map(c => c.id);
+        ok(f[3] === want, `${where} ${row}: the game draws ${f[3]}, the preview ${want}; defaults ${JSON.stringify(doc.defaults[ROWS[id]])}`);
+        ok(pages.includes(f[0]), `${where} ${row}: the page ${f[0]} is not one of ${pages}`);
+      }
+    };
+    const same = Object.fromEntries(Object.keys(ROWS).map(id => [id, id]));
+    for (let i = 0; i < steps; i++) {
+      const doc = build(i), doc2 = i % 12 === 0 || i === steps - 1 ? build(i) : null, ids2 = doc2 && moved(doc2);
+      for (const lang of ['en', 'uk', 'es']) {
+        if (lang === 'es' && !esPack) { skipped.add(lang); continue; }
+        for (const plat of ['pc', 'switch']) {
+          dump(lang, plat, doc, same);
+          if (doc2) dump(lang, plat, doc2, ids2);
+        }
+      }
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+  console.log(`menu_editor preview_test: ${steps} steps, ${runs} live dumps equal` + (skipped.size ? `; ${[...skipped].join()} skipped (no --es-pack)` : ''));
+}
+
 // --over FILE: the rows tools/lang/menu_lang.py width flags for the default (run.py writes it, one
 // "lang view page row" a line); the red rows of the preview must be the same
 if (process.argv.includes('--over')) {

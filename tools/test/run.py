@@ -719,7 +719,9 @@ def t_menu_editor_artifact(_o):
 def t_menu_editor_preview(_o):
     """The game preview of the menu editor (tools/menu_editor/preview_test.js): for the built-in layout it gives
     the pages, labels, values and help lines of every menu_dump baseline (en, uk, es; PC and Switch), the box
-    geometry of DrawMain/Box and the width check. The page inlines the three shipped languages."""
+    geometry of DrawMain/Box and the width check. The page inlines the three shipped languages. With the Linux
+    build (SOTN_MENU_EXE or build/linux-static/sotn) the nine rows the C handlers draw are also compared with a
+    live --dump-menu for every accepted default, in en, uk and es (the es pack when build/lang/es has one)."""
     node = shutil.which("node")
     if not node:
         raise Skip("no Node")
@@ -731,9 +733,19 @@ def t_menu_editor_preview(_o):
     with tempfile.TemporaryDirectory() as tmp:
         f = os.path.join(tmp, "over.txt")
         Path(f).write_text("\n".join(over) + "\n", encoding="utf-8")
-        r = sh([node, str(Path(REPO) / "tools/menu_editor/preview_test.js"), "--over", f])
+        cmd = [node, str(Path(REPO) / "tools/menu_editor/preview_test.js"), "--over", f]
+        exe, es_pack = Path(os.environ.get("SOTN_MENU_EXE", MENU_EXE)), Path(REPO) / "build/lang/es"
+        if "SOTN_MENU_EXE" in os.environ:
+            assert exe.is_file(), f"SOTN_MENU_EXE is not a file: {os.environ['SOTN_MENU_EXE']!r}"
+        if exe.is_file():
+            cmd += ["--dump-menu", str(exe)]
+            if (es_pack / "cmap.bin").is_file():
+                cmd += ["--es-pack", str(es_pack)]
+        r = sh(cmd)
     assert r.returncode == 0 and "preview_test ok" in r.stdout, (r.stdout + r.stderr)[-1500:]
-    return r.stdout.strip().splitlines()[-1] + f"; {len(over)} too wide rows as menu_lang.py width"
+    live = [x for x in r.stdout.splitlines() if "live dumps" in x]
+    tail = "; " + live[0].split(": ", 1)[1] if live else "; no Linux build, the live dump check is skipped"
+    return r.stdout.strip().splitlines()[-1] + f"; {len(over)} too wide rows as menu_lang.py width" + tail
 
 
 def menu_values(out):

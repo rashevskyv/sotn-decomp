@@ -1882,14 +1882,82 @@ const MenuPreview = (() => {
   const label = (doc, id, lang, tr) => { const t = texts(doc, id); return addT([], lang, tr && tr[id], t.word, t.label); };
   const help = (doc, id, lang, tr) => { const t = texts(doc, id); return addT([], lang, tr && tr[id + '.help'], t.helpWord, t.help); };
   const hasValue = r => ['toggle', 'number', 'choice', 'custom'].includes(r.type);
+  // The value handlers of port_menu.c that are modelled exactly (ValScale, ValLanguage, ValVoice, ValButtons,
+  // ValConfirm, ValLookRange, ValRumble, ValRumbleBalance, ValJpCards), each with the ini key whose default it
+  // shows. The handler decides, not the id or the ini key of its row: a saved layout may rename or move the row.
+  const C_KEY = { scale: 'scale', language: 'language', voice: 'voice', buttons: 'buttons', confirm: 'menu_confirm',
+    look_range: 'look_stick_range_px', rumble: 'rumble', rumble_balance: 'rumble_balance', jp_cards: 'jp_cards' };
+  // The confirm button of the platform. dumpEast: what a headless --dump-menu draws (HINT_OK is the east mark
+  // only when the default says east or its alias right; auto is south there, no pad). east: the button the
+  // menu confirms with: the same, but auto on the Switch is east (__SWITCH__ in PortMenu_ConfirmMode).
+  function confirmOf(doc, plat) {
+    const v = MenuModel.getDefault(doc, 'menu_confirm', plat), dumpEast = v === 'east' || v === 'right';
+    return { dumpEast, east: v === 'auto' ? plat === 'switch' : dumpEast, auto: v === 'auto' };
+  }
+  // The set of the button marks of the canvas (a key of D.marks): an explicit buttons default, else the pad the
+  // platform has (the Nintendo set on the Switch, PlayStation on the PC)
+  function marksOf(doc, plat) {
+    const v = MenuModel.getDefault(doc, 'buttons', plat);
+    return v === 'switch' || v === 'xbox' ? v : v === 'psx' ? 'pc' : plat === 'switch' ? 'switch' : 'pc';
+  }
+  // The text a C handler draws, as --dump-menu draws it after PortIni_ApplyDefaults: the default of its key
+  // with no sotn.ini, no display and no pad. A mark is as dumped (HINT_OK: byte 2 east, 3 south).
+  // The scene also reflects the platform hardware and the settings applied by PortIni_Load.
+  function cValue(doc, handler, lang, plat, game) {
+    const MM = MenuModel, v = MM.getDefault(doc, C_KEY[handler], plat), W = D.P;
+    const addValue = (n, en) => add(word(add([], lang, '< '), lang, n, en), lang, ' >');
+    switch (handler) {
+      case 'scale': // "< MAX" has no closing >, 1 has no left arrow; the AUTO branch is no default (min 1)
+        if (v === 'max') return word(add([], lang, '< '), lang, W.P_MAX, 'MAX');
+        if (v) return add([], lang, `${v > 1 ? '<' : ' '} ${v} >`);
+        return word(add([], lang, '< '), lang, W.P_AUTO, 'AUTO');
+      case 'language': { // no override: the dump asks for the viewed language; an override that is not it waits for a restart
+        const names = ['en', 'uk', 'es'], next = MM.defaultChanged(doc, 'language', plat) ? names.indexOf(v) : names.indexOf(lang);
+        const out = addValue(-1, names[next].toUpperCase());
+        return names[next] === lang ? out : word(add(out, lang, ' '), lang, W.P_RESTART, 'RESTART');
+      }
+      case 'voice': { // the set as chosen: Voice_SetAvailable (the clips voice/<set>/358.pcm) is assumed true
+        const i = Math.max(0, ['ps1', 'jp', 'psp'].indexOf(v)), out = addValue(-1, ['PS1 EN', 'JP', 'PSP EN'][i]);
+        if (i) out.assumes = 'voice';
+        return out;
+      }
+      case 'buttons': {
+        const i = ['switch', 'xbox', 'psx'].indexOf(v);
+        if (i >= 0) return addValue(-1, ['NINTENDO', 'XBOX', 'PLAYSTATION'][i]);
+        const name = game && plat === 'switch' ? 'NINTENDO' : 'PS';
+        return add(word(add([], lang, '< '), lang, W.P_AUTO, 'AUTO'), lang, ': ' + name + ' >');
+      }
+      case 'confirm': {
+        const c = confirmOf(doc, plat), out = add([], lang, '< ');
+        if (c.auto) add(word(out, lang, W.P_AUTO, 'AUTO'), lang, ': ');
+        return add(add(out, lang, String.fromCharCode(c.dumpEast ? 2 : 3)), lang, ' >');
+      }
+      case 'look_range':
+        return v ? add([], lang, `< ${v} >`) : addValue(W.P_OFF, 'OFF');
+      case 'rumble':
+        return v === 'sound' ? addValue(W.P_RUMBLE_SOUND, 'SOUND') : v === 'damage' ? addValue(W.P_RUMBLE_DAMAGE, 'DAMAGE') : addValue(W.P_OFF, 'OFF');
+      case 'rumble_balance': { // Haptic_BalancePercent: the side the balance leans away from is cut by that many percent
+        const balance = game ? v - v % 5 : v; // PortIni_Load rounds toward zero.
+        const out = word(add([], lang, '< '), lang, W.P_RUMBLE_L, 'L');
+        add(out, lang, `${balance > 0 ? 100 - balance : 100} `);
+        return add(add(word(out, lang, W.P_RUMBLE_R, 'R'), lang, `${balance < 0 ? 100 + balance : 100}`), lang, ' >');
+      }
+      case 'jp_cards':
+        return v === 'extra' ? addValue(261, 'EXTRA') : v === 'off' ? addValue(W.P_OFF, 'OFF') : addValue(-1, 'JP');
+    }
+    return null;
+  }
+
   // ItemValue with the settings of a first run: the default of the platform (a "defaults" value of the
   // layout, else the built-in one); null for a row with no value.
-  // A value drawn by C (a handler) is the one of the menu_dump baseline; with a changed default it is the
-  // plain value word in < > and marked .approx (ponytail: the C text, e.g. "< AUTO: PS >", is not modelled).
-  function value(doc, id, lang, plat) {
+  // The values of the handlers of C_KEY are made by cValue. Any other value drawn by C (a handler) is the one
+  // of the menu_dump baseline; with a changed default it is the plain value word in < > and marked .approx
+  // (ponytail: the C text of such a row, e.g. the aspect, is not modelled).
+  function value(doc, id, lang, plat, game = false) {
     const r = doc.rows[id];
     if (!r || !hasValue(r)) return null;
     const hd = r.handler && HANDLERS.get(r.handler);
+    if (hd && VALUE_KINDS.has(hd.kind) && Object.prototype.hasOwnProperty.call(C_KEY, r.handler)) return cValue(doc, r.handler, lang, plat, game);
     const MM = MenuModel, dk = MM.defaultKeyOf(r), dkey = dk && MM.DKEYS.get(dk);
     const onOff = (out, on) => add(word(add(out, lang, '< '), lang, on ? D.P.P_ON : D.P.P_OFF, on ? 'ON' : 'OFF'), lang, ' >');
     const addValue = (n, en) => add(word(add([], lang, '< '), lang, n, en), lang, ' >');
@@ -1977,16 +2045,20 @@ const MenuPreview = (() => {
     const ids = pageRows(doc, p, plat).map(id => ({ id, grey: false }));
     [...(opts.extra || [])].sort((a, b) => a.at - b.at).forEach((x, k) => ids.splice(Math.min(x.at + k, ids.length), 0, { id: x.id, grey: true }));
     const n = ids.length, bar = n > MAIN_LINES, vis = Math.min(MAIN_LINES, n);
-    const rows = ids.map(({ id, grey }) => ({ id, grey, label: label(doc, id, lang, tr), value: value(doc, id, lang, plat), help: help(doc, id, lang, tr) }));
+    const rows = ids.map(({ id, grey }) => ({ id, grey, label: label(doc, id, lang, tr), value: value(doc, id, lang, plat, true), help: help(doc, id, lang, tr) }));
     let col = 0;
     rows.forEach(r => { if (r.value && width(lang, r.label) > col) col = width(lang, r.label); });
     col += cw;
     const avail = OV_W - 8 - 2 * BORDER - (bar ? 6 : 0), budget = 232 - (bar ? 6 : 0);
     const sp = serif(lang) ? 0 : 32, lt = serif(lang) ? LT : 60, gt = serif(lang) ? GT : 62;
-    const hint = [3, 2]; // HINT_OK, HINT_BACK as dumped: Cross, Circle (mark bytes)
-    // the baselines are dumped with Cross confirming; the Switch confirms with A (east): OK and BACK swap marks
+    // HINT_OK, HINT_BACK as a dump draws them (mark bytes): Cross and Circle, or Circle and Cross when the
+    // menu_confirm default is east. A value of the model is in the same terms (the confirm row has the mark of HINT_OK).
+    // The dump has no pad, so auto confirms south there; the Switch confirms east: with auto on the Switch
+    // OK and BACK swap marks. An explicit default is already as the game shows it: no swap, so no double swap.
+    const cf = confirmOf(doc, plat), set = marksOf(doc, plat);
+    const hint = cf.dumpEast ? [2, 3] : [3, 2];
     const isMark = (codes, i) => serif(lang) ? codes[i - 1] === FE : codes[i] < 32;
-    const remark = codes => plat !== 'switch' ? codes : codes.map((c, i) => (c === 2 || c === 3) && isMark(codes, i) ? 5 - c : c);
+    const remark = codes => cf.east === cf.dumpEast ? codes : codes.map((c, i) => (c === 2 || c === 3) && isMark(codes, i) ? 5 - c : c);
     for (const r of rows) {
       const ln = r.label.slice();
       if (r.value) {
@@ -2028,7 +2100,7 @@ const MenuPreview = (() => {
     const x = Math.trunc((OV_W - w) / 2);
     const y = Math.min(Math.trunc((OV_H - h - LINE_H) / 2), OV_H - h - 3 * LINE_H - 4);
     const ops = [], R = (x0, y0, w0, h0, rgb) => ops.push({ rect: [x0, y0, w0, h0], rgb });
-    const T = (x0, y0, codes, rgb, clip) => ops.push({ text: codes, at: [x0, y0], rgb, clip, lang, plat });
+    const T = (x0, y0, codes, rgb, clip) => ops.push({ text: codes, at: [x0, y0], rgb, clip, lang, plat, set });
     R(x, y, w, h, [200, 200, 200]);
     R(x + 2, y + 2, w - 4, h - 4, [16, 16, 48]);
     R(x, y + h, w, LINE_H + 2, [8, 8, 24]);
@@ -2048,14 +2120,14 @@ const MenuPreview = (() => {
       const r = rows[top + i], lit = top + i === sel, c = lit ? 255 : 160;
       T(x + BORDER, y + BORDER + i * LINE_H, r.line, r.grey ? [90, 90, 90] : [c, c, lit ? 64 : c], [x + BORDER, x + BORDER + fieldW]);
     }
-    return { ops, box: { x, y, w, h }, rows, top, vis, sel, n, bar };
+    return { ops, box: { x, y, w, h }, rows, top, vis, sel, n, bar, east: cf.east, set };
   }
   // the line of the box under frame row y (BoxLineAt), or -1
   function lineAt(sc, ux, uy) {
     const b = sc.box, t = b.y + BORDER, i = Math.floor((uy - t + 3) / LINE_H);
     return ux >= b.x && ux < b.x + b.w && uy >= t - 3 && i >= 0 && i < sc.vis ? sc.top + i : -1;
   }
-  return { D, OV_W, OV_H, MARK_W, FE, serif, add, cells, word, label, help, value, texts, toDump, fromDump, width, pageRows, scene, lineAt, valueWidth };
+  return { D, OV_W, OV_H, MARK_W, FE, serif, add, cells, word, label, help, value, texts, toDump, fromDump, width, pageRows, scene, lineAt, valueWidth, C_KEY, confirmOf, marksOf };
 })();
 if (typeof globalThis !== 'undefined') globalThis.MenuPreview = MenuPreview;
 </script>
@@ -2121,14 +2193,14 @@ const glyph = (() => {
     return (cache[k] = px);
   };
 })();
-function drawMark(x, y, plat, b) {
-  const m = D.marks[plat === 'switch' ? 'switch' : 'pc'][b];
+function drawMark(x, y, set, b) {
+  const m = (D.marks[set] || D.marks.pc)[b];
   if (!m) return P.MARK_W;
   m.forEach((row, r) => [...row].forEach((v, c) => { const i = parseInt(v, 16); if (i) { ctx.fillStyle = `rgb(${D.rgb[i].join()})`; ctx.fillRect(x + c, y - 2 + r, 1, 1); } }));
   return P.MARK_W;
 }
 function drawText(op) {
-  const { lang, plat } = op, codes = op.text, serif = P.serif(lang);
+  const { lang } = op, codes = op.text, serif = P.serif(lang);
   let [x, y] = op.at;
   x += ox;
   ctx.save();
@@ -2138,7 +2210,7 @@ function drawText(op) {
     const c = codes[i];
     if (serif ? c === P.FE : c >= 1 && c <= 11) {
       const b = (serif ? codes[++i] : c) - 1;
-      x += drawMark(x, y, plat, b) + 1;
+      x += drawMark(x, y, op.set, b) + 1;
       ctx.fillStyle = `rgb(${op.rgb.join()})`;
       continue;
     }
@@ -2205,7 +2277,9 @@ function note(w) {
   if (w.hidden) parts.push('The selected row is hidden: grey here, the game does not show it.');
   const nd = M.defaultsChanged(S.doc);
   parts.push(nd ? `Values: the ${V.plat === 'pc' ? 'PC' : 'Switch'} defaults, ${nd} changed.` : 'Values: the built-in defaults.');
-  if (sc.rows.some(r => r.value && r.value.approx)) parts.push('A changed default of a row that C code draws (scale, aspect, voice...) shows as the plain word; the game may write it a little differently.');
+  if (sc.rows.some(r => r.value && r.value.approx)) parts.push('A changed default of a row that C code draws (aspect, music, relic switch...) shows as the plain word; the game may write it a little differently.');
+  if (sc.rows.some(r => r.value && S.doc.rows[r.id].handler === 'scale')) parts.push('The game may limit the configured scale to fit the display.');
+  if (sc.rows.some(r => r.value && r.value.assumes === 'voice')) parts.push('The preview assumes the selected voice clips are installed. The game uses PS1 EN when the clips are missing.');
   el.replaceChildren(parts.join(' '));
   if (over.length) {
     const s = document.createElement('div'); s.className = 'over';

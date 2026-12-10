@@ -9,7 +9,7 @@ The page is one file with no network use. Three things are inlined, so the page 
   defaults  tools/menu_editor/ini_defaults.json: the keys a "defaults" section can set, their limits,
             built-in values per platform and the denied keys
   preview   what the game preview draws with: the 5x7 font of port_menu.c, the face button marks of
-            buttons.c, the serif cells and cmap of the uk and es packs (preview_font.json), the port
+            buttons.c (Switch, Xbox, PSX), the serif cells and cmap of the uk and es packs (preview_font.json), the port
             words, the ini defaults, the C-drawn values of tools/test/menu_dump and the widest value
             of each row (tools/lang/menu_lang.py)
   translations  tools/lang/uk/menu.json and tools/lang/es/menu.json: the page opens with all three languages
@@ -131,8 +131,9 @@ def font5x7():
 
 
 def face_marks():
-    """The face button marks 0..3 (Square/West, Circle/East, Cross/South, Triangle/North) of the Switch and
-    PSX sets as Buttons_Rows of buttons.c draws them: 11 strings of 11 colour indexes, and the colours."""
+    """The face button marks 0..3 (Square/West, Circle/East, Cross/South, Triangle/North) of the Switch,
+    Xbox and PSX sets as Buttons_Rows of buttons.c draws them: 11 strings of 11 colour indexes, and the
+    colours. Keys: switch, xbox, pc (the PSX set)."""
     src = BUTTONS.read_text(encoding="utf-8")
     block = lambda name: src[src.index(name):src.index("};", src.index(name))]
     disc = re.findall(r'"([.#]{11})"', block("art[][11]"))[:11]
@@ -149,7 +150,7 @@ def face_marks():
     assert len(disc) == 11 and len(sets) == 33 and len(rgb) >= 11, "buttons.c: tables not read"
     inside = lambda x, y: 0 <= x < 11 and 0 <= y < 11 and disc[y][x] == "#"
     out = {}
-    for plat, k in (("switch", 0), ("pc", 2)):
+    for plat, k in (("switch", 0), ("xbox", 1), ("pc", 2)):
         marks = []
         for b in range(4):
             shape, t, ik = sets[k * 11 + b]
@@ -246,7 +247,8 @@ def preview():
              for lang, pre in (("uk", "ua"), ("es", "es"))}
     return {"font": font5x7(), **face_marks(), "serif": fonts, "words": words,
             "P": {n: ids[n] for n in ("P_ON", "P_OFF", "P_OK", "P_BACK", "P_BALANCE_PORT", "P_BALANCE_PS1",
-                                      "P_BALANCE_SATURN", "P_BALANCE_CUSTOM")},
+                                      "P_BALANCE_SATURN", "P_BALANCE_CUSTOM", "P_MAX", "P_AUTO", "P_RESTART",
+                                      "P_RUMBLE_SOUND", "P_RUMBLE_DAMAGE", "P_RUMBLE_L", "P_RUMBLE_R")},
             "ini": ini_defaults(), "values": dump_values(layout, hds), "widths": value_widths(layout, hds)}
 
 
