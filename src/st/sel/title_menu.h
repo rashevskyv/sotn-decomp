@@ -138,7 +138,9 @@ static void TmQuad(float x, float y, float w, float h, s32 u, s32 v, s32 tw,
     setRGB2(poly, r, g, b);
     setRGB3(poly, r, g, b);
     poly->tpage = getTPage(0, 0, TM_VRAM_X, TM_VRAM_Y);
-    poly->clut = 0;
+    // no palette is read, but psyz looks where it is: a CLUT in a
+    // framebuffer copies the screen to VRAM before every quad
+    poly->clut = getClut(TM_VRAM_X, TM_VRAM_Y);
     AddPrim(&g_CurrentBuffer->ot[TM_OT], poly);
     g_GpuUsage.gt4++;
 }

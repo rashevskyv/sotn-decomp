@@ -3816,14 +3816,31 @@ void PortMenu_TitleOpen(void) {
     uk = Lang_Port(P_SCALE) && Lang_MenuCell(CH('A'));
 }
 
+// 1: the row, or its ini key, is on page p or on a submenu under it
+static int OnPage(const MjMenu* m, int p, const MenuRow* r, int depth) {
+    int i;
+    for (i = 0; i < m->cats[p].n_rows; i++) {
+        const MjRow* d = &m->rows[m->cats[p].rows[i]];
+        if (!strcmp(d->id, r->id) || (d->ini[0] && !strcmp(d->ini, r->ini))) {
+            return 1;
+        }
+        // depth: pages that open each other must not run for ever
+        if (d->opens_cat >= 0 && depth < 3 &&
+            OnPage(m, d->opens_cat, r, depth + 1)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 // The rule of the menu editor (titleBlock): a plain setting or BACK. No row
-// or key of the built-in DEVELOPER page, no denied key, even from a file
-// edited by hand.
+// or key of the built-in DEVELOPER page or its submenus, no denied key, even
+// from a file edited by hand.
 static int TitleAllowed(int it) {
     static MjMenu def;
     static int def_ok;
     const MenuRow* r = &menu_rows[it];
-    int p, i;
+    int p;
     if (!r->id) { // skipped by the parser
         return 0;
     }
@@ -3839,13 +3856,7 @@ static int TitleAllowed(int it) {
                                  "built-in", menu_view, CheckRow, &def);
     }
     p = def_ok ? PageOf(&def, "developer") : -1;
-    for (i = 0; p >= 0 && i < def.cats[p].n_rows; i++) {
-        const MjRow* d = &def.rows[def.cats[p].rows[i]];
-        if (!strcmp(d->id, r->id) || (d->ini[0] && !strcmp(d->ini, r->ini))) {
-            return 0;
-        }
-    }
-    return 1;
+    return p < 0 || !OnPage(&def, p, r, 0);
 }
 
 // the menu row of title row n, -1: none; *count: how many there are
