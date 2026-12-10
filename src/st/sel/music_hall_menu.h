@@ -195,23 +195,25 @@ static void MhQuad(float x, float y, float w, float h, s32 u, s32 v, s32 tw,
     }
 }
 
-static float MhTextWidth(const char* str, float cap) {
-    return TmRun(str, 0, 0, cap * MH_PX, 1, 0, false, false) / MH_PX;
+// serif: the game's serif font (the mock's status line), else the gothic one
+static float MhTextWidth(const char* str, float cap, bool serif) {
+    return TmRun(str, 0, 0, cap * MH_PX, 1, 0, false, serif) / MH_PX;
 }
 
-// text with its shadow; a line wider than max gets smaller, both ways
+// text with its shadow; a line wider than max gets smaller, both ways (the
+// serif font has whole-pixel sizes: what is still too wide is squeezed)
 static void MhText(const char* str, float x, float cy, float cap, int align,
-                   float max, u32 rgb) {
-    const float w = MhTextWidth(str, cap);
+                   float max, u32 rgb, bool serif) {
+    const float w = MhTextWidth(str, cap, serif);
     const float at = (x - s_MhWidth / 2) * MH_PX;
 
     if (w > max) {
         cap *= max / w;
     }
     // added first, so it is over its shadow
-    TmText(str, at, cy * MH_PX, cap * MH_PX, align, 100000, rgb, false);
-    TmText(str, at + 3 * MH_PX, (cy + 3) * MH_PX, cap * MH_PX, align, 100000,
-           0, false);
+    TmText(str, at, cy * MH_PX, cap * MH_PX, align, max * MH_PX, rgb, serif);
+    TmText(str, at + 3 * MH_PX, (cy + 3) * MH_PX, cap * MH_PX, align,
+           max * MH_PX, 0, serif);
 }
 
 // the box of an item: centred on its anchor, whole units, inside the screen
@@ -242,12 +244,12 @@ static void MhBacking(float x, float y, float w, float h) {
 static void MhDrawTitle(const MhPlace* at) {
     const char* title = TmWord("Music Hall", UK_SOUND, ES_SOUND);
     const float s = at->s, cap = 66 * s;
-    const float w = MhTextWidth(title, cap) + 56 * s, h = 100 * s;
+    const float w = MhTextWidth(title, cap, false) + 56 * s, h = 100 * s;
     float x, y;
 
     MhPut(at, w, h, &x, &y);
-    // no backing here (owner): the text and its shadow only
-    MhText(title, x + w / 2, y + h / 2, cap, 0, w, TM_WHITE);
+    // no backing here (owner): the text and its shadow only; gold as the mock
+    MhText(title, x + w / 2, y + h / 2, cap, 0, w, TM_GOLD, false);
 }
 
 // Hraie, Pauza, Zupyneno, Nedostupno, Povtor, Vykhid
@@ -291,15 +293,16 @@ static void MhDrawPlayer(const MhPlace* at) {
 
         if (track) {
             MhText(track->english, x + pw / 2, y + ph * 0.24f, 59.4f * s, 0,
-                   pw - 130 * s, TM_WHITE);
+                   pw - 130 * s, TM_WHITE, false);
         }
+        // the status line in the serif font, as in the mock
         snprintf(line, sizeof(line), "%s  %02d  %02d:%02d", status, s_MhTrack,
                  seconds / 60, seconds % 60);
-        MhText(line, x + 64 * s, y + ph * 0.49f, 39.6f * s, -1, pw * 0.55f,
-               TM_WHITE);
+        MhText(line, x + 64 * s, y + ph * 0.49f, 32 * s, -1, pw * 0.55f,
+               TM_WHITE, true);
         if (s_MhRepeat) {
             MhText(TmWord("Repeat", UK_REPEAT, "Repetir"), x + pw - 64 * s,
-                   y + ph * 0.49f, 39.6f * s, 1, pw * 0.3f, TM_GOLD);
+                   y + ph * 0.49f, 32 * s, 1, pw * 0.3f, TM_GOLD, true);
         }
         // front to back: icons, their shadows, the frame of the selected one
         for (i = 0; i < LEN(icons); i++) {
@@ -333,7 +336,7 @@ static void MhDrawExit(const MhPlace* at) {
     const char* label = TmWord("Exit", UK_EXIT, "Salir");
     const bool selected = s_MhButton == MH_EXIT;
     const float s = at->s, es = 0.55f * s, cap = 50.6f * s;
-    const float w = MAX(264 * es, MhTextWidth(label, cap) + 72 * es + 28 * s);
+    const float w = MAX(264 * es, MhTextWidth(label, cap, false) + 72 * es + 28 * s);
     const float h = 192 * es, bar = (w - 232 * es) / 2;
     // corners and the middle ornament keep their shape, the bars stretch
     const s32 cut[] = {0, 5, 7, 26, 28, MH_EXIT_W};
@@ -343,7 +346,7 @@ static void MhDrawExit(const MhPlace* at) {
 
     MhPut(at, w, h, &x, &y);
     MhText(label, x + w / 2, y + h / 2, cap, 0, w,
-           selected ? TM_GOLD : TM_WHITE);
+           selected ? TM_GOLD : TM_WHITE, false);
     for (i = 0, left = x; i < LEN(part); left += part[i], i++) {
         MhQuad(left, y, part[i], h, MH_EXIT_U + cut[i], MH_EXIT_V,
                cut[i + 1] - cut[i], MH_EXIT_H,
