@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "pc.h"
+#include "music_hall.h"
 #include "saturn_weapon_pc.h"
 #include "haptic.h"
 #include "glitch_ring.h"
@@ -208,10 +209,14 @@ bool InitGame(struct InitGameParams* params) {
     Psyz_VideoSetInternalResolution(g_GameParams.scale);
     Psyz_SetVSyncCb(GameLoopCallback);
     if (params->diskPath) {
-        if (Psyz_CdSetDiskPath(params->diskPath) < 0) {
+        bool mounted = Psyz_CdSetDiskPath(params->diskPath) == 0;
+        MusicHall_SetPs1Available(mounted);
+        if (!mounted) {
             WARNF("failed to parse CD layout at '%s'. Music will be disabled",
                   params->diskPath);
         }
+    } else {
+        MusicHall_SetPs1Available(false);
     }
     if (!InitPlatform()) {
         return false;

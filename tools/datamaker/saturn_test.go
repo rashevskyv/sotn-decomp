@@ -5,6 +5,7 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -246,6 +247,18 @@ func TestBuildSaturnAudioMatchesReference(t *testing.T) {
 	tmpDir := t.TempDir()
 	if err := BuildSaturnAudio(satDisc, outData, assetsBin, sfxBin, tmpDir, nil); err != nil {
 		t.Fatalf("BuildSaturnAudio: %v", err)
+	}
+
+	hall := filepath.Join(outData, "SATURN", "music_hall")
+	entries, err := os.ReadDir(hall)
+	if err != nil || len(entries) != 43 {
+		t.Fatalf("Music Hall: want 43 WAVs, got %d: %v", len(entries), err)
+	}
+	for number := 1; number <= 43; number++ {
+		file, err := os.Stat(filepath.Join(hall, fmt.Sprintf("%d.wav", number)))
+		if err != nil || file.Size() <= 44 {
+			t.Fatalf("Music Hall track %d is missing or empty: %v", number, err)
+		}
 	}
 
 	checkDirs := []string{

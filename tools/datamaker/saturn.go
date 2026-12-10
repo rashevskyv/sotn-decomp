@@ -403,6 +403,12 @@ func ExtractSaturnJP(info *SaturnDiscInfo, outBase, saturnAssetsExe, saturnSfxEx
 	for rel := range saturnRequiredHashes {
 		needed = append(needed, rel)
 	}
+	for _, track := range musicHallTracks() {
+		rel := "SD/" + track.pcm
+		if _, alreadyNeeded := saturnRequiredHashes[rel]; !alreadyNeeded {
+			needed = append(needed, rel)
+		}
+	}
 	if progress != nil {
 		progress(5, "Reading Saturn disc files...")
 	}

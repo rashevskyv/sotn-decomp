@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#ifndef SOTN_MUSIC_HALL_H
+#define SOTN_MUSIC_HALL_H
+
+#ifdef PLATFORM_PSYZ
+#include <stdbool.h>
+
+typedef enum MusicHallSource {
+    MUSIC_HALL_UNAVAILABLE,
+    MUSIC_HALL_SATURN,
+    MUSIC_HALL_PS1,
+} MusicHallSource;
+
+typedef struct MusicHallTrack {
+    int number;
+    const char* japanese;
+    const char* english;
+    const char* file;
+    double saturnSeconds;
+    int ps1Id;
+} MusicHallTrack;
+
+// Track numbers run from 1 to TrackCount, including unavailable entries.
+int MusicHall_TrackCount(void);
+const MusicHallTrack* MusicHall_GetTrack(int number);
+MusicHallSource MusicHall_GetSource(int number);
+double MusicHall_Length(int number);
+
+// Call Update each frame in the Music Hall. Call Stop before leaving it.
+// Play/Next/Previous return false when no track could be selected.
+bool MusicHall_Play(int number);
+void MusicHall_Pause(bool paused);
+void MusicHall_Stop(void);
+bool MusicHall_Next(void);
+bool MusicHall_Previous(void);
+void MusicHall_SetRepeat(bool repeat);
+int MusicHall_Current(void);    // 0 when stopped
+double MusicHall_Elapsed(void); // seconds in the current track
+void MusicHall_Update(void);
+
+// Pass the result of mounting the PS1 XA disc during port initialization.
+void MusicHall_SetPs1Available(bool mounted);
+#endif
+#endif

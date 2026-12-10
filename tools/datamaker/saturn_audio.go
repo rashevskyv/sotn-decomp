@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	_ "embed"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -308,7 +309,7 @@ func convertCrtSfx(discDir, zeroBin, crtName string, bank byte, ids []int, outDi
 	return done, nil
 }
 
-func convertMusicTrack(discDir, dataDir, stageRel, sourcePCM string, musicID int, assetsExe, tmpDir string, logFn func(string)) (int, error) {
+func convertMusicTrack(discDir, outDir, sourcePCM string, musicID int, assetsExe, tmpDir string, writeLoop bool, logFn func(string)) (int, error) {
 	src := filepath.Join(discDir, "SD", sourcePCM)
 	if !fileExists(src) {
 		if logFn != nil {
@@ -317,7 +318,7 @@ func convertMusicTrack(discDir, dataDir, stageRel, sourcePCM string, musicID int
 		return 0, nil
 	}
 	work := filepath.Join(tmpDir, "music_"+sourcePCM)
-	_ = os.RemoveAll(work)
+	defer os.RemoveAll(work)
 	cmd := exec.Command(assetsExe, "audio", "extract", "stereo", src, work)
 	hideCmdWindow(cmd)
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -340,11 +341,14 @@ func convertMusicTrack(discDir, dataDir, stageRel, sourcePCM string, musicID int
 		return 0, err
 	}
 	frames := manifest.Samples / 2
-	outDir := filepath.Join(dataDir, filepath.FromSlash(stageRel), "music")
 	if err := os.MkdirAll(outDir, 0755); err != nil {
 		return 0, err
 	}
-	dstWav := filepath.Join(outDir, fmt.Sprintf("%03X.wav", musicID))
+	name := fmt.Sprintf("%d.wav", musicID)
+	if writeLoop {
+		name = fmt.Sprintf("%03X.wav", musicID)
+	}
+	dstWav := filepath.Join(outDir, name)
 	tmpWav := dstWav + ".dm_tmp"
 	wavData, err := os.ReadFile(filepath.Join(work, "audio.wav"))
 	if err != nil {
@@ -357,6 +361,9 @@ func convertMusicTrack(discDir, dataDir, stageRel, sourcePCM string, musicID int
 	if err := os.Rename(tmpWav, dstWav); err != nil {
 		_ = os.Remove(tmpWav)
 		return 0, err
+	}
+	if !writeLoop {
+		return 1, nil
 	}
 	var loopsText string
 	if manifest.Header != nil && manifest.Header.LoopPoint != nil && *manifest.Header.LoopPoint < frames {
@@ -375,6 +382,25 @@ func convertMusicTrack(discDir, dataDir, stageRel, sourcePCM string, musicID int
 	return 1, nil
 }
 
+//go:embed music_hall_tracks.inc
+var musicHallTable string
+
+type musicHallTrack struct {
+	number int
+	pcm    string
+}
+
+func musicHallTracks() []musicHallTrack {
+	var tracks []musicHallTrack
+	for _, line := range strings.Split(musicHallTable, "\n") {
+		var track musicHallTrack
+		if _, err := fmt.Sscanf(line, "MUSIC_HALL_TRACK(%d, %q,", &track.number, &track.pcm); err == nil {
+			tracks = append(tracks, track)
+		}
+	}
+	return tracks
+}
+
 func BuildSaturnAudio(discDir, dataDir, assetsExe, playerExe, tmpDir string, logFn func(string)) error {
 	zeroBin := filepath.Join(discDir, "0.BIN")
 	game, err := os.ReadFile(zeroBin)
@@ -389,11 +415,24 @@ func BuildSaturnAudio(discDir, dataDir, assetsExe, playerExe, tmpDir string, log
 	}
 
 	if assetsExe != "" {
-		if _, err := convertMusicTrack(discDir, dataDir, "ST/STAGE15", "SD2B.PCM", 0x535, assetsExe, tmpDir, logFn); err != nil {
+		if _, err := convertMusicTrack(discDir, filepath.Join(dataDir, "ST", "STAGE15", "music"), "SD2B.PCM", 0x535, assetsExe, tmpDir, true, logFn); err != nil {
 			return err
 		}
-		if _, err := convertMusicTrack(discDir, dataDir, "SATURN", "SD2C.PCM", 0x537, assetsExe, tmpDir, logFn); err != nil {
+		if _, err := convertMusicTrack(discDir, filepath.Join(dataDir, "SATURN", "music"), "SD2C.PCM", 0x537, assetsExe, tmpDir, true, logFn); err != nil {
 			return err
+		}
+		tracks := musicHallTracks()
+		dir := filepath.Join(dataDir, "SATURN", "music_hall")
+		count := 0
+		for _, track := range tracks {
+			n, err := convertMusicTrack(discDir, dir, track.pcm, track.number, assetsExe, tmpDir, false, logFn)
+			if err != nil {
+				return err
+			}
+			count += n
+		}
+		if logFn != nil {
+			logFn(fmt.Sprintf("Saturn audio: rendered %d/%d Music Hall WAVs.", count, len(tracks)))
 		}
 	}
 

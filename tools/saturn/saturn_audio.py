@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Converts the Saturn-only sounds and the boss track of the Saturn stages.
+"""Converts Saturn stage audio and the Music Hall tracks.
 
 Reads the owner's Saturn files (0.BIN, SD/*.CRT, SD/*.PCM) and writes, for
 each stage, into the data folder (not into git):
@@ -12,12 +12,15 @@ each stage, into the data folder (not into git):
   ST/STAGE15/music/loops.txt its loop points (the music/loops.txt format)
   SATURN/music/537.wav       Saturn Maria's castle entrance track SD2C.PCM
   SATURN/music/loops.txt     its loop points
+  SATURN/music_hall/<No>.wav  the 43 Music Hall tracks, 44100 Hz stereo
 src/pc/saturn_sfx.c and src/pc/music.c play them. A missing file plays the
 PS1 stand-in. A missing disc file is logged and skipped: exit code 0.
 """
 import argparse
 import json
 import os
+from pathlib import Path
+import re
 import shutil
 import struct
 import subprocess
@@ -161,12 +164,13 @@ def convert_sfx(args, game, stage, crt, bank, ids, out_dir, tmp):
     return done
 
 
-def convert_music(args, music, stage, source, tmp):
+def convert_music(args, music, destination, source, tmp, *, write_loop=True):
     src = os.path.join(args.disc, "SD", source)
-    out_dir = os.path.join(args.data, stage, "music")
-    out = os.path.join(out_dir, f"{music:03X}.wav")
+    out_dir = os.path.join(args.data, destination)
+    name = f"{music:03X}" if write_loop else str(music)
+    out = os.path.join(out_dir, name + ".wav")
     if not os.path.exists(src):
-        log(f"{stage}: {src} missing: the PS1 track plays")
+        log(f"{destination}: {src} missing: the PS1 track plays")
         return 0
     if fresh(out, src):
         return 1
@@ -176,7 +180,7 @@ def convert_music(args, music, stage, source, tmp):
          args.assets, "--", "audio", "extract", "stereo", src, work],
         capture_output=True, text=True)
     if run.returncode:
-        log(f"{stage}: {source} decode failed: {run.stderr.strip()}")
+        log(f"{destination}: {source} decode failed: {run.stderr.strip()}")
         return 0
     with open(os.path.join(work, "manifest.json")) as f:
         manifest = json.load(f)
@@ -186,12 +190,23 @@ def convert_music(args, music, stage, source, tmp):
     shutil.move(os.path.join(work, "audio.wav"), out + ".tmp")
     os.replace(out + ".tmp", out)
     # music.c: "ID start loop_start loop_end", frames at 44100 Hz
-    with open(os.path.join(out_dir, "loops.txt"), "w") as f:
-        if loop is not None and loop < frames:
-            f.write(f"{music:03X} 0 {loop} {frames}\n")
-    log(f"{stage}: {source} -> {out} ({frames / 44100:.1f} s, loop from "
-        f"{'none' if loop is None else f'{loop / 44100:.2f} s'})")
+    if write_loop:
+        with open(os.path.join(out_dir, "loops.txt"), "w") as f:
+            if loop is not None and loop < frames:
+                f.write(f"{music:03X} 0 {loop} {frames}\n")
+    log(f"{source} -> {out} ({frames / 44100:.1f} s)")
     return 1
+
+
+def convert_music_hall(args):
+    table = Path(__file__).resolve().parents[1] / "datamaker/music_hall_tracks.inc"
+    tracks = re.findall(r'^MUSIC_HALL_TRACK\((\d+), "(SD[0-9A-F]{2}\.PCM)",',
+                        table.read_text(encoding="utf-8"), re.MULTILINE)
+    with tempfile.TemporaryDirectory() as tmp:
+        count = sum(convert_music(args, int(number), "SATURN/music_hall",
+                                  source, tmp, write_loop=False)
+                    for number, source in tracks)
+    log(f"Music Hall: {count}/{len(tracks)} WAVs in {args.data}")
 
 
 def pcm8_to_wav(data, rate):
@@ -234,7 +249,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--disc", required=True, help="Saturn files: 0.BIN, SD/")
     p.add_argument("--data", required=True, help="the game's data folder")
-    p.add_argument("--player", required=True, help="saturn-sfx binary")
+    p.add_argument("--player", help="saturn-sfx binary for sequenced sounds")
     p.add_argument("--cargo", default="cargo")
     p.add_argument("--assets", required=True,
                    help="tools/saturn/assets/Cargo.toml")
@@ -251,12 +266,19 @@ def main():
     except Exception as e:
         log(f"horse sounds stopped ({type(e).__name__}: {e}): the ride is "
             "silent")
+    convert_music_hall(args)
+    with tempfile.TemporaryDirectory() as tmp:
+        music = sum(convert_music(args, mid, stage + "/music", source, tmp)
+                    for mid, (stage, source) in MUSIC.items())
+    log(f"{music}/{len(MUSIC)} stage and character music tracks in {args.data}")
+    if not args.player:
+        return 0
     if not os.path.exists(args.player):
         log(f"{args.player} missing: build saturn-sfx (cmake "
             "-DSATURN_STAGE_AUDIO=ON, git submodule update --init "
             "--recursive tools/saturn/sound-player)")
         return 0
-    sfx = music = 0
+    sfx = 0
     maria = []
     try:
         with tempfile.TemporaryDirectory() as tmp:
@@ -273,13 +295,11 @@ def main():
             sfx += convert_sfx(args, game, "Maria", MARIA_CRT, MARIA_BANK,
                                maria, os.path.join(args.data, "SATURN", "sfx"),
                                tmp)
-            for music_id, (stage, source) in MUSIC.items():
-                music += convert_music(args, music_id, stage, source, tmp)
     except Exception as e:  # a bad or odd disc file must not stop the build
         log(f"conversion stopped ({type(e).__name__}: {e}): the files not "
             "written play the PS1 stand-ins")
     total = sum(len(ids) for _, ids in STAGES.values()) + len(maria)
-    log(f"{sfx}/{total} sounds, {music}/{len(MUSIC)} music tracks in {args.data}")
+    log(f"{sfx}/{total} sounds in {args.data}")
     return 0
 
 

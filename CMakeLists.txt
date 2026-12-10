@@ -463,6 +463,7 @@ set(SOURCE_FILES_PC
     src/pc/buttons.c
     src/pc/voice.c
     src/pc/music.c
+    src/pc/music_hall.c
     src/pc/saturn_sfx.c
     src/pc/sfx_rumble.c
     src/pc/equip_sort.c
@@ -3121,6 +3122,13 @@ if(NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(sfx_rumble_test PRIVATE m)
     add_executable(equip_sort_test EXCLUDE_FROM_ALL
         src/pc/equip_sort_test.c src/pc/equip_sort.c)
+    add_executable(music_hall_test EXCLUDE_FROM_ALL
+        src/pc/music_hall_test.c src/pc/music_hall.c)
+    target_include_directories(music_hall_test PRIVATE include src/dra)
+    target_compile_definitions(music_hall_test PRIVATE
+        PLATFORM_PSYZ _internal_version_us __psyz
+        SOTN_DATA_DIR="${SOTN_RUNTIME_DATA_DIR}")
+    target_link_libraries(music_hall_test PRIVATE psyz)
 endif()
 
 if(PSYZ_STATIC_MODULES)
