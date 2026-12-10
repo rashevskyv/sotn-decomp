@@ -76,6 +76,7 @@ def main():
         with open(ini, "w") as f:
             f.write("scale = 3\nfullscreen = 0\nlanguage = uk\nhd_textures = 0\n"
                     "music_files = 0\noverlay = 1\nfps = 0\nglitch_ring = 0\n"
+                    "title_menu = 0\n"  # "select": START leaves the title at once
                     "aspect = %s\n" % aspect)  # no PAD panel by the help plates
         env = dict(os.environ, SOTN_ARGS=args)
         subprocess.run([sys.executable, "-I", os.path.join(HERE, "drive.py"), display, ini,
