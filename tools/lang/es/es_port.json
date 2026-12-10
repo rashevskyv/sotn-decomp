@@ -366,5 +366,16 @@
  "627": "Vibración",
  "628": "Fuerza y lados de la vibración.",
  "629": "Grabación y fallos",
- "630": "Cuadros de fallo, grabación y datos HD."
+ "630": "Cuadros de fallo, grabación y datos HD.",
+ "640": "Imagen",
+ "641": "Sonido",
+ "642": "Voces y música.",
+ "643": "Interfaz",
+ "644": "Minimapa, pistas y textos.",
+ "645": "Siguen activos hasta quitarlos. La partida los guarda.",
+ "646": "Sigue hasta quitarlo. La partida guarda los valores.",
+ "647": "Actúa al instante. Aquí puedes apagarlo.",
+ "648": "La niebla cruza muros hasta que lo quites.",
+ "649": "Sigue tras reiniciar. La partida guarda los objetos.",
+ "650": "Sigue tras reiniciar. La partida guarda el mapa."
 }

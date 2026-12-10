@@ -344,11 +344,15 @@ if (process.argv.includes('--dump-menu')) {
   console.log(`menu_editor preview_test: ${steps} steps, ${runs} live dumps equal` + (skipped.size ? `; ${[...skipped].join()} skipped (no --es-pack)` : ''));
 }
 
-// the Options of the title screen: the rows of title_options as text, on/off with no "< >", defaults followed
+// the Options of the title screen: the rows of a title page as text, on/off with no "< >", defaults followed
 {
-  const doc = M.def(), p = doc.cats.findIndex(c => c.id === M.TITLE);
+  const doc = M.def(), root = doc.cats.findIndex(c => c.id === M.TITLE);
+  const top = P.titleScene(doc, root, { lang: 'en', plat: 'pc' });
+  ok(top.n === P.pageRows(doc, root, 'pc').length && top.head === 'Options', 'title rows, folders too');
+  ok(top.rows.find(r => r.id === 'cat_title_cheats').valueText === '' && top.rows.find(r => r.id === 'cat_title_cheats').labelText === 'CHEATS', 'a folder has its name and no value');
+  const p = doc.cats.findIndex(c => c.id === 'title_interface');
   const en = P.titleScene(doc, p, { lang: 'en', plat: 'pc' });
-  ok(en.n === P.pageRows(doc, p, 'pc').length && en.vis === Math.min(11, en.n) && en.head === 'Options', 'title rows');
+  ok(en.n === P.pageRows(doc, p, 'pc').length && en.vis === Math.min(11, en.n) && en.head === 'INTERFACE', 'a folder is headed by its name: ' + en.head);
   const t = en.rows.find(r => doc.rows[r.id].type === 'toggle');
   ok(t && /^(ON|OFF)( |$)/.test(t.valueText), 'a title toggle is a word: ' + (t && t.valueText));
   ok(en.rows.find(r => doc.rows[r.id].handler === 'back').valueText === '', 'BACK has no value');

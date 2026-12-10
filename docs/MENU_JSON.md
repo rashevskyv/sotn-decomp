@@ -18,6 +18,48 @@ From the teleport or key screens it opens on the row that leads to them.
 It never runs inside a key capture or between the two presses of EXIT or RESTART.
 A change to the file shows the next time the menu opens.
 
+## Use your own menu without a build
+
+1. Open `menu_editor.html`, change the menu, press the download button. You get `menu.json`; each changed translation downloads as `menu_<xx>.json`.
+2. Copy the files next to the game. Rename `menu_<xx>.json` to `menu.json` and put it into `lang/<xx>/`.
+
+| Platform | Layout | Ukrainian names |
+|----------|--------|-----------------|
+| PC (Windows) | `menu.json` in the folder of `sotn.exe` | `lang\uk\menu.json` in the same folder |
+| Switch (SD card) | `sdmc:/switch/sotn-native/menu.json` | `sdmc:/switch/sotn-native/lang/uk/menu.json` |
+
+3. Open the menu again (L3+R3, or OPTIONS on the title screen). No restart is needed, except for the `defaults` section.
+
+Delete `menu.json` to get the built-in menu back.
+
+## Title screen pages and folders
+
+The title screen Options are the page `title_options` and its folders.
+
+* A title page is `title_options` or a page whose id starts with `title_`. Do not use such an id for a page of the L3+R3 menu.
+* A folder is a `category` row with `opens` set to a `title_*` page and no `handler`. Folders nest.
+* A title page never opens another kind of page, and the port menu never opens a title page. The first page of the file is never a title page.
+* A title page takes: `back`, folder rows, setting rows (a value row with an ini key), the actions `keys`, `rumble_test` and `max_level`, and the cheat switches `cheat_refill`, `cheat_invincible`, `cheat_walls`, `cheat_items` and `cheat_map`. Two of these switches are denied as defaults, and the 100% map is also on DEVELOPER; they are allowed here all the same.
+* A cheat switch is a key of `sotn.ini`: it stays on after a restart until it is turned off. A saved game keeps what a cheat gave.
+* A title page takes no other row of the DEVELOPER page or its submenus, no denied key, no `debug_audio_haptic`, no other action (teleport, restart, exit) and no `cheat_character`.
+* The same setting row can sit on a title page and on a page of the port menu. Its translation is keyed by row id, so a new name shows in both places.
+* `"folders": 1` on the page `title_options` tells the editor that this file already knows folders. The game ignores the key.
+
+The built-in layout:
+
+```
+title_options
+  language
+  title_image          scale, aspect, fullscreen (PC), hd_textures, menu_fill_screen, room_edge_fade
+  title_sound          voice_set, music_source
+  title_controls       key_bindings, button_marks, menu_confirm, stick_dpad, stick_dead, look_stick_range_px, rumble, rumble_test, background_input (PC)
+  title_interface      minimap, relic_hint, map_hero_pulse, hud_liquid, relic_toggle, show_loading_text
+  title_improvements   skip_prologue, prologue_fast_forward, dialogue_skip, skip_cd_rooms, warp_map, jp_cards
+  title_cheats         cheat_invincible, cheat_refill, cheat_walls, cheat_items, map_100, cheat_max_level
+```
+
+The editor upgrades an older file. A file with no `title_options` gets the built-in page and folders. A file with the old flat list that was not changed gets the built-in layout. A changed flat list stays, and the folders add only the rows it does not have.
+
 ## Translation file
 
 A translation file changes the labels and help lines without a rebuild.
@@ -116,17 +158,17 @@ It is one file: no network, no other file. Open it from disk in Chrome or Edge. 
 * The page opens with the built-in layout and the shipped translations (`tools/lang/uk/menu.json`, `tools/lang/es/menu.json`). The EN / UK / ES switch at the top picks the language of the tree, of a rename and of the preview. Files (open `menu.json`, a translation, downloads) are under "Advanced: files".
 * "How it looks in the game": a canvas that draws the selected page as `DrawMain` and `Box` of `port_menu.c` do, with the 5x7 font of `port_menu.c`, the serif cells and `cmap.bin` of the uk and es packs (kept in `tools/menu_editor/preview_font.json`; `build_page.py --fonts <built tree>` writes it again) and the face button marks of `buttons.c`. PC or Switch rows, 4:3 or 16:9, the scroll bar past 11 rows, the yellow selected row, the help under the box. Values are those of a first run: toggle, number and choice values come from the ini defaults, values that C draws (a handler) from the `menu_dump` baselines. A red frame marks a row that is wider than the box with its widest value (the rule of `menu_lang.py width`). A click on a row selects it in the tree; a click on the selected row opens its page (BACK goes back). Test `menu_editor_preview` checks the model against every `menu_dump` baseline.
 * The tree shows the top page; a category row opens as a node with the rows of its page. Each row shows its label, type, ini key, handler and platform.
-* "Options on the title screen" (the first section) edits the page `title_options` (below). "Add an option..." puts a setting there; it also stays in its own menu. "Remove" takes it off the title screen only. Developer settings (the rows of the built-in DEVELOPER page and the sound debug panel), denied keys, actions and submenus cannot be added; BACK stays. A rename changes the row everywhere, because the translation is keyed by row id.
+* "Options on the title screen" (the first section) edits the title pages (above). Open a folder with its arrow. Each folder has "Add an option..." and "New folder...". "Move to..." (or `M`, or a drag) moves a row to another folder; a drop on the middle of a folder row puts a folder inside it. Up and down buttons reorder. "Remove" takes a setting off that page only. "Delete folder" removes a folder with the folders in it, built-in ones too; the settings stay in the port menu, and Undo brings the folder back. The preview shows the folder of the selected row; tap a folder to go in and BACK to go out. A rename changes a setting everywhere, because the translation is keyed by row id.
 * Rename: double-click or `F2` (help line: `Shift+F2`). EN changes the layout (English `label`), UK and ES change that translation (`lang/<xx>/menu.json`). A layout label is plain ASCII, capitals.
 * Move: drag a row (a line shows where it lands) or use `Alt+Up`, `Alt+Down`, the "Move to..." button, or `M`. A category row can sit in any page, but not inside the menu it opens.
-* New menu ("New menu..."): a name and a help line in EN, UK and ES, and the page it goes into. It makes a page with a BACK row and a category row `menu_<page>` that opens it. Move rows into it with "Move to...". An empty one has a "Delete" button. Built-in menus cannot be deleted.
+* New menu ("New menu..."): a name and a help line in EN, UK and ES, and the page it goes into. It makes a page with a BACK row and a category row `menu_<page>` that opens it. Move rows into it with "Move to...". An empty one has a "Delete" button. Built-in menus of the port menu cannot be deleted.
 * A menu saved before CHEATS was a page (browser, cloud or file) gets that page and its rows when it opens; the other edits stay.
 * Hide: the eye button or `Delete`. A hidden row goes to the Hidden bin; drag it back or press its eye.
 * Add a row for an existing ini key or an action ("Add row..."). Only a row that is not in the built-in layout can be deleted.
 * Defaults (the section "Defaults" below): every row with an ini key (or the key of its custom handler) shows a "Default" line with a control of the key type: a switch for 0/1, a number field with the limits (and the extra word, `max` of `scale`), a list of the names (and `auto`, `right`, `bottom` where the key takes them). "same for PC and Switch" by default; "Split PC / Switch" gives the platforms their own values. The built-in value is shown grey; a changed value is framed and has "Reset to built-in". A denied key (`editor`, `hd_dump`, `auto_recording`, `cheat_items`, `cheat_map`), text and binding keys show a lock with the reason. The tab "All defaults" lists the 64 keys of `ini_defaults.json` by area, with a search, also the keys that have no row. The preview draws the default of the platform it shows (a value C draws, for example `scale`, as the plain word). The file gets `all` for a value equal on both platforms, `pc` and `switch` for the others, no value equal to the built-in one, keys in the order of `ini_defaults.json`. Opening a file drops (with a note) an entry the game would skip. The summary shows "defaults changed: N".
 * Undo and redo (`Ctrl+Z`, `Ctrl+Y`). The work is kept in the browser, so a reload does not lose it. "Reset to default" asks first; it also takes back the defaults.
 * Checks run all the time with the rules of this document and of the loader: limits (nesting too), unique ids, ASCII, `format`, handler and ini names, keys that need their custom row, category rows in the top page, a top page with rows on the PC and on the Switch, reachable pages, a way back. Errors stop the download; warnings offer "Save anyway".
-* Download `menu.json` and put it next to `sotn.ini` (PC: next to `sotn.exe`; Switch: `switch/sotn-native/menu.json` over FTP). The translation downloads as `menu_<xx>.json`: save it as `lang/<xx>/menu.json`.
+* Download `menu.json` and the translations and copy them next to the game ("Use your own menu without a build").
 
 What a hidden row is in the file: it is left out of the `rows` list of every page and stays in the `rows` object. The loader accepts a row that no page lists (it is read, checked and not shown; the built-in file has one: `map_100`), so the row can come back later. A hidden row still counts for the 128 rows and the 2048 tokens.
 The editor does not hide the rows `back` and `close`, the rows that open a page (a row with a handler, such as CHEATS, can be hidden), nor the last row of the top page.
@@ -215,7 +257,7 @@ The menu parser ignores the `defaults` section. `--dump-menu` shows the values t
 | File size | 64 KiB |
 | JSON tokens | 2048 |
 | Nesting | 8 levels |
-| Pages | 16 |
+| Pages | 32 |
 | Rows per page | 32 |
 | Rows in the file | 128 |
 | Strings | plain ASCII, no `\` escapes; id 39, label 47, help 95, format 23 characters |

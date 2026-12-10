@@ -317,7 +317,7 @@ static const char* ParseRows(Ctx* c, int ri, int view, MjRowCheck check,
 static const char* ParseCats(Ctx* c, int ci, int* rows_at, MjMenu* out) {
     int i = ci + 1, e;
     if (tok[ci].size > MJ_MAX_CATS) {
-        return Fail(c, "categories", "has more than 16 pages");
+        return Fail(c, "categories", "has more than 32 pages");
     }
     for (e = 0; e < tok[ci].size; e++) {
         int obj = i, j = i + 1, k, at = -1, nested = 0;

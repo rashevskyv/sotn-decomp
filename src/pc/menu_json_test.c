@@ -309,7 +309,7 @@ int main(int argc, char** argv) {
             strcat(t, i ? ",{\"id\":\"c\",\"rows\":[]}" : "{\"id\":\"top\",\"rows\":[]}");
         }
         strcat(t, "],\"rows\":{}}");
-        Refused(t, "more than 16 pages");
+        Refused(t, "more than 32 pages");
     }
     {
         char t[2048] = "{\"version\":1,\"categories\":[{\"id\":\"top\",\"rows\":[";
@@ -401,7 +401,7 @@ int main(int argc, char** argv) {
     if (text) {
         why = MenuJson_Parse(text, (int)size, "built-in", MJ_PC, NULL, &menu);
         CHECK(why == NULL, why ? why : "built-in");
-        CHECK(menu.n_cats == 11, "built-in pages");
+        CHECK(menu.n_cats == 17, "built-in pages");
         why = MenuJson_Parse(text, (int)size, "built-in", MJ_SWITCH, NULL, &menu);
         CHECK(why == NULL, "built-in on the Switch");
         copy = malloc(size + 512);
