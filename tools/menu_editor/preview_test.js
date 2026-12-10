@@ -99,6 +99,19 @@ for (const lang of ['en', 'uk', 'es']) {
   ok(val('overlay', 'en', 'pc') === '< OFF >' && val('scale', 'en', 'pc') === '< 5 >');
 }
 
+// the balance rows follow the balance_set and balance_toggles defaults (Balance_UsesSaturn, Balance_DisplayedSet)
+{
+  const doc = M.def();
+  const val = (id, lang) => P.toDump(lang, P.value(doc, id, lang, 'pc'));
+  const bal = Object.keys(doc.rows).filter(id => (M.HANDLERS.get(doc.rows[id].handler) || {}).balance);
+  ok(bal.length === 13, 'balance rows: ' + bal.length);
+  ok(M.setDefault(doc, 'balance_set', 'both', 'saturn') === null && val('balance_set', 'en') === '< SATURN >' && !P.value(doc, 'balance_set', 'en', 'pc').approx);
+  ok(bal.every(id => val(id, 'en') === '< SATURN >'), 'the saturn set: every rule SATURN');
+  ok(val('balance_set', 'uk') !== P.toDump('uk', P.value(M.def(), 'balance_set', 'uk', 'pc')), 'uk: the word of the set');
+  ok(M.setDefault(doc, 'balance_toggles', 'both', 1 << 10) === null && val('balance_set', 'en') === '< CUSTOM >');
+  ok(val('balance_bat_pentagram', 'en') === '< SATURN >' && val('balance_wing_smash', 'en') === '< PS1 >', 'the toggles: one bit each');
+}
+
 // the box: the top page (10 rows, en) and the developer page (30 rows: a scroll bar)
 {
   const doc = M.def();
