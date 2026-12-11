@@ -104,7 +104,7 @@ if [ -z "$FRIBIDI_DLL" ]; then
     echo "ERROR: no FriBidi DLL on the Windows PATH (set FRIBIDI_DLL, for example from Tesseract-OCR)" >&2
     exit 1
 fi
-cp "$(wslpath "$FRIBIDI_DLL")" "$STAGE_DIR/$(basename "$(wslpath "$FRIBIDI_DLL")")"
+cp "$(wslpath "$FRIBIDI_DLL")" "$STAGE_DIR/libfribidi-0.dll"
 # the licences of what es-python.exe carries, from that same Python
 mkdir -p "$STAGE_DIR/licenses"
 "$WINPYTHON" - "$(wslpath -w "$STAGE_DIR/licenses")" << 'PY'

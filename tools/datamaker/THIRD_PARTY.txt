@@ -70,9 +70,10 @@ sotn-native Data Maker - Third-Party Software & License Notices
   https://github.com/python-pillow/Pillow) with the image and font libraries of
   its wheel, and PyYAML (MIT, https://github.com/yaml/pyyaml). License texts:
   the licenses folder.
-  Next to it: GNU FriBidi (libfribidi-0.dll or fribidi.dll), unmodified,
-  LGPL-2.1-or-later (see COPYING.LGPLv2.1), https://github.com/fribidi/fribidi
-  (source on request as in section 2). You may replace this DLL with your own.
+  Next to it: libfribidi-0.dll, GNU FriBidi 1.0.16 as shipped by the
+  Tesseract-OCR Windows installer, copied unchanged. LGPL-2.1-or-later (see
+  COPYING.LGPLv2.1). Source: https://github.com/fribidi/fribidi/releases/tag/v1.0.16
+  or on request as in section 2. You may replace this DLL with your own.
   Linux es-python + es-python-lib/: unmodified Ubuntu 24.04 packages of CPython,
   Pillow, PyYAML and the shared libraries they load (FreeType, Raqm, HarfBuzz
   and others; FriBidi, Graphite2 and GLib are under the LGPL). The license of

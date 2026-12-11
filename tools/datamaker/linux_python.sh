@@ -4,6 +4,7 @@
 # the shared libraries they need, so the player needs no Python.
 set -euo pipefail
 
+PATH="$PATH:/usr/sbin:/sbin" # ldconfig
 STAGE="$1"
 D="$STAGE/es-python-lib"
 VER="$(/usr/bin/python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
