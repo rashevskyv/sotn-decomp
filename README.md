@@ -455,7 +455,7 @@ ID start loop_start loop_end level
 ```
 
 `start`, `loop_start` and `loop_end` are sample numbers at 44100 Hz.
-`level` is the volume in 1/256 (256 = no change); you can leave it out.
+`level` is the volume in 1/256 (256 = no change, FLAC and MP3 only); you can leave it out.
 
 - PS1 tracks: the loop must be as long as the PS1 loop (within 1 second). Else the game uses the PS1 loop times.
 - Saturn tracks: without a loop line the whole file repeats. An `.ogg` file can also carry a `LOOPSTART` tag.

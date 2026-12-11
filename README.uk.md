@@ -412,7 +412,7 @@ ID пишіть великими літерами, розширення — ма
 | `309` | Wood Carving Partita | Long Library | 5:01 |
 | `30B` | Crystal Teardrops | Underground Caverns | 5:21 |
 | `30D` | Marble Gallery | Marble Gallery | 2:29 |
-| `30F` | Dracula's Castle | Castle Entrance (вхід до замку) | 3:08 |
+| `30F` | Dracula's Castle | Castle Entrance | 3:08 |
 | `311` | The Tragic Prince | Clock Tower | 7:19 |
 | `313` | Tower of Mist | Outer Wall | 5:06 |
 | `315` | Door of Holy Spirits | Reverse Colosseum | 1:43 |
@@ -469,7 +469,7 @@ ID start loop_start loop_end level
 ```
 
 `start`, `loop_start` і `loop_end` — номери семплів при 44100 Гц.
-`level` — гучність у 1/256 (256 = без змін); його можна не писати.
+`level` — гучність у 1/256 (256 = без змін, лише для FLAC і MP3); його можна не писати.
 
 - Треки PS1: повтор має бути такий самий завдовжки, як на PS1 (у межах 1 секунди). Інакше гра бере часи PS1.
 - Треки Saturn: без рядка повторюється весь файл. Файл `.ogg` може також мати тег `LOOPSTART`.
