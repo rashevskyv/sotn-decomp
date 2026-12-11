@@ -712,8 +712,8 @@
     "psp"
    ],
    "extra": [],
-   "pc": "off",
-   "switch": "off",
+   "pc": "psp",
+   "switch": "psp",
    "description": "The Maria scene in the Castle Center for Alucard: off plays the PS1 scene, psp the PSP fight. Read when the area loads.",
    "denied": false
   },

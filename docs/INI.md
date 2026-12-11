@@ -112,7 +112,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `equip_sort_hand` | enum | `manual` | `manual`, `type`, `name`, `attack`, `defense` | Sort the hand equipment list. Manual preserves the saved order. |
 | `equip_sort_body` | enum | `manual` | `manual`, `name`, `attack`, `defense` | Sort the body equipment list. Manual preserves the saved order. |
 | `dialogue_skip` | int | `0` | 0–1 | Let Start fast-forward dialogue and Cross reveal or advance each box. |
-| `maria_boss` | enum | `off` | `off`, `psp` | The Maria scene in the Castle Center for Alucard: off plays the PS1 scene, psp the PSP fight. Read when the area loads. |
+| `maria_boss` | enum | `psp` | `off`, `psp` | The Maria scene in the Castle Center for Alucard: off plays the PS1 scene, psp the PSP fight. Read when the area loads. |
 | `prologue_fast_forward` | int | `1` | 0–1 | Let holding Cross run the prologue text scroll four times faster. |
 | `menu_fill_screen` | int | `1` | 0–1 | Fill the wide screen with the pause, status, and equip menus. |
 | `glitch_ring` | int | `0` | 0–1 | Keep recent PNG frames for visual bug reports. |
