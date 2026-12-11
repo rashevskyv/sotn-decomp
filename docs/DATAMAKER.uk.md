@@ -96,7 +96,16 @@ English: [DATAMAKER.md](DATAMAKER.md). Загальний опис проєкт�
 
 ### Linux ПК
 
-Структура на Linux така сама, як на Windows (папка `out/pc` від `build.py`): `data/`, `sotn-xa.cue` і `voice/` поруч із програмою `sotn`. Запускайте гру командою `./run.sh` у цій папці.
+Помістіть програму `sotn` для Linux у папку, яку вказали в `--target linux --out`.
+Поруч будуть `data/`, `sotn-xa.cue` і, за наявності, папка `voice/`.
+Відкрийте термінал у цій папці та запустіть команду.
+
+```sh
+./sotn --disk sotn-xa.cue --ini sotn.ini
+```
+
+Параметр `--disk` підключає музику й озвучення PlayStation через файл `sotn-xa.cue`.
+Гра створить `sotn.ini` під час першого запуску.
 
 ## 5. Командний рядок (Windows і Linux) та завантаження через FTP
 

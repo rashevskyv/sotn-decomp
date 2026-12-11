@@ -96,7 +96,15 @@ Double-click `sotn.exe` to start playing.
 
 ### Linux PC
 
-The Linux layout is the same as the Windows one (the `out/pc` folder of `build.py`): `data/`, `sotn-xa.cue` and `voice/` next to the `sotn` program. Start the game with `./run.sh` in that folder.
+Put the Linux `sotn` program in the folder you chose with `--target linux --out`. It sits next to
+`data/`, `sotn-xa.cue` and the optional `voice/` folder. Open a terminal in that folder and run this command.
+
+```sh
+./sotn --disk sotn-xa.cue --ini sotn.ini
+```
+
+The `--disk` option loads PlayStation music and voices from the cue file. The game creates
+`sotn.ini` on the first run.
 
 ## 5. Command line (Windows and Linux) and FTP upload
 
