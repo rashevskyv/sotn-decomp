@@ -6,17 +6,29 @@
 (PlayStation, USA, SLUS-00067). The build reads your disc image and makes the game files on your machine.
 Do not ask for disc images or game data. Do not share them.
 
+## Quick install (prebuilt release + Data Maker)
+
+If you do not want to compile from source, download your platform archive and **Data Maker** from the release page (see [docs/DATAMAKER.md](docs/DATAMAKER.md)):
+
+- **Windows:** `sotn-0.8.245-win64.zip` + `sotn-datamaker-0.8.245-win64.zip` -> extract both into separate folders, run `sotn-datamaker.exe` targeting your game folder, then launch `sotn.exe`.
+- **Linux:** `sotn-0.8.245-linux-x86_64.tar.gz` + `sotn-datamaker-0.8.245-linux-x86_64.tar.gz` -> unpack both, run `./sotn-datamaker` (target `linux`), then start with `./sotn --disk sotn-xa.cue --ini sotn.ini`.
+- **Nintendo Switch 1:** `sotn-0.8.245-switch1.zip` -> put `sotn-0.8.245-switch1.nro` in `/switch/sotn-native/` on the SD card, run Data Maker (SD card or FTP), and launch from hbmenu in full RAM mode (hold `R` while you open a game).
+- **Nintendo Switch 2:** `sotn-0.8.245-switch2.zip` -> put `sotn-0.8.245-switch2.nro` in `/switch/sotn-native/` next to the Data Maker output; do not mix Switch 1 and Switch 2 binaries.
+
+The sections below cover **building from source** as well as shared post-install setup.
+
 ## 1. What you need
 
 | Item | Detail |
 |---|---|
 | Required disc | PlayStation USA, SLUS-00067. Keep the `.cue` and all `.bin` tracks from your disc dump together. |
-| Optional PSP disc | The Dracula X Chronicles, Europe, ULES-00841 (`.iso` or `.cso`). Adds playable Maria, PSP familiar names, and (via `build.py`) the Spanish language pack (`lang/es/`). |
-| Optional Saturn disc | Akumajou Dracula X, Japan, T-9527G (`.bin` and `.cue`). Adds Saturn stages, Saturn Maria, Saturn sound/music (`data/SATURN/music/SD*.ogg`), character select and Music Hall art. |
-| Optional title menu art | Local `disks/titlemenu/` folder (`SOTN_TITLEMENU_ART`). Adds the Saturn-style title menu and HD Music Hall art (see [docs/MENU_JSON.md](docs/MENU_JSON.md)). |
+| Optional PlayStation Portable disc | The Dracula X Chronicles (`.iso` or `.cso`): Europe (`ULES-00841`) adds playable PlayStation Portable Maria, familiar names, and the Spanish language pack (`lang/es/`, via `build.py` or Data Maker); USA (`ULUS-10277`) and Korea (`ULKS-46155`) also work in Data Maker for voice extraction. |
+| Optional Sega Saturn disc | Akumajou Dracula X, Japan, T-9527G (`.bin` and `.cue`). Adds Saturn stages, Saturn Maria, Saturn sound/music (`data/SATURN/music/SD*.ogg`), character select and Music Hall art. |
+| Optional title menu art | Local `disks/titlemenu/` folder (`SOTN_TITLEMENU_ART`). Adds the Saturn-style title menu and HD Music Hall art (see [docs/MENU_JSON.md](docs/MENU_JSON.md)). Already embedded in prebuilt release binaries. |
 | Build host | Ubuntu 24.04, including WSL 2 on Windows. The first build downloads tools and dependencies. |
 | Windows target | 64-bit Windows 10 or 11 and a video driver with OpenGL 3.3. |
-| Switch target | A console with Atmosphère and hbmenu, and an SD card. |
+| Linux target | x86-64 Linux with OpenGL 3.3 (`glibc` 2.39 or newer for Linux Data Maker). |
+| Switch targets | Nintendo Switch 1 (`libnx`, Atmosphère + hbmenu) or Nintendo Switch 2 (`libounce`), and an SD card. |
 
 If you have a CHD from your disc, extract it first. Install `mame-tools`, then run
 `chdman extractcd -i game.chd -o game.cue`. Use the resulting cue and BIN files.
@@ -81,7 +93,7 @@ cmake -S . -B build/win -G Ninja \
 cmake --build build/win
 ```
 
-- A complete PSP extraction enables Maria at configuration time. If you build without the PSP disc, add `-DUSE_SATURN_MARIA=OFF`.
+- CMake enables PlayStation Portable Maria (`USE_PLAYER_MARIA`) when `disks/pspeu/PSP_GAME/USRDIR/res/ps/PSPBIN/maria.bin` is present, and Sega Saturn Maria (`USE_SATURN_MARIA`) independently when `disks/saturn/MARIA.PRG` and `MARIA.CHR` are present. Pass `-DUSE_PLAYER_MARIA=OFF` or `-DUSE_SATURN_MARIA=OFF` only if you want to disable one.
 - To use your own Windows icon, add `-DSOTN_ICON=/path/to/icon.ico` to the CMake command.
 - To use your own character portraits, see [Build for PC](README.md#4-build-for-pc-linux) for `SOTN_CHARSEL_ART`, and [docs/MENU_JSON.md](docs/MENU_JSON.md) for `SOTN_TITLEMENU_ART`.
 - The build creates `build/win/sotn.exe` and `build/win/data/`.
@@ -149,11 +161,11 @@ and the optional `SOTN_NRO_ICON` setting.
 
 Copy the **contents** of `out/sd/` to the root of the SD card.
 In Windows Explorer, open `\\wsl.localhost\Ubuntu-24.04\home\<you>\sotn-native\out\sd\`. Copy its `switch` folder to the SD card.
-Keep the filename `sotn.nro`.
+Source builds produce `sotn.nro`; release archives provide `sotn-0.8.245-switch1.nro` (Nintendo Switch 1) and `sotn-0.8.245-switch2.nro` (Nintendo Switch 2). Keep the matching filename for your console and do not mix Switch 1 and Switch 2 binaries.
 
 ```text
 /switch/sotn-native/
-|-- sotn.nro
+|-- sotn.nro (or sotn-0.8.245-switch1.nro / sotn-0.8.245-switch2.nro)
 |-- data/            the full folder built from your discs
 |-- sotn-xa.cue      the game rewrites it when the XA file exists
 |-- sotn.ini         created by the game
@@ -167,10 +179,10 @@ Keep the filename `sotn.nro`.
 
 Keep the install folder writable. The game can use `data/SD/XA_STR1` or `data/SD/XA_STR1.`.
 The NRO contains the HD packs. Copy the output from your build to keep its Saturn room files, if enabled.
-The SD folder is about 684 MB with the PSP and Saturn files, before optional music and voice.
+The SD folder is about 684 MB with the PlayStation Portable and Sega Saturn files, before optional music and voice. Each memory card folder (`bu00/` and `bu10/`) reads up to 15 files, and games saved with cheats active use separate `C`-marked slots.
 
 1. Put the SD card in the console and start Atmosphère.
-2. Open hbmenu through a game title for full memory, then start **Castlevania: SOTN**.
+2. Open hbmenu in full RAM mode: hold **`R`** while you open a game title. Then start **Castlevania: SOTN**. On Nintendo Switch 2, use the Switch 2 `.nro` (`libounce`, `cmake --preset switch2`).
 3. Choose **Exit game** in the port menu and confirm to return to hbmenu.
 
 Use the settings file created for this install. If the game returns to hbmenu at once, open
@@ -183,10 +195,7 @@ Put the files in `music\` next to `sotn.exe`, or in `/switch/sotn-native/music/`
 Restart the game, then pick **Language and sound → Music → Enhanced**.
 File names, formats, the list of tracks and the helper script are in [README: Music files](README.md#music-files).
 
-**Voice (`voice/jp/`, `voice/psp/`).** These are clips `<ID>.pcm` (raw signed 16-bit, mono, 37800 Hz) for the voice sets
-Japanese and PSP English. `build.py` makes them from your PSP image with `tools/voicepack/extract_voice.py`, but it needs
-the files `manifest_voice_jp.json` and `manifest_voice_pspen.json` in `games/`. They are not in the repository.
-For voice extraction, use an uncompressed PSP ISO and install `ffmpeg`. Without a clip, the game plays the PS1 English voice.
+**Voice (`voice/jp/`, `voice/psp/`).** These are clips `<ID>.pcm` (raw signed 16-bit, mono, 37800 Hz) for the **Japanese** and PlayStation Portable **English** voice sets. `build.py` (with an uncompressed ISO and `ffmpeg`) or **Data Maker** (`.iso` or `.cso` of `ULES-00841`, `ULUS-10277`, or `ULKS-46155`) makes them when you provide `manifest_voice_jp.json` and `manifest_voice_pspen.json`. Those manifests are not in the repository; without a clip, the game plays the PlayStation 1 English voice.
 For Windows, copy the generated `voice/` folder next to `sotn.exe`. Look in `out/pc/` or `out/sd/switch/sotn-native/`.
 The Switch build includes that folder when the clips are available.
 
@@ -201,7 +210,7 @@ The build embeds them in the PC program and in the Switch NRO.
 - For the Saturn-style title menu and HD Music Hall art, place the local art files in `disks/titlemenu/` before building (see [docs/MENU_JSON.md](docs/MENU_JSON.md)). Without the five title menu files, the build succeeds with the title menu disabled; Music Hall falls back to Saturn disc art (`TITLE.PRG`, `TITLE.CHR`, `TITLE.MAP`) or plain shapes.
 
 Language: port menu (L3 + R3) > **Language and sound → Language** (or **Options → Language** on the title menu), or `language = uk`, `es`, or `en` in `sotn.ini`. A change needs a restart.
-For Spanish (`es`), copy the generated `lang/es/` folder next to `sotn.exe` (or into `/switch/sotn-native/lang/es/`); `build.py` builds it automatically when `ULES-00841` is in `games/`. Without `lang/es/`, the game stays in English.
+For **Spanish** (`es`), copy the generated `lang/es/` folder next to `sotn.exe` / `sotn` (or into `/switch/sotn-native/lang/es/`); `build.py` and **Data Maker** build it automatically from `ULES-00841` (no voice manifests needed). Without `lang/es/`, the game stays in **English**.
 Ten Ukrainian labels (file select, name plate, HUD) need the file `ps1vram_uk.bin` of the Ukrainian Xbox 360 mod in `games/`
 at build time. For Windows CMake, set `-DSOTN_LANG_MEDIA=/path/to/folder` to the folder that contains this file.
 Without the file, these labels stay English.
@@ -227,7 +236,7 @@ Without the file, these labels stay English.
 
 - **Start** on the title screen opens the title menu (**Game start**, **Sound test** / Music Hall, **Options**), unless `title_menu = 0` in `sotn.ini` or the title menu art was omitted at build time.
 - **Start** during play as **Richter**, **PSP Maria**, or **Saturn Maria** opens their move list.
-- **L3 + R3 (keyboard `1` + `2`) opens the port menu**: display, language and sound, controls, improvements, cheats, developer tools, teleport map.
+- **L3 + R3 (keyboard `1` + `2`) opens the port menu**: display, language and sound, controls, improvements, cheats (including teleport), developer tools.
 - L1 (L, `Q`) uses the Pocket item. The left stick works as the D-pad. The right stick moves the view.
 - `F11` or `F4`: window or fullscreen. `Esc` leaves fullscreen. In a window `Esc` quits the game.
 - Keys and pad buttons can be changed in the port menu: **Controls → Edit controls** (or **Options → Controls → Edit controls**).
@@ -249,6 +258,7 @@ The first line shows the version. Send both files with a bug report. Do not send
 | No HD pictures | Set `hd_textures = 1` and restart the game. Look for `[hd]` lines in `sotn.log`. |
 | Game closes at `Esc` | `Esc` quits the game in a window. Use `F11` for fullscreen. |
 | Language did not change | It needs a restart. If **Spanish** stays English, check that `lang/es/` is next to the program. |
-| Switch: back to hbmenu at once | Data is missing in `/switch/sotn-native/data/`. See `sotn.log`, line `[boot] data dir`. |
+| Linux: no PlayStation 1 music or voices | Launch the standalone binary with `./sotn --disk sotn-xa.cue --ini sotn.ini`. |
+| Switch: back to hbmenu at once | Data is missing in `/switch/sotn-native/data/`, or you used the wrong `.nro` between Switch 1 (`libnx`) and Switch 2 (`libounce`). See `sotn.log`, line `[boot] data dir`. |
 
 Known state: Saturn stages and playable Maria (PSP and Saturn) are experimental.

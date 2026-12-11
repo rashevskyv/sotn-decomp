@@ -1,14 +1,14 @@
 # sotn-native
 
-A native port of Castlevania: Symphony of the Night for PC (Linux, Windows) and Nintendo Switch.
+A native port of Castlevania: Symphony of the Night for PC (Linux, Windows), Nintendo Switch 1, and Nintendo Switch 2.
 It is built from the [sotn-decomp](https://github.com/Xeeynamo/sotn-decomp) decompilation
 and runs on [psyz](https://github.com/Xeeynamo/psyz), a PlayStation SDK for modern systems.
 The port adds content from the Sega Saturn and PSP versions, plus Ukrainian and Spanish translations.
 
 Українською: [README.uk.md](README.uk.md). The upstream README: [README.upstream.md](README.upstream.md).
 
-**Install guide:** [README_INSTALL.md](README_INSTALL.md) (step by step, Windows and Switch, in
-[Ukrainian](README_INSTALL.uk.md)). The HD picture packs for uk, en and both languages are in
+**Install guide:** [README_INSTALL.md](README_INSTALL.md) (step by step for Windows, Linux, Nintendo Switch 1, and Nintendo Switch 2; in
+[Ukrainian](README_INSTALL.uk.md)). The HD picture packs for Ukrainian, English, and shared graphics are in
 `tools/lang/textures/`. The build embeds them in `sotn`, `sotn.exe` and in the NRO.
 It makes no folder `data/textures/`.
 
@@ -17,7 +17,7 @@ The build reads them from your disk and makes the game files on your machine.
 
 ## Quick start
 
-**Just want to play on Windows or Switch without building?** Use [Data Maker for Windows](docs/DATAMAKER.md) ([українською](docs/DATAMAKER.uk.md)): download one zip from the release, pick your disc image, and click one button.
+**Just want to play without building?** Use [Data Maker](docs/DATAMAKER.md) ([Ukrainian](docs/DATAMAKER.uk.md)): download the release archive for your system (Windows, Linux or Switch) and Data Maker, pick your disc image, and generate the game data.
 
 1. Get the source. Clone it in Linux or in WSL 2 (see "Windows" below):
 
@@ -79,18 +79,19 @@ If you clone with Git for Windows, switch off the line end change: `git clone -c
 |---|---|
 | PC (Linux, x86-64) build of the PS1 US game | Works. Main test platform for the code. |
 | PC (Windows, x86-64) build, MinGW, one `sotn.exe` | Works. Manual build (see "Build for Windows"). |
-| Nintendo Switch NRO (homebrew) | Works. Tested on one console. |
+| Nintendo Switch 1 NRO (homebrew, `libnx`) | Works. Tested on one console. |
+| Nintendo Switch 2 NRO (homebrew, `libounce`) | Built with `cmake --preset switch2` and shipped in releases as `sotn-<version>-switch2.nro`. |
 | Wide view (auto or chosen aspect) at an integer scale, foldered port menu, button icons, rumble (PC and Switch) | Works. |
-| Title screen menu and Music Hall (43 PS1 and Saturn tracks) | Works. Title menu needs `disks/titlemenu/` at build time; Music Hall uses `disks/titlemenu/`, Saturn disc art, or plain shapes. |
+| Title screen menu and Music Hall (45 PlayStation 1 and Sega Saturn tracks) | Works. Title menu needs `disks/titlemenu/` at build time; Music Hall uses `disks/titlemenu/`, Saturn disc art, or plain shapes. |
 | Saturn stages: Underground Garden, Cursed Prison, their inverted versions and sixth warp room; stitched rooms | Experimental. Enemies and bosses are ported by hand and can differ from the Saturn game. |
 | Saturn character select screen | Works. Needs the Saturn disc for its art. |
 | Maria as a player (from the PSP version) | Experimental. |
 | Maria as a player (from the Saturn version, her own moves) | Experimental. The Saturn disc is enough to enable her. |
-| PSP familiar names, the two JP familiar cards | Works (the cards are an option). |
-| Voice sets (Japanese and PSP English) | Works, but see "Voice sets" below: the pack cannot be made from this repository alone yet. |
+| PlayStation Portable familiar names, the two Japanese familiar cards | Works (the cards are an option). |
+| Voice sets (Japanese and PlayStation Portable English) | Works, but see "Voice sets" below: the pack cannot be made from this repository alone yet. |
 | Ukrainian language | Works. Without `ps1vram_uk.bin` ten labels stay in English (see "Ukrainian language" below). |
-| Spanish language | Works. Built from the European PSP disc into `lang/es/` next to the game. |
-| Corner minimap, equipment sorting, Woodland Shield spell, Saturn/PS1 balance presets | Works. |
+| Spanish language | Works. Built by `build.py` or Data Maker from the European PlayStation Portable disc (`ULES-00841`) into `lang/es/` next to the game. |
+| Corner minimap, equipment sorting, Forest Protection spell, Sega Saturn/PlayStation 1 balance presets | Works. |
 | Custom menu layout (`menu.json`) and web menu editor (`tools/menu_editor/menu_editor.html`) | Works. |
 | Cheats (off, on, or on for this session; separate `C` save files), teleport list and map, boss list (a rematch of a beaten boss), tile editor page (port 8080, no password) | Test tools. |
 
@@ -164,7 +165,7 @@ flowchart LR
     PSP -->|make extract_disk VERSION=pspeu| PSPD[disks/pspeu]
     SAT -->|make extract-disk VERSION=saturn| SATD[disks/saturn]
     US -->|make extract| ASSETS[assets/]
-    US & ASSETS & PSPD & SATD --> CMAKE[CMake build<br>pcdata, Maria, Saturn stages, uk pack]
+    US & ASSETS & PSPD & SATD --> CMAKE[CMake build<br>pcdata, Maria, Saturn stages, Ukrainian pack]
     CMAKE --> PC[build/pc/sotn<br>+ build/pc/data]
     CMAKE --> NRO[build/switch/sotn.nro<br>+ build/switch/data]
     NRO -->|copy to the SD card| SD[/switch/sotn-native/]
@@ -254,6 +255,7 @@ cmake --build build/switch
 
 The result is `build/switch/sotn.nro`. Use both Saturn flags only if you extracted the Saturn disc.
 The PC portrait option applies here too. Add `-DSOTN_NRO_ICON=/path/to/icon.jpg` for a custom 256 × 256 JPEG icon.
+For Nintendo Switch 2 (`libounce`), configure with `cmake --preset switch2` and `cmake --build --preset switch2` (see `CMakePresets.json`). To build all six release archives locally, see [tools/release/README.md](tools/release/README.md).
 
 ### 5a. Build for Windows
 
@@ -277,19 +279,19 @@ The port uses its own folder, `/switch/sotn-native/`, on the SD card:
 
 | Path on the SD card | What | From |
 |---|---|---|
-| `/switch/sotn-native/sotn.nro` | The program | `build/switch/sotn.nro` |
+| `/switch/sotn-native/sotn.nro` (or `sotn-<version>-switch1.nro` / `sotn-<version>-switch2.nro` from releases) | The program | `build/switch/sotn.nro` or release archive (do not mix Switch 1 and Switch 2 binaries) |
 | `/switch/sotn-native/data/` | The game files | `build/switch/data/` (all of it, including `SATURN/` when Saturn is enabled) |
 | `/switch/sotn-native/data/ST/<STAGE>/F_<STAGE>.BIN` | Saturn stitched rooms (only with Saturn stages) | `build/switch/saturn_stitches/disks/us/ST/` (copy over `data/ST/`) |
 | `/switch/sotn-native/voice/jp/`, `voice/psp/` | Voice sets (optional) | see "Voice sets" |
 | `/switch/sotn-native/music/` | Music files (optional) | see "Music files" |
-| `/switch/sotn-native/lang/es/` | Spanish language pack (optional) | `build/lang/es/` (built by `build.py` from `ULES-00841`) |
+| `/switch/sotn-native/lang/es/` | Spanish language pack (optional) | `build/lang/es/` (built by `build.py` or Data Maker from `ULES-00841`) |
 | `/switch/sotn-native/menu.json` | Custom port menu layout (optional) | see [docs/MENU_JSON.md](docs/MENU_JSON.md) |
 | `/switch/sotn-native/sotn.ini` | Settings | written by the game at the first start |
 
 The game rewrites `sotn-xa.cue` at start when one XA name exists.
 The cue must be writable. It points at `data/SD/XA_STR1` or `data/SD/XA_STR1.`.
 The game also writes these files there: `sotn.log`, `sotn.prev.log`, `sotn.out.log`
-and the memory cards `bu00/` and `bu10/`.
+and the memory cards `bu00/` and `bu10/` (up to 15 files per folder; keep extra backups outside).
 No other files are needed. Start the port from the homebrew menu.
 
 ## Settings (`sotn.ini`)
@@ -310,9 +312,11 @@ For the full list of keys and defaults, see [docs/INI.md](docs/INI.md).
 | `rumble` | `off`, `damage`, `sound` | `sound` | Vibrate on HP loss (`damage`), also on near sound effects (`sound`), or not at all (`off`). |
 | `language` | `en`, `uk`, `es` | `en` | Language. A change needs a restart. `es` needs `lang/es/`; without it the game shows English. |
 | `buttons` | `auto`, `switch`, `xbox`, `psx` | `auto` | The button icons in the menus. `auto` follows the gamepad. |
-| `jp_cards` | `extra`, `jp`, `off` | `extra` | The two JP familiar cards: added next to the US items, in the JP/PSP places, or not at all. Read at start. |
+| `menu_confirm` | `auto`, `east`, `south`, `right`, `bottom` | `auto` | The pad button that confirms menu actions (`east` is right, `south` is bottom). |
+| `jp_cards` | `extra`, `jp`, `off` | `extra` | The two Japanese familiar cards: added next to the US items, in the Japanese/PlayStation Portable places, or not at all. Read at start. |
 | `relic_toggle` | `modern`, `stock` | `modern` | The picture of the relic switch. |
 | `skip_cd_rooms` | 0, 1 | 0 (`1` in menu defaults) | 1: a door into a CD loading room (the corridor between two areas) goes on to the next area at once. 0: walk through the room, as on the disc. |
+| `dialogue_skip` | 0, 1 | 0 (`1` in menu defaults) | 1: Start fast-forwards dialogue and Cross reveals or advances each box. |
 | `quick_item` | 0, 1 | 1 | 1: the Pocket. A food, a medicine or the Library card, chosen on the Equip screen (top right, next to the hands), is used with L1 by default (L on Switch, key Q). 0: off. |
 | `title_menu` | 0, 1 | 1 | 1: pressing Start on the title screen opens the Saturn-style menu. 0: Start begins the game at once, as on PS1. |
 | `show_loading_text` | 0, 1 | 0 | 1: the NOW LOADING word and logo show while a stage loads. 0: the screen stays black. |
@@ -321,7 +325,7 @@ For the full list of keys and defaults, see [docs/INI.md](docs/INI.md).
 | `minimap` | 0, 1 | 0 (`1` in menu defaults) | Show explored rooms in a corner minimap during play. |
 | `hd_textures` | 0, 1 | 1 | Replace original pictures with HD textures when available. |
 | `room_stitch` | 0, 1 | 0 | A test: some rooms side by side play as one wide room. |
-| `spawn` | a name, or empty | empty | Test start point: `np3-stage15-door`, `marble-soul`, `caverns-soul`, `reverse-trapdoor-underground`, `reverse-marble-soul`, `reverse-caverns-soul`. |
+| `spawn` | a name, or empty | empty | Test start point (for example `np3-stage15-door`, `marble-soul`, `caverns-soul`, `reverse-trapdoor-underground`, `reverse-marble-soul`, `reverse-caverns-soul`; see `src/pc/spawn_point.c`). |
 | `cheat_refill` | 0, 1, 2 | 0 | God mode: HP, MP and hearts stay full. 2: on for this session only. |
 | `cheat_invincible` | 0, 1, 2 | 0 | Hits do nothing. 2: on for this session only. |
 | `cheat_walls` | 0, 1, 2 | 0 | Mist form passes every wall and does not end. 2: on for this session only. |
@@ -356,7 +360,7 @@ Make a folder named `music` here:
 | System | Folder |
 |---|---|
 | Windows | `music\` next to `sotn.exe` |
-| Linux | `music/` next to `sotn` and `run.sh` (`out/pc/music/`) |
+| Linux | `music/` next to `sotn` (or `out/pc/music/` when using `build.py`) |
 | Switch | `/switch/sotn-native/music/` on the SD card |
 
 ### 2. Name and format
@@ -516,8 +520,8 @@ The mod files are not public yet.
 
 ## Spanish language
 
-The Spanish pack sources are in `tools/lang/es/`. When the European PSP disc (`ULES-00841`) is in `games/`,
-`build.py` builds `lang/es/` and copies it next to the game binary.
+The Spanish pack sources are in `tools/lang/es/`. When the European PlayStation Portable disc (`ULES-00841`) is in `games/` (or selected in Data Maker),
+`build.py` and Data Maker build `lang/es/` next to the game binary (no voice manifests required).
 Set **Language** to **Spanish** (`language = es` in `sotn.ini`) and restart. If `lang/es/` is missing or incomplete, the game stays in English.
 
 ## Credits

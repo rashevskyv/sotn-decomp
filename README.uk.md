@@ -1,14 +1,14 @@
 # sotn-native
 
-Нативний порт Castlevania: Symphony of the Night для ПК (Linux, Windows) і Nintendo Switch.
+Нативний порт Castlevania: Symphony of the Night для ПК (Linux, Windows), Nintendo Switch 1 і Nintendo Switch 2.
 Його зібрано з декомпіляції [sotn-decomp](https://github.com/Xeeynamo/sotn-decomp).
 Він працює на [psyz](https://github.com/Xeeynamo/psyz) — PlayStation SDK для сучасних систем.
 Порт додає вміст із версій для Sega Saturn і PSP, а також український та іспанський переклади.
 
 English: [README.md](README.md). README оригінального проєкту: [README.upstream.md](README.upstream.md).
 
-**Посібник зі встановлення:** [README_INSTALL.uk.md](README_INSTALL.uk.md) (крок за кроком, Windows і Switch,
-[English](README_INSTALL.md)). HD-пакети картинок для uk, en і для обох мов лежать у
+**Посібник зі встановлення:** [README_INSTALL.uk.md](README_INSTALL.uk.md) (крок за кроком для Windows, Linux, Nintendo Switch 1 і Nintendo Switch 2;
+[англійською](README_INSTALL.md)). HD-пакети картинок для української, англійської та спільної графіки лежать у
 `tools/lang/textures/`. Збірка вбудовує їх у `sotn`, `sotn.exe` та в NRO.
 Вона не створює теку `data/textures/`.
 
@@ -17,7 +17,7 @@ English: [README.md](README.md). README оригінального проєкт�
 
 ## Швидкий старт
 
-**Хочете просто грати на Windows або Switch без збирання коду?** Використайте [Data Maker для Windows](docs/DATAMAKER.uk.md) ([English](docs/DATAMAKER.md)): завантажте один ZIP із релізу, виберіть образ свого диска й натисніть одну кнопку.
+**Хочете просто грати без збирання коду?** Використайте [Data Maker](docs/DATAMAKER.uk.md) ([англійською](docs/DATAMAKER.md)): завантажте архів релізу для своєї системи (Windows, Linux або Switch) та Data Maker, виберіть образ диска й підготуйте файли гри.
 
 1. Отримайте код. Клонуйте його в Linux або у WSL 2 (див. «Windows» нижче):
 
@@ -79,17 +79,18 @@ English: [README.md](README.md). README оригінального проєкт�
 |---|---|
 | Збірка для ПК (Linux, x86-64) з PS1 US | Працює. Основна платформа для перевірки коду. |
 | Збірка для ПК (Windows, x86-64), MinGW, один `sotn.exe` | Працює. Ручна збірка (див. «Збирання для Windows»). |
-| NRO для Nintendo Switch (homebrew) | Працює. Перевірено на одній консолі. |
+| NRO для Nintendo Switch 1 (homebrew, `libnx`) | Працює. Перевірено на одній консолі. |
+| NRO для Nintendo Switch 2 (homebrew, `libounce`) | Збирається через `cmake --preset switch2` і постачається в релізах як `sotn-<version>-switch2.nro`. |
 | Широкий вигляд (авто чи вибраний формат) з цілим масштабом, меню порту з папками, значки кнопок, вібрація (ПК і Switch) | Працює. |
-| Меню на титульному екрані та Музична зала (43 треки PS1 і Saturn) | Працює. Титульне меню потребує `disks/titlemenu/` під час збирання; Музична зала бере графіку з `disks/titlemenu/`, диска Saturn або малює прості фігури. |
+| Меню на титульному екрані та Музична зала (45 треків PlayStation 1 і Sega Saturn) | Працює. Титульне меню потребує `disks/titlemenu/` під час збирання; Музична зала бере графіку з `disks/titlemenu/`, диска Saturn або малює прості фігури. |
 | Етапи Saturn: Підземний сад, Проклята в'язниця, їхні обернені версії та шоста кімната телепорту; зшиті кімнати | Експериментально. Ворогів і босів перенесено вручну, вони можуть відрізнятися від гри на Saturn. |
 | Екран вибору персонажа з Saturn | Працює. Для графіки потрібен диск Saturn. |
 | Марія як гравець (з версії PSP) | Експериментально. |
 | Марія як гравець (з версії Saturn, зі своїми прийомами) | Експериментально. Щоб увімкнути її, достатньо диска Saturn. |
-| Імена фамільярів із PSP, дві японські картки фамільярів | Працює (картки — опція). |
-| Набори голосів (японський і англійський PSP) | Працює, але див. «Набори голосів»: лише з цього репозиторію їх поки не зробити. |
+| Імена фамільярів із PlayStation Portable, дві японські картки фамільярів | Працює (картки — опція). |
+| Набори голосів (японський і англійський PlayStation Portable) | Працює, але див. «Набори голосів»: лише з цього репозиторію їх поки не зробити. |
 | Українська мова | Працює. Без `ps1vram_uk.bin` десять написів лишаються англійською (див. «Українська мова»). |
-| Іспанська мова | Працює. Збирається з європейського диска PSP у теку `lang/es/` поруч із грою. |
+| Іспанська мова | Працює. Збирається через `build.py` або Data Maker з європейського диска PlayStation Portable (`ULES-00841`) у теку `lang/es/` поруч із грою. |
 | Кутова мінікарта, сортування спорядження, закляття «Захист лісу», набори балансу Saturn/PS1 | Працює. |
 | Власний макет меню (`menu.json`) і веб-редактор меню (`tools/menu_editor/menu_editor.html`) | Працює. |
 | Чити (вимк, увімк або на сеанс; окремі збереження `C`), список і мапа телепорту, список босів (бій із переможеним босом ще раз), сторінка редактора тайлів (порт 8080, без пароля) | Інструменти для тестів. |
@@ -164,7 +165,7 @@ flowchart LR
     PSP -->|make extract_disk VERSION=pspeu| PSPD[disks/pspeu]
     SAT -->|make extract-disk VERSION=saturn| SATD[disks/saturn]
     US -->|make extract| ASSETS[assets/]
-    US & ASSETS & PSPD & SATD --> CMAKE[Збирання CMake<br>pcdata, Марія, етапи Saturn, пакет uk]
+    US & ASSETS & PSPD & SATD --> CMAKE[Збирання CMake<br>pcdata, Марія, етапи Saturn, український пакет]
     CMAKE --> PC[build/pc/sotn<br>+ build/pc/data]
     CMAKE --> NRO[build/switch/sotn.nro<br>+ build/switch/data]
     NRO -->|копіювати на SD-картку| SD[/switch/sotn-native/]
@@ -254,6 +255,7 @@ cmake --build build/switch
 
 Результат збірки — `build/switch/sotn.nro`. Використовуйте обидва прапорці Saturn, якщо розпакували диск Saturn.
 Параметр портретів для ПК діє і тут. Для власної піктограми JPEG 256 × 256 додайте `-DSOTN_NRO_ICON=/path/to/icon.jpg`.
+Для Nintendo Switch 2 (`libounce`) конфігуруйте через `cmake --preset switch2` і `cmake --build --preset switch2` (див. `CMakePresets.json`). Щоб локально зібрати всі шість архівів релізу, див. [tools/release/README.md](tools/release/README.md).
 
 ### 5a. Збирання для Windows
 
@@ -277,19 +279,19 @@ cmake --build build/win
 
 | Шлях на SD-картці | Що це | Звідки |
 |---|---|---|
-| `/switch/sotn-native/sotn.nro` | Програма | `build/switch/sotn.nro` |
+| `/switch/sotn-native/sotn.nro` (або `sotn-<version>-switch1.nro` / `sotn-<version>-switch2.nro` із релізів) | Програма | `build/switch/sotn.nro` або архів релізу (не змішуйте бінарники Switch 1 і Switch 2) |
 | `/switch/sotn-native/data/` | Файли гри | `build/switch/data/` (усе, включно з `SATURN/` за наявності Saturn) |
 | `/switch/sotn-native/data/ST/<STAGE>/F_<STAGE>.BIN` | Зшиті кімнати Saturn (лише з етапами Saturn) | `build/switch/saturn_stitches/disks/us/ST/` (скопіюйте поверх `data/ST/`) |
 | `/switch/sotn-native/voice/jp/`, `voice/psp/` | Набори голосів (необов'язково) | див. «Набори голосів» |
 | `/switch/sotn-native/music/` | Музичні файли (необов'язково) | див. «Музичні файли» |
-| `/switch/sotn-native/lang/es/` | Іспанський мовний пакет (необов'язково) | `build/lang/es/` (збирається `build.py` із `ULES-00841`) |
+| `/switch/sotn-native/lang/es/` | Іспанський мовний пакет (необов'язково) | `build/lang/es/` (збирається `build.py` або Data Maker із `ULES-00841`) |
 | `/switch/sotn-native/menu.json` | Власний макет меню порту (необов'язково) | див. [docs/MENU_JSON.md](docs/MENU_JSON.md) |
 | `/switch/sotn-native/sotn.ini` | Налаштування | гра пише його під час першого запуску |
 
 Гра переписує `sotn-xa.cue` під час запуску, якщо існує одна з назв XA.
 Файл cue має бути доступним для запису. Він вказує на `data/SD/XA_STR1` або `data/SD/XA_STR1.`.
 Гра також пише туди: `sotn.log`, `sotn.prev.log`, `sotn.out.log`
-і картки пам'яті `bu00/` та `bu10/`.
+і картки пам'яті `bu00/` та `bu10/` (до 15 файлів у кожній теці; додаткові копії зберігайте ззовні).
 Інших файлів не потрібно. Запускайте порт із меню homebrew.
 
 ## Налаштування (`sotn.ini`)
@@ -310,9 +312,12 @@ cmake --build build/win
 | `rumble` | `off`, `damage`, `sound` | `sound` | Вібрація при втраті HP (`damage`), також від близьких звуків (`sound`) або вимкнена (`off`). |
 | `language` | `en`, `uk`, `es` | `en` | Мова. Зміна потребує перезапуску. `es` потребує `lang/es/`; без пакета показує англійську. |
 | `buttons` | `auto`, `switch`, `xbox`, `psx` | `auto` | Значки кнопок у меню. `auto` визначається за геймпадом. |
-| `jp_cards` | `extra`, `jp`, `off` | `extra` | Дві японські картки фамільярів: поруч із предметами США, на місцях JP/PSP або без них. Читається під час запуску. |
+| `menu_confirm` | `auto`, `east`, `south`, `right`, `bottom` | `auto` | Кнопка геймпада для підтвердження в меню (`east` — права, `south` — нижня). |
+| `jp_cards` | `extra`, `jp`, `off` | `extra` | Дві японські картки фамільярів: поруч із предметами США, у місцях японської/PlayStation Portable версій або без них. Читається під час запуску. |
 | `relic_toggle` | `modern`, `stock` | `modern` | Вигляд перемикача реліквій. |
 | `skip_cd_rooms` | 0, 1 | 0 (`1` у типовому меню) | 1: двері в CD-кімнату завантаження (коридор між двома зонами) ведуть одразу в наступну зону. 0: гравець проходить кімнату, як на диску. |
+| `quick_item` | 0, 1 | 1 | 1: Кишеня. Їжу, зілля або Квиток читача, вибрані на екрані Спорядити (угорі праворуч біля рук), можна використати клавішею L1 (L на Switch, `Q`). 0: вимкнено. |
+| `dialogue_skip` | 0, 1 | 0 (`1` у типовому меню) | 1: Start прискорює діалог, а Cross розкриває або гортає кожне вікно. |
 | `title_menu` | 0, 1 | 1 | 1: натискання Start на титульному екрані відкриває меню у стилі Saturn. 0: Start запускає гру одразу, як на PS1. |
 | `show_loading_text` | 0, 1 | 0 | 1: під час завантаження етапу видно напис NOW LOADING («Загрузка») і логотип. 0: екран лишається чорним. |
 | `room_edge_fade` | 0, 1 | 1 | 1: у кімнаті, вужчій за широкий кадр, за її лівим і правим краєм нічого не видно (чорне), а крайній тайл темніє до чорного на зовнішніх 8 пікселях. У меню немає: лишається ввімкненим, якщо не змінити тут. |
@@ -320,7 +325,7 @@ cmake --build build/win
 | `minimap` | 0, 1 | 0 (`1` у типовому меню) | Показувати відкриті кімнати в кутовій мінікарті під час гри. |
 | `hd_textures` | 0, 1 | 1 | Замінювати оригінальні зображення на HD-текстури, коли вони є. |
 | `room_stitch` | 0, 1 | 0 | Тест: деякі сусідні кімнати грають як одна широка кімната. |
-| `spawn` | назва або порожньо | порожньо | Тестова точка старту: `np3-stage15-door`, `marble-soul`, `caverns-soul`, `reverse-trapdoor-underground`, `reverse-marble-soul`, `reverse-caverns-soul`. |
+| `spawn` | назва або порожньо | порожньо | Тестова точка старту (наприклад `np3-stage15-door`, `marble-soul`, `caverns-soul`, `reverse-trapdoor-underground`, `reverse-marble-soul`, `reverse-caverns-soul`; див. `src/pc/spawn_point.c`). |
 | `cheat_refill` | 0, 1, 2 | 0 | Режим Бога: HP, MP і серця завжди повні. 2: на цей сеанс. |
 | `cheat_invincible` | 0, 1, 2 | 0 | Удари не шкодять. 2: на цей сеанс. |
 | `cheat_walls` | 0, 1, 2 | 0 | Туман проходить крізь будь-яку стіну і не закінчується. 2: на цей сеанс. |
@@ -355,8 +360,8 @@ cmake --build build/win
 
 ## Іспанська мова
 
-Джерела іспанського пакета лежать у `tools/lang/es/`. Коли в `games/` є європейський образ PSP (`ULES-00841`),
-`build.py` збирає `lang/es/` і копіює його поруч із програмою.
+Джерела іспанського пакета лежать у `tools/lang/es/`. Коли в `games/` є європейський образ PlayStation Portable (`ULES-00841`) або його вибрано в Data Maker,
+`build.py` і Data Maker збирають `lang/es/` поруч із програмою (без маніфестів озвучення).
 Оберіть **Іспанська** у налаштуваннях мови (`language = es` у `sotn.ini`) і перезапустіть гру. Якщо `lang/es/` відсутня або неповна, гра показує англійську.
 
 ## Музичні файли
@@ -370,7 +375,7 @@ cmake --build build/win
 | Система | Папка |
 |---|---|
 | Windows | `music\` поруч із `sotn.exe` |
-| Linux | `music/` поруч із `sotn` і `run.sh` (`out/pc/music/`) |
+| Linux | `music/` поруч із `sotn` (або `out/pc/music/` при збиранні через `build.py`) |
 | Switch | `/switch/sotn-native/music/` на SD-карті |
 
 ### 2. Назва і формат
@@ -505,10 +510,16 @@ python3 -I tools/music/ost_map.py import "/шлях/до/аудіо" "out/music"
 
 | Файл | Призначення |
 |---|---|
-| `data/SATURN/music/SD23.ogg` – `SD2D.ogg` | 11 треків Ogg Vorbis (`vorbis_rs` / aoTuV) для Музичної зали й гри: Підземний сад (`SD25`), Пекельний сад (`SD29`), Проклята в'язниця A і B (`SD26`, `SD27`), В'язниця душ і вхід Марії Saturn (`SD2C`), Лідер скелетів (`SD2B`), вхід Ріхтера (`SD2A`), Майстер-бібліотекар при телепорті квитком читача (`SD24`), а також треки Музичної зали (`SD23`, `SD28`, `SD2D`) |
+| `data/SATURN/music/SD23.ogg` – `SD2D.ogg` | 11 треків Ogg Vorbis (`vorbis_rs` / aoTuV) для Музичної зали й гри: Підземний сад (`SD25`), Пекельний сад (`SD29`), Проклята в'язниця A і B (`SD26`, `SD27`), В'язниця душ і вхід Марії Saturn (`SD2C`), Ватажок скелетів (`SD2B`), вхід Ріхтера (`SD2A`), Майстер-бібліотекар при телепорті квитком читача (`SD24`), а також треки Музичної зали (`SD23`, `SD28`, `SD2D`) |
 | `data/ST/STAGE15/sfx/<id>.wav` | 16 звуків Саду (`8F7.wav` ... `913.wav`) |
 | `data/ST/STAGE16/sfx/<id>.wav` | 5 звуків В'язниці (`8FE.wav` ... `903.wav`) |
 | `data/SATURN/sfx/<id>.wav` | Звуки Марії зі Saturn (`SD_MARI.CRT`) і кліпи поїздки верхи (`5DB.wav`, `5DC.wav`) |
+
+Крок читає `0.BIN`, `STAGE_15.PRG`, `STAGE_16.PRG`, звукові пакунки `SD_*.CRT`, `SD/SDD2.PCM` і `SD/SD23.PCM`–`SD2D.PCM` із `disks/saturn/`. Якщо файлу або програвача звуків немає, у журналі збирання з'являється рядок `[saturn-audio]`, і збирання триває далі. Уже наявні файли повторно не генеруються. Скрипт можна також запустити вручну: `tools/saturn/saturn_audio.py --help`.
+
+У журналі гри видно, який саме файл програвся:
+`[satsfx] STAGE16 901: file ST/STAGE16/sfx/901.wav ...` або `... no file ..., PS1 stand-in ...`,
+та `[music] ...: file data/SATURN/music/SD2B.ogg ...` у бою з босом.
 
 ## Подяки
 
