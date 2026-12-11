@@ -461,6 +461,8 @@ static void TmTitlePrims(Primitive* prim, bool options) {
     }
 }
 
+bool TitleMenuIsOpen(void) { return s_TmState != TM_CLOSED; }
+
 static void TitleMenuReset(void) {
     MhClose();
     s_TmState = TM_CLOSED;

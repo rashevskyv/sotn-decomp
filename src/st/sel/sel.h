@@ -11,6 +11,10 @@
 
 #define NUM_MENU_OPTIONS 5
 
+#ifdef PLATFORM_PSYZ
+bool TitleMenuIsOpen(void);
+#endif
+
 typedef enum {
     MAIN_MENU_CURSOR_INVALID = -1,
     MAIN_MENU_CURSOR_FILE_SELECT,

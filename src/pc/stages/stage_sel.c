@@ -58,7 +58,8 @@ static void HandleTitleWithAttract(void) {
     const bool wasWaiting = g_GameEngineStep == TITLE_WAIT_FOR_START;
     g_Overlay.HitDetection();
     if (!wasWaiting || g_GameEngineStep != TITLE_WAIT_FOR_START ||
-        g_pads[0].pressed || g_pads[0].tapped || g_IsUsingCd) {
+        TitleMenuIsOpen() || g_pads[0].pressed || g_pads[0].tapped ||
+        g_IsUsingCd) {
         titleIdleFrames = 0;
         return;
     }
