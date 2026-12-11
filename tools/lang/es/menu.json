@@ -78,7 +78,7 @@
  "voice_set": "Voces",
  "voice_set.help": "Voces y su guion de diálogos.",
  "music_source": "Música",
- "music_source.help": "Música del disco o archivos mejores.",
+ "music_source.help": "Música del disco o archivos mejores. Detalles en README.",
  "button_marks": "Iconos",
  "button_marks.help": "Dibujos de los botones en los menús.",
  "menu_confirm": "Confirmar con",

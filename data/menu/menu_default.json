@@ -63,7 +63,7 @@
   "hd_textures": {"type": "toggle", "label": "HD textures", "word": 243, "help": "PNG texture packs. Applies at the next start.", "help_word": 318, "ini": "hd_textures", "restart": true},
   "language": {"type": "custom", "label": "Language", "word": 22, "help": "Game language. Applies at the next start.", "help_word": 319, "ini": "language", "handler": "language"},
   "voice_set": {"type": "custom", "label": "Voice set", "word": 259, "help": "Voice and the matching dialogue script.", "help_word": 320, "ini": "voice", "handler": "voice"},
-  "music_source": {"type": "custom", "label": "Music", "word": 228, "help": "Disc music or enhanced music files.", "help_word": 321, "ini": "music_source", "handler": "music"},
+  "music_source": {"type": "custom", "label": "Music", "word": 228, "help": "Disc music or enhanced music files. Details in README.", "help_word": 321, "ini": "music_source", "handler": "music"},
   "button_marks": {"type": "custom", "label": "Button pictures", "word": 260, "help": "The button pictures shown in the menus.", "help_word": 322, "ini": "buttons", "handler": "buttons"},
   "menu_confirm": {"type": "choice", "label": "Menu confirm", "word": 219, "help": "The pad button that confirms an action.", "help_word": 323, "ini": "menu_confirm", "handler": "confirm"},
   "stick_dpad": {"type": "toggle", "label": "Stick as D-pad", "word": 244, "help": "The left stick works as the D-pad.", "help_word": 324, "ini": "stick_dpad"},

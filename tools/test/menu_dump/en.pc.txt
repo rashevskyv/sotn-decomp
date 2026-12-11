@@ -16,7 +16,7 @@ display	hd_textures	HD textures	< On >	PNG texture packs. Applies at the next st
 display	back	Back	-	Go back one page.
 language	language	Language	< English >	Game language. Applies at the next start.
 language	voice_set	Voice set	< PS1 English >	Voice and the matching dialogue script.
-language	music_source	Music	  Original No files	Disc music or enhanced music files.
+language	music_source	Music	  Original No files	Disc music or enhanced music files. Details in README.
 language	back	Back	-	Go back one page.
 controls	key_bindings	Edit controls	-	A key and a pad button for each action.
 controls	button_marks	Button pictures	< Auto: PS >	The button pictures shown in the menus.
@@ -97,7 +97,7 @@ title_image	hd_textures	HD textures	< On >	PNG texture packs. Applies at the nex
 title_image	menu_fill_screen	Menu fill	< On >	Pause menus fill a wide screen.
 title_image	back	Back	-	Go back one page.
 title_sound	voice_set	Voice set	< PS1 English >	Voice and the matching dialogue script.
-title_sound	music_source	Music	  Original No files	Disc music or enhanced music files.
+title_sound	music_source	Music	  Original No files	Disc music or enhanced music files. Details in README.
 title_sound	back	Back	-	Go back one page.
 title_controls	key_bindings	Edit controls	-	A key and a pad button for each action.
 title_controls	button_marks	Button pictures	< Auto: PS >	The button pictures shown in the menus.

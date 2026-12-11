@@ -178,18 +178,10 @@ Use the settings file created for this install. If the game returns to hbmenu at
 
 ## 5. Optional: music and voice
 
-**Music (`music/`).** Enhanced music uses your own files. Missing tracks use the XA music from your disc (or `data/SATURN/music/SD*.ogg` for Saturn tracks).
-The folder holds `<track id>.flac`, `.wav`, `.ogg` (stereo), or `.mp3` (44100 Hz) and an optional `loops.txt`.
-Track IDs can be PS1 hex IDs (`30F`) or Saturn IDs (`SD23`–`SD2D`, used in gameplay and Music Hall).
-Use the numbered files from your copy of the official soundtrack (KICA-7760) to build `out/music/` (`copy`), or convert ID-named files to 44100 Hz stereo `.flac` (`import`):
-
-```sh
-python3 -I tools/music/ost_map.py copy "/path/to/your/soundtrack" "out/music"
-python3 -I tools/music/ost_map.py import "/path/to/id-named/audio" "out/music"
-```
-
-Copy `out/music/` next to `sotn.exe` (or into `/switch/sotn-native/`), then pick **Language and sound → Music → Enhanced** (`music_source = enhanced` in `sotn.ini`).
-No audio is in the repository.
+**Music (`music/`).** You can replace any music track with your own file.
+Put the files in `music\` next to `sotn.exe`, or in `/switch/sotn-native/music/` on the SD card.
+Restart the game, then pick **Language and sound → Music → Enhanced**.
+File names, formats, the list of tracks and the helper script are in [README: Music files](README.md#music-files).
 
 **Voice (`voice/jp/`, `voice/psp/`).** These are clips `<ID>.pcm` (raw signed 16-bit, mono, 37800 Hz) for the voice sets
 Japanese and PSP English. `build.py` makes them from your PSP image with `tools/voicepack/extract_voice.py`, but it needs

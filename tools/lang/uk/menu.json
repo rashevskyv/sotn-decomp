@@ -78,7 +78,7 @@
  "voice_set": "Набір голосів",
  "voice_set.help": "Голос і відповідний текст діалогів.",
  "music_source": "Музика",
- "music_source.help": "Музика з диска чи покращені файли.",
+ "music_source.help": "Музика з диска чи покращені файли. Подробиці в README.",
  "button_marks": "Значки кнопок",
  "button_marks.help": "Малюнки кнопок у меню.",
  "menu_confirm": "Підтвердження",
