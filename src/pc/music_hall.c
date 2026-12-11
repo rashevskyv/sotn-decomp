@@ -18,14 +18,15 @@
 #define CD_SECTORS_PER_SECOND 75
 #define XA_SECTORS_PER_SECOND (2 * CD_SECTORS_PER_SECOND)
 
+#define MUSIC_HALL_TRACK_LOCALIZED(number, pcm, jp, en, seconds, xa, uk, es)   \
+    {number, jp, en, SATURN_OGG(pcm), seconds, xa, uk, es},
 #define MUSIC_HALL_TRACK(number, pcm, jp, en, seconds, xa)                     \
-    {number, jp, en, SATURN_OGG(pcm), seconds, xa},
-#define PRISON_MUSIC(pcm)
+    MUSIC_HALL_TRACK_LOCALIZED(number, pcm, jp, en, seconds, xa, NULL, NULL)
 static const MusicHallTrack tracks[] = {
 #include "../../tools/datamaker/music_hall_tracks.inc"
 };
 #undef MUSIC_HALL_TRACK
-#undef PRISON_MUSIC
+#undef MUSIC_HALL_TRACK_LOCALIZED
 
 extern XaMusicConfig g_XaMusicConfigs[];
 extern s16 g_PlayingXaBgmId;

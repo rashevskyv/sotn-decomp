@@ -292,8 +292,12 @@ static void MhDrawPlayer(const MhPlace* at) {
         const float dy[] = {y, y + d, y + ph - d, y + ph};
 
         if (track) {
-            MhText(track->english, x + pw / 2, y + ph * 0.24f, 59.4f * s, 0,
-                   pw - 130 * s, TM_WHITE, false);
+            const char* name =
+                track->ukrainian
+                    ? TmWord(track->english, track->ukrainian, track->spanish)
+                    : track->english;
+            MhText(name, x + pw / 2, y + ph * 0.24f, 59.4f * s, 0, pw - 130 * s,
+                   TM_WHITE, g_Lang == PCLANG_UK && track->ukrainian);
         }
         // the status line in the serif font, as in the mock
         snprintf(line, sizeof(line), "%s  %02d  %02d:%02d", status, s_MhTrack,

@@ -156,9 +156,9 @@ def convert_sfx(args, game, stage, crt, bank, ids, out_dir, tmp):
 def convert_saturn_music(args):
     table = Path(__file__).resolve().parents[1] / "datamaker/music_hall_tracks.inc"
     rows = table.read_text(encoding="utf-8")
-    stems = re.findall(r'^MUSIC_HALL_TRACK\(\d+, "(SD[0-9A-F]{2})", .*, 0\)$',
-                       rows, re.MULTILINE)
-    stems += re.findall(r'^PRISON_MUSIC\("(SD[0-9A-F]{2})"\)$', rows, re.MULTILINE)
+    stems = re.findall(
+        r'^MUSIC_HALL_TRACK(?:_LOCALIZED)?\(\d+, "(SD[0-9A-F]{2})", .*, 0(?:, .*)?\)$',
+        rows, re.MULTILINE)
     out = Path(args.data) / "SATURN/music"
     out.mkdir(parents=True, exist_ok=True)
     count = 0

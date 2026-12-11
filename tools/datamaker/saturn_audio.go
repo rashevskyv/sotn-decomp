@@ -312,12 +312,12 @@ func convertCrtSfx(discDir, zeroBin, crtName string, bank byte, ids []int, outDi
 //go:embed music_hall_tracks.inc
 var musicHallTable string
 
-var saturnOnlyMusic = regexp.MustCompile(`(?m)^MUSIC_HALL_TRACK\(\d+, "(SD[0-9A-F]{2})", .*, 0\)$|^PRISON_MUSIC\("(SD[0-9A-F]{2})"\)$`)
+var saturnOnlyMusic = regexp.MustCompile(`(?m)^MUSIC_HALL_TRACK(?:_LOCALIZED)?\(\d+, "(SD[0-9A-F]{2})", .*, 0(?:, .*)?\)$`)
 
 func saturnMusicStems() []string {
 	var stems []string
 	for _, row := range saturnOnlyMusic.FindAllStringSubmatch(musicHallTable, -1) {
-		stems = append(stems, row[1]+row[2])
+		stems = append(stems, row[1])
 	}
 	return stems
 }

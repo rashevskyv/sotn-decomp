@@ -18,6 +18,8 @@ typedef struct MusicHallTrack {
     const char* file;
     double saturnSeconds;
     int ps1Id;
+    const char* ukrainian;
+    const char* spanish;
 } MusicHallTrack;
 
 // Track numbers run from 1 to TrackCount, including unavailable entries.

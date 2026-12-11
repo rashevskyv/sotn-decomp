@@ -43,6 +43,6 @@ MUSIC_HALL_TRACK(41, "SD2B", u8"Bloody Tears remix.2", "Bloody Tears remix 2", 1
 MUSIC_HALL_TRACK(42, "SD23", u8"Guardian", "Guardian", 70.7, 0)
 MUSIC_HALL_TRACK(43, "SD1D", u8"I AM THE WIND", "I Am the Wind", 280.2, 0x33C)
 
-// The two unlisted Cursed Prison sections share the stage music directory.
-PRISON_MUSIC("SD26")
-PRISON_MUSIC("SD27")
+// The two Cursed Prison themes follow the original Saturn list.
+MUSIC_HALL_TRACK_LOCALIZED(44, "SD26", u8"Chaconne c.moll A", "Chaconne c-moll A", 135.5, 0, u8"Чакона до мінор A", "Chacona en do menor A")
+MUSIC_HALL_TRACK_LOCALIZED(45, "SD27", u8"Chaconne c.moll B", "Chaconne c-moll B", 168.9, 0, u8"Чакона до мінор B", "Chacona en do menor B")

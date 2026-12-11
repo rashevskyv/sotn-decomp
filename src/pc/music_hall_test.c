@@ -171,7 +171,7 @@ int main(int argc, char** argv) {
     }
 
     int count = MusicHall_TrackCount();
-    assert(count == 43);
+    assert(count == 45);
     assert(!MusicHall_GetTrack(0) && !MusicHall_GetTrack(count + 1));
     assert(!MusicHall_Play(count + 1));
     for (int number = 1; number <= count; number++) {
@@ -233,7 +233,14 @@ int main(int argc, char** argv) {
         WaitForPlayback(41);
     }
     if (saturn) {
-        for (int track = 34; track <= 42; track++) {
+        for (int track = 34; track <= count; track++) {
+            const MusicHallTrack* entry = MusicHall_GetTrack(track);
+            if (entry->ps1Id) {
+                continue;
+            }
+            if (track >= 44) {
+                assert(entry->ukrainian && entry->spanish);
+            }
             assert(MusicHall_Play(track));
             WaitForPlayback(track);
         }

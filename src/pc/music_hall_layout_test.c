@@ -46,10 +46,10 @@ int main(void) {
         assert(x <= w * 0.0051f && x + 2000 * s >= w * 0.9949f);
         assert(y <= 4.6f && y + 1500 * s >= 895.4f);
     }
-    assert(MhWrap(1, -1, 43) == 43);
-    assert(MhWrap(43, 1, 43) == 1);
-    assert(MhWrap(5, 1, 43) == 6);
-    assert(MhWrap(5, -43, 43) == 5);
+    assert(MhWrap(1, -1, 45) == 45);
+    assert(MhWrap(45, 1, 45) == 1);
+    assert(MhWrap(43, 1, 45) == 44);
+    assert(MhWrap(5, -45, 45) == 5);
     puts("music hall layout: OK");
     return 0;
 }
