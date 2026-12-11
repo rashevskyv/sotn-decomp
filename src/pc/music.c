@@ -267,17 +267,28 @@ static void Free(Track* t) {
 
 // At exit (main.c PortShutdown): ends the decode threads. The PCM stays, as
 // the audio callback may still read it until SDL closes the device.
+static void Join(Track* t) {
+    if (t->saturn) {
+        SaturnMusic_Join(t->saturn);
+    } else if (t->thread) {
+        SDL_SetAtomicInt(&t->stop, 1);
+        SDL_WaitThread(t->thread, NULL);
+        t->thread = NULL;
+        fprintf(stderr, "[exit] music thread %03X joined\n", t->id);
+    }
+}
+
 void Music_Shutdown(void) {
     int i;
     for (i = 0; i < N_TRACKS; i++) {
-        if (tracks[i].saturn) {
-            SaturnMusic_Join(tracks[i].saturn);
-        } else if (tracks[i].thread) {
-            SDL_SetAtomicInt(&tracks[i].stop, 1);
-            SDL_WaitThread(tracks[i].thread, NULL);
-            tracks[i].thread = NULL;
-            fprintf(stderr, "[exit] music thread %03X joined\n", tracks[i].id);
-        }
+        Join(&tracks[i]);
+    }
+}
+
+// the Music Hall's track, at exit as Music_Shutdown
+void Music_JoinEnhancedPreview(EnhancedPreview* preview) {
+    if (preview->track) {
+        Join(preview->track);
     }
 }
 
@@ -536,7 +547,9 @@ static Track* OpenEnhancedFile(
             t->loop_b = frames;
         }
     }
-    if (rate != RATE || t->channels < 1 || t->channels > 2 || frames < RATE) {
+    // at most 10 minutes, as saturn_music.c: a bad header asks for gigabytes
+    if (rate != RATE || t->channels < 1 || t->channels > 2 || frames < RATE ||
+        frames > 10 * 60 * RATE) {
         return Drop(t);
     }
     t->frames = frames;
@@ -547,6 +560,9 @@ static Track* OpenEnhancedFile(
     }
     if (t->loop_b > t->frames || t->loop_a >= t->loop_b) {
         t->loop_a = t->loop_b = 0;
+    }
+    if (t->loop_b && t->start >= t->loop_b) { // the file may end at loop_b
+        t->start = 0;
     }
     if (ps1Loop && !TableLoop(t)) {
         if (!missing_logged[id - 0x300]) {

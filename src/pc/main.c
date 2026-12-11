@@ -107,6 +107,7 @@ static void printAllowedParams(const char* allowedValues[], int n) {
 // waiting would run on into the next homebrew (C165). Safe to call twice.
 void Editor_Shutdown(void);
 void Music_Shutdown(void);
+void MusicHall_Shutdown(void);
 static PsyzOverlayDestroyCB s_PrevDestroy;
 static void PortShutdown(void) {
     static bool done;
@@ -117,6 +118,7 @@ static void PortShutdown(void) {
     Editor_Shutdown();
     Haptic_Shutdown();
     GlitchRing_Shutdown();
+    MusicHall_Shutdown();
     Music_Shutdown();
     fprintf(stderr, "[exit] port threads and sockets closed\n");
 }

@@ -3177,6 +3177,9 @@ static void SerifText(int x, int y, const char* s, u8 r, u8 g, u8 b) {
     int c;
     for (; (u8)*s != 0xFF; s++) {
         if ((u8)*s == MARK_ESC) {
+            if ((u8)s[1] == 0xFF) { // a damaged text: no mark after it
+                break;
+            }
             s++;
             x += Mark(x, y, *s - 1) + 1;
             continue;
@@ -6044,9 +6047,11 @@ static int MoveStatLines(
     int x, int y, MoveStats stats, int* width, bool draw) {
     static const u8 color[3][3] = {
         {120, 224, 120}, {244, 96, 80}, {242, 211, 145}};
-    // {, } and ~ are the 5x7 cells of the Cyrillic П, Ш and с
+    // {, } and ~ are the 5x7 cells of the Cyrillic П, Ш and с (uk only;
+    // es has the serif cells too, but Latin labels)
+    const bool cyr = uk && g_Lang == PCLANG_UK;
     const int* values[2] = {stats.mp, stats.damage};
-    const char* label[2] = {uk ? "M{" : "MP", uk ? "}k" : "Dmg"};
+    const char* label[2] = {cyr ? "M{" : uk ? "PM" : "MP", cyr ? "}k" : "Dmg"};
     int lines = 0, max = 0;
     for (int i = 0; i < 3; i++) {
         char text[32];
@@ -6071,7 +6076,7 @@ static int MoveStatLines(
                 n += snprintf(text + n, sizeof(text) - n, "%c%d",
                               uk ? ',' : '.', tenths % 10);
             }
-            snprintf(text + n, sizeof(text) - n, " %s", uk ? "~" : "s");
+            snprintf(text + n, sizeof(text) - n, " %s", cyr ? "~" : "s");
         }
         if (draw) {
             Text(x, y + lines * MOVE_STAT_ROW, text, color[i][0], color[i][1],

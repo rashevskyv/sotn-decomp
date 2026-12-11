@@ -32,6 +32,7 @@ bool MusicHall_Play(int number);
 void MusicHall_Pause(bool paused);
 // StopTrack ends the track only: the title music stays suspended until Stop.
 void MusicHall_StopTrack(void);
+void MusicHall_Shutdown(void);
 void MusicHall_Stop(void);
 bool MusicHall_Next(void);
 bool MusicHall_Previous(void);

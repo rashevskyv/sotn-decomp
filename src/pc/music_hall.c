@@ -217,6 +217,15 @@ void MusicHall_StopTrack(void) {
     s_Paused = false;
 }
 
+// At exit (main.c PortShutdown): the decode threads end; the PCM stays for
+// the audio callback, as in Music_Shutdown
+void MusicHall_Shutdown(void) {
+    if (s_Stream) {
+        SaturnMusic_Join(s_Stream);
+    }
+    Music_JoinEnhancedPreview(&s_Enhanced);
+}
+
 void MusicHall_Stop(void) {
     MusicHall_StopTrack();
     if (s_OwnsCd) {

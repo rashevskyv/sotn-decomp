@@ -112,7 +112,12 @@ s32 MemcardParse(s32 nPort, s32 nCard) {
         }
     } else if (g_MemcardStep == 1) {
         dirent = &g_MemcardInfo[nPort].entries[g_MemcardBlockRead];
+#ifdef PLATFORM_PSYZ
+        // a save folder can hold more files than the 15 blocks of a card
+        if (g_MemcardBlockRead < BLOCK_PER_CARD && nextfile(dirent) == dirent) {
+#else
         if (nextfile(dirent) == dirent) {
+#endif
             g_MemcardBlockRead++;
             return -1;
         } else {

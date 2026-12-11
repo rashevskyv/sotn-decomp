@@ -115,8 +115,8 @@ static u8 s_Col0;
 // ("SOTNPRL1", u32 first column, u32 n, n x u16 map, u32 size, the script
 // bytes with a last 0). Without a good file the English scroll stays.
 static void LoadPrologue(void) {
-    const u8* f;
-    unsigned int len, n, size, i;
+    const u8 *f, *script;
+    unsigned int len, n, size, i, glyphs;
     s_Script = NULL;
     s_MapLen = 0;
     if (g_Lang == PCLANG_UK) {
@@ -143,12 +143,26 @@ static void LoadPrologue(void) {
     if (!size || size > len - 20 - n * 2 || f[20 + n * 2 + size - 1]) {
         return;
     }
+    // func_801B1298: the first line ends with a 1 and has at most the 48
+    // glyphs of D_801BEE90; every line break (1, 2) has its column byte
+    // before the last 0
+    script = f + 20 + n * 2;
+    for (i = 0, glyphs = 0; script[i] != 1; i++) {
+        if (i >= size - 1 || (script[i] != ' ' && ++glyphs > LEN(D_801BEE90))) {
+            return;
+        }
+    }
+    for (; script[i]; i++) {
+        if ((script[i] == 1 || script[i] == 2) && ++i >= size - 1) {
+            return;
+        }
+    }
     for (i = 0; i < n; i++) {
         s_Map[i] = f[16 + i * 2] | f[17 + i * 2] << 8;
     }
     s_MapLen = n;
     s_Col0 = f[8];
-    s_Script = f + 20 + n * 2;
+    s_Script = script;
 }
 #endif
 

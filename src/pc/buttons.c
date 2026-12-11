@@ -157,10 +157,15 @@ static const char* Find(const char* const* t, int n, char c) {
 
 static int Width(u8 shape) { return shape == DISC || shape == DPAD ? 11 : 15; }
 
-int Buttons_Width(int b) { return Width(sets[g_ButtonSet][b].shape); }
+// b comes from menu text, also of a language pack: a bad mark is a blank
+int Buttons_Width(int b) {
+    return (unsigned)b < BUTTON_MARKS ? Width(sets[g_ButtonSet][b].shape) : 0;
+}
 
 char Buttons_FaceLetter(int b) {
-    return (char)toupper((unsigned char)sets[g_ButtonSet][b].text[0]);
+    return (unsigned)b < BUTTON_MARKS
+               ? (char)toupper((unsigned char)sets[g_ButtonSet][b].text[0])
+               : '?';
 }
 
 static int Disc(int x, int y) {
@@ -168,6 +173,10 @@ static int Disc(int x, int y) {
 }
 
 int Buttons_Rows(int set, int b, u8 px[11][16]) {
+    if ((unsigned)set >= BUTTON_SETS || (unsigned)b >= BUTTON_MARKS) {
+        memset(px, 0, 11 * 16);
+        return 0;
+    }
     u8 shape = sets[set][b].shape, ink = sets[set][b].ink;
     const char* t = sets[set][b].text;
     const char* g;

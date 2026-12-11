@@ -534,6 +534,12 @@ void PortIni_Load(const char* path) {
     g_BalanceSet = -1; // not set by sotn.ini yet
     if (file) {
         while (fgets(line, sizeof(line), file)) {
+            // the rest of a longer line is no line of its own
+            if (!strchr(line, '\n')) {
+                int c;
+                while ((c = fgetc(file)) != EOF && c != '\n') {
+                }
+            }
             ReadLine(line);
         }
         fclose(file);

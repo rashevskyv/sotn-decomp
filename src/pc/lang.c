@@ -553,7 +553,12 @@ void Lang_Init(void) {
         Swap((const char**)&g_SpellDefs[i].description, T_SPELL_DESC, 0);
     }
     for (i = 0; i < LEN(g_RelicDefs); i++) {
+        const char* name = g_RelicDefs[i].name;
         Swap(&g_RelicDefs[i].name, T_RELIC_NAME, 0);
+        // func_800F9E18 (dra/menu.c) copies a name into 64 bytes
+        if (g_RelicDefs[i].name && strlen(g_RelicDefs[i].name) >= 64) {
+            g_RelicDefs[i].name = name;
+        }
         Swap((const char**)&g_RelicDefs[i].desc, T_RELIC_DESC, 0);
     }
     for (i = 1; i < 7; i++) {

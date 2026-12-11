@@ -31,4 +31,5 @@ typedef struct {
 bool Music_EnhancedAvailable(const char* stem);
 EnhancedPreview Music_OpenEnhancedPreview(const char* stem, int id);
 void Music_CloseEnhancedPreview(EnhancedPreview* preview);
+void Music_JoinEnhancedPreview(EnhancedPreview* preview);
 #endif
