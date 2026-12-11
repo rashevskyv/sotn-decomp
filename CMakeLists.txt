@@ -7,7 +7,13 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(ENABLE_SATURN_STAGES "Build the Saturn stage PC ports and connectors" OFF)
-option(USE_SATURN_MARIA "Saturn Maria as a second playable character" ON)
+set(SATURN_MARIA_PRG "${CMAKE_SOURCE_DIR}/disks/saturn/MARIA.PRG")
+set(SATURN_MARIA_CHR "${CMAKE_SOURCE_DIR}/disks/saturn/MARIA.CHR")
+if(EXISTS "${SATURN_MARIA_PRG}" AND EXISTS "${SATURN_MARIA_CHR}")
+    option(USE_SATURN_MARIA "Saturn Maria as a playable character" ON)
+else()
+    option(USE_SATURN_MARIA "Saturn Maria as a playable character" OFF)
+endif()
 
 if(MSVC)
     cmake_policy(SET CMP0091 NEW)
@@ -324,11 +330,7 @@ else()
     option(USE_PLAYER_MARIA "PSP Maria as a playable character" OFF)
 endif()
 
-if(USE_SATURN_MARIA AND NOT USE_PLAYER_MARIA)
-    message(FATAL_ERROR "USE_SATURN_MARIA needs USE_PLAYER_MARIA")
-endif()
-
-if(ENABLE_SATURN_STAGES OR USE_PLAYER_MARIA)
+if(ENABLE_SATURN_STAGES OR USE_PLAYER_MARIA OR USE_SATURN_MARIA)
     find_program(GO_BIN go REQUIRED)
     file(GLOB_RECURSE SATURN_ASSETS_SOURCES CONFIGURE_DEPENDS
         "${CMAKE_SOURCE_DIR}/tools/saturn/assets/src/*.rs")
@@ -3153,8 +3155,6 @@ if(USE_SATURN_MARIA)
     set(SATURN_MARIA_PC_MANIFEST "${SATURN_MARIA_PC_GEN_DIR}/manifest.json")
     set(SATURN_MARIA_PC_GFX_HEADER
         "${SATURN_MARIA_PC_GEN_DIR}/sat_maria_pc_gfx.h")
-    set(SATURN_MARIA_PRG "${CMAKE_SOURCE_DIR}/disks/saturn/MARIA.PRG")
-    set(SATURN_MARIA_CHR "${CMAKE_SOURCE_DIR}/disks/saturn/MARIA.CHR")
     if(EXISTS "${SATURN_MARIA_PRG}" AND EXISTS "${SATURN_MARIA_CHR}")
         add_custom_command(
             OUTPUT "${SATURN_MARIA_PC_GFX_HEADER}"

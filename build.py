@@ -515,6 +515,8 @@ def main():
         step("extract PSP text and voice", extract_psp_text)
         es = step("Spanish language pack", spanish_pack, found["pspeu"]) if "pspeu" in found else None
         saturn = all(os.path.exists(os.path.join(DISKS, "saturn", f)) for f in ("0.BIN", "GAME.PRG"))
+        saturn_maria = all(os.path.exists(os.path.join(DISKS, "saturn", f))
+                           for f in ("MARIA.PRG", "MARIA.CHR"))
         maria = all(os.path.exists(os.path.join(DISKS, "pspeu", f)) for f in PSP_FILES)
         for version, flag in (("pspeu", maria), ("saturn", saturn)):
             if not flag:
@@ -525,7 +527,7 @@ def main():
         on = {True: "ON", False: "OFF"}
         common = ["-DENABLE_ASAN=OFF", "-DPSYZ_RENDERER=sdl3_gl",
                   f"-DENABLE_SATURN_STAGES={on[saturn]}", f"-DSATURN_STAGE_AUDIO={on[saturn]}",
-                  f"-DUSE_PLAYER_MARIA={on[maria]}"]
+                  f"-DUSE_PLAYER_MARIA={on[maria]}", f"-DUSE_SATURN_MARIA={on[saturn_maria]}"]
         common.append("-DSOTN_LANG_MEDIA=" + (os.path.dirname(uk_art[0]) if uk_art else ""))
         if pc:
             build = step("build pc", cmake, "pc", common + ["-DPSYZ_STATIC_MODULES=ON", "-DSOTN_PC_DATA_DIR=data"])
