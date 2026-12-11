@@ -781,13 +781,20 @@ static const char* D_us_80181310[] = {
 // the description bar (stock x 8..248) grows to x -64..320; its text keeps
 // its 240 texels and moves with the bar's left edge
 #define SHOP_DESC_W MAX(SHOP_G - 4, 0)
-// The compare window is taller (9 rows): the item list goes 16 up, the
-// description bar 15 down (the scroll arrow under the list stays clear of
-// the compare window).
-// (the stage clip starts at row 20, so the list window top stays at row 21)
+// The compare window is taller (9 rows): the item list goes 3 up (the stage
+// clip starts at row 20, so the list window top stays at row 21), the
+// description bar down.
 #define SHOP_LIST_DY 3
-// 4:3: 4 down, so the bar ends on the PS1 clip (row 227)
-#define SHOP_DESC_DY (WIDE_X ? 15 : 4)
+// 4:3: 4 down, so the bar (22 rows, half height SHOP_DESC_H) ends on the
+// PS1 clip (row 227).
+// Wide: the room's PS1 clip (rows 20..227) holds no 22 rows under the
+// compare window. The bar shows only its texture rows SHOP_DESC_V..+12,
+// the text rows (6..16) and one above: rows 215..227, its top edge on the
+// compare window's bottom edge, 2 rows up (SHOP_CMP_B).
+#define SHOP_DESC_DY (WIDE_X ? 9 : 4)
+#define SHOP_DESC_H (WIDE_X ? 6 : 11)
+#define SHOP_DESC_V (WIDE_X ? 5 : 0)
+#define SHOP_CMP_B (WIDE_X ? 1 : 3)
 // The compare window. Its prims draw into the list's offscreen page (u =
 // prim x, v = prim y = screen y), and the page shows at x u + SHOP_CMP_D on
 // screen: the window's right edge on x 320. The content is u 36..252 (216
@@ -1080,6 +1087,7 @@ static void ShopGold(Primitive* prim) {
 #define SHOP_OT(p) (p)
 #define SHOP_LIST_DY 0
 #define SHOP_DESC_DY 0
+#define SHOP_DESC_H 11
 #define SHOP_DESC_X(prim, bar)
 #define SHOP_LIST_HW 0x74
 #define SHOP_SEL_MODE DRAW_COLORS
@@ -3592,7 +3600,7 @@ void func_us_801B4830(Entity* self) {
                     prim->y2 = prim->y3 = 0xCA;
 #ifdef PLATFORM_PSYZ
                     prim->y0 = prim->y1 = SHOP_CMP_Y0 - 3;
-                    prim->y2 = prim->y3 = SHOP_CMP_Y1 + 3;
+                    prim->y2 = prim->y3 = SHOP_CMP_Y1 + SHOP_CMP_B;
 #endif
                     prim->priority = SHOP_OT(0xBF);
                     prim->drawMode = DRAW_HIDE;
@@ -4043,6 +4051,10 @@ void func_us_801B5068(Entity* self) {
                     prim->u1 = prim->u3 = 0xF0;
                     prim->v0 = prim->v1 = 0x80;
                     prim->v2 = prim->v3 = 0x96;
+#ifdef PLATFORM_PSYZ
+                    prim->v0 = prim->v1 = 0x80 + SHOP_DESC_V;
+                    prim->v2 = prim->v3 = prim->v0 + SHOP_DESC_H * 2;
+#endif
                     prim->priority = SHOP_OT(0xBE);
                     prim->drawMode = DRAW_HIDE;
                 } else if (i == 5) {
@@ -4074,8 +4086,8 @@ void func_us_801B5068(Entity* self) {
                     prim->tpage = 0x10;
                     prim->u0 = prim->u2 = 0;
                     prim->u1 = prim->u3 = SHOP_DESC_W2;
-                    prim->v0 = prim->v1 = SHOP_DESC_V2 & 0xFF;
-                    prim->v2 = prim->v3 = prim->v0 + 0x16;
+                    prim->v0 = prim->v1 = (SHOP_DESC_V2 & 0xFF) + SHOP_DESC_V;
+                    prim->v2 = prim->v3 = prim->v0 + SHOP_DESC_H * 2;
                     prim->priority = SHOP_OT(0xBE);
                     prim->drawMode = DRAW_HIDE;
 #endif
@@ -4157,7 +4169,7 @@ void func_us_801B5068(Entity* self) {
             prim->x1 = 0xF8 - offset;
             prim->x3 = offset + 0xF8;
             SHOP_DESC_X(prim, i);
-            offset = (rsin(self->ext.et_801B6F30.unk7E) * 11) / 0x1000;
+            offset = (rsin(self->ext.et_801B6F30.unk7E) * SHOP_DESC_H) / 0x1000;
             prim->y0 = prim->y1 = 0xD4 + SHOP_DESC_DY - offset;
             prim->y2 = prim->y3 = offset + 0xD4 + SHOP_DESC_DY;
             if (i) {
@@ -4224,7 +4236,7 @@ void func_us_801B5068(Entity* self) {
             prim->x1 = 0xF8 - offset;
             prim->x3 = offset + 0xF8;
             SHOP_DESC_X(prim, i);
-            offset = (rsin(self->ext.et_801B6F30.unk7E) * 11) / 0x1000;
+            offset = (rsin(self->ext.et_801B6F30.unk7E) * SHOP_DESC_H) / 0x1000;
             prim->y0 = prim->y1 = 0xD4 + SHOP_DESC_DY - offset;
             prim->y2 = prim->y3 = offset + 0xD4 + SHOP_DESC_DY;
             if (i) {
