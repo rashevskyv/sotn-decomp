@@ -1,7 +1,7 @@
 {
  "EQUIP_NAME": {
   "Astral dagger": "Daga astral",
-  "Kusai meshi": "Rancho carcel.",
+  "Kusai meshi": "Rancho prisión",
   "Forest shield": "Escudo bosque",
   "Twin blade axe": "Hacha doble"
  },
@@ -48,7 +48,7 @@
   "blocks available．": "bloques libres．",
   "  Memory card": "  Memory Card",
   "  format error．": "  error formato．",
-  "Obtained ": "Tienes ",
+  "Obtained ": "Obtienes ",
   "Saved as C．": "Guardado como C．",
   "No free file for": "Sin archivo libre",
   "a cheat save．": "para trucos．"
@@ -56,7 +56,7 @@
  "MSGBOX": {
   "Magically sealed\\x81\\x44": "Sellado por magia.",
   "Mist could pass\\x81\\x44": "La niebla podría pasar.",
-  "I have nothing to do\\x01with this wall\\x81\\x44\\x81\\x44\\x81\\x44": "No tengo nada que hacer/con este muro...",
+  "I have nothing to do\\x01with this wall\\x81\\x44\\x81\\x44\\x81\\x44": "No puedo hacer nada/con este muro...",
   "Something appeared near\\x01to the wooden bridge\\x81\\x44": "Algo ha aparecido junto/al puente de madera."
  }
 }

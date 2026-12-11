@@ -42,7 +42,7 @@ PS1 = {
     },
     "st/cen/cutscene_data.yaml": {
         3: "Así que era un\nBelmont, después\nde todo...",
-        6: "Lo sé.\nBueno... toma.\nLlévate esto.",
+        6: "Lo sé.\nBueno... tomad.\nLlevaos esto.",
         7: "¿Qué es esto?",
         9: "Gracias.\nEntonces, será mejor\nque reces por el alma\nde tu amigo.",
     },
@@ -66,7 +66,7 @@ PS1 = {
         6: "¡Madre! ¡No!...\n¡Por favor! ¡No!...",
         7: "¡Sí, Alucard! Mírame\nmorir y recuerda\nsiempre las últimas\npalabras que te digo...",
         9: "Debes despreciar a\nlos humanos. Han\nde ser tus presas.",
-        21: "¡Criatura oscura!\nHuelo tu sangre.\nEres un vampiro...\nAcaso serás...",
+        21: "¡Criatura oscura!\nHuelo tu sangre.\nEres un vampiro...\n¿Acaso serás...?",
     },
     "st/no3/cutscene_data.yaml": {
         0: "¡Ah, Alucard!\n¿Qué te trae\npor aquí?",
