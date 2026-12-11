@@ -220,7 +220,7 @@ int main(int argc, char** argv) {
 
     if (saturn || ps1) {
         assert(MusicHall_Previous());
-        WaitForPlayback(ps1 ? 43 : 42);
+        WaitForPlayback(ps1 ? 43 : 45);
         assert(MusicHall_Next());
         WaitForPlayback(first);
         assert(MusicHall_Play(ps1 ? 5 : 36));
