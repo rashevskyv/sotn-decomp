@@ -31,6 +31,35 @@ int Voice_SetAvailable(int v) {
     return f != NULL;
 }
 
+// The PSP Maria boss scene (src/st/cen/e_maria_pc.c): its lines are the PSP
+// game's in every voice set. voice/<set>/boss/<PSP id>.pcm, from
+// tools/voicepack/extract_boss_voice.py; jp falls back to the psp clip.
+// The scene plays a carrier XA id; Voice_Open swaps in the armed clip.
+static char boss_clip[40];
+
+bool Voice_BossClip(s32 pspId) {
+    static const char* sets[] = {"jp", "psp"};
+    FILE* f;
+    s32 i;
+
+    boss_clip[0] = 0;
+    if (pspId <= 0) { // the scene's start: drop a clip no read took
+        return false;
+    }
+    for (i = g_VoiceSet == VOICE_JP ? 0 : 1; i < LEN(sets); i++) {
+        snprintf(boss_clip, sizeof(boss_clip), "voice/%s/boss/%03X.pcm",
+                 sets[i], pspId);
+        f = fopen(boss_clip, "rb");
+        if (f) {
+            fclose(f);
+            return true;
+        }
+    }
+    fprintf(stderr, "[voice] boss 0x%03X: no clip, silent\n", pspId);
+    boss_clip[0] = 0;
+    return false;
+}
+
 // CdSoundCommand4, before its CdlReadN, for every XA id. Arms the clip for
 // that read and returns its length in vsyncs; 0: play the US sector.
 s32 Voice_Open(s32 id, s32 isVoice) {
@@ -40,6 +69,13 @@ s32 Voice_Open(s32 id, s32 isVoice) {
     Psyz_CdSetPcmOverride(NULL); // drop a clip that no read took
     if (!isVoice || id < 0x358) {
         return 0;
+    }
+    if (boss_clip[0]) {
+        size = Psyz_CdSetPcmOverride(boss_clip);
+        fprintf(stderr, "[voice] boss id=0x%03X file %s: %s\n", id, boss_clip,
+                size > 0 ? "ok" : "missing");
+        boss_clip[0] = 0;
+        return size > 0 ? size / 1260 : 0;
     }
     if (g_VoiceSet == VOICE_PS1) {
         fprintf(stderr, "[voice] set=ps1 id=0x%03X file us xa: ok\n", id);

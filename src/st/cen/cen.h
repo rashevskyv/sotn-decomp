@@ -141,11 +141,20 @@ extern ObjInit D_8018125C[];
 
 #include "../../maria/maria_common.h"
 
-#if TARGET == TARGET_PSP
+#if TARGET == TARGET_PSP || defined(MARIA_BOSS_PSP)
+// MARIA_BOSS_PSP: the PC build of the PSP Maria boss (e_maria_pc.c). Her
+// palette, VRAM and draw slots there follow sotn-ultimate's PS1 build of the
+// same fight (renanbianchi/sotn-ultimate, AGPL-3.0, cen_mod_psp_weapons.h):
+// on PC as on the PS1, Alucard holds the PSP's slots.
 enum MarPalette {
     /* 0x812E */ PAL_UNK_812E = 0x812E,
     /* 0x812F */ PAL_UNK_812F,
+#ifdef MARIA_BOSS_PSP
+    // stage palettes CEN does not use (its own: 0x200-0x210, 0x223)
+    PAL_MARIA = 0x8240,
+#else
     /* 0x8130 */ PAL_MARIA = 0x8130,
+#endif
     /* 0x8131 */ PAL_WPN_OWL,
     /* 0x8132 */ PAL_WPN_TURTLE,
     /* 0x8133 */ PAL_WPN_TURTLE_CRASH,
@@ -170,11 +179,63 @@ enum MarAnimset {
 };
 
 #define MAR_SFX_OFFSET 21
+// the weapons' VRAM blocks (unk5A = tpage << 2 | quadrant of a 128x128 4bpp
+// block) and her body's image slot (unk5A; the afterimages the next 3) with
+// the g_PlayerDraw entry that colours it. On PC slot 0xC and the PSP blocks
+// are Alucard's: stage sprite pages 18/19 (x 0x80-0xFF, y 0x100-0x1FF) and
+// slot 8, as sotn-ultimate's PS1 build
+#ifdef MARIA_BOSS_PSP
+#define MAR_UNK5A_CRASH 0x48    // x 0x80 y 0x100
+#define MAR_UNK5A_CARDINAL 0x49 // x 0xA0 y 0x100
+#define MAR_UNK5A_OWL 0x4A      // x 0x80 y 0x180
+#define MAR_UNK5A_CAT 0x4B      // x 0xA0 y 0x180
+#define MAR_UNK5A_TURTLE 0x4C   // x 0xC0 y 0x100
+#define MAR_UNK5A_DRAGON 0x4D   // x 0xE0 y 0x100
+#define MAR_UNK5A_DOLL 0x4E     // x 0xC0 y 0x180
+#define MAR_UNK5A_BODY 8
+#define MAR_PLDRAW_BODY 8
+// MarMain tests the hit palettes for bit 0x200, which the PC PAL_MARIA has
+#define MAR_HIT_PAL 0x8130
+#else
+#define MAR_UNK5A_TURTLE 0x50
+#define MAR_UNK5A_CARDINAL 0x51
+#define MAR_UNK5A_CAT 0x54
+#define MAR_UNK5A_DRAGON 0x55
+#define MAR_UNK5A_OWL 0x58
+#define MAR_UNK5A_DOLL 0x59
+#define MAR_UNK5A_CRASH 0x5C
+#define MAR_UNK5A_BODY 0xC
+#define MAR_PLDRAW_BODY 5
+#define MAR_HIT_PAL PAL_MARIA
+#endif
+#define MAR_TPAGE(unk5A) ((unk5A) >> 2)
+#ifdef MARIA_BOSS_PSP
+#define MAR_CALC_DAMAGE(damage) MariaBossDamage(damage)
+#else
+#define MAR_CALC_DAMAGE(damage) g_api.CalcPlayerDamageMaria(damage)
+#endif
 #define MARIA g_Entities[STAGE_ENTITY_START]
 #define MARIA_AFTERIMAGE_1 g_Entities[STAGE_ENTITY_START + E_AFTERIMAGE_1]
 #define MARIA_AFTERIMAGE_2 g_Entities[STAGE_ENTITY_START + E_AFTERIMAGE_2]
 #define MARIA_AFTERIMAGE_3 g_Entities[STAGE_ENTITY_START + E_AFTERIMAGE_3]
 extern PlayerState g_Maria;
+#ifdef MARIA_BOSS_PSP
+// e_maria_pc.c: the PC glue of the boss
+// the PSP engine's own damage (wall slams) on her, not on Alucard's g_Status
+bool MariaBossDamage(DamageParam* damage);
+extern bool g_CenPsp;            // the PSP scene in this visit (maria_boss)
+u8* MariaBossScript(s32 params); // the PSP script of a scene (cutscene.c)
+s32 MariaBossVoice(s32 pspId);   // its carrier XA id, 0: no clip
+#endif
+#ifdef MARIA_BOSS_PSP_ENGINE // the e_maria_*.c of the boss (CMakeLists.txt)
+#define FntPrint(...) ((void)0) // the PSP's debug text
+// her PSP voice and animal sounds: the ids the PC banks hold
+s32 MariaBossSfx(s32 sfxId);
+#define PlaySfx(id) PlaySfx(MariaBossSfx(id))
+// the boss update; e_maria_pc.c dispatches E_BOSS_MARIA to it or to the
+// PS1 Maria of e_maria.c
+#define EntityMaria EntityMariaPsp
+#endif
 #endif
 
 #endif

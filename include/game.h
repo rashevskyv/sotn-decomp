@@ -1137,6 +1137,7 @@ extern int g_VoiceSet;
 extern const char* const g_VoiceSetNames[VOICE_COUNT];
 int Voice_SetAvailable(int v); // 1: the set can be offered (voice.c)
 s32 Voice_Open(s32 id, s32 isVoice);
+bool Voice_BossClip(s32 pspId); // arms the PSP Maria boss line; 0: no clip
 // Music files music/<ID>.mp3|flac in place of the XA (src/pc/music.c)
 s32 Music_Start(s32 id, s32 mode);
 s32 Music_Loop(void);

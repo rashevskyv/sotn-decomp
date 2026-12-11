@@ -3513,6 +3513,64 @@ add_overlay(dai ${SOURCE_FILES_STAGE_DAI})
 add_overlay(rdai ${SOURCE_FILES_STAGE_RDAI})
 add_overlay(np3 ${SOURCE_FILES_STAGE_NP3})
 add_overlay(cen ${SOURCE_FILES_STAGE_CEN})
+# The PSP Maria boss fight in the Castle Center (research/maria_boss): her
+# engine (src/st/cen/e_maria_*.c) with her art, palettes, blueprints and
+# scene scripts from the PSP cen.bin, made in the build dir (not in git).
+# The ini key maria_boss turns the fight on at run time; off: the PS1 scene.
+set(CEN_PSP_BIN
+    "${CMAKE_SOURCE_DIR}/disks/pspeu/PSP_GAME/USRDIR/res/ps/PSPBIN/cen.bin")
+if(EXISTS "${CEN_PSP_BIN}" AND USE_PLAYER_MARIA AND ENABLE_SATURN_STAGES)
+    option(USE_MARIA_BOSS_PSP "PSP Maria boss fight in the Castle Center" ON)
+else()
+    option(USE_MARIA_BOSS_PSP "PSP Maria boss fight in the Castle Center" OFF)
+endif()
+if(USE_MARIA_BOSS_PSP)
+    if(NOT EXISTS "${CEN_PSP_BIN}" OR NOT USE_PLAYER_MARIA
+       OR NOT ENABLE_SATURN_STAGES)
+        message(FATAL_ERROR "USE_MARIA_BOSS_PSP needs ${CEN_PSP_BIN}, "
+            "USE_PLAYER_MARIA and ENABLE_SATURN_STAGES")
+    endif()
+    set(CEN_PSP_GEN_DIR "${CMAKE_BINARY_DIR}/cen_psp")
+    set(_cen_psp_h "${CEN_PSP_GEN_DIR}/st/cen/gen/maria_spr.h")
+    add_custom_command(
+        OUTPUT "${_cen_psp_h}"
+        COMMAND sh tools/cen_psp_gen.sh "${SOTN_ASSETS_HOST_BIN}" "${CEN_PSP_GEN_DIR}"
+        DEPENDS "${SOTN_ASSETS_HOST_BIN}" "${CEN_PSP_BIN}" "${MARIA_BIN}"
+                tools/cen_psp_gen.sh config/assets.pspeu.yaml
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+        VERBATIM
+        COMMENT "PSP Maria boss headers from the PSP cen.bin")
+    set(SOURCE_FILES_CEN_MARIA_PSP
+        src/st/cen/e_maria_anims.c
+        src/st/cen/e_maria_blueprints.c
+        src/st/cen/e_maria_cardinal.c
+        src/st/cen/e_maria_collision.c
+        src/st/cen/e_maria_debug.c
+        src/st/cen/e_maria_dragon.c
+        src/st/cen/e_maria_load.c
+        src/st/cen/e_maria_main.c
+        src/st/cen/e_maria_psp.c
+        src/st/cen/e_maria_sensors.c
+        src/st/cen/e_maria_setstep.c
+        src/st/cen/e_maria_step.c
+        src/st/cen/e_maria_subweapons.c
+        src/st/cen/e_maria_utils.c
+        src/st/cen/spritebanks.c)
+    # the PC glue and the PSP build of the chamber scene
+    set(SOURCE_FILES_CEN_MARIA_PC
+        src/st/cen/e_maria_pc.c
+        src/st/cen/e_chamber_psp.c)
+    target_sources(cen PRIVATE ${SOURCE_FILES_CEN_MARIA_PSP}
+                               ${SOURCE_FILES_CEN_MARIA_PC})
+    set_source_files_properties(${SOURCE_FILES_CEN_MARIA_PSP} PROPERTIES
+        INCLUDE_DIRECTORIES "${CEN_PSP_GEN_DIR}/st/cen"
+        COMPILE_DEFINITIONS MARIA_BOSS_PSP_ENGINE
+        OBJECT_DEPENDS "${_cen_psp_h}")
+    set_source_files_properties(${SOURCE_FILES_CEN_MARIA_PC} PROPERTIES
+        INCLUDE_DIRECTORIES "${CEN_PSP_GEN_DIR}/st/cen"
+        OBJECT_DEPENDS "${_cen_psp_h}")
+    target_compile_definitions(cen PRIVATE MARIA_BOSS_PSP)
+endif()
 add_overlay(no4 ${SOURCE_FILES_STAGE_NO4})
 add_overlay(are ${SOURCE_FILES_STAGE_ARE})
 add_overlay(rare ${SOURCE_FILES_STAGE_RARE})
