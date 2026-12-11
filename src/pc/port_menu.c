@@ -86,7 +86,6 @@ enum {
 extern int g_WarpMapPick; // warp_map
 #define CHEAT_PS1_ITEMS_HELP_WORD 351 // ALL ITEMS without the Saturn files
 #define P_SKELETON_LEADER 267 // tools/lang/uk/ua_port.json
-#define P_MARIA 46 // "Maria": the boss list's PSP Maria fight
 #define P_MARIA_PSP 280 // the CHARACTER values of the two Marias
 #define P_MARIA_SATURN 281
 enum {
@@ -4406,7 +4405,8 @@ static void AddEnemy(char* line, int id) {
         AddW(line, P_SKELETON_LEADER, "Skeleton leader");
         return;
     }
-    // CEN fills Maria's record (e_maria_pc.c); the Saturn stages reuse 400
+    // CEN fills Maria's record (e_maria_pc.c); the Saturn stages reuse 400.
+    // P_MARIA (enum below): the CHARACTER value "Maria"
     if (id == ENEMY_MARIA) {
         AddW(line, P_MARIA, "Maria");
         return;
