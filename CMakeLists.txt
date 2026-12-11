@@ -3566,10 +3566,35 @@ if(USE_MARIA_BOSS_PSP)
         INCLUDE_DIRECTORIES "${CEN_PSP_GEN_DIR}/st/cen"
         COMPILE_DEFINITIONS MARIA_BOSS_PSP_ENGINE
         OBJECT_DEPENDS "${_cen_psp_h}")
+    # the scene in uk, es and with the Japanese voice (tools/lang)
+    set(_cen_psp_text "${CEN_PSP_GEN_DIR}/st/cen/gen/maria_boss_text.h")
+    add_custom_command(
+        OUTPUT "${_cen_psp_text}"
+        COMMAND "${SOTN_PYTHON3}" -B tools/lang/maria_boss_text.py
+                "${CEN_PSP_GEN_DIR}/st/cen/gen"
+        DEPENDS "${_cen_psp_h}" tools/lang/maria_boss_text.py
+                tools/lang/maria_boss_text.json tools/lang/uk/glyphs.json
+                tools/lang/es/glyphs.json tools/lang/sotn_lang.py
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+        VERBATIM
+        COMMENT "PSP Maria boss scene text")
     set_source_files_properties(${SOURCE_FILES_CEN_MARIA_PC} PROPERTIES
         INCLUDE_DIRECTORIES "${CEN_PSP_GEN_DIR}/st/cen"
-        OBJECT_DEPENDS "${_cen_psp_h}")
+        OBJECT_DEPENDS "${_cen_psp_h};${_cen_psp_text}")
     target_compile_definitions(cen PRIVATE MARIA_BOSS_PSP)
+    # her PSP shouts (sd_mar2.spk) as WAVs for src/pc/saturn_sfx.c
+    set(_boss_shout "${CMAKE_BINARY_DIR}/data/PSP/maria_boss/8F5.wav")
+    add_custom_command(
+        OUTPUT "${_boss_shout}"
+        COMMAND ${CMAKE_COMMAND} -E env
+            "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/maria-sfx"
+            "${CARGO_BIN}" run -q --release
+            --manifest-path "${CMAKE_SOURCE_DIR}/tools/maria-sfx/Cargo.toml"
+            -- boss-wav "${MARIA_SPK}" "${CMAKE_BINARY_DIR}/data/PSP/maria_boss"
+        DEPENDS "${MARIA_SPK}" "${CMAKE_SOURCE_DIR}/tools/maria-sfx/src/main.rs"
+        VERBATIM
+        COMMENT "PSP Maria boss shouts from sd_mar2.spk")
+    add_custom_target(maria_boss_shouts ALL DEPENDS "${_boss_shout}")
 endif()
 add_overlay(no4 ${SOURCE_FILES_STAGE_NO4})
 add_overlay(are ${SOURCE_FILES_STAGE_ARE})

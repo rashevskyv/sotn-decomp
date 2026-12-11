@@ -11,6 +11,12 @@
   "Wooden shield － low DEF": "Escudo de madera: baja DEF",
   "Two－bladed battle axe": "Hacha de guerra de doble filo"
  },
+ "ACC_NAME": {
+  "Maria's ribbon": "Lazo de María"
+ },
+ "ACC_DESC": {
+  "A keepsake from Maria": "Recuerdo de María"
+ },
  "ENEMY": {
   "Gargoyle": "Gárgola",
   "Copper Armor": "Armad. cobre",

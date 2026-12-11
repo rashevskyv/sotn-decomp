@@ -530,6 +530,32 @@ fn build(input: &str, output: &str, variant: u32) -> Result<(), String> {
     Ok(())
 }
 
+// The PSP Maria boss's shouts 0x8E6..0x8F5 (src/st/cen/e_maria_pc.c) as
+// <output>/<ID>.wav, 44100 Hz s16 stereo for src/pc/saturn_sfx.c
+fn boss_wav(input: &str, output: &str) -> Result<(), String> {
+    const RATE: u32 = 44_100;
+    let res = fs::read(input).map_err(|e| e.to_string())?;
+    let (off, size) = select_pack(&res, 2)?;
+    let samples = parse_sepk(&res, off, size)?;
+    let selected = samples
+        .get(VOICE_FIRST..VOICE_FIRST + VOICE_COUNT)
+        .ok_or("sd_mar2 is missing Maria voice descriptors 10..25")?;
+    fs::create_dir_all(output).map_err(|e| e.to_string())?;
+    for (i, sample) in selected.iter().enumerate() {
+        let pcm = decode_adpcm(&sample.adpcm)?;
+        let mono = resample_linear(trim_silence(&pcm, sample.rate), sample.rate, RATE);
+        let stereo: Vec<i16> = mono.iter().flat_map(|&s| [s, s]).collect();
+        let mut wav = wav_bytes(&stereo, RATE);
+        put16(&mut wav, 22, 2); // channels
+        put32(&mut wav, 28, RATE * 4); // bytes per second
+        put16(&mut wav, 32, 4); // block align
+        fs::write(Path::new(output).join(format!("{:03X}.wav", 0x8E6 + i)), wav)
+            .map_err(|e| e.to_string())?;
+    }
+    println!("wrote {VOICE_COUNT} boss shouts to {output}");
+    Ok(())
+}
+
 fn validate(dir: &str) -> Result<(), String> {
     let vh = fs::read(Path::new(dir).join("SD_RIH.VH")).map_err(|e| e.to_string())?;
     let vb = fs::read(Path::new(dir).join("SD_RIH.VB")).map_err(|e| e.to_string())?;
@@ -605,6 +631,7 @@ fn run() -> Result<(), String> {
             dump_wav(&args[2], &args[3], variant)
         }
         Some("validate") if args.len() == 3 => validate(&args[2]),
+        Some("boss-wav") if args.len() == 4 => boss_wav(&args[2], &args[3]),
         _ => Err(format!(
             "usage:\n  {} inspect <pl01pack.res|bank.spk>\n  {} dump-wav <pl01pack.res|bank.spk> <output-dir> [variant=2]\n  {} build <sd_mar2.spk> <output-dir>\n  {} validate <output-dir>",
             args[0], args[0], args[0], args[0])),

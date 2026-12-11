@@ -94,9 +94,10 @@ bool MariaBossDamage(DamageParam* damage) {
 s32 MariaBossSfx(s32 sfxId) {
     if (sfxId >= SFX_VO_MAR_8E6 + MAR_SFX_OFFSET &&
         sfxId <= SFX_VO_MAR_DEATH + MAR_SFX_OFFSET) {
-        // ponytail: her shouts are silent; her PSP bank (sd_mar2.spk) is in
-        // the player Maria's slots, which Alucard's bank holds. 0x8F6 is a
-        // Saturn-stage id with no stand-in: saturn_sfx.c plays nothing here
+        // her bank (sd_mar2.spk) is the player Maria's, whose slots hold
+        // Alucard's bank: her shouts play as WAVs on the host's own device.
+        // 0x8F6 is a Saturn-stage id with no stand-in: nothing plays then
+        SaturnSfx_PlayMariaBoss(sfxId - MAR_SFX_OFFSET);
         return 0x8F6;
     }
     if (sfxId == SFX_MARIA_ANIMALS_APPEAR) {
@@ -146,22 +147,23 @@ static void MariaBossUpdate(Entity* self) {
 #undef SCRIPT_UNKNOWN_20
 #define SCRIPT_UNKNOWN_20(x)                                                   \
     CSOP_SCRIPT_UNKNOWN_20, script_half((x) == 0x333 ? MU_BLOOD_RELATIONS : (x))
-static u8 s_PreFight[] = {
-#include "gen/cutscene_script_prefight_en.h"
-};
-static u8 s_PostFight[] = {
-#include "gen/cutscene_script_postfight_en.h"
-};
-static u8 s_Glasses[] = {
-#include "gen/cutscene_script_glasses_en.h"
-};
-static u8 s_HelpHim[] = {
-#include "gen/cutscene_script_helphim_en.h"
-};
+// the PSP scripts in each language and voice, the glasses scene with Maria's
+// ribbon: tools/lang/maria_boss_text.py
+#include "gen/maria_boss_text.h"
+#define MB(lang, voice)                                                        \
+    {mb_##lang##_##voice##_prefight, mb_##lang##_##voice##_postfight,          \
+     mb_##lang##_##voice##_glasses, mb_##lang##_##voice##_helphim}
 
+// The script of a scene in the language of the port, its text following the
+// voice: the PSP's text with the PSP or PS1 voice, the Saturn's with the jp
 u8* MariaBossScript(s32 params) {
-    static u8* scripts[] = {s_PreFight, s_PostFight, s_Glasses, s_HelpHim};
-    return scripts[params & 3];
+    static u8* const scripts[PCLANG_COUNT][2][4] = {
+        {MB(en, psp), MB(en, jp)},
+        {MB(uk, psp), MB(uk, jp)},
+        {MB(es, psp), MB(es, jp)},
+    };
+    s32 lang = g_Lang >= 0 && g_Lang < PCLANG_COUNT ? g_Lang : PCLANG_EN;
+    return scripts[lang][Voice_BossJp()][params & 3];
 }
 
 // A PSP voice id (0x3B8..0x3D0): its PSP clip (voice.c) on the carrier id
@@ -176,10 +178,20 @@ void EntityPlatformPc(Entity* self) {
     static s16 lastStep;
 
     if (g_CenPsp) {
+        // SOTN_TEST_MET_MARIA=1: a hidden test of the "help him" visit. Not
+        // in MariaBoss_StageStart: a new game clears the flags after it.
+        if (!self->step && getenv("SOTN_TEST_MET_MARIA")) {
+            g_CastleFlags[MET_MARIA_IN_CEN] = 1;
+        }
         EntityPlatformPsp(self);
         if (g_CutsceneFlags != lastFlags || self->step != lastStep) {
-            fprintf(stderr, "[mariaboss] scene step %d flags 0x%X\n",
-                    self->step, g_CutsceneFlags);
+            fprintf(stderr,
+                    "[mariaboss] scene step %d flags 0x%X glasses %d ribbon "
+                    "%d met %d\n",
+                    self->step, g_CutsceneFlags,
+                    g_Status.equipBodyCount[ITEM_HOLY_GLASSES],
+                    g_Status.equipBodyCount[ITEM_FELT_HAT],
+                    g_CastleFlags[MET_MARIA_IN_CEN]);
             lastFlags = g_CutsceneFlags;
             lastStep = self->step;
         }

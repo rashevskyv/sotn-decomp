@@ -37,6 +37,18 @@ int Voice_SetAvailable(int v) {
 // The scene plays a carrier XA id; Voice_Open swaps in the armed clip.
 static char boss_clip[40];
 
+// The boss scene in Japanese (text, clips and shouts): the jp voice set with
+// the boss clips (voice/jp/boss, extract_boss_voice.py --saturn)
+bool Voice_BossJp(void) {
+    FILE* f;
+
+    if (g_VoiceSet != VOICE_JP || !(f = fopen("voice/jp/boss/3B8.pcm", "rb"))) {
+        return false;
+    }
+    fclose(f);
+    return true;
+}
+
 bool Voice_BossClip(s32 pspId) {
     static const char* sets[] = {"jp", "psp"};
     FILE* f;
@@ -46,7 +58,7 @@ bool Voice_BossClip(s32 pspId) {
     if (pspId <= 0) { // the scene's start: drop a clip no read took
         return false;
     }
-    for (i = g_VoiceSet == VOICE_JP ? 0 : 1; i < LEN(sets); i++) {
+    for (i = Voice_BossJp() ? 0 : 1; i < LEN(sets); i++) {
         snprintf(boss_clip, sizeof(boss_clip), "voice/%s/boss/%03X.pcm",
                  sets[i], pspId);
         f = fopen(boss_clip, "rb");

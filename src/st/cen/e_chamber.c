@@ -408,6 +408,17 @@ void EntityPlatform(Entity* self) {
     case 12:
         g_Player.padSim = PAD_NONE;
         g_Player.demo_timer = 1;
+#ifdef CEN_PSP_FLOW
+        // PC: flag 10 of the script (tools/lang/maria_boss_text.py) hands
+        // over Maria's ribbon, her keepsake (the Felt hat: src/pc/lang.c)
+        if (g_CutsceneFlags & 0x400) {
+            g_CutsceneFlags &= ~0x400;
+            CreateEntityFromCurrentEntity(E_EQUIP_ITEM_DROP, &g_Entities[204]);
+            g_Entities[204].params = NUM_HAND_ITEMS + ITEM_FELT_HAT;
+            g_Entities[204].step = 5;
+            g_Entities[204].flags = 0;
+        }
+#endif
         if ((g_CutsceneFlags & 0x60) == 0x60) {
             self->step = 10;
         }

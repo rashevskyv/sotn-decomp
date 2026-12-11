@@ -19,6 +19,7 @@ extern const unsigned int g_LangPackUkSize;
 extern const unsigned char g_LangPackUk[];
 extern const char* g_MenuStr[];
 extern const char* D_800A2D48[];
+extern int g_MariaBoss; // the ini key maria_boss
 void Lang_SetStatusLabels(const char* glyphs, const char* att, const char* def);
 
 int g_Lang;     // PCLANG_EN, PCLANG_UK or PCLANG_ES: the language of this run
@@ -514,6 +515,17 @@ void Lang_Init(void) {
     const char* code;
     int i;
     g_Lang = PCLANG_EN;
+    if (g_MariaBoss) {
+        // Maria's keepsake after the PSP fight (src/st/cen/e_chamber.c): the
+        // Felt hat, a rare drop of one enemy, becomes her ribbon with the
+        // Bandanna's icon. Saves keep the item number. The uk and es names are
+        // in tools/lang/<lang>/*_items.json, keyed by this English text.
+        Accessory* hat = &g_AccessoryDefs[ITEM_FELT_HAT];
+        hat->name = _S("Maria's ribbon"); // cells, 0xFF end (sotn_str)
+        hat->description = "A keepsake from Maria";
+        hat->icon = g_AccessoryDefs[ITEM_BANDANNA].icon;
+        hat->iconPalette = g_AccessoryDefs[ITEM_BANDANNA].iconPalette;
+    }
     if (g_LangNext == PCLANG_EN) {
         LoadMenuCells(true);
         return;

@@ -11,6 +11,12 @@
     "Wooden shield － low DEF": "Дерев’яний щит － слабкий ЗАХ",
     "Two－bladed battle axe": "Бойова сокира з двома лезами"
   },
+  "ACC_NAME": {
+    "Maria's ribbon": "Стрічка Марії"
+  },
+  "ACC_DESC": {
+    "A keepsake from Maria": "Згадка про Марію"
+  },
   "ENEMY": {
     "Gargoyle": "Гаргуля",
     "Copper Armor": "Мідні лати",

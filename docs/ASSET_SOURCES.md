@@ -93,6 +93,9 @@ Loose port menu translations (`lang/<xx>/menu.json`) are read by `src/pc/menu_la
 | PSP English voice, 179 clips | PSP image, `res/ps/snd_e/XA/*.at3` | same tool, the pspen manifest | `voice/psp/<ID>.pcm` | No | Stock, local |
 | Voice manifests (id, file name, size, SHA-256, length, gain) | Our mapping work | PLANNED: `tools/voicepack/manifest_jp.json`, `manifest_psp.json` | build input | PLANNED: yes | AGPL-3.0 (ours) |
 | Maria's voice | PSP image, `res/ps/snd_e/SE/sd_mar2.spk` | CMake, needs `xxd` | inside the program | No | Stock, local |
+| Maria boss fight (`maria_boss = psp`): her lines, 16 PSP clips | PSP image, `res/ps/snd_e/XA/190*.at3`, `201*`, `202*`, `220*` | `tools/voicepack/extract_boss_voice.py --iso` | `voice/psp/boss/<PSP ID>.pcm` | No | Stock, local |
+| Maria boss fight: her lines in Japanese, 14 Saturn clips | Saturn JP image (`SD/SDF0.PCM`, `0.BIN`) | `extract_boss_voice.py --saturn` | `voice/jp/boss/<PSP ID>.pcm` | No | Stock, local |
+| Maria boss fight: her battle shouts (PSP English) | PSP image, `sd_mar2.spk` | CMake: `tools/maria-sfx boss-wav` | `data/PSP/maria_boss/8E6.wav`–`8F5.wav` | No | Stock, local |
 
 `<ID>` is the PS1 US sound id, 3 upper hex digits, 0x358 to 0x534.
 A missing clip plays the PS1 voice. About 326 PSP clips have no English script: not used.
@@ -114,6 +117,7 @@ Without a file the disc music plays (or `data/SATURN/music/SD*.ogg` for Saturn t
 |---|---|---|---|---|---|
 | Saturn stage SFX (Garden & Prison) and Saturn Maria SFX | Saturn JP image (`SD_*.CRT`, `0.BIN`) | `tools/saturn/saturn_audio.py` or `sotn-datamaker` via `saturn-sfx` (`tools/saturn/sound-player`) | `data/ST/STAGE15/sfx/*.wav`, `STAGE16/sfx/*.wav`, `data/SATURN/sfx/*.wav` | No | Stock, local |
 | Saturn Maria horse ride SFX (`5DB`, `5DC`) | Saturn JP image (`SD/SDD2.PCM`, `0.BIN`) | `tools/saturn/saturn_audio.py` / `sotn-datamaker` | `data/SATURN/sfx/5DB.wav`, `5DC.wav` | No | Stock, local |
+| Maria boss fight: her battle shouts in Japanese (16) | Saturn JP image (`SD_TMARI.CRT`, `0.BIN`) | `tools/saturn/saturn_audio.py` | `data/SATURN/sfx/maria_boss/<Saturn ID>.wav` | No | Stock, local |
 
 ## Pictures in VRAM (1x)
 
