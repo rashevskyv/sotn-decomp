@@ -280,7 +280,7 @@ static void MhDrawPlayer(const MhPlace* at) {
         s_MhFailed    ? TmWord("Unavailable", UK_NONE, "No disponible")
         : !on         ? TmWord("Stopped", UK_STOPPED, "Detenido")
         : s_MhPaused  ? TmWord("Paused", UK_PAUSED, "En pausa")
-                      : TmWord("Play", UK_PLAYING, "Suena");
+                      : TmWord("Playing", UK_PLAYING, "Suena");
     const int seconds = (int)MusicHall_Elapsed();
     char line[96];
     float x, y;

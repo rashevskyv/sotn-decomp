@@ -49,12 +49,12 @@
     CHOICE(relic_toggle, g_RelicToggle, 0, LOG_DEFAULT, "Use the modern relic switch picture or the original ON/OFF picture.", relic_toggle_names, "modern", "stock") \
     NUMBER(relic_hint, g_RelicHint, 1, 0, 1, BOOL, SAVE, "Describe each new relic in its pick-up banner.") \
     TEXT(spawn, g_IniSpawn, "", 47, "Start at a named test point such as np3-stage15-door. Leave empty for a normal start.") \
-    NUMBER(cheat_refill, g_Cheat.refill, 0, 0, 2, SESSION, SAVE, "Keep HP, MP, and hearts full. 2: on until the program closes.") \
-    NUMBER(cheat_invincible, g_Cheat.invincible, 0, 0, 2, SESSION, SAVE, "Prevent damage from hits. 2: on until the program closes.") \
-    NUMBER(cheat_walls, g_Cheat.walls, 0, 0, 2, SESSION, SAVE, "Pass through walls as mist without draining MP or ending mist form. 2: on until the program closes.") \
-    NUMBER(cheat_items, g_Cheat.items, 0, 0, 2, SESSION, SAVE, "Grant all available weapons, items, and relics. The save can keep them. 2: on until the program closes.") \
-    NUMBER(cheat_map, g_Cheat.map, 0, 0, 2, SESSION, SAVE, "Reveal both castle maps. The save can keep them. 2: on until the program closes.") \
-    NUMBER(cheat_max_level, g_Cheat.maxLevel, 0, 0, 2, SESSION, SAVE, "Raise Alucard and every familiar to level 99 in each game. The save can keep it. 2: on until the program closes.") \
+    NUMBER(cheat_refill, g_Cheat.refill, 0, 0, 2, SESSION, SAVE, "Keep HP, MP, and hearts full. 2: on until restart.") \
+    NUMBER(cheat_invincible, g_Cheat.invincible, 0, 0, 2, SESSION, SAVE, "Prevent damage from hits. 2: on until restart.") \
+    NUMBER(cheat_walls, g_Cheat.walls, 0, 0, 2, SESSION, SAVE, "Pass through walls as mist without draining MP or ending mist form. 2: on until restart.") \
+    NUMBER(cheat_items, g_Cheat.items, 0, 0, 2, SESSION, SAVE, "Grant all available weapons, items, and relics. The save can keep them. 2: on until restart.") \
+    NUMBER(cheat_map, g_Cheat.map, 0, 0, 2, SESSION, SAVE, "Reveal both castle maps. The save can keep them. 2: on until restart.") \
+    NUMBER(cheat_max_level, g_Cheat.maxLevel, 0, 0, 2, SESSION, SAVE, "Raise Alucard and every familiar to level 99 in each game. The save can keep it. 2: on until restart.") \
     NUMBER(cheat_skip_prologue, g_Cheat.skipPrologue, 0, 0, 1, BOOL, SAVE, "Start a new game as Alucard at the castle gate.") \
     NUMBER(controller_background, g_BackgroundInput, 1, 0, 1, BOOL, SAVE, "Accept gamepad input while the window lacks focus.") \
     NUMBER(warp_map, g_WarpMapPick, 1, 0, 1, BOOL, SAVE, "Choose warp destinations on the map instead of cycling through rooms.") \

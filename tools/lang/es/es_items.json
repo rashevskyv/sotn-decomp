@@ -49,9 +49,9 @@
   "  Memory card": "  Memory Card",
   "  format error．": "  error formato．",
   "Obtained ": "Tienes ",
-  "Saved as C．": "Guardado C．",
-  "No free file for": "Sin archivo para",
-  "a cheat save．": "partida con C．"
+  "Saved as C．": "Guardado como C．",
+  "No free file for": "Sin archivo libre",
+  "a cheat save．": "para trucos．"
  },
  "MSGBOX": {
   "Magically sealed\\x81\\x44": "Sellado por magia.",

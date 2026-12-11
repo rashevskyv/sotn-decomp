@@ -50,7 +50,7 @@ cheats	back	Back	-	Go back one page.
 developer	overlay	Overlay	< Off >	The corner shows stage, room and cheats.
 developer	fps	FPS	< Off >	The corner shows frames per second.
 developer	editor	Editor	< Off >	HTTP tile editor on port 8080.
-developer	room_stitch	Room stitch	< Off >	Side rooms play as one wide room. A test.
+developer	room_stitch	Room stitch	< Off >	Adjacent rooms play as one wide room. A test.
 developer	cat_balance	Balance	-	PS1 or Saturn rules, one by one.
 developer	cat_vibration	Vibration	-	Strength and sides of the vibration.
 developer	cat_recording	Recording and bugs	-	Bug frames, input recording and HD logs.
@@ -64,7 +64,7 @@ balance	balance_bare_hand	Bare-hand reach	< Saturn >	Saturn increases unarmed re
 balance	balance_holy_rod	Holy Rod: crouch	< Saturn >	Crouching hit reach is 15 or 22 pixels.
 balance	balance_star_flail	Star Flail: width	< Saturn >	Hit zone is 16 or 14 pixels wide.
 balance	balance_runesword	Runesword: shot	< Saturn >	The shot hit zone is 4x4 or 6x6 pixels.
-balance	balance_bat_pentagram	Bat pentagram	< Saturn >	Shards last 128 or 160 frames.
+balance	balance_bat_pentagram	Bat Pentagram	< Saturn >	Shards last 128 or 160 frames.
 balance	balance_basilard	Basilard: reach	< Saturn >	Saturn changes the reach and last frame.
 balance	balance_nunchaku	Nunchaku: width	< Saturn >	Hit zone is 18 or 10 pixels wide.
 balance	balance_crouch_backdash	Crouch backdash	< Saturn >	Saturn allows backdash while standing up.
@@ -85,7 +85,7 @@ title_options	cat_title_image	Image	-	Scale, shape, window and textures.
 title_options	cat_title_sound	Sound	-	Voice set and music.
 title_options	cat_title_controls	Controls	-	Keys, buttons, sticks and the pad.
 title_options	cat_title_improvements	Improvements	-	Small helps: skips, hints, switches.
-title_options	cat_title_cheats	Cheats	-	On stays. Session ends with the game. A save keeps them.
+title_options	cat_title_cheats	Cheats	-	'On' stays. 'Session' lasts until restart.
 title_options	back	Back	-	Go back one page.
 title_image	scale	Scale	< Max	Pixel size of the picture. Max fills the screen.
 title_image	aspect	Aspect	< Auto >	Shape of the picture inside the window.
@@ -119,7 +119,7 @@ title_cheats	map_100	100% map	< Off >	Both maps at 100%. Off does not hide them.
 title_cheats	cheat_max_level	Max level	< Off >	Alucard and familiars: level 99. Off does not remove it.
 title_cheats	back	Back	-	Go back one page.
 none	elevator_front	Elevator ornaments	< On >	The laboratory elevator lattice draws in front.
-none	map_hero_pulse	Hero room pulse	< On >	A ring pulses round your room on the map.
+none	map_hero_pulse	Hero room pulse	< On >	A ring pulses round your room on the teleport map.
 none	relic_toggle	Relic switch	< Modern >	The look of the relic switch.
 none	jp_cards	JP cards	< Extra >	JP familiar cards. Applies at the next start.
 none	relic_hint	Relic hint	< On >	A note when you pick up a new relic.

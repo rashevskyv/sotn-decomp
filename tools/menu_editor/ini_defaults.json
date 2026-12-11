@@ -314,7 +314,7 @@
    "extra": [],
    "pc": 0,
    "switch": 0,
-   "description": "Keep HP, MP, and hearts full. 2: on until the program closes.",
+   "description": "Keep HP, MP, and hearts full. 2: on until restart.",
    "denied": false
   },
   {
@@ -325,7 +325,7 @@
    "extra": [],
    "pc": 0,
    "switch": 0,
-   "description": "Prevent damage from hits. 2: on until the program closes.",
+   "description": "Prevent damage from hits. 2: on until restart.",
    "denied": false
   },
   {
@@ -336,7 +336,7 @@
    "extra": [],
    "pc": 0,
    "switch": 0,
-   "description": "Pass through walls as mist without draining MP or ending mist form. 2: on until the program closes.",
+   "description": "Pass through walls as mist without draining MP or ending mist form. 2: on until restart.",
    "denied": false
   },
   {
@@ -347,7 +347,7 @@
    "extra": [],
    "pc": 0,
    "switch": 0,
-   "description": "Grant all available weapons, items, and relics. The save can keep them. 2: on until the program closes.",
+   "description": "Grant all available weapons, items, and relics. The save can keep them. 2: on until restart.",
    "denied": true,
    "reason": "denied: the save keeps the items it gives"
   },
@@ -359,7 +359,7 @@
    "extra": [],
    "pc": 0,
    "switch": 0,
-   "description": "Reveal both castle maps. The save can keep them. 2: on until the program closes.",
+   "description": "Reveal both castle maps. The save can keep them. 2: on until restart.",
    "denied": true,
    "reason": "denied: the save keeps the map it reveals"
   },
@@ -371,7 +371,7 @@
    "extra": [],
    "pc": 0,
    "switch": 0,
-   "description": "Raise Alucard and every familiar to level 99 in each game. The save can keep it. 2: on until the program closes.",
+   "description": "Raise Alucard and every familiar to level 99 in each game. The save can keep it. 2: on until restart.",
    "denied": true,
    "reason": "denied: the save keeps the level it gives"
   },

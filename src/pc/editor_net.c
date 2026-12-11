@@ -44,7 +44,7 @@ void Editor_Shutdown(void) {}
 void Editor_RefreshAddress(void) {}
 u16 Editor_Pad(u16 pressed) { return pressed; }
 const char* Editor_Status(void) {
-    return g_EditorOn ? "NOT IN THE WINDOWS BUILD" : NULL;
+    return g_EditorOn ? "Not in the Windows build" : NULL;
 }
 #else
 // Editor sockets and recordings use native descriptors, not the PS1 file API.

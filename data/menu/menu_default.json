@@ -19,7 +19,7 @@
   {"id": "title_sound", "label": "Sound", "word": 641, "help": "Voice set and music.", "help_word": 642, "rows": ["voice_set", "music_source", "back"]},
   {"id": "title_controls", "label": "Controls", "word": 200, "help": "Keys, buttons, sticks and the pad.", "help_word": 302, "rows": ["key_bindings", "button_marks", "menu_confirm", "stick_dpad", "stick_dead", "look_stick_range_px", "rumble", "rumble_test", "background_input", "back"]},
   {"id": "title_improvements", "label": "Improvements", "word": 239, "help": "Small helps: skips, hints, switches.", "help_word": 303, "rows": ["skip_prologue", "prologue_fast_forward", "dialogue_skip", "skip_cd_rooms", "warp_map", "minimap", "back"]},
-  {"id": "title_cheats", "label": "Cheats", "word": 26, "help": "On stays. Session ends with the game. A save keeps them.", "help_word": 645, "rows": ["cheat_invincible", "cheat_refill", "cheat_walls", "cheat_items", "map_100", "cheat_max_level", "back"]}
+  {"id": "title_cheats", "label": "Cheats", "word": 26, "help": "'On' stays. 'Session' lasts until restart.", "help_word": 645, "rows": ["cheat_invincible", "cheat_refill", "cheat_walls", "cheat_items", "map_100", "cheat_max_level", "back"]}
  ],
  "rows": {
   "cat_title_image": {"type": "category", "opens": "title_image"},
@@ -75,7 +75,7 @@
   "warp_map": {"type": "toggle", "label": "Warp map", "word": 255, "help": "A warp portal shows a map to pick the room.", "help_word": 332, "ini": "warp_map"},
   "dialogue_skip": {"type": "toggle", "label": "Dialogue skip", "word": 235, "help": "Start skips scene. Action button advances text.", "help_word": 333, "ini": "dialogue_skip"},
   "map_100": {"type": "toggle", "label": "100% map", "word": 41, "help": "Both maps at 100%. Off does not hide them.", "help_word": 650, "ini": "cheat_map"},
-  "map_hero_pulse": {"type": "toggle", "label": "Hero room pulse", "word": 249, "help": "A ring pulses round your room on the map.", "help_word": 335, "ini": "map_hero_pulse"},
+  "map_hero_pulse": {"type": "toggle", "label": "Hero room pulse", "word": 249, "help": "A ring pulses round your room on the teleport map.", "help_word": 335, "ini": "map_hero_pulse"},
   "relic_toggle": {"type": "toggle", "label": "Relic switch", "word": 250, "help": "The look of the relic switch.", "help_word": 336, "ini": "relic_toggle", "handler": "relic_switch"},
   "balance_set": {"type": "custom", "label": "Balance preset", "word": 568, "help": "Load all values from the chosen set.", "help_word": 569, "ini": "balance_set", "handler": "balance_set"},
   "balance_sword_iframes": {"type": "custom", "label": "Sword hit delay", "word": 574, "help": "Enemies stay invulnerable for 14 or 21 frames.", "help_word": 575, "handler": "balance_sword_iframes"},
@@ -86,7 +86,7 @@
   "balance_holy_rod": {"type": "custom", "label": "Holy Rod: crouch", "word": 584, "help": "Crouching hit reach is 15 or 22 pixels.", "help_word": 585, "handler": "balance_holy_rod"},
   "balance_star_flail": {"type": "custom", "label": "Star Flail: width", "word": 586, "help": "Hit zone is 16 or 14 pixels wide.", "help_word": 587, "handler": "balance_star_flail"},
   "balance_runesword": {"type": "custom", "label": "Runesword: shot", "word": 588, "help": "The shot hit zone is 4x4 or 6x6 pixels.", "help_word": 589, "handler": "balance_runesword"},
-  "balance_bat_pentagram": {"type": "custom", "label": "Bat pentagram", "word": 590, "help": "Shards last 128 or 160 frames.", "help_word": 591, "handler": "balance_bat_pentagram"},
+  "balance_bat_pentagram": {"type": "custom", "label": "Bat Pentagram", "word": 590, "help": "Shards last 128 or 160 frames.", "help_word": 591, "handler": "balance_bat_pentagram"},
   "balance_basilard": {"type": "custom", "label": "Basilard: reach", "word": 592, "help": "Saturn changes the reach and last frame.", "help_word": 593, "handler": "balance_basilard"},
   "balance_nunchaku": {"type": "custom", "label": "Nunchaku: width", "word": 594, "help": "Hit zone is 18 or 10 pixels wide.", "help_word": 595, "handler": "balance_nunchaku"},
   "balance_crouch_backdash": {"type": "custom", "label": "Crouch backdash", "word": 596, "help": "Saturn allows backdash while standing up.", "help_word": 597, "handler": "balance_crouch_backdash"},
@@ -97,7 +97,7 @@
   "editor": {"type": "toggle", "label": "Editor", "word": 25, "help": "HTTP tile editor on port 8080.", "help_word": 340, "ini": "editor"},
   "hd_dump": {"type": "toggle", "label": "HD dump", "word": 252, "help": "Write drawn pictures to files for artists.", "help_word": 341, "ini": "hd_dump", "restart": true},
   "hd_stats": {"type": "toggle", "label": "HD stats", "word": 253, "help": "Log frame times and HD counts.", "help_word": 342, "ini": "hd_stats", "restart": true},
-  "room_stitch": {"type": "toggle", "label": "Room stitch", "word": 254, "help": "Side rooms play as one wide room. A test.", "help_word": 343, "ini": "room_stitch", "handler": "stitch"},
+  "room_stitch": {"type": "toggle", "label": "Room stitch", "word": 254, "help": "Adjacent rooms play as one wide room. A test.", "help_word": 343, "ini": "room_stitch", "handler": "stitch"},
   "relic_hint": {"type": "toggle", "label": "Relic hint", "word": 258, "help": "A note when you pick up a new relic.", "help_word": 360, "ini": "relic_hint"},
   "hud_liquid": {"type": "toggle", "label": "Liquid motion", "word": 460, "help": "The hearts liquid waves, foams and splashes.", "help_word": 461, "ini": "hud_liquid_motion"},
   "auto_record": {"type": "toggle", "label": "Auto recording", "word": 462, "help": "Record input for bugs. Applies at the next start.", "help_word": 463, "ini": "auto_recording"},

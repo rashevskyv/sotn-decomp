@@ -5124,33 +5124,33 @@ static void DrawOverlay(void) {
 
     if (g_OverlayOn && g_GameState == Game_Play &&
         g_GameEngineStep == Engine_Normal) {
-        sprintf(lines[n], "%s ROOM %d", StageLabel(g_StageId), room_num);
+        sprintf(lines[n], "%s Room %d", StageLabel(g_StageId), room_num);
         col[n][0] = col[n][1] = col[n][2] = 255;
         n++;
-        sprintf(lines[n], "CELL %d,%d %s",
+        sprintf(lines[n], "Cell %d,%d %s",
                 g_Tilemap.left +
                     ((PLAYER.posX.i.hi + g_Tilemap.scrollX.i.hi) >> 8),
                 g_Tilemap.top +
                     ((PLAYER.posY.i.hi + g_Tilemap.scrollY.i.hi) >> 8),
-                g_StageId & STAGE_INVERTEDCASTLE_FLAG ? "INVERTED" : "NORMAL");
+                g_StageId & STAGE_INVERTEDCASTLE_FLAG ? "Inverted" : "Normal");
         col[n][0] = col[n][1] = col[n][2] = 255;
         n++;
         {
             s32 mid;
             const char* mf = Music_NowFile(&mid);
             if (*mf) {
-                sprintf(lines[n], "MUSIC: %.20s", mf);
+                sprintf(lines[n], "Music: %.20s", mf);
             } else if (mid) {
-                sprintf(lines[n], "MUSIC: ORIGINAL %03X", mid);
+                sprintf(lines[n], "Music: Original %03X", mid);
             } else {
-                sprintf(lines[n], "MUSIC: ORIGINAL");
+                sprintf(lines[n], "Music: Original");
             }
             col[n][0] = col[n][1] = col[n][2] = 255;
             n++;
         }
-        sprintf(lines[n], "%s%s%s%s%s", g_Cheat.refill ? " REFILL" : "",
-                g_Cheat.invincible ? " INV" : "", g_Cheat.walls ? " WALLS" : "",
-                g_Cheat.items ? " ITEMS" : "", g_Cheat.map ? " MAP" : "");
+        sprintf(lines[n], "%s%s%s%s%s", g_Cheat.refill ? " Refill" : "",
+                g_Cheat.invincible ? " Inv" : "", g_Cheat.walls ? " Walls" : "",
+                g_Cheat.items ? " Items" : "", g_Cheat.map ? " Map" : "");
         if (lines[n][0]) {
             memmove(lines[n], lines[n] + 1, strlen(lines[n])); // lead space
             col[n][0] = col[n][1] = 255;
