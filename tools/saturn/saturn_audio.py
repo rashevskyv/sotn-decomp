@@ -8,6 +8,7 @@ each stage, into the data folder (not into git):
                              rendered by tools/saturn/sound-player (saturn-sfx)
   SATURN/sfx/<ID>.wav        Saturn Maria's sounds (SD_MARI.CRT, bank 1),
                              and 5DB/5DC her horse ride (SD/SDD2.PCM)
+  SATURN/sfx/maria_boss/<ID>.wav  the Saturn Maria boss's shouts (SD_TMARI.CRT)
   SATURN/music/SDxx.ogg     Saturn-only music, including the Cursed Prison themes
 src/pc/saturn_sfx.c and src/pc/music.c play them. A missing file plays the
 PS1 stand-in. A missing disc file is logged and skipped: exit code 0.
@@ -38,6 +39,11 @@ STAGES = {
 # Saturn Maria (src/pc/pl_maria_saturn.c SatMariaPlaySfx): her character
 # package. The bank 1 ids of this range are hers (0x728: the fireball).
 MARIA_CRT, MARIA_BANK, MARIA_IDS = "SD_MARI.CRT", 1, range(0x700, 0x730)
+# the Saturn Maria boss's shouts (stage 14 package): the Japanese voice of the
+# PSP boss fight (src/pc/saturn_sfx.c SaturnSfx_PlayMariaBoss)
+BOSS_CRT, BOSS_BANK = "SD_TMARI.CRT", 3
+BOSS_IDS = [0x8B7, 0x8B8, 0x8B9, 0x8BA, 0x8BB, 0x8BC, 0x8BD, 0x8BF, 0x8C1,
+            0x8C2, 0x8C3, 0x8C4, 0x8C5, 0x8C7, 0x8C8, 0x8CA]
 # Saturn Maria's horse ride (src/pc/saturn_horse.c): PlaySfx 0x5DB/0x5DC
 # are sound commands 0x5B/0x5C = voice group 0x22, clips 1 and 2. Their
 # 12-byte records (offset, length, u16 rate, u16 flags; 8-bit signed mono)
@@ -267,10 +273,13 @@ def main():
             sfx += convert_sfx(args, game, "Maria", MARIA_CRT, MARIA_BANK,
                                maria, os.path.join(args.data, "SATURN", "sfx"),
                                tmp)
+            sfx += convert_sfx(args, game, "Maria boss", BOSS_CRT, BOSS_BANK,
+                               BOSS_IDS, os.path.join(args.data, "SATURN", "sfx",
+                                                      "maria_boss"), tmp)
     except Exception as e:  # a bad or odd disc file must not stop the build
         log(f"conversion stopped ({type(e).__name__}: {e}): the files not "
             "written play the PS1 stand-ins")
-    total = sum(len(ids) for _, ids in STAGES.values()) + len(maria)
+    total = sum(len(ids) for _, ids in STAGES.values()) + len(maria) + len(BOSS_IDS)
     log(f"{sfx}/{total} sounds in {args.data}")
     return 0
 

@@ -23,7 +23,7 @@ void EntityMariaCardinalAttack(Entity* self) {
     case 0:
         self->flags = FLAG_UNK_100000 | FLAG_KEEP_ALIVE_OFFCAMERA |
                       FLAG_POS_CAMERA_LOCKED;
-        self->unk5A = 0x51;
+        self->unk5A = MAR_UNK5A_CARDINAL;
         self->blendMode = BLEND_TRANSP | BLEND_ADD;
         self->zPriority = MARIA.zPriority - 8;
         self->palette = PAL_WPN_CARDINAL;
@@ -96,7 +96,7 @@ void EntityMariaCardinalCrash(Entity* self) {
     case 0:
         self->flags = FLAG_POS_CAMERA_LOCKED | FLAG_KEEP_ALIVE_OFFCAMERA |
                       FLAG_UNK_100000;
-        self->unk5A = 0x51;
+        self->unk5A = MAR_UNK5A_CARDINAL;
         self->zPriority = 0x1C0;
         self->palette = PAL_WPN_CARDINAL;
         self->animSet = ANIMSET_WPN_CARDINAL;
@@ -181,6 +181,17 @@ static Entity* FindTarget2(Entity* self) {
     s32 var_s2;
     s32 found;
 
+#ifdef MARIA_BOSS_PSP
+    // the scan below skips Alucard (his entityId and hitPoints are 0: his
+    // HP is g_Status.hp), so her fireballs never homed in: aim at him when
+    // he is in front of her
+    e = &PLAYER;
+    if (IsAlucardTarget() && (self->facingLeft ? e->posX.i.hi <= self->posX.i.hi
+                                               : e->posX.i.hi >= self->posX.i.hi)) {
+        return e;
+    }
+    return NULL;
+#endif
     found = 0;
     e = &PLAYER;
     for (i = 0; i < LEN(D_pspeu_092E5D18); i++, e++) {
@@ -238,6 +249,11 @@ static int IsTargetValid2(Entity* entity) {
     if (entity == NULL) {
         return 0;
     }
+#ifdef MARIA_BOSS_PSP
+    if (entity == &PLAYER) {
+        return IsAlucardTarget();
+    }
+#endif
     if (entity->hitboxState == 0) {
         return 0;
     }
@@ -326,7 +342,7 @@ void EntityMariaCardinalCrashFireball(Entity* self) {
         }
         self->flags =
             FLAG_HAS_PRIMS | FLAG_KEEP_ALIVE_OFFCAMERA | FLAG_POS_CAMERA_LOCKED;
-        self->unk5A = 0x51;
+        self->unk5A = MAR_UNK5A_CARDINAL;
         self->zPriority = 0x1C0;
         self->palette = PAL_WPN_CARDINAL;
         self->animSet = ANIMSET_WPN_CARDINAL;
@@ -430,7 +446,11 @@ void EntityMariaCardinalCrashFireball(Entity* self) {
             prim = &g_PrimBuf[self->primIndex];
             for (i = 0; i < 4; i++) {
                 color = -0x80;
+#ifdef MARIA_BOSS_PSP
+                prim->clut = PAL_WPN_CARDINAL & 0x3FF;
+#else
                 prim->clut = (PAL_WPN_CARDINAL) & 0x136;
+#endif
                 prim->priority = self->zPriority;
                 prim->drawMode = DRAW_DEFAULT;
                 switch (i) {
@@ -468,7 +488,7 @@ void EntityMariaCardinalCrashFireball(Entity* self) {
                     prim->v2 = 0x7F;
                     prim->u3 = 0xCF;
                     prim->v3 = 0x7F;
-                    prim->tpage = 0x14;
+                    prim->tpage = MAR_TPAGE(MAR_UNK5A_CARDINAL);
                 } else {
                     prim->u0 = 0x98;
                     prim->v0 = 0x38;
@@ -478,7 +498,7 @@ void EntityMariaCardinalCrashFireball(Entity* self) {
                     prim->v2 = 0x47;
                     prim->u3 = 0xA7;
                     prim->v3 = 0x47;
-                    prim->tpage = 0x34;
+                    prim->tpage = MAR_TPAGE(MAR_UNK5A_CARDINAL) | 0x20;
                     prim->drawMode |= ENTITY_SCALEX | ENTITY_ROTATE;
                     if (i == 1) {
                         color = -0x80;

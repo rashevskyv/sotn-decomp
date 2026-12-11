@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "../cen/cen.h"
 
+#ifdef PLATFORM_PSYZ
+static s32 MarDoSubweapon(void); // used before its static definition
+#endif
+
 void MarSetInit(s32 step_s) {
     MARIA.step = PL_S_INIT;
     MARIA.step_s = step_s;

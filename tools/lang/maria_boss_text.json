@@ -1,0 +1,102 @@
+{
+  "_": "The text of the PSP Maria boss scene (src/st/cen/e_maria_pc.c), our own lines. One list per scene, one entry per text run of the PSP English script (gemini/g7_out/DIALOGUE.md): psp = from the PSP English (the PSP voice), jp = from the Saturn Japanese (the jp voice). Maria says «ви» to Alucard, he says «ти» to her. \\n breaks the line: at most 24 cells a line, 4 lines a box. tools/lang/maria_boss_text.py builds the scripts. The Spanish psp text is the PSP's, read from the disc at build time.",
+  "uk_psp": {
+    "prefight": [
+      "Алукарде?",
+      "Цей голос...\nМаріє?",
+      "Пробачте.\nВи мали рацію.\nВін на боці ворога...",
+      "Ріхтер Бельмонт —\nу змові з Дракулою...",
+      "Ним, певно, хтось\nкерує. Хай там що,\nми не можемо\nйому зашкодити.",
+      "Але його треба\nзупинити.",
+      "Так, але чи зможете ви?",
+      "Тоді заради всіх нас\nдоведіть, що зможете!"
+    ],
+    "postfight": [
+      "Ви сильніші за мене.\nВи можете врятувати\nРіхтера. Врятуєте?\nБлагаю...",
+      "Цього я не можу\nобіцяти. Але я\nйого зупиню.",
+      "Коли вже так...\nОсь, я знайшла їх.\nВізьміть."
+    ],
+    "glasses": [
+      "А це що таке?",
+      "Якщо їх надягнете,\nзможете бачити\nкрізь мари.",
+      "Дякую. Я йду\nшукати Ріхтера.\nЛишайся й молися\nза нього."
+    ],
+    "helphim": [
+      "Алукарде...\nбудь ласка, допоможіть\nйому. Ви — наша\nєдина надія.",
+      "Я знаю."
+    ]
+  },
+  "uk_jp": {
+    "prefight": [
+      "Алукарде?",
+      "Цей голос...\nМаріє?",
+      "Пробачте.\nВсе-таки ви мали\nрацію...",
+      "Отже, це справді\nбув Бельмонт...",
+      "Я не вірю, що це\nйого власна воля...\nАле моїми силами\nРіхтера не зупинити.",
+      "Та його потрібно\nзупинити.",
+      "Я знаю.",
+      "Тож, даруйте...\nДозвольте мені\nвипробувати вашу силу."
+    ],
+    "postfight": [
+      "Неймовірна сила...\nТоді ви точно зможете.\nБлагаю, врятуйте\nРіхтера.",
+      "Цього я гарантувати\nне можу. Та я\nнеодмінно його\nзупиню.",
+      "Мабуть, іншого\nвиходу немає...\nО, точно. Візьміть\nце з собою."
+    ],
+    "glasses": [
+      "Що це?",
+      "Якщо носитимете їх,\nзможете розгледіти\nлихі мари.",
+      "Ясно. Тоді молися,\nщоб йому не довелося\nпомерти."
+    ]
+  },
+  "en_jp": {
+    "prefight": [
+      "Alucard?",
+      "That voice...\nIs it Maria?",
+      "I'm sorry.\nIt was just as you\nsaid, after all...",
+      "So it really was\na Belmont after all...",
+      "I can't believe this\nis his own will...\nBut my power alone\ncan't stop Richter.",
+      "Even so, he must be\nstopped.",
+      "I know.",
+      "So, forgive me...\nbut let me test\nyour strength."
+    ],
+    "postfight": [
+      "As expected of you...\nWith this, surely...\nPlease, save Richter.",
+      "I can't guarantee\nthat. But I will stop\nhim, without fail.",
+      "I suppose it can't\nbe helped...\nOh, right.\nTake this with you."
+    ],
+    "glasses": [
+      "What is this?",
+      "If you wear them,\nyou should see through\nevil illusions.",
+      "I see. Then pray\nthat he does not\nhave to die."
+    ]
+  },
+  "es_psp_fix": {
+    "_": "runs of the PSP Spanish that change: the PSP repeats the line of the glasses in run 6",
+    "prefight": {
+      "6": "Sí, pero...",
+      "7": "por el amor de Dios,\n¿podéis demostrarme\nque lo haréis?"
+    }
+  },
+  "es_jp": {
+    "prefight": [
+      "¿Alucard?",
+      "Esa voz...\n¿Eres María?",
+      "Lo siento.\nAl final, teníais\nrazón...",
+      "Así que de verdad\nera un Belmont...",
+      "No creo que lo haga\npor voluntad propia...\nPero mi poder no basta\npara detener a Richter.",
+      "Aun así, hay que\ndetenerlo.",
+      "Lo sé.",
+      "Así que, perdonadme,\npero dejad que pruebe\nvuestra fuerza."
+    ],
+    "postfight": [
+      "Sois increíble...\nCon esto, seguro...\nOs lo ruego,\nsalvad a Richter.",
+      "No puedo garantizarlo.\nPero lo detendré,\nsin falta.",
+      "Supongo que no hay\notro remedio...\nAh, es verdad.\nLlevaos esto."
+    ],
+    "glasses": [
+      "¿Qué es esto?",
+      "Si las lleváis puestas,\npodréis ver a través\nde las ilusiones\nmalignas.",
+      "Ya veo. Entonces reza\npara que no tenga\nque morir."
+    ]
+  }
+}
