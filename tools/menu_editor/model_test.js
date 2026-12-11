@@ -221,8 +221,8 @@ const noTitle = j => {
 };
 {
   const d = fresh(), t = P(M.TITLE), page = () => d.cats[t].rows, pg = id => d.cats.findIndex(c => c.id === id), rowsOf = id => d.cats[pg(id)].rows;
-  ok(page().join() === 'language,cat_title_image,cat_title_sound,cat_title_controls,cat_title_interface,cat_title_improvements,cat_title_cheats,back', page().join());
-  ok(rowsOf('title_interface').includes('minimap') && !d.cats.some(c => M.isTitleId(c.id) && c.rows.some(x => /^minimap_/.test(x))), 'one minimap switch');
+  ok(page().join() === 'language,cat_title_image,cat_title_sound,cat_title_controls,cat_title_improvements,cat_title_cheats,back', page().join());
+  ok(rowsOf('title_improvements').includes('minimap') && !d.cats.some(c => M.isTitleId(c.id) && c.rows.some(x => /^minimap_/.test(x))), 'one minimap switch');
   ok(errs(d).length === 0 && warns(d).length === 0, JSON.stringify(M.validate(d)));
   ok(!M.hiddenIds(d).some(x => M.isFolder(d, x)), 'a folder row is not in the Hidden bin');
   // adding copies the row and puts it before BACK; removing leaves the port menu alone
@@ -232,7 +232,7 @@ const noTitle = j => {
   ok(M.unlist(d, 'hd_textures') === null && !page().includes('hd_textures') && d.cats[1].rows.includes('hd_textures'));
   ok(/BACK/.test(M.unlist(d, 'back')) && /stays on the title screen/.test(M.canPlace(d, 'language', 1, t)) && /BACK/.test(M.canPlace(d, 'back', pg('title_sound'), t)));
   // between title pages a row moves, and leaves only the page it came from
-  ok(M.place(d, 'minimap', pg('title_image'), 0, pg('title_interface')) === null && rowsOf('title_image')[0] === 'minimap' && !rowsOf('title_interface').includes('minimap'));
+  ok(M.place(d, 'minimap', pg('title_image'), 0, pg('title_improvements')) === null && rowsOf('title_image')[0] === 'minimap' && !rowsOf('title_improvements').includes('minimap'));
   ok(M.unlist(d, 'minimap', pg('title_image')) === null && !rowsOf('title_image').includes('minimap') && d.cats[P('qol')].rows.includes('minimap'));
   // hiding in the port menu keeps the title screen option
   ok(M.hide(d, 'scale') === null && rowsOf('title_image').includes('scale') && M.hiddenIds(d).includes('scale'));
@@ -316,7 +316,7 @@ const noTitle = j => {
   bad(d => { d.cats[1].rows.push('close'); d.cats[1].rows.push('close'); d.cats[2].rows = []; for (let i = 0; i < 33; i++) d.cats[2].rows.push('fps'); }, /32 rows/);
   bad(d => { d.rows.cat_display.opens = 'nowhere'; }, /not there/);
   bad(d => { d.rows.cat_display.opens = 'top'; }, /top page/);
-  bad(d => { for (let i = 0; i < 16; i++) d.cats.push({ id: 'x' + i, rows: ['back'] }); }, /32 pages/);
+  bad(d => { for (let i = 0; i < 17; i++) d.cats.push({ id: 'x' + i, rows: ['back'] }); }, /32 pages/);
   bad(d => { for (let i = 0; i < 100; i++) d.rows['extra' + i] = { type: 'toggle', ini: 'fps', label: 'X' }; }, /128 rows/);
   bad(d => { d.rows.fps.label = ''; }, /no label/);
   bad(d => { d.rows.back.handler = 'scale'; }, /action handler/);
@@ -532,8 +532,7 @@ if (process.argv.includes('--edit-out')) {
   const out = process.argv[process.argv.indexOf('--edit-out') + 1];
   const d = fresh();
   assert.strictEqual(M.hide(d, 'hd_dump'), null);            // a developer row hidden
-  assert.strictEqual(M.hide(d, 'show_loading_text'), null);  // one row hidden
-  assert.strictEqual(M.unlist(d, 'show_loading_text', d.cats.findIndex(c => c.id === 'title_interface')), null); // and off the title screen: in no page
+  assert.strictEqual(M.hide(d, 'show_loading_text'), null);  // one row hidden: in no page
   assert.strictEqual(M.place(d, 'minimap', 1, 0, 1), null);  // moved to the top of its page
   assert.strictEqual(M.place(d, 'cat_controls', 0, 1, 0), null); // a category moved up
   assert.strictEqual(M.place(d, 'map_100', 4, 0, -1), null); // a hidden row brought back

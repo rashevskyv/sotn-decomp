@@ -53,8 +53,7 @@ title_options
   title_image          scale, aspect, fullscreen (PC), hd_textures, menu_fill_screen
   title_sound          voice_set, music_source
   title_controls       key_bindings, button_marks, menu_confirm, stick_dpad, stick_dead, look_stick_range_px, rumble, rumble_test, background_input (PC)
-  title_interface      minimap, relic_hint, map_hero_pulse, hud_liquid, relic_toggle, show_loading_text
-  title_improvements   skip_prologue, prologue_fast_forward, dialogue_skip, skip_cd_rooms, warp_map, jp_cards
+  title_improvements   skip_prologue, prologue_fast_forward, dialogue_skip, skip_cd_rooms, warp_map, minimap
   title_cheats         cheat_invincible, cheat_refill, cheat_walls, cheat_items, map_100, cheat_max_level
 ```
 

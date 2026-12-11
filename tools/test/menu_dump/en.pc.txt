@@ -40,13 +40,13 @@ qol	minimap_x	Minimap X	< 0 >	Move from the top right corner.
 qol	minimap_y	Minimap Y	< 0 >	Move from the top right corner.
 qol	show_loading_text	Loading text	< Off >	Show Now Loading while a stage loads.
 qol	back	Back	-	Go back one page.
-cheats	cheat_refill	God mode	< Off >	Always full. A save keeps the values.
+cheats	cheat_refill	God mode	< Off >	MP, HP and hearts always full. A save keeps them.
 cheats	cheat_invincible	No damage	< Off >	Acts at once. You can turn it off here.
 cheats	cheat_walls	Mist walls	< Off >	Mist form passes through walls.
 cheats	cheat_items	All items	< Off >	All items. Off does not take them back.
 cheats	cheat_character	Change character	< Game >	Left and right pick. OK applies at once.
 cheats	map_100	100% map	< Off >	Both maps at 100%. Off does not hide them.
-cheats	cheat_max_level	Max level	< Off >	Alucard and all familiars go to level 99.
+cheats	cheat_max_level	Max level	< Off >	Alucard and familiars: level 99. Off does not remove it.
 cheats	cheat_teleport	Teleport	-	Go to a chosen room of the castle.
 cheats	back	Back	-	Go back one page.
 developer	overlay	Overlay	< Off >	The corner shows stage, room and cheats.
@@ -86,7 +86,6 @@ title_options	language	Language	< English >	Game language. Applies at the next s
 title_options	cat_title_image	Image	-	Scale, shape, window and textures.
 title_options	cat_title_sound	Sound	-	Voice set and music.
 title_options	cat_title_controls	Controls	-	Keys, buttons, sticks and the pad.
-title_options	cat_title_interface	Interface	-	Minimap, hints and screen text.
 title_options	cat_title_improvements	Improvements	-	Small helps: skips, hints, switches.
 title_options	cat_title_cheats	Cheats	-	On stays. Session ends with the game. A save keeps them.
 title_options	back	Back	-	Go back one page.
@@ -109,26 +108,24 @@ title_controls	rumble	Rumble	< Sound >	Shake on HP loss, or also on near sounds.
 title_controls	rumble_test	Rumble test	-	Left motor, then right. Result at the top.
 title_controls	background_input	Pad without focus	< On >	The pad works when the window has no focus.
 title_controls	back	Back	-	Go back one page.
-title_interface	minimap	Minimap	< On >	Show explored rooms in the corner.
-title_interface	relic_hint	Relic hint	< On >	A note when you pick up a new relic.
-title_interface	map_hero_pulse	Hero room pulse	< On >	A ring pulses round your room on the map.
-title_interface	hud_liquid	Liquid motion	< On >	The hearts liquid waves, foams and splashes.
-title_interface	relic_toggle	Relic switch	< Modern >	The look of the relic switch.
-title_interface	show_loading_text	Loading text	< Off >	Show Now Loading while a stage loads.
-title_interface	back	Back	-	Go back one page.
 title_improvements	skip_prologue	Skip prologue	< Off >	A new game starts at the castle gate.
 title_improvements	prologue_fast_forward	Prologue speed	< On >	Hold the action button to speed up the prologue.
 title_improvements	dialogue_skip	Dialogue skip	< On >	Start skips scene. Action button advances text.
 title_improvements	skip_cd_rooms	Skip CD rooms	< On >	A CD loading corridor is skipped.
 title_improvements	warp_map	Warp map	< On >	A warp portal shows a map to pick the room.
-title_improvements	jp_cards	JP cards	< Extra >	JP familiar cards. Applies at the next start.
+title_improvements	minimap	Minimap	< On >	Show explored rooms in the corner.
 title_improvements	back	Back	-	Go back one page.
 title_cheats	cheat_invincible	No damage	< Off >	Acts at once. You can turn it off here.
-title_cheats	cheat_refill	God mode	< Off >	Always full. A save keeps the values.
+title_cheats	cheat_refill	God mode	< Off >	MP, HP and hearts always full. A save keeps them.
 title_cheats	cheat_walls	Mist walls	< Off >	Mist form passes through walls.
 title_cheats	cheat_items	All items	< Off >	All items. Off does not take them back.
 title_cheats	map_100	100% map	< Off >	Both maps at 100%. Off does not hide them.
-title_cheats	cheat_max_level	Max level	< Off >	Alucard and all familiars go to level 99.
+title_cheats	cheat_max_level	Max level	< Off >	Alucard and familiars: level 99. Off does not remove it.
 title_cheats	back	Back	-	Go back one page.
 none	elevator_front	Elevator ornaments	< On >	The laboratory elevator lattice draws in front.
+none	map_hero_pulse	Hero room pulse	< On >	A ring pulses round your room on the map.
+none	relic_toggle	Relic switch	< Modern >	The look of the relic switch.
+none	jp_cards	JP cards	< Extra >	JP familiar cards. Applies at the next start.
+none	relic_hint	Relic hint	< On >	A note when you pick up a new relic.
+none	hud_liquid	Liquid motion	< On >	The hearts liquid waves, foams and splashes.
 none	sound_rumble_panel	Sound/rumble panel	< Off >	SFX meters and source marks at the bottom.

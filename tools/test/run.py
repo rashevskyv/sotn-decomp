@@ -966,7 +966,9 @@ def t_menu_json_broken(_o):
             assert rc == 0 and out.startswith(b"# lang en"), f"fuzz {i}: exit {rc}: {err[-300:]}"
             if "built-in menu" in err:
                 refused += 1
-                assert out == want, f"fuzz {i}: refused file but the dump is not the built-in menu"
+                # the defaults are read apart from the menu: a change there can show in the values
+                if not any(l.startswith("[defaults]") and l.endswith("skipped") for l in err.splitlines()):
+                    assert out == want, f"fuzz {i}: refused file but the dump is not the built-in menu"
         return f"{len(bad)} broken files, 60 fuzz files ({refused} refused)"
 
 

@@ -356,9 +356,9 @@ if (process.argv.includes('--dump-menu')) {
   const top = P.titleScene(doc, root, { lang: 'en', plat: 'pc' });
   ok(top.n === P.pageRows(doc, root, 'pc').length && top.head === 'Options', 'title rows, folders too');
   ok(top.rows.find(r => r.id === 'cat_title_cheats').valueText === '' && top.rows.find(r => r.id === 'cat_title_cheats').labelText === 'Cheats', 'a folder has its name and no value');
-  const p = doc.cats.findIndex(c => c.id === 'title_interface');
+  const p = doc.cats.findIndex(c => c.id === 'title_improvements');
   const en = P.titleScene(doc, p, { lang: 'en', plat: 'pc' });
-  ok(en.n === P.pageRows(doc, p, 'pc').length && en.vis === Math.min(11, en.n) && en.head === 'Interface', 'a folder is headed by its name: ' + en.head);
+  ok(en.n === P.pageRows(doc, p, 'pc').length && en.vis === Math.min(11, en.n) && en.head === 'Improvements','a folder is headed by its name: ' + en.head);
   const t = en.rows.find(r => doc.rows[r.id].type === 'toggle');
   ok(t && /^(On|Off)( |$)/.test(t.valueText), 'a title toggle is a word: ' + (t && t.valueText));
   ok(en.rows.find(r => doc.rows[r.id].handler === 'back').valueText === '', 'BACK has no value');
