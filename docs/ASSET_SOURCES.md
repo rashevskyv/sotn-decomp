@@ -14,37 +14,37 @@ Tests and release checks: [TESTING.md](TESTING.md). Fonts: [FONTS.md](FONTS.md).
 ```mermaid
 flowchart LR
     PS1[PS1 US image SLUS-00067] --> B[build.py]
-    PSP[PSP image ULES-00841 or ULKS-46155] --> B
+    PSP[PSP image ULES-00841 or any region] --> B
     SAT[Saturn JP image T-9527G] --> B
-    OST[Soundtrack KICA-7760, your own files] --> B
-    GIT[git: translations, fonts, labels, maps] --> B
-    LOC[tools/lang/uk/local: owner's hi-res art] --> B
-    B --> EXE[sotn / sotn.nro with the uk pack inside]
-    B --> DATA[data/]
-    B -. PLANNED .-> VOICE[voice/jp, voice/psp]
-    B -. PLANNED .-> MUSIC[music/]
-    GIT --> TEX[data/textures/uk, en, common]
-    B -. PLANNED .-> LANG[lang/en/script_psp.bin]
+    OST[Soundtrack KICA-7760 or ID audio] --> M[ost_map.py]
+    GIT[git: translations, fonts, labels, HD textures] --> B
+    LOC[tools/lang/uk/local, disks/titlemenu] --> B
+    MAN[Voice manifests in games/] --> B
+    B --> EXE[sotn / sotn.exe / sotn.nro with uk pack and HD textures]
+    B --> DATA[data/ and SATURN/]
+    B --> VOICE[voice/jp, voice/psp]
+    B --> ES[lang/es/]
+    M --> MUSIC[music/]
 ```
 
-Today `build.py` makes the program and `data/` only (Linux and Switch).
-The Windows `sotn.exe` is a manual MinGW build (see `README.md`).
-The dashed steps are PLANNED. Today you run their tools by hand:
-`tools/voicepack/extract_voice.py`, `tools/music/ost_map.py`, `tools/lang/uk/hd_textures.py`.
+`build.py` makes the program (Linux and Switch), `data/` (including Saturn stages, `SATURN/music/SD*.ogg`, and `SATURN/sfx/`), `lang/es/` (when `ULES-00841` is in `games/`), and `voice/` (when a PSP image and both voice manifests are in `games/`).
+The Windows `sotn.exe` is a manual MinGW build (see `README.md`), and `sotn-datamaker` builds `data/` and `voice/` from your discs without a build environment.
+Custom music files in `music/` are prepared separately with `tools/music/ost_map.py` (`copy` or `import`).
 
 ## Inputs you supply
 
 | Input | Id | Put it in | Required |
 |---|---|---|---|
 | PlayStation, USA | SLUS-00067 | `games/` | Yes |
-| PSP, The Dracula X Chronicles | ULES-00841 (Maria); ULKS-46155 (voices, PSP text, Japanese text) | `games/` | No |
+| PSP, The Dracula X Chronicles | ULES-00841 (Maria, Spanish pack); any PSP image such as ULES-00841, ULUS-10277, ULKS-46155 (voices, PSP/Japanese cutscene text) | `games/` | No |
 | Sega Saturn, Japan | T-9527G | `games/` | No |
-| Official soundtrack, 34 MP3 files "NN Title.mp3" | KICA-7760 | `games/ost/` (PLANNED: also a zip) | No |
+| Official soundtrack, 34 MP3 files "NN Title.mp3" | KICA-7760 | `ost_map.py copy` | No |
+| Voice manifests (`manifest_voice_jp.json`, `manifest_voice_pspen.json`) | none | `games/` (for `build.py`) or next to `sotn-datamaker` | No |
 | `ps1vram_uk.bin` of the Ukrainian Xbox 360 mod | none | `games/` | No |
 | Owner's hi-res pictures | none | `tools/lang/uk/local/` | No |
+| Title menu and Music Hall art (`SOTN_TITLEMENU_ART`) | none | `disks/titlemenu/` | No |
 
-UNKNOWN: does the ULES-00841 image hold the same voice clips as ULKS-46155? Not checked.
-Today `build.py` accepts only ULES-00841 (PLANNED: both ids).
+`build.py` uses `ULES-00841` for Maria and `lang/es/`, and accepts any PSP image in `games/` for `disks/text/disc_text.json` and voice extraction (when manifests are present).
 
 ## Text
 
@@ -53,10 +53,11 @@ Today `build.py` accepts only ULES-00841 (PLANNED: both ids).
 | Stock PS1 English text | PS1 US image | `make extract` to `assets/`; compiled into the game | inside the program | No | Stock, local |
 | Ukrainian text, PS1 and JP voice | Our translation from Japanese | `tools/lang/uk/ua.json` -> `sotn_lang.py pack` -> `script.bin`, `text.bin` | inside the program (`lang_pack_uk.c`) | Yes | AGPL-3.0 (ours) |
 | Ukrainian text, PSP voice | Our translation of the PSP boxes | `tools/lang/uk/ua_psp.json` -> `script_psp.bin` | inside the program | Yes | AGPL-3.0 (ours) |
-| Ukrainian boxes that change after the audit against Japanese | Our translation | PLANNED: `tools/lang/uk/ua_jp.json` -> `script_jp.bin` | inside the program | Yes | AGPL-3.0 (ours) |
-| English from Japanese (158 boxes) | Our translation | PLANNED: `tools/lang/en/en_jp.json` -> `script_jp_en.bin` | inside the program | Yes | AGPL-3.0 (ours) |
-| PSP English text (164 boxes with text) | PSP image, `PSP_GAME/USRDIR/res/ps/PSPBIN/<zone>.bin` | PLANNED: `tools/lang/psp_text.py` (port of the owner's `psptext/extract.py`) -> `lang/en/script_psp.bin` | loose file next to the game | No | Stock, local |
-| Japanese dialogue text | PSP image, `res/ps/hdbin/<zone>.bin` | PLANNED: `tools/lang/psp_text.py --jp` -> `build/auto/text/jp.jsonl` | not installed; translators and the audit read it | No | Stock, local |
+| Ukrainian dialogue for JP voice and PS1 US voice | Our translation | `tools/lang/uk/ua_jp.json` -> `script_jp.bin`; `tools/lang/uk/ua_ps1.json` -> `script.bin` | inside the program | Yes | AGPL-3.0 (ours) |
+| English from Japanese (158 boxes) | Our translation | `tools/lang/en/en_jp.json` -> `script_jp_en.bin` | inside the program | Yes | AGPL-3.0 (ours) |
+| PSP English text | PSP image, `PSP_GAME/USRDIR/res/ps/PSPBIN/<zone>.bin` | `tools/lang/disc_text.py` -> `disks/text/disc_text.json` -> `script_psp_en.bin` | inside the program | No | Stock, local |
+| Japanese dialogue text | PSP image, `res/ps/hdbin/<zone>.bin` | `tools/lang/disc_text.py` -> `disks/text/disc_text.json` | build input | No | Stock, local |
+| Spanish text, menus and dialogue | PSP EU image (`ULES-00841`) + our manual PS1 dialogue and fixes | `es_extract.py`, `es_build.py`, `SOTN_LANG=es sotn_lang.py pack` | `lang/es/` next to the game | Fixes/scripts: yes (`tools/lang/es/`). Extracted PSP text: no | AGPL-3.0 (ours) + Stock, local |
 | Menu, item, enemy and port words (uk) | Our translation | `ua.json`, `ua_menu.json`, `ua_port.json`, `ua_zones.json`, `ua_code.json` | inside the program | Yes | AGPL-3.0 (ours) |
 | Prologue scroll text (uk) | Our translation | `tools/lang/uk/prologue.txt` -> `prologue_text.py` | inside the program | Yes | AGPL-3.0 (ours) |
 | Places of each line in the US data | Hashes only, no text | `tools/lang/uk/places.json` | build input | Yes | AGPL-3.0 (ours) |
@@ -71,16 +72,17 @@ Five boxes have a different sound order in Japanese (step 105, plan item 4): ope
 | language | voice | Script file | Text source | State |
 |---|---|---|---|---|
 | en | ps1 | none | stock PS1 text | Works |
-| en | jp | `script_jp_en.bin` | `en_jp.json` | PLANNED (today: stock PS1 text) |
-| en | psp | `lang/en/script_psp.bin` | PSP image | PLANNED (today: stock PS1 text) |
-| uk | ps1 | `script.bin` | `ua.json` | Works |
-| uk | jp | `script_jp.bin` | `ua.json` + `ua_jp.json` | PLANNED (today: `script.bin`) |
-| uk | psp | `script_psp.bin` | `ua_psp.json` | Works |
+| en | jp | `script_jp_en.bin` | `en_jp.json` | Works |
+| en | psp | `script_psp_en.bin` | PSP image (`disc_text.json`) | Works |
+| uk | ps1 | `script.bin` | `ua.json` + `ua_ps1.json` | Works |
+| uk | jp | `script_jp.bin` | `ua.json` + `ua_jp.json` | Works |
+| uk | psp | `script_psp.bin` | `ua.json` + `ua_psp.json` | Works |
+| es | ps1 | `lang/es/script.bin` | `es.json` + `es_ps1.json` | Works |
+| es | jp | `lang/es/script_jp.bin` | `es.json` + `es_jp.json` | Works |
+| es | psp | `lang/es/script_psp.bin` | `es.json` + `es_psp.json` | Works |
 
-Today a missing script file leaves the stock text (`LangSwap` in `src/pc/cutscene_pc.c`).
-PLANNED: a missing script file falls back one step: en -> stock text, uk -> `script.bin`.
-Today `Lang_File` (`src/pc/lang.c`) reads only the pack inside the program, not a loose `lang/` folder.
-A loose `lang/en/script_psp.bin` needs that change first.
+`Lang_File` (`src/pc/lang.c`) reads the built-in pack (`g_LangPackUk`) for `uk` (and for `en` shared serif cells and `en` `jp`/`psp` script tables), and reads loose files from `lang/es/` for `es`. A missing script file falls back to `script.bin` for `uk`/`es` or stock text for `en` (`CutscenePcAlloc` in `src/pc/cutscene_pc.c`).
+Loose port menu translations (`lang/<xx>/menu.json`) are read by `src/pc/menu_lang.c` (see [MENU_JSON.md](MENU_JSON.md)).
 
 ## Voices
 
@@ -100,10 +102,18 @@ A missing clip plays the PS1 voice. About 326 PSP clips have no English script: 
 | Item | Source | How it is made | Installed as | In git | Licence |
 |---|---|---|---|---|---|
 | Disc music (XA) | PS1 US image | copied by the build | `data/SD/XA_STR1` | No | Stock, local |
-| Soundtrack files | Your own copy of KICA-7760 | `tools/music/ost_map.py copy <ost> <game>/music` | `music/<ID>.mp3` (or `.flac`) | No | Stock, local |
+| Saturn music (11 tracks, gameplay & Music Hall) | Saturn JP image (`SD/SD23.PCM`–`SD2D.PCM`) | `tools/saturn/saturn_audio.py` or `sotn-datamaker` (`tools/saturn/assets` with `vorbis_rs` / aoTuV) | `data/SATURN/music/SD23.ogg`–`SD2D.ogg` | No | Stock, local |
+| Soundtrack / custom music files | Your own copy of KICA-7760 or ID-named audio (`30F`, `SD2C`, etc.) | `tools/music/ost_map.py copy` or `ost_map.py import` | `music/<ID>.flac`, `.wav`, `.ogg`, `.mp3` | No | Stock, local |
 | Track map and loop points | Our measurements (`ost_map.py verify`) | table in `tools/music/ost_map.py` | `music/loops.txt` | Yes (the table) | AGPL-3.0 (ours) |
 
-Without a file the disc music plays. `music_files = 0` always plays the disc music.
+Without a file the disc music plays (or `data/SATURN/music/SD*.ogg` for Saturn tracks). `music_source = original` (legacy `music_files = 0`) ignores `music/` and plays disc and Saturn audio.
+
+## Sound effects (Saturn)
+
+| Item | Source | How it is made | Installed as | In git | Licence |
+|---|---|---|---|---|---|
+| Saturn stage SFX (Garden & Prison) and Saturn Maria SFX | Saturn JP image (`SD_*.CRT`, `0.BIN`) | `tools/saturn/saturn_audio.py` or `sotn-datamaker` via `saturn-sfx` (`tools/saturn/sound-player`) | `data/ST/STAGE15/sfx/*.wav`, `STAGE16/sfx/*.wav`, `data/SATURN/sfx/*.wav` | No | Stock, local |
+| Saturn Maria horse ride SFX (`5DB`, `5DC`) | Saturn JP image (`SD/SDD2.PCM`, `0.BIN`) | `tools/saturn/saturn_audio.py` / `sotn-datamaker` | `data/SATURN/sfx/5DB.wav`, `5DC.wav` | No | Stock, local |
 
 ## Pictures in VRAM (1x)
 
@@ -118,14 +128,17 @@ Without a file the disc music plays. `music_files = 0` always plays the disc mus
 | "1792" card (uk) | Our render, Alegreya Sans Italic | `plates.py` `title_card` | `art.bin` | Yes (rule and font) | OFL-1.1 font |
 | Status popup words (uk) | PS1 US image (Latin twin letters, stock rows cleared) and our hand-drawn Cyrillic 3x5 masks | `tools/lang/uk/popup_words.py` | `art.bin` | Rules and masks: yes. Pixels: no | Stock-derived, local |
 | uk title logo, PRESS START, loading text, title background, game-over picture | Owner's pictures made from stock art | `tools/lang/uk/local/art.bin` | `art.bin` | No | Stock-derived, local |
-| Saturn stages and character select art | Saturn image | CMake, `-DENABLE_SATURN_STAGES=ON` | `data/ST/...` | No | Stock, local |
+| Saturn stages, Maria, and character select / Music Hall art | Saturn image | CMake (`-DENABLE_SATURN_STAGES=ON`) or `sotn-datamaker` | `data/ST/...`, `data/SATURN/`, `sel` | No | Stock, local |
+| Title menu and Music Hall art | Local art files (`disks/titlemenu/` or `SOTN_TITLEMENU_ART`) | `tools/title_menu_gfx.py`, `tools/music_hall_gfx.py` (with `tools/menu_editor/preview_font.json`) | inside `sel` (`title_menu_gfx.h`, `music_hall_gfx.h`) | No (only `preview_font.json`) | Stock-derived, local |
 
-## HD pictures (loose PNG)
+See [MENU_JSON.md](MENU_JSON.md) for the exact list of files in `disks/titlemenu/` and fallback behaviour.
+
+## HD pictures (loose PNG / packed `.hdt`)
 
 Loader name: `<free text>__<x>_<y>_<w>x<h>_<bpp>_<hash8>[_c<clut8>].png` (see `tools/lang/FORMAT.md`).
-Search order: `data/textures/uk/` or `data/textures/en/` first, then `data/textures/common/`.
+Search order: `uk/` (for Ukrainian) or `en/` (for English and Spanish) first, then `common/`.
 Rule: a picture with words goes to `uk/` and `en/`. A picture without words goes to `common/`.
-The HD packs are in git: `tools/lang/textures/{uk,en,common}` (PNG and `.hdt`). The build copies them to `data/textures/<lang>/` (CMake, next to `sotn_runtime_data`). The owner decided that this art (including upscales of stock art) ships with the repository.
+The HD packs are in git: `tools/lang/textures/{uk,en,common}` (PNG and `.hdt`). The build embeds `.hdt` (or `.png` when no `.hdt` exists) into the binary (`sotn_textures.c` on PC/Windows, RomFS on Switch); loose overrides can be placed in `data/textures/play/`. The owner decided that this art (including upscales of stock art) ships with the repository.
 Other files in `data/textures/` (`dump/` from HD DUMP, `play/`, `_bak_*`) are local and never in git.
 Packed form: `python3 tools/hdtex_pack.py <png folder> <out folder>` writes a `.hdt` next to each name.
 A `.hdt` holds BC1 or BC3 blocks with mipmaps (LZ4). The GPU takes it as is: no decode, about 1/4 of the memory.

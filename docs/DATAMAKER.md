@@ -15,31 +15,32 @@ A disc image is a backup copy of a game disc you own:
 | Input | Format | What it gives | Required? |
 |---|---|---|---|
 | PlayStation 1, USA (`SLUS-00067`) | `.cue` + `.bin` (keep all tracks in the same folder) | The main game (`data/` and `sotn-xa.cue`). | **Yes** |
-| Sega Saturn, Japan (`T-9527G`, unmodified) | `.cue` + `.bin` | Saturn stages, stitched rooms, Saturn Maria, Saturn SFX/music. | Optional |
+| Sega Saturn, Japan (`T-9527G`, unmodified) | `.cue` + `.bin` | Saturn stages, stitched rooms, Saturn Maria, Saturn SFX and music (`data/SATURN/music/SD23.ogg`–`SD2D.ogg` for gameplay and Music Hall). | Optional |
 | PSP *Dracula X Chronicles* (EU/USA/KR) | `.iso` or `.cso` | Japanese (`voice/jp/`) and PSP English (`voice/psp/`) voices (requires the two voice manifest `.json` files below). | Optional |
 | Voice manifests (`manifest_voice_jp.json`, `manifest_voice_pspen.json`) | `.json` files (or folder) | Maps each voice clip by disc path and SHA-256 hash so it can be extracted from your PSP image. | Optional (needed only for voices) |
 
 Notes:
 - `ps1vram_uk.bin` is **not needed** in Data Maker. Ukrainian labels are already built into `sotn.nro` and `sotn.exe`.
+- Data Maker does not build the Spanish language pack (`lang/es/`); `build.py` builds `lang/es/` from the European PSP disc (`ULES-00841`).
 - Modified/fan-patched Saturn images (such as *Dracula X Ultimate*) are rejected so they do not corrupt the port. Only an unmodified Japanese `T-9527G` disc is accepted.
 - Voice clips are looked up inside the PSP image by file path and verified with SHA-256 (not by fixed byte offset), so matching clips work from EU (`ULES-00841`), USA (`ULUS-10277`), and Korean (`ULKS-46155`) images. Any clip that is missing or differs is skipped and counted in the log.
 - `manifest_voice_jp.json` (183 clips) and `manifest_voice_pspen.json` (179 clips) cannot be shipped inside the zip. Either pick them (file or folder) in row **3b** of Data Maker, or copy them next to `sotn-datamaker.exe` (or into a `voice_manifests\` folder next to `sotn-datamaker.exe`), where Data Maker finds them automatically.
-- This Data Maker matches port version **0.8.223**.
+- This Data Maker matches port version **0.8.244**.
 
 ## 2. Where to get it and how to unpack
 
 1. Download two files from the GitHub release page:
    - The port release (`sotn.nro` for Switch, or `sotn.exe` for Windows).
-   - `sotn-datamaker-0.8.223-win64.zip`.
-2. Right-click `sotn-datamaker-0.8.223-win64.zip` and choose **Extract All...**.
+   - `sotn-datamaker-0.8.244-win64.zip`.
+2. Right-click `sotn-datamaker-0.8.244-win64.zip` and choose **Extract All...**.
 3. Unpack **all** files into one folder (keep `sotn-datamaker.exe`, `saturn-assets.exe`, `saturn-sfx.exe`, `ffmpeg.exe`, `LICENSE`, `COPYING.LGPLv2.1`, `COPYING.GPLv3`, and `THIRD_PARTY.txt` together in the same folder).
 
-On Linux, download `sotn-datamaker-0.8.223-linux-x86_64.tar.gz` instead and unpack it with `tar xzf sotn-datamaker-0.8.223-linux-x86_64.tar.gz`. It has the same files without `.exe`. It needs an x86_64 Linux with glibc 2.39 or newer (for example Ubuntu 24.04, Debian 13, Fedora 40 or newer). Then see section 5.
+On Linux, download `sotn-datamaker-0.8.244-linux-x86_64.tar.gz` instead and unpack it with `tar xzf sotn-datamaker-0.8.244-linux-x86_64.tar.gz`. It has the same files without `.exe`. It needs an x86_64 Linux with glibc 2.39 or newer (for example Ubuntu 24.04, Debian 13, Fedora 40 or newer). Then see section 5.
 
 ## 3. Step by step
 
 1. Double-click `sotn-datamaker.exe`.
-   You will see a window titled **sotn-native Data Maker (v0.8.223)**.
+   You will see a window titled **sotn-native Data Maker (v0.8.244)**.
 2. In **1. PlayStation 1 USA disc**, click **Browse...** and pick your `.cue` file (for example `Castlevania - Symphony of the Night (USA).cue`).
 3. *(Optional)* In **2. Sega Saturn Japan disc**, click **Browse...** and pick your unmodified Japanese Saturn `.cue` file. Leave it blank if you do not have it.
 4. *(Optional)* For PSP voice packs:
@@ -55,7 +56,7 @@ On Linux, download `sotn-datamaker-0.8.223-linux-x86_64.tar.gz` instead and unpa
 7. Watch the progress bar and the log box:
    - First it checks the PS1 disc ID (`SLUS-00067`) and file integrity.
    - Then it extracts the 296 PS1 files and writes `sotn-xa.cue` (if missing).
-   - If you added a Saturn disc, it checks all 46 Saturn file hashes, converts the Saturn stages, stitches the 6 rooms, and builds `HORSE.BIN` + Saturn audio.
+   - If you added a Saturn disc, it checks all 50 Saturn file hashes, converts the 5 Saturn stages, stitches the 6 rooms, builds `HORSE.BIN` and Saturn SFX, and encodes `data/SATURN/music/SD23.ogg`–`SD2D.ogg` for gameplay and Music Hall.
    - If you added a PSP disc and voice manifests, it locates each `.at3` clip by path, verifies its SHA-256, and writes `voice\jp\<ID>.pcm` and `voice\psp\<ID>.pcm`.
 8. When the **Data Maker Complete** popup appears, click **OK**.
 
