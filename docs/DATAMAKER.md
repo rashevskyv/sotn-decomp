@@ -29,13 +29,15 @@ Notes:
 
 ## 2. Where to get it and how to unpack
 
-1. Download two files from the GitHub release page:
-   - The port release (`sotn.nro` for Switch, or `sotn.exe` for Windows).
-   - `sotn-datamaker-0.8.245-win64.zip`.
+1. Download the game archive and Data Maker archive from the same release. [GitHub Releases](https://github.com/rashevskyv/sotn-decomp/releases).
+   - For the game, choose Windows, Linux, Switch 1 or Switch 2. Extract the archive to get the executable.
+   - For Data Maker on Windows, choose `sotn-datamaker-0.8.245-win64.zip`.
 2. Right-click `sotn-datamaker-0.8.245-win64.zip` and choose **Extract All...**.
 3. Unpack **all** files into one folder (keep `sotn-datamaker.exe`, `saturn-assets.exe`, `saturn-sfx.exe`, `ffmpeg.exe`, `sotn-assets.exe`, `es-python.exe`, `spanish.zip`, `libfribidi-0.dll`, the `licenses` folder, `LICENSE`, `COPYING.LGPLv2.1`, `COPYING.GPLv3`, and `THIRD_PARTY.txt` together in the same folder).
 
-On Linux, download `sotn-datamaker-0.8.245-linux-x86_64.tar.gz` instead and unpack it with `tar xzf sotn-datamaker-0.8.245-linux-x86_64.tar.gz`. It has the same files without `.exe` (its `es-python` also needs the `es-python-lib` folder). It needs an x86_64 Linux with glibc 2.39 or newer (for example Ubuntu 24.04, Debian 13, Fedora 40 or newer). Then see section 5.
+On Linux, download `sotn-datamaker-0.8.245-linux-x86_64.tar.gz` instead and unpack it with `tar xzf sotn-datamaker-0.8.245-linux-x86_64.tar.gz`. Keep the Linux helpers and the `es-python-lib/` folder with `sotn-datamaker`. It needs an x86_64 Linux with glibc 2.39 or newer (for example Ubuntu 24.04, Debian 13, Fedora 40 or newer). Then see section 5.
+
+If the matching release archives are unavailable, you can build the game and Data Maker on Ubuntu 24.04. Follow the README to clone with submodules and install the build tools. Run `python3 build.py --pc-only` for the Linux game. Run `bash tools/datamaker/build_linux_tar.sh` for the Linux Data Maker archive in `out/`. [Build instructions](../README.md#quick-start).
 
 ## 3. Step by step
 
@@ -43,8 +45,8 @@ On Linux, download `sotn-datamaker-0.8.245-linux-x86_64.tar.gz` instead and unpa
    You will see a window titled **sotn-native Data Maker (v0.8.245)**.
 2. In **1. PlayStation 1 USA disc**, click **Browse...** and pick your `.cue` file (for example `Castlevania - Symphony of the Night (USA).cue`).
 3. *(Optional)* In **2. Sega Saturn Japan disc**, click **Browse...** and pick your unmodified Japanese Saturn `.cue` file. Leave it blank if you do not have it.
-4. *(Optional)* For PSP voice packs:
-   - In **3. PSP Dracula X Chronicles disc**, pick your `.iso` or `.cso` image.
+4. *(Optional)* In **3. PSP Dracula X Chronicles disc**, pick your `.iso` or `.cso` image. Use the European disc (`ULES-00841`) for Spanish.
+   - For Spanish alone, go to step 5.
    - In **3b. Voice manifests folder or .json**, click **File...** (pick `manifest_voice_jp.json` or `manifest_voice_pspen.json` — both files in that folder will be used) or **Folder...** (pick the folder holding them). If you already placed those `.json` files next to `sotn-datamaker.exe` (or in `voice_manifests\` next to it), row 3b fills in automatically. If no manifests are selected or found, `voice/jp/` and `voice/psp/` are skipped safely.
 5. In **4. Output target**:
    - **For Nintendo Switch**: select **Switch SD card**, click **Browse...**, and pick your SD card drive (for example `E:\`) or your `switch\sotn-native` folder.
@@ -59,9 +61,9 @@ On Linux, download `sotn-datamaker-0.8.245-linux-x86_64.tar.gz` instead and unpa
    - If you added a Saturn disc, it checks all 50 Saturn file hashes, converts the 5 Saturn stages, stitches the 6 rooms, builds `HORSE.BIN` and Saturn SFX, and encodes `data/SATURN/music/SD23.ogg`–`SD2D.ogg` for gameplay and Music Hall.
    - If you added a PSP disc and voice manifests, it locates each `.at3` clip by path, verifies its SHA-256, and writes `voice\jp\<ID>.pcm` and `voice\psp\<ID>.pcm`.
    - If the PSP disc is the European one (`ULES-00841`), it makes the Spanish files in `lang\es\`.
-8. When the **Data Maker Complete** popup appears, click **OK**.
+8. When the **Data Maker Complete** popup appears, click **OK**. Check the log for any optional part you selected. For Spanish, look for **Spanish done** and the `lang/es/` folder.
 
-Your existing `sotn.ini`, saves (`bu00/`, `bu10/`), custom `music/`, existing `sotn-xa.cue`, and `voice/` (when not generating voices) are never deleted or overwritten.
+When writing to a local folder, Data Maker keeps your saves, settings, custom music and existing `sotn-xa.cue`. It keeps `voice/` when you skip voice generation. Include the Saturn disc again when rebuilding data to keep the Saturn-stitched rooms. See section 5 for FTP updates.
 
 ## 4. Where the files go and how to play
 
@@ -78,7 +80,7 @@ On your SD card, the folder should look like this:
   lang\es\          <-- optional (Spanish, with the European PSP disc)
 ```
 
-1. Copy `sotn.nro` into `<SD card>\switch\sotn-native\` if it is not there yet.
+1. Copy the NRO for your console into `<SD card>\switch\sotn-native\`. The release names the files `sotn-0.8.245-switch1.nro` and `sotn-0.8.245-switch2.nro`.
 2. Safely eject the SD card and put it back into your Switch.
 3. Open the **Homebrew Menu** (Album, or hold `R` while launching a game for full RAM mode) and start **sotn-native**.
 
@@ -100,7 +102,7 @@ Double-click `sotn.exe` to start playing.
 ### Linux PC
 
 Put the Linux `sotn` program in the folder you chose with `--target linux --out`. It sits next to
-`data/`, `sotn-xa.cue` and the optional `voice/` folder. Open a terminal in that folder and run this command.
+`data/`, `sotn-xa.cue` and any optional `voice/` and `lang/es/` folders. Open a terminal in that folder and run this command.
 
 ```sh
 ./sotn --disk sotn-xa.cue --ini sotn.ini
@@ -108,6 +110,12 @@ Put the Linux `sotn` program in the folder you chose with `--target linux --out`
 
 The `--disk` option loads PlayStation music and voices from the cue file. The game creates
 `sotn.ini` on the first run.
+
+### Start a new game
+
+1. At the title screen, press Start (Enter on a PC keyboard). For Spanish, select **Options** → **Language** → **Spanish**, then close and reopen the game. If Start goes straight to file selection, set `language = es` in `sotn.ini` and restart. [Title menu art](MENU_JSON.md#the-title-screen-menu).
+2. Choose **Game start** if the title menu opens. On **File select**, select an empty slot, enter a name, and press Start to accept it.
+3. Confirm your character on **Player Select** if that screen appears.
 
 ## 5. Command line (Windows and Linux) and FTP upload
 

@@ -7,7 +7,7 @@
 
 English: [README.md](README.md). README оригінального проєкту: [README.upstream.md](README.upstream.md).
 
-**Посібник зі встановлення:** [README_INSTALL.uk.md](README_INSTALL.uk.md) (крок за кроком, Windows і Switch,
+**Збирання та встановлення з коду:** [README_INSTALL.uk.md](README_INSTALL.uk.md) (крок за кроком, Windows і Switch,
 [English](README_INSTALL.md)). HD-пакети картинок для uk, en і для обох мов лежать у
 `tools/lang/textures/`. Збірка вбудовує їх у `sotn`, `sotn.exe` та в NRO.
 Вона не створює теку `data/textures/`.
@@ -17,7 +17,7 @@ English: [README.md](README.md). README оригінального проєкт�
 
 ## Швидкий старт
 
-**Хочете просто грати на Windows або Switch без збирання коду?** Використайте [Data Maker для Windows](docs/DATAMAKER.uk.md) ([English](docs/DATAMAKER.md)): завантажте один ZIP із релізу, виберіть образ свого диска й натисніть одну кнопку.
+**Хочете встановити готову гру на Windows, Linux або Switch?** Завантажте архів гри для своєї платформи. Створіть дані зі своїх дисків у Data Maker на Windows або Linux. [Посібник із Data Maker](docs/DATAMAKER.uk.md) · [English](docs/DATAMAKER.md).
 
 1. Отримайте код. Клонуйте його в Linux або у WSL 2 (див. «Windows» нижче):
 

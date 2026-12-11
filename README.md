@@ -7,7 +7,7 @@ The port adds content from the Sega Saturn and PSP versions, plus Ukrainian and 
 
 Українською: [README.uk.md](README.uk.md). The upstream README: [README.upstream.md](README.upstream.md).
 
-**Install guide:** [README_INSTALL.md](README_INSTALL.md) (step by step, Windows and Switch, in
+**Build and install from source:** [README_INSTALL.md](README_INSTALL.md) (step by step, Windows and Switch, in
 [Ukrainian](README_INSTALL.uk.md)). The HD picture packs for uk, en and both languages are in
 `tools/lang/textures/`. The build embeds them in `sotn`, `sotn.exe` and in the NRO.
 It makes no folder `data/textures/`.
@@ -17,7 +17,7 @@ The build reads them from your disk and makes the game files on your machine.
 
 ## Quick start
 
-**Just want to play on Windows or Switch without building?** Use [Data Maker for Windows](docs/DATAMAKER.md) ([українською](docs/DATAMAKER.uk.md)): download one zip from the release, pick your disc image, and click one button.
+**Want to play a release on Windows, Linux or Switch?** Get the game archive for your platform. Use Data Maker on Windows or Linux to create the game data from your discs. [Data Maker guide](docs/DATAMAKER.md) · [Українською](docs/DATAMAKER.uk.md).
 
 1. Get the source. Clone it in Linux or in WSL 2 (see "Windows" below):
 
