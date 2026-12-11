@@ -23,22 +23,24 @@ The build reads them from your disk and makes the game files on your machine.
 
    ```sh
    git clone --recurse-submodules -b switch https://github.com/rashevskyv/sotn-decomp.git sotn-native
+   cd sotn-native
    ```
 
-2. Put your disc images into the folder `games/` of the clone. The file names do not matter.
-   The build finds each disc by its content.
+2. Unpack any archives and put your disc images in `games/` inside the clone.
+   Keep each `.cue` with its `.bin` tracks. The build identifies the discs by their contents.
 3. Start the build:
    - Windows: double-click `build.bat`. It runs the build in WSL and opens `out\` at the end.
-   - Linux or WSL: `python3 build.py`.
+   - Linux or WSL: run `python3 build.py` for PC and Switch.
+     For the Linux build alone, run `python3 build.py --pc-only`.
 
 | Image in `games/` | Files | Adds |
 |---|---|---|
 | PlayStation, USA (SLUS-00067) | `.bin` (and `.cue`) | The game. Required. |
-| PSP, Castlevania: The Dracula X Chronicles, Europe (ULES-00841) | `.iso` or `.cso` | Maria as a player, her voice, the PSP familiar names, the Spanish language pack. |
+| PSP, Castlevania: The Dracula X Chronicles, Europe (ULES-00841) | `.iso` or `.cso` | Playable PSP Maria, her battle voice, PSP familiar names, and the Spanish language pack. |
 | Sega Saturn, Japan (T-9527G) | `.bin` (and `.cue`) | The Saturn stages, Saturn Maria, Saturn sounds and music, character select and Music Hall art. |
 | `ps1vram_uk.bin` of the Ukrainian Xbox 360 mod | The file | Ten Ukrainian labels: file select, name plate, HUD. Optional. |
 
-The build makes two folders:
+The default build creates both output folders.
 
 | Folder | What to do with it |
 |---|---|
@@ -49,8 +51,9 @@ More about the build:
 
 - A missing tool stops the build. The build prints the command that installs it.
   `python3 build.py --install-deps` runs these commands with `sudo` (apt and devkitPro pacman).
-- Options: `--pc-only`, `--switch-only`, `--clean` (start again from nothing).
-- A second run skips the steps that are done.
+- Use `--pc-only` or `--switch-only` to build one target.
+  `--clean` clears `out/` and `build/auto/`. It keeps extracted discs in `disks/`.
+- A second run reuses extracted data and compiled files when the inputs match.
 - The log is `out/build.log`. On an error the build names the step that failed.
 - The first build downloads Go modules, Rust crates and the devkitPro fork of SDL. It needs the network.
 - The build makes the Ukrainian pack from this repository and the US disc.
@@ -58,7 +61,7 @@ More about the build:
 - `out/sd/` has no `sotn.ini`. The game writes it at the first start. A copied file would replace your settings.
 - The game files in `out/` are hard links to the files in `build/auto/`. They use the disk space only once.
 - With `ULES-00841` in `games/`, `build.py` also builds `lang/es/` for Spanish. With a PSP image and both voice manifests (`manifest_voice_jp.json`, `manifest_voice_pspen.json`) in `games/`, it extracts `voice/jp/` and `voice/psp/`.
-- For the Saturn-style title menu and optional HD Music Hall art, place the local art files in `disks/titlemenu/` before building (see [docs/MENU_JSON.md](docs/MENU_JSON.md)). Without the five title menu files, the build succeeds with the title menu disabled.
+- For the Saturn-style title menu and optional HD Music Hall art, place the local art files in `disks/titlemenu/` before building (see [docs/MENU_JSON.md](docs/MENU_JSON.md)). Without the five title menu files, START opens file selection.
 
 ### Windows
 
@@ -82,7 +85,7 @@ If you clone with Git for Windows, switch off the line end change: `git clone -c
 | Saturn stages: Underground Garden, Cursed Prison, their inverted versions and sixth warp room; stitched rooms | Experimental. Enemies and bosses are ported by hand and can differ from the Saturn game. |
 | Saturn character select screen | Works. Needs the Saturn disc for its art. |
 | Maria as a player (from the PSP version) | Experimental. |
-| Maria as a player (from the Saturn version, her own moves) | Experimental. Needs the PSP and Saturn discs. |
+| Maria as a player (from the Saturn version, her own moves) | Experimental. The Saturn disc is enough to enable her. |
 | PSP familiar names, the two JP familiar cards | Works (the cards are an option). |
 | Voice sets (Japanese and PSP English) | Works, but see "Voice sets" below: the pack cannot be made from this repository alone yet. |
 | Ukrainian language | Works. Without `ps1vram_uk.bin` ten labels stay in English (see "Ukrainian language" below). |
@@ -106,7 +109,8 @@ More documents:
 
 ### Discs
 
-Put your own disc images in `disks/` (see below). sotn-decomp names each version.
+Use `games/` with `build.py`. For the manual build below, put your disc images in `disks/`.
+The table gives the name that sotn-decomp uses for each version.
 
 | Disc | sotn-decomp name | Required | Adds |
 |---|---|---|---|
@@ -114,7 +118,7 @@ Put your own disc images in `disks/` (see below). sotn-decomp names each version
 | PSP, Castlevania: The Dracula X Chronicles, Europe (ULES-00841) | `pspeu` | No | Maria as a player, her voice, familiar names, Spanish pack (`lang/es/`). |
 | Sega Saturn, Japan (T-9527G) | `saturn` | No | The Saturn stages, Saturn Maria, Saturn sounds and music, character select and Music Hall art. |
 
-The build checks only that the files it needs exist. Other releases of the discs are not tested.
+`build.py` checks the disc IDs. The manual build uses the extracted files.
 
 ### Tools (Debian or Ubuntu, also under WSL 2)
 
@@ -219,7 +223,9 @@ cmake --build build/pc
   (`git submodule update --init --recursive tools/saturn/sound-player`).
 - Use a new `build/` folder when you add or remove a disc. An old build folder keeps
   files made from the old disc set.
-- Maria is switched on by itself when `disks/pspeu/.../maria.bin` exists (`-DUSE_PLAYER_MARIA=OFF -DUSE_SATURN_MARIA=OFF` to switch both off).
+- CMake enables PSP Maria when the extracted PSP disc contains `maria.bin`.
+  It enables Saturn Maria when `disks/saturn/` contains `MARIA.PRG` and `MARIA.CHR`.
+  Use `-DUSE_PLAYER_MARIA=OFF` or `-DUSE_SATURN_MARIA=OFF` to disable either character.
 - Optional: `-DSOTN_CHARSEL_ART=<folder>` with your own portraits for the character select screen
   (`alucard.webp`, `richter.webp`, `maria_psp.png`, `maria_psx.png`). A missing file uses the Saturn portrait.
 - Optional: `-DSOTN_TITLEMENU_ART=<folder>` (default `disks/titlemenu/`) for the title menu and Music Hall art (see [docs/MENU_JSON.md](docs/MENU_JSON.md)).
