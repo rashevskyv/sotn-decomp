@@ -235,6 +235,14 @@ func main() {
 		}
 	}
 
+	if pspInfo != nil && pspInfo.EUAssetsMatch {
+		if err := BuildSpanish(info, *pspPath, report.OutputBase, func(s string) { fmt.Println(" ", s) }); err != nil {
+			fmt.Fprintf(os.Stderr, "Warning: Spanish was not made: %v\n", err)
+		}
+	} else {
+		fmt.Println(spanishNeedsDisc)
+	}
+
 	if useFTP {
 		if satInfo == nil && strings.TrimSpace(*saturnPath) != "" { // Saturn disc given but rejected
 			fmt.Fprintln(os.Stderr, ftpNoSaturnWarning)

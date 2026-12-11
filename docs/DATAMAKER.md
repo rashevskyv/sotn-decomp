@@ -16,12 +16,12 @@ A disc image is a backup copy of a game disc you own:
 |---|---|---|---|
 | PlayStation 1, USA (`SLUS-00067`) | `.cue` + `.bin` (keep all tracks in the same folder) | The main game (`data/` and `sotn-xa.cue`). | **Yes** |
 | Sega Saturn, Japan (`T-9527G`, unmodified) | `.cue` + `.bin` | Saturn stages, stitched rooms, Saturn Maria, Saturn SFX and music (`data/SATURN/music/SD23.ogg`–`SD2D.ogg` for gameplay and Music Hall). | Optional |
-| PSP *Dracula X Chronicles* (EU/USA/KR) | `.iso` or `.cso` | Japanese (`voice/jp/`) and PSP English (`voice/psp/`) voices (requires the two voice manifest `.json` files below). | Optional |
+| PSP *Dracula X Chronicles* (EU/USA/KR) | `.iso` or `.cso` | Japanese (`voice/jp/`) and PSP English (`voice/psp/`) voices (requires the two voice manifest `.json` files below). The Europe disc (`ULES-00841`) also gives Spanish (`lang/es/`). | Optional |
 | Voice manifests (`manifest_voice_jp.json`, `manifest_voice_pspen.json`) | `.json` files (or folder) | Maps each voice clip by disc path and SHA-256 hash so it can be extracted from your PSP image. | Optional (needed only for voices) |
 
 Notes:
 - `ps1vram_uk.bin` is **not needed** in Data Maker. Ukrainian labels are already built into `sotn.nro` and `sotn.exe`.
-- Data Maker does not build the Spanish language pack (`lang/es/`); `build.py` builds `lang/es/` from the European PSP disc (`ULES-00841`).
+- **Spanish needs the European PSP disc (`ULES-00841`).** Give it in row **3** (or `--psp`) and Data Maker writes `lang/es/`; no voice manifests are needed for this. With another PSP disc, or none, everything else works as usual and the log says that Spanish needs that disc. To play in Spanish, choose the language in the game menu or set `language = es` in `sotn.ini`.
 - Modified/fan-patched Saturn images (such as *Dracula X Ultimate*) are rejected so they do not corrupt the port. Only an unmodified Japanese `T-9527G` disc is accepted.
 - Voice clips are looked up inside the PSP image by file path and verified with SHA-256 (not by fixed byte offset), so matching clips work from EU (`ULES-00841`), USA (`ULUS-10277`), and Korean (`ULKS-46155`) images. Any clip that is missing or differs is skipped and counted in the log.
 - `manifest_voice_jp.json` (183 clips) and `manifest_voice_pspen.json` (179 clips) cannot be shipped inside the zip. Either pick them (file or folder) in row **3b** of Data Maker, or copy them next to `sotn-datamaker.exe` (or into a `voice_manifests\` folder next to `sotn-datamaker.exe`), where Data Maker finds them automatically.
@@ -33,9 +33,9 @@ Notes:
    - The port release (`sotn.nro` for Switch, or `sotn.exe` for Windows).
    - `sotn-datamaker-0.8.245-win64.zip`.
 2. Right-click `sotn-datamaker-0.8.245-win64.zip` and choose **Extract All...**.
-3. Unpack **all** files into one folder (keep `sotn-datamaker.exe`, `saturn-assets.exe`, `saturn-sfx.exe`, `ffmpeg.exe`, `LICENSE`, `COPYING.LGPLv2.1`, `COPYING.GPLv3`, and `THIRD_PARTY.txt` together in the same folder).
+3. Unpack **all** files into one folder (keep `sotn-datamaker.exe`, `saturn-assets.exe`, `saturn-sfx.exe`, `ffmpeg.exe`, `sotn-assets.exe`, `es-python.exe`, `spanish.zip`, the `licenses` folder, `LICENSE`, `COPYING.LGPLv2.1`, `COPYING.GPLv3`, and `THIRD_PARTY.txt` together in the same folder).
 
-On Linux, download `sotn-datamaker-0.8.245-linux-x86_64.tar.gz` instead and unpack it with `tar xzf sotn-datamaker-0.8.245-linux-x86_64.tar.gz`. It has the same files without `.exe`. It needs an x86_64 Linux with glibc 2.39 or newer (for example Ubuntu 24.04, Debian 13, Fedora 40 or newer). Then see section 5.
+On Linux, download `sotn-datamaker-0.8.245-linux-x86_64.tar.gz` instead and unpack it with `tar xzf sotn-datamaker-0.8.245-linux-x86_64.tar.gz`. It has the same files without `.exe` (its `es-python` also needs the `es-python-lib` folder). It needs an x86_64 Linux with glibc 2.39 or newer (for example Ubuntu 24.04, Debian 13, Fedora 40 or newer). Then see section 5.
 
 ## 3. Step by step
 
@@ -58,6 +58,7 @@ On Linux, download `sotn-datamaker-0.8.245-linux-x86_64.tar.gz` instead and unpa
    - Then it extracts the 296 PS1 files and writes `sotn-xa.cue` (if missing).
    - If you added a Saturn disc, it checks all 50 Saturn file hashes, converts the 5 Saturn stages, stitches the 6 rooms, builds `HORSE.BIN` and Saturn SFX, and encodes `data/SATURN/music/SD23.ogg`–`SD2D.ogg` for gameplay and Music Hall.
    - If you added a PSP disc and voice manifests, it locates each `.at3` clip by path, verifies its SHA-256, and writes `voice\jp\<ID>.pcm` and `voice\psp\<ID>.pcm`.
+   - If the PSP disc is the European one (`ULES-00841`), it makes the Spanish files in `lang\es\`.
 8. When the **Data Maker Complete** popup appears, click **OK**.
 
 Your existing `sotn.ini`, saves (`bu00/`, `bu10/`), custom `music/`, existing `sotn-xa.cue`, and `voice/` (when not generating voices) are never deleted or overwritten.
@@ -74,6 +75,7 @@ On your SD card, the folder should look like this:
   sotn-xa.cue       <-- written by Data Maker
   data\             <-- written by Data Maker
   voice\            <-- optional (jp\ and psp\ voices, if generated)
+  lang\es\          <-- optional (Spanish, with the European PSP disc)
 ```
 
 1. Copy `sotn.nro` into `<SD card>\switch\sotn-native\` if it is not there yet.
@@ -90,6 +92,7 @@ In the folder with `sotn.exe`:
   sotn-xa.cue       <-- written by Data Maker
   data\             <-- written by Data Maker
   voice\            <-- optional (jp\ and psp\ voices, if generated)
+  lang\es\          <-- optional (Spanish, with the European PSP disc)
 ```
 
 Double-click `sotn.exe` to start playing.
@@ -149,4 +152,4 @@ Close sotn-native on the console before the upload. If the upload stops (Wi-Fi, 
 4. **`This Saturn image is modified (for example Dracula X Ultimate). Use the original Japanese disc T-9527G.`**
    Your Saturn image is a fan patch or translation. Data Maker safely skips Saturn and finishes the PS1 game data. Use an unmodified Japanese `T-9527G` disc if you want Saturn content.
 5. **`missing helper saturn-assets.exe next to sotn-datamaker.exe` (or `ffmpeg is required...`)**
-   You ran `sotn-datamaker.exe` directly from inside the zip, or moved it without its helper files. Unpack the entire zip (`sotn-datamaker.exe`, `saturn-assets.exe`, `saturn-sfx.exe`, `ffmpeg.exe`) into one folder and run `sotn-datamaker.exe` from there.
+   You ran `sotn-datamaker.exe` directly from inside the zip, or moved it without its helper files. Unpack the entire zip (`sotn-datamaker.exe`, `saturn-assets.exe`, `saturn-sfx.exe`, `ffmpeg.exe`, `sotn-assets.exe`, `es-python.exe`, `spanish.zip`) into one folder and run `sotn-datamaker.exe` from there.

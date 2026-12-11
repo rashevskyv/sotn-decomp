@@ -67,6 +67,49 @@ cmake -S "$REPO_ROOT/tools/saturn/sound-player" -B "$TMP_ROOT/sfx-build" -G Ninj
 cmake --build "$TMP_ROOT/sfx-build" --target saturn-sfx -j 4
 cp "$TMP_ROOT/sfx-build/saturn-sfx.exe" "$STAGE_DIR/saturn-sfx.exe"
 
+echo "==> Spanish: sotn-assets.exe, spanish.zip and es-python.exe"
+(
+    cd "$REPO_ROOT/tools/sotn-assets"
+    GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -p 4 -ldflags="-s -w" -o "$STAGE_DIR/sotn-assets.exe" .
+    GOOS=windows GOARCH=amd64 go list -deps -f '{{with .Module}}{{.Dir}}{{end}}' . | sort -u |
+        while read -r dir; do
+            for f in "$dir"/LICENSE*; do
+                if [ -f "$f" ]; then echo "=== ${dir##*/mod/}"; cat "$f"; fi
+            done
+        done > "$STAGE_DIR/licenses_sotn-assets.txt"
+)
+bash "$REPO_ROOT/tools/datamaker/spanish_bundle.sh" "$STAGE_DIR/spanish.zip"
+# PyInstaller cannot cross-compile: it runs in the Windows Python of this PC (WSL interop)
+WINPYTHON="${WINPYTHON:-python.exe}"
+if ! "$WINPYTHON" -c 'import PyInstaller, PIL, yaml' >/dev/null 2>&1; then
+    echo "ERROR: es-python.exe needs a Windows Python with PyInstaller, Pillow and PyYAML (set WINPYTHON)" >&2
+    exit 1
+fi
+WIN_TEMP="$(wslpath "$("$WINPYTHON" -c 'import tempfile; print(tempfile.gettempdir())' | tr -d '\r')")"
+PYI_DIR="$(mktemp -d -p "$WIN_TEMP" sotn-pyi-XXXXXX)"
+trap 'cleanup; rm -rf "$PYI_DIR"' EXIT
+cp "$REPO_ROOT/tools/datamaker/es_python.py" "$PYI_DIR/"
+(
+    cd "$PYI_DIR"
+    "$WINPYTHON" -m PyInstaller --onefile --console --name es-python --python-option "X utf8" \
+        --exclude-module numpy --exclude-module tkinter --exclude-module _ssl \
+        --distpath dist --workpath work --specpath . --log-level WARN es_python.py
+)
+cp "$PYI_DIR/dist/es-python.exe" "$STAGE_DIR/es-python.exe"
+# the licences of what es-python.exe carries, from that same Python
+mkdir -p "$STAGE_DIR/licenses"
+"$WINPYTHON" - "$(wslpath -w "$STAGE_DIR/licenses")" << 'PY'
+import importlib.metadata as md, os, shutil, sys
+
+out = sys.argv[1]
+shutil.copy(os.path.join(sys.base_prefix, "LICENSE.txt"), os.path.join(out, "Python.txt"))
+for name in ("pillow", "PyYAML", "pyinstaller"):
+    found = [f for f in md.files(name) if os.path.basename(str(f)).upper().startswith(("LICENSE", "COPYING"))]
+    assert found, "no licence file for " + name
+    with open(os.path.join(out, name + ".txt"), "wb") as o:
+        o.write(b"\n\n".join(f.locate().read_bytes() for f in found))
+PY
+
 echo "==> Preparing minimal static LGPLv2.1 ffmpeg.exe (ATRAC3+ voice decoder)"
 FFMPEG_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/sotn-datamaker"
 FFMPEG_TAR="$FFMPEG_CACHE_DIR/ffmpeg-7.1.1.tar.xz"

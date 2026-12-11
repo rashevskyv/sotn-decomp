@@ -4,7 +4,9 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -120,6 +122,18 @@ func FetchEnumWithMin(srcDir, ovlName, enumName string, min int) (map[int]string
 }
 
 func fetchEnumUncached(header, enumName string, min int) enumResult {
+	// Data Maker ships headers that already went through cpp (the player has none):
+	// SOTN_CPP_DIR/<header>.
+	if dir := os.Getenv("SOTN_CPP_DIR"); dir != "" {
+		f, err := os.Open(filepath.Join(dir, header))
+		if err != nil {
+			return enumResult{nil, err}
+		}
+		defer f.Close()
+		parsed, err := ParseCEnum(f, enumName, min)
+		return enumResult{parsed, err}
+	}
+
 	cpp, err := exec.LookPath("cpp")
 	if err != nil {
 		return enumResult{nil, fmt.Errorf("failed to find `cpp': %w", err)}

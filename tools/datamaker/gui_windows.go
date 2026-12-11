@@ -632,10 +632,22 @@ func (a *guiApp) startWork() {
 			}
 		}
 
+		spanishLine := spanishNeedsDisc
+		if pspInfo != nil && pspInfo.EUAssetsMatch {
+			spanishLine = "Spanish: added (lang/es)."
+			if err := BuildSpanish(info, psp, report.OutputBase, a.appendLog); err != nil {
+				a.appendLog("WARNING: Spanish was not made: " + err.Error())
+				spanishLine = "Warning: Spanish was not made (see the log)."
+			}
+		} else {
+			a.appendLog(spanishNeedsDisc)
+		}
+
 		var summary string
 		if satWarning != "" {
 			summary = satWarning + "\n\n"
 		}
+		summary += spanishLine + "\n\n"
 		voiceSummary := ""
 		if voiceRep != nil && len(voiceRep.Sets) > 0 {
 			var parts []string
@@ -804,7 +816,7 @@ func (a *guiApp) buildControls() {
 	satClr := a.createCtrl("BUTTON", "Clear", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 568, y, 68, 24, idcSatClear)
 	y += 32
 
-	a.createCtrl("STATIC", "3. PSP Dracula X Chronicles disc (.iso or .cso) [Optional - JP/PSP voices]:", wsChild|wsVisible, 0, 16, y, 620, 18, 0)
+	a.createCtrl("STATIC", "3. PSP Dracula X Chronicles disc (.iso or .cso) [Optional - voices; Europe disc: Spanish]:", wsChild|wsVisible, 0, 16, y, 620, 18, 0)
 	y += 20
 	a.pspEdit = a.createCtrl("EDIT", "", wsChild|wsVisible|wsTabStop|esAutoHScroll, wsExClientEdge, 16, y, 452, 24, idcPSPEdit)
 	pspBtn := a.createCtrl("BUTTON", "Browse...", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 476, y, 86, 24, idcPSPBrowse)

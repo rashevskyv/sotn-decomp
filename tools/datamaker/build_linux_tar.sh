@@ -60,6 +60,20 @@ cmake --build "$TMP_ROOT/sfx-build" --target saturn-sfx -j 4
 cp "$TMP_ROOT/sfx-build/saturn-sfx" "$STAGE_DIR/saturn-sfx"
 strip "$STAGE_DIR/saturn-sfx"
 
+echo "==> Spanish: sotn-assets, spanish.zip and a private Python"
+(
+    cd "$REPO_ROOT/tools/sotn-assets"
+    GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -p 4 -ldflags="-s -w" -o "$STAGE_DIR/sotn-assets" .
+    GOOS=linux GOARCH=amd64 go list -deps -f '{{with .Module}}{{.Dir}}{{end}}' . | sort -u |
+        while read -r dir; do
+            for f in "$dir"/LICENSE*; do
+                if [ -f "$f" ]; then echo "=== ${dir##*/mod/}"; cat "$f"; fi
+            done
+        done > "$STAGE_DIR/licenses_sotn-assets.txt"
+)
+bash "$REPO_ROOT/tools/datamaker/spanish_bundle.sh" "$STAGE_DIR/spanish.zip"
+bash "$REPO_ROOT/tools/datamaker/linux_python.sh" "$STAGE_DIR"
+
 echo "==> Preparing minimal static LGPLv2.1 ffmpeg (ATRAC3+ voice decoder)"
 FFMPEG_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/sotn-datamaker"
 FFMPEG_TAR="$FFMPEG_CACHE_DIR/ffmpeg-7.1.1.tar.xz"

@@ -16,12 +16,12 @@ English: [DATAMAKER.md](DATAMAKER.md). Загальний опис проєкт�
 |---|---|---|---|
 | PlayStation 1, USA (`SLUS-00067`) | `.cue` + `.bin` (усі доріжки в одній папці) | Основна гра (`data/` та `sotn-xa.cue`). | **Так** |
 | Sega Saturn, Японія (`T-9527G`, без патчів) | `.cue` + `.bin` | Етапи Saturn, зшиті кімнати, Марія зі Saturn, звуки й музика Saturn (`data/SATURN/music/SD23.ogg`–`SD2D.ogg` для гри та Музичної зали). | Необов'язково |
-| PSP *Dracula X Chronicles* (EU/USA/KR) | `.iso` або `.cso` | Японське (`voice/jp/`) та PSP-англійське (`voice/psp/`) озвучення (потрібні два файли маніфестів `.json` нижче). | Необов'язково |
+| PSP *Dracula X Chronicles* (EU/USA/KR) | `.iso` або `.cso` | Японське (`voice/jp/`) та PSP-англійське (`voice/psp/`) озвучення (потрібні два файли маніфестів `.json` нижче). Європейський диск (`ULES-00841`) також дає іспанську (`lang/es/`). | Необов'язково |
 | Маніфести озвучення (`manifest_voice_jp.json`, `manifest_voice_pspen.json`) | файли `.json` (або папка) | Вказують шлях і SHA-256 кожного голосового кліпу для видобування з PSP-образу. | Необов'язково (лише для озвучення) |
 
 Примітки:
 - Файл `ps1vram_uk.bin` **не потрібен** — українські шрифти та написи вже вшито в `sotn.nro` і `sotn.exe`.
-- Data Maker не збирає іспанський мовний пакет (`lang/es/`); `build.py` створює `lang/es/` із європейського диска PSP (`ULES-00841`).
+- **Для іспанської мови потрібен європейський диск PSP (`ULES-00841`).** Вкажіть його в рядку **3** (або `--psp`), і Data Maker створить `lang/es/`; маніфести озвучення для цього не потрібні. З іншим диском PSP або без нього все інше працює як завжди, а в журналі написано, що для іспанської потрібен саме цей диск. Щоб грати іспанською, виберіть мову в меню гри або впишіть `language = es` у `sotn.ini`.
 - Патчені/перекладені образи Saturn (наприклад, *Dracula X Ultimate*) відхиляються, щоб не пошкодити порт. Приймається лише оригінальний японський образ `T-9527G`.
 - Голосові кліпи шукаються всередині PSP-образу за шляхом файлу та перевіряються за SHA-256 (а не за фіксованим зсувом), тож підходять образи EU (`ULES-00841`), USA (`ULUS-10277`) і Кореї (`ULKS-46155`). Відсутні або відмінні кліпи пропускаються, а їхня кількість показується в журналі.
 - Файли `manifest_voice_jp.json` (183 кліпи) та `manifest_voice_pspen.json` (179 кліпів) не постачаються в архіві. Їх можна вибрати в рядку **3b** (файл або папку), або просто покласти поруч із `sotn-datamaker.exe` (чи в папку `voice_manifests\` поруч із ним) — тоді програма знайде їх автоматично.
@@ -33,9 +33,9 @@ English: [DATAMAKER.md](DATAMAKER.md). Загальний опис проєкт�
    - Білд порту (`sotn.nro` для Switch або `sotn.exe` для Windows).
    - `sotn-datamaker-0.8.245-win64.zip`.
 2. Клацніть правою кнопкою по `sotn-datamaker-0.8.245-win64.zip` і виберіть **Видобути все... (Extract All...)**.
-3. Розпакуйте **всі** файли в одну папку (тримайте `sotn-datamaker.exe`, `saturn-assets.exe`, `saturn-sfx.exe`, `ffmpeg.exe`, `LICENSE`, `COPYING.LGPLv2.1`, `COPYING.GPLv3` та `THIRD_PARTY.txt` разом в одній папці).
+3. Розпакуйте **всі** файли в одну папку (тримайте `sotn-datamaker.exe`, `saturn-assets.exe`, `saturn-sfx.exe`, `ffmpeg.exe`, `sotn-assets.exe`, `es-python.exe`, `spanish.zip`, папку `licenses`, `LICENSE`, `COPYING.LGPLv2.1`, `COPYING.GPLv3` та `THIRD_PARTY.txt` разом в одній папці).
 
-На Linux завантажте натомість `sotn-datamaker-0.8.245-linux-x86_64.tar.gz` і розпакуйте командою `tar xzf sotn-datamaker-0.8.245-linux-x86_64.tar.gz`. У ньому ті самі файли, лише без `.exe`. Потрібен Linux x86_64 з glibc 2.39 або новішою (наприклад, Ubuntu 24.04, Debian 13, Fedora 40 чи новіші). Далі див. розділ 5.
+На Linux завантажте натомість `sotn-datamaker-0.8.245-linux-x86_64.tar.gz` і розпакуйте командою `tar xzf sotn-datamaker-0.8.245-linux-x86_64.tar.gz`. У ньому ті самі файли, лише без `.exe` (його `es-python` потребує також папку `es-python-lib`). Потрібен Linux x86_64 з glibc 2.39 або новішою (наприклад, Ubuntu 24.04, Debian 13, Fedora 40 чи новіші). Далі див. розділ 5.
 
 ## 3. Покрокова інструкція
 
@@ -58,6 +58,7 @@ English: [DATAMAKER.md](DATAMAKER.md). Загальний опис проєкт�
    - Потім розпакує 296 файлів PS1 і створить `sotn-xa.cue` (якщо його ще немає).
    - Якщо додано диск Saturn — перевірить SHA-1 усіх 50 файлів Saturn, конвертує 5 етапів Saturn, зіб'є 6 зшитих кімнат, створить `HORSE.BIN`, звуки Saturn і закодує `data/SATURN/music/SD23.ogg`–`SD2D.ogg` для гри та Музичної зали.
    - Якщо додано PSP-диск і маніфести — знайде кожен `.at3` за шляхом, перевірить SHA-256 і збереже `voice\jp\<ID>.pcm` та `voice\psp\<ID>.pcm`.
+   - Якщо диск PSP європейський (`ULES-00841`), програма створить іспанські файли в `lang\es\`.
 8. Коли з'явиться вікно **Data Maker Complete**, натисніть **OK**.
 
 Ваші налаштування (`sotn.ini`), збереження (`bu00/`, `bu10/`), власна музика (`music/`), наявний `sotn-xa.cue` і папка `voice/` (коли голоси не генеруються) ніколи не видаляються й не перезаписуються.
@@ -74,6 +75,7 @@ English: [DATAMAKER.md](DATAMAKER.md). Загальний опис проєкт�
   sotn-xa.cue       <-- створив Data Maker
   data\             <-- створив Data Maker
   voice\            <-- необов'язково (голоси jp\ та psp\, якщо генерувалися)
+  lang\es\          <-- необов'язково (іспанська, з європейським диском PSP)
 ```
 
 1. Скопіюйте `sotn.nro` у `<SD-картка>\switch\sotn-native\`, якщо його там ще немає.
@@ -90,6 +92,7 @@ English: [DATAMAKER.md](DATAMAKER.md). Загальний опис проєкт�
   sotn-xa.cue       <-- створив Data Maker
   data\             <-- створив Data Maker
   voice\            <-- необов'язково (голоси jp\ та psp\, якщо генерувалися)
+  lang\es\          <-- необов'язково (іспанська, з європейським диском PSP)
 ```
 
 Двічі клацніть `sotn.exe`, щоб грати.
@@ -150,4 +153,4 @@ sotn-datamaker.exe --ps1 D:\discs\sotn.cue --ftp 192.0.2.10:5000 --ftp-user me -
 4. **`This Saturn image is modified (for example Dracula X Ultimate). Use the original Japanese disc T-9527G.`**
    Ваш образ Saturn містить фан-патч або переклад. Програма пропустить частину Saturn і нормально завершить дані PS1. Для етапів Saturn потрібен оригінальний непатчений японський образ `T-9527G`.
 5. **`missing helper saturn-assets.exe next to sotn-datamaker.exe` (або `ffmpeg is required...`)**
-   Ви запустили `sotn-datamaker.exe` прямо зсередини архіву або перенесли EXE без допоміжних утиліт. Розпакуйте весь архів (`sotn-datamaker.exe`, `saturn-assets.exe`, `saturn-sfx.exe`, `ffmpeg.exe`) в одну папку й запускайте `sotn-datamaker.exe` звідти.
+   Ви запустили `sotn-datamaker.exe` прямо зсередини архіву або перенесли EXE без допоміжних утиліт. Розпакуйте весь архів (`sotn-datamaker.exe`, `saturn-assets.exe`, `saturn-sfx.exe`, `ffmpeg.exe`, `sotn-assets.exe`, `es-python.exe`, `spanish.zip`) в одну папку й запускайте `sotn-datamaker.exe` звідти.

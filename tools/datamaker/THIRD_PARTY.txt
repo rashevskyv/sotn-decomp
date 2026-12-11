@@ -52,9 +52,30 @@ sotn-native Data Maker - Third-Party Software & License Notices
    Linux archive: no MinGW. libgcc/libstdc++ are statically linked into
    saturn-sfx and libgcc into ffmpeg (same GCC Runtime Library Exception);
    saturn-assets loads the system libgcc_s.so.1. All Linux binaries use the
-   system glibc dynamically; no system library is shipped. sotn-datamaker
+   system glibc dynamically (glibc is not shipped; the libraries of
+   es-python-lib/ are listed in section 4a). sotn-datamaker
    (Go, CGO off) is a static binary: the Go standard library plus this
    project's own tools/sotn-disk and tools/sotn-assets modules (AGPL-3.0).
+
+4a. Spanish pack tools: sotn-assets, es-python, spanish.zip
+  sotn-assets (tools/sotn-assets) and the scripts in spanish.zip are this
+  project's own code (AGPL-3.0-or-later). spanish.zip holds source files of the
+  repository only, no game data. Go modules linked into sotn-assets: cobra,
+  pflag, go-yaml, gobindiff, tcell, encoding, go-colorful, go-runewidth, uniseg,
+  golang.org/x/{exp,sync,sys,term,text}; their license texts are in
+  licenses_sotn-assets.txt.
+  Windows es-python.exe, made with PyInstaller (GPL-2.0-or-later with the
+  bootloader exception: the frozen program may use any license). It carries
+  CPython (PSF License, https://www.python.org/), Pillow (MIT-CMU,
+  https://github.com/python-pillow/Pillow) with the image and font libraries of
+  its wheel, and PyYAML (MIT, https://github.com/yaml/pyyaml). License texts:
+  the licenses folder.
+  Linux es-python + es-python-lib/: unmodified Ubuntu 24.04 packages of CPython,
+  Pillow, PyYAML and the shared libraries they load (FreeType, Raqm, HarfBuzz
+  and others; FriBidi, Graphite2 and GLib are under the LGPL). The license of
+  each package is in es-python-lib/licenses/. Their source: https://packages.ubuntu.com/source/noble/
+  or on request via https://github.com/rashevskyv/sotn-decomp/issues for at
+  least 3 years.
 
 5. Rust Crates Linked into saturn-assets.exe (from tools/saturn/assets/Cargo.lock)
   - adler2 2.0.1 (0BSD OR MIT OR Apache-2.0) - https://github.com/oyvindln/adler2
