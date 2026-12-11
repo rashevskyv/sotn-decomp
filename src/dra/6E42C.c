@@ -527,7 +527,8 @@ block_45:
                 // the ride down (src/st/cen/e_chamber.c): the PSP Maria
                 // fight (maria_boss = psp) allows the menu, and the card
                 // left it half done (her glasses and the story flag)
-                if (g_StageId == STAGE_CEN &&
+                extern int g_MariaBoss; // off: the card as in the original
+                if (g_MariaBoss && g_StageId == STAGE_CEN &&
                     g_unkGraphicsStruct.pauseEnemies) {
                     return false;
                 }
