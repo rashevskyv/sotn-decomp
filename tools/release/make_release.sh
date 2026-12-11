@@ -156,6 +156,10 @@ pack_game switch2 switch2 "sotn-$version-switch2.nro"
 
 # Only reuse Data Maker packages produced from the same clean source snapshot.
 data_key=$(git ls-files -s -- . ':!codex/c209_out' ':!tools/release' | sha256sum | cut -d ' ' -f 1)
+data_clean=0
+if git diff --quiet HEAD -- . ':!codex/c209_out' ':!tools/release'; then
+    data_clean=1
+fi
 for platform in win64 linux-x86_64; do
     case "$platform" in
         win64) builder=build_win_zip.sh; ext=zip ;;
@@ -163,9 +167,13 @@ for platform in win64 linux-x86_64; do
     esac
     archive=$stage/sotn-datamaker-$version-$platform.$ext
     stamp=$archive.source
-    if ! git diff --quiet HEAD -- . ':!codex/c209_out' ':!tools/release' || [[ ! -s $archive || ! -f $stamp || $(< "$stamp") != "$data_key" ]]; then
+    if [[ $data_clean == 0 || ! -s $archive || ! -f $stamp || $(< "$stamp") != "$data_key" ]]; then
         bash "tools/datamaker/$builder" "$archive"
-        printf '%s\n' "$data_key" > "$stamp"
+        if [[ $data_clean == 1 ]]; then
+            printf '%s\n' "$data_key" > "$stamp"
+        else
+            rm -f -- "$stamp"
+        fi
     fi
 done
 

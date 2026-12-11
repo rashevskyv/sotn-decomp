@@ -581,6 +581,7 @@ static bool TitleMenuUpdate(Primitive* prims) {
     return true;
 }
 #else
+bool TitleMenuIsOpen(void) { return false; }
 static void TitleMenuReset(void) {}
 static bool TitleMenuUpdate(Primitive* prims) {
     (void)prims;

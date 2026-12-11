@@ -3137,6 +3137,9 @@ static int Width(const char* s) {
     int i, w = 0, n = Len(s);
     for (i = 0; i < n; i++) {
         if (uk && (u8)s[i] == MARK_ESC) {
+            if (i + 1 >= n) {
+                break;
+            }
             w += Buttons_Width(s[++i] - 1) + 1;
         } else if (!uk && (u8)s[i] <= BUTTON_MARKS) {
             w += Buttons_Width(s[i] - 1) + 1;
@@ -4064,6 +4067,9 @@ static void LineUtf8(const char* line, char* out, int cap) {
         const u8 c = line[i];
         u32 cp = c, k;
         if (uk && c == MARK_ESC) {
+            if (i + 1 >= len) {
+                break;
+            }
             cp = (u8)line[++i];
         } else if (uk) {
             cp = c == (u8)MENU_CELL_LT   ? '<'

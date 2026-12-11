@@ -14,6 +14,7 @@
 // The Saturn stages and Music Hall share data/SATURN/music/SD*.ogg.
 // Saturn playback is independent of the PS1 enhanced music setting.
 #include <game.h>
+#include <sfx.h>
 #include <psyz/audio.h>
 #include <psyz/cd.h>
 #include <SDL3/SDL.h>
@@ -34,6 +35,8 @@
 
 extern int g_MusicFiles; // wide.c, sotn.ini music_files
 extern XaMusicConfig g_XaMusicConfigs[];
+void PlaySfx(s16 id);
+extern u8 g_SeqPlayingId;
 
 #ifdef USE_SATURN_MARIA
 static bool s_MariaDucking;
@@ -857,11 +860,14 @@ bool Music_FilesAvailable(void) {
 
 static int s_Switched;
 void Music_Switched(void) {
-    s_Switched = 1;
-    if (s_LibrarianTrack) { // the librarian theme restarts from the new source
+    // the librarian theme (file or sequence) restarts alone: the stage track
+    // must not replace it. PlaySeq takes the new source, else the sequence.
+    if (s_LibrarianTrack || g_SeqPlayingId == (MU_SEQ_LIBRARIAN & 0xFF)) {
         Music_StopLibrarian();
-        Music_StartLibrarian();
+        PlaySfx(MU_SEQ_LIBRARIAN);
+        return;
     }
+    s_Switched = 1;
 }
 int Music_TakeSwitch(void) {
     int r = s_Switched;
