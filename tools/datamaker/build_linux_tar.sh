@@ -39,12 +39,13 @@ echo "==> Building sotn-datamaker (PortVersion=$VERSION)"
 (
     cd "$REPO_ROOT/tools/datamaker"
     GOOS=linux GOARCH=amd64 CGO_ENABLED=0 \
-        go build -ldflags="-s -w -X main.PortVersion=${VERSION}" \
+        go build -trimpath -ldflags="-s -w -X main.PortVersion=${VERSION}" \
         -o "$STAGE_DIR/sotn-datamaker" .
 )
 
 echo "==> Building saturn-assets (Rust, x86_64-unknown-linux-gnu)"
-cargo build --release --target x86_64-unknown-linux-gnu \
+# no home folder paths of this PC in the binary
+RUSTFLAGS="--remap-path-prefix=$HOME=/build" cargo build --release --target x86_64-unknown-linux-gnu \
     --target-dir "$TMP_ROOT/cargo-target" \
     --manifest-path "$REPO_ROOT/tools/saturn/assets/Cargo.toml" -j 4
 cp "$TMP_ROOT/cargo-target/x86_64-unknown-linux-gnu/release/saturn-assets" "$STAGE_DIR/saturn-assets"
@@ -63,7 +64,7 @@ strip "$STAGE_DIR/saturn-sfx"
 echo "==> Spanish: sotn-assets, spanish.zip and a private Python"
 (
     cd "$REPO_ROOT/tools/sotn-assets"
-    GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -p 4 -ldflags="-s -w" -o "$STAGE_DIR/sotn-assets" .
+    GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -p 4 -trimpath -ldflags="-s -w" -o "$STAGE_DIR/sotn-assets" .
     GOOS=linux GOARCH=amd64 go list -deps -f '{{with .Module}}{{.Dir}}{{end}}' . | sort -u |
         while read -r dir; do
             for f in "$dir"/LICENSE*; do

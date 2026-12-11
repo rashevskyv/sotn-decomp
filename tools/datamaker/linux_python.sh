@@ -7,6 +7,10 @@ set -euo pipefail
 PATH="$PATH:/usr/sbin:/sbin" # ldconfig
 STAGE="$1"
 D="$STAGE/es-python-lib"
+if ! command -v dpkg >/dev/null || ! /usr/bin/python3 -c 'import yaml, PIL.features as f; assert f.check("raqm")' 2>/dev/null; then
+    echo "ERROR: es-python needs Debian/Ubuntu with python3-pil, python3-yaml and libraqm0 (apt install python3-pil python3-yaml libraqm0)" >&2
+    exit 1
+fi
 VER="$(/usr/bin/python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
 DIST=/usr/lib/python3/dist-packages
 mkdir -p "$D/bin" "$D/lib/python$VER" "$D/lib/python3/dist-packages" "$D/licenses"

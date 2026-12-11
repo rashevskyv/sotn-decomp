@@ -45,13 +45,14 @@ x86_64-w64-mingw32-windres \
 (
     cd "$REPO_ROOT/tools/datamaker"
     GOOS=windows GOARCH=amd64 CGO_ENABLED=0 \
-        go build -ldflags="-H windowsgui -s -w -X main.PortVersion=${VERSION}" \
+        go build -trimpath -ldflags="-H windowsgui -s -w -X main.PortVersion=${VERSION}" \
         -o "$STAGE_DIR/sotn-datamaker.exe" .
 )
 rm -f "$REPO_ROOT/tools/datamaker/rsrc_windows_amd64.syso"
 
 echo "==> Building saturn-assets.exe (Rust -> x86_64-pc-windows-gnu)"
-cargo build --release --target x86_64-pc-windows-gnu \
+# no home folder paths of this PC in the binary
+RUSTFLAGS="--remap-path-prefix=$HOME=/build" cargo build --release --target x86_64-pc-windows-gnu \
     --target-dir "$TMP_ROOT/cargo-target" \
     --manifest-path "$REPO_ROOT/tools/saturn/assets/Cargo.toml" -j 4
 cp "$TMP_ROOT/cargo-target/x86_64-pc-windows-gnu/release/saturn-assets.exe" "$STAGE_DIR/saturn-assets.exe"
@@ -70,7 +71,7 @@ cp "$TMP_ROOT/sfx-build/saturn-sfx.exe" "$STAGE_DIR/saturn-sfx.exe"
 echo "==> Spanish: sotn-assets.exe, spanish.zip and es-python.exe"
 (
     cd "$REPO_ROOT/tools/sotn-assets"
-    GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -p 4 -ldflags="-s -w" -o "$STAGE_DIR/sotn-assets.exe" .
+    GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -p 4 -trimpath -ldflags="-s -w" -o "$STAGE_DIR/sotn-assets.exe" .
     GOOS=windows GOARCH=amd64 go list -deps -f '{{with .Module}}{{.Dir}}{{end}}' . | sort -u |
         while read -r dir; do
             for f in "$dir"/LICENSE*; do
@@ -105,6 +106,11 @@ if [ -z "$FRIBIDI_DLL" ]; then
     exit 1
 fi
 cp "$(wslpath "$FRIBIDI_DLL")" "$STAGE_DIR/libfribidi-0.dll"
+# THIRD_PARTY.txt names this version and its source
+if ! strings "$STAGE_DIR/libfribidi-0.dll" | grep -Fx '(GNU FriBidi) 1.0.16' >/dev/null; then
+    echo "ERROR: $FRIBIDI_DLL is not GNU FriBidi 1.0.16; update THIRD_PARTY.txt for its version" >&2
+    exit 1
+fi
 # the licences of what es-python.exe carries, from that same Python
 mkdir -p "$STAGE_DIR/licenses"
 "$WINPYTHON" - "$(wslpath -w "$STAGE_DIR/licenses")" << 'PY'

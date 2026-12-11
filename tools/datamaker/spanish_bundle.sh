@@ -21,7 +21,10 @@ for h in include/game.h include/items.h $(git ls-files 'src/*.h' | awk -F/ '$NF 
     cpp -D_internal_version_us -lang-c -Iinclude -Iinclude/psxsdk -fno-builtin -undef -P \
         "$h" > "$TMP/cpp/$h" 2>/dev/null || rm "$TMP/cpp/$h"
 done
-test -s "$TMP/cpp/include/game.h" && test -s "$TMP/cpp/include/items.h"
+if ! test -s "$TMP/cpp/include/game.h" || ! test -s "$TMP/cpp/include/items.h"; then
+    echo "ERROR: cpp could not preprocess include/game.h and include/items.h (install cpp, the GCC preprocessor)" >&2
+    exit 1
+fi
 
 python3 - "$TMP" "$OUT" << 'PY'
 import os, sys, zipfile
