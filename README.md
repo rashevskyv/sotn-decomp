@@ -17,7 +17,7 @@ The build reads them from your disk and makes the game files on your machine.
 
 ## Quick start
 
-**Just want to play without building?** Use [Data Maker](docs/DATAMAKER.md) ([Ukrainian](docs/DATAMAKER.uk.md)): download the release archive for your system (Windows, Linux or Switch) and Data Maker, pick your disc image, and generate the game data.
+**Want to play a release on Windows, Linux or Switch?** Get the game archive for your platform. Use Data Maker on Windows or Linux to create the game data from your discs. [Data Maker guide](docs/DATAMAKER.md) · [Українською](docs/DATAMAKER.uk.md).
 
 1. Get the source. Clone it in Linux or in WSL 2 (see "Windows" below):
 

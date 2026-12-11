@@ -17,7 +17,7 @@ English: [README.md](README.md). README оригінального проєкт�
 
 ## Швидкий старт
 
-**Хочете просто грати без збирання коду?** Використайте [Data Maker](docs/DATAMAKER.uk.md) ([англійською](docs/DATAMAKER.md)): завантажте архів релізу для своєї системи (Windows, Linux або Switch) та Data Maker, виберіть образ диска й підготуйте файли гри.
+**Хочете встановити готову гру на Windows, Linux або Switch?** Завантажте архів гри для своєї платформи. Створіть дані зі своїх дисків у Data Maker на Windows або Linux. [Посібник із Data Maker](docs/DATAMAKER.uk.md) · [English](docs/DATAMAKER.md).
 
 1. Отримайте код. Клонуйте його в Linux або у WSL 2 (див. «Windows» нижче):
 

@@ -29,13 +29,15 @@ English: [DATAMAKER.md](DATAMAKER.md). Загальний опис проєкт�
 
 ## 2. Де взяти й як розпакувати
 
-1. Завантажте зі сторінки релізу на GitHub два файли:
-   - Білд порту (`sotn.nro` для Switch або `sotn.exe` для Windows).
-   - `sotn-datamaker-0.8.245-win64.zip`.
+1. Завантажте архів гри та архів Data Maker з одного релізу. [Релізи на GitHub](https://github.com/rashevskyv/sotn-decomp/releases).
+   - Виберіть архів гри для Windows, Linux, Switch 1 або Switch 2. Розпакуйте його, щоб отримати програму гри.
+   - Для Data Maker на Windows виберіть `sotn-datamaker-0.8.245-win64.zip`.
 2. Клацніть правою кнопкою по `sotn-datamaker-0.8.245-win64.zip` і виберіть **Видобути все... (Extract All...)**.
 3. Розпакуйте **всі** файли в одну папку (тримайте `sotn-datamaker.exe`, `saturn-assets.exe`, `saturn-sfx.exe`, `ffmpeg.exe`, `sotn-assets.exe`, `es-python.exe`, `spanish.zip`, `libfribidi-0.dll`, папку `licenses`, `LICENSE`, `COPYING.LGPLv2.1`, `COPYING.GPLv3` та `THIRD_PARTY.txt` разом в одній папці).
 
-На Linux завантажте натомість `sotn-datamaker-0.8.245-linux-x86_64.tar.gz` і розпакуйте командою `tar xzf sotn-datamaker-0.8.245-linux-x86_64.tar.gz`. У ньому ті самі файли, лише без `.exe` (його `es-python` потребує також папку `es-python-lib`). Потрібен Linux x86_64 з glibc 2.39 або новішою (наприклад, Ubuntu 24.04, Debian 13, Fedora 40 чи новіші). Далі див. розділ 5.
+На Linux завантажте натомість `sotn-datamaker-0.8.245-linux-x86_64.tar.gz` і розпакуйте командою `tar xzf sotn-datamaker-0.8.245-linux-x86_64.tar.gz`. Тримайте допоміжні програми для Linux і папку `es-python-lib/` поруч із `sotn-datamaker`. Потрібен Linux x86_64 з glibc 2.39 або новішою (наприклад, Ubuntu 24.04, Debian 13, Fedora 40 чи новіші). Далі див. розділ 5.
+
+Якщо потрібних архівів ще немає, зберіть гру та Data Maker в Ubuntu 24.04. Клонуйте репозиторій із підмодулями й установіть інструменти за README. Команда `python3 build.py --pc-only` збирає гру для Linux. Команда `bash tools/datamaker/build_linux_tar.sh` створює архів Data Maker для Linux у `out/`. [Інструкція зі збирання](../README.uk.md#швидкий-старт).
 
 ## 3. Покрокова інструкція
 
@@ -43,8 +45,8 @@ English: [DATAMAKER.md](DATAMAKER.md). Загальний опис проєкт�
    Відкриється вікно **sotn-native Data Maker (v0.8.245)**.
 2. У пункті **1. PlayStation 1 USA disc** натисніть **Browse...** і виберіть `.cue`-файл (наприклад, `Castlevania - Symphony of the Night (USA).cue`).
 3. *(Необов'язково)* У пункті **2. Sega Saturn Japan disc** натисніть **Browse...** і виберіть оригінальний японський `.cue` Saturn (або залиште поле порожнім).
-4. *(Необов'язково)* Для голосових пакетів PSP:
-   - У пункті **3. PSP Dracula X Chronicles disc** виберіть `.iso` або `.cso` образ PSP.
+4. *(Необов'язково)* У пункті **3. PSP Dracula X Chronicles disc** виберіть образ PSP у форматі `.iso` або `.cso`. Для іспанської виберіть європейський диск (`ULES-00841`).
+   - Якщо потрібна лише іспанська, перейдіть до кроку 5.
    - У пункті **3b. Voice manifests folder or .json** натисніть **File...** (виберіть `manifest_voice_jp.json` або `manifest_voice_pspen.json` — підхопляться обидва файли з папки) або **Folder...** (виберіть папку з маніфестами). Якщо ви вже поклали ці `.json`-файли поруч із `sotn-datamaker.exe` (або в `voice_manifests\` поруч із ним), рядок 3b заповниться автоматично. Без маніфестів кроки `voice/jp/` і `voice/psp/` пропускаються.
 5. У пункті **4. Output target**:
    - **Для Nintendo Switch**: позначте **Switch SD card**, натисніть **Browse...** і виберіть диск SD-картки (наприклад, `E:\`) або папку `switch\sotn-native`.
@@ -59,9 +61,9 @@ English: [DATAMAKER.md](DATAMAKER.md). Загальний опис проєкт�
    - Якщо додано диск Saturn — перевірить SHA-1 усіх 50 файлів Saturn, конвертує 5 етапів Saturn, зіб'є 6 зшитих кімнат, створить `HORSE.BIN`, звуки Saturn і закодує `data/SATURN/music/SD23.ogg`–`SD2D.ogg` для гри та Музичної зали.
    - Якщо додано PSP-диск і маніфести — знайде кожен `.at3` за шляхом, перевірить SHA-256 і збереже `voice\jp\<ID>.pcm` та `voice\psp\<ID>.pcm`.
    - Якщо диск PSP європейський (`ULES-00841`), програма створить іспанські файли в `lang\es\`.
-8. Коли з'явиться вікно **Data Maker Complete**, натисніть **OK**.
+8. Коли з'явиться вікно **Data Maker Complete**, натисніть **OK**. У журналі перевірте результат для кожного вибраного доповнення. Для іспанської перевірте рядок **Spanish done** і папку `lang/es/`.
 
-Ваші налаштування (`sotn.ini`), збереження (`bu00/`, `bu10/`), власна музика (`music/`), наявний `sotn-xa.cue` і папка `voice/` (коли голоси не генеруються) ніколи не видаляються й не перезаписуються.
+Під час запису в локальну папку Data Maker зберігає ваші збереження, налаштування, власну музику й наявний `sotn-xa.cue`. Папка `voice/` зберігається, якщо ви пропустили створення озвучення. Під час повторного створення даних знову виберіть диск Saturn, щоб зберегти зшиті кімнати. Про оновлення через FTP див. розділ 5.
 
 ## 4. Куди потрапляють файли та як запустити гру
 
@@ -78,7 +80,7 @@ English: [DATAMAKER.md](DATAMAKER.md). Загальний опис проєкт�
   lang\es\          <-- необов'язково (іспанська, з європейським диском PSP)
 ```
 
-1. Скопіюйте `sotn.nro` у `<SD-картка>\switch\sotn-native\`, якщо його там ще немає.
+1. Скопіюйте NRO для своєї консолі в `<SD-картка>\switch\sotn-native\`. Файли в релізі мають назви `sotn-0.8.245-switch1.nro` та `sotn-0.8.245-switch2.nro`.
 2. Безпечно витягніть SD-картку та вставте її в Switch.
 3. Відкрийте **Homebrew Menu** (Альбом або запуск гри з утриманням `R` для повного обсягу пам'яті) і запустіть **sotn-native**.
 
@@ -100,7 +102,7 @@ English: [DATAMAKER.md](DATAMAKER.md). Загальний опис проєкт�
 ### Linux ПК
 
 Помістіть програму `sotn` для Linux у папку, яку вказали в `--target linux --out`.
-Поруч будуть `data/`, `sotn-xa.cue` і, за наявності, папка `voice/`.
+Поруч будуть `data/`, `sotn-xa.cue` і, за наявності, папки `voice/` та `lang/es/`.
 Відкрийте термінал у цій папці та запустіть команду.
 
 ```sh
@@ -109,6 +111,12 @@ English: [DATAMAKER.md](DATAMAKER.md). Загальний опис проєкт�
 
 Параметр `--disk` підключає музику й озвучення PlayStation через файл `sotn-xa.cue`.
 Гра створить `sotn.ini` під час першого запуску.
+
+### Почніть нову гру
+
+1. На титульному екрані натисніть Start (Enter на клавіатурі ПК). Для іспанської виберіть **Options** → **Language** → **Spanish** і перезапустіть гру. Якщо Start одразу відкриває вибір файла, задайте `language = es` у `sotn.ini` і перезапустіть гру. [Графіка титульного меню](MENU_JSON.md#the-title-screen-menu).
+2. Виберіть **Game start**, якщо відкриється титульне меню. На екрані **File select** виберіть порожню комірку, введіть ім'я і підтвердьте його кнопкою Start.
+3. Підтвердьте персонажа на екрані **Player Select**, якщо він з'явиться.
 
 ## 5. Командний рядок (Windows і Linux) та завантаження через FTP
 
