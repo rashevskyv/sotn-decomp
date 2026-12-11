@@ -33,7 +33,7 @@ English: [DATAMAKER.md](DATAMAKER.md). Загальний опис проєкт�
    - Білд порту (`sotn.nro` для Switch або `sotn.exe` для Windows).
    - `sotn-datamaker-0.8.245-win64.zip`.
 2. Клацніть правою кнопкою по `sotn-datamaker-0.8.245-win64.zip` і виберіть **Видобути все... (Extract All...)**.
-3. Розпакуйте **всі** файли в одну папку (тримайте `sotn-datamaker.exe`, `saturn-assets.exe`, `saturn-sfx.exe`, `ffmpeg.exe`, `sotn-assets.exe`, `es-python.exe`, `spanish.zip`, папку `licenses`, `LICENSE`, `COPYING.LGPLv2.1`, `COPYING.GPLv3` та `THIRD_PARTY.txt` разом в одній папці).
+3. Розпакуйте **всі** файли в одну папку (тримайте `sotn-datamaker.exe`, `saturn-assets.exe`, `saturn-sfx.exe`, `ffmpeg.exe`, `sotn-assets.exe`, `es-python.exe`, `spanish.zip`, `libfribidi-0.dll`, папку `licenses`, `LICENSE`, `COPYING.LGPLv2.1`, `COPYING.GPLv3` та `THIRD_PARTY.txt` разом в одній папці).
 
 На Linux завантажте натомість `sotn-datamaker-0.8.245-linux-x86_64.tar.gz` і розпакуйте командою `tar xzf sotn-datamaker-0.8.245-linux-x86_64.tar.gz`. У ньому ті самі файли, лише без `.exe` (його `es-python` потребує також папку `es-python-lib`). Потрібен Linux x86_64 з glibc 2.39 або новішою (наприклад, Ubuntu 24.04, Debian 13, Fedora 40 чи новіші). Далі див. розділ 5.
 

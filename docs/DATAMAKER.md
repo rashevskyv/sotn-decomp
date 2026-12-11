@@ -33,7 +33,7 @@ Notes:
    - The port release (`sotn.nro` for Switch, or `sotn.exe` for Windows).
    - `sotn-datamaker-0.8.245-win64.zip`.
 2. Right-click `sotn-datamaker-0.8.245-win64.zip` and choose **Extract All...**.
-3. Unpack **all** files into one folder (keep `sotn-datamaker.exe`, `saturn-assets.exe`, `saturn-sfx.exe`, `ffmpeg.exe`, `sotn-assets.exe`, `es-python.exe`, `spanish.zip`, the `licenses` folder, `LICENSE`, `COPYING.LGPLv2.1`, `COPYING.GPLv3`, and `THIRD_PARTY.txt` together in the same folder).
+3. Unpack **all** files into one folder (keep `sotn-datamaker.exe`, `saturn-assets.exe`, `saturn-sfx.exe`, `ffmpeg.exe`, `sotn-assets.exe`, `es-python.exe`, `spanish.zip`, `libfribidi-0.dll`, the `licenses` folder, `LICENSE`, `COPYING.LGPLv2.1`, `COPYING.GPLv3`, and `THIRD_PARTY.txt` together in the same folder).
 
 On Linux, download `sotn-datamaker-0.8.245-linux-x86_64.tar.gz` instead and unpack it with `tar xzf sotn-datamaker-0.8.245-linux-x86_64.tar.gz`. It has the same files without `.exe` (its `es-python` also needs the `es-python-lib` folder). It needs an x86_64 Linux with glibc 2.39 or newer (for example Ubuntu 24.04, Debian 13, Fedora 40 or newer). Then see section 5.
 

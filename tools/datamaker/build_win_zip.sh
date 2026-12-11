@@ -96,6 +96,15 @@ cp "$REPO_ROOT/tools/datamaker/es_python.py" "$PYI_DIR/"
         --distpath dist --workpath work --specpath . --log-level WARN es_python.py
 )
 cp "$PYI_DIR/dist/es-python.exe" "$STAGE_DIR/es-python.exe"
+# Pillow shapes text (old-style digits) with raqm, which loads FriBidi at run time;
+# the wheel has none. It goes next to es-python.exe (LGPL, a file of its own).
+FRIBIDI_DLL="${FRIBIDI_DLL:-$("$WINPYTHON" -c 'import ctypes.util as u
+print(next(filter(None, map(u.find_library, ("fribidi.dll", "fribidi-0.dll", "libfribidi-0.dll"))), ""))' | tr -d '\r')}"
+if [ -z "$FRIBIDI_DLL" ]; then
+    echo "ERROR: no FriBidi DLL on the Windows PATH (set FRIBIDI_DLL, for example from Tesseract-OCR)" >&2
+    exit 1
+fi
+cp "$(wslpath "$FRIBIDI_DLL")" "$STAGE_DIR/$(basename "$(wslpath "$FRIBIDI_DLL")")"
 # the licences of what es-python.exe carries, from that same Python
 mkdir -p "$STAGE_DIR/licenses"
 "$WINPYTHON" - "$(wslpath -w "$STAGE_DIR/licenses")" << 'PY'
