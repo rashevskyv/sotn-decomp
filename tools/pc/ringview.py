@@ -190,7 +190,7 @@ def open_ring(q):
 
 
 def clean_ip(s):
-    return s.strip().rstrip(".").strip()  # owner typed "192.168.0.97."
+    return s.strip().rstrip(".").strip()  # strip trailing dot from pasted IP, e.g. "192.0.2.10."
 
 
 def info_text(i):
@@ -291,8 +291,8 @@ def main(argv=None):
     global ARGS
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--port", type=int, default=8765)
-    p.add_argument("--bugs", default=r"D:\git\dev\sotn-native\bugs")
-    p.add_argument("--local", default=r"D:\git\dev\sotn-native\play\win\recordings")
+    p.add_argument("--bugs", default=os.environ.get("SOTN_BUGS_DIR", "bugs"))
+    p.add_argument("--local", default=os.environ.get("SOTN_RECORDINGS_DIR", "recordings"))
     p.add_argument("--no-browser", action="store_true")
     ARGS = p.parse_args(argv)
     srv = serve(ARGS.port)
@@ -315,7 +315,7 @@ def selftest():
                                  "ring_20261201_235959.bin"], ring_names(names)
     assert png_names(["10.png", "2.png", "x.png", "info.txt", "00.png"]) == ["00.png", "2.png", "10.png"]
     assert label("glitch_a", 60) == "glitch_a (PNG, 60)" and label("ring_a.bin", 0) == "ring_a.bin"
-    assert clean_ip(" 192.168.0.97. ") == "192.168.0.97"
+    assert clean_ip(" 192.0.2.10. ") == "192.0.2.10"
     with tempfile.TemporaryDirectory() as d:
         png = b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", 426, 240)
         for n in ("00.png", "01.png"):
@@ -358,7 +358,7 @@ canvas { display:block; image-rendering:pixelated; image-rendering:crisp-edges; 
 </style></head><body>
 <fieldset><legend>Джерело</legend>
 <label><input type="radio" name="src" value="ftp" checked> Консоль (FTP), IP:</label>
-<input type="text" id="ip" placeholder="192.168.0.97" style="width:10em">
+<input type="text" id="ip" placeholder="192.0.2.10" style="width:10em">
 <label style="margin-left:1em"><input type="radio" name="src" value="local"> Локальна тека:</label>
 <input type="text" id="dir">
 <button id="find">Знайти файли</button> <span id="msg" class="mut"></span>

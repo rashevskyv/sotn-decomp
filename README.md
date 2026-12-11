@@ -525,8 +525,10 @@ Set **Language** to **Spanish** (`language = es` in `sotn.ini`) and restart. If 
 - [sotn-decomp](https://github.com/Xeeynamo/sotn-decomp): Luciano Ciccariello (Xeeynamo) and all its contributors. See [README.upstream.md](README.upstream.md) for the tools they thank.
 - [psyz](https://github.com/Xeeynamo/psyz) by Xeeynamo (MIT), with SDL (libsdl.org) and cimgui.
 - sotn-vita by artesanalintelligence: the PC data templates (`tools/pcdata`), the boss links and the static module scheme of psyz.
-- sotn-ultimate: the Saturn stages and the Saturn character select screen are ported from its translation of the Saturn code.
+- [sotn-ultimate](https://github.com/renanbianchi/sotn-ultimate) (AGPL-3.0): the Saturn stages, Saturn character select screen, Saturn balance rules (`src/pc/saturn_balance.c`), weapon loader (`src/saturn_assets/`), and C182 retail fixes are ported from its translation of the Saturn code.
 - devkitPro and its SDL fork for the Switch.
+- [saturn-sound-player](https://github.com/sozud/saturn-sound-player) (MIT) with [Ymir](https://github.com/StrikerX3/Ymir) (GPL-3.0, `tools/saturn/sound-player`): the offline Saturn sequenced SFX renderer (`saturn-sfx`).
+- [jsmn](https://github.com/zserge/jsmn) by Serge Zaitsev (MIT, `src/pc/jsmn.h`): the JSON parser used for `menu.json`.
 - [dr_mp3](https://github.com/mackron/dr_libs) v0.7.5 and dr_flac v0.13.5 by David Reid (public domain or MIT-0, `src/pc/dr_mp3.h`, `src/pc/dr_flac.h`, dr_libs commit 7f032b9): the music file decoders.
 - [stb_vorbis](https://github.com/nothings/stb) v1.25 by Sean Barrett (public domain or MIT, `src/pc/stb_vorbis.c`): the Ogg Vorbis music decoder.
 - [vorbis_rs](https://github.com/ComunidadAylas/vorbis-rs) by Alejandro González with aoTuV libvorbis and libogg (BSD-3-Clause, linked into `tools/saturn/assets`): the Saturn music encoder.

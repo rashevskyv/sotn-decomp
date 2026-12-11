@@ -14,10 +14,11 @@ stay byte for byte the same (tools/test/run.py checks it). What it adds:
 The page works without any capability: then it is the standalone editor (downloads as before).
 
 usage: build_artifact.py [--out FILE]
-  default FILE: /mnt/d/git/dev/sotn-native/runs/menu_editor_artifact/index.html (outside the repo)
+  default FILE: $SOTN_ARTIFACT_OUT, or out/menu_editor_artifact/index.html under the repo root (gitignored)
   CAPABILITIES.json (what the hub declares after publishing) is written next to FILE.
 """
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -25,7 +26,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import build_page  # noqa: E402  (not changed by this script)
 
-DEFAULT_OUT = Path("/mnt/d/git/dev/sotn-native/runs/menu_editor_artifact/index.html")
+REPO_ROOT = HERE.parent.parent
+DEFAULT_OUT = Path(os.environ.get("SOTN_ARTIFACT_OUT") or REPO_ROOT / "out" / "menu_editor_artifact" / "index.html")
 
 CAPABILITIES = {"db": {"rules": [{"path": "", "read": "owner", "write": "owner"}]}, "downloads": True}
 

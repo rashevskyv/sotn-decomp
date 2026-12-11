@@ -165,8 +165,12 @@ UNKNOWN: the portrait keys were confirmed on Linux only (step 98 report).
 | Item | Source | Licence |
 |---|---|---|
 | Game code | sotn-decomp | AGPL-3.0 |
+| Saturn stages, character select, balance rules, weapon loader & C182 fixes | [renanbianchi/sotn-ultimate](https://github.com/renanbianchi/sotn-ultimate) | AGPL-3.0 |
 | psyz | Xeeynamo/psyz, our fork in `tools/psyz` | MIT |
 | SDL3 (devkitPro fork for the Switch) | libsdl.org | zlib |
+| saturn-sound-player (`tools/saturn/sound-player`) | sozud/saturn-sound-player | MIT |
+| Ymir (`tools/saturn/sound-player/ymir`) | StrikerX3/Ymir | GPL-3.0 |
+| jsmn (`src/pc/jsmn.h`) | Serge Zaitsev (zserge/jsmn) | MIT |
 | dr_mp3, dr_flac | mackron/dr_libs | public domain or MIT-0 |
 | stb_vorbis v1.25 (`src/pc/stb_vorbis.c`) | nothings/stb | public domain or MIT |
 | vorbis_rs, aoTuV libvorbis, libogg (saturn-assets) | crates.io | BSD-3-Clause |

@@ -515,8 +515,10 @@ python3 -I tools/music/ost_map.py import "/шлях/до/аудіо" "out/music"
 - [sotn-decomp](https://github.com/Xeeynamo/sotn-decomp): Luciano Ciccariello (Xeeynamo) і всі учасники. Інструменти, яким вони дякують, — у [README.upstream.md](README.upstream.md).
 - [psyz](https://github.com/Xeeynamo/psyz) від Xeeynamo (MIT), з SDL (libsdl.org) і cimgui.
 - sotn-vita від artesanalintelligence: шаблони даних для ПК (`tools/pcdata`), підключення босів і схема статичних модулів psyz.
-- sotn-ultimate: етапи Saturn і екран вибору персонажа перенесено з його перекладу коду Saturn.
+- [sotn-ultimate](https://github.com/renanbianchi/sotn-ultimate) (AGPL-3.0): етапи Saturn, екран вибору персонажа, правила балансу Saturn (`src/pc/saturn_balance.c`), завантажувач зброї (`src/saturn_assets/`) і виправлення роздрібних помилок C182 перенесено з його перекладу коду Saturn.
 - devkitPro і його форк SDL для Switch.
+- [saturn-sound-player](https://github.com/sozud/saturn-sound-player) (MIT) з [Ymir](https://github.com/StrikerX3/Ymir) (GPL-3.0, `tools/saturn/sound-player`): офлайн-рендерер секвенсованих звукових ефектів Saturn (`saturn-sfx`).
+- [jsmn](https://github.com/zserge/jsmn) від Serge Zaitsev (MIT, `src/pc/jsmn.h`): JSON-парсер для `menu.json`.
 - [dr_mp3](https://github.com/mackron/dr_libs) v0.7.5 і dr_flac v0.13.5 від David Reid (public domain або MIT-0, `src/pc/dr_mp3.h`, `src/pc/dr_flac.h`, коміт dr_libs 7f032b9): декодери музичних файлів.
 - [stb_vorbis](https://github.com/nothings/stb) v1.25 від Sean Barrett (public domain або MIT, `src/pc/stb_vorbis.c`): декодер музики Ogg Vorbis.
 - [vorbis_rs](https://github.com/ComunidadAylas/vorbis-rs) від Alejandro González з aoTuV libvorbis і libogg (BSD-3-Clause, у `tools/saturn/assets`): кодувальник музики Saturn.

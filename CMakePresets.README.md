@@ -19,11 +19,11 @@ format, such as `/mnt/d/...` in WSL. Set the optional variables before
 configuring to keep those paths from an existing cache. An unset optional
 variable supplies an empty value.
 
-| Variable | Purpose | Hub value or location |
+| Variable | Purpose | Example value or location |
 | --- | --- | --- |
-| `SOTN_ICON` | Optional Windows `.ico` executable icon | `D:\git\dev\sotn-native\runs\step153\assets\icon.ico` |
-| `SOTN_NRO_ICON` | Optional 256×256 JPEG icon for Switch and Switch 2 | `D:\git\dev\sotn-native\runs\step153\assets\icon.jpg` |
-| `SOTN_CHARSEL_ART` | Optional directory of character-select portraits | `D:\git\dev\sotn-native\runs\step37\src_art` |
+| `SOTN_ICON` | Optional Windows `.ico` executable icon | `/path/to/assets/icon.ico` |
+| `SOTN_NRO_ICON` | Optional 256×256 JPEG icon for Switch and Switch 2 | `/path/to/assets/icon.jpg` |
+| `SOTN_CHARSEL_ART` | Optional directory of character-select portraits | `/path/to/charsel_art` |
 | `SOTN_LANG_MEDIA` | Optional directory containing `ps1vram_uk.bin` for Ukrainian menu graphics | The Xbox 360 Ukrainian mod's `game/MEDIA` directory |
 | `DEVKITPRO` | devkitPro installation root for Switch and Switch 2 | `/opt/devkitpro` in WSL |
 | `PSYZ_SDL_DIR` | SDL source tree for Switch and Switch 2 | `~/sotn/SDL-switch` in WSL. Desktop presets use the bundled SDL submodule by default. |

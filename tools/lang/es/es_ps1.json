@@ -37,7 +37,7 @@
  "script 82D2C66C:7": "{}{}{}{}{}{s3}¡Sí, Alucard! {w32}{s3}{w24}{s3}Mírame\n{w4}morir y recuerda\n{w4}siempre las últimas\n{w4}palabras que te digo...{w48}{}",
  "script 82D2C66C:9": "{}{}{}{}{s4}Debes despreciar a\n{w4}los humanos. {}{w36}{s3}Han\n{w4}de ser tus presas.{w48}{}",
  "script 82D2C684:0": "{}{w32}{}{}{}{}{}{}{}{}{}{}{}{}{s2}¡Criatura oscura!\n{w4}Huelo tu sangre.\n{w20}{s4}Eres un vampiro...\n{w32}{s3}Acaso serás...{w48}{}",
- "script 82D38914:0": "{}{}{}{}{}{}{}{}{}{}{w8}{}{s8}Ah, {w16}{s4}Alucard.\n{w48}{s2}¿Qué te trae\n{w4}por aquí?{w48}{}",
+ "script 82D38914:0": "{}{}{}{}{}{}{}{}{}{}{w8}{}{s8}¡Ah, {w16}{s4}Alucard!\n{w48}{s2}¿Qué te trae\n{w4}por aquí?{w48}{}",
  "script 82D38914:2": "{}{}{}{}{}{s4}Aún {s3}eres amigo de los\n{w4}mortales... {w32}{s2}{s3}No te pido\n{w4}que vuelvas con\n{w4}nosotros, {w40}{s2}pero exijo\n{w4}que ceses tu ataque.{w48}{}",
  "script 82D38914:3": "{}{}{}{}{s5}No lo haré.{w48}{}",
  "script 82D38914:4": "{}{}{}{}{}{s4}Lamentarás\n{w4}esas palabras...\n{w24}{s3}{s4}Volveremos a vernos.{w48}{}{}{}",

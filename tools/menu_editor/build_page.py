@@ -271,9 +271,8 @@ def js(value):
 
 
 # The art of the title screen preview is game-derived: never in git, so never in menu_editor.html.
-# First folder that has the font: $SOTN_TITLEMENU_ART, the game's disks/titlemenu, the owner's art folder.
-ART_DIRS = (os.environ.get("SOTN_TITLEMENU_ART"), REPO / "disks/titlemenu",
-            "/mnt/d/git/dev/sotn-native/runs/saturn_menu_art")
+# First folder that has the font: $SOTN_TITLEMENU_ART or the game's disks/titlemenu.
+ART_DIRS = (os.environ.get("SOTN_TITLEMENU_ART"), REPO / "disks/titlemenu")
 
 
 def data_url(data, mime="image/png"):

@@ -69,7 +69,7 @@ PS1 = {
         21: "¡Criatura oscura!\nHuelo tu sangre.\nEres un vampiro...\nAcaso serás...",
     },
     "st/no3/cutscene_data.yaml": {
-        0: "Ah, Alucard.\n¿Qué te trae\npor aquí?",
+        0: "¡Ah, Alucard!\n¿Qué te trae\npor aquí?",
         2: "Aún eres amigo de los\nmortales... No te pido\nque vuelvas con\nnosotros, pero exijo\nque ceses tu ataque.",
         3: "No lo haré.",
         4: "Lamentarás\nesas palabras...\nVolveremos a vernos.",

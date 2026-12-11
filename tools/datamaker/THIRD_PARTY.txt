@@ -63,8 +63,10 @@ sotn-native Data Maker - Third-Party Software & License Notices
   - anstyle-parse 1.0.0 (MIT OR Apache-2.0) - https://github.com/rust-cli/anstyle.git
   - anstyle-query 1.1.5 (MIT OR Apache-2.0) - https://github.com/rust-cli/anstyle.git
   - anstyle-wincon 3.0.11 (MIT OR Apache-2.0) - https://github.com/rust-cli/anstyle.git
+  - aotuv_lancer_vorbis_sys 0.1.6 (BSD-3-Clause) - https://github.com/ComunidadAylas/vorbis-rs
   - bitflags 1.3.2 (MIT/Apache-2.0) - https://github.com/bitflags/bitflags
   - block-buffer 0.10.4 (MIT OR Apache-2.0) - https://github.com/RustCrypto/utils
+  - cc 1.13.0 (MIT OR Apache-2.0) - https://github.com/rust-lang/cc-rs
   - cfg-if 1.0.4 (MIT OR Apache-2.0) - https://github.com/rust-lang/cfg-if
   - clap 4.6.4 (MIT OR Apache-2.0) - https://github.com/clap-rs/clap
   - clap_builder 4.6.2 (MIT OR Apache-2.0) - https://github.com/clap-rs/clap
@@ -76,7 +78,9 @@ sotn-native Data Maker - Third-Party Software & License Notices
   - crypto-common 0.1.7 (MIT OR Apache-2.0) - https://github.com/RustCrypto/traits
   - digest 0.10.7 (MIT OR Apache-2.0) - https://github.com/RustCrypto/traits
   - equivalent 1.0.2 (Apache-2.0 OR MIT) - https://github.com/indexmap-rs/equivalent
+  - errno 0.3.15 (MIT OR Apache-2.0) - https://github.com/lambda-fairy/rust-errno
   - fdeflate 0.3.7 (MIT OR Apache-2.0) - https://github.com/image-rs/fdeflate
+  - find-msvc-tools 0.1.17 (MIT OR Apache-2.0) - https://github.com/rust-lang/cc-rs
   - flate2 1.1.9 (MIT OR Apache-2.0) - https://github.com/rust-lang/flate2-rs
   - generic-array 0.14.7 (MIT) - https://github.com/fizyk20/generic-array.git
   - hashbrown 0.17.1 (MIT OR Apache-2.0) - https://github.com/rust-lang/hashbrown
@@ -87,6 +91,7 @@ sotn-native Data Maker - Third-Party Software & License Notices
   - libc 0.2.189 (MIT OR Apache-2.0) - https://github.com/rust-lang/libc
   - memchr 2.8.3 (Unlicense OR MIT) - https://github.com/BurntSushi/memchr
   - miniz_oxide 0.8.9 (MIT OR Zlib OR Apache-2.0) - https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide
+  - ogg_next_sys 0.1.5 (BSD-3-Clause) - https://github.com/ComunidadAylas/vorbis-rs
   - once_cell_polyfill 1.70.2 (MIT OR Apache-2.0) - https://github.com/polyfill-rs/once_cell_polyfill
   - png 0.17.16 (MIT OR Apache-2.0) - https://github.com/image-rs/image-png
   - proc-macro2 1.0.107 (MIT OR Apache-2.0) - https://github.com/dtolnay/proc-macro2
@@ -98,14 +103,19 @@ sotn-native Data Maker - Third-Party Software & License Notices
   - serde_json 1.0.151 (MIT OR Apache-2.0) - https://github.com/serde-rs/json
   - serde_yaml 0.9.34+deprecated (MIT OR Apache-2.0) - https://github.com/dtolnay/serde-yaml
   - sha2 0.10.9 (MIT OR Apache-2.0) - https://github.com/RustCrypto/hashes
+  - shlex 2.0.1 (MIT OR Apache-2.0) - https://github.com/comex/rust-shlex
   - simd-adler32 0.3.10 (MIT) - https://github.com/mcountryman/simd-adler32
   - strsim 0.11.1 (MIT) - https://github.com/rapidfuzz/strsim-rs
   - syn 3.0.3 (MIT OR Apache-2.0) - https://github.com/dtolnay/syn
+  - thiserror 2.0.21 (MIT OR Apache-2.0) - https://github.com/dtolnay/thiserror
+  - thiserror-impl 2.0.21 (MIT OR Apache-2.0) - https://github.com/dtolnay/thiserror
+  - tinyvec 1.13.3 (Zlib OR Apache-2.0 OR MIT) - https://github.com/Lokathor/tinyvec
   - typenum 1.20.1 (MIT OR Apache-2.0) - https://github.com/paholg/typenum
   - unicode-ident 1.0.24 ((MIT OR Apache-2.0) AND Unicode-3.0) - https://github.com/dtolnay/unicode-ident
   - unsafe-libyaml 0.2.11 (MIT) - https://github.com/dtolnay/unsafe-libyaml
   - utf8parse 0.2.2 (Apache-2.0 OR MIT) - https://github.com/alacritty/vte
   - version_check 0.9.5 (MIT/Apache-2.0) - https://github.com/SergioBenitez/version_check
+  - vorbis_rs 0.5.6 (BSD-3-Clause) - https://github.com/ComunidadAylas/vorbis-rs
   - windows-link 0.2.1 (MIT OR Apache-2.0) - https://github.com/microsoft/windows-rs
   - windows-sys 0.61.2 (MIT OR Apache-2.0) - https://github.com/microsoft/windows-rs
   - zmij 1.0.23 (MIT) - https://github.com/dtolnay/zmij
@@ -175,8 +185,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
   - anstyle-parse 1.0.0: Copyright (c) Individual contributors
   - anstyle-query 1.1.5: Copyright (c) Individual contributors
   - anstyle-wincon 3.0.11: Copyright (c) Individual contributors
+  - aotuv_lancer_vorbis_sys 0.1.6: Copyright 2022 Alejandro González
   - bitflags 1.3.2: Copyright (c) 2014 The Rust Project Developers
   - block-buffer 0.10.4: Copyright (c) 2018-2019 The RustCrypto Project Developers
+  - cc 1.13.0: Copyright (c) 2014 Alex Crichton
   - cfg-if 1.0.4: Copyright (c) 2014 Alex Crichton
   - clap 4.6.4: Copyright (c) Individual contributors
   - clap_builder 4.6.2: Copyright (c) Individual contributors
@@ -188,6 +200,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
   - crypto-common 0.1.7: Copyright (c) 2021 RustCrypto Developers
   - digest 0.10.7: Copyright (c) 2017 Artyom Pavlov
   - equivalent 1.0.2: Copyright (c) 2016--2023
+  - errno 0.3.15: Copyright (c) 2014 Chris Wong
+  - find-msvc-tools 0.1.17: Copyright (c) 2014 Alex Crichton
   - flate2 1.1.9: Copyright (c) 2014-2026 Alex Crichton
   - generic-array 0.14.7: Copyright (c) 2015 Bartłomiej Kamiński
   - hashbrown 0.17.1: Copyright (c) 2016 Amanieu d'Antras
@@ -197,14 +211,20 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
   - libc 0.2.189: Copyright (c) The Rust Project Developers
   - memchr 2.8.3: Copyright (c) 2015 Andrew Gallant
   - miniz_oxide 0.8.9: Copyright 2013-2014 RAD Game Tools and Valve Software | Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC | Copyright (c) 2017 Frommi | Copyright (c) 2017-2024 oyvindln
+  - ogg_next_sys 0.1.5: Copyright 2022 Alejandro González
   - once_cell_polyfill 1.70.2: Copyright (c) Individual contributors
   - png 0.17.16: Copyright (c) 2015 nwin
   - sha2 0.10.9: Copyright (c) 2006-2009 Graydon Hoare | Copyright (c) 2009-2013 Mozilla Foundation | Copyright (c) 2016 Artyom Pavlov
+  - shlex 2.0.1: Copyright (c) 2015 Nicholas Allegra (comex).
   - simd-adler32 0.3.10: Copyright (c) [2021] [Marvin Countryman]
   - strsim 0.11.1: Copyright (c) 2015 Danny Guo | Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com> | Copyright (c) 2018 Akash Kurdekar
+  - thiserror 2.0.21: Copyright (c) David Tolnay <dtolnay@gmail.com> (dual MIT / Apache-2.0)
+  - thiserror-impl 2.0.21: Copyright (c) David Tolnay <dtolnay@gmail.com> (dual MIT / Apache-2.0)
+  - tinyvec 1.13.3: Copyright (c) 2019 Daniel "Lokathor" Gee.
   - typenum 1.20.1: Copyright (c) 2014 Paho Lurie-Gregg
   - utf8parse 0.2.2: Copyright (c) 2016 Joe Wilm
   - version_check 0.9.5: Copyright (c) 2017-2018 Sergio Benitez
+  - vorbis_rs 0.5.6: Copyright 2022 Alejandro González
   - windows-link 0.2.1: Copyright (c) Microsoft Corporation.
   - windows-sys 0.61.2: Copyright (c) Microsoft Corporation.
 
@@ -476,7 +496,19 @@ not be used in advertising or otherwise to promote the sale, use or other
 dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 
-Saturn Vorbis encoder (linked into saturn-assets)
+6.7. zlib License (applicable to tinyvec 1.13.3 and miniz_oxide 0.8.9)
+---------------------------------------------------------------------
+This software is provided 'as-is', without any express or implied warranty. In no event will the authors be held liable for any damages arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose, including commercial applications, and to alter it and redistribute it freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
+
+2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source distribution.
+
+6.8. Saturn Vorbis encoder (linked into saturn-assets)
 
 vorbis-rs Rust bindings
 
