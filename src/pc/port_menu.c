@@ -1016,6 +1016,7 @@ static void Restart(void) {
         rc = posix_spawn(&p, "/proc/self/exe", NULL, NULL, av, environ);
     }
 #endif
+    free(av); // the spawn copied the arguments
     if (rc) {
         Message("could not restart");
         return;

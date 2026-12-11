@@ -37,7 +37,31 @@
 #include <string.h>
 
 #if defined(__SANITIZE_ADDRESS__)
-#undef SOTN_REWIND // a copy over the redzones of the globals stops ASan
+// The copies run over the redzones of the globals, which ASan poisons: use
+// loops it does not check (the tree-loop pass would turn them into memcpy).
+#define RW_RAW                                                                 \
+    __attribute__((no_sanitize_address,                                        \
+                   optimize("no-tree-loop-distribute-patterns")))
+RW_RAW static void* RwCopy(void* d, const void* s, size_t n) {
+    unsigned char* a = d;
+    const unsigned char* b = s;
+    while (n--) {
+        *a++ = *b++;
+    }
+    return d;
+}
+RW_RAW static int RwCompare(const void* x, const void* y, size_t n) {
+    const unsigned char* a = x;
+    const unsigned char* b = y;
+    for (; n; n--, a++, b++) {
+        if (*a != *b) {
+            return *a < *b ? -1 : 1;
+        }
+    }
+    return 0;
+}
+#define memcpy RwCopy
+#define memcmp RwCompare
 #endif
 
 #ifndef SOTN_REWIND
