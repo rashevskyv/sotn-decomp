@@ -21,7 +21,6 @@
 #define N_VOICES 8
 
 extern u16 g_SfxVolumeMultiplier; // dra: the game's sfx fade, 0x7F = full
-extern s16 g_PlayingXaBgmId;
 extern u8 D_801390A8; // dra: the applied SPU sound mode
 
 // Saturn id -> PS1 stand-in (the sound the stage played before)
@@ -264,17 +263,6 @@ bool SaturnSfx_Play(s16* id, s32 vol, s32 pan) {
     }
     if (*id == MU_DRACULAS_CASTLE) {
         EntranceMusic(id);
-        return false;
-    }
-    if (*id == MU_SEQ_LIBRARIAN && g_StageId == STAGE_LIB &&
-        g_PlayableCharacter == PLAYER_ALUCARD && Music_LibraryCardArrival() &&
-        Music_SelectSaturn(SATURN_LIBRARIAN_MUSIC, MU_DRACULAS_CASTLE)) {
-        *id = SATURN_LIBRARIAN_MUSIC;
-        return false;
-    }
-    if (*id == SET_STOP_SEQ &&
-        g_PlayingXaBgmId == SATURN_LIBRARIAN_MUSIC - 0x300) {
-        *id = SET_STOP_MUSIC;
         return false;
     }
     if (*id < FIRST || *id > LAST) {

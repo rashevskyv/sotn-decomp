@@ -122,13 +122,6 @@ bool func_80131F68(void) {
         ret = 1;
     } else {
         ret = (g_PlayingXaBgmId != 0);
-#ifdef PLATFORM_PSYZ
-        // the Saturn librarian track stands in for the PS1 sequence: the
-        // shop must not stop it before each voice line (lib/e_shop.c)
-        if (g_PlayingXaBgmId == SATURN_LIBRARIAN_MUSIC - 0x300) {
-            ret = false;
-        }
-#endif
     }
     return ret;
 }
@@ -281,6 +274,9 @@ void InitSoundVars2(void) {
 }
 
 void InitSoundVars1(void) {
+#ifdef PLATFORM_PSYZ
+    Music_StopLibrarian();
+#endif
     InitSoundVars2();
     g_CdSoundCommand16 = 0;
     for (D_80138454 = 0; D_80138454 < LEN(g_SeqPointers); D_80138454++) {
@@ -1084,6 +1080,9 @@ static bool ChimeUpdate(void) {
 #endif
 
 void StopSeq(void) {
+#ifdef PLATFORM_PSYZ
+    Music_StopLibrarian();
+#endif
     if (g_SeqPlayingId != 0) {
 #ifdef PLATFORM_PSYZ
         if (g_SeqPlayingId == (MU_SEQ_CONFESSIONAL_BELLS & 0xFF)) {
@@ -1108,6 +1107,15 @@ void PlaySeq(s16 arg0) {
     }
     index = (u8)(arg0 & 0xFF);
 #ifdef PLATFORM_PSYZ
+    if (arg0 == MU_SEQ_LIBRARIAN && g_StageId == STAGE_LIB &&
+        g_PlayableCharacter == PLAYER_ALUCARD && Music_LibraryCardArrival() &&
+        Music_StartLibrarian()) {
+        if (g_PlayingXaBgmId && D_80139014 != 2) {
+            AddCdSoundCommand(CD_SOUND_COMMAND_FADE_OUT_2);
+        }
+        return;
+    }
+    Music_StopLibrarian();
     if (arg0 == MU_SEQ_CONFESSIONAL_BELLS) {
         if (ChimeStart()) {
             g_SeqPlayingId = index;
@@ -2504,6 +2512,7 @@ void func_801361F8(void) {
 #endif
 #ifdef PLATFORM_PSYZ
         Music_LogLoop();
+        Music_DuckLibrarian(g_PlayingXaBgmId && D_80139014 == 2);
 #endif
 
         if (g_MuteCd) {

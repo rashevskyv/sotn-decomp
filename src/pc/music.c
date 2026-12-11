@@ -82,6 +82,10 @@ typedef struct {
 // playing, armed, two paused (the game's pause stack holds two)
 #define N_TRACKS 4
 static Track tracks[N_TRACKS];
+static Track* s_LibrarianTrack;
+static SDL_AudioStream* s_LibrarianAudio;
+static size_t s_LibrarianPos;
+static bool s_LibrarianDucked;
 static struct {
     Track* track; // NULL: XA or nothing was playing
     size_t pos;
@@ -205,6 +209,10 @@ static void SetNow(s32 id, bool file) {
     }
 }
 const char* Music_NowFile(s32* id) {
+    if (s_LibrarianTrack) {
+        *id = SATURN_LIBRARIAN_MUSIC;
+        return SaturnTrack(*id)->title;
+    }
     *id = s_NowId;
     return s_NowName;
 }
@@ -279,6 +287,7 @@ static void Join(Track* t) {
 }
 
 void Music_Shutdown(void) {
+    Music_StopLibrarian();
     int i;
     for (i = 0; i < N_TRACKS; i++) {
         Join(&tracks[i]);
@@ -297,8 +306,8 @@ static void Collect(void) {
     int i;
     for (i = 0; i < N_TRACKS; i++) {
         Track* t = &tracks[i];
-        if (t->id && !Psyz_CdMusicUses(t->pcm) && saved[0].track != t &&
-            saved[1].track != t) {
+        if (t->id && t != s_LibrarianTrack && !Psyz_CdMusicUses(t->pcm) &&
+            saved[0].track != t && saved[1].track != t) {
             Free(t);
         }
     }
@@ -656,6 +665,81 @@ static Track* Open(s32 id) {
     return OpenEnhanced(t, stem, true);
 }
 
+// The librarian theme takes the place of a sequence, so the game's XA
+// commands can start and stop speech without changing its playback position.
+static void SDLCALL LibrarianAudio(
+    void* userdata, SDL_AudioStream* audio, int additional, int total) {
+    (void)total;
+    const Track* track = userdata;
+    const size_t sampleBytes = 2 * sizeof(short);
+    const size_t end = track->loop_b ? track->loop_b : track->frames;
+    if (additional <= 0) {
+        return;
+    }
+
+    Psyz_AudioLock();
+    size_t ready = *TrackReady(track);
+    Psyz_AudioUnlock();
+    if (ready > end) {
+        ready = end;
+    }
+    for (size_t frames = additional / sampleBytes;
+         frames && s_LibrarianPos < ready;) {
+        size_t available = ready - s_LibrarianPos;
+        size_t count = frames < available ? frames : available;
+        if (!SDL_PutAudioStreamData(
+                audio, track->pcm + 2 * s_LibrarianPos, count * sampleBytes)) {
+            return;
+        }
+        s_LibrarianPos += count;
+        frames -= count;
+        if (s_LibrarianPos == end) {
+            s_LibrarianPos = track->loop_a;
+        }
+    }
+}
+
+bool Music_StartLibrarian(void) {
+    if (s_LibrarianTrack) {
+        return true;
+    }
+    Collect();
+    Track* track = Open(SATURN_LIBRARIAN_MUSIC);
+    if (!track) {
+        return false;
+    }
+    const SDL_AudioSpec spec = {SDL_AUDIO_S16, 2, RATE};
+    s_LibrarianPos = track->start;
+    s_LibrarianAudio = SDL_OpenAudioDeviceStream(
+        SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, LibrarianAudio, track);
+    s_LibrarianTrack = track;
+    s_LibrarianDucked = false;
+    if (!s_LibrarianAudio || !SDL_SetAudioStreamGain(s_LibrarianAudio, 0.75f) ||
+        !SDL_ResumeAudioStreamDevice(s_LibrarianAudio)) {
+        Music_StopLibrarian();
+        return false;
+    }
+    return true;
+}
+
+void Music_StopLibrarian(void) {
+    if (s_LibrarianTrack) {
+        if (s_LibrarianAudio) {
+            SDL_DestroyAudioStream(s_LibrarianAudio);
+            s_LibrarianAudio = NULL;
+        }
+        Free(s_LibrarianTrack);
+        s_LibrarianTrack = NULL;
+    }
+}
+
+void Music_DuckLibrarian(bool voice) {
+    if (s_LibrarianAudio && voice != s_LibrarianDucked) {
+        SDL_SetAudioStreamGain(s_LibrarianAudio, voice ? 0.30f : 0.75f);
+        s_LibrarianDucked = voice;
+    }
+}
+
 EnhancedPreview Music_OpenEnhancedPreview(const char* stem, int id) {
     EnhancedPreview preview = {0};
     if (!Music_EnhancedAvailable(stem)) {
@@ -706,7 +790,8 @@ s32 Music_Start(s32 id, s32 mode) {
     const SaturnTrackFile* saturn = SaturnTrack(id);
     bool enhanced = !saturn || Music_EnhancedAvailable(saturn->stem);
     for (i = 0; i < N_TRACKS && !t; i++) {
-        if (tracks[i].id == id && tracks[i].enhanced == enhanced) {
+        if (&tracks[i] != s_LibrarianTrack && tracks[i].id == id &&
+            tracks[i].enhanced == enhanced) {
             t = &tracks[i];
         }
     }
