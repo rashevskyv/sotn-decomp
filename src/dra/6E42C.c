@@ -522,6 +522,16 @@ block_45:
     if (equipped_id) {
         if (equipped_item->unk13 == 55) {     // Medicines
             if (equipped_item->unk14 == 20) { // Library card!
+#ifdef PLATFORM_PSYZ
+                // not in the Castle Center chamber from the lift ride up to
+                // the ride down (src/st/cen/e_chamber.c): the PSP Maria
+                // fight (maria_boss = psp) allows the menu, and the card
+                // left it half done (her glasses and the story flag)
+                if (g_StageId == STAGE_CEN &&
+                    g_unkGraphicsStruct.pauseEnemies) {
+                    return false;
+                }
+#endif
                 if (PLAYER.step == Player_Stand || PLAYER.step == Player_Walk ||
                     PLAYER.step == Player_Crouch) {
                     func_8010E42C(0);

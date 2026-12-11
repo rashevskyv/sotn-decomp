@@ -63,8 +63,13 @@ bool Voice_BossClip(s32 pspId) {
                  sets[i], pspId);
         f = fopen(boss_clip, "rb");
         if (f) {
+            // an empty clip: Voice_Open would play the US sector of the
+            // carrier id, another line
+            long size = fseek(f, 0, SEEK_END) ? 0 : ftell(f);
             fclose(f);
-            return true;
+            if (size > 0) {
+                return true;
+            }
         }
     }
     fprintf(stderr, "[voice] boss 0x%03X: no clip, silent\n", pspId);

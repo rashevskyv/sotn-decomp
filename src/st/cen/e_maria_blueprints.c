@@ -68,6 +68,9 @@ void MarSetSubweaponParams(Entity* entity) {
     entity->attack = subwpn->attack;
     entity->attackElement = subwpn->attackElement;
     entity->hitboxState = subwpn->hitboxState | 1;
+#ifdef MARIA_BOSS_PSP
+    entity->hitPoints = 0x7FFF; // MarSetWeaponParams
+#endif
     entity->flags |= FLAG_NOT_AN_ENEMY;
     entity->nFramesInvincibility = subwpn->nFramesInvincibility;
     entity->stunFrames = subwpn->stunFrames;
@@ -323,6 +326,16 @@ void MarUpdatePlayerEntities(void) {
         entity = &g_Entities[(STAGE_ENTITY_START + 4)];
         for (i = (STAGE_ENTITY_START + 4); i < (STAGE_ENTITY_START * 2); i++,
             entity++) {
+#ifdef MARIA_BOSS_PSP
+            // her attacks (MarSetWeaponParams) and a crash's emblem end with
+            // her: left alive, a crash flew and roared over the scene after
+            // the fight
+            if (entity->attack ||
+                entity->pfnUpdate == EntityMariaCrashSummon) {
+                DestroyEntity(entity);
+                continue;
+            }
+#endif
             entity->hitboxState = 0;
         }
     }
@@ -851,7 +864,7 @@ void MarEntityHitByCutBlood(Entity* self) {
             case 8:
                 tilePrim->posX.i.hi = x;
                 tilePrim->posY.i.hi = y;
-#if TARGET == TARGET_PSP
+#if TARGET == TARGET_PSP || defined(MARIA_BOSS_PSP) // a 31-bit host rand
                 tilePrim->velocityX.val = ((rand() & 0x7FFF) - FIX(0.25)) >> 1;
 #else
                 tilePrim->velocityX.val = (rand() - FIX(0.25)) >> 1;
@@ -1276,6 +1289,12 @@ void MarSetWeaponParams(Entity* entity, s32 attack, s32 attackElement,
     entity->attack = attack;
     entity->attackElement = attackElement;
     entity->hitboxState = hitboxState | 1;
+#ifdef MARIA_BOSS_PSP
+    // Alucard's weapons may hit her attacks (as on the PSP), but with 0 hit
+    // points one swing made each harmless (HitDetection sets FLAG_DEAD).
+    // 0x7FFF: the game's mark of a thing that cannot be killed
+    entity->hitPoints = 0x7FFF;
+#endif
     entity->nFramesInvincibility = nFramesInvincibility;
     entity->stunFrames = stunFrames;
     entity->hitEffect = hitEffect;
@@ -3052,6 +3071,9 @@ void func_pspeu_09250D30(Entity* self) {
         self->attack = 30;
         self->attackElement = ELEMENT_HIT;
         self->hitboxState = 3;
+#ifdef MARIA_BOSS_PSP
+        self->hitPoints = 0x7FFF; // MarSetWeaponParams
+#endif
         self->flags |= FLAG_NOT_AN_ENEMY;
         self->nFramesInvincibility = 16;
         self->stunFrames = 16;

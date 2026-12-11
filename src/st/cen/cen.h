@@ -226,6 +226,7 @@ bool MariaBossDamage(DamageParam* damage);
 extern bool g_CenPsp;            // the PSP scene in this visit (maria_boss)
 u8* MariaBossScript(s32 params); // the PSP script of a scene (cutscene.c)
 s32 MariaBossVoice(s32 pspId);   // its carrier XA id, 0: no clip
+bool IsAlucardTarget(void);      // her homing crashes may aim at him
 #endif
 #ifdef MARIA_BOSS_PSP_ENGINE // the e_maria_*.c of the boss (CMakeLists.txt)
 #define FntPrint(...) ((void)0) // the PSP's debug text

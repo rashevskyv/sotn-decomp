@@ -57,6 +57,41 @@ static void SetTilemap(void) {
 }
 #endif
 
+#ifdef CEN_PSP_FLOW
+// PC: Maria's ribbon (the Felt hat renamed: src/pc/lang.c). She does not
+// give it: the glasses scene marks it owed, and when the lift is down it lies
+// on the floor beside the lift (the chamber above has no free walk), where
+// Alucard picks it up. Bit 1 of MET_MARIA_IN_CEN (bit 0: the story flag,
+// tested as nonzero everywhere) keeps it owed until he has it: after a
+// "help him" visit it lies there again.
+#define RIBBON_OWED 2
+static s16 s_RibbonCount = -1; // the Felt hats when it dropped, -1: none
+
+static void DropRibbon(Entity* player) {
+    // the slots of enemy drops: the lower room's objects take 204 (the
+    // PS1's glasses slot)
+    Entity* ribbon = AllocEntity(&g_Entities[160], &g_Entities[192]);
+
+    if (!ribbon) {
+        return; // still owed: the next visit
+    }
+    CreateEntityFromCurrentEntity(E_EQUIP_ITEM_DROP, ribbon);
+    ribbon->params = (NUM_HAND_ITEMS + ITEM_FELT_HAT) | 0x8000; // stays
+    ribbon->posX.i.hi = 0x1A8 - g_Tilemap.scrollX.i.hi; // falls to the floor
+    ribbon->posY.i.hi = player->posY.i.hi - 0x18;
+    s_RibbonCount = g_Status.equipBodyCount[ITEM_FELT_HAT];
+}
+
+// picked up: no longer owed
+static void WatchRibbon(void) {
+    if (s_RibbonCount >= 0 &&
+        g_Status.equipBodyCount[ITEM_FELT_HAT] > s_RibbonCount) {
+        g_CastleFlags[MET_MARIA_IN_CEN] &= ~RIBBON_OWED;
+        s_RibbonCount = -1;
+    }
+}
+#endif
+
 static void func_8018F8EC(u16 index) {
     u16* tileLayoutPtr;
     Tilemap* tilemap = &g_Tilemap;
@@ -89,6 +124,12 @@ void EntityPlatform(Entity* self) {
     isPlayerTouching = GetPlayerCollisionWith(self, 0x20, 0x11, 4);
     posX = player->posX.i.hi + tilemap->scrollX.i.hi;
     posY = self->posY.i.hi + tilemap->scrollY.i.hi;
+#ifdef CEN_PSP_FLOW
+    if (!self->step) {
+        s_RibbonCount = -1;
+    }
+    WatchRibbon();
+#endif
 
     switch (self->step) {
     case 0:
@@ -408,19 +449,11 @@ void EntityPlatform(Entity* self) {
     case 12:
         g_Player.padSim = PAD_NONE;
         g_Player.demo_timer = 1;
-#ifdef CEN_PSP_FLOW
-        // PC: flag 10 of the script (tools/lang/maria_boss_text.py) hands
-        // over Maria's ribbon, her keepsake (the Felt hat: src/pc/lang.c)
-        if (g_CutsceneFlags & 0x400) {
-            g_CutsceneFlags &= ~0x400;
-            CreateEntityFromCurrentEntity(E_EQUIP_ITEM_DROP, &g_Entities[204]);
-            g_Entities[204].params = NUM_HAND_ITEMS + ITEM_FELT_HAT;
-            g_Entities[204].step = 5;
-            g_Entities[204].flags = 0;
-        }
-#endif
         if ((g_CutsceneFlags & 0x60) == 0x60) {
             self->step = 10;
+#ifdef CEN_PSP_FLOW
+            g_CastleFlags[MET_MARIA_IN_CEN] |= RIBBON_OWED;
+#endif
         }
         break;
 #endif
@@ -451,6 +484,11 @@ void EntityPlatform(Entity* self) {
             g_Tilemap.y = 0;
 #endif
             self->step++;
+#ifdef CEN_PSP_FLOW
+            if (g_CastleFlags[MET_MARIA_IN_CEN] & RIBBON_OWED) {
+                DropRibbon(player);
+            }
+#endif
         }
         break;
 

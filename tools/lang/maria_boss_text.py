@@ -9,8 +9,7 @@ tools/cen_psp_gen.sh made from the disc. Writes GEN_DIR/maria_boss_text.h:
 u8 arrays mb_<lang>_<voice>_<scene> for src/st/cen/e_maria_pc.c. Each is the
 PSP English script (the PSP Spanish one for es_psp) with the text of each run
 replaced: tools/lang/maria_boss_text.json (our lines), or the PSP Spanish
-text in the Spanish dialogue font. The glasses scene gets one more box:
-Maria gives her ribbon (json "ribbon"). uk and es use the pack's dialogue font
+text in the Spanish dialogue font. uk and es use the pack's dialogue font
 codes (sotn_lang.enc_dialogue: bytes 0x80.. dfont, the rest 8x8 cells + 0x20),
 en stays ASCII. A line is at most 24 cells, a box at most 4 lines (the PSP's
 own English stays as it is).
@@ -135,16 +134,6 @@ def script(src, texts, enc, where, stock=False):
     return lines
 
 
-def keepsake(lines, text, enc, where):
-    """Maria's last box in the glasses scene, no voice: flag 10 hands over her
-    ribbon (src/st/cen/e_chamber.c)"""
-    i = lines.index("CLOSE_DIALOG(),")
-    lines[i:i] = (["SET_FLAG(10),", "SET_PORTRAIT(1,0),",
-                   "SCRIPT_UNKNOWN_11(),", "SET_SPEED(5),"] +
-                  body(text, enc, where) +
-                  ["SET_WAIT(104),", "SCRIPT_UNKNOWN_11(),", "NEXT_DIALOG(),"])
-
-
 def spanish_psp(gen, scene):
     """the PSP Spanish runs of a scene as text, wrapped again: the PSP box is
     wider"""
@@ -182,8 +171,6 @@ def one(gen, lang):
                 texts = [run_text(lines, r).decode("latin-1") for r in rs]
                 stock = True
             lines = script(src, texts, enc, f"{key} {scene}", stock)
-            if scene == "glasses":
-                keepsake(lines, data["ribbon"][lang], enc, f"{key} ribbon")
             out.append(f"static u8 mb_{key}_{scene}[] = {{")
             out += lines
             out.append("};")

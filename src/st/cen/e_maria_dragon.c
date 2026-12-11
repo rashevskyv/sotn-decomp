@@ -100,6 +100,11 @@ static Entity* FindTarget(Entity* self) {
     s32 var_s2;
     s32 found;
 
+#ifdef MARIA_BOSS_PSP
+    // the scan below skips Alucard (his entityId and hitPoints are 0: his
+    // HP is g_Status.hp), so her dragon never homed in: aim at him
+    return IsAlucardTarget() ? &PLAYER : NULL;
+#endif
     found = 0;
     e = &g_Entities[0];
 
@@ -154,6 +159,11 @@ static bool IsTargetValid(Entity* entity) {
     if (entity == NULL) {
         return false;
     }
+#ifdef MARIA_BOSS_PSP
+    if (entity == &PLAYER) {
+        return IsAlucardTarget();
+    }
+#endif
     if (entity->hitboxState == 0) {
         return false;
     }

@@ -516,13 +516,15 @@ void Lang_Init(void) {
     int i;
     g_Lang = PCLANG_EN;
     if (g_MariaBoss) {
-        // Maria's keepsake after the PSP fight (src/st/cen/e_chamber.c): the
-        // Felt hat, a rare drop of one enemy, becomes her ribbon with the
-        // Bandanna's icon. Saves keep the item number. The uk and es names are
-        // in tools/lang/<lang>/*_items.json, keyed by this English text.
+        // Maria's ribbon, on the floor after the PSP fight (she lost it:
+        // src/st/cen/e_chamber.c): the Felt hat, a rare drop of one enemy,
+        // with the Bandanna's icon. Saves keep the item number. The uk and es
+        // names are in tools/lang/<lang>/*_items.json, keyed by this English.
         Accessory* hat = &g_AccessoryDefs[ITEM_FELT_HAT];
         hat->name = _S("Maria's ribbon"); // cells, 0xFF end (sotn_str)
-        hat->description = "A keepsake from Maria";
+        // Shift-JIS ’ and ． (the menu font draws ASCII ' and . as stars)
+        hat->description =
+            "Maria\x81\x66s ribbon\x81\x44 She must have lost it\x81\x44";
         hat->icon = g_AccessoryDefs[ITEM_BANDANNA].icon;
         hat->iconPalette = g_AccessoryDefs[ITEM_BANDANNA].iconPalette;
     }

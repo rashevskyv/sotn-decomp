@@ -22,6 +22,7 @@ extern u8 cutscene_data[];
 
 #ifdef MARIA_BOSS_PSP
 void MariaBoss_StageStart(void);
+void MariaBoss_StageStop(void);
 #endif
 
 static void InitCutscenePc(void) {
@@ -47,4 +48,8 @@ void Psyz_ModuleStart(void* param) {
 #endif
 }
 
-void Psyz_ModuleStop(void) {}
+void Psyz_ModuleStop(void) {
+#ifdef MARIA_BOSS_PSP
+    MariaBoss_StageStop(); // e_maria_pc.c
+#endif
+}

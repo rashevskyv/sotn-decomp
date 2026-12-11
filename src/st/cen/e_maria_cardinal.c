@@ -181,6 +181,17 @@ static Entity* FindTarget2(Entity* self) {
     s32 var_s2;
     s32 found;
 
+#ifdef MARIA_BOSS_PSP
+    // the scan below skips Alucard (his entityId and hitPoints are 0: his
+    // HP is g_Status.hp), so her fireballs never homed in: aim at him when
+    // he is in front of her
+    e = &PLAYER;
+    if (IsAlucardTarget() && (self->facingLeft ? e->posX.i.hi <= self->posX.i.hi
+                                               : e->posX.i.hi >= self->posX.i.hi)) {
+        return e;
+    }
+    return NULL;
+#endif
     found = 0;
     e = &PLAYER;
     for (i = 0; i < LEN(D_pspeu_092E5D18); i++, e++) {
@@ -238,6 +249,11 @@ static int IsTargetValid2(Entity* entity) {
     if (entity == NULL) {
         return 0;
     }
+#ifdef MARIA_BOSS_PSP
+    if (entity == &PLAYER) {
+        return IsAlucardTarget();
+    }
+#endif
     if (entity->hitboxState == 0) {
         return 0;
     }

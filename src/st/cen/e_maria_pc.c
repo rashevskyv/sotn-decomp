@@ -60,9 +60,23 @@ void MariaBoss_StageStart(void) {
     s_Timer = s_GameTimer = s_LastHp = 0;
     D_psp_091CE570 = 0;
     g_api.enemyDefs[ENEMY_MARIA] = s_MariaDef;
+    // the Faerie Scroll's name: uk and es (*_items.json ENEMY), as the
+    // Saturn stages do with theirs
+    g_api.enemyDefs[ENEMY_MARIA].name =
+        LANG_ROW(5 /* T_ENEMY */, 0xFFFF, s_MariaDef.name);
     // ANIMSET_PL_MARIA's images (DRA's overlay sheet pointer)
     g_api.o.unk30 = (u8**)maria_sprites;
     g_PlayerDraw[MAR_UNK5A_BODY].rect0.y = BODY_Y_SCENE;
+}
+
+// stage_cen.c: CEN unloaded (any way out: a door, the Library card, the
+// title). Slot 8 goes back to the boot value (InitRenderer) that the bosses
+// of other stages (Doppleganger, Richter) expect.
+void MariaBoss_StageStop(void) {
+    if (g_CenPsp) {
+        g_PlayerDraw[MAR_UNK5A_BODY].rect0.y = BODY_Y_FIGHT;
+        fprintf(stderr, "[mariaboss] CEN unloaded\n");
+    }
 }
 
 // a stage palette into g_Clut and the VRAM CLUT (the host's version is for
@@ -89,6 +103,12 @@ bool MariaBossDamage(DamageParam* damage) {
     }
     MARIA.hitPoints -= damage->damageTaken;
     return false;
+}
+
+// the Dragon and Cardinal crashes (FindTarget, FindTarget2): Alucard alive
+// and hittable
+bool IsAlucardTarget(void) {
+    return PLAYER.hitboxState && !(g_Player.status & PLAYER_STATUS_DEAD);
 }
 
 s32 MariaBossSfx(s32 sfxId) {
@@ -147,8 +167,7 @@ static void MariaBossUpdate(Entity* self) {
 #undef SCRIPT_UNKNOWN_20
 #define SCRIPT_UNKNOWN_20(x)                                                   \
     CSOP_SCRIPT_UNKNOWN_20, script_half((x) == 0x333 ? MU_BLOOD_RELATIONS : (x))
-// the PSP scripts in each language and voice, the glasses scene with Maria's
-// ribbon: tools/lang/maria_boss_text.py
+// the PSP scripts in each language and voice: tools/lang/maria_boss_text.py
 #include "gen/maria_boss_text.h"
 #define MB(lang, voice)                                                        \
     {mb_##lang##_##voice##_prefight, mb_##lang##_##voice##_postfight,          \

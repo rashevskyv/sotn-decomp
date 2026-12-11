@@ -1084,7 +1084,8 @@ void EntityCutscene(Entity* self) {
                     TIMEATTACK_EVENT_GET_HOLYGLASSES, TIMEATTACK_SET_RECORD);
                 g_Settings.D_8003CB04 |= 0x800;
             } else if (self->params == 2) {
-                g_CastleFlags[MET_MARIA_IN_CEN] = 1;
+                // |=: bit 1 keeps her ribbon owed (e_chamber.c DropRibbon)
+                g_CastleFlags[MET_MARIA_IN_CEN] |= 1;
             }
             DestroyEntity(self);
             g_CutsceneHasControl = 0;

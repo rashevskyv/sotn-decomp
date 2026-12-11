@@ -250,6 +250,10 @@ void LoadOwlImage(void) {
 
 void LoadTurtleImage(void) {
     LoadPatchedPalette(PAL_WPN_TURTLE, wpn_turtle_pal);
+#ifdef MARIA_BOSS_PSP
+    // as the first load does (and LoadCatImage, LoadDragonImage)
+    LoadPatchedPalette(PAL_WPN_TURTLE_CRASH, wpn_turtle2_pal);
+#endif
     func_psp_091040A0(wpn_turtle_img);
 }
 

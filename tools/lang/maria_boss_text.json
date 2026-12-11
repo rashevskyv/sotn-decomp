@@ -1,10 +1,5 @@
 {
-  "_": "The text of the PSP Maria boss scene (src/st/cen/e_maria_pc.c), our own lines. One list per scene, one entry per text run of the PSP English script (gemini/g7_out/DIALOGUE.md): psp = from the PSP English (the PSP voice), jp = from the Saturn Japanese (the jp voice). Maria says «ви» to Alucard, he says «ти» to her. \\n breaks the line: at most 24 cells a line, 4 lines a box. tools/lang/maria_boss_text.py builds the scripts. The Spanish psp text is the PSP's, read from the disc at build time. ribbon: our own last box of the glasses scene, Maria gives her ribbon (both voices, no clip).",
-  "ribbon": {
-    "en": "Wait. Take my ribbon.\nLet it remind you\nthat you are not alone.",
-    "uk": "Стривайте. Візьміть\nмою стрічку. Нехай вона\nнагадує, що ви не самі.",
-    "es": "Esperad. Tomad mi lazo.\nQue os recuerde que\nno estáis solo."
-  },
+  "_": "The text of the PSP Maria boss scene (src/st/cen/e_maria_pc.c), our own lines. One list per scene, one entry per text run of the PSP English script (gemini/g7_out/DIALOGUE.md): psp = from the PSP English (the PSP voice), jp = from the Saturn Japanese (the jp voice). Maria says «ви» to Alucard, he says «ти» to her. \\n breaks the line: at most 24 cells a line, 4 lines a box. tools/lang/maria_boss_text.py builds the scripts. The Spanish psp text is the PSP's, read from the disc at build time.",
   "uk_psp": {
     "prefight": [
       "Алукарде?",

@@ -691,11 +691,17 @@ void EntityMaria(Entity* self) {
     Entity* entity = self;
     self = &MARIA;
     if (g_PlayableCharacter != PLAYER_ALUCARD) {
+#ifdef MARIA_BOSS_PSP
+        DestroyEntity(entity); // on PC the layout's entity is not MARIA
+#endif
         DestroyEntity(self);
         return;
     }
 
     if (g_CastleFlags[INVERTED_CASTLE_UNLOCKED]) {
+#ifdef MARIA_BOSS_PSP
+        DestroyEntity(entity);
+#endif
         DestroyEntity(self);
         return;
     }
@@ -706,6 +712,13 @@ void EntityMaria(Entity* self) {
             InitializeEntity(g_EInitSpawner);
             self->flags = FLAG_POS_CAMERA_LOCKED;
             self->animSet = ANIMSET_EN_MARIA;
+#ifdef MARIA_BOSS_PSP
+            // on PC the layout's entity (g_CurrentEntity) is not MARIA:
+            // her spot as MarInit's (func_pspeu_0923C2F8). Left at 0,0 she
+            // stood in the air at the top left of the "help him" scene
+            self->posX.i.hi = 0x138 - g_Tilemap.scrollX.i.hi;
+            self->posY.i.hi = 0x1C7 - g_Tilemap.scrollY.i.hi;
+#endif
             self->animCurFrame = 0xA;
             self->unk5A = 0x48;
             self->palette = 0x210;

@@ -557,6 +557,9 @@ void EntityMariaTurtleAttack(Entity* self) {
         self->attack = 255;
         self->attackElement = ELEMENT_NONE;
         self->hitboxState = 5;
+#ifdef MARIA_BOSS_PSP
+        self->hitPoints = 0x7FFF; // MarSetWeaponParams
+#endif
         self->flags |= FLAG_NOT_AN_ENEMY;
         self->nFramesInvincibility = 6;
         self->stunFrames = 0;
