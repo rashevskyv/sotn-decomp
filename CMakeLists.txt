@@ -3474,13 +3474,17 @@ if(NOT _titlemenu_dir)
 endif()
 file(GLOB_RECURSE _titlemenu_art CONFIGURE_DEPENDS
     "${_titlemenu_dir}/*.png" "${_titlemenu_dir}/*.json")
+set(_titlemenu_inputs "${SOTN_GEN_DIR}/titlemenu/title_menu_inputs.txt")
+# Adding or removing art changes the header even if the PNGs keep old mtimes.
+file(CONFIGURE OUTPUT "${_titlemenu_inputs}"
+    CONTENT "${_titlemenu_art}\n" @ONLY)
 set(_titlemenu_h "${SOTN_GEN_DIR}/titlemenu/title_menu_gfx.h")
 add_custom_command(
     OUTPUT "${_titlemenu_h}"
     COMMAND "${SOTN_PYTHON3}" "${CMAKE_SOURCE_DIR}/tools/title_menu_gfx.py"
         "${_titlemenu_dir}" "${_titlemenu_h}"
     DEPENDS tools/title_menu_gfx.py tools/menu_editor/preview_font.json
-        ${_titlemenu_art}
+        "${_titlemenu_inputs}" ${_titlemenu_art}
     VERBATIM)
 # The Music Hall art (src/st/sel/music_hall_menu.h): the owner's from the same
 # folder, else the Saturn disc's, else plain shapes.
