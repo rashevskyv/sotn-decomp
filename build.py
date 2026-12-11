@@ -41,9 +41,9 @@ PSP_FILES = [f"PSP_GAME/USRDIR/res/ps/{f}" for f in
 # version: (disc id, name, what it adds)
 WANT = {
     "us": ("SLUS-00067", "Castlevania: Symphony of the Night, PlayStation, USA", "the game (required)"),
-    "pspeu": ("ULES-00841", "Castlevania: The Dracula X Chronicles, PSP, Europe", "Maria, PSP familiar names, the Spanish language"),
+    "pspeu": ("ULES-00841", "Castlevania: The Dracula X Chronicles, PSP, Europe", "PSP Maria, PSP familiar names, the Spanish language"),
     "saturn": ("T-9527G", "Akumajou Dracula X: Gekka no Yasoukyoku, Sega Saturn, Japan",
-               "Saturn stages, character select art"),
+               "Saturn stages, Saturn Maria, character select art"),
 }
 KIND = {"us": "PlayStation", "pspeu": "PSP", "saturn": "Sega Saturn"}
 # the cue sheet written at start on Switch and Windows: music from data/SD/XA_STR1
