@@ -76,14 +76,15 @@ sotn-native Data Maker - Third-Party Software & License Notices
   Tesseract-OCR Windows installer, copied unchanged. LGPL-2.1-or-later (see
   COPYING.LGPLv2.1). Source: https://github.com/fribidi/fribidi/releases/tag/v1.0.16
   or on request as in section 2. You may replace this DLL with your own.
-  Linux es-python + es-python-lib/: unmodified Ubuntu 24.04 packages of CPython,
+  Linux es-python + es-python-lib/: files from Ubuntu 24.04 packages of CPython,
   Pillow, PyYAML and the shared libraries they load (FreeType, Raqm, HarfBuzz
   and others; FriBidi, Graphite2 and GLib are under the LGPL, see
   COPYING.LGPLv2.1; libimagequant is GPL-3.0-or-later and JBIG-KIT is
   GPL-2.0-or-later, used here under GPL-3.0, see COPYING.GPLv3). The license of
   each package is in es-python-lib/licenses/. Their source: https://packages.ubuntu.com/source/noble/
   or on request via https://github.com/rashevskyv/sotn-decomp/issues for at
-  least 3 years.
+  least 3 years. The bundle uses neutral example paths and IPs reserved
+  for documentation in Python's help text.
 
 5. Rust Crates Linked into saturn-assets.exe (from tools/saturn/assets/Cargo.lock)
   - adler2 2.0.1 (0BSD OR MIT OR Apache-2.0) - https://github.com/oyvindln/adler2

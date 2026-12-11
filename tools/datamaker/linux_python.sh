@@ -25,6 +25,16 @@ tar -C "/usr/lib/python$VER" -h --exclude=__pycache__ --exclude=test --exclude=i
 tar -C "$DIST" -h --exclude=__pycache__ --exclude='*tk*' -cf - PIL yaml |
     tar -C "$D/lib/python3/dist-packages" -xf -
 
+# Use neutral example paths and a documentation-only IP in the bundled docstrings.
+sed -i 's@Users/Barney@Example/Barney@g' "$D/lib/python$VER/ntpath.py"
+activate="$D/lib/python$VER/venv/scripts/common/Activate.ps1"
+if [[ -f $activate ]]; then
+    sed -i 's@C:\\Users\\MyUser@C:\\Example\\MyUser@g' "$activate"
+fi
+sed -i 's/192\.168\.0\.1"/192.0.2.1"/' "$D/lib/python$VER/urllib/request.py"
+sed -i 's/fe80::5054:ff:fe9/2001:db8::1/' "$D/lib/python$VER/uuid.py"
+sed -i 's/fe80::822a:a8ff:fe49:470c/2001:db8::1/' "$D/lib/python$VER/urllib/parse.py"
+
 # the libraries of those binaries; Pillow opens raqm and fribidi at run time
 extra="$(ldconfig -p | sed -n 's/.*\(libraqm\.so\.0\|libfribidi\.so\.0\) (libc6,x86-64.*=> //p')"
 libs="$( { { echo "$D/bin/python3"; find "$D/lib" -name '*.so'; printf '%s\n' $extra; } |
