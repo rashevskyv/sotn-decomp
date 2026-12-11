@@ -785,16 +785,14 @@ static const char* D_us_80181310[] = {
 // clip starts at row 20, so the list window top stays at row 21), the
 // description bar down.
 #define SHOP_LIST_DY 3
-// 4:3: 4 down, so the bar (22 rows, half height SHOP_DESC_H) ends on the
-// PS1 clip (row 227).
-// Wide: the room's PS1 clip (rows 20..227) holds no 22 rows under the
-// compare window. The bar shows only its texture rows SHOP_DESC_V..+12,
-// the text rows (6..16) and one above: rows 215..227, its top edge on the
-// compare window's bottom edge, 2 rows up (SHOP_CMP_B).
-#define SHOP_DESC_DY (WIDE_X ? 9 : 4)
-#define SHOP_DESC_H (WIDE_X ? 6 : 11)
-#define SHOP_DESC_V (WIDE_X ? 5 : 0)
-#define SHOP_CMP_B (WIDE_X ? 1 : 3)
+// The room's PS1 clip (rows 20..227) holds no 22 rows under the taller
+// compare window (4:3 and wide alike). The bar shows only its texture rows
+// SHOP_DESC_V..+12, the text rows (6..16) and one above: rows 215..227, its
+// top edge on the compare window's bottom edge, 2 rows up (SHOP_CMP_B).
+#define SHOP_DESC_DY 9
+#define SHOP_DESC_H 6
+#define SHOP_DESC_V 5
+#define SHOP_CMP_B 1
 // The compare window. Its prims draw into the list's offscreen page (u =
 // prim x, v = prim y = screen y), and the page shows at x u + SHOP_CMP_D on
 // screen: the window's right edge on x 320. The content is u 36..252 (216
