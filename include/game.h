@@ -1177,7 +1177,7 @@ s16 Music_PrisonTrack(void);
 bool Music_LibraryCardArrival(void);
 bool Music_StartLibrarian(void);
 void Music_StopLibrarian(void);
-void Music_DuckLibrarian(bool voice);
+void Music_DuckLibrarian(bool voice, int master);
 void Music_SetLegacySaturnName(s16 track);
 unsigned Psyz_SpuTicks(void); // psyz/audio.h: output frames mixed so far
 // Button marks of the menus (src/pc/buttons.c), saved as buttons = in

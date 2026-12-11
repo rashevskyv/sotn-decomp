@@ -1850,6 +1850,13 @@ void ExecSoundCommands(void) {
 #else
         if (id > 0x300 && id < 0x533) {
 #endif
+#ifdef PLATFORM_PSYZ
+            // new stage music (not a voice line) ends the librarian theme,
+            // as the room exit plays it (stopMusicFlag)
+            if (g_XaMusicConfigs[id - 0x300].unk230 != 2) {
+                Music_StopLibrarian();
+            }
+#endif
             if (g_PlayingXaBgmId != 0) {
                 if (g_PlayingXaBgmId == (id - 0x300)) {
                     return;
@@ -2512,7 +2519,7 @@ void func_801361F8(void) {
 #endif
 #ifdef PLATFORM_PSYZ
         Music_LogLoop();
-        Music_DuckLibrarian(g_PlayingXaBgmId && D_80139014 == 2);
+        Music_DuckLibrarian(g_PlayingXaBgmId && D_80139014 == 2, g_volumeL);
 #endif
 
         if (g_MuteCd) {

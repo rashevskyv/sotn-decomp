@@ -85,7 +85,8 @@ static Track tracks[N_TRACKS];
 static Track* s_LibrarianTrack;
 static SDL_AudioStream* s_LibrarianAudio;
 static size_t s_LibrarianPos;
-static bool s_LibrarianDucked;
+static float s_LibrarianGain;
+int Psyz_AudioIsPaused(void); // psyz sdl3_audio.c
 static struct {
     Track* track; // NULL: XA or nothing was playing
     size_t pos;
@@ -673,7 +674,9 @@ static void SDLCALL LibrarianAudio(
     const Track* track = userdata;
     const size_t sampleBytes = 2 * sizeof(short);
     const size_t end = track->loop_b ? track->loop_b : track->frames;
-    if (additional <= 0) {
+    // the game's audio pauses (port menu, rewind, window in the background):
+    // silence, and the position waits
+    if (additional <= 0 || Psyz_AudioIsPaused()) {
         return;
     }
 
@@ -713,7 +716,7 @@ bool Music_StartLibrarian(void) {
     s_LibrarianAudio = SDL_OpenAudioDeviceStream(
         SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, LibrarianAudio, track);
     s_LibrarianTrack = track;
-    s_LibrarianDucked = false;
+    s_LibrarianGain = 0.75f;
     if (!s_LibrarianAudio || !SDL_SetAudioStreamGain(s_LibrarianAudio, 0.75f) ||
         !SDL_ResumeAudioStreamDevice(s_LibrarianAudio)) {
         Music_StopLibrarian();
@@ -733,10 +736,12 @@ void Music_StopLibrarian(void) {
     }
 }
 
-void Music_DuckLibrarian(bool voice) {
-    if (s_LibrarianAudio && voice != s_LibrarianDucked) {
-        SDL_SetAudioStreamGain(s_LibrarianAudio, voice ? 0.30f : 0.75f);
-        s_LibrarianDucked = voice;
+// master: the game's master volume (g_volumeL, 0-127), as on the sequence
+void Music_DuckLibrarian(bool voice, int master) {
+    float gain = (voice ? 0.30f : 0.75f) * master / 127;
+    if (s_LibrarianAudio && gain != s_LibrarianGain) {
+        SDL_SetAudioStreamGain(s_LibrarianAudio, gain);
+        s_LibrarianGain = gain;
     }
 }
 
@@ -851,7 +856,13 @@ bool Music_FilesAvailable(void) {
 }
 
 static int s_Switched;
-void Music_Switched(void) { s_Switched = 1; }
+void Music_Switched(void) {
+    s_Switched = 1;
+    if (s_LibrarianTrack) { // the librarian theme restarts from the new source
+        Music_StopLibrarian();
+        Music_StartLibrarian();
+    }
+}
 int Music_TakeSwitch(void) {
     int r = s_Switched;
     s_Switched = 0;
