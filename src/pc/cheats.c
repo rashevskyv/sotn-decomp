@@ -804,6 +804,14 @@ const struct CheatBoss g_CheatBosses[] = {
     BOSS(0x194, 0, 0, STAGE_ID_SATURN_15, 2, 40, 176, STAGE_ID_SATURN_15, 2,
          NO_EVENT, 0x167, 0, 255),
 #endif
+#ifdef USE_MARIA_BOSS_PSP
+    // the PSP Maria fight (maria_boss = psp): left of the chamber lift, as
+    // the spawn point cen-maria-boss; walking onto the lift starts the scene.
+    // The chamber plays it while both flags are 0 (e_chamber.c step 0); a
+    // non-Alucard hero gets no scene
+    BOSS(ENEMY_MARIA, 0, 0, STAGE_CEN, 1, 300, 560, STAGE_CEN, 1, NO_EVENT,
+         MET_MARIA_IN_CEN, INVERTED_CASTLE_UNLOCKED, 255),
+#endif
 };
 const int g_CheatBossCount = LEN(g_CheatBosses);
 

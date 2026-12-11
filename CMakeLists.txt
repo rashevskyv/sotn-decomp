@@ -3586,6 +3586,8 @@ if(USE_MARIA_BOSS_PSP)
         INCLUDE_DIRECTORIES "${CEN_PSP_GEN_DIR}/st/cen"
         OBJECT_DEPENDS "${_cen_psp_h};${_cen_psp_text}")
     target_compile_definitions(cen PRIVATE MARIA_BOSS_PSP)
+    # the host: the boss list's Maria entry (src/pc/cheats.c)
+    add_compile_definitions(USE_MARIA_BOSS_PSP)
     # her PSP shouts (sd_mar2.spk) as WAVs for src/pc/saturn_sfx.c
     set(_boss_shout "${CMAKE_BINARY_DIR}/data/PSP/maria_boss/8F5.wav")
     add_custom_command(
