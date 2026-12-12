@@ -8,8 +8,10 @@ extern EInit g_EInitInteractable;
 #include "../pc/wide.h"
 
 enum {
-    CTULHU_PIECE_COLS = 4,
-    CTULHU_PIECE_ROWS = 7,
+    // the 64x112 silhouette in cells a third of 16 px (5 or 6 px); with the
+    // 4 stock prims 256 of the 1024 pool, the stock effect if it is short
+    CTULHU_PIECE_COLS = 12,
+    CTULHU_PIECE_ROWS = 21,
     CTULHU_PIECES = CTULHU_PIECE_COLS * CTULHU_PIECE_ROWS,
     CTULHU_DISPERSE_FRAMES = 32,
 };
@@ -41,22 +43,26 @@ static void DisperseCtulhu(Entity* self, s32 age) {
     for (s32 row = 0; row < CTULHU_PIECE_ROWS; row++) {
         for (s32 col = 0; col < CTULHU_PIECE_COLS; col++, p = p->next) {
             s32 t = MAX(age - (row * 3 + col * 7) % 10, 0);
-            s32 inset = MIN(t / 3, 8);
-            s32 dx = (2 * col - 3) * t / 2;
-            s32 dy = (row - 7) * t / 4;
-            s32 x = body->x0 + col * 16 + dx;
-            s32 y = body->y0 + row * 16 + dy;
+            s32 inset = MIN(t / 8, 3); // 3: gone
+            s32 dx = (2 * col - (CTULHU_PIECE_COLS - 1)) * t / 6;
+            s32 dy = (row - CTULHU_PIECE_ROWS) * t / 12;
+            s32 left = col * 64 / CTULHU_PIECE_COLS;
+            s32 right = (col + 1) * 64 / CTULHU_PIECE_COLS;
+            s32 top = row * 112 / CTULHU_PIECE_ROWS;
+            s32 bottom = (row + 1) * 112 / CTULHU_PIECE_ROWS;
+            s32 x = body->x0 + left + dx;
+            s32 y = body->y0 + top + dy;
             p->tpage = body->tpage;
-            p->u0 = p->u2 = body->u0 + col * 16 + inset;
-            p->u1 = p->u3 = body->u0 + (col + 1) * 16 - inset - 1;
-            p->v0 = p->v1 = body->v0 + row * 16 + inset;
-            p->v2 = p->v3 = body->v0 + (row + 1) * 16 - inset - 1;
+            p->u0 = p->u2 = body->u0 + left + inset;
+            p->u1 = p->u3 = body->u0 + right - inset - 1;
+            p->v0 = p->v1 = body->v0 + top + inset;
+            p->v2 = p->v3 = body->v0 + bottom - inset - 1;
             p->x0 = p->x2 = x + inset;
-            p->x1 = p->x3 = x + 16 - inset;
+            p->x1 = p->x3 = x + right - left - inset;
             p->y0 = p->y1 = y + inset;
-            p->y2 = p->y3 = y + 16 - inset;
+            p->y2 = p->y3 = y + bottom - top - inset;
             p->priority = body->priority;
-            p->drawMode = inset == 8 ? DRAW_HIDE
+            p->drawMode = inset == 3 ? DRAW_HIDE
                           : t >= 9 ? DRAW_UNK02 | DRAW_TRANSP
                                    : DRAW_UNK02;
         }
