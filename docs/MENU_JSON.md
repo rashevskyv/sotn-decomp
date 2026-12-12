@@ -391,7 +391,7 @@ An object: row id (letters, digits and `_`) to row.
 | `step` | `number`: the step of left and right, 1 to 1000. Default 1. |
 | `format` | `number`: the text of the value, with exactly one `%d` (and `%%` if needed). Default `< %d >`. |
 | `platform` | `pc`, `switch` or `all` (default). A row of the other platform is hidden. |
-| `restart` | `true`: the game reads it once at start. While the value differs from the start value, the help line adds "Needs a restart.", and Back asks "Restart needed: Y restarts, Back leaves". Value rows only. |
+| `restart` | `true`: the game reads it once at start. While the value differs from the start value, the help line adds "Needs a restart."; the title Options then restart the game when the player leaves them. Value rows only. |
 | `opens` | `category`: the id of the page it opens. |
 | `handler` | A named piece of C code, see below. |
 

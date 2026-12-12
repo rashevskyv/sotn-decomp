@@ -30,10 +30,11 @@
 #define TM_WHITE 0x808080
 #define TM_GOLD 0x386A80 // 0xBBGGRR, 0x80 is the picture's own colour
 
-enum { TM_CLOSED, TM_MAIN, TM_OPTIONS, TM_HALL };
+enum { TM_CLOSED, TM_MAIN, TM_OPTIONS, TM_HALL, TM_RESTART };
 enum { TM_GAME_START, TM_SOUND_TEST, TM_OPTION_SCREEN, TM_ENTRIES };
 
 static s32 s_TmState, s_TmEntry, s_TmRow, s_TmTop, s_TmNote;
+static bool s_TmSent, s_TmFail; // the restart was asked for / did not start
 static float s_TmCx, s_TmY0, s_TmKx, s_TmKy; // layout units to the canvas
 static float s_TmOut = 0.75f; // screen pixels per layout unit
 
@@ -364,6 +365,17 @@ static const char* TmWord(const char* en, const char* uk, const char* es) {
 
 #include "music_hall_menu.h"
 
+#define UK_RESTARTING                                                          \
+    "\u041F\u0435\u0440\u0435\u0437\u0430\u043F\u0443\u0441\u043A, "     \
+    "\u0449\u043E\u0431 \u0437\u0430\u0441\u0442\u043E\u0441\u0443"       \
+    "\u0432\u0430\u0442\u0438 "                                                \
+    "\u043D\u0430\u043B\u0430\u0448\u0442\u0443\u0432\u0430\u043D"        \
+    "\u043D\u044F"
+#define UK_NORESTART                                                           \
+    "\u041D\u0435 \u0432\u0434\u0430\u043B\u043E\u0441\u044F "           \
+    "\u043F\u0435\u0440\u0435\u0437\u0430\u043F\u0443\u0441\u0442"       \
+    "\u0438\u0442\u0438"
+
 static void TmDrawMain(void) {
     const char* label =
         s_TmEntry == TM_GAME_START
@@ -379,11 +391,19 @@ static void TmDrawMain(void) {
     TmFrame(688, MAX(448.0f, w + 150), 80);
     TmArrow(616, TM_UP_U, TM_UP_V, TM_UP_W, TM_UP_H);
     TmArrow(736, TM_DOWN_U, TM_DOWN_V, TM_DOWN_W, TM_DOWN_H);
-    if (s_TmNote) { // the Music Hall did not open
+    if (s_TmNote) { // the Music Hall did not open, or the restart did not start
         s_TmNote--;
-        TmText(TmWord("Unavailable", UK_NONE, "No disponible"), 0, 790, 32, 0,
-               1100, TM_GOLD, serif);
+        TmText(s_TmFail ? TmWord("Could not restart", UK_NORESTART,
+                                 "No se pudo reiniciar")
+                        : TmWord("Unavailable", UK_NONE, "No disponible"),
+               0, 790, 32, 0, 1100, TM_GOLD, serif);
     }
+}
+
+static void TmDrawRestart(void) {
+    TmText(TmWord("Restarting to apply the settings", UK_RESTARTING,
+                  "Reiniciando para aplicar los ajustes"),
+           0, 500, 40, 0, 1100, TM_GOLD, PortMenu_TitleSerif(TITLE_ROW_LABEL));
 }
 
 static void TmDrawOptions(void) {
@@ -510,11 +530,13 @@ static bool TitleMenuUpdate(Primitive* prims) {
                 if (MhOpen()) {
                     s_TmState = TM_HALL;
                     s_TmNote = 0;
+                    s_TmFail = false;
                     g_api.PlaySfx(SFX_UI_MOVE);
                     confirm = false;
                     step = 0;
                 } else {
                     s_TmNote = 120;
+                    s_TmFail = false;
                     g_api.PlaySfx(SFX_UI_MP_FULL);
                 }
                 break;
@@ -557,6 +579,11 @@ static bool TitleMenuUpdate(Primitive* prims) {
 
             if (up < 0) {
                 s_TmState = TM_MAIN;
+                if (PortMenu_TitleRestartPending()) { // no Restart row here
+                    s_TmState = TM_RESTART;
+                    s_TmNote = 60; // the message, then the restart
+                    s_TmSent = false;
+                }
             } else {
                 s_TmRow = up;
                 s_TmTop = 0;
@@ -566,12 +593,24 @@ static bool TitleMenuUpdate(Primitive* prims) {
         s_TmTop = MIN(s_TmTop, s_TmRow);
         s_TmTop = MAX(s_TmTop, s_TmRow - TM_LINES + 1);
     }
+    if (s_TmState == TM_RESTART && s_TmNote > 0) {
+        s_TmNote--;
+    } else if (s_TmState == TM_RESTART && !s_TmSent) {
+        s_TmSent = true; // on success the process ends at the next event poll
+        if (!PortMenu_TitleRestart()) {
+            s_TmState = TM_MAIN;
+            s_TmFail = true;
+            s_TmNote = 120;
+        }
+    }
     if (s_TmState == TM_HALL && !MhInput(step, confirm, back)) {
         s_TmState = TM_MAIN;
     }
     TmTitlePrims(prims, s_TmState != TM_MAIN);
     TmLayout();
-    if (s_TmState == TM_OPTIONS) {
+    if (s_TmState == TM_RESTART) {
+        TmDrawRestart();
+    } else if (s_TmState == TM_OPTIONS) {
         TmDrawOptions();
     } else if (s_TmState == TM_HALL) {
         MhDraw();

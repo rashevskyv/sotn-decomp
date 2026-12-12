@@ -209,7 +209,6 @@ static void ValMusic(char* line, int it);
 static void ValLanguage(char* line, int it);
 static int RestartPending(const MenuRow* r);
 static int AnyRestartPending(void);
-static int restart_prompt; // Back was pressed with a restart waiting: Y or Back
 static void ValButtons(char* line, int it);
 static void ValAspect(char* line, int it);
 static void ValConfirm(char* line, int it);
@@ -635,12 +634,9 @@ static s16 cell_own[2][64][64];
 static u8 map_rgb[16][3];
 static int map_built;
 void repaintMapTilesOnCastleBlueprint(s32); // 5087C.c
-// the restart help note and the Back prompt (ua_port.json, es_port.json)
+// the restart help note (ua_port.json, es_port.json)
 enum {
     P_W_RESTART_NOTE = 282, // help: a changed setting waits for a restart
-    P_W_RESTART_NEEDED,     // prompt: "Restart needed:" Y "restarts," Back "leaves"
-    P_W_RESTARTS,
-    P_W_LEAVES,
 };
 // uk words of the teleport reasons (tools/lang/uk/ua_port.json 270..279)
 enum {
@@ -961,7 +957,6 @@ static void Close(void) {
     keys_only = 0;
     wait_release = 1;
     exit_armed = NO_ROW;
-    restart_prompt = 0;
 }
 
 // sotn.ini first, then the same quit as the window close: psyz ends the
@@ -990,11 +985,11 @@ static void Message(const char* s);
 // (SOTN_RESTART_PID: win.c waits for the log file, main.c for the pid); Quit
 // then saves sotn.ini. If it cannot start, the menu stays open and says so.
 // ponytail: an argument with a quote inside is not escaped on Windows
-static void Restart(void) {
+static int Restart(void) {
 #ifdef __SWITCH__
     if (SwitchNx_Relaunch(g_ArgC, g_ArgV)) {
         Message("could not restart");
-        return;
+        return 0;
     }
     fprintf(stderr, "[menu] restart\n");
 #else
@@ -1003,7 +998,7 @@ static void Restart(void) {
     int i, rc;
     if (!av || g_ArgC < 1) {
         Message("could not restart");
-        return;
+        return 0;
     }
     for (i = 0; i < g_ArgC; i++) {
         av[i] = g_ArgV[i];
@@ -1030,10 +1025,11 @@ static void Restart(void) {
     free(av); // the spawn copied the arguments
     if (rc) {
         Message("could not restart");
-        return;
+        return 0;
     }
 #endif
     Quit();
+    return 1;
 }
 
 int PortMenu_IsOpen(void) { return is_open; }
@@ -2188,7 +2184,7 @@ static void ChBalance(int it, int dir) {
 }
 
 // Cross on an action row, or on a category that is not a list of rows
-static void Restart(void);
+static int Restart(void);
 // into a page. A page that is already above (two menus that open each other)
 // goes back up to it, so BACK always ends at the top.
 static void OpenCat(int to) {
@@ -2277,19 +2273,9 @@ static void ActRumbleTest(int it) {
     Haptic_StartTest(); // the menu stays open (sotn.c keeps it on)
 }
 
-// Back out of the menu. A setting that waits for a restart asks first: the
-// next Back leaves, Y restarts (PortMenu_Pad)
-static void Leave(void) {
-    if (!restart_prompt && AnyRestartPending()) {
-        restart_prompt = 1;
-    } else {
-        Close();
-    }
-}
-
 static void ActClose(int it) {
     (void)it;
-    Leave();
+    Close();
 }
 
 // EXIT and RESTART: the first press arms the row, the second one runs it
@@ -2757,14 +2743,6 @@ u16 PortMenu_Pad(u16 pressed) {
     if (tap & ~PAD_OK) {
         exit_armed = NO_ROW; // only a second OK on EXIT quits
     }
-    if (restart_prompt && page == PAGE_MAIN && (tap & PAD_SQUARE)) {
-        restart_prompt = 0;
-        Restart(); // no restart: the menu stays open, a message says so
-        return 0;
-    }
-    if (tap & ~PAD_BACK) {
-        restart_prompt = 0; // only Back (leave) or Y (restart) keep the prompt
-    }
     if (count <= 0) {
         page = PAGE_MAP;
     } else if (tap & PAD_UP) {
@@ -2798,7 +2776,7 @@ u16 PortMenu_Pad(u16 pressed) {
             page = PAGE_MAIN; // the page with TELEPORT, on that row
             sel = RowIn(cat, ROLE_TELEPORT);
         } else {
-            Leave();
+            Close();
         }
     }
     return 0;
@@ -3320,22 +3298,12 @@ static void Box(char lines[][LINE_MAX], int count, int hi, int info) {
         w = MIN(w, FbW() - 8); // a wider line scrolls (Marquee)
     }
     h = count * LINE_H - 5 + BORDER * 2;
-    if (help_en || help_note || restart_prompt) {
+    if (help_en || help_note) {
         int n, k = -1;
         char sp = uk ? CH(' ') : ' ', end = uk ? (char)0xFF : 0;
         Clear(hl[0]);
-        if (restart_prompt) { // Back with a restart waiting: Y restarts
-            AddW(hl[0], P_W_RESTART_NEEDED, "Restart needed:");
-            Add(hl[0], " \x01 ");
-            AddW(hl[0], P_W_RESTARTS, "restarts,");
-            Add(hl[0], " ");
-            Add(hl[0], HINT_BACK);
-            Add(hl[0], " ");
-            AddW(hl[0], P_W_LEAVES, "leaves");
-        } else {
-            if (help_en) {
-                AddT(hl[0], help_tr, help_word, help_en);
-            }
+        if (help_en) {
+            AddT(hl[0], help_tr, help_word, help_en);
         }
         Clear(hl[1]);
         n = Len(hl[0]);
@@ -3351,7 +3319,7 @@ static void Box(char lines[][LINE_MAX], int count, int hi, int info) {
             hl[1][n - k - 1] = end;
             hl[0][k] = end;
         }
-        if (help_note && !restart_prompt) { // the note: the last line, or alone
+        if (help_note) { // the note: the last line, or alone
             char* to = Len(hl[0]) ? hl[1] : hl[0]; // no help: the note alone
             if (Len(hl[1])) { // a two-line help: the note ends it
                 Add(hl[1], " ");
@@ -3409,7 +3377,7 @@ static void Box(char lines[][LINE_MAX], int count, int hi, int info) {
     // the button hint under the box; beside the mini map the box lets the
     // rooms under it show through, so its frame is four lines
     Line(x + BORDER, y + h + 4, hint, 255, 255, 64);
-    if (help_en || help_note || restart_prompt) { // the help, centred (split above)
+    if (help_en || help_note) { // the help, centred (split above)
         int hw, hx, l;
         for (l = 0; l < 2 && Len(hl[l]); l++) {
             hw = MIN(Width(hl[l]), fw);
@@ -3707,7 +3675,7 @@ static int BootVal(const MenuRow* r) {
 }
 
 // a setting read once at the start, changed since: it waits for a restart
-// (the help line says so, Back asks before it leaves)
+// (the help line says so; the title Options restart by themselves)
 static int RestartPending(const MenuRow* r) {
     if (r->h && r->h->value == ValLanguage) {
         return g_LangNext != g_Lang;
@@ -4064,6 +4032,18 @@ int PortMenu_TitleRows(void) {
     int n;
     TitleRow(-1, &n);
     return n;
+}
+
+// 1: a setting that is read once at the start was changed (title Options)
+int PortMenu_TitleRestartPending(void) {
+    return AnyRestartPending();
+}
+
+// sotn.ini first, then the same restart as the L3+R3 Restart row; 0: it
+// could not start (the title menu stays open)
+int PortMenu_TitleRestart(void) {
+    PortIni_Save();
+    return Restart();
 }
 
 int PortMenu_TitleBack(void) {
