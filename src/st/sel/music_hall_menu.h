@@ -168,7 +168,10 @@ static bool MhInput(u16 step, bool confirm, bool back) {
         g_api.PlaySfx(SFX_UI_MP_FULL);
         return false;
     }
-    if (step & (PAD_LEFT | PAD_RIGHT)) {
+    if (step & (PAD_L1 | PAD_L2 | PAD_R1 | PAD_R2)) { // L, ZL: back; R, ZR: on
+        MhSkip(step & (PAD_L1 | PAD_L2) ? -1 : 1);
+        g_api.PlaySfx(SFX_UI_MOVE);
+    } else if (step & (PAD_LEFT | PAD_RIGHT)) {
         s_MhButton =
             (s_MhButton + (step & PAD_LEFT ? MH_BUTTONS - 1 : 1)) % MH_BUTTONS;
         g_api.PlaySfx(SFX_UI_MOVE);

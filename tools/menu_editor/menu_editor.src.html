@@ -2241,10 +2241,9 @@ const MenuPreview = (() => {
         if (v === 'max') return word(add([], lang, '< '), lang, W.P_MAX, 'Max');
         if (v) return add([], lang, `${v > 1 ? '<' : ' '} ${v} >`);
         return word(add([], lang, '< '), lang, W.P_AUTO, 'Auto');
-      case 'language': { // no override: the dump asks for the viewed language; an override that is not it waits for a restart
+      case 'language': { // no override: the dump asks for the viewed language (a change waits for a restart: the help line says so)
         const names = ['en', 'uk', 'es'], next = MM.defaultChanged(doc, 'language', plat) ? names.indexOf(v) : names.indexOf(lang);
-        const out = addValue(W.P_LANG_EN + next, ['English', 'Ukrainian', 'Spanish'][next]);
-        return names[next] === lang ? out : word(add(out, lang, ' '), lang, W.P_RESTART, 'Restart');
+        return addValue(W.P_LANG_EN + next, ['English', 'Ukrainian', 'Spanish'][next]);
       }
       case 'voice': { // the set as chosen: Voice_SetAvailable (the clips voice/<set>/358.pcm) is assumed true
         // ValVoice: "< PS1 " + ENGLISH + " >", "< " + JAPANESE + " >"

@@ -207,6 +207,9 @@ static void ValScale(char* line, int it);
 static void ValVoice(char* line, int it);
 static void ValMusic(char* line, int it);
 static void ValLanguage(char* line, int it);
+static int RestartPending(const MenuRow* r);
+static int AnyRestartPending(void);
+static int restart_prompt; // Back was pressed with a restart waiting: Y or Back
 static void ValButtons(char* line, int it);
 static void ValAspect(char* line, int it);
 static void ValConfirm(char* line, int it);
@@ -632,6 +635,13 @@ static s16 cell_own[2][64][64];
 static u8 map_rgb[16][3];
 static int map_built;
 void repaintMapTilesOnCastleBlueprint(s32); // 5087C.c
+// the restart help note and the Back prompt (ua_port.json, es_port.json)
+enum {
+    P_W_RESTART_NOTE = 282, // help: a changed setting waits for a restart
+    P_W_RESTART_NEEDED,     // prompt: "Restart needed:" Y "restarts," Back "leaves"
+    P_W_RESTARTS,
+    P_W_LEAVES,
+};
 // uk words of the teleport reasons (tools/lang/uk/ua_port.json 270..279)
 enum {
     P_W_NOGAME = 270, // the help line of the greyed TELEPORT
@@ -951,6 +961,7 @@ static void Close(void) {
     keys_only = 0;
     wait_release = 1;
     exit_armed = NO_ROW;
+    restart_prompt = 0;
 }
 
 // sotn.ini first, then the same quit as the window close: psyz ends the
@@ -2266,9 +2277,19 @@ static void ActRumbleTest(int it) {
     Haptic_StartTest(); // the menu stays open (sotn.c keeps it on)
 }
 
+// Back out of the menu. A setting that waits for a restart asks first: the
+// next Back leaves, Y restarts (PortMenu_Pad)
+static void Leave(void) {
+    if (!restart_prompt && AnyRestartPending()) {
+        restart_prompt = 1;
+    } else {
+        Close();
+    }
+}
+
 static void ActClose(int it) {
     (void)it;
-    Close();
+    Leave();
 }
 
 // EXIT and RESTART: the first press arms the row, the second one runs it
@@ -2736,6 +2757,14 @@ u16 PortMenu_Pad(u16 pressed) {
     if (tap & ~PAD_OK) {
         exit_armed = NO_ROW; // only a second OK on EXIT quits
     }
+    if (restart_prompt && page == PAGE_MAIN && (tap & PAD_SQUARE)) {
+        restart_prompt = 0;
+        Restart(); // no restart: the menu stays open, a message says so
+        return 0;
+    }
+    if (tap & ~PAD_BACK) {
+        restart_prompt = 0; // only Back (leave) or Y (restart) keep the prompt
+    }
     if (count <= 0) {
         page = PAGE_MAP;
     } else if (tap & PAD_UP) {
@@ -2769,7 +2798,7 @@ u16 PortMenu_Pad(u16 pressed) {
             page = PAGE_MAIN; // the page with TELEPORT, on that row
             sel = RowIn(cat, ROLE_TELEPORT);
         } else {
-            Close();
+            Leave();
         }
     }
     return 0;
@@ -3262,6 +3291,7 @@ static int box_off = -1; // a greyed line (one frame): it does nothing
 static int help_word = -1; // the help line under the box (one frame)
 static const char* help_en;
 static const char* help_tr; // its text from the translation file, or NULL
+static int help_note;       // add "Needs a restart." to the help (one frame)
 static int sb_first, sb_total, sb_top;
 static void Box(char lines[][LINE_MAX], int count, int hi, int info) {
     char hint[LINE_MAX];
@@ -3290,11 +3320,23 @@ static void Box(char lines[][LINE_MAX], int count, int hi, int info) {
         w = MIN(w, FbW() - 8); // a wider line scrolls (Marquee)
     }
     h = count * LINE_H - 5 + BORDER * 2;
-    if (help_en) {
+    if (help_en || help_note || restart_prompt) {
         int n, k = -1;
         char sp = uk ? CH(' ') : ' ', end = uk ? (char)0xFF : 0;
         Clear(hl[0]);
-        AddT(hl[0], help_tr, help_word, help_en);
+        if (restart_prompt) { // Back with a restart waiting: Y restarts
+            AddW(hl[0], P_W_RESTART_NEEDED, "Restart needed:");
+            Add(hl[0], " \x01 ");
+            AddW(hl[0], P_W_RESTARTS, "restarts,");
+            Add(hl[0], " ");
+            Add(hl[0], HINT_BACK);
+            Add(hl[0], " ");
+            AddW(hl[0], P_W_LEAVES, "leaves");
+        } else {
+            if (help_en) {
+                AddT(hl[0], help_tr, help_word, help_en);
+            }
+        }
         Clear(hl[1]);
         n = Len(hl[0]);
         for (i = 1; i < n; i++) {
@@ -3308,6 +3350,18 @@ static void Box(char lines[][LINE_MAX], int count, int hi, int info) {
             memcpy(hl[1], hl[0] + k + 1, n - k - 1);
             hl[1][n - k - 1] = end;
             hl[0][k] = end;
+        }
+        if (help_note && !restart_prompt) { // the note: the last line, or alone
+            char* to = Len(hl[0]) ? hl[1] : hl[0]; // no help: the note alone
+            if (Len(hl[1])) { // a two-line help: the note ends it
+                Add(hl[1], " ");
+            }
+            AddW(to, P_W_RESTART_NOTE, "Needs a restart.");
+            if (Width(hl[1]) > fw) { // too long: the note alone
+                Clear(hl[0]);
+                Clear(hl[1]);
+                AddW(hl[0], P_W_RESTART_NOTE, "Needs a restart.");
+            }
         }
     }
     // reserved per page, not per row: the box must not move with the row
@@ -3355,7 +3409,7 @@ static void Box(char lines[][LINE_MAX], int count, int hi, int info) {
     // the button hint under the box; beside the mini map the box lets the
     // rooms under it show through, so its frame is four lines
     Line(x + BORDER, y + h + 4, hint, 255, 255, 64);
-    if (help_en) { // the help, centred in the frame (split above)
+    if (help_en || help_note || restart_prompt) { // the help, centred (split above)
         int hw, hx, l;
         for (l = 0; l < 2 && Len(hl[l]); l++) {
             hw = MIN(Width(hl[l]), fw);
@@ -3367,6 +3421,7 @@ static void Box(char lines[][LINE_MAX], int count, int hi, int info) {
         }
         help_en = NULL;
         help_tr = NULL;
+        help_note = 0;
     }
     for (i = 0; box_left && i < count; i++) { // under the text, on the box
         if (i == hi || i == box_mark) {
@@ -3472,10 +3527,6 @@ static void ValLanguage(char* line, int it) {
         "English", "Ukrainian", "Spanish"};
     (void)it;
     AddValue(line, P_LANG_EN + g_LangNext, names[g_LangNext]);
-    if (g_LangNext != g_Lang) {
-        Add(line, " ");
-        AddW(line, P_RESTART, "Restart");
-    }
 }
 
 static void ValButtons(char* line, int it) {
@@ -3627,11 +3678,6 @@ static void ItemValue(char* line, int it) {
         tmp[0] -= tmp[0] >= 'a' && tmp[0] <= 'z' ? 32 : 0;
         AddValue(line, -1, tmp);
     }
-    // read once at the start: a changed value waits for a restart
-    if (r->restart && *r->var != BootVal(r)) {
-        Add(line, " ");
-        AddW(line, P_RESTART, "Restart");
-    }
 }
 
 // the settings that wait for a restart, as they are at the first draw
@@ -3658,6 +3704,24 @@ static int BootVal(const MenuRow* r) {
         }
     }
     return *r->var;
+}
+
+// a setting read once at the start, changed since: it waits for a restart
+// (the help line says so, Back asks before it leaves)
+static int RestartPending(const MenuRow* r) {
+    if (r->h && r->h->value == ValLanguage) {
+        return g_LangNext != g_Lang;
+    }
+    return r->restart && r->var && *r->var != BootVal(r);
+}
+static int AnyRestartPending(void) {
+    int it;
+    for (it = 0; it < n_rows; it++) {
+        if (RestartPending(&menu_rows[it])) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 static void DrawMain(void) {
@@ -3763,6 +3827,7 @@ static void DrawMain(void) {
         help_en = "Start or load a game to use the teleport.";
         help_tr = NULL;
     }
+    help_note = RestartPending(&menu_rows[it]);
     // the lines on screen: main_top .. + MainVis(), the selected one in them
     col = MainLineOf(sel);
     if (col < main_top) {

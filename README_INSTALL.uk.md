@@ -10,10 +10,10 @@ English: [README_INSTALL.md](README_INSTALL.md). Огляд проєкту: [REA
 
 Якщо не хочете збирати з вихідного коду, завантажте архів для своєї платформи та **Data Maker** зі сторінки релізу (див. [docs/DATAMAKER.uk.md](docs/DATAMAKER.uk.md)):
 
-- **Windows:** `sotn-0.8.245-win64.zip` + `sotn-datamaker-0.8.245-win64.zip` -> розпакуйте в окремі папки, запустіть `sotn-datamaker.exe` з вибором папки гри, потім відкрийте `sotn.exe`.
-- **Linux:** `sotn-0.8.245-linux-x86_64.tar.gz` + `sotn-datamaker-0.8.245-linux-x86_64.tar.gz` -> розпакуйте обидва архіви, запустіть `./sotn-datamaker` (ціль `linux`), потім запустіть `./sotn --disk sotn-xa.cue --ini sotn.ini`.
-- **Nintendo Switch 1:** `sotn-0.8.245-switch1.zip` -> покладіть `sotn-0.8.245-switch1.nro` у `/switch/sotn-native/` на SD-карті, запустіть Data Maker (на SD-карту чи по FTP) і запускайте з hbmenu із повною пам'яттю (тримайте `R`, коли відкриваєте гру).
-- **Nintendo Switch 2:** `sotn-0.8.245-switch2.zip` -> покладіть `sotn-0.8.245-switch2.nro` у `/switch/sotn-native/` поруч із файлами Data Maker; не змішуйте бінарники Switch 1 і Switch 2.
+- **Windows:** `sotn-0.8.246-win64.zip` + `sotn-datamaker-0.8.246-win64.zip` -> розпакуйте в окремі папки, запустіть `sotn-datamaker.exe` з вибором папки гри, потім відкрийте `sotn.exe`.
+- **Linux:** `sotn-0.8.246-linux-x86_64.tar.gz` + `sotn-datamaker-0.8.246-linux-x86_64.tar.gz` -> розпакуйте обидва архіви, запустіть `./sotn-datamaker` (ціль `linux`), потім запустіть `./sotn --disk sotn-xa.cue --ini sotn.ini`.
+- **Nintendo Switch 1:** `sotn-0.8.246-switch1.zip` -> покладіть `sotn-0.8.246-switch1.nro` у `/switch/sotn-native/` на SD-карті, запустіть Data Maker (на SD-карту чи по FTP) і запускайте з hbmenu із повною пам'яттю (тримайте `R`, коли відкриваєте гру).
+- **Nintendo Switch 2:** `sotn-0.8.246-switch2.zip` -> покладіть `sotn-0.8.246-switch2.nro` у `/switch/sotn-native/` поруч із файлами Data Maker; не змішуйте бінарники Switch 1 і Switch 2.
 
 Нижче описано **збирання з вихідного коду** та спільні кроки після встановлення.
 
@@ -162,11 +162,11 @@ python3 build.py --switch-only --install-deps
 
 Скопіюйте **вміст** `out/sd/` у корінь SD-карти.
 У Провіднику Windows відкрийте `\\wsl.localhost\Ubuntu-24.04\home\<ви>\sotn-native\out\sd\`. Скопіюйте папку `switch` на SD-карту.
-Збірка з коду створює `sotn.nro`; архіви релізу містять `sotn-0.8.245-switch1.nro` (Nintendo Switch 1) і `sotn-0.8.245-switch2.nro` (Nintendo Switch 2). Зберігайте файл, що відповідає вашій консолі, і не змішуйте бінарники Switch 1 і Switch 2.
+Збірка з коду створює `sotn.nro`; архіви релізу містять `sotn-0.8.246-switch1.nro` (Nintendo Switch 1) і `sotn-0.8.246-switch2.nro` (Nintendo Switch 2). Зберігайте файл, що відповідає вашій консолі, і не змішуйте бінарники Switch 1 і Switch 2.
 
 ```text
 /switch/sotn-native/
-|-- sotn.nro (або sotn-0.8.245-switch1.nro / sotn-0.8.245-switch2.nro)
+|-- sotn.nro (або sotn-0.8.246-switch1.nro / sotn-0.8.246-switch2.nro)
 |-- data/            повна папка з даними ваших дисків
 |-- sotn-xa.cue      гра перезаписує його за наявності файлу XA
 |-- sotn.ini         створює гра

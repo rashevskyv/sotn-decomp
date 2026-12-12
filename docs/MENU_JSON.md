@@ -362,6 +362,8 @@ hd/arrow_down.png
 
 `tools/title_menu_gfx.py` packs them into the program (it needs Pillow). Without them the build works and START behaves as before.
 
+In the Music Hall, L and ZL play the previous track, R and ZR the next one (any button focus).
+
 The Music Hall (SOUND TEST) takes its art from the same folder. `tools/music_hall_gfx.py` packs it:
 
 ```
@@ -389,7 +391,7 @@ An object: row id (letters, digits and `_`) to row.
 | `step` | `number`: the step of left and right, 1 to 1000. Default 1. |
 | `format` | `number`: the text of the value, with exactly one `%d` (and `%%` if needed). Default `< %d >`. |
 | `platform` | `pc`, `switch` or `all` (default). A row of the other platform is hidden. |
-| `restart` | `true`: a changed value shows RESTART (the game reads it once at start). Value rows only. |
+| `restart` | `true`: the game reads it once at start. While the value differs from the start value, the help line adds "Needs a restart.", and Back asks "Restart needed: Y restarts, Back leaves". Value rows only. |
 | `opens` | `category`: the id of the page it opens. |
 | `handler` | A named piece of C code, see below. |
 
