@@ -13,6 +13,9 @@ int main(void) {
     unsigned char map[0x800] = {0};
     int t, a, prev;
 
+    // 720p: 4 px a texel (was 6), 1080p: 7 (was 10)
+    assert(Minimap_TexelPx(3) == 4 && Minimap_TexelPx(5) == 7);
+    assert(Minimap_TexelPx(1) == 1);
     assert(g_MinimapCells[0][0] == 5 && g_MinimapCells[0][1] == 3);
     assert(Minimap_FirstCell(32, 5) == 30);
     assert(Minimap_FirstCell(0, 3) == 0);

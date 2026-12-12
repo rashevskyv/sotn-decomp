@@ -4,8 +4,11 @@
 
 #include <stdbool.h>
 
-// a map texel is MINIMAP_TEXEL overlay units: a cell is 8, as Super Metroid's
-enum { MINIMAP_MAP_SIZE = 64, MINIMAP_TEXEL = 2, MINIMAP_SIZES = 4 };
+enum { MINIMAP_MAP_SIZE = 64, MINIMAP_SIZES = 4 };
+
+// display pixels of a map texel (a cell is 4): 2/3 of two overlay units
+// (owner: 1.5x smaller), rounded; ov_s is the overlay scale
+static inline int Minimap_TexelPx(int ov_s) { return (4 * ov_s + 1) / 3; }
 
 // sotn.ini minimap_size: columns, rows of cells (default first)
 static const unsigned char g_MinimapCells[MINIMAP_SIZES][2] = {

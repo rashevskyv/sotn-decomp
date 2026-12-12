@@ -505,7 +505,9 @@ static bool TitleMenuUpdate(Primitive* prims) {
         s_TmState = TM_MAIN;
         s_TmEntry = TM_GAME_START;
         s_TmNote = 0;
-        g_api.PlaySfx(SFX_UI_MOVE);
+        // PRESS START sounds as Start game; the return from the file select
+        // keeps the soft sound
+        g_api.PlaySfx(reopen ? SFX_UI_MOVE : SFX_START_SLAM_B);
         tap = step = 0;
     }
     confirm = (tap & (PAD_MENU_CONFIRM | PAD_START)) != 0;

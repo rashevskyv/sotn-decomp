@@ -2879,6 +2879,9 @@ static TILE tiles[2][MAX_TILES];
 static int tile_buf;
 static int tile_count, tile_peak, overlay_start;
 static OT_TYPE overlay_ot[2]; // one entry per tile buffer
+// the minimap has a finer pixel than the overlay: its own table and space
+static OT_TYPE mini_ot[2];
+static int mini_s, mini_x, mini_y; // display px a unit and of (0, 0); 0: none
 static OT_TYPE* tile_ot;
 static int semi;         // 1: the next tiles are half transparent
 static int clip_x0, clip_x1; // Rect keeps to [x0, x1) while x1 > x0 (Marquee)
@@ -5253,13 +5256,13 @@ static void DrawOverlay(void) {
 extern u8 D_800A2BC0[]; // 5087C.c: the secret passages of the game map
 
 // The Select map's own picture (Minimap_Texel) around the hero at its own
-// scale: a texel is MINIMAP_TEXEL overlay units, a cell 4 texels. It sits in
+// scale: a texel is Minimap_TexelPx display pixels, a cell 4 texels. It sits in
 // the top right corner of the display (minimap_x, minimap_y move it). The window of texels is
 // rebuilt only when it moves, the castle changes, g_CastleMap changes or a
 // secret passage opens; a frame only sends its runs. The hero's cell is
 // white over its room texels (the walls stay) and breathes (C146).
 static void DrawMinimap(void) {
-    enum { MAX_COLS = 11, MAX_ROWS = 7, T = MINIMAP_TEXEL };
+    enum { MAX_COLS = 11, MAX_ROWS = 7 };
     static u8 win[4 * MAX_ROWS + 1][4 * MAX_COLS + 1];
     static u8 seen[sizeof(g_CastleMap)];
     static int key[5] = {-1};
@@ -5291,11 +5294,14 @@ static void DrawMinimap(void) {
     const int fy = Minimap_FirstCell(cy, rows);
     const int w = 4 * cols + 1;
     const int h = 4 * rows + 1;
-    const int right = (ov_dw - ov_x) / ov_s, bottom = (ov_dh - ov_y) / ov_s;
-    const int left = -(ov_x / ov_s), top = -(ov_y / ov_s);
-    const int x0 =
-        Minimap_Place(right - T * w - 3, g_MinimapX, T * w, left, right);
-    const int y0 = Minimap_Place(top + 4, g_MinimapY, T * h, top, bottom);
+    // drawn in texels from the box corner; the place, margins and offsets
+    // are overlay units, here in display pixels
+    const int m = Minimap_TexelPx(ov_s);
+    mini_s = m;
+    mini_x = Minimap_Place(ov_dw - m * w - 3 * ov_s, g_MinimapX * ov_s, m * w,
+                           m - 1, ov_dw - m + 1);
+    mini_y = Minimap_Place(
+        4 * ov_s, g_MinimapY * ov_s, m * h, m - 1, ov_dh - m + 1);
     // picture texel u of window column i: the inverted picture is turned
     // 180 degrees and sits one texel up and left (MapCursorAt, 5087C.c)
 #define U(I, F) (inv ? 255 - (4 * (F) - 1 + (I)) : 4 * (F) + (I))
@@ -5344,6 +5350,9 @@ static void DrawMinimap(void) {
                           (I) >= hx && (I) <= hx + 4 && j >= hy && j <= hy + 4 \
                       ? 16                                                     \
                       : 0))
+    OT_TYPE* const ot = tile_ot;
+    tile_ot = &mini_ot[tile_buf];
+    ClearOTag(tile_ot, 1);
     // one tile per run of one colour in a texel row
     for (j = 0; j < h; j++) {
         for (i = 0; i < w; i = e) {
@@ -5355,24 +5364,25 @@ static void DrawMinimap(void) {
             }
             const u8* c = map_rgb[k & 15];
             if (k & 16) { // white over the room colour, alpha a / 256
-                Rect(x0 + T * i, y0 + T * j, T * (e - i), T,
+                Rect(i, j, e - i, 1,
                      c[0] + ((255 - c[0]) * a >> 8),
                      c[1] + ((255 - c[1]) * a >> 8),
                      c[2] + ((255 - c[2]) * a >> 8));
             } else {
-                Rect(x0 + T * i, y0 + T * j, T * (e - i), T, c[0], c[1], c[2]);
+                Rect(i, j, e - i, 1, c[0], c[1], c[2]);
             }
         }
     }
 #undef KEY
 
-    Rect(x0 - 1, y0 - 1, T * w + 2, 1, 184, 148, 64);
-    Rect(x0 - 1, y0 + T * h, T * w + 2, 1, 184, 148, 64);
-    Rect(x0 - 1, y0, 1, T * h, 184, 148, 64);
-    Rect(x0 + T * w, y0, 1, T * h, 184, 148, 64);
+    Rect(-1, -1, w + 2, 1, 184, 148, 64);
+    Rect(-1, h, w + 2, 1, 184, 148, 64);
+    Rect(-1, 0, 1, h, 184, 148, 64);
+    Rect(w, 0, 1, h, 184, 148, 64);
     semi = 1;
-    Rect(x0, y0, T * w, T * h, 4, 4, 12);
+    Rect(0, 0, w, h, 4, 4, 12);
     semi = 0;
+    tile_ot = ot;
 }
 
 // a game frame column (a sound source) to an overlay column
@@ -6409,6 +6419,7 @@ void PortMenu_Draw(OT_TYPE* ot) {
     OverlaySpace();
     tile_buf ^= 1;
     tile_count = 0;
+    mini_s = 0;
     CountFps();
     if (ot) { // movies have no game ordering table
         DrawQueued(ot);
@@ -6544,6 +6555,11 @@ void PortMenu_Present(void) {
             DrawOTag(&flash_ot);
         }
         if (overlay) {
+            if (mini_s) { // under the rest of the overlay
+                Psyz_VideoSetLateScreen(mini_s, mini_x, mini_y);
+                DrawOTag(&mini_ot[tile_buf]);
+                Psyz_VideoSetLateScreen(ov_s, ov_x, ov_y);
+            }
             DrawOTag(&overlay_ot[tile_buf]);
         }
         Psyz_VideoSetLate(0);

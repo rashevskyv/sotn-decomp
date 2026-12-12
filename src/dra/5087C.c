@@ -2241,7 +2241,15 @@ void RunMainEngine(void) {
         if (g_canRevealMap) {
             DrawMapCursor();
         }
+#ifdef PLATFORM_PSYZ
+        // PC: Back closes the map too: Triangle, or the face button that
+        // does not confirm (Circle; Cross with confirm on the right)
+        if (g_pads[0].tapped &
+            (PAD_START | PAD_SELECT | PAD_TRIANGLE |
+             (PortMenu_ConfirmEast() ? PAD_CROSS : PAD_CIRCLE))) {
+#else
         if (g_pads[0].tapped & (PAD_START | PAD_SELECT)) {
+#endif
             SetFadeMode(FADE_HIDE_MAP);
             D_800974A4 = 0;
             g_GameEngineStep = Engine_Normal;

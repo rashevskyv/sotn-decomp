@@ -13,7 +13,9 @@ void DrawSelectSerif(const u8* str, s32 count, s32 x, s32 y, s32 brightness);
 // the PS1 art: its top, copies of a middle band, its bottom.
 u32 SelectSerifColor(s32 brightness);
 #define SAVE_TALL_Y 0x34
-#define SAVE_MID 4
+#define SAVE_MID 5
+// the tall window sits this far right of the PS1 one
+#define SAVE_DX 8
 #define SAVE_TOP_H 0x28
 #define SAVE_MID_V 0x20
 #define SAVE_MID_H 0x10
@@ -1111,11 +1113,24 @@ void DrawNavigationTips(NavigationTips mode) {
 #endif
 
     case Tips_MenuNavigation:
+#ifdef PLATFORM_PSYZ
+        // PC: select, decide and back, in the rows of the other screens
+        SetPrimRect(prim, 0x20, 0xB0, 0x10, 0x10);
+        prim->drawMode = DRAW_DEFAULT;
+        prim = prim->next;
+        SetPrimRect(prim, 0x20, 0xC0, 0x10, 0x10);
+        prim->drawMode = DRAW_DEFAULT;
+        prim = prim->next; // the mark of Back (Tips_ConfirmBack)
+        SetPrimRect(prim, 0x20, 0xD0, 0x10, 0x10);
+        prim->drawMode = DRAW_DEFAULT;
+        DrawHint8x8(STR_BACK, 0x34, 0xD4, 1);
+#else
         SetPrimRect(prim, 0x20, 0xB8, 0x10, 0x10);
         prim->drawMode = DRAW_DEFAULT;
         prim = prim->next;
         SetPrimRect(prim, 0x20, 0xC8, 0x10, 0x10);
         prim->drawMode = DRAW_DEFAULT;
+#endif
         break;
     }
 #endif
@@ -1129,6 +1144,9 @@ void func_801AD490(void) {
 #if REGION == REGION_JP
     DrawString12x16(STR_SELECT, 0x30, 0xB8, 1);
     DrawString12x16(STR_DECIDE, 0x30, 0xC8, 1);
+#elif defined(PLATFORM_PSYZ)
+    DrawHint8x8(STR_SELECT, 0x34, 0xB4, 1);
+    DrawHint8x8(STR_DECIDE, 0x34, 0xC4, 1);
 #else
     DrawHint8x8(STR_SELECT, 0x34, 0xBC, 1);
     DrawHint8x8(STR_DECIDE, 0x34, 0xCC, 1);
@@ -1467,7 +1485,7 @@ static s32 SummaryWrap(const u8* str, s32 x, s32 y) {
 }
 
 static void DrawSaveDetails(s32 port, s32 slot) {
-    const s32 lx = 0x77, vx = 0xAF;
+    const s32 lx = 0x77 + SAVE_DX, vx = 0xAF + SAVE_DX, cx = 0xC0 + SAVE_DX;
     const s32 character = g_SaveSummary[port].character[slot];
     const bool maria =
         character == PLAYER_MARIA || character == PLAYER_MARIA_SATURN;
@@ -1521,11 +1539,7 @@ static void DrawSaveDetails(s32 port, s32 slot) {
         y += 12;
     }
 
-    if (maria) {
-        mark = SummaryWord(46, "Maria", buf);
-    } else if (character == PLAYER_RICHTER) {
-        mark = SummaryWord(45, "Richter", buf);
-    } else if (g_SaveSummary[port].kind[slot] & SAVE_FLAG_CLEAR) {
+    if (g_SaveSummary[port].kind[slot] & SAVE_FLAG_CLEAR) {
         mark = SummaryWord(662, "Clear", buf);
     } else if (g_SaveSummary[port].kind[slot] & SAVE_FLAG_REPLAY) {
         mark = SummaryWord(661, "Replay", buf);
@@ -1536,7 +1550,7 @@ static void DrawSaveDetails(s32 port, s32 slot) {
         const s32 n = CellCount(mark);
         for (i = 0; i < n; i++) {
             if (Lang_MenuCellAny(mark[i])) {
-                PortMenu_Cell(0xC0 - n * 4 + i * 8, y - 3, mark[i], rgb);
+                PortMenu_Cell(cx - n * 4 + i * 8, y - 3, mark[i], rgb);
             }
         }
     }
@@ -1562,9 +1576,14 @@ static void DrawSaveDetails(s32 port, s32 slot) {
     snprintf(text, sizeof(text), "%d.%d%%", (int)(map / 10), (int)(map % 10));
     SummaryAscii(text, vx, y);
     SummaryAscii(g_SaveDate[port][slot],
-                 0xC0 - strlen(g_SaveDate[port][slot]) * 4, 0xB5);
+                 cx - strlen(g_SaveDate[port][slot]) * 4, 0xB5);
+    // whose save this is: a typed name hides it
+    mark = maria ? SummaryWord(46, "Maria", buf)
+           : character == PLAYER_RICHTER ? SummaryWord(45, "Richter", buf)
+                                         : SummaryWord(44, "Alucard", buf);
+    SummaryText(mark, cx - CellCount(mark) * 4, 0xC3);
     if (g_SaveCheat[port][slot]) {
-        DrawCheatMark(0x104, SAVE_TALL_Y + 10);
+        DrawCheatMark(0x104 + SAVE_DX, SAVE_TALL_Y + 10);
     }
 }
 
@@ -1581,19 +1600,21 @@ static void SetSaveWindow(bool tall, s32 y) {
         }
         return;
     }
-    SetTexturedPrimRect(prim, 0x68, top, 0xB0, SAVE_TOP_H, 0, 0);
+    SetTexturedPrimRect(
+        prim, 0x68 + SAVE_DX, top, 0xB0, SAVE_TOP_H, 0, 0);
     top += SAVE_TOP_H;
     for (i = 0; i < SAVE_MID; i++, top += SAVE_MID_H) {
         prim = prim->next;
         SetTexturedPrimRect(
-            prim, 0x68, top, 0xB0, SAVE_MID_H, 0, SAVE_MID_V);
+            prim, 0x68 + SAVE_DX, top, 0xB0, SAVE_MID_H, 0, SAVE_MID_V);
     }
     prim = prim->next;
     SetTexturedPrimRect(
-        prim, 0x68, top, 0xB0, SAVE_BOT_H, 0, 0x50 - SAVE_BOT_H);
+        prim, 0x68 + SAVE_DX, top, 0xB0, SAVE_BOT_H, 0,
+        0x50 - SAVE_BOT_H);
     prim = prim->next; // the line under the mark
     prim->type = PRIM_TILE;
-    prim->x0 = 0x77;
+    prim->x0 = 0x77 + SAVE_DX;
     prim->y0 = 0x7B;
     prim->u0 = 0x92;
     prim->v0 = 1;
