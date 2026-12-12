@@ -28,6 +28,11 @@ void EntityRoomDarkness(Entity*);
 void EntityElevatorStationary(Entity*);
 void EntityUnkId1B(Entity*);
 void EntityMovingElevator(Entity*);
+#ifdef MARIA_BOSS_PSP
+void EntityPlatformPc(Entity*);
+void EntityMariaPc(Entity*);
+void EntityRoomDarknessPc(Entity*);
+#endif
 
 PfnEntityUpdate EntityUpdates[] = {
     EntityBreakable,       EntityExplosion,
@@ -41,8 +46,14 @@ PfnEntityUpdate EntityUpdates[] = {
     EntityBackgroundBlock, EntityLockCamera,
     EntityUnkId13,         EntityExplosionVariants,
     EntityGreyPuff,        EntityCutscene,
+#ifdef MARIA_BOSS_PSP
+    // e_maria_pc.c: the PS1 or the PSP scene, by the ini key maria_boss
+    EntityPlatformPc,      EntityMariaPc,
+    EntityRoomDarknessPc,  EntityElevatorStationary,
+#else
     EntityPlatform,        EntityMaria,
     EntityRoomDarkness,    EntityElevatorStationary,
+#endif
     EntityUnkId1B,         EntityMovingElevator,
 };
 
@@ -52,6 +63,6 @@ EInit g_EInitBreakable = {ANIMSET_OVL(1), 0x00, 0x00, PAL_NONE, ENEMY_BREAKABLE}
 EInit g_EInitEnemy3 = {ANIMSET_OVL(1), 0x00, 0x00, PAL_NONE, ENEMY_COMMON};
 EInit g_EInitElevator = {ANIMSET_OVL(11), 0x01, 0x48, PAL_ELEVATOR, ENEMY_INTERACTABLE};
 
-#if TARGET == TARGET_PSP
-EInit g_EInitUnk = {ANIMSET_DRA(0), 0x00, 0x00, PAL_NONE, ENEMY_MARIA};
+#if TARGET == TARGET_PSP || defined(MARIA_BOSS_PSP)
+EInit g_EInitUnk ={ANIMSET_DRA(0), 0x00, 0x00, PAL_NONE, ENEMY_MARIA};
 #endif

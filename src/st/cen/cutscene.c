@@ -300,11 +300,30 @@ void EntityCutscene(Entity* self) {
             break;
         }
 #else
+#ifdef MARIA_BOSS_PSP
+        // the PSP scene (e_maria_pc.c): the PSP's INIT above, with the
+        // PSP scripts of e_maria_pc.c (no demo mode on PC)
+        if (g_CenPsp) {
+            if (g_CastleFlags[INVERTED_CASTLE_UNLOCKED] ||
+                (self->params != 3 && g_CastleFlags[MET_MARIA_IN_CEN])) {
+                DestroyEntity(self);
+                break;
+            }
+            scriptLoaded = SetCutsceneScript(MariaBossScript(self->params));
+        } else {
+            if (g_CastleFlags[MET_MARIA_IN_CEN] != 0) {
+                DestroyEntity(self);
+                break;
+            }
+            scriptLoaded = SetCutsceneScript(cutscene_data);
+        }
+#else
         if (g_CastleFlags[MET_MARIA_IN_CEN] != 0) {
             DestroyEntity(self);
             break;
         }
         scriptLoaded = SetCutsceneScript(cutscene_data);
+#endif
 #endif
         if (scriptLoaded) {
             self->flags |= FLAG_HAS_PRIMS | FLAG_UNK_2000;
@@ -510,6 +529,19 @@ void EntityCutscene(Entity* self) {
                     nextChar = *g_Dialogue.scriptCur++;
                     nextChar <<= 4;
                     nextChar |= *g_Dialogue.scriptCur++;
+#ifdef MARIA_BOSS_PSP
+                    // a PSP line: its clip on a carrier id, or silence
+                    // and no wait for it
+                    if (g_CenPsp && nextChar >= 0x300) {
+                        nextChar = MariaBossVoice(nextChar);
+                        if (!nextChar) {
+                            if (*g_Dialogue.scriptCur == CSOP_WAIT_FOR_SOUND) {
+                                g_Dialogue.scriptCur++;
+                            }
+                            continue;
+                        }
+                    }
+#endif
                     g_api.PlaySfx(nextChar);
                     continue;
                 case CSOP_WAIT_FOR_SOUND:
@@ -1045,6 +1077,21 @@ void EntityCutscene(Entity* self) {
         DestroyEntity(self);
         g_CutsceneHasControl = 0;
 #else
+#ifdef MARIA_BOSS_PSP
+        if (g_CenPsp) { // the PSP's END above
+            if (self->params == 0) {
+                g_api.TimeAttackController(
+                    TIMEATTACK_EVENT_GET_HOLYGLASSES, TIMEATTACK_SET_RECORD);
+                g_Settings.D_8003CB04 |= 0x800;
+            } else if (self->params == 2) {
+                // |=: bit 1 keeps her ribbon owed (e_chamber.c DropRibbon)
+                g_CastleFlags[MET_MARIA_IN_CEN] |= 1;
+            }
+            DestroyEntity(self);
+            g_CutsceneHasControl = 0;
+            break;
+        }
+#endif
         DestroyEntity(self);
         g_CastleFlags[MET_MARIA_IN_CEN] = 1;
         g_api.TimeAttackController(

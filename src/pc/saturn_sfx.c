@@ -213,10 +213,28 @@ static void EntranceMusic(s16* id) {
 static Wav s_MariaWavs[MARIA_LAST - MARIA_FIRST + 1];
 static Wav s_HorseWavs[HORSE_LAST - HORSE_FIRST + 1];
 
+// w with its WAV loaded once from path, or NULL: no file or a wrong format
+static Wav* LoadWav(Wav* w, const char* path) {
+    SDL_AudioSpec spec;
+
+    if (!w->tried) {
+        w->tried = 1;
+        if (!SDL_LoadWAV(path, &spec, &w->pcm, &w->len)) {
+            w->pcm = NULL;
+            fprintf(stderr, "[satsfx] no file %s, no sound\n", path);
+        } else if (spec.format != SDL_AUDIO_S16 || spec.channels != 2 ||
+                   spec.freq != 44100) {
+            fprintf(stderr, "[satsfx] %s: not 44100 Hz s16 stereo\n", path);
+            SDL_free(w->pcm);
+            w->pcm = NULL;
+        }
+    }
+    return w->pcm ? w : NULL;
+}
+
 bool SaturnSfx_PlayMaria(s16 id) {
     Wav* w;
     char path[256];
-    SDL_AudioSpec spec;
 
     if (id >= HORSE_FIRST && id <= HORSE_LAST) {
         w = &s_HorseWavs[id - HORSE_FIRST];
@@ -228,25 +246,51 @@ bool SaturnSfx_PlayMaria(s16 id) {
     if (!OpenDevice()) {
         return false;
     }
-    if (!w->tried) {
-        w->tried = 1;
-        snprintf(path, sizeof(path), SOTN_DATA_DIR "/SATURN/sfx/%03X.wav", id);
-        if (!SDL_LoadWAV(path, &spec, &w->pcm, &w->len)) {
-            w->pcm = NULL;
-            fprintf(stderr, "[satsfx] Maria %03X: no file %s, no sound\n", id,
-                    path);
-        } else if (spec.format != SDL_AUDIO_S16 || spec.channels != 2 ||
-                   spec.freq != 44100) {
-            fprintf(stderr, "[satsfx] %s: not 44100 Hz s16 stereo\n", path);
-            SDL_free(w->pcm);
-            w->pcm = NULL;
-        }
-    }
-    if (!w->pcm) {
+    snprintf(path, sizeof(path), SOTN_DATA_DIR "/SATURN/sfx/%03X.wav", id);
+    if (!LoadWav(w, path)) {
         return false;
     }
     Play(w, 0x7F, 0);
     fprintf(stderr, "[satsfx] Maria %03X: file SATURN/sfx/%03X.wav\n", id, id);
+    return true;
+}
+
+// The PSP Maria boss (src/st/cen/e_maria_pc.c): her shout id 0x8E6..0x8F5.
+// The PSP's: data/PSP/maria_boss/<ID>.wav (tools/maria-sfx boss-wav). With
+// the Japanese boss voice (Voice_BossJp) her Saturn shout of the same words,
+// data/SATURN/sfx/maria_boss/<Saturn ID>.wav (saturn_audio.py), else the PSP's.
+#define BOSS_FIRST 0x8E6
+#define BOSS_COUNT 16
+static const s16 s_BossSaturn[BOSS_COUNT] = {
+    0x8B7, 0x8B8, 0x8B9, 0x8BA, 0x8BB, 0x8BC, 0x8BD, 0x8C4, // ha.. Genbu
+    0x8C3, 0x8C1, 0x8C2, 0x8BF, 0x8C8, 0x8C5, 0x8C7, 0x8CA, // Byakko.. death
+};
+static Wav s_BossWavs[2][BOSS_COUNT]; // PSP, Saturn
+
+bool SaturnSfx_PlayMariaBoss(s16 id) {
+    int i = id - BOSS_FIRST;
+    char path[256];
+    Wav* w = NULL;
+
+    if (i < 0 || i >= BOSS_COUNT || !OpenDevice()) {
+        return false;
+    }
+    if (Voice_BossJp()) {
+        snprintf(path, sizeof(path),
+                 SOTN_DATA_DIR "/SATURN/sfx/maria_boss/%03X.wav",
+                 s_BossSaturn[i]);
+        w = LoadWav(&s_BossWavs[1][i], path);
+    }
+    if (!w) {
+        snprintf(path, sizeof(path), SOTN_DATA_DIR "/PSP/maria_boss/%03X.wav",
+                 id);
+        w = LoadWav(&s_BossWavs[0][i], path);
+    }
+    if (!w) {
+        return false;
+    }
+    Play(w, 0x7F, 0);
+    fprintf(stderr, "[satsfx] Maria boss %03X: %s\n", id, path);
     return true;
 }
 

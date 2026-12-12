@@ -34,7 +34,7 @@ static void CutsceneCameraPan(s16 arg0) {
         g_Tilemap.height = arg0;
     }
 
-#if TARGET == TARGET_PSP
+#if TARGET == TARGET_PSP || defined(CEN_PSP_FLOW)
     g_Tilemap.x = 0;
     g_Tilemap.width = 0x300;
 #endif
@@ -42,12 +42,53 @@ static void CutsceneCameraPan(s16 arg0) {
 
 #if TARGET == TARGET_PSP
 extern s32 E_ID(CUTSCENE);
+#endif
+
+#if TARGET == TARGET_PSP || defined(CEN_PSP_FLOW)
+#ifdef CEN_PSP_FLOW
+static bool PlayerAlucardMetMaria(void);
+#endif
 
 static void SetTilemap(void) {
     g_Tilemap.y = 0x100;
     g_Tilemap.height = 0x200;
     g_Tilemap.x = 0x100;
     g_Tilemap.width = 0x200;
+}
+#endif
+
+#ifdef CEN_PSP_FLOW
+// PC: Maria's ribbon (the Felt hat renamed: src/pc/lang.c). She does not
+// give it: the glasses scene marks it owed, and when the lift is down it lies
+// on the floor beside the lift (the chamber above has no free walk), where
+// Alucard picks it up. Bit 1 of MET_MARIA_IN_CEN (bit 0: the story flag,
+// tested as nonzero everywhere) keeps it owed until he has it: after a
+// "help him" visit it lies there again.
+#define RIBBON_OWED 2
+static s16 s_RibbonCount = -1; // the Felt hats when it dropped, -1: none
+
+static void DropRibbon(Entity* player) {
+    // the slots of enemy drops: the lower room's objects take 204 (the
+    // PS1's glasses slot)
+    Entity* ribbon = AllocEntity(&g_Entities[160], &g_Entities[192]);
+
+    if (!ribbon) {
+        return; // still owed: the next visit
+    }
+    CreateEntityFromCurrentEntity(E_EQUIP_ITEM_DROP, ribbon);
+    ribbon->params = (NUM_HAND_ITEMS + ITEM_FELT_HAT) | 0x8000; // stays
+    ribbon->posX.i.hi = 0x1A8 - g_Tilemap.scrollX.i.hi; // falls to the floor
+    ribbon->posY.i.hi = player->posY.i.hi - 0x18;
+    s_RibbonCount = g_Status.equipBodyCount[ITEM_FELT_HAT];
+}
+
+// picked up: no longer owed
+static void WatchRibbon(void) {
+    if (s_RibbonCount >= 0 &&
+        g_Status.equipBodyCount[ITEM_FELT_HAT] > s_RibbonCount) {
+        g_CastleFlags[MET_MARIA_IN_CEN] &= ~RIBBON_OWED;
+        s_RibbonCount = -1;
+    }
 }
 #endif
 
@@ -83,10 +124,16 @@ void EntityPlatform(Entity* self) {
     isPlayerTouching = GetPlayerCollisionWith(self, 0x20, 0x11, 4);
     posX = player->posX.i.hi + tilemap->scrollX.i.hi;
     posY = self->posY.i.hi + tilemap->scrollY.i.hi;
+#ifdef CEN_PSP_FLOW
+    if (!self->step) {
+        s_RibbonCount = -1;
+    }
+    WatchRibbon();
+#endif
 
     switch (self->step) {
     case 0:
-#if TARGET == TARGET_PSP
+#if TARGET == TARGET_PSP || defined(CEN_PSP_FLOW)
         g_api.TimeAttackController(
             TIMEATTACK_EVENT_FIRST_MARIA_MEET, TIMEATTACK_SET_VISITED);
 #endif
@@ -97,7 +144,7 @@ void EntityPlatform(Entity* self) {
             self->animCurFrame = 9;
             self->zPriority = 0x80;
 
-#if TARGET != TARGET_PSP
+#if TARGET != TARGET_PSP && !defined(CEN_PSP_FLOW)
             if (g_CastleFlags[MET_MARIA_IN_CEN]) {
                 self->step = 9;
             }
@@ -116,7 +163,7 @@ void EntityPlatform(Entity* self) {
             prim->priority = 0x7F;
             prim->drawMode = DRAW_UNK02;
 
-#if TARGET == TARGET_PSP
+#if TARGET == TARGET_PSP || defined(CEN_PSP_FLOW)
             if (g_CastleFlags[INVERTED_CASTLE_UNLOCKED]) {
                 self->step = 9;
             } else if (PlayerAlucardMetMaria()) {
@@ -137,7 +184,7 @@ void EntityPlatform(Entity* self) {
                 g_Player.padSim = PAD_BAT;
             } else if (g_Player.status & PLAYER_STATUS_MIST_FORM) {
                 // Strange difference here on PSP, is this a bug?
-#if TARGET == TARGET_PSP
+#if TARGET == TARGET_PSP || defined(CEN_PSP_FLOW)
                 g_Player.padSim = PAD_NONE;
 #else
                 g_Player.padSim = PAD_MIST;
@@ -199,7 +246,7 @@ void EntityPlatform(Entity* self) {
             g_api.PlaySfx(SFX_METAL_CLANG_A);
             g_CutsceneFlags |= 1;
             tilemap->height = ((s16)tilemap->scrollY.i.hi + 0x100);
-#if TARGET != TARGET_PSP
+#if TARGET != TARGET_PSP && !defined(CEN_PSP_FLOW)
             func_8018F8EC(0);
 #endif
         }
@@ -216,7 +263,7 @@ void EntityPlatform(Entity* self) {
             player->posY.i.hi--;
             g_unkGraphicsStruct.shoveY.i.hi--;
         } else {
-#if TARGET == TARGET_PSP
+#if TARGET == TARGET_PSP || defined(CEN_PSP_FLOW)
             func_8018F8EC(1);
 #endif
             g_api.PlaySfx(SFX_DOOR_CLOSE_A);
@@ -224,7 +271,7 @@ void EntityPlatform(Entity* self) {
                 g_Player.padSim = PAD_LEFT;
             }
             g_CutsceneFlags |= 4;
-#if TARGET == TARGET_PSP
+#if TARGET == TARGET_PSP || defined(CEN_PSP_FLOW)
             self->ext.platformUnk.unk7C = 0;
 #endif
             self->step++;
@@ -236,7 +283,7 @@ void EntityPlatform(Entity* self) {
         CutsceneCameraPan(0x200);
         g_Player.padSim = PAD_NONE;
         g_Player.demo_timer = 1;
-#if TARGET == TARGET_PSP
+#if TARGET == TARGET_PSP || defined(CEN_PSP_FLOW)
         if (g_Tilemap.height == 0x200 && g_CutsceneFlags & 8) {
             self->ext.platformUnk.unk7C++;
             if (self->ext.platformUnk.unk7C > 3) {
@@ -261,7 +308,7 @@ void EntityPlatform(Entity* self) {
         break;
 
     case 6:
-#if TARGET == TARGET_PSP
+#if TARGET == TARGET_PSP || defined(CEN_PSP_FLOW)
         SetTilemap();
         if (g_CutsceneFlags & 0x200) {
             g_Player.padSim = PAD_NONE;
@@ -292,7 +339,7 @@ void EntityPlatform(Entity* self) {
 #endif
         break;
 
-#if TARGET == TARGET_PSP
+#if TARGET == TARGET_PSP || defined(CEN_PSP_FLOW)
     case 10:
         g_Player.padSim = PAD_NONE;
         if (g_Player.status &
@@ -404,6 +451,9 @@ void EntityPlatform(Entity* self) {
         g_Player.demo_timer = 1;
         if ((g_CutsceneFlags & 0x60) == 0x60) {
             self->step = 10;
+#ifdef CEN_PSP_FLOW
+            g_CastleFlags[MET_MARIA_IN_CEN] |= RIBBON_OWED;
+#endif
         }
         break;
 #endif
@@ -430,14 +480,19 @@ void EntityPlatform(Entity* self) {
     case 8:
         CutsceneCameraPan(0x300);
         if (tilemap->height == 0x300) {
-#if TARGET == TARGET_PSP
+#if TARGET == TARGET_PSP || defined(CEN_PSP_FLOW)
             g_Tilemap.y = 0;
 #endif
             self->step++;
+#ifdef CEN_PSP_FLOW
+            if (g_CastleFlags[MET_MARIA_IN_CEN] & RIBBON_OWED) {
+                DropRibbon(player);
+            }
+#endif
         }
         break;
 
-#if TARGET == TARGET_PSP
+#if TARGET == TARGET_PSP || defined(CEN_PSP_FLOW)
     case 20:
         g_PauseAllowed = false;
         if (PlayerAlucardMetMaria()) {
@@ -578,7 +633,7 @@ void EntityRoomDarkness(Entity* self) {
 
     switch (self->step) {
     case 0:
-#if TARGET == TARGET_PSP
+#if TARGET == TARGET_PSP || defined(CEN_PSP_FLOW)
         if (g_CastleFlags[INVERTED_CASTLE_UNLOCKED]) {
             DestroyEntity(self);
             return;
@@ -590,7 +645,7 @@ void EntityRoomDarkness(Entity* self) {
             return;
         }
 
-#if TARGET == TARGET_PSP
+#if TARGET == TARGET_PSP || defined(CEN_PSP_FLOW)
         if (g_PlayableCharacter != PLAYER_ALUCARD) {
             DestroyEntity(self);
             return;
@@ -632,7 +687,7 @@ void EntityRoomDarkness(Entity* self) {
 
     case 1:
         if (g_CutsceneFlags & 4) {
-#if TARGET == TARGET_PSP
+#if TARGET == TARGET_PSP || defined(CEN_PSP_FLOW)
             if (g_CutsceneFlags & 8) {
                 self->step++;
                 break;
@@ -664,7 +719,7 @@ void EntityRoomDarkness(Entity* self) {
     }
 }
 
-#if TARGET == TARGET_PSP
+#if TARGET == TARGET_PSP || defined(CEN_PSP_FLOW)
 static bool PlayerAlucardMetMaria(void) {
     if (g_CastleFlags[MET_MARIA_IN_CEN] &&
         g_PlayableCharacter == PLAYER_ALUCARD) {

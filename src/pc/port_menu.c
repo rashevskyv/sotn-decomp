@@ -4406,6 +4406,12 @@ static void AddEnemy(char* line, int id) {
         AddW(line, P_SKELETON_LEADER, "Skeleton leader");
         return;
     }
+    // CEN fills Maria's record (e_maria_pc.c); the Saturn stages reuse 400.
+    // P_MARIA (enum below): the CHARACTER value "Maria"
+    if (id == ENEMY_MARIA) {
+        AddW(line, P_MARIA, "Maria");
+        return;
+    }
     s = (const u8*)g_EnemyDefs[id].name;
     if (!s) { // an enemy with no name: the boss list crashed on it (0.8.140)
         fprintf(stderr, "[menu] enemy %d has no name\n", id);

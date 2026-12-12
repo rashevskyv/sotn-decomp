@@ -76,7 +76,11 @@ void func_pspeu_09251658(s32 unused, s32 arg1, s32 arg2) {
     D_pspeu_09295E08 = arg2;
 }
 
+#ifdef PLATFORM_PSYZ
+static void MarSetSfx(s32 arg0); // gcc: no non-static before a static
+#else
 void MarSetSfx(s32 arg0);
+#endif
 
 void func_pspeu_09251698(s32 subweaponIndex, s32 arg1, s32 arg2, s32 sfxId) {
     func_pspeu_09251600(subweaponIndex);
@@ -86,7 +90,11 @@ void func_pspeu_09251698(s32 subweaponIndex, s32 arg1, s32 arg2, s32 sfxId) {
     MarSetSfx(sfxId);
 }
 
+#ifdef PLATFORM_PSYZ
+static void func_pspeu_09251A28(s32 arg0, s32 arg1);
+#else
 void func_pspeu_09251A28(s32 arg0, s32 arg1);
+#endif
 void func_pspeu_09251700(s32 arg0, s32 arg1, s32 arg2) {
     func_pspeu_09251A28(arg0, 0);
     think_step = arg1;
@@ -304,11 +312,21 @@ s16 func_pspeu_09251EB0(void) {
 }
 
 static s32 func_pspeu_092521A8(void) {
+#ifdef MARIA_BOSS_PSP
+    // the PSP returns the callee's v0 (1 when think_step changed); without
+    // the return case 0 always set think_step = 1, clobbering walk (0x18),
+    // backdash (3), slide (0x2B): she only attacked (sotn-ultimate's fix)
+    if (D_pspeu_09295E18 == 0) {
+        return func_pspeu_09251C18();
+    }
+    return func_pspeu_09251EB0();
+#else
     if (D_pspeu_09295E18 == 0) {
         func_pspeu_09251C18();
         return;
     }
     func_pspeu_09251EB0();
+#endif
 }
 
 void func_pspeu_092521E8(void) {
@@ -653,7 +671,13 @@ void func_pspeu_092521E8(void) {
             D_pspeu_09295E08 = 0x40;
             think_step = 3;
         } else {
+#ifdef MARIA_BOSS_PSP
+            // the PSP's Cross bit 0x4000 is PAD_DOWN in the PS1 layout: she
+            // crouched and never made this jump (sotn-ultimate's fix)
+            g_Maria.padSim |= PAD_CROSS;
+#else
             g_Maria.padSim |= 0x4000;
+#endif
             D_pspeu_09295E08 = 0x13;
             think_step = 0xB;
         }
@@ -667,11 +691,17 @@ void EntityMaria(Entity* self) {
     Entity* entity = self;
     self = &MARIA;
     if (g_PlayableCharacter != PLAYER_ALUCARD) {
+#ifdef MARIA_BOSS_PSP
+        DestroyEntity(entity); // on PC the layout's entity is not MARIA
+#endif
         DestroyEntity(self);
         return;
     }
 
     if (g_CastleFlags[INVERTED_CASTLE_UNLOCKED]) {
+#ifdef MARIA_BOSS_PSP
+        DestroyEntity(entity);
+#endif
         DestroyEntity(self);
         return;
     }
@@ -682,6 +712,13 @@ void EntityMaria(Entity* self) {
             InitializeEntity(g_EInitSpawner);
             self->flags = FLAG_POS_CAMERA_LOCKED;
             self->animSet = ANIMSET_EN_MARIA;
+#ifdef MARIA_BOSS_PSP
+            // on PC the layout's entity (g_CurrentEntity) is not MARIA:
+            // her spot as MarInit's (func_pspeu_0923C2F8). Left at 0,0 she
+            // stood in the air at the top left of the "help him" scene
+            self->posX.i.hi = 0x138 - g_Tilemap.scrollX.i.hi;
+            self->posY.i.hi = 0x1C7 - g_Tilemap.scrollY.i.hi;
+#endif
             self->animCurFrame = 0xA;
             self->unk5A = 0x48;
             self->palette = 0x210;
@@ -735,3 +772,16 @@ void EntityUnused(Entity* self) {}
 static void MarSetSfx(s32 sfxId) { sfx = sfxId; }
 
 s32 MarGetSfx(void) { return sfx; }
+
+#ifdef MARIA_BOSS_PSP
+// the PSP loads the overlay fresh for each visit; PC modules keep their BSS:
+// e_maria_pc.c clears the fight's state when CEN loads
+void MariaBossResetAi(void) {
+    D_pspeu_09295E18 = think_step = D_pspeu_09295E08 = D_pspeu_09295E00 = 0;
+    subweaponIdx = facing_dir = hm = maria_scrollX = player_scrollX = 0;
+    distance_to_player_x = distance_to_player_y = D_pspeu_09295DC0 = 0;
+    move_dir = D_pspeu_09295DB0 = D_pspeu_09295DA8 = D_pspeu_09295DA0 = 0;
+    sfx = cutscene_flags = 0;
+    metMaria = 0;
+}
+#endif

@@ -608,7 +608,7 @@ void MarStepHit(s32 damageEffect, u32 damageKind, s16 step, s16 step_s) {
             damageParam.effects = EFFECT_NONE;
             damageParam.damageKind = DAMAGEKIND_1;
             damageParam.damageTaken = g_Maria.damageTaken;
-            damageResult = g_api.CalcPlayerDamageMaria(&damageParam);
+            damageResult = MAR_CALC_DAMAGE(&damageParam);
             if (damageResult) {
                 MarSetStep(PL_S_DEAD);
                 MarStepDead(0, 2, PL_S_HIT, 2);
@@ -654,7 +654,7 @@ void MarStepHit(s32 damageEffect, u32 damageKind, s16 step, s16 step_s) {
                 damageParam.effects = EFFECT_NONE;
                 damageParam.damageKind = DAMAGEKIND_1;
                 damageParam.damageTaken = g_Maria.damageTaken;
-                damageResult = g_api.CalcPlayerDamageMaria(&damageParam);
+                damageResult = MAR_CALC_DAMAGE(&damageParam);
                 if (damageResult) {
                     MarSetStep(PL_S_DEAD);
                     MarStepDead(0, 2, PL_S_HIT, 2);
@@ -675,7 +675,7 @@ void MarStepHit(s32 damageEffect, u32 damageKind, s16 step, s16 step_s) {
         damageParam.effects = EFFECT_NONE;
         damageParam.damageKind = DAMAGEKIND_1;
         damageParam.damageTaken = g_Maria.damageTaken;
-        damageResult = g_api.CalcPlayerDamageMaria(&damageParam);
+        damageResult = MAR_CALC_DAMAGE(&damageParam);
         if (damageResult) {
             MarSetStep(PL_S_DEAD);
             MarStepDead(0, 2, PL_S_HIT, 2);
@@ -766,7 +766,7 @@ void MarStepBossGrab(void) {
             damage.effects = EFFECT_NONE;
             damage.damageKind = DAMAGEKIND_1;
             damage.damageTaken = g_Maria.damageTaken;
-            damageResult = g_api.CalcPlayerDamageMaria(&damage);
+            damageResult = MAR_CALC_DAMAGE(&damage);
             if (damageResult) {
                 MarSetStep(PL_S_DEAD);
                 MarStepDead(0, 2, PL_S_BOSS_GRAB, 1);
@@ -807,7 +807,7 @@ void MarStepDead(s32 damageEffect, s32 damageKind, s32 step, s32 step_s) {
     s32 scrollY;
 
     disableColorChange = 0;
-    draw = &g_PlayerDraw[5];
+    draw = &g_PlayerDraw[MAR_PLDRAW_BODY];
 
     switch (MARIA.step_s) {
     case 0:
@@ -817,7 +817,11 @@ void MarStepDead(s32 damageEffect, s32 damageKind, s32 step, s32 step_s) {
         func_maria_8015CAAC(FIX(-0.75));
         MarSetAnimation(mar_80155544);
         MARIA.velocityY = FIX(-1.625);
+#ifdef MARIA_BOSS_PSP
+        g_api.PlaySfx(SFX_VO_MAR_DEATH + MAR_SFX_OFFSET); // no such PC symbol
+#else
         g_api_PlaySfx(SFX_VO_MAR_DEATH + MAR_SFX_OFFSET);
+#endif
         MARIA.step_s++;
         break;
     case 1:
