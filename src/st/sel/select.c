@@ -8,6 +8,17 @@ s32 func_801B3A94(intptr_t arg0);
 void func_801B2700(s32 tpage, s32 otIdx);
 void DrawHint8x8(u8* str, s32 x, s32 y, s32 tge);
 void DrawSelectSerif(const u8* str, s32 count, s32 x, s32 y, s32 brightness);
+// The file select shows one save in a tall window, one field per row. The
+// other screens (two summaries at once) keep the PS1 window. The tall one is
+// the PS1 art: its top, copies of a middle band, its bottom.
+u32 SelectSerifColor(s32 brightness);
+#define SAVE_TALL_Y 0x34
+#define SAVE_MID 4
+#define SAVE_TOP_H 0x28
+#define SAVE_MID_V 0x20
+#define SAVE_MID_H 0x10
+#define SAVE_BOT_H 0x2C
+#define SAVE_PRIMS (SAVE_MID + 3) // top, middles, bottom, separator
 
 static void DrawLocalizedHint(u8* str, s32 x, s32 y, s32 tge) {
     if (g_Lang) {
@@ -391,12 +402,25 @@ void InitMainMenuUI(void) {
     prim->priority = 0x30;
     prim->drawMode = DRAW_HIDE;
 
-    D_801BAF18[GFX_WND_SAVE_SUMMARY][0] = g_api.AllocPrimitives(PRIM_GT4, 1);
 #ifdef PLATFORM_PSYZ
+    D_801BAF18[GFX_WND_SAVE_SUMMARY][0] =
+        g_api.AllocPrimitives(PRIM_GT4, SAVE_PRIMS);
     if (D_801BAF18[GFX_WND_SAVE_SUMMARY][0] < 0) {
         goto alloc_failed;
     }
-#endif
+    prim = &g_PrimBuf[D_801BAF18[GFX_WND_SAVE_SUMMARY][0]];
+    for (i = 0; i < SAVE_PRIMS; i++, prim = prim->next) {
+        SetTexturedPrimRect(prim, 0x68, 0x58, 0, 0, 0, 0);
+        func_801B1D88(prim);
+        prim->tpage = 0xC;
+        prim->clut = 0x202;
+        prim->priority = 0x10;
+        prim->drawMode = DRAW_HIDE;
+    }
+    prim = &g_PrimBuf[D_801BAF18[GFX_WND_SAVE_SUMMARY][0]];
+    SetTexturedPrimRect(prim, 0x68, 0x58, 0xB0, 0x50, 0, 0);
+#else
+    D_801BAF18[GFX_WND_SAVE_SUMMARY][0] = g_api.AllocPrimitives(PRIM_GT4, 1);
     prim = &g_PrimBuf[D_801BAF18[GFX_WND_SAVE_SUMMARY][0]];
     SetTexturedPrimRect(prim, 0x68, 0x58, 0xB0, 0x50, 0, 0);
     func_801B1D88(prim);
@@ -404,6 +428,7 @@ void InitMainMenuUI(void) {
     prim->clut = 0x202;
     prim->priority = 0x10;
     prim->drawMode = DRAW_HIDE;
+#endif
 
     D_801BAF18[GFX_UNK_12][0] = g_api.AllocPrimitives(PRIM_SPRT, 8);
 #ifdef PLATFORM_PSYZ
@@ -1381,6 +1406,204 @@ void UpdateFileSelect(void) {
     }
 }
 
+#ifdef PLATFORM_PSYZ
+// ascii as menu cells
+static void SummaryCells(u8* out, const char* a) {
+    s32 n;
+    for (n = 0; a[n] && n < 23; n++) {
+        out[n] = CH(a[n]);
+    }
+    out[n] = 0xFF;
+}
+
+static s32 CellCount(const u8* str) {
+    s32 n = 0;
+    while (str[n] != 0xFF) {
+        n++;
+    }
+    return n;
+}
+
+static void SummaryText(const u8* str, s32 x, s32 y) {
+    DrawSelectSerif(str, CellCount(str), x, y, 0xDC);
+}
+
+static void SummaryAscii(const char* a, s32 x, s32 y) {
+    u8 cells[24];
+    SummaryCells(cells, a);
+    SummaryText(cells, x, y);
+}
+
+// a port word (tools/lang/*_port.json), or its English text
+static const u8* SummaryWord(s32 id, const char* en, u8* buf) {
+    const char* w = g_Lang ? Lang_Port(id) : NULL;
+    if (w) {
+        return (const u8*)w;
+    }
+    SummaryCells(buf, en);
+    return buf;
+}
+
+// wraps at 12 cells; returns the y under the last row
+static s32 SummaryWrap(const u8* str, s32 x, s32 y) {
+    while (*str != 0xFF) {
+        s32 len, space = 0;
+        for (len = 0; len < 12 && str[len] != 0xFF; len++) {
+            if (str[len] == CH(' ')) {
+                space = len;
+            }
+        }
+        if (str[len] != 0xFF && str[len] != CH(' ') && space > 0) {
+            len = space;
+        }
+        DrawSelectSerif(str, len, x, y, 0xDC);
+        y += 12;
+        str += len;
+        while (*str == CH(' ')) {
+            str++;
+        }
+    }
+    return y;
+}
+
+static void DrawSaveDetails(s32 port, s32 slot) {
+    const s32 lx = 0x77, vx = 0xAF;
+    const s32 character = g_SaveSummary[port].character[slot];
+    const bool maria =
+        character == PLAYER_MARIA || character == PLAYER_MARIA_SATURN;
+    const u8* mark = NULL;
+    const u8* zone;
+    s32 y = SAVE_TALL_Y + 10;
+    s32 i, map, stage, placeY;
+    u8 buf[24];
+    char text[24];
+
+    SummaryText(SummaryWord(657, "Name", buf), lx, y);
+    for (i = 0; i < 8; i++) {
+        const char c = g_SaveSummary[port].name[slot][i];
+        if (!c) {
+            break;
+        }
+        text[i] = c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c;
+    }
+    for (; i > 0 && text[i - 1] == ' '; i--) {
+    }
+    text[i] = 0;
+    if (character == PLAYER_RICHTER && !strcmp(text, "RICHTER")) {
+        SummaryText(SummaryWord(45, "RICHTER", buf), vx, y);
+    } else if (maria && !strcmp(text, "MARIA")) {
+        SummaryText(SummaryWord(46, "MARIA", buf), vx, y);
+    } else {
+        SummaryAscii(text, vx, y);
+    }
+    y += 12;
+
+    SummaryText(SummaryWord(658, "Place", buf), lx, y);
+    placeY = y;
+    stage =g_SaveSummary[port].stage[slot];
+    zone = (const u8*)Lang_Zone(stage);
+    if (zone) {
+        y = SummaryWrap(zone, vx, y);
+    } else {
+        // a save of a fuller install: inverted Saturn stages are past it
+        if (stage < 0 || stage >= LEN(stage_names)) {
+            stage = LEN(stage_names) - 1;
+        }
+        y = SummaryWrap((const u8*)LANG_ROW(12, stage * 2,
+                                            (const char*)stage_names[stage].line1),
+                        vx, y);
+        y = SummaryWrap((const u8*)LANG_ROW(12, stage * 2 + 1,
+                                            (const char*)stage_names[stage].line2),
+                        vx, y);
+    }
+
+    if (y == placeY) { // a stage the PS1 table has no name for
+        y += 12;
+    }
+
+    if (maria) {
+        mark = SummaryWord(46, "Maria", buf);
+    } else if (character == PLAYER_RICHTER) {
+        mark = SummaryWord(45, "Richter", buf);
+    } else if (g_SaveSummary[port].kind[slot] & SAVE_FLAG_CLEAR) {
+        mark = SummaryWord(662, "Clear", buf);
+    } else if (g_SaveSummary[port].kind[slot] & SAVE_FLAG_REPLAY) {
+        mark = SummaryWord(661, "Replay", buf);
+    }
+    if (mark) { // gold, with the fade of the screen
+        const s32 v = SelectSerifColor(0xDC) & 0xFF;
+        const u32 rgb = (v << 16) | ((v * 7 / 8) << 8) | (v / 2);
+        const s32 n = CellCount(mark);
+        for (i = 0; i < n; i++) {
+            if (Lang_MenuCellAny(mark[i])) {
+                PortMenu_Cell(0xC0 - n * 4 + i * 8, y - 3, mark[i], rgb);
+            }
+        }
+    }
+
+    y = 0x80;
+    SummaryText(SummaryWord(663, "Level", buf), lx, y);
+    snprintf(text, sizeof(text), "%d", (int)g_SaveSummary[port].level[slot]);
+    SummaryAscii(text, vx, y);
+    y += 12;
+    SummaryText(SummaryWord(664, "Gold", buf), lx, y);
+    snprintf(text, sizeof(text), "%d", (int)g_SaveSummary[port].gold[slot]);
+    SummaryAscii(text, vx, y);
+    y += 12;
+    SummaryText(SummaryWord(659, "Time", buf), lx, y);
+    snprintf(text, sizeof(text), "%d:%02d:%02d",
+             (int)g_SaveSummary[port].playHours[slot],
+             (int)g_SaveSummary[port].playMinutes[slot],
+             (int)g_SaveSummary[port].playSeconds[slot]);
+    SummaryAscii(text, vx, y);
+    y += 12;
+    SummaryText(SummaryWord(660, "Map", buf), lx, y);
+    map = g_SaveSummary[port].nRoomsExplored[slot] * 1000 / 942;
+    snprintf(text, sizeof(text), "%d.%d%%", (int)(map / 10), (int)(map % 10));
+    SummaryAscii(text, vx, y);
+    SummaryAscii(g_SaveDate[port][slot],
+                 0xC0 - strlen(g_SaveDate[port][slot]) * 4, 0xB5);
+    if (g_SaveCheat[port][slot]) {
+        DrawCheatMark(0x104, SAVE_TALL_Y + 10);
+    }
+}
+
+// the window of func_801ADF94: tall, or the PS1 rectangle at y
+static void SetSaveWindow(bool tall, s32 y) {
+    Primitive* prim = &g_PrimBuf[D_801BAF18[GFX_WND_SAVE_SUMMARY][0]];
+    s32 i, top = SAVE_TALL_Y;
+
+    if (!tall) {
+        SetTexturedPrimRect(prim, 0x68, y + 0x58, 0xB0, 0x50, 0, 0);
+        for (i = 1, prim = prim->next; i < SAVE_PRIMS; i++, prim = prim->next) {
+            prim->type = PRIM_GT4;
+            SetTexturedPrimRect(prim, 0x68, y + 0x58, 0, 0, 0, 0);
+        }
+        return;
+    }
+    SetTexturedPrimRect(prim, 0x68, top, 0xB0, SAVE_TOP_H, 0, 0);
+    top += SAVE_TOP_H;
+    for (i = 0; i < SAVE_MID; i++, top += SAVE_MID_H) {
+        prim = prim->next;
+        SetTexturedPrimRect(
+            prim, 0x68, top, 0xB0, SAVE_MID_H, 0, SAVE_MID_V);
+    }
+    prim = prim->next;
+    SetTexturedPrimRect(
+        prim, 0x68, top, 0xB0, SAVE_BOT_H, 0, 0x50 - SAVE_BOT_H);
+    prim = prim->next; // the line under the mark
+    prim->type = PRIM_TILE;
+    prim->x0 = 0x77;
+    prim->y0 = 0x7B;
+    prim->u0 = 0x92;
+    prim->v0 = 1;
+    prim->r0 = 0x40;
+    prim->g0 = 0xA0;
+    prim->b0 = 0x70;
+    prim->priority = 0x12;
+}
+#endif
+
 void func_801ADF94(s32 flags, s32 yOffset) {
     s32 slot;
     Primitive* prim;
@@ -1395,15 +1618,31 @@ void func_801ADF94(s32 flags, s32 yOffset) {
     s32 color;
     s32 tge;
     s32 i;
+#ifdef PLATFORM_PSYZ
+    bool tall;
+#endif
 
     saveDescriptorString = flags & 0x7F;
     hideButtons = flags & 0x80;
     port = D_801D6B04 / 15;
     slot = D_801D6B04 % 15;
     y = yOffset * 0x38;
+#ifdef PLATFORM_PSYZ
+    tall =!yOffset && saveDescriptorString > 0 &&
+           saveDescriptorString != 3 && g_SaveSummary[port].padding != -3 &&
+           g_SaveSummary[port].icon[slot] >= 0;
+    SetSaveWindow(tall, y);
+    if (tall) {
+        func_801ACBE4(GFX_UNK_12, 8);
+        func_801ACBE4(GFX_UNK_16, 8);
+        DrawSaveDetails(port, slot);
+    }
+    if (saveDescriptorString > 0 && !tall) {
+#else
     prim = &g_PrimBuf[D_801BAF18[GFX_WND_SAVE_SUMMARY][0]];
     SetTexturedPrimRect(prim, 0x68, y + 0x58, 0xB0, 0x50, 0, 0);
     if (saveDescriptorString > 0) {
+#endif
         if (g_SaveSummary[port].padding == -3 || saveDescriptorString == 3) {
             func_801ACBE4(GFX_UNK_12, 8);
             func_801ACBE4(GFX_UNK_16, 8);

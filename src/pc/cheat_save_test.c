@@ -86,6 +86,12 @@ int main(void) {
     Put(1, 0, -1, "alucard "); // now clean: the mark is gone with it
     assert(Slot(0, "alucard ", 1, &origin) == -1);
     assert(Slot(0, "alucard ", 0, &origin) == -1);
+    char date[17];
+    SaveDate_Text(s_block, date);
+    assert(!date[0]); // an old save has no date
+    SaveDate_Set(s_block);
+    SaveDate_Text(s_block, date);
+    assert(strlen(date) == 16 && date[13] == 58);
     puts("cheat save ok");
     return 0;
 }

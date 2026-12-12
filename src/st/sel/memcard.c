@@ -85,6 +85,7 @@ void HydrateSaveSummaryEntry(s32 port, s32 slot, s32 slotValue) {
     save = (SaveData*)g_Pix;
 #ifdef PLATFORM_PSYZ
     g_SaveCheat[port][slot] = CheatSave_Marked(save);
+    SaveDate_Text(save, g_SaveDate[port][slot]);
 #endif
     g_SaveSummary[port].icon[slot] = save->info.cardIcon;
     g_SaveSummary[port].stage[slot] = save->info.stage;

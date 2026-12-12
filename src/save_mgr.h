@@ -659,6 +659,7 @@ void StoreSaveData(SaveData* save, s32 block, s32 cardIcon) {
     *dstHeader = h;
 #ifdef PLATFORM_PSYZ
     CheatSave_Set(save, Cheat_Used(), -1);
+    SaveDate_Set(save);
 #endif
     for (i = 0; i < 10; i++) {
         dst->info.name[i] = g_Status.saveName[i];

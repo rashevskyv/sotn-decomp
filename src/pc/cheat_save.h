@@ -6,6 +6,14 @@
 #ifndef CHEAT_SAVE_H
 #define CHEAT_SAVE_H
 
+// When the block was saved: "DT", year (2 bytes, low first), month, day,
+// hour, minute at MemcardHeader.reserve + 4. Older saves have no date.
+void SaveDate_Set(void* block); // now, local time
+// "DD.MM.YYYY HH:MM" into out[17]; "" for a save without a date
+void SaveDate_Text(const void* block, char* out);
+// file select: the date of each shown file (src/st/sel/memcard.c)
+extern char g_SaveDate[2][15][17];
+
 // 1: the save block (at least 0x48 bytes) has the cheat mark
 int CheatSave_Marked(const void* block);
 // writes or clears the mark; origin: a block 0..14, or -1

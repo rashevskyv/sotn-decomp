@@ -623,7 +623,7 @@ void DrawGlyph8x8(s32 ch, s32 x, s32 y, s32 tge) {
 extern s32 MainMenuMaskPrimIndex;
 
 // The serif cells draw above the fade mask. Dim them by the mask as well.
-static u32 SelectSerifColor(s32 v) {
+u32 SelectSerifColor(s32 v) {
     Primitive* m = MainMenuMaskPrimIndex >= 0
                        ? &g_PrimBuf[MainMenuMaskPrimIndex]
                        : NULL;

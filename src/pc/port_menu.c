@@ -5170,7 +5170,8 @@ static void CountFps(void) {
     }
 }
 
-// Top right corner of the display; the HUD is top left. A layer of its own:
+// Bottom right corner of the display (the minimap is top right, the PAD box
+// bottom left). A layer of its own:
 // its place and size come from the display alone, never from the game frame,
 // its aspect or the minimap (it draws over the minimap where they meet).
 int Wide_Canvas(int* x0, int* y0, int* x1, int* y1);
@@ -5236,11 +5237,11 @@ static void DrawOverlay(void) {
     for (i = 0; i < n; i++) {
         len = strlen(lines[i]);
         maxlen = len > maxlen ? len : maxlen;
-        Text(x1 - (1 + len * CELL_W), y0 + 3 + i * 9, lines[i], col[i][0],
+        Text(x1 - (1 + len * CELL_W), y1 - (n - i) * 9 - 1, lines[i], col[i][0],
              col[i][1], col[i][2]);
     }
-    Rect(x1 - (4 + maxlen * CELL_W), y0 + 1, maxlen * CELL_W + 4, n * 9 + 2, 8,
-         8, 24);
+    Rect(x1 - (4 + maxlen * CELL_W), y1 - n * 9 - 3, maxlen * CELL_W + 4,
+         n * 9 + 2, 8, 8, 24);
 }
 
 extern u8 D_800A2BC0[]; // 5087C.c: the secret passages of the game map

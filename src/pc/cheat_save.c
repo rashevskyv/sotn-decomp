@@ -2,6 +2,7 @@
 // A cheated game never overwrites a clean save (cheat_save.h).
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 #include "cheat_save.h"
 
 void Psyz_AdjustPath(char* dst, const char* src, int maxlen);
@@ -11,6 +12,7 @@ void Psyz_AdjustPath(char* dst, const char* src, int maxlen);
 #define INFO_CHAR 0x230 // SaveInfo.character
 #define HEAD 0x238
 #define SLOTS 15
+#define DATE (MARK + 4)
 
 unsigned char g_SaveCheat[2][SLOTS];
 
@@ -29,6 +31,36 @@ void CheatSave_Set(void* block, int marked, int origin) {
     if (marked) {
         memcpy(m, "CHT", 3);
         m[3] = origin + 1;
+    }
+}
+
+char g_SaveDate[2][SLOTS][17];
+
+void SaveDate_Set(void* block) {
+    unsigned char* d = (unsigned char*)block + DATE;
+    time_t now = time(NULL);
+    const struct tm* t = localtime(&now);
+    memset(d, 0, 8);
+    if (t) {
+        const int year = t->tm_year + 1900;
+        memcpy(d, "DT", 2);
+        d[2] = year & 0xFF;
+        d[3] = year >> 8;
+        d[4] = t->tm_mon + 1;
+        d[5] = t->tm_mday;
+        d[6] = t->tm_hour;
+        d[7] = t->tm_min;
+    }
+}
+
+void SaveDate_Text(const void* block, char* out) {
+    const unsigned char* d = (const unsigned char*)block + DATE;
+    const int year = d[2] | d[3] << 8;
+    out[0] = 0;
+    if (!memcmp(d, "DT", 2) && year < 10000 && d[4] >= 1 && d[4] <= 12 &&
+        d[5] >= 1 && d[5] <= 31 && d[6] < 24 && d[7] < 60) {
+        snprintf(out, 17, "%02d.%02d.%04d %02d:%02d", d[5], d[4], year, d[6],
+                 d[7]);
     }
 }
 

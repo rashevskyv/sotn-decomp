@@ -1831,8 +1831,10 @@ def cmd_pack(_args):
         extra.add(key)
     # The save room message: its literal in the US branch of src/dra/62DEC.c (Lang_Sjis).
     dra = us_branch(open(os.path.join(REPO, "src", "dra", "62DEC.c"), encoding="utf-8").read())
-    m = re.search(r"D_80137E4C == 6\) \{\s*func_800F9D88\(LANG_SJIS\(" + CSTR, dra)
-    if m and "code:821FEC80" in code:
+    m = re.search(r'func_800F9D88\(LANG_SJIS\((?="Data saved)' + CSTR, dra)
+    if not m:
+        raise SystemExit("62DEC.c: the save room message is gone")
+    if "code:821FEC80" in code:
         entries[(TABLES.index("OTHER_SJIS"), fnv(sjis(c_unescape(m.group(1)))), NO_INDEX)] = (
             FONT["sjis"], 0,
             # port (owner): a space first and no full stop, also after a new extract
