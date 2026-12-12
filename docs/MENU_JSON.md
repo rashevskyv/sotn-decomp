@@ -362,6 +362,8 @@ hd/arrow_down.png
 
 `tools/title_menu_gfx.py` packs them into the program (it needs Pillow). Without them the build works and START behaves as before.
 
+In the Music Hall, L and ZL play the previous track, R and ZR the next one (any button focus).
+
 The Music Hall (SOUND TEST) takes its art from the same folder. `tools/music_hall_gfx.py` packs it:
 
 ```
