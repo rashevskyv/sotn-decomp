@@ -20,6 +20,11 @@ extern u8 cutscene_cen_alucard[];
 extern u8 cutscene_cen_maria[];
 extern u8 cutscene_data[];
 
+#ifdef MARIA_BOSS_PSP
+void MariaBoss_StageStart(void);
+void MariaBoss_StageStop(void);
+#endif
+
 static void InitCutscenePc(void) {
     static const CutsceneSymbolRange symbols[] = {
         // the script: only for the Ukrainian swap (cutscene_pc.c)
@@ -38,6 +43,13 @@ void Psyz_ModuleStart(void* param) {
     g_pStObjLayoutHorizontal = entityLayoutHorizontal;
     g_pStObjLayoutVertical = entityLayoutVertical;
     InitCutscenePc();
+#ifdef MARIA_BOSS_PSP
+    MariaBoss_StageStart(); // e_maria_pc.c: the ini key maria_boss
+#endif
 }
 
-void Psyz_ModuleStop(void) {}
+void Psyz_ModuleStop(void) {
+#ifdef MARIA_BOSS_PSP
+    MariaBoss_StageStop(); // e_maria_pc.c
+#endif
+}

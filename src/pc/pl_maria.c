@@ -78,8 +78,10 @@ void func_psp_091040A0(u_long** bank) {
             return;
         }
     }
+    // all slots busy: load them now, then queue this bank (it was dropped)
     LoadPendingGfx();
     ResetPendingGfxLoad();
+    func_psp_091040A0(bank);
 }
 
 void func_psp_0892667C(s32 paletteID, u16* paletteData) {

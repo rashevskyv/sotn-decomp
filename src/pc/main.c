@@ -293,6 +293,9 @@ int Main(int argc, char* argv[]) {
     if (!params.diskPath) {
         params.diskPath = cue;
     }
+#endif
+    // the ini key spawn: a named test point (spawn_point.c), as
+    // --spawn-point; on the PC too (cen-maria-boss: the Maria fight)
     if (!params.spawnPoint && g_IniSpawn[0]) {
         bool ok = SpawnPoint_StageForName(g_IniSpawn) >= 0;
         fprintf(stderr, "[boot] spawn %s: %s\n", g_IniSpawn,
@@ -301,7 +304,6 @@ int Main(int argc, char* argv[]) {
             params.spawnPoint = g_IniSpawn;
         }
     }
-#endif
     // 16:9 at scale 3 when no option and no sotn.ini set the view; the demo,
     // replay and test runs keep the stock view their inputs were made with
     int Wide_GetScale(void);

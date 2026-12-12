@@ -17,6 +17,10 @@ static const struct SpawnPoint s_SpawnPoints[] = {
     {STAGE_NP3, 1, 192, 870, "np3-stage15-door"},
     // the Laboratory floor button that opens the Garden hatch (C156)
     {STAGE_NZ0, 10, 232, 100, "lab-garden-button"},
+    // the Castle Center chamber, left of the lift: walk right onto it and
+    // Maria's scene starts (the PSP fight with maria_boss = psp). Not on the
+    // lift: the scene would start before the spawn's room load ends
+    {STAGE_CEN, 1, 300, 560, "cen-maria-boss"},
     {STAGE_RNO3, 1, 96, 104, "reverse-trapdoor-underground"},
     // the inverted save room (room 25, cell 60,21): a step right leaves it
     {STAGE_RNO3, 25, 128, 136, "reverse-save-room"},
