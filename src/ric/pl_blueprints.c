@@ -16,6 +16,7 @@ static u8 D_80154674[][4] = {
 
 #ifdef PLATFORM_PSYZ
 #include "../pc/move_stats.h"
+#include "../pc/wide.h"
 #endif
 
 static SubweaponDef subweapons_def[] = {
@@ -1703,6 +1704,12 @@ static AnimationFrame anim_maria_offering_powers[] = {
     POSE(0x0A, 0x14, 0), POSE(0x0A, 0x15, 0), POSE(0x0A, 0x16, 0),
     POSE(0x30, 0x17, 0), POSE(0xD0, 0x18, 0), POSE_END};
 void RicEntityMaria(Entity* self) {
+    s32 entryEdge = 0x100;
+#ifdef PLATFORM_PSYZ
+    if (Wide_St0Throne()) {
+        entryEdge += g_WideX;
+    }
+#endif
     switch (self->step) {
     case 0:
         self->flags = FLAG_UNK_100000 | FLAG_KEEP_ALIVE_OFFCAMERA |
@@ -1716,6 +1723,11 @@ void RicEntityMaria(Entity* self) {
         self->velocityX = FIX(-1.75);
         self->posY.i.hi = 0xBB;
         self->posX.i.hi = 0x148;
+#ifdef PLATFORM_PSYZ
+        if (entryEdge > 0x100) {
+            self->posX.i.hi = entryEdge + 32;
+        }
+#endif
         self->ext.ricMaria.boolDidSound = 0;
         self->step++;
         break;
@@ -1729,7 +1741,7 @@ void RicEntityMaria(Entity* self) {
 
         self->posX.val += self->velocityX;
         if ((self->ext.ricMaria.boolDidSound == false) &&
-            (self->posX.i.hi < 256)) {
+            (self->posX.i.hi < entryEdge)) {
             g_api.PlaySfx(SFX_MARIA_RICHTER);
             self->ext.ricMaria.boolDidSound++;
         }

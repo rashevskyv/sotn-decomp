@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "st0.h"
+#ifdef PLATFORM_PSYZ
+#include "../../pc/wide.h"
+#endif
 #include "sfx.h"
 
 // D_801C2578 is initialized in 2DAC8.c, but the bss layout for psx does not
@@ -856,6 +859,20 @@ void EntityDracula(Entity* self) {
             PGREY(prim, 1) = 0;
             LOW(prim->r3) = LOW(prim->r1);
 
+#ifdef PLATFORM_PSYZ
+            if (Wide_St0Throne()) {
+                // One flash across the stage, above the side vignette.
+                prim = self->ext.dracula.prim;
+                prim->x0 = prim->x2 = -g_WideX;
+                prim->x1 = prim->x3 = DISP_STAGE_W + g_WideX;
+                prim->y0 = prim->y1 = -16;
+                prim->y2 = prim->y3 = DISP_STAGE_H + 16;
+                prim->priority = 0x1EE;
+                prim->drawMode |= DRAW_ABSPOS;
+                prim->next->drawMode = DRAW_HIDE;
+                prim->next->next->drawMode = DRAW_HIDE;
+            }
+#endif
             if (count == 2) {
                 self->step_s++;
             }

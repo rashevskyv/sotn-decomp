@@ -2,6 +2,7 @@
 #include "st0.h"
 #ifdef PLATFORM_PSYZ
 #include "../../pc/wide.h"
+#include <psyz/video.h>
 #endif
 #include <scratchpad.h>
 #include <sfx.h>
@@ -554,6 +555,7 @@ static void PhotoSides(Primitive* photo, bool tinting) {
         prim->drawMode = wide && tinting ? DRAW_ABSPOS : DRAW_HIDE;
     }
 }
+#include "wide_photo.h"
 #endif
 
 void EntityCutscenePhotograph(Entity* self) {
@@ -584,6 +586,11 @@ void EntityCutscenePhotograph(Entity* self) {
     g_Player.padSim = 0;
     g_PauseAllowed = false;
 #ifdef PLATFORM_PSYZ
+    if (self->step >= PHOTO_WIDE_FADE ||
+        (!self->step && Wide_Is16x9() && StartWidePhoto(self))) {
+        UpdateWidePhoto(self);
+        return;
+    }
     if (self->step < 10) {
         Wide_SetPhotoFlash(0);
     }

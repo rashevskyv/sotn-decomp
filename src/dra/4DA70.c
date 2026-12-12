@@ -335,8 +335,12 @@ void RenderPrimitives(void) {
         unkBool = 0;
 #ifdef PLATFORM_PSYZ
         Wide_MarkHud();
-#endif
+        s32 photoHud = Wide_PhotoHudFade();
+        for (i = 0; i < MAX_PRIM_COUNT; i++) {
+            prim = &g_PrimBuf[i];
+#else
         for (i = 0, prim = &g_PrimBuf[0]; i < MAX_PRIM_COUNT; prim++, i++) {
+#endif
             primType = prim->type;
             if (!primType) {
                 continue;
@@ -344,6 +348,29 @@ void RenderPrimitives(void) {
             if (prim->drawMode & DRAW_HIDE) {
                 continue;
             }
+#ifdef PLATFORM_PSYZ
+            Primitive hudCopy;
+            s32 hudDx;
+            if (photoHud < 0x80 && Wide_HudShift(i, prim, &hudDx)) {
+                if (!photoHud) {
+                    continue;
+                }
+                hudCopy = *prim;
+                s32 tinted = prim->drawMode & DRAW_COLORS;
+                for (s32 vertex = 0; vertex < 4; vertex++) {
+                    u8* rgb = (u8*)&hudCopy + offsetof(Primitive, r0) +
+                              vertex * 12;
+                    for (s32 channel = 0; channel < 3; channel++) {
+                        rgb[channel] = (tinted ? rgb[channel] : 0x80) *
+                                       photoHud / 0x80;
+                    }
+                }
+                hudCopy.drawMode &= ~DRAW_UNK_40;
+                hudCopy.drawMode |= DRAW_COLORS | DRAW_TRANSP |
+                                    DRAW_TPAGE | DRAW_TPAGE2;
+                prim = &hudCopy;
+            }
+#endif
             if (prim->drawMode & DRAW_COLORS) {
                 useShadeTex = false;
             } else {

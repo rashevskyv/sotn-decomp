@@ -6,6 +6,7 @@
 #ifdef PLATFORM_PSYZ
 #include "../pc/pc.h"
 #include "../pc/sound_settings.h"
+#include "../pc/wide.h"
 #endif
 
 // BSS
@@ -15,6 +16,14 @@ static NowLoadingModel g_NowLoadingModel;
 
 #ifdef PLATFORM_PSYZ
 #include <psyz/video.h>
+static bool s_WideMeltKept;
+
+static bool KeepMeltFrame(RECT* frame) {
+    MoveImage(frame, 0x300, 0);
+    DrawSync(0);
+    return Psyz_VideoKeepCanvas(frame->x, frame->y, 0x300, 0, 0x100, 0xF0);
+}
+
 // The picture under a stage load (Play_LoadStageChr) is a VRAM copy of the
 // 256x240 frame: in a wide view the sides went black in one frame and the
 // HUD at the left edge was cut, a jump to 4:3. The copy of the whole wide
@@ -976,6 +985,15 @@ void HandleGameOver(void) {
         break;
     case Gameover_Init:
     case Gameover_Init_Alt:
+#ifdef PLATFORM_PSYZ
+        s_WideMeltKept = false;
+        if (g_GameStep == Gameover_Init && g_StageId != STAGE_ST0 &&
+            Wide_Is16x9()) {
+            // Preserve the stage and its black margins before hiding layers.
+            Wide_ClearStageClipMargins();
+            s_WideMeltKept = KeepMeltFrame(&g_CurrentBuffer->disp.disp);
+        }
+#endif
         PlaySfx(SET_XA_PLAYBACK);
         if (g_StageId != STAGE_ST0) {
             g_GpuBuffers[1].draw.isbg = 0;
@@ -999,17 +1017,12 @@ void HandleGameOver(void) {
 #if TARGET == TARGET_PSP
             func_psp_0891B0DC(0x40, 0);
             func_psp_0891AE04();
+#elif defined(PLATFORM_PSYZ)
+            if (!s_WideMeltKept) {
+                KeepMeltFrame(&g_CurrentBuffer->next->disp.disp);
+            }
 #else
             MoveImage(&g_CurrentBuffer->next->disp.disp, 0x300, 0);
-#endif
-#ifdef PLATFORM_PSYZ
-            // the melt strips show the whole wide frame, not its 256x240
-            // middle (stock strips, stock timing); MoveImage is queued,
-            // DrawSync runs it first
-            DrawSync(0);
-            Psyz_VideoKeepCanvas(g_CurrentBuffer->next->disp.disp.x,
-                                 g_CurrentBuffer->next->disp.disp.y, 0x300, 0,
-                                 0x100, 0xF0);
 #endif
             SetGPUBuffRGBZero();
             g_GpuBuffers[1].draw.isbg = 1;
@@ -1186,7 +1199,10 @@ void HandleGameOver(void) {
         // whole frame when the melt starts: the picture quads draw with it
         // and would be cut to those rows (src/pc/wide.c)
         for (i = 0; i < 2; i++) {
-            if (g_GpuBuffers[i].draw.clip.h == 0xCF) {
+            if (Wide_Is16x9()) {
+                g_GpuBuffers[i].draw.clip.y = g_GpuBuffers[i].next->disp.disp.y;
+                g_GpuBuffers[i].draw.clip.h = DISP_STAGE_H;
+            } else if (g_GpuBuffers[i].draw.clip.h == 0xCF) {
                 g_GpuBuffers[i].draw.clip.y -= 0x14;
                 g_GpuBuffers[i].draw.clip.h = DISP_STAGE_H;
             }

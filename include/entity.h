@@ -2451,6 +2451,11 @@ typedef struct {
     /* 0x84 */ s32 : 32;
     /* 0x84 */ s32 : 32;
     /* 0x8C */ s16 cameraDistance;
+#ifdef PLATFORM_PSYZ
+    s16 focusX, focusY;
+    s16 width, height;
+    s16 u0, v0, u1, v1;
+#endif
 } ET_CutscenePhotograph;
 
 typedef struct {
@@ -2512,7 +2517,11 @@ typedef struct {
 typedef struct {
     /* 0x7C */ struct Primitive* prim;
     /* 0x80 */ s16 timer;
+#ifdef PLATFORM_PSYZ
+    /* 0x82 */ s16 wideDeathPieces;
+#else
     /* 0x82 */ s16 : 16;
+#endif
     /* 0x84 */ u8 hopCount;
     /* 0x85 */ u8 tripleFireballCount;
     /* 0x86 */ s16 : 16;

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! PSPO=4,p
 #include "dra.h"
+#ifdef PLATFORM_PSYZ
+#include "../pc/wide.h"
+#endif
 
 typedef enum {
     // right slanting 45* angle (/)
@@ -37,6 +40,24 @@ void CheckCollision(s32 x, s32 y, Collider* res, s32 unk) {
 
     posX = x + g_Tilemap.scrollX.i.hi;
     posY = y + g_Tilemap.scrollY.i.hi;
+#ifdef PLATFORM_PSYZ
+    s32 arenaMargin = posX < 0 ? Wide_St0ArenaMargin() : 0;
+    if (arenaMargin && -posX <= arenaMargin + 16) {
+        // ApronPass reflects the right-hand tiles around the throne centre.
+        s32 sourceX = DISP_STAGE_W - 1 - posX - g_Tilemap.scrollX.i.hi;
+        CheckCollision(sourceX, y, res, unk);
+        s32 left = res->unk4;
+        s32 slopeLeft = res->unk14;
+        res->unk4 = -res->unkC;
+        res->unkC = -left;
+        res->unk14 = -res->unk1C;
+        res->unk1C = -slopeLeft;
+        if (res->effects & (EFFECT_UNK_8000 | EFFECT_UNK_0800)) {
+            res->effects ^= EFFECT_UNK_4000;
+        }
+        return;
+    }
+#endif
     if (posX < 0 || posX >= g_Tilemap.hSize << 8 || posY < 0 ||
         posY >= g_Tilemap.vSize << 8) {
         colType = 0;

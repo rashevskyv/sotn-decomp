@@ -521,7 +521,17 @@ s32 func_800F0CD8(s32 arg0) {
 #else
 #define KNOCKBACK_STOPS_AT_EDGE() 0
 #endif
-            if (g_PlayerX < g_Tilemap.x) {
+#ifdef PLATFORM_PSYZ
+            s32 arenaMargin = Wide_St0ArenaMargin();
+            if (arenaMargin) {
+                // The wide throne is one arena. Its sides do not have exits.
+                g_PlayerX = CLAMP(g_PlayerX, -arenaMargin,
+                                  DISP_STAGE_W + arenaMargin - 1);
+            }
+#else
+            const s32 arenaMargin = 0;
+#endif
+            if (!arenaMargin && g_PlayerX < g_Tilemap.x) {
                 ret = KNOCKBACK_STOPS_AT_EDGE() ? 0 : SetNextRoomToLoad(
                     g_Tilemap.left - 1, g_Tilemap.top + (g_PlayerY >> 8));
                 if (ret) {
@@ -540,7 +550,7 @@ s32 func_800F0CD8(s32 arg0) {
                     PLAYER.posX.i.hi = 0;
                 }
             }
-            if (g_PlayerX >= g_Tilemap.width) {
+            if (!arenaMargin && g_PlayerX >= g_Tilemap.width) {
                 ret = KNOCKBACK_STOPS_AT_EDGE() ? 0 : SetNextRoomToLoad(
                     g_Tilemap.right + 1, g_Tilemap.top + (g_PlayerY >> 8));
                 if (ret) {

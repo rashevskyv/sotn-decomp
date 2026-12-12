@@ -178,7 +178,6 @@ void RenderEntities(void) {
     setPolyGT4(poly);
     EntitiesRenderer _r;
     r = &_r;
-    bool throne = Wide_St0Throne();
 #else
     poly = (POLY_GT4*)SPAD(0);
     setPolyGT4(poly);
@@ -193,12 +192,6 @@ void RenderEntities(void) {
             (r->animCurFrame = entity->animCurFrame) == 0) {
             continue;
         }
-#ifdef PLATFORM_PSYZ
-        if (throne && (entity->posX.i.hi < 0 ||
-                       entity->posX.i.hi >= DISP_STAGE_W)) {
-            continue; // scenery owns the margins outside the PS1 frame
-        }
-#endif
         r->eDrawFlags = entity->drawFlags;
         if ((r->eDrawFlags & ENTITY_BLINK) && (r->index ^ g_Timer) & 1) {
             continue;

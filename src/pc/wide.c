@@ -74,8 +74,22 @@ int Wide_Is16x9(void) {
 }
 
 static int s_PhotoFlash;
+static int s_PhotoHudFade;
+static u32 s_PhotoHudFrame;
 
 void Wide_SetPhotoFlash(int level) { s_PhotoFlash = level; }
+
+void Wide_SetPhotoHudFade(int level) {
+    s_PhotoHudFade = level;
+    s_PhotoHudFrame = g_Timer;
+}
+
+int Wide_PhotoHudFade(void) {
+    return g_StageId == STAGE_ST0 && D_8003C744 == 3 &&
+                   s_PhotoHudFrame == g_Timer
+               ? s_PhotoHudFade
+               : 0x80;
+}
 
 int Wide_PhotoFlash(void) {
     // Keep the last white frame through the stage-to-scroll layout change.
@@ -93,15 +107,34 @@ static bool Wide_IsSt0PrologueRoom(void) {
     return g_StageId == STAGE_ST0 && g_Tilemap.left == 0 && g_Tilemap.top == 2;
 }
 
+static bool Wide_RoomShowsFullHeight(void) {
+    // Room origins, which are stable even when the camera locks to one floor.
+    return Wide_Is16x9() &&
+           ((g_StageId == STAGE_NO0 && g_Tilemap.left == 21 &&
+             g_Tilemap.top == 34) ||
+            (g_StageId == STAGE_CEN && g_Tilemap.left == 31 &&
+             g_Tilemap.top == 30));
+}
+
 int Wide_StageHasPsxBars(int lo, int hi) {
     // ST0 room 0 contains the stairs and the route to the throne.
-    return Wide_Is16x9() && (lo == hi || Wide_IsSt0PrologueRoom());
+    return Wide_Is16x9() && !Wide_RoomShowsFullHeight() &&
+           (lo == hi || Wide_IsSt0PrologueRoom());
 }
 
 int Wide_St0Throne(void) {
     return Wide_Is16x9() && Wide_IsSt0PrologueRoom() &&
            g_Tilemap.height == 256 &&
            (g_Tilemap.width == DISP_STAGE_W || g_PlayerX < DISP_STAGE_W);
+}
+
+int Wide_St0ArenaMargin(void) {
+    // The throne camera stays at the original position. The final form
+    // can be fought on the real right-hand tiles and their reflection.
+    if (D_8003C744 < 2 || !Wide_St0Throne()) {
+        return 0;
+    }
+    return CLAMP((g_Tilemap.hSize - 1) * DISP_STAGE_W, 0, g_WideX);
 }
 
 static bool s_RoomRebuildRequested;
@@ -298,6 +331,14 @@ static void ClearRows(int y0, int y1) {
     }
 }
 
+void Wide_ClearStageClipMargins(void) {
+    const RECT* clip = &g_GpuBuffers[0].draw.clip;
+    if (clip->y == g_GpuBuffers[1].draw.clip.y) {
+        ClearRows(0, clip->y);
+        ClearRows(clip->y + clip->h, DISP_STAGE_H);
+    }
+}
+
 void Wide_ResetHold(void) { hold_ofs = g_WideHoldY = 0; }
 
 // The black bars of a stage frame: on a stage start (func_800E34DC), as the
@@ -336,6 +377,11 @@ void Wide_BandClip(int y0, int y1, int hold) {
                    g_WideBandTop, g_WideBandBottom, &in.lo, &in.hi);
     in.psx_bars = Wide_StageHasPsxBars(in.lo, in.hi);
     v = Wide_ViewRule(&in);
+    if (Wide_RoomShowsFullHeight()) {
+        v.clip0 = Clamp(g_WideBandTop - in.scroll, 0, DISP_STAGE_H);
+        v.clip1 = Clamp(in.room_h - g_WideBandBottom - in.scroll, v.clip0,
+                        DISP_STAGE_H);
+    }
     // the stage is drawn g_WideHoldY rows higher
     g_WideHoldY = v.dy;
     if (d0->clip.y != d1->clip.y) {
@@ -421,7 +467,8 @@ static WideFrameState FrameState(void) {
     case Game_Play:
         return WIDE_FRAME_PLAY;
     case Game_GameOver:
-        return g_GameStep < Gameover_6 || g_GameStep >= Gameover_Alt
+        return g_GameStep < (Wide_Is16x9() ? Gameover_5 : Gameover_6) ||
+                       g_GameStep >= Gameover_Alt
                    ? WIDE_FRAME_GAME_OVER_STAGE
                    : WIDE_FRAME_GAME_OVER;
     case Game_PrologueEnd:
