@@ -194,14 +194,21 @@ static void no0_halls(void) {
     for (int py = 40; py <= 135; py++) {
         assert(Wide_No0HallY(700, py) == 16);
         assert(Wide_No0HallY(700, py + 256) == 255);
-        assert(Wide_No0HallY(700, py + 512) == 511);
+        assert(Wide_No0HallY(700, py + 512) == 512);
     }
     // the shafts follow the player: left top and middle, right middle and low
     assert(Wide_No0HallY(335, 135) == -1 && Wide_No0HallY(335, 391) == -1);
     assert(Wide_No0HallY(1272, 391) == -1 && Wide_No0HallY(1272, 647) == -1);
     // the halls past the shafts' columns
-    assert(Wide_No0HallY(336, 391) == 255 && Wide_No0HallY(1271, 647) == 511);
-    assert(Wide_No0HallY(1500, 135) == 16 && Wide_No0HallY(100, 647) == 511);
+    assert(Wide_No0HallY(336, 391) == 255 && Wide_No0HallY(1271, 647) == 512);
+    assert(Wide_No0HallY(1500, 135) == 16 && Wide_No0HallY(100, 647) == 512);
+    // the same rows as the shafts' own limits (C95 trims, canvas 0..240), so
+    // a gate crossing on a floor does not move the view
+    int pin;
+    assert(Wide_EdgeY(4, 4, 255, 0, 240, 0, 1, &pin) == 16);
+    assert(Wide_EdgeY(255, 4, 255, 0, 240, 0, 1, &pin) == 255);
+    assert(Wide_EdgeY(255, 255, 516, 0, 240, 1, 0, &pin) == 255);
+    assert(Wide_EdgeY(516, 255, 516, 0, 240, 1, 0, &pin) == 512);
 }
 
 int main(void) {

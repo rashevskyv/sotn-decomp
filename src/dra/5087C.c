@@ -2253,6 +2253,10 @@ void RunMainEngine(void) {
             SetFadeMode(FADE_HIDE_MAP);
             D_800974A4 = 0;
             g_GameEngineStep = Engine_Normal;
+#ifdef PLATFORM_PSYZ
+            // the closing button, still held, must not attack or jump
+            g_Player.padPressed |= PAD_SHAPES | PAD_SHOULDERS;
+#endif
         }
         g_api.o.UpdateStageEntities();
         UpdateCameraShake();

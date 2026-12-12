@@ -196,7 +196,7 @@ static inline int Wide_No0HallY(int px, int py) {
     if ((px < 336 && floor < 2) || (px >= 1272 && floor > 0)) {
         return -1;
     }
-    return floor == 0 ? 16 : floor == 1 ? 255 : 511;
+    return floor == 0 ? 16 : floor == 1 ? 255 : 512;
 }
 
 // The PS1 bar at the room edge on one side, a camera lock inside the room on
