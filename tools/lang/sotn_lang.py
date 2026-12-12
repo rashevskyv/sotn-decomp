@@ -1441,6 +1441,16 @@ def local_records():
     PRESS START, Now Loading, the title background, the game-over picture). Same records as art.bin; they go into the pack as they are. None if it is missing."""
     p = os.path.join(LDIR, "local", "art.bin")
     if not os.path.isfile(p):
+        # a linked worktree has no ignored files: take the main checkout's.
+        # Without it the title stays stock and the HD title (named by the uk
+        # pixels) does not match (owner, 0.8.246)
+        import subprocess
+        try:
+            git = subprocess.run(["git", "-C", LDIR, "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True)
+            p = os.path.join(os.path.dirname(git.stdout.strip()), "tools", "lang", LANG, "local", "art.bin")
+        except OSError:
+            pass  # no git (a source zip): the note below
+    if not os.path.isfile(p):
         print(f"art: no {LANG}/local/art.bin: the title logo, PRESS START, Now Loading, the title background and the game-over picture stay stock")
         return []
     data = open(p, "rb").read()

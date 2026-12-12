@@ -1865,11 +1865,24 @@ void Update(void) {
                 break;
             }
         }
+#ifdef PLATFORM_PSYZ
+        // PC: back from the first file select screen to the title menu
+        else if (g_pads[0].tapped & (PAD_MENU_BACK | PAD_CIRCLE)) {
+            g_api.PlaySfx(SET_UNK_80); // stop the music: the fade waits
+            g_SelTitleReturn = 1;
+            g_GameEngineStep = Upd_Eng_3;
+        }
+#endif
         break;
     case Upd_Eng_3:
         func_801AD590();
         func_801AD490();
         if (func_801ACEC0()) {
+#ifdef PLATFORM_PSYZ
+            // as the Upd_Eng_18 exit: drop the menu's prims and anim sets
+            func_801B2D1C();
+            g_api.func_800EA538(0);
+#endif
             SetGameState(Game_Title);
         }
         break;

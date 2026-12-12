@@ -3911,6 +3911,8 @@ int PortMenu_DumpMenu(const char* lang, bool switch_rows) {
 
 // ---- the Options of the title screen (title_options.h) ------------------------
 
+int g_SelTitleReturn; // the file select asks for the title menu (sel.h)
+
 int PortMenu_TitleMenuOn(void) {
     // a recording holds the presses of the menu it was made with: START
     // keeps its old meaning while one runs

@@ -161,6 +161,10 @@ typedef struct {
 } StreamInfo;
 
 extern s32 g_CurrentStream;
+#ifdef PLATFORM_PSYZ
+// in the program, not the overlay: the overlay reloads on the way back
+extern int g_SelTitleReturn; // 1: the title opens its menu without START
+#endif
 
 extern const s32 D_801A7B8C[2];
 extern u_long* g_Cluts[];

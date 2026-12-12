@@ -32,7 +32,7 @@ static const Move richter_moves[] = {
     {532, "Item crash", CRASH, MOVE_CRASH},
     {530, "Blade dash", BLADE, MOVE_BLADE_DASH},
     {527, "Slide kick", SLIDE " " JUMP, MOVE_SLIDE_KICK},
-    {567, "Rebound off enemy", SLIDE " " JUMP " !" ATTACK, MOVE_SLIDE_KICK},
+    {567, "Rebound off enemy", SLIDE " !" JUMP, MOVE_SLIDE_KICK},
     {529, "High jump", HIGH, MOVE_HIGH_JUMP},
     {531, "Subweapon", SUB, MOVE_SUBWEAPON},
     {523, "Whip", ATTACK, MOVE_WHIP, true},

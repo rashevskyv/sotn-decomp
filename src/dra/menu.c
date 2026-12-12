@@ -5405,6 +5405,7 @@ block_4:
             g_IsSelectingEquipment = 0;
 #ifdef PLATFORM_PSYZ
             s_MenuOpenT = g_Timer; // the marquees start again (C92)
+            g_MenuNavigation.cursorMain = 0; // PC: always open on the top row
 #endif
             g_MenuStep = MENU_STEP_OPENED;
         }

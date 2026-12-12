@@ -495,7 +495,11 @@ static bool TitleMenuUpdate(Primitive* prims) {
     bool confirm, back;
 
     if (s_TmState == TM_CLOSED) {
-        if (!(tap & PAD_START) || !PortMenu_TitleMenuOn() || !TmUpload()) {
+        const bool reopen = g_SelTitleReturn != 0;
+
+        g_SelTitleReturn = 0;
+        if (!(reopen || (tap & PAD_START)) || !PortMenu_TitleMenuOn() ||
+            !TmUpload()) {
             return false;
         }
         s_TmState = TM_MAIN;

@@ -1467,7 +1467,12 @@ void RicStepTeleport(void) {
 void RicStepSlideKick(void) {
     // If we are pressing square while in contact with an enemy
     // (as detected in g_Player.unk44), we will bounce back.
+#ifdef PLATFORM_PSYZ
+    // PC: holding the jump button bounces (owner, #40)
+    if (g_Player.padPressed & PAD_CROSS && g_Player.unk44 & 0x80) {
+#else
     if (g_Player.padPressed & PAD_SQUARE && g_Player.unk44 & 0x80) {
+#endif
         PLAYER.step = PL_S_JUMP;
         RicSetAnimation(D_8015555C);
         RicSetSpeedX(FIX(-1.5));
