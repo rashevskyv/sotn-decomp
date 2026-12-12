@@ -174,7 +174,7 @@ def value_variants(row, keys, names):
             out.append(out[0] + [" ", w(265, "Next stage")])
     elif h == "language":
         names = [w(n, en) for n, en in (("P_LANG_EN", "English"), ("P_LANG_UK", "Ukrainian"), ("P_LANG_ES", "Spanish"))]
-        out = [["< ", n, " >"] for n in names] + [["< ", n, " >", " ", w("P_RESTART", "Restart")] for n in names]
+        out = [["< ", n, " >"] for n in names]
     elif h == "voice":
         out = [["< PS1 ", w("P_LANG_EN", "English"), " >"], ["< ", w("P_JAPANESE", "Japanese"), " >"],
                ["< PSP ", w("P_LANG_EN", "English"), " >"]]
@@ -220,8 +220,6 @@ def value_variants(row, keys, names):
             out = [["< " + n[:1].upper() + n[1:] + " >"] for n in key[1]]
         elif kind in ("custom", "action", "category"):
             out = [] if kind != "custom" else [["< ? >"]]
-    if row.get("restart") and out and h != "language":
-        out = out + [out[0] + [" ", w("P_RESTART", "Restart")]]
     return out or []
 
 
