@@ -7,7 +7,12 @@ extern EInit g_EInitCommon;
 extern s32 g_bossDoorsLocked;
 #endif
 
+#ifdef PLATFORM_PSYZ
+// real tables have 2-3+ rows; [2] made UBSan flag valid params >= 2
+extern u16 g_RedDoorTiles[][8];
+#else
 extern u16 g_RedDoorTiles[2][8];
+#endif
 
 static u8 g_eRedDoorUV[][8] = {
     {0xB1, 0xB7, 0xB1, 0xB7, 0x21, 0x21, 0x5F, 0x5F},
