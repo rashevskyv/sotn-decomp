@@ -25,24 +25,24 @@ English: [DATAMAKER.md](DATAMAKER.md). Загальний опис проєкт�
 - Патчені/перекладені образи Saturn (наприклад, *Dracula X Ultimate*) відхиляються, щоб не пошкодити порт. Приймається лише оригінальний японський образ `T-9527G`.
 - Голосові кліпи шукаються всередині PSP-образу за шляхом файлу та перевіряються за SHA-256 (а не за фіксованим зсувом), тож підходять образи EU (`ULES-00841`), USA (`ULUS-10277`) і Кореї (`ULKS-46155`). Відсутні або відмінні кліпи пропускаються, а їхня кількість показується в журналі.
 - Файли `manifest_voice_jp.json` (183 кліпи) та `manifest_voice_pspen.json` (179 кліпів) не постачаються в архіві. Їх можна вибрати в рядку **3b** (файл або папку), або просто покласти поруч із `sotn-datamaker.exe` (чи в папку `voice_manifests\` поруч із ним) — тоді програма знайде їх автоматично.
-- Ця версія Data Maker відповідає версії порту **0.8.245**.
+- Ця версія Data Maker відповідає версії порту **0.8.246**.
 
 ## 2. Де взяти й як розпакувати
 
 1. Завантажте архів гри та архів Data Maker з одного релізу. [Релізи на GitHub](https://github.com/rashevskyv/sotn-decomp/releases).
    - Виберіть архів гри для Windows, Linux, Switch 1 або Switch 2. Розпакуйте його, щоб отримати програму гри.
-   - Для Data Maker на Windows виберіть `sotn-datamaker-0.8.245-win64.zip`.
-2. Клацніть правою кнопкою по `sotn-datamaker-0.8.245-win64.zip` і виберіть **Видобути все... (Extract All...)**.
+   - Для Data Maker на Windows виберіть `sotn-datamaker-0.8.246-win64.zip`.
+2. Клацніть правою кнопкою по `sotn-datamaker-0.8.246-win64.zip` і виберіть **Видобути все... (Extract All...)**.
 3. Розпакуйте **всі** файли в одну папку (тримайте `sotn-datamaker.exe`, `saturn-assets.exe`, `saturn-sfx.exe`, `ffmpeg.exe`, `sotn-assets.exe`, `es-python.exe`, `spanish.zip`, `libfribidi-0.dll`, папку `licenses`, `LICENSE`, `COPYING.LGPLv2.1`, `COPYING.GPLv3` та `THIRD_PARTY.txt` разом в одній папці).
 
-На Linux завантажте натомість `sotn-datamaker-0.8.245-linux-x86_64.tar.gz` і розпакуйте командою `tar xzf sotn-datamaker-0.8.245-linux-x86_64.tar.gz`. Тримайте допоміжні програми для Linux і папку `es-python-lib/` поруч із `sotn-datamaker`. Потрібен Linux x86_64 з glibc 2.39 або новішою (наприклад, Ubuntu 24.04, Debian 13, Fedora 40 чи новіші). Далі див. розділ 5.
+На Linux завантажте натомість `sotn-datamaker-0.8.246-linux-x86_64.tar.gz` і розпакуйте командою `tar xzf sotn-datamaker-0.8.246-linux-x86_64.tar.gz`. Тримайте допоміжні програми для Linux і папку `es-python-lib/` поруч із `sotn-datamaker`. Потрібен Linux x86_64 з glibc 2.39 або новішою (наприклад, Ubuntu 24.04, Debian 13, Fedora 40 чи новіші). Далі див. розділ 5.
 
 Якщо потрібних архівів ще немає, зберіть гру та Data Maker в Ubuntu 24.04. Клонуйте репозиторій із підмодулями й установіть інструменти за README. Команда `python3 build.py --pc-only` збирає гру для Linux. Команда `bash tools/datamaker/build_linux_tar.sh` створює архів Data Maker для Linux у `out/`. [Інструкція зі збирання](../README.uk.md#швидкий-старт).
 
 ## 3. Покрокова інструкція
 
 1. Двічі клацніть `sotn-datamaker.exe`.
-   Відкриється вікно **sotn-native Data Maker (v0.8.245)**.
+   Відкриється вікно **sotn-native Data Maker (v0.8.246)**.
 2. У пункті **1. PlayStation 1 USA disc** натисніть **Browse...** і виберіть `.cue`-файл (наприклад, `Castlevania - Symphony of the Night (USA).cue`).
 3. *(Необов'язково)* У пункті **2. Sega Saturn Japan disc** натисніть **Browse...** і виберіть оригінальний японський `.cue` Saturn (або залиште поле порожнім).
 4. *(Необов'язково)* У пункті **3. PSP Dracula X Chronicles disc** виберіть образ PSP у форматі `.iso` або `.cso`. Для іспанської виберіть європейський диск (`ULES-00841`).
@@ -80,7 +80,7 @@ English: [DATAMAKER.md](DATAMAKER.md). Загальний опис проєкт�
   lang\es\          <-- необов'язково (іспанська, з європейським диском PSP)
 ```
 
-1. Скопіюйте NRO для своєї консолі в `<SD-картка>\switch\sotn-native\`. Файли в релізі мають назви `sotn-0.8.245-switch1.nro` та `sotn-0.8.245-switch2.nro`.
+1. Скопіюйте NRO для своєї консолі в `<SD-картка>\switch\sotn-native\`. Файли в релізі мають назви `sotn-0.8.246-switch1.nro` та `sotn-0.8.246-switch2.nro`.
 2. Безпечно витягніть SD-картку та вставте її в Switch.
 3. Відкрийте **Homebrew Menu** (Альбом або запуск гри з утриманням `R` для повного обсягу пам'яті) і запустіть **sotn-native**.
 
