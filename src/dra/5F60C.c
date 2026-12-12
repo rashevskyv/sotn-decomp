@@ -1755,6 +1755,29 @@ static void Hud_SubIcon(void) {
     LoadImage(&r, (u_long*)icon);
 }
 
+// The Rebound Stone shimmers on the floor, the menu icon is plain blue: draw
+// the pickup's own sprite (bank 3, pose 0x5A of EntityPrizeDrop): the gem in
+// front of the stone. The colours run by the gem's CLUT, as on the floor.
+static void Hud_Stone(Primitive* gem, Primitive* body) {
+    Primitive* prim[] = {gem, body};
+    const u8* rect = g_HudSubRect[SUBWPN_REBNDSTONE];
+    s32 i;
+
+    for (i = 0; i < LEN(prim); i++) {
+        // flags, x, y, w, h, clut, tileset, u0, v0, u1, v1
+        const s16* part = D_800A3B70[ANIMSET_DRA(3)][0x5A] + 1 + 11 * i;
+        const s32 x = rect[0] + rect[2] / 2 + part[1] * rect[2] / 16;
+        const s32 y = rect[1] + rect[2] / 2 + part[2] * rect[2] / 16;
+        Hud_Quad(prim[i], x, y, x + part[3] * rect[2] / 16,
+                 y + part[4] * rect[2] / 16, part[7], part[8],
+                 part[9] - part[7], part[10] - part[8]);
+        prim[i]->tpage = part[6] >> 2;
+        prim[i]->clut = part[5];
+        prim[i]->priority = 0x1F0; // the range Wide_HudShift moves
+        prim[i]->drawMode = DRAW_ABSPOS;
+    }
+}
+
 static void Hud_Layout(void) {
     Primitive* p[HUD_ALL];
     Primitive* prim;
@@ -1785,6 +1808,10 @@ static void Hud_Layout(void) {
     p[0]->y2 = p[0]->y3 = g_HudSubRect[k][1] + g_HudSubRect[k][2];
     sweep = g_Status.subWeapon ? p[1]->p1 : 0; // 1..14 (DrawHudSubweapon)
     p[1]->drawMode = p[2]->drawMode = DRAW_HIDE;
+    if (k == SUBWPN_REBNDSTONE) {
+        p[0]->drawMode = DRAW_HIDE;
+        Hud_Stone(p[1], p[2]);
+    }
     p[HUD_ORB]->priority = 0x1EF; // with the flask: under the sub-weapon icon
     // HP bar: the red copy of the strip, drawn flat (mockup colours)
     prim = p[HUD_HP_BAR];

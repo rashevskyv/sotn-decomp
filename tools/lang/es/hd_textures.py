@@ -15,6 +15,7 @@ the stock ones, so each key is the stock key (the same hash as the en/ file of t
                             are high, so the line is stretched 1.6x here, as the uk one is).
   title_logo_sinfonia       the subtitle of the logo. The "Castlevania" plate is the en HD logo (in git);
                             its "Symphony of the Night" is cleared and "Sinfonia de la noche" put there.
+  gameover_fin_del_juego    "FIN DEL JUEGO", four brightness levels on black -> the game-over letters.
 """
 import os
 import sys
@@ -40,6 +41,9 @@ LABEL_SIZE = (1536, 384)  # 128 x 32 texels at 12x, as the uk and en label files
 PRESS_KEY = "press_start__544_432_32x48_4_6775c752.png"
 PRESS_LINE = (2304, 128)  # 288 x 16 texels at 8x
 PRESS_FILL = 2200         # width of the text in the line
+
+GAMEOVER_ART = "gameover_fin_del_juego.webp"
+GAMEOVER_KEY = "gameover_letters__512_0_64x128_4_c460abc2.png"
 
 # the en HD logo is 2048x870 (512 x 136 texels, undistorted); its subtitle sits in this box,
 # the TM beside it stays
@@ -113,12 +117,33 @@ def logo(out):
     print(LOGO_EN)
 
 
+def gameover(out):
+    """The game draws one 256x32 strip per brightness level, 4 levels: each row of
+    the art goes, at one scale, to the middle of its strip (4x). The art is on
+    black: alpha = the brightest channel, the colour un-premultiplied."""
+    import numpy as np
+    a = np.asarray(Image.open(os.path.join(ART, GAMEOVER_ART)).convert("RGB")).astype(np.float32)
+    al = a.max(axis=2, keepdims=True)
+    al[al < THR] = 0
+    rgb = np.where(al > 0, a * 255 / np.maximum(al, 1), 0)
+    art = Image.fromarray(np.clip(np.dstack([rgb, al]) + 0.5, 0, 255).astype(np.uint8), "RGBA")
+    rows = [content(art.crop((0, art.height * i // 4, art.width, art.height * (i + 1) // 4))) for i in range(4)]
+    k = min(1008 / max(r.width for r in rows), 128 / max(r.height for r in rows))
+    sheet = Image.new("RGBA", (1024, 512), (0, 0, 0, 0))
+    for i, row in enumerate(rows):
+        row = premul_resize(row, (round(row.width * k), round(row.height * k)))
+        sheet.alpha_composite(row, ((1024 - row.width) // 2, i * 128 + (128 - row.height) // 2))
+    sheet.save(os.path.join(out, GAMEOVER_KEY), optimize=True)
+    print(GAMEOVER_KEY)
+
+
 def main():
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
     labels(out)
     press(out)
     logo(out)
+    gameover(out)
 
 
 if __name__ == "__main__":
