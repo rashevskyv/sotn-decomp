@@ -348,10 +348,17 @@ int Main(int argc, char* argv[]) {
             // folder, so a stale file can not replace a packed one.
 #ifdef __SWITCH__
             // es draws its own words with the English letter sheets
+            // the es pictures (tools/lang/es/hd_textures.py) come before en
+            if (g_Lang == PCLANG_ES) {
+                Psyz_HdTexAddDir("romfs:/es");
+            }
             Psyz_HdTexAddDir(g_Lang == PCLANG_UK ? "romfs:/uk" : "romfs:/en");
             Psyz_HdTexAddDir("romfs:/common");
 #else
             int Sotn_HdAddEmbedded(const char* lang);
+            if (g_Lang == PCLANG_ES) {
+                Sotn_HdAddEmbedded("es"); // Spanish pictures before en
+            }
             Sotn_HdAddEmbedded(g_Lang == PCLANG_UK ? "uk" : "en");
             Sotn_HdAddEmbedded("common");
 #endif

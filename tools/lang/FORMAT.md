@@ -222,7 +222,8 @@ linked-in bytes (`.incbin`, `build/<dir>/sotn_textures.c`) on PC and Windows. No
 - `x y w h`: the VRAM rect in halfwords; `bpp` 4, 8 or 16. The whole PNG maps to the whole rect (any size up to 2048).
 - `hash`: FNV-1a 32 of the rect rows in VRAM, as `HashRows` above. With `language = uk` art.bin is already in VRAM,
   so a uk PNG is keyed by the uk picture. `_c<clut8>`: FNV-1a of the 16 or 256 CLUT words; none means any CLUT.
-- Packs: `uk/` (or `en/`) first, then `common/`. A key found first wins. Only `data/textures/play/` (gameplay
+- Packs: `uk/` (or `es/`, then `en/`, for Spanish; or `en/`) first, then `common/`. `es/` holds the Spanish title
+  subtitle, PULSA START and the five file-select labels with the stock keys (Spanish has no 1x art). A key found first wins. Only `data/textures/play/` (gameplay
   experiment) and `data/textures/dump/` stay loose folders next to the program.
 - A rect that has a file but other content logs `[hd] 512 0 256x240 8: hash ... clut ..., no file` once per content.
   To name a new file: save it with hash `00000000`, go to that screen, copy the hash from the log line.

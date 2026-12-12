@@ -40,7 +40,8 @@ UNPLACED = {
 HD_NAME = re.compile(r"^(?P<free>.+?)__(?P<rect>\d+_\d+_\d+x\d+_(?:4|8|16))_(?P<hash>[0-9a-f]{8})"
                      r"(?:_c(?P<clut>[0-9a-f]{8}))?\.png$")
 HD_MAX = 2048
-HD_PACK_DIRS = {"tools/lang/textures/uk", "tools/lang/textures/en", "tools/lang/textures/common"}
+HD_PACK_DIRS = {"tools/lang/textures/uk", "tools/lang/textures/en", "tools/lang/textures/es",
+                "tools/lang/textures/common"}
 NO_GIT_EXT = (".pcm", ".mp3", ".flac", ".at3", ".at9", ".wav", ".ogg", ".xa")
 NO_GIT_NAMES = ("art.bin", "ps1vram_uk.bin")
 
@@ -410,7 +411,7 @@ def pack_dirs(o):
     root = o.get("textures")
     if not root:
         raise Skip("no --textures folder (the HD packs are local)")
-    dirs = {d: os.path.join(root, d) for d in ("uk", "en", "common") if os.path.isdir(os.path.join(root, d))}
+    dirs = {d: os.path.join(root, d) for d in ("uk", "en", "es", "common") if os.path.isdir(os.path.join(root, d))}
     if not dirs:
         raise Skip(f"no uk/, en/ or common/ in {root}")
     return dirs
