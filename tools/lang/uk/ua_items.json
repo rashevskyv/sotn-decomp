@@ -53,6 +53,14 @@
     "No free file for": "Немає місця для",
     "a cheat save．": "гри з читами．"
   },
+  "SHOP_DESC": {
+    "Basic map of Dracula’s castle": "Базова карта замку Дракули",
+    "Contains ””Dark Metamorphosis””": "Містить «Темну метаморфозу»",
+    "Contains ””Summon Spirit””": "Містить «Виклик духа»",
+    "Contains ””Hellfire””": "Містить «Пекельне полум’я»",
+    "Contains ””Tetra Spirits””": "Містить «Тетрадух»",
+    "Contains ””Soul Steal””": "Містить «Крадіжку душ»"
+  },
   "MSGBOX": {
     "Magically sealed\\x81\\x44": "Запечатано магією.",
     "Mist could pass\\x81\\x44": "Пройде лише туман.",

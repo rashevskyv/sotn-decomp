@@ -53,6 +53,14 @@
   "No free file for": "Sin archivo libre",
   "a cheat save．": "para trucos．"
  },
+ "SHOP_DESC": {
+  "Basic map of Dracula’s castle": "Mapa básico del castillo de Drácula",
+  "Contains ””Dark Metamorphosis””": "Contiene «Metamorfosis oscura»",
+  "Contains ””Summon Spirit””": "Contiene «Invoca-espíritu»",
+  "Contains ””Hellfire””": "Contiene «Fuego del infierno»",
+  "Contains ””Tetra Spirits””": "Contiene «Tetra-espíritu»",
+  "Contains ””Soul Steal””": "Contiene «Roba-almas»"
+ },
  "MSGBOX": {
   "Magically sealed\\x81\\x44": "Sellado por magia.",
   "Mist could pass\\x81\\x44": "La niebla podría pasar.",

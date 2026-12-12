@@ -1888,11 +1888,13 @@ def cmd_pack(_args):
         assert not bad, f"ua_items.json MSGBOX {en}: {bad}"
         entries[(TABLES.index("OTHER_SJIS"), fnv(raw), NO_INDEX)] = (FONT["sjis"], 0, data)
     for table, rows in items.items():
+        shop = table == "SHOP_DESC"  # the library shop lines (Shift-JIS, any width): OTHER_SJIS
+        table = "OTHER_SJIS" if shop else table
         font = "cell" if table in ("EQUIP_NAME", "ENEMY") else "sjis"
         for en, text in rows.items():
             data, bad = enc_cells(text, menu=table == "EQUIP_NAME") if font == "cell" else enc_bios(text)
             assert not bad, f"ua_items.json {en}: {bad}"
-            assert table != "OTHER_SJIS" or len(text) <= 18, f"ua_items.json {en}: wider than the save box"
+            assert shop or table != "OTHER_SJIS" or len(text) <= 18, f"ua_items.json {en}: wider than the save box"
             key = (TABLES.index(table), fnv(stock_bytes(font, en)), NO_INDEX)
             assert table != "ENEMY" or key not in entries, f"ua_items.json ENEMY {en}: name already in the table"
             entries[key] = (FONT[font], 0, data)
