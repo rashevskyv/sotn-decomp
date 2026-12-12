@@ -184,6 +184,21 @@ static inline int Wide_EdgeY(int scroll, int lo, int hi, int cy0, int cy1,
     return scroll;
 }
 
+// NO0 room 0 (6x3 screens, no bars): three long halls and two shafts, left of
+// the x 336 camera gates (top and middle floor) and right of the x 1272 ones
+// (middle and bottom). In a hall the camera row is fixed, from the player's
+// place alone: the gates lock it only once the player has crossed one. The
+// rows are the shaft camera's on that floor (top and bottom: its C95 limits),
+// so a gate crossing does not move the view. -1: a shaft, the camera follows.
+static inline int Wide_No0HallY(int px, int py) {
+    int floor = py < 256 ? 0 : py < 512 ? 1 : 2;
+
+    if ((px < 336 && floor < 2) || (px >= 1272 && floor > 0)) {
+        return -1;
+    }
+    return floor == 0 ? 16 : floor == 1 ? 255 : 511;
+}
+
 // The PS1 bar at the room edge on one side, a camera lock inside the room on
 // the other, and a range too short to trim the bar (Wide_ClampTallY): the
 // view shows the room rows under the bar and keeps the PS1 scroll, so no bar

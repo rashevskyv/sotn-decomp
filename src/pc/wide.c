@@ -107,11 +107,15 @@ static bool Wide_IsSt0PrologueRoom(void) {
     return g_StageId == STAGE_ST0 && g_Tilemap.left == 0 && g_Tilemap.top == 2;
 }
 
+// Room origins, which are stable even when the camera locks to one floor.
+static bool Wide_IsNo0HallRoom(void) {
+    return g_StageId == STAGE_NO0 && g_Tilemap.left == 21 &&
+           g_Tilemap.top == 34;
+}
+
 static bool Wide_RoomShowsFullHeight(void) {
-    // Room origins, which are stable even when the camera locks to one floor.
     return Wide_Is16x9() &&
-           ((g_StageId == STAGE_NO0 && g_Tilemap.left == 21 &&
-             g_Tilemap.top == 34) ||
+           (Wide_IsNo0HallRoom() ||
             (g_StageId == STAGE_CEN && g_Tilemap.left == 31 &&
              g_Tilemap.top == 30));
 }
@@ -435,6 +439,12 @@ int Wide_ClampStageY(int scroll, int lo, int hi, int* hold) {
     }
     y0 = MAX(y0, 0);
     y1 = MIN(y1, DISP_STAGE_H);
+    if (Wide_Is16x9() && Wide_IsNo0HallRoom()) {
+        top = Wide_No0HallY(g_PlayerX, g_PlayerY);
+        if (top >= 0) {
+            return top;
+        }
+    }
     // An interior camera limit has no PS1 bar on its side.
     in_top = g_Tilemap.y > 0;
     in_bottom = g_Tilemap.height < g_Tilemap.vSize * 256;

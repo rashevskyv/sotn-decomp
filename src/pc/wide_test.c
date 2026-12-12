@@ -188,6 +188,22 @@ static void view_rule(void) {
     assert(v.clip0 == 10 && v.clip1 == 240);
 }
 
+// NO0 room 0: a jump in a hall and a gate crossing keep the camera row
+static void no0_halls(void) {
+    // a jump: every player row of a floor gives the same camera row
+    for (int py = 40; py <= 135; py++) {
+        assert(Wide_No0HallY(700, py) == 16);
+        assert(Wide_No0HallY(700, py + 256) == 255);
+        assert(Wide_No0HallY(700, py + 512) == 511);
+    }
+    // the shafts follow the player: left top and middle, right middle and low
+    assert(Wide_No0HallY(335, 135) == -1 && Wide_No0HallY(335, 391) == -1);
+    assert(Wide_No0HallY(1272, 391) == -1 && Wide_No0HallY(1272, 647) == -1);
+    // the halls past the shafts' columns
+    assert(Wide_No0HallY(336, 391) == 255 && Wide_No0HallY(1271, 647) == 511);
+    assert(Wide_No0HallY(1500, 135) == 16 && Wide_No0HallY(100, 647) == 511);
+}
+
 int main(void) {
     int x, y, w, h;
 
@@ -438,6 +454,7 @@ int main(void) {
     width_generation();
     view_rule();
     edge_rows();
+    no0_halls();
     puts("wide_test ok");
     return 0;
 }
