@@ -17,6 +17,8 @@ int PortMenu_TitleRows(void);   // the rows of the open page it may show
 int PortMenu_TitleConfirm(int row);
 // one submenu up: the row that opened it; -1: this is "title_options"
 int PortMenu_TitleBack(void);
+int PortMenu_TitleRestartPending(void); // 1: a setting needs a restart
+int PortMenu_TitleRestart(void);        // 0: it could not restart
 // 1: menu.json "title_fonts" gives this part (TITLE_ROW_*) the serif font,
 // 0: the gothic one
 int PortMenu_TitleSerif(int part);

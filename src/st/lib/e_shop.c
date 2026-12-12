@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "lib.h"
+#ifdef PLATFORM_PSYZ
+#include "../../pc/wide.h" // Wide_MarqueeOff: the scroll of a long line
+#endif
 
 // An inventory item consists of a category, which affects
 // how the other fields are interpretted, an "unlock level",
@@ -3862,39 +3865,93 @@ static const char* D_us_8018168C[] = {
 #endif
 
 #ifdef PLATFORM_PSYZ
-// The description line in the menu font: the 12x16 text (ASCII letters, else
-// Shift-JIS) as atlas cells (Lang_SjisCell) at an 8 texel pitch, from
-// texel 8 of the bar's texture (VRAM 0, 0x180: 240 texels, 22 rows, prim
-// 4). The line goes on in a second strip of SHOP_DESC_W2 texels at
-// SHOP_DESC_V2 (prim 7, right of prim 4 on the wider bar). One ink: the
-// 12x16 font's own (a dash's middle).
+// The description line, in the 12x16 text of the BIOS font (en) or the menu
+// font's cells (uk, es; ASCII letters, else Shift-JIS through Lang_SjisCell),
+// drawn into a texel line of two strips: from texel 8 of the bar's texture
+// (VRAM 0, 0x180: 240 texels, 22 rows, prim 4), going on in a second strip
+// of SHOP_DESC_W2 texels at SHOP_DESC_V2 (prim 7, right of prim 4 on the
+// wider bar). A line wider than the bar (SHOP_DESC_CLIP) scrolls like a
+// Pocket name (Wide_MarqueeOff): the line is drawn again at each offset.
 #define SHOP_DESC_V2 0x198
 #define SHOP_DESC_W2 0x80
 #define SHOP_DESC_ROW 6 // the cell's first row in the 22 of the bar
-static void ShopDescLine(const char* str) {
-    static u8 line[22][(0xF0 + SHOP_DESC_W2) / 2];
-    static u8 a[22][0xF0 / 2], b[22][SHOP_DESC_W2 / 2];
-    static s32 ink;
-    RECT r;
-    u8 rows[44];
-    s32 x, y, i, c, ch;
+#define SHOP_DESC_X0 8  // the left margin (texels)
+#define SHOP_DESC_BUF (0xF0 + SHOP_DESC_W2)
+#define SHOP_DESC_CLIP MIN(0xF0 + 2 * SHOP_DESC_W - SHOP_DESC_X0, SHOP_DESC_BUF)
 
-    if (!ink) {
-        const u8* g = (const u8*)g_api.func_80106A28(0x815C, 1);
+static u8 shopLine[22][SHOP_DESC_BUF / 2];
+static const char* shopDesc; // the line on the bar
+static s32 shopDescOff;      // the offset drawn now, -1: none yet
+static s32 shopDescOver;     // texels the line reaches past the bar
+static u32 shopDescT;        // frames since the line was set
+
+static void ShopDescPix(s32 x, s32 y, s32 nib, s32 clipR) {
+    if (nib && x >= SHOP_DESC_X0 && x < clipR) {
+        u8* p = &shopLine[y][x / 2];
+        *p = (*p & ~(15 << (x & 1) * 4)) | nib << (x & 1) * 4;
+    }
+}
+
+// The BIOS glyph of ch as the stock func_us_801B0C40 sets it: copied (the
+// stock shifts the font's own copy), left blank columns cut. Returns the
+// advance in bytes (2 texels).
+static s32 ShopDescBios(s32 ch, u8 g[16 * 6], s32 space) {
+    const u8* src = (const u8*)g_api.func_80106A28(ch, 1);
+    s32 i, j, w = 0, cut;
+
+    for (i = 0; i < 16 * 6; i++) {
+        g[i] = src[i];
+    }
+    for (cut = 0; ch != 0x8140 && cut < 6; cut++) {
+        for (i = 0; i < 16 && !g[i * 6]; i++) {
+        }
+        if (i != 16) {
+            break;
+        }
+        for (i = 0; i < 16; i++) {
+            for (j = 0; j < 5; j++) {
+                g[i * 6 + j] = g[i * 6 + j + 1];
+            }
+            g[i * 6 + 5] = 0;
+        }
+    }
+    for (i = 0; i < 16; i++) {
+        for (j = 0; j < 6; j++) {
+            if (g[i * 6 + j] && w < j) {
+                w = j;
+            }
+        }
+    }
+    for (i = 0; i < 16 && !(g[w + i * 6] & 0xF0); i++) {
+    }
+    w += i != 16;
+    w += w < 6;
+    return w + space;
+}
+
+// Draws str from texel SHOP_DESC_X0 - off, only texels SHOP_DESC_X0 ..
+// clipR - 1 (write 0: only measures). Returns the texel after the last cell.
+static s32 ShopDescDraw(const char* str, s32 off, s32 clipR, s32 write) {
+    static s32 ink;
+    u8 rows[44], g[16 * 6];
+    s32 menu = LANG_MENU_FONT_ON();
+    s32 x = SHOP_DESC_X0 - off, y, i, c, ch, space;
+
+    if (menu && !ink) {
+        const u8* b = (const u8*)g_api.func_80106A28(0x815C, 1);
         for (i = 0; i < 16 * 6; i++) {
-            ink = MAX(ink, MAX(g[i] & 15, g[i] >> 4));
+            ink = MAX(ink, MAX(b[i] & 15, b[i] >> 4));
         }
         ink = ink ? ink : 15;
     }
-    for (y = 0; y < 22; y++) {
-        for (i = 0; i < LEN(line[0]); i++) {
-            line[y][i] = 0;
-        }
-    }
-    for (x = 8; (u8)*str >= 8 && x + 8 <= LEN(line[0]) * 2; x += 8) {
+    while ((u8)*str >= 8) {
         ch = (u8)*str++;
         if (ch == '@') {
             break;
+        }
+        space = 0;
+        if (ch == ' ') {
+            space = 2;
         }
         if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
               ch == ' ')) {
@@ -3902,33 +3959,91 @@ static void ShopDescLine(const char* str) {
             if (ch == 0x8168) {
                 str += 2; // the stock ”” pair is one mark
             }
+            space = ch == 0x8140 ? 2 : 0;
         }
-        c = Lang_SjisCell(ch);
-        if (c <= 0) {
+        if (menu) {
+            c = Lang_SjisCell(ch);
+            if (write && c > 0) {
+                Lang_MenuCellRows(c, rows);
+                for (y = 0; y < 11; y++) {
+                    for (i = 0; i < 8; i++) {
+                        ShopDescPix(x + i, SHOP_DESC_ROW + y,
+                                    (rows[y * 4 + i / 2] >> (i & 1) * 4 & 15)
+                                        ? ink
+                                        : 0,
+                                    clipR);
+                    }
+                }
+            }
+            x += 8;
             continue;
         }
-        Lang_MenuCellRows(c, rows);
-        for (y = 0; y < 11; y++) {
-            for (i = 0; i < 8; i++) {
-                if (rows[y * 4 + i / 2] >> (i & 1) * 4 & 15) {
-                    line[SHOP_DESC_ROW + y][(x + i) / 2] |=
-                        ink << ((x + i) & 1) * 4;
+        if (ch >= 'a' && ch <= 'z') {
+            ch += 0x8220;
+        } else if (ch >= 'A' && ch <= 'Z') {
+            ch += 0x821F;
+        } else if (ch == ' ') {
+            ch = 0x8140;
+        }
+        c = ShopDescBios(ch, g, space);
+        if (write) {
+            for (y = 0; y < 16; y++) {
+                for (i = 0; i < 12; i++) {
+                    ShopDescPix(x + i, 4 + y, g[y * 6 + i / 2] >> (i & 1) * 4 & 15,
+                                clipR);
                 }
             }
         }
+        x += c * 2;
     }
+    return x;
+}
+
+static void ShopDescUpload(s32 off) {
+    static u8 a[22][0xF0 / 2], b[22][SHOP_DESC_W2 / 2];
+    RECT r;
+    s32 y, i;
+
+    for (y = 0; y < 22; y++) {
+        for (i = 0; i < LEN(shopLine[0]); i++) {
+            shopLine[y][i] = 0;
+        }
+    }
+    ShopDescDraw(shopDesc, off, SHOP_DESC_CLIP, 1);
     for (y = 0; y < 22; y++) {
         for (i = 0; i < LEN(a[0]); i++) {
-            a[y][i] = line[y][i];
+            a[y][i] = shopLine[y][i];
         }
         for (i = 0; i < LEN(b[0]); i++) {
-            b[y][i] = line[y][LEN(a[0]) + i];
+            b[y][i] = shopLine[y][LEN(a[0]) + i];
         }
     }
     setRECT(&r, 0, 0x180, 0xF0 / 4, 22);
     LoadImage(&r, (u_long*)a);
     setRECT(&r, 0, SHOP_DESC_V2, SHOP_DESC_W2 / 4, 22);
     LoadImage(&r, (u_long*)b);
+    shopDescOff = off;
+}
+
+static void ShopDescLine(const char* str) {
+    s32 over = ShopDescDraw(str, 0, SHOP_DESC_CLIP, 0) - SHOP_DESC_CLIP;
+
+    shopDesc = str;
+    shopDescT = 0;
+    shopDescOver = over <= 0 ? 0 : over < 8 ? 8 : over;
+    ShopDescUpload(0);
+}
+
+// each frame of the open bar: a line wider than the bar scrolls
+static void ShopDescTick(void) {
+    s32 off;
+
+    if (shopDesc && shopDescOver) {
+        off = Wide_MarqueeOff(shopDescOver, shopDescT++);
+        if (off != shopDescOff) {
+            ShopDescUpload(off);
+        }
+    }
 }
 
 // prim 7 (the second strip) right of prim 4 (the first), at its scale
@@ -3948,7 +4063,7 @@ static void ShopDescB(Primitive* prim) {
     b->y1 = prim->y1;
     b->y2 = prim->y2;
     b->y3 = prim->y3;
-    b->drawMode = LANG_MENU_FONT_ON() ? prim->drawMode : DRAW_HIDE;
+    b->drawMode = prim->drawMode;
 }
 #endif
 
@@ -3985,7 +4100,7 @@ void func_us_801B4ED4(s16 index, u16 arg1) {
                             g_api.relicDefs[itemId].iconPalette, 0x1F);
         break;
     case INVENTORY_DOCUMENT:
-        desc = D_us_8018168C[itemId];
+        desc = LANG_SJIS(D_us_8018168C[itemId]);
         if (itemId) {
             itemId = 0x112;
         } else {
@@ -4000,10 +4115,8 @@ void func_us_801B4ED4(s16 index, u16 arg1) {
     unused = &g_Pix[0][0x1000];
     itemId = 2;
 #ifdef PLATFORM_PSYZ
-    if (LANG_MENU_FONT_ON()) {
-        ShopDescLine(desc);
-        return;
-    }
+    ShopDescLine(desc);
+    return;
 #endif
     func_us_801B0C40(&g_Pix[0][0x800], desc, 2, 0x184, 0x7E);
 }
@@ -4212,6 +4325,11 @@ void func_us_801B5068(Entity* self) {
             func_us_801B4ED4(self->ext.et_801B6F30.unk80, tempEntity->params);
             self->step_s = 0;
         }
+#ifdef PLATFORM_PSYZ
+        if (!self->step_s) {
+            ShopDescTick();
+        }
+#endif
         if ((g_CutsceneFlags & 0x400) == 0) {
             prim->drawMode = DRAW_HIDE;
             SetStep(7);

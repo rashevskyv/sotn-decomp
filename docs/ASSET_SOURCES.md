@@ -140,7 +140,7 @@ See [MENU_JSON.md](MENU_JSON.md) for the exact list of files in `disks/titlemenu
 ## HD pictures (loose PNG / packed `.hdt`)
 
 Loader name: `<free text>__<x>_<y>_<w>x<h>_<bpp>_<hash8>[_c<clut8>].png` (see `tools/lang/FORMAT.md`).
-Search order: `uk/` (for Ukrainian) or `en/` (for English and Spanish) first, then `common/`.
+Search order: `uk/` (for Ukrainian), `es/` then `en/` (for Spanish) or `en/` (for English) first, then `common/`.
 Rule: a picture with words goes to `uk/` and `en/`. A picture without words goes to `common/`.
 The HD packs are in git: `tools/lang/textures/{uk,en,common}` (PNG and `.hdt`). The build embeds `.hdt` (or `.png` when no `.hdt` exists) into the binary (`sotn_textures.c` on PC/Windows, RomFS on Switch); loose overrides can be placed in `data/textures/play/`. The owner decided that this art (including upscales of stock art) ships with the repository.
 Other files in `data/textures/` (`dump/` from HD DUMP, `play/`, `_bak_*`) are local and never in git.
@@ -156,6 +156,7 @@ The loader takes the `.hdt` before the `.png` of the same name. The `.png` stays
 | common: menu plaque, save cell | 2 | redraws | step 102a |
 | common: button marks (PS, Xbox, Switch), gothic ABC sheet | 7 | vector drawing; redraw | steps 102b, 103 |
 | uk: title background, logo, PRESS START, loading, game over, prologue title | 9 | `tools/lang/uk/hd_textures.py` from `tools/lang/uk/local/` | steps before 98 |
+| es: title logo subtitle "Sinfonía de la noche" (on the en logo), PULSA START, five file select labels (Elegir, Cambiar, Copiar, Borrar, Escribir) | 7 | `tools/lang/es/hd_textures.py` from `tools/lang/es/art/*.webp`. The three pictures are AI-generated and were provided by the project owner (with their own alpha). Spanish has no 1x art: the keys are the stock keys, and with HD off the stock English art stays | 2026-12-12 |
 | uk and en: stage banners (13 x 2 CLUT files) and the ST0 card | 27 each | Monotype Corsiva at 8x | step 103 |
 | uk and en: file select windows (2), five labels, gothic sheet, 1792 card | 9 each | redraws | step 103 (en windows: step 109) |
 | common: HUD digits (stock pixels at 8x, no smoothing; hearts flicker CLUT) | 2 | `tools/hud_digits.py <F_GAME.BIN> <game>/data/textures/common` | hud branch |

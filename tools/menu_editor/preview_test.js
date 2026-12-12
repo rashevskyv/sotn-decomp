@@ -171,14 +171,14 @@ for (const lang of ['en', 'uk', 'es']) {
   set('voice', 'both', 'psp'); ok(val('voice_set') === '< PSP English >');
   M.resetDefault(doc, 'voice'); ok(val('voice_set') === '< PS1 English >' && !P.value(doc, 'voice_set', 'en', 'pc').assumes);
   ok(/The preview assumes the selected voice clips are installed/.test(page) && !/\(scale, aspect, voice\.\.\.\)/.test(page), 'the note of the page');
-  // the language: no override shows the viewed language (as the dump); an override shows its word, and a restart when it is not the viewed one
+  // the language: no override shows the viewed language (as the dump); an override shows its word (the restart is told by the help line)
   // a language by its name in the viewed language, never its code (owner)
   const langVal = (l, i, en) => P.toDump(l, P.add(P.word(P.add([], l, '< '), l, P.D.P.P_LANG_EN + i, en), l, ' >'));
   ok(['en', 'uk', 'es'].every((l, i) => val('language', l) === langVal(l, i, ['English', 'Ukrainian', 'Spanish'][i])), 'no override: the viewed language');
   ok(!/< (EN|UK|ES) >/.test(val('language', 'en')), 'no language code');
   set('language', 'pc', 'es');
-  ok(val('language', 'en', 'pc') === '< Spanish > Restart', val('language', 'en', 'pc'));
-  ok(val('language', 'es', 'pc') === langVal('es', 2, 'Spanish') && val('language', 'en', 'switch') === '< English >', 'es default: no restart in es, none on the Switch');
+  ok(val('language', 'en', 'pc') === '< Spanish >', val('language', 'en', 'pc'));
+  ok(val('language', 'es', 'pc') === langVal('es', 2, 'Spanish') && val('language', 'en', 'switch') === '< English >', 'es default in es, English on the Switch');
   // a row that a saved layout moved, renamed or rewired shows by its handler, not by its id or ini key
   const d2 = M.def();
   d2.rows.look_stick_range_px.ini = 'stick_dead'; d2.rows.moved = { ...d2.rows.rumble_balance }; delete d2.rows.rumble_balance;
