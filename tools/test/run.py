@@ -146,9 +146,13 @@ def t_full_map_clip(_o):
     src = (repo / "src/dra/624DC.c").read_text(encoding="utf-8")
     quad = re.search(r"^void FullMap_AddQuad\(.*?^\}", src, re.M | re.S)[0]
     src = (repo / "src/pc/port_menu.c").read_text(encoding="utf-8")
-    zoom = re.search(r"^void FullMap_Input\(.*?^\}", src, re.M | re.S)[0]
+    parts = [quad] + [
+        re.search(rf"^{head}\(.*?^\}}", src, re.M | re.S)[0]
+        for head in ("static void ZoomFullMap", "void FullMap_Input",
+                     "static void MapSpace", "static int TexPos")
+    ]
     with tempfile.TemporaryDirectory() as tmp:
-        (Path(tmp) / "full_map_impl.inc").write_text(quad + "\n" + zoom, encoding="utf-8")
+        (Path(tmp) / "full_map_impl.inc").write_text("\n".join(parts), encoding="utf-8")
         exe = os.path.join(tmp, "full_map_clip")
         r = sh([cc, "-std=c99", "-Wall", "-Wextra", "-Werror",
                 "-Isrc/pc", "-I" + tmp, "-I" + str(psyz / "src"),
@@ -157,7 +161,7 @@ def t_full_map_clip(_o):
         assert r.returncode == 0, r.stderr
         r = sh([exe])
         assert r.returncode == 0, r.stderr
-    return "map and markers stay inside the frame; zoom follows the warp selection"
+    return "map stays in the frame; stick, zoom, warp focus and even walls"
 
 
 def t_wide_decide(_o):

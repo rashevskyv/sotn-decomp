@@ -2,75 +2,138 @@
 #ifndef SOTN_FULL_MAP_H
 #define SOTN_FULL_MAP_H
 
-// Coordinates and pan use 1/1024 of a frame pixel.
-typedef struct FullMapView {
-    int scale, x, y, inverted;
-} FullMapView;
+enum {
+    FULL_MAP_ONE = 1, FULL_MAP_MAX = 3,
+    FULL_MAP_W = 256, FULL_MAP_H = 240, FULL_MAP_CLIP_INSET = 1,
+    FULL_MAP_TEXELS = 256,
+};
 
-enum { FULL_MAP_ONE = 1024, FULL_MAP_MAX = 3072 };
+typedef struct FullMapBounds {
+    int left, top, right, bottom;
+} FullMapBounds;
+
+typedef struct FullMapView {
+    int scale, x, y, inverted; // offsets are in source texels
+    int remainderX, remainderY;
+    FullMapBounds bounds; // unscaled frame coordinates, exclusive right/bottom
+} FullMapView;
 
 static inline int FullMap_ClampInt(int v, int lo, int hi) {
     return v < lo ? lo : v > hi ? hi : v;
 }
 
-static inline int FullMap_Base(int p, int center, int scale) {
-    return center * FULL_MAP_ONE + (p - center) * scale;
-}
-
-static inline void FullMap_Clamp(FullMapView* v) {
-    if (v->scale == FULL_MAP_ONE) {
-        v->x = v->y = 0;
-        return;
-    }
-    int top = v->inverted ? -15 : 1;
-    int bottom = v->inverted ? 240 : 256;
-    int ymin = 240 * FULL_MAP_ONE - FullMap_Base(bottom, 120, v->scale);
-    int ymax = (v->inverted ? 0 : 1) * FULL_MAP_ONE -
-               FullMap_Base(top, 120, v->scale);
-    int xmin = 255 * FULL_MAP_ONE - FullMap_Base(255, 128, v->scale);
-    int xmax = -FullMap_Base(0, 128, v->scale);
-    v->x = FullMap_ClampInt(v->x, xmin, xmax);
-    v->y = FullMap_ClampInt(v->y, ymin, ymax);
+static inline int FullMap_Floor(int n, int d) {
+    return (n < 0 ? n - (d - 1) : n) / d;
 }
 
 static inline void FullMap_Reset(FullMapView* v, int inverted) {
-    v->scale = FULL_MAP_ONE;
-    v->x = v->y = 0;
-    v->inverted = inverted;
+    *v = (FullMapView){
+        .scale = FULL_MAP_ONE, .inverted = inverted,
+        .bounds = {0, inverted ? -15 : 1, 256, inverted ? 241 : 257},
+    };
+}
+
+// The map page is 4 bpp. An empty page keeps the default bounds.
+static inline void FullMap_SetBounds(FullMapView* v, const unsigned char* page) {
+    int left = FULL_MAP_TEXELS, top = FULL_MAP_TEXELS, right = 0, bottom = 0;
+    for (int y = 0; y < FULL_MAP_TEXELS; y++) {
+        for (int x = 0; x < FULL_MAP_TEXELS; x++) {
+            int pair = page[(y * FULL_MAP_TEXELS + x) / 2];
+            if ((pair >> (4 * (x & 1)) & 15) == 0) {
+                continue;
+            }
+            if (x < left) {
+                left = x;
+            }
+            if (x >= right) {
+                right = x + 1;
+            }
+            if (y < top) {
+                top = y;
+            }
+            bottom = y + 1;
+        }
+    }
+    if (right > left) {
+        v->bounds = v->inverted
+                        ? (FullMapBounds){256 - right, 241 - bottom,
+                                          256 - left, 241 - top}
+                        : (FullMapBounds){left, top + 1, right, bottom + 1};
+    }
+}
+
+// If the revealed span fits, keep it inside the view. Otherwise keep the
+// view inside that span. Rounding the limits keeps pan on the texel grid.
+static inline int FullMap_ClampAxis(int offset, int first, int last,
+                                    int extent, int scale) {
+    int start = FULL_MAP_CLIP_INSET, end = extent - FULL_MAP_CLIP_INSET;
+    int a = start - first * scale, b = end - last * scale;
+    int lo = a < b ? a : b, hi = a < b ? b : a;
+    int minOffset = -FullMap_Floor(-lo, scale);
+    int maxOffset = FullMap_Floor(hi, scale);
+    if (maxOffset < minOffset) {
+        return maxOffset;
+    }
+    return FullMap_ClampInt(offset, minOffset, maxOffset);
+}
+
+static inline void FullMap_Clamp(FullMapView* v) {
+    v->x = FullMap_ClampAxis(v->x, v->bounds.left, v->bounds.right,
+                            FULL_MAP_W, v->scale);
+    v->y = FullMap_ClampAxis(v->y, v->bounds.top, v->bounds.bottom,
+                            FULL_MAP_H, v->scale);
 }
 
 static inline void FullMap_Pan(FullMapView* v, int dx, int dy) {
-    v->x += dx * FULL_MAP_ONE;
-    v->y += dy * FULL_MAP_ONE;
-    FullMap_Clamp(v);
-}
-
-static inline void FullMap_Zoom(FullMapView* v, int scale, int x, int y) {
-    int old = v->scale;
-    scale = FullMap_ClampInt(scale, FULL_MAP_ONE, FULL_MAP_MAX);
-    v->x = (int)((long long)(v->x + (128 - x) * FULL_MAP_ONE) * scale / old) -
-           (128 - x) * FULL_MAP_ONE;
-    v->y = (int)((long long)(v->y + (120 - y) * FULL_MAP_ONE) * scale / old) -
-           (120 - y) * FULL_MAP_ONE;
-    v->scale = scale;
+    if (v->scale == FULL_MAP_ONE) {
+        return;
+    }
+    dx += v->remainderX;
+    dy += v->remainderY;
+    v->x += dx / v->scale;
+    v->y += dy / v->scale;
+    v->remainderX = dx % v->scale;
+    v->remainderY = dy % v->scale;
     FullMap_Clamp(v);
 }
 
 static inline int FullMap_Point(const FullMapView* v, int p, int vertical) {
-    int center = vertical ? 120 : 128;
-    int pos = FullMap_Base(p, center, v->scale) + (vertical ? v->y : v->x);
-    // Floor on both sides of the frame so a one-pixel pan also moves
-    // off-screen vertices by one pixel.
-    return (pos < 0 ? pos - (FULL_MAP_ONE - 1) : pos) / FULL_MAP_ONE;
+    return (p + (vertical ? v->y : v->x)) * v->scale;
 }
 
 static inline int FullMap_Unpoint(const FullMapView* v, int p, int vertical) {
-    int center = vertical ? 120 : 128;
-    return center + ((p - center) * FULL_MAP_ONE -
-                     (vertical ? v->y : v->x)) / v->scale;
+    return FullMap_Floor(p, v->scale) - (vertical ? v->y : v->x);
 }
 
-enum { FULL_MAP_W = 256, FULL_MAP_H = 240, FULL_MAP_CLIP_INSET = 1 };
+static inline int FullMap_ZoomAnchor(
+    int first, int last, int offset, int scale, int extent) {
+    first = FullMap_ClampInt((first + offset) * scale, 0, extent);
+    last = FullMap_ClampInt((last + offset) * scale, 0, extent);
+    return (first + last) / 2;
+}
+
+static inline void FullMap_Zoom(FullMapView* v, int direction) {
+    int old = v->scale;
+    int next = FullMap_ClampInt(old + direction, FULL_MAP_ONE, FULL_MAP_MAX);
+    if (next == old) {
+        return;
+    }
+    if (next == FULL_MAP_ONE) {
+        v->x = v->y = 0;
+    } else {
+        int ax = FullMap_ZoomAnchor(
+            v->bounds.left, v->bounds.right, v->x, old, FULL_MAP_W);
+        int ay = FullMap_ZoomAnchor(
+            v->bounds.top, v->bounds.bottom, v->y, old, FULL_MAP_H);
+        v->x += (ax + next / 2) / next - (ax + old / 2) / old;
+        v->y += (ay + next / 2) / next - (ay + old / 2) / old;
+    }
+    v->scale = next;
+    v->remainderX = v->remainderY = 0;
+    if (next != FULL_MAP_ONE) {
+        FullMap_Clamp(v);
+    }
+}
 
 static inline int FullMap_RoomX(int cell, int inverted) {
     return cell * 4 + (inverted ? 1 : 2);

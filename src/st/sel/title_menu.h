@@ -540,7 +540,7 @@ static bool TitleMenuUpdate(Primitive* prims) {
                     s_TmState = TM_HALL;
                     s_TmNote = 0;
                     s_TmFail = false;
-                    g_api.PlaySfx(SFX_UI_MOVE);
+                    g_api.PlaySfx(SFX_START_SLAM_B);
                     confirm = false;
                     step = 0;
                 } else {
@@ -553,7 +553,7 @@ static bool TitleMenuUpdate(Primitive* prims) {
                 PortMenu_TitleOpen();
                 s_TmState = TM_OPTIONS;
                 s_TmRow = s_TmTop = 0;
-                g_api.PlaySfx(SFX_UI_MOVE);
+                g_api.PlaySfx(SFX_START_SLAM_B);
                 confirm = false;
                 break;
             }

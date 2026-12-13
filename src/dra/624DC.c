@@ -212,8 +212,12 @@ void SetFadeMode(FadeModes fadeMode) {
 
 #ifdef PLATFORM_PSYZ
     if (fadeMode == FADE_SHOW_MAP) {
+        static u_long mapPage[FULL_MAP_TEXELS * FULL_MAP_TEXELS / 8];
         FullMap_Reset(&g_FullMapView,
                       !!(g_StageId & STAGE_INVERTEDCASTLE_FLAG));
+        StoreImage(&g_Vram.D_800ACDE8, mapPage);
+        DrawSync(0);
+        FullMap_SetBounds(&g_FullMapView, (const unsigned char*)mapPage);
     }
     if (fade.fadePrim < 0) {
         return;
