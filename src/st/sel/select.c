@@ -1485,7 +1485,7 @@ static s32 SummaryWrap(const u8* str, s32 x, s32 y) {
 }
 
 static void DrawSaveDetails(s32 port, s32 slot) {
-    const s32 lx = 0x77 + SAVE_DX, vx = 0xAF + SAVE_DX, cx = 0xC0 + SAVE_DX;
+    const s32 lx = 0x7A + SAVE_DX, vx = 0xB2 + SAVE_DX, cx = 0xC0 + SAVE_DX;
     const s32 character = g_SaveSummary[port].character[slot];
     const bool maria =
         character == PLAYER_MARIA || character == PLAYER_MARIA_SATURN;
@@ -1860,7 +1860,10 @@ void func_801AE9A8(void) {
     }
 
     DrawNavigationTips(Tips_Generic);
+#ifndef PLATFORM_PSYZ
+    // 1 px wide outside the JP version: a stray pixel over the hint text
     func_801ACBE4(GFX_UNK_17, 0);
+#endif
 }
 
 void func_801AEA8C(s32 arg0) {

@@ -441,8 +441,8 @@
     "11x7"
    ],
    "extra": [],
-   "pc": "5x3",
-   "switch": "5x3",
+   "pc": "11x7",
+   "switch": "11x7",
    "description": "Minimap size in map cells, width x height.",
    "denied": false
   },

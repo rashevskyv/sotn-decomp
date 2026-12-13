@@ -60,7 +60,7 @@
     NUMBER(warp_map, g_WarpMapPick, 1, 0, 1, BOOL, SAVE, "Choose warp destinations on the map instead of cycling through rooms.") \
     NUMBER(editor, g_EditorOn, 0, 0, 1, BOOL, SAVE, "Serve the tile editor without a password on port 8080. Use a trusted network.") \
     NUMBER(minimap, g_Minimap, 0, 0, 1, BOOL, SAVE, "Show explored rooms in a corner minimap during play.") \
-    CHOICE(minimap_size, g_MinimapSize, 0, DEFAULT, "Minimap size in map cells, width x height.", minimap_size_names, "5x3", "4x4", "7x5", "11x7") \
+    CHOICE(minimap_size, g_MinimapSize, 3, DEFAULT, "Minimap size in map cells, width x height.", minimap_size_names, "5x3", "4x4", "7x5", "11x7") \
     NUMBER(minimap_x, g_MinimapX, 0, -400, 400, CLAMP, SAVE, "Move the minimap from the top right corner. Negative is left.") \
     NUMBER(minimap_y, g_MinimapY, 0, -400, 400, CLAMP, SAVE, "Move the minimap from the top right corner. Positive is down.") \
     NUMBER(overlay, g_OverlayOn, 0, 0, 1, BOOL, SAVE, "Show the stage, room, map cell, and cheat status.") \

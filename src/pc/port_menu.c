@@ -2749,6 +2749,10 @@ u16 PortMenu_Pad(u16 pressed) {
         sel = (sel + count - 1) % count;
     } else if (tap & PAD_DOWN) {
         sel = (sel + 1) % count;
+    } else if ((tap & (PAD_L1 | PAD_R1)) && page == PAGE_LIST) { // Page Up/Down
+        Change(tap & PAD_L1 ? -1 : 1);
+    } else if ((tap & (PAD_L2 | PAD_R2)) && page == PAGE_LIST) { // Ctrl+Home/End
+        sel = tap & PAD_L2 ? 0 : count - 1;
     } else if ((tap & PAD_LEFT) && page != PAGE_CHOOSE) {
         Change(-1);
     } else if ((tap & PAD_RIGHT) && page != PAGE_CHOOSE) {

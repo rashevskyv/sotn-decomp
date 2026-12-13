@@ -10,7 +10,7 @@ enum { MINIMAP_MAP_SIZE = 64, MINIMAP_SIZES = 4 };
 // (owner: 1.5x smaller), rounded; ov_s is the overlay scale
 static inline int Minimap_TexelPx(int ov_s) { return (4 * ov_s + 1) / 3; }
 
-// sotn.ini minimap_size: columns, rows of cells (default first)
+// sotn.ini minimap_size: columns, rows of cells (default 11x7, ini_keys.h)
 static const unsigned char g_MinimapCells[MINIMAP_SIZES][2] = {
     {5, 3}, {4, 4}, {7, 5}, {11, 7}};
 

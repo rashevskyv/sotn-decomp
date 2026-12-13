@@ -427,6 +427,11 @@ int Wide_ClampStageY(int scroll, int lo, int hi, int* hold) {
     open_bar = 0;
     *hold = 0;
     g_WidePinY = 0;
+    // before the range checks: a gate lock must not move a NO0 hall
+    if (Wide_Is16x9() && Wide_IsNo0HallRoom() && g_GameState == Game_Play &&
+        g_DemoMode == Demo_None) {
+        return Wide_No0HallY(g_PlayerX, g_PlayerY);
+    }
     // 4:3 trims the tall-room edges too (C95), only ST0 keeps the PS1 camera
     if (!g_IniScale ||
         ((!g_WideX || g_Aspect == ASPECT_4_3) && g_StageId == STAGE_ST0) ||
@@ -439,12 +444,6 @@ int Wide_ClampStageY(int scroll, int lo, int hi, int* hold) {
     }
     y0 = MAX(y0, 0);
     y1 = MIN(y1, DISP_STAGE_H);
-    if (Wide_Is16x9() && Wide_IsNo0HallRoom()) {
-        top = Wide_No0HallY(g_PlayerX, g_PlayerY);
-        if (top >= 0) {
-            return top;
-        }
-    }
     // An interior camera limit has no PS1 bar on its side.
     in_top = g_Tilemap.y > 0;
     in_bottom = g_Tilemap.height < g_Tilemap.vSize * 256;

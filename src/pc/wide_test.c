@@ -191,24 +191,16 @@ static void view_rule(void) {
 // NO0 room 0: a jump in a hall and a gate crossing keep the camera row
 static void no0_halls(void) {
     // a jump: every player row of a floor gives the same camera row
-    for (int py = 40; py <= 135; py++) {
+    for (int py = 40; py <= 167; py++) {
         assert(Wide_No0HallY(700, py) == 16);
-        assert(Wide_No0HallY(700, py + 256) == 255);
+        assert(Wide_No0HallY(700, py + 256) == 256);
         assert(Wide_No0HallY(700, py + 512) == 512);
     }
-    // the shafts follow the player: left top and middle, right middle and low
-    assert(Wide_No0HallY(335, 135) == -1 && Wide_No0HallY(335, 391) == -1);
-    assert(Wide_No0HallY(1272, 391) == -1 && Wide_No0HallY(1272, 647) == -1);
-    // the halls past the shafts' columns
-    assert(Wide_No0HallY(336, 391) == 255 && Wide_No0HallY(1271, 647) == 512);
-    assert(Wide_No0HallY(1500, 135) == 16 && Wide_No0HallY(100, 647) == 512);
-    // the same rows as the shafts' own limits (C95 trims, canvas 0..240), so
-    // a gate crossing on a floor does not move the view
-    int pin;
-    assert(Wide_EdgeY(4, 4, 255, 0, 240, 0, 1, &pin) == 16);
-    assert(Wide_EdgeY(255, 4, 255, 0, 240, 0, 1, &pin) == 255);
-    assert(Wide_EdgeY(255, 255, 516, 0, 240, 1, 0, &pin) == 255);
-    assert(Wide_EdgeY(516, 255, 516, 0, 240, 1, 0, &pin) == 512);
+    // standing on a floor: hall and shaft give one row
+    assert(Wide_No0HallY(335, 167) == 16 && Wide_No0HallY(335, 423) == 256);
+    assert(Wide_No0HallY(1272, 423) == 256 && Wide_No0HallY(1272, 679) == 512);
+    // the shafts follow the player between the floors
+    assert(Wide_No0HallY(335, 300) == 133 && Wide_No0HallY(1272, 600) == 433);
 }
 
 int main(void) {
