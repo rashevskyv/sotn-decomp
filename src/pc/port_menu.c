@@ -5858,6 +5858,7 @@ static void WarpMove(u32 dir) {
     }
     if (best >= 0) {
         warp_cur = best;
+        FullMap_FollowRoom(&g_FullMapView, WARP_CELL(best)[0], WARP_CELL(best)[1]);
         jump_tick = SDL_GetTicks(); // a resting mouse must not undo the jump
         fprintf(stderr, "[warp] jump %s to room %d cell %d,%d\n",
                 dir & PAD_LEFT ? "left" : dir & PAD_RIGHT ? "right"
@@ -5877,8 +5878,8 @@ static int WarpNear(int px, int py) {
         if (r != warp_here && !WarpOpen(r)) {
             continue;
         }
-        dx = px - (WARP_CELL(r)[0] * 4 + (warp_inv ? 1 : 2));
-        dy = py - (WARP_CELL(r)[1] * 4 + (warp_inv ? -14 : 3));
+        dx = px - FullMap_RoomX(WARP_CELL(r)[0], warp_inv);
+        dy = py - FullMap_RoomY(WARP_CELL(r)[1], warp_inv);
         if (dx * dx + dy * dy < bd) {
             bd = dx * dx + dy * dy;
             best = r;
@@ -5972,6 +5973,7 @@ int PortMenu_WarpPick(int here) {
         }
         g_api.SetFadeMode(FADE_HIDE_MAP);
         D_800974A4 = 0;
+        g_Player.padPressed |= PAD_SHAPES | PAD_SHOULDERS;
         g_GameEngineStep = Engine_Normal;
     } else {
         g_WarpMapCursor[0] = 1;
@@ -5987,7 +5989,7 @@ static struct {
     u8 b, cell; // cell 0: mark b
     u8 r, g, bl;
     u8 box; // 1: the cell on a black square (PortMenu_BoxedCell)
-} queued[256]; // file-select labels, details and button marks
+} queued[384]; // two file-select summaries, hints and marks on all card blocks
 static int queued_count;
 
 void PortMenu_Mark(int x, int y, int b) {

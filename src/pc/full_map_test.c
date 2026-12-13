@@ -22,13 +22,28 @@ int main(void) {
         FullMap_Zoom(&v, 2048, 128, 120);
         assert(FullMap_Unpoint(&v, FullMap_Point(&v, 70, 0), 0) == 70);
         assert(FullMap_Unpoint(&v, FullMap_Point(&v, 80, 1), 1) == 80);
-    }
-    {
-        int a = 400, b = -100, u = 0, w = 255;
-        assert(FullMap_ClipAxis(&a, &b, &u, &w, 255));
-        assert(a == 255 && b == 0 && u < w);
-        a = 300; b = 400; u = 0; w = 255;
-        assert(!FullMap_ClipAxis(&a, &b, &u, &w, 255));
+        FullMap_Zoom(&v, 2416, 128, 120);
+        int edge = FullMap_Point(&v, 0, 0);
+        int rx = FullMap_RoomX(32, inv);
+        int room = FullMap_Point(&v, rx, 0);
+        assert(edge < 0 && room > 0);
+        FullMap_Pan(&v, 1, -1);
+        assert(FullMap_Point(&v, 0, 0) == edge + 1);
+        assert(FullMap_Point(&v, rx, 0) == room + 1);
+
+        FullMap_Pan(&v, 10000, 10000);
+        rx = FullMap_RoomX(54, inv);
+        int ry = FullMap_RoomY(56, inv);
+        assert(FullMap_Point(&v, rx, 0) >= FULL_MAP_W);
+        assert(FullMap_Point(&v, ry, 1) >= FULL_MAP_H);
+        FullMap_FollowRoom(&v, 54, 56);
+        assert(FullMap_Point(&v, rx, 0) >= 0);
+        assert(FullMap_Point(&v, rx, 0) < FULL_MAP_W);
+        assert(FullMap_Point(&v, ry, 1) >= 0);
+        assert(FullMap_Point(&v, ry, 1) < FULL_MAP_H);
+        int x = v.x, y = v.y;
+        FullMap_FollowRoom(&v, 54, 56);
+        assert(v.x == x && v.y == y);
     }
     puts("full map limits: OK");
     return 0;

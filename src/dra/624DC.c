@@ -135,40 +135,68 @@ static void SetMapOpacity(s32 opacity) {
 void HideMap(void) { SetMapOpacity(0); }
 
 #ifdef PLATFORM_PSYZ
-// Restore the original quad first: the fade also writes these coordinates.
-// Clip to the original frame so a wide display cannot reveal the overflow.
-void FullMap_ApplyPrimitive(void) {
-    Primitive* p;
-    int x0, x1, y0, y1, u0 = 0, u1 = 255, v0 = 0, v1 = 255;
+// Keep the complete texture coordinates. Clip the GPU draw area instead
+// of rounding UVs, which would move the map's texels relative to its markers.
+void FullMap_AddQuad(OT_TYPE* ot, POLY_GT4* quad, int slot) {
+    if (g_FullMapView.scale == FULL_MAP_ONE) {
+        AddPrim(ot, quad);
+        return;
+    }
+
+    static DR_AREA areas[2][FULL_MAP_QUADS][2];
+    DR_AREA* area = areas[g_CurrentBuffer == &g_GpuBuffers[1]][slot];
+    DRAWENV* draw = &g_CurrentBuffer->draw;
+    RECT clip = {draw->ofs[0], draw->ofs[1], FULL_MAP_W, FULL_MAP_H};
+    RECT restore = draw->clip;
+    int left = MAX(clip.x, restore.x);
+    int top = MAX(clip.y, restore.y);
+    int right = MIN(clip.x + clip.w, restore.x + restore.w);
+    int bottom = MIN(clip.y + clip.h, restore.y + restore.h);
+
+    if (right <= left || bottom <= top) {
+        return;
+    }
+    clip = (RECT){left, top, right - left, bottom - top};
+    SetDrawArea(&area[0], &clip);
+    SetDrawArea(&area[1], &restore);
+    // AddPrim prepends packets. Restore the draw area before the next quad.
+    AddPrim(ot, &area[1]);
+    AddPrim(ot, quad);
+    AddPrim(ot, &area[0]);
+}
+
+static bool FullMap_Visible(void) {
+    return g_GameState == Game_Play &&
+           (g_GameEngineStep == Engine_Map || fade.step == FADE_HIDE_MAP + 1);
+}
+
+bool FullMap_IsTexture(const Primitive* prim) {
+    return fade.mapPrim >= 0 && prim == &g_PrimBuf[fade.mapPrim] &&
+           g_FullMapView.scale != FULL_MAP_ONE && FullMap_Visible();
+}
+
+static void FullMap_ApplyPrimitive(void) {
     if (fade.mapPrim < 0) {
         return;
     }
-    p = &g_PrimBuf[fade.mapPrim];
+    Primitive* p = &g_PrimBuf[fade.mapPrim];
     if (p->drawMode & DRAW_HIDE) {
         return;
     }
-    x0 = g_FullMapView.inverted ? 255 : 0;
-    x1 = g_FullMapView.inverted ? 0 : 255;
-    y0 = g_FullMapView.inverted ? 240 : 1;
-    y1 = g_FullMapView.inverted ? -15 : 256;
+
+    int x0 = g_FullMapView.inverted ? 255 : 0;
+    int x1 = g_FullMapView.inverted ? 0 : 255;
+    int y0 = g_FullMapView.inverted ? 240 : 1;
+    int y1 = g_FullMapView.inverted ? -15 : 256;
+    p->x0 = p->x2 = FullMap_Point(&g_FullMapView, x0, 0);
+    p->x1 = p->x3 = FullMap_Point(&g_FullMapView, x1, 0);
+    p->y0 = p->y1 = FullMap_Point(&g_FullMapView, y0, 1);
+    p->y2 = p->y3 = FullMap_Point(&g_FullMapView, y1, 1);
     if (g_FullMapView.scale != FULL_MAP_ONE) {
-        x0 = FullMap_Point(&g_FullMapView, x0, 0);
-        x1 = FullMap_Point(&g_FullMapView, x1, 0);
-        y0 = FullMap_Point(&g_FullMapView, y0, 1);
-        y1 = FullMap_Point(&g_FullMapView, y1, 1);
-        if (!FullMap_ClipAxis(&x0, &x1, &u0, &u1, 255) ||
-            !FullMap_ClipAxis(&y0, &y1, &v0, &v1, 240)) {
-            return;
-        }
+        p->drawMode |= DRAW_ABSPOS;
+    } else {
+        p->drawMode &= ~DRAW_ABSPOS;
     }
-    p->x0 = p->x2 = x0;
-    p->x1 = p->x3 = x1;
-    p->y0 = p->y1 = y0;
-    p->y2 = p->y3 = y1;
-    p->u0 = p->u2 = u0;
-    p->u1 = p->u3 = u1;
-    p->v0 = p->v1 = v0;
-    p->v2 = p->v3 = v1;
 }
 #endif
 
@@ -299,6 +327,13 @@ void UpdateFade(bool skipFollowup) {
             DRAW_MENU | DRAW_UNK_40 | DRAW_TPAGE | DRAW_TRANSP;
         break;
     }
+#ifdef PLATFORM_PSYZ
+    // Update geometry after opacity has written the stock rectangle.
+    // Engine_Normal also runs this during the closing fade.
+    if (FullMap_Visible()) {
+        FullMap_ApplyPrimitive();
+    }
+#endif
     if (skipFollowup) {
         return;
     }

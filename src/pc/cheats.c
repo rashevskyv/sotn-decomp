@@ -687,6 +687,7 @@ static void StartWarp(int stage, int room, int cx, int cy, int check) {
         g_api.SetFadeMode(FADE_HIDE_MAP);
         D_800974A4 = 0;
         g_PauseAllowed = true;
+        g_Player.padPressed |= PAD_SHAPES | PAD_SHOULDERS;
         g_GameEngineStep = Engine_Normal;
     }
     g_WarpTarget = (struct WarpTarget){1, stage, room, cx, cy};

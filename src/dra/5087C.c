@@ -1402,12 +1402,8 @@ static void MapCursorAt(s32 cx, s32 cy, s32 fixed) {
     OT_TYPE* gpu_ot = &g_CurrentBuffer->ot[0];
     POLY_GT4* poly = &g_CurrentBuffer->polyGT4[g_GpuUsage.gt4];
 
-    x = cx * 4 - 14;
-    y = cy * 4 - 13;
-    if (g_StageId & 0x20) {
-        x -= 1;
-        y -= 17;
-    }
+    x = FullMap_RoomX(cx, g_FullMapView.inverted) - 16;
+    y = FullMap_RoomY(cy, g_FullMapView.inverted) - 16;
     if (fixed >= 0) {
         tick = fixed;
     } else {
@@ -1429,22 +1425,16 @@ static void MapCursorAt(s32 cx, s32 cy, s32 fixed) {
     int x1 = FullMap_Point(&g_FullMapView, x + cursorSize, 0);
     int y0 = FullMap_Point(&g_FullMapView, y, 1);
     int y1 = FullMap_Point(&g_FullMapView, y + cursorSize, 1);
-    int u0 = 0, u1 = 32, v0 = 0, v1 = 32;
-    if (g_FullMapView.scale != FULL_MAP_ONE &&
-        (!FullMap_ClipAxis(&x0, &x1, &u0, &u1, 255) ||
-         !FullMap_ClipAxis(&y0, &y1, &v0, &v1, 240))) {
-        return;
-    }
     setSemiTrans(poly, true);
     setShadeTex(poly, false);
     poly->x0 = poly->x2 = x0;
     poly->x1 = poly->x3 = x1;
     poly->y0 = poly->y1 = y0;
     poly->y2 = poly->y3 = y1;
-    poly->u0 = poly->u2 = u0;
-    poly->u1 = poly->u3 = u1;
-    poly->v0 = poly->v1 = v0;
-    poly->v2 = poly->v3 = v1;
+    poly->u0 = poly->u2 = 0;
+    poly->u1 = poly->u3 = 32;
+    poly->v0 = poly->v1 = 0;
+    poly->v2 = poly->v3 = 32;
     poly->tpage = 0x1A;
     poly->clut = g_ClutIds[0x170];
     {
@@ -1454,7 +1444,8 @@ static void MapCursorAt(s32 cx, s32 cy, s32 fixed) {
         }
         func_80107250((Primitive*)poly, bright);
     }
-    AddPrim(&gpu_ot[OTSIZE - 1], poly);
+    FullMap_AddQuad(&gpu_ot[OTSIZE - 1], poly,
+                    fixed == -2 ? FULL_MAP_WARP : FULL_MAP_PLAYER);
     g_GpuUsage.gt4++;
 }
 
@@ -2271,9 +2262,6 @@ void RunMainEngine(void) {
         g_api.o.UpdateStageEntities();
         UpdateCameraShake();
         UpdateFade(true);
-#ifdef PLATFORM_PSYZ
-        FullMap_ApplyPrimitive();
-#endif
         break;
     case Engine_3:
         switch (g_MenuStep) {

@@ -58,8 +58,10 @@ static inline void FullMap_Zoom(FullMapView* v, int scale, int x, int y) {
 
 static inline int FullMap_Point(const FullMapView* v, int p, int vertical) {
     int center = vertical ? 120 : 128;
-    return (FullMap_Base(p, center, v->scale) + (vertical ? v->y : v->x)) /
-           FULL_MAP_ONE;
+    int pos = FullMap_Base(p, center, v->scale) + (vertical ? v->y : v->x);
+    // Floor on both sides of the frame so a one-pixel pan also moves
+    // off-screen vertices by one pixel.
+    return (pos < 0 ? pos - (FULL_MAP_ONE - 1) : pos) / FULL_MAP_ONE;
 }
 
 static inline int FullMap_Unpoint(const FullMapView* v, int p, int vertical) {
@@ -68,21 +70,31 @@ static inline int FullMap_Unpoint(const FullMapView* v, int p, int vertical) {
                      (vertical ? v->y : v->x)) / v->scale;
 }
 
-// Clip a textured axis, including the inverted castle's reversed axes.
-static inline int FullMap_ClipAxis(int* a, int* b, int* u, int* v, int limit) {
-    int aa = *a, bb = *b, uu = *u, vv = *v;
-    if ((aa < 0 && bb < 0) || (aa > limit && bb > limit) || aa == bb) {
-        return 0;
-    }
-    *a = FullMap_ClampInt(aa, 0, limit);
-    *b = FullMap_ClampInt(bb, 0, limit);
-    *u = uu + (vv - uu) * (*a - aa) / (bb - aa);
-    *v = uu + (vv - uu) * (*b - aa) / (bb - aa);
-    return *a != *b;
+enum { FULL_MAP_W = 256, FULL_MAP_H = 240 };
+
+static inline int FullMap_RoomX(int cell, int inverted) {
+    return cell * 4 + (inverted ? 1 : 2);
+}
+
+static inline int FullMap_RoomY(int cell, int inverted) {
+    return cell * 4 + (inverted ? -14 : 3);
+}
+
+static inline void FullMap_FollowRoom(FullMapView* v, int cx, int cy) {
+    int x = FullMap_Point(v, FullMap_RoomX(cx, v->inverted), 0);
+    int y = FullMap_Point(v, FullMap_RoomY(cy, v->inverted), 1);
+    int dx = x < 0 || x >= FULL_MAP_W ? FULL_MAP_W / 2 - x : 0;
+    int dy = y < 0 || y >= FULL_MAP_H ? FULL_MAP_H / 2 - y : 0;
+    FullMap_Pan(v, dx, dy);
 }
 
 extern FullMapView g_FullMapView;
 void FullMap_Input(void);
-void FullMap_ApplyPrimitive(void);
+
+#ifdef PLATFORM_PSYZ
+enum { FULL_MAP_TEXTURE, FULL_MAP_PLAYER, FULL_MAP_WARP, FULL_MAP_QUADS };
+void FullMap_AddQuad(OT_TYPE* ot, POLY_GT4* quad, int slot);
+bool FullMap_IsTexture(const Primitive* prim);
+#endif
 
 #endif

@@ -1364,59 +1364,146 @@ def t_spanish_gameover_assets(_o):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     fake = bytearray(0x1A200)
-    for i in range(256):
-        struct.pack_into("<H", fake, 0x1A000 + 2 * i, (i & 31) * 0x421)
+    colors = [(i & 31) * 0x421 for i in range(256)]
+    colors[1] = 0x8000  # visible black shares its RGB with transparent 0x0000
+    struct.pack_into("<256H", fake, 0x1A000, *colors)
     rec = mod.records(lambda _: fake, REPO, lambda _: 0xBA7F2E46)
     assert len(rec) == 1 and rec[0]["name"] == "go_es_low"
     assert (rec[0]["x"], rec[0]["y"], rec[0]["w"], rec[0]["h"]) == (640, 0, 128, 240)
     assert len(rec[0]["le"]) == 256 * 240 and len(set(rec[0]["le"])) > 1
-    return "HD pairs match; 1x image fits the original 8-bit palette"
+    used = set(rec[0]["le"])
+    assert all(colors[i] != 0 for i in used)
+    from PIL import Image
+    with tempfile.TemporaryDirectory() as tmp:
+        fixture = Path(tmp) / root.relative_to(REPO) / (
+            "gameover_es__640_0_128x240_8_ba7f2e46.png")
+        fixture.parent.mkdir(parents=True)
+        Image.new("RGB", (256, 240), "black").save(fixture)
+        black = mod.records(lambda _: fake, tmp, lambda _: 0xBA7F2E46)[0]["le"]
+        assert set(black) == {1}, set(black)
+    return "HD pairs match; 1x uses visible CLUT entries, including black"
 
 
 def t_small_save_width(_o):
-    """The compact save panels use 8x11 cells in a 224x80 window."""
-    def wrap(text, cols=12):
-        rows = []
-        while text:
-            n = min(cols, len(text))
-            if n < len(text) and text[n] != " " and " " in text[:n]:
-                n = text[:n].rfind(" ")
-            rows.append(text[:n])
-            text = text[n:].lstrip(" ")
-        return rows
+    """Compile the real text layout and check its boxes against the menu geometry."""
+    cc = shutil.which("cc")
+    if not cc:
+        raise Skip("no C compiler")
+    repo = Path(REPO)
+    src = (repo / "src/st/sel/select.c").read_text(encoding="utf-8")
+    constants = re.search(r"enum \{\s+SMALL_SAVE_X\b.*?\};", src, re.S)[0]
+    values = {name: int(value, 0) for name, value in
+              re.findall(r"(SMALL_\w+)\s*=\s*(0x[0-9A-Fa-f]+|\d+)", constants)}
 
-    langs = [("en", {"45": "Richter", "46": "Maria", "657": "Name", "658": "Place", "659": "Time",
-                     "660": "Map", "661": "Replay", "662": "Clear",
-                     "663": "Level", "664": "Gold"}, {})]
+    def function(name):
+        return re.search(rf"^\w[^\n]*\b{name}\([^;]*?\)\s*\{{.*?^\}}", src, re.M | re.S)[0]
+
+    def panel(name, offset=0):
+        body = function(name)
+        if name == "SetSaveWindow":
+            body = body.split("return;", 1)[0]
+        args = re.search(r"SetTexturedPrimRect\(prim,\s*"
+                         r"(SMALL_\w+),\s*(?:y \+ )?(SMALL_\w+),\s*"
+                         r"(SMALL_\w+),\s*(SMALL_\w+), 0, 0\);", body)
+        assert args and not re.search(r"prim->x[0123]\s*=", body), name
+        x, y, w, h = [values[key] for key in args.groups()]
+        assert (w, h) == (176, 80), (name, w, h)
+        return x, y + offset, w, h
+
+    def overlap(a, b):
+        x, y, w, h = a
+        u, v, p, q = b
+        return x < u + p and u < x + w and y < v + q and v < y + h
+
+    def inside(a, b):
+        x, y, w, h = a
+        u, v, p, q = b
+        return u <= x and v <= y and x + w <= u + p and y + h <= v + q
+
+    select = function("func_801ADF94")
+    copy_step = src.split("case Upd_Eng_84:", 1)[1]
+    y_offset = int(re.search(r"func_801ADF94\(2, (\d+)\)", copy_step)[1])
+    stride = int(re.search(r"y = yOffset \* (0x[0-9A-F]+);", select)[1], 0)
+    top = panel("func_801AE6D0")
+    bottom = panel("SetSaveWindow", y_offset * stride)
+    single = panel("SetSaveWindow")
+    assert not overlap(top, bottom), (top, bottom)
+
+    obstacles = []
+    for card in ("GFX_WND_CARD_1", "GFX_WND_CARD_2"):
+        rect = src.split(f"prim = &g_PrimBuf[D_801BAF18[{card}][0]];", 1)[1]
+        rect = rect.split("func_801B1D88", 1)[0]
+        obstacles.append(tuple(int(re.search(fr"prim->{k} = (0x[0-9A-F]+);",
+                                              rect)[1], 0)
+                               for k in ("x0", "y0", "u1", "v1")))
+    hints = re.findall(r"DrawHint8x8\(STR_(\w+), (0x\w+), (0x\w+), 1\);", select)
+    # The first calls are the actual port positions. Reserve eight cells for
+    # the localized hints (the English hints have six).
+    assert [name for name, *_ in hints[:3]] == ["SELECT", "DECIDE", "CANCEL"]
+    obstacles += [(int(x, 0), int(y, 0) - 3, 8 * 8, 11) for _, x, y in hints[:3]]
+    for rect in (single, top, bottom):
+        assert not any(overlap(rect, other) for other in obstacles), (rect, obstacles)
+    for dialog, x, y in re.findall(
+            r'DrawString16x16\("(.*)", (0x\w+|\d+), (?:y \+ )?(0x\w+|\d+)(?: \+ y)?, 1\);',
+            select):
+        for offset, rect in ((0, single), (y_offset * stride, bottom)):
+            box = int(x, 0), int(y, 0) + offset, len(dialog) * 16, 16
+            assert inside(box, rect), (dialog, box, rect)
+
+    langs = [("en", {"45": "Richter", "46": "Maria", "657": "Name",
+                     "658": "Place", "659": "Time", "660": "Map",
+                     "661": "Replay", "662": "Clear", "663": "Level",
+                     "664": "Gold"}, [])]
     for code, prefix in (("uk", "ua"), ("es", "es")):
-        root = Path(REPO) / "tools/lang" / code
-        langs.append((code, json.loads((root / (prefix + "_port.json")).read_text(encoding="utf8")),
-                      json.loads((root / (prefix + "_zones.json")).read_text(encoding="utf8"))))
-    for code, words, zones in langs:
-        assert all(len(words[str(n)]) <= 6 for n in (657, 658, 659, 660, 663, 664)), code
-        assert len(words["660"]) <= 4, (code, words["660"])
-        assert all(len(words[str(n)]) <= 15 for n in (45, 46)), code
-        for k in ("661", "662"):
-            rows = wrap(words[k])
-            assert len(rows) <= 2 and all(len(row) <= 12 for row in rows), (code, k, rows)
-            assert len(rows[0]) <= 11, (code, k, "cheat mark", rows)
-        if code == "uk":
-            assert wrap(words["661"]) == ["Друге", "проходження"]
-        for key, text in zones.items():
-            if key.startswith("_") or not isinstance(text, str):
-                continue
-            rows = wrap(text, 19)
-            assert len(rows) <= 3 and all(len(row) <= 19 for row in rows), (code, key, rows)
-        # Horizontal bounds are exclusive. Each tuple is one actual row.
-        rows = [[(88, 48), (144, 64), (208, 96)], [(88, 120), (208, 96)],
-                [(88, 48), (144, 152)],
-                [(88, 48), (144, 24), (176, 48), (232, 64)],
-                [(88, 48), (144, 64), (208, 32), (248, 48)]]
-        for row in rows:
-            assert all(80 <= x and x + width <= 304 for x, width in row), (code, row)
-            assert all(a + aw <= b for (a, aw), (b, _) in zip(row, row[1:])), (code, row)
-        assert 5 - 3 >= 0 and 71 - 3 + 11 <= 80
-    return "en, uk, es: labels, zone names and two-line replay fit"
+        lang = repo / "tools/lang" / code
+        words = json.loads((lang / (prefix + "_port.json")).read_text(encoding="utf-8"))
+        zones = json.loads((lang / (prefix + "_zones.json")).read_text(encoding="utf-8"))
+        langs.append((code, words, [v for k, v in zones.items() if not k.startswith("_")]))
+
+    def cells(text):
+        # Preserve spaces and one input byte per translated cell.
+        return bytes(32 if c == " " else 88 for c in text) + b"\xff"
+
+    queue = (repo / "src/pc/port_menu.c").read_text()
+    cap = int(re.search(r"} queued\[(\d+)\]", queue)[1])
+    with tempfile.TemporaryDirectory() as tmp:
+        names = ("DrawCheatMark", "SummaryCells", "CellCount", "SummaryText",
+                 "SummaryAscii", "SummaryWord", "SmallLineLength",
+                 "SmallNextLine", "SmallNumber", "DrawSmallSave")
+        (Path(tmp) / "small_save_impl.h").write_text(
+            "\n\n".join((constants, *(function(n) for n in names))), encoding="utf-8")
+        exe = os.path.join(tmp, "small_save_layout")
+        result = sh([cc, "-std=c99", "-I", tmp, os.path.join(HERE, "small_save_layout.c"),
+                     "-o", exe])
+        assert result.returncode == 0, result.stderr[-3000:]
+        for code, words, zones in langs:
+            word_cells = [cells(words[str(i)]) for i in (45, 46, *range(657, 665))]
+            max_cells = 0
+            for zone in ("", *zones):
+                for kind in (1, 2):
+                    result = sh([exe, str(kind), cells(zone), str(bottom[1]), *word_cells])
+                    assert result.returncode == 0, (code, zone, result.stderr)
+                    boxes = [tuple(map(int, line.split())) for line in result.stdout.splitlines()]
+                    for index, box in enumerate(boxes):
+                        assert inside(box, bottom), (code, zone, box)
+                        assert not any(overlap(box, other) for other in boxes[:index]), (
+                            code, zone, box, boxes[:index])
+                    first = bottom[1] + values["SMALL_SAVE_FIRST_ROW"] - 3
+                    row_h = values["SMALL_SAVE_ROW_H"]
+                    if code == "uk" and kind == 2:
+                        right = bottom[0] + bottom[2] - values["SMALL_SAVE_RIGHT"]
+                        widths = [w for x, y, w, _ in boxes if x + w == right
+                                  and y in (first, first + row_h)]
+                        assert widths == [len("Друге") * 8, len("проходження") * 8]
+                    if zone:
+                        zone_boxes = [box for box in boxes if
+                                      box[1] in (first + 2 * row_h, first + 3 * row_h)]
+                        drawn = sum(box[2] // 8 for box in zone_boxes) - len(words["658"])
+                        assert drawn >= len(zone) - 1, (code, zone, drawn)
+                    max_cells = max(max_cells, sum((w + 7) // 8 for _, _, w, _ in boxes))
+            # Reserve all block marks and a full eight cells per hint.
+            assert max_cells * 2 + 2 * 15 + 3 * 8 <= cap, (code, max_cells, cap)
+    return "real panel, card and hint bounds fit; text and copy queue checked in en, uk, es"
 
 
 def t_ring_decode(_o):

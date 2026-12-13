@@ -22,6 +22,24 @@ u32 SelectSerifColor(s32 brightness);
 #define SAVE_BOT_H 0x2C
 #define SAVE_PRIMS (SAVE_MID + 3) // top, middles, bottom, separator
 
+enum {
+    SMALL_SAVE_X = 0x68,
+    SMALL_SAVE_W = 0xB0,
+    SMALL_SAVE_H = 0x50,
+    SMALL_SAVE_Y = 0x58,
+    SMALL_COPY_Y = 0x30,
+    SMALL_SAVE_LEFT = 3,
+    SMALL_SAVE_RIGHT = 3,
+    SMALL_SAVE_FIRST_ROW = 5,
+    SMALL_SAVE_ROW_H = 11,
+    SMALL_SAVE_ZONE_COL = 6,
+    SMALL_SAVE_ZONE_CELLS = 15,
+    SMALL_SAVE_TEXT_CELLS = 21,
+    SMALL_SAVE_MARK_CELLS = 11,
+    SMALL_SAVE_MAP_COL = 10,
+    SMALL_SAVE_CELL_W = 8,
+};
+
 static void DrawLocalizedHint(u8* str, s32 x, s32 y, s32 tge) {
     if (g_Lang) {
         DrawHint8x8(str, x, y, tge);
@@ -1514,90 +1532,145 @@ static s32 SummaryWrap(const u8* str, s32 x, s32 y) {
     return y;
 }
 
-// The two compact windows share the same seven 11-pixel rows.  The window
-// is wider than the stock one so full labels and the two-line replay mark
-// fit without shrinking the font or hiding any save fields.
-static void SmallWrap(const u8* str, s32 x, s32 y, s32 rows, s32 cols) {
-    while (str && *str != 0xFF && rows-- > 0) {
-        s32 n, space = 0;
-        for (n = 0; n < cols && str[n] != 0xFF; n++) {
-            if (str[n] == CH(' ')) space = n;
+// Take one line, preferring to break at a space.
+static s32 SmallLineLength(const u8* str, s32 cols) {
+    s32 n, space = 0;
+    for (n = 0; n < cols && str[n] != 0xFF; n++) {
+        if (str[n] == CH(' ')) {
+            space = n;
         }
-        if (str[n] != 0xFF && str[n] != CH(' ') && space) n = space;
-        DrawSelectSerif(str, n, x, y, 0xDC);
-        str += n;
-        while (*str == CH(' ')) str++;
-        y += 11;
     }
+    if (str[n] != 0xFF && str[n] != CH(' ') && space) {
+        return space;
+    }
+    return n;
 }
 
-static void SmallNumber(const char* text, s32 x, s32 y, s32 cells) {
+static const u8* SmallNextLine(const u8* str, s32 n) {
+    str += n;
+    while (*str == CH(' ')) {
+        str++;
+    }
+    return str;
+}
+
+static void SmallNumber(const u8* label, const char* value, s32 x, s32 y,
+                        s32 cells) {
+    s32 len = CellCount(label);
+    SummaryText(label, x, y);
     u8 buf[24];
-    SummaryCells(buf, text);
-    DrawSelectSerif(buf, MIN(CellCount(buf), cells), x, y, 0xDC);
+    SummaryCells(buf, value);
+    DrawSelectSerif(buf, MIN(CellCount(buf), cells),
+                    x + len * SMALL_SAVE_CELL_W + 2, y, 0xDC);
 }
 
 static void DrawSmallSave(s32 port, s32 slot, s32 top) {
-    const s32 lx = 0x58, vx = 0x90, rx = 0xD0;
+    const s32 left = SMALL_SAVE_X + SMALL_SAVE_LEFT;
+    const s32 right = SMALL_SAVE_X + SMALL_SAVE_W - SMALL_SAVE_RIGHT;
     const s32 character = g_SaveSummary[port].character[slot];
+    const bool maria =
+        character == PLAYER_MARIA || character == PLAYER_MARIA_SATURN;
+    const u8* mark = NULL;
     const u8* zone;
-    u8 buf[24];
+    const u8* label;
+    u8 buf[24], markBuf[24];
     char value[24];
-    s32 i, stage = g_SaveSummary[port].stage[slot];
+    s32 i, n, stage = g_SaveSummary[port].stage[slot];
     s32 map;
+    s32 y = top + SMALL_SAVE_FIRST_ROW;
 
-    SummaryText(SummaryWord(657, "Name", buf), lx, top + 5);
+    label = SummaryWord(657, "Name", buf);
+    SummaryText(label, left, y);
+    s32 nameX = left + CellCount(label) * SMALL_SAVE_CELL_W + 1;
     for (i = 0; i < 8 && g_SaveSummary[port].name[slot][i]; i++) {
         char c = g_SaveSummary[port].name[slot][i];
         value[i] = c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c;
     }
-    while (i > 0 && value[i - 1] == ' ') i--;
+    while (i > 0 && value[i - 1] == ' ') {
+        i--;
+    }
     value[i] = 0;
-    if (character == PLAYER_RICHTER && !strcmp(value, "RICHTER"))
-        SummaryText(SummaryWord(45, "RICHTER", buf), vx, top + 5);
-    else if ((character == PLAYER_MARIA || character == PLAYER_MARIA_SATURN) &&
-             !strcmp(value, "MARIA"))
-        SummaryText(SummaryWord(46, "MARIA", buf), vx, top + 5);
-    else
-        SummaryAscii(value, vx, top + 5);
-    // A custom file name must not hide the selected character.
-    if (character == PLAYER_RICHTER)
-        SummaryText(SummaryWord(45, "Richter", buf), lx, top + 16);
-    else if (character == PLAYER_MARIA || character == PLAYER_MARIA_SATURN)
-        SummaryText(SummaryWord(46, "Maria", buf), lx, top + 16);
-    if (g_SaveSummary[port].kind[slot] & SAVE_FLAG_CLEAR)
-        SmallWrap(SummaryWord(662, "Clear", buf), rx, top + 5, 2, 12);
-    else if (g_SaveSummary[port].kind[slot] & SAVE_FLAG_REPLAY)
-        SmallWrap(SummaryWord(661, "Replay", buf), rx, top + 5, 2, 12);
-
-    SummaryText(SummaryWord(658, "Place", buf), lx, top + 27);
-    zone = (const u8*)Lang_Zone(stage);
-    if (zone) {
-        SmallWrap(zone, vx, top + 27, 3, 19);
+    if (character == PLAYER_RICHTER && !strcmp(value, "RICHTER")) {
+        SummaryText(SummaryWord(45, "RICHTER", buf), nameX, y);
+    } else if (maria && !strcmp(value, "MARIA")) {
+        SummaryText(SummaryWord(46, "MARIA", buf), nameX, y);
     } else {
-        if (stage < 0 || stage >= LEN(stage_names)) stage = LEN(stage_names) - 1;
-        SmallWrap((const u8*)LANG_ROW(12, stage * 2,
-                  (const char*)stage_names[stage].line1), vx, top + 27, 1, 19);
-        SmallWrap((const u8*)LANG_ROW(12, stage * 2 + 1,
-                  (const char*)stage_names[stage].line2), vx, top + 38, 2, 19);
+        SummaryAscii(value, nameX, y);
     }
 
-    SummaryText(SummaryWord(663, "Level", buf), lx, top + 60);
+    if (g_SaveSummary[port].kind[slot] & SAVE_FLAG_CLEAR) {
+        mark = SummaryWord(662, "Clear", markBuf);
+    } else if (g_SaveSummary[port].kind[slot] & SAVE_FLAG_REPLAY) {
+        mark = SummaryWord(661, "Replay", markBuf);
+    }
+    if (mark) {
+        // The name uses the rest of the first row. Put long single-word
+        // marks on row two, where only the character and cheat mark share it.
+        n = SmallLineLength(mark, SMALL_SAVE_MARK_CELLS);
+        if (*SmallNextLine(mark, n) != 0xFF) {
+            DrawSelectSerif(mark, n, right - n * SMALL_SAVE_CELL_W, y, 0xDC);
+            mark = SmallNextLine(mark, n);
+        }
+    }
+
+    y += SMALL_SAVE_ROW_H;
+    if (character == PLAYER_RICHTER) {
+        SummaryText(SummaryWord(45, "Richter", buf), left, y);
+    } else if (maria) {
+        SummaryText(SummaryWord(46, "Maria", buf), left, y);
+    }
+    if (g_SaveCheat[port][slot]) {
+        DrawCheatMark(left + 8 * SMALL_SAVE_CELL_W, y);
+    }
+    if (mark) {
+        n = MIN(CellCount(mark), SMALL_SAVE_MARK_CELLS);
+        DrawSelectSerif(mark, n, right - n * SMALL_SAVE_CELL_W, y, 0xDC);
+    }
+
+    y += SMALL_SAVE_ROW_H;
+    SummaryText(SummaryWord(658, "Place", buf), left, y);
+    const s32 zoneX = left + SMALL_SAVE_ZONE_COL * SMALL_SAVE_CELL_W;
+    zone = (const u8*)Lang_Zone(stage);
+    if (zone) {
+        n = SmallLineLength(zone, SMALL_SAVE_ZONE_CELLS);
+        DrawSelectSerif(zone, n, zoneX, y, 0xDC);
+        zone = SmallNextLine(zone, n);
+        DrawSelectSerif(zone, MIN(CellCount(zone), SMALL_SAVE_TEXT_CELLS),
+                        left, y + SMALL_SAVE_ROW_H, 0xDC);
+    } else {
+        if (stage < 0 || stage >= LEN(stage_names)) {
+            stage = LEN(stage_names) - 1;
+        }
+        for (i = 0; i < 2; i++) {
+            zone = (const u8*)LANG_ROW(12, stage * 2 + i,
+                                     (const char*)(i ? stage_names[stage].line2
+                                                     : stage_names[stage].line1));
+            if (zone) {
+                s32 cols = i ? SMALL_SAVE_TEXT_CELLS : SMALL_SAVE_ZONE_CELLS;
+                DrawSelectSerif(zone, MIN(CellCount(zone), cols),
+                                i ? left : zoneX, y + i * SMALL_SAVE_ROW_H, 0xDC);
+            }
+        }
+    }
+
+    y += 2 * SMALL_SAVE_ROW_H;
     snprintf(value, sizeof(value), "%d", (int)g_SaveSummary[port].level[slot]);
-    SmallNumber(value, vx, top + 60, 3);
-    SummaryText(SummaryWord(659, "Time", buf), 0xB0, top + 60);
+    SmallNumber(SummaryWord(663, "Level", buf), value, left, y, 3);
+    map = g_SaveSummary[port].nRoomsExplored[slot] * 1000 / 942;
+    snprintf(value, sizeof(value), "%d.%d%%", (int)(map / 10), (int)(map % 10));
+    SmallNumber(SummaryWord(660, "Map", buf), value,
+                left + SMALL_SAVE_MAP_COL * SMALL_SAVE_CELL_W, y, 6);
+
+    y += SMALL_SAVE_ROW_H;
     snprintf(value, sizeof(value), "%d:%02d:%02d",
              (int)g_SaveSummary[port].playHours[slot],
              (int)g_SaveSummary[port].playMinutes[slot],
              (int)g_SaveSummary[port].playSeconds[slot]);
-    SmallNumber(value, 0xE8, top + 60, 8);
-    SummaryText(SummaryWord(664, "Gold", buf), lx, top + 71);
+    SmallNumber(SummaryWord(659, "Time", buf), value, left, y, 8);
+
+    y += SMALL_SAVE_ROW_H;
     snprintf(value, sizeof(value), "%d", (int)g_SaveSummary[port].gold[slot]);
-    SmallNumber(value, vx, top + 71, 8);
-    SummaryText(SummaryWord(660, "Map", buf), rx, top + 71);
-    map = g_SaveSummary[port].nRoomsExplored[slot] * 1000 / 942;
-    snprintf(value, sizeof(value), "%d.%d%%", (int)(map / 10), (int)(map % 10));
-    SmallNumber(value, 0xF8, top + 71, 6);
+    SmallNumber(SummaryWord(664, "Gold", buf), value, left, y, 8);
 }
 
 static void DrawSaveDetails(s32 port, s32 slot) {
@@ -1717,9 +1790,8 @@ static void SetSaveWindow(bool tall, s32 y) {
     s32 i, top = SAVE_TALL_Y;
 
     if (!tall) {
-        SetTexturedPrimRect(prim, 0x68, y + 0x58, 0xB0, 0x50, 0, 0);
-        prim->x0 = prim->x2 = 0x50;
-        prim->x1 = prim->x3 = 0x130;
+        SetTexturedPrimRect(prim, SMALL_SAVE_X, y + SMALL_SAVE_Y,
+                            SMALL_SAVE_W, SMALL_SAVE_H, 0, 0);
         for (i = 1, prim = prim->next; i < SAVE_PRIMS; i++, prim = prim->next) {
             prim->type = PRIM_GT4;
             SetTexturedPrimRect(prim, 0x68, y + 0x58, 0, 0, 0, 0);
@@ -1800,10 +1872,7 @@ void func_801ADF94(s32 flags, s32 yOffset) {
 #ifdef PLATFORM_PSYZ
                 func_801ACBE4(GFX_UNK_12, 8);
                 func_801ACBE4(GFX_UNK_16, 8);
-                DrawSmallSave(port, slot, y + 0x58);
-                if (g_SaveCheat[port][slot]) {
-                    DrawCheatMark(0x128, y + 0x5D);
-                }
+                DrawSmallSave(port, slot, y + SMALL_SAVE_Y);
 #else
                 func_801AC084(0xC, y);
                 func_801ACBE4(GFX_UNK_12, 0);
@@ -1858,9 +1927,16 @@ void func_801ADF94(s32 flags, s32 yOffset) {
         DrawString12x16(STR_DECIDE, 0x30, 0xC0, 1);
         DrawString12x16(STR_CANCEL, 0x30, 0xD0, 1);
 #else
+#ifdef PLATFORM_PSYZ
+        // Localized hints (e.g. "Decidir") can be wider than six cells.
+        DrawHint8x8(STR_SELECT, 0x24, 0xB4, 1);
+        DrawHint8x8(STR_DECIDE, 0x24, 0xC4, 1);
+        DrawHint8x8(STR_CANCEL, 0x24, 0xD4, 1);
+#else
         DrawHint8x8(STR_SELECT, 0x34, 0xB4, 1);
         DrawHint8x8(STR_DECIDE, 0x34, 0xC4, 1);
         DrawHint8x8(STR_CANCEL, 0x34, 0xD4, 1);
+#endif
 #endif
     }
 
@@ -1951,8 +2027,8 @@ void func_801AE6D0(void) {
     func_801ACBE4(GFX_UNK_18, 0x11);
     prim = &g_PrimBuf[D_801BAF18[GFX_UNK_18][0]];
 #ifdef PLATFORM_PSYZ
-    prim->x0 = prim->x2 = 0x50;
-    prim->x1 = prim->x3 = 0x130;
+    SetTexturedPrimRect(prim, SMALL_SAVE_X, SMALL_COPY_Y,
+                        SMALL_SAVE_W, SMALL_SAVE_H, 0, 0);
 #endif
     prim = prim->next;
     SetTexturedPrimRect(
@@ -1963,8 +2039,7 @@ void func_801AE6D0(void) {
 #ifdef PLATFORM_PSYZ
     func_801ACBE4(GFX_UNK_19, 8);
     func_801ACBE4(GFX_UNK_20, 8);
-    DrawSmallSave(port, slot, 0x30);
-    if (g_SaveCheat[port][slot]) DrawCheatMark(0x128, 0x35);
+    DrawSmallSave(port, slot, SMALL_COPY_Y);
 #else
     func_801ACFBC(port, slot, 0xA);
 #if VERSION >= VER_USPROTO
