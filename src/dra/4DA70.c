@@ -3,6 +3,9 @@
 #include "dra.h"
 #include "dra_bss.h"
 #include <scratchpad.h>
+#ifdef PLATFORM_PSYZ
+#include "../pc/full_map.h"
+#endif
 
 static void DestroyPrimitive(Primitive* prim) {
     s32 i;
@@ -379,11 +382,17 @@ void RenderPrimitives(void) {
             if (D_800973EC != 0 && !(prim->drawMode & DRAW_MENU)) {
                 continue;
             }
-            if (prim->x0 < -512 - WIDE_X || prim->x0 > 512 + WIDE_X) {
-                continue;
-            }
-            if (prim->y0 < -512 - WIDE_Y || prim->y0 > 512 + WIDE_Y) {
-                continue;
+#ifdef PLATFORM_PSYZ
+            bool fullMapTexture = FullMap_IsTexture(prim);
+            if (!fullMapTexture)
+#endif
+            {
+                if (prim->x0 < -512 - WIDE_X || prim->x0 > 512 + WIDE_X) {
+                    continue;
+                }
+                if (prim->y0 < -512 - WIDE_Y || prim->y0 > 512 + WIDE_Y) {
+                    continue;
+                }
             }
             if (prim->drawMode & DRAW_DITHERING) {
                 dtd = true;
@@ -618,7 +627,15 @@ void RenderPrimitives(void) {
                         prim->priority = 0x1FF;
                     }
 #endif
-                    addPrim(&r->ot[prim->priority], r->gt4);
+#ifdef PLATFORM_PSYZ
+                    if (fullMapTexture) {
+                        FullMap_AddQuad(&r->ot[prim->priority], r->gt4,
+                                        FULL_MAP_TEXTURE);
+                    } else
+#endif
+                    {
+                        addPrim(&r->ot[prim->priority], r->gt4);
+                    }
                     r->gt4++;
                     g_GpuUsage.gt4++;
                     if (dtd && g_GpuUsage.drawModes < MAX_DRAW_MODES) {
