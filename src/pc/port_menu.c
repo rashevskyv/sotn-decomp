@@ -85,6 +85,7 @@ enum {
     PAGE_LIST
 };
 extern int g_WarpMapPick; // warp_map
+extern s32 g_WarpMapCursor[3];
 #define CHEAT_PS1_ITEMS_HELP_WORD 351 // ALL ITEMS without the Saturn files
 #define P_SKELETON_LEADER 267 // tools/lang/uk/ua_port.json
 #define P_MARIA_PSP 280 // the CHARACTER values of the two Marias
@@ -890,6 +891,7 @@ void FullMap_Input(void) {
     if (is_open) {
         return;
     }
+    int previousScale = g_FullMapView.scale;
     if ((g_pads[0].pressed & (PAD_L2 | PAD_R2)) == PAD_L2) {
         FullMap_Zoom(&g_FullMapView, g_FullMapView.scale - 24, 128, 120);
     } else if ((g_pads[0].pressed & (PAD_L2 | PAD_R2)) == PAD_R2) {
@@ -903,6 +905,10 @@ void FullMap_Input(void) {
         y = 0;
     }
     FullMap_Pan(&g_FullMapView, -x / 7000, -y / 7000);
+    if (g_FullMapView.scale != previousScale && g_WarpMapCursor[0]) {
+        FullMap_FollowRoom(
+            &g_FullMapView, g_WarpMapCursor[1], g_WarpMapCursor[2]);
+    }
 }
 
 static u16 MenuButtons(u16 pressed, int open) {
@@ -1846,7 +1852,6 @@ static void Tap(int x, int y) {
 static int WarpPointer(int n, const int* x, const int* y, int cancel);
 static int WarpNear(int px, int py);
 static void WarpSelect(int r);
-extern s32 g_WarpMapCursor[3];
 static int warp_click = -1; // a room tapped: PortMenu_WarpPick warps there
 static int warp_cancel;             // a right click: back out of the warp map
 static long long focus_tick = -1000; // SDL ticks (ms) of the last focus gain

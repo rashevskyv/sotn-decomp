@@ -146,7 +146,12 @@ void FullMap_AddQuad(OT_TYPE* ot, POLY_GT4* quad, int slot) {
     static DR_AREA areas[2][FULL_MAP_QUADS][2];
     DR_AREA* area = areas[g_CurrentBuffer == &g_GpuBuffers[1]][slot];
     DRAWENV* draw = &g_CurrentBuffer->draw;
-    RECT clip = {draw->ofs[0], draw->ofs[1], FULL_MAP_W, FULL_MAP_H};
+    // PsyZ extends any edge that touches the framebuffer into the margins.
+    // Keep the zoomed map's scissor one pixel inside on every side.
+    RECT clip = {draw->ofs[0] + FULL_MAP_CLIP_INSET,
+                 draw->ofs[1] + FULL_MAP_CLIP_INSET,
+                 FULL_MAP_W - 2 * FULL_MAP_CLIP_INSET,
+                 FULL_MAP_H - 2 * FULL_MAP_CLIP_INSET};
     RECT restore = draw->clip;
     int left = MAX(clip.x, restore.x);
     int top = MAX(clip.y, restore.y);
@@ -171,8 +176,9 @@ static bool FullMap_Visible(void) {
 }
 
 bool FullMap_IsTexture(const Primitive* prim) {
+    // The zoomed geometry can outlive the map's fade step during a warp.
     return fade.mapPrim >= 0 && prim == &g_PrimBuf[fade.mapPrim] &&
-           g_FullMapView.scale != FULL_MAP_ONE && FullMap_Visible();
+           (prim->drawMode & DRAW_ABSPOS);
 }
 
 static void FullMap_ApplyPrimitive(void) {

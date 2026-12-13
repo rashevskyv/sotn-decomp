@@ -136,6 +136,30 @@ def t_full_map(_o):
         return r.stdout.strip()
 
 
+def t_full_map_clip(_o):
+    """Check the map's draw packets and controller zoom without starting the game."""
+    cc = shutil.which("cc")
+    repo = Path(REPO)
+    psyz = repo / "tools/psyz/psyz"
+    if not cc or not (psyz / "src/video_layout.h").is_file():
+        raise Skip("needs a C compiler and the PsyZ submodule")
+    src = (repo / "src/dra/624DC.c").read_text(encoding="utf-8")
+    quad = re.search(r"^void FullMap_AddQuad\(.*?^\}", src, re.M | re.S)[0]
+    src = (repo / "src/pc/port_menu.c").read_text(encoding="utf-8")
+    zoom = re.search(r"^void FullMap_Input\(.*?^\}", src, re.M | re.S)[0]
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "full_map_impl.inc").write_text(quad + "\n" + zoom, encoding="utf-8")
+        exe = os.path.join(tmp, "full_map_clip")
+        r = sh([cc, "-std=c99", "-Wall", "-Wextra", "-Werror",
+                "-Isrc/pc", "-I" + tmp, "-I" + str(psyz / "src"),
+                "-I" + str(psyz / "include"), "tools/test/full_map_clip.c",
+                "-o", exe], cwd=REPO)
+        assert r.returncode == 0, r.stderr
+        r = sh([exe])
+        assert r.returncode == 0, r.stderr
+    return "map and markers stay inside the frame; zoom follows the warp selection"
+
+
 def t_wide_decide(_o):
     cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
     if not cc:
@@ -1525,7 +1549,7 @@ def t_ringview(_o):
 
 
 OFFLINE = [t_spanish_gameover_assets, t_small_save_width, t_lang_selftest, t_cheat_save, t_saturn_maria_fidelity, t_saturn_sym_case, t_saturn_assets, t_wide_maths, t_full_map, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_sfx_rumble, t_equip_sort, t_music_hall_layout, t_minimap, t_ini_docs, t_ini_defaults_json, t_ini_round_trip,
-           t_saturn_balance, t_move_stats, t_menu_dump, t_menu_json_unit, t_menu_json_default, t_menu_json_broken, t_menu_json_defaults,
+           t_full_map_clip, t_saturn_balance, t_move_stats, t_menu_dump, t_menu_json_unit, t_menu_json_default, t_menu_json_broken, t_menu_json_defaults,
            t_menu_editor, t_menu_editor_artifact, t_menu_editor_preview, t_menu_json_items, t_menu_json_custom, t_menu_lang_unit, t_menu_lang, t_menu_width, t_prim_alloc, t_dialogue_pad, t_script_tables, t_hd_names, t_hd_parity,
            t_stock_guard_selftest, t_no_stock_in_git, t_pcdata_runs, t_ring_decode, t_ring_decode_browser, t_ringview]
 
