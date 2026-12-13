@@ -367,7 +367,8 @@ void Cheat_OnFrame(void) {
     {
         // MUSIC changed in the menu: stop the track, then play it again
         static int musicStop;
-        if (Music_TakeSwitch() && currentMusicId != 0) {
+        // a silent room (a load in a save room) stays silent
+        if (Music_TakeSwitch() && currentMusicId != 0 && !stopMusicFlag) {
             fprintf(stderr, "[music] switch: track %X again\n",
                     (int)currentMusicId);
             PlaySfx(0xA); // SET_STOP_MUSIC

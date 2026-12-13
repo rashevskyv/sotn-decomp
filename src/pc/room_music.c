@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// C224: in save rooms and in pause the music goes on, muffled, with a room
-// reverb (psyz/cdroom.h). In a save room it comes from the save point side.
+// C224: the music goes on muffled, with a room reverb (psyz/cdroom.h), in a
+// save room he walks into, in pause and (half) on the full map. In a save room
+// it comes from the door he came through. A load or a start inside a save room
+// stays silent, as on PS1 (62DEC.c).
 #include "room_music.h"
 #include "dra.h"
 #include "dra_bss.h"
@@ -38,8 +40,11 @@ static void HoldVoice(bool on) {
     Psyz_SpuSetCdHold(on);
 }
 
+static int s_EntrySide = 1; // of the save room
+
 void RoomMusic_KeepStageMusic(void) {
     s32 id = currentMusicId;
+    s_EntrySide = RoomMusic_EntrySide(g_PlayerX);
     if (stopMusicFlag || id <= 0x300) {
         id = g_StageMusicId ? g_StageMusicId : g_StagesLba[g_StageId].musicId;
     }
@@ -55,14 +60,14 @@ void RoomMusic_Update(void) {
     bool pause = play && (PortMenu_IsOpen() ||
                           g_GameEngineStep == Engine_Menu ||
                           g_GameEngineStep == Engine_0x70);
-    bool save = play && RoomMusic_InSaveRoom();
+    // stopMusicFlag: silent since a load; the exit track must start clear
+    bool save = play && RoomMusic_InSaveRoom() && !stopMusicFlag;
+    bool map = play && g_GameEngineStep == Engine_Map;
     HoldVoice(play && g_GameEngineStep == Engine_0x70 &&
               RoomMusic_VoiceHeld());
     Psyz_SpuSetCdRoom(
-        save || pause,
-        save && !pause
-            ? RoomMusic_Pan(PLAYER.posX.i.hi, g_Settings.isSoundMono)
-            : 0);
+        RoomMusic_Level(save, pause, map),
+        RoomMusic_Pan(save, pause, g_Settings.isSoundMono, s_EntrySide));
 }
 
 // The game logic and the SFX stand still; the XA loop timers and the CD

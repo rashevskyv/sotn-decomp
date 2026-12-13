@@ -1,19 +1,26 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// C224: the area music in save rooms and in pause (src/pc/room_music.c)
+// C224: the area music in save rooms, in pause and on the map
+// (src/pc/room_music.c)
 #ifndef ROOM_MUSIC_H
 #define ROOM_MUSIC_H
 
 #include <stdbool.h>
 
-#define SAVE_POINT_X 0x80 // screen x of the save statue
+// the door he came through, from his x in the one-screen save room after the
+// room load: -1 left, 1 right
+static inline int RoomMusic_EntrySide(int player_x) {
+    return (player_x & 0xFF) < 0x80 ? -1 : 1;
+}
 
-// the side of the save point as seen from the player: -127 left, 127 right
-static inline int RoomMusic_Pan(int player_x, bool mono) {
-    int pan = SAVE_POINT_X - player_x;
-    if (mono) {
-        return 0;
-    }
-    return pan > 127 ? 127 : pan < -127 ? -127 : pan;
+// the room effect, 0..256 (CDROOM_FULL): a save room and pause have all of
+// it, the full map half; the map adds nothing in a save room
+static inline int RoomMusic_Level(bool save, bool pause, bool map) {
+    return save || pause ? 256 : map ? 128 : 0;
+}
+
+// -127 left, 127 right: only a save room has a side
+static inline int RoomMusic_Pan(bool save, bool pause, bool mono, int side) {
+    return save && !pause && !mono ? side * 127 : 0;
 }
 
 // a CD command in the queue (n entries) that has not ended yet

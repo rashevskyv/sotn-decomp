@@ -1074,12 +1074,16 @@ void func_801042C4(s32 arg0) {
     D_801379BC = 0;
     D_80137E54 = 0;
 #ifdef PLATFORM_PSYZ
-    // C224: the area music goes on here; room_music.c muffles it
-    RoomMusic_KeepStageMusic();
-#else
-    PlaySfx(SET_STOP_MUSIC);
-    stopMusicFlag = true;
+    // C224: he walks in: the area music goes on, room_music.c muffles it.
+    // A load or a start in this room (Engine_Init) is silent, as on PS1
+    if (g_GameEngineStep != Engine_Init) {
+        RoomMusic_KeepStageMusic();
+    } else
 #endif
+    {
+        PlaySfx(SET_STOP_MUSIC);
+        stopMusicFlag = true;
+    }
     func_80103EAC();
     D_801379B8 = ((s32)(g_StageId & STAGE_INVERTEDCASTLE_FLAG) / 2) + 8;
     D_801379C8.vx = D_801379C8.vy = D_801379C8.vz = 0;

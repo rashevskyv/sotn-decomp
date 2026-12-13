@@ -137,7 +137,7 @@ def t_full_map(_o):
 
 
 def t_room_music(_o):
-    """The save point pan and the room filter of psyz (C224)."""
+    """The room levels, the door side and the room filter of psyz (C224)."""
     cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
     if not cc:
         raise Skip("no C compiler")
