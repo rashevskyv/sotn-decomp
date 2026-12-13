@@ -108,12 +108,21 @@ int main(void) {
     SaveDate_Text(s_block, date);
     assert(strlen(date) == 16 && date[13] == 58);
     assert(SaveDate_Key(s_block) > 200000000000LL);
-    SaveLast_Set(1, 3);
-    assert(SaveLast_Get() == 18);
-    SaveDate_Set(s_block); // a date alone (shop demo, copy) keeps the load
-    assert(SaveLast_Get() == 18);
-    SaveLast_Forget(); // a card save forgets it
+    // a load writes its time beside the card; a save or a new date drops it
+    remove("lastload.bin");
     assert(SaveLast_Get() == -1);
+    SaveLast_Set(0, ID, 1);
+    assert(SaveLast_Get() == 1);
+    long long key = 0; // Put(1) has no date
+    assert(SaveLast_Apply(0, 1, date, &key) && strlen(date) == 16 && key > 0);
+    key = 202601010000LL; // another save in that block
+    assert(!SaveLast_Apply(0, 1, date, &key));
+    SaveLast_Saved(0, 1);
+    key = 0;
+    assert(!SaveLast_Apply(0, 1, date, &key) && SaveLast_Get() == 1);
+    SaveLast_Set(0, ID, 1);
+    SaveLast_Drop(0, 1);
+    assert(!SaveLast_Apply(0, 1, date, &key));
     puts("cheat save ok");
     return 0;
 }

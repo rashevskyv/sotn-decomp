@@ -15,13 +15,17 @@ void SaveDate_Set(void* block); // now, local time
 void SaveDate_Text(const void* block, char* out);
 // file select: the date of each shown file (src/st/sel/memcard.c)
 extern char g_SaveDate[2][15][17];
-// file select starts on the newest file: the one loaded after the last save,
-// else the latest date. SaveLast_Forget after each real save to the card.
+// file select starts on the file with the newest activity: its save date, or
+// the date of a later load (lastload.bin)
 long long SaveDate_Key(const void* block); // sortable; 0: no date
 extern long long g_SaveKey[2][15];          // as g_SaveDate
-void SaveLast_Set(int port, int block);     // a file was loaded
-int SaveLast_Get(void);                     // port * 15 + block, or -1
-void SaveLast_Forget(void);
+extern unsigned char g_SaveLoaded[2][15];   // g_SaveDate is a load date
+void SaveLast_Set(int port, const char* id, int block); // a file was loaded
+void SaveLast_Saved(int port, int block);  // a real save to the card
+void SaveLast_Drop(int port, int block);   // copied over: no load time
+int SaveLast_Get(void);                    // port * 15 + block, or -1
+// a file loaded after its save: date and key become the load's, returns 1
+int SaveLast_Apply(int port, int block, char* date, long long* key);
 // set on every load and every good save; (-1, -1): a new game
 void SaveCheckpoint_Set(int port, int block);
 int SaveRetry_Read(const char* id, void* block, int* port, int* slot);

@@ -1428,8 +1428,8 @@ void UpdateFileSelect(void) {
 // set on Load from the main menu; name entry and load errors keep the cursor
 static s32 s_CursorToNewest;
 
-// The cursor goes to the file loaded after the last save, else to the latest
-// date. No date and no load: it stays.
+// The cursor goes to the file with the latest save or load; the last one wins
+// a tie (same minute). No date and no load: it stays.
 static void CursorToNewestSave(void) {
     const s32 last = SaveLast_Get();
     long long best = 0;
@@ -1442,10 +1442,8 @@ static void CursorToNewestSave(void) {
             g_SaveSummary[port].icon[cell] < 0) {
             continue;
         }
-        if (port * 15 + g_SaveSummary[port].slot[cell] == last) {
-            key = 0x7FFFFFFFFFFFFFFFLL;
-        }
-        if (key > best) {
+        if (key > best || (key && key == best &&
+                           port * 15 + g_SaveSummary[port].slot[cell] == last)) {
             best = key;
             at = i;
         }
@@ -1524,7 +1522,7 @@ static void DrawSaveDetails(s32 port, s32 slot) {
     const u8* mark = NULL;
     const u8* zone;
     s32 y = SAVE_TALL_Y + 12;
-    s32 i, map, stage, placeY;
+    s32 i, map, stage, placeY, nameY;
     u8 buf[24];
     char text[24];
 
@@ -1607,13 +1605,21 @@ static void DrawSaveDetails(s32 port, s32 slot) {
     map = g_SaveSummary[port].nRoomsExplored[slot] * 1000 / 942;
     snprintf(text, sizeof(text), "%d.%d%%", (int)(map / 10), (int)(map % 10));
     SummaryAscii(text, vx, y);
-    SummaryAscii(g_SaveDate[port][slot],
-                 cx - strlen(g_SaveDate[port][slot]) * 4, 0xB5);
+    nameY = 0xC3;
+    if (g_SaveDate[port][slot][0]) { // the last activity and its date
+        const u8* when = g_SaveLoaded[port][slot]
+                             ? SummaryWord(667, "Loaded", buf)
+                             : SummaryWord(666, "Saved", buf);
+        SummaryText(when, cx - CellCount(when) * 4, 0xB1);
+        SummaryAscii(g_SaveDate[port][slot],
+                     cx - strlen(g_SaveDate[port][slot]) * 4, 0xBD);
+        nameY = 0xC9;
+    }
     // whose save this is: a typed name hides it
     mark = maria ? SummaryWord(46, "Maria", buf)
            : character == PLAYER_RICHTER ? SummaryWord(45, "Richter", buf)
                                          : SummaryWord(44, "Alucard", buf);
-    SummaryText(mark, cx - CellCount(mark) * 4, 0xC3);
+    SummaryText(mark, cx - CellCount(mark) * 4, nameY);
     if (g_SaveCheat[port][slot]) {
         DrawCheatMark(0x104 + SAVE_DX, SAVE_TALL_Y + 12);
     }
@@ -3110,7 +3116,7 @@ void Update(void) {
             D_80097924 = D_801D6B04 / 15;
             D_8006C378 = g_SaveSummary[D_80097924].slot[D_801D6B04 % 15];
 #ifdef PLATFORM_PSYZ
-            SaveLast_Set(D_80097924, D_8006C378);
+            SaveLast_Set(D_80097924, MEMCARD_ID, D_8006C378);
             SaveCheckpoint_Set(D_80097924, D_8006C378);
 #endif
             g_api.PlaySfx(SET_UNK_80);

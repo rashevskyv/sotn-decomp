@@ -1346,7 +1346,7 @@ void HandleGameOver(void) {
                 D_80097924 = port;
                 D_8006C378 = slot;
                 D_8003C730 = 1;
-                SaveLast_Set(port, slot);
+                SaveLast_Set(port, MEMCARD_ID, slot);
                 g_Settings.isSoundMono =
                     SoundMode_IsMono(g_SoundMode, g_Settings.isSoundMono);
                 func_800E4970();

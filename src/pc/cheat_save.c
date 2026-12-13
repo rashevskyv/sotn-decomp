@@ -13,7 +13,7 @@ void Psyz_AdjustPath(char* dst, const char* src, int maxlen);
 #define HEAD 0x238
 #define SLOTS 15
 #define DATE (MARK + 4)
-#define LAST_LOAD "lastload.bin" // one byte: port * 15 + block
+#define LAST_LOAD "lastload.bin" // LastLoad
 
 unsigned char g_SaveCheat[2][SLOTS];
 
@@ -54,9 +54,8 @@ void SaveDate_Set(void* block) {
     }
 }
 
-void SaveLast_Forget(void) { remove(LAST_LOAD); }
-
 long long g_SaveKey[2][SLOTS];
+unsigned char g_SaveLoaded[2][SLOTS];
 
 long long SaveDate_Key(const void* block) {
     const unsigned char* d = (const unsigned char*)block + DATE;
@@ -67,24 +66,6 @@ long long SaveDate_Key(const void* block) {
     }
     return (d[2] | d[3] << 8) * 100000000LL + d[4] * 1000000 + d[5] * 10000 +
            d[6] * 100 + d[7];
-}
-
-void SaveLast_Set(int port, int block) {
-    FILE* f = fopen(LAST_LOAD, "wb");
-    if (f) {
-        fputc(port * SLOTS + block, f);
-        fclose(f);
-    }
-}
-
-int SaveLast_Get(void) {
-    FILE* f = fopen(LAST_LOAD, "rb");
-    int v = -1;
-    if (f) {
-        v = fgetc(f);
-        fclose(f);
-    }
-    return v;
 }
 
 void SaveDate_Text(const void* block, char* out) {
@@ -140,6 +121,79 @@ static void SlotPath(char* path, int size, int port, const char* id, int slot) {
     name[0x10] += slot / 10;
     name[0x11] += slot % 10;
     snprintf(path, size, "bu%d0:%s", port, name);
+}
+
+// The side file of the load times; the card is never written on a load.
+typedef struct {
+    int last;                   // port * 15 + block of the last load or save
+    long long save[2 * SLOTS]; // the date of the save that was loaded
+    long long load[2 * SLOTS]; // when; 0: not loaded since it was saved
+} LastLoad;
+
+static LastLoad ReadLoads(void) {
+    LastLoad l;
+    FILE* f = fopen(LAST_LOAD, "rb");
+    if (!f || fread(&l, sizeof(l), 1, f) != 1) {
+        memset(&l, 0, sizeof(l));
+        l.last = -1;
+    }
+    if (f) {
+        fclose(f);
+    }
+    return l;
+}
+
+static void WriteLoads(const LastLoad* l) {
+    FILE* f = fopen(LAST_LOAD, "wb");
+    if (f) {
+        fwrite(l, sizeof(*l), 1, f);
+        fclose(f);
+    }
+}
+
+void SaveLast_Set(int port, const char* id, int block) {
+    unsigned char head[HEAD], now[HEAD] = {0};
+    char path[32];
+    LastLoad l = ReadLoads();
+    const int i = port * SLOTS + block;
+    SlotPath(path, sizeof(path), port, id, block);
+    if (!ReadHead(path, head)) {
+        return;
+    }
+    SaveDate_Set(now);
+    l.last = i;
+    l.save[i] = SaveDate_Key(head);
+    l.load[i] = SaveDate_Key(now);
+    WriteLoads(&l);
+}
+
+void SaveLast_Saved(int port, int block) {
+    LastLoad l = ReadLoads();
+    l.last = port * SLOTS + block;
+    l.load[l.last] = 0;
+    WriteLoads(&l);
+}
+
+void SaveLast_Drop(int port, int block) {
+    LastLoad l = ReadLoads();
+    l.load[port * SLOTS + block] = 0;
+    WriteLoads(&l);
+}
+
+int SaveLast_Get(void) { return ReadLoads().last; }
+
+int SaveLast_Apply(int port, int block, char* date, long long* key) {
+    const LastLoad l = ReadLoads();
+    const int i = port * SLOTS + block;
+    const long long t = l.load[i];
+    if (!t || l.save[i] != *key) {
+        return 0;
+    }
+    snprintf(date, 17, "%02d.%02d.%04d %02d:%02d", (int)(t / 10000 % 100),
+             (int)(t / 1000000 % 100), (int)(t / 100000000 % 10000),
+             (int)(t / 100 % 100), (int)(t % 100));
+    *key = t;
+    return 1;
 }
 
 // The Game Over checkpoint, port * 15 + block: the file of this playthrough's

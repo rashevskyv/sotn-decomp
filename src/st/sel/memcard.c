@@ -87,6 +87,8 @@ void HydrateSaveSummaryEntry(s32 port, s32 slot, s32 slotValue) {
     g_SaveCheat[port][slot] = CheatSave_Marked(save);
     SaveDate_Text(save, g_SaveDate[port][slot]);
     g_SaveKey[port][slot] = SaveDate_Key(save);
+    g_SaveLoaded[port][slot] = SaveLast_Apply(
+        port, slotValue, g_SaveDate[port][slot], &g_SaveKey[port][slot]);
 #endif
     g_SaveSummary[port].icon[slot] = save->info.cardIcon;
     g_SaveSummary[port].stage[slot] = save->info.stage;
@@ -486,6 +488,13 @@ s32 func_801B3A94(s32 arg0) {
             create = !CheatSave_Exists(path);
         }
 #endif
+#ifdef PLATFORM_PSYZ
+        // a copy keeps its source's date: no load time of the old file
+        if (arg0 != 1 &&
+            (D_801BAFFC != D_801BB004 || D_801BB000 != D_801BB008)) {
+            SaveLast_Drop(D_801BB004, D_801BB008);
+        }
+#endif
         ret = MemcardWriteFile(D_801BB004, 0, saveFile, g_Pix, 1, create);
         if (ret != 0) {
             if (!g_MemCardRetryCount--) {
@@ -505,12 +514,12 @@ s32 func_801B3A94(s32 arg0) {
                 }
                 g_MemCardRStep--;
             } else {
-                HydrateSaveSummaryEntry(D_801BB004, D_801BB00C, D_801BB008);
 #ifdef PLATFORM_PSYZ
                 if (arg0 == 1) { // the clear save is a real save
-                    SaveLast_Forget();
+                    SaveLast_Saved(D_801BB004, D_801BB008);
                 }
 #endif
+                HydrateSaveSummaryEntry(D_801BB004, D_801BB00C, D_801BB008);
                 return 1;
             }
         }
