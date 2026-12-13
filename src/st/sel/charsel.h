@@ -316,10 +316,18 @@ static void CharselDrawCard(s32 id, s32 x, s32 sel) {
 #if CHARSEL_MARIA && CHARSEL_MARIA_VARIANTS
     if (g_Charsel[id].player == PLAYER_MARIA) {
         CharselArrows(x, sel);
-        const u8* variant = (const u8*)Lang_Port(
-            s_CharselMariaVariant == CHARSEL_MARIA_PSP ? 566 : 227);
-        if (variant) {
-            CharselSerif(variant, x, CS_NAME_Y + 21, sel);
+        // the gothic letters of the names; the serif word without them
+        if (!(CharselGothic() &&
+              DrawGothicCaption(
+                  s_CharselMariaVariant == CHARSEL_MARIA_PSP ? "#psp"
+                                                             : "#saturn",
+                  x + CHARSEL_FRAME_W / 2, CS_NAME_Y + 25, CHARSEL_FRAME_W, 10,
+                  sel ? 0x808080 : 0x505050, 0x20))) {
+            const u8* variant = (const u8*)Lang_Port(
+                s_CharselMariaVariant == CHARSEL_MARIA_PSP ? 566 : 227);
+            if (variant) {
+                CharselSerif(variant, x, CS_NAME_Y + 21, sel);
+            }
         }
     }
 #endif

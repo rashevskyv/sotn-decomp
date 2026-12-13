@@ -447,6 +447,11 @@ s32 func_801B3A94(s32 arg0) {
                     }
                 }
                 ApplySaveData(g_Pix);
+#ifdef PLATFORM_PSYZ
+                // a copy or a new name keeps the file's own save date
+                u8 date[SAVE_DATE_LEN];
+                memcpy(date, (u8*)g_Pix + SAVE_DATE_AT, sizeof(date));
+#endif
 #if VERSION >= VER_JP11
                 StoreSaveData(g_Pix, D_801BB008, save->info.cardIcon);
 #else
@@ -457,6 +462,9 @@ s32 func_801B3A94(s32 arg0) {
 #endif
 #ifdef PLATFORM_PSYZ
                 CheatSave_Set(g_Pix, marked, origin);
+                if (arg0 != 1) {
+                    memcpy((u8*)g_Pix + SAVE_DATE_AT, date, sizeof(date));
+                }
 #endif
                 g_MemCardRetryCount = 10;
                 g_MemCardRStep++;
@@ -498,6 +506,11 @@ s32 func_801B3A94(s32 arg0) {
                 g_MemCardRStep--;
             } else {
                 HydrateSaveSummaryEntry(D_801BB004, D_801BB00C, D_801BB008);
+#ifdef PLATFORM_PSYZ
+                if (arg0 == 1) { // the clear save is a real save
+                    SaveLast_Forget();
+                }
+#endif
                 return 1;
             }
         }

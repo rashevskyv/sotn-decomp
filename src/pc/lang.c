@@ -654,6 +654,7 @@ static const char* const gothic_words[][2] = {
     {"#alucard", "aHykapC"}, // АЛУКАРД
     {"#richter", "pixtep"},  // РІХТЕР
     {"#maria", "mapiL"},     // МАРІЯ
+    {"#psp", "psp"},         {"#saturn", "saturn"},
 };
 // the cells of the drawn page, 8 a row: Б Г Д Ж З И Й Л П Ь Ю Я 1 2
 
@@ -666,7 +667,8 @@ static const char* const gothic_words_es[][2] = {
     {"#card", "datos"},        {"#1", "M"},
     {"#2", "N"},               {"#name", "nom."},
     {"#alucard", "alucard"},   {"#richter", "richter"},
-    {"#maria", "maria"},
+    {"#maria", "maria"},       {"#psp", "psp"},
+    {"#saturn", "saturn"},
 };
 
 // en: only the port words, in the stock cells; the digits 1 and 2 (cells 12
@@ -677,6 +679,7 @@ static const char* const gothic_words_en[][2] = {
     {"#2", "N"},             {"#name", "name"},
     {"#alucard", "alucard"}, {"#richter", "richter"},
     {"#maria", "maria"},     {"#player", "player select"},
+    {"#psp", "psp"},         {"#saturn", "saturn"},
 };
 static const u16 gothic_digits[16][8] = {
     {0x0000, 0x0000, 0x0032, 0x0000, 0x0000, 0x2000, 0x0000, 0x0000},

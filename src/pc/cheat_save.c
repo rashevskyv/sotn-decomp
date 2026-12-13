@@ -52,8 +52,9 @@ void SaveDate_Set(void* block) {
         d[6] = t->tm_hour;
         d[7] = t->tm_min;
     }
-    remove(LAST_LOAD); // this save is now newer than the last load
 }
+
+void SaveLast_Forget(void) { remove(LAST_LOAD); }
 
 long long g_SaveKey[2][SLOTS];
 

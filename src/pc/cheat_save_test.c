@@ -3,7 +3,9 @@
 // the card files are made here.
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include "cheat_save.h"
 
 #define ID "BASLUS-00067DRAX00"
@@ -45,6 +47,10 @@ static int Slot(int want, const char* name, int canCreate, int* origin) {
 
 int main(void) {
     int origin, i;
+    char dir[] = "/tmp/cheat_save_XXXXXX";
+
+    // never the card files or lastload.bin of the game folder
+    assert(mkdtemp(dir) && !chdir(dir));
 
     // an old save (zeros) is clean; the mark round-trips and clears
     Make(0, -1, "alucard ");
@@ -95,7 +101,9 @@ int main(void) {
     assert(SaveDate_Key(s_block) > 200000000000LL);
     SaveLast_Set(1, 3);
     assert(SaveLast_Get() == 18);
-    SaveDate_Set(s_block); // a save forgets the load
+    SaveDate_Set(s_block); // a date alone (shop demo, copy) keeps the load
+    assert(SaveLast_Get() == 18);
+    SaveLast_Forget(); // a card save forgets it
     assert(SaveLast_Get() == -1);
     puts("cheat save ok");
     return 0;

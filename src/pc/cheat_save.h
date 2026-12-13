@@ -8,17 +8,20 @@
 
 // When the block was saved: "DT", year (2 bytes, low first), month, day,
 // hour, minute at MemcardHeader.reserve + 4. Older saves have no date.
+#define SAVE_DATE_AT 0x48 // in the block; SAVE_DATE_LEN bytes
+#define SAVE_DATE_LEN 8
 void SaveDate_Set(void* block); // now, local time
 // "DD.MM.YYYY HH:MM" into out[17]; "" for a save without a date
 void SaveDate_Text(const void* block, char* out);
 // file select: the date of each shown file (src/st/sel/memcard.c)
 extern char g_SaveDate[2][15][17];
 // file select starts on the newest file: the one loaded after the last save,
-// else the latest date. SaveDate_Set forgets the load.
+// else the latest date. SaveLast_Forget after each real save to the card.
 long long SaveDate_Key(const void* block); // sortable; 0: no date
 extern long long g_SaveKey[2][15];          // as g_SaveDate
 void SaveLast_Set(int port, int block);     // a file was loaded
 int SaveLast_Get(void);                     // port * 15 + block, or -1
+void SaveLast_Forget(void);
 
 // 1: the save block (at least 0x48 bytes) has the cheat mark
 int CheatSave_Marked(const void* block);
