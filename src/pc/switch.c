@@ -130,7 +130,8 @@ void Switch_OnFrame(void) {
     int SwitchNx_Touches(float* x, float* y, int max);
     float tx[2], ty[2];
     extern s32 g_WarpMapCursor[3]; // the warp map takes touch too
-    int x[2], y[2], n = (PortMenu_IsOpen() || g_WarpMapCursor[0])
+    int x[2], y[2], n = (PortMenu_IsOpen() || g_WarpMapCursor[0] ||
+                           (g_GameState == Game_Play && g_GameEngineStep == Engine_Map))
                             ? SwitchNx_Touches(tx, ty, 2) : 0;
     PsyzSize d = Psyz_VideoGetDisplaySize();
     for (int i = 0; i < n; i++) {

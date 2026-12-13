@@ -6,6 +6,7 @@
 #include "servant.h" // for InitializeMode enum
 #ifdef PLATFORM_PSYZ
 #include "../pc/pc.h"
+#include "../pc/full_map.h"
 #include "../pc/sound_settings.h"
 /* Alucard/Richter/Maria sounds pan from PLAYER X like stage entities. */
 #define SFX_SRC_PLAYER_ON() \
@@ -1424,24 +1425,26 @@ static void MapCursorAt(s32 cx, s32 cy, s32 fixed) {
     x += tick;
     y += tick;
     cursorSize = 32 - (tick * 2);
+    int x0 = FullMap_Point(&g_FullMapView, x, 0);
+    int x1 = FullMap_Point(&g_FullMapView, x + cursorSize, 0);
+    int y0 = FullMap_Point(&g_FullMapView, y, 1);
+    int y1 = FullMap_Point(&g_FullMapView, y + cursorSize, 1);
+    int u0 = 0, u1 = 32, v0 = 0, v1 = 32;
+    if (g_FullMapView.scale != FULL_MAP_ONE &&
+        (!FullMap_ClipAxis(&x0, &x1, &u0, &u1, 255) ||
+         !FullMap_ClipAxis(&y0, &y1, &v0, &v1, 240))) {
+        return;
+    }
     setSemiTrans(poly, true);
     setShadeTex(poly, false);
-    poly->x0 = x;
-    poly->y0 = y;
-    poly->x1 = x + cursorSize;
-    poly->y1 = y;
-    poly->x2 = x;
-    poly->y2 = y + cursorSize;
-    poly->x3 = x + cursorSize;
-    poly->y3 = y + cursorSize;
-    poly->u0 = 0;
-    poly->v0 = 0;
-    poly->u1 = 32;
-    poly->v1 = 0;
-    poly->u2 = 0;
-    poly->v2 = 32;
-    poly->u3 = 32;
-    poly->v3 = 32;
+    poly->x0 = poly->x2 = x0;
+    poly->x1 = poly->x3 = x1;
+    poly->y0 = poly->y1 = y0;
+    poly->y2 = poly->y3 = y1;
+    poly->u0 = poly->u2 = u0;
+    poly->u1 = poly->u3 = u1;
+    poly->v0 = poly->v1 = v0;
+    poly->v2 = poly->v3 = v1;
     poly->tpage = 0x1A;
     poly->clut = g_ClutIds[0x170];
     {
@@ -2242,6 +2245,9 @@ void RunMainEngine(void) {
         UpdateFade(true);
         break;
     case Engine_Map:
+#ifdef PLATFORM_PSYZ
+        FullMap_Input();
+#endif
         if (g_canRevealMap) {
             DrawMapCursor();
         }
@@ -2265,6 +2271,9 @@ void RunMainEngine(void) {
         g_api.o.UpdateStageEntities();
         UpdateCameraShake();
         UpdateFade(true);
+#ifdef PLATFORM_PSYZ
+        FullMap_ApplyPrimitive();
+#endif
         break;
     case Engine_3:
         switch (g_MenuStep) {

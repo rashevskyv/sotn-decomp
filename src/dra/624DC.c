@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! PSPO=4,p
 #include "dra.h"
+#ifdef PLATFORM_PSYZ
+#include "../pc/full_map.h"
+#endif
 
 #define FADE_DONE (-1)
 
@@ -102,6 +105,12 @@ static void SetMapOpacity(s32 opacity) {
     }
 #endif
     Primitive* prim = &g_PrimBuf[fade.mapPrim];
+#ifdef PLATFORM_PSYZ
+    prim->u0 = prim->u2 = 0;
+    prim->u1 = prim->u3 = 255;
+    prim->v0 = prim->v1 = 0;
+    prim->v2 = prim->v3 = 255;
+#endif
 
     if (opacity == 0) {
         prim->drawMode = DRAW_HIDE;
@@ -125,11 +134,53 @@ static void SetMapOpacity(s32 opacity) {
 
 void HideMap(void) { SetMapOpacity(0); }
 
+#ifdef PLATFORM_PSYZ
+// Restore the original quad first: the fade also writes these coordinates.
+// Clip to the original frame so a wide display cannot reveal the overflow.
+void FullMap_ApplyPrimitive(void) {
+    Primitive* p;
+    int x0, x1, y0, y1, u0 = 0, u1 = 255, v0 = 0, v1 = 255;
+    if (fade.mapPrim < 0) {
+        return;
+    }
+    p = &g_PrimBuf[fade.mapPrim];
+    if (p->drawMode & DRAW_HIDE) {
+        return;
+    }
+    x0 = g_FullMapView.inverted ? 255 : 0;
+    x1 = g_FullMapView.inverted ? 0 : 255;
+    y0 = g_FullMapView.inverted ? 240 : 1;
+    y1 = g_FullMapView.inverted ? -15 : 256;
+    if (g_FullMapView.scale != FULL_MAP_ONE) {
+        x0 = FullMap_Point(&g_FullMapView, x0, 0);
+        x1 = FullMap_Point(&g_FullMapView, x1, 0);
+        y0 = FullMap_Point(&g_FullMapView, y0, 1);
+        y1 = FullMap_Point(&g_FullMapView, y1, 1);
+        if (!FullMap_ClipAxis(&x0, &x1, &u0, &u1, 255) ||
+            !FullMap_ClipAxis(&y0, &y1, &v0, &v1, 240)) {
+            return;
+        }
+    }
+    p->x0 = p->x2 = x0;
+    p->x1 = p->x3 = x1;
+    p->y0 = p->y1 = y0;
+    p->y2 = p->y3 = y1;
+    p->u0 = p->u2 = u0;
+    p->u1 = p->u3 = u1;
+    p->v0 = p->v1 = v0;
+    p->v2 = p->v3 = v1;
+}
+#endif
+
 void SetFadeMode(FadeModes fadeMode) {
     Primitive* prim1;
     Primitive* prim2;
 
 #ifdef PLATFORM_PSYZ
+    if (fadeMode == FADE_SHOW_MAP) {
+        FullMap_Reset(&g_FullMapView,
+                      !!(g_StageId & STAGE_INVERTEDCASTLE_FLAG));
+    }
     if (fade.fadePrim < 0) {
         return;
     }

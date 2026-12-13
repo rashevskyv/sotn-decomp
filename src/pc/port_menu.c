@@ -44,6 +44,7 @@
 #include <psyz/audio.h>
 #include <psyz/input.h>
 #include "wide.h"
+#include "full_map.h"
 #include "pc.h"
 #include "audio_haptic_debug.h"
 #include "haptic.h"
@@ -881,6 +882,28 @@ static u16 StickDirs(void) {
 }
 
 void PortMenu_RightStick(int* x, int* y) { ReadStick(1, x, y); }
+
+FullMapView g_FullMapView = {FULL_MAP_ONE, 0, 0, 0};
+
+void FullMap_Input(void) {
+    int x, y;
+    if (is_open) {
+        return;
+    }
+    if ((g_pads[0].pressed & (PAD_L2 | PAD_R2)) == PAD_L2) {
+        FullMap_Zoom(&g_FullMapView, g_FullMapView.scale - 24, 128, 120);
+    } else if ((g_pads[0].pressed & (PAD_L2 | PAD_R2)) == PAD_R2) {
+        FullMap_Zoom(&g_FullMapView, g_FullMapView.scale + 24, 128, 120);
+    }
+    ReadStick(1, &x, &y);
+    if (abs(x) < 8000) {
+        x = 0;
+    }
+    if (abs(y) < 8000) {
+        y = 0;
+    }
+    FullMap_Pan(&g_FullMapView, -x / 7000, -y / 7000);
+}
 
 static u16 MenuButtons(u16 pressed, int open) {
     enum { EAST, SOUTH, NORTH };
@@ -1820,7 +1843,7 @@ static void Tap(int x, int y) {
     click_act = 0;
 }
 
-static int WarpPointer(int n, const int* x, const int* y);
+static int WarpPointer(int n, const int* x, const int* y, int cancel);
 static int WarpNear(int px, int py);
 static void WarpSelect(int r);
 extern s32 g_WarpMapCursor[3];
@@ -1828,10 +1851,61 @@ static int warp_click = -1; // a room tapped: PortMenu_WarpPick warps there
 static int warp_cancel;             // a right click: back out of the warp map
 static long long focus_tick = -1000; // SDL ticks (ms) of the last focus gain
 
+// Returns true when a gesture must not activate a portal on release.
+static int FullMap_Touch(int n, const int* sx, const int* sy) {
+    static int prev, px[2], py[2], startx, starty, moved;
+    int x[2], y[2], i, suppress;
+    if (is_open || g_GameState != Game_Play || g_GameEngineStep != Engine_Map) {
+        prev = moved = 0;
+        return 0;
+    }
+    if (n > 2) {
+        n = 2;
+    }
+    for (i = 0; i < n; i++) {
+        Wide_ScreenToFrame(sx[i], sy[i], &x[i], &y[i]);
+    }
+    if (n == 1 && prev != 1) {
+        startx = x[0];
+        starty = y[0];
+        moved = prev == 2;
+    } else if (n == 1) {
+        if (abs(x[0] - startx) + abs(y[0] - starty) > 4) {
+            moved = 1;
+        }
+        if (moved) {
+            FullMap_Pan(&g_FullMapView, x[0] - px[0], y[0] - py[0]);
+        }
+    } else if (n == 2) {
+        moved = 1;
+        if (prev == 2) {
+            int d = abs(x[0] - x[1]) + abs(y[0] - y[1]);
+            int old = abs(px[0] - px[1]) + abs(py[0] - py[1]);
+            int mx = (x[0] + x[1]) / 2, my = (y[0] + y[1]) / 2;
+            FullMap_Pan(&g_FullMapView, mx - (px[0] + px[1]) / 2,
+                        my - (py[0] + py[1]) / 2);
+            if (d > 4 && old > 4) {
+                FullMap_Zoom(&g_FullMapView, g_FullMapView.scale * d / old, mx, my);
+            }
+        }
+    }
+    suppress = moved;
+    for (i = 0; i < n; i++) {
+        px[i] = x[i];
+        py[i] = y[i];
+    }
+    prev = n;
+    if (!n) {
+        moved = 0;
+    }
+    return suppress;
+}
+
 // x, y: display pixels. The menu works in the overlay space (OvPoint).
 void PortMenu_Touch(int n, const int* sx, const int* sy) {
     int i, d, pd, mx, my, x[2], y[2];
-    if (WarpPointer(n, sx, sy)) { // the warp map: pick a room by pointer or touch
+    int map_gesture = FullMap_Touch(n, sx, sy);
+    if (WarpPointer(n, sx, sy, map_gesture)) { // the warp map: pick a room by pointer or touch
         pt_n = 0;
         return;
     }
@@ -2033,9 +2107,19 @@ static void OnSdlEvent(const SDL_Event* e) {
                e->button.button == SDL_BUTTON_LEFT) {
         mouse_down = 0;
     } else if (e->type == SDL_EVENT_MOUSE_WHEEL && e->wheel.y != 0) {
-        OvPoint((int)floorf(e->wheel.mouse_x * k),
-                (int)floorf(e->wheel.mouse_y * k), &x, &y);
-        PortMenu_Wheel(e->wheel.y > 0 ? 1 : -1, x, y);
+        if (!is_open && g_GameState == Game_Play &&
+            g_GameEngineStep == Engine_Map) {
+            Wide_ScreenToFrame((int)floorf(e->wheel.mouse_x * k),
+                               (int)floorf(e->wheel.mouse_y * k), &x, &y);
+            FullMap_Zoom(&g_FullMapView,
+                         e->wheel.y > 0 ? g_FullMapView.scale * 5 / 4
+                                        : g_FullMapView.scale * 4 / 5,
+                         x, y);
+        } else {
+            OvPoint((int)floorf(e->wheel.mouse_x * k),
+                    (int)floorf(e->wheel.mouse_y * k), &x, &y);
+            PortMenu_Wheel(e->wheel.y > 0 ? 1 : -1, x, y);
+        }
     }
     if (prev_cb) {
         prev_cb(e);
@@ -2666,6 +2750,8 @@ u16 PortMenu_Pad(u16 pressed) {
         if (g_WarpMapCursor[0] && !is_open && !mouse_down &&
             (mouse_x != hover_x || mouse_y != hover_y)) {
             Wide_ScreenToFrame(mouse_x, mouse_y, &fx, &fy);
+            fx = FullMap_Unpoint(&g_FullMapView, fx, 0);
+            fy = FullMap_Unpoint(&g_FullMapView, fy, 1);
             WarpSelect(WarpNear(fx, fy)); // the pointer picks
         }
         hover_x = mouse_x;
@@ -5813,12 +5899,16 @@ static void WarpSelect(int r) {
 // the nearest room, lifting warps there; the hint bar cancels. 1 = handled.
 // x, y: display pixels; lx, ly: frame pixels (the game map); oy: the
 // overlay row (the hint bar).
-static int WarpPointer(int n, const int* x, const int* y) {
+static int WarpPointer(int n, const int* x, const int* y, int cancel) {
     static int down, blocked, lx, ly, oy;
     int x0, y0, x1, y1, r, ox;
     if (!g_WarpMapCursor[0] || g_GameEngineStep != Engine_Map || is_open) {
         down = 0;
         return 0;
+    }
+    if (cancel) {
+        down = 0;
+        return 1;
     }
     if (n >= 1) {
         if (!down) {
@@ -5826,6 +5916,8 @@ static int WarpPointer(int n, const int* x, const int* y) {
             blocked = SDL_GetTicks() - focus_tick < 300;
         }
         Wide_ScreenToFrame(x[0], y[0], &lx, &ly);
+        lx = FullMap_Unpoint(&g_FullMapView, lx, 0);
+        ly = FullMap_Unpoint(&g_FullMapView, ly, 1);
         OvPoint(x[0], y[0], &ox, &oy);
         if (!blocked) {
             WarpSelect(WarpNear(lx, ly));
