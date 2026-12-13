@@ -1280,7 +1280,11 @@ void HandleGameOver(void) {
                 break;
             }
             g_GameOverReady = 1;
-            break; // the menu draws first: a START from the melt picks nothing
+            break;
+        }
+        if (g_GameOverReady < 20) { // the menu shows before the pad counts:
+            g_GameOverReady++;      // START mashed in the melt picks nothing
+            break;
         }
         if (g_pads[0].tapped & (PAD_LEFT | PAD_RIGHT | PAD_UP | PAD_DOWN)) {
             g_GameOverChoice ^= 1;
