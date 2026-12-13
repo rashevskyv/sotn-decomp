@@ -1986,9 +1986,9 @@ def cmd_pack(_args):
     # psp script_psp_en.bin (the PSP English boxes of the owner's image, disc_text.py). Without
     # them en keeps the stock text for that voice.
     by_id = {l["id"]: l["key"] for l in lines if l["kind"] == "script"}
-    disc = load_json_opt(DISC_TEXT)
+    disc_text_data = load_json_opt(DISC_TEXT)
     for sname, src in (("script_jp_en.bin", load_json_opt(os.path.join(EN, "en_jp.json"))),
-                       ("script_psp_en.bin", disc.get("psp_en", {}))):
+                       ("script_psp_en.bin", disc_text_data.get("psp_en", {}))):
         path = os.path.join(OUT, sname)
         if os.path.exists(path):
             os.remove(path)
@@ -2077,6 +2077,9 @@ def cmd_pack(_args):
     sys.path.insert(0, LDIR)
     import popup_words
     plates = plate_records(srcs) + popup_words.records() + local_records()
+    if LANG == "es":
+        import gameover_lowres
+        plates += gameover_lowres.records(disc, REPO, fnv)
     with open(os.path.join(OUT, "art.bin"), "wb") as f:
         f.write(b"SOTNART1" + struct.pack("<I", len(recs) + len(plates)))
         for r in recs:

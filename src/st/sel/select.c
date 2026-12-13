@@ -1514,6 +1514,92 @@ static s32 SummaryWrap(const u8* str, s32 x, s32 y) {
     return y;
 }
 
+// The two compact windows share the same seven 11-pixel rows.  The window
+// is wider than the stock one so full labels and the two-line replay mark
+// fit without shrinking the font or hiding any save fields.
+static void SmallWrap(const u8* str, s32 x, s32 y, s32 rows, s32 cols) {
+    while (str && *str != 0xFF && rows-- > 0) {
+        s32 n, space = 0;
+        for (n = 0; n < cols && str[n] != 0xFF; n++) {
+            if (str[n] == CH(' ')) space = n;
+        }
+        if (str[n] != 0xFF && str[n] != CH(' ') && space) n = space;
+        DrawSelectSerif(str, n, x, y, 0xDC);
+        str += n;
+        while (*str == CH(' ')) str++;
+        y += 11;
+    }
+}
+
+static void SmallNumber(const char* text, s32 x, s32 y, s32 cells) {
+    u8 buf[24];
+    SummaryCells(buf, text);
+    DrawSelectSerif(buf, MIN(CellCount(buf), cells), x, y, 0xDC);
+}
+
+static void DrawSmallSave(s32 port, s32 slot, s32 top) {
+    const s32 lx = 0x58, vx = 0x90, rx = 0xD0;
+    const s32 character = g_SaveSummary[port].character[slot];
+    const u8* zone;
+    u8 buf[24];
+    char value[24];
+    s32 i, stage = g_SaveSummary[port].stage[slot];
+    s32 map;
+
+    SummaryText(SummaryWord(657, "Name", buf), lx, top + 5);
+    for (i = 0; i < 8 && g_SaveSummary[port].name[slot][i]; i++) {
+        char c = g_SaveSummary[port].name[slot][i];
+        value[i] = c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c;
+    }
+    while (i > 0 && value[i - 1] == ' ') i--;
+    value[i] = 0;
+    if (character == PLAYER_RICHTER && !strcmp(value, "RICHTER"))
+        SummaryText(SummaryWord(45, "RICHTER", buf), vx, top + 5);
+    else if ((character == PLAYER_MARIA || character == PLAYER_MARIA_SATURN) &&
+             !strcmp(value, "MARIA"))
+        SummaryText(SummaryWord(46, "MARIA", buf), vx, top + 5);
+    else
+        SummaryAscii(value, vx, top + 5);
+    // A custom file name must not hide the selected character.
+    if (character == PLAYER_RICHTER)
+        SummaryText(SummaryWord(45, "Richter", buf), lx, top + 16);
+    else if (character == PLAYER_MARIA || character == PLAYER_MARIA_SATURN)
+        SummaryText(SummaryWord(46, "Maria", buf), lx, top + 16);
+    if (g_SaveSummary[port].kind[slot] & SAVE_FLAG_CLEAR)
+        SmallWrap(SummaryWord(662, "Clear", buf), rx, top + 5, 2, 12);
+    else if (g_SaveSummary[port].kind[slot] & SAVE_FLAG_REPLAY)
+        SmallWrap(SummaryWord(661, "Replay", buf), rx, top + 5, 2, 12);
+
+    SummaryText(SummaryWord(658, "Place", buf), lx, top + 27);
+    zone = (const u8*)Lang_Zone(stage);
+    if (zone) {
+        SmallWrap(zone, vx, top + 27, 3, 19);
+    } else {
+        if (stage < 0 || stage >= LEN(stage_names)) stage = LEN(stage_names) - 1;
+        SmallWrap((const u8*)LANG_ROW(12, stage * 2,
+                  (const char*)stage_names[stage].line1), vx, top + 27, 1, 19);
+        SmallWrap((const u8*)LANG_ROW(12, stage * 2 + 1,
+                  (const char*)stage_names[stage].line2), vx, top + 38, 2, 19);
+    }
+
+    SummaryText(SummaryWord(663, "Level", buf), lx, top + 60);
+    snprintf(value, sizeof(value), "%d", (int)g_SaveSummary[port].level[slot]);
+    SmallNumber(value, vx, top + 60, 3);
+    SummaryText(SummaryWord(659, "Time", buf), 0xB0, top + 60);
+    snprintf(value, sizeof(value), "%d:%02d:%02d",
+             (int)g_SaveSummary[port].playHours[slot],
+             (int)g_SaveSummary[port].playMinutes[slot],
+             (int)g_SaveSummary[port].playSeconds[slot]);
+    SmallNumber(value, 0xE8, top + 60, 8);
+    SummaryText(SummaryWord(664, "Gold", buf), lx, top + 71);
+    snprintf(value, sizeof(value), "%d", (int)g_SaveSummary[port].gold[slot]);
+    SmallNumber(value, vx, top + 71, 8);
+    SummaryText(SummaryWord(660, "Map", buf), rx, top + 71);
+    map = g_SaveSummary[port].nRoomsExplored[slot] * 1000 / 942;
+    snprintf(value, sizeof(value), "%d.%d%%", (int)(map / 10), (int)(map % 10));
+    SmallNumber(value, 0xF8, top + 71, 6);
+}
+
 static void DrawSaveDetails(s32 port, s32 slot) {
     const s32 lx = 0x7A + SAVE_DX, vx = 0xB2 + SAVE_DX, cx = 0xC0 + SAVE_DX;
     const s32 character = g_SaveSummary[port].character[slot];
@@ -1632,6 +1718,8 @@ static void SetSaveWindow(bool tall, s32 y) {
 
     if (!tall) {
         SetTexturedPrimRect(prim, 0x68, y + 0x58, 0xB0, 0x50, 0, 0);
+        prim->x0 = prim->x2 = 0x50;
+        prim->x1 = prim->x3 = 0x130;
         for (i = 1, prim = prim->next; i < SAVE_PRIMS; i++, prim = prim->next) {
             prim->type = PRIM_GT4;
             SetTexturedPrimRect(prim, 0x68, y + 0x58, 0, 0, 0, 0);
@@ -1709,6 +1797,14 @@ void func_801ADF94(s32 flags, s32 yOffset) {
         } else {
             icon = g_SaveSummary[port].icon[slot];
             if (icon >= 0) {
+#ifdef PLATFORM_PSYZ
+                func_801ACBE4(GFX_UNK_12, 8);
+                func_801ACBE4(GFX_UNK_16, 8);
+                DrawSmallSave(port, slot, y + 0x58);
+                if (g_SaveCheat[port][slot]) {
+                    DrawCheatMark(0x128, y + 0x5D);
+                }
+#else
                 func_801AC084(0xC, y);
                 func_801ACBE4(GFX_UNK_12, 0);
                 func_801ACBE4(GFX_UNK_16, 0);
@@ -1741,6 +1837,7 @@ void func_801ADF94(s32 flags, s32 yOffset) {
                 DrawGlyph(0xF0, SAVE_STAT_Y(y + 0x9C, 1), 8, 4, 0xE0, 0x8C,
                           0x200, 0xC, 1, 0x80);
                 DrawNumber8x8(percLo, 0xF8, SAVE_STAT_Y(y + 0x98, 1), 1);
+#endif
             } else {
                 func_801ACBE4(GFX_UNK_12, 8);
                 func_801ACBE4(GFX_UNK_16, 8);
@@ -1853,12 +1950,22 @@ void func_801AE6D0(void) {
     icon = g_SaveSummary[port].icon[slot];
     func_801ACBE4(GFX_UNK_18, 0x11);
     prim = &g_PrimBuf[D_801BAF18[GFX_UNK_18][0]];
+#ifdef PLATFORM_PSYZ
+    prim->x0 = prim->x2 = 0x50;
+    prim->x1 = prim->x3 = 0x130;
+#endif
     prim = prim->next;
     SetTexturedPrimRect(
         prim, 0xA8, (D_801BAF08 % 3) + 0x7F, 0x30, 0x10, 0xB0, 0x80);
     prim->drawMode = DRAW_DEFAULT;
     func_801ACBE4(GFX_UNK_19, 0);
     func_801ACBE4(GFX_UNK_20, 0);
+#ifdef PLATFORM_PSYZ
+    func_801ACBE4(GFX_UNK_19, 8);
+    func_801ACBE4(GFX_UNK_20, 8);
+    DrawSmallSave(port, slot, 0x30);
+    if (g_SaveCheat[port][slot]) DrawCheatMark(0x128, 0x35);
+#else
     func_801ACFBC(port, slot, 0xA);
 #if VERSION >= VER_USPROTO
     PrintFileSelectPlaceName(port, slot, 0x48);
@@ -1881,6 +1988,7 @@ void func_801AE6D0(void) {
     DrawGlyph(
         0xF0, SAVE_STAT_Y(0x74, 1), 8, 4, 0xE0, 0x8C, 0x200, 0xC, 1, 0x80);
     DrawNumber8x8(percLo, 0xF8, SAVE_STAT_Y(0x70, 1), 1);
+#endif
 }
 
 void func_801AE9A8(void) {

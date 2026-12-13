@@ -20,6 +20,7 @@ extern const unsigned char g_LangPackUk[];
 extern const char* g_MenuStr[];
 extern const char* D_800A2D48[];
 extern int g_MariaBoss; // the ini key maria_boss
+extern int g_HdTextures;
 void Lang_SetStatusLabels(const char* glyphs, const char* att, const char* def);
 
 int g_Lang;     // PCLANG_EN, PCLANG_UK or PCLANG_ES: the language of this run
@@ -449,6 +450,12 @@ int __wrap_LoadImage(RECT* rect, u_long* p) {
     for (i = 0; g_Lang && i < n_art; i++) {
         Art* a = &art[i];
         const u8* src;
+        // The HD picture uses the stock VRAM hash; apply the 1x record only
+        // when HD pictures are off. Both use the same Spanish artwork.
+        if (g_Lang == PCLANG_ES && g_HdTextures && a->name[-1] == 9 &&
+            !strncmp(a->name, "go_es_low", 9)) {
+            continue;
+        }
         if (a->rect.x < rect->x || a->rect.y < rect->y ||
             a->rect.x + a->rect.w > rect->x + rect->w ||
             a->rect.y + a->rect.h > rect->y + rect->h) {

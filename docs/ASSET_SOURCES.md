@@ -156,8 +156,10 @@ The loader takes the `.hdt` before the `.png` of the same name. The `.png` stays
 | common: menu plaque, save cell | 2 | redraws | step 102a |
 | common: button marks (PS, Xbox, Switch), gothic ABC sheet | 7 | vector drawing; redraw | steps 102b, 103 |
 | uk: title background, logo, PRESS START, loading, game over, prologue title | 9 | `tools/lang/uk/hd_textures.py` from `tools/lang/uk/local/` | steps before 98 |
-| es: title logo subtitle "Sinfonía de la noche" (on the en logo), PULSA START, five file select labels (Elegir, Cambiar, Copiar, Borrar, Escribir) | 7 | `tools/lang/es/hd_textures.py` from `tools/lang/es/art/*.webp`. The three pictures are AI-generated and were provided by the project owner (with their own alpha). Spanish has no 1x art: the keys are the stock keys, and with HD off the stock English art stays | 2026-12-12 |
+| es: title logo subtitle "Sinfonía de la noche" (on the en logo), PULSA START, five file select labels (Elegir, Cambiar, Copiar, Borrar, Escribir) | 7 | `tools/lang/es/hd_textures.py` from `tools/lang/es/art/*.webp`. The three pictures are AI-generated and were provided by the project owner (with their own alpha). These pictures use stock keys; with HD off the stock English art stays | 2026-12-12 |
 | es: game-over letters "FIN DEL JUEGO", four brightness levels (HD only) | 1 | `tools/lang/es/hd_textures.py` from `tools/lang/es/art/gameover_fin_del_juego.webp`. AI-generated, provided by the project owner on black; alpha is made from brightness | 2026-12-12 |
+| es: game-over background and quote, 4:3 and wide (HD only) | 2 | OpenAI imagegen edited the existing en HD pictures, replacing the quote with Spanish text. The PNG files are the editable sources; `tools/hdtex_pack.py` makes the `.hdt` files. | 2026-12-13 |
+| es: game-over background and quote, non-HD | 1 | `tools/lang/es/gameover_lowres.py` converts the Spanish 4:3 PNG to the owner's US disc palette at pack time. | 2026-12-13 |
 | uk and en: stage banners (13 x 2 CLUT files) and the ST0 card | 27 each | Monotype Corsiva at 8x | step 103 |
 | uk and en: file select windows (2), five labels, gothic sheet, 1792 card | 9 each | redraws | step 103 (en windows: step 109) |
 | common: HUD digits (stock pixels at 8x, no smoothing; hearts flicker CLUT) | 2 | `tools/hud_digits.py <F_GAME.BIN> <game>/data/textures/common` | hud branch |
