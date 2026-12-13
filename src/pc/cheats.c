@@ -327,6 +327,10 @@ void Cheat_OnFrame(void) {
     // save, after the menu closes
     const bool menu = PortMenu_IsOpen();
 
+    // latch an off seen in the open menu: on again fills again after the close
+    lastItems &= !!g_Cheat.items;
+    lastMap &= !!g_Cheat.map;
+    lastLevel &= !!g_Cheat.maxLevel;
     if (!menu && !!g_Cheat.items != lastItems) { // ON and SESSION are both on
         lastItems = !!g_Cheat.items;
         filled = 0; // switched on again in the menu: fill again

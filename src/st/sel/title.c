@@ -579,8 +579,9 @@ void HandleTitleScreen(void) {
                 prim->drawMode = DRAW_HIDE;
             }
 #endif
-#ifdef PLATFORM_PSYZ
-            if (i < 3 && g_SelTitleReturn) { // back to the menu: no PRESS START
+#if TITLE_MENU_ART
+            // back to the menu: no PRESS START. Without the menu it must stay
+            if (i < 3 && g_SelTitleReturn && PortMenu_TitleMenuOn()) {
                 prim->drawMode = DRAW_HIDE;
             }
 #endif
