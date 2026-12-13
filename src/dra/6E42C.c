@@ -4,6 +4,8 @@
 #ifdef PLATFORM_PSYZ
 #include "../pc/woodland_spell.h"
 void CheckWeaponCombo(void);
+
+bool g_CenPspVisit; // Set by the CEN overlay for the duration of its PSP scene.
 #endif
 
 void func_8010E42C(u32 substep) {
@@ -524,11 +526,10 @@ block_45:
             if (equipped_item->unk14 == 20) { // Library card!
 #ifdef PLATFORM_PSYZ
                 // not in the Castle Center chamber from the lift ride up to
-                // the ride down (src/st/cen/e_chamber.c): the PSP Maria
-                // fight (maria_boss = psp) allows the menu, and the card
-                // left it half done (her glasses and the story flag)
-                extern int g_MariaBoss; // off: the card as in the original
-                if (g_MariaBoss && g_StageId == STAGE_CEN &&
+                // the ride down (src/st/cen/e_chamber_psp.c): the PSP Maria
+                // fight allows the menu, and the card left it half done
+                // (her glasses and the story flag).
+                if (g_CenPspVisit && g_StageId == STAGE_CEN &&
                     g_unkGraphicsStruct.pauseEnemies) {
                     return false;
                 }

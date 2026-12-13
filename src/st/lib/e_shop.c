@@ -3955,8 +3955,11 @@ static s32 ShopDescDraw(const char* str, s32 off, s32 clipR, s32 write) {
         }
         if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
               ch == ' ')) {
+            if (!str[0]) {
+                break;
+            }
             ch = ch << 8 | (u8)*str++;
-            if (ch == 0x8168) {
+            if (ch == 0x8168 && str[0] && str[1]) {
                 str += 2; // the stock ”” pair is one mark
             }
             space = ch == 0x8140 ? 2 : 0;

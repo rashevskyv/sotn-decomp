@@ -8,10 +8,10 @@ extern EInit g_EInitInteractable;
 #include "../pc/wide.h"
 
 enum {
-    // the 64x112 silhouette in cells a third of 16 px (5 or 6 px); with the
-    // 4 stock prims 256 of the 1024 pool, the stock effect if it is short
-    CTULHU_PIECE_COLS = 12,
-    CTULHU_PIECE_ROWS = 21,
+    // 8x8 px pieces from the 64x112 silhouette. Each death needs
+    // 116 prims including the 4 stock prims, or uses the stock effect.
+    CTULHU_PIECE_COLS = 8,
+    CTULHU_PIECE_ROWS = 14,
     CTULHU_PIECES = CTULHU_PIECE_COLS * CTULHU_PIECE_ROWS,
     CTULHU_DISPERSE_FRAMES = 32,
 };

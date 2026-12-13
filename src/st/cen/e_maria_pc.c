@@ -15,6 +15,7 @@
 extern u32 g_CutsceneFlags;
 extern unsigned char* maria_sprites[]; // gen/maria.h (e_maria_main.c)
 extern int g_MariaBoss;                // the ini key maria_boss (host)
+extern bool g_CenPspVisit;             // Library Card guard (DRA)
 
 void EntityPlatform(Entity* self);       // e_chamber.c, the PS1 build
 void EntityRoomDarkness(Entity* self);   // e_chamber.c, the PS1 build
@@ -50,7 +51,8 @@ static EnemyDef s_MariaDef = {
 
 // stage_cen.c: CEN loaded
 void MariaBoss_StageStart(void) {
-    g_CenPsp = g_MariaBoss == 1;
+    g_CenPsp = g_MariaBoss == 1 && g_PlayableCharacter == PLAYER_ALUCARD;
+    g_CenPspVisit = g_CenPsp;
     fprintf(stderr, "[mariaboss] CEN: %s scene\n", g_CenPsp ? "psp" : "ps1");
     if (!g_CenPsp) {
         return;
@@ -77,6 +79,8 @@ void MariaBoss_StageStop(void) {
         g_PlayerDraw[MAR_UNK5A_BODY].rect0.y = BODY_Y_FIGHT;
         fprintf(stderr, "[mariaboss] CEN unloaded\n");
     }
+    g_CenPsp = false;
+    g_CenPspVisit = false;
 }
 
 // a stage palette into g_Clut and the VRAM CLUT (the host's version is for

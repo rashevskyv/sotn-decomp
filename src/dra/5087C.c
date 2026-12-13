@@ -528,10 +528,10 @@ s32 func_800F0CD8(s32 arg0) {
                 g_PlayerX = CLAMP(g_PlayerX, -arenaMargin,
                                   DISP_STAGE_W + arenaMargin - 1);
             }
-#else
-            const s32 arenaMargin = 0;
-#endif
             if (!arenaMargin && g_PlayerX < g_Tilemap.x) {
+#else
+            if (g_PlayerX < g_Tilemap.x) {
+#endif
                 ret = KNOCKBACK_STOPS_AT_EDGE() ? 0 : SetNextRoomToLoad(
                     g_Tilemap.left - 1, g_Tilemap.top + (g_PlayerY >> 8));
                 if (ret) {
@@ -550,7 +550,11 @@ s32 func_800F0CD8(s32 arg0) {
                     PLAYER.posX.i.hi = 0;
                 }
             }
+#ifdef PLATFORM_PSYZ
             if (!arenaMargin && g_PlayerX >= g_Tilemap.width) {
+#else
+            if (g_PlayerX >= g_Tilemap.width) {
+#endif
                 ret = KNOCKBACK_STOPS_AT_EDGE() ? 0 : SetNextRoomToLoad(
                     g_Tilemap.right + 1, g_Tilemap.top + (g_PlayerY >> 8));
                 if (ret) {

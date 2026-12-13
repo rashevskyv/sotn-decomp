@@ -1704,8 +1704,8 @@ static AnimationFrame anim_maria_offering_powers[] = {
     POSE(0x0A, 0x14, 0), POSE(0x0A, 0x15, 0), POSE(0x0A, 0x16, 0),
     POSE(0x30, 0x17, 0), POSE(0xD0, 0x18, 0), POSE_END};
 void RicEntityMaria(Entity* self) {
-    s32 entryEdge = 0x100;
 #ifdef PLATFORM_PSYZ
+    s32 entryEdge = 0x100;
     if (Wide_St0Throne()) {
         entryEdge += g_WideX;
     }
@@ -1741,7 +1741,11 @@ void RicEntityMaria(Entity* self) {
 
         self->posX.val += self->velocityX;
         if ((self->ext.ricMaria.boolDidSound == false) &&
+#ifdef PLATFORM_PSYZ
             (self->posX.i.hi < entryEdge)) {
+#else
+            (self->posX.i.hi < 256)) {
+#endif
             g_api.PlaySfx(SFX_MARIA_RICHTER);
             self->ext.ricMaria.boolDidSound++;
         }
