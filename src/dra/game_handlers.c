@@ -1280,6 +1280,7 @@ void HandleGameOver(void) {
                 break;
             }
             g_GameOverReady = 1;
+            break; // the menu draws first: a START from the melt picks nothing
         }
         if (g_pads[0].tapped & (PAD_LEFT | PAD_RIGHT | PAD_UP | PAD_DOWN)) {
             g_GameOverChoice ^= 1;
@@ -1289,12 +1290,7 @@ void HandleGameOver(void) {
             s_GameOverRetry = g_GameOverChoice == 0;
             g_GameOverReady = 0;
             PlaySfx(SET_UNK_81);
-            if (s_GameOverRetry) {
-                FreePrimitives(D_8013640C);
-                g_GameStep = Gameover_11;
-            } else {
-                g_GameStep++;
-            }
+            g_GameStep++; // both choices: Gameover_9 waits for the music fade
         }
         break;
 #else

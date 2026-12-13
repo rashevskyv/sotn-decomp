@@ -142,26 +142,18 @@ static void SlotPath(char* path, int size, int port, const char* id, int slot) {
     snprintf(path, size, "bu%d0:%s", port, name);
 }
 
-// Prefer the last explicitly loaded file, otherwise the newest dated save.
-// Older files have no date; retain the first valid one as a fallback.
+// The Game Over checkpoint, port * 15 + block: the file of this playthrough's
+// last save, else the file it was loaded from. -1: a new game, neither yet.
+static int s_Checkpoint = -1;
+
+void SaveCheckpoint_Set(int port, int block) {
+    s_Checkpoint = port < 0 || block < 0 ? -1 : port * SLOTS + block;
+}
+
 int SaveRetry_Read(const char* id, void* block, int* port, int* slot) {
-    unsigned char head[HEAD];
     char path[32];
-    int last = SaveLast_Get(), best = -1, i;
-    long long bestKey = -1;
+    int best = s_Checkpoint, i;
     FILE* f;
-    for (i = 0; i < 2 * SLOTS; i++) {
-        long long key;
-        SlotPath(path, sizeof(path), i / SLOTS, id, i % SLOTS);
-        if (!ReadHead(path, head)) {
-            continue;
-        }
-        key = i == last ? 0x7FFFFFFFFFFFFFFFLL : SaveDate_Key(head);
-        if (key > bestKey) {
-            bestKey = key;
-            best = i;
-        }
-    }
     if (best < 0) {
         return 0;
     }

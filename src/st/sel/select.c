@@ -2218,6 +2218,9 @@ void Update(void) {
                 }
                 D_8003C730 = 0;
                 D_8006C378 = -1;
+#ifdef PLATFORM_PSYZ
+                SaveCheckpoint_Set(-1, -1);
+#endif
                 if (D_801BAF10) {
                     D_80097924 = -1;
                 } else {
@@ -3108,6 +3111,7 @@ void Update(void) {
             D_8006C378 = g_SaveSummary[D_80097924].slot[D_801D6B04 % 15];
 #ifdef PLATFORM_PSYZ
             SaveLast_Set(D_80097924, D_8006C378);
+            SaveCheckpoint_Set(D_80097924, D_8006C378);
 #endif
             g_api.PlaySfx(SET_UNK_80);
             g_GameEngineStep = Upd_Eng_260;

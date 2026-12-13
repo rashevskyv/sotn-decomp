@@ -22,6 +22,8 @@ extern long long g_SaveKey[2][15];          // as g_SaveDate
 void SaveLast_Set(int port, int block);     // a file was loaded
 int SaveLast_Get(void);                     // port * 15 + block, or -1
 void SaveLast_Forget(void);
+// set on every load and every good save; (-1, -1): a new game
+void SaveCheckpoint_Set(int port, int block);
 int SaveRetry_Read(const char* id, void* block, int* port, int* slot);
 
 // 1: the save block (at least 0x48 bytes) has the cheat mark

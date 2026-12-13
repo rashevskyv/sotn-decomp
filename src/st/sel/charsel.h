@@ -419,6 +419,7 @@ static void CharselStartGame(void) {
     }
     D_8003C730 = 0;
     D_8006C378 = -1;
+    SaveCheckpoint_Set(-1, -1);
     if (D_801BAF10) {
         D_80097924 = -1;
     } else {

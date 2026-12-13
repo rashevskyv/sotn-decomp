@@ -841,6 +841,7 @@ static void func_80103ED4(void) {
         } else {
 #ifdef PLATFORM_PSYZ
             SaveLast_Forget(); // the new save is newer than the last load
+            SaveCheckpoint_Set(D_80097924, D_8006C378);
 #endif
             g_MemCardRetryCount = 10;
             D_80137E4C++;
