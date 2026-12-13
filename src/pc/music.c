@@ -32,6 +32,7 @@
 #define DR_FLAC_NO_OGG
 #include "dr_flac.h"
 #include "saturn_music.h"
+#include <psyz/cdroom.h>
 
 extern int g_MusicFiles; // wide.c, sotn.ini music_files
 extern XaMusicConfig g_XaMusicConfigs[];
@@ -89,6 +90,7 @@ static Track* s_LibrarianTrack;
 static SDL_AudioStream* s_LibrarianAudio;
 static size_t s_LibrarianPos;
 static float s_LibrarianGain;
+static PsyzCdRoom s_LibrarianRoom; // its own stream: muffled here in pause
 int Psyz_AudioIsPaused(void); // psyz sdl3_audio.c
 static struct {
     Track* track; // NULL: XA or nothing was playing
@@ -693,8 +695,11 @@ static void SDLCALL LibrarianAudio(
          frames && s_LibrarianPos < ready;) {
         size_t available = ready - s_LibrarianPos;
         size_t count = frames < available ? frames : available;
-        if (!SDL_PutAudioStreamData(
-                audio, track->pcm + 2 * s_LibrarianPos, count * sampleBytes)) {
+        short chunk[2 * 512];
+        count = count < 512 ? count : 512;
+        memcpy(chunk, track->pcm + 2 * s_LibrarianPos, count * sampleBytes);
+        Psyz_CdRoomProcess(&s_LibrarianRoom, chunk, (int)count);
+        if (!SDL_PutAudioStreamData(audio, chunk, count * sampleBytes)) {
             return;
         }
         s_LibrarianPos += count;

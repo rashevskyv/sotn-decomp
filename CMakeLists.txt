@@ -466,6 +466,7 @@ set(SOURCE_FILES_PC
     src/pc/voice.c
     src/pc/music.c
     src/pc/music_hall.c
+    src/pc/room_music.c
     src/pc/saturn_music.c
     src/pc/saturn_sfx.c
     src/pc/sfx_rumble.c
@@ -3084,7 +3085,7 @@ if(NINTENDO_SWITCH2 AND SOTN_PSYZ_OUNCE_PORTLIBS)
 endif()
 
 # the port version: the NACP and the boot line of the log
-set(SOTN_VERSION "0.8.261")
+set(SOTN_VERSION "0.8.262")
 set_source_files_properties(src/pc/main.c PROPERTIES
     COMPILE_DEFINITIONS "SOTN_VERSION=\"${SOTN_VERSION}\"")
 

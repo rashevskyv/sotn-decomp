@@ -9,6 +9,7 @@
 #include "../pc/ini_keys.h"
 #include "../pc/wide.h"
 #include "../pc/woodland_spell.h"
+#include "../pc/room_music.h"
 #endif
 
 #if REGION != REGION_JP
@@ -53,6 +54,9 @@ static s32 D_80137950;
 static s32 D_80137954;
 static s32 prevMusicId;
 static s32 g_ServantPrevious;
+#ifdef PLATFORM_PSYZ
+static bool s_MenuPausedXa; // the menu saved and paused the XA
+#endif
 
 #ifdef PLATFORM_PSYZ
 // 0 or 0xRRGGBB: MenuDrawImg tints the cells it draws (texel * colour / 0x80)
@@ -5314,7 +5318,12 @@ block_4:
 #if TARGET == TARGET_PSP
         func_psp_090EAFA8();
 #endif
-        PlaySfx(SET_UNK_10);
+#ifdef PLATFORM_PSYZ
+        // C224: the music goes on in the menu; a voice line still pauses
+        s_MenuPausedXa = RoomMusic_XaIsOneShot();
+        if (s_MenuPausedXa)
+#endif
+            PlaySfx(SET_UNK_10);
         func_800EA5E4(0);
         func_800FAC30();
         func_800FB9BC();
@@ -5525,7 +5534,11 @@ block_4:
             break;
         }
         currentMusicId = prevMusicId;
+#ifdef PLATFORM_PSYZ
+        if (stopMusicFlag == 0 && s_MenuPausedXa) {
+#else
         if (stopMusicFlag == 0) {
+#endif
             PlaySfx(SET_XA_PLAYBACK);
         }
         CheckWeaponCombo();

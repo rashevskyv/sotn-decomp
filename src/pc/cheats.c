@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "pc.h"
+#include "room_music.h"
 #ifdef USE_SATURN_MARIA
 #include "saturn_maria_pc.h"
 #endif
@@ -1157,7 +1158,7 @@ bool Cheat_ReloadLastRoom(void) {
 
     if (Cheat_WarpRefusal() || g_GameEngineStep != Engine_Normal ||
         PortMenu_IsOpen() || !g_PauseAllowed || g_IsMoviePlaying ||
-        g_IsUsingCd || D_80097C98 || stopMusicFlag ||
+        g_IsUsingCd || D_80097C98 || stopMusicFlag || RoomMusic_InSaveRoom() ||
         (g_Player.grabState >= GRAB_START &&
          g_Player.grabState <= GRAB_RELEASE) ||
         // the reload re-inits g_Player: refuse while stone, poison or curse
