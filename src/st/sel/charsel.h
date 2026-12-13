@@ -270,7 +270,7 @@ static void CharselArrows(s32 x, s32 sel) {
                     CHARSEL_ARROW_W, CHARSEL_ARROW_H, CS_ART_TPAGE, clut, 0x80,
                     0x20);
     } else {
-        CharselQuad(x, CS_NAME_Y + 26 + bob, CHARSEL_ARROW_W, CHARSEL_ARROW_H,
+        CharselQuad(x, CS_NAME_Y + 34 + bob, CHARSEL_ARROW_W, CHARSEL_ARROW_H,
                     0, CS_ARROW_V + 8, CHARSEL_ARROW_W, CHARSEL_ARROW_H,
                     CS_ART_TPAGE, clut, 0x80, 0x20);
     }

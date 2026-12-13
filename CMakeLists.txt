@@ -473,6 +473,7 @@ set(SOURCE_FILES_PC
     src/pc/lang.c
     src/pc/cheats.c
     src/pc/cheat_save.c
+    src/pc/game_over_menu.c
     src/pc/saturn_items.c
     src/pc/apron.c
     src/pc/editor_net.c
@@ -3083,7 +3084,7 @@ if(NINTENDO_SWITCH2 AND SOTN_PSYZ_OUNCE_PORTLIBS)
 endif()
 
 # the port version: the NACP and the boot line of the log
-set(SOTN_VERSION "0.8.255")
+set(SOTN_VERSION "0.8.256")
 set_source_files_properties(src/pc/main.c PROPERTIES
     COMPILE_DEFINITIONS "SOTN_VERSION=\"${SOTN_VERSION}\"")
 
@@ -3506,6 +3507,9 @@ add_custom_command(
     VERBATIM)
 add_custom_target(titlemenu_gfx DEPENDS "${_titlemenu_h}" "${_musichall_h}")
 add_dependencies(sel titlemenu_gfx)
+# src/pc/game_over_menu.c draws with the same art, in the host program
+add_dependencies(${PROJECT_NAME} titlemenu_gfx)
+target_include_directories(${PROJECT_NAME} PRIVATE "${SOTN_GEN_DIR}/titlemenu")
 target_include_directories(sel PRIVATE "${SOTN_GEN_DIR}/titlemenu")
 add_overlay(no0 ${SOURCE_FILES_STAGE_NO0})
 add_overlay(no1 ${SOURCE_FILES_STAGE_NO1})

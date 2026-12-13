@@ -323,16 +323,19 @@ void Cheat_OnFrame(void) {
     static int mapped; // the same for 100% MAP
     static int levelled; // and MAX LEVEL
     static int lastItems, lastMap, lastLevel;
+    // a cheat in the open L3+R3 menu is only a choice: it acts, and marks the
+    // save, after the menu closes
+    const bool menu = PortMenu_IsOpen();
 
-    if (!!g_Cheat.items != lastItems) { // ON and SESSION are both on
+    if (!menu && !!g_Cheat.items != lastItems) { // ON and SESSION are both on
         lastItems = !!g_Cheat.items;
         filled = 0; // switched on again in the menu: fill again
     }
-    if (!!g_Cheat.map != lastMap) {
+    if (!menu && !!g_Cheat.map != lastMap) {
         lastMap = !!g_Cheat.map;
         mapped = 0;
     }
-    if (!!g_Cheat.maxLevel != lastLevel) {
+    if (!menu && !!g_Cheat.maxLevel != lastLevel) {
         lastLevel = !!g_Cheat.maxLevel;
         levelled = 0;
     }
@@ -497,6 +500,9 @@ void Cheat_OnFrame(void) {
                 }
             }
         }
+    }
+    if (menu) {
+        return;
     }
     if (CheatOn()) {
         s_CheatUsed = 1;

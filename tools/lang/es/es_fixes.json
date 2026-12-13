@@ -60,6 +60,7 @@
   ]
  },
  "id": {
+  "menu words:36": "Cronología",
   "system help:2": "Ajustes personalizados de la capa",
   "menu words:96": "Familiares",
   "item descriptions:42": "Con helado [usar]",
@@ -90,6 +91,7 @@
   "Defeat Ralph, Grant & Sypha": "Vence a Ralph, Grant y Sypha"
  },
  "HELP": {
+  "Time from game start": "Cronología de eventos de la partida",
   "Sound settings": "Ajustes de sonido"
  },
  "OTHER_CELL": {

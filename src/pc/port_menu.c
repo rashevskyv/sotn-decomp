@@ -6432,29 +6432,31 @@ void PortMenu_Draw(OT_TYPE* ot) {
     overlay_start = tile_count;
     tile_ot = &overlay_ot[tile_buf];
     ClearOTag(tile_ot, 1);
-    // Game Over uses the late pass so the HD picture cannot cover the choices.
+    // Game Over without the title menu art: plain rows
     {
-        extern int g_GameOverChoice, g_GameOverReady;
-        if (g_GameState == Game_GameOver && g_GameOverReady) {
+        extern int g_GameOverChoice, g_GameOverPlain, g_GameOverItems;
+        if (g_GameState == Game_GameOver && g_GameOverPlain) {
             char line[LINE_MAX];
-            int x0, y0, x1, y1, x, y;
+            int x0, y0, x1, y1, x, y, i;
             ViewRect(&x0, &y0, &x1, &y1);
-            x = (x0 + x1) / 2 - 100;
-            y = y1 - 27;
-            Clear(line);
-            AddW(line, 665, g_Lang == PCLANG_ES ? "Reintentar" : "Retry");
-            Line(x + 8, y, line, g_GameOverChoice == 0 ? 255 : 144,
-                 g_GameOverChoice == 0 ? 255 : 144,
-                 g_GameOverChoice == 0 ? 255 : 144);
-            Clear(line);
-            AddW(line, 62, g_Lang == PCLANG_ES ? "Salir" : "Exit");
-            Line(x + 112, y, line, g_GameOverChoice == 1 ? 255 : 144,
-                 g_GameOverChoice == 1 ? 255 : 144,
-                 g_GameOverChoice == 1 ? 255 : 144);
-            Rect(x, y - 3, 96, 18, g_GameOverChoice == 0 ? 50 : 8,
-                 g_GameOverChoice == 0 ? 38 : 8, 24);
-            Rect(x + 104, y - 3, 96, 18, g_GameOverChoice == 1 ? 50 : 8,
-                 g_GameOverChoice == 1 ? 38 : 8, 24);
+            x = (x0 + x1) / 2 - 64;
+            y = y1 - 48;
+            for (i = 2 - g_GameOverItems; i < 2; i++) {
+                const int c = g_GameOverChoice == i ? 255 : 144;
+                Clear(line);
+                if (i == 0) {
+                    AddW(line, 665,
+                         g_Lang == PCLANG_ES ? "Reintentar" : "Retry");
+                } else {
+                    AddW(line, 668,
+                         g_Lang == PCLANG_ES ? "Men\xC3\xBA principal"
+                                             : "Main menu");
+                }
+                Line(x + 8, y + i * 20, line, c, c, c);
+                Rect(x, y + i * 20 - 3, 128, 18,
+                     g_GameOverChoice == i ? 50 : 8,
+                     g_GameOverChoice == i ? 38 : 8, 24);
+            }
         }
     }
     // from here: the overlay space (OverlaySpace), drawn over the display

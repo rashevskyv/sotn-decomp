@@ -353,6 +353,8 @@ static const char* TmWord(const char* en, const char* uk, const char* es) {
     return g_Lang == PCLANG_UK ? uk : g_Lang == PCLANG_ES ? es : en;
 }
 
+#ifndef TM_CORE_ONLY // the drawing above also makes src/pc/game_over_menu.c
+
 // The sel overlay is compiled through sotn_str, which writes the source as
 // Shift-JIS: text outside ASCII must be \u escapes.
 // Pochaty hru, Muzychna zala, Nalashtuvannia
@@ -626,7 +628,8 @@ static bool TitleMenuUpdate(Primitive* prims) {
     }
     return true;
 }
-#else
+#endif // TM_CORE_ONLY
+#elif !defined(TM_CORE_ONLY)
 bool TitleMenuIsOpen(void) { return false; }
 static void TitleMenuReset(void) {}
 static bool TitleMenuUpdate(Primitive* prims) {

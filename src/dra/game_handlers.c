@@ -18,8 +18,76 @@ static NowLoadingModel g_NowLoadingModel;
 #ifdef PLATFORM_PSYZ
 #include <psyz/video.h>
 static bool s_WideMeltKept;
+#include "../pc/game_over_menu.h"
+#include "../pc/title_options.h"
+extern int g_SelTitleReturn;
+void func_800E5358(void);
+
+// The Game Over menu: 0 «retry», 1 «main menu». Ready counts its frames.
 int g_GameOverChoice, g_GameOverReady;
-static int s_GameOverRetry;
+int g_GameOverItems, g_GameOverPlain; // port_menu.c draws the plain rows
+static int s_GameOverRetry, s_GameOverWait, s_GameOverVoice;
+
+// all the columns of the death frame have left the screen
+static bool GameOverMelted(void) {
+    const Primitive* prim = &g_PrimBuf[D_8013640C];
+    s32 i;
+
+    for (i = -3; i < 0x100; i++, prim = prim->next) {
+        if (i >= 0 && prim->y0 < 0xF0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Once a frame of Gameover_8. true: an item was chosen. The menu opens when
+// the voice ends, or on confirm after the melt; 120 frames without a voice
+// or 45 s open it too.
+static bool GameOverMenu(void) {
+    const u16 confirm =
+        PAD_START | (PortMenu_ConfirmEast() ? PAD_CIRCLE : PAD_CROSS);
+    int port, slot;
+
+    if (!g_GameOverReady) {
+        const bool voice = func_80131F68();
+
+        s_GameOverVoice |= voice;
+        s_GameOverWait++;
+        if (!(!voice && (s_GameOverVoice || s_GameOverWait > 120)) &&
+            s_GameOverWait < 45 * 60) {
+            if (!(g_pads[0].tapped & confirm) || !GameOverMelted()) {
+                return false;
+            }
+            PlaySfx(SFX_UI_CONFIRM);
+        }
+        g_GameOverItems =
+            SaveRetry_Read(MEMCARD_ID, g_Pix[0], &port, &slot) ? 2 : 1;
+        g_GameOverChoice = 2 - g_GameOverItems;
+        g_GameOverPlain = !GameOverMenu_Open();
+        g_GameOverReady = 1;
+    } else if (g_GameOverReady < 20) { // a mashed confirm picks nothing
+        g_GameOverReady++;
+    } else if (g_pads[0].tapped & confirm) {
+        s_GameOverRetry = g_GameOverChoice == 0;
+        g_SelTitleReturn = !s_GameOverRetry && PortMenu_TitleMenuOn();
+        if (!g_GameOverPlain) {
+            GameOverMenu_Close();
+        }
+        g_GameOverReady = g_GameOverPlain = 0;
+        PlaySfx(SET_UNK_81); // fades the voice
+        PlaySfx(SFX_START_SLAM_B);
+        return true;
+    } else if (g_GameOverItems == 2 &&
+               (g_pads[0].tapped & (PAD_UP | PAD_DOWN))) {
+        g_GameOverChoice ^= 1;
+        PlaySfx(SFX_UI_MOVE);
+    }
+    if (!g_GameOverPlain) {
+        GameOverMenu_Draw(g_GameOverChoice, g_GameOverItems == 2);
+    }
+    return false;
+}
 
 static bool KeepMeltFrame(RECT* frame) {
     MoveImage(frame, 0x300, 0);
@@ -990,7 +1058,8 @@ void HandleGameOver(void) {
     case Gameover_Init_Alt:
 #ifdef PLATFORM_PSYZ
         s_WideMeltKept = false;
-        g_GameOverChoice = g_GameOverReady = s_GameOverRetry = 0;
+        g_GameOverChoice = g_GameOverReady = g_GameOverPlain = 0;
+        s_GameOverRetry = s_GameOverWait = s_GameOverVoice = 0;
         if (g_GameStep == Gameover_Init && g_StageId != STAGE_ST0 &&
             Wide_Is16x9()) {
             // Preserve the stage and its black margins before hiding layers.
@@ -1270,30 +1339,7 @@ void HandleGameOver(void) {
     case Gameover_8:
         func_800E5358();
 #ifdef PLATFORM_PSYZ
-        if (!g_GameOverReady) {
-            prim = &g_PrimBuf[D_8013640C];
-            if (--prim->p1) {
-                break;
-            }
-            prim = prim->next;
-            if (prim->p1--) {
-                break;
-            }
-            g_GameOverReady = 1;
-            break;
-        }
-        if (g_GameOverReady < 20) { // the menu shows before the pad counts:
-            g_GameOverReady++;      // START mashed in the melt picks nothing
-            break;
-        }
-        if (g_pads[0].tapped & (PAD_LEFT | PAD_RIGHT | PAD_UP | PAD_DOWN)) {
-            g_GameOverChoice ^= 1;
-        }
-        if (g_pads[0].tapped &
-            (PAD_START | (PortMenu_ConfirmEast() ? PAD_CIRCLE : PAD_CROSS))) {
-            s_GameOverRetry = g_GameOverChoice == 0;
-            g_GameOverReady = 0;
-            PlaySfx(SET_UNK_81);
+        if (GameOverMenu()) {
             g_GameStep++; // both choices: Gameover_9 waits for the music fade
         }
         break;
