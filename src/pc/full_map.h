@@ -70,7 +70,7 @@ static inline int FullMap_Unpoint(const FullMapView* v, int p, int vertical) {
                      (vertical ? v->y : v->x)) / v->scale;
 }
 
-enum { FULL_MAP_W = 256, FULL_MAP_H = 240 };
+enum { FULL_MAP_W = 256, FULL_MAP_H = 240, FULL_MAP_CLIP_INSET = 1 };
 
 static inline int FullMap_RoomX(int cell, int inverted) {
     return cell * 4 + (inverted ? 1 : 2);
@@ -83,8 +83,12 @@ static inline int FullMap_RoomY(int cell, int inverted) {
 static inline void FullMap_FollowRoom(FullMapView* v, int cx, int cy) {
     int x = FullMap_Point(v, FullMap_RoomX(cx, v->inverted), 0);
     int y = FullMap_Point(v, FullMap_RoomY(cy, v->inverted), 1);
-    int dx = x < 0 || x >= FULL_MAP_W ? FULL_MAP_W / 2 - x : 0;
-    int dy = y < 0 || y >= FULL_MAP_H ? FULL_MAP_H / 2 - y : 0;
+    int dx = (x < FULL_MAP_CLIP_INSET || x >= FULL_MAP_W - FULL_MAP_CLIP_INSET)
+                 ? FULL_MAP_W / 2 - x
+                 : 0;
+    int dy = (y < FULL_MAP_CLIP_INSET || y >= FULL_MAP_H - FULL_MAP_CLIP_INSET)
+                 ? FULL_MAP_H / 2 - y
+                 : 0;
     FullMap_Pan(v, dx, dy);
 }
 
