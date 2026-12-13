@@ -2885,7 +2885,8 @@ static int tile_count, tile_peak, overlay_start;
 static OT_TYPE overlay_ot[2]; // one entry per tile buffer
 // the minimap has a finer pixel than the overlay: its own table and space
 static OT_TYPE mini_ot[2];
-static int mini_s, mini_x, mini_y; // display px a unit and of (0, 0); 0: none
+// (not mini_s: the list page's mini map has that name, and C merges the two)
+static int hud_s, hud_x, hud_y; // display px a unit and of (0, 0); 0: none
 static OT_TYPE* tile_ot;
 static int semi;         // 1: the next tiles are half transparent
 static int clip_x0, clip_x1; // Rect keeps to [x0, x1) while x1 > x0 (Marquee)
@@ -5301,10 +5302,10 @@ static void DrawMinimap(void) {
     // drawn in texels from the box corner; the place, margins and offsets
     // are overlay units, here in display pixels
     const int m = Minimap_TexelPx(ov_s);
-    mini_s = m;
-    mini_x = Minimap_Place(ov_dw - m * w - 3 * ov_s, g_MinimapX * ov_s, m * w,
+    hud_s = m;
+    hud_x = Minimap_Place(ov_dw - m * w - 3 * ov_s, g_MinimapX * ov_s, m * w,
                            m - 1, ov_dw - m + 1);
-    mini_y = Minimap_Place(
+    hud_y = Minimap_Place(
         4 * ov_s, g_MinimapY * ov_s, m * h, m - 1, ov_dh - m + 1);
     // picture texel u of window column i: the inverted picture is turned
     // 180 degrees and sits one texel up and left (MapCursorAt, 5087C.c)
@@ -6423,7 +6424,7 @@ void PortMenu_Draw(OT_TYPE* ot) {
     OverlaySpace();
     tile_buf ^= 1;
     tile_count = 0;
-    mini_s = 0;
+    hud_s = 0;
     CountFps();
     if (ot) { // movies have no game ordering table
         DrawQueued(ot);
@@ -6559,8 +6560,8 @@ void PortMenu_Present(void) {
             DrawOTag(&flash_ot);
         }
         if (overlay) {
-            if (mini_s) { // under the rest of the overlay
-                Psyz_VideoSetLateScreen(mini_s, mini_x, mini_y);
+            if (hud_s) { // under the rest of the overlay
+                Psyz_VideoSetLateScreen(hud_s, hud_x, hud_y);
                 DrawOTag(&mini_ot[tile_buf]);
                 Psyz_VideoSetLateScreen(ov_s, ov_x, ov_y);
             }

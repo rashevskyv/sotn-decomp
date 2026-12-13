@@ -1491,7 +1491,7 @@ static void DrawSaveDetails(s32 port, s32 slot) {
         character == PLAYER_MARIA || character == PLAYER_MARIA_SATURN;
     const u8* mark = NULL;
     const u8* zone;
-    s32 y = SAVE_TALL_Y + 10;
+    s32 y = SAVE_TALL_Y + 12;
     s32 i, map, stage, placeY;
     u8 buf[24];
     char text[24];
@@ -1514,7 +1514,7 @@ static void DrawSaveDetails(s32 port, s32 slot) {
     } else {
         SummaryAscii(text, vx, y);
     }
-    y += 12;
+    y += 10; // the name row is 2 px lower, the rest stays
 
     SummaryText(SummaryWord(658, "Place", buf), lx, y);
     placeY = y;
@@ -1583,7 +1583,7 @@ static void DrawSaveDetails(s32 port, s32 slot) {
                                          : SummaryWord(44, "Alucard", buf);
     SummaryText(mark, cx - CellCount(mark) * 4, 0xC3);
     if (g_SaveCheat[port][slot]) {
-        DrawCheatMark(0x104 + SAVE_DX, SAVE_TALL_Y + 10);
+        DrawCheatMark(0x104 + SAVE_DX, SAVE_TALL_Y + 12);
     }
 }
 

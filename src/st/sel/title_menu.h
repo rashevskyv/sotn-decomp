@@ -529,6 +529,7 @@ static bool TitleMenuUpdate(Primitive* prims) {
             switch (s_TmEntry) {
             case TM_GAME_START: // what START did before the menu
                 TmClose();
+                TmTitlePrims(prims, false); // no PRESS START in the next frame
                 g_api.PlaySfx(SFX_START_SLAM_B);
                 g_GameEngineStep++;
                 return true;

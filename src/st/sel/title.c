@@ -579,6 +579,11 @@ void HandleTitleScreen(void) {
                 prim->drawMode = DRAW_HIDE;
             }
 #endif
+#ifdef PLATFORM_PSYZ
+            if (i < 3 && g_SelTitleReturn) { // back to the menu: no PRESS START
+                prim->drawMode = DRAW_HIDE;
+            }
+#endif
             prim = prim->next;
             i++;
         }
@@ -851,6 +856,11 @@ void HandleTitleScreen(void) {
             if (i == 15 || i == 16) {
                 prim->drawMode = DRAW_TPAGE | DRAW_COLORS | DRAW_TRANSP;
             }
+#ifdef PLATFORM_PSYZ
+            if (i < 3) { // the title is left: no PRESS START in the fade
+                prim->drawMode = DRAW_HIDE;
+            }
+#endif
             prim = prim->next;
             i++;
         }
