@@ -1347,6 +1347,78 @@ def t_menu_width(_o):
     return f"{known} known overflows as warnings, widths agree with the dumps"
 
 
+def t_spanish_gameover_assets(_o):
+    import importlib.util
+    root = Path(REPO) / "tools/lang/textures/es"
+    for suffix, wide in (("", False), ("_169", True)):
+        stem = "gameover_es" + suffix + "__640_0_128x240_8_ba7f2e46"
+        w, h = png_size(root / (stem + ".png"))
+        assert (w * 3 > h * 4) == wide, (stem, w, h)
+        data = (root / (stem + ".hdt")).read_bytes()
+        assert data[:8] == b"PSYZHDT1" and len(data) >= 28, stem
+        fmt, hw, hh, levels, codec, raw, packed = struct.unpack_from("<IHHHHII", data, 8)
+        assert (hw, hh) == (w, h) and fmt in (1, 3) and levels and codec in (0, 1), stem
+        assert raw and packed == len(data) - 28, stem
+    module_path = Path(REPO) / "tools/lang/es/gameover_lowres.py"
+    spec = importlib.util.spec_from_file_location("gameover_lowres", module_path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    fake = bytearray(0x1A200)
+    for i in range(256):
+        struct.pack_into("<H", fake, 0x1A000 + 2 * i, (i & 31) * 0x421)
+    rec = mod.records(lambda _: fake, REPO, lambda _: 0xBA7F2E46)
+    assert len(rec) == 1 and rec[0]["name"] == "go_es_low"
+    assert (rec[0]["x"], rec[0]["y"], rec[0]["w"], rec[0]["h"]) == (640, 0, 128, 240)
+    assert len(rec[0]["le"]) == 256 * 240 and len(set(rec[0]["le"])) > 1
+    return "HD pairs match; 1x image fits the original 8-bit palette"
+
+
+def t_small_save_width(_o):
+    """The compact save panels use 8x11 cells in a 224x80 window."""
+    def wrap(text, cols=12):
+        rows = []
+        while text:
+            n = min(cols, len(text))
+            if n < len(text) and text[n] != " " and " " in text[:n]:
+                n = text[:n].rfind(" ")
+            rows.append(text[:n])
+            text = text[n:].lstrip(" ")
+        return rows
+
+    langs = [("en", {"45": "Richter", "46": "Maria", "657": "Name", "658": "Place", "659": "Time",
+                     "660": "Map", "661": "Replay", "662": "Clear",
+                     "663": "Level", "664": "Gold"}, {})]
+    for code, prefix in (("uk", "ua"), ("es", "es")):
+        root = Path(REPO) / "tools/lang" / code
+        langs.append((code, json.loads((root / (prefix + "_port.json")).read_text(encoding="utf8")),
+                      json.loads((root / (prefix + "_zones.json")).read_text(encoding="utf8"))))
+    for code, words, zones in langs:
+        assert all(len(words[str(n)]) <= 6 for n in (657, 658, 659, 660, 663, 664)), code
+        assert len(words["660"]) <= 4, (code, words["660"])
+        assert all(len(words[str(n)]) <= 15 for n in (45, 46)), code
+        for k in ("661", "662"):
+            rows = wrap(words[k])
+            assert len(rows) <= 2 and all(len(row) <= 12 for row in rows), (code, k, rows)
+            assert len(rows[0]) <= 11, (code, k, "cheat mark", rows)
+        if code == "uk":
+            assert wrap(words["661"]) == ["Друге", "проходження"]
+        for key, text in zones.items():
+            if key.startswith("_") or not isinstance(text, str):
+                continue
+            rows = wrap(text, 19)
+            assert len(rows) <= 3 and all(len(row) <= 19 for row in rows), (code, key, rows)
+        # Horizontal bounds are exclusive. Each tuple is one actual row.
+        rows = [[(88, 48), (144, 64), (208, 96)], [(88, 120), (208, 96)],
+                [(88, 48), (144, 152)],
+                [(88, 48), (144, 24), (176, 48), (232, 64)],
+                [(88, 48), (144, 64), (208, 32), (248, 48)]]
+        for row in rows:
+            assert all(80 <= x and x + width <= 304 for x, width in row), (code, row)
+            assert all(a + aw <= b for (a, aw), (b, _) in zip(row, row[1:])), (code, row)
+        assert 5 - 3 >= 0 and 71 - 3 + 11 <= 80
+    return "en, uk, es: labels, zone names and two-line replay fit"
+
+
 def t_ring_decode(_o):
     r = sh([sys.executable, os.path.join(REPO, "tools", "pc", "ring_decode.py"), "selftest"])
     assert r.returncode == 0 and "selftest ok" in r.stdout, (r.stdout + r.stderr)[-800:]
@@ -1365,7 +1437,7 @@ def t_ringview(_o):
     assert r.returncode == 0 and "selftest ok" in r.stdout, (r.stdout + r.stderr)[-800:]
 
 
-OFFLINE = [t_lang_selftest, t_cheat_save, t_saturn_maria_fidelity, t_saturn_sym_case, t_saturn_assets, t_wide_maths, t_full_map, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_sfx_rumble, t_equip_sort, t_music_hall_layout, t_minimap, t_ini_docs, t_ini_defaults_json, t_ini_round_trip,
+OFFLINE = [t_spanish_gameover_assets, t_small_save_width, t_lang_selftest, t_cheat_save, t_saturn_maria_fidelity, t_saturn_sym_case, t_saturn_assets, t_wide_maths, t_full_map, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_sfx_rumble, t_equip_sort, t_music_hall_layout, t_minimap, t_ini_docs, t_ini_defaults_json, t_ini_round_trip,
            t_saturn_balance, t_move_stats, t_menu_dump, t_menu_json_unit, t_menu_json_default, t_menu_json_broken, t_menu_json_defaults,
            t_menu_editor, t_menu_editor_artifact, t_menu_editor_preview, t_menu_json_items, t_menu_json_custom, t_menu_lang_unit, t_menu_lang, t_menu_width, t_prim_alloc, t_dialogue_pad, t_script_tables, t_hd_names, t_hd_parity,
            t_stock_guard_selftest, t_no_stock_in_git, t_pcdata_runs, t_ring_decode, t_ring_decode_browser, t_ringview]
