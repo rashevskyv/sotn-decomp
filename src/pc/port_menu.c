@@ -1094,7 +1094,7 @@ void PortMenu_PollGamepad(void) {
 // Once a frame from the main loop (42398.c), before UpdateGame. While the
 // menu is open in normal play the game stands still: the loop skips
 // UpdateGame, the sound commands, the palette steps and the play clock. SFX
-// stop at one sample; the music goes on, with its loop timers (C224,
+// fade out and stand still; the music goes on, with its loop timers (C224,
 // room_music.c). A voice line or a jingle stops too: the audio device pauses,
 // and the XA length timer D_8013AEF4 (vsyncs) moves by the frozen vsyncs, so
 // it does not end early. The title, the pause menu, the map and the loads
@@ -1113,7 +1113,8 @@ int PortMenu_Freeze(void) {
     if (on != frozen) {
         if (on) {
             vsync0 = VSync(-1);
-            voice = RoomMusic_XaIsOneShot();
+            // a queued line too: FrozenTick would start it under the menu
+            voice = RoomMusic_VoiceHeld();
             if (voice) {
                 was_paused = Psyz_AudioIsPaused();
                 Psyz_AudioPause();

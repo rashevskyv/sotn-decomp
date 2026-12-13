@@ -71,6 +71,28 @@ int main(void) {
     l = 111, r = -222;
     cdroom_step(&room, 0, 0, &l, &r);
     assert(l == 111 && r == -222);
+
+    // the CD queue: {fade, start} of the queued track is a pending start,
+    // {start, fade} is not
+    const short queue[] = {2, 4};
+    assert(RoomMusic_InQueue(queue, 2, 4) && !RoomMusic_InQueue(queue, 1, 4));
+    assert(RoomMusic_StartQueued(queue, 2, 4, 0x20, 0x20));
+    assert(!RoomMusic_StartQueued(queue, 2, 4, 0x20, 0x21));
+    assert(!RoomMusic_StartQueued(queue, 2, 2, 0x20, 0x20));
+    assert(!RoomMusic_StartQueued(queue, 0, 4, 0x20, 0x20));
+
+    // the hold fade: one step a sample down to 0, and back up to full
+    int ramp = 0, gain = 0;
+    for (int i = 0; i < CDROOM_HOLD_RAMP; i++) {
+        gain = cdroom_hold_gain(1, &ramp);
+        assert(gain == CDROOM_HOLD_RAMP - 1 - i);
+    }
+    assert(cdroom_hold_gain(1, &ramp) == 0);
+    assert(cdroom_hold_gain(0, &ramp) == 1);
+    for (int i = 0; i < 100; i++) {
+        gain = cdroom_hold_gain(0, &ramp);
+    }
+    assert(gain == CDROOM_HOLD_RAMP && ramp == 0);
     puts("room_music_test OK");
     return 0;
 }

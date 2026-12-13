@@ -16,6 +16,28 @@ bool RoomMusic_XaIsOneShot(void) {
     return g_PlayingXaBgmId != 0 && D_80139014 == 2;
 }
 
+bool RoomMusic_VoiceHeld(void) {
+    return RoomMusic_XaIsOneShot() ||
+           (RoomMusic_InQueue(g_CdSoundCommandQueue, g_CdSoundCommandQueuePos,
+                              CD_SOUND_COMMAND_START_XA) &&
+            g_XaMusicConfigs[g_QueuedXaBgmId].unk230 == 2);
+}
+
+// The ST0 / Richter pause: US PS1 mutes the CD, so a voice line is not heard.
+// Here it also stands still and goes on after the pause: the CD input of the
+// SPU holds, and the XA length timer D_8013AEF4 (vsyncs) moves with it
+static void HoldVoice(bool on) {
+    static bool held;
+    static s32 last;
+    const s32 now = VSync(-1);
+    if (held) {
+        D_8013AEF4 += now - last;
+    }
+    held = on;
+    last = now;
+    Psyz_SpuSetCdHold(on);
+}
+
 void RoomMusic_KeepStageMusic(void) {
     s32 id = currentMusicId;
     if (stopMusicFlag || id <= 0x300) {
@@ -34,6 +56,8 @@ void RoomMusic_Update(void) {
                           g_GameEngineStep == Engine_Menu ||
                           g_GameEngineStep == Engine_0x70);
     bool save = play && RoomMusic_InSaveRoom();
+    HoldVoice(play && g_GameEngineStep == Engine_0x70 &&
+              RoomMusic_VoiceHeld());
     Psyz_SpuSetCdRoom(
         save || pause,
         save && !pause

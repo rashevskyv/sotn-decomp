@@ -8,6 +8,7 @@
 #include "../pc/sound_settings.h"
 #include "../pc/audio_haptic_debug.h"
 #include "../pc/sfx_rumble.h"
+#include "../pc/room_music.h"
 #include <lba.h>
 #include <stdio.h> // [xa] log lines: XA music start and loop seek
 #include <string.h>
@@ -1855,6 +1856,13 @@ void ExecSoundCommands(void) {
             // as the room exit plays it (stopMusicFlag)
             if (g_XaMusicConfigs[id - 0x300].unk230 != 2) {
                 Music_StopLibrarian();
+            }
+            // the same track still waits for its start (boss room into a
+            // save room: the exit and the entry both ask): do not restart
+            if (RoomMusic_StartQueued(
+                    g_CdSoundCommandQueue, g_CdSoundCommandQueuePos,
+                    CD_SOUND_COMMAND_START_XA, g_QueuedXaBgmId, id - 0x300)) {
+                continue;
             }
 #endif
             if (g_PlayingXaBgmId != 0) {
