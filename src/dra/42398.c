@@ -2,6 +2,9 @@
 #include "dra.h"
 #include "dra_bss.h"
 #include "lba.h"
+#ifdef PLATFORM_PSYZ
+#include "../pc/room_music.h"
+#endif
 
 #if IS_VER_INTL
 #define PAD_RESETCOMBO ((PAD_START) | (PAD_SELECT))
@@ -896,6 +899,7 @@ loop_5:
         // the port menu holds normal play: no game logic, sound commands,
         // palette steps or play clock this frame (src/pc/port_menu.c)
         int frozen = PortMenu_Freeze();
+        RoomMusic_Update(); // muffled music in save rooms and pause
 #endif
         g_BackBuffer = g_CurrentBuffer;
         g_CurrentBuffer = g_CurrentBuffer->next;

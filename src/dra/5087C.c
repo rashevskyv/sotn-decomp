@@ -8,6 +8,7 @@
 #include "../pc/pc.h"
 #include "../pc/full_map.h"
 #include "../pc/sound_settings.h"
+#include "../pc/room_music.h"
 /* Alucard/Richter/Maria sounds pan from PLAYER X like stage entities. */
 #define SFX_SRC_PLAYER_ON() \
     (g_SfxSourceX = PLAYER.posX.i.hi, g_SfxSourceY = PLAYER.posY.i.hi, \
@@ -1341,6 +1342,11 @@ void func_800F2404(s32 arg0) {
 bool func_801042C4(s32 arg0);
 #endif
 
+#ifdef PLATFORM_PSYZ
+// the save statue of this room is up (src/pc/room_music.c)
+bool RoomMusic_InSaveRoom(void) { return D_80137598; }
+#endif
+
 void func_800F24F4(void) {
     s32 x, y;
     s32 var_a0;
@@ -2174,7 +2180,8 @@ void RunMainEngine(void) {
                 PlaySfx(SET_RELEASE_RATE_LOW_22_23);
                 PlaySfx(SET_RELEASE_RATE_LOW_20_21);
                 PlaySfx(SET_PAUSE_SFX_SCRIPTS);
-#if IS_VER_INTL
+// PC (C224): the music goes on in pause (src/pc/room_music.c)
+#if IS_VER_INTL && !defined(PLATFORM_PSYZ)
                 if (g_StageId == STAGE_ST0) {
                     MuteCd();
                 }

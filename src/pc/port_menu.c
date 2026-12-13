@@ -57,6 +57,8 @@
 #include <sys/stat.h>
 #include <psyz/video.h>
 #include "room_stitch.h"
+#include "room_music.h"
+#include <psyz/cdroom.h>
 #ifndef __SWITCH__
 #ifdef _WIN32
 #include <process.h>
@@ -1085,12 +1087,13 @@ void PortMenu_PollGamepad(void) {
 
 // Once a frame from the main loop (42398.c), before UpdateGame. While the
 // menu is open in normal play the game stands still: the loop skips
-// UpdateGame, the sound commands, the palette steps and the play clock, and
-// the audio device pauses (SFX, XA music and voices stop at one sample). The
-// XA length timer D_8013AEF4 counts vsyncs: it moves by the frozen vsyncs, so
-// a voice line or a track does not end early. The title, the pause menu, the
-// map and the loads draw from UpdateGame and wait for input already: no
-// freeze there. Every way the menu closes ends the freeze on the next frame.
+// UpdateGame, the sound commands, the palette steps and the play clock. SFX
+// stop at one sample; the music goes on, with its loop timers (C224,
+// room_music.c). A voice line or a jingle stops too: the audio device pauses,
+// and the XA length timer D_8013AEF4 (vsyncs) moves by the frozen vsyncs, so
+// it does not end early. The title, the pause menu, the map and the loads
+// draw from UpdateGame and wait for input already: no freeze there. Every way
+// the menu closes ends the freeze on the next frame.
 // psyz pauses the device in the background and resumes it on return only if
 // it played before (sdl3_common.h): open, it stays paused until the close.
 // ponytail: a close while in the background would resume the audio there; the
@@ -1098,19 +1101,26 @@ void PortMenu_PollGamepad(void) {
 extern s32 D_8013AEF4;
 int Psyz_AudioIsPaused(void);
 int PortMenu_Freeze(void) {
-    static int frozen, vsync0, was_paused;
+    static int frozen, vsync0, was_paused, voice;
     int on = is_open && g_GameState == Game_Play &&
              g_GameEngineStep == Engine_Normal;
     if (on != frozen) {
         if (on) {
             vsync0 = VSync(-1);
-            was_paused = Psyz_AudioIsPaused();
-            Psyz_AudioPause();
-        } else {
+            voice = RoomMusic_XaIsOneShot();
+            if (voice) {
+                was_paused = Psyz_AudioIsPaused();
+                Psyz_AudioPause();
+            } else {
+                Psyz_SpuSetHold(1);
+            }
+        } else if (voice) {
             D_8013AEF4 += VSync(-1) - vsync0;
             if (!was_paused) {
                 Psyz_AudioUnpause();
             }
+        } else {
+            Psyz_SpuSetHold(0);
         }
         fprintf(stderr,
                 "[menu] freeze %s at vsync %d (%d frozen), clock "
@@ -1120,6 +1130,9 @@ int PortMenu_Freeze(void) {
                 g_Status.timerSeconds, g_Status.timerFrames,
                 PLAYER.posX.i.hi, PLAYER.posY.i.hi);
         frozen = on;
+    }
+    if (on && !voice) {
+        RoomMusic_FrozenTick();
     }
     return on;
 }
