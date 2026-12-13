@@ -142,6 +142,44 @@ static void SlotPath(char* path, int size, int port, const char* id, int slot) {
     snprintf(path, size, "bu%d0:%s", port, name);
 }
 
+// Prefer the last explicitly loaded file, otherwise the newest dated save.
+// Older files have no date; retain the first valid one as a fallback.
+int SaveRetry_Read(const char* id, void* block, int* port, int* slot) {
+    unsigned char head[HEAD];
+    char path[32];
+    int last = SaveLast_Get(), best = -1, i;
+    long long bestKey = -1;
+    FILE* f;
+    for (i = 0; i < 2 * SLOTS; i++) {
+        long long key;
+        SlotPath(path, sizeof(path), i / SLOTS, id, i % SLOTS);
+        if (!ReadHead(path, head)) {
+            continue;
+        }
+        key = i == last ? 0x7FFFFFFFFFFFFFFFLL : SaveDate_Key(head);
+        if (key > bestKey) {
+            bestKey = key;
+            best = i;
+        }
+    }
+    if (best < 0) {
+        return 0;
+    }
+    SlotPath(path, sizeof(path), best / SLOTS, id, best % SLOTS);
+    f = OpenCard(path);
+    if (!f) {
+        return 0;
+    }
+    i = fread(block, 1, 8192, f) == 8192;
+    fclose(f);
+    if (!i) {
+        return 0;
+    }
+    *port = best / SLOTS;
+    *slot = best % SLOTS;
+    return 1;
+}
+
 int CheatSave_Slot(int port, const char* id, int slot, const char* name,
                    int character, int canCreate, int* origin) {
     unsigned char head[HEAD];

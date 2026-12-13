@@ -7,6 +7,7 @@
 #include "../pc/pc.h"
 #include "../pc/sound_settings.h"
 #include "../pc/wide.h"
+#include "../pc/cheat_save.h"
 #endif
 
 // BSS
@@ -17,6 +18,8 @@ static NowLoadingModel g_NowLoadingModel;
 #ifdef PLATFORM_PSYZ
 #include <psyz/video.h>
 static bool s_WideMeltKept;
+int g_GameOverChoice, g_GameOverReady;
+static int s_GameOverRetry;
 
 static bool KeepMeltFrame(RECT* frame) {
     MoveImage(frame, 0x300, 0);
@@ -987,6 +990,7 @@ void HandleGameOver(void) {
     case Gameover_Init_Alt:
 #ifdef PLATFORM_PSYZ
         s_WideMeltKept = false;
+        g_GameOverChoice = g_GameOverReady = s_GameOverRetry = 0;
         if (g_GameStep == Gameover_Init && g_StageId != STAGE_ST0 &&
             Wide_Is16x9()) {
             // Preserve the stage and its black margins before hiding layers.
@@ -1265,6 +1269,35 @@ void HandleGameOver(void) {
         break;
     case Gameover_8:
         func_800E5358();
+#ifdef PLATFORM_PSYZ
+        if (!g_GameOverReady) {
+            prim = &g_PrimBuf[D_8013640C];
+            if (--prim->p1) {
+                break;
+            }
+            prim = prim->next;
+            if (prim->p1--) {
+                break;
+            }
+            g_GameOverReady = 1;
+        }
+        if (g_pads[0].tapped & (PAD_LEFT | PAD_RIGHT | PAD_UP | PAD_DOWN)) {
+            g_GameOverChoice ^= 1;
+        }
+        if (g_pads[0].tapped &
+            (PAD_START | (PortMenu_ConfirmEast() ? PAD_CIRCLE : PAD_CROSS))) {
+            s_GameOverRetry = g_GameOverChoice == 0;
+            g_GameOverReady = 0;
+            PlaySfx(SET_UNK_81);
+            if (s_GameOverRetry) {
+                FreePrimitives(D_8013640C);
+                g_GameStep = Gameover_11;
+            } else {
+                g_GameStep++;
+            }
+        }
+        break;
+#else
         if (g_pads[0].tapped & PAD_START) {
             PlaySfx(SET_UNK_81);
             g_GameStep++;
@@ -1280,6 +1313,7 @@ void HandleGameOver(void) {
         }
         g_GameStep++;
         break;
+#endif
     case Gameover_9:
         func_800E5358();
         if (func_80131F68()) {
@@ -1306,6 +1340,24 @@ void HandleGameOver(void) {
         break;
     case Gameover_11:
     case Gameover_11_Alt:
+#ifdef PLATFORM_PSYZ
+        if (s_GameOverRetry) {
+            int port, slot;
+            s32 ApplySaveData(SaveData* save);
+            s_GameOverRetry = 0;
+            if (SaveRetry_Read(MEMCARD_ID, g_Pix[0], &port, &slot) &&
+                ApplySaveData((SaveData*)g_Pix[0]) >= 0) {
+                D_80097924 = port;
+                D_8006C378 = slot;
+                D_8003C730 = 1;
+                SaveLast_Set(port, slot);
+                g_Settings.isSoundMono =
+                    SoundMode_IsMono(g_SoundMode, g_Settings.isSoundMono);
+                func_800E4970();
+                return;
+            }
+        }
+#endif
         if (g_GameStep == Gameover_11_Alt) {
 #if TARGET == TARGET_PSP
             func_psp_0892A998();

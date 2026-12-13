@@ -46,11 +46,13 @@ static int Slot(int want, const char* name, int canCreate, int* origin) {
 }
 
 int main(void) {
-    int origin, i;
+    int origin, i, port, retrySlot;
+    unsigned char retryBlock[0x2000];
     char dir[] = "/tmp/cheat_save_XXXXXX";
 
     // never the card files or lastload.bin of the game folder
     assert(mkdtemp(dir) && !chdir(dir));
+    assert(!SaveRetry_Read(ID, retryBlock, &port, &retrySlot));
 
     // an old save (zeros) is clean; the mark round-trips and clears
     Make(0, -1, "alucard ");
@@ -71,6 +73,25 @@ int main(void) {
     // clean target -> the first free block, which remembers the origin
     assert(Slot(0, "alucard ", 1, &origin) == 1 && origin == 0);
     Put(1, 1, origin, "alucard ");
+    {
+        char host[64];
+        const unsigned char dateBytes[8] = {'D', 'T', 0xEA, 0x07, 12, 13, 10, 0};
+        FILE* f;
+        Psyz_AdjustPath(host, Path(1), sizeof(host));
+        f = fopen(host, "r+b");
+        assert(f && fseek(f, 0x48, SEEK_SET) == 0);
+        assert(fwrite(dateBytes, 1, sizeof(dateBytes), f) == sizeof(dateBytes));
+        fclose(f);
+    }
+    assert(SaveRetry_Read(ID, retryBlock, &port, &retrySlot));
+    assert(port == 0 && retrySlot == 1);
+    SaveLast_Set(0, 0);
+    assert(SaveRetry_Read(ID, retryBlock, &port, &retrySlot));
+    assert(port == 0 && retrySlot == 0);
+    SaveLast_Set(0, 1);
+    assert(SaveRetry_Read(ID, retryBlock, &port, &retrySlot));
+    assert(port == 0 && retrySlot == 1 && CheatSave_Marked(retryBlock));
+    SaveLast_Forget();
     // the next save of the cheated game stays there
     assert(Slot(1, "alucard ", 1, &origin) == 1 && origin == 0);
     // loaded the clean file again: the own cheat file, not a new one

@@ -6432,6 +6432,31 @@ void PortMenu_Draw(OT_TYPE* ot) {
     overlay_start = tile_count;
     tile_ot = &overlay_ot[tile_buf];
     ClearOTag(tile_ot, 1);
+    // Game Over uses the late pass so the HD picture cannot cover the choices.
+    {
+        extern int g_GameOverChoice, g_GameOverReady;
+        if (g_GameState == Game_GameOver && g_GameOverReady) {
+            char line[LINE_MAX];
+            int x0, y0, x1, y1, x, y;
+            ViewRect(&x0, &y0, &x1, &y1);
+            x = (x0 + x1) / 2 - 100;
+            y = y1 - 27;
+            Clear(line);
+            AddW(line, 665, g_Lang == PCLANG_ES ? "Reintentar" : "Retry");
+            Line(x + 8, y, line, g_GameOverChoice == 0 ? 255 : 144,
+                 g_GameOverChoice == 0 ? 255 : 144,
+                 g_GameOverChoice == 0 ? 255 : 144);
+            Clear(line);
+            AddW(line, 62, g_Lang == PCLANG_ES ? "Salir" : "Exit");
+            Line(x + 112, y, line, g_GameOverChoice == 1 ? 255 : 144,
+                 g_GameOverChoice == 1 ? 255 : 144,
+                 g_GameOverChoice == 1 ? 255 : 144);
+            Rect(x, y - 3, 96, 18, g_GameOverChoice == 0 ? 50 : 8,
+                 g_GameOverChoice == 0 ? 38 : 8, 24);
+            Rect(x + 104, y - 3, 96, 18, g_GameOverChoice == 1 ? 50 : 8,
+                 g_GameOverChoice == 1 ? 38 : 8, 24);
+        }
+    }
     // from here: the overlay space (OverlaySpace), drawn over the display
     const GlitchNotice* notice = GlitchRing_Notice();
     const int hover = !is_open && g_GameState == Game_Play &&
