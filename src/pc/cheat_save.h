@@ -13,6 +13,12 @@ void SaveDate_Set(void* block); // now, local time
 void SaveDate_Text(const void* block, char* out);
 // file select: the date of each shown file (src/st/sel/memcard.c)
 extern char g_SaveDate[2][15][17];
+// file select starts on the newest file: the one loaded after the last save,
+// else the latest date. SaveDate_Set forgets the load.
+long long SaveDate_Key(const void* block); // sortable; 0: no date
+extern long long g_SaveKey[2][15];          // as g_SaveDate
+void SaveLast_Set(int port, int block);     // a file was loaded
+int SaveLast_Get(void);                     // port * 15 + block, or -1
 
 // 1: the save block (at least 0x48 bytes) has the cheat mark
 int CheatSave_Marked(const void* block);

@@ -92,6 +92,11 @@ int main(void) {
     SaveDate_Set(s_block);
     SaveDate_Text(s_block, date);
     assert(strlen(date) == 16 && date[13] == 58);
+    assert(SaveDate_Key(s_block) > 200000000000LL);
+    SaveLast_Set(1, 3);
+    assert(SaveLast_Get() == 18);
+    SaveDate_Set(s_block); // a save forgets the load
+    assert(SaveLast_Get() == -1);
     puts("cheat save ok");
     return 0;
 }

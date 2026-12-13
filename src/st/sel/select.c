@@ -1425,6 +1425,38 @@ void UpdateFileSelect(void) {
 }
 
 #ifdef PLATFORM_PSYZ
+// set on Load from the main menu; name entry and load errors keep the cursor
+static s32 s_CursorToNewest;
+
+// The cursor goes to the file loaded after the last save, else to the latest
+// date. No date and no load: it stays.
+static void CursorToNewestSave(void) {
+    const s32 last = SaveLast_Get();
+    long long best = 0;
+    s32 i, at = -1;
+
+    for (i = 0; i < 2 * 15; i++) {
+        const s32 port = i / 15, cell = i % 15;
+        long long key = g_SaveKey[port][cell];
+        if (g_SaveSummary[port].padding <= 0 ||
+            g_SaveSummary[port].icon[cell] < 0) {
+            continue;
+        }
+        if (port * 15 + g_SaveSummary[port].slot[cell] == last) {
+            key = 0x7FFFFFFFFFFFFFFFLL;
+        }
+        if (key > best) {
+            best = key;
+            at = i;
+        }
+    }
+    if (at >= 0) {
+        g_MemCardSelectorX = at / 15 * 3 + at % 15 % 3;
+        g_MemCardSelectorY = at % 15 / 3;
+        D_801D6B04 = at;
+    }
+}
+
 // ascii as menu cells
 static void SummaryCells(u8* out, const char* a) {
     s32 n;
@@ -2109,6 +2141,9 @@ void Update(void) {
                 break;
             case 1:
                 g_api.PlaySfx(SFX_UI_CONFIRM);
+#ifdef PLATFORM_PSYZ
+                s_CursorToNewest = 1;
+#endif
                 g_GameEngineStep = Upd_Eng_FileSelect;
                 break;
             case 2:
@@ -2256,6 +2291,10 @@ void Update(void) {
         // C157: a Clear save would start the hints on the RICHTER name hint;
         // the port picks Richter in the character select menu instead.
         D_801BAF0C = 0xFF;
+        if (s_CursorToNewest) {
+            s_CursorToNewest = 0;
+            CursorToNewestSave();
+        }
 #else
         if (g_GameClearFlag == SAVE_FLAG_NORMAL) {
             D_801BAF0C = 0xFF;
@@ -3067,6 +3106,9 @@ void Update(void) {
             D_8003C730 = 1;
             D_80097924 = D_801D6B04 / 15;
             D_8006C378 = g_SaveSummary[D_80097924].slot[D_801D6B04 % 15];
+#ifdef PLATFORM_PSYZ
+            SaveLast_Set(D_80097924, D_8006C378);
+#endif
             g_api.PlaySfx(SET_UNK_80);
             g_GameEngineStep = Upd_Eng_260;
         }

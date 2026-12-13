@@ -13,6 +13,7 @@ void Psyz_AdjustPath(char* dst, const char* src, int maxlen);
 #define HEAD 0x238
 #define SLOTS 15
 #define DATE (MARK + 4)
+#define LAST_LOAD "lastload.bin" // one byte: port * 15 + block
 
 unsigned char g_SaveCheat[2][SLOTS];
 
@@ -51,6 +52,38 @@ void SaveDate_Set(void* block) {
         d[6] = t->tm_hour;
         d[7] = t->tm_min;
     }
+    remove(LAST_LOAD); // this save is now newer than the last load
+}
+
+long long g_SaveKey[2][SLOTS];
+
+long long SaveDate_Key(const void* block) {
+    const unsigned char* d = (const unsigned char*)block + DATE;
+    char text[17];
+    SaveDate_Text(block, text);
+    if (!text[0]) {
+        return 0;
+    }
+    return (d[2] | d[3] << 8) * 100000000LL + d[4] * 1000000 + d[5] * 10000 +
+           d[6] * 100 + d[7];
+}
+
+void SaveLast_Set(int port, int block) {
+    FILE* f = fopen(LAST_LOAD, "wb");
+    if (f) {
+        fputc(port * SLOTS + block, f);
+        fclose(f);
+    }
+}
+
+int SaveLast_Get(void) {
+    FILE* f = fopen(LAST_LOAD, "rb");
+    int v = -1;
+    if (f) {
+        v = fgetc(f);
+        fclose(f);
+    }
+    return v;
 }
 
 void SaveDate_Text(const void* block, char* out) {
