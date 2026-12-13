@@ -188,19 +188,80 @@ static void view_rule(void) {
     assert(v.clip0 == 10 && v.clip1 == 240);
 }
 
-// NO0 room 0: a jump in a hall and a gate crossing keep the camera row
-static void no0_halls(void) {
-    // a jump: every player row of a floor gives the same camera row
-    for (int py = 40; py <= 167; py++) {
-        assert(Wide_No0HallY(700, py) == 16);
-        assert(Wide_No0HallY(700, py + 256) == 256);
-        assert(Wide_No0HallY(700, py + 512) == 512);
+// The view row of a lock y..h in a room room_h rows tall, as WideCamera and
+// Wide_ClampStageY make it: the PS1 follow, then the trim of the room.
+static int lock_view(int* base, int py, int y, int h, int room_h, int snap) {
+    int pin;
+
+    *base = Wide_FollowY(*base, py, y + 4, h - 252, y, snap);
+    return Wide_EdgeY(*base, 4, room_h - 252, 0, 240, 0, 0, &pin);
+}
+
+// A camera gate (src/st/e_lock_camera.h): the player stands at py on the side
+// y0..h0 and crosses to y1..h1. The lock range starts at the camera row and
+// slides 2 px a frame to y1..h1; after 16 frames it is there. 1 = the view
+// row is `row` before, during and after the crossing.
+static int gate_keeps(
+    int room_h, int y0, int h0, int y1, int h1, int py, int row) {
+    int base = 0, y, h, f;
+    int view = lock_view(&base, py, y0, h0, room_h, 1);
+
+    if (view != row) {
+        return 0;
     }
-    // standing on a floor: hall and shaft give one row
-    assert(Wide_No0HallY(335, 167) == 16 && Wide_No0HallY(335, 423) == 256);
-    assert(Wide_No0HallY(1272, 423) == 256 && Wide_No0HallY(1272, 679) == 512);
-    // the shafts follow the player between the floors
-    assert(Wide_No0HallY(335, 300) == 133 && Wide_No0HallY(1272, 600) == 433);
+    y = view - 4;
+    h = view + 252;
+    for (f = 0; f < 40; f++) {
+        if (f >= 16) {
+            y = y1;
+            h = h1;
+        } else if (f) {
+            y = (y1 - y) / 2 ? y + (y1 > y ? 2 : -2) : y1;
+            h = (h1 - h) / 2 ? h + (h1 > h ? 2 : -2) : h1;
+        }
+        if (lock_view(&base, py, y, h, room_h, 0) != row) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+// Halls and shafts in one room: a jump in a hall and a gate crossing keep the
+// camera row. The gates of NO0 room 0 (src/st/no0/e_lock_camera.c), the
+// player on the floor under each gate (py = floor - 25).
+static void lock_rooms(void) {
+    int base, py;
+
+    assert(Wide_LockInside(0, 256, 768) && Wide_LockInside(251, 768, 768));
+    assert(!Wide_LockInside(0, 768, 768) && !Wide_LockInside(0, 200, 256));
+    // top hall and left shaft, x 336, floor 160
+    assert(gate_keeps(768, 0, 256, 0, 507, 135, 16));
+    assert(gate_keeps(768, 0, 507, 0, 256, 135, 16));
+    // left shaft and middle hall, x 336, floor 416
+    assert(gate_keeps(768, 0, 507, 251, 507, 391, 255));
+    assert(gate_keeps(768, 251, 507, 0, 507, 391, 255));
+    // middle hall and right shaft, x 1272, floor 416
+    assert(gate_keeps(768, 251, 507, 251, 768, 391, 255));
+    assert(gate_keeps(768, 251, 768, 251, 507, 391, 255));
+    // right shaft and bottom hall, x 1280, floor 704
+    assert(gate_keeps(768, 251, 768, 512, 768, 679, 512));
+    assert(gate_keeps(768, 512, 768, 251, 768, 679, 512));
+    // NZ1 room 9, x 448, floor 144: the whole room and its top screen
+    assert(gate_keeps(512, 0, 512, 0, 256, 119, 16));
+    assert(gate_keeps(512, 0, 256, 0, 512, 119, 16));
+    // a jump in a hall does not move the view
+    for (py = 60; py <= 183; py++) {
+        base = 4;
+        assert(lock_view(&base, py, 0, 256, 768, 0) == 16);
+        base = 255;
+        assert(lock_view(&base, py + 256, 251, 507, 768, 0) == 255);
+        base = 516;
+        assert(lock_view(&base, py + 512, 512, 768, 768, 0) == 512);
+    }
+    // a shaft follows the player between its halls
+    base = 0;
+    assert(lock_view(&base, 300, 0, 507, 768, 1) == 164);
+    assert(lock_view(&base, 600, 251, 768, 768, 1) == 464);
 }
 
 int main(void) {
@@ -453,7 +514,7 @@ int main(void) {
     width_generation();
     view_rule();
     edge_rows();
-    no0_halls();
+    lock_rooms();
     puts("wide_test ok");
     return 0;
 }

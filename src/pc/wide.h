@@ -184,20 +184,15 @@ static inline int Wide_EdgeY(int scroll, int lo, int hi, int cy0, int cy1,
     return scroll;
 }
 
-// NO0 room 0 (6x3 screens, no bars): three long halls and two shafts, left of
-// the x 336 camera gates (top and middle floor) and right of the x 1272 ones
-// (middle and bottom). The camera row comes from the player's place alone, not
-// from the gate locks or the last frame. In a hall it is fixed. In a shaft it
-// follows; a player standing on a floor (py 167 in its screen) gets the hall
-// row of that floor, so a crossing or a room entry does not move the view.
-static inline int Wide_No0HallY(int px, int py) {
-    int floor = py < 256 ? 0 : py < 512 ? 1 : 2;
-    int y = floor * 256;
-
-    if ((px < 336 && floor < 2) || (px >= 1272 && floor > 0)) {
-        y = py - 167;
-    }
-    return y < 16 ? 16 : y > 512 ? 512 : y;
+// A camera lock (EntityLockCamera, a cutscene script) keeps the camera in the
+// rows y..height of a room taller than one screen: halls and shafts in one
+// room (NO0 room 0, CEN room 1). Such a lock draws no PS1 bars, and its camera
+// is the PS1 camera with the C95 trim of the whole room (Wide_EdgeY with the
+// room range, no lock side). The trim does not depend on the lock, so a hall,
+// a shaft and the gate between them (the lock range slides 2 px a frame from
+// the camera row, src/st/e_lock_camera.h) show the same rows.
+static inline int Wide_LockInside(int y, int height, int room_h) {
+    return room_h > 256 && (y > 0 || height < room_h);
 }
 
 // The PS1 bar at the room edge on one side, a camera lock inside the room on

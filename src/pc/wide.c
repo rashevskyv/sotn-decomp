@@ -107,23 +107,17 @@ static bool Wide_IsSt0PrologueRoom(void) {
     return g_StageId == STAGE_ST0 && g_Tilemap.left == 0 && g_Tilemap.top == 2;
 }
 
-// Room origins, which are stable even when the camera locks to one floor.
-static bool Wide_IsNo0HallRoom(void) {
-    return g_StageId == STAGE_NO0 && g_Tilemap.left == 21 &&
-           g_Tilemap.top == 34;
-}
-
-static bool Wide_RoomShowsFullHeight(void) {
-    return Wide_Is16x9() &&
-           (Wide_IsNo0HallRoom() ||
-            (g_StageId == STAGE_CEN && g_Tilemap.left == 31 &&
-             g_Tilemap.top == 30));
+// ST0 keeps its own lock rules (C61, C77, C80).
+static bool Wide_CameraLockInside(void) {
+    return g_StageId != STAGE_ST0 &&
+           Wide_LockInside(
+               g_Tilemap.y, g_Tilemap.height, g_Tilemap.vSize * 256);
 }
 
 int Wide_StageHasPsxBars(int lo, int hi) {
     // ST0 room 0 contains the stairs and the route to the throne.
-    return Wide_Is16x9() && !Wide_RoomShowsFullHeight() &&
-           (lo == hi || Wide_IsSt0PrologueRoom());
+    return Wide_Is16x9() && ((lo == hi && !Wide_CameraLockInside()) ||
+                             Wide_IsSt0PrologueRoom());
 }
 
 int Wide_St0Throne(void) {
@@ -361,16 +355,21 @@ void Wide_ClearBars(void) {
 void Wide_BandClip(int y0, int y1, int hold) {
     DRAWENV* d0 = &g_GpuBuffers[0].draw;
     DRAWENV* d1 = &g_GpuBuffers[1].draw;
+    // halls and shafts in one room: the rows of the room, no bar on any side
+    bool lock = Wide_CameraLockInside();
     WideViewIn in = {
         .wide = g_WideX != 0,
         .scroll = g_Tilemap.scrollY.i.hi,
         .hold = hold,
-        .y0 = y0,
-        .y1 = y1,
+        .y0 = lock ? g_WideBandTop - g_Tilemap.scrollY.i.hi : y0,
+        .y1 = lock ? g_Tilemap.vSize * 256 - g_WideBandBottom -
+                         g_Tilemap.scrollY.i.hi
+                   : y1,
         // no PS1 bar on a Saturn band side (art up to the band) or where a
         // camera lock (g_Tilemap.y, height) stops inside the room
-        .open0 = g_WideBandTop || g_Tilemap.y > 0,
-        .open1 = g_WideBandBottom || g_Tilemap.height < g_Tilemap.vSize * 256,
+        .open0 = lock || g_WideBandTop || g_Tilemap.y > 0,
+        .open1 = lock || g_WideBandBottom ||
+                 g_Tilemap.height < g_Tilemap.vSize * 256,
         .open_bar = open_bar,
         .room_h = g_Tilemap.vSize * 256,
         .st0 = g_StageId == STAGE_ST0,
@@ -381,11 +380,6 @@ void Wide_BandClip(int y0, int y1, int hold) {
                    g_WideBandTop, g_WideBandBottom, &in.lo, &in.hi);
     in.psx_bars = Wide_StageHasPsxBars(in.lo, in.hi);
     v = Wide_ViewRule(&in);
-    if (Wide_RoomShowsFullHeight()) {
-        v.clip0 = Clamp(g_WideBandTop - in.scroll, 0, DISP_STAGE_H);
-        v.clip1 = Clamp(in.room_h - g_WideBandBottom - in.scroll, v.clip0,
-                        DISP_STAGE_H);
-    }
     // the stage is drawn g_WideHoldY rows higher
     g_WideHoldY = v.dy;
     if (d0->clip.y != d1->clip.y) {
@@ -423,19 +417,16 @@ int Wide_Canvas(int* x0, int* y0, int* x1, int* y1) {
 
 int Wide_ClampStageY(int scroll, int lo, int hi, int* hold) {
     int x0, y0, x1, y1, top, bottom, in_top, in_bottom;
+    bool lock = Wide_CameraLockInside();
 
     open_bar = 0;
     *hold = 0;
     g_WidePinY = 0;
-    // before the range checks: a gate lock must not move a NO0 hall
-    if (Wide_Is16x9() && Wide_IsNo0HallRoom() && g_GameState == Game_Play &&
-        g_DemoMode == Demo_None) {
-        return Wide_No0HallY(g_PlayerX, g_PlayerY);
-    }
     // 4:3 trims the tall-room edges too (C95), only ST0 keeps the PS1 camera
     if (!g_IniScale ||
         ((!g_WideX || g_Aspect == ASPECT_4_3) && g_StageId == STAGE_ST0) ||
-        Wide_StageHasPsxBars(lo, hi) || scroll < lo || scroll > hi ||
+        Wide_StageHasPsxBars(lo, hi) ||
+        (!lock && (scroll < lo || scroll > hi)) ||
         g_WideBandTop || g_WideBandBottom ||
         g_GameState != Game_Play || g_DemoMode != Demo_None ||
         g_GpuBuffers[0].draw.clip.y != g_GpuBuffers[1].draw.clip.y ||
@@ -444,6 +435,15 @@ int Wide_ClampStageY(int scroll, int lo, int hi, int* hold) {
     }
     y0 = MAX(y0, 0);
     y1 = MIN(y1, DISP_STAGE_H);
+    if (lock) {
+        // halls and shafts in one room: the trim of the room (Wide_LockInside)
+        if (g_CutsceneHasControl) {
+            return scroll;
+        }
+        Wide_BandRange(0, g_Tilemap.vSize * 256, 240, g_WideY, 4, 252, 0, 0,
+                       &lo, &hi);
+        return Wide_EdgeY(scroll, lo, hi, y0, y1, 0, 0, &g_WidePinY);
+    }
     // An interior camera limit has no PS1 bar on its side.
     in_top = g_Tilemap.y > 0;
     in_bottom = g_Tilemap.height < g_Tilemap.vSize * 256;
