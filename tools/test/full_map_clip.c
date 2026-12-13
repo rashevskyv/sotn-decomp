@@ -33,16 +33,52 @@ static void AddPrim(OT_TYPE* ot, void* packet) {
 }
 
 enum { PAD_L2 = 1, PAD_R2 = 2 };
+typedef unsigned short u16;
 static struct {
-    int pressed;
+    int pressed, tapped;
 } g_pads[1];
 static int is_open, g_WarpMapCursor[3];
+static int stick_x, stick_y;
 static void ReadStick(int right, int* x, int* y) {
-    assert(right == 1);
-    *x = *y = 0;
+    assert(right == 0); // the left stick pans
+    *x = stick_x;
+    *y = stick_y;
 }
+// the overlay space of port_menu.c, for MapSpace
+static int ov_s, ov_x, ov_y, ov_dw, ov_dh;
+static int map_k, map_m, map_cx, map_cy;
 
 #include "full_map_impl.inc"
+
+// the teleport map: every texel of a cell is s / 64 map pixels, any origin
+static void CheckCastleWalls(void) {
+    for (int inv = 0; inv < 2; inv++) {
+        for (int step = 1; step <= 12; step++) {
+            for (int o16 = -4000; o16 < 4000; o16 += 137) {
+                for (int t = 0; t < 256; t++) {
+                    assert(TexPos(o16, step * 64, t + 1, inv) -
+                               TexPos(o16, step * 64, t, inv) ==
+                           step);
+                }
+            }
+        }
+    }
+}
+
+// its tiles are signed 11 bits and a unit is a whole number of map pixels
+static void CheckMapSpace(int w, int h) {
+    ov_dw = w;
+    ov_dh = h;
+    ov_s = MAX(1, MIN((h + 120) / 240, w / 256));
+    ov_x = (w - 256 * ov_s) / 2;
+    ov_y = (h - 240 * ov_s) / 2;
+    MapSpace();
+    assert(map_m * map_k == ov_s);
+    assert(-ov_x / map_k - map_cx >= -1024);
+    assert((w - ov_x) / map_k - map_cx <= 1023);
+    assert(-ov_y / map_k - map_cy >= -1024);
+    assert((h - ov_y) / map_k - map_cy <= 1023);
+}
 
 static void CheckClip(int buffer, int slot) {
     POLY_GT4 quad;
@@ -81,6 +117,10 @@ static void CheckZoom(int warp) {
     g_WarpMapCursor[1] = 60;
     g_WarpMapCursor[2] = 56;
     g_pads[0].pressed = PAD_R2;
+    g_pads[0].tapped = 0;
+    FullMap_Input(); // a held button is not a new step
+    assert(g_FullMapView.scale == FULL_MAP_ONE);
+    g_pads[0].tapped = PAD_R2;
     for (int i = 0; i < 100; i++) {
         FullMap_Input();
         if (warp) {
@@ -93,7 +133,7 @@ static void CheckZoom(int warp) {
         int y = FullMap_Point(&g_FullMapView, FullMap_RoomY(56, 0), 1);
         assert(x >= 256 && y >= 240);
     }
-    g_pads[0].pressed = PAD_L2;
+    g_pads[0].pressed = g_pads[0].tapped = PAD_L2;
     for (int i = 0; i < 100; i++) {
         FullMap_Input();
         if (warp) {
@@ -104,9 +144,33 @@ static void CheckZoom(int warp) {
     assert(g_FullMapView.x == 0 && g_FullMapView.y == 0);
 }
 
-int main(void) {
+// the stick moves the map on the screen: left is left, up (SDL y < 0) is up
+static void CheckStick(void) {
     FullMap_Reset(&g_FullMapView, 0);
-    FullMap_Zoom(&g_FullMapView, FULL_MAP_MAX, 128, 120);
+    g_WarpMapCursor[0] = 0;
+    FullMap_Zoom(&g_FullMapView, 1);
+    g_pads[0].pressed = g_pads[0].tapped = 0;
+    int x = FullMap_Point(&g_FullMapView, 128, 0);
+    int y = FullMap_Point(&g_FullMapView, 120, 1);
+    stick_x = stick_y = -32767;
+    FullMap_Input();
+    assert(FullMap_Point(&g_FullMapView, 128, 0) < x);
+    assert(FullMap_Point(&g_FullMapView, 120, 1) < y);
+    stick_x = stick_y = 0;
+}
+
+int main(void) {
+    CheckStick();
+    CheckCastleWalls();
+    CheckMapSpace(256, 240);
+    CheckMapSpace(1280, 720);
+    CheckMapSpace(1920, 1080);
+    CheckMapSpace(2560, 1440);
+    CheckMapSpace(3440, 1440);
+    CheckMapSpace(3840, 2160);
+    FullMap_Reset(&g_FullMapView, 0);
+    FullMap_Zoom(&g_FullMapView, 1);
+    FullMap_Zoom(&g_FullMapView, 1);
     for (int buffer = 0; buffer < 2; buffer++) {
         for (int slot = 0; slot < FULL_MAP_QUADS; slot++) {
             CheckClip(buffer, slot);

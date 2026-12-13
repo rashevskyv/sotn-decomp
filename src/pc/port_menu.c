@@ -605,7 +605,6 @@ static int cat_depth;
 #define BORDER 8
 #define MAX_TILES 16384 // a castle map is about 3600 runs
 #define MAX_OWNERS 6
-#define ZOOM_MIN 32  // cell size in 1/16 px: 2 px
 #define ZOOM_MAX 256 // 16 px
 
 static int is_open;
@@ -621,8 +620,8 @@ static int frame;
 static int castle;       // 0 normal, 0x20 inverted
 static int cur_x, cur_y; // cursor cell
 static int free_on, free_x16, free_y16; // the stick's free cursor (FreeCursor)
-static int zoom16 = 48;  // cell size in 1/16 px
-static int ox16, oy16;   // frame position of cell (0, 0), 1/16 px
+static int zoom16 = 64;  // cell size in 1/16 map pixels (MapSpace)
+static int ox16, oy16;   // origin in 1/16 map pixels from overlay unit (0, 0)
 static int map_ready;
 static const struct CastleRoom* owners[MAX_OWNERS];
 static int n_owners;
@@ -884,31 +883,38 @@ static u16 StickDirs(void) {
 
 void PortMenu_RightStick(int* x, int* y) { ReadStick(1, x, y); }
 
-FullMapView g_FullMapView = {FULL_MAP_ONE, 0, 0, 0};
+FullMapView g_FullMapView = {.scale = FULL_MAP_ONE};
+
+static void ZoomFullMap(int direction) {
+    int previousScale = g_FullMapView.scale;
+    FullMap_Zoom(&g_FullMapView, direction);
+    if (g_FullMapView.scale != previousScale && g_WarpMapCursor[0]) {
+        FullMap_FollowRoom(
+            &g_FullMapView, g_WarpMapCursor[1], g_WarpMapCursor[2]);
+    }
+}
 
 void FullMap_Input(void) {
     int x, y;
     if (is_open) {
         return;
     }
-    int previousScale = g_FullMapView.scale;
-    if ((g_pads[0].pressed & (PAD_L2 | PAD_R2)) == PAD_L2) {
-        FullMap_Zoom(&g_FullMapView, g_FullMapView.scale - 24, 128, 120);
-    } else if ((g_pads[0].pressed & (PAD_L2 | PAD_R2)) == PAD_R2) {
-        FullMap_Zoom(&g_FullMapView, g_FullMapView.scale + 24, 128, 120);
+    u16 shoulders = g_pads[0].pressed & (PAD_L2 | PAD_R2);
+    if (g_pads[0].tapped & shoulders) {
+        if (shoulders == PAD_L2) {
+            ZoomFullMap(-1);
+        } else if (shoulders == PAD_R2) {
+            ZoomFullMap(1);
+        }
     }
-    ReadStick(1, &x, &y);
+    ReadStick(0, &x, &y);
     if (abs(x) < 8000) {
         x = 0;
     }
     if (abs(y) < 8000) {
         y = 0;
     }
-    FullMap_Pan(&g_FullMapView, -x / 7000, -y / 7000);
-    if (g_FullMapView.scale != previousScale && g_WarpMapCursor[0]) {
-        FullMap_FollowRoom(
-            &g_FullMapView, g_WarpMapCursor[1], g_WarpMapCursor[2]);
-    }
+    FullMap_Pan(&g_FullMapView, x / 7000, y / 7000);
 }
 
 static u16 MenuButtons(u16 pressed, int open) {
@@ -1168,6 +1174,22 @@ static void MessageWhy(const char* why) {
 #define OV_W 256
 #define OV_H 240
 static int ov_s = 1, ov_x, ov_y, ov_dw = OV_W, ov_dh = OV_H;
+// The teleport map pages draw in map pixels: map_k display pixels each, map_m
+// of them a unit, so a map texel is a whole number of them. A tile's x and y
+// are signed 11 bits: its origin moves to the display centre (map_cx, map_cy)
+// and map_k grows on a display over 2046 pixels.
+static int map_k = 1, map_m = 1, map_cx, map_cy;
+
+static void MapSpace(void) {
+    map_k = 1;
+    while (map_k < ov_s &&
+           (ov_s % map_k || MAX(ov_dw, ov_dh) / map_k > 2046)) {
+        map_k++;
+    }
+    map_m = ov_s / map_k;
+    map_cx = (ov_dw / 2 - ov_x) / map_k;
+    map_cy = (ov_dh / 2 - ov_y) / map_k;
+}
 
 static void OverlaySpace(void) {
     PsyzSize d = Psyz_VideoGetDisplaySize();
@@ -1176,6 +1198,7 @@ static void OverlaySpace(void) {
     ov_s = MAX(1, MIN((ov_dh + OV_H / 2) / OV_H, ov_dw / OV_W));
     ov_x = (ov_dw - OV_W * ov_s) / 2; // unit (0, 0) in display pixels
     ov_y = (ov_dh - OV_H * ov_s) / 2;
+    MapSpace();
 }
 
 // a display pixel (window or touch) to overlay units
@@ -1198,8 +1221,11 @@ static void ViewRect(int* x0, int* y0, int* x1, int* y1) {
     *y1 = MIN(226, (ov_dh - ov_y) / ov_s);
 }
 
-static int CellX(int cx) { return (ox16 + cx * zoom16) >> 4; }
-static int CellY(int cy) { return (oy16 + cy * zoom16) >> 4; }
+// the first map pixel of a cell (drawing), and the first unit inside it (input)
+static int PxX(int cx) { return FullMap_Floor(ox16 + cx * zoom16, 16); }
+static int PxY(int cy) { return FullMap_Floor(oy16 + cy * zoom16, 16); }
+static int CellX(int cx) { return -FullMap_Floor(-PxX(cx), map_m); }
+static int CellY(int cy) { return -FullMap_Floor(-PxY(cy), map_m); }
 
 // The cell under frame pixel p, of cells s/16 px from origin o16 (1/16 px):
 // the exact inverse of the drawing, cell c covers pixels (o16 + c s) >> 4 up
@@ -1215,8 +1241,8 @@ static int map_bottom = 226 - LINE_H;
 // move the map by (dx16, dy16); the stick's cross moves with it, so the
 // room under it stays selected
 static void Pan(int dx16, int dy16) {
-    ox16 += dx16;
-    oy16 += dy16;
+    ox16 += dx16 * map_m;
+    oy16 += dy16 * map_m;
     if (free_on) {
         free_x16 += dx16;
         free_y16 += dy16;
@@ -1224,29 +1250,33 @@ static void Pan(int dx16, int dy16) {
 }
 
 static void KeepCursorVisible(void) {
-    int x0, y0, x1, y1, z = zoom16 >> 4;
+    int x0, y0, x1, y1;
     ViewRect(&x0, &y0, &x1, &y1);
     y0 += 2 * LINE_H; // the text lines on top
     y1 = map_bottom;  // the hint lines at the bottom
     if (CellX(cur_x) < x0) {
         Pan((x0 - CellX(cur_x)) << 4, 0);
     }
-    if (CellX(cur_x) + z > x1) {
-        Pan(-((CellX(cur_x) + z - x1) << 4), 0);
+    if (CellX(cur_x + 1) > x1) {
+        Pan(-((CellX(cur_x + 1) - x1) << 4), 0);
     }
     if (CellY(cur_y) < y0) {
         Pan(0, (y0 - CellY(cur_y)) << 4);
     }
-    if (CellY(cur_y) + z > y1) {
-        Pan(0, -((CellY(cur_y) + z - y1) << 4));
+    if (CellY(cur_y + 1) > y1) {
+        Pan(0, -((CellY(cur_y + 1) - y1) << 4));
     }
 }
 
 // zoom about the frame point (fx, fy); the stick's cross keeps its map point
-static void Zoom(int nz, int fx, int fy) {
-    nz = nz < ZOOM_MIN ? ZOOM_MIN : nz > ZOOM_MAX ? ZOOM_MAX : nz;
-    ox16 = (fx << 4) - (int)((long long)((fx << 4) - ox16) * nz / zoom16);
-    oy16 = (fy << 4) - (int)((long long)((fy << 4) - oy16) * nz / zoom16);
+enum { CASTLE_ZOOM_STEP = 4 * 16 }; // four source texels per cell
+
+static void Zoom(int direction, int fx, int fy) {
+    int nz = FullMap_ClampInt(zoom16 + direction * CASTLE_ZOOM_STEP,
+                              CASTLE_ZOOM_STEP, ZOOM_MAX * map_m);
+    int x = fx * 16 * map_m, y = fy * 16 * map_m;
+    ox16 = x - (int)((long long)(x - ox16) * nz / zoom16);
+    oy16 = y - (int)((long long)(y - oy16) * nz / zoom16);
     if (free_on) {
         free_x16 = (fx << 4) +
                    (int)((long long)(free_x16 - (fx << 4)) * nz / zoom16);
@@ -1369,12 +1399,11 @@ static void FitCastle(int x0, int y0, int x1, int y1) {
         l = t = 0;
         r = b = 63;
     }
-    zoom16 = MIN(((x1 - x0 - 8) << 4) / (r - l + 1),
-                 ((y1 - y0 - 4) << 4) / (b - t + 1));
-    zoom16 = MAX(ZOOM_MIN, MIN(ZOOM_MAX, zoom16));
-    zoom16 &= ~15; // whole pixels a cell: the map's texels stay even
-    ox16 = ((x0 + x1) << 3) - (l + r + 1) * zoom16 / 2;
-    oy16 = ((y0 + y1) << 3) - (t + b + 1) * zoom16 / 2;
+    int texels = MIN((x1 - x0 - 8) * map_m / (4 * (r - l + 1)),
+                     (y1 - y0 - 4) * map_m / (4 * (b - t + 1)));
+    zoom16 = MAX(1, texels) * CASTLE_ZOOM_STEP;
+    ox16 = (x0 + x1) * 8 * map_m - (l + r + 1) * zoom16 / 2;
+    oy16 = (y0 + y1) * 8 * map_m - (t + b + 1) * zoom16 / 2;
     KeepCursorVisible();
 }
 
@@ -1789,8 +1818,8 @@ static void Scroll(int dir) {
 static int MapCellAt(int x, int y, int* cx, int* cy) {
     int x0, y0, x1, y1;
     ViewRect(&x0, &y0, &x1, &y1);
-    *cx = CellAt(x, ox16, zoom16);
-    *cy = CellAt(y, oy16, zoom16);
+    *cx = CellAt(x * map_m, ox16, zoom16);
+    *cy = CellAt(y * map_m, oy16, zoom16);
     return x >= x0 && x < x1 && y >= y0 + 2 * LINE_H && y < map_bottom &&
            *cx >= 0 && *cx < 64 && *cy >= 0 && *cy < 64;
 }
@@ -1858,7 +1887,7 @@ static long long focus_tick = -1000; // SDL ticks (ms) of the last focus gain
 
 // Returns true when a gesture must not activate a portal on release.
 static int FullMap_Touch(int n, const int* sx, const int* sy) {
-    static int prev, px[2], py[2], startx, starty, moved;
+    static int prev, px[2], py[2], startx, starty, moved, pinchDistance;
     int x[2], y[2], i, suppress;
     if (is_open || g_GameState != Game_Play || g_GameEngineStep != Engine_Map) {
         prev = moved = 0;
@@ -1882,16 +1911,21 @@ static int FullMap_Touch(int n, const int* sx, const int* sy) {
             FullMap_Pan(&g_FullMapView, x[0] - px[0], y[0] - py[0]);
         }
     } else if (n == 2) {
+        int distance = abs(x[0] - x[1]) + abs(y[0] - y[1]);
         moved = 1;
         if (prev == 2) {
-            int d = abs(x[0] - x[1]) + abs(y[0] - y[1]);
-            int old = abs(px[0] - px[1]) + abs(py[0] - py[1]);
             int mx = (x[0] + x[1]) / 2, my = (y[0] + y[1]) / 2;
             FullMap_Pan(&g_FullMapView, mx - (px[0] + px[1]) / 2,
                         my - (py[0] + py[1]) / 2);
-            if (d > 4 && old > 4) {
-                FullMap_Zoom(&g_FullMapView, g_FullMapView.scale * d / old, mx, my);
-            }
+        }
+        if (prev != 2 || pinchDistance <= 4) {
+            pinchDistance = distance;
+        } else if (5 * distance >= 6 * pinchDistance) {
+            ZoomFullMap(1);
+            pinchDistance = distance;
+        } else if (6 * distance <= 5 * pinchDistance) {
+            ZoomFullMap(-1);
+            pinchDistance = MAX(5, distance);
         }
     }
     suppress = moved;
@@ -1919,6 +1953,10 @@ void PortMenu_Touch(int n, const int* sx, const int* sy) {
         return;
     }
     n = n > 2 ? 2 : n;
+    static int pinch; // the finger distance of the last zoom step
+    if (n < 2) {
+        pinch = 0;
+    }
     for (i = 0; i < n; i++) {
         OvPoint(sx[i], sy[i], &x[i], &y[i]);
     }
@@ -1951,8 +1989,15 @@ void PortMenu_Touch(int n, const int* sx, const int* sy) {
         my = (y[0] + y[1]) / 2;
         Pan((mx - (pt_x[0] + pt_x[1]) / 2) << 4,
             (my - (pt_y[0] + pt_y[1]) / 2) << 4);
-        if (pd > 4 && d > 4) {
-            Zoom(zoom16 * d / pd, mx, my);
+        if (pinch <= 4) {
+            pinch = pd; // the first move of this pinch
+        }
+        if (pinch > 4 && 5 * d >= 6 * pinch) {
+            Zoom(1, mx, my);
+            pinch = d;
+        } else if (d > 4 && 6 * d <= 5 * pinch) {
+            Zoom(-1, mx, my);
+            pinch = d;
         }
     } else if (n == 0 && pt_n == 1 && !pt_moved) {
         Tap(pt_x[0], pt_y[0]);
@@ -1977,7 +2022,7 @@ void PortMenu_Wheel(int dir, int x, int y) {
         return;
     }
     if (page == PAGE_MAP) {
-        Zoom(dir > 0 ? zoom16 * 5 / 4 + 1 : zoom16 * 4 / 5, x, y);
+        Zoom(dir > 0 ? 1 : -1, x, y);
         fprintf(stderr, "[menu] map zoom %d at %d,%d\n", zoom16, x, y);
     } else if (page == PAGE_LIST && !InBox(x, y) && InMini(x, y)) {
         MiniZoom(dir, x, y);
@@ -2114,12 +2159,7 @@ static void OnSdlEvent(const SDL_Event* e) {
     } else if (e->type == SDL_EVENT_MOUSE_WHEEL && e->wheel.y != 0) {
         if (!is_open && g_GameState == Game_Play &&
             g_GameEngineStep == Engine_Map) {
-            Wide_ScreenToFrame((int)floorf(e->wheel.mouse_x * k),
-                               (int)floorf(e->wheel.mouse_y * k), &x, &y);
-            FullMap_Zoom(&g_FullMapView,
-                         e->wheel.y > 0 ? g_FullMapView.scale * 5 / 4
-                                        : g_FullMapView.scale * 4 / 5,
-                         x, y);
+            ZoomFullMap(e->wheel.y > 0 ? 1 : -1);
         } else {
             OvPoint((int)floorf(e->wheel.mouse_x * k),
                     (int)floorf(e->wheel.mouse_y * k), &x, &y);
@@ -2545,7 +2585,7 @@ static void FreeCursor(void) {
     }
     if (m > dead) {
         // full tilt: the castle's 64 cells (at this zoom) in 90 frames
-        v = 64 * zoom16 / 90.0f * ((m > 1 ? 1 : m) - dead) / (1 - dead);
+        v = 64 * zoom16 / (90.0f * map_m) *((m > 1 ? 1 : m) - dead) / (1 - dead);
         nx = free_x16 + (int)(v * sx / (m * 32767));
         ny = free_y16 + (int)(v * sy / (m * 32767));
         // past the edge of the view the map moves instead, while the
@@ -2553,16 +2593,18 @@ static void FreeCursor(void) {
         over = nx < x0 << 4 ? nx - (x0 << 4)
                : nx > (x1 - 1) << 4 ? nx - ((x1 - 1) << 4)
                                     : 0;
-        if (over && CellAt((nx - over) >> 4, ox16 - over, zoom16) >= 0 &&
-            CellAt((nx - over) >> 4, ox16 - over, zoom16) < 64) {
-            ox16 -= over;
+        int edgeCell = CellAt(((nx - over) >> 4) * map_m, ox16 - over * map_m,
+                              zoom16);
+        if (over && edgeCell >= 0 && edgeCell < 64) {
+            ox16 -= over * map_m;
         }
         over = ny < y0 << 4 ? ny - (y0 << 4)
                : ny > (y1 - 1) << 4 ? ny - ((y1 - 1) << 4)
                                     : 0;
-        if (over && CellAt((ny - over) >> 4, oy16 - over, zoom16) >= 0 &&
-            CellAt((ny - over) >> 4, oy16 - over, zoom16) < 64) {
-            oy16 -= over;
+        edgeCell = CellAt(((ny - over) >> 4) * map_m, oy16 - over * map_m,
+                          zoom16);
+        if (over && edgeCell >= 0 && edgeCell < 64) {
+            oy16 -= over * map_m;
         }
         free_x16 = MAX(x0 << 4, MIN((x1 - 1) << 4, nx));
         free_y16 = MAX(y0 << 4, MIN((y1 - 1) << 4, ny));
@@ -2634,13 +2676,13 @@ static void MapPad(u16 pressed, u16 tap) {
         free_on = 0;
     }
     if (tap & (PAD_L1 | PAD_L2)) {
-        // whole pixels a cell, one more or one less, about the stick's
-        // cross or the cursor cell
-        Zoom(((zoom16 + 15) / 16 - 1) * 16,
+        // one texel size down or up, about the stick's cross or the cursor
+        // cell
+        Zoom(-1,
              free_on ? free_x16 >> 4 : CellX(cur_x),
              free_on ? free_y16 >> 4 : CellY(cur_y));
     } else if (tap & (PAD_R1 | PAD_R2)) {
-        Zoom((zoom16 / 16 + 1) * 16, free_on ? free_x16 >> 4 : CellX(cur_x),
+        Zoom(1, free_on ? free_x16 >> 4 : CellX(cur_x),
              free_on ? free_y16 >> 4 : CellY(cur_y));
         KeepCursorVisible();
     } else if (tap & (PAD_SQUARE | PAD_SELECT)) {
@@ -2714,6 +2756,8 @@ u16 PortMenu_Pad(u16 pressed) {
     // so the game never sees left and right (or up and down) at once
     // (on the teleport map the stick moves a free cursor: FreeCursor)
     if (!replay && !(pressed & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT)) &&
+        (is_open ||
+         !(g_GameState == Game_Play && g_GameEngineStep == Engine_Map)) &&
         !(is_open && page == PAGE_MAP)) {
         pressed |= StickDirs();
     }
@@ -2979,22 +3023,20 @@ static OT_TYPE mini_ot[2];
 // (not mini_s: the list page's mini map has that name, and C merges the two)
 static int hud_s, hud_x, hud_y; // display px a unit and of (0, 0); 0: none
 static OT_TYPE* tile_ot;
+static bool mapDisplayPixels;
 static int semi;         // 1: the next tiles are half transparent
 static int clip_x0, clip_x1; // Rect keeps to [x0, x1) while x1 > x0 (Marquee)
 
 static bool measure_only; // MoveCommandWidth: lay out, draw nothing
 
-static void Rect(int x, int y, int w, int h, u8 r, u8 g, u8 b) {
+static void TileRect(int x, int y, int w, int h, u8 r, u8 g, u8 b) {
     TILE* t;
     if (measure_only) {
         return;
     }
-    if (clip_x1 > clip_x0) {
-        if (x < clip_x0) {
-            w -= clip_x0 - x;
-            x = clip_x0;
-        }
-        w = MIN(w, clip_x1 - x);
+    if (mapDisplayPixels && tile_ot == &overlay_ot[tile_buf]) {
+        x -= map_cx; // the late screen of PortMenu_Present
+        y -= map_cy;
     }
     if (tile_count >= MAX_TILES || w <= 0 || h <= 0) {
         return;
@@ -3008,6 +3050,18 @@ static void Rect(int x, int y, int w, int h, u8 r, u8 g, u8 b) {
     t->w = w;
     t->h = h;
     addPrim(tile_ot, t);
+}
+
+static void Rect(int x, int y, int w, int h, u8 r, u8 g, u8 b) {
+    if (clip_x1 > clip_x0) {
+        if (x < clip_x0) {
+            w -= clip_x0 - x;
+            x = clip_x0;
+        }
+        w = MIN(w, clip_x1 - x);
+    }
+    int scale = mapDisplayPixels && tile_ot == &overlay_ot[tile_buf] ? map_m : 1;
+    TileRect(x * scale, y * scale, w * scale, h * scale, r, g, b);
 }
 
 // A button mark: one tile per run of one colour, 11 rows from y - 2 (its
@@ -4670,6 +4724,8 @@ static void DrawPicture(int x, int y, int bestiary) {
 
 static void ClipRect(int x, int y, int w, int h, int vx0, int vy0, int vx1,
                      int vy1, u8 r, u8 g, u8 b);
+static void ClipTileRect(int x, int y, int w, int h, int vx0, int vy0, int vx1,
+                         int vy1, u8 r, u8 g, u8 b, bool pixels);
 
 // the room the player is in
 static int IsHero(const struct CastleRoom* rm) {
@@ -4705,7 +4761,8 @@ static const u8 red[3] = {255, 40, 40}, yellow[3] = {255, 240, 150},
 // one colour in a texel row. The room colour of a cell with tint 1 is hi,
 // with tint 2 white; dim: two thirds bright.
 static void DrawCastle(int c, int ox, int oy, int s, int x0, int y0, int x1,
-                       int y1, u8 tint[64][64], const u8* hi, int dim) {
+                       int y1, u8 tint[64][64], const u8* hi, int dim,
+                       bool pixels) {
 #define KEY(X) (map_px[c][Y][X] == 1 ? 16 + tint[Y >> 2][(X) >> 2] : map_px[c][Y][X])
     const u8* rgb;
     int X, Y, e, k, py, ph, px;
@@ -4724,10 +4781,10 @@ static void DrawCastle(int c, int ox, int oy, int s, int x0, int y0, int x1,
             }
             rgb = k == 18 ? white : k == 17 ? hi : map_rgb[k == 16 ? 1 : k];
             px = TexPos(ox, s, X, c);
-            ClipRect(px, py, TexPos(ox, s, e, c) - px, ph, x0, y0, x1, y1,
-                     dim ? rgb[0] * 2 / 3 : rgb[0],
-                     dim ? rgb[1] * 2 / 3 : rgb[1],
-                     dim ? rgb[2] * 2 / 3 : rgb[2]);
+            ClipTileRect(px, py, TexPos(ox, s, e, c) - px, ph, x0, y0, x1, y1,
+                         dim ? rgb[0] * 2 / 3 : rgb[0],
+                         dim ? rgb[1] * 2 / 3 : rgb[1],
+                         dim ? rgb[2] * 2 / 3 : rgb[2], pixels);
         }
     }
 #undef KEY
@@ -4838,7 +4895,7 @@ static void DrawMini(int it) {
     }
     if (mini_s) {
         DrawCastle(mini_castle != 0, mini_ox, mini_oy, mini_s, x0, y0, x1, y1,
-                   tint, red, 1);
+                   tint, red, 1, false);
     }
     Rect(vx0, vy0, vx1 - vx0, vy1 - vy0, 8, 8, 24); // the background last
 }
@@ -4981,8 +5038,8 @@ static void DrawList(void) {
 }
 
 // a rect clipped to the view
-static void ClipRect(int x, int y, int w, int h, int vx0, int vy0, int vx1,
-                     int vy1, u8 r, u8 g, u8 b) {
+static void ClipTileRect(int x, int y, int w, int h, int vx0, int vy0, int vx1,
+                         int vy1, u8 r, u8 g, u8 b, bool pixels) {
     if (x < vx0) {
         w -= vx0 - x;
         x = vx0;
@@ -4997,7 +5054,16 @@ static void ClipRect(int x, int y, int w, int h, int vx0, int vy0, int vx1,
     if (y + h > vy1) {
         h = vy1 - y;
     }
-    Rect(x, y, w, h, r, g, b);
+    if (pixels) {
+        TileRect(x, y, w, h, r, g, b);
+    } else {
+        Rect(x, y, w, h, r, g, b);
+    }
+}
+
+static void ClipRect(int x, int y, int w, int h, int vx0, int vy0, int vx1,
+                     int vy1, u8 r, u8 g, u8 b) {
+    ClipTileRect(x, y, w, h, vx0, vy0, vx1, vy1, r, g, b, false);
 }
 
 // MARK_BOSS, MARK_SAVE, MARK_WARP
@@ -5139,15 +5205,21 @@ static void DrawMap(void) {
         ClipRect(x - 5, y - 1, 11, 3, x0, my0, x1, map_bottom, 0, 0, 0);
         ClipRect(x - 1, y - 5, 3, 11, x0, my0, x1, map_bottom, 0, 0, 0);
     }
+    // The cursor, the ring and the boss marks sit on the cells, so they are
+    // drawn in map pixels, m of them a unit, clipped as the castle.
+    const int m = map_m;
+#define MARK_RECT(x, y, w, h, r, g, b)                                       \
+    ClipTileRect(x, y, w, h, x0 * m, my0 * m, x1 * m, map_bottom * m, r, g,  \
+                 b, true)
     // cursor: a blinking frame
-    x = CellX(cur_x) - 1;
-    y = CellY(cur_y) - 1;
-    w = CellX(cur_x + 1) - CellX(cur_x) + 2;
+    x = PxX(cur_x) - m;
+    y = PxY(cur_y) - m;
+    w = PxX(cur_x + 1) - PxX(cur_x) + 2 * m;
     if (frame & 16) {
-        ClipRect(x, y, w, 1, x0, my0, x1, map_bottom, 255, 255, 0);
-        ClipRect(x, y + w - 1, w, 1, x0, my0, x1, map_bottom, 255, 255, 0);
-        ClipRect(x, y, 1, w, x0, my0, x1, map_bottom, 255, 255, 0);
-        ClipRect(x + w - 1, y, 1, w, x0, my0, x1, map_bottom, 255, 255, 0);
+        MARK_RECT(x, y, w, m, 255, 255, 0);
+        MARK_RECT(x, y + w - m, w, m, 255, 255, 0);
+        MARK_RECT(x, y, m, w, 255, 255, 0);
+        MARK_RECT(x + w - m, y, m, w, 255, 255, 0);
     }
     // the hero room: a thin ring grows off its edge and fades, on its own
     // period (47 frames, sotn.ini), prime to the cursor blink (32)
@@ -5159,17 +5231,17 @@ static void DrawMap(void) {
             if ((rm->stage & 0x20) != castle || !IsHero(rm)) {
                 continue;
             }
-            hx = CellX(rm->left);
-            hy = CellY(rm->top);
-            hw = CellX(rm->right + 1) - hx;
-            hh = CellY(rm->bottom + 1) - hy;
-            // grows by about a third of a cell (min 2 px), fades 255 -> 80
-            ex = 1 + t * MAX(2, (CellX(1) - CellX(0)) / 3) / g_MapHeroPeriod;
+            hx = PxX(rm->left);
+            hy = PxY(rm->top);
+            hw = PxX(rm->right + 1) - hx;
+            hh = PxY(rm->bottom + 1) - hy;
+            // grows by about a third of a cell (min 2 units), fades 255 -> 80
+            ex = m + t * MAX(2 * m, (PxX(1) - PxX(0)) / 3) / g_MapHeroPeriod;
             c = 255 - 175 * t / g_MapHeroPeriod;
-            ClipRect(hx - ex, hy - ex, hw + 2 * ex, 1, x0, my0, x1, map_bottom, c, c, c);
-            ClipRect(hx - ex, hy + hh + ex - 1, hw + 2 * ex, 1, x0, my0, x1, map_bottom, c, c, c);
-            ClipRect(hx - ex, hy - ex, 1, hh + 2 * ex, x0, my0, x1, map_bottom, c, c, c);
-            ClipRect(hx + hw + ex - 1, hy - ex, 1, hh + 2 * ex, x0, my0, x1, map_bottom, c, c, c);
+            MARK_RECT(hx - ex, hy - ex, hw + 2 * ex, m, c, c, c);
+            MARK_RECT(hx - ex, hy + hh + ex - m, hw + 2 * ex, m, c, c, c);
+            MARK_RECT(hx - ex, hy - ex, m, hh + 2 * ex, c, c, c);
+            MARK_RECT(hx + hw + ex - m, hy - ex, m, hh + 2 * ex, c, c, c);
             break;
         }
     }
@@ -5180,13 +5252,14 @@ static void DrawMap(void) {
         if ((mk->castle & 0x20) != castle || mk->kind != MARK_BOSS) {
             continue;
         }
-        w = (CellX(mk->left + 1) - CellX(mk->left)) * 2 / 3;
-        w = w < 3 ? 3 : w;
-        x = (CellX(mk->left) + CellX(mk->right + 1) - w) / 2;
-        y = (CellY(mk->top) + CellY(mk->bottom + 1) - w) / 2;
-        ClipRect(x, y, w, w, x0, my0, x1, map_bottom, mark_rgb[mk->kind][0],
-                 mark_rgb[mk->kind][1], mark_rgb[mk->kind][2]);
+        w = (PxX(mk->left + 1) - PxX(mk->left)) * 2 / 3;
+        w = w < 3 * m ? 3 * m : w;
+        x = (PxX(mk->left) + PxX(mk->right + 1) - w) / 2;
+        y = (PxY(mk->top) + PxY(mk->bottom + 1) - w) / 2;
+        MARK_RECT(x, y, w, w, mark_rgb[mk->kind][0], mark_rgb[mk->kind][1],
+                  mark_rgb[mk->kind][2]);
     }
+#undef MARK_RECT
     // the game's map; the rooms under the cursor light yellow, the room of
     // the player white
     memset(tint, 0, sizeof(tint));
@@ -5199,8 +5272,8 @@ static void DrawMap(void) {
             TintRoom(tint, &g_CastleRooms[i], 2);
         }
     }
-    DrawCastle(castle != 0, ox16, oy16, zoom16, x0, my0, x1, map_bottom, tint,
-               yellow, 0);
+    DrawCastle(castle != 0, ox16, oy16, zoom16, x0 * m, my0 * m, x1 * m,
+               map_bottom * m, tint, yellow, 0, true);
     if (view[0] != zoom16 || view[1] != ox16 || view[2] != oy16 ||
         view[3] != castle) {
         view[0] = zoom16, view[1] = ox16, view[2] = oy16, view[3] = castle;
@@ -5806,13 +5879,11 @@ int PortMenu_WarpOpen(int here) {
     return 1;
 }
 
-// The pad and the left stick as one set of arrows: a new press, then a repeat
-// after 24 frames every 8 (the stick has a dead zone in StickDirs).
+// D-pad arrows: a new press, then a repeat after 24 frames every 8.
 static u32 WarpArrows(void) {
     static u16 prev;
     static int held;
-    u16 now = (u16)(g_pads[0].pressed | StickDirs()) &
-              (PAD_LEFT | PAD_RIGHT | PAD_UP | PAD_DOWN);
+    u16 now = g_pads[0].pressed & (PAD_LEFT | PAD_RIGHT | PAD_UP | PAD_DOWN);
     u16 hit;
     if (!warp_arm) { // the UP that opened the map is still held
         prev = now;
@@ -6521,6 +6592,7 @@ void PortMenu_Draw(OT_TYPE* ot) {
     hint_ok[0] = i ? 2 : 3; // the mark of Circle (right) or Cross (bottom)
     hint_back[0] = i ? 3 : 2;
     OverlaySpace();
+    mapDisplayPixels = is_open && (page == PAGE_MAP || page == PAGE_CHOOSE);
     tile_buf ^= 1;
     tile_count = 0;
     hud_s = 0;
@@ -6689,6 +6761,11 @@ void PortMenu_Present(void) {
             if (hud_s) { // under the rest of the overlay
                 Psyz_VideoSetLateScreen(hud_s, hud_x, hud_y);
                 DrawOTag(&mini_ot[tile_buf]);
+            }
+            if (mapDisplayPixels) { // map pixels: MapSpace
+                Psyz_VideoSetLateScreen(
+                    map_k, ov_x + map_cx * map_k, ov_y + map_cy * map_k);
+            } else {
                 Psyz_VideoSetLateScreen(ov_s, ov_x, ov_y);
             }
             DrawOTag(&overlay_ot[tile_buf]);
