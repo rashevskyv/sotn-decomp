@@ -66,12 +66,11 @@ type pspDiscReader struct {
 	csoAlign  uint8
 	blockSize int64
 	imageSize int64
+	path      string // the .iso or .cso being read, for the Python tools
+	cleanup   func() // removes the temporary image, if one was made
 }
 
 func openPSPDisc(path string) (*pspDiscReader, error) {
-	if err := checkUnsupportedExt(path); err != nil {
-		return nil, err
-	}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -131,6 +130,9 @@ func (p *pspDiscReader) Close() error {
 	if p.f != nil {
 		err := p.f.Close()
 		p.f = nil
+		if p.cleanup != nil {
+			p.cleanup()
+		}
 		return err
 	}
 	return nil
@@ -305,10 +307,17 @@ func OpenPSPDisc(isoPath string) (*PSPDiscInfo, error) {
 	if strings.TrimSpace(isoPath) == "" {
 		return nil, errors.New("no PSP image path")
 	}
-	r, err := openPSPDisc(isoPath)
+	plain, cleanup, err := prepareDisc(isoPath, true)
 	if err != nil {
 		return nil, err
 	}
+	r, err := openPSPDisc(plain)
+	if err != nil {
+		cleanup()
+		return nil, err
+	}
+	r.path, r.cleanup = plain, cleanup
+	closeAtExit(r.Close)
 
 	sec16, err := r.readSector(16)
 	if err != nil || len(sec16) < 170 || string(sec16[1:6]) != "CD001" {

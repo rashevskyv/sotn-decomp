@@ -38,6 +38,7 @@ type DiscSource struct {
 	DataOffset int64
 	BaseOffset int64
 	ISOMode    iso9660.TrackMode
+	cleanup    func() // removes the temporary image, if one was made
 }
 
 func (d *DiscSource) ReadAt(p []byte, off int64) (int, error) {
@@ -55,6 +56,9 @@ func (d *DiscSource) Close() error {
 	if d.file != nil {
 		err := d.file.Close()
 		d.file = nil
+		if d.cleanup != nil {
+			d.cleanup()
+		}
 		return err
 	}
 	return nil
@@ -185,15 +189,6 @@ func tokenizeCueLine(line string) []string {
 	return tokens
 }
 
-func checkUnsupportedExt(path string) error {
-	ext := strings.ToLower(filepath.Ext(path))
-	switch ext {
-	case ".chd", ".ecm", ".7z", ".zip", ".rar", ".pbp", ".nrg", ".mdf", ".cdi":
-		return fmt.Errorf("compressed or unsupported disc format (%s); unpack or convert it to .bin/.cue or .iso first", ext)
-	}
-	return nil
-}
-
 func resolveCueRef(cuePath, refFile string) string {
 	norm := strings.ReplaceAll(refFile, "\\", string(filepath.Separator))
 	norm = strings.ReplaceAll(norm, "/", string(filepath.Separator))
@@ -203,13 +198,26 @@ func resolveCueRef(cuePath, refFile string) string {
 	return filepath.Join(filepath.Dir(cuePath), norm)
 }
 
+// OpenDiscSource opens a PlayStation or Saturn image in any accepted format.
 func OpenDiscSource(inputPath string, preferCueMode bool) (*DiscSource, error) {
 	if strings.TrimSpace(inputPath) == "" {
 		return nil, errors.New("no disc image path selected")
 	}
-	if err := checkUnsupportedExt(inputPath); err != nil {
+	plain, cleanup, err := prepareDisc(inputPath, false)
+	if err != nil {
 		return nil, err
 	}
+	src, err := openPlainDisc(plain, preferCueMode)
+	if err != nil {
+		cleanup()
+		return nil, err
+	}
+	src.Path, src.cleanup = inputPath, cleanup
+	closeAtExit(src.Close)
+	return src, nil
+}
+
+func openPlainDisc(inputPath string, preferCueMode bool) (*DiscSource, error) {
 	st, err := os.Stat(inputPath)
 	if err != nil {
 		if os.IsNotExist(err) {

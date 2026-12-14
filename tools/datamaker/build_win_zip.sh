@@ -50,6 +50,17 @@ x86_64-w64-mingw32-windres \
 )
 rm -f "$REPO_ROOT/tools/datamaker/rsrc_windows_amd64.syso"
 
+# licences of the Go modules linked into sotn-datamaker (the disc format readers)
+(
+    cd "$REPO_ROOT/tools/datamaker"
+    GOOS=windows GOARCH=amd64 go list -deps -f '{{with .Module}}{{.Dir}}{{end}}' . | sort -u |
+        while read -r dir; do
+            for f in "$dir"/LICENSE* "$dir"/UNLICENSE* "$dir"/COPYING*; do
+                if [ -f "$f" ]; then echo "=== ${dir##*/mod/}"; cat "$f"; fi
+            done
+        done > "$STAGE_DIR/licenses_sotn-datamaker.txt"
+)
+
 echo "==> Building saturn-assets.exe (Rust -> x86_64-pc-windows-gnu)"
 # no home folder paths of this PC in the binary
 RUSTFLAGS="--remap-path-prefix=$HOME=/build" cargo build --release --target x86_64-pc-windows-gnu \

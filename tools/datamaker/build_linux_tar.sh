@@ -43,6 +43,17 @@ echo "==> Building sotn-datamaker (PortVersion=$VERSION)"
         -o "$STAGE_DIR/sotn-datamaker" .
 )
 
+# licences of the Go modules linked into sotn-datamaker (the disc format readers)
+(
+    cd "$REPO_ROOT/tools/datamaker"
+    GOOS=linux GOARCH=amd64 go list -deps -f '{{with .Module}}{{.Dir}}{{end}}' . | sort -u |
+        while read -r dir; do
+            for f in "$dir"/LICENSE* "$dir"/UNLICENSE* "$dir"/COPYING*; do
+                if [ -f "$f" ]; then echo "=== ${dir##*/mod/}"; cat "$f"; fi
+            done
+        done > "$STAGE_DIR/licenses_sotn-datamaker.txt"
+)
+
 echo "==> Building saturn-assets (Rust, x86_64-unknown-linux-gnu)"
 # no home folder paths of this PC in the binary
 RUSTFLAGS="--remap-path-prefix=$HOME=/build" cargo build --release --target x86_64-unknown-linux-gnu \

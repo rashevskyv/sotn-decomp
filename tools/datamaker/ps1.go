@@ -159,8 +159,11 @@ func OpenAndValidatePS1US(inputPath string) (*PS1DiscInfo, error) {
 		return nil, errors.New("not a valid ISO 9660 PlayStation disc image (missing CD001 descriptor); make sure you selected the .cue file or Track 1 .bin, not Track 2 audio")
 	}
 
+	if len(sec16) >= 16 && string(sec16[8:16]) == "PSP GAME" {
+		return nil, errors.New("this is a PSP disc image; select it in the PSP field instead of PlayStation 1")
+	}
 	if src.SectorSize == 2048 {
-		return nil, errors.New("this PlayStation 1 image uses 2048-byte cooked sectors (.iso), which drops XA audio/video tracks; use a raw 2352-byte .cue/.bin dump (MODE2/2352)")
+		return nil, errors.New("this PlayStation 1 image has 2048-byte sectors (a data-only .iso), so the XA audio and video of the disc are lost; use an image with raw 2352-byte sectors (.cue/.bin, .img, or a .chd made from a .cue)")
 	}
 	if src.SectorSize == 2352 && src.DataOffset == 16 {
 		return nil, errors.New("TRACK 01 is MODE1/2352, but PlayStation 1 discs use MODE2/2352 (this looks like a non-PS1 disc)")

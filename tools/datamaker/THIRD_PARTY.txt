@@ -57,6 +57,19 @@ sotn-native Data Maker - Third-Party Software & License Notices
    (Go, CGO off) is a static binary: the Go standard library plus this
    project's own tools/sotn-disk and tools/sotn-assets modules (AGPL-3.0).
 
+4b. Disc image and archive readers linked into sotn-datamaker (Go modules)
+  github.com/bodgit/sevenzip, bodgit/plumbing, bodgit/windows (BSD-3-Clause),
+  github.com/nwaples/rardecode (BSD-2-Clause), github.com/ulikunitz/xz
+  (BSD-3-Clause), github.com/klauspost/compress (BSD-3-Clause, Apache-2.0, MIT),
+  github.com/mewkiz/flac, mewkiz/pkg, mewpkg/term (Unlicense, public domain),
+  github.com/icza/bitio (Apache-2.0), github.com/pierrec/lz4 and
+  andybalholm/brotli (BSD-3-Clause, MIT), github.com/spf13/afero (Apache-2.0),
+  github.com/hashicorp/golang-lru (MPL-2.0), go4.org (Apache-2.0),
+  golang.org/x/{text,sync,exp} (BSD-3-Clause), github.com/goccy/go-yaml (MIT).
+  The license texts of the modules
+  in this build are in licenses_sotn-datamaker.txt.
+  The ECM, CHD, PBP, CSO and ZSO readers are this project's own code.
+
 4a. Spanish pack tools: sotn-assets, es-python, spanish.zip
   sotn-assets (tools/sotn-assets) and the scripts in spanish.zip are this
   project's own code (AGPL-3.0-or-later). spanish.zip holds source files of the

@@ -30,9 +30,8 @@ English: [README_INSTALL.md](README_INSTALL.md). Огляд проєкту: [REA
 | Вимоги для Linux | x86-64 Linux з OpenGL 3.3 (`glibc` 2.39 або новіший для Linux Data Maker). |
 | Вимоги для Switch | Nintendo Switch 1 (`libnx`, Atmosphère + hbmenu) або Nintendo Switch 2 (`libounce`), а також SD-карта. |
 
-Якщо маєте CHD зі свого диска, спочатку розпакуйте його. Установіть `mame-tools` і виконайте
-`chdman extractcd -i game.chd -o game.cue`. Використайте отримані файли CUE і BIN.
-Розпакуйте архіви ZIP, 7z і RAR перед копіюванням файлів.
+Збірка з вихідного коду (`build.py`) читає файли `.cue`/`.bin` та `.iso`. **Data Maker** приймає набагато більше
+форматів і архівів: див. [docs/DATAMAKER.uk.md](docs/DATAMAKER.uk.md). Ігрових даних тут немає; образи дисків ви надаєте самі.
 
 ## 2. Отримання коду й додавання образів
 

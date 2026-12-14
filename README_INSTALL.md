@@ -30,9 +30,8 @@ The sections below cover **building from source** as well as shared post-install
 | Linux target | x86-64 Linux with OpenGL 3.3 (`glibc` 2.39 or newer for Linux Data Maker). |
 | Switch targets | Nintendo Switch 1 (`libnx`, Atmosphère + hbmenu) or Nintendo Switch 2 (`libounce`), and an SD card. |
 
-If you have a CHD from your disc, extract it first. Install `mame-tools`, then run
-`chdman extractcd -i game.chd -o game.cue`. Use the resulting cue and BIN files.
-Unpack ZIP, 7z and RAR archives before you copy the files.
+The source build (`build.py`) reads `.cue`/`.bin` and `.iso` files. **Data Maker** accepts many more
+formats and archives: see [docs/DATAMAKER.md](docs/DATAMAKER.md). No game data is included; you supply your own disc images.
 
 ## 2. Get the source and add your discs
 

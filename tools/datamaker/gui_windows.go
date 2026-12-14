@@ -432,7 +432,7 @@ func (a *guiApp) startWork() {
 	mode := a.targetMode()
 
 	if ps1 == "" {
-		pMessageBoxW.Call(a.hwnd, uintptr(unsafe.Pointer(u16("Please select your PlayStation 1 USA disc image (.cue or .bin)."))),
+		pMessageBoxW.Call(a.hwnd, uintptr(unsafe.Pointer(u16("Please select your PlayStation 1 USA disc image (.cue, .bin, .chd, .zip and more)."))),
 			uintptr(unsafe.Pointer(u16("Missing PS1 Disc"))), mbOK|mbIconWarning)
 		return
 	}
@@ -477,6 +477,7 @@ func (a *guiApp) startWork() {
 	setControlText(a.statusLbl, "Checking disc image...")
 	a.setBusy(true)
 
+	discLog = a.appendLog
 	go func() {
 		a.appendLog(fmt.Sprintf("sotn-native Data Maker (for port version %s)", PortVersion))
 		if ftpText != "" {
@@ -635,7 +636,7 @@ func (a *guiApp) startWork() {
 		spanishLine := spanishNeedsDisc
 		if pspInfo != nil && pspInfo.EUAssetsMatch {
 			spanishLine = "Spanish: added (lang/es)."
-			if err := BuildSpanish(info, psp, report.OutputBase, a.appendLog); err != nil {
+			if err := BuildSpanish(info, pspInfo.Reader.path, report.OutputBase, a.appendLog); err != nil {
 				a.appendLog("WARNING: Spanish was not made: " + err.Error())
 				spanishLine = "Warning: Spanish was not made (see the log)."
 			}
@@ -679,7 +680,11 @@ func (a *guiApp) startWork() {
 	}()
 }
 
+// discFilter: the file dialog of the PlayStation and Saturn fields.
+var discFilter = []string{"Disc images and archives", "*.cue;*.bin;*.iso;*.img;*.ccd;*.mdf;*.mds;*.nrg;*.cdi;*.chd;*.ecm;*.pbp;*.cso;*.zso;*.zip;*.7z;*.rar", "All files (*.*)", "*.*"}
+
 func (a *guiApp) finishWork(err error, msg string) {
+	removeDiscTemps()
 	if a.tempOut != "" {
 		_ = os.RemoveAll(a.tempOut)
 		a.tempOut = ""
@@ -706,16 +711,16 @@ func (a *guiApp) wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintp
 		code := int((wParam >> 16) & 0xFFFF)
 		switch id {
 		case idcPS1Browse:
-			a.browseFile("Select PlayStation 1 USA disc (.cue or .bin)",
-				[]string{"Disc images (*.cue;*.bin)", "*.cue;*.bin", "All files (*.*)", "*.*"}, a.ps1Edit)
+			a.browseFile("Select PlayStation 1 USA disc",
+				discFilter, a.ps1Edit)
 		case idcSatBrowse:
-			a.browseFile("Select Sega Saturn Japan disc (.cue or .bin)",
-				[]string{"Disc images (*.cue;*.bin;*.iso)", "*.cue;*.bin;*.iso", "All files (*.*)", "*.*"}, a.satEdit)
+			a.browseFile("Select Sega Saturn Japan disc",
+				discFilter, a.satEdit)
 		case idcSatClear:
 			setControlText(a.satEdit, "")
 		case idcPSPBrowse:
-			a.browseFile("Select PSP Dracula X Chronicles disc (.iso or .cso)",
-				[]string{"PSP images (*.iso;*.cso)", "*.iso;*.cso", "All files (*.*)", "*.*"}, a.pspEdit)
+			a.browseFile("Select PSP Dracula X Chronicles disc",
+				[]string{"PSP images", "*.iso;*.cso;*.zso;*.chd;*.ecm;*.zip;*.7z;*.rar", "All files (*.*)", "*.*"}, a.pspEdit)
 		case idcPSPClear:
 			setControlText(a.pspEdit, "")
 		case idcManFileBtn:
@@ -803,20 +808,20 @@ func (a *guiApp) buildControls() {
 	a.createCtrl("STATIC", "Builds game data from your own disc images. Contains no copyrighted game files.", wsChild|wsVisible, 0, 16, y, 620, 18, 0)
 	y += 28
 
-	a.createCtrl("STATIC", "1. PlayStation 1 USA disc (.cue or Track 1 .bin, SLUS-00067) [Required]:", wsChild|wsVisible, 0, 16, y, 620, 18, 0)
+	a.createCtrl("STATIC", "1. PlayStation 1 USA disc (SLUS-00067; .cue, .bin, .chd, .zip and more) [Required]:", wsChild|wsVisible, 0, 16, y, 620, 18, 0)
 	y += 20
 	a.ps1Edit = a.createCtrl("EDIT", "", wsChild|wsVisible|wsTabStop|esAutoHScroll, wsExClientEdge, 16, y, 520, 24, idcPS1Edit)
 	ps1Btn := a.createCtrl("BUTTON", "Browse...", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 544, y, 92, 24, idcPS1Browse)
 	y += 32
 
-	a.createCtrl("STATIC", "2. Sega Saturn Japan disc (.cue or .bin, T-9527G) [Optional - Saturn stages]:", wsChild|wsVisible, 0, 16, y, 620, 18, 0)
+	a.createCtrl("STATIC", "2. Sega Saturn Japan disc (T-9527G; .cue, .bin, .chd, .zip and more) [Optional - Saturn stages]:", wsChild|wsVisible, 0, 16, y, 620, 18, 0)
 	y += 20
 	a.satEdit = a.createCtrl("EDIT", "", wsChild|wsVisible|wsTabStop|esAutoHScroll, wsExClientEdge, 16, y, 452, 24, idcSatEdit)
 	satBtn := a.createCtrl("BUTTON", "Browse...", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 476, y, 86, 24, idcSatBrowse)
 	satClr := a.createCtrl("BUTTON", "Clear", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 568, y, 68, 24, idcSatClear)
 	y += 32
 
-	a.createCtrl("STATIC", "3. PSP Dracula X Chronicles disc (.iso or .cso) [Optional - voices; Europe disc: Spanish]:", wsChild|wsVisible, 0, 16, y, 620, 18, 0)
+	a.createCtrl("STATIC", "3. PSP Dracula X Chronicles (.iso, .cso, .chd, .zip) [Optional - voices; Europe disc: Spanish]:", wsChild|wsVisible, 0, 16, y, 620, 18, 0)
 	y += 20
 	a.pspEdit = a.createCtrl("EDIT", "", wsChild|wsVisible|wsTabStop|esAutoHScroll, wsExClientEdge, 16, y, 452, 24, idcPSPEdit)
 	pspBtn := a.createCtrl("BUTTON", "Browse...", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 476, y, 86, 24, idcPSPBrowse)
@@ -953,5 +958,6 @@ func runGUI() error {
 			pDispatchMessageW.Call(uintptr(unsafe.Pointer(&m)))
 		}
 	}
+	removeDiscTemps() // the window closed during a build
 	return nil
 }

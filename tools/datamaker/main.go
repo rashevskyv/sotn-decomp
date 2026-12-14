@@ -25,9 +25,9 @@ func exeDirectory() string {
 }
 
 func main() {
-	ps1Path := flag.String("ps1", "", "Path to PlayStation 1 USA disc image (.cue or .bin)")
-	saturnPath := flag.String("saturn", "", "Optional path to Sega Saturn JP disc image (.cue or .bin)")
-	pspPath := flag.String("psp", "", "Optional path to PSP Dracula X Chronicles disc image (.iso or .cso)")
+	ps1Path := flag.String("ps1", "", "PlayStation 1 USA disc image (any accepted format, see below)")
+	saturnPath := flag.String("saturn", "", "Optional Sega Saturn JP disc image (any accepted format)")
+	pspPath := flag.String("psp", "", "Optional PSP Dracula X Chronicles disc image (.iso, .cso, .zso, .chd or an archive)")
 	voiceManifests := flag.String("voice-manifests", "", "Optional folder (or .json file) with manifest_voice_jp.json / manifest_voice_pspen.json")
 	voiceJP := flag.String("voice-jp", "", "Optional path to manifest_voice_jp.json")
 	voicePSP := flag.String("voice-psp", "", "Optional path to manifest_voice_pspen.json")
@@ -39,10 +39,24 @@ func main() {
 	ftpRoot := flag.String("ftp-root", "/", "FTP folder of the SD card root")
 	checkOnly := flag.Bool("check-only", false, "Validate disc image(s) without writing files")
 	showVersion := flag.Bool("version", false, "Print version and exit")
+	mcp := flag.Bool("mcp", false, "Run as an MCP server on stdin/stdout, for AI agents")
+	flag.Usage = func() {
+		fmt.Fprintf(flag.CommandLine.Output(), "Usage of %s:\n", os.Args[0])
+		flag.PrintDefaults()
+		fmt.Fprintf(flag.CommandLine.Output(), "\nAccepted disc images: %s.\n", discFormatsHelp)
+	}
 	flag.Parse()
 
 	if *showVersion {
 		fmt.Printf("sotn-datamaker for sotn-native %s\n", PortVersion)
+		return
+	}
+
+	if *mcp { // stdout carries protocol messages only
+		if err := serveMCP(os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "Error:", err)
+			os.Exit(1)
+		}
 		return
 	}
 
@@ -53,6 +67,14 @@ func main() {
 		return
 	}
 	initCLIOutput()
+	discLog = func(s string) { fmt.Println(" ", s) }
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-sig
+		fmt.Fprintln(os.Stderr, "Interrupted.")
+		exit(130)
+	}()
 
 	if runtime.GOOS != "windows" && len(os.Args) == 1 {
 		fmt.Printf("sotn-datamaker for sotn-native %s (run with -h for flags)\n", PortVersion)
@@ -101,13 +123,6 @@ func main() {
 		}
 		tempOut = tmp
 		*outDir = tmp
-		sig := make(chan os.Signal, 1)
-		signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
-		go func() {
-			<-sig
-			fmt.Fprintln(os.Stderr, "Interrupted.")
-			exit(130)
-		}()
 	}
 
 	if !*checkOnly && strings.TrimSpace(*outDir) == "" {
@@ -236,7 +251,7 @@ func main() {
 	}
 
 	if pspInfo != nil && pspInfo.EUAssetsMatch {
-		if err := BuildSpanish(info, *pspPath, report.OutputBase, func(s string) { fmt.Println(" ", s) }); err != nil {
+		if err := BuildSpanish(info, pspInfo.Reader.path, report.OutputBase, func(s string) { fmt.Println(" ", s) }); err != nil {
 			fmt.Fprintf(os.Stderr, "Warning: Spanish was not made: %v\n", err)
 		}
 	} else {
@@ -257,13 +272,15 @@ func main() {
 	exit(0)
 }
 
-// tempOut is the --ftp build folder; exit removes it on every exit path.
+// tempOut is the --ftp build folder; exit removes it and the unpacked disc
+// images on every exit path.
 var tempOut string
 
 func exit(code int) {
 	if tempOut != "" {
 		_ = os.RemoveAll(tempOut)
 	}
+	removeDiscTemps()
 	os.Exit(code)
 }
 
@@ -287,11 +304,11 @@ func askPaths(ps1, saturn, psp, manifests, target, out, ftpAddr, ftpUser, ftpPas
 		return line, err == nil || line != ""
 	}
 	var ok bool
-	if *ps1, ok = ask("1. PlayStation 1 USA disc image (.cue or .bin) [required]: "); !ok || *ps1 == "" {
+	if *ps1, ok = ask("1. PlayStation 1 USA disc image (.cue, .bin, .chd, .zip ...) [required]: "); !ok || *ps1 == "" {
 		return false
 	}
-	*saturn, _ = ask("2. Sega Saturn Japan disc image (.cue or .bin) [Enter = skip]: ")
-	*psp, _ = ask("3. PSP Dracula X Chronicles image (.iso or .cso) [Enter = skip]: ")
+	*saturn, _ = ask("2. Sega Saturn Japan disc image (.cue, .bin, .chd, .zip ...) [Enter = skip]: ")
+	*psp, _ = ask("3. PSP Dracula X Chronicles image (.iso, .cso, .chd, .zip ...) [Enter = skip]: ")
 	if *psp != "" {
 		*manifests, _ = ask("   Voice manifests (.json or folder) [Enter = next to this program]: ")
 	}

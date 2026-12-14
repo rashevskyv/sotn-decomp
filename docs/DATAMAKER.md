@@ -6,18 +6,40 @@ Use this program if you already downloaded `sotn.nro` (Switch), `sotn.exe` (Wind
 You do not need WSL, Go, Rust, Python, FFmpeg, or devkitPro. Everything runs offline on Windows 10/11 (window or command line) and on x86_64 Linux (terminal).
 Any host makes the data for any target: Switch, Windows or Linux. It can also upload the Switch data over FTP (section 5).
 
-**No copyrighted game files or voice manifests are inside this zip or archive.** All game files are read from your own disc images on your PC.
+**No game data or voice manifests are inside this archive. You supply your own disc images**; all game files are read from them on your PC.
 
 ## 1. What disc images and optional files you can use
 
 A disc image is a backup copy of a game disc you own:
 
-| Input | Format | What it gives | Required? |
+| Input | What it gives | Required? |
+|---|---|---|
+| PlayStation 1, USA (`SLUS-00067`) | The main game (`data/` and `sotn-xa.cue`). | **Yes** |
+| Sega Saturn, Japan (`T-9527G`, unmodified) | Saturn stages, stitched rooms, Saturn Maria, Saturn SFX and music (`data/SATURN/music/SD23.ogg`–`SD2D.ogg` for gameplay and Music Hall). | Optional |
+| PSP *Dracula X Chronicles* (EU/USA/KR) | Japanese (`voice/jp/`) and PSP English (`voice/psp/`) voices (requires the two voice manifest `.json` files below). The Europe disc (`ULES-00841`) also gives Spanish (`lang/es/`). | Optional |
+| Voice manifests (`manifest_voice_jp.json`, `manifest_voice_pspen.json`) | Maps each voice clip by disc path and SHA-256 hash so it can be extracted from your PSP image. | Optional (needed only for voices) |
+
+### Accepted disc image formats
+
+Data Maker recognises a file by its contents. Any file name works.
+
+| Format | PlayStation | Saturn | PSP |
 |---|---|---|---|
-| PlayStation 1, USA (`SLUS-00067`) | `.cue` + `.bin` (keep all tracks in the same folder) | The main game (`data/` and `sotn-xa.cue`). | **Yes** |
-| Sega Saturn, Japan (`T-9527G`, unmodified) | `.cue` + `.bin` | Saturn stages, stitched rooms, Saturn Maria, Saturn SFX and music (`data/SATURN/music/SD23.ogg`–`SD2D.ogg` for gameplay and Music Hall). | Optional |
-| PSP *Dracula X Chronicles* (EU/USA/KR) | `.iso` or `.cso` | Japanese (`voice/jp/`) and PSP English (`voice/psp/`) voices (requires the two voice manifest `.json` files below). The Europe disc (`ULES-00841`) also gives Spanish (`lang/es/`). | Optional |
-| Voice manifests (`manifest_voice_jp.json`, `manifest_voice_pspen.json`) | `.json` files (or folder) | Maps each voice clip by disc path and SHA-256 hash so it can be extracted from your PSP image. | Optional (needed only for voices) |
+| `.cue` + data track (`.bin` or `.iso`), audio tracks in any format | yes | yes | no |
+| Single raw `.bin` / `.iso` (2352-byte sectors) | yes | yes | no |
+| Plain `.iso` (2048-byte sectors) | **no** | yes | yes |
+| `.img` with `.ccd` (CloneCD), `.mdf` with `.mds` (Alcohol), `.nrg` (Nero), `.cdi` (DiscJuggler) | yes | yes | — |
+| `.chd` (version 5) | yes | yes | yes |
+| `.ecm` | yes | yes | — |
+| `.pbp` made by a PS1-to-PSP converter | yes | no | no |
+| `.cso`, `.zso` | no | yes | yes |
+| `.zip`, `.7z`, `.rar` that holds one disc in one of the formats above | yes | yes | yes |
+
+- A PlayStation image with 2048-byte sectors has lost the XA audio and video of the disc. Data Maker refuses it and says why.
+- An official PlayStation 1 download from the PSN store (encrypted `.pbp`) cannot be read.
+- Audio tracks are not read, so `.wav`, `.mp3`, `.ogg` or `.flac` track files may be present or absent.
+- Archives and converted formats are unpacked into the system temporary folder and deleted afterwards. Keep about 2 GB free there.
+- Protected (password) archives are not supported. An archive with more than one disc is refused: unpack it and choose the disc.
 
 Notes:
 - `ps1vram_uk.bin` is **not needed** in Data Maker. Ukrainian labels are already built into `sotn.nro` and `sotn.exe`.
@@ -43,9 +65,9 @@ If the matching release archives are unavailable, you can build the game and Dat
 
 1. Double-click `sotn-datamaker.exe`.
    You will see a window titled **sotn-native Data Maker (v0.8.265)**.
-2. In **1. PlayStation 1 USA disc**, click **Browse...** and pick your `.cue` file (for example `Castlevania - Symphony of the Night (USA).cue`).
-3. *(Optional)* In **2. Sega Saturn Japan disc**, click **Browse...** and pick your unmodified Japanese Saturn `.cue` file. Leave it blank if you do not have it.
-4. *(Optional)* In **3. PSP Dracula X Chronicles disc**, pick your `.iso` or `.cso` image. Use the European disc (`ULES-00841`) for Spanish.
+2. In **1. PlayStation 1 USA disc**, click **Browse...** and pick your disc image or archive (for example `Castlevania - Symphony of the Night (USA).cue`).
+3. *(Optional)* In **2. Sega Saturn Japan disc**, click **Browse...** and pick your unmodified Japanese Saturn disc image or archive. Leave it blank if you do not have it.
+4. *(Optional)* In **3. PSP Dracula X Chronicles disc**, pick your disc image or archive. Use the European disc (`ULES-00841`) for Spanish.
    - For Spanish alone, go to step 5.
    - In **3b. Voice manifests folder or .json**, click **File...** (pick `manifest_voice_jp.json` or `manifest_voice_pspen.json` — both files in that folder will be used) or **Folder...** (pick the folder holding them). If you already placed those `.json` files next to `sotn-datamaker.exe` (or in `voice_manifests\` next to it), row 3b fills in automatically. If no manifests are selected or found, `voice/jp/` and `voice/psp/` are skipped safely.
 5. In **4. Output target**:
@@ -124,7 +146,7 @@ On Windows, `sotn-datamaker.exe` with no options opens the window; with options 
 
 | Option | Meaning |
 |---|---|
-| `--ps1 FILE` | PS1 USA `.cue` or `.bin` (required) |
+| `--ps1 FILE` | PS1 USA disc image or archive (required) |
 | `--saturn FILE`, `--psp FILE`, `--voice-manifests DIR` | optional discs and voice manifests |
 | `--target switch\|windows\|linux` | data layout (default `switch`) |
 | `--out DIR` | SD card root (or `switch/sotn-native`) for `switch`; the game folder for `windows`/`linux` |
@@ -132,6 +154,7 @@ On Windows, `sotn-datamaker.exe` with no options opens the window; with options 
 | `--ftp-user`, `--ftp-pass` | FTP login; anonymous by default. The password is never printed. You can also write `--ftp user:pass@HOST` (the same in the window's FTP field), or set the password in the `SOTN_FTP_PASS` environment variable. |
 | `--ftp-root DIR` | FTP folder of the SD card root (default `/`) |
 | `--check-only` | only check the disc images |
+| `--mcp` | run as an MCP server for an AI agent (section 6) |
 
 Examples:
 
@@ -147,16 +170,50 @@ The FTP upload writes each file to a temporary name, renames it, and checks its 
 The upload replaces `data/` files and `sotn-xa.cue` on the console. If you used the Saturn disc before, add it again on every FTP run: without it the Saturn-stitched rooms on the console go back to the PS1 files.
 Close sotn-native on the console before the upload. If the upload stops (Wi-Fi, sleep), run it again: it starts from the beginning and replaces every file.
 
-## 6. Five common errors and how to fix them
+## 6. Let an AI agent do it (MCP)
+
+`sotn-datamaker --mcp` runs Data Maker as an MCP (Model Context Protocol) server on stdin/stdout. An AI agent that supports MCP can then do the whole job: find your disc images, check them, build the game folder, verify it and tell you how to start the game. It works on Windows and Linux.
+
+Add it to the client configuration (Claude Desktop, Claude Code `.mcp.json`, and most other clients use this form). Use the full path of the program:
+
+```json
+{
+  "mcpServers": {
+    "sotn-datamaker": {
+      "command": "C:\\Tools\\sotn-datamaker\\sotn-datamaker.exe",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+On Linux, set `"command": "/home/you/sotn-datamaker/sotn-datamaker"`.
+
+Then ask, for example:
+
+> My discs are in D:\discs. Make me the game for Windows in D:\games\sotn-native.
+
+| Tool | What it does |
+|---|---|
+| `find_discs` | lists the disc images in a folder and identifies each one |
+| `check_disc` | checks disc ID, region, required or optional, and what is wrong |
+| `build_game` | builds the game folder; reports progress and the log |
+| `download_game` | downloads the game program of this version from GitHub and checks its SHA-256; only when you ask for it |
+| `verify_game_folder` | checks that the folder is complete |
+| `build_to_switch_ftp` | builds the Switch data and uploads it over FTP, with the rules of section 5 |
+| `start_instructions` | says how to start the game on a platform |
+
+The server reads and writes only the paths the agent gives, plus its own temporary folders. It never fetches disc images. The agent sees your file and folder names, and an FTP password if you give it one. Your AI service receives that conversation.
+
+## 7. Five common errors and how to fix them
 
 1. **`missing .bin file "..." next to ....cue`**
-   Your `.cue` file points to a `.bin` file that is not in the same folder or was renamed. Put the `.cue` and all `.bin` track files together in one folder with their original names.
+   Your `.cue` file points to a data file that is not in the same folder or was renamed. Put the `.cue` and its track files together with their original names.
 2. **`Wrong PlayStation disc: found SLES-... (or SLPM-...)`**
    You picked a European (`SLES`) or Japanese (`SLPM`) PS1 disc. Select the **USA** PS1 disc (`SLUS-00067`).
-3. **`not a valid ISO 9660 ... (Track 2 audio)` or `compressed or unsupported disc format (.chd / .zip / .7z)`**
-   - If your file ends in `.zip`, `.7z`, or `.rar`, unpack it first.
-   - If your file ends in `.chd`, convert it to `.cue`/`.bin` with `chdman extractcd -i game.chd -o game.cue`.
-   - Always pick the `.cue` file (or `(Track 1).bin`), never `(Track 2).bin` (which is audio only).
+3. **`this PlayStation 1 image has 2048-byte sectors` or `not a valid ISO 9660 ...`**
+   - A 2048-byte `.iso` of the PlayStation disc lacks its audio and video. Use an image with raw 2352-byte sectors.
+   - Pick the `.cue` file (or Track 1), never Track 2 (audio only).
 4. **`This Saturn image is modified (for example Dracula X Ultimate). Use the original Japanese disc T-9527G.`**
    Your Saturn image is a fan patch or translation. Data Maker safely skips Saturn and finishes the PS1 game data. Use an unmodified Japanese `T-9527G` disc if you want Saturn content.
 5. **`missing helper saturn-assets.exe next to sotn-datamaker.exe` (or `ffmpeg is required...`)**

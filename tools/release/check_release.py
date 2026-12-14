@@ -172,7 +172,8 @@ def verify(directory, build, version):
 
     helpers = {"sotn-datamaker", "saturn-assets", "saturn-sfx", "ffmpeg", "sotn-assets", "es-python"}
     required = {"LICENSE", "COPYING.GPLv3", "COPYING.LGPLv2.1", "THIRD_PARTY.txt",
-                "DATAMAKER.md", "DATAMAKER.uk.md", "spanish.zip", "licenses_sotn-assets.txt"}
+                "DATAMAKER.md", "DATAMAKER.uk.md", "spanish.zip", "licenses_sotn-assets.txt",
+                "licenses_sotn-datamaker.txt"}
     for platform, ext in (("win64", "zip"), ("linux-x86_64", "tar.gz")):
         name = f"sotn-datamaker-{version}-{platform}"
         path = directory / f"{name}.{ext}"
