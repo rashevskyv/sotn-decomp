@@ -384,5 +384,5 @@ func BuildHorseBin(prgPath, chrPath, zeroPath, outPath string) error {
 		_ = os.Remove(tmp)
 		return err
 	}
-	return os.Rename(tmp, outPath)
+	return replaceFile(tmp, outPath)
 }

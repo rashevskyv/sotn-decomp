@@ -339,7 +339,7 @@ func ExtractPS1US(info *PS1DiscInfo, targetDir string, mode TargetMode, progress
 		}
 		t := entry.File.RecordingDateTime.ToTime()
 		_ = os.Chtimes(tmpPath, t, t)
-		if err := os.Rename(tmpPath, destPath); err != nil {
+		if err := replaceFile(tmpPath, destPath); err != nil {
 			_ = os.Remove(tmpPath)
 			return nil, fmt.Errorf("cannot write %s: %w", destPath, err)
 		}
@@ -359,7 +359,7 @@ func ExtractPS1US(info *PS1DiscInfo, targetDir string, mode TargetMode, progress
 			_ = os.Remove(tmpCue)
 			return nil, fmt.Errorf("cannot write %s: %w", cuePath, err)
 		}
-		if err := os.Rename(tmpCue, cuePath); err != nil {
+		if err := replaceFile(tmpCue, cuePath); err != nil {
 			_ = os.Remove(tmpCue)
 			return nil, fmt.Errorf("cannot save %s: %w", cuePath, err)
 		}

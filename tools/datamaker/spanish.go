@@ -66,7 +66,7 @@ func BuildSpanish(ps1 *PS1DiscInfo, pspPath, outBase string, logFn func(string))
 	if err := os.MkdirAll(filepath.Join(tmp, "disks"), 0755); err != nil {
 		return err
 	}
-	if err := os.Rename(filepath.Join(tmp, "data"), filepath.Join(tmp, "disks", "us")); err != nil {
+	if err := replaceFile(filepath.Join(tmp, "data"), filepath.Join(tmp, "disks", "us")); err != nil {
 		return err
 	}
 
@@ -107,11 +107,7 @@ func BuildSpanish(ps1 *PS1DiscInfo, pspPath, outBase string, logFn func(string))
 	}
 	// file by file: a menu.json of the player in lang/es/ stays
 	for _, f := range files {
-		data, err := os.ReadFile(filepath.Join(packed, f.Name()))
-		if err != nil {
-			return err
-		}
-		if err := os.WriteFile(filepath.Join(dest, f.Name()), data, 0644); err != nil {
+		if err := atomicCopyFile(filepath.Join(packed, f.Name()), filepath.Join(dest, f.Name())); err != nil {
 			return err
 		}
 	}

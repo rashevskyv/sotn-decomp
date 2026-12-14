@@ -453,7 +453,7 @@ func atomicWriteBytes(dst string, data []byte) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmpPath, dst); err != nil {
+	if err := replaceFile(tmpPath, dst); err != nil {
 		return err
 	}
 	cleanup = false

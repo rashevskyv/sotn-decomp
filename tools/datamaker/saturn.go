@@ -384,7 +384,7 @@ func atomicCopyFile(src, dst string) error {
 		_ = os.Remove(tmp)
 		return err
 	}
-	return os.Rename(tmp, dst)
+	return replaceFile(tmp, dst)
 }
 
 func ExtractSaturnJP(info *SaturnDiscInfo, outBase, saturnAssetsExe, saturnSfxExe string, logFn func(string), progress func(pct int, msg string)) (*SaturnReport, error) {

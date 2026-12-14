@@ -111,7 +111,7 @@ func writeWAVAtomic(outPath string, frames []byte, channels, rate int) error {
 		_ = os.Remove(tmp)
 		return err
 	}
-	return os.Rename(tmp, outPath)
+	return replaceFile(tmp, outPath)
 }
 
 func readWAV(path string) (channels, rate int, frames []byte, err error) {
@@ -354,9 +354,7 @@ func convertSaturnMusic(discDir, dataDir, assetsExe, tmpDir string, logFn func(s
 		if err := atomicCopyFile(temp, filepath.Join(dir, stem+".ogg")); err != nil {
 			return err
 		}
-		if err := os.Remove(temp); err != nil {
-			return err
-		}
+		_ = os.Remove(temp) // in the temp folder, removed with it
 		count++
 	}
 	if logFn != nil {
