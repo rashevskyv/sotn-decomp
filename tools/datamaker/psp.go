@@ -316,8 +316,9 @@ func OpenPSPDisc(isoPath string) (*PSPDiscInfo, error) {
 		cleanup()
 		return nil, err
 	}
-	r.path, r.cleanup = plain, cleanup
-	closeAtExit(r.Close)
+	r.path = plain
+	forget := closeAtExit(r.Close)
+	r.cleanup = func() { cleanup(); forget() }
 
 	sec16, err := r.readSector(16)
 	if err != nil || len(sec16) < 170 || string(sec16[1:6]) != "CD001" {

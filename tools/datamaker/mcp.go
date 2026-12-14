@@ -39,6 +39,7 @@ type mcpServer struct {
 	calls   sync.WaitGroup
 	cancel  sync.Map // request id (string) -> context.CancelFunc
 	baseCtx context.Context
+	disc    sync.Mutex // check_disc and find_discs take turns and own discCtx
 }
 
 func (s *mcpServer) send(v obj) {
@@ -131,6 +132,11 @@ func serveMCP(in io.Reader, out io.Writer) error {
 				defer s.calls.Done()
 				defer s.cancel.Delete(id)
 				defer cancel()
+				defer func() { // a bad file must not take the server down
+					if r := recover(); r != nil {
+						s.send(obj{"id": rid, "result": obj{"content": []obj{{"type": "text", "text": fmt.Sprintf("Error: internal failure: %v", r)}}, "isError": true}})
+					}
+				}()
 				result, err := s.call(ctx, p.Name, p.Arguments, progress)
 				text := ""
 				if result != nil {
@@ -200,7 +206,7 @@ func mcpTools() []obj {
 			discs(obj{"out": str("output folder (absolute): the SD card root for switch, or the folder of the game binary for windows/linux"),
 				"target": target, "voice_manifests": str("folder or .json with the voice manifests, optional")}),
 			"ps1", "out", "target"),
-		tool("download_game", "Download the matching game binary from the project's GitHub release, verify its SHA-256 and unpack it into the folder. Call only when the user asks for it.",
+		tool("download_game", "Download the matching game binary from the project's GitHub release, verify its SHA-256 and put the game program (only that file) into the folder. Call only when the user asks for it.",
 			obj{"platform": enum("which binary", "windows", "linux", "switch1", "switch2"),
 				"folder": str("same folder as build_game 'out' (absolute)")},
 			"platform", "folder"),
@@ -243,6 +249,14 @@ func (s *mcpServer) call(ctx context.Context, name string, raw json.RawMessage, 
 			}
 		}
 		return nil
+	}
+	if name == "find_discs" || name == "check_disc" {
+		s.disc.Lock()
+		discCtx = ctx
+		defer func() {
+			discCtx = context.Background()
+			s.disc.Unlock()
+		}()
 	}
 	switch name {
 	case "find_discs":
@@ -317,6 +331,13 @@ func runSelf(ctx context.Context, args, env []string, progress func(string)) (an
 	hideCmdWindow(cmd)
 	cmd.Env = append(os.Environ(), append(env, "TMP="+tmp, "TEMP="+tmp, "TMPDIR="+tmp)...)
 	cmd.WaitDelay = 10 * time.Second
+	defer closeAtExit(func() error { // interrupted: stop the child, drop its files
+		if cmd.Process != nil {
+			_ = cmd.Process.Kill()
+			_, _ = cmd.Process.Wait()
+		}
+		return os.RemoveAll(tmp)
+	})()
 	pr, pw := io.Pipe()
 	cmd.Stdout, cmd.Stderr = pw, pw
 	var lines, warnings []string
@@ -512,7 +533,7 @@ func checkDiscs(a mcpArgs, progress func(string)) (any, error) {
 	res := obj{}
 	bad := 0
 	slot := func(name, p, role string, check func() (obj, error)) {
-		if p == "" {
+		if p == "" || discCtx.Err() != nil {
 			return
 		}
 		progress("Checking " + filepath.Base(p))
@@ -552,6 +573,9 @@ func checkDiscs(a mcpArgs, progress func(string)) (any, error) {
 		}
 		return r, nil
 	})
+	if err := discCtx.Err(); err != nil {
+		return res, errors.New("the check was cancelled")
+	}
 	if bad > 0 {
 		return res, fmt.Errorf("%d disc image(s) did not pass", bad)
 	}
@@ -695,6 +719,7 @@ func downloadGame(ctx context.Context, baseURL, platform, folder string, progres
 	}
 	defer os.Remove(tmp.Name())
 	defer tmp.Close()
+	defer closeAtExit(func() error { tmp.Close(); return os.Remove(tmp.Name()) })()
 	h := sha256.New()
 	size, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(body, 1<<30))
 	if err != nil {
@@ -707,22 +732,38 @@ func downloadGame(ctx context.Context, baseURL, platform, folder string, progres
 	if err := os.MkdirAll(dest, 0755); err != nil {
 		return nil, err
 	}
+	// only the game binary: nothing else in the archive may replace a file of the
+	// user or of Data Maker (licences, when both share a folder)
 	var written []string
 	put := func(name string, r io.Reader) error {
 		name = path.Base(name)
 		if strings.HasSuffix(name, ".nro") {
 			name = "sotn.nro"
 		}
-		f, err := os.OpenFile(filepath.Join(dest, name), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0755)
+		if name != gameBinaryName(mode) {
+			return nil
+		}
+		f, err := os.CreateTemp(dest, ".sotn-*.dm_tmp")
 		if err != nil {
 			return err
 		}
-		_, err = io.Copy(f, r)
+		defer closeAtExit(func() error { f.Close(); return os.Remove(f.Name()) })()
+		_, err = io.Copy(f, io.LimitReader(r, 1<<30))
+		if err == nil {
+			err = f.Chmod(0755)
+		}
 		if cerr := f.Close(); err == nil {
 			err = cerr
 		}
+		if err != nil {
+			_ = os.Remove(f.Name())
+			return err
+		}
+		if err := replaceFile(f.Name(), filepath.Join(dest, name)); err != nil {
+			return err
+		}
 		written = append(written, name)
-		return err
+		return nil
 	}
 	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
 		return nil, err
@@ -766,6 +807,9 @@ func downloadGame(ctx context.Context, baseURL, platform, folder string, progres
 				}
 			}
 		}
+	}
+	if len(written) == 0 {
+		return nil, fmt.Errorf("%s holds no %s", asset, gameBinaryName(mode))
 	}
 	return obj{"asset": asset, "sha256": want, "folder": dest, "files": written}, nil
 }

@@ -108,6 +108,9 @@ func ParseCue(cuePath string) ([]CueTrack, error) {
 			} else {
 				currentFile = tokens[1]
 			}
+			if strings.HasPrefix(strings.ReplaceAll(currentFile, "\\", "/"), "//") {
+				return nil, fmt.Errorf("the CUE sheet points to a network path, which is not allowed: %q", currentFile)
+			}
 		case "TRACK":
 			if len(tokens) < 3 {
 				return nil, fmt.Errorf("invalid TRACK line in CUE: %q", strings.TrimSpace(line))
@@ -212,8 +215,9 @@ func OpenDiscSource(inputPath string, preferCueMode bool) (*DiscSource, error) {
 		cleanup()
 		return nil, err
 	}
-	src.Path, src.cleanup = inputPath, cleanup
-	closeAtExit(src.Close)
+	src.Path = inputPath
+	forget := closeAtExit(src.Close)
+	src.cleanup = func() { cleanup(); forget() }
 	return src, nil
 }
 

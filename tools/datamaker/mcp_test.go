@@ -88,6 +88,10 @@ func TestDownloadGame(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(sd, "switch", "sotn-native", "sotn.nro")); err != nil {
 		t.Fatal(err)
 	}
+	// only the binary comes out, and no temporary file stays
+	if left, _ := os.ReadDir(filepath.Join(sd, "switch", "sotn-native")); len(left) != 1 {
+		t.Fatalf("unpacked %v, want only sotn.nro", left)
+	}
 	if _, err := verifyGameFolder(sd, "switch"); err == nil || !strings.Contains(err.Error(), "data/DRA.BIN") {
 		t.Fatalf("verify of a folder without data: %v", err)
 	}

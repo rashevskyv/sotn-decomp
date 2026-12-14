@@ -1824,7 +1824,12 @@ pub fn convert(
     )?;
     write_texture(output, &packed)?;
     let report = Report {
-        source: map_path.display().to_string(),
+        // the name only: the folder of a temporary copy holds the user name
+        source: map_path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned(),
         scale: match scale_model {
             ScaleModel::Raster => "raster: nearest-neighbor x'=floor(x*4/5)".to_string(),
             ScaleModel::TileGroups => {

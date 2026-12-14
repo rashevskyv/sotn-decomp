@@ -236,7 +236,9 @@ func (c *chd) readMap() error {
 	mapOffset := int64(be.Uint64(h[40:]))
 	c.metaOffset = int64(be.Uint64(h[48:]))
 	c.hunkBytes = int(be.Uint32(h[56:]))
-	if c.hunkBytes <= 0 || c.hunkBytes > 1<<24 || c.logical <= 0 || c.logical > 8<<30 {
+	// the hunk and entry limits keep the map below allocation sizes that matter
+	if c.hunkBytes < 2048 || c.hunkBytes > 1<<24 || c.logical <= 0 || c.logical > 8<<30 ||
+		c.logical/int64(c.hunkBytes) >= 1<<22 {
 		return errCHD
 	}
 	if !bytes.Equal(h[104:124], make([]byte, 20)) {
@@ -327,7 +329,7 @@ func unlzma(dst, src []byte) error {
 	h[0] = 0x5D // lc=3 lp=0 pb=2, what chdman uses
 	binary.LittleEndian.PutUint32(h[1:], 1<<24)
 	binary.LittleEndian.PutUint64(h[5:], uint64(len(dst)))
-	r, err := lzma.NewReader(bufio.NewReader(io.MultiReader(bytes.NewReader(h[:]), bytes.NewReader(src))))
+	r, err := lzma.ReaderConfig{DictCap: 64 << 20}.NewReader(bufio.NewReader(io.MultiReader(bytes.NewReader(h[:]), bytes.NewReader(src))))
 	if err != nil {
 		return err
 	}
@@ -356,6 +358,14 @@ func unflac(dst, src []byte, order binary.ByteOrder) error {
 	return nil
 }
 
+// zstdHunkDecoder never writes past the buffer given to DecodeAll. The window
+// limit stays wide: a streaming compressor declares a window larger than the
+// hunk, and the library refuses a window above the memory limit.
+func zstdHunkDecoder() (*zstd.Decoder, error) {
+	return zstd.NewReader(nil, zstd.WithDecoderMaxMemory(128<<20), zstd.WithDecoderMaxWindow(128<<20),
+		zstd.WithDecodeAllCapLimit(true))
+}
+
 func (c *chd) codec(name string, dst, src []byte) error {
 	switch name {
 	case "zlib":
@@ -366,13 +376,13 @@ func (c *chd) codec(name string, dst, src []byte) error {
 		return huffmanCodec(dst, src)
 	case "zstd":
 		if c.zstd == nil {
-			d, err := zstd.NewReader(nil)
+			d, err := zstdHunkDecoder()
 			if err != nil {
 				return err
 			}
 			c.zstd = d
 		}
-		out, err := c.zstd.DecodeAll(src, nil)
+		out, err := c.zstd.DecodeAll(src, dst[:0:len(dst)])
 		if err != nil || len(out) != len(dst) {
 			return errCHD
 		}
@@ -499,6 +509,9 @@ func (c *chd) cdTrack1() (mode string, frames, skip int, ok bool, err error) {
 				if strings.HasPrefix(kv["PGTYPE"], "V") { // the pregap is stored
 					skip, _ = strconv.Atoi(kv["PREGAP"])
 				}
+				if skip < 0 || frames < 0 || int64(frames) > c.logical/chdFrame {
+					return "", 0, 0, false, errCHD
+				}
 				return kv["TYPE"], frames, skip, true, nil
 			}
 		}
@@ -546,7 +559,7 @@ func decodeCHD(w *discWork, path, stem string) (string, error) {
 		return "", fmt.Errorf("CHD track 1 type %s is not supported; make the CHD from a .cue with 2352-byte sectors", mode)
 	}
 	perHunk := c.hunkBytes / chdFrame
-	if perHunk == 0 || frames <= skip {
+	if perHunk == 0 || c.hunkBytes%chdFrame != 0 || frames <= skip {
 		return "", errCHD
 	}
 	return w.write(stem+ext, func(dst io.Writer) error {

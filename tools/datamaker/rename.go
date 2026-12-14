@@ -16,14 +16,14 @@ import (
 func replaceFile(src, dst string) error {
 	var err error
 	for delay := 50 * time.Millisecond; ; delay *= 2 {
-		if st, e := os.Lstat(dst); e == nil && st.Mode().IsRegular() && st.Mode().Perm()&0200 == 0 {
-			_ = os.Chmod(dst, 0644)
-		}
 		if err = os.Rename(src, dst); err == nil {
 			return nil
 		}
 		if runtime.GOOS != "windows" || errors.Is(err, fs.ErrNotExist) || delay > 3200*time.Millisecond {
 			break
+		}
+		if st, e := os.Lstat(dst); e == nil && st.Mode().IsRegular() && st.Mode().Perm()&0200 == 0 {
+			_ = os.Chmod(dst, 0644)
 		}
 		time.Sleep(delay)
 	}

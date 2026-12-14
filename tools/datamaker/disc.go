@@ -9,6 +9,7 @@ import (
 	"bufio"
 	"bytes"
 	"compress/bzip2"
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -24,7 +25,6 @@ import (
 	"github.com/bodgit/sevenzip"
 	"github.com/klauspost/compress/zstd"
 	"github.com/nwaples/rardecode/v2"
-	"github.com/ulikunitz/xz"
 	"github.com/ulikunitz/xz/lzma"
 )
 
@@ -34,8 +34,24 @@ var discLog = func(string) {}
 var discTemps struct {
 	sync.Mutex
 	dirs    map[string]bool
-	closers []func() error
+	closers map[int]func() error
+	next    int
 }
+
+// discCtx cancels a long unpack. The MCP server sets it (under its disc lock).
+var discCtx = context.Background()
+
+// Limits against damaged or hostile files: bytes written and files extracted
+// for one disc. Variables so that the tests can lower them.
+var (
+	maxDiscBytes   = int64(2 << 30) // PS1 and Saturn
+	maxPSPBytes    = int64(4 << 30) // PSP, and identification of any disc
+	maxMemberCount = 1000
+)
+
+const maxArchiveDict = 256 << 20 // dictionary of a 7z or rar stream
+
+var errTooBig = errors.New("the image is larger than any disc of this game; refusing to unpack it")
 
 // removeDiscTemps closes the open temporary images and removes their folders.
 // Call it before every exit: os.Exit runs no defers, and Windows cannot remove
@@ -45,7 +61,7 @@ func removeDiscTemps() {
 	closers := discTemps.closers
 	discTemps.closers = nil
 	discTemps.Unlock()
-	for _, c := range closers {
+	for _, c := range closers { // any order: each one is independent
 		_ = c()
 	}
 	discTemps.Lock()
@@ -57,14 +73,44 @@ func removeDiscTemps() {
 	}
 }
 
-func closeAtExit(c func() error) {
+// closeAtExit registers c for removeDiscTemps; call forget when c is done.
+func closeAtExit(c func() error) (forget func()) {
 	discTemps.Lock()
 	defer discTemps.Unlock()
-	discTemps.closers = append(discTemps.closers, c)
+	if discTemps.closers == nil {
+		discTemps.closers = map[int]func() error{}
+	}
+	discTemps.next++
+	id := discTemps.next
+	discTemps.closers[id] = c
+	return func() {
+		discTemps.Lock()
+		defer discTemps.Unlock()
+		delete(discTemps.closers, id)
+	}
 }
 
 type discWork struct {
-	dir string // "" until something has to be written
+	dir  string // "" until something has to be written
+	left int64  // bytes that may still be written
+}
+
+// budget counts what is written and stops at the limit or at a cancel.
+func (w *discWork) budget(dst io.Writer) io.Writer { return &budgetWriter{dst, w} }
+
+type budgetWriter struct {
+	dst io.Writer
+	w   *discWork
+}
+
+func (b *budgetWriter) Write(p []byte) (int, error) {
+	if err := discCtx.Err(); err != nil {
+		return 0, err
+	}
+	if b.w.left -= int64(len(p)); b.w.left < 0 {
+		return 0, errTooBig
+	}
+	return b.dst.Write(p)
 }
 
 func (w *discWork) temp() (string, error) {
@@ -110,9 +156,14 @@ func (w *discWork) write(name string, fill func(io.Writer) error) (string, error
 	if err != nil {
 		return "", err
 	}
-	err = fill(f)
+	forget := closeAtExit(f.Close) // Windows cannot remove an open file
+	err = fill(w.budget(f))
 	if cerr := f.Close(); err == nil {
 		err = cerr
+	}
+	forget()
+	if errors.Is(err, errTooBig) || errors.Is(err, context.Canceled) {
+		return "", err
 	}
 	if err != nil {
 		return "", fmt.Errorf("cannot unpack into the temporary folder %s (check the free disk space there): %w", root, err)
@@ -126,7 +177,10 @@ const discFormatsHelp = ".cue+.bin, .iso, .bin, .img/.ccd, .mdf/.mds, .nrg, .cdi
 // for the temporary files (never nil). keepCSO leaves a plain CSO as it is:
 // the PSP reader and the Python tools read it themselves.
 func prepareDisc(inputPath string, keepCSO bool) (string, func(), error) {
-	w := &discWork{}
+	w := &discWork{left: maxDiscBytes}
+	if keepCSO {
+		w.left = maxPSPBytes
+	}
 	p := inputPath
 	for depth := 0; depth < 4; depth++ {
 		next, done, err := prepareStep(w, p, keepCSO)
@@ -154,6 +208,18 @@ func prepareStep(w *discWork, p string, keepCSO bool) (string, bool, error) {
 	}
 	if st.IsDir() {
 		return "", false, fmt.Errorf("expected a disc image file, got folder: %s", p)
+	}
+	// a sheet that came out of an archive or a converted image must not point
+	// anywhere else on this computer
+	if w.dir != "" && strings.HasPrefix(p, w.dir+string(filepath.Separator)) &&
+		(strings.EqualFold(filepath.Ext(p), ".cue") || st.Size() < 65536) {
+		if tracks, err := ParseCue(p); err == nil {
+			for _, t := range tracks {
+				if !filepath.IsLocal(filepath.FromSlash(strings.ReplaceAll(t.File, "\\", "/"))) {
+					return "", false, fmt.Errorf("the cue sheet points outside its archive: %q", t.File)
+				}
+			}
+		}
 	}
 	head := make([]byte, 24)
 	f, err := os.Open(p)
@@ -382,13 +448,21 @@ func unpackArchive(w *discWork, p string) (string, error) {
 		if err := os.MkdirAll(filepath.Dir(out), 0755); err != nil {
 			return err
 		}
+		if len(got) >= maxMemberCount {
+			return fmt.Errorf("the archive holds more than %d disc files", maxMemberCount)
+		}
 		f, err := os.Create(out)
 		if err != nil {
 			return err
 		}
-		n, err := io.Copy(f, r)
+		forget := closeAtExit(f.Close)
+		n, err := io.Copy(w.budget(f), r)
 		if cerr := f.Close(); err == nil {
 			err = cerr
+		}
+		forget()
+		if errors.Is(err, errTooBig) || errors.Is(err, context.Canceled) {
+			return err
 		}
 		if err != nil {
 			return fmt.Errorf("cannot unpack %s into %s (check the free disk space there): %w", filepath.Base(rel), root, err)
@@ -441,20 +515,49 @@ type saveFn func(string, io.Reader) error
 
 func init() {
 	zip.RegisterDecompressor(12, func(r io.Reader) io.ReadCloser { return io.NopCloser(bzip2.NewReader(r)) })
+	// xz in zip (95) stays out: its reader cannot be held to a dictionary size
 	zip.RegisterDecompressor(93, func(r io.Reader) io.ReadCloser {
-		d, err := zstd.NewReader(r)
+		d, err := zstd.NewReader(r, zstd.WithDecoderMaxWindow(64<<20), zstd.WithDecoderConcurrency(1))
 		if err != nil {
 			return io.NopCloser(errReader{err})
 		}
 		return d.IOReadCloser()
 	})
-	zip.RegisterDecompressor(95, func(r io.Reader) io.ReadCloser {
-		d, err := xz.NewReader(r)
-		if err != nil {
-			return io.NopCloser(errReader{err})
-		}
-		return io.NopCloser(d)
-	})
+	// the 7z library sizes its dictionaries from the archive: hold them to a limit
+	sevenzip.RegisterDecompressor([]byte{0x03, 0x01, 0x01}, sevenLZMA)
+	sevenzip.RegisterDecompressor([]byte{0x21}, sevenLZMA2)
+}
+
+type readFrom struct {
+	io.Reader
+	io.Closer
+}
+
+func sevenLZMA(p []byte, size uint64, rs []io.ReadCloser) (io.ReadCloser, error) {
+	if len(rs) != 1 || len(p) != 5 {
+		return nil, errors.New("bad LZMA stream in the 7z")
+	}
+	h := binary.LittleEndian.AppendUint64(append([]byte{}, p...), size)
+	r, err := lzma.ReaderConfig{DictCap: maxArchiveDict}.NewReader(bufio.NewReader(io.MultiReader(bytes.NewReader(h), rs[0])))
+	if err != nil {
+		return nil, err
+	}
+	return readFrom{r, rs[0]}, nil
+}
+
+func sevenLZMA2(p []byte, _ uint64, rs []io.ReadCloser) (io.ReadCloser, error) {
+	if len(rs) != 1 || len(p) != 1 || p[0] > 40 {
+		return nil, errors.New("bad LZMA2 stream in the 7z")
+	}
+	dict := int64(2|p[0]&1) << (p[0]/2 + 11)
+	if dict > maxArchiveDict {
+		return nil, fmt.Errorf("this 7z needs a %d MB dictionary; unpack it with 7-Zip first", dict>>20)
+	}
+	r, err := lzma.Reader2Config{DictCap: int(dict)}.NewReader2(bufio.NewReader(rs[0]))
+	if err != nil {
+		return nil, err
+	}
+	return readFrom{r, rs[0]}, nil
 }
 
 type errReader struct{ err error }
@@ -479,7 +582,7 @@ func zipLZMA(f *zip.File) (io.Reader, error) {
 	copy(lh[:5], h[4:])
 	binary.LittleEndian.PutUint64(lh[5:], f.UncompressedSize64)
 	// buffered: the decoder reads byte by byte
-	r, err := lzma.NewReader(bufio.NewReader(io.MultiReader(bytes.NewReader(lh[:]), raw)))
+	r, err := lzma.ReaderConfig{DictCap: 64 << 20}.NewReader(bufio.NewReader(io.MultiReader(bytes.NewReader(lh[:]), raw)))
 	if err != nil {
 		return nil, err
 	}
@@ -561,7 +664,7 @@ func un7z(p string, wanted wantFn, save saveFn) error {
 }
 
 func unrar(p string, wanted wantFn, save saveFn) error {
-	r, err := rardecode.OpenReader(p)
+	r, err := rardecode.OpenReader(p, rardecode.MaxDictionarySize(maxArchiveDict))
 	if err != nil {
 		return fmt.Errorf("cannot read the rar archive: %w", err)
 	}

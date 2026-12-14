@@ -52,6 +52,15 @@ func main() {
 		return
 	}
 
+	// before every mode: an interrupt must remove the temporary files
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-sig
+		fmt.Fprintln(os.Stderr, "Interrupted.")
+		exit(130)
+	}()
+
 	if *mcp { // stdout carries protocol messages only
 		if err := serveMCP(os.Stdin, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "Error:", err)
@@ -68,13 +77,6 @@ func main() {
 	}
 	initCLIOutput()
 	discLog = func(s string) { fmt.Println(" ", s) }
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
-	go func() {
-		<-sig
-		fmt.Fprintln(os.Stderr, "Interrupted.")
-		exit(130)
-	}()
 
 	if runtime.GOOS != "windows" && len(os.Args) == 1 {
 		fmt.Printf("sotn-datamaker for sotn-native %s (run with -h for flags)\n", PortVersion)
