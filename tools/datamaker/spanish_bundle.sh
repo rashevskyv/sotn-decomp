@@ -8,9 +8,12 @@ cd "$(dirname "$0")/../.."
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-git ls-files 'src/*.c' 'src/*.h' 'tools/lang/*' ':!tools/lang/textures/*' \
-    build.py 'config/*' ':!config/saturn/*' tools/sotn_str/src/main.rs |
-    tar -T - -cf - | tar -C "$TMP" -xf -
+# the one HD picture is the source of the low-res Game Over (es/gameover_lowres.py)
+{
+    git ls-files 'src/*.c' 'src/*.h' 'tools/lang/*' ':!tools/lang/textures/*' \
+        build.py 'config/*' ':!config/saturn/*' tools/sotn_str/src/main.rs
+    echo tools/lang/textures/es/gameover_es__640_0_128x240_8_ba7f2e46.png
+} | tar -T - -cf - | tar -C "$TMP" -xf -
 # in a submodule: not listed by git ls-files
 mkdir -p "$TMP/tools/psyz/psyz/src/psyz"
 cp tools/psyz/psyz/src/psyz/krom_font.h "$TMP/tools/psyz/psyz/src/psyz/"

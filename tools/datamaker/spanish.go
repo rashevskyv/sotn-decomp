@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/zip"
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -84,8 +85,11 @@ func BuildSpanish(ps1 *PS1DiscInfo, pspPath, outBase string, logFn func(string))
 		hideCmdWindow(cmd)
 		cmd.Dir = tmp
 		cmd.Env = env
-		if out, err := cmd.CombinedOutput(); err != nil {
-			text := strings.TrimSpace(string(out))
+		// stderr goes last: the Python traceback must survive the cut below
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		if err := cmd.Run(); err != nil {
+			text := strings.TrimSpace(stdout.String() + "\n" + stderr.String())
 			if len(text) > 1500 {
 				text = text[len(text)-1500:]
 			}
