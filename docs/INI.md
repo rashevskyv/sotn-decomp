@@ -39,6 +39,13 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `rumble_balance` | int | `0` | -50–50 | Balance vibration in steps of 5 percent. Negative favours left, positive favours right. Switch only: PC gamepads have a heavy and a light motor, not a left and a right one. |
 | `sound_mode` | enum | `stereo` | `stereo`, `mono`, `save` | Force stereo or mono, or follow the original game's save rules. |
 | `stereo_pan` | enum | `strong` | `strong`, `ps1` | Use wide-aware sound effect panning or the original PS1 panning. |
+| `music_menu_volume` | int | `60` | 0–100 | Music volume in the pause, status and port menus, in percent. |
+| `music_map_volume` | int | `80` | 0–100 | Music volume on the full map, in percent. |
+| `music_save_volume` | int | `60` | 0–100 | Music volume in save rooms, in percent. |
+| `music_teleport_volume` | int | `60` | 0–100 | Music volume in teleport rooms, in percent. |
+| `teleport_music` | int | `1` | 0–1 | Play the music in teleport rooms. 0 is silent there. |
+| `music_muffle` | int | `1` | 0–1 | Muffle the music in save rooms, teleport rooms and menus, and half on the full map. |
+| `room_reverb` | int | `40` | 0–100 | Room reverb on all sound in save and teleport rooms, in percent. 0 is off. |
 | `debug_audio_haptic` | int | `0` | 0–1 | Show SFX level meters and sound source marks. Only 1 enables them. |
 | `key_l2` | string | `W` | SDL key name or `none` | Keyboard binding for PS l2. |
 | `pad_l2` | string | `lefttrigger` | SDL button name or `none` | Gamepad binding for PS l2. |

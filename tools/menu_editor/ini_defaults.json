@@ -258,6 +258,83 @@
    "denied": false
   },
   {
+   "key": "music_menu_volume",
+   "type": "int",
+   "min": 0,
+   "max": 100,
+   "extra": [],
+   "pc": 60,
+   "switch": 60,
+   "description": "Music volume in the pause, status and port menus, in percent.",
+   "denied": false
+  },
+  {
+   "key": "music_map_volume",
+   "type": "int",
+   "min": 0,
+   "max": 100,
+   "extra": [],
+   "pc": 80,
+   "switch": 80,
+   "description": "Music volume on the full map, in percent.",
+   "denied": false
+  },
+  {
+   "key": "music_save_volume",
+   "type": "int",
+   "min": 0,
+   "max": 100,
+   "extra": [],
+   "pc": 60,
+   "switch": 60,
+   "description": "Music volume in save rooms, in percent.",
+   "denied": false
+  },
+  {
+   "key": "music_teleport_volume",
+   "type": "int",
+   "min": 0,
+   "max": 100,
+   "extra": [],
+   "pc": 60,
+   "switch": 60,
+   "description": "Music volume in teleport rooms, in percent.",
+   "denied": false
+  },
+  {
+   "key": "teleport_music",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Play the music in teleport rooms. 0 is silent there.",
+   "denied": false
+  },
+  {
+   "key": "music_muffle",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Muffle the music in save rooms, teleport rooms and menus, and half on the full map.",
+   "denied": false
+  },
+  {
+   "key": "room_reverb",
+   "type": "int",
+   "min": 0,
+   "max": 100,
+   "extra": [],
+   "pc": 40,
+   "switch": 40,
+   "description": "Room reverb on all sound in save and teleport rooms, in percent. 0 is off.",
+   "denied": false
+  },
+  {
    "key": "debug_audio_haptic",
    "type": "int",
    "min": 0,

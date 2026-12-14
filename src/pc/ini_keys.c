@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <game.h>
+#include "room_music.h"
 #include "audio_haptic_debug.h"
 #include "glitch_ring.h"
 #include "haptic.h"

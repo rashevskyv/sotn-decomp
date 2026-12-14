@@ -28,6 +28,13 @@
     NUMBER(rumble_balance, g_RumbleBalance, 0, -50, 50, CLAMP, SAVE, "Balance vibration in steps of 5 percent. Negative favours left, positive favours right. Switch only: PC gamepads have a heavy and a light motor, not a left and a right one.") \
     CHOICE(sound_mode, g_SoundMode, 0, LOG_DEFAULT, "Force stereo or mono, or follow the original game's save rules.", sound_modes, "stereo", "mono", "save") \
     CHOICE(stereo_pan, g_StereoPan, 0, LOG_DEFAULT, "Use wide-aware sound effect panning or the original PS1 panning.", stereo_pans, "strong", "ps1") \
+    NUMBER(music_menu_volume, g_RoomMix.menu, 60, 0, 100, CLAMP, SAVE, "Music volume in the pause, status and port menus, in percent.") \
+    NUMBER(music_map_volume, g_RoomMix.map, 80, 0, 100, CLAMP, SAVE, "Music volume on the full map, in percent.") \
+    NUMBER(music_save_volume, g_RoomMix.save, 60, 0, 100, CLAMP, SAVE, "Music volume in save rooms, in percent.") \
+    NUMBER(music_teleport_volume, g_RoomMix.teleport, 60, 0, 100, CLAMP, SAVE, "Music volume in teleport rooms, in percent.") \
+    NUMBER(teleport_music, g_RoomMix.teleport_music, 1, 0, 1, BOOL, SAVE, "Play the music in teleport rooms. 0 is silent there.") \
+    NUMBER(music_muffle, g_RoomMix.muffle, 1, 0, 1, BOOL, SAVE, "Muffle the music in save rooms, teleport rooms and menus, and half on the full map.") \
+    NUMBER(room_reverb, g_RoomMix.reverb, 40, 0, 100, CLAMP, SAVE, "Room reverb on all sound in save and teleport rooms, in percent. 0 is off.") \
     NUMBER(debug_audio_haptic, g_DebugAudioHaptic, 0, 0, 1, ONE, SAVE, "Show SFX level meters and sound source marks. Only 1 enables them.") \
     BIND(l2, 0, "W", "lefttrigger") \
     BIND(r2, 1, "E", "righttrigger") \

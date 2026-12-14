@@ -8,6 +8,7 @@
 #include <game.h>
 #include <sfx.h>
 #include <SDL3/SDL.h>
+#include <psyz/cdroom.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include "pc.h"
@@ -79,6 +80,16 @@ static s16 StandIn(s16 id) {
     return 0; // no stand-in: nothing plays
 }
 
+// the room reverb of save and teleport rooms on the sounds of this device too
+static void SDLCALL RoomReverb(
+    void* userdata, const SDL_AudioSpec* spec, float* buffer, int bytes) {
+    static PsyzRoomReverb reverb; // audio thread
+    (void)userdata;
+    Psyz_RoomReverbF32(&reverb, buffer,
+                       bytes / (int)(sizeof(float) * spec->channels),
+                       spec->channels);
+}
+
 static bool OpenDevice(void) {
     SDL_AudioSpec spec = {SDL_AUDIO_S16, 2, 44100};
     int i;
@@ -87,6 +98,9 @@ static bool OpenDevice(void) {
         return s_Device != 0;
     }
     s_Device = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec);
+    if (s_Device) {
+        SDL_SetAudioPostmixCallback(s_Device, RoomReverb, NULL);
+    }
     for (i = 0; s_Device && i < N_VOICES; i++) {
         s_Voices[i] = SDL_CreateAudioStream(&spec, NULL);
         if (!s_Voices[i] || !SDL_BindAudioStream(s_Device, s_Voices[i])) {

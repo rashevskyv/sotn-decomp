@@ -54,6 +54,7 @@ developer	room_stitch	Room stitch	< Off >	Adjacent rooms play as one wide room. 
 developer	cat_balance	Balance	-	PS1 or Saturn rules, one by one.
 developer	cat_vibration	Vibration	-	Strength and sides of the vibration.
 developer	cat_recording	Recording and bugs	-	Bug frames, input recording and HD logs.
+developer	cat_room_sound	Room sound	-	Music volume and room reverb.
 developer	back	Back	-	Go back one page.
 balance	balance_set	Balance preset	< Saturn >	Load all values from the chosen set.
 balance	balance_sword_iframes	Sword hit delay	< Saturn >	Enemies stay invulnerable for 14 or 21 frames.
@@ -80,6 +81,14 @@ recording	auto_record	Auto recording	< Off >	Record input for bugs. Applies at t
 recording	hd_dump	HD dump	< Off >	Write drawn pictures to files for artists.
 recording	hd_stats	HD stats	< Off >	Log frame times and HD counts.
 recording	back	Back	-	Go back one page.
+room_sound	music_menu_volume	Menu music	< 60% >	Music volume in pause and status menus.
+room_sound	music_map_volume	Map music	< 80% >	Music volume on the full map.
+room_sound	music_save_volume	Save room music	< 60% >	Music volume in save rooms.
+room_sound	music_teleport_volume	Warp room music	< 60% >	Music volume in teleport rooms.
+room_sound	teleport_music	Warp music on	< On >	Off: no music in teleport rooms.
+room_sound	music_muffle	Muffled music	< On >	Fewer high notes in rooms, menus, map.
+room_sound	room_reverb	Room reverb	< 40% >	Echo in save and teleport rooms.
+room_sound	back	Back	-	Go back one page.
 title_options	language	Language	< English >	Game language. Applies at the next start.
 title_options	cat_title_image	Image	-	Scale, shape, window and textures.
 title_options	cat_title_sound	Sound	-	Voice set and music.

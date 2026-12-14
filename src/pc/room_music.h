@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// C224: the area music in save rooms, in pause and on the map
+// C224: the area music in save rooms, teleport chambers, pause and the map,
+// and the room reverb
 // (src/pc/room_music.c)
 #ifndef ROOM_MUSIC_H
 #define ROOM_MUSIC_H
@@ -12,15 +13,68 @@ static inline int RoomMusic_EntrySide(int player_x) {
     return (player_x & 0xFF) < 0x80 ? -1 : 1;
 }
 
-// the room effect, 0..256 (CDROOM_FULL): a save room and pause have all of
-// it, the full map half; the map adds nothing in a save room
-static inline int RoomMusic_Level(bool save, bool pause, bool map) {
-    return save || pause ? 256 : map ? 128 : 0;
+// sotn.ini, the L3+R3 menu: the music volume in percent by the place, the
+// switches, and the room reverb in percent
+typedef struct {
+    int menu, map, save, teleport; // volume, percent
+    int teleport_music, muffle;    // on or off
+    int reverb;                    // percent
+} RoomMix;
+extern RoomMix g_RoomMix; // sound_settings.c
+
+// the targets of psyz/cdroom.h: volume, muffle and reverb 0..256, pan -127..127
+typedef struct {
+    int volume, muffle, pan, reverb;
+} RoomSound;
+
+static inline int RoomMusic_Min(int a, int b) { return a < b ? a : b; }
+
+// save: in a save room with its music on; teleport: in a teleport chamber;
+// room: in either, with or without music (the reverb is for the effects too).
+// Where two places hold (pause on top of a save room) the quieter one wins.
+// The full map muffles half. Only a room has a side: that of its door.
+static inline RoomSound RoomMusic_Mix(const RoomMix* set, bool pause, bool map,
+                                      bool save, bool teleport, bool room,
+                                      int side, bool mono) {
+    int volume = 100;
+    if (pause) {
+        volume = RoomMusic_Min(volume, set->menu);
+    }
+    if (map) {
+        volume = RoomMusic_Min(volume, set->map);
+    }
+    if (save) {
+        volume = RoomMusic_Min(volume, set->save);
+    }
+    if (teleport) {
+        volume =
+            RoomMusic_Min(volume, set->teleport_music ? set->teleport : 0);
+    }
+    RoomSound out;
+    out.volume = volume * 256 / 100;
+    out.muffle = !set->muffle                  ? 0
+                 : save || teleport || pause ? 256
+                 : map                       ? 128
+                                             : 0;
+    out.pan = (save || teleport) && !pause && !mono ? side * 127 : 0;
+    out.reverb = room ? set->reverb * 256 / 100 : 0;
+    return out;
 }
 
-// -127 left, 127 right: only a save room has a side
-static inline int RoomMusic_Pan(bool save, bool pause, bool mono, int side) {
-    return save && !pause && !mono ? side * 127 : 0;
+// the sides on which the room (left..right on the map row y) has the neighbour
+// n: 1 left, 2 right. A teleport chamber has one, its loading corridor behind
+// the door; the corridor itself has two.
+static inline int RoomMusic_Neighbour(int left, int right, int y, int n_left,
+                                      int n_top, int n_right, int n_bottom) {
+    if (y < n_top || y > n_bottom) {
+        return 0;
+    }
+    return (n_right == left - 1 ? 1 : 0) | (n_left == right + 1 ? 2 : 0);
+}
+
+// -1: the door is on the left, 1: on the right, 0: not a chamber
+static inline int RoomMusic_DoorSide(int neighbours) {
+    return neighbours == 1 ? -1 : neighbours == 2 ? 1 : 0;
 }
 
 // a CD command in the queue (n entries) that has not ended yet
@@ -46,7 +100,7 @@ void RoomMusic_KeepStageMusic(void); // on the entry of a save room
 // a port reload of this room keeps a save room as it sounds now
 void RoomMusic_BeforeReload(void);
 bool RoomMusic_TakeReload(void);   // true: do not stop the music
-void RoomMusic_Update(void);       // once a frame: room effect on or off
+void RoomMusic_Update(void);       // once a frame: the sound targets
 void RoomMusic_FrozenTick(void);   // the port menu: the music commands only
 
 #endif

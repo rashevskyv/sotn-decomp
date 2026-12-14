@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "sound_settings.h"
 #include "ini_keys.h"
+#include "room_music.h"
 #include <stdlib.h>
 
 int g_SoundMode = INI_DEFAULT_sound_mode;
 int g_StereoPan = INI_DEFAULT_stereo_pan;
+RoomMix g_RoomMix = {
+    INI_DEFAULT_music_menu_volume, INI_DEFAULT_music_map_volume,
+    INI_DEFAULT_music_save_volume, INI_DEFAULT_music_teleport_volume,
+    INI_DEFAULT_teleport_music,    INI_DEFAULT_music_muffle,
+    INI_DEFAULT_room_reverb,
+};
 
 bool SoundMode_IsMono(int mode, bool savedMono) {
     return mode == SOUND_MODE_MONO || (mode == SOUND_MODE_SAVE && savedMono);

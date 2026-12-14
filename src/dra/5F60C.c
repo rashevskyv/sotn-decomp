@@ -1360,7 +1360,7 @@ bool StatusPause(s32 arg0) {
 // the Bible 1 px right of it, owner 2026-11-29)
 static const u8 g_HudSubRect[10][3] = {
     {9, 30, 16}, {8, 30, 16}, {7, 29, 17}, {7, 29, 17}, {8, 31, 15},
-    {9, 30, 16}, {6, 28, 20}, {3, 23, 26}, {8, 30, 14}, {8, 30, 15},
+    {9, 30, 16}, {8, 30, 16}, {3, 23, 26}, {8, 30, 14}, {8, 30, 15},
 };
 // the third-hand item: 16x16 right of the frame
 #define HUD_THIRD_HAND_X 90
@@ -1750,32 +1750,49 @@ static void Hud_SubIcon(void) {
         }
 #undef HUD_ITEM
 #undef HUD_ICON
+        if (shown == SUBWPN_REBNDSTONE) {
+            // only a dark outline, the rim colour of the other icons, around
+            // the 2x gem that Hud_Stone draws
+            static const u8 gem[8] = {0, 0, 0x18, 0x3C, 0x7E, 0x3C, 0x18, 0};
+#define HUD_GEM(x, y)                                                          \
+    ((x) >= 0 && (x) < 16 && (y) >= 0 && (y) < 16 &&                           \
+     (gem[(y) / 2] >> ((x) / 2) & 1))
+            for (c = 1; c < 15 && !(rim >> c & 1); c++) {
+            }
+            for (i = 0; i < LEN(icon); i++) {
+                icon[i] = 0;
+            }
+            for (y = 0; y < 16; y++) {
+                for (x = 0; x < 16; x++) {
+                    if (!HUD_GEM(x, y) &&
+                        (HUD_GEM(x - 1, y) || HUD_GEM(x + 1, y) ||
+                         HUD_GEM(x, y - 1) || HUD_GEM(x, y + 1))) {
+                        icon[y * 4 + x / 4] |= c << (x % 4 * 4);
+                    }
+                }
+            }
+#undef HUD_GEM
+        }
     }
     g_HudSubIconKey = key;
     LoadImage(&r, (u_long*)icon);
 }
 
 // The Rebound Stone shimmers on the floor, the menu icon is plain blue: draw
-// the pickup's own sprite (bank 3, pose 0x5A of EntityPrizeDrop): the gem in
-// front of the stone. The colours run by the gem's CLUT, as on the floor.
-static void Hud_Stone(Primitive* gem, Primitive* body) {
-    Primitive* prim[] = {gem, body};
+// the gem of the pickup's sprite (bank 3, pose 0x5A of EntityPrizeDrop) at
+// exactly 2x (8x8 texels in the 16x16 of the icon) over its outline
+// (Hud_SubIcon). The colours run by the gem's CLUT, as on the floor.
+static void Hud_Stone(Primitive* prim) {
     const u8* rect = g_HudSubRect[SUBWPN_REBNDSTONE];
-    s32 i;
+    // flags, x, y, w, h, clut, tileset, u0, v0, u1, v1
+    const s16* part = D_800A3B70[ANIMSET_DRA(3)][0x5A] + 1;
 
-    for (i = 0; i < LEN(prim); i++) {
-        // flags, x, y, w, h, clut, tileset, u0, v0, u1, v1
-        const s16* part = D_800A3B70[ANIMSET_DRA(3)][0x5A] + 1 + 11 * i;
-        const s32 x = rect[0] + rect[2] / 2 + part[1] * rect[2] / 16;
-        const s32 y = rect[1] + rect[2] / 2 + part[2] * rect[2] / 16;
-        Hud_Quad(prim[i], x, y, x + part[3] * rect[2] / 16,
-                 y + part[4] * rect[2] / 16, part[7], part[8],
-                 part[9] - part[7], part[10] - part[8]);
-        prim[i]->tpage = part[6] >> 2;
-        prim[i]->clut = part[5];
-        prim[i]->priority = 0x1F0; // the range Wide_HudShift moves
-        prim[i]->drawMode = DRAW_ABSPOS;
-    }
+    Hud_Quad(prim, rect[0], rect[1], rect[0] + rect[2], rect[1] + rect[2],
+             part[7], part[8], part[9] - part[7], part[10] - part[8]);
+    prim->tpage = part[6] >> 2;
+    prim->clut = part[5];
+    prim->priority = 0x1F0; // the range Wide_HudShift moves
+    prim->drawMode = DRAW_ABSPOS;
 }
 
 static void Hud_Layout(void) {
@@ -1809,8 +1826,7 @@ static void Hud_Layout(void) {
     sweep = g_Status.subWeapon ? p[1]->p1 : 0; // 1..14 (DrawHudSubweapon)
     p[1]->drawMode = p[2]->drawMode = DRAW_HIDE;
     if (k == SUBWPN_REBNDSTONE) {
-        p[0]->drawMode = DRAW_HIDE;
-        Hud_Stone(p[1], p[2]);
+        Hud_Stone(p[1]); // p[0] is its outline: no texel of the two overlaps
     }
     p[HUD_ORB]->priority = 0x1EF; // with the flask: under the sub-weapon icon
     // HP bar: the red copy of the strip, drawn flat (mockup colours)

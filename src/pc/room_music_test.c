@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// C224: the values of the door side, the levels and the room filter (psyz
-// cdroom.h). Run by tools/test/run.py.
+// C224: the door side, the mix of the settings, the music stage and the reverb
+// (psyz cdroom.h). Run by tools/test/run.py.
 #undef NDEBUG
 #include "room_music.h"
 #include "../../tools/psyz/psyz/include/psyz/cdroom.h"
@@ -11,13 +11,13 @@
 static PsyzCdRoom room;
 
 // peak of each side over the second half second of a square wave
-static void Run(int on, int pan, int period, int amp, int* peak_l,
-                int* peak_r) {
+static void Run(int volume, int muffle, int pan, int period, int amp,
+                int* peak_l, int* peak_r) {
     *peak_l = *peak_r = 0;
     for (int i = 0; i < 44100; i++) {
         const int in = (i / (period / 2)) & 1 ? -amp : amp;
         int l = in, r = in;
-        cdroom_step(&room, on, pan, &l, &r);
+        cdroom_music(&room.music, volume, muffle, pan, &l, &r);
         assert(l >= -32768 && l <= 32767 && r >= -32768 && r <= 32767);
         if (i >= 22050) {
             *peak_l = abs(l) > *peak_l ? abs(l) : *peak_l;
@@ -31,76 +31,115 @@ int main(void) {
     // the side is the door he came through, also in a room far in the area
     assert(RoomMusic_EntrySide(0x08) == -1 && RoomMusic_EntrySide(0xF8) == 1);
     assert(RoomMusic_EntrySide(0x1208) == -1);
-    assert(RoomMusic_Pan(true, false, false, -1) == -127);
-    assert(RoomMusic_Pan(true, false, false, 1) == 127);
-    assert(RoomMusic_Pan(true, false, true, -1) == 0);  // mono
-    assert(RoomMusic_Pan(true, true, false, -1) == 0);  // pause
-    assert(RoomMusic_Pan(false, false, false, -1) == 0); // map
-    // normal < map < pause = save room; the map adds nothing in a save room
-    assert(RoomMusic_Level(false, false, false) == 0);
-    assert(RoomMusic_Level(false, false, true) == CDROOM_FULL / 2);
-    assert(RoomMusic_Level(false, true, false) == CDROOM_FULL);
-    assert(RoomMusic_Level(true, false, false) == CDROOM_FULL);
-    assert(RoomMusic_Level(true, false, true) == CDROOM_FULL);
 
-    // off: bit exact
+    // a teleport chamber: the side of its one neighbour (WRP cells)
+    int n = RoomMusic_Neighbour(40, 40, 12, 39, 12, 39, 12);
+    n |= RoomMusic_Neighbour(40, 40, 12, 38, 12, 38, 12); // its teleport row
+    n |= RoomMusic_Neighbour(40, 40, 12, 41, 13, 41, 13); // another map row
+    assert(RoomMusic_DoorSide(n) == -1);
+    assert(RoomMusic_DoorSide(
+               RoomMusic_Neighbour(59, 59, 17, 60, 17, 60, 17)) == 1);
+    n = RoomMusic_Neighbour(39, 39, 12, 38, 12, 38, 12) |
+        RoomMusic_Neighbour(39, 39, 12, 40, 12, 40, 12);
+    assert(RoomMusic_DoorSide(n) == 0); // the corridor is not a chamber
+
+    // the mix, with the default settings
+    const RoomMix set = {60, 80, 60, 60, 1, 1, 40};
+    RoomSound s = RoomMusic_Mix(&set, 0, 0, 0, 0, 0, 1, 0); // walking
+    assert(s.volume == CDROOM_FULL && !s.muffle && !s.pan && !s.reverb);
+    s = RoomMusic_Mix(&set, 1, 0, 0, 0, 0, 1, 0); // pause
+    assert(s.volume == 153 && s.muffle == 256 && !s.pan && !s.reverb);
+    s = RoomMusic_Mix(&set, 0, 1, 0, 0, 0, 1, 0); // map
+    assert(s.volume == 204 && s.muffle == 128 && !s.pan && !s.reverb);
+    s = RoomMusic_Mix(&set, 0, 0, 1, 0, 1, -1, 0); // save room
+    assert(s.volume == 153 && s.muffle == 256 && s.pan == -127 &&
+           s.reverb == 102);
+    s = RoomMusic_Mix(&set, 0, 0, 0, 1, 1, 1, 0); // teleport chamber
+    assert(s.volume == 153 && s.muffle == 256 && s.pan == 127 &&
+           s.reverb == 102);
+    assert(RoomMusic_Mix(&set, 0, 0, 0, 1, 1, 1, 1).pan == 0); // mono
+    // a save room after a load: no music side, the effects have the room
+    s = RoomMusic_Mix(&set, 0, 0, 0, 0, 1, 1, 0);
+    assert(s.volume == CDROOM_FULL && !s.muffle && !s.pan && s.reverb == 102);
+    // two places: the quieter wins; teleport music off beats all
+    const RoomMix other = {30, 80, 60, 60, 0, 0, 0};
+    assert(RoomMusic_Mix(&other, 1, 0, 1, 0, 1, 1, 0).volume == 30 * 256 / 100);
+    s = RoomMusic_Mix(&other, 0, 0, 0, 1, 1, 1, 0);
+    assert(s.volume == 0 && !s.muffle && !s.reverb);
+
+    // music at rest: bit exact
     l = 12345, r = -23456;
-    cdroom_step(&room, 0, 127, &l, &r);
+    cdroom_music(&room.music, CDROOM_FULL, 0, 0, &l, &r);
     assert(l == 12345 && r == -23456);
 
-    // the fade in starts at the input and takes CDROOM_ONE frames
+    // the fade starts at the input, one small step a frame
     l = r = 10000;
-    cdroom_step(&room, CDROOM_FULL, 0, &l, &r);
-    assert(abs(l - 10000) < 5 && room.amount == 1);
-    Run(CDROOM_FULL, 0, 100, 10000, &l, &r);
-    assert(room.amount == CDROOM_ONE);
+    cdroom_music(&room.music, 0, 0, 0, &l, &r);
+    assert(abs(l - 10000) < 5);
+    Run(CDROOM_FULL / 2, 0, 0, 100, 10000, &l, &r);
+    assert(l == 5000 && r == 5000); // volume only: no filter
 
-    // muffled: quieter, and high notes much more than low notes
-    Run(CDROOM_FULL, 0, 400, 16000, &low, &r); // 110 Hz
-    assert(low == r || abs(low - r) < low / 4);
-    Run(CDROOM_FULL, 0, 8, 16000, &high, &r); // 5.5 kHz
-    assert(low > 4000 && low < 16000);
+    // muffled: high notes much more than low notes
+    Run(CDROOM_FULL, CDROOM_FULL, 0, 400, 16000, &low, &r); // 110 Hz
+    Run(CDROOM_FULL, CDROOM_FULL, 0, 8, 16000, &high, &r);  // 5.5 kHz
+    assert(low > 12000 && low <= 16000);
     assert(high < low / 4);
 
-    // the map level is between normal and pause, for low and high notes
-    int map_low, map_high;
-    Run(CDROOM_FULL / 2, 0, 400, 16000, &map_low, &r);
-    assert(room.amount == CDROOM_ONE / 2);
-    Run(CDROOM_FULL / 2, 0, 8, 16000, &map_high, &r);
-    assert(map_low > low && map_low < 16000);
-    assert(map_high > high * 2 && map_high < 12000);
-
     // the far side is quieter: left is channel 0 of the SPU output
-    Run(CDROOM_FULL, 127, 400, 16000, &l, &r);
+    Run(CDROOM_FULL, 0, 127, 400, 16000, &l, &r);
     assert(l < r / 3);
-    Run(CDROOM_FULL, -127, 400, 16000, &l, &r); // moves across in 0.74 s
-    Run(CDROOM_FULL, -127, 400, 16000, &l, &r);
+    Run(CDROOM_FULL, 0, -127, 400, 16000, &l, &r); // moves across in 0.74 s
+    Run(CDROOM_FULL, 0, -127, 400, 16000, &l, &r);
     assert(r < l / 3);
 
     // a panned source folds to mono: a far-side instrument keeps the side
     int peak_l = 0, peak_r = 0;
     for (int i = 0; i < 22050; i++) {
         l = 0, r = (i / 200) & 1 ? -16000 : 16000;
-        cdroom_step(&room, CDROOM_FULL, -127, &l, &r);
+        cdroom_music(&room.music, CDROOM_FULL, 0, -127, &l, &r);
         peak_l = abs(l) > peak_l ? abs(l) : peak_l;
         peak_r = abs(r) > peak_r ? abs(r) : peak_r;
     }
     assert(peak_l > 1000 && peak_r < peak_l / 2);
 
-    // the side holds while the effect fades out
-    l = r = 0;
-    cdroom_step(&room, 0, 0, &l, &r);
-    assert(room.pan == -127 * 128);
-
-    // full scale does not wrap (asserted in Run)
-    Run(CDROOM_FULL, 0, 400, 32767, &l, &r);
-
-    // the fade out ends bit exact and drops the reverb tail
-    Run(0, 0, 100, 10000, &l, &r);
-    assert(room.amount == 0 && room.n == 0);
+    // back to rest: bit exact again
+    Run(CDROOM_FULL, 0, 0, 400, 32767, &l, &r);
     l = 111, r = -222;
-    cdroom_step(&room, 0, 0, &l, &r);
+    cdroom_music(&room.music, CDROOM_FULL, 0, 0, &l, &r);
     assert(l == 111 && r == -222);
+
+    // the reverb: off, the sum is the dry sound
+    static PsyzRoomReverb rv;
+    l = 12345, r = -23456;
+    cdroom_reverb(&rv, 0, l, r, &l, &r);
+    assert(l == 12345 && r == -23456 && !rv.n);
+    // on: the wet part comes in with no jump
+    for (int i = 0; i < CDROOM_ONE; i++) {
+        l = r = 0;
+        cdroom_reverb(&rv, 102, 0, 0, &l, &r);
+        assert(!l && !r);
+    }
+    assert(rv.amount == 102 * 64);
+    // an effect passes dry at full level (the first echo is 25 ms later) and
+    // leaves a tail
+    int tail = 0;
+    for (int i = 0; i < 8000; i++) {
+        const int click = i < 100 ? 20000 : 0;
+        l = click, r = click;
+        cdroom_reverb(&rv, 102, click, click, &l, &r);
+        assert(i >= 1100 || (l == click && r == click));
+        tail += i > 1100 && (l || r);
+    }
+    assert(tail > 1000);
+    // off: the wet part fades in steps and the tail is dropped
+    const int was = rv.amount;
+    l = r = 0;
+    cdroom_reverb(&rv, 0, 0, 0, &l, &r);
+    assert(rv.amount == was - 1);
+    for (int i = 0; i < CDROOM_ONE; i++) {
+        cdroom_reverb(&rv, 0, 30000, 30000, &l, &r);
+    }
+    assert(!rv.amount && !rv.n && !rv.comb[0][0][100]);
 
     // the CD queue: {fade, start} of the queued track is a pending start,
     // {start, fade} is not

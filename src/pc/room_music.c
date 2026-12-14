@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// C224: the music goes on muffled, with a room reverb (psyz/cdroom.h), in a
-// save room he walks into, in pause and (half) on the full map. In a save room
-// it comes from the door he came through. A load or a start inside a save room
-// stays silent, as on PS1 (62DEC.c).
+// C224: the music goes on, quieter and muffled (psyz/cdroom.h), in a save room
+// he walks into, in a teleport chamber, in pause and on the full map, at the
+// volumes of the settings. In a save room it comes from the door he came
+// through, in a chamber from its door. A save room or a chamber also has a room
+// reverb on all sound. A load or a start inside a save room stays silent, as on
+// PS1 (62DEC.c).
 #include "room_music.h"
 #include "dra.h"
 #include "dra_bss.h"
+#include "pc.h"
 #include "sfx.h"
 #include <psyz/cdroom.h>
 
@@ -67,19 +70,37 @@ bool RoomMusic_TakeReload(void) {
     return keep;
 }
 
+// the side of the door of the teleport chamber he is in, 0: he is in none
+static int TeleportDoorSide(void) {
+    int sides = 0;
+    if (g_StageId != STAGE_WRP && g_StageId != STAGE_RWRP &&
+        (int)g_StageId != STAGE_ID_SATURN_WARP) {
+        return 0;
+    }
+    for (RoomHeader* r = g_api.o.rooms; r->left != 0x40; r++) {
+        sides |= RoomMusic_Neighbour(
+            g_Tilemap.left, g_Tilemap.right, g_Tilemap.top, r->left, r->top,
+            r->right, r->bottom);
+    }
+    return RoomMusic_DoorSide(sides);
+}
+
 void RoomMusic_Update(void) {
     bool play = g_GameState == Game_Play;
     bool pause = play && (PortMenu_IsOpen() ||
                           g_GameEngineStep == Engine_Menu ||
                           g_GameEngineStep == Engine_0x70);
-    // stopMusicFlag: silent since a load; the exit track must start clear
-    bool save = play && RoomMusic_InSaveRoom() && !stopMusicFlag;
     bool map = play && g_GameEngineStep == Engine_Map;
+    bool in_save = play && RoomMusic_InSaveRoom();
+    // stopMusicFlag: silent since a load; the exit track must start clear
+    bool save = in_save && !stopMusicFlag;
+    int door = play ? TeleportDoorSide() : 0;
     HoldVoice(play && g_GameEngineStep == Engine_0x70 &&
               RoomMusic_VoiceHeld());
-    Psyz_SpuSetCdRoom(
-        RoomMusic_Level(save, pause, map),
-        RoomMusic_Pan(save, pause, g_Settings.isSoundMono, s_EntrySide));
+    const RoomSound mix = RoomMusic_Mix(
+        &g_RoomMix, pause, map, save, door != 0, in_save || door != 0,
+        door != 0 ? door : s_EntrySide, g_Settings.isSoundMono);
+    Psyz_SpuSetCdRoom(mix.volume, mix.muffle, mix.pan, mix.reverb);
 }
 
 // The game logic and the SFX stand still; the XA loop timers and the CD
