@@ -111,12 +111,12 @@ int main(void) {
     // the reverb: off, the sum is the dry sound
     static PsyzRoomReverb rv;
     l = 12345, r = -23456;
-    cdroom_reverb(&rv, 0, l, r, &l, &r);
+    cdroom_reverb(&rv, 0, 0, l, r, &l, &r);
     assert(l == 12345 && r == -23456 && !rv.n);
     // on: the wet part comes in with no jump
     for (int i = 0; i < CDROOM_ONE; i++) {
         l = r = 0;
-        cdroom_reverb(&rv, 102, 0, 0, &l, &r);
+        cdroom_reverb(&rv, 102, 0, 0, 0, &l, &r);
         assert(!l && !r);
     }
     assert(rv.amount == 102 * 64);
@@ -126,18 +126,24 @@ int main(void) {
     for (int i = 0; i < 8000; i++) {
         const int click = i < 100 ? 20000 : 0;
         l = click, r = click;
-        cdroom_reverb(&rv, 102, click, click, &l, &r);
+        cdroom_reverb(&rv, 102, 0, click, click, &l, &r);
         assert(i >= 1100 || (l == click && r == click));
         tail += i > 1100 && (l || r);
     }
     assert(tail > 1000);
+    // mono: one wet part on both sides, also from a one-sided sound
+    for (int i = 0; i < 4000; i++) {
+        l = r = 0;
+        cdroom_reverb(&rv, 102, 1, i < 100 ? 20000 : 0, 0, &l, &r);
+        assert(l == r);
+    }
     // off: the wet part fades in steps and the tail is dropped
     const int was = rv.amount;
     l = r = 0;
-    cdroom_reverb(&rv, 0, 0, 0, &l, &r);
+    cdroom_reverb(&rv, 0, 0, 0, 0, &l, &r);
     assert(rv.amount == was - 1);
     for (int i = 0; i < CDROOM_ONE; i++) {
-        cdroom_reverb(&rv, 0, 30000, 30000, &l, &r);
+        cdroom_reverb(&rv, 0, 0, 30000, 30000, &l, &r);
     }
     assert(!rv.amount && !rv.n && !rv.comb[0][0][100]);
 

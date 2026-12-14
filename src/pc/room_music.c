@@ -59,9 +59,14 @@ void RoomMusic_KeepStageMusic(void) {
 }
 
 static bool s_KeepOnReload;
+static s32 s_ChamberSeen;     // stage and cell of the chamber that was served
+static bool s_ChamberStarted; // its track was started there
 
 void RoomMusic_BeforeReload(void) {
     s_KeepOnReload = RoomMusic_InSaveRoom() && !stopMusicFlag;
+    // the reload mutes all: a chamber starts its track again
+    s_ChamberSeen = 0;
+    s_ChamberStarted = false;
 }
 
 bool RoomMusic_TakeReload(void) {
@@ -86,27 +91,39 @@ static int TeleportDoorSide(void) {
 }
 
 // A teleport chamber has no music of its own and the loading corridor fades the
-// area's out: the track he came with goes on in the chamber, as in a save room
+// area's out: the track he came with goes on in the chamber, as in a save room,
+// and stops when he leaves it
 static void ChamberMusic(bool chamber) {
-    static s32 track; // the last one heard outside a chamber
-    static s32 seen;  // the stage and cell of the chamber that was served
+    static s32 track;  // the last one heard outside a chamber
+    static s32 before; // currentMusicId when it was started here
     if (!chamber) {
-        seen = 0;
+        // not heard outside; after a stage change the track is not ours
+        if (s_ChamberStarted && currentMusicId == track &&
+            (s_ChamberSeen >> 16) - 1 == g_StageId) {
+            PlaySfx(SET_STOP_MUSIC);
+            currentMusicId = before;
+        }
+        s_ChamberStarted = false;
+        s_ChamberSeen = 0;
         if (g_PlayingXaBgmId != 0 && !RoomMusic_XaIsOneShot()) {
             track = g_PlayingXaBgmId + 0x300;
         }
         return;
     }
     // once a visit, after a load and its fade out: the fade of the way out
-    // does not start it again
+    // does not start it again. Music off here: nothing starts
     const s32 here =
         (g_StageId + 1) << 16 | g_Tilemap.left << 8 | g_Tilemap.top;
-    if (seen != here && !g_IsUsingCd && !g_CdSoundCommandQueuePos) {
-        seen = here;
+    if (g_RoomMix.teleport_music && g_RoomMix.teleport &&
+        s_ChamberSeen != here && g_GameStep == Play_Default && !g_IsUsingCd &&
+        !g_CdSoundCommandQueuePos) {
+        s_ChamberSeen = here;
         if (!g_PlayingXaBgmId && track) {
+            before = currentMusicId;
             currentMusicId = track;
             PlaySfx(track);
             stopMusicFlag = false;
+            s_ChamberStarted = true;
         }
     }
 }
@@ -129,7 +146,8 @@ void RoomMusic_Update(void) {
     const RoomSound mix = RoomMusic_Mix(
         &g_RoomMix, pause, map, save, door != 0, in_save || door != 0,
         door != 0 ? door : s_EntrySide, g_Settings.isSoundMono);
-    Psyz_SpuSetCdRoom(mix.volume, mix.muffle, mix.pan, mix.reverb);
+    Psyz_SpuSetCdRoom(
+        mix.volume, mix.muffle, mix.pan, mix.reverb, g_Settings.isSoundMono);
 }
 
 // The game logic and the SFX stand still; the XA loop timers and the CD
