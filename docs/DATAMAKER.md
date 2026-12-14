@@ -205,7 +205,7 @@ Then ask, for example:
 
 The server reads and writes only the paths the agent gives, plus its own temporary folders. It never fetches disc images. The agent sees your file and folder names, and an FTP password if you give it one. Your AI service receives that conversation.
 
-## 7. Five common errors and how to fix them
+## 7. Common errors and how to fix them
 
 1. **`missing .bin file "..." next to ....cue`**
    Your `.cue` file points to a data file that is not in the same folder or was renamed. Put the `.cue` and its track files together with their original names.
@@ -218,3 +218,5 @@ The server reads and writes only the paths the agent gives, plus its own tempora
    Your Saturn image is a fan patch or translation. Data Maker safely skips Saturn and finishes the PS1 game data. Use an unmodified Japanese `T-9527G` disc if you want Saturn content.
 5. **`missing helper saturn-assets.exe next to sotn-datamaker.exe` (or `ffmpeg is required...`)**
    You ran `sotn-datamaker.exe` directly from inside the zip, or moved it without its helper files. Unpack the entire zip (`sotn-datamaker.exe`, `saturn-assets.exe`, `saturn-sfx.exe`, `ffmpeg.exe`, `sotn-assets.exe`, `es-python.exe`, `spanish.zip`) into one folder and run `sotn-datamaker.exe` from there.
+6. **`cannot replace ... Access is denied`**
+   Another program holds a file of the old install. Close the game and any media player that uses this folder. Check your antivirus and Windows Controlled folder access, or choose a short folder such as `C:\sotn`. Then run Data Maker again.
