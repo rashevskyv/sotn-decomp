@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en" data-lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>sotn-native: beginner guide</title>
+<style>
+:root{color-scheme:light dark;--bg:#f7f6f3;--fg:#1d1b22;--card:#fff;--line:#d9d5cc;--mut:#5f5a66;--acc:#8a1f3d;--code:#eeebe4;--warn:#fff3d1;--mark:#e11d48}
+@media (prefers-color-scheme:dark){:root{--bg:#141218;--fg:#e9e6ef;--card:#1e1b24;--line:#37323f;--mut:#aaa3b5;--acc:#ff8fab;--code:#2a2632;--warn:#3a3016}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-wrap:break-word}
+[data-lang=en] [lang=uk],[data-lang=uk] [lang=en]:not(html){display:none}
+main,header{max-width:780px;margin:0 auto;padding:0 16px}
+h1{font-size:1.8rem;line-height:1.25;margin:.6em 0 .3em}
+h2{margin:2em 0 .5em;border-bottom:2px solid var(--line);padding-bottom:.2em;scroll-margin-top:60px}
+h3{margin:1.4em 0 .4em}
+a{color:var(--acc)}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav div{max-width:780px;margin:0 auto;padding:8px 16px;display:flex;gap:14px;overflow-x:auto;white-space:nowrap;align-items:center}
+nav a{text-decoration:none;font-size:.92rem}
+nav button{margin-left:auto;flex:none;position:sticky;right:0}
+button{font:inherit;font-size:.9rem;padding:3px 12px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg);cursor:pointer}
+code,pre{font-family:ui-monospace,Consolas,monospace;font-size:.88em;background:var(--code);border-radius:4px}
+code{padding:1px 4px}
+pre{padding:12px;overflow-x:auto;line-height:1.45}
+table{border-collapse:collapse;width:100%;font-size:.94rem}
+th,td{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}
+li{margin:.25em 0}
+.note{background:var(--warn);border-radius:8px;padding:10px 14px;margin:1em 0}
+.mut{color:var(--mut);font-size:.92rem}
+.dl{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.dl a{display:block;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;text-decoration:none}
+.dl a.dm{border:2px solid var(--acc)}
+.dl b{display:block}
+.dl small{color:var(--mut);display:block;overflow-wrap:anywhere}
+figure{margin:1em 0 1.6em}
+.shot{position:relative;display:inline-block;max-width:100%}
+.shot.win{width:668px}
+.shot img{display:block;width:100%;height:auto}
+.shot i{position:absolute;left:calc(var(--x)/668*100%);top:calc(var(--y)/668*100%);width:calc(var(--w)/668*100%);height:calc(var(--h)/668*100%);outline:3px solid var(--mark);outline-offset:2px;border-radius:3px}
+.shot i::after{content:attr(data-n);position:absolute;right:-6px;top:-11px;width:22px;height:22px;border-radius:50%;background:var(--mark);color:#fff;font:bold 13px/22px system-ui,sans-serif;text-align:center;font-style:normal}
+@media (max-width:560px){.shot i{outline-width:2px;outline-offset:1px}.shot i::after{width:16px;height:16px;line-height:16px;font-size:10px;top:-9px}}
+figcaption{color:var(--mut);font-size:.92rem;margin-top:6px}
+.flow{display:flex;align-items:center;gap:6px;margin:1.2em 0;text-align:center}
+.flow>div{flex:0 1 190px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 6px;font-size:.9rem;min-width:0}
+.flow svg{width:44px;height:44px;display:block;margin:0 auto 4px;fill:none;stroke:var(--acc);stroke-width:2}
+.flow .wire{flex:1;min-width:18px;height:8px;background:radial-gradient(circle,var(--acc) 3px,transparent 4px) 0 0/18px 8px repeat-x;animation:run .7s linear infinite}
+@keyframes run{to{background-position:18px 0}}
+.flow .disc{animation:spin 4s linear infinite;transform-origin:50% 50%}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.flow *{animation:none!important}html{scroll-behavior:auto}}
+footer{margin:3em 0 2em;color:var(--mut);font-size:.88rem}
+</style>
+</head>
+<body>
+
+<nav><div>
+<a href="#need"><span lang="en">Needs</span><span lang="uk">Що треба</span></a>
+<a href="#discs"><span lang="en">Discs</span><span lang="uk">Диски</span></a>
+<a href="#download"><span lang="en">Download</span><span lang="uk">Завантаження</span></a>
+<a href="#maker">Data Maker</a>
+<a href="#windows">Windows</a>
+<a href="#linux">Linux</a>
+<a href="#switch">Switch</a>
+<a href="#start"><span lang="en">First start</span><span lang="uk">Перший запуск</span></a>
+<a href="#errors"><span lang="en">Errors</span><span lang="uk">Помилки</span></a>
+<button type="button" id="langbtn">Українська</button>
+</div></nav>
+
+<header>
+<h1><span lang="en">Play Symphony of the Night natively: a beginner guide</span><span lang="uk">Symphony of the Night нативно: посібник для початківців</span></h1>
+<p lang="en"><b>sotn-native</b> is a port of <i>Castlevania: Symphony of the Night</i> for Windows, Linux, Nintendo Switch 1 and Nintendo Switch 2. The download holds <b>no game files</b>. You make them from your own discs with our tool, <b>Data Maker</b>. This guide is for version <b>0.8.265</b>.</p>
+<p lang="uk"><b>sotn-native</b> — це порт <i>Castlevania: Symphony of the Night</i> для Windows, Linux, Nintendo Switch 1 і Nintendo Switch 2. У завантаженні <b>немає файлів гри</b>. Ви робите їх із власних дисків нашою програмою <b>Data Maker</b>. Посібник для версії <b>0.8.265</b>.</p>
+
+<div class="flow" aria-hidden="true">
+<div><svg viewBox="0 0 48 48"><g class="disc"><circle cx="24" cy="24" r="19"/><circle cx="24" cy="24" r="5"/><path d="M24 9a15 15 0 0 1 15 15"/></g></svg><span lang="en">Your discs</span><span lang="uk">Ваші диски</span></div>
+<span class="wire"></span>
+<div><svg viewBox="0 0 48 48"><rect x="6" y="9" width="36" height="30" rx="3"/><path d="M6 17h36M13 27h22M13 33h14"/></svg>Data Maker</div>
+<span class="wire"></span>
+<div><svg viewBox="0 0 48 48"><path d="M5 12h13l5 5h20v22H5z"/><path d="M20 23l11 6-11 6z"/></svg><span lang="en">Game folder</span><span lang="uk">Тека гри</span></div>
+</div>
+</header>
+
+<main>
+
+<h2 id="need"><span lang="en">1. What you need</span><span lang="uk">1. Що потрібно</span></h2>
+<div lang="en">
+<ul>
+<li><b>Required:</b> your own <i>Symphony of the Night</i> disc for PlayStation 1, <b>USA</b> version, <code>SLUS-00067</code>. European and Japanese PS1 discs do not work.</li>
+<li><b>Optional:</b> your own Japanese Sega Saturn disc <i>Akumajou Dracula X: Gekka no Yasoukyoku</i>, <code>T-9527G</code>, unmodified. It adds Saturn rooms, Saturn Maria and Saturn music.</li>
+<li><b>Optional:</b> your own European PSP disc <i>The Dracula X Chronicles</i>, <code>ULES-00841</code>. It adds the Spanish language.</li>
+<li>A PC with Windows 10/11 (64-bit) or x86-64 Linux, to run Data Maker.</li>
+<li>About 1 GB of free space for the game folder. The disc copies need more space.</li>
+<li>To play on a PC: a video driver with OpenGL 3.3. Linux also needs glibc 2.39 or newer (for example Ubuntu 24.04).</li>
+<li>To play on Switch: a console that already runs homebrew (Homebrew Menu) and an SD card. This guide does not cover how to set up homebrew.</li>
+</ul>
+<div class="note"><b>PSP disc:</b> the European disc gives Spanish. Extra Japanese and PSP English voices also need two "voice manifest" files. These files are not part of the download.</div>
+</div>
+<div lang="uk">
+<ul>
+<li><b>Обов'язково:</b> ваш власний диск <i>Symphony of the Night</i> для PlayStation 1, версія <b>USA</b>, <code>SLUS-00067</code>. Європейський і японський диски PS1 не підходять.</li>
+<li><b>Необов'язково:</b> ваш японський диск Sega Saturn <i>Akumajou Dracula X: Gekka no Yasoukyoku</i>, <code>T-9527G</code>, без змін. Він додає кімнати Saturn, Saturn Maria і музику Saturn.</li>
+<li><b>Необов'язково:</b> ваш європейський диск PSP <i>The Dracula X Chronicles</i>, <code>ULES-00841</code>. Він додає іспанську мову.</li>
+<li>Комп'ютер із Windows 10/11 (64 біти) або Linux x86-64, щоб запустити Data Maker.</li>
+<li>Близько 1 ГБ вільного місця для теки гри. Копії дисків потребують ще місця.</li>
+<li>Для гри на ПК: відеодрайвер з OpenGL 3.3. Для Linux також glibc 2.39 або новіша (наприклад, Ubuntu 24.04).</li>
+<li>Для гри на Switch: консоль, яка вже запускає homebrew (Homebrew Menu), і SD-карта. Як налаштувати homebrew, цей посібник не пояснює.</li>
+</ul>
+<div class="note"><b>Диск PSP:</b> європейський диск дає іспанську. Додаткові японські та англійські (PSP) голоси потребують ще двох файлів "voice manifest". Цих файлів немає в завантаженні.</div>
+</div>
+
+<h2 id="discs"><span lang="en">2. Copy your own discs to files</span><span lang="uk">2. Скопіюйте власні диски у файли</span></h2>
+<div lang="en">
+<p>A <b>disc image</b> is a copy of a disc as files. Copy only discs that you own. Check what your local law allows. We do not share games and give no links to them.</p>
+<h3>PlayStation 1 (required) and Saturn</h3>
+<p>You need a PC with a CD/DVD drive. The result must be a <b>.cue</b> file plus one or more <b>.bin</b> files. A plain <code>.iso</code> of a PS1 disc does not work, because it loses sound and video.</p>
+<ul>
+<li><b>Windows, simple:</b> ImgBurn. Choose <b>Create image file from disc</b>.</li>
+<li><b>Most exact:</b> Redumper, or its window version MPF (Media Preservation Frontend). Some drives work much better than others.</li>
+<li><b>Linux:</b> the <code>cdrdao</code> package:</li>
+</ul>
+<pre>cdrdao read-cd --read-raw --datafile sotn.bin --device /dev/sr0 sotn.toc
+toc2cue sotn.toc sotn.cue</pre>
+<p>Keep the <code>.cue</code> and all its <code>.bin</code> files in one folder. Do not rename them. If you have a <code>.zip</code>, <code>.7z</code> or <code>.rar</code>, unpack it first. If you have a <code>.chd</code>, convert it: <code>chdman extractcd -i game.chd -o game.cue</code>.</p>
+<h3>PSP (optional)</h3>
+<p>A PSP with custom firmware can show the disc to the PC: press <b>Select</b> on the home screen, set the USB device to <b>UMD Disc</b>, connect USB, and copy the <code>.iso</code> file that appears.</p>
+</div>
+<div lang="uk">
+<p><b>Образ диска</b> — це копія диска у вигляді файлів. Копіюйте лише диски, якими володієте. Перевірте, що дозволяє закон вашої країни. Ми не поширюємо ігри і не даємо посилань на них.</p>
+<h3>PlayStation 1 (обов'язково) і Saturn</h3>
+<p>Потрібен ПК з приводом CD/DVD. Результат — файл <b>.cue</b> і один або кілька файлів <b>.bin</b>. Звичайний <code>.iso</code> диска PS1 не підходить, бо в ньому губляться звук і відео.</p>
+<ul>
+<li><b>Windows, просто:</b> ImgBurn. Виберіть <b>Create image file from disc</b>.</li>
+<li><b>Найточніше:</b> Redumper або його віконна версія MPF (Media Preservation Frontend). Деякі приводи працюють значно краще за інші.</li>
+<li><b>Linux:</b> пакет <code>cdrdao</code>:</li>
+</ul>
+<pre>cdrdao read-cd --read-raw --datafile sotn.bin --device /dev/sr0 sotn.toc
+toc2cue sotn.toc sotn.cue</pre>
+<p>Тримайте <code>.cue</code> і всі його <code>.bin</code> в одній теці. Не перейменовуйте їх. Якщо у вас <code>.zip</code>, <code>.7z</code> або <code>.rar</code>, спершу розпакуйте. Якщо <code>.chd</code>, перетворіть: <code>chdman extractcd -i game.chd -o game.cue</code>.</p>
+<h3>PSP (необов'язково)</h3>
+<p>PSP з кастомною прошивкою може показати диск комп'ютеру: натисніть <b>Select</b> на головному екрані, виберіть USB-пристрій <b>UMD Disc</b>, під'єднайте USB і скопіюйте файл <code>.iso</code>, що з'явиться.</p>
+</div>
+
+<h2 id="download"><span lang="en">3. Download</span><span lang="uk">3. Завантажте</span></h2>
+<p><span lang="en">You need <b>two</b> files: Data Maker, and the game for your platform.</span><span lang="uk">Потрібні <b>два</b> файли: Data Maker і гра для вашої платформи.</span></p>
+<h3>Data Maker</h3>
+<div class="dl">
+<a class="dm" href="https://github.com/rashevskyv/sotn-decomp/releases/download/v0.8.265/sotn-datamaker-0.8.265-win64.zip"><b>Data Maker — Windows</b><small>sotn-datamaker-0.8.265-win64.zip · 36 MB</small></a>
+<a class="dm" href="https://github.com/rashevskyv/sotn-decomp/releases/download/v0.8.265/sotn-datamaker-0.8.265-linux-x86_64.tar.gz"><b>Data Maker — Linux</b><small>sotn-datamaker-0.8.265-linux-x86_64.tar.gz · 31 MB</small></a>
+</div>
+<h3><span lang="en">The game</span><span lang="uk">Гра</span></h3>
+<div class="dl">
+<a href="https://github.com/rashevskyv/sotn-decomp/releases/download/v0.8.265/sotn-0.8.265-win64.zip"><b>Windows</b><small>sotn-0.8.265-win64.zip · 54 MB</small></a>
+<a href="https://github.com/rashevskyv/sotn-decomp/releases/download/v0.8.265/sotn-0.8.265-linux-x86_64.tar.gz"><b>Linux</b><small>sotn-0.8.265-linux-x86_64.tar.gz · 54 MB</small></a>
+<a href="https://github.com/rashevskyv/sotn-decomp/releases/download/v0.8.265/sotn-0.8.265-switch1.zip"><b>Nintendo Switch 1</b><small>sotn-0.8.265-switch1.zip · 55 MB</small></a>
+<a href="https://github.com/rashevskyv/sotn-decomp/releases/download/v0.8.265/sotn-0.8.265-switch2.zip"><b>Nintendo Switch 2</b><small>sotn-0.8.265-switch2.zip · 58 MB</small></a>
+</div>
+<p class="mut"><a href="https://github.com/rashevskyv/sotn-decomp/releases/tag/v0.8.265"><span lang="en">Release page</span><span lang="uk">Сторінка релізу</span></a> · <a href="https://github.com/rashevskyv/sotn-decomp/releases/download/v0.8.265/SHA256SUMS">SHA256SUMS</a> · <span lang="en">check a file on Windows:</span><span lang="uk">перевірити файл у Windows:</span> <code>certutil -hashfile FILE SHA256</code></p>
+
+<h2 id="maker">4. Data Maker</h2>
+<p lang="en">These are real screens of Data Maker 0.8.265 on Windows. Linux has no window: see <a href="#linux">Linux</a>.</p>
+<p lang="uk">Це справжні екрани Data Maker 0.8.265 у Windows. У Linux вікна немає: дивіться <a href="#linux">Linux</a>. Написи в програмі англійські.</p>
+<ol>
+<li><span lang="en">Right-click the Data Maker <code>.zip</code> and choose <b>Extract All</b>. Keep all files together. Do not run the program from inside the zip.</span><span lang="uk">Клацніть правою кнопкою по <code>.zip</code> з Data Maker і виберіть <b>Видобути все</b>. Тримайте всі файли разом. Не запускайте програму просто з архіву.</span></li>
+<li><span lang="en">Start <code>sotn-datamaker.exe</code>. The program is not signed. If Windows says "Windows protected your PC", click <b>More info</b>, then <b>Run anyway</b>.</span><span lang="uk">Запустіть <code>sotn-datamaker.exe</code>. Програма не підписана. Якщо Windows пише "Windows захистила ваш ПК", натисніть <b>Докладніше</b>, потім <b>Усе одно запустити</b>.</span></li>
+</ol>
+
+<h3><span lang="en">Step A. Pick the discs and the folder</span><span lang="uk">Крок A. Виберіть диски і теку</span></h3>
+<figure>
+<div class="shot win"><img src="img/filled.png" width="668" height="668" alt="Data Maker window with the PS1 and Saturn discs selected and a PC game folder">
+<i data-n="1" style="--x:24;--y:117;--w:612;--h:24"></i>
+<i data-n="2" style="--x:24;--y:169;--w:552;--h:24"></i>
+<i data-n="3" style="--x:24;--y:221;--w:552;--h:24"></i>
+<i data-n="4" style="--x:348;--y:343;--w:270;--h:20"></i>
+<i data-n="5" style="--x:24;--y:367;--w:612;--h:24"></i>
+<i data-n="6" style="--x:24;--y:395;--w:230;--h:18"></i>
+<i data-n="7" style="--x:24;--y:473;--w:170;--h:32"></i>
+</div>
+</figure>
+<div lang="en">
+<ol>
+<li><b>Field 1, Browse:</b> pick the <code>.cue</code> file of your PS1 disc.</li>
+<li><b>Field 2 (optional):</b> pick the <code>.cue</code> of your Saturn disc. No Saturn disc? Leave it empty.</li>
+<li><b>Field 3 (optional):</b> for Spanish, pick the <code>.iso</code> of your European PSP disc.</li>
+<li><b>Output target:</b> for a PC, choose <b>Windows / Linux PC</b>.</li>
+<li><b>Folder:</b> pick the folder where <code>sotn.exe</code> is.</li>
+<li>Check the <b>Will write to</b> line.</li>
+<li>Click <b>Make Game Data</b>.</li>
+</ol>
+<p>Field 3b (voice files) and field 5 (FTP) can stay empty.</p>
+</div>
+<div lang="uk">
+<ol>
+<li><b>Поле 1, Browse:</b> виберіть файл <code>.cue</code> вашого диска PS1.</li>
+<li><b>Поле 2 (необов'язково):</b> виберіть <code>.cue</code> диска Saturn. Немає диска Saturn? Залиште порожнім.</li>
+<li><b>Поле 3 (необов'язково):</b> для іспанської виберіть <code>.iso</code> європейського диска PSP.</li>
+<li><b>Output target:</b> для ПК виберіть <b>Windows / Linux PC</b>.</li>
+<li><b>Тека:</b> виберіть теку, де лежить <code>sotn.exe</code>.</li>
+<li>Перевірте рядок <b>Will write to</b>.</li>
+<li>Натисніть <b>Make Game Data</b>.</li>
+</ol>
+<p>Поле 3b (голоси) та поле 5 (FTP) можна залишити порожніми.</p>
+</div>
+
+<h3><span lang="en">Step A for Switch: SD card in the PC</span><span lang="uk">Крок A для Switch: SD-карта в комп'ютері</span></h3>
+<figure>
+<div class="shot win"><img src="img/switch.png" width="668" height="668" alt="Data Maker set to Switch SD card with drive T as the SD card">
+<i data-n="1" style="--x:24;--y:343;--w:320;--h:20"></i>
+<i data-n="2" style="--x:24;--y:367;--w:612;--h:24"></i>
+<i data-n="3" style="--x:24;--y:395;--w:290;--h:18"></i>
+</div>
+</figure>
+<div lang="en"><ol><li>Choose <b>Switch SD card</b>.</li><li>Pick the SD card drive (here <code>T:\</code>; yours has another letter).</li><li>The line must end with <code>switch\sotn-native\data\</code>.</li></ol></div>
+<div lang="uk"><ol><li>Виберіть <b>Switch SD card</b>.</li><li>Виберіть диск SD-карти (тут <code>T:\</code>; у вас буде інша літера).</li><li>Рядок має закінчуватися на <code>switch\sotn-native\data\</code>.</li></ol></div>
+
+<h3><span lang="en">Step A for Switch: send over Wi-Fi (FTP)</span><span lang="uk">Крок A для Switch: передати по Wi-Fi (FTP)</span></h3>
+<figure>
+<div class="shot win"><img src="img/ftp.png" width="668" height="668" alt="Data Maker with a Switch FTP address typed in field 5">
+<i data-n="2" style="--x:24;--y:441;--w:612;--h:24"></i>
+<i data-n="3" style="--x:24;--y:395;--w:375;--h:18"></i>
+</div>
+</figure>
+<div lang="en">
+<ol>
+<li>On the Switch, start an FTP server app. Close sotn-native if it runs.</li>
+<li>Type the address that the app shows, for example <code>192.0.2.10:5000</code>. With a login: <code>user:password@address</code>.</li>
+<li>Check the <b>Will upload to</b> line. You need no folder. Click <b>Make Game Data</b>.</li>
+</ol>
+<p>Keep the Switch awake. If the upload stops, run it again. Without a Saturn disc, Data Maker asks you to confirm. FTP sends the game data only: you still copy the <code>.nro</code> file yourself.</p>
+</div>
+<div lang="uk">
+<ol>
+<li>На Switch запустіть програму FTP-сервера. Закрийте sotn-native, якщо він запущений.</li>
+<li>Введіть адресу, яку показує програма, наприклад <code>192.0.2.10:5000</code>. З логіном: <code>user:password@адреса</code>.</li>
+<li>Перевірте рядок <b>Will upload to</b>. Тека не потрібна. Натисніть <b>Make Game Data</b>.</li>
+</ol>
+<p>Не давайте Switch заснути. Якщо передавання обірвалося, запустіть ще раз. Без диска Saturn Data Maker попросить підтвердження. FTP передає лише дані гри: файл <code>.nro</code> ви копіюєте самі.</p>
+</div>
+
+<h3><span lang="en">Step B. Wait</span><span lang="uk">Крок B. Зачекайте</span></h3>
+<figure>
+<div class="shot win"><img src="img/progress.png" width="668" height="668" alt="Data Maker at 90 percent while it stitches Saturn rooms">
+<i data-n="1" style="--x:206;--y:477;--w:438;--h:24"></i>
+<i data-n="2" style="--x:24;--y:533;--w:620;--h:126"></i>
+</div>
+</figure>
+<p lang="en">1 is the progress bar, 2 is the log. On our PC the run took about 75 seconds with all three discs. A slow PC or SD card needs more time. The bar can show 100% while the Spanish files are still in work: wait for the message window. During the Saturn part the text can say "(0 files)". That is normal. Do not close the window.</p>
+<p lang="uk">1 — смуга поступу, 2 — журнал. На нашому ПК з трьома дисками це тривало близько 75 секунд. Повільному ПК чи SD-карті треба більше часу. Смуга може показувати 100%, поки іспанські файли ще створюються: дочекайтеся вікна з повідомленням. Під час частини Saturn текст може показувати "(0 files)". Це нормально. Не закривайте вікно.</p>
+
+<h3><span lang="en">Step C. Done</span><span lang="uk">Крок C. Готово</span></h3>
+<figure>
+<div class="shot"><img src="img/done.png" width="238" height="205" alt="Data Maker Complete message: Spanish added, wrote 296 files"></div>
+</figure>
+<p lang="en">Click <b>OK</b>. "Spanish: added" means that you gave the European PSP disc. Without it, the message only says that Spanish needs that disc. That is not an error.</p>
+<p lang="uk">Натисніть <b>OK</b>. "Spanish: added" означає, що ви дали європейський диск PSP. Без нього повідомлення лише каже, що іспанській потрібен цей диск. Це не помилка.</p>
+<p lang="en">Data Maker keeps your saves, settings and music in the game folder. If you run it again, give the Saturn disc again. Without it, the Saturn rooms are replaced with PS1 files.</p>
+<p lang="uk">Data Maker не чіпає збереження, налаштування і музику в теці гри. Якщо запускаєте ще раз, знову вкажіть диск Saturn. Без нього кімнати Saturn заміняться файлами PS1.</p>
+
+<h2 id="windows">5. Windows</h2>
+<div lang="en">
+<ol>
+<li>Make a folder, for example <code>C:\Games\sotn-native</code>. Do not use <code>Program Files</code>: the game writes saves there.</li>
+<li>Extract <code>sotn-0.8.265-win64.zip</code> into it. You get <code>sotn.exe</code>.</li>
+<li>Run <a href="#maker">Data Maker</a> with target <b>Windows / Linux PC</b> and this folder.</li>
+<li>Double-click <code>sotn.exe</code>.</li>
+</ol>
+</div>
+<div lang="uk">
+<ol>
+<li>Створіть теку, наприклад <code>C:\Games\sotn-native</code>. Не беріть <code>Program Files</code>: гра пише туди збереження.</li>
+<li>Розпакуйте в неї <code>sotn-0.8.265-win64.zip</code>. З'явиться <code>sotn.exe</code>.</li>
+<li>Запустіть <a href="#maker">Data Maker</a> з ціллю <b>Windows / Linux PC</b> і цією текою.</li>
+<li>Двічі клацніть <code>sotn.exe</code>.</li>
+</ol>
+</div>
+<pre>C:\Games\sotn-native\
+  sotn.exe
+  sotn-xa.cue
+  data\
+  lang\es\      (Spanish only)</pre>
+
+<h2 id="linux">6. Linux</h2>
+<p lang="en">Put the two downloads in <code>~/Downloads</code>. Then run:</p>
+<p lang="uk">Покладіть обидва завантаження в <code>~/Downloads</code>. Потім виконайте:</p>
+<pre>mkdir -p ~/games/sotn-native
+tar xzf ~/Downloads/sotn-0.8.265-linux-x86_64.tar.gz -C ~/games/sotn-native
+tar xzf ~/Downloads/sotn-datamaker-0.8.265-linux-x86_64.tar.gz -C ~/Downloads
+~/Downloads/sotn-datamaker-0.8.265-linux-x86_64/sotn-datamaker</pre>
+<p lang="en">Data Maker asks questions in the terminal. Type a path, or drag a file into the terminal. Press Enter to skip an optional item.</p>
+<p lang="uk">Data Maker ставить запитання в терміналі. Введіть шлях або перетягніть файл у термінал. Enter пропускає необов'язковий пункт.</p>
+<pre>1. PlayStation 1 USA disc image (.cue or .bin) [required]: ~/discs/sotn.cue
+2. Sega Saturn Japan disc image (.cue or .bin) [Enter = skip]:
+3. PSP Dracula X Chronicles image (.iso or .cso) [Enter = skip]:
+4. Target: switch, windows or linux [linux]:
+5. Game folder (where sotn / sotn.exe is): ~/games/sotn-native</pre>
+<p lang="en">Start the game from its folder, with these two options. Without <code>--disk</code> there is no PlayStation music and no voices.</p>
+<p lang="uk">Запускайте гру з її теки з цими двома параметрами. Без <code>--disk</code> не буде музики і голосів PlayStation.</p>
+<pre>cd ~/games/sotn-native
+./sotn --disk sotn-xa.cue --ini sotn.ini</pre>
+<p class="mut"><span lang="en">For Switch data on Linux, answer <code>switch</code> at question 4. It then asks for an FTP address or an SD card folder.</span><span lang="uk">Щоб зробити дані для Switch у Linux, на 4-те запитання відповідайте <code>switch</code>. Далі програма запитає FTP-адресу або теку SD-карти.</span></p>
+
+<h2 id="switch">7. Nintendo Switch 1 / Switch 2</h2>
+<div class="note"><span lang="en"><b>Use the file for your console.</b> Switch 1 and Switch 2 files do not work on the other console.</span><span lang="uk"><b>Беріть файл саме для своєї консолі.</b> Файли Switch 1 і Switch 2 не працюють на іншій консолі.</span></div>
+<div lang="en">
+<ol>
+<li>Extract <code>sotn-0.8.265-switch1.zip</code> (or <code>…switch2.zip</code>). You get one <code>.nro</code> file.</li>
+<li>Copy the <code>.nro</code> to <code>switch/sotn-native/</code> on the SD card. Make the folders if they are missing. The folder name must be exactly this.</li>
+<li>Make the game data with <a href="#maker">Data Maker</a>: to the SD card, or over FTP.</li>
+<li>Eject the card safely and put it into the console.</li>
+<li>Open the Homebrew Menu in full memory mode: hold <b>R</b> while you start an installed game.</li>
+<li>Start <b>Castlevania: SOTN</b>.</li>
+</ol>
+</div>
+<div lang="uk">
+<ol>
+<li>Розпакуйте <code>sotn-0.8.265-switch1.zip</code> (або <code>…switch2.zip</code>). Усередині один файл <code>.nro</code>.</li>
+<li>Скопіюйте <code>.nro</code> у <code>switch/sotn-native/</code> на SD-карті. Якщо тек немає, створіть. Назва теки має бути саме така.</li>
+<li>Зробіть дані гри через <a href="#maker">Data Maker</a>: на SD-карту або по FTP.</li>
+<li>Безпечно вийміть карту і вставте в консоль.</li>
+<li>Відкрийте Homebrew Menu в режимі повної пам'яті: тримайте <b>R</b> під час запуску встановленої гри.</li>
+<li>Запустіть <b>Castlevania: SOTN</b>.</li>
+</ol>
+</div>
+<pre>SD:/switch/sotn-native/
+  sotn-0.8.265-switch1.nro   (or …switch2.nro)
+  sotn-xa.cue
+  data/
+  lang/es/      (Spanish only)</pre>
+
+<h2 id="start"><span lang="en">8. First start</span><span lang="uk">8. Перший запуск</span></h2>
+<div lang="en">
+<ol>
+<li>At the title screen, press <b>Start</b> (keyboard: <b>Enter</b>).</li>
+<li>Choose <b>Game start</b>. <b>Options</b> has the language (English, Ukrainian or Spanish) and the other settings. Spanish needs the <code>lang/es</code> folder from Data Maker.</li>
+<li>Choose an empty save slot, type a name, press <b>Start</b>.</li>
+</ol>
+<p><b>The port menu:</b> press <b>L3 + R3</b> (both sticks; keyboard <b>1</b> + <b>2</b>). It has display, sound, controls, cheats and <b>Exit game</b>. On a PC, <b>F11</b> switches window and fullscreen. <b>Esc</b> leaves fullscreen; in a window, <b>Esc</b> closes the game.</p>
+</div>
+<div lang="uk">
+<ol>
+<li>На титульному екрані натисніть <b>Start</b> (клавіатура: <b>Enter</b>).</li>
+<li>Виберіть <b>Game start</b>. У <b>Options</b> є мова (англійська, українська або іспанська) та інші налаштування. Іспанській потрібна тека <code>lang/es</code> від Data Maker.</li>
+<li>Виберіть порожній слот, введіть ім'я, натисніть <b>Start</b>.</li>
+</ol>
+<p><b>Меню порту:</b> натисніть <b>L3 + R3</b> (обидва стіки; клавіатура <b>1</b> + <b>2</b>). Там екран, звук, керування, чити і <b>Exit game</b>. На ПК <b>F11</b> перемикає вікно і повний екран. <b>Esc</b> виходить з повного екрана; у вікні <b>Esc</b> закриває гру.</p>
+</div>
+<table>
+<tr><th>PlayStation</th><th><span lang="en">Keyboard</span><span lang="uk">Клавіатура</span></th><th>Xbox pad</th><th>Switch</th></tr>
+<tr><td>Cross / Circle</td><td>X / D</td><td>A / B</td><td>B / A</td></tr>
+<tr><td>Square / Triangle</td><td>Z / S</td><td>X / Y</td><td>Y / X</td></tr>
+<tr><td>L1 / R1</td><td>Q / R</td><td>LB / RB</td><td>L / R</td></tr>
+<tr><td>L2 / R2</td><td>W / E</td><td>LT / RT</td><td>ZL / ZR</td></tr>
+<tr><td>Start / Select</td><td>Enter / Backspace</td><td>Menu / View</td><td>+ / −</td></tr>
+</table>
+
+<h2 id="errors"><span lang="en">9. Errors and fixes</span><span lang="uk">9. Помилки та рішення</span></h2>
+<p lang="en">The messages are in English, as the programs show them.</p>
+<p lang="uk">Повідомлення англійською, так їх показують програми.</p>
+<figure>
+<div class="shot"><img src="img/missing-ps1.png" width="418" height="159" alt="Message: please select your PlayStation 1 USA disc image"></div>
+<figcaption><span lang="en">Field 1 is empty. Pick the PS1 <code>.cue</code> file.</span><span lang="uk">Поле 1 порожнє. Виберіть <code>.cue</code> диска PS1.</span></figcaption>
+</figure>
+<table>
+<tr><th><span lang="en">Message or problem</span><span lang="uk">Повідомлення чи проблема</span></th><th><span lang="en">What to do</span><span lang="uk">Що робити</span></th></tr>
+<tr><td><code>missing .bin file "…" next to ….cue</code></td><td><span lang="en">Put the <code>.cue</code> and all its <code>.bin</code> files in one folder. Use the original names.</span><span lang="uk">Покладіть <code>.cue</code> і всі його <code>.bin</code> в одну теку з оригінальними назвами.</span></td></tr>
+<tr><td><code>wrong PlayStation disc: found …</code></td><td><span lang="en">You need the USA disc, <code>SLUS-00067</code>.</span><span lang="uk">Потрібен диск USA, <code>SLUS-00067</code>.</span></td></tr>
+<tr><td><code>compressed or unsupported disc format (…)</code></td><td><span lang="en">Unpack the archive, or convert CHD to <code>.cue</code>/<code>.bin</code>.</span><span lang="uk">Розпакуйте архів або перетворіть CHD на <code>.cue</code>/<code>.bin</code>.</span></td></tr>
+<tr><td><code>not a valid ISO 9660 PlayStation disc image</code><br><code>… has no CD-ROM data track</code></td><td><span lang="en">Pick the <code>.cue</code> or Track 1, not Track 2 (audio).</span><span lang="uk">Виберіть <code>.cue</code> або Track 1, а не Track 2 (аудіо).</span></td></tr>
+<tr><td><code>… uses 2048-byte cooked sectors (.iso)</code></td><td><span lang="en">Copy the disc again as raw <code>.cue</code>/<code>.bin</code>.</span><span lang="uk">Скопіюйте диск ще раз як raw <code>.cue</code>/<code>.bin</code>.</span></td></tr>
+<tr><td><code>this is a Sega Saturn disc image; select it in …</code><br><code>this is a PSP disc image; select it in …</code></td><td><span lang="en">The disc is in the wrong field. Move it.</span><span lang="uk">Диск не в тому полі. Перенесіть його.</span></td></tr>
+<tr><td><code>bad or incomplete PS1 US dump: missing …</code><br><code>truncated or bad disc dump: …</code></td><td><span lang="en">The copy is damaged. Clean the disc and copy it again.</span><span lang="uk">Копія пошкоджена. Почистіть диск і скопіюйте ще раз.</span></td></tr>
+<tr><td><code>This Saturn image is modified …</code></td><td><span lang="en">Fan patches and translations are not accepted. Use the original Japanese disc. The PS1 data is still made.</span><span lang="uk">Фанатські патчі й переклади не приймаються. Потрібен оригінальний японський диск. Дані PS1 усе одно створяться.</span></td></tr>
+<tr><td><code>wrong Sega Saturn disc: found …</code></td><td><span lang="en">You need the Japanese disc <code>T-9527G</code>.</span><span lang="uk">Потрібен японський диск <code>T-9527G</code>.</span></td></tr>
+<tr><td><code>missing helper … next to sotn-datamaker</code><br><code>ffmpeg is required …</code></td><td><span lang="en">Extract the whole zip into one folder. Run the program from there. An antivirus can remove a file: check it.</span><span lang="uk">Розпакуйте весь zip в одну теку і запускайте звідти. Антивірус міг видалити файл: перевірте.</span></td></tr>
+<tr><td><code>Please select where to write the game data …</code></td><td><span lang="en">Fill the folder field, or the FTP field.</span><span lang="uk">Заповніть поле теки або поле FTP.</span></td></tr>
+<tr><td><code>cannot create output folder …</code></td><td><span lang="en">Pick a folder where you can write. Check that the SD card is not locked.</span><span lang="uk">Виберіть теку з правом запису. Перевірте, що SD-карта не заблокована.</span></td></tr>
+<tr><td><code>cannot connect to FTP …</code><br><code>FTP … login as … failed</code><br><code>FTP upload of … failed twice</code></td><td><span lang="en">Start the FTP server on the Switch. Check the address and login. Use one Wi-Fi network. Keep the Switch awake and run again.</span><span lang="uk">Запустіть FTP-сервер на Switch. Перевірте адресу й логін. Одна Wi-Fi мережа. Не давайте Switch заснути і повторіть.</span></td></tr>
+<tr><td><code>Warning: Spanish was not made (see the log).</code></td><td><span lang="en">The first Data Maker 0.8.265 had this bug. Download Data Maker again and run it again.</span><span lang="uk">Перший Data Maker 0.8.265 мав цю помилку. Завантажте Data Maker ще раз і запустіть знову.</span></td></tr>
+<tr><td><code>Warning: existing Saturn files remain in data/ …</code></td><td><span lang="en">You ran without the Saturn disc. Run again and add it.</span><span lang="uk">Запуск був без диска Saturn. Запустіть ще раз і вкажіть його.</span></td></tr>
+<tr><td><code>Game data not found: data/BIN/F_TITLE0.BIN</code></td><td><span lang="en">The <code>data</code> folder must be next to <code>sotn.exe</code>. Run Data Maker again with that folder.</span><span lang="uk">Тека <code>data</code> має бути поруч із <code>sotn.exe</code>. Запустіть Data Maker ще раз із цією текою.</span></td></tr>
+<tr><td><span lang="en">Switch: the game returns to the Homebrew Menu at once</span><span lang="uk">Switch: гра одразу повертає в Homebrew Menu</span></td><td><span lang="en">Check <code>switch/sotn-native/data/</code>. Check that the <code>.nro</code> is for your console. Read <code>sotn.log</code> in that folder.</span><span lang="uk">Перевірте <code>switch/sotn-native/data/</code>. Перевірте, що <code>.nro</code> для вашої консолі. Прочитайте <code>sotn.log</code> у тій теці.</span></td></tr>
+<tr><td><span lang="en">The window does not open</span><span lang="uk">Вікно не відкривається</span></td><td><span lang="en">Update the video driver (OpenGL 3.3). Read <code>sotn.log</code>.</span><span lang="uk">Оновіть відеодрайвер (OpenGL 3.3). Прочитайте <code>sotn.log</code>.</span></td></tr>
+<tr><td><span lang="en">No disc music</span><span lang="uk">Немає музики з диска</span></td><td><span lang="en">Windows: check that <code>data\SD\XA_STR1</code> and <code>sotn-xa.cue</code> exist. Linux: start with <code>--disk sotn-xa.cue</code>.</span><span lang="uk">Windows: перевірте, чи є <code>data\SD\XA_STR1</code> і <code>sotn-xa.cue</code>. Linux: запускайте з <code>--disk sotn-xa.cue</code>.</span></td></tr>
+</table>
+<p lang="en">Still stuck? Open an <a href="https://github.com/rashevskyv/sotn-decomp/issues">issue on GitHub</a> with <code>sotn.log</code> and <code>sotn.prev.log</code> (they are next to the game). <b>Never send game data or disc images.</b></p>
+<p lang="uk">Не виходить? Створіть <a href="https://github.com/rashevskyv/sotn-decomp/issues">issue на GitHub</a> і додайте <code>sotn.log</code> та <code>sotn.prev.log</code> (вони поруч із грою). <b>Ніколи не надсилайте дані гри чи образи дисків.</b></p>
+
+<footer>
+<span lang="en">Fan project. Not affiliated with Konami. Castlevania is a trademark of its owner. No game data is distributed here.</span>
+<span lang="uk">Фанатський проєкт. Не пов'язаний з Konami. Castlevania — торгова марка власника. Дані гри тут не поширюються.</span>
+</footer>
+</main>
+
+<script>
+(function(){
+  var d=document.documentElement,b=document.getElementById('langbtn');
+  function set(l){d.lang=d.dataset.lang=l;b.textContent=l==='en'?'Українська':'English';}
+  var s=location.search.indexOf('lang=uk')>-1?'uk':null;
+  try{s=s||localStorage.getItem('sotn-lang');}catch(e){}
+  set(s==='uk'?'uk':'en');
+  b.onclick=function(){var l=d.dataset.lang==='en'?'uk':'en';set(l);try{localStorage.setItem('sotn-lang',l);}catch(e){}};
+})();
+</script>
+</body>
+</html>
