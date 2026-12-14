@@ -188,7 +188,7 @@ sotn-datamaker.exe --ps1 D:\discs\sotn.cue --ftp 192.0.2.10:5000 --ftp-user me -
 }
 ```
 
-На Linux: `"command": "/home/you/sotn-datamaker/sotn-datamaker"`.
+На Linux: `"command": "/opt/sotn-datamaker/sotn-datamaker"`.
 
 Потім попросіть, наприклад:
 

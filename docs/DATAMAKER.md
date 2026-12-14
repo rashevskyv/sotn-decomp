@@ -187,7 +187,7 @@ Add it to the client configuration (Claude Desktop, Claude Code `.mcp.json`, and
 }
 ```
 
-On Linux, set `"command": "/home/you/sotn-datamaker/sotn-datamaker"`.
+On Linux, set `"command": "/opt/sotn-datamaker/sotn-datamaker"`.
 
 Then ask, for example:
 
