@@ -85,6 +85,29 @@ static int TeleportDoorSide(void) {
     return RoomMusic_DoorSide(sides);
 }
 
+// A teleport chamber has no music of its own and the loading corridor fades the
+// area's out: the track he came with goes on in the chamber, as in a save room
+static void ChamberMusic(bool chamber) {
+    static s32 track; // the last one heard outside a chamber
+    static bool started;
+    if (!chamber) {
+        started = false;
+        if (g_PlayingXaBgmId != 0 && !RoomMusic_XaIsOneShot()) {
+            track = g_PlayingXaBgmId + 0x300;
+        }
+        return;
+    }
+    // once a visit, after the fade out and the load are over
+    if (!started && !stopMusicFlag && !g_IsUsingCd &&
+        !g_CdSoundCommandQueuePos) {
+        started = true;
+        if (!g_PlayingXaBgmId && track) {
+            currentMusicId = track;
+            PlaySfx(track);
+        }
+    }
+}
+
 void RoomMusic_Update(void) {
     bool play = g_GameState == Game_Play;
     bool pause = play && (PortMenu_IsOpen() ||
@@ -95,6 +118,9 @@ void RoomMusic_Update(void) {
     // stopMusicFlag: silent since a load; the exit track must start clear
     bool save = in_save && !stopMusicFlag;
     int door = play ? TeleportDoorSide() : 0;
+    if (play) {
+        ChamberMusic(door != 0);
+    }
     HoldVoice(play && g_GameEngineStep == Engine_0x70 &&
               RoomMusic_VoiceHeld());
     const RoomSound mix = RoomMusic_Mix(

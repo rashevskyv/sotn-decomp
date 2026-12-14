@@ -1360,7 +1360,7 @@ bool StatusPause(s32 arg0) {
 // the Bible 1 px right of it, owner 2026-11-29)
 static const u8 g_HudSubRect[10][3] = {
     {9, 30, 16}, {8, 30, 16}, {7, 29, 17}, {7, 29, 17}, {8, 31, 15},
-    {9, 30, 16}, {8, 30, 16}, {3, 23, 26}, {8, 30, 14}, {8, 30, 15},
+    {9, 30, 16}, {6, 28, 20}, {8, 29, 16}, {8, 30, 14}, {8, 30, 15},
 };
 // the third-hand item: 16x16 right of the frame
 #define HUD_THIRD_HAND_X 90
