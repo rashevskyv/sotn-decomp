@@ -89,21 +89,24 @@ static int TeleportDoorSide(void) {
 // area's out: the track he came with goes on in the chamber, as in a save room
 static void ChamberMusic(bool chamber) {
     static s32 track; // the last one heard outside a chamber
-    static bool started;
+    static s32 seen;  // the stage and cell of the chamber that was served
     if (!chamber) {
-        started = false;
+        seen = 0;
         if (g_PlayingXaBgmId != 0 && !RoomMusic_XaIsOneShot()) {
             track = g_PlayingXaBgmId + 0x300;
         }
         return;
     }
-    // once a visit, after the fade out and the load are over
-    if (!started && !stopMusicFlag && !g_IsUsingCd &&
-        !g_CdSoundCommandQueuePos) {
-        started = true;
+    // once a visit, after a load and its fade out: the fade of the way out
+    // does not start it again
+    const s32 here =
+        (g_StageId + 1) << 16 | g_Tilemap.left << 8 | g_Tilemap.top;
+    if (seen != here && !g_IsUsingCd && !g_CdSoundCommandQueuePos) {
+        seen = here;
         if (!g_PlayingXaBgmId && track) {
             currentMusicId = track;
             PlaySfx(track);
+            stopMusicFlag = false;
         }
     }
 }
