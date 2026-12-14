@@ -57,9 +57,10 @@ footer{margin:3em 0 2em;color:var(--mut);font-size:.88rem}
 
 <nav><div>
 <a href="#need"><span lang="en">Needs</span><span lang="uk">Що треба</span></a>
-<a href="#discs"><span lang="en">Discs</span><span lang="uk">Диски</span></a>
+<a href="#discs"><span lang="en">Formats</span><span lang="uk">Формати</span></a>
 <a href="#download"><span lang="en">Download</span><span lang="uk">Завантаження</span></a>
 <a href="#maker">Data Maker</a>
+<a href="#agent"><span lang="en">AI agent</span><span lang="uk">ШІ-агент</span></a>
 <a href="#windows">Windows</a>
 <a href="#linux">Linux</a>
 <a href="#switch">Switch</a>
@@ -85,6 +86,7 @@ footer{margin:3em 0 2em;color:var(--mut);font-size:.88rem}
 <main>
 
 <h2 id="need"><span lang="en">1. What you need</span><span lang="uk">1. Що потрібно</span></h2>
+<p><b><span lang="en">No game data is included. You supply your own disc images.</span><span lang="uk">Ігрових даних тут немає. Образи дисків ви надаєте самі.</span></b></p>
 <div lang="en">
 <ul>
 <li><b>Required:</b> your own <i>Symphony of the Night</i> disc for PlayStation 1, <b>USA</b> version, <code>SLUS-00067</code>. European and Japanese PS1 discs do not work.</li>
@@ -110,44 +112,34 @@ footer{margin:3em 0 2em;color:var(--mut);font-size:.88rem}
 <div class="note"><b>Диск PSP:</b> європейський диск дає іспанську. Додаткові японські та англійські (PSP) голоси потребують ще двох файлів "voice manifest". Цих файлів немає в завантаженні.</div>
 </div>
 
-<h2 id="discs"><span lang="en">2. Copy your own discs to files</span><span lang="uk">2. Скопіюйте власні диски у файли</span></h2>
-<div lang="en">
-<p>A <b>disc image</b> is a copy of a disc as files. Copy only discs that you own. Check what your local law allows. We do not share games and give no links to them.</p>
-<h3>PlayStation 1 (required) and Saturn</h3>
-<p>You need a PC with a CD/DVD drive. The result must be a <b>.cue</b> file plus one or more <b>.bin</b> files. A plain <code>.iso</code> of a PS1 disc does not work, because it loses sound and video.</p>
+<h2 id="discs"><span lang="en">2. Disc image formats</span><span lang="uk">2. Формати образів дисків</span></h2>
+<p><span lang="en">Give Data Maker the file you have. It reads the contents, so the file name does not matter.</span><span lang="uk">Дайте Data Maker той файл, який маєте. Програма читає вміст, тож назва файла не важлива.</span></p>
+<table>
+<tr><th><span lang="en">Format</span><span lang="uk">Формат</span></th><th>PlayStation 1</th><th>Saturn</th><th>PSP</th></tr>
+<tr><td><span lang="en"><code>.cue</code> + data track (<code>.bin</code> or <code>.iso</code>); audio tracks in any format</span><span lang="uk"><code>.cue</code> + доріжка даних (<code>.bin</code> або <code>.iso</code>); аудіодоріжки в будь-якому форматі</span></td><td><span lang="en">yes</span><span lang="uk">так</span></td><td><span lang="en">yes</span><span lang="uk">так</span></td><td><span lang="en">no</span><span lang="uk">ні</span></td></tr>
+<tr><td><span lang="en">One raw <code>.bin</code> / <code>.iso</code> (2352-byte sectors)</span><span lang="uk">Один сирий <code>.bin</code> / <code>.iso</code> (сектори 2352 байти)</span></td><td><span lang="en">yes</span><span lang="uk">так</span></td><td><span lang="en">yes</span><span lang="uk">так</span></td><td><span lang="en">no</span><span lang="uk">ні</span></td></tr>
+<tr><td><span lang="en">Plain <code>.iso</code> (2048-byte sectors)</span><span lang="uk">Звичайний <code>.iso</code> (сектори 2048 байтів)</span></td><td><b><span lang="en">no</span><span lang="uk">ні</span></b></td><td><span lang="en">yes</span><span lang="uk">так</span></td><td><span lang="en">yes</span><span lang="uk">так</span></td></tr>
+<tr><td><code>.img</code> + <code>.ccd</code>, <code>.mdf</code> + <code>.mds</code>, <code>.nrg</code>, <code>.cdi</code></td><td><span lang="en">yes</span><span lang="uk">так</span></td><td><span lang="en">yes</span><span lang="uk">так</span></td><td>—</td></tr>
+<tr><td><code>.chd</code></td><td><span lang="en">yes</span><span lang="uk">так</span></td><td><span lang="en">yes</span><span lang="uk">так</span></td><td><span lang="en">yes</span><span lang="uk">так</span></td></tr>
+<tr><td><code>.ecm</code></td><td><span lang="en">yes</span><span lang="uk">так</span></td><td><span lang="en">yes</span><span lang="uk">так</span></td><td>—</td></tr>
+<tr><td><span lang="en"><code>.pbp</code> made by a PS1-to-PSP converter</span><span lang="uk"><code>.pbp</code> від конвертера PS1-у-PSP</span></td><td><span lang="en">yes</span><span lang="uk">так</span></td><td><span lang="en">no</span><span lang="uk">ні</span></td><td><span lang="en">no</span><span lang="uk">ні</span></td></tr>
+<tr><td><code>.cso</code>, <code>.zso</code></td><td><span lang="en">no</span><span lang="uk">ні</span></td><td><span lang="en">yes</span><span lang="uk">так</span></td><td><span lang="en">yes</span><span lang="uk">так</span></td></tr>
+<tr><td><span lang="en"><code>.zip</code>, <code>.7z</code>, <code>.rar</code> with one disc in a format above</span><span lang="uk"><code>.zip</code>, <code>.7z</code>, <code>.rar</code> з одним диском у форматі вище</span></td><td><span lang="en">yes</span><span lang="uk">так</span></td><td><span lang="en">yes</span><span lang="uk">так</span></td><td><span lang="en">yes</span><span lang="uk">так</span></td></tr>
+</table>
 <ul>
-<li><b>Windows, simple:</b> ImgBurn. Choose <b>Create image file from disc</b>.</li>
-<li><b>Most exact:</b> Redumper, or its window version MPF (Media Preservation Frontend). Some drives work much better than others.</li>
-<li><b>Linux:</b> the <code>cdrdao</code> package:</li>
+<li><span lang="en">— means: not a usual PSP format, and not tested.</span><span lang="uk">— означає: для PSP такий формат не типовий, і його не перевіряли.</span></li>
+<li><span lang="en">A PlayStation image with 2048-byte sectors lost the sound and video of the disc. Data Maker refuses it.</span><span lang="uk">Образ PlayStation із секторами 2048 байтів втратив звук і відео диска. Data Maker його не приймає.</span></li>
+<li><span lang="en">An official PlayStation 1 download from the PSN store (encrypted <code>.pbp</code>) cannot be read.</span><span lang="uk">Офіційну PS1-гру з магазину PSN (зашифрований <code>.pbp</code>) прочитати не можна.</span></li>
+<li><span lang="en">Data Maker unpacks archives into the temporary folder of your system and deletes them after. Keep about 2 GB free there.</span><span lang="uk">Data Maker розпаковує архіви в тимчасову теку системи і потім видаляє. Тримайте там близько 2 ГБ вільними.</span></li>
+<li><span lang="en">Archives with a password are not supported.</span><span lang="uk">Архіви з паролем не підтримуються.</span></li>
 </ul>
-<pre>cdrdao read-cd --read-raw --datafile sotn.bin --device /dev/sr0 sotn.toc
-toc2cue sotn.toc sotn.cue</pre>
-<p>Keep the <code>.cue</code> and all its <code>.bin</code> files in one folder. Do not rename them. If you have a <code>.zip</code>, <code>.7z</code> or <code>.rar</code>, unpack it first. If you have a <code>.chd</code>, convert it: <code>chdman extractcd -i game.chd -o game.cue</code>.</p>
-<h3>PSP (optional)</h3>
-<p>A PSP with custom firmware can show the disc to the PC: press <b>Select</b> on the home screen, set the USB device to <b>UMD Disc</b>, connect USB, and copy the <code>.iso</code> file that appears.</p>
-</div>
-<div lang="uk">
-<p><b>Образ диска</b> — це копія диска у вигляді файлів. Копіюйте лише диски, якими володієте. Перевірте, що дозволяє закон вашої країни. Ми не поширюємо ігри і не даємо посилань на них.</p>
-<h3>PlayStation 1 (обов'язково) і Saturn</h3>
-<p>Потрібен ПК з приводом CD/DVD. Результат — файл <b>.cue</b> і один або кілька файлів <b>.bin</b>. Звичайний <code>.iso</code> диска PS1 не підходить, бо в ньому губляться звук і відео.</p>
-<ul>
-<li><b>Windows, просто:</b> ImgBurn. Виберіть <b>Create image file from disc</b>.</li>
-<li><b>Найточніше:</b> Redumper або його віконна версія MPF (Media Preservation Frontend). Деякі приводи працюють значно краще за інші.</li>
-<li><b>Linux:</b> пакет <code>cdrdao</code>:</li>
-</ul>
-<pre>cdrdao read-cd --read-raw --datafile sotn.bin --device /dev/sr0 sotn.toc
-toc2cue sotn.toc sotn.cue</pre>
-<p>Тримайте <code>.cue</code> і всі його <code>.bin</code> в одній теці. Не перейменовуйте їх. Якщо у вас <code>.zip</code>, <code>.7z</code> або <code>.rar</code>, спершу розпакуйте. Якщо <code>.chd</code>, перетворіть: <code>chdman extractcd -i game.chd -o game.cue</code>.</p>
-<h3>PSP (необов'язково)</h3>
-<p>PSP з кастомною прошивкою може показати диск комп'ютеру: натисніть <b>Select</b> на головному екрані, виберіть USB-пристрій <b>UMD Disc</b>, під'єднайте USB і скопіюйте файл <code>.iso</code>, що з'явиться.</p>
-</div>
 
 <h2 id="download"><span lang="en">3. Download</span><span lang="uk">3. Завантажте</span></h2>
 <p><span lang="en">You need <b>two</b> files: Data Maker, and the game for your platform.</span><span lang="uk">Потрібні <b>два</b> файли: Data Maker і гра для вашої платформи.</span></p>
 <h3>Data Maker</h3>
 <div class="dl">
-<a class="dm" href="https://github.com/rashevskyv/sotn-decomp/releases/download/v0.8.265/sotn-datamaker-0.8.265-win64.zip"><b>Data Maker — Windows</b><small>sotn-datamaker-0.8.265-win64.zip · 36 MB</small></a>
-<a class="dm" href="https://github.com/rashevskyv/sotn-decomp/releases/download/v0.8.265/sotn-datamaker-0.8.265-linux-x86_64.tar.gz"><b>Data Maker — Linux</b><small>sotn-datamaker-0.8.265-linux-x86_64.tar.gz · 31 MB</small></a>
+<a class="dm" href="https://github.com/rashevskyv/sotn-decomp/releases/download/v0.8.265/sotn-datamaker-0.8.265-win64.zip"><b>Data Maker — Windows</b><small>sotn-datamaker-0.8.265-win64.zip · 38 MB</small></a>
+<a class="dm" href="https://github.com/rashevskyv/sotn-decomp/releases/download/v0.8.265/sotn-datamaker-0.8.265-linux-x86_64.tar.gz"><b>Data Maker — Linux</b><small>sotn-datamaker-0.8.265-linux-x86_64.tar.gz · 33 MB</small></a>
 </div>
 <h3><span lang="en">The game</span><span lang="uk">Гра</span></h3>
 <div class="dl">
@@ -180,9 +172,9 @@ toc2cue sotn.toc sotn.cue</pre>
 </figure>
 <div lang="en">
 <ol>
-<li><b>Field 1, Browse:</b> pick the <code>.cue</code> file of your PS1 disc.</li>
-<li><b>Field 2 (optional):</b> pick the <code>.cue</code> of your Saturn disc. No Saturn disc? Leave it empty.</li>
-<li><b>Field 3 (optional):</b> for Spanish, pick the <code>.iso</code> of your European PSP disc.</li>
+<li><b>Field 1, Browse:</b> pick the image of your PS1 disc (<code>.cue</code>, <code>.chd</code>, <code>.zip</code> or another format).</li>
+<li><b>Field 2 (optional):</b> pick the image of your Saturn disc. No Saturn disc? Leave it empty.</li>
+<li><b>Field 3 (optional):</b> for Spanish, pick the image of your European PSP disc.</li>
 <li><b>Output target:</b> for a PC, choose <b>Windows / Linux PC</b>.</li>
 <li><b>Folder:</b> pick the folder where <code>sotn.exe</code> is.</li>
 <li>Check the <b>Will write to</b> line.</li>
@@ -192,9 +184,9 @@ toc2cue sotn.toc sotn.cue</pre>
 </div>
 <div lang="uk">
 <ol>
-<li><b>Поле 1, Browse:</b> виберіть файл <code>.cue</code> вашого диска PS1.</li>
-<li><b>Поле 2 (необов'язково):</b> виберіть <code>.cue</code> диска Saturn. Немає диска Saturn? Залиште порожнім.</li>
-<li><b>Поле 3 (необов'язково):</b> для іспанської виберіть <code>.iso</code> європейського диска PSP.</li>
+<li><b>Поле 1, Browse:</b> виберіть образ вашого диска PS1 (<code>.cue</code>, <code>.chd</code>, <code>.zip</code> чи інший формат).</li>
+<li><b>Поле 2 (необов'язково):</b> виберіть образ диска Saturn. Немає диска Saturn? Залиште порожнім.</li>
+<li><b>Поле 3 (необов'язково):</b> для іспанської виберіть образ європейського диска PSP.</li>
 <li><b>Output target:</b> для ПК виберіть <b>Windows / Linux PC</b>.</li>
 <li><b>Тека:</b> виберіть теку, де лежить <code>sotn.exe</code>.</li>
 <li>Перевірте рядок <b>Will write to</b>.</li>
@@ -245,8 +237,8 @@ toc2cue sotn.toc sotn.cue</pre>
 <i data-n="2" style="--x:24;--y:533;--w:620;--h:126"></i>
 </div>
 </figure>
-<p lang="en">1 is the progress bar, 2 is the log. On our PC the run took about 75 seconds with all three discs. A slow PC or SD card needs more time. The bar can show 100% while the Spanish files are still in work: wait for the message window. During the Saturn part the text can say "(0 files)". That is normal. Do not close the window.</p>
-<p lang="uk">1 — смуга поступу, 2 — журнал. На нашому ПК з трьома дисками це тривало близько 75 секунд. Повільному ПК чи SD-карті треба більше часу. Смуга може показувати 100%, поки іспанські файли ще створюються: дочекайтеся вікна з повідомленням. Під час частини Saturn текст може показувати "(0 files)". Це нормально. Не закривайте вікно.</p>
+<p lang="en">1 is the progress bar, 2 is the log. On our PC the run took about 2 minutes with all three discs. A slow PC or SD card needs more time. The bar can show 100% while the Spanish files are still in work: wait for the message window. During the Saturn part the text can say "(0 files)". That is normal. Do not close the window.</p>
+<p lang="uk">1 — смуга поступу, 2 — журнал. На нашому ПК з трьома дисками це тривало близько 2 хвилин. Повільному ПК чи SD-карті треба більше часу. Смуга може показувати 100%, поки іспанські файли ще створюються: дочекайтеся вікна з повідомленням. Під час частини Saturn текст може показувати "(0 files)". Це нормально. Не закривайте вікно.</p>
 
 <h3><span lang="en">Step C. Done</span><span lang="uk">Крок C. Готово</span></h3>
 <figure>
@@ -256,6 +248,22 @@ toc2cue sotn.toc sotn.cue</pre>
 <p lang="uk">Натисніть <b>OK</b>. "Spanish: added" означає, що ви дали європейський диск PSP. Без нього повідомлення лише каже, що іспанській потрібен цей диск. Це не помилка.</p>
 <p lang="en">Data Maker keeps your saves, settings and music in the game folder. If you run it again, give the Saturn disc again. Without it, the Saturn rooms are replaced with PS1 files.</p>
 <p lang="uk">Data Maker не чіпає збереження, налаштування і музику в теці гри. Якщо запускаєте ще раз, знову вкажіть диск Saturn. Без нього кімнати Saturn заміняться файлами PS1.</p>
+
+<h2 id="agent"><span lang="en">Or let an AI agent do it (MCP)</span><span lang="uk">Або доручіть це ШІ-агенту (MCP)</span></h2>
+<p><span lang="en">Data Maker is also an MCP server. An AI agent that supports MCP (for example Claude Desktop or Claude Code) can find your disc images, check them, build the game folder, verify it and tell you how to start.</span><span lang="uk">Data Maker також є MCP-сервером. ШІ-агент із підтримкою MCP (наприклад, Claude Desktop або Claude Code) може знайти ваші образи, перевірити їх, створити теку гри, перевірити її та пояснити, як запустити.</span></p>
+<p><span lang="en">Add this to the configuration of your client. Use the real path of the program. On Linux the command is the path of <code>sotn-datamaker</code>.</span><span lang="uk">Додайте це в налаштування вашого клієнта. Вкажіть справжній шлях до програми. У Linux команда — це шлях до <code>sotn-datamaker</code>.</span></p>
+<pre>{
+  "mcpServers": {
+    "sotn-datamaker": {
+      "command": "C:\\Tools\\sotn-datamaker\\sotn-datamaker.exe",
+      "args": ["--mcp"]
+    }
+  }
+}</pre>
+<p><span lang="en">Then ask, for example:</span><span lang="uk">Потім попросіть, наприклад:</span></p>
+<pre lang="en">My discs are in D:\discs. Make me the game for Windows in D:\games\sotn-native.</pre>
+<pre lang="uk">Мої диски в D:\discs. Зроби мені гру для Windows у D:\games\sotn-native.</pre>
+<p class="mut"><span lang="en">The server reads and writes only the paths the agent gives, plus its own temporary folders. It never fetches disc images, and it downloads the game program only when you ask. The agent and its AI service see your file names, and an FTP password if you give it one.</span><span lang="uk">Сервер читає й пише лише за шляхами, які дає агент, і у власних тимчасових теках. Образи дисків він не завантажує, а програму гри — лише коли ви просите. Агент і його ШІ-сервіс бачать назви ваших файлів і пароль FTP, якщо ви його дасте.</span></p>
 
 <h2 id="windows">5. Windows</h2>
 <div lang="en">
@@ -289,9 +297,9 @@ tar xzf ~/Downloads/sotn-datamaker-0.8.265-linux-x86_64.tar.gz -C ~/Downloads
 ~/Downloads/sotn-datamaker-0.8.265-linux-x86_64/sotn-datamaker</pre>
 <p lang="en">Data Maker asks questions in the terminal. Type a path, or drag a file into the terminal. Press Enter to skip an optional item.</p>
 <p lang="uk">Data Maker ставить запитання в терміналі. Введіть шлях або перетягніть файл у термінал. Enter пропускає необов'язковий пункт.</p>
-<pre>1. PlayStation 1 USA disc image (.cue or .bin) [required]: ~/discs/sotn.cue
-2. Sega Saturn Japan disc image (.cue or .bin) [Enter = skip]:
-3. PSP Dracula X Chronicles image (.iso or .cso) [Enter = skip]:
+<pre>1. PlayStation 1 USA disc image (.cue, .bin, .chd, .zip ...) [required]: ~/discs/sotn.cue
+2. Sega Saturn Japan disc image (.cue, .bin, .chd, .zip ...) [Enter = skip]:
+3. PSP Dracula X Chronicles image (.iso, .cso, .chd, .zip ...) [Enter = skip]:
 4. Target: switch, windows or linux [linux]:
 5. Game folder (where sotn / sotn.exe is): ~/games/sotn-native</pre>
 <p lang="en">Start the game from its folder, with these two options. Without <code>--disk</code> there is no PlayStation music and no voices.</p>
@@ -359,15 +367,18 @@ tar xzf ~/Downloads/sotn-datamaker-0.8.265-linux-x86_64.tar.gz -C ~/Downloads
 <p lang="uk">Повідомлення англійською, так їх показують програми.</p>
 <figure>
 <div class="shot"><img src="img/missing-ps1.png" width="418" height="159" alt="Message: please select your PlayStation 1 USA disc image"></div>
-<figcaption><span lang="en">Field 1 is empty. Pick the PS1 <code>.cue</code> file.</span><span lang="uk">Поле 1 порожнє. Виберіть <code>.cue</code> диска PS1.</span></figcaption>
+<figcaption><span lang="en">Field 1 is empty. Pick the image of your PS1 disc.</span><span lang="uk">Поле 1 порожнє. Виберіть образ диска PS1.</span></figcaption>
 </figure>
 <table>
 <tr><th><span lang="en">Message or problem</span><span lang="uk">Повідомлення чи проблема</span></th><th><span lang="en">What to do</span><span lang="uk">Що робити</span></th></tr>
 <tr><td><code>missing .bin file "…" next to ….cue</code></td><td><span lang="en">Put the <code>.cue</code> and all its <code>.bin</code> files in one folder. Use the original names.</span><span lang="uk">Покладіть <code>.cue</code> і всі його <code>.bin</code> в одну теку з оригінальними назвами.</span></td></tr>
 <tr><td><code>wrong PlayStation disc: found …</code></td><td><span lang="en">You need the USA disc, <code>SLUS-00067</code>.</span><span lang="uk">Потрібен диск USA, <code>SLUS-00067</code>.</span></td></tr>
-<tr><td><code>compressed or unsupported disc format (…)</code></td><td><span lang="en">Unpack the archive, or convert CHD to <code>.cue</code>/<code>.bin</code>.</span><span lang="uk">Розпакуйте архів або перетворіть CHD на <code>.cue</code>/<code>.bin</code>.</span></td></tr>
+<tr><td><code>no disc image inside the archive</code><br><code>the archive holds more than one disc</code><br><code>the archive is password protected</code></td><td><span lang="en">Unpack it yourself and select the disc image you need.</span><span lang="uk">Розпакуйте самі й виберіть потрібний образ.</span></td></tr>
+<tr><td><code>cannot replace … Access is denied</code></td><td><span lang="en">Close the game and media players that use the folder. Check your antivirus and Controlled folder access, or choose a short folder such as <code>C:\sotn</code>. Run again.</span><span lang="uk">Закрийте гру та медіаплеєри, що використовують теку. Перевірте антивірус і «Контрольований доступ до тек» або виберіть коротку теку, наприклад <code>C:\sotn</code>. Запустіть ще раз.</span></td></tr>
+<tr><td><code>cannot unpack into the temporary folder …</code></td><td><span lang="en">Free about 2 GB on the system drive and run again.</span><span lang="uk">Звільніть близько 2 ГБ на системному диску і запустіть ще раз.</span></td></tr>
+<tr><td><code>this is an encrypted official PSN … PBP</code></td><td><span lang="en">This file cannot be read. Use an image of your own disc.</span><span lang="uk">Цей файл прочитати не можна. Візьміть образ власного диска.</span></td></tr>
 <tr><td><code>not a valid ISO 9660 PlayStation disc image</code><br><code>… has no CD-ROM data track</code></td><td><span lang="en">Pick the <code>.cue</code> or Track 1, not Track 2 (audio).</span><span lang="uk">Виберіть <code>.cue</code> або Track 1, а не Track 2 (аудіо).</span></td></tr>
-<tr><td><code>… uses 2048-byte cooked sectors (.iso)</code></td><td><span lang="en">Copy the disc again as raw <code>.cue</code>/<code>.bin</code>.</span><span lang="uk">Скопіюйте диск ще раз як raw <code>.cue</code>/<code>.bin</code>.</span></td></tr>
+<tr><td><code>this PlayStation 1 image has 2048-byte sectors …</code></td><td><span lang="en">This <code>.iso</code> has no sound and video data. Use an image with 2352-byte sectors.</span><span lang="uk">У цьому <code>.iso</code> немає звуку й відео. Потрібен образ із секторами 2352 байти.</span></td></tr>
 <tr><td><code>this is a Sega Saturn disc image; select it in …</code><br><code>this is a PSP disc image; select it in …</code></td><td><span lang="en">The disc is in the wrong field. Move it.</span><span lang="uk">Диск не в тому полі. Перенесіть його.</span></td></tr>
 <tr><td><code>bad or incomplete PS1 US dump: missing …</code><br><code>truncated or bad disc dump: …</code></td><td><span lang="en">The copy is damaged. Clean the disc and copy it again.</span><span lang="uk">Копія пошкоджена. Почистіть диск і скопіюйте ще раз.</span></td></tr>
 <tr><td><code>This Saturn image is modified …</code></td><td><span lang="en">Fan patches and translations are not accepted. Use the original Japanese disc. The PS1 data is still made.</span><span lang="uk">Фанатські патчі й переклади не приймаються. Потрібен оригінальний японський диск. Дані PS1 усе одно створяться.</span></td></tr>
