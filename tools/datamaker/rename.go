@@ -28,7 +28,7 @@ func replaceFile(src, dst string) error {
 		time.Sleep(delay)
 	}
 	_ = os.Remove(src)
-	return fmt.Errorf("cannot replace %s: %w. Close the game and any media player that uses this folder, "+
+	return fmt.Errorf("cannot replace %s: %w\nClose the game and any media player that uses this folder, "+
 		"check your antivirus and Windows Controlled folder access, or choose a short folder such as C:\\sotn. "+
 		"Then run Data Maker again", dst, err)
 }
