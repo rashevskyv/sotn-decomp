@@ -1078,7 +1078,7 @@ void func_801042C4(s32 arg0) {
     // A load or a start in this room (Engine_Init) is silent, as on PS1
     if (g_GameEngineStep != Engine_Init) {
         RoomMusic_KeepStageMusic();
-    } else
+    } else if (!RoomMusic_TakeReload()) // APPLY NOW: the restarted track stays
 #endif
     {
         PlaySfx(SET_STOP_MUSIC);

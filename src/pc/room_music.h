@@ -43,6 +43,9 @@ bool RoomMusic_InSaveRoom(void);   // src/dra/5087C.c
 bool RoomMusic_XaIsOneShot(void);  // a voice line or a jingle: it pauses
 bool RoomMusic_VoiceHeld(void);    // one plays now, or waits for its start
 void RoomMusic_KeepStageMusic(void); // on the entry of a save room
+// a port reload of this room keeps a save room as it sounds now
+void RoomMusic_BeforeReload(void);
+bool RoomMusic_TakeReload(void);   // true: do not stop the music
 void RoomMusic_Update(void);       // once a frame: room effect on or off
 void RoomMusic_FrozenTick(void);   // the port menu: the music commands only
 

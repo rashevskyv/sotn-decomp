@@ -55,6 +55,18 @@ void RoomMusic_KeepStageMusic(void) {
     stopMusicFlag = false;
 }
 
+static bool s_KeepOnReload;
+
+void RoomMusic_BeforeReload(void) {
+    s_KeepOnReload = RoomMusic_InSaveRoom() && !stopMusicFlag;
+}
+
+bool RoomMusic_TakeReload(void) {
+    bool keep = s_KeepOnReload;
+    s_KeepOnReload = false;
+    return keep;
+}
+
 void RoomMusic_Update(void) {
     bool play = g_GameState == Game_Play;
     bool pause = play && (PortMenu_IsOpen() ||

@@ -1132,6 +1132,7 @@ const char* Cheat_ApplyCharacter(void) {
     Cheat_SwapGear(want);
     s_CheatUsed = 1;
     s_MusicRestart = 1;
+    RoomMusic_BeforeReload();
     D_8003C730 = 3;
     D_80097C98 = 0x08000000;
     g_GameStep = Play_PrepareNextStage;
