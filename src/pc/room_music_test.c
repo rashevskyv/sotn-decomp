@@ -61,6 +61,30 @@ int main(void) {
     // a save room after a load: no music side, the effects have the room
     s = RoomMusic_Mix(&set, 0, 0, 0, 0, 1, 1, 0);
     assert(s.volume == CDROOM_FULL && !s.muffle && !s.pan && s.reverb == 102);
+    // the port menu (L3+R3) is no pause: the room under it keeps its mix;
+    // the START menu is one
+    assert(!RoomMusic_IsPause(1, 0) && RoomMusic_IsPause(0, 1) &&
+           RoomMusic_IsPause(1, 1) && !RoomMusic_IsPause(0, 0));
+    const bool port = 1;
+    RoomSound under = RoomMusic_Mix(&set, RoomMusic_IsPause(port, 0), 0, 1, 0,
+                                    1, -1, 0); // port menu in a save room
+    assert(under.volume == 153 && under.muffle == 256 && under.pan == -127 &&
+           under.reverb == 102);
+    under = RoomMusic_Mix(&set, RoomMusic_IsPause(port, 0), 0, 0, 1, 1, 1, 0);
+    assert(under.volume == 153 && under.pan == 127 && under.reverb == 102);
+    under = RoomMusic_Mix(&set, RoomMusic_IsPause(port, 0), 1, 0, 0, 0, 1, 0);
+    assert(under.volume == 204 && under.muffle == 128 && !under.pan &&
+           !under.reverb); // port menu on the map
+    under = RoomMusic_Mix(&set, RoomMusic_IsPause(port, 0), 0, 0, 0, 0, 1, 0);
+    assert(under.volume == CDROOM_FULL && !under.muffle && !under.pan &&
+           !under.reverb); // in normal play: no menu dimming
+    // a louder save setting than the menu one: the room still wins under the
+    // port menu, and START still caps it
+    const RoomMix loud = {20, 80, 90, 60, 1, 1, 40};
+    assert(RoomMusic_Mix(&loud, RoomMusic_IsPause(port, 0), 0, 1, 0, 1, 1, 0)
+               .volume == 90 * 256 / 100);
+    s = RoomMusic_Mix(&loud, RoomMusic_IsPause(0, 1), 0, 1, 0, 1, 1, 0);
+    assert(s.volume == 20 * 256 / 100 && s.reverb == 102 && !s.pan);
     // two places: the quieter wins; teleport music off beats all
     const RoomMix other = {30, 80, 60, 60, 0, 0, 0};
     assert(RoomMusic_Mix(&other, 1, 0, 1, 0, 1, 1, 0).volume == 30 * 256 / 100);
@@ -131,6 +155,22 @@ int main(void) {
         tail += i > 1100 && (l || r);
     }
     assert(tail > 1000);
+    // the level is heard: the wet energy follows it, 100% is near the dry level
+    {
+        long long e[2];
+        static PsyzRoomReverb steps[2];
+        const int levels[2] = {102, 256};
+        for (int k = 0; k < 2; k++) {
+            e[k] = 0;
+            for (int i = 0; i < CDROOM_ONE + 60000; i++) {
+                const int in = (i * 7919 % 8001) - 4000;
+                l = r = 0;
+                cdroom_reverb(&steps[k], levels[k], 0, in, in, &l, &r);
+                e[k] += i > CDROOM_ONE + 20000 ? (long long)l * l : 0;
+            }
+        }
+        assert(e[1] > e[0] * 4 && e[1] > 0);
+    }
     // mono: one wet part on both sides, also from a one-sided sound
     for (int i = 0; i < 4000; i++) {
         l = r = 0;

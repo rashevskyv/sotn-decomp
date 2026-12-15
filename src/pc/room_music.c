@@ -130,9 +130,10 @@ static void ChamberMusic(bool chamber) {
 
 void RoomMusic_Update(void) {
     bool play = g_GameState == Game_Play;
-    bool pause = play && (PortMenu_IsOpen() ||
-                          g_GameEngineStep == Engine_Menu ||
-                          g_GameEngineStep == Engine_0x70);
+    bool pause = play && RoomMusic_IsPause(
+                             PortMenu_IsOpen(),
+                             g_GameEngineStep == Engine_Menu ||
+                                 g_GameEngineStep == Engine_0x70);
     bool map = play && g_GameEngineStep == Engine_Map;
     bool in_save = play && RoomMusic_InSaveRoom();
     // stopMusicFlag: silent since a load; the exit track must start clear

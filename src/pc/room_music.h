@@ -29,6 +29,13 @@ typedef struct {
 
 static inline int RoomMusic_Min(int a, int b) { return a < b ? a : b; }
 
+// The START pause and status menu are a pause. The L3+R3 port menu is not: the
+// room under it (save room, chamber, map, play) keeps its own mix.
+static inline bool RoomMusic_IsPause(bool port_menu, bool engine_menu) {
+    (void)port_menu;
+    return engine_menu;
+}
+
 // save: in a save room with its music on; teleport: in a teleport chamber;
 // room: in either, with or without music (the reverb is for the effects too).
 // Where two places hold (pause on top of a save room) the quieter one wins.
