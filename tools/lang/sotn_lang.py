@@ -1030,6 +1030,59 @@ def relic_name_cuts():
     return [o for o in width_check()["over"] if "RELIC_NAME" in o]
 
 
+SPELL_NAME_CELLS = 20  # the room before the combo column (MenuSpellsDraw)
+
+
+def menu_sjis(mrows):
+    """{8x8 cell code: 2 bytes of the 12x16 code} of the letters the pause menu cells draw (mfont.bin)."""
+    msjis = {}
+    for ch, code in [*UK_CODE.items(), ("З", Z_CELL), *((cyr, TABLE_INDEX[lat]) for cyr, lat in HOMOGLYPHS.items() if cyr != "З")]:
+        b = enc_bios(ch)[0][:-1]
+        if len(b) == 2 and code in mrows:
+            msjis[code] = b
+    return msjis
+
+
+def sjis_cell(sj, by_code, marks):
+    """The 8x8 cell of one 12x16 code, the rule of Lang_SjisCell (src/pc/lang.c); -1: none."""
+    if sj < 0x80:
+        return 0 if sj == 0x20 else sj - 0x20
+    if sj in by_code:
+        return by_code[sj]
+    c = 0
+    if sj < 0x8200:
+        c = marks.get(sj, 0)
+    elif 0x824F <= sj <= 0x8258:
+        c = 0x30 + sj - 0x824F
+    elif 0x8260 <= sj <= 0x8279:
+        c = 0x41 + sj - 0x8260
+    elif 0x8281 <= sj <= 0x829A:
+        c = 0x61 + sj - 0x8281
+    return c - 0x20 if c else -1
+
+
+def spell_name_cells(raw):
+    """(cell count, codes with no cell) of a packed spell name: the parse of MenuDrawSjisName (src/dra/menu.c)."""
+    src = open(os.path.join(REPO, "src", "pc", "lang.c"), encoding="utf-8").read()
+    marks = {int(h, 16): ord(c[-1]) for h, c in re.findall(r"\{(0x81[0-9A-Fa-f]{2}), '(\\?.)'\}", src)}
+    by_code = {int.from_bytes(b, "big"): code for code, b in menu_sjis(menu_font()[0]).items()}
+    n, missing, i = 0, [], 0
+    while i < len(raw) and raw[i] >= 8:
+        ch = raw[i]
+        i += 1
+        if not (0x61 <= ch <= 0x7A or 0x41 <= ch <= 0x5A or ch == 0x20):
+            if i >= len(raw) or not raw[i]:
+                break
+            ch = ch << 8 | raw[i]
+            i += 1
+            if ch == 0x8168 and i + 1 < len(raw) and raw[i] and raw[i + 1]:
+                i += 2
+        if sjis_cell(ch, by_code, marks) < 0:
+            missing.append(f"{ch:04X}")
+        n += 1
+    return n, missing
+
+
 def width_check():
     lines, _, _, boxes, units, ua = join_sources()
     over, checked, counts = [], 0, {}
@@ -1066,6 +1119,16 @@ def width_check():
             if len(text) > limit:
                 flag("soft", uid, f"{l['table']} {len(text)} cells > {limit} (widest stock in the table / Xbox limit)")
         elif font == "sjis":
+            if l["table"] == "SPELL_NAME":
+                # drawn in the 8 px menu cells (MenuDrawSjisName): cells, not pixels
+                n, missing = spell_name_cells(raw)
+                if n > SPELL_NAME_CELLS:
+                    flag("hard", uid, f"SPELL_NAME {n} cells > {SPELL_NAME_CELLS}")
+                if missing:
+                    flag("hard", uid, f"SPELL_NAME codes with no menu cell: {missing}")
+                if len(raw) - 1 > 32:
+                    flag("hard", uid, f"SPELL_NAME {len(raw) - 1} bytes > 32")
+                continue
             if l["table"] == "BESTIARY":
                 parts = [p for p in text.split("@")]
                 for p in parts:
@@ -1082,6 +1145,10 @@ def width_check():
             blimit = {"RELIC_NAME": 63, "SPELL_NAME": 32}.get(l["table"])
             if blimit and len(raw) - 1 > blimit:
                 flag("hard", uid, f"{l['table']} {len(raw) - 1} bytes > {blimit}")
+    # port word 600 (the Woodland spell name) is drawn in the same cells
+    port600 = load_json_opt(lang_file("_port")).get("600")
+    if port600 and len(port600) > SPELL_NAME_CELLS:
+        flag("hard", "port:600", f"Woodland name {len(port600)} cells > {SPELL_NAME_CELLS}")
     return {"over": over, "checked": checked, "counts": counts}
 
 
@@ -2042,11 +2109,7 @@ def cmd_pack(_args):
     # (enc_bios) of the uk letter or mark the cell draws, 0 for none (the Librarian's
     # description line draws its 12x16 text with these cells)
     mrows, shared = menu_font()
-    msjis = {}
-    for ch, code in [*UK_CODE.items(), ("З", Z_CELL), *((cyr, TABLE_INDEX[lat]) for cyr, lat in HOMOGLYPHS.items() if cyr != "З")]:
-        b = enc_bios(ch)[0][:-1]
-        if len(b) == 2 and code in mrows:
-            msjis[code] = b
+    msjis = menu_sjis(mrows)
     with open(os.path.join(OUT, "mfont.bin"), "wb") as f:
         f.write(b"SOTNMFN1" + struct.pack("<I", len(mrows)))
         for code, rows in sorted(mrows.items()):
