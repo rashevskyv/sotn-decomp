@@ -46,6 +46,7 @@ int g_MenuFill = INI_DEFAULT_menu_fill_screen;
 int g_EquipSortHand = INI_DEFAULT_equip_sort_hand;
 int g_EquipSortBody = INI_DEFAULT_equip_sort_body;
 int g_GlitchRing = INI_DEFAULT_glitch_ring;
+int g_InputOverlay = INI_DEFAULT_input_overlay;
 int g_AlbumRingFps = INI_DEFAULT_album_ring_fps;
 int g_AlbumRingSecs = INI_DEFAULT_album_ring_secs;
 int g_AlbumRingHome = INI_DEFAULT_album_ring_home;
@@ -57,6 +58,7 @@ extern int g_WarpMapPick;
 extern int g_AutoRecord;
 
 static const char* ini_path;
+static int ini_saw_glitch_ring, ini_saw_input_overlay;
 
 typedef enum {
     INI_BOOL,
@@ -463,6 +465,11 @@ static void ReadLine(const char* line) {
     for (size_t i = 0; i < sizeof(keys) / sizeof(*keys); i++) {
         const IniKey* key = &keys[i];
         if (len == strlen(key->key) && !strncmp(name, key->key, len)) {
+            if (key->number == &g_GlitchRing) {
+                ini_saw_glitch_ring = 1;
+            } else if (key->number == &g_InputOverlay) {
+                ini_saw_input_overlay = 1;
+            }
             ReadValue(key, SkipSpace(equals + 1));
             return;
         }
@@ -528,6 +535,9 @@ void PortIni_Load(const char* path) {
     g_RumbleMax = INI_DEFAULT_rumble_max;
     g_RumbleBalance = INI_DEFAULT_rumble_balance;
     g_DebugAudioHaptic = INI_DEFAULT_debug_audio_haptic;
+    g_InputOverlay = INI_DEFAULT_input_overlay;
+    ini_saw_glitch_ring = 0;
+    ini_saw_input_overlay = 0;
     legacy_balance = INI_DEFAULT_saturn_balance;
     g_BalanceSet = -1;
     g_BalanceToggles = INI_DEFAULT_balance_toggles;
@@ -545,6 +555,12 @@ void PortIni_Load(const char* path) {
             ReadLine(line);
         }
         fclose(file);
+    }
+    // Older sotn.ini files used glitch_ring for both the bug frame ring and
+    // the pressed-buttons overlay (C140). Keep the overlay on until sotn.ini
+    // sets input_overlay explicitly.
+    if (ini_saw_glitch_ring && g_GlitchRing && !ini_saw_input_overlay) {
+        g_InputOverlay = 1;
     }
     if (g_BalanceSet < 0) {
         g_BalanceSet = legacy_balance < 0 ? default_balance_set

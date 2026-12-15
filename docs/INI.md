@@ -123,6 +123,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `prologue_fast_forward` | int | `1` | 0–1 | Let holding Cross run the prologue text scroll four times faster. |
 | `menu_fill_screen` | int | `1` | 0–1 | Fill the wide screen with the pause, status, and equip menus. |
 | `glitch_ring` | int | `0` | 0–1 | Keep recent PNG frames for visual bug reports. |
+| `input_overlay` | int | `0` | 0–1 | Show pressed gamepad and PS1 buttons in the lower left corner. |
 | `album_ring_fps` | int | `30` | 0–60 | Set the bug frame ring sample rate in frames per second. 0 disables it. |
 | `album_ring_secs` | int | `7` | 1–30 | Set how many seconds of bug frames to keep, within the memory limit. |
 | `album_ring_home` | int | `0` | 0–1 | Save recordings/ring_home.bin when the Switch HOME menu opens. |

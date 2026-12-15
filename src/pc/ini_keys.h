@@ -96,6 +96,7 @@
     NUMBER(prologue_fast_forward, g_PrologueFF, 1, 0, 1, BOOL, SAVE, "Let holding Cross run the prologue text scroll four times faster.") \
     NUMBER(menu_fill_screen, g_MenuFill, 1, 0, 1, BOOL, SAVE, "Fill the wide screen with the pause, status, and equip menus.") \
     NUMBER(glitch_ring, g_GlitchRing, 0, 0, 1, BOOL, SAVE, "Keep recent PNG frames for visual bug reports.") \
+    NUMBER(input_overlay, g_InputOverlay, 0, 0, 1, BOOL, SAVE, "Show pressed gamepad and PS1 buttons in the lower left corner.") \
     NUMBER(album_ring_fps, g_AlbumRingFps, 30, 0, 60, CLAMP, SAVE, "Set the bug frame ring sample rate in frames per second. 0 disables it.") \
     NUMBER(album_ring_secs, g_AlbumRingSecs, 7, 1, 30, CLAMP, SAVE, "Set how many seconds of bug frames to keep, within the memory limit.") \
     NUMBER(album_ring_home, g_AlbumRingHome, 0, 0, 1, BOOL, SAVE, "Save recordings/ring_home.bin when the Switch HOME menu opens.") \
@@ -118,6 +119,7 @@ enum {
 extern int g_EquipSortHand, g_EquipSortBody;
 extern int g_Minimap, g_MinimapSize, g_MinimapX, g_MinimapY;
 extern int g_Rewind, g_LogSync;
+extern int g_InputOverlay;
 extern int g_TitleMenu;
 extern int g_IniScale; // 0 before an INI or CLI option sets the scale
 // One key a menu row can edit: its variable, its limits and, for a choice, the

@@ -79,6 +79,7 @@ vibration	rumble_balance	Rumble balance	< L100 R100 >	Left or right stronger. Sw
 vibration	back	Back	-	Go back one page.
 recording	glitch_save	Save bug frames	-	Last 7 s to a ring file, 30 s to PNGs. Hold L3.
 recording	glitch_ring	Glitch ring	< Off >	Keep recent frames in memory.
+recording	input_overlay	Button overlay	< Off >	Show pressed buttons in the lower left.
 recording	auto_record	Auto recording	< Off >	Record input for bugs. Applies at the next start.
 recording	hd_dump	HD dump	< Off >	Write drawn pictures to files for artists.
 recording	hd_stats	HD stats	< Off >	Log frame times and HD counts.
