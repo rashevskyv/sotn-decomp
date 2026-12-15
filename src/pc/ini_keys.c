@@ -6,6 +6,7 @@
 #include "haptic.h"
 #include "ini_keys.h"
 #include "menu_json.h"
+#include "music_files.h"
 #include "room_stitch.h"
 #include "sound_settings.h"
 #include <ctype.h>
@@ -579,6 +580,10 @@ void PortIni_Load(const char* path) {
 #endif
     fprintf(
         stderr, "[voice] settings: voice %s\n", g_VoiceSetNames[g_VoiceSet]);
+    fprintf(stderr,
+            "[music] settings: music_source %s, %d files, %d loops.txt lines\n",
+            g_MusicFiles ? "enhanced" : "original", MusicFiles_Count(),
+            MusicFiles_LoopLines());
     fprintf(stderr, "[lang] settings: language %s\n",
             language_names[g_LangNext]);
     fprintf(stderr, "[buttons] settings: buttons %s\n",

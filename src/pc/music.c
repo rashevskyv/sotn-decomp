@@ -21,6 +21,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "music_files.h"
 #ifdef USE_SATURN_MARIA
 #include "saturn_maria_pc.h"
 #endif
@@ -797,6 +798,13 @@ s32 Music_Start(s32 id, s32 mode) {
     }
     // the Saturn tracks have no disc music to keep: music_files 0 too
     if (!SaturnTrack(id) && (!g_MusicFiles || id < 0x300 || id > 0x340)) {
+        static bool logged;
+        if (!g_MusicFiles && !logged && id >= 0x300 && id <= 0x340 &&
+            MusicFiles_Count() > 0) {
+            logged = true;
+            fprintf(stderr, "[music] music_source original: files in music/ "
+                            "are not used\n");
+        }
         return 0;
     }
     Collect();
