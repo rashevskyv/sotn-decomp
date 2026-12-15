@@ -61,6 +61,7 @@ class Tones(unittest.TestCase):
         line = m.loop_line(dict(id="303", start=r["start"], loop_start=r["loop_start"],
                                 loop_end=r["loop_end"], level=r["level"]))
         self.assertTrue(c_table_loop(line, REF.intro, REF.loop), line)
+        self.assertLessEqual(abs(r["loop_end"] - r["loop_start"] - P), 3)  # samples
 
     def test_one_pass_and_fade_is_in_fade(self):
         x = np.concatenate([LEAD_X, PRE_X, BODY, BODY[:3 * S]])
@@ -117,7 +118,7 @@ class Tones(unittest.TestCase):
     def test_quality(self):
         good = dict(lossless=False, rate=S, channels=2, kbps=320, bw=19000, clip=0.0)
         self.assertEqual(m.quality_gate(good), "")
-        for k, v in dict(channels=1, rate=48000, bw=12000, clip=0.001).items():
+        for k, v in dict(channels=1, rate=48000, cliff=12000, clip=0.001).items():
             self.assertNotEqual(m.quality_gate(dict(good, **{k: v})), k and "")
         flac = dict(good, lossless=True, kbps=900)
         narrow = dict(good, lossless=True, bw=16000)
@@ -125,6 +126,29 @@ class Tones(unittest.TestCase):
         self.assertGreater(m.quality_key(good), m.quality_key(dict(good, bw=16000)))
         self.assertGreater(m.quality_key(flac), m.quality_key(narrow))
         self.assertGreater(m.quality_key(good), m.quality_key(dict(good, clip=0.001)))
+
+    def test_copy_writes_the_line_of_the_file_it_copies(self):
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            for name, data in (("11 A.mp3", b"stock"),):
+                with open(os.path.join(d, name), "wb") as f:
+                    f.write(data)
+            ent = lambda sha, a, b: dict(id="309", title="", album="x", album_track=11,
+                                         start=1, loop_start=a, loop_end=b, level=200,
+                                         confidence=1, source_sha1=sha, note="",
+                                         **{"class": "fits"})
+            import hashlib
+            sha = hashlib.sha1(b"stock").hexdigest()
+            mp = os.path.join(d, "map.json")
+            m.write_map(mp, [ent("edit", 5, 6), ent(sha, 7, 8)])
+            out = os.path.join(d, "out")
+            m.copy(d, out, mp)
+            self.assertIn("309 1 7 8 200", open(os.path.join(out, "loops.txt")).read())
+            self.assertNotIn("309 1 5 6", open(os.path.join(out, "loops.txt")).read())
+            m.write_map(mp, [ent("edit", 5, 6)])  # another file: no line
+            m.copy(d, out, mp)
+            self.assertNotIn("309 1", open(os.path.join(out, "loops.txt")).read())
 
 
 if __name__ == "__main__":

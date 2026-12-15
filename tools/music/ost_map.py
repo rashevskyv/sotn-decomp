@@ -45,6 +45,7 @@ RATE = 44100
 HERE = os.path.dirname(os.path.abspath(__file__))
 XA_CONFIG = os.path.join(HERE, "../../src/dra/gen/us/xa_music_config.h")
 MAP_JSON = os.path.join(HERE, "../datamaker/music_map.json")
+HALL_INC = os.path.join(HERE, "../datamaker/music_hall_tracks.inc")
 
 HOP = RATE // 10         # chroma hop: 0.1 s
 CWIN = 8192              # chroma window at 22050 Hz (0.37 s)
@@ -54,6 +55,8 @@ ID_SIM = 0.8             # auto identification. 34 known pairs: true >= 0.87,
 HUMAN_SIM = 0.8          # a loop pass this similar is taken, with "listen"
 MARGIN_MIN = 0.2         # best minus second best track
 MIN_PASS = 50            # frames (5 s) a loop pass is compared over
+SELF_B = 0.3             # below this the repeat is no better than chance: b from the XA
+SELF_OK = 0.7           # a file repeats itself this well from a loop start
 TAIL_MIN = 0.6           # level of the last 3 s of a pass to the XA: no fade
 FADE_SLACK = 0.6        # s: a loop end this far into the fade still fits
 LOOP_SLACK = RATE        # src/pc/music.c LOOP_SLACK
@@ -87,23 +90,33 @@ def ost_files(ost_dir):
 
 
 def copy(ost_dir, out_dir, map_path=MAP_JSON):
+    """each file is copied with the loop line of the entry that has its sha1
+    (the console holds the stock album files; an edited file has another
+    entry). A file of another sha1 is copied without a loop line."""
     files = ost_files(ost_dir)
     os.makedirs(out_dir, exist_ok=True)
     lines = ["# id start loop_start loop_end (44100 Hz frames) level (1/256),"
              " ost_map.py"]
-    for t in load_map(map_path):
-        src = files.get(t["album_track"])
-        if t["class"] not in ("fits", "oneshot"):
-            print("%s: %s, the game plays the XA" % (t["id"], t["class"]))
-            continue
+    tracks = load_map(map_path)
+    ok = ("fits", "oneshot")
+    for tid in dict.fromkeys(t["id"] for t in tracks):
+        ents = [t for t in tracks if t["id"] == tid]
+        n = max(t["album_track"] for t in ents)
+        src = files.get(n)
         if not src:
-            print("%s: track %d missing, the game plays the XA"
-                  % (t["id"], t["album_track"]))
+            print("%s: track %d missing, the game plays the XA" % (tid, n))
             continue
-        ext = os.path.splitext(src)[1].lower()
-        shutil.copyfile(src, os.path.join(out_dir, t["id"] + ext))
-        lines.append(loop_line(t))
-        print("%s <- %s" % (t["id"], os.path.basename(src)))
+        hit = [t for t in ents if t["source_sha1"] == sha1(src)]
+        if not any(t["class"] in ok for t in (hit or ents)):
+            print("%s: %s, the game plays the XA" % (tid, ents[0]["class"]))
+            continue
+        shutil.copyfile(src, os.path.join(out_dir, tid + os.path.splitext(src)[1].lower()))
+        if hit:
+            lines.append(loop_line(hit[0]))
+            print("%s <- %s" % (tid, os.path.basename(src)))
+        else:
+            print("%s <- %s: not a measured file (sha1), no loop line"
+                  % (tid, os.path.basename(src)))
     with open(os.path.join(out_dir, "loops.txt"), "w") as f:
         f.write("\n".join(lines) + "\n")
 
@@ -285,6 +298,50 @@ def fade_start(ost):
     return int(np.where(r > 0.6 * np.median(r))[0][-1] + 1) * blk
 
 
+def self_match(ost, a, P):
+    """(b, score): where the music from a repeats within 0.3 s of a + P; at
+    most 6 s are compared, none when the file ends within 2 s of a + P"""
+    S = RATE
+    n = min(6 * S, len(ost) - a - P)
+    if n < 2 * S:
+        return None, 0.0
+    return find(ost, ost[a:a + n], a + P - 3 * S // 10, a + P + 3 * S // 10)
+
+
+def refine_self(ost, a, b, P, start):
+    """(a, b, score): b is where the file repeats itself from a, to the
+    sample, when it repeats (score SELF_OK or more; a stays). With a weaker
+    repeat (SELF_B or more) only b moves. When the file repeats poorly from a
+    (< SELF_OK), a is tried up to 4 s away in 0.25 s steps; a better repeat
+    (SELF_OK or more, 0.05 above a) wins, the nearest a among the best
+    (0.005), then 20 ms steps. No score (None): the file has no 2 s after b, a
+    and b stay (from the XA)."""
+    S = RATE
+    Pn = b - a  # the period of the XA pass in this file
+    b2, s0 = self_match(ost, a, Pn)
+    if b2 is None:
+        return a, b, None
+    if s0 >= SELF_OK:
+        return a, b2, s0
+    cand = []
+    for da in range(-4 * S, 4 * S + 1, S // 4):
+        if da and a + da > start:
+            bb, sc = self_match(ost, a + da, Pn)
+            if bb is not None:
+                cand.append((sc, a + da, bb))
+    if cand and max(cand)[0] >= max(SELF_OK, s0 + 0.05):
+        top = max(cand)[0]
+        best = min((c for c in cand if c[0] >= top - 0.005),
+                   key=lambda c: abs(c[1] - a))
+        for da in range(-S // 4, S // 4 + 1, S // 50):
+            if da and best[1] + da > start:
+                bb, sc = self_match(ost, best[1] + da, Pn)
+                if bb is not None and sc > best[0] + 0.005:
+                    best = (sc, best[1] + da, bb)
+        return best[1], best[2], best[0]
+    return (a, b2, s0) if s0 >= SELF_B else (a, b, s0)
+
+
 def find_loop(ost, c, ref, start):
     """the loop (a, b) of a file for the PS1 loop of ref: the music at a is
     the start of the PS1 loop pass and b is its end, so the jump from b to a
@@ -339,10 +396,11 @@ def find_loop(ost, c, ref, start):
         x, sc = find(ost, ref.lend, b - e - 3 * S // 10, b - e + 3 * S // 10)
         if x is not None and sc > 0.3:
             b = x + e
+        a, b, own = refine_self(ost, a, b, P, start)
         if not table_loop_ok(start, a, b, ref.intro, P):
-            a, b = a0, a0 + P
+            a, b, own = a0, a0 + P, None
         if b <= len(ost) and table_loop_ok(start, a, b, ref.intro, P):
-            return dict(a=a, b=b, sim=sim, how=how)
+            return dict(a=a, b=b, sim=sim, how=how, own=own)
         why = "loop %.1f-%.1f s is not accepted" % (a / S, b / S)
     return why
 
@@ -454,9 +512,20 @@ def quality(path):
     psd = np.convolve(psd, np.ones(16) / 16, "same")
     db = 10 * np.log10(psd + 1e-20)
     bw = float(np.where(db >= db.max() - 60)[0][-1]) * rate / n
+    # an encoder lowpass: the spectrum falls 25 dB within 1 kHz above 8 kHz
+    k = max(1, round(250 * n / rate))  # bins in 250 Hz
+    nb = len(psd) // k
+    band = 10 * np.log10(psd[:nb * k].reshape(nb, k).mean(1) + 1e-20)
+    cliff = 0.0
+    for i in range(8000 // 250, nb - 4):
+        if band[i] - band[i + 4] >= 25:
+            j = i + int(np.argmax(band[i:i + 4] - band[i + 1:i + 5]))
+            cliff = (j + 1) * 250.0
+            break
     pcm_ = codec.startswith("pcm_") and codec not in {"pcm_alaw", "pcm_mulaw"}
     return dict(lossless=codec in LOSSLESS or pcm_, rate=rate,
-                channels=int(s["channels"]), kbps=kbps, bw=bw, clip=clip)
+                channels=int(s["channels"]), kbps=kbps, bw=cliff or bw,
+                cliff=cliff, clip=clip)
 
 
 def quality_key(q):
@@ -469,8 +538,8 @@ def quality_gate(q):
         return "not stereo"
     if q["rate"] != RATE:
         return "%d Hz" % q["rate"]
-    if q["bw"] < 15000:
-        return "bandwidth %.1f kHz" % (q["bw"] / 1000)
+    if 0 < q.get("cliff", 0) < 15000:
+        return "lowpass at %.2f kHz" % (q["cliff"] / 1000)
     if q["clip"] >= 1e-4:
         return "clipping %.3f%%" % (q["clip"] * 100)
     return ""
@@ -484,6 +553,18 @@ def sha1(path):
         for blk in iter(lambda: f.read(1 << 20), b""):
             h.update(blk)
     return h.hexdigest()
+
+
+def hall_titles():
+    """US XA id -> English title, from the Saturn Music Hall table"""
+    out = {}
+    with open(HALL_INC, encoding="utf-8") as f:
+        for line in f:
+            m = re.match(r'MUSIC_HALL_TRACK\(\d+, "\w+", u8"[^"]*", "([^"]*)", '
+                         r'[\d.]+, 0x([0-9A-Fa-f]+)\)', line)
+            if m:
+                out[int(m.group(2), 16)] = m.group(1)
+    return out
 
 
 def title_of(path):
@@ -522,53 +603,58 @@ def match(src_dir, xa_path, out_dir, defade_on=False):
               file=sys.stderr, flush=True)
     os.makedirs(out_dir, exist_ok=True)
     tracks, notes, kept, copied = [], [], [], []
+    hall = hall_titles()
     usable = ("fits", "oneshot") + (("fade",) if defade_on else ())
     for tid in ids:
-        t = dict(id="%03X" % tid, title="", album="KICA-7760", album_track=0,
-                 start=0, loop_start=0, loop_end=0, level=256, **{"class": "missing"},
-                 confidence=0.0, source_sha1="", note="")
         res = []
         for p, lag, sim, margin in cand.get(tid, []):
             q = quality(p)
             r = analyse(*data[p], refs[tid], lag)
-            r.update(path=p, q=q, sim_id=sim, margin=margin)
+            r.update(path=p, q=q, sim_id=sim)
             res.append(r)
         res.sort(key=lambda r: (r["class"] in usable, quality_key(r["q"])),
                  reverse=True)
-        if res:
-            r = res[0]
+        if not res:
+            tracks.append(dict(id="%03X" % tid, title=hall.get(tid, ""),
+                               album="KICA-7760", album_track=0, start=0,
+                               loop_start=0, loop_end=0, level=256,
+                               confidence=0.0, source_sha1="", note="",
+                               **{"class": "missing"}))
+        for n, r in enumerate(res):  # one entry per file: copy picks by sha1
             m = re.match(r"(\d+)\s", os.path.basename(r["path"]))
-            t.update(start=r["start"], loop_start=r["loop_start"],
+            t = dict(id="%03X" % tid, title=hall.get(tid) or title_of(r["path"]),
+                     album="KICA-7760", album_track=int(m.group(1)) if m else 0,
+                     start=r["start"], loop_start=r["loop_start"],
                      loop_end=r["loop_end"], level=r["level"],
-                     confidence=round(r["sim_id"], 3), note=r["note"],
-                     source_sha1=sha1(r["path"]), title=title_of(r["path"]),
-                     album_track=int(m.group(1)) if m else 0, **{"class": r["class"]})
-            t["note"] = "; ".join(
-                [r["note"]] + ["same track: " + os.path.basename(o["path"])
-                               for o in res[1:]]).strip("; ")
+                     confidence=round(r["sim_id"], 3),
+                     source_sha1=sha1(r["path"]), note=r["note"],
+                     **{"class": r["class"]})
+            if n:
+                t["note"] = ("same track as the first entry, not copied; "
+                             + t["note"]).strip("; ")
+            tracks.append(t)
             gate = quality_gate(r["q"])
-            if r["class"] in usable and gate:
+            if n or r["class"] not in usable:
+                continue
+            if gate:
                 kept.append((t["id"], "XA kept: " + gate))
                 t["note"] = ("XA kept: " + gate + "; " + t["note"]).strip("; ")
                 t["class"] = "kept"
-            elif r["class"] in usable:
-                ext = os.path.splitext(r["path"])[1].lower()
-                dst = os.path.join(out_dir, t["id"] + ext)
-                if r["class"] == "fade":
-                    import numpy as np
-                    y = defade(pcm(["-i", r["path"]], 2), r["loop_start"],
-                               r["loop_end"], r["fade"], refs[tid].lenv,
-                               r["level"])
-                    dst = os.path.join(out_dir, t["id"] + ".flac")
-                    subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y",
-                                    "-f", "s16le", "-ar", str(RATE), "-ac", "2",
-                                    "-i", "-", "-c:a", "flac", dst],
-                                   input=y.tobytes(), check=True)
-                    t["note"] = ("defaded, listen; " + t["note"]).strip("; ")
-                else:
-                    shutil.copyfile(r["path"], dst)
-                copied.append(t)
-        tracks.append(t)
+                continue
+            ext = os.path.splitext(r["path"])[1].lower()
+            dst = os.path.join(out_dir, t["id"] + ext)
+            if r["class"] == "fade":
+                y = defade(pcm(["-i", r["path"]], 2), r["loop_start"],
+                           r["loop_end"], r["fade"], refs[tid].lenv, r["level"])
+                dst = os.path.join(out_dir, t["id"] + ".flac")
+                subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y",
+                                "-f", "s16le", "-ar", str(RATE), "-ac", "2",
+                                "-i", "-", "-c:a", "flac", dst],
+                               input=y.tobytes(), check=True)
+                t["note"] = ("defaded, listen; " + t["note"]).strip("; ")
+            else:
+                shutil.copyfile(r["path"], dst)
+            copied.append(t)
     write_map(os.path.join(out_dir, "music_map.json"), tracks)
     with open(os.path.join(out_dir, "loops.txt"), "w") as f:
         f.write("# id start loop_start loop_end (44100 Hz frames) level (1/256),"
@@ -605,7 +691,7 @@ def report(path, tracks, copied, human, calib, ranks, cand):
             ", ".join("%03X %.2f" % (i, s) for s, i, _ in top), margin))
     out += ["", "## XA stays", ""]
     for t in tracks:
-        if t not in copied:
+        if t not in copied and t["id"] not in [c["id"] for c in copied]:
             out.append("- %s: %s %s%s" % (
                 t["id"], t["class"], t["note"], " (loop %.2f-%.2f s)" % (
                     t["loop_start"] / S, t["loop_end"] / S) if t["loop_end"] else ""))
