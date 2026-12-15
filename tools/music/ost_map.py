@@ -55,7 +55,7 @@ ID_SIM = 0.8             # auto identification. 34 known pairs: true >= 0.87,
 HUMAN_SIM = 0.8          # a loop pass this similar is taken, with "listen"
 MARGIN_MIN = 0.2         # best minus second best track
 MIN_PASS = 50            # frames (5 s) a loop pass is compared over
-SELF_B = 0.3             # below this the repeat is no better than chance: b from the XA
+SELF_B = 0.25            # mean score of the agreeing pieces, and of the 6 s window, to move b
 SELF_OK = 0.7           # a file repeats itself this well from a loop start
 TAIL_MIN = 0.6           # level of the last 3 s of a pass to the XA: no fade
 FADE_SLACK = 0.6        # s: a loop end this far into the fade still fits
@@ -92,7 +92,7 @@ def ost_files(ost_dir):
 def copy(ost_dir, out_dir, map_path=MAP_JSON):
     """each file is copied with the loop line of the entry that has its sha1
     (the console holds the stock album files; an edited file has another
-    entry). A file of another sha1 is copied without a loop line."""
+    entry). A file of another sha1 is skipped: the XA plays."""
     files = ost_files(ost_dir)
     os.makedirs(out_dir, exist_ok=True)
     lines = ["# id start loop_start loop_end (44100 Hz frames) level (1/256),"
@@ -107,16 +107,16 @@ def copy(ost_dir, out_dir, map_path=MAP_JSON):
             print("%s: track %d missing, the game plays the XA" % (tid, n))
             continue
         hit = [t for t in ents if t["source_sha1"] == sha1(src)]
-        if not any(t["class"] in ok for t in (hit or ents)):
-            print("%s: %s, the game plays the XA" % (tid, ents[0]["class"]))
+        if not hit:
+            print("%s: %s is not a measured file (sha1), the game plays the XA"
+                  % (tid, os.path.basename(src)))
+            continue
+        if hit[0]["class"] not in ok:
+            print("%s: %s, the game plays the XA" % (tid, hit[0]["class"]))
             continue
         shutil.copyfile(src, os.path.join(out_dir, tid + os.path.splitext(src)[1].lower()))
-        if hit:
-            lines.append(loop_line(hit[0]))
-            print("%s <- %s" % (tid, os.path.basename(src)))
-        else:
-            print("%s <- %s: not a measured file (sha1), no loop line"
-                  % (tid, os.path.basename(src)))
+        lines.append(loop_line(hit[0]))
+        print("%s <- %s" % (tid, os.path.basename(src)))
     with open(os.path.join(out_dir, "loops.txt"), "w") as f:
         f.write("\n".join(lines) + "\n")
 
@@ -299,8 +299,9 @@ def fade_start(ost):
 
 
 def self_match(ost, a, P):
-    """(b, score): where the music from a repeats within 0.3 s of a + P; at
-    most 6 s are compared, none when the file ends within 2 s of a + P"""
+    """(b, score): where the music from a repeats within 0.3 s of a + P, from
+    a 6 s window; (None, 0) when the file ends within 2 s of a + P. Scores
+    choose a; the window fails when the second pass has another tempo."""
     S = RATE
     n = min(6 * S, len(ost) - a - P)
     if n < 2 * S:
@@ -308,38 +309,68 @@ def self_match(ost, a, P):
     return find(ost, ost[a:a + n], a + P - 3 * S // 10, a + P + 3 * S // 10)
 
 
+def seam_lag(ost, a, P):
+    """b at the seam: the file is compared in 1 s pieces every 0.5 s over the
+    first 4 s of the pass. Each piece gives a lag within 0.3 s; the lag
+    counts when at least 3 pieces agree within 2 ms (the most pieces, the
+    earliest on a tie) and their mean score is SELF_B or more. Returns a + P
+    + the median lag, or None. Follows a tempo drift where the 6 s window of
+    self_match fails."""
+    import numpy as np
+    S = RATE
+    pieces = []
+    for off in range(0, 4 * S, S // 2):
+        if a + P + off + S > len(ost):
+            break
+        x, sc = find(ost, ost[a + off:a + off + S], a + P + off - 3 * S // 10,
+                     a + P + off + 3 * S // 10)
+        if x is not None:
+            pieces.append((x - (a + P + off), sc))
+    best = []
+    for lag, _ in pieces:
+        mem = [q for q in pieces if abs(q[0] - lag) <= S // 500]
+        if len(mem) > len(best):
+            best = mem
+    if len(best) < 3 or np.mean([q[1] for q in best]) < SELF_B:
+        return None
+    return a + P + int(np.median([q[0] for q in best]))
+
+
 def refine_self(ost, a, b, P, start):
     """(a, b, score): b is where the file repeats itself from a, to the
-    sample, when it repeats (score SELF_OK or more; a stays). With a weaker
-    repeat (SELF_B or more) only b moves. When the file repeats poorly from a
-    (< SELF_OK), a is tried up to 4 s away in 0.25 s steps; a better repeat
-    (SELF_OK or more, 0.05 above a) wins, the nearest a among the best
-    (0.005), then 20 ms steps. No score (None): the file has no 2 s after b, a
-    and b stay (from the XA)."""
+    sample. a stays when the file repeats well from it (score SELF_OK or
+    more). When it repeats poorly, a is tried up to 4 s away in 0.25 s steps;
+    a better repeat (SELF_OK or more, 0.05 above a) wins, the nearest a among
+    the best (0.005), then 20 ms steps. b is then seam_lag, else the 6 s
+    match when its score is SELF_B or more, else the XA's. No score (None)
+    when the file has no 2 s after the loop end: a and b stay."""
     S = RATE
     Pn = b - a  # the period of the XA pass in this file
     b2, s0 = self_match(ost, a, Pn)
     if b2 is None:
         return a, b, None
-    if s0 >= SELF_OK:
-        return a, b2, s0
-    cand = []
-    for da in range(-4 * S, 4 * S + 1, S // 4):
-        if da and a + da > start:
-            bb, sc = self_match(ost, a + da, Pn)
-            if bb is not None:
-                cand.append((sc, a + da, bb))
-    if cand and max(cand)[0] >= max(SELF_OK, s0 + 0.05):
-        top = max(cand)[0]
-        best = min((c for c in cand if c[0] >= top - 0.005),
-                   key=lambda c: abs(c[1] - a))
-        for da in range(-S // 4, S // 4 + 1, S // 50):
-            if da and best[1] + da > start:
-                bb, sc = self_match(ost, best[1] + da, Pn)
-                if bb is not None and sc > best[0] + 0.005:
-                    best = (sc, best[1] + da, bb)
-        return best[1], best[2], best[0]
-    return (a, b2, s0) if s0 >= SELF_B else (a, b, s0)
+    best = (s0, a, b2)
+    if s0 < SELF_OK:
+        cand = []
+        for da in range(-4 * S, 4 * S + 1, S // 4):
+            if da and a + da > start:
+                bb, sc = self_match(ost, a + da, Pn)
+                if bb is not None:
+                    cand.append((sc, a + da, bb))
+        if cand and max(cand)[0] >= max(SELF_OK, s0 + 0.05):
+            top = max(cand)[0]
+            best = min((c for c in cand if c[0] >= top - 0.005),
+                       key=lambda c: abs(c[1] - a))
+            for da in range(-S // 4, S // 4 + 1, S // 50):
+                if da and best[1] + da > start:
+                    bb, sc = self_match(ost, best[1] + da, Pn)
+                    if bb is not None and sc > best[0] + 0.005:
+                        best = (sc, best[1] + da, bb)
+    sc, a, b2 = best
+    b3 = seam_lag(ost, a, Pn)
+    if b3 is None:
+        b3 = b2 if sc >= SELF_B else a + Pn  # the XA's b (moved with a)
+    return a, b3, sc
 
 
 def find_loop(ost, c, ref, start):
@@ -538,8 +569,8 @@ def quality_gate(q):
         return "not stereo"
     if q["rate"] != RATE:
         return "%d Hz" % q["rate"]
-    if 0 < q.get("cliff", 0) < 15000:
-        return "lowpass at %.2f kHz" % (q["cliff"] / 1000)
+    if q["bw"] < 15000:  # bw: the lowpass cliff, else the -60 dB point
+        return "bandwidth %.1f kHz" % (q["bw"] / 1000)
     if q["clip"] >= 1e-4:
         return "clipping %.3f%%" % (q["clip"] * 100)
     return ""

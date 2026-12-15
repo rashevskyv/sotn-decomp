@@ -118,8 +118,11 @@ class Tones(unittest.TestCase):
     def test_quality(self):
         good = dict(lossless=False, rate=S, channels=2, kbps=320, bw=19000, clip=0.0)
         self.assertEqual(m.quality_gate(good), "")
-        for k, v in dict(channels=1, rate=48000, cliff=12000, clip=0.001).items():
-            self.assertNotEqual(m.quality_gate(dict(good, **{k: v})), k and "")
+        for bad in (dict(channels=1), dict(rate=48000), dict(clip=0.001),
+                    dict(bw=12000, cliff=12000),  # lowpass at 12 kHz
+                    dict(bw=6000, cliff=0)):  # no cliff, narrow: resampled
+            self.assertNotEqual(m.quality_gate(dict(good, **bad)), "", bad)
+        self.assertEqual(m.quality_gate(dict(good, bw=16250, cliff=16250)), "")
         flac = dict(good, lossless=True, kbps=900)
         narrow = dict(good, lossless=True, bw=16000)
         self.assertGreater(m.quality_key(flac), m.quality_key(good))
@@ -144,11 +147,42 @@ class Tones(unittest.TestCase):
             m.write_map(mp, [ent("edit", 5, 6), ent(sha, 7, 8)])
             out = os.path.join(d, "out")
             m.copy(d, out, mp)
-            self.assertIn("309 1 7 8 200", open(os.path.join(out, "loops.txt")).read())
-            self.assertNotIn("309 1 5 6", open(os.path.join(out, "loops.txt")).read())
-            m.write_map(mp, [ent("edit", 5, 6)])  # another file: no line
+            with open(os.path.join(out, "loops.txt")) as f:
+                text = f.read()
+            self.assertIn("309 1 7 8 200", text)
+            self.assertNotIn("309 1 5 6", text)
+            os.remove(os.path.join(out, "309.mp3"))
+            m.write_map(mp, [ent("edit", 5, 6)])  # another file: the XA plays
             m.copy(d, out, mp)
-            self.assertNotIn("309 1", open(os.path.join(out, "loops.txt")).read())
+            with open(os.path.join(out, "loops.txt")) as f:
+                self.assertNotIn("309 1", f.read())
+            self.assertFalse(os.path.exists(os.path.join(out, "309.mp3")))
+
+    def test_quality_of_real_files(self):
+        """noise to 20 kHz passes the gate; noise cut at 10 kHz or at 4 kHz (a
+        file resampled from 8 kHz) does not, with a cliff or without"""
+        import shutil
+        import tempfile
+        import wave
+        if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+            self.skipTest("no ffmpeg")
+        rng = np.random.default_rng(5)
+        n = 8 * S
+        spec = np.fft.rfft(rng.standard_normal(n))
+        f = np.fft.rfftfreq(n, 1 / S)
+        with tempfile.TemporaryDirectory() as d:
+            for name, top, ok in (("full", 20000, True), ("lp10", 10000, False),
+                                  ("lp4", 4000, False)):
+                x = np.fft.irfft(np.where(f < top, spec, 0), n)
+                pcm = (x / np.abs(x).max() * 12000).astype("<i2")
+                path = os.path.join(d, name + ".wav")
+                with wave.open(path, "wb") as w:
+                    w.setnchannels(2)
+                    w.setsampwidth(2)
+                    w.setframerate(S)
+                    w.writeframes(np.stack([pcm, pcm], 1).tobytes())
+                q = m.quality(path)
+                self.assertEqual(m.quality_gate(q) == "", ok, (name, q))
 
 
 if __name__ == "__main__":
