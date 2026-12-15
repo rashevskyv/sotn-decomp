@@ -11,6 +11,18 @@
 #include <psyz/input.h>
 #endif
 #include <time.h>
+#include <psyz/overlay.h>
+#ifdef _WIN32
+#include <glad/glad.h>
+#else
+#include <GLES3/gl3.h>
+#include <GLES2/gl2ext.h>
+#endif
+
+extern s32 g_WarpMapCursor[3];
+enum { CAPTURE_SETTLE_FRAMES = 2, CAPTURE_TIMEOUT = 120 };
+static MapHintView view;
+static int framesLeft, settled;
 
 static MapHintSet pins;
 static MapHint pending;
@@ -62,6 +74,7 @@ static void CheckFolder(void) {
             requested = false;
             Failed();
         }
+        view = (MapHintView){0};
         strcpy(folder, dir);
         LoadIndex();
     }
@@ -103,6 +116,8 @@ static bool Request(bool fromMap) {
         return false;
     }
     RecordingWarning();
+    framesLeft = fromMap ? CAPTURE_TIMEOUT : 0;
+    settled = 0;
     pending = h;
     requested = true;
     return true;
@@ -139,7 +154,21 @@ static bool SavePicture(MapHint* h) {
     if (!SDL_CreateDirectory("hints") || !SDL_CreateDirectory(folder)) {
         return false;
     }
-    PicturePath(path, pins.next_id);
+    // A recovered index may have lost its high-water mark. Leave orphaned
+    // pictures alone even when their ids are missing from the index.
+    do {
+        if (pins.next_id > MAP_HINTS_ID_MAX) {
+            return false;
+        }
+        PicturePath(path, pins.next_id);
+        FILE* existing = fopen(path, "rb");
+        if (!existing) {
+            if (errno != ENOENT) return false;
+            break;
+        }
+        fclose(existing);
+        pins.next_id++;
+    } while (true);
     SDL_Surface* image = SDL_CreateSurfaceFrom(
         h->w, h->h, SDL_PIXELFORMAT_RGBA32, pixels, h->w * 4);
     if (!image) {
@@ -201,14 +230,278 @@ void MapHints_OnFrame(void) {
     if (g_GameState == Game_Play) {
         CheckFolder();
     }
+    if (g_GameState != Game_Play || g_GameEngineStep != Engine_Map ||
+        g_WarpMapCursor[0] || Replay_IsPlaying() || Rewind_Busy()) {
+        view = (MapHintView){0};
+    }
     if (!requested) {
         return;
     }
+    bool cancel = g_GameState != Game_Play || Replay_IsPlaying() || Rewind_Busy();
+    bool ready = g_GameEngineStep == Engine_Normal && FullMap_FadeIdle();
+    if (!cancel && framesLeft) {
+        cancel = --framesLeft == 0;
+        if (!ready) {
+            settled = 0;
+        }
+        if (!cancel && (!ready || settled++ < CAPTURE_SETTLE_FRAMES)) {
+            return;
+        }
+    }
     requested = false;
-    if (g_GameState != Game_Play || Replay_IsPlaying() || Rewind_Busy() ||
-        g_GameEngineStep != Engine_Normal || !FullMap_FadeIdle() || !Capture()) {
+    if (cancel || !ready || !Capture()) {
         Failed();
         return;
     }
     Notify(MAP_HINT_SAVED, "Hint saved");
+}
+
+// The late overlay has already drawn the background and the two text lines.
+// Upload only the selected picture. Psyz still owns the context and bindings.
+static PsyzOverlayFrameCB previousPresent;
+static GLuint texture, framebuffer;
+static int pictureW, pictureH, dst[4], presents;
+static bool upload, registered;
+
+static void OnPresent(void) {
+    if (previousPresent) {
+        previousPresent();
+    }
+    if (!presents || !view.open || !pictureW || PortMenu_IsOpen()) {
+        return;
+    }
+    presents--;
+    int winW, winH;
+    SDL_Window* window = SDL_GL_GetCurrentWindow();
+    if (!window || !SDL_GetWindowSizeInPixels(window, &winW, &winH)) {
+        return;
+    }
+    GLint read, draw, active, binding, alignment, length, unpack;
+    GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read);
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw);
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &active);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &binding);
+    glGetIntegerv(GL_UNPACK_ALIGNMENT, &alignment);
+    glGetIntegerv(GL_UNPACK_ROW_LENGTH, &length);
+    glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &unpack);
+    glDisable(GL_SCISSOR_TEST);
+    if (upload) {
+        if (!texture) {
+            glGenTextures(1, &texture);
+        }
+        if (!framebuffer) {
+            glGenFramebuffers(1, &framebuffer);
+        }
+        glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+        glBindTexture(GL_TEXTURE_2D, texture);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, pictureW, pictureH, 0,
+                     GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
+        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                               GL_TEXTURE_2D, texture, 0);
+        upload = false;
+    } else {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
+    }
+    if (framebuffer && glCheckFramebufferStatus(GL_READ_FRAMEBUFFER) ==
+                           GL_FRAMEBUFFER_COMPLETE) {
+        glBlitFramebuffer(0, pictureH, pictureW, 0, dst[0], winH - dst[1] - dst[3],
+                          dst[0] + dst[2], winH - dst[1], GL_COLOR_BUFFER_BIT,
+                          dst[3] % pictureH ? GL_LINEAR : GL_NEAREST);
+    }
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, read);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, draw);
+    glActiveTexture(active);
+    glBindTexture(GL_TEXTURE_2D, binding);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, length);
+    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, unpack);
+    if (scissor) {
+        glEnable(GL_SCISSOR_TEST);
+    }
+    for (GLenum error; (error = glGetError()) != GL_NO_ERROR;) {
+        static bool logged;
+        if (!logged) {
+            fprintf(stderr, "[hints] viewer GL error 0x%x\n", error);
+            logged = true;
+        }
+        pictureW = 0;
+    }
+}
+
+void MapHints_SetPictureRect(int x, int y, int w, int h) {
+    dst[0] = x;
+    dst[1] = y;
+    dst[2] = w;
+    dst[3] = h;
+    presents = 2;
+}
+
+static void LoadPicture(void) {
+    if (!registered) {
+        previousPresent = Psyz_OverlayFrameCB(OnPresent);
+        registered = true;
+    }
+    pictureW = presents = 0;
+    char path[96];
+    PicturePath(path, view.pin->id);
+    SDL_Surface* image = SDL_LoadPNG(path);
+    if (!image) {
+        return;
+    }
+    if (MapHints_InRange(image->w, 1, MAP_HINTS_PIC_W) &&
+        MapHints_InRange(image->h, 1, MAP_HINTS_PIC_H) &&
+        SDL_ConvertPixels(image->w, image->h, image->format, image->pixels,
+                          image->pitch, SDL_PIXELFORMAT_RGBA32, pixels, image->w * 4)) {
+        pictureW = image->w;
+        pictureH = image->h;
+        upload = true;
+    }
+    SDL_DestroySurface(image);
+}
+
+static bool Allowed(void) {
+    return g_GameState == Game_Play && g_GameEngineStep == Engine_Map &&
+           !g_WarpMapCursor[0] && !PortMenu_IsOpen() && !Replay_IsPlaying() &&
+           !Rewind_Busy() && g_canRevealMap;
+}
+
+static void SelectPin(int id) {
+    view.pin = NULL;
+    view.ask = false;
+    for (int i = 0; i < pins.count; i++) {
+        const MapHint* h = &pins.hint[i];
+        if (h->id == id && h->inverted == g_FullMapView.inverted) {
+            view.pin = h;
+            FullMap_FollowRoom(&g_FullMapView, h->cx, h->cy);
+            if (view.open) {
+                LoadPicture();
+            }
+            return;
+        }
+    }
+    view.open = false;
+}
+
+static int Next(int dir) {
+    return MapHints_Next(&pins, view.pin ? view.pin->id : -1, dir,
+                         g_FullMapView.inverted);
+}
+
+static void DeletePin(void) {
+    int id = view.pin->id, next = Next(1);
+    char path[96];
+    PicturePath(path, id);
+    view.ask = false;
+    // Keep the picture recoverable until the updated index is on disk.
+    char tmp[96];
+    snprintf(tmp, sizeof(tmp), "%s/delete.tmp", folder);
+    bool moved = writable && rename(path, tmp) == 0;
+    if (!writable || (!moved && errno != ENOENT)) {
+        Failed();
+        return;
+    }
+    MapHints_Remove(&pins, id);
+    if (!MapHints_WriteFile(&pins, folder)) {
+        if (moved) rename(tmp, path);
+        LoadIndex();
+        Failed();
+        next = id;
+    } else if (moved) {
+        remove(tmp);
+    }
+    SelectPin(next);
+}
+
+bool MapHints_Busy(void) { return view.open; }
+
+int MapHints_MapStep(void) {
+    if (!Allowed()) {
+        return 0;
+    }
+    u16 tap = g_pads[0].tapped;
+    u16 confirm = PortMenu_ConfirmEast() ? PAD_CIRCLE : PAD_CROSS;
+    u16 back = PortMenu_ConfirmEast() ? PAD_CROSS : PAD_CIRCLE;
+    if (view.open && (tap & (PAD_START | PAD_SELECT | PAD_TRIANGLE | back))) {
+        if (view.ask && (tap & back)) {
+            view.ask = false;
+        } else {
+            view.open = view.ask = false;
+        }
+        return 1;
+    }
+    if (view.ask) {
+        if (tap & confirm) {
+            RecordingWarning();
+            DeletePin();
+        }
+        return 1;
+    }
+    if (tap & (PAD_L1 | PAD_R1)) {
+        SelectPin(Next(tap & PAD_L1 ? -1 : 1));
+    } else if (tap & PAD_SQUARE) { // west
+        if (!view.open) {
+            return Request(true) ? 2 : 0;
+        }
+        view.ask = true;
+    } else if (!view.open && view.pin && (tap & confirm)) {
+        RecordingWarning();
+        view.open = true;
+        LoadPicture();
+    }
+    return view.open;
+}
+
+const MapHintView* MapHints_View(void) {
+    if (!Allowed()) {
+        return NULL;
+    }
+    view.total = 0;
+    view.number = 1;
+    for (int i = 0; i < pins.count; i++) {
+        const MapHint* h = &pins.hint[i];
+        if (h->inverted == g_FullMapView.inverted) {
+            view.total++;
+            if (view.pin && MapHints_Before(h, view.pin)) {
+                view.number++;
+            }
+        }
+    }
+    return &view;
+}
+
+static void PinTile(int x, int y, int size, int r, int g, int b) {
+    TILE* tile = &g_CurrentBuffer->tiles[g_GpuUsage.tile++];
+    SetTile(tile);
+    SetSemiTrans(tile, false);
+    setRGB0(tile, r, g, b);
+    setXY0(tile, x, y);
+    setWH(tile, size, size);
+    AddPrim(&g_CurrentBuffer->ot[OTSIZE - 1], tile);
+}
+
+void MapHints_DrawMap(void) {
+    static const u8 colors[][3] = {
+        {255, 220, 32}, {255, 72, 64}, {64, 224, 96}, {96, 200, 255}, {255, 255, 255}};
+    // First in the ordering table draws last, including coincident pins.
+    for (int i = view.pin ? -1 : 0; i < pins.count; i++) {
+        const MapHint* h = i < 0 ? view.pin : &pins.hint[i];
+        if (i >= 0 && h == view.pin) {
+            continue;
+        }
+        int x, y, size, k = g_FullMapView.scale;
+        if (!MapHints_PinRect(&g_FullMapView, h, &x, &y, &size)) {
+            continue;
+        }
+        if (g_GpuUsage.tile + 2 > MAX_TILE_COUNT) {
+            break;
+        }
+        const u8* c = colors[h == view.pin && (g_MapCursorTimer & 16)
+                                 ? MAP_HINTS_KINDS : h->kind];
+        PinTile(x + k, y + k, size - 2 * k, c[0], c[1], c[2]);
+        PinTile(x, y, size, 16, 12, 32);
+    }
 }

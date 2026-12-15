@@ -394,6 +394,17 @@ typedef struct {
     const char* message;
 } MapHintNotice;
 
+typedef struct {
+    const MapHint* pin;
+    int number, total;
+    bool open, ask;
+} MapHintView;
+
+int MapHints_MapStep(void);
+bool MapHints_Busy(void);
+void MapHints_DrawMap(void);
+const MapHintView* MapHints_View(void);
+void MapHints_SetPictureRect(int x, int y, int w, int h);
 void MapHints_OnFrame(void);
 void MapHints_Request(void);
 void MapHints_CheckHotkey(void);
