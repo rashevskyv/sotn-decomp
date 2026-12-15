@@ -17,13 +17,14 @@ import (
 // folder fails, RNTO onto an existing file fails, the first STOR fails once
 // and SIZE can be turned off (then LIST is used).
 type fakeFTP struct {
-	root     string
-	noSize   bool
-	mu       sync.Mutex
-	failNext bool
-	failOn   string
-	events   []string
-	ln       net.Listener
+	root       string
+	noSize     bool
+	mu         sync.Mutex
+	failNext   bool
+	failOn     string
+	refuseDele string // DELE of a name containing this fails with 550 although the file stays
+	events     []string
+	ln         net.Listener
 }
 
 func (s *fakeFTP) serve(t *testing.T) string {
@@ -112,7 +113,9 @@ func (s *fakeFTP) session(c net.Conn) {
 			s.mu.Lock()
 			s.events = append(s.events, "DELE "+arg)
 			s.mu.Unlock()
-			if os.Remove(s.local(arg)) != nil {
+			if s.refuseDele != "" && strings.Contains(arg, s.refuseDele) {
+				say("550 permission denied")
+			} else if os.Remove(s.local(arg)) != nil {
 				say("550 no")
 			} else {
 				say("250 ok")
@@ -344,6 +347,75 @@ func TestUploadFTPMarkerOrderAndFailure(t *testing.T) {
 	})
 }
 
+func TestUploadFTPMarkerDeleteRefused(t *testing.T) {
+	local := filepath.Join(t.TempDir(), "switch", "sotn-native")
+	if err := os.MkdirAll(filepath.Join(local, "data"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(local, "data", "DRA.BIN"), []byte("dra"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteReadyMarker(local, ReadyMarkerInfo{PortVersion: "0.8.266", Files: 1}); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("refused delete with the marker present stops the upload", func(t *testing.T) {
+		srv := &fakeFTP{root: t.TempDir(), refuseDele: ReadyMarkerName}
+		remoteDir := filepath.Join(srv.root, "switch", "sotn-native")
+		if err := os.MkdirAll(remoteDir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(remoteDir, ReadyMarkerName), []byte("stale=1\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		tgt, _ := ParseFTPAddr(srv.serve(t), "", "", "")
+		n, _, err := UploadFTPWithChecks(tgt, local, nil, func(string) {})
+		if err == nil || n != 0 || !strings.Contains(err.Error(), "cannot delete the old") {
+			t.Fatalf("want a clear delete error and no files, got n=%d err=%v", n, err)
+		}
+		if _, err := os.Stat(filepath.Join(remoteDir, "data", "DRA.BIN")); err == nil {
+			t.Fatal("files were uploaded after the delete was refused")
+		}
+	})
+
+	t.Run("file not found on delete is fine", func(t *testing.T) {
+		srv := &fakeFTP{root: t.TempDir()}
+		tgt, _ := ParseFTPAddr(srv.serve(t), "", "", "")
+		if _, _, err := UploadFTPWithChecks(tgt, local, nil, func(string) {}); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	t.Run("marker size is checked before the final rename", func(t *testing.T) {
+		srv := &fakeFTP{root: t.TempDir()}
+		tgt, _ := ParseFTPAddr(srv.serve(t), "", "", "")
+		if _, _, err := UploadFTPWithChecks(tgt, local, nil, func(string) {}); err != nil {
+			t.Fatal(err)
+		}
+		// unit-level: a wrong expected size must fail before RNTO and leave no marker
+		c, err := ftpDial(tgt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.close()
+		remote := "/switch/sotn-native/" + ReadyMarkerName
+		if _, _, err := c.cmd(0, "DELE %s", remote); err != nil {
+			t.Fatal(err)
+		}
+		warned := false
+		err = c.putFile(filepath.Join(local, ReadyMarkerName), remote, 1, &warned, func(string) {})
+		if err == nil || !strings.Contains(err.Error(), "size after upload") {
+			t.Fatalf("want a size error, got %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(srv.root, "switch", "sotn-native", ReadyMarkerName)); !os.IsNotExist(err) {
+			t.Fatalf("marker must not exist after a failed size check, err=%v", err)
+		}
+		if left, _ := filepath.Glob(filepath.Join(srv.root, "switch", "sotn-native", "*.dm_tmp")); len(left) > 0 {
+			t.Fatalf("temp files left: %v", left)
+		}
+	})
+}
+
 func TestUploadFTPFolderWarnings(t *testing.T) {
 	local := filepath.Join(t.TempDir(), "switch", "sotn-native")
 	if err := os.MkdirAll(filepath.Join(local, "data"), 0755); err != nil {
@@ -409,7 +481,7 @@ func TestUploadFTPFolderWarnings(t *testing.T) {
 		localNROs := t.TempDir()
 		createSizedFile(t, filepath.Join(localNROs, "sotn-0.8.266-switch1.nro"), 56<<20)
 		warns := run(t, func(dir string) {
-			createSizedFile(t, filepath.Join(dir, "sotn.nro"), 52<<20)
+			createSizedFile(t, filepath.Join(dir, "sotn-0.8.266-switch1.nro"), 52<<20)
 		}, localNROs)
 		if len(warns) != 1 || !strings.Contains(warns[0], "differs from local") {
 			t.Fatalf("got %v", warns)
@@ -420,7 +492,7 @@ func TestUploadFTPFolderWarnings(t *testing.T) {
 		localNROs := t.TempDir()
 		createSizedFile(t, filepath.Join(localNROs, "sotn-0.8.266-switch1.nro"), 55<<20)
 		warns := run(t, func(dir string) {
-			createSizedFile(t, filepath.Join(dir, "sotn.nro"), 55<<20)
+			createSizedFile(t, filepath.Join(dir, "sotn-0.8.266-switch1.nro"), 55<<20)
 		}, localNROs)
 		if len(warns) != 0 {
 			t.Fatalf("expected 0 warnings, got %v", warns)

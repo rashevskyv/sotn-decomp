@@ -16,7 +16,7 @@ const ReadyMarkerName = "datamaker.ok"
 
 const minNROSizeBytes int64 = 50 << 20
 
-const switchDoneInstructions = "Copy data/ and the NRO to /switch/sotn-native/. Start the Homebrew Menu in FULL memory mode (hold R while you open any game), not from the Album. For Switch 2, use the Switch 2 NRO."
+const switchDoneInstructions = "Copy data/ and the NRO to /switch/sotn-native/. Switch 1: start the Homebrew Menu in FULL memory mode (hold R while you open any game), not from the Album. Switch 2: use the Switch 2 NRO."
 
 // ReadyMarkerInfo holds the metadata recorded in datamaker.ok.
 type ReadyMarkerInfo struct {
@@ -236,35 +236,6 @@ func checkRemoteNROSizeMismatch(remoteNROs, localNROs []nroFile) []string {
 			if exact.Size >= 0 && rem.Size != exact.Size {
 				warnings = append(warnings, fmt.Sprintf("Warning: remote %s size (%d bytes) differs from local %s (%d bytes); re-copy the .nro.", rem.Name, rem.Size, exact.Name, exact.Size))
 			}
-			continue
-		}
-		if remVar := nroVariant(rem.Name); remVar != "" {
-			var matches []nroFile
-			for _, loc := range localNROs {
-				if nroVariant(loc.Name) == remVar {
-					matches = append(matches, loc)
-				}
-			}
-			if len(matches) == 1 && matches[0].Size >= 0 && rem.Size != matches[0].Size {
-				warnings = append(warnings, fmt.Sprintf("Warning: remote %s size (%d bytes) differs from local %s (%d bytes); re-copy the .nro.", rem.Name, rem.Size, matches[0].Name, matches[0].Size))
-			}
-			continue
-		}
-		if len(localNROs) == 1 {
-			if localNROs[0].Size >= 0 && rem.Size != localNROs[0].Size {
-				warnings = append(warnings, fmt.Sprintf("Warning: remote %s size (%d bytes) differs from local %s (%d bytes); re-copy the .nro.", rem.Name, rem.Size, localNROs[0].Name, localNROs[0].Size))
-			}
-			continue
-		}
-		matched := false
-		for _, loc := range localNROs {
-			if loc.Size >= 0 && rem.Size == loc.Size {
-				matched = true
-				break
-			}
-		}
-		if !matched {
-			warnings = append(warnings, fmt.Sprintf("Warning: remote %s size (%d bytes) differs from local .nro files; re-copy the .nro.", rem.Name, rem.Size))
 		}
 	}
 	return warnings

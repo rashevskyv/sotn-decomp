@@ -227,20 +227,29 @@ func TestCheckSwitchFolderWarnings(t *testing.T) {
 
 	t.Run("remote vs local size mismatch", func(t *testing.T) {
 		w := checkRemoteNROSizeMismatch(
-			[]nroFile{{Name: "sotn.nro", Size: 52 << 20}},
+			[]nroFile{{Name: "sotn-0.8.266-switch1.nro", Size: 52 << 20}},
 			[]nroFile{{Name: "sotn-0.8.266-switch1.nro", Size: 55 << 20}},
 		)
 		if len(w) != 1 || !strings.Contains(w[0], "differs from local") {
 			t.Fatalf("expected mismatch warning, got %v", w)
 		}
 
-		// Same size matches.
+		// Same name, same size: no warning.
 		w = checkRemoteNROSizeMismatch(
-			[]nroFile{{Name: "sotn.nro", Size: 55 << 20}},
+			[]nroFile{{Name: "sotn-0.8.266-switch1.nro", Size: 55 << 20}},
 			[]nroFile{{Name: "sotn-0.8.266-switch1.nro", Size: 55 << 20}},
 		)
 		if len(w) != 0 {
 			t.Fatalf("expected no warning on equal size, got %v", w)
+		}
+
+		// A different file name is never compared, even with a different size.
+		w = checkRemoteNROSizeMismatch(
+			[]nroFile{{Name: "sotn.nro", Size: 52 << 20}},
+			[]nroFile{{Name: "sotn-0.8.266-switch1.nro", Size: 55 << 20}},
+		)
+		if len(w) != 0 {
+			t.Fatalf("expected no warning for a different file name, got %v", w)
 		}
 
 		// Opposite variants do not falsely compare against each other.
@@ -261,7 +270,8 @@ func TestSwitchDoneText(t *testing.T) {
 		"FULL memory mode",
 		"hold R",
 		"not from the Album",
-		"Switch 2, use the Switch 2 NRO",
+		"Switch 1: start",
+		"Switch 2: use the Switch 2 NRO",
 	} {
 		if !strings.Contains(switchDoneInstructions, want) {
 			t.Errorf("switchDoneInstructions missing %q: %s", want, switchDoneInstructions)

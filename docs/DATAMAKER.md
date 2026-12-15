@@ -104,7 +104,7 @@ On your SD card, the folder should look like this:
 
 1. Copy the NRO for your console into `<SD card>\switch\sotn-native\`. The release names the files `sotn-0.8.265-switch1.nro` and `sotn-0.8.265-switch2.nro`.
 2. Safely eject the SD card and put it back into your Switch.
-3. Open the **Homebrew Menu** (Album, or hold `R` while launching a game for full RAM mode) and start **sotn-native**.
+3. Open the **Homebrew Menu** and start **sotn-native**. On Switch 1, start the Homebrew Menu in full memory mode: hold `R` while you open any game, not from the Album. On Switch 2, use the Switch 2 NRO.
 
 For the Switch target, Data Maker deletes any old `datamaker.ok` at the start of a run and writes a fresh `datamaker.ok` as the very last step (and deletes it first and uploads it last over FTP), so a failed or cancelled run leaves no marker. After building or uploading, Data Maker also checks the target folder and warns without stopping if no `.nro` is present, both Switch 1 and Switch 2 `.nro` files are present, an `.nro` is smaller than 50 MB, or (after FTP upload) the remote `.nro` size differs from a local `.nro`.
 

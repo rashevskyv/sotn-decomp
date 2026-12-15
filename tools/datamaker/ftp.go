@@ -224,7 +224,12 @@ func (c *ftpClient) remoteSize(remote string) (int64, error) {
 // putFile uploads to a temp name, renames it and checks the size.
 func (c *ftpClient) putFile(local, remote string, size int64, sizeWarned *bool, log func(string)) error {
 	tmp := remote + ".dm_tmp"
+	isMarker := path.Base(remote) == ReadyMarkerName
 	err := c.store(local, tmp)
+	if err == nil && isMarker {
+		// The marker must never exist remotely with a wrong size: verify the temp file first.
+		err = c.checkSize(tmp, size, sizeWarned, log)
+	}
 	if err == nil {
 		_, _, _ = c.cmd(0, "DELE %s", remote) // some servers cannot rename onto a file
 		_, _, err = c.cmd(350, "RNFR %s", tmp)
@@ -236,7 +241,15 @@ func (c *ftpClient) putFile(local, remote string, size int64, sizeWarned *bool, 
 		_, _, _ = c.cmd(0, "DELE %s", tmp) // best effort: no half file left
 		return err
 	}
-	got, err := c.remoteSize(remote)
+	if isMarker {
+		return nil // already verified before the rename
+	}
+	return c.checkSize(remote, size, sizeWarned, log)
+}
+
+// checkSize compares the remote size of name with the expected size.
+func (c *ftpClient) checkSize(name string, size int64, sizeWarned *bool, log func(string)) error {
+	got, err := c.remoteSize(name)
 	if err != nil {
 		return err
 	}
@@ -312,6 +325,25 @@ func (c *ftpClient) listRemoteNROs(remoteDir string) ([]nroFile, bool) {
 	return nros, true
 }
 
+// deleteOldMarker removes a stale ready marker. 250 is fine; a 550 is fine
+// only when the file is really absent. Any other refusal (permission, busy)
+// stops the upload, because the stale marker would then stay on the console.
+func (c *ftpClient) deleteOldMarker(remote string) error {
+	code, msg, err := c.cmd(0, "DELE %s", remote)
+	if err != nil {
+		return err
+	}
+	if code == 250 {
+		return nil
+	}
+	if code == 550 {
+		if got, err := c.remoteSize(remote); err == nil && got < 0 {
+			return nil // file not found
+		}
+	}
+	return fmt.Errorf("cannot delete the old %s on the console (FTP reply %d %s); stopping so no stale marker stays", ReadyMarkerName, code, strings.TrimSpace(msg))
+}
+
 // CheckFTP connects and logs in once, so a wrong address fails before the build.
 func CheckFTP(t FTPTarget) error {
 	c, err := ftpDial(t)
@@ -379,7 +411,7 @@ func uploadFTP(t FTPTarget, localBase string, localNRODirs []string, checkRemote
 	}()
 	// Delete any previous ready marker before uploading files so an aborted
 	// upload leaves no stale marker on the console.
-	if _, _, err := c.cmd(0, "DELE %s", path.Join(remoteBase, ReadyMarkerName)); err != nil {
+	if err := c.deleteOldMarker(path.Join(remoteBase, ReadyMarkerName)); err != nil {
 		return 0, nil, err
 	}
 	made := map[string]bool{}
