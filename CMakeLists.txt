@@ -3095,9 +3095,10 @@ if(NINTENDO_SWITCH)
     set(SOTN_SWITCH_DIR "sdmc:/switch/sotn-native")
     set(SOTN_RUNTIME_DATA_DIR "${SOTN_SWITCH_DIR}/data")
     list(APPEND SOURCE_FILES_PC src/pc/switch.c src/pc/switch_crash.c
-        src/pc/switch_nx.c)
+        src/pc/switch_nx.c src/pc/preflight.c src/pc/switch_preflight.c
+        src/pc/switch_preflight_sdl.c)
     set_source_files_properties(src/pc/switch.c PROPERTIES
-        COMPILE_DEFINITIONS "SWITCH_DIR=\"${SOTN_SWITCH_DIR}\"")
+        COMPILE_DEFINITIONS "SWITCH_DIR=\"${SOTN_SWITCH_DIR}\";SOTN_VERSION=\"${SOTN_VERSION}\"")
 endif()
 if(WIN32)
     list(APPEND SOURCE_FILES_PC src/pc/win.c)
@@ -3121,6 +3122,12 @@ add_executable(${PROJECT_NAME}
     ${SOURCE_FILES_CORE}
     src/pc/rewind_hi.c)
 
+if(NINTENDO_SWITCH)
+    target_link_options(${PROJECT_NAME} PRIVATE
+        -Wl,--wrap=SDL_Init -Wl,--wrap=SDL_GL_CreateContext
+        -Wl,--wrap=SDL_InitSubSystem)
+endif()
+
 add_library(sotn_vorbis STATIC src/pc/stb_vorbis.c)
 target_compile_definitions(sotn_vorbis PRIVATE STB_VORBIS_NO_PUSHDATA_API)
 if(NOT MSVC)
@@ -3129,6 +3136,8 @@ endif()
 target_link_libraries(${PROJECT_NAME} PRIVATE sotn_vorbis)
 
 if(NOT CMAKE_CROSSCOMPILING)
+    add_executable(preflight_test EXCLUDE_FROM_ALL
+        src/pc/preflight_test.c src/pc/preflight.c)
     add_executable(sfx_rumble_test EXCLUDE_FROM_ALL
         src/pc/sfx_rumble_test.c src/pc/sfx_rumble.c src/pc/sound_settings.c)
     target_include_directories(sfx_rumble_test PRIVATE include)
@@ -3877,8 +3886,21 @@ if(SOTN_FRAME_STATS)
 endif()
 
 if(NINTENDO_SWITCH)
+    if(NINTENDO_SWITCH2)
+        set(SOTN_NACP_NAME "Castlevania: SOTN (Switch 2)")
+        set(SOTN_CHECK_NACP_NAME "SOTN Check (Switch 2)")
+    else()
+        set(SOTN_NACP_NAME "Castlevania: SOTN (Switch 1)")
+        set(SOTN_CHECK_NACP_NAME "SOTN Check (Switch 1)")
+    endif()
+    add_executable(sotn-check src/pc/switch_check.c src/pc/preflight.c
+        src/pc/switch_preflight.c)
+    target_compile_definitions(sotn-check PRIVATE SOTN_VERSION="${SOTN_VERSION}")
+    nx_generate_nacp(sotn-check.nacp NAME "${SOTN_CHECK_NACP_NAME}"
+        AUTHOR "sotn-decomp" VERSION "${SOTN_VERSION}")
+    nx_create_nro(sotn-check NACP sotn-check.nacp)
     nx_generate_nacp(sotn.nacp
-        NAME "Castlevania: SOTN"
+        NAME "${SOTN_NACP_NAME}"
         AUTHOR "sotn-decomp"
         VERSION "${SOTN_VERSION}")
     # Optional NRO icon: -DSOTN_NRO_ICON=<256x256 .jpg>, a local file like

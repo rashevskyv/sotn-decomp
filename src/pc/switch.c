@@ -4,11 +4,13 @@
 #include "ini_keys.h"
 #include "haptic.h"
 #include "glitch_ring.h"
+#include "switch_preflight.h"
 #include <libcd.h>
 #include <sfx.h>
 #include <psyz/audio.h>
 #include <psyz/video.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -17,6 +19,7 @@ void SwitchNx_InitAppletEvents(void);
 void SwitchNx_InitHomeSave(void);
 bool SwitchNx_TakeAudioResume(void);
 bool CdSoundCommandQueueEmpty(void);
+bool Io_FileExists(const char* filename);
 int Psyz_AudioIsPaused(void);
 extern s16 g_PlayingXaBgmId;
 
@@ -25,39 +28,42 @@ static bool FileExists(const char* path) {
     return stat(path, &st) == 0;
 }
 
+static int s_PreflightContinue;
+int Switch_ShouldExit(void) { return !s_PreflightContinue; }
+
 // Called first in main(). Returns the cue sheet for CD audio, or NULL.
 const char* Switch_Init(void) {
+    int SwitchNx_RomfsInit(void);
+    int romfs_result;
+    bool stdout_ok, stderr_ok;
     mkdir(SWITCH_DIR, 0755);
     chdir(SWITCH_DIR); // memory card saves go to bu00/ and bu10/ here
     // one file per stream: the Switch FS refuses a second open for write
-    freopen(SWITCH_DIR "/sotn.out.log", "w", stdout);
+    stdout_ok = freopen(SWITCH_DIR "/sotn.out.log", "w", stdout) != NULL;
     // keep the log of the previous run: a fetch after a restart still has it
     remove(SWITCH_DIR "/sotn.prev.log");
     rename(SWITCH_DIR "/sotn.log", SWITCH_DIR "/sotn.prev.log");
-    freopen(SWITCH_DIR "/sotn.log", "w", stderr);
-    setvbuf(stdout, NULL, _IONBF, 0);
-    // log_sync = 0: the [frame] line flushes each second, exit and the
-    // crash handler flush the rest
-    setvbuf(stderr, NULL, _IOFBF, 16 << 10);
+    stderr_ok = freopen(SWITCH_DIR "/sotn.log", "w", stderr) != NULL;
+    if (stdout_ok) setvbuf(stdout, NULL, _IONBF, 0);
+    // Keep boot diagnostics through aborts until the first frame.
+    if (stderr_ok) setvbuf(stderr, NULL, _IONBF, 0);
+    Switch_PreflightEarly(SWITCH_DIR, SOTN_VERSION, 0);
     // rewind = 0 is a built-in Switch default (ini_keys.c); menu.json
     // "defaults" and sotn.ini can change it
     PortMenu_LoadIniDefaults();
     PortIni_Load(SWITCH_DIR "/sotn.ini");
-    if (g_LogSync) { // every line at once, as before
-        fflush(stderr);
-        freopen(SWITCH_DIR "/sotn.log", "a", stderr);
-        setvbuf(stderr, NULL, _IONBF, 0);
-    }
+    romfs_result = SwitchNx_RomfsInit();
+    s_PreflightContinue = Switch_Preflight(SWITCH_DIR, g_LangNext,
+                                           romfs_result == 0 && FileExists("romfs:/common"),
+                                           stdout_ok && stderr_ok, SOTN_VERSION, 0);
+    if (!s_PreflightContinue) return NULL;
+    atexit(Switch_PreflightEnd);
     SwitchNx_InitAppletEvents();
     SwitchNx_InitHomeSave();
-    {
-        int SwitchNx_RomfsInit(void);
-        int rc = SwitchNx_RomfsInit();
-        fprintf(stderr, "[boot] romfs (HD pictures): %s (0x%x)\n",
-                rc == 0 ? "ok" : "NOT MOUNTED, no HD pictures", rc);
-    }
+    fprintf(stderr, "[boot] romfs (HD pictures): %s (0x%x)\n",
+            romfs_result == 0 ? "ok" : "NOT MOUNTED, no HD pictures", romfs_result);
     fprintf(stderr, "[boot] data dir %s: %s\n", SOTN_DATA_DIR,
-            FileExists(SOTN_DATA_DIR "/DRA.BIN") ? "ok" : "DRA.BIN MISSING");
+            Io_FileExists(SOTN_DATA_DIR "/DRA.BIN") ? "ok" : "DRA.BIN MISSING");
     // XA_STR1 is a raw-sector slice of the disc; with SetCdPos(0) a game
     // sector is a sector inside it. Own cue name, rewritten every boot, so an
     // old full-disc sotn.cue can not take its place.
@@ -119,6 +125,11 @@ void Switch_OnFrame(void) {
     if (first_frame) {
         first_frame = false;
         fprintf(stderr, "[boot] first frame\n");
+        Switch_PreflightStage("first_frame");
+        if (!g_LogSync) {
+            fflush(stderr);
+            setvbuf(stderr, NULL, _IOFBF, 16 << 10);
+        }
     }
     if (SwitchNx_TakeAudioResume()) {
         Switch_ResumeCreditsAudio();
