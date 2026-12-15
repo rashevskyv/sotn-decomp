@@ -3144,6 +3144,8 @@ if(NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(sfx_rumble_test PRIVATE m)
     add_executable(equip_sort_test EXCLUDE_FROM_ALL
         src/pc/equip_sort_test.c src/pc/equip_sort.c)
+    add_executable(map_hints_test EXCLUDE_FROM_ALL
+        src/pc/map_hints_test.c)
     add_executable(music_hall_layout_test EXCLUDE_FROM_ALL
         src/pc/music_hall_layout_test.c)
     add_executable(music_hall_test EXCLUDE_FROM_ALL
