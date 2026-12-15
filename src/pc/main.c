@@ -275,7 +275,9 @@ int Main(int argc, char* argv[]) {
 #endif
 #ifdef __SWITCH__
     const char* Switch_Init(void);
+    int Switch_ShouldExit(void);
     const char* cue = Switch_Init();
+    if (Switch_ShouldExit()) return 0;
 #elif defined(_WIN32)
     void Win_Init(int* argc, char*** argv);
     Win_Init(&argc, &argv);
@@ -323,6 +325,9 @@ int Main(int argc, char* argv[]) {
                 "disc (PS1, USA, SLUS-00067) in the folder \"" SOTN_DATA_DIR
                 "\" next to the program.\nSee README.md.";
             fprintf(stderr, "[boot] %s\n", msg);
+#ifdef __SWITCH__
+            { void Switch_PreflightFailure(const char* message); Switch_PreflightFailure("game data became unavailable after preflight"); }
+#endif
 #ifdef _WIN32
             {
                 int __stdcall MessageBoxA(void*, const char*, const char*,
@@ -335,8 +340,16 @@ int Main(int argc, char* argv[]) {
     }
     Balance_Apply();
     if (!InitGame(&params)) {
+#ifdef __SWITCH__
+        { void Switch_PreflightFailure(const char* message); Switch_PreflightFailure("INIT_FAIL: screen, audio, or game initialization failed"); }
+        fprintf(stderr, "[preflight] INIT_FAIL: screen or sound initialization failed. Send sotn.log and sotn.prev.log.\n");
+        fflush(stderr);
+#endif
         return -1;
     }
+#ifdef __SWITCH__
+    { void Switch_PreflightStage(const char* stage); Switch_PreflightStage("assets_loaded"); }
+#endif
     Lang_Init();
     {
         // HD pictures: PNG files (or their .hdt, tools/hdtex_pack.py) packed

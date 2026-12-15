@@ -247,6 +247,9 @@ The first line shows the version. Send both files with a bug report. Do not send
 
 | Problem | What to do |
 |---|---|
+| Switch: a Nintendo error appears before the check screen | The program did not start. Choose the NRO for your console: hbmenu shows `(Switch 1)` or `(Switch 2)`. Copy the NRO again and compare its size with the release file. On Switch 1, hold R while opening a game to start Homebrew Menu with full memory. Check the SD card for errors on a PC. |
+| Switch: the check screen shows a message | Follow the message. The English text is also in `/switch/sotn-native/sotn.log` on a `[preflight]` line. |
+| Switch: the game does not start | Run `SOTN Check` for your console from Homebrew Menu. Send `/switch/sotn-native/sotn-diag.txt` with your report. |
 | Message "Game data not found: data/BIN/F_TITLE0.BIN" | The `data` folder is missing or in the wrong place. It must be next to the program, with `BIN\F_TITLE0.BIN` inside. Repeat step 3b or copy the Switch output again (step 4). |
 | `build.py` says "no PlayStation disc" | Put the `.bin` and `.cue` of SLUS-00067 into `games/`. Read the lines the script prints for each file. |
 | `build.py` says "Missing tools" | Add `--install-deps` to the build command, or run the commands it prints. |

@@ -17,7 +17,20 @@ static FILE* OpenFileRead(const char* filename, char* resolved, size_t size) {
     }
 #endif
     snprintf(resolved, size, "%s", filename);
-    return fopen(filename, "rb");
+    FILE* file = fopen(filename, "rb");
+#ifdef __SWITCH__
+    // Some disc extractors retain the ISO 9660 trailing dot.
+    if (!file) {
+        size_t len = strlen(resolved);
+        if (len && len == strlen(filename) && resolved[len - 1] != '.' && len + 1 < size) {
+            resolved[len] = '.';
+            resolved[len + 1] = '\0';
+            file = fopen(resolved, "rb");
+            if (!file) resolved[len] = '\0';
+        }
+    }
+#endif
+    return file;
 }
 
 // 1 when the disc data folder is there (its first file, the title)
