@@ -129,6 +129,9 @@ ID start loop_start loop_end level
 ```sh
 # names the files of the official soundtrack (KICA-7760) and writes loops.txt
 python3 -I tools/music/ost_map.py copy "/path/to/soundtrack" "out/music"
+# files with any names: finds the track of each file in XA_STR1 and its loop; writes music_map.json,
+# loops.txt and match_report.md (--defade restores the level of a faded loop end)
+python3 -I tools/music/ost_map.py match "/path/to/audio" "disks/us/SD/XA_STR1" "out/music"
 # converts files already named by ID (30F, SD2C, ...) to 44100 Hz stereo FLAC; needs FFmpeg
 python3 -I tools/music/ost_map.py import "/path/to/audio" "out/music"
 ```

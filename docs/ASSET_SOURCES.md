@@ -107,7 +107,7 @@ A missing clip plays the PS1 voice. About 326 PSP clips have no English script: 
 | Disc music (XA) | PS1 US image | copied by the build | `data/SD/XA_STR1` | No | Stock, local |
 | Saturn music (11 tracks, gameplay & Music Hall) | Saturn JP image (`SD/SD23.PCM`–`SD2D.PCM`) | `tools/saturn/saturn_audio.py` or `sotn-datamaker` (`tools/saturn/assets` with `vorbis_rs` / aoTuV) | `data/SATURN/music/SD23.ogg`–`SD2D.ogg` | No | Stock, local |
 | Soundtrack / custom music files | Your own copy of KICA-7760 or ID-named audio (`30F`, `SD2C`, etc.) | `tools/music/ost_map.py copy` or `ost_map.py import` | `music/<ID>.flac`, `.wav`, `.ogg`, `.mp3` | No | Stock, local |
-| Track map and loop points | Our measurements (`ost_map.py verify`) | table in `tools/music/ost_map.py` | `music/loops.txt` | Yes (the table) | AGPL-3.0 (ours) |
+| Track map and loop points | Our measurements (`ost_map.py match`) | `tools/datamaker/music_map.json` | `music/loops.txt` | Yes (the table) | AGPL-3.0 (ours) |
 
 Without a file the disc music plays (or `data/SATURN/music/SD*.ogg` for Saturn tracks). `music_source = original` (legacy `music_files = 0`) ignores `music/` and plays disc and Saturn audio.
 
