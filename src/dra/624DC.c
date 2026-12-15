@@ -170,6 +170,8 @@ void FullMap_AddQuad(OT_TYPE* ot, POLY_GT4* quad, int slot) {
     AddPrim(ot, &area[0]);
 }
 
+bool FullMap_FadeIdle(void) { return fade.step == 0; }
+
 static bool FullMap_Visible(void) {
     return g_GameState == Game_Play &&
            (g_GameEngineStep == Engine_Map || fade.step == FADE_HIDE_MAP + 1);

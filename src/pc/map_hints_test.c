@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Offline test of src/pc/map_hints.h.
+#define _POSIX_C_SOURCE 200809L
+#include <unistd.h>
 #undef NDEBUG
 #include "map_hints.h"
 #include <assert.h>
@@ -137,6 +139,33 @@ static void TestIndex(void) {
         "pin 999998 0 5 5 10 10 1 1 1 320 240 4096 3 1 2\n") == 1);
     assert(MapHints_Add(&s, &h) == MAP_HINTS_ID_MAX);
     assert(MapHints_Add(&s, &h) == -1);
+}
+
+static void TestFiles(void) {
+    char dir[] = "/tmp/map_hints_XXXXXX", path[128], tmp[128];
+    MapHintSet s = {0}, loaded;
+    MapHint h = Pin(1, 6, 9);
+    assert(mkdtemp(dir));
+    snprintf(path, sizeof(path), "%s/index.txt", dir);
+    snprintf(tmp, sizeof(tmp), "%s/index.tmp", dir);
+    assert(MapHints_ReadFile(&loaded, path) == 1 && loaded.count == 0);
+    assert(MapHints_Add(&s, &h) == 0);
+    assert(MapHints_Add(&s, &h) == 1);
+    assert(MapHints_Remove(&s, 1));
+    assert(MapHints_WriteFile(&s, dir));
+    assert(access(tmp, F_OK) != 0);
+    assert(!MapHints_WriteFile(&s, tmp));
+    assert(MapHints_ReadFile(&loaded, path) == 1 && loaded.count == 1);
+    char a[256], b[256];
+    MapHints_FormatLine(a, sizeof(a), &s.hint[0]);
+    MapHints_FormatLine(b, sizeof(b), &loaded.hint[0]);
+    assert(!strcmp(a, b) && MapHints_Add(&loaded, &h) == 2);
+    assert(MapHints_WriteFile(&loaded, dir));
+    assert(MapHints_ReadFile(&s, path) == 1 && s.count == 2 && s.next_id == 3);
+    FILE* f = fopen(path, "wb");
+    assert(f && fputs("SOTNHINTS 2\n", f) >= 0 && !fclose(f));
+    assert(MapHints_ReadFile(&s, path) == 0 && !s.count);
+    assert(!remove(path) && !rmdir(dir));
 }
 
 static void TestNext(void) {
@@ -315,6 +344,7 @@ int main(void) {
     TestKeyAndLines();
     TestLimitAndIds();
     TestIndex();
+    TestFiles();
     TestNext();
     TestPinRect();
     TestShrink();

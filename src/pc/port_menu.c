@@ -49,6 +49,7 @@
 #include "audio_haptic_debug.h"
 #include "haptic.h"
 #include "glitch_ring.h"
+#include "map_hints.h"
 #include "ini_keys.h"
 #include "minimap.h"
 #include "menu_json.h"
@@ -242,6 +243,7 @@ static void ActCheats(int it);
 static void ActKeys(int it);
 static void ActBack(int it);
 static void ActGlitchSave(int it);
+static void ActHintAdd(int it);
 static void ActRumbleTest(int it);
 static void ActClose(int it);
 static void ActTwoPress(int it);
@@ -298,6 +300,7 @@ static const MenuHandler handlers[] = {
     {"back", NULL, NULL, ActBack},
     {"close", NULL, NULL, ActClose},
     {"glitch_save", NULL, NULL, ActGlitchSave},
+    {"hint_add", NULL, NULL, ActHintAdd},
     {"rumble_test", NULL, NULL, ActRumbleTest},
     {"restart", NULL, NULL, ActTwoPress, 0, ROLE_RESTART},
     {"exit", NULL, NULL, ActTwoPress, 0, ROLE_EXIT},
@@ -2403,6 +2406,12 @@ static void ActKeys(int it) {
 static void ActBack(int it) {
     (void)it;
     CatBack();
+}
+
+static void ActHintAdd(int it) {
+    (void)it;
+    MapHints_Request();
+    Close();
 }
 
 static void ActGlitchSave(int it) {
@@ -5760,6 +5769,19 @@ static void DrawRumbleTest(void) {
     Rect(x0 - 2, y0 + 1, width + 4, 19, 8, 8, 24);
 }
 
+static void DrawHintNotice(void) {
+    const MapHintNotice* n = MapHints_Notice();
+    if (!n) return;
+    int x, y, right, bottom;
+    ViewRect(&x, &y, &right, &bottom);
+    const GlitchNotice* g = GlitchRing_Notice();
+    y = bottom - 14 - (g ? (g->folder[0] ? 3 : 1) * LINE_H : 0);
+    char line[LINE_MAX];
+    Clear(line), AddW(line, n->word, n->message);
+    Line(x + 4, y, line, 255, 255, 64);
+    Rect(x + 2, y - 2, Width(line) + 4, LINE_H, 8, 8, 24);
+}
+
 static void DrawGlitchNotice(void) {
     const GlitchNotice* notice = GlitchRing_Notice();
     if (!notice) {
@@ -6658,6 +6680,7 @@ void PortMenu_Draw(OT_TYPE* ot) {
         DrawOverlay();
     }
     DrawGlitchNotice();
+    DrawHintNotice();
     DrawRumbleTest();
     if (g_DebugAudioHaptic) {
         DrawAudioHaptic(bottom_margin);

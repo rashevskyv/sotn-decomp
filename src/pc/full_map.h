@@ -159,6 +159,7 @@ extern FullMapView g_FullMapView;
 void FullMap_Input(void);
 
 #ifdef PLATFORM_PSYZ
+bool FullMap_FadeIdle(void);
 enum { FULL_MAP_TEXTURE, FULL_MAP_PLAYER, FULL_MAP_WARP, FULL_MAP_QUADS };
 void FullMap_AddQuad(OT_TYPE* ot, POLY_GT4* quad, int slot);
 bool FullMap_IsTexture(const Primitive* prim);

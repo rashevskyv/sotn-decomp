@@ -238,7 +238,7 @@ const noTitle = j => {
   ok(M.hide(d, 'scale') === null && rowsOf('title_image').includes('scale') && M.hiddenIds(d).includes('scale'));
   ok(M.show(d, 'scale', M.def()) === null && d.cats[P('display')].rows.includes('scale'));
   // developer rows, actions and port menu submenus are refused; settings and cheat switches are not
-  for (const id of ['fps', 'overlay', 'editor', 'hd_dump', 'auto_record', 'balance_set', 'balance_wing_smash', 'rumble_min', 'glitch_ring', 'sound_rumble_panel', 'cheat_teleport', 'cheat_character', 'glitch_save', 'restart', 'cat_display', 'cat_cheats'])
+  for (const id of ['fps', 'overlay', 'editor', 'hd_dump', 'auto_record', 'balance_set', 'balance_wing_smash', 'rumble_min', 'glitch_ring', 'sound_rumble_panel', 'cheat_teleport', 'cheat_character', 'glitch_save', 'hint_add', 'restart', 'cat_display', 'cat_cheats'])
     ok(M.canPlace(d, id, t, -1) !== null, `${id} cannot be a title screen option`);
   for (const id of ['scale', 'voice_set', 'rumble', 'cheat_walls', 'cheat_items', 'map_100', 'cheat_invincible']) ok(M.canPlace(d, id, t, -1) === null, `${id}: ${M.canPlace(d, id, t, -1)}`);
   const rows = Object.keys(d.rows).length;

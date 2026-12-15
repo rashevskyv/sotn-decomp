@@ -165,6 +165,76 @@ static inline int MapHints_Load(MapHintSet* s, const char* text) {
     return s->count;
 }
 
+static inline int MapHints_FormatFile(const MapHintSet* s, FILE* f) {
+    if (fprintf(f, MAP_HINTS_HEADER "\nnext %d\n", s->next_id) < 0) {
+        return 0;
+    }
+    for (int i = 0; i < s->count; i++) {
+        char line[256];
+        int n = MapHints_FormatLine(line, sizeof(line), &s->hint[i]);
+        if (n < 0 || n >= (int)sizeof(line) || fprintf(f, "%s\n", line) < 0) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+// 1: loaded or missing, 0: invalid data, -1: I/O error. Never replace an
+// unreadable file with the empty set.
+static inline int MapHints_ReadFile(MapHintSet* s, const char* path) {
+    char text[16384 + 1];
+    memset(s, 0, sizeof(*s));
+    FILE* f = fopen(path, "rb");
+    if (!f) {
+        return errno == ENOENT ? 1 : -1;
+    }
+    size_t n = fread(text, 1, sizeof(text) - 1, f);
+    int error = ferror(f);
+    if (fclose(f) || error) {
+        return -1;
+    }
+    if (n == sizeof(text) - 1 || memchr(text, 0, n)) {
+        return 0;
+    }
+    text[n] = 0;
+    return MapHints_Load(s, text) >= 0;
+}
+
+static inline int MapHints_WriteFile(const MapHintSet* s, const char* dir) {
+    char tmp[256], path[256], old[256];
+    if (strlen(dir) + sizeof("/index.tmp") > sizeof(tmp)) {
+        return 0;
+    }
+    snprintf(tmp, sizeof(tmp), "%s/index.tmp", dir);
+    snprintf(path, sizeof(path), "%s/index.txt", dir);
+    FILE* f = fopen(tmp, "wb");
+    if (!f) {
+        return 0;
+    }
+    int ok = MapHints_FormatFile(s, f) && !fflush(f) && !ferror(f);
+    if (fclose(f) || !ok) {
+        remove(tmp);
+        return 0;
+    }
+    if (!rename(tmp, path)) {
+        return 1;
+    }
+    // FAT may refuse replacement. Move the old file aside so a failed
+    // second rename cannot discard it.
+    if (errno == EEXIST || errno == EACCES) {
+        snprintf(old, sizeof(old), "%s/index.bak", dir);
+        if (!rename(path, old)) {
+            if (!rename(tmp, path)) {
+                remove(old);
+                return 1;
+            }
+            rename(old, path);
+        }
+    }
+    remove(tmp);
+    return 0;
+}
+
 static inline int MapHints_Before(const MapHint* a, const MapHint* b) {
     if (a->cy != b->cy) {
         return a->cy < b->cy;
@@ -311,5 +381,23 @@ static inline int MapHints_ViewerLayout(
     rect[3] = h;
     return 1;
 }
+
+#ifdef PLATFORM_PSYZ
+enum {
+    MAP_HINT_W_BASE = 720,
+    MAP_HINT_SAVED = MAP_HINT_W_BASE, MAP_HINT_FULL, MAP_HINT_NO_MAP,
+    MAP_HINT_FAILED, MAP_HINT_HINT, MAP_HINT_VIEW, MAP_HINT_NEW,
+    MAP_HINT_DELETE, MAP_HINT_ASK, MAP_HINT_CLOSE,
+};
+typedef struct {
+    int word;
+    const char* message;
+} MapHintNotice;
+
+void MapHints_OnFrame(void);
+void MapHints_Request(void);
+void MapHints_CheckHotkey(void);
+const MapHintNotice* MapHints_Notice(void);
+#endif
 
 #endif
