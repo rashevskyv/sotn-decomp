@@ -1,0 +1,267 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Map screenshot hints: pins on the full map, each with a small picture.
+// Pure C99 core: no SDL, GL or game headers.
+#ifndef SOTN_MAP_HINTS_H
+#define SOTN_MAP_HINTS_H
+
+#include "full_map.h"
+#include <stdio.h>
+#include <string.h>
+
+enum {
+    MAP_HINTS_MAX = 48, MAP_HINTS_KINDS = 4, MAP_HINTS_CELLS = 64,
+    MAP_HINTS_PIC_W = 432, MAP_HINTS_PIC_H = 240, MAP_HINTS_FIELDS = 15,
+};
+
+typedef struct MapHint {
+    int id, inverted, cx, cy, px, py, stage, room, kind, w, h;
+    int aspect_w, aspect_h;
+    long long game_time, wall_time;
+} MapHint;
+
+typedef struct MapHintSet {
+    MapHint hint[MAP_HINTS_MAX];
+    int count, next_id;
+} MapHintSet;
+
+// "<character>_<16 hex digits>" from the 8 name bytes. 0 if out is too small.
+static inline int MapHints_FolderKey(
+    char* out, int size, const char* character, const unsigned char name[8]) {
+    int n = snprintf(out, size > 0 ? (size_t)size : 0, "%s_", character);
+    if (n < 0 || n + 17 > size) {
+        return 0;
+    }
+    for (int i = 0; i < 8; i++) {
+        snprintf(out + n + i * 2, 3, "%02x", name[i]);
+    }
+    return 1;
+}
+
+#define MAP_HINTS_HEADER "SOTNHINTS 1"
+
+static inline int MapHints_FormatLine(char* out, int size, const MapHint* h) {
+    return snprintf(out, size > 0 ? (size_t)size : 0,
+                    "pin %d %d %d %d %d %d %d %d %d %d %d %d %d %lld %lld",
+                    h->id, h->inverted, h->cx, h->cy, h->px, h->py, h->stage,
+                    h->room, h->kind, h->w, h->h, h->aspect_w, h->aspect_h,
+                    h->game_time, h->wall_time);
+}
+
+static inline int MapHints_InRange(int v, int lo, int hi) {
+    return v >= lo && v <= hi;
+}
+
+// 1 and fills *h if the line is a valid pin, else 0 and *h is not changed.
+static inline int MapHints_ParseLine(const char* line, MapHint* h) {
+    MapHint t;
+    int n = -1;
+    int got = sscanf(line,
+                     "pin %d %d %d %d %d %d %d %d %d %d %d %d %d %lld %lld%n",
+                     &t.id, &t.inverted, &t.cx, &t.cy, &t.px, &t.py, &t.stage,
+                     &t.room, &t.kind, &t.w, &t.h, &t.aspect_w, &t.aspect_h,
+                     &t.game_time, &t.wall_time, &n);
+    if (got != MAP_HINTS_FIELDS || n < 0) {
+        return 0;
+    }
+    while (line[n] == 32 || line[n] == 9) {
+        n++;
+    }
+    if (line[n] != 0 && line[n] != 10 && line[n] != 13) {
+        return 0;
+    }
+    if (t.id < 0 || !MapHints_InRange(t.inverted, 0, 1) ||
+        !MapHints_InRange(t.cx, 0, MAP_HINTS_CELLS - 1) ||
+        !MapHints_InRange(t.cy, 0, MAP_HINTS_CELLS - 1) ||
+        !MapHints_InRange(t.px, 0, 255) || !MapHints_InRange(t.py, 0, 255) ||
+        !MapHints_InRange(t.kind, 0, MAP_HINTS_KINDS - 1) ||
+        !MapHints_InRange(t.w, 1, MAP_HINTS_PIC_W) ||
+        !MapHints_InRange(t.h, 1, MAP_HINTS_PIC_H) || t.aspect_w < 1 ||
+        t.aspect_h < 1) {
+        return 0;
+    }
+    *h = t;
+    return 1;
+}
+
+// Adds the pin and returns its id, or -1 when the set is full.
+static inline int MapHints_Add(MapHintSet* s, const MapHint* h) {
+    if (s->count >= MAP_HINTS_MAX) {
+        return -1;
+    }
+    s->hint[s->count] = *h;
+    s->hint[s->count].id = s->next_id++;
+    return s->hint[s->count++].id;
+}
+
+static inline int MapHints_Remove(MapHintSet* s, int id) {
+    for (int i = 0; i < s->count; i++) {
+        if (s->hint[i].id == id) {
+            memmove(&s->hint[i], &s->hint[i + 1],
+                    (size_t)(s->count - i - 1) * sizeof(MapHint));
+            s->count--;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// Loads a whole file text. Needs the header line; bad lines are skipped.
+// Returns the number of pins kept, or -1 if the header is missing.
+static inline int MapHints_Load(MapHintSet* s, const char* text) {
+    size_t hl = strlen(MAP_HINTS_HEADER);
+    int kept = 0;
+    memset(s, 0, sizeof(*s));
+    if (strncmp(text, MAP_HINTS_HEADER, hl) != 0 ||
+        (text[hl] != 0 && text[hl] != 10 && text[hl] != 13)) {
+        return -1;
+    }
+    for (const char* p = strchr(text, 10); p && s->count < MAP_HINTS_MAX;
+         p = strchr(p + 1, 10)) {
+        MapHint h;
+        if (MapHints_ParseLine(p + 1, &h)) {
+            s->hint[s->count++] = h;
+            kept++;
+            if (h.id >= s->next_id) {
+                s->next_id = h.id + 1;
+            }
+        }
+    }
+    return kept;
+}
+
+static inline int MapHints_Before(const MapHint* a, const MapHint* b) {
+    if (a->cy != b->cy) {
+        return a->cy < b->cy;
+    }
+    return a->cx != b->cx ? a->cx < b->cx : a->id < b->id;
+}
+
+// The id of the pin after (direction > 0) or before (< 0) the pin current,
+// among the pins of the shown castle, sorted by cy, cx, id. It wraps around.
+// An unknown current starts at the first (or last) pin. -1 if none.
+static inline int MapHints_Next(
+    const MapHintSet* s, int current, int direction, int inverted) {
+    const MapHint *cur = 0, *first = 0, *last = 0, *best = 0;
+    for (int i = 0; i < s->count; i++) {
+        if (s->hint[i].id == current && s->hint[i].inverted == inverted) {
+            cur = &s->hint[i];
+        }
+    }
+    for (int i = 0; i < s->count; i++) {
+        const MapHint* h = &s->hint[i];
+        if (h->inverted != inverted) {
+            continue;
+        }
+        if (!first || MapHints_Before(h, first)) {
+            first = h;
+        }
+        if (!last || MapHints_Before(last, h)) {
+            last = h;
+        }
+        if (cur && direction > 0 && MapHints_Before(cur, h) &&
+            (!best || MapHints_Before(h, best))) {
+            best = h;
+        }
+        if (cur && direction <= 0 && MapHints_Before(h, cur) &&
+            (!best || MapHints_Before(best, h))) {
+            best = h;
+        }
+    }
+    if (!best) {
+        best = direction > 0 ? first : last;
+    }
+    return best ? best->id : -1;
+}
+
+// The pin square on the 256x240 map frame. 0 if it is not fully inside the
+// clip, or if the pin belongs to the other castle.
+static inline int MapHints_PinRect(
+    const FullMapView* v, const MapHint* h, int* x, int* y, int* size) {
+    int s = 5 * v->scale;
+    int px = FullMap_Point(v, FullMap_RoomX(h->cx, h->inverted), 0) - s / 2;
+    int py = FullMap_Point(v, FullMap_RoomY(h->cy, h->inverted), 1) - s / 2;
+    *x = px;
+    *y = py;
+    *size = s;
+    return h->inverted == v->inverted && px >= FULL_MAP_CLIP_INSET &&
+           py >= FULL_MAP_CLIP_INSET &&
+           px + s <= FULL_MAP_W - FULL_MAP_CLIP_INSET &&
+           py + s <= FULL_MAP_H - FULL_MAP_CLIP_INSET;
+}
+
+// Box filter with an integer factor: at least h/240 (rounded up, so the result
+// is at most 240 high), more if the result would be wider than 432.
+// rgb: 3 bytes per pixel, top row first. out: room for 432*240*4 bytes.
+static inline int MapHints_Shrink(const unsigned char* rgb, int w, int h,
+                                  unsigned char* out, int* ow, int* oh) {
+    int f = (h + MAP_HINTS_PIC_H - 1) / MAP_HINTS_PIC_H;
+    if (f < 1) {
+        f = 1;
+    }
+    while (w / f > MAP_HINTS_PIC_W) {
+        f++;
+    }
+    *ow = w / f;
+    *oh = h / f;
+    if (*ow < 1 || *oh < 1) {
+        return 0;
+    }
+    for (int y = 0; y < *oh; y++) {
+        for (int x = 0; x < *ow; x++) {
+            long sum[3] = {0, 0, 0};
+            for (int j = 0; j < f; j++) {
+                for (int i = 0; i < f; i++) {
+                    const unsigned char* p =
+                        rgb + ((y * f + j) * w + x * f + i) * 3;
+                    sum[0] += p[0];
+                    sum[1] += p[1];
+                    sum[2] += p[2];
+                }
+            }
+            unsigned char* o = out + (y * *ow + x) * 4;
+            o[0] = (unsigned char)(sum[0] / (f * f));
+            o[1] = (unsigned char)(sum[1] / (f * f));
+            o[2] = (unsigned char)(sum[2] / (f * f));
+            o[3] = 255;
+        }
+    }
+    return 1;
+}
+
+// The viewer in the view box x0,y0..x1,y1 (exclusive right/bottom): the picture
+// on top, a caption line, then the hint bar at the bottom (both line_h high).
+// The picture keeps aspect_w:aspect_h, is as big as fits, in whole multiples of
+// aspect_w x aspect_h when it can, and is centred. rect = x, y, w, h.
+static inline int MapHints_ViewerLayout(
+    int x0, int y0, int x1, int y1, int line_h, int aspect_w, int aspect_h,
+    int rect[4], int* caption_y, int* bar_y) {
+    int by = y1 - line_h, cy = by - line_h;
+    int aw = x1 - x0, ah = cy - y0, w, h, k;
+    *bar_y = by;
+    *caption_y = cy;
+    rect[0] = rect[1] = rect[2] = rect[3] = 0;
+    if (aw < 1 || ah < 1 || aspect_w < 1 || aspect_h < 1) {
+        return 0;
+    }
+    k = aw / aspect_w < ah / aspect_h ? aw / aspect_w : ah / aspect_h;
+    if (k >= 1) {
+        w = aspect_w * k;
+        h = aspect_h * k;
+    } else if (aw * aspect_h <= ah * aspect_w) { // tiny view: exact fit
+        w = aw;
+        h = aw * aspect_h / aspect_w;
+    } else {
+        h = ah;
+        w = ah * aspect_w / aspect_h;
+    }
+    if (w < 1 || h < 1) {
+        return 0;
+    }
+    rect[0] = x0 + (aw - w) / 2;
+    rect[1] = y0 + (ah - h) / 2;
+    rect[2] = w;
+    rect[3] = h;
+    return 1;
+}
+
+#endif
