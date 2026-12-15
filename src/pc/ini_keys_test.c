@@ -225,6 +225,29 @@ static void TestBalanceMigration(const char* path) {
     assert(g_BalanceSet == BALANCE_PORT && g_BalanceToggles == -1);
 }
 
+static void TestInputOverlayMigration(const char* path) {
+    WriteSettings(path, "glitch_ring = 1\n");
+    PortIni_Load(path);
+    assert(g_GlitchRing == 1 && g_InputOverlay == 1);
+    WriteSettings(path, "glitch_ring = 0\n");
+    PortIni_Load(path);
+    assert(g_GlitchRing == 0 && g_InputOverlay == 0);
+    WriteSettings(path, "glitch_ring = 1\ninput_overlay = 0\n");
+    PortIni_Load(path);
+    assert(g_GlitchRing == 1 && g_InputOverlay == 0);
+    PortIni_Save();
+    PortIni_Load(path);
+    assert(g_GlitchRing == 1 && g_InputOverlay == 0);
+    WriteSettings(path, "glitch_ring = 0\ninput_overlay = 1\n");
+    PortIni_Load(path);
+    assert(g_GlitchRing == 0 && g_InputOverlay == 1);
+    WriteSettings(path, "");
+    PortIni_Load(path);
+    assert(g_InputOverlay == 0);
+    g_GlitchRing = INI_DEFAULT_glitch_ring;
+    remove(path);
+}
+
 // menu.json "defaults": under sotn.ini, over the built-in values
 static int FileHas(const char* path, const char* line) {
     char text[256];
@@ -278,7 +301,7 @@ static void TestDefaults(void) {
     remove(ini);
     PortIni_LoadDefaults(json, MJ_PC, NULL, 0);
     PortIni_Load(ini);
-    assert(g_GlitchRing == 1 && g_Rewind == 0 && g_OverlayOn == 0);
+    assert(g_GlitchRing == 1 && g_InputOverlay == 0 && g_Rewind == 0 && g_OverlayOn == 0);
     assert(g_IniScale == 3 && g_Aspect == 3 && g_Cheat.walls == 1);
     assert(g_BalanceSet == BALANCE_SATURN && g_AlbumRingFps == 15);
     assert(g_FpsOn == 1 && g_MenuConfirm == MENU_CONFIRM_SOUTH);
@@ -347,6 +370,20 @@ static void TestDefaults(void) {
     PortIni_Load(ini);
     assert(g_BalanceSet == BALANCE_PS1);
 
+    // legacy glitch_ring = 1 keeps input_overlay = 1 even under menu.json defaults
+    WriteSettings(json, "{\"version\":1,\"defaults\":{\"all\":{\"input_overlay\":0}}}");
+    PortIni_LoadDefaults(json, MJ_PC, NULL, 0);
+    WriteSettings(ini, "glitch_ring = 1\n");
+    PortIni_Load(ini);
+    assert(g_GlitchRing == 1 && g_InputOverlay == 1);
+    WriteSettings(ini, "glitch_ring = 1\ninput_overlay = 0\n");
+    PortIni_Load(ini);
+    assert(g_GlitchRing == 1 && g_InputOverlay == 0);
+    WriteSettings(ini, "");
+    PortIni_Load(ini);
+    assert(g_InputOverlay == 0);
+    g_GlitchRing = INI_DEFAULT_glitch_ring;
+
     PortIni_LoadDefaults("no_such_menu.json", MJ_PC, NULL, 0);
     remove(ini);
     remove("no_such.ini");
@@ -375,6 +412,7 @@ int main(int argc, char** argv) {
         PortIni_Save();
         CheckSaved(path, fixture, 1, NULL);
     TestBalanceMigration("balance.ini");
+    TestInputOverlayMigration("input_overlay.ini");
 
         WriteSettings(
             path,
@@ -455,5 +493,6 @@ int main(int argc, char** argv) {
     PortIni_Save();
     CheckSaved(path, fixture, 1, NULL);
     TestBalanceMigration("balance.ini");
+    TestInputOverlayMigration("input_overlay.ini");
     return 0;
 }

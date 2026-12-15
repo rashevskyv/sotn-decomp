@@ -1083,10 +1083,10 @@ void PortMenu_PollGamepad(void) {
     }
 #ifdef __SWITCH__
     gamepad_buttons = SwitchNx_Pad(
-        switch_sticks, g_GlitchRing ? &raw_gamepad_buttons : NULL);
+        switch_sticks, g_InputOverlay ? &raw_gamepad_buttons : NULL);
 #else
     const bool blocked = Psyz_ControllerBlocked();
-    raw_gamepad_buttons = !blocked || g_GlitchRing ? GamepadButtons() : 0;
+    raw_gamepad_buttons = !blocked || g_InputOverlay ? GamepadButtons() : 0;
     gamepad_buttons = blocked ? 0 : raw_gamepad_buttons;
 #endif
 }
@@ -6662,7 +6662,7 @@ void PortMenu_Draw(OT_TYPE* ot) {
     if (g_DebugAudioHaptic) {
         DrawAudioHaptic(bottom_margin);
     }
-    if (g_GlitchRing && !MoveList_Active()) {
+    if (g_InputOverlay && !MoveList_Active()) {
         DrawInputOverlay(bottom_margin + (g_DebugAudioHaptic ? 12 : 0));
     }
     if (warp_hint && !is_open) { // the warp portal map: name and buttons
