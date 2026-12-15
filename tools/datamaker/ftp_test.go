@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -20,6 +21,8 @@ type fakeFTP struct {
 	noSize   bool
 	mu       sync.Mutex
 	failNext bool
+	failOn   string
+	events   []string
 	ln       net.Listener
 }
 
@@ -82,15 +85,17 @@ func (s *fakeFTP) session(c net.Conn) {
 			}
 		case "STOR":
 			s.mu.Lock()
-			fail := s.failNext
-			s.failNext = false
+			fail := s.failNext || (s.failOn != "" && strings.Contains(arg, s.failOn))
+			if s.failNext {
+				s.failNext = false
+			}
 			s.mu.Unlock()
 			say("150 go")
 			d, _ := pasv.Accept()
 			pasv.Close()
 			if fail {
 				d.Close()
-				say("451 failed once")
+				say("451 failed")
 				return // drop the control connection too
 			}
 			f, err := os.Create(s.local(arg))
@@ -104,6 +109,9 @@ func (s *fakeFTP) session(c net.Conn) {
 			d.Close()
 			say("226 done")
 		case "DELE":
+			s.mu.Lock()
+			s.events = append(s.events, "DELE "+arg)
+			s.mu.Unlock()
 			if os.Remove(s.local(arg)) != nil {
 				say("550 no")
 			} else {
@@ -120,6 +128,9 @@ func (s *fakeFTP) session(c net.Conn) {
 			if os.Rename(s.local(from), s.local(arg)) != nil {
 				say("550 no")
 			} else {
+				s.mu.Lock()
+				s.events = append(s.events, "RNTO "+arg)
+				s.mu.Unlock()
 				say("250 ok")
 			}
 		case "SIZE":
@@ -140,7 +151,23 @@ func (s *fakeFTP) session(c net.Conn) {
 			say("150 list")
 			d, _ := pasv.Accept()
 			pasv.Close()
-			fmt.Fprintf(d, "-rw-r--r-- 1 user group %d Jan 1 00:00 %s\r\n", fi.Size(), fi.Name())
+			if fi.IsDir() {
+				entries, _ := os.ReadDir(s.local(arg))
+				sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
+				for _, e := range entries {
+					info, err := e.Info()
+					if err != nil {
+						continue
+					}
+					perm := "-rw-r--r--"
+					if e.IsDir() {
+						perm = "drwxr-xr-x"
+					}
+					fmt.Fprintf(d, "%s 1 user group %d Jan 1 00:00 %s\r\n", perm, info.Size(), e.Name())
+				}
+			} else {
+				fmt.Fprintf(d, "-rw-r--r-- 1 user group %d Jan 1 00:00 %s\r\n", fi.Size(), fi.Name())
+			}
 			d.Close()
 			say("226 done")
 		case "QUIT":
@@ -236,4 +263,167 @@ func TestParseFTPAddr(t *testing.T) {
 			t.Fatalf("ParseFTPAddr(%q) = %+v, %v", c.in, got, err)
 		}
 	}
+}
+
+func TestUploadFTPMarkerOrderAndFailure(t *testing.T) {
+	local := filepath.Join(t.TempDir(), "switch", "sotn-native")
+	files := map[string]string{
+		"data/DRA.BIN":     "dra",
+		ReadyMarkerName:    "port_version=0.8.266\nfiles=1\nsaturn=0\nspanish=0\npsp_voices=0\nmade=2026-12-15T00:00:00Z\n",
+		"lang/es/pack.bin": "es",
+		"sotn-xa.cue":      XACueContent,
+		"voice/jp/358.pcm": "v",
+	}
+	for rel, body := range files {
+		p := filepath.Join(local, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Run("deletes remote marker first and uploads marker last", func(t *testing.T) {
+		srv := &fakeFTP{root: t.TempDir()}
+		remoteMarker := filepath.Join(srv.root, "switch", "sotn-native", ReadyMarkerName)
+		if err := os.MkdirAll(filepath.Dir(remoteMarker), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(remoteMarker, []byte("stale=1\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		tgt, err := ParseFTPAddr(srv.serve(t), "", "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, _, err := UploadFTPWithChecks(tgt, local, nil, func(string) {})
+		if err != nil || n != len(files) {
+			t.Fatalf("UploadFTPWithChecks: n=%d err=%v", n, err)
+		}
+
+		srv.mu.Lock()
+		events := append([]string(nil), srv.events...)
+		srv.mu.Unlock()
+		if len(events) == 0 || events[0] != "DELE /switch/sotn-native/"+ReadyMarkerName {
+			t.Fatalf("first event = %q, want DELE marker first; events=%v", events[0], events)
+		}
+		var rntos []string
+		for _, e := range events {
+			if strings.HasPrefix(e, "RNTO ") {
+				rntos = append(rntos, e)
+			}
+		}
+		if len(rntos) != len(files) {
+			t.Fatalf("got %d RNTO events, want %d: %v", len(rntos), len(files), rntos)
+		}
+		if wantLast := "RNTO /switch/sotn-native/" + ReadyMarkerName; rntos[len(rntos)-1] != wantLast {
+			t.Fatalf("last RNTO = %q, want %q (all=%v)", rntos[len(rntos)-1], wantLast, rntos)
+		}
+	})
+
+	t.Run("failed upload leaves no remote marker", func(t *testing.T) {
+		srv := &fakeFTP{root: t.TempDir(), failOn: "sotn-xa.cue"}
+		remoteMarker := filepath.Join(srv.root, "switch", "sotn-native", ReadyMarkerName)
+		if err := os.MkdirAll(filepath.Dir(remoteMarker), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(remoteMarker, []byte("stale=1\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		tgt, err := ParseFTPAddr(srv.serve(t), "", "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := UploadFTPWithChecks(tgt, local, nil, func(string) {}); err == nil {
+			t.Fatal("expected upload failure")
+		}
+		if _, err := os.Stat(remoteMarker); !os.IsNotExist(err) {
+			t.Fatalf("remote marker must be absent after failed upload, err=%v", err)
+		}
+	})
+}
+
+func TestUploadFTPFolderWarnings(t *testing.T) {
+	local := filepath.Join(t.TempDir(), "switch", "sotn-native")
+	if err := os.MkdirAll(filepath.Join(local, "data"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(local, "data", "DRA.BIN"), []byte("dra"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteReadyMarker(local, ReadyMarkerInfo{PortVersion: "0.8.266", Files: 1}); err != nil {
+		t.Fatal(err)
+	}
+
+	run := func(t *testing.T, setupRemote func(remoteDir string), localNRODir string) []string {
+		t.Helper()
+		srv := &fakeFTP{root: t.TempDir()}
+		remoteDir := filepath.Join(srv.root, "switch", "sotn-native")
+		if err := os.MkdirAll(remoteDir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		setupRemote(remoteDir)
+		tgt, err := ParseFTPAddr(srv.serve(t), "", "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var dirs []string
+		if localNRODir != "" {
+			dirs = append(dirs, localNRODir)
+		}
+		_, warns, err := UploadFTPWithChecks(tgt, local, dirs, func(string) {})
+		if err != nil {
+			t.Fatalf("UploadFTPWithChecks failed: %v", err)
+		}
+		return warns
+	}
+
+	t.Run("no remote nro", func(t *testing.T) {
+		warns := run(t, func(string) {}, "")
+		if len(warns) != 1 || !strings.Contains(warns[0], "no .nro") {
+			t.Fatalf("got %v", warns)
+		}
+	})
+
+	t.Run("both switch1 and switch2 remote nro", func(t *testing.T) {
+		warns := run(t, func(dir string) {
+			createSizedFile(t, filepath.Join(dir, "sotn-0.8.266-switch1.nro"), minNROSizeBytes)
+			createSizedFile(t, filepath.Join(dir, "sotn-0.8.266-switch2.nro"), minNROSizeBytes)
+		}, "")
+		if len(warns) != 1 || !strings.Contains(warns[0], "both Switch 1 and Switch 2") {
+			t.Fatalf("got %v", warns)
+		}
+	})
+
+	t.Run("remote nro smaller than 50 MB", func(t *testing.T) {
+		warns := run(t, func(dir string) {
+			createSizedFile(t, filepath.Join(dir, "sotn.nro"), 12<<20)
+		}, "")
+		if len(warns) != 1 || !strings.Contains(warns[0], "smaller than 50 MB") {
+			t.Fatalf("got %v", warns)
+		}
+	})
+
+	t.Run("remote nro size differs from local nro", func(t *testing.T) {
+		localNROs := t.TempDir()
+		createSizedFile(t, filepath.Join(localNROs, "sotn-0.8.266-switch1.nro"), 56<<20)
+		warns := run(t, func(dir string) {
+			createSizedFile(t, filepath.Join(dir, "sotn.nro"), 52<<20)
+		}, localNROs)
+		if len(warns) != 1 || !strings.Contains(warns[0], "differs from local") {
+			t.Fatalf("got %v", warns)
+		}
+	})
+
+	t.Run("matching valid nro gives no warnings", func(t *testing.T) {
+		localNROs := t.TempDir()
+		createSizedFile(t, filepath.Join(localNROs, "sotn-0.8.266-switch1.nro"), 55<<20)
+		warns := run(t, func(dir string) {
+			createSizedFile(t, filepath.Join(dir, "sotn.nro"), 55<<20)
+		}, localNROs)
+		if len(warns) != 0 {
+			t.Fatalf("expected 0 warnings, got %v", warns)
+		}
+	})
 }

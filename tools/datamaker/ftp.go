@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -252,6 +253,65 @@ func (c *ftpClient) putFile(local, remote string, size int64, sizeWarned *bool, 
 	return nil
 }
 
+// listRemoteNROs lists *.nro files in remoteDir via FTP LIST.
+// Returns (nil, false) if the server does not support LIST on the directory.
+func (c *ftpClient) listRemoteNROs(remoteDir string) ([]nroFile, bool) {
+	data, err := c.pasv()
+	if err != nil {
+		return nil, false
+	}
+	code, _, err := c.cmd(0, "LIST %s", remoteDir)
+	if err != nil {
+		data.Close()
+		return nil, false
+	}
+	if code != 125 && code != 150 {
+		data.Close()
+		return nil, false
+	}
+	_ = data.SetDeadline(time.Now().Add(ftpTimeout))
+	listing, readErr := io.ReadAll(data)
+	data.Close()
+	if _, _, err := c.read(2); err != nil || readErr != nil {
+		return nil, false
+	}
+	var nros []nroFile
+	for _, raw := range strings.Split(string(listing), "\n") {
+		line := strings.TrimSpace(strings.TrimRight(raw, "\r"))
+		if line == "" || strings.HasPrefix(strings.ToLower(line), "total ") {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) == 0 || strings.HasPrefix(fields[0], "d") {
+			continue
+		}
+		var name string
+		size := int64(-1)
+		if len(fields) >= 9 && (strings.HasPrefix(fields[0], "-") || strings.HasPrefix(fields[0], "l")) {
+			name = path.Base(strings.Join(fields[8:], " "))
+			if n, err := strconv.ParseInt(fields[4], 10, 64); err == nil {
+				size = n
+			}
+		} else {
+			name = path.Base(fields[len(fields)-1])
+		}
+		if strings.HasSuffix(strings.ToLower(name), ".nro") {
+			nros = append(nros, nroFile{Name: name, Size: size})
+		}
+	}
+	for i := range nros {
+		if nros[i].Size < 0 {
+			if sz, err := c.remoteSize(path.Join(remoteDir, nros[i].Name)); err == nil && sz >= 0 {
+				nros[i].Size = sz
+			}
+		}
+	}
+	sort.Slice(nros, func(i, j int) bool {
+		return nros[i].Name < nros[j].Name
+	})
+	return nros, true
+}
+
 // CheckFTP connects and logs in once, so a wrong address fails before the build.
 func CheckFTP(t FTPTarget) error {
 	c, err := ftpDial(t)
@@ -265,11 +325,23 @@ func CheckFTP(t FTPTarget) error {
 // <root>/switch/sotn-native on the server. A failed file is retried once on
 // a new connection; a second failure stops the upload.
 func UploadFTP(t FTPTarget, localBase string, log func(string)) (int, error) {
+	n, _, err := uploadFTP(t, localBase, nil, false, log)
+	return n, err
+}
+
+// UploadFTPWithChecks uploads the local switch-layout folder like UploadFTP
+// and then checks remote .nro files, returning any non-fatal warnings.
+func UploadFTPWithChecks(t FTPTarget, localBase string, localNRODirs []string, log func(string)) (int, []string, error) {
+	return uploadFTP(t, localBase, localNRODirs, true, log)
+}
+
+func uploadFTP(t FTPTarget, localBase string, localNRODirs []string, checkRemote bool, log func(string)) (int, []string, error) {
 	type item struct {
 		local, rel string
 		size       int64
 	}
 	var files []item
+	var marker *item
 	err := filepath.Walk(localBase, func(p string, fi os.FileInfo, err error) error {
 		if err != nil || fi.IsDir() {
 			return err
@@ -278,24 +350,38 @@ func UploadFTP(t FTPTarget, localBase string, log func(string)) (int, error) {
 		if err != nil {
 			return err
 		}
-		files = append(files, item{p, filepath.ToSlash(rel), fi.Size()})
+		slashRel := filepath.ToSlash(rel)
+		it := item{p, slashRel, fi.Size()}
+		if slashRel == ReadyMarkerName {
+			marker = &it
+			return nil
+		}
+		files = append(files, it)
 		return nil
 	})
 	if err != nil {
-		return 0, err
+		return 0, nil, err
+	}
+	if marker != nil {
+		files = append(files, *marker)
 	}
 	remoteBase := path.Join("/", t.Root, "switch", "sotn-native")
 	log(fmt.Sprintf("Uploading %d files to ftp://%s%s ...", len(files), t.Addr, remoteBase))
 
 	c, err := ftpDial(t)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	defer func() {
 		if c != nil {
 			c.close()
 		}
 	}()
+	// Delete any previous ready marker before uploading files so an aborted
+	// upload leaves no stale marker on the console.
+	if _, _, err := c.cmd(0, "DELE %s", path.Join(remoteBase, ReadyMarkerName)); err != nil {
+		return 0, nil, err
+	}
 	made := map[string]bool{}
 	mkdirs := func(dir string) {
 		var parts []string
@@ -318,16 +404,23 @@ func UploadFTP(t FTPTarget, localBase string, log func(string)) (int, error) {
 			nc, err := ftpDial(t)
 			if err != nil {
 				c = nil
-				return i, err
+				return i, nil, err
 			}
 			c = nc
 			if err = c.putFile(f.local, remote, f.size, &sizeWarned, log); err != nil {
-				return i, fmt.Errorf("FTP upload of %s failed twice: %w", f.rel, err)
+				return i, nil, fmt.Errorf("FTP upload of %s failed twice: %w", f.rel, err)
 			}
 		}
 		if (i+1)%100 == 0 || i+1 == len(files) {
 			log(fmt.Sprintf("  [FTP] %d / %d files", i+1, len(files)))
 		}
 	}
-	return len(files), nil
+	var warns []string
+	if checkRemote {
+		if remoteNROs, ok := c.listRemoteNROs(remoteBase); ok {
+			warns = append(warns, checkNROList(remoteNROs, "ftp://"+t.Addr+remoteBase)...)
+			warns = append(warns, checkRemoteNROSizeMismatch(remoteNROs, findLocalNROs(localNRODirs...))...)
+		}
+	}
+	return len(files), warns, nil
 }

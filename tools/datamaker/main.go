@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"syscall"
+	"time"
 )
 
 func exeDirectory() string {
@@ -187,12 +188,112 @@ func main() {
 		return
 	}
 
-	lastPct := -1
-	report, err := ExtractPS1US(info, *outDir, mode, func(done, total int, _ string) {
-		pct := (done * 100) / total
-		if pct != lastPct && (pct%20 == 0 || done == total) {
-			fmt.Printf("  [PS1 %3d%%] %d / %d files\n", pct, done, total)
-			lastPct = pct
+	outBase, err := ResolveOutputBase(*outDir, mode)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		exit(1)
+	}
+
+	var report *ExtractReport
+	saturnBuilt := false
+	voicesBuilt := false
+	spanishBuilt := false
+
+	steps := []func() error{
+		func() error {
+			lastPct := -1
+			var err error
+			report, err = ExtractPS1US(info, *outDir, mode, func(done, total int, _ string) {
+				pct := (done * 100) / total
+				if pct != lastPct && (pct%20 == 0 || done == total) {
+					fmt.Printf("  [PS1 %3d%%] %d / %d files\n", pct, done, total)
+					lastPct = pct
+				}
+			})
+			if err != nil {
+				return err
+			}
+			if report.CueWritten {
+				fmt.Printf("Wrote %s/sotn-xa.cue\n", report.OutputBase)
+			} else if report.CueExisted {
+				fmt.Printf("Kept existing %s/sotn-xa.cue\n", report.OutputBase)
+			}
+			fmt.Printf("PS1 done: wrote %d files to %s\n", report.FilesCount, report.DataDir)
+			if satInfo == nil {
+				if stale := ExistingSaturnDirs(report.DataDir); len(stale) > 0 {
+					fmt.Fprintf(os.Stderr, "Warning: existing Saturn files remain in %s (%s) while running PS1-only; stitched F_*.BIN files were reset to PS1 stock. Re-run with your Saturn JP disc or remove those folders manually if you want a clean PS1-only install.\n",
+						report.DataDir, strings.Join(stale, ", "))
+				}
+			}
+			return nil
+		},
+	}
+
+	if satInfo != nil {
+		steps = append(steps, func() error {
+			assetsExe := FindHelperBinary("saturn-assets")
+			sfxExe := FindHelperBinary("saturn-sfx")
+			satReport, err := ExtractSaturnJP(satInfo, report.OutputBase, assetsExe, sfxExe, func(msg string) {
+				fmt.Println(" ", msg)
+			}, func(pct int, msg string) {
+				fmt.Printf("  [Saturn %3d%%] %s\n", pct, msg)
+			})
+			if err != nil {
+				return err
+			}
+			saturnBuilt = true
+			fmt.Printf("Saturn done: %d stages, %d stitches, %d Maria files, HORSE.BIN\n",
+				satReport.StagesConverted, satReport.StitchesWritten, satReport.MariaCopied)
+			return nil
+		})
+	}
+
+	if pspInfo != nil && (jpMan != "" || pspMan != "") {
+		steps = append(steps, func() error {
+			ffmpegExe := FindHelperBinary("ffmpeg")
+			lastVPct := -1
+			vRep, err := ExtractPSPVoices(pspInfo, report.OutputBase, jpMan, pspMan, ffmpegExe, func(msg string) {
+				fmt.Println(" ", msg)
+			}, func(done, total int) {
+				pct := (done * 100) / total
+				if pct != lastVPct && (pct%20 == 0 || done == total) {
+					fmt.Printf("  [Voices %3d%%] %d / %d clips\n", pct, done, total)
+					lastVPct = pct
+				}
+			})
+			if err != nil {
+				return err
+			}
+			voicesBuilt = vRep.TotalExtracted() > 0
+			for _, s := range vRep.Sets {
+				fmt.Printf("Voices done (%s): %d/%d clips -> %s/voice/%s\n",
+					s.SetName, s.Extracted, s.TotalClips, report.OutputBase, s.SetName)
+			}
+			return nil
+		})
+	}
+
+	steps = append(steps, func() error {
+		if pspInfo != nil && pspInfo.EUAssetsMatch {
+			if err := BuildSpanish(info, pspInfo.Reader.path, report.OutputBase, func(s string) { fmt.Println(" ", s) }); err != nil {
+				fmt.Fprintf(os.Stderr, "Warning: Spanish was not made: %v\n", err)
+			} else {
+				spanishBuilt = true
+			}
+		} else {
+			fmt.Println(spanishNeedsDisc)
+		}
+		return nil
+	})
+
+	err = runBuild(outBase, mode, steps, func() ReadyMarkerInfo {
+		return ReadyMarkerInfo{
+			PortVersion: PortVersion,
+			Files:       countFilesInDir(filepath.Join(outBase, "data")),
+			Saturn:      saturnBuilt,
+			Spanish:     spanishBuilt,
+			PSPVoices:   voicesBuilt,
+			Made:        time.Now().UTC(),
 		}
 	})
 	if err != nil {
@@ -200,76 +301,31 @@ func main() {
 		exit(1)
 	}
 
-	if report.CueWritten {
-		fmt.Printf("Wrote %s/sotn-xa.cue\n", report.OutputBase)
-	} else if report.CueExisted {
-		fmt.Printf("Kept existing %s/sotn-xa.cue\n", report.OutputBase)
-	}
-	fmt.Printf("PS1 done: wrote %d files to %s\n", report.FilesCount, report.DataDir)
-
-	if satInfo == nil {
-		if stale := ExistingSaturnDirs(report.DataDir); len(stale) > 0 {
-			fmt.Fprintf(os.Stderr, "Warning: existing Saturn files remain in %s (%s) while running PS1-only; stitched F_*.BIN files were reset to PS1 stock. Re-run with your Saturn JP disc or remove those folders manually if you want a clean PS1-only install.\n",
-				report.DataDir, strings.Join(stale, ", "))
-		}
-	}
-
-	if satInfo != nil {
-		assetsExe := FindHelperBinary("saturn-assets")
-		sfxExe := FindHelperBinary("saturn-sfx")
-		satReport, err := ExtractSaturnJP(satInfo, report.OutputBase, assetsExe, sfxExe, func(msg string) {
-			fmt.Println(" ", msg)
-		}, func(pct int, msg string) {
-			fmt.Printf("  [Saturn %3d%%] %s\n", pct, msg)
-		})
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-			exit(1)
-		}
-		fmt.Printf("Saturn done: %d stages, %d stitches, %d Maria files, HORSE.BIN\n",
-			satReport.StagesConverted, satReport.StitchesWritten, satReport.MariaCopied)
-	}
-
-	if pspInfo != nil && (jpMan != "" || pspMan != "") {
-		ffmpegExe := FindHelperBinary("ffmpeg")
-		lastVPct := -1
-		vRep, err := ExtractPSPVoices(pspInfo, report.OutputBase, jpMan, pspMan, ffmpegExe, func(msg string) {
-			fmt.Println(" ", msg)
-		}, func(done, total int) {
-			pct := (done * 100) / total
-			if pct != lastVPct && (pct%20 == 0 || done == total) {
-				fmt.Printf("  [Voices %3d%%] %d / %d clips\n", pct, done, total)
-				lastVPct = pct
-			}
-		})
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-			exit(1)
-		}
-		for _, s := range vRep.Sets {
-			fmt.Printf("Voices done (%s): %d/%d clips -> %s/voice/%s\n",
-				s.SetName, s.Extracted, s.TotalClips, report.OutputBase, s.SetName)
-		}
-	}
-
-	if pspInfo != nil && pspInfo.EUAssetsMatch {
-		if err := BuildSpanish(info, pspInfo.Reader.path, report.OutputBase, func(s string) { fmt.Println(" ", s) }); err != nil {
-			fmt.Fprintf(os.Stderr, "Warning: Spanish was not made: %v\n", err)
-		}
-	} else {
-		fmt.Println(spanishNeedsDisc)
-	}
-
 	if useFTP {
 		if satInfo == nil && strings.TrimSpace(*saturnPath) != "" { // Saturn disc given but rejected
 			fmt.Fprintln(os.Stderr, ftpNoSaturnWarning)
 		}
-		n, err := UploadFTP(ftp, report.OutputBase, func(s string) { fmt.Println(s) })
+		var localNRODirs []string
+		if d := exeDirectory(); d != "" {
+			localNRODirs = append(localNRODirs, d)
+		}
+		if wd, werr := os.Getwd(); werr == nil && wd != "" {
+			localNRODirs = append(localNRODirs, wd)
+		}
+		n, warns, err := UploadFTPWithChecks(ftp, report.OutputBase, localNRODirs, func(s string) { fmt.Println(s) })
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 			exit(1)
 		}
-		fmt.Printf("FTP done: uploaded %d files to %s. Copy sotn.nro to switch/sotn-native/ if it is not there yet.\n", n, ftp.Addr)
+		for _, w := range warns {
+			fmt.Fprintln(os.Stderr, w)
+		}
+		fmt.Printf("FTP done: uploaded %d files to %s. %s\n", n, ftp.Addr, switchDoneInstructions)
+	} else if mode == TargetSwitch {
+		for _, w := range checkSwitchFolder(report.OutputBase) {
+			fmt.Fprintln(os.Stderr, w)
+		}
+		fmt.Printf("Done! %s\n", switchDoneInstructions)
 	}
 	exit(0)
 }

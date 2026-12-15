@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -436,6 +437,7 @@ func (a *guiApp) startWork() {
 			uintptr(unsafe.Pointer(u16("Missing PS1 Disc"))), mbOK|mbIconWarning)
 		return
 	}
+	rawOutDir := outDir
 	ftpText := strings.TrimSpace(getControlText(a.ftpEdit))
 	var ftp FTPTarget
 	if ftpText != "" {
@@ -564,84 +566,120 @@ func (a *guiApp) startWork() {
 		}
 		voiceSpanPct := 100 - voiceStartPct
 
-		lastPct := -1
-		report, err := ExtractPS1US(info, outDir, mode, func(done, total int, rel string) {
-			pct := 0
-			if total > 0 {
-				pct = (done * ps1MaxPct) / total
-			}
-			if pct != lastPct || done == total {
-				lastPct = pct
-				pPostMessageW.Call(a.hwnd, msgAppProgress, uintptr(pct), uintptr(done))
-			}
-		})
+		outBase, err := ResolveOutputBase(outDir, mode)
 		if err != nil {
 			a.finishWork(err, "")
 			return
 		}
 
-		if report.CueWritten {
-			a.appendLog("Created " + filepath.Join(report.OutputBase, "sotn-xa.cue"))
-		} else if report.CueExisted {
-			a.appendLog("Kept existing " + filepath.Join(report.OutputBase, "sotn-xa.cue"))
-		}
-		a.appendLog(fmt.Sprintf("PS1 done: wrote %d files to %s", report.FilesCount, report.DataDir))
+		var report *ExtractReport
+		var voiceRep *VoiceExtractReport
+		saturnBuilt := false
+		spanishBuilt := false
+		spanishLine := spanishNeedsDisc
 
-		if !hasSat {
-			if stale := ExistingSaturnDirs(report.DataDir); len(stale) > 0 {
-				msg := fmt.Sprintf("Warning: existing Saturn files remain in data/ (%s) while running PS1-only; stitched F_*.BIN files were reset to PS1 stock. Re-run with your Saturn JP disc or remove them manually.", strings.Join(stale, ", "))
-				a.appendLog("WARNING: " + msg)
-				if satWarning == "" {
-					satWarning = msg
+		steps := []func() error{
+			func() error {
+				lastPct := -1
+				var err error
+				report, err = ExtractPS1US(info, outDir, mode, func(done, total int, rel string) {
+					pct := 0
+					if total > 0 {
+						pct = (done * ps1MaxPct) / total
+					}
+					if pct != lastPct || done == total {
+						lastPct = pct
+						pPostMessageW.Call(a.hwnd, msgAppProgress, uintptr(pct), uintptr(done))
+					}
+				})
+				if err != nil {
+					return err
 				}
-			}
+				if report.CueWritten {
+					a.appendLog("Created " + filepath.Join(report.OutputBase, "sotn-xa.cue"))
+				} else if report.CueExisted {
+					a.appendLog("Kept existing " + filepath.Join(report.OutputBase, "sotn-xa.cue"))
+				}
+				a.appendLog(fmt.Sprintf("PS1 done: wrote %d files to %s", report.FilesCount, report.DataDir))
+				if !hasSat {
+					if stale := ExistingSaturnDirs(report.DataDir); len(stale) > 0 {
+						msg := fmt.Sprintf("Warning: existing Saturn files remain in data/ (%s) while running PS1-only; stitched F_*.BIN files were reset to PS1 stock. Re-run with your Saturn JP disc or remove them manually.", strings.Join(stale, ", "))
+						a.appendLog("WARNING: " + msg)
+						if satWarning == "" {
+							satWarning = msg
+						}
+					}
+				}
+				return nil
+			},
 		}
 
 		if hasSat {
-			assetsExe := FindHelperBinary("saturn-assets")
-			sfxExe := FindHelperBinary("saturn-sfx")
-			satRep, err := ExtractSaturnJP(satInfo, report.OutputBase, assetsExe, sfxExe, a.appendLog, func(pct int, msg string) {
-				pPostMessageW.Call(a.hwnd, msgAppProgress, uintptr(satStartPct+(pct*satSpanPct)/100), 0)
-				a.appendLog(msg)
+			steps = append(steps, func() error {
+				assetsExe := FindHelperBinary("saturn-assets")
+				sfxExe := FindHelperBinary("saturn-sfx")
+				satRep, err := ExtractSaturnJP(satInfo, report.OutputBase, assetsExe, sfxExe, a.appendLog, func(pct int, msg string) {
+					pPostMessageW.Call(a.hwnd, msgAppProgress, uintptr(satStartPct+(pct*satSpanPct)/100), 0)
+					a.appendLog(msg)
+				})
+				if err != nil {
+					return err
+				}
+				saturnBuilt = true
+				a.appendLog(fmt.Sprintf("Saturn done: %d stages, %d stitches, %d Maria files, HORSE.BIN.",
+					satRep.StagesConverted, satRep.StitchesWritten, satRep.MariaCopied))
+				return nil
 			})
-			if err != nil {
-				a.finishWork(err, "")
-				return
-			}
-			a.appendLog(fmt.Sprintf("Saturn done: %d stages, %d stitches, %d Maria files, HORSE.BIN.",
-				satRep.StagesConverted, satRep.StitchesWritten, satRep.MariaCopied))
 		}
 
-		var voiceRep *VoiceExtractReport
 		if hasVoices {
-			ffmpegExe := FindHelperBinary("ffmpeg")
-			a.appendLog("Extracting PSP voice packs (JP/PSP)...")
-			lastVPct := -1
-			voiceRep, err = ExtractPSPVoices(pspInfo, report.OutputBase, jpMan, pspMan, ffmpegExe, a.appendLog, func(done, total int) {
-				if total <= 0 {
-					return
-				}
-				pct := voiceStartPct + (done*voiceSpanPct)/total
-				if pct != lastVPct || done == total {
-					lastVPct = pct
-					pPostMessageW.Call(a.hwnd, msgAppProgress, uintptr(pct), uintptr(done))
-				}
+			steps = append(steps, func() error {
+				ffmpegExe := FindHelperBinary("ffmpeg")
+				a.appendLog("Extracting PSP voice packs (JP/PSP)...")
+				lastVPct := -1
+				var err error
+				voiceRep, err = ExtractPSPVoices(pspInfo, report.OutputBase, jpMan, pspMan, ffmpegExe, a.appendLog, func(done, total int) {
+					if total <= 0 {
+						return
+					}
+					pct := voiceStartPct + (done*voiceSpanPct)/total
+					if pct != lastVPct || done == total {
+						lastVPct = pct
+						pPostMessageW.Call(a.hwnd, msgAppProgress, uintptr(pct), uintptr(done))
+					}
+				})
+				return err
 			})
-			if err != nil {
-				a.finishWork(err, "")
-				return
-			}
 		}
 
-		spanishLine := spanishNeedsDisc
-		if pspInfo != nil && pspInfo.EUAssetsMatch {
-			spanishLine = "Spanish: added (lang/es)."
-			if err := BuildSpanish(info, pspInfo.Reader.path, report.OutputBase, a.appendLog); err != nil {
-				a.appendLog("WARNING: Spanish was not made: " + err.Error())
-				spanishLine = "Warning: Spanish was not made (see the log)."
+		steps = append(steps, func() error {
+			if pspInfo != nil && pspInfo.EUAssetsMatch {
+				spanishLine = "Spanish: added (lang/es)."
+				if err := BuildSpanish(info, pspInfo.Reader.path, report.OutputBase, a.appendLog); err != nil {
+					a.appendLog("WARNING: Spanish was not made: " + err.Error())
+					spanishLine = "Warning: Spanish was not made (see the log)."
+				} else {
+					spanishBuilt = true
+				}
+			} else {
+				a.appendLog(spanishNeedsDisc)
 			}
-		} else {
-			a.appendLog(spanishNeedsDisc)
+			return nil
+		})
+
+		err = runBuild(outBase, mode, steps, func() ReadyMarkerInfo {
+			return ReadyMarkerInfo{
+				PortVersion: PortVersion,
+				Files:       countFilesInDir(filepath.Join(outBase, "data")),
+				Saturn:      saturnBuilt,
+				Spanish:     spanishBuilt,
+				PSPVoices:   voiceRep != nil && voiceRep.TotalExtracted() > 0,
+				Made:        time.Now().UTC(),
+			}
+		})
+		if err != nil {
+			a.finishWork(err, "")
+			return
 		}
 
 		var summary string
@@ -661,16 +699,37 @@ func (a *guiApp) startWork() {
 			if !hasSat && saturn != "" { // Saturn disc given but rejected
 				a.appendLog(ftpNoSaturnWarning)
 			}
-			n, err := UploadFTP(ftp, report.OutputBase, a.appendLog)
+			var localNRODirs []string
+			if rawOutDir != "" {
+				if base, berr := ResolveOutputBase(rawOutDir, TargetSwitch); berr == nil {
+					localNRODirs = append(localNRODirs, base)
+				}
+				localNRODirs = append(localNRODirs, rawOutDir)
+			}
+			if d := exeDirectory(); d != "" {
+				localNRODirs = append(localNRODirs, d)
+			}
+			if wd, werr := os.Getwd(); werr == nil && wd != "" {
+				localNRODirs = append(localNRODirs, wd)
+			}
+			n, warns, err := UploadFTPWithChecks(ftp, report.OutputBase, localNRODirs, a.appendLog)
 			if err != nil {
 				a.finishWork(err, "")
 				return
 			}
-			summary += fmt.Sprintf("Done! Uploaded %d files to ftp://%s (switch/sotn-native/)%s\n\nCopy sotn.nro into switch/sotn-native/ if needed, then start sotn-native from the Homebrew Menu.",
-				n, ftp.Addr, voiceSummary)
+			for _, w := range warns {
+				a.appendLog(w)
+				summary += w + "\n\n"
+			}
+			summary += fmt.Sprintf("Done! Uploaded %d files to ftp://%s (switch/sotn-native/)%s\n\n%s",
+				n, ftp.Addr, voiceSummary, switchDoneInstructions)
 		} else if mode == TargetSwitch {
-			summary += fmt.Sprintf("Done! Wrote %d files to:\n%s%s\n\nCopy sotn.nro into switch\\sotn-native\\ if needed, insert the SD card into your Switch, and start sotn-native from the Homebrew Menu.",
-				report.FilesCount, report.DataDir, voiceSummary)
+			for _, w := range checkSwitchFolder(report.OutputBase) {
+				a.appendLog(w)
+				summary += w + "\n\n"
+			}
+			summary += fmt.Sprintf("Done! Wrote %d files to:\n%s%s\n\n%s",
+				report.FilesCount, report.DataDir, voiceSummary, switchDoneInstructions)
 		} else {
 			summary += fmt.Sprintf("Done! Wrote %d files to:\n%s%s\n\nStart sotn.exe to play.",
 				report.FilesCount, report.DataDir, voiceSummary)

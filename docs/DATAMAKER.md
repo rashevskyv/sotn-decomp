@@ -106,6 +106,8 @@ On your SD card, the folder should look like this:
 2. Safely eject the SD card and put it back into your Switch.
 3. Open the **Homebrew Menu** (Album, or hold `R` while launching a game for full RAM mode) and start **sotn-native**.
 
+For the Switch target, Data Maker deletes any old `datamaker.ok` at the start of a run and writes a fresh `datamaker.ok` as the very last step (and deletes it first and uploads it last over FTP), so a failed or cancelled run leaves no marker. After building or uploading, Data Maker also checks the target folder and warns without stopping if no `.nro` is present, both Switch 1 and Switch 2 `.nro` files are present, an `.nro` is smaller than 50 MB, or (after FTP upload) the remote `.nro` size differs from a local `.nro`.
+
 ### Windows PC
 
 In the folder with `sotn.exe`:

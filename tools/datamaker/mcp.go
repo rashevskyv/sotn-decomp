@@ -642,6 +642,12 @@ func verifyGameFolder(folder, target string) (any, error) {
 		"saturn": ExistingSaturnDirs(data), "spanish": exists("lang", "es"),
 		"voice_jp": exists("voice", "jp"), "voice_psp": exists("voice", "psp"),
 		"note": "presence check only; file contents are not compared"}
+	if mode == TargetSwitch {
+		res["ready_marker"] = exists(ReadyMarkerName)
+		if warns := checkSwitchFolder(base); len(warns) > 0 {
+			res["warnings"] = warns
+		}
+	}
 	if len(missing) > 0 {
 		return res, fmt.Errorf("the folder is not complete, missing %s; run build_game", strings.Join(missing, ", "))
 	}
@@ -817,6 +823,6 @@ func downloadGame(ctx context.Context, baseURL, platform, folder string, progres
 var startText = map[string][]string{
 	"windows": {"Open the game folder.", "Run sotn.exe (the data folder must be next to it).", "The game creates sotn.ini at the first start.", "L3 + R3 (keyboard 1 + 2) opens the port menu."},
 	"linux":   {"Open a terminal in the game folder.", "Run: ./sotn --disk sotn-xa.cue --ini sotn.ini", "If it is not executable: chmod +x sotn"},
-	"switch1": {"sotn.nro and the data folder are in /switch/sotn-native/ on the SD card (Switch 1 binary: sotn-" + PortVersion + "-switch1.nro).", "Put the card in the console and start Atmosphere.", "Hold R while you open a game title, so hbmenu runs with full memory.", "Start Castlevania: SOTN."},
-	"switch2": {"sotn.nro and the data folder are in /switch/sotn-native/ on the SD card (Switch 2 binary: sotn-" + PortVersion + "-switch2.nro; a Switch 1 binary does not work).", "Start the homebrew menu in full memory mode.", "Start Castlevania: SOTN."},
+	"switch1": {"Copy data/ and the NRO to /switch/sotn-native/ on the SD card (Switch 1 binary: sotn-" + PortVersion + "-switch1.nro).", "Put the card in the console and start Atmosphere.", "Start the Homebrew Menu in FULL memory mode (hold R while you open any game), not from the Album.", "Start Castlevania: SOTN."},
+	"switch2": {"Copy data/ and the NRO to /switch/sotn-native/ on the SD card. For Switch 2, use the Switch 2 NRO (sotn-" + PortVersion + "-switch2.nro).", "Start Castlevania: SOTN."},
 }

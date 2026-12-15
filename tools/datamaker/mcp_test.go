@@ -100,3 +100,36 @@ func TestDownloadGame(t *testing.T) {
 		t.Fatalf("damaged download: %v", err)
 	}
 }
+
+func TestVerifyGameFolderSwitchWarnings(t *testing.T) {
+	sd := t.TempDir()
+	base := filepath.Join(sd, "switch", "sotn-native")
+	for _, rel := range []string{"DRA.BIN", "F_MAP.BIN", "SD/XA_STR1", "ST/NO0/NO0.BIN", "BIN/ARC_F.BIN", "BIN/F_TITLE0.BIN"} {
+		p := filepath.Join(base, "data", filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("ok"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	createSizedFile(t, filepath.Join(base, "sotn-0.8.266-switch1.nro"), 10<<20)
+	createSizedFile(t, filepath.Join(base, "sotn-0.8.266-switch2.nro"), 52<<20)
+	if err := WriteReadyMarker(base, ReadyMarkerInfo{PortVersion: "0.8.266", Files: 6}); err != nil {
+		t.Fatal(err)
+	}
+
+	raw, err := verifyGameFolder(sd, "switch")
+	if err != nil {
+		t.Fatalf("verifyGameFolder should warn without failing: %v", err)
+	}
+	res := raw.(obj)
+	if ready, _ := res["ready_marker"].(bool); !ready {
+		t.Fatalf("ready_marker = %v, want true", res["ready_marker"])
+	}
+	warns, _ := res["warnings"].([]string)
+	joined := strings.Join(warns, "\n")
+	if !strings.Contains(joined, "both Switch 1 and Switch 2") || !strings.Contains(joined, "smaller than 50 MB") {
+		t.Fatalf("expected both NRO warnings, got %v", warns)
+	}
+}
