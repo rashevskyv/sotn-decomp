@@ -17,6 +17,8 @@ enum {
 
 #define WOODLAND_NAME_EN "Forest Protection"
 #define WOODLAND_HELP_EN "Forest Shield + Rod/Mablung"
+// the same for the 12x16 text (ShowText, Shift-JIS): full-width + and /
+#define WOODLAND_HELP_SJIS "Forest Shield ＋ Rod／Mablung"
 
 bool Balance_WoodlandActive(void);
 Entity* WoodlandSpell_Spawn(unsigned hand);

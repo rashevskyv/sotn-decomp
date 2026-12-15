@@ -2350,6 +2350,36 @@ static bool WoodlandSpellSelected(void) {
            g_MenuNavigation.cursorSpells == D_801375DC;
 }
 
+// port: a Shift-JIS spell name in the menu cells (same font as the Woodland
+// name). The parse is the one of the shop text: a letter or a space is one
+// byte, any other code two bytes, the stock 0x8168 pair is one mark.
+#define SPELL_NAME_CELLS 24
+static void MenuDrawSjisName(const char* sjis, s32 x, s32 y, MenuContext* ctx) {
+    char cells[SPELL_NAME_CELLS + 2];
+    s32 n = 0;
+    s32 c;
+    s32 ch;
+
+    while ((u8)*sjis >= 8 && n < SPELL_NAME_CELLS) {
+        ch = (u8)*sjis++;
+        if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+              ch == ' ')) {
+            if (!sjis[0]) {
+                break;
+            }
+            ch = ch << 8 | (u8)*sjis++;
+            if (ch == 0x8168 && sjis[0] && sjis[1]) {
+                sjis += 2;
+            }
+        }
+        c = Lang_SjisCell(ch);
+        cells[n++] = (c > 0 && c < 0xFF) ? c : 0; // no cell: a blank cell
+    }
+    cells[n++] = 0xFF;
+    cells[n] = 0;
+    MenuDrawStr(cells, x, y, ctx);
+}
+
 static void DrawWoodlandSpell(MenuContext* ctx, int x, int y) {
     const char* name = Lang_Port(WOODLAND_NAME);
     MenuDrawStr(name ? name : _S("Forest Protection"), MENU_X(28, 38), y, ctx);
@@ -2423,6 +2453,11 @@ void MenuSpellsDraw(MenuContext* ctx) {
         }
 #endif
 #ifdef PLATFORM_PSYZ
+        // port: every name in the menu cells, as the Woodland name
+        if (LANG_MENU_FONT_ON()) {
+            MenuDrawSjisName(
+                g_SpellDefs[spell].name, MENU_X(28, 38), yCoord, ctx);
+        }
         // port: the marks of the live button config, no word "or": the two
         // attack buttons as [a]/[b]. Wing Smash (stock "?" marks) holds the
         // jump button through the arrows and lets it go: [jump]+arrows+[jump].
@@ -2498,6 +2533,11 @@ void MenuSpellsDraw(MenuContext* ctx) {
                     yCoord, ctx);
     }
     for (i = 0; i < 8; i++) {
+#ifdef PLATFORM_PSYZ
+        if (LANG_MENU_FONT_ON()) {
+            break; // the names are cells, drawn above
+        }
+#endif
         if (g_Status.spells[i] & 0x80) {
             MenuDrawImg(ctx, MENU_X(0x1C, 38), i * SpellRowPitch() + 0x3C, 0xF0, 0x10, 0,
                         func_800F548C(i + 0x80), 0x1A1, 6, true, 0);
@@ -3519,14 +3559,6 @@ void MenuDraw(void) {
 #endif
             break;
         case MENU_DG_INFO_BAR:
-#ifdef PLATFORM_PSYZ
-            if (g_MenuStep == MENU_STEP_SPELL && WoodlandSpellSelected()) {
-                const char* help = Lang_Port(WOODLAND_HELP);
-                MenuDrawStr(help ? help : _S("Forest Shield + Rod/Mablung"),
-                            MENU_X(36, 43), 205, menu);
-                break;
-            }
-#endif
             func_800F5AE4(menu);
             break;
         case MENU_DG_RELICS:
@@ -5984,7 +6016,9 @@ block_4:
 #if VERSION >= VER_USPROTO
         func_800F9808(2);
 #ifdef PLATFORM_PSYZ
-        if (!WoodlandSpellSelected())
+        if (WoodlandSpellSelected()) {
+            ShowText(LANG_SJIS(WOODLAND_HELP_SJIS), 2);
+        } else
 #endif
         {
             id = g_Status.spells[g_MenuNavigation.cursorSpells];
@@ -6024,7 +6058,9 @@ block_4:
 #endif
             func_800F9808(2);
 #ifdef PLATFORM_PSYZ
-            if (!WoodlandSpellSelected())
+            if (WoodlandSpellSelected()) {
+                ShowText(LANG_SJIS(WOODLAND_HELP_SJIS), 2);
+            } else
 #endif
             {
                 id = g_Status.spells[g_MenuNavigation.cursorSpells];
