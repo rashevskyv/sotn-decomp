@@ -1,28 +1,37 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Music files for the native port from the official soundtrack (KICA-7760).
+"""Music files for the native port from the official soundtrack (KICA-7760)
+or from any set of replacement files.
 
+    python3 -I ost_map.py match SRC_DIR XA_STR1 OUT_DIR [--defade]
     python3 -I ost_map.py copy OST_DIR OUT_DIR
     python3 -I ost_map.py verify OST_DIR XA_STR1
     python3 -I ost_map.py import SOURCE_DIR OUT_DIR
 
-copy: OUT_DIR/<ID>.mp3 for each PS1 track id (3 upper hex digits, the start
-id of the track: 30F.mp3), and OUT_DIR/loops.txt with the loop points that
-verify measured. Put OUT_DIR as the folder `music` next to the game.
+match: SRC_DIR holds audio files with any names. Each file is identified by
+its chroma (12 pitch classes) against every track of XA_STR1 (the US disc
+file data/SD/XA_STR1), the PS1 start and a loop that the game accepts
+(src/pc/music.c TableLoop) are measured, and OUT_DIR gets <ID>.<ext> for
+each track that fits, loops.txt, music_map.json and match_report.md. Tracks
+that are too short, or whose loop end lies in the fade-out, are not copied:
+the XA stays. --defade restores the level of the fade-out (FLAC, listen).
+
+copy: OUT_DIR/<ID>.mp3 for each track of music_map.json (the table that
+match wrote, tools/datamaker/music_map.json) and OUT_DIR/loops.txt.
 OST_DIR holds the 34 files "NN Title.mp3"; only the track number counts.
 
-verify: decodes each track of XA_STR1 (the US disc file data/SD/XA_STR1) and
-each soundtrack file, finds the soundtrack start of the PS1 intro and loop by
-cross-correlation, and prints the durations, the ratios and the loop points.
-Needs ffmpeg and numpy. Nothing is written.
+verify: the same measure for the files named by track number (see copy);
+prints one line per track. Nothing is written.
 
 import: use files named by game id (30F, SD2C, etc.) with any extension.
 FFprobe identifies audio streams. Select the best source per id and write
 lossless 44100 Hz stereo FLAC files for the game. Requires FFmpeg/FFprobe.
 
-No audio is in this repository. The owner rips or buys the soundtrack.
+Needs ffmpeg and numpy. No audio is in this repository. The owner rips or
+buys the soundtrack.
 """
 import glob
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -32,70 +41,40 @@ import shutil
 import subprocess
 import sys
 
-# PS1 start id -> soundtrack track number, matched by title (step 89 table),
-# then checked by verify (correlation, durations).
-MAP = {
-    0x301: 20, 0x303: 22, 0x305: 15, 0x307: 18, 0x309: 11, 0x30B: 16,
-    0x30D: 8, 0x30F: 6, 0x311: 25, 0x313: 9, 0x315: 12, 0x317: 21,
-    0x319: 17, 0x31B: 27, 0x31D: 13, 0x31F: 3, 0x321: 2, 0x323: 24,
-    0x325: 26, 0x327: 1, 0x328: 30, 0x329: 33, 0x32E: 7, 0x330: 23,
-    0x332: 5, 0x334: 28, 0x336: 29, 0x338: 31, 0x33A: 32, 0x33C: 34,
-    0x33D: 19, 0x33E: 14, 0x33F: 10, 0x340: 4,
-}
-
-# verify results: id -> (start, loop start, loop end) in 44100 Hz frames of
-# the decoded file. start skips the lead-in that the PS1 track does not have.
-# loop end 0: the track plays once. level: gain in 1/256 to the XA's
-# loudness. Filled from `verify` (step 97). Loop start = start: no repeat
-# found, the file loops from its start to the start of its fade-out.
-# C68: the game uses a loop only when it is the PS1 loop (src/pc/music.c
-# TableLoop); for 301 303 30B 30F 311 313 315 317 31F 330 334 336 the file
-# is too short for it and the game plays the XA of that track.
-# C59 (2026-11-29): loop points re-measured against the PS1 XA for 305 30D 319
-# 31B 321 32E 332 338. 309 and 325 need the C59 MP3 edits without the fade-out
-# (codex\c59_outixed); their loop lines exist only in play\win\music\loops.txt
-# (309 0 1133051 7190139 214, 325 0 0 4651824 185). `copy` restores the stock
-# MP3s and these old lines for 309 and 325.
-LOOPS = {
-    0x301: (34678, 34678, 4343850, 177),
-    0x303: (32438, 32438, 3064950, 186),
-    0x305: (33853, 858824, 5689137, 159),
-    0x307: (31578, 912765, 6998614, 220),
-    0x309: (34689, 496825, 6548850, 214),
-    0x30B: (35200, 35200, 5137650, 174),
-    0x30D: (33808, 188284, 3382244, 173),
-    0x30F: (34174, 34174, 4718700, 196),
-    0x311: (37446, 37446, 10539900, 165),
-    0x313: (34132, 34132, 7122150, 195),
-    0x315: (30181, 30181, 3550050, 230),
-    0x317: (34784, 34784, 6328350, 171),
-    0x319: (33929, 33929, 5879395, 217),
-    0x31B: (36340, 901221, 4558235, 250),
-    0x31D: (34667, 2243454, 4348046, 195),
-    0x31F: (35039, 35039, 3219300, 161),
-    0x321: (30185, 2040877, 3807275, 156),
-    0x323: (34790, 1367402, 7011900, 137),
-    0x325: (34394, 34394, 4542300, 185),
-    0x327: (55295, 0, 0, 192),
-    0x328: (32435, 0, 0, 254),
-    0x329: (33546, 0, 0, 231),
-    0x32E: (31759, 208528, 4627939, 202),
-    0x330: (34986, 34986, 5380200, 187),
-    0x332: (36685, 36685, 2581291, 171),
-    0x334: (32458, 32458, 4189500, 198),
-    0x336: (36161, 36161, 4035150, 215),
-    0x338: (33968, 4137145, 13323848, 223),
-    0x33A: (34265, 3798960, 7277322, 167),
-    0x33C: (25097, 0, 0, 147),
-    0x33D: (30362, 0, 0, 191),
-    0x33E: (30296, 0, 0, 243),
-    0x33F: (37926, 0, 0, 197),
-    0x340: (24763, 0, 0, 173),
-}
-
 RATE = 44100
-XA_CONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                         "../../src/dra/gen/us/xa_music_config.h")
+HERE = os.path.dirname(os.path.abspath(__file__))
+XA_CONFIG = os.path.join(HERE, "../../src/dra/gen/us/xa_music_config.h")
+MAP_JSON = os.path.join(HERE, "../datamaker/music_map.json")
+
+HOP = RATE // 10         # chroma hop: 0.1 s
+CWIN = 8192              # chroma window at 22050 Hz (0.37 s)
+SIM_MIN = 0.9            # chroma similarity of a loop pass
+ID_SIM = 0.8             # auto identification. 34 known pairs: true >= 0.87,
+                         # best wrong <= 0.58, margin >= 0.41 (match_report.md)
+HUMAN_SIM = 0.8          # a loop pass this similar is taken, with "listen"
+MARGIN_MIN = 0.2         # best minus second best track
+MIN_PASS = 50            # frames (5 s) a loop pass is compared over
+TAIL_MIN = 0.6           # level of the last 3 s of a pass to the XA: no fade
+FADE_SLACK = 0.6        # s: a loop end this far into the fade still fits
+LOOP_SLACK = RATE        # src/pc/music.c LOOP_SLACK
+AUDIO_EXT = (".mp3", ".flac", ".wav", ".ogg", ".m4a", ".opus", ".aac")
+
+
+def load_map(path=MAP_JSON):
+    with open(path) as f:
+        return json.load(f)["tracks"]
+
+
+def write_map(path, tracks):
+    with open(path, "w") as f:
+        f.write('{"version":1,"rate":%d,"tracks":[\n' % RATE)
+        f.write(",\n".join(" " + json.dumps(t) for t in tracks))
+        f.write("\n]}\n")
+
+
+def loop_line(t):
+    return "%s %d %d %d %d" % (t["id"], t["start"], t["loop_start"],
+                               t["loop_end"], t["level"])
 
 
 def ost_files(ost_dir):
@@ -107,21 +86,24 @@ def ost_files(ost_dir):
     return out
 
 
-def copy(ost_dir, out_dir):
+def copy(ost_dir, out_dir, map_path=MAP_JSON):
     files = ost_files(ost_dir)
     os.makedirs(out_dir, exist_ok=True)
     lines = ["# id start loop_start loop_end (44100 Hz frames) level (1/256),"
              " ost_map.py"]
-    for tid, track in sorted(MAP.items()):
-        src = files.get(track)
+    for t in load_map(map_path):
+        src = files.get(t["album_track"])
+        if t["class"] not in ("fits", "oneshot"):
+            print("%s: %s, the game plays the XA" % (t["id"], t["class"]))
+            continue
         if not src:
-            print("%03X: track %d missing, the game plays the XA" % (tid, track))
+            print("%s: track %d missing, the game plays the XA"
+                  % (t["id"], t["album_track"]))
             continue
         ext = os.path.splitext(src)[1].lower()
-        shutil.copyfile(src, os.path.join(out_dir, "%03X%s" % (tid, ext)))
-        if tid in LOOPS:
-            lines.append("%03X %d %d %d %d" % ((tid,) + LOOPS[tid]))
-        print("%03X <- %s" % (tid, os.path.basename(src)))
+        shutil.copyfile(src, os.path.join(out_dir, t["id"] + ext))
+        lines.append(loop_line(t))
+        print("%s <- %s" % (t["id"], os.path.basename(src)))
     with open(os.path.join(out_dir, "loops.txt"), "w") as f:
         f.write("\n".join(lines) + "\n")
 
@@ -137,12 +119,13 @@ def xa_config():
     return rows
 
 
-def pcm(args):
+def pcm(args, ac=1):
     import numpy as np
-    out = subprocess.run(["ffmpeg", "-v", "error"] + args +
-                         ["-f", "s16le", "-ac", "1", "-ar", str(RATE), "-"],
+    out = subprocess.run(["ffmpeg", "-v", "error", "-nostdin"] + args +
+                         ["-f", "s16le", "-ac", str(ac), "-ar", str(RATE), "-"],
                          capture_output=True, check=True).stdout
-    return np.frombuffer(out, "<i2").astype(np.float32)
+    x = np.frombuffer(out, "<i2").astype(np.float32)
+    return x if ac == 1 else x.reshape(-1, ac)
 
 
 def ncc(w, s):
@@ -160,56 +143,137 @@ def ncc(w, s):
 def find(w, s, lo, hi):
     """best lag of s in w[lo:hi + len(s)], and its score"""
     lo, hi = max(0, lo), min(len(w) - len(s), hi)
-    if hi <= lo:
+    if hi <= lo or len(s) < 1000:
         return None, 0.0
     c = ncc(w[lo:hi + len(s)], s)
     k = int(c.argmax())
     return lo + k, float(c[k])
 
 
-def verify(ost_dir, xa_path):
+# ---- chroma -----------------------------------------------------------
+
+def chroma(x):
+    """(C, rms): C is one unit 12-vector per 0.1 s (zero when silent), rms
+    the level of each frame. Frame j starts at j * HOP at 44100 Hz."""
     import numpy as np
-    rows, files = xa_config(), ost_files(ost_dir)
-    chans, S = {}, RATE
-    W = 8 * S  # correlation window
-    print("| ID | OST | OST s | PS1 s | ratio | start s | score | loop s "
-          "| PS1 loop s | loop score | result |")
-    print("|---|---|---|---|---|---|---|---|---|---|---|")
-    for tid, track in sorted(MAP.items()):
+    d = x[:len(x) // 2 * 2].reshape(-1, 2).mean(1)  # 22050 Hz
+    ch = HOP // 2
+    if len(d) < CWIN:
+        d = np.pad(d, (0, CWIN - len(d)))
+    nfr = (len(d) - CWIN) // ch + 1
+    win = np.hanning(CWIN).astype(np.float32)
+    f = np.arange(CWIN // 2 + 1) * 22050.0 / CWIN
+    ok = (f >= 100) & (f <= 2000)
+    pc = np.round(12 * np.log2(f[ok] / 261.6256)).astype(int) % 12
+    m = np.zeros((int(ok.sum()), 12), np.float32)
+    m[np.arange(len(pc)), pc] = 1
+    c = np.empty((nfr, 12), np.float32)
+    rms = np.empty(nfr, np.float32)
+    for i in range(0, nfr, 256):
+        idx = np.arange(i, min(i + 256, nfr))
+        fr = d[idx[:, None] * ch + np.arange(CWIN)]
+        rms[idx] = np.sqrt((fr ** 2).mean(1))
+        c[idx] = np.sqrt(np.abs(np.fft.rfft(fr * win, axis=1))[:, ok] @ m)
+    c -= c.mean(1, keepdims=True)  # cosine becomes a correlation: unrelated
+    c /= np.maximum(np.linalg.norm(c, axis=1), 1e-9)[:, None]  # music ~0.4
+    c[rms < max(1.0, 0.02 * float(np.median(rms)))] = 0  # silence
+    return c, rms
+
+
+def ref_sims(c, r, lags=400):
+    """similarity of the reference chroma r at each lag 0..lags of c"""
+    import numpy as np
+    n = len(r)
+    if len(c) < n + 1 or not r.any():
+        return np.zeros(1)
+    lags = min(lags, len(c) - n)
+    win = np.lib.stride_tricks.sliding_window_view(c, n, axis=0)[:lags + 1]
+    return np.einsum("lcn,nc->l", win, r) / max(int(r.any(1).sum()), 1)
+
+
+def pass_sim(lc, c, ia):
+    """similarity of the PS1 loop pass lc (chroma) and the file c at frame
+    ia, shifted by up to 4 s; (similarity, frames compared, shift in frames)"""
+    best = (0.0, 0, 0)
+    for d in range(-40, 41):
+        j = ia + d
+        n = min(len(lc), len(c) - j) - 12  # the last frames fade out
+        if j < 0 or n < MIN_PASS:
+            continue
+        a, b = lc[:n], c[j:j + n]
+        w = a.any(1) & b.any(1)
+        if w.sum() >= MIN_PASS and (a * b).sum(1)[w].mean() > best[0]:
+            best = (float((a * b).sum(1)[w].mean()), int(w.sum()), d)
+    return best
+
+
+# ---- reference tracks of the XA -------------------------------------------
+
+class Ref:
+    """one PS1 track from its decoded start (pcm_): intro and loop are the
+    samples of the PS1 intro and of one loop pass (loop 0: plays once). Keeps
+    the first 30 s, the chroma of the pass and its first 8 s and last 6 s."""
+    def __init__(self, tid, pcm_, intro, loop, xa_len):
+        self.id, self.intro, self.loop, self.xa_len = tid, intro, loop, xa_len
+        self.pcm = pcm_[:30 * RATE]
+        self.c, _ = chroma(pcm_[:min(20 * RATE, xa_len)])
+        if loop:
+            lp = pcm_[intro:intro + loop]
+            self.lc, _ = chroma(lp)
+            self.lstart, self.lend = lp[:8 * RATE], lp[-6 * RATE:]
+            k = RATE // 4
+            self.lenv = ((lp[:len(lp) // k * k].reshape(-1, k).astype(
+                "float64") ** 2).mean(1)) ** 0.5
+
+
+def track_ids(rows):
+    return [0x300 + i for i in range(1, 0x41)
+            if i < len(rows) and rows[i]["mode"] in (1, 2)]
+
+
+def xa_refs(xa_path, rows, ids):
+    refs, chans = {}, {}
+    for tid in ids:
         r = rows[tid - 0x300]
+        loop = r["mode"] == 1
+        nxt = rows[tid - 0x300 + 1] if loop else None
+        intro = (nxt["addr"] - r["addr"]) // 8 * 2352 if loop else 0
+        xa_len = intro + nxt["frames"] * 735 if loop else r["frames"] * 735
         if r["ch"] not in chans:
             chans.clear()  # one channel in memory at a time (100 MB)
             chans[r["ch"]] = pcm(["-f", "psxstr", "-i", xa_path,
                                   "-map", "0:%d" % r["ch"]])
-        xa = chans[r["ch"]]
         x0 = r["addr"] // 8 * 2352  # 2016 frames at 37800 Hz per sector
-        ost = pcm(["-i", files[track]])
-        loop = r["mode"] == 1
-        nxt = rows[tid - 0x300 + 1] if loop else None
-        intro = (nxt["addr"] - r["addr"]) // 8 * 2352 if loop else 0
-        xa_len = (intro + nxt["frames"] * 735) if loop else r["frames"] * 735
-        start, s0 = find(ost, xa[x0:x0 + W], 0, 40 * S)
-        res, ls, le, sl = "plays once", 0, 0, 0.0
-        if loop:
-            ls, le, sl, res = seam(ost, xa[x0 + intro:x0 + intro + W],
-                                   start + intro, nxt["frames"] * 735)
-            if not le:
-                # no repeat found: the whole file from the start point to the
-                # start of the fade-out (the game crossfades into the start)
-                ls, le = max(start, 0), fade_start(ost)
-        print("| %03X | %d | %.1f | %.1f | %.2f | %.3f | %.2f | %s | %.1f | %.2f | %s |"
-              % (tid, track, len(ost) / S, xa_len / S, len(ost) / xa_len,
-                 start / S, s0, "%.2f-%.2f" % (ls / S, le / S) if le else "-",
-                 nxt["frames"] / 60 if loop else 0, sl, res))
-        # level: the XA's loudness over the same 30 s of music (the soundtrack
-        # is mastered louder; with the CD mix gain of the game it would clip)
-        n = min(30 * S, len(ost) - max(start, 0), len(xa) - x0)
-        a = xa[x0:x0 + n].astype(np.float64)
-        b = ost[max(start, 0):max(start, 0) + n].astype(np.float64)
-        gain = np.sqrt((a ** 2).mean() / max((b ** 2).mean(), 1e-9))
-        print("LOOP 0x%03X: (%d, %d, %d, %d), # level %.2f"
-              % (tid, max(start, 0), ls, le, round(gain * 256), gain),
-              flush=True)
+        seg = chans[r["ch"]][x0:x0 + xa_len]
+        refs[tid] = Ref(tid, seg, intro, nxt["frames"] * 735 if loop else 0,
+                        xa_len)
+    return refs
+
+
+# ---- identify ---------------------------------------------------------
+
+def identify(c, refs):
+    """[(similarity, id, lag in frames)] best first"""
+    out = []
+    for tid, ref in refs.items():
+        s = ref_sims(c, ref.c)
+        k = int(s.argmax())
+        out.append((float(s[k]), tid, k))
+    return sorted(out, reverse=True)
+
+
+def decide(ranks):
+    """(auto?, margin) of the best track in ranks"""
+    margin = ranks[0][0] - (ranks[1][0] if len(ranks) > 1 else 0.0)
+    return ranks[0][0] >= ID_SIM and margin >= MARGIN_MIN, margin
+
+
+# ---- loop -------------------------------------------------------------
+
+def table_loop_ok(start, a, b, intro, loop):
+    """src/pc/music.c TableLoop: the loops.txt line is taken as it is"""
+    return bool(b and abs((b - a) - loop) <= LOOP_SLACK and
+                (a > start or abs(intro - loop) <= LOOP_SLACK))
 
 
 def fade_start(ost):
@@ -221,50 +285,371 @@ def fade_start(ost):
     return int(np.where(r > 0.6 * np.median(r))[0][-1] + 1) * blk
 
 
-def seam(ost, seg, la, period):
-    """loop points (a, b): the music at b is the music at a again, so the
-    jump from b to a keeps the phrase. Tried in this order:
-    1. the PS1 loop start (seg, expected at la) once more in the soundtrack,
-       later or earlier;
-    2. a passage before the fade that repeats one PS1 loop period earlier;
-    3. any passage before the fade that repeats, with a strong match.
-    None: (0, 0): the game loops the whole file."""
+def find_loop(ost, c, ref, start):
+    """the loop (a, b) of a file for the PS1 loop of ref: the music at a is
+    the start of the PS1 loop pass and b is its end, so the jump from b to a
+    keeps the phrase. Candidates b = start + intro - k * loop, a = b - loop
+    (k = 2, 1, 0; the earliest a first, so the longest pass is compared). The
+    file from a (up to 4 s off) must be the PS1 pass (chroma similarity >=
+    SIM_MIN over the whole pass) and b must lie in the file. When the edit
+    is not on the PS1 timeline, the earliest pass found by a scan of the file
+    is taken (note "scan"). A pass with similarity 0.8-0.9 whose first and
+    last 10 s match is taken as "listen". a is refined by waveform within
+    0.9 s, b within 0.3 s. Returns dict(a, b, sim, how) or a string."""
     import numpy as np
-    S, W = RATE, 6 * RATE
-    ls, sl = find(ost, seg, la - 3 * S, la + 3 * S)
-    if ls is not None and sl > 0.5:
-        l2, s2 = find(ost, seg, ls + 20 * S, len(ost))
-        if l2 is not None and s2 > 0.5:
-            return ls, l2, sl, "PS1 loop start again %.2f" % s2
-        e2, se = find(ost, seg, 0, ls - 20 * S)
-        if e2 is not None and se > 0.5:
-            return e2, ls, se, "PS1 loop start earlier %.2f" % se
+    S, best, P = RATE, 0.0, ref.loop
+    why = "no candidate: file ends before the loop end"
+    cands = []
+    for k in (2, 1, 0):
+        a0 = start + ref.intro - (k + 1) * P
+        if a0 >= start - 4 * S:
+            sim, _, d = pass_sim(ref.lc, c, a0 // HOP)
+            cands.append((a0 + d * HOP, sim, "k=%d" % k))
+    j0 = start // HOP
+    sc = ref_sims(c[j0:], ref.lc, lags=len(c))
+    if len(sc) > 1:
+        hit = np.where(sc >= SIM_MIN)[0]
+        i = int(hit[0]) if len(hit) else int(sc.argmax())
+        i += int(sc[i:i + 40].argmax())
+        cands.append(((j0 + i) * HOP, float(sc[i]),
+                      "scan: PS1 pass at %.1f s" % (
+                          (start + ref.intro - P) / S)))
+    for a0, sim, how in cands:
+        best, b0 = max(best, sim), a0 + P
+        if a0 < start:
+            continue
+        if b0 > len(ost) + S // 10:
+            why = "loop end %.1f s is past the file end %.1f s (chroma %.2f)" % (
+                b0 / S, len(ost) / S, sim)
+            continue
+        why = "no pass like the PS1 loop (best chroma similarity %.2f)" % best
+        if sim < SIM_MIN:
+            j = a0 // HOP
+            n = min(len(ref.lc), len(c) - j)
+            ends = [(ref.lc[i:i + 100] * c[j + i:j + i + 100]).sum(1).mean()
+                    for i in (0, n - 100)] if n >= 200 else [0]
+            if sim < HUMAN_SIM or min(ends) < SIM_MIN - 0.05:
+                continue
+            how += ", chroma %.2f, listen" % sim
+        a, b = a0, min(b0, len(ost))
+        x, sc = find(ost, ref.lstart, a0 - 9 * S // 10, a0 + 9 * S // 10)
+        if x is not None and sc > 0.3:
+            a = x
+        e = len(ref.lend)
+        x, sc = find(ost, ref.lend, b - e - 3 * S // 10, b - e + 3 * S // 10)
+        if x is not None and sc > 0.3:
+            b = x + e
+        if not table_loop_ok(start, a, b, ref.intro, P):
+            a, b = a0, a0 + P
+        if b <= len(ost) and table_loop_ok(start, a, b, ref.intro, P):
+            return dict(a=a, b=b, sim=sim, how=how)
+        why = "loop %.1f-%.1f s is not accepted" % (a / S, b / S)
+    return why
+
+
+def analyse(ost, c, ref, lag):
+    """start, level, loop and class ("fits", "fade", "short", "oneshot") of
+    one file for one PS1 track; lag is the coarse start in chroma frames"""
+    import numpy as np
+    S = RATE
+    st, sc = find(ost, ref.pcm[:8 * S], lag * HOP - S, lag * HOP + S)
+    if st is None:
+        st = lag * HOP
     fade = fade_start(ost)
-    d = ost[:len(ost) // 4 * 4].reshape(-1, 4).mean(1)  # 11025 Hz search
-    per, any_ = (0.0, 0, 0), (0.0, 0, 0)
-    for b in range(fade - W - 25 * S, fade - W, S // 2):
-        if b - period - S > 0:
-            a, sc = find(d, d[b // 4:(b + W) // 4], (b - period) // 4 - S // 40,
-                         (b - period) // 4 + S // 40)
-            if a is not None and sc > per[0]:
-                per = (sc, a * 4, b)
-        if b > 40 * S:
-            a, sc = find(d, d[b // 4:(b + W) // 4], 0, (b - 30 * S) // 4)
-            if a is not None and sc > any_[0]:
-                any_ = (sc, a * 4, b)
-    for (sc, a, b), need, what in ((per, 0.35, "PS1 period"),
-                                   (any_, 0.75, "repeat")):
-        if sc >= need:
-            a, sc = find(ost, ost[b:b + W], a - 100, a + 100)  # to the frame
-            return a, b, sc, "%s %.2f" % (what, sc)
-    return 0, 0, 0.0, "whole file"
+    n = min(30 * S, len(ost) - st, len(ref.pcm), max(fade - st, S))
+    a = ref.pcm[:n].astype(np.float64)
+    b = ost[st:st + n].astype(np.float64)
+    gain = np.sqrt((a ** 2).mean() / max((b ** 2).mean(), 1e-9))
+    res = dict(start=st, level=max(1, min(1024, round(gain * 256))),
+               loop_start=0, loop_end=0, wave=sc, sim=0.0, note="")
+    if not ref.loop:
+        ok = len(ost) - st >= 0.9 * ref.xa_len
+        res["class"] = "oneshot" if ok else "short"
+        res["note"] = "" if ok else "file shorter than the XA track"
+        return res
+    lp = find_loop(ost, c, ref, st)
+    if isinstance(lp, str):
+        res.update({"class": "short", "note": lp})
+        return res
+    res.update(loop_start=lp["a"], loop_end=lp["b"], sim=lp["sim"])
+    note = [] if lp["how"].startswith("k=") else [lp["how"]]
+    if lp["b"] <= fade:
+        res["class"] = "fits"
+    elif lp["b"] <= fade + FADE_SLACK * S:
+        res["class"] = "fits"
+        note.append("loop end %.1f s in the fade, listen" % ((lp["b"] - fade) / S))
+    else:
+        # past the fade start by the level of the file. A quiet phrase end
+        # is quiet in the XA too: the fade is real only below TAIL_MIN of it
+        blk = S // 4
+        js = range(max(0, min(len(ref.lenv), (lp["b"] - lp["a"]) // blk) - 12),
+                   min(len(ref.lenv), (lp["b"] - lp["a"]) // blk))
+        o = sum(np.mean(ost[lp["a"] + j * blk:lp["a"] + (j + 1) * blk].astype(
+            np.float64) ** 2) for j in js) * (res["level"] / 256) ** 2
+        tail = float(np.sqrt(o / max(sum(ref.lenv[j] ** 2 for j in js), 1e-9)))
+        text = "loop end %.1f s past the fade start, last 3 s at %.2f of the XA" % (
+            (lp["b"] - fade) / S, tail)
+        res["class"] = "fits" if tail >= TAIL_MIN else "fade"
+        note.append(text + (", listen" if tail >= TAIL_MIN else ""))
+    res["note"] = "; ".join(note)
+    res["fade"] = fade
+    return res
 
 
-# Source encodings that can preserve the original samples, including PCM in
-# arbitrary containers. Resampling comes after the source has been selected.
+def defade(x, a, b, fade, env, level):
+    """x (stereo int16 frames): from 1 s before the fade to the end, each
+    quarter second gets the gain that makes its level the level of the same
+    music in the PS1 loop pass (env: its rms per quarter second, level: the
+    file's gain to the XA in 1/256); at most 12 dB. Returns int16. The file
+    has only one pass before b, so the XA is the unfaded copy."""
+    import numpy as np
+    blk = RATE // 4
+    t0 = max(fade - RATE, a)
+    t = np.arange(t0, len(x) - blk, blk)
+    xf = x.astype(np.float64)
+    g = np.array([min(4.0, max(1.0, env[min((i - a) // blk, len(env) - 1)]
+                               * 256 / level /
+                               np.sqrt((xf[i:i + blk] ** 2).mean() + 1e-9)))
+                  for i in t])
+    g = np.convolve(np.pad(g, 2, mode="edge"), np.ones(5) / 5, "valid")
+    g = np.interp(np.arange(len(x)), t + blk // 2, g)
+    g[:t0] = 1.0
+    return np.clip(xf * g[:, None], -32768, 32767).astype(np.int16)
+
+
+# ---- source quality ---------------------------------------------------
+
 LOSSLESS = {"alac", "ape", "flac", "mlp", "shorten", "tak", "truehd",
             "tta", "wavpack"}
 LOSSY_TIE = {"mp3": 1, "aac": 2, "vorbis": 3, "opus": 4}
+
+
+def quality(path):
+    """dict(lossless, rate, channels, kbps, bw, clip): bw is the highest
+    frequency within 60 dB of the spectrum peak, clip the part of the
+    samples at full scale"""
+    import numpy as np
+    pr = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
+         "stream=codec_name,channels,sample_rate,bit_rate,duration:"
+         "format=duration,size", "-of", "json", str(path)],
+        capture_output=True, text=True, check=True)
+    info = json.loads(pr.stdout)
+    s, fm = info["streams"][0], info.get("format", {})
+    codec = s["codec_name"]
+    dur = float(s.get("duration", fm.get("duration", 0)) or 0)
+    kbps = int(s["bit_rate"]) // 1000 if s.get("bit_rate", "N/A") != "N/A" else (
+        round(int(fm.get("size", 0)) * 8 / dur / 1000) if dur else 0)
+    rate = int(s["sample_rate"])
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(path),
+                          "-map", "0:a:0", "-f", "f32le", "-ac", "2", "-"],
+                         capture_output=True, check=True).stdout
+    x = np.frombuffer(raw, "<f4").reshape(-1, 2)
+    clip = float((np.abs(x) >= 0.9995).mean())
+    m = x.mean(1)
+    n = 8192
+    starts = np.linspace(0, max(len(m) - n, 0), 200).astype(int)
+    fr = m[starts[:, None] + np.arange(n)] * np.hanning(n)
+    psd = (np.abs(np.fft.rfft(fr, axis=1)) ** 2).mean(0)
+    psd = np.convolve(psd, np.ones(16) / 16, "same")
+    db = 10 * np.log10(psd + 1e-20)
+    bw = float(np.where(db >= db.max() - 60)[0][-1]) * rate / n
+    pcm_ = codec.startswith("pcm_") and codec not in {"pcm_alaw", "pcm_mulaw"}
+    return dict(lossless=codec in LOSSLESS or pcm_, rate=rate,
+                channels=int(s["channels"]), kbps=kbps, bw=bw, clip=clip)
+
+
+def quality_key(q):
+    return (q["lossless"], round(q["bw"] / 1000), -q["clip"], q["kbps"])
+
+
+def quality_gate(q):
+    """why the file may not replace the XA, or ''"""
+    if q["channels"] != 2:
+        return "not stereo"
+    if q["rate"] != RATE:
+        return "%d Hz" % q["rate"]
+    if q["bw"] < 15000:
+        return "bandwidth %.1f kHz" % (q["bw"] / 1000)
+    if q["clip"] >= 1e-4:
+        return "clipping %.3f%%" % (q["clip"] * 100)
+    return ""
+
+
+# ---- match ------------------------------------------------------------
+
+def sha1(path):
+    h = hashlib.sha1()
+    with open(path, "rb") as f:
+        for blk in iter(lambda: f.read(1 << 20), b""):
+            h.update(blk)
+    return h.hexdigest()
+
+
+def title_of(path):
+    m = re.match(r"\d+\s+(.*)\.\w+$", os.path.basename(path))
+    return m.group(1) if m else ""
+
+
+def match(src_dir, xa_path, out_dir, defade_on=False):
+    rows = xa_config()
+    ids = track_ids(rows)
+    refs = xa_refs(xa_path, rows, ids)
+    paths = sorted(p for p in glob.glob(os.path.join(src_dir, "*"))
+                   if p.lower().endswith(AUDIO_EXT))
+    data, ranks, human, cand = {}, {}, [], {}
+    calib = []  # (file, true id, rank of true id, sim, margin)
+    for p in paths:
+        x = pcm(["-i", p])
+        c, _ = chroma(x)
+        data[p] = (x, c)
+        ranks[p] = identify(c, refs)
+        auto, margin = decide(ranks[p])
+        top = ranks[p][0]
+        m = re.match(r"([0-9A-Fa-f]{3})\.\w+$", os.path.basename(p))
+        if m and int(m.group(1), 16) in refs:
+            true = int(m.group(1), 16)
+            pos = [r[1] for r in ranks[p]].index(true)
+            calib.append((os.path.basename(p), true, pos,
+                          [r[0] for r in ranks[p] if r[1] == true][0], margin,
+                          max([r[0] for r in ranks[p] if r[1] != true]), auto))
+        if auto:
+            cand.setdefault(top[1], []).append((p, top[2], top[0], margin))
+        else:
+            human.append((p, ranks[p][:3], margin))
+        print("%s: %s %.2f margin %.2f %s" % (os.path.basename(p),
+              "%03X" % top[1], top[0], margin, "auto" if auto else "human"),
+              file=sys.stderr, flush=True)
+    os.makedirs(out_dir, exist_ok=True)
+    tracks, notes, kept, copied = [], [], [], []
+    usable = ("fits", "oneshot") + (("fade",) if defade_on else ())
+    for tid in ids:
+        t = dict(id="%03X" % tid, title="", album="KICA-7760", album_track=0,
+                 start=0, loop_start=0, loop_end=0, level=256, **{"class": "missing"},
+                 confidence=0.0, source_sha1="", note="")
+        res = []
+        for p, lag, sim, margin in cand.get(tid, []):
+            q = quality(p)
+            r = analyse(*data[p], refs[tid], lag)
+            r.update(path=p, q=q, sim_id=sim, margin=margin)
+            res.append(r)
+        res.sort(key=lambda r: (r["class"] in usable, quality_key(r["q"])),
+                 reverse=True)
+        if res:
+            r = res[0]
+            m = re.match(r"(\d+)\s", os.path.basename(r["path"]))
+            t.update(start=r["start"], loop_start=r["loop_start"],
+                     loop_end=r["loop_end"], level=r["level"],
+                     confidence=round(r["sim_id"], 3), note=r["note"],
+                     source_sha1=sha1(r["path"]), title=title_of(r["path"]),
+                     album_track=int(m.group(1)) if m else 0, **{"class": r["class"]})
+            t["note"] = "; ".join(
+                [r["note"]] + ["same track: " + os.path.basename(o["path"])
+                               for o in res[1:]]).strip("; ")
+            gate = quality_gate(r["q"])
+            if r["class"] in usable and gate:
+                kept.append((t["id"], "XA kept: " + gate))
+                t["note"] = ("XA kept: " + gate + "; " + t["note"]).strip("; ")
+                t["class"] = "kept"
+            elif r["class"] in usable:
+                ext = os.path.splitext(r["path"])[1].lower()
+                dst = os.path.join(out_dir, t["id"] + ext)
+                if r["class"] == "fade":
+                    import numpy as np
+                    y = defade(pcm(["-i", r["path"]], 2), r["loop_start"],
+                               r["loop_end"], r["fade"], refs[tid].lenv,
+                               r["level"])
+                    dst = os.path.join(out_dir, t["id"] + ".flac")
+                    subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y",
+                                    "-f", "s16le", "-ar", str(RATE), "-ac", "2",
+                                    "-i", "-", "-c:a", "flac", dst],
+                                   input=y.tobytes(), check=True)
+                    t["note"] = ("defaded, listen; " + t["note"]).strip("; ")
+                else:
+                    shutil.copyfile(r["path"], dst)
+                copied.append(t)
+        tracks.append(t)
+    write_map(os.path.join(out_dir, "music_map.json"), tracks)
+    with open(os.path.join(out_dir, "loops.txt"), "w") as f:
+        f.write("# id start loop_start loop_end (44100 Hz frames) level (1/256),"
+                " ost_map.py match\n")
+        for t in copied:
+            f.write(loop_line(t) + "\n")
+    report(os.path.join(out_dir, "match_report.md"), tracks, copied, human,
+           calib, ranks, cand)
+    return tracks
+
+
+def report(path, tracks, copied, human, calib, ranks, cand):
+    S = float(RATE)
+    out = ["# match report", "",
+           "Identification: chroma similarity >= %.2f, margin >= %.2f. Loop "
+           "pass: similarity >= %.2f over the pass (at least %d s)." %
+           (ID_SIM, MARGIN_MIN, SIM_MIN, MIN_PASS // 10), "",
+           "## Auto (copied)", "",
+           "| ID | file | sim | start s | loop s | level | class | note |",
+           "|---|---|---|---|---|---|---|---|"]
+    for t in copied:
+        loop = "%.2f-%.2f" % (t["loop_start"] / S, t["loop_end"] / S) \
+            if t["loop_end"] else "once"
+        out.append("| %s | %s | %.2f | %.2f | %s | %d | %s | %s |"
+                   % (t["id"], t["source_sha1"][:8], t["confidence"],
+                      t["start"] / S, loop, t["level"], t["class"], t["note"]))
+    out += ["", "## Human check", ""]
+    for t in copied:
+        if "listen" in t["note"]:
+            out.append("- %s: %s" % (t["id"], t["note"]))
+    for p, top, margin in human:
+        out.append("- %s: best %s; margin %.2f" % (
+            os.path.basename(p),
+            ", ".join("%03X %.2f" % (i, s) for s, i, _ in top), margin))
+    out += ["", "## XA stays", ""]
+    for t in tracks:
+        if t not in copied:
+            out.append("- %s: %s %s%s" % (
+                t["id"], t["class"], t["note"], " (loop %.2f-%.2f s)" % (
+                    t["loop_start"] / S, t["loop_end"] / S) if t["loop_end"] else ""))
+    if calib:
+        ok = [c for c in calib if c[2] == 0]
+        out += ["", "## Calibration (files named by ID)", "",
+                "%d files, %d identified as their ID, %d auto." %
+                (len(calib), len(ok), sum(1 for c in calib if c[6] and c[2] == 0)),
+                "True-pair similarity: min %.3f, median %.3f." %
+                (min(c[3] for c in calib),
+                 sorted(c[3] for c in calib)[len(calib) // 2]),
+                "Best wrong track: max %.3f, median %.3f. Margin: min %.3f." %
+                (max(c[5] for c in calib),
+                 sorted(c[5] for c in calib)[len(calib) // 2],
+                 min(c[4] for c in calib))]
+        for c in calib:
+            if c[2] != 0 or not c[6]:
+                out.append("- %s: rank %d, sim %.3f, margin %.3f" %
+                           (c[0], c[2] + 1, c[3], c[4]))
+    with open(path, "w") as f:
+        f.write("\n".join(out) + "\n")
+
+
+def verify(ost_dir, xa_path):
+    tracks = load_map()
+    files = ost_files(ost_dir)
+    rows = xa_config()
+    refs = xa_refs(xa_path, rows, [int(t["id"], 16) for t in tracks])
+    print("| ID | OST | OST s | start s | loop s | level | class | note |")
+    print("|---|---|---|---|---|---|---|---|")
+    for t in tracks:
+        tid = int(t["id"], 16)
+        if t["album_track"] not in files:
+            print("| %s | missing |" % t["id"])
+            continue
+        x = pcm(["-i", files[t["album_track"]]])
+        c, _ = chroma(x)
+        s, _, lag = [r for r in identify(c, {tid: refs[tid]})][0]
+        r = analyse(x, c, refs[tid], lag)
+        print("| %s | %d | %.1f | %.3f | %s | %d | %s | %s |"
+              % (t["id"], t["album_track"], len(x) / RATE, r["start"] / RATE,
+                 "%.2f-%.2f" % (r["loop_start"] / RATE, r["loop_end"] / RATE)
+                 if r["loop_end"] else "-", r["level"], r["class"], r["note"]),
+              flush=True)
 
 
 def import_quality(path):
@@ -299,7 +684,7 @@ def import_audio(source_dir, output_dir):
     source, output = Path(source_dir).resolve(), Path(output_dir).resolve()
     if source == output:
         raise SystemExit("Use a separate output directory for the music import.")
-    stems = {f"{track:03X}" for track in MAP}
+    stems = {t["id"] for t in load_map()}
     stems.update(f"SD{number:02X}" for number in range(0x23, 0x2E))
     best = {}
     for path in sorted(source.iterdir()):
@@ -324,12 +709,15 @@ def import_audio(source_dir, output_dir):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 4 and sys.argv[1] == "copy":
-        copy(sys.argv[2], sys.argv[3])
-    elif len(sys.argv) == 4 and sys.argv[1] == "import":
-        import_audio(sys.argv[2], sys.argv[3])
-    elif len(sys.argv) == 4 and sys.argv[1] == "verify":
-        verify(sys.argv[2], sys.argv[3])
+    a = [x for x in sys.argv[1:] if x != "--defade"]
+    if len(a) == 4 and a[0] == "match":
+        match(a[1], a[2], a[3], "--defade" in sys.argv)
+    elif len(a) == 3 and a[0] == "copy":
+        copy(a[1], a[2])
+    elif len(a) == 3 and a[0] == "import":
+        import_audio(a[1], a[2])
+    elif len(a) == 3 and a[0] == "verify":
+        verify(a[1], a[2])
     else:
         print(__doc__)
         sys.exit(1)
