@@ -56,6 +56,7 @@ HUMAN_SIM = 0.8          # a loop pass this similar is taken, with "listen"
 MARGIN_MIN = 0.2         # best minus second best track
 MIN_PASS = 50            # frames (5 s) a loop pass is compared over
 SELF_B = 0.25            # mean score of the agreeing pieces, and of the 6 s window, to move b
+ROLLOFF_MAX = 23.0       # dB, 8-9 kHz over 13-14 kHz; stock files 3-17, lowpassed 29+
 SELF_OK = 0.7           # a file repeats itself this well from a loop start
 TAIL_MIN = 0.6           # level of the last 3 s of a pass to the XA: no fade
 FADE_SLACK = 0.6        # s: a loop end this far into the fade still fits
@@ -553,10 +554,15 @@ def quality(path):
             j = i + int(np.argmax(band[i:i + 4] - band[i + 1:i + 5]))
             cliff = (j + 1) * 250.0
             break
+    # a band-limited source re-encoded keeps a late cliff: the music itself
+    # falls away between 8-9 kHz and 13-14 kHz (stock files: 3 to 17 dB)
+    lvl = lambda lo, hi: 10 * np.log10(
+        psd[int(lo * n / rate):int(hi * n / rate)].mean() + 1e-20)
+    rolloff = float(lvl(8000, 9000) - lvl(13000, 14000))
     pcm_ = codec.startswith("pcm_") and codec not in {"pcm_alaw", "pcm_mulaw"}
     return dict(lossless=codec in LOSSLESS or pcm_, rate=rate,
                 channels=int(s["channels"]), kbps=kbps, bw=cliff or bw,
-                cliff=cliff, clip=clip)
+                cliff=cliff, rolloff=rolloff, clip=clip)
 
 
 def quality_key(q):
@@ -571,6 +577,8 @@ def quality_gate(q):
         return "%d Hz" % q["rate"]
     if q["bw"] < 15000:  # bw: the lowpass cliff, else the -60 dB point
         return "bandwidth %.1f kHz" % (q["bw"] / 1000)
+    if q.get("rolloff", 0) > ROLLOFF_MAX:
+        return "rolloff %.0f dB below 14 kHz" % q["rolloff"]
     if q["clip"] >= 1e-4:
         return "clipping %.3f%%" % (q["clip"] * 100)
     return ""

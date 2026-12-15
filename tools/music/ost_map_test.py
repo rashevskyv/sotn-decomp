@@ -120,7 +120,8 @@ class Tones(unittest.TestCase):
         self.assertEqual(m.quality_gate(good), "")
         for bad in (dict(channels=1), dict(rate=48000), dict(clip=0.001),
                     dict(bw=12000, cliff=12000),  # lowpass at 12 kHz
-                    dict(bw=6000, cliff=0)):  # no cliff, narrow: resampled
+                    dict(bw=6000, cliff=0),
+                    dict(bw=16250, cliff=16250, rolloff=30)):  # no cliff, narrow: resampled
             self.assertNotEqual(m.quality_gate(dict(good, **bad)), "", bad)
         self.assertEqual(m.quality_gate(dict(good, bw=16250, cliff=16250)), "")
         flac = dict(good, lossless=True, kbps=900)
@@ -171,9 +172,15 @@ class Tones(unittest.TestCase):
         spec = np.fft.rfft(rng.standard_normal(n))
         f = np.fft.rfftfreq(n, 1 / S)
         with tempfile.TemporaryDirectory() as d:
+            # lp10c16: a gentle rolloff from 8 kHz (8 dB/kHz) to -40 dB, then a
+            # cliff at 16 kHz, as in a lowpassed file that was encoded again
+            roll = np.where(f < 8000, 1.0, 10 ** (-8 * np.clip(f - 8000, 0, 5000)
+                                                  / 1000 / 20))
+            roll = np.where(f < 16000, roll, 0)
             for name, top, ok in (("full", 20000, True), ("lp10", 10000, False),
-                                  ("lp4", 4000, False)):
-                x = np.fft.irfft(np.where(f < top, spec, 0), n)
+                                  ("lp4", 4000, False), ("lp10c16", 16000, False)):
+                x = np.fft.irfft(np.where(f < top, spec * (roll if name == "lp10c16"
+                                                           else 1), 0), n)
                 pcm = (x / np.abs(x).max() * 12000).astype("<i2")
                 path = os.path.join(d, name + ".wav")
                 with wave.open(path, "wb") as w:
@@ -182,6 +189,8 @@ class Tones(unittest.TestCase):
                     w.setframerate(S)
                     w.writeframes(np.stack([pcm, pcm], 1).tobytes())
                 q = m.quality(path)
+                if name == "lp10c16":  # the cliff alone would pass
+                    self.assertGreaterEqual(q["cliff"], 15000, q)
                 self.assertEqual(m.quality_gate(q) == "", ok, (name, q))
 
 
