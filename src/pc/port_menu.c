@@ -49,6 +49,7 @@
 #include "audio_haptic_debug.h"
 #include "haptic.h"
 #include "glitch_ring.h"
+#include "map_hints.h"
 #include "ini_keys.h"
 #include "minimap.h"
 #include "menu_json.h"
@@ -242,6 +243,7 @@ static void ActCheats(int it);
 static void ActKeys(int it);
 static void ActBack(int it);
 static void ActGlitchSave(int it);
+static void ActHintAdd(int it);
 static void ActRumbleTest(int it);
 static void ActClose(int it);
 static void ActTwoPress(int it);
@@ -298,6 +300,7 @@ static const MenuHandler handlers[] = {
     {"back", NULL, NULL, ActBack},
     {"close", NULL, NULL, ActClose},
     {"glitch_save", NULL, NULL, ActGlitchSave},
+    {"hint_add", NULL, NULL, ActHintAdd},
     {"rumble_test", NULL, NULL, ActRumbleTest},
     {"restart", NULL, NULL, ActTwoPress, 0, ROLE_RESTART},
     {"exit", NULL, NULL, ActTwoPress, 0, ROLE_EXIT},
@@ -898,7 +901,7 @@ static void ZoomFullMap(int direction) {
 
 void FullMap_Input(void) {
     int x, y;
-    if (is_open) {
+    if (is_open || MapHints_Busy()) {
         return;
     }
     u16 shoulders = g_pads[0].pressed & (PAD_L2 | PAD_R2);
@@ -2403,6 +2406,12 @@ static void ActKeys(int it) {
 static void ActBack(int it) {
     (void)it;
     CatBack();
+}
+
+static void ActHintAdd(int it) {
+    (void)it;
+    MapHints_Request();
+    Close();
 }
 
 static void ActGlitchSave(int it) {
@@ -4466,6 +4475,14 @@ static void AddPadInput(char* line, int code) {
     AddCut(line, name, 8);
 }
 
+static void AddPadOf(char* line, u16 mask) {
+    int bit = 0;
+    while (bit < 15 && !(mask >> bit & 1)) {
+        bit++;
+    }
+    AddPadInput(line, Psyz_PadsMap(PSYZ_INPUT_GAMEPAD, bit, PSYZ_INPUT_QUERY));
+}
+
 static void AddKeyInput(char* line, int code) {
     AddCut(line, code < 0 ? "-" : Psyz_PadsInputName(PSYZ_INPUT_KEY, code),
            10);
@@ -5444,6 +5461,62 @@ extern u8 D_800A2BC0[]; // 5087C.c: the secret passages of the game map
 // rebuilt only when it moves, the castle changes, g_CastleMap changes or a
 // secret passage opens; a frame only sends its runs. The hero's cell is
 // white over its room texels (the walls stay) and breathes (C146).
+static void DrawHintViewer(void) {
+    const MapHintView* v = MapHints_View();
+    if (!v) {
+        return;
+    }
+    int x, y, right, bottom, caption, bar;
+    ViewRect(&x, &y, &right, &bottom);
+    bar = bottom - LINE_H;
+    char line[LINE_MAX];
+    u16 confirm = PortMenu_ConfirmEast() ? PAD_CIRCLE : PAD_CROSS;
+    u16 back = PortMenu_ConfirmEast() ? PAD_CROSS : PAD_CIRCLE;
+    if (v->open) {
+        const MapHint* h = v->pin;
+        int rect[4];
+        if (MapHints_ViewerLayout(x, y, right, bottom, LINE_H,
+                                  h->aspect_w, h->aspect_h, rect, &caption, &bar)) {
+            MapHints_SetPictureRect(ov_x + rect[0] * ov_s, ov_y + rect[1] * ov_s,
+                                    rect[2] * ov_s, rect[3] * ov_s);
+        }
+        char time[48];
+        snprintf(time, sizeof(time), " %d/%d  %lld:%02lld:%02lld",
+                 v->number, v->total, h->game_time / 3600,
+                 h->game_time / 60 % 60, h->game_time % 60);
+        Clear(line);
+        AddZone(line, h->stage);
+        if (!Len(line)) {
+            AddCut(line, Castle_StageName(h->stage), 23);
+        }
+        Add(line, time);
+        Line(x + 4, caption + 2, line, 255, 255, 255);
+    }
+    Clear(line);
+    if (!v->open) {
+        AddPadOf(line, PAD_SQUARE), Add(line, " "), AddW(line, MAP_HINT_NEW, "New");
+    }
+    if (v->ask) {
+        AddW(line, MAP_HINT_ASK, "Delete?");
+    } else if (v->total) {
+        if (!v->open) Add(line, "  ");
+        AddPadOf(line, PAD_L1), Add(line, "/"), AddPadOf(line, PAD_R1);
+        Add(line, " "), AddW(line, MAP_HINT_HINT, "Hint");
+    }
+    if (v->open) {
+        Add(line, "  "), AddPadOf(line, v->ask ? confirm : PAD_SQUARE);
+        Add(line, " "), AddW(line, MAP_HINT_DELETE, "Delete");
+        Add(line, "  "), AddPadOf(line, back);
+        Add(line, " "), AddW(line, MAP_HINT_CLOSE, "Close");
+    } else if (v->total) {
+        Add(line, "  "), AddPadOf(line, confirm);
+        Add(line, " "), AddW(line, MAP_HINT_VIEW, "View");
+    }
+    Line(x + 4, bar + 2, line, 255, 255, 64);
+    int top = v->open ? y : bar;
+    Rect(x, top, right - x, bottom - top, 8, 8, 24);
+}
+
 static void DrawMinimap(void) {
     enum { MAX_COLS = 11, MAX_ROWS = 7 };
     static u8 win[4 * MAX_ROWS + 1][4 * MAX_COLS + 1];
@@ -5758,6 +5831,19 @@ static void DrawRumbleTest(void) {
     Text(x0 + label_width, y0 + 3, a, 255, 255, 64);
     Text(x0, y0 + 12, b, 255, 255, 64);
     Rect(x0 - 2, y0 + 1, width + 4, 19, 8, 8, 24);
+}
+
+static void DrawHintNotice(void) {
+    const MapHintNotice* n = MapHints_Notice();
+    if (!n) return;
+    int x, y, right, bottom;
+    ViewRect(&x, &y, &right, &bottom);
+    const GlitchNotice* g = GlitchRing_Notice();
+    y = bottom - 14 - (g ? (g->folder[0] ? 3 : 1) : !!MapHints_View()) * LINE_H;
+    char line[LINE_MAX];
+    Clear(line), AddW(line, n->word, n->message);
+    Line(x + 4, y, line, 255, 255, 64);
+    Rect(x + 2, y - 2, Width(line) + 4, LINE_H, 8, 8, 24);
 }
 
 static void DrawGlitchNotice(void) {
@@ -6658,6 +6744,7 @@ void PortMenu_Draw(OT_TYPE* ot) {
         DrawOverlay();
     }
     DrawGlitchNotice();
+    DrawHintNotice();
     DrawRumbleTest();
     if (g_DebugAudioHaptic) {
         DrawAudioHaptic(bottom_margin);
@@ -6709,6 +6796,7 @@ void PortMenu_Draw(OT_TYPE* ot) {
             DrawMoveList();
             return;
         }
+        DrawHintViewer();
         DrawMinimap();
         return;
     }

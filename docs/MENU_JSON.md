@@ -423,7 +423,7 @@ The keys `scale`, `fullscreen`, `aspect`, `voice`, `language`, `buttons`, `music
 | `cheat_character` | `custom` | Left and right pick the character, Cross applies it. |
 | `teleport` | `action` | Opens the teleport map. Grey with no game. |
 | `max_level` | `action` | Alucard and the familiars to level 99. |
-| `back`, `close`, `glitch_save`, `rumble_test` | `action` | |
+| `back`, `close`, `glitch_save`, `hint_add`, `rumble_test` | `action` | |
 | `restart`, `exit` | `action` | Two presses. |
 
 The list is the table `handlers` in `src/pc/port_menu.c`.

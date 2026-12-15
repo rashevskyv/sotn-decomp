@@ -1397,6 +1397,8 @@ void func_800F24F4(void) {
 
 #ifdef PLATFORM_PSYZ
 extern s32 g_WarpMapCursor[3]; // src/pc/port_menu.c
+extern void MapHints_DrawMap(void);
+extern int MapHints_MapStep(void);
 
 // A cursor at map cell (cx, cy): fixed -1 a big circle shrinking to a dot,
 // -2 the reverse, else a fixed size.
@@ -2248,13 +2250,17 @@ void RunMainEngine(void) {
 #endif
         if (g_canRevealMap) {
             DrawMapCursor();
+#ifdef PLATFORM_PSYZ
+            MapHints_DrawMap();
+#endif
         }
 #ifdef PLATFORM_PSYZ
-        // PC: Back closes the map too: Triangle, or the face button that
-        // does not confirm (Circle; Cross with confirm on the right)
-        if (g_pads[0].tapped &
-            (PAD_START | PAD_SELECT | PAD_TRIANGLE |
-             (PortMenu_ConfirmEast() ? PAD_CROSS : PAD_CIRCLE))) {
+        int hintStep = MapHints_MapStep();
+        if (hintStep == 2 ||
+            (hintStep == 0 &&
+             (g_pads[0].tapped &
+              (PAD_START | PAD_SELECT | PAD_TRIANGLE |
+               (PortMenu_ConfirmEast() ? PAD_CROSS : PAD_CIRCLE))))) {
 #else
         if (g_pads[0].tapped & (PAD_START | PAD_SELECT)) {
 #endif

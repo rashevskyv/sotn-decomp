@@ -171,6 +171,8 @@
  "hud_liquid.help": "Los corazones ondean y salpican.",
  "auto_record": "Grabar partida",
  "auto_record.help": "Graba el mando para informes. Al reiniciar.",
+ "hint_add": "Añadir pista aquí",
+ "hint_add.help": "Guarda una imagen del lugar como marca.",
  "glitch_save": "Guardar fallo",
  "glitch_save.help": "7 s a archivo ring, 30 s a PNG. Mantén L3.",
  "glitch_ring": "Búfer de imágenes",

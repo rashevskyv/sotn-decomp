@@ -835,7 +835,7 @@ const MenuModel = (() => {
       } else if (r.type === 'custom') {
         if (!hd || hd.kind === 'action') bad('a custom row needs a value handler', 'custom: handler with a value');
       } else if (r.type === 'action') {
-        if (!hd || hd.kind !== 'action') bad('an action row needs an action handler', 'action: back, close, restart, exit, keys, cheats, teleport, max_level, glitch_save or rumble_test');
+        if (!hd || hd.kind !== 'action') bad('an action row needs an action handler', 'action: back, close, restart, exit, keys, cheats, teleport, max_level, glitch_save, hint_add or rumble_test');
       } else if (r.type === 'category') {
         if (!r.opens && !r.handler) bad('a category row needs opens or handler', 'category: opens or handler');
         if (r.handler && hd && hd.kind !== 'action') bad('a category handler must be an action handler', 'category: action handler');

@@ -38,6 +38,8 @@ static struct {
     int pressed, tapped;
 } g_pads[1];
 static int is_open, g_WarpMapCursor[3];
+static int viewer;
+static int MapHints_Busy(void) { return viewer; }
 static int stick_x, stick_y;
 static void ReadStick(int right, int* x, int* y) {
     assert(right == 0); // the left stick pans
@@ -153,6 +155,14 @@ static void CheckStick(void) {
     int x = FullMap_Point(&g_FullMapView, 128, 0);
     int y = FullMap_Point(&g_FullMapView, 120, 1);
     stick_x = stick_y = -32767;
+    viewer = 1;
+    g_pads[0].pressed = g_pads[0].tapped = PAD_R2;
+    FullMap_Input();
+    assert(g_FullMapView.scale == 2);
+    assert(FullMap_Point(&g_FullMapView, 128, 0) == x);
+    assert(FullMap_Point(&g_FullMapView, 120, 1) == y);
+    viewer = 0;
+    g_pads[0].pressed = g_pads[0].tapped = 0;
     FullMap_Input();
     assert(FullMap_Point(&g_FullMapView, 128, 0) < x);
     assert(FullMap_Point(&g_FullMapView, 120, 1) < y);

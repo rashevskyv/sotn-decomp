@@ -53,6 +53,7 @@ developer	overlay	Overlay	< Off >	The corner shows stage, room and cheats.
 developer	fps	FPS	< Off >	The corner shows frames per second.
 developer	editor	Editor	< Off >	HTTP tile editor on port 8080.
 developer	room_stitch	Room stitch	< Off >	Adjacent rooms play as one wide room. A test.
+developer	hint_add	Add hint here	-	Saves a picture of this place as a map pin.
 developer	cat_balance	Balance	-	PS1 or Saturn rules, one by one.
 developer	cat_vibration	Vibration	-	Strength and sides of the vibration.
 developer	cat_recording	Recording and bugs	-	Bug frames, input recording and HD logs.

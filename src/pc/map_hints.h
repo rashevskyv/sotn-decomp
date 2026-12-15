@@ -5,10 +5,14 @@
 #define SOTN_MAP_HINTS_H
 
 #include "full_map.h"
+#include <errno.h>
+#include <limits.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 
 enum {
+    MAP_HINTS_ID_MAX = 999999, MAP_HINTS_ASPECT_MAX = 4096,
     MAP_HINTS_MAX = 48, MAP_HINTS_KINDS = 4, MAP_HINTS_CELLS = 64,
     MAP_HINTS_PIC_W = 432, MAP_HINTS_PIC_H = 240, MAP_HINTS_FIELDS = 15,
 };
@@ -53,39 +57,52 @@ static inline int MapHints_InRange(int v, int lo, int hi) {
 
 // 1 and fills *h if the line is a valid pin, else 0 and *h is not changed.
 static inline int MapHints_ParseLine(const char* line, MapHint* h) {
-    MapHint t;
-    int n = -1;
-    int got = sscanf(line,
-                     "pin %d %d %d %d %d %d %d %d %d %d %d %d %d %lld %lld%n",
-                     &t.id, &t.inverted, &t.cx, &t.cy, &t.px, &t.py, &t.stage,
-                     &t.room, &t.kind, &t.w, &t.h, &t.aspect_w, &t.aspect_h,
-                     &t.game_time, &t.wall_time, &n);
-    if (got != MAP_HINTS_FIELDS || n < 0) {
+    long long v[MAP_HINTS_FIELDS];
+    if (strncmp(line, "pin", 3) != 0) {
         return 0;
     }
-    while (line[n] == 32 || line[n] == 9) {
-        n++;
+    line += 3;
+    for (int i = 0; i < MAP_HINTS_FIELDS; i++) {
+        // Never let a short record borrow fields from the next line.
+        if (*line != ' ' && *line != '\t') {
+            return 0;
+        }
+        line += strspn(line, " \t");
+        if (*line < '0' || *line > '9') {
+            return 0;
+        }
+        char* end;
+        errno = 0;
+        v[i] = strtoll(line, &end, 10);
+        if (errno == ERANGE || (i < 13 && v[i] > INT_MAX)) {
+            return 0;
+        }
+        line = end;
     }
-    if (line[n] != 0 && line[n] != 10 && line[n] != 13) {
+    line += strspn(line, " \t");
+    if (*line && *line != '\n' && *line != '\r') {
         return 0;
     }
-    if (t.id < 0 || !MapHints_InRange(t.inverted, 0, 1) ||
+    MapHint t = {v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7],
+                 v[8], v[9], v[10], v[11], v[12], v[13], v[14]};
+    if (t.id > MAP_HINTS_ID_MAX || !MapHints_InRange(t.inverted, 0, 1) ||
         !MapHints_InRange(t.cx, 0, MAP_HINTS_CELLS - 1) ||
         !MapHints_InRange(t.cy, 0, MAP_HINTS_CELLS - 1) ||
         !MapHints_InRange(t.px, 0, 255) || !MapHints_InRange(t.py, 0, 255) ||
         !MapHints_InRange(t.kind, 0, MAP_HINTS_KINDS - 1) ||
         !MapHints_InRange(t.w, 1, MAP_HINTS_PIC_W) ||
         !MapHints_InRange(t.h, 1, MAP_HINTS_PIC_H) || t.aspect_w < 1 ||
-        t.aspect_h < 1) {
+        t.aspect_h < 1 || t.aspect_w > MAP_HINTS_ASPECT_MAX ||
+        t.aspect_h > MAP_HINTS_ASPECT_MAX) {
         return 0;
     }
     *h = t;
     return 1;
 }
 
-// Adds the pin and returns its id, or -1 when the set is full.
+// Adds the pin and returns its id, or -1 when the set is full or ids run out.
 static inline int MapHints_Add(MapHintSet* s, const MapHint* h) {
-    if (s->count >= MAP_HINTS_MAX) {
+    if (s->count >= MAP_HINTS_MAX || s->next_id > MAP_HINTS_ID_MAX) {
         return -1;
     }
     s->hint[s->count] = *h;
@@ -105,28 +122,117 @@ static inline int MapHints_Remove(MapHintSet* s, int id) {
     return 0;
 }
 
+static inline int MapHints_PicName(char* out, int size, int id) {
+    return MapHints_InRange(id, 0, MAP_HINTS_ID_MAX) && size >= 11 &&
+           snprintf(out, size, "%06d.png", id) == 10;
+}
+
 // Loads a whole file text. Needs the header line; bad lines are skipped.
 // Returns the number of pins kept, or -1 if the header is missing.
 static inline int MapHints_Load(MapHintSet* s, const char* text) {
     size_t hl = strlen(MAP_HINTS_HEADER);
-    int kept = 0;
+    const char* p;
     memset(s, 0, sizeof(*s));
     if (strncmp(text, MAP_HINTS_HEADER, hl) != 0 ||
         (text[hl] != 0 && text[hl] != 10 && text[hl] != 13)) {
         return -1;
     }
-    for (const char* p = strchr(text, 10); p && s->count < MAP_HINTS_MAX;
+    p = strchr(text, '\n');
+    if (p && strncmp(p + 1, "next ", 5) == 0 && p[6] >= '0' && p[6] <= '9') {
+        char* end;
+        long n = strtol(p + 6, &end, 10);
+        if (n <= MAP_HINTS_ID_MAX + 1 && (!*end || *end == '\r' || *end == '\n')) {
+            s->next_id = (int)n;
+        }
+    }
+    for (; p && s->count < MAP_HINTS_MAX;
          p = strchr(p + 1, 10)) {
         MapHint h;
         if (MapHints_ParseLine(p + 1, &h)) {
+            int i = 0;
+            while (i < s->count && s->hint[i].id != h.id) {
+                i++;
+            }
+            if (i < s->count) {
+                continue;
+            }
             s->hint[s->count++] = h;
-            kept++;
             if (h.id >= s->next_id) {
                 s->next_id = h.id + 1;
             }
         }
     }
-    return kept;
+    return s->count;
+}
+
+static inline int MapHints_FormatFile(const MapHintSet* s, FILE* f) {
+    if (fprintf(f, MAP_HINTS_HEADER "\nnext %d\n", s->next_id) < 0) {
+        return 0;
+    }
+    for (int i = 0; i < s->count; i++) {
+        char line[256];
+        int n = MapHints_FormatLine(line, sizeof(line), &s->hint[i]);
+        if (n < 0 || n >= (int)sizeof(line) || fprintf(f, "%s\n", line) < 0) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+// 1: loaded or missing, 0: invalid data, -1: I/O error. Never replace an
+// unreadable file with the empty set.
+static inline int MapHints_ReadFile(MapHintSet* s, const char* path) {
+    char text[16384 + 1];
+    memset(s, 0, sizeof(*s));
+    FILE* f = fopen(path, "rb");
+    if (!f) {
+        return errno == ENOENT ? 1 : -1;
+    }
+    size_t n = fread(text, 1, sizeof(text) - 1, f);
+    int error = ferror(f);
+    if (fclose(f) || error) {
+        return -1;
+    }
+    if (n == sizeof(text) - 1 || memchr(text, 0, n)) {
+        return 0;
+    }
+    text[n] = 0;
+    return MapHints_Load(s, text) >= 0;
+}
+
+static inline int MapHints_WriteFile(const MapHintSet* s, const char* dir) {
+    char tmp[256], path[256], old[256];
+    if (strlen(dir) + sizeof("/index.tmp") > sizeof(tmp)) {
+        return 0;
+    }
+    snprintf(tmp, sizeof(tmp), "%s/index.tmp", dir);
+    snprintf(path, sizeof(path), "%s/index.txt", dir);
+    FILE* f = fopen(tmp, "wb");
+    if (!f) {
+        return 0;
+    }
+    int ok = MapHints_FormatFile(s, f) && !fflush(f) && !ferror(f);
+    if (fclose(f) || !ok) {
+        remove(tmp);
+        return 0;
+    }
+    if (!rename(tmp, path)) {
+        return 1;
+    }
+    // FAT may refuse replacement. Move the old file aside so a failed
+    // second rename cannot discard it.
+    if (errno == EEXIST || errno == EACCES) {
+        snprintf(old, sizeof(old), "%s/index.bak", dir);
+        if (!rename(path, old)) {
+            if (!rename(tmp, path)) {
+                remove(old);
+                return 1;
+            }
+            rename(old, path);
+        }
+    }
+    remove(tmp);
+    return 0;
 }
 
 static inline int MapHints_Before(const MapHint* a, const MapHint* b) {
@@ -228,6 +334,15 @@ static inline int MapHints_Shrink(const unsigned char* rgb, int w, int h,
     return 1;
 }
 
+static inline int MapHints_Gcd(int a, int b) {
+    while (b) {
+        int r = a % b;
+        a = b;
+        b = r;
+    }
+    return a;
+}
+
 // The viewer in the view box x0,y0..x1,y1 (exclusive right/bottom): the picture
 // on top, a caption line, then the hint bar at the bottom (both line_h high).
 // The picture keeps aspect_w:aspect_h, is as big as fits, in whole multiples of
@@ -243,16 +358,19 @@ static inline int MapHints_ViewerLayout(
     if (aw < 1 || ah < 1 || aspect_w < 1 || aspect_h < 1) {
         return 0;
     }
+    int gcd = MapHints_Gcd(aspect_w, aspect_h);
+    aspect_w /= gcd;
+    aspect_h /= gcd;
     k = aw / aspect_w < ah / aspect_h ? aw / aspect_w : ah / aspect_h;
     if (k >= 1) {
         w = aspect_w * k;
         h = aspect_h * k;
-    } else if (aw * aspect_h <= ah * aspect_w) { // tiny view: exact fit
+    } else if ((long long)aw * aspect_h <= (long long)ah * aspect_w) { // tiny view: exact fit
         w = aw;
-        h = aw * aspect_h / aspect_w;
+        h = (long long)aw * aspect_h / aspect_w;
     } else {
         h = ah;
-        w = ah * aspect_w / aspect_h;
+        w = (long long)ah * aspect_w / aspect_h;
     }
     if (w < 1 || h < 1) {
         return 0;
@@ -263,5 +381,34 @@ static inline int MapHints_ViewerLayout(
     rect[3] = h;
     return 1;
 }
+
+#ifdef PLATFORM_PSYZ
+enum {
+    MAP_HINT_W_BASE = 720,
+    MAP_HINT_SAVED = MAP_HINT_W_BASE, MAP_HINT_FULL, MAP_HINT_NO_MAP,
+    MAP_HINT_FAILED, MAP_HINT_HINT, MAP_HINT_VIEW, MAP_HINT_NEW,
+    MAP_HINT_DELETE, MAP_HINT_ASK, MAP_HINT_CLOSE,
+};
+typedef struct {
+    int word;
+    const char* message;
+} MapHintNotice;
+
+typedef struct {
+    const MapHint* pin;
+    int number, total;
+    bool open, ask;
+} MapHintView;
+
+int MapHints_MapStep(void);
+bool MapHints_Busy(void);
+void MapHints_DrawMap(void);
+const MapHintView* MapHints_View(void);
+void MapHints_SetPictureRect(int x, int y, int w, int h);
+void MapHints_OnFrame(void);
+void MapHints_Request(void);
+void MapHints_CheckHotkey(void);
+const MapHintNotice* MapHints_Notice(void);
+#endif
 
 #endif

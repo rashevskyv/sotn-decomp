@@ -4,6 +4,7 @@
 #include "saturn_weapon_pc.h"
 #include "haptic.h"
 #include "glitch_ring.h"
+#include "map_hints.h"
 #include "sfx_rumble.h"
 #include "audio_haptic_debug.h"
 #include "spawn_point.h"
@@ -168,6 +169,7 @@ static void GameLoopCallback(void) {
     PcSaturnWeapon_DebugFrame();
 #endif
     Cheat_OnFrame();
+    MapHints_OnFrame();
     Editor_OnFrame();
     if (!g_IsMoviePlaying) {
         Wide_OnFrame();
@@ -177,6 +179,7 @@ static void GameLoopCallback(void) {
     Switch_OnFrame();
 #else
     GlitchRing_CheckHotkey();
+    MapHints_CheckHotkey();
 #endif
     const bool in_play = g_GameState == Game_Play &&
                          g_GameStep == Play_Default &&
