@@ -113,6 +113,32 @@ static void TestLimitAndIds(void) {
     assert(MapHints_Add(&s, &h) == MAP_HINTS_MAX + 1);
 }
 
+static void TestIndex(void) {
+    MapHintSet s;
+    MapHint h = Pin(0, 3, 4);
+    char name[11];
+    const char* file = MAP_HINTS_HEADER "\r\nnext 42\r\n"
+        "pin 4 0 5 5 10 10 1 1 1 320 240 4 3 1 2\n"
+        "pin 4 0 6 6 10 10 1 1 1 320 240 4 3 1 2\n"
+        "pin 1000000 0 5 5 10 10 1 1 1 320 240 4 3 1 2\n"
+        "pin 4294967298 0 5 5 10 10 1 1 1 320 240 4 3 1 2\n"
+        "pin 1 0 5 5 10 10 1 1 1 320 240 4097 3 1 2\n"
+        "pin 2 0 5 5 10 10 1 1 1 320 240 4 4097 1 2\n"
+        "pin 3 0 5 5 10 10 1\n1 1 320 240 4 3 1 2\n";
+    assert(MapHints_Load(&s, file) == 1 && s.hint[0].cx == 5);
+    assert(MapHints_Remove(&s, 4));
+    assert(MapHints_Add(&s, &h) == 42);
+    assert(MapHints_PicName(name, sizeof(name), 42));
+    assert(!strcmp(name, "000042.png"));
+    assert(!MapHints_PicName(name, 10, 42));
+    assert(MapHints_Load(&s, MAP_HINTS_HEADER "\nnext 1000001\n") == 0);
+    assert(s.next_id == 0);
+    assert(MapHints_Load(&s, MAP_HINTS_HEADER "\nnext 1\n"
+        "pin 999998 0 5 5 10 10 1 1 1 320 240 4096 3 1 2\n") == 1);
+    assert(MapHints_Add(&s, &h) == MAP_HINTS_ID_MAX);
+    assert(MapHints_Add(&s, &h) == -1);
+}
+
 static void TestNext(void) {
     MapHintSet s;
     MapHint h;
@@ -258,6 +284,15 @@ static void TestLayout(void) {
     CheckLayout(0, 0, 256, 240, 8, 16, 9, 0, 40, 256, 144);
     CheckLayout(0, 0, 426, 240, 8, 4, 3, 65, 1, 296, 222);
     CheckLayout(0, 0, 426, 240, 8, 16, 9, 21, 4, 384, 216);
+    CheckLayout(0, 0, 1280, 726, 12, 320, 240, 172, 0, 936, 702);
+    CheckLayout(0, 0, 1280, 726, 12, 4, 3, 172, 0, 936, 702);
+    for (int w = 400; w <= 800; w += 400) {
+        assert(MapHints_ViewerLayout(0, 0, w, 324, 12, 1279, 719, r, &cap, &bar));
+        assert(r[2] <= w && r[3] <= cap && cap == 300);
+        assert(r[0] == (w - r[2]) / 2 && r[1] == (cap - r[3]) / 2);
+        assert(w == 400 ? r[2] == w : r[3] == cap);
+        assert(abs(r[2] * 719 - r[3] * 1279) < (w == 400 ? 1279 : 719));
+    }
     // sweep: nothing leaves any view
     for (vw = 0; vw < 4; vw++) {
         for (a = 0; a < 3; a++) {
@@ -279,6 +314,7 @@ static void TestLayout(void) {
 int main(void) {
     TestKeyAndLines();
     TestLimitAndIds();
+    TestIndex();
     TestNext();
     TestPinRect();
     TestShrink();
