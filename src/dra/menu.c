@@ -2423,9 +2423,9 @@ static void MenuDrawAttacks(MenuContext* ctx, int x, int y, int sep) {
 // the title, the two headings, the marks of hidden lines and the move rows
 static void DrawSpellMoves(MenuContext* ctx, s32 comboX) {
     const char* names[SPELL_MOVES] = {
-        SpellWord(733, _S("Paired technique")),
-        SpellWord(734, _S("Arc technique")),
-        SpellWord(735, _S("Charge technique")),
+        SpellWord(733, _S("Paired move")),
+        SpellWord(734, _S("Arc move")),
+        SpellWord(735, _S("Charge move")),
     };
     const char* arrows[SPELL_MOVES] = {NULL, _S("↓↘→"), _S("←→")};
     const int arrowCount[SPELL_MOVES] = {0, 3, 2};
@@ -2471,12 +2471,12 @@ static void DrawSpellMoveInfo(MenuContext* bar) {
     s32 x = MENU_X(16, 40);
 
     if (move == 0) {
-        MenuDrawStr(SpellWord(736, _S("Shield Rod or Mablung Sword plus a")),
+        MenuDrawStr(SpellWord(736, _S("Shield Rod or Mablung Sword in one")),
                     x, 199, bar);
-        MenuDrawStr(SpellWord(737, _S("shield in the other. More pairs exist.")),
+        MenuDrawStr(SpellWord(737, _S("hand, a shield in the other. And more.")),
                     x, 211, bar);
     } else if (move > 0) {
-        MenuDrawStr(SpellWord(738, _S("Some weapons have a special technique.")),
+        MenuDrawStr(SpellWord(738, _S("Some weapons have a special move.")),
                     x, 205, bar);
     }
 }

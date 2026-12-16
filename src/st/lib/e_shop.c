@@ -2694,7 +2694,7 @@ void func_us_801B2BE4(Entity* self) {
                                 D_us_80181510[D_us_801D4364[itemId].itemId -
                                               1]);
 #ifdef PLATFORM_PSYZ
-                            Learned_Cancel(); // bought, not cast: the shop says it
+                            Learned_Cancel(); // bought, not cast
 #endif
                         } else {
                             // castle map
