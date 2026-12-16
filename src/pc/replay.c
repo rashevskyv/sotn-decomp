@@ -491,6 +491,10 @@ static bool ApplyInitChunk(FILE* f, unsigned length) {
         goto fail;
     }
 
+    // after the status (the old format zeroes the id): a recording shows
+    // nobody's map hints
+    MapHints_NewPlaythrough();
+
     if (fread(&blobSize, sizeof(blobSize), 1, f) != 1 ||
         blobSize != sizeof(g_CastleMap)) {
         goto fail;

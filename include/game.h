@@ -1804,6 +1804,10 @@ typedef struct {
 } PlayerStatusPs1; /* size=0x334 */
 // ext: the Saturn block after SaveData, or NULL
 void Status_ToPs1(PlayerStatusPs1* dst, const PlayerStatus* src, void* ext);
+// map_hints.c: the id of the playthrough, kept after SaveData in the save
+extern u8 g_Playthrough[8];
+void MapHints_NewPlaythrough(void);
+void MapHints_OnSave(void);
 void Status_FromPs1(
     PlayerStatus* dst, const PlayerStatusPs1* src, const void* ext);
 #endif

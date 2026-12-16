@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Session state stays outside the rewind range. No hint data in game saves.
+// Session state stays outside the rewind range. A game save holds only the
+// playthrough id (saturn_items.c).
 #include <game.h>
 #include "pc.h"
 #include "dra_bss.h"
@@ -35,6 +36,8 @@ static GLuint shotRb, shotFbo;
 static int shoot; // presents left until the frame of the map-open step shows
 static int loadedId = -1; // the pin whose picture the viewer holds
 static char folder[64];
+// The id of the playthrough, in the save tail (saturn_items.c). Zeros: none.
+u8 g_Playthrough[8];
 static unsigned char pixels[MAP_HINTS_PIC_W * MAP_HINTS_PIC_H * 4];
 static MapHintNotice notice;
 static Uint64 noticeUntil;
@@ -72,10 +75,10 @@ static void LoadIndex(void) {
 }
 
 static void CheckFolder(void) {
-    char player[16], key[40], dir[64];
+    char player[16], dir[64];
     snprintf(player, sizeof(player), "p%d", (int)g_PlayableCharacter);
-    MapHints_FolderKey(key, sizeof(key), player, (const unsigned char*)g_Status.saveName);
-    snprintf(dir, sizeof(dir), "hints/%s", key);
+    MapHints_Folder(dir, sizeof(dir), player,
+                    (const unsigned char*)g_Status.saveName, g_Playthrough);
     if (strcmp(folder, dir)) {
         if (requested) {
             requested = false;
@@ -87,6 +90,36 @@ static void CheckFolder(void) {
         loadedId = -1;
         strcpy(folder, dir);
         LoadIndex();
+    }
+}
+
+// Not from rand() or g_randomNext: the game must run the same.
+void MapHints_NewPlaythrough(void) {
+    for (int i = 0; i < 8; i += 4) {
+        u32 r = SDL_rand_bits() | 1; // never all zeros
+        memcpy(g_Playthrough + i, &r, 4);
+    }
+}
+
+// Before a card write. A save without an id gets one and takes a copy of the
+// pins of its old name folder, which stays.
+void MapHints_OnSave(void) {
+    static const u8 none[8];
+    if (memcmp(g_Playthrough, none, 8) || Replay_IsPlaying()) {
+        return;
+    }
+    CheckFolder();
+    if (!writable) {
+        return; // unreadable now: try again at the next save
+    }
+    MapHints_NewPlaythrough();
+    char dir[64];
+    MapHints_Folder(dir, sizeof(dir), "", none, g_Playthrough);
+    if (pins.count &&
+        (!SDL_CreateDirectory(dir) || !MapHints_CopyFolder(&pins, folder, dir))) {
+        fprintf(stderr, "[hints] %s not copied to %s\n", folder, dir);
+        memset(g_Playthrough, 0, sizeof(g_Playthrough));
+        Failed();
     }
 }
 
@@ -523,12 +556,16 @@ static bool Allowed(void) {
            !Rewind_Busy() && g_canRevealMap;
 }
 
+static bool Shown(const MapHint* h) {
+    return MapHints_Shown(h, g_FullMapView.inverted, g_CastleMap);
+}
+
 static void SelectPin(int id) {
     view.pin = NULL;
     view.ask = false;
     for (int i = 0; i < pins.count; i++) {
         const MapHint* h = &pins.hint[i];
-        if (h->id == id && h->inverted == g_FullMapView.inverted) {
+        if (h->id == id && Shown(h)) {
             view.pin = h;
             FullMap_FollowRoom(&g_FullMapView, h->cx, h->cy);
             uncover = true;
@@ -541,11 +578,11 @@ static void SelectPin(int id) {
 
 static int Next(int dir) {
     return MapHints_Next(&pins, view.pin ? view.pin->id : -1, dir,
-                         g_FullMapView.inverted);
+                         g_FullMapView.inverted, g_CastleMap);
 }
 
-// The D-pad: the jump of the warp map (FullMap_Jump) over the pins of the shown
-// castle, from the selected pin, else from the hero's cell. Nothing selected
+// The D-pad: the jump of the warp map (FullMap_Jump) over the shown pins,
+// from the selected pin, else from the hero's cell. Nothing selected
 // and none that way: the first pin. Pins of one cell: L1/R1 reaches the others.
 static void JumpPin(unsigned dir) {
     short cell[MAP_HINTS_MAX][2];
@@ -555,7 +592,7 @@ static void JumpPin(unsigned dir) {
     int cx = view.pin ? view.pin->cx : g_Tilemap.left + (g_PlayerX >> 8);
     int cy = view.pin ? view.pin->cy : g_Tilemap.top + (g_PlayerY >> 8);
     for (int i = 0; i < pins.count; i++) {
-        if (pins.hint[i].inverted == g_FullMapView.inverted) {
+        if (Shown(&pins.hint[i])) {
             cell[n][0] = pins.hint[i].cx;
             cell[n][1] = pins.hint[i].cy;
             id[n++] = pins.hint[i].id;
@@ -714,7 +751,7 @@ const MapHintView* MapHints_View(void) {
     view.can_set = shotReady;
     for (int i = 0; i < pins.count; i++) {
         const MapHint* h = &pins.hint[i];
-        if (h->inverted == g_FullMapView.inverted) {
+        if (Shown(h)) {
             view.total++;
             if (view.pin && MapHints_Before(h, view.pin)) {
                 view.number++;
@@ -744,7 +781,8 @@ void MapHints_DrawMap(void) {
             continue;
         }
         int x, y, size, k = g_FullMapView.scale;
-        if (!MapHints_PinRect(&g_FullMapView, h, &x, &y, &size)) {
+        if (!Shown(h) ||
+            !MapHints_PinRect(&g_FullMapView, h, &x, &y, &size)) {
             continue;
         }
         if (g_GpuUsage.tile + 4 > MAX_TILE_COUNT) {
