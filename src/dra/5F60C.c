@@ -1337,8 +1337,8 @@ bool StatusPause(s32 arg0) {
 // The chain draws in order, and psyz keeps an HD number only when no later
 // primitive overlaps it (sdl3_gl.c Hd_OverHide): the bar and icons come
 // first, the numbers last. The orb and the flask are at priority 0x1EF, one
-// slot before the rest (0x1F0), so the sub-weapon icon (chain index 0) draws
-// over them.
+// slot before the rest (0x1F0), so the sub-weapon (chain 0..2) draws over
+// them.
 #define HUD_ORB 4
 #define HUD_HP_BAR 6
 #define HUD_HEART 7
@@ -1356,13 +1356,6 @@ bool StatusPause(s32 arg0) {
 // the whole HUD 3 px lower than the mockup: rows 0..19 of the screen are
 // clipped, and the HP number starts at row 17 in the mockup
 #define HUD_DY 3
-// the sub-weapon icon by g_Status.subWeapon: top-left x, y and size, scaled
-// from 16x16 (owner layout, HUD editor v20, 2026-11-29: y = editor y + HUD_DY;
-// the Bible 1 px right of it, owner 2026-11-29)
-static const u8 g_HudSubRect[10][3] = {
-    {9, 30, 16}, {8, 30, 16}, {7, 29, 17}, {7, 29, 17}, {8, 31, 15},
-    {9, 30, 16}, {6, 28, 20}, {8, 29, 16}, {8, 30, 14}, {8, 30, 15},
-};
 // the third-hand item: 16x16 right of the frame
 #define HUD_THIRD_HAND_X 90
 #define HUD_THIRD_HAND_Y (23 + HUD_DY)
@@ -1389,7 +1382,6 @@ static const u8 g_HudSubRect[10][3] = {
 #define HUD_FLASK_CLUT 0x3FD // a g_ClutIds slot (0x3FE, 0x3FF: lang.c)
 static u32 g_HudFlaskKey; // what the VRAM holds (level, tilt, colour); 0 = nothing
 static u32 g_HudFlaskImgKey; // the still flask picture in VRAM; 0 = unknown
-static u32 g_HudSubIconKey; // the icon without the disc in VRAM; 0 = none
 // The status CLUT of the HP bar (Hud_HpClut): u 128..191 of the last row (v
 // 255, y 511): zero in both F_GAME files, as the other rows from 254 down;
 // g_ClutIds slot 0x3FC is unused.
@@ -1419,7 +1411,6 @@ void Hud_PatchVram(void) {
 
     g_HudFlaskKey = 0; // the tileset load wiped the flask: draw it again
     g_HudFlaskImgKey = 0;
-    g_HudSubIconKey = 0;
     g_HudHpClut = 0;
 #ifdef USE_SATURN_MARIA
     HudSat_Reload();
@@ -1690,110 +1681,55 @@ static void Hud_Arc(Primitive* p, s32 cost, s32 sweep) {
     p->drawMode = DRAW_ABSPOS;
 }
 
-// The sub-weapon icon without its small disc (owner, HUD editor "nd"). The
-// stock code loads the icon to tpage 0x1F u 0, v 0x20; this loads it again
-// with the disc colours of CLUT 0x173 cleared: the two fill colours, and the
-// dark rim except where it outlines the item. Both load only when the
-// sub-weapon changes (g_HudSubIconKey, T194).
-static void Hud_SubIcon(void) {
-    static u16 icon[4 * 16];
-    static s32 shown = -1;
-    u32 key;
-    RECT r = {0x3C0, 0x120, 4, 16};
-    u16 clut[16];
-    u8* src;
-    s32 i, x, y, c, disc, rim;
+// The sub-weapon exactly as it lies on the floor (owner, 2026-12-16): the
+// pickup of EntityPrizeDrop (DRA bank 3, in VRAM in every stage) at 1:1, with
+// its own CLUTs, outline and flame. Poses by g_Status.subWeapon, the ones of
+// e_collect.h g_SubweaponAnimPrizeDrop: 8 poses of 5 frames, at most 3 parts.
+// The item (not its flame, the texels from v 240 on) is centred on the flask;
+// it moves down when the flame would leave the clip (screen rows from 20).
+static void Hud_SubWeapon(Primitive** p) {
+    static const u8 poses[10] = {
+        0, 0x42, 0x3A, 0x32, 0x2A, 0x52, 0x4A, 0x5A, 0x62, 0x6A};
+    s32 base, i, n, h, x, y, x0, x1, y0, y1, top;
+    // count, then per part: flags, x, y, w, h, clut, tileset, u0, v0, u1, v1
+    const s16* part;
 
-    if (!g_Status.subWeapon || g_Status.subWeapon >= LEN(g_HudSubRect)) {
+    for (i = 0; i < 3; i++) {
+        p[i]->drawMode = DRAW_HIDE;
+    }
+    if (!g_Status.subWeapon || g_Status.subWeapon >= LEN(poses)) {
         return;
     }
-    key = 0x80000000u | g_Status.subWeapon;
-    if (key == g_HudSubIconKey) {
-        return;
-    }
-    if (shown != g_Status.subWeapon) {
-        RECT rc = {
-            (g_ClutIds[0x173] & 0x3F) << 4, g_ClutIds[0x173] >> 6, 16, 1};
-
-        shown = g_Status.subWeapon;
-        DrawSync(0);
-        StoreImage(&rc, (u_long*)clut);
-        DrawSync(0);
-        disc = rim = 0; // bit c: colour c is a disc fill or the disc rim
-        for (i = 1; i < 16; i++) {
-            c = clut[i] & 0x7FFF;
-            if (c == (4 << 5 | 2 << 10) || c == (6 << 5 | 3 << 10)) {
-                disc |= 1 << i; // RGB 0,32,16 and 0,48,24
-            } else if (c == (3 << 5 | 3 << 10)) {
-                rim |= 1 << i; // RGB 0,24,24
+    base = poses[g_Status.subWeapon];
+    x0 = y0 = 127;
+    x1 = y1 = -128;
+    top = 0;
+    for (i = 0; i < 8; i++) {
+        part = D_800A3B70[ANIMSET_DRA(3)][base + i];
+        for (n = *part++; n; n--, part += 11) {
+            top = MIN(top, part[2]);
+            if (part[8] < 240) {
+                x0 = MIN(x0, part[1]);
+                x1 = MAX(x1, part[1] + part[3]);
+                y0 = MIN(y0, part[2]);
+                y1 = MAX(y1, part[2] + part[4]);
             }
-        }
-        src = D_800C52F8[shown] + 4; // 16x16, 4 bits a pixel
-#define HUD_ICON(x, y)                                                         \
-    ((x) < 0 || (x) > 15 || (y) < 0 || (y) > 15                                \
-         ? 0                                                                   \
-         : src[(y) * 8 + (x) / 2] >> ((x) % 2 * 4) & 15)
-#define HUD_ITEM(x, y) (HUD_ICON(x, y) && !((disc | rim) >> HUD_ICON(x, y) & 1))
-        for (i = 0; i < LEN(icon); i++) {
-            icon[i] = 0;
-        }
-        for (y = 0; y < 16; y++) {
-            for (x = 0; x < 16; x++) {
-                c = HUD_ICON(x, y);
-                if (disc >> c & 1 ||
-                    (rim >> c & 1 && !HUD_ITEM(x - 1, y) &&
-                     !HUD_ITEM(x + 1, y) && !HUD_ITEM(x, y - 1) &&
-                     !HUD_ITEM(x, y + 1))) {
-                    c = 0;
-                }
-                icon[y * 4 + x / 4] |= c << (x % 4 * 4);
-            }
-        }
-#undef HUD_ITEM
-#undef HUD_ICON
-        if (shown == SUBWPN_REBNDSTONE) {
-            // only a dark outline, the rim colour of the other icons, around
-            // the 2x gem that Hud_Stone draws
-            static const u8 gem[8] = {0, 0, 0x18, 0x3C, 0x7E, 0x3C, 0x18, 0};
-#define HUD_GEM(x, y)                                                          \
-    ((x) >= 0 && (x) < 16 && (y) >= 0 && (y) < 16 &&                           \
-     (gem[(y) / 2] >> ((x) / 2) & 1))
-            for (c = 1; c < 15 && !(rim >> c & 1); c++) {
-            }
-            for (i = 0; i < LEN(icon); i++) {
-                icon[i] = 0;
-            }
-            for (y = 0; y < 16; y++) {
-                for (x = 0; x < 16; x++) {
-                    if (!HUD_GEM(x, y) &&
-                        (HUD_GEM(x - 1, y) || HUD_GEM(x + 1, y) ||
-                         HUD_GEM(x, y - 1) || HUD_GEM(x, y + 1))) {
-                        icon[y * 4 + x / 4] |= c << (x % 4 * 4);
-                    }
-                }
-            }
-#undef HUD_GEM
         }
     }
-    g_HudSubIconKey = key;
-    LoadImage(&r, (u_long*)icon);
-}
-
-// The Rebound Stone shimmers on the floor, the menu icon is plain blue: draw
-// the gem of the pickup's sprite (bank 3, pose 0x5A of EntityPrizeDrop) at
-// exactly 2x (8x8 texels in the 16x16 of the icon) over its outline
-// (Hud_SubIcon). The colours run by the gem's CLUT, as on the floor.
-static void Hud_Stone(Primitive* prim) {
-    const u8* rect = g_HudSubRect[SUBWPN_REBNDSTONE];
-    // flags, x, y, w, h, clut, tileset, u0, v0, u1, v1
-    const s16* part = D_800A3B70[ANIMSET_DRA(3)][0x5A] + 1;
-
-    Hud_Quad(prim, rect[0], rect[1], rect[0] + rect[2], rect[1] + rect[2],
-             part[7], part[8], part[9] - part[7], part[10] - part[8]);
-    prim->tpage = part[6] >> 2;
-    prim->clut = part[5];
-    prim->priority = 0x1F0; // the range Wide_HudShift moves
-    prim->drawMode = DRAW_ABSPOS;
+    x = HUD_FLASK_CX - (x0 + x1) / 2;
+    y = MAX(HUD_FLASK_CY - (y0 + y1) / 2, 20 - top);
+    part = D_800A3B70[ANIMSET_DRA(3)][base + g_GameTimer / 5 % 8];
+    n = *part++;
+    // on the floor part 0 is on top; in the chain the later prim is
+    for (i = n - 1; i >= 0; i--, part += 11) {
+        h = part[4] - !!(part[0] & 8); // as RenderEntities trims it
+        Hud_Quad(p[i], x + part[1], y + part[2], x + part[1] + part[3],
+                 y + part[2] + h, part[7], part[8], part[3], h);
+        p[i]->tpage = part[6] >> 2;
+        p[i]->clut = part[5];
+        p[i]->priority = 0x1F0; // the range Wide_HudShift moves
+        p[i]->drawMode = DRAW_ABSPOS;
+    }
 }
 
 static void Hud_Layout(void) {
@@ -1815,20 +1751,10 @@ static void Hud_Layout(void) {
         p[i]->y0 = p[i]->y1 = g_HudSpriteY[i] + HUD_DY;
         p[i]->y2 = p[i]->y3 = p[i]->y0 + g_HudSpriteH[i];
     }
-    // the sub-weapon icon without its small disc, at its own place and size
-    // (owner, 2026-11-29). The sparkle of that disc sweeps the liquid disc
-    // instead (Hud_Arc), and the gleam dot of the small disc is not drawn.
-    k = g_Status.subWeapon < LEN(g_HudSubRect) ? g_Status.subWeapon : 0;
-    Hud_SubIcon();
-    p[0]->x0 = p[0]->x2 = g_HudSubRect[k][0];
-    p[0]->x1 = p[0]->x3 = g_HudSubRect[k][0] + g_HudSubRect[k][2];
-    p[0]->y0 = p[0]->y1 = g_HudSubRect[k][1];
-    p[0]->y2 = p[0]->y3 = g_HudSubRect[k][1] + g_HudSubRect[k][2];
+    // the sparkle of the icon's small disc sweeps the liquid disc (Hud_Arc);
+    // the disc and its gleam dot are not drawn
     sweep = g_Status.subWeapon ? p[1]->p1 : 0; // 1..14 (DrawHudSubweapon)
-    p[1]->drawMode = p[2]->drawMode = DRAW_HIDE;
-    if (k == SUBWPN_REBNDSTONE) {
-        Hud_Stone(p[1]); // p[0] is its outline: no texel of the two overlaps
-    }
+    Hud_SubWeapon(p);
     p[HUD_ORB]->priority = 0x1EF; // with the flask: under the sub-weapon icon
     // HP bar: the red copy of the strip, drawn flat (mockup colours)
     prim = p[HUD_HP_BAR];
@@ -1991,13 +1917,7 @@ void DrawHudSubweapon() {
         return;
     }
 #endif
-#ifdef PLATFORM_PSYZ
-    // the icon without its disc is in VRAM already: no stock load (T194)
-    if (g_HudSubIconKey != (0x80000000u | g_Status.subWeapon)) {
-        func_800EB4F8(D_800C52F8[g_Status.subWeapon], 0, 0x3C0, 0x120);
-        g_HudSubIconKey = 0; // the stock icon: Hud_SubIcon loads it again
-    }
-#else
+#ifndef PLATFORM_PSYZ // the port draws the floor pickup (Hud_SubWeapon)
     func_800EB4F8(D_800C52F8[g_Status.subWeapon], 0, 0x3C0, 0x120);
 #endif
     prim = &g_PrimBuf[g_PlayerHud.primIndex1];
