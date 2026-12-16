@@ -263,6 +263,7 @@ void MapHints_OnFrame(void) {
                !Replay_IsPlaying() && !Rewind_Busy();
     if (!map) {
         shotReady = false;
+        createdId = -1;
     }
     if (!map || g_WarpMapCursor[0]) {
         view = (MapHintView){0};

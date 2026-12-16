@@ -5560,8 +5560,12 @@ static int HintLines(const MapHintView* v, char lines[HINT_LINES][LINE_MAX]) {
         }
         if (v->total) {
             AddPadOf(seg[n], PAD_L1), Add(seg[n], "/");
-            AddPadOf(seg[n], PAD_R1), Add(seg[n], " ");
-            AddW(seg[n++], MAP_HINT_HINT, "previous/next");
+            AddPadOf(seg[n], PAD_R1);
+            if (!v->open) { // the viewer keeps its rows for the picture
+                Add(seg[n], " ");
+                AddW(seg[n], MAP_HINT_HINT, "prev/next");
+            }
+            n++;
             AddPadOf(seg[n], v->open ? back : confirm), Add(seg[n], " ");
             AddW(seg[n++], v->open ? MAP_HINT_CLOSE : MAP_HINT_VIEW,
                  v->open ? "close" : "open");
@@ -5623,10 +5627,16 @@ static void DrawHintViewer(void) {
     if (!v->open && v->pin &&
         MapHints_PreviewRect(x, y, right, bottom, v->pin->aspect_w,
                              v->pin->aspect_h, rect)) {
+        MapHints_UncoverPin(rect[0] + rect[2] + 2, rect[1] + rect[3] + 2);
+        // zoom 1x cannot pan: a pin under the preview sends it to the right
+        int px, py, size;
+        if (MapHints_PinRect(&g_FullMapView, v->pin, &px, &py, &size) &&
+            px < rect[0] + rect[2] + 2 && py < rect[1] + rect[3] + 2) {
+            rect[0] = right - rect[2] - 2;
+        }
         MapHints_SetPictureRect(ov_x + rect[0] * ov_s, ov_y + rect[1] * ov_s,
                                 rect[2] * ov_s, rect[3] * ov_s);
-        MapHints_UncoverPin(rect[0] + rect[2] + 2, rect[1] + rect[3] + 2);
-        Rect(rect[0] - 1, rect[1] - 1, rect[2] + 2, rect[3] + 2, 255, 255, 255);
+        Rect(rect[0] - 1, rect[1] - 1, rect[2] + 2, rect[3] + 2, 128, 128, 160);
     }
 }
 
