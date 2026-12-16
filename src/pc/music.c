@@ -22,6 +22,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "music_files.h"
+#include "music_hall.h"
 #ifdef USE_SATURN_MARIA
 #include "saturn_maria_pc.h"
 #endif
@@ -75,6 +76,7 @@ typedef struct {
     bool enhanced;
     const char* source; // "Saturn" or the file format, for the overlay
     size_t ready, frames;// decoded frames (under the audio lock), allocated
+    size_t length;       // of the whole file: frames may end at the loop
     size_t start, loop_a, loop_b; // loops.txt; loop_b 0: no loop points
     size_t a, b;                  // as played: b 0 plays once
     int level;                    // gain in 1/256 (the XA's loudness)
@@ -392,7 +394,7 @@ static bool OpenSaturn(Track* t) {
     t->saturn = stream;
     t->source = "Saturn";
     t->pcm = stream->pcm;
-    t->frames = stream->frames;
+    t->frames = t->length = stream->frames;
     t->level = 256;
     if (stream->vorbis) {
         t->loop_a = stream->loopStart;
@@ -601,7 +603,7 @@ static Track* OpenEnhancedFile(
         frames > 10 * 60 * RATE) {
         return Drop(t);
     }
-    t->frames = frames;
+    t->frames = t->length = frames;
     t->level = 256;
     Loops(t, "music/loops.txt");
     if (t->start >= t->frames) {
@@ -935,6 +937,55 @@ bool Music_Playing(void) {
         }
     }
     return false;
+}
+
+// pos, loop a..b (b 0: none) and len in frames of the file, from start
+static bool Progress(MusicProgress* out, size_t pos, size_t start, size_t a,
+                     size_t b, size_t len) {
+    if (len <= start) {
+        return false;
+    }
+    *out = (MusicProgress){
+        .pos = (pos > start ? pos - start : 0) / (double)RATE,
+        .loop_a = b && a > start ? (a - start) / (double)RATE : 0,
+        .loop_b = b > start ? (b - start) / (double)RATE : 0,
+        .len = (len - start) / (double)RATE,
+    };
+    return true;
+}
+
+bool Music_Progress(MusicProgress* out) {
+    const Track* t = s_LibrarianTrack;
+    if (t) {
+        SDL_LockAudioStream(s_LibrarianAudio); // the callback moves it
+        const size_t pos = s_LibrarianPos;
+        SDL_UnlockAudioStream(s_LibrarianAudio);
+        return Progress(out, pos, t->start, t->loop_a,
+                        t->loop_b ? t->loop_b : t->frames, t->length);
+    }
+    for (int i = 0; i < N_TRACKS; i++) {
+        t = &tracks[i];
+        const long pos = t->id ? Psyz_CdMusicPos(t->pcm) : -1;
+        if (pos >= 0) {
+            return Progress(
+                out, (size_t)pos, t->start, t->a, t->b, t->length);
+        }
+    }
+    const char* source;
+    const char* title;
+    const int id = Music_Now(&source, &title);
+    int pos, a, len;
+    // only the PS1 XA has a known timeline: not the Saturn XA, not SEQ
+    if (!id || strcmp(source, "PS1") ||
+        !CdSound_XaProgress(id, &pos, &a, &len)) {
+        return false;
+    }
+    *out = (MusicProgress){.pos = pos / 60.0, .len = len / 60.0};
+    if (a) {
+        out->loop_a = a / 60.0;
+        out->loop_b = out->len;
+    }
+    return true;
 }
 
 // CdSoundCommand6: the loop read keeps the file at its position. 1: a file

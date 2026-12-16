@@ -43,7 +43,7 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   ok(M.serializeLayout(M.parseLayout(text).doc) === text, 'second save differs');
   ok(/^[\x00-\x7e]*$/.test(text), 'output is not ASCII');
   ok(M.validate(fresh()).length === 0, 'the built-in default has problems: ' + JSON.stringify(M.validate(fresh())));
-  ok(M.hiddenIds(fresh()).sort().join() === 'elevator_front,hud_liquid,jp_cards,map_hero_pulse,menu_fill_screen,relic_hint,relic_toggle,sound_rumble_panel',
+  ok(M.hiddenIds(fresh()).sort().join() === 'elevator_front,hud_liquid,jp_cards,map_hero_pulse,menu_fill_screen,minimap_size,minimap_x,minimap_y,relic_hint,relic_toggle,sound_rumble_panel',
      'the hidden rows of the default: ' + M.hiddenIds(fresh()));
 }
 
@@ -430,7 +430,7 @@ const noTitle = j => {
   for (const [k, v, re] of refuse) ok(re.test(M.checkDefault(k, v) || ''), `${k} = ${JSON.stringify(v)}: ${M.checkDefault(k, v)} !~ ${re}`);
 
   // the built-in menu has its own defaults; the checks below start with none
-  ok(M.defaultsChanged(fresh()) === 7 &&M.getDefault(fresh(), 'scale', 'pc') === 'max' && M.getDefault(fresh(), 'minimap_size', 'switch') === '4x4', 'built-in defaults');
+  ok(M.defaultsChanged(fresh()) === 6 && M.getDefault(fresh(), 'scale', 'pc') === 'max' && M.getDefault(fresh(), 'minimap_size', 'switch') === '11x7', 'built-in defaults');
   const none = () => { const x = fresh(); x.defaults = {}; return x; };
   // edits: one platform, both, back to built-in; the file form follows
   const d = none();

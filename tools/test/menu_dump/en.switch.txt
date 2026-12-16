@@ -33,9 +33,6 @@ qol	skip_cd_rooms	Skip CD rooms	< On >	A CD loading corridor is skipped.
 qol	warp_map	Warp map	< On >	A warp portal shows a map to pick the room.
 qol	dialogue_skip	Dialogue skip	< On >	Start skips scene. Action button advances text.
 qol	minimap	Minimap	< On >	Show explored rooms in the corner.
-qol	minimap_size	Minimap size	< 4x4 >	Width x height in map cells.
-qol	minimap_x	Minimap X	< 0 >	Move from the top right corner.
-qol	minimap_y	Minimap Y	< 0 >	Move from the top right corner.
 qol	show_loading_text	Loading text	< Off >	Show Now Loading while a stage loads.
 qol	music_source	Music	  Original No files	Disc music or enhanced music files. Details in README.
 qol	back	Back	-	Go back one page.
@@ -134,6 +131,9 @@ title_cheats	map_100	100% map	< Off >	Both maps at 100%. Off does not hide them.
 title_cheats	cheat_max_level	Max level	< Off >	Alucard and familiars: level 99. Off does not remove it.
 title_cheats	back	Back	-	Go back one page.
 none	elevator_front	Elevator ornaments	< On >	The laboratory elevator lattice draws in front.
+none	minimap_size	Minimap size	< 11x7 >	Width x height in map cells.
+none	minimap_x	Minimap X	< -4 >	Move from the top right corner.
+none	minimap_y	Minimap Y	< 2 >	Move from the top right corner.
 none	map_hero_pulse	Hero room pulse	< On >	A ring pulses round your room on the teleport map.
 none	relic_toggle	Relic switch	< Modern >	The look of the relic switch.
 none	jp_cards	JP cards	< Extra >	JP familiar cards. Applies at the next start.

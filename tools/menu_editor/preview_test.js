@@ -93,13 +93,14 @@ for (const lang of ['en', 'uk', 'es']) {
   const val = (id, lang, plat) => P.toDump(lang, P.value(doc, id, lang, plat));
   ok(M.setDefault(doc, 'overlay', 'both', 1) === null && val('overlay', 'en', 'pc') === '< On >' && val('overlay', 'en', 'switch') === '< On >');
   ok(M.setDefault(doc, 'minimap', 'pc', 0) === null && val('minimap', 'en', 'pc') === '< Off >' && val('minimap', 'en', 'switch') === '< On >', 'the PC only');
-  ok(M.setDefault(doc, 'minimap_size', 'switch', '5x3') === null && val('minimap_size', 'en', 'switch') === '< 5x3 >' && val('minimap_size', 'en', 'pc') === '< 4x4 >');
+  ok(M.setDefault(doc, 'minimap_size', 'switch', '5x3') === null && val('minimap_size', 'en', 'switch') === '< 5x3 >' && val('minimap_size', 'en', 'pc') === '< 11x7 >');
   ok(M.setDefault(doc, 'stick_dead', 'both', 50) === null && val('stick_dead', 'en', 'pc') === '< 50% >', val('stick_dead', 'en', 'pc'));
   ok(val('overlay', 'uk', 'pc') !== P.toDump('uk', P.value(M.def(), 'overlay', 'uk', 'pc')), 'uk: the ON word of the pack');
   // the scene of the page draws them
   const qol = doc.cats.findIndex(c => c.id === 'qol');
+  ok(M.place(doc, 'minimap_size', qol, 0) === null); // not listed by default
   const line = plat => P.toDump('en', P.scene(doc, qol, { lang: 'en', plat }).rows.find(r => r.id === 'minimap_size').value);
-  ok(line('pc') === '< 4x4 >' && line('switch') === '< 5x3 >');
+  ok(line('pc') === '< 11x7 >' && line('switch') === '< 5x3 >');
   // scale follows ValScale for both built-in and changed defaults
   ok(val('scale', 'en', 'pc') === '< Max' && !P.value(doc, 'scale', 'en', 'pc').approx);
   ok(M.setDefault(doc, 'scale', 'pc', 3) === null && val('scale', 'en', 'pc') === '< 3 >' && !P.value(doc, 'scale', 'en', 'pc').approx && val('scale', 'en', 'switch') === '< Max', 'scale 3 on the PC only');

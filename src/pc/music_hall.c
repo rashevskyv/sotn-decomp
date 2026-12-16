@@ -183,6 +183,27 @@ static unsigned Position(void) {
     return s_Position + (Psyz_SpuTicks() - s_XaStart);
 }
 
+bool MusicHall_Progress(MusicProgress* out) {
+    if (!s_Track) {
+        return Music_Progress(out);
+    }
+    *out = (MusicProgress){.pos = Position() / (double)RATE};
+    if (PreviewPcm()) { // the preview plays the file once
+        out->len = PreviewFrames() / (double)RATE;
+    } else {
+        const XaMusicConfig* config = Ps1Config(s_Track);
+        if (!config) {
+            return false;
+        }
+        out->len = Ps1Frames(config) / (double)RATE;
+        if (config->unk230 == 1) {
+            out->loop_a = XaFrames(config) / (double)RATE;
+            out->loop_b = out->len;
+        }
+    }
+    return out->len > 0;
+}
+
 int MusicHall_Current(void) { return s_Track ? s_Track->number : 0; }
 
 double MusicHall_Elapsed(void) { return Position() / (double)RATE; }
