@@ -203,6 +203,7 @@ void InitStatsAndGear(bool isDeathTakingItems) {
         g_Status.equipHandOrder[NUM_HAND_ITEMS + i] = ITEM_ASTRAL_DAGGER + i;
     }
     g_QuickItem = 0; // the Pocket goes with the stock counts
+    MapHints_NewPlaythrough(); // the explored map is new too
 #endif
 
     for (i = 0; i < 90; i++) {

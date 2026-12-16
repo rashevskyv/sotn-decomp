@@ -5,6 +5,7 @@
 #define SOTN_MAP_HINTS_H
 
 #include "full_map.h"
+#include "minimap.h"
 #include <errno.h>
 #include <limits.h>
 #include <stdlib.h>
@@ -39,6 +40,22 @@ static inline int MapHints_FolderKey(
         snprintf(out + n + i * 2, 3, "%02x", name[i]);
     }
     return 1;
+}
+
+// The folder of a playthrough. An id of zeros (a save made before the ids) has
+// the old folder of its character and name. 0 if out is too small.
+static inline int MapHints_Folder(
+    char* out, int size, const char* character, const unsigned char name[8],
+    const unsigned char id[8]) {
+    static const unsigned char none[8];
+    char key[40];
+    int has = memcmp(id, none, 8) != 0;
+    if (!MapHints_FolderKey(
+            key, sizeof(key), has ? "id" : character, has ? id : name)) {
+        return 0;
+    }
+    int n = snprintf(out, size > 0 ? (size_t)size : 0, "hints/%s", key);
+    return n >= 0 && n < size;
 }
 
 #define MAP_HINTS_HEADER "SOTNHINTS 1"
@@ -235,6 +252,57 @@ static inline int MapHints_WriteFile(const MapHintSet* s, const char* dir) {
     return 0;
 }
 
+// 1 if the file is copied or there is none. Never replaces a file.
+static inline int MapHints_CopyFile(const char* from, const char* to) {
+    FILE* have = fopen(to, "rb");
+    if (have) {
+        return !fclose(have);
+    }
+    FILE* in = fopen(from, "rb");
+    if (!in) {
+        return errno == ENOENT;
+    }
+    FILE* out = fopen(to, "wb");
+    char block[4096];
+    size_t n;
+    int ok = out != NULL;
+    while (ok && (n = fread(block, 1, sizeof(block), in)) > 0) {
+        ok = fwrite(block, 1, n, out) == n;
+    }
+    ok = ok && !ferror(in);
+    fclose(in);
+    if (out && (fclose(out) || !ok)) {
+        remove(to);
+        ok = 0;
+    }
+    return ok;
+}
+
+// The pictures of the pins, then the index, into the existing folder to.
+// from stays as it is.
+static inline int MapHints_CopyFolder(
+    const MapHintSet* s, const char* from, const char* to) {
+    for (int i = 0; i < s->count; i++) {
+        char name[16], a[256], b[256];
+        if (!MapHints_PicName(name, sizeof(name), s->hint[i].id) ||
+            snprintf(a, sizeof(a), "%s/%s", from, name) >= (int)sizeof(a) ||
+            snprintf(b, sizeof(b), "%s/%s", to, name) >= (int)sizeof(b) ||
+            !MapHints_CopyFile(a, b)) {
+            return 0;
+        }
+    }
+    return MapHints_WriteFile(s, to);
+}
+
+// A pin shows in its own castle, on a cell the player has visited. castleMap:
+// g_CastleMap; the bit of a bought map does not count.
+static inline int MapHints_Shown(
+    const MapHint* h, int inverted, const unsigned char* castleMap) {
+    return h->inverted == inverted &&
+           (Minimap_CellBits(castleMap + (inverted ? 0x400 : 0), h->cx, h->cy) &
+            1);
+}
+
 static inline int MapHints_Before(const MapHint* a, const MapHint* b) {
     if (a->cy != b->cy) {
         return a->cy < b->cy;
@@ -243,19 +311,21 @@ static inline int MapHints_Before(const MapHint* a, const MapHint* b) {
 }
 
 // The id of the pin after (direction > 0) or before (< 0) the pin current,
-// among the pins of the shown castle, sorted by cy, cx, id. It wraps around.
+// among the shown pins, sorted by cy, cx, id. It wraps around.
 // An unknown current starts at the first (or last) pin. -1 if none.
 static inline int MapHints_Next(
-    const MapHintSet* s, int current, int direction, int inverted) {
+    const MapHintSet* s, int current, int direction, int inverted,
+    const unsigned char* castleMap) {
     const MapHint *cur = 0, *first = 0, *last = 0, *best = 0;
     for (int i = 0; i < s->count; i++) {
-        if (s->hint[i].id == current && s->hint[i].inverted == inverted) {
+        if (s->hint[i].id == current &&
+            MapHints_Shown(&s->hint[i], inverted, castleMap)) {
             cur = &s->hint[i];
         }
     }
     for (int i = 0; i < s->count; i++) {
         const MapHint* h = &s->hint[i];
-        if (h->inverted != inverted) {
+        if (!MapHints_Shown(h, inverted, castleMap)) {
             continue;
         }
         if (!first || MapHints_Before(h, first)) {

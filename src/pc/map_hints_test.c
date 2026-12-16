@@ -168,6 +168,62 @@ static void TestFiles(void) {
     assert(!remove(path) && !rmdir(dir));
 }
 
+// every cell of both castles visited
+static unsigned char seen[0x800];
+
+static void TestExplored(void) {
+    static unsigned char map[0x800];
+    MapHintSet s = {0};
+    MapHint h = {.cx = 6, .cy = 3};
+    int a = MapHints_Add(&s, &h);
+    h.inverted = 1;
+    int b = MapHints_Add(&s, &h);
+    assert(MapHints_Next(&s, -1, 1, 0, map) == -1);
+    assert(MapHints_Next(&s, a, 1, 0, map) == -1);
+    // the bits of func_800F2014; the other one (a bought map) does not count
+    int idx = (6 >> 2) + 3 * 16, bit = 1 << ((3 - (6 & 3)) * 2);
+    map[idx] = bit << 1;
+    assert(!MapHints_Shown(&s.hint[0], 0, map));
+    map[idx] = bit;
+    assert(MapHints_Next(&s, -1, 1, 0, map) == a);
+    assert(MapHints_Next(&s, -1, 1, 1, map) == -1);
+    map[idx + 0x400] = bit;
+    assert(MapHints_Next(&s, -1, 1, 1, map) == b);
+    assert(s.count == 2);
+}
+
+static void TestPlaythrough(void) {
+    static const unsigned char name[8] = "alucard ", none[8];
+    static const unsigned char one[8] = {1}, two[8] = {2};
+    char old[64], a[64], b[64];
+    assert(MapHints_Folder(old, sizeof(old), "p0", name, none));
+    assert(MapHints_Folder(a, sizeof(a), "p0", name, one));
+    assert(MapHints_Folder(b, sizeof(b), "p0", name, two));
+    assert(!strncmp(old, "hints/p0_", 9) && !strncmp(a, "hints/id_01", 11));
+    assert(strcmp(a, b));
+    assert(!MapHints_Folder(a, 8, "p0", name, one));
+
+    // carried over, in a temporary folder
+    char dir[] = "/tmp/map_hints_XXXXXX";
+    assert(mkdtemp(dir) && !chdir(dir));
+    MapHintSet s = {0}, r;
+    MapHint h = {.w = 1, .h = 1, .aspect_w = 4, .aspect_h = 3};
+    MapHints_Add(&s, &h);
+    FILE* f = fopen("000000.png", "wb");
+    assert(f && fputs("picture", f) >= 0 && !fclose(f));
+    assert(MapHints_CopyFile("000000.png", "copy.png"));
+    assert(MapHints_CopyFile("000000.png", "copy.png")); // there already
+    assert(MapHints_CopyFile("none.png", "other.png"));  // no picture
+    assert(MapHints_CopyFolder(&s, ".", "."));
+    assert(MapHints_ReadFile(&r, "index.txt") == 1 && r.count == 1);
+    char text[16] = {0};
+    f = fopen("copy.png", "rb");
+    assert(f && fread(text, 1, sizeof(text) - 1, f) == 7 && !fclose(f));
+    assert(!strcmp(text, "picture"));
+    assert(!remove("000000.png") && !remove("copy.png") && !remove("index.txt"));
+    assert(!chdir("/tmp") && !rmdir(dir));
+}
+
 static void TestNext(void) {
     MapHintSet s;
     MapHint h;
@@ -181,26 +237,26 @@ static void TestNext(void) {
     h = Pin(0, 3, 2); d = MapHints_Add(&s, &h); // 4: same cell, later id
     h = Pin(1, 8, 8); y = MapHints_Add(&s, &h);
     // normal order by cy, cx, id: c(3,2) d(3,2) a(9,2) b(3,5)
-    assert(MapHints_Next(&s, c, 1, 0) == d);
-    assert(MapHints_Next(&s, d, 1, 0) == a);
-    assert(MapHints_Next(&s, a, 1, 0) == b);
-    assert(MapHints_Next(&s, b, 1, 0) == c); // wraps
-    assert(MapHints_Next(&s, c, -1, 0) == b); // wraps back
-    assert(MapHints_Next(&s, a, -1, 0) == d);
+    assert(MapHints_Next(&s, c, 1, 0, seen) == d);
+    assert(MapHints_Next(&s, d, 1, 0, seen) == a);
+    assert(MapHints_Next(&s, a, 1, 0, seen) == b);
+    assert(MapHints_Next(&s, b, 1, 0, seen) == c); // wraps
+    assert(MapHints_Next(&s, c, -1, 0, seen) == b); // wraps back
+    assert(MapHints_Next(&s, a, -1, 0, seen) == d);
     // unknown current, and a current from the other castle
-    assert(MapHints_Next(&s, 77, 1, 0) == c);
-    assert(MapHints_Next(&s, 77, -1, 0) == b);
-    assert(MapHints_Next(&s, x, 1, 0) == c);
+    assert(MapHints_Next(&s, 77, 1, 0, seen) == c);
+    assert(MapHints_Next(&s, 77, -1, 0, seen) == b);
+    assert(MapHints_Next(&s, x, 1, 0, seen) == c);
     // inverted castle only has x(1,1) y(8,8)
-    assert(MapHints_Next(&s, x, 1, 1) == y);
-    assert(MapHints_Next(&s, y, 1, 1) == x);
-    assert(MapHints_Next(&s, x, -1, 1) == y);
-    assert(MapHints_Next(&s, a, 1, 1) == x);
+    assert(MapHints_Next(&s, x, 1, 1, seen) == y);
+    assert(MapHints_Next(&s, y, 1, 1, seen) == x);
+    assert(MapHints_Next(&s, x, -1, 1, seen) == y);
+    assert(MapHints_Next(&s, a, 1, 1, seen) == x);
     // a single pin returns itself, an empty castle returns -1
     MapHints_Remove(&s, y);
-    assert(MapHints_Next(&s, x, 1, 1) == x && MapHints_Next(&s, x, -1, 1) == x);
+    assert(MapHints_Next(&s, x, 1, 1, seen) == x && MapHints_Next(&s, x, -1, 1, seen) == x);
     MapHints_Remove(&s, x);
-    assert(MapHints_Next(&s, -1, 1, 1) == -1);
+    assert(MapHints_Next(&s, -1, 1, 1, seen) == -1);
 }
 
 static void TestPinRect(void) {
@@ -401,7 +457,10 @@ int main(void) {
     TestLimitAndIds();
     TestIndex();
     TestFiles();
+    memset(seen, 0x55, sizeof(seen));
     TestNext();
+    TestExplored();
+    TestPlaythrough();
     TestPinRect();
     TestShrink();
     TestLayout();

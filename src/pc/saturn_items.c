@@ -22,6 +22,8 @@ typedef struct {
     // in the inventory. An older build that saved over this one leaves a
     // count that does not match: the item goes back to the stock then.
     u8 quickItem, quickStock;
+    // map_hints.c. Zeros in the saves made before it (the tail was zeroed)
+    u8 playthrough[8];
 } SaturnSave;
 
 STATIC_ASSERT(sizeof(PlayerStatusPs1) == 0x334, "the PS1 PlayerStatus");
@@ -72,6 +74,7 @@ void Status_ToPs1(PlayerStatusPs1* dst, const PlayerStatus* src, void* ext) {
         memcpy(sat->handOrder, src->equipHandOrder, NUM_HAND_ORDER);
         sat->quickItem = g_QuickItem < NUM_HAND_ITEMS ? g_QuickItem : 0;
         sat->quickStock = src->equipHandCount[sat->quickItem];
+        memcpy(sat->playthrough, g_Playthrough, sizeof(sat->playthrough));
     }
 }
 
@@ -96,6 +99,10 @@ void Status_FromPs1(
     int i;
 
     g_QuickItem = 0;
+    memset(g_Playthrough, 0, sizeof(g_Playthrough));
+    if (sat && sat->magic == SATURN_SAVE_MAGIC) {
+        memcpy(g_Playthrough, sat->playthrough, sizeof(sat->playthrough));
+    }
     memcpy(dst->relics, src->relics, sizeof(dst->relics));
     memcpy(dst->spells, src->spells, sizeof(dst->spells));
     memset(dst->equipHandCount, 0, sizeof(dst->equipHandCount));

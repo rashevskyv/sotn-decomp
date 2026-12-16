@@ -475,6 +475,7 @@ static bool ApplyInitChunk(FILE* f, unsigned length) {
     g_Timer = scalars.timer;
     g_DebugPlayer = scalars.debugPlayer;
     g_UseDisk = scalars.useDisk;
+    MapHints_NewPlaythrough(); // a recording shows nobody's map hints
 
     if (fread(&blobSize, sizeof(blobSize), 1, f) != 1) {
         goto fail;

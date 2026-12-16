@@ -821,6 +821,9 @@ static void func_80103ED4(void) {
         }
         // I believe the rand() call here selects the icon on the save
         // in the save-select screen.
+#ifdef PLATFORM_PSYZ
+        MapHints_OnSave();
+#endif
         StoreSaveData(g_Pix, D_8006C378, rand() & 0xF);
 #ifdef PLATFORM_PSYZ
         CheatSave_Set(g_Pix, Cheat_Used(), origin);
