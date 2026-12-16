@@ -1156,7 +1156,7 @@ def width_check():
         flag("hard", "port:732", f"{len(word)} cells > 38 of the 4:3 window")
     # the move texts in the info bar: one line, as an item description (SpellInfoText)
     for en, text in load_json_opt(lang_file("_items")).get("SHOP_DESC", {}).items():
-        if en in ("Shield Rod and a shield． And more pairs．", "Some weapons have a special move．"):
+        if en in ("Shield Rod and a shield． And more．", "Some weapons have a special move．"):
             w = bios_width(enc_bios(text)[0])
             if w > 288:
                 flag("hard", "items:" + en, f"info bar {w} px > 288")

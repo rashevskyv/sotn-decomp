@@ -3975,7 +3975,7 @@ static void SpellInfoText(void) {
     u8 id;
 
     if (move >= 0) {
-        ShowText(move == 0 ? LANG_SJIS("Shield Rod and a shield． And more pairs．")
+        ShowText(move == 0 ? LANG_SJIS("Shield Rod and a shield． And more．")
                            : LANG_SJIS("Some weapons have a special move．"),
                  2);
         return;
