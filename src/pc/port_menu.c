@@ -5440,25 +5440,6 @@ static int DrawMusicLine(int bottom_margin) {
     return h;
 }
 
-// temporary: why the main menu shows no music line. One stderr line a second,
-// there only, also with the overlay off
-static void LogMusicRow(int row) {
-    extern s16 g_PlayingXaBgmId;
-    extern u8 g_SeqPlayingId;
-    static int frames;
-    if (g_GameState != Game_MainMenu || frames++ % 60) {
-        return;
-    }
-    const char *source = "-", *title = NULL;
-    const int id = Music_Now(&source, &title);
-    fprintf(stderr,
-            "[musov] state %d step %d now %03X source %s title %s xa %d seq %d "
-            "playing %d overlay %d row %d tiles %d\n",
-            g_GameState, g_GameEngineStep, id, source, title ? title : "-",
-            g_PlayingXaBgmId, g_SeqPlayingId, Music_Playing(),
-            g_MusicOverlayOn, row, tile_count);
-}
-
 // lift: rows at the bottom that the box leaves free
 static void DrawOverlay(int lift) {
     char lines[6][40];
@@ -6824,7 +6805,6 @@ void PortMenu_Draw(OT_TYPE* ot) {
     const int hint_rows = HintRows(hints) * LINE_H;
     const int music_row = DrawMusicLine(bottom_margin + hint_rows);
     s_MusicRows = music_row;
-    LogMusicRow(music_row);
     if (!is_open && !(ot && MoveList_Active())) {
         DrawOverlay(music_row ? bottom_margin + hint_rows + music_row : 0);
     }
