@@ -24,10 +24,6 @@ typedef struct {
     bool new_page; // starts a new page
 } Move;
 
-static const Move alucard_moves[] = {
-    {WOODLAND_NAME, WOODLAND_NAME_EN, ATTACK "+" KICK, MOVE_WOODLAND},
-};
-
 static const Move richter_moves[] = {
     {532, "Item crash", CRASH, MOVE_CRASH},
     {530, "Blade dash", BLADE, MOVE_BLADE_DASH},
@@ -101,8 +97,6 @@ static const struct {
     const char* en;
     MoveStats (*stats)(MoveStat);
 } move_lists[] = {
-    [PLAYER_ALUCARD] = {alucard_moves, LEN(alucard_moves), P_ALUCARD, "Alucard",
-                        WoodlandMoveStats},
     [PLAYER_RICHTER] = {richter_moves, LEN(richter_moves), P_RICHTER, "Richter",
                         RicMoveStats},
 #ifdef USE_PLAYER_MARIA

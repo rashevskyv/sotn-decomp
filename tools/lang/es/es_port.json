@@ -351,8 +351,6 @@
  "597": "Saturn permite impulso atrás al levantarte.",
  "598": "Golpe de ala",
  "599": "En Saturn va más rápido y sin límite.",
- "600": "Defensa del bosque",
- "601": "Escudo bosque + vara o Mablung",
  "602": "PM",
  "603": "Daño",
  "604": "s",
@@ -432,5 +430,13 @@
  "727": "borrar pista",
  "728": "confirmar borrado",
  "729": "cerrar",
- "730": "cancelar"
+ "730": "cancelar",
+ "731": "Magia",
+ "732": "Técnicas especiales",
+ "733": "Técnica doble",
+ "734": "Técnica en arco",
+ "735": "Técnica de carrera",
+ "736": "Vara escudo o Espada Mablung en una",
+ "737": "mano y escudo en la otra. Hay más.",
+ "738": "Algunas armas tienen técnica propia."
 }

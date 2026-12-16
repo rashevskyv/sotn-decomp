@@ -1057,7 +1057,6 @@ extern char g_IniSpawn[48];
 void PortMenu_Draw(OT_TYPE* ot);
 bool MoveList_Active(void);
 void MoveList_Reset(void);
-void MoveList_OpenAlucard(void);
 bool MoveList_Resume(u16 tapped);
 bool PortMenu_HasOverlay(void);
 void PortMenu_Present(void);
