@@ -18,7 +18,6 @@ int func_8010EDB8(void);
 void make_all(void);
 void Saturn_QuickSaveTest(void);
 void LoadEquipIcon(s32 equipIcon, s32 palette, s32 index);
-void func_800F892C(s32 index, s32 x, s32 y, void* ctx);
 
 void MenuDrawStr(const char* str, s32 x, s32 y, MenuContext* ctx);
 
@@ -76,7 +75,7 @@ void Marquee_Str(const char* str, s32 x, s32 y, s32 w, MenuContext* ctx,
 // The stock food is an entity of the hand 1 weapon program (w_021.c): its
 // pictures, palette and sprite bank sit in the hand's own VRAM page. The
 // Pocket food uses none of that. It is drawn with the item's icon (icon
-// slots 0x1D and 0x1E, the toast keeps 0x1F) and runs the same rules as
+// slots 0x1D and 0x1E) and runs the same rules as
 // EntityWeaponAttack of w_021.c: fall, bounce, eat for healKind 1 and
 // healAmount = the item's attack, the Peanuts bounce, the Toadstool kills.
 #define FOOD_SLOT0 0x1D
@@ -328,27 +327,12 @@ bool UseQuickItem(void) {
     return ok;
 }
 
-// ---- the toast: icon, name and count for 2 s ------------------------------
-#define TOAST_FRAMES 120
-static int s_left;
-
-static void Cells(int x, int y, const char* s, int shade, u32 rgb) {
-    int r = (rgb >> 16) * shade / 256, g = (rgb >> 8 & 255) * shade / 256,
-        b = (rgb & 255) * shade / 256;
-    for (s = LANG_CELL(s); (u8)*s != 0xFF && x < 252; s++, x += 8) {
-        PortMenu_Cell(x, y, (u8)*s, r << 16 | g << 8 | b);
-    }
-}
-
-// every frame of the Alucard HUD (DrawHudSubweapon)
-void QuickItem_Draw(void) {
-    static int last = -1, frame;
+#ifdef QUICK_TEST
+// every frame of the Alucard HUD: the SOTN_TEST_QUICK script
+void QuickItem_TestHook(void) {
+    static int frame;
     u32 id;
     int count;
-    char num[6];
-    int i, n, shade;
-
-#ifdef QUICK_TEST
     const char* e = getenv("SOTN_TEST_QUICK"); // id:count, play frame 300
     if (e && ++frame == 300 && sscanf(e, "%u:%d", &id, &count) == 2 &&
         id < NUM_HAND_ITEMS) {
@@ -382,33 +366,5 @@ void QuickItem_Draw(void) {
             php = g_Status.hp, pst = st, pq = g_QuickItem, ph1 = h1, pn = n;
         }
     }
-#endif
-    if (!g_QuickEnabled) {
-        return;
-    }
-    id = g_QuickItem;
-    count = id ? g_Status.equipHandCount[id] + 1 : 0;
-    if (id && last != (int)(id << 8 | count)) {
-        s_left = TOAST_FRAMES;
-    }
-    last = id << 8 | count;
-    if (!id || s_left <= 0) {
-        return;
-    }
-    s_left--;
-    shade = s_left < 20 ? 256 * s_left / 20 : 256;
-    LoadEquipIcon(g_EquipDefs[id].icon, g_EquipDefs[id].iconPalette, 0x1F);
-    func_800F892C(0x1F, 110, 22, NULL);
-    Cells(128, 21, g_EquipDefs[id].name, shade, 0xE0E0E0);
-    n = 0;
-    num[n++] = CH('x');
-    if (count > 99) {
-        num[n++] = CH('0' + count / 100 % 10);
-    }
-    if (count > 9) {
-        num[n++] = CH('0' + count / 10 % 10);
-    }
-    num[n++] = CH('0' + count % 10);
-    num[n] = 0xFF;
-    Cells(128, 32, num, shade, 0xFFD040);
 }
+#endif

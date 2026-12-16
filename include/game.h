@@ -1109,7 +1109,9 @@ extern u32 g_QuickItem;
 extern int g_QuickEnabled, g_QuickUse; // g_QuickUse: func_8010EDB8 uses hand 1
 bool QuickItem_Eligible(u32 id);
 bool UseQuickItem(void);
-void QuickItem_Draw(void);
+#ifdef QUICK_TEST
+void QuickItem_TestHook(void);
+#endif
 void EntityPocketFood(Entity* self);
 Entity* QuickItem_SpawnFood(u32 equipId);
 #define E_POCKET_FOOD 68 // index in g_DraEntityTbl

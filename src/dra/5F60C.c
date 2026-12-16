@@ -1912,7 +1912,9 @@ void DrawHudSubweapon() {
         return;
     }
 #ifdef PLATFORM_PSYZ
-    QuickItem_Draw();
+#ifdef QUICK_TEST
+    QuickItem_TestHook();
+#endif
     if (g_PlayerHud.primIndex1 < 0) {
         return;
     }
