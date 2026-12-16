@@ -1150,6 +1150,11 @@ def width_check():
         word = load_json_opt(lang_file("_port")).get(i)
         if word and len(word) > SPELL_NAME_CELLS:
             flag("hard", "port:" + i, f"move name {len(word)} cells > {SPELL_NAME_CELLS}")
+    # the heading of the moves and their two-line text in the info bar (menu cells)
+    for i in ("732", "736", "737", "738"):
+        word = load_json_opt(lang_file("_port")).get(i)
+        if word and len(word) > 38:
+            flag("hard", "port:" + i, f"{len(word)} cells > 38 of the 4:3 window")
     return {"over": over, "checked": checked, "counts": counts}
 
 

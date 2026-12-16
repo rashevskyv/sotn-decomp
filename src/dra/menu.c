@@ -2480,20 +2480,6 @@ static void DrawSpellMoveInfo(MenuContext* bar) {
                     x, 205, bar);
     }
 }
-
-void func_800F99B8(const char* str, u32 y, bool arg2);
-
-// the 12x16 text of the spell under the cursor; a move has none
-static void SpellInfoText(void) {
-    u8 id;
-
-    if (g_MenuNavigation.cursorSpells >= D_801375DC) {
-        return;
-    }
-    id = g_Status.spells[g_MenuNavigation.cursorSpells];
-    id ^= SPELL_FLAG_KNOWN;
-    ShowText(g_SpellDefs[id].description, 2);
-}
 #else
 #define SpellLine(row) (row)
 #define SpellScroll() 0
@@ -2552,7 +2538,7 @@ void MenuSpellsDraw(MenuContext* ctx) {
         }
 #endif
 #ifdef PLATFORM_PSYZ
-        // port: every name in the menu cells, as the Woodland name
+        // port: every name in the menu cells, as the move rows
         if (LANG_MENU_FONT_ON()) {
             MenuDrawSjisName(
                 g_SpellDefs[spell].name, MENU_X(28, 38), yCoord, ctx);
@@ -4000,6 +3986,20 @@ void func_800F99B8(const char* str, u32 y, bool arg2) {
     LoadTPage((u_long*)D_8013794C, 0, 0, D_80137950 + x, D_80137954 + y,
               var_s4 * 2, 0x10);
     D_8013794C += var_s4 * FontHeight;
+}
+#endif
+
+#ifdef PLATFORM_PSYZ
+// the 12x16 text of the spell under the cursor; a move has none
+static void SpellInfoText(void) {
+    u8 id;
+
+    if (g_MenuNavigation.cursorSpells >= D_801375DC) {
+        return;
+    }
+    id = g_Status.spells[g_MenuNavigation.cursorSpells];
+    id ^= SPELL_FLAG_KNOWN;
+    ShowText(g_SpellDefs[id].description, 2);
 }
 #endif
 

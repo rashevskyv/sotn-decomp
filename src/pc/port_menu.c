@@ -5976,122 +5976,6 @@ static void DrawHintNotice(void) {
     Rect(x + 2, y - 2, Width(line) + 4, LINE_H, 8, 8, 24);
 }
 
-// The «Learned» plate of a spell cast for the first time, in the manner of the
-// relic banner: the box grows, the lines, a dissolve by rows. The port draws
-// it over the frame (no entity, no VRAM, no game state), so replays, rewind
-// and every stage overlay are as before. It waits under the menu and the map.
-#define LEARN_GROW 12
-#define LEARN_HOLD (0x60 * 3) // as the relic banner
-#define LEARN_FADE 24
-#define LEARN_LINE 240 // the widest line, as the relic banner
-static const char* learn_name;
-static const char* learn_desc;
-static int learn_t;
-
-void Learned_Show(const char* name, const char* desc) {
-    learn_name = name;
-    learn_desc = desc;
-    learn_t = 0;
-}
-
-void Learned_Cancel(void) { learn_name = NULL; }
-
-// the game's own text onto a line: ASCII under en, Shift-JIS with a pack (the
-// parse of MenuDrawSjisName, src/dra/menu.c)
-static void AddGameText(char* line, const char* s) {
-    char cells[LINE_MAX];
-    int n = 0;
-    if (!uk) {
-        Add(line, s);
-        return;
-    }
-    while ((u8)*s >= 8 && n < LINE_MAX - 1) {
-        int ch = (u8)*s++;
-        if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
-              ch == ' ')) {
-            if (!*s) {
-                break;
-            }
-            ch = ch << 8 | (u8)*s++;
-            if (ch == 0x8168 && s[0] && s[1]) {
-                s += 2;
-            }
-        }
-        const int c = Lang_SjisCell(ch);
-        cells[n++] = c > 0 && c < 0xFF ? c : 0;
-    }
-    cells[n] = (char)0xFF;
-    AddCells(line, cells, "");
-}
-
-// cut a long line at the space nearest to its middle; the rest goes to b
-static void SplitLine(char* a, char* b) {
-    const int n = Len(a);
-    const char space = uk ? 0 : ' ';
-    int best = -1;
-    for (int i = 0; i < n; i++) {
-        if (a[i] == space &&
-            (best < 0 || abs(2 * i - n) < abs(2 * best - n))) {
-            best = i;
-        }
-    }
-    if (best >= 0) {
-        memcpy(b, a + best + 1, n - best); // with the terminator
-        a[best] = uk ? (char)0xFF : 0;
-    }
-}
-
-static void DrawLearned(void) {
-    if (!learn_name) {
-        return;
-    }
-    if (g_GameState != Game_Play) {
-        learn_name = NULL;
-        return;
-    }
-    if (g_GameEngineStep != Engine_Normal || is_open) {
-        return;
-    }
-    const int t = learn_t++;
-    const int fade = t - LEARN_GROW - LEARN_HOLD;
-    if (fade >= LEARN_FADE) {
-        learn_name = NULL;
-        return;
-    }
-    char line[3][LINE_MAX];
-    int rows = 1, width = 180;
-    Clear(line[0]), AddW(line[0], 739, "Learned:"), Add(line[0], " ");
-    AddGameText(line[0], learn_name);
-    Clear(line[1]), Clear(line[2]);
-    if (g_RelicHint && learn_desc) {
-        AddGameText(line[1], learn_desc);
-        if (Width(line[1]) > LEARN_LINE) {
-            SplitLine(line[1], line[2]);
-        }
-        rows += 1 + (Len(line[2]) > 0);
-    }
-    for (int i = 0; i < rows; i++) {
-        width = MAX(width, Width(line[i]));
-    }
-    const int top = 155, height = 8 + rows * LINE_H;
-    const int w = MIN(width + 12, (width + 12) * (t + 1) / LEARN_GROW);
-    const int h = MIN(height, height * (t + 1) / LEARN_GROW);
-    const int y = top + (height - h) / 2, mid = top + height / 2;
-    // the ordering table draws the first added last: rows that dissolve, the
-    // text, then the box
-    for (int r = top; r < top + height && fade > 0; r++) {
-        if ((r * 7) % LEARN_FADE < fade) {
-            Rect(128 - w / 2, r, w, 1, 8, r < mid ? 48 : 8, r < mid ? 16 : 56);
-        }
-    }
-    for (int i = 0; t >= LEARN_GROW && i < rows; i++) {
-        Line(128 - Width(line[i]) / 2, top + 6 + i * LINE_H, line[i], 238, 237,
-             229);
-    }
-    Rect(128 - w / 2, y, w, MIN(h, mid - y), 8, 48, 16); // green over blue
-    Rect(128 - w / 2, mid, w, y + h - mid, 8, 8, 56);
-}
-
 static void DrawGlitchNotice(void) {
     const GlitchNotice* notice = GlitchRing_Notice();
     if (!notice) {
@@ -6944,7 +6828,6 @@ void PortMenu_Draw(OT_TYPE* ot) {
     if (!is_open && !(ot && MoveList_Active())) {
         DrawOverlay(music_row ? bottom_margin + hint_rows + music_row : 0);
     }
-    DrawLearned();
     DrawGlitchNotice();
     DrawHintNotice();
     DrawRumbleTest();

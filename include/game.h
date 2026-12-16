@@ -1058,10 +1058,6 @@ void PortMenu_Draw(OT_TYPE* ot);
 bool MoveList_Active(void);
 void MoveList_Reset(void);
 bool MoveList_Resume(u16 tapped);
-// port: the «Learned» plate of a spell cast for the first time (port_menu.c);
-// the texts are the game's own, the library shop cancels it
-void Learned_Show(const char* name, const char* desc);
-void Learned_Cancel(void);
 bool PortMenu_HasOverlay(void);
 void PortMenu_Present(void);
 void Wide_OverlayEnv(DRAWENV* out);
