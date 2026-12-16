@@ -21,6 +21,7 @@
 
 extern s32 g_WarpMapCursor[3];
 static MapHintView view;
+static FullMapArrows arrows;
 
 static MapHintSet pins;
 // The picture waiting to be saved: the room as it was when the map opened
@@ -388,6 +389,7 @@ void MapHints_OnFrame(void) {
     if (!map) {
         ReleaseShot();
         createdId = -1;
+        arrows = (FullMapArrows){0};
     }
     if (!map || g_WarpMapCursor[0]) {
         view = (MapHintView){0};
@@ -542,6 +544,37 @@ static int Next(int dir) {
                          g_FullMapView.inverted);
 }
 
+// The D-pad: the jump of the warp map (FullMap_Jump) over the pins of the shown
+// castle, from the selected pin, else from the hero's cell. Nothing selected
+// and none that way: the first pin. Pins of one cell: L1/R1 reaches the others.
+static void JumpPin(unsigned dir) {
+    short cell[MAP_HINTS_MAX][2];
+    int id[MAP_HINTS_MAX], n = 0;
+    int ux = dir & PAD_LEFT ? -1 : dir & PAD_RIGHT ? 1 : 0;
+    int uy = ux ? 0 : dir & PAD_UP ? -1 : 1;
+    int cx = view.pin ? view.pin->cx : g_Tilemap.left + (g_PlayerX >> 8);
+    int cy = view.pin ? view.pin->cy : g_Tilemap.top + (g_PlayerY >> 8);
+    for (int i = 0; i < pins.count; i++) {
+        if (pins.hint[i].inverted == g_FullMapView.inverted) {
+            cell[n][0] = pins.hint[i].cx;
+            cell[n][1] = pins.hint[i].cy;
+            id[n++] = pins.hint[i].id;
+        }
+    }
+    int best = FullMap_Jump(cell, n, cx, cy, ux, uy);
+    if (best >= 0) {
+        SelectPin(id[best]);
+    } else if (!view.pin) {
+        SelectPin(Next(1));
+    }
+}
+
+void MapHints_Follow(void) {
+    if (view.pin) {
+        FullMap_FollowRoom(&g_FullMapView, view.pin->cx, view.pin->cy);
+    }
+}
+
 static void DeletePin(void) {
     int id = view.pin->id, next = Next(1);
     char path[96];
@@ -623,6 +656,9 @@ int MapHints_MapStep(void) {
         return 0;
     }
     u16 tap = g_pads[0].tapped;
+    unsigned dir = FullMap_Arrows(
+        &arrows,
+        g_pads[0].pressed & (PAD_LEFT | PAD_RIGHT | PAD_UP | PAD_DOWN));
     u16 confirm = PortMenu_ConfirmEast() ? PAD_CIRCLE : PAD_CROSS;
     u16 back = PortMenu_ConfirmEast() ? PAD_CROSS : PAD_CIRCLE;
     if (tap & (PAD_START | PAD_SELECT | back)) {
@@ -651,6 +687,8 @@ int MapHints_MapStep(void) {
     }
     if (tap & (PAD_L1 | PAD_R1)) {
         SelectPin(Next(tap & PAD_L1 ? -1 : 1));
+    } else if (dir) {
+        JumpPin(dir);
     } else if (!view.open && (tap & PAD_SQUARE)) { // west
         view.ask = false;
         SetHint();
@@ -686,13 +724,13 @@ const MapHintView* MapHints_View(void) {
     return &view;
 }
 
-static void PinTile(int x, int y, int size, int r, int g, int b) {
+static void PinTile(int x, int y, int w, int h, const u8* c) {
     TILE* tile = &g_CurrentBuffer->tiles[g_GpuUsage.tile++];
     SetTile(tile);
     SetSemiTrans(tile, false);
-    setRGB0(tile, r, g, b);
+    setRGB0(tile, c[0], c[1], c[2]);
     setXY0(tile, x, y);
-    setWH(tile, size, size);
+    setWH(tile, w, h);
     AddPrim(&g_CurrentBuffer->ot[OTSIZE - 1], tile);
 }
 
@@ -709,12 +747,21 @@ void MapHints_DrawMap(void) {
         if (!MapHints_PinRect(&g_FullMapView, h, &x, &y, &size)) {
             continue;
         }
-        if (g_GpuUsage.tile + 2 > MAX_TILE_COUNT) {
+        if (g_GpuUsage.tile + 4 > MAX_TILE_COUNT) {
             break;
         }
-        const u8* c = colors[h == view.pin && (g_MapCursorTimer & 16)
-                                 ? MAP_HINTS_KINDS : h->kind];
-        PinTile(x + k, y + k, size - 2 * k, c[0], c[1], c[2]);
-        PinTile(x, y, size, 16, 12, 32);
+        if (h == view.pin) { // a blinking square with a dark rim
+            static const u8 rim[] = {16, 12, 32};
+            const u8* c = colors[g_MapCursorTimer & 16 ? MAP_HINTS_KINDS
+                                                       : h->kind];
+            PinTile(x + k, y + k, size - 2 * k, size - 2 * k, c);
+            PinTile(x, y, size, size, rim);
+        } else { // an outline: the room keeps its map colour
+            const u8* c = colors[h->kind];
+            PinTile(x, y, size, k, c);
+            PinTile(x, y + size - k, size, k, c);
+            PinTile(x, y + k, k, size - 2 * k, c);
+            PinTile(x + size - k, y + k, k, size - 2 * k, c);
+        }
     }
 }

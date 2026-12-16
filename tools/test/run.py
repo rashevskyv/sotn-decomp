@@ -137,6 +137,10 @@ def t_full_map(_o):
 
 
 def t_map_hints(_o):
+    for name in ("port_menu.c", "map_hints.c"):  # one D-pad jump for both
+        with open(os.path.join(REPO, "src/pc", name), encoding="utf-8") as f:
+            text = f.read()
+        assert "FullMap_Jump(" in text and "FullMap_Arrows(" in text, name
     cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
     if not cc:
         raise Skip("no C compiler")

@@ -40,6 +40,7 @@ static struct {
 static int is_open, g_WarpMapCursor[3];
 static int viewer;
 static int MapHints_Busy(void) { return viewer; }
+static void MapHints_Follow(void) {}
 static int stick_x, stick_y;
 static void ReadStick(int right, int* x, int* y) {
     assert(right == 0); // the left stick pans
