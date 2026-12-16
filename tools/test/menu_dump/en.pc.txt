@@ -60,6 +60,7 @@ overlays	overlay	Room info	< Off >	The corner shows stage, room and cheats.
 overlays	music_overlay	Music overlay	< Off >	Bottom row: the track and its source.
 overlays	input_overlay	Button overlay	< Off >	Show pressed buttons in the lower left.
 overlays	hd_stats	HD stats	< Off >	Log frame times and HD counts.
+overlays	sound_rumble_panel	Sound/rumble panel	< Off >	SFX meters and source marks at the bottom.
 overlays	back	Back	-	Go back one page.
 balance	balance_set	Balance preset	< Saturn >	Load all values from the chosen set.
 balance	balance_sword_iframes	Sword hit delay	< Saturn >	Enemies stay invulnerable for 14 or 21 frames.
@@ -143,4 +144,3 @@ none	relic_toggle	Relic switch	< Modern >	The look of the relic switch.
 none	jp_cards	JP cards	< Extra >	JP familiar cards. Applies at the next start.
 none	relic_hint	Relic hint	< On >	A note when you pick up a new relic.
 none	hud_liquid	Liquid motion	< On >	The hearts liquid waves, foams and splashes.
-none	sound_rumble_panel	Sound/rumble panel	< Off >	SFX meters and source marks at the bottom.

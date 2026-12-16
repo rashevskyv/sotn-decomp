@@ -36,6 +36,7 @@ int g_Minimap = INI_DEFAULT_minimap;
 int g_MinimapSize = INI_DEFAULT_minimap_size;
 int g_MinimapX = INI_DEFAULT_minimap_x;
 int g_MinimapY = INI_DEFAULT_minimap_y;
+int g_MinimapV2 = INI_DEFAULT_minimap_v2;
 int g_HdTextures = INI_DEFAULT_hd_textures;
 int g_HdDump = INI_DEFAULT_hd_dump;
 int g_HdStats = INI_DEFAULT_hd_stats;
@@ -60,6 +61,7 @@ extern int g_AutoRecord;
 
 static const char* ini_path;
 static int ini_saw_glitch_ring, ini_saw_input_overlay;
+static int ini_saw_minimap; // bits: size, x, y, the marker
 
 typedef enum {
     INI_BOOL,
@@ -471,6 +473,10 @@ static void ReadLine(const char* line) {
             } else if (key->number == &g_InputOverlay) {
                 ini_saw_input_overlay = 1;
             }
+            ini_saw_minimap |= (key->number == &g_MinimapSize) |
+                               (key->number == &g_MinimapX) << 1 |
+                               (key->number == &g_MinimapY) << 2 |
+                               (key->number == &g_MinimapV2) << 3;
             ReadValue(key, SkipSpace(equals + 1));
             return;
         }
@@ -539,6 +545,7 @@ void PortIni_Load(const char* path) {
     g_InputOverlay = INI_DEFAULT_input_overlay;
     ini_saw_glitch_ring = 0;
     ini_saw_input_overlay = 0;
+    ini_saw_minimap = 0;
     legacy_balance = INI_DEFAULT_saturn_balance;
     g_BalanceSet = -1;
     g_BalanceToggles = INI_DEFAULT_balance_toggles;
@@ -562,6 +569,14 @@ void PortIni_Load(const char* path) {
     // sets input_overlay explicitly.
     if (ini_saw_glitch_ring && g_GlitchRing && !ini_saw_input_overlay) {
         g_InputOverlay = 1;
+    }
+    // Once: a sotn.ini from before minimap_v2 that still holds all three old
+    // built-in values (4x4, 0, 0) takes the new ones. Other values stay.
+    if (ini_saw_minimap == 7 && g_MinimapSize == 1 && !g_MinimapX &&
+        !g_MinimapY) {
+        g_MinimapSize = INI_DEFAULT_minimap_size;
+        g_MinimapX = INI_DEFAULT_minimap_x;
+        g_MinimapY = INI_DEFAULT_minimap_y;
     }
     if (g_BalanceSet < 0) {
         g_BalanceSet = legacy_balance < 0 ? default_balance_set

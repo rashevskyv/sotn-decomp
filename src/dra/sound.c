@@ -17,7 +17,7 @@
 #ifdef PLATFORM_PSYZ
 // The music overlay's bar: a music track is in its loop part (the intro and
 // the loop part can be as long as each other), and that of a paused one
-static u8 s_XaLooped, s_XaLoopedSaved[8];
+u8 s_XaLooped, s_XaLoopedSaved[8]; // not static: src/pc/rewind.c names them
 #endif
 
 u8 aPbav[] = {

@@ -249,6 +249,30 @@ static void TestInputOverlayMigration(const char* path) {
     remove(path);
 }
 
+extern int g_MinimapSize, g_MinimapX, g_MinimapY;
+static void TestMinimapMigration(const char* path) {
+    const char* old = "minimap_size = 4x4\nminimap_x = 0\nminimap_y = 0\n";
+    WriteSettings(path, old);
+    PortIni_Load(path);
+    assert(g_MinimapSize == 3 && g_MinimapX == -4 && g_MinimapY == 2);
+    // the marker is saved: the old values chosen again stay
+    PortIni_Save();
+    PortIni_Load(path);
+    assert(g_MinimapSize == 3 && g_MinimapX == -4 && g_MinimapY == 2);
+    g_MinimapSize = 1;
+    g_MinimapX = g_MinimapY = 0;
+    PortIni_Save();
+    PortIni_Load(path);
+    assert(g_MinimapSize == 1 && !g_MinimapX && !g_MinimapY);
+    WriteSettings(path, "minimap_size = 4x4\nminimap_x = 6\nminimap_y = 0\n");
+    PortIni_Load(path);
+    assert(g_MinimapSize == 1 && g_MinimapX == 6 && !g_MinimapY);
+    WriteSettings(path, "minimap_x = 0\nminimap_y = 0\n"); // not all three
+    PortIni_Load(path);
+    assert(!g_MinimapX && !g_MinimapY);
+    remove(path);
+}
+
 // menu.json "defaults": under sotn.ini, over the built-in values
 static int FileHas(const char* path, const char* line) {
     char text[256];
@@ -414,6 +438,7 @@ int main(int argc, char** argv) {
         CheckSaved(path, fixture, 1, NULL);
     TestBalanceMigration("balance.ini");
     TestInputOverlayMigration("input_overlay.ini");
+    TestMinimapMigration("minimap.ini");
 
         WriteSettings(
             path,
@@ -495,5 +520,6 @@ int main(int argc, char** argv) {
     CheckSaved(path, fixture, 1, NULL);
     TestBalanceMigration("balance.ini");
     TestInputOverlayMigration("input_overlay.ini");
+    TestMinimapMigration("minimap.ini");
     return 0;
 }

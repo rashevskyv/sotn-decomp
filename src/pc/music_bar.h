@@ -27,6 +27,41 @@ static inline void MusicBar_Layout(
     *head = MusicBar_X(p->pos, p->len, w - 1);
 }
 
+// The block in overlay units inside the view x0..x1, y0..y1: the text line,
+// and under it the bar with the times (times_w 0: no bar). head_w: the state
+// word and the separator; chars: of the title, cut to fit. lift: rows at the
+// bottom left free; min_x: keep right of this column while it fits. The
+// backdrop is x - 2, y - 2, w + 4, h - 1 and never leaves the view.
+typedef struct {
+    int x, y, w, h, chars, bar_w;
+} MusicBox;
+
+static inline MusicBox MusicBar_Box(
+    int x0, int y0, int x1, int y1, int lift, int min_x, int head_w,
+    int chars, int cell, int times_w) {
+    enum { MARGIN = 4, LINE = 12, TWO_LINES = 19, BAR_MIN = 100 };
+    const int avail = x1 - x0 - 2 * MARGIN;
+    const int fit = avail > head_w ? (avail - head_w) / cell : 0;
+    MusicBox box;
+    box.chars = chars < fit ? chars : fit;
+    box.w = head_w + box.chars * cell;
+    if (times_w && box.w < BAR_MIN + 4 + times_w) {
+        box.w = BAR_MIN + 4 + times_w;
+    }
+    box.w = box.w < avail ? box.w : avail;
+    box.bar_w = times_w ? box.w - 4 - times_w : 0;
+    box.h = times_w ? TWO_LINES : LINE;
+    box.y = y1 - lift - box.h + 2;
+    box.y = box.y > y0 + 2 ? box.y : y0 + 2;
+    box.x = (x0 + x1 - box.w) / 2;
+    if (box.x < min_x) {
+        const int max_x = x1 - MARGIN - box.w;
+        const int to = min_x < max_x ? min_x : max_x;
+        box.x = to > box.x ? to : box.x;
+    }
+    return box;
+}
+
 // "1:23/3:45"
 static inline void MusicBar_Times(
     const MusicProgress* p, char* out, size_t size) {

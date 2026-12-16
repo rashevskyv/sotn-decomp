@@ -60,16 +60,6 @@ for (const lang of ['en', 'uk', 'es']) {
     // Save to cloud sends every language: the shipped ones must not stop it with a warning
     ok(M.validateTr(file, doc).length === 0, `${lang}: ${JSON.stringify(M.validateTr(file, doc).slice(0, 3))}`);
     for (const id of Object.keys(doc.rows)) {
-      // Until the hint words ship, menu.json supplies this translation.
-      // The built-in English fallback is checked against both dumps above.
-      if (id === 'hint_add' && P.texts(doc, id).word < 0) {
-        const [label, help] = lang === 'uk'
-          ? ['Додати підказку тут', 'Зберігає знімок цього місця як мітку на мапі.']
-          : ['Añadir pista aquí', 'Guarda una imagen del lugar como marca.'];
-        assert.deepStrictEqual([...P.label(doc, id, lang, file)], P.cells([], lang, label));
-        assert.deepStrictEqual([...P.help(doc, id, lang, file)], P.cells([], lang, help));
-        continue;
-      }
       ok(P.toDump(lang, P.label(doc, id, lang, file)) === P.toDump(lang, P.label(doc, id, lang, null)), `${lang} ${id}: the shipped label differs from the port word`);
       ok(P.toDump(lang, P.help(doc, id, lang, file)) === P.toDump(lang, P.help(doc, id, lang, null)), `${lang} ${id}: the shipped help differs`);
     }

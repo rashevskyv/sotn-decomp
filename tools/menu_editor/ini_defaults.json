@@ -546,6 +546,17 @@
    "denied": false
   },
   {
+   "key": "minimap_v2",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Internal: the minimap defaults of this file are up to date.",
+   "denied": false
+  },
+  {
    "key": "overlay",
    "type": "int",
    "min": 0,

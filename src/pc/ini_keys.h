@@ -70,6 +70,7 @@
     CHOICE(minimap_size, g_MinimapSize, 3, DEFAULT, "Minimap size in map cells, width x height.", minimap_size_names, "5x3", "4x4", "7x5", "11x7") \
     NUMBER(minimap_x, g_MinimapX, -4, -400, 400, CLAMP, SAVE, "Move the minimap from the top right corner. Negative is left.") \
     NUMBER(minimap_y, g_MinimapY, 2, -400, 400, CLAMP, SAVE, "Move the minimap from the top right corner. Positive is down.") \
+    NUMBER(minimap_v2, g_MinimapV2, 1, 0, 1, BOOL, SAVE, "Internal: the minimap defaults of this file are up to date.") \
     NUMBER(overlay, g_OverlayOn, 0, 0, 1, BOOL, SAVE, "Show the stage, room, map cell, and cheat status.") \
     NUMBER(music_overlay, g_MusicOverlayOn, 0, 0, 1, BOOL, SAVE, "Show the playing music and its source in the bottom row.") \
     NUMBER(fps, g_FpsOn, 0, 0, 1, BOOL, SAVE, "Show frames per second.") \

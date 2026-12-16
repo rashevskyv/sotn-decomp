@@ -5399,28 +5399,20 @@ static int DrawMusicLine(int bottom_margin) {
     ViewRect(&x0, &y0, &x1, &y1);
     // "STATE - 30D [FLAC] Title": the fonts have no middle dot
     const int sw = Width(state), gap = 3 * CELL_W;
-    // the title is cut at the edge
-    const int fit = MAX((x1 - x0 - 8 - sw - gap) / CELL_W, 0);
-    if ((int)strlen(text) > fit) {
-        text[fit] = 0;
-    }
     MusicProgress p;
     const bool bar = MusicHall_Progress(&p);
     char times[16] = "";
-    int tw = 0, bw = 0, w = sw + gap + (int)strlen(text) * CELL_W;
     if (bar) {
         MusicBar_Times(&p, times, sizeof(times));
-        tw = (int)strlen(times) * CELL_W;
-        w = MIN(MAX(w, 100 + 4 + tw), x1 - x0 - 8);
-        bw = w - 4 - tw;
     }
-    const int h = bar ? LINE_H + 7 : LINE_H;
-    int x = (x0 + x1 - w) / 2;
-    const int y = y1 - bottom_margin - h + 2;
-    if (g_GameState == Game_Title) { // the button hints of the file list
-        x = MAX(x, MIN(92, x1 - w - 2));
-    }
-    const int lx = x + (w - sw - gap - (int)strlen(text) * CELL_W) / 2;
+    // on the file list the button hints are at the left
+    const MusicBox m = MusicBar_Box(
+        x0, y0, x1, y1, bottom_margin,
+        g_GameState == Game_MainMenu ? 92 : x0, sw + gap, (int)strlen(text),
+        CELL_W, (int)strlen(times) * CELL_W);
+    text[m.chars] = 0;
+    const int x = m.x, y = m.y, w = m.w, h = m.h, bw = m.bar_w;
+    const int lx = x + (w - sw - gap - m.chars * CELL_W) / 2;
     // text first: drawn on top (LIFO)
     Line(lx, y, state, 255, 255, 255);
     Text(lx + sw + CELL_W, y, "-", 255, 255, 255);
@@ -5430,17 +5422,36 @@ static int DrawMusicLine(int bottom_margin) {
         MusicBar_Layout(&p, bw, &a, &b, &head);
         const int by = y + 11;
         Text(x + bw + 4, by - 2, times, 200, 200, 200);
-        Rect(x + head, by - 1, 1, 6, 255, 255, 255);
-        Rect(x, by, a, 4, 80, 120, 220);              // intro
+        Rect(x + head, by - 1, 1, 7, 255, 255, 255);
+        Rect(x, by, a, 5, 80, 120, 220);              // intro
         if (b > a) {
-            Rect(x + a, by, b - a, 4, 70, 180, 90);   // loop
+            Rect(x + a, by, b - a, 5, 70, 180, 90);   // loop
         }
         if (bw > b) {
-            Rect(x + b, by, bw - b, 4, 100, 100, 100); // tail, not played
+            Rect(x + b, by, bw - b, 5, 100, 100, 100); // tail, not played
         }
     }
     Rect(x - 2, y - 2, w + 4, h - 1, 8, 8, 24);
     return h;
+}
+
+// temporary: why the main menu shows no music line. One stderr line a second,
+// there only, also with the overlay off
+static void LogMusicRow(int row) {
+    extern s16 g_PlayingXaBgmId;
+    extern u8 g_SeqPlayingId;
+    static int frames;
+    if (g_GameState != Game_MainMenu || frames++ % 60) {
+        return;
+    }
+    const char *source = "-", *title = NULL;
+    const int id = Music_Now(&source, &title);
+    fprintf(stderr,
+            "[musov] state %d step %d now %03X source %s title %s xa %d seq %d "
+            "playing %d overlay %d row %d tiles %d\n",
+            g_GameState, g_GameEngineStep, id, source, title ? title : "-",
+            g_PlayingXaBgmId, g_SeqPlayingId, Music_Playing(),
+            g_MusicOverlayOn, row, tile_count);
 }
 
 // lift: rows at the bottom that the box leaves free
@@ -5576,7 +5587,7 @@ static void DrawHintViewer(void) {
         if (v->total) {
             Clear(line);
             AddPadOf(line, PAD_L1), Add(line, "/"), AddPadOf(line, PAD_R1);
-            Add(line, " "), AddW(line, MAP_HINT_HINT, "Prev/next");
+            Add(line, " "), AddW(line, MAP_HINT_HINT, "Previous/next");
             Add(line, "  "), AddPadOf(line, confirm);
             Add(line, " "), AddW(line, MAP_HINT_VIEW, "Open");
             Line(x + 4, bar + LINE_H + 2, line, 255, 255, 64);
@@ -6782,7 +6793,7 @@ void PortMenu_Draw(OT_TYPE* ot) {
             int x0, y0, x1, y1, x, y, i;
             ViewRect(&x0, &y0, &x1, &y1);
             x = (x0 + x1) / 2 - 64;
-            y = y1 - 48 - (g_MusicOverlayOn ? LINE_H + 7 : 0);
+            y = y1 - 48 - s_MusicRows; // the row of the last frame
             for (i = 2 - g_GameOverItems; i < 2; i++) {
                 const int c = g_GameOverChoice == i ? 255 : 144;
                 Clear(line);
@@ -6816,17 +6827,9 @@ void PortMenu_Draw(OT_TYPE* ot) {
     const MapHintView* hints = is_open ? NULL : MapHints_View();
     const int hint_rows =
         !hints ? 0 : (hints->open || hints->total ? 2 : 1) * LINE_H;
-    const int first = tile_count;
     const int music_row = DrawMusicLine(bottom_margin + hint_rows);
-    // the port's map pages draw in map pixels (MapSpace): rescale the block
-    for (i = first; mapDisplayPixels && i < tile_count; i++) {
-        TILE* t = &tiles[tile_buf][i];
-        t->x0 = (t->x0 + map_cx) * map_m - map_cx;
-        t->y0 = (t->y0 + map_cy) * map_m - map_cy;
-        t->w *= map_m;
-        t->h *= map_m;
-    }
     s_MusicRows = music_row;
+    LogMusicRow(music_row);
     if (!is_open && !(ot && MoveList_Active())) {
         DrawOverlay(music_row ? bottom_margin + hint_rows + music_row : 0);
     }
