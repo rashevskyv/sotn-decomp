@@ -27,7 +27,11 @@ typedef struct {
     const size_t* ready;
     size_t frames;
     void* track;
+    const char* source; // the file format, for the music overlay
 } EnhancedPreview;
+// What the game plays now: 0 nothing, else the track id. *source is "PS1",
+// "Saturn" or the file format; *title is a Saturn title or NULL.
+int Music_Now(const char** source, const char** title);
 bool Music_EnhancedAvailable(const char* stem);
 EnhancedPreview Music_OpenEnhancedPreview(const char* stem, int id);
 void Music_CloseEnhancedPreview(EnhancedPreview* preview);

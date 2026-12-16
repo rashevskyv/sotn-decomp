@@ -4,6 +4,11 @@
 
 #ifdef PLATFORM_PSYZ
 #include <stdbool.h>
+#include <stddef.h>
+
+// The music overlay line without its state word: "30D [MP3] Marble Gallery",
+// of the Music Hall track, else of the game's music. false: nothing plays.
+bool MusicHall_OverlayText(char* out, size_t size);
 
 typedef enum MusicHallSource {
     MUSIC_HALL_UNAVAILABLE,

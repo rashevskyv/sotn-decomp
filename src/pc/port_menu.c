@@ -59,6 +59,7 @@
 #include <psyz/video.h>
 #include "room_stitch.h"
 #include "room_music.h"
+#include "music_hall.h"
 #include <psyz/cdroom.h>
 #ifndef __SWITCH__
 #ifdef _WIN32
@@ -3225,6 +3226,8 @@ enum {
     P_LANG_ES,
     P_JAPANESE, // 655: the JP voice set
     P_JP_CARDS, // 656: the Japanese familiar cards
+    P_STATE_ENHANCED = 689, // the music overlay's state, upper case
+    P_STATE_ORIGINAL,
 };
 #define LINE_MAX 64
 #define MARK_ESC 0xFE
@@ -5318,6 +5321,7 @@ static void DrawMap(void) {
 // ---- debug overlay ------------------------------------------------------------
 
 int g_OverlayOn = INI_DEFAULT_overlay, g_FpsOn = INI_DEFAULT_fps;
+int g_MusicOverlayOn = INI_DEFAULT_music_overlay;
 // show_loading_text off by default: too quick to read (owner, 2026-11-26)
 int g_SkipCdRooms = INI_DEFAULT_skip_cd_rooms;
 int g_ShowLoadingText = INI_DEFAULT_show_loading_text;
@@ -5384,7 +5388,37 @@ static void CountFps(void) {
 // its place and size come from the display alone, never from the game frame,
 // its aspect or the minimap (it draws over the minimap where they meet).
 int Wide_Canvas(int* x0, int* y0, int* x1, int* y1);
-static void DrawOverlay(void) {
+// The music overlay (music_overlay): what plays, on its own row above
+// bottom_margin. Returns the height it takes.
+static int DrawMusicLine(int bottom_margin) {
+    char text[64], state[LINE_MAX];
+    int x0, y0, x1, y1;
+    if (!g_MusicOverlayOn || !MusicHall_OverlayText(text, sizeof(text))) {
+        return 0;
+    }
+    Clear(state);
+    if (g_MusicFiles) {
+        AddW(state, P_STATE_ENHANCED, "ENHANCED");
+    } else {
+        AddW(state, P_STATE_ORIGINAL, "ORIGINAL");
+    }
+    ViewRect(&x0, &y0, &x1, &y1);
+    const int x = x0 + 4, y = y1 - bottom_margin - 10;
+    const int dot = x + Width(state) + 4, tx = dot + 6;
+    const int fit = (x1 - 2 - tx) / CELL_W; // the title is cut at the edge
+    if ((int)strlen(text) > fit) {
+        text[fit] = 0;
+    }
+    // text first: drawn on top (LIFO); the dot is in neither font
+    Line(x, y, state, 255, 255, 255);
+    Rect(dot, y + 3, 2, 2, 255, 255, 255);
+    Text(tx, y, text, 255, 255, 255);
+    Rect(x - 2, y - 2, tx + (int)strlen(text) * CELL_W - x + 3, 11, 8, 8, 24);
+    return LINE_H;
+}
+
+// lift: rows at the bottom that the box leaves free
+static void DrawOverlay(int lift) {
     char lines[6][40];
     u8 col[6][3];
     int n = 0, i, len, maxlen = 0, x0, y0, x1, y1;
@@ -5402,7 +5436,7 @@ static void DrawOverlay(void) {
                 g_StageId & STAGE_INVERTEDCASTLE_FLAG ? "Inverted" : "Normal");
         col[n][0] = col[n][1] = col[n][2] = 255;
         n++;
-        {
+        if (!g_MusicOverlayOn) { // else its own row says it
             s32 mid;
             const char* mf = Music_NowFile(&mid);
             if (*mf) {
@@ -5442,6 +5476,7 @@ static void DrawOverlay(void) {
         return;
     }
     ViewRect(&x0, &y0, &x1, &y1);
+    y1 -= lift;
     // text first: drawn on top (LIFO); 9 px lines, right aligned
     for (i = 0; i < n; i++) {
         len = strlen(lines[i]);
@@ -6740,17 +6775,20 @@ void PortMenu_Draw(OT_TYPE* ot) {
                               (hover ? LINE_H : 0) +
                               (notice ? (notice->folder[0] ? 34 : 16) : 0);
     // added first: the ordering table draws it last, over every other layer
+    int music_row = 0;
     if (!is_open && !(ot && MoveList_Active())) {
-        DrawOverlay();
+        music_row = DrawMusicLine(bottom_margin);
+        DrawOverlay(music_row ? bottom_margin + music_row : 0);
     }
     DrawGlitchNotice();
     DrawHintNotice();
     DrawRumbleTest();
     if (g_DebugAudioHaptic) {
-        DrawAudioHaptic(bottom_margin);
+        DrawAudioHaptic(bottom_margin + music_row);
     }
     if (g_InputOverlay && !MoveList_Active()) {
-        DrawInputOverlay(bottom_margin + (g_DebugAudioHaptic ? 12 : 0));
+        DrawInputOverlay(bottom_margin + music_row +
+                         (g_DebugAudioHaptic ? 12 : 0));
     }
     if (warp_hint && !is_open) { // the warp portal map: name and buttons
         char s[LINE_MAX];

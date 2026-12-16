@@ -73,7 +73,8 @@ typedef struct {
     short* pcm;
     SaturnStream* saturn;
     bool enhanced;
-    size_t ready, frames; // decoded frames (under the audio lock), allocated
+    const char* source; // "Saturn" or the file format, for the overlay
+    size_t ready, frames;// decoded frames (under the audio lock), allocated
     size_t start, loop_a, loop_b; // loops.txt; loop_b 0: no loop points
     size_t a, b;                  // as played: b 0 plays once
     int level;                    // gain in 1/256 (the XA's loudness)
@@ -201,8 +202,12 @@ void Music_SetLegacySaturnName(s16 track) { s_LegacyName = track; }
 static s32 s_NowId;
 static char s_NowStem[8];
 static const char* s_NowName = "";
+static const char* s_NowSource = "PS1";
 extern s16 g_PlayingXaBgmId;
-static void SetNow(s32 id, bool file) {
+// t: the file track that plays, NULL: the XA
+static void SetNow(s32 id, const Track* t) {
+    const bool file = t != NULL;
+    s_NowSource = t ? t->source : "PS1";
     const SaturnTrackFile* track =
         SaturnTrack(id == SATURN_LEGACY_STAGE_MUSIC ? s_LegacyName : id);
     s_NowId = id;
@@ -222,6 +227,26 @@ const char* Music_NowFile(s32* id) {
     }
     *id = s_NowId;
     return s_NowName;
+}
+
+int Music_Now(const char** source, const char** title) {
+    s32 id = s_NowId;
+    *source = s_NowSource;
+    *title = NULL;
+    if (s_LibrarianTrack) {
+        id = SATURN_LIBRARIAN_MUSIC;
+        *source = s_LibrarianTrack->source;
+    } else if (id == SATURN_LEGACY_STAGE_MUSIC) {
+        // XA sectors, but of the Saturn audio.cue (stage_saturn.c)
+        id = s_LegacyName;
+        *source = "Saturn";
+    }
+    // a Saturn id without its file plays a PS1 fallback: not its title
+    const SaturnTrackFile* track = SaturnTrack(id);
+    if (track && strcmp(*source, "PS1")) {
+        *title = track->title;
+    }
+    return id;
 }
 
 static int SDLCALL Decode(void* arg) {
@@ -358,6 +383,7 @@ static bool OpenSaturn(Track* t) {
         return false;
     }
     t->saturn = stream;
+    t->source = "Saturn";
     t->pcm = stream->pcm;
     t->frames = stream->frames;
     t->level = 256;
@@ -607,6 +633,8 @@ static Track* OpenEnhancedFile(
             t->loop_b ? "loop points" : "no loop points", t->level,
             (SDL_GetTicksNS() - t0) / 1e6);
     t->enhanced = true;
+    static const char* const formats[] = {"FLAC", "WAV", "OGG", "MP3"};
+    t->source = formats[format];
     return t;
 }
 
@@ -768,8 +796,8 @@ EnhancedPreview Music_OpenEnhancedPreview(const char* stem, int id) {
         free(track);
         return preview;
     }
-    return (
-        EnhancedPreview){track->pcm, TrackReady(track), track->frames, track};
+    return (EnhancedPreview){
+        track->pcm, TrackReady(track), track->frames, track, track->source};
 }
 
 void Music_CloseEnhancedPreview(EnhancedPreview* preview) {
@@ -791,7 +819,7 @@ s32 Music_Start(s32 id, s32 mode) {
     int i;
 
     Disarm();
-    SetNow(id, false);
+    SetNow(id, NULL);
     if (id < 0x340) {
         // CdSoundCommand4 empties the pause stack for these ids
         saved[0].track = saved[1].track = NULL;
@@ -843,7 +871,7 @@ s32 Music_Start(s32 id, s32 mode) {
     }
     Psyz_CdSetMusic(
         t->pcm, TrackReady(t), t->frames, t->start, t->a, t->b, XFADE);
-    SetNow(id, true);
+    SetNow(id, t);
     fprintf(stderr, "[music] %03X start at audio frame %u, mode %d: %s\n", id,
             Psyz_SpuTicks(), mode, t->b ? "loops" : "plays once");
     return (s32)((t->frames - t->start + 734) / 735);
@@ -907,6 +935,7 @@ bool Music_Playing(void) {
 s32 Music_Loop(void) {
     if (!Music_Playing()) {
         Disarm();
+        s_NowSource = "PS1";
         return 0;
     }
     Psyz_CdKeepMusic();
@@ -961,13 +990,13 @@ s32 Music_Resume(s32 slot) {
     if (slot < 0 || slot > 1 || !saved[slot].track) {
         Disarm();
         // the XA resumes: the game has put its id back (CdSoundStartXaPlayback)
-        SetNow(g_PlayingXaBgmId ? g_PlayingXaBgmId + 0x300 : 0, false);
+        SetNow(g_PlayingXaBgmId ? g_PlayingXaBgmId + 0x300 : 0, NULL);
         return 0;
     }
     t = saved[slot].track; // kept: the game repeats this step while busy
     Psyz_CdSetMusic(
         t->pcm, TrackReady(t), t->frames, saved[slot].pos, t->a, t->b, XFADE);
-    SetNow(t->id, true);
+    SetNow(t->id, t);
     fprintf(stderr, "[music] %03X resumed at %.3f s (slot %d)\n", t->id,
             (double)saved[slot].pos / RATE, slot);
     return 1;

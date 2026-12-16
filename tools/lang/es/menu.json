@@ -155,6 +155,8 @@
  "jp_cards.help": "Cartas japonesas. Al reiniciar.",
  "overlay": "Overlay",
  "overlay.help": "En la esquina: fase, sala y trucos.",
+ "music_overlay": "Panel de música",
+ "music_overlay.help": "Abajo: la pista y su origen.",
  "fps": "FPS",
  "fps.help": "En la esquina: imágenes por segundo.",
  "editor": "Editor",

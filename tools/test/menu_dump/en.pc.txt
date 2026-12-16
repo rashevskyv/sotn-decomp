@@ -50,6 +50,7 @@ cheats	cheat_max_level	Max level	< Off >	Alucard and familiars: level 99. Off do
 cheats	cheat_teleport	Teleport	-	Go to a chosen room of the castle.
 cheats	back	Back	-	Go back one page.
 developer	overlay	Overlay	< Off >	The corner shows stage, room and cheats.
+developer	music_overlay	Music overlay	< Off >	Bottom row: the track and its source.
 developer	fps	FPS	< Off >	The corner shows frames per second.
 developer	editor	Editor	< Off >	HTTP tile editor on port 8080.
 developer	room_stitch	Room stitch	< Off >	Adjacent rooms play as one wide room. A test.

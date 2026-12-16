@@ -98,6 +98,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `minimap_x` | int | `0` | -400–400 | Move the minimap from the top right corner. Negative is left. |
 | `minimap_y` | int | `0` | -400–400 | Move the minimap from the top right corner. Positive is down. |
 | `overlay` | int | `0` | 0–1 | Show the stage, room, map cell, and cheat status. |
+| `music_overlay` | int | `0` | 0–1 | Show the playing music and its source in the bottom row. |
 | `fps` | int | `0` | 0–1 | Show frames per second. |
 | `auto_recording` | int | `0` | 0–1 | Record input to recordings/rec1.bin at startup and keep four recordings. |
 | `hd_textures` | int | `1` | 0–1 | Replace original pictures with HD textures when available. |

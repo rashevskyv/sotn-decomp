@@ -16,6 +16,7 @@
 // Settings that live in the menu, overlay, replay, and PsyZ in the game.
 int g_MenuConfirm = INI_DEFAULT_menu_confirm;
 int g_OverlayOn = INI_DEFAULT_overlay, g_FpsOn = INI_DEFAULT_fps;
+int g_MusicOverlayOn = INI_DEFAULT_music_overlay;
 int g_WarpMapPick = INI_DEFAULT_warp_map;
 int g_SkipCdRooms = INI_DEFAULT_skip_cd_rooms;
 int g_ShowLoadingText = INI_DEFAULT_show_loading_text;

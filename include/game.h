@@ -1255,6 +1255,7 @@ extern int g_EditorOn;         // editor = 1 in sotn.ini, or --editor (PC)
 // Debug overlay (src/pc/port_menu.c): overlay = 1 shows the stage, room,
 // map cell and cheats in a corner; fps = 1 shows the frame rate.
 extern int g_OverlayOn, g_FpsOn;
+extern int g_MusicOverlayOn; // music_overlay = 1: the music row
 // sotn.ini skip_cd_rooms = 1 (default 0): a door into a CD loading room takes
 // the teleport on its far side at once (5087C.c). show_loading_text = 0: the
 // NOW LOADING word and logo stay hidden, the screen is black (game_handlers.c)
