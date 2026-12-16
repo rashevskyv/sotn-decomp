@@ -168,7 +168,7 @@ int Switch_Preflight(const char* base, int language, int romfs_ok, int logs_ok,
     if (report_ready && (f = fopen(path, "ab"))) {
         // Deep only with a problem to explain or a run that died while booting
         // (HOME then X after the first frame is not one).
-        int deep = checker || n ||
+        int deep = checker || shown_n ||
                    (previous_run.unclean && strcmp(previous_run.last_stage, "first_frame"));
         Preflight_WriteInventory(f, base, "sdmc:/atmosphere/crash_reports", language == 2,
                                  applet, romfs_ok, logs_ok, deep, &verdict);
