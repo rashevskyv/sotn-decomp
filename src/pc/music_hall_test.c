@@ -3,6 +3,7 @@
 // Modes: saturn, ps1 <sotn-xa.cue>, legacy, enhanced, quality <seconds>.
 #undef NDEBUG
 #include "music_hall.h"
+#include "saturn_music.h"
 #include "game.h"
 #include "sfx.h"
 #include <SDL3/SDL.h>
@@ -23,6 +24,7 @@ s32 g_PlayableCharacter;
 Entity g_Entities[TOTAL_ENTITY_COUNT];
 #endif
 s16 g_PlayingXaBgmId;
+u8 g_SeqPlayingId;
 s32 g_CurCdPos;
 s16 g_CdVolume;
 u8 g_MuteCd;
@@ -90,6 +92,26 @@ static void CheckStageMusic(void) {
     CdControl(CdlSetmode, &mode, NULL);
     CdDeMute();
 
+    { // the music overlay: no file, the XA plays, the Music Hall's title
+        char line[64];
+        const int files = g_MusicFiles;
+        g_MusicFiles = 0;
+        const s16 xa = g_PlayingXaBgmId;
+        g_PlayingXaBgmId = 0;
+        assert(!MusicHall_OverlayText(line, sizeof(line)));
+        assert(Music_Start(MU_PRAYER, 1) == 0);
+        assert(!MusicHall_OverlayText(line, sizeof(line))); // silence
+        g_PlayingXaBgmId = MU_PRAYER - 0x300;
+        assert(MusicHall_OverlayText(line, sizeof(line)));
+        assert(!strcmp(line, "332 [PS1] Prayer"));
+        g_PlayingXaBgmId = 0;
+        g_SeqPlayingId = MU_SEQ_LIBRARIAN & 0xFF;
+        assert(MusicHall_OverlayText(line, sizeof(line)));
+        assert(!strcmp(line, "202 [SEQ] Master Librarian"));
+        g_SeqPlayingId = 0;
+        g_PlayingXaBgmId = xa;
+        g_MusicFiles = files;
+    }
     for (size_t i = 0; i < SDL_arraysize(routes); i++) {
         s16 track = routes[i].id;
         assert(Music_SelectSaturn(track, MU_PRAYER));
@@ -98,6 +120,13 @@ static void CheckStageMusic(void) {
         assert(DecodeSomeAudio());
         s32 id;
         assert(!strcmp(Music_NowFile(&id), routes[i].title) && id == track);
+        char line[64], want[64]; // the music overlay
+        const char *source, *title;
+        assert(Music_Now(&source, &title) == track);
+        snprintf(want, sizeof(want), "%03X [%s] %s", track, source,
+                 routes[i].title);
+        assert(MusicHall_OverlayText(line, sizeof(line)));
+        assert(!strcmp(line, want) && strcmp(source, "PS1"));
         CdStop();
         printf("Gameplay audio %03X: %s\n", track, routes[i].title);
     }

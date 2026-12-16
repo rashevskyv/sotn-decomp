@@ -71,6 +71,7 @@
     NUMBER(minimap_x, g_MinimapX, 0, -400, 400, CLAMP, SAVE, "Move the minimap from the top right corner. Negative is left.") \
     NUMBER(minimap_y, g_MinimapY, 0, -400, 400, CLAMP, SAVE, "Move the minimap from the top right corner. Positive is down.") \
     NUMBER(overlay, g_OverlayOn, 0, 0, 1, BOOL, SAVE, "Show the stage, room, map cell, and cheat status.") \
+    NUMBER(music_overlay, g_MusicOverlayOn, 0, 0, 1, BOOL, SAVE, "Show the playing music and its source in the bottom row.") \
     NUMBER(fps, g_FpsOn, 0, 0, 1, BOOL, SAVE, "Show frames per second.") \
     NUMBER(auto_recording, g_AutoRecord, 0, 0, 1, BOOL, SAVE, "Record input to recordings/rec1.bin at startup and keep four recordings.") \
     NUMBER(hd_textures, g_HdTextures, 1, 0, 1, BOOL, SAVE, "Replace original pictures with HD textures when available.") \

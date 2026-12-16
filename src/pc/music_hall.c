@@ -91,6 +91,33 @@ static void EnhancedStem(const MusicHallTrack* track, char* stem, size_t size) {
     }
 }
 
+bool MusicHall_OverlayText(char* out, size_t size) {
+    char id[8];
+    const char* source;
+    const char* title = NULL;
+    if (s_Track) {
+        EnhancedStem(s_Track, id, sizeof(id));
+        source = s_Stream         ? "Saturn"
+                 : s_Enhanced.pcm ? s_Enhanced.source
+                                  : "PS1";
+        title = s_Track->english;
+    } else {
+        int now = Music_Now(&source, &title);
+        if (!now) {
+            return false;
+        }
+        snprintf(id, sizeof(id), "%03X", now);
+        for (int i = 0; !title && i < LEN(tracks); i++) {
+            if (tracks[i].ps1Id == now) {
+                title = tracks[i].english;
+            }
+        }
+    }
+    snprintf(out, size, "%s [%s]%s%s", id, source, title ? " " : "",
+             title ? title : "");
+    return true;
+}
+
 MusicHallSource MusicHall_GetSource(int number) {
     const MusicHallTrack* track = MusicHall_GetTrack(number);
     char legacy[256];

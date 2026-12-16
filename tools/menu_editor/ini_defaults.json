@@ -557,6 +557,17 @@
    "denied": false
   },
   {
+   "key": "music_overlay",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Show the playing music and its source in the bottom row.",
+   "denied": false
+  },
+  {
    "key": "fps",
    "type": "int",
    "min": 0,
