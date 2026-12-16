@@ -5422,7 +5422,7 @@ static int DrawMusicLine(int bottom_margin) {
         MusicBar_Layout(&p, bw, &a, &b, &head);
         const int by = y + 11;
         Text(x + bw + 4, by - 2, times, 200, 200, 200);
-        Rect(x + head, by - 1, 1, 7, 255, 255, 255);
+        Rect(x + head, by - 1, 1, 6, 255, 255, 255);
         Rect(x, by, a, 5, 80, 120, 220);              // intro
         if (b > a) {
             Rect(x + a, by, b - a, 5, 70, 180, 90);   // loop
