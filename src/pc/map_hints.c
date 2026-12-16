@@ -360,10 +360,11 @@ static void HookPresent(void) {
 
 // Called in the step that opens the map, before the map draws. clean: no screen
 // fade ran in this step. A main loop turn is: build the frame, present (VSync),
-// PutDispEnv, DrawOTag, PortMenu_Present. So the present of this turn shows the
-// frame of two turns ago, the next one of one turn ago, and the third one the
-// frame built now. The port overlay is the last one submitted, whatever the
-// frame: it stays empty until the copy (MapHints_Quiet).
+// PutDispEnv, DrawOTag, PortMenu_Present. So the present in a turn shows the
+// frame built one turn before: the present of this turn shows the previous
+// frame, the next one the frame built now. The port overlay is the last one
+// submitted, whatever the frame: it stays empty until the copy
+// (MapHints_Quiet).
 void MapHints_MapOpening(bool clean) {
     ReleaseShot();
     createdId = -1;
@@ -372,7 +373,7 @@ void MapHints_MapOpening(bool clean) {
     } else if (!Replay_IsPlaying() && !Rewind_Busy() && Here(&shot)) {
         CheckFolder();
         HookPresent();
-        shoot = 3;
+        shoot = 2;
     }
 }
 
@@ -478,6 +479,7 @@ static void OnPresent(void) {
             logged = true;
         }
         pictureW = 0;
+        loadedId = -1; // load the picture again
     }
 }
 
