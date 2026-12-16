@@ -5550,7 +5550,7 @@ static int HintLines(const MapHintView* v, char lines[HINT_LINES][LINE_MAX]) {
         AddPadOf(seg[n], back), Add(seg[n], " ");
         AddW(seg[n++], MAP_HINT_CANCEL, "cancel");
     } else {
-        if (!v->open) {
+        if (!v->open && v->can_set) {
             AddPadOf(seg[n], PAD_SQUARE), Add(seg[n], " ");
             AddW(seg[n++], MAP_HINT_NEW, "set hint");
         }
@@ -5582,7 +5582,7 @@ static int HintLines(const MapHintView* v, char lines[HINT_LINES][LINE_MAX]) {
         }
         AddCells(lines[k], uk ? seg[i] : NULL, seg[i]);
     }
-    return k + 1;
+    return n ? k + 1 : 0;
 }
 
 static int HintRows(const MapHintView* v) {
@@ -6962,7 +6962,9 @@ bool PortMenu_HasOverlay(void) { return tile_count > overlay_start; }
 // the frame size, canvas or 4:3 crop.
 void PortMenu_Present(void) {
     static bool submitted;
-    const bool overlay = PortMenu_HasOverlay();
+    // the room picture of a map hint: no port overlay until it is copied
+    const bool quiet = MapHints_Quiet();
+    const bool overlay = !quiet && PortMenu_HasOverlay();
     const int flash = Wide_PhotoFlash();
     if (!overlay && !flash && !submitted) {
         return;

@@ -295,6 +295,20 @@ static inline int MapHints_PinRect(
            py + s <= FULL_MAP_H - FULL_MAP_CLIP_INSET;
 }
 
+// The size of the GPU copy of a w x h frame: at most 432x240, aspect kept.
+static inline int MapHints_FitPicture(int w, int h, int* ow, int* oh) {
+    if (w < 1 || h < 1) {
+        return 0;
+    }
+    *oh = h < MAP_HINTS_PIC_H ? h : MAP_HINTS_PIC_H;
+    *ow = (int)(((long long)w * *oh + h / 2) / h);
+    if (*ow > MAP_HINTS_PIC_W) {
+        *ow = MAP_HINTS_PIC_W;
+        *oh = (int)((long long)h * MAP_HINTS_PIC_W / w);
+    }
+    return *ow > 0 && *oh > 0;
+}
+
 // Box filter with an integer factor: at least h/240 (rounded up, so the result
 // is at most 240 high), more if the result would be wider than 432.
 // rgb: 3 bytes per pixel, top row first. out: room for 432*240*4 bytes.
@@ -417,11 +431,12 @@ typedef struct {
 typedef struct {
     const MapHint* pin;
     int number, total;
-    bool open, ask;
+    bool open, ask, can_set; // can_set: a room picture waits
 } MapHintView;
 
 int MapHints_MapStep(void);
-void MapHints_MapOpening(void);
+void MapHints_MapOpening(bool clean);
+bool MapHints_Quiet(void);
 void MapHints_UncoverPin(int right, int bottom);
 bool MapHints_Busy(void);
 void MapHints_DrawMap(void);

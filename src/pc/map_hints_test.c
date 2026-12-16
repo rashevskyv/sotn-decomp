@@ -340,6 +340,15 @@ static void TestLayout(void) {
     assert(!MapHints_ViewerLayout(0, 0, 100, 100, 8, 0, 3, r, &cap, &bar));
 }
 
+static void TestFit(void) {
+    int w, h;
+    assert(MapHints_FitPicture(1280, 720, &w, &h) && w == 427 && h == 240);
+    assert(MapHints_FitPicture(960, 720, &w, &h) && w == 320 && h == 240);
+    assert(MapHints_FitPicture(2560, 1080, &w, &h) && w == 432 && h == 182);
+    assert(MapHints_FitPicture(320, 200, &w, &h) && w == 320 && h == 200);
+    assert(!MapHints_FitPicture(0, 720, &w, &h));
+}
+
 static void TestPreview(void) {
     int r[4];
     // 4:3 view: a third of the width decides
@@ -355,6 +364,7 @@ static void TestPreview(void) {
 }
 
 int main(void) {
+    TestFit();
     TestPreview();
     TestKeyAndLines();
     TestLimitAndIds();

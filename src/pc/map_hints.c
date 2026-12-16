@@ -29,6 +29,10 @@ static MapHint shot;
 static unsigned char room[MAP_HINTS_PIC_W * MAP_HINTS_PIC_H * 4];
 static int createdId = -1; // the pin made from the shot of this map opening
 static bool shotReady, uncover, requested, writable;
+// The copy of the room frame on the GPU, from map open to map close.
+static GLuint shotRb, shotFbo;
+static int shoot; // presents left until the frame of the map-open step shows
+static int loadedId = -1; // the pin whose picture the viewer holds
 static char folder[64];
 static unsigned char pixels[MAP_HINTS_PIC_W * MAP_HINTS_PIC_H * 4];
 static MapHintNotice notice;
@@ -78,6 +82,8 @@ static void CheckFolder(void) {
         }
         view = (MapHintView){0};
         shotReady = false;
+        shoot = 0;
+        loadedId = -1;
         strcpy(folder, dir);
         LoadIndex();
     }
@@ -205,20 +211,116 @@ static bool SavePicture(MapHint* h) {
     return false;
 }
 
-// Reads the displayed game frame into room[], shrunk; sets the sizes of *h.
-static bool Grab(MapHint* h) {
-    int w = 0, ht = 0;
-    PsyzRect p = Psyz_VideoGetPresentArea();
-    // Psyz blits the whole canvas into this rectangle, even when its
-    // edges are outside the window. Do not clip it to the display.
-    int width = p.ex - p.sx, height = p.ey - p.sy;
+static bool SetAspect(MapHint* h, int width, int height) {
     if (width <= 0 || height <= 0) {
         return false;
     }
     int gcd = MapHints_Gcd(width, height);
     h->aspect_w = width / gcd;
     h->aspect_h = height / gcd;
-    if (h->aspect_w > MAP_HINTS_ASPECT_MAX || h->aspect_h > MAP_HINTS_ASPECT_MAX) {
+    return h->aspect_w <= MAP_HINTS_ASPECT_MAX && h->aspect_h <= MAP_HINTS_ASPECT_MAX;
+}
+
+static void ReleaseShot(void) {
+    shoot = 0;
+    shotReady = false;
+    if (shotFbo) {
+        glDeleteFramebuffers(1, &shotFbo);
+        glDeleteRenderbuffers(1, &shotRb);
+        shotFbo = shotRb = 0;
+    }
+}
+
+// In the present callback: the window holds the frame before the swap. Scales
+// it into a small renderbuffer. No read to the CPU here.
+static void CopyShot(void) {
+    int winW, winH;
+    SDL_Window* window = SDL_GL_GetCurrentWindow();
+    if (!window || !SDL_GetWindowSizeInPixels(window, &winW, &winH)) {
+        return;
+    }
+    PsyzRect p = Psyz_VideoGetPresentArea();
+    if (!Wide_GetScale()) { // non-native paths fit the window (glitch_ring.c)
+        p = (PsyzRect){0, 0, winW, winH};
+    }
+    int x0 = p.sx > 0 ? p.sx : 0, x1 = p.ex < winW ? p.ex : winW;
+    int y0 = p.sy > 0 ? p.sy : 0, y1 = p.ey < winH ? p.ey : winH;
+    if (!SetAspect(&shot, x1 - x0, y1 - y0) ||
+        !MapHints_FitPicture(x1 - x0, y1 - y0, &shot.w, &shot.h)) {
+        return;
+    }
+    Uint64 start = SDL_GetTicksNS();
+    GLint read, draw, renderbuffer;
+    GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read);
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw);
+    glGetIntegerv(GL_RENDERBUFFER_BINDING, &renderbuffer);
+    glDisable(GL_SCISSOR_TEST);
+    while (glGetError() != GL_NO_ERROR) {
+    }
+    glGenRenderbuffers(1, &shotRb);
+    glGenFramebuffers(1, &shotFbo);
+    glBindRenderbuffer(GL_RENDERBUFFER, shotRb);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, shot.w, shot.h);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, shotFbo);
+    glFramebufferRenderbuffer(
+        GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, shotRb);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    bool complete = glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) ==
+                    GL_FRAMEBUFFER_COMPLETE;
+    if (complete) { // flipped: the read back gets the top row first
+        glBlitFramebuffer(x0, winH - y1, x1, winH - y0, 0, shot.h, shot.w, 0,
+                          GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    }
+    shotReady = complete && glGetError() == GL_NO_ERROR;
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)read);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)draw);
+    glBindRenderbuffer(GL_RENDERBUFFER, (GLuint)renderbuffer);
+    if (scissor) {
+        glEnable(GL_SCISSOR_TEST);
+    }
+    fprintf(stderr, "[hints] copy %dx%d -> %dx%d in %llu us, %s\n", x1 - x0,
+            y1 - y0, shot.w, shot.h,
+            (unsigned long long)((SDL_GetTicksNS() - start) / 1000),
+            shotReady ? "ok" : "failed");
+}
+
+// The copy into room[], for the PNG.
+static bool ReadShot(void) {
+    Uint64 start = SDL_GetTicks();
+    GLint read, pack, alignment, length;
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read);
+    glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &pack);
+    glGetIntegerv(GL_PACK_ALIGNMENT, &alignment);
+    glGetIntegerv(GL_PACK_ROW_LENGTH, &length);
+    while (glGetError() != GL_NO_ERROR) {
+    }
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, shotFbo);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+    glReadPixels(0, 0, shot.w, shot.h, GL_RGBA, GL_UNSIGNED_BYTE, room);
+    bool ok = glGetError() == GL_NO_ERROR;
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)read);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, (GLuint)pack);
+    glPixelStorei(GL_PACK_ALIGNMENT, alignment);
+    glPixelStorei(GL_PACK_ROW_LENGTH, length);
+    for (int i = 0; i < shot.w * shot.h; i++) {
+        room[i * 4 + 3] = 255; // the window's alpha is not the picture's
+    }
+    fprintf(stderr, "[hints] read %dx%d in %llu ms, %s\n", shot.w, shot.h,
+            (unsigned long long)(SDL_GetTicks() - start), ok ? "ok" : "failed");
+    return ok;
+}
+
+// A request from play: reads the displayed game frame into room[], shrunk;
+// sets the sizes of *h.
+static bool Grab(MapHint* h) {
+    int w = 0, ht = 0;
+    PsyzRect p = Psyz_VideoGetPresentArea();
+    // Psyz blits the whole canvas into this rectangle, even when its
+    // edges are outside the window. Do not clip it to the display.
+    if (!SetAspect(h, p.ex - p.sx, p.ey - p.sy)) {
         return false;
     }
     Uint64 start = SDL_GetTicks();
@@ -245,15 +347,36 @@ static bool Save(MapHint* h) {
     return saved;
 }
 
-// Called in the step that opens the map: the display still shows the room.
-void MapHints_MapOpening(void) {
-    shotReady = false;
-    createdId = -1;
-    if (!Replay_IsPlaying() && !Rewind_Busy() && Here(&shot)) {
-        CheckFolder();
-        shotReady = Grab(&shot);
+static void OnPresent(void);
+static PsyzOverlayFrameCB previousPresent;
+
+static void HookPresent(void) {
+    static bool hooked;
+    if (!hooked) {
+        previousPresent = Psyz_OverlayFrameCB(OnPresent);
+        hooked = true;
     }
 }
+
+// Called in the step that opens the map, before the map draws. clean: no screen
+// fade ran in this step. A main loop turn is: build the frame, present (VSync),
+// PutDispEnv, DrawOTag, PortMenu_Present. So the present of this turn shows the
+// frame of two turns ago, the next one of one turn ago, and the third one the
+// frame built now. The port overlay is the last one submitted, whatever the
+// frame: it stays empty until the copy (MapHints_Quiet).
+void MapHints_MapOpening(bool clean) {
+    ReleaseShot();
+    createdId = -1;
+    if (!clean) {
+        fprintf(stderr, "[hints] screen fade at map open, no picture\n");
+    } else if (!Replay_IsPlaying() && !Rewind_Busy() && Here(&shot)) {
+        CheckFolder();
+        HookPresent();
+        shoot = 3;
+    }
+}
+
+bool MapHints_Quiet(void) { return shoot > 0; }
 
 void MapHints_OnFrame(void) {
     if (g_GameState == Game_Play) {
@@ -262,7 +385,7 @@ void MapHints_OnFrame(void) {
     bool map = g_GameState == Game_Play && g_GameEngineStep == Engine_Map &&
                !Replay_IsPlaying() && !Rewind_Busy();
     if (!map) {
-        shotReady = false;
+        ReleaseShot();
         createdId = -1;
     }
     if (!map || g_WarpMapCursor[0]) {
@@ -282,14 +405,16 @@ void MapHints_OnFrame(void) {
 
 // The late overlay has already drawn the background and the two text lines.
 // Upload only the selected picture. Psyz still owns the context and bindings.
-static PsyzOverlayFrameCB previousPresent;
 static GLuint texture, framebuffer;
 static int pictureW, pictureH, dst[4], presents;
-static bool upload, registered;
+static bool upload;
 
 static void OnPresent(void) {
     if (previousPresent) {
         previousPresent();
+    }
+    if (shoot && !--shoot) {
+        CopyShot(); // before the preview blit
     }
     if (!presents || !view.pin || !pictureW || PortMenu_IsOpen()) {
         return;
@@ -365,10 +490,11 @@ void MapHints_SetPictureRect(int x, int y, int w, int h) {
 }
 
 static void LoadPicture(void) {
-    if (!registered) {
-        previousPresent = Psyz_OverlayFrameCB(OnPresent);
-        registered = true;
+    HookPresent();
+    if (view.pin->id == loadedId) {
+        return; // the texture or pixels[] hold it
     }
+    loadedId = view.pin->id;
     pictureW = presents = 0;
     char path[96];
     PicturePath(path, view.pin->id);
@@ -450,7 +576,10 @@ static void SetHint(void) {
             return;
         }
     }
-    if (!shotReady || !writable) {
+    if (!shotReady) {
+        return; // no picture of this opening: the bar does not offer it
+    }
+    if (!writable) {
         Failed();
         return;
     }
@@ -458,6 +587,10 @@ static void SetHint(void) {
         return;
     }
     RecordingWarning();
+    if (!ReadShot()) {
+        Failed();
+        return;
+    }
     MapHint h = shot;
     if (Save(&h)) {
         createdId = pins.hint[pins.count - 1].id;
@@ -538,6 +671,7 @@ const MapHintView* MapHints_View(void) {
     }
     view.total = 0;
     view.number = 1;
+    view.can_set = shotReady;
     for (int i = 0; i < pins.count; i++) {
         const MapHint* h = &pins.hint[i];
         if (h->inverted == g_FullMapView.inverted) {
