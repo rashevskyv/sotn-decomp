@@ -286,6 +286,10 @@ void LearnSpell(s32 spellId) {
 
     if ((g_Status.spellsLearnt & (1 << spellId)) == 0) {
         g_Status.spellsLearnt |= 1 << spellId;
+#ifdef PLATFORM_PSYZ
+        Learned_Show(
+            g_SpellDefs[spellId].name, g_SpellDefs[spellId].description);
+#endif
         for (i = 0; i < LEN(g_Status.spells); i++) {
             if (!g_Status.spells[i]) {
                 g_Status.spells[i] = spellId | 0x80;
