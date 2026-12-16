@@ -2423,13 +2423,13 @@ static void MenuDrawAttacks(MenuContext* ctx, int x, int y, int sep) {
 // the title, the two headings, the marks of hidden lines and the move rows
 static void DrawSpellMoves(MenuContext* ctx, s32 comboX) {
     const char* names[SPELL_MOVES] = {
-        SpellWord(733, _S("Paired move")),
-        SpellWord(734, _S("Arc move")),
-        SpellWord(735, _S("Charge move")),
+        SpellWord(733, _S("Paired weapons")),
+        SpellWord(734, _S("Arc strike")),
+        SpellWord(735, _S("Charge strike")),
     };
     const char* arrows[SPELL_MOVES] = {NULL, _S("↓↘→"), _S("←→")};
     const int arrowCount[SPELL_MOVES] = {0, 3, 2};
-    const char* moves = SpellWord(732, _S("Special moves"));
+    const char* moves = SpellWord(732, _S("Special weapon moves"));
     int top = SpellScroll();
     int lines = SpellLine(MenuSpellCount() - 1) + 1;
     int line;
@@ -2461,23 +2461,6 @@ static void DrawSpellMoves(MenuContext* ctx, s32 comboX) {
             x += 8;
         }
         MenuDrawAttacks(ctx, x, y, arrows[i] ? CH('/') : CH('+'));
-    }
-}
-
-// The text of a move in the info bar: up to two lines of menu cells (the 12x16
-// line of the spell texts holds one line only)
-static void DrawSpellMoveInfo(MenuContext* bar) {
-    int move = g_MenuNavigation.cursorSpells - D_801375DC;
-    s32 x = MENU_X(16, 40);
-
-    if (move == 0) {
-        MenuDrawStr(SpellWord(736, _S("Shield Rod or Mablung Sword in one")),
-                    x, 199, bar);
-        MenuDrawStr(SpellWord(737, _S("hand, a shield in the other. And more.")),
-                    x, 211, bar);
-    } else if (move > 0) {
-        MenuDrawStr(SpellWord(738, _S("Some weapons have a special move.")),
-                    x, 205, bar);
     }
 }
 #else
@@ -3645,11 +3628,6 @@ void MenuDraw(void) {
             break;
         case MENU_DG_INFO_BAR:
             func_800F5AE4(menu);
-#ifdef PLATFORM_PSYZ
-            if (g_MenuStep == MENU_STEP_SPELL) {
-                DrawSpellMoveInfo(menu);
-            }
-#endif
             break;
         case MENU_DG_RELICS:
             DrawRelicsMenu(menu);
@@ -3990,11 +3968,16 @@ void func_800F99B8(const char* str, u32 y, bool arg2) {
 #endif
 
 #ifdef PLATFORM_PSYZ
-// the 12x16 text of the spell under the cursor; a move has none
+// the text of the row under the cursor, drawn as an item description (one
+// line of 288 px; ua_items.json / es_items.json SHOP_DESC)
 static void SpellInfoText(void) {
+    int move = g_MenuNavigation.cursorSpells - D_801375DC;
     u8 id;
 
-    if (g_MenuNavigation.cursorSpells >= D_801375DC) {
+    if (move >= 0) {
+        ShowText(move == 0 ? LANG_SJIS("Shield Rod and a shield． And more pairs．")
+                           : LANG_SJIS("Some weapons have a special move．"),
+                 2);
         return;
     }
     id = g_Status.spells[g_MenuNavigation.cursorSpells];
@@ -6199,7 +6182,9 @@ block_4:
         SetFadeMode(FADE_FROM_BLACK);
         func_800F9808(2);
 #ifdef PLATFORM_PSYZ
-        if (g_MenuNavigation.cursorSpells < D_801375DC) // not a move
+        if (g_MenuNavigation.cursorSpells >= D_801375DC) { // a move
+            SpellInfoText();
+        } else
 #endif
         {
             id = g_Status.spells[g_MenuNavigation.cursorSpells];

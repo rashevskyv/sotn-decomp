@@ -1150,11 +1150,16 @@ def width_check():
         word = load_json_opt(lang_file("_port")).get(i)
         if word and len(word) > SPELL_NAME_CELLS:
             flag("hard", "port:" + i, f"move name {len(word)} cells > {SPELL_NAME_CELLS}")
-    # the heading of the moves and their two-line text in the info bar (menu cells)
-    for i in ("732", "736", "737", "738"):
-        word = load_json_opt(lang_file("_port")).get(i)
-        if word and len(word) > 38:
-            flag("hard", "port:" + i, f"{len(word)} cells > 38 of the 4:3 window")
+    # the heading of the moves (menu cells)
+    word = load_json_opt(lang_file("_port")).get("732")
+    if word and len(word) > 38:
+        flag("hard", "port:732", f"{len(word)} cells > 38 of the 4:3 window")
+    # the move texts in the info bar: one line, as an item description (SpellInfoText)
+    for en, text in load_json_opt(lang_file("_items")).get("SHOP_DESC", {}).items():
+        if en in ("Shield Rod and a shield． And more pairs．", "Some weapons have a special move．"):
+            w = bios_width(enc_bios(text)[0])
+            if w > 288:
+                flag("hard", "items:" + en, f"info bar {w} px > 288")
     return {"over": over, "checked": checked, "counts": counts}
 
 
