@@ -95,8 +95,9 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `editor` | int | `0` | 0–1 | Serve the tile editor without a password on port 8080. Use a trusted network. |
 | `minimap` | int | `0` | 0–1 | Show explored rooms in a corner minimap during play. |
 | `minimap_size` | enum | `11x7` | `5x3`, `4x4`, `7x5`, `11x7` | Minimap size in map cells, width x height. |
-| `minimap_x` | int | `0` | -400–400 | Move the minimap from the top right corner. Negative is left. |
-| `minimap_y` | int | `0` | -400–400 | Move the minimap from the top right corner. Positive is down. |
+| `minimap_x` | int | `-4` | -400–400 | Move the minimap from the top right corner. Negative is left. |
+| `minimap_y` | int | `2` | -400–400 | Move the minimap from the top right corner. Positive is down. |
+| `minimap_v2` | int | `1` | 0–1 | Internal: the minimap defaults of this file are up to date. |
 | `overlay` | int | `0` | 0–1 | Show the stage, room, map cell, and cheat status. |
 | `music_overlay` | int | `0` | 0–1 | Show the playing music and its source in the bottom row. |
 | `fps` | int | `0` | 0–1 | Show frames per second. |

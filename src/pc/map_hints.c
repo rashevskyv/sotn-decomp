@@ -447,10 +447,15 @@ int MapHints_MapStep(void) {
             return Request(true) ? 2 : 0;
         }
         view.ask = true;
-    } else if (!view.open && view.pin && (tap & confirm)) {
-        RecordingWarning();
-        view.open = true;
-        LoadPicture();
+    } else if (!view.open && (tap & confirm)) {
+        if (!view.pin) {
+            SelectPin(Next(1)); // the bar offers Open before any L1/R1
+        }
+        if (view.pin) {
+            RecordingWarning();
+            view.open = true;
+            LoadPicture();
+        }
     }
     return view.open;
 }

@@ -3147,6 +3147,8 @@ if(NOT CMAKE_CROSSCOMPILING)
         src/pc/equip_sort_test.c src/pc/equip_sort.c)
     add_executable(map_hints_test EXCLUDE_FROM_ALL
         src/pc/map_hints_test.c)
+    add_executable(music_bar_test EXCLUDE_FROM_ALL
+        src/pc/music_bar_test.c)
     add_executable(music_hall_layout_test EXCLUDE_FROM_ALL
         src/pc/music_hall_layout_test.c)
     add_executable(music_hall_test EXCLUDE_FROM_ALL

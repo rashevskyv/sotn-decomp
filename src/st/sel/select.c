@@ -1065,13 +1065,20 @@ void DrawNavigationTips(NavigationTips mode) {
 
     switch (mode) {
     case Tips_Generic:
-        SetPrimRect(prim, 0x20, 0xB0, 0x10, 0x10);
+#ifdef PLATFORM_PSYZ
+        // the file list: its labels start at 0x24 (func_801ADF94), so that
+        // long ones end before the save box; the marks stay left of them
+#define TIPS_GENERIC_X 0x10
+#else
+#define TIPS_GENERIC_X 0x20
+#endif
+        SetPrimRect(prim, TIPS_GENERIC_X, 0xB0, 0x10, 0x10);
         prim->drawMode = DRAW_DEFAULT;
         prim = prim->next;
-        SetPrimRect(prim, 0x20, 0xC0, 0x10, 0x10);
+        SetPrimRect(prim, TIPS_GENERIC_X, 0xC0, 0x10, 0x10);
         prim->drawMode = DRAW_DEFAULT;
         prim = prim->next;
-        SetPrimRect(prim, 0x20, 0xD0, 0x10, 0x10);
+        SetPrimRect(prim, TIPS_GENERIC_X, 0xD0, 0x10, 0x10);
         prim->drawMode = DRAW_DEFAULT;
         break;
 

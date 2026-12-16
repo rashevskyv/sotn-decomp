@@ -5,10 +5,17 @@
 #ifdef PLATFORM_PSYZ
 #include <stdbool.h>
 #include <stddef.h>
+#include "music_bar.h"
 
 // The music overlay line without its state word: "30D [MP3] Marble Gallery",
 // of the Music Hall track, else of the game's music. false: nothing plays.
 bool MusicHall_OverlayText(char* out, size_t size);
+// Where that track is, for the bar. false: not known, no bar.
+bool MusicHall_Progress(MusicProgress* out);
+// The game's music only (music.c)
+bool Music_Progress(MusicProgress* out);
+// The disc XA music by the game's own timers (dra/sound.c), in vsyncs
+bool CdSound_XaProgress(int id, int* pos, int* loopStart, int* len);
 
 typedef enum MusicHallSource {
     MUSIC_HALL_UNAVAILABLE,

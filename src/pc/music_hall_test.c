@@ -46,6 +46,13 @@ void MakeCdLoc(u32 address, CdlLOC* location) {
     location->sector = itob(address % 75);
 }
 
+// dra/sound.c: the XA timers
+bool CdSound_XaProgress(int id, int* pos, int* loopStart, int* len) {
+    (void)id;
+    *pos = 60, *loopStart = 120, *len = 600;
+    return g_PlayingXaBgmId != 0;
+}
+
 static void Tick(void) {
     if (titleCommand == SET_UNK_10) {
         g_PlayingXaBgmId = 0;

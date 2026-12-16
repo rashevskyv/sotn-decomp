@@ -14,6 +14,12 @@
 #include <string.h>
 #endif
 
+#ifdef PLATFORM_PSYZ
+// The music overlay's bar: a music track is in its loop part (the intro and
+// the loop part can be as long as each other), and that of a paused one
+u8 s_XaLooped, s_XaLoopedSaved[8]; // not static: src/pc/rewind.c names them
+#endif
+
 u8 aPbav[] = {
 #include GEN_VERSION(vh_0.h)
 };
@@ -157,6 +163,32 @@ s32 Cutscene_VoiceClip(s32* start) {
     }
     *start = D_8013AEF4;
     return D_8013AE90 - 20;
+}
+
+// Where the XA music `id` (0x300..) is, by the game's loop timers: in vsyncs
+// from the start of the intro, loopStart 0 for a track that plays once.
+bool CdSound_XaProgress(int id, int* pos, int* loopStart, int* len) {
+    const int cfg = id - 0x300;
+    if (!g_PlayingXaBgmId || cfg != g_PlayingXaBgmId) {
+        return false;
+    }
+    // 1: an intro, then the loop part (the next row); 2: plays once. Other
+    // rows are loop parts alone: their place in a track is not known
+    const u32 mode = g_XaMusicConfigs[cfg].unk230;
+    if (mode != 1 && mode != 2) {
+        return false;
+    }
+    const int intro = g_XaMusicConfigs[cfg].unk228;
+    const bool once = mode == 2;
+    const int loop = once ? 0 : g_XaMusicConfigs[cfg + 1].unk228;
+    const int part = s_XaLooped ? loop : intro;
+    const int timer = once ? D_8013AE90 - 20 : D_8013AE90;
+    int at = part - timer + (VSync(-1) - D_8013AEF4) * 1000 / 999;
+    at = at < 0 ? 0 : at > part ? part : at;
+    *pos = s_XaLooped ? intro + at : at;
+    *loopStart = once ? 0 : intro;
+    *len = intro + loop;
+    return *len > 0;
 }
 #endif
 
@@ -772,6 +804,9 @@ void CdSoundCommand4(void) {
         }
 #endif
         g_PlayingXaBgmId = g_CurrentXaConfigId;
+#ifdef PLATFORM_PSYZ
+        s_XaLooped = 0;
+#endif
         D_801390A0 = g_CdSoundCommandStep = 0;
         AdvanceCdSoundCommandQueue();
         break;
@@ -871,6 +906,9 @@ void CdSoundCommand6(void) {
         D_8013AE90 = g_XaMusicConfigs[D_8013845C + 1].unk228;
         SetReverbDepth(g_ReverbDepth);
         g_PlayingXaBgmId = D_8013845C;
+#ifdef PLATFORM_PSYZ
+        s_XaLooped = 1; // the read of the loop part
+#endif
         D_801390A0 = g_CdSoundCommandStep = 0;
         AdvanceCdSoundCommandQueue();
         break;
@@ -1207,6 +1245,7 @@ void CdSoundCommand12(void) {
     case 4:
 #ifdef PLATFORM_PSYZ
         Music_Save(g_CdSoundCommand16); // a music file keeps its position
+        s_XaLoopedSaved[g_CdSoundCommand16 & 7] = s_XaLooped;
 #endif
         g_CdSoundCommand16++;
         g_PlayingXaBgmId = 0;
@@ -1244,6 +1283,9 @@ void CdSoundStartXaPlayback(void) {
             D_8013B688[i] = D_8013B5F4[g_CdSoundCommand16 - 1].cdLoc[i];
         }
         g_PlayingXaBgmId = D_8013B5F4[g_CdSoundCommand16 - 1].unkc;
+#ifdef PLATFORM_PSYZ
+        s_XaLooped = s_XaLoopedSaved[(g_CdSoundCommand16 - 1) & 7];
+#endif
         g_XaMusicVolume = g_XaMusicConfigs[g_PlayingXaBgmId].volume;
         g_CdVolume = 0;
         SetCdVolume(0, 0, 0);
@@ -1391,6 +1433,7 @@ void func_80133FCC(void) {
         // the loop part follows the intro data with no seek: its timer starts
         // where the intro time ends, not at the frame that saw it end
         D_8013AEF4 = VSync(-1) - (D_8013B65C - D_8013AE90) * 999 / 1000;
+        s_XaLooped = 1;
 #endif
         D_8013AE90 = g_XaMusicConfigs[g_QueuedXaBgmId + 1].unk228;
 #ifdef PLATFORM_PSYZ

@@ -60,16 +60,6 @@ for (const lang of ['en', 'uk', 'es']) {
     // Save to cloud sends every language: the shipped ones must not stop it with a warning
     ok(M.validateTr(file, doc).length === 0, `${lang}: ${JSON.stringify(M.validateTr(file, doc).slice(0, 3))}`);
     for (const id of Object.keys(doc.rows)) {
-      // Until the hint words ship, menu.json supplies this translation.
-      // The built-in English fallback is checked against both dumps above.
-      if (id === 'hint_add' && P.texts(doc, id).word < 0) {
-        const [label, help] = lang === 'uk'
-          ? ['Додати підказку тут', 'Зберігає знімок цього місця як мітку на мапі.']
-          : ['Añadir pista aquí', 'Guarda una imagen del lugar como marca.'];
-        assert.deepStrictEqual([...P.label(doc, id, lang, file)], P.cells([], lang, label));
-        assert.deepStrictEqual([...P.help(doc, id, lang, file)], P.cells([], lang, help));
-        continue;
-      }
       ok(P.toDump(lang, P.label(doc, id, lang, file)) === P.toDump(lang, P.label(doc, id, lang, null)), `${lang} ${id}: the shipped label differs from the port word`);
       ok(P.toDump(lang, P.help(doc, id, lang, file)) === P.toDump(lang, P.help(doc, id, lang, null)), `${lang} ${id}: the shipped help differs`);
     }
@@ -93,13 +83,14 @@ for (const lang of ['en', 'uk', 'es']) {
   const val = (id, lang, plat) => P.toDump(lang, P.value(doc, id, lang, plat));
   ok(M.setDefault(doc, 'overlay', 'both', 1) === null && val('overlay', 'en', 'pc') === '< On >' && val('overlay', 'en', 'switch') === '< On >');
   ok(M.setDefault(doc, 'minimap', 'pc', 0) === null && val('minimap', 'en', 'pc') === '< Off >' && val('minimap', 'en', 'switch') === '< On >', 'the PC only');
-  ok(M.setDefault(doc, 'minimap_size', 'switch', '5x3') === null && val('minimap_size', 'en', 'switch') === '< 5x3 >' && val('minimap_size', 'en', 'pc') === '< 4x4 >');
+  ok(M.setDefault(doc, 'minimap_size', 'switch', '5x3') === null && val('minimap_size', 'en', 'switch') === '< 5x3 >' && val('minimap_size', 'en', 'pc') === '< 11x7 >');
   ok(M.setDefault(doc, 'stick_dead', 'both', 50) === null && val('stick_dead', 'en', 'pc') === '< 50% >', val('stick_dead', 'en', 'pc'));
   ok(val('overlay', 'uk', 'pc') !== P.toDump('uk', P.value(M.def(), 'overlay', 'uk', 'pc')), 'uk: the ON word of the pack');
   // the scene of the page draws them
   const qol = doc.cats.findIndex(c => c.id === 'qol');
+  ok(M.place(doc, 'minimap_size', qol, 0) === null); // not listed by default
   const line = plat => P.toDump('en', P.scene(doc, qol, { lang: 'en', plat }).rows.find(r => r.id === 'minimap_size').value);
-  ok(line('pc') === '< 4x4 >' && line('switch') === '< 5x3 >');
+  ok(line('pc') === '< 11x7 >' && line('switch') === '< 5x3 >');
   // scale follows ValScale for both built-in and changed defaults
   ok(val('scale', 'en', 'pc') === '< Max' && !P.value(doc, 'scale', 'en', 'pc').approx);
   ok(M.setDefault(doc, 'scale', 'pc', 3) === null && val('scale', 'en', 'pc') === '< 3 >' && !P.value(doc, 'scale', 'en', 'pc').approx && val('scale', 'en', 'switch') === '< Max', 'scale 3 on the PC only');
@@ -136,7 +127,7 @@ for (const lang of ['en', 'uk', 'es']) {
   const top = P.scene(doc, 0, { lang: 'en', plat: 'pc', sel: 0 });
   ok(top.n === 9 && !top.bar && top.vis === 9, 'top page: 9 rows, no bar');
   ok(top.box.h === 9 * 12 - 5 + 16&& top.box.x === Math.trunc((256 - top.box.w) / 2), JSON.stringify(top.box));
-  const dev = doc.cats.findIndex(c => c.id === 'developer');
+  const dev = doc.cats.findIndex(c => c.id === 'overlays');
   const bal = doc.cats.findIndex(c => c.id === 'balance');
   const d = P.scene(doc, bal, { lang: 'en', plat: 'pc', sel: 13 });
   ok(d.bar && d.vis === 11 && d.top === 3, 'the selected row scrolls into view: top ' + d.top);

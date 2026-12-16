@@ -529,8 +529,8 @@
    "min": -400,
    "max": 400,
    "extra": [],
-   "pc": 0,
-   "switch": 0,
+   "pc": -4,
+   "switch": -4,
    "description": "Move the minimap from the top right corner. Negative is left.",
    "denied": false
   },
@@ -540,9 +540,20 @@
    "min": -400,
    "max": 400,
    "extra": [],
-   "pc": 0,
-   "switch": 0,
+   "pc": 2,
+   "switch": 2,
    "description": "Move the minimap from the top right corner. Positive is down.",
+   "denied": false
+  },
+  {
+   "key": "minimap_v2",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Internal: the minimap defaults of this file are up to date.",
    "denied": false
   },
   {
