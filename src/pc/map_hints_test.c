@@ -363,7 +363,38 @@ static void TestPreview(void) {
     assert(!MapHints_PreviewRect(0, 0, 2, 2, 4, 3, r));
 }
 
+// The D-pad jump shared by the warp map and the hints.
+static void TestJump(void) {
+    // the warp rooms of the normal castle (port_menu.c warp_cell_n)
+    static const short warp[][2] = {{0x0F, 0x26}, {0x23, 0x2C}, {0x3B, 0x11},
+                                    {0x28, 0x0C}, {0x25, 0x15}, {0x02, 0x2D}};
+    assert(FullMap_Jump(warp, 6, 0x0F, 0x26, 1, 0) == 1);   // right
+    assert(FullMap_Jump(warp, 6, 0x0F, 0x26, -1, 0) == 5);  // left
+    assert(FullMap_Jump(warp, 6, 0x25, 0x15, 0, -1) == 3);  // up
+    assert(FullMap_Jump(warp, 6, 0x25, 0x15, 0, 1) == 1);   // down
+    assert(FullMap_Jump(warp, 6, 0x02, 0x2D, -1, 0) == -1); // stays
+    // the main axis first, though the other one is nearer
+    static const short two[][2] = {{11, 15}, {20, 10}};
+    assert(FullMap_Jump(two, 2, 10, 10, 1, 0) == 1);
+    assert(FullMap_Jump(two, 1, 10, 10, 1, 0) == 0); // else any on that side
+    assert(FullMap_Jump(two, 0, 10, 10, 1, 0) == -1);
+    // the own cell is on no side; equal cells: the first
+    static const short same[][2] = {{5, 5}, {7, 5}, {7, 5}};
+    assert(FullMap_Jump(same, 3, 5, 5, 1, 0) == 1);
+    assert(FullMap_Jump(same, 1, 5, 5, 1, 0) == -1);
+
+    FullMapArrows a = {0};
+    assert(!FullMap_Arrows(&a, 4) && !FullMap_Arrows(&a, 4)); // held at open
+    assert(!FullMap_Arrows(&a, 0));
+    assert(FullMap_Arrows(&a, 4) == 4);
+    for (int i = 1; i <= 40; i++) {
+        unsigned want = i == 24 || i == 32 || i == 40 ? 4u : 0u;
+        assert(FullMap_Arrows(&a, 4) == want);
+    }
+}
+
 int main(void) {
+    TestJump();
     TestFit();
     TestPreview();
     TestKeyAndLines();

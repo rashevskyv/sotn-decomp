@@ -892,9 +892,14 @@ FullMapView g_FullMapView = {.scale = FULL_MAP_ONE};
 static void ZoomFullMap(int direction) {
     int previousScale = g_FullMapView.scale;
     FullMap_Zoom(&g_FullMapView, direction);
-    if (g_FullMapView.scale != previousScale && g_WarpMapCursor[0]) {
+    if (g_FullMapView.scale == previousScale) {
+        return;
+    }
+    if (g_WarpMapCursor[0]) {
         FullMap_FollowRoom(
             &g_FullMapView, g_WarpMapCursor[1], g_WarpMapCursor[2]);
+    } else {
+        MapHints_Follow();
     }
 }
 
@@ -5560,7 +5565,7 @@ static int HintLines(const MapHintView* v, char lines[HINT_LINES][LINE_MAX]) {
         }
         if (v->total) {
             AddPadOf(seg[n], PAD_L1), Add(seg[n], "/");
-            AddPadOf(seg[n], PAD_R1);
+            AddPadOf(seg[n], PAD_R1), Add(seg[n], " \x0B"); // and the D-pad
             if (!v->open) { // the viewer keeps its rows for the picture
                 Add(seg[n], " ");
                 AddW(seg[n], MAP_HINT_HINT, "prev/next");
@@ -6021,7 +6026,7 @@ static const s16 warp_cell_n[6][2] = {{0x0F, 0x26}, {0x23, 0x2C}, {0x3B, 0x11},
 static const s16 warp_cell_r[5][2] = {
     {0x30, 0x19}, {0x1C, 0x13}, {0x04, 0x2E}, {0x17, 0x33}, {0x1A, 0x2A}};
 static int warp_cur;
-static int warp_arm; // 0 until every arrow is released after the map opened
+static FullMapArrows warp_arrows; // zeroed when the map opens
 static int warp_inv; // the map of this portal: the inverted castle
 
 #define WARP_COUNT() (warp_inv ? LEN(warp_cell_r) : LEN(warp_cell_n))
@@ -6073,7 +6078,7 @@ static int WarpZone(int room) {
 int PortMenu_WarpOpen(int here) {
     int r, open = 0, other = -1;
     warp_inv = (g_StageId & STAGE_INVERTEDCASTLE_FLAG) != 0;
-    warp_arm = 0;
+    warp_arrows = (FullMapArrows){0};
     warp_click = -1;
     warp_cancel = 0;
     if (here < 0 || here >= WARP_COUNT()) {
@@ -6104,60 +6109,26 @@ int PortMenu_WarpOpen(int here) {
     return 1;
 }
 
-// D-pad arrows: a new press, then a repeat after 24 frames every 8.
-static u32 WarpArrows(void) {
-    static u16 prev;
-    static int held;
-    u16 now = g_pads[0].pressed & (PAD_LEFT | PAD_RIGHT | PAD_UP | PAD_DOWN);
-    u16 hit;
-    if (!warp_arm) { // the UP that opened the map is still held
-        prev = now;
-        held = 0;
-        warp_arm = now == 0;
-        return 0;
-    }
-    hit = now & ~prev;
-    held = now && now == prev ? held + 1 : 0;
-    if (held >= 24 && (held - 24) % 8 == 0) {
-        hit = now;
-    }
-    prev = now;
-    return hit;
-}
-
 // The arrows move the cursor over the map: to the nearest room (this portal
-// room or an open one) in that direction, first among those whose main axis is
-// the arrow's, else any room on that side; none: stay.
+// room or an open one) in that direction (FullMap_Jump); none: stay.
 static long long jump_tick = -1000; // ms of the last arrow jump
 static void WarpMove(u32 dir) {
-    int r, best = -1, bestd = 0, pass;
-    int cx = WARP_CELL(warp_cur)[0], cy = WARP_CELL(warp_cur)[1];
-    for (pass = 0; pass < 2 && best < 0; pass++) {
-        for (r = 0; r < WARP_COUNT(); r++) {
-            int dx = WARP_CELL(r)[0] - cx, dy = WARP_CELL(r)[1] - cy;
-            int d, p, dist;
-            if (r == warp_cur || (r != warp_here && !WarpOpen(r))) {
-                continue;
-            }
-            if (dir & PAD_LEFT) {
-                d = -dx, p = dy;
-            } else if (dir & PAD_RIGHT) {
-                d = dx, p = dy;
-            } else if (dir & PAD_UP) {
-                d = -dy, p = dx;
-            } else {
-                d = dy, p = dx;
-            }
-            if (d <= 0 || (pass == 0 && abs(p) > d)) {
-                continue;
-            }
-            dist = dx * dx + dy * dy;
-            if (best < 0 || dist < bestd) {
-                best = r, bestd = dist;
-            }
+    short cell[LEN(warp_cell_n)][2];
+    int room[LEN(warp_cell_n)];
+    int r, best, n = 0;
+    int ux = dir & PAD_LEFT ? -1 : dir & PAD_RIGHT ? 1 : 0;
+    int uy = ux ? 0 : dir & PAD_UP ? -1 : 1;
+    for (r = 0; r < WARP_COUNT(); r++) {
+        if (r == warp_here || WarpOpen(r)) {
+            cell[n][0] = WARP_CELL(r)[0];
+            cell[n][1] = WARP_CELL(r)[1];
+            room[n++] = r;
         }
     }
+    best = FullMap_Jump(cell, n, WARP_CELL(warp_cur)[0],
+                        WARP_CELL(warp_cur)[1], ux, uy);
     if (best >= 0) {
+        best = room[best];
         warp_cur = best;
         FullMap_FollowRoom(&g_FullMapView, WARP_CELL(best)[0], WARP_CELL(best)[1]);
         jump_tick = SDL_GetTicks(); // a resting mouse must not undo the jump
@@ -6242,7 +6213,10 @@ static int WarpPointer(int n, const int* x, const int* y, int cancel) {
 // Each frame while the map is open: -1 still open, -2 backed out, else the
 // room picked (the map closes). The cursor starts on this portal room.
 int PortMenu_WarpPick(int here) {
-    u32 tap = g_pads[0].tapped, dir = WarpArrows();
+    u32 tap = g_pads[0].tapped;
+    u32 dir = FullMap_Arrows(
+        &warp_arrows,
+        g_pads[0].pressed & (PAD_LEFT | PAD_RIGHT | PAD_UP | PAD_DOWN));
     int res = -1;
     int east = PortMenu_ConfirmEast();
     if (g_GameEngineStep != Engine_Map) { // START or SELECT closed it

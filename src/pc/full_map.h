@@ -155,6 +155,53 @@ static inline void FullMap_FollowRoom(FullMapView* v, int cx, int cy) {
     FullMap_Pan(v, dx, dy);
 }
 
+// The D-pad jump between places on the map (warp portals, hints). cell: n
+// cells x, y; (ux, uy): the arrow, one of them 0. The nearest cell in that
+// direction, first among those whose main axis is the arrow's, else any on
+// that side; -1: none. A cell at (cx, cy) is on no side.
+static inline int FullMap_Jump(
+    const short (*cell)[2], int n, int cx, int cy, int ux, int uy) {
+    int best = -1, bestd = 0;
+    for (int pass = 0; pass < 2 && best < 0; pass++) {
+        for (int i = 0; i < n; i++) {
+            int dx = cell[i][0] - cx, dy = cell[i][1] - cy;
+            int d = dx * ux + dy * uy, p = ux ? dy : dx;
+            int dist = dx * dx + dy * dy;
+            if (d <= 0 || (pass == 0 && p * p > d * d)) {
+                continue;
+            }
+            if (best < 0 || dist < bestd) {
+                best = i, bestd = dist;
+            }
+        }
+    }
+    return best;
+}
+
+// The arrows of those jumps: a new press, then a repeat after 24 frames every
+// 8. now: the arrow bits held. A zeroed state ignores arrows until all are
+// released (the press that opened the map).
+typedef struct FullMapArrows {
+    unsigned prev;
+    int held, armed;
+} FullMapArrows;
+
+static inline unsigned FullMap_Arrows(FullMapArrows* a, unsigned now) {
+    if (!a->armed) {
+        a->prev = now;
+        a->held = 0;
+        a->armed = now == 0;
+        return 0;
+    }
+    unsigned hit = now & ~a->prev;
+    a->held = now && now == a->prev ? a->held + 1 : 0;
+    if (a->held >= 24 && (a->held - 24) % 8 == 0) {
+        hit = now;
+    }
+    a->prev = now;
+    return hit;
+}
+
 extern FullMapView g_FullMapView;
 void FullMap_Input(void);
 

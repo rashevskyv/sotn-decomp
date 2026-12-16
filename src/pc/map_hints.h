@@ -440,6 +440,7 @@ bool MapHints_Quiet(void);
 void MapHints_UncoverPin(int right, int bottom);
 bool MapHints_Busy(void);
 void MapHints_DrawMap(void);
+void MapHints_Follow(void); // the map zoomed: keep the selected pin in view
 const MapHintView* MapHints_View(void);
 void MapHints_SetPictureRect(int x, int y, int w, int h);
 void MapHints_OnFrame(void);
