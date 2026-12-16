@@ -475,7 +475,6 @@ static bool ApplyInitChunk(FILE* f, unsigned length) {
     g_Timer = scalars.timer;
     g_DebugPlayer = scalars.debugPlayer;
     g_UseDisk = scalars.useDisk;
-    MapHints_NewPlaythrough(); // a recording shows nobody's map hints
 
     if (fread(&blobSize, sizeof(blobSize), 1, f) != 1) {
         goto fail;
@@ -491,6 +490,10 @@ static bool ApplyInitChunk(FILE* f, unsigned length) {
                fread(&g_Status, blobSize, 1, f) != 1) {
         goto fail;
     }
+
+    // after the status (the old format zeroes the id): a recording shows
+    // nobody's map hints
+    MapHints_NewPlaythrough();
 
     if (fread(&blobSize, sizeof(blobSize), 1, f) != 1 ||
         blobSize != sizeof(g_CastleMap)) {
