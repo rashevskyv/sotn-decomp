@@ -136,7 +136,7 @@ for (const lang of ['en', 'uk', 'es']) {
   const top = P.scene(doc, 0, { lang: 'en', plat: 'pc', sel: 0 });
   ok(top.n === 9 && !top.bar && top.vis === 9, 'top page: 9 rows, no bar');
   ok(top.box.h === 9 * 12 - 5 + 16&& top.box.x === Math.trunc((256 - top.box.w) / 2), JSON.stringify(top.box));
-  const dev = doc.cats.findIndex(c => c.id === 'developer');
+  const dev = doc.cats.findIndex(c => c.id === 'overlays');
   const bal = doc.cats.findIndex(c => c.id === 'balance');
   const d = P.scene(doc, bal, { lang: 'en', plat: 'pc', sel: 13 });
   ok(d.bar && d.vis === 11 && d.top === 3, 'the selected row scrolls into view: top ' + d.top);

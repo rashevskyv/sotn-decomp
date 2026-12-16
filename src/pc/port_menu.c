@@ -244,7 +244,6 @@ static void ActCheats(int it);
 static void ActKeys(int it);
 static void ActBack(int it);
 static void ActGlitchSave(int it);
-static void ActHintAdd(int it);
 static void ActRumbleTest(int it);
 static void ActClose(int it);
 static void ActTwoPress(int it);
@@ -301,7 +300,6 @@ static const MenuHandler handlers[] = {
     {"back", NULL, NULL, ActBack},
     {"close", NULL, NULL, ActClose},
     {"glitch_save", NULL, NULL, ActGlitchSave},
-    {"hint_add", NULL, NULL, ActHintAdd},
     {"rumble_test", NULL, NULL, ActRumbleTest},
     {"restart", NULL, NULL, ActTwoPress, 0, ROLE_RESTART},
     {"exit", NULL, NULL, ActTwoPress, 0, ROLE_EXIT},
@@ -2407,12 +2405,6 @@ static void ActKeys(int it) {
 static void ActBack(int it) {
     (void)it;
     CatBack();
-}
-
-static void ActHintAdd(int it) {
-    (void)it;
-    MapHints_Request();
-    Close();
 }
 
 static void ActGlitchSave(int it) {
@@ -5529,27 +5521,34 @@ static void DrawHintViewer(void) {
         Line(x + 4, caption + 2, line, 255, 255, 255);
     }
     Clear(line);
-    if (!v->open) {
-        AddPadOf(line, PAD_SQUARE), Add(line, " "), AddW(line, MAP_HINT_NEW, "New");
-    }
-    if (v->ask) {
-        AddW(line, MAP_HINT_ASK, "Delete?");
-    } else if (v->total) {
-        if (!v->open) Add(line, "  ");
-        AddPadOf(line, PAD_L1), Add(line, "/"), AddPadOf(line, PAD_R1);
-        Add(line, " "), AddW(line, MAP_HINT_HINT, "Hint");
-    }
+    int top = y;
     if (v->open) {
+        // the marks alone: the three labels do not fit a 4:3 view
+        if (v->ask) {
+            AddW(line, MAP_HINT_ASK, "Delete?");
+        } else {
+            AddPadOf(line, PAD_L1), Add(line, "/"), AddPadOf(line, PAD_R1);
+        }
         Add(line, "  "), AddPadOf(line, v->ask ? confirm : PAD_SQUARE);
         Add(line, " "), AddW(line, MAP_HINT_DELETE, "Delete");
         Add(line, "  "), AddPadOf(line, back);
         Add(line, " "), AddW(line, MAP_HINT_CLOSE, "Close");
-    } else if (v->total) {
-        Add(line, "  "), AddPadOf(line, confirm);
-        Add(line, " "), AddW(line, MAP_HINT_VIEW, "View");
+        Line(x + 4, bar + 2, line, 255, 255, 64);
+    } else {
+        // on the map: making a hint, always; the pins, when there are some
+        top = bar = bottom - (v->total ? 2 : 1) * LINE_H;
+        AddPadOf(line, PAD_SQUARE), Add(line, " ");
+        AddW(line, MAP_HINT_NEW, "Hint: save room picture");
+        Line(x + 4, bar + 2, line, 255, 255, 64);
+        if (v->total) {
+            Clear(line);
+            AddPadOf(line, PAD_L1), Add(line, "/"), AddPadOf(line, PAD_R1);
+            Add(line, " "), AddW(line, MAP_HINT_HINT, "Prev/next");
+            Add(line, "  "), AddPadOf(line, confirm);
+            Add(line, " "), AddW(line, MAP_HINT_VIEW, "Open");
+            Line(x + 4, bar + LINE_H + 2, line, 255, 255, 64);
+        }
     }
-    Line(x + 4, bar + 2, line, 255, 255, 64);
-    int top = v->open ? y : bar;
     Rect(x, top, right - x, bottom - top, 8, 8, 24);
 }
 
@@ -5875,7 +5874,9 @@ static void DrawHintNotice(void) {
     int x, y, right, bottom;
     ViewRect(&x, &y, &right, &bottom);
     const GlitchNotice* g = GlitchRing_Notice();
-    y = bottom - 14 - (g ? (g->folder[0] ? 3 : 1) : !!MapHints_View()) * LINE_H;
+    const MapHintView* v = MapHints_View(); // lines of the map bar below
+    const int bar = !v ? 0 : v->open || v->total ? 2 : 1;
+    y = bottom - 14 - (g ? (g->folder[0] ? 3 : 1) : bar) * LINE_H;
     char line[LINE_MAX];
     Clear(line), AddW(line, n->word, n->message);
     Line(x + 4, y, line, 255, 255, 64);
