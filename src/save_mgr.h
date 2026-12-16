@@ -696,6 +696,15 @@ void StoreSaveData(SaveData* save, s32 block, s32 cardIcon) {
 #endif
     *dstNav = g_MenuNavigation;
 #ifdef PLATFORM_PSYZ
+    // port: the cursor of the spells screen also goes over the special moves;
+    // PS1 and older builds read spells[cursor], so save a spell row only
+    for (i = 0; i < NUM_SPELLS && (g_Status.spells[i] & SPELL_FLAG_KNOWN); i++) {
+    }
+    if ((u32)dstNav->cursorSpells >= (u32)i) {
+        dstNav->cursorSpells = 0;
+    }
+#endif
+#ifdef PLATFORM_PSYZ
     if (dstNav->cursorEquip >= NUM_ITEM_SLOTS) { // the Pocket row: not in old saves
         dstNav->cursorEquip = 0;
     }

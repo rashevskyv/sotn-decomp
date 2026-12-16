@@ -6356,7 +6356,6 @@ static void DrawQueued(OT_TYPE* ot) {
     queued_count = 0;
 }
 
-#include "woodland_spell.h"
 #include <maria_balance.h>
 #include "move_list.h"
 
@@ -6577,17 +6576,13 @@ static int MoveRow(int at, int y, bool draw) {
     const Move* move = &move_lists[player].moves[at];
     const MoveStats stats = move_lists[player].stats(move->stats);
     const MoveCols c = MoveColumns(at);
-    char alucard[] = {g_Settings.buttonConfig[0] + 1, '+',
-                      g_Settings.buttonConfig[1] + 1, 0};
-    const char* input =
-        player == PLAYER_ALUCARD ? alucard : MoveInput(move);
+    const char* input = MoveInput(move);
     const int name = MoveName(0, 0, move, c.name, NULL, false) * MOVE_NAME_ROW;
     const int keys =
         MoveKeys(0, 0, input, c.cmd, NULL, false) * MOVE_CMD_ROW;
     const int stat =
         MoveStatLines(0, 0, stats, NULL, false) * MOVE_STAT_ROW;
     const int cell = MAX(MAX(name, keys), stat);
-    const int help = move->stats == MOVE_WOODLAND ? 14 : 0;
     if (draw) {
         const int top = y + (player == PLAYER_MARIA_SATURN ? 2 : 3);
         // serif cells and marks draw 2 rows above their y
@@ -6596,26 +6591,16 @@ static int MoveRow(int at, int y, bool draw) {
                  c.cmd, NULL, true);
         MoveStatLines(c.x + c.w - c.stat, top + (cell - stat) / 2 + 1, stats,
                       NULL, true);
-        if (help) {
-            MoveText(c.x, top + cell + 3, WOODLAND_HELP, WOODLAND_HELP_EN,
-                     false);
-        }
     }
     // Saturn Maria's lists are full: only the others get more air
-    return cell + (player == PLAYER_MARIA_SATURN ? MOVE_PAD : 2 * MOVE_PAD) +
-           help;
+    return cell + (player == PLAYER_MARIA_SATURN ? MOVE_PAD : 2 * MOVE_PAD);
 }
 
 static int move_page;
-static bool alucard_moves_open;
 
 bool MoveList_Active(void) {
     if (g_GameState != Game_Play) {
         return false;
-    }
-    if (g_PlayableCharacter == PLAYER_ALUCARD) {
-        return alucard_moves_open && g_GameEngineStep == Engine_Menu &&
-               Balance_WoodlandActive();
     }
     return g_GameEngineStep == Engine_0x70 &&
            (unsigned)g_PlayableCharacter < LEN(move_lists) &&
@@ -6624,12 +6609,6 @@ bool MoveList_Active(void) {
 
 void MoveList_Reset(void) {
     move_page = 0;
-    alucard_moves_open = false;
-}
-
-void MoveList_OpenAlucard(void) {
-    MoveList_Reset();
-    alucard_moves_open = true;
 }
 
 static int MoveListPages(int* first, int* last) {

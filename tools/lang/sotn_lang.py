@@ -1145,10 +1145,16 @@ def width_check():
             blimit = {"RELIC_NAME": 63, "SPELL_NAME": 32}.get(l["table"])
             if blimit and len(raw) - 1 > blimit:
                 flag("hard", uid, f"{l['table']} {len(raw) - 1} bytes > {blimit}")
-    # port word 600 (the Woodland spell name) is drawn in the same cells
-    port600 = load_json_opt(lang_file("_port")).get("600")
-    if port600 and len(port600) > SPELL_NAME_CELLS:
-        flag("hard", "port:600", f"Woodland name {len(port600)} cells > {SPELL_NAME_CELLS}")
+    # port words 733..735 (the move rows of the spells screen) share the name column
+    for i in ("733", "734", "735"):
+        word = load_json_opt(lang_file("_port")).get(i)
+        if word and len(word) > SPELL_NAME_CELLS:
+            flag("hard", "port:" + i, f"move name {len(word)} cells > {SPELL_NAME_CELLS}")
+    # the heading of the moves and their two-line text in the info bar (menu cells)
+    for i in ("732", "736", "737", "738"):
+        word = load_json_opt(lang_file("_port")).get(i)
+        if word and len(word) > 38:
+            flag("hard", "port:" + i, f"{len(word)} cells > 38 of the 4:3 window")
     return {"over": over, "checked": checked, "counts": counts}
 
 

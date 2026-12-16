@@ -2337,22 +2337,27 @@ void MenuDrawStats(s32 menuDialogue) {
 }
 
 #ifdef PLATFORM_PSYZ
-static int MenuSpellCount(void) {
-    return D_801375DC + Balance_WoodlandActive();
+// port: one list in two parts, the known spells and three special moves that
+// need no unlock. cursorSpells counts the rows you can pick: the spells, then
+// the moves. The heading of the moves is a list line that the cursor skips.
+#define SPELL_MOVES 3
+#define SPELL_VIEW 8 // lines of 16 px that the window shows
+
+static int MenuSpellCount(void) { return D_801375DC + SPELL_MOVES; }
+
+static int SpellLine(int row) {
+    return row + (D_801375DC && row >= D_801375DC);
 }
 
-static int SpellRowPitch(void) {
-    return Balance_WoodlandActive() ? 14 : 16;
+// from the cursor only: nothing to keep or save
+static int SpellScroll(void) {
+    int top = SpellLine(g_MenuNavigation.cursorSpells) - (SPELL_VIEW - 1);
+    return top > 0 ? top : 0;
 }
 
-static bool WoodlandSpellSelected(void) {
-    return Balance_WoodlandActive() &&
-           g_MenuNavigation.cursorSpells == D_801375DC;
-}
-
-// port: a Shift-JIS spell name in the menu cells (same font as the Woodland
-// name). The parse is the one of the shop text: a letter or a space is one
-// byte, any other code two bytes, the stock 0x8168 pair is one mark.
+// port: a Shift-JIS spell name in the menu cells. The parse is the one of the
+// shop text: a letter or a space is one byte, any other code two bytes, the
+// stock 0x8168 pair is one mark.
 #define SPELL_NAME_CELLS 24
 static void MenuDrawSjisName(const char* sjis, s32 x, s32 y, MenuContext* ctx) {
     char cells[SPELL_NAME_CELLS + 2];
@@ -2380,9 +2385,22 @@ static void MenuDrawSjisName(const char* sjis, s32 x, s32 y, MenuContext* ctx) {
     MenuDrawStr(cells, x, y, ctx);
 }
 
-static void DrawWoodlandSpell(MenuContext* ctx, int x, int y) {
-    const char* name = Lang_Port(WOODLAND_NAME);
-    MenuDrawStr(name ? name : _S("Forest Protection"), MENU_X(28, 38), y, ctx);
+// the port word, else the English cells
+static const char* SpellWord(int word, const char* en) {
+    const char* t = Lang_Port(word);
+    return t ? t : en;
+}
+
+static void MenuDrawCentered(const char* str, s32 y, MenuContext* ctx) {
+    s32 n = 0;
+    while ((u8)str[n] != 0xFF) {
+        n++;
+    }
+    MenuDrawStr(str, MENU_X(180, 192) - n * 4, y, ctx);
+}
+
+// the marks of the two attack buttons with sep between them
+static void MenuDrawAttacks(MenuContext* ctx, int x, int y, int sep) {
     for (int hand = 0; hand < 2; hand++) {
         s32 b = g_Settings.buttonConfig[hand];
         s32 width = MenuDrawButton(ctx, b, x, y);
@@ -2396,15 +2414,75 @@ static void DrawWoodlandSpell(MenuContext* ctx, int x, int y) {
         }
         x += width;
         if (hand == 0) {
-            MenuDrawChar(CH('+'), x, y, ctx);
+            MenuDrawChar(sep, x, y, ctx);
             x += 8;
         }
     }
-    MenuDrawStr(g_MenuStr[13], MENU_X(320, 310), y, ctx);
-    MenuDrawInt(WOODLAND_MP, MENU_X(344, 339), y, ctx);
+}
+
+// the title, the two headings, the marks of hidden lines and the move rows
+static void DrawSpellMoves(MenuContext* ctx, s32 comboX) {
+    const char* names[SPELL_MOVES] = {
+        SpellWord(733, _S("Paired move")),
+        SpellWord(734, _S("Arc move")),
+        SpellWord(735, _S("Charge move")),
+    };
+    const char* arrows[SPELL_MOVES] = {NULL, _S("↓↘→"), _S("←→")};
+    const int arrowCount[SPELL_MOVES] = {0, 3, 2};
+    const char* moves = SpellWord(732, _S("Special moves"));
+    int top = SpellScroll();
+    int lines = SpellLine(MenuSpellCount() - 1) + 1;
+    int line;
+
+    MenuDrawCentered(
+        D_801375DC ? SpellWord(731, _S("Magic")) : moves, 40, ctx);
+    if (top > 0) {
+        MenuDrawStr(_S("↑"), MENU_X(328, 320), 40, ctx);
+    }
+    if (top + SPELL_VIEW < lines) {
+        MenuDrawStr(_S("↓"), MENU_X(338, 330), 40, ctx);
+    }
+    line = D_801375DC - top;
+    if (D_801375DC && line >= 0 && line < SPELL_VIEW) {
+        MenuDrawCentered(moves, line * 16 + 0x40, ctx);
+    }
+    for (int i = 0; i < SPELL_MOVES; i++) {
+        int y, x = comboX;
+        line = SpellLine(D_801375DC + i) - top;
+        if (line < 0 || line >= SPELL_VIEW) {
+            continue;
+        }
+        y = line * 16 + 0x40;
+        MenuDrawStr(names[i], MENU_X(28, 38), y, ctx);
+        if (arrows[i]) {
+            MenuDrawStr(arrows[i], x, y, ctx);
+            x += arrowCount[i] * 8;
+            MenuDrawChar(CH('+'), x, y, ctx);
+            x += 8;
+        }
+        MenuDrawAttacks(ctx, x, y, arrows[i] ? CH('/') : CH('+'));
+    }
+}
+
+// The text of a move in the info bar: up to two lines of menu cells (the 12x16
+// line of the spell texts holds one line only)
+static void DrawSpellMoveInfo(MenuContext* bar) {
+    int move = g_MenuNavigation.cursorSpells - D_801375DC;
+    s32 x = MENU_X(16, 40);
+
+    if (move == 0) {
+        MenuDrawStr(SpellWord(736, _S("Shield Rod or Mablung Sword in one")),
+                    x, 199, bar);
+        MenuDrawStr(SpellWord(737, _S("hand, a shield in the other. And more.")),
+                    x, 211, bar);
+    } else if (move > 0) {
+        MenuDrawStr(SpellWord(738, _S("Some weapons have a special move.")),
+                    x, 205, bar);
+    }
 }
 #else
-#define SpellRowPitch() 16
+#define SpellLine(row) (row)
+#define SpellScroll() 0
 #define MenuSpellCount() D_801375DC
 #endif
 
@@ -2420,7 +2498,9 @@ void MenuSpellsDraw(MenuContext* ctx) {
     // port: the combo column starts after the longest name (en Dark
     // Metamorphosis, uk Темна метаморфоза end near x 188); MP moves with it
     s32 startXCoord = STPOS(176, 200);
+#ifndef PLATFORM_PSYZ
     MenuDrawStr(g_MenuStr[98], 104, 40, ctx);
+#endif
 #elif TARGET == TARGET_PSP
     const s32 startXCoord = 180;
     func_800F66BC(D_800A2D68[2], 136, 36, ctx, 1);
@@ -2439,7 +2519,12 @@ void MenuSpellsDraw(MenuContext* ctx) {
         spell ^= 0x80;
         comboPointer = g_SpellDefs[spell].combo;
         charNum = 0;
-        yCoord = i * SpellRowPitch() + 0x40;
+#ifdef PLATFORM_PSYZ
+        if (i < SpellScroll()) {
+            continue;
+        }
+#endif
+        yCoord = (i - SpellScroll()) * 16 + 0x40;
         // Count up how many characters are in the combo
         while (*comboPointer != 0) {
             comboPointer++;
@@ -2453,7 +2538,7 @@ void MenuSpellsDraw(MenuContext* ctx) {
         }
 #endif
 #ifdef PLATFORM_PSYZ
-        // port: every name in the menu cells, as the Woodland name
+        // port: every name in the menu cells, as the move rows
         if (LANG_MENU_FONT_ON()) {
             MenuDrawSjisName(
                 g_SpellDefs[spell].name, MENU_X(28, 38), yCoord, ctx);
@@ -2538,18 +2623,18 @@ void MenuSpellsDraw(MenuContext* ctx) {
             break; // the names are cells, drawn above
         }
 #endif
+#ifdef PLATFORM_PSYZ
+        if (i < SpellScroll()) {
+            continue;
+        }
+#endif
         if (g_Status.spells[i] & 0x80) {
-            MenuDrawImg(ctx, MENU_X(0x1C, 38), i * SpellRowPitch() + 0x3C, 0xF0, 0x10, 0,
+            MenuDrawImg(ctx, MENU_X(0x1C, 38), (i - SpellScroll()) * 16 + 0x3C, 0xF0, 0x10, 0,
                         func_800F548C(i + 0x80), 0x1A1, 6, true, 0);
         }
     }
 #ifdef PLATFORM_PSYZ
-    if (Balance_WoodlandActive()) {
-        DrawWoodlandSpell(ctx, startXCoord, D_801375DC * SpellRowPitch() + 0x40);
-        const char* moves = Lang_Port(518);
-        MenuDrawChar(SQUARE, 246, 51, ctx);
-        MenuDrawStr(moves ? moves : _S("Moves"), 258, 51, ctx);
-    }
+    DrawSpellMoves(ctx, startXCoord);
 #endif
 #if IS_VER_INTL
     // The highlighted spell glows yellow, increasing and decreasing.
@@ -2561,9 +2646,9 @@ void MenuSpellsDraw(MenuContext* ctx) {
     // The colorIntensity gets passed to the MenuRect's R and G values, making
     // it a brighter or dimmer yellow.
     MenuDrawRect(
-        ctx, MENU_X(26, 36), (g_MenuNavigation.cursorSpells * SpellRowPitch()) + 0x3B,
-        STPOS(300, MENU_X(328, 312)), SpellRowPitch() + 1, colorIntensity,
-        colorIntensity, 0);
+        ctx, MENU_X(26, 36),
+        (SpellLine(g_MenuNavigation.cursorSpells) - SpellScroll()) * 16 + 0x3B,
+        STPOS(300, MENU_X(328, 312)), 17, colorIntensity, colorIntensity, 0);
 #else
     func_800F5E68(
         ctx, g_MenuNavigation.cursorSpells, 0x1A, 0x3B, 0x12C, 0x11, -1, 1);
@@ -3560,6 +3645,11 @@ void MenuDraw(void) {
             break;
         case MENU_DG_INFO_BAR:
             func_800F5AE4(menu);
+#ifdef PLATFORM_PSYZ
+            if (g_MenuStep == MENU_STEP_SPELL) {
+                DrawSpellMoveInfo(menu);
+            }
+#endif
             break;
         case MENU_DG_RELICS:
             DrawRelicsMenu(menu);
@@ -3896,6 +3986,20 @@ void func_800F99B8(const char* str, u32 y, bool arg2) {
     LoadTPage((u_long*)D_8013794C, 0, 0, D_80137950 + x, D_80137954 + y,
               var_s4 * 2, 0x10);
     D_8013794C += var_s4 * FontHeight;
+}
+#endif
+
+#ifdef PLATFORM_PSYZ
+// the 12x16 text of the spell under the cursor; a move has none
+static void SpellInfoText(void) {
+    u8 id;
+
+    if (g_MenuNavigation.cursorSpells >= D_801375DC) {
+        return;
+    }
+    id = g_Status.spells[g_MenuNavigation.cursorSpells];
+    id ^= SPELL_FLAG_KNOWN;
+    ShowText(g_SpellDefs[id].description, 2);
 }
 #endif
 
@@ -5375,7 +5479,7 @@ block_4:
         }
         D_801375DC = i;
 #ifdef PLATFORM_PSYZ
-        if (g_MenuNavigation.cursorSpells >= MenuSpellCount()) {
+        if ((u32)g_MenuNavigation.cursorSpells >= (u32)MenuSpellCount()) {
             g_MenuNavigation.cursorSpells = 0;
         }
 #endif
@@ -6006,9 +6110,6 @@ block_4:
         break;
 
     case MENU_STEP_SPELL_INIT:
-#ifdef PLATFORM_PSYZ
-        MoveList_Reset();
-#endif
         MenuShow(MENU_DG_INFO_BAR);
         MenuShow(MENU_DG_SPELLS);
         func_800F9808(2);
@@ -6016,31 +6117,16 @@ block_4:
 #if VERSION >= VER_USPROTO
         func_800F9808(2);
 #ifdef PLATFORM_PSYZ
-        if (WoodlandSpellSelected()) {
-            ShowText(LANG_SJIS(WOODLAND_HELP_SJIS), 2);
-        } else
+        SpellInfoText();
+#else
+        id = g_Status.spells[g_MenuNavigation.cursorSpells];
+        id ^= SPELL_FLAG_KNOWN;
+        ShowText(g_SpellDefs[id].description, 2);
 #endif
-        {
-            id = g_Status.spells[g_MenuNavigation.cursorSpells];
-            id ^= SPELL_FLAG_KNOWN;
-            ShowText(g_SpellDefs[id].description, 2);
-        }
 #endif
         g_MenuStep++;
         break;
     case MENU_STEP_SPELL:
-#ifdef PLATFORM_PSYZ
-        if (MoveList_Active()) {
-            if (MoveList_Resume(g_pads[0].tapped)) {
-                MoveList_Reset();
-            }
-            break;
-        }
-        if (Balance_WoodlandActive() && (g_pads[0].tapped & PAD_SQUARE)) {
-            MoveList_OpenAlucard();
-            break;
-        }
-#endif
         var_s1 = g_MenuNavigation.cursorSpells;
 #ifdef PLATFORM_PSYZ
         if (MenuSpellCount() &&
@@ -6058,15 +6144,12 @@ block_4:
 #endif
             func_800F9808(2);
 #ifdef PLATFORM_PSYZ
-            if (WoodlandSpellSelected()) {
-                ShowText(LANG_SJIS(WOODLAND_HELP_SJIS), 2);
-            } else
+            SpellInfoText();
+#else
+            id = g_Status.spells[g_MenuNavigation.cursorSpells];
+            id ^= SPELL_FLAG_KNOWN;
+            ShowText(g_SpellDefs[id].description, 2);
 #endif
-            {
-                id = g_Status.spells[g_MenuNavigation.cursorSpells];
-                id ^= SPELL_FLAG_KNOWN;
-                ShowText(g_SpellDefs[id].description, 2);
-            }
         }
         if (
 #ifdef PLATFORM_PSYZ
@@ -6115,9 +6198,14 @@ block_4:
     case MENU_STEP_UNK_36:
         SetFadeMode(FADE_FROM_BLACK);
         func_800F9808(2);
-        id = g_Status.spells[g_MenuNavigation.cursorSpells];
-        id ^= SPELL_FLAG_KNOWN;
-        func_800F98AC(g_SpellDefs[id].description, 2);
+#ifdef PLATFORM_PSYZ
+        if (g_MenuNavigation.cursorSpells < D_801375DC) // not a move
+#endif
+        {
+            id = g_Status.spells[g_MenuNavigation.cursorSpells];
+            id ^= SPELL_FLAG_KNOWN;
+            func_800F98AC(g_SpellDefs[id].description, 2);
+        }
         func_800F9F40();
         g_MenuStep++;
         break;
