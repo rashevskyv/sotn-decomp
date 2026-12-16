@@ -382,12 +382,32 @@ static inline int MapHints_ViewerLayout(
     return 1;
 }
 
+// The preview of the selected pin: the top left ninth of the view box (a third
+// of its width by a third of its height), aspect kept. rect = x, y, w, h.
+static inline int MapHints_PreviewRect(
+    int x0, int y0, int x1, int y1, int aspect_w, int aspect_h, int rect[4]) {
+    int w = (x1 - x0) / 3, h = (y1 - y0) / 3;
+    if (w < 1 || h < 1 || aspect_w < 1 || aspect_h < 1) {
+        return 0;
+    }
+    if ((long long)w * aspect_h <= (long long)h * aspect_w) {
+        h = (long long)w * aspect_h / aspect_w;
+    } else {
+        w = (long long)h * aspect_w / aspect_h;
+    }
+    rect[0] = x0 + 2;
+    rect[1] = y0 + 2;
+    rect[2] = w;
+    rect[3] = h;
+    return w > 0 && h > 0;
+}
+
 #ifdef PLATFORM_PSYZ
 enum {
     MAP_HINT_W_BASE = 720,
     MAP_HINT_SAVED = MAP_HINT_W_BASE, MAP_HINT_FULL, MAP_HINT_NO_MAP,
     MAP_HINT_FAILED, MAP_HINT_HINT, MAP_HINT_VIEW, MAP_HINT_NEW,
-    MAP_HINT_DELETE, MAP_HINT_ASK, MAP_HINT_CLOSE,
+    MAP_HINT_DELETE, MAP_HINT_ASK, MAP_HINT_CLOSE, MAP_HINT_CANCEL,
 };
 typedef struct {
     int word;
@@ -401,6 +421,8 @@ typedef struct {
 } MapHintView;
 
 int MapHints_MapStep(void);
+void MapHints_MapOpening(void);
+void MapHints_UncoverPin(int right, int bottom);
 bool MapHints_Busy(void);
 void MapHints_DrawMap(void);
 const MapHintView* MapHints_View(void);

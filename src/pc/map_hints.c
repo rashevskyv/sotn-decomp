@@ -20,13 +20,15 @@
 #endif
 
 extern s32 g_WarpMapCursor[3];
-enum { CAPTURE_SETTLE_FRAMES = 2, CAPTURE_TIMEOUT = 120 };
 static MapHintView view;
-static int framesLeft, settled;
 
 static MapHintSet pins;
-static MapHint pending;
-static bool requested, writable;
+// The picture waiting to be saved: the room as it was when the map opened
+// (shotReady), or the frame a request from play takes on the next vblank.
+static MapHint shot;
+static unsigned char room[MAP_HINTS_PIC_W * MAP_HINTS_PIC_H * 4];
+static int createdId = -1; // the pin made from the shot of this map opening
+static bool shotReady, uncover, requested, writable;
 static char folder[64];
 static unsigned char pixels[MAP_HINTS_PIC_W * MAP_HINTS_PIC_H * 4];
 static MapHintNotice notice;
@@ -75,31 +77,18 @@ static void CheckFolder(void) {
             Failed();
         }
         view = (MapHintView){0};
+        shotReady = false;
         strcpy(folder, dir);
         LoadIndex();
     }
 }
 
-static bool Request(bool fromMap) {
+// The pin of the hero's place now. 0 where there is no map.
+static bool Here(MapHint* h) {
     if (g_GameState != Game_Play || !g_canRevealMap || g_StageId == STAGE_ST0) {
-        Notify(MAP_HINT_NO_MAP, "No map here");
         return false;
     }
-    if (requested || Replay_IsPlaying() || Rewind_Busy() ||
-        (!fromMap && (g_GameEngineStep != Engine_Normal || !FullMap_FadeIdle()))) {
-        Failed();
-        return false;
-    }
-    CheckFolder();
-    if (!writable) {
-        Failed();
-        return false;
-    }
-    if (pins.count >= MAP_HINTS_MAX || pins.next_id > MAP_HINTS_ID_MAX) {
-        Notify(MAP_HINT_FULL, "No free hints");
-        return false;
-    }
-    MapHint h = {
+    *h = (MapHint){
         .inverted = !!(g_StageId & STAGE_INVERTEDCASTLE_FLAG),
         .cx = g_Tilemap.left + (g_PlayerX >> 8),
         .cy = g_Tilemap.top + (g_PlayerY >> 8),
@@ -110,20 +99,41 @@ static bool Request(bool fromMap) {
                      g_Status.timerMinutes * 60 + g_Status.timerSeconds,
         .wall_time = time(NULL),
     };
-    if (!MapHints_InRange(h.cx, 0, MAP_HINTS_CELLS - 1) ||
-        !MapHints_InRange(h.cy, 0, MAP_HINTS_CELLS - 1)) {
-        Notify(MAP_HINT_NO_MAP, "No map here");
+    return MapHints_InRange(h->cx, 0, MAP_HINTS_CELLS - 1) &&
+           MapHints_InRange(h->cy, 0, MAP_HINTS_CELLS - 1);
+}
+
+static bool Full(void) {
+    if (pins.count < MAP_HINTS_MAX && pins.next_id <= MAP_HINTS_ID_MAX) {
         return false;
     }
-    RecordingWarning();
-    framesLeft = fromMap ? CAPTURE_TIMEOUT : 0;
-    settled = 0;
-    pending = h;
-    requested = true;
+    Notify(MAP_HINT_FULL, "No free hints");
     return true;
 }
 
-void MapHints_Request(void) { Request(false); }
+void MapHints_Request(void) {
+    MapHint h;
+    if (!Here(&h)) {
+        Notify(MAP_HINT_NO_MAP, "No map here");
+        return;
+    }
+    if (requested || Replay_IsPlaying() || Rewind_Busy() ||
+        g_GameEngineStep != Engine_Normal || !FullMap_FadeIdle()) {
+        Failed();
+        return;
+    }
+    CheckFolder();
+    if (!writable) {
+        Failed();
+        return;
+    }
+    if (Full()) {
+        return;
+    }
+    RecordingWarning();
+    shot = h;
+    requested = true;
+}
 
 #ifndef __SWITCH__
 void MapHints_CheckHotkey(void) {
@@ -170,7 +180,7 @@ static bool SavePicture(MapHint* h) {
         pins.next_id++;
     } while (true);
     SDL_Surface* image = SDL_CreateSurfaceFrom(
-        h->w, h->h, SDL_PIXELFORMAT_RGBA32, pixels, h->w * 4);
+        h->w, h->h, SDL_PIXELFORMAT_RGBA32, room, h->w * 4);
     if (!image) {
         return false;
     }
@@ -195,8 +205,9 @@ static bool SavePicture(MapHint* h) {
     return false;
 }
 
-static bool Capture(void) {
-    int w = 0, h = 0;
+// Reads the displayed game frame into room[], shrunk; sets the sizes of *h.
+static bool Grab(MapHint* h) {
+    int w = 0, ht = 0;
     PsyzRect p = Psyz_VideoGetPresentArea();
     // Psyz blits the whole canvas into this rectangle, even when its
     // edges are outside the window. Do not clip it to the display.
@@ -205,55 +216,67 @@ static bool Capture(void) {
         return false;
     }
     int gcd = MapHints_Gcd(width, height);
-    pending.aspect_w = width / gcd;
-    pending.aspect_h = height / gcd;
-    if (pending.aspect_w > MAP_HINTS_ASPECT_MAX ||
-        pending.aspect_h > MAP_HINTS_ASPECT_MAX) {
+    h->aspect_w = width / gcd;
+    h->aspect_h = height / gcd;
+    if (h->aspect_w > MAP_HINTS_ASPECT_MAX || h->aspect_h > MAP_HINTS_ASPECT_MAX) {
         return false;
     }
     Uint64 start = SDL_GetTicks();
-    unsigned char* rgb = Psyz_VideoAllocCapturedFrame(&w, &h);
+    unsigned char* rgb = Psyz_VideoAllocCapturedFrame(&w, &ht);
     Uint64 readMs = SDL_GetTicks() - start;
-    bool ok = rgb && w > 0 && h > 0 &&
-              MapHints_Shrink(rgb, w, h, pixels, &pending.w, &pending.h);
+    bool ok = rgb && w > 0 && ht > 0 &&
+              MapHints_Shrink(rgb, w, ht, room, &h->w, &h->h);
     free(rgb);
-    start = SDL_GetTicks();
-    bool saved = ok && SavePicture(&pending);
-    fprintf(stderr, "[hints] %dx%d / %d -> %dx%d read %llu ms write %llu ms %s\n",
-            w, h, ok ? w / pending.w : 0, pending.w, pending.h,
-            (unsigned long long)readMs, (unsigned long long)(SDL_GetTicks() - start),
-            saved ? "ok" : "failed");
+    fprintf(stderr, "[hints] read %dx%d in %llu ms, %s\n", w, ht,
+            (unsigned long long)readMs, ok ? "ok" : "failed");
+    return ok;
+}
+
+static bool Save(MapHint* h) {
+    Uint64 start = SDL_GetTicks();
+    bool saved = SavePicture(h);
+    fprintf(stderr, "[hints] write %dx%d in %llu ms, %s\n", h->w, h->h,
+            (unsigned long long)(SDL_GetTicks() - start), saved ? "ok" : "failed");
+    if (saved) {
+        Notify(MAP_HINT_SAVED, "Hint saved");
+    } else {
+        Failed();
+    }
     return saved;
+}
+
+// Called in the step that opens the map: the display still shows the room.
+void MapHints_MapOpening(void) {
+    shotReady = false;
+    createdId = -1;
+    if (!Replay_IsPlaying() && !Rewind_Busy() && Here(&shot)) {
+        CheckFolder();
+        shotReady = Grab(&shot);
+    }
 }
 
 void MapHints_OnFrame(void) {
     if (g_GameState == Game_Play) {
         CheckFolder();
     }
-    if (g_GameState != Game_Play || g_GameEngineStep != Engine_Map ||
-        g_WarpMapCursor[0] || Replay_IsPlaying() || Rewind_Busy()) {
+    bool map = g_GameState == Game_Play && g_GameEngineStep == Engine_Map &&
+               !Replay_IsPlaying() && !Rewind_Busy();
+    if (!map) {
+        shotReady = false;
+    }
+    if (!map || g_WarpMapCursor[0]) {
         view = (MapHintView){0};
     }
     if (!requested) {
         return;
     }
-    bool cancel = g_GameState != Game_Play || Replay_IsPlaying() || Rewind_Busy();
-    bool ready = g_GameEngineStep == Engine_Normal && FullMap_FadeIdle();
-    if (!cancel && framesLeft) {
-        cancel = --framesLeft == 0;
-        if (!ready) {
-            settled = 0;
-        }
-        if (!cancel && (!ready || settled++ < CAPTURE_SETTLE_FRAMES)) {
-            return;
-        }
-    }
     requested = false;
-    if (cancel || !ready || !Capture()) {
+    if (g_GameState != Game_Play || Replay_IsPlaying() || Rewind_Busy() ||
+        g_GameEngineStep != Engine_Normal || !FullMap_FadeIdle() || !Grab(&shot)) {
         Failed();
         return;
     }
-    Notify(MAP_HINT_SAVED, "Hint saved");
+    Save(&shot);
 }
 
 // The late overlay has already drawn the background and the two text lines.
@@ -267,7 +290,7 @@ static void OnPresent(void) {
     if (previousPresent) {
         previousPresent();
     }
-    if (!presents || !view.open || !pictureW || PortMenu_IsOpen()) {
+    if (!presents || !view.pin || !pictureW || PortMenu_IsOpen()) {
         return;
     }
     presents--;
@@ -377,9 +400,8 @@ static void SelectPin(int id) {
         if (h->id == id && h->inverted == g_FullMapView.inverted) {
             view.pin = h;
             FullMap_FollowRoom(&g_FullMapView, h->cx, h->cy);
-            if (view.open) {
-                LoadPicture();
-            }
+            uncover = true;
+            LoadPicture();
             return;
         }
     }
@@ -418,6 +440,48 @@ static void DeletePin(void) {
 
 bool MapHints_Busy(void) { return view.open; }
 
+// West on the map: saves the room picture taken when the map opened. One pin
+// per opening; a second press selects it again.
+static void SetHint(void) {
+    for (int i = 0; i < pins.count; i++) {
+        if (pins.hint[i].id == createdId) {
+            SelectPin(createdId);
+            return;
+        }
+    }
+    if (!shotReady || !writable) {
+        Failed();
+        return;
+    }
+    if (Full()) {
+        return;
+    }
+    RecordingWarning();
+    MapHint h = shot;
+    if (Save(&h)) {
+        createdId = pins.hint[pins.count - 1].id;
+        SelectPin(createdId);
+    }
+}
+
+void MapHints_UncoverPin(int right, int bottom) {
+    int x, y, size;
+    // once per selection, so the stick can still pan; no pan at zoom 1x
+    if (!uncover || !view.pin) {
+        return;
+    }
+    uncover = false;
+    if (MapHints_PinRect(&g_FullMapView, view.pin, &x, &y, &size) &&
+        x < right && y < bottom) {
+        FullMap_Pan(&g_FullMapView, right - x, 0);
+        if (MapHints_PinRect(&g_FullMapView, view.pin, &x, &y, &size) &&
+            x < right && y < bottom) {
+            FullMap_Pan(&g_FullMapView, 0, bottom - y);
+        }
+    }
+}
+
+// 1: the press was used here and the map stays; 0: the map may close on it.
 int MapHints_MapStep(void) {
     if (!Allowed()) {
         return 0;
@@ -425,36 +489,43 @@ int MapHints_MapStep(void) {
     u16 tap = g_pads[0].tapped;
     u16 confirm = PortMenu_ConfirmEast() ? PAD_CIRCLE : PAD_CROSS;
     u16 back = PortMenu_ConfirmEast() ? PAD_CROSS : PAD_CIRCLE;
-    if (view.open && (tap & (PAD_START | PAD_SELECT | PAD_TRIANGLE | back))) {
+    if (tap & (PAD_START | PAD_SELECT | back)) {
         if (view.ask && (tap & back)) {
             view.ask = false;
-        } else {
-            view.open = view.ask = false;
+            return 1;
         }
-        return 1;
+        view.ask = false;
+        if (view.open) {
+            view.open = false;
+            return 1;
+        }
+        return 0;
     }
-    if (view.ask) {
-        if (tap & confirm) {
+    if (tap & PAD_TRIANGLE) { // north: delete the selected pin, else close
+        if (!view.pin) {
+            return 0;
+        }
+        if (view.ask) {
             RecordingWarning();
             DeletePin();
+        } else {
+            view.ask = true;
         }
         return 1;
     }
     if (tap & (PAD_L1 | PAD_R1)) {
         SelectPin(Next(tap & PAD_L1 ? -1 : 1));
-    } else if (tap & PAD_SQUARE) { // west
-        if (!view.open) {
-            return Request(true) ? 2 : 0;
-        }
-        view.ask = true;
+    } else if (!view.open && (tap & PAD_SQUARE)) { // west
+        view.ask = false;
+        SetHint();
     } else if (!view.open && (tap & confirm)) {
+        view.ask = false;
         if (!view.pin) {
             SelectPin(Next(1)); // the bar offers Open before any L1/R1
         }
         if (view.pin) {
             RecordingWarning();
             view.open = true;
-            LoadPicture();
         }
     }
     return view.open;

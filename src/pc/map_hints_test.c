@@ -340,7 +340,19 @@ static void TestLayout(void) {
     assert(!MapHints_ViewerLayout(0, 0, 100, 100, 8, 0, 3, r, &cap, &bar));
 }
 
+static void TestPreview(void) {
+    int r[4];
+    // 4:3 view: a third of the width decides
+    assert(MapHints_PreviewRect(0, 20, 256, 226, 4, 3, r));
+    assert(r[0] == 2 && r[1] == 22 && r[2] == 85 && r[3] == 63);
+    // wide view and picture: a third of the height decides
+    assert(MapHints_PreviewRect(-53, 20, 309, 226, 16, 9, r));
+    assert(r[0] == -51 && r[2] == 120 && r[3] == 67);
+    assert(!MapHints_PreviewRect(0, 0, 2, 2, 4, 3, r));
+}
+
 int main(void) {
+    TestPreview();
     TestKeyAndLines();
     TestLimitAndIds();
     TestIndex();
