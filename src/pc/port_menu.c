@@ -5405,7 +5405,8 @@ static int DrawMusicLine(int bottom_margin) {
     ViewRect(&x0, &y0, &x1, &y1);
     const int x = x0 + 4, y = y1 - bottom_margin - 10;
     const int dot = x + Width(state) + 4, tx = dot + 6;
-    const int fit = (x1 - 2 - tx) / CELL_W; // the title is cut at the edge
+    // the title is cut at the edge
+    const int fit = MAX((x1 - 2 - tx) / CELL_W, 0);
     if ((int)strlen(text) > fit) {
         text[fit] = 0;
     }

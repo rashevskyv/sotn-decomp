@@ -236,6 +236,13 @@ int Music_Now(const char** source, const char** title) {
     if (s_LibrarianTrack) {
         id = SATURN_LIBRARIAN_MUSIC;
         *source = s_LibrarianTrack->source;
+    } else if (g_SeqPlayingId == (MU_SEQ_LIBRARIAN & 0xFF)) {
+        // no file: the librarian theme is the game's sequence
+        *source = "SEQ";
+        *title = SaturnTrack(SATURN_LIBRARIAN_MUSIC)->title;
+        return MU_SEQ_LIBRARIAN;
+    } else if (!g_PlayingXaBgmId && !Music_Playing()) {
+        return 0; // silence: s_NowId still holds the last track
     } else if (id == SATURN_LEGACY_STAGE_MUSIC) {
         // XA sectors, but of the Saturn audio.cue (stage_saturn.c)
         id = s_LegacyName;

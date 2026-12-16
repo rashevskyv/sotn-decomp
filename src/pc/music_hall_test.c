@@ -96,10 +96,20 @@ static void CheckStageMusic(void) {
         char line[64];
         const int files = g_MusicFiles;
         g_MusicFiles = 0;
+        const s16 xa = g_PlayingXaBgmId;
+        g_PlayingXaBgmId = 0;
         assert(!MusicHall_OverlayText(line, sizeof(line)));
         assert(Music_Start(MU_PRAYER, 1) == 0);
+        assert(!MusicHall_OverlayText(line, sizeof(line))); // silence
+        g_PlayingXaBgmId = MU_PRAYER - 0x300;
         assert(MusicHall_OverlayText(line, sizeof(line)));
         assert(!strcmp(line, "332 [PS1] Prayer"));
+        g_PlayingXaBgmId = 0;
+        g_SeqPlayingId = MU_SEQ_LIBRARIAN & 0xFF;
+        assert(MusicHall_OverlayText(line, sizeof(line)));
+        assert(!strcmp(line, "202 [SEQ] Master Librarian"));
+        g_SeqPlayingId = 0;
+        g_PlayingXaBgmId = xa;
         g_MusicFiles = files;
     }
     for (size_t i = 0; i < SDL_arraysize(routes); i++) {
