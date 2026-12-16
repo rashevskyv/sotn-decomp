@@ -1399,6 +1399,7 @@ void func_800F24F4(void) {
 extern s32 g_WarpMapCursor[3]; // src/pc/port_menu.c
 extern void MapHints_DrawMap(void);
 extern int MapHints_MapStep(void);
+extern void MapHints_MapOpening(bool clean);
 
 // A cursor at map cell (cx, cy): fixed -1 a big circle shrinking to a dot,
 // -2 the reverse, else a fixed size.
@@ -2203,9 +2204,16 @@ void RunMainEngine(void) {
         }
         if ((g_pads[0].tapped & PAD_SELECT) && (g_StageId != STAGE_ST0) &&
             CAN_PAUSE) {
+#ifdef PLATFORM_PSYZ
+            // before the map fade starts: a frame under a fade is no picture
+            bool clean = FullMap_FadeIdle();
+#endif
             SetFadeMode(FADE_SHOW_MAP);
             D_800974A4 = 1;
             g_GameEngineStep = Engine_Map;
+#ifdef PLATFORM_PSYZ
+            MapHints_MapOpening(clean);
+#endif
         }
         break;
     case Engine_0x70:
@@ -2256,11 +2264,10 @@ void RunMainEngine(void) {
         }
 #ifdef PLATFORM_PSYZ
         int hintStep = MapHints_MapStep();
-        if (hintStep == 2 ||
-            (hintStep == 0 &&
-             (g_pads[0].tapped &
-              (PAD_START | PAD_SELECT | PAD_TRIANGLE |
-               (PortMenu_ConfirmEast() ? PAD_CROSS : PAD_CIRCLE))))) {
+        if (hintStep == 0 &&
+            (g_pads[0].tapped &
+             (PAD_START | PAD_SELECT | PAD_TRIANGLE |
+              (PortMenu_ConfirmEast() ? PAD_CROSS : PAD_CIRCLE)))) {
 #else
         if (g_pads[0].tapped & (PAD_START | PAD_SELECT)) {
 #endif

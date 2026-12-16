@@ -5533,22 +5533,78 @@ extern u8 D_800A2BC0[]; // 5087C.c: the secret passages of the game map
 // rebuilt only when it moves, the castle changes, g_CastleMap changes or a
 // secret passage opens; a frame only sends its runs. The hero's cell is
 // white over its room texels (the walls stay) and breathes (C146).
+// The buttons of the map hint bar, wrapped to the view width; the count.
+enum { HINT_LINES = 5 };
+static int HintLines(const MapHintView* v, char lines[HINT_LINES][LINE_MAX]) {
+    char seg[HINT_LINES][LINE_MAX];
+    int n = 0, i, k = 0, x, y, right, bottom;
+    u16 confirm = PortMenu_ConfirmEast() ? PAD_CIRCLE : PAD_CROSS;
+    u16 back = PortMenu_ConfirmEast() ? PAD_CROSS : PAD_CIRCLE;
+    ViewRect(&x, &y, &right, &bottom);
+    for (i = 0; i < HINT_LINES; i++) {
+        Clear(seg[i]);
+    }
+    if (v->ask) {
+        AddPadOf(seg[n], PAD_TRIANGLE), Add(seg[n], " ");
+        AddW(seg[n++], MAP_HINT_ASK, "confirm delete");
+        AddPadOf(seg[n], back), Add(seg[n], " ");
+        AddW(seg[n++], MAP_HINT_CANCEL, "cancel");
+    } else {
+        if (!v->open && v->can_set) {
+            AddPadOf(seg[n], PAD_SQUARE), Add(seg[n], " ");
+            AddW(seg[n++], MAP_HINT_NEW, "set hint");
+        }
+        if (v->pin) {
+            AddPadOf(seg[n], PAD_TRIANGLE), Add(seg[n], " ");
+            AddW(seg[n++], MAP_HINT_DELETE, "delete hint");
+        }
+        if (v->total) {
+            AddPadOf(seg[n], PAD_L1), Add(seg[n], "/");
+            AddPadOf(seg[n], PAD_R1);
+            if (!v->open) { // the viewer keeps its rows for the picture
+                Add(seg[n], " ");
+                AddW(seg[n], MAP_HINT_HINT, "prev/next");
+            }
+            n++;
+            AddPadOf(seg[n], v->open ? back : confirm), Add(seg[n], " ");
+            AddW(seg[n++], v->open ? MAP_HINT_CLOSE : MAP_HINT_VIEW,
+                 v->open ? "close" : "open");
+        }
+    }
+    Clear(lines[0]);
+    for (i = 0; i < n; i++) {
+        if (Len(lines[k]) &&
+            Width(lines[k]) + 2 * SERIF_W + Width(seg[i]) > right - x - 8) {
+            Clear(lines[++k]);
+        }
+        if (Len(lines[k])) {
+            Add(lines[k], "  ");
+        }
+        AddCells(lines[k], uk ? seg[i] : NULL, seg[i]);
+    }
+    return n ? k + 1 : 0;
+}
+
+static int HintRows(const MapHintView* v) {
+    char lines[HINT_LINES][LINE_MAX];
+    return v ? HintLines(v, lines) : 0;
+}
+
 static void DrawHintViewer(void) {
     const MapHintView* v = MapHints_View();
     if (!v) {
         return;
     }
-    int x, y, right, bottom, caption, bar;
+    int x, y, right, bottom, caption, bar, rect[4];
     ViewRect(&x, &y, &right, &bottom);
-    bar = bottom - LINE_H;
-    char line[LINE_MAX];
-    u16 confirm = PortMenu_ConfirmEast() ? PAD_CIRCLE : PAD_CROSS;
-    u16 back = PortMenu_ConfirmEast() ? PAD_CROSS : PAD_CIRCLE;
+    char lines[HINT_LINES][LINE_MAX], line[LINE_MAX];
+    int n = HintLines(v, lines);
+    bar = bottom - n * LINE_H;
     if (v->open) {
         const MapHint* h = v->pin;
-        int rect[4];
-        if (MapHints_ViewerLayout(x, y, right, bottom, LINE_H,
-                                  h->aspect_w, h->aspect_h, rect, &caption, &bar)) {
+        if (MapHints_ViewerLayout(x, y, right, bottom - (n - 1) * LINE_H,
+                                  LINE_H, h->aspect_w, h->aspect_h, rect,
+                                  &caption, &bar)) {
             MapHints_SetPictureRect(ov_x + rect[0] * ov_s, ov_y + rect[1] * ov_s,
                                     rect[2] * ov_s, rect[3] * ov_s);
         }
@@ -5564,36 +5620,24 @@ static void DrawHintViewer(void) {
         Add(line, time);
         Line(x + 4, caption + 2, line, 255, 255, 255);
     }
-    Clear(line);
-    int top = y;
-    if (v->open) {
-        // the marks alone: the three labels do not fit a 4:3 view
-        if (v->ask) {
-            AddW(line, MAP_HINT_ASK, "Delete?");
-        } else {
-            AddPadOf(line, PAD_L1), Add(line, "/"), AddPadOf(line, PAD_R1);
-        }
-        Add(line, "  "), AddPadOf(line, v->ask ? confirm : PAD_SQUARE);
-        Add(line, " "), AddW(line, MAP_HINT_DELETE, "Delete");
-        Add(line, "  "), AddPadOf(line, back);
-        Add(line, " "), AddW(line, MAP_HINT_CLOSE, "Close");
-        Line(x + 4, bar + 2, line, 255, 255, 64);
-    } else {
-        // on the map: making a hint, always; the pins, when there are some
-        top = bar = bottom - (v->total ? 2 : 1) * LINE_H;
-        AddPadOf(line, PAD_SQUARE), Add(line, " ");
-        AddW(line, MAP_HINT_NEW, "Hint: save room picture");
-        Line(x + 4, bar + 2, line, 255, 255, 64);
-        if (v->total) {
-            Clear(line);
-            AddPadOf(line, PAD_L1), Add(line, "/"), AddPadOf(line, PAD_R1);
-            Add(line, " "), AddW(line, MAP_HINT_HINT, "Previous/next");
-            Add(line, "  "), AddPadOf(line, confirm);
-            Add(line, " "), AddW(line, MAP_HINT_VIEW, "Open");
-            Line(x + 4, bar + LINE_H + 2, line, 255, 255, 64);
-        }
+    for (int i = 0; i < n; i++) {
+        Line(x + 4, bar + i * LINE_H + 2, lines[i], 255, 255, 64);
     }
-    Rect(x, top, right - x, bottom - top, 8, 8, 24);
+    Rect(x, v->open ? y : bar, right - x, bottom - (v->open ? y : bar), 8, 8, 24);
+    if (!v->open && v->pin &&
+        MapHints_PreviewRect(x, y, right, bottom, v->pin->aspect_w,
+                             v->pin->aspect_h, rect)) {
+        MapHints_UncoverPin(rect[0] + rect[2] + 2, rect[1] + rect[3] + 2);
+        // zoom 1x cannot pan: a pin under the preview sends it to the right
+        int px, py, size;
+        if (MapHints_PinRect(&g_FullMapView, v->pin, &px, &py, &size) &&
+            px < rect[0] + rect[2] + 2 && py < rect[1] + rect[3] + 2) {
+            rect[0] = right - rect[2] - 2;
+        }
+        MapHints_SetPictureRect(ov_x + rect[0] * ov_s, ov_y + rect[1] * ov_s,
+                                rect[2] * ov_s, rect[3] * ov_s);
+        Rect(rect[0] - 1, rect[1] - 1, rect[2] + 2, rect[3] + 2, 128, 128, 160);
+    }
 }
 
 static void DrawMinimap(void) {
@@ -5919,8 +5963,7 @@ static void DrawHintNotice(void) {
     ViewRect(&x, &y, &right, &bottom);
     const GlitchNotice* g = GlitchRing_Notice();
     const MapHintView* v = MapHints_View(); // lines of the map bar below
-    const int bar = !v ? 0 : v->open || v->total ? 2 : 1;
-    y = bottom - 14 - (g ? (g->folder[0] ? 3 : 1) : bar) * LINE_H -
+    y = bottom - 14 - (g ? (g->folder[0] ? 3 : 1) : HintRows(v)) * LINE_H -
         s_MusicRows;
     char line[LINE_MAX];
     Clear(line), AddW(line, n->word, n->message);
@@ -6825,8 +6868,7 @@ void PortMenu_Draw(OT_TYPE* ot) {
     // on every screen: title, file select, game, map, menus, movies. Over
     // the map screen's hint bar (DrawHintViewer)
     const MapHintView* hints = is_open ? NULL : MapHints_View();
-    const int hint_rows =
-        !hints ? 0 : (hints->open || hints->total ? 2 : 1) * LINE_H;
+    const int hint_rows = HintRows(hints) * LINE_H;
     const int music_row = DrawMusicLine(bottom_margin + hint_rows);
     s_MusicRows = music_row;
     LogMusicRow(music_row);
@@ -6920,7 +6962,9 @@ bool PortMenu_HasOverlay(void) { return tile_count > overlay_start; }
 // the frame size, canvas or 4:3 crop.
 void PortMenu_Present(void) {
     static bool submitted;
-    const bool overlay = PortMenu_HasOverlay();
+    // the room picture of a map hint: no port overlay until it is copied
+    const bool quiet = MapHints_Quiet();
+    const bool overlay = !quiet && PortMenu_HasOverlay();
     const int flash = Wide_PhotoFlash();
     if (!overlay && !flash && !submitted) {
         return;

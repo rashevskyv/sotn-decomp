@@ -340,7 +340,32 @@ static void TestLayout(void) {
     assert(!MapHints_ViewerLayout(0, 0, 100, 100, 8, 0, 3, r, &cap, &bar));
 }
 
+static void TestFit(void) {
+    int w, h;
+    assert(MapHints_FitPicture(1280, 720, &w, &h) && w == 427 && h == 240);
+    assert(MapHints_FitPicture(960, 720, &w, &h) && w == 320 && h == 240);
+    assert(MapHints_FitPicture(2560, 1080, &w, &h) && w == 432 && h == 182);
+    assert(MapHints_FitPicture(320, 200, &w, &h) && w == 320 && h == 200);
+    assert(!MapHints_FitPicture(0, 720, &w, &h));
+}
+
+static void TestPreview(void) {
+    int r[4];
+    // 4:3 view: a third of the width decides
+    assert(MapHints_PreviewRect(0, 20, 256, 226, 4, 3, r));
+    assert(r[0] == 2 && r[1] == 22 && r[2] == 85 && r[3] == 63);
+    // wide view and picture: still the width
+    assert(MapHints_PreviewRect(-53, 20, 309, 226, 16, 9, r));
+    assert(r[0] == -51 && r[2] == 120 && r[3] == 67);
+    // 4:3 picture in the wide view: a third of the height decides
+    assert(MapHints_PreviewRect(-53, 20, 309, 226, 4, 3, r));
+    assert(r[2] == 90 && r[3] == 68);
+    assert(!MapHints_PreviewRect(0, 0, 2, 2, 4, 3, r));
+}
+
 int main(void) {
+    TestFit();
+    TestPreview();
     TestKeyAndLines();
     TestLimitAndIds();
     TestIndex();

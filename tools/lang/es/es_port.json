@@ -426,10 +426,11 @@
  "721": "Sin huecos para pistas",
  "722": "Aquí no hay mapa",
  "723": "No se guardó la pista",
- "724": "Anterior/siguiente",
- "725": "Abrir",
- "726": "Pista: foto de la sala",
- "727": "Borrar",
- "728": "¿Borrar?",
- "729": "Cerrar"
+ "724": "ant./sig.",
+ "725": "abrir",
+ "726": "poner pista",
+ "727": "borrar pista",
+ "728": "confirmar borrado",
+ "729": "cerrar",
+ "730": "cancelar"
 }
