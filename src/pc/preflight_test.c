@@ -39,11 +39,33 @@ int main(void) {
     make_file("data/SD/XA_STR1");
     n = Preflight_Check(".", 1, 0, 1, 1, m); assert(has(m, n, PF_NO_ES));
     {
+        PreflightMessage shown[PREFLIGHT_MAX_MESSAGES];
+        unsigned warned;
+        /* all fine: nothing on screen */
+        assert(Preflight_Shown(m, 0, 0, shown, &warned) == 0 && warned == 0);
+        /* a warning is shown once; the mask clears when the problem is gone */
+        assert(Preflight_Shown(m, n, 0, shown, &warned) == 1 && shown[0].id == PF_NO_ES);
+        assert(warned == 1u << PF_NO_ES);
+        assert(Preflight_Shown(m, n, warned, shown, &warned) == 0);
+        assert(Preflight_Shown(m, 0, warned, shown, &warned) == 0 && warned == 0);
+        /* fatal: only the fatal messages, the seen mask is kept */
+        assert(!remove("data/DRA.BIN"));
+        n = Preflight_Check(".", 1, 1, 1, 1, m);
+        assert(Preflight_Shown(m, n, 5, shown, &warned) == 1 && shown[0].id == PF_DATA_PART);
+        assert(warned == 5);
+        make_file("data/DRA.BIN");
+    }
+    {
+        char text[] = "aaa bbb ccc\nddd eee";
+        Preflight_Wrap(text, 7);
+        assert(!strcmp(text, "aaa bbb\nccc\nddd eee"));
+    }
+    {
         PreflightNroVerdict verdict;
         char buf[4096]; size_t bytes;
         FILE* f = tmpfile(); assert(f);
         make_file("sotn-switch1.nro");
-        assert(Preflight_WriteInventory(f, ".", NULL, 0, 0, 1, 1, &verdict));
+        assert(Preflight_WriteInventory(f, ".", NULL, 0, 0, 1, 1, 1, &verdict));
         assert(verdict == PF_NRO_TOO_SMALL);
         rewind(f); bytes = fread(buf, 1, sizeof(buf) - 1, f); buf[bytes] = 0;
         assert(strstr(buf, "check data/DRA.BIN: OK size=1"));
@@ -64,7 +86,7 @@ int main(void) {
             assert(fputc(0, f) != EOF); assert(!fclose(f));
         }
         f = tmpfile(); assert(f);
-        assert(Preflight_WriteInventory(f, ".", NULL, 0, 0, 1, 1, &verdict));
+        assert(Preflight_WriteInventory(f, ".", NULL, 0, 0, 1, 1, 1, &verdict));
         assert(verdict == PF_NRO_BOTH); assert(!fclose(f));
         for (i = 0; i < 2; i++) assert(!remove(names[i]));
     }
@@ -76,10 +98,16 @@ int main(void) {
         f = fopen("crashes/example.log", "wb"); assert(f);
         assert(fputs("PRIVATE CRASH CONTENT", f) >= 0); assert(!fclose(f));
         f = tmpfile(); assert(f);
-        assert(Preflight_WriteInventory(f, ".", "crashes", 0, 0, 1, 1, &verdict));
+        assert(Preflight_WriteInventory(f, ".", "crashes", 0, 0, 1, 1, 1, &verdict));
         rewind(f); bytes = fread(buf, 1, sizeof(buf) - 1, f); buf[bytes] = 0;
         assert(strstr(buf, "crash_report example.log size=21"));
         assert(!strstr(buf, "PRIVATE CRASH CONTENT"));
+        assert(!fclose(f));
+        f = tmpfile(); assert(f);
+        assert(Preflight_WriteInventory(f, ".", "crashes", 0, 0, 1, 1, 0, &verdict));
+        rewind(f); bytes = fread(buf, 1, sizeof(buf) - 1, f); buf[bytes] = 0;
+        assert(strstr(buf, "check data/DRA.BIN: OK"));
+        assert(!strstr(buf, "crash_report") && !strstr(buf, "data folder"));
         assert(!fclose(f)); assert(!remove("crashes/example.log")); assert(!rmdir("crashes"));
     }
     {
@@ -102,6 +130,13 @@ int main(void) {
         assert(Preflight_ReportEnd(&report, "first_frame"));
         assert(Preflight_ReportBegin(&report, "sotn-diag.txt", "checker", "", &previous));
         assert(previous.found && !previous.unclean && !strcmp(previous.last_stage, "first_frame"));
+        f = fopen("sotn-diag.txt", "ab"); assert(f);
+        assert(fputs("warned=8\n", f) >= 0); assert(!fclose(f));
+        /* carried through a run that writes no mask of its own (checker) */
+        assert(Preflight_ReportBegin(&report, "sotn-diag.txt", "checker", "", &previous));
+        assert(previous.warned == 8);
+        assert(Preflight_ReportBegin(&report, "sotn-diag.txt", "game", "", &previous));
+        assert(previous.warned == 8);
         assert(!remove("sotn-diag.txt"));
         assert(Preflight_NroVerdict(0, 0, 0, 0) == PF_NRO_NONE);
         assert(Preflight_NroVerdict(1, 1, 1, 0) == PF_NRO_TOO_SMALL);

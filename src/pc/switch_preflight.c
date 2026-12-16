@@ -18,10 +18,13 @@ static int early_started;
 static int report_failed;
 static PreflightPrevious previous_run;
 static const devoptab_t* saved_stdout_device;
+static int console_on;
 static char current_stage[PREFLIGHT_STAGE_WIDTH + 1] = "starting";
 
 static void screen(const char* text) {
-    const devoptab_t* dev = __nx_get_console_dotab();
+    const devoptab_t* dev;
+    if (!console_on) return; // nothing to say: no console, no flash
+    dev = __nx_get_console_dotab();
     dev->write_r(_impure_ptr, NULL, text, strlen(text));
     consoleUpdate(NULL);
 }
@@ -79,41 +82,47 @@ static void begin_console(void) {
     saved_stdout_device = devoptab_list[STD_OUT];
     consoleInit(NULL);
     consoleSetFont(NULL, &font);
+    console_on = 1;
 }
 static void end_console(void) {
+    if (!console_on) return;
+    console_on = 0;
     consoleExit(NULL);
     devoptab_list[STD_OUT] = saved_stdout_device;
 }
-static int wait_for_key(int fatal, int checker) {
+// + exits. A warning (timed) lets the game start by itself.
+static int wait_for_exit(int timed) {
     PadState pad;
+    u64 start = armGetSystemTick();
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
     padInitializeDefault(&pad);
     while (appletMainLoop()) {
         padUpdate(&pad);
-        u64 down = padGetButtonsDown(&pad);
-        if (down & HidNpadButton_Plus) return 0;
-        if (!fatal && !checker && (down & HidNpadButton_A)) return 1;
+        if (padGetButtonsDown(&pad) & HidNpadButton_Plus) return 0;
+        if (timed && armTicksToNs(armGetSystemTick() - start) >= 10000000000ULL) return 1;
         consoleUpdate(NULL);
     }
     return 0;
 }
 int Switch_Preflight(const char* base, int language, int romfs_ok, int logs_ok,
                      const char* version, int checker) {
-    PreflightMessage messages[PREFLIGHT_MAX_MESSAGES];
+    PreflightMessage messages[PREFLIGHT_MAX_MESSAGES], shown[PREFLIGHT_MAX_MESSAGES];
+    u64 start = armGetSystemTick();
+    unsigned warned_next = 0;
+    size_t shown_n;
     PreflightNroVerdict verdict = PF_NRO_NONE; struct statvfs space; struct mallinfo heap;
     char path[1024], line[2048], details[1024];
     u64 total = 0, used = 0, sd = 0; SetSysProductModel model = 0;
     SetSysFirmwareVersion firmware = {0};
     char firmware_text[64] = "unknown";
     int applet = appletGetAppletType() != AppletType_Application;
-    int model_ok = 0, firmware_ok = 0, fatal = 0, warning = 0, proceed = 1;
+    int model_ok = 0, firmware_ok = 0, fatal = 0, proceed = 1;
     size_t i, n;
     FILE* f;
     language = safe_language(language);
     if (!early_started) Switch_PreflightEarly(base, version, checker);
     snprintf(path, sizeof(path), "%s/sotn-diag.txt", base);
-    begin_console();
-    screen(pf_text_checking[language]); screen("\n");
+    if (checker) { begin_console(); screen(pf_text_checking[language]); screen("\n"); }
     svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
     svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
     heap = mallinfo();
@@ -148,43 +157,62 @@ int Switch_Preflight(const char* base, int language, int romfs_ok, int logs_ok,
         f = fopen(path, "ab");
         if (!f) report_ready = 0;
         else {
-            if (fputs(details, f) == EOF || !Preflight_WriteInventory(f, base, "sdmc:/atmosphere/crash_reports", language == 2,
-                                          applet, romfs_ok, logs_ok, &verdict) || fflush(f) || fsync(fileno(f))) report_ready = 0;
+            if (fputs(details, f) == EOF) report_ready = 0;
             if (fclose(f)) report_ready = 0;
         }
     }
     if (!report_ready) logs_ok = 0;
     n = Preflight_Check(base, language == 2, applet, romfs_ok != 0, logs_ok, messages);
+    shown_n = Preflight_Shown(messages, n, previous_run.warned, shown, &warned_next);
+    for (i = 0; i < n; i++) fatal |= messages[i].level == PF_FATAL;
+    if (report_ready && (f = fopen(path, "ab"))) {
+        // Deep only with a problem to explain or a run that died while booting
+        // (HOME then X after the first frame is not one).
+        int deep = checker || n ||
+                   (previous_run.unclean && strcmp(previous_run.last_stage, "first_frame"));
+        Preflight_WriteInventory(f, base, "sdmc:/atmosphere/crash_reports", language == 2,
+                                 applet, romfs_ok, logs_ok, deep, &verdict);
+        if (!checker) fprintf(f, "warned=%u\n", warned_next);
+        fflush(f); fsync(fileno(f)); fclose(f);
+    }
     if (report_ready && (f = fopen(path, "rb"))) {
         while (fgets(line, sizeof(line), f)) {
             int check = !strncmp(line, "check ", 6);
             int info = !strncmp(line, "sotn.ini=", 9) || !strncmp(line, "datamaker.ok=", 13);
-            if (check) screen(line);
+            if (check && checker) screen(line);
             if ((check || info) && logs_ok && !checker) fprintf(stderr, "[preflight] %s", line);
         }
         fclose(f);
         if (logs_ok && !checker) { fflush(stderr); fsync(fileno(stderr)); }
     }
-    if (previous_run.unclean) {
+    if (previous_run.unclean) { // HOME then X does this: log only in the game
         snprintf(line, sizeof(line), pf_text_previous[language], previous_run.last_stage);
-        screen(line); screen("\n"); warning = 1;
+        Preflight_Wrap(line, 79);
+        if (checker) { screen(line); screen("\n"); }
         if (logs_ok && !checker) {
             fprintf(stderr, "[preflight] Previous run did not exit cleanly: %s\n", previous_run.last_stage);
             fflush(stderr); fsync(fileno(stderr));
         }
     }
-    for (i = 0; i < n; i++) {
-        const char* message = text_for(messages[i].id, language);
-        if (messages[i].file) snprintf(line, sizeof(line), message, messages[i].file);
+    for (i = 0; logs_ok && !checker && i < n; i++) {
+        const char* en = text_for(messages[i].id, 0);
+        fputs("[preflight] ", stderr);
+        if (messages[i].file) fprintf(stderr, en, messages[i].file); else fputs(en, stderr);
+        fputc('\n', stderr); fflush(stderr); fsync(fileno(stderr));
+    }
+    if (logs_ok && !checker) {
+        fprintf(stderr, "[preflight] check took %llu ms\n",
+                (unsigned long long)(armTicksToNs(armGetSystemTick() - start) / 1000000));
+        fflush(stderr);
+    }
+    if (!checker && shown_n) begin_console();
+    for (i = 0; i < (checker ? n : shown_n); i++) {
+        const PreflightMessage* m = checker ? &messages[i] : &shown[i];
+        const char* message = text_for(m->id, language);
+        if (m->file) snprintf(line, sizeof(line), message, m->file);
         else snprintf(line, sizeof(line), "%s", message);
-        screen(line); screen("\n");
-        if (logs_ok && !checker) {
-            const char* en = text_for(messages[i].id, 0);
-            fputs("[preflight] ", stderr);
-            if (messages[i].file) fprintf(stderr, en, messages[i].file); else fputs(en, stderr);
-            fputc('\n', stderr); fflush(stderr); fsync(fileno(stderr));
-        }
-        fatal |= messages[i].level == PF_FATAL; warning |= messages[i].level == PF_WARNING;
+        Preflight_Wrap(line, 79);
+        screen(line); screen("\n\n");
     }
     if (checker) {
         if (verdict == PF_NRO_OK) screen("NRO: OK\n");
@@ -193,13 +221,16 @@ int Switch_Preflight(const char* base, int language, int romfs_ok, int logs_ok,
         if (verdict & PF_NRO_BOTH) screen("NRO: BOTH CONSOLE BUILDS\n");
     }
     Switch_PreflightStage("preflight_done");
-    if (fatal || warning || checker) { screen((fatal || checker ? pf_text_exit : pf_text_keys)[language]); screen("\n"); proceed = wait_for_key(fatal, checker); }
-    else { screen(pf_text_start[language]); screen("\n"); }
-    end_console();
+    if (console_on) {
+        int timed = !fatal && !checker;
+        screen((timed ? pf_text_wait : pf_text_exit)[language]); screen("\n");
+        proceed = wait_for_exit(timed);
+        end_console();
+    }
     if (!proceed) Switch_PreflightEnd();
     return proceed;
 }
 void Switch_PreflightInitFail(int language) {
     begin_console(); screen(pf_text_init_fail[safe_language(language)]); screen("\n"); screen(pf_text_exit[safe_language(language)]); screen("\n");
-    wait_for_key(1, 0); end_console(); Switch_PreflightEnd();
+    wait_for_exit(0); end_console(); Switch_PreflightEnd();
 }

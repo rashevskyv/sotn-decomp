@@ -11,6 +11,14 @@ typedef struct { PreflightId id; PreflightLevel level; const char* file; } Prefl
 size_t Preflight_Check(const char* base, int spanish, int applet, int romfs_ok,
                        int logs_ok, PreflightMessage out[PREFLIGHT_MAX_MESSAGES]);
 
+// What the game puts on screen: every fatal problem, or (with none) the
+// warnings whose bit is not in `warned`. `warned_next` is the mask to keep.
+size_t Preflight_Shown(const PreflightMessage* all, size_t n, unsigned warned,
+                       PreflightMessage out[PREFLIGHT_MAX_MESSAGES],
+                       unsigned* warned_next);
+// Turns spaces into newlines so no line is longer than width.
+void Preflight_Wrap(char* text, size_t width);
+
 enum { PREFLIGHT_STAGE_COUNT = 6, PREFLIGHT_STAGE_WIDTH = 32 };
 extern const char* const Preflight_Stages[PREFLIGHT_STAGE_COUNT];
 typedef struct {
@@ -21,6 +29,7 @@ typedef struct {
 typedef struct {
     int found;
     int unclean;
+    unsigned warned; // warnings the player already saw
     char last_stage[PREFLIGHT_STAGE_WIDTH];
 } PreflightPrevious;
 int Preflight_ReportBegin(PreflightReport* report, const char* path,
@@ -31,7 +40,8 @@ int Preflight_ReportEnd(PreflightReport* report, const char* stage);
 typedef enum { PF_NRO_OK = 0, PF_NRO_NONE = 1, PF_NRO_TOO_SMALL = 2, PF_NRO_BOTH = 4 } PreflightNroVerdict;
 PreflightNroVerdict Preflight_NroVerdict(unsigned count, unsigned small,
                                          int switch1, int switch2);
+// deep also walks data/ and the crash reports: one stat per file, slow on SD.
 int Preflight_WriteInventory(FILE* out, const char* base, const char* crash_dir,
                              int spanish, int applet, int romfs_ok, int logs_ok,
-                             PreflightNroVerdict* verdict);
+                             int deep, PreflightNroVerdict* verdict);
 #endif

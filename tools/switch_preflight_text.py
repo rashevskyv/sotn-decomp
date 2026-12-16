@@ -45,16 +45,6 @@ TEXT = {
     "Гра не змогла запустити екран або звук. Надішліть файли sotn.log і sotn.prev.log з /switch/sotn-native/.",
     "El juego no pudo iniciar la pantalla o el sonido. Envíe sotn.log y sotn.prev.log de /switch/sotn-native/."
   ],
-  "KEYS": [
-    "A = continue    + = exit",
-    "A = продовжити    + = вийти",
-    "A = continuar    + = salir"
-  ],
-  "START": [
-    "All checks passed. Starting...",
-    "Усі перевірки пройдено. Запуск...",
-    "Todas las comprobaciones correctas. Iniciando..."
-  ],
   "APPLET2": [
     "The game runs in applet mode with limited memory. It can close without a message.",
     "Гра працює в режимі аплета з обмеженою пам'яттю. Вона може закритися без повідомлення.",
@@ -64,6 +54,11 @@ TEXT = {
     "The previous run did not exit cleanly. Last stage: %s.",
     "Попередній запуск не завершився штатно. Останній етап: %s.",
     "La ejecución anterior no terminó correctamente. Última etapa: %s."
+  ],
+  "WAIT": [
+    "The game starts in 10 seconds.    + = exit",
+    "Гра запуститься через 10 секунд.    + = вийти",
+    "El juego empieza en 10 segundos.    + = salir"
   ],
   "EXIT": ["+ = exit", "+ = вийти", "+ = salir"],
   "CHECKING": [
