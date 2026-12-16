@@ -59,6 +59,35 @@ size_t Preflight_Check(const char* base, int spanish, int applet, int romfs_ok,
     return n;
 }
 
+size_t Preflight_Shown(const PreflightMessage* all, size_t n, unsigned warned,
+                       PreflightMessage out[PREFLIGHT_MAX_MESSAGES],
+                       unsigned* warned_next) {
+    size_t i, shown = 0;
+    unsigned current = 0;
+    int fatal = 0;
+    for (i = 0; i < n; i++) {
+        if (all[i].level == PF_FATAL) fatal = 1;
+        else current |= 1u << all[i].id;
+    }
+    for (i = 0; i < n; i++)
+        if (fatal ? all[i].level == PF_FATAL : !(warned & (1u << all[i].id)))
+            out[shown++] = all[i];
+    *warned_next = fatal ? warned : current;
+    return shown;
+}
+
+void Preflight_Wrap(char* text, size_t width) {
+    size_t i, start = 0, space = 0;
+    for (i = 0; text[i]; i++) {
+        if (text[i] == '\n') { start = i + 1; continue; }
+        if (text[i] == ' ') space = i;
+        if (i - start >= width && space > start) {
+            text[space] = '\n';
+            start = space + 1;
+        }
+    }
+}
+
 const char* const Preflight_Stages[PREFLIGHT_STAGE_COUNT] = {
     "preflight_done", "sdl_init", "gl_init", "audio_init", "assets_loaded", "first_frame"
 };
@@ -82,6 +111,8 @@ static void previous_report(const char* path, PreflightPrevious* previous) {
             if (n >= sizeof(previous->last_stage)) n = sizeof(previous->last_stage) - 1;
             memcpy(previous->last_stage, line + 11, n);
             previous->last_stage[n] = 0;
+        } else if (!strncmp(line, "warned=", 7)) {
+            previous->warned = (unsigned)strtoul(line + 7, NULL, 10); // last wins
         } else if (!strcmp(line, "clean_exit=1\n") || !strcmp(line, "clean_exit=1\r\n")) {
             previous->unclean = 0;
         }
@@ -104,7 +135,7 @@ int Preflight_ReportBegin(PreflightReport* report, const char* path,
         fputs("previous_run: clean\n", f);
     else
         fputs("previous_run: none\n", f);
-    fprintf(f, "mode=%s\n", mode);
+    fprintf(f, "mode=%s\nwarned=%u\n", mode, previous->warned);
     report->stage_offset = ftell(f);
     fprintf(f, "last_stage=%-*s\n", PREFLIGHT_STAGE_WIDTH, "starting");
     report->clean_offset = ftell(f);
@@ -203,7 +234,7 @@ static unsigned file_count(const char* path, unsigned depth) {
 }
 int Preflight_WriteInventory(FILE* out, const char* base, const char* crash_dir,
                              int spanish, int applet, int romfs_ok, int logs_ok,
-                             PreflightNroVerdict* verdict) {
+                             int deep, PreflightNroVerdict* verdict) {
     static const char* files[] = {"data/DRA.BIN", "data/BIN/F_TITLE0.BIN", "data/F_MAP.BIN", "data/BIN/ARC_F.BIN", "data/ST/NO0/NO0.BIN", "data/SD/XA_STR1"};
     static const char* es[] = {"lang/es/text.bin", "lang/es/font8.bin", "lang/es/dfont.bin", "lang/es/mfont.bin", "lang/es/bios.bin", "lang/es/popup.bin"};
     struct { char name[256]; long long size; time_t time; } newest[3] = {{"", 0, 0}, {"", 0, 0}, {"", 0, 0}};
@@ -239,7 +270,7 @@ int Preflight_WriteInventory(FILE* out, const char* base, const char* crash_dir,
     if (*verdict & PF_NRO_NONE) fputs("nro_verdict=NO NRO\n", out);
     if (*verdict & PF_NRO_TOO_SMALL) fputs("nro_verdict=FILE TOO SMALL\n", out);
     if (*verdict & PF_NRO_BOTH) fputs("nro_verdict=BOTH CONSOLE BUILDS\n", out);
-    if (path_for(path, sizeof(path), base, "data") && (d = opendir(path))) {
+    if (deep && path_for(path, sizeof(path), base, "data") && (d = opendir(path))) {
         char child[1024];
         while ((entry = readdir(d))) {
             if (entry->d_name[0] == '.' || !path_for(child, sizeof(child), path, entry->d_name) || stat(child, &st) || !S_ISDIR(st.st_mode)) continue;
@@ -247,7 +278,7 @@ int Preflight_WriteInventory(FILE* out, const char* base, const char* crash_dir,
         }
         closedir(d);
     }
-    d = crash_dir ? opendir(crash_dir) : NULL;
+    d = deep && crash_dir ? opendir(crash_dir) : NULL;
     if (d) {
         while ((entry = readdir(d))) {
             int j;
