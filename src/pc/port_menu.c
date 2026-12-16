@@ -3043,6 +3043,8 @@ static bool mapDisplayPixels;
 static int semi;         // 1: the next tiles are half transparent
 static int clip_x0, clip_x1; // Rect keeps to [x0, x1) while x1 > x0 (Marquee)
 
+// height of the music overlay block: what draws above it leaves it free
+static int s_MusicRows;
 static bool measure_only; // MoveCommandWidth: lay out, draw nothing
 
 static void TileRect(int x, int y, int w, int h, u8 r, u8 g, u8 b) {
@@ -3511,7 +3513,7 @@ static void Box(char lines[][LINE_MAX], int count, int hi, int info) {
         // Leave room below the box for the button hint and both help rows,
         // within the rows the display shows (800x600: 20..220).
         const int top = -(ov_y / ov_s), bottom = (ov_dh - ov_y) / ov_s;
-        y = MAX(top, MIN(y, bottom - h - 3 * LINE_H - 4));
+        y = MAX(top, MIN(y, bottom - s_MusicRows - h - 3 * LINE_H - 4));
     }
     box_x = x;
     box_y = y;
@@ -5382,9 +5384,6 @@ static void CountFps(void) {
 int Wide_Canvas(int* x0, int* y0, int* x1, int* y1);
 // The music overlay (music_overlay): what plays, on its own row above
 // bottom_margin. Returns the height it takes.
-// the height of the block, that the boxes above it leave free
-static int s_MusicRows;
-
 static int DrawMusicLine(int bottom_margin) {
     char text[64], state[LINE_MAX];
     int x0, y0, x1, y1;
@@ -5416,7 +5415,11 @@ static int DrawMusicLine(int bottom_margin) {
         bw = w - 4 - tw;
     }
     const int h = bar ? LINE_H + 7 : LINE_H;
-    const int x = (x0 + x1 - w) / 2, y = y1 - bottom_margin - h + 2;
+    int x = (x0 + x1 - w) / 2;
+    const int y = y1 - bottom_margin - h + 2;
+    if (g_GameState == Game_Title) { // the button hints of the file list
+        x = MAX(x, MIN(92, x1 - w - 2));
+    }
     const int lx = x + (w - sw - gap - (int)strlen(text) * CELL_W) / 2;
     // text first: drawn on top (LIFO)
     Line(lx, y, state, 255, 255, 255);
@@ -6740,7 +6743,7 @@ static void DrawMoveList(void) {
         }
     }
 
-    const int footer = y1 - 11;
+    const int footer = y1 - 11 - s_MusicRows; // over the music line
     w = MoveText(c.x, footer, 522, "Facing", false);
     MoveArrow(c.x + w + 4, footer, 1, 0);
     w = MoveCommand(122 + Mark(121, footer, 9), footer, "/"); // Start
@@ -6779,7 +6782,7 @@ void PortMenu_Draw(OT_TYPE* ot) {
             int x0, y0, x1, y1, x, y, i;
             ViewRect(&x0, &y0, &x1, &y1);
             x = (x0 + x1) / 2 - 64;
-            y = y1 - 48;
+            y = y1 - 48 - (g_MusicOverlayOn ? LINE_H + 7 : 0);
             for (i = 2 - g_GameOverItems; i < 2; i++) {
                 const int c = g_GameOverChoice == i ? 255 : 144;
                 Clear(line);
@@ -6813,7 +6816,16 @@ void PortMenu_Draw(OT_TYPE* ot) {
     const MapHintView* hints = is_open ? NULL : MapHints_View();
     const int hint_rows =
         !hints ? 0 : (hints->open || hints->total ? 2 : 1) * LINE_H;
+    const int first = tile_count;
     const int music_row = DrawMusicLine(bottom_margin + hint_rows);
+    // the port's map pages draw in map pixels (MapSpace): rescale the block
+    for (i = first; mapDisplayPixels && i < tile_count; i++) {
+        TILE* t = &tiles[tile_buf][i];
+        t->x0 = (t->x0 + map_cx) * map_m - map_cx;
+        t->y0 = (t->y0 + map_cy) * map_m - map_cy;
+        t->w *= map_m;
+        t->h *= map_m;
+    }
     s_MusicRows = music_row;
     if (!is_open && !(ot && MoveList_Active())) {
         DrawOverlay(music_row ? bottom_margin + hint_rows + music_row : 0);
