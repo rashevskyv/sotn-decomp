@@ -90,24 +90,20 @@ static int TeleportDoorSide(void) {
     return RoomMusic_DoorSide(sides);
 }
 
-// A teleport chamber has no music of its own and the loading corridor fades the
-// area's out: the track he came with goes on in the chamber, as in a save room,
-// and stops when he leaves it
+// A teleport chamber has no area music: the quiet wind plays once on entering
+// and goes on from chamber to chamber. It stops when he leaves, and the area
+// music he came with comes back
 static void ChamberMusic(bool chamber) {
-    static s32 track;  // the last one heard outside a chamber
-    static s32 before; // currentMusicId when it was started here
+    static s32 before; // currentMusicId when the wind was started here
     if (!chamber) {
-        // not heard outside; after a stage change the track is not ours
-        if (s_ChamberStarted && currentMusicId == track &&
+        // after a stage change the wind is not ours
+        if (s_ChamberStarted && currentMusicId == SE_INTRO_WIND_QUIET &&
             (s_ChamberSeen >> 16) - 1 == g_StageId) {
             PlaySfx(SET_STOP_MUSIC);
             currentMusicId = before;
         }
         s_ChamberStarted = false;
         s_ChamberSeen = 0;
-        if (g_PlayingXaBgmId != 0 && !RoomMusic_XaIsOneShot()) {
-            track = g_PlayingXaBgmId + 0x300;
-        }
         return;
     }
     // once a visit, after a load and its fade out: the fade of the way out
@@ -118,13 +114,15 @@ static void ChamberMusic(bool chamber) {
         s_ChamberSeen != here && g_GameStep == Play_Default && !g_IsUsingCd &&
         !g_CdSoundCommandQueuePos) {
         s_ChamberSeen = here;
-        if (!g_PlayingXaBgmId && track) {
+        // chamber to chamber: the wind goes on, it is not started again
+        if (currentMusicId != SE_INTRO_WIND_QUIET) {
             before = currentMusicId;
-            currentMusicId = track;
-            PlaySfx(track);
+            PlaySfx(SET_STOP_MUSIC);
+            currentMusicId = SE_INTRO_WIND_QUIET;
+            PlaySfx(SE_INTRO_WIND_QUIET);
             stopMusicFlag = false;
-            s_ChamberStarted = true;
         }
+        s_ChamberStarted = true;
     }
 }
 
