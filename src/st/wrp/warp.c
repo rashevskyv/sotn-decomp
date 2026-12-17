@@ -318,6 +318,11 @@ void EntityWarpRoom(Entity* self) {
 #endif
             // an ordinary stage change: the next frame loads the stage
             D_8006C374 = SATURN_SIXTH_ROOM_TELEPORT;
+#ifdef PLATFORM_PSYZ
+            // all white through the load, no picture of the chamber
+            g_api.func_800EA5AC(0xFFFF, 0xFF, 0xFF, 0xFF);
+            g_WarpWhite = 1;
+#endif
             g_GameStep = Play_PrepareNextStage;
             self->step = 0x80;
             break;

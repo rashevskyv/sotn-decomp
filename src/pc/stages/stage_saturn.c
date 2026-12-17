@@ -1029,6 +1029,11 @@ void EntityWarpRoom(Entity* self) {
             s_WarpPicked = -1;
         }
 #endif
+#ifdef PLATFORM_PSYZ
+        // all white through the load, no picture of the chamber
+        g_api.func_800EA5AC(0xFFFF, 0xFF, 0xFF, 0xFF);
+        g_WarpWhite = 1;
+#endif
         g_GameStep = Play_PrepareNextStage;
         self->step = 0x80;
         break;
