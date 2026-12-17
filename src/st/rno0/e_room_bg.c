@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "rno0.h"
-#ifdef PLATFORM_PSYZ
-#include "../../pc/glass_glare.h"
-#endif
 
 u16 animSets[] = {
     ANIMSET_DRA(6), ANIMSET_OVL(2), ANIMSET_OVL(2), ANIMSET_OVL(2),
@@ -76,10 +73,6 @@ void EntityBackgroundBlock(Entity* self) {
         if (flags) {
             self->flags = flags;
         }
-#ifdef PLATFORM_PSYZ
-        // glass panes get the screen-fixed glare in RenderEntities
-        self->unk78 = GlassGlareMark(params);
-#endif
     }
     AnimateEntity(animations[params], self);
 }

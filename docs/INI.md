@@ -113,6 +113,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `room_edge_fade` | int | `1` | 0–1 | Fade wide room edges to black instead of drawing the older edge fill. |
 | `elevator_front_ornaments` | int | `1` | 0–1 | Draw the Alchemy Laboratory elevator lattice in front of the lift and player. |
 | `hud_liquid_motion` | int | `1` | 0–1 | Animate the hearts liquid in the HUD. |
+| `glass_fx` | int | `1` | 0–1 | Draw the Marble Gallery clock glass with reflected windows, dirt and moving glare. 0 shows the original glass sprites. |
 | `skip_cd_rooms` | int | `0` | 0–1 | Skip the CD loading corridor between areas. |
 | `title_menu` | int | `1` | 0–1 | Show the Saturn-style menu after START on the title screen. 0 starts at once, as the original. |
 | `show_loading_text` | int | `0` | 0–1 | Show the loading text and logo while a stage loads. |
