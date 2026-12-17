@@ -17,7 +17,6 @@ static NowLoadingModel g_NowLoadingModel;
 
 #ifdef PLATFORM_PSYZ
 #include <psyz/video.h>
-static bool s_WideMeltKept;
 #include "../pc/game_over_menu.h"
 #include "../pc/title_options.h"
 extern int g_SelTitleReturn;
@@ -87,12 +86,6 @@ static bool GameOverMenu(void) {
         GameOverMenu_Draw(g_GameOverChoice, g_GameOverItems == 2);
     }
     return false;
-}
-
-static bool KeepMeltFrame(RECT* frame) {
-    MoveImage(frame, 0x300, 0);
-    DrawSync(0);
-    return Psyz_VideoKeepCanvas(frame->x, frame->y, 0x300, 0, 0x100, 0xF0);
 }
 
 // The picture under a stage load (Play_LoadStageChr) is a VRAM copy of the
@@ -1057,14 +1050,12 @@ void HandleGameOver(void) {
     case Gameover_Init:
     case Gameover_Init_Alt:
 #ifdef PLATFORM_PSYZ
-        s_WideMeltKept = false;
         g_GameOverChoice = g_GameOverReady = g_GameOverPlain = 0;
         s_GameOverRetry = s_GameOverWait = s_GameOverVoice = 0;
         if (g_GameStep == Gameover_Init && g_StageId != STAGE_ST0 &&
             Wide_Is16x9()) {
             // Preserve the stage and its black margins before hiding layers.
             Wide_ClearStageClipMargins();
-            s_WideMeltKept = KeepMeltFrame(&g_CurrentBuffer->disp.disp);
         }
 #endif
         PlaySfx(SET_XA_PLAYBACK);
@@ -1091,9 +1082,8 @@ void HandleGameOver(void) {
             func_psp_0891B0DC(0x40, 0);
             func_psp_0891AE04();
 #elif defined(PLATFORM_PSYZ)
-            if (!s_WideMeltKept) {
-                KeepMeltFrame(&g_CurrentBuffer->next->disp.disp);
-            }
+            // no melt of the death frame: the stage frame is never copied
+            // (a Saturn stage frame holds corrupt tiles and the entities)
 #else
             MoveImage(&g_CurrentBuffer->next->disp.disp, 0x300, 0);
 #endif
@@ -1145,6 +1135,12 @@ void HandleGameOver(void) {
                 prim->priority = 0x1FF;
                 prim->drawMode = DRAW_DEFAULT;
                 prim->p1 = (rand() & 0x1F) + 1;
+#ifdef PLATFORM_PSYZ
+                // melt columns of the death frame: hidden and already gone
+                // (GameOverMelted, func_800E5358)
+                prim->drawMode = DRAW_HIDE;
+                prim->y0 = prim->y1 = 0x101;
+#endif
                 prim = prim->next;
             }
         }
