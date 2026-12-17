@@ -192,6 +192,15 @@ void RenderEntities(void) {
             (r->animCurFrame = entity->animCurFrame) == 0) {
             continue;
         }
+#ifdef PLATFORM_PSYZ
+        // the Server layer inspector hides the sprites of one stage entity id
+        if (g_PcEntityHideId && entity->entityId == g_PcEntityHideId &&
+            r->index >= STAGE_ENTITY_START &&
+            (g_PcEntityHideParams < 0 ||
+             entity->params == g_PcEntityHideParams)) {
+            continue;
+        }
+#endif
         r->eDrawFlags = entity->drawFlags;
         if ((r->eDrawFlags & ENTITY_BLINK) && (r->index ^ g_Timer) & 1) {
             continue;

@@ -11,6 +11,15 @@
 //   GET  /recordings/<ring.bin>      a bug frame ring, streamed by vsync
 //   GET  /recordings/<glitch>/<file> a numbered PNG or info.txt, streamed
 //   GET  /perf                       logs/perf.log (perf_log), streamed
+//   GET  /shots                      the screenshots page
+//   GET  /shots.json                 JSON, newest first, at most 200: name,
+//                                    url, size, time, kind (album or png)
+//   GET  /shots/latest               the newest picture itself
+//   GET  /shots/a/<root>/<Y>/<M>/<D>/<name>.jpg   a Switch album picture
+//   GET  /layers                     the layer inspector page
+//   GET  /layers.json                the room layers, camera and entities
+//   POST /layers?hide=&ent=&params=  hide layers (bit mask) and the sprites
+//                                    of one stage entity id (0: none)
 //   GET  /state        JSON: stage, room, player, warp state, cheats
 //   GET  /castle.json  the castle rooms in map cells (the teleport map)
 //   GET  /room.bin     the current room layers and their tile tables
@@ -668,6 +677,336 @@ static bool StreamFile(int fd, int file, const char* type) {
     return true;
 }
 
+// a file by its path; one transfer at a time (503: the client tries again)
+static bool StreamPath(int fd, const char* path, const char* type) {
+    if (SDL_GetAtomicInt(&s_recording_state) != RECORDING_IDLE) {
+        Reply(fd, 503, "text/plain", "recording transfer in progress", 30);
+        return false;
+    }
+    return StreamFile(fd, open(path, O_RDONLY), type);
+}
+
+// a page built into the program (tools/editor, CMakeLists.txt g_EditorPage)
+static void Page(int fd, const char* name, const char* type) {
+    for (int i = 0; i < g_EditorPageCount; i++) {
+        if (!strcmp(g_EditorPage[i].name, name)) {
+            Reply(fd, 200, type, g_EditorPage[i].text, g_EditorPage[i].len);
+            return;
+        }
+    }
+    Reply(fd, 404, "text/plain", "not found", 9);
+}
+
+// ---- GET /shots: the console album (Switch) and the L3 frame PNGs ----
+// The Switch album is Album/<YYYY>/<MM>/<DD>/<YYYYMMDDHHMMSSxx>-<id>.jpg on
+// the SD card: Nintendo/ (sysMMC) and emuMMC/<name>/Nintendo/ (emuMMC).
+// The PC port has no screenshot folder of its own: only the PNGs.
+enum { MAX_SHOTS = 200, SHOT_CAP = 1024, MAX_NAMES = 1024 };
+typedef struct {
+    char key[17];   // YYYYMMDDHHMMSSxx: the newest sorts first
+    char url[176];  // the link on this server
+    char path[160]; // the file
+} Shot;
+static Shot* s_shots;
+static int s_shotCount;
+typedef char Name[64];
+
+static int NameDesc(const void* a, const void* b) {
+    return strcmp((const char*)b, (const char*)a);
+}
+static int ShotDesc(const void* a, const void* b) {
+    return strcmp(((const Shot*)b)->key, ((const Shot*)a)->key);
+}
+
+// the names in dir, largest first: `digits` digits (a folder), else
+// letters, digits, '-' and '_' ending in ext. Closes dir.
+static int Names(DIR* dir, int digits, const char* ext, Name* out) {
+    struct dirent* e;
+    int n = 0, len;
+    while (dir && n < MAX_NAMES && (e = readdir(dir))) {
+        const char* s = e->d_name;
+        len = strlen(s);
+        if (digits ? len != digits || (int)strspn(s, "0123456789") != len
+                   : len >= (int)sizeof(Name) || len <= (int)strlen(ext) ||
+                         strcmp(s + len - strlen(ext), ext) ||
+                         (int)strspn(s, "0123456789-_"
+                                        "abcdefghijklmnopqrstuvwxyz"
+                                        "ABCDEFGHIJKLMNOPQRSTUVWXYZ") !=
+                             len - (int)strlen(ext)) {
+            continue;
+        }
+        memcpy(out[n++], s, len + 1);
+    }
+    if (dir) {
+        closedir(dir);
+    }
+    qsort(out, n, sizeof(Name), NameDesc);
+    return n;
+}
+
+static void AddShot(const char* key, const char* url, const char* path) {
+    if (s_shotCount < SHOT_CAP) {
+        Shot* s = &s_shots[s_shotCount++];
+        snprintf(s->key, sizeof(s->key), "%s", key);
+        snprintf(s->url, sizeof(s->url), "%s", url);
+        snprintf(s->path, sizeof(s->path), "%s", path);
+    }
+}
+
+#ifdef __SWITCH__
+#define ALBUM_SD "sdmc:/Nintendo/Album"
+#define ALBUM_EMU "sdmc:/emuMMC"
+
+// the newest MAX_SHOTS JPGs of one album, year, month, day, name: newest first
+static void AlbumRoot(const char* root, const char* base, Name* y, Name* m,
+                      Name* d, Name* f) {
+    char dir[160], key[17], url[176];
+    int ny, nm, nd, nf, a, b, c, i, added = 0;
+    ny = Names(opendir(base), 4, NULL, y);
+    for (a = 0; a < ny && added < MAX_SHOTS; a++) {
+        snprintf(dir, sizeof(dir), "%s/%s", base, y[a]);
+        nm = Names(opendir(dir), 2, NULL, m);
+        for (b = 0; b < nm && added < MAX_SHOTS; b++) {
+            snprintf(dir, sizeof(dir), "%s/%s/%s", base, y[a], m[b]);
+            nd = Names(opendir(dir), 2, NULL, d);
+            for (c = 0; c < nd && added < MAX_SHOTS; c++) {
+                snprintf(dir, sizeof(dir), "%s/%s/%s/%s", base, y[a], m[b],
+                         d[c]);
+                nf = Names(opendir(dir), 0, ".jpg", f);
+                for (i = 0; i < nf && added < MAX_SHOTS; i++, added++) {
+                    // the name starts with the time; else the folder date
+                    if (strspn(f[i], "0123456789") >= 16) {
+                        snprintf(key, sizeof(key), "%.16s", f[i]);
+                    } else {
+                        snprintf(key, sizeof(key), "%s%s%s00000000", y[a],
+                                 m[b], d[c]);
+                    }
+                    snprintf(url, sizeof(url), "/shots/a/%s/%s/%s/%s/%s", root,
+                             y[a], m[b], d[c], f[i]);
+                    snprintf(dir, sizeof(dir), "%s/%s/%s/%s/%s", base, y[a],
+                             m[b], d[c], f[i]);
+                    AddShot(key, url, dir);
+                }
+            }
+        }
+    }
+}
+#endif
+
+// the L3 frame PNGs: recordings/glitch_YYYYMMDD_HHMMSS/NN.png
+static void GlitchShots(Name* folders, Name* files) {
+    char key[17], url[176], path[160];
+    int nf = 0, n, i, j, added = 0;
+    DIR* dir = RecordingsDir(NULL);
+    struct dirent* e;
+    while (dir && nf < MAX_NAMES && (e = readdir(dir))) {
+        if (GlitchName(e->d_name)) {
+            snprintf(folders[nf++], sizeof(Name), "%s", e->d_name);
+        }
+    }
+    if (dir) {
+        closedir(dir);
+    }
+    qsort(folders, nf, sizeof(Name), NameDesc);
+    for (i = 0; i < nf && added < MAX_SHOTS; i++) {
+        n = Names(RecordingsDir(folders[i]), 0, ".png", files);
+        for (j = 0; j < n && added < MAX_SHOTS; j++) {
+            if (!GlitchPng(files[j])) {
+                continue;
+            }
+            // glitch_20261217_143021: the date, the time, the frame number
+            snprintf(key, sizeof(key), "%.8s%.6s%.2s", folders[i] + 7,
+                     folders[i] + 16, files[j]);
+            snprintf(url, sizeof(url), "/recordings/%s/%s", folders[i],
+                     files[j]);
+            snprintf(path, sizeof(path), "recordings/%s/%s", folders[i],
+                     files[j]);
+            AddShot(key, url, path);
+            added++;
+        }
+    }
+}
+
+// s_shots: the newest MAX_SHOTS pictures of all sources, newest first.
+// ponytail: runs on the game thread, a few directory reads per request.
+static void CollectShots(void) {
+    Name* names = malloc(5 * MAX_NAMES * sizeof(Name));
+    if (!s_shots) {
+        s_shots = malloc(SHOT_CAP * sizeof(Shot));
+    }
+    s_shotCount = 0;
+    if (!names || !s_shots) {
+        free(names);
+        return;
+    }
+#ifdef __SWITCH__
+    AlbumRoot("sd", ALBUM_SD, names, names + MAX_NAMES, names + 2 * MAX_NAMES,
+              names + 3 * MAX_NAMES);
+    // emuMMC/<name>/Nintendo/Album: the album of each emuMMC on the card
+    Name* emu = names + 4 * MAX_NAMES;
+    char base[160];
+    int n = Names(opendir(ALBUM_EMU), 0, "", emu); // "" ext: any plain name
+    for (int i = 0; i < n && i < 16; i++) {
+        if (strlen(emu[i]) <= 16 && strcmp(emu[i], "sd")) {
+            snprintf(base, sizeof(base), ALBUM_EMU "/%s/Nintendo/Album",
+                     emu[i]);
+            AlbumRoot(emu[i], base, names, names + MAX_NAMES,
+                      names + 2 * MAX_NAMES, names + 3 * MAX_NAMES);
+        }
+    }
+#endif
+    GlitchShots(names, names + MAX_NAMES);
+    free(names);
+    qsort(s_shots, s_shotCount, sizeof(Shot), ShotDesc);
+    if (s_shotCount > MAX_SHOTS) {
+        s_shotCount = MAX_SHOTS;
+    }
+}
+
+// /shots/a/<root>/<YYYY>/<MM>/<DD>/<name>.jpg to the album file, or false.
+// Only letters, digits, '-' and '_' pass: no "..", no other folder.
+static bool AlbumPath(const char* rest, char* path, int size) {
+#ifdef __SWITCH__
+    char root[17], y[5], m[3], d[3], name[64];
+    int n = 0;
+    if (sscanf(rest, "%16[A-Za-z0-9_]/%4[0-9]/%2[0-9]/%2[0-9]/%59[A-Za-z0-9_-]"
+                     ".jpg%n",
+               root, y, m, d, name, &n) != 5 ||
+        n == 0 || rest[n] || strlen(y) != 4 || strlen(m) != 2 ||
+        strlen(d) != 2) {
+        return false;
+    }
+    if (!strcmp(root, "sd")) {
+        snprintf(path, size, ALBUM_SD "/%s/%s/%s/%s.jpg", y, m, d, name);
+    } else {
+        snprintf(path, size, ALBUM_EMU "/%s/Nintendo/Album/%s/%s/%s/%s.jpg",
+                 root, y, m, d, name);
+    }
+    return true;
+#else
+    (void)rest;
+    (void)path;
+    (void)size;
+    return false;
+#endif
+}
+
+static void ShotsJson(void) {
+    struct stat st;
+    CollectShots();
+    Put("[", 1);
+    for (int i = 0; i < s_shotCount; i++) {
+        const Shot* s = &s_shots[i];
+        const char* name = strrchr(s->path, '/') + 1;
+        long long size = stat(s->path, &st) == 0 ? (long long)st.st_size : -1;
+        Putf("%s{\"name\":\"%s\",\"url\":\"%s\",\"size\":%lld,"
+             "\"time\":\"%.4s-%.2s-%.2s %.2s:%.2s:%.2s\",\"kind\":\"%s\"}",
+             i ? "," : "", name, s->url, size, s->key, s->key + 4, s->key + 6,
+             s->key + 8, s->key + 10, s->key + 12,
+             strncmp(s->url, "/shots/", 7) ? "png" : "album");
+    }
+    Put("]", 1);
+}
+
+// GET /shots/latest: the newest picture itself
+static bool ShotLatest(int fd) {
+    CollectShots();
+    if (!s_shotCount) {
+        Reply(fd, 404, "text/plain", "no pictures", 11);
+        return false;
+    }
+    if (!strncmp(s_shots[0].url, "/recordings/", 12)) {
+        char name[64];
+        snprintf(name, sizeof(name), "%s", s_shots[0].url + 12);
+        return RecordingServe(fd, name);
+    }
+    return StreamPath(fd, s_shots[0].path, "image/jpeg");
+}
+
+// ---- GET /layers.json: the layers of the current room (layer inspector) ----
+static void LayerJson(const char* name, int bit, int index, u32 flags,
+                      bool tiles, int order, int w, int h, int sx, int sy,
+                      int hideTimer, int kind) {
+    Putf("%s{\"name\":\"%s\",\"bit\":%d,\"index\":%d,\"flags\":%u,"
+         "\"tiles\":%d,\"show\":%d,\"semi\":%d,\"abr\":%d,\"wrap\":%d,"
+         "\"order\":%d,\"w\":%d,\"h\":%d,\"scroll\":[%d,%d],"
+         "\"hideTimer\":%d,\"scrollKind\":%d,\"hidden\":%d}",
+         bit ? "," : "", name, bit, index, flags, tiles,
+         (flags & LAYER_SHOW) != 0, (flags & LAYER_SEMI_TRANS) != 0,
+         (flags >> 5) & 3, (flags & LAYER_WRAP_BG) != 0, order, w, h, sx, sy,
+         hideTimer, kind, (g_PcLayerHide >> bit) & 1);
+}
+
+static void Layers(void) {
+    const Tilemap* t = &g_Tilemap;
+    const PcNativeLayer* n;
+    char name[8];
+    int i, k = 0;
+    Putf("{\"stage\":%d,\"name\":", g_StageId);
+    PutJsonString(Castle_StageName(g_StageId));
+    Putf(",\"layer\":%d,\"room\":[%d,%d,%d,%d],\"cell\":[%d,%d]", g_ApronLayer,
+         t->left, t->top, t->right, t->bottom, D_8009791C.x, D_8009791C.y);
+    Putf(",\"camera\":[%d,%d],\"offset\":[%d,%d],\"wide\":[%d,%d]",
+         t->scrollX.i.hi, t->scrollY.i.hi, g_cameraOffsetX, g_cameraOffsetY,
+         g_WideX, g_WideY);
+    Putf(",\"apron\":[%d,%d],\"saturn\":%d,\"hide\":%u,\"entHide\":[%d,%d]",
+         Apron_Has(0), Apron_Has(1), g_PcStageLayerRenderer != NULL,
+         g_PcLayerHide, g_PcEntityHideId, g_PcEntityHideParams);
+    Put(",\"layers\":[", 11);
+    LayerJson("fg", 0, 0, t->flags, t->tileDef && t->fg, t->order,
+              t->hSize * 16, t->vSize * 16, t->scrollX.i.hi, t->scrollY.i.hi,
+              t->hideTimer, 0);
+    for (i = 0; i < MAX_BG_LAYER_COUNT; i++) {
+        const BgLayer* b = &g_BgLayers[i];
+        if (b->tileDef || b->flags) {
+            snprintf(name, sizeof(name), "bg%d", i);
+            LayerJson(name, 1 + i, i, b->flags, b->tileDef && b->layout,
+                      b->order, b->w * 16, b->h * 16, b->scrollX.i.hi,
+                      b->scrollY.i.hi, b->hideTimer, b->scrollKind);
+        }
+    }
+    Put("],\"native\":[", 12);
+    for (i = 0; i < 3 && g_PcStageNativeLayer; i++) {
+        static const char* names[] = {"front", "sky", "back"};
+        if ((n = g_PcStageNativeLayer(i))) {
+            Putf("%s{\"name\":\"saturn %s\",\"bit\":%d,\"w\":%d,\"h\":%d,"
+                 "\"hidden\":%d}",
+                 k++ ? "," : "", names[i], 17 + i, n->w, n->h,
+                 (g_PcLayerHide >> (17 + i)) & 1);
+        }
+    }
+    // slot, id, params, x, y, animSet, frame, z, blendMode, drawFlags,
+    // prims (FLAG_HAS_PRIMS), primIndex
+    Put("],\"ents\":[", 10);
+    for (i = 0, k = 0; i < TOTAL_ENTITY_COUNT; i++) {
+        const Entity* e = &g_Entities[i];
+        if (e->entityId) {
+            Putf("%s[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]", k++ ? "," : "", i,
+                 e->entityId, e->params, e->posX.i.hi, e->posY.i.hi,
+                 e->animSet, e->animCurFrame, e->zPriority, e->blendMode,
+                 e->drawFlags, (e->flags & FLAG_HAS_PRIMS) != 0,
+                 e->primIndex);
+        }
+    }
+    Put("]}", 2);
+}
+
+// The hides last for one room (the layers) or one stage (the entity id), and
+// end when the Server stops: a later room must not lose a layer unseen.
+static void LayersFrame(bool on) {
+    static int room = -1, stage = -1;
+    int now = g_Tilemap.left << 8 | g_Tilemap.top;
+    if (!on || stage != g_StageId) {
+        g_PcEntityHideId = 0;
+        g_PcEntityHideParams = -1;
+    }
+    if (!on || stage != g_StageId || room != now) {
+        g_PcLayerHide = 0;
+    }
+    stage = g_StageId;
+    room = now;
+}
+
 static bool Handle(int fd) {
     static char req[MAX_HEAD + 1];
     char method[8], path[256], *body, *query, *p;
@@ -732,31 +1071,46 @@ static bool Handle(int fd) {
 
     s_len = 0;
     if (!strcmp(path, "/") || !strcmp(path, "/index.html")) {
-        Reply(fd, 200, "text/html; charset=utf-8", g_EditorPage[0].text,
-              g_EditorPageCount ? g_EditorPage[0].len : 0);
-    } else if (!strcmp(method, "GET") &&
-               (!strcmp(path, "/ring") || !strcmp(path, "/ring_decode.js"))) {
-        const char* name = !strcmp(path, "/ring") ? "ring.html" : "ring_decode.js";
-        for (int i = 0; i < g_EditorPageCount; i++) {
-            if (!strcmp(g_EditorPage[i].name, name)) {
-                Reply(fd, 200, !strcmp(path, "/ring") ? "text/html; charset=utf-8"
-                                                     : "text/javascript",
-                      g_EditorPage[i].text, g_EditorPage[i].len);
-                break;
-            }
+        Page(fd, "index.html", "text/html; charset=utf-8");
+    } else if (!strcmp(method, "GET") && !strcmp(path, "/ring")) {
+        Page(fd, "ring.html", "text/html; charset=utf-8");
+    } else if (!strcmp(method, "GET") && !strcmp(path, "/ring_decode.js")) {
+        Page(fd, "ring_decode.js", "text/javascript");
+    } else if (!strcmp(method, "GET") && !strcmp(path, "/shots")) {
+        Page(fd, "shots.html", "text/html; charset=utf-8");
+    } else if (!strcmp(method, "GET") && !strcmp(path, "/shots.json")) {
+        ShotsJson();
+        ReplyOut(fd, 200, "application/json");
+    } else if (!strcmp(method, "GET") && !strcmp(path, "/shots/latest")) {
+        transferred = ShotLatest(fd);
+    } else if (!strcmp(method, "GET") && !strncmp(path, "/shots/a/", 9)) {
+        char file[160];
+        if (AlbumPath(path + 9, file, sizeof(file))) {
+            transferred = StreamPath(fd, file, "image/jpeg");
+        } else {
+            Reply(fd, 404, "text/plain", "not found", 9);
         }
+    } else if (!strcmp(method, "GET") && !strcmp(path, "/layers")) {
+        Page(fd, "layers.html", "text/html; charset=utf-8");
+    } else if (!strcmp(path, "/layers.json") ||
+               (!strcmp(path, "/layers") && !strcmp(method, "POST"))) {
+        if (!strcmp(method, "POST")) { // hide=<mask>&ent=<id>&params=<p>
+            g_PcLayerHide = (u32)Arg(query, "hide", (int)g_PcLayerHide);
+            g_PcEntityHideId = Arg(query, "ent", g_PcEntityHideId);
+            g_PcEntityHideParams = Arg(query, "params", g_PcEntityHideParams);
+            fprintf(stderr, "[editor] layers: hide 0x%x entity %d params %d\n",
+                    g_PcLayerHide, g_PcEntityHideId, g_PcEntityHideParams);
+        }
+        Layers();
+        ReplyOut(fd, 200, "application/json");
     } else if (!strcmp(method, "GET") && !strcmp(path, "/recordings")) {
         RecordingsList(fd);
     } else if (!strcmp(method, "GET") && !strncmp(path, "/recordings/", 12)) {
         transferred = RecordingServe(fd, path + 12);
     } else if (!strcmp(method, "GET") && !strcmp(path, "/perf")) {
-        if (SDL_GetAtomicInt(&s_recording_state) != RECORDING_IDLE) {
-            Reply(fd, 503, "text/plain", "recording transfer in progress", 30);
-        } else {
-            PerfLog_Flush();
-            transferred = StreamFile(fd, open("logs/perf.log", O_RDONLY),
-                                     "text/plain; charset=utf-8");
-        }
+        PerfLog_Flush();
+        transferred =
+            StreamPath(fd, "logs/perf.log", "text/plain; charset=utf-8");
     } else if (!strcmp(path, "/state")) {
         State();
         ReplyOut(fd, 200, "application/json");
@@ -1188,6 +1542,7 @@ void Editor_OnFrame(void) {
         s_resumeAt = 0;
     }
 #endif
+    LayersFrame(g_EditorOn);
     if (boot > 0) {
         boot--;
         return;

@@ -36,6 +36,11 @@ struct Cell {
 };
 
 int g_ApronLayer = -1;
+// the Server layer inspector (game.h); here, not in stubs.c: a rewind must
+// not bring back an old hide
+u32 g_PcLayerHide;
+u16 g_PcEntityHideId;
+s32 g_PcEntityHideParams = -1;
 static int s_stage = -1; // the stage of the loaded patch
 static char* s_text;     // the patch text, as loaded or saved
 static struct Cell* s_cells;

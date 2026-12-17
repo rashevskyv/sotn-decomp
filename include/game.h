@@ -2796,6 +2796,16 @@ typedef struct {
     u16 pages, paletteCount;
 } PcNativeLayer;
 extern const PcNativeLayer* (*g_PcStageNativeLayer)(int layer);
+// The Server layer inspector (editor_net.c, GET /layers): a set bit hides a
+// layer. Bit 0 g_Tilemap, bit 1 + l g_BgLayers[l], bit 17 + n Saturn plane n.
+// RenderTilemap and SaturnStageDrawNativeLayer read it; 0 draws all.
+#define PC_HIDE_BG(l) (2u << (l))
+#define PC_HIDE_NATIVE(n) (1u << (17 + (n)))
+extern u32 g_PcLayerHide;
+// RenderEntities skips the sprites of stage entities with this id (0: none)
+// and, when g_PcEntityHideParams >= 0, these params.
+extern u16 g_PcEntityHideId;
+extern s32 g_PcEntityHideParams;
 #endif
 extern s32 g_CutsceneHasControl;
 extern FgLayer D_8003C708;

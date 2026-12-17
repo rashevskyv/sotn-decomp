@@ -1,0 +1,85 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Screenshots page of the game Server (src/pc/editor_net.c): the Switch
+     album and the L3 frame PNGs, newest first. A tool takes /shots.json or
+     /shots/latest. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SOTN screenshots</title>
+<style>
+:root { color-scheme:dark; --bg:#14161c; --panel:#1e2129; --line:#343846;
+        --text:#e4e6ec; --dim:#a9b1bf; --accent:#e0b040; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,sans-serif; }
+header { display:flex; gap:16px; align-items:center; padding:10px 16px;
+         background:var(--panel); border-bottom:1px solid var(--line); }
+a { color:var(--accent); }
+button { padding:6px 10px; background:var(--panel); color:inherit;
+         border:1px solid var(--line); border-radius:5px; font:inherit; }
+#status { color:var(--dim); padding:8px 16px; margin:0; }
+ul { list-style:none; margin:0; padding:0 16px 16px; display:grid; gap:12px;
+     grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); }
+li { background:var(--panel); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+img { display:block; width:100%; aspect-ratio:16/9; object-fit:contain; background:#090a0d; }
+small { display:block; padding:6px 10px; color:var(--dim); overflow-wrap:anywhere; }
+</style>
+</head>
+<body>
+<header><strong>Screenshots</strong><a href="/">Tile editor</a>
+  <button id="refresh" type="button">Refresh</button>
+  <a href="/shots/latest">Newest picture</a><a href="/shots.json">JSON</a></header>
+<p id="status" role="status">Loading...</p>
+<ul id="list"></ul>
+<script>
+// The game sends one file at a time and answers 503 to the others: load the
+// visible thumbnails one by one, again after a 503.
+const queue = [];
+let busy = false;
+function next() {
+  if (busy || !queue.length) return;
+  const img = queue.shift();
+  busy = true;
+  img.onload = () => { busy = false; next(); };
+  img.onerror = () => {
+    busy = false;
+    if ((img.tries = (img.tries || 0) + 1) < 6) setTimeout(() => { queue.unshift(img); next(); }, 400);
+    else next();
+  };
+  img.src = img.dataset.src + (img.tries ? "?try=" + img.tries : ""); // a new URL loads again
+}
+const seen = new IntersectionObserver(entries => {
+  for (const e of entries) if (e.isIntersecting) { seen.unobserve(e.target); queue.push(e.target); }
+  next();
+});
+function size(n) { return n < 0 ? "?" : n < 1048576 ? (n / 1024).toFixed(0) + " KB" : (n / 1048576).toFixed(1) + " MB"; }
+async function load() {
+  document.getElementById("status").textContent = "Loading...";
+  const list = document.getElementById("list");
+  list.textContent = "";
+  queue.length = 0;
+  try {
+    const shots = await (await fetch("/shots.json")).json();
+    for (const s of shots) {
+      const li = document.createElement("li"), a = document.createElement("a"), img = document.createElement("img");
+      a.href = s.url; a.target = "_blank";
+      img.loading = "lazy"; img.alt = s.name; img.dataset.src = s.url;
+      a.append(img);
+      const t = document.createElement("small");
+      t.textContent = `${s.time}  ${size(s.size)}  ${s.kind}  ${s.name}`;
+      li.append(a, t);
+      list.append(li);
+      seen.observe(img);
+    }
+    document.getElementById("status").textContent = shots.length ?
+      `${shots.length} pictures, newest first (at most 200).` :
+      "No pictures. Switch: the album on the SD card. PC: L3 frame PNGs in recordings/.";
+  } catch (e) {
+    document.getElementById("status").textContent = "The game did not answer: " + e;
+  }
+}
+document.getElementById("refresh").onclick = load;
+load();
+</script>
+</body>
+</html>

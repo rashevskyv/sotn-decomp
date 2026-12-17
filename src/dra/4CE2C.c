@@ -647,6 +647,11 @@ void RenderTilemap(void) {
         t->hideTimer--;
     } else {
         r->flags = t->flags;
+#ifdef PLATFORM_PSYZ
+        if (g_PcLayerHide & 1) { // the Server layer inspector
+            r->flags &= ~LAYER_SHOW;
+        }
+#endif
         if (r->flags & LAYER_SHOW) {
             r->clutAlt = r->flags & LAYER_CLUT_ALT;
             r->page = t->tileDef->gfxPage;
@@ -780,6 +785,11 @@ void RenderTilemap(void) {
         if ((r->flags & LAYER_SHOW) == 0) {
             continue;
         }
+#ifdef PLATFORM_PSYZ
+        if (g_PcLayerHide & PC_HIDE_BG(l)) { // the Server layer inspector
+            continue;
+        }
+#endif
         r->clutAlt = r->flags & LAYER_CLUT_ALT;
         r->page = bg->tileDef->gfxPage;
         r->gfx = bg->tileDef->gfxIndex;

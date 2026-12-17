@@ -578,6 +578,10 @@ static void SaturnStageDrawNativeLayer(s32 layer, s32 order, bool wrap) {
     bool stretchY = layer == 1 && SATURN_STAGE_WIDE_Y &&
                     native->height * SATURN_STAGE_CHAR_SIZE <= 256;
 
+    if (g_PcLayerHide & PC_HIDE_NATIVE(layer)) { // the Server layer inspector
+        return;
+    }
+
     if (layer == 1) {
         scrollX = 0;
         scrollY = 10;

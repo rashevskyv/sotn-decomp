@@ -1,0 +1,135 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Layer inspector of the game Server (src/pc/editor_net.c): the layers and
+     entities of the current room, live. Hide one to see what draws a thing.
+     The hides end at a room change (layers), a stage change (entities) and
+     when the Server stops. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SOTN layers</title>
+<style>
+:root { color-scheme:dark; --bg:#14161c; --panel:#1e2129; --line:#343846;
+        --text:#e4e6ec; --dim:#a9b1bf; --accent:#e0b040; }
+body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui,sans-serif; }
+header { display:flex; flex-wrap:wrap; gap:16px; align-items:center; padding:10px 16px;
+         background:var(--panel); border-bottom:1px solid var(--line); }
+a { color:var(--accent); }
+button { padding:4px 10px; background:var(--panel); color:inherit;
+         border:1px solid var(--line); border-radius:5px; font:inherit; cursor:pointer; }
+button.on { background:#4a3f18; border-color:var(--accent); }
+main { padding:8px 16px 24px; }
+#info { font:13px/1.6 ui-monospace,monospace; color:var(--dim); white-space:pre-wrap; }
+table { border-collapse:collapse; margin:6px 0 18px; font:13px ui-monospace,monospace; }
+th, td { border:1px solid var(--line); padding:3px 8px; text-align:right; }
+th { background:var(--panel); }
+td:first-child, td:nth-child(2) { text-align:left; }
+tr.hidden td { color:#ff9a80; }
+tr.semi td:nth-child(2) { color:var(--accent); }
+small { color:var(--dim); }
+</style>
+</head>
+<body>
+<header><strong>Layers</strong><a href="/">Tile editor</a>
+  <button id="all" type="button">Show all</button>
+  <label><input id="live" type="checkbox" checked> Live</label></header>
+<main>
+<div id="info">connecting...</div>
+<h3>Tile layers <small>(translucent ones in yellow; abr: 0 half, 1 add, 2 subtract, 3 quarter add)</small></h3>
+<table id="layers"></table>
+<h3>Entities <small>(Hide: the sprites of stage entities with this id; the primitives of an entity stay)</small></h3>
+<table id="ents"></table>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const hex = n => "0x" + n.toString(16).toUpperCase();
+let st = null;
+async function post(q) {
+  st = await (await fetch("/layers?" + q, {method: "POST"})).json();
+  show();
+}
+function setBit(bit, on) {
+  const m = on ? (st.hide | (1 << bit)) : (st.hide & ~(1 << bit));
+  post("hide=" + (m >>> 0));
+}
+function row(cells, cls) {
+  const tr = document.createElement("tr");
+  if (cls) tr.className = cls;
+  for (const c of cells) {
+    const td = document.createElement("td");
+    if (c instanceof Node) td.append(c); else td.textContent = c;
+    tr.append(td);
+  }
+  return tr;
+}
+function box(bit, hidden) {
+  const b = document.createElement("input");
+  b.type = "checkbox"; b.checked = !!hidden; b.title = "hide";
+  b.onchange = () => setBit(bit, b.checked);
+  return b;
+}
+function button(text, on, q) {
+  const b = document.createElement("button");
+  b.textContent = text; b.className = on ? "on" : ""; b.onclick = () => post(q);
+  return b;
+}
+function show() {
+  const s = st;
+  $("#info").textContent =
+    `${s.name} (stage ${hex(s.stage)}), layer index ${s.layer}, room rect ${s.room.join(",")}, map cell ${s.cell.join(",")}\n` +
+    `camera ${s.camera[0]},${s.camera[1]}  screen offset ${s.offset[0]},${s.offset[1]}  wide ${s.wide[0]},${s.wide[1]}  ` +
+    `apron fg ${s.apron[0]} bg ${s.apron[1]}  ${s.saturn ? "Saturn stage: the game draws its native planes" : ""}\n` +
+    `hide mask ${hex(s.hide)}  entity hide ${s.entHide[0] ? hex(s.entHide[0]) + (s.entHide[1] >= 0 ? " params " + s.entHide[1] : "") : "none"}`;
+  const L = $("#layers");
+  L.textContent = "";
+  L.append(row(["hide", "layer", "show", "tiles", "semi", "abr", "order", "w x h tiles", "scroll x,y", "wrap", "kind", "timer", "flags"]));
+  for (const l of s.layers)
+    L.append(row([box(l.bit, l.hidden), l.name, l.show, l.tiles, l.semi, l.abr, hex(l.order),
+      `${l.w} x ${l.h}`, `${l.scroll[0]},${l.scroll[1]}`, l.wrap, l.scrollKind, l.hideTimer, hex(l.flags)],
+      (l.hidden ? "hidden " : "") + (l.semi ? "semi" : "")));
+  for (const n of s.native)
+    L.append(row([box(n.bit, n.hidden), n.name, "", "", "", "", "", `${n.w} x ${n.h} cells`, "", "", "", "", ""],
+      n.hidden ? "hidden" : ""));
+  // the entities by id: slot, id, params, x, y, animSet, frame, z, blend, drawFlags, prims, primIndex
+  const byId = new Map();
+  for (const e of s.ents) {
+    if (!byId.has(e[1])) byId.set(e[1], []);
+    byId.get(e[1]).push(e);
+  }
+  const E = $("#ents");
+  E.textContent = "";
+  E.append(row(["hide", "id", "count", "slots", "params", "x,y", "frame", "z", "blend", "prims", ""]));
+  for (const [id, list] of [...byId].sort((a, b) => a[0] - b[0])) {
+    const stage = list.filter(e => e[0] >= 64);
+    const on = s.entHide[0] === id && s.entHide[1] < 0;
+    const params = [...new Set(list.map(e => e[2]))].sort((a, b) => a - b);
+    const per = document.createElement("span");
+    for (const p of params)
+      per.append(button("p" + p, s.entHide[0] === id && s.entHide[1] === p,
+        s.entHide[0] === id && s.entHide[1] === p ? "ent=0&params=-1" : `ent=${id}&params=${p}`), " ");
+    E.append(row([stage.length ? button(on ? "show" : "hide", on, on ? "ent=0&params=-1" : `ent=${id}&params=-1`) : "",
+      hex(id), list.length, list.map(e => e[0]).join(" "), params.join(" "),
+      list.slice(0, 4).map(e => e[3] + "," + e[4]).join(" "),
+      [...new Set(list.map(e => e[6]))].join(" "), [...new Set(list.map(e => hex(e[7])))].join(" "),
+      [...new Set(list.map(e => e[8]))].join(" "), list.filter(e => e[10]).length,
+      stage.length ? per : "player/weapon slots"], s.entHide[0] === id ? "hidden" : ""));
+  }
+}
+// a new table under a pressed button loses the click: no redraw while pressed
+let pressed = false;
+addEventListener("pointerdown", () => pressed = true);
+addEventListener("pointerup", () => setTimeout(() => pressed = false, 50)); // after the click
+addEventListener("pointercancel", () => pressed = false);
+async function poll() {
+  if (($("#live").checked || !st) && !pressed) {
+    try { st = await (await fetch("/layers.json")).json(); if (!pressed) show(); }
+    catch (e) { $("#info").textContent = "The game did not answer: " + e; }
+  }
+  setTimeout(poll, 500);
+}
+$("#all").onclick = () => post("hide=0&ent=0&params=-1");
+poll();
+</script>
+</body>
+</html>
