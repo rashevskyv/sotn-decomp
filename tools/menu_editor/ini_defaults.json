@@ -636,6 +636,17 @@
    "denied": false
   },
   {
+   "key": "perf_log",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 0,
+   "switch": 1,
+   "description": "Write slow frames with their phase times, a summary every 5 seconds and room load times to logs/perf.log (2 MB, then logs/perf.prev.log). The Switch default is 1.",
+   "denied": false
+  },
+  {
    "key": "music_source",
    "type": "choice",
    "choices": [

@@ -40,6 +40,7 @@ int g_MinimapV2 = INI_DEFAULT_minimap_v2;
 int g_HdTextures = INI_DEFAULT_hd_textures;
 int g_HdDump = INI_DEFAULT_hd_dump;
 int g_HdStats = INI_DEFAULT_hd_stats;
+int g_PerfLog = INI_DEFAULT_perf_log; // perf_log.c
 int g_MusicFiles = INI_DEFAULT_music_source;
 int g_DialogSkip = INI_DEFAULT_dialogue_skip;
 int g_MariaBoss = INI_DEFAULT_maria_boss; // src/st/cen/e_maria_pc.c
@@ -295,6 +296,9 @@ static const struct {
     const char* value;
 } platform_builtin[] = {
     {MJ_SWITCH, "rewind", "0"}, // no keyframe read-back each second
+    // the hitch hunt of 0.8.28x: the owner plays the Switch build, so the log
+    // is there without a menu visit. A capped file, written every 5 s
+    {MJ_SWITCH, "perf_log", "1"},
 };
 
 #ifdef __SWITCH__

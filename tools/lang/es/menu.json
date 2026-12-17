@@ -173,6 +173,8 @@
  "relic_hint.help": "Una nota al hallar una reliquia nueva.",
  "hud_liquid": "Líquido animado",
  "hud_liquid.help": "Los corazones ondean y salpican.",
+ "perf_log": "Fotogramas lentos",
+ "perf_log.help": "Guarda los fotogramas lentos en un archivo.",
  "auto_record": "Grabar partida",
  "auto_record.help": "Graba el mando para informes. Al reiniciar.",
  "glitch_save": "Guardar fallo",

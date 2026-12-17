@@ -1115,6 +1115,7 @@ extern s32 D_8013AEF4;
 int Psyz_AudioIsPaused(void);
 int PortMenu_Freeze(void) {
     static int frozen, vsync0, was_paused, voice;
+    PerfLog_Mark(PERF_TAIL); // the top of the main loop (src/dra/42398.c)
     int on = is_open && g_GameState == Game_Play &&
              g_GameEngineStep == Engine_Normal;
     if (on != frozen) {
@@ -5358,6 +5359,7 @@ void PortMenu_OnRoom(const RoomLoadDef* def, int cx, int cy) {
             g_StageId & 0xFF, room_num, cx, cy,
             (cx - r->left) * 256 + (PLAYER.posX.i.hi & 0xFF),
             (cy - r->top) * 256 + (PLAYER.posY.i.hi & 0xFF));
+    PerfLog_OnRoom();
     fflush(stderr);
 #ifdef __SWITCH__
     if (g_LogSync) { // the last line names the room if the game hangs
@@ -6909,6 +6911,7 @@ bool PortMenu_HasOverlay(void) { return tile_count > overlay_start; }
 // the frame size, canvas or 4:3 crop.
 void PortMenu_Present(void) {
     static bool submitted;
+    PerfLog_Mark(PERF_DRAW); // the main loop calls it after DrawOTag
     // the room picture of a map hint: no port overlay until it is copied
     const bool quiet = MapHints_Quiet();
     const bool overlay = !quiet && PortMenu_HasOverlay();

@@ -112,6 +112,28 @@ s32 SaturnMariaLoadPrg(void);
 bool Saturn_Installed(void); // sim_pc.c
 bool FileAsString(bool (*cb)(const struct FileAsString* file),
                   const char* filename, void* param);
+
+// perf_log.c: frame phases (frame order) and counters, main thread only. A
+// mark ends its phase.
+enum {
+    PERF_GFX,
+    PERF_DRAW,
+    PERF_TAIL,
+    PERF_GAME,
+    PERF_PRESENT,
+    PERF_OVL,
+    PERF_GPU,
+    PERF_WAIT,
+    PERF_OTHER,
+    PERF_PHASES
+};
+void PerfLog_Mark(int phase);
+void PerfLog_Frame(void);
+void PerfLog_OnRoom(void);
+void PerfLog_IoBegin(void);
+void PerfLog_IoEnd(long bytes);
+void PerfLog_Music(double ms);
+void PerfLog_Flush(void);
 bool FileUseContent(bool (*cb)(const struct FileUseContent* file, void* param),
                     const char* filename, void* param);
 
