@@ -5606,6 +5606,11 @@ static void DrawHintViewer(void) {
         Add(line, time);
         Line(x + 4, caption + 2, line, 255, 255, 255);
     }
+    if (!v->open) { // the area the hero stands in, centred at the top
+        Clear(line);
+        AddZone(line, g_StageId);
+        Line(x + (right - x - Width(line)) / 2, y + 3, line, 255, 255, 255);
+    }
     for (int i = 0; i < n; i++) {
         Line(x + 4, bar + i * LINE_H + 2, lines[i], 255, 255, 64);
     }
