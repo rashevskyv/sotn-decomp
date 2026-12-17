@@ -5,7 +5,7 @@ top	cat_language_sound	Language and sound	-	Language, voice set and music.
 top	cat_controls	Controls	-	Keys, buttons, sticks and the pad.
 top	cat_quality_of_life	Improvements	-	Small helps: skips, hints, switches.
 top	cat_cheats	Cheats	-	Cheats, character and teleport.
-top	cat_developer	Developer	-	Overlays, editor and test tools.
+top	cat_developer	Developer	-	Overlays, server and test tools.
 top	restart	Restart	-	Start the game again. Press twice.
 top	exit_game	Exit game	-	Quit the game. Press twice.
 top	close	Close	-	Close this menu.
@@ -45,7 +45,7 @@ cheats	map_100	100% map	< Off >	Both maps at 100%. Off does not hide them.
 cheats	cheat_max_level	Max level	< Off >	Alucard and familiars: level 99. Off does not remove it.
 cheats	cheat_teleport	Teleport	-	Go to a chosen room of the castle.
 cheats	back	Back	-	Go back one page.
-developer	editor	Editor	< Off >	HTTP tile editor on port 8080.
+developer	editor	Server	< Off >	Server for the tile editor and the recordings viewer.
 developer	room_stitch	Room stitch	< Off >	Adjacent rooms play as one wide room. A test.
 developer	cat_overlays	Overlays	-	Pictures and numbers over the game.
 developer	cat_balance	Balance	-	PS1 or Saturn rules, one by one.
