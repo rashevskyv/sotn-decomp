@@ -684,12 +684,18 @@ static bool SaturnStageRenderNativeLayers(void) {
     // game over hides the layers (HideAllBackgroundLayers) and loads its own
     // picture into the VRAM pages of this room. Its music and the title's
     // are PS1 tracks: give the CD the game's disk again.
+    // The death frame (Engine_10 sets Game_GameOver, step Gameover_Init,
+    // then RenderTilemap runs) still draws the layers, as a PS1 stage does:
+    // the melt copies that frame. Without them its tile area was empty,
+    // and the melt strips showed the VRAM under them (tile garbage).
     if (g_GameState == Game_GameOver) {
         if (!s_GameOverDisk) {
             Psyz_CdSetDiskPath(g_GameParams.diskPath);
             s_GameOverDisk = true;
         }
-        return true;
+        if (g_GameStep != Gameover_Init && g_GameStep != Gameover_Alt) {
+            return true;
+        }
     }
 #endif
     if (room < 0) {
