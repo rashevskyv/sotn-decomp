@@ -18,6 +18,9 @@ static NowLoadingModel g_NowLoadingModel;
 #ifdef PLATFORM_PSYZ
 #include <psyz/video.h>
 static bool s_WideMeltKept;
+// A Saturn stage (ST15, ST16, WARP and reverse): its death frame is not kept.
+// The frame copy holds corrupt tiles and the stage entities.
+#define GAMEOVER_NO_MELT (SaturnStageOverlay(g_StageId) != NULL)
 #include "../pc/game_over_menu.h"
 #include "../pc/title_options.h"
 extern int g_SelTitleReturn;
@@ -27,6 +30,12 @@ void func_800E5358(void);
 int g_GameOverChoice, g_GameOverReady;
 int g_GameOverItems, g_GameOverPlain; // port_menu.c draws the plain rows
 static int s_GameOverRetry, s_GameOverWait, s_GameOverVoice;
+
+static bool KeepMeltFrame(RECT* frame) {
+    MoveImage(frame, 0x300, 0);
+    DrawSync(0);
+    return Psyz_VideoKeepCanvas(frame->x, frame->y, 0x300, 0, 0x100, 0xF0);
+}
 
 // all the columns of the death frame have left the screen
 static bool GameOverMelted(void) {
@@ -87,12 +96,6 @@ static bool GameOverMenu(void) {
         GameOverMenu_Draw(g_GameOverChoice, g_GameOverItems == 2);
     }
     return false;
-}
-
-static bool KeepMeltFrame(RECT* frame) {
-    MoveImage(frame, 0x300, 0);
-    DrawSync(0);
-    return Psyz_VideoKeepCanvas(frame->x, frame->y, 0x300, 0, 0x100, 0xF0);
 }
 
 // The picture under a stage load (Play_LoadStageChr) is a VRAM copy of the
@@ -1064,7 +1067,9 @@ void HandleGameOver(void) {
             Wide_Is16x9()) {
             // Preserve the stage and its black margins before hiding layers.
             Wide_ClearStageClipMargins();
-            s_WideMeltKept = KeepMeltFrame(&g_CurrentBuffer->disp.disp);
+            if (!GAMEOVER_NO_MELT) {
+                s_WideMeltKept = KeepMeltFrame(&g_CurrentBuffer->disp.disp);
+            }
         }
 #endif
         PlaySfx(SET_XA_PLAYBACK);
@@ -1091,7 +1096,7 @@ void HandleGameOver(void) {
             func_psp_0891B0DC(0x40, 0);
             func_psp_0891AE04();
 #elif defined(PLATFORM_PSYZ)
-            if (!s_WideMeltKept) {
+            if (!s_WideMeltKept && !GAMEOVER_NO_MELT) {
                 KeepMeltFrame(&g_CurrentBuffer->next->disp.disp);
             }
 #else
@@ -1145,6 +1150,14 @@ void HandleGameOver(void) {
                 prim->priority = 0x1FF;
                 prim->drawMode = DRAW_DEFAULT;
                 prim->p1 = (rand() & 0x1F) + 1;
+#ifdef PLATFORM_PSYZ
+                if (GAMEOVER_NO_MELT) {
+                    // melt columns hidden and already gone (GameOverMelted,
+                    // func_800E5358)
+                    prim->drawMode = DRAW_HIDE;
+                    prim->y0 = prim->y1 = 0x101;
+                }
+#endif
                 prim = prim->next;
             }
         }
