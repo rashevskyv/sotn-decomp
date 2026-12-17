@@ -218,6 +218,14 @@ void RenderEntities(void) {
         if (!pose) {
             continue;
         }
+#ifdef PLATFORM_PSYZ
+        // Marble Gallery clock glass: drawn from the owner's masks
+        if (GLASS_GLARE_IS(entity) &&
+            GlassPaneDraw(entity, r->x, r->y, pose, &r->ot[EntityZ(entity)],
+                          &r->poly)) {
+            continue;
+        }
+#endif
         if (r->animSet > 0) {
 #ifdef USE_PLAYER_MARIA
             extern s16* MariaPrizeFrame(s32 pose);
@@ -540,15 +548,6 @@ void RenderEntities(void) {
                 } else {
                     setShadeTex(poly, true);
                 }
-#ifdef PLATFORM_PSYZ
-                // Marble Gallery clock glass: screen-fixed glare, added to
-                // the slot before the pane so that it draws after it
-                if (GLASS_GLARE_IS(entity)) {
-                    polyX = EntityZ(entity) + (animFrameFlags & 0x100 ? 4 : 0);
-                    GlassGlareDraw(
-                        poly, entity->unk78, &r->ot[polyX], &r->poly);
-                }
-#endif
                 *r->poly = *poly;
                 polyX = EntityZ(entity);
                 if (animFrameFlags & 0x100) {
@@ -592,6 +591,9 @@ void RenderEntities(void) {
             }
         }
     }
+#ifdef PLATFORM_PSYZ
+    GlassPaneFlush(); // the clock glass pictures of this frame to VRAM
+#endif
 }
 
 #define PL_SPRT(x, y, flipx) (x), ((y) & 0x1FF) | ((flipx) << 9)

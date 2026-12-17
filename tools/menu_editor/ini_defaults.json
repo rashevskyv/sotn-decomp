@@ -705,6 +705,17 @@
    "denied": false
   },
   {
+   "key": "glass_fx",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Draw the Marble Gallery clock glass with reflected windows, dirt and moving glare. 0 shows the original glass sprites.",
+   "denied": false
+  },
+  {
    "key": "skip_cd_rooms",
    "type": "int",
    "min": 0,

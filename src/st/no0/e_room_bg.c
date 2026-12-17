@@ -122,7 +122,7 @@ void EntityBackgroundBlock(Entity* self) {
         }
         self->facingLeft = facingLeft[params];
 #ifdef PLATFORM_PSYZ
-        // glass panes get the screen-fixed glare in RenderEntities
+        // RenderEntities draws the glass panes from the owner's masks
         self->unk78 = GlassGlareMark(params);
 #endif
     }

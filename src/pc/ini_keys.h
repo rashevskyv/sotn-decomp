@@ -85,6 +85,7 @@
     NUMBER(room_edge_fade, g_RoomEdgeFade, 1, 0, 1, BOOL, SAVE, "Fade wide room edges to black instead of drawing the older edge fill.") \
     NUMBER(elevator_front_ornaments, g_ElevatorFront, 1, 0, 1, BOOL, SAVE, "Draw the Alchemy Laboratory elevator lattice in front of the lift and player.") \
     NUMBER(hud_liquid_motion, g_HudLiquidSim, 1, 0, 1, BOOL, SAVE, "Animate the hearts liquid in the HUD.") \
+    NUMBER(glass_fx, g_GlassFx, 1, 0, 1, BOOL, SAVE, "Draw the Marble Gallery clock glass with reflected windows, dirt and moving glare. 0 shows the original glass sprites.") \
     NUMBER(skip_cd_rooms, g_SkipCdRooms, 0, 0, 1, BOOL, SAVE, "Skip the CD loading corridor between areas.") \
     NUMBER(title_menu, g_TitleMenu, 1, 0, 1, BOOL, SAVE, "Show the Saturn-style menu after START on the title screen. 0 starts at once, as the original.") \
     NUMBER(show_loading_text, g_ShowLoadingText, 0, 0, 1, BOOL, SAVE, "Show the loading text and logo while a stage loads.") \
