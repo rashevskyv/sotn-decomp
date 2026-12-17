@@ -283,6 +283,7 @@ static const struct {
     {"editor", "denied: it opens the tile editor server without a password"},
     {"hd_dump", "denied: it writes pictures to data/textures/dump/ without end"},
     {"auto_recording", "denied: it writes input recordings at every start"},
+    {"perf_log", "denied: it writes logs/perf.log at every start"},
     {"cheat_items", "denied: the save keeps the items it gives"},
     {"cheat_map", "denied: the save keeps the map it reveals"},
     {"cheat_max_level", "denied: the save keeps the level it gives"},

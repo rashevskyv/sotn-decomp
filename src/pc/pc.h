@@ -134,6 +134,7 @@ void PerfLog_IoBegin(void);
 void PerfLog_IoEnd(long bytes);
 void PerfLog_Music(double ms);
 void PerfLog_Flush(void);
+void PerfLog_Shutdown(void);
 bool FileUseContent(bool (*cb)(const struct FileUseContent* file, void* param),
                     const char* filename, void* param);
 

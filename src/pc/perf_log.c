@@ -29,6 +29,9 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#ifdef __SWITCH__
+#include <unistd.h>
+#endif
 
 #define LOG_PATH "logs/perf.log"
 #define OLD_PATH "logs/perf.prev.log"
@@ -60,6 +63,7 @@ static SDL_ThreadID main_thread;
 static Uint64 freq, t_mark, t_frame, t_window, t_start;
 static int last; // the last mark
 static unsigned long long frame_no;
+static double write_ms, last_write_ms; // the file write of this frame, last
 
 // this frame
 static Uint64 acc[PERF_PHASES];
@@ -249,10 +253,22 @@ static void Spike(double ms, double target, const double* ph) {
     Where();
     Line(" |");
     Phases(ph, 1);
-    Line(" | io %.2f ms %llu B music %.2f ms | prims %u ent %d hd %d up %d | "
-         "top %s\n",
-         io_ms, io_bytes, music_ms, prims, entities, hd_draws, hd_uploads,
-         names[top]);
+    Line(" | io %.2f ms %llu B music %.2f ms log %.2f ms | prims %u ent %d hd "
+         "%d up %d | top %s\n",
+         io_ms, io_bytes, music_ms, write_ms, prims, entities, hd_draws,
+         hd_uploads, names[top]);
+}
+
+// The lines to the card. On the Switch also fsync, as log_sync does for
+// sotn.log: a HOME close loses what is only flushed. Its time is a field of
+// its own (log), not a phase of the next frame.
+static void Write(void) {
+    Uint64 t0 = SDL_GetPerformanceCounter();
+    fflush(file);
+#ifdef __SWITCH__
+    fsync(fileno(file));
+#endif
+    last_write_ms = Ms(SDL_GetPerformanceCounter() - t0);
 }
 
 static void Summary(Uint64 now) {
@@ -275,10 +291,10 @@ static void Summary(Uint64 now) {
          p95 / 1000.0, p99 / 1000.0, max_ms, spikes,
          spikes > SPIKE_LINES ? spikes - SPIKE_LINES : 0);
     Phases(win_ms, 1.0 / frames);
-    Line(" | io %.1f ms %llu B music %.1f ms\n", win_io_ms, win_io_bytes,
-         win_music_ms);
-    fflush(file);
-    if (file_size > LOG_MAX) {
+    Line(" | io %.1f ms %llu B music %.1f ms | log %.1f ms\n", win_io_ms,
+         win_io_bytes, win_music_ms, last_write_ms);
+    Write();
+    if (file && file_size > LOG_MAX) {
         Rotate();
     }
     ResetWindow(now);
@@ -354,7 +370,22 @@ void PerfLog_Frame(void) {
     memset(acc, 0, sizeof(acc));
     io_ms = music_ms = 0;
     io_bytes = 0;
+    write_ms = 0;
     if (now - t_window >= SUMMARY_SECS * freq) {
         Summary(now);
+        Uint64 t1 = SDL_GetPerformanceCounter();
+        acc[PERF_OTHER] += t1 - t_mark; // the next frame: not its gfx phase
+        t_mark = t1;
+        write_ms = last_write_ms;
     }
+}
+
+// at exit (main.c PortShutdown)
+void PerfLog_Shutdown(void) {
+    if (file) {
+        Write();
+        fclose(file);
+        file = NULL;
+    }
+    failed = true; // no new file after this
 }
