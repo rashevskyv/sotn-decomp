@@ -159,6 +159,7 @@ static void TestFiles(void) {
     char a[256], b[256];
     MapHints_FormatLine(a, sizeof(a), &s.hint[0]);
     MapHints_FormatLine(b, sizeof(b), &loaded.hint[0]);
+    h.cx = 7;
     assert(!strcmp(a, b) && MapHints_Add(&loaded, &h) == 2);
     assert(MapHints_WriteFile(&loaded, dir));
     assert(MapHints_ReadFile(&s, path) == 1 && s.count == 2 && s.next_id == 3);
@@ -449,7 +450,28 @@ static void TestJump(void) {
     }
 }
 
+static void TestOnePerCell(void) {
+    MapHintSet s = {0}, l;
+    char text[1024] = MAP_HINTS_HEADER "\nnext 9\n", line[256];
+    MapHint a = Pin(0, 5, 6), b = Pin(1, 5, 6), c = Pin(0, 5, 6);
+    int ids[3] = {1, 2, 3};
+    MapHint* h[3] = {&a, &b, &c};
+    for (int i = 0; i < 3; i++) {
+        h[i]->id = ids[i];
+        MapHints_FormatLine(line, sizeof(line), h[i]);
+        strcat(text, line);
+        strcat(text, "\n");
+    }
+    assert(MapHints_Load(&l, text) == 2 && l.hint[0].id == 2 && l.hint[1].id == 3);
+    assert(MapHints_SameCell(&a, &c) && !MapHints_SameCell(&a, &b));
+    MapHints_Add(&s, &a);
+    MapHints_Add(&s, &c);
+    MapHints_Add(&s, &b);
+    assert(MapHints_RemoveCell(&s, &a, -1) == 2 && s.count == 1 && s.hint[0].inverted);
+}
+
 int main(void) {
+    TestOnePerCell();
     TestJump();
     TestFit();
     TestPreview();
