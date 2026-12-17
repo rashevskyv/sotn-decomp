@@ -643,6 +643,9 @@ static void StagePrgFailed(void) {
               g_StageId, g_LastRoom.stage, g_LastRoom.room, g_LastRoom.cx,
               g_LastRoom.cy);
         s_StageFallback = 1;
+        if (g_WarpWhite) {
+            g_WarpWhite = 2; // no pad in that room: Engine_Init fades it in
+        }
         g_WarpTarget = g_LastRoom; // the door path places the player there
         D_80097C98 = 0;
         D_8006C374 = 0;

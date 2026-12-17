@@ -1318,6 +1318,7 @@ extern struct WarpTarget {
 extern struct WarpTarget g_LastRoom;
 // A warp pad that changes the stage sets it. The white screen then holds
 // through the load and the arrival skips the fade from black (Engine_Init).
+// 2: the stage did not load and the previous room gets the normal fade.
 extern s32 g_WarpWhite;
 // The door path calls it once: the target room, the player placed in it.
 RoomHeader* Cheat_WarpRoom(void);
