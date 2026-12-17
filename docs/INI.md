@@ -8,7 +8,8 @@ it rewrites the file with the supported keys and its own comments.
 The defaults below apply when the port first loads the file. The port
 menu controls the current settings. Some settings apply at the next start.
 A `defaults` section in menu.json can change a default for a key this file
-lacks (docs/MENU_JSON.md). The Switch default of `rewind` is 0.
+lacks (docs/MENU_JSON.md). The Switch default of `rewind` is 0 and
+of `perf_log` is 1.
 
 The port menu's Character option reloads the selected hero during play.
 It applies until you start or load a game. The port ignores old `cheat_character` entries.
@@ -105,6 +106,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `hd_textures` | int | `1` | 0–1 | Replace original pictures with HD textures when available. |
 | `hd_dump` | int | `0` | 0–1 | Write sampled pictures to data/textures/dump/. This slows the game. |
 | `hd_stats` | int | `0` | 0–1 | Log HD and frame statistics every two seconds and show HD counts with fps enabled. |
+| `perf_log` | int | `0` | 0–1 | Write slow frames with their phase times, a summary every 5 seconds and room load times to logs/perf.log (2 MB, then logs/perf.prev.log). The Switch default is 1. |
 | `music_source` | enum | `original` | `original`, `enhanced` | Play disc audio or use matching MP3 and FLAC tracks from music/ when available. |
 | `music_files` | int | `0` | 0–1 | Read the legacy music_source setting as 0 for original or 1 for enhanced. The game reads this key and omits it when saving. |
 | `room_stitch` | int | `0` | 0–1 | Join selected adjacent rooms into one wide room. |

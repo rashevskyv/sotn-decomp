@@ -125,6 +125,7 @@ bool InitDraData(void);
 s32 func_800EDB58(u8 primType, s32 count);
 
 static void GameLoopCallback(void) {
+    PerfLog_Frame();
     if (Rewind_Hold()) {
         void PortMenu_PollGamepad(void);
         PortMenu_PollGamepad();

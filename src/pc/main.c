@@ -120,6 +120,7 @@ static void PortShutdown(void) {
     GlitchRing_Shutdown();
     MusicHall_Shutdown();
     Music_Shutdown();
+    PerfLog_Shutdown();
     fprintf(stderr, "[exit] port threads and sockets closed\n");
 }
 static void OnPlatformQuit(void) {

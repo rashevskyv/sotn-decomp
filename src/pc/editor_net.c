@@ -10,6 +10,7 @@
 //   GET  /recordings                 JSON: name, size (stat), time (Unix), kind
 //   GET  /recordings/<ring.bin>      a bug frame ring, streamed by vsync
 //   GET  /recordings/<glitch>/<file> a numbered PNG or info.txt, streamed
+//   GET  /perf                       logs/perf.log (perf_log), streamed
 //   GET  /state        JSON: stage, room, player, warp state, cheats
 //   GET  /castle.json  the castle rooms in map cells (the teleport map)
 //   GET  /room.bin     the current room layers and their tile tables
@@ -594,11 +595,13 @@ void Editor_Shutdown(void) {
 #endif
 }
 
+static bool StreamFile(int fd, int file, const char* type);
+void PerfLog_Flush(void); // perf_log.c
+
 static bool RecordingServe(int fd, char* name) {
     char* folder = NULL;
     char* slash = strchr(name, '/');
     const char* type = "application/octet-stream";
-    struct stat st;
     int file = -1;
     if (slash) {
         *slash = '\0';
@@ -633,6 +636,12 @@ static bool RecordingServe(int fd, char* name) {
         closedir(dir);
     }
 #endif
+    return StreamFile(fd, file, type);
+}
+
+// a regular file to the client, by the recording worker; closes file
+static bool StreamFile(int fd, int file, const char* type) {
+    struct stat st;
     if (file < 0 || fstat(file, &st) != 0 || !S_ISREG(st.st_mode) ||
         st.st_size < 0 || fcntl(fd, F_SETFL, O_NONBLOCK) < 0) {
         if (file >= 0) {
@@ -740,6 +749,14 @@ static bool Handle(int fd) {
         RecordingsList(fd);
     } else if (!strcmp(method, "GET") && !strncmp(path, "/recordings/", 12)) {
         transferred = RecordingServe(fd, path + 12);
+    } else if (!strcmp(method, "GET") && !strcmp(path, "/perf")) {
+        if (SDL_GetAtomicInt(&s_recording_state) != RECORDING_IDLE) {
+            Reply(fd, 503, "text/plain", "recording transfer in progress", 30);
+        } else {
+            PerfLog_Flush();
+            transferred = StreamFile(fd, open("logs/perf.log", O_RDONLY),
+                                     "text/plain; charset=utf-8");
+        }
     } else if (!strcmp(path, "/state")) {
         State();
         ReplyOut(fd, 200, "application/json");

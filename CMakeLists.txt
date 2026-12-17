@@ -444,6 +444,7 @@ set(SOURCE_FILES_PC
     src/st/sel/stream_info.c
     src/pc/replay.c
     src/pc/glitch_ring.c
+    src/pc/perf_log.c
     src/pc/map_hints.c
     src/pc/spawn_point.c
     src/pc/room_stitch.c

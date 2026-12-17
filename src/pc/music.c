@@ -641,6 +641,8 @@ static Track* OpenEnhancedFile(
             id, path, (double)t->frames / RATE,
             t->loop_b ? "loop points" : "no loop points", t->level,
             (SDL_GetTicksNS() - t0) / 1e6);
+    void PerfLog_Music(double ms); // perf_log.c: the open blocks the frame
+    PerfLog_Music((SDL_GetTicksNS() - t0) / 1e6);
     t->enhanced = true;
     static const char* const formats[] = {"FLAC", "WAV", "OGG", "MP3"};
     t->source = formats[format];

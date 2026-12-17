@@ -123,10 +123,12 @@ static bool _FileUseContentCb(const struct FileOpenRead* f) {
 bool FileOpenRead(
     bool (*cb)(const struct FileOpenRead*), const char* filename, void* param) {
     char resolved[1024];
+    PerfLog_IoBegin();
     FILE* f = OpenFileRead(filename, resolved, sizeof(resolved));
     INFOF("open '%s'", resolved);
     if (f == NULL) {
         ERRORF("unable to open '%s'", filename);
+        PerfLog_IoEnd(0);
         return false;
     }
     fseek(f, 0, SEEK_END);
@@ -141,6 +143,7 @@ bool FileOpenRead(
     };
     bool r = cb(&s);
     fclose(f);
+    PerfLog_IoEnd((long)len);
     return r;
 }
 
@@ -148,15 +151,18 @@ bool FileOpenRead(
 // The number of read bytes is returned; a negative value represents a failure.
 int FileReadToBuf(const char* filename, void* dst, int offset, size_t maxlen) {
     char resolved[1024];
+    PerfLog_IoBegin();
     FILE* f = OpenFileRead(filename, resolved, sizeof(resolved));
     INFOF("open '%s'", resolved);
     if (f == NULL) {
         ERRORF("unable to open '%s'", filename);
+        PerfLog_IoEnd(0);
         return -1;
     }
     fseek(f, offset, SEEK_SET);
     size_t bytesRead = fread(dst, 1, maxlen, f);
     fclose(f);
+    PerfLog_IoEnd((long)bytesRead);
     return (int)(bytesRead);
 }
 

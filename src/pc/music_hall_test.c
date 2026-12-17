@@ -52,6 +52,7 @@ bool CdSound_XaProgress(int id, int* pos, int* loopStart, int* len) {
     *pos = 60, *loopStart = 120, *len = 600;
     return g_PlayingXaBgmId != 0;
 }
+void PerfLog_Music(double ms) { (void)ms; } // perf_log.c
 
 static void Tick(void) {
     if (titleCommand == SET_UNK_10) {

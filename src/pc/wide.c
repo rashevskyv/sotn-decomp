@@ -509,6 +509,7 @@ void Wide_OverlayEnv(DRAWENV* out) {
 }
 
 void Wide_PutEnvs(DRAWENV* draw, DISPENV* disp) {
+    PerfLog_Mark(PERF_GFX); // the main loop calls it before DrawOTag
     const Wide43Rule* rule =
         g_IniScale ? Wide_Rule43((WideSize){disp->disp.w, disp->disp.h},
                                  FrameState(), g_Aspect == ASPECT_4_3)

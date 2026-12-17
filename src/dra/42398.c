@@ -942,6 +942,10 @@ loop_5:
 #if VERSION < VER_JP10
         PrintHBlankInfo();
 #endif
+#ifdef PLATFORM_PSYZ
+        void PerfLog_BeforeVSync(void); // the frame phases, src/pc/perf_log.c
+        PerfLog_BeforeVSync();
+#endif
         VSync(D_8003C73C);
         GsClearVcount();
         LoadPendingGfx();
