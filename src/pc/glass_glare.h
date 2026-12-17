@@ -18,8 +18,10 @@
 //     move with 0.6 of the camera motion.
 // The CPU writes each visible pane as a 4bpp picture (texel = ramp index,
 // 15 = the breathing light tone) into VRAM that NO0 never samples: the texel
-// column u 240..255 of the tile pages 8..13 (no tile uses it, F_NO0 holds 0
+// column u 240..255 of the tile pages 9..14 (no tile uses it, F_NO0 holds 0
 // there) and two own CLUTs at 976,96 (0 in F_NO0, no sprite part uses it).
+// Not page 8: with the Saturn stitches (ENABLE_SATURN_STAGES) F_NO0 has tile
+// pixels in its column, rows 0..47 (tiles 0x6FF, 0x708, 0x709 of room 0).
 // One textured quad for a door, two for a face (a column is 16 texels wide),
 // blended 50/50 like the sprite. Changed columns go to VRAM once a frame.
 // RNO0 keeps its sprites: its frames were not checked against the masks.
@@ -728,10 +730,10 @@ static void GlassGlareDraw(
 
 // ---- The panes ---------------------------------------------------------------
 // VRAM: the 4bpp column of texels u 240..255 (x 60..63 of the page) of tile
-// pages 8 + c, rows 0..239. Columns 0-2: the doors (14 x 39 each, 6 a
+// pages 9 + c, rows 0..239. Columns 0-2: the doors (14 x 39 each, 6 a
 // column); 3-5: the faces, two halves of 9 x 20 each (6 a column).
 #define GLASS_COLS 6
-#define GLASS_COL_X(c) (0x200 + (c) * 64 + 60)
+#define GLASS_COL_X(c) (0x240 + (c) * 64 + 60)
 #define GLASS_COL_U 240
 // face CLUT at y 96, door CLUT at y 97: CLUT 81, entry 15 the breathing light
 #define GLASS_CLUT_X 976
