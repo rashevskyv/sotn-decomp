@@ -5609,7 +5609,16 @@ static void DrawHintViewer(void) {
     if (!v->open) { // the area the hero stands in, centred at the top
         Clear(line);
         AddZone(line, g_StageId);
-        Line(x + (right - x - Width(line)) / 2, y + 3, line, 255, 255, 255);
+        if (!Len(line)) {
+            AddCut(line, Castle_StageName(g_StageId), 23);
+        }
+        // a selected hint has its preview at the top left: the name goes below
+        int ny = y + 3;
+        if (v->pin && MapHints_PreviewRect(x, y, right, bottom, v->pin->aspect_w,
+                                           v->pin->aspect_h, rect)) {
+            ny = rect[1] + rect[3] + 2;
+        }
+        Line(x + (right - x - Width(line)) / 2, ny, line, 255, 255, 255);
     }
     for (int i = 0; i < n; i++) {
         Line(x + 4, bar + i * LINE_H + 2, lines[i], 255, 255, 64);
