@@ -139,6 +139,27 @@ static inline int MapHints_Remove(MapHintSet* s, int id) {
     return 0;
 }
 
+// One hint per map cell. The cell key is (inverted, cx, cy): the same cell of
+// the same castle. The stage, room and pixel position do not count.
+static inline int MapHints_SameCell(const MapHint* a, const MapHint* b) {
+    return a->inverted == b->inverted && a->cx == b->cx && a->cy == b->cy;
+}
+
+// Removes every pin in the cell of *c except the pin keep (an id, -1: none).
+// Returns how many were removed.
+static inline int MapHints_RemoveCell(MapHintSet* s, const MapHint* c, int keep) {
+    int n = 0;
+    for (int i = s->count - 1; i >= 0; i--) {
+        if (s->hint[i].id != keep && MapHints_SameCell(&s->hint[i], c)) {
+            memmove(&s->hint[i], &s->hint[i + 1],
+                    (size_t)(s->count - i - 1) * sizeof(MapHint));
+            s->count--;
+            n++;
+        }
+    }
+    return n;
+}
+
 static inline int MapHints_PicName(char* out, int size, int id) {
     return MapHints_InRange(id, 0, MAP_HINTS_ID_MAX) && size >= 11 &&
            snprintf(out, size, "%06d.png", id) == 10;
@@ -178,6 +199,11 @@ static inline int MapHints_Load(MapHintSet* s, const char* text) {
                 s->next_id = h.id + 1;
             }
         }
+    }
+    // Old data may hold several pins in one cell: the last one saved stays.
+    for (int i = s->count - 1; i > 0; i--) {
+        MapHint keep = s->hint[i];
+        i -= MapHints_RemoveCell(s, &keep, keep.id);
     }
     return s->count;
 }

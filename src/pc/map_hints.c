@@ -143,8 +143,14 @@ static bool Here(MapHint* h) {
            MapHints_InRange(h->cy, 0, MAP_HINTS_CELLS - 1);
 }
 
-static bool Full(void) {
-    if (pins.count < MAP_HINTS_MAX && pins.next_id <= MAP_HINTS_ID_MAX) {
+// A new hint in a cell with a hint replaces it, so a full set still has room.
+static bool Full(const MapHint* h) {
+    bool replaces = false;
+    for (int i = 0; i < pins.count; i++) {
+        replaces |= MapHints_SameCell(&pins.hint[i], h);
+    }
+    if ((pins.count < MAP_HINTS_MAX || replaces) &&
+        pins.next_id <= MAP_HINTS_ID_MAX) {
         return false;
     }
     Notify(MAP_HINT_FULL, "No free hints");
@@ -167,7 +173,7 @@ void MapHints_Request(void) {
         Failed();
         return;
     }
-    if (Full()) {
+    if (Full(&h)) {
         return;
     }
     RecordingWarning();
@@ -231,13 +237,21 @@ static bool SavePicture(MapHint* h) {
     }
     SDL_DestroySurface(image);
     if (saved) {
-        int id = MapHints_Add(&pins, h);
-        if (id >= 0) {
-            if (MapHints_WriteFile(&pins, folder)) {
-                return true;
+        // One hint per cell: the new one replaces the old ones of its cell.
+        static MapHintSet before;
+        before = pins;
+        MapHints_RemoveCell(&pins, h, -1);
+        if (MapHints_Add(&pins, h) >= 0 && MapHints_WriteFile(&pins, folder)) {
+            for (int i = 0; i < before.count; i++) {
+                if (MapHints_SameCell(&before.hint[i], h)) {
+                    char old[96];
+                    PicturePath(old, before.hint[i].id);
+                    remove(old);
+                }
             }
-            MapHints_Remove(&pins, id);
+            return true;
         }
+        pins = before;
     }
     if (io) {
         remove(path);
@@ -625,8 +639,24 @@ void MapHints_Follow(void) {
 }
 
 static void DeletePin(void) {
-    int id = view.pin->id, next = Next(1);
+    int id = view.pin->id, next = id;
+    MapHint cell = *view.pin;
+    static MapHintSet before;
     char path[96];
+    // the next hint of another cell (the cell is cleared whole)
+    for (int k = 0; k < pins.count; k++) {
+        next = MapHints_Next(&pins, next, 1, g_FullMapView.inverted, g_CastleMap);
+        const MapHint* n = NULL;
+        for (int i = 0; i < pins.count; i++) {
+            if (pins.hint[i].id == next) {
+                n = &pins.hint[i];
+            }
+        }
+        if (!n || !MapHints_SameCell(n, &cell)) {
+            break;
+        }
+    }
+    before = pins;
     PicturePath(path, id);
     view.ask = false;
     // Keep the picture recoverable until the updated index is on disk.
@@ -637,14 +667,21 @@ static void DeletePin(void) {
         Failed();
         return;
     }
-    MapHints_Remove(&pins, id);
+    MapHints_RemoveCell(&pins, &cell, -1);
     if (!MapHints_WriteFile(&pins, folder)) {
         if (moved) rename(tmp, path);
         LoadIndex();
         Failed();
         next = id;
-    } else if (moved) {
-        remove(tmp);
+    } else {
+        if (moved) remove(tmp);
+        for (int i = 0; i < before.count; i++) { // pictures of the other pins
+            if (before.hint[i].id != id &&
+                MapHints_SameCell(&before.hint[i], &cell)) {
+                PicturePath(path, before.hint[i].id);
+                remove(path);
+            }
+        }
     }
     SelectPin(next);
 }
@@ -667,7 +704,7 @@ static void SetHint(void) {
         Failed();
         return;
     }
-    if (Full()) {
+    if (Full(&shot)) {
         return;
     }
     RecordingWarning();
