@@ -20,6 +20,8 @@ void GameOverMenu_Close(void) {
 }
 
 void GameOverMenu_Draw(int mainMenu, int arrows) {
+    // sotn_str writes this source as Shift-JIS: text outside ASCII must be
+    // \u escapes (as in title_menu.h). Holovne menyu / Shche raz
     const char* label =
         mainMenu ? TmWord("Main menu",
                           "Головне "
