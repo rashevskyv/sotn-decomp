@@ -1018,6 +1018,7 @@ static void LayersFrame(bool on) {
 // A pane key: (room * 4096 + world x) * 32 + params.
 static GlassNudge* GlassFind(int room, int x, int params, bool add) {
     GlassNudge* n;
+    s32 fx, fy;
     for (n = g_GlassNudge; n < g_GlassNudge + GLASS_NUDGE_MAX; n++) {
         if (!n->params) { // the end: a free slot
             if (!add) {
@@ -1027,6 +1028,9 @@ static GlassNudge* GlassFind(int room, int x, int params, bool add) {
             n->room = room;
             n->x = x;
             n->params = params;
+            GlassFallback(params, &fx, &fy);
+            n->dx = fx;
+            n->dy = fy;
             return n;
         }
         if (n->room == room && n->x == x && n->params == params) {
@@ -1072,7 +1076,7 @@ static const char* GlassPost(const char* query) {
 static void GlassJson(void) {
     const Entity* e;
     const GlassNudge* n;
-    int i, k = 0, f, x, y, wx, dx, dy, orig, r[4];
+    int i, k = 0, f, x, y, wx, dx, dy, orig, r[4], ndx, ndy;
     int room = PortMenu_Room();
     int camX = g_Tilemap.scrollX.i.hi - g_cameraOffsetX;
     int camY = g_Tilemap.scrollY.i.hi - g_cameraOffsetY;
@@ -1099,11 +1103,17 @@ static void GlassJson(void) {
         orig = GlassNudgeOf(e, wx, f, &dx, &dy);
         GlassPaneRect(x, y, f, e->facingLeft != 0, dx, dy, r);
         n = GlassFind(room, wx, e->params, false);
+        ndx = ndy = 0;
+        if (n) {
+            ndx = n->dx, ndy = n->dy;
+        } else {
+            GlassFallback(e->params, &ndx, &ndy);
+        }
         Putf("%s{\"key\":%d,\"slot\":%d,\"params\":%d,\"frame\":%d,"
              "\"x\":%d,\"y\":%d,\"left\":%d,\"dx\":%d,\"dy\":%d,\"orig\":%d,"
              "\"rect\":[%d,%d,%d,%d],\"seen\":%d}",
              k++ ? "," : "", (room * 4096 + wx) * 32 + e->params, i, e->params,
-             f, wx, y + camY, e->facingLeft != 0, n ? n->dx : 0, n ? n->dy : 0,
+             f, wx, y + camY, e->facingLeft != 0, ndx, ndy,
              orig, r[0], r[1], r[2], r[3],
              r[0] + r[2] > -WIDE_X && r[0] < DISP_STAGE_W + WIDE_X &&
                  r[1] + r[3] > -WIDE_Y && r[1] < DISP_STAGE_H + WIDE_Y);

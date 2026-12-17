@@ -52,8 +52,16 @@ static inline s32 GlassGlareMark(u16 params) {
     {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, { 0, 0 }
 // panes: {room (PortMenu_Room() in NO0), world x, params, dx, dy}
 #define GLASS_NUDGE_PANES                                                      \
-    { 0 }
-#define GLASS_NUDGE_ON 0 // 1 when a macro above holds a nudge
+    {10, 128, 13, -1, 0}, {10, 80, 11, 0, 1}, {10, 128, 15, -1, 1},            \
+        {10, 176, 11, 0, 1}, {10, 224, 9, 0, 1}, {10, 272, 11, 0, 1},          \
+        {10, 320, 15, -1, 1}, {10, 320, 13, -1, 0}, {10, 384, 8, 0, 1},        \
+        {10, 448, 10, 0, 1}, {10, 496, 15, -1, 1}, {10, 496, 13, -1, 0},       \
+        {10, 544, 12, -1, 0}, {10, 544, 14, -1, 0}, {10, 592, 13, -1, 0},      \
+        {10, 592, 15, -1, 1}, {10, 688, 13, -1, 0}, {10, 688, 15, -1, 1},      \
+    {                                                                          \
+        10, 640, 11, 0, 1                                                      \
+    }
+#define GLASS_NUDGE_ON 1 // 1 when a macro above holds a nudge
 #define GLASS_NUDGE_MAX 64
 
 typedef struct {
@@ -89,14 +97,28 @@ static inline void GlassPaneRect(
     r[3] = c[3];
 }
 
+// GLASS_FALLBACK: the nudge of a pane that has no exact entry, derived from the
+// owner's NO0 room 10 entries by params. REMOVE THIS to drop the fallback:
+// faces 12-14 -> (-1, 0), doors 15 -> (-1, 1), doors 8-11 -> (0, 1), else 0.
+static inline void GlassFallback(s32 params, s32* dx, s32* dy) {
+    *dx = *dy = 0;
+    if (params >= 12 && params <= 14) {
+        *dx = -1;
+    } else if (params == 15) {
+        *dx = -1, *dy = 1;
+    } else if (params >= 8 && params <= 11) {
+        *dy = 1;
+    }
+}
+
 // The nudge dx, dy of pane e at world x wx in frame pose (34..40).
 // 1: the Server asks for the original sprite of this pane.
 static inline s32 GlassNudgeOf(
     const Entity* e, s32 wx, s32 pose, s32* dx, s32* dy) {
     const GlassNudge* n;
-    s32 room;
-    *dx = *dy = 0;
+    s32 room, fx, fy;
     if (!g_GlassNudgeOn) {
+        GlassFallback(e->params, dx, dy);
         return 0;
     }
     *dx = g_GlassFrameNudge[pose - 34][0];
@@ -110,6 +132,9 @@ static inline s32 GlassNudgeOf(
             return n->orig;
         }
     }
+    GlassFallback(e->params, &fx, &fy); // no exact entry
+    *dx += fx;
+    *dy += fy;
     return 0;
 }
 
