@@ -69,6 +69,9 @@ void func_us_801BA290(Entity* self) {
     RECT clipRect;
 
     s16 dy;
+#ifdef PLATFORM_PSYZ
+    s16 dx;
+#endif
     DR_ENV* dr_env;
     Primitive* prim;
     Primitive* prim2;
@@ -105,7 +108,18 @@ void func_us_801BA290(Entity* self) {
 
     case 1:
 
+#ifdef PLATFORM_PSYZ
+        // Port: usable from anywhere on the turret floor in front of the
+        // spyglass (telescope x-8..x+48, +-16 px of its height), not only
+        // when touching its 4x4 hitbox. The alcove is ~30 px wide.
+        dx = PLAYER.posX.i.hi - self->posX.i.hi;
+        dy = PLAYER.posY.i.hi - self->posY.i.hi;
+        if ((self->hitFlags || (dx >= -8 && dx <= 48 && dy >= -16 &&
+                                dy <= 16)) &&
+            (g_pads[0].pressed & PAD_UP) &&
+#else
         if (self->hitFlags && (g_pads[0].pressed & PAD_UP) &&
+#endif
 #if TARGET == TARGET_PSP
             !(g_Player.status + 0xF0000000)) {
 #else
