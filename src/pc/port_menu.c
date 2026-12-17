@@ -5616,13 +5616,14 @@ static void DrawHintViewer(void) {
         if (!Len(line)) {
             AddCut(line, Castle_StageName(g_StageId), 23);
         }
-        // a selected hint has its preview at the top left: the name goes below
-        int ny = y + 3;
+        // the name never moves down; only right of a top-left preview
+        int nx = x + (right - x - Width(line)) / 2;
         if (v->pin && MapHints_PreviewRect(x, y, right, bottom, v->pin->aspect_w,
-                                           v->pin->aspect_h, rect)) {
-            ny = rect[1] + rect[3] + 2;
+                                           v->pin->aspect_h, rect) &&
+            nx < rect[0] + rect[2] + 4) {
+            nx = rect[0] + rect[2] + 4;
         }
-        Line(x + (right - x - Width(line)) / 2, ny, line, 255, 255, 255);
+        Line(nx, y + 3, line, 255, 255, 255);
     }
     for (int i = 0; i < n; i++) {
         Line(x + 4, bar + i * LINE_H + 2, lines[i], 255, 255, 64);
