@@ -20,12 +20,14 @@ void GameOverMenu_Close(void) {
 }
 
 void GameOverMenu_Draw(int mainMenu, int arrows) {
+    // sotn_str writes this source as Shift-JIS: text outside ASCII must be
+    // \u escapes (as in title_menu.h). Holovne menyu / Shche raz
     const char* label =
         mainMenu ? TmWord("Main menu",
-                          "Головне "
-                          "меню",
-                          "Menú principal")
-                 : TmWord("Retry", "Ще раз",
+                          "\u0413\u043E\u043B\u043E\u0432\u043D\u0435 "
+                          "\u043C\u0435\u043D\u044E",
+                          "Men\u00FA principal")
+                 : TmWord("Retry", "\u0429\u0435 \u0440\u0430\u0437",
                           "Reintentar");
     const bool serif = PortMenu_TitleSerif(TITLE_ROW_LABEL);
 
