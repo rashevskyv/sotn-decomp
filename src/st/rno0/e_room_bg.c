@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "rno0.h"
+#include "../glare_slide.h"
 
 u16 animSets[] = {
     ANIMSET_DRA(6), ANIMSET_OVL(2), ANIMSET_OVL(2), ANIMSET_OVL(2),
@@ -73,6 +74,14 @@ void EntityBackgroundBlock(Entity* self) {
         if (flags) {
             self->flags = flags;
         }
+#ifdef PLATFORM_PSYZ
+        self->unk78 = self->posX.i.hi + g_Tilemap.scrollX.i.hi;
+#endif
     }
+#ifdef PLATFORM_PSYZ
+    if (IS_GLARE(params)) {
+        GlareSlide(self);
+    }
+#endif
     AnimateEntity(animations[params], self);
 }
