@@ -1862,6 +1862,11 @@ void RunMainEngine(void) {
         if ((D_80097C98 == 4) || (D_80097C98 == 5) || (D_80097C98 == 6)) {
             func_800EA5AC(2, 0xFF, 0xFF, 0xFF);
         }
+#ifdef PLATFORM_PSYZ
+        if (g_WarpWhite) { // as 4, 5, 6: the warp pad of the room takes over
+            func_800EA5AC(2, 0xFF, 0xFF, 0xFF);
+        }
+#endif
         func_800F0CD8(0);
         func_800F0CD8(0);
         g_PrevScrollX = (s32)g_Tilemap.scrollX.i.hi;
@@ -1871,10 +1876,17 @@ void RunMainEngine(void) {
         g_api.o.Update();
         func_800F0940();
         InitFade();
-        if ((D_80097C98 != 4) && (D_80097C98 != 5) && (D_80097C98 != 6)) {
+        if ((D_80097C98 != 4) && (D_80097C98 != 5) && (D_80097C98 != 6)
+#ifdef PLATFORM_PSYZ
+            && !g_WarpWhite // no black between the white and the room
+#endif
+        ) {
             SetFadeMode(FADE_TO_BLACK_FAST);
             SetFadeMode(FADE_FROM_BLACK);
         }
+#ifdef PLATFORM_PSYZ
+        g_WarpWhite = 0;
+#endif
         D_80097C98 = 0;
         if (D_8003C730 == 1) {
             InitializeServant(ENGINE_INIT_SERVANT_2);

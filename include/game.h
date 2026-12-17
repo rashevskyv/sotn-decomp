@@ -1316,6 +1316,9 @@ extern struct WarpTarget {
 // The last room PortMenu_OnRoom saw (active = 1 once set). A stage that does
 // not load sends the player back there (sim_pc.c).
 extern struct WarpTarget g_LastRoom;
+// A warp pad that changes the stage sets it. The white screen then holds
+// through the load and the arrival skips the fade from black (Engine_Init).
+extern s32 g_WarpWhite;
 // The door path calls it once: the target room, the player placed in it.
 RoomHeader* Cheat_WarpRoom(void);
 // Castle rooms in map cells, built from assets/st/*/rooms.json into the

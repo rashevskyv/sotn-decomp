@@ -652,6 +652,8 @@ static void StagePrgFailed(void) {
     WARNF("stage %02X did not load: back to the title", g_StageId);
     s_StageFallback = 0;
     g_WarpTarget.active = 0;
+    g_WarpWhite = 0; // a warp pad held the white screen
+    D_8003C0EC[3] = 0;
     SetGameState(Game_Title);
 }
 

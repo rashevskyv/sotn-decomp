@@ -579,6 +579,7 @@ void Cheat_SkipPrologue(void) {
 // Teleport. The door path of the game does the load (5087C.c); this file
 // gives it the stage, the room and the player position.
 struct WarpTarget g_WarpTarget;
+s32 g_WarpWhite;
 
 const char* Castle_StageName(int stage) {
     int i;
