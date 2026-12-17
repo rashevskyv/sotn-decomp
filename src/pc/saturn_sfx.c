@@ -97,6 +97,7 @@ static bool OpenDevice(void) {
     if (s_Device || s_DeviceFailed) {
         return s_Device != 0;
     }
+    PerfLog_SubBegin(PERF_SUB_SATSFX);
     s_Device = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec);
     if (s_Device) {
         SDL_SetAudioPostmixCallback(s_Device, RoomReverb, NULL);
@@ -113,7 +114,22 @@ static bool OpenDevice(void) {
         fprintf(stderr, "[satsfx] no audio device: %s; PS1 stand-ins play\n",
                 SDL_GetError());
     }
+    PerfLog_SubEnd(PERF_SUB_SATSFX);
     return s_Device != 0;
+}
+
+// The first open took 230 ms on the Switch 2 (0.8.283 perf log: a 233.9 ms
+// frame at the first Saturn sound of the session). Each room entry opens it
+// where a Saturn sound may play, so the cost falls in the black load frame
+// of the stage, not in play (port_menu.c PortMenu_OnRoom).
+void SaturnSfx_OnRoom(void) {
+    bool maria = g_StageId == STAGE_CEN; // the PSP Maria boss
+#ifdef USE_SATURN_MARIA
+    maria |= g_PlayableCharacter == PLAYER_MARIA_SATURN;
+#endif
+    if (SaturnStage() >= 0 || maria) {
+        OpenDevice();
+    }
 }
 
 static Wav* Load(int stage, s16 id) {
@@ -127,7 +143,10 @@ static Wav* Load(int stage, s16 id) {
     w->tried = 1;
     snprintf(path, sizeof(path), SOTN_DATA_DIR "/ST/%s/sfx/%03X.wav",
              StageDir(stage), id);
-    if (!SDL_LoadWAV(path, &spec, &w->pcm, &w->len)) {
+    PerfLog_SubBegin(PERF_SUB_SATSFX);
+    bool loaded = SDL_LoadWAV(path, &spec, &w->pcm, &w->len);
+    PerfLog_SubEnd(PERF_SUB_SATSFX);
+    if (!loaded) {
         w->pcm = NULL;
         fprintf(stderr, "[satsfx] %s %03X: no file %s, PS1 stand-in %03X\n",
                 StageDir(stage), id, path, StandIn(id));
@@ -156,7 +175,7 @@ static SDL_AudioStream* Voice(void) {
 }
 
 // vol 0..0x7F, with legacy or strong pan from the sound engine
-static void Play(Wav* w, s32 vol, s32 pan) {
+static void PlayPcm(Wav* w, s32 vol, s32 pan) {
     // ponytail: unity gain, not matched to the loudness of the PS1 SPU mix;
     // scale it here if the Saturn sounds stand out
     int gain = vol * g_SfxVolumeMultiplier; // 1/(0x7F*0x7F)
@@ -190,6 +209,12 @@ static void Play(Wav* w, s32 vol, s32 pan) {
         0, (mono ? gain : left) / 0x7F, (mono ? gain : right) / 0x7F);
     SDL_PutAudioStreamData(Voice(), buf, (int)w->len);
     free(buf);
+}
+
+static void Play(Wav* w, s32 vol, s32 pan) {
+    PerfLog_SubBegin(PERF_SUB_SATPLAY);
+    PlayPcm(w, vol, pan);
+    PerfLog_SubEnd(PERF_SUB_SATPLAY);
 }
 
 static void EntranceMusic(s16* id) {
@@ -233,7 +258,10 @@ static Wav* LoadWav(Wav* w, const char* path) {
 
     if (!w->tried) {
         w->tried = 1;
-        if (!SDL_LoadWAV(path, &spec, &w->pcm, &w->len)) {
+        PerfLog_SubBegin(PERF_SUB_SATSFX);
+        bool loaded = SDL_LoadWAV(path, &spec, &w->pcm, &w->len);
+        PerfLog_SubEnd(PERF_SUB_SATSFX);
+        if (!loaded) {
             w->pcm = NULL;
             fprintf(stderr, "[satsfx] no file %s, no sound\n", path);
         } else if (spec.format != SDL_AUDIO_S16 || spec.channels != 2 ||

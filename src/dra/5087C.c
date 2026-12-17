@@ -17,6 +17,7 @@
 #else
 #define SFX_SRC_PLAYER_ON()
 #define SFX_SRC_PLAYER_OFF()
+#define PERF_PART(sub, call) call
 #endif
 
 // fake struct for D_801375BC
@@ -1955,7 +1956,7 @@ void RunMainEngine(void) {
         g_PrevScrollX = g_Tilemap.scrollX.i.hi;
         g_PrevScrollY = g_Tilemap.scrollY.i.hi;
 
-        g_api.o.HitDetection();
+        PERF_PART(PERF_SUB_HIT, g_api.o.HitDetection());
         D_8013759C = PLAYER.posX.i.hi;
         g_Player.unk7C = PLAYER.posX.i.hi;
         D_801375A0 = PLAYER.posY.i.hi;
@@ -1966,6 +1967,9 @@ void RunMainEngine(void) {
         hover = Cheat_WarpHover();
 #endif
         SFX_SRC_PLAYER_ON();
+#ifdef PLATFORM_PSYZ
+        PerfLog_SubBegin(PERF_SUB_PLAYER);
+#endif
         if (g_StageId == STAGE_ST0 || g_PlayableCharacter != PLAYER_ALUCARD) {
 #ifdef PLATFORM_PSYZ
             if (!hover)
@@ -1979,9 +1983,12 @@ void RunMainEngine(void) {
                 EntityAlucard();
             UpdatePlayerEntities();
         }
+#ifdef PLATFORM_PSYZ
+        PerfLog_SubEnd(PERF_SUB_PLAYER);
+#endif
         SFX_SRC_PLAYER_OFF();
-        g_api.o.UpdateRoomPosition();
-        g_api.o.Update();
+        PERF_PART(PERF_SUB_STAGE, g_api.o.UpdateRoomPosition());
+        PERF_PART(PERF_SUB_STAGE, g_api.o.Update());
 
 #if VERSION >= VER_JP11
         if (g_GameState == Game_Ending) {
