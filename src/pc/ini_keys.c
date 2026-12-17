@@ -36,6 +36,7 @@ int g_Minimap = INI_DEFAULT_minimap;
 int g_MinimapSize = INI_DEFAULT_minimap_size;
 int g_MinimapX = INI_DEFAULT_minimap_x;
 int g_MinimapY = INI_DEFAULT_minimap_y;
+int g_MinimapHints = INI_DEFAULT_minimap_hints;
 int g_MinimapV2 = INI_DEFAULT_minimap_v2;
 int g_HdTextures = INI_DEFAULT_hd_textures;
 int g_HdDump = INI_DEFAULT_hd_dump;
