@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "no0.h"
-#include "../glare_slide.h"
+#ifdef PLATFORM_PSYZ
+#include "../../pc/glass_glare.h"
+#endif
 
 // There are 19 decorations which can overlay the background
 // based on self->params:
@@ -120,13 +122,9 @@ void EntityBackgroundBlock(Entity* self) {
         }
         self->facingLeft = facingLeft[params];
 #ifdef PLATFORM_PSYZ
-        self->unk78 = self->posX.i.hi + g_Tilemap.scrollX.i.hi;
+        // glass panes get the screen-fixed glare in RenderEntities
+        self->unk78 = GlassGlareMark(params);
 #endif
     }
-#ifdef PLATFORM_PSYZ
-    if (IS_GLARE(params)) {
-        GlareSlide(self);
-    }
-#endif
     AnimateEntity(animations[params], self);
 }

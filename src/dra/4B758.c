@@ -4,6 +4,8 @@
 #include <scratchpad.h>
 #ifdef PLATFORM_PSYZ
 #include "../pc/wide.h"
+#define GLASS_GLARE_DRAW
+#include "../pc/glass_glare.h"
 #endif
 
 void func_800EB758(
@@ -538,6 +540,15 @@ void RenderEntities(void) {
                 } else {
                     setShadeTex(poly, true);
                 }
+#ifdef PLATFORM_PSYZ
+                // Marble Gallery clock glass: screen-fixed glare, added to
+                // the slot before the pane so that it draws after it
+                if (GLASS_GLARE_IS(entity)) {
+                    polyX = EntityZ(entity) + (animFrameFlags & 0x100 ? 4 : 0);
+                    GlassGlareDraw(
+                        poly, entity->unk78, &r->ot[polyX], &r->poly);
+                }
+#endif
                 *r->poly = *poly;
                 polyX = EntityZ(entity);
                 if (animFrameFlags & 0x100) {
