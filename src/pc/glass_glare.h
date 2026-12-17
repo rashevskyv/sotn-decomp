@@ -19,7 +19,10 @@
 // Pattern period along screen x, in game pixels.
 #define GLARE_PERIOD 96.0f
 // Slant: x shift of a band per 1 px down. Positive leans like '/'.
-#define GLARE_SLANT 0.6f
+// Keep it 1, -1 or 0 and keep PERIOD and the band numbers whole: then every
+// cut falls on a whole pixel and the glare is exactly screen-fixed. Other
+// values work, but band edges can wobble by up to 1/2 px as a clock scrolls.
+#define GLARE_SLANT 1.0f
 // Glare colour (0-255 each), scaled by the band peak.
 #define GLARE_R 255
 #define GLARE_G 248
