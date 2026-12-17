@@ -870,6 +870,14 @@ static const u8 s_WarpRows[5] = {142, 147, 146, 144, 145};
 static s32 s_WarpPicked = -1;
 #endif
 
+#ifdef PLATFORM_PSYZ
+// The white quad reaches m pixels past the 4:3 frame on each side.
+static void SaturnWarpFadeSide(Primitive* fade, s32 m) {
+    fade->x0 = fade->x2 = -m;
+    fade->x1 = fade->x3 = 256 + m;
+}
+#endif
+
 static void SaturnWarpSetFade(Primitive* fade, s32 level) {
     fade->r0 = fade->g0 = fade->b0 = level;
     LOW(fade->r1) = LOW(fade->r0);
@@ -1047,6 +1055,9 @@ void EntityWarpRoom(Entity* self) {
         prim = prim->next;
         SaturnWarpSetFade(prim, 0xF8);
         prim->drawMode = DRAW_TRANSP | DRAW_TPAGE | DRAW_TPAGE2;
+#ifdef PLATFORM_PSYZ
+        SaturnWarpFadeSide(prim, WIDE_X); // wide white, as the load held it
+#endif
         self->step++;
         // fall through
     case 6:
@@ -1061,6 +1072,9 @@ void EntityWarpRoom(Entity* self) {
             fade->drawMode = DRAW_HIDE;
             g_PauseAllowed = true;
             self->step = 1;
+#ifdef PLATFORM_PSYZ
+            SaturnWarpFadeSide(fade, 0);
+#endif
         }
         SaturnWarpSetFade(fade, level);
         break;

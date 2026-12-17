@@ -1876,11 +1876,14 @@ void RunMainEngine(void) {
         g_api.o.Update();
         func_800F0940();
         InitFade();
-        if ((D_80097C98 != 4) && (D_80097C98 != 5) && (D_80097C98 != 6)
 #ifdef PLATFORM_PSYZ
-            && !g_WarpWhite // no black between the white and the room
+        // 1: the warp pad fades in from white itself, no black between.
+        // 2: the stage did not load, so the room gets the plain fade.
+        if ((D_80097C98 != 4) && (D_80097C98 != 5) && (D_80097C98 != 6) &&
+            g_WarpWhite != 1) {
+#else
+        if ((D_80097C98 != 4) && (D_80097C98 != 5) && (D_80097C98 != 6)) {
 #endif
-        ) {
             SetFadeMode(FADE_TO_BLACK_FAST);
             SetFadeMode(FADE_FROM_BLACK);
         }
