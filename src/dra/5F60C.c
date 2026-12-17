@@ -1687,29 +1687,37 @@ static void Hud_Arc(Primitive* p, s32 cost, s32 sweep) {
 // e_collect.h g_SubweaponAnimPrizeDrop: 8 poses of 5 frames, at most 3 parts.
 // The item (not its flame, the texels from v 240 on) is centred on the flask;
 // it moves down when the flame would leave the clip (screen rows from 20).
-// Owner tuning of 2026-12-17 (offset in game pixels from the default place
-// above, scale % about the icon centre; "position" = resulting top-left of the
-// item on the 427x240 page, for a check only):
-//  1 Dagger        (0,0)   100  position (4,30)
-//  2 Axe           (0,-2)   85  position (6,26)
-//  3 Holy Water    (1,-2)   85  position (10,26)
-//  4 Cross         (0,-2)   80  position (7,33)
-//  5 Bible         (-1,-7)  80  position (9,27)
-//  6 Stopwatch     (0,-2)   85  position (9,26)
-//  7 Rebound Stone (0,1)   100  position (8,31)
-//  8 Vibhuti       (-1,-3)  95  position (4,31)
-//  9 Agunea        (0,-4)   80  position (7,26)
-// The halo scales with the item. Quad edges are scaled (not sizes), so the
-// parts stay joined; the texels stay 1:1 (nearest neighbour).
+// Owner tuning of 2026-12-17, second pass (the page
+// research\hud_icon_page): offset in game pixels from the default place
+// above, scale %; "position" = top-left of the item:
+//  1 Dagger        (0,-1)  100  position (4,29)
+//  2 Axe           (0,0)   100  position (4,26)
+//  3 Holy Water    (0,0)   100  position (8,26)
+//  4 Cross         (0,0)   100  position (4,33)
+//  5 Bible         (-1,-5)  90  position (8,27)
+//  6 Stopwatch     (0,0)   100  position (8,26)
+//  7 Rebound Stone (-1,1)  100  position (7,31)
+//  8 Vibhuti       (-2,0)   95  position (3,34)
+//  9 Agunea        (0,-3)   80  position (7,27)
+// As the page (geo): size = round(item size * scale), top-left =
+// round(item centre - size / 2) + offset. Each quad edge keeps its distance
+// from the item top-left times the scale, so the parts and the halo stay
+// joined; the texels stay 1:1 (nearest neighbour).
 static const s8 g_HudSubTune[10][3] = {
-    {0, 0, 100}, {0, 0, 100}, {0, -2, 85}, {1, -2, 85}, {0, -2, 80},
-    {-1, -7, 80}, {0, -2, 85}, {0, 1, 100}, {-1, -3, 95}, {0, -4, 80}};
+    {0, 0, 100}, {0, -1, 100}, {0, 0, 100}, {0, 0, 100}, {0, 0, 100},
+    {-1, -5, 90}, {0, 0, 100}, {-1, 1, 100}, {-2, 0, 95}, {0, -3, 80}};
+
+// v scaled by sc % about c, rounded half away from c
+static s32 Hud_SubScale(s32 v, s32 c, s32 sc) {
+    v = (v - c) * sc;
+    return c + (v >= 0 ? (v + 50) / 100 : -((50 - v) / 100));
+}
 
 static void Hud_SubWeapon(Primitive** p) {
     static const u8 poses[10] = {
         0, 0x42, 0x3A, 0x32, 0x2A, 0x52, 0x4A, 0x5A, 0x62, 0x6A};
     s32 base, i, n, h, x, y, x0, x1, y0, y1, top;
-    s32 cx, cy, sc, ax, ay, bx, by;
+    s32 ix, iy, sx, sy, sc, ax, ay, bx, by;
     // count, then per part: flags, x, y, w, h, clut, tileset, u0, v0, u1, v1
     const s16* part;
 
@@ -1737,11 +1745,14 @@ static void Hud_SubWeapon(Primitive** p) {
     }
     x = HUD_FLASK_CX - (x0 + x1) / 2;
     y = MAX(HUD_FLASK_CY - (y0 + y1) / 2, 20 - top);
-    x += g_HudSubTune[g_Status.subWeapon][0];
-    y += g_HudSubTune[g_Status.subWeapon][1];
     sc = g_HudSubTune[g_Status.subWeapon][2];
-    cx = x + (x0 + x1) / 2; // the item centre, the fixed point of the scale
-    cy = y + (y0 + y1) / 2;
+    ix = x + x0; // the item top-left at the default place
+    iy = y + y0;
+    // sx, sy: move of the item top-left (the page rounds half up)
+    sx = ((2 * ix + x1 - x0 - ((x1 - x0) * sc + 50) / 100 + 1) >> 1) - ix +
+         g_HudSubTune[g_Status.subWeapon][0];
+    sy = ((2 * iy + y1 - y0 - ((y1 - y0) * sc + 50) / 100 + 1) >> 1) - iy +
+         g_HudSubTune[g_Status.subWeapon][1];
     part = D_800A3B70[ANIMSET_DRA(3)][base + g_GameTimer / 5 % 8];
     n = *part++;
     // on the floor part 0 is on top; in the chain the later prim is
@@ -1751,10 +1762,9 @@ static void Hud_SubWeapon(Primitive** p) {
         ay = y + part[2];
         bx = ax + part[3];
         by = ay + h;
-#define HUD_SC(v, c) ((c) + (((v) - (c)) * sc + ((v) >= (c) ? 50 : -50)) / 100)
-        Hud_Quad(p[i], HUD_SC(ax, cx), HUD_SC(ay, cy), HUD_SC(bx, cx),
-                 HUD_SC(by, cy), part[7], part[8], part[3], h);
-#undef HUD_SC
+        Hud_Quad(p[i], Hud_SubScale(ax, ix, sc) + sx,
+                 Hud_SubScale(ay, iy, sc) + sy, Hud_SubScale(bx, ix, sc) + sx,
+                 Hud_SubScale(by, iy, sc) + sy, part[7], part[8], part[3], h);
         p[i]->tpage = part[6] >> 2;
         p[i]->clut = part[5];
         p[i]->priority = 0x1F0; // the range Wide_HudShift moves
