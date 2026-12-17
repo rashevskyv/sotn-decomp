@@ -127,6 +127,23 @@ enum {
     PERF_OTHER,
     PERF_PHASES
 };
+// Named parts inside the phases, for the spike line. A part nested in another
+// one is taken out of the outer part's time.
+enum {
+    PERF_SUB_REWIND, // Rewind_OnFrame (tail)
+    PERF_SUB_SOUND,  // the sound commands: SPU key on/off, audio lock (tail)
+    PERF_SUB_MUSIC,  // "roommusic": RoomMusic_Update (game)
+    PERF_SUB_LOGIC,  // UpdateGame: state handlers, entity update (game)
+    PERF_SUB_RENDER, // RenderTilemap, RenderEntities (game)
+    PERF_SUB_PRIMS,  // RenderPrimitives (game)
+    PERF_SUB_CD,     // UpdateCd (game)
+    PERF_SUB_SYNC,   // the OT end and DrawSync(0): VRAM readbacks (game)
+    PERF_SUB_MAP,    // func_800F2120 at Play_Reset: the map in VRAM (logic)
+    PERF_SUB_SATSFX, // saturn_sfx.c: audio device open, WAV load (logic)
+    PERF_SUBS
+};
+void PerfLog_SubBegin(int sub);
+void PerfLog_SubEnd(int sub);
 void PerfLog_Mark(int phase);
 void PerfLog_Frame(void);
 void PerfLog_OnRoom(void);

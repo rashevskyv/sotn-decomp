@@ -21,6 +21,18 @@
 //           rewind call VSync outside the main loop
 // io (port file reads, io.c) and music (music file open) are parts of the
 // phases above, not more time.
+//
+// gpu is NOT the GPU load under driver vsync on the Switch: the swap returns
+// at once and the glFinish of the next frame waits for the vblank, so gpu
+// fills the frame up to 16.7 ms (wait stays near 0.15 ms). The real GPU time
+// shows only in a frame longer than one period (then the buffer is free):
+// 0.4-1.6 ms in the 0.8.283 Switch 2 log. A true split needs a fence before
+// the present blit inside psyz (sdl3_gl.c), not here.
+//
+// sub: named parts inside the phases (pc.h PERF_SUB_*), exclusive time. The
+// spike line lists those over 0.05 ms and the biggest; the summary has their
+// averages. A frame blocked for over a second in gpu/wait (HOME menu, console
+// sleep) is a "suspend" line, not a spike, and stays out of the statistics.
 #include <game.h>
 #include "pc.h"
 #include <SDL3/SDL.h>
@@ -46,6 +58,11 @@ int PortMenu_Room(void);
 
 static const char* const names[PERF_PHASES] = {
     "gfx", "draw", "tail", "game", "present", "ovl", "gpu", "wait", "other"};
+static const char* const sub_names[PERF_SUBS] = {
+    "rewind", "sound", "roommusic", "logic", "render",
+    "prims",  "cd",    "sync",      "map",   "satsfx"};
+#define SUB_DEPTH 8
+#define SUSPEND_MS 1000 // a frame blocked this long: the system held the game
 // the mark that comes before each mark in the main loop
 static const signed char after[PERF_PHASES] = {
     [PERF_GFX] = PERF_WAIT,     [PERF_DRAW] = PERF_GFX,
@@ -71,9 +88,13 @@ static double io_ms, music_ms;
 static unsigned long long io_bytes;
 static int io_depth;
 static Uint64 io_t0;
+static Uint64 sub_acc[PERF_SUBS], t_sub;
+static signed char sub_stack[SUB_DEPTH];
+static int sub_depth;
 
 // this summary window
 static double win_ms[PERF_PHASES], win_io_ms, win_music_ms, sum_ms, max_ms;
+static double win_sub_ms[PERF_SUBS];
 static unsigned long long win_io_bytes;
 static unsigned hist[BINS];
 static unsigned frames, spikes, presents;
@@ -148,6 +169,34 @@ void PerfLog_IoEnd(long bytes) {
     }
 }
 
+// The time since the last sub mark goes to the open part, if any.
+static void SubCharge(Uint64 now) {
+    if (sub_depth > 0 && sub_depth <= SUB_DEPTH) {
+        sub_acc[sub_stack[sub_depth - 1]] += now - t_sub;
+    }
+    t_sub = now;
+}
+
+void PerfLog_SubBegin(int sub) {
+    if (!file || SDL_GetCurrentThreadID() != main_thread) {
+        return;
+    }
+    SubCharge(SDL_GetPerformanceCounter());
+    if (sub_depth < SUB_DEPTH) {
+        sub_stack[sub_depth] = (signed char)sub;
+    }
+    sub_depth++;
+}
+
+void PerfLog_SubEnd(int sub) {
+    (void)sub; // the stack knows it; begin and end come in pairs
+    if (!file || SDL_GetCurrentThreadID() != main_thread || !sub_depth) {
+        return; // also when perf_log went on inside the part
+    }
+    SubCharge(SDL_GetPerformanceCounter());
+    sub_depth--;
+}
+
 void PerfLog_Music(double ms) {
     if (file && SDL_GetCurrentThreadID() == main_thread) {
         music_ms += ms;
@@ -162,6 +211,7 @@ void PerfLog_Flush(void) {
 
 static void ResetWindow(Uint64 now) {
     memset(win_ms, 0, sizeof(win_ms));
+    memset(win_sub_ms, 0, sizeof(win_sub_ms));
     memset(hist, 0, sizeof(hist));
     win_io_ms = win_music_ms = sum_ms = max_ms = 0;
     win_io_bytes = 0;
@@ -193,6 +243,8 @@ static void Open(Uint64 now) {
     t_mark = t_frame = t_play = now;
     last = PERF_WAIT;
     memset(acc, 0, sizeof(acc));
+    memset(sub_acc, 0, sizeof(sub_acc));
+    sub_depth = 0;
     io_ms = music_ms = 0;
     io_bytes = 0;
     ResetWindow(now);
@@ -232,7 +284,23 @@ static void Phases(const double* ms, double scale) {
     }
 }
 
-static void Spike(double ms, double target, const double* ph) {
+// the parts of this frame over 0.05 ms and the biggest, at the line's end
+static void Subs(const double* sub) {
+    int top = -1;
+    Line(" | sub");
+    for (int i = 0; i < PERF_SUBS; i++) {
+        if (sub[i] >= 0.05) {
+            Line(" %s %.2f", sub_names[i], sub[i]);
+            if (top < 0 || sub[i] > sub[top]) {
+                top = i;
+            }
+        }
+    }
+    Line(" | top sub %s\n", top < 0 ? "none" : sub_names[top]);
+}
+
+static void Spike(double ms, double target, const double* ph,
+                  const double* sub) {
     int top = PERF_GFX; // the biggest phase that is work, not the wait
     for (int i = 0; i < PERF_PHASES; i++) {
         if (i != PERF_WAIT && ph[i] > ph[top]) {
@@ -254,16 +322,20 @@ static void Spike(double ms, double target, const double* ph) {
     Line(" |");
     Phases(ph, 1);
     Line(" | io %.2f ms %llu B music %.2f ms log %.2f ms | prims %u ent %d hd "
-         "%d up %d | top %s\n",
+         "%d up %d | top %s",
          io_ms, io_bytes, music_ms, write_ms, prims, entities, hd_draws,
          hd_uploads, names[top]);
+    Subs(sub);
 }
 
 // The lines to the card. On the Switch also fsync, as log_sync does for
 // sotn.log: a HOME close loses what is only flushed. Its time is a field of
-// its own (log), not a phase of the next frame.
+// its own (log), not a phase of the next frame. sotn.log goes out here too:
+// with log_sync 0 its 16 KB buffer (switch.c) would else fill and write to
+// the card in any frame of play.
 static void Write(void) {
     Uint64 t0 = SDL_GetPerformanceCounter();
+    fflush(stderr);
     fflush(file);
 #ifdef __SWITCH__
     fsync(fileno(file));
@@ -291,8 +363,12 @@ static void Summary(Uint64 now) {
          p95 / 1000.0, p99 / 1000.0, max_ms, spikes,
          spikes > SPIKE_LINES ? spikes - SPIKE_LINES : 0);
     Phases(win_ms, 1.0 / frames);
-    Line(" | io %.1f ms %llu B music %.1f ms | log %.1f ms\n", win_io_ms,
-         win_io_bytes, win_music_ms, last_write_ms);
+    Line(" | io %.1f ms %llu B music %.1f ms | log %.1f ms | avg sub",
+         win_io_ms, win_io_bytes, win_music_ms, last_write_ms);
+    for (int i = 0; i < PERF_SUBS; i++) {
+        Line(" %s %.2f", sub_names[i], win_sub_ms[i] / frames);
+    }
+    Line("\n");
     Write();
     if (file && file_size > LOG_MAX) {
         Rotate();
@@ -339,24 +415,46 @@ void PerfLog_Frame(void) {
     }
     PerfLog_Mark(PERF_WAIT);
 
-    double ms = Ms(now - t_frame), ph[PERF_PHASES];
+    SubCharge(now); // an open part's time so far is this frame's
+
+    double ms = Ms(now - t_frame), ph[PERF_PHASES], sub[PERF_SUBS];
     double target = vs.target_frame_time_us > 0 ? vs.target_frame_time_us / 1000
                                                 : 1000 / 59.94;
     for (int i = 0; i < PERF_PHASES; i++) {
         ph[i] = Ms(acc[i]);
-        win_ms[i] += ph[i];
     }
+    for (int i = 0; i < PERF_SUBS; i++) {
+        sub[i] = Ms(sub_acc[i]);
+    }
+    Uint64 frame_ticks = now - t_frame;
     t_frame = now;
     frame_no++;
-    frames++;
-    sum_ms += ms;
-    max_ms = SDL_max(max_ms, ms);
-    hist[SDL_min((int)(ms * 1000 / BIN_US), BINS - 1)]++;
-    win_io_ms += io_ms;
-    win_io_bytes += io_bytes;
-    win_music_ms += music_ms;
-    if (ms > target * 1.5 && ++spikes <= SPIKE_LINES) {
-        Spike(ms, target, ph);
+    if (ph[PERF_GPU] + ph[PERF_WAIT] > SUSPEND_MS) {
+        // the HOME menu or console sleep held the game in the present: no
+        // spike, and the summary window leaves this time out
+        Line("suspend t=%.3f f=%llu %.1f s (gpu %.1f wait %.1f) | ",
+             Ms(now - t_start) / 1000, frame_no, ms / 1000,
+             ph[PERF_GPU] / 1000, ph[PERF_WAIT] / 1000);
+        Where();
+        Line("\n");
+        t_window += frame_ticks;
+    } else {
+        for (int i = 0; i < PERF_PHASES; i++) {
+            win_ms[i] += ph[i];
+        }
+        for (int i = 0; i < PERF_SUBS; i++) {
+            win_sub_ms[i] += sub[i];
+        }
+        frames++;
+        sum_ms += ms;
+        max_ms = SDL_max(max_ms, ms);
+        hist[SDL_min((int)(ms * 1000 / BIN_US), BINS - 1)]++;
+        win_io_ms += io_ms;
+        win_io_bytes += io_bytes;
+        win_music_ms += music_ms;
+        if (ms > target * 1.5 && ++spikes <= SPIKE_LINES) {
+            Spike(ms, target, ph, sub);
+        }
     }
     if (NormalPlay()) {
         t_play = now;
@@ -368,6 +466,7 @@ void PerfLog_Frame(void) {
         load_io_bytes += io_bytes;
     }
     memset(acc, 0, sizeof(acc));
+    memset(sub_acc, 0, sizeof(sub_acc));
     io_ms = music_ms = 0;
     io_bytes = 0;
     write_ms = 0;
@@ -375,7 +474,7 @@ void PerfLog_Frame(void) {
         Summary(now);
         Uint64 t1 = SDL_GetPerformanceCounter();
         acc[PERF_OTHER] += t1 - t_mark; // the next frame: not its gfx phase
-        t_mark = t1;
+        t_mark = t_sub = t1;
         write_ms = last_write_ms;
     }
 }

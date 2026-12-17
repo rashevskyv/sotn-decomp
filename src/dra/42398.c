@@ -4,6 +4,16 @@
 #include "lba.h"
 #ifdef PLATFORM_PSYZ
 #include "../pc/room_music.h"
+#include "../pc/pc.h"
+// a named part of the frame for perf_log (src/pc/perf_log.c)
+#define PERF_PART(sub, call)                                                   \
+    do {                                                                       \
+        PerfLog_SubBegin(sub);                                                 \
+        call;                                                                  \
+        PerfLog_SubEnd(sub);                                                   \
+    } while (0)
+#else
+#define PERF_PART(sub, call) call
 #endif
 
 #if IS_VER_INTL
@@ -892,14 +902,17 @@ loop_5:
     while (!IS_QUIT_REQUESTED) {
 #ifdef PLATFORM_PSYZ
         int Rewind_OnFrame(void);
-        if (Rewind_OnFrame()) {
+        int rewound;
+        PERF_PART(PERF_SUB_REWIND, rewound = Rewind_OnFrame());
+        if (rewound) {
             VSync(0);
             continue;
         }
         // the port menu holds normal play: no game logic, sound commands,
         // palette steps or play clock this frame (src/pc/port_menu.c)
         int frozen = PortMenu_Freeze();
-        RoomMusic_Update(); // muffled music in save rooms and pause
+        // muffled music in save rooms and pause
+        PERF_PART(PERF_SUB_MUSIC, RoomMusic_Update());
 #endif
         g_BackBuffer = g_CurrentBuffer;
         g_CurrentBuffer = g_CurrentBuffer->next;
@@ -920,24 +933,24 @@ loop_5:
 #else
         if (DebugUpdate() != 0) {
 #endif
-            UpdateGame();
+            PERF_PART(PERF_SUB_LOGIC, UpdateGame());
         }
         if (D_8003C0EC[3] == 0 && D_800973EC == 0) {
-            RenderTilemap();
-            RenderEntities();
+            PERF_PART(PERF_SUB_RENDER, RenderTilemap());
+            PERF_PART(PERF_SUB_RENDER, RenderEntities());
             if (g_GameState == Game_Play && g_DebugEnabled) {
                 if (g_DebugHitboxViewMode != 0) {
                     DrawEntitiesHitbox(g_DebugHitboxViewMode);
                 }
             }
         }
-        RenderPrimitives();
-        UpdateCd();
+        PERF_PART(PERF_SUB_PRIMS, RenderPrimitives());
+        PERF_PART(PERF_SUB_CD, UpdateCd());
 #if VERSION < VER_JP10
         PrintGpuInfo();
 #endif
-        func_800E385C(g_CurrentOT);
-        DrawSync(0);
+        PERF_PART(PERF_SUB_SYNC, func_800E385C(g_CurrentOT));
+        PERF_PART(PERF_SUB_SYNC, DrawSync(0));
         D_801362D4 = GsGetVcount();
 #if VERSION < VER_JP10
         PrintHBlankInfo();
@@ -1001,8 +1014,8 @@ loop_5:
 #ifdef PLATFORM_PSYZ
         PortMenu_Present();
         if (!frozen) {
-            func_800EA7CC();
-            func_801361F8();
+            PERF_PART(PERF_SUB_SOUND, func_800EA7CC());
+            PERF_PART(PERF_SUB_SOUND, func_801361F8());
         }
 #else
         func_800EA7CC();

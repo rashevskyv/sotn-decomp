@@ -631,7 +631,14 @@ void HandlePlay(void) {
                 g_Settings.equipOrderTypes[i] = i;
             }
         }
+#ifdef PLATFORM_PSYZ
+        // a VRAM readback per explored map cell (5087C.c func_800F1B08)
+        PerfLog_SubBegin(PERF_SUB_MAP);
         func_800F2120();
+        PerfLog_SubEnd(PERF_SUB_MAP);
+#else
+        func_800F2120();
+#endif
         func_800FDE00();
         ClearStatBuffs();
         ApplyJosephsCloakPalette();

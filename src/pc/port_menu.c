@@ -5360,6 +5360,8 @@ void PortMenu_OnRoom(const RoomLoadDef* def, int cx, int cy) {
             (cx - r->left) * 256 + (PLAYER.posX.i.hi & 0xFF),
             (cy - r->top) * 256 + (PLAYER.posY.i.hi & 0xFF));
     PerfLog_OnRoom();
+    void SaturnSfx_OnRoom(void); // saturn_sfx.c: its audio device, not in play
+    SaturnSfx_OnRoom();
     fflush(stderr);
 #ifdef __SWITCH__
     if (g_LogSync) { // the last line names the room if the game hangs
