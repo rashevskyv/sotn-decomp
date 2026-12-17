@@ -373,9 +373,7 @@ static bool Save(MapHint* h) {
     bool saved = SavePicture(h);
     fprintf(stderr, "[hints] write %dx%d in %llu ms, %s\n", h->w, h->h,
             (unsigned long long)(SDL_GetTicks() - start), saved ? "ok" : "failed");
-    if (saved) {
-        Notify(MAP_HINT_SAVED, "Hint saved");
-    } else {
+    if (!saved) {
         Failed();
     }
     return saved;
@@ -577,6 +575,20 @@ static void SelectPin(int id) {
 }
 
 static int Next(int dir) {
+    if (!view.pin) { // nothing selected: the pin nearest the hero first
+        int cx = g_Tilemap.left + (g_PlayerX >> 8);
+        int cy = g_Tilemap.top + (g_PlayerY >> 8);
+        int id = -1, bd = 0;
+        for (int i = 0; i < pins.count; i++) {
+            const MapHint* h = &pins.hint[i];
+            int d = (h->cx - cx) * (h->cx - cx) + (h->cy - cy) * (h->cy - cy);
+            if (Shown(h) && (id < 0 || d < bd || (d == bd && h->id < id))) {
+                id = h->id;
+                bd = d;
+            }
+        }
+        return id;
+    }
     return MapHints_Next(&pins, view.pin ? view.pin->id : -1, dir,
                          g_FullMapView.inverted, g_CastleMap);
 }
