@@ -42,39 +42,30 @@ static inline s32 GlassGlareMark(u16 params) {
 
 #define GLASS_GLARE_IS(e) (((e)->unk78 & ~0xFF) == GLARE_TAG)
 
-// ---- Nudges: the Server page /glass (src/pc/editor_net.c) -------------------
-// The owner aligns each pane by hand. A pane moves by the nudge of its frame
-// plus its own nudge, in game px; its picture, dirt and bands move with it.
-// The live tables are in src/pc/apron.c, outside the rewind range. To bake
-// the "c" text of the page's JSON, replace these three macros.
-// frames 34..40: {dx, dy}
-#define GLASS_NUDGE_FRAMES                                                     \
-    {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, { 0, 0 }
-// panes: {room (PortMenu_Room() in NO0), world x, params, dx, dy}
-#define GLASS_NUDGE_PANES                                                      \
-    {10, 128, 13, -1, 0}, {10, 80, 11, 0, 1}, {10, 128, 15, -1, 1},            \
-        {10, 176, 11, 0, 1}, {10, 224, 9, 0, 1}, {10, 272, 11, 0, 1},          \
-        {10, 320, 15, -1, 1}, {10, 320, 13, -1, 0}, {10, 384, 8, 0, 1},        \
-        {10, 448, 10, 0, 1}, {10, 496, 15, -1, 1}, {10, 496, 13, -1, 0},       \
-        {10, 544, 12, -1, 0}, {10, 544, 14, -1, 0}, {10, 592, 13, -1, 0},      \
-        {10, 592, 15, -1, 1}, {10, 688, 13, -1, 0}, {10, 688, 15, -1, 1},      \
-    {                                                                          \
-        10, 640, 11, 0, 1                                                      \
-    }
-#define GLASS_NUDGE_ON 1 // 1 when a macro above holds a nudge
-#define GLASS_NUDGE_MAX 64
-
+// ---- Nudges ------------------------------------------------------------------
+// The owner aligned each pane by hand (the Server page /glass, since removed;
+// the full editor is in git history on branch glare4, commit 30cb3a74e). A
+// pane moves by its nudge in game px; its picture, dirt and bands move with it.
 typedef struct {
-    s16 room, x; // the room and the world x of the entity
-    u8 params;   // EntityBackgroundBlock params; 0: a free slot, the end
-    s8 dx, dy;   // game px, -32..32
-    u8 orig;     // 1: the Server shows the original sprite of this pane
+    s16 room, x; // the room (PortMenu_Room() in NO0) and the world x
+    u8 params;   // EntityBackgroundBlock params
+    s8 dx, dy;   // game px
 } GlassNudge;
 
-extern s8 g_GlassFrameNudge[7][2];
-extern GlassNudge g_GlassNudge[GLASS_NUDGE_MAX];
-extern u8 g_GlassNudgeOn; // 0: no nudge and no orig anywhere, no lookup
-extern int g_GlassFx;     // sotn.ini glass_fx
+static const GlassNudge c_GlassNudge[] = {
+    {10, 128, 13, -1, 0}, {10, 80, 11, 0, 1}, {10, 128, 15, -1, 1}, {10, 176, 11, 0, 1},
+    {10, 224, 9, 0, 1}, {10, 272, 11, 0, 1}, {10, 320, 15, -1, 1}, {10, 320, 13, -1, 0},
+    {10, 384, 8, 0, 1}, {10, 448, 10, 0, 1}, {10, 496, 15, -1, 1}, {10, 496, 13, -1, 0},
+    {10, 544, 12, -1, 0}, {10, 544, 14, -1, 0}, {10, 592, 13, -1, 0}, {10, 592, 15, -1, 1},
+    {10, 688, 13, -1, 0}, {10, 688, 15, -1, 1}, {10, 640, 11, 0, 1}, {19, 80, 11, 0, 1},
+    {19, 128, 9, 0, 1}, {19, 176, 11, 0, 1}, {19, 224, 15, -1, 1}, {19, 272, 11, 0, 1},
+    {19, 320, 18, 0, 1}, {19, 384, 8, 0, 1}, {19, 448, 11, 0, 1}, {19, 496, 9, 0, 1},
+    {19, 544, 10, 0, 1}, {19, 224, 13, -1, 0}, {19, 592, 13, -1, 0}, {19, 592, 15, -1, 1},
+    {19, 640, 11, 0, 1}, {19, 688, 15, -1, 1}, {19, 688, 13, -1, 0}, {19, 544, 12, -1, 0},
+    {19, 496, 13, -1, 0},
+};
+
+extern int g_GlassFx; // sotn.ini glass_fx
 int PortMenu_Room(void);
 
 // the mask rect that holds glass: x, y, w, h in the mask (faces, doors)
@@ -97,45 +88,34 @@ static inline void GlassPaneRect(
     r[3] = c[3];
 }
 
-// GLASS_FALLBACK: the nudge of a pane that has no exact entry, derived from the
-// owner's NO0 room 10 entries by params. REMOVE THIS to drop the fallback:
-// faces 12-14 -> (-1, 0), doors 15 -> (-1, 1), doors 8-11 -> (0, 1), else 0.
+// GlassFallback: the nudge of a pane with no exact entry above, derived from
+// the owner's NO0 rooms 10 and 19 by params. REMOVE IT to drop the fallback:
+// 12-14 -> (-1, 0), 15 -> (-1, 1), 8-11 and 18 -> (0, 1), else (0, 0).
 static inline void GlassFallback(s32 params, s32* dx, s32* dy) {
     *dx = *dy = 0;
     if (params >= 12 && params <= 14) {
         *dx = -1;
     } else if (params == 15) {
         *dx = -1, *dy = 1;
-    } else if (params >= 8 && params <= 11) {
+    } else if ((params >= 8 && params <= 11) || params == 18) {
         *dy = 1;
     }
 }
 
-// The nudge dx, dy of pane e at world x wx in frame pose (34..40).
-// 1: the Server asks for the original sprite of this pane.
-static inline s32 GlassNudgeOf(
-    const Entity* e, s32 wx, s32 pose, s32* dx, s32* dy) {
+// The nudge dx, dy of pane e at world x wx.
+static inline void GlassNudgeOf(const Entity* e, s32 wx, s32* dx, s32* dy) {
     const GlassNudge* n;
-    s32 room, fx, fy;
-    if (!g_GlassNudgeOn) {
-        GlassFallback(e->params, dx, dy);
-        return 0;
-    }
-    *dx = g_GlassFrameNudge[pose - 34][0];
-    *dy = g_GlassFrameNudge[pose - 34][1];
-    room = PortMenu_Room();
-    for (n = g_GlassNudge; n < g_GlassNudge + GLASS_NUDGE_MAX && n->params;
+    s32 room = PortMenu_Room();
+    for (n = c_GlassNudge; n < c_GlassNudge + sizeof(c_GlassNudge) /
+                                                 sizeof(c_GlassNudge[0]);
          n++) {
         if (n->room == room && n->x == wx && n->params == e->params) {
-            *dx += n->dx;
-            *dy += n->dy;
-            return n->orig;
+            *dx = n->dx;
+            *dy = n->dy;
+            return;
         }
     }
-    GlassFallback(e->params, &fx, &fy); // no exact entry
-    *dx += fx;
-    *dy += fy;
-    return 0;
+    GlassFallback(e->params, dx, dy);
 }
 
 #ifdef GLASS_GLARE_DRAW
@@ -814,9 +794,7 @@ static s32 GlassPaneDraw(
     }
     camX = g_Tilemap.scrollX.i.hi - g_cameraOffsetX; // world x - screen x
     camY = g_Tilemap.scrollY.i.hi - g_cameraOffsetY;
-    if (GlassNudgeOf(e, x + camX, pose, &nx, &ny)) {
-        return 0; // the Server shows the original sprite
-    }
+    GlassNudgeOf(e, x + camX, &nx, &ny);
     door = pose >= 37;
     crop = GlassCrop(door);
     m.f = pose - 34;
