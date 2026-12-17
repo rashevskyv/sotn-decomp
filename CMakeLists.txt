@@ -3310,9 +3310,11 @@ add_custom_command(
         "${CMAKE_SOURCE_DIR}/tools/editor/ring_decode.js"
         "${CMAKE_SOURCE_DIR}/tools/editor/shots.html"
         "${CMAKE_SOURCE_DIR}/tools/editor/layers.html"
+        "${CMAKE_SOURCE_DIR}/tools/editor/glass.html"
     DEPENDS tools/editor/bake_apron.py tools/editor/index.html
             tools/editor/ring.html tools/editor/ring_decode.js
             tools/editor/shots.html tools/editor/layers.html
+            tools/editor/glass.html
     VERBATIM)
 # The built-in port menu layout: the same JSON text as a menu.json file.
 add_custom_command(

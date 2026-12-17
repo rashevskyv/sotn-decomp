@@ -17,6 +17,7 @@
 // RenderTilemap (4CE2C.c) asks Apron_Tile for the cells outside the room and,
 // graphics only, for the cells inside it (fg and the first bg layer).
 #include <game.h>
+#include "glass_glare.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,6 +42,11 @@ int g_ApronLayer = -1;
 u32 g_PcLayerHide;
 u16 g_PcEntityHideId;
 s32 g_PcEntityHideParams = -1;
+// the clock glass nudges of the Server page /glass (glass_glare.h), here for
+// the same reason; unlike the hides they stay until the program ends
+s8 g_GlassFrameNudge[7][2] = {GLASS_NUDGE_FRAMES};
+GlassNudge g_GlassNudge[GLASS_NUDGE_MAX] = {GLASS_NUDGE_PANES};
+u8 g_GlassNudgeOn = GLASS_NUDGE_ON;
 static int s_stage = -1; // the stage of the loaded patch
 static char* s_text;     // the patch text, as loaded or saved
 static struct Cell* s_cells;

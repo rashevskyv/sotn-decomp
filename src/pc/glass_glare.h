@@ -18,8 +18,10 @@
 //     move with 0.6 of the camera motion.
 // The CPU writes each visible pane as a 4bpp picture (texel = ramp index,
 // 15 = the breathing light tone) into VRAM that NO0 never samples: the texel
-// column u 240..255 of the tile pages 8..13 (no tile uses it, F_NO0 holds 0
+// column u 240..255 of the tile pages 9..14 (no tile uses it, F_NO0 holds 0
 // there) and two own CLUTs at 976,96 (0 in F_NO0, no sprite part uses it).
+// Not page 8: with the Saturn stitches (ENABLE_SATURN_STAGES) F_NO0 has tile
+// pixels in its column, rows 0..47 (tiles 0x6FF, 0x708, 0x709 of room 0).
 // One textured quad for a door, two for a face (a column is 16 texels wide),
 // blended 50/50 like the sprite. Changed columns go to VRAM once a frame.
 // RNO0 keeps its sprites: its frames were not checked against the masks.
@@ -39,6 +41,77 @@ static inline s32 GlassGlareMark(u16 params) {
 }
 
 #define GLASS_GLARE_IS(e) (((e)->unk78 & ~0xFF) == GLARE_TAG)
+
+// ---- Nudges: the Server page /glass (src/pc/editor_net.c) -------------------
+// The owner aligns each pane by hand. A pane moves by the nudge of its frame
+// plus its own nudge, in game px; its picture, dirt and bands move with it.
+// The live tables are in src/pc/apron.c, outside the rewind range. To bake
+// the "c" text of the page's JSON, replace these three macros.
+// frames 34..40: {dx, dy}
+#define GLASS_NUDGE_FRAMES                                                     \
+    {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, { 0, 0 }
+// panes: {room (PortMenu_Room() in NO0), world x, params, dx, dy}
+#define GLASS_NUDGE_PANES                                                      \
+    { 0 }
+#define GLASS_NUDGE_ON 0 // 1 when a macro above holds a nudge
+#define GLASS_NUDGE_MAX 64
+
+typedef struct {
+    s16 room, x; // the room and the world x of the entity
+    u8 params;   // EntityBackgroundBlock params; 0: a free slot, the end
+    s8 dx, dy;   // game px, -32..32
+    u8 orig;     // 1: the Server shows the original sprite of this pane
+} GlassNudge;
+
+extern s8 g_GlassFrameNudge[7][2];
+extern GlassNudge g_GlassNudge[GLASS_NUDGE_MAX];
+extern u8 g_GlassNudgeOn; // 0: no nudge and no orig anywhere, no lookup
+extern int g_GlassFx;     // sotn.ini glass_fx
+int PortMenu_Room(void);
+
+// the mask rect that holds glass: x, y, w, h in the mask (faces, doors)
+static inline const s8* GlassCrop(s32 door) {
+    static const s8 crop[2][4] = {{3, 2, 18, 20}, {1, 4, 14, 39}};
+    return crop[door];
+}
+
+// The screen rect r (x, y, w, h) of the glass of a pane at screen x, y in
+// frame pose, moved by dx, dy. The masks: faces 24x24 at (-12, -12) from the
+// entity, doors 16x48 at (-8, -24). A pane that faces left mirrors them, as
+// RenderEntities mirrors the sprite parts.
+static inline void GlassPaneRect(
+    s32 x, s32 y, s32 pose, s32 mirror, s32 dx, s32 dy, s32* r) {
+    s32 door = pose >= 37, w = door ? 16 : 24, ox = door ? -8 : -12;
+    const s8* c = GlassCrop(door);
+    r[0] = x + (mirror ? -ox - w + 1 : ox) + c[0] + dx;
+    r[1] = y + (door ? -24 : -12) + c[1] + dy;
+    r[2] = c[2];
+    r[3] = c[3];
+}
+
+// The nudge dx, dy of pane e at world x wx in frame pose (34..40).
+// 1: the Server asks for the original sprite of this pane.
+static inline s32 GlassNudgeOf(
+    const Entity* e, s32 wx, s32 pose, s32* dx, s32* dy) {
+    const GlassNudge* n;
+    s32 room;
+    *dx = *dy = 0;
+    if (!g_GlassNudgeOn) {
+        return 0;
+    }
+    *dx = g_GlassFrameNudge[pose - 34][0];
+    *dy = g_GlassFrameNudge[pose - 34][1];
+    room = PortMenu_Room();
+    for (n = g_GlassNudge; n < g_GlassNudge + GLASS_NUDGE_MAX && n->params;
+         n++) {
+        if (n->room == room && n->x == wx && n->params == e->params) {
+            *dx += n->dx;
+            *dy += n->dy;
+            return n->orig;
+        }
+    }
+    return 0;
+}
 
 #ifdef GLASS_GLARE_DRAW
 // RenderEntities side.
@@ -108,9 +181,10 @@ static inline s32 GlassGlareMark(u16 params) {
 #define GLASS_PI 3.141592653589793
 
 // The owner's glass masks (mask/masks_owner.json), frames 34-40: bit x of
-// row y is 1 on glass. Faces 24x24 at (-12, -12) from the entity, doors
-// 16x48 at (-8, -24). An entity that faces left mirrors them (x -11 or -7),
-// as RenderEntities mirrors the sprite parts.
+// row y is 1 on glass. Placed by GlassPaneRect on the frame cell of the
+// sprite parts (checked: 0, 0 is the best fit of every mask on its frame).
+// They are larger than the sprite: they fill the mullion gaps and the open
+// or broken leaves of frames 35, 36, 38, 39 and 40.
 static const u32 c_GlassMask[7][48] = {
     {0x000000, 0x000000, 0x007E00, 0x01FF80, 0x03FFC0, 0x07FFE0, 0x0FFFF0,
      0x0FFFF0, 0x1FFFF8, 0x1FFFF8, 0x1FFFF8, 0x1FFFF8, 0x1FFFF8, 0x1FFFF8,
@@ -656,10 +730,10 @@ static void GlassGlareDraw(
 
 // ---- The panes ---------------------------------------------------------------
 // VRAM: the 4bpp column of texels u 240..255 (x 60..63 of the page) of tile
-// pages 8 + c, rows 0..239. Columns 0-2: the doors (14 x 39 each, 6 a
+// pages 9 + c, rows 0..239. Columns 0-2: the doors (14 x 39 each, 6 a
 // column); 3-5: the faces, two halves of 9 x 20 each (6 a column).
 #define GLASS_COLS 6
-#define GLASS_COL_X(c) (0x200 + (c) * 64 + 60)
+#define GLASS_COL_X(c) (0x240 + (c) * 64 + 60)
 #define GLASS_COL_U 240
 // face CLUT at y 96, door CLUT at y 97: CLUT 81, entry 15 the breathing light
 #define GLASS_CLUT_X 976
@@ -669,8 +743,6 @@ static void GlassGlareDraw(
 #define GLASS_CLOCKS 13
 static const s16 c_GlassClockX[GLASS_CLOCKS] = {
     80, 128, 176, 224, 272, 320, 384, 448, 496, 544, 592, 640, 688};
-
-extern int g_GlassFx; // sotn.ini glass_fx
 
 static u16 s_GlassCol[GLASS_COLS][240 * 4], s_GlassSent[GLASS_COLS][240 * 4];
 static u16 s_GlassClut[2][16], s_GlassClutSent[2][16];
@@ -701,14 +773,13 @@ static u16 GlassBreath(s32 L, double t) {
 // 0: not drawn here, RenderEntities draws the sprite parts.
 static s32 GlassPaneDraw(
     Entity* e, s32 x, s32 y, s32 pose, OT_TYPE* ot, POLY_GT4** out) {
-    // the mask rect that holds glass: x, y, w, h (faces, doors)
-    static const s8 crop[2][4] = {{3, 2, 18, 20}, {1, 4, 14, 39}};
     const s32 P = GLARE_WIN_PERIOD;
+    const s8* crop;
     GlassMaskRef m;
     POLY_GT4 quad[2];
     POLY_GT4* p;
     s32 door, ci, id, i, j, n, pieces, pw, ph, col, v0, x0, y0, camX, camY,
-        shift, row, L, lv, dd, tx, mx, my;
+        shift, row, L, lv, dd, tx, mx, my, nx, ny, rc[4];
     double t;
     s8* dirt;
     u16* hw;
@@ -716,20 +787,24 @@ static s32 GlassPaneDraw(
     if (!g_GlassFx || g_StageId != STAGE_NO0 || pose < 34 || pose > 40) {
         return 0;
     }
+    camX = g_Tilemap.scrollX.i.hi - g_cameraOffsetX; // world x - screen x
+    camY = g_Tilemap.scrollY.i.hi - g_cameraOffsetY;
+    if (GlassNudgeOf(e, x + camX, pose, &nx, &ny)) {
+        return 0; // the Server shows the original sprite
+    }
     door = pose >= 37;
+    crop = GlassCrop(door);
     m.f = pose - 34;
     m.w = door ? 16 : 24;
     m.h = door ? 48 : 24;
     m.mirror = e->facingLeft != 0;
-    x0 = door ? -8 : -12;
-    x0 = x + (m.mirror ? -x0 - m.w + 1 : x0) + crop[door][0];
-    y0 = y + (door ? -24 : -12) + crop[door][1];
-    if (x0 + crop[door][2] <= -WIDE_X || x0 >= DISP_STAGE_W + WIDE_X ||
-        y0 + crop[door][3] <= -WIDE_Y || y0 >= DISP_STAGE_H + WIDE_Y) {
+    GlassPaneRect(x, y, pose, m.mirror, nx, ny, rc);
+    x0 = rc[0];
+    y0 = rc[1];
+    if (x0 + crop[2] <= -WIDE_X || x0 >= DISP_STAGE_W + WIDE_X ||
+        y0 + crop[3] <= -WIDE_Y || y0 >= DISP_STAGE_H + WIDE_Y) {
         return 1; // off screen: nothing to build or draw
     }
-    camX = g_Tilemap.scrollX.i.hi - g_cameraOffsetX; // world x - screen x
-    camY = g_Tilemap.scrollY.i.hi - g_cameraOffsetY;
     for (ci = 0; ci < GLASS_CLOCKS && c_GlassClockX[ci] != x + camX; ci++) {
     }
     if (ci == GLASS_CLOCKS || g_GpuUsage.gt4 + 2 >= MAX_POLY_GT4_COUNT) {
@@ -750,24 +825,26 @@ static s32 GlassPaneDraw(
     row = door ? GLARE_WIN_ROW_DOOR : GLARE_WIN_ROW_FACE;
     shift = GlassRound(GLARE_PARALLAX_WINDOWS * camX);
     pieces = door ? 1 : 2;
-    pw = crop[door][2] / pieces;
+    pw = crop[2] / pieces;
     col = door ? ci / 6 : 3 + ci / 6;
-    v0 = ci % 6 * (pieces * crop[door][3]);
+    v0 = ci % 6 * (pieces * crop[3]);
     s_GlassUsed |= 1 << col;
 
     // the texels: tone of the wall in the glass, darker where dirty
     for (n = 0; n < pieces; n++) {
-        for (j = 0; j < crop[door][3]; j++) {
-            my = crop[door][1] + j;
-            hw = &s_GlassCol[col][(v0 + n * crop[door][3] + j) * 4];
+        for (j = 0; j < crop[3]; j++) {
+            my = crop[1] + j;
+            hw = &s_GlassCol[col][(v0 + n * crop[3] + j) * 4];
             hw[0] = hw[1] = hw[2] = hw[3] = 0;
             for (i = 0; i < pw; i++) {
-                mx = crop[door][0] + n * pw + i;
+                mx = crop[0] + n * pw + i;
                 if (!GlassGlass(&m, mx, my)) {
                     continue;
                 }
-                lv = GlassWinTone(((x0 + n * pw + i + shift) % P + P) % P,
-                                  y0 + j + row, t);
+                // where the pane would be without its nudge: the picture
+                // moves with the pane
+                lv = GlassWinTone(((x0 - nx + n * pw + i + shift) % P + P) % P,
+                                  y0 - ny + j + row, t);
                 dd = dirt[my * m.w + mx] * GLARE_DIRT_STEPS;
                 if (lv == 2 && !dd) {
                     tx = 15; // the breathing light tone
@@ -798,17 +875,19 @@ static s32 GlassPaneDraw(
         p->x0 = p->x2 = x0 + n * pw;
         p->x1 = p->x3 = x0 + n * pw + pw;
         p->y0 = p->y1 = y0;
-        p->y2 = p->y3 = y0 + crop[door][3];
+        p->y2 = p->y3 = y0 + crop[3];
         p->u0 = p->u2 = GLASS_COL_U;
         p->u1 = p->u3 = GLASS_COL_U + pw;
-        p->v0 = p->v1 = v0 + n * crop[door][3];
-        p->v2 = p->v3 = v0 + n * crop[door][3] + crop[door][3];
+        p->v0 = p->v1 = v0 + n * crop[3];
+        p->v2 = p->v3 = v0 + n * crop[3] + crop[3];
         p->r0 = p->g0 = p->b0 = p->r1 = p->g1 = p->b1 = 0x80;
         p->r2 = p->g2 = p->b2 = p->r3 = p->g3 = p->b3 = 0x80;
     }
     // the bands go into the slot first, so they draw after the glass
+    // (the nudge moves them with the pane)
     ph = GlassRound(GLARE_PARALLAX_BANDS * camX) +
-         GlassRound(GLARE_PARALLAX_BANDS * camY) * (s32)GLARE_SLANT;
+         GlassRound(GLARE_PARALLAX_BANDS * camY) * (s32)GLARE_SLANT -
+         (nx + ny * (s32)GLARE_SLANT);
     for (n = 0; n < pieces; n++) {
         GlassGlareDraw(&quad[n], door ? GLARE_TEXEL_DOOR : GLARE_TEXEL_FACE,
                        (float)ph, ot, out);
