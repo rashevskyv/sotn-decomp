@@ -4,14 +4,7 @@
 #include "lba.h"
 #ifdef PLATFORM_PSYZ
 #include "../pc/room_music.h"
-#include "../pc/pc.h"
-// a named part of the frame for perf_log (src/pc/perf_log.c)
-#define PERF_PART(sub, call)                                                   \
-    do {                                                                       \
-        PerfLog_SubBegin(sub);                                                 \
-        call;                                                                  \
-        PerfLog_SubEnd(sub);                                                   \
-    } while (0)
+#include "../pc/pc.h" // PERF_PART: a named part of the frame for perf_log
 #else
 #define PERF_PART(sub, call) call
 #endif
@@ -1014,7 +1007,7 @@ loop_5:
 #ifdef PLATFORM_PSYZ
         PortMenu_Present();
         if (!frozen) {
-            PERF_PART(PERF_SUB_SOUND, func_800EA7CC());
+            PERF_PART(PERF_SUB_PALETTE, func_800EA7CC());
             PERF_PART(PERF_SUB_SOUND, func_801361F8());
         }
 #else

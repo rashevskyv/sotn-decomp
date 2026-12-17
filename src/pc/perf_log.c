@@ -22,12 +22,15 @@
 // io (port file reads, io.c) and music (music file open) are parts of the
 // phases above, not more time.
 //
-// gpu is NOT the GPU load under driver vsync on the Switch: the swap returns
-// at once and the glFinish of the next frame waits for the vblank, so gpu
-// fills the frame up to 16.7 ms (wait stays near 0.15 ms). The real GPU time
-// shows only in a frame longer than one period (then the buffer is free):
-// 0.4-1.6 ms in the 0.8.283 Switch 2 log. A true split needs a fence before
-// the present blit inside psyz (sdl3_gl.c), not here.
+// gpu holds the vsync wait under driver vsync on the Switch: the swap
+// returns at once (wait stays near 0.15 ms) and gpu fills the frame up to
+// 16.7 ms, also on a still screen with game 0.3 ms. Most likely the present
+// waits for a free screen buffer, which comes at the vblank; which GL call
+// blocks is inferred, not measured. The real GPU time shows only in a frame
+// longer than one period: 0.4-1.6 ms in the 0.8.283 Switch 2 log. A true
+// split needs a fence before the present blit inside psyz (sdl3_gl.c). The
+// summary's "work" (frame - gpu - wait: CPU time of the frame) is the
+// headroom to watch: 16.7 ms is the limit at 60 fps.
 //
 // sub: named parts inside the phases (pc.h PERF_SUB_*), exclusive time. The
 // spike line lists those over 0.05 ms and the biggest; the summary has their
@@ -59,8 +62,9 @@ int PortMenu_Room(void);
 static const char* const names[PERF_PHASES] = {
     "gfx", "draw", "tail", "game", "present", "ovl", "gpu", "wait", "other"};
 static const char* const sub_names[PERF_SUBS] = {
-    "rewind", "sound", "roommusic", "logic", "render",
-    "prims",  "cd",    "sync",      "map",   "satsfx"};
+    "rewind",  "sound", "roommusic", "logic",  "render",  "prims",
+    "cd",      "sync",  "map",       "satsfx", "palette", "hit",
+    "player",  "stage", "satplay",   "hooks",  "maphints"};
 #define SUB_DEPTH 8
 #define SUSPEND_MS 1000 // a frame blocked this long: the system held the game
 // the mark that comes before each mark in the main loop
@@ -94,7 +98,7 @@ static int sub_depth;
 
 // this summary window
 static double win_ms[PERF_PHASES], win_io_ms, win_music_ms, sum_ms, max_ms;
-static double win_sub_ms[PERF_SUBS];
+static double win_sub_ms[PERF_SUBS], work_max_ms;
 static unsigned long long win_io_bytes;
 static unsigned hist[BINS];
 static unsigned frames, spikes, presents;
@@ -213,7 +217,7 @@ static void ResetWindow(Uint64 now) {
     memset(win_ms, 0, sizeof(win_ms));
     memset(win_sub_ms, 0, sizeof(win_sub_ms));
     memset(hist, 0, sizeof(hist));
-    win_io_ms = win_music_ms = sum_ms = max_ms = 0;
+    win_io_ms = win_music_ms = sum_ms = max_ms = work_max_ms = 0;
     win_io_bytes = 0;
     frames = spikes = presents = 0;
     timer0 = g_Timer;
@@ -260,7 +264,8 @@ static void Open(Uint64 now) {
          dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second,
          SDL_GetPlatform(), vs.target_frame_time_us / 1000,
          vs.target_frame_time_us * 1.5 / 1000,
-         vs.using_driver_vsync ? "driver vsync" : "frame limiter");
+         vs.using_driver_vsync ? "driver vsync (gpu holds the vsync wait)"
+                               : "frame limiter");
     fprintf(stderr, "[perf] logging slow frames to " LOG_PATH "\n");
 }
 
@@ -330,12 +335,9 @@ static void Spike(double ms, double target, const double* ph,
 
 // The lines to the card. On the Switch also fsync, as log_sync does for
 // sotn.log: a HOME close loses what is only flushed. Its time is a field of
-// its own (log), not a phase of the next frame. sotn.log goes out here too:
-// with log_sync 0 its 16 KB buffer (switch.c) would else fill and write to
-// the card in any frame of play.
+// its own (log), not a phase of the next frame.
 static void Write(void) {
     Uint64 t0 = SDL_GetPerformanceCounter();
-    fflush(stderr);
     fflush(file);
 #ifdef __SWITCH__
     fsync(fileno(file));
@@ -363,8 +365,10 @@ static void Summary(Uint64 now) {
          p95 / 1000.0, p99 / 1000.0, max_ms, spikes,
          spikes > SPIKE_LINES ? spikes - SPIKE_LINES : 0);
     Phases(win_ms, 1.0 / frames);
-    Line(" | io %.1f ms %llu B music %.1f ms | log %.1f ms | avg sub",
-         win_io_ms, win_io_bytes, win_music_ms, last_write_ms);
+    Line(" | io %.1f ms %llu B music %.1f ms | log %.1f ms | work avg %.2f max "
+         "%.2f ms | avg sub",
+         win_io_ms, win_io_bytes, win_music_ms, last_write_ms,
+         (sum_ms - win_ms[PERF_GPU] - win_ms[PERF_WAIT]) / frames, work_max_ms);
     for (int i = 0; i < PERF_SUBS; i++) {
         Line(" %s %.2f", sub_names[i], win_sub_ms[i] / frames);
     }
@@ -448,6 +452,8 @@ void PerfLog_Frame(void) {
         frames++;
         sum_ms += ms;
         max_ms = SDL_max(max_ms, ms);
+        work_max_ms =
+            SDL_max(work_max_ms, ms - ph[PERF_GPU] - ph[PERF_WAIT]);
         hist[SDL_min((int)(ms * 1000 / BIN_US), BINS - 1)]++;
         win_io_ms += io_ms;
         win_io_bytes += io_bytes;

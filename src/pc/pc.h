@@ -140,10 +140,25 @@ enum {
     PERF_SUB_SYNC,   // the OT end and DrawSync(0): VRAM readbacks (game)
     PERF_SUB_MAP,    // func_800F2120 at Play_Reset: the map in VRAM (logic)
     PERF_SUB_SATSFX, // saturn_sfx.c: audio device open, WAV load (logic)
+    PERF_SUB_PALETTE, // func_800EA7CC: palette steps (tail)
+    PERF_SUB_HIT,     // RunMainEngine: g_api.o.HitDetection (logic)
+    PERF_SUB_PLAYER,  // RunMainEngine: the player and its entities (logic)
+    PERF_SUB_STAGE,   // RunMainEngine: room position, stage entities (logic)
+    PERF_SUB_SATPLAY, // saturn_sfx.c Play: gain copy, stream put (logic)
+    PERF_SUB_HOOKS,   // sotn.c GameLoopCallback: port hooks (gfx)
+    PERF_SUB_MAPHINTS, // MapHints_OnFrame (hooks)
     PERF_SUBS
 };
 void PerfLog_SubBegin(int sub);
 void PerfLog_SubEnd(int sub);
+// a named part of the frame; the decomp files define it as plain `call`
+// for the PS1 build
+#define PERF_PART(sub, call)                                                   \
+    do {                                                                       \
+        PerfLog_SubBegin(sub);                                                 \
+        call;                                                                  \
+        PerfLog_SubEnd(sub);                                                   \
+    } while (0)
 void PerfLog_Mark(int phase);
 void PerfLog_Frame(void);
 void PerfLog_OnRoom(void);

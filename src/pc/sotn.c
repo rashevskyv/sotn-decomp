@@ -124,8 +124,15 @@ bool InitDraData(void);
 
 s32 func_800EDB58(u8 primType, s32 count);
 
+static void GameLoopHooks(void);
+
 static void GameLoopCallback(void) {
     PerfLog_Frame();
+    // after the frame's end: the hooks count in the next frame's gfx
+    PERF_PART(PERF_SUB_HOOKS, GameLoopHooks());
+}
+
+static void GameLoopHooks(void) {
     if (Rewind_Hold()) {
         void PortMenu_PollGamepad(void);
         PortMenu_PollGamepad();
@@ -170,7 +177,7 @@ static void GameLoopCallback(void) {
     PcSaturnWeapon_DebugFrame();
 #endif
     Cheat_OnFrame();
-    MapHints_OnFrame();
+    PERF_PART(PERF_SUB_MAPHINTS, MapHints_OnFrame());
     Editor_OnFrame();
     if (!g_IsMoviePlaying) {
         Wide_OnFrame();

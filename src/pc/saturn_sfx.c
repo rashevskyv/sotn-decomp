@@ -175,7 +175,7 @@ static SDL_AudioStream* Voice(void) {
 }
 
 // vol 0..0x7F, with legacy or strong pan from the sound engine
-static void Play(Wav* w, s32 vol, s32 pan) {
+static void PlayPcm(Wav* w, s32 vol, s32 pan) {
     // ponytail: unity gain, not matched to the loudness of the PS1 SPU mix;
     // scale it here if the Saturn sounds stand out
     int gain = vol * g_SfxVolumeMultiplier; // 1/(0x7F*0x7F)
@@ -209,6 +209,12 @@ static void Play(Wav* w, s32 vol, s32 pan) {
         0, (mono ? gain : left) / 0x7F, (mono ? gain : right) / 0x7F);
     SDL_PutAudioStreamData(Voice(), buf, (int)w->len);
     free(buf);
+}
+
+static void Play(Wav* w, s32 vol, s32 pan) {
+    PerfLog_SubBegin(PERF_SUB_SATPLAY);
+    PlayPcm(w, vol, pan);
+    PerfLog_SubEnd(PERF_SUB_SATPLAY);
 }
 
 static void EntranceMusic(s16* id) {
