@@ -5737,6 +5737,23 @@ static void DrawMinimap(void) {
     OT_TYPE* const ot = tile_ot;
     tile_ot = &mini_ot[tile_buf];
     ClearOTag(tile_ot, 1);
+    // A hint pin: a gold plus in the 3x3 inside of its cell (texels +1..+3),
+    // added first so it is drawn on top. No blink. The hero's cell shows the
+    // hero, not the pin.
+    if (g_MinimapHints) {
+        const MapHintSet* hs = MapHints_All();
+        for (i = 0; i < hs->count; i++) {
+            const MapHint* hn = &hs->hint[i];
+            const int pc = hn->cx - fx, pr = hn->cy - fy;
+            if (pc < 0 || pc >= cols || pr < 0 || pr >= rows ||
+                (hn->cx == cx && hn->cy == cy) ||
+                !MapHints_Shown(hn, inv, g_CastleMap)) {
+                continue;
+            }
+            Rect(4 * pc + 2, 4 * pr + 1, 1, 3, 255, 208, 32);
+            Rect(4 * pc + 1, 4 * pr + 2, 3, 1, 255, 208, 32);
+        }
+    }
     // one tile per run of one colour in a texel row
     for (j = 0; j < h; j++) {
         for (i = 0; i < w; i = e) {

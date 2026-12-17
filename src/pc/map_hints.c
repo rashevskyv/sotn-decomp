@@ -688,6 +688,8 @@ static void DeletePin(void) {
 
 bool MapHints_Busy(void) { return view.open; }
 
+const MapHintSet* MapHints_All(void) { return &pins; }
+
 // West on the map: saves the room picture taken when the map opened. One pin
 // per opening; a second press selects it again.
 static void SetHint(void) {

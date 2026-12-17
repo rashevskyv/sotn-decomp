@@ -546,6 +546,17 @@
    "denied": false
   },
   {
+   "key": "minimap_hints",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Mark the map hint pins on the minimap.",
+   "denied": false
+  },
+  {
    "key": "minimap_v2",
    "type": "int",
    "min": 0,
