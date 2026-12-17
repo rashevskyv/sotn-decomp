@@ -20,6 +20,12 @@
 //   GET  /layers.json                the room layers, camera and entities
 //   POST /layers?hide=&ent=&params=  hide layers (bit mask) and the sprites
 //                                    of one stage entity id (0: none)
+//   GET  /glass                      the clock glass nudge page (NO0)
+//   GET  /glass.json                 the frame nudges, the glass panes of
+//                                    the room and every pane nudge
+//   POST /glass?pane=&dx=&dy=&orig=  nudge one pane (key from glass.json),
+//                                    orig 1: its original sprite instead
+//   POST /glass?frame=34..40&dx=&dy= the nudge of every pane of a frame
 //   GET  /state        JSON: stage, room, player, warp state, cheats
 //   GET  /castle.json  the castle rooms in map cells (the teleport map)
 //   GET  /room.bin     the current room layers and their tile tables
@@ -42,6 +48,7 @@
 // connection handles one request and closes.
 #include <game.h>
 #include "cheat_save.h"
+#include "glass_glare.h"
 #include "ini_keys.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -1007,6 +1014,110 @@ static void LayersFrame(bool on) {
     room = now;
 }
 
+// ---- /glass: the clock glass nudges (glass_glare.h) ------------------------
+// A pane key: (room * 4096 + world x) * 32 + params.
+static GlassNudge* GlassFind(int room, int x, int params, bool add) {
+    GlassNudge* n;
+    for (n = g_GlassNudge; n < g_GlassNudge + GLASS_NUDGE_MAX; n++) {
+        if (!n->params) { // the end: a free slot
+            if (!add) {
+                return NULL;
+            }
+            memset(n, 0, sizeof(*n));
+            n->room = room;
+            n->x = x;
+            n->params = params;
+            return n;
+        }
+        if (n->room == room && n->x == x && n->params == params) {
+            return n;
+        }
+    }
+    return NULL;
+}
+
+static int GlassClamp(int v) { return v < -32 ? -32 : v > 32 ? 32 : v; }
+
+// POST: 0 done, else the reason it was refused
+static const char* GlassPost(const char* query) {
+    GlassNudge* n;
+    int key = Arg(query, "pane", -1), f = Arg(query, "frame", 0), i;
+    if (f >= 34 && f <= 40) {
+        g_GlassFrameNudge[f - 34][0] =
+            GlassClamp(Arg(query, "dx", g_GlassFrameNudge[f - 34][0]));
+        g_GlassFrameNudge[f - 34][1] =
+            GlassClamp(Arg(query, "dy", g_GlassFrameNudge[f - 34][1]));
+    } else if (key >= 0 && GlassGlareMark(key % 32)) {
+        n = GlassFind(key / 131072, key / 32 % 4096, key % 32, true);
+        if (!n) {
+            return "the nudge table is full";
+        }
+        n->dx = GlassClamp(Arg(query, "dx", n->dx));
+        n->dy = GlassClamp(Arg(query, "dy", n->dy));
+        n->orig = Arg(query, "orig", n->orig) != 0;
+    } else {
+        return "need pane=<key> or frame=34..40";
+    }
+    g_GlassNudgeOn = 0;
+    for (i = 0; i < 14; i++) {
+        g_GlassNudgeOn |= g_GlassFrameNudge[i / 2][i % 2] != 0;
+    }
+    for (n = g_GlassNudge; n < g_GlassNudge + GLASS_NUDGE_MAX && n->params;
+         n++) {
+        g_GlassNudgeOn |= n->dx || n->dy || n->orig;
+    }
+    return NULL;
+}
+
+static void GlassJson(void) {
+    const Entity* e;
+    const GlassNudge* n;
+    int i, k = 0, f, x, y, wx, dx, dy, orig, r[4];
+    int room = PortMenu_Room();
+    int camX = g_Tilemap.scrollX.i.hi - g_cameraOffsetX;
+    int camY = g_Tilemap.scrollY.i.hi - g_cameraOffsetY;
+    Putf("{\"stage\":%d,\"no0\":%d,\"room\":%d,\"fx\":%d,\"on\":%d,"
+         "\"camera\":[%d,%d],\"frames\":[",
+         g_StageId, g_StageId == STAGE_NO0, room, g_GlassFx, g_GlassNudgeOn,
+         camX, camY);
+    for (i = 0; i < 7; i++) {
+        Putf("%s[%d,%d]", i ? "," : "", g_GlassFrameNudge[i][0],
+             g_GlassFrameNudge[i][1]);
+    }
+    // the glass panes of the room that are loaded now
+    Put("],\"panes\":[", 11);
+    for (i = STAGE_ENTITY_START;
+         i < TOTAL_ENTITY_COUNT && room >= 0 && g_StageId == STAGE_NO0; i++) {
+        e = &g_Entities[i];
+        f = e->animCurFrame & 0x7FFF;
+        if (!e->entityId || !GLASS_GLARE_IS(e) || f < 34 || f > 40) {
+            continue;
+        }
+        x = e->posX.i.hi + g_cameraOffsetX; // as RenderEntities
+        y = e->posY.i.hi + g_cameraOffsetY;
+        wx = x + camX;
+        orig = GlassNudgeOf(e, wx, f, &dx, &dy);
+        GlassPaneRect(x, y, f, e->facingLeft != 0, dx, dy, r);
+        n = GlassFind(room, wx, e->params, false);
+        Putf("%s{\"key\":%d,\"slot\":%d,\"params\":%d,\"frame\":%d,"
+             "\"x\":%d,\"y\":%d,\"left\":%d,\"dx\":%d,\"dy\":%d,\"orig\":%d,"
+             "\"rect\":[%d,%d,%d,%d],\"seen\":%d}",
+             k++ ? "," : "", (room * 4096 + wx) * 32 + e->params, i, e->params,
+             f, wx, y + camY, e->facingLeft != 0, n ? n->dx : 0, n ? n->dy : 0,
+             orig, r[0], r[1], r[2], r[3],
+             r[0] + r[2] > -WIDE_X && r[0] < DISP_STAGE_W + WIDE_X &&
+                 r[1] + r[3] > -WIDE_Y && r[1] < DISP_STAGE_H + WIDE_Y);
+    }
+    // every pane nudge: room, world x, params, dx, dy, orig
+    Put("],\"nudges\":[", 12);
+    for (n = g_GlassNudge, k = 0;
+         n < g_GlassNudge + GLASS_NUDGE_MAX && n->params; n++) {
+        Putf("%s[%d,%d,%d,%d,%d,%d]", k++ ? "," : "", n->room, n->x, n->params,
+             n->dx, n->dy, n->orig);
+    }
+    Put("]}", 2);
+}
+
 static bool Handle(int fd) {
     static char req[MAX_HEAD + 1];
     char method[8], path[256], *body, *query, *p;
@@ -1103,6 +1214,16 @@ static bool Handle(int fd) {
         }
         Layers();
         ReplyOut(fd, 200, "application/json");
+    } else if (!strcmp(method, "GET") && !strcmp(path, "/glass")) {
+        Page(fd, "glass.html", "text/html; charset=utf-8");
+    } else if (!strcmp(path, "/glass.json") ||
+               (!strcmp(path, "/glass") && !strcmp(method, "POST"))) {
+        if (!strcmp(method, "POST") && (why = GlassPost(query))) {
+            Reply(fd, 400, "text/plain", why, (int)strlen(why));
+        } else {
+            GlassJson();
+            ReplyOut(fd, 200, "application/json");
+        }
     } else if (!strcmp(method, "GET") && !strcmp(path, "/recordings")) {
         RecordingsList(fd);
     } else if (!strcmp(method, "GET") && !strncmp(path, "/recordings/", 12)) {

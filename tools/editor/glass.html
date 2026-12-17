@@ -1,0 +1,160 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Clock glass nudges of the game Server (src/pc/editor_net.c): move each
+     Marble Gallery glass pane (src/pc/glass_glare.h) by whole game pixels,
+     live. A pane moves by the nudge of its frame plus its own. The nudges
+     stay until the game ends; "Копіювати JSON" gives the table and the C
+     macros to bake into glass_glare.h. -->
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SOTN скло годинників</title>
+<style>
+:root { color-scheme:dark; --bg:#14161c; --panel:#1e2129; --line:#343846;
+        --text:#e4e6ec; --dim:#a9b1bf; --accent:#e0b040; }
+body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui,sans-serif; }
+header { display:flex; flex-wrap:wrap; gap:16px; align-items:center; padding:10px 16px;
+         background:var(--panel); border-bottom:1px solid var(--line); }
+a { color:var(--accent); }
+button { padding:3px 9px; background:var(--panel); color:inherit;
+         border:1px solid var(--line); border-radius:5px; font:inherit; cursor:pointer; }
+button.on { background:#4a3f18; border-color:var(--accent); }
+input[type=number] { width:3.5em; background:var(--bg); color:inherit; border:1px solid var(--line);
+                     border-radius:4px; font:inherit; text-align:right; }
+main { padding:8px 16px 24px; }
+#info { font:13px/1.6 ui-monospace,monospace; color:var(--dim); white-space:pre-wrap; }
+table { border-collapse:collapse; margin:6px 0 18px; font:13px ui-monospace,monospace; }
+th, td { border:1px solid var(--line); padding:3px 8px; text-align:right; white-space:nowrap; }
+th { background:var(--panel); }
+tr.moved td { color:var(--accent); }
+tr.off td { color:var(--dim); }
+textarea { width:100%; max-width:900px; height:12em; background:var(--panel); color:inherit;
+           border:1px solid var(--line); font:12px ui-monospace,monospace; }
+small { color:var(--dim); }
+</style>
+</head>
+<body>
+<header><strong>Скло годинників</strong><a href="/layers">Шари</a><a href="/">Редактор плиток</a>
+  <label><input id="live" type="checkbox" checked> Наживо</label>
+  <button id="copy" type="button">Копіювати JSON</button></header>
+<main>
+<div id="info">з'єднання...</div>
+<h3>Кадри <small>(зсув для всіх шибок цього кадру; 34-36 циферблат, 37-40 дверцята)</small></h3>
+<table id="frames"></table>
+<h3>Шибки кімнати <small>(власний зсув додається до зсуву кадру; прямокутник: x, y, ширина, висота на екрані, у пікселях гри)</small></h3>
+<table id="panes"></table>
+<div id="msg"></div>
+<textarea id="out" hidden readonly></textarea>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+let st = null;
+async function post(q) {
+  const r = await fetch("/glass?" + q, {method: "POST"});
+  if (!r.ok) { $("#msg").textContent = "Гра відмовила: " + await r.text(); return; }
+  st = await r.json();
+  show();
+}
+function row(cells, cls) {
+  const tr = document.createElement("tr");
+  if (cls) tr.className = cls;
+  for (const c of cells) {
+    const td = document.createElement("td");
+    if (c instanceof Node) td.append(c); else td.textContent = c;
+    tr.append(td);
+  }
+  return tr;
+}
+function button(text, on, click, title) {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = text; b.className = on ? "on" : "";
+  if (title) b.title = title;
+  b.onclick = click;
+  return b;
+}
+const clamp = v => Math.max(-32, Math.min(32, v | 0));
+// one value: arrow -1, number, arrow +1; set(v) sends it
+function ctl(v, minus, plus, set) {
+  const s = document.createElement("span");
+  const n = document.createElement("input");
+  n.type = "number"; n.min = -32; n.max = 32; n.value = v;
+  n.onchange = () => set(clamp(n.value));
+  s.append(button(minus, false, () => set(clamp(v - 1)), "-1"), " ", n, " ",
+           button(plus, false, () => set(clamp(v + 1)), "+1"));
+  return s;
+}
+function show() {
+  const s = st;
+  $("#info").textContent = s.no0
+    ? `NO0, кімната ${s.room}, камера ${s.camera[0]},${s.camera[1]}, glass_fx ${s.fx}` +
+      (s.fx ? "" : " (скло вимкнене в sotn.ini: видно оригінал)") +
+      `\nзсувів збережено: ${s.nudges.length}`
+    : "Скло є лише в Мармуровій галереї (NO0). Зсуви інших кімнат збережені: " + s.nudges.length;
+  const F = $("#frames");
+  F.textContent = "";
+  F.append(row(["кадр", "dx", "dy", ""]));
+  s.frames.forEach((d, i) => {
+    const f = 34 + i;
+    F.append(row([f, ctl(d[0], "◀", "▶", v => post(`frame=${f}&dx=${v}`)),
+      ctl(d[1], "▲", "▼", v => post(`frame=${f}&dy=${v}`)),
+      button("скинути", false, () => post(`frame=${f}&dx=0&dy=0`))],
+      d[0] || d[1] ? "moved" : ""));
+  });
+  const P = $("#panes");
+  P.textContent = "";
+  P.append(row(["слот", "params", "кадр", "світ x,y", "дзеркало", "dx", "dy", "разом",
+                 "прямокутник", "на екрані", "", ""]));
+  for (const p of [...s.panes].sort((a, b) => a.x - b.x || a.y - b.y)) {
+    const fr = s.frames[p.frame - 34];
+    P.append(row([p.slot, p.params, p.frame, `${p.x},${p.y}`, p.left ? "так" : "ні",
+      ctl(p.dx, "◀", "▶", v => post(`pane=${p.key}&dx=${v}`)),
+      ctl(p.dy, "▲", "▼", v => post(`pane=${p.key}&dy=${v}`)),
+      `${fr[0] + p.dx},${fr[1] + p.dy}`, p.rect.join(","), p.seen ? "так" : "ні",
+      button("оригінал", p.orig, () => post(`pane=${p.key}&orig=${p.orig ? 0 : 1}`),
+             "показати оригінальний спрайт замість скла"),
+      button("скинути", false, () => post(`pane=${p.key}&dx=0&dy=0&orig=0`))],
+      (p.dx || p.dy || p.orig ? "moved " : "") + (p.seen ? "" : "off")));
+  }
+}
+// the table and the C macros of glass_glare.h
+function table() {
+  const panes = st.nudges.filter(n => n[3] || n[4])
+    .map(n => ({room: n[0], x: n[1], params: n[2], dx: n[3], dy: n[4]}));
+  const frames = {};
+  st.frames.forEach((d, i) => frames[34 + i] = d);
+  const on = panes.length || st.frames.some(d => d[0] || d[1]);
+  const c = "#define GLASS_NUDGE_FRAMES " + st.frames.map(d => `{${d[0]}, ${d[1]}}`).join(", ") + "\n" +
+    "#define GLASS_NUDGE_PANES " + (panes.length
+      ? panes.map(p => `{${p.room}, ${p.x}, ${p.params}, ${p.dx}, ${p.dy}}`).join(", ") : "{0}") + "\n" +
+    `#define GLASS_NUDGE_ON ${on ? 1 : 0}`;
+  return JSON.stringify({stage: "NO0", frames, panes, c}, null, 1);
+}
+$("#copy").onclick = async () => {
+  if (!st) return;
+  const t = $("#out");
+  t.value = table(); t.hidden = false;
+  try { await navigator.clipboard.writeText(t.value); $("#msg").textContent = "Скопійовано."; }
+  catch (e) {
+    t.select();
+    $("#msg").textContent = document.execCommand("copy") ? "Скопійовано." : "Виділіть текст нижче і скопіюйте.";
+  }
+};
+// a new table under a pressed button loses the click, and a redraw ends the
+// typing in a number: no redraw then
+let pressed = false;
+addEventListener("pointerdown", () => pressed = true);
+addEventListener("pointerup", () => setTimeout(() => pressed = false, 50));
+addEventListener("pointercancel", () => pressed = false);
+async function poll() {
+  const typing = document.activeElement && document.activeElement.type === "number";
+  if (($("#live").checked || !st) && !pressed && !typing) {
+    try { st = await (await fetch("/glass.json")).json(); if (!pressed) show(); }
+    catch (e) { $("#info").textContent = "Гра не відповіла: " + e; }
+  }
+  setTimeout(poll, 500);
+}
+poll();
+</script>
+</body>
+</html>
