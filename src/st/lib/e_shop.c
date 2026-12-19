@@ -1196,7 +1196,209 @@ static void ShopTabSort(s32 n) {
     }
 }
 
-// the slice of shopTab into the list arrays, the cursor on its first row
+// The sort of the tab shown (ShopSortGo): by type (the tab's own order:
+// type, then price), name (the alphabet of the language), price, power or
+// the count owned; up (small first, A first) or down. One sort for every
+// tab, kept while the Librarian's menu is open. Ties keep the type order.
+enum { SORT_TYPE, SORT_NAME, SORT_PRICE, SORT_POWER, SORT_OWNED, SORT_N };
+static s32 shopSort;
+static s32 shopSortDown;
+// + the key: the indicator's port words (105..111 are the status page's
+// PORT 100 + row, sotn_lang.py STATUS_ROWS)
+#define SHOP_W_SORT 116
+static const char* ShopItemName(const ShopItem* it);
+
+// A code point's place in the names' order: case folded, Latin accents on
+// their letter (ñ after n), the Ukrainian alphabet (ґ after г, є after е,
+// і ї after и); 0: skipped (the apostrophe)
+static u16 ShopCpRank(u32 cp) {
+    static const char latin[] = "AAAAAAACEEEEIIIIDNOOOOOxOUUUUY"; // U+00C0..
+    static const u16 uk[] = {
+        0x410, 0x411, 0x412, 0x413, 0x490, 0x414, 0x415, 0x404, 0x416,
+        0x417, 0x418, 0x406, 0x407, 0x419, 0x41A, 0x41B, 0x41C, 0x41D,
+        0x41E, 0x41F, 0x420, 0x421, 0x422, 0x423, 0x424, 0x425, 0x426,
+        0x427, 0x428, 0x429, 0x42C, 0x42E, 0x42F};
+    s32 i;
+
+    if ((cp >= 'a' && cp <= 'z') || (cp >= 0xE0 && cp <= 0xFE)) {
+        cp -= 0x20;
+    } else if (cp >= 0x430 && cp <= 0x44F) {
+        cp -= 0x20;
+    } else if (cp >= 0x450 && cp <= 0x45F) {
+        cp -= 0x50;
+    } else if (cp == 0x491) {
+        cp = 0x490;
+    }
+    if (cp == '\'' || cp == 0x2019 || cp == 0x2BC) {
+        return 0;
+    }
+    if (cp == ' ') {
+        return 1;
+    }
+    if (cp >= '0' && cp <= '9') {
+        return 0x10 + cp - '0';
+    }
+    if (cp >= 'A' && cp <= 'Z') {
+        return 0x100 + (cp - 'A') * 4;
+    }
+    if (cp >= 0xC0 && cp <= 0xDD && latin[cp - 0xC0] != 'x') {
+        return 0x100 + (latin[cp - 0xC0] - 'A') * 4 + (cp == 0xD1 ? 2 : 1);
+    }
+    for (i = 0; i < LEN(uk); i++) {
+        if (uk[i] == cp) {
+            return 0x200 + i;
+        }
+    }
+    return 0x1000 + (cp & 0xFFF);
+}
+
+// a name cell's rank: the stock sheet is ASCII - 0x20; a language pack's
+// letters from its cmap.bin (a cell shared by a Latin letter and its
+// Cyrillic twin is the Cyrillic one in uk; the kana a pack cell replaces
+// gives no rank)
+static u16 ShopCellRank(u8 c) {
+    static u16 rank[256];
+    static s32 lang = -1;
+    const u8* p;
+    u32 i, n, cp;
+    u16 r;
+
+    if (lang != g_Lang) {
+        lang = g_Lang;
+        for (i = 0; i < 256; i++) {
+            rank[i] = i < 0x5F ? ShopCpRank(i + 0x20) : 0x1000 + i;
+        }
+        p = Lang_CellMap(&n);
+        for (i = 0; p && i < n; i++, p += 8) { // sorted by code point
+            cp = p[0] | p[1] << 8 | p[2] << 16 | (u32)p[3] << 24;
+            r = ShopCpRank(cp);
+            if (r < 0x1000 && (cp < 0x400 || g_Lang == PCLANG_UK)) {
+                rank[p[4]] = r;
+            }
+        }
+    }
+    return rank[c];
+}
+
+// the ranks of a name's cells (FF end; FF and a byte: that cell), the
+// apostrophe left out
+static s32 ShopNameRanks(const char* s, u16* out) {
+    const u8* p = (const u8*)s;
+    s32 n = 0;
+    u16 r;
+
+    while (n < 40 && (p[0] != 0xFF || p[1])) {
+        if (*p == 0xFF) {
+            p++;
+        }
+        if ((r = ShopCellRank(*p++))) {
+            out[n++] = r;
+        }
+    }
+    return n;
+}
+
+static s32 ShopNameCmp(const ShopItem* a, const ShopItem* b) {
+    u16 ra[40], rb[40];
+    s32 na = ShopNameRanks(ShopItemName(a), ra);
+    s32 nb = ShopNameRanks(ShopItemName(b), rb);
+    s32 i;
+
+    for (i = 0; i < na && i < nb; i++) {
+        if (ra[i] != rb[i]) {
+            return ra[i] - rb[i];
+        }
+    }
+    return na - nb;
+}
+
+// attack (weapons), defence (shields, armour), the bonuses (accessories)
+static s32 ShopPower(const ShopItem* it) {
+    const Accessory* acc = g_api.accessoryDefs;
+    s32 i, sum;
+
+    acc += it->category == INVENTORY_HAND ? 0 : it->itemId;
+    switch (it->category) {
+    case INVENTORY_HAND:
+        switch (g_api.equipDefs[it->itemId].itemCategory) {
+        case ITEM_MEDICINE:
+        case ITEM_FOOD:
+            return 0;
+        case ITEM_SHIELD:
+            return g_api.equipDefs[it->itemId].defense;
+        default:
+            return g_api.equipDefs[it->itemId].attack;
+        }
+    case INVENTORY_HEAD:
+    case INVENTORY_BODY:
+    case INVENTORY_CAPE:
+        return acc->defBonus;
+    case INVENTORY_ACCESSORY:
+        sum = acc->attBonus + acc->defBonus;
+        for (i = 0; i < 4; i++) {
+            sum += (s8)acc->statsBonus[i];
+        }
+        return sum;
+    default:
+        return 0;
+    }
+}
+
+// the count owned, from the shop's count left (99 - owned, a relic or a
+// document 1 - owned)
+static s32 ShopOwned(const ShopItem* it, u32 left) {
+    return (it->category < INVENTORY_RELIC ? 99 : 1) - (s32)left;
+}
+
+static s32 ShopSortCmp(const ShopItem* a, u32 la, const ShopItem* b, u32 lb) {
+    s32 d = 0;
+
+    switch (shopSort) {
+    case SORT_NAME:
+        d = ShopNameCmp(a, b);
+        break;
+    case SORT_PRICE:
+        d = (a->price > b->price) - (a->price < b->price);
+        break;
+    case SORT_POWER:
+        d = ShopPower(a) - ShopPower(b);
+        break;
+    case SORT_OWNED:
+        d = ShopOwned(a, la) - ShopOwned(b, lb);
+        break;
+    }
+    if (!d && shopSort == SORT_TYPE) {
+        d = ShopBefore(a, b) ? -1 : ShopBefore(b, a);
+    }
+    d = shopSortDown ? -d : d;
+    return d ? d : ShopBefore(a, b) ? -1 : ShopBefore(b, a);
+}
+
+// the tab shown, sorted (stable): items, counts left and counts to buy
+static void ShopSortSlice(void) {
+    ShopItem it;
+    u32 left, qty;
+    s32 i, j;
+
+    for (i = 1; i < SHOP_TAB_N; i++) {
+        it = D_us_801D4364[i];
+        left = D_us_801D425C[i];
+        qty = D_us_801D415C[i];
+        for (j = i; j > 0 && ShopSortCmp(&it, left, &D_us_801D4364[j - 1],
+                                         D_us_801D425C[j - 1]) < 0;
+             j--) {
+            D_us_801D4364[j] = D_us_801D4364[j - 1];
+            D_us_801D425C[j] = D_us_801D425C[j - 1];
+            D_us_801D415C[j] = D_us_801D415C[j - 1];
+        }
+        D_us_801D4364[j] = it;
+        D_us_801D425C[j] = left;
+        D_us_801D415C[j] = qty;
+    }
+}
+
+// the slice of shopTab into the list arrays (sorted), the cursor on its
+// first row
 static void ShopTabShow(Entity* self) {
     s32 i, s = shopTabStart[shopTab], n = SHOP_TAB_N;
 
@@ -1205,6 +1407,7 @@ static void ShopTabShow(Entity* self) {
         D_us_801D425C[i] = shopAllStock[s + i];
         D_us_801D415C[i] = shopAllQty[s + i];
     }
+    ShopSortSlice();
     if (!n) { // no item: no count, the readers see nothing to buy
         D_us_801D4364[0].category = INVENTORY_DOCUMENT;
         D_us_801D4364[0].itemId = 0;
@@ -1239,12 +1442,48 @@ static void ShopTabOpen(Entity* self) {
 static void ShopTabGo(Entity* self, s32 d) {
     s32 i, s = shopTabStart[shopTab];
 
-    for (i = 0; i < SHOP_TAB_N; i++) {
+    for (i = 0; i < SHOP_TAB_N; i++) { // the slice in the order shown
+        shopAll[s + i] = D_us_801D4364[i];
         shopAllStock[s + i] = D_us_801D425C[i];
         shopAllQty[s + i] = D_us_801D415C[i];
     }
     shopTab = (shopTab + d + SHOP_TABS) % SHOP_TABS;
     ShopTabShow(self);
+    g_api.PlaySfx(SFX_UI_MOVE);
+}
+
+// Select: the next sort key, up; R3: the other direction (not with L1 or L3
+// held: L1+R3 rewinds, L3+R3 opens the port menu). An empty tab takes
+// neither. The cursor stays on its item.
+static void ShopSortGo(Entity* self) {
+    u16 tap = g_pads[0].tapped;
+    ShopItem cur;
+    s32 j;
+
+    if (g_pads[0].pressed & (PAD_L1 | PAD_L3)) {
+        tap &= ~PAD_R3;
+    }
+    if (!(tap & (PAD_SELECT | PAD_R3)) || !SHOP_TAB_N) {
+        return;
+    }
+    if (tap & PAD_SELECT) {
+        shopSort = (shopSort + 1) % SORT_N;
+        shopSortDown = 0;
+    } else {
+        shopSortDown ^= 1;
+    }
+    cur = D_us_801D4364[self->ext.et_801B6F30.unk82 +
+                        self->ext.et_801B6F30.unk80];
+    ShopSortSlice();
+    for (j = 0; j < SHOP_TAB_N - 1 &&
+                (D_us_801D4364[j].category != cur.category ||
+                 D_us_801D4364[j].itemId != cur.itemId);
+         j++) {
+    }
+    self->ext.et_801B6F30.unk82 =
+        MAX(MIN(j - self->ext.et_801B6F30.unk80, self->ext.et_801B6F30.unk88),
+            0);
+    self->ext.et_801B6F30.unk80 = j - self->ext.et_801B6F30.unk82;
     g_api.PlaySfx(SFX_UI_MOVE);
 }
 #else
@@ -1785,6 +2024,7 @@ void func_us_801B15C0(Entity* self) {
         InitializeEntity(g_EInitCommon);
 #ifdef PLATFORM_PSYZ
         shopTab = -1; // the menu opens: the buy list starts on its first tab
+        shopSort = shopSortDown = 0; // and by type
 #endif
         primIndex = g_api.AllocPrimitives(PRIM_G4, 7);
         if (primIndex != -1) {
@@ -2788,6 +3028,7 @@ void func_us_801B2BE4(Entity* self) {
         if (g_pads[0].tapped & (PAD_L1 | PAD_R1)) { // the tabs
             ShopTabGo(self, (g_pads[0].tapped & PAD_R1) ? 1 : -1);
         }
+        ShopSortGo(self);
 #endif
         tempVar = g_pads[0].repeat;
         FntPrint("kosuu %x\n", self->ext.et_801B6F30.unk82);
@@ -4623,6 +4864,25 @@ static const char* D_us_801816B0[] = {
 #endif
 
 #ifdef PLATFORM_PSYZ
+// the name a buy list row shows (func_us_801B56E4)
+static const char* ShopItemName(const ShopItem* it) {
+    const char* w;
+
+    switch (it->category) {
+    case INVENTORY_HAND:
+        return g_api.equipDefs[it->itemId].name;
+    case INVENTORY_RELIC:
+        w = ShopWord(SHOP_W_JEWEL, 0, 0);
+        return w ? w : D_us_801816AC[it->itemId];
+    case INVENTORY_DOCUMENT:
+        w = it->itemId ? ShopWord(SHOP_W_SCROLL, 0, it->itemId)
+                       : ShopWord(SHOP_W_MAP, 0, 0);
+        return w ? w : D_us_801816B0[it->itemId];
+    default:
+        return g_api.accessoryDefs[it->itemId].name;
+    }
+}
+
 // a cell string's cells (FF 00 end; FF c is the one cell c)
 static s32 ShopCells(const char* s) {
     s32 n = 0;
@@ -4643,27 +4903,71 @@ static const char* ShopTabName(s32 t) {
     return w ? w : en[t];
 }
 
+// the sort indicator: the key's name (no name if !label) and its arrow, ↑
+// up or ↓ down (the stock 8x8 cells 0xE2, 0xE6: the serif atlas has none)
+static const char* ShopSortLabel(s32 label) {
+    static const char* en[] = {_S("Type"), _S("Name"), _S("Price"),
+                               _S("Power"), _S("Owned")};
+    static char buf[24];
+    const char* s = ShopWord(SHOP_W_SORT + shopSort, 0, 0);
+    s32 n = 0;
+
+    for (s = s ? s : en[shopSort];
+         label && n < 20 && ((u8)s[0] != 0xFF || s[1]);) {
+        if ((u8)*s == 0xFF) {
+            buf[n++] = *s++;
+        }
+        buf[n++] = *s++;
+    }
+    buf[n++] = (char)(shopSortDown ? 0xE6 : 0xE2);
+    buf[n++] = (char)0xFF;
+    buf[n] = 0;
+    return buf;
+}
+
 // The tab strip on the list window's first row (screen prims: the first
 // SHOP_TOP_N of the drawer's after its 2 draw areas): the 4 tab names
 // centred on the window, the tab shown in gold, the others white, a tab
 // with no item grey; the L1 and R1 marks at the ends (16:9 only: 4:3 has no
-// room). An empty tab: its line in the middle of the rows. Shown while the
+// room), the sort key after them. An empty tab: its line in the middle of
+// the rows instead of the key. Shown while the
 // buy list is open (list steps 3, 4). Returns the drawer's first row prim.
 static Primitive* ShopTop(Entity* list, Primitive* prim) {
     static const char* none = _S("Nothing for sale here");
     Primitive* end = prim;
     Primitive* p;
     const char* s;
-    s32 i, w, x, gap = SHOP_G ? 12 : 8;
+    const char* key = NULL;
+    s32 i, w, x, gap, tabs = 0, kw = 0, label = 1, mk = SHOP_G ? 21 : 0;
 
     for (i = 0; i < SHOP_TOP_N; i++) {
         end = end->next;
     }
     if (!list->params && (list->step == 3 || list->step == 4)) {
-        for (w = -gap, i = 0; i < SHOP_TABS; i++) {
-            w += ShopCells(ShopTabName(i)) * 8 + gap;
+        // [L1] the tabs [R1] [the sort key] as one block centred on the
+        // window (x 16..240, SHOP_G more each side): the gaps shrink to fit,
+        // then the key's name drops (4:3: its arrow only)
+        for (i = 0; i < SHOP_TABS; i++) {
+            tabs += ShopCells(ShopTabName(i)) * 8;
         }
-        x = 0x80 - w / 2;
+        for (gap = SHOP_G ? 12 : 8;;) {
+            if (SHOP_TAB_N) {
+                key = ShopSortLabel(label);
+                kw = gap + ShopCells(key) * 8;
+            }
+            if (tabs + 3 * gap + 2 * mk + kw <= 224 + 2 * SHOP_G) {
+                break;
+            } else if (gap > 4) {
+                gap -= 2;
+            } else if (label) {
+                label = 0;
+                gap = SHOP_G ? 12 : 8;
+            } else {
+                break;
+            }
+        }
+        w = tabs + 3 * gap;
+        x = 0x80 - (w + 2 * mk + kw) / 2 + mk;
         if (SHOP_G) { // the marks' tops on the cells' tops
             PortMenu_Mark(x - 6 - 15, SHOP_TAB_Y - SHOP_FONT_DY - 2, 5);
             PortMenu_Mark(x + w + 6, SHOP_TAB_Y - SHOP_FONT_DY - 2, 6);
@@ -4679,11 +4983,17 @@ static Primitive* ShopTop(Entity* list, Primitive* prim) {
             }
             x += ShopCells(s) * 8 + gap;
         }
-        if (!SHOP_TAB_N) {
+        p = prim; // the key after R1, or the empty tab's line
+        if (key) {
+            prim = func_us_801B1064(prim, x + mk, SHOP_TAB_Y, key, 0x196);
+        } else {
             s = ShopWord(SHOP_W_EMPTY, 0, 0);
             s = s ? s : none;
             prim = func_us_801B1064(prim, 0x80 - ShopCells(s) * 4,
                                     SHOP_TAB_Y + SHOP_TAB_DY * 3, s, 0x196);
+        }
+        for (; p != prim; p = p->next) {
+            ShopTint(p, 0x808080);
         }
     }
     for (; prim != end && prim; prim = prim->next) {
