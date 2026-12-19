@@ -1242,7 +1242,7 @@ static u16 ShopCpRank(u32 cp) {
         return 0x100 + (cp - 'A') * 4;
     }
     if (cp >= 0xC0 && cp <= 0xDD && latin[cp - 0xC0] != 'x') {
-        return 0x100 + (latin[cp - 0xC0] - 'A') * 4 + (cp == 0xD1 ? 2 : 1);
+        return 0x100 + (latin[cp - 0xC0] - 'A') * 4 + (cp == 0xD1 ? 2 : 0);
     }
     for (i = 0; i < LEN(uk); i++) {
         if (uk[i] == cp) {
@@ -1371,7 +1371,10 @@ static s32 ShopSortCmp(const ShopItem* a, u32 la, const ShopItem* b, u32 lb) {
         d = ShopBefore(a, b) ? -1 : ShopBefore(b, a);
     }
     d = shopSortDown ? -d : d;
-    return d ? d : ShopBefore(a, b) ? -1 : ShopBefore(b, a);
+    if (!d) { // the type order, then the id: one order from any start
+        d = ShopBefore(a, b) ? -1 : ShopBefore(b, a);
+    }
+    return d ? d : (s32)a->itemId - (s32)b->itemId;
 }
 
 // the tab shown, sorted (stable): items, counts left and counts to buy
@@ -4903,17 +4906,22 @@ static const char* ShopTabName(s32 t) {
     return w ? w : en[t];
 }
 
+static const char* ShopSortName(s32 k) {
+    static const char* en[] = {_S("Type"), _S("Name"), _S("Price"),
+                               _S("Power"), _S("Owned")};
+    const char* s = ShopWord(SHOP_W_SORT + k, 0, 0);
+
+    return s ? s : en[k];
+}
+
 // the sort indicator: the key's name (no name if !label) and its arrow, ↑
 // up or ↓ down (the stock 8x8 cells 0xE2, 0xE6: the serif atlas has none)
 static const char* ShopSortLabel(s32 label) {
-    static const char* en[] = {_S("Type"), _S("Name"), _S("Price"),
-                               _S("Power"), _S("Owned")};
     static char buf[24];
-    const char* s = ShopWord(SHOP_W_SORT + shopSort, 0, 0);
+    const char* s = ShopSortName(shopSort);
     s32 n = 0;
 
-    for (s = s ? s : en[shopSort];
-         label && n < 20 && ((u8)s[0] != 0xFF || s[1]);) {
+    while (label && n < 20 && ((u8)s[0] != 0xFF || s[1])) {
         if ((u8)*s == 0xFF) {
             buf[n++] = *s++;
         }
@@ -4938,23 +4946,25 @@ static Primitive* ShopTop(Entity* list, Primitive* prim) {
     Primitive* p;
     const char* s;
     const char* key = NULL;
-    s32 i, w, x, gap, tabs = 0, kw = 0, label = 1, mk = SHOP_G ? 21 : 0;
+    s32 i, w, x, gap, tabs = 0, kn = 0, kw, label = 1, mk = SHOP_G ? 21 : 0;
 
     for (i = 0; i < SHOP_TOP_N; i++) {
         end = end->next;
     }
     if (!list->params && (list->step == 3 || list->step == 4)) {
         // [L1] the tabs [R1] [the sort key] as one block centred on the
-        // window (x 16..240, SHOP_G more each side): the gaps shrink to fit,
-        // then the key's name drops (4:3: its arrow only)
+        // window (x 16..240, SHOP_G more each side), the key's room as wide
+        // as its widest name (an empty tab keeps it): the strip never
+        // moves. The gaps shrink to fit, then the key's name drops (4:3:
+        // its arrow only).
         for (i = 0; i < SHOP_TABS; i++) {
             tabs += ShopCells(ShopTabName(i)) * 8;
         }
+        for (i = 0; i < SORT_N; i++) {
+            kn = MAX(kn, ShopCells(ShopSortName(i)) * 8);
+        }
         for (gap = SHOP_G ? 12 : 8;;) {
-            if (SHOP_TAB_N) {
-                key = ShopSortLabel(label);
-                kw = gap + ShopCells(key) * 8;
-            }
+            kw = gap + (label ? kn : 0) + 8;
             if (tabs + 3 * gap + 2 * mk + kw <= 224 + 2 * SHOP_G) {
                 break;
             } else if (gap > 4) {
@@ -4966,6 +4976,7 @@ static Primitive* ShopTop(Entity* list, Primitive* prim) {
                 break;
             }
         }
+        key = SHOP_TAB_N ? ShopSortLabel(label) : NULL;
         w = tabs + 3 * gap;
         x = 0x80 - (w + 2 * mk + kw) / 2 + mk;
         if (SHOP_G) { // the marks' tops on the cells' tops
