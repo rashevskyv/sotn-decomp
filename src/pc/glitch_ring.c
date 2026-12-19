@@ -6,10 +6,10 @@
 // first, plus frames.json (the debug values, written last). The Server /ring
 // page and tools/pc/ringview.py read these folders. While the worker saves,
 // the ring takes no frames and the overlay shows "Saving frames...". Exit
-// waits for the worker (GlitchRing_Shutdown). With zlib (Switch, Linux) a PNG
-// is deflated at level 1; Windows keeps SDL_SavePNG at level 6, about 4x
-// slower. The old PNG ring measured 75-82 ms a level 6 PNG of this size on
-// the Switch.
+// waits for the worker (GlitchRing_Shutdown). With zlib (Switch 1, Linux) a
+// PNG is deflated at level 1: 2.7 ms a frame on a desktop PC. Windows and
+// the Switch 2 keep SDL_SavePNG at level 6: 16 ms a frame on that PC. The old
+// PNG ring measured 75-82 ms a level 6 PNG of this size on the Switch.
 #include <game.h>
 #include "glitch_ring.h"
 #include "pc.h"
@@ -203,8 +203,8 @@ static size_t PngChunk(Uint8* p, const char* type, Uint32 n) {
 }
 
 // The frame as a PNG in png: RGB rows without a filter, deflated at level 1
-// (about 4x faster than SDL's level 6 and 5% larger on game frames; the
-// filters Sub and Up were larger). 0: failed.
+// (6x faster than SDL's level 6, files 20% larger on game frames; the
+// filters Sub and Up were larger still). 0: failed.
 static size_t EncodePng(const Uint16* px, int w, int h) {
     Uint8 *raw = png + PNG_BYTES, *d = raw, *p = png;
     for (int y = 0; y < h; y++) {

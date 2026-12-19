@@ -27,7 +27,8 @@ enum {
     GLITCH_W_SAVING = 739, // the worker is saving (736-738: hints, spells)
 };
 
-// The overlay uses the brief save result after the worker finishes.
+// The overlay shows "Saving frames..." while the worker saves, then the brief
+// save result.
 // word: the uk port word of message; count > 0: "SAVED <count> FRAMES".
 typedef struct {
     const char* message;
