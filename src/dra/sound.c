@@ -482,7 +482,7 @@ static void SfxVoiceKeyOn(s16 voice, s16 vabId, s16 prog, s16 tone, s16 note,
                           s16 fine, s16 volL, s16 volR, s16 sfxId) {
     if (SsUtKeyOnV(voice, vabId, prog, tone, note, fine, volL, volR) >= 0) {
         AudioHaptic_RecordKeyOn(sfxId + SFX_START, volL, volR);
-        SfxRumble_OnNote(sfxId + SFX_START);
+        SfxRumble_OnKeyOn(sfxId + SFX_START, volL, volR);
     }
 }
 
