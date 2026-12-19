@@ -15,7 +15,7 @@ void GlitchRing_Save(void);
 #ifndef __SWITCH__
 void GlitchRing_CheckHotkey(void);
 #endif
-void GlitchRing_SaveHome(void); // the Switch HOME menu: recordings/ring_home.bin
+void GlitchRing_SaveHome(void); // the Switch HOME menu: recordings/glitch_*/
 
 // ua_port.json words of the notice
 enum {
@@ -24,9 +24,11 @@ enum {
     GLITCH_W_NONE,
     GLITCH_W_FAILED,
     GLITCH_W_UNAVAILABLE,
+    GLITCH_W_SAVING = 739, // the worker is saving (736-738: hints, spells)
 };
 
-// The overlay uses the brief save result after the worker finishes.
+// The overlay shows "Saving frames..." while the worker saves, then the brief
+// save result.
 // word: the uk port word of message; count > 0: "SAVED <count> FRAMES".
 typedef struct {
     const char* message;

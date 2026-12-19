@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Unpack a bug frame ring file (recordings/ring_*.bin, src/pc/glitch_ring.c).
+"""Unpack an old bug frame ring file (recordings/ring_*.bin). The game no longer
+writes them: src/pc/glitch_ring.c saves PNG folders with frames.json.
 
 usage: ring_decode.py <ring.bin> [<outdir>]   PNGs + info.csv (default: <ring>_frames/)
        ring_decode.py selftest                 encode, decode, compare

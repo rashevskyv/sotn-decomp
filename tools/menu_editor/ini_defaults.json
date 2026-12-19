@@ -880,7 +880,7 @@
    "extra": [],
    "pc": 0,
    "switch": 0,
-   "description": "Keep recent PNG frames for visual bug reports.",
+   "description": "Keep the last frames in memory for visual bug reports. L3 (F8 on PC) saves them as PNGs with frames.json in recordings/glitch_*/.",
    "denied": false
   },
   {
@@ -902,7 +902,7 @@
    "extra": [],
    "pc": 30,
    "switch": 30,
-   "description": "Set the bug frame ring sample rate in frames per second. 0 disables it.",
+   "description": "Set the glitch ring rate in frames per second. 0 turns the ring off.",
    "denied": false
   },
   {
@@ -913,7 +913,7 @@
    "extra": [],
    "pc": 7,
    "switch": 7,
-   "description": "Set how many seconds of bug frames to keep, within the memory limit.",
+   "description": "Set how many seconds of frames the glitch ring keeps, within the memory limit.",
    "denied": false
   },
   {
@@ -924,7 +924,7 @@
    "extra": [],
    "pc": 0,
    "switch": 0,
-   "description": "Save recordings/ring_home.bin when the Switch HOME menu opens.",
+   "description": "Save the glitch ring to a new recordings/glitch_*/ folder when the Switch HOME menu opens.",
    "denied": false
   },
   {

@@ -6015,15 +6015,12 @@ static void DrawGlitchNotice(void) {
     int width = Width(line);
     const char* folder = notice->folder;
     if (folder[0]) {
-        const int i = strlen(folder);
-        bool dir = !strchr(folder, '.'); // a PNG folder, not the ring file
+        const int i = strlen(folder); // the PNG folder of the save
         y -= 18;
-        width = MAX(width, (i + dir) * CELL_W);
+        width = MAX(width, (i + 1) * CELL_W);
         Text(x, y + 9, "recordings/", 255, 255, 255);
         Text(x, y + 18, folder, 255, 255, 255);
-        if (dir) {
-            Text(x + i * CELL_W, y + 18, "/", 255, 255, 255);
-        }
+        Text(x + i * CELL_W, y + 18, "/", 255, 255, 255);
     }
     Line(x, y, line, 255, 255, 64);
     Rect(x - 2, y - 2, width + 4, y1 - y - 2, 8, 8, 24);

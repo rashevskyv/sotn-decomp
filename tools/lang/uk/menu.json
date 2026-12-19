@@ -178,7 +178,7 @@
  "auto_record": "Автозапис гри",
  "auto_record.help": "Запис вводу для звітів. Діє після перезапуску.",
  "glitch_save": "Зберегти кадри збою",
- "glitch_save.help": "7 с у файл ring, 30 с у PNG. Тримати L3.",
+ "glitch_save.help": "7 с у PNG. Тримати L3.",
  "glitch_ring": "Буфер кадрів",
  "glitch_ring.help": "Тримати останні кадри в пам’яті.",
  "input_overlay": "Показ кнопок",

@@ -242,7 +242,7 @@
  "462": "Grabar partida",
  "463": "Graba el mando para informes. Al reiniciar.",
  "464": "Guardar fallo",
- "465": "7 s a archivo ring, 30 s a PNG. Mantén L3.",
+ "465": "7 s a PNG. Mantén L3.",
  "466": "Búfer de imágenes",
  "467": "Guarda en memoria las últimas imágenes.",
  "470": "ATQ",
@@ -447,5 +447,6 @@
  "732": "Técnicas especiales de armas",
  "733": "Armas dobles",
  "734": "Golpe en arco",
- "735": "Golpe con carrera"
+ "735": "Golpe con carrera",
+ "739": "Guardando imágenes..."
 }

@@ -178,7 +178,7 @@
  "auto_record": "Grabar partida",
  "auto_record.help": "Graba el mando para informes. Al reiniciar.",
  "glitch_save": "Guardar fallo",
- "glitch_save.help": "7 s a archivo ring, 30 s a PNG. Mantén L3.",
+ "glitch_save.help": "7 s a PNG. Mantén L3.",
  "glitch_ring": "Búfer de imágenes",
  "glitch_ring.help": "Guarda en memoria las últimas imágenes.",
  "input_overlay": "Mostrar botones",
