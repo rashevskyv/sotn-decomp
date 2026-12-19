@@ -1152,9 +1152,9 @@ static s32 ShopTabOf(const ShopItem* it) {
     }
 }
 
-// the type inside a tab: hand items by their class (medicine first), the
-// others by their inventory category (shield, head, body, cape; accessory,
-// relic, document)
+// the type inside a tab: hand items by their class (medicine before food,
+// the throwing items before the swords), the others by their inventory
+// category (shield, head, body, cape; accessory, relic, document)
 static s32 ShopTypeOf(const ShopItem* it) {
     s32 c;
 
@@ -1162,7 +1162,7 @@ static s32 ShopTypeOf(const ShopItem* it) {
         return it->category << 4;
     }
     c = g_api.equipDefs[it->itemId].itemCategory;
-    return c == ITEM_MEDICINE ? 0 : c + 1;
+    return c == ITEM_MEDICINE || c == ITEM_THROW_2 ? 0 : c + 1;
 }
 
 static s32 ShopBefore(const ShopItem* a, const ShopItem* b) {
@@ -2901,6 +2901,15 @@ void func_us_801B2BE4(Entity* self) {
                 }
                 SetStep(4);
                 g_api.PlaySfx(SFX_UI_CONFIRM);
+#ifdef PLATFORM_PSYZ
+                // the tab's last item bought: the tab stays, empty
+                for (i = 0; i < SHOP_TAB_N && !D_us_801D425C[i]; i++) {
+                }
+                if (i == SHOP_TAB_N) {
+                    shopTabN[shopTab] = 0;
+                    ShopTabShow(self);
+                }
+#endif
             }
         } else if (tempVar & BUTTON_CANCEL) {
             SetStep(7);
@@ -4685,10 +4694,11 @@ static Primitive* ShopTop(Entity* list, Primitive* prim) {
 
 // The buy rows' icons: the drawer's SHOP_ICON_N prims after ShopTop's
 // (GT4 into the list page), icon slots SHOP_ICON_SLOT.. (one a row; the
-// room's drops take the lowest free slots, the pocket food 0x1D, 0x1E, the
-// description bar 0x1F). LoadEquipIcon uploads only a changed slot.
+// room's drops take the lowest free slots, the HUD's Pocket icon 0x1C, the
+// pocket food 0x1D, 0x1E, the description bar 0x1F). LoadEquipIcon uploads
+// only a changed slot.
 #define SHOP_ICON_N 8
-#define SHOP_ICON_SLOT 0x15
+#define SHOP_ICON_SLOT 0x14
 
 // hides the icon prims; returns the first row prim
 static Primitive* ShopIcons(Primitive* prim) {
