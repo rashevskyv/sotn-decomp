@@ -38,7 +38,7 @@ static float ClampAmp(float amp) {
 
 // Maps damage pulses, steady rumble and the test to motor amplitudes:
 // 0 stays 0, (0, 1] maps linearly onto [min, max]. min > max uses max.
-// The SFX layer maps itself (MapSfxAmp in sfx_rumble.c) to scale by distance.
+// The SFX layer maps itself (SfxRumble_Frame): max scales, min only gates.
 static float MapAmp(float amp) {
     if (!(amp > 0.0f)) {
         return 0.0f;

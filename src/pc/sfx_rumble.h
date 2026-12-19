@@ -38,11 +38,12 @@ const char* SfxRumble_ClassName(SfxRumbleClass cls);
 // Own sounds skip distance gain. Use the screen centre when no source is known.
 void SfxRumble_OnPlay(unsigned id, int vol, int sourceX, int sourceY,
                       int playerX, int playerY, int wideX, bool own);
-// A key-on of SFX id (sequenced sounds re-pulse, see the table)
-void SfxRumble_OnNote(unsigned id);
+// A key-on of SFX id with its final channel volumes: the live rumble of the
+// id takes their left/right ratio (sequenced sounds also re-pulse).
+void SfxRumble_OnKeyOn(unsigned id, int volL, int volR);
 // The player lost HP: the PLAYER_HURT row, the other slots muted a while.
 void SfxRumble_OnHurt(void);
-// Map the left/right SFX mix to motor amplitudes using 0..1 min and max.
+// The left/right SFX mix as motor amplitudes: max scales, min gates (0..1).
 void SfxRumble_Frame(HapticValue out[2], float lo, float hi);
 // Out of play (menus, movies): drop all slots.
 void SfxRumble_Clear(void);

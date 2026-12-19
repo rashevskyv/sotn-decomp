@@ -57,7 +57,7 @@ static void TestSfxDistance(void) {
         previous = left;
     }
     assert(previous <= near / 3);
-    CheckBand(previous, g_RumbleMin / 100.0f);
+    CheckBand(previous, 0.0f); // 256 px: under rumble_min, so not sent
     Haptic_Stop();
 }
 
