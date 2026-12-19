@@ -43,7 +43,7 @@ void SfxRumble_OnPlay(unsigned id, int vol, int sourceX, int sourceY,
 void SfxRumble_OnKeyOn(unsigned id, int volL, int volR);
 // The player lost HP: the PLAYER_HURT row, the other slots muted a while.
 void SfxRumble_OnHurt(void);
-// The left/right SFX mix as motor amplitudes: max scales, min gates (0..1).
+// The left/right SFX mix as motor amplitudes, min and max 0..1 (see GAMMA).
 void SfxRumble_Frame(HapticValue out[2], float lo, float hi);
 // Out of play (menus, movies): drop all slots.
 void SfxRumble_Clear(void);

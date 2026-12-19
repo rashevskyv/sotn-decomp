@@ -3,6 +3,7 @@
 #include "ini_keys.h"
 #include "sfx_rumble.h"
 #include <assert.h>
+#include <math.h>
 
 static HapticValue output[2];
 static int sends;
@@ -57,7 +58,8 @@ static void TestSfxDistance(void) {
         previous = left;
     }
     assert(previous <= near / 3);
-    CheckBand(previous, 0.0f); // 256 px: under rumble_min, so not sent
+    // 256 px: distance 0.15 scales the min lift too (sfx_rumble.c GAMMA)
+    CheckBand(previous, .01f * .15f + .06f * powf(.70f * .15f, 1.5f));
     Haptic_Stop();
 }
 

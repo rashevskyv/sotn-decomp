@@ -73,10 +73,11 @@ static const Profile s_Profiles[SFX_RUMBLE_CLASSES] = {
 // the rumble pans like the sound heard; 0 = no pan. No floor: a hard-panned
 // sound leaves the far motor at 0.
 #define PAN_POWER 2.0f
-// Strength curve: motor = rumble_max * level^GAMMA (level 0..1 = class peak
-// x distance x pan side x envelope). GAMMA > 1 makes small or far events
-// much weaker and keeps big near ones strong. If the louder motor of the
-// frame is under rumble_min, nothing is sent (a gate, not a lift).
+// Strength curve, per band, for the louder motor: rumble_min x distance +
+// (rumble_max - rumble_min) x level^GAMMA (level 0..1 = class peak x
+// volume x distance x envelope). GAMMA > 1 makes small or far events much
+// weaker and keeps big near ones strong. The other motor gets its pan
+// share of that value, so it fades to 0.
 #define GAMMA 1.5f
 // Anti-buzz: the mean of the last MEAN_FRAMES frames stays under MEAN_CAP,
 // no value goes over HARD_CAP; after a player hit the SFX wait HURT_MASK_MS.
@@ -98,6 +99,7 @@ typedef struct {
     SfxRumbleClass cls;
     unsigned age, hold, decay; // frames; live while age < hold + decay
     float peak, gain;          // gain = volume x distance x enemy factor
+    float distance;            // 1 for own sounds: scales the rumble_min lift
     float amp[2][2];           // [left, right][low, high], at full strength
 } Slot;
 
@@ -190,8 +192,8 @@ static void SetSides(Slot* slot, float volL, float volR) {
 }
 
 // reuse: take the live slot of the class first (a stronger repeat in its gap)
-static bool Start(unsigned id, SfxRumbleClass cls, float gain, float volL,
-                  float volR, bool reuse) {
+static bool Start(unsigned id, SfxRumbleClass cls, float gain, float distance,
+                  float volL, float volR, bool reuse) {
     const Profile* p = &s_Profiles[cls];
     Slot* slot = NULL;
     for (int i = 0; reuse && i < SLOTS && !slot; i++) {
@@ -209,6 +211,7 @@ static bool Start(unsigned id, SfxRumbleClass cls, float gain, float volL,
     slot->decay = MS_TO_FRAMES(p->decay_ms);
     slot->peak = (p->low > p->high ? p->low : p->high) * gain;
     slot->gain = gain;
+    slot->distance = distance;
     SetSides(slot, volL, volR);
     s_Since[cls] = 0;
     return true;
@@ -246,7 +249,7 @@ void SfxRumble_OnPlay(unsigned id, int vol, int sourceX, int sourceY,
     // after a far one) plays, in the slot of the weaker one
     const bool in_gap = s_Since[cls] < MS_TO_FRAMES(p->gap_ms);
     if (!(level > 0.0f) || (in_gap && level <= s_LastPeak[cls]) ||
-        !Start(id, cls, gain, volL, volR, in_gap)) {
+        !Start(id, cls, gain, distance, volL, volR, in_gap)) {
         return;
     }
     s_LastPeak[cls] = level;
@@ -280,7 +283,7 @@ void SfxRumble_OnKeyOn(unsigned id, int volL, int volR) {
 void SfxRumble_OnHurt(void) {
     SfxRumble_Clear();
     s_Mask = MS_TO_FRAMES(HURT_MASK_MS);
-    Start(0, SFX_RUMBLE_PLAYER_HURT, 1.0f, 1.0f, 1.0f, false);
+    Start(0, SFX_RUMBLE_PLAYER_HURT, 1.0f, 1.0f, 1.0f, 1.0f, false);
 }
 
 void SfxRumble_Frame(HapticValue out[2], float lo, float hi) {
@@ -310,37 +313,42 @@ void SfxRumble_Frame(HapticValue out[2], float lo, float hi) {
     // Same clamp as MapAmp in haptic.c: 0..1, min > max uses max.
     hi = hi > 0.0f ? (hi < 1.0f ? hi : 1.0f) : 0.0f;
     lo = lo > 0.0f ? (lo < hi ? lo : hi) : 0.0f;
-    float loudest = 0.0f;
-    for (int m = 0; m < 2; m++) {
-        float sum[2] = {0}, top[2] = {0}, hz[2] = {160, 320};
-        for (int i = 0; i < SLOTS; i++) {
-            if (!env[i]) {
-                continue;
-            }
-            const Profile* p = &s_Profiles[s_Slots[i].cls];
-            const float slot_hz[2] = {p->low_hz, p->high_hz};
-            for (int b = 0; b < 2; b++) {
-                const float a = s_Slots[i].amp[m][b] * env[i] * scale;
-                // overlapping sounds add up, softly limited under 1
-                sum[b] += a - sum[b] * a;
-                if (a > top[b]) { // the band takes the strongest frequency
-                    top[b] = a;
-                    hz[b] = slot_hz[b];
+    // [motor][band]: overlapping sounds add up, softly limited under 1
+    float sum[2][2] = {{0}}, top[2][2] = {{0}}, lift[2] = {0};
+    float hz[2][2] = {{160, 320}, {160, 320}};
+    for (int i = 0; i < SLOTS; i++) {
+        if (!env[i]) {
+            continue;
+        }
+        const Slot* slot = &s_Slots[i];
+        const Profile* p = &s_Profiles[slot->cls];
+        const float slot_hz[2] = {p->low_hz, p->high_hz};
+        for (int b = 0; b < 2; b++) {
+            for (int m = 0; m < 2; m++) {
+                const float a = slot->amp[m][b] * env[i] * scale;
+                sum[m][b] += a - sum[m][b] * a;
+                if (a > top[m][b]) { // the strongest sound sets the frequency
+                    top[m][b] = a;
+                    hz[m][b] = slot_hz[b];
                 }
             }
+            if ((slot->amp[0][b] > 0.0f || slot->amp[1][b] > 0.0f) &&
+                slot->distance > lift[b]) {
+                lift[b] = slot->distance;
+            }
         }
-        for (int b = 0; b < 2; b++) {
-            const float a = sum[b] < HARD_CAP ? sum[b] : HARD_CAP;
-            sum[b] = a > 0.0f ? hi * powf(a, GAMMA) : 0.0f;
-            loudest = sum[b] > loudest ? sum[b] : loudest;
-        }
-        out[m] = (HapticValue){sum[0], hz[0], sum[1], hz[1]};
     }
-    // rumble_min gates the frame by its louder motor, so the far motor
-    // still fades to 0 with the pan
-    if (loudest < lo) {
-        out[0].amp_low = out[0].amp_high = 0.0f;
-        out[1].amp_low = out[1].amp_high = 0.0f;
+    for (int b = 0; b < 2; b++) {
+        const float louder = sum[0][b] > sum[1][b] ? sum[0][b] : sum[1][b];
+        const float a = louder < HARD_CAP ? louder : HARD_CAP;
+        const float motor =
+            a > 0.0f ? lo * lift[b] + (hi - lo) * powf(a, GAMMA) : 0.0f;
+        for (int m = 0; m < 2; m++) {
+            sum[m][b] = a > 0.0f ? motor * sum[m][b] / louder : 0.0f;
+        }
+    }
+    for (int m = 0; m < 2; m++) {
+        out[m] = (HapticValue){sum[m][0], hz[m][0], sum[m][1], hz[m][1]};
     }
 
     for (int i = 0; i < SLOTS; i++) {

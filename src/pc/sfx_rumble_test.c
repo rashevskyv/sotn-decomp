@@ -106,15 +106,15 @@ static void TestEngine(void) {
     SfxRumble_Frame(out, 0, 1);
     Near(out[0].amp_low, M(.35f * .5f));
     Near(out[0].amp_high, M(.40f * .5f));
-    Near(out[1].amp_low, M(.35f * .5f * Sq(45 / 128.0f)));
-    Near(out[1].amp_high, M(.40f * .5f * Sq(45 / 128.0f)));
+    Near(out[1].amp_low, M(.35f * .5f) * Sq(45 / 128.0f));
+    Near(out[1].amp_high, M(.40f * .5f) * Sq(45 / 128.0f));
 
     // an enemy swing 64 px to the right: enemy factor 0.5, distance 0.75
     SfxRumble_Clear();
     SfxRumble_OnPlay(ID_SWING, 127, 192, 112, 128, 112, 0, false);
     SfxRumble_Frame(out, 0, 1);
     Near(out[1].amp_high, M(.22f * .375f));
-    Near(out[0].amp_high, M(.22f * .375f * Sq(87 / 128.0f)));
+    Near(out[0].amp_high, M(.22f * .375f) * Sq(87 / 128.0f));
 
     // The sound is to the left of the player but on the right half of the
     // wide screen. The player affects attenuation only.
@@ -142,7 +142,7 @@ static void TestEngine(void) {
     SfxRumble_OnPlay(ID_SWING, 127, 320, 112, 320, 112, 64, true);
     SfxRumble_Frame(out, 0, 1);
     Near(out[1].amp_high, M(.22f));
-    Near(out[0].amp_high, M(.22f * Sq(45 / 128.0f)));
+    Near(out[0].amp_high, M(.22f) * Sq(45 / 128.0f));
 
     SfxRumble_Clear();
     SfxRumble_OnPlay(ID_SWING, 127, -100, 112, -100, 112, 64, true);
@@ -226,9 +226,9 @@ static void TestMappedDistance(void) {
     SfxRumble_OnPlay(ID_EXPLODE_BIG, 127, 128, 16, 128, 16, 128, false);
     SfxRumble_Frame(out, .01f, .07f);
     const float near = Level();
-    Near(near, .07f * M(.70f));
+    Near(near, .01f + .06f * M(.70f));
 
-    // min 0: no gate, so the far values are seen
+    // min 0: no lift, the curve alone
     SfxRumble_Clear();
     SfxRumble_OnPlay(ID_EXPLODE_BIG, 127, 128, 16, -112, 16, 128, false);
     SfxRumble_Frame(out, 0, .07f);
@@ -245,11 +245,11 @@ static void TestMappedDistance(void) {
     SfxRumble_Frame(out, 0, .07f);
     Near(Level(), horizontal);
 
-    // min 1 %: a frame whose louder motor is under it sends nothing
+    // the rumble_min lift fades with the distance (0.15 here)
     SfxRumble_Clear();
     SfxRumble_OnPlay(ID_EXPLODE_BIG, 127, 128, 16, -112, 16, 128, false);
     SfxRumble_Frame(out, .01f, .07f);
-    Near(Level(), 0);
+    Near(Level(), .01f * .15f + .06f * M(.70f * .15f));
 
     // no floor: a source beyond one screen fades out, also when visible
     SfxRumble_Clear();
@@ -312,7 +312,7 @@ static void TestSkullPan(void) {
     SfxRumble_OnKeyOn(ID_SKULL, 40, 80);
     SfxRumble_Frame(out, 0, 1);
     Near(out[1].amp_high, M(.35f));
-    Near(out[0].amp_high, M(.35f * .25f));
+    Near(out[0].amp_high, M(.35f) * .25f);
     SfxRumble_OnKeyOn(ID_SKULL, 0, 80);
     SfxRumble_Frame(out, 0, 1);
     assert(out[1].amp_high > 0);
@@ -347,6 +347,22 @@ static void TestSkullPan(void) {
     SfxRumble_OnPlay(ID_EXPLODE_BIG, 127, 160, 112, 128, 112, 0, false);
     SfxRumble_Frame(out, 0, .07f);
     assert(knock < Level() * .4f);
+
+    // the default ini (min 1 %, max 7 %): a small own sound still rumbles,
+    // a skull 100 px right pans (left a quarter of right), off screen is 0
+    SfxRumble_Clear();
+    SfxRumble_OnPlay(ID_SWING, 127, 128, 112, 128, 112, 0, true);
+    SfxRumble_Frame(out, .01f, .07f);
+    assert(Level() >= .01f);
+    SfxRumble_Clear();
+    SfxRumble_OnPlay(ID_SKULL, 127, 228, 112, 128, 112, 0, false);
+    SfxRumble_Frame(out, .01f, .07f);
+    assert(out[1].amp_high > 0 && out[0].amp_high > 0);
+    Near(out[0].amp_high, out[1].amp_high * Sq(64 / 128.0f));
+    SfxRumble_Clear();
+    SfxRumble_OnPlay(ID_SKULL, 127, 528, 112, 128, 112, 0, false);
+    SfxRumble_Frame(out, .01f, .07f);
+    Near(Level(), 0);
 }
 
 int main(void) {
