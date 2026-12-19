@@ -128,35 +128,40 @@ function framePosition() {
   seek.style.setProperty("--loaded", 100 * frameCount() / total + "%");
 }
 
+// The debug values of one frame: a frames.json record or an old ring record.
+function debugText(h, r, first) {
+  const pad = r.pad === "" ? "—" : buttons.filter((_, bit) => r.pad & (1 << bit)).join(" + ") || "None";
+  return [
+    h.game_version + " · " + h.platform + " · " + h.fps + " fps",
+    "Game frame   " + r.frame,
+    "Time         " + r.ms + " ms (+" + (((r.ms - first.ms) >>> 0) / 1000).toFixed(3) + " s)",
+    "Stage        " + r.stage_name + " (0x" + r.stage.toString(16).toUpperCase().padStart(2, "0") + ")" +
+      (r.inverted ? " · inverted" : ""),
+    "Room         " + r.room,
+    "Cell         " + r.cell_x + ", " + r.cell_y,
+    "Player       " + r.player_x + ", " + r.player_y,
+    "Camera       " + r.camera_x + ", " + r.camera_y,
+    "Game state   " + named(r.game_state, gameStates),
+    "Engine step  " + named(r.engine_step, engineSteps),
+    "Pad 1        " + pad,
+    "Character    " + r.character,
+    "Language     " + r.lang,
+    "Picture      " + r.w + "×" + r.h + " · " + r.aspect,
+  ].join("\n");
+}
+
 async function showFrame() {
   const run = ++drawRun;
   const i = Number(seek.value) - 1;
   framePosition();
   if (decoder) {
-    const [r, pixels] = decoder.frames[i], h = decoder.header;
+    const [r, pixels] = decoder.frames[i];
     canvas.width = r.w;
     canvas.height = r.h;
     const image = ctx.createImageData(r.w, r.h);
     rgb565ToRgba(pixels, image.data);
     ctx.putImageData(image, 0, 0);
-    const pad = r.pad === "" ? "—" : buttons.filter((_, bit) => r.pad & (1 << bit)).join(" + ") || "None";
-    info.textContent = [
-      h.game_version + " · " + h.platform + " · " + h.fps + " fps",
-      "Game frame   " + r.frame,
-      "Time         " + r.ms + " ms (+" + (((r.ms - decoder.frames[0][0].ms) >>> 0) / 1000).toFixed(3) + " s)",
-      "Stage        " + r.stage_name + " (0x" + r.stage.toString(16).toUpperCase().padStart(2, "0") + ")" +
-        (r.inverted ? " · inverted" : ""),
-      "Room         " + r.room,
-      "Cell         " + r.cell_x + ", " + r.cell_y,
-      "Player       " + r.player_x + ", " + r.player_y,
-      "Camera       " + r.camera_x + ", " + r.camera_y,
-      "Game state   " + named(r.game_state, gameStates),
-      "Engine step  " + named(r.engine_step, engineSteps),
-      "Pad 1        " + pad,
-      "Character    " + r.character,
-      "Language     " + r.lang,
-      "Picture      " + r.w + "×" + r.h + " · " + r.aspect,
-    ].join("\n");
+    info.textContent = debugText(decoder.header, r, decoder.frames[0][0]);
     return;
   }
 
@@ -170,7 +175,9 @@ async function showFrame() {
     canvas.width = image.width;
     canvas.height = image.height;
     ctx.drawImage(image, 0, 0);
-    info.textContent = "Time  " + glitchFrames[i][2] + " s from save\n" + active.info;
+    const f = glitchFrames[i];
+    info.textContent = f.rec ? debugText(active.header, f.rec, glitchFrames[0].rec)
+      : "Time  " + f.t + " s from save\n" + active.info;
     status.textContent = "";
   }
   image.close();
@@ -191,11 +198,13 @@ function totalFrames(item) {
   return item.done ? item.decoder.frames.length : item.decoder.header.count;
 }
 
-// Real time from frame i to frame i + 1, in ms. PNG rings save one frame per 0.5 s.
+// Real time from frame i to frame i + 1, in ms. Old PNG folders: one frame per 0.5 s.
 function frameDelay(i) {
-  if (!decoder) return 500;
-  const ms = (decoder.frames[i + 1][0].ms - decoder.frames[i][0].ms) >>> 0;
-  return ms > 0 && ms < 5000 ? ms : 1000 / (decoder.header.fps || 60);
+  const a = decoder ? decoder.frames[i][0] : glitchFrames[i].rec;
+  const b = decoder ? decoder.frames[i + 1][0] : glitchFrames[i + 1].rec;
+  if (!a) return 500;
+  const ms = (b.ms - a.ms) >>> 0;
+  return ms > 0 && ms < 5000 ? ms : 1000 / ((decoder ? decoder.header : active.header).fps || 60);
 }
 
 function pause() {
@@ -368,22 +377,32 @@ async function loadRing(item, signal) {
   }
 }
 
-// One request: info.txt, or one PNG (the one on screen first).
+// One request: frames.json (old folders: info.txt), or one PNG (the one on
+// screen first).
 async function loadGlitch(item, signal) {
   const base = "/recordings/" + encodeURIComponent(item.name) + "/";
   if (!item.frames) {
-    const text = await (await get(base + "info.txt", signal)).text();
+    let frames;
+    try {
+      const json = await (await get(base + "frames.json", signal)).json();
+      item.header = json;
+      frames = json.frames.map((rec, n) => ({file: String(n).padStart(4, "0") + ".png", rec}));
+    } catch (error) {
+      if (error.message !== "HTTP 404") throw error;
+      const text = await (await get(base + "info.txt", signal)).text();
+      frames = [...text.matchAll(/^(\d{2}\.png) ([+-]\d+\.\d+) s \d+x\d+\r?$/gm)]
+        .map(m => ({file: m[1], t: m[2]}));
+      item.info = text.split(/^\d{2}\.png /m)[0].trim();
+    }
     if (signal.aborted) return;
-    const frames = [...text.matchAll(/^(\d{2}\.png) ([+-]\d+\.\d+) s \d+x\d+\r?$/gm)];
-    if (!frames.length) throw new Error("No PNG frames found in info.txt");
-    item.info = text.split(/^\d{2}\.png /m)[0].trim();
+    if (!frames.length) throw new Error("No PNG frames found");
     item.frames = frames;
     arrived(item);
     return;
   }
   let i = item === active ? Number(seek.value) - 1 : 0;
   if (item.blobs[i]) i = item.frames.findIndex((_, n) => !item.blobs[n]);
-  const blob = await (await get(base + item.frames[i][1], signal)).blob();
+  const blob = await (await get(base + item.frames[i].file, signal)).blob();
   if (signal.aborted) return;
   item.blobs[i] = blob;       // ponytail: PNGs are small, not counted in the cap
   item.done = item.frames.every((_, n) => item.blobs[n]);
@@ -474,7 +493,9 @@ async function listRecordings() {
     for (const entry of entries) {
       let item = previous.get(entry.name);
       // ring_home.bin is overwritten in place: a new size or time means reload.
-      if (item && item.size === entry.size && item.time === entry.time) {
+      // glitch_home/ is too, and a folder's size and time do not tell.
+      if (item && item.size === entry.size && item.time === entry.time &&
+          entry.name !== "glitch_home") {
         previous.delete(entry.name);
         item.error = "";
       } else {

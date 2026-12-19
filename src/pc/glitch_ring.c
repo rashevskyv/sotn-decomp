@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Two rings of recent frames for bug reports, from one GL readback:
-// - the PNG ring (C96): 60 PNGs, one per 0.5 s, saved to recordings/glitch_*/;
-// - the bug ring (C108): album_ring_secs at album_ring_fps, RGB565 at the
-//   logical size in RAM, saved as one file recordings/ring_*.bin with the
-//   debug values of every frame. tools/pc/ring_decode.py unpacks it.
+// The glitch ring (C96, C108): album_ring_secs at album_ring_fps, RGB565 at
+// the logical size (at most BUG_W x BUG_H) in RAM, with the debug values of
+// every frame. Nothing is encoded during play. L3 / F8 / the HOME menu save
+// the ring on the worker thread as recordings/glitch_<time>/NNNN.png, oldest
+// first, plus frames.json (the debug values, written last). The Server /ring
+// page and tools/pc/ringview.py read these folders.
 #include <game.h>
 #include "glitch_ring.h"
 #include "pc.h"
@@ -28,26 +29,20 @@
 #endif
 
 enum {
-    FRAME_COUNT = 60,
-    SAMPLE_MS = 500,
-    FRAME_W = 960,
-    FRAME_H = 540,
-    PIXEL_BYTES = FRAME_W * FRAME_H * 4,
-    PNG_BYTES = PIXEL_BYTES + 64 * 1024,
-    RING_BYTES = 6 * 1024 * 1024,
-    // bug ring: a frame fits 432x240 (16:9 at 240 lines), 2 bytes a pixel
+    // a frame fits 432x240 (16:9 at 240 lines), 2 bytes a pixel
     BUG_W = 432,
     BUG_H = 240,
+    PIXEL_BYTES = BUG_W * BUG_H * 4, // one RGBA8 readback
     BUG_SLOT = BUG_W * BUG_H * 2,
     BUG_BUDGET = 48 * 1024 * 1024, // Switch 1: under 50 MB
 };
 
 enum Job { IDLE, COLLECT, SAVE };
-// The steps of a capture, timed for info.txt: the GL calls on the render
+// The steps of a capture, timed for frames.json: the GL calls on the render
 // thread, then the copy out of the mapped PBO on the worker.
 enum Step { T_BLIT, T_READ, T_MAP, T_UNMAP, T_COPY, STEPS };
 
-// One frame of the bug ring file. Little endian: every target is.
+// The debug values of one frame. Saved to frames.json with these names.
 typedef struct {
     Uint32 frame; // g_Timer
     Uint32 ms;    // SDL_GetTicks
@@ -56,40 +51,19 @@ typedef struct {
     Uint16 w, h;
     Sint16 room, cell_x, cell_y; // -1 outside the game
     Uint8 stage, inverted;
-    Uint8 game_state, engine_step; // g_GameState, g_GameEngineStep (v2)
-    Uint16 pad; // pad 1 pressed word if the v2 header has the PAD1 tag
+    Uint8 game_state, engine_step; // g_GameState, g_GameEngineStep
+    Uint16 pad;                    // pad 1 pressed word
     char stage_name[8], aspect[8], character[8], lang[8];
 } RingRecord;
-_Static_assert(sizeof(RingRecord) == 72, "tools/pc/ring_decode.py RECORD");
 
 typedef struct {
-    char magic[8]; // "SOTNRING"
-    Uint32 version, header_bytes, record_bytes;
-    Uint16 fps, count, max_w, max_h;
-    Uint32 format;     // 1: RGB565, w * h pixels after each record
-    Uint32 capture_us; // game thread time per readback
-    char game_version[32], platform[16];
-} RingHeader;
-_Static_assert(sizeof(RingHeader) == 84, "tools/pc/ring_decode.py HEADER");
-
-typedef struct {
-    Uint64 time;
     int w, h;
-    bool png, bug;
+    bool bug; // false: the frame is dropped (a save started)
     RingRecord meta;
 } Sample;
 
 typedef struct {
-    Sample sample;
-    Uint64 offset;
-    size_t bytes;
-} RingFrame;
-
-typedef struct {
-    Uint64 time;
     SDL_Time wall;
-    unsigned stage;
-    int room, x, y, aspect;
     bool home, persistent_pbo;
     Uint64 presents, shots, readback_ns, worst_ns;
     Uint64 step_ns[STEPS], step_n[STEPS], step_max[STEPS];
@@ -98,14 +72,7 @@ typedef struct {
 extern int g_Lang;
 static const char* sotn_version;
 
-static Uint8 *pixels, *png, *ring;
-static size_t ring_capacity;
-static SDL_IOStream* png_io;
-static SDL_Surface* surface;
-static RingFrame frames[FRAME_COUNT];
-static unsigned oldest, count;
-static Uint64 write_offset, encoded, encode_ns;
-static Sample png_sample; // the frame in pixels, for the worker
+static Uint8* pixels; // the worker's copy of one readback
 
 static Uint8* bug;
 static RingRecord* bug_meta;
@@ -128,9 +95,9 @@ static Uint64 notice_until;
 // later one hands the PBO mapping to the worker. Each set stays busy until
 // the worker has copied the pixels. A persistent mapping lasts until shutdown;
 // the fallback maps and unmaps on every capture. The render thread never
-// reads GPU memory. Three sets keep 30 fps captures while the worker spends
-// ~60 ms on a PNG (Switch). The one FBO gets the set's renderbuffer before
-// each blit and read: the driver tracks the renderbuffers, not the FBO.
+// reads GPU memory. Three sets keep 30 fps captures. The one FBO gets the
+// set's renderbuffer before each blit and read: the driver tracks the
+// renderbuffers, not the FBO.
 enum { SETS = 3 };
 enum { FREE, BLITTED, READ_ISSUED, READY, COLLECTING };
 static GLuint fbo, color[SETS], pack[SETS];
@@ -148,48 +115,9 @@ static Sample collect;       // the mapped set's sample, for the worker
 static const Uint8* mapped;  // the mapped PBO, read by the worker
 static SDL_AtomicInt copied; // the worker is done with mapped
 static bool gl_unavailable;
-static Uint64 next_sample, presents, shots, readback_ns, worst_ns;
+static Uint64 presents, shots, readback_ns, worst_ns;
 static Uint64 step_ns[STEPS], step_n[STEPS], step_max[STEPS];
 static PsyzOverlayFrameCB previous_present;
-
-static void Encode(void) {
-    Uint64 start = SDL_GetTicksNS();
-    Sample s = png_sample;
-    size_t size = (size_t)s.w * s.h * 4;
-
-    // The window's alpha channel is not part of the picture.
-    for (size_t i = 3; i < size; i += 4) {
-        pixels[i] = 255;
-    }
-    if (!surface || surface->w != s.w || surface->h != s.h) {
-        SDL_DestroySurface(surface);
-        surface = SDL_CreateSurfaceFrom(s.w, s.h, SDL_PIXELFORMAT_RGBA32,
-                                        pixels, s.w * 4);
-    }
-    if (!surface || SDL_SeekIO(png_io, 0, SDL_IO_SEEK_SET) < 0 ||
-        !SDL_SavePNG_IO(surface, png_io, false)) {
-        return;
-    }
-    Sint64 bytes = SDL_TellIO(png_io);
-    if (bytes <= 0 || (size_t)bytes >= PNG_BYTES || (size_t)bytes > ring_capacity) {
-        return;
-    }
-
-    while (count == FRAME_COUNT ||
-           (count && write_offset + bytes - frames[oldest].offset > ring_capacity)) {
-        oldest = (oldest + 1) % FRAME_COUNT;
-        count--;
-    }
-    size_t at = write_offset % ring_capacity;
-    size_t first = SDL_min((size_t)bytes, ring_capacity - at);
-    SDL_memcpy(ring + at, png, first);
-    SDL_memcpy(ring, png + first, bytes - first);
-    frames[(oldest + count++) % FRAME_COUNT] =
-        (RingFrame){s, write_offset, (size_t)bytes};
-    write_offset += bytes;
-    encoded++;
-    encode_ns += SDL_GetTicksNS() - start;
-}
 
 static int MakeDirectory(const char* path) {
 #ifdef _WIN32
@@ -207,9 +135,29 @@ static void RemoveDirectory(const char* path) {
 #endif
 }
 
+// The frame files of dir, from 0000 up to the first gap, and frames.json.
+static void RemoveFrames(const char* dir) {
+    char path[80];
+    snprintf(path, sizeof(path), "%s/frames.json", dir);
+    remove(path);
+    for (unsigned i = 0; i < 10000; i++) {
+        snprintf(path, sizeof(path), "%s/%04u.png", dir, i);
+        if (remove(path) != 0) {
+            break;
+        }
+    }
+}
+
+// recordings/glitch_<time>/, or glitch_home/ emptied for the HOME menu.
 static bool CreateFolder(char* path, size_t size) {
     if (!SDL_CreateDirectory("recordings")) {
         return false;
+    }
+    if (request.home) {
+        snprintf(reply.folder, sizeof(reply.folder), "glitch_home");
+        snprintf(path, size, "recordings/%s", reply.folder);
+        RemoveFrames(path);
+        return !MakeDirectory(path) || errno == EEXIST;
     }
     for (int i = 0; i < 60; i++) {
         SDL_DateTime dt;
@@ -231,86 +179,111 @@ static bool CreateFolder(char* path, size_t size) {
     return false;
 }
 
-static bool WriteFrame(const char* path, const RingFrame* frame) {
-    FILE* f = fopen(path, "wb");
-    if (!f) {
-        return false;
-    }
-    size_t at = frame->offset % ring_capacity;
-    size_t first = SDL_min(frame->bytes, ring_capacity - at);
-    bool ok = fwrite(ring + at, 1, first, f) == first &&
-              fwrite(ring, 1, frame->bytes - first, f) == frame->bytes - first;
-    return fclose(f) == 0 && ok;
+// The frame writer: frame i of the save, RGB565, as dir/NNNN.png. The only
+// code that knows the file format; SDL converts and compresses one frame at a
+// time (miniz deflate), so the memory stays at one frame.
+static bool WriteFrame(const char* dir, unsigned i, const Uint16* px, int w,
+                       int h) {
+    char path[80];
+    snprintf(path, sizeof(path), "%s/%04u.png", dir, i);
+    SDL_Surface* s =
+        SDL_CreateSurfaceFrom(w, h, SDL_PIXELFORMAT_RGB565, (void*)px, w * 2);
+    bool ok = s && SDL_SavePNG(s, path);
+    SDL_DestroySurface(s);
+    return ok;
 }
 
-static bool WriteInfo(const char* path) {
+static const char* Platform(void) {
+#ifdef __SWITCH__
+    return "switch";
+#elif defined(_WIN32)
+    return "windows";
+#else
+    return "linux";
+#endif
+}
+
+// frames.json: the save, its timing and the debug values of every frame.
+static bool WriteJson(const char* dir, Uint64 save_ns) {
+    static const char* const steps[STEPS] = {"blit", "read", "map", "unmap",
+                                             "worker_copy"};
+    char path[80];
+    snprintf(path, sizeof(path), "%s/frames.json", dir);
     FILE* f = fopen(path, "w");
     if (!f) {
         return false;
     }
-    Sample last = frames[(oldest + count - 1) % FRAME_COUNT].sample;
-    fprintf(f, "version=%s\nstage=0x%02X\nroom=%d\ncell=%d,%d\naspect=%s\n"
-               "resolution=%dx%d\nframes=%u\n",
-            sotn_version, request.stage, request.room, request.x, request.y,
-            g_AspectNames[request.aspect], last.w, last.h, count);
-    fprintf(f, "render_ms_per_capture=%.3f\nrender_ms_per_present=%.4f\n"
-               "worker_ms_per_png=%.3f\nring_bytes=%zu\n",
-            request.readback_ns / (1000000.0 * request.shots),
-            request.readback_ns / (1000000.0 * request.presents),
-            encode_ns / (1000000.0 * encoded), ring_capacity);
-    fprintf(f, "ring_pbo_mode=%s\n",
-            request.persistent_pbo ? "persistent" : "transient");
-    // Ms per call of each step, and the worst present of the render thread.
-    static const char* const steps[STEPS] = {"blit", "read", "map", "unmap",
-                                             "worker_copy"};
+    fprintf(f,
+            "{\"version\":1,\"game_version\":\"%s\",\"platform\":\"%s\","
+            "\"fps\":%u,\"count\":%u,\"max_w\":%d,\"max_h\":%d,\"home\":%d,\n",
+            sotn_version, Platform(), bug_fps, bug_count, BUG_W, BUG_H,
+            request.home);
+    fprintf(f,
+            "\"stats\":{\"capture_us\":%u,\"render_ms_per_present\":%.4f,"
+            "\"save_ms\":%.0f,\"pbo_mode\":\"%s\",\"worst_present_ms\":%.3f",
+            request.shots
+                ? (unsigned)(request.readback_ns / request.shots / 1000)
+                : 0,
+            request.presents
+                ? request.readback_ns / (1000000.0 * request.presents)
+                : 0.0,
+            save_ns / 1000000.0,
+            request.persistent_pbo ? "persistent" : "transient",
+            request.worst_ns / 1000000.0);
+    // Ms per call of each step, and its worst call.
     for (int i = 0; i < STEPS; i++) {
-        fprintf(f, "ring_ms_%s=%.3f\n", steps[i],
+        fprintf(f, ",\"ms_%s\":%.3f,\"max_ms_%s\":%.3f", steps[i],
                 request.step_n[i]
                     ? request.step_ns[i] / (1000000.0 * request.step_n[i])
-                    : 0.0);
-        fprintf(f, "ring_max_ms_%s=%.3f\n", steps[i],
-                request.step_max[i] / 1000000.0);
+                    : 0.0,
+                steps[i], request.step_max[i] / 1000000.0);
     }
-    fprintf(f, "ring_ms_worst_present=%.3f\n", request.worst_ns / 1000000.0);
-    for (unsigned i = 0; i < count; i++) {
-        Sample s = frames[(oldest + i) % FRAME_COUNT].sample;
-        fprintf(f, "%02u.png %+.3f s %dx%d\n", i,
-                ((double)s.time - request.time) / 1000.0, s.w, s.h);
+    fprintf(f, "},\n\"frames\":[\n");
+    for (unsigned i = 0; i < bug_count; i++) {
+        const RingRecord* r = &bug_meta[(bug_oldest + i) % bug_slots];
+        fprintf(f,
+                "{\"frame\":%u,\"ms\":%u,\"w\":%u,\"h\":%u,\"stage\":%u,"
+                "\"stage_name\":\"%s\",\"inverted\":%u,\"room\":%d,"
+                "\"cell_x\":%d,\"cell_y\":%d,\"player_x\":%d,\"player_y\":%d,"
+                "\"camera_x\":%d,\"camera_y\":%d,\"game_state\":%u,"
+                "\"engine_step\":%u,\"pad\":%u,\"aspect\":\"%s\","
+                "\"character\":\"%s\",\"lang\":\"%s\"}%s\n",
+                r->frame, r->ms, r->w, r->h, r->stage, r->stage_name,
+                r->inverted, r->room, r->cell_x, r->cell_y, r->player_x,
+                r->player_y, r->camera_x, r->camera_y, r->game_state,
+                r->engine_step, r->pad, r->aspect, r->character, r->lang,
+                i + 1 < bug_count ? "," : "");
     }
+    fprintf(f, "]}\n");
     bool ok = !ferror(f);
     return fclose(f) == 0 && ok;
 }
 
+// The ring, oldest frame first, encoded in place: no capture runs while
+// saving, and the worker does one job at a time.
 static void Save(void) {
     static char message[32];
-    char dir[64], path[80];
+    char dir[64];
+    Uint64 start = SDL_GetTicksNS();
     unsigned written = 0;
     bool ok = false;
 
     reply = (GlitchNotice){"No recent frames", GLITCH_W_NONE, 0, ""};
-    if (!count) {
+    if (!bug_count) {
         return;
     }
     if (CreateFolder(dir, sizeof(dir))) {
-        for (; written < count; written++) {
-            snprintf(path, sizeof(path), "%s/%02u.png", dir, written);
-            if (!WriteFrame(path, &frames[(oldest + written) % FRAME_COUNT])) {
-                remove(path);
+        for (; written < bug_count; written++) {
+            unsigned at = (bug_oldest + written) % bug_slots;
+            if (!WriteFrame(dir, written, (const Uint16*)(bug + (size_t)at * BUG_SLOT),
+                            bug_meta[at].w, bug_meta[at].h)) {
                 break;
             }
         }
-        if (written == count) {
-            snprintf(path, sizeof(path), "%s/info.txt", dir);
-            ok = WriteInfo(path);
-            if (!ok) {
-                remove(path);
-            }
-        }
+        // frames.json last: a folder without it is not complete.
+        ok = written == bug_count && WriteJson(dir, SDL_GetTicksNS() - start);
         if (!ok) {
-            while (written) {
-                snprintf(path, sizeof(path), "%s/%02u.png", dir, --written);
-                remove(path);
-            }
+            RemoveFrames(dir);
             RemoveDirectory(dir);
         }
     }
@@ -319,103 +292,12 @@ static void Save(void) {
         fprintf(stderr, "[glitch] save failed\n");
         return;
     }
-    snprintf(message, sizeof(message), "Saved %u frames", count);
+    snprintf(message, sizeof(message), "Saved %u frames", bug_count);
     reply.message = message;
     reply.word = GLITCH_W_SAVED;
-    reply.count = count;
-    fprintf(stderr, "[glitch] %s: %u frames\n", dir, count);
-}
-
-// The bug ring, oldest frame first, as one file. False: nothing written.
-static bool SaveRing(char* name, size_t size) {
-    char final[64], path[72];
-    SDL_DateTime dt;
-    Uint64 start = SDL_GetTicksNS();
-    size_t bytes = 0;
-
-    if (!bug_count || !SDL_CreateDirectory("recordings")) {
-        return false;
-    }
-    if (request.home) {
-        snprintf(name, size, "ring_home.bin");
-    } else if (SDL_TimeToDateTime(request.wall, &dt, true)) {
-        snprintf(name, size, "ring_%04d%02d%02d_%02d%02d%02d.bin", dt.year,
-                 dt.month, dt.day, dt.hour, dt.minute, dt.second);
-    } else {
-        return false;
-    }
-    // Write <name>.tmp, rename it after a good close: a cut write (the game
-    // closed from HOME) never leaves a half file under the final name.
-    snprintf(final, sizeof(final), "recordings/%s", name);
-    snprintf(path, sizeof(path), "%s.tmp", final);
-    FILE* f = fopen(path, "wb");
-    if (!f) {
-        return false;
-    }
-    setvbuf(f, NULL, _IOFBF, 1 << 20);
-    // V2 readers use header_bytes and skip unknown header extensions.
-    static const char pad_tag[] = "PAD1";
-    RingHeader h = {
-        .magic = "SOTNRING",
-        .version = 2,
-        .header_bytes = sizeof(RingHeader) + sizeof(pad_tag) - 1,
-        .record_bytes = sizeof(RingRecord),
-        .fps = bug_fps,
-        .count = bug_count,
-        .max_w = BUG_W,
-        .max_h = BUG_H,
-        .format = 1,
-        .capture_us = request.shots
-                          ? (Uint32)(request.readback_ns / request.shots / 1000)
-                          : 0,
-#ifdef __SWITCH__
-        .platform = "switch",
-#elif defined(_WIN32)
-        .platform = "windows",
-#else
-        .platform = "linux",
-#endif
-    };
-    snprintf(h.game_version, sizeof(h.game_version), "%s", sotn_version);
-    bool ok = fwrite(&h, sizeof(h), 1, f) == 1 &&
-              fwrite(pad_tag, sizeof(pad_tag) - 1, 1, f) == 1;
-    for (unsigned i = 0; ok && i < bug_count; i++) {
-        unsigned at = (bug_oldest + i) % bug_slots;
-        const RingRecord* r = &bug_meta[at];
-        size_t n = (size_t)r->w * r->h;
-        ok = fwrite(r, sizeof(*r), 1, f) == 1 &&
-             fwrite(bug + (size_t)at * BUG_SLOT, 2, n, f) == n;
-        bytes += sizeof(*r) + n * 2;
-    }
-    ok = fclose(f) == 0 && ok;
-    if (ok) {
-        remove(final); // the rename on Windows does not replace
-        ok = rename(path, final) == 0;
-    }
-    if (!ok) {
-        remove(path);
-        fprintf(stderr, "[glitch] %s: write failed\n", final);
-        return false;
-    }
-    fprintf(stderr, "[glitch] %s: %u frames, %zu bytes, %.0f ms\n", final,
-            bug_count, bytes + h.header_bytes,
+    reply.count = bug_count;
+    fprintf(stderr, "[glitch] %s: %u frames, %.0f ms\n", dir, bug_count,
             (SDL_GetTicksNS() - start) / 1000000.0);
-    return true;
-}
-
-static void SaveAll(void) {
-    static char message[32];
-    char name[40];
-    if (!request.home) {
-        Save();
-    }
-    if (SaveRing(name, sizeof(name))) {
-        snprintf(message, sizeof(message), "Saved %u frames", bug_count);
-        reply = (GlitchNotice){message, GLITCH_W_SAVED, bug_count, ""};
-        snprintf(reply.folder, sizeof(reply.folder), "%s", name);
-    } else if (request.home || bug_count) {
-        reply = (GlitchNotice){"Glitch save failed", GLITCH_W_FAILED, 0, ""};
-    }
 }
 
 static void Collect(void);
@@ -429,7 +311,7 @@ static int Worker(void* unused) {
         if (work == COLLECT) {
             Collect();
         } else if (work == SAVE) {
-            SaveAll();
+            Save();
         }
         SDL_SetAtomicInt(&job, IDLE);
         if (SDL_GetAtomicInt(&stop)) {
@@ -442,24 +324,16 @@ static void FreeStorage(void) {
     if (wake) {
         SDL_DestroySemaphore(wake);
     }
-    SDL_DestroySurface(surface);
-    if (png_io) {
-        SDL_CloseIO(png_io);
-    }
-    free(ring);
-    free(png);
     free(pixels);
     free(bug);
     free(bug_meta);
     wake = NULL;
-    surface = NULL;
-    png_io = NULL;
-    ring = png = pixels = bug = NULL;
+    pixels = bug = NULL;
     bug_meta = NULL;
     bug_slots = 0;
 }
 
-// The bug ring: the frames of album_ring_secs; a lower rate when the budget
+// The ring: the frames of album_ring_secs; a lower rate when the budget
 // or the memory is short.
 static void StartBugRing(void) {
     int secs = SDL_clamp(g_AlbumRingSecs, 1, 30);
@@ -492,18 +366,8 @@ static void StartBugRing(void) {
 static bool StartWorker(void) {
     tried = true;
     pixels = malloc(PIXEL_BYTES);
-    png = malloc(PNG_BYTES);
-    for (size_t cap = RING_BYTES; !ring && cap >= RING_BYTES / 4; cap /= 2) {
-        ring = malloc(cap);
-        if (ring) {
-            ring_capacity = cap;
-        }
-    }
-    if (png) {
-        png_io = SDL_IOFromMem(png, PNG_BYTES);
-    }
     wake = SDL_CreateSemaphore(0);
-    if (pixels && png_io && ring && wake) {
+    if (pixels && wake) {
         worker = SDL_CreateThread(Worker, "glitch-ring", NULL);
     }
     if (!worker) {
@@ -573,7 +437,7 @@ static bool StartReadback(void) {
     bool ok = true;
     for (int i = 0; i < SETS; i++) {
         glBindRenderbuffer(GL_RENDERBUFFER, color[i]);
-        glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, FRAME_W, FRAME_H);
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, BUG_W, BUG_H);
         glFramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                                   GL_RENDERBUFFER, color[i]);
         ok = ok && glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) ==
@@ -681,7 +545,7 @@ static void FillRecord(RingRecord* r) {
 }
 
 // Present N: blit the window into the set's rows of the renderbuffer.
-static void TakeFrame(int set, Uint64 now, bool png_due, bool bug_due) {
+static void TakeFrame(int set) {
     int win_w, win_h;
     SDL_Window* window = SDL_GL_GetCurrentWindow();
     if (!window || !SDL_GetWindowSizeInPixels(window, &win_w, &win_h)) {
@@ -696,19 +560,16 @@ static void TakeFrame(int set, Uint64 now, bool png_due, bool bug_due) {
     }
     // The port overlay (minimap, debug lines, PAD) sits at the window edges,
     // also over the bars of a 4:3 view or a small SCALE: record the whole
-    // window. A game row stays a recorded row while the size allows; a frame
-    // only for the bug ring is blitted at its slot size.
+    // window. A game row stays a recorded row while the slot size allows.
     const int pic_h = p.ey - p.sy, rows = frame.ey - frame.sy;
-    const int max_w = png_due ? FRAME_W : BUG_W;
-    const int max_h = png_due ? FRAME_H : BUG_H;
     p = (PsyzRect){0, 0, win_w, win_h};
     if (win_w <= 0 || win_h <= 0 || pic_h <= 0 || rows <= 0) {
         return;
     }
-    int h = SDL_min(rows * win_h / pic_h, SDL_min(win_h, max_h));
-    h = SDL_min(h, max_w * win_h / win_w);
+    int h = SDL_min(rows * win_h / pic_h, SDL_min(win_h, BUG_H));
+    h = SDL_min(h, BUG_W * win_h / win_w);
     int w = (win_w * h + win_h / 2) / win_h;
-    if (w <= 0 || h <= 0 || w > FRAME_W) {
+    if (w <= 0 || h <= 0 || w > BUG_W) {
         return;
     }
 
@@ -726,10 +587,8 @@ static void TakeFrame(int set, Uint64 now, bool png_due, bool bug_due) {
                       0, h, w, 0, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     if (Fence(set, BLITTED)) {
         order[set] = shots;
-        samples[set] = (Sample){now, w, h, png_due, bug_due};
-        if (bug_due) {
-            FillRecord(&samples[set].meta);
-        }
+        samples[set] = (Sample){w, h, true};
+        FillRecord(&samples[set].meta);
     }
     shots++;
     Timed(T_BLIT, start);
@@ -776,20 +635,14 @@ static void PackBugFrame(const Uint8* src, const Sample* sample) {
 }
 
 // Worker: copy the mapped PBO once, in order, to pixels (it is free: the
-// job was IDLE), then pack the bug frame and encode the PNG from the copy.
+// job was IDLE), then pack the ring frame from the copy.
 static void Collect(void) {
     Uint64 start = SDL_GetTicksNS();
     Sample s = collect;
     SDL_memcpy(pixels, mapped, (size_t)s.w * s.h * 4);
     SDL_SetAtomicInt(&copied, 1);
-    if (s.bug) {
-        PackBugFrame(pixels, &s);
-    }
+    PackBugFrame(pixels, &s);
     Timed(T_COPY, start);
-    if (s.png) {
-        png_sample = s;
-        Encode();
-    }
 }
 
 // The read fence has signaled. Give the worker the mapping for this set.
@@ -797,7 +650,7 @@ static void SubmitSet(int set) {
     Sample* s = &samples[set];
     s->bug = s->bug && bug && !saving;
     step[set] = FREE;
-    if (!s->png && !s->bug) {
+    if (!s->bug) {
         used[set] = true;
         return;
     }
@@ -870,7 +723,7 @@ const GlitchNotice* GlitchRing_Notice(void) {
     return SDL_GetTicks() < notice_until ? &notice : NULL;
 }
 
-// The timing stats for info.txt and the ring header, as of now.
+// The timing stats for frames.json, as of now.
 static void CopyStats(void) {
     request.persistent_pbo = pack_map[0] != NULL;
     request.presents = presents;
@@ -904,13 +757,6 @@ static void Request(bool home) {
         ShowNotice("Glitch save failed", GLITCH_W_FAILED);
         return;
     }
-    bool playing = g_GameState == Game_Play;
-    request.time = SDL_GetTicks();
-    request.stage = g_StageId;
-    request.room = playing ? PortMenu_Room() : -1;
-    request.x = playing ? g_Tilemap.left + (g_PlayerX >> 8) : -1;
-    request.y = playing ? g_Tilemap.top + (g_PlayerY >> 8) : -1;
-    request.aspect = g_Aspect;
     request.home = home;
     // Start at once: the HOME menu may suspend the game before a present.
     if (SDL_GetAtomicInt(&job) == IDLE) {
@@ -923,7 +769,7 @@ static void Request(bool home) {
 void GlitchRing_Save(void) { Request(false); }
 
 #ifndef __SWITCH__
-// F8 saves the rings on desktop builds unless it is mapped to a pad button.
+// F8 saves the ring on desktop builds unless it is mapped to a pad button.
 void GlitchRing_CheckHotkey(void) {
     static bool f8_down;
     bool f8 = SDL_GetKeyboardState(NULL)[SDL_SCANCODE_F8];
@@ -956,7 +802,7 @@ void GlitchRing_MenuDrawn(void) {
 }
 
 // The free set to capture this present into, or -1.
-static int Due(Uint64 now, bool menu_visible, bool* png_due, bool* bug_due) {
+static int Due(bool menu_visible) {
     bool idle = SDL_GetAtomicInt(&job) == IDLE;
     if (save_pending && idle) {
         StartSave();
@@ -964,7 +810,7 @@ static int Due(Uint64 now, bool menu_visible, bool* png_due, bool* bug_due) {
     }
     if (!g_GlitchRing || PortMenu_IsOpen() || menu_visible || gl_unavailable ||
         saving) {
-        next_sample = next_bug = 0;
+        next_bug = 0;
         return -1;
     }
     int set = 0;
@@ -975,23 +821,13 @@ static int Due(Uint64 now, bool menu_visible, bool* png_due, bool* bug_due) {
         return -1;
     }
     Uint64 now_ns = SDL_GetTicksNS();
-    // Only the worker uses pixels, and it gets a frame only when idle.
-    *png_due = now >= next_sample;
     // A present a little early still takes the frame: 30 fps on 60 Hz.
-    *bug_due = bug && now_ns + bug_period / 4 >= next_bug;
-    if (!*png_due && !*bug_due) {
+    if (!bug || now_ns + bug_period / 4 < next_bug) {
         return -1;
     }
-    if (*png_due) {
-        next_sample = next_sample && now - next_sample < SAMPLE_MS
-                          ? next_sample + SAMPLE_MS
-                          : now + SAMPLE_MS;
-    }
-    if (*bug_due) {
-        next_bug = next_bug && now_ns < next_bug + bug_period
-                       ? next_bug + bug_period
-                       : now_ns + bug_period;
-    }
+    next_bug = next_bug && now_ns < next_bug + bug_period
+                   ? next_bug + bug_period
+                   : now_ns + bug_period;
     return set;
 }
 
@@ -1014,16 +850,15 @@ static void OnPresent(void) {
         notice_until = now + 4500;
         saving = false;
     }
-    // Due() is not timed: it can start the worker and allocate the rings.
+    // Due() is not timed: it can start the worker and allocate the ring.
     fresh = false;
     Uint64 start = SDL_GetTicksNS();
     Advance();
     Uint64 ns = SDL_GetTicksNS() - start;
-    bool png_due = false, bug_due = false;
-    int set = Due(now, menu_visible, &png_due, &bug_due);
+    int set = Due(menu_visible);
     start = SDL_GetTicksNS();
     if (set >= 0) {
-        TakeFrame(set, now, png_due, bug_due);
+        TakeFrame(set);
     }
     RestoreGl();
     ns += SDL_GetTicksNS() - start;
@@ -1051,7 +886,7 @@ void GlitchRing_Shutdown(void) {
         SDL_WaitThread(worker, NULL);
         if (save_pending) {
             CopyStats();
-            SaveAll();
+            Save();
         }
     }
     if (fbo && SDL_GL_GetCurrentContext()) {

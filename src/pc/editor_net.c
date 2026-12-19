@@ -6,10 +6,11 @@
 //
 //   GET  /             the page
 //   GET  /ring                       the recordings viewer
-//   GET  /ring_decode.js             the browser decoder (SOTNRING v1 and v2)
+//   GET  /ring_decode.js             the decoder of old ring_*.bin files
 //   GET  /recordings                 JSON: name, size (stat), time (Unix), kind
-//   GET  /recordings/<ring.bin>      a bug frame ring, streamed by vsync
-//   GET  /recordings/<glitch>/<file> a numbered PNG or info.txt, streamed
+//   GET  /recordings/<ring.bin>      an old bug frame ring (read only)
+//   GET  /recordings/<glitch>/<file> NNNN.png, frames.json (old: NN.png,
+//                                    info.txt), streamed
 //   GET  /perf                       logs/perf.log (perf_log), streamed
 //   GET  /shots                      the screenshots page
 //   GET  /shots.json                 JSON, newest first, at most 200: name,
@@ -351,14 +352,26 @@ static bool RingName(const char* name) {
             RecordingDate(name + 5) && !strcmp(name + 20, ".bin"));
 }
 
-static bool GlitchName(const char* name) {
+// recordings/glitch_YYYYMMDD_HHMMSS (glitch_ring.c)
+static bool GlitchDated(const char* name) {
     return strlen(name) == 22 && !strncmp(name, "glitch_", 7) &&
            RecordingDate(name + 7);
 }
 
+// a dated folder or glitch_home, the last HOME menu save
+static bool GlitchName(const char* name) {
+    return GlitchDated(name) || !strcmp(name, "glitch_home");
+}
+
+// NNNN.png, or NN.png of the old sparse ring
 static bool GlitchPng(const char* name) {
-    return strlen(name) == 6 && strspn(name, "0123456789") == 2 &&
-           !strcmp(name + 2, ".png");
+    size_t n = strspn(name, "0123456789");
+    return (n == 4 || n == 2) && !strcmp(name + n, ".png");
+}
+
+static bool GlitchFile(const char* name) {
+    return GlitchPng(name) || !strcmp(name, "frames.json") ||
+           !strcmp(name, "info.txt");
 }
 
 // Switch recordings are on FAT. Linux also pins each directory and refuses
@@ -616,12 +629,13 @@ static bool RecordingServe(int fd, char* name) {
         *slash = '\0';
         folder = name;
         name = slash + 1;
-        if (!GlitchName(folder) ||
-            !(GlitchPng(name) || !strcmp(name, "info.txt"))) {
+        if (!GlitchName(folder) || !GlitchFile(name)) {
             Reply(fd, 404, "text/plain", "not found", 9);
             return false;
         }
-        type = GlitchPng(name) ? "image/png" : "text/plain; charset=utf-8";
+        type = GlitchPng(name)               ? "image/png"
+               : !strcmp(name, "info.txt") ? "text/plain; charset=utf-8"
+                                           : "application/json";
     } else if (!RingName(name)) {
         Reply(fd, 404, "text/plain", "not found", 9);
         return false;
@@ -703,7 +717,7 @@ static void Page(int fd, const char* name, const char* type) {
 // The PC port has no screenshot folder of its own: only the PNGs.
 enum { MAX_SHOTS = 200, SHOT_CAP = 1024, MAX_NAMES = 1024 };
 typedef struct {
-    char key[17];   // YYYYMMDDHHMMSSxx: the newest sorts first
+    char key[19];   // YYYYMMDDHHMMSSxx[xx]: the newest sorts first
     char url[176];  // the link on this server
     char path[160]; // the file
 } Shot;
@@ -793,14 +807,16 @@ static void AlbumRoot(const char* root, const char* base, Name* y, Name* m,
 }
 #endif
 
-// the L3 frame PNGs: recordings/glitch_YYYYMMDD_HHMMSS/NN.png
+// the L3 frame PNGs: recordings/glitch_YYYYMMDD_HHMMSS/NNNN.png, every 15th
+// (0.5 s at 30 fps): one dense save would push out every album picture.
+// Old sparse folders (NN.png) show every frame.
 static void GlitchShots(Name* folders, Name* files) {
-    char key[17], url[176], path[160];
+    char key[19], url[176], path[160];
     int nf = 0, n, i, j, added = 0;
     DIR* dir = RecordingsDir(NULL);
     struct dirent* e;
     while (dir && nf < MAX_NAMES && (e = readdir(dir))) {
-        if (GlitchName(e->d_name)) {
+        if (GlitchDated(e->d_name)) {
             snprintf(folders[nf++], sizeof(Name), "%s", e->d_name);
         }
     }
@@ -811,12 +827,14 @@ static void GlitchShots(Name* folders, Name* files) {
     for (i = 0; i < nf && added < MAX_SHOTS; i++) {
         n = Names(RecordingsDir(folders[i]), 0, ".png", files);
         for (j = 0; j < n && added < MAX_SHOTS; j++) {
-            if (!GlitchPng(files[j])) {
+            int frame = atoi(files[j]);
+            if (!GlitchPng(files[j]) ||
+                (strlen(files[j]) == 8 && frame % 15)) {
                 continue;
             }
             // glitch_20261217_143021: the date, the time, the frame number
-            snprintf(key, sizeof(key), "%.8s%.6s%.2s", folders[i] + 7,
-                     folders[i] + 16, files[j]);
+            snprintf(key, sizeof(key), "%.8s%.6s%04d", folders[i] + 7,
+                     folders[i] + 16, frame);
             snprintf(url, sizeof(url), "/recordings/%s/%s", folders[i],
                      files[j]);
             snprintf(path, sizeof(path), "recordings/%s/%s", folders[i],

@@ -128,10 +128,10 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `maria_boss` | enum | `psp` | `off`, `psp` | The Maria scene in the Castle Center for Alucard: off plays the PS1 scene, psp the PSP fight. Read when the area loads. |
 | `prologue_fast_forward` | int | `1` | 0–1 | Let holding Cross run the prologue text scroll four times faster. |
 | `menu_fill_screen` | int | `1` | 0–1 | Fill the wide screen with the pause, status, and equip menus. |
-| `glitch_ring` | int | `0` | 0–1 | Keep recent PNG frames for visual bug reports. |
+| `glitch_ring` | int | `0` | 0–1 | Keep the last frames in memory for visual bug reports. L3 (F8 on PC) saves them as PNGs with frames.json in recordings/glitch_*/. |
 | `input_overlay` | int | `0` | 0–1 | Show pressed gamepad and PS1 buttons in the lower left corner. |
-| `album_ring_fps` | int | `30` | 0–60 | Set the bug frame ring sample rate in frames per second. 0 disables it. |
-| `album_ring_secs` | int | `7` | 1–30 | Set how many seconds of bug frames to keep, within the memory limit. |
-| `album_ring_home` | int | `0` | 0–1 | Save recordings/ring_home.bin when the Switch HOME menu opens. |
+| `album_ring_fps` | int | `30` | 0–60 | Set the glitch ring rate in frames per second. 0 turns the ring off. |
+| `album_ring_secs` | int | `7` | 1–30 | Set how many seconds of frames the glitch ring keeps, within the memory limit. |
+| `album_ring_home` | int | `0` | 0–1 | Save the glitch ring to recordings/glitch_home/ when the Switch HOME menu opens. |
 | `rewind` | int | `1` | 0–1 | Keep the last 30 seconds of play for rewind. 0 saves a VRAM read and a state compare every second. Read at start. The Switch default is 0. |
 | `log_sync` | int | `0` | 0–1 | Write every sotn.log line at once, sync the file to the SD card every second and on room changes, and log every button. 0 buffers the log, which is faster. |

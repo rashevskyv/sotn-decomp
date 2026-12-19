@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Bug frame ring viewer (recordings/ring_*.bin, see ring_decode.py,
-and recordings/glitch_* PNG folders, see src/pc/glitch_ring.c).
+"""Bug frame ring viewer: recordings/glitch_* PNG folders with frames.json
+(src/pc/glitch_ring.c), and old recordings/ring_*.bin files (ring_decode.py).
 
 usage: ringview.py [--port N] [--bugs DIR] [--local DIR] [--no-browser]
 A local web page: type the console IP (FTP, port 5000) or pick a local folder,
@@ -31,7 +31,8 @@ STATE = {"state": "idle", "unit": "bytes", "done": 0, "total": 0, "error": "", "
 LOCK = threading.Lock()
 
 
-GLITCH_SECS = 0.5  # glitch_ring.c: one PNG per 0.5 s
+GLITCH_SECS = 0.5  # old glitch folders without frames.json: one PNG per 0.5 s
+JSON_NAME = "frames.json"
 PNG_RE = re.compile(r"^\d+\.png$")
 
 
@@ -101,7 +102,10 @@ def ftp_fetch_dir(ip, name, dest):
     ftp = ftp_connect(ip)
     try:
         ftp.voidcmd("TYPE I")
-        files = png_names(ftp.nlst(FTP_DIR + "/" + name))
+        listed = ftp.nlst(FTP_DIR + "/" + name)
+        files = png_names(listed)
+        if any(os.path.basename(n.replace("\\", "/")) == JSON_NAME for n in listed):
+            files.append(JSON_NAME)
         STATE.update(total=len(files), unit="files")
         os.makedirs(dest, exist_ok=True)
         for fn in files:
@@ -113,14 +117,27 @@ def ftp_fetch_dir(ip, name, dest):
 
 
 def read_pngs(folder):
-    """Frames of a glitch folder: ({w,h,ms,frame}, png bytes), 0.5 s apart, oldest first."""
+    """A glitch folder: (header, [(record, png bytes)]), oldest first. frames.json
+    (glitch_ring.c) gives the header and the debug values of every frame; an old
+    folder without it has frames 0.5 s apart."""
+    path = os.path.join(folder, JSON_NAME)
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            h = json.load(f)
+        records = h.pop("frames")
+        names = ["%04d.png" % i for i in range(len(records))]
+    else:
+        names = png_names(os.listdir(folder))
+        h = {"fps": 1 / GLITCH_SECS, "game_version": "", "platform": "PNG"}
+        records = [{"ms": int(i * GLITCH_SECS * 1000), "frame": i} for i in range(len(names))]
+    h["kind"] = "png"
     frames = []
-    for i, fn in enumerate(png_names(os.listdir(folder))):
+    for r, fn in zip(records, names):
         with open(os.path.join(folder, fn), "rb") as f:
             b = f.read()
-        w, h = struct.unpack(">II", b[16:24])
-        frames.append(({"w": w, "h": h, "ms": int(i * GLITCH_SECS * 1000), "frame": i}, b))
-    return frames
+        r["w"], r["h"] = struct.unpack(">II", b[16:24])
+        frames.append((r, b))
+    return h, frames
 
 
 # Session cache of decoded FTP items: (ip, name) -> (remote size, header, frames).
@@ -176,7 +193,7 @@ def open_ring(q):
             path = source = os.path.join(q.get("dir") or ARGS.local, name)
         STATE.update(state="parse")
         if is_glitch(name):
-            h, frames = {"fps": 1 / GLITCH_SECS, "game_version": "", "platform": "PNG", "kind": "png"}, read_pngs(path)
+            h, frames = read_pngs(path)
         else:
             h, frames = ring_decode.read(path)
         if size is not None:
@@ -196,7 +213,7 @@ def clean_ip(s):
 def info_text(i):
     r = STATE["frames"][i][0]
     h = STATE["h"]
-    if h.get("kind") == "png":
+    if h.get("kind") == "png" and "stage_name" not in r:
         return "\n".join(["source: " + STATE["source"], "folder: " + STATE["name"],
                           "index: %d / %d" % (i + 1, len(STATE["frames"])),
                           "time: %.1f s from start" % (r["ms"] / 1000)]) + "\n"
@@ -212,7 +229,7 @@ def export(i):
     out = os.path.join(ARGS.bugs, os.path.splitext(STATE["name"])[0])
     os.makedirs(out, exist_ok=True)
     if STATE["h"].get("kind") == "png":
-        base = os.path.join(out, "%02d" % i)
+        base = os.path.join(out, "%04d" % i)
         with open(base + ".png", "wb") as f:
             f.write(px)
         with open(base + ".txt", "w", encoding="utf-8") as f:
@@ -320,8 +337,18 @@ def selftest():
         png = b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", 426, 240)
         for n in ("00.png", "01.png"):
             open(os.path.join(d, n), "wb").write(png)
-        fr = read_pngs(d)
+        h, fr = read_pngs(d)
         assert [f[0]["ms"] for f in fr] == [0, 500] and fr[0][0]["w"] == 426 and fr[0][0]["h"] == 240
+        assert h["kind"] == "png" and h["fps"] == 2
+        for n in ("0000.png", "0001.png"):
+            open(os.path.join(d, n), "wb").write(png)
+        json.dump({"version": 1, "fps": 30, "count": 2, "game_version": "t", "platform": "linux",
+                   "frames": [{"ms": 100, "frame": 7, "stage_name": "NO0"},
+                              {"ms": 133, "frame": 9, "stage_name": "NO0"}]},
+                  open(os.path.join(d, JSON_NAME), "w"))
+        h, fr = read_pngs(d)
+        assert h["fps"] == 30 and "frames" not in h and [f[0]["frame"] for f in fr] == [7, 9]
+        assert fr[1][0]["ms"] == 133 and fr[1][0]["w"] == 426
     CACHE.clear()
     cache_put(("ip", "a"), 10, {}, [1])
     assert cache_get(("ip", "a"), 10) == ({}, [1]) and cache_get(("ip", "a"), 11) is None
@@ -429,7 +456,8 @@ async function openRing(name, btn) {
     const j = await api("/api/info");
     H = j.header; F = j.frames; cache = new Map();
     if (src() === "ftp" && btn && !btn.textContent.includes("[cached]")) btn.textContent += "  [cached]";
-    $("msg").textContent = H.kind === "png" ? name + ": " + F.length + " PNG, кадр на 0.5 с"
+    $("msg").textContent = H.kind === "png" ? name + ": " + F.length + " PNG, " + (!F.length || F[0].stage_name === undefined
+        ? "кадр на 0.5 с" : H.fps + " fps, " + H.game_version + " " + H.platform)
       : name + ": " + F.length + " кадрів, " + H.fps + " fps, " + H.game_version + " " + H.platform;
     $("seek").max = Math.max(0, F.length - 1); $("out").innerHTML = "";
     $("player").hidden = F.length === 0;
@@ -468,7 +496,7 @@ async function show(i) {
   }
   $("seek").value = i;
   $("pos").textContent = (i + 1) + " / " + F.length;
-  if (png) return void ($("info").textContent = "кадр №      " + (i + 1) + " / " + F.length
+  if (png && r.stage_name === undefined) return void ($("info").textContent = "кадр №      " + (i + 1) + " / " + F.length
     + "\nчас         " + (r.ms / 1000).toFixed(1) + " с від початку\nрозмір      " + r.w + "×" + r.h);
   $("info").textContent = [
     "кадр №      " + (i + 1) + " / " + F.length,
