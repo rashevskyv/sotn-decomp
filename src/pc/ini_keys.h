@@ -104,7 +104,7 @@
     NUMBER(input_overlay, g_InputOverlay, 0, 0, 1, BOOL, SAVE, "Show pressed gamepad and PS1 buttons in the lower left corner.") \
     NUMBER(album_ring_fps, g_AlbumRingFps, 30, 0, 60, CLAMP, SAVE, "Set the glitch ring rate in frames per second. 0 turns the ring off.") \
     NUMBER(album_ring_secs, g_AlbumRingSecs, 7, 1, 30, CLAMP, SAVE, "Set how many seconds of frames the glitch ring keeps, within the memory limit.") \
-    NUMBER(album_ring_home, g_AlbumRingHome, 0, 0, 1, BOOL, SAVE, "Save the glitch ring to recordings/glitch_home/ when the Switch HOME menu opens.") \
+    NUMBER(album_ring_home, g_AlbumRingHome, 0, 0, 1, BOOL, SAVE, "Save the glitch ring to a new recordings/glitch_*/ folder when the Switch HOME menu opens.") \
     NUMBER(rewind, g_Rewind, 1, 0, 1, BOOL, SAVE, "Keep the last 30 seconds of play for rewind. 0 saves a VRAM read and a state compare every second. Read at start. The Switch default is 0.") \
     NUMBER(log_sync, g_LogSync, 0, 0, 1, BOOL, SAVE, "Write every sotn.log line at once, sync the file to the SD card every second and on room changes, and log every button. 0 buffers the log, which is faster.")
 

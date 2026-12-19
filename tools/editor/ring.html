@@ -218,6 +218,10 @@ function schedule(spent = 0) {
   const i = Number(seek.value) - 1;
   if (!playing || i + 1 >= frameCount()) return pause();
   const run = playRun;
+  if (!decoder && !active.blobs[i + 1]) {   // wait for the PNG download
+    playTimer = setTimeout(() => run === playRun && schedule(), 100);
+    return;
+  }
   playTimer = setTimeout(async () => {
     const started = performance.now();
     seek.value = i + 2;
@@ -493,9 +497,7 @@ async function listRecordings() {
     for (const entry of entries) {
       let item = previous.get(entry.name);
       // ring_home.bin is overwritten in place: a new size or time means reload.
-      // glitch_home/ is too, and a folder's size and time do not tell.
-      if (item && item.size === entry.size && item.time === entry.time &&
-          entry.name !== "glitch_home") {
+      if (item && item.size === entry.size && item.time === entry.time) {
         previous.delete(entry.name);
         item.error = "";
       } else {

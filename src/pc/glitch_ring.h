@@ -15,7 +15,7 @@ void GlitchRing_Save(void);
 #ifndef __SWITCH__
 void GlitchRing_CheckHotkey(void);
 #endif
-void GlitchRing_SaveHome(void); // the Switch HOME menu: recordings/glitch_home/
+void GlitchRing_SaveHome(void); // the Switch HOME menu: recordings/glitch_*/
 
 // ua_port.json words of the notice
 enum {

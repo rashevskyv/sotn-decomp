@@ -353,14 +353,9 @@ static bool RingName(const char* name) {
 }
 
 // recordings/glitch_YYYYMMDD_HHMMSS (glitch_ring.c)
-static bool GlitchDated(const char* name) {
+static bool GlitchName(const char* name) {
     return strlen(name) == 22 && !strncmp(name, "glitch_", 7) &&
            RecordingDate(name + 7);
-}
-
-// a dated folder or glitch_home, the last HOME menu save
-static bool GlitchName(const char* name) {
-    return GlitchDated(name) || !strcmp(name, "glitch_home");
 }
 
 // NNNN.png, or NN.png of the old sparse ring
@@ -816,7 +811,7 @@ static void GlitchShots(Name* folders, Name* files) {
     DIR* dir = RecordingsDir(NULL);
     struct dirent* e;
     while (dir && nf < MAX_NAMES && (e = readdir(dir))) {
-        if (GlitchDated(e->d_name)) {
+        if (GlitchName(e->d_name)) {
             snprintf(folders[nf++], sizeof(Name), "%s", e->d_name);
         }
     }

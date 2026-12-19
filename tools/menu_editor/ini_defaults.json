@@ -924,7 +924,7 @@
    "extra": [],
    "pc": 0,
    "switch": 0,
-   "description": "Save the glitch ring to recordings/glitch_home/ when the Switch HOME menu opens.",
+   "description": "Save the glitch ring to a new recordings/glitch_*/ folder when the Switch HOME menu opens.",
    "denied": false
   },
   {

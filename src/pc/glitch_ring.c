@@ -4,7 +4,9 @@
 // every frame. Nothing is encoded during play. L3 / F8 / the HOME menu save
 // the ring on the worker thread as recordings/glitch_<time>/NNNN.png, oldest
 // first, plus frames.json (the debug values, written last). The Server /ring
-// page and tools/pc/ringview.py read these folders.
+// page and tools/pc/ringview.py read these folders. While the worker saves,
+// the ring takes no frames: about 13.5 ms a PNG on a desktop PC; the old PNG
+// ring measured 75-82 ms a PNG of this size on the Switch (13-17 s a save).
 #include <game.h>
 #include "glitch_ring.h"
 #include "pc.h"
@@ -33,6 +35,7 @@ enum {
     BUG_W = 432,
     BUG_H = 240,
     PIXEL_BYTES = BUG_W * BUG_H * 4, // one RGBA8 readback
+    PNG_BYTES = PIXEL_BYTES + 64 * 1024, // a PNG of a frame that does not compress
     BUG_SLOT = BUG_W * BUG_H * 2,
     BUG_BUDGET = 48 * 1024 * 1024, // Switch 1: under 50 MB
 };
@@ -73,6 +76,7 @@ extern int g_Lang;
 static const char* sotn_version;
 
 static Uint8* pixels; // the worker's copy of one readback
+static Uint8* png;    // one encoded frame, only while saving
 
 static Uint8* bug;
 static RingRecord* bug_meta;
@@ -148,16 +152,11 @@ static void RemoveFrames(const char* dir) {
     }
 }
 
-// recordings/glitch_<time>/, or glitch_home/ emptied for the HOME menu.
+// recordings/glitch_<time>/: the HOME menu saves get one too (home: 1 in
+// frames.json); the folders are never overwritten.
 static bool CreateFolder(char* path, size_t size) {
     if (!SDL_CreateDirectory("recordings")) {
         return false;
-    }
-    if (request.home) {
-        snprintf(reply.folder, sizeof(reply.folder), "glitch_home");
-        snprintf(path, size, "recordings/%s", reply.folder);
-        RemoveFrames(path);
-        return !MakeDirectory(path) || errno == EEXIST;
     }
     for (int i = 0; i < 60; i++) {
         SDL_DateTime dt;
@@ -180,17 +179,31 @@ static bool CreateFolder(char* path, size_t size) {
 }
 
 // The frame writer: frame i of the save, RGB565, as dir/NNNN.png. The only
-// code that knows the file format; SDL converts and compresses one frame at a
-// time (miniz deflate), so the memory stays at one frame.
+// code that knows the file format. SDL converts and compresses one frame at
+// a time (miniz deflate, level 6) into png; stdio writes it and reports a
+// short write (a full SD card), which SDL_SavePNG would not.
 static bool WriteFrame(const char* dir, unsigned i, const Uint16* px, int w,
                        int h) {
     char path[80];
-    snprintf(path, sizeof(path), "%s/%04u.png", dir, i);
     SDL_Surface* s =
         SDL_CreateSurfaceFrom(w, h, SDL_PIXELFORMAT_RGB565, (void*)px, w * 2);
-    bool ok = s && SDL_SavePNG(s, path);
+    SDL_IOStream* io = SDL_IOFromMem(png, PNG_BYTES);
+    bool ok = s && io && SDL_SavePNG_IO(s, io, false);
+    Sint64 bytes = io ? SDL_TellIO(io) : 0;
+    if (io) {
+        SDL_CloseIO(io);
+    }
     SDL_DestroySurface(s);
-    return ok;
+    if (!ok || bytes <= 0 || bytes >= PNG_BYTES) {
+        return false;
+    }
+    snprintf(path, sizeof(path), "%s/%04u.png", dir, i);
+    FILE* f = fopen(path, "wb");
+    if (!f) {
+        return false;
+    }
+    ok = fwrite(png, 1, (size_t)bytes, f) == (size_t)bytes;
+    return fclose(f) == 0 && ok;
 }
 
 static const char* Platform(void) {
@@ -272,7 +285,8 @@ static void Save(void) {
     if (!bug_count) {
         return;
     }
-    if (CreateFolder(dir, sizeof(dir))) {
+    png = malloc(PNG_BYTES);
+    if (png && CreateFolder(dir, sizeof(dir))) {
         for (; written < bug_count; written++) {
             unsigned at = (bug_oldest + written) % bug_slots;
             if (!WriteFrame(dir, written, (const Uint16*)(bug + (size_t)at * BUG_SLOT),
@@ -287,6 +301,8 @@ static void Save(void) {
             RemoveDirectory(dir);
         }
     }
+    free(png);
+    png = NULL;
     if (!ok) {
         reply = (GlitchNotice){"Glitch save failed", GLITCH_W_FAILED, 0, ""};
         fprintf(stderr, "[glitch] save failed\n");
