@@ -945,9 +945,19 @@ static const char* ShopTexWord(int index, const char* str, int centre) {
 
 // The item list's content halves (prims 8, 9) after func_us_801B245C opened
 // the frame SHOP_G wider each side (angle: its arg1). Each half keeps its
-// texel width (no stretch) on its frame edge: the left one the names (u
-// 8..0x7C), the right one count and price (u 0x7C..0xE0). Prim 13 fills
-// the gap between them with blank page texels.
+// texel width (no stretch) on its frame edge: the left one the icons and
+// names (u 8..SHOP_SPLIT_U), the right one count and price (u
+// SHOP_SPLIT_U..0xE0). Prim 13 fills the gap between them with blank page
+// texels.
+// The buy rows: the item's icon (12x12) at u SHOP_ICON_X, its name
+// SHOP_ICON_W after it; a 14-cell name ends at u 0x86, so the split (stock
+// 0x7C) and the count (stock 'x' at 0x7E) go SHOP_QTY_DX right. The price
+// stays at 0xA0 (its first cell is blank below 8 digits).
+#define SHOP_ICON_X 8
+#define SHOP_ICON_W 14 // 12 and a 2 texel gap
+#define SHOP_QTY_DX 10
+#define SHOP_SPLIT_U (0x7C + SHOP_QTY_DX)
+#define SHOP_NAME_X (SHOP_ICON_X + SHOP_ICON_W) // a buy row's name
 static void ShopSplit(Primitive* prim, u16 angle) {
     Primitive* left;
     Primitive* right;
@@ -958,13 +968,13 @@ static void ShopSplit(Primitive* prim, u16 angle) {
     }
     off = (rsin(angle) * full) / 0x1000;
     left = prim;
-    left->u1 = left->u3 = 0x7C;
+    left->u1 = left->u3 = SHOP_SPLIT_U;
     left->x0 = left->x2 = 0x80 - off;
-    left->x1 = left->x3 = left->x0 + (0x7C - 8) * off / full;
+    left->x1 = left->x3 = left->x0 + (SHOP_SPLIT_U - 8) * off / full;
     right = left->next;
-    right->u0 = right->u2 = 0x7C;
+    right->u0 = right->u2 = SHOP_SPLIT_U;
     right->x1 = right->x3 = 0x80 + off;
-    right->x0 = right->x2 = right->x1 - (0xE0 - 0x7C) * off / full;
+    right->x0 = right->x2 = right->x1 - (0xE0 - SHOP_SPLIT_U) * off / full;
     for (prim = right, i = 9; i < 13 && prim; i++) {
         prim = prim->next;
     }
@@ -1252,6 +1262,8 @@ static void ShopTabGo(Entity* self, s32 d) {
 #define SHOP_Y(prim, y) ((prim)->y0 = (y))
 #define SHOP_ROWS 7
 #define SHOP_TAB_DY 0
+#define SHOP_QTY_DX 0
+#define SHOP_NAME_X 8
 #define SHOP_ROW_LAST 6
 #define SHOP_PAGE_UP (PAD_L1 | PAD_L2)
 #define SHOP_PAGE_DN (PAD_R1 | PAD_R2)
@@ -4670,6 +4682,68 @@ static Primitive* ShopTop(Entity* list, Primitive* prim) {
     }
     return end;
 }
+
+// The buy rows' icons: the drawer's SHOP_ICON_N prims after ShopTop's
+// (GT4 into the list page), icon slots SHOP_ICON_SLOT.. (one a row; the
+// room's drops take the lowest free slots, the pocket food 0x1D, 0x1E, the
+// description bar 0x1F). LoadEquipIcon uploads only a changed slot.
+#define SHOP_ICON_N 8
+#define SHOP_ICON_SLOT 0x15
+
+// hides the icon prims; returns the first row prim
+static Primitive* ShopIcons(Primitive* prim) {
+    s32 i;
+
+    for (i = 0; i < SHOP_ICON_N; i++) {
+        prim->drawMode = DRAW_HIDE;
+        prim = prim->next;
+    }
+    return prim;
+}
+
+// Row row's icon: the item's own 16x16 icon (as the description bar loads
+// it), its 14x14 picture (1 blank texel round it) scaled to 12x12 on the
+// row's 12 lines (cell y). Not pixel exact: 2 of the 14 lines and columns
+// drop.
+static void ShopIcon(Primitive* prim, const ShopItem* it, s32 row, s32 y) {
+    s32 icon, pal, slot = SHOP_ICON_SLOT + row, id = it->itemId;
+
+    switch (it->category) {
+    case INVENTORY_HAND:
+        icon = g_api.equipDefs[id].icon;
+        pal = g_api.equipDefs[id].iconPalette;
+        break;
+    case INVENTORY_HEAD:
+    case INVENTORY_BODY:
+    case INVENTORY_CAPE:
+    case INVENTORY_ACCESSORY:
+        icon = g_api.accessoryDefs[id].icon;
+        pal = g_api.accessoryDefs[id].iconPalette;
+        break;
+    case INVENTORY_RELIC:
+        id = D_us_801814D4[id];
+        icon = g_api.relicDefs[id].icon;
+        pal = g_api.relicDefs[id].iconPalette;
+        break;
+    case INVENTORY_DOCUMENT: // the map, a scroll: func_us_801B4ED4's
+        icon = id ? 0x112 : 0x111;
+        pal = 0x118;
+        break;
+    default:
+        return;
+    }
+    g_api.LoadEquipIcon(icon, pal, slot);
+    prim->clut = 0x1D0 + slot;
+    prim->u0 = prim->u2 = (slot & 7) * 16 + 1;
+    prim->u1 = prim->u3 = prim->u0 + 14;
+    prim->v0 = prim->v1 = (((slot & 0xF8) * 2) | 0x80) + 1;
+    prim->v2 = prim->v3 = prim->v0 + 14;
+    prim->x0 = prim->x2 = SHOP_ICON_X;
+    prim->x1 = prim->x3 = SHOP_ICON_X + 12;
+    prim->y0 = prim->y1 = y - 2; // the row's band: cell y - 2 .. + 10
+    prim->y2 = prim->y3 = y + 10;
+    prim->drawMode = DRAW_DEFAULT;
+}
 #endif
 
 void func_us_801B56E4(Entity* self) {
@@ -4690,13 +4764,15 @@ void func_us_801B56E4(Entity* self) {
     u32 price;
 #ifdef PLATFORM_PSYZ
     const char* ukName;
+    Primitive* icon;
 #endif
 
     tempEntity = self - 3;
     switch (self->step) {
     case 0:
 #ifdef PLATFORM_PSYZ
-        primIndex = g_api.AllocPrimitives(PRIM_SPRT, 0x13A + SHOP_TOP_N);
+        primIndex = g_api.AllocPrimitives(
+            PRIM_SPRT, 0x13A + SHOP_TOP_N + SHOP_ICON_N);
 #else
         primIndex = g_api.AllocPrimitives(PRIM_SPRT, 0x13A);
 #endif
@@ -4750,6 +4826,11 @@ void func_us_801B56E4(Entity* self) {
                 prim->priority = SHOP_TOP_OT;
                 prim = prim->next;
             }
+            for (i = 0; i < SHOP_ICON_N; i++) { // ShopIcon: in the page
+                prim->type = PRIM_GT4;
+                prim->tpage = 0x1A;
+                prim = prim->next;
+            }
 #endif
         }
         break;
@@ -4771,6 +4852,8 @@ void func_us_801B56E4(Entity* self) {
         prim = prim->next;
 #ifdef PLATFORM_PSYZ
         prim = ShopTop(tempEntity, prim);
+        icon = prim;
+        prim = ShopIcons(prim);
 #endif
         index = tempEntity->ext.et_801B56E4.unk82;
         posY = 16;
@@ -4782,6 +4865,8 @@ void func_us_801B56E4(Entity* self) {
             if (!tempEntity->params && index >= SHOP_TAB_N) {
                 break; // the tab's last item
             }
+            ShopIcon(icon, &D_us_801D4364[index], i, posY);
+            icon = icon->next;
 #endif
             if (tempEntity->params) {
                 shopItem = &D_us_801814D8[index];
@@ -4819,9 +4904,9 @@ void func_us_801B56E4(Entity* self) {
                 name = *D_us_80181528;
                 break;
             }
-            prim = func_us_801B1064(prim, 8, posY, name, 0x196);
+            prim = func_us_801B1064(prim, SHOP_NAME_X, posY, name, 0x196);
             if (D_us_801D415C[index] != 0) {
-                posX = 0x7E;
+                posX = 0x7E + SHOP_QTY_DX;
                 prim->clut = PAL_UNK_196;
                 prim->u0 = 0x40;
                 prim->v0 = 0x28;
@@ -4840,7 +4925,7 @@ void func_us_801B56E4(Entity* self) {
                     posX += 8;
                 }
                 func_us_801B3EC8(prim2, D_us_801D415C[index], 2);
-                posX += 10;
+                posX += 10 - SHOP_QTY_DX;
                 prim2 = prim;
                 price = shopItem->price * D_us_801D415C[index];
                 for (j = 0; j < 8; j++) {
@@ -4910,7 +4995,7 @@ void func_us_801B56E4(Entity* self) {
         prim = prim->next;
         prim = prim->next;
 #ifdef PLATFORM_PSYZ
-        prim = ShopTop(tempEntity, prim); // the sell list: hidden
+        prim = ShopIcons(ShopTop(tempEntity, prim)); // the sell list: hidden
 #endif
         index = tempEntity->ext.et_801B56E4.unk82;
         posY = 0x10;
@@ -4923,7 +5008,7 @@ void func_us_801B56E4(Entity* self) {
                 itemId = 0x191;
             }
             prim = func_us_801B1064(prim, 8, posY, name, itemId);
-            posX = 0x7E;
+            posX = 0x7E + SHOP_QTY_DX; // the count right of the split
             prim->clut = itemId;
             prim->u0 = 0x40;
             prim->v0 = 0x28;
@@ -4942,7 +5027,7 @@ void func_us_801B56E4(Entity* self) {
                 posX += 8;
             }
             func_us_801B3EC8(prim2, D_us_801D415C[index], 2);
-            posX += 10;
+            posX += 10 - SHOP_QTY_DX;
             prim2 = prim;
             price = shopItem->price * D_us_801D415C[index];
             for (j = 0; j < 8; j++) {
