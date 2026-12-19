@@ -1083,6 +1083,149 @@ static void ShopGold(Primitive* prim) {
         ShopTint(prim->next, TINT_GOLD);
     }
 }
+
+// The buy list's tabs: 0 medicine and food, 1 weapons (the other hand
+// items), 2 shields and armour (head, body, cape), 3 the rest (accessories,
+// the Jewel of Open, documents). func_us_801B29C4 sorts the stock list by
+// tab, then type, then price, so each tab is one slice of it (shopAll*). The
+// list arrays (D_us_801D4364, D_us_801D425C, D_us_801D415C) hold the slice
+// of the tab shown from index 0: every reader keeps its index. A tab with no
+// item stays selectable (its slot 0 has no count: nothing to buy). The tab
+// shown stays while the Librarian's menu is open.
+#define SHOP_TABS 4
+#define SHOP_ROWS 7 // the rows of the list window
+static ShopItem shopAll[64];
+static u32 shopAllStock[64];
+static u32 shopAllQty[64];
+static u8 shopTabStart[SHOP_TABS];
+static u8 shopTabN[SHOP_TABS];
+static s32 shopTab = -1; // -1: the menu opened, no tab yet
+static s32 shopTabDirty; // the description bar reloads (the index may stay)
+#define SHOP_TAB_N (shopTab >= 0 ? shopTabN[shopTab] : 0)
+// the buy list (params 0) of an empty tab
+#define SHOP_EMPTY(params) (!(params) && shopTab >= 0 && !SHOP_TAB_N)
+// the last row the cursor reaches (a short tab has fewer rows)
+#define SHOP_ROW_LAST (MIN(SHOP_ROWS, SHOP_TAB_N) - 1)
+// L1/R1 change the tab, L2/R2 still jump a page
+#define SHOP_PAGE_UP PAD_L2
+#define SHOP_PAGE_DN PAD_R2
+
+static s32 ShopTabOf(const ShopItem* it) {
+    switch (it->category) {
+    case INVENTORY_HAND:
+        switch (g_api.equipDefs[it->itemId].itemCategory) {
+        case ITEM_MEDICINE:
+        case ITEM_FOOD:
+            return 0;
+        case ITEM_SHIELD:
+            return 2;
+        default:
+            return 1;
+        }
+    case INVENTORY_HEAD:
+    case INVENTORY_BODY:
+    case INVENTORY_CAPE:
+        return 2;
+    default:
+        return 3;
+    }
+}
+
+// the type inside a tab: hand items by their class (medicine first), the
+// others by their inventory category (shield, head, body, cape; accessory,
+// relic, document)
+static s32 ShopTypeOf(const ShopItem* it) {
+    s32 c;
+
+    if (it->category != INVENTORY_HAND) {
+        return it->category << 4;
+    }
+    c = g_api.equipDefs[it->itemId].itemCategory;
+    return c == ITEM_MEDICINE ? 0 : c + 1;
+}
+
+static s32 ShopBefore(const ShopItem* a, const ShopItem* b) {
+    s32 d = ShopTabOf(a) - ShopTabOf(b);
+
+    if (!d) {
+        d = ShopTypeOf(a) - ShopTypeOf(b);
+    }
+    return d ? d < 0 : a->price < b->price;
+}
+
+// the n items of the list: sorted (stable) and cut into tabs
+static void ShopTabSort(s32 n) {
+    ShopItem it;
+    s32 i, j, t;
+
+    for (i = 1; i < n; i++) {
+        it = D_us_801D4364[i];
+        for (j = i; j > 0 && ShopBefore(&it, &D_us_801D4364[j - 1]); j--) {
+            D_us_801D4364[j] = D_us_801D4364[j - 1];
+        }
+        D_us_801D4364[j] = it;
+    }
+    for (t = 0; t < SHOP_TABS; t++) {
+        shopTabN[t] = shopTabStart[t] = 0;
+    }
+    for (i = n - 1; i >= 0; i--) {
+        t = ShopTabOf(&D_us_801D4364[i]);
+        shopTabN[t]++;
+        shopTabStart[t] = i;
+    }
+}
+
+// the slice of shopTab into the list arrays, the cursor on its first row
+static void ShopTabShow(Entity* self) {
+    s32 i, s = shopTabStart[shopTab], n = SHOP_TAB_N;
+
+    for (i = 0; i < n; i++) {
+        D_us_801D4364[i] = shopAll[s + i];
+        D_us_801D425C[i] = shopAllStock[s + i];
+        D_us_801D415C[i] = shopAllQty[s + i];
+    }
+    if (!n) { // no item: no count, the readers see nothing to buy
+        D_us_801D4364[0].category = INVENTORY_DOCUMENT;
+        D_us_801D4364[0].itemId = 0;
+        D_us_801D4364[0].price = 0;
+        D_us_801D425C[0] = D_us_801D415C[0] = 0;
+    }
+    self->ext.et_801B6F30.unk80 = 0;
+    self->ext.et_801B6F30.unk82 = 0;
+    self->ext.et_801B6F30.unk88 = MAX(n - SHOP_ROWS, 0);
+    shopTabDirty = 1;
+}
+
+// list control step 1, the buy list built and counted: keep it all, show
+// the tab of before (the first one with items if it has none)
+static void ShopTabOpen(Entity* self) {
+    s32 i;
+
+    for (i = 0; i < LEN(shopAll); i++) {
+        shopAll[i] = D_us_801D4364[i];
+        shopAllStock[i] = D_us_801D425C[i];
+        shopAllQty[i] = D_us_801D415C[i];
+    }
+    if (shopTab < 0 || !SHOP_TAB_N) {
+        for (shopTab = 0; shopTab < SHOP_TABS - 1 && !SHOP_TAB_N; shopTab++) {
+        }
+    }
+    ShopTabShow(self);
+}
+
+// the next (d 1) or previous (d -1) tab; the counts of the tab shown go back
+// to its slice first (bought items stay bought)
+static void ShopTabGo(Entity* self, s32 d) {
+    s32 i, s = shopTabStart[shopTab];
+
+    for (i = 0; i < SHOP_TAB_N; i++) {
+        shopAllStock[s + i] = D_us_801D425C[i];
+        shopAllQty[s + i] = D_us_801D415C[i];
+    }
+    shopTab = (shopTab + d + SHOP_TABS) % SHOP_TABS;
+    ShopTabShow(self);
+    g_api.PlaySfx(SFX_UI_MOVE);
+}
 #else
 #define SHOP_LABEL_X 0
 #define SHOP_OT(p) (p)
@@ -1096,6 +1239,10 @@ static void ShopGold(Primitive* prim) {
 #define SHOP_CMP_W 0x42
 #define SHOP_CELL(prim, c)
 #define SHOP_Y(prim, y) ((prim)->y0 = (y))
+#define SHOP_ROWS 7
+#define SHOP_ROW_LAST 6
+#define SHOP_PAGE_UP (PAD_L1 | PAD_L2)
+#define SHOP_PAGE_DN (PAD_R1 | PAD_R2)
 #endif
 
 // the offscreen pages' clear (isbg): transparent black, as on the PS1
@@ -1612,6 +1759,9 @@ void func_us_801B15C0(Entity* self) {
     switch (self->step) {
     case 0:
         InitializeEntity(g_EInitCommon);
+#ifdef PLATFORM_PSYZ
+        shopTab = -1; // the menu opens: the buy list starts on its first tab
+#endif
         primIndex = g_api.AllocPrimitives(PRIM_G4, 7);
         if (primIndex != -1) {
             self->flags |= FLAG_HAS_PRIMS;
@@ -2341,6 +2491,9 @@ u16 func_us_801B29C4(void) {
         }
         currentItem++;
     }
+#ifdef PLATFORM_PSYZ
+    ShopTabSort(itemCount);
+#endif
     return itemCount - 7;
 }
 
@@ -2575,6 +2728,11 @@ void func_us_801B2BE4(Entity* self) {
             self->ext.et_801B6F30.unk7E = 0;
             self->ext.et_801B6F30.unk80 = 0;
             self->ext.et_801B6F30.unk82 = 0;
+#ifdef PLATFORM_PSYZ
+            if (!self->params) {
+                ShopTabOpen(self);
+            }
+#endif
         }
         break;
 
@@ -2596,10 +2754,15 @@ void func_us_801B2BE4(Entity* self) {
         break;
 
     case 3:
+#ifdef PLATFORM_PSYZ
+        if (g_pads[0].tapped & (PAD_L1 | PAD_R1)) { // the tabs
+            ShopTabGo(self, (g_pads[0].tapped & PAD_R1) ? 1 : -1);
+        }
+#endif
         tempVar = g_pads[0].repeat;
         FntPrint("kosuu %x\n", self->ext.et_801B6F30.unk82);
         if (tempVar & PAD_DOWN) {
-            if (self->ext.et_801B6F30.unk80 < 6) {
+            if (self->ext.et_801B6F30.unk80 < SHOP_ROW_LAST) {
                 g_api.PlaySfx(SFX_UI_MOVE);
                 self->ext.et_801B6F30.unk80++;
             } else if (
@@ -2615,26 +2778,26 @@ void func_us_801B2BE4(Entity* self) {
                 g_api.PlaySfx(SFX_UI_MOVE);
                 self->ext.et_801B6F30.unk82--;
             }
-        } else if (tempVar & (PAD_R1 | PAD_R2)) {
-            if (self->ext.et_801B6F30.unk80 < 6) {
+        } else if (tempVar & SHOP_PAGE_DN) {
+            if (self->ext.et_801B6F30.unk80 < SHOP_ROW_LAST) {
                 g_api.PlaySfx(SFX_UI_MOVE);
-                self->ext.et_801B6F30.unk80 = 6;
+                self->ext.et_801B6F30.unk80 = SHOP_ROW_LAST;
             } else if (
                 self->ext.et_801B6F30.unk82 < self->ext.et_801B6F30.unk88) {
                 g_api.PlaySfx(SFX_UI_MOVE);
-                self->ext.et_801B6F30.unk82 += 7;
+                self->ext.et_801B6F30.unk82 += SHOP_ROWS;
                 if (self->ext.et_801B6F30.unk82 > self->ext.et_801B6F30.unk88) {
                     self->ext.et_801B6F30.unk82 = self->ext.et_801B6F30.unk88;
                 }
             }
-        } else if (tempVar & (PAD_L1 | PAD_L2)) {
+        } else if (tempVar & SHOP_PAGE_UP) {
             if (self->ext.et_801B6F30.unk80 > 0) {
                 g_api.PlaySfx(SFX_UI_MOVE);
                 self->ext.et_801B6F30.unk80 = 0;
             } else if (self->ext.et_801B6F30.unk82) {
                 g_api.PlaySfx(SFX_UI_MOVE);
-                if (self->ext.et_801B6F30.unk82 > 7) {
-                    self->ext.et_801B6F30.unk82 -= 7;
+                if (self->ext.et_801B6F30.unk82 > SHOP_ROWS) {
+                    self->ext.et_801B6F30.unk82 -= SHOP_ROWS;
                 } else {
                     self->ext.et_801B6F30.unk82 = 0;
                 }
@@ -2719,6 +2882,11 @@ void func_us_801B2BE4(Entity* self) {
         prim->y0 = prim->y1 = (self->ext.et_801B6F30.unk80 * 0xC) + 0x1F - SHOP_LIST_DY;
         prim->y2 = prim->y3 = prim->y0 + 0xC;
         prim->drawMode = SHOP_SEL_MODE;
+#ifdef PLATFORM_PSYZ
+        if (!SHOP_TAB_N) { // an empty tab: no row to mark
+            prim->drawMode = DRAW_HIDE;
+        }
+#endif
 
         prim = prim->next;
         if (self->ext.et_801B6F30.unk82) {
@@ -3306,11 +3474,15 @@ void func_us_801B420C(Primitive* prim, Entity* arg1) {
         } else {
 #ifdef PLATFORM_PSYZ
             // on the label column: «Не отримано» / «Отримано» under uk
+            // (an empty tab: nothing)
             j = D_us_801D425C[index] != 0;
             const char* w =
                 ShopWord(j ? SHOP_W_NOT_HAVE : SHOP_W_HAVE, 0, 0);
-            prim = func_us_801B1064(prim, SHOP_L, ShopRowY[R_NUM],
-                                    w ? w : D_us_80181674[j ? 2 : 1], 0x196);
+            if (!SHOP_EMPTY(arg1->params)) {
+                prim = func_us_801B1064(prim, SHOP_L, ShopRowY[R_NUM],
+                                        w ? w : D_us_80181674[j ? 2 : 1],
+                                        0x196);
+            }
 #else
             if (D_us_801D425C[index] != 0) {
                 prim =
@@ -4080,6 +4252,12 @@ void func_us_801B4ED4(s16 index, u16 arg1) {
     ShopItem* shopItem;
     unsigned char* unused;
 
+#ifdef PLATFORM_PSYZ
+    if (SHOP_EMPTY(arg1)) { // an empty tab: a blank bar, no icon
+        ShopDescLine("");
+        return;
+    }
+#endif
     if (arg1) {
         shopItem = &D_us_801814D8[index];
     } else {
@@ -4318,6 +4496,13 @@ void func_us_801B5068(Entity* self) {
         } else {
             prim->drawMode = DRAW_HIDE;
         }
+#ifdef PLATFORM_PSYZ
+        if (shopTabDirty && !tempEntity->params) { // another tab: reload
+            shopTabDirty = 0;
+            self->step_s = 1;
+            prim->drawMode = DRAW_HIDE; // the icon of before
+        }
+#endif
         if (!self->step_s) {
             if (self->ext.et_801B6F30.unk80 !=
                 (tempEntity->ext.et_801B6F30.unk80 +
@@ -4490,6 +4675,11 @@ void func_us_801B56E4(Entity* self) {
             if (i == 7 && !tempEntity->ext.et_801B56E4.unk84) {
                 break;
             }
+#ifdef PLATFORM_PSYZ
+            if (!tempEntity->params && index >= SHOP_TAB_N) {
+                break; // the tab's last item
+            }
+#endif
             if (tempEntity->params) {
                 shopItem = &D_us_801814D8[index];
             } else {
