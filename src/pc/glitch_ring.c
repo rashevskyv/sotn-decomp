@@ -5,8 +5,11 @@
 // the ring on the worker thread as recordings/glitch_<time>/NNNN.png, oldest
 // first, plus frames.json (the debug values, written last). The Server /ring
 // page and tools/pc/ringview.py read these folders. While the worker saves,
-// the ring takes no frames: about 13.5 ms a PNG on a desktop PC; the old PNG
-// ring measured 75-82 ms a PNG of this size on the Switch (13-17 s a save).
+// the ring takes no frames and the overlay shows "Saving frames...". Exit
+// waits for the worker (GlitchRing_Shutdown). With zlib (Switch, Linux) a PNG
+// is deflated at level 1; Windows keeps SDL_SavePNG at level 6, about 4x
+// slower. The old PNG ring measured 75-82 ms a level 6 PNG of this size on
+// the Switch.
 #include <game.h>
 #include "glitch_ring.h"
 #include "pc.h"
@@ -29,6 +32,9 @@
 #include <GLES2/gl2ext.h>
 #include <unistd.h>
 #endif
+#ifdef SOTN_ZLIB // CMakeLists.txt: zlib found (Switch portlibs, Linux)
+#include <zlib.h>
+#endif
 
 enum {
     // a frame fits 432x240 (16:9 at 240 lines), 2 bytes a pixel
@@ -36,6 +42,7 @@ enum {
     BUG_H = 240,
     PIXEL_BYTES = BUG_W * BUG_H * 4, // one RGBA8 readback
     PNG_BYTES = PIXEL_BYTES + 64 * 1024, // a PNG of a frame that does not compress
+    RAW_BYTES = BUG_H * (1 + BUG_W * 3), // PNG rows: filter byte, RGB
     BUG_SLOT = BUG_W * BUG_H * 2,
     BUG_BUDGET = 48 * 1024 * 1024, // Switch 1: under 50 MB
 };
@@ -76,7 +83,7 @@ extern int g_Lang;
 static const char* sotn_version;
 
 static Uint8* pixels; // the worker's copy of one readback
-static Uint8* png;    // one encoded frame, only while saving
+static Uint8* png;    // one encoded frame (and its PNG rows), only while saving
 
 static Uint8* bug;
 static RingRecord* bug_meta;
@@ -178,13 +185,55 @@ static bool CreateFolder(char* path, size_t size) {
     return false;
 }
 
-// The frame writer: frame i of the save, RGB565, as dir/NNNN.png. The only
-// code that knows the file format. SDL converts and compresses one frame at
-// a time (miniz deflate, level 6) into png; stdio writes it and reports a
-// short write (a full SD card), which SDL_SavePNG would not.
-static bool WriteFrame(const char* dir, unsigned i, const Uint16* px, int w,
-                       int h) {
-    char path[80];
+#ifdef SOTN_ZLIB
+static void Put32(Uint8* p, Uint32 v) {
+    p[0] = (Uint8)(v >> 24);
+    p[1] = (Uint8)(v >> 16);
+    p[2] = (Uint8)(v >> 8);
+    p[3] = (Uint8)v;
+}
+
+// A PNG chunk at p whose n data bytes are already at p + 8: the length, the
+// type and the CRC around them. Its size.
+static size_t PngChunk(Uint8* p, const char* type, Uint32 n) {
+    Put32(p, n);
+    SDL_memcpy(p + 4, type, 4);
+    Put32(p + 8 + n, (Uint32)crc32(0, p + 4, n + 4));
+    return n + 12;
+}
+
+// The frame as a PNG in png: RGB rows without a filter, deflated at level 1
+// (about 4x faster than SDL's level 6 and 5% larger on game frames; the
+// filters Sub and Up were larger). 0: failed.
+static size_t EncodePng(const Uint16* px, int w, int h) {
+    Uint8 *raw = png + PNG_BYTES, *d = raw, *p = png;
+    for (int y = 0; y < h; y++) {
+        *d++ = 0;
+        for (int x = 0; x < w; x++, d += 3) {
+            unsigned v = *px++; // 5, 6, 5 bits to 8: the top bits repeat
+            d[0] = (Uint8)((v >> 11) << 3 | v >> 13);
+            d[1] = (Uint8)(((v >> 5) & 63) << 2 | ((v >> 9) & 3));
+            d[2] = (Uint8)((v & 31) << 3 | ((v >> 2) & 7));
+        }
+    }
+    SDL_memcpy(p, "\x89PNG\r\n\x1a\n", 8);
+    p += 8;
+    Put32(p + 8, (Uint32)w);
+    Put32(p + 12, (Uint32)h);
+    SDL_memcpy(p + 16, "\x08\x02\0\0\0", 5); // 8 bits RGB, deflate, no interlace
+    p += PngChunk(p, "IHDR", 13);
+    uLongf n = PNG_BYTES - (p - png) - 24; // room for the IDAT frame and IEND
+    if (compress2(p + 8, &n, raw, (uLong)(d - raw), 1) != Z_OK) {
+        return 0;
+    }
+    p += PngChunk(p, "IDAT", (Uint32)n);
+    p += PngChunk(p, "IEND", 0);
+    return (size_t)(p - png);
+}
+#else
+// The frame as a PNG in png: SDL converts it to RGBA and deflates it at
+// level 6 (miniz). 0: failed.
+static size_t EncodePng(const Uint16* px, int w, int h) {
     SDL_Surface* s =
         SDL_CreateSurfaceFrom(w, h, SDL_PIXELFORMAT_RGB565, (void*)px, w * 2);
     SDL_IOStream* io = SDL_IOFromMem(png, PNG_BYTES);
@@ -194,7 +243,19 @@ static bool WriteFrame(const char* dir, unsigned i, const Uint16* px, int w,
         SDL_CloseIO(io);
     }
     SDL_DestroySurface(s);
-    if (!ok || bytes <= 0 || bytes >= PNG_BYTES) {
+    return ok && bytes > 0 && bytes < PNG_BYTES ? (size_t)bytes : 0;
+}
+#endif
+
+// The frame writer: frame i of the save, RGB565, as dir/NNNN.png. The only
+// code that knows the file format. One frame at a time is encoded into png;
+// stdio writes it and reports a short write (a full SD card), which
+// SDL_SavePNG would not.
+static bool WriteFrame(const char* dir, unsigned i, const Uint16* px, int w,
+                       int h) {
+    char path[80];
+    size_t bytes = EncodePng(px, w, h);
+    if (!bytes) {
         return false;
     }
     snprintf(path, sizeof(path), "%s/%04u.png", dir, i);
@@ -202,7 +263,7 @@ static bool WriteFrame(const char* dir, unsigned i, const Uint16* px, int w,
     if (!f) {
         return false;
     }
-    ok = fwrite(png, 1, (size_t)bytes, f) == (size_t)bytes;
+    bool ok = fwrite(png, 1, bytes, f) == bytes;
     return fclose(f) == 0 && ok;
 }
 
@@ -285,7 +346,7 @@ static void Save(void) {
     if (!bug_count) {
         return;
     }
-    png = malloc(PNG_BYTES);
+    png = malloc(PNG_BYTES + RAW_BYTES);
     if (png && CreateFolder(dir, sizeof(dir))) {
         for (; written < bug_count; written++) {
             unsigned at = (bug_oldest + written) % bug_slots;
@@ -735,7 +796,12 @@ static void ShowNotice(const char* message, int word) {
     notice_until = SDL_GetTicks() + 4500;
 }
 
+// "Saving frames..." until the worker is done, then the result for 4.5 s.
 const GlitchNotice* GlitchRing_Notice(void) {
+    static const GlitchNotice busy = {"Saving frames...", GLITCH_W_SAVING, 0, ""};
+    if (saving || save_pending) {
+        return &busy;
+    }
     return SDL_GetTicks() < notice_until ? &notice : NULL;
 }
 

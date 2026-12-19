@@ -24,6 +24,7 @@ enum {
     GLITCH_W_NONE,
     GLITCH_W_FAILED,
     GLITCH_W_UNAVAILABLE,
+    GLITCH_W_SAVING = 739, // the worker is saving (736-738: hints, spells)
 };
 
 // The overlay uses the brief save result after the worker finishes.

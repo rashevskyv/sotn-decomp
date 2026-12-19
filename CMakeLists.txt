@@ -3137,6 +3137,19 @@ if(NOT MSVC)
 endif()
 target_link_libraries(${PROJECT_NAME} PRIVATE sotn_vorbis)
 
+# The glitch ring (src/pc/glitch_ring.c) deflates its PNGs at level 1 with
+# zlib: the Switch portlib switch-zlib, the system zlib on Linux. The Windows
+# toolchain has none: SDL_SavePNG (level 6) stays there.
+if(NOT WIN32)
+    set(ZLIB_USE_STATIC_LIBS ON) # libz.a: no new shared library on Linux
+    find_package(ZLIB)
+    if(ZLIB_FOUND)
+        target_link_libraries(${PROJECT_NAME} PRIVATE ZLIB::ZLIB)
+        set_property(SOURCE src/pc/glitch_ring.c APPEND PROPERTY
+            COMPILE_DEFINITIONS SOTN_ZLIB)
+    endif()
+endif()
+
 if(NOT CMAKE_CROSSCOMPILING)
     add_executable(preflight_test EXCLUDE_FROM_ALL
         src/pc/preflight_test.c src/pc/preflight.c)
