@@ -833,6 +833,8 @@ enum {
     SHOP_W_BEST = 76, // the bestiary: + the D_us_801818C0 index, 87 "None"
     SHOP_W_ELEM = 88, // the bestiary: + the D_us_8018187C index (11 words)
     SHOP_W_NO_DROPS = 99, // the bestiary: «Здобичі немає»
+    SHOP_W_TAB = 100,     // the buy list's tab names (4 words)
+    SHOP_W_EMPTY = 104,   // the buy list of an empty tab
 };
 
 // uk: a PORT word as shop cells (the 8x8 sheet), with a space and a digit
@@ -841,7 +843,7 @@ enum {
 // words 0..5 (Attack .. Luck, PortWord) are there under en too. Four
 // buffers: a few words may be live at once.
 static const char* ShopWord(int index, int n, int digit) {
-    static char bufs[4][24];
+    static char bufs[4][40];
     static int k;
     const u8* w = (const u8*)(index < 6 ? PortWord(index) : Lang_Port(index));
     char* out;
@@ -851,14 +853,14 @@ static const char* ShopWord(int index, int n, int digit) {
         return NULL;
     }
     out = bufs[k++ & 3];
-    for (i = 0; i < 20 && w[i] != 0xFF; i++) {
+    for (i = 0; i < 34 && w[i] != 0xFF; i++) { // 34: the empty tab's line
         out[i] = w[i];
     }
     if (digit) {
         out[i++] = CH(' ');
         out[i++] = CH('0') + digit;
     }
-    for (; i < n && i < 22; i++) {
+    for (; i < n && i < 38; i++) {
         out[i] = CH(' ');
     }
     if (!n) {
@@ -1093,7 +1095,16 @@ static void ShopGold(Primitive* prim) {
 // item stays selectable (its slot 0 has no count: nothing to buy). The tab
 // shown stays while the Librarian's menu is open.
 #define SHOP_TABS 4
-#define SHOP_ROWS 7 // the rows of the list window
+// The tab strip takes the list window's first row (the window cannot grow:
+// the room's clip starts at row 20, the compare window is under it): the
+// buy list shows its rows SHOP_TAB_DY lower, 6 of them (stock 7). The sell
+// list keeps its 7.
+#define SHOP_ROWS 6
+#define SHOP_TAB_DY 12
+// the strip's cell y on screen: the stock first row (page y 16)
+#define SHOP_TAB_Y (16 + 0x1E - SHOP_LIST_DY - 0xD)
+#define SHOP_TOP_N 80 // the drawer's prims for the strip and the empty line
+#define SHOP_TOP_OT 0x1FD // over the list window and its content
 static ShopItem shopAll[64];
 static u32 shopAllStock[64];
 static u32 shopAllQty[64];
@@ -1240,6 +1251,7 @@ static void ShopTabGo(Entity* self, s32 d) {
 #define SHOP_CELL(prim, c)
 #define SHOP_Y(prim, y) ((prim)->y0 = (y))
 #define SHOP_ROWS 7
+#define SHOP_TAB_DY 0
 #define SHOP_ROW_LAST 6
 #define SHOP_PAGE_UP (PAD_L1 | PAD_L2)
 #define SHOP_PAGE_DN (PAD_R1 | PAD_R2)
@@ -2572,6 +2584,12 @@ void func_us_801B2BE4(Entity* self) {
                     prim->x0 = prim->x1 = prim->x2 = prim->x3 = 0x80;
                     prim->y0 = prim->y1 = 0x1E - SHOP_LIST_DY;
                     prim->y2 = prim->y3 = 0x72 - SHOP_LIST_DY;
+#ifdef PLATFORM_PSYZ
+                    if (!self->params) { // the rows under the tab strip
+                        prim->y0 = prim->y1 = prim->y0 + SHOP_TAB_DY;
+                        prim->v2 = prim->v3 = prim->v2 - SHOP_TAB_DY;
+                    }
+#endif
                     prim->priority = 0x1FC;
                     prim->drawMode = DRAW_HIDE;
                 } else if (i == 10) {
@@ -2879,7 +2897,7 @@ void func_us_801B2BE4(Entity* self) {
         for (i = 0; i < 10; i++) {
             prim = prim->next;
         }
-        prim->y0 = prim->y1 = (self->ext.et_801B6F30.unk80 * 0xC) + 0x1F - SHOP_LIST_DY;
+        prim->y0 = prim->y1 = (self->ext.et_801B6F30.unk80 * 0xC) + 0x1F - SHOP_LIST_DY + SHOP_TAB_DY;
         prim->y2 = prim->y3 = prim->y0 + 0xC;
         prim->drawMode = SHOP_SEL_MODE;
 #ifdef PLATFORM_PSYZ
@@ -4583,6 +4601,77 @@ static const char* D_us_801816B0[] = {
     _S("Magic scroll 3"), _S("Magic scroll 4"), _S("Magic scroll 5")};
 #endif
 
+#ifdef PLATFORM_PSYZ
+// a cell string's cells (FF 00 end; FF c is the one cell c)
+static s32 ShopCells(const char* s) {
+    s32 n = 0;
+
+    for (; (u8)s[0] != 0xFF || s[1]; s++, n++) {
+        if ((u8)s[0] == 0xFF) {
+            s++;
+        }
+    }
+    return n;
+}
+
+static const char* ShopTabName(s32 t) {
+    static const char* en[] = {
+        _S("Items"), _S("Weapons"), _S("Armor"), _S("Other")};
+    const char* w = ShopWord(SHOP_W_TAB + t, 0, 0);
+
+    return w ? w : en[t];
+}
+
+// The tab strip on the list window's first row (screen prims: the first
+// SHOP_TOP_N of the drawer's after its 2 draw areas): the 4 tab names
+// centred on the window, the tab shown in gold, the others white, a tab
+// with no item grey; the L1 and R1 marks at the ends (16:9 only: 4:3 has no
+// room). An empty tab: its line in the middle of the rows. Shown while the
+// buy list is open (list steps 3, 4). Returns the drawer's first row prim.
+static Primitive* ShopTop(Entity* list, Primitive* prim) {
+    static const char* none = _S("Nothing for sale here");
+    Primitive* end = prim;
+    Primitive* p;
+    const char* s;
+    s32 i, w, x, gap = SHOP_G ? 12 : 8;
+
+    for (i = 0; i < SHOP_TOP_N; i++) {
+        end = end->next;
+    }
+    if (!list->params && (list->step == 3 || list->step == 4)) {
+        for (w = -gap, i = 0; i < SHOP_TABS; i++) {
+            w += ShopCells(ShopTabName(i)) * 8 + gap;
+        }
+        x = 0x80 - w / 2;
+        if (SHOP_G) { // the marks' tops on the cells' tops
+            PortMenu_Mark(x - 6 - 15, SHOP_TAB_Y - SHOP_FONT_DY - 2, 5);
+            PortMenu_Mark(x + w + 6, SHOP_TAB_Y - SHOP_FONT_DY - 2, 6);
+        }
+        for (i = 0; i < SHOP_TABS; i++) {
+            s = ShopTabName(i);
+            p = prim;
+            prim = func_us_801B1064(prim, x, SHOP_TAB_Y, s, 0x196);
+            for (; p != prim; p = p->next) {
+                ShopTint(p, i == shopTab   ? TINT_GOLD
+                            : shopTabN[i] ? 0x808080
+                                          : 0x404040);
+            }
+            x += ShopCells(s) * 8 + gap;
+        }
+        if (!SHOP_TAB_N) {
+            s = ShopWord(SHOP_W_EMPTY, 0, 0);
+            s = s ? s : none;
+            prim = func_us_801B1064(prim, 0x80 - ShopCells(s) * 4,
+                                    SHOP_TAB_Y + SHOP_TAB_DY * 3, s, 0x196);
+        }
+    }
+    for (; prim != end && prim; prim = prim->next) {
+        prim->drawMode = DRAW_HIDE;
+    }
+    return end;
+}
+#endif
+
 void func_us_801B56E4(Entity* self) {
     Entity* tempEntity;
     s32 primIndex;
@@ -4606,7 +4695,11 @@ void func_us_801B56E4(Entity* self) {
     tempEntity = self - 3;
     switch (self->step) {
     case 0:
+#ifdef PLATFORM_PSYZ
+        primIndex = g_api.AllocPrimitives(PRIM_SPRT, 0x13A + SHOP_TOP_N);
+#else
         primIndex = g_api.AllocPrimitives(PRIM_SPRT, 0x13A);
+#endif
         if (primIndex != -1) {
             InitializeEntity(g_EInitCommon);
             i = 0;
@@ -4651,6 +4744,13 @@ void func_us_801B56E4(Entity* self) {
                 prim->drawMode = DRAW_HIDE;
                 prim = prim->next;
             }
+#ifdef PLATFORM_PSYZ
+            prim = g_PrimBuf[primIndex].next->next;
+            for (i = 0; i < SHOP_TOP_N; i++) { // ShopTop: on screen
+                prim->priority = SHOP_TOP_OT;
+                prim = prim->next;
+            }
+#endif
         }
         break;
 
@@ -4669,6 +4769,9 @@ void func_us_801B56E4(Entity* self) {
         prim = &g_PrimBuf[self->primIndex];
         prim = prim->next;
         prim = prim->next;
+#ifdef PLATFORM_PSYZ
+        prim = ShopTop(tempEntity, prim);
+#endif
         index = tempEntity->ext.et_801B56E4.unk82;
         posY = 16;
         for (i = 0; i < 8; i++) {
@@ -4806,6 +4909,9 @@ void func_us_801B56E4(Entity* self) {
         prim = &g_PrimBuf[self->primIndex];
         prim = prim->next;
         prim = prim->next;
+#ifdef PLATFORM_PSYZ
+        prim = ShopTop(tempEntity, prim); // the sell list: hidden
+#endif
         index = tempEntity->ext.et_801B56E4.unk82;
         posY = 0x10;
         for (i = 0; i < 7; i++) {
