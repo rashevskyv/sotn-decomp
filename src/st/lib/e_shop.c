@@ -3180,6 +3180,10 @@ static void ShopResults(Primitive* prim, const u16* stats, s32 hide) {
             } else if (i < 7 && !(p->drawMode & DRAW_HIDE)) {
                 p->x0 = x;
                 x += 8;
+                // the result is blue above the value before, red below it
+                if (s[1] != s[0]) {
+                    ShopTint(p, s[1] > s[0] ? TINT_BONUS_UP : TINT_BONUS_DOWN);
+                }
             }
         }
     }
