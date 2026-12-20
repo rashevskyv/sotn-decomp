@@ -171,7 +171,7 @@ static FILE* Open(const char* path, const char* mode) {
 
 static void CheckSaved(const char* path, const FixtureKey* fixture, int changed,
                        const char* override) {
-    char line[256];
+    char line[1024];
     const FixtureKey* next = fixture;
     FILE* file = Open(path, "r");
     while (fgets(line, sizeof(line), file)) {
@@ -471,7 +471,7 @@ int main(int argc, char** argv) {
         g_Cheat.character = CHEAT_CHAR_RICHTER;
         PortIni_Save();
         assert(g_Cheat.character == CHEAT_CHAR_RICHTER);
-        char line[256];
+        char line[1024];
         int savedMax = 0;
         FILE* saved = Open(path, "r");
         while (fgets(line, sizeof(line), saved)) {
