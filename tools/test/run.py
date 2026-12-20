@@ -1213,7 +1213,7 @@ def menu_bad_files():
         "version 2": good.replace(b'"version": 1', b'"version": 2'),
         "label number": good.replace(b'"label": "Scale"', b'"label": 5'),
         "rows array": good.replace(b'"rows": {', b'"rows": [', 1),
-        "many tokens": b'{"version":1,"x":[' + b",".join([b"1"] * 3000) + b"]}",
+        "many tokens": b'{"version":1,"x":[' + b",".join([b"1"] * 5000) + b"]}",
         # it keeps the defaults of the built-in file: only the menu is refused
         "no top rows": menu_text(dict(json.loads(good), categories=[{"id": "top", "rows": []}], rows={})),
         "trailing text": good + b" {}",
