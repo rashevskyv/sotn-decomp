@@ -6,6 +6,11 @@
 #include <stdint.h>
 
 enum { EQS_MANUAL, EQS_TYPE, EQS_NAME, EQS_ATTACK, EQS_DEFENSE };
+// mode | EQS_REVERSE: the ranked items the other way round (Name from Z,
+// Attack and Defense from the lowest, Type from the last category); the
+// groups a key does not rank (hand Attack: shields, food, medicine; hand
+// Defense: the categories of 0) stay last, in their order
+#define EQS_REVERSE 0x10
 enum { EQS_CELL_ITEM, EQS_CELL_HEADER, EQS_CELL_PAD };
 // Hand categories are keys 0..10. Other keys label stat buckets.
 enum { EQS_POSITIVE = 98, EQS_NEGATIVE, EQS_BUCKET };

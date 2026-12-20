@@ -65,6 +65,24 @@ int main(void) {
     assert(view.group[6] == EQS_NEGATIVE && pos[8] == 2 && pos[9] == 6);
     assert(view.group[10] == 0 && view.group[14] == 6 && view.group[18] == 10);
     CheckCells(rows, 8);
+
+    // Reversed: the ranked groups turn round, shields, food, medicine and the
+    // categories of 0 defense stay last; equal scores keep the id order.
+    const int rev = EQS_REVERSE;
+    assert(Eqs_Build(EQS_ATTACK | rev, true, rows, 8, order, pos, &view));
+    assert(view.group[2] == EQS_NEGATIVE && pos[4] == 0);
+    assert(view.group[6] == 200 && pos[8] == 2);
+    assert(view.group[10] == 9 && view.group[14] == 6 && view.group[18] == 10);
+    CheckCells(rows, 8);
+    assert(Eqs_Build(EQS_DEFENSE | rev, true, rows, 8, order, pos, &view));
+    assert(view.group[2] == EQS_NEGATIVE && pos[4] == 6 && pos[5] == 2);
+    assert(view.group[6] == EQS_POSITIVE && pos[8] == 4);
+    assert(view.group[10] == 0 && view.group[14] == 6 && view.group[18] == 10);
+    CheckCells(rows, 8);
+    assert(Eqs_Build(EQS_TYPE | rev, true, rows, 8, order, pos, &view));
+    assert(view.group[2] == 10 && pos[4] == 5 && view.group[14] == 0);
+    assert(view.group[18] == 9 && pos[20] == 6 && pos[21] == 4);
+    CheckCells(rows, 8);
     assert(memcmp(rows, original, sizeof(rows)) == 0);
 
     EqsRow body[] = {
@@ -80,6 +98,11 @@ int main(void) {
     assert(view.group[2] == 110 && view.group[6] == 100);
     assert(Eqs_Build(EQS_NAME, false, body, 4, NULL, pos, &view) == 5);
     assert(pos[2] == 2 && pos[3] == 3 && pos[4] == 1);
+    assert(Eqs_Build(EQS_DEFENSE | rev, false, body, 4, NULL, pos, &view));
+    assert(view.group[2] == EQS_NEGATIVE && view.group[6] == 110 &&
+           view.group[10] == 120);
+    assert(Eqs_Build(EQS_NAME | rev, false, body, 4, NULL, pos, &view) == 5);
+    assert(pos[2] == 1 && pos[3] == 3 && pos[4] == 2);
 
     // "Iron ball", "iron Shield", "Iron": a space cell must not stop the sort.
     body[1].name = "\x29\x52\x4F\x4E\x00\x42\x41\x4C\x4C\xFF";
@@ -87,6 +110,8 @@ int main(void) {
     body[3].name = "\x29\x52\x4F\x4E\xFF";
     assert(Eqs_Build(EQS_NAME, false, body, 4, NULL, pos, &view) == 5);
     assert(pos[2] == 3 && pos[3] == 1 && pos[4] == 2);
+    assert(Eqs_Build(EQS_NAME | rev, false, body, 4, NULL, pos, &view) == 5);
+    assert(pos[2] == 2 && pos[3] == 1 && pos[4] == 3);
     assert(Eqs_Build(EQS_DEFENSE, false, body, 2, NULL, pos, &view) == 4);
     assert(view.kind[2] == EQS_CELL_ITEM && view.kind[3] == EQS_CELL_PAD);
     assert(Eqs_Build(EQS_DEFENSE, false, body, 1, NULL, pos, &view) == 1);
@@ -98,6 +123,8 @@ int main(void) {
     }
     for (int mode = EQS_TYPE; mode <= EQS_DEFENSE; mode++) {
         assert(Eqs_Build(mode, true, full, 173, order, pos, &view));
+        CheckCells(full, 173);
+        assert(Eqs_Build(mode | rev, true, full, 173, order, pos, &view));
         CheckCells(full, 173);
     }
     pos[0] = -1;

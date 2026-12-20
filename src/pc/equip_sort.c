@@ -8,6 +8,7 @@ typedef struct {
     const EqsRow* row;
     const char* name;
     int group, priority, score;
+    int sign; // -1: a ranked item of a reversed sort
 } SortItem;
 
 static int FoldCell(unsigned char cell) {
@@ -31,25 +32,29 @@ static int CompareNames(const char* a, const char* b) {
 static int CompareItems(const void* av, const void* bv) {
     const SortItem* a = av;
     const SortItem* b = bv;
+    // An unranked group (sign 1) has a priority above every ranked one, so
+    // a ranked item and an unranked one compare in the stock order.
+    const int sign = a->sign == b->sign ? a->sign : 1;
     if (a->priority != b->priority) {
-        return a->priority - b->priority;
+        return sign * (a->priority - b->priority);
     }
     if (a->name && b->name) {
         int order = CompareNames(a->name, b->name);
         if (order) {
-            return order;
+            return sign * order;
         }
     }
     if (a->score != b->score) {
-        return b->score - a->score;
+        return sign * (b->score - a->score);
     }
     return a->row->id - b->row->id;
 }
 
 static SortItem SortKey(int mode, bool hand, const EqsRow* row,
                         const int* priority) {
-    SortItem item = {.row = row};
+    SortItem item = {.row = row, .sign = mode & EQS_REVERSE ? -1 : 1};
     int cat = row->cat;
+    mode &= ~EQS_REVERSE;
     if (mode == EQS_NAME) {
         item.name = row->name;
         item.score = row->name ? 0 : -row->nameRank;
@@ -62,12 +67,14 @@ static SortItem SortKey(int mode, bool hand, const EqsRow* row,
         item.group = cat;
         item.priority = 1 + (cat == CAT_SHIELD ? 0 : cat == CAT_FOOD ? 1 : 2);
         item.score = row->atk;
+        item.sign = 1;
     } else if (hand && mode == EQS_DEFENSE) {
         item.score = row->def;
         item.group = row->def > 0 ? EQS_POSITIVE
                      : row->def < 0 ? EQS_NEGATIVE : cat;
         item.priority = row->def > 0 ? 0
                         : row->def < 0 ? 1 : 2 + priority[cat];
+        item.sign = row->def ? item.sign : 1;
     } else {
         item.score = mode == EQS_ATTACK ? row->atk : row->def;
         int low = hand && item.score >= 100 ? 100 : item.score / 10 * 10;
@@ -86,6 +93,8 @@ static void AddCell(EqsView* out, int32_t* pos, int kind, int group, int item) {
 int Eqs_Build(int mode, bool hand, const EqsRow* rows, int nRows,
               const int32_t* catOrder, int32_t* pos, EqsView* out) {
     out->n = 0;
+    const int reverse = mode & EQS_REVERSE;
+    mode &= ~EQS_REVERSE;
     if (mode < EQS_TYPE || mode > EQS_DEFENSE || (!hand && mode == EQS_TYPE) ||
         nRows < 1 || nRows > EQS_MAX_CELLS) {
         return 0;
@@ -112,7 +121,7 @@ int Eqs_Build(int mode, bool hand, const EqsRow* rows, int nRows,
             if (hand && row->cat >= CAT_COUNT) {
                 return 0;
             }
-            items[n++] = SortKey(mode, hand, row, priority);
+            items[n++] = SortKey(mode | reverse, hand, row, priority);
         }
     }
     if (pinned < 0) {

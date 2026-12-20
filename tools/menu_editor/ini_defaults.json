@@ -827,6 +827,28 @@
    "denied": false
   },
   {
+   "key": "equip_sort_hand_reverse",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Reverse the hand list sort: Name from Z, Attack and Defense from the lowest, Type from the last category. R3 on the Equip screen flips it; Select and a new sort reset it.",
+   "denied": false
+  },
+  {
+   "key": "equip_sort_body_reverse",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Reverse the body list sort: Name from Z, Attack and Defense from the lowest. R3 on the Equip screen flips it; Select and a new sort reset it.",
+   "denied": false
+  },
+  {
    "key": "dialogue_skip",
    "type": "int",
    "min": 0,
