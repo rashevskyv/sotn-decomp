@@ -121,7 +121,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `music_files` | int | `0` | 0–1 | Read the legacy music_source setting as 0 for original or 1 for enhanced. The game reads this key and omits it when saving. |
 | `room_stitch` | int | `0` | 0–2 | Join side-by-side rooms of the same height into one wide room. 1 joins only the pairs of the list (built-in pairs and stitch_pairs.json next to sotn.ini), 2 tries every pair the stage data allows (a test). |
 | `room_edge_fade` | int | `1` | 0–1 | Fade wide room edges to black instead of drawing the older edge fill. |
-| `room_edge` | int | `0` | 0–2 | Fill the wide screen beside a room narrower than the screen. 0 is black (room_edge_fade decides the old look), 1 continues the room's own edge tiles into darkness, 2 shows the darkened next room where it uses the same tiles and otherwise as 1. |
+| `room_edge` | int | `0` | 0–3 | Fill the wide screen beside a room narrower than the screen. 0 is black (room_edge_fade decides the old look), 1 continues the room's own edge tiles into darkness, 2 shows the darkened next room where it uses the same tiles and otherwise as 1, 3 shows the next room undarkened to the screen edge where its art joins the room (a table of map rows) and otherwise as 1. |
 | `elevator_front_ornaments` | int | `1` | 0–1 | Draw the Alchemy Laboratory elevator lattice in front of the lift and player. |
 | `hud_liquid_motion` | int | `1` | 0–1 | Animate the hearts liquid in the HUD. |
 | `glass_fx` | int | `1` | 0–1 | Draw the Marble Gallery clock glass with reflected windows, dirt and moving glare. 0 shows the original glass sprites. |

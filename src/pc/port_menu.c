@@ -3945,14 +3945,16 @@ static void ValJpCards(char* line, int it) {
                                          : "Japanese");
 }
 
-// room_edge: words 182..184 (ua_port.json, es_port.json)
+// room_edge: words 182..185 (ua_port.json, es_port.json)
 static void ValRoomEdge(char* line, int it) {
     (void)it;
     AddValue(line,
-             g_RoomEdge == 2   ? 184
+             g_RoomEdge == 3   ? 185
+             : g_RoomEdge == 2 ? 184
              : g_RoomEdge == 1 ? 183
                                : 182,
-             g_RoomEdge == 2   ? "Neighbours"
+             g_RoomEdge == 3   ? "Seamless"
+             : g_RoomEdge == 2 ? "Neighbours"
              : g_RoomEdge == 1 ? "Hybrid"
                                : "Black");
 }

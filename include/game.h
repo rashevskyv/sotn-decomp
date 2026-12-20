@@ -1268,7 +1268,9 @@ extern int g_SkipCdRooms, g_ShowLoadingText;
 extern int g_RoomEdgeFade;
 // sotn.ini room_edge: 0 (default) the cover above; 1 the room's own edge
 // columns mirrored into the side strips, darkened; 2 the next room there
-// where it shares the tile set, else as 1 (4CE2C.c, port menu Display).
+// where it shares the tile set, else as 1; 3 the next room undarkened where
+// a table says its art joins (edge_fill_table.h), else as 1 (4CE2C.c, port
+// menu Display).
 extern int g_RoomEdge;
 // sotn.ini elevator_front_ornaments = 1 (default): the gold lattice tiles
 // around the NZ0 elevator shaft draw in front of the elevator, its chain and

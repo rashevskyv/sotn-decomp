@@ -232,7 +232,8 @@ static inline int Wide_ThroneDark(int x, int m) {
     return THRONE_VIGNETTE_DARK * (w * w - (w - x) * (w - x)) / (w * w);
 }
 
-// Room edge strips (sotn.ini room_edge 1 hybrid, 2 neighbours; 4CE2C.c):
+// Room edge strips (sotn.ini room_edge 1 hybrid, 2 neighbours, 3 seamless
+// neighbours; 4CE2C.c):
 // the side strip past a left or right room edge shows tiles, darkened by
 // Wide_EdgeDark. The owner tunes these.
 #define ROOM_EDGE_STRIP 96        // px past the edge with tiles; black after
@@ -266,6 +267,35 @@ static inline int Wide_EdgeDark(int x, int seam, int dark, int feather) {
 static inline int Wide_EdgeFadeIn(int d, int level) {
     level = level < 0 ? 0 : level > ROOM_EDGE_FADE ? ROOM_EDGE_FADE : level;
     return 255 - (255 - d) * level / ROOM_EDGE_FADE;
+}
+
+// room_edge 3 (seamless neighbours, edge_fill_table.h): the strip of each
+// map row band of a room one cell wide has the class of its table row.
+#define ROOM_EDGE_NEAR_DARK 102   // 40%: a NEAR next room after the feather
+#define ROOM_EDGE_NEAR_FEATHER 16 // px from the seam (no darkening) to it
+
+// The darkening of a band of class cls (EDGE_FILL_*: 0 none, 1 NEAR, 2
+// SEAMLESS, flag 4 NEAR at a row junction only): 0 for none (SEAMLESS and
+// the junction flag), else 1 and the dark and feather of Wide_EdgeDark
+// with seam 0 (NEAR soft, the rest as room_edge 1).
+static inline int Wide_EdgeBand(int cls, int* dark, int* feather) {
+    if (cls == 2 || (cls & 4)) {
+        return 0;
+    }
+    *dark = cls == 1 ? ROOM_EDGE_NEAR_DARK : ROOM_EDGE_HYB_DARK;
+    *feather = cls == 1 ? ROOM_EDGE_NEAR_FEATHER : ROOM_EDGE_HYB_FEATHER;
+    return 1;
+}
+
+// Screen rows ya..yb of the map row bands k..j - 1 of a room n bands high,
+// band 0 at screen y oy: 256 px a band, the first and last band out to
+// y0 and y1 (the rows the strip quads cover), all inside y0..y1.
+static inline void Wide_EdgeBandY(int k, int j, int n, int oy, int y0, int y1,
+                                  int* ya, int* yb) {
+    *ya = k > 0 ? oy + k * 256 : y0;
+    *yb = j < n ? oy + j * 256 : y1;
+    *ya = *ya < y0 ? y0 : *ya > y1 ? y1 : *ya;
+    *yb = *yb < y0 ? y0 : *yb > y1 ? y1 : *yb;
 }
 
 // The hybrid strip: the layout column for cell tx outside a layer row of w

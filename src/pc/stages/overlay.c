@@ -53,6 +53,9 @@ static const char* StageModule(const char* name) {
 
 static PsyzModule CurrentStageOverlay;
 s32 g_StageMusicId;
+// the loaded stage module ("no0" or "no0_sat"): the key of the room_edge 3
+// table (4CE2C.c, edge_fill_table.h), as the room numbers differ
+char g_StageModule[16];
 bool LoadStageOverlay(const char* name, Overlay* o) {
     const char* module = name;
 #ifdef ENABLE_SATURN_STAGES
@@ -64,9 +67,11 @@ bool LoadStageOverlay(const char* name, Overlay* o) {
     g_StageMusicId = 0;                   // and its music
     Music_SaturnStageEntry(
         !strcmp(name, "stage16"), !strcmp(name, "lib"), D_80097C98 == 6);
+    g_StageModule[0] = '\0';
     if (!LoadOverlay(&CurrentStageOverlay, module, o)) {
         return false;
     }
+    strncpy(g_StageModule, module, sizeof(g_StageModule) - 1);
     // the module: the _sat room table has other room numbers
     RoomStitch_HookOverlay(module, o);
     SpawnPoint_HookOverlay(o);

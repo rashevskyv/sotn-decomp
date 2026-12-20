@@ -36,6 +36,7 @@ typedef struct {
 } TilemapRenderer;
 
 #ifdef PLATFORM_PSYZ
+#include "../pc/edge_fill_table.h"
 #include "../pc/room_stitch.h"
 #include "../pc/wide.h"
 #include <math.h>
@@ -104,6 +105,16 @@ typedef struct {
 
 static s32 s_NextCells[2]; // fg cells of the next room, left and right
 
+// room_edge 3: the class (edge_fill_table.h) of each map row band of the
+// left and right strip, and the bands where the next room drew fg cells.
+// A band with a class but no such cell (a boss room, a stitched or changed
+// neighbour) darkens as room_edge 1. A room taller than EDGE_BANDS cells
+// keeps room_edge 1 below them (the tallest one cell wide room has 11).
+#define EDGE_BANDS 16
+extern char g_StageModule[]; // the loaded stage module (stages/overlay.c)
+static u8 s_FillClass[2][EDGE_BANDS];
+static u32 s_FillDrawn[2];
+
 static bool OnCells(const LayerDef* l, const RoomHeader* room) {
     return l && l->tileDef && l->rect.left == room->left &&
            l->rect.top == room->top && l->rect.right == room->right &&
@@ -156,6 +167,14 @@ static s32 NextRoomTile(TilemapRenderer* r, s32 bg, s32 tx, s32 ty,
     return n->layout[ty * n->w + tx];
 }
 
+// room_edge 3, the junction rule: an empty tile in the first or last tile
+// row of the next room (the rows a room one cell high leaves empty, where
+// a taller room has art) takes the room's own edge tiles (as room_edge 1)
+static bool JunctionHole(s32 tile, s32 ty, const NextRoom* n) {
+    ty -= n->oy;
+    return tile == 0 && (ty == 0 || ty == n->h - 1);
+}
+
 // No next room around a boss fight: its doors are shut, and the next room
 // in the margin is a picture the fight never shows (RNZ1 room 0: grey
 // frames and red brick by the purple room of the Darkwing Bat). The margin
@@ -193,8 +212,32 @@ static s32 RoomEdgeSide(s32 side) {
 static s32 RoomEdgeFade(s32 side) {
     return !s_EdgeMode && g_RoomEdgeFade && RoomEdgeSide(side);
 }
-// room_edge 1, 2: tiles in the side strip past a room edge (Wide_EdgeDark)
+// room_edge 1..3: tiles in the side strip past a room edge (Wide_EdgeDark)
 static s32 RoomEdgeStrip(s32 side) { return s_EdgeMode && RoomEdgeSide(side); }
+
+// room_edge 3: the table class of each band of a room one map cell wide.
+// A stitched room (room_stitch) is wider: no class, its own fill.
+static void EdgeFillBands(void) {
+    s32 side, k;
+
+    memset(s_FillClass, 0, sizeof(s_FillClass));
+    if (s_EdgeMode != 3 || g_Tilemap.hSize != 1 ||
+        g_LastRoom.stage != (s32)g_StageId) {
+        return;
+    }
+    for (side = 0; side < 2; side++) {
+        for (k = 0; k < g_Tilemap.vSize && k < EDGE_BANDS; k++) {
+            s_FillClass[side][k] = EdgeFill_Class(
+                g_StageModule, g_LastRoom.room, side, g_Tilemap.top + k);
+        }
+    }
+}
+
+// the band of a cell at screen y0 (the fg map row of its middle), or -1
+static s32 FillBand(TilemapRenderer* r, s32 y0) {
+    s32 k = (y0 + TILE_SIZE / 2 - r->y + g_Tilemap.scrollY.i.hi) >> 8;
+    return k >= 0 && k < EDGE_BANDS ? k : -1;
+}
 
 // The cells of the wide view outside the room (or layer). The loops below
 // skip them, as on the PS1. bg 0 is the foreground, 1 is bg layer 0: those
@@ -210,7 +253,7 @@ static s32 RoomEdgeStrip(s32 side) { return s_EdgeMode && RoomEdgeSide(side); }
 static void ApronPass(TilemapRenderer* r, SPRT_16* sp16, s32 bg, u16* layout,
                       s32 startTx, s32 startTy, s32 subX, s32 subY,
                       bool repeatEdges) {
-    s32 i, j, tx, ty, x0, y0, in, flip, pass, page, next;
+    s32 i, j, tx, ty, x0, y0, in, flip, pass, page, next, band, fill;
     bool throne = Wide_St0Throne();
     s32 patched = bg <= 1 && Apron_Has(bg);
     // bg layer 0 shows the next room only on the room grid (see NextRoom)
@@ -226,7 +269,8 @@ static void ApronPass(TilemapRenderer* r, SPRT_16* sp16, s32 bg, u16* layout,
     u32 slots;
     u16 tile, clut, *row;
     // room_edge_fade: no cell past a left or right room edge (screen x);
-    // room_edge 1, 2: none past the strip of ROOM_EDGE_STRIP px there
+    // room_edge 1..3: none past the strip of ROOM_EDGE_STRIP px there (3:
+    // a SEAMLESS or junction-only NEAR band goes on to the screen edge)
     s32 edge0 = r->x - g_Tilemap.scrollX.i.hi;
     s32 edge1 = edge0 + g_Tilemap.hSize * 256;
     s32 wall0 = throne             ? -0x7FFF
@@ -243,6 +287,7 @@ static void ApronPass(TilemapRenderer* r, SPRT_16* sp16, s32 bg, u16* layout,
     }
     if (bg == 0) {
         s_NextCells[0] = s_NextCells[1] = 0;
+        s_FillDrawn[0] = s_FillDrawn[1] = 0;
     }
     for (pass = throne ? 1 : 0; pass < (throne ? 2 : 4); pass++) {
         slots = 0;
@@ -254,7 +299,14 @@ static void ApronPass(TilemapRenderer* r, SPRT_16* sp16, s32 bg, u16* layout,
             for (j = -WIDE_COLS; j < N_HORIZ_TILES + WIDE_COLS;
                  j++, x0 += TILE_SIZE) {
                 tx = startTx + j;
-                if (x0 + TILE_SIZE <= wall0 || x0 >= wall1) {
+                band = -1;
+                fill = EDGE_FILL_NONE;
+                if (s_EdgeMode == 3 && (tx < 0 || tx >= r->roomTileWidth) &&
+                    (band = FillBand(r, y0)) >= 0) {
+                    fill = s_FillClass[tx >= 0][band];
+                }
+                if ((x0 + TILE_SIZE <= wall0 || x0 >= wall1) &&
+                    !EDGE_FILL_FULL(fill)) {
                     continue;
                 }
                 in = tx >= 0 && tx < r->roomTileWidth && ty >= 0 &&
@@ -281,12 +333,19 @@ static void ApronPass(TilemapRenderer* r, SPRT_16* sp16, s32 bg, u16* layout,
                 } else if (tile != 0xFFFF) {
                     flip = tile >> 12;
                     tile &= APRON_TILE;
-                } else if (nextOk && (next = NextRoomTile(r, bg, tx, ty,
-                                                          &nextRoom)) >= 0) {
+                } else if (nextOk && (s_EdgeMode != 3 || fill) &&
+                           (next = NextRoomTile(r, bg, tx, ty, &nextRoom)) >=
+                               0 &&
+                           !(s_EdgeMode == 3 &&
+                             JunctionHole(next, ty, &nextRoom))) {
+                    // room_edge 3: only in a band of the table
                     flip = 0;
                     tile = next;
                     if (bg == 0 && pass == 0) {
                         s_NextCells[tx >= 0]++;
+                        if (fill) {
+                            s_FillDrawn[tx >= 0] |= 1u << band;
+                        }
                     }
                 } else if (s_EdgeMode && (tx < 0 || tx >= r->roomTileWidth)) {
                     tile =
@@ -460,11 +519,17 @@ static s32 VignetteDark(s32 x, s32 w, s32 fade) {
            VIGNETTE_FADE;
 }
 
-// a darken quad xa..xb over all stage rows: darkness ca at xa, cb at xb
-static void DarkQuad(TilemapRenderer* r, s32 xa, s32 xb, s32 ca, s32 cb) {
+// the stage rows of a darken quad: the held view (g_WideHoldY) shows rows
+// past the frame
+#define DARK_Y0 (-WIDE_Y - WIDE_ROWS * TILE_SIZE)
+#define DARK_Y1 (DISP_STAGE_H + WIDE_Y + WIDE_ROWS * TILE_SIZE)
+
+// a darken quad xa..xb over the rows ya..yb: darkness ca at xa, cb at xb
+static void DarkBand(TilemapRenderer* r, s32 xa, s32 xb, s32 ya, s32 yb,
+                     s32 ca, s32 cb) {
     POLY_G4* p;
 
-    if (xb <= xa || g_GpuUsage.g4 >= MAX_POLY_G4_COUNT) {
+    if (xb <= xa || yb <= ya || g_GpuUsage.g4 >= MAX_POLY_G4_COUNT) {
         return;
     }
     p = &g_CurrentBuffer->polyG4[g_GpuUsage.g4++];
@@ -472,9 +537,8 @@ static void DarkQuad(TilemapRenderer* r, s32 xa, s32 xb, s32 ca, s32 cb) {
     setSemiTrans(p, true);
     p->x0 = p->x2 = xa;
     p->x1 = p->x3 = xb;
-    // the held view (g_WideHoldY) shows rows past the frame
-    p->y0 = p->y1 = -WIDE_Y - WIDE_ROWS * TILE_SIZE;
-    p->y2 = p->y3 = DISP_STAGE_H + WIDE_Y + WIDE_ROWS * TILE_SIZE;
+    p->y0 = p->y1 = ya;
+    p->y2 = p->y3 = yb;
     setRGB0(p, ca, ca, ca);
     setRGB2(p, ca, ca, ca);
     setRGB1(p, cb, cb, cb);
@@ -482,17 +546,17 @@ static void DarkQuad(TilemapRenderer* r, s32 xa, s32 xb, s32 ca, s32 cb) {
     addPrim(&r->ot[VIGNETTE_OT], p);
 }
 
-// room_edge 1, 2: the strip past the room edge e (screen x) on side 0
-// (left) or 1, darkened by Wide_EdgeDark in 5 gouraud quads (the feather,
-// then the curve in 4), black past ROOM_EDGE_STRIP px. The next room
-// (room_edge 2, ApronPass found its cells on this side) has a black seam
-// with the inner EDGE_FADE ramp of room_edge_fade; the hybrid strip joins
-// the room without darkening at the seam. level: Wide_EdgeFadeIn.
-static void EdgeStrip(TilemapRenderer* r, s32 side, s32 e, s32 level) {
-    s32 next = s_EdgeMode == 2 && s_NextCells[side];
-    s32 seam = next ? 0xFF : 0;
-    s32 dark = next ? ROOM_EDGE_NEXT_DARK : ROOM_EDGE_HYB_DARK;
-    s32 feather = next ? ROOM_EDGE_NEXT_FEATHER : ROOM_EDGE_HYB_FEATHER;
+// a darken quad xa..xb over all stage rows
+static void DarkQuad(TilemapRenderer* r, s32 xa, s32 xb, s32 ca, s32 cb) {
+    DarkBand(r, xa, xb, DARK_Y0, DARK_Y1, ca, cb);
+}
+
+// The strip past the room edge e (screen x) on side 0 (left) or 1, over
+// the rows ya..yb: Wide_EdgeDark (seam, dark, feather) in 5 gouraud quads
+// (the feather, then the curve in 4), black past ROOM_EDGE_STRIP px.
+// level: Wide_EdgeFadeIn.
+static void StripQuads(TilemapRenderer* r, s32 side, s32 e, s32 level,
+                       s32 seam, s32 dark, s32 feather, s32 ya, s32 yb) {
     s32 k, a, b, ca, cb;
 
     // the GPU clips the quads to the screen and to the stage rows
@@ -502,16 +566,54 @@ static void EdgeStrip(TilemapRenderer* r, s32 side, s32 e, s32 level) {
         ca = Wide_EdgeFadeIn(Wide_EdgeDark(a, seam, dark, feather), level);
         cb = Wide_EdgeFadeIn(Wide_EdgeDark(b, seam, dark, feather), level);
         if (side) {
-            DarkQuad(r, e + a, e + b, ca, cb);
+            DarkBand(r, e + a, e + b, ya, yb, ca, cb);
         } else {
-            DarkQuad(r, e - b, e - a, cb, ca);
+            DarkBand(r, e - b, e - a, ya, yb, cb, ca);
         }
     }
     if (side) {
-        DarkQuad(r, e + ROOM_EDGE_STRIP, DISP_STAGE_W + g_WideX, 0xFF, 0xFF);
+        DarkBand(r, e + ROOM_EDGE_STRIP, DISP_STAGE_W + g_WideX, ya, yb, 0xFF,
+                 0xFF);
     } else {
-        DarkQuad(r, -g_WideX, e - ROOM_EDGE_STRIP, 0xFF, 0xFF);
+        DarkBand(r, -g_WideX, e - ROOM_EDGE_STRIP, ya, yb, 0xFF, 0xFF);
     }
+}
+
+// room_edge 3: the class a band of the strip on side shows (the table
+// class where ApronPass drew the next room there, else none)
+static s32 BandClass(s32 side, s32 k) {
+    return k < EDGE_BANDS && (s_FillDrawn[side] >> k & 1) ? s_FillClass[side][k]
+                                                          : EDGE_FILL_NONE;
+}
+
+// room_edge 1..3: the strip past the room edge e on side 0 (left) or 1.
+// The hybrid strip (1) joins the room without darkening at the seam. The
+// next room (room_edge 2, ApronPass found its cells on this side) has a
+// black seam with the inner EDGE_FADE ramp of room_edge_fade. room_edge 3
+// darkens each run of map row bands of one class by Wide_EdgeBand: no
+// darkening (and no fade-in after a room load) where SEAMLESS or NEAR at a
+// row junction only.
+static void EdgeStrip(TilemapRenderer* r, s32 side, s32 e, s32 level) {
+    s32 next = s_EdgeMode == 2 && s_NextCells[side];
+    s32 n = g_Tilemap.vSize, oy = r->y - g_Tilemap.scrollY.i.hi;
+    s32 k, j, cls, dark, feather, ya, yb;
+
+    if (s_EdgeMode == 3) {
+        for (k = 0; k < n; k = j) {
+            cls = BandClass(side, k);
+            for (j = k + 1; j < n && BandClass(side, j) == cls; j++) {
+            }
+            if (Wide_EdgeBand(cls, &dark, &feather)) {
+                Wide_EdgeBandY(k, j, n, oy, DARK_Y0, DARK_Y1, &ya, &yb);
+                StripQuads(r, side, e, level, 0, dark, feather, ya, yb);
+            }
+        }
+        return;
+    }
+    StripQuads(r, side, e, level, next ? 0xFF : 0,
+               next ? ROOM_EDGE_NEXT_DARK : ROOM_EDGE_HYB_DARK,
+               next ? ROOM_EDGE_NEXT_FEATHER : ROOM_EDGE_HYB_FEATHER, DARK_Y0,
+               DARK_Y1);
     if (next) { // inside the room, as room_edge_fade
         if (side) {
             DarkQuad(r, e - EDGE_FADE, e, 0, 0xFF);
@@ -701,7 +803,8 @@ void RenderTilemap(void) {
     SPRT_16* sp16 = &_sp16;
     TilemapRenderer* r = &_r;
 
-    s_EdgeMode = throne ? 0 : CLAMP(g_RoomEdge, 0, 2);
+    s_EdgeMode = throne ? 0 : CLAMP(g_RoomEdge, 0, 3);
+    EdgeFillBands();
     if (g_PcStageLayerRenderer != NULL && g_PcStageLayerRenderer()) {
         s_EdgeMode = 0;
         // a Saturn stage draws its own layers: the same room edge cover

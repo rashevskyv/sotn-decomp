@@ -2,7 +2,74 @@
 // Check of the wide view maths. Run: cc src/pc/wide_test.c && ./a.out
 #include <assert.h>
 #include <stdio.h>
+#include "edge_fill_table.h"
 #include "wide.h"
+
+// room_edge 3: the table (owner's NO1 example, EDGE_FILL.md section 3) and
+// the darkening of the map row bands (4CE2C.c EdgeStrip)
+static void edge_fill(void) {
+    int dark = -1, feather = -1, ya, yb, x;
+    const int y0 = -48, y1 = 288; // the stage rows a strip quad covers
+
+    // NO1 room 12 (cell 59, row 23): left side room 11 SEAMLESS, right side
+    // room 13 (pink tower) not in the table
+    assert(EdgeFill_Class("no1", 12, 0, 23) == EDGE_FILL_SEAMLESS);
+    assert(EdgeFill_Class("no1", 12, 1, 23) == EDGE_FILL_NONE);
+    // NO1 room 10 (rows 23..24): right side rooms 11 and 9 NEAR, only for
+    // the empty row at the junction (drawn full, the junction rule fills
+    // it); left side no room and save room 17: none, as room_edge 1
+    assert(EdgeFill_Class("no1", 10, 1, 23) == (EDGE_FILL_NEAR | EDGE_FILL_JOIN));
+    assert(EdgeFill_Class("no1", 10, 1, 24) == (EDGE_FILL_NEAR | EDGE_FILL_JOIN));
+    assert(EDGE_FILL_FULL(EdgeFill_Class("no1", 10, 1, 23)));
+    assert(!Wide_EdgeBand(EDGE_FILL_NEAR | EDGE_FILL_JOIN, &dark, &feather));
+    // NO3 room 16 right side (room 15): NEAR, some seam tiles differ: fade
+    assert(EdgeFill_Class("no3", 16, 1, 38) == EDGE_FILL_NEAR);
+    assert(!EDGE_FILL_FULL(EDGE_FILL_NEAR));
+    assert(EDGE_FILL_FULL(EDGE_FILL_SEAMLESS) && !EDGE_FILL_FULL(0));
+    assert(EdgeFill_Class("no1", 10, 0, 23) == EDGE_FILL_NONE);
+    assert(EdgeFill_Class("no1", 10, 0, 24) == EDGE_FILL_NONE);
+    assert(EdgeFill_Class("no1", 10, 1, 25) == EDGE_FILL_NONE); // no row 25
+    // the inverted castle mirrors the sides; another stage or module misses
+    assert(EdgeFill_Class("rno1", 12, 1, 40) == EDGE_FILL_SEAMLESS);
+    assert(EdgeFill_Class("no2", 12, 0, 23) == EDGE_FILL_NONE);
+    assert(EdgeFill_Class("no0", 14, 1, 25) == EDGE_FILL_SEAMLESS);
+    assert(EdgeFill_Class("no0_sat", 14, 1, 25) == EDGE_FILL_SEAMLESS);
+    assert(EdgeFill_Class("no0_s", 14, 1, 25) == EDGE_FILL_NONE);
+
+    // SEAMLESS: no darkening at all
+    assert(!Wide_EdgeBand(EDGE_FILL_SEAMLESS, &dark, &feather));
+    assert(dark == -1 && feather == -1);
+    // none: exactly the room_edge 1 strip
+    assert(Wide_EdgeBand(EDGE_FILL_NONE, &dark, &feather));
+    assert(dark == ROOM_EDGE_HYB_DARK && feather == ROOM_EDGE_HYB_FEATHER);
+    // NEAR: 0 at the seam, 40% after 16 px, black at the strip end, never
+    // darker than the room_edge 1 strip
+    assert(Wide_EdgeBand(EDGE_FILL_NEAR, &dark, &feather));
+    assert(dark == ROOM_EDGE_NEAR_DARK && feather == ROOM_EDGE_NEAR_FEATHER);
+    assert(Wide_EdgeDark(0, 0, dark, feather) == 0);
+    assert(Wide_EdgeDark(16, 0, dark, feather) == 102);
+    assert(Wide_EdgeDark(ROOM_EDGE_STRIP, 0, dark, feather) == 255);
+    for (x = 0; x <= ROOM_EDGE_STRIP; x++) {
+        assert(Wide_EdgeDark(x, 0, dark, feather) <=
+               Wide_EdgeDark(x, 0, ROOM_EDGE_HYB_DARK, ROOM_EDGE_HYB_FEATHER));
+    }
+
+    // the bands on the screen: one run of all bands covers the full rows
+    // (NO1 room 10 left side: the room_edge 1 quads, unchanged)
+    Wide_EdgeBandY(0, 2, 2, -100, y0, y1, &ya, &yb);
+    assert(ya == y0 && yb == y1);
+    // NO1 room 10 right side, camera 100 px down: row 23 above y 156,
+    // row 24 below it, each run out to the screen rows
+    Wide_EdgeBandY(0, 1, 2, -100, y0, y1, &ya, &yb);
+    assert(ya == y0 && yb == 156);
+    Wide_EdgeBandY(1, 2, 2, -100, y0, y1, &ya, &yb);
+    assert(ya == 156 && yb == y1);
+    // a band off the screen: an empty quad
+    Wide_EdgeBandY(2, 3, 3, 0, y0, y1, &ya, &yb);
+    assert(ya == y1 && yb == y1);
+    Wide_EdgeBandY(1, 2, 3, -600, y0, y1, &ya, &yb);
+    assert(ya == y0 && yb == y0);
+}
 
 static void width_generation(void) {
     int wide_x = 0;
@@ -555,6 +622,7 @@ int main(void) {
     view_rule();
     edge_rows();
     lock_rooms();
+    edge_fill();
     puts("wide_test ok");
     return 0;
 }
