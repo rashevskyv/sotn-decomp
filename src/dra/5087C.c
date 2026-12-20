@@ -9,6 +9,7 @@
 #include "../pc/full_map.h"
 #include "../pc/sound_settings.h"
 #include "../pc/room_music.h"
+#include "../pc/room_stitch.h"
 /* Alucard/Richter/Maria sounds pan from PLAYER X like stage entities. */
 #define SFX_SRC_PLAYER_ON() \
     (g_SfxSourceX = PLAYER.posX.i.hi, g_SfxSourceY = PLAYER.posY.i.hi, \
@@ -837,6 +838,12 @@ void func_800F14CC(void) {
         }
         PLAYER.posY.i.hi = newY;
     }
+#ifdef PLATFORM_PSYZ
+    // the arrival room may be the moved part of a stitched room
+    PLAYER.posX.i.hi += RoomStitch_ArrivalDx(
+        temp_a2->roomId / sizeof(RoomHeader),
+        g_StageId & STAGE_INVERTEDCASTLE_FLAG);
+#endif
 }
 
 // original name: PSX_TO_STAGE_NO_GET
@@ -1813,6 +1820,9 @@ void RunMainEngine(void) {
         } else {
             D_80097904 = 0;
         }
+#ifdef PLATFORM_PSYZ
+        RoomStitch_RoomGfx(D_801375BC.def);
+#endif
         tempX = PLAYER.posX.i.hi;
         tempY = PLAYER.posY.i.hi;
         g_PlayerX = tempX;
@@ -2381,6 +2391,9 @@ void RunMainEngine(void) {
             } else {
                 D_80097904 = 0;
             }
+#ifdef PLATFORM_PSYZ
+            RoomStitch_RoomGfx(D_801375BC.def);
+#endif
             func_800F2404(1);
             PLAYER.posY.i.hi = (u8)PLAYER.posY.i.hi;
             PLAYER.posX.i.hi = (u8)PLAYER.posX.i.hi;

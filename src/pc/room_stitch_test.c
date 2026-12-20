@@ -1,0 +1,545 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Host test of src/pc/room_stitch.c: the pair scan of every stage on the
+// extracted PS1 tables (assets/st/<stage>: rooms.json, layers.json, the
+// tilemaps and collisions, entity_layouts.json, graphics_banks.json), and
+// on the Saturn _sat tables if their folder is given. It prints, for each
+// stage, the merged pairs and the skipped ones with their reason, and
+// checks that a merge keeps every entity record of both rooms and leaves
+// the other rooms' rows as they were.
+// Build: cmake --build <build> --target room_stitch_test
+// Run:   room_stitch_test assets/st [build/<x>/saturn_stitches/assets]
+#define _DEFAULT_SOURCE
+#include <ctype.h>
+#include <dirent.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct {
+    int a, b;
+    const char* why;
+} Note;
+static Note s_Notes[256];
+static int s_NoteCount;
+#define STITCH_NOTE(a, b, why)                                                 \
+    (s_NoteCount < 256 ? (void)(s_Notes[s_NoteCount++] = (Note){a, b, why})   \
+                       : (void)0)
+#include "room_stitch.c"
+#undef NDEBUG
+#include <assert.h>
+
+GameApi g_api;
+Tilemap g_Tilemap;
+Stages g_StageId;
+LayoutEntity** g_pStObjLayoutHorizontal;
+LayoutEntity** g_pStObjLayoutVertical;
+bool (*g_PcStageLayerRenderer)(void);
+void LoadGfxAsync(s32 gfxId) { (void)gfxId; }
+
+// the boss door cells of src/dra/5087C.c, with the stage as a name; the
+// stage under test gets id 1, the others 2
+RoomBossTeleport g_RoomBossTeleports[64];
+static struct {
+    int x, y;
+    char stage[16];
+} s_Boss[64];
+static int s_BossCount, s_Defeated; // s_Defeated: every boss is defeated
+s32 TimeAttackController(TimeAttackEvents eventId, TimeAttackActions action) {
+    (void)eventId;
+    (void)action;
+    return s_Defeated;
+}
+
+static void ReadBossCells(const char* dra) {
+    FILE* f = fopen(dra, "r");
+    char line[256], name[32];
+    int on = 0, x, y;
+    assert(f);
+    while (fgets(line, sizeof(line), f)) {
+        if (strstr(line, "RoomBossTeleport g_RoomBossTeleports[]")) {
+            on = 1;
+        } else if (on && strstr(line, "};")) {
+            break;
+        } else if (on && sscanf(line, " {%i, %i, STAGE_%31[A-Z0-9]", &x, &y,
+                                name) == 3) {
+            s_Boss[s_BossCount].x = x;
+            s_Boss[s_BossCount].y = y;
+            for (x = 0; name[x]; x++) {
+                name[x] = tolower((unsigned char)name[x]);
+            }
+            snprintf(s_Boss[s_BossCount++].stage, 16, "%.15s", name);
+        }
+    }
+    fclose(f);
+    assert(s_BossCount > 20);
+}
+
+static void BossTable(const char* label) {
+    int i;
+    size_t n = strcspn(label, "_");
+    for (i = 0; i < s_BossCount; i++) {
+        g_RoomBossTeleports[i].x = s_Boss[i].x;
+        g_RoomBossTeleports[i].y = s_Boss[i].y;
+        g_RoomBossTeleports[i].stageId =
+            strlen(s_Boss[i].stage) == n &&
+                    !strncmp(s_Boss[i].stage, label, n)
+                ? 1
+                : 2;
+        g_RoomBossTeleports[i].eventId = 1;
+    }
+    g_RoomBossTeleports[i].x = 0x80;
+    g_StageId = 1;
+}
+
+// a small JSON reader: objects, arrays, strings, numbers, true/false/null
+typedef struct J {
+    char t; // '{', '[', 's' or 'n'
+    double n;
+    char* s;
+    struct J** kid;
+    char** key;
+    int len;
+} J;
+static const char* P;
+
+static void Ws(void) {
+    while (*P && isspace((unsigned char)*P)) {
+        P++;
+    }
+}
+
+static char* Str(void) {
+    const char* b = ++P;
+    char* s;
+    while (*P != '"') {
+        P += *P == '\\' ? 2 : 1;
+    }
+    s = strndup(b, P - b);
+    P++;
+    return s;
+}
+
+static J* Parse(void) {
+    J* j = calloc(1, sizeof(J));
+    char close;
+    Ws();
+    if (*P == '{' || *P == '[') {
+        close = *P == '{' ? '}' : ']';
+        j->t = *P++;
+        for (Ws(); *P != close; Ws()) {
+            j->kid = realloc(j->kid, (j->len + 1) * sizeof(J*));
+            j->key = realloc(j->key, (j->len + 1) * sizeof(char*));
+            j->key[j->len] = NULL;
+            if (j->t == '{') {
+                j->key[j->len] = Str();
+                Ws();
+                P++; // ':'
+            }
+            j->kid[j->len++] = Parse();
+            Ws();
+            if (*P == ',') {
+                P++;
+            }
+        }
+        P++;
+    } else if (*P == '"') {
+        j->t = 's';
+        j->s = Str();
+    } else if (isalpha((unsigned char)*P)) {
+        j->t = 'n';
+        j->n = *P == 't';
+        while (isalpha((unsigned char)*P)) {
+            P++;
+        }
+    } else {
+        j->t = 'n';
+        j->n = strtod(P, (char**)&P);
+    }
+    return j;
+}
+
+static const J* Get(const J* o, const char* k) {
+    int i;
+    for (i = 0; o && o->t == '{' && i < o->len; i++) {
+        if (!strcmp(o->key[i], k)) {
+            return o->kid[i];
+        }
+    }
+    return NULL;
+}
+
+static int Int(const J* o, const char* k) {
+    const J* v = Get(o, k);
+    return v ? (int)v->n : 0;
+}
+
+static void* ReadAll(const char* dir, const char* name, long* size) {
+    char path[512];
+    FILE* f;
+    char* buf;
+    long n;
+    snprintf(path, sizeof(path), "%s/%s", dir, name);
+    if (!(f = fopen(path, "rb"))) {
+        return NULL;
+    }
+    fseek(f, 0, SEEK_END);
+    n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    buf = malloc(n + 1);
+    if (fread(buf, 1, n, f) != (size_t)n) {
+        n = 0;
+    }
+    buf[n] = 0;
+    fclose(f);
+    if (size) {
+        *size = n;
+    }
+    return buf;
+}
+
+static J* ReadJson(const char* dir, const char* name) {
+    char* text = ReadAll(dir, name, NULL);
+    if (!text) {
+        return NULL;
+    }
+    P = text;
+    return Parse();
+}
+
+// the tile definitions of a stage by file name (only the collisions count)
+static struct {
+    char name[64];
+    TileDefinition def;
+} s_Defs[16];
+static int s_DefCount;
+
+static TileDefinition* Def(const char* dir, const char* name) {
+    int i;
+    J* j;
+    for (i = 0; i < s_DefCount; i++) {
+        if (!strcmp(s_Defs[i].name, name)) {
+            return &s_Defs[i].def;
+        }
+    }
+    assert(s_DefCount < 16 && (j = ReadJson(dir, name)));
+    snprintf(s_Defs[s_DefCount].name, 64, "%s", name);
+    s_Defs[s_DefCount].def.collision =
+        ReadAll(dir, Get(j, "collisions")->s, NULL);
+    assert(s_Defs[s_DefCount].def.collision);
+    return &s_Defs[s_DefCount++].def;
+}
+
+static LayerDef s_NoLayer;
+
+static LayerDef* Layer(const char* dir, const J* l) {
+    LayerDef* d;
+    if (!l || !Get(l, "data")) {
+        return &s_NoLayer;
+    }
+    d = calloc(1, sizeof(LayerDef));
+    d->layout = ReadAll(dir, Get(l, "data")->s, NULL);
+    assert(d->layout);
+    d->tileDef = Def(dir, Get(l, "tiledef")->s);
+    d->rect.left = Int(l, "left");
+    d->rect.top = Int(l, "top");
+    d->rect.right = Int(l, "right");
+    d->rect.bottom = Int(l, "bottom");
+    d->rect.params = Int(l, "scrollMode") | Int(l, "hideOnMap") << 4 |
+                     Int(l, "isSaveRoom") << 5 |
+                     Int(l, "isLoadingRoom") << 6 | Int(l, "unusedFlag") << 7;
+    d->zPriority = Int(l, "zPriority");
+    d->flags = Int(l, "flags");
+    return d;
+}
+
+// entity_layouts.json: lists of records with head and tail, in x order;
+// yOrder is the place of a record in the y-sorted list
+static int Layouts(const char* dir) {
+    J* j = ReadJson(dir, "entity_layouts.json");
+    const J *ents, *idx, *l, *e;
+    u16 **h, **v;
+    int i, k;
+
+    g_pStObjLayoutHorizontal = g_pStObjLayoutVertical = NULL;
+    if (!j) {
+        return 0;
+    }
+    ents = Get(j, "entities");
+    idx = Get(j, "indices");
+    h = calloc(ents->len, sizeof(u16*));
+    v = calloc(ents->len, sizeof(u16*));
+    for (i = 0; i < ents->len; i++) {
+        l = ents->kid[i];
+        h[i] = calloc(l->len * REC, sizeof(u16));
+        v[i] = calloc(l->len * REC, sizeof(u16));
+        for (k = 0; k < l->len; k++) {
+            u16 rec[REC];
+            e = l->kid[k];
+            rec[0] = (u16)Int(e, "x");
+            rec[1] = (u16)Int(e, "y");
+            rec[2] = 0;
+            rec[3] = Int(e, "slot") | Int(e, "spawnId") << 8;
+            rec[4] = Int(e, "params");
+            memcpy(h[i] + k * REC, rec, sizeof(rec));
+            memcpy(v[i] + Int(e, "yOrder") * REC, rec, sizeof(rec));
+        }
+    }
+    g_pStObjLayoutHorizontal = calloc(idx->len, sizeof(LayoutEntity*));
+    g_pStObjLayoutVertical = calloc(idx->len, sizeof(LayoutEntity*));
+    for (i = 0; i < idx->len; i++) {
+        g_pStObjLayoutHorizontal[i] = (LayoutEntity*)h[(int)idx->kid[i]->n];
+        g_pStObjLayoutVertical[i] = (LayoutEntity*)v[(int)idx->kid[i]->n];
+    }
+    return 1;
+}
+
+// graphics_banks.json: x is the low half of xy, as GFX_ENTRY writes it
+static GfxBank** Banks(const char* dir) {
+    J* j = ReadJson(dir, "graphics_banks.json");
+    const J *banks, *b, *e;
+    GfxBank** out;
+    int i, k;
+    if (!j || !(banks = Get(j, "banks"))) {
+        return NULL;
+    }
+    out = calloc(banks->len, sizeof(GfxBank*));
+    for (i = 0; i < banks->len; i++) {
+        b = banks->kid[i];
+        e = Get(b, "entries");
+        out[i] = calloc(
+            1, sizeof(GfxBank) + ((e ? e->len : 0) + 1) * sizeof(GfxEntry));
+        out[i]->kind = Int(b, "kind");
+        for (k = 0; e && k < e->len; k++) {
+            const J* x = e->kid[k];
+            if (!Get(x, "name")) {
+                break;
+            }
+            out[i]->entries[k].xy =
+                (u_long*)(uintptr_t)(Int(x, "x") | Int(x, "y") << 16);
+            out[i]->entries[k].wh = (u_long*)(uintptr_t)(
+                Int(x, "height") | Int(x, "width") << 16);
+            out[i]->entries[k].data = (u_long*)strdup(Get(x, "name")->s);
+        }
+        out[i]->entries[k].xy = (u_long*)(uintptr_t)0xFFFFFFFF;
+    }
+    return out;
+}
+
+static int s_Merged, s_Skipped, s_Stages;
+
+// the second pass (every boss defeated) only counts
+#include <stdarg.h>
+static void Say(const char* fmt, ...) {
+    va_list ap;
+    if (s_Defeated) {
+        return;
+    }
+    va_start(ap, fmt);
+    vprintf(fmt, ap);
+    va_end(ap);
+}
+
+// the reasons of one stage and of all stages
+typedef struct {
+    const char* why;
+    int n;
+} Tally;
+static Tally s_All[32];
+
+static void Add(Tally* t, const char* why) {
+    int i;
+    for (i = 0; i < 32 && t[i].why && strcmp(t[i].why, why); i++) {
+    }
+    assert(i < 32);
+    t[i].why = why;
+    t[i].n++;
+}
+
+static bool HasRecord(const u16* list, const u16* rec, s32 dx) {
+    const u16* p;
+    for (p = list + REC; p[0] != 0xFFFF; p += REC) {
+        if (p[0] == (u16)(rec[0] + dx) && p[1] == rec[1] && p[4] == rec[4]) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void CheckMerge(const RoomHeader* orig, const Stitch* s) {
+    const u16* ha =
+        (const u16*)g_pStObjLayoutHorizontal[orig[s->a].load.objLayoutId];
+    const u16* hb =
+        (const u16*)g_pStObjLayoutHorizontal[orig[s->b].load.objLayoutId];
+    s32 na = Count(ha, 0), nb = Count(hb, 0), i, k;
+
+    // no record of A or B is lost
+    assert(Count(s->h, 0) == na + nb && Count(s->v, 1) == na + nb);
+    for (i = 1; i <= na; i++) {
+        assert(HasRecord(s->h, ha + i * REC, 0));
+    }
+    for (i = 1; i <= nb; i++) {
+        assert(HasRecord(s->h, hb + i * REC, s->dx));
+    }
+    // a moved B record shares no slot and no spawn flag with an A record
+    for (i = 1; i <= na + nb; i++) {
+        const u16* p = s->h + i * REC;
+        if (p[0] < s->dx || HasRecord(hb, p, -s->dx) == false) {
+            continue;
+        }
+        for (k = 1; k <= na; k++) {
+            assert((ha[k * REC + 3] & 0xFF) != (p[3] & 0xFF));
+            assert(!(p[3] >> 8) || (ha[k * REC + 3] >> 8) != (p[3] >> 8));
+        }
+    }
+    assert(s->fg.rect.left == orig[s->a].left &&
+           s->fg.rect.right == orig[s->b].right);
+}
+
+static void Stage(const char* dir, const char* label) {
+    J *rooms, *layers;
+    RoomHeader* rh;
+    RoomDef* td;
+    Overlay o;
+    int i, n, k, pairs[64][2], np = 0;
+
+    if (!(rooms = ReadJson(dir, "rooms.json")) ||
+        !(layers = ReadJson(dir, "layers.json"))) {
+        return;
+    }
+    s_DefCount = 0;
+    n = rooms->len;
+    rh = calloc(n + 1, sizeof(RoomHeader));
+    for (i = 0; i < n; i++) {
+        const J* r = rooms->kid[i];
+        rh[i].left = Int(r, "left");
+        rh[i].top = Int(r, "top");
+        rh[i].right = Int(r, "right");
+        rh[i].bottom = Int(r, "bottom");
+        rh[i].load.tileLayoutId = Int(r, "layerId");
+        rh[i].load.tilesetId = Int(r, "tileDefId") < 0 ? 0xFF : Int(r, "tileDefId");
+        rh[i].load.objGfxId = Int(r, "entityGfxId");
+        rh[i].load.objLayoutId = Int(r, "entityLayoutId");
+    }
+    rh[n].left = 0x40;
+    td = calloc(layers->len, sizeof(RoomDef));
+    for (i = 0; i < layers->len; i++) {
+        td[i].fg = Layer(dir, Get(layers->kid[i], "fg"));
+        td[i].bg = Layer(dir, Get(layers->kid[i], "bg"));
+    }
+    memset(&o, 0, sizeof(o));
+    o.rooms = rh;
+    o.tileLayers = td;
+    o.gfxBanks = Banks(dir);
+    Layouts(dir);
+    g_api.o = o;
+
+    s_NoteCount = 0;
+    g_RoomStitch = 1;
+    BossTable(label);
+    RoomStitch_HookOverlay(label, &o);
+    g_api.o = o;
+
+    Say("%-9s merged %2d, skipped %2d", label, s_Count,
+           s_NoteCount - s_Count);
+    for (i = 0; i < s_NoteCount; i++) {
+        if (s_Notes[i].why && !s_Defeated) {
+            Add(s_All, s_Notes[i].why);
+        } else if (!s_Notes[i].why) {
+            pairs[np][0] = s_Notes[i].a;
+            pairs[np++][1] = s_Notes[i].b;
+        }
+    }
+    Say("\n");
+    for (i = 0; s_Defeated && i < np; i++) { // pass 2: the list only
+        printf("  %s %d+%d", label, pairs[i][0], pairs[i][1]);
+    }
+    for (i = 0; i < np; i++) {
+        const RoomHeader* a = &rh[pairs[i][0]];
+        const RoomHeader* b = &rh[pairs[i][1]];
+        Say("    merged  %d+%d  cells x %d-%d, y %d-%d\n", pairs[i][0],
+               pairs[i][1], a->left, b->right, a->top, a->bottom);
+    }
+    for (i = 0; i < s_NoteCount; i++) {
+        if (s_Notes[i].why) {
+            Say("    skipped %d+%d  %s\n", s_Notes[i].a, s_Notes[i].b,
+                   s_Notes[i].why);
+        }
+    }
+
+    // a merge keeps both rooms' entities; the other rows are untouched
+    assert(np == s_Count);
+    for (i = 0; i < s_Count; i++) {
+        CheckMerge(rh, &s_St[i]);
+        assert(o.rooms[s_St[i].a].left == rh[s_St[i].a].left &&
+               o.rooms[s_St[i].b].right == rh[s_St[i].b].right);
+        assert(RoomStitch_TileLayer(s_St[i].layer) == &s_St[i].def);
+    }
+    for (k = 0; k < n; k++) {
+        bool in = false;
+        for (i = 0; i < s_Count; i++) {
+            in |= k == s_St[i].a || k == s_St[i].b;
+        }
+        assert(in || !memcmp(&o.rooms[k], &rh[k], sizeof(RoomHeader)));
+    }
+    assert(s_Count || o.rooms == rh);
+    s_Merged += s_Count;
+    s_Skipped += s_NoteCount - s_Count;
+    s_Stages++;
+}
+
+static int Cmp(const void* a, const void* b) {
+    return strcmp(*(char* const*)a, *(char* const*)b);
+}
+
+static void Folder(const char* root, const char* suffix) {
+    DIR* d = opendir(root);
+    struct dirent* e;
+    char *names[128], dir[512], label[32];
+    int n = 0, i;
+    assert(d);
+    while ((e = readdir(d))) {
+        if (e->d_name[0] != '.' && e->d_type == DT_DIR) {
+            assert(n < 128);
+            names[n++] = strdup(e->d_name);
+        }
+    }
+    closedir(d);
+    qsort(names, n, sizeof(char*), Cmp);
+    for (i = 0; i < n; i++) {
+        snprintf(dir, sizeof(dir), "%s/%s", root, names[i]);
+        snprintf(label, sizeof(label), "%s%s", names[i], suffix);
+        Stage(dir, label);
+    }
+}
+
+static void Run(int argc, char** argv) {
+    s_Stages = s_Merged = s_Skipped = 0;
+    Folder(argv[2], "");
+    if (argc > 3) {
+        Folder(argv[3], "_sat");
+    }
+}
+
+int main(int argc, char** argv) {
+    int i;
+    if (argc < 3) {
+        fprintf(stderr,
+                "usage: %s src/dra/5087C.c assets/st [saturn_stitches/assets]\n",
+                argv[0]);
+        return 2;
+    }
+    ReadBossCells(argv[1]);
+    Run(argc, argv);
+    printf("\n%d stages: %d pairs merged, %d skipped\n", s_Stages, s_Merged,
+           s_Skipped);
+    for (i = 0; i < 32 && s_All[i].why; i++) {
+        printf("  %3d  %s\n", s_All[i].n, s_All[i].why);
+    }
+    assert(s_Stages && s_Merged);
+    s_Defeated = 1;
+    Run(argc, argv);
+    printf("\nwith every boss defeated: %d pairs merged, %d skipped\n",
+           s_Merged, s_Skipped);
+    return 0;
+}

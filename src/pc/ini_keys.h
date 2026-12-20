@@ -90,7 +90,7 @@
     NUMBER(perf_log, g_PerfLog, 0, 0, 1, BOOL, SAVE, "Write slow frames with their phase times, a summary every 5 seconds and room load times to logs/perf.log (2 MB, then logs/perf.prev.log). The Switch default is 1.") \
     CHOICE(music_source, g_MusicFiles, 0, DEFAULT, "Play disc audio or use matching MP3 and FLAC tracks from music/ when available.", music_names, "original", "enhanced") \
     NUMBER(music_files, g_MusicFiles, 0, 0, 1, BOOL, LEGACY, "Read the legacy music_source setting as 0 for original or 1 for enhanced.") \
-    NUMBER(room_stitch, g_RoomStitch, 0, 0, 1, BOOL, SAVE, "Join selected adjacent rooms into one wide room.") \
+    NUMBER(room_stitch, g_RoomStitch, 0, 0, 1, BOOL, SAVE, "Join side-by-side rooms of the same height into one wide room where the stage data allows it.") \
     NUMBER(room_edge_fade, g_RoomEdgeFade, 1, 0, 1, BOOL, SAVE, "Fade wide room edges to black instead of drawing the older edge fill.") \
     NUMBER(room_edge, g_RoomEdge, 0, 0, 2, CLAMP, SAVE, "Fill the wide screen beside a room narrower than the screen. 0 is black (room_edge_fade decides the old look), 1 continues the room's own edge tiles into darkness, 2 shows the darkened next room where it uses the same tiles and otherwise as 1.") \
     NUMBER(elevator_front_ornaments, g_ElevatorFront, 1, 0, 1, BOOL, SAVE, "Draw the Alchemy Laboratory elevator lattice in front of the lift and player.") \
