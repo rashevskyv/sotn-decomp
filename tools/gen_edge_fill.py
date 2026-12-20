@@ -5,7 +5,8 @@ tools/edge_fill_scan.json, the seam scan of research/room_stitch/EDGE_FILL.md.
 
 The scan has one record for each (stage, room, side, map row) of a room one
 map cell wide. Only the SEAMLESS and NEAR records go into the table; every
-other row keeps the room_edge 1 fill. To drop one bad seam, change its "cls"
+other row keeps the room_edge 1 fill. A NEAR record whose only reason is the
+empty tile row at a row junction gets EDGE_FILL_JOIN (drawn as SEAMLESS). To drop one bad seam, change its "cls"
 in the json and run this script again. --check: exit 1 if the header is old.
 """
 import argparse
@@ -17,6 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SCAN = ROOT / "tools/edge_fill_scan.json"
 OUT = ROOT / "src/pc/edge_fill_table.h"
 CLASSES = {"NEAR": "EDGE_FILL_NEAR", "SEAMLESS": "EDGE_FILL_SEAMLESS"}
+# a NEAR row with only this reason joins once the junction rule fills the hole
+JUNCTION = ["neighbour has an empty tile row at the row junction"]
 
 HEAD = """\
 // SPDX-License-Identifier: AGPL-3.0-or-later
@@ -27,7 +30,10 @@ HEAD = """\
 // cell wide, for each (stage module, room, side, map row). SEAMLESS: the
 // next room's art continues the room, drawn to the screen edge with no
 // darkening. NEAR: the same tiles, some seam tiles do not join, a soft fade.
-// A row not in the table is EDGE_FILL_NONE: the room_edge 1 fill.
+// NEAR | EDGE_FILL_JOIN: NEAR only for the empty tile row of the next room
+// at a row junction (EDGE_FILL.md 6.2): drawn as SEAMLESS, the junction
+// rule fills that row. A row not in the table is EDGE_FILL_NONE: the
+// room_edge 1 fill.
 #ifndef EDGE_FILL_TABLE_H
 #define EDGE_FILL_TABLE_H
 #include <string.h>
@@ -35,6 +41,10 @@ HEAD = """\
 #define EDGE_FILL_NONE 0
 #define EDGE_FILL_NEAR 1
 #define EDGE_FILL_SEAMLESS 2
+#define EDGE_FILL_JOIN 4 // a flag of NEAR
+// drawn to the screen edge with no darkening
+#define EDGE_FILL_FULL(cls)                                                    \\
+    ((cls) == EDGE_FILL_SEAMLESS || ((cls) & EDGE_FILL_JOIN))
 
 typedef struct {
     const char* stage; // the stage module: "no1", "rno4", "no0_sat" ...
@@ -67,12 +77,12 @@ static inline int EdgeFill_Class(const char* stage, int room, int side,
 
 def render(records):
     rows = sorted(
-        (r["stage"], r["room"], 0 if r["side"] == "L" else 1, r["row"], r["cls"])
+        (r["stage"], r["room"], 0 if r["side"] == "L" else 1, r["row"],
+         CLASSES[r["cls"]] + (" | EDGE_FILL_JOIN" if r["cls"] == "NEAR" and r["why"] == JUNCTION else ""))
         for r in records if r["cls"] in CLASSES)
     for st, room, side, row, _ in rows:
         assert len(st) < 16 and 0 <= room < 256 and 0 <= row < 256, (st, room, row)
-    body = "".join('    {"%s", %d, %d, %d, %s},\n' % (st, room, side, row, CLASSES[c])
-                   for st, room, side, row, c in rows)
+    body = "".join('    {"%s", %d, %d, %d, %s},\n' % row for row in rows)
     return HEAD + body + TAIL, len(rows)
 
 

@@ -275,10 +275,11 @@ static inline int Wide_EdgeFadeIn(int d, int level) {
 #define ROOM_EDGE_NEAR_FEATHER 16 // px from the seam (no darkening) to it
 
 // The darkening of a band of class cls (EDGE_FILL_*: 0 none, 1 NEAR, 2
-// SEAMLESS): 0 for none (SEAMLESS), else 1 and the dark and feather of
-// Wide_EdgeDark with seam 0 (NEAR soft, the rest as room_edge 1).
+// SEAMLESS, flag 4 NEAR at a row junction only): 0 for none (SEAMLESS and
+// the junction flag), else 1 and the dark and feather of Wide_EdgeDark
+// with seam 0 (NEAR soft, the rest as room_edge 1).
 static inline int Wide_EdgeBand(int cls, int* dark, int* feather) {
-    if (cls == 2) {
+    if (cls == 2 || (cls & 4)) {
         return 0;
     }
     *dark = cls == 1 ? ROOM_EDGE_NEAR_DARK : ROOM_EDGE_HYB_DARK;

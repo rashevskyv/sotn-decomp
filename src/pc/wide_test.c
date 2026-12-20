@@ -15,10 +15,17 @@ static void edge_fill(void) {
     // room 13 (pink tower) not in the table
     assert(EdgeFill_Class("no1", 12, 0, 23) == EDGE_FILL_SEAMLESS);
     assert(EdgeFill_Class("no1", 12, 1, 23) == EDGE_FILL_NONE);
-    // NO1 room 10 (rows 23..24): right side rooms 11 and 9 NEAR (junction
-    // rule); left side no room and save room 17: none, as room_edge 1
-    assert(EdgeFill_Class("no1", 10, 1, 23) == EDGE_FILL_NEAR);
-    assert(EdgeFill_Class("no1", 10, 1, 24) == EDGE_FILL_NEAR);
+    // NO1 room 10 (rows 23..24): right side rooms 11 and 9 NEAR, only for
+    // the empty row at the junction (drawn full, the junction rule fills
+    // it); left side no room and save room 17: none, as room_edge 1
+    assert(EdgeFill_Class("no1", 10, 1, 23) == (EDGE_FILL_NEAR | EDGE_FILL_JOIN));
+    assert(EdgeFill_Class("no1", 10, 1, 24) == (EDGE_FILL_NEAR | EDGE_FILL_JOIN));
+    assert(EDGE_FILL_FULL(EdgeFill_Class("no1", 10, 1, 23)));
+    assert(!Wide_EdgeBand(EDGE_FILL_NEAR | EDGE_FILL_JOIN, &dark, &feather));
+    // NO3 room 16 right side (room 15): NEAR, some seam tiles differ: fade
+    assert(EdgeFill_Class("no3", 16, 1, 38) == EDGE_FILL_NEAR);
+    assert(!EDGE_FILL_FULL(EDGE_FILL_NEAR));
+    assert(EDGE_FILL_FULL(EDGE_FILL_SEAMLESS) && !EDGE_FILL_FULL(0));
     assert(EdgeFill_Class("no1", 10, 0, 23) == EDGE_FILL_NONE);
     assert(EdgeFill_Class("no1", 10, 0, 24) == EDGE_FILL_NONE);
     assert(EdgeFill_Class("no1", 10, 1, 25) == EDGE_FILL_NONE); // no row 25

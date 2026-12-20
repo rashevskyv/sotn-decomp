@@ -270,7 +270,7 @@ static void ApronPass(TilemapRenderer* r, SPRT_16* sp16, s32 bg, u16* layout,
     u16 tile, clut, *row;
     // room_edge_fade: no cell past a left or right room edge (screen x);
     // room_edge 1..3: none past the strip of ROOM_EDGE_STRIP px there (3:
-    // a SEAMLESS band goes on to the screen edge)
+    // a SEAMLESS or junction-only NEAR band goes on to the screen edge)
     s32 edge0 = r->x - g_Tilemap.scrollX.i.hi;
     s32 edge1 = edge0 + g_Tilemap.hSize * 256;
     s32 wall0 = throne             ? -0x7FFF
@@ -306,7 +306,7 @@ static void ApronPass(TilemapRenderer* r, SPRT_16* sp16, s32 bg, u16* layout,
                     fill = s_FillClass[tx >= 0][band];
                 }
                 if ((x0 + TILE_SIZE <= wall0 || x0 >= wall1) &&
-                    fill != EDGE_FILL_SEAMLESS) {
+                    !EDGE_FILL_FULL(fill)) {
                     continue;
                 }
                 in = tx >= 0 && tx < r->roomTileWidth && ty >= 0 &&
@@ -591,7 +591,8 @@ static s32 BandClass(s32 side, s32 k) {
 // next room (room_edge 2, ApronPass found its cells on this side) has a
 // black seam with the inner EDGE_FADE ramp of room_edge_fade. room_edge 3
 // darkens each run of map row bands of one class by Wide_EdgeBand: no
-// darkening (and no fade-in after a room load) where SEAMLESS.
+// darkening (and no fade-in after a room load) where SEAMLESS or NEAR at a
+// row junction only.
 static void EdgeStrip(TilemapRenderer* r, s32 side, s32 e, s32 level) {
     s32 next = s_EdgeMode == 2 && s_NextCells[side];
     s32 n = g_Tilemap.vSize, oy = r->y - g_Tilemap.scrollY.i.hi;
