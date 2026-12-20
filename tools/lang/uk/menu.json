@@ -97,6 +97,8 @@
  "voice_set.help": "Голос і відповідний текст діалогів.",
  "music_source": "Музика",
  "music_source.help": "Музика з диска чи покращені файли. Подробиці в README.",
+ "audio_swap_lr": "Поміняти канали",
+ "audio_swap_lr.help": "Діагностика: міняє лівий і правий канал.",
  "button_marks": "Значки кнопок",
  "button_marks.help": "Малюнки кнопок у меню.",
  "menu_confirm": "Підтвердження",

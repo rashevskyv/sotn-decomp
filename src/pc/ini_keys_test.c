@@ -27,6 +27,7 @@ int g_HudLiquidSim = INI_DEFAULT_hud_liquid_motion;
 int g_AutoRecord = INI_DEFAULT_auto_recording;
 int g_DebugAudioHaptic = INI_DEFAULT_debug_audio_haptic;
 int g_BackgroundInput = 1;
+int Psyz_AudioSwapLR = INI_DEFAULT_audio_swap_lr;
 s32 g_PlayableCharacter;
 PlayerStatus g_Status;
 Equipment g_EquipDefs[NUM_HAND_IDS];

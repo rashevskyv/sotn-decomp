@@ -8,6 +8,7 @@
 #include <game.h>
 #include <sfx.h>
 #include <SDL3/SDL.h>
+#include <psyz/audio.h>
 #include <psyz/cdroom.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -88,6 +89,9 @@ static void SDLCALL RoomReverb(
     Psyz_RoomReverbF32(&reverb, buffer,
                        bytes / (int)(sizeof(float) * spec->channels),
                        spec->channels);
+    if (Psyz_AudioSwapLR && spec->channels == 2) {
+        Psyz_AudioSwapLRF32(buffer, bytes / (int)(sizeof(float) * 2));
+    }
 }
 
 static bool OpenDevice(void) {
