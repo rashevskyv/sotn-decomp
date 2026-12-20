@@ -69,11 +69,11 @@ static inline RoomSound RoomMusic_Mix(const RoomMix* set, bool pause, bool map,
     return out;
 }
 
-// The CD input target: the place volume times music_volume. A voice line or a
-// jingle (an XA one-shot) on the CD input is no music: sfx_volume scales it.
+// The CD input target: the place volume times music_volume. A voice line on
+// the CD input is no music: sfx_volume scales it.
 static inline int RoomMusic_CdVolume(
-    int volume, bool one_shot, int music, int sfx) {
-    int percent = one_shot ? sfx : music;
+    int volume, bool voice, int music, int sfx) {
+    int percent = voice ? sfx : music;
     percent = percent < 0 ? 0 : percent > 100 ? 100 : percent;
     return volume * percent / 100;
 }

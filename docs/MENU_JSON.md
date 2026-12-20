@@ -191,7 +191,7 @@ It is one file: no network, no other file. Open it from disk in Chrome or Edge. 
 * Checks run all the time with the rules of this document and of the loader: limits (nesting too), unique ids, ASCII, `format`, handler and ini names, keys that need their custom row, category rows in the top page, a top page with rows on the PC and on the Switch, reachable pages, a way back. Errors stop the download; warnings offer "Save anyway".
 * Download `menu.json` and the translations and copy them next to the game ("Use your own menu without a build").
 
-What a hidden row is in the file: it is left out of the `rows` list of every page and stays in the `rows` object. The loader accepts a row that no page lists (it is read, checked and not shown), so the row can come back later. A hidden row still counts for the 128 rows and the 2048 tokens.
+What a hidden row is in the file: it is left out of the `rows` list of every page and stays in the `rows` object. The loader accepts a row that no page lists (it is read, checked and not shown), so the row can come back later. A hidden row still counts for the 128 rows and the 4096 tokens.
 The editor does not hide the rows `back` and `close`, the rows that open a page (a row with a handler, such as CHEATS, can be hidden), nor the last row of the top page.
 A layout rename changes the English `label` only: under uk and es a row with a `word` shows the port word, so rename such a row with UK or ES picked.
 The preview marks rows that are too wide; `tools/lang/menu_lang.py width` stays the exact check (known overflows, other layouts).

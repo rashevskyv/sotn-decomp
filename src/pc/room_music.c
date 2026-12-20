@@ -127,6 +127,17 @@ static void ChamberMusic(bool chamber) {
     }
 }
 
+// A voice on the CD input (the XA rows after the last music track), playing or
+// queued: it takes sfx_volume, not music_volume. Queued counts, so the 0.37 s
+// ramp of the CD target is done before the voice starts
+static bool CdVoice(void) {
+    const int last_music = MU_MOONLIGHT_NOCTURNE - 0x300;
+    return g_PlayingXaBgmId > last_music ||
+           (RoomMusic_InQueue(g_CdSoundCommandQueue, g_CdSoundCommandQueuePos,
+                              CD_SOUND_COMMAND_START_XA) &&
+            g_QueuedXaBgmId > last_music);
+}
+
 void RoomMusic_Update(void) {
     bool play = g_GameState == Game_Play;
     bool pause = play && RoomMusic_IsPause(
@@ -146,8 +157,8 @@ void RoomMusic_Update(void) {
     const RoomSound mix = RoomMusic_Mix(
         &g_RoomMix, pause, map, save, door != 0, in_save || door != 0,
         door != 0 ? door : s_EntrySide, g_Settings.isSoundMono);
-    Psyz_SpuSetCdRoom(RoomMusic_CdVolume(mix.volume, RoomMusic_XaIsOneShot(),
-                                         g_MusicVolume, Psyz_AudioSfxVolume),
+    Psyz_SpuSetCdRoom(RoomMusic_CdVolume(mix.volume, CdVoice(), g_MusicVolume,
+                                         Psyz_AudioSfxVolume),
                       mix.muffle, mix.pan, mix.reverb, g_Settings.isSoundMono);
 }
 

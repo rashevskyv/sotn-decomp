@@ -16,7 +16,7 @@ int main(void) {
     assert(Psyz_AudioPercent(1000, -5) == 0);
     assert(Psyz_AudioPercent(2000000, 100) == 2000000); // the SPU sum: no wrap
 
-    // the CD target: music_volume times the place volume, sfx for a one-shot
+    // the CD target: music_volume times the place volume, sfx for a voice
     assert(RoomMusic_CdVolume(256, false, 100, 0) == 256);
     assert(RoomMusic_CdVolume(256, false, 50, 100) == 128);
     assert(RoomMusic_CdVolume(153, false, 0, 100) == 0); // music off
