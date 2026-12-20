@@ -22,12 +22,18 @@ typedef struct {
     float freq_high;
 } HapticValue;
 
+// A band under this after strength and balance is sent as 0: just under the
+// lowest amplitude step of a Joy-Con (0.0078), so a weak far rumble ends
+// instead of buzzing at that step.
+#define HAPTIC_FLOOR 0.0075f
+
 #ifdef PLATFORM_PSYZ
 extern int g_RumbleEnabled;
 extern int g_RumbleStrength;
 extern int g_RumbleMin; // percent: the weakest vibration sent
 extern int g_RumbleMax; // percent: the strongest vibration
 extern int g_RumbleBalance; // negative favours left, positive favours right
+extern int g_RumbleDistance; // percent: how fast SFX rumble fades with distance
 
 int Haptic_BalancePercent(HapticSide side);
 

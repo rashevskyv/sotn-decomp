@@ -86,6 +86,21 @@ RULES = [
 ]
 RULES = [(cls, re.compile(pattern)) for cls, pattern in RULES]
 
+# The order of SfxRumbleClass in src/pc/sfx_rumble.h.
+CLASSES = [
+    "NONE", "SWING", "HIT", "CLANG", "BREAK_SMALL", "EXPLODE_SMALL",
+    "EXPLODE_BIG", "FIRE", "ELECTRIC", "STOMP_SOFT", "STOMP_HARD", "DOOR",
+    "RUBBLE", "MAGIC", "WING", "PICKUP", "LEVEL_UP", "BOSS_BIG", "BOSS_HURT",
+    "PLAYER_HURT",
+]
+# How far a class is felt: the fade distance of sfx_rumble.c (FAR_PX) times
+# this. Big booms carry further.
+REACH = {
+    **dict.fromkeys(CLASSES, 1.0),
+    **dict.fromkeys(("EXPLODE_BIG", "BOSS_BIG", "RUBBLE"), 2.0),
+    **dict.fromkeys(("STOMP_HARD", "DOOR", "BOSS_HURT"), 1.5),
+}
+
 
 def read_names():
     names = {}
@@ -197,6 +212,8 @@ def render_table(classes):
     for i in range(0, len(classes), 4):
         ids = ", ".join(f"SFX_RUMBLE_{cls}" for cls in classes[i:i + 4])
         lines.append(f"    /* 0x{FIRST + i:03X} */ {ids},")
+    lines += ["};", "", "static const float s_SfxRumbleReach[SFX_RUMBLE_CLASSES] = {"]
+    lines += [f"    [SFX_RUMBLE_{cls}] = {REACH[cls]:.1f}f," for cls in CLASSES]
     return "\n".join([*lines, "};", ""])
 
 

@@ -189,6 +189,8 @@
  "rumble_min.help": "Vibración más débil que notas, en %.",
  "rumble_max": "Vibración máx.",
  "rumble_max.help": "Vibración más fuerte, en %.",
+ "rumble_distance": "Caída vibración",
+ "rumble_distance.help": "Cuánto se apaga a lo lejos, en %.",
  "rumble_balance": "Balance vibración",
  "rumble_balance.help": "Lado más fuerte, izq. o der. Solo Switch.",
  "rumble_test": "Probar vibración",

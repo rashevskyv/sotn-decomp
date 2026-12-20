@@ -4060,6 +4060,7 @@ int PortMenu_DumpMenu(const char* lang, bool switch_rows) {
     g_RumbleEnabled = INI_DEFAULT_rumble;
     g_RumbleMin = INI_DEFAULT_rumble_min;
     g_RumbleMax = INI_DEFAULT_rumble_max;
+    g_RumbleDistance = INI_DEFAULT_rumble_distance;
     g_RumbleBalance = INI_DEFAULT_rumble_balance;
     g_BalanceToggles = INI_DEFAULT_balance_toggles;
     PortMenu_LoadIniDefaults(); // menu.json "defaults" over the built-in values

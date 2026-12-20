@@ -522,6 +522,9 @@ static void SfxRumbleOnPlay(s16 sfxId, u16 vol, u8 kind, s16 x, s16 y) {
             owner = SFX_RUMBLE_OWN;
         }
     }
+    // the source stays at its place in the world (listener + offset)
+    SfxRumble_SetListener(PLAYER.posX.i.hi + g_Tilemap.scrollX.i.hi,
+                          PLAYER.posY.i.hi + g_Tilemap.scrollY.i.hi);
     SfxRumble_OnPlay(sfxId, vol & 0x7F, x, y, PLAYER.posX.i.hi,
                      PLAYER.posY.i.hi, g_WideX, owner);
 }

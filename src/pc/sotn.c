@@ -200,6 +200,9 @@ static void GameLoopHooks(void) {
     // rumble = sound: the SFX of this frame (sfx_rumble.c), in play only
     if (in_play && g_RumbleEnabled == RUMBLE_SOUND) {
         HapticValue sfx[2];
+        SfxRumble_SetDistance(g_RumbleDistance);
+        SfxRumble_SetListener(PLAYER.posX.i.hi + g_Tilemap.scrollX.i.hi,
+                              PLAYER.posY.i.hi + g_Tilemap.scrollY.i.hi);
         SfxRumble_Frame(sfx, g_RumbleMin / 100.0f, g_RumbleMax / 100.0f);
         Haptic_Mix(sfx);
     } else {

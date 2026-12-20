@@ -16,6 +16,7 @@ int g_RumbleStrength = INI_DEFAULT_rumble_strength;
 int g_RumbleMin = INI_DEFAULT_rumble_min;
 int g_RumbleMax = INI_DEFAULT_rumble_max;
 int g_RumbleBalance = INI_DEFAULT_rumble_balance;
+int g_RumbleDistance = INI_DEFAULT_rumble_distance;
 HapticDebug g_HapticDebug = {.pad_id = -1, .permitted = -1};
 
 static struct {
@@ -251,6 +252,12 @@ void Haptic_Frame(void) {
                                (Haptic_BalancePercent(1 << i) / 100.0f);
         value.amp_low *= strength;
         value.amp_high *= strength;
+        if (value.amp_low < HAPTIC_FLOOR) {
+            value.amp_low = 0.0f;
+        }
+        if (value.amp_high < HAPTIC_FLOOR) {
+            value.amp_high = 0.0f;
+        }
         values[i] = value;
     }
 
