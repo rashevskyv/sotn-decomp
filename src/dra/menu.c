@@ -3129,7 +3129,8 @@ static const char* EquipSortName(int mode) {
 // The sort of the list in the empty right cell of its first row (a sorted
 // list only): the Select mark, the sort's name and its arrow, up (small
 // first, A first) or down (the stock cells 0xE2, 0xE6), then R3: the keys
-// of EquipSortKeys. Grey, as the group headers; the mark keeps its colours.
+// of EquipSortKeys. The words grey, as the group headers; the mark and the
+// arrow keep their colours.
 static void EquipSortIndicator(s32 x, s32 y, MenuContext* ctx) {
     static const char r3[] = {CH('R'), CH('3'), (char)0xFF, 0};
     static const char rs[] = {CH('R'), CH('S'), (char)0xFF, 0};
@@ -3143,9 +3144,9 @@ static void EquipSortIndicator(s32 x, s32 y, MenuContext* ctx) {
     D_8013784C = 2;
     MenuDrawStr(name, x, y, ctx);
     x += MenuStrWidth(name);
-    MenuDrawChar((char)(down ? 0xE6 : 0xE2), x, y, ctx);
     MenuDrawStr(g_ButtonSet == BUTTONS_PSX ? r3 : rs, x + 14, y, ctx);
-    D_8013784C = 0;
+    D_8013784C = 0; // the arrow cells have their own ink: the stock CLUT
+    MenuDrawChar((char)(down ? 0xE6 : 0xE2), x, y, ctx);
 }
 #endif
 
