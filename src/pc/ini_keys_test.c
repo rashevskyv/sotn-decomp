@@ -21,6 +21,7 @@ int g_WarpMapPick = INI_DEFAULT_warp_map;
 int g_SkipCdRooms = INI_DEFAULT_skip_cd_rooms;
 int g_ShowLoadingText = INI_DEFAULT_show_loading_text;
 int g_RoomEdgeFade = INI_DEFAULT_room_edge_fade;
+int g_RoomEdge = INI_DEFAULT_room_edge;
 int g_ElevatorFront = INI_DEFAULT_elevator_front_ornaments;
 int g_HudLiquidSim = INI_DEFAULT_hud_liquid_motion;
 int g_AutoRecord = INI_DEFAULT_auto_recording;

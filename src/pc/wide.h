@@ -232,6 +232,56 @@ static inline int Wide_ThroneDark(int x, int m) {
     return THRONE_VIGNETTE_DARK * (w * w - (w - x) * (w - x)) / (w * w);
 }
 
+// Room edge strips (sotn.ini room_edge 1 hybrid, 2 neighbours; 4CE2C.c):
+// the side strip past a left or right room edge shows tiles, darkened by
+// Wide_EdgeDark. The owner tunes these.
+#define ROOM_EDGE_STRIP 96        // px past the edge with tiles; black after
+#define ROOM_EDGE_MIRROR_COLS 3   // hybrid: the edge columns it mirrors
+#define ROOM_EDGE_HYB_DARK 153    // 60%: the hybrid strip after the feather
+#define ROOM_EDGE_HYB_FEATHER 12  // px from the seam (no darkening) to it
+#define ROOM_EDGE_NEXT_DARK 191   // 75%: the next room after the feather
+#define ROOM_EDGE_NEXT_FEATHER 36 // px from the seam (black) to it
+#define ROOM_EDGE_FADE 20         // frames from black after a room load
+
+// Darkness (of 255) x px out from the room edge: seam at the edge, linear
+// to dark at feather px, then quadratic to black at ROOM_EDGE_STRIP px.
+static inline int Wide_EdgeDark(int x, int seam, int dark, int feather) {
+    int w = ROOM_EDGE_STRIP - feather;
+
+    if (x <= 0) {
+        return seam;
+    }
+    if (x < feather) {
+        return seam + (dark - seam) * x / feather;
+    }
+    if (x >= ROOM_EDGE_STRIP || w <= 0) {
+        return 255;
+    }
+    x -= feather;
+    return dark + (255 - dark) * x * x / (w * w);
+}
+
+// d of Wide_EdgeDark, level frames of ROOM_EDGE_FADE after a room load:
+// black at 0, d at ROOM_EDGE_FADE and after
+static inline int Wide_EdgeFadeIn(int d, int level) {
+    level = level < 0 ? 0 : level > ROOM_EDGE_FADE ? ROOM_EDGE_FADE : level;
+    return 255 - (255 - d) * level / ROOM_EDGE_FADE;
+}
+
+// The hybrid strip: the layout column for cell tx outside a layer row of w
+// tiles, the outermost n columns mirrored about the edge and repeated
+// (period 2n). Cell -1 shows column 0 flipped, -n column n - 1 flipped,
+// -n - 1 column n - 1 again, unflipped; the right side likewise.
+static inline int Wide_EdgeColumn(int w, int tx, int n, int* flip) {
+    int k = tx < 0 ? -tx - 1 : tx - w, m;
+
+    n = n < 1 ? 1 : n > w ? w : n;
+    m = k % (2 * n);
+    *flip = m < n;
+    m = m < n ? m : 2 * n - 1 - m;
+    return tx < 0 ? m : w - 1 - m;
+}
+
 int Wide_Is16x9(void);
 void Wide_SetPhotoFlash(int level);
 void Wide_SetPhotoHudFade(int level);

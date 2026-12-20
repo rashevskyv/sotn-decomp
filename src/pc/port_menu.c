@@ -227,6 +227,7 @@ static void ValBalanceSet(char* line, int it);
 static void ValBalance(char* line, int it);
 static void ValJpCards(char* line, int it);
 static void ValStitch(char* line, int it);
+static void ValRoomEdge(char* line, int it);
 static void ChScale(int it, int dir);
 static void ChVoice(int it, int dir);
 static void ChMusic(int it, int dir);
@@ -289,6 +290,7 @@ static const MenuHandler handlers[] = {
     {"rumble_balance", ValRumbleBalance},
     {"jp_cards", ValJpCards},
     {"stitch", ValStitch},
+    {"room_edge", ValRoomEdge},
     // a value and an action: left and right pick, Cross applies
     {"cheat_character", ValCharacter, ChCharacter, ActCharacter, 0,
      ROLE_CHARACTER},
@@ -3783,6 +3785,18 @@ static void ValJpCards(char* line, int it) {
                                          : "Japanese");
 }
 
+// room_edge: words 182..184 (ua_port.json, es_port.json)
+static void ValRoomEdge(char* line, int it) {
+    (void)it;
+    AddValue(line,
+             g_RoomEdge == 2   ? 184
+             : g_RoomEdge == 1 ? 183
+                               : 182,
+             g_RoomEdge == 2   ? "Neighbours"
+             : g_RoomEdge == 1 ? "Hybrid"
+                               : "Black");
+}
+
 // room stitch is read when a stage loads
 static void ValStitch(char* line, int it) {
     (void)it;
@@ -5327,6 +5341,7 @@ int g_MusicOverlayOn = INI_DEFAULT_music_overlay;
 int g_SkipCdRooms = INI_DEFAULT_skip_cd_rooms;
 int g_ShowLoadingText = INI_DEFAULT_show_loading_text;
 int g_RoomEdgeFade = INI_DEFAULT_room_edge_fade;
+int g_RoomEdge = INI_DEFAULT_room_edge;
 int g_ElevatorFront = INI_DEFAULT_elevator_front_ornaments;
 int g_HudLiquidSim = INI_DEFAULT_hud_liquid_motion;
 u32 g_ElevatorOrnTimer;                       // the elevator entity, game.h

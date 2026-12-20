@@ -203,6 +203,8 @@ def value_variants(row, keys, names):
         out = [["< ", w("P_BALANCE_" + n.upper(), n), " >"] for n in ("Port", "PS1", "Saturn", "Custom")]
     elif h.startswith("balance_"):
         out = [["< ", w("P_BALANCE_PS1", "PS1"), " >"], ["< ", w("P_BALANCE_SATURN", "Saturn"), " >"]]
+    elif h == "room_edge":
+        out = [["< ", w(182, "Black"), " >"], ["< ", w(183, "Hybrid"), " >"], ["< ", w(184, "Neighbours"), " >"]]
     elif h == "jp_cards":
         out = [["< ", w(261, "Extra"), " >"], ["< ", w("P_JP_CARDS", "Japanese"), " >"], ["< ", w("P_OFF", "Off"), " >"]]
     if out is None:  # generic rows: the ini key gives the values

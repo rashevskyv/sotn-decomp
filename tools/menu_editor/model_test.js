@@ -83,12 +83,12 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   ok(M.place(d, 'cat_display', 1, 0, 0) !== null, 'a menu cannot go inside itself');
   ok(M.place(d, 'fps', 1, 0, 1) === null);
   ok(errs(d).length === 0);
-  // a full page refuses
-  const f = fresh();
-  for (let i = 0; i < 40; i++) { const r = M.addRow(f, { kind: 'key', key: 'fps' }, 2); if (r.err) break; }
-  ok(f.cats[2].rows.length === 32, 'a page takes 32 rows');
+  // a full page refuses (a long page: the file stays under 128 rows)
+  const f = fresh(), full = P('controls');
+  for (let i = 0; i < 40; i++) { const r = M.addRow(f, { kind: 'key', key: 'fps' }, full); if (r.err) break; }
+  ok(f.cats[full].rows.length === 32, 'a page takes 32 rows');
   const before = JSON.stringify(f);
-  ok(M.place(f, 'scale', 2, 0, 1) !== null && JSON.stringify(f) === before, 'a refused move changes nothing');
+  ok(M.place(f, 'scale', full, 0, 1) !== null && JSON.stringify(f) === before, 'a refused move changes nothing');
 }
 
 // rename: a category row without its own label writes the page
