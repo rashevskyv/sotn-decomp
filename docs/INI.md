@@ -118,7 +118,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `perf_log` | int | `0` | 0–1 | Write slow frames with their phase times, a summary every 5 seconds and room load times to logs/perf.log (2 MB, then logs/perf.prev.log). The Switch default is 1. |
 | `music_source` | enum | `original` | `original`, `enhanced` | Play disc audio or use matching MP3 and FLAC tracks from music/ when available. |
 | `music_files` | int | `0` | 0–1 | Read the legacy music_source setting as 0 for original or 1 for enhanced. The game reads this key and omits it when saving. |
-| `room_stitch` | int | `0` | 0–1 | Join selected adjacent rooms into one wide room. |
+| `room_stitch` | int | `0` | 0–1 | Join side-by-side rooms of the same height into one wide room where the stage data allows it. |
 | `room_edge_fade` | int | `1` | 0–1 | Fade wide room edges to black instead of drawing the older edge fill. |
 | `room_edge` | int | `0` | 0–2 | Fill the wide screen beside a room narrower than the screen. 0 is black (room_edge_fade decides the old look), 1 continues the room's own edge tiles into darkness, 2 shows the darkened next room where it uses the same tiles and otherwise as 1. |
 | `elevator_front_ornaments` | int | `1` | 0–1 | Draw the Alchemy Laboratory elevator lattice in front of the lift and player. |

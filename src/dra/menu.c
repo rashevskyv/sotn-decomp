@@ -10,6 +10,7 @@
 #include "../pc/wide.h"
 #include "../pc/woodland_spell.h"
 #include "../pc/room_music.h"
+#include "../pc/room_stitch.h"
 #endif
 
 #if REGION != REGION_JP
@@ -5634,6 +5635,9 @@ block_4:
     case MENU_STEP_EXIT_5:
         UpdateCapePalette();
         LoadGfxAsync(D_80097904);
+#ifdef PLATFORM_PSYZ
+        RoomStitch_MenuGfx(); // a stitched room's second bank
+#endif
         g_MenuStep++;
         break;
     case MENU_STEP_EXIT_6:

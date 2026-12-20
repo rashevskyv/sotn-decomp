@@ -3197,6 +3197,13 @@ if(NOT CMAKE_CROSSCOMPILING)
         PLATFORM_PSYZ _internal_version_us __psyz
         SOTN_DATA_DIR="${SOTN_RUNTIME_DATA_DIR}")
     target_link_libraries(music_hall_test PRIVATE psyz sotn_vorbis)
+    # room stitch pair scan on the extracted tables; run it with
+    # src/dra/5087C.c assets/st [build/<x>/saturn_stitches/assets]
+    add_executable(room_stitch_test EXCLUDE_FROM_ALL src/pc/room_stitch_test.c)
+    target_include_directories(room_stitch_test PRIVATE include src/dra
+        tools/psyz/psyz/include)
+    target_compile_definitions(room_stitch_test PRIVATE
+        PLATFORM_PSYZ _internal_version_us __psyz)
 endif()
 
 if(PSYZ_STATIC_MODULES)

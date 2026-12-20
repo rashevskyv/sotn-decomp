@@ -530,7 +530,7 @@ static void CreateEntitiesBelow(s16 posY) {
  *   - objLayoutId - the room to initialize
  */
 #ifdef PLATFORM_PSYZ
-void RoomStitch_Layouts(u16** horizontal, u16** vertical, u16** h, u16** v);
+void RoomStitch_Layouts(u16** h, u16** v);
 #endif
 void InitRoomEntities(s32 objLayoutId) {
     Tilemap* tilemap = &g_Tilemap;
@@ -542,9 +542,7 @@ void InitRoomEntities(s32 objLayoutId) {
     g_LayoutObjVertical = (u16*)OBJ_LAYOUT_VERTICAL[objLayoutId];
 #ifdef PLATFORM_PSYZ
     // a stitched room takes merged lists (sotn.ini room_stitch)
-    RoomStitch_Layouts((u16**)OBJ_LAYOUT_HORIZONTAL,
-                       (u16**)OBJ_LAYOUT_VERTICAL, &g_LayoutObjHorizontal,
-                       &g_LayoutObjVertical);
+    RoomStitch_Layouts(&g_LayoutObjHorizontal, &g_LayoutObjVertical);
 #endif
 
 #ifdef PSP_RNZ0_WTF
