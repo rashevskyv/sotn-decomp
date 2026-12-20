@@ -206,13 +206,13 @@ static void TestEngine(void) {
     // first 50 ms does nothing, a later one starts the envelope again
     SfxRumble_Clear();
     SfxRumble_OnPlay(ID_EXPLODE_BIG, 127, 128, 112, 128, 112, 0, true);
-    SfxRumble_OnKeyOn(ID_EXPLODE_BIG, 100, 100);
+    SfxRumble_OnKeyOn(ID_EXPLODE_BIG, 0, 100, 100);
     for (int i = 0; i < 12; i++) {
         SfxRumble_Frame(out, 0, 1);
     }
     assert(out[0].amp_low < M(.70f));
-    SfxRumble_OnKeyOn(ID_HIT, 100, 100); // not a sequenced class
-    SfxRumble_OnKeyOn(ID_EXPLODE_BIG, 100, 100);
+    SfxRumble_OnKeyOn(ID_HIT, 2, 100, 100); // not a sequenced class
+    SfxRumble_OnKeyOn(ID_EXPLODE_BIG, 0, 100, 100);
     SfxRumble_Frame(out, 0, 1);
     Near(out[0].amp_low, M(.70f));
     SfxRumble_Clear();
@@ -309,11 +309,11 @@ static void TestSkullPan(void) {
     // left motor a quarter of the level (square law), hard right gives 0
     SfxRumble_Clear();
     SfxRumble_OnPlay(ID_SKULL, 127, 128, 112, 128, 112, 0, false);
-    SfxRumble_OnKeyOn(ID_SKULL, 40, 80);
+    SfxRumble_OnKeyOn(ID_SKULL, 0, 40, 80);
     SfxRumble_Frame(out, 0, 1);
     Near(out[1].amp_high, M(.35f));
     Near(out[0].amp_high, M(.35f) * .25f);
-    SfxRumble_OnKeyOn(ID_SKULL, 0, 80);
+    SfxRumble_OnKeyOn(ID_SKULL, 0, 0, 80);
     SfxRumble_Frame(out, 0, 1);
     assert(out[1].amp_high > 0);
     Near(out[0].amp_high, 0);
@@ -365,6 +365,163 @@ static void TestSkullPan(void) {
     Near(Level(), 0);
 }
 
+// The player's own sounds pan by the player's screen X (strong stereo pan
+// law), not by the source or the key-on volumes. Other sounds are unchanged.
+// The game passes the player's X as the source of own sounds; here the
+// source differs to show that playerX sets the side.
+static void TestOwnScreenPan(void) {
+    const SfxRumbleOwner OWN = SFX_RUMBLE_OWN;
+    // player at the left edge
+    SfxRumble_Clear();
+    SfxRumble_OnPlay(ID_SWING, 127, 255, 112, 0, 112, 0, OWN);
+    SfxRumble_Frame(out, 0, 1);
+    Near(out[0].amp_high, M(.22f));
+    Near(out[1].amp_high, M(.22f) * Sq(45 / 128.0f));
+
+    // centre: equal; a hard-panned key-on (a PS1 hand pan) does not move it
+    SfxRumble_Clear();
+    SfxRumble_OnPlay(ID_SWING, 127, 0, 112, 128, 112, 0, OWN);
+    SfxRumble_OnKeyOn(ID_SWING, 0, 127, 0);
+    SfxRumble_Frame(out, 0, 1);
+    Near(out[0].amp_high, M(.22f));
+    Near(out[1].amp_high, M(.22f));
+
+    // right edge, also with a 16:9 margin (edge at 256 + 64)
+    SfxRumble_Clear();
+    SfxRumble_OnPlay(ID_SWING, 127, 128, 112, 255, 112, 0, OWN);
+    SfxRumble_OnKeyOn(ID_SWING, 0, 127, 0);
+    SfxRumble_Frame(out, 0, 1);
+    Near(out[1].amp_high, M(.22f));
+    Near(out[0].amp_high, M(.22f) * Sq(46 / 128.0f));
+    SfxRumble_Clear();
+    SfxRumble_OnPlay(ID_SWING, 127, 128, 112, 320, 112, 64, OWN);
+    SfxRumble_Frame(out, 0, 1);
+    Near(out[0].amp_high, M(.22f) * Sq(45 / 128.0f));
+
+    // an enemy sound at the same spot: the key-on pan still wins
+    SfxRumble_Clear();
+    SfxRumble_OnPlay(ID_SWING, 127, 128, 112, 128, 112, 0, SFX_RUMBLE_OTHER);
+    SfxRumble_OnKeyOn(ID_SWING, 0, 127, 0);
+    SfxRumble_Frame(out, 0, 1);
+    assert(out[0].amp_high > 0);
+    Near(out[1].amp_high, 0);
+
+    // a sound with no source (centre), player at the left edge: centred,
+    // full strength, and its key-on pan still moves it
+    SfxRumble_Clear();
+    SfxRumble_OnPlay(ID_SWING, 127, 128, 112, 0, 112, 0, SFX_RUMBLE_NEAR);
+    SfxRumble_Frame(out, 0, 1);
+    Near(out[0].amp_high, M(.22f));
+    Near(out[1].amp_high, M(.22f));
+    SfxRumble_OnKeyOn(ID_SWING, 0, 127, 0);
+    SfxRumble_Frame(out, 0, 1);
+    Near(out[1].amp_high, 0);
+}
+
+// a fake SPU: ENVX and the squared channel volume registers per voice
+static int s_Env[24], s_VolL[24], s_VolR[24];
+static void ReadVoice(int voice, int* env, int* volL, int* volR) {
+    *env = s_Env[voice];
+    *volL = s_VolL[voice];
+    *volR = s_VolR[voice];
+}
+
+// The rumble follows the voices of its sound each frame.
+static void TestFollowVoice(void) {
+    SfxRumble_SetVoiceRead(ReadVoice);
+
+    // no key-on (a Saturn sound, a dropped one): the class envelope
+    SfxRumble_Clear();
+    SfxRumble_OnPlay(ID_HIT, 127, 128, 112, 128, 112, 0, true);
+    SfxRumble_Frame(out, 0, 1);
+    Near(out[0].amp_low, M(.35f));
+
+    // a decaying envelope: the rumble decays with it; the voice stops: the
+    // rumble ends in the same frame (EXPLODE_BIG holds 8 frames)
+    SfxRumble_Clear();
+    SfxRumble_OnPlay(
+        ID_EXPLODE_BIG, 127, 128, 112, 128, 112, 0, SFX_RUMBLE_OWN);
+    SfxRumble_OnKeyOn(ID_EXPLODE_BIG, 5, 100, 100);
+    s_Env[5] = 0x7FFF; // still the old sound: the key-on frame is skipped
+    s_VolL[5] = s_VolR[5] = 0x3000;
+    SfxRumble_Frame(out, 0, 1);
+    Near(out[0].amp_low, M(.70f));
+    SfxRumble_Frame(out, 0, 1);
+    Near(out[0].amp_low, M(.70f));
+    s_Env[5] = 0x4000;
+    SfxRumble_Frame(out, 0, 1);
+    Near(out[0].amp_low, M(.70f * 0x4000 / 0x7FFF));
+    Near(out[1].amp_low, out[0].amp_low); // own: the screen pan stays
+    s_Env[5] = 0x2000;
+    SfxRumble_Frame(out, 0, 1);
+    Near(out[0].amp_low, M(.70f * 0x2000 / 0x7FFF));
+    s_Env[5] = 0;
+    SfxRumble_Frame(out, 0, 1);
+    Near(Level(), 0);
+
+    // a long enemy sound at the player: after hold + decay (25 frames) it
+    // stays at its tail (0.3) while the voice plays; the live channel
+    // volumes pan it (squared registers: the plain ratio)
+    SfxRumble_Clear();
+    SfxRumble_OnPlay(ID_EXPLODE_BIG, 127, 128, 112, 128, 112, 0, false);
+    SfxRumble_OnKeyOn(ID_EXPLODE_BIG, 7, 100, 100);
+    s_Env[7] = 0x7FFF;
+    s_VolL[7] = s_VolR[7] = 0x3FFF;
+    for (int i = 0; i < 40; i++) {
+        SfxRumble_Frame(out, 0, 1);
+    }
+    Near(out[0].amp_low, M(.70f * .30f));
+    Near(out[1].amp_low, out[0].amp_low);
+    s_VolR[7] = 0x1000;
+    SfxRumble_Frame(out, 0, 1);
+    Near(out[0].amp_low, M(.70f * .30f));
+    Near(out[1].amp_low, out[0].amp_low * 0x1000 / 0x3FFF);
+    s_VolL[7] = 0x1000;
+    s_VolR[7] = 0x3FFF;
+    SfxRumble_Frame(out, 0, 1);
+    Near(out[1].amp_low, M(.70f * .30f));
+    Near(out[0].amp_low, out[1].amp_low * 0x1000 / 0x3FFF);
+    // the game lowers its volume: the rumble follows
+    s_VolL[7] = 0x0800;
+    s_VolR[7] = 0x2000;
+    SfxRumble_Frame(out, 0, 1);
+    Near(out[1].amp_low, M(.70f * .30f * 0x2000 / 0x3FFF));
+    // key-off: the release fades it, silence ends it at once
+    s_Env[7] = 0x2000;
+    SfxRumble_Frame(out, 0, 1);
+    Near(out[1].amp_low, M(.70f * .30f * 0x2000 / 0x3FFF * 0x2000 / 0x7FFF));
+    s_Env[7] = 0;
+    SfxRumble_Frame(out, 0, 1);
+    Near(Level(), 0);
+    s_Env[7] = 0x7FFF; // the slot is gone, it does not come back
+    SfxRumble_Frame(out, 0, 1);
+    Near(Level(), 0);
+
+    // another sound takes the voice of a long one: its rumble ends
+    SfxRumble_Clear();
+    SfxRumble_OnPlay(ID_EXPLODE_BIG, 127, 128, 112, 128, 112, 0, false);
+    SfxRumble_OnKeyOn(ID_EXPLODE_BIG, 7, 100, 100);
+    for (int i = 0; i < 40; i++) {
+        SfxRumble_Frame(out, 0, 1);
+    }
+    assert(Level() > 0);
+    SfxRumble_OnKeyOn(ID_HIT, 7, 100, 100);
+    SfxRumble_Frame(out, 0, 1);
+    Near(Level(), 0);
+
+    // a short class (no tail) ends with its decay even if the voice plays
+    SfxRumble_Clear();
+    SfxRumble_OnPlay(ID_HIT, 127, 128, 112, 128, 112, 0, true);
+    SfxRumble_OnKeyOn(ID_HIT, 7, 100, 100);
+    for (int i = 0; i < 7; i++) {
+        SfxRumble_Frame(out, 0, 1);
+    }
+    Near(Level(), 0);
+
+    SfxRumble_SetVoiceRead(NULL);
+    SfxRumble_Clear();
+}
+
 int main(void) {
     unsigned counts[SFX_RUMBLE_CLASSES] = {0};
 
@@ -406,5 +563,7 @@ int main(void) {
     TestEngine();
     TestMappedDistance();
     TestSkullPan();
+    TestOwnScreenPan();
+    TestFollowVoice();
     return 0;
 }
