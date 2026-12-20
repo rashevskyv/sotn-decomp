@@ -1682,6 +1682,7 @@ static s32 SkipCdRoom(void) {
             g_StageId, room->left, room->top, exit->load.tileLayoutId,
             g_RoomCount);
     D_801375BC.def = &exit->load;
+    RoomMusic_SkipStart(); // the music fades out, as in the corridor
     return 1;
 }
 #endif

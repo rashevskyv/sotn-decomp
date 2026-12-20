@@ -138,6 +138,54 @@ static bool CdVoice(void) {
             g_QueuedXaBgmId > last_music);
 }
 
+// skip_cd_rooms: frames at the door, -1 no skip; frames of the new track, -1
+// not yet (room_music.h)
+static int s_SkipLeave = -1, s_SkipArrive = -1;
+
+void RoomMusic_SkipStart(void) {
+    s_SkipLeave = 0;
+    s_SkipArrive = -1;
+}
+
+// a game frame at the door: the port menu does not count it
+bool RoomMusic_SkipWait(void) {
+    if (!RoomMusic_SkipWaits(s_SkipLeave)) {
+        return false;
+    }
+    s_SkipLeave++;
+    return true;
+}
+
+bool RoomMusic_SkipAtDoor(void) { return RoomMusic_SkipWaits(s_SkipLeave); }
+
+// The gain of a skip. The fade in starts when the stage is in play and its
+// track no longer waits in the CD queue: a stage with no music is not muted.
+// No state outlives its place: a rewind or a quit ends the skip.
+static int SkipGain(void) {
+    if (s_SkipLeave < 0) {
+        return 256;
+    }
+    if (g_GameState != Game_Play ||
+        (RoomMusic_SkipWaits(s_SkipLeave) &&
+         g_GameStep != Play_PrepareNextStage)) {
+        s_SkipLeave = -1;
+        return 256;
+    }
+    if (s_SkipArrive >= 0) {
+        if (++s_SkipArrive >= ROOM_MUSIC_SKIP_FADE_IN) {
+            s_SkipLeave = -1;
+        }
+    } else if (!RoomMusic_SkipWaits(s_SkipLeave) &&
+               g_GameStep == Play_Default &&
+               g_GameEngineStep != Engine_Init &&
+               !RoomMusic_InQueue(g_CdSoundCommandQueue,
+                                  g_CdSoundCommandQueuePos,
+                                  CD_SOUND_COMMAND_START_XA)) {
+        s_SkipArrive = 0;
+    }
+    return RoomMusic_SkipGain(s_SkipLeave, s_SkipArrive);
+}
+
 void RoomMusic_Update(void) {
     bool play = g_GameState == Game_Play;
     bool pause = play && RoomMusic_IsPause(
@@ -157,7 +205,10 @@ void RoomMusic_Update(void) {
     const RoomSound mix = RoomMusic_Mix(
         &g_RoomMix, pause, map, save, door != 0, in_save || door != 0,
         door != 0 ? door : s_EntrySide, g_Settings.isSoundMono);
-    Psyz_SpuSetCdRoom(RoomMusic_CdVolume(mix.volume, CdVoice(), g_MusicVolume,
+    // the skip fade is one more factor: the CD input carries the XA, the
+    // music files and (Psyz_CdRoomProcess) the Saturn librarian theme
+    Psyz_SpuSetCdRoom(RoomMusic_CdVolume(mix.volume * SkipGain() / 256,
+                                         CdVoice(), g_MusicVolume,
                                          Psyz_AudioSfxVolume),
                       mix.muffle, mix.pan, mix.reverb, g_Settings.isSoundMono);
 }

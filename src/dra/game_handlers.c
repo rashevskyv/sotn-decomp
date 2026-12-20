@@ -8,6 +8,7 @@
 #include "../pc/sound_settings.h"
 #include "../pc/wide.h"
 #include "../pc/cheat_save.h"
+#include "../pc/room_music.h"
 #endif
 
 // BSS
@@ -679,6 +680,10 @@ void HandlePlay(void) {
             PlaySfx(SET_RELEASE_RATE_HIGH_20_21);
             g_GameStep = Play_Default;
             g_GameEngineStep = Engine_Init;
+            break;
+        }
+        // skip_cd_rooms: wait at the door while the music fades out
+        if (RoomMusic_SkipWait()) {
             break;
         }
 #endif
