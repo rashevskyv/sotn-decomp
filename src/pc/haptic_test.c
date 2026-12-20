@@ -4,6 +4,7 @@
 #include "sfx_rumble.h"
 #include <assert.h>
 #include <math.h>
+#include <stdint.h>
 
 static HapticValue output[2];
 static int sends;
@@ -124,64 +125,180 @@ static bool TickBand(float amp, float max) {
     return amp > 0.0f;
 }
 
-// rumble_texture 1: one tick frame, then 2 still frames (TICK_PERIOD_FRAMES
-// 3, TICK_ON_FRAMES 1 of sfx_rumble.c), at the defaults min 1 %, max 7 %.
-// Sounds that start on a still frame join the ticks: the gaps stay.
-static void TestSfxTicks(void) {
+// The texture ticks: the sent values of frames 0..n-1 from silence, at the
+// defaults min 1 %, max 7 %. Each play starts an own sound at full volume
+// at the screen centre on its frame; id 0 is SfxRumble_OnHurt. keyon >= 0:
+// a key-on of the id of the first play on that frame.
+enum { TICK_FRAMES = 120 };
+typedef struct {
+    int frame;
+    unsigned id;
+} Play;
+static HapticValue s_Sent[TICK_FRAMES][2];
+
+static bool On(int f) {
+    for (int m = 0; m < 2; m++) {
+        if (s_Sent[f][m].amp_low > 0.0f || s_Sent[f][m].amp_high > 0.0f) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void Run(const Play* plays, int count, int n, int keyon) {
+    const float max = INI_DEFAULT_rumble_max / 100.0f;
     g_RumbleEnabled = RUMBLE_SOUND;
     g_RumbleMin = INI_DEFAULT_rumble_min;
     g_RumbleMax = INI_DEFAULT_rumble_max;
     g_RumbleStrength = INI_DEFAULT_rumble_strength;
     g_RumbleBalance = INI_DEFAULT_rumble_balance;
-    const float max = g_RumbleMax / 100.0f;
-    SfxRumble_SetTexture(1);
-    SfxRumble_Clear();
     Haptic_Stop();
-    int ticks = 0;
-    for (int f = 0; f < 60; f++) {
-        if (f == 0) { // EXPLODE_BIG, 400 ms: hold 8 frames, decay 17
-            SfxRumble_OnPlay(0x655, 127, 128, 112, 128, 112, 0, SFX_RUMBLE_OWN);
-        } else if (f == 1 || f == 2) { // HIT and SWING on still frames
-            SfxRumble_OnPlay(f == 1 ? 0x678 : 0x60C, 127, 128, 112, 128, 112, 0,
-                             SFX_RUMBLE_OWN);
-        } else if (f == 40) { // after silence: ticks at once
-            SfxRumble_OnPlay(0x678, 127, 128, 112, 128, 112, 0, SFX_RUMBLE_OWN);
-        }
-        HapticValue sfx[2];
-        SfxRumble_Frame(sfx, g_RumbleMin / 100.0f, max);
-        Haptic_Mix(sfx);
-        Haptic_Frame();
-        const bool on = (f < 40 ? f : f - 40) % 3 == 0;
-        bool felt = false;
-        for (int m = 0; m < 2; m++) {
-            if (on) {
-                felt |= TickBand(output[m].amp_low, max);
-                felt |= TickBand(output[m].amp_high, max);
+    SfxRumble_Clear();
+    for (int f = 0; f < n; f++) {
+        for (int i = 0; i < count; i++) {
+            if (plays[i].frame != f) {
+                continue;
+            }
+            if (plays[i].id) {
+                SfxRumble_OnPlay(
+                    plays[i].id, 127, 128, 112, 128, 112, 0, SFX_RUMBLE_OWN);
             } else {
-                CheckAmp(output[m], 0.0f);
+                SfxRumble_OnHurt();
             }
         }
-        ticks += felt;
-        if (f == 0 || f == 3 || f == 6 || f == 40) { // full: both Joy-Cons
-            assert(output[0].amp_low >= HAPTIC_FLOOR);
-            assert(output[1].amp_low >= HAPTIC_FLOOR);
+        if (f == keyon) {
+            SfxRumble_OnKeyOn(plays[0].id, 0, 0x3FFF, 0x3FFF);
         }
-    }
-    assert(ticks >= 7);
-    // the first tick of an own swing reaches both Joy-Cons near the walls
-    TestOwnWallZone();
-    // rumble_texture 0: the old steady hum, the frame after is not still
-    SfxRumble_SetTexture(0);
-    SfxRumble_Clear();
-    SfxRumble_OnPlay(0x655, 127, 128, 112, 128, 112, 0, SFX_RUMBLE_OWN);
-    for (int f = 0; f < 2; f++) {
         HapticValue sfx[2];
+        const int before = sends;
         SfxRumble_Frame(sfx, g_RumbleMin / 100.0f, max);
         Haptic_Mix(sfx);
         Haptic_Frame();
-        assert(output[0].amp_low >= HAPTIC_FLOOR);
+        for (int m = 0; m < 2; m++) { // no send: the motors stay still
+            s_Sent[f][m] = sends != before ? output[m] : (HapticValue){0};
+            TickBand(s_Sent[f][m].amp_low, max);
+            TickBand(s_Sent[f][m].amp_high, max);
+        }
     }
     Haptic_Stop();
+}
+
+// The on frames of a run as bits, frame 0 = bit 0.
+static uint64_t OnBits(int from, int n) {
+    uint64_t bits = 0;
+    for (int f = from; f < from + n; f++) {
+        bits |= (uint64_t)On(f) << (f - from);
+    }
+    return bits;
+}
+
+// rumble_texture 1: each sound ticks in the pattern of its texture row
+// (sfx_rumble.c s_Textures, row and burst from tools/sfx_rumble_textures.txt)
+static void TestSfxTicks(void) {
+    const float min = INI_DEFAULT_rumble_min / 100.0f;
+    SfxRumble_SetTexture(1);
+
+    // 1. DEEP (0x655, burst 20): XX...... falling, low band at 90 Hz
+    const Play deep[] = {{0, 0x655}};
+    Run(deep, 1, 31, -1);
+    assert(OnBits(0, 31) == (3u | 3u << 8 | 3u << 16));
+    for (int f = 0; f < 31; f++) {
+        assert(s_Sent[f][0].amp_high == 0.0f);
+        assert(!On(f) || s_Sent[f][0].freq_low == 90);
+    }
+    // 5. the fall stays at rumble_min or over, not under HAPTIC_FLOOR
+    for (int m = 0; m < 2; m++) {
+        assert(s_Sent[8][m].amp_low < s_Sent[0][m].amp_low);
+        assert(s_Sent[8][m].amp_low >= min - 1e-6f);
+    }
+
+    // 2. HIGH (0x687 LEVEL_UP, burst 60): X..x.., high band only
+    const Play high[] = {{0, 0x687}};
+    Run(high, 1, 61, -1);
+    for (int f = 0; f < 61; f++) {
+        assert(On(f) == (f % 3 == 0 && f <= 57));
+        assert(s_Sent[f][0].amp_low == 0.0f);
+    }
+    assert(s_Sent[3][0].amp_high < s_Sent[0][0].amp_high);
+
+    // 3. taps: TAP_LOW (0x64B) XX once, TAP_HIGH (0x622) X once
+    const Play tap_low[] = {{0, 0x64B}}, tap_high[] = {{0, 0x622}};
+    Run(tap_low, 1, 10, -1);
+    assert(OnBits(0, 10) == 3);
+    Run(tap_high, 1, 10, -1);
+    assert(OnBits(0, 10) == 1);
+
+    // 12. a percussive sound: one tap per stroke at its frame. SKULL_KNOCK_A
+    // (0x6A5) knocks at 0, 9 and 17 (the last 9 dB down: weak); the hard
+    // stomp 0x646 thuds twice, 5 frames apart (TAP_LOW: 2 frames each)
+    const Play knock[] = {{0, 0x6A5}}, stomp[] = {{0, 0x646}};
+    Run(knock, 1, 30, -1);
+    assert(OnBits(0, 30) == (1u | 1u << 9 | 1u << 17));
+    CheckBand(s_Sent[9][0].amp_high, s_Sent[0][0].amp_high);
+    assert(s_Sent[17][0].amp_high < s_Sent[0][0].amp_high);
+    assert(s_Sent[0][0].amp_low == 0.0f);
+    Run(stomp, 1, 20, -1);
+    assert(OnBits(0, 20) == (3u | 3u << 5));
+
+    // 4. one class (EXPLODE_BIG), two samples: DEEP 0x654, HIGH 0x635
+    const Play deep2[] = {{0, 0x654}}, bang[] = {{0, 0x635}};
+    Run(deep2, 1, 40, -1);
+    const uint64_t deep_bits = OnBits(0, 40);
+    Run(bang, 1, 40, -1);
+    assert(OnBits(0, 40) != deep_bits);
+
+    // 6. the gap rule: 4 sounds overlap, 2 start again; ticks of 1 or 2
+    // frames, 2 still frames or more between them
+    const Play mix[] = {{0, 0x655}, {1, 0x60C},  {2, 0x6A9},
+                        {5, 0x642}, {31, 0x655}, {33, 0x6A9}};
+    Run(mix, 6, TICK_FRAMES, -1);
+    int runs = 0, run = 0, still = 0;
+    for (int f = 0; f < TICK_FRAMES; f++) {
+        if (On(f)) {
+            assert(run || !runs || still >= 2);
+            runs += !run;
+            run++;
+            still = 0;
+            assert(run <= 2);
+        } else {
+            run = 0;
+            still++;
+        }
+    }
+    assert(runs >= 8);
+
+    // 7. a click that may not start waits, it is not dropped: the DEEP
+    // pulse 0..1, 2 still frames, then the click at 4
+    const Play wait[] = {{0, 0x655}, {1, 0x622}};
+    Run(wait, 2, 10, -1);
+    assert(OnBits(0, 10) == (3u | 1u << 4 | 3u << 8));
+
+    // 8. after 30 still frames the first tick comes at once
+    const Play late[] = {{30, 0x60C}};
+    Run(late, 1, 31, -1);
+    assert(OnBits(0, 31) == 1u << 30);
+
+    // 9. a key-on re-pulses a sequenced boom (0x697 STUTTER, DEEP): a new
+    // strong pulse at 12, not the fallen one of the pass
+    const Play stutter[] = {{0, 0x697}};
+    Run(stutter, 1, 20, 12);
+    assert(OnBits(0, 20) == (3u | 3u << 8 | 3u << 12));
+    assert(s_Sent[12][0].amp_low > s_Sent[8][0].amp_low);
+    CheckBand(s_Sent[12][0].amp_low, s_Sent[0][0].amp_low);
+
+    // 11. row CLASS: PLAYER_HURT ticks X.. for its hold and decay (6 + 7
+    // frames), not longer
+    const Play hurt[] = {{0, 0}};
+    Run(hurt, 1, 31, -1);
+    assert(OnBits(0, 31) == 0x1249);
+
+    // the first tick of an own swing reaches both Joy-Cons near the walls
+    TestOwnWallZone();
+
+    // 10. rumble_texture 0: the old steady hum
+    SfxRumble_SetTexture(0);
+    Run(deep, 1, 2, -1);
+    assert(On(0) && On(1));
 }
 
 int main(void) {

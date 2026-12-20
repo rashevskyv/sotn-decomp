@@ -619,6 +619,24 @@ static void TestFollowVoice(void) {
     SfxRumble_Clear();
 }
 
+// The texture table (tools/sfx_rumble_textures.txt): a row under 10 for each
+// rumble sound, 0 for the others; a Saturn stand-in takes the byte of its
+// PS1 id. Rows: 1 TAP_LOW, 2 TAP_HIGH, 3 DEEP, 7 FINE (sfx_rumble.c).
+static void TestTextureTable(void) {
+    for (unsigned id = 0x600; id <= 0x916; id++) {
+        const unsigned byte = SfxRumble_TextureOf(id);
+        assert((SfxRumble_ClassOf(id) == SFX_RUMBLE_NONE) == (byte == 0));
+        assert((byte & 15) < 10);
+    }
+    assert(SfxRumble_TextureOf(0x8F7) == SfxRumble_TextureOf(0x653));
+    assert(SfxRumble_TextureOf(0x8F7) != 0);
+    assert((SfxRumble_TextureOf(0x655) & 15) == 3);
+    assert((SfxRumble_TextureOf(0x64B) & 15) == 1);
+    assert((SfxRumble_TextureOf(0x6A9) & 15) == 7);
+    assert((SfxRumble_TextureOf(0x6A5) & 15) == 2); // SKULL_KNOCK_A: taps
+    assert(SfxRumble_TextureOf(0) == 0 && SfxRumble_TextureOf(0x917) == 0);
+}
+
 int main(void) {
     unsigned counts[SFX_RUMBLE_CLASSES] = {0};
     SfxRumble_SetTexture(0); // the envelope model: the steady hum
@@ -664,5 +682,6 @@ int main(void) {
     TestSkullPan();
     TestOwnScreenPan();
     TestFollowVoice();
+    TestTextureTable();
     return 0;
 }

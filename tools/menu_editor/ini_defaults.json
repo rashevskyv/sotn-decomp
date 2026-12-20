@@ -238,7 +238,7 @@
    "extra": [],
    "pc": 1,
    "switch": 1,
-   "description": "Set the feel of the sound rumble. 1 is a train of fine soft ticks, 0 is the old steady hum.",
+   "description": "Set the feel of the sound rumble. 1 is fine ticks whose rhythm follows the sound (low sounds slow and heavy, high sounds fast and light), 0 is the old steady hum.",
    "denied": false
   },
   {
