@@ -109,11 +109,12 @@ static const Profile s_Profiles[SFX_RUMBLE_CLASSES] = {
 #define VOICES 24
 // Texture (rumble_texture 1): fine ticks, not a hum. One clock for all
 // slots: TICK_ON_FRAMES on, then off, every TICK_PERIOD_FRAMES (60 fps, one
-// packet per frame: 4 = 15 ticks per second). Overlapping sounds share the
+// packet per frame: 3 = 20 ticks per second; 3, not 4, gives the short
+// classes (SWING, CLANG) two felt ticks). Overlapping sounds share the
 // ticks, so the gaps stay. The clock waits at 0 while all is still: the
 // first tick of a sound comes at once. TICK_AMP scales the span above
 // rumble_min: small sounds tick near min, only big ones rise.
-#define TICK_PERIOD_FRAMES 4
+#define TICK_PERIOD_FRAMES 3
 #define TICK_ON_FRAMES 1
 #define TICK_AMP 0.5f
 // ========================================================================

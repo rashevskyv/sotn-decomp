@@ -124,8 +124,8 @@ static bool TickBand(float amp, float max) {
     return amp > 0.0f;
 }
 
-// rumble_texture 1: one tick frame, then 3 still frames (TICK_PERIOD_FRAMES
-// 4, TICK_ON_FRAMES 1 of sfx_rumble.c), at the defaults min 1 %, max 7 %.
+// rumble_texture 1: one tick frame, then 2 still frames (TICK_PERIOD_FRAMES
+// 3, TICK_ON_FRAMES 1 of sfx_rumble.c), at the defaults min 1 %, max 7 %.
 // Sounds that start on a still frame join the ticks: the gaps stay.
 static void TestSfxTicks(void) {
     g_RumbleEnabled = RUMBLE_SOUND;
@@ -151,7 +151,7 @@ static void TestSfxTicks(void) {
         SfxRumble_Frame(sfx, g_RumbleMin / 100.0f, max);
         Haptic_Mix(sfx);
         Haptic_Frame();
-        const bool on = (f < 40 ? f : f - 40) % 4 == 0;
+        const bool on = (f < 40 ? f : f - 40) % 3 == 0;
         bool felt = false;
         for (int m = 0; m < 2; m++) {
             if (on) {
@@ -162,12 +162,14 @@ static void TestSfxTicks(void) {
             }
         }
         ticks += felt;
-        if (f == 0 || f == 4 || f == 40) { // full strength: both Joy-Cons
+        if (f == 0 || f == 3 || f == 6 || f == 40) { // full: both Joy-Cons
             assert(output[0].amp_low >= HAPTIC_FLOOR);
             assert(output[1].amp_low >= HAPTIC_FLOOR);
         }
     }
-    assert(ticks >= 5);
+    assert(ticks >= 7);
+    // the first tick of an own swing reaches both Joy-Cons near the walls
+    TestOwnWallZone();
     // rumble_texture 0: the old steady hum, the frame after is not still
     SfxRumble_SetTexture(0);
     SfxRumble_Clear();
