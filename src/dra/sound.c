@@ -416,6 +416,10 @@ void SetMonoStereo(u8 soundMode) {
     }
 }
 
+#ifdef PLATFORM_PSYZ
+static void SfxRumbleReadVoice(int voice, int* env, int* volL, int* volR);
+#endif
+
 void SoundInit(void) {
     g_SoundInitialized = 1;
     SsInitHot();
@@ -439,6 +443,7 @@ void SoundInit(void) {
         g_Settings.isSoundMono = true;
         SetMonoStereo(MONO_SOUND);
     }
+    SfxRumble_SetVoiceRead(SfxRumbleReadVoice);
 #endif
     SetReverbDepth(10);
     SpuSetTransferMode(0);
@@ -482,17 +487,37 @@ static void SfxVoiceKeyOn(s16 voice, s16 vabId, s16 prog, s16 tone, s16 note,
                           s16 fine, s16 volL, s16 volR, s16 sfxId) {
     if (SsUtKeyOnV(voice, vabId, prog, tone, note, fine, volL, volR) >= 0) {
         AudioHaptic_RecordKeyOn(sfxId + SFX_START, volL, volR);
-        SfxRumble_OnKeyOn(sfxId + SFX_START, volL, volR);
+        SfxRumble_OnKeyOn(sfxId + SFX_START, voice, volL, volR);
     }
 }
 
+unsigned short Psyz_SpuRead(unsigned int regOffset); // psyz/spu.h
+
+// The live state of a voice for the SFX rumble, once per frame: its SPU
+// registers (0x10 bytes per voice: +0 volume L, +2 volume R, +0xC ENVX).
+// Sweep mode volumes (bit 15, not used by libsnd) read as 0.
+static void SfxRumbleReadVoice(int voice, int* env, int* volL, int* volR) {
+    const unsigned reg = (unsigned)voice * 0x10;
+    *volL = (s16)Psyz_SpuRead(reg + 0x0);
+    *volR = (s16)Psyz_SpuRead(reg + 0x2);
+    *env = (s16)Psyz_SpuRead(reg + 0xC);
+}
+
 // SFX rumble at queue time (src/pc/sfx_rumble.c); reads the source, never
-// changes it. Own sounds skip distance attenuation, including the player
-// and weapon entities below STAGE_ENTITY_START.
+// changes it. Own sounds (no distance, screen pan by the player's X): the
+// player and weapon entities below STAGE_ENTITY_START and sounds with no
+// source. Familiars (servant entities D0-DF, UpdatePlayerEntities) are
+// other sounds at their own spot.
 static void SfxRumbleOnPlay(s16 sfxId, u16 vol, u8 kind, s16 x, s16 y) {
-    const bool own = kind == SFX_SRC_NONE ||
-                     (g_SfxSourceValid &&
-                      g_CurrentEntity < &g_Entities[STAGE_ENTITY_START]);
+    const Entity* e = g_CurrentEntity;
+    bool own = kind == SFX_SRC_NONE ||
+               (g_SfxSourceValid && e < &g_Entities[STAGE_ENTITY_START]);
+    if (own && kind != SFX_SRC_NONE && e->entityId >= 0xD0 &&
+        e->entityId < 0xE0) {
+        own = false;
+        x = e->posX.i.hi;
+        y = e->posY.i.hi;
+    }
     SfxRumble_OnPlay(
         sfxId, vol & 0x7F, kind == SFX_SRC_NONE ? SFX_SCREEN_CENTRE_X : x, y,
         PLAYER.posX.i.hi, PLAYER.posY.i.hi, g_WideX, own);

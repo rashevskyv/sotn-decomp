@@ -35,12 +35,21 @@ SfxRumbleClass SfxRumble_ClassOf(unsigned id);
 const char* SfxRumble_ClassName(SfxRumbleClass cls);
 
 // Relative X/Y set the distance. Source screen X and wide margin set the side.
-// Own sounds skip distance gain. Use the screen centre when no source is known.
+// Use the screen centre when no source is known. Own sounds (the player's)
+// skip distance gain and pan by the player's screen X (playerX), not by the
+// source or the key-on volumes.
 void SfxRumble_OnPlay(unsigned id, int vol, int sourceX, int sourceY,
                       int playerX, int playerY, int wideX, bool own);
-// A key-on of SFX id with its final channel volumes: the live rumble of the
-// id takes their left/right ratio (sequenced sounds also re-pulse).
-void SfxRumble_OnKeyOn(unsigned id, int volL, int volR);
+// A key-on of SFX id on SPU voice with its final channel volumes: the live
+// rumble of the id takes their left/right ratio (not own sounds), follows
+// the voice from then on (SfxRumble_SetVoiceRead), and sequenced sounds
+// re-pulse.
+void SfxRumble_OnKeyOn(unsigned id, int voice, int volL, int volR);
+// Reads the live state of an SPU voice: envelope level (ENVX, 0..0x7FFF, 0 =
+// silent) and channel volume registers (squared, 0..0x3FFF). NULL (default):
+// the rumble keeps its class envelope and the key-on pan.
+typedef void (*SfxRumbleVoiceRead)(int voice, int* env, int* volL, int* volR);
+void SfxRumble_SetVoiceRead(SfxRumbleVoiceRead read);
 // The player lost HP: the PLAYER_HURT row, the other slots muted a while.
 void SfxRumble_OnHurt(void);
 // The left/right SFX mix as motor amplitudes, min and max 0..1 (see GAMMA).
