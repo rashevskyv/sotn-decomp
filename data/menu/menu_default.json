@@ -115,7 +115,7 @@
   "ftp_server": {"type": "toggle", "label": "FTP server", "word": 800, "help": "Files over FTP, no password.", "help_word": 801, "ini": "ftp_server"},
   "hd_dump": {"type": "toggle", "label": "HD dump", "word": 252, "help": "Write drawn pictures to files for artists.", "help_word": 341, "ini": "hd_dump", "restart": true},
   "hd_stats": {"type": "toggle", "label": "HD stats", "word": 253, "help": "Log frame times and HD counts.", "help_word": 342, "ini": "hd_stats", "restart": true},
-  "room_stitch": {"type": "toggle", "label": "Room stitch", "word": 254, "help": "Adjacent rooms play as one wide room. A test.", "help_word": 343, "ini": "room_stitch", "handler": "stitch"},
+  "room_stitch": {"type": "number", "label": "Room stitch", "word": 254, "help": "Adjacent rooms play as one wide room. A test.", "help_word": 343, "ini": "room_stitch", "step": 1, "handler": "stitch"},
   "relic_hint": {"type": "toggle", "label": "Relic hint", "word": 258, "help": "A note when you pick up a new relic.", "help_word": 360, "ini": "relic_hint"},
   "hud_liquid": {"type": "toggle", "label": "Liquid motion", "word": 460, "help": "The hearts liquid waves, foams and splashes.", "help_word": 461, "ini": "hud_liquid_motion"},
   "perf_log": {"type": "toggle", "label": "Perf log", "word": 693, "help": "Log slow frames to logs/perf.log.", "help_word": 694, "ini": "perf_log"},

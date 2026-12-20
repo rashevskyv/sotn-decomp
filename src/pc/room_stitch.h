@@ -4,10 +4,13 @@
 #include <game.h>
 
 extern int g_RoomStitchUsed;
-extern int g_RoomStitch; // sotn.ini room_stitch, 0 = off
+// sotn.ini room_stitch: 0 off, 1 the pairs of the list (the built-in ones
+// and stitch_pairs.json next to sotn.ini), 2 the scan of every pair
+extern int g_RoomStitch;
 
-// after a stage overlay load: merge every pair of side-by-side rooms that
-// passes the checks (room_stitch.c)
+// after a stage overlay load (name: the loaded module, "no0" or "no0_sat"):
+// merge the listed or the scanned pairs of side-by-side rooms that pass the
+// checks (room_stitch.c)
 void RoomStitch_HookOverlay(const char* name, Overlay* o);
 // the layers of a tile layer index: the merged ones of a stitched room
 const RoomDef* RoomStitch_TileLayer(s32 index);

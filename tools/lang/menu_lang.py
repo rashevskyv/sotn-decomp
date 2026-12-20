@@ -168,10 +168,11 @@ def value_variants(row, keys, names):
         out = [["< ", w("P_MAX", "Max")], ["< ", w("P_AUTO", "Auto")], ["< 8 >"]]
     elif h == "aspect":
         out = [["< ", w("P_AUTO", "Auto"), " >"]] + [["< " + n[:1].upper() + n[1:] + " >"] for n in keys["aspect"][1][1:]]
-    elif h == "fullscreen" or h == "stitch":
+    elif h == "fullscreen":
         out = toggle()
-        if h == "stitch":
-            out.append(out[0] + [" ", w(265, "Next stage")])
+    elif h == "stitch":
+        out = [["< ", w("P_OFF", "Off"), " >"], ["< ", w(263, "List"), " >"], ["< ", w("P_AUTO", "Auto"), " >"]]
+        out += [v + [" ", w(265, "Next stage")] for v in out]
     elif h == "language":
         names = [w(n, en) for n, en in (("P_LANG_EN", "English"), ("P_LANG_UK", "Ukrainian"), ("P_LANG_ES", "Spanish"))]
         out = [["< ", n, " >"] for n in names]

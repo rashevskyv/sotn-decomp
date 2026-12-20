@@ -5,12 +5,17 @@
 // on the Saturn _sat tables if their folder is given. It prints, for each
 // stage, the merged pairs and the skipped ones with their reason, and
 // checks that a merge keeps every entity record of both rooms and leaves
-// the other rooms' rows as they were.
+// the other rooms' rows as they were. Then the pair list of room_stitch = 1
+// (the stitch_pairs.json parser, the built-in pairs, the three modes).
 // Build: cmake --build <build> --target room_stitch_test
-// Run:   room_stitch_test assets/st [build/<x>/saturn_stitches/assets]
+// Run:   room_stitch_test src/dra/5087C.c assets/st
+//                         [build/<x>/saturn_stitches/assets]
+// With --json FILE first: also write every room and every pair with its
+// check result (tools/stitch_editor/build_page.py --scan reads it).
 #define _DEFAULT_SOURCE
 #include <ctype.h>
 #include <dirent.h>
+#include <unistd.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -382,12 +387,15 @@ static GfxBank** Banks(const char* dir) {
 }
 
 static int s_Merged, s_Skipped, s_Stages;
+static int s_Mode = 2; // room_stitch of the next Stage()
+static int s_Quiet;    // the list tests print nothing
+static FILE* s_Json;   // --json
 
 // the second pass (every boss defeated) only counts
 #include <stdarg.h>
 static void Say(const char* fmt, ...) {
     va_list ap;
-    if (s_Defeated) {
+    if (s_Defeated || s_Quiet) {
         return;
     }
     va_start(ap, fmt);
@@ -451,6 +459,67 @@ static void CheckMerge(const RoomHeader* orig, const Stitch* s) {
            s->fg.rect.right == orig[s->b].right);
 }
 
+// --json: the rooms of a stage and each pair of the scan, tried alone (no
+// "in another pair"), with the bosses alive (why) and defeated (why_done)
+static void Candidates(const char* label, const Overlay* o, int n) {
+    static int stages;
+    const RoomHeader* r;
+    const LayerDef* fg;
+    const char* why[2];
+    Stitch st;
+    int i, k, b, d, first = 1;
+    bool boss = g_StageId == STAGE_BO0;
+
+    fprintf(s_Json, "%s{\"stage\":\"%s\",\"rooms\":[", stages++ ? ",\n" : "",
+            label);
+    for (i = 0, r = o->rooms; i < n; i++, r++) {
+        bool door = r->load.tilesetId == 0xFF; // a way to another stage
+        fg = door ? NULL : o->tileLayers[r->load.tileLayoutId].fg;
+        k = fg && fg->tileDef ? fg->rect.params : 0;
+        fprintf(s_Json,
+                "%s{\"i\":%d,\"l\":%d,\"t\":%d,\"r\":%d,\"b\":%d,"
+                "\"kind\":\"%s\",\"gfx\":%d,\"ents\":%d}",
+                i ? "," : "", i, r->left, r->top, r->right, r->bottom,
+                door       ? "exit"
+                : k & 0x20 ? "save"
+                : k & 0x40 ? "loading"
+                : k & 0x80 ? "redirect"
+                           : "",
+                door ? 0 : r->load.objGfxId,
+                door || !g_pStObjLayoutHorizontal
+                    ? 0
+                    : Count((const u16*)g_pStObjLayoutHorizontal
+                                [r->load.objLayoutId],
+                            0));
+    }
+    fprintf(s_Json, "],\"pairs\":[");
+    for (i = 0; i < n; i++) {
+        if (!Room(o, n, i) || (b = RightOf(o, n, i)) < 0) {
+            continue;
+        }
+        for (d = 0; d < 2; d++) {
+            s_Defeated = d;
+            why[d] = boss ? "a boss stage" : Try(o, n, i, b, &st);
+            if (!boss && !why[d]) {
+                Free(&st);
+            }
+        }
+        s_Defeated = 0;
+        for (k = 0, d = 0; k < LEN(s_Builtin); k++) {
+            d |= !strcmp(s_Builtin[k].stage, label) && s_Builtin[k].a == i &&
+                 s_Builtin[k].b == b;
+        }
+        fprintf(s_Json, "%s{\"a\":%d,\"b\":%d", first ? "" : ",", i, b);
+        first = 0;
+        for (k = 0; k < 2; k++) {
+            fprintf(s_Json, why[k] ? ",\"%s\":\"%s\"" : ",\"%s\":null",
+                    k ? "why_done" : "why", why[k]);
+        }
+        fprintf(s_Json, ",\"builtin\":%s}", d ? "true" : "false");
+    }
+    fprintf(s_Json, "]}");
+}
+
 static void Stage(const char* dir, const char* label) {
     J *rooms, *layers;
     RoomHeader* rh;
@@ -491,15 +560,18 @@ static void Stage(const char* dir, const char* label) {
     g_api.o = o;
 
     s_NoteCount = 0;
-    g_RoomStitch = 1;
+    g_RoomStitch = s_Mode;
     BossTable(label);
+    if (s_Json && !s_Defeated && !s_Quiet) {
+        Candidates(label, &o, n);
+    }
     RoomStitch_HookOverlay(label, &o);
     g_api.o = o;
 
     Say("%-9s merged %2d, skipped %2d", label, s_Count,
            s_NoteCount - s_Count);
     for (i = 0; i < s_NoteCount; i++) {
-        if (s_Notes[i].why && !s_Defeated) {
+        if (s_Notes[i].why && !s_Defeated && !s_Quiet) {
             Add(s_All, s_Notes[i].why);
         } else if (!s_Notes[i].why) {
             pairs[np][0] = s_Notes[i].a;
@@ -507,7 +579,7 @@ static void Stage(const char* dir, const char* label) {
         }
     }
     Say("\n");
-    for (i = 0; s_Defeated && i < np; i++) { // pass 2: the list only
+    for (i = 0; s_Defeated && !s_Quiet && i < np; i++) { // pass 2: the list
         printf("  %s %d+%d", label, pairs[i][0], pairs[i][1]);
     }
     for (i = 0; i < np; i++) {
@@ -577,16 +649,186 @@ static void Run(int argc, char** argv) {
     }
 }
 
+// ---- the pair list of room_stitch = 1 ------------------------------------
+static const PairEntry* Listed(const char* stage, int a, int b) {
+    int i;
+    for (i = 0; i < s_ListCount; i++) {
+        if (!strcmp(s_List[i].stage, stage) && s_List[i].a == a &&
+            s_List[i].b == b) {
+            return &s_List[i];
+        }
+    }
+    return NULL;
+}
+
+static const char* Text(const char* js) { return ParsePairs(js, strlen(js)); }
+
+static void WriteFile(const char* path, const char* text) {
+    FILE* f = fopen(path, "wb");
+    assert(f && fputs(text, f) >= 0 && !fclose(f));
+}
+
+// the parser: text into the list, no stage data
+static void ParserTests(void) {
+    // what stitch_editor.html exports: a version, and a mark the game ignores
+    static const char page[] =
+        "{\n \"version\": 1,\n \"pairs\": [\n"
+        "  {\"stage\": \"no3\", \"a\": 5, \"b\": 6, \"enabled\": false},\n"
+        "  {\"stage\": \"cat\", \"a\": 13, \"b\": 14, \"enabled\": true},\n"
+        "  {\"stage\": \"no0_sat\", \"a\": 14, \"b\": 25, \"enabled\": true,"
+        " \"want\": true}\n ]\n}\n";
+    char* big;
+    int i;
+
+    s_ListCount = 0;
+    assert(!Text(page) && s_ListCount == 3);
+    assert(Listed("no3", 5, 6) && !Listed("no3", 5, 6)->on);
+    assert(Listed("cat", 13, 14)->on && Listed("no0_sat", 14, 25)->on);
+
+    // the list alone; "enabled" is true when it is not there
+    s_ListCount = 0;
+    assert(!Text("[{\"stage\":\"are\",\"a\":1,\"b\":2}]"));
+    assert(s_ListCount == 1 && Listed("are", 1, 2)->on);
+    // the same rooms again, in the other order: the later entry wins
+    assert(!Text("[{\"stage\":\"are\",\"b\":1,\"a\":2,\"enabled\":false}]"));
+    assert(s_ListCount == 1 && !Listed("are", 1, 2)->on);
+    assert(!Text("[]") && !Text("{\"pairs\":[]}") && s_ListCount == 1);
+
+    // a wrong entry is skipped, the others are taken
+    s_ListCount = 0;
+    assert(!Text("[{\"stage\":\"are\",\"a\":1},"           // no b
+                 "{\"stage\":\"are\",\"a\":3,\"b\":3},"     // one room
+                 "{\"stage\":\"are\",\"a\":-1,\"b\":3},"    // no room number
+                 "{\"stage\":\"are\",\"a\":\"1\",\"b\":3}," // a string
+                 "{\"stage\":\"are\",\"a\":1,\"b\":256},"   // past 255
+                 "{\"stage\":\"ARE 1\",\"a\":1,\"b\":2},"   // no stage name
+                 "{\"stage\":\"a_very_long_stage\",\"a\":1,\"b\":2},"
+                 "{\"stage\":7,\"a\":1,\"b\":2},"
+                 "{\"a\":1,\"b\":2},"
+                 "{\"stage\":\"are\",\"a\":1,\"b\":2,\"enabled\":1},"
+                 "7, \"x\", [1, 2],"
+                 "{\"stage\":\"lib\",\"a\":1,\"b\":2,\"x\":{\"y\":[1,{}]}}]"));
+    assert(s_ListCount == 1 && Listed("lib", 1, 2));
+
+    // a broken text is refused whole: the list stays as it was
+    assert(Text("") && Text("{") &&
+           Text("[{\"stage\":\"are\",\"a\":1,\"b\":2}"));
+    assert(Text("7") && Text("\"pairs\"") && Text("{\"pairs\":7}"));
+    assert(Text("{\"version\":1}"));
+    assert(s_ListCount == 1);
+    // past the size limit; then more items than the parser takes
+    big = malloc(PAIRS_FILE_MAX + 2);
+    memset(big, ' ', PAIRS_FILE_MAX + 1);
+    big[0] = '[';
+    big[PAIRS_FILE_MAX] = ']';
+    big[PAIRS_FILE_MAX + 1] = 0;
+    assert(Text(big));
+    big[PAIRS_FILE_MAX - 1] = ']';
+    big[PAIRS_FILE_MAX] = 0;
+    assert(!Text(big));
+    for (i = 1; i < PAIRS_FILE_MAX - 8; i += 3) {
+        memcpy(big + i, "{},", 3);
+    }
+    assert(Text(big) && s_ListCount == 1);
+    free(big);
+    // the list is full: the entries past it are not taken
+    s_ListCount = 0;
+    for (i = 0; i < MAX_LIST + 4; i++) {
+        Put("are", i % 250, 251 + i / 250, 1);
+    }
+    assert(s_ListCount == MAX_LIST);
+}
+
+// The modes on real tables: no3 5+6 is the built-in pair, cat 13+14 passes
+// the checks, rlib 12+11 and 11+10 share room 11.
+static void ModeTests(const char* st) {
+    char no3[512], cat[512], rlib[512], file[64];
+    snprintf(no3, sizeof(no3), "%s/no3", st);
+    snprintf(cat, sizeof(cat), "%s/cat", st);
+    snprintf(rlib, sizeof(rlib), "%s/rlib", st);
+    snprintf(
+        file, sizeof(file), "/tmp/stitch_pairs_test_%d.json", (int)getpid());
+    s_Quiet = 1;
+    s_Defeated = 0;
+
+    s_PairsPath = "/no/such/dir/stitch_pairs.json";
+    s_Mode = 0; // off
+    Stage(no3, "no3");
+    assert(s_Count == 0 && s_NoteCount == 0);
+    s_Mode = 1; // no file: the built-in pair, and no other
+    Stage(no3, "no3");
+    assert(s_Count == 1 && s_NoteCount == 1);
+    assert(s_St[0].a == 5 && s_St[0].b == 6);
+    Stage(cat, "cat");
+    assert(s_Count == 0 && s_NoteCount == 0);
+    s_Mode = 2; // the scan finds more than the list
+    Stage(cat, "cat");
+    assert(s_Count > 1);
+
+    s_Mode = 1;
+    s_PairsPath = file;
+    // the file adds a pair (rooms in any order) and turns the built-in off
+    WriteFile(
+        file, "{\"version\":1,\"pairs\":["
+              "{\"stage\":\"no3\",\"a\":6,\"b\":5,\"enabled\":false},"
+              "{\"stage\":\"cat\",\"a\":14,\"b\":13,\"enabled\":true}]}");
+    Stage(no3, "no3");
+    assert(s_Count == 0 && s_NoteCount == 0);
+    Stage(cat, "cat");
+    assert(s_Count == 1 && s_St[0].a == 13 && s_St[0].b == 14);
+    // pairs that fail: skipped with a reason, the built-in pair still merges
+    WriteFile(file, "[{\"stage\":\"no3\",\"a\":2,\"b\":7},"    // other heights
+                    "{\"stage\":\"no3\",\"a\":0,\"b\":200},"   // no room 200
+                    "{\"stage\":\"no3\",\"a\":5,\"b\":4},"     // 4 is higher
+                    "{\"stage\":\"no3\",\"a\":22,\"b\":16}]"); // a loading room
+    Stage(no3, "no3");
+    assert(s_Count == 1 && s_St[0].a == 5 && s_NoteCount == 5);
+    assert(!s_Notes[0].why && s_Notes[1].why && s_Notes[3].why);
+    assert(!strcmp(s_Notes[2].why, "no such room"));
+    assert(!strcmp(s_Notes[4].why, "a save, loading or redirect room"));
+    // one room in two pairs: the first pair takes it
+    WriteFile(file, "[{\"stage\":\"rlib\",\"a\":11,\"b\":10,\"want\":true},"
+                    "{\"stage\":\"rlib\",\"a\":12,\"b\":11}]");
+    Stage(rlib, "rlib");
+    assert(s_Count == 1 && s_St[0].a == 11 && s_NoteCount == 2);
+    assert(!strcmp(s_Notes[1].why, "in another pair"));
+    // a pair of the other room table of the stage (cat_sat): a log line only
+    WriteFile(file, "[{\"stage\":\"cat_sat\",\"a\":13,\"b\":14}]");
+    Stage(cat, "cat");
+    assert(s_Count == 0 && s_NoteCount == 0);
+    // a broken file: the built-in pairs only
+    WriteFile(file, "[{\"stage\":\"cat\",\"a\":13,\"b\":14},");
+    Stage(cat, "cat");
+    assert(s_Count == 0);
+    Stage(no3, "no3");
+    assert(s_Count == 1 && s_St[0].a == 5 && s_St[0].b == 6);
+    remove(file);
+    s_Quiet = 0;
+    s_Mode = 2;
+}
+
 int main(int argc, char** argv) {
     int i;
+    if (argc > 2 && !strcmp(argv[1], "--json")) {
+        assert((s_Json = fopen(argv[2], "w")));
+        fprintf(s_Json, "[");
+        argc -= 2;
+        argv += 2;
+    }
     if (argc < 3) {
         fprintf(stderr,
-                "usage: %s src/dra/5087C.c assets/st [saturn_stitches/assets]\n",
+                "usage: %s [--json FILE] src/dra/5087C.c assets/st "
+                "[saturn_stitches/assets]\n",
                 argv[0]);
         return 2;
     }
     ReadBossCells(argv[1]);
     Run(argc, argv);
+    if (s_Json) {
+        fprintf(s_Json, "]\n");
+        assert(!fclose(s_Json));
+        s_Json = NULL;
+    }
     printf("\n%d stages: %d pairs merged, %d skipped\n", s_Stages, s_Merged,
            s_Skipped);
     for (i = 0; i < 32 && s_All[i].why; i++) {
@@ -597,5 +839,8 @@ int main(int argc, char** argv) {
     Run(argc, argv);
     printf("\nwith every boss defeated: %d pairs merged, %d skipped\n",
            s_Merged, s_Skipped);
+    ParserTests();
+    ModeTests(argv[2]);
+    printf("pair list: parser and modes ok\n");
     return 0;
 }
