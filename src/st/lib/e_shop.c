@@ -4940,8 +4940,13 @@ static const char* ShopSortLabel(s32 label) {
 // room), the sort key after them. An empty tab: its line in the middle of
 // the rows instead of the key. Shown while the
 // buy list is open (list steps 3, 4). Returns the drawer's first row prim.
+// the sort hint's room: the Select mark (a disc 11 px, the PlayStation set's
+// pill 15) and 2 px; 4 px and "R3" (the stick press has no mark)
+#define SHOP_HINT_SEL 17
+#define SHOP_HINT_R3 20
 static Primitive* ShopTop(Entity* list, Primitive* prim) {
     static const char* none = _S("Nothing for sale here");
+    static const char* r3 = _S("R3");
     Primitive* end = prim;
     Primitive* p;
     const char* s;
@@ -4955,8 +4960,9 @@ static Primitive* ShopTop(Entity* list, Primitive* prim) {
         // [L1] the tabs [R1] [the sort key] as one block centred on the
         // window (x 16..240, SHOP_G more each side), the key's room as wide
         // as its widest name (an empty tab keeps it): the strip never
-        // moves. The gaps shrink to fit, then the key's name drops (4:3:
-        // its arrow only).
+        // moves. The key: the Select mark (the next key), the name, the
+        // arrow, "R3" (the other direction). The gaps shrink to fit, then
+        // the marks and the name drop (4:3: the arrow only).
         for (i = 0; i < SHOP_TABS; i++) {
             tabs += ShopCells(ShopTabName(i)) * 8;
         }
@@ -4964,7 +4970,7 @@ static Primitive* ShopTop(Entity* list, Primitive* prim) {
             kn = MAX(kn, ShopCells(ShopSortName(i)) * 8);
         }
         for (gap = SHOP_G ? 12 : 8;;) {
-            kw = gap + (label ? kn : 0) + 8;
+            kw = gap + (label ? SHOP_HINT_SEL + kn + SHOP_HINT_R3 : 0) + 8;
             if (tabs + 3 * gap + 2 * mk + kw <= 224 + 2 * SHOP_G) {
                 break;
             } else if (gap > 4) {
@@ -4995,7 +5001,14 @@ static Primitive* ShopTop(Entity* list, Primitive* prim) {
             x += ShopCells(s) * 8 + gap;
         }
         p = prim; // the key after R1, or the empty tab's line
-        if (key) {
+        if (key && label) {
+            x += mk;
+            PortMenu_Mark(x, SHOP_TAB_Y - SHOP_FONT_DY - 2, 8); // Select
+            x += SHOP_HINT_SEL;
+            prim = func_us_801B1064(prim, x, SHOP_TAB_Y, key, 0x196);
+            prim = func_us_801B1064(prim, x + ShopCells(key) * 8 + 4,
+                                    SHOP_TAB_Y, r3, 0x196);
+        } else if (key) {
             prim = func_us_801B1064(prim, x + mk, SHOP_TAB_Y, key, 0x196);
         } else {
             s = ShopWord(SHOP_W_EMPTY, 0, 0);
