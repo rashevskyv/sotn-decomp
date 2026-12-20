@@ -208,9 +208,9 @@ static void SetSides(Slot* slot, float volL, float volR, float power) {
     const float louder = volL > volR ? volL : volR;
     const float vol[2] = {volL, volR};
     for (int m = 0; m < 2; m++) {
-        const float side =
-            louder > 0.0f && vol[m] > 0.0f ? powf(vol[m] / louder, power)
-                                           : 0.0f;
+        const float side = louder > 0.0f && vol[m] > 0.0f
+                               ? powf(vol[m] / louder, power)
+                               : 0.0f;
         slot->amp[m][0] = p->low * slot->gain * side;
         slot->amp[m][1] = p->high * slot->gain * side;
     }
@@ -247,8 +247,9 @@ static bool Start(unsigned id, SfxRumbleClass cls, float gain, float distance,
     return true;
 }
 
-void SfxRumble_OnPlay(unsigned id, int vol, int sourceX, int sourceY,
-                      int playerX, int playerY, int wideX, bool own) {
+void SfxRumble_OnPlay(
+    unsigned id, int vol, int sourceX, int sourceY, int playerX, int playerY,
+    int wideX, SfxRumbleOwner owner) {
     const SfxRumbleClass cls = SfxRumble_ClassOf(id);
     const Profile* p = &s_Profiles[cls];
     if (!s_Ready) {
@@ -262,7 +263,8 @@ void SfxRumble_OnPlay(unsigned id, int vol, int sourceX, int sourceY,
     float gain = vol < 0 ? 0.0f : vol > 127 ? 1.0f : vol / 127.0f;
     float distance = 1.0f;
     const float peak = p->low > p->high ? p->low : p->high;
-    if (!own) {
+    const bool own = owner == SFX_RUMBLE_OWN;
+    if (owner == SFX_RUMBLE_OTHER) {
         distance = SfxRumble_DistanceGain(
             (float)sourceX - playerX, (float)sourceY - playerY);
         gain = (gain < distance ? gain : distance) * p->enemy;
@@ -290,7 +292,8 @@ void SfxRumble_OnPlay(unsigned id, int vol, int sourceX, int sourceY,
         fprintf(stderr,
                 "[haptic] sfx %03X %s x %d pan %d %s dist %.2f gain %.2f "
                 "vol L %.2f R %.2f\n",
-                id, s_Names[cls], panX, pan, own ? "own" : "src", distance,
+                id, s_Names[cls], panX, pan,
+                (const char* const[]){"src", "near", "own"}[owner], distance,
                 gain, volL, volR);
     }
 #endif
@@ -350,8 +353,8 @@ static void Follow(Slot* slot) {
             continue;
         }
         const float e = env / 32767.0f;
-        const float side[2] = {volL > 0 ? e * volL : 0.0f,
-                               volR > 0 ? e * volR : 0.0f};
+        const float side[2] = {
+            volL > 0 ? e * volL : 0.0f, volR > 0 ? e * volR : 0.0f};
         for (int m = 0; m < 2; m++) {
             vol[m] = side[m] > vol[m] ? side[m] : vol[m];
             level = side[m] > level ? side[m] : level;

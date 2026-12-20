@@ -505,22 +505,25 @@ static void SfxRumbleReadVoice(int voice, int* env, int* volL, int* volR) {
 
 // SFX rumble at queue time (src/pc/sfx_rumble.c); reads the source, never
 // changes it. Own sounds (no distance, screen pan by the player's X): the
-// player and weapon entities below STAGE_ENTITY_START and sounds with no
-// source. Familiars (servant entities D0-DF, UpdatePlayerEntities) are
-// other sounds at their own spot.
+// player and weapon entities below STAGE_ENTITY_START. Sounds with no
+// source skip the distance only. Familiars (servant entities D0-DF,
+// UpdatePlayerEntities) are other sounds at their own spot.
 static void SfxRumbleOnPlay(s16 sfxId, u16 vol, u8 kind, s16 x, s16 y) {
     const Entity* e = g_CurrentEntity;
-    bool own = kind == SFX_SRC_NONE ||
-               (g_SfxSourceValid && e < &g_Entities[STAGE_ENTITY_START]);
-    if (own && kind != SFX_SRC_NONE && e->entityId >= 0xD0 &&
-        e->entityId < 0xE0) {
-        own = false;
-        x = e->posX.i.hi;
-        y = e->posY.i.hi;
+    SfxRumbleOwner owner = SFX_RUMBLE_OTHER;
+    if (kind == SFX_SRC_NONE) {
+        owner = SFX_RUMBLE_NEAR;
+        x = SFX_SCREEN_CENTRE_X;
+    } else if (g_SfxSourceValid && e < &g_Entities[STAGE_ENTITY_START]) {
+        if (e->entityId >= 0xD0 && e->entityId < 0xE0) {
+            x = e->posX.i.hi;
+            y = e->posY.i.hi;
+        } else {
+            owner = SFX_RUMBLE_OWN;
+        }
     }
-    SfxRumble_OnPlay(
-        sfxId, vol & 0x7F, kind == SFX_SRC_NONE ? SFX_SCREEN_CENTRE_X : x, y,
-        PLAYER.posX.i.hi, PLAYER.posY.i.hi, g_WideX, own);
+    SfxRumble_OnPlay(sfxId, vol & 0x7F, x, y, PLAYER.posX.i.hi,
+                     PLAYER.posY.i.hi, g_WideX, owner);
 }
 #else
 #define SFX_METER_ID(id)

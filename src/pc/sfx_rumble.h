@@ -34,12 +34,18 @@ typedef enum {
 SfxRumbleClass SfxRumble_ClassOf(unsigned id);
 const char* SfxRumble_ClassName(SfxRumbleClass cls);
 
+typedef enum {
+    SFX_RUMBLE_OTHER, // distance gain, pan like the sound
+    SFX_RUMBLE_NEAR,  // no source: no distance gain, pan like the sound
+    SFX_RUMBLE_OWN,   // the player's: no distance gain, pan by playerX
+} SfxRumbleOwner;
+
 // Relative X/Y set the distance. Source screen X and wide margin set the side.
-// Use the screen centre when no source is known. Own sounds (the player's)
-// skip distance gain and pan by the player's screen X (playerX), not by the
-// source or the key-on volumes.
-void SfxRumble_OnPlay(unsigned id, int vol, int sourceX, int sourceY,
-                      int playerX, int playerY, int wideX, bool own);
+// Use the screen centre when no source is known. Own sounds pan by the
+// player's screen X, not by the source or the key-on volumes.
+void SfxRumble_OnPlay(
+    unsigned id, int vol, int sourceX, int sourceY, int playerX, int playerY,
+    int wideX, SfxRumbleOwner owner);
 // A key-on of SFX id on SPU voice with its final channel volumes: the live
 // rumble of the id takes their left/right ratio (not own sounds), follows
 // the voice from then on (SfxRumble_SetVoiceRead), and sequenced sounds
