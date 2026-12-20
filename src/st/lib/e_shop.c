@@ -2004,6 +2004,17 @@ void func_us_801B12D0(Entity* self, u16 arg1) {
             prim->v2 = prim->v3 = s_3 * 2 - temp_v1;
         }
         prim->y2 = prim->y3 = (s_3 + 0x60) - temp_v1 + posY;
+#ifdef PLATFORM_PSYZ
+        // the Buy label (D_us_80181310 row 0) at the lower left: its word 1
+        // px lower once the menu has shrunk to it (owner); the box stays
+        if (i != 0 && (arg1 & 1) &&
+            !g_CurrentEntity->ext.et_801B15C0
+                 .unk88[g_CurrentEntity->ext.et_801B15C0.unk80]) {
+            temp_v1 = g_CurrentEntity->ext.et_801B15C0.unk7C / 24;
+            prim->y0 = prim->y1 = prim->y0 + temp_v1;
+            prim->y2 = prim->y3 = prim->y2 + temp_v1;
+        }
+#endif
         if (i == 0) {
             func_us_801B1200(prim2, prim);
         }
