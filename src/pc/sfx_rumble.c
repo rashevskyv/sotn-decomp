@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SFX rumble: each sound effect the game asks for gives a short HD rumble
-// of its class (sfx_rumble_table.h), scaled by the distance of its source
-// from the player and panned like the sound (its key-on channel volumes,
-// square law). The player's own sounds pan by the player's place on the
-// screen instead. Once its SPU voices sound, the rumble follows them each
-// frame: their envelope and volume scale it, their live channel volumes pan
-// it, and it stops when they go silent. Pure C: the host test
+// of its class (sfx_rumble_table.h). A sound with a source fades with its
+// distance from the player and pans by its side of the player; both follow
+// the player each frame, as the source stays at its place in the world. The
+// player's own sounds pan by the player's place on the screen, sounds with
+// no source like the sound (key-on and live channel volumes). Once its SPU
+// voices sound, the rumble follows them each frame: their envelope and
+// volume scale it, and it stops when they go silent. Pure C: the host test
 // sfx_rumble_test.c runs it without the game.
 #include "sfx_rumble.h"
 #include "sound_settings.h"
@@ -33,6 +34,7 @@ typedef uint16_t u16;
 // tail = the share of the peak that stays while the voice of a long sound
 // still plays after hold + decay (loops, roars, long spells; 0 = the rumble
 // ends with its decay). Keep it low: a loop must be gentle, not a buzz.
+// How far a class is felt (reach) is in sfx_rumble_table.h.
 typedef struct {
     float low, low_hz, high, high_hz;
     u16 hold_ms, decay_ms, gap_ms;
@@ -69,32 +71,32 @@ static const Profile s_Profiles[SFX_RUMBLE_CLASSES] = {
 };
 // clang-format on
 
-// Distance (screen pixels from the player): full at 0, falls linearly to
-// FAR_FLOOR at FAR_PX (about one 4:3 screen), then fades to 0 over
-// OFF_FADE_PX more (off screen).
-#define FAR_PX 256
-#define FAR_FLOOR 0.15f
-#define OFF_FADE_PX 128
-// Pan: each motor gets (its channel volume / the louder one)^PAN_POWER of the
-// sound's key-on volumes. 2 = the square law of libsnd (sound_settings.c), so
-// the rumble pans like the sound heard; 0 = no pan. No floor: a hard-panned
-// sound leaves the far motor at 0.
+// Distance (screen pixels from the player, the height counts Y_WEIGHT):
+// full within NEAR_PX, then (1 - x)^2 down to 0 at NEAR_PX + FAR_PX x reach
+// (x = 0..1 over that range; rumble_distance scales it).
+#define NEAR_PX 24
+#define FAR_PX 192
+#define Y_WEIGHT 0.5f
+// Pan: each motor gets (its channel volume / the louder one)^PAN_POWER. A
+// sound with a source takes the channel volumes the strong stereo pan
+// (sound_settings.c) gives a spot that far to the side of the screen centre
+// as the source is from the player; a sound with no source its key-on and
+// live volumes. 2 = the square law of libsnd. No floor: a hard pan leaves
+// the far motor at 0, and HAPTIC_FLOOR drops it a bit before.
 #define PAN_POWER 2.0f
 // The same for the player's own sounds, from the channel volumes the strong
 // stereo pan gives the player's screen X: centre equal, edge far motor
-// (45/128)^OWN_PAN_POWER. 1 would be a gentler pan.
-#define OWN_PAN_POWER 2.0f
-// Strength curve, per band, for the louder motor: rumble_min x distance +
-// (rumble_max - rumble_min) x level^GAMMA (level 0..1 = class peak x
-// volume x distance x envelope). GAMMA > 1 makes small or far events much
-// weaker and keeps big near ones strong. The other motor gets its pan
-// share of that value, so it fades to 0.
+// 45/128. Softer than PAN_POWER, so both motors stay alive near the walls.
+#define OWN_PAN_POWER 1.0f
+// Strength per band at the source: rumble_min + (rumble_max - rumble_min) x
+// (class peak x volume x enemy factor)^GAMMA. GAMMA > 1 makes small events
+// much weaker and keeps big ones strong. The envelope, distance, side and
+// mean cap then scale it, so far and fading sounds go down to 0.
 #define GAMMA 1.5f
-// Anti-buzz: the mean of the last MEAN_FRAMES frames stays under MEAN_CAP,
-// no value goes over HARD_CAP; after a player hit the SFX wait HURT_MASK_MS.
+// Anti-buzz: the mean of the last MEAN_FRAMES frames stays under MEAN_CAP;
+// after a player hit the SFX wait HURT_MASK_MS.
 #define MEAN_FRAMES 120
 #define MEAN_CAP 0.30f
-#define HARD_CAP 0.90f
 #define HURT_MASK_MS 250
 // A re-pulse needs this much age: the key-ons of one sound in one frame give
 // one pulse. SLOTS = rumbles at the same time.
@@ -111,11 +113,12 @@ static const Profile s_Profiles[SFX_RUMBLE_CLASSES] = {
 typedef struct {
     unsigned id;
     SfxRumbleClass cls;
+    SfxRumbleOwner owner;
     unsigned age, hold, decay; // frames; live while age < hold + decay
-    float peak, gain;          // gain = volume x distance x enemy factor
-    float distance;            // 1 for own sounds: scales the rumble_min lift
-    float amp[2][2];           // [left, right][low, high], at full strength
-    bool own;                  // screen pan: no key-on or live pan
+    float vol, enemy;          // volume 0..1, enemy factor (1: no source)
+    float fade;                // distance gain, 1 with no source and own
+    int wx, wy, wideX;         // the source in the world (other sounds)
+    float side[2];             // left, right share 0..1
     // the followed voices: bit n = SPU voice n; fresh = keyed on since the
     // last frame (its registers may still hold the old sound); heard = one
     // sounded, so the rumble follows them; sounding = one sounds now
@@ -127,11 +130,14 @@ typedef struct {
 static Slot s_Slots[SLOTS];
 static SfxRumbleVoiceRead s_Read;
 static unsigned s_Since[SFX_RUMBLE_CLASSES]; // frames since the last pulse
-static float s_LastPeak[SFX_RUMBLE_CLASSES]; // the peak of that pulse
+static float s_LastPeak[SFX_RUMBLE_CLASSES]; // the strength of that pulse
 static unsigned s_Mask;                      // frames left of the hurt mask
 static float s_Ring[MEAN_FRAMES], s_RingSum;
 static unsigned s_RingPos;
 static bool s_Ready;
+static int s_ListenerX, s_ListenerY;   // the player in the world
+static int s_Distance = 100;           // rumble_distance
+static float s_Lo = 0.0f, s_Hi = 1.0f; // min, max of the last frame
 
 static const char* const s_Names[SFX_RUMBLE_CLASSES] = {
     "NONE",          "SWING",       "HIT",      "CLANG",     "BREAK_SMALL",
@@ -163,16 +169,27 @@ void SfxRumble_Clear(void) {
     s_Ready = true;
 }
 
-float SfxRumble_DistanceGain(float dx, float dy) {
-    const float d = sqrtf(dx * dx + dy * dy);
-    if (d <= FAR_PX) {
-        const float gain = 1.0f - d / FAR_PX;
-        return gain > FAR_FLOOR ? gain : FAR_FLOOR;
-    }
-    if (d >= FAR_PX + OFF_FADE_PX) {
-        return 0.0f;
-    }
-    return FAR_FLOOR * (1.0f - (d - FAR_PX) / OFF_FADE_PX);
+void SfxRumble_SetListener(int worldX, int worldY) {
+    s_ListenerX = worldX;
+    s_ListenerY = worldY;
+}
+
+void SfxRumble_SetDistance(int percent) {
+    s_Distance = percent < 0 ? 0 : percent;
+}
+
+float SfxRumble_DistanceGain(float dx, float dy, SfxRumbleClass cls) {
+    const float wy = Y_WEIGHT * dy;
+    float d = sqrtf(dx * dx + wy * wy) - NEAR_PX;
+    d = d > 0.0f ? d : 0.0f;
+    const float x =
+        d * (s_Distance / 100.0f) / (FAR_PX * s_SfxRumbleReach[cls]);
+    return x < 1.0f ? (1.0f - x) * (1.0f - x) : 0.0f;
+}
+
+// the strength at the source of a level 0..1 (class peak x volume x enemy)
+static float Strength(float level, float lo, float hi) {
+    return level > 0.0f ? lo + (hi - lo) * powf(level, GAMMA) : 0.0f;
 }
 
 // a long sound lives on while its voice plays (classes with a tail)
@@ -200,25 +217,40 @@ static Slot* PickSlot(unsigned prio) {
     return pick;
 }
 
-// The motor amplitudes from the left and right channel volumes of the sound
-// (any scale): the louder side gets the full gain, the other one its share
-// to the power (PAN_POWER for linear volumes, 1 for squared registers).
+// The motor shares from the left and right channel volumes of the sound
+// (any scale): the louder side gets 1, the other one its share to the power
+// (PAN_POWER for linear volumes, 1 for squared registers).
 static void SetSides(Slot* slot, float volL, float volR, float power) {
-    const Profile* p = &s_Profiles[slot->cls];
     const float louder = volL > volR ? volL : volR;
     const float vol[2] = {volL, volR};
     for (int m = 0; m < 2; m++) {
-        const float side = louder > 0.0f && vol[m] > 0.0f
-                               ? powf(vol[m] / louder, power)
-                               : 0.0f;
-        slot->amp[m][0] = p->low * slot->gain * side;
-        slot->amp[m][1] = p->high * slot->gain * side;
+        slot->side[m] = louder > 0.0f && vol[m] > 0.0f
+                            ? powf(vol[m] / louder, power)
+                            : 0.0f;
     }
 }
 
+// The channel volumes the strong stereo pan gives screen X (SetStrongSfx-
+// Volumes in sound.c), as motor shares.
+static void ScreenSides(Slot* slot, int x, int wideX, float power) {
+    const int pan = SoundPan_FromScreenX(x, wideX);
+    const float far = SoundPan_FarGain(pan) / (float)SFX_PAN_UNITY;
+    SetSides(slot, pan > 0 ? far : 1.0f, pan < 0 ? far : 1.0f, power);
+}
+
+// A sound with a source: distance and side from the player now.
+static void Place(Slot* slot) {
+    if (slot->owner != SFX_RUMBLE_OTHER) {
+        return;
+    }
+    const int dx = slot->wx - s_ListenerX, dy = slot->wy - s_ListenerY;
+    slot->fade = SfxRumble_DistanceGain((float)dx, (float)dy, slot->cls);
+    ScreenSides(slot, SFX_SCREEN_CENTRE_X + dx, slot->wideX, PAN_POWER);
+}
+
 // reuse: take the live slot of the class first (a stronger repeat in its gap)
-static bool Start(unsigned id, SfxRumbleClass cls, float gain, float distance,
-                  float volL, float volR, bool own, bool reuse) {
+static Slot* Start(unsigned id, SfxRumbleClass cls, SfxRumbleOwner owner,
+                   float vol, float enemy, bool reuse) {
     const Profile* p = &s_Profiles[cls];
     Slot* slot = NULL;
     for (int i = 0; reuse && i < SLOTS && !slot; i++) {
@@ -227,24 +259,21 @@ static bool Start(unsigned id, SfxRumbleClass cls, float gain, float distance,
         }
     }
     if (!slot && !(slot = PickSlot(p->prio))) {
-        return false;
+        return NULL;
     }
+    memset(slot, 0, sizeof(*slot));
     slot->id = id;
     slot->cls = cls;
-    slot->age = 0;
+    slot->owner = owner;
     slot->hold = MS_TO_FRAMES(p->hold_ms);
     slot->decay = MS_TO_FRAMES(p->decay_ms);
-    slot->peak = (p->low > p->high ? p->low : p->high) * gain;
-    slot->gain = gain;
-    slot->distance = distance;
-    slot->own = own;
-    slot->voices = 0;
-    slot->fresh = slot->heard = slot->sounding = false;
-    slot->loudest = 0.0f;
+    slot->vol = vol;
+    slot->enemy = enemy;
+    slot->fade = 1.0f;
+    slot->side[0] = slot->side[1] = 1.0f;
     slot->follow = 1.0f;
-    SetSides(slot, volL, volR, own ? OWN_PAN_POWER : PAN_POWER);
     s_Since[cls] = 0;
-    return true;
+    return slot;
 }
 
 void SfxRumble_OnPlay(
@@ -258,43 +287,58 @@ void SfxRumble_OnPlay(
     if (cls == SFX_RUMBLE_NONE || s_Mask) {
         return;
     }
-    // the volume the game asked for; stage code already lowers it with the
-    // distance (PlaySfxPositional), so the smaller of the two counts
-    float gain = vol < 0 ? 0.0f : vol > 127 ? 1.0f : vol / 127.0f;
-    float distance = 1.0f;
+    // the volume the game asked for; stage code may already lower it with
+    // the distance (PlaySfxPositional)
+    const float gain = vol < 0 ? 0.0f : vol > 127 ? 1.0f : vol / 127.0f;
+    const float enemy = owner == SFX_RUMBLE_OTHER ? p->enemy : 1.0f;
     const float peak = p->low > p->high ? p->low : p->high;
-    const bool own = owner == SFX_RUMBLE_OWN;
+    const int wx = s_ListenerX + sourceX - playerX;
+    const int wy = s_ListenerY + sourceY - playerY;
+    float fade = 1.0f;
     if (owner == SFX_RUMBLE_OTHER) {
-        distance = SfxRumble_DistanceGain(
-            (float)sourceX - playerX, (float)sourceY - playerY);
-        gain = (gain < distance ? gain : distance) * p->enemy;
+        fade = SfxRumble_DistanceGain(
+            (float)sourceX - playerX, (float)sourceY - playerY, cls);
+        // a new play of the id moves its live rumbles to the new spot
+        for (int i = 0; i < SLOTS; i++) {
+            Slot* slot = &s_Slots[i];
+            if (Live(slot) && slot->id == id &&
+                slot->owner == SFX_RUMBLE_OTHER) {
+                slot->wx = wx;
+                slot->wy = wy;
+            }
+        }
     }
-    // An enemy sound at 0 px is the own sound times the enemy factor.
-    const float level = gain * peak;
-    // The channel volumes the strong stereo pan gives this spot on the
-    // screen (SetStrongSfxVolumes in sound.c). Own sounds keep them, from the
-    // player's screen X. For other sounds the key-on of the sound replaces
-    // them with the real ones (SfxRumble_OnKeyOn): PS1 pan, mono, hand pan.
-    const int panX = own ? playerX : sourceX;
-    const int pan = SoundPan_FromScreenX(panX, wideX);
-    const float far = SoundPan_FarGain(pan) / (float)SFX_PAN_UNITY;
-    const float volL = pan > 0 ? far : 1.0f, volR = pan < 0 ? far : 1.0f;
     // inside the gap of the class only a stronger one (a near or own sound
     // after a far one) plays, in the slot of the weaker one
+    const float strength = Strength(peak * gain * enemy, s_Lo, s_Hi) * fade;
     const bool in_gap = s_Since[cls] < MS_TO_FRAMES(p->gap_ms);
-    if (!(level > 0.0f) || (in_gap && level <= s_LastPeak[cls]) ||
-        !Start(id, cls, gain, distance, volL, volR, own, in_gap)) {
+    Slot* slot = NULL;
+    if (!(peak * gain * enemy * fade > 0.0f) ||
+        (in_gap && strength <= s_LastPeak[cls]) ||
+        !(slot = Start(id, cls, owner, gain, enemy, in_gap))) {
         return;
     }
-    s_LastPeak[cls] = level;
+    s_LastPeak[cls] = strength;
+    if (owner == SFX_RUMBLE_OTHER) {
+        slot->wx = wx;
+        slot->wy = wy;
+        slot->wideX = wideX;
+        Place(slot);
+    } else {
+        // own sounds: the player's screen X; no source: the screen centre
+        // until the key-on gives the real volumes (PS1 pan, mono, hand pan)
+        ScreenSides(slot, owner == SFX_RUMBLE_OWN ? playerX : sourceX, wideX,
+                    owner == SFX_RUMBLE_OWN ? OWN_PAN_POWER : PAN_POWER);
+    }
 #ifdef PLATFORM_PSYZ
     if (g_DebugAudioHaptic) {
         fprintf(stderr,
-                "[haptic] sfx %03X %s x %d pan %d %s dist %.2f gain %.2f "
-                "vol L %.2f R %.2f\n",
-                id, s_Names[cls], panX, pan,
-                (const char* const[]){"src", "near", "own"}[owner], distance,
-                gain, volL, volR);
+                "[haptic] sfx %03X %s %s dx %d dy %d dist %.2f vol %.2f "
+                "side L %.2f R %.2f\n",
+                id, s_Names[cls],
+                (const char* const[]){"src", "near", "own"}[owner],
+                sourceX - playerX, sourceY - playerY, slot->fade, gain,
+                slot->side[0], slot->side[1]);
     }
 #endif
 }
@@ -315,7 +359,7 @@ void SfxRumble_OnKeyOn(unsigned id, int voice, int volL, int volR) {
         slot->follow = 1.0f; // a new note sounds until the voice is read
         // only the left/right ratio: the size of the key-on volume holds the
         // bank volume of the sound, the class row sets the strength
-        if (!slot->own) {
+        if (slot->owner == SFX_RUMBLE_NEAR) {
             SetSides(slot, (float)volL, (float)volR, PAN_POWER);
         }
         if (s_Profiles[cls].notes && slot->age >= MS_TO_FRAMES(NOTE_MIN_MS)) {
@@ -328,8 +372,9 @@ void SfxRumble_SetVoiceRead(SfxRumbleVoiceRead read) { s_Read = read; }
 
 // Reads the voices of a slot: their level (envelope x the louder channel
 // volume) against the top level so far scales the rumble, their channel
-// volumes pan it (not own sounds). Before any voice sounded (a key-on not
-// yet in the SPU, a sound with no voice) the class envelope stays alone.
+// volumes pan it (sounds with no source only). Before any voice sounded (a
+// key-on not yet in the SPU, a sound with no voice) the class envelope stays
+// alone.
 static void Follow(Slot* slot) {
     if (!s_Read || !slot->voices) {
         if (slot->heard) { // its voices play other sounds now: it ended
@@ -367,7 +412,7 @@ static void Follow(Slot* slot) {
     slot->sounding = level > 0.0f;
     slot->loudest = level > slot->loudest ? level : slot->loudest;
     slot->follow = slot->loudest > 0.0f ? level / slot->loudest : 0.0f;
-    if (!slot->own && slot->sounding) {
+    if (slot->owner == SFX_RUMBLE_NEAR && slot->sounding) {
         SetSides(slot, vol[0], vol[1], 1.0f); // registers are squared
     }
 }
@@ -375,7 +420,7 @@ static void Follow(Slot* slot) {
 void SfxRumble_OnHurt(void) {
     SfxRumble_Clear();
     s_Mask = MS_TO_FRAMES(HURT_MASK_MS);
-    Start(0, SFX_RUMBLE_PLAYER_HURT, 1.0f, 1.0f, 1.0f, 1.0f, true, false);
+    Start(0, SFX_RUMBLE_PLAYER_HURT, SFX_RUMBLE_OWN, 1.0f, 1.0f, false);
 }
 
 void SfxRumble_Frame(HapticValue out[2], float lo, float hi) {
@@ -395,20 +440,24 @@ void SfxRumble_Frame(HapticValue out[2], float lo, float hi) {
         }
         // the class envelope; a long sound keeps its tail while it plays;
         // the voices scale it (0 when they went silent)
+        const Profile* p = &s_Profiles[slot->cls];
         const unsigned end = slot->hold + slot->decay;
-        const float tail = s_Profiles[slot->cls].tail;
         float shape = 0.0f;
         if (slot->age < slot->hold) {
             shape = 1.0f;
         } else if (slot->age < end) {
             shape = (float)(end - slot->age) / slot->decay;
         }
-        if (slot->sounding && shape < tail) {
-            shape = tail;
+        if (slot->sounding && shape < p->tail) {
+            shape = p->tail;
         }
         env[i] = shape * slot->follow;
-        const float peak = slot->peak * env[i];
-        level = peak > level ? peak : level;
+        Place(slot);
+        // the mean cap: the game's volume drop and the distance count once
+        const float gain =
+            (slot->vol < slot->fade ? slot->vol : slot->fade) * slot->enemy;
+        const float peak = (p->low > p->high ? p->low : p->high) * gain;
+        level = peak * env[i] > level ? peak * env[i] : level;
     }
 
     s_RingSum += level - s_Ring[s_RingPos];
@@ -419,42 +468,37 @@ void SfxRumble_Frame(HapticValue out[2], float lo, float hi) {
     // Same clamp as MapAmp in haptic.c: 0..1, min > max uses max.
     hi = hi > 0.0f ? (hi < 1.0f ? hi : 1.0f) : 0.0f;
     lo = lo > 0.0f ? (lo < hi ? lo : hi) : 0.0f;
-    // [motor][band]: overlapping sounds add up, softly limited under 1
-    float sum[2][2] = {{0}}, top[2][2] = {{0}}, lift[2] = {0};
+    s_Lo = lo;
+    s_Hi = hi;
+    // [motor][band]: overlapping sounds add up softly in units of max, so
+    // the sum never goes over max: max x (1 - the product of (1 - a / max))
+    float keep[2][2] = {{1, 1}, {1, 1}}, top[2][2] = {{0}};
     float hz[2][2] = {{160, 320}, {160, 320}};
     for (int i = 0; i < SLOTS; i++) {
-        if (!env[i]) {
+        if (!env[i] || !(hi > 0.0f)) {
             continue;
         }
         const Slot* slot = &s_Slots[i];
         const Profile* p = &s_Profiles[slot->cls];
+        const float band[2] = {p->low, p->high};
         const float slot_hz[2] = {p->low_hz, p->high_hz};
         for (int b = 0; b < 2; b++) {
+            const float a =
+                Strength(band[b] * slot->vol * slot->enemy, lo, hi) * env[i] *
+                slot->fade * scale;
             for (int m = 0; m < 2; m++) {
-                const float a = slot->amp[m][b] * env[i] * scale;
-                sum[m][b] += a - sum[m][b] * a;
-                if (a > top[m][b]) { // the strongest sound sets the frequency
-                    top[m][b] = a;
+                const float am = a * slot->side[m];
+                keep[m][b] *= 1.0f - am / hi;
+                if (am > top[m][b]) { // the strongest sound sets the frequency
+                    top[m][b] = am;
                     hz[m][b] = slot_hz[b];
                 }
             }
-            if ((slot->amp[0][b] > 0.0f || slot->amp[1][b] > 0.0f) &&
-                slot->distance > lift[b]) {
-                lift[b] = slot->distance;
-            }
-        }
-    }
-    for (int b = 0; b < 2; b++) {
-        const float louder = sum[0][b] > sum[1][b] ? sum[0][b] : sum[1][b];
-        const float a = louder < HARD_CAP ? louder : HARD_CAP;
-        const float motor =
-            a > 0.0f ? lo * lift[b] + (hi - lo) * powf(a, GAMMA) : 0.0f;
-        for (int m = 0; m < 2; m++) {
-            sum[m][b] = a > 0.0f ? motor * sum[m][b] / louder : 0.0f;
         }
     }
     for (int m = 0; m < 2; m++) {
-        out[m] = (HapticValue){sum[m][0], hz[m][0], sum[m][1], hz[m][1]};
+        out[m] = (HapticValue){hi * (1.0f - keep[m][0]), hz[m][0],
+                               hi * (1.0f - keep[m][1]), hz[m][1]};
     }
 
     for (int i = 0; i < SLOTS; i++) {

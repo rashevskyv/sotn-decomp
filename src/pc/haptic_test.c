@@ -37,29 +37,50 @@ static void TestSfxDistance(void) {
     g_RumbleMax = INI_DEFAULT_rumble_max;
     g_RumbleStrength = INI_DEFAULT_rumble_strength;
     g_RumbleBalance = -20;
+    // EXPLODE_BIG (reach 2) above the player: centred, the height counts
+    // half, so 2 x d up is d to the side
     const int distances[] = {0, 64, 128, 256};
-    float near = 0;
-    float previous = 1.0f;
+    const float fade[] = {1, .8025f, .5317f, 0};
+    const float peak = .01f + .06f * powf(.70f, 1.5f);
     for (int i = 0; i < 4; i++) {
         HapticValue sfx[2];
         SfxRumble_Clear();
-        SfxRumble_OnPlay(
-            0x655, 127, 128, 112, 128 - distances[i], 112, 128, false);
+        SfxRumble_OnPlay(0x655, 127, 128, 112 - 2 * distances[i], 128, 112, 128,
+                         SFX_RUMBLE_OTHER);
         SfxRumble_Frame(sfx, g_RumbleMin / 100.0f, g_RumbleMax / 100.0f);
         Haptic_Mix(sfx);
         Haptic_Frame();
-        // EXPLODE_BIG: the low band is the dominant one
+        // the low band is the dominant one; 256 px gives 0.0071, under
+        // HAPTIC_FLOOR: both motors 0
         const float left = output[0].amp_low;
+        assert(fabsf(left - peak * fade[i]) < .00002f);
         CheckBand(output[1].amp_low, left * .80f);
-        assert(left < previous);
-        if (!i) {
-            near = left;
-        }
-        previous = left;
     }
-    assert(previous <= near / 3);
-    // 256 px: distance 0.15 scales the min lift too (sfx_rumble.c GAMMA)
-    CheckBand(previous, .01f * .15f + .06f * powf(.70f * .15f, 1.5f));
+    Haptic_Stop();
+}
+
+// A band under HAPTIC_FLOOR after strength and balance is sent as 0.
+static void TestFloor(void) {
+    g_RumbleEnabled = RUMBLE_SOUND;
+    g_RumbleMin = 0;
+    g_RumbleMax = 100;
+    g_RumbleStrength = 100;
+    g_RumbleBalance = 0;
+    const HapticValue sfx[2] = {
+        {.0074f, 160, .0076f, 320}, {.0076f, 160, .0074f, 320}};
+    Haptic_Mix(sfx);
+    Haptic_Frame();
+    CheckBand(output[0].amp_low, 0);
+    CheckBand(output[0].amp_high, .0076f);
+    CheckBand(output[1].amp_low, .0076f);
+    CheckBand(output[1].amp_high, 0);
+    g_RumbleStrength = 50; // the floor is after strength: .0074 and .0076
+    const HapticValue both[2] = {
+        {.0148f, 160, .0148f, 320}, {.0152f, 160, .0152f, 320}};
+    Haptic_Mix(both);
+    Haptic_Frame();
+    CheckAmp(output[0], 0);
+    CheckAmp(output[1], .0076f);
     Haptic_Stop();
 }
 
@@ -266,6 +287,7 @@ int main(void) {
     CheckAmp(output[0], 0.35f);
     CheckAmp(output[1], 0.50f);
     TestSfxDistance();
+    TestFloor();
     Haptic_Shutdown();
     return 0;
 }

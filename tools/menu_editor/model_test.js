@@ -184,7 +184,7 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   ok(page('developer').join() === fresh().cats[P('developer')].rows.join(), page('developer').join());
   ok(d.cats.map(c => c.id).join() === fresh().cats.map(c => c.id).join(), 'the pages in the built-in order');
   ok(page('balance').join() === fresh().cats[P('balance')].rows.join());
-  ok(page('vibration').join() === 'rumble_min,rumble_max,back' && page('controls')[0] === 'rumble_balance');
+  ok(page('vibration').join() === 'rumble_min,rumble_max,rumble_distance,back' && page('controls')[0] === 'rumble_balance');
   ok(!page('recording').includes('hd_stats') && M.hiddenIds(d).includes('hd_stats') && d.rows.fps.label === 'MY FPS');
   const twice = x => x.cats.filter(c => !M.isTitleId(c.id)).flatMap(c => c.rows).filter((y, i, a) => y !== 'back' && y !== 'music_source' && a.indexOf(y) !== i).join(); // MUSIC: LANGUAGE and IMPROVEMENTS
   ok(twice(d) === '' && twice(fresh()) === '', 'no row on two pages: ' + twice(d));

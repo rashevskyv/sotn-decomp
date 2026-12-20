@@ -35,21 +35,29 @@ SfxRumbleClass SfxRumble_ClassOf(unsigned id);
 const char* SfxRumble_ClassName(SfxRumbleClass cls);
 
 typedef enum {
-    SFX_RUMBLE_OTHER, // distance gain, pan like the sound
+    SFX_RUMBLE_OTHER, // distance gain, pan by the side of the player
     SFX_RUMBLE_NEAR,  // no source: no distance gain, pan like the sound
     SFX_RUMBLE_OWN,   // the player's: no distance gain, pan by playerX
 } SfxRumbleOwner;
 
-// Relative X/Y set the distance. Source screen X and wide margin set the side.
-// Use the screen centre when no source is known. Own sounds pan by the
-// player's screen X, not by the source or the key-on volumes.
+// Source minus player (screen pixels) sets the distance and, for other
+// sounds, the side. The source stays at its place in the world: listener +
+// (source - player), so call SfxRumble_SetListener first. Use the screen
+// centre when no source is known. Own sounds pan by the player's screen X;
+// sounds with no source pan like the sound (key-on and voice volumes).
 void SfxRumble_OnPlay(
     unsigned id, int vol, int sourceX, int sourceY, int playerX, int playerY,
     int wideX, SfxRumbleOwner owner);
+// The player in world pixels (screen position + scroll). Each frame before
+// SfxRumble_Frame and before each SfxRumble_OnPlay: the distance and side
+// of the live sounds with a source follow it.
+void SfxRumble_SetListener(int worldX, int worldY);
+// The ini key rumble_distance: percent, 0 = no fade, 200 = twice as fast.
+void SfxRumble_SetDistance(int percent);
 // A key-on of SFX id on SPU voice with its final channel volumes: the live
-// rumble of the id takes their left/right ratio (not own sounds), follows
-// the voice from then on (SfxRumble_SetVoiceRead), and sequenced sounds
-// re-pulse.
+// rumble of the id takes their left/right ratio (sounds with no source
+// only), follows the voice from then on (SfxRumble_SetVoiceRead), and
+// sequenced sounds re-pulse.
 void SfxRumble_OnKeyOn(unsigned id, int voice, int volL, int volR);
 // Reads the live state of an SPU voice: envelope level (ENVX, 0..0x7FFF, 0 =
 // silent) and channel volume registers (squared, 0..0x3FFF). NULL (default):
@@ -63,6 +71,6 @@ void SfxRumble_Frame(HapticValue out[2], float lo, float hi);
 // Out of play (menus, movies): drop all slots.
 void SfxRumble_Clear(void);
 // The distance curve alone, for the host test: 0..1 for offsets in pixels.
-float SfxRumble_DistanceGain(float dx, float dy);
+float SfxRumble_DistanceGain(float dx, float dy, SfxRumbleClass cls);
 
 #endif

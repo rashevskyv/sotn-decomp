@@ -79,6 +79,7 @@ balance	balance_wing_smash	Wing smash	< Saturn >	Saturn starts faster and has no
 balance	back	Back	-	Go back one page.
 vibration	rumble_min	Rumble min	< 1% >	Weakest vibration that is still sent, in percent.
 vibration	rumble_max	Rumble max	< 7% >	Strongest vibration, in percent. Lower is softer.
+vibration	rumble_distance	Rumble fade	< 100% >	How fast far sounds fade, in percent.
 vibration	rumble_balance	Rumble balance	< L100 R100 >	Left or right stronger. Switch only.
 vibration	back	Back	-	Go back one page.
 recording	glitch_save	Save bug frames	-	Last 7 s to PNGs. Hold L3.

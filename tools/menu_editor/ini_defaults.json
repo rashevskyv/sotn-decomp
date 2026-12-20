@@ -220,6 +220,17 @@
    "denied": false
   },
   {
+   "key": "rumble_distance",
+   "type": "int",
+   "min": 0,
+   "max": 200,
+   "extra": [],
+   "pc": 100,
+   "switch": 100,
+   "description": "Set how fast the sound rumble fades with the distance of its source, in percent. 0 does not fade, 200 fades twice as fast.",
+   "denied": false
+  },
+  {
    "key": "rumble_balance",
    "type": "int",
    "min": -50,
