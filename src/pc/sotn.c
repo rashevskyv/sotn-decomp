@@ -202,6 +202,7 @@ static void GameLoopHooks(void) {
     if (in_play && g_RumbleEnabled == RUMBLE_SOUND) {
         HapticValue sfx[2];
         SfxRumble_SetDistance(g_RumbleDistance);
+        SfxRumble_SetTexture(g_RumbleTexture);
         SfxRumble_SetListener(PLAYER.posX.i.hi + g_Tilemap.scrollX.i.hi,
                               PLAYER.posY.i.hi + g_Tilemap.scrollY.i.hi);
         SfxRumble_Frame(sfx, g_RumbleMin / 100.0f, g_RumbleMax / 100.0f);

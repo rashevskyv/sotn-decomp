@@ -34,6 +34,7 @@ extern int g_RumbleMin; // percent: the weakest vibration sent
 extern int g_RumbleMax; // percent: the strongest vibration
 extern int g_RumbleBalance; // negative favours left, positive favours right
 extern int g_RumbleDistance; // percent: how fast SFX rumble fades with distance
+extern int g_RumbleTexture;  // SFX rumble: 1 = fine ticks, 0 = steady hum
 
 int Haptic_BalancePercent(HapticSide side);
 

@@ -554,6 +554,7 @@ void PortIni_Load(const char* path) {
     g_RumbleMin = INI_DEFAULT_rumble_min;
     g_RumbleMax = INI_DEFAULT_rumble_max;
     g_RumbleDistance = INI_DEFAULT_rumble_distance;
+    g_RumbleTexture = INI_DEFAULT_rumble_texture;
     g_RumbleBalance = INI_DEFAULT_rumble_balance;
     g_DebugAudioHaptic = INI_DEFAULT_debug_audio_haptic;
     g_InputOverlay = INI_DEFAULT_input_overlay;

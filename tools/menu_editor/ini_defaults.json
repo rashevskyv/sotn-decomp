@@ -231,6 +231,17 @@
    "denied": false
   },
   {
+   "key": "rumble_texture",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Set the feel of the sound rumble. 1 is fine ticks whose rhythm follows the sound (low sounds slow and heavy, high sounds fast and light), 0 is the old steady hum.",
+   "denied": false
+  },
+  {
    "key": "rumble_balance",
    "type": "int",
    "min": -50,

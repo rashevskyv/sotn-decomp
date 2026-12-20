@@ -6,8 +6,11 @@
 // player's own sounds pan by the player's place on the screen, sounds with
 // no source like the sound (key-on and live channel volumes). Once its SPU
 // voices sound, the rumble follows them each frame: their envelope and
-// volume scale it, and it stops when they go silent. Pure C: the host test
-// sfx_rumble_test.c runs it without the game.
+// volume scale it, and it stops when they go silent. With rumble_texture 1
+// it does not hum: each sound ticks in the pattern of its texture row (from
+// its sample: low sounds slow and heavy, high sounds fast and light, noise
+// uneven), and all slots share the still frames between ticks (GAP_FRAMES).
+// Pure C: the host test sfx_rumble_test.c runs it without the game.
 #include "sfx_rumble.h"
 #include "sound_settings.h"
 #include <math.h>
@@ -21,6 +24,7 @@ extern int g_DebugAudioHaptic; // audio_haptic_debug.c
 // not types.h: on the host it clashes with stdbool.h and size_t
 typedef uint8_t u8;
 typedef uint16_t u16;
+typedef uint64_t u64;
 #include "sfx_rumble_table.h"
 
 // ======================= TUNING TABLE (one place) =======================
@@ -107,6 +111,60 @@ static const Profile s_Profiles[SFX_RUMBLE_CLASSES] = {
 // SPU hardware voices a slot can follow (SfxRumble_OnKeyOn); they are read
 // once per frame, with the haptic send (one packet per frame)
 #define VOICES 24
+// Texture rows (rumble_texture 1). Each SFX id has one byte in the table
+// (tools/sfx_rumble_textures.txt, from its sample): burst << 4 | row. The
+// pitch and noise edges that pick the row (250, 500, 1400, 2800 Hz; noise
+// under pitch strength 0.25; a tap at 8 frames or less) and the burst limit
+// per class live in research/haptic_patterns/texture_features.py.
+// A row is one pass of a frame pattern (60 fps, one packet per frame), as
+// bits: on = tick frames, strong = full ticks (the others are weak). amp =
+// the share of the span rumble_min..rumble_max the row may use; weak = the
+// level of a weak tick; fall = the level factor per pass (the decay of the
+// burst); low, high = the share of the class peak per band (< 0: the class
+// row); Hz = the carrier of each band (0: the class row; away from the
+// Joy-Con resonances near 160 and 320 Hz feels finer). Burst = the frames
+// the row plays: (byte >> 4) x BURST_UNIT, 0 = one pass (a tap). Row CLASS
+// (byte 0: no sample, PLAYER_HURT) keeps the hold and decay of the class.
+// A percussive sound (bones, knocks, stomps, chimes: 2 or more strokes that
+// each die out fast) has a tap row and a tap train (s_SfxRumbleHits, from
+// tools/sfx_rumble_hits.txt): one tap per stroke at the stroke's frame, a
+// weak tap at the weak level. Its taps follow the measured strokes, not the
+// voice level (a tap must not be lost between two notes of the sound).
+// No row is faster than 20 ticks per second: 1 frame on, 1 still is the
+// buzz the owner rejected. Noise is uneven and two-level, not faster.
+typedef struct {
+    u8 len;         // frames of one pass
+    u16 on, strong; // bit n: frame n is a tick / a strong tick
+    float amp, weak, fall;
+    float low, high; // share of the class peak per band; < 0: the class row
+    u16 low_hz, high_hz;
+} Texture;
+enum { TEX_CLASS, TEX_TAP_LOW, TEX_TAP_HIGH, TEX_ROWS = 10 };
+
+// clang-format off
+static const Texture s_Textures[TEX_ROWS] = {
+    //                         len  on      strong  amp  weak fall  low  high  Hz   Hz
+    /* 0 CLASS      X..     */ { 3, 0x0001, 0x0001, .50, 1.0, 1.0,  -1,  -1,   0,   0},
+    /* 1 TAP_LOW    XX      */ { 2, 0x0003, 0x0003, 1.0,  .5, 1.0, 1.0,  .4, 110, 250},
+    /* 2 TAP_HIGH   X       */ { 1, 0x0001, 0x0001, .50,  .5, 1.0,  .0, 1.0, 160, 400},
+    /* 3 DEEP       XX..... */ { 8, 0x0003, 0x0003, 1.0, 1.0, .75, 1.0,  .0,  90, 250},
+    /* 4 LOW        XX....  */ { 6, 0x0003, 0x0003, .80, 1.0, .80, 1.0,  .3, 120, 250},
+    /* 5 MID        X...    */ { 4, 0x0001, 0x0001, .60, 1.0, .85,  .6, 1.0, 160, 320},
+    /* 6 HIGH       X..x..  */ { 6, 0x0009, 0x0001, .40,  .5, .85,  .0, 1.0, 160, 360},
+    /* 7 FINE       X..     */ { 3, 0x0001, 0x0001, .15, 1.0, .90,  .0, 1.0, 160, 480},
+    /* 8 ROUGH_LOW  X..x...X..x..... */
+                               {16, 0x0489, 0x0081, .70,  .5, .90, 1.0,  .5, 110, 280},
+    /* 9 ROUGH_HIGH X..x..x...X..x.. */
+                               {16, 0x2449, 0x0401, .40,  .5, .90,  .3, 1.0, 160, 420},
+};
+// clang-format on
+// Still frames after every tick, for all slots: a tick may start only when
+// the GAP_FRAMES before it were still. A tick that may not start waits (its
+// pattern does not move), so overlapping sounds tick together and can never
+// fill each other's gaps. Each row obeys it alone, so a lone sound never
+// waits.
+#define GAP_FRAMES 2
+#define BURST_UNIT 4 // frames per step of the burst length in the table
 // ========================================================================
 
 #define MS_TO_FRAMES(ms) (((unsigned)(ms) * 60 + 999) / 1000)
@@ -116,7 +174,13 @@ typedef struct {
     unsigned id;
     SfxRumbleClass cls;
     SfxRumbleOwner owner;
-    unsigned age, hold, decay; // frames; live while age < hold + decay
+    unsigned age, hold, decay; // frames since the (re)start; class envelope
+    // texture row; frames into its pattern (the class envelope reads it
+    // too), live while phase < end; held = waits for the gap this frame
+    u8 tex;
+    unsigned phase, end;
+    bool held;
+    u64 hits, weak; // a tap row: bit n = a tap at phase n; the weak ones
     float vol, enemy;          // volume 0..1, enemy factor (1: no source)
     float fade;                // distance gain, 1 with no source and own
     int wx, wy, wideX;         // the source in the world (other sounds)
@@ -139,6 +203,8 @@ static unsigned s_RingPos;
 static bool s_Ready;
 static int s_ListenerX, s_ListenerY;   // the player in the world
 static int s_Distance = 100;           // rumble_distance
+static bool s_Ticks = true;            // rumble_texture
+static unsigned s_Quiet;               // still frames since the last tick
 static float s_Lo = 0.0f, s_Hi = 1.0f; // min, max of the last frame
 
 static const char* const s_Names[SFX_RUMBLE_CLASSES] = {
@@ -155,6 +221,13 @@ SfxRumbleClass SfxRumble_ClassOf(unsigned id) {
     return s_SfxRumbleClasses[id - SFX_RUMBLE_FIRST];
 }
 
+unsigned SfxRumble_TextureOf(unsigned id) {
+    if (id < SFX_RUMBLE_FIRST || id > SFX_RUMBLE_LAST) {
+        return 0;
+    }
+    return s_SfxRumbleTex[id - SFX_RUMBLE_FIRST];
+}
+
 const char* SfxRumble_ClassName(SfxRumbleClass cls) {
     return (unsigned)cls < SFX_RUMBLE_CLASSES ? s_Names[cls] : "?";
 }
@@ -165,6 +238,7 @@ void SfxRumble_Clear(void) {
     s_RingSum = 0;
     s_RingPos = 0;
     s_Mask = 0;
+    s_Quiet = GAP_FRAMES; // the first tick after silence comes at once
     for (int i = 0; i < SFX_RUMBLE_CLASSES; i++) {
         s_Since[i] = NEVER;
     }
@@ -178,6 +252,14 @@ void SfxRumble_SetListener(int worldX, int worldY) {
 
 void SfxRumble_SetDistance(int percent) {
     s_Distance = percent < 0 ? 0 : percent;
+}
+
+// a change drops the live slots: their end was set for the other mode
+void SfxRumble_SetTexture(int ticks) {
+    if (s_Ticks != (ticks != 0)) {
+        s_Ticks = ticks != 0;
+        SfxRumble_Clear();
+    }
 }
 
 float SfxRumble_DistanceGain(float dx, float dy, SfxRumbleClass cls) {
@@ -196,8 +278,8 @@ static float Strength(float level, float lo, float hi) {
 
 // a long sound lives on while its voice plays (classes with a tail)
 static bool Live(const Slot* slot) {
-    return slot->age < slot->hold + slot->decay ||
-           (slot->sounding && s_Profiles[slot->cls].tail > 0.0f);
+    return slot->phase < slot->end ||
+           (!slot->hits && slot->sounding && s_Profiles[slot->cls].tail > 0.0f);
 }
 
 // A free slot, else the one with the lowest priority (the oldest of equals)
@@ -269,6 +351,29 @@ static Slot* Start(unsigned id, SfxRumbleClass cls, SfxRumbleOwner owner,
     slot->owner = owner;
     slot->hold = MS_TO_FRAMES(p->hold_ms);
     slot->decay = MS_TO_FRAMES(p->decay_ms);
+    // the texture row and burst of the sound; 0 (no sample, PLAYER_HURT, the
+    // hum): the class envelope sets the length
+    const unsigned byte = s_Ticks ? SfxRumble_TextureOf(id) : 0;
+    slot->tex = byte & 15;
+    slot->end = !slot->tex  ? slot->hold + slot->decay
+                : byte >> 4 ? (byte >> 4) * BURST_UNIT
+                            : s_Textures[slot->tex].len;
+    if (slot->tex == TEX_TAP_LOW || slot->tex == TEX_TAP_HIGH) {
+        // one tap, or one per stroke of a percussive sound
+        slot->hits = 1;
+        for (unsigned i = 0;
+             i < sizeof(s_SfxRumbleHits) / sizeof(*s_SfxRumbleHits); i++) {
+            if (s_SfxRumbleHits[i].id == id) {
+                slot->hits = s_SfxRumbleHits[i].on;
+                slot->weak = s_SfxRumbleHits[i].weak;
+            }
+        }
+        for (unsigned n = 0; n < 64; n++) { // the last tap ends the slot
+            if (slot->hits >> n & 1) {
+                slot->end = n + s_Textures[slot->tex].len;
+            }
+        }
+    }
     slot->vol = vol;
     slot->enemy = enemy;
     slot->fade = 1.0f;
@@ -367,8 +472,11 @@ void SfxRumble_OnKeyOn(unsigned id, int voice, int volL, int volR) {
         if (slot->owner == SFX_RUMBLE_NEAR) {
             SetSides(slot, (float)volL, (float)volR, PAN_POWER);
         }
-        if (s_Profiles[cls].notes && slot->age >= MS_TO_FRAMES(NOTE_MIN_MS)) {
+        // a tap train has its strokes already
+        if (s_Profiles[cls].notes && slot->age >= MS_TO_FRAMES(NOTE_MIN_MS) &&
+            slot->hits <= 1) {
             slot->age = 0;
+            slot->phase = 0;
         }
     }
 }
@@ -428,14 +536,66 @@ void SfxRumble_OnHurt(void) {
     Start(0, SFX_RUMBLE_PLAYER_HURT, SFX_RUMBLE_OWN, 1.0f, 1.0f, false);
 }
 
+// The class envelope: hold, then a linear decay (phase = age in the hum).
+static float ClassShape(const Slot* slot) {
+    const unsigned end = slot->hold + slot->decay;
+    if (slot->phase < slot->hold) {
+        return 1.0f;
+    }
+    return slot->phase < end ? (float)(end - slot->phase) / slot->decay : 0.0f;
+}
+
+// rumble_texture 1: the level of this frame of the slot's row, 0 on a still
+// frame. The first frame of a tick waits (held) until GAP_FRAMES were still
+// for all slots. A silent or far slot holds no one.
+static float TickLevel(Slot* slot, const Profile* p) {
+    const Texture* t = &s_Textures[slot->tex];
+    if (slot->hits) { // a tap train: a tap of t->len frames at each bit
+        const unsigned f = slot->phase;
+        const bool start = f < 64 && slot->hits >> f & 1;
+        const bool on =
+            start ||
+            (t->len == 2 && f >= 1 && f <= 64 && slot->hits >> (f - 1) & 1);
+        // its voices play other sounds now: the sound was cut, no more taps
+        if (!on || !(slot->fade > 0.0f) || (slot->heard && !slot->voices)) {
+            return 0.0f;
+        }
+        if (start && s_Quiet < GAP_FRAMES) {
+            slot->held = true;
+            return 0.0f;
+        }
+        const unsigned at = start ? f : f - 1; // the bit of this tap
+        return slot->weak >> at & 1 ? t->weak : 1.0f;
+    }
+    const unsigned f = slot->phase % t->len;
+    if (!(t->on >> f & 1) || !(slot->follow * slot->fade > 0.0f)) {
+        return 0.0f;
+    }
+    if ((f == 0 || !(t->on >> (f - 1) & 1)) && s_Quiet < GAP_FRAMES) {
+        slot->held = true; // the phase does not move
+        return 0.0f;
+    }
+    // row CLASS: the class envelope; the others fall per pass to the burst end
+    float body = !slot->tex ? ClassShape(slot)
+                 : slot->phase < slot->end
+                     ? powf(t->fall, (float)(slot->phase / t->len))
+                     : 0.0f;
+    if (slot->sounding && body < p->tail) {
+        body = p->tail; // a long sound keeps its tail
+    }
+    return body * (t->strong >> f & 1 ? 1.0f : t->weak);
+}
+
 void SfxRumble_Frame(HapticValue out[2], float lo, float hi) {
     if (!s_Ready) {
         SfxRumble_Clear();
     }
-    float env[SLOTS] = {0};
+    float env[SLOTS] = {0}, tick[SLOTS] = {0};
     float level = 0.0f;
+    bool ticked = false; // some slot ticks this frame
     for (int i = 0; i < SLOTS; i++) {
         Slot* slot = &s_Slots[i];
+        slot->held = false;
         if (!Live(slot)) {
             continue;
         }
@@ -443,21 +603,22 @@ void SfxRumble_Frame(HapticValue out[2], float lo, float hi) {
         if (!Live(slot)) { // the voice of a long sound stopped: at once
             continue;
         }
-        // the class envelope; a long sound keeps its tail while it plays;
-        // the voices scale it (0 when they went silent)
-        const Profile* p = &s_Profiles[slot->cls];
-        const unsigned end = slot->hold + slot->decay;
-        float shape = 0.0f;
-        if (slot->age < slot->hold) {
-            shape = 1.0f;
-        } else if (slot->age < end) {
-            shape = (float)(end - slot->age) / slot->decay;
-        }
-        if (slot->sounding && shape < p->tail) {
-            shape = p->tail;
-        }
-        env[i] = shape * slot->follow;
         Place(slot);
+        const Profile* p = &s_Profiles[slot->cls];
+        if (s_Ticks) {
+            // the tick level goes inside Strength; the voices scale it
+            tick[i] = TickLevel(slot, p);
+            ticked |= tick[i] > 0.0f;
+            env[i] = tick[i] * (slot->hits ? 1.0f : slot->follow);
+        } else {
+            // the class envelope; a long sound keeps its tail while it
+            // plays; the voices scale it (0 when they went silent)
+            float shape = ClassShape(slot);
+            if (slot->sounding && shape < p->tail) {
+                shape = p->tail;
+            }
+            env[i] = shape * slot->follow;
+        }
         // the mean cap: the game's volume drop and the distance count once
         const float gain =
             (slot->vol < slot->fade ? slot->vol : slot->fade) * slot->enemy;
@@ -485,12 +646,29 @@ void SfxRumble_Frame(HapticValue out[2], float lo, float hi) {
         }
         const Slot* slot = &s_Slots[i];
         const Profile* p = &s_Profiles[slot->cls];
-        const float band[2] = {p->low, p->high};
-        const float slot_hz[2] = {p->low_hz, p->high_hz};
+        float band[2] = {p->low, p->high};
+        float slot_hz[2] = {p->low_hz, p->high_hz};
+        float span_hi = hi;
+        if (s_Ticks) { // the row picks the bands, carriers and span
+            const Texture* t = &s_Textures[slot->tex];
+            const float peak = p->low > p->high ? p->low : p->high;
+            const float share[2] = {t->low, t->high};
+            const u16 row_hz[2] = {t->low_hz, t->high_hz};
+            for (int b = 0; b < 2; b++) {
+                band[b] = share[b] < 0.0f ? band[b] : peak * share[b];
+                slot_hz[b] = row_hz[b] ? row_hz[b] : slot_hz[b];
+            }
+            span_hi = lo + (hi - lo) * t->amp;
+        }
         for (int b = 0; b < 2; b++) {
+            // ticks: the tick level inside, so a weak tick stays at min
             const float a =
-                Strength(band[b] * slot->vol * slot->enemy, lo, hi) * env[i] *
-                slot->fade * scale;
+                s_Ticks ? Strength(band[b] * slot->vol * slot->enemy * tick[i],
+                                   lo, span_hi) *
+                              (slot->hits ? 1.0f : slot->follow) * slot->fade *
+                              scale
+                        : Strength(band[b] * slot->vol * slot->enemy, lo, hi) *
+                              env[i] * slot->fade * scale;
             for (int m = 0; m < 2; m++) {
                 const float am = a * slot->side[m];
                 keep[m][b] *= 1.0f - am / hi;
@@ -506,9 +684,11 @@ void SfxRumble_Frame(HapticValue out[2], float lo, float hi) {
                                hi * (1.0f - keep[m][1]), hz[m][1]};
     }
 
+    s_Quiet = ticked ? 0 : s_Quiet < GAP_FRAMES ? s_Quiet + 1 : GAP_FRAMES;
     for (int i = 0; i < SLOTS; i++) {
         if (Live(&s_Slots[i])) {
             s_Slots[i].age++;
+            s_Slots[i].phase += !s_Slots[i].held;
         }
     }
     for (int i = 0; i < SFX_RUMBLE_CLASSES; i++) {

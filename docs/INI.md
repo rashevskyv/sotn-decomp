@@ -38,6 +38,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `rumble_min` | int | `1` | 0–100 | Set the weakest vibration that is still sent, in percent of full motor power. |
 | `rumble_max` | int | `7` | 0–100 | Set the strongest vibration, in percent of full motor power. |
 | `rumble_distance` | int | `100` | 0–200 | Set how fast the sound rumble fades with the distance of its source, in percent. 0 does not fade, 200 fades twice as fast. |
+| `rumble_texture` | int | `1` | 0–1 | Set the feel of the sound rumble. 1 is fine ticks whose rhythm follows the sound (low sounds slow and heavy, high sounds fast and light), 0 is the old steady hum. |
 | `rumble_balance` | int | `0` | -50–50 | Balance vibration in steps of 5 percent. Negative favours left, positive favours right. Switch only: PC gamepads have a heavy and a light motor, not a left and a right one. |
 | `sound_mode` | enum | `stereo` | `stereo`, `mono`, `save` | Force stereo or mono, or follow the original game's save rules. |
 | `stereo_pan` | enum | `strong` | `strong`, `ps1` | Use wide-aware sound effect panning or the original PS1 panning. |

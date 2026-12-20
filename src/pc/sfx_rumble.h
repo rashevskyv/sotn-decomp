@@ -33,6 +33,10 @@ typedef enum {
 // Do not use for SaturnSfx_PlayMaria: her bank reuses PS1 ids 0x700..0x72F.
 SfxRumbleClass SfxRumble_ClassOf(unsigned id);
 const char* SfxRumble_ClassName(SfxRumbleClass cls);
+// The rumble texture of the sound's sample (tools/sfx_rumble_textures.txt):
+// low nibble = texture row, high nibble = burst in steps of 4 frames, 0 =
+// the row of the class (no sample, or not an SFX id).
+unsigned SfxRumble_TextureOf(unsigned id);
 
 typedef enum {
     SFX_RUMBLE_OTHER, // distance gain, pan by the side of the player
@@ -54,6 +58,9 @@ void SfxRumble_OnPlay(
 void SfxRumble_SetListener(int worldX, int worldY);
 // The ini key rumble_distance: percent, 0 = no fade, 200 = twice as fast.
 void SfxRumble_SetDistance(int percent);
+// The ini key rumble_texture: 1 = ticks from the sound's own texture row
+// (default), 0 = the steady hum. A change drops the live rumbles.
+void SfxRumble_SetTexture(int ticks);
 // A key-on of SFX id on SPU voice with its final channel volumes: the live
 // rumble of the id takes their left/right ratio (sounds with no source
 // only), follows the voice from then on (SfxRumble_SetVoiceRead), and
