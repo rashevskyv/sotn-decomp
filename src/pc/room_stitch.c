@@ -1,13 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Room stitch (sotn.ini room_stitch = 1, off by default): two rooms side by
+// Room stitch (sotn.ini room_stitch, off by default): two rooms side by
 // side on the map play as one wide room, so the walk across their border
 // has no fade and no room load.
 //
-// At each stage load every pair of side-by-side rooms of the same height is
-// tried (RoomStitch_HookOverlay), on the loaded tables: the normal and the
-// inverted castle and the Saturn _sat tables get the same scan. A pair
-// merges only when every step below passes. Else both rooms stay as they
-// are (the normal room change) and one line is logged:
+// room_stitch = 1: the pairs of a list are tried at each stage load
+// (RoomStitch_HookOverlay). The list is the built-in pairs (s_Builtin, seen
+// in the game) and then the file stitch_pairs.json next to sotn.ini
+// (tools/stitch_editor/stitch_editor.html writes it):
+//   {"version": 1, "pairs": [{"stage": "no3", "a": 5, "b": 6,
+//                             "enabled": true}, ...]}
+// or the list alone. "stage" is the loaded module ("no0", or "no0_sat" with
+// the Saturn rooms), "a" and "b" are room numbers of its room table in any
+// order. An entry of the file replaces the built-in entry of the same
+// rooms, so "enabled": false turns a built-in pair off. Other keys are
+// ignored. The file is read again at every stage load.
+// room_stitch = 2 (a test): every pair of side-by-side rooms of the same
+// height is tried, on the loaded tables.
+//
+// In both modes a pair merges only when every step below passes. Else both
+// rooms stay as they are (the normal room change) and one line is logged:
 // "[stitch] <stage> rooms A+B: skipped (<reason>)".
 //
 // A merged pair A+B (A on the left):
@@ -33,6 +44,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#define JSMN_STATIC
+#define JSMN_STRICT
+#include "jsmn.h"
 
 int g_RoomStitch = INI_DEFAULT_room_stitch;
 int g_RoomStitchUsed = -1; // the value the loaded stage took (-1: none yet)
@@ -453,12 +467,222 @@ static s32 RightOf(const Overlay* o, s32 n, s32 a) {
     return -1;
 }
 
+// ---- The pair list of room_stitch = 1 -----------------------------------
+#define MAX_LIST 256
+#define PAIRS_FILE_MAX (64 * 1024)
+#define PAIRS_TOKENS 4096
+
+typedef struct {
+    char stage[12];
+    s16 a, b;
+    u8 on;
+} PairEntry;
+
+// pairs that were played in the game and look right
+static const PairEntry s_Builtin[] = {
+    {"no3", 5, 6, 1},
+};
+static PairEntry s_List[MAX_LIST];
+static s32 s_ListCount;
+static const char* s_PairsPath = "stitch_pairs.json"; // next to sotn.ini
+
+// a later entry of the same rooms (in any order) replaces the earlier one
+static void Put(const char* stage, s32 a, s32 b, s32 on) {
+    PairEntry* e;
+    for (e = s_List; e < s_List + s_ListCount; e++) {
+        if (!strcmp(e->stage, stage) &&
+            ((e->a == a && e->b == b) || (e->a == b && e->b == a))) {
+            e->on = on;
+            return;
+        }
+    }
+    if (s_ListCount == MAX_LIST) {
+        fprintf(stderr, "[stitch] %s %d+%d: skipped (the list is full, %d)\n",
+                stage, a, b, MAX_LIST);
+        return;
+    }
+    snprintf(e->stage, sizeof(e->stage), "%s", stage);
+    e->a = a;
+    e->b = b;
+    e->on = on;
+    s_ListCount++;
+}
+
+// the index after the value at i
+static s32 SkipTok(const jsmntok_t* t, s32 n, s32 i) {
+    s32 pending = 1;
+    while (pending > 0 && i < n) {
+        pending += t[i].size - 1;
+        i++;
+    }
+    return i;
+}
+
+static bool Key(const char* js, const jsmntok_t* t, const char* s) {
+    return t->type == JSMN_STRING && t->end - t->start == (s32)strlen(s) &&
+           !memcmp(js + t->start, s, strlen(s));
+}
+
+// a room number 0..255, or -1
+static s32 Num(const char* js, const jsmntok_t* t) {
+    s32 i, v = 0, len = t->end - t->start;
+    if (t->type != JSMN_PRIMITIVE || len < 1 || len > 3) {
+        return -1;
+    }
+    for (i = 0; i < len; i++) {
+        if (js[t->start + i] < '0' || js[t->start + i] > '9') {
+            return -1;
+        }
+        v = v * 10 + js[t->start + i] - '0';
+    }
+    return v > 255 ? -1 : v;
+}
+
+// one {"stage", "a", "b", "enabled"} at token i: NULL (it is in the list),
+// or why it is skipped
+static const char* Entry(const char* js, const jsmntok_t* t, s32 n, s32 i) {
+    char stage[sizeof(s_List[0].stage)] = "";
+    s32 a = -1, b = -1, on = 1, k, len, keys = t[i].size;
+    const jsmntok_t* v;
+
+    if (t[i].type != JSMN_OBJECT) {
+        return "not an object";
+    }
+    for (k = 0, i++; k < keys && i + 1 < n; k++, i = SkipTok(t, n, i)) {
+        v = &t[i + 1];
+        len = v->end - v->start;
+        if (Key(js, &t[i], "stage")) {
+            if (v->type != JSMN_STRING || len < 1 || len >= (s32)sizeof(stage) ||
+                strspn(js + v->start, "abcdefghijklmnopqrstuvwxyz0123456789_") <
+                    (size_t)len) {
+                return "\"stage\" is not a stage name";
+            }
+            memcpy(stage, js + v->start, len);
+            stage[len] = 0;
+        } else if (Key(js, &t[i], "a")) {
+            a = Num(js, v);
+        } else if (Key(js, &t[i], "b")) {
+            b = Num(js, v);
+        } else if (Key(js, &t[i], "enabled")) {
+            if (v->type != JSMN_PRIMITIVE ||
+                (js[v->start] != 't' && js[v->start] != 'f')) {
+                return "\"enabled\" is not true or false";
+            }
+            on = js[v->start] == 't';
+        }
+    }
+    if (!stage[0] || a < 0 || b < 0 || a == b) {
+        return "it needs \"stage\" and two room numbers \"a\" and \"b\"";
+    }
+    Put(stage, a, b, on);
+    return NULL;
+}
+
+// The text of stitch_pairs.json into the list. NULL, or why the whole text
+// is refused (then the list is as it was). A wrong entry is skipped with a
+// line.
+static const char* ParsePairs(const char* js, s32 len) {
+    jsmn_parser p;
+    jsmntok_t* t;
+    const char *why = NULL, *bad;
+    s32 n, i = 0, k, count;
+
+    if (len > PAIRS_FILE_MAX) {
+        return "the file is too big (limit 65536 bytes)";
+    }
+    t = malloc(PAIRS_TOKENS * sizeof(jsmntok_t));
+    jsmn_init(&p);
+    n = jsmn_parse(&p, js, len, t, PAIRS_TOKENS);
+    if (n == JSMN_ERROR_NOMEM) {
+        why = "too many items";
+    } else if (n < 1) {
+        why = "not valid JSON";
+    } else if (t[0].type == JSMN_OBJECT) { // {"pairs": [...]}
+        for (i = 1, k = 0; k < t[0].size && i < n && !Key(js, &t[i], "pairs");
+             k++) {
+            i = SkipTok(t, n, i);
+        }
+        i++;
+        if (k == t[0].size || i >= n) {
+            why = "no \"pairs\" list";
+        }
+    }
+    if (!why && t[i].type != JSMN_ARRAY) {
+        why = "the pairs are not a list";
+    }
+    if (!why) {
+        count = t[i].size;
+        for (i++, k = 0; k < count && i < n; k++, i = SkipTok(t, n, i)) {
+            if ((bad = Entry(js, t, n, i))) {
+                fprintf(stderr, "[stitch] stitch_pairs.json: pair %d skipped "
+                                "(%s)\n", k + 1, bad);
+            }
+        }
+    }
+    free(t);
+    return why;
+}
+
+// the built-in pairs, then the file over them
+static void LoadList(void) {
+    FILE* f;
+    char* text;
+    const char* why;
+    s32 len, i;
+
+    s_ListCount = 0;
+    for (i = 0; i < LEN(s_Builtin); i++) {
+        Put(s_Builtin[i].stage, s_Builtin[i].a, s_Builtin[i].b,
+            s_Builtin[i].on);
+    }
+    if (!(f = fopen(s_PairsPath, "rb"))) {
+        fprintf(stderr, "[stitch] stitch_pairs.json: no file, the built-in "
+                        "pairs only\n");
+        return;
+    }
+    text = malloc(PAIRS_FILE_MAX + 1);
+    len = fread(text, 1, PAIRS_FILE_MAX + 1, f);
+    fclose(f);
+    if ((why = ParsePairs(text, len))) {
+        fprintf(stderr, "[stitch] stitch_pairs.json: %s, the file is "
+                        "ignored\n", why);
+    }
+    free(text);
+}
+
+// One pair of the scan or of the list. why: NULL, or the reason it is not
+// tried. 1: merged.
+static s32 Pair(const char* name, const Overlay* o, s32 n, s32 a, s32 b,
+                u8* used, const char* why) {
+    if (why) {
+    } else if (used[a] || used[b]) {
+        why = "in another pair";
+    } else if (s_Count == MAX_PAIRS) {
+        why = "too many pairs";
+    } else {
+        why = Try(o, n, a, b, &s_St[s_Count]);
+    }
+    STITCH_NOTE(a, b, why);
+    if (why) {
+        fprintf(
+            stderr, "[stitch] %s rooms %d+%d: skipped (%s)\n", name, a, b, why);
+        return 0;
+    }
+    used[a] = used[b] = 1;
+    s_Count++;
+    return 1;
+}
+
+static bool Room(const Overlay* o, s32 n, s32 i) {
+    return i < n && o->rooms[i].load.tilesetId != 0xFF;
+}
+
 // ponytail: a stage load frees the buffers of the last stage while
 // g_Tilemap may still point at them; the new stage loads a room before it
 // draws again. Keep them one load longer if a draw in between shows up.
 void RoomStitch_HookOverlay(const char* name, Overlay* o) {
     s32 a, b, i, k, n, skipped = 0;
-    const char* why;
+    const PairEntry* e;
     u8* used;
     Stitch* s;
 
@@ -481,26 +705,45 @@ void RoomStitch_HookOverlay(const char* name, Overlay* o) {
     for (n = 0; o->rooms[n].left != 0x40; n++) {
     }
     used = calloc(n, 1);
-    for (a = 0; a < n; a++) {
-        if (o->rooms[a].load.tilesetId == 0xFF || (b = RightOf(o, n, a)) < 0) {
-            continue;
+    if (g_RoomStitch == 1) {
+        LoadList();
+        for (e = s_List; e < s_List + s_ListCount; e++) {
+            if (strcmp(e->stage, name)) {
+                // the same stage with its other room table: "no0" in the
+                // list, "no0_sat" loaded (the Saturn files are installed)
+                k = strcspn(name, "_");
+                if (e->on && k == (s32)strcspn(e->stage, "_") &&
+                    !strncmp(e->stage, name, k)) {
+                    fprintf(stderr,
+                            "[stitch] %s rooms %d+%d: skipped (the list "
+                            "names the room table %s, the game loaded %s)\n",
+                            name, e->a, e->b, e->stage, name);
+                }
+                continue;
+            }
+            a = e->a;
+            b = e->b;
+            if (!e->on) {
+                fprintf(stderr, "[stitch] %s rooms %d+%d: off in the list\n",
+                        name, a, b);
+            } else if (!Room(o, n, a) || !Room(o, n, b)) {
+                skipped += !Pair(name, o, n, a, b, used, "no such room");
+            } else if (RightOf(o, n, a) == b) {
+                skipped += !Pair(name, o, n, a, b, used, NULL);
+            } else {
+                skipped += !Pair(
+                    name, o, n, b, a, used,
+                    RightOf(o, n, b) == a
+                        ? NULL
+                        : "the rooms are not side by side at one height");
+            }
         }
-        if (used[a] || used[b]) {
-            why = "in another pair";
-        } else if (s_Count == MAX_PAIRS) {
-            why = "too many pairs";
-        } else {
-            why = Try(o, n, a, b, &s_St[s_Count]);
+    } else {
+        for (a = 0; a < n; a++) {
+            if (Room(o, n, a) && (b = RightOf(o, n, a)) >= 0) {
+                skipped += !Pair(name, o, n, a, b, used, NULL);
+            }
         }
-        STITCH_NOTE(a, b, why);
-        if (why) {
-            fprintf(stderr, "[stitch] %s rooms %d+%d: skipped (%s)\n", name, a,
-                    b, why);
-            skipped++;
-            continue;
-        }
-        used[a] = used[b] = 1;
-        s_Count++;
     }
     free(used);
     if (s_Count) {

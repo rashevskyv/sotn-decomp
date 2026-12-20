@@ -775,11 +775,11 @@
    "key": "room_stitch",
    "type": "int",
    "min": 0,
-   "max": 1,
+   "max": 2,
    "extra": [],
    "pc": 0,
    "switch": 0,
-   "description": "Join side-by-side rooms of the same height into one wide room where the stage data allows it.",
+   "description": "Join side-by-side rooms of the same height into one wide room. 1 joins only the pairs of the list (built-in pairs and stitch_pairs.json next to sotn.ini), 2 tries every pair the stage data allows (a test).",
    "denied": false
   },
   {

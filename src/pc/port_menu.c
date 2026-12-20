@@ -3957,10 +3957,17 @@ static void ValRoomEdge(char* line, int it) {
                                : "Black");
 }
 
-// room stitch is read when a stage loads
+// room stitch is read when a stage loads; word 263 (ua_port.json,
+// es_port.json): the pairs of the list
 static void ValStitch(char* line, int it) {
     (void)it;
-    AddOnOff(line, g_RoomStitch);
+    AddValue(line,
+             g_RoomStitch == 2   ? P_AUTO
+             : g_RoomStitch == 1 ? 263
+                                 : P_OFF,
+             g_RoomStitch == 2   ? "Auto"
+             : g_RoomStitch == 1 ? "List"
+                                 : "Off");
     if (g_RoomStitchUsed >= 0 && g_RoomStitchUsed != g_RoomStitch) {
         Add(line, " ");
         AddW(line, 265, "Next stage");

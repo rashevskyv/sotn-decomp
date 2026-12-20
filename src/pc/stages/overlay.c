@@ -67,7 +67,8 @@ bool LoadStageOverlay(const char* name, Overlay* o) {
     if (!LoadOverlay(&CurrentStageOverlay, module, o)) {
         return false;
     }
-    RoomStitch_HookOverlay(name, o);
+    // the module: the _sat room table has other room numbers
+    RoomStitch_HookOverlay(module, o);
     SpawnPoint_HookOverlay(o);
     return true;
 }
