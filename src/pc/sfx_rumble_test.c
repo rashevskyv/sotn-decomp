@@ -650,6 +650,8 @@ static void TestTapTrainVoice(void) {
 // The texture table (tools/sfx_rumble_textures.txt): a row under 10 for each
 // rumble sound, 0 for the others; a Saturn stand-in takes the byte of its
 // PS1 id. Rows: 1 TAP_LOW, 2 TAP_HIGH, 3 DEEP, 7 FINE (sfx_rumble.c).
+// Ringing impacts are taps; ids kept off taps (TAPS in
+// tools/dev/sfx_rumble_textures.py) keep their row.
 static void TestTextureTable(void) {
     for (unsigned id = 0x600; id <= 0x916; id++) {
         const unsigned byte = SfxRumble_TextureOf(id);
@@ -660,7 +662,9 @@ static void TestTextureTable(void) {
     assert(SfxRumble_TextureOf(0x8F7) != 0);
     assert((SfxRumble_TextureOf(0x655) & 15) == 3);
     assert((SfxRumble_TextureOf(0x64B) & 15) == 1);
-    assert((SfxRumble_TextureOf(0x6A9) & 15) == 7);
+    assert((SfxRumble_TextureOf(0x6A9) & 15) == 2); // GOLD_PICKUP: taps
+    assert((SfxRumble_TextureOf(0x60D) & 15) == 2); // METAL_CLANG_A: a tap
+    assert((SfxRumble_TextureOf(0x689) & 15) == 7); // a scrape stays FINE
     assert((SfxRumble_TextureOf(0x6A5) & 15) == 2); // SKULL_KNOCK_A: taps
     assert(SfxRumble_TextureOf(0) == 0 && SfxRumble_TextureOf(0x917) == 0);
 }

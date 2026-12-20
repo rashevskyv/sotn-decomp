@@ -56,6 +56,20 @@ RING_FRAMES = 5
 # In these classes one percussive stroke is enough: a hit or a tink is one
 # tap. Other classes (a swish, a grunt) keep their row.
 IMPACT = ("HIT", "CLANG", "BREAK_SMALL", "PICKUP")
+# Ringing impacts (clinks, tinks, coins, glass): one tap per stroke however
+# long the stroke rings; the ringing tail gives no rumble. Per id: True = a
+# ringing impact of another class, False = never a tap train (a swish or a
+# whoosh in an impact class; the class row stays).
+RINGING = ("CLANG", "BREAK_SMALL", "PICKUP")
+TAPS = {"66B": True,   # AXE_KNIGHT_WEAPON_BREAK
+        "6E1": True,   # RCEN_GLASS_BREAKS
+        "67E": False,  # CANDLE_HIT_WHOOSH_A
+        "67F": False,  # CANDLE_HIT_WHOOSH_B
+        "689": False,  # WEAPON_SCRAPE_ECHO
+        "68E": False,  # HEALTH_PICKUP: a long jingle
+        "7A0": False,  # DEATH_TAKES_ITEMS
+        "7A2": False,  # ITEM_YOINK
+        "6A8": False}  # ALUCARD_SWORD_SWISH
 WEAK_DB = -6
 HIT_FRAMES = 64
 GAP_FRAMES = 2      # still frames after every tick (sfx_rumble.c)
@@ -130,8 +144,10 @@ def tap_train(f):
     """A percussive sound with 2 or more strokes -> (tap row, on bits, weak
     bits): one tap per stroke, the first at frame 0. Else None."""
     st = f["strokes"]
-    if (len(st) < (1 if f["cls"] in IMPACT else 2)
-            or any(ring > RING_FRAMES for _f, _db, ring in st)):
+    taps = TAPS.get(f["id"])
+    ringing = f["cls"] in RINGING if taps is None else taps
+    if (taps is False or len(st) < (1 if ringing or f["cls"] in IMPACT else 2)
+            or (not ringing and any(r > RING_FRAMES for _f, _db, r in st))):
         return None
     row = "TAP_LOW" if f["f50"] < LOW_HZ else "TAP_HIGH"
     space = len(ROWS[NAMES.index(row)][1]) + GAP_FRAMES
@@ -278,7 +294,7 @@ def measure(game, sfx_id, cls, name):
         r = first if v == 0 else render(game, sfx_id, v, prefer)
         f = r and features(r[0], r[2])
         if f:
-            f["cls"] = cls
+            f.update(cls=cls, id=f"{sfx_id:03X}")
             f["row"] = pick_row(f)
             found.append(f)
     if not found:
