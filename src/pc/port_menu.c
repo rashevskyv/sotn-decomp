@@ -1032,6 +1032,9 @@ static void HwTestOpen(int row) {
     hw_slot = -1;
     page = PAGE_HWTEST;
     g_HwTestOpen = 1; // no game rumble (haptic.c)
+    // "last sent" shows only this page's values
+    memset(g_HapticDebug.sent, 0, sizeof(g_HapticDebug.sent));
+    memset(g_HapticDebug.sent_side, 0, sizeof(g_HapticDebug.sent_side));
 }
 
 static void HwTestClose(void) {
@@ -6204,14 +6207,15 @@ static void DrawHwTest(void) {
         const HapticDebug* h = &g_HapticDebug;
         for (unsigned i = 0; i < 2; i++) {
             const HapticValue* v = &h->sent[i];
-            if (i < h->handles) {
+            if (i < h->handles && v->freq_low > 0) { // sent on this page
                 snprintf(s, sizeof(s), "%s lo %.4f/%.0f hi %.4f/%.0f",
                          h->sent_side[i] == HAPTIC_LEFT    ? "L"
                          : h->sent_side[i] == HAPTIC_RIGHT ? "R"
-                                                           : "?",
+                                                           : "-",
                          v->amp_low, v->freq_low, v->amp_high, v->freq_high);
             } else {
-                snprintf(s, sizeof(s), "Handle %u: none", i);
+                snprintf(s, sizeof(s), "Handle %u: %s", i,
+                         i < h->handles ? "nothing sent" : "none");
             }
             Text(x, y + i * LINE_H, s, 255, 255, 255);
         }
