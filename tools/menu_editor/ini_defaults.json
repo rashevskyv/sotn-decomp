@@ -564,6 +564,29 @@
    "reason": "denied: it opens the tile editor server without a password"
   },
   {
+   "key": "ftp_server",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Run an FTP server while the game runs. It serves the whole SD card (on PC the game folder) without a password. Runs by default; turn it off on untrusted networks.",
+   "denied": true,
+   "reason": "denied: it opens an FTP server without a password"
+  },
+  {
+   "key": "ftp_port",
+   "type": "int",
+   "min": 1,
+   "max": 65535,
+   "extra": [],
+   "pc": 5000,
+   "switch": 5000,
+   "description": "Set the FTP server port. If another server already uses it, the game's FTP server does not start.",
+   "denied": false
+  },
+  {
    "key": "minimap",
    "type": "int",
    "min": 0,

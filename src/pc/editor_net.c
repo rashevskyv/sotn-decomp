@@ -43,6 +43,7 @@
 // connection handles one request and closes.
 #include <game.h>
 #include "cheat_save.h"
+#include "ftp_server.h"
 #include "ini_keys.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -577,7 +578,10 @@ static int s_resumeAttempts;
 static Uint64 s_resumeAt;
 
 // libnx calls this on the SDL event thread, which also owns the listener.
+// The FTP server stops too: its sockets die with the BSD client that
+// Editor_OnFrame closes; it starts again after that (Ftp_OnFrame there).
 void Editor_Suspend(const char* reason) {
+    Ftp_Stop();
     if (s_resumePending) {
         return;
     }
@@ -607,6 +611,7 @@ void Editor_Shutdown(void) {
     if (CloseSockets()) {
         fprintf(stderr, "[exit] editor port closed\n");
     }
+    Ftp_Stop(); // its thread and sockets, before the BSD client closes
 #ifdef __SWITCH__
     SwitchNx_NetExit();
 #endif
@@ -1442,14 +1447,19 @@ static int HostIp(char* ip, int size) {
 }
 #endif
 
+// the console's or the PC's IPv4 address, -1 without a network (also for
+// the FTP server's line, ftp_server.c)
+int Net_HostIp(char* ip, int size) {
+#ifdef __SWITCH__
+    return SwitchNx_HostIp(ip, size);
+#else
+    return HostIp(ip, size);
+#endif
+}
+
 static bool RefreshAddress(void) {
     char ip[16]; // IPv4
-    int r;
-#ifdef __SWITCH__
-    r = SwitchNx_HostIp(ip, sizeof(ip));
-#else
-    r = HostIp(ip, sizeof(ip));
-#endif
+    int r = Net_HostIp(ip, sizeof(ip));
     if (r) {
         snprintf(s_status, sizeof(s_status), "NO NETWORK");
     } else {
@@ -1463,6 +1473,7 @@ void Editor_RefreshAddress(void) {
     if (s_listen >= 0) {
         RefreshAddress();
     }
+    Ftp_RefreshAddress();
 }
 
 // NULL while the server is off.
@@ -1560,6 +1571,8 @@ void Editor_OnFrame(void) {
         boot--;
         return;
     }
+    // here, after a resume closed the BSD client (Switch), not before it
+    Ftp_OnFrame();
     if (!g_EditorOn) {
 #ifdef __SWITCH__
         s_resumeAttempts = 0;

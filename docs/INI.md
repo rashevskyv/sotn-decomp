@@ -100,6 +100,8 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `controller_background` | int | `1` | 0–1 | Accept gamepad input while the window lacks focus. |
 | `warp_map` | int | `1` | 0–1 | Choose warp destinations on the map instead of cycling through rooms. |
 | `editor` | int | `0` | 0–1 | Serve the tile editor without a password on port 8080. Use a trusted network. |
+| `ftp_server` | int | `1` | 0–1 | Run an FTP server while the game runs. It serves the whole SD card (on PC the game folder) without a password. Runs by default; turn it off on untrusted networks. |
+| `ftp_port` | int | `5000` | 1–65535 | Set the FTP server port. If another server already uses it, the game's FTP server does not start. |
 | `minimap` | int | `0` | 0–1 | Show explored rooms in a corner minimap during play. |
 | `minimap_size` | enum | `11x7` | `5x3`, `4x4`, `7x5`, `11x7` | Minimap size in map cells, width x height. |
 | `minimap_x` | int | `-4` | -400–400 | Move the minimap from the top right corner. Negative is left. |

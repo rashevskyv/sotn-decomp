@@ -288,6 +288,7 @@ static const struct {
     const char* why;
 } denied[] = {
     {"editor", "denied: it opens the tile editor server without a password"},
+    {"ftp_server", "denied: it opens an FTP server without a password"},
     {"hd_dump", "denied: it writes pictures to data/textures/dump/ without end"},
     {"auto_recording", "denied: it writes input recordings at every start"},
     {"perf_log", "denied: it writes logs/perf.log at every start"},
