@@ -11,6 +11,8 @@
 int Ftp_Start(const char* root, const char* ip, int port);
 // Stop: the worker ends, every socket closes. Safe to call twice.
 void Ftp_Stop(void);
+// HOME or sleep (Switch): stop, then retry the start a few times after it
+void Ftp_Suspend(void);
 int Ftp_Port(void); // the bound port while it runs
 
 // The game: once a frame (editor_net.c Editor_OnFrame) it follows g_FtpOn and

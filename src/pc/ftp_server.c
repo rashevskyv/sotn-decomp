@@ -31,14 +31,14 @@ extern int g_FtpOn, g_FtpPort; // cheats.c (sotn.ini ftp_server, ftp_port)
 
 #ifdef _WIN32
 // ponytail: no winsock port, as the editor server; the PC has its files
+// (no address line either: the row is on by default and does nothing here)
 int Ftp_Start(const char* root, const char* ip, int port) { return -1; }
 void Ftp_Stop(void) {}
+void Ftp_Suspend(void) {}
 int Ftp_Port(void) { return 0; }
 void Ftp_OnFrame(void) {}
 void Ftp_RefreshAddress(void) {}
-const char* Ftp_Status(void) {
-    return g_FtpOn ? "Not in the Windows build" : NULL;
-}
+const char* Ftp_Status(void) { return NULL; }
 #else
 #include <arpa/inet.h>
 #include <dirent.h>
@@ -72,6 +72,7 @@ int Net_HostIp(char* ip, int size); // editor_net.c
 #define PATH_MAX_FTP 1024
 
 static int s_listen = -1, s_port, s_failed;
+static int s_retries, s_wait; // after a resume: more tries, s_wait frames apart
 static volatile int s_stop;
 static char s_root[256]; // no trailing '/': root + "/a/b"
 static char s_status[40];
@@ -283,7 +284,7 @@ static void List(const char* arg, int mode) {
     if (!d) { // one file
         used = (size_t)Entry(s_buf, BUF_SIZE, strrchr(virt, '/') + 1, &st, mode);
     }
-    while (ok && d && (e = readdir(d))) {
+    while (ok && !s_stop && d && (e = readdir(d))) {
         if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) {
             continue;
         }
@@ -328,11 +329,13 @@ static void Mlst(const char* arg) {
 
 // ---- transfers -------------------------------------------------------------
 static void Retr(const char* arg, long long rest) {
-    FILE* f;
+    FILE* f = NULL;
+    struct stat st;
     size_t k;
     int fd, ok = 1;
     PATHS;
-    if (!(f = fopen(real, "rb")) || (rest && fseeko(f, (off_t)rest, SEEK_SET))) {
+    if (stat(real, &st) != 0 || S_ISDIR(st.st_mode) || !(f = fopen(real, "rb")) ||
+        (rest && fseeko(f, (off_t)rest, SEEK_SET))) {
         if (f) {
             fclose(f);
         }
@@ -437,7 +440,7 @@ static void Command(char* line) {
     } else if (IS("PWD") || IS("XPWD")) {
         Reply("257 \"%s\" is the current folder.", S.cwd);
     } else if (IS("CWD") || IS("XCWD") || IS("CDUP") || IS("XCUP")) {
-        if (Path(c[1] == 'W' ? arg : "..", virt, real) == 0 &&
+        if (Path(IS("CWD") || IS("XCWD") ? arg : "..", virt, real) == 0 &&
             stat(real, &st) == 0 && S_ISDIR(st.st_mode)) {
             strcpy(S.cwd, virt);
             Reply("250 Folder %s.", virt);
@@ -728,30 +731,49 @@ const char* Ftp_Status(void) {
     return s_status[0] ? s_status : "FTP: STARTING";
 }
 
+// HOME, sleep (editor_net.c Editor_Suspend): stop now; after the resume the
+// network may need a few seconds, so the start gets 8 tries, 1 s apart.
+void Ftp_Suspend(void) {
+    Ftp_Stop();
+    s_failed = 0;
+    s_retries = 8;
+    s_wait = 0;
+}
+
 // A failed start (port in use) stays failed until the row is switched off
-// and on again: no retry loop against another server's port.
+// and on again: no retry loop against another server's port (only the few
+// tries after a resume).
 void Ftp_OnFrame(void) {
 #ifndef __SWITCH__
     static char root[256];
 #endif
+    int r;
     if (s_listen >= 0 && (!g_FtpOn || s_port != g_FtpPort)) {
         Ftp_Stop();
     }
     if (!g_FtpOn) {
-        s_failed = 0;
+        s_failed = s_retries = s_wait = 0;
         s_status[0] = 0;
         return;
     }
-    if (s_listen >= 0 || s_failed) {
+    if (s_listen >= 0 || s_failed || (s_wait > 0 && s_wait--)) {
         return;
     }
 #ifdef __SWITCH__
-    s_failed = Ftp_Start(ROOT, NULL, g_FtpPort) != 0;
+    r = Ftp_Start(ROOT, NULL, g_FtpPort);
 #else
     if (!root[0] && !getcwd(root, sizeof(root))) {
         strcpy(root, "."); // the game folder
     }
-    s_failed = Ftp_Start(root, NULL, g_FtpPort) != 0;
+    r = Ftp_Start(root, NULL, g_FtpPort);
 #endif
+    if (r == 0) {
+        s_retries = 0;
+    } else if (s_retries > 0) {
+        s_retries--;
+        s_wait = 60; // frames
+    } else {
+        s_failed = 1;
+    }
 }
 #endif

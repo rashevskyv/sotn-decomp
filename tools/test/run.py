@@ -535,7 +535,8 @@ def t_ftp_server(_o):
             f.storbinary("APPE moved.bin", io.BytesIO(b"tail"))
             assert f.size("moved.bin") == len(data) + 4
             assert f.sendcmd("EPSV").startswith("229 ")
-            for cmd in ("PORT 127,0,0,1,4,1", "SIZE nothing.bin"):
+            assert f.sendcmd("XCWD /dir a").startswith("250") and f.pwd() == "/dir a"
+            for cmd in ("PORT 127,0,0,1,4,1", "SIZE nothing.bin", "RETR /dir a", "XCWD nothing"):
                 try:
                     f.sendcmd(cmd)
                     raise AssertionError(cmd + " succeeded")

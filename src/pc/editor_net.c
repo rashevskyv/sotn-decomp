@@ -581,7 +581,7 @@ static Uint64 s_resumeAt;
 // The FTP server stops too: its sockets die with the BSD client that
 // Editor_OnFrame closes; it starts again after that (Ftp_OnFrame there).
 void Editor_Suspend(const char* reason) {
-    Ftp_Stop();
+    Ftp_Suspend();
     if (s_resumePending) {
         return;
     }
