@@ -6,6 +6,7 @@
 
 int g_SoundMode = INI_DEFAULT_sound_mode;
 int g_StereoPan = INI_DEFAULT_stereo_pan;
+int g_OwnPanDepth = INI_DEFAULT_own_pan_depth;
 RoomMix g_RoomMix = {
     INI_DEFAULT_music_menu_volume, INI_DEFAULT_music_map_volume,
     INI_DEFAULT_music_save_volume, INI_DEFAULT_music_teleport_volume,
@@ -40,6 +41,30 @@ int SoundPan_FromScreenX(int x, int wideX) {
 
     // Keep the strong gains outside the legacy -8..8 pan range so they can
     // travel through the same sound script and voice distance variables.
+    pan = SFX_PAN_LEGACY_MAX + attenuation;
+    return offset < 0 ? -pan : pan;
+}
+
+// The player's own sounds: the same direction and a full near channel, but
+// a softer far channel. It falls linearly with |X - centre| to the edge gain
+// at the visible edge and stays there beyond it. Edge gain (input, libsnd
+// squares it): depth 0 = 128 (centred), 50 = 91 (about -6 dB after the
+// square), 100 = the strong law above; linear between 0-50 and 50-100.
+int SoundPan_OwnFromScreenX(int x, int wideX, int depth) {
+    const int halfWidth = SFX_SCREEN_CENTRE_X + wideX;
+    int offset = x - SFX_SCREEN_CENTRE_X;
+    int magnitude = abs(offset) < halfWidth ? abs(offset) : halfWidth;
+    int edgeGain, attenuation, pan;
+
+    if (depth >= 100) {
+        return SoundPan_FromScreenX(x, wideX);
+    }
+    edgeGain = depth <= 50 ? SFX_PAN_UNITY - (37 * depth + 25) / 50
+                           : 91 - (46 * (depth - 50) + 25) / 50;
+    attenuation = (SFX_PAN_UNITY - edgeGain) * magnitude / halfWidth;
+    if (attenuation <= 0) {
+        return 0;
+    }
     pan = SFX_PAN_LEGACY_MAX + attenuation;
     return offset < 0 ? -pan : pan;
 }

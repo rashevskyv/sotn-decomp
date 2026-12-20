@@ -41,6 +41,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `rumble_balance` | int | `0` | -50–50 | Balance vibration in steps of 5 percent. Negative favours left, positive favours right. Switch only: PC gamepads have a heavy and a light motor, not a left and a right one. |
 | `sound_mode` | enum | `stereo` | `stereo`, `mono`, `save` | Force stereo or mono, or follow the original game's save rules. |
 | `stereo_pan` | enum | `strong` | `strong`, `ps1` | Use wide-aware sound effect panning or the original PS1 panning. |
+| `own_pan_depth` | int | `50` | 0–100 | Set how much the player's own sounds pan by the player's screen X in strong pan, in percent. 0 is centred, 50 lets the far side fall to about -6 dB at the screen edge, 100 is the full strong pan. |
 | `music_menu_volume` | int | `60` | 0–100 | Music volume in the pause, status and port menus, in percent. |
 | `music_map_volume` | int | `80` | 0–100 | Music volume on the full map, in percent. |
 | `music_save_volume` | int | `60` | 0–100 | Music volume in save rooms, in percent. |

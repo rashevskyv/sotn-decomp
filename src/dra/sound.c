@@ -503,6 +503,15 @@ static void SfxRumbleReadVoice(int voice, int* env, int* volL, int* volR) {
     *env = (s16)Psyz_SpuRead(reg + 0xC);
 }
 
+// The player's own sounds (the owner rule of SfxRumbleOnPlay below): the
+// player and weapon entities below STAGE_ENTITY_START, not familiars
+// (servant entities D0-DF). PlaySfx pans them with the softer own law.
+static bool SfxIsOwn(void) {
+    const Entity* e = g_CurrentEntity;
+    return g_SfxSourceValid && e < &g_Entities[STAGE_ENTITY_START] &&
+           !(e->entityId >= 0xD0 && e->entityId < 0xE0);
+}
+
 // SFX rumble at queue time (src/pc/sfx_rumble.c); reads the source, never
 // changes it. Own sounds (no distance, screen pan by the player's X): the
 // player and weapon entities below STAGE_ENTITY_START. Sounds with no
@@ -1729,7 +1738,9 @@ void PlaySfx(s16 sfxId) {
         markY = g_CurrentEntity == &PLAYER ? PLAYER.posY.i.hi : g_SfxSourceY;
         markKind = SFX_SRC_AUTO;
         if (g_StereoPan == STEREO_PAN_STRONG) {
-            pan = SoundPan_FromScreenX(markX, g_WideX);
+            pan = SfxIsOwn()
+                      ? SoundPan_OwnFromScreenX(markX, g_WideX, g_OwnPanDepth)
+                      : SoundPan_FromScreenX(markX, g_WideX);
         }
     }
     SfxRumbleOnPlay(sfxId, 0x7F, markKind, markX, markY);

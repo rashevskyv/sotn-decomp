@@ -14,10 +14,12 @@ enum {
 
 extern int g_SoundMode;
 extern int g_StereoPan;
+extern int g_OwnPanDepth;
 
 bool SoundMode_IsMono(int mode, bool savedMono);
 int SoundPan_FromScreenX(int x, int wideX);
 int SoundPan_FarGain(int pan);
+int SoundPan_OwnFromScreenX(int x, int wideX, int depth);
 
 static inline bool SoundPan_IsStrong(int pan) {
     return pan < -SFX_PAN_LEGACY_MAX || pan > SFX_PAN_LEGACY_MAX;

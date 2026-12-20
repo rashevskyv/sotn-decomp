@@ -269,6 +269,17 @@
    "denied": false
   },
   {
+   "key": "own_pan_depth",
+   "type": "int",
+   "min": 0,
+   "max": 100,
+   "extra": [],
+   "pc": 50,
+   "switch": 50,
+   "description": "Set how much the player's own sounds pan by the player's screen X in strong pan, in percent. 0 is centred, 50 lets the far side fall to about -6 dB at the screen edge, 100 is the full strong pan.",
+   "denied": false
+  },
+  {
    "key": "music_menu_volume",
    "type": "int",
    "min": 0,
