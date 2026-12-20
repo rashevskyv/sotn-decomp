@@ -1253,6 +1253,7 @@ void Cheat_MarkUsed(void); // ApplySaveData: a cheated save was loaded
 // Engine_Init (5087C.c): 1 once after APPLY NOW, the stage music restarts.
 int Cheat_TakeMusicRestart(void);
 extern int g_EditorOn;         // editor = 1 in sotn.ini, or --editor (PC)
+extern int g_FtpOn, g_FtpPort; // ftp_server, ftp_port (src/pc/ftp_server.c)
 // Debug overlay (src/pc/port_menu.c): overlay = 1 shows the stage, room,
 // map cell and cheats in a corner; fps = 1 shows the frame rate.
 extern int g_OverlayOn, g_FpsOn;

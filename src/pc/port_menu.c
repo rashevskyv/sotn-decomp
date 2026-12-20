@@ -44,6 +44,7 @@
 #include <psyz/audio.h>
 #include <psyz/input.h>
 #include "wide.h"
+#include "ftp_server.h"
 #include "full_map.h"
 #include "pc.h"
 #include "audio_haptic_debug.h"
@@ -1810,8 +1811,8 @@ static void Hover(int x, int y) {
 #endif
 
 // The main page: the rows of the category on show. In the developer page
-// one more line shows while the editor server is on: its address, under
-// EDITOR. Line -> row, -1 for the address line.
+// one more line shows under the row of each server that is on (editor, FTP
+// server): its address. Line -> row, -1 for an address line.
 static int MainRows(void) {
     int n = 0;
     EnsureMenu();
@@ -1834,26 +1835,44 @@ static int RowIn(int c, RowRole role) {
     }
     return 0;
 }
-static int EditorRow(void) {
-    int i;
-    for (i = 0; Editor_Status() && cat_rows[cat][i] >= 0; i++) {
-        if (menu_rows[cat_rows[cat][i]].var == &g_EditorOn) {
-            return i;
+// the address line of a server row (editor, FTP server), NULL: none
+static const char* RowStatus(int it) {
+    return menu_rows[it].var == &g_EditorOn ? Editor_Status()
+           : menu_rows[it].var == &g_FtpOn  ? Ftp_Status()
+                                            : NULL;
+}
+// the rows (at most 2) with an address line under them, in order
+static int StatusRows(int e[2]) {
+    int i, k = 0;
+    for (i = 0; k < 2 && cat_rows[cat][i] >= 0; i++) {
+        if (RowStatus(cat_rows[cat][i])) {
+            e[k++] = i;
         }
     }
-    return -1;
+    return k;
 }
-static int MainLines(void) { return MainRows() + (EditorRow() >= 0); }
+static int MainLines(void) {
+    int e[2];
+    return MainRows() + StatusRows(e);
+}
 static int MainItemAt(int line) {
-    int e = EditorRow();
-    if (e < 0 || line <= e) {
-        return line;
+    int e[2], k = StatusRows(e), j;
+    for (j = 0; j < k; j++) { // row e[j] is on line e[j] + j
+        if (line <= e[j] + j) {
+            return line - j;
+        }
+        if (line == e[j] + j + 1) {
+            return -1;
+        }
     }
-    return line == e + 1 ? -1 : line - 1;
+    return line - k;
 }
 static int MainLineOf(int item) {
-    int e = EditorRow();
-    return e >= 0 && item > e ? item + 1 : item;
+    int e[2], k = StatusRows(e), j, line = item;
+    for (j = 0; j < k; j++) {
+        line += item > e[j];
+    }
+    return line;
 }
 // the main page scrolls: MAIN_LINES on screen (with the hint and two help
 // lines, which Box reserves on this page, they fit the stage rows 20..226 up
@@ -3587,6 +3606,7 @@ static void Marquee(int x, int y, int w, const char* s, u8 r, u8 g, u8 b,
 // a thumb as long as the part on screen, at its place.
 static int box_mark = -1, box_min_w;
 static int box_off = -1; // a greyed line (one frame): it does nothing
+static int box_info2 = -1; // a second light blue line (one frame), as info
 static int help_word = -1; // the help line under the box (one frame)
 static const char* help_en;
 static const char* help_tr; // its text from the translation file, or NULL
@@ -3676,7 +3696,7 @@ static void Box(char lines[][LINE_MAX], int count, int hi, int info) {
                     i == hi);
             continue;
         }
-        if (i == info && !lit) {
+        if ((i == info || i == box_info2) && !lit) {
             Marquee(x + BORDER, y + BORDER + i * LINE_H,
                     w - BORDER * 2 - (bar ? 6 : 0), lines[i], 128, 200, 255, 0);
             continue;
@@ -3694,7 +3714,7 @@ static void Box(char lines[][LINE_MAX], int count, int hi, int info) {
         Rect(x + w - 8, y + BORDER + sb_first * LINE_H - 2, 4, tl, 48, 48, 96);
     }
     sb_total = sb_first = 0;
-    box_off = -1;
+    box_off = box_info2 = -1;
     // the button hint under the box; beside the mini map the box lets the
     // rooms under it show through, so its frame is four lines
     Line(x + BORDER, y + h + 4, hint, 255, 255, 64);
@@ -4026,8 +4046,8 @@ static int AnyRestartPending(void) {
 }
 
 static void DrawMain(void) {
-    char lines[MAX_CAT_ROWS + 1][LINE_MAX]; // + the editor address line
-    int n = MainRows(), i, it, col = 0, line, vis, ed = EditorRow();
+    char lines[MAX_CAT_ROWS + 2][LINE_MAX]; // + the server address lines
+    int n = MainRows(), i, it, col = 0, line, vis, ed[2], ns = StatusRows(ed);
     int msg_line = -1; // a line that holds a message, not its row
     BootValues();
     for (i = 0; i < n; i++) {
@@ -4098,17 +4118,18 @@ static void DrawMain(void) {
             AddCells(lines[i], uk ? v : NULL, v);
         }
     }
-    i = -1;
-    if (ed >= 0) {
-        // the address line goes under EDITOR; the lines after it move down
+    // an address line goes under its server row; the lines after it move
+    // down. The last first, so the rows above keep their lines.
+    for (i = ns - 1; i >= 0; i--) {
         char tmp[40];
-        memmove(lines[ed + 2], lines[ed + 1],
-                sizeof(lines[0]) * (n - ed - 1));
-        Clear(lines[ed + 1]);
-        snprintf(tmp, sizeof(tmp), uk ? "%.28s" : "  %.29s", Editor_Status());
-        Add(lines[ed + 1], tmp);
-        i = ed + 1;
+        int e = ed[i], lines_n = n + (ns - 1 - i);
+        memmove(lines[e + 2], lines[e + 1], sizeof(lines[0]) * (lines_n - e - 1));
+        Clear(lines[e + 1]);
+        snprintf(tmp, sizeof(tmp), uk ? "%.28s" : "  %.29s",
+                 RowStatus(cat_rows[cat][e]));
+        Add(lines[e + 1], tmp);
     }
+    i = ns ? ed[0] + 1 : -1; // light blue, the second one too (box_info2)
     // the help of the selected row
     it = CatItem();
     if (exit_armed != it) {
@@ -4146,6 +4167,7 @@ static void DrawMain(void) {
             box_off = MainLineOf(it) - main_top; // grey: nowhere to go
         }
     }
+    box_info2 = ns > 1 ? ed[1] + 2 - main_top : -1;
     Box(lines + main_top, vis, line, i < 0 ? -1 : i - main_top);
 }
 

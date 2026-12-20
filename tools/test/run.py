@@ -489,6 +489,131 @@ def t_haptic(_o):
         assert r.returncode == 0, (r.stdout + r.stderr)[-800:]
 
 
+def t_ftp_server(_o):
+    """The built-in FTP server (src/pc/ftp_server.c) on 127.0.0.1 with a temp root, driven by
+    ftplib (and curl when there is one): login, folders, a 5 MB STOR and RETR, REST resume both
+    ways, LIST/NLST/MLSD/MLST, SIZE/MDTM, rename, append, delete, '..' kept in the root, a second
+    client refused, two sessions, a restart on the same port, a busy port given up."""
+    import ftplib
+    import io
+    cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    if not cc:
+        raise Skip("no C compiler")
+    with tempfile.TemporaryDirectory() as tmp:
+        exe, root = os.path.join(tmp, "ftp_server_test"), os.path.join(tmp, "root")
+        os.mkdir(root)
+        r = sh([cc, "-std=gnu17", "-Wall", "-Wextra", "-Werror", "-Isrc/pc",
+                "src/pc/ftp_server_test.c", "src/pc/ftp_server.c", "-lpthread", "-o", exe], cwd=REPO)
+        assert r.returncode == 0, "compile: " + r.stderr[-1500:]
+        p = subprocess.Popen([exe, root], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, text=True)
+        try:
+            first = p.stdout.readline().split()
+            assert first[:1] == ["port"], first
+            port = int(first[1])
+            assert first[3] == f"FTP://127.0.0.1:{port}/", first
+
+            def login():
+                f = ftplib.FTP()
+                f.connect("127.0.0.1", port, timeout=10)
+                f.login("anyone", "anything")
+                return f
+
+            f = login()
+            assert f.pwd() == "/"
+            assert f.sendcmd("SYST").startswith("215") and "MLST" in f.sendcmd("FEAT")
+            f.mkd("dir a")
+            f.cwd("dir a")
+            assert f.pwd() == "/dir a"
+            data = os.urandom(5 << 20)
+            f.storbinary("STOR big.bin", io.BytesIO(data))
+            assert f.size("big.bin") == len(data)
+            got = bytearray()
+            f.retrbinary("RETR big.bin", got.extend)
+            assert got == data, "RETR differs"
+            got = bytearray()
+            f.retrbinary("RETR big.bin", got.extend, rest=1000)
+            assert got == data[1000:], "RETR after REST differs"
+            half = len(data) // 2
+            f.storbinary("STOR part.bin", io.BytesIO(data[:half] + b"x" * 10))
+            f.storbinary("STOR part.bin", io.BytesIO(data[half:]), rest=half)  # resume
+            assert Path(root, "dir a", "part.bin").read_bytes() == data, "STOR after REST differs"
+            f.storbinary("STOR part.bin", io.BytesIO(b"short"))  # no REST: cut
+            assert Path(root, "dir a", "part.bin").read_bytes() == b"short"
+            lines = []
+            f.retrlines("LIST -la", lines.append)
+            assert any(l.startswith("-rw") and f" {len(data)} " in l and l.endswith(" big.bin")
+                       for l in lines), lines
+            assert sorted(f.nlst()) == ["big.bin", "part.bin"]
+            facts = dict(f.mlsd())
+            assert facts["big.bin"]["type"] == "file" and facts["big.bin"]["size"] == str(len(data))
+            assert "size=5" in f.sendcmd("MLST part.bin")
+            assert re.match(r"213 \d{14}$", f.sendcmd("MDTM big.bin"))
+            f.rename("big.bin", "/dir a/moved.bin")
+            f.storbinary("APPE moved.bin", io.BytesIO(b"tail"))
+            assert f.size("moved.bin") == len(data) + 4
+            assert f.sendcmd("EPSV").startswith("229 ")
+            assert f.sendcmd("XCWD /dir a").startswith("250") and f.pwd() == "/dir a"
+            for cmd in ("PORT 127,0,0,1,4,1", "SIZE nothing.bin", "RETR /dir a", "XCWD nothing"):
+                try:
+                    f.sendcmd(cmd)
+                    raise AssertionError(cmd + " succeeded")
+                except ftplib.error_perm:
+                    pass
+            # '..' never leaves the root
+            f.cwd("../../../..")
+            assert f.pwd() == "/"
+            f.storbinary("STOR ../../escape.txt", io.BytesIO(b"x"))
+            assert Path(root, "escape.txt").is_file() and not Path(tmp, "escape.txt").exists()
+            f.delete("/escape.txt")
+            # a second client while this one is connected
+            try:
+                ftplib.FTP().connect("127.0.0.1", port, timeout=10)
+                raise AssertionError("second client accepted")
+            except ftplib.error_temp as e:
+                assert str(e).startswith("421"), e
+            f.quit()
+            f = login()  # the second session
+            f.cwd("/dir a")
+            for name in ("moved.bin", "part.bin"):
+                f.delete(name)
+            f.cwd("..")
+            f.rmd("dir a")
+            assert os.listdir(root) == []
+            # curl, as the owner sends the NRO
+            curl = shutil.which("curl")
+            if curl:
+                os.makedirs(os.path.join(root, "switch", "sotn-native"))
+                src = os.path.join(tmp, "sotn.nro")
+                Path(src).write_bytes(data[:300000])
+                url = f"ftp://127.0.0.1:{port}/switch/sotn-native/"
+                f.quit()
+                r = sh([curl, "-sS", "-T", src, url + "sotn.nro"])
+                assert r.returncode == 0, r.stderr
+                assert Path(root, "switch/sotn-native/sotn.nro").read_bytes() == data[:300000]
+                r = sh([curl, "-sS", "-I", url + "sotn.nro"])
+                assert r.returncode == 0 and "Content-Length: 300000" in r.stdout, r.stdout + r.stderr
+                r = sh([curl, "-sS", "--list-only", url])
+                assert r.returncode == 0 and r.stdout.split() == ["sotn.nro"], r.stdout + r.stderr
+                f = login()
+            f.quit()
+            # the menu switches it off and on: the same port again
+            p.stdin.write("restart\n")
+            p.stdin.flush()
+            again = p.stdout.readline().split()
+            assert again[:2] == ["port", str(port)], again
+            login().quit()
+            # another server on the port: this one gives up
+            r = sh([exe, root, str(port)], input="")
+            assert r.returncode == 1 and "not started" in r.stderr, r.stdout + r.stderr
+            assert f"PORT {port} IN USE" in r.stdout, r.stdout
+        finally:
+            p.stdin.close()
+            rc = p.wait(timeout=10)
+        assert rc == 0, p.stderr.read()[-800:]
+        return "ftplib" + (" and curl" if shutil.which("curl") else "")
+
+
 def t_prim_alloc(_o):
     psyz_include = Path(REPO) / "tools" / "psyz" / "psyz" / "include"
     if not psyz_include.is_dir():
@@ -1659,7 +1784,7 @@ def t_ost_map(_o):
     assert r.returncode == 0, (r.stdout + r.stderr)[-1200:]
 
 
-OFFLINE = [t_room_music, t_spanish_gameover_assets,t_small_save_width, t_lang_selftest, t_cheat_save, t_saturn_maria_fidelity, t_saturn_sym_case, t_saturn_assets, t_wide_maths, t_full_map, t_map_hints, t_music_bar, t_audio_swap, t_audio_mix, t_hwtest, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_sfx_rumble, t_equip_sort, t_music_hall_layout, t_minimap, t_ini_docs, t_ini_defaults_json, t_ini_round_trip,
+OFFLINE = [t_room_music, t_spanish_gameover_assets,t_small_save_width, t_lang_selftest, t_cheat_save, t_saturn_maria_fidelity, t_saturn_sym_case, t_saturn_assets, t_wide_maths, t_full_map, t_map_hints, t_music_bar, t_audio_swap, t_audio_mix, t_hwtest, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_ftp_server, t_sfx_rumble, t_equip_sort, t_music_hall_layout, t_minimap, t_ini_docs, t_ini_defaults_json, t_ini_round_trip,
            t_full_map_clip, t_saturn_balance, t_move_stats, t_menu_dump, t_menu_json_unit, t_menu_json_default, t_menu_json_broken, t_menu_json_defaults,
            t_menu_editor, t_menu_editor_artifact, t_menu_editor_preview, t_menu_json_items, t_menu_json_custom, t_menu_lang_unit, t_menu_lang, t_menu_width, t_prim_alloc, t_dialogue_pad, t_script_tables, t_hd_names, t_hd_parity,
            t_stock_guard_selftest, t_no_stock_in_git, t_pcdata_runs, t_ring_decode, t_ring_decode_browser, t_ringview, t_ost_map]

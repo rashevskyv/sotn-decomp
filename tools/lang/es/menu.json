@@ -173,6 +173,8 @@
  "fps.help": "En la esquina: imágenes por segundo.",
  "editor": "Servidor",
  "editor.help": "Servidor para el editor de losetas y las grabaciones.",
+ "ftp_server": "Servidor FTP",
+ "ftp_server.help": "Archivos por FTP, sin contraseña.",
  "hd_dump": "Volcado HD",
  "hd_dump.help": "Guarda las imágenes para artistas.",
  "hd_stats": "Datos HD",

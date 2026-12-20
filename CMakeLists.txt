@@ -480,6 +480,7 @@ set(SOURCE_FILES_PC
     src/pc/saturn_items.c
     src/pc/apron.c
     src/pc/editor_net.c
+    src/pc/ftp_server.c
 )
 
 set(SOURCE_FILES_DRA
@@ -3165,6 +3166,10 @@ if(NOT CMAKE_CROSSCOMPILING)
     target_compile_definitions(haptic_test PRIVATE PLATFORM_PSYZ __SWITCH__)
     target_include_directories(haptic_test PRIVATE include)
     target_link_libraries(haptic_test PRIVATE m)
+    # the FTP server driver; run.py t_ftp_server talks to it with ftplib
+    add_executable(ftp_server_test EXCLUDE_FROM_ALL
+        src/pc/ftp_server_test.c src/pc/ftp_server.c)
+    target_link_libraries(ftp_server_test PRIVATE pthread)
     add_executable(equip_sort_test EXCLUDE_FROM_ALL
         src/pc/equip_sort_test.c src/pc/equip_sort.c)
     add_executable(map_hints_test EXCLUDE_FROM_ALL
