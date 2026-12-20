@@ -53,6 +53,9 @@ NOISY = 0.25        # pitch strength under this: noise
 STROKE_DB = -12
 STROKE_DIP = 10
 RING_FRAMES = 5
+# In these classes one percussive stroke is enough: a hit or a tink is one
+# tap. Other classes (a swish, a grunt) keep their row.
+IMPACT = ("HIT", "CLANG", "BREAK_SMALL", "PICKUP")
 WEAK_DB = -6
 HIT_FRAMES = 64
 GAP_FRAMES = 2      # still frames after every tick (sfx_rumble.c)
@@ -127,7 +130,8 @@ def tap_train(f):
     """A percussive sound with 2 or more strokes -> (tap row, on bits, weak
     bits): one tap per stroke, the first at frame 0. Else None."""
     st = f["strokes"]
-    if len(st) < 2 or any(ring > RING_FRAMES for _f, _db, ring in st):
+    if (len(st) < (1 if f["cls"] in IMPACT else 2)
+            or any(ring > RING_FRAMES for _f, _db, ring in st)):
         return None
     row = "TAP_LOW" if f["f50"] < LOW_HZ else "TAP_HIGH"
     space = len(ROWS[NAMES.index(row)][1]) + GAP_FRAMES
@@ -274,6 +278,7 @@ def measure(game, sfx_id, cls, name):
         r = first if v == 0 else render(game, sfx_id, v, prefer)
         f = r and features(r[0], r[2])
         if f:
+            f["cls"] = cls
             f["row"] = pick_row(f)
             found.append(f)
     if not found:

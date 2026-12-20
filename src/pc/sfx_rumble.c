@@ -279,7 +279,7 @@ static float Strength(float level, float lo, float hi) {
 // a long sound lives on while its voice plays (classes with a tail)
 static bool Live(const Slot* slot) {
     return slot->phase < slot->end ||
-           (slot->sounding && s_Profiles[slot->cls].tail > 0.0f);
+           (!slot->hits && slot->sounding && s_Profiles[slot->cls].tail > 0.0f);
 }
 
 // A free slot, else the one with the lowest priority (the oldest of equals)
@@ -556,7 +556,8 @@ static float TickLevel(Slot* slot, const Profile* p) {
         const bool on =
             start ||
             (t->len == 2 && f >= 1 && f <= 64 && slot->hits >> (f - 1) & 1);
-        if (!on || !(slot->fade > 0.0f)) {
+        // its voices play other sounds now: the sound was cut, no more taps
+        if (!on || !(slot->fade > 0.0f) || (slot->heard && !slot->voices)) {
             return 0.0f;
         }
         if (start && s_Quiet < GAP_FRAMES) {

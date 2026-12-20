@@ -619,6 +619,34 @@ static void TestFollowVoice(void) {
     SfxRumble_Clear();
 }
 
+// rumble_texture 1, a tap train (SKULL_KNOCK_A: taps at 0, 9, 17): its taps
+// do not wait for the voice level (silent between two knocks), but a sound
+// cut by another one (its voice keyed on for a new sound) taps no more.
+static void TestTapTrainVoice(void) {
+    float at[20];
+    SfxRumble_SetTexture(1);
+    SfxRumble_SetVoiceRead(ReadVoice);
+    for (int cut = 0; cut < 2; cut++) {
+        SfxRumble_Clear();
+        SfxRumble_OnPlay(0x6A5, 127, 128, 112, 128, 112, 0, OWN);
+        SfxRumble_OnKeyOn(0x6A5, 4, 100, 100);
+        s_VolL[4] = s_VolR[4] = 0x3000;
+        for (int f = 0; f < 20; f++) {
+            s_Env[4] = f < 3 ? 0x7FFF : 0; // the first knock dies out
+            if (cut && f == 5) {
+                SfxRumble_OnKeyOn(ID_HIT, 4, 100, 100); // another sound
+            }
+            SfxRumble_Frame(out, .01f, .07f);
+            at[f] = Level();
+        }
+        assert(at[0] > 0 && at[1] == 0);
+        assert((at[9] > 0 && at[17] > 0) == !cut);
+    }
+    SfxRumble_SetVoiceRead(NULL);
+    SfxRumble_SetTexture(0);
+    SfxRumble_Clear();
+}
+
 // The texture table (tools/sfx_rumble_textures.txt): a row under 10 for each
 // rumble sound, 0 for the others; a Saturn stand-in takes the byte of its
 // PS1 id. Rows: 1 TAP_LOW, 2 TAP_HIGH, 3 DEEP, 7 FINE (sfx_rumble.c).
@@ -683,5 +711,6 @@ int main(void) {
     TestOwnScreenPan();
     TestFollowVoice();
     TestTextureTable();
+    TestTapTrainVoice();
     return 0;
 }
