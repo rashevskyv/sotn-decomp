@@ -3159,6 +3159,12 @@ if(NOT CMAKE_CROSSCOMPILING)
         src/pc/sfx_rumble_test.c src/pc/sfx_rumble.c src/pc/sound_settings.c)
     target_include_directories(sfx_rumble_test PRIVATE include)
     target_link_libraries(sfx_rumble_test PRIVATE m)
+    add_executable(haptic_test EXCLUDE_FROM_ALL
+        src/pc/haptic_test.c src/pc/haptic.c src/pc/sfx_rumble.c
+        src/pc/sound_settings.c)
+    target_compile_definitions(haptic_test PRIVATE PLATFORM_PSYZ __SWITCH__)
+    target_include_directories(haptic_test PRIVATE include)
+    target_link_libraries(haptic_test PRIVATE m)
     add_executable(equip_sort_test EXCLUDE_FROM_ALL
         src/pc/equip_sort_test.c src/pc/equip_sort.c)
     add_executable(map_hints_test EXCLUDE_FROM_ALL
