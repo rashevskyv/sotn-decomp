@@ -152,6 +152,7 @@ void RoomMusic_BeforeReload(void);
 bool RoomMusic_TakeReload(void);   // true: do not stop the music
 void RoomMusic_SkipStart(void);    // SkipCdRoom takes a CD corridor
 bool RoomMusic_SkipWait(void);     // Play_PrepareNextStage: true, wait
+bool RoomMusic_SkipAtDoor(void);   // the room still shows, as in play
 void RoomMusic_Update(void);       // once a frame: the sound targets
 void RoomMusic_FrozenTick(void);   // the port menu: the music commands only
 

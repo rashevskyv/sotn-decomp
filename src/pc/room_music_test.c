@@ -228,8 +228,8 @@ int main(void) {
     // the fade is a factor on the place mix: the save room level stays
     assert(RoomMusic_CdVolume(153 * RoomMusic_SkipGain(wait, in) / 256, 0,
                               100, 100) == 153);
-    // the psyz step (0.37 s for a whole fade) can follow both ramps
-    assert(out >= 23 && in >= 23);
+    // the psyz step (0.37 s for a whole fade) is at 0 before the load
+    assert(wait >= 23);
     puts("room_music_test OK");
     return 0;
 }

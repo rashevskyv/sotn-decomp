@@ -156,6 +156,8 @@ bool RoomMusic_SkipWait(void) {
     return true;
 }
 
+bool RoomMusic_SkipAtDoor(void) { return RoomMusic_SkipWaits(s_SkipLeave); }
+
 // The gain of a skip. The fade in starts when the stage is in play and its
 // track no longer waits in the CD queue: a stage with no music is not muted.
 // No state outlives its place: a rewind or a quit ends the skip.

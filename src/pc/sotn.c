@@ -9,6 +9,7 @@
 #include "audio_haptic_debug.h"
 #include "spawn_point.h"
 #include "rewind.h"
+#include "room_music.h"
 #include "dra.h"
 #include "psyz/log.h"
 #include <psyz/video.h>
@@ -156,7 +157,7 @@ static void GameLoopHooks(void) {
     // port overlay and menu are a late pass that psyz draws after them, so
     // they stay on top and the castle keeps mode 2 (C97)
     bool castle = g_GameState == Game_Play &&
-                  (g_GameStep == Play_Default ||
+                  (g_GameStep == Play_Default || RoomMusic_SkipAtDoor() ||
                    (g_WideX && g_GameStep >= Play_PrepareNextStage &&
                     g_GameStep <= Play_WaitStagePrg));
     // Game over in a wide view has the same problem: the OT of the death
