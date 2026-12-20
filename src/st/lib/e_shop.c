@@ -1111,6 +1111,10 @@ static void ShopGold(Primitive* prim) {
 // list keeps its 7.
 #define SHOP_ROWS 6
 #define SHOP_TAB_DY 12
+// the text 1 px lower than stock in its highlight band (owner): the buy and
+// sell rows (their icons keep their place) and the menu words in their
+// texture (the open menu and its shrunk label alike)
+#define SHOP_TEXT_DY 1
 // the strip's cell y on screen: the stock first row (page y 16)
 #define SHOP_TAB_Y (16 + 0x1E - SHOP_LIST_DY - 0xD)
 #define SHOP_TOP_N 80 // the drawer's prims for the strip and the empty line
@@ -1504,6 +1508,7 @@ static void ShopSortGo(Entity* self) {
 #define SHOP_Y(prim, y) ((prim)->y0 = (y))
 #define SHOP_ROWS 7
 #define SHOP_TAB_DY 0
+#define SHOP_TEXT_DY 0
 #define SHOP_QTY_DX 0
 #define SHOP_NAME_X 8
 #define SHOP_ROW_LAST 6
@@ -2004,17 +2009,6 @@ void func_us_801B12D0(Entity* self, u16 arg1) {
             prim->v2 = prim->v3 = s_3 * 2 - temp_v1;
         }
         prim->y2 = prim->y3 = (s_3 + 0x60) - temp_v1 + posY;
-#ifdef PLATFORM_PSYZ
-        // the Buy label (D_us_80181310 row 0) at the lower left: its word 1
-        // px lower once the menu has shrunk to it (owner); the box stays
-        if (i != 0 && (arg1 & 1) &&
-            !g_CurrentEntity->ext.et_801B15C0
-                 .unk88[g_CurrentEntity->ext.et_801B15C0.unk80]) {
-            temp_v1 = g_CurrentEntity->ext.et_801B15C0.unk7C / 24;
-            prim->y0 = prim->y1 = prim->y0 + temp_v1;
-            prim->y2 = prim->y3 = prim->y2 + temp_v1;
-        }
-#endif
         if (i == 0) {
             func_us_801B1200(prim2, prim);
         }
@@ -2126,7 +2120,7 @@ void func_us_801B15C0(Entity* self) {
                 SHOP_W_MENU + self->ext.et_801B15C0.unk88[i], ptr, 21);
 #endif
             tempVar = *ptr++;
-            func_us_801B0FBC(ptr, tempVar, 0x108 + i * 16);
+            func_us_801B0FBC(ptr, tempVar, 0x108 + i * 16 + SHOP_TEXT_DY);
         }
         self->step++;
         break;
@@ -2143,7 +2137,7 @@ void func_us_801B15C0(Entity* self) {
                     SHOP_W_MENU + self->ext.et_801B15C0.unk88[i],
                     D_us_80181310[self->ext.et_801B15C0.unk88[i]], 21);
                 tempVar = *ptr++;
-                func_us_801B0FBC(ptr, tempVar, 0x108 + i * 16);
+                func_us_801B0FBC(ptr, tempVar, 0x108 + i * 16 + SHOP_TEXT_DY);
             }
 #endif
             self->ext.et_801B15C0.unk7C = 0;
@@ -5211,7 +5205,7 @@ void func_us_801B56E4(Entity* self) {
         prim = ShopIcons(prim);
 #endif
         index = tempEntity->ext.et_801B56E4.unk82;
-        posY = 16;
+        posY = 16 + SHOP_TEXT_DY;
         for (i = 0; i < 8; i++) {
             if (i == 7 && !tempEntity->ext.et_801B56E4.unk84) {
                 break;
@@ -5220,7 +5214,7 @@ void func_us_801B56E4(Entity* self) {
             if (!tempEntity->params && index >= SHOP_TAB_N) {
                 break; // the tab's last item
             }
-            ShopIcon(icon, &D_us_801D4364[index], i, posY);
+            ShopIcon(icon, &D_us_801D4364[index], i, posY - SHOP_TEXT_DY);
             icon = icon->next;
 #endif
             if (tempEntity->params) {
@@ -5353,7 +5347,7 @@ void func_us_801B56E4(Entity* self) {
         prim = ShopIcons(ShopTop(tempEntity, prim)); // the sell list: hidden
 #endif
         index = tempEntity->ext.et_801B56E4.unk82;
-        posY = 0x10;
+        posY = 0x10 + SHOP_TEXT_DY;
         for (i = 0; i < 7; i++) {
             shopItem = &D_us_801814D8[index];
             name = g_api.accessoryDefs[shopItem->itemId].name;
