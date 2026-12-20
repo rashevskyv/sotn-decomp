@@ -181,12 +181,20 @@ static bool BossRoom(void) {
 // side 0 (left), 1 (right): that side is a room edge, not a camera lock
 // inside the room (a lock side keeps the old fill and vignette).
 #define EDGE_FADE 8
-static s32 RoomEdgeFade(s32 side) {
-    if (!g_RoomEdgeFade || !g_WideX || !(g_Tilemap.flags & LAYER_SHOW)) {
+// room_edge of this frame (RenderTilemap): 0 on a Saturn stage (no
+// ApronPass under the strips) and in the ST0 throne (its own sides)
+static s32 s_EdgeMode;
+static s32 RoomEdgeSide(s32 side) {
+    if (!g_WideX || !(g_Tilemap.flags & LAYER_SHOW)) {
         return 0;
     }
     return side ? g_Tilemap.width >= g_Tilemap.hSize * 256 : g_Tilemap.x <= 0;
 }
+static s32 RoomEdgeFade(s32 side) {
+    return !s_EdgeMode && g_RoomEdgeFade && RoomEdgeSide(side);
+}
+// room_edge 1, 2: tiles in the side strip past a room edge (Wide_EdgeDark)
+static s32 RoomEdgeStrip(s32 side) { return s_EdgeMode && RoomEdgeSide(side); }
 
 // The cells of the wide view outside the room (or layer). The loops below
 // skip them, as on the PS1. bg 0 is the foreground, 1 is bg layer 0: those
@@ -207,22 +215,28 @@ static void ApronPass(TilemapRenderer* r, SPRT_16* sp16, s32 bg, u16* layout,
     s32 patched = bg <= 1 && Apron_Has(bg);
     // bg layer 0 shows the next room only on the room grid (see NextRoom)
     s32 nextOk =
-        !BossRoom() && (bg == 0 ||
-        (bg == 1 && !(r->flags & LAYER_WRAP_BG) &&
-         r->roomTileWidth == g_Tilemap.hSize * 16 &&
-         r->roomTileHeight == g_Tilemap.vSize * 16 &&
-         g_BgLayers[0].scrollX.i.hi == g_Tilemap.scrollX.i.hi &&
-         g_BgLayers[0].scrollY.i.hi == g_Tilemap.scrollY.i.hi));
+        s_EdgeMode != 1 && !BossRoom() &&
+        (bg == 0 || (bg == 1 && !(r->flags & LAYER_WRAP_BG) &&
+                     r->roomTileWidth == g_Tilemap.hSize * 16 &&
+                     r->roomTileHeight == g_Tilemap.vSize * 16 &&
+                     g_BgLayers[0].scrollX.i.hi == g_Tilemap.scrollX.i.hi &&
+                     g_BgLayers[0].scrollY.i.hi == g_Tilemap.scrollY.i.hi));
     NextRoom nextRoom = {-999, -999, NULL};
     static s32 logged = -1;
     u32 slots;
     u16 tile, clut, *row;
-    // room_edge_fade: no cell past a left or right room edge (screen x)
-    s32 wall0 = !throne && RoomEdgeFade(0) ? r->x - g_Tilemap.scrollX.i.hi
-                                           : -0x7FFF;
-    s32 wall1 = !throne && RoomEdgeFade(1) ? r->x - g_Tilemap.scrollX.i.hi +
-                                               g_Tilemap.hSize * 256
-                                           : 0x7FFF;
+    // room_edge_fade: no cell past a left or right room edge (screen x);
+    // room_edge 1, 2: none past the strip of ROOM_EDGE_STRIP px there
+    s32 edge0 = r->x - g_Tilemap.scrollX.i.hi;
+    s32 edge1 = edge0 + g_Tilemap.hSize * 256;
+    s32 wall0 = throne             ? -0x7FFF
+                : RoomEdgeFade(0)  ? edge0
+                : RoomEdgeStrip(0) ? edge0 - ROOM_EDGE_STRIP
+                                   : -0x7FFF;
+    s32 wall1 = throne             ? 0x7FFF
+                : RoomEdgeFade(1)  ? edge1
+                : RoomEdgeStrip(1) ? edge1 + ROOM_EDGE_STRIP
+                                   : 0x7FFF;
 
     if (!WIDE_COLS && !WIDE_ROWS && !patched) {
         return;
@@ -245,6 +259,12 @@ static void ApronPass(TilemapRenderer* r, SPRT_16* sp16, s32 bg, u16* layout,
                 }
                 in = tx >= 0 && tx < r->roomTileWidth && ty >= 0 &&
                      ty < r->roomTileHeight;
+                // room_edge 1, 2: a side strip cell only in a row of the
+                // layer, so the strip never reaches past the room picture
+                if (s_EdgeMode && (tx < 0 || tx >= r->roomTileWidth) &&
+                    (ty < 0 || ty >= r->roomTileHeight)) {
+                    continue;
+                }
                 tile = patched ? Apron_Tile(bg, tx, ty) : 0xFFFF;
                 if (throne) {
                     // The room loop draws the right margin from the map.
@@ -268,6 +288,11 @@ static void ApronPass(TilemapRenderer* r, SPRT_16* sp16, s32 bg, u16* layout,
                     if (bg == 0 && pass == 0) {
                         s_NextCells[tx >= 0]++;
                     }
+                } else if (s_EdgeMode && (tx < 0 || tx >= r->roomTileWidth)) {
+                    tile =
+                        layout[BackdropRow(ty, repeatEdges) * r->roomTileWidth +
+                               Wide_EdgeColumn(r->roomTileWidth, tx,
+                                               ROOM_EDGE_MIRROR_COLS, &flip)];
                 } else {
                     s32 sourceTy = BackdropRow(
                         ClampTile(ty, r->roomTileHeight), repeatEdges);
@@ -457,6 +482,45 @@ static void DarkQuad(TilemapRenderer* r, s32 xa, s32 xb, s32 ca, s32 cb) {
     addPrim(&r->ot[VIGNETTE_OT], p);
 }
 
+// room_edge 1, 2: the strip past the room edge e (screen x) on side 0
+// (left) or 1, darkened by Wide_EdgeDark in 5 gouraud quads (the feather,
+// then the curve in 4), black past ROOM_EDGE_STRIP px. The next room
+// (room_edge 2, ApronPass found its cells on this side) has a black seam
+// with the inner EDGE_FADE ramp of room_edge_fade; the hybrid strip joins
+// the room without darkening at the seam. level: Wide_EdgeFadeIn.
+static void EdgeStrip(TilemapRenderer* r, s32 side, s32 e, s32 level) {
+    s32 next = s_EdgeMode == 2 && s_NextCells[side];
+    s32 seam = next ? 0xFF : 0;
+    s32 dark = next ? ROOM_EDGE_NEXT_DARK : ROOM_EDGE_HYB_DARK;
+    s32 feather = next ? ROOM_EDGE_NEXT_FEATHER : ROOM_EDGE_HYB_FEATHER;
+    s32 k, a, b, ca, cb;
+
+    // the GPU clips the quads to the screen and to the stage rows
+    for (k = 0; k < 5; k++) {
+        a = k ? feather + (ROOM_EDGE_STRIP - feather) * (k - 1) / 4 : 0;
+        b = feather + (ROOM_EDGE_STRIP - feather) * k / 4;
+        ca = Wide_EdgeFadeIn(Wide_EdgeDark(a, seam, dark, feather), level);
+        cb = Wide_EdgeFadeIn(Wide_EdgeDark(b, seam, dark, feather), level);
+        if (side) {
+            DarkQuad(r, e + a, e + b, ca, cb);
+        } else {
+            DarkQuad(r, e - b, e - a, cb, ca);
+        }
+    }
+    if (side) {
+        DarkQuad(r, e + ROOM_EDGE_STRIP, DISP_STAGE_W + g_WideX, 0xFF, 0xFF);
+    } else {
+        DarkQuad(r, -g_WideX, e - ROOM_EDGE_STRIP, 0xFF, 0xFF);
+    }
+    if (next) { // inside the room, as room_edge_fade
+        if (side) {
+            DarkQuad(r, e - EDGE_FADE, e, 0, 0xFF);
+        } else {
+            DarkQuad(r, e, e + EDGE_FADE, 0xFF, 0);
+        }
+    }
+}
+
 // The fade-in waits VIGNETTE_HOLD frames after the range gets narrow (a
 // cutscene or a camera lock narrows it while the camera still pans). No
 // wait in a room narrow from its load, or while the fade-out still runs.
@@ -465,7 +529,11 @@ static void DarkQuad(TilemapRenderer* r, s32 xa, s32 xb, s32 ca, s32 cb) {
 static void WideVignette(TilemapRenderer* r) {
     static s32 fade, init, hold, room = -1, last[2], ramp[2];
     static s32 throneFade;
+    static s32 level, stripMode, stripRoom; // room_edge 1, 2 (EdgeStrip)
+    static const void* stripKey;
+    s32 mapRoom = g_StageId << 16 | g_Tilemap.left << 8 | g_Tilemap.top;
     s32 edge[2], side, k, a, b, ca, cb, xa, xb, narrow, out, cover[2];
+    s32 strip[2];
     s32 key = g_LastRoom.stage << 8 | g_LastRoom.room;
 
     if (!init) {
@@ -535,13 +603,30 @@ static void WideVignette(TilemapRenderer* r) {
     // a room edge on the screen (room_edge_fade)
     cover[0] = RoomEdgeFade(0) && edge[0] > -g_WideX;
     cover[1] = RoomEdgeFade(1) && edge[1] < DISP_STAGE_W + g_WideX;
-    if ((!fade && !cover[0] && !cover[1]) ||
+    // room_edge 1, 2: its strip, from black after a room load or a change
+    // of the setting (the map cell and fg layout of the room)
+    strip[0] = RoomEdgeStrip(0) && edge[0] > -g_WideX;
+    strip[1] = RoomEdgeStrip(1) && edge[1] < DISP_STAGE_W + g_WideX;
+    if (stripKey != g_Tilemap.fg || stripRoom != mapRoom ||
+        stripMode != s_EdgeMode) {
+        stripKey = g_Tilemap.fg;
+        stripRoom = mapRoom;
+        stripMode = s_EdgeMode;
+        level = 0;
+    } else if (strip[0] || strip[1]) {
+        level = MIN(level + 1, ROOM_EDGE_FADE);
+    }
+    if ((!fade && !cover[0] && !cover[1] && !strip[0] && !strip[1]) ||
         g_GpuUsage.drawModes + 2 > MAX_DRAW_MODES) {
         return;
     }
     // the last added is drawn first in its slot: on, the quads, off
     VignetteMode(r, 0);
     for (side = 0; side < 2; side++) {
+        if (strip[side]) {
+            EdgeStrip(r, side, edge[side], level);
+            continue;
+        }
         if (cover[side]) { // the ramp inside the edge tile, black outside
             if (side) {
                 DarkQuad(r, edge[1] - EDGE_FADE, edge[1], 0, 0xFF);
@@ -552,7 +637,7 @@ static void WideVignette(TilemapRenderer* r) {
             }
             continue;
         }
-        if (!fade || RoomEdgeFade(side)) {
+        if (!fade || RoomEdgeFade(side) || RoomEdgeStrip(side)) {
             continue; // a room edge off the screen: nothing to darken
         }
         // px from the edge to the screen edge
@@ -616,7 +701,9 @@ void RenderTilemap(void) {
     SPRT_16* sp16 = &_sp16;
     TilemapRenderer* r = &_r;
 
+    s_EdgeMode = throne ? 0 : CLAMP(g_RoomEdge, 0, 2);
     if (g_PcStageLayerRenderer != NULL && g_PcStageLayerRenderer()) {
+        s_EdgeMode = 0;
         // a Saturn stage draws its own layers: the same room edge cover
         // and vignette over them (no ApronPass, so no next room cells)
         r->ot = g_CurrentBuffer->ot;

@@ -11,6 +11,7 @@ top	exit_game	Exit game	-	Quit the game. Press twice.
 top	close	Close	-	Close this menu.
 display	scale	Scale	< Max	Pixel size of the picture. Max fills the screen.
 display	aspect	Aspect	< Auto >	Shape of the picture inside the window.
+display	room_edge	Room edges	< Black >	What fills the sides of a narrow room.
 display	fullscreen	Fullscreen	< On >	Window or full screen. The key F11 too.
 display	hd_textures	HD textures	< On >	PNG texture packs. Applies at the next start.
 display	back	Back	-	Go back one page.
@@ -105,6 +106,7 @@ title_options	cat_title_cheats	Cheats	-	'On' stays. 'Session' lasts until restar
 title_options	back	Back	-	Go back one page.
 title_image	scale	Scale	< Max	Pixel size of the picture. Max fills the screen.
 title_image	aspect	Aspect	< Auto >	Shape of the picture inside the window.
+title_image	room_edge	Room edges	< Black >	What fills the sides of a narrow room.
 title_image	fullscreen	Fullscreen	< On >	Window or full screen. The key F11 too.
 title_image	hd_textures	HD textures	< On >	PNG texture packs. Applies at the next start.
 title_image	menu_fill_screen	Menu fill	< On >	Pause menus fill a wide screen.

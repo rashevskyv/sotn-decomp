@@ -499,6 +499,46 @@ int main(void) {
         assert(Wide_ThroneDark(x, 85) >= Wide_ThroneDark(x - 1, 85));
     }
 
+    // room_edge strips: the hybrid joins the room (0 at the seam), the next
+    // room starts black; dark after the feather, black at the strip end,
+    // never lighter outward past the feather; the fade-in starts black
+    assert(Wide_EdgeDark(0, 0, ROOM_EDGE_HYB_DARK, ROOM_EDGE_HYB_FEATHER) == 0);
+    assert(Wide_EdgeDark(-3, 255, 191, 36) == 255);
+    assert(Wide_EdgeDark(ROOM_EDGE_HYB_FEATHER, 0, ROOM_EDGE_HYB_DARK,
+                         ROOM_EDGE_HYB_FEATHER) == ROOM_EDGE_HYB_DARK);
+    assert(
+        Wide_EdgeDark(36, 255, ROOM_EDGE_NEXT_DARK, 36) == ROOM_EDGE_NEXT_DARK);
+    assert(Wide_EdgeDark(ROOM_EDGE_STRIP, 0, 153, 12) == 255);
+    assert(Wide_EdgeDark(500, 0, 153, 12) == 255);
+    for (x = 1; x <= ROOM_EDGE_STRIP; x++) {
+        int h = Wide_EdgeDark(x, 0, ROOM_EDGE_HYB_DARK, ROOM_EDGE_HYB_FEATHER);
+        int n = Wide_EdgeDark(x, 255, ROOM_EDGE_NEXT_DARK, 36);
+        assert(h >= Wide_EdgeDark(
+                        x - 1, 0, ROOM_EDGE_HYB_DARK, ROOM_EDGE_HYB_FEATHER));
+        assert(h >= 0 && h <= 255 && n >= ROOM_EDGE_NEXT_DARK && n <= 255);
+        assert(
+            x <= 36 || n >= Wide_EdgeDark(x - 1, 255, ROOM_EDGE_NEXT_DARK, 36));
+    }
+    assert(Wide_EdgeFadeIn(100, 0) == 255 && Wide_EdgeFadeIn(100, -1) == 255);
+    assert(Wide_EdgeFadeIn(100, ROOM_EDGE_FADE) == 100);
+    assert(Wide_EdgeFadeIn(100, 999) == 100);
+    assert(Wide_EdgeFadeIn(0, ROOM_EDGE_FADE / 2) == 128);
+    // the mirror of the outer 3 columns of a 16-tile row: -1..-3 show 0..2
+    // flipped, -4..-6 show 2..0 again, -7 starts over; the right side alike
+    {
+        static const int left[] = {0, 1, 2, 2, 1, 0, 0};
+        static const int lflip[] = {1, 1, 1, 0, 0, 0, 1};
+        int f;
+        for (x = 0; x < 7; x++) {
+            assert(Wide_EdgeColumn(16, -1 - x, 3, &f) == left[x]);
+            assert(f == lflip[x]);
+            assert(Wide_EdgeColumn(16, 16 + x, 3, &f) == 15 - left[x]);
+            assert(f == lflip[x]);
+        }
+        assert(Wide_EdgeColumn(2, -5, 9, &f) == 0 && f == 1);   // n <= w
+        assert(Wide_EdgeColumn(16, 16, 0, &f) == 15 && f == 1); // n >= 1
+    }
+
     // the pause menu marquee: 30 px over (S = 90 frames, period 540)
     assert(Wide_MarqueeOff(30, 239) == 0 && Wide_MarqueeOff(30, 240) == 0);
     assert(Wide_MarqueeOff(30, 240 + 89) == 29);

@@ -73,6 +73,8 @@
  "scale.help": "Tamaño del píxel. Máx llena todo.",
  "aspect": "Formato",
  "aspect.help": "Forma de la imagen en la ventana.",
+ "room_edge": "Bordes de sala",
+ "room_edge.help": "Lados de una sala estrecha.",
  "fullscreen": "Pantalla completa",
  "fullscreen.help": "Ventana o completa. También F11.",
  "menu_fill_screen": "Menú panorámico",
