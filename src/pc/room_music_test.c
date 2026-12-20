@@ -208,6 +208,28 @@ int main(void) {
         gain = cdroom_hold_gain(0, &ramp);
     }
     assert(gain == CDROOM_HOLD_RAMP && ramp == 0);
+
+    // skip_cd_rooms: full, down to 0 at the door, silent, up from the new track
+    const int out = ROOM_MUSIC_SKIP_FADE_OUT, in = ROOM_MUSIC_SKIP_FADE_IN;
+    const int wait = out + ROOM_MUSIC_SKIP_SILENCE;
+    assert(RoomMusic_SkipGain(-1, -1) == 256 && !RoomMusic_SkipWaits(-1));
+    assert(RoomMusic_SkipGain(0, -1) == 256 && RoomMusic_SkipWaits(0));
+    for (int t = 1; t < out; t++) { // down, never back up
+        assert(RoomMusic_SkipGain(t, -1) < RoomMusic_SkipGain(t - 1, -1));
+    }
+    assert(RoomMusic_SkipGain(out, -1) == 0);
+    assert(RoomMusic_SkipWaits(wait - 1) && !RoomMusic_SkipWaits(wait));
+    assert(RoomMusic_SkipGain(wait, -1) == 0); // the load: silent
+    assert(RoomMusic_SkipGain(wait, 0) == 0);
+    for (int t = 1; t < in; t++) {
+        assert(RoomMusic_SkipGain(wait, t) > RoomMusic_SkipGain(wait, t - 1));
+    }
+    assert(RoomMusic_SkipGain(wait, in) == 256);
+    // the fade is a factor on the place mix: the save room level stays
+    assert(RoomMusic_CdVolume(153 * RoomMusic_SkipGain(wait, in) / 256, 0,
+                              100, 100) == 153);
+    // the psyz step (0.37 s for a whole fade) can follow both ramps
+    assert(out >= 23 && in >= 23);
     puts("room_music_test OK");
     return 0;
 }

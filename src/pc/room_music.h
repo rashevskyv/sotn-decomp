@@ -78,6 +78,39 @@ static inline int RoomMusic_CdVolume(
     return volume * percent / 100;
 }
 
+// skip_cd_rooms (SkipCdRoom, 5087C.c): on PS1 the music fades out in the CD
+// corridor; the skip went to the stage load at once and its MuteSound cut the
+// music. Now the game waits at the door: the music fades out, a short silence,
+// then the load; the new track fades in from its start. Frames at 60 fps.
+// psyz moves the CD target by full scale in 0.37 s at most (CDROOM_ONE): a
+// fade under 23 frames sounds as 23 frames.
+#define ROOM_MUSIC_SKIP_FADE_OUT 24 // 0.4 s; the picture stands still
+#define ROOM_MUSIC_SKIP_SILENCE 20  // 1/3 s after it; still at the door
+#define ROOM_MUSIC_SKIP_FADE_IN 30  // 0.5 s from the start of the new track
+
+// the game waits at the door for frame `leave` (from 0) of the skip
+static inline bool RoomMusic_SkipWaits(int leave) {
+    return leave >= 0 &&
+           leave < ROOM_MUSIC_SKIP_FADE_OUT + ROOM_MUSIC_SKIP_SILENCE;
+}
+
+// the music gain of a skip, 0..256. leave: frames at the door, -1: no skip;
+// arrive: frames since the new track started, -1: not yet
+static inline int RoomMusic_SkipGain(int leave, int arrive) {
+    if (leave < 0) {
+        return 256;
+    }
+    if (arrive < 0) {
+        return leave < ROOM_MUSIC_SKIP_FADE_OUT
+                   ? 256 * (ROOM_MUSIC_SKIP_FADE_OUT - leave) /
+                         ROOM_MUSIC_SKIP_FADE_OUT
+                   : 0;
+    }
+    return arrive < ROOM_MUSIC_SKIP_FADE_IN
+               ? 256 * arrive / ROOM_MUSIC_SKIP_FADE_IN
+               : 256;
+}
+
 // the sides on which the room (left..right on the map row y) has the neighbour
 // n: 1 left, 2 right. A teleport chamber has one, its loading corridor behind
 // the door; the corridor itself has two.
@@ -117,6 +150,8 @@ void RoomMusic_KeepStageMusic(void); // on the entry of a save room
 // a port reload of this room keeps a save room as it sounds now
 void RoomMusic_BeforeReload(void);
 bool RoomMusic_TakeReload(void);   // true: do not stop the music
+void RoomMusic_SkipStart(void);    // SkipCdRoom takes a CD corridor
+bool RoomMusic_SkipWait(void);     // Play_PrepareNextStage: true, wait
 void RoomMusic_Update(void);       // once a frame: the sound targets
 void RoomMusic_FrozenTick(void);   // the port menu: the music commands only
 
