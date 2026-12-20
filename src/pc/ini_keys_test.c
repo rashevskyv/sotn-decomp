@@ -28,6 +28,8 @@ int g_AutoRecord = INI_DEFAULT_auto_recording;
 int g_DebugAudioHaptic = INI_DEFAULT_debug_audio_haptic;
 int g_BackgroundInput = 1;
 int Psyz_AudioSwapLR = INI_DEFAULT_audio_swap_lr;
+int Psyz_AudioBalance = INI_DEFAULT_audio_balance;
+int Psyz_AudioSfxVolume = INI_DEFAULT_sfx_volume;
 s32 g_PlayableCharacter;
 PlayerStatus g_Status;
 Equipment g_EquipDefs[NUM_HAND_IDS];

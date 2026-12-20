@@ -38,6 +38,9 @@
     NUMBER(music_muffle, g_RoomMix.muffle, 1, 0, 1, BOOL, SAVE, "Muffle the music in save rooms, teleport rooms and menus, and half on the full map.") \
     NUMBER(room_reverb, g_RoomMix.reverb, 40, 0, 100, CLAMP, SAVE, "Room reverb on all sound in save and teleport rooms, in percent. 0 is off.") \
     NUMBER(audio_swap_lr, Psyz_AudioSwapLR, 0, 0, 1, BOOL, SAVE, "Diagnostic: swap the left and right audio channels of all sound and music.") \
+    NUMBER(music_volume, g_MusicVolume, 100, 0, 100, CLAMP, SAVE, "Volume of all music (disc, enhanced files, Saturn librarian), in percent. It multiplies the music_*_volume keys. 0 is off.") \
+    NUMBER(sfx_volume, Psyz_AudioSfxVolume, 100, 0, 100, CLAMP, SAVE, "Volume of sound effects and voices, voice lines from the disc included, in percent.") \
+    NUMBER(audio_balance, Psyz_AudioBalance, 0, -50, 50, CLAMP, SAVE, "Output balance in steps of 5. Negative boosts the left output channel, positive the right, up to +6 dB at 50; the other channel is unchanged. Acts after audio_swap_lr.") \
     NUMBER(debug_audio_haptic, g_DebugAudioHaptic, 0, 0, 1, ONE, SAVE, "Show SFX level meters and sound source marks. Only 1 enables them.") \
     BIND(l2, 0, "W", "lefttrigger") \
     BIND(r2, 1, "E", "righttrigger") \

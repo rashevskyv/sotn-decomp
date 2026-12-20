@@ -336,7 +336,7 @@ const noTitle = j => {
   bad(d => { d.cats[1].help_word = 99999; }, /help_word/);
   { const e = fresh(); e.rows.stick_dead.format = ''; ok(errs(e).length === 0, 'an empty format is the default format'); }
   bad(d => { d.cats[0].rows.forEach(id => { d.rows[id].platform = 'switch'; }); }, /PC the top page has no rows/);
-  // the tokens limit: 2048 jsmn tokens
+  // the tokens limit: 4096 jsmn tokens
   const big = fresh();
   for (let i = 0; i < 60; i++) big.rows['pad' + i] = { type: 'toggle', ini: 'fps', label: 'X', help: 'Y', word: 1, help_word: 2, step: 1 };
   ok(M.tokens({ a: 1 }) === 3 && M.tokens([1, 'a']) === 3);

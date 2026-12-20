@@ -63,6 +63,8 @@ int g_LogSync = INI_DEFAULT_log_sync;
 extern int g_BackgroundInput; // default and storage in PsyZ
 extern int g_WarpMapPick;
 extern int Psyz_AudioSwapLR; // PsyZ sdl3_audio.c
+extern int Psyz_AudioBalance; // PsyZ sdl3_audio.c
+extern int Psyz_AudioSfxVolume; // PsyZ psyz_spu.c
 extern int g_AutoRecord;
 
 static const char* ini_path;
@@ -595,6 +597,7 @@ void PortIni_Load(const char* path) {
                                           : BALANCE_PS1;
     }
     g_RumbleBalance -= g_RumbleBalance % 5;
+    Psyz_AudioBalance -= Psyz_AudioBalance % 5;
 
     fprintf(stderr,
             "[video] settings: scale %d fullscreen %d aspect %s menu_confirm "

@@ -85,12 +85,20 @@ static s16 StandIn(s16 id) {
 static void SDLCALL RoomReverb(
     void* userdata, const SDL_AudioSpec* spec, float* buffer, int bytes) {
     static PsyzRoomReverb reverb; // audio thread
+    const float sfx = Psyz_AudioPercent(1000, Psyz_AudioSfxVolume) / 1000.0f;
     (void)userdata;
+    for (int i = 0; sfx != 1.0f && i < bytes / (int)sizeof(float); i++) {
+        buffer[i] *= sfx; // sfx_volume, before the reverb: it stays in step
+    }
     Psyz_RoomReverbF32(&reverb, buffer,
                        bytes / (int)(sizeof(float) * spec->channels),
                        spec->channels);
-    if (Psyz_AudioSwapLR && spec->channels == 2) {
-        Psyz_AudioSwapLRF32(buffer, bytes / (int)(sizeof(float) * 2));
+    if (spec->channels == 2) {
+        if (Psyz_AudioSwapLR) {
+            Psyz_AudioSwapLRF32(buffer, bytes / (int)(sizeof(float) * 2));
+        }
+        Psyz_AudioBalanceF32(
+            buffer, bytes / (int)(sizeof(float) * 2), Psyz_AudioBalance);
     }
 }
 
