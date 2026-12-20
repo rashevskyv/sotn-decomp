@@ -84,9 +84,11 @@ static const Profile s_Profiles[SFX_RUMBLE_CLASSES] = {
 // live volumes. 2 = the square law of libsnd. No floor: a hard pan leaves
 // the far motor at 0, and HAPTIC_FLOOR drops it a bit before.
 #define PAN_POWER 2.0f
-// The same for the player's own sounds, from the channel volumes the strong
-// stereo pan gives the player's screen X: centre equal, edge far motor
-// 45/128. Softer than PAN_POWER, so both motors stay alive near the walls.
+// The same for the player's own sounds, from the channel volumes the own
+// pan of the sound (SoundPan_OwnFromScreenX, own_pan_depth) gives the
+// player's screen X: centre equal, edge far motor 91/128 at depth 50 (the
+// strong law gave 45/128: under HAPTIC_FLOOR near a room wall, so the far
+// Joy-Con went still). Softer than PAN_POWER: both motors stay alive.
 #define OWN_PAN_POWER 1.0f
 // Strength per band at the source: rumble_min + (rumble_max - rumble_min) x
 // (class peak x volume x enemy factor)^GAMMA. GAMMA > 1 makes small events
@@ -230,10 +232,9 @@ static void SetSides(Slot* slot, float volL, float volR, float power) {
     }
 }
 
-// The channel volumes the strong stereo pan gives screen X (SetStrongSfx-
-// Volumes in sound.c), as motor shares.
-static void ScreenSides(Slot* slot, int x, int wideX, float power) {
-    const int pan = SoundPan_FromScreenX(x, wideX);
+// The channel volumes a strong stereo pan gives (SetStrongSfxVolumes in
+// sound.c), as motor shares.
+static void PanSides(Slot* slot, int pan, float power) {
     const float far = SoundPan_FarGain(pan) / (float)SFX_PAN_UNITY;
     SetSides(slot, pan > 0 ? far : 1.0f, pan < 0 ? far : 1.0f, power);
 }
@@ -245,7 +246,8 @@ static void Place(Slot* slot) {
     }
     const int dx = slot->wx - s_ListenerX, dy = slot->wy - s_ListenerY;
     slot->fade = SfxRumble_DistanceGain((float)dx, (float)dy, slot->cls);
-    ScreenSides(slot, SFX_SCREEN_CENTRE_X + dx, slot->wideX, PAN_POWER);
+    PanSides(slot, SoundPan_FromScreenX(SFX_SCREEN_CENTRE_X + dx, slot->wideX),
+             PAN_POWER);
 }
 
 // reuse: take the live slot of the class first (a stronger repeat in its gap)
@@ -324,11 +326,14 @@ void SfxRumble_OnPlay(
         slot->wy = wy;
         slot->wideX = wideX;
         Place(slot);
+    } else if (owner == SFX_RUMBLE_OWN) {
+        // own sounds: the player's screen X, the own law of PlaySfx
+        PanSides(slot, SoundPan_OwnFromScreenX(playerX, wideX, g_OwnPanDepth),
+                 OWN_PAN_POWER);
     } else {
-        // own sounds: the player's screen X; no source: the screen centre
-        // until the key-on gives the real volumes (PS1 pan, mono, hand pan)
-        ScreenSides(slot, owner == SFX_RUMBLE_OWN ? playerX : sourceX, wideX,
-                    owner == SFX_RUMBLE_OWN ? OWN_PAN_POWER : PAN_POWER);
+        // no source: the screen centre until the key-on gives the real
+        // volumes (PS1 pan, mono, hand pan)
+        PanSides(slot, SoundPan_FromScreenX(sourceX, wideX), PAN_POWER);
     }
 #ifdef PLATFORM_PSYZ
     if (g_DebugAudioHaptic) {

@@ -84,6 +84,40 @@ static void TestFloor(void) {
     Haptic_Stop();
 }
 
+// NO1 room 11 (two cells, 512 px) at 16:9 (wideX 85): the camera scrolls
+// only 85..171, so near either door the player leaves the screen centre
+// (screen X -77..333). An own swing must reach both Joy-Cons everywhere,
+// mirrored. With the strong law the far motor fell under HAPTIC_FLOOR more
+// than about 177 px from the centre and went still.
+static void TestOwnWallZone(void) {
+    g_RumbleEnabled = RUMBLE_SOUND;
+    g_RumbleMin = INI_DEFAULT_rumble_min;
+    g_RumbleMax = INI_DEFAULT_rumble_max;
+    g_RumbleStrength = INI_DEFAULT_rumble_strength;
+    g_RumbleBalance = INI_DEFAULT_rumble_balance;
+    for (int worldX = 8; worldX <= 256; worldX += 8) {
+        HapticValue at[2][2];
+        for (int k = 0; k < 2; k++) {
+            const int x = k ? 512 - worldX : worldX;
+            const int scroll = x - 128 < 85 ? 85 : x - 128 > 171 ? 171 : x - 128;
+            HapticValue sfx[2];
+            SfxRumble_Clear();
+            SfxRumble_OnPlay(0x60C, 127, x - scroll, 112, x - scroll, 112, 85,
+                             SFX_RUMBLE_OWN); // SWING
+            SfxRumble_Frame(sfx, g_RumbleMin / 100.0f, g_RumbleMax / 100.0f);
+            Haptic_Mix(sfx);
+            Haptic_Frame();
+            at[k][0] = output[0];
+            at[k][1] = output[1];
+        }
+        for (int m = 0; m < 2; m++) {
+            assert(at[0][m].amp_high > 0);
+            CheckBand(at[0][m].amp_high, at[1][1 - m].amp_high);
+        }
+    }
+    Haptic_Stop();
+}
+
 int main(void) {
     // The HID handle list can have the right motor first.
     const HapticValue channels[2] = {{0.7f, 160, 0.2f, 320},
@@ -288,6 +322,7 @@ int main(void) {
     CheckAmp(output[1], 0.50f);
     TestSfxDistance();
     TestFloor();
+    TestOwnWallZone();
     Haptic_Shutdown();
     return 0;
 }

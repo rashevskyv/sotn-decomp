@@ -167,19 +167,19 @@ static void TestEngine(void) {
     Near(out[1].amp_high, M(.22f));
     Near(out[0].amp_high, M(.22f));
 
-    // Own sounds follow both wide edges (OWN_PAN_POWER 1); off screen the
-    // far motor is 0.
+    // Own sounds follow both wide edges (own law, depth 50, OWN_PAN_POWER
+    // 1): the far motor 91/128 at the edge and beyond it, never 0.
     SfxRumble_Clear();
     SfxRumble_OnPlay(ID_SWING, 127, 320, 112, 320, 112, 64, OWN);
     SfxRumble_Frame(out, 0, 1);
     Near(out[1].amp_high, M(.22f));
-    Near(out[0].amp_high, M(.22f) * 45 / 128.0f);
+    Near(out[0].amp_high, M(.22f) * 91 / 128.0f);
 
     SfxRumble_Clear();
     SfxRumble_OnPlay(ID_SWING, 127, -100, 112, -100, 112, 64, OWN);
     SfxRumble_Frame(out, 0, 1);
     Near(out[0].amp_high, M(.22f));
-    Near(out[1].amp_high, 0);
+    Near(out[1].amp_high, M(.22f) * 91 / 128.0f);
 
     // the volume scales the strength; off screen is silent
     SfxRumble_Clear();
@@ -446,22 +446,22 @@ static void TestSkullPan(void) {
     assert(out[1].amp_high > 0 && out[0].amp_high == 0);
 }
 
-// The player's own sounds pan by the player's screen X (strong stereo pan
-// law, OWN_PAN_POWER 1), not by the source or the key-on volumes. The game
-// passes the player's X as the source of own sounds; here the source
-// differs to show that playerX sets the side.
+// The player's own sounds pan by the player's screen X (the own law of the
+// sound, own_pan_depth 50, OWN_PAN_POWER 1), not by the source or the
+// key-on volumes. The game passes the player's X as the source of own
+// sounds; here the source differs to show that playerX sets the side.
 static void TestOwnScreenPan(void) {
     // player at the left edge
     SfxRumble_Clear();
     SfxRumble_OnPlay(ID_SWING, 127, 255, 112, 0, 112, 0, OWN);
     SfxRumble_Frame(out, 0, 1);
     Near(out[0].amp_high, M(.22f));
-    Near(out[1].amp_high, M(.22f) * 45 / 128.0f);
+    Near(out[1].amp_high, M(.22f) * 91 / 128.0f);
 
     // the wide view (85 px margin): at screen x 64, 32 and 0 the far motor
-    // keeps 81, 72 and 62 %
+    // keeps 91, 88 and 83 %
     const int xs[] = {64, 32, 0};
-    const float far[] = {.81f, .72f, .62f};
+    const float far[] = {.914f, .875f, .828f};
     for (int i = 0; i < 3; i++) {
         SfxRumble_Clear();
         SfxRumble_OnPlay(ID_SWING, 127, xs[i], 112, xs[i], 112, 85, OWN);
@@ -483,11 +483,11 @@ static void TestOwnScreenPan(void) {
     SfxRumble_OnKeyOn(ID_SWING, 0, 127, 0);
     SfxRumble_Frame(out, 0, 1);
     Near(out[1].amp_high, M(.22f));
-    Near(out[0].amp_high, M(.22f) * 46 / 128.0f);
+    Near(out[0].amp_high, M(.22f) * 92 / 128.0f);
     SfxRumble_Clear();
     SfxRumble_OnPlay(ID_SWING, 127, 128, 112, 320, 112, 64, OWN);
     SfxRumble_Frame(out, 0, 1);
-    Near(out[0].amp_high, M(.22f) * 45 / 128.0f);
+    Near(out[0].amp_high, M(.22f) * 91 / 128.0f);
 
     // an enemy sound at the player: the key-on pan does not move it
     SfxRumble_Clear();
