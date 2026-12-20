@@ -739,6 +739,9 @@ static void SDLCALL LibrarianAudio(
         count = count < 512 ? count : 512;
         memcpy(chunk, track->pcm + 2 * s_LibrarianPos, count * sampleBytes);
         Psyz_CdRoomProcess(&s_LibrarianRoom, chunk, (int)count);
+        if (Psyz_AudioSwapLR) {
+            Psyz_AudioSwapLRS16(chunk, (int)count);
+        }
         if (!SDL_PutAudioStreamData(audio, chunk, count * sampleBytes)) {
             return;
         }

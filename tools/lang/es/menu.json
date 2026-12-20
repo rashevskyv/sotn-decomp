@@ -97,6 +97,8 @@
  "voice_set.help": "Voces y su guion de diálogos.",
  "music_source": "Música",
  "music_source.help": "Música del disco o pistas mejoradas. Detalles en README.",
+ "audio_swap_lr": "Invertir canales",
+ "audio_swap_lr.help": "Diagnóstico: invierte izquierda y derecha.",
  "button_marks": "Iconos",
  "button_marks.help": "Dibujos de los botones en los menús.",
  "menu_confirm": "Confirmar con",

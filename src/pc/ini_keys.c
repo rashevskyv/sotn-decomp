@@ -62,6 +62,7 @@ int g_LogSync = INI_DEFAULT_log_sync;
 
 extern int g_BackgroundInput; // default and storage in PsyZ
 extern int g_WarpMapPick;
+extern int Psyz_AudioSwapLR; // PsyZ sdl3_audio.c
 extern int g_AutoRecord;
 
 static const char* ini_path;

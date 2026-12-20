@@ -49,6 +49,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `teleport_music` | int | `1` | 0–1 | Play the music in teleport rooms. 0 is silent there. |
 | `music_muffle` | int | `1` | 0–1 | Muffle the music in save rooms, teleport rooms and menus, and half on the full map. |
 | `room_reverb` | int | `40` | 0–100 | Room reverb on all sound in save and teleport rooms, in percent. 0 is off. |
+| `audio_swap_lr` | int | `0` | 0–1 | Diagnostic: swap the left and right audio channels of all sound and music. |
 | `debug_audio_haptic` | int | `0` | 0–1 | Show SFX level meters and sound source marks. Only 1 enables them. |
 | `key_l2` | string | `W` | SDL key name or `none` | Keyboard binding for PS l2. |
 | `pad_l2` | string | `lefttrigger` | SDL button name or `none` | Gamepad binding for PS l2. |

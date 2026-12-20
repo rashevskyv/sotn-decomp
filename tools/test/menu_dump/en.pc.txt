@@ -18,6 +18,7 @@ display	back	Back	-	Go back one page.
 language	language	Language	< English >	Game language. Applies at the next start.
 language	voice_set	Voice set	< PS1 English >	Voice and the matching dialogue script.
 language	music_source	Music	  Original No files	Disc music or enhanced music files. Details in README.
+language	audio_swap_lr	Swap L/R channels	< Off >	Diagnostic: swaps left and right.
 language	back	Back	-	Go back one page.
 controls	key_bindings	Edit controls	-	A key and a pad button for each action.
 controls	button_marks	Button pictures	< Auto: PS >	The button pictures shown in the menus.
@@ -113,6 +114,7 @@ title_image	menu_fill_screen	Menu fill	< On >	Pause menus fill a wide screen.
 title_image	back	Back	-	Go back one page.
 title_sound	voice_set	Voice set	< PS1 English >	Voice and the matching dialogue script.
 title_sound	music_source	Music	  Original No files	Disc music or enhanced music files. Details in README.
+title_sound	audio_swap_lr	Swap L/R channels	< Off >	Diagnostic: swaps left and right.
 title_sound	back	Back	-	Go back one page.
 title_controls	key_bindings	Edit controls	-	A key and a pad button for each action.
 title_controls	button_marks	Button pictures	< Auto: PS >	The button pictures shown in the menus.
