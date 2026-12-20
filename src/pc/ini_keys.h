@@ -26,6 +26,7 @@
     NUMBER(rumble_min, g_RumbleMin, 1, 0, 100, CLAMP, SAVE, "Set the weakest vibration that is still sent, in percent of full motor power.") \
     NUMBER(rumble_max, g_RumbleMax, 7, 0, 100, CLAMP, SAVE, "Set the strongest vibration, in percent of full motor power.") \
     NUMBER(rumble_distance, g_RumbleDistance, 100, 0, 200, CLAMP, SAVE, "Set how fast the sound rumble fades with the distance of its source, in percent. 0 does not fade, 200 fades twice as fast.") \
+    NUMBER(rumble_texture, g_RumbleTexture, 1, 0, 1, BOOL, SAVE, "Set the feel of the sound rumble. 1 is a train of fine soft ticks, 0 is the old steady hum.") \
     NUMBER(rumble_balance, g_RumbleBalance, 0, -50, 50, CLAMP, SAVE, "Balance vibration in steps of 5 percent. Negative favours left, positive favours right. Switch only: PC gamepads have a heavy and a light motor, not a left and a right one.") \
     CHOICE(sound_mode, g_SoundMode, 0, LOG_DEFAULT, "Force stereo or mono, or follow the original game's save rules.", sound_modes, "stereo", "mono", "save") \
     CHOICE(stereo_pan, g_StereoPan, 0, LOG_DEFAULT, "Use wide-aware sound effect panning or the original PS1 panning.", stereo_pans, "strong", "ps1") \

@@ -17,6 +17,7 @@ int g_RumbleMin = INI_DEFAULT_rumble_min;
 int g_RumbleMax = INI_DEFAULT_rumble_max;
 int g_RumbleBalance = INI_DEFAULT_rumble_balance;
 int g_RumbleDistance = INI_DEFAULT_rumble_distance;
+int g_RumbleTexture = INI_DEFAULT_rumble_texture;
 HapticDebug g_HapticDebug = {.pad_id = -1, .permitted = -1};
 
 static struct {

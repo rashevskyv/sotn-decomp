@@ -54,6 +54,8 @@ void SfxRumble_OnPlay(
 void SfxRumble_SetListener(int worldX, int worldY);
 // The ini key rumble_distance: percent, 0 = no fade, 200 = twice as fast.
 void SfxRumble_SetDistance(int percent);
+// The ini key rumble_texture: 1 = fine ticks (default), 0 = the steady hum.
+void SfxRumble_SetTexture(int ticks);
 // A key-on of SFX id on SPU voice with its final channel volumes: the live
 // rumble of the id takes their left/right ratio (sounds with no source
 // only), follows the voice from then on (SfxRumble_SetVoiceRead), and

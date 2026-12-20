@@ -118,7 +118,72 @@ static void TestOwnWallZone(void) {
     Haptic_Stop();
 }
 
+// A band on a tick: 0 (under HAPTIC_FLOOR) or floor..max. Returns it > 0.
+static bool TickBand(float amp, float max) {
+    assert(amp == 0.0f || (amp >= HAPTIC_FLOOR && amp <= max + 1e-6f));
+    return amp > 0.0f;
+}
+
+// rumble_texture 1: one tick frame, then 3 still frames (TICK_PERIOD_FRAMES
+// 4, TICK_ON_FRAMES 1 of sfx_rumble.c), at the defaults min 1 %, max 7 %.
+// Sounds that start on a still frame join the ticks: the gaps stay.
+static void TestSfxTicks(void) {
+    g_RumbleEnabled = RUMBLE_SOUND;
+    g_RumbleMin = INI_DEFAULT_rumble_min;
+    g_RumbleMax = INI_DEFAULT_rumble_max;
+    g_RumbleStrength = INI_DEFAULT_rumble_strength;
+    g_RumbleBalance = INI_DEFAULT_rumble_balance;
+    const float max = g_RumbleMax / 100.0f;
+    SfxRumble_SetTexture(1);
+    SfxRumble_Clear();
+    Haptic_Stop();
+    int ticks = 0;
+    for (int f = 0; f < 60; f++) {
+        if (f == 0) { // EXPLODE_BIG, 400 ms: hold 8 frames, decay 17
+            SfxRumble_OnPlay(0x655, 127, 128, 112, 128, 112, 0, SFX_RUMBLE_OWN);
+        } else if (f == 1 || f == 2) { // HIT and SWING on still frames
+            SfxRumble_OnPlay(f == 1 ? 0x678 : 0x60C, 127, 128, 112, 128, 112, 0,
+                             SFX_RUMBLE_OWN);
+        } else if (f == 40) { // after silence: ticks at once
+            SfxRumble_OnPlay(0x678, 127, 128, 112, 128, 112, 0, SFX_RUMBLE_OWN);
+        }
+        HapticValue sfx[2];
+        SfxRumble_Frame(sfx, g_RumbleMin / 100.0f, max);
+        Haptic_Mix(sfx);
+        Haptic_Frame();
+        const bool on = (f < 40 ? f : f - 40) % 4 == 0;
+        bool felt = false;
+        for (int m = 0; m < 2; m++) {
+            if (on) {
+                felt |= TickBand(output[m].amp_low, max);
+                felt |= TickBand(output[m].amp_high, max);
+            } else {
+                CheckAmp(output[m], 0.0f);
+            }
+        }
+        ticks += felt;
+        if (f == 0 || f == 4 || f == 40) { // full strength: both Joy-Cons
+            assert(output[0].amp_low >= HAPTIC_FLOOR);
+            assert(output[1].amp_low >= HAPTIC_FLOOR);
+        }
+    }
+    assert(ticks >= 5);
+    // rumble_texture 0: the old steady hum, the frame after is not still
+    SfxRumble_SetTexture(0);
+    SfxRumble_Clear();
+    SfxRumble_OnPlay(0x655, 127, 128, 112, 128, 112, 0, SFX_RUMBLE_OWN);
+    for (int f = 0; f < 2; f++) {
+        HapticValue sfx[2];
+        SfxRumble_Frame(sfx, g_RumbleMin / 100.0f, max);
+        Haptic_Mix(sfx);
+        Haptic_Frame();
+        assert(output[0].amp_low >= HAPTIC_FLOOR);
+    }
+    Haptic_Stop();
+}
+
 int main(void) {
+    SfxRumble_SetTexture(0); // the exact hum numbers below
     // The HID handle list can have the right motor first.
     const HapticValue channels[2] = {{0.7f, 160, 0.2f, 320},
                                      {0.4f, 120, 0.5f, 400}};
@@ -323,6 +388,7 @@ int main(void) {
     TestSfxDistance();
     TestFloor();
     TestOwnWallZone();
+    TestSfxTicks();
     Haptic_Shutdown();
     return 0;
 }

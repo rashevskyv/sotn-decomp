@@ -107,6 +107,15 @@ static const Profile s_Profiles[SFX_RUMBLE_CLASSES] = {
 // SPU hardware voices a slot can follow (SfxRumble_OnKeyOn); they are read
 // once per frame, with the haptic send (one packet per frame)
 #define VOICES 24
+// Texture (rumble_texture 1): fine ticks, not a hum. One clock for all
+// slots: TICK_ON_FRAMES on, then off, every TICK_PERIOD_FRAMES (60 fps, one
+// packet per frame: 4 = 15 ticks per second). Overlapping sounds share the
+// ticks, so the gaps stay. The clock waits at 0 while all is still: the
+// first tick of a sound comes at once. TICK_AMP scales the span above
+// rumble_min: small sounds tick near min, only big ones rise.
+#define TICK_PERIOD_FRAMES 4
+#define TICK_ON_FRAMES 1
+#define TICK_AMP 0.5f
 // ========================================================================
 
 #define MS_TO_FRAMES(ms) (((unsigned)(ms) * 60 + 999) / 1000)
@@ -139,6 +148,8 @@ static unsigned s_RingPos;
 static bool s_Ready;
 static int s_ListenerX, s_ListenerY;   // the player in the world
 static int s_Distance = 100;           // rumble_distance
+static bool s_Ticks = true;            // rumble_texture
+static unsigned s_TickClock;           // frames since the train started
 static float s_Lo = 0.0f, s_Hi = 1.0f; // min, max of the last frame
 
 static const char* const s_Names[SFX_RUMBLE_CLASSES] = {
@@ -165,6 +176,7 @@ void SfxRumble_Clear(void) {
     s_RingSum = 0;
     s_RingPos = 0;
     s_Mask = 0;
+    s_TickClock = 0;
     for (int i = 0; i < SFX_RUMBLE_CLASSES; i++) {
         s_Since[i] = NEVER;
     }
@@ -179,6 +191,8 @@ void SfxRumble_SetListener(int worldX, int worldY) {
 void SfxRumble_SetDistance(int percent) {
     s_Distance = percent < 0 ? 0 : percent;
 }
+
+void SfxRumble_SetTexture(int ticks) { s_Ticks = ticks != 0; }
 
 float SfxRumble_DistanceGain(float dx, float dy, SfxRumbleClass cls) {
     const float wy = Y_WEIGHT * dy;
@@ -434,6 +448,9 @@ void SfxRumble_Frame(HapticValue out[2], float lo, float hi) {
     }
     float env[SLOTS] = {0};
     float level = 0.0f;
+    const bool tick_on =
+        !s_Ticks || s_TickClock % TICK_PERIOD_FRAMES < TICK_ON_FRAMES;
+    bool any = false; // some slot rumbles, on or off tick
     for (int i = 0; i < SLOTS; i++) {
         Slot* slot = &s_Slots[i];
         if (!Live(slot)) {
@@ -457,6 +474,8 @@ void SfxRumble_Frame(HapticValue out[2], float lo, float hi) {
             shape = p->tail;
         }
         env[i] = shape * slot->follow;
+        any |= env[i] > 0.0f;
+        env[i] = tick_on ? env[i] : 0.0f;
         Place(slot);
         // the mean cap: the game's volume drop and the distance count once
         const float gain =
@@ -475,6 +494,7 @@ void SfxRumble_Frame(HapticValue out[2], float lo, float hi) {
     lo = lo > 0.0f ? (lo < hi ? lo : hi) : 0.0f;
     s_Lo = lo;
     s_Hi = hi;
+    const float span_hi = s_Ticks ? lo + (hi - lo) * TICK_AMP : hi;
     // [motor][band]: overlapping sounds add up softly in units of max, so
     // the sum never goes over max: max x (1 - the product of (1 - a / max))
     float keep[2][2] = {{1, 1}, {1, 1}}, top[2][2] = {{0}};
@@ -489,8 +509,8 @@ void SfxRumble_Frame(HapticValue out[2], float lo, float hi) {
         const float slot_hz[2] = {p->low_hz, p->high_hz};
         for (int b = 0; b < 2; b++) {
             const float a =
-                Strength(band[b] * slot->vol * slot->enemy, lo, hi) * env[i] *
-                slot->fade * scale;
+                Strength(band[b] * slot->vol * slot->enemy, lo, span_hi) *
+                env[i] * slot->fade * scale;
             for (int m = 0; m < 2; m++) {
                 const float am = a * slot->side[m];
                 keep[m][b] *= 1.0f - am / hi;
@@ -506,6 +526,7 @@ void SfxRumble_Frame(HapticValue out[2], float lo, float hi) {
                                hi * (1.0f - keep[m][1]), hz[m][1]};
     }
 
+    s_TickClock = any ? s_TickClock + 1 : 0;
     for (int i = 0; i < SLOTS; i++) {
         if (Live(&s_Slots[i])) {
             s_Slots[i].age++;

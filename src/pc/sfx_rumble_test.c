@@ -621,6 +621,7 @@ static void TestFollowVoice(void) {
 
 int main(void) {
     unsigned counts[SFX_RUMBLE_CLASSES] = {0};
+    SfxRumble_SetTexture(0); // the envelope model: the steady hum
 
     assert(SfxRumble_ClassOf(0x60C) == SFX_RUMBLE_SWING);
     assert(SfxRumble_ClassOf(0x678) == SFX_RUMBLE_HIT);
