@@ -86,8 +86,10 @@ enum {
     PAGE_MAP,
     PAGE_CHOOSE,
     PAGE_CONTROLS,
-    PAGE_LIST
+    PAGE_LIST,
+    PAGE_HWTEST // the sound and vibration test (docs/HWTEST.md)
 };
+#define P_HWTEST 760 // its title, the row label (ua_port.json, es_port.json)
 extern int g_WarpMapPick; // warp_map
 extern s32 g_WarpMapCursor[3];
 #define CHEAT_PS1_ITEMS_HELP_WORD 351 // ALL ITEMS without the Saturn files
@@ -246,6 +248,7 @@ static void ActKeys(int it);
 static void ActBack(int it);
 static void ActGlitchSave(int it);
 static void ActRumbleTest(int it);
+static void ActHwTest(int it);
 static void ActClose(int it);
 static void ActTwoPress(int it);
 #ifndef __SWITCH__
@@ -303,6 +306,7 @@ static const MenuHandler handlers[] = {
     {"close", NULL, NULL, ActClose},
     {"glitch_save", NULL, NULL, ActGlitchSave},
     {"rumble_test", NULL, NULL, ActRumbleTest},
+    {"hw_test", NULL, NULL, ActHwTest},
     {"restart", NULL, NULL, ActTwoPress, 0, ROLE_RESTART},
     {"exit", NULL, NULL, ActTwoPress, 0, ROLE_EXIT},
 };
@@ -998,7 +1002,54 @@ static int pt_n, pt_x[2], pt_y[2], pt_sx, pt_sy, pt_moved, pt_mini;
 
 static int keys_only; // the key screen alone, opened by the title screen
 
+// The sound and vibration test page (docs/HWTEST.md): 8 slots, 4 positions
+// a side. The left D-pad is the left side, the right face buttons by
+// position the right side: up = north (X), left = west (Y), down = south
+// (B), right = east (A). Read from the physical gamepad buttons, so no
+// binding, menu_confirm swap or stick moves a slot.
+enum { HW_SOUND, HW_VIBRATION };
+static int hw_mode, hw_level = 1, hw_row;
+static unsigned hw_prev; // the gamepad buttons of the last frame
+static int hw_slot = -1, hw_side; // the last sound slot and its side
+static const struct {
+    int dpad, face, signal, ms;
+    const char *dpad_name, *face_name, *sound, *vibration;
+} hw_slots[4] = {
+    {SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_BUTTON_NORTH, PSYZ_TEST_TONE_1K,
+     500, "Up", "North [X]", "1 kHz  0.5 s", "Low 160 Hz 1 s"},
+    {SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_GAMEPAD_BUTTON_WEST, PSYZ_TEST_TONE_100,
+     500, "Left", "West [Y]", "100 Hz 0.5 s", "High 320 Hz 1 s"},
+    {SDL_GAMEPAD_BUTTON_DPAD_DOWN, SDL_GAMEPAD_BUTTON_SOUTH, PSYZ_TEST_NOISE,
+     500, "Down", "South [B]", "Noise  0.5 s", "3 taps 60 ms"},
+    {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_BUTTON_EAST, PSYZ_TEST_SWEEP,
+     1000, "Right", "East [A]", "Sweep  1 s", "Ramp 1.5 s"},
+};
+static const int hw_db[HWTEST_LEVELS] = {-24, -12, -3};
+
+static void HwTestOpen(int row) {
+    hw_row = row;
+    hw_prev = ~0u; // a button held from the menu is no press
+    hw_slot = -1;
+    page = PAGE_HWTEST;
+    g_HwTestOpen = 1; // no game rumble (haptic.c)
+    // "last sent" shows only this page's values
+    memset(g_HapticDebug.sent, 0, sizeof(g_HapticDebug.sent));
+    memset(g_HapticDebug.sent_side, 0, sizeof(g_HapticDebug.sent_side));
+}
+
+static void HwTestClose(void) {
+    Psyz_AudioTest(0, 0, 0, 0);
+    Haptic_HwTestStart(HAPTIC_BOTH, -1, 0);
+    g_HwTestOpen = 0;
+    Haptic_Stop();
+    page = PAGE_MAIN;
+    sel = hw_row;
+}
+
 static void Close(void) {
+    if (page == PAGE_HWTEST) {
+        HwTestClose();
+    }
     is_open = 0;
     keys_only = 0;
     wait_release = 1;
@@ -1850,6 +1901,9 @@ static int MapCellAt(int x, int y, int* cx, int* cy) {
 
 static void Tap(int x, int y) {
     int x0, y0, x1, y1, i, cx, cy;
+    if (page == PAGE_HWTEST) {
+        return; // buttons only
+    }
     if (page == PAGE_MAP) {
         ViewRect(&x0, &y0, &x1, &y1);
         if (x >= x0 && x < x1 && y >= y0 && y < y0 + LINE_H) {
@@ -2426,6 +2480,87 @@ static void ActRumbleTest(int it) {
     Haptic_StartTest(); // the menu stays open (sotn.c keeps it on)
 }
 
+static void ActHwTest(int it) {
+    (void)it;
+    HwTestOpen(sel); // back on this line after the page
+}
+
+// The test page's input: a tap starts its slot's signal or pattern on that
+// side only; L and R pick the mode, ZL and ZR the level, + (Start) leaves.
+// With no gamepad button down the PS word counts (a PC keyboard), by the
+// same positions.
+static void HwTestPad(u16 pressed) {
+    static const struct {
+        int raw;
+        u16 ps;
+    } keys[] = {
+        {SDL_GAMEPAD_BUTTON_DPAD_UP, PAD_UP},
+        {SDL_GAMEPAD_BUTTON_DPAD_LEFT, PAD_LEFT},
+        {SDL_GAMEPAD_BUTTON_DPAD_DOWN, PAD_DOWN},
+        {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, PAD_RIGHT},
+        {SDL_GAMEPAD_BUTTON_NORTH, PAD_TRIANGLE},
+        {SDL_GAMEPAD_BUTTON_WEST, PAD_SQUARE},
+        {SDL_GAMEPAD_BUTTON_SOUTH, PAD_CROSS},
+        {SDL_GAMEPAD_BUTTON_EAST, PAD_CIRCLE},
+        {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, PAD_L1},
+        {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, PAD_R1},
+        {SDL_GAMEPAD_BUTTON_COUNT, PAD_L2},
+        {SDL_GAMEPAD_BUTTON_COUNT + 1, PAD_R2},
+        {SDL_GAMEPAD_BUTTON_START, PAD_START},
+    };
+    unsigned now = gamepad_buttons, tap;
+    if (!now) {
+        for (int i = 0; i < LEN(keys); i++) {
+            now |= pressed & keys[i].ps ? 1u << keys[i].raw : 0;
+        }
+    }
+    tap = now & ~hw_prev;
+    hw_prev = now;
+#define HW_TAP(b) (tap & (1u << (b)))
+    if (HW_TAP(SDL_GAMEPAD_BUTTON_START)) {
+        if (keys_only) {
+            Close();
+        } else {
+            HwTestClose();
+        }
+        return;
+    }
+    if (HW_TAP(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)) {
+        hw_mode = HW_SOUND;
+    }
+    if (HW_TAP(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) {
+        hw_mode = HW_VIBRATION;
+    }
+    if (HW_TAP(SDL_GAMEPAD_BUTTON_COUNT) && hw_level > 0) {
+        hw_level--;
+    }
+    if (HW_TAP(SDL_GAMEPAD_BUTTON_COUNT + 1) && hw_level < HWTEST_LEVELS - 1) {
+        hw_level++;
+    }
+    for (int i = 0; i < 4; i++) {
+        for (int side = 0; side < 2; side++) {
+            if (!HW_TAP(side ? hw_slots[i].face : hw_slots[i].dpad)) {
+                continue;
+            }
+            fprintf(stderr, "[hwtest] %s %s slot %d level %d\n",
+                    hw_mode == HW_SOUND ? "sound" : "vibration",
+                    side ? "right" : "left", i, hw_level);
+            if (hw_mode == HW_SOUND) {
+                hw_slot = i;
+                hw_side = side;
+                Psyz_AudioTest(side, hw_slots[i].signal, hw_db[hw_level],
+                               hw_slots[i].ms);
+            } else {
+#ifdef __SWITCH__ // PC pads have a heavy and a light motor, no left and right
+                Haptic_HwTestStart(side ? HAPTIC_RIGHT : HAPTIC_LEFT, i,
+                                   Haptic_HwTestLevel(hw_level));
+#endif
+            }
+        }
+    }
+#undef HW_TAP
+}
+
 static void ActClose(int it) {
     (void)it;
     Close();
@@ -2758,6 +2893,7 @@ u16 PortMenu_Pad(u16 pressed) {
         }
     }
 #endif
+    const u16 keys_word = pressed; // the keys, no gamepad and no stick
     const unsigned test_combo = (1u << SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) |
                                 (1u << SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) |
                                 (1u << SDL_GAMEPAD_BUTTON_NORTH);
@@ -2888,6 +3024,10 @@ u16 PortMenu_Pad(u16 pressed) {
         return pressed;
     }
 
+    if (page == PAGE_HWTEST) {
+        HwTestPad(keys_word);
+        return 0;
+    }
     if (tap) {
         mark_cx = -1; // the D-pad line has no map cell
     }
@@ -4179,7 +4319,8 @@ static int TitleAllowed(int it) {
         return 0;
     }
     if (r->h && (!strcmp(r->h->name, "back") || !strcmp(r->h->name, "keys") ||
-                 !strcmp(r->h->name, "rumble_test"))) {
+                 !strcmp(r->h->name, "rumble_test") ||
+                 !strcmp(r->h->name, "hw_test"))) {
         return 1;
     }
     if (r->kind == KIND_CATEGORY) {
@@ -4286,6 +4427,12 @@ int PortMenu_TitleConfirm(int row) {
     }
     if (!strcmp(r->h->name, "rumble_test")) {
         Haptic_StartTest();
+    } else if (!strcmp(r->h->name, "hw_test")) { // the test page alone
+        is_open = 1;
+        keys_only = 1;
+        exit_armed = NO_ROW;
+        msg_timer = 0;
+        HwTestOpen(sel);
     } else { // "keys": the key screen of the port menu, over the title
         is_open = 1;
         keys_only = 1;
@@ -5994,6 +6141,102 @@ static void DrawRumbleTest(void) {
     Rect(x0 - 2, y0 + 1, width + 4, 19, 8, 8, 24);
 }
 
+// The sound and vibration test page (HwTestPad): English text in the 5x7
+// font, the title in the menu language. 40 cells fit 256 units.
+static void DrawHwTest(void) {
+    static const char* const level_names[HWTEST_LEVELS] = {"min", "mid", "max"};
+    const bool sound = hw_mode == HW_SOUND;
+    const bool playing = Psyz_AudioTestPlaying();
+    char s[LINE_MAX];
+    int x0, y0, x1, y1;
+    ViewRect(&x0, &y0, &x1, &y1);
+    const int x = x0 + 6, cw = CELL_W;
+    int y = y0 + 6;
+    Clear(s);
+    AddW(s, P_HWTEST, "Sound and vibration test");
+    Line(x, y, s, 255, 255, 64);
+    y += LINE_H + 2;
+    // the active mode yellow, the other grey
+    Text(x, y, "L: Sound", sound ? 255 : 120, sound ? 255 : 120,
+         sound ? 64 : 120);
+    Text(x + 12 * cw, y, "R: Vibration", sound ? 120 : 255, sound ? 120 : 255,
+         sound ? 120 : 64);
+    y += LINE_H;
+    if (sound) {
+        snprintf(s, sizeof(s), "Level %s: %d dBFS  ZL/ZR: -/+",
+                 level_names[hw_level], hw_db[hw_level]);
+    } else {
+        snprintf(s, sizeof(s), "Level %s: %.4f  ZL/ZR: -/+",
+                 level_names[hw_level], Haptic_HwTestLevel(hw_level));
+    }
+    Text(x, y, s, 255, 255, 255);
+    y += LINE_H + 4;
+    Text(x, y, "Left side", 160, 160, 176);
+    Text(x + 11 * cw, y, sound ? "Signal" : "Pattern", 160, 160, 176);
+    Text(x + 28 * cw, y, "Right side", 160, 160, 176);
+    for (int i = 0; i < 4; i++) {
+        bool on[2];
+        for (int side = 0; side < 2; side++) {
+            on[side] = sound ? playing && hw_slot == i && hw_side == side
+                             : Haptic_HwTestPattern(side ? HAPTIC_RIGHT
+                                                         : HAPTIC_LEFT) == i;
+        }
+        y += LINE_H;
+        Text(x, y, hw_slots[i].dpad_name, on[0] ? 104 : 255, 255,
+             on[0] ? 172 : 255);
+        Text(x + 11 * cw, y, sound ? hw_slots[i].sound : hw_slots[i].vibration,
+             255, 255, 255);
+        Text(x + 28 * cw, y, hw_slots[i].face_name, on[1] ? 104 : 255, 255,
+             on[1] ? 172 : 255);
+    }
+    y += LINE_H + 4;
+    if (sound) {
+        if (Psyz_AudioIsPaused()) {
+            Text(x, y, "Audio paused (a voice line):", 255, 96, 96);
+            Text(x, y + LINE_H, "close the menu, try again.", 255, 96, 96);
+        } else if (playing) {
+            Text(x, y, hw_side ? "Right channel only" : "Left channel only",
+                 104, 255, 172);
+        }
+        y += 2 * LINE_H;
+        Text(x, y, "Raw: no swap, balance, volume.", 160, 160, 176);
+        Text(x, y + LINE_H, "Game sound off while it plays.", 160, 160,
+             176);
+    } else {
+#ifdef __SWITCH__
+        const HapticDebug* h = &g_HapticDebug;
+        for (unsigned i = 0; i < 2; i++) {
+            const HapticValue* v = &h->sent[i];
+            if (i < h->handles && v->freq_low > 0) { // sent on this page
+                snprintf(s, sizeof(s), "%s lo %.4f/%.0f hi %.4f/%.0f",
+                         h->sent_side[i] == HAPTIC_LEFT    ? "L"
+                         : h->sent_side[i] == HAPTIC_RIGHT ? "R"
+                                                           : "-",
+                         v->amp_low, v->freq_low, v->amp_high, v->freq_high);
+            } else {
+                snprintf(s, sizeof(s), "Handle %u: %s", i,
+                         i < h->handles ? "nothing sent" : "none");
+            }
+            Text(x, y + i * LINE_H, s, 255, 255, 255);
+        }
+        snprintf(s, sizeof(s), "Sent: rc %08X handles %u sys %d", h->send_result,
+                 h->handles, h->permitted);
+        Text(x, y + 2 * LINE_H, s, 160, 160, 176);
+        Text(x, y + 3 * LINE_H, "Raw: no strength, balance, min, max.", 160,
+             160, 176);
+#else
+        Text(x, y, "PC pads have no left and right", 255, 96, 96);
+        Text(x, y + LINE_H, "motors: this test is for Switch.", 255, 96, 96);
+#endif
+    }
+#ifdef __SWITCH__
+    Text(x, y1 - LINE_H, "Exit: +", 255, 255, 64);
+#else
+    Text(x, y1 - LINE_H, "Exit: Start", 255, 255, 64);
+#endif
+    Rect(x0, y0, x1 - x0, y1 - y0, 8, 8, 24);
+}
+
 static void DrawHintNotice(void) {
     const MapHintNotice* n = MapHints_Notice();
     if (!n) return;
@@ -6923,6 +7166,8 @@ void PortMenu_Draw(OT_TYPE* ot) {
         DrawControls();
     } else if (page == PAGE_LIST) {
         DrawList();
+    } else if (page == PAGE_HWTEST) {
+        DrawHwTest();
     } else {
         if (page == PAGE_CHOOSE) {
             DrawChoose();

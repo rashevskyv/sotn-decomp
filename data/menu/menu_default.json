@@ -6,7 +6,7 @@
  "categories": [
   {"id": "top", "rows": ["cat_display", "cat_language_sound", "cat_controls", "cat_quality_of_life", "cat_cheats", "cat_developer", "restart", "exit_game", "close"]},
   {"id": "display", "label": "Display", "word": 237, "help": "Scale, shape, window and textures.", "help_word": 300, "rows": ["scale", "aspect", "room_edge", "fullscreen", "hd_textures", "back"]},
-  {"id": "language", "label": "Language and sound", "word": 238, "help": "Language, voice set and music.", "help_word": 301, "rows": ["language", "voice_set", "music_source", "music_volume", "sfx_volume", "audio_balance", "audio_swap_lr", "back"]},
+  {"id": "language", "label": "Language and sound", "word": 238, "help": "Language, voice set and music.", "help_word": 301, "rows": ["language", "voice_set", "music_source", "music_volume", "sfx_volume", "audio_balance", "audio_swap_lr", "hw_test", "back"]},
   {"id": "controls", "label": "Controls", "word": 200, "help": "Keys, buttons, sticks and the pad.", "help_word": 302, "rows": ["key_bindings", "button_marks", "menu_confirm", "stick_dpad", "stick_dead", "look_stick_range_px", "look_stick_dead", "background_input", "rumble", "rumble_test", "back"]},
   {"id": "qol", "label": "Improvements", "word": 239, "help": "Small helps: skips, hints, switches.", "help_word": 303, "rows": ["skip_prologue", "prologue_fast_forward", "skip_cd_rooms", "warp_map", "dialogue_skip", "minimap", "show_loading_text", "music_source", "back"]},
   {"id": "cheats", "label": "Cheats", "word": 26, "help": "Cheats, character and teleport.", "help_word": 304, "rows": ["cheat_refill", "cheat_invincible", "cheat_walls", "cheat_items", "cheat_character", "map_100", "cheat_max_level", "cheat_teleport", "back"]},
@@ -18,7 +18,7 @@
   {"id": "room_sound", "label": "Room sound", "word": 669, "help": "Music volume and room reverb.", "help_word": 670, "rows": ["music_menu_volume", "music_map_volume", "music_save_volume", "music_teleport_volume", "teleport_music", "music_muffle", "room_reverb", "back"]},
   {"id": "title_options", "label": "Options", "rows": ["language", "cat_title_image", "cat_title_sound", "cat_title_controls","cat_title_improvements", "cat_title_cheats", "back"], "folders": 1},
   {"id": "title_image", "label": "Image", "word": 640, "help": "Scale, shape, window and textures.", "help_word": 300, "rows": ["scale", "aspect", "room_edge", "fullscreen", "hd_textures", "menu_fill_screen", "back"]},
-  {"id": "title_sound", "label": "Sound", "word": 641, "help": "Voice set and music.", "help_word": 642, "rows": ["voice_set", "music_source", "music_volume", "sfx_volume", "audio_balance", "audio_swap_lr", "back"]},
+  {"id": "title_sound", "label": "Sound", "word": 641, "help": "Voice set and music.", "help_word": 642, "rows": ["voice_set", "music_source", "music_volume", "sfx_volume", "audio_balance", "audio_swap_lr", "hw_test", "back"]},
   {"id": "title_controls", "label": "Controls", "word": 200, "help": "Keys, buttons, sticks and the pad.", "help_word": 302, "rows": ["key_bindings", "button_marks", "menu_confirm", "stick_dpad", "stick_dead", "look_stick_range_px", "rumble", "rumble_test", "background_input", "back"]},
   {"id": "title_improvements", "label": "Improvements", "word": 239, "help": "Small helps: skips, hints, switches.", "help_word": 303, "rows": ["skip_prologue", "prologue_fast_forward", "dialogue_skip", "skip_cd_rooms", "warp_map", "minimap", "music_source", "back"]},
   {"id": "title_cheats", "label": "Cheats", "word": 26, "help": "'On' stays. 'Session' lasts until restart.", "help_word": 645, "rows": ["cheat_invincible", "cheat_refill", "cheat_walls", "cheat_items", "map_100", "cheat_max_level", "back"]}
@@ -128,6 +128,7 @@
   "rumble_distance": {"type": "number", "label": "Rumble fade", "word": 740, "help": "How fast far sounds fade, in percent.", "help_word": 741, "ini": "rumble_distance", "step": 10, "format": "< %d%% >"},
   "rumble_balance": {"type": "number", "label": "Rumble balance", "word": 514, "help": "Left or right stronger. Switch only.", "help_word": 515, "ini": "rumble_balance", "step": 5, "handler": "rumble_balance"},
   "rumble_test": {"type": "action", "label": "Rumble test", "word": 487, "help": "Left motor, then right. Result at the top.", "help_word": 488, "handler": "rumble_test"},
+  "hw_test": {"type": "action", "label": "Sound and vibration test", "word": 760, "help": "Each speaker and each motor alone.", "help_word": 761, "handler": "hw_test"},
   "sound_rumble_panel": {"type": "toggle", "label": "Sound/rumble panel", "word": 489, "help": "SFX meters and source marks at the bottom.", "help_word": 490, "ini": "debug_audio_haptic"}
  }
 }

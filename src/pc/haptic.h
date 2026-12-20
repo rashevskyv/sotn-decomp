@@ -45,9 +45,27 @@ typedef struct {
     int testing;
     int permitted; // -1 until the Switch system setting has been read
     unsigned notice_frames; // > 0: the RUMBLE TEST result line shows
+    // Switch: the last values of each vibration handle as sent to libnx,
+    // after the left/right routing, and the side of that handle (0: none)
+    HapticValue sent[2];
+    int sent_side[2];
 } HapticDebug;
 
 extern HapticDebug g_HapticDebug;
+
+// The hardware test page (port_menu.c, docs/HWTEST.md). While g_HwTestOpen
+// is set, Haptic_Frame sends only the test patterns, raw, to the backend:
+// no game rumble, no strength, balance, min, max or HAPTIC_FLOOR.
+enum { HWTEST_LOW, HWTEST_HIGH, HWTEST_TAPS, HWTEST_RAMP, HWTEST_PATTERNS };
+enum { HWTEST_LEVELS = 3 };
+extern int g_HwTestOpen;
+float Haptic_HwTestLevel(int level);       // 0.0078, 0.05, 0.25
+unsigned Haptic_HwTestLength(int pattern); // ms
+// The value of a pattern ms after its start; zero amplitudes after its end
+HapticValue Haptic_HwTestValue(int pattern, float amp, unsigned ms);
+// Start a pattern on one or both sides; a pattern of -1 stops them
+void Haptic_HwTestStart(HapticSide side, int pattern, float amp);
+int Haptic_HwTestPattern(HapticSide side); // the running pattern, -1: none
 
 const char* Haptic_ModeName(int mode); // "off", "damage", "sound"
 void Haptic_Init(void);
