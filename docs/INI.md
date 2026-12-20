@@ -124,6 +124,8 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `quick_item` | int | `1` | 0–1 | Enable the Pocket item slot on the Equip screen. |
 | `equip_sort_hand` | enum | `manual` | `manual`, `type`, `name`, `attack`, `defense` | Sort the hand equipment list. Manual preserves the saved order. |
 | `equip_sort_body` | enum | `manual` | `manual`, `name`, `attack`, `defense` | Sort the body equipment list. Manual preserves the saved order. |
+| `equip_sort_hand_reverse` | int | `0` | 0–1 | Reverse the hand list sort: Name from Z, Attack and Defense from the lowest, Type from the last category. R3 on the Equip screen flips it; Select and a new sort reset it. |
+| `equip_sort_body_reverse` | int | `0` | 0–1 | Reverse the body list sort: Name from Z, Attack and Defense from the lowest. R3 on the Equip screen flips it; Select and a new sort reset it. |
 | `dialogue_skip` | int | `0` | 0–1 | Let Start fast-forward dialogue and Cross reveal or advance each box. |
 | `maria_boss` | enum | `psp` | `off`, `psp` | The Maria scene in the Castle Center for Alucard: off plays the PS1 scene, psp the PSP fight. Read when the area loads. |
 | `prologue_fast_forward` | int | `1` | 0–1 | Let holding Cross run the prologue text scroll four times faster. |

@@ -158,6 +158,18 @@ static int* EquipSortSetting(void) {
     return D_801375CC == EQUIP_HAND ? &g_EquipSortHand : &g_EquipSortBody;
 }
 
+// 1: the list sort reversed (R3), one for the hand list, one for the body
+// lists; port INI keys, not in the save
+static int* EquipSortReverse(void) {
+    return D_801375CC == EQUIP_HAND ? &g_EquipSortHandRev : &g_EquipSortBodyRev;
+}
+
+// the EQS_ mode of the list shown (the body INI choices omit Type)
+static int EquipSortMode(void) {
+    int mode = *EquipSortSetting();
+    return mode + (D_801375CC != EQUIP_HAND && mode != EQS_MANUAL);
+}
+
 static s32* EquipSortCursor(bool hand) {
     return hand ? &g_MenuNavigation.cursorHandEquipType
                 : &g_MenuNavigation.cursorEquipType[D_801375D4];
@@ -3101,6 +3113,41 @@ static void EquipSortHeader(s16 group, s32 x, s32 y, MenuContext* ctx) {
     }
     D_8013784C = 0;
 }
+
+// the name of EQS_ mode (the sort popup's rows)
+static const char* EquipSortName(int mode) {
+    static const struct {
+        s16 word;
+        const char* en;
+    } modes[] = {
+        {EQS_W_MANUAL, _S("Manual")}, {EQS_W_TYPE, _S("Type")},
+        {EQS_W_NAME, _S("Name")}, {0, _S("Attack")}, {1, _S("Defense")},
+    };
+    return EquipSortWord(modes[mode].word, modes[mode].en);
+}
+
+// The sort of the list in the empty right cell of its first row (a sorted
+// list only): the Select mark, the sort's name and its arrow, up (small
+// first, A first) or down (the stock cells 0xE2, 0xE6), then R3: the keys
+// of EquipSortKeys. The words grey, as the group headers; the mark and the
+// arrow keep their colours.
+static void EquipSortIndicator(s32 x, s32 y, MenuContext* ctx) {
+    static const char r3[] = {CH('R'), CH('3'), (char)0xFF, 0};
+    static const char rs[] = {CH('R'), CH('S'), (char)0xFF, 0};
+    int mode = EquipSortMode();
+    bool down = (mode == EQS_ATTACK || mode == EQS_DEFENSE) !=
+                (*EquipSortReverse() != 0);
+    const char* name = EquipSortName(mode);
+    s32 w = MenuDrawButton(ctx, 8, x, y); // Select; 0 without the atlas
+
+    x += w ? w + 2 : 0;
+    D_8013784C = 2;
+    MenuDrawStr(name, x, y, ctx);
+    x += MenuStrWidth(name);
+    MenuDrawStr(g_ButtonSet == BUTTONS_PSX ? r3 : rs, x + 14, y, ctx);
+    D_8013784C = 0; // the arrow cells have their own ink: the stock CLUT
+    MenuDrawChar((char)(down ? 0xE6 : 0xE2), x, y, ctx);
+}
 #endif
 
 void MenuEquipSortDraw(MenuContext* ctx) {
@@ -3116,20 +3163,13 @@ void MenuEquipSortDraw(MenuContext* ctx) {
         return;
     }
     if (s_SortPick) {
-        static const struct {
-            s16 word;
-            const char* en;
-        } modes[] = {
-            {EQS_W_MANUAL, _S("Manual")}, {EQS_W_TYPE, _S("Type")},
-            {EQS_W_NAME, _S("Name")}, {0, _S("Attack")}, {1, _S("Defense")},
-        };
-        for (i = 0; i < LEN(modes); i++) {
+        for (i = EQS_MANUAL; i <= EQS_DEFENSE; i++) {
             if (i == EQS_TYPE && D_801375CC != EQUIP_HAND) {
                 continue;
             }
             int row = i - (D_801375CC != EQUIP_HAND && i > EQS_TYPE);
-            MenuDrawStr(EquipSortWord(modes[i].word, modes[i].en),
-                        ctx->cursorX + 4, ctx->cursorY + 8 + row * 16, ctx);
+            MenuDrawStr(EquipSortName(i), ctx->cursorX + 4,
+                        ctx->cursorY + 8 + row * 16, ctx);
         }
         func_800F5E68(ctx, g_EquipOrderType, ctx->cursorX + 2, ctx->cursorY + 4,
                       UnkX, 16, 0, true);
@@ -3233,6 +3273,8 @@ void func_800F8990(MenuContext* ctx, s32 x, s32 y) {
             if (s_EquipSort.kind[itemIndex] == EQS_CELL_HEADER) {
                 EquipSortHeader(s_EquipSort.group[itemIndex], myX - 16, myY,
                                 ctx);
+            } else if (itemIndex == 1) {
+                EquipSortIndicator(myX - 16, myY, ctx);
             }
             continue;
         }
@@ -4700,12 +4742,9 @@ static bool EquipSortRebuild(bool hand) {
     u8* order = GetEquipOrder(D_801375CC);
     u8* count = GetEquipCount(D_801375CC);
     EqsRow rows[NUM_HAND_ORDER];
-    int mode = *EquipSortSetting();
+    int mode = EquipSortMode();
     int n = 0;
     const bool saturn = hand && Saturn_Installed();
-    if (!hand) {
-        mode++; // Body INI choices omit Type.
-    }
     const u8* ranks = mode == EQS_NAME ? Lang_EquipNameRanks(hand) : NULL;
     for (int i = 0; i < (hand ? NUM_HAND_ORDER : NUM_BODY_ITEMS); i++) {
         int id = order[i];
@@ -4730,8 +4769,9 @@ static bool EquipSortRebuild(bool hand) {
                         ? GetEquipmentName(D_801375CC, id) : NULL,
         };
     }
-    int cells = Eqs_Build(mode, hand, rows, n, g_Settings.equipOrderTypes,
-                          D_801375D8, &s_EquipSort);
+    int cells = Eqs_Build(mode | (*EquipSortReverse() ? EQS_REVERSE : 0), hand,
+                          rows, n, g_Settings.equipOrderTypes, D_801375D8,
+                          &s_EquipSort);
     if (hand && cells) {
         g_HandListN = cells;
     } else if (!hand) {
@@ -5366,6 +5406,46 @@ static bool EquipSortOpen(s32 back) {
     return true;
 }
 
+// a new sort of the list shown (the INI choice of the list, 0 or 1
+// reversed): the list from its top, rebuilt
+static void EquipSortSet(int setting, int reverse) {
+    bool hand = D_801375CC == EQUIP_HAND;
+    *EquipSortSetting() = setting;
+    *EquipSortReverse() = reverse;
+    *EquipSortCursor(hand) = 0;
+    s32 scroll = hand ? EQUIP_HAND : EQUIP_HEAD + D_801375D4;
+    g_MenuNavigation.scrollEquipType[scroll] = 0;
+    PortIni_Save();
+    func_800FB0FC();
+}
+
+// Select: the next sort of the popup's list, in the stock order of that
+// sort; R3: the other direction (not in Manual; not with L1 or L3 held:
+// L1+R3 rewinds, L3+R3 opens the port menu), as in the Librarian's shop.
+// Then the list step starts again from back, as after the popup.
+static bool EquipSortKeys(s32 back) {
+    u16 tap = g_pads[0].tapped;
+    if (g_pads[0].pressed & (PAD_L1 | PAD_L3)) {
+        tap &= ~PAD_R3;
+    }
+    if (!(tap & (PAD_SELECT | PAD_R3)) || g_QuickMode ||
+        g_IsSelectingEquipment) {
+        return false;
+    }
+    int setting = *EquipSortSetting();
+    if (tap & PAD_SELECT) {
+        EquipSortSet((setting + 1) % (D_801375CC == EQUIP_HAND ? 5 : 4), 0);
+    } else if (setting == EQS_MANUAL) {
+        PlaySfx(SFX_UI_ERROR);
+        return false;
+    } else {
+        EquipSortSet(setting, !*EquipSortReverse());
+    }
+    PlaySfx(SFX_UI_CONFIRM);
+    g_MenuStep = back;
+    return true;
+}
+
 static void EquipSortPopup(void) {
     bool hand = D_801375CC == EQUIP_HAND;
     int* setting = EquipSortSetting();
@@ -5374,12 +5454,7 @@ static void EquipSortPopup(void) {
     if (tapped & PAD_MENU_CONFIRM_ALT) {
         PlaySfx(SFX_UI_CONFIRM);
         if (*setting != g_EquipOrderType) {
-            *setting = g_EquipOrderType;
-            *EquipSortCursor(hand) = 0;
-            s32 scroll = hand ? EQUIP_HAND : EQUIP_HEAD + D_801375D4;
-            g_MenuNavigation.scrollEquipType[scroll] = 0;
-            PortIni_Save();
-            func_800FB0FC();
+            EquipSortSet(g_EquipOrderType, 0);
         }
     } else if (!(tapped & (PAD_MENU_BACK | PAD_MENU_SORT_MODE))) {
         return;
@@ -6233,7 +6308,8 @@ block_4:
             func_800FADC0();
         }
 #ifdef PLATFORM_PSYZ
-        if (EquipSortOpen(MENU_STEP_EQUIP)) {
+        if (EquipSortOpen(MENU_STEP_EQUIP) ||
+            EquipSortKeys(MENU_STEP_EQUIP)) {
             break;
         }
         if (g_pads[0].tapped & PAD_MENU_SORT && D_801375CC == EQUIP_HAND &&
@@ -6338,7 +6414,8 @@ block_4:
 #endif
     case MENU_STEP_EQUIP_HAND:
 #ifdef PLATFORM_PSYZ
-        if (EquipSortOpen(MENU_STEP_EQUIP_HAND_INIT)) {
+        if (EquipSortOpen(MENU_STEP_EQUIP_HAND_INIT) ||
+            EquipSortKeys(MENU_STEP_EQUIP_HAND_INIT)) {
             break;
         }
         if (IS_QUICK_SLOT()) {
@@ -6391,7 +6468,8 @@ block_4:
 #endif
     case MENU_STEP_EQUIP_ACC:
 #ifdef PLATFORM_PSYZ
-        if (EquipSortOpen(MENU_STEP_EQUIP_ACC_INIT)) {
+        if (EquipSortOpen(MENU_STEP_EQUIP_ACC_INIT) ||
+            EquipSortKeys(MENU_STEP_EQUIP_ACC_INIT)) {
             break;
         }
 #endif

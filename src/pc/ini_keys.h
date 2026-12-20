@@ -96,6 +96,8 @@
     NUMBER(quick_item, g_QuickEnabled, 1, 0, 1, BOOL, SAVE, "Enable the Pocket item slot on the Equip screen.") \
     CHOICE(equip_sort_hand, g_EquipSortHand, 0, DEFAULT, "Sort the hand equipment list. Manual preserves the saved order.", equip_sort_hand_names, "manual", "type", "name", "attack", "defense") \
     CHOICE(equip_sort_body, g_EquipSortBody, 0, DEFAULT, "Sort the body equipment list. Manual preserves the saved order.", equip_sort_body_names, "manual", "name", "attack", "defense") \
+    NUMBER(equip_sort_hand_reverse, g_EquipSortHandRev, 0, 0, 1, BOOL, SAVE, "Reverse the hand list sort: Name from Z, Attack and Defense from the lowest, Type from the last category. R3 on the Equip screen flips it; Select and a new sort reset it.") \
+    NUMBER(equip_sort_body_reverse, g_EquipSortBodyRev, 0, 0, 1, BOOL, SAVE, "Reverse the body list sort: Name from Z, Attack and Defense from the lowest. R3 on the Equip screen flips it; Select and a new sort reset it.") \
     NUMBER(dialogue_skip, g_DialogSkip, 0, 0, 1, BOOL, SAVE, "Let Start fast-forward dialogue and Cross reveal or advance each box.") \
     CHOICE(maria_boss, g_MariaBoss, 1, DEFAULT, "The Maria scene in the Castle Center for Alucard: off plays the PS1 scene, psp the PSP fight. Read when the area loads.", maria_boss_names, "off", "psp") \
     NUMBER(prologue_fast_forward, g_PrologueFF, 1, 0, 1, BOOL, SAVE, "Let holding Cross run the prologue text scroll four times faster.") \
@@ -122,6 +124,7 @@ enum {
 #undef INI_SKIP_DEFAULT
 
 extern int g_EquipSortHand, g_EquipSortBody;
+extern int g_EquipSortHandRev, g_EquipSortBodyRev;
 extern int g_Minimap, g_MinimapSize, g_MinimapX, g_MinimapY, g_MinimapHints;
 extern int g_Rewind, g_LogSync;
 extern int g_InputOverlay;
