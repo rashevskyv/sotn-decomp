@@ -89,7 +89,10 @@ static void BossTable(const char* label) {
         g_RoomBossTeleports[i].eventId = 1;
     }
     g_RoomBossTeleports[i].x = 0x80;
-    g_StageId = 1;
+    g_StageId = !strncmp(label, "bo", 2) || !strncmp(label, "rbo", 3) ||
+                        !strncmp(label, "mar", 3)
+                    ? STAGE_BO0 // the hook skips a boss overlay
+                    : 1;
 }
 
 // a small JSON reader: objects, arrays, strings, numbers, true/false/null
@@ -294,6 +297,58 @@ static int Layouts(const char* dir) {
     return 1;
 }
 
+// The stages without graphics_banks.json: the generated
+// src/st/<stage>/gen/[us/]graphics_banks.h ("assets" -> "src" in dir).
+static GfxBank** HeaderBanks(const char* dir) {
+    static struct {
+        char name[48];
+        GfxBank* bank;
+    } b[64];
+    char path[512], line[256], name[48];
+    const char* at = strstr(dir, "/assets/");
+    GfxBank** out;
+    FILE* f = NULL;
+    int nb = 0, n = 0, i, k = 0, x, y, w, h;
+    if (at) {
+        snprintf(path, sizeof(path), "%.*s/src/%s/gen/us/graphics_banks.h",
+                 (int)(at - dir), dir, at + 8);
+        if (!(f = fopen(path, "r"))) {
+            strcpy(strstr(path, "/us/"), "/graphics_banks.h");
+            f = fopen(path, "r");
+        }
+    }
+    if (!f) {
+        return NULL;
+    }
+    out = calloc(64, sizeof(GfxBank*));
+    while (fgets(line, sizeof(line), f)) {
+        if (sscanf(line, "static u_long* %47[a-z0-9_][] = {", name) == 1) {
+            assert(nb < 64);
+            snprintf(b[nb].name, 48, "%s", name);
+            b[nb++].bank = calloc(1, sizeof(GfxBank) + 64 * sizeof(GfxEntry));
+            k = 0;
+        } else if (strstr(line, "GFX_BANK_NONE,")) {
+            b[nb - 1].bank->kind = GFX_BANK_NONE;
+        } else if (strstr(line, "GFX_BANK_COMPRESSED,")) {
+            b[nb - 1].bank->kind = GFX_BANK_COMPRESSED;
+        } else if (sscanf(line, " GFX_ENTRY(%i, %i, %i, %i,", &x, &y, &w,
+                          &h) == 4) {
+            b[nb - 1].bank->entries[k].xy = (u_long*)(uintptr_t)(x | y << 16);
+            b[nb - 1].bank->entries[k++].wh =
+                (u_long*)(uintptr_t)(h | w << 16);
+            b[nb - 1].bank->entries[k].xy = (u_long*)(uintptr_t)0xFFFFFFFF;
+        } else if (strstr(line, "_gfxbank_") &&
+                   sscanf(line, " %47[a-z0-9_],", name) == 1) {
+            for (i = 0; i < nb && strcmp(b[i].name, name); i++) {
+            }
+            assert(i < nb && n < 64);
+            out[n++] = b[i].bank;
+        }
+    }
+    fclose(f);
+    return out;
+}
+
 // graphics_banks.json: x is the low half of xy, as GFX_ENTRY writes it
 static GfxBank** Banks(const char* dir) {
     J* j = ReadJson(dir, "graphics_banks.json");
@@ -301,7 +356,7 @@ static GfxBank** Banks(const char* dir) {
     GfxBank** out;
     int i, k;
     if (!j || !(banks = Get(j, "banks"))) {
-        return NULL;
+        return HeaderBanks(dir);
     }
     out = calloc(banks->len, sizeof(GfxBank*));
     for (i = 0; i < banks->len; i++) {
@@ -405,6 +460,7 @@ static void Stage(const char* dir, const char* label) {
 
     if (!(rooms = ReadJson(dir, "rooms.json")) ||
         !(layers = ReadJson(dir, "layers.json"))) {
+        Say("%-9s no rooms.json or layers.json, not scanned\n", label);
         return;
     }
     s_DefCount = 0;

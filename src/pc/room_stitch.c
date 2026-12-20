@@ -472,6 +472,12 @@ void RoomStitch_HookOverlay(const char* name, Overlay* o) {
         fprintf(stderr, "[stitch] %s: skipped (a Saturn native stage)\n", name);
         return;
     }
+    // a boss overlay: the arena rooms and the boss scripts are not checked
+    if ((g_StageId >= STAGE_BO7 && g_StageId <= STAGE_BO0) ||
+        (g_StageId >= STAGE_RBO8 && g_StageId <= STAGE_RBO0)) {
+        fprintf(stderr, "[stitch] %s: skipped (a boss stage)\n", name);
+        return;
+    }
     for (n = 0; o->rooms[n].left != 0x40; n++) {
     }
     used = calloc(n, 1);
