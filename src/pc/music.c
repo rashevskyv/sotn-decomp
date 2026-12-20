@@ -742,6 +742,7 @@ static void SDLCALL LibrarianAudio(
         if (Psyz_AudioSwapLR) {
             Psyz_AudioSwapLRS16(chunk, (int)count);
         }
+        Psyz_AudioBalanceS16(chunk, (int)count, Psyz_AudioBalance);
         if (!SDL_PutAudioStreamData(audio, chunk, count * sampleBytes)) {
             return;
         }

@@ -10,6 +10,7 @@
 #include "dra_bss.h"
 #include "pc.h"
 #include "sfx.h"
+#include <psyz/audio.h>
 #include <psyz/cdroom.h>
 
 void func_80131FCC(void);
@@ -145,8 +146,9 @@ void RoomMusic_Update(void) {
     const RoomSound mix = RoomMusic_Mix(
         &g_RoomMix, pause, map, save, door != 0, in_save || door != 0,
         door != 0 ? door : s_EntrySide, g_Settings.isSoundMono);
-    Psyz_SpuSetCdRoom(
-        mix.volume, mix.muffle, mix.pan, mix.reverb, g_Settings.isSoundMono);
+    Psyz_SpuSetCdRoom(RoomMusic_CdVolume(mix.volume, RoomMusic_XaIsOneShot(),
+                                         g_MusicVolume, Psyz_AudioSfxVolume),
+                      mix.muffle, mix.pan, mix.reverb, g_Settings.isSoundMono);
 }
 
 // The game logic and the SFX stand still; the XA loop timers and the CD

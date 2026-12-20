@@ -277,7 +277,7 @@ The menu parser ignores the `defaults` section. `--dump-menu` shows the values t
 | Limit | Value |
 |-------|-------|
 | File size | 64 KiB |
-| JSON tokens | 2048 |
+| JSON tokens | 4096 |
 | Nesting | 8 levels |
 | Pages | 32 |
 | Rows per page | 32 |

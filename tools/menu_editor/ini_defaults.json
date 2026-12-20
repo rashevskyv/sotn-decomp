@@ -368,6 +368,39 @@
    "denied": false
   },
   {
+   "key": "music_volume",
+   "type": "int",
+   "min": 0,
+   "max": 100,
+   "extra": [],
+   "pc": 100,
+   "switch": 100,
+   "description": "Volume of all music (disc, enhanced files, Saturn librarian), in percent. It multiplies the music_*_volume keys. 0 is off.",
+   "denied": false
+  },
+  {
+   "key": "sfx_volume",
+   "type": "int",
+   "min": 0,
+   "max": 100,
+   "extra": [],
+   "pc": 100,
+   "switch": 100,
+   "description": "Volume of sound effects and voices, voice lines from the disc included, in percent.",
+   "denied": false
+  },
+  {
+   "key": "audio_balance",
+   "type": "int",
+   "min": -50,
+   "max": 50,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Output balance in steps of 5. Negative boosts the left output channel, positive the right, up to +6 dB at 50; the other channel is unchanged. Acts after audio_swap_lr.",
+   "denied": false
+  },
+  {
    "key": "debug_audio_haptic",
    "type": "int",
    "min": 0,

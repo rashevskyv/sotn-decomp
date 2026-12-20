@@ -285,10 +285,10 @@ int main(int argc, char** argv) {
         free(big);
     }
 
-    // too many tokens: a file under 64 KiB with 3000 small values
+    // too many tokens: a file under 64 KiB with more small values than tokens
     big = malloc(32768);
     strcpy(big, "{\"version\":1,\"x\":[");
-    for (i = 0; i < 3000; i++) {
+    for (i = 0; i < MJ_MAX_TOKENS + 1000; i++) {
         strcat(big, i ? ",1" : "1");
     }
     strcat(big, "]}");

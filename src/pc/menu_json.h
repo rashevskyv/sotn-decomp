@@ -8,7 +8,7 @@
 
 enum {
     MJ_MAX_FILE = 64 * 1024,
-    MJ_MAX_TOKENS = 2048,
+    MJ_MAX_TOKENS = 4096,
     MJ_MAX_DEPTH = 8,
     MJ_MAX_CATS = 32,
     MJ_MAX_CAT_ROWS = 32,

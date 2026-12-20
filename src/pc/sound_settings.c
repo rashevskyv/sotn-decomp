@@ -7,6 +7,7 @@
 int g_SoundMode = INI_DEFAULT_sound_mode;
 int g_StereoPan = INI_DEFAULT_stereo_pan;
 int g_OwnPanDepth = INI_DEFAULT_own_pan_depth;
+int g_MusicVolume = INI_DEFAULT_music_volume;
 RoomMix g_RoomMix = {
     INI_DEFAULT_music_menu_volume, INI_DEFAULT_music_map_volume,
     INI_DEFAULT_music_save_volume, INI_DEFAULT_music_teleport_volume,

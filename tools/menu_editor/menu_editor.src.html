@@ -310,7 +310,7 @@ const EMBED = {
 };
 const MenuModel = (() => {
   // the limits of src/pc/menu_json.h and docs/MENU_JSON.md
-  const LIM = { pages: 32, pageRows: 32, rows: 128, tokens: 2048, bytes: 65536, depth: 8,
+  const LIM = { pages: 32, pageRows: 32, rows: 128, tokens: 4096, bytes: 65536, depth: 8,
                 id: 39, label: 47, help: 95, format: 23, trBytes: 512, trChars: 62, trEntries: 288 };
   const TYPES = ['toggle', 'number', 'choice', 'custom', 'action', 'category'];
   const VALUE_TYPES = ['toggle', 'number', 'choice'];
@@ -862,7 +862,7 @@ const MenuModel = (() => {
       if (!shown.length) add('error', `on ${view === 'pc' ? 'the PC' : 'the Switch'} the top page has no rows`, 'the game refuses a file whose top page is empty after the platform filter', { page: 0 });
     }
     const tk = docTokens(doc), bytes = utf8(serializeLayout(doc));
-    if (tk > LIM.tokens) add('error', `${tk} JSON tokens`, 'at most 2048 JSON tokens');
+    if (tk > LIM.tokens) add('error', `${tk} JSON tokens`, `at most ${LIM.tokens} JSON tokens`);
     if (bytes > LIM.bytes) add('error', `${bytes} bytes`, 'at most 64 KiB');
     return out;
   }
@@ -1519,7 +1519,7 @@ function renderStatus() {
     w ? chip(`${w} warning${w > 1 ? 's' : ''}`, 'warn') : null,
     S.tr ? chip(`translation ${langName(S.tr.lang)}: `+ (te ? `${te} error${te > 1 ? 's' : ''}` : 'valid') + (tw ? `, ${tw} warning${tw > 1 ? 's' : ''}` : ''), te ? 'bad' : tw ? 'warn' : 'good') : null,
     chip(`pages ${s.pages}/${M.LIM.pages}`, s.pages > M.LIM.pages ? 'bad' : ''), chip(`rows ${s.rows}/128`, s.rows > 128 ? 'bad' : ''),
-    chip(`hidden ${s.hidden}`), chip(`tokens ${s.tokens}/2048`, s.tokens > 2048 ? 'bad' : ''), chip(`${s.bytes} bytes`),
+    chip(`hidden ${s.hidden}`), chip(`tokens ${s.tokens}/${M.LIM.tokens}`, s.tokens > M.LIM.tokens ? 'bad' : ''), chip(`${s.bytes} bytes`),
     chip('vs built-in: ' + M.diffText(M.diff(S.doc, DEF))),
     chip(`defaults changed: ${M.defaultsChanged(S.doc)}`, M.defaultsChanged(S.doc) ? 'accent' : ''),
     S.tr ? chip(`translation: ${Object.keys(S.tr.map).length} entries, ${trChanged()} changed`) : null].filter(Boolean));

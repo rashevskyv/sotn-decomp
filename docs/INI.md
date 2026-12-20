@@ -50,6 +50,9 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `music_muffle` | int | `1` | 0–1 | Muffle the music in save rooms, teleport rooms and menus, and half on the full map. |
 | `room_reverb` | int | `40` | 0–100 | Room reverb on all sound in save and teleport rooms, in percent. 0 is off. |
 | `audio_swap_lr` | int | `0` | 0–1 | Diagnostic: swap the left and right audio channels of all sound and music. |
+| `music_volume` | int | `100` | 0–100 | Volume of all music (disc, enhanced files, Saturn librarian), in percent. It multiplies the music_*_volume keys. 0 is off. |
+| `sfx_volume` | int | `100` | 0–100 | Volume of sound effects and voices, voice lines from the disc included, in percent. |
+| `audio_balance` | int | `0` | -50–50 | Output balance in steps of 5. Negative boosts the left output channel, positive the right, up to +6 dB at 50; the other channel is unchanged. Acts after audio_swap_lr. |
 | `debug_audio_haptic` | int | `0` | 0–1 | Show SFX level meters and sound source marks. Only 1 enables them. |
 | `key_l2` | string | `W` | SDL key name or `none` | Keyboard binding for PS l2. |
 | `pad_l2` | string | `lefttrigger` | SDL button name or `none` | Gamepad binding for PS l2. |

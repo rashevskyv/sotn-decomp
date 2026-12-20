@@ -501,7 +501,7 @@ static const char* Prepare(Ctx* c, const char* text, int len, const char* name,
     jsmn_init(&parser);
     n = jsmn_parse(&parser, text, (size_t)len, tok, MJ_MAX_TOKENS);
     if (n == JSMN_ERROR_NOMEM) {
-        return "too many tokens (limit 2048)";
+        return "too many tokens (limit 4096)";
     } else if (n == JSMN_ERROR_PART) {
         return "cut short (not complete JSON)";
     } else if (n < 0) {
