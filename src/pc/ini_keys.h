@@ -29,7 +29,7 @@
     NUMBER(rumble_balance, g_RumbleBalance, 0, -50, 50, CLAMP, SAVE, "Balance vibration in steps of 5 percent. Negative favours left, positive favours right. Switch only: PC gamepads have a heavy and a light motor, not a left and a right one.") \
     CHOICE(sound_mode, g_SoundMode, 0, LOG_DEFAULT, "Force stereo or mono, or follow the original game's save rules.", sound_modes, "stereo", "mono", "save") \
     CHOICE(stereo_pan, g_StereoPan, 0, LOG_DEFAULT, "Use wide-aware sound effect panning or the original PS1 panning.", stereo_pans, "strong", "ps1") \
-    NUMBER(own_pan_depth, g_OwnPanDepth, 50, 0, 100, CLAMP, SAVE, "Set how much the player's own sounds pan by the player's screen X in strong pan, in percent. 0 is centred, 50 lets the far side fall to about -6 dB at the screen edge, 100 is the full strong pan.") \
+    NUMBER(own_pan_depth, g_OwnPanDepth, 50, 0, 100, CLAMP, SAVE, "Set how much the player's own sounds pan by the player's screen X in strong pan, in percent. 0 is centred, 50 lets the far side fall linearly to about -6 dB at the screen edge, 100 is the full strong pan.") \
     NUMBER(music_menu_volume, g_RoomMix.menu, 60, 0, 100, CLAMP, SAVE, "Music volume in the pause, status and port menus, in percent.") \
     NUMBER(music_map_volume, g_RoomMix.map, 80, 0, 100, CLAMP, SAVE, "Music volume on the full map, in percent.") \
     NUMBER(music_save_volume, g_RoomMix.save, 60, 0, 100, CLAMP, SAVE, "Music volume in save rooms, in percent.") \

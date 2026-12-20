@@ -276,7 +276,7 @@
    "extra": [],
    "pc": 50,
    "switch": 50,
-   "description": "Set how much the player's own sounds pan by the player's screen X in strong pan, in percent. 0 is centred, 50 lets the far side fall to about -6 dB at the screen edge, 100 is the full strong pan.",
+   "description": "Set how much the player's own sounds pan by the player's screen X in strong pan, in percent. 0 is centred, 50 lets the far side fall linearly to about -6 dB at the screen edge, 100 is the full strong pan.",
    "denied": false
   },
   {
