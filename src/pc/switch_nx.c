@@ -524,6 +524,8 @@ static void SwitchNx_SendVibration(const HapticValue values[2]) {
             Haptic_ForMotor(values, side, count == 1, g_HapticDebug.testing);
         ordered[i] = (HidVibrationValue){value.amp_low, value.freq_low,
                                          value.amp_high, value.freq_high};
+        g_HapticDebug.sent[i] = value; // the hardware test page shows them
+        g_HapticDebug.sent_side[i] = side;
     }
     g_HapticDebug.send_result =
         hidSendVibrationValues(vibration.handles, ordered, count);

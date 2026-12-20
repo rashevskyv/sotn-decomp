@@ -204,5 +204,7 @@
  "rumble_balance": "Balance vibración",
  "rumble_balance.help": "Lado más fuerte, izq. o der. Solo Switch.",
  "rumble_test": "Probar vibración",
- "rumble_test.help": "Motor izq. y luego der. Mira arriba."
+ "rumble_test.help": "Motor izq. y luego der. Mira arriba.",
+ "hw_test": "Prueba de sonido y vibración",
+ "hw_test.help": "Cada altavoz y cada motor por separado."
 }

@@ -22,6 +22,7 @@ language	music_volume	Music volume	< 100% >	Volume of all music, in percent. 0: 
 language	sfx_volume	Effects volume	< 100% >	Effects and voices, in percent.
 language	audio_balance	L/R balance	< 0 >	Louder side: minus left, plus right.
 language	audio_swap_lr	Swap L/R channels	< Off >	Diagnostic: swaps left and right.
+language	hw_test	Sound and vibration test	-	Each speaker and each motor alone.
 language	back	Back	-	Go back one page.
 controls	key_bindings	Edit controls	-	A key and a pad button for each action.
 controls	button_marks	Button pictures	< Auto: PS >	The button pictures shown in the menus.
@@ -121,6 +122,7 @@ title_sound	music_volume	Music volume	< 100% >	Volume of all music, in percent. 
 title_sound	sfx_volume	Effects volume	< 100% >	Effects and voices, in percent.
 title_sound	audio_balance	L/R balance	< 0 >	Louder side: minus left, plus right.
 title_sound	audio_swap_lr	Swap L/R channels	< Off >	Diagnostic: swaps left and right.
+title_sound	hw_test	Sound and vibration test	-	Each speaker and each motor alone.
 title_sound	back	Back	-	Go back one page.
 title_controls	key_bindings	Edit controls	-	A key and a pad button for each action.
 title_controls	button_marks	Button pictures	< Auto: PS >	The button pictures shown in the menus.

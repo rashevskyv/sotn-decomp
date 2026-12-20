@@ -30,6 +30,12 @@ static struct {
 static bool initialized;
 static bool output_active;
 static unsigned test_frames; // RUMBLE TEST frames left, left side first
+int g_HwTestOpen;
+static struct {
+    int pattern; // -1: none
+    float amp;
+    unsigned frames; // since the start
+} hwtest[2] = {{-1, 0, 0}, {-1, 0, 0}};
 
 static const char* const mode_names[RUMBLE_MODES] = {"off", "damage", "sound"};
 
@@ -116,6 +122,7 @@ void Haptic_Stop(void) {
     }
     memset(motors, 0, sizeof(motors));
     test_frames = 0;
+    hwtest[0].pattern = hwtest[1].pattern = -1;
 }
 
 void Haptic_Shutdown(void) {
@@ -198,11 +205,88 @@ void Haptic_StartTest(void) {
     Haptic_TestClick(HAPTIC_LEFT);
 }
 
-bool Haptic_TestRunning(void) { return test_frames != 0; }
+// the hardware test page counts as a test: sotn.c does not stop it in menus
+bool Haptic_TestRunning(void) { return test_frames != 0 || g_HwTestOpen; }
+
+float Haptic_HwTestLevel(int level) {
+    // the lowest Joy-Con step, a light and a strong hum
+    static const float amp[HWTEST_LEVELS] = {0.0078f, 0.05f, 0.25f};
+    return amp[level < 0 ? 0 : level >= HWTEST_LEVELS ? HWTEST_LEVELS - 1
+                                                      : level];
+}
+
+unsigned Haptic_HwTestLength(int pattern) {
+    static const unsigned ms[HWTEST_PATTERNS] = {1000, 1000, 420, 1500};
+    return pattern >= 0 && pattern < HWTEST_PATTERNS ? ms[pattern] : 0;
+}
+
+HapticValue Haptic_HwTestValue(int pattern, float amp, unsigned ms) {
+    HapticValue v = {0, LOW_HZ, 0, HIGH_HZ};
+    const float lo = Haptic_HwTestLevel(0), hi = Haptic_HwTestLevel(2);
+    if (ms >= Haptic_HwTestLength(pattern)) {
+        return v;
+    }
+    switch (pattern) {
+    case HWTEST_LOW:
+        v.amp_low = amp;
+        break;
+    case HWTEST_HIGH:
+        v.amp_high = amp;
+        break;
+    case HWTEST_TAPS: // 3 taps of 60 ms, 120 ms apart, both bands
+        v.amp_low = v.amp_high = ms % 180 < 60 ? amp : 0.0f;
+        break;
+    case HWTEST_RAMP: // the lowest step up to the top level, whatever amp
+        v.amp_low = v.amp_high =
+            lo + (hi - lo) * ms / Haptic_HwTestLength(HWTEST_RAMP);
+        break;
+    }
+    return v;
+}
+
+void Haptic_HwTestStart(HapticSide side, int pattern, float amp) {
+    for (int i = 0; i < 2; i++) {
+        if (side & (1 << i)) {
+            hwtest[i].pattern = pattern;
+            hwtest[i].amp = ClampAmp(amp);
+            hwtest[i].frames = 0;
+        }
+    }
+}
+
+int Haptic_HwTestPattern(HapticSide side) {
+    return hwtest[side == HAPTIC_RIGHT].pattern;
+}
+
+// The page's patterns, raw, one frame. Game values stay unsent.
+static void HwTestFrame(void) {
+    HapticValue values[2];
+    for (int i = 0; i < 2; i++) {
+        const unsigned ms = hwtest[i].frames * 1000 / FRAMES_PER_SECOND;
+        values[i] = Haptic_HwTestValue(hwtest[i].pattern, hwtest[i].amp, ms);
+        if (ms >= Haptic_HwTestLength(hwtest[i].pattern)) {
+            hwtest[i].pattern = -1;
+        } else {
+            hwtest[i].frames++;
+        }
+    }
+    // the test needs known sides (Haptic_ForMotor) and runs with the system
+    // vibration setting off too (switch_nx.c)
+    g_HapticDebug.testing = 1;
+    const bool active = MaxAmp(&values[0]) > 0.0f || MaxAmp(&values[1]) > 0.0f;
+    if (active || output_active) {
+        Send(values);
+    }
+    output_active = active;
+}
 
 void Haptic_Frame(void) {
     if (g_HapticDebug.notice_frames) {
         g_HapticDebug.notice_frames--;
+    }
+    if (g_HwTestOpen) {
+        HwTestFrame();
+        return;
     }
     HapticSide test_side = 0;
     if (test_frames) {

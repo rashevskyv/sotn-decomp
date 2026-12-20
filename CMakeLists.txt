@@ -3176,6 +3176,11 @@ if(NOT CMAKE_CROSSCOMPILING)
         src/pc/audio_mix_test.c)
     target_include_directories(audio_mix_test PRIVATE tools/psyz/psyz/include)
     target_link_libraries(audio_mix_test PRIVATE m)
+    add_executable(hwtest_test EXCLUDE_FROM_ALL
+        src/pc/hwtest_test.c src/pc/haptic.c)
+    target_compile_definitions(hwtest_test PRIVATE PLATFORM_PSYZ __SWITCH__)
+    target_include_directories(hwtest_test PRIVATE include tools/psyz/psyz/include)
+    target_link_libraries(hwtest_test PRIVATE m)
     add_executable(music_bar_test EXCLUDE_FROM_ALL
         src/pc/music_bar_test.c)
     add_executable(music_hall_layout_test EXCLUDE_FROM_ALL

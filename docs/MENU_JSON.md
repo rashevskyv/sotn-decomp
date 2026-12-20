@@ -39,7 +39,7 @@ The title screen Options are the page `title_options` and its folders.
 * A title page is `title_options` or a page whose id starts with `title_`. Do not use such an id for a page of the L3+R3 menu.
 * A folder is a `category` row with `opens` set to a `title_*` page and no `handler`. Folders nest.
 * A title page never opens another kind of page, and the port menu never opens a title page. The first page of the file is never a title page.
-* A title page takes: `back`, folder rows, setting rows (a value row with an ini key), the actions `keys`, `rumble_test` and `max_level`, and the cheat switches `cheat_refill`, `cheat_invincible`, `cheat_walls`, `cheat_items` and `cheat_map`. Two of these switches are denied as defaults; they are allowed here all the same.
+* A title page takes: `back`, folder rows, setting rows (a value row with an ini key), the actions `keys`, `rumble_test`, `hw_test` and `max_level`, and the cheat switches `cheat_refill`, `cheat_invincible`, `cheat_walls`, `cheat_items` and `cheat_map`. Two of these switches are denied as defaults; they are allowed here all the same.
 * A cheat switch is a key of `sotn.ini`: it stays on after a restart until it is turned off. A saved game keeps what a cheat gave.
 * A title page takes no other row of the DEVELOPER page or its submenus, no denied key, no `debug_audio_haptic`, no other action (teleport, restart, exit) and no `cheat_character`.
 * The same setting row can sit on a title page and on a page of the port menu. Its translation is keyed by row id, so a new name shows in both places.
@@ -51,7 +51,7 @@ The built-in layout:
 title_options
   language
   title_image          scale, aspect, fullscreen (PC), hd_textures, menu_fill_screen
-  title_sound          voice_set, music_source
+  title_sound          voice_set, music_source, music_volume, sfx_volume, audio_balance, audio_swap_lr, hw_test
   title_controls       key_bindings, button_marks, menu_confirm, stick_dpad, stick_dead, look_stick_range_px, rumble, rumble_test, background_input (PC)
   title_improvements   skip_prologue, prologue_fast_forward, dialogue_skip, skip_cd_rooms, warp_map, minimap
   title_cheats         cheat_invincible, cheat_refill, cheat_walls, cheat_items, map_100, cheat_max_level
@@ -424,6 +424,7 @@ The keys `scale`, `fullscreen`, `aspect`, `voice`, `language`, `buttons`, `music
 | `teleport` | `action` | Opens the teleport map. Grey with no game. |
 | `max_level` | `action` | Alucard and the familiars to level 99. |
 | `back`, `close`, `glitch_save`, `rumble_test` | `action` | |
+| `hw_test` | `action` | Opens the sound and vibration test page (docs/HWTEST.md). |
 | `restart`, `exit` | `action` | Two presses. |
 
 The list is the table `handlers` in `src/pc/port_menu.c`.
