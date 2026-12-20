@@ -241,6 +241,11 @@ typedef struct {
     /* 0x0C */ Primitive* prim[4]; // one per text line
     /* 0x1C */ Primitive* primPortrait;
     /* 0x20 */ s32 nextLineX;
+#elif defined(PLATFORM_PSYZ)
+    // a 4th line, as on PSP: the PSP EN and JP texts have 4-line ferryman
+    // boxes, and a 4th line on prim[3] of the PS1 layout is the portrait
+    Primitive* prim[4]; // one per text line
+    Primitive* primPortrait;
 #else
     /* 0x0C */ Primitive* prim[3]; // one per text line
     /* 0x18 */ Primitive* primPortrait;

@@ -153,7 +153,10 @@ static bool dialogue_started;
 #define CUTSCENE_UNK1_NEXT_X 2
 #define CUTSCENE_UNK1_UNK17 8
 #define CUTSCENE_UNK4_HAS_ARGS
-#ifdef FIX_UB
+#ifdef PLATFORM_PSYZ
+// 6 (the PS1 count is too short) and the 4th text line (Dialogue3)
+#define NUM_CUTSCENE_PRIM 7
+#elif defined(FIX_UB)
 // NUM_CUTSCENE_PRIM on PS1 is actually too short
 #define NUM_CUTSCENE_PRIM 6
 #else
@@ -299,7 +302,11 @@ void EntityCutscene(Entity* self) {
                         self->step++;
                     }
 #else
-                g_Dialogue.nextCharY++;
+#ifdef PLATFORM_PSYZ
+                // a 5th line takes the 4th again: prim[4] is the portrait
+                if (g_Dialogue.nextCharY < LEN(g_Dialogue.prim) - 1)
+#endif
+                    g_Dialogue.nextCharY++;
                 CutsceneUnk4(((g_Dialogue.nextCharY * 3) << 18) >> 16);
 #endif
                     return;
@@ -374,7 +381,7 @@ void EntityCutscene(Entity* self) {
                     }
                     CS_VOICE_WAIT();
                     prim = g_Dialogue.prim[0];
-#if TARGET == TARGET_PSP
+#if TARGET == TARGET_PSP || defined(PLATFORM_PSYZ)
                     for (i = 0; i < LEN(g_Dialogue.prim); i++) {
                         prim->drawMode = DRAW_HIDE;
                         prim = prim->next;

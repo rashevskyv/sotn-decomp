@@ -47,7 +47,7 @@ static u8 SetCutsceneScript(u8* script) {
         prim->drawMode = DRAW_HIDE;
         prim = g_Dialogue.prim[2] = prim->next;
 
-#if TARGET == TARGET_PSP
+#if TARGET == TARGET_PSP || defined(PLATFORM_PSYZ)
         prim->drawMode = DRAW_HIDE;
         prim = g_Dialogue.prim[3] = prim->next;
 #endif
