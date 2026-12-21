@@ -25,11 +25,11 @@ int RoomPatch_Layer(void);
 // keeps an entity edit as a patch row; op 0: move, 1: copy, 2: delete
 int RoomPatch_EntEdit(int op, int slot, int id, int nx, int ny, int to);
 void RoomPatch_OnLayoutEntity(int slot, const u16* e);
-// an entity edit as a patch row; x, y: screen pixels
-static int Keep(int op, int slot, int x, int y, int to) {
-    return RoomPatch_EntEdit(op, slot, g_Entities[slot].entityId,
-                             x + g_Tilemap.scrollX.i.hi,
-                             y + g_Tilemap.scrollY.i.hi, to);
+// an entity edit as a patch row; rx, ry: room pixels
+#define SCROLL_X g_Tilemap.scrollX.i.hi
+#define SCROLL_Y g_Tilemap.scrollY.i.hi
+static int Keep(int op, int slot, int rx, int ry, int to) {
+    return RoomPatch_EntEdit(op, slot, g_Entities[slot].entityId, rx, ry, to);
 }
 
 // a growing text reply, valid until the next call
@@ -112,6 +112,7 @@ EMSCRIPTEN_KEEPALIVE int Web_IniSet(const char* key, int value) {
 enum { UNDO_TILE, UNDO_MOVE, UNDO_SPAWN };
 static struct {
     int kind, a, b, c, d, stage, layer;
+    int sx, sy; // the scroll at the edit
 } s_undo[1024];
 static int s_undoCount;
 static void Remember(int kind, int a, int b, int c, int d) {
@@ -122,6 +123,7 @@ static void Remember(int kind, int a, int b, int c, int d) {
     s_undo[s_undoCount].kind = kind;
     s_undo[s_undoCount].a = a, s_undo[s_undoCount].b = b;
     s_undo[s_undoCount].c = c, s_undo[s_undoCount].d = d;
+    s_undo[s_undoCount].sx = SCROLL_X, s_undo[s_undoCount].sy = SCROLL_Y;
     s_undo[s_undoCount].stage = g_StageId;
     s_undo[s_undoCount++].layer = RoomPatch_Layer();
 }
@@ -193,7 +195,7 @@ EMSCRIPTEN_KEEPALIVE int Web_EntMove(int slot, int x, int y) {
     Remember(UNDO_MOVE, slot, e->posX.i.hi, e->posY.i.hi, e->entityId);
     e->posX.i.hi = x;
     e->posY.i.hi = y;
-    return 1 + Keep(0, slot, x, y, 0);
+    return 1 + Keep(0, slot, x + SCROLL_X, y + SCROLL_Y, 0);
 }
 
 EMSCRIPTEN_KEEPALIVE int Web_EntDelete(int slot) {
@@ -253,7 +255,7 @@ EMSCRIPTEN_KEEPALIVE int Web_EntClone(int slot, int x, int y) {
     Entity* e = Slot(slot);
     int k = e ? Spawn(e->entityId, e->pfnUpdate, x, y, e->params) : -1;
     if (k >= 0) {
-        Keep(1, slot, x, y, k);
+        Keep(1, slot, x + SCROLL_X, y + SCROLL_Y, k);
     }
     return k;
 }
@@ -280,7 +282,9 @@ EMSCRIPTEN_KEEPALIVE int Web_Undo(void) {
         if (kind == UNDO_MOVE && e->entityId == d) {
             e->posX.i.hi = b;
             e->posY.i.hi = c;
-            Keep(0, a, b, c, 0);
+            // its room place before the move (the view can have moved)
+            Keep(0, a, b + s_undo[s_undoCount].sx, c + s_undo[s_undoCount].sy,
+                 0);
         } else if (kind == UNDO_SPAWN && e->entityId == b) {
             Keep(2, a, 0, 0, 0); // the row of a copy goes
             DestroyEntity(e);

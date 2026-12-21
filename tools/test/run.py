@@ -228,6 +228,11 @@ def t_room_patch_gen(_o):
     back = g.compose(new, dict(base, tiles=[[1, 10, 0, 10, 22, 1167, 1200]],
                                entities=[[1, 10, 0, 7, 5, 130, 320, 100, 300]]))
     assert len(back["tiles"]) == 1 and len(back["entities"]) == 2, back  # back to stock: no row
+    # the moved entry goes, its copy stays: the delete row is before the copy row
+    # (room_patch.c makes a copy of a deleted entry: room_patch_test.c TestEntEdit)
+    gone = g.compose(new, dict(base, tiles=[], entities=[[1, 10, 2, 7, 5, 130, 320, 0, 0]]))
+    assert gone["entities"][:2] == [[1, 10, 2, 7, 5, 100, 300, 0, 0], [1, 10, 1, 7, 5, 100, 300, 70, 80]], gone
+    assert g.validate(gone) == []
     try:
         g.compose(base, dict(base, tiles=[[1, 10, 0, 10, 22, 5, 1167]], entities=[]))
         raise AssertionError("a tile row on another base was taken")

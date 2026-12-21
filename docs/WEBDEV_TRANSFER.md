@@ -193,6 +193,11 @@ live entity at once; the list changes at the next load of the room
 - The slot of a copy is free in the list. An entity that takes more than
   three slots after its own for its parts can meet it.
 - The page keeps a move of a walking enemy as a move of its start place to
-  the place where the enemy was dropped.
-- The browser build was not run for this change. The entity rows are checked
-  by the host tests only.
+  the place where the enemy was dropped. `undo()` of such a move keeps a row
+  that moves the start place to where the enemy stood before the move.
+- After `patch.load()` or `patch.clear()` the page keeps no entity row until
+  the room loads again (`webdev.reloadRoom()`).
+- `room_patch.json` applies on top of the built-in rows. It does not replace
+  them. A row of an old file stops applying when a later build gets a
+  built-in row for the same cell or entry: its key (`was`; `x, y`) then
+  matches nothing. Set `room_patch_builtin` to 0 to use such a file.

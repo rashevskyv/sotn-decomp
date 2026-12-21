@@ -383,6 +383,30 @@ static void TestEntEdit(void) {
     Reenter(-1);
     RoomPatch_OnLayoutEntity(70, &s_h[1 * REC]);
     assert(RoomPatch_EntEdit(ENT_MOVE, 70, 10, 1, 1, 0) == 0);
+
+    // move, copy, then delete of the first one: the delete row comes before
+    // the copy row, and the copy is still made
+    Room(0);
+    Lists();
+    RoomPatch_OnLayoutEntity(70, &s_h[1 * REC]);
+    assert(RoomPatch_EntEdit(ENT_MOVE, 70, 10, 120, 310, 0) == 1);
+    assert(RoomPatch_EntEdit(ENT_ADD, 70, 10, 50, 60, 80) == 1);
+    assert(RoomPatch_EntEdit(ENT_DELETE, 70, 10, 0, 0, 0) == 1);
+    assert(strstr(RoomPatch_Json(),
+                  "[[1,0,2,10,5,100,300,0,0],[1,0,1,10,5,100,300,50,60]]"));
+    Lists();
+    {
+        static const u16 h[] = {HEAD, 50, 60, 0x000A, 12, 5, ENT_B, ENT_C, END};
+        assert(Same(s_ph, h, LEN5(h)) && Same(s_pv, h, LEN5(h)));
+    }
+    // new rows under the room (the page's load or drop): the entries of
+    // the live entities are not known until the room loads again
+    RoomPatch_OnLayoutEntity(70, &s_ph[1 * REC]);
+    RoomPatch_Clear();
+    assert(RoomPatch_EntEdit(ENT_MOVE, 70, 10, 1, 1, 0) == 0);
+    RoomPatch_OnLayoutEntity(70, &s_h[1 * REC]);
+    RoomPatch_Parse("{\"tiles\":[]}");
+    assert(RoomPatch_EntEdit(ENT_MOVE, 70, 10, 1, 1, 0) == 0);
 }
 
 static void TestEntHash(void) {

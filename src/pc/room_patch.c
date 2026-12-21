@@ -79,6 +79,15 @@ static Edit s_edits[MAX_EDITS];
 static Ent s_ents[MAX_ENTS];
 static int s_count, s_entCount;
 static int s_layer = -1; // the room layer on screen, -1: none or stitched
+// The list entry that made each live entity (its place: after all rows),
+// for RoomPatch_EntEdit. Forgotten when the rows change under the room
+// (RoomPatch_Parse, RoomPatch_Clear): the next load of the room sets it.
+#define SLOTS 256 // TOTAL_ENTITY_COUNT
+static struct {
+    u16 id, params;
+    s16 x, y;
+    bool known;
+} s_org[SLOTS];
 
 static u16* Cell(int bg, int tx, int ty) {
     u16* p = bg ? g_BgLayers[0].layout : g_Tilemap.fg;
@@ -201,13 +210,15 @@ static void ReadRows(const char* p, int width, void (*add)(const long* v)) {
 // Reads the rows of a patch text. Returns the tile edit count, -1: no
 // "tiles" list (not a patch: nothing changes). The old rows are forgotten
 // (RoomPatch_Clear first to restore the cells of the room on screen). The
-// tile rows show at once, the entity rows at the next load of the room.
+// tile rows show at once, the entity rows at the next load of the room; until
+// then RoomPatch_EntEdit keeps no row.
 int RoomPatch_Parse(const char* text) {
     const char* p = FindList(text, "\"tiles\"");
     if (!p) {
         return -1;
     }
     s_count = s_entCount = 0;
+    memset(s_org, 0, sizeof(s_org));
     ReadRows(p, 7, AddTile);
     if ((p = FindList(text, "\"entities\"")) != NULL) {
         ReadRows(p, 9, AddEnt);
@@ -302,6 +313,7 @@ void RoomPatch_Clear(void) {
         }
     }
     s_count = s_entCount = 0;
+    memset(s_org, 0, sizeof(s_org));
 }
 
 // The rows of the file or the page as text (the file format above; the
@@ -391,14 +403,7 @@ u32 RoomPatch_Hash(void) {
 #define MAX_LIST 512  // entries of a room list, the head and the end included
 #define LIST_SLOTS 96 // an entry owns entity 64 + slot; 160 and up are spare
 #define SLOT_TAIL 3   // slots after its own for the parts of an entity
-#define SLOTS 256     // TOTAL_ENTITY_COUNT
 static u16 s_list[2][MAX_LIST * REC]; // the changed copies: by x, by y
-// the list entry that made each live entity (its place: after all rows)
-static struct {
-    u16 id, params;
-    s16 x, y;
-    bool known;
-} s_org[SLOTS];
 
 static bool EntHere(const Ent* e) {
     return e->stage == g_StageId && e->layer == s_layer;
@@ -469,9 +474,12 @@ static int ApplyEnts(u16* list, int n, const Ent* rows, int count) {
             (rows->op != ENT_DELETE && (rows->nx >= w || rows->ny >= h))) {
             continue;
         }
+        // a copy may take a deleted entry: the page moves an entity, copies
+        // it, then deletes the first one
         for (i = 1; i <= old; i++) {
             e = &list[i * REC];
-            if (!dead[i] && (e[2] & 0x3FF) == rows->id &&
+            if ((!dead[i] || rows->op == ENT_ADD) &&
+                (e[2] & 0x3FF) == rows->id &&
                 e[4] == rows->params && kx[i] == (u16)rows->x &&
                 ky[i] == (u16)rows->y) {
                 break;
