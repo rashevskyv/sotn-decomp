@@ -1,0 +1,311 @@
+# Browser build and the `webdev` bridge
+
+The game runs in a browser tab as WebAssembly. A page around it shows the
+settings, the castle map, the tiles and the entities, and changes them while
+the game runs. The same functions are a JavaScript API, `webdev`, for an agent
+that drives the page with browser tools.
+
+The browser build is a development tool. It is not a release target.
+
+```mermaid
+flowchart LR
+  subgraph WSL
+    S[tools/web/serve.py<br>127.0.0.1:8137]
+    B[build/web<br>index.js + index.wasm]
+    D[game data, read in place<br>never copied, never in git]
+  end
+  subgraph Browser tab
+    P[web/index.html<br>panel.js]
+    W[webdev.js<br>window.webdev]
+    G[the game<br>WebAssembly]
+  end
+  S --> P
+  B --> S
+  D --> S
+  P --> W --> G
+  P -- POST /inbox, /patch --> S --> O[research/web/inbox<br>research/web/patches]
+```
+
+## Build
+
+One time: the Emscripten SDK, without sudo (1.6 GB).
+
+```sh
+git clone https://github.com/emscripten-core/emsdk ~/sotn/emsdk
+cd ~/sotn/emsdk && ./emsdk install latest && ./emsdk activate latest
+```
+
+Configure and build (build output: `build/web`, about 2.2 GB):
+
+```sh
+source ~/sotn/emsdk/emsdk_env.sh
+cmake --preset web \
+  -DPSYZ_SDL_DIR=$HOME/sotn/sotn-decomp/tools/psyz/external/SDL \
+  -DSOTN_CHARSEL_ART=<as in the PC build> -DSOTN_LANG_MEDIA=<as in the PC build>
+flock ~/sotn/.heavy.lock ninja -C build/web
+```
+
+`PSYZ_SDL_DIR` is needed only where `tools/psyz/external/SDL` is empty (a git
+worktree). A full build takes about 10 minutes; a change of one file about
+1 minute (the link runs the Asyncify pass).
+
+How the build differs from the PC build:
+
+| Thing | Browser build |
+|---|---|
+| Overlays (stages, weapons) | Linked into the program (`PSYZ_STATIC_MODULES`). `tools/web/wasm_link.py` does the work of `ld -r` and `objcopy` for wasm objects. |
+| Calls with a wrong type | PS1 code calls functions without a prototype. `wasm_link.py` adds an adapter for each direct call (`[sigfix]` in the link log). `-sEMULATE_FUNCTION_POINTER_CASTS` covers calls through pointers. |
+| Waiting for a frame | `Web_WaitFrame` (src/pc/web.c) gives the control back to the browser (Asyncify). |
+| Game data | Not in the build. The page lists the files; the first `fopen` of a file loads it from the dev server. |
+| Threads | None. Music and HD decode threads do not start. |
+| Saturn Maria (`USE_SATURN_MARIA`) | Off: that code needs 64-bit pointers. |
+| HD texture pack, rewind, FTP server | Off. |
+| `sotn.ini`, saves | In memory. A page reload loses them. |
+
+## Start
+
+The dev server reads the game data from a finished PC build:
+`~/sotn/sotn-decomp/build/linux-static/data` (set `SOTN_WEB_DATA` for another
+folder). It listens on localhost only.
+
+```sh
+python3 tools/web/serve.py 8137      # then open http://localhost:8137/
+```
+
+Page address options: `?args=--stage+no1` passes program options (the same
+options as the PC program). Without options the game starts at the title.
+
+### For an agent (Claude browser tools)
+
+`D:\git\dev\sotn-native\.claude\launch.json` holds the entry:
+
+```json
+{"version": "0.0.1", "configurations": [{
+  "name": "sotn-web", "runtimeExecutable": "wsl",
+  "runtimeArgs": ["-d", "Ubuntu-24.04", "--", "python3",
+                  "/home/xhr/sotn/sotn-web/tools/web/serve.py", "8137"],
+  "port": 8137}]}
+```
+
+1. `preview_start` with `name: "sotn-web"`. It opens `http://localhost:8137`.
+2. `navigate` to `http://localhost:8137/?args=--stage+no1` to start in a stage.
+3. Wait about 10 seconds. Then call the bridge with `javascript_tool`.
+4. Each `webdev` call returns a Promise. Write `await` in the tool text, or
+   wrap the text: `(async () => { ...; return result; })()`.
+
+The Claude browser pane is hidden most of the time. The game still runs
+there: the frame wait uses a timer next to `requestAnimationFrame`.
+
+## The bridge: `window.webdev`
+
+Coordinates: **screen px** are PS1 frame pixels (0,0 = top left of the 256x240
+frame; the wide view adds columns with x < 0 and x > 255). **Room px** = screen
+px + scroll. A **tile** is 16 px: `tx = roomX >> 4`. A **map cell** is one
+256x256 screen of the castle map.
+
+| Call | Result |
+|---|---|
+| `webdev.ready` | Promise: the game reached its first frame. |
+| `state()` | Stage, room layer, map cell, room cells, player (room px), scroll, HP, MP, hearts, `canWarp`, frame, cheats. |
+| `view()` | Where the picture is: `draw` (game px) and `present` (window px). |
+| `castle()` | `{stages: [[id, name]], rooms: [[stage, room, left, top, right, bottom]]}`: the room table of the castle map. |
+| `warp(stage, room, cx, cy)` | Warp. `stage`: a name (`"NO1"`) or a number. `room`: the room number of `castle()`. No `cx, cy`: the bottom left cell. Returns `{ok, error}`. |
+| `reloadRoom()` | Loads the room again at the same place. |
+| `ini.list()` / `ini.get(key)` / `ini.set(key, value)` | Every numeric key of `sotn.ini` with value, range, value names and help. `set` acts at once, as the port menu. `value`: a number or a value name. |
+| `cheat(name, on)` | `refill`, `invincible`, `walls`, `items`, `map`. |
+| `ent.list()` | Live entities: `slot, id, x, y` (screen px), `rx, ry` (room px), `params, hp, step, hit, ...`. |
+| `ent.move(slot, x, y)` | Moves an entity (slot 0: the player). Undo: `undo()`. |
+| `ent.spawn(id, x, y, params)` | A new stage entity of the loaded stage. Returns the slot, or -1. |
+| `ent.clone(slot, x, y)` / `ent.delete(slot)` | A fresh copy of an entity; delete an entity (slots 64 and up). |
+| `tile.get(bg, tx, ty)` / `tile.set(bg, tx, ty, tile)` | A cell of the room layer. `bg` 0: foreground, 1: first background layer. `set` returns the tile before. The collision follows the tile. |
+| `tile.room()` / `tile.gfx()` | The layers with their tile tables, and the tile pixels with all palettes (bytes; formats in src/pc/editor_net.c). |
+| `layers()` / `layers({hide: mask})` | The layer list; hide layers. |
+| `undo()` | Takes back the last tile or entity edit. 1: done, 0: nothing, -1: the edit is in another room. |
+| `patch.get()` / `patch.load(p)` / `patch.clear()` / `patch.export()` | The room patch (below). `export` writes a file through the dev server. |
+| `pause()` / `resume()` / `step(n)` / `frame(n)` | Pause; run; run `n` frames and stay paused; wait for a frame. |
+| `screenshot(scale)` | The picture as a PNG data URL. Works while paused. |
+| `pad(seq)` / `press(name, frames)` / `key(code, ms)` | Input: `"0x40:10,0:1"` = pad word : frames; a PS1 button name (`cross`, `start`, `right`, ...); a keyboard key (`"F2"`, `"KeyX"`). |
+| `record.start()` / `record.stop()` | Records the pad of each frame. `stop` returns a `pad(seq)` text. |
+| `http(method, url, body)` | Any route of the in-game editor server (src/pc/editor_net.c): `/equip`, `/vram.bin`, `/sub`, ... |
+| `annotations.list()` / `.take()` / `.resolve(id, comment)` | The owner's notes (below). |
+| `log` | The program's log lines. |
+
+Calls run between two frames. They also run while the game is paused.
+
+### Worked examples
+
+Each block is the text of one `javascript_tool` call.
+
+**1. Warp to NO1 room 10**
+
+```js
+(async () => {
+  const r = await webdev.warp('NO1', 10);
+  await webdev.frame(webdev.module.sotn.frame + 120);
+  const s = await webdev.state();
+  return { r, stage: s.name, cell: s.cell, layer: s.layer };
+})()
+```
+
+`warp` refuses while the game is busy (`state().canWarp` is false, with
+`reason`). Wait some frames and try again.
+
+**2. Toggle `room_fill` and take a screenshot**
+
+```js
+(async () => {
+  const now = await webdev.ini.get('room_fill');
+  await webdev.ini.set('room_fill', now ? 0 : 1);
+  await webdev.frame(webdev.module.sotn.frame + 30);
+  return (await webdev.screenshot(0.5)).length;   // or return the data URL
+})()
+```
+
+To look at the picture, use the `computer` tool with `action: "screenshot"`.
+
+**3. Move an entity**
+
+```js
+(async () => {
+  const list = await webdev.ent.list();
+  const e = list.find((x) => x.slot >= 64 && x.x > 0 && x.x < 256);
+  await webdev.ent.move(e.slot, e.x - 16, e.y);
+  return { slot: e.slot, id: e.id, from: [e.x, e.y] };
+})()
+```
+
+The page draws a line from the old place to the new place and lights the
+**Undo edit** button. `await webdev.undo()` moves the entity back.
+
+**4. Swap a tile**
+
+```js
+(async () => {
+  const s = await webdev.state();
+  const tx = (s.player[0] >> 4) + 2, ty = (s.player[1] >> 4) - 2;
+  const floor = await webdev.tile.get(0, tx, ty + 3);
+  const before = await webdev.tile.set(0, tx, ty, floor);
+  return { tx, ty, before, now: floor };
+})()
+```
+
+**5. Export the patch**
+
+```js
+(async () => {
+  const r = await webdev.patch.export();
+  return { file: r.file, tiles: r.patch.tiles.length, moves: r.patch.entities.length };
+})()
+```
+
+The file lands in `D:\git\dev\sotn-native\research\web\patches\<time>.json`.
+
+## The room patch file
+
+Format `sotn-room-patch`, version 1:
+
+```json
+{"format": "sotn-room-patch", "version": 1,
+ "tiles": [[1, 10, 0, 10, 22, 1186, 1167]],
+ "entities": [{"stage": 1, "name": "NO1", "layer": 10, "id": 1, "params": 20481,
+               "from": [192, 303], "to": [222, 283]}]}
+```
+
+- A `tiles` row: `[stage, layer, bg, tx, ty, tile, was]`. `stage` is the stage
+  number, `layer` the room layer number of `state().layer`, `was` the stock
+  tile. A cell that does not hold `was` is left alone.
+- **Every build loads `room_patch.json`** from the folder of `sotn.ini`
+  (src/pc/room_patch.c) and applies the `tiles` rows when the room loads. To
+  make a browser edit permanent, copy the exported file to that name.
+- `entities` rows are a record of the moves (room px). No build applies them
+  yet: entity places live in the stage layout tables.
+- A stitched room (`room_stitch`) takes no tile edits.
+- The apron patch (`apron/<STAGE>.txt`, graphics around a room) is another
+  file. `webdev.http('GET', '/patch')` and `POST /patch` read and write it.
+
+## The page
+
+- **Bar**: Pause (F6), Step (F7), Fullscreen, Screenshot, Annotate (F8), Undo
+  edit, Panel.
+- **Settings**: the rows of the port menu (`data/menu/menu_default.json`) that
+  are `sotn.ini` keys, as sliders and lists, then all other keys.
+- **Map**: the castle map of the room table. Click a cell to warp.
+- **Tiles**: the tile set of the room. Choose a tile, press Paint, draw on the
+  game picture. Pick takes a tile from the picture. Export changes writes the
+  patch file.
+- **Entities**: the live list. Select a row; Move, Clone, Delete, Spawn.
+- **Pad**: the controller cursor and the input recorder.
+- Keyboard and controller go to the game as in the PC build. Click the
+  picture first.
+
+The developer castle map of the branch `castlemap` (F2 in the game, see
+docs/CASTLEMAP.md there) is game code. After a merge it is in the browser
+build with no extra work: `await webdev.key('F2')` opens it. The Map tab and
+that map use the same room table and the same warp function (`Cheat_Warp`).
+
+## Notes from the owner to Claude
+
+```mermaid
+sequenceDiagram
+  participant O as Owner
+  participant P as Page
+  participant S as serve.py
+  participant C as Claude
+  O->>P: Annotate (F8), mark a place, type a note, Send
+  P->>S: POST /inbox {json, png}
+  S->>S: research/web/inbox/<time>.json + .png
+  C->>P: webdev.annotations.take()
+  C->>P: webdev.ent.move / tile.set / ini.set ...
+  P->>O: highlight of the change, Undo edit
+  C->>P: webdev.annotations.resolve(id, "what I did")
+  P->>O: green pin, the answer in the Notes tab
+```
+
+1. The owner presses **Annotate** (F8, or the pad button of the Pad tab).
+   A click marks a spot. A drag draws a freehand line. With Shift, or the box
+   in the Notes tab, a drag draws a rectangle.
+2. The game pauses. The page shows what is under the mark. The owner types the
+   note (the microphone button dictates in Ukrainian where the browser has
+   speech recognition) and presses **Send**.
+3. The note is saved in
+   `D:\git\dev\sotn-native\research\web\inbox\<time>.json` with the picture
+   `<time>.png` (the game picture with the mark, cut around it). A numbered pin
+   stays on the picture at that place of the room.
+
+A note holds: `id`, `status` (`open` or `done`), `note`, `stage`, `name`,
+`layer`, `mapCell`, `roomCells`, `player`, `scroll`, `mark` (`kind`, `screen`
+box, `room` centre, `roomBox`), `tile` (`tx, ty`, `fg` and `bg` tile, `box` of
+tiles), `entities` under the mark (as `ent.list()`), `settings` (every
+`sotn.ini` key), `file`.
+
+How an agent works with the notes:
+
+```js
+// 1. read the new notes (each note is handed out one time)
+await webdev.annotations.take()
+// 2. look at the picture of a note: Read
+//    D:\git\dev\sotn-native\research\web\inbox\<file>.png
+// 3. make the change through the bridge; the page highlights it
+await webdev.ent.move(65, 176, 55)
+// 4. answer; the pin turns green and the owner reads the answer
+await webdev.annotations.resolve(1, 'Moved the candle 16 px left.')
+```
+
+Without a page, read the `.json` files of the inbox folder directly. A change
+that must stay goes into the source or into a patch file; the bridge change
+lives until the page reloads.
+
+**Controller cursor** (Pad tab): the toggle button (default: left stick
+press) shows a pointer and pauses the game. The left stick moves the pointer,
+the south button clicks, the north button turns Annotate on. The button
+numbers are settings of the Pad tab.
+
+## Limits
+
+- No sound check was made by ear. The audio device opens (`driver emscripten`).
+- `ent.spawn` starts an entity through the stage's update table. An id that
+  needs data from the room layout can misbehave.
+- The bg layer paint assumes that the bg layer scrolls with the fg layer.
+- Saves and `sotn.ini` are lost at a page reload.
+- The old editor pages (`/editor/`, tools/editor) are served, but their
+  requests are not wired to the bridge. `webdev.http` reaches the same routes.
