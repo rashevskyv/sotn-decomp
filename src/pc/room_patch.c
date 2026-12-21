@@ -95,6 +95,7 @@ static struct {
     u16 id, params;
     s16 x, y;
     bool known;
+    bool fresh; // x, y: the place of the list entry (the page did not move it)
 } s_org[SLOTS];
 
 static u16* Cell(int bg, int tx, int ty) {
@@ -599,7 +600,7 @@ void RoomPatch_OnLayoutEntity(int slot, const u16* e) {
     if (slot < 0 || slot >= SLOTS) {
         return;
     }
-    s_org[slot].known = e != NULL;
+    s_org[slot].known = s_org[slot].fresh = e != NULL;
     if (e) {
         s_org[slot].id = e[2] & 0x3FF, s_org[slot].params = e[4];
         s_org[slot].x = e[0], s_org[slot].y = e[1];
@@ -629,18 +630,20 @@ int RoomPatch_EntEdit(int op, int slot, int id, int nx, int ny, int to) {
                              ny >= g_Tilemap.vSize * 256)) {
         return 0; // the lists would leave the row out
     }
-    // The row of this entity, if any: its entity is at the row's new place
-    // (the page moved it), or it came from the entry that the lists hold for
-    // the row (lx, ly: the room loaded again, or the game made the entity
-    // again from the list, at the place that the list still has). Twin rows
-    // are the same room: the first one.
+    // The row of this entity, if any. The page moved the entity: it is at
+    // the row's new place (nx, ny). The game made it from the list (the room
+    // loaded, or it came back into view): it is at the place of the entry
+    // that the lists hold for the row (lx, ly). Not both: a moved entity can
+    // stand on the stock place of another one. Twin rows are the same room:
+    // the first one.
     for (i = 0; i < s_entCount; i++) {
         const Ent* e = &s_ents[i];
         if (EntHere(e) && e->id == s_org[slot].id &&
             e->params == s_org[slot].params &&
-            ((e->op != ENT_DELETE && e->nx == s_org[slot].x &&
-              e->ny == s_org[slot].y) ||
-             (e->lx == s_org[slot].x && e->ly == s_org[slot].y))) {
+            (s_org[slot].fresh
+                 ? e->lx == s_org[slot].x && e->ly == s_org[slot].y
+                 : e->op != ENT_DELETE && e->nx == s_org[slot].x &&
+                       e->ny == s_org[slot].y)) {
             r = &s_ents[i];
             break;
         }
@@ -671,7 +674,7 @@ int RoomPatch_EntEdit(int op, int slot, int id, int nx, int ny, int to) {
     if (op == ENT_ADD) {
         r->op = ENT_ADD, r->nx = nx, r->ny = ny;
         s_org[to] = s_org[slot];
-        s_org[to].x = nx, s_org[to].y = ny;
+        s_org[to].x = nx, s_org[to].y = ny, s_org[to].fresh = false;
         return 1;
     }
     if (op == ENT_DELETE) {
@@ -681,7 +684,7 @@ int RoomPatch_EntEdit(int op, int slot, int id, int nx, int ny, int to) {
         r->ny = r->op == ENT_MOVE ? r->y : 0;
     } else {
         r->nx = nx, r->ny = ny;
-        s_org[slot].x = nx, s_org[slot].y = ny;
+        s_org[slot].x = nx, s_org[slot].y = ny, s_org[slot].fresh = false;
     }
     if (r->op == ENT_MOVE && r->nx == r->x && r->ny == r->y) {
         // back in its place (or a deleted copy): no edit

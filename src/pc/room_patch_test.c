@@ -597,6 +597,24 @@ static void TestEntRespawn(void) {
     assert(RoomPatch_EntEdit(ENT_MOVE, 70, 10, 512, 0, 0) == 0);
     assert(RoomPatch_EntEdit(ENT_MOVE, 70, 10, 0, 512, 0) == 0);
 
+    // C (the same id and params as A) moved onto the stock place of A, which
+    // went away: C's second move changes C's row, not A's
+    Room(0);
+    Lists();
+    RoomPatch_OnLayoutEntity(70, &s_h[1 * REC]); // A
+    RoomPatch_OnLayoutEntity(71, &s_h[3 * REC]); // C
+    assert(RoomPatch_EntEdit(ENT_MOVE, 70, 10, 300, 300, 0) == 1);
+    assert(RoomPatch_EntEdit(ENT_MOVE, 71, 10, 100, 300, 0) == 1);
+    assert(RoomPatch_EntEdit(ENT_MOVE, 71, 10, 150, 150, 0) == 1);
+    assert(RoomPatch_EntCount() == 2 && KeysUnique());
+    assert(strstr(RoomPatch_Json(), "\"entities\":[[1,0,0,10,5,100,300,300,300],"
+                                    "[1,0,0,10,5,400,200,150,150]]"));
+    // the game makes C again from the list (its place there: 400,200)
+    RoomPatch_OnLayoutEntity(71, &s_h[3 * REC]);
+    assert(RoomPatch_EntEdit(ENT_MOVE, 71, 10, 160, 160, 0) == 1);
+    assert(RoomPatch_EntCount() == 2 && KeysUnique());
+    assert(strstr(RoomPatch_Json(), "[1,0,0,10,5,400,200,160,160]]"));
+
     // deleted, made again, copied: one copy row, the delete row is gone
     Room(0);
     Lists();
