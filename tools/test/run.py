@@ -418,6 +418,54 @@ def t_edge_fill_table(_o):
     return result.stdout.strip()
 
 
+def host_cc():
+    cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    if not cc:
+        raise Skip("no C compiler")
+    return cc
+
+
+def build_and_run(cmd_after_cc, exe_name, args=(), env=None):
+    """Compile one host test in a temp folder and run it; the output of the run."""
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = os.path.join(tmp, exe_name)
+        r = sh([host_cc(), *cmd_after_cc, "-o", exe], cwd=REPO)
+        assert r.returncode == 0, "compile: " + r.stderr[-1500:]
+        r = sh([exe, *args], cwd=REPO, env=env)
+        assert r.returncode == 0, (r.stdout + r.stderr)[-1500:]
+        return r.stdout.strip().splitlines()[-1] if r.stdout.strip() else ""
+
+
+def t_edge_fill_rows(_o):
+    """room_edge 3 table: classes valid, keys unique (no overlapping bands), each row found."""
+    return build_and_run(["-std=c99", "-Iinclude", "-Isrc/pc", "src/pc/edge_fill_test.c"], "edge_fill_test")
+
+
+def t_rumble_tables(_o):
+    """Rumble texture bytes decode, tap trains fit their 64 frame mask, the hum ignores textures."""
+    return build_and_run(["-std=c99", "-Wall", "-Iinclude", "src/pc/rumble_table_test.c",
+                          "src/pc/sound_settings.c", "-lm"], "rumble_table_test")
+
+
+def t_room_stitch(_o):
+    """room_stitch.c on the extracted stages (pair scan) and the stitch_pairs.json parser (fuzz)."""
+    psyz = Path(REPO) / "tools" / "psyz" / "psyz" / "include"
+    if not psyz.is_dir():
+        raise Skip("tools/psyz is not checked out")
+    if not (Path(REPO) / "assets" / "st" / "no3").is_dir():
+        raise Skip("assets/st is not extracted")
+    base = ["-std=gnu17", "-w", "-DPLATFORM_PSYZ", "-D_internal_version_us", "-D__psyz", "-Iinclude",
+            "-Isrc/dra", "-Isrc/pc", "-I", str(psyz), "src/pc/room_stitch_test.c"]
+    env = dict(os.environ, ASAN_OPTIONS="detect_leaks=0")  # the scan leaks its tables on purpose
+    try:  # the parser is fed hostile text: look for reads past the end when the compiler can
+        return build_and_run(base + ["-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all"],
+                             "room_stitch_test", ["src/dra/5087C.c", "assets/st"], env)
+    except AssertionError as e:
+        if "compile:" not in str(e):
+            raise
+    return build_and_run(base, "room_stitch_test", ["src/dra/5087C.c", "assets/st"])
+
+
 def t_ini_defaults_json(_o):
     """tools/menu_editor/ini_defaults.json (the keys a menu.json "defaults" section can set, for
     the menu editor) is current with src/pc/ini_keys.h and src/pc/ini_keys.c."""
@@ -1839,7 +1887,7 @@ def t_ost_map(_o):
     assert r.returncode == 0, (r.stdout + r.stderr)[-1200:]
 
 
-OFFLINE = [t_room_music, t_spanish_gameover_assets,t_small_save_width, t_lang_selftest, t_cheat_save, t_saturn_maria_fidelity, t_saturn_sym_case, t_saturn_assets, t_wide_maths, t_room_stitch_rank, t_full_map, t_map_hints, t_music_bar, t_audio_swap, t_audio_mix, t_hwtest, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_ftp_server, t_sfx_rumble, t_equip_sort, t_music_hall_layout, t_minimap, t_ini_docs, t_edge_fill_table, t_ini_defaults_json, t_ini_round_trip,
+OFFLINE = [t_room_music, t_spanish_gameover_assets,t_small_save_width, t_lang_selftest, t_cheat_save, t_saturn_maria_fidelity, t_saturn_sym_case, t_saturn_assets, t_wide_maths, t_room_stitch_rank, t_full_map, t_map_hints, t_music_bar, t_audio_swap, t_audio_mix, t_hwtest, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_ftp_server, t_sfx_rumble, t_equip_sort, t_music_hall_layout, t_minimap, t_ini_docs, t_edge_fill_table, t_edge_fill_rows, t_rumble_tables, t_ini_defaults_json, t_ini_round_trip,
            t_full_map_clip, t_saturn_balance, t_move_stats, t_menu_dump, t_menu_json_unit, t_menu_json_default, t_menu_json_broken, t_menu_json_defaults,
            t_stitch_editor, t_menu_editor, t_menu_editor_artifact, t_menu_editor_preview, t_menu_json_items, t_menu_json_custom, t_menu_lang_unit, t_menu_lang, t_menu_width, t_prim_alloc, t_dialogue_pad, t_script_tables, t_hd_names, t_hd_parity,
            t_stock_guard_selftest, t_no_stock_in_git, t_pcdata_runs, t_ring_decode, t_ring_decode_browser, t_ringview, t_ost_map, t_room_stitch]
