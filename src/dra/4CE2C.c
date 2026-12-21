@@ -200,7 +200,8 @@ static bool BossRoom(void) {
 // side 0 (left), 1 (right): that side is a room edge, not a camera lock
 // inside the room (a lock side keeps the old fill and vignette).
 #define EDGE_FADE 8
-// room_edge of this frame (RenderTilemap): 0 on a Saturn stage (no
+// room_edge of this frame (RenderTilemap; Wide_EdgeMode: room_fill makes
+// it 3 in a room one map cell wide): 0 on a Saturn stage (no
 // ApronPass under the strips) and in the ST0 throne (its own sides)
 static s32 s_EdgeMode;
 static s32 RoomEdgeSide(s32 side) {
@@ -408,6 +409,15 @@ static void ApronPass(TilemapRenderer* r, SPRT_16* sp16, s32 bg, u16* layout,
                 "%d right\n",
                 g_LastRoom.stage, g_LastRoom.room, s_NextCells[0],
                 s_NextCells[1]);
+        if (s_EdgeMode == 3) { // the table class of each map row, top first
+            fprintf(stderr, "[preview] fill %s room %d, %d rows, L/R:",
+                    g_StageModule, g_LastRoom.room, g_Tilemap.vSize);
+            for (i = 0; i < g_Tilemap.vSize && i < EDGE_BANDS; i++) {
+                fprintf(
+                    stderr, " %d/%d", s_FillClass[0][i], s_FillClass[1][i]);
+            }
+            fprintf(stderr, "\n");
+        }
     }
 }
 
@@ -803,7 +813,8 @@ void RenderTilemap(void) {
     SPRT_16* sp16 = &_sp16;
     TilemapRenderer* r = &_r;
 
-    s_EdgeMode = throne ? 0 : CLAMP(g_RoomEdge, 0, 3);
+    s_EdgeMode =
+        throne ? 0 : Wide_EdgeMode(g_RoomEdge, g_RoomFill, g_Tilemap.hSize);
     EdgeFillBands();
     if (g_PcStageLayerRenderer != NULL && g_PcStageLayerRenderer()) {
         s_EdgeMode = 0;

@@ -11,7 +11,6 @@ top	exit_game	Exit game	-	Quit the game. Press twice.
 top	close	Close	-	Close this menu.
 display	scale	Scale	< Max	Pixel size of the picture. Max fills the screen.
 display	aspect	Aspect	< Auto >	Shape of the picture inside the window.
-display	room_edge	Room edges	< Black >	What fills the sides of a narrow room.
 display	hd_textures	HD textures	< On >	PNG texture packs. Applies at the next start.
 display	back	Back	-	Go back one page.
 language	language	Language	< English >	Game language. Applies at the next start.
@@ -41,6 +40,9 @@ qol	dialogue_skip	Dialogue skip	< On >	Start skips scene. Action button advances
 qol	minimap	Minimap	< On >	Show explored rooms in the corner.
 qol	show_loading_text	Loading text	< Off >	Show Now Loading while a stage loads.
 qol	music_source	Music	  Original No files	Disc music or enhanced music files. Details in README.
+qol	room_fill	Room fill	< Off >	Next rooms beside a room one cell wide.
+qol	room_edge	Room edges	< Black >	What fills the sides of a narrow room.
+qol	room_stitch	Room stitch	< Off >	Adjacent rooms play as one wide room. A test.
 qol	back	Back	-	Go back one page.
 cheats	cheat_refill	God mode	< Off >	MP, HP and hearts always full. A save keeps them.
 cheats	cheat_invincible	No damage	< Off >	Acts at once. You can turn it off here.
@@ -53,7 +55,6 @@ cheats	cheat_teleport	Teleport	-	Go to a chosen room of the castle.
 cheats	back	Back	-	Go back one page.
 developer	editor	Server	< Off >	Server for the tile editor and the recordings viewer.
 developer	ftp_server	FTP server	< On >	Files over FTP, no password.
-developer	room_stitch	Room stitch	< Off >	Adjacent rooms play as one wide room. A test.
 developer	cat_overlays	Overlays	-	Pictures and numbers over the game.
 developer	cat_balance	Balance	-	PS1 or Saturn rules, one by one.
 developer	cat_vibration	Vibration	-	Strength and sides of the vibration.
@@ -110,7 +111,6 @@ title_options	cat_title_cheats	Cheats	-	'On' stays. 'Session' lasts until restar
 title_options	back	Back	-	Go back one page.
 title_image	scale	Scale	< Max	Pixel size of the picture. Max fills the screen.
 title_image	aspect	Aspect	< Auto >	Shape of the picture inside the window.
-title_image	room_edge	Room edges	< Black >	What fills the sides of a narrow room.
 title_image	hd_textures	HD textures	< On >	PNG texture packs. Applies at the next start.
 title_image	menu_fill_screen	Menu fill	< On >	Pause menus fill a wide screen.
 title_image	back	Back	-	Go back one page.
@@ -138,6 +138,9 @@ title_improvements	skip_cd_rooms	Skip CD rooms	< On >	A CD loading corridor is s
 title_improvements	warp_map	Warp map	< On >	A warp portal shows a map to pick the room.
 title_improvements	minimap	Minimap	< On >	Show explored rooms in the corner.
 title_improvements	music_source	Music	  Original No files	Disc music or enhanced music files. Details in README.
+title_improvements	room_fill	Room fill	< Off >	Next rooms beside a room one cell wide.
+title_improvements	room_edge	Room edges	< Black >	What fills the sides of a narrow room.
+title_improvements	room_stitch	Room stitch	< Off >	Adjacent rooms play as one wide room. A test.
 title_improvements	back	Back	-	Go back one page.
 title_cheats	cheat_invincible	No damage	< Off >	Acts at once. You can turn it off here.
 title_cheats	cheat_refill	God mode	< Off >	MP, HP and hearts always full. A save keeps them.

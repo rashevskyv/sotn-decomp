@@ -3945,7 +3945,9 @@ static void ValJpCards(char* line, int it) {
                                          : "Japanese");
 }
 
-// room_edge: words 182..185 (ua_port.json, es_port.json)
+// room_edge: words 182..185 (ua_port.json, es_port.json). The row room_fill
+// (words 186, 187) is a plain toggle: on, a room one map cell wide draws as
+// room_edge 3 whatever this row says (wide.h Wide_EdgeMode).
 static void ValRoomEdge(char* line, int it) {
     (void)it;
     AddValue(line,
@@ -3959,8 +3961,11 @@ static void ValRoomEdge(char* line, int it) {
                                : "Black");
 }
 
-// room stitch is read when a stage loads; word 263 (ua_port.json,
-// es_port.json): the pairs of the list
+// room stitch is read when a stage loads. A change here loads the stage
+// again when the menu closes (cheats.c Cheat_OnFrame, wide.h
+// Wide_StitchReload); where that reload is refused (a boss room, a scene)
+// the value waits for the next stage, and the row says so. Word 263
+// (ua_port.json, es_port.json): the pairs of the list
 static void ValStitch(char* line, int it) {
     (void)it;
     AddValue(line,
@@ -5520,6 +5525,7 @@ int g_SkipCdRooms = INI_DEFAULT_skip_cd_rooms;
 int g_ShowLoadingText = INI_DEFAULT_show_loading_text;
 int g_RoomEdgeFade = INI_DEFAULT_room_edge_fade;
 int g_RoomEdge = INI_DEFAULT_room_edge;
+int g_RoomFill = INI_DEFAULT_room_fill;
 int g_ElevatorFront = INI_DEFAULT_elevator_front_ornaments;
 int g_HudLiquidSim = INI_DEFAULT_hud_liquid_motion;
 u32 g_ElevatorOrnTimer;                       // the elevator entity, game.h

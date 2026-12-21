@@ -75,6 +75,8 @@
  "aspect.help": "Forma de la imagen en la ventana.",
  "room_edge": "Bordes de sala",
  "room_edge.help": "Lados de una sala estrecha.",
+ "room_fill": "Rellenado",
+ "room_fill.help": "Salas vecinas a los lados.",
  "fullscreen": "Pantalla completa",
  "fullscreen.help": "Ventana o completa. También F11.",
  "menu_fill_screen": "Menú panorámico",

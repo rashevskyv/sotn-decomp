@@ -1270,8 +1270,12 @@ extern int g_RoomEdgeFade;
 // columns mirrored into the side strips, darkened; 2 the next room there
 // where it shares the tile set, else as 1; 3 the next room undarkened where
 // a table says its art joins (edge_fill_table.h), else as 1 (4CE2C.c, port
-// menu Display).
+// menu Improvements).
 extern int g_RoomEdge;
+// sotn.ini room_fill = 1: a room one map cell wide (any height) draws as
+// room_edge 3, whatever room_edge says; a wider room keeps room_edge
+// (wide.h Wide_EdgeMode). 0 (default): room_edge alone decides.
+extern int g_RoomFill;
 // sotn.ini elevator_front_ornaments = 1 (default): the gold lattice tiles
 // around the NZ0 elevator shaft draw in front of the elevator, its chain and
 // the player (4CE2C.c). The elevator entity stamps g_ElevatorOrnTimer each

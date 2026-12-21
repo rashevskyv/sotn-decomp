@@ -269,6 +269,37 @@ static inline int Wide_EdgeFadeIn(int d, int level) {
     return 255 - (255 - d) * level / ROOM_EDGE_FADE;
 }
 
+// The edge mode of a room h_size map cells wide (4CE2C.c s_EdgeMode), from
+// sotn.ini room_edge (0..3) and room_fill (0, 1). room_fill = 1 wins in a
+// room one cell wide: mode 3 there, of any height. Every other room, and
+// room_fill = 0, keep room_edge. So room_fill never changes a wide room.
+static inline int Wide_EdgeMode(int room_edge, int room_fill, int h_size) {
+    room_edge = room_edge < 0 ? 0 : room_edge > 3 ? 3 : room_edge;
+    return room_fill && h_size == 1 ? 3 : room_edge;
+}
+
+// The live reload after a change of room_stitch in the port menu (cheats.c
+// Cheat_OnFrame calls this on every frame). The stage reads room_stitch
+// when it loads: used is the value the loaded stage took (-1: no stage
+// yet), value the setting now. menu_open: the port menu is up. play: a
+// frame of normal play. *ask keeps that the menu was open. Returns 1 once:
+// on the first play frame after the menu closed, if value is not used. So
+// a change put back in the menu gives no reload, and a reload that the
+// game then refuses (a boss room, a save room) is not tried again: the
+// next stage load takes the value.
+static inline int Wide_StitchReload(
+    int* ask, int menu_open, int play, int value, int used) {
+    if (menu_open) {
+        *ask = 1;
+        return 0;
+    }
+    if (!*ask || !play) {
+        return 0;
+    }
+    *ask = 0;
+    return used >= 0 && value != used;
+}
+
 // room_edge 3 (seamless neighbours, edge_fill_table.h): the strip of each
 // map row band of a room one cell wide has the class of its table row.
 #define ROOM_EDGE_NEAR_DARK 102   // 40%: a NEAR next room after the feather
