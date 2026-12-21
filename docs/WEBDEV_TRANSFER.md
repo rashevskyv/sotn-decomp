@@ -87,7 +87,14 @@ apply after them. The keys of the second table (`was`; `id, params, x, y`)
 mean the room after the built-in rows.
 
 `sotn.ini` key `room_patch_builtin` (default 1): 0 turns the built-in rows
-off. The file `room_patch.json` applies in both cases.
+off. The file `room_patch.json` applies in both cases. The build reads the
+key once at start: the built-in tiles are written into the loaded layer, so
+a change at run time (`ini.set`, the port menu) acts after a restart.
+
+An export names the built-in rows it was made on: `"base"` is a number (0:
+none). `gen_room_patch.py --add` takes a file only when its `"base"` is the
+number of the rows now in `data/patches/`; else it says so and changes
+nothing. Export again from a build of the current patches.
 
 ## Channel (a): the runtime file
 
@@ -165,7 +172,7 @@ The change goes through the normal pipeline: a branch, a review, a build.
 | `ent.move` | op 0 | the entry moves to where the entity was put |
 | `ent.clone` | op 1 | |
 | `ent.delete` | op 2 | |
-| `undo()` | takes the row back | |
+| `undo()` | takes the row back | tile, move, clone; not `ent.delete` (it has no undo); no undo of an entity edit from before a room reload |
 | `ent.spawn` | none | live only |
 | `ini.set` | none | channel (c) for a new default |
 
@@ -178,7 +185,7 @@ live entity at once; the list changes at the next load of the room
 
 | File | Use |
 |---|---|
-| `src/pc/room_patch.c` | reader, tile and entity rows, hash |
+| `src/pc/room_patch.c` | reader, tile and entity rows, hash, `"base"` |
 | `src/pc/room_patch_builtin.h` | generated built-in rows |
 | `tools/gen_room_patch.py` | check, `--add`, header |
 | `data/patches/` | approved patches, one per stage |
@@ -200,4 +207,4 @@ live entity at once; the list changes at the next load of the room
 - `room_patch.json` applies on top of the built-in rows. It does not replace
   them. A row of an old file stops applying when a later build gets a
   built-in row for the same cell or entry: its key (`was`; `x, y`) then
-  matches nothing. Set `room_patch_builtin` to 0 to use such a file.
+  matches nothing. Set `room_patch_builtin` to 0 (and restart) to use such a file.

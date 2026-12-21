@@ -12,7 +12,8 @@ move or delete row for an entity entry.
   gen_room_patch.py --check    exit 1 if the header is old or a patch is bad
   gen_room_patch.py --add F    put the rows of F, a per-stage export of the
                                browser page, into data/patches/<stage>.json
-                               (made on top of the rows that are there)
+                               (made on top of the rows that are there; its
+                               "base" must be the hash of those rows)
   --src DIR, --out FILE        other folders (the tests)
 """
 import argparse
@@ -27,6 +28,7 @@ OUT = ROOT / "src/pc/room_patch_builtin.h"
 FORMAT, VERSION = "sotn-room-patch", 2
 MAX_TILES, MAX_ENTS = 4096, 1024  # the lists of room_patch.c
 MOVE, ADD, DELETE = 0, 1, 2
+GONE = -1  # compose(): a row that an add row took away
 # the highest value of each number of a row (the lowest is 0; id: 1)
 TILE_MAX = (0x7FFF, 0x7FFF, 1, 0x7FFF, 0x7FFF, 0xFFFF, 0xFFFF)
 ENT_MAX = (0x7FFF, 0x7FFF, DELETE, 0x3FF, 0xFFFF, 0x7FFF, 0x7FFF, 0x7FFF, 0x7FFF)
@@ -72,6 +74,8 @@ def validate(p):
         e.append("over %d tile rows or %d entity rows" % (MAX_TILES, MAX_ENTS))
     if any(r[3] == 0 for r in ents):
         e.append("an entity id is 1 or more")
+    if "base" in p and not (type(p["base"]) is int and 0 <= p["base"] <= 0xFFFFFFFF):
+        e.append('"base" is a number of 32 bits')
     if "name" in p:
         if not (isinstance(p["name"], str) and re.fullmatch(r"[A-Z0-9_]{2,8}", p["name"])):
             e.append('"name" is a stage name: 2 to 8 of A-Z, 0-9, _')
@@ -95,21 +99,53 @@ def compose(base, add):
             raise ValueError("tile row %r was not made on top of %r" % (r, old))
         tiles[tuple(r[:5])] = r[:6] + [old[6] if old else r[6]]
     ents = [list(r) for r in base["entities"]]
+    # The keys of every add row mean the room after the base rows (as
+    # ApplyEnts reads them): look them up in this snapshot, not in the rows
+    # that the add rows change on the way. (row, op, place after the row)
+    snap = [(b, b[2], b[7:]) for b in ents]
     for r in add["entities"]:
-        # the base row that put an entry where this row finds it
-        old = next((b for b in ents if b[2] != DELETE and b[:2] + b[3:5] + b[7:] == r[:2] + r[3:7]), None)
+        key = r[:2] + r[3:7]
+        # the base row that put an entry where this row finds it; a copy may
+        # also take a deleted entry (key: its stock place): the page moves an
+        # entity, copies it, then deletes the first one. Twins (the same key):
+        # the first row; they are the same room.
+        old = next((b for b, op, to in snap
+                    if b[:2] + b[3:5] + (b[5:7] if op == DELETE else to) == key
+                    and (op != DELETE or r[2] == ADD)), None)
         if old is None:
             ents.append(list(r))
         elif r[2] == ADD:  # a copy of a moved or added entry: of its stock entry
             ents.append(r[:5] + old[5:7] + r[7:])
+        elif old[2] in (DELETE, GONE):  # a row for an entry that an earlier row of add took away
+            pass
         elif r[2] == MOVE:
             old[7:] = r[7:]
         elif old[2] == ADD:  # delete of an added entry
-            ents.remove(old)
+            old[2] = GONE
         else:
             old[2], old[7:] = DELETE, [0, 0]
     return dict(base, tiles=[r for r in tiles.values() if r[5] != r[6]],
-                entities=[r for r in ents if r[2] != MOVE or r[5:7] != r[7:]])
+                entities=[r for r in ents if r[2] != GONE and (r[2] != MOVE or r[5:7] != r[7:])])
+
+
+def base_hash(patches):
+    """The number room_patch.c (BaseHash) makes of the built-in rows of these patches
+    (parsed json, in the order of render()); 0: no rows."""
+    def fnv(seed, fields):
+        h = seed
+        for f in fields:
+            h = ((h ^ f) * 16777619) & 0xFFFFFFFF
+        return h
+    total, seq, rows = 0, 0, 0
+    for p in patches:
+        for r in p["tiles"]:  # stage, layer, bg, tx, ty, tile, was
+            total += fnv(2166136261, r)
+            rows += 1
+        for r in p["entities"]:  # seed: the place among all entity rows
+            total += fnv(0x454E5453, [seq] + r)
+            seq += 1
+            rows += 1
+    return (total & 0xFFFFFFFF) | 1 if rows else 0
 
 
 def load(src):
@@ -157,7 +193,14 @@ def main():
             if faults:
                 raise ValueError("%s: %s" % (args.add, "; ".join(faults)))
             f = args.src / (add["name"].lower() + ".json")
-            new = compose(json.loads(f.read_text(encoding="utf-8")), add) if f.exists() else add
+            have = load(args.src)  # every patch is checked first: a bad one is named
+            if add.get("base", 0) != base_hash(have):
+                raise ValueError(
+                    "%s was made on other built-in rows (its base is %s, the patches in %s give %s): "
+                    "export again from a build of the current patches"
+                    % (args.add, add.get("base", "missing"), args.src, base_hash(have)))
+            new = compose(next(p for p in have if p["name"].lower() == f.stem), add) if f.exists() else add
+            new = {k: v for k, v in new.items() if k != "base"}  # a patch of data/patches/ means the stock room
             if validate(new):
                 raise ValueError("the result is bad: " + "; ".join(validate(new)))
             f.write_text(json.dumps(new, separators=(",", ":")).replace("],[", "],\n[")

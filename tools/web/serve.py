@@ -181,6 +181,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.reply(400, {"ok": False, "error": "not JSON"})
         if not isinstance(body, dict):
             return self.reply(400, {"ok": False, "error": "not a JSON object"})
+        unknown = set(body) - ({"format", "version", "base", "name", "tiles", "entities"}
+                               if route == "/patch" else {"json", "png"})
+        if unknown:
+            return self.reply(400, {"ok": False, "error": "unknown key: " + ", ".join(sorted(unknown))})
         note = body.get("json", {})
         png, data = body.get("png", ""), b""
         if not isinstance(note, dict) or not isinstance(png, str):

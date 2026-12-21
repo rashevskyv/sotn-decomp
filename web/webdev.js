@@ -181,11 +181,19 @@ const webdev = window.webdev = {
       }
       return true;
     }),
-    delete: (slot) => run(() => call('Web_EntDelete', 'number', ['number'], [slot]) !== 0),
+    delete: (slot) => run(() => {
+      const r = call('Web_EntDelete', 'number', ['number'], [slot]);
+      if (r && webdev.onEdit) { webdev.onEdit({ kind: 'delete', slot, kept: r === 2 }); }
+      return r !== 0;
+    }),
     spawn: (id, x, y, params) => run(() => call('Web_EntSpawn', 'number',
       ['number', 'number', 'number', 'number'], [id, x, y, params || 0])),
-    clone: (slot, x, y) => run(() => call('Web_EntClone', 'number',
-      ['number', 'number', 'number'], [slot, x, y])),
+    // returns the slot of the copy, -1: none (the C side adds 256: kept)
+    clone: (slot, x, y) => run(() => {
+      const r = call('Web_EntClone', 'number', ['number', 'number', 'number'], [slot, x, y]);
+      if (r >= 0 && webdev.onEdit) { webdev.onEdit({ kind: 'clone', slot, x, y, kept: r >= 256 }); }
+      return r >= 0 ? r & 255 : r;
+    }),
     hp: (slot, v) => run(() => request('POST', '/hp?' + qs({ slot, v })).code === 200),
   },
   player: {
@@ -225,25 +233,31 @@ const webdev = window.webdev = {
     load: (p) => run(() => call('Web_PatchLoad', 'number', ['string'],
       [typeof p === 'string' ? p : JSON.stringify(p)])),
     clear: () => run(() => { call('Web_PatchClear'); }),
-    // Writes through the dev server, into <out>/patches/: <time>.json with
-    // every row (a room_patch.json), and for each stage <time>-<stage>.json
-    // with its rows and its name (for tools/gen_room_patch.py --add).
+    // Writes through the dev server, into <out>/patches/: for each stage
+    // <time>-<stage>.json with its rows and its name (for
+    // tools/gen_room_patch.py --add), then <time>.json with every row (a
+    // room_patch.json). The full file is written only when every stage file
+    // is: else ok is false, error says "not saved" for it, and the stage
+    // files that went before stay in stageFiles.
     // Returns {ok, file, stageFiles, patch}; ok false: error has the fault.
     async export() {
       const p = await webdev.patch.get();
       const post = async (body) => (await fetch('/patch', { method: 'POST',
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
-      const r = Object.assign(await post(p), { patch: p, stageFiles: [] });
+      const r = { ok: true, patch: p, stageFiles: [] };
       if (!castle) { castle = await webdev.castle(); stageNames = castle.stages; }
       for (const id of new Set(p.tiles.concat(p.entities).map((row) => row[0]))) {
-        if (!r.ok) { break; }
         const hit = stageNames.find((s) => s[0] === id);
         const one = await post(Object.assign({}, p, { name: hit ? hit[1].toUpperCase() : 'ST' + id,
           tiles: p.tiles.filter((row) => row[0] === id),
           entities: p.entities.filter((row) => row[0] === id) }));
-        if (one.ok) { r.stageFiles.push(one.file); } else { Object.assign(r, one); }
+        if (!one.ok) {
+          return Object.assign(r, one, { ok: false, error: 'stage ' + id + ': ' + one.error +
+            ' (the full file is not saved)' });
+        }
+        r.stageFiles.push(one.file);
       }
-      return r;
+      return Object.assign(r, await post(p));
     },
   },
 

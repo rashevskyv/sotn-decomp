@@ -328,7 +328,9 @@ webdev.onEdit = (e) => {
       c.stroke();
       c.strokeRect(b[0] - 12 * k(), b[1] - 12 * k(), 24 * k(), 24 * k());
     } });
-    status(`Entity slot ${e.slot}: ${e.from} → ${e.x},${e.y}`);
+    status(`Entity slot ${e.slot}: ${e.from} → ${e.x},${e.y}${e.kept ? '' : ' (live only)'}`);
+  } else if (e.kind === 'delete' || e.kind === 'clone') {
+    status(`Entity slot ${e.slot}: ${e.kind}${e.kept ? '' : ' (live only: no patch row)'}`);
   } else { status('Undone'); }
   $('#b-undo').classList.add('flash');
   setTimeout(() => $('#b-undo').classList.remove('flash'), 1300);
@@ -700,7 +702,7 @@ $('#b-shot').onclick = async () => {
 $('#b-annot').onclick = () => setTool('annot');
 $('#b-undo').onclick = async () => {
   const r = await webdev.undo();
-  if (r <= 0) { status(r ? 'That edit belongs to another room: go there first.' : 'Nothing to undo.'); }
+  if (r <= 0) { status(r ? 'That edit belongs to another room (go there first) or to before a room reload (no undo).' : 'Nothing to undo.'); }
 };
 $('#b-panel').onclick = () => document.body.classList.toggle('nopanel');
 // Alt+1, 2, 3: the game owns the letters and the F keys

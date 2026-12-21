@@ -127,11 +127,11 @@ px + scroll. A **tile** is 16 px: `tx = roomX >> 4`. A **map cell** is one
 | `ent.list()` | Live entities: `slot, id, x, y` (screen px), `rx, ry` (room px), `params, hp, step, hit, ...`. |
 | `ent.move(slot, x, y)` | Moves an entity (slot 0: the player). Undo: `undo()`. |
 | `ent.spawn(id, x, y, params)` | A new stage entity of the loaded stage. Returns the slot, or -1. |
-| `ent.clone(slot, x, y)` / `ent.delete(slot)` | A fresh copy of an entity; delete an entity (slots 64 and up). |
+| `ent.clone(slot, x, y)` / `ent.delete(slot)` | A fresh copy of an entity (returns its slot); delete an entity (slots 64 and up). `onEdit` gets `kept`: false means live only (no patch row). |
 | `tile.get(bg, tx, ty)` / `tile.set(bg, tx, ty, tile)` | A cell of the room layer. `bg` 0: foreground, 1: first background layer. `set` returns the tile before. The collision follows the tile. |
 | `tile.room()` / `tile.gfx()` | The layers with their tile tables, and the tile pixels with all palettes (bytes; formats in src/pc/editor_net.c). |
 | `layers()` / `layers({hide: mask})` | The layer list; hide layers. |
-| `undo()` | Takes back the last tile or entity edit. 1: done, 0: nothing, -1: the edit is in another room. |
+| `undo()` | Takes back the last tile or entity edit. 1: done, 0: nothing, -1: the edit is in another room, or an entity edit from before a room reload (dropped). |
 | `patch.get()` / `patch.load(p)` / `patch.clear()` / `patch.export()` | The room patch (below). `export` writes a file through the dev server. |
 | `pause()` / `resume()` / `step(n)` / `frame(n)` | Pause; run; run `n` frames and stay paused; wait for a frame. |
 | `screenshot(scale)` | The picture as a PNG data URL. Works while paused. |

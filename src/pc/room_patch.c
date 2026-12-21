@@ -30,9 +30,12 @@
 // tools/gen_room_patch.py from data/patches/, sotn.ini room_patch_builtin)
 // and the rows of room_patch.json or of the browser page. The built-in rows
 // go first; the keys of the other rows (was; id, params, x, y) mean the room
-// after them. The stock room data is never written: the tile rows change the
-// loaded layer, the entity rows give InitRoomEntities a changed copy of the
-// lists. docs/WEBDEV_TRANSFER.md.
+// after them. The tile rows write into the loaded layer, which can be the
+// stock data in memory: the built-in tiles stay there until the stage loads
+// again. So sotn.ini room_patch_builtin is read once at start (RoomPatch_Load)
+// and a change at run time acts after a restart. The entity rows give
+// InitRoomEntities a changed copy of the lists and write nothing into the
+// stock lists. docs/WEBDEV_TRANSFER.md.
 //
 // A stitched room (room_stitch) has merged layers: no patch there.
 // The edits join the replay fingerprint (RoomPatch_Hash).
@@ -53,9 +56,13 @@ typedef struct {
     u16 id, params;
     s16 x, y, nx, ny;
     u8 op;
+    // The place of the entry of this row in the lists of the room on screen
+    // (RoomPatch_EntEdit finds the row of a new entity by it): -1: none.
+    s16 lx, ly;
 } Ent;
 
 int g_RoomPatchBuiltin = 1; // sotn.ini room_patch_builtin
+static int s_builtin = 1;   // its value at start: the built-in tiles cannot be taken back
 
 #ifndef ROOM_PATCH_BUILTIN_TILES // room_patch_test.c bakes its own rows
 #include "room_patch_builtin.h"
@@ -63,15 +70,15 @@ int g_RoomPatchBuiltin = 1; // sotn.ini room_patch_builtin
 #define T(stage, layer, bg, tx, ty, tile, was)                                 \
     {stage, layer, tx, ty, tile, was, bg},
 #define E(stage, layer, op, id, params, x, y, nx, ny)                          \
-    {stage, layer, id, params, x, y, nx, ny, op},
+    {stage, layer, id, params, x, y, nx, ny, op, -1, -1},
 // one more row at the end: a table may not be empty
 static const Edit s_baseEdits[] = {ROOM_PATCH_BUILTIN_TILES(T){0}};
 static const Ent s_baseEnts[] = {ROOM_PATCH_BUILTIN_ENTS(E){0}};
 #undef T
 #undef E
 #define ROWS(a) ((int)(sizeof(a) / sizeof(*(a))))
-#define BASE_EDITS (g_RoomPatchBuiltin ? ROWS(s_baseEdits) - 1 : 0)
-#define BASE_ENTS (g_RoomPatchBuiltin ? ROWS(s_baseEnts) - 1 : 0)
+#define BASE_EDITS (s_builtin ? ROWS(s_baseEdits) - 1 : 0)
+#define BASE_ENTS (s_builtin ? ROWS(s_baseEnts) - 1 : 0)
 
 #define MAX_EDITS 4096
 #define MAX_ENTS 1024
@@ -79,6 +86,7 @@ static Edit s_edits[MAX_EDITS];
 static Ent s_ents[MAX_ENTS];
 static int s_count, s_entCount;
 static int s_layer = -1; // the room layer on screen, -1: none or stitched
+static int s_loads;      // the lists of a room were made this many times
 // The list entry that made each live entity (its place: after all rows),
 // for RoomPatch_EntEdit. Forgotten when the rows change under the room
 // (RoomPatch_Parse, RoomPatch_Clear): the next load of the room sets it.
@@ -159,10 +167,11 @@ static void AddTile(const long* v) {
 static void AddEnt(const long* v) {
     if (s_entCount < MAX_ENTS && InRange(v[0], 0x7FFF) &&
         InRange(v[1], 0x7FFF) && InRange(v[2], ENT_DELETE) &&
-        InRange(v[3] - 1, 0x3FE) && InRange(v[4], 0xFFFF) &&
+        v[3] != 0 && InRange(v[3], 0x3FF) && InRange(v[4], 0xFFFF) &&
         InRange(v[5], 0x7FFF) && InRange(v[6], 0x7FFF) &&
         InRange(v[7], 0x7FFF) && InRange(v[8], 0x7FFF)) {
         Ent* e = &s_ents[s_entCount++];
+        e->lx = e->ly = -1;
         e->stage = v[0], e->layer = v[1], e->op = v[2];
         e->id = v[3], e->params = v[4];
         e->x = v[5], e->y = v[6], e->nx = v[7], e->ny = v[8];
@@ -233,6 +242,7 @@ void RoomPatch_Load(void) {
     FILE* f = fopen("room_patch.json", "rb");
     char* text;
     long size;
+    s_builtin = g_RoomPatchBuiltin != 0; // read once: see the top of this file
     if (BASE_EDITS + BASE_ENTS) {
         fprintf(stderr, "[room_patch] built in: %d tiles, %d entity rows\n",
                 BASE_EDITS, BASE_ENTS);
@@ -316,17 +326,22 @@ void RoomPatch_Clear(void) {
     memset(s_org, 0, sizeof(s_org));
 }
 
+static u32 BaseHash(void);
+
 // The rows of the file or the page as text (the file format above; the
-// built-in rows are not in it). The buffer is valid until the next call.
+// built-in rows are not in it, "base" names them: tools/gen_room_patch.py
+// --add takes the file only on the same built-in rows). The buffer is valid
+// until the next call.
 const char* RoomPatch_Json(void) {
     static char* out;
     int i, n;
     free(out);
-    out = malloc(128 + s_count * 48 + s_entCount * 64);
+    out = malloc(160 + s_count * 48 + s_entCount * 64);
     if (!out) {
         return "{}";
     }
-    n = sprintf(out, "{\"format\":\"sotn-room-patch\",\"version\":2,\"tiles\":[");
+    n = sprintf(out, "{\"format\":\"sotn-room-patch\",\"version\":2,"
+                     "\"base\":%u,\"tiles\":[", (unsigned)BaseHash());
     for (i = 0; i < s_count; i++) {
         const Edit* e = &s_edits[i];
         n += sprintf(out + n, "%s[%d,%d,%d,%d,%d,%d,%d]", i ? "," : "",
@@ -378,6 +393,17 @@ static u32 HashEnts(const Ent* e, int count, u32 seed) {
         sum += h;
     }
     return sum;
+}
+
+// The hash of the built-in rows in use, 0: none (gen_room_patch.py makes the
+// same number from data/patches/).
+static u32 BaseHash(void) {
+    if (!(BASE_EDITS + BASE_ENTS)) {
+        return 0;
+    }
+    return (HashTiles(s_baseEdits, BASE_EDITS) +
+            HashEnts(s_baseEnts, BASE_ENTS, 0)) |
+           1;
 }
 
 // A hash of every row in use: the built-in rows and the rows of the file or
@@ -475,19 +501,24 @@ static int ApplyEnts(u16* list, int n, const Ent* rows, int count) {
             continue;
         }
         // a copy may take a deleted entry: the page moves an entity, copies
-        // it, then deletes the first one
-        for (i = 1; i <= old; i++) {
+        // it, then deletes the first one. Twins (the same id, params and
+        // place): the one with the lowest slot word, so that the list by x
+        // and the list by y change the same entry.
+        for (i = 1, k = 0; i <= old; i++) {
             e = &list[i * REC];
             if ((!dead[i] || rows->op == ENT_ADD) &&
                 (e[2] & 0x3FF) == rows->id &&
                 e[4] == rows->params && kx[i] == (u16)rows->x &&
-                ky[i] == (u16)rows->y) {
-                break;
+                ky[i] == (u16)rows->y &&
+                (!k || e[3] < list[k * REC + 3])) {
+                k = i;
             }
         }
-        if (i > old) {
+        if (!k) {
             continue;
         }
+        e = &list[k * REC];
+        i = k;
         if (rows->op == ENT_DELETE) {
             dead[i] = true;
             continue;
@@ -534,6 +565,10 @@ void RoomPatch_Layouts(u16** h, u16** v) {
     u16 end[REC];
     int k, n[2];
     memset(s_org, 0, sizeof(s_org));
+    s_loads++;
+    for (k = 0; k < s_entCount; k++) {
+        s_ents[k].lx = s_ents[k].ly = -1; // until the lists hold the row
+    }
     if (s_layer < 0 || !(CountHere(s_baseEnts, BASE_ENTS) +
                          CountHere(s_ents, s_entCount))) {
         return;
@@ -541,6 +576,11 @@ void RoomPatch_Layouts(u16** h, u16** v) {
     for (k = 0; k < 2; k++) {
         if ((n[k] = CopyList(s_list[k], *list[k], k)) < 0) {
             return;
+        }
+    }
+    for (k = 0; k < s_entCount; k++) { // the entry of a row: at its new place
+        if (EntHere(&s_ents[k]) && s_ents[k].op != ENT_DELETE) {
+            s_ents[k].lx = s_ents[k].nx, s_ents[k].ly = s_ents[k].ny;
         }
     }
     for (k = 0; k < 2; k++) {
@@ -566,6 +606,10 @@ void RoomPatch_OnLayoutEntity(int slot, const u16* e) {
     }
 }
 
+static void DropRow(Ent* r) {
+    memmove(r, r + 1, (char*)&s_ents[--s_entCount] - (char*)r);
+}
+
 // The page changed the live entity in `slot` (`id`: its id now): keeps the
 // edit as a row. ENT_MOVE: to nx, ny (room pixels). ENT_ADD: the entity in
 // slot `to` is a copy of it at nx, ny. ENT_DELETE. Returns 1: kept, 0: not
@@ -581,18 +625,35 @@ int RoomPatch_EntEdit(int op, int slot, int id, int nx, int ny, int to) {
         (op == ENT_ADD && (to < 0 || to >= SLOTS))) {
         return 0;
     }
-    // the row that moved or added the entry of this entity, if any
+    if (op != ENT_DELETE && (nx >= g_Tilemap.hSize * 256 ||
+                             ny >= g_Tilemap.vSize * 256)) {
+        return 0; // the lists would leave the row out
+    }
+    // The row of this entity, if any: its entity is at the row's new place
+    // (the page moved it), or it came from the entry that the lists hold for
+    // the row (lx, ly: the room loaded again, or the game made the entity
+    // again from the list, at the place that the list still has). Twin rows
+    // are the same room: the first one.
     for (i = 0; i < s_entCount; i++) {
         const Ent* e = &s_ents[i];
-        if (EntHere(e) && e->op != ENT_DELETE && e->id == s_org[slot].id &&
-            e->params == s_org[slot].params && e->nx == s_org[slot].x &&
-            e->ny == s_org[slot].y) {
+        if (EntHere(e) && e->id == s_org[slot].id &&
+            e->params == s_org[slot].params &&
+            ((e->op != ENT_DELETE && e->nx == s_org[slot].x &&
+              e->ny == s_org[slot].y) ||
+             (e->lx == s_org[slot].x && e->ly == s_org[slot].y))) {
             r = &s_ents[i];
             break;
         }
     }
+    if (r && r->op == ENT_DELETE) { // the game made it again: it is not deleted
+        r->op = ENT_MOVE, r->nx = s_org[slot].x, r->ny = s_org[slot].y;
+    }
     if (!r || op == ENT_ADD) {
         Ent* e;
+        int kx = r ? r->x : s_org[slot].x, ky = r ? r->y : s_org[slot].y;
+        if (r && r->op == ENT_MOVE && r->nx == r->x && r->ny == r->y) {
+            DropRow(r); // that was the row of a deleted entry: nothing left
+        }
         if (s_entCount == MAX_ENTS) {
             return 0;
         }
@@ -600,8 +661,11 @@ int RoomPatch_EntEdit(int op, int slot, int id, int nx, int ny, int to) {
         e->stage = g_StageId, e->layer = s_layer, e->op = ENT_MOVE;
         e->id = s_org[slot].id, e->params = s_org[slot].params;
         // the key: the place of the entry before the rows of this table
-        e->x = r ? r->x : s_org[slot].x, e->y = r ? r->y : s_org[slot].y;
+        e->x = kx, e->y = ky;
         e->nx = s_org[slot].x, e->ny = s_org[slot].y;
+        // a new move or delete row: the list still holds the entry
+        e->lx = op == ENT_ADD ? -1 : s_org[slot].x;
+        e->ly = op == ENT_ADD ? -1 : s_org[slot].y;
         r = e;
     }
     if (op == ENT_ADD) {
@@ -621,7 +685,11 @@ int RoomPatch_EntEdit(int op, int slot, int id, int nx, int ny, int to) {
     }
     if (r->op == ENT_MOVE && r->nx == r->x && r->ny == r->y) {
         // back in its place (or a deleted copy): no edit
-        memmove(r, r + 1, (char*)&s_ents[--s_entCount] - (char*)r);
+        DropRow(r);
     }
     return 1;
 }
+
+// How many times the lists of a room were made (a room load). An undo of an
+// entity edit from before a load means nothing (web_bridge.c).
+int RoomPatch_RoomLoads(void) { return s_loads; }

@@ -31,7 +31,7 @@ static void Reenter(int layer) {
 // a fresh room, no edits, no built-in rows (TestBuiltin turns them on)
 static void Room(int layer) {
     s_count = s_entCount = 0;
-    g_RoomPatchBuiltin = 0;
+    s_builtin = 0;
     g_StageId = 1;
     Reenter(layer);
 }
@@ -433,22 +433,32 @@ static void TestEntHash(void) {
 // The built-in rows: run.py makes the header of this test with
 // tools/gen_room_patch.py from room_patch_test_stub/patches/tst.json
 // (layer 5: a tile row 101 -> 555 at 1,1 and a move of A to 450,50).
+static u32 s_seenBase; // printed at the end: run.py compares it with gen_room_patch.py
 static void TestBuiltin(void) {
     static const u16 moved[] = {HEAD, ENT_B, ENT_C, 450, 50, 0x000A, 0, 5, END};
     static const u16 again[] = {HEAD, 20, 30, 0x000A, 0, 5, ENT_B, ENT_C, END};
     u32 base;
     Room(5);
-    assert(RoomPatch_Get(0, 1, 1) == 101); // room_patch_builtin = 0: stock
+    assert(RoomPatch_Get(0, 1, 1) == 101); // built-in rows off: stock
     Lists();
     assert(Stock() && RoomPatch_Hash() == 0);
+    assert(strstr(RoomPatch_Json(), "\"base\":0,")); // no built-in rows: base 0
 
-    g_RoomPatchBuiltin = 1;
+    s_builtin = 1;
     Reenter(5);
     Lists();
     assert(RoomPatch_Get(0, 1, 1) == 555 && Same(s_ph, moved, LEN5(moved)));
     base = RoomPatch_Hash();
     assert(base != 0 && RoomPatch_Count() == 0 && RoomPatch_EntCount() == 0);
     assert(strstr(RoomPatch_Json(), "\"tiles\":[],\"entities\":[]")); // not exported
+    // the page and the file name the built-in rows they were made on
+    s_seenBase = BaseHash();
+    assert(s_seenBase == base); // no other rows: the same number
+    {
+        char want[64];
+        sprintf(want, "\"base\":%u,\"tiles\"", (unsigned)s_seenBase);
+        assert(strstr(RoomPatch_Json(), want));
+    }
     Reenter(0); // another room: nothing
     Lists();
     assert(RoomPatch_Get(0, 1, 1) == 101 && Stock());
@@ -470,7 +480,133 @@ static void TestBuiltin(void) {
     assert(RoomPatch_EntEdit(ENT_MOVE, 64, 10, 20, 30, 0) == 1);
     assert(strstr(RoomPatch_Json(), "[[1,5,0,10,5,450,50,20,30]]"));
     RoomPatch_Clear();
+
+    // sotn.ini room_patch_builtin 1 -> 0 at run time (the page's ini.set, the
+    // port menu): the built-in tiles are in the layer for good, so the key
+    // acts at the next start (RoomPatch_Load reads it), not before
     g_RoomPatchBuiltin = 0;
+    Reenter(5);
+    assert(RoomPatch_Get(0, 1, 1) == 555 && RoomPatch_Hash() == base);
+    Lists();
+    assert(Same(s_ph, moved, LEN5(moved)));
+    RoomPatch_Load(); // the start: no room_patch.json next to the test
+    Reenter(5);
+    Lists();
+    assert(RoomPatch_Get(0, 1, 1) == 101 && Stock() && RoomPatch_Hash() == 0);
+    g_RoomPatchBuiltin = 1; // and back on: at the next start
+    assert(RoomPatch_Hash() == 0);
+    RoomPatch_Load();
+    assert(RoomPatch_Hash() == base);
+    s_builtin = 0;
+    g_RoomPatchBuiltin = 0;
+}
+
+// Twins: entries with the same id, params and place. The list by x and the
+// list by y may hold them in another order: a row changes the one with the
+// lowest slot word in both.
+static void TestTwins(void) {
+    static const u16 srcH[] = {HEAD, 100, 300, 0x000A, 0x0008, 5,
+                               100, 300, 0x000A, 0x0000, 5, ENT_B, END};
+    static const u16 srcV[] = {HEAD, ENT_B, 100, 300, 0x000A, 0x0000, 5,
+                               100, 300, 0x000A, 0x0008, 5, END};
+    static const u16 moveH[] = {HEAD, 100, 300, 0x000A, 0x0008, 5, ENT_B,
+                                450, 50, 0x000A, 0x0000, 5, END};
+    static const u16 moveV[] = {HEAD, 450, 50, 0x000A, 0x0000, 5, ENT_B,
+                                100, 300, 0x000A, 0x0008, 5, END};
+    static const u16 goneH[] = {HEAD, 100, 300, 0x000A, 0x0008, 5, ENT_B, END};
+    static const u16 goneV[] = {HEAD, ENT_B, 100, 300, 0x000A, 0x0008, 5, END};
+    static u16 h[LEN5(srcH)], v[LEN5(srcV)];
+    u16 *ph, *pv;
+
+    Room(0);
+    RoomPatch_Parse(ENTS("[1,0,0,10,5,100,300,450,50]"));
+    memcpy(h, srcH, sizeof(h)), memcpy(v, srcV, sizeof(v));
+    ph = h, pv = v;
+    RoomPatch_Layouts(&ph, &pv);
+    assert(Same(ph, moveH, LEN5(moveH)) && Same(pv, moveV, LEN5(moveV)));
+    // one delete row takes the lower slot in both lists, two take both
+    RoomPatch_Parse(ENTS("[1,0,2,10,5,100,300,0,0]"));
+    memcpy(h, srcH, sizeof(h)), memcpy(v, srcV, sizeof(v));
+    ph = h, pv = v;
+    RoomPatch_Layouts(&ph, &pv);
+    assert(Same(ph, goneH, LEN5(goneH)) && Same(pv, goneV, LEN5(goneV)));
+    RoomPatch_Parse(ENTS("[1,0,2,10,5,100,300,0,0],[1,0,2,10,5,100,300,0,0]"));
+    memcpy(h, srcH, sizeof(h)), memcpy(v, srcV, sizeof(v));
+    ph = h, pv = v;
+    RoomPatch_Layouts(&ph, &pv);
+    assert(ph[0 * REC] == 0xFFFE && ph[1 * REC + 1] == 100 && ph[2 * REC] == 0xFFFF);
+    assert(pv[1 * REC + 1] == 100 && pv[2 * REC] == 0xFFFF);
+    // a copy: both originals stay, the copy has a slot of its own
+    RoomPatch_Parse(ENTS("[1,0,1,10,5,100,300,450,50]"));
+    memcpy(h, srcH, sizeof(h)), memcpy(v, srcV, sizeof(v));
+    ph = h, pv = v;
+    RoomPatch_Layouts(&ph, &pv);
+    assert(ph[1 * REC] == 100 && ph[2 * REC] == 100 && ph[3 * REC] == 200);
+    assert(ph[4 * REC] == 450 && ph[4 * REC + 3] == 12 && ph[5 * REC] == 0xFFFF);
+    assert(pv[1 * REC + 1] == 50 && pv[1 * REC + 3] == 12);
+    RoomPatch_Clear();
+}
+
+// the game makes an entity again from its list entry (the view comes back):
+// the edit of it is the same row, and the rows keep one key per entry
+static bool KeysUnique(void) {
+    int i, j;
+    for (i = 0; i < s_entCount; i++) {
+        for (j = i + 1; j < s_entCount; j++) {
+            const Ent *a = &s_ents[i], *b = &s_ents[j];
+            if (a->op != ENT_ADD && b->op != ENT_ADD && a->stage == b->stage &&
+                a->layer == b->layer && a->id == b->id &&
+                a->params == b->params && a->x == b->x && a->y == b->y) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+static void TestEntRespawn(void) {
+    int loads;
+    Room(0);
+    loads = RoomPatch_RoomLoads();
+    Lists();
+    assert(RoomPatch_RoomLoads() == loads + 1);
+    RoomPatch_OnLayoutEntity(70, &s_h[1 * REC]); // A at its stock place
+    assert(RoomPatch_EntEdit(ENT_MOVE, 70, 10, 120, 310, 0) == 1);
+    // away and back: made again from the stock list (it has no row yet)
+    RoomPatch_OnLayoutEntity(70, &s_h[1 * REC]);
+    assert(RoomPatch_EntEdit(ENT_MOVE, 70, 10, 130, 320, 0) == 1);
+    assert(RoomPatch_EntCount() == 1 && KeysUnique());
+    assert(strstr(RoomPatch_Json(), "\"entities\":[[1,0,0,10,5,100,300,130,320]]"));
+    // the page deletes it, the game makes it again, the page moves it
+    assert(RoomPatch_EntEdit(ENT_DELETE, 70, 10, 0, 0, 0) == 1);
+    RoomPatch_OnLayoutEntity(70, &s_h[1 * REC]);
+    assert(RoomPatch_EntEdit(ENT_MOVE, 70, 10, 140, 330, 0) == 1);
+    assert(RoomPatch_EntCount() == 1 && KeysUnique());
+    assert(strstr(RoomPatch_Json(), "\"entities\":[[1,0,0,10,5,100,300,140,330]]"));
+    // the room loads again: the list holds the row's place; a new edit, then
+    // the game makes the entity again from that place (not the row's now)
+    Lists();
+    assert(s_ph[1 * REC] == 140 && s_ph[1 * REC + 1] == 330);
+    RoomPatch_OnLayoutEntity(70, &s_ph[1 * REC]);
+    assert(RoomPatch_EntEdit(ENT_MOVE, 70, 10, 150, 340, 0) == 1);
+    RoomPatch_OnLayoutEntity(70, &s_ph[1 * REC]);
+    assert(RoomPatch_EntEdit(ENT_MOVE, 70, 10, 160, 350, 0) == 1);
+    assert(RoomPatch_EntCount() == 1 && KeysUnique());
+    assert(strstr(RoomPatch_Json(), "\"entities\":[[1,0,0,10,5,100,300,160,350]]"));
+    // a place outside the room (512 x 512): no row
+    assert(RoomPatch_EntEdit(ENT_MOVE, 70, 10, 512, 0, 0) == 0);
+    assert(RoomPatch_EntEdit(ENT_MOVE, 70, 10, 0, 512, 0) == 0);
+
+    // deleted, made again, copied: one copy row, the delete row is gone
+    Room(0);
+    Lists();
+    RoomPatch_OnLayoutEntity(70, &s_h[1 * REC]);
+    assert(RoomPatch_EntEdit(ENT_DELETE, 70, 10, 0, 0, 0) == 1);
+    RoomPatch_OnLayoutEntity(70, &s_h[1 * REC]);
+    assert(RoomPatch_EntEdit(ENT_ADD, 70, 10, 50, 60, 80) == 1);
+    assert(strstr(RoomPatch_Json(), "\"entities\":[[1,0,1,10,5,100,300,50,60]]"));
+    assert(RoomPatch_EntCount() == 1 && KeysUnique());
+    RoomPatch_Clear();
 }
 
 int main(void) {
@@ -483,7 +619,9 @@ int main(void) {
     TestEntApply();
     TestEntEdit();
     TestEntHash();
+    TestEntRespawn();
+    TestTwins();
     TestBuiltin();
-    puts("room_patch_test: ok");
+    printf("room_patch_test: ok base=%u\n", (unsigned)s_seenBase);
     return 0;
 }

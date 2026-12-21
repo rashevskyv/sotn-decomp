@@ -115,9 +115,14 @@ class ServeTest(unittest.TestCase):
                     dict(good, entities=[{"stage": 1}]),
                     dict(good, entities=[[1, 10, 3, 1, 0, 1, 1, 1, 1]]),
                     dict(good, entities=[[1, 10, 0, 0, 0, 1, 1, 1, 1]]),
-                    dict(good, name="NO1", tiles=good["tiles"] + [[2, 0, 0, 1, 1, 5, 6]])):
+                    dict(good, name="NO1", tiles=good["tiles"] + [[2, 0, 0, 1, 1, 5, 6]]),
+                    dict(good, base="5"), dict(good, base=-1),  # "base": the built-in rows
+                    dict(good, extra=1), dict(good, note="x")):  # a key that is no part of it
             code, text = self.post("/patch", bad)
             self.assertEqual(code, 400, bad)
+        self.assertEqual(self.post("/patch", dict(good, base=123456))[0], 200)
+        self.assertIn(b"unknown key: extra", self.post("/patch", dict(good, extra=1))[1])
+        self.assertEqual(self.post("/inbox", {"json": {}, "png": "", "more": 1})[0], 400)
         self.assertLessEqual(set(os.listdir(OUT)), {"inbox", "patches"})  # nothing elsewhere
         self.assertEqual(sum(n.endswith("-no1.json") for n in os.listdir(os.path.join(OUT, "patches"))), 1)
 
