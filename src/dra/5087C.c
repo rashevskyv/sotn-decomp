@@ -1756,6 +1756,7 @@ void RunMainEngine(void) {
         func_800F14CC();
         LoadRoomLayer(D_801375BC.def->tileLayoutId);
 #ifdef PLATFORM_PSYZ
+        Cheat_StageReloadArrive(); // room_stitch changed: the same map pixel
         // before the gfx loads; the cell as D_8009791C gets it below
         PortMenu_OnRoom(D_801375BC.def,
                         g_Tilemap.left + (PLAYER.posX.i.hi >> 8),
@@ -1831,7 +1832,7 @@ void RunMainEngine(void) {
         PLAYER.posY.i.hi = (u8)tempY;
 
 #ifdef PLATFORM_PSYZ
-        if (reloadRoom) {
+        if (reloadRoom || Cheat_StageReloadActive()) {
             PLAYER.facingLeft = Cheat_TakeRoomReloadFacing();
         } else {
 #endif

@@ -71,6 +71,89 @@ static void edge_fill(void) {
     assert(ya == y0 && yb == y0);
 }
 
+// room_fill and room_edge: the mode of a room (Wide_EdgeMode), the table
+// rows of tall rooms one cell wide, and the reload after a room_stitch
+// change in the menu (Wide_StitchReload)
+static void room_fill(void) {
+    static const struct {
+        const char* stage;
+        int room, top, rows, tableRows; // tableRows: SEAMLESS or NEAR, L + R
+    } tall[] = {
+        {"nz1", 7, 12, 3, 4},   // clock tower: left all three rows, right one
+        {"lib", 8, 19, 3, 5},   // library: 5 of 6 rows
+        {"no4", 0, 26, 11, 9},  // the 11 row shaft: NEAR rows only
+        {"no2", 6, 16, 6, 1},   // 6 rows, a next room at the bottom row only
+        {"nz0", 22, 28, 7, 1},  // 7 rows, the bottom left row only
+        {"chi", 0, 38, 4, 0},   // no next room with the same art: all none
+        {"no4_sat", 0, 26, 11, 9}, // the same room in the Saturn room table
+    };
+    unsigned i;
+    int edge, h, side, k, n, ask = 0;
+
+    // room_fill 0: room_edge alone, clamped
+    for (edge = -1; edge <= 4; edge++) {
+        for (h = 1; h <= 3; h++) {
+            assert(Wide_EdgeMode(edge, 0, h) ==
+                   (edge < 0 ? 0 : edge > 3 ? 3 : edge));
+        }
+    }
+    // room_fill 1: mode 3 in a room one cell wide, room_edge in the rest
+    // (a stitched room is wider)
+    for (edge = 0; edge <= 3; edge++) {
+        assert(Wide_EdgeMode(edge, 1, 1) == 3);
+        assert(Wide_EdgeMode(edge, 1, 2) == edge);
+        assert(Wide_EdgeMode(edge, 1, 15) == edge);
+    }
+
+    // a tall room has a table class on each row with a joining next room
+    for (i = 0; i < sizeof(tall) / sizeof(*tall); i++) {
+        n = 0;
+        for (side = 0; side < 2; side++) {
+            for (k = 0; k < tall[i].rows; k++) {
+                n += EdgeFill_Class(tall[i].stage, tall[i].room, side,
+                                    tall[i].top + k) != EDGE_FILL_NONE;
+            }
+            // no row above or below the room
+            assert(!EdgeFill_Class(
+                tall[i].stage, tall[i].room, side, tall[i].top - 1));
+            assert(!EdgeFill_Class(tall[i].stage, tall[i].room, side,
+                                   tall[i].top + tall[i].rows));
+        }
+        assert(n == tall[i].tableRows);
+    }
+    // NZ1 room 7, left: one class run over the three rows, no dark quad
+    for (k = 12; k <= 14; k++) {
+        assert(EdgeFill_Class("nz1", 7, 0, k) == EDGE_FILL_SEAMLESS);
+    }
+
+    // the reload: once, in play, after the menu closed with a new value
+    assert(!Wide_StitchReload(&ask, 0, 1, 1, 0) && !ask); // no menu: never
+    assert(!Wide_StitchReload(&ask, 1, 1, 0, 0) && ask);  // the menu opens
+    assert(!Wide_StitchReload(&ask, 1, 1, 1, 0));         // 0 -> 1 in it
+    assert(!Wide_StitchReload(&ask, 0, 0, 1, 0) && ask);  // closed, no play
+    assert(Wide_StitchReload(&ask, 0, 1, 1, 0) && !ask);  // play: reload
+    assert(!Wide_StitchReload(&ask, 0, 1, 1, 0));         // once: no loop
+    // the game refused that reload (a boss room): used stays 0. A later
+    // menu with no change of the value does not load the stage
+    assert(!Wide_StitchReload(&ask, 1, 1, 1, 0));
+    assert(!Wide_StitchReload(&ask, 0, 1, 1, 0) && !ask);
+    // the value changed and put back in the menu: no reload
+    assert(!Wide_StitchReload(&ask, 1, 1, 0, 0));
+    assert(!Wide_StitchReload(&ask, 1, 1, 2, 0));
+    assert(!Wide_StitchReload(&ask, 1, 1, 0, 0));
+    assert(!Wide_StitchReload(&ask, 0, 1, 0, 0) && !ask);
+    // changed on the title screen, before a stage loaded: the load takes it
+    assert(!Wide_StitchReload(&ask, 1, 0, 0, -1));
+    assert(!Wide_StitchReload(&ask, 0, 1, 1, -1) && !ask);
+    // the menu opened again before a play frame: still one reload, and the
+    // first open gives the value to compare with
+    assert(!Wide_StitchReload(&ask, 1, 0, 0, 0));
+    assert(!Wide_StitchReload(&ask, 0, 0, 2, 0));
+    assert(!Wide_StitchReload(&ask, 1, 0, 2, 0));
+    assert(Wide_StitchReload(&ask, 0, 1, 2, 0));
+    assert(!Wide_StitchReload(&ask, 0, 1, 2, 0));
+}
+
 static void width_generation(void) {
     int wide_x = 0;
     unsigned int gen = 0;
@@ -623,6 +706,7 @@ int main(void) {
     edge_rows();
     lock_rooms();
     edge_fill();
+    room_fill();
     puts("wide_test ok");
     return 0;
 }

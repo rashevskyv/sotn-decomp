@@ -83,6 +83,8 @@ bool Wide_RoomRebuildPending(void);
 void Wide_ClearRoomRebuild(void);
 bool Cheat_ReloadLastRoom(void);
 bool Cheat_RoomReloadActive(void);
+bool Cheat_StageReloadActive(void);
+void Cheat_StageReloadArrive(void);
 s32 Cheat_TakeRoomReloadFacing(void);
 bool InitGame(struct InitGameParams* params);
 void MainGame(void);

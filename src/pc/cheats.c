@@ -10,6 +10,8 @@
 #include <string.h>
 #include "pc.h"
 #include "room_music.h"
+#include "room_stitch.h"
+#include "wide.h"
 #ifdef USE_SATURN_MARIA
 #include "saturn_maria_pc.h"
 #endif
@@ -47,6 +49,11 @@ static int s_WarpArriving;
 static int s_Hover;
 static int s_MusicRestart;
 static s32 s_RoomReloadFacing = -1;
+// that reload loads the stage again too (room_stitch changed in the menu);
+// the map pixel of the player then (Cheat_StageReloadArrive)
+static bool s_ReloadStage;
+static s32 s_ReloadX, s_ReloadY;
+static bool ReloadRoom(bool stage);
 static void RematchWatch(void);
 const char* Cheat_ApplyCharacter(void);
 // the boss list rematch (Cheat_WarpBoss)
@@ -329,6 +336,13 @@ void Cheat_OnFrame(void) {
     // a cheat in the open L3+R3 menu is only a choice: it acts, and marks the
     // save, after the menu closes
     const bool menu = PortMenu_IsOpen();
+    // room_stitch changed in the menu: once, in play after the menu closes
+    static int stitchAsk;
+    const bool stitchReload = Wide_StitchReload(
+        &stitchAsk, menu,
+        g_GameState == Game_Play && g_GameStep == Play_Default &&
+            g_GameEngineStep == Engine_Normal,
+        g_RoomStitch, g_RoomStitchUsed);
 
     // latch an off seen in the open menu: on again fills again after the close
     lastItems &= !!g_Cheat.items;
@@ -351,6 +365,7 @@ void Cheat_OnFrame(void) {
         filled = mapped = levelled = 0;
         // a reload marker left by a cancelled reload must not skip a real load
         s_RoomReloadFacing = -1;
+        s_ReloadStage = false;
         if (g_GameState != Game_NowLoading) {
             // game over or title: the next load brings its own record and
             // flags, a restore would write the old save's into it
@@ -364,6 +379,9 @@ void Cheat_OnFrame(void) {
     }
     RematchWatch();
     if (Wide_RoomRebuildPending() && Cheat_ReloadLastRoom()) {
+        return;
+    }
+    if (stitchReload && ReloadRoom(true)) {
         return;
     }
     {
@@ -1142,6 +1160,11 @@ const char* Cheat_ApplyCharacter(void) {
     return NULL;
 }
 
+static int RoomHasCell(const RoomHeader* r, int cx, int cy) {
+    return r->load.tilesetId != 0xFF && cx >= r->left && cx <= r->right &&
+           cy >= r->top && cy <= r->bottom;
+}
+
 static bool RoomReloadBlockedByBoss(void) {
     int i;
 
@@ -1160,7 +1183,11 @@ static bool RoomReloadBlockedByBoss(void) {
     return false;
 }
 
-bool Cheat_ReloadLastRoom(void) {
+// The room again, the player at the same spot with the same facing. No
+// save, the status stays. stage: the whole stage loads again, as at a door
+// between stages, and takes sotn.ini room_stitch (the room table, the music
+// from its start); else only the room (the overlay stays loaded).
+static bool ReloadRoom(bool stage) {
     int px, py;
 
     if (Cheat_WarpRefusal() || g_GameEngineStep != Engine_Normal ||
@@ -1184,25 +1211,68 @@ bool Cheat_ReloadLastRoom(void) {
         return false;
     }
     g_WarpTarget = g_LastRoom;
-    g_WarpTarget.exact = 1;
-    g_WarpTarget.px = px;
-    g_WarpTarget.py = py;
+    if (stage) {
+        // room_stitch moves a room origin, and gives one room for two or two
+        // for one: the warp finds the room by the map cell of the player,
+        // Cheat_StageReloadArrive puts him at his map pixel
+        g_WarpTarget.cx = g_Tilemap.left + (px >> 8);
+        g_WarpTarget.cy = g_Tilemap.top + (py >> 8);
+        if (g_Player.demo_timer ||
+            !RoomHasCell(&g_api.o.rooms[g_LastRoom.room], g_WarpTarget.cx,
+                         g_WarpTarget.cy)) {
+            g_WarpTarget.active = 0;
+            return false; // a scripted move, or a layer off its room cells
+        }
+        s_ReloadX = g_Tilemap.left * 256 + px;
+        s_ReloadY = g_Tilemap.top * 256 + py;
+        D_8006C374 = 0; // as StartWarp
+        fprintf(stderr,
+                "[stitch] room_stitch %d -> %d: stage %02X again, room %d "
+                "map px %d,%d\n",
+                g_RoomStitchUsed, g_RoomStitch, g_StageId, g_LastRoom.room,
+                s_ReloadX, s_ReloadY);
+    } else {
+        g_WarpTarget.exact = 1;
+        g_WarpTarget.px = px;
+        g_WarpTarget.py = py;
+    }
+    s_ReloadStage = stage;
     s_RoomReloadFacing = PLAYER.facingLeft;
     g_GameStep = Play_PrepareNextStage;
     return true;
 }
 
-bool Cheat_RoomReloadActive(void) { return s_RoomReloadFacing >= 0; }
+bool Cheat_ReloadLastRoom(void) { return ReloadRoom(false); }
+
+// the room reload that keeps the stage overlay (game_handlers.c, 5087C.c)
+bool Cheat_RoomReloadActive(void) {
+    return s_RoomReloadFacing >= 0 && !s_ReloadStage;
+}
+
+// the reload with a stage load (5087C.c: the facing)
+bool Cheat_StageReloadActive(void) {
+    return s_RoomReloadFacing >= 0 && s_ReloadStage;
+}
+
+// Engine_Init of that stage load, after LoadRoomLayer: the player at the
+// map pixel he left, if the loaded room holds it (else the middle of his
+// map cell, as Cheat_WarpRoom put him)
+void Cheat_StageReloadArrive(void) {
+    s32 x = s_ReloadX - g_Tilemap.left * 256;
+    s32 y = s_ReloadY - g_Tilemap.top * 256;
+
+    if (Cheat_StageReloadActive() && x >= 0 && y >= 0 &&
+        x < g_Tilemap.hSize * 256 && y < g_Tilemap.vSize * 256) {
+        PLAYER.posX.i.hi = x;
+        PLAYER.posY.i.hi = y;
+    }
+}
 
 s32 Cheat_TakeRoomReloadFacing(void) {
     s32 facing = s_RoomReloadFacing;
     s_RoomReloadFacing = -1;
+    s_ReloadStage = false;
     return facing;
-}
-
-static int RoomHasCell(const RoomHeader* r, int cx, int cy) {
-    return r->load.tilesetId != 0xFF && cx >= r->left && cx <= r->right &&
-           cy >= r->top && cy <= r->bottom;
 }
 
 RoomHeader* Cheat_WarpRoom(void) {
