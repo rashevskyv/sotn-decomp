@@ -479,5 +479,7 @@
  "760": "Prueba de sonido y vibración",
  "761": "Cada altavoz y cada motor por separado.",
  "800": "Servidor FTP",
- "801": "Archivos por FTP, sin contraseña."
+ "801": "Archivos por FTP, sin contraseña.",
+ "810": "Mapa del castillo",
+ "811": "Todas las salas. Clic para ir. Tecla F2."
 }

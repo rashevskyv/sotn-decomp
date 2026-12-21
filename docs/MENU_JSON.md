@@ -422,6 +422,7 @@ The keys `scale`, `fullscreen`, `aspect`, `voice`, `language`, `buttons`, `music
 | `cheats` | `action` or `category` | Opens the page in `opens`, else the page `cheats`. |
 | `cheat_character` | `custom` | Left and right pick the character, Cross applies it. |
 | `teleport` | `action` | Opens the teleport map. Grey with no game. |
+| `castle_map` | `action` | PC only: give the row `"platform": "pc"`. Opens the developer castle map (docs/CASTLEMAP.md). Grey with no game. |
 | `max_level` | `action` | Alucard and the familiars to level 99. |
 | `back`, `close`, `glitch_save`, `rumble_test` | `action` | |
 | `hw_test` | `action` | Opens the sound and vibration test page (docs/HWTEST.md). |

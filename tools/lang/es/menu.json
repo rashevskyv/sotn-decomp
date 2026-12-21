@@ -204,5 +204,7 @@
  "hw_test": "Prueba de sonido y vibración",
  "hw_test.help": "Cada altavoz y cada motor por separado.",
  "sound_rumble_panel": "Panel de sonido",
- "sound_rumble_panel.help": "Barras de volumen y fuentes, abajo."
+ "sound_rumble_panel.help": "Barras de volumen y fuentes, abajo.",
+ "castle_map": "Mapa del castillo",
+ "castle_map.help": "Todas las salas. Clic para ir. Tecla F2."
 }
