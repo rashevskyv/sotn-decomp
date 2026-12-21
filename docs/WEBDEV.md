@@ -291,14 +291,14 @@ button map, `sotn.ini` bindings). The **Pad** tab shows what each layer sees:
 |---|---|
 | `#0 <name> [standard, 17 buttons] down: 0 14 axes: …` | The browser (`navigator.getGamepads()`, before the page filter). |
 | `SDL: connected <name>` | The last SDL line of the log. |
-| `Game pad word: 0x40 cross` | The PS1 pad word of the frame. |
+| `Game pad word: 0x40 south` | The PS1 pad word of the frame. The face buttons have the name of their place. |
 | `Game: PAUSED, cursor ON` | The page. |
 
 - A browser shows a controller only after a button press while the page has
   the focus. With no controller the tab says so.
-- A device with no `standard` mapping and fewer than 12 buttons is not given
-  to the game (`IGNORED`). A test device with 4 buttons made SDL read L2 and
-  R2 as held.
+- A device with no `standard` mapping and fewer than 6 axes made SDL read L2
+  and R2 as held (test devices with 4 to 12 buttons). The page gives such a
+  device to SDL with 6 axes at rest; then the pad word is clean.
 - The Pause button of the bar lights for every pause, also for a pause by
   the controller cursor.
 - Checked with a script device only (`webdev.rawPads = () => [device]`, then a
@@ -368,7 +368,9 @@ lives until the page reloads.
 **Controller cursor** (Pad tab): the toggle (default: buttons 8 and 9, the
 two small middle buttons, pressed together) shows a pointer and pauses the
 game; the bar says so. One button as the toggle (it was the left stick press)
-paused the game by accident. The left stick moves the pointer,
+paused the game by accident, also with the port menu buttons (both stick
+presses). The game also gets the two toggle buttons for some frames. The
+left stick moves the pointer,
 the south button clicks, the north button turns Annotate on. The button
 numbers are settings of the Pad tab.
 

@@ -21,9 +21,12 @@ const view = {
 
 // ---- controllers (Gamepad API objects) -----------------------------------------
 const pad = {
-  // A receiver or a headset can be in the Gamepad API list. It is no gamepad:
-  // SDL's browser mapping read L2 and R2 as held on a stub with 4 buttons.
-  usable: (p) => !!p && (p.mapping === 'standard' || p.buttons.length >= 12),
+  // The device as SDL must see it. SDL read L2 and R2 as held on every test
+  // device with no standard mapping and fewer than 6 axes (any button count);
+  // with 6 axes the pad word was clean. Such a device gets axes at rest.
+  sdl: (p) => (!p || p.mapping === 'standard' || p.axes.length >= 6 ? p : {
+    id: p.id, index: p.index, connected: p.connected, mapping: p.mapping, timestamp: p.timestamp,
+    buttons: p.buttons, axes: [...p.axes, 0, 0, 0, 0, 0, 0].slice(0, 6) }),
   // all pads as one: a button is down when it is down on any pad; the left
   // stick of the pad that moves it most
   merge(pads) {
@@ -44,11 +47,12 @@ const pad = {
   line(p) {
     const down = p.buttons.map((b, i) => (b.pressed ? i : -1)).filter((i) => i >= 0);
     return `#${p.index} ${p.id} [${p.mapping || 'no mapping'}, ${p.buttons.length} buttons]` +
-      (pad.usable(p) ? '' : ' IGNORED: not a gamepad') +
       `  down: ${down.join(' ') || '-'}  axes: ${Array.from(p.axes).slice(0, 4).map((a) => a.toFixed(2)).join(' ')}`;
   },
-  // the names of the bits of a PS1 pad word; PAD: webdev.PAD
-  word: (w, PAD) => Object.keys(PAD).filter((n) => w & PAD[n]).join(' ') || '-',
+  // the names of the bits of a PS1 pad word; PAD: webdev.PAD. The face
+  // buttons have the name of their place.
+  word: (w, PAD) => Object.keys(PAD).filter((n) => w & PAD[n])
+    .map((n) => ({ cross: 'south', circle: 'east', square: 'west', triangle: 'north' }[n] || n)).join(' ') || '-',
 };
 
 // ---- Settings ----------------------------------------------------------------------

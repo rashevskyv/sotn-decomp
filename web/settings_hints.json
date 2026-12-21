@@ -1,5 +1,5 @@
 {
- "about": "Hand-kept input of tools/web/gen_settings.js (docs/WEBDEV.md). A sotn.ini key with no row in data/menu/menu_default.json gets its labels, its Ukrainian hint and its group here. 'group' also places a key whose menu row is on no menu page. 'reload': room, stage or start.",
+ "about": "Hand-kept input of tools/web/gen_settings.js (docs/WEBDEV.md). A sotn.ini key with no row in data/menu/menu_default.json gets its labels, its Ukrainian hint and its group here. 'group' also places a key whose menu row is on no menu page. 'reload': room, stage or start. An entry for a key that ini_keys.h does not have yet is not used (room_patch_builtin: branch transfer).",
  "keys": {
   "map_hero_pulse": {"group": "qol"},
   "map_hero_pulse_period": {"group": "qol", "en": "Hero room pulse period", "uk": "Період пульсу кімнати", "hint_uk": "Час одного пульсу кільця на мапі, у кадрах."},
@@ -17,6 +17,7 @@
   "minimap_v2": {"group": "other", "en": "Minimap defaults mark", "uk": "Позначка мінімапи", "hint_uk": "Службовий ключ. Не змінюйте його."},
   "music_files": {"group": "other", "en": "Music files (legacy)", "uk": "Музичні файли (старий ключ)", "hint_uk": "Старий ключ. Гра читає його як «Музика», коли нового ключа немає."},
   "saturn_balance": {"group": "other", "en": "Saturn balance (legacy)", "uk": "Баланс Saturn (старий ключ)", "hint_uk": "Старий ключ. Гра читає його, коли ключа «Набір балансу» немає."},
+  "room_patch_builtin": {"group": "qol", "reload": "start", "en": "Built-in room changes", "uk": "Вбудовані зміни кімнат", "hint_uk": "Гра застосовує зміни кімнат, що вбудовані у програму. 0 показує оригінальні кімнати."},
   "room_edge_fade": {"group": "qol", "en": "Room edge fade", "uk": "Згасання країв кімнати", "hint_uk": "Краї широкої кімнати згасають до чорного. Діє, коли «Краї кімнат» дорівнює 0."},
   "glass_fx": {"group": "display", "en": "Clock glass effects", "uk": "Ефекти скла годинника", "hint_uk": "Скло годинника в Мармуровій галереї має відбиття, бруд і відблиск."},
   "title_menu": {"group": "qol", "en": "Title menu", "uk": "Меню заставки", "hint_uk": "Після START на заставці гра показує меню у стилі Saturn. 0: гра починається одразу."},

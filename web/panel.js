@@ -242,8 +242,9 @@ for (const t of TABS) {
     c, info, pick);
   shown.map = async () => {
     if (!castle) { castle = await webdev.castle(); }
-    if (!v) {
-      if (st) { inv = st.stage & 0x20; }
+    const now = st ? st.stage & 0x20 : inv; // the castle of the player
+    if (!v || now !== inv) {
+      inv = now;
       fitView();
     }
     draw();
@@ -702,9 +703,8 @@ const notes = [];
   setInterval(() => {
     const raw = webdev.rawPads().filter(Boolean);
     if (tab === 'pad' && ++tick % 12 === 0) { showStatus(raw); } // 5 times a second
-    const pads = raw.filter(P.usable);
-    if (!pads.length) { return; }
-    const pad = P.merge(pads), now = pad.buttons, hit = (i) => now[i] && !was[i];
+    if (!raw.length) { return; }
+    const pad = P.merge(raw), now = pad.buttons, hit = (i) => now[i] && !was[i];
     const chord = P.held(now, P.chord(cfg.toggle));
     if (chord && !wasChord) { setOn(!on); }
     wasChord = chord;

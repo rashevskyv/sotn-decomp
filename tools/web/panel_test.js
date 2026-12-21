@@ -36,10 +36,14 @@ const near = (a, b) => assert(Math.abs(a - b) < 1e-9, a + " != " + b);
 {
   const mk = (mapping, n, down, axes) => ({ index: 0, id: "Pad", mapping, axes: axes || [0, 0, 0, 0],
     buttons: Array.from({ length: n }, (_, i) => ({ pressed: (down || []).includes(i) })) });
-  assert(pad.usable(mk("standard", 17)));
-  assert(pad.usable(mk("", 16)));          // a gamepad the browser has no mapping for
-  assert(!pad.usable(mk("", 4)));          // a receiver, a headset
-  assert(!pad.usable(null));
+  // SDL gets 6 axes from a device with no standard mapping; the others pass as they are
+  const std = mk("standard", 17), wide = mk("", 16, [], [0, 0, 0, 0, 0, 0]), small = mk("", 8, [3], [0.5, -1]);
+  assert.strictEqual(pad.sdl(std), std);
+  assert.strictEqual(pad.sdl(wide), wide);
+  assert.strictEqual(pad.sdl(null), null);
+  assert.deepStrictEqual(pad.sdl(small).axes, [0.5, -1, 0, 0, 0, 0]);
+  assert.strictEqual(pad.sdl(small).buttons, small.buttons);
+  assert.strictEqual(pad.sdl(pad.sdl(small)).axes.length, 6);
   const m = pad.merge([mk("standard", 17, [0], [0.1, 0]), mk("standard", 17, [9], [0, -0.9])]);
   assert(m.buttons[0] && m.buttons[9] && !m.buttons[1]);
   assert.deepStrictEqual(m.axes, [0, -0.9]);
@@ -47,8 +51,10 @@ const near = (a, b) => assert(Math.abs(a - b) < 1e-9, a + " != " + b);
   assert.deepStrictEqual(pad.chord("8+9"), [8, 9]);
   assert(pad.held(m.buttons, [0, 9]) && !pad.held(m.buttons, [8, 9]) && !pad.held(m.buttons, []));
   assert(!pad.held(mk("standard", 17, [10]).buttons.map((b) => b.pressed), pad.chord("8+9")));
-  assert(/IGNORED/.test(pad.line(mk("", 4))) && /down: 0 /.test(pad.line(mk("standard", 17, [0]))));
-  assert.strictEqual(pad.word(0x8040, { cross: 64, left: 32768, up: 4096 }), "cross left");
+  assert(/no mapping, 4 buttons/.test(pad.line(mk("", 4))) && /down: 0 /.test(pad.line(mk("standard", 17, [0]))));
+  // the face buttons by their place, not by a PS1 shape
+  assert.strictEqual(pad.word(0x80f0, { triangle: 16, circle: 32, cross: 64, square: 128, left: 32768, up: 4096 }),
+    "north east south west left");
 }
 
 // ---- Settings: the data ----
