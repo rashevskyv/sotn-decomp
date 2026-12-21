@@ -187,7 +187,7 @@ def t_room_patch(_o):
 
 
 def t_web_panel(_o):
-    """The Settings rows of web/panel.js: a list row and a slider row call webdev.ini.set (stub DOM, node)."""
+    """The parts of the dev page with no page state (web/lib.js: map view and pan, pad helpers, Settings rows) and the Settings data (web/settings_data.json, web/settings_hints.json), in node with a stub DOM."""
     node = shutil.which("node")
     if not node:
         raise Skip("no Node")

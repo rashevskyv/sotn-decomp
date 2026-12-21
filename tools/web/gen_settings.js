@@ -7,12 +7,19 @@
 //   node tools/web/gen_settings.js --check  exit 1 when the file is stale
 // Sources: src/pc/ini_keys.h (keys, English hints), data/menu/menu_default.json
 // (pages, rows, steps), tools/lang/uk/menu.json and ua_port.json (Ukrainian),
-// web/settings_hints.json (hand-kept: keys with no menu row).
+// web/settings_hints.json (hand-kept: keys with no menu row, and text that is
+// wrong for this page; it wins over the menu text).
 'use strict';
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '../..');
 const OUT = 'web/settings_data.json';
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+
+// the face buttons by their place, never by a PS1 shape
+const SHAPE = { Cross: 'south', Circle: 'east', Square: 'west', Triangle: 'north' };
+// keys the port menu changes through C code (a check or an apply): the
+// own_keys of src/pc/port_menu.c, and every row with a handler
+const OWN_KEYS = ['scale', 'fullscreen', 'aspect', 'voice', 'language', 'buttons', 'music_source', 'balance_set'];
 
 function unit(row, desc) {
   if (row && /%%/.test(row.format || '')) { return '%'; }
@@ -30,7 +37,8 @@ function build() {
   const src = read('src/pc/ini_keys.h');
   // the numeric keys in save order; the first text of a line is its description
   const ini = [...src.matchAll(/^\s+(?:NUMBER|CHOICE)\((\w+),.*?"((?:[^"\\]|\\.)*)"/gm)]
-    .map((m) => [m[1], m[2].replace(/\\(.)/g, '$1')]);
+    .map((m) => [m[1], m[2].replace(/\\(.)/g, '$1').replace(/\b(Cross|Circle|Square|Triangle)\b/g,
+      (w) => 'the ' + SHAPE[w] + ' button')]);
   const rowOf = {}; // ini key -> [row id, row]
   for (const [id, row] of Object.entries(menu.rows)) {
     if (row.ini && !rowOf[row.ini]) { rowOf[row.ini] = [id, row]; }
@@ -57,14 +65,17 @@ function build() {
   for (const [key, desc] of ini) {
     const [id, row] = rowOf[key] || [], h = hand[key] || {};
     place(groups.find((g) => g.id === h.group) || other, key);
+    // the hand-kept text wins: a menu text can be wrong for this page
     keys[key] = {
-      en: (row && row.label) || h.en,
-      uk: (row && (ukMenu[id] || ukWords[row.word])) || h.uk,
-      hint_en: desc,
-      hint_uk: (row && (ukMenu[id + '.help'] || ukWords[row.help_word])) || h.hint_uk,
+      en: h.en || (row && row.label),
+      uk: h.uk || (row && (ukMenu[id] || ukWords[row.word])),
+      hint_en: h.hint_en || desc,
+      hint_uk: h.hint_uk || (row && (ukMenu[id + '.help'] || ukWords[row.help_word])),
       step: row && row.step,
       unit: unit(row, desc),
       reload: h.reload || (row && row.restart ? 'start' : undefined),
+      values: h.values,
+      port: (row && row.handler) || OWN_KEYS.includes(key) ? true : undefined,
     };
   }
   return {

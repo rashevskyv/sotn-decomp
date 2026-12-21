@@ -14,7 +14,17 @@ const hex = (v) => '0x' + (v >>> 0).toString(16).toUpperCase();
 const canvas = $('#canvas'), marks = $('#marks'), pins = $('#pins');
 const mctx = marks.getContext('2d');
 const S = webdev.module.sotn;
-const status = (t) => { $('#status').textContent = t; };
+// status('') clears only a text of the same owner: the tool and the pad cursor
+// must not wipe an error
+let statusOwner = '';
+const status = (t, owner = '') => {
+  if (t) { $('#status').textContent = t; statusOwner = owner; }
+  else if (statusOwner === owner) { $('#status').textContent = ''; }
+};
+// a browser can refuse the storage (a private window, a policy)
+// (even reading the global can throw: the area is named)
+const store = (area, key, value) => { try { window[area][key] = value; } catch (e) { /* kept in memory only */ } };
+const stored = (area, key) => { try { return window[area][key]; } catch (e) { return undefined; } };
 
 // ---- picture geometry ------------------------------------------------------
 // webdev.view(), read at each poll: draw (game px) lands on present (window px)
@@ -114,27 +124,32 @@ for (const t of TABS) {
   // The rows: sotnLib.settings (web/lib.js). A default is the value at page
   // load: the page starts with no sotn.ini.
   const SET = sotnLib.settings;
-  let data = null, defaults = null, lang = localStorage.sotnLang === 'en' ? 'en' : 'uk';
+  let data = null, defaults = null, lang = stored('localStorage', 'sotnLang') === 'en' ? 'en' : 'uk';
   const folded = {}; // group id -> closed by the owner (true) or opened (false)
   const list = el('div'), search = el('input', { type: 'search', style: 'flex:1', oninput: () => render() });
   const langs = ['uk', 'en'].map((l) => el('button', { textContent: l,
-    onclick: () => { lang = localStorage.sotnLang = l; render(); } }));
+    onclick: () => { lang = l; store('localStorage', 'sotnLang', l); render(); } }));
   const foldAll = (v) => el('button', { onclick: () => {
     for (const g of data.groups) { folded[g.id] = v; }
     render();
   } });
   const openAll = foldAll(false), closeAll = foldAll(true);
   const api = { set: (key, v) => webdev.ini.set(key, v), reload: () => webdev.reloadRoom() };
-  webdev.ready.then(async () => {
-    defaults = Object.fromEntries((await webdev.ini.list()).map((k) => [k.key, k.value]));
-  });
+  // the keys; the first successful read is the defaults (before any change here)
+  async function readList() {
+    const keys = await webdev.ini.list();
+    if (!defaults) { defaults = Object.fromEntries(keys.map((k) => [k.key, k.value])); }
+    return keys;
+  }
+  webdev.ready.then(readList).catch(() => { /* the tab reads it again */ });
   async function render() {
     const t = SET.TEXT[lang], q = search.value;
+    const keys = await readList();
     langs.forEach((b) => b.classList.toggle('on', b.textContent === lang));
     search.placeholder = t.search;
     openAll.textContent = t.all;
     closeAll.textContent = t.fold;
-    const groups = SET.groups(data, await webdev.ini.list(), lang, q, defaults);
+    const groups = SET.groups(data, keys, lang, q, defaults);
     list.replaceChildren(...groups.map((g) => {
       const d = el('details', { className: 'set-group', open: q ? true : !(g.id in folded ? folded[g.id] : g.dev),
         ontoggle: () => { if (!search.value) { folded[g.id] = !d.open; } } },
@@ -148,7 +163,17 @@ for (const t of TABS) {
   $('#tab-settings').append(el('div', { className: 'set-bar' }, search, ...langs),
     el('div', { className: 'set-bar' }, openAll, closeAll), list);
   shown.settings = async () => {
-    if (!data) { data = await (await fetch('settings_data.json')).json(); }
+    if (!data) {
+      try {
+        const r = await fetch('settings_data.json');
+        if (!r.ok) { throw new Error(r.status); }
+        data = await r.json();
+      } catch (e) {
+        list.replaceChildren(el('p', { className: 'hint',
+          textContent: 'settings_data.json missing: run node tools/web/gen_settings.js (' + (e.message || e) + ')' }));
+        return;
+      }
+    }
     await render();
   };
 }
@@ -160,8 +185,8 @@ for (const t of TABS) {
   const pick = el('div'), info = el('div', { className: 'hint' });
   const ctx = c.getContext('2d'), V = sotnLib.view, zoomText = el('span', { className: 'hint' });
   // the view: canvas px = cell * z + x; kept for the tab (sessionStorage)
-  let v = null, drag = null;
-  try { v = JSON.parse(sessionStorage.sotnMapView); } catch (e) { /* no view yet */ }
+  let v = V.load(stored('sessionStorage', 'sotnMapView')); // null: none, or a broken one
+  const drag = V.drag();
   const name = (id) => (castle.stages.find((s) => s[0] === id) || [0, hex(id)])[1];
   const owners = (cx, cy) => castle.rooms.filter((r) => (r[0] & 0x20) === inv &&
     cx >= r[2] && cx <= r[4] && cy >= r[3] && cy <= r[5]);
@@ -172,11 +197,12 @@ for (const t of TABS) {
   const cellOf = (e) => V.cellAt(v, ...pxOf(e));
   function setView(nv) {
     v = nv;
-    sessionStorage.sotnMapView = JSON.stringify(v);
+    store('sessionStorage', 'sotnMapView', JSON.stringify(v));
     draw();
   }
   function fitView() {
     const rooms = castle.rooms.filter((r) => (r[0] & 0x20) === inv);
+    if (!rooms.length) { return; } // no cells: keep the view
     setView(V.fit([Math.min(...rooms.map((r) => r[2])), Math.min(...rooms.map((r) => r[3])),
       Math.max(...rooms.map((r) => r[4])), Math.max(...rooms.map((r) => r[5]))], c.width, c.height, 4));
   }
@@ -207,31 +233,25 @@ for (const t of TABS) {
   c.onwheel = (e) => {
     if (!v) { return; }
     e.preventDefault(); // the panel must not scroll
+    if (!e.deltaY) { return; } // a sideways wheel
     zoom(e.deltaY < 0 ? 1.25 : 0.8, ...pxOf(e));
   };
-  // a press that moves more than 4 px is a drag (pan), not a click (warp)
-  c.onpointerdown = (e) => { c.setPointerCapture(e.pointerId); drag = { at: pxOf(e), from: v, moved: false }; };
+  c.onpointerdown = (e) => { if (v && drag.down(e, pxOf(e), v)) { c.setPointerCapture(e.pointerId); } };
   c.onpointermove = (e) => {
     if (!v) { return; }
-    const [px, py] = pxOf(e);
-    if (drag && (drag.moved || Math.hypot(px - drag.at[0], py - drag.at[1]) > 4)) {
-      drag.moved = true;
-      setView({ z: v.z, x: drag.from.x + px - drag.at[0], y: drag.from.y + py - drag.at[1] });
-      return;
-    }
+    const pan = drag.move(pxOf(e));
+    if (pan) { setView(pan); return; }
     const [cx, cy] = cellOf(e);
     info.textContent = cx + ', ' + cy + '  ' + owners(cx, cy).map((r) => name(r[0]) + ' room ' + r[1]).join(' / ');
   };
   c.onpointerup = (e) => {
-    const moved = !drag || drag.moved;
-    drag = null;
-    if (moved || !v) { return; }
+    if (drag.up(e) !== 'click' || !v) { return; }
     const [cx, cy] = cellOf(e), list = owners(cx, cy);
     if (list.length === 1) { go(list[0], cx, cy); return; }
     pick.replaceChildren(...list.map((r) => el('button',
       { textContent: name(r[0]) + ' room ' + r[1], onclick: () => go(r, cx, cy) })));
   };
-  c.onpointercancel = () => { drag = null; };
+  c.onpointercancel = () => drag.cancel();
   $('#tab-map').append(
     el('div', {},
       el('button', { textContent: 'Normal / inverted castle', onclick: () => { inv ^= 0x20; fitView(); } }),
@@ -263,7 +283,7 @@ function setTool(t) {
   for (const b of document.querySelectorAll('[data-tool]')) {
     b.classList.toggle('on', b.dataset.tool === tool);
   }
-  status(tool ? 'Tool: ' + tool : '');
+  status(tool ? 'Tool: ' + tool : '', 'tool');
 }
 const cellAt = (gx, gy) => [(gx + st.scroll[0]) >> 4, (gy + st.scroll[1]) >> 4];
 let stroke = null; // the mark in progress: overlay px
@@ -686,7 +706,7 @@ const notes = [];
     document.body.classList.toggle('padcursor', on);
     if (on && !S.paused) { pausedHere = true; webdev.pause(); }
     if (!on && pausedHere) { pausedHere = false; webdev.resume(); }
-    status(on ? 'Controller cursor ON: the game is paused. Buttons ' + cfg.toggle + ' or the Pad tab turn it off.' : '');
+    status(on ? 'Controller cursor ON: the game is paused. Buttons ' + cfg.toggle + ' or the Pad tab turn it off.' : '', 'pad');
   }
   // what each layer sees: the browser, SDL (the log), the game (the pad word)
   function showStatus(raw) {
@@ -703,11 +723,16 @@ const notes = [];
   setInterval(() => {
     const raw = webdev.rawPads().filter(Boolean);
     if (tab === 'pad' && ++tick % 12 === 0) { showStatus(raw); } // 5 times a second
-    if (!raw.length) { return; }
+    if (!raw.length) { wasChord = false; was = []; webdev.hiddenButtons = []; return; }
     const pad = P.merge(raw), now = pad.buttons, hit = (i) => now[i] && !was[i];
-    const chord = P.held(now, P.chord(cfg.toggle));
+    const keys = P.chord(cfg.toggle), chord = P.held(now, keys);
     if (chord && !wasChord) { setOn(!on); }
     wasChord = chord;
+    // The game must not see the toggle buttons (Select + Start of a standard
+    // pad): hidden while the chord is held and until all are let go, else
+    // Start would open the pause menu as the game resumes.
+    if (chord) { webdev.hiddenButtons = keys; }
+    else if (!keys.some((i) => now[i])) { webdev.hiddenButtons = []; }
     if (on) {
       const v = $('#view').getBoundingClientRect(), dead = (a) => (Math.abs(a) < 0.15 ? 0 : a);
       x = Math.max(0, Math.min(v.width - 1, x + dead(pad.axes[0]) * 9));
@@ -730,7 +755,9 @@ const notes = [];
     el('h3', { textContent: 'Controller cursor' }),
     el('p', { className: 'hint', textContent:
       'The toggle buttons, pressed together, turn the pointer on and pause the game. The left stick moves the pointer. ' +
-      'Button numbers follow the browser standard mapping (0 south, 1 east, 2 west, 3 north, 8 and 9 the middle buttons, 10 left stick press).' }),
+      'Button numbers follow the browser standard mapping (0 south, 1 east, 2 west, 3 north, 8 and 9 the middle buttons, 10 left stick press). ' +
+      'The default toggle 8+9 is Select + Start: the game does not see them while both are held and until both are let go, ' +
+      'but one pressed a moment before the other still reaches the game. Text with no number (an empty box) turns the toggle off.' }),
     el('div', {}, 'Toggle ', num('toggle'), ' Click ', num('click'), ' Annotate ', num('annot'), ' ',
       el('button', { textContent: 'Cursor on / off', onclick: () => setOn(!on) })),
     el('h3', { textContent: 'Input recorder' }),

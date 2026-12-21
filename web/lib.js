@@ -12,9 +12,45 @@ const view = {
     return { z, x: px - (px - v.x) * k, y: py - (py - v.y) * k };
   },
   // the cells left..right, top..bottom (inclusive) centred in w x h
+  // null: no cells (a box of infinities)
   fit([left, top, right, bottom], w, h, margin) {
+    if (![left, top, right, bottom].every(Number.isFinite)) { return null; }
     const z = Math.min((w - 2 * margin) / (right - left + 1), (h - 2 * margin) / (bottom - top + 1));
     return { z, x: (w - (left + right + 1) * z) / 2, y: (h - (top + bottom + 1) * z) / 2 };
+  },
+  // the view stored as text: null unless z > 0 and x, y, z are finite numbers
+  load(text) {
+    try {
+      const v = JSON.parse(text);
+      return v && [v.z, v.x, v.y].every((n) => typeof n === 'number' && Number.isFinite(n)) && v.z > 0
+        ? { z: v.z, x: v.x, y: v.y } : null;
+    } catch (e) { return null; }
+  },
+  // The left button only: a press that moves more than 4 px is a pan, else
+  // a click (the warp). A right or middle button is neither.
+  drag() {
+    let d = null;
+    return {
+      down(e, at, v) {
+        if (e.button !== 0) { return false; }
+        d = { at, from: v, moved: false };
+        return true;
+      },
+      // the panned view; null: no pan (yet)
+      move(at) {
+        if (!d || !(d.moved || Math.hypot(at[0] - d.at[0], at[1] - d.at[1]) > 4)) { return null; }
+        d.moved = true;
+        return { z: d.from.z, x: d.from.x + at[0] - d.at[0], y: d.from.y + at[1] - d.at[1] };
+      },
+      // 'click', 'pan' or '' (another button, or no press)
+      up(e) {
+        if (e.button !== 0 || !d) { return ''; }
+        const r = d.moved ? 'pan' : 'click';
+        d = null;
+        return r;
+      },
+      cancel() { d = null; },
+    };
   },
   cellAt: (v, px, py) => [Math.floor((px - v.x) / v.z), Math.floor((py - v.y) / v.z)],
 };
@@ -24,9 +60,15 @@ const pad = {
   // The device as SDL must see it. SDL read L2 and R2 as held on every test
   // device with no standard mapping and fewer than 6 axes (any button count);
   // with 6 axes the pad word was clean. Such a device gets axes at rest.
-  sdl: (p) => (!p || p.mapping === 'standard' || p.axes.length >= 6 ? p : {
-    id: p.id, index: p.index, connected: p.connected, mapping: p.mapping, timestamp: p.timestamp,
-    buttons: p.buttons, axes: [...p.axes, 0, 0, 0, 0, 0, 0].slice(0, 6) }),
+  sdl: (p) => (!p || p.mapping === 'standard' || p.axes.length >= 6 ? p : pad.copy(p, {
+    axes: [...p.axes, 0, 0, 0, 0, 0, 0].slice(0, 6) })),
+  // a plain copy of a Gamepad (the real one has read-only fields), with changes
+  copy: (p, change) => Object.assign({ id: p.id, index: p.index, connected: p.connected,
+    mapping: p.mapping, timestamp: p.timestamp, buttons: p.buttons, axes: p.axes,
+    vibrationActuator: p.vibrationActuator, hapticActuators: p.hapticActuators }, change),
+  // the pad with the buttons of the list up (not pressed) for the game
+  mask: (p, list) => (!p || !list.length ? p : pad.copy(p, { buttons: Array.from(p.buttons,
+    (b, i) => (list.includes(i) ? { pressed: false, touched: false, value: 0 } : b)) })),
   // all pads as one: a button is down when it is down on any pad; the left
   // stick of the pad that moves it most
   merge(pads) {
@@ -40,8 +82,9 @@ const pad = {
     }
     return { buttons, axes };
   },
-  // "8+9" -> [8, 9]; every button of the list must be down
-  chord: (text) => String(text).split('+').map(Number).filter((n) => n >= 0),
+  // "8+9" -> [8, 9]; every button of the list must be down. Text with no
+  // number is no chord: the toggle is off.
+  chord: (text) => (String(text).match(/\d+/g) || []).map(Number),
   held: (buttons, chord) => chord.length > 0 && chord.every((i) => buttons[i]),
   // one status line of a pad
   line(p) {
@@ -58,17 +101,19 @@ const pad = {
 // ---- Settings ----------------------------------------------------------------------
 const TEXT = {
   uk: { on: 'увімк.', off: 'вимк.', def: 'типово', reset: 'скинути', dev: 'для розробки',
-    room: 'Діє після перезавантаження кімнати.', stage: 'Діє після завантаження рівня.',
+    room: 'Діє після перезавантаження кімнати.', stage: 'Діє, коли завантажується етап.',
+    port: 'Може не подіяти: меню порту виконує додатковий код, коли значення змінюється.',
     start: 'Діє з наступного запуску гри. Сторінка не зберігає sotn.ini після оновлення.',
     reload: 'Перезавантажити кімнату', search: 'Пошук: назва, ключ або слово з підказки',
     none: 'Нічого не знайдено.', all: 'Розгорнути все', fold: 'Згорнути все',
-    hidden: 'Не числа, тому їх тут немає (сторінка «Керування» меню порту, sotn.ini): ' },
+    hidden: 'Не числа, тому їх тут немає (sotn.ini; клавіші й кнопки — сторінка «Керування» меню порту): ' },
   en: { on: 'on', off: 'off', def: 'default', reset: 'reset', dev: 'developer',
     room: 'Acts after a room reload.', stage: 'Acts when the stage loads.',
+    port: 'May have no effect: the port menu runs extra code when the value changes.',
     start: 'Acts at the next start of the game. The page loses sotn.ini at a reload.',
     reload: 'Reload the room', search: 'Search: a name, a key or a word of the hint',
     none: 'Nothing found.', all: 'Open all', fold: 'Close all',
-    hidden: 'Not numbers, so not here (Controls page of the port menu, sotn.ini): ' },
+    hidden: 'Not numbers, so not here (sotn.ini; keys and buttons are on the Controls page of the port menu): ' },
 };
 const settings = {
   TEXT,
@@ -81,19 +126,26 @@ const settings = {
       const k = byKey.get(key), d = data.keys[key] || {};
       used.add(key);
       const r = {
-        key, value: k.value, min: k.min, max: k.max, names: k.names, step: d.step || 1,
-        unit: d.unit || '', reload: d.reload || '', def: defaults ? defaults[key] : undefined,
+        key, value: k.value, min: k.min, max: k.max, step: d.step || 1,
+        names: k.names || (d.values && d.values[lang]) || null,
+        unit: d.unit || '', reload: d.reload || '', port: !!d.port,
+        def: defaults ? defaults[key] : undefined,
         label: d[lang] || d.en || key,
         hint: (lang === 'uk' && d.hint_uk) || d.hint_en || k.help || '',
-        kind: k.names ? 'list' : k.min === 0 && k.max === 1 ? 'toggle' : 'slider',
       };
-      r.find = [key, d.en, d.uk, d.hint_en, d.hint_uk, k.help].join('\n').toLowerCase();
+      r.kind = r.names ? 'list' : r.min === 0 && r.max === 1 ? 'toggle'
+        : (r.max - r.min) / r.step > 300 ? 'number' : 'slider';
+      r.find = [key, d.en, d.uk, d.hint_en, d.hint_uk, k.help].filter(Boolean).join('\n').toLowerCase();
       return r;
     };
     const out = data.groups.map((g) => ({ id: g.id, label: g[lang] || g.en, dev: g.dev,
       rows: g.keys.filter((key) => byKey.has(key)).map(row) }));
     out[out.length - 1].rows.push(...list.filter((k) => !used.has(k.key)).map((k) => row(k.key)));
-    for (const g of out) { g.rows = g.rows.filter((r) => r.find.includes(q)); }
+    // a group name finds all the rows of the group
+    out.forEach((g, i) => {
+      const names = [data.groups[i].en, data.groups[i].uk].filter(Boolean).join('\n').toLowerCase();
+      g.rows = g.rows.filter((r) => names.includes(q) || r.find.includes(q));
+    });
     return out.filter((g) => g.rows.length);
   },
   // the text of a value of row r
@@ -128,11 +180,17 @@ const settings = {
     } else if (r.kind === 'toggle') {
       input = el('input', { type: 'checkbox', onchange: () => set(input.checked ? 1 : 0) });
     } else {
-      input = el('input', { type: 'range', min: r.min, max: r.max, step: r.step,
-        title: r.min + ' … ' + r.max + (r.unit ? ' ' + r.unit : ''), oninput: () => set(input.value) });
+      // a slider sets the key when it is let go (a drag is many values); a
+      // wide range is a number box
+      const range = r.min + ' … ' + r.max + (r.unit ? ' ' + r.unit : '');
+      input = el('input', { type: r.kind === 'number' ? 'number' : 'range', min: r.min, max: r.max,
+        step: r.step, title: range,
+        oninput: () => { if (r.kind === 'slider') { out.textContent = settings.show(r, +input.value, lang); } },
+        onchange: () => { if (input.value !== '') { set(input.value); } } });
     }
     sync(r.value);
     const marks = [];
+    if (r.port) { marks.push(el('span', { className: 'set-mark', textContent: '⚠ ' + t.port })); }
     if (r.reload) {
       marks.push(el('span', { className: 'set-mark', textContent: '⟳ ' + t[r.reload] }));
       if (r.reload === 'room') {
@@ -143,7 +201,7 @@ const settings = {
       el('div', { className: 'set-head' }, el('b', { textContent: r.label }),
         el('code', { textContent: r.key })),
       el('div', { className: 'set-ctl' }, input, out,
-        el('span', { className: 'set-def', textContent: (r.kind === 'slider' ? r.min + '…' + r.max + ', ' : '') +
+        el('span', { className: 'set-def', textContent: (r.kind === 'slider' || r.kind === 'number' ? r.min + '…' + r.max + ', ' : '') +
           t.def + ': ' + settings.show(r, r.def, lang) }), reset),
       el('div', { className: 'hint', textContent: r.hint }),
       ...(marks.length ? [el('div', { className: 'set-reload' }, ...marks)] : []));

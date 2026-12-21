@@ -299,7 +299,10 @@ webdev.PAD = PAD;
 // list; a test puts its script devices there.
 const browserPads = navigator.getGamepads ? navigator.getGamepads.bind(navigator) : () => [];
 webdev.rawPads = () => [...browserPads()];
-navigator.getGamepads = () => webdev.rawPads().map(sotnLib.pad.sdl);
+// webdev.hiddenButtons: the buttons of the toggle of the pad cursor (panel.js),
+// not pressed for the game while they are held
+webdev.hiddenButtons = [];
+navigator.getGamepads = () => webdev.rawPads().map((p) => sotnLib.pad.mask(sotnLib.pad.sdl(p), webdev.hiddenButtons));
 for (const type of ['gamepadconnected', 'gamepaddisconnected']) {
   window.addEventListener(type, (e) => {
     const fixed = sotnLib.pad.sdl(e.gamepad);
