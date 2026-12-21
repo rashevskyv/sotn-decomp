@@ -294,6 +294,18 @@ const PAD = { l2: 1, r2: 2, l1: 4, r1: 8, triangle: 16, circle: 32, cross: 64,
   right: 8192, down: 16384, left: 32768 };
 webdev.PAD = PAD;
 
+// --- controllers: the game (SDL) sees only real gamepads ---
+// The Gamepad API also lists devices that are no gamepad; sotnLib.pad.usable
+// (web/lib.js) tells them apart. rawPads is the browser's own list.
+const browserPads = navigator.getGamepads ? navigator.getGamepads.bind(navigator) : () => [];
+webdev.rawPads = () => [...browserPads()];
+navigator.getGamepads = () => webdev.rawPads().map((p) => (sotnLib.pad.usable(p) ? p : null));
+for (const type of ['gamepadconnected', 'gamepaddisconnected']) {
+  window.addEventListener(type, (e) => {
+    if (!sotnLib.pad.usable(e.gamepad)) { e.stopImmediatePropagation(); }
+  }, true);
+}
+
 // --- boot: list the data files as empty nodes, then start the program ---
 (async () => {
   const status = document.getElementById('status');

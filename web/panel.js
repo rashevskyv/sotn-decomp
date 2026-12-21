@@ -110,42 +110,46 @@ for (const t of TABS) {
 
 // ---- Settings: the rows of the port menu (data/menu/menu_default.json) -----
 {
-  let menu = null;
-  function row(k) {
-    const out = el('output', { textContent: k.names ? k.names[k.value] : k.value });
-    const set = async (v) => {
-      try {
-        const r = await webdev.ini.set(k.key, +v);
-        out.textContent = k.names && k.names[r] !== undefined ? k.names[r] : r;
-      } catch (e) { out.textContent = String(e && e.message || e); }
-    };
-    let input;
-    if (k.names) {
-      input = el('select', { onchange: () => set(input.value) },
-        ...k.names.map((n, i) => el('option', { value: i, textContent: n, selected: i === k.value })));
-    } else {
-      input = el('input', { type: 'range', min: k.min, max: k.max, value: k.value,
-        oninput: () => set(input.value) });
-    }
-    return el('div', { className: 'row', title: k.help },
-      el('label', { textContent: k.key }), input, out);
+  // The groups, labels and hints: web/settings_data.json (tools/web/gen_settings.js).
+  // The rows: sotnLib.settings (web/lib.js). A default is the value at page
+  // load: the page starts with no sotn.ini.
+  const SET = sotnLib.settings;
+  let data = null, defaults = null, lang = localStorage.sotnLang === 'en' ? 'en' : 'uk';
+  const folded = {}; // group id -> closed by the owner (true) or opened (false)
+  const list = el('div'), search = el('input', { type: 'search', style: 'flex:1', oninput: () => render() });
+  const langs = ['uk', 'en'].map((l) => el('button', { textContent: l,
+    onclick: () => { lang = localStorage.sotnLang = l; render(); } }));
+  const foldAll = (v) => el('button', { onclick: () => {
+    for (const g of data.groups) { folded[g.id] = v; }
+    render();
+  } });
+  const openAll = foldAll(false), closeAll = foldAll(true);
+  const api = { set: (key, v) => webdev.ini.set(key, v), reload: () => webdev.reloadRoom() };
+  webdev.ready.then(async () => {
+    defaults = Object.fromEntries((await webdev.ini.list()).map((k) => [k.key, k.value]));
+  });
+  async function render() {
+    const t = SET.TEXT[lang], q = search.value;
+    langs.forEach((b) => b.classList.toggle('on', b.textContent === lang));
+    search.placeholder = t.search;
+    openAll.textContent = t.all;
+    closeAll.textContent = t.fold;
+    const groups = SET.groups(data, await webdev.ini.list(), lang, q, defaults);
+    list.replaceChildren(...groups.map((g) => {
+      const d = el('details', { className: 'set-group', open: q ? true : !(g.id in folded ? folded[g.id] : g.dev),
+        ontoggle: () => { if (!search.value) { folded[g.id] = !d.open; } } },
+      el('summary', {}, g.label + ' (' + g.rows.length + ')',
+        g.dev ? el('span', { className: 'set-dev', textContent: t.dev }) : ''),
+      ...g.rows.map((r) => SET.row(el, r, lang, api)));
+      return d;
+    }), groups.length ? '' : el('p', { className: 'hint', textContent: t.none }),
+    el('p', { className: 'hint', textContent: t.hidden + data.hidden.join(', ') }));
   }
+  $('#tab-settings').append(el('div', { className: 'set-bar' }, search, ...langs),
+    el('div', { className: 'set-bar' }, openAll, closeAll), list);
   shown.settings = async () => {
-    const keys = await webdev.ini.list();
-    if (!menu) {
-      try { menu = await (await fetch('/menu/menu_default.json')).json(); } catch (e) { menu = { categories: [] }; }
-    }
-    const byKey = new Map(keys.map((k) => [k.key, k])), used = new Set();
-    const box = $('#tab-settings');
-    box.replaceChildren(el('p', { className: 'hint',
-      textContent: 'A change acts at once and is saved to sotn.ini of this page. Some keys act at the next room or start.' }));
-    for (const c of menu.categories || []) {
-      const rows = (c.rows || []).filter((r) => byKey.has(r));
-      if (!rows.length) { continue; }
-      box.append(el('h3', { textContent: c.label || c.id }), ...rows.map((r) => { used.add(r); return row(byKey.get(r)); }));
-    }
-    box.append(el('h3', { textContent: 'Other keys' }),
-      ...keys.filter((k) => !used.has(k.key)).map(row));
+    if (!data) { data = await (await fetch('settings_data.json')).json(); }
+    await render();
   };
 }
 
@@ -154,17 +158,32 @@ for (const t of TABS) {
   let castle = null, inv = 0;
   const c = el('canvas', { id: 'map-canvas', width: 384, height: 384 });
   const pick = el('div'), info = el('div', { className: 'hint' });
-  const ctx = c.getContext('2d'), Z = 6;
+  const ctx = c.getContext('2d'), V = sotnLib.view, zoomText = el('span', { className: 'hint' });
+  // the view: canvas px = cell * z + x; kept for the tab (sessionStorage)
+  let v = null, drag = null;
+  try { v = JSON.parse(sessionStorage.sotnMapView); } catch (e) { /* no view yet */ }
   const name = (id) => (castle.stages.find((s) => s[0] === id) || [0, hex(id)])[1];
   const owners = (cx, cy) => castle.rooms.filter((r) => (r[0] & 0x20) === inv &&
     cx >= r[2] && cx <= r[4] && cy >= r[3] && cy <= r[5]);
-  const cellOf = (e) => {
+  const pxOf = (e) => { // canvas px of a pointer event
     const r = c.getBoundingClientRect();
-    return [Math.floor((e.clientX - r.left) * c.width / r.width / Z),
-      Math.floor((e.clientY - r.top) * c.height / r.height / Z)];
+    return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height];
   };
+  const cellOf = (e) => V.cellAt(v, ...pxOf(e));
+  function setView(nv) {
+    v = nv;
+    sessionStorage.sotnMapView = JSON.stringify(v);
+    draw();
+  }
+  function fitView() {
+    const rooms = castle.rooms.filter((r) => (r[0] & 0x20) === inv);
+    setView(V.fit([Math.min(...rooms.map((r) => r[2])), Math.min(...rooms.map((r) => r[3])),
+      Math.max(...rooms.map((r) => r[4])), Math.max(...rooms.map((r) => r[5]))], c.width, c.height, 4));
+  }
+  const zoom = (factor, px, py) => setView(V.zoomAt(v, factor, px, py, 2, 64));
   function draw() {
-    if (!castle || tab !== 'map') { return; }
+    if (!castle || tab !== 'map' || !v) { return; }
+    const z = v.z, gap = z >= 4 ? 1 : 0;
     ctx.fillStyle = '#0b0c10';
     ctx.fillRect(0, 0, c.width, c.height);
     for (const r of castle.rooms) {
@@ -172,36 +191,64 @@ for (const t of TABS) {
       const here = st && st.stage === r[0] && st.cell[0] >= r[2] && st.cell[0] <= r[4] &&
         st.cell[1] >= r[3] && st.cell[1] <= r[5];
       ctx.fillStyle = here ? '#fff' : `hsl(${((r[0] & 31) * 47 + (r[0] >> 6) * 23) % 360} 45% 45%)`;
-      ctx.fillRect(r[2] * Z, r[3] * Z, (r[4] - r[2] + 1) * Z - 1, (r[5] - r[3] + 1) * Z - 1);
+      ctx.fillRect(r[2] * z + v.x, r[3] * z + v.y, (r[4] - r[2] + 1) * z - gap, (r[5] - r[3] + 1) * z - gap);
     }
     if (st) {
       ctx.fillStyle = '#f33';
-      ctx.fillRect(st.cell[0] * Z + 1, st.cell[1] * Z + 1, Z - 3, Z - 3);
+      ctx.fillRect(st.cell[0] * z + v.x + 1, st.cell[1] * z + v.y + 1, Math.max(2, z - 3), Math.max(2, z - 3));
     }
+    zoomText.textContent = ' ' + z.toFixed(1) + ' px per cell. Wheel: zoom. Drag: move.';
   }
   async function go(r, cx, cy) {
     pick.replaceChildren();
     const res = await webdev.warp(r[0], r[1], cx, cy);
     info.textContent = res.ok ? 'Warp to ' + name(r[0]) + ' room ' + r[1] : 'Refused: ' + res.error;
   }
-  c.onmousemove = (e) => {
+  c.onwheel = (e) => {
+    if (!v) { return; }
+    e.preventDefault(); // the panel must not scroll
+    zoom(e.deltaY < 0 ? 1.25 : 0.8, ...pxOf(e));
+  };
+  // a press that moves more than 4 px is a drag (pan), not a click (warp)
+  c.onpointerdown = (e) => { c.setPointerCapture(e.pointerId); drag = { at: pxOf(e), from: v, moved: false }; };
+  c.onpointermove = (e) => {
+    if (!v) { return; }
+    const [px, py] = pxOf(e);
+    if (drag && (drag.moved || Math.hypot(px - drag.at[0], py - drag.at[1]) > 4)) {
+      drag.moved = true;
+      setView({ z: v.z, x: drag.from.x + px - drag.at[0], y: drag.from.y + py - drag.at[1] });
+      return;
+    }
     const [cx, cy] = cellOf(e);
     info.textContent = cx + ', ' + cy + '  ' + owners(cx, cy).map((r) => name(r[0]) + ' room ' + r[1]).join(' / ');
   };
-  c.onclick = (e) => {
+  c.onpointerup = (e) => {
+    const moved = !drag || drag.moved;
+    drag = null;
+    if (moved || !v) { return; }
     const [cx, cy] = cellOf(e), list = owners(cx, cy);
     if (list.length === 1) { go(list[0], cx, cy); return; }
     pick.replaceChildren(...list.map((r) => el('button',
       { textContent: name(r[0]) + ' room ' + r[1], onclick: () => go(r, cx, cy) })));
   };
+  c.onpointercancel = () => { drag = null; };
   $('#tab-map').append(
-    el('button', { textContent: 'Normal / inverted castle', onclick: () => { inv ^= 0x20; draw(); } }),
+    el('div', {},
+      el('button', { textContent: 'Normal / inverted castle', onclick: () => { inv ^= 0x20; fitView(); } }),
+      el('button', { textContent: '−', title: 'Zoom out', onclick: () => zoom(0.8, c.width / 2, c.height / 2) }),
+      el('button', { textContent: '+', title: 'Zoom in', onclick: () => zoom(1.25, c.width / 2, c.height / 2) }),
+      el('button', { textContent: 'Fit', title: 'Show the whole castle', onclick: fitView }),
+      zoomText),
     c, info, pick);
   shown.map = async () => {
     if (!castle) { castle = await webdev.castle(); }
-    if (st) { inv = st.stage & 0x20; }
+    if (!v) {
+      if (st) { inv = st.stage & 0x20; }
+      fitView();
+    }
     draw();
   };
+  webdev.mapView = { get: () => v, zoom, fit: () => fitView() }; // for an agent and the tests
   hooks.push(draw);
 }
 
@@ -622,22 +669,45 @@ const notes = [];
 // ---- Pad: the controller cursor and the input recorder -----------------------
 {
   // While the cursor is on, the game is paused: the pad drives the pointer.
-  let on = false, x = 200, y = 200, was = [], pausedHere = false;
-  const cfg = { toggle: 10, click: 0, annot: 3 }; // L3, south, north (standard mapping)
+  // The toggle is two buttons at once (8+9: the two small middle buttons). One
+  // button of the game as the toggle paused the game by accident (it was the
+  // left stick press), and the pad then seemed dead.
+  const P = sotnLib.pad;
+  let on = false, x = 200, y = 200, was = [], wasChord = false, pausedHere = false, word = 0, sdl = '', tick = 0;
+  hooks.push(() => $('#b-pause').classList.toggle('on', S.paused)); // a pause by any way shows in the bar
+  const cfg = { toggle: '8+9', click: 0, annot: 3 }; // middle buttons, south, north (standard mapping)
   const cur = $('#cursor'), seq = el('textarea', { rows: 4, style: 'width:100%' });
-  const num = (k) => el('input', { type: 'number', min: 0, max: 19, value: cfg[k], style: 'width:50px',
-    onchange: (e) => { cfg[k] = +e.target.value; } });
+  const padStatus = el('pre', { id: 'pad-status' });
+  const num = (k) => el('input', { type: k === 'toggle' ? 'text' : 'number', min: 0, max: 19, value: cfg[k], style: 'width:50px',
+    onchange: (e) => { cfg[k] = k === 'toggle' ? e.target.value : +e.target.value; } });
   function setOn(v) {
     on = v;
     document.body.classList.toggle('padcursor', on);
     if (on && !S.paused) { pausedHere = true; webdev.pause(); }
     if (!on && pausedHere) { pausedHere = false; webdev.resume(); }
+    status(on ? 'Controller cursor ON: the game is paused. Buttons ' + cfg.toggle + ' or the Pad tab turn it off.' : '');
+  }
+  // what each layer sees: the browser, SDL (the log), the game (the pad word)
+  function showStatus(raw) {
+    for (const t of webdev.log.slice(-200)) { if (/AddGamepad|RemoveGamepad|gamepad already/.test(t)) { sdl = t.replace(/^.*\]\s*/, ''); } }
+    if (!S.dead) { webdev.run(() => webdev.module._Web_Pad()).then((w) => { word = w; }, () => {}); }
+    padStatus.textContent = (raw.length ? raw.map(P.line).join('\n')
+      : 'The browser shows no controller.\nClick the page, then press a button on the controller.\n' +
+        'A browser shows a controller only after a button press while the page has the focus.') +
+      '\nPage focus: ' + (document.hasFocus() ? 'yes' : 'NO (click the page)') +
+      '\nSDL: ' + (sdl || 'no controller yet') +
+      '\nGame pad word: ' + hex(word) + '  ' + P.word(word, webdev.PAD) +
+      '\nGame: ' + (S.paused ? 'PAUSED' : 'runs') + ', cursor ' + (on ? 'ON' : 'off');
   }
   setInterval(() => {
-    const pad = [...navigator.getGamepads()].find(Boolean);
-    if (!pad) { return; }
-    const now = pad.buttons.map((b) => b.pressed), hit = (i) => now[i] && !was[i];
-    if (hit(cfg.toggle)) { setOn(!on); }
+    const raw = webdev.rawPads().filter(Boolean);
+    if (tab === 'pad' && ++tick % 12 === 0) { showStatus(raw); } // 5 times a second
+    const pads = raw.filter(P.usable);
+    if (!pads.length) { return; }
+    const pad = P.merge(pads), now = pad.buttons, hit = (i) => now[i] && !was[i];
+    const chord = P.held(now, P.chord(cfg.toggle));
+    if (chord && !wasChord) { setOn(!on); }
+    wasChord = chord;
     if (on) {
       const v = $('#view').getBoundingClientRect(), dead = (a) => (Math.abs(a) < 0.15 ? 0 : a);
       x = Math.max(0, Math.min(v.width - 1, x + dead(pad.axes[0]) * 9));
@@ -655,10 +725,12 @@ const notes = [];
     was = now;
   }, 16);
   $('#tab-pad').append(
+    el('h3', { textContent: 'Controller status' }),
+    padStatus,
     el('h3', { textContent: 'Controller cursor' }),
     el('p', { className: 'hint', textContent:
-      'The toggle button turns the pointer on and pauses the game. The left stick moves the pointer. ' +
-      'Button numbers follow the browser standard mapping (0 south, 1 east, 2 west, 3 north, 10 left stick press).' }),
+      'The toggle buttons, pressed together, turn the pointer on and pause the game. The left stick moves the pointer. ' +
+      'Button numbers follow the browser standard mapping (0 south, 1 east, 2 west, 3 north, 8 and 9 the middle buttons, 10 left stick press).' }),
     el('div', {}, 'Toggle ', num('toggle'), ' Click ', num('click'), ' Annotate ', num('annot'), ' ',
       el('button', { textContent: 'Cursor on / off', onclick: () => setOn(!on) })),
     el('h3', { textContent: 'Input recorder' }),
