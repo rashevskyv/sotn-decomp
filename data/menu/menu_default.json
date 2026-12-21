@@ -135,7 +135,7 @@
   "rumble_balance": {"type": "number", "label": "Rumble balance", "word": 514, "help": "Left or right stronger. Switch only.", "help_word": 515, "ini": "rumble_balance", "step": 5, "handler": "rumble_balance"},
   "rumble_test": {"type": "action", "label": "Rumble test", "word": 487, "help": "Left motor, then right. Result at the top.", "help_word": 488, "handler": "rumble_test"},
   "hw_test": {"type": "action", "label": "Sound and vibration test", "word": 760, "help": "Each speaker and each motor alone.", "help_word": 761, "handler": "hw_test"},
-  "castle_map": {"type": "action", "label": "Castle map", "word": 810, "help": "Every room of the castle. Click to go. Key F2.", "help_word": 811, "platform": "pc", "handler": "castle_map"},
+  "castle_map": {"type": "action", "label": "Castle map", "word": 810, "help": "Every room of the castle. Click to go.", "help_word": 811, "platform": "pc", "handler": "castle_map"},
   "sound_rumble_panel": {"type": "toggle", "label": "Sound/rumble panel", "word": 489, "help": "SFX meters and source marks at the bottom.", "help_word": 490, "ini": "debug_audio_haptic"}
  }
 }

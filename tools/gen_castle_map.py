@@ -25,6 +25,12 @@ KINDS = {"save": "CM_SAVE", "loading": "CM_LOADING", "redirect": "CM_REDIRECT"}
 PAIRS = {"ok": "CM_PAIR_OK", "boss": "CM_PAIR_BOSS", "blocked": "CM_PAIR_BLOCKED",
          "wall": "CM_PAIR_BLOCKED"}
 FILLS = {"NEAR": "CM_FILL_NEAR", "SEAMLESS": "CM_FILL_SEAMLESS"}
+# Scan rows of a NEAR or SEAMLESS edge in a room that candidates.json does not have, so the map
+# cannot place them. Known: rno3 (and its "_sat" twin) and bo3 rooms the stitch scan has no
+# rectangle for. A new dropped row not listed here makes --check fail.
+DROPPED_OK = {(st, room, side, row) for st in ("rno3", "rno3_sat") for room, side, row in (
+    (3, "L", 25), (4, "L", 24), (4, "R", 25), (6, "R", 24), (8, "L", 22), (10, "R", 22),
+    (16, "L", 25), (17, "R", 26))} | {("bo3", 1, "R", 39), ("bo3", 3, "R", 38)}
 
 HEAD = """\
 // SPDX-License-Identifier: AGPL-3.0-or-later
@@ -38,7 +44,7 @@ HEAD = """\
 
 
 def render(cand, scan):
-    kinds, seams, fills, rect = [], [], [], {}
+    kinds, seams, fills, rect, dropped = [], [], [], {}, []
     for st in cand["stages"]:
         name = st["stage"]
         for r in st["rooms"]:
@@ -56,6 +62,8 @@ def render(cand, scan):
                     name, b["l"], max(a["t"], b["t"]), min(a["b"], b["b"]), cls))
     for r in scan:
         room = rect.get((r["stage"], r["room"]))
+        if not room and r["cls"] in FILLS:
+            dropped.append((r["stage"], r["room"], r["side"], r["row"]))
         if room and r["cls"] in FILLS:
             side = 0 if r["side"] == "L" else 1
             fills.append((r["stage"], room["r"] if side else room["l"], side,
@@ -73,15 +81,22 @@ def render(cand, scan):
     text += "// the stages with a \"_sat\" module (Saturn files installed)\n"
     text += "static const char* const g_CmSatStages[] = {%s};\n\n#endif\n" % ", ".join(
         '"%s"' % s for s in sat)
-    return text, (len(kinds), len(seams), len(fills))
+    return text, (len(kinds), len(seams), len(fills)), dropped
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--check", action="store_true", help="fail if the header is out of date")
     args = ap.parse_args()
-    text, n = render(json.loads(CAND.read_text(encoding="utf-8")),
-                     json.loads(SCAN.read_text(encoding="utf-8")))
+    text, n, dropped = render(json.loads(CAND.read_text(encoding="utf-8")),
+                              json.loads(SCAN.read_text(encoding="utf-8")))
+    for d in dropped:
+        print("dropped fill row (no room rectangle): %s room %d %s row %d%s" % (
+            d + ("" if d in DROPPED_OK else "  <-- NOT ON THE ALLOW LIST",)))
+    new = [d for d in dropped if d not in DROPPED_OK]
+    if args.check and new:
+        print("%d new dropped fill rows: fix candidates.json or add them to DROPPED_OK" % len(new))
+        return 1
     if args.check:
         if not OUT.exists() or OUT.read_text(encoding="utf-8") != text:
             print("%s is out of date: run tools/gen_castle_map.py" % OUT.relative_to(ROOT))

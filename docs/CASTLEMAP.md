@@ -9,14 +9,17 @@ The map is the teleport map of the port menu (Cheats, Teleport) in a developer m
 | Key | Where | Result |
 |---|---|---|
 | F2 | in the game, or in the port menu | Opens the map. F2 again closes it. |
-| Developer, Castle map | port menu (L3+R3) | Opens the map. |
+| Developer, Castle map | port menu (L3+R3) | Opens the map. Works with `dev_keys = 0` too. |
 | F5 | in the game | Loads the room again. The player keeps the position and the facing. |
-| Shift+F5 | in the game | Loads the stage again, then the room. Use it after a change of `room_stitch`. |
+| Shift+F5 | in the game | Loads the stage again, then the room. Use it after a change of `room_stitch`. Not with `room_stitch = 2` (Auto): that mode never reloads a stage, so Shift+F5 shows a note. |
 | F1 | on the map | Stage colours on or off. |
 | F3 | on the map | Overlays: both, none, stitch pairs only, edge fill only. |
 | Tab | on the map | Starts a typed room. Type `no1 10`, then Enter. Tab or Backspace on an empty line leaves. |
 
-Esc is not used: in a window it closes the game.
+The hotkeys (F2, F5, Shift+F5, and F1, F3, Tab on the map) work only with `dev_keys = 1` in `sotn.ini`. The default is 0, so a stray key press cannot reload a room. The menu row needs no key. With `dev_keys = 0` the map has the stage colours and the overlays of the last open, but no typed room, and the key line is hidden.
+The hotkeys also stay off while the rewind runs or a replay plays. While a replay records, F5 and every warp of the map refuse with a note: they change the game with no logged pad.
+
+Esc is not used: in a window it closes the game. While you type a room, Tab leaves (the prompt says so).
 A function key that the Controls page gives to a button does not work as a hotkey.
 F9 is the rewind key, so the map uses F2.
 
@@ -61,16 +64,16 @@ With the Saturn files installed, the stages NO0, NO4, NP3, RNO0 and RNO4 use the
 - A typed room uses the room numbers of the hover line. The stage name is the name on that line (`no1`, `rnz0`, `st15`), upper or lower case.
 - The warp turns the item cheat on for the session, as the teleport cheat does.
 
-The map refuses a warp and shows the reason in these cases: no game loaded, a cutscene or a scripted move, a load in progress, the pause menu, a dead player, the prologue, a boss stage (a boss overlay such as BO4, or Dracula's room). The teleport of the Cheats page still leaves a boss stage.
+The map refuses a warp and shows the reason in these cases: no game loaded, a cutscene or a scripted move, a load in progress, the pause menu, a dead player, the prologue, a boss stage (a boss overlay such as BO4, or Dracula's room), a typed room that does not exist, a replay that records or plays. The teleport of the Cheats page still leaves a boss stage.
 
-F5 shows "this room cannot load again now" in these cases: a boss room or a boss stage, a save room, a grab, stone, poison or curse, a transformation (bat, mist, wolf), a cutscene.
+F5 shows "this room cannot load again now" in these cases: a boss room or a boss stage, a save room, a grab, stone, poison or curse, a transformation (bat, mist, wolf), a cutscene, a room slide in progress.
 
 ## Limits
 
 - The overlays show the built-in tables. They do not read `stitch_pairs.json`.
 - The overlays show what the scans allow. They do not show which rooms the running game merged.
 - A boss that fights inside a castle stage (for example Slogra and Gaibon in NZ0) does not refuse the warp. Only the boss stages do.
-- The standing spot does not check spikes or water.
+- The standing spot is out of the walls, with no water at the body and no spikes on the floor. It looks within one screen. With no such spot the player hovers.
 - The Saturn stages (Underground Garden, Cursed Prison) and RNO3 have colours but no overlay rows.
 - Stages with no cell on the castle map are not on the map and take no typed room: ST0, DRE, MAD and the boss overlays. BO4 is the exception (`bo4 0`). The boss list of the Cheats page goes to the boss fights.
 
@@ -78,8 +81,8 @@ F5 shows "this room cannot load again now" in these cases: a boss room or a boss
 
 | File | Content |
 |---|---|
-| `src/pc/castle_map.h` | Logic with no game state: typed room, module of a stage, colours, standing spot. |
-| `src/pc/castle_map_table.h` | Generated overlay rows. Run `python3 tools/gen_castle_map.py` after a change of a scan. |
+| `src/pc/castle_map.h` | Logic with no game state: typed room, key to character, module of a stage, colours, standing spot. |
+| `src/pc/castle_map_table.h` | Generated overlay rows. Run `python3 tools/gen_castle_map.py` after a change of a scan. The script lists the scan rows it cannot place (rooms that the stitch scan has no rectangle for); `--check` fails on a new one that is not in `DROPPED_OK`. |
 | `src/pc/castle_map_test.c` | Host test. `python3 tools/test/run.py offline -k castle_map` runs it. |
 | `src/pc/port_menu.c` | Drawing and keys (`dev_map`, `DevKeys`). |
-| `src/pc/cheats.c` | The landing (`Cheat_WarpStand`) and Shift+F5 (`Cheat_ReloadLastStage`). |
+| `src/pc/cheats.c` | The landing (`Cheat_WarpStand`), Shift+F5 (`Cheat_ReloadLastStage`) and the boss test (`Cheat_InBossStage`). The landing is not in the Switch build. |

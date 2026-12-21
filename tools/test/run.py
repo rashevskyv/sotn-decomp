@@ -472,9 +472,21 @@ def t_castle_map(_o):
     (the typed room, the module of a stage, the stage colours, the standing spot)."""
     result = sh([sys.executable, "tools/gen_castle_map.py", "--check"], cwd=REPO)
     assert result.returncode == 0, result.stdout + result.stderr
+    # the generator names the scan rows it cannot place and fails on a new one
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "gen_castle_map", os.path.join(REPO, "tools", "gen_castle_map.py"))
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    cand = json.loads(gen.CAND.read_text(encoding="utf-8"))
+    scan = json.loads(gen.SCAN.read_text(encoding="utf-8"))
+    dropped = gen.render(cand, scan)[2]
+    assert dropped and all(d in gen.DROPPED_OK for d in dropped), dropped
+    extra = dict(scan[0], stage="rno9", room=3, side="L", row=7, cls="NEAR")
+    assert ("rno9", 3, "L", 7) in gen.render(cand, scan + [extra])[2]
+    assert ("rno9", 3, "L", 7) not in gen.DROPPED_OK
     cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
-    if not cc:
-        return result.stdout.strip() + "; no C compiler for the unit test"
+    assert cc, "no C compiler: the castle_map unit test cannot run (not skipped on purpose)"
     with tempfile.TemporaryDirectory() as tmp:
         exe = os.path.join(tmp, "castle_map_test")
         r = sh([cc, "-std=c99", "-Wall", "-Wextra", "-Werror",

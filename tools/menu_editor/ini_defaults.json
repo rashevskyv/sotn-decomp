@@ -423,6 +423,17 @@
    "denied": false
   },
   {
+   "key": "dev_keys",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "PC developer keys: F2 castle map, F5 reload the room, Shift+F5 the stage and the room. Only 1 enables them.",
+   "denied": false
+  },
+  {
    "key": "jp_cards",
    "type": "choice",
    "choices": [

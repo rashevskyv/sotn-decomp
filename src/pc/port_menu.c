@@ -47,6 +47,7 @@
 #include "ftp_server.h"
 #include "full_map.h"
 #include "pc.h"
+#include "rewind.h"
 #ifndef __SWITCH__
 #include "castle_map.h"
 #endif
@@ -663,11 +664,12 @@ static int dev_colors = 1;
 static int dev_over = 3;      // bit 0: the stitch pairs, bit 1: room_edge 3
 static int dev_typing;        // 1: the keyboard types dev_text
 static int dev_wait;          // after it: no key is a button until all are up
+extern int g_DevKeys;         // sotn.ini dev_keys: the keys below are live
 static char dev_text[12];
 static u8 dev_tint[2][64][64]; // DrawCastle tints: 3 + a g_CmPalette index
 static char dev_note[48];     // a line on the game screen (F5 refused)
 static int dev_note_timer;
-static const char* DevBoss(void);
+static const char* DevRefuse(void);
 #define DEV_MAP dev_map
 #else
 #define DEV_MAP 0
@@ -689,6 +691,9 @@ enum {
     P_W_OTHER_ROOM,
     P_W_STAGE_MISSING,
     P_W_SAME_HERO = 279,
+    P_W_NO_ROOM = 812, // the developer castle map (ua_port.json, es_port.json)
+    P_W_NO_BOSS_WARP,
+    P_W_NO_REPLAY_WARP,
     P_HOVER_LAND = 605,
     P_HOVER_WALL,
 };
@@ -1082,6 +1087,9 @@ static void Close(void) {
     keys_only = 0;
     wait_release = 1;
     exit_armed = NO_ROW;
+#ifndef __SWITCH__
+    dev_map = 0; // the next map opens plain unless F2 or its row opens it
+#endif
 }
 
 // sotn.ini first, then the same quit as the window close: psyz ends the
@@ -1252,7 +1260,10 @@ static const struct {
                  {"not in the prologue", P_W_PROLOGUE},
                  {"pick another room", P_W_OTHER_ROOM},
                  {"that stage is not installed", P_W_STAGE_MISSING},
-                 {"already playing this hero", P_W_SAME_HERO}};
+                 {"already playing this hero", P_W_SAME_HERO},
+                 {"no such room", P_W_NO_ROOM},
+                 {"not in a boss fight", P_W_NO_BOSS_WARP},
+                 {"not while a replay runs", P_W_NO_REPLAY_WARP}};
 
 static void MessageWhy(const char* why) {
     int i;
@@ -1526,7 +1537,7 @@ static void Go(const struct CastleRoom* r) {
     const char* why = NULL;
 #ifndef __SWITCH__
     if (dev_map) {
-        why = DevBoss();
+        why = DevRefuse();
     }
 #endif
     if (!why) {
@@ -1689,40 +1700,47 @@ static int DevSat(void) {
 
 // The stage id that the rows of table module `label` describe now, or -1:
 // not the module in use, or a stage with no room on the map (ST0, DRE, MAD
-// have a name in g_CastleStages only). The rows of a module follow each
-// other: the last answer is kept.
+// have a name in g_CastleStages only). The answers are kept by the name of the
+// module (DevBuildTint empties them: the Saturn files can change a run).
+static struct {
+    const char* label;
+    int id;
+} dev_stage[64];
+static int dev_stage_n;
+
 static int DevStage(const char* label) {
-    static const char* last;
-    static int last_id;
-    int i, j, sat = DevSat();
-    if (label == last) {
-        return last_id;
+    int i, j, sat = DevSat(), id = -1;
+    for (i = 0; i < dev_stage_n; i++) {
+        if (!strcmp(dev_stage[i].label, label)) {
+            return dev_stage[i].id;
+        }
     }
-    last = label;
-    last_id = -1;
-    for (i = 0; i < g_CastleStageCount; i++) {
+    for (i = 0; i < g_CastleStageCount && id < 0; i++) {
         if (CastleMap_LabelIs(label, g_CastleStages[i].name, sat)) {
             for (j = 0; j < g_CastleRoomCount; j++) {
                 if (g_CastleRooms[j].stage == g_CastleStages[i].id) {
-                    last_id = g_CastleStages[i].id;
+                    id = g_CastleStages[i].id;
                     break;
                 }
             }
             break;
         }
     }
-    return last_id;
+    if (dev_stage_n < LEN(dev_stage)) {
+        dev_stage[dev_stage_n].label = label; // a table literal
+        dev_stage[dev_stage_n++].id = id;
+    }
+    return id;
 }
 
 // The developer map does not warp out of a boss stage (a boss overlay or
-// Dracula's): the fight and its reward are in progress. The stage test of
-// cheats.c RoomReloadBlockedByBoss. TELEPORT of the cheats still does.
-static const char* DevBoss(void) {
-    return (g_StageId >= STAGE_BO7 && g_StageId <= STAGE_BO0) ||
-                   (g_StageId >= STAGE_RBO8 && g_StageId <= STAGE_RBO0) ||
-                   g_StageId == STAGE_DRE
-               ? "not in a boss fight"
-               : NULL;
+// Dracula's): the fight and its reward are in progress (Cheat_InBossStage, as
+// the room reload). It does not warp while a replay records or plays: the
+// warp changes the game with no logged pad. TELEPORT of the cheats still does.
+static const char* DevRefuse(void) {
+    return Replay_IsActive()      ? "not while a replay runs"
+           : Cheat_InBossStage() ? "not in a boss fight"
+                                 : NULL;
 }
 
 static int DevKind(const struct CastleRoom* r) {
@@ -1736,6 +1754,7 @@ static void DevBuildTint(void) {
     const struct CastleRoom* r;
     int i, x, y, v;
     memset(dev_tint, 0, sizeof(dev_tint));
+    dev_stage_n = 0;
     for (i = 0; i < g_CastleRoomCount; i++) {
         r = &g_CastleRooms[i];
         v = 3 + (DevKind(r) == CM_LOADING ? CM_COLORS
@@ -1799,7 +1818,7 @@ static void DevGoto(void) {
             }
         }
     }
-    if (r && !(why = DevBoss())) {
+    if (r && !(why = DevRefuse())) {
         RoomCell(r, &cx, &cy);
         why = Cheat_Warp(r->stage, r->room, cx, cy);
     }
@@ -1835,7 +1854,7 @@ static int DevKeys(void) {
     size_t len;
     const bool* k = SDL_GetKeyboardState(&n);
     const int on_map = is_open && page == PAGE_MAP && dev_map;
-    if (!k || n <= SDL_SCANCODE_RSHIFT || !SDL_GetKeyboardFocus()) {
+    if (!g_DevKeys || !k || n <= SDL_SCANCODE_RSHIFT || !SDL_GetKeyboardFocus()) {
         dev_typing = dev_wait = 0;
         return 0;
     }
@@ -1850,11 +1869,7 @@ static int DevKeys(void) {
     if (dev_typing) {
         len = strlen(dev_text);
         for (sc = SDL_SCANCODE_A; sc <= SDL_SCANCODE_SPACE; sc++) {
-            const char c = sc <= SDL_SCANCODE_Z   ? 'a' + sc - SDL_SCANCODE_A
-                           : sc < SDL_SCANCODE_0  ? '1' + sc - SDL_SCANCODE_1
-                           : sc == SDL_SCANCODE_0 ? '0'
-                           : sc == SDL_SCANCODE_SPACE ? ' '
-                                                      : 0;
+            const char c = CastleMap_ScanChar(sc);
             if (tap[sc] && c && len < sizeof(dev_text) - 1) {
                 dev_text[len++] = c;
                 dev_text[len] = 0;
@@ -1886,7 +1901,11 @@ static int DevKeys(void) {
     if (tap[SDL_SCANCODE_F5] && KeyFree(SDL_SCANCODE_F5) && !is_open &&
         g_GameState == Game_Play) {
         const int stage = k[SDL_SCANCODE_LSHIFT] || k[SDL_SCANCODE_RSHIFT];
-        if (!(stage ? Cheat_ReloadLastStage() : Cheat_ReloadLastRoom())) {
+        if (Replay_IsActive()) { // the reload changes the game with no logged pad
+            DevNote("F5: not while a replay runs");
+        } else if (stage && g_RoomStitch == 2) { // Auto never reloads the stage
+            DevNote("Shift+F5: not with room_stitch Auto (2)");
+        } else if (!(stage ? Cheat_ReloadLastStage() : Cheat_ReloadLastRoom())) {
             DevNote("F5: this room cannot load again now");
         }
     }
@@ -2917,7 +2936,17 @@ static void Activate(void) {
         } else if (it >= ITEM_ROOM) {
             r = &g_CastleRooms[it - ITEM_ROOM];
             RoomCell(r, &cx, &cy);
-            why = Cheat_Warp(r->stage, r->room, cx, cy);
+#ifndef __SWITCH__
+            if (dev_map) { // back from the developer map: its rules
+                why = DevRefuse();
+            }
+#endif
+            if (!why) {
+                why = Cheat_Warp(r->stage, r->room, cx, cy);
+            }
+            if (!why && DEV_MAP) {
+                Cheat_WarpStand();
+            }
         } else {
             why = Cheat_WarpBoss(it - ITEM_BOSS);
         }
@@ -3184,7 +3213,7 @@ u16 PortMenu_Pad(u16 pressed) {
         }
     }
 #else
-    if (!replay && DevKeys()) {
+    if (!replay && !Rewind_Busy() && DevKeys()) {
         pressed = 0; // the keyboard types a room name (the developer map)
     }
 #endif
@@ -5680,7 +5709,7 @@ static void DrawMap(void) {
     }
     DrawMapHints(x0, x1, y1);
 #ifndef __SWITCH__
-    if (dev_map) { // the developer keys: a line of their own over the hints
+    if (dev_map && g_DevKeys) { // the developer keys: a line of their own over the hints
         char keys[LINE_MAX];
         map_bottom -= LINE_H;
         Clear(keys);
@@ -5716,7 +5745,7 @@ static void DrawMap(void) {
 #ifndef __SWITCH__
     if (dev_map && dev_typing) { // under the place: the typed room
         Clear(line);
-        Add(line, "Room (no1 10, Enter): ");
+        Add(line, "Room (no1 10), Enter goes, Tab cancels: ");
         Add(line, dev_text);
         Add(line, frame & 16 ? "_" : " ");
         Line(x0 + 4, y0 + 3 + 2 * LINE_H, line, 128, 255, 255);
@@ -5888,6 +5917,7 @@ int g_MusicOverlayOn = INI_DEFAULT_music_overlay;
 int g_SkipCdRooms = INI_DEFAULT_skip_cd_rooms;
 int g_ShowLoadingText = INI_DEFAULT_show_loading_text;
 int g_RoomEdgeFade = INI_DEFAULT_room_edge_fade;
+int g_DevKeys = INI_DEFAULT_dev_keys; // sotn.ini dev_keys: F2, F5, Shift+F5
 int g_RoomEdge = INI_DEFAULT_room_edge;
 int g_RoomFill = INI_DEFAULT_room_fill;
 int g_RoomFillDim = INI_DEFAULT_room_fill_dim;

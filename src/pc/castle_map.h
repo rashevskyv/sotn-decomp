@@ -167,18 +167,52 @@ static inline int CastleMap_FindSpot(CmSpot ok, void* ctx, int sx, int sy,
     return best >= 0;
 }
 
+// The effect bits of a pixel (the Collider effects of game.h, cheats.c asserts
+// it): fx(ctx, x, y) of a room pixel.
+enum { CM_FX_SOLID = 1, CM_FX_WATER = 1 << 3, CM_FX_HURT = 1 << 5 };
+
+// The body at (x, y) is out of the walls and the water: head, centre and legs,
+// 6 px to each side (the wall sensors of every hero are 7 px out), no solid
+// pixel; the centre column has no water either.
+static inline int CastleMap_BodyFree(CmSpot fx, void* ctx, int x, int y) {
+    int dx, dy;
+    for (dx = -6; dx <= 6; dx += 6) {
+        for (dy = -16; dy <= 16; dy += 16) {
+            int e = fx(ctx, x + dx, y + dy);
+            if ((e & CM_FX_SOLID) || (!dx && (e & CM_FX_WATER))) {
+                return 0;
+            }
+        }
+    }
+    return 1;
+}
+
 // A standing spot: the body free, the feet (y + 25, the floor sensors of
 // g_SensorsFloorDefault) in the air and the floor at most 8 px under them, so
-// the hero lands in a few frames. free: the body at (x, y) is out of the
-// walls; solid: the pixel is solid.
+// the hero lands in a few frames, and the floor is not spikes. fx: the effect
+// bits of a pixel; inside: the spot starts no room exit.
 typedef struct {
-    CmSpot free, solid, inside; // inside: the spot starts no room exit
+    CmSpot fx, inside;
     void* ctx;
 } CmStand;
 static inline int CastleMap_StandOk(void* stand, int x, int y) {
     const CmStand* s = stand;
-    return s->inside(s->ctx, x, y) && s->free(s->ctx, x, y) &&
-           !s->solid(s->ctx, x, y + 25) && s->solid(s->ctx, x, y + 33);
+    return s->inside(s->ctx, x, y) && CastleMap_BodyFree(s->fx, s->ctx, x, y) &&
+           !(s->fx(s->ctx, x, y + 25) & CM_FX_SOLID) &&
+           (s->fx(s->ctx, x, y + 33) & CM_FX_SOLID) &&
+           !(s->fx(s->ctx, x, y + 33) & CM_FX_HURT);
+}
+
+// The character a key types in the room prompt of the map: SDL scancodes
+// (SDL_SCANCODE_A..Z 4..29, 1..9 30..38, 0 39, space 44), 0: not a character.
+static inline int CastleMap_ScanChar(int scancode) {
+    if (scancode >= 4 && scancode <= 29) {
+        return 'a' + scancode - 4;
+    }
+    if (scancode >= 30 && scancode <= 38) {
+        return '1' + scancode - 30;
+    }
+    return scancode == 39 ? '0' : scancode == 44 ? ' ' : 0;
 }
 
 #endif

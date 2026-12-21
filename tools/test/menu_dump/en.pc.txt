@@ -59,7 +59,7 @@ cheats	map_100	100% map	< Off >	Both maps at 100%. Off does not hide them.
 cheats	cheat_max_level	Max level	< Off >	Alucard and familiars: level 99. Off does not remove it.
 cheats	cheat_teleport	Teleport	-	Go to a chosen room of the castle.
 cheats	back	Back	-	Go back one page.
-developer	castle_map	Castle map	-	Every room of the castle. Click to go. Key F2.
+developer	castle_map	Castle map	-	Every room of the castle. Click to go.
 developer	editor	Server	< Off >	Server for the tile editor and the recordings viewer.
 developer	ftp_server	FTP server	< On >	Files over FTP, no password.
 developer	cat_overlays	Overlays	-	Pictures and numbers over the game.
