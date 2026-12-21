@@ -168,14 +168,13 @@ const numeric = [...src.matchAll(/^\s+(?:NUMBER|CHOICE)\((\w+),/gm)].map((m) => 
 
 // ---- Settings: the hand-kept hints name real groups and keys ----
 {
-  const FUTURE = ["room_patch_builtin"]; // not in ini_keys.h yet (branch transfer)
   const numbers = Object.fromEntries([...src.matchAll(/^\s+NUMBER\((\w+),\s*[^,]+,\s*(-?\d+),\s*(-?\d+),\s*(-?\d+),/gm)]
     .map((m) => [m[1], { min: +m[3], max: +m[4] }]));
   const allowed = ["group", "en", "uk", "hint_en", "hint_uk", "reload", "values"];
   const groupIds = data.groups.map((g) => g.id);
   assert(Object.keys(hints.keys).length > 30);
   for (const [key, e] of Object.entries(hints.keys)) {
-    assert(numeric.includes(key) || FUTURE.includes(key), "settings_hints.json: unknown key " + key);
+    assert(numeric.includes(key), "settings_hints.json: unknown key " + key);
     for (const f of Object.keys(e)) { assert(allowed.includes(f), key + ": unknown field " + f); }
     assert(!e.group || groupIds.includes(e.group), key + ": unknown group " + e.group);
     assert(!e.reload || ["room", "stage", "start"].includes(e.reload), key + ": reload " + e.reload);
