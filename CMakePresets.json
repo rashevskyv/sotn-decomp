@@ -73,6 +73,20 @@
         "OUNCE_SHARED": "OFF",
         "SOTN_PSYZ_OUNCE_PORTLIBS": "ON"
       }
+    },
+    {
+      "name": "web",
+      "displayName": "Browser (Emscripten, docs/WEBDEV.md)",
+      "inherits": "common",
+      "binaryDir": "${sourceDir}/build/web",
+      "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
+      "cacheVariables": {
+        "SOTN_WEB": "ON",
+        "SOTN_FRAME_STATS": "OFF",
+        "SOTN_PC_DATA_DIR": "/data",
+        "USE_SATURN_MARIA": "OFF",
+        "CMAKE_C_FLAGS": "-O2"
+      }
     }
   ],
   "buildPresets": [
@@ -91,6 +105,10 @@
     {
       "name": "switch2",
       "configurePreset": "switch2"
+    },
+    {
+      "name": "web",
+      "configurePreset": "web"
     }
   ]
 }

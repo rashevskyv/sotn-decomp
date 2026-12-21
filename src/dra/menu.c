@@ -964,6 +964,10 @@ static const char* PocketLabel(void) {
     const char* t = Lang_Port(380);
     return t ? t : _S("Pocket");
 }
+// defined below; clang refuses a use before the first declaration
+void func_800FAD34(const char* str, u8 count, u16 equipIcon, u16 palette);
+void func_800FAEC4(s32* cursor, u8 count, const char* str, u16 icon, u16 pal);
+void func_800FAF44(bool isAccessory);
 // the list step of the Pocket: as MENU_STEP_EQUIP_HAND, on its own list
 // and cursor. 1: L2 or R2 moved the row, 2: the item under the cursor changed.
 static s32 QuickHandStep(bool init) {
