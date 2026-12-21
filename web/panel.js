@@ -112,9 +112,12 @@ for (const t of TABS) {
 {
   let menu = null;
   function row(k) {
-    const out = el('output', { textContent: k.names ? '' : k.value });
+    const out = el('output', { textContent: k.names ? k.names[k.value] : k.value });
     const set = async (v) => {
-      out.textContent = k.names ? '' : await webdev.ini.set(k.key, +v);
+      try {
+        const r = await webdev.ini.set(k.key, +v);
+        out.textContent = k.names && k.names[r] !== undefined ? k.names[r] : r;
+      } catch (e) { out.textContent = String(e && e.message || e); }
     };
     let input;
     if (k.names) {

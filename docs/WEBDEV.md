@@ -259,11 +259,11 @@ Format `sotn-room-patch`, version 1:
 - Keyboard and controller go to the game as in the PC build. Click the
   picture first.
 
-The developer castle map of the branch `castlemap` (F2 in the game, see
-docs/CASTLEMAP.md there) is the teleport map of the port menu in a developer
-mode. It is game code: after a merge it is in the browser build with no extra
-work, and `await webdev.key('F2')` sends its key. That call was not tried: the
-branch is not merged here. Key events reach the game by their
+The developer castle map (F2 in the game, see docs/CASTLEMAP.md; merged in
+switch 0.8.308) is the teleport map of the port menu in a developer mode. It
+is game code: it is in the browser build with no extra work. It needs the ini
+key `dev_keys` = 1 (`await webdev.ini.set('dev_keys', 1)`); then
+`await webdev.key('F2')` opens it. Key events reach the game by their
 `KeyboardEvent.code` (checked with `KeyX`, `ArrowRight`, `Enter`). The Map tab
 and that map read the same room list (`g_CastleRooms`) and warp with the same
 function (`Cheat_Warp`).

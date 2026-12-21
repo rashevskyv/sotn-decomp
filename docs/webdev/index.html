@@ -358,7 +358,7 @@ flock ~/sotn/.heavy.lock ninja -C build/web</pre></div>
         <li>A new value on the <code>room_fill</code> slider row changed the picture in the same second. A script set the slider and sent its input event.</li>
         <li><code>webdev.ini.set('aspect', '4:3')</code> and <code>'16:9'</code> changed the picture shape at once.</li>
       </ul>
-      <p><span class="tag ok">seen</span> <code>room_fill</code> 0 / 1 by its slider row (script input event), <code>aspect</code> by bridge call, <code>dev_keys</code>.<br><span class="tag no">defect found</span> a list row of the Settings tab (for example <code>aspect</code>) shows the new value but does not write it in this build. Use <code>webdev.ini.set</code> for those keys.</p>
+      <p><span class="tag ok">seen</span> <code>room_fill</code> 0 / 1 by its slider row (script input event), <code>aspect</code> by bridge call, <code>dev_keys</code>.<br><span class="tag no">earlier defect</span> a list row of the Settings tab (for example <code>aspect</code>) showed the new value but did not write it in the recorded build. Fixed in the branch <code>webgame</code>, not re-verified in the pane.</p>
     </div>
     <figure>
       <div class="two" style="gap:10px">
@@ -576,7 +576,7 @@ flock ~/sotn/.heavy.lock ninja -C build/web</pre></div>
 <tr><td>Entity moves</td><td>Recorded only. The patch file keeps <code>entities</code> rows, but no build applies them yet. Tile rows are applied at room load (per <code>docs/WEBDEV.md</code>).</td></tr>
 <tr><td><code>ent.spawn</code> id bound</td><td>Approximate: an id is accepted only up to the highest id of a live stage entity. An id that needs data from the room layout can misbehave.</td></tr>
 <tr><td>Controller cursor</td><td><span class="tag no">untested</span> No controller was connected to the pane.</td></tr>
-<tr><td>Settings tab, list rows</td><td><span class="tag no">defect</span> A list row shows the chosen value but does not write it (seen with <code>aspect</code>). The <code>room_fill</code> slider row works. <code>webdev.ini.set</code> works.</td></tr>
+<tr><td>Settings tab, list rows</td><td>Fixed in the branch <code>webgame</code>: a list row (for example <code>aspect</code>) now calls <code>webdev.ini.set</code> and shows the result or the error. Checked by a node stub test only; <span class="tag no">not re-verified in the pane</span>. The page of this showcase was recorded before the fix.</td></tr>
 <tr><td>Developer map (F2)</td><td>Needs <code>dev_keys</code> = 1. Default is 0.</td></tr>
 <tr><td>Dictation, Fullscreen, Alt shortcuts</td><td><span class="tag no">untested</span></td></tr>
 <tr><td>No undo</td><td><code>ini.set</code> and <code>ent.delete</code> have no undo. The room table is read-only.</td></tr>
