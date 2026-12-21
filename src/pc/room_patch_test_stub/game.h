@@ -20,6 +20,7 @@ typedef struct {
     int w, h;
 } BgLayer;
 
+extern int g_RoomPatchBuiltin;
 extern s32 g_StageId;
 extern BgLayer g_BgLayers[1];
 extern Tilemap g_Tilemap;

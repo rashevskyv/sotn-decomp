@@ -114,8 +114,6 @@ function stageId(stage) {
   return hit[0];
 }
 
-const moves = []; // entity moves for the patch export
-
 const webdev = window.webdev = {
   ready: new Promise((resolve) => { readyResolve = resolve; }),
   module: Module,
@@ -171,23 +169,31 @@ const webdev = window.webdev = {
   // --- entities; x, y are screen pixels, rx, ry room pixels ---
   ent: {
     list: () => run(() => json('Web_EntJson')),
+    // The C side keeps a move, a clone or a delete of an entity of the
+    // room's list as a row of the room patch (patch.get().entities). An
+    // entity that another entity made has no row: the edit is live only.
     move: (slot, x, y) => run(() => {
       const before = json('Web_EntJson').find((e) => e.slot === slot);
-      if (!call('Web_EntMove', 'number', ['number', 'number', 'number'], [slot, x, y])) {
-        throw new Error('no entity in slot ' + slot);
+      const r = call('Web_EntMove', 'number', ['number', 'number', 'number'], [slot, x, y]);
+      if (!r) { throw new Error('no entity in slot ' + slot); }
+      if (webdev.onEdit) {
+        webdev.onEdit({ kind: 'move', slot, x, y, from: [before.x, before.y], kept: r === 2 });
       }
-      const st = request('GET', '/state').data;
-      moves.push({ stage: st.stage, name: st.name, layer: st.layer, id: before.id,
-        params: before.params, from: [before.rx, before.ry],
-        to: [x + st.scroll[0], y + st.scroll[1]] });
-      if (webdev.onEdit) { webdev.onEdit({ kind: 'move', slot, x, y, from: [before.x, before.y] }); }
       return true;
     }),
-    delete: (slot) => run(() => call('Web_EntDelete', 'number', ['number'], [slot]) !== 0),
+    delete: (slot) => run(() => {
+      const r = call('Web_EntDelete', 'number', ['number'], [slot]);
+      if (r && webdev.onEdit) { webdev.onEdit({ kind: 'delete', slot, kept: r === 2 }); }
+      return r !== 0;
+    }),
     spawn: (id, x, y, params) => run(() => call('Web_EntSpawn', 'number',
       ['number', 'number', 'number', 'number'], [id, x, y, params || 0])),
-    clone: (slot, x, y) => run(() => call('Web_EntClone', 'number',
-      ['number', 'number', 'number'], [slot, x, y])),
+    // returns the slot of the copy, -1: none (the C side adds 256: kept)
+    clone: (slot, x, y) => run(() => {
+      const r = call('Web_EntClone', 'number', ['number', 'number', 'number'], [slot, x, y]);
+      if (r >= 0 && webdev.onEdit) { webdev.onEdit({ kind: 'clone', slot, x, y, kept: r >= 256 }); }
+      return r >= 0 ? r & 255 : r;
+    }),
     hp: (slot, v) => run(() => request('POST', '/hp?' + qs({ slot, v })).code === 200),
   },
   player: {
@@ -220,18 +226,38 @@ const webdev = window.webdev = {
     return r;
   }),
 
-  // --- patch: tile edits (native builds load room_patch.json) + moves ---
+  // --- patch: the tile and entity rows of this session (format version 2,
+  // src/pc/room_patch.c; docs/WEBDEV_TRANSFER.md says where a file goes) ---
   patch: {
-    get: () => run(() => Object.assign(json('Web_PatchJson'), { entities: moves.slice() })),
+    get: () => run(() => json('Web_PatchJson')),
     load: (p) => run(() => call('Web_PatchLoad', 'number', ['string'],
       [typeof p === 'string' ? p : JSON.stringify(p)])),
-    clear: () => run(() => { call('Web_PatchClear'); moves.length = 0; }),
-    // writes <out>/patches/<time>.json through the dev server
+    clear: () => run(() => { call('Web_PatchClear'); }),
+    // Writes through the dev server, into <out>/patches/: for each stage
+    // <time>-<stage>.json with its rows and its name (for
+    // tools/gen_room_patch.py --add), then <time>.json with every row (a
+    // room_patch.json). The full file is written only when every stage file
+    // is: else ok is false, error says "not saved" for it, and the stage
+    // files that went before stay in stageFiles.
+    // Returns {ok, file, stageFiles, patch}; ok false: error has the fault.
     async export() {
       const p = await webdev.patch.get();
-      const r = await fetch('/patch', { method: 'POST',
-        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
-      return Object.assign(await r.json(), { patch: p });
+      const post = async (body) => (await fetch('/patch', { method: 'POST',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+      const r = { ok: true, patch: p, stageFiles: [] };
+      if (!castle) { castle = await webdev.castle(); stageNames = castle.stages; }
+      for (const id of new Set(p.tiles.concat(p.entities).map((row) => row[0]))) {
+        const hit = stageNames.find((s) => s[0] === id);
+        const one = await post(Object.assign({}, p, { name: hit ? hit[1].toUpperCase() : 'ST' + id,
+          tiles: p.tiles.filter((row) => row[0] === id),
+          entities: p.entities.filter((row) => row[0] === id) }));
+        if (!one.ok) {
+          return Object.assign(r, one, { ok: false, error: 'stage ' + id + ': ' + one.error +
+            ' (the full file is not saved)' });
+        }
+        r.stageFiles.push(one.file);
+      }
+      return Object.assign(r, await post(p));
     },
   },
 

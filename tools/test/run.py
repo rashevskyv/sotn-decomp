@@ -172,18 +172,182 @@ def t_map_hints(_o):
 
 
 def t_room_patch(_o):
-    """The room patch parser, Set/Clear and the replay hash (src/pc/room_patch.c)."""
+    """The room patch (src/pc/room_patch.c): the parser, tile and entity rows, Set/Clear,
+    the page's entity edits, the replay hash, and built-in rows baked by gen_room_patch.py."""
     cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
     if not cc:
         raise Skip("no C compiler")
     with tempfile.TemporaryDirectory() as tmp:
         exe = os.path.join(tmp, "room_patch_test")
+        baked = os.path.join(tmp, "room_patch_builtin.h")
+        r = sh([sys.executable, "tools/gen_room_patch.py", "--src",
+                "src/pc/room_patch_test_stub/patches", "--out", baked], cwd=REPO)
+        assert r.returncode == 0, r.stdout + r.stderr
         r = sh([cc, "-std=c99", "-Wall", "-Wextra", "-Werror", "-Isrc/pc/room_patch_test_stub",
-                "src/pc/room_patch_test.c", "-o", exe], cwd=REPO)
+                "-include", baked, "src/pc/room_patch_test.c", "-o", exe], cwd=REPO)
         assert r.returncode == 0, "compile: " + r.stderr[-800:]
-        r = sh([exe])
+        r = sh([exe], cwd=tmp)  # no room_patch.json next to it
         assert r.returncode == 0, (r.stdout + r.stderr)[-800:]
+        # the C side and the generator make the same "base" of the built-in rows
+        sys.path.insert(0, os.path.join(REPO, "tools"))
+        try:
+            import gen_room_patch as g
+        finally:
+            sys.path.pop(0)
+        patches = g.load(os.path.join(REPO, "src/pc/room_patch_test_stub/patches"))
+        assert "base=%d" % g.base_hash(patches) in r.stdout, (g.base_hash(patches), r.stdout)
         return r.stdout.strip()
+
+
+def t_room_patch_gen(_o):
+    """tools/gen_room_patch.py: the built-in header is current with data/patches/, the format
+    check, --add (rows made on top of built-in rows become rows of the stock room)."""
+    r = sh([sys.executable, "tools/gen_room_patch.py", "--check"], cwd=REPO)
+    assert r.returncode == 0, r.stdout + r.stderr
+    sys.path.insert(0, os.path.join(REPO, "tools"))
+    try:
+        import gen_room_patch as g
+    finally:
+        sys.path.pop(0)
+    base = {"format": "sotn-room-patch", "version": 2, "name": "NO1",
+            "tiles": [[1, 10, 0, 10, 22, 1186, 1167]],
+            "entities": [[1, 10, 0, 7, 5, 100, 300, 120, 310], [1, 10, 1, 7, 5, 100, 300, 50, 60]]}
+    assert g.validate(base) == []
+    assert g.validate(dict(base, tiles=[], entities=[])) == []
+    for bad in ([], dict(base, format="x"), dict(base, version=1), dict(base, name="no1"),
+                dict(base, tiles=None), dict(base, tiles=[[1, 10, 0, 10, 22, True, 0]]),
+                dict(base, tiles=base["tiles"] * 2),  # one cell twice
+                dict(base, tiles=[[1, 10, 2, 10, 22, 5, 6]]),  # bg is 0 or 1
+                dict(base, entities=[[1, 10, 0, 7, 5, 100, 300, 32768, 0]]),
+                dict(base, entities=[[1, 10, 0, 7, 5, 100, 300, 1, 1], [1, 10, 2, 7, 5, 100, 300, 0, 0]]),
+                dict(base, entities=[[2, 10, 0, 7, 5, 100, 300, 1, 1]])):  # a second stage
+        assert g.validate(bad), bad
+    # rows made in a build that has `base` built in
+    add = dict(base, tiles=[[1, 10, 0, 10, 22, 1200, 1186], [1, 10, 1, 3, 3, 9, 0]],
+               entities=[[1, 10, 0, 7, 5, 120, 310, 130, 320],   # the moved entry again
+                         [1, 10, 1, 7, 5, 50, 60, 70, 80],        # a copy of the copy
+                         [1, 10, 2, 7, 5, 50, 60, 0, 0],          # the first copy goes
+                         [1, 10, 2, 8, 0, 200, 100, 0, 0]])       # a stock entry goes
+    new = g.compose(base, add)
+    assert new["tiles"] == [[1, 10, 0, 10, 22, 1200, 1167], [1, 10, 1, 3, 3, 9, 0]], new
+    assert new["entities"] == [[1, 10, 0, 7, 5, 100, 300, 130, 320], [1, 10, 1, 7, 5, 100, 300, 70, 80],
+                               [1, 10, 2, 8, 0, 200, 100, 0, 0]], new
+    assert g.validate(new) == []
+    back = g.compose(new, dict(base, tiles=[[1, 10, 0, 10, 22, 1167, 1200]],
+                               entities=[[1, 10, 0, 7, 5, 130, 320, 100, 300]]))
+    assert len(back["tiles"]) == 1 and len(back["entities"]) == 2, back  # back to stock: no row
+    # the moved entry goes, its copy stays: the delete row is before the copy row
+    # (room_patch.c makes a copy of a deleted entry: room_patch_test.c TestEntEdit)
+    gone = g.compose(new, dict(base, tiles=[], entities=[[1, 10, 2, 7, 5, 130, 320, 0, 0]]))
+    assert gone["entities"][:2] == [[1, 10, 2, 7, 5, 100, 300, 0, 0], [1, 10, 1, 7, 5, 100, 300, 70, 80]], gone
+    assert g.validate(gone) == []
+    # The keys of the add rows mean the room after the base rows: every row finds its
+    # entry in the base as it was before the add rows. Base: A (100,300) is at 120,310.
+    b2 = dict(base, tiles=[], entities=[[1, 10, 0, 7, 5, 100, 300, 120, 310]])
+
+    def comp(rows, b=b2):
+        out = g.compose(b, dict(base, tiles=[], entities=rows))
+        assert g.validate(out) == [], (rows, out)
+        return out["entities"]
+    # move, then a copy of the same entry
+    assert comp([[1, 10, 0, 7, 5, 120, 310, 130, 320], [1, 10, 1, 7, 5, 120, 310, 50, 60]]) == \
+        [[1, 10, 0, 7, 5, 100, 300, 130, 320], [1, 10, 1, 7, 5, 100, 300, 50, 60]]
+    # delete, then a copy: the copy takes the deleted entry (the page moved, copied, deleted)
+    gone_copy = [[1, 10, 2, 7, 5, 100, 300, 0, 0], [1, 10, 1, 7, 5, 100, 300, 50, 60]]
+    assert comp([[1, 10, 2, 7, 5, 120, 310, 0, 0], [1, 10, 1, 7, 5, 120, 310, 50, 60]]) == gone_copy
+    # the copy row before the delete row: the same
+    assert comp([[1, 10, 1, 7, 5, 120, 310, 50, 60], [1, 10, 2, 7, 5, 120, 310, 0, 0]]) == \
+        [[1, 10, 2, 7, 5, 100, 300, 0, 0], [1, 10, 1, 7, 5, 100, 300, 50, 60]]
+    # the base row is a copy: a move or a delete row for the copy, and a copy of it
+    b3 = dict(base, tiles=[], entities=[[1, 10, 1, 7, 5, 100, 300, 120, 310]])
+    assert comp([[1, 10, 0, 7, 5, 120, 310, 130, 320], [1, 10, 1, 7, 5, 120, 310, 50, 60]], b3) == \
+        [[1, 10, 1, 7, 5, 100, 300, 130, 320], [1, 10, 1, 7, 5, 100, 300, 50, 60]]
+    assert comp([[1, 10, 2, 7, 5, 120, 310, 0, 0], [1, 10, 1, 7, 5, 120, 310, 50, 60]], b3) == \
+        [[1, 10, 1, 7, 5, 100, 300, 50, 60]]
+    # twins: A moved onto the place of an entry of the same id and params (stock, no base row).
+    # The page cannot tell them apart and they are the same room: the base row takes the edit.
+    b4 = dict(base, tiles=[], entities=[[1, 10, 0, 7, 5, 100, 300, 200, 100]])
+    assert comp([[1, 10, 0, 7, 5, 200, 100, 300, 300]], b4) == [[1, 10, 0, 7, 5, 100, 300, 300, 300]]
+    assert comp([[1, 10, 1, 7, 5, 200, 100, 50, 60]], b4) == \
+        [[1, 10, 0, 7, 5, 100, 300, 200, 100], [1, 10, 1, 7, 5, 100, 300, 50, 60]]
+    assert comp([[1, 10, 2, 7, 5, 200, 100, 0, 0]], b4) == [[1, 10, 2, 7, 5, 100, 300, 0, 0]]
+    # a row for a place that no base row made is a row on the stock room
+    # (the format allows one such row per entry: validate refuses this result, as it should)
+    assert g.compose(b4, dict(base, tiles=[], entities=[[1, 10, 0, 7, 5, 100, 300, 5, 5]]))["entities"] == \
+        [[1, 10, 0, 7, 5, 100, 300, 200, 100], [1, 10, 0, 7, 5, 100, 300, 5, 5]]
+    # the "base" of a file is the hash of the built-in rows (room_patch.c makes the same)
+    assert g.base_hash([]) == 0 and g.base_hash([dict(base, tiles=[], entities=[])]) == 0
+    assert g.base_hash([base]) not in (0, g.base_hash([b2])) and g.base_hash([base]) & 1
+    assert g.validate(dict(base, base=5)) == [] and g.validate(dict(base, base=-1))
+    assert g.validate(dict(base, base="5")) and g.validate(dict(base, base=2 ** 32))
+    try:
+        g.compose(base, dict(base, tiles=[[1, 10, 0, 10, 22, 5, 1167]], entities=[]))
+        raise AssertionError("a tile row on another base was taken")
+    except ValueError:
+        pass
+    with tempfile.TemporaryDirectory() as tmp:
+        src, out, f = os.path.join(tmp, "patches"), os.path.join(tmp, "h.h"), os.path.join(tmp, "x.json")
+        os.mkdir(src)
+        gen = [sys.executable, "tools/gen_room_patch.py", "--src", src, "--out", out]
+        # the second file names the rows of the first as its base (the page writes "base")
+        for patch in (base, dict(add, base=g.base_hash([base]))):
+            with open(f, "w", encoding="utf-8") as fh:
+                json.dump(patch, fh)
+            r = sh(gen + ["--add", f], cwd=REPO)
+            assert r.returncode == 0, r.stdout + r.stderr
+        assert os.listdir(src) == ["no1.json"]
+        with open(os.path.join(src, "no1.json"), encoding="utf-8") as fh:
+            assert json.load(fh) == new  # no "base" in a patch of data/patches/
+        # a file made on other built-in rows (or with none named) is refused, the patch stays
+        stored = open(os.path.join(src, "no1.json"), encoding="utf-8").read()
+        for stale in (dict(add, base=g.base_hash([base])), dict(add, base=1), add):
+            with open(f, "w", encoding="utf-8") as fh:
+                json.dump(stale, fh)
+            r = sh(gen + ["--add", f], cwd=REPO)
+            assert r.returncode == 1 and "other built-in rows" in r.stdout, r.stdout + r.stderr
+        assert open(os.path.join(src, "no1.json"), encoding="utf-8").read() == stored
+        # a damaged patch in the folder is named, not a traceback
+        with open(os.path.join(src, "no1.json"), "w", encoding="utf-8") as fh:
+            fh.write('{"format": ')
+        r = sh(gen + ["--add", f], cwd=REPO)
+        assert r.returncode == 1 and "no1.json" in r.stdout and "Traceback" not in r.stderr, r.stdout + r.stderr
+        with open(os.path.join(src, "no1.json"), "w", encoding="utf-8") as fh:
+            fh.write(stored)
+        assert sh(gen + ["--check"], cwd=REPO).returncode == 1  # no header yet
+        assert sh(gen, cwd=REPO).returncode == 0 and sh(gen + ["--check"], cwd=REPO).returncode == 0
+        with open(out, encoding="utf-8") as fh:
+            text = fh.read()
+        assert "T(1, 10, 0, 10, 22, 1200, 1167)" in text and "E(1, 10, 1, 7, 5, 100, 300, 70, 80)" in text
+        os.rename(os.path.join(src, "no1.json"), os.path.join(src, "np3.json"))  # not its stage
+        assert sh(gen + ["--check"], cwd=REPO).returncode == 1
+    return "gen_room_patch: ok"
+
+
+def t_room_patch_stage_names(_o):
+    """The name that the page's per-stage export gives a file (web/webdev.js: the stage name of
+    the castle list, upper case, or "ST<id>") fits the "name" rule of gen_room_patch.py and
+    the file name rule for every stage of tools/editor/export_castle.py, the Saturn ones too."""
+    import importlib.util
+    sys.path.insert(0, os.path.join(REPO, "tools"))
+    try:
+        import gen_room_patch as g
+    finally:
+        sys.path.pop(0)
+    spec = importlib.util.spec_from_file_location(
+        "export_castle", os.path.join(REPO, "tools", "editor", "export_castle.py"))
+    ec = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ec)
+    names = [n.upper() for n in list(ec.STAGES) + list(ec.BOSSES) + list(ec.NAME_ONLY)]
+    names += [n for _, n in ec.SATURN.values()]  # ST15, WARP: written as they are
+    assert len(names) > 50 and "NO1" in names and "RS15" in names and "WARP" in names, names
+    for name in names:
+        stage = {"format": g.FORMAT, "version": g.VERSION, "name": name, "tiles": [], "entities": []}
+        assert g.validate(stage) == [], (name, g.validate(stage))
+    names = sorted(set(names))  # BO4 is in two tables
+    # no name for a stage (the page writes ST<id>): the largest id
+    assert g.validate({"format": g.FORMAT, "version": g.VERSION, "name": "ST255",
+                       "tiles": [], "entities": []}) == []
+    return "%d stage names ok" % len(names)
 
 
 def t_web_panel(_o):
@@ -1950,7 +2114,7 @@ def t_ost_map(_o):
     assert r.returncode == 0, (r.stdout + r.stderr)[-1200:]
 
 
-OFFLINE = [t_room_music, t_spanish_gameover_assets,t_small_save_width, t_lang_selftest, t_cheat_save, t_saturn_maria_fidelity, t_saturn_sym_case, t_saturn_assets, t_wide_maths, t_room_stitch_rank, t_full_map, t_map_hints, t_room_patch, t_web_serve, t_web_panel, t_music_bar, t_audio_swap, t_audio_mix, t_hwtest, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_ftp_server, t_sfx_rumble, t_equip_sort, t_music_hall_layout, t_minimap, t_ini_docs, t_edge_fill_table, t_edge_fill_rows, t_castle_map, t_rumble_tables, t_ini_defaults_json, t_ini_round_trip,
+OFFLINE = [t_room_music, t_spanish_gameover_assets,t_small_save_width, t_lang_selftest, t_cheat_save, t_saturn_maria_fidelity, t_saturn_sym_case, t_saturn_assets, t_wide_maths, t_room_stitch_rank, t_full_map, t_map_hints, t_room_patch, t_room_patch_gen, t_room_patch_stage_names, t_web_serve, t_web_panel, t_music_bar, t_audio_swap, t_audio_mix, t_hwtest, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_ftp_server, t_sfx_rumble, t_equip_sort, t_music_hall_layout, t_minimap, t_ini_docs, t_edge_fill_table, t_edge_fill_rows, t_castle_map, t_rumble_tables, t_ini_defaults_json, t_ini_round_trip,
            t_full_map_clip, t_saturn_balance, t_move_stats, t_menu_dump, t_menu_json_unit, t_menu_json_default, t_menu_json_broken, t_menu_json_defaults,
            t_stitch_editor, t_menu_editor, t_menu_editor_artifact, t_menu_editor_preview, t_menu_json_items, t_menu_json_custom, t_menu_lang_unit, t_menu_lang, t_menu_width, t_prim_alloc, t_dialogue_pad, t_script_tables, t_hd_names, t_hd_parity,
            t_stock_guard_selftest, t_no_stock_in_git, t_pcdata_runs, t_ring_decode, t_ring_decode_browser, t_ringview, t_ost_map, t_room_stitch]

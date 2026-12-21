@@ -22,6 +22,16 @@ void RoomPatch_Clear(void);
 int RoomPatch_Parse(const char* text);
 const char* RoomPatch_Json(void);
 int RoomPatch_Layer(void);
+int RoomPatch_RoomLoads(void); // the lists of a room were made this often
+// keeps an entity edit as a patch row; op 0: move, 1: copy, 2: delete
+int RoomPatch_EntEdit(int op, int slot, int id, int nx, int ny, int to);
+void RoomPatch_OnLayoutEntity(int slot, const u16* e);
+// an entity edit as a patch row; rx, ry: room pixels
+#define SCROLL_X g_Tilemap.scrollX.i.hi
+#define SCROLL_Y g_Tilemap.scrollY.i.hi
+static int Keep(int op, int slot, int rx, int ry, int to) {
+    return RoomPatch_EntEdit(op, slot, g_Entities[slot].entityId, rx, ry, to);
+}
 
 // a growing text reply, valid until the next call
 static char* s_out;
@@ -103,6 +113,8 @@ EMSCRIPTEN_KEEPALIVE int Web_IniSet(const char* key, int value) {
 enum { UNDO_TILE, UNDO_MOVE, UNDO_SPAWN };
 static struct {
     int kind, a, b, c, d, stage, layer;
+    int sx, sy; // the scroll at the edit
+    int loads;  // RoomPatch_RoomLoads at the edit
 } s_undo[1024];
 static int s_undoCount;
 static void Remember(int kind, int a, int b, int c, int d) {
@@ -113,6 +125,8 @@ static void Remember(int kind, int a, int b, int c, int d) {
     s_undo[s_undoCount].kind = kind;
     s_undo[s_undoCount].a = a, s_undo[s_undoCount].b = b;
     s_undo[s_undoCount].c = c, s_undo[s_undoCount].d = d;
+    s_undo[s_undoCount].sx = SCROLL_X, s_undo[s_undoCount].sy = SCROLL_Y;
+    s_undo[s_undoCount].loads = RoomPatch_RoomLoads();
     s_undo[s_undoCount].stage = g_StageId;
     s_undo[s_undoCount++].layer = RoomPatch_Layer();
 }
@@ -174,6 +188,8 @@ EMSCRIPTEN_KEEPALIVE const char* Web_EntJson(void) {
 }
 
 // x, y: screen pixels (as "x", "y" of Web_EntJson). Slot 0 is the player.
+// Returns 0: no entity, 1: moved, 2: moved and kept as a patch row (an
+// entity of the room's list; Web_EntDelete and Web_EntClone: the same).
 EMSCRIPTEN_KEEPALIVE int Web_EntMove(int slot, int x, int y) {
     Entity* e = Slot(slot);
     if (!e) {
@@ -182,16 +198,18 @@ EMSCRIPTEN_KEEPALIVE int Web_EntMove(int slot, int x, int y) {
     Remember(UNDO_MOVE, slot, e->posX.i.hi, e->posY.i.hi, e->entityId);
     e->posX.i.hi = x;
     e->posY.i.hi = y;
-    return 1;
+    return 1 + Keep(0, slot, x + SCROLL_X, y + SCROLL_Y, 0);
 }
 
 EMSCRIPTEN_KEEPALIVE int Web_EntDelete(int slot) {
     Entity* e = slot >= STAGE_ENTITY_START ? Slot(slot) : NULL;
+    int kept;
     if (!e) {
         return 0; // the player and its own entities stay
     }
+    kept = Keep(2, slot, 0, 0, 0);
     DestroyEntity(e);
-    return 1;
+    return 1 + kept;
 }
 
 // A new stage entity, made as the room layout makes one: id, place and
@@ -211,6 +229,7 @@ static int Spawn(int id, PfnEntityUpdate update, int x, int y, int params) {
             e->posX.i.hi = x;
             e->posY.i.hi = y;
             e->params = params;
+            RoomPatch_OnLayoutEntity(k, NULL); // no list entry made it
             Remember(UNDO_SPAWN, k, id, 0, 0);
             return k;
         }
@@ -233,14 +252,21 @@ EMSCRIPTEN_KEEPALIVE int Web_EntSpawn(int id, int x, int y, int params) {
                          : NULL,
                  x, y, params);
 }
-// A fresh copy of a live entity (same id, update function and params).
+// A fresh copy of a live entity (same id, update function and params). The
+// copy of an entity of the room's list is kept as a patch row. Returns the
+// slot of the copy (+ 256 when it is kept), -1: no copy.
 EMSCRIPTEN_KEEPALIVE int Web_EntClone(int slot, int x, int y) {
     Entity* e = Slot(slot);
-    return e ? Spawn(e->entityId, e->pfnUpdate, x, y, e->params) : -1;
+    int k = e ? Spawn(e->entityId, e->pfnUpdate, x, y, e->params) : -1;
+    if (k >= 0) {
+        k += 256 * Keep(1, slot, x + SCROLL_X, y + SCROLL_Y, k);
+    }
+    return k;
 }
 
 // Takes back the last tile or entity edit. 1: done, 0: nothing to undo,
-// -1: the edit belongs to another room (go there first).
+// -1: the edit belongs to another room (go there first), or it is an entity
+// edit from before the room loaded again (dropped: no undo for it).
 EMSCRIPTEN_KEEPALIVE int Web_Undo(void) {
     int kind, a, b, c, d;
     Entity* e;
@@ -255,13 +281,20 @@ EMSCRIPTEN_KEEPALIVE int Web_Undo(void) {
     kind = s_undo[s_undoCount].kind;
     a = s_undo[s_undoCount].a, b = s_undo[s_undoCount].b;
     c = s_undo[s_undoCount].c, d = s_undo[s_undoCount].d;
+    if (kind != UNDO_TILE && s_undo[s_undoCount].loads != RoomPatch_RoomLoads()) {
+        return -1; // the room loaded again: the slots and rows mean other things
+    }
     if (kind == UNDO_TILE) {
         RoomPatch_Set(a, b, c, d);
     } else if ((e = Slot(a)) != NULL) {
+        int rx = b + s_undo[s_undoCount].sx, ry = c + s_undo[s_undoCount].sy;
         if (kind == UNDO_MOVE && e->entityId == d) {
-            e->posX.i.hi = b;
-            e->posY.i.hi = c;
+            // b, c: the screen place at the edit; the view can have moved
+            e->posX.i.hi = rx - SCROLL_X;
+            e->posY.i.hi = ry - SCROLL_Y;
+            Keep(0, a, rx, ry, 0);
         } else if (kind == UNDO_SPAWN && e->entityId == b) {
+            Keep(2, a, 0, 0, 0); // the row of a copy goes
             DestroyEntity(e);
         }
     }
