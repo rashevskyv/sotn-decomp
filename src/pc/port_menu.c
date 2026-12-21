@@ -667,6 +667,7 @@ static char dev_text[12];
 static u8 dev_tint[2][64][64]; // DrawCastle tints: 3 + a g_CmPalette index
 static char dev_note[48];     // a line on the game screen (F5 refused)
 static int dev_note_timer;
+static const char* DevBoss(void);
 #define DEV_MAP dev_map
 #else
 #define DEV_MAP 0
@@ -1522,7 +1523,15 @@ static void FindOwners(int cx, int cy) {
 }
 
 static void Go(const struct CastleRoom* r) {
-    const char* why = Cheat_Warp(r->stage, r->room, cur_x, cur_y);
+    const char* why = NULL;
+#ifndef __SWITCH__
+    if (dev_map) {
+        why = DevBoss();
+    }
+#endif
+    if (!why) {
+        why = Cheat_Warp(r->stage, r->room, cur_x, cur_y);
+    }
     if (why) {
         MessageWhy(why);
         page = PAGE_MAP;
@@ -1678,12 +1687,14 @@ static int DevSat(void) {
 #endif
 }
 
-// The stage id that the rows of table module `label` describe now, or -1.
-// The rows of a module follow each other: the last answer is kept.
+// The stage id that the rows of table module `label` describe now, or -1:
+// not the module in use, or a stage with no room on the map (ST0, DRE, MAD
+// have a name in g_CastleStages only). The rows of a module follow each
+// other: the last answer is kept.
 static int DevStage(const char* label) {
     static const char* last;
     static int last_id;
-    int i, sat = DevSat();
+    int i, j, sat = DevSat();
     if (label == last) {
         return last_id;
     }
@@ -1691,11 +1702,27 @@ static int DevStage(const char* label) {
     last_id = -1;
     for (i = 0; i < g_CastleStageCount; i++) {
         if (CastleMap_LabelIs(label, g_CastleStages[i].name, sat)) {
-            last_id = g_CastleStages[i].id;
+            for (j = 0; j < g_CastleRoomCount; j++) {
+                if (g_CastleRooms[j].stage == g_CastleStages[i].id) {
+                    last_id = g_CastleStages[i].id;
+                    break;
+                }
+            }
             break;
         }
     }
     return last_id;
+}
+
+// The developer map does not warp out of a boss stage (a boss overlay or
+// Dracula's): the fight and its reward are in progress. The stage test of
+// cheats.c RoomReloadBlockedByBoss. TELEPORT of the cheats still does.
+static const char* DevBoss(void) {
+    return (g_StageId >= STAGE_BO7 && g_StageId <= STAGE_BO0) ||
+                   (g_StageId >= STAGE_RBO8 && g_StageId <= STAGE_RBO0) ||
+                   g_StageId == STAGE_DRE
+               ? "not in a boss fight"
+               : NULL;
 }
 
 static int DevKind(const struct CastleRoom* r) {
@@ -1772,7 +1799,7 @@ static void DevGoto(void) {
             }
         }
     }
-    if (r) {
+    if (r && !(why = DevBoss())) {
         RoomCell(r, &cx, &cy);
         why = Cheat_Warp(r->stage, r->room, cx, cy);
     }
@@ -5647,17 +5674,21 @@ static void DrawMap(void) {
     Line(x0 + 4, y0 + 3, line, 255, 255, 255);
     Clear(legend[0]);
     AddLegend(legend[0]);
-#ifndef __SWITCH__
-    if (dev_map) { // the keys in place of the [SS] [PS] legend
-        Clear(legend[0]);
-        Add(legend[0], "F1 colours  F3 pairs/fill  Tab room  F2 close");
-    }
-#endif
     x = x1 - 4 - Width(legend[0]);
     if (x >= x0 + 4 + Width(line) + 2 * SERIF_W) { // where it fits
         Line(x, y0 + 3, legend[0], 128, 200, 255);
     }
     DrawMapHints(x0, x1, y1);
+#ifndef __SWITCH__
+    if (dev_map) { // the developer keys: a line of their own over the hints
+        char keys[LINE_MAX];
+        map_bottom -= LINE_H;
+        Clear(keys);
+        Add(keys, "F1 colour  F3 overlay  Tab room  F2 close");
+        Line(x0 + 4, map_bottom + 3, keys, 128, 255, 255);
+        Rect(x0, map_bottom, x1 - x0, LINE_H, 8, 8, 24);
+    }
+#endif
     if (map_fit) {
         map_fit = 0;
         FitCastle(x0, my0, x1, map_bottom);

@@ -61,7 +61,7 @@ With the Saturn files installed, the stages NO0, NO4, NP3, RNO0 and RNO4 use the
 - A typed room uses the room numbers of the hover line. The stage name is the name on that line (`no1`, `rnz0`, `st15`), upper or lower case.
 - The warp turns the item cheat on for the session, as the teleport cheat does.
 
-The map refuses a warp and shows the reason in these cases: no game loaded, a cutscene or a scripted move, a load in progress, the pause menu, a dead player, the prologue.
+The map refuses a warp and shows the reason in these cases: no game loaded, a cutscene or a scripted move, a load in progress, the pause menu, a dead player, the prologue, a boss stage (a boss overlay such as BO4, or Dracula's room). The teleport of the Cheats page still leaves a boss stage.
 
 F5 shows "this room cannot load again now" in these cases: a boss room or a boss stage, a save room, a grab, stone, poison or curse, a transformation (bat, mist, wolf), a cutscene.
 
@@ -69,10 +69,10 @@ F5 shows "this room cannot load again now" in these cases: a boss room or a boss
 
 - The overlays show the built-in tables. They do not read `stitch_pairs.json`.
 - The overlays show what the scans allow. They do not show which rooms the running game merged.
-- A warp out of a boss fight is not refused. The teleport cheat allows it too.
+- A boss that fights inside a castle stage (for example Slogra and Gaibon in NZ0) does not refuse the warp. Only the boss stages do.
 - The standing spot does not check spikes or water.
-- The Saturn stages (Underground Garden, Cursed Prison) have colours but no overlay rows.
-- The hint line with the keys shows only when the window is wide enough.
+- The Saturn stages (Underground Garden, Cursed Prison) and RNO3 have colours but no overlay rows.
+- Stages with no cell on the castle map are not on the map and take no typed room: ST0, DRE, MAD and the boss overlays. BO4 is the exception (`bo4 0`). The boss list of the Cheats page goes to the boss fights.
 
 ## Files
 
