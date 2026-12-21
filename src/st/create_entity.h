@@ -90,6 +90,7 @@ static void JpCards_OnLayout(Entity* entity) {
 // LayoutSlotAlways).
 static u16 g_LayoutOriginX[TOTAL_ENTITY_COUNT];
 static u16 g_LayoutOriginY[TOTAL_ENTITY_COUNT];
+void RoomPatch_OnLayoutEntity(int slot, const u16* e); // pc/room_patch.c
 
 // Case 0xA000 ("always create") overwrites its slot. The wide spawn window is
 // wider than the distance between two entries of one slot, so the overwrite
@@ -153,6 +154,8 @@ void CreateEntityFromLayout(Entity* entity, LayoutEntity* initDesc) {
 #ifdef PLATFORM_PSYZ
     g_LayoutOriginX[entity - g_Entities] = initDesc->posX;
     g_LayoutOriginY[entity - g_Entities] = initDesc->posY;
+    // the browser page keeps an edit of this entity as a row of that entry
+    RoomPatch_OnLayoutEntity(entity - g_Entities, (const u16*)initDesc);
 #endif
 
     DestroyEntity(entity);
@@ -531,6 +534,7 @@ static void CreateEntitiesBelow(s16 posY) {
  */
 #ifdef PLATFORM_PSYZ
 void RoomStitch_Layouts(u16** h, u16** v);
+void RoomPatch_Layouts(u16** h, u16** v); // pc/room_patch.c
 #endif
 void InitRoomEntities(s32 objLayoutId) {
     Tilemap* tilemap = &g_Tilemap;
@@ -543,6 +547,8 @@ void InitRoomEntities(s32 objLayoutId) {
 #ifdef PLATFORM_PSYZ
     // a stitched room takes merged lists (sotn.ini room_stitch)
     RoomStitch_Layouts(&g_LayoutObjHorizontal, &g_LayoutObjVertical);
+    // a room with entity rows of a room patch takes changed copies
+    RoomPatch_Layouts(&g_LayoutObjHorizontal, &g_LayoutObjVertical);
 #endif
 
 #ifdef PSP_RNZ0_WTF

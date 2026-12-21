@@ -23,6 +23,7 @@ int g_ShowLoadingText = INI_DEFAULT_show_loading_text;
 int g_RoomEdgeFade = INI_DEFAULT_room_edge_fade;
 int g_RoomEdge = INI_DEFAULT_room_edge;
 int g_RoomFill = INI_DEFAULT_room_fill;
+int g_RoomPatchBuiltin = INI_DEFAULT_room_patch_builtin;
 int g_RoomFillDim = INI_DEFAULT_room_fill_dim;
 int g_RoomFillDamage = INI_DEFAULT_room_fill_damage;
 int g_RoomSlide = INI_DEFAULT_room_slide;

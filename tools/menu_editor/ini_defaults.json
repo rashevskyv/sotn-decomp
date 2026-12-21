@@ -783,6 +783,17 @@
    "denied": false
   },
   {
+   "key": "room_patch_builtin",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Apply the room changes that are built into the program (tiles and entity places from data/patches/ of the source). 0 shows the stock rooms. A room_patch.json file next to sotn.ini applies on top in both cases.",
+   "denied": false
+  },
+  {
    "key": "room_stitch",
    "type": "int",
    "min": 0,

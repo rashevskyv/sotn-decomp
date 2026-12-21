@@ -172,18 +172,87 @@ def t_map_hints(_o):
 
 
 def t_room_patch(_o):
-    """The room patch parser, Set/Clear and the replay hash (src/pc/room_patch.c)."""
+    """The room patch (src/pc/room_patch.c): the parser, tile and entity rows, Set/Clear,
+    the page's entity edits, the replay hash, and built-in rows baked by gen_room_patch.py."""
     cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
     if not cc:
         raise Skip("no C compiler")
     with tempfile.TemporaryDirectory() as tmp:
         exe = os.path.join(tmp, "room_patch_test")
+        baked = os.path.join(tmp, "room_patch_builtin.h")
+        r = sh([sys.executable, "tools/gen_room_patch.py", "--src",
+                "src/pc/room_patch_test_stub/patches", "--out", baked], cwd=REPO)
+        assert r.returncode == 0, r.stdout + r.stderr
         r = sh([cc, "-std=c99", "-Wall", "-Wextra", "-Werror", "-Isrc/pc/room_patch_test_stub",
-                "src/pc/room_patch_test.c", "-o", exe], cwd=REPO)
+                "-include", baked, "src/pc/room_patch_test.c", "-o", exe], cwd=REPO)
         assert r.returncode == 0, "compile: " + r.stderr[-800:]
         r = sh([exe])
         assert r.returncode == 0, (r.stdout + r.stderr)[-800:]
         return r.stdout.strip()
+
+
+def t_room_patch_gen(_o):
+    """tools/gen_room_patch.py: the built-in header is current with data/patches/, the format
+    check, --add (rows made on top of built-in rows become rows of the stock room)."""
+    r = sh([sys.executable, "tools/gen_room_patch.py", "--check"], cwd=REPO)
+    assert r.returncode == 0, r.stdout + r.stderr
+    sys.path.insert(0, os.path.join(REPO, "tools"))
+    try:
+        import gen_room_patch as g
+    finally:
+        sys.path.pop(0)
+    base = {"format": "sotn-room-patch", "version": 2, "name": "NO1",
+            "tiles": [[1, 10, 0, 10, 22, 1186, 1167]],
+            "entities": [[1, 10, 0, 7, 5, 100, 300, 120, 310], [1, 10, 1, 7, 5, 100, 300, 50, 60]]}
+    assert g.validate(base) == []
+    assert g.validate(dict(base, tiles=[], entities=[])) == []
+    for bad in ([], dict(base, format="x"), dict(base, version=1), dict(base, name="no1"),
+                dict(base, tiles=None), dict(base, tiles=[[1, 10, 0, 10, 22, True, 0]]),
+                dict(base, tiles=base["tiles"] * 2),  # one cell twice
+                dict(base, tiles=[[1, 10, 2, 10, 22, 5, 6]]),  # bg is 0 or 1
+                dict(base, entities=[[1, 10, 0, 7, 5, 100, 300, 32768, 0]]),
+                dict(base, entities=[[1, 10, 0, 7, 5, 100, 300, 1, 1], [1, 10, 2, 7, 5, 100, 300, 0, 0]]),
+                dict(base, entities=[[2, 10, 0, 7, 5, 100, 300, 1, 1]])):  # a second stage
+        assert g.validate(bad), bad
+    # rows made in a build that has `base` built in
+    add = dict(base, tiles=[[1, 10, 0, 10, 22, 1200, 1186], [1, 10, 1, 3, 3, 9, 0]],
+               entities=[[1, 10, 0, 7, 5, 120, 310, 130, 320],   # the moved entry again
+                         [1, 10, 1, 7, 5, 50, 60, 70, 80],        # a copy of the copy
+                         [1, 10, 2, 7, 5, 50, 60, 0, 0],          # the first copy goes
+                         [1, 10, 2, 8, 0, 200, 100, 0, 0]])       # a stock entry goes
+    new = g.compose(base, add)
+    assert new["tiles"] == [[1, 10, 0, 10, 22, 1200, 1167], [1, 10, 1, 3, 3, 9, 0]], new
+    assert new["entities"] == [[1, 10, 0, 7, 5, 100, 300, 130, 320], [1, 10, 1, 7, 5, 100, 300, 70, 80],
+                               [1, 10, 2, 8, 0, 200, 100, 0, 0]], new
+    assert g.validate(new) == []
+    back = g.compose(new, dict(base, tiles=[[1, 10, 0, 10, 22, 1167, 1200]],
+                               entities=[[1, 10, 0, 7, 5, 130, 320, 100, 300]]))
+    assert len(back["tiles"]) == 1 and len(back["entities"]) == 2, back  # back to stock: no row
+    try:
+        g.compose(base, dict(base, tiles=[[1, 10, 0, 10, 22, 5, 1167]], entities=[]))
+        raise AssertionError("a tile row on another base was taken")
+    except ValueError:
+        pass
+    with tempfile.TemporaryDirectory() as tmp:
+        src, out, f = os.path.join(tmp, "patches"), os.path.join(tmp, "h.h"), os.path.join(tmp, "x.json")
+        os.mkdir(src)
+        gen = [sys.executable, "tools/gen_room_patch.py", "--src", src, "--out", out]
+        for patch in (base, add):
+            with open(f, "w", encoding="utf-8") as fh:
+                json.dump(patch, fh)
+            r = sh(gen + ["--add", f], cwd=REPO)
+            assert r.returncode == 0, r.stdout + r.stderr
+        assert os.listdir(src) == ["no1.json"]
+        with open(os.path.join(src, "no1.json"), encoding="utf-8") as fh:
+            assert json.load(fh) == new
+        assert sh(gen + ["--check"], cwd=REPO).returncode == 1  # no header yet
+        assert sh(gen, cwd=REPO).returncode == 0 and sh(gen + ["--check"], cwd=REPO).returncode == 0
+        with open(out, encoding="utf-8") as fh:
+            text = fh.read()
+        assert "T(1, 10, 0, 10, 22, 1200, 1167)" in text and "E(1, 10, 1, 7, 5, 100, 300, 70, 80)" in text
+        os.rename(os.path.join(src, "no1.json"), os.path.join(src, "np3.json"))  # not its stage
+        assert sh(gen + ["--check"], cwd=REPO).returncode == 1
+    return "gen_room_patch: ok"
 
 
 def t_web_panel(_o):
@@ -1950,7 +2019,7 @@ def t_ost_map(_o):
     assert r.returncode == 0, (r.stdout + r.stderr)[-1200:]
 
 
-OFFLINE = [t_room_music, t_spanish_gameover_assets,t_small_save_width, t_lang_selftest, t_cheat_save, t_saturn_maria_fidelity, t_saturn_sym_case, t_saturn_assets, t_wide_maths, t_room_stitch_rank, t_full_map, t_map_hints, t_room_patch, t_web_serve, t_web_panel, t_music_bar, t_audio_swap, t_audio_mix, t_hwtest, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_ftp_server, t_sfx_rumble, t_equip_sort, t_music_hall_layout, t_minimap, t_ini_docs, t_edge_fill_table, t_edge_fill_rows, t_castle_map, t_rumble_tables, t_ini_defaults_json, t_ini_round_trip,
+OFFLINE = [t_room_music, t_spanish_gameover_assets,t_small_save_width, t_lang_selftest, t_cheat_save, t_saturn_maria_fidelity, t_saturn_sym_case, t_saturn_assets, t_wide_maths, t_room_stitch_rank, t_full_map, t_map_hints, t_room_patch, t_room_patch_gen, t_web_serve, t_web_panel, t_music_bar, t_audio_swap, t_audio_mix, t_hwtest, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_ftp_server, t_sfx_rumble, t_equip_sort, t_music_hall_layout, t_minimap, t_ini_docs, t_edge_fill_table, t_edge_fill_rows, t_castle_map, t_rumble_tables, t_ini_defaults_json, t_ini_round_trip,
            t_full_map_clip, t_saturn_balance, t_move_stats, t_menu_dump, t_menu_json_unit, t_menu_json_default, t_menu_json_broken, t_menu_json_defaults,
            t_stitch_editor, t_menu_editor, t_menu_editor_artifact, t_menu_editor_preview, t_menu_json_items, t_menu_json_custom, t_menu_lang_unit, t_menu_lang, t_menu_width, t_prim_alloc, t_dialogue_pad, t_script_tables, t_hd_names, t_hd_parity,
            t_stock_guard_selftest, t_no_stock_in_git, t_pcdata_runs, t_ring_decode, t_ring_decode_browser, t_ringview, t_ost_map, t_room_stitch]

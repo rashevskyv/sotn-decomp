@@ -1276,6 +1276,9 @@ extern int g_RoomEdge;
 // room_edge 3, whatever room_edge says; a wider room keeps room_edge
 // (wide.h Wide_EdgeMode). 0 (default): room_edge alone decides.
 extern int g_RoomFill;
+// sotn.ini room_patch_builtin (default 1): the room changes built into the
+// program apply (src/pc/room_patch.c, docs/WEBDEV_TRANSFER.md)
+extern int g_RoomPatchBuiltin;
 // sotn.ini room_fill_dim (0..100, default 50): the extra darkness of the
 // side strips of room_edge 1..3 and room_fill, in percent of the way to
 // black (wide.h Wide_Dim). 0 is the look of 0.8.306, 100 is black.
