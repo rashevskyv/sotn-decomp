@@ -131,7 +131,7 @@ class Runner:
     def run_child(self, cmd, cwd, timeout, env=None):
         """(returncode, output); kills the child on STOP or timeout (rc None)."""
         p = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                             text=True, errors="replace")
+                             text=True, errors="replace", start_new_session=True)
         end = time.time() + timeout
         while True:
             try:
@@ -139,7 +139,7 @@ class Runner:
                 return p.returncode, out
             except subprocess.TimeoutExpired:
                 if self.stopped() or time.time() > end:
-                    p.kill()
+                    os.killpg(p.pid, signal.SIGKILL)  # the whole group: ninja, cc, tests
                     out, _ = p.communicate()
                     return None, out + ("\n[killed: STOP]" if self.stopped() else "\n[killed: timeout]")
 
@@ -157,7 +157,6 @@ class Runner:
 
     def checkout(self, h):
         if not (self.scratch / ".git").exists():
-            git("worktree", "prune")
             git("worktree", "add", "--detach", "--force", str(self.scratch), h)
         else:
             for rel in LINKS:  # git must not meet our links
@@ -318,7 +317,8 @@ class Runner:
                     continue
                 done += 1
             self.compare(rep)  # before the base moves: a regression of the base itself shows
-            if name == self.a.base:
+            # the base is the last known-good run: a base run with new failures does not replace it
+            if name == self.a.base and (self.state["base"] is None or not rep["new_failures"]):
                 self.state["base"] = {"hash": h, "status": {n: r["status"] for n, r in rep["tests"].items()}}
             self.write(rep)
             self.state["tested"][name] = h

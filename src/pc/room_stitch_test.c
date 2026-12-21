@@ -803,7 +803,7 @@ static void FuzzTests(void) {
     }
     strcat(big, "]");
     s_ListCount = 0;
-    assert(!Exact(big, (int)strlen(big)) && s_ListCount <= MAX_LIST);
+    assert(!Exact(big, (int)strlen(big)) && s_ListCount == MAX_LIST);
     free(big);
 
     // wrong types and shapes: skipped or refused
