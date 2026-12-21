@@ -54,6 +54,24 @@ static void edge_fill(void) {
                Wide_EdgeDark(x, 0, ROOM_EDGE_HYB_DARK, ROOM_EDGE_HYB_FEATHER));
     }
 
+    // room_fill_dim: 0 keeps the strip, 100 is black, more is never
+    // lighter; the default NEAR strip is darker than the 0.8.306 one
+    assert(Wide_Dim(ROOM_EDGE_NEAR_DARK, 0) == ROOM_EDGE_NEAR_DARK);
+    assert(Wide_Dim(ROOM_EDGE_NEAR_DARK, -5) == ROOM_EDGE_NEAR_DARK);
+    assert(Wide_Dim(ROOM_EDGE_NEAR_DARK, 100) == 255);
+    assert(Wide_Dim(ROOM_EDGE_HYB_DARK, 250) == 255);
+    assert(Wide_Dim(0, 60) == 153 && Wide_Dim(255, 0) == 255);
+    assert(Wide_Dim(ROOM_EDGE_NEAR_DARK, 50) == 178); // 40% -> 70%
+    for (x = 1; x <= 100; x++) {
+        assert(Wide_Dim(ROOM_EDGE_NEAR_DARK, x) >=
+               Wide_Dim(ROOM_EDGE_NEAR_DARK, x - 1));
+        assert(Wide_Dim(ROOM_EDGE_NEAR_DARK, x) <=
+               Wide_Dim(ROOM_EDGE_HYB_DARK, x));
+    }
+    // the seam of a dimmed strip still joins the room
+    assert(Wide_EdgeDark(0, 0, Wide_Dim(ROOM_EDGE_NEAR_DARK, 100),
+                         ROOM_EDGE_NEAR_FEATHER) == 0);
+
     // the bands on the screen: one run of all bands covers the full rows
     // (NO1 room 10 left side: the room_edge 1 quads, unchanged)
     Wide_EdgeBandY(0, 2, 2, -100, y0, y1, &ya, &yb);

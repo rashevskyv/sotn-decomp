@@ -269,6 +269,17 @@ static inline int Wide_EdgeFadeIn(int d, int level) {
     return 255 - (255 - d) * level / ROOM_EDGE_FADE;
 }
 
+// sotn.ini room_fill_dim (0..100, percent): the extra darkness of the side
+// strips of room_edge 1..3. A strip darkness d (of 255) moves that part of
+// the way to black: 0 keeps d (the look before the key), 100 is black. The
+// seam value and the feather width stay, so a strip that joins the room at
+// its seam still joins it. A SEAMLESS band has no strip and stays as it is.
+#define ROOM_FILL_DIM_MAX 100
+static inline int Wide_Dim(int d, int dim) {
+    dim = dim < 0 ? 0 : dim > ROOM_FILL_DIM_MAX ? ROOM_FILL_DIM_MAX : dim;
+    return d + (255 - d) * dim / ROOM_FILL_DIM_MAX;
+}
+
 // The edge mode of a room h_size map cells wide (4CE2C.c s_EdgeMode), from
 // sotn.ini room_edge (0..3) and room_fill (0, 1). room_fill = 1 wins in a
 // room one cell wide: mode 3 there, of any height. Every other room, and

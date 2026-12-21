@@ -23,6 +23,7 @@ int g_ShowLoadingText = INI_DEFAULT_show_loading_text;
 int g_RoomEdgeFade = INI_DEFAULT_room_edge_fade;
 int g_RoomEdge = INI_DEFAULT_room_edge;
 int g_RoomFill = INI_DEFAULT_room_fill;
+int g_RoomFillDim = INI_DEFAULT_room_fill_dim;
 int g_ElevatorFront = INI_DEFAULT_elevator_front_ornaments;
 int g_HudLiquidSim = INI_DEFAULT_hud_liquid_motion;
 int g_AutoRecord = INI_DEFAULT_auto_recording;

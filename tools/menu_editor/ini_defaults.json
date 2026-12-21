@@ -816,6 +816,17 @@
    "denied": false
   },
   {
+   "key": "room_fill_dim",
+   "type": "int",
+   "min": 0,
+   "max": 100,
+   "extra": [],
+   "pc": 50,
+   "switch": 50,
+   "description": "Make the side strips of room_edge 1 to 3 and room_fill darker, in percent of the way to black. 0 is the look before this key, 100 is black. A band whose art joins the room with no seam is not darkened.",
+   "denied": false
+  },
+  {
    "key": "elevator_front_ornaments",
    "type": "int",
    "min": 0,

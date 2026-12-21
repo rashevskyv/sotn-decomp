@@ -603,6 +603,8 @@ static s32 BandClass(s32 side, s32 k) {
 // darkens each run of map row bands of one class by Wide_EdgeBand: no
 // darkening (and no fade-in after a room load) where SEAMLESS or NEAR at a
 // row junction only.
+// sotn.ini room_fill_dim makes every strip darker (Wide_Dim); it is read on
+// each frame, so a change in the port menu shows at once.
 static void EdgeStrip(TilemapRenderer* r, s32 side, s32 e, s32 level) {
     s32 next = s_EdgeMode == 2 && s_NextCells[side];
     s32 n = g_Tilemap.vSize, oy = r->y - g_Tilemap.scrollY.i.hi;
@@ -615,13 +617,15 @@ static void EdgeStrip(TilemapRenderer* r, s32 side, s32 e, s32 level) {
             }
             if (Wide_EdgeBand(cls, &dark, &feather)) {
                 Wide_EdgeBandY(k, j, n, oy, DARK_Y0, DARK_Y1, &ya, &yb);
-                StripQuads(r, side, e, level, 0, dark, feather, ya, yb);
+                StripQuads(r, side, e, level, 0, Wide_Dim(dark, g_RoomFillDim),
+                           feather, ya, yb);
             }
         }
         return;
     }
     StripQuads(r, side, e, level, next ? 0xFF : 0,
-               next ? ROOM_EDGE_NEXT_DARK : ROOM_EDGE_HYB_DARK,
+               Wide_Dim(next ? ROOM_EDGE_NEXT_DARK : ROOM_EDGE_HYB_DARK,
+                        g_RoomFillDim),
                next ? ROOM_EDGE_NEXT_FEATHER : ROOM_EDGE_HYB_FEATHER, DARK_Y0,
                DARK_Y1);
     if (next) { // inside the room, as room_edge_fade
