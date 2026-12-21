@@ -739,6 +739,138 @@ static void ParserTests(void) {
     assert(s_ListCount == MAX_LIST);
 }
 
+// Broken and hostile texts: no crash, no read past the text (build with
+// -fsanitize=address to see that), a refused text leaves the list as it was.
+static unsigned ListHash(void) {
+    unsigned h = 17;
+    int i;
+    for (i = 0; i < s_ListCount; i++) {
+        h = h * 31 + (unsigned char)s_List[i].stage[0] + s_List[i].a * 7 +
+            s_List[i].b * 13 + s_List[i].on;
+    }
+    return h + s_ListCount;
+}
+
+// the text in a block of exactly len bytes: a read past it is caught
+static const char* Exact(const char* js, int len) {
+    char* c = malloc(len ? len : 1);
+    const char* why;
+    memcpy(c, js, len);
+    why = ParsePairs(c, len);
+    free(c);
+    return why;
+}
+
+static void FuzzTests(void) {
+    static const char page[] =
+        "{\"version\":1,\"pairs\":[{\"stage\":\"no3\",\"a\":5,\"b\":6,"
+        "\"enabled\":false},{\"stage\":\"cat\",\"a\":13,\"b\":14},"
+        "{\"stage\":\"x\",\"a\":1,\"b\":2,\"w\":\"q\\\"\\\\u00e9\"}]}";
+    const int n = (int)strlen(page);
+    char mut[sizeof(page)];
+    char* big;
+    unsigned seed = 12345, h;
+    int i, k, len;
+
+    // empty, and every proper cut of a good text: refused, list unchanged
+    s_ListCount = 0;
+    Put("are", 1, 2, 1);
+    h = ListHash();
+    assert(Exact("", 0) && ListHash() == h);
+    for (i = 0; i < n; i++) {
+        assert(Exact(page, i) && ListHash() == h);
+    }
+    assert(!Exact(page, n) && s_ListCount == 4);
+
+    // the same rooms 300 times in both orders: one entry, the last word
+    big = malloc(300 * 80 + 16);
+    strcpy(big, "[");
+    for (i = 0; i < 300; i++) {
+        sprintf(big + strlen(big),
+                "%s{\"stage\":\"are\",\"a\":%d,\"b\":%d,\"enabled\":%s}",
+                i ? "," : "", i & 1 ? 2 : 1, i & 1 ? 1 : 2,
+                i % 3 ? "true" : "false");
+    }
+    strcat(big, "]");
+    s_ListCount = 0;
+    assert(!Exact(big, (int)strlen(big)) && s_ListCount == 1);
+    assert(Listed("are", 1, 2)->on == (299 % 3 ? 1 : 0));
+    // 300 different pairs: the list is full at MAX_LIST, no more
+    strcpy(big, "[");
+    for (i = 0; i < 300; i++) {
+        sprintf(big + strlen(big), "%s{\"stage\":\"are\",\"a\":%d,\"b\":%d}",
+                i ? "," : "", i % 250, 250 + i / 250 + 1);
+    }
+    strcat(big, "]");
+    s_ListCount = 0;
+    assert(!Exact(big, (int)strlen(big)) && s_ListCount <= MAX_LIST);
+    free(big);
+
+    // wrong types and shapes: skipped or refused
+    s_ListCount = 0;
+    assert(!Text("[{\"stage\":null,\"a\":1,\"b\":2},"
+                 "{\"stage\":\"are\",\"a\":true,\"b\":2},"
+                 "{\"stage\":\"are\",\"a\":1.5,\"b\":2},"
+                 "{\"stage\":\"are\",\"a\":1e2,\"b\":2},"
+                 "{\"stage\":\"are\",\"a\":\"\",\"b\":2},"
+                 "{\"stage\":\"are\",\"a\":{},\"b\":2},"
+                 "{\"stage\":\"are\",\"a\":[1],\"b\":2},"
+                 "{\"stage\":[\"are\"],\"a\":1,\"b\":2},"
+                 "{\"stage\":\"are\",\"a\":99999999999999999999,\"b\":2},"
+                 "{\"stage\":\"are\",\"a\":0x10,\"b\":2},"
+                 "{\"stage\":\"are\",\"a\":1,\"b\":2,\"enabled\":\"true\"},"
+                 "{\"stage\":\"are\",\"a\":1,\"b\":2,\"enabled\":null},"
+                 "{\"stage\":\"\",\"a\":1,\"b\":2},"
+                 "[], {}, null, true, 3, \"s\"]"));
+    assert(s_ListCount == 0);
+    assert(Text("null") && Text("true") && Text("123") && Text("[[]") &&
+           Text("{\"pairs\":null}") && Text("{\"pairs\":{}}") &&
+           Text("{\"pairs\":\"x\"}") && Text("{}") && Text("{\"a\":[]}"));
+    assert(!Text("[[]]") && !Text("[null]") && s_ListCount == 0);
+    // the first "pairs" list is the one that counts
+    assert(!Text("{\"pairs\":[{\"stage\":\"are\",\"a\":1,\"b\":2}],"
+                 "\"pairs\":[{\"stage\":\"lib\",\"a\":3,\"b\":4}]}"));
+    assert(s_ListCount == 1 && Listed("are", 1, 2) && !Listed("lib", 3, 4));
+    // a stage name of 11 characters fits (12 with the NUL), 12 does not
+    s_ListCount = 0;
+    assert(!Text("[{\"stage\":\"abcdefghijk\",\"a\":1,\"b\":2},"
+                 "{\"stage\":\"abcdefghijkl\",\"a\":1,\"b\":2}]"));
+    assert(s_ListCount == 1);
+
+    // an embedded NUL, bytes over 127, a deep nest: whatever the answer, no
+    // crash (the check is that the run goes on, ASan sees the rest)
+    (void)ParsePairs("[{\"stage\":\"are\",\"a\":1,\"b\":2}\0]", 31);
+    (void)Text("[\xff\xfe\x80]");
+    big = malloc(20001);
+    memset(big, '[', 20000);
+    big[20000] = 0;
+    assert(Text(big));
+    memset(big, '{', 20000);
+    assert(Text(big));
+    free(big);
+
+    // a seeded storm of damaged copies of a good text
+    for (k = 0; k < 20000; k++) {
+        len = n;
+        memcpy(mut, page, n);
+        seed = seed * 1103515245u + 12345u;
+        for (i = (seed >> 16) % 4; i >= 0; i--) {
+            seed = seed * 1103515245u + 12345u;
+            mut[(seed >> 8) % n] = (char)(seed >> 20);
+        }
+        seed = seed * 1103515245u + 12345u;
+        if (seed >> 30) {
+            len = (seed >> 8) % n;
+        }
+        s_ListCount = 0;
+        Put("are", 1, 2, 1);
+        h = ListHash();
+        if (Exact(mut, len)) {
+            assert(ListHash() == h);
+        }
+    }
+}
+
 // The modes on real tables: no3 5+6 is the built-in pair, cat 13+14 passes
 // the checks, rlib 12+11 and 11+10 share room 11.
 static void ModeTests(const char* st) {
@@ -840,6 +972,7 @@ int main(int argc, char** argv) {
     printf("\nwith every boss defeated: %d pairs merged, %d skipped\n",
            s_Merged, s_Skipped);
     ParserTests();
+    FuzzTests();
     ModeTests(argv[2]);
     printf("pair list: parser and modes ok\n");
     return 0;
