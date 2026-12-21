@@ -52,7 +52,11 @@ svg text { font: 11px "Segoe UI", system-ui, sans-serif; fill: var(--dim); point
 .pair { cursor: pointer; }
 .pair circle { stroke: var(--panel); stroke-width: 2; }
 .pair text { fill: #fff; font-weight: 700; font-size: 12px; }
+.pair.tiny circle { stroke: var(--accent); stroke-width: 3; }
 .pair.sel circle { stroke: var(--sel); stroke-width: 3; }
+.tag { display: inline-block; font-size: 12px; font-weight: 600; color: var(--accent); border: 1px solid var(--accent);
+  border-radius: 4px; padding: 0 5px; margin-left: 6px; white-space: nowrap; }
+.rival { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 4px 0; }
 .c-ok circle, .dot.c-ok { fill: var(--ok); background: var(--ok); }
 .c-boss circle, .dot.c-boss { fill: var(--boss); background: var(--boss); }
 .c-blocked circle, .dot.c-blocked { fill: var(--blocked); background: var(--blocked); }
@@ -86,6 +90,7 @@ ol { margin: 6px 0; padding-left: 22px; }
   <button class="main" id="save">Зберегти stitch_pairs.json</button>
   <button id="copy">Копіювати текст</button>
   <label class="btn">Імпорт файлу<input type="file" id="file" accept=".json,application/json" hidden></label>
+  <button id="auto" title="Вибрати пари так, як їх бере режим «Авто» (room_stitch = 2)">Вибрати як «Авто»</button>
   <button id="reset">Скинути вибір</button>
 </header>
 <div id="layout">
@@ -105,6 +110,8 @@ ol { margin: 6px 0; padding-left: 22px; }
         <span><i class="dot c-wall"></i>стіна, проходу немає</span>
         <span><i class="dot c-never"></i>не можна (збереження, CD, інші тайли)</span>
         <span>✓ у кружку: пару вибрано. Пунктир: службова кімната або вихід на інший етап.</span>
+        <span>Фіолетове кільце і позначка «1×1 + 1×1»: обидві кімнати займають одну клітинку карти.</span>
+        <span>Позначка «суперник»: пара ділить кімнату з іншою парою. Гра зшиває кімнату лише з одним сусідом, тому вибір однієї пари знімає вибір суперника.</span>
       </div>
     </section>
     <div id="cols">
@@ -122,8 +129,9 @@ ol { margin: 6px 0; padding-left: 22px; }
       <ol>
         <li>Натисніть «Зберегти stitch_pairs.json» або скопіюйте текст нижче у файл з такою назвою.</li>
         <li>Покладіть файл поруч із <code>sotn.ini</code>. Switch: <code>sdmc:/switch/sotn-native/stitch_pairs.json</code>. Windows: тека гри, де лежать <code>sotn.exe</code> і <code>sotn.ini</code>.</li>
-        <li>У меню гри: «Розробка» → «Зшивання» → «Список» (у <code>sotn.ini</code> це <code>room_stitch = 1</code>).</li>
-        <li>Гра читає файл під час завантаження кожного етапу. Перезапуск не потрібен: вийдіть з етапу й зайдіть знову.</li>
+        <li>У меню гри: «Поліпшення» → «Зшивання» → «Список» (у <code>sotn.ini</code> це <code>room_stitch = 1</code>).</li>
+        <li>Гра читає файл під час завантаження кожного етапу. Перезапуск не потрібен. Змініть «Зшивання» в меню й закрийте меню: гра одразу завантажує етап знову і показує результат. Або вийдіть з етапу й зайдіть знову.</li>
+        <li>Режим «Авто» (<code>room_stitch = 2</code>) файлу не читає. Він сам бере пари в такому порядку: спершу «1×1 + 1×1», потім «1×1 + довга кімната», потім решту. Кнопка «Вибрати як «Авто»» ставить той самий вибір у список, і ви можете змінити його.</li>
         <li>Шість етапів мають дві таблиці кімнат: no0, no4, np3, rno0, rno3, rno4. Якщо файли диска Saturn встановлено, гра завантажує таблицю «з кімнатами Saturn» (<code>no0_sat</code>). Номери кімнат у ній інші, тому вибирайте пари саме в цьому етапі списку. Для <code>rno3_sat</code> сторінка не має даних.</li>
         <li>Результат кожної пари є в журналі <code>sotn.log</code>, рядки <code>[stitch]</code>. Пара, яка не проходить перевірку, лишається двома звичайними кімнатами.</li>
       </ol>
@@ -200,6 +208,27 @@ function losers(s) {
   return out;
 }
 
+// a room of one map cell; the group of a pair in the scan of room_stitch = 2 (room_stitch.c RoomStitch_Rank):
+// 0 two such rooms, 1 one of them with a longer room, 2 the rest
+const tiny = (r) => r.l === r.r && r.t === r.b;
+const rank = (s, p) => 2 - tiny(s.rooms[p.a]) - tiny(s.rooms[p.b]);
+// the other pairs the game can merge that share a room with p: only one of them merges
+const rivals = (s, p) => s.pairs.filter((x) => x !== p && good(x) && (x.a === p.a || x.a === p.b || x.b === p.a || x.b === p.b));
+
+// the pairs room_stitch = 2 merges: by group, then in the order of the room table (the order of the data)
+function autoPairs(s) {
+  const used = new Set(), out = [];
+  for (let k = 0; k < 3; k++) {
+    for (const p of s.pairs) {
+      if (p.cls !== "ok" || rank(s, p) !== k || used.has(p.a) || used.has(p.b)) continue;
+      used.add(p.a);
+      used.add(p.b);
+      out.push(p);
+    }
+  }
+  return out;
+}
+
 function exportObject() {
   const pairs = [];
   for (const s of stages) {
@@ -251,6 +280,12 @@ function persist() {
 function toggle(s, p, on) {
   const k = key(s, p);
   if (on === !!p.builtin) state.delete(k); else state.set(k, on);
+  let off = [];
+  if (on && good(p)) { // the owner picks this pair: its selected rivals go off
+    off = rivals(s, p).filter((x) => isOn(s, x));
+    for (const x of off) { if (x.builtin) state.set(key(s, x), false); else state.delete(key(s, x)); }
+  }
+  $("msg").textContent = off.length ? "Вибрано " + p.a + "+" + p.b + ". Знято вибір суперника: " + off.map((x) => x.a + "+" + x.b).join(", ") + "." : "";
   persist();
   render();
 }
@@ -314,8 +349,8 @@ function renderMap(s, lost) {
   }
   for (const p of s.pairs) {
     const a = s.rooms[p.a], on = isOn(s, p), k = key(s, p);
-    const g = svg("g", { class: "pair c-" + p.cls + (sel === k ? " sel" : ""), tabindex: 0, role: "button",
-      "aria-label": "Пара " + p.a + "+" + p.b + ": " + CLS[p.cls] + (on ? ", вибрано" : "") }, map);
+    const g = svg("g", { class: "pair c-" + p.cls + (rank(s, p) ? "" : " tiny") + (sel === k ? " sel" : ""), tabindex: 0, role: "button",
+      "aria-label": "Пара " + p.a + "+" + p.b + ": " + CLS[p.cls] + (rank(s, p) ? "" : ", 1×1 + 1×1") + (on ? ", вибрано" : "") }, map);
     const x = (a.r + 1 - l0) * C, y = (a.t - t0 + (a.b - a.t + 1) / 2) * C;
     svg("title", {}, g, p.a + "+" + p.b + ": " + CLS[p.cls]);
     svg("circle", { cx: x, cy: y, r: 10 }, g);
@@ -337,7 +372,13 @@ function renderRows(s, lost) {
     const box = el("input", { type: "checkbox", checked: isOn(s, p) }, el("td", null, tr));
     box.setAttribute("aria-label", "Зшити кімнати " + p.a + " і " + p.b);
     box.onclick = (e) => { e.stopPropagation(); sel = k; toggle(s, p, box.checked); };
-    el("td", { className: "n" }, tr, p.a + " + " + p.b + (p.builtin ? " ★" : ""));
+    const name = el("td", { className: "n" }, tr, p.a + " + " + p.b + (p.builtin ? " ★" : ""));
+    if (!rank(s, p)) el("span", { className: "tag", title: "Обидві кімнати займають одну клітинку карти" }, name, "1×1 + 1×1");
+    const riv = good(p) ? rivals(s, p) : [];
+    if (riv.length) {
+      el("span", { className: "tag", title: "Ділить кімнату з парою " + riv.map((x) => x.a + "+" + x.b).join(", ") }, name,
+        "суперник " + riv.map((x) => x.a + "+" + x.b).join(", "));
+    }
     el("td", { className: "n" }, tr, cells(s.rooms[p.a]) + " | " + cells(s.rooms[p.b]));
     const td = el("td", null, tr);
     el("i", { className: "dot c-" + p.cls }, td);
@@ -369,6 +410,20 @@ function renderDetail(s, lost) {
   if (p.why && p.why_done !== p.why) row("Після перемоги над босом", p.why_done ? why(p.why_done) : "Усі перевірки пройдено.");
   if (p.art) row("Малюнок на межі", ART[p.art] || p.art);
   if (p.builtin) row("Вбудована пара ★", "Гра зшиває її в режимі «Список» і без файлу. Зніміть вибір, щоб вимкнути.");
+  row("Розмір кімнат", rank(s, p) === 0 ? "1×1 + 1×1: обидві кімнати займають одну клітинку. Режим «Авто» бере такі пари першими."
+    : rank(s, p) === 1 ? "1×1 + довга кімната. Режим «Авто» бере такі пари другими." : "Обидві кімнати довші за одну клітинку. Режим «Авто» бере такі пари останніми.");
+  if (good(p)) row("Режим «Авто»", autoPairs(s).includes(p) ? "зшиває цю пару" : p.cls === "boss" ? "зшиває після перемоги над босом, якщо кімнати ще вільні" : "не зшиває: кімнату забирає суперник");
+  const riv = good(p) ? rivals(s, p) : [];
+  if (riv.length) {
+    el("p", null, d, "Суперники. Ці пари ділять кімнату з цією парою. Гра зшиває лише одну з них. Виберіть, яку:");
+    for (const x of [p].concat(riv)) {
+      const line = el("div", { className: "rival" }, d);
+      const pick = el("button", { type: "button", className: isOn(s, x) ? "main" : "" }, line, (isOn(s, x) ? "✓ " : "") + x.a + " + " + x.b);
+      pick.onclick = () => { sel = key(s, x); toggle(s, x, true); };
+      el("span", { className: "note" }, line, cells(s.rooms[x.a]) + " | " + cells(s.rooms[x.b]) + (rank(s, x) ? "" : " — 1×1 + 1×1") +
+        (x.art ? " — " + (ART[x.art] || x.art) : ""));
+    }
+  }
   if (lost.has(sel)) el("p", { className: "warn" }, d, "Одна з кімнат уже є в іншій вибраній парі. Гра зшиває кімнату лише з одним сусідом і візьме першу пару.");
   if (!good(p)) {
     el("p", { className: "note" }, d, "Гра не зшиє цю пару: перевірка захищає від зламаної кімнати. Позначка «хочу спробувати» " +
@@ -412,6 +467,20 @@ $("file").onchange = async (e) => {
 $("importtext").onclick = () => { $("msg").textContent = importText($("in").value); persist(); render(); };
 $("reset").onclick = () => {
   if (confirm("Скинути весь вибір? Лишаться тільки вбудовані пари.")) { state = new Map(); extra = []; sel = null; persist(); render(); }
+};
+$("auto").onclick = () => {
+  if (!confirm("Замінити весь вибір парами режиму «Авто»? Спершу 1×1 + 1×1, потім 1×1 + довга кімната, потім решта.")) return;
+  state = new Map();
+  extra = [];
+  let n = 0;
+  for (const s of stages) {
+    const pick = new Set(autoPairs(s));
+    n += pick.size;
+    for (const p of s.pairs) if (pick.has(p) !== !!p.builtin) state.set(key(s, p), pick.has(p));
+  }
+  persist();
+  render();
+  $("msg").textContent = "Вибрано пар режиму «Авто»: " + n + ".";
 };
 $("onlypairs").onchange = render;
 

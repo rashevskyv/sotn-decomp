@@ -15,7 +15,11 @@
 // rooms, so "enabled": false turns a built-in pair off. Other keys are
 // ignored. The file is read again at every stage load.
 // room_stitch = 2 (a test): every pair of side-by-side rooms of the same
-// height is tried, on the loaded tables.
+// height is tried, on the loaded tables: first the pairs of two rooms of
+// one map cell, then one such room with a longer room, then the rest.
+// A room joins one neighbour only (no chain of three rooms): the first pair
+// that merges keeps the room, a later pair with it is skipped ("in another
+// pair").
 //
 // In both modes a pair merges only when every step below passes. Else both
 // rooms stay as they are (the normal room change) and one line is logged:
@@ -467,6 +471,13 @@ static s32 RightOf(const Overlay* o, s32 n, s32 a) {
     return -1;
 }
 
+// The group of a pair in the scan of room_stitch = 2: the count of its rooms
+// that are larger than one map cell (0: two 1x1 rooms, tried first).
+static s32 RoomStitch_Rank(const RoomHeader* a, const RoomHeader* b) {
+    return (a->left != a->right || a->top != a->bottom) +
+           (b->left != b->right || b->top != b->bottom);
+}
+
 // ---- The pair list of room_stitch = 1 -----------------------------------
 #define MAX_LIST 256
 #define PAIRS_FILE_MAX (64 * 1024)
@@ -739,9 +750,16 @@ void RoomStitch_HookOverlay(const char* name, Overlay* o) {
             }
         }
     } else {
-        for (a = 0; a < n; a++) {
-            if (Room(o, n, a) && (b = RightOf(o, n, a)) >= 0) {
-                skipped += !Pair(name, o, n, a, b, used, NULL);
+        // A room joins one neighbour only, so the order decides who wins a
+        // room with two candidates: first the pairs of two rooms of one
+        // map cell, then one such room with a longer room, then the rest;
+        // room table order inside each group (RoomStitch_Rank).
+        for (k = 0; k < 3; k++) {
+            for (a = 0; a < n; a++) {
+                if (Room(o, n, a) && (b = RightOf(o, n, a)) >= 0 &&
+                    RoomStitch_Rank(&o->rooms[a], &o->rooms[b]) == k) {
+                    skipped += !Pair(name, o, n, a, b, used, NULL);
+                }
             }
         }
     }
