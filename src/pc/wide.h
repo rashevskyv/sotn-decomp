@@ -282,22 +282,28 @@ static inline int Wide_EdgeMode(int room_edge, int room_fill, int h_size) {
 // Cheat_OnFrame calls this on every frame). The stage reads room_stitch
 // when it loads: used is the value the loaded stage took (-1: no stage
 // yet), value the setting now. menu_open: the port menu is up. play: a
-// frame of normal play. *ask keeps that the menu was open. Returns 1 once:
-// on the first play frame after the menu closed, if value is not used. So
-// a change put back in the menu gives no reload, and a reload that the
-// game then refuses (a boss room, a save room) is not tried again: the
-// next stage load takes the value.
+// frame of normal play. *ask keeps the value at the time the menu opened,
+// plus 1 (0: the menu was not open). Returns 1 once: on the first play frame
+// after the menu closed, if the value changed in that menu and is not the
+// used one. So a change put back in the menu gives no reload, and a reload
+// that the game then refuses (a boss room, a save room) is not tried again
+// when the menu closes later with no change: the next stage load takes the
+// value.
 static inline int Wide_StitchReload(
     int* ask, int menu_open, int play, int value, int used) {
+    int opened = *ask - 1;
+
     if (menu_open) {
-        *ask = 1;
+        if (!*ask) {
+            *ask = value + 1;
+        }
         return 0;
     }
     if (!*ask || !play) {
         return 0;
     }
     *ask = 0;
-    return used >= 0 && value != used;
+    return used >= 0 && value != opened && value != used;
 }
 
 // room_edge 3 (seamless neighbours, edge_fill_table.h): the strip of each
