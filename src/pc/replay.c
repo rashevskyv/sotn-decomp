@@ -224,6 +224,13 @@ static u32 ModFingerprint(void) {
     if (g_RoomStitch == 2) { // the auto scan: version of its algorithm
         hash = (hash ^ (0x53540000u | ROOM_STITCH_AUTO_VERSION)) * 16777619u;
     }
+    { // room patch (room_patch.c): only when it holds edits
+        int RoomPatch_Count(void);
+        u32 RoomPatch_Hash(void);
+        if (RoomPatch_Count()) {
+            hash = (hash ^ RoomPatch_Hash()) * 16777619u;
+        }
+    }
     return hash;
 }
 

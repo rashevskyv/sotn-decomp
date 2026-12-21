@@ -7,6 +7,15 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(ENABLE_SATURN_STAGES "Build the Saturn stage PC ports and connectors" OFF)
+# Browser build (docs/WEBDEV.md): configure with emcmake, build dir build/web
+option(SOTN_WEB "Browser build (Emscripten, WebAssembly)" OFF)
+if(EMSCRIPTEN)
+    set(SOTN_WEB ON)
+    set(ENABLE_ASAN OFF CACHE BOOL "" FORCE)
+    set(PSYZ_STATIC_MODULES ON CACHE BOOL "" FORCE)
+elseif(SOTN_WEB)
+    message(FATAL_ERROR "SOTN_WEB needs Emscripten: emcmake cmake --preset web")
+endif()
 set(SATURN_MARIA_PRG "${CMAKE_SOURCE_DIR}/disks/saturn/MARIA.PRG")
 set(SATURN_MARIA_CHR "${CMAKE_SOURCE_DIR}/disks/saturn/MARIA.CHR")
 if(EXISTS "${SATURN_MARIA_PRG}" AND EXISTS "${SATURN_MARIA_CHR}")
@@ -32,6 +41,9 @@ file(GLOB_RECURSE SOTN_US_DISK_FILES CONFIGURE_DEPENDS
     LIST_DIRECTORIES false
     "${SOTN_US_DISK_DIR}/*")
 set(SOTN_RUNTIME_DATA_FILES)
+if(SOTN_WEB) # no copy: tools/web/serve.py serves the disc files in place
+    set(SOTN_US_DISK_FILES "")
+endif()
 foreach(source_file IN LISTS SOTN_US_DISK_FILES)
     file(RELATIVE_PATH relative_file "${SOTN_US_DISK_DIR}" "${source_file}")
     set(runtime_file "${SOTN_RUNTIME_DATA_DIR}/${relative_file}")
@@ -88,7 +100,8 @@ function(sotn_portrait_alias_256 input output)
 endfunction()
 
 set(SOTN_TEXTURES_C "")
-if(NOT NINTENDO_SWITCH)
+# the browser build has no HD packs yet (97 MB inside the wasm; web.c)
+if(NOT NINTENDO_SWITCH AND NOT SOTN_WEB)
     set(SOTN_TEXTURES_C "${CMAKE_BINARY_DIR}/sotn_textures.c")
     set(_tex_asm "")
     set(_tex_decl "")
@@ -233,8 +246,13 @@ endif()
 add_custom_target(sotn_runtime_data ALL DEPENDS ${SOTN_RUNTIME_DATA_FILES})
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
-    if(NOT NINTENDO_SWITCH) # the Switch build is too slow without -O2
+    if(NOT NINTENDO_SWITCH AND NOT SOTN_WEB) # too slow without -O2
         set(CMAKE_BUILD_TYPE Debug)
+    endif()
+    if(SOTN_WEB)
+        # clang: these are errors by default; GCC passes them as warnings
+        set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wno-incompatible-function-pointer-types")
+        set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wno-implicit-int -Wno-unknown-warning-option")
     endif()
     if(ENABLE_ASAN)
         set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fsanitize=address")
@@ -480,6 +498,7 @@ set(SOURCE_FILES_PC
     src/pc/saturn_items.c
     src/pc/apron.c
     src/pc/editor_net.c
+    src/pc/room_patch.c
     src/pc/ftp_server.c
 )
 
@@ -3048,6 +3067,10 @@ if(SOTN_PSYZ_OUNCE_PORTLIBS AND NINTENDO_SWITCH AND NOT NINTENDO_SWITCH2)
         "set SOTN_PSYZ_OUNCE_PORTLIBS=OFF for Switch 1.")
 endif()
 add_subdirectory(tools/psyz/psyz)
+if(SOTN_WEB)
+    find_program(SOTN_PYTHON3 python3 REQUIRED)
+    include(cmake/web.cmake)
+endif()
 if(NINTENDO_SWITCH2 AND SOTN_PSYZ_OUNCE_PORTLIBS)
     if(NOT TARGET psyz)
         message(FATAL_ERROR
@@ -3206,7 +3229,11 @@ if(NOT CMAKE_CROSSCOMPILING)
         PLATFORM_PSYZ _internal_version_us __psyz)
 endif()
 
-if(PSYZ_STATIC_MODULES)
+if(SOTN_WEB)
+    sotn_web_configure(${PROJECT_NAME})
+endif()
+# web: rewind_lo.c/rewind_hi.c do not bound the data in a wasm link
+if(PSYZ_STATIC_MODULES AND NOT SOTN_WEB)
     # it reads the overlay memory from the registry of static modules
     set_property(SOURCE src/pc/rewind.c APPEND PROPERTY
         COMPILE_DEFINITIONS SOTN_REWIND)

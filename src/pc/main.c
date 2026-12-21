@@ -288,6 +288,10 @@ int Main(int argc, char* argv[]) {
         printHelp();
         return -1;
     }
+    {
+        void RoomPatch_Load(void); // room_patch.c: room_patch.json, once
+        RoomPatch_Load();
+    }
     if (dump_menu_lang) { // no window, no game data: the menu text only
         int PortMenu_DumpMenu(const char* lang, bool switch_rows);
         return PortMenu_DumpMenu(dump_menu_lang, dump_menu_switch);

@@ -142,8 +142,23 @@ static int SendAll(int fd, const char* p, int n) {
     return 0;
 }
 
+#ifdef __EMSCRIPTEN__
+// Browser build: no socket. The page calls Route through Web_Request and
+// reads the last reply here (web/webdev.js, docs/WEBDEV.md).
+static int s_webCode, s_webLen;
+static const char* s_webType;
+static const void* s_webBody;
+#endif
+
 static void Reply(int fd, int code, const char* type, const void* body,
                   int len) {
+#ifdef __EMSCRIPTEN__
+    s_webCode = code;
+    s_webType = type;
+    s_webBody = body;
+    s_webLen = len;
+    return;
+#endif
     char head[256];
     int n = snprintf(head, sizeof(head),
                      "HTTP/1.1 %d %s\r\nContent-Type: %s\r\n"
@@ -1025,12 +1040,14 @@ static void LayersFrame(bool on) {
     room = now;
 }
 
+static bool Route(int fd, const char* method, char* path, char* query,
+                  char* body, int len);
+
 static bool Handle(int fd) {
     static char req[MAX_HEAD + 1];
     char method[8], path[256], *body, *query, *p;
-    int n = 0, k, len = 0, code = 200;
-    const char* why;
-    bool transferred = false;
+    int n = 0, k, len = 0;
+    bool transferred;
     struct timeval rtv = {0, 20000}, stv = {0, 300000};
 
     req[0] = 0;
@@ -1088,6 +1105,22 @@ static bool Handle(int fd) {
     }
 
     s_len = 0;
+    transferred = Route(fd, method, path, query, body, len);
+    if (body) {
+        free(body);
+    }
+    return transferred;
+}
+
+// One request, already read: the socket server and the browser build
+// (Web_Request) both end here.
+static bool Route(int fd, const char* method, char* path, char* query,
+                  char* body, int len) {
+    char* p;
+    int k, code = 200;
+    const char* why;
+    bool transferred = false;
+
     if (!strcmp(path, "/") || !strcmp(path, "/index.html")) {
         Page(fd, "index.html", "text/html; charset=utf-8");
     } else if (!strcmp(method, "GET") && !strcmp(path, "/ring")) {
@@ -1412,11 +1445,36 @@ static bool Handle(int fd) {
     } else {
         Reply(fd, 404, "text/plain", "not found", 9);
     }
-    if (body) {
-        free(body);
-    }
     return transferred;
 }
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+// url: path and query. Returns the HTTP status; the body stays valid until
+// the next request.
+EMSCRIPTEN_KEEPALIVE int Web_Request(const char* method, const char* url,
+                                     const char* body, int len) {
+    char *path = strdup(url), *query; // a long query (pad sequences) is whole
+    s_len = 0;
+    s_webCode = 404;
+    s_webLen = 0;
+    s_webType = "text/plain";
+    if (!path) {
+        s_webCode = 500;
+        return s_webCode;
+    }
+    query = strchr(path, '?');
+    if (query) {
+        *query++ = 0;
+    }
+    Route(-1, method, path, query, (char*)body, len);
+    free(path);
+    return s_webCode;
+}
+EMSCRIPTEN_KEEPALIVE const void* Web_ReplyBody(void) { return s_webBody; }
+EMSCRIPTEN_KEEPALIVE int Web_ReplyLen(void) { return s_webLen; }
+EMSCRIPTEN_KEEPALIVE const char* Web_ReplyType(void) { return s_webType; }
+#endif
 
 // The address line of the port menu: the URL, "NO NETWORK" or the error.
 static char s_status[40];

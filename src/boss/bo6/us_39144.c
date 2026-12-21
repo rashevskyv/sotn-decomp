@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "bo6.h"
 
+void DecelerateX(s32 amount); // defined below; clang needs the prototype
 extern s32 D_us_80181278;
 extern AnimationFrame D_us_80181F1C[];
 extern AnimationFrame D_us_801823C8[];

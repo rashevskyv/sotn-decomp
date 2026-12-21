@@ -64,9 +64,13 @@ void EntityWeaponAttack(Entity* self) {
         return;
     }
     if (D_154000_8017C3B4 == 0 && PLAYER.pose == 1) {
+#ifdef __clang__ // no nested functions (the browser build)
+#define create(self, a, b) g_api.CreateEntFactoryFromEntity(self, (a) + (b), 0)
+#else
         inline void create(Entity * self, s32 a, s32 b) {
             g_api.CreateEntFactoryFromEntity(self, a + b, 0);
         }
+#endif
 
         var_s0 = 0x10;
         if (animIndex != 0) {

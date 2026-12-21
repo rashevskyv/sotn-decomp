@@ -1,0 +1,52 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Dev page of the browser build. docs/WEBDEV.md. Served by tools/web/serve.py. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>sotn-web</title>
+<link rel="stylesheet" href="webdev.css">
+</head>
+<body>
+<main id="stage">
+  <div id="view">
+    <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+    <canvas id="marks"></canvas>
+    <div id="pins"></div>
+    <div id="cursor"></div>
+  </div>
+  <div id="bar">
+    <button id="b-pause" title="Alt+1">Pause</button>
+    <button id="b-step" title="Alt+2">Step</button>
+    <button id="b-full" >Fullscreen</button>
+    <button id="b-shot">Screenshot</button>
+    <button id="b-annot" title="Alt+3, or the pad button of the Pad tab">Annotate</button>
+    <button id="b-undo">Undo edit</button>
+    <button id="b-panel">Panel</button>
+    <span id="status">Loading…</span>
+  </div>
+  <div id="note" hidden>
+    <b id="note-what"></b>
+    <textarea id="note-text" rows="3" placeholder="What to change here? (Ukrainian or English)"></textarea>
+    <div>
+      <button id="note-mic" title="Dictate (uk-UA)">🎤</button>
+      <button id="note-send">Send</button>
+      <button id="note-cancel">Cancel</button>
+    </div>
+  </div>
+</main>
+<aside id="panel">
+  <nav id="tabs"></nav>
+  <section id="tab-state"></section>
+  <section id="tab-settings" hidden></section>
+  <section id="tab-map" hidden></section>
+  <section id="tab-tiles" hidden></section>
+  <section id="tab-entities" hidden></section>
+  <section id="tab-notes" hidden></section>
+  <section id="tab-pad" hidden></section>
+  <section id="tab-log" hidden><pre id="log"></pre></section>
+</aside>
+<script src="webdev.js"></script>
+<script src="panel.js"></script>
+</body>
+</html>

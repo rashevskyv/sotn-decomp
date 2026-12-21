@@ -180,6 +180,8 @@ void Apron_OnRoomLayer(s32 layerIndex) {
     }
     g_ApronLayer = layerIndex;
     Build();
+    void RoomPatch_OnRoomLayer(s32 layerIndex); // room_patch.c
+    RoomPatch_OnRoomLayer(layerIndex);
 }
 
 int Apron_Has(int bg) { return s_grid[bg != 0] != NULL; }
