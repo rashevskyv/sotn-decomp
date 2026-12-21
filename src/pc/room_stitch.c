@@ -116,6 +116,9 @@ static s32 Seam(const LayerDef* fa, const LayerDef* fb, s32 wa, s32 wb, s32 h) {
 static u16* JoinTiles(const u16* la, const u16* lb, s32 wa, s32 wb, s32 h) {
     u16* out = malloc((wa + wb) * h * sizeof(u16));
     s32 y;
+    if (!out) {
+        return NULL;
+    }
     for (y = 0; y < h; y++) {
         memcpy(out + y * (wa + wb), la + y * wa, wa * sizeof(u16));
         memcpy(out + y * (wa + wb) + wa, lb + y * wb, wb * sizeof(u16));
@@ -299,6 +302,10 @@ static u16* JoinList(const u16* pa, s32 na, const u16* pb, s32 nb, s32 key,
     u16 *e, t[REC];
     s32 i, j, slot, flag;
 
+    if (!out) {
+        return NULL;
+    }
+
     memcpy(out, pa, (na + 1) * REC * sizeof(u16)); // the head and A
     e = out + (na + 1) * REC;
     for (i = 1; i <= nb; i++, e += REC) {
@@ -343,7 +350,7 @@ static const char* Lists(Stitch* s, const RoomHeader* A, const RoomHeader* B) {
     }
     s->h = JoinList(ha, na, hb, nb, 0, s->dx, &m);
     s->v = JoinList(va, na, vb, nb, 1, s->dx, &m);
-    return NULL;
+    return s->h && s->v ? NULL : "out of memory";
 }
 
 static void Free(Stitch* s) {
@@ -432,11 +439,19 @@ static const char* Try(const Overlay* o, s32 n, s32 a, s32 b, Stitch* s) {
     s->fg.rect.right = B->right;
     s->fg.layout = s->tiles[0] = JoinTiles(fa->layout, fb->layout, wa, wb, h);
     s->def.fg = &s->fg;
+    if (!s->tiles[0]) {
+        Free(s);
+        return "out of memory";
+    }
     if (!NoLayer(da->bg) && da->bg != db->bg) {
         s->bg = *da->bg;
         s->bg.rect.right = B->right;
         s->bg.layout = s->tiles[1] =
             JoinTiles(da->bg->layout, db->bg->layout, wa, wb, h);
+        if (!s->tiles[1]) {
+            Free(s);
+            return "out of memory";
+        }
         s->def.bg = &s->bg;
     }
     return NULL;
@@ -590,7 +605,9 @@ static const char* ParsePairs(const char* js, s32 len) {
     if (len > PAIRS_FILE_MAX) {
         return "the file is too big (limit 65536 bytes)";
     }
-    t = malloc(PAIRS_TOKENS * sizeof(jsmntok_t));
+    if (!(t = malloc(PAIRS_TOKENS * sizeof(jsmntok_t)))) {
+        return "out of memory";
+    }
     jsmn_init(&p);
     n = jsmn_parse(&p, js, len, t, PAIRS_TOKENS);
     if (n == JSMN_ERROR_NOMEM) {
@@ -623,6 +640,31 @@ static const char* ParsePairs(const char* js, s32 len) {
     return why;
 }
 
+// ---- The replay fingerprint ---------------------------------------------
+// Bump when the merge rules change: a replay depends on the merged rooms.
+#define STITCH_ALGO 1
+
+// The effective pair list (the built-in pairs and the file, as LoadList left
+// them) and the algorithm version, for ModFingerprint (replay.c).
+u32 RoomStitch_Fingerprint(void) {
+    u32 hash = 2166136261u;
+    const PairEntry* e;
+    const char* c;
+    hash = (hash ^ STITCH_ALGO) * 16777619u;
+    if (g_RoomStitch != 1) { // mode 2 scans: no list
+        return hash;
+    }
+    for (e = s_List; e < s_List + s_ListCount; e++) {
+        for (c = e->stage; *c; c++) {
+            hash = (hash ^ (u8)*c) * 16777619u;
+        }
+        hash = (hash ^ (u32)e->a) * 16777619u;
+        hash = (hash ^ (u32)e->b) * 16777619u;
+        hash = (hash ^ e->on) * 16777619u;
+    }
+    return hash;
+}
+
 // the built-in pairs, then the file over them
 static void LoadList(void) {
     FILE* f;
@@ -640,7 +682,12 @@ static void LoadList(void) {
                         "pairs only\n");
         return;
     }
-    text = malloc(PAIRS_FILE_MAX + 1);
+    if (!(text = malloc(PAIRS_FILE_MAX + 1))) {
+        fclose(f);
+        fprintf(stderr, "[stitch] stitch_pairs.json: out of memory, the "
+                        "file is ignored\n");
+        return;
+    }
     len = fread(text, 1, PAIRS_FILE_MAX + 1, f);
     fclose(f);
     if ((why = ParsePairs(text, len))) {
@@ -704,7 +751,10 @@ void RoomStitch_HookOverlay(const char* name, Overlay* o) {
     }
     for (n = 0; o->rooms[n].left != 0x40; n++) {
     }
-    used = calloc(n, 1);
+    if (!(used = calloc(n, 1))) {
+        fprintf(stderr, "[stitch] %s: skipped (out of memory)\n", name);
+        return;
+    }
     if (g_RoomStitch == 1) {
         LoadList();
         for (e = s_List; e < s_List + s_ListCount; e++) {
@@ -749,6 +799,11 @@ void RoomStitch_HookOverlay(const char* name, Overlay* o) {
     if (s_Count) {
         s_RoomCount = n;
         s_Rooms = malloc((n + 1) * sizeof(RoomHeader));
+        if (!s_Rooms) {
+            fprintf(stderr, "[stitch] %s: skipped (out of memory)\n", name);
+            FreeAll();
+            return;
+        }
         memcpy(s_Rooms, o->rooms, (n + 1) * sizeof(RoomHeader));
         for (i = 0; i < s_Count; i++) {
             s = &s_St[i];
@@ -809,10 +864,14 @@ s32 RoomStitch_ArrivalDx(s32 room, s32 inverted) {
 }
 
 void RoomStitch_RoomGfx(const RoomLoadDef* def) {
-    s32 i, room = (const RoomHeader*)(def - 1) - s_Rooms;
+    uintptr_t at = (uintptr_t)(def - 1), lo = (uintptr_t)s_Rooms;
+    s32 i, room;
     s_RoomGfx = 0;
-    for (i = 0; s_Rooms && room >= 0 && room < s_RoomCount && i < s_Count;
-         i++) {
+    if (!s_Rooms || at < lo || at >= lo + s_RoomCount * sizeof(RoomHeader)) {
+        return;
+    }
+    room = (s32)((at - lo) / sizeof(RoomHeader));
+    for (i = 0; i < s_Count; i++) {
         if ((room == s_St[i].a || room == s_St[i].b) && s_St[i].gfx2) {
             s_RoomGfx = s_St[i].gfx2 + 0x7FFF;
             LoadGfxAsync(s_RoomGfx);

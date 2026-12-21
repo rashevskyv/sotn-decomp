@@ -220,7 +220,18 @@ static s32 RoomEdgeStrip(s32 side) { return s_EdgeMode && RoomEdgeSide(side); }
 // A stitched room (room_stitch) is wider: no class, its own fill.
 static void EdgeFillBands(void) {
     s32 side, k;
+    // the classes change with the room only: recompute when the key does
+    static char keyModule[16]; // the name, not the address: it is a buffer
+    static s32 key[6] = {-1};
+    s32 now[6] = {g_LastRoom.room, s_EdgeMode, g_Tilemap.hSize,
+                  g_Tilemap.vSize, g_Tilemap.top, g_LastRoom.stage};
 
+    if (!strncmp(keyModule, g_StageModule, sizeof(keyModule) - 1) &&
+        keyModule[0] && !memcmp(key, now, sizeof(key))) {
+        return;
+    }
+    snprintf(keyModule, sizeof(keyModule), "%s", g_StageModule);
+    memcpy(key, now, sizeof(key));
     memset(s_FillClass, 0, sizeof(s_FillClass));
     if (s_EdgeMode != 3 || g_Tilemap.hSize != 1 ||
         g_LastRoom.stage != (s32)g_StageId) {
