@@ -211,6 +211,13 @@ static u32 ModFingerprint(void) {
     if (g_Cheat.maxLevel) { // only when on: older recordings keep their hash
         hash = (hash ^ 0x4C564Cu) * 16777619u;
     }
+    if (g_RoomSlide) { // the slide moves the view and the player: same rule
+        hash = (hash ^ 0x534C44u) * 16777619u;
+        hash = (hash ^ (u32)g_RoomSlideTime) * 16777619u;
+    }
+    if (g_RoomStitch == 2) { // the auto scan: version of its algorithm
+        hash = (hash ^ (0x53540000u | ROOM_STITCH_AUTO_VERSION)) * 16777619u;
+    }
     return hash;
 }
 

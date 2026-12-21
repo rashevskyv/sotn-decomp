@@ -807,8 +807,42 @@ static void ModeTests(const char* st) {
     s_Mode = 2;
 }
 
+// room_stitch = 2 order: the group of a pair (RoomStitch_Rank) puts the pairs
+// of two 1x1 rooms first. Rooms 0 (long) 1 (1x1) 2 (1x1) in a row: the table
+// order tries 0+1 first, the group order 1+2 first, and it is always the
+// same order (no data needed).
+static void RankTests(void) {
+    RoomHeader t[3];
+    int k, a, order[2], n = 0;
+
+    memset(t, 0, sizeof(t));
+    t[0].left = 2, t[0].right = 3, t[0].top = t[0].bottom = 5; // 2 cells long
+    t[1].left = t[1].right = 4, t[1].top = t[1].bottom = 5;
+    t[2].left = t[2].right = 5, t[2].top = t[2].bottom = 5;
+    assert(RoomStitch_Rank(&t[1], &t[2]) == 0); // 1x1 + 1x1
+    assert(RoomStitch_Rank(&t[0], &t[1]) == 1); // long + 1x1
+    assert(RoomStitch_Rank(&t[1], &t[0]) == 1);
+    assert(RoomStitch_Rank(&t[0], &t[0]) == 2); // long + long
+    t[2].bottom = 6; // a room one cell wide and two high is larger too
+    assert(RoomStitch_Rank(&t[1], &t[2]) == 1);
+    t[2].bottom = 5;
+    for (k = 0; k < 3; k++) { // the loop of RoomStitch_HookOverlay
+        for (a = 0; a < 2; a++) {
+            if (RoomStitch_Rank(&t[a], &t[a + 1]) == k) {
+                order[n++] = a;
+            }
+        }
+    }
+    assert(n == 2 && order[0] == 1 && order[1] == 0); // 1+2 first, then 0+1
+}
+
 int main(int argc, char** argv) {
     int i;
+    RankTests();
+    if (argc == 2 && !strcmp(argv[1], "--rank")) { // offline: no data needed
+        puts("room_stitch_test rank ok");
+        return 0;
+    }
     if (argc > 2 && !strcmp(argv[1], "--json")) {
         assert((s_Json = fopen(argv[2], "w")));
         fprintf(s_Json, "[");

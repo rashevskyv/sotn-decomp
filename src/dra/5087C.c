@@ -391,7 +391,10 @@ static bool RoomSlide_Start(void) {
     s32 side;
 
     s_SlideArm = 0;
-    if (!g_RoomSlide || !g_WideX || D_80097C98 || g_Player.unk78 != 1 ||
+    // D_8003C730: a load that changes the room height (g_Tilemap.height) or
+    // the view (the camera Y is not carried into the new room)
+    if (!g_RoomSlide || !g_WideX || D_80097C98 || D_8003C730 ||
+        g_Player.unk78 != 1 ||
         g_CutsceneHasControl || g_DemoMode != Demo_None || stopMusicFlag ||
         g_IsUsingCd || D_80137598 || !g_LastRoom.active ||
         g_LastRoom.stage != (s32)g_StageId ||
@@ -433,7 +436,7 @@ static void WideCamera(void) {
     // the room slide: its frame, its length in frames (0: none), the view
     // offset at its start and the game frame of the last step
     static s32 slide_t, slide_n, slide_d, slide_frame;
-    s32 lo, hi, scroll, room;
+    s32 lo, hi, scroll, room, start = 0;
 
     // the 16:9 ST0 throne: the PS1 range, the sides are scenery
     bool throne = Wide_St0Throne();
@@ -457,8 +460,10 @@ static void WideCamera(void) {
     last_hi = hi;
     if (age == 0) { // a room load: the view starts at the player
         look_x = look_y = put_y = 0;
-        slide_n = 0;
+        slide_n = slide_t = slide_d = 0;
         g_SlideSide = -1;
+        start = s_SlideArm; // the room load of RoomSlide_Start: used once
+        s_SlideArm = 0;
     } else if (look_frame != g_GameTimer) {
         int rx, ry, dead = g_LookDead * 32767 / 100;
         look_frame = g_GameTimer;
@@ -489,7 +494,7 @@ static void WideCamera(void) {
     // (4CE2C.c ApronPass draws it). That offset runs out by Wide_SlideLeft.
     // The camera follows the player below it as always, and the player
     // moves as always.
-    if (age == 0 && s_SlideArm && !throne) {
+    if (start && !throne) {
         slide_n = Wide_SlideFrames(g_RoomSlideTime);
         slide_t = 0;
         slide_frame = g_GameTimer;
@@ -508,9 +513,8 @@ static void WideCamera(void) {
             slide_n = 0;
             g_SlideSide = -1;
         } else {
-            scroll = Wide_SlideKeep(
-                scroll + Wide_SlideOffset(slide_d, g_SlideLeft), g_PlayerX,
-                DISP_STAGE_W, g_WideX);
+            scroll = Wide_SlideScroll(scroll, slide_d, g_SlideLeft, g_PlayerX,
+                                      DISP_STAGE_W, g_WideX);
         }
     }
     g_Tilemap.scrollX.i.hi = scroll;

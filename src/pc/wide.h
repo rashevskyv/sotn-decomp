@@ -321,6 +321,15 @@ static inline int Wide_SlideKeep(int scroll, int p, int fb, int m) {
                                      : scroll > p + m ? p + m : scroll;
 }
 
+// The view scroll during a slide: the follow scroll base plus the start
+// offset d that runs out with left (Wide_SlideLeft), kept on the player p.
+// At the start (left 256, d = p - oldScreenX - base) the player has the screen
+// x of the last frame in the room that was left; at the end the scroll is base.
+static inline int Wide_SlideScroll(int base, int d, int left, int p, int fb,
+                                   int m) {
+    return Wide_SlideKeep(base + Wide_SlideOffset(d, left), p, fb, m);
+}
+
 // A slide moves the view left or right only. So the room that was left
 // (map rows t0..b0) and the new room (t1..b1) must have the same rows:
 // then the camera height and the stage clip of the two rooms are the same.
@@ -328,6 +337,39 @@ static inline int Wide_SlideKeep(int scroll, int p, int fb, int m) {
 // camera height and of the clip (Wide_BandClip) too.
 static inline int Wide_SlideRows(int t0, int b0, int t1, int b1) {
     return t0 == t1 && b0 == b1;
+}
+
+// The room slide decision (4CE2C.c RoomSlide_Can) on plain numbers: a room of
+// the table with what the decision reads. fgOk: its fg layer lies on the map
+// cells of the room; params, page, index, clut: that layer's.
+typedef struct {
+    int left, top, right, bottom, tileset, objGfx, boss;
+    int fgOk, params, page, index, clut;
+} WideSlideRoom;
+
+// Can the walk from room o into room n slide? The same palette set, tile set
+// and sprite bank; both fg layers on their cells, not with the params 0x20,
+// 0x40, 0x80 (a flag a plain tile draw lacks); the same tile page, index and
+// palette; no boss room; no 0xFF (save, loading, redirect) room; the same map
+// rows (Wide_SlideRows); touching at a left or right edge. *side: 0 when o is
+// left of n, 1 when right.
+static inline int Wide_SlideCan(const WideSlideRoom* o, const WideSlideRoom* n,
+                                int* side) {
+    if (o->tileset == 0xFF || n->tileset == 0xFF || o->tileset != n->tileset ||
+        o->objGfx != n->objGfx || !o->fgOk || !n->fgOk ||
+        ((o->params | n->params) & 0xE0) || o->page != n->page ||
+        o->index != n->index || o->clut != n->clut || o->boss || n->boss ||
+        !Wide_SlideRows(o->top, o->bottom, n->top, n->bottom)) {
+        return 0;
+    }
+    if (o->right + 1 == n->left) {
+        *side = 0;
+    } else if (n->right + 1 == o->left) {
+        *side = 1;
+    } else {
+        return 0;
+    }
+    return 1;
 }
 
 // The darkness of the old room's side during a slide: the steady darkness d
@@ -415,6 +457,18 @@ static inline int Wide_Damage(unsigned h, WideMark* m) {
     }
 #undef WIDE_MARK
     return n;
+}
+
+// The wall marks of a frame stop at WIDE_DAMAGE_QUADS quads (G4 prims).
+#define WIDE_DAMAGE_QUADS 32
+// a cell gets marks only when it shows a tile (the own-tile fill left no
+// hole there) and the cell list of the frame (count of max) has room
+static inline int Wide_DamageCell(int tile, int count, int max) {
+    return tile != 0 && count < max;
+}
+// how many of the n marks of a cell fit when `used` quads of cap are drawn
+static inline int Wide_DamageFit(int used, int cap, int n) {
+    return used >= cap ? 0 : n < cap - used ? n : cap - used;
 }
 
 // The edge mode of a room h_size map cells wide (4CE2C.c s_EdgeMode), from

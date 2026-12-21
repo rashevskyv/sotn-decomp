@@ -480,6 +480,138 @@ static void lock_rooms(void) {
     assert(lock_view(&base, 600, 251, 768, 768, 1) == 464);
 }
 
+// the slide scroll: t = 0 puts the player at his old screen x, t = n at the
+// follow scroll, and a turn-around never lets him out of the view
+static void slide_scroll(void) {
+    enum { FB = 256, M = 85 };
+    int n = Wide_SlideFrames(800), t, p, base, d, left, s, oldX;
+
+    for (base = -50; base <= 600; base += 70) {
+        for (p = base + 20; p <= base + FB + 40; p += 30) {
+            for (oldX = -M; oldX <= FB + M - 1; oldX += 41) {
+                d = p - oldX - base; // 5087C.c: g_PlayerX - oldX - scroll
+                s = Wide_SlideScroll(base, d, Wide_SlideLeft(0, n), p, FB, M);
+                assert(p - s == oldX); // inside the keep range: exact
+                s = Wide_SlideScroll(base, d, Wide_SlideLeft(n, n), p, FB, M);
+                assert(s == base); // the player is in the base view
+            }
+        }
+    }
+    // turn-around and dashes: the player runs back and forth, fast
+    for (base = 0; base <= 400; base += 100) {
+        for (d = -700; d <= 700; d += 175) {
+            for (t = 0; t < n; t++) {
+                left = Wide_SlideLeft(t, n);
+                for (p = -1200; p <= 1800; p += 37) {
+                    s = Wide_SlideScroll(base, d, left, p, FB, M);
+                    assert(p - s >= -M && p - s <= FB + M - 1);
+                }
+            }
+        }
+    }
+}
+
+// Wide_SlideCan: the decision of RoomSlide_Can on plain numbers
+static void slide_can(void) {
+    // a room: left, top, right, bottom, tileset, objGfx, boss,
+    //         fgOk, params, page, index, clut
+    WideSlideRoom a = {4, 2, 4, 3, 7, 1, 0, 1, 0, 3, 5, 9};
+    WideSlideRoom b = {5, 2, 6, 3, 7, 1, 0, 1, 0, 3, 5, 9};
+    WideSlideRoom c;
+    int side = -1;
+
+    assert(Wide_SlideCan(&a, &b, &side) && side == 0); // a left of b
+    assert(Wide_SlideCan(&b, &a, &side) && side == 1); // a right of b
+    c = b; c.top = 1; // other rows
+    assert(!Wide_SlideCan(&a, &c, &side));
+    c = b; c.bottom = 4;
+    assert(!Wide_SlideCan(&a, &c, &side));
+    c = b; c.tileset = 8; // other tile set
+    assert(!Wide_SlideCan(&a, &c, &side));
+    c = b; c.objGfx = 2; // other sprite bank
+    assert(!Wide_SlideCan(&a, &c, &side));
+    c = b; c.clut = 10; // other palette
+    assert(!Wide_SlideCan(&a, &c, &side));
+    c = b; c.page = 4;
+    assert(!Wide_SlideCan(&a, &c, &side));
+    c = b; c.index = 6;
+    assert(!Wide_SlideCan(&a, &c, &side));
+    c = b; c.fgOk = 0; // the fg is not on the cells of the room
+    assert(!Wide_SlideCan(&a, &c, &side));
+    c = b; c.boss = 1;
+    assert(!Wide_SlideCan(&a, &c, &side));
+    c = a; c.boss = 1; // the room that was left is a boss room
+    assert(!Wide_SlideCan(&c, &b, &side));
+    c = b; c.tileset = 0xFF; // save, loading, redirect
+    assert(!Wide_SlideCan(&a, &c, &side));
+    c = a; c.tileset = 0xFF;
+    assert(!Wide_SlideCan(&c, &b, &side));
+    c = b; c.left = 6; c.right = 7; // a gap of one map column
+    assert(!Wide_SlideCan(&a, &c, &side));
+    c = b; c.left = 4; c.right = 5; // overlapping
+    assert(!Wide_SlideCan(&a, &c, &side));
+    // fg params: 0x20, 0x40, 0x80 of either room; the others are fine
+    {
+        static const int bad[] = {0x20, 0x40, 0x80};
+        int i;
+        for (i = 0; i < 3; i++) {
+            c = b; c.params = bad[i];
+            assert(!Wide_SlideCan(&a, &c, &side));
+            c = a; c.params = bad[i];
+            assert(!Wide_SlideCan(&c, &b, &side));
+        }
+        c = b; c.params = 0x1F;
+        assert(Wide_SlideCan(&a, &c, &side));
+    }
+}
+
+// Wide_SolidTile: the nearest tile of a column, the row above wins a tie
+static void solid_tile(void) {
+    // 2 columns x 5 rows, row-major. m: one tile in column 0, column 1 empty
+    static const unsigned short m[10] = {5, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    // tie: column 0 is 5 . . . 9 (rows 0 and 4), column 1 empty
+    static const unsigned short tie[10] = {5, 0, 0, 0, 0, 0, 0, 0, 9, 0};
+
+    assert(Wide_SolidTile(m, 2, 5, 0, 0) == 5);
+    assert(Wide_SolidTile(m, 2, 5, 0, 4) == 5); // the only tile
+    assert(Wide_SolidTile(m, 2, 5, 1, 2) == 0); // an empty column
+    assert(Wide_SolidTile(tie, 2, 5, 0, 2) == 5); // 2 rows each way: above wins
+    assert(Wide_SolidTile(tie, 2, 5, 0, 3) == 9); // 1 row to row 4
+    assert(Wide_SolidTile(tie, 2, 5, 0, 1) == 5);
+    // a row out of the layer clamps to the first or the last row
+    assert(Wide_SolidTile(tie, 2, 5, 0, -7) == 5);
+    assert(Wide_SolidTile(tie, 2, 5, 0, 99) == 9);
+    // no column, no rows
+    assert(Wide_SolidTile(tie, 2, 5, -1, 0) == 0);
+    assert(Wide_SolidTile(tie, 2, 5, 2, 0) == 0);
+    assert(Wide_SolidTile(tie, 2, 0, 0, 0) == 0);
+    assert(Wide_SolidTile(tie, 2, -3, 0, 0) == 0);
+}
+
+// the wall marks: a hole (tile 0) gets none, a frame stays in its cap
+static void damage_budget(void) {
+    enum { CELLS = 128 };
+    int c, a, n, used = 0, marks = 0;
+    WideMark m[WIDE_MARKS_MAX];
+
+    assert(!Wide_DamageCell(0, 0, CELLS) && Wide_DamageCell(1, 0, CELLS));
+    assert(Wide_DamageCell(1, CELLS - 1, CELLS));
+    assert(!Wide_DamageCell(1, CELLS, CELLS));
+    assert(Wide_DamageFit(0, 32, 2) == 2 && Wide_DamageFit(31, 32, 2) == 1);
+    assert(Wide_DamageFit(32, 32, 2) == 0 && Wide_DamageFit(40, 32, 1) == 0);
+    // a frame of nothing but marks: 128 cells, the quads stop at the cap
+    for (c = 0; c < CELLS; c++) {
+        n = Wide_Damage(Wide_DamageHash(c, 7, 3), m);
+        marks += n;
+        n = Wide_DamageFit(used, WIDE_DAMAGE_QUADS, n);
+        for (a = 0; a < n; a++) {
+            used++;
+        }
+    }
+    assert(marks > WIDE_DAMAGE_QUADS); // the cap bites
+    assert(used == WIDE_DAMAGE_QUADS);
+}
+
 int main(void) {
     int x, y, w, h;
 
@@ -780,7 +912,8 @@ int main(void) {
             for (t = 1; t <= n + 2; t++) { // never back, 0 from the end on
                 left = Wide_SlideLeft(t, n);
                 assert(left >= 0 && left <= prev);
-                assert((t >= n) == (left == 0) || left == 0);
+                assert(t < n || left == 0); // 0 from the end on (it may
+                                            // round to 0 a frame or two sooner)
                 prev = left;
             }
             // fast at the start: half of the way in the first quarter or so
@@ -801,6 +934,10 @@ int main(void) {
         // the darkening comes in: none at the start, all of it at the end
         assert(Wide_SlideDark(255, 256) == 0 && Wide_SlideDark(255, 0) == 255);
         assert(Wide_SlideDark(200, 128) == 100);
+        slide_scroll();
+        slide_can();
+        solid_tile();
+        damage_budget();
     }
 
     width_generation();

@@ -220,35 +220,39 @@ static bool BossRoom(void) {
 // a Saturn native stage (no ApronPass). The rooms touch at a left or right
 // edge, and the old room lies in the map rows of the new one
 // (Wide_SlideRows). *side: 0 when old is left of nw, 1 when right.
+static void SlideRoom(WideSlideRoom* s, const RoomHeader* h, s32 index) {
+    const LayerDef* fg;
+
+    s->left = h->left;
+    s->top = h->top;
+    s->right = h->right;
+    s->bottom = h->bottom;
+    s->tileset = h->load.tilesetId;
+    s->objGfx = h->load.objGfxId;
+    s->boss = BossRoomAt(g_StageId, index);
+    if (s->tileset == 0xFF) { // no layers behind it to read
+        return;
+    }
+    fg = RoomStitch_TileLayer(h->load.tileLayoutId)->fg;
+    if (OnCells(fg, h)) {
+        s->fgOk = 1;
+        s->params = fg->rect.params;
+        s->page = fg->tileDef->gfxPage;
+        s->index = fg->tileDef->gfxIndex;
+        s->clut = fg->tileDef->clut;
+    }
+}
+
 bool RoomSlide_Can(const RoomHeader* old, const RoomHeader* nw, s32* side) {
-    const LayerDef *fa, *fb;
+    WideSlideRoom a = {0}, b = {0};
 
     if (g_PcStageLayerRenderer != NULL || !g_api.o.rooms ||
-        !g_api.o.tileLayers || old == nw || old->load.tilesetId == 0xFF ||
-        nw->load.tilesetId == 0xFF ||
-        old->load.tilesetId != nw->load.tilesetId) {
+        !g_api.o.tileLayers || old == nw) {
         return false;
     }
-    fa = RoomStitch_TileLayer(old->load.tileLayoutId)->fg;
-    fb = RoomStitch_TileLayer(nw->load.tileLayoutId)->fg;
-    if (!OnCells(fa, old) || !OnCells(fb, nw) ||
-        ((fa->rect.params | fb->rect.params) & 0xE0) ||
-        fa->tileDef->gfxPage != fb->tileDef->gfxPage ||
-        fa->tileDef->gfxIndex != fb->tileDef->gfxIndex ||
-        fa->tileDef->clut != fb->tileDef->clut ||
-        BossRoomAt(g_StageId, old - g_api.o.rooms) ||
-        BossRoomAt(g_StageId, nw - g_api.o.rooms) ||
-        !Wide_SlideRows(old->top, old->bottom, nw->top, nw->bottom)) {
-        return false;
-    }
-    if (old->right + 1 == nw->left) {
-        *side = 0;
-    } else if (nw->right + 1 == old->left) {
-        *side = 1;
-    } else {
-        return false;
-    }
-    return true;
+    SlideRoom(&a, old, old - g_api.o.rooms);
+    SlideRoom(&b, nw, nw - g_api.o.rooms);
+    return Wide_SlideCan(&a, &b, side);
 }
 
 // sotn.ini room_edge_fade = 1 (default): the wide view shows nothing past
@@ -320,8 +324,9 @@ static bool BgCoversStrip(s32 w, s32 h, s32 tx, s32 ty) {
 // frame that get wall damage (wide.h Wide_Damage), found by ApronPass on
 // the fg and drawn by WideVignette in its darken bracket. Only the inner
 // DAMAGE_REACH px of a strip: the rest is close to black. The marks stop
-// at DAMAGE_G4 quads of the frame, so the game keeps its G4 primitives
-// (RenderPrimitives runs after the tilemap).
+// at WIDE_DAMAGE_QUADS quads of the frame (and DAMAGE_G4 G4 in all), so the
+// game keeps its G4 primitives (RenderPrimitives runs after the tilemap).
+// None in a boss room (WideVignette).
 #define DAMAGE_REACH 64
 #define DAMAGE_CELLS 128
 #define DAMAGE_G4 (MAX_POLY_G4_COUNT / 2)
@@ -331,8 +336,9 @@ static struct {
 } s_Marks[DAMAGE_CELLS];
 static s32 s_MarkCount;
 
-static void DamageCell(s32 x0, s32 y0, s32 tx, s32 ty) {
-    if (!g_RoomFillDamage || s_MarkCount >= DAMAGE_CELLS) {
+static void DamageCell(s32 x0, s32 y0, s32 tx, s32 ty, s32 tile) {
+    if (!g_RoomFillDamage ||
+        !Wide_DamageCell(tile, s_MarkCount, DAMAGE_CELLS)) {
         return;
     }
     s_Marks[s_MarkCount].x = x0;
@@ -481,22 +487,26 @@ static void ApronPass(TilemapRenderer* r, SPRT_16* sp16, s32 bg, u16* layout,
                 } else if (s_EdgeMode && (tx < 0 || tx >= r->roomTileWidth)) {
                     s32 col = Wide_EdgeColumn(
                         r->roomTileWidth, tx, ROOM_EDGE_MIRROR_COLS, &flip);
-                    tile = layout[BackdropRow(ty, repeatEdges) *
-                                      r->roomTileWidth +
-                                  col];
-                    // no hole in the wall (BgCoversStrip)
+                    s32 srcTy = BackdropRow(ty, repeatEdges);
+                    tile = layout[srcTy * r->roomTileWidth + col];
+                    // a cell draws (and marks) in the pass of its flip only
+                    if (flip != pass) {
+                        continue;
+                    }
+                    // no hole in the wall (BgCoversStrip), searched from the
+                    // row the tile came from
                     if (tile == 0 &&
                         ((bg == 1 && !r->isSemiTrans) ||
                          (bg == 0 && !BgCoversStrip(r->roomTileWidth,
                                                     r->roomTileHeight, tx,
-                                                    ty)))) {
+                                                    srcTy)))) {
                         tile = Wide_SolidTile(layout, r->roomTileWidth,
-                                              r->roomTileHeight, col, ty);
+                                              r->roomTileHeight, col, srcTy);
                     }
-                    if (bg == 0 && pass == 0 &&
+                    if (bg == 0 && tile != 0 &&
                         x0 + TILE_SIZE > edge0 - DAMAGE_REACH &&
                         x0 < edge1 + DAMAGE_REACH) {
-                        DamageCell(x0, y0, tx, ty);
+                        DamageCell(x0, y0, tx, ty, tile);
                     }
                 } else {
                     s32 sourceTy = BackdropRow(
@@ -797,7 +807,7 @@ static void WideVignette(TilemapRenderer* r) {
     static s32 level, stripMode, stripRoom; // room_edge 1, 2 (EdgeStrip)
     static const void* stripKey;
     s32 mapRoom = g_StageId << 16 | g_Tilemap.left << 8 | g_Tilemap.top;
-    s32 edge[2], side, k, a, b, ca, cb, xa, xb, narrow, out, cover[2];
+    s32 edge[2], side, k, a, b, ca, cb, xa, xb, narrow, out, cover[2], g4;
     s32 strip[2];
     s32 key = g_LastRoom.stage << 8 | g_LastRoom.room;
 
@@ -926,10 +936,13 @@ static void WideVignette(TilemapRenderer* r) {
         }
     }
     // the wall damage, after the strips: they come first when G4 runs out
-    for (k = 0; k < s_MarkCount; k++) {
+    // (none around a boss fight: the G4 budget is the fight's)
+    g4 = g_GpuUsage.g4;
+    for (k = 0; k < s_MarkCount && !BossRoom(); k++) {
         WideMark m[WIDE_MARKS_MAX];
         s32 n = Wide_Damage(s_Marks[k].hash, m);
 
+        n = Wide_DamageFit(g_GpuUsage.g4 - g4, WIDE_DAMAGE_QUADS, n);
         for (a = 0; a < n && g_GpuUsage.g4 < DAMAGE_G4; a++) {
             xa = s_Marks[k].x + m[a].x;
             b = s_Marks[k].y + m[a].y;
