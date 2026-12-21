@@ -72,6 +72,54 @@ static void edge_fill(void) {
     assert(Wide_EdgeDark(0, 0, Wide_Dim(ROOM_EDGE_NEAR_DARK, 100),
                          ROOM_EDGE_NEAR_FEATHER) == 0);
 
+    // the own-tile fill has no holes: the nearest tile of the column, the
+    // row above first; an empty column gives none
+    {
+        static const unsigned short col[] = {
+            0, 7, 0, // 3 columns, 5 rows: column 0 empty, column 2 one tile
+            0, 0, 0, //
+            0, 0, 9, //
+            0, 8, 0, //
+            0, 0, 0,
+        };
+        assert(Wide_SolidTile(col, 3, 5, 0, 2) == 0);
+        assert(Wide_SolidTile(col, 3, 5, 1, 0) == 7);
+        assert(Wide_SolidTile(col, 3, 5, 1, 1) == 7);
+        assert(Wide_SolidTile(col, 3, 5, 1, 2) == 8); // 1 row down, 2 up
+        assert(Wide_SolidTile(col, 3, 5, 1, 4) == 8);
+        assert(Wide_SolidTile(col, 3, 5, 2, 0) == 9);
+        assert(Wide_SolidTile(col, 3, 5, 2, 99) == 9 &&
+               Wide_SolidTile(col, 3, 5, 2, -4) == 9);
+        assert(Wide_SolidTile(col, 3, 5, 3, 0) == 0); // no such column
+    }
+    // wall damage: the marks of a tile depend on its place alone, stay
+    // inside the tile, and about half of the tiles have one
+    {
+        WideMark m[WIDE_MARKS_MAX], m2[WIDE_MARKS_MAX];
+        int tx, ty, k, n, hit = 0, quads = 0;
+
+        for (ty = 0; ty < 64; ty++) {
+            for (tx = -8; tx < 56; tx++) {
+                n = Wide_Damage(Wide_DamageHash(tx, ty, 0x41), m);
+                assert(n >= 0 && n <= WIDE_MARKS_MAX);
+                assert(n == Wide_Damage(Wide_DamageHash(tx, ty, 0x41), m2));
+                for (k = 0; k < n; k++) {
+                    assert(m[k].w >= 1 && m[k].h >= 1);
+                    assert(m[k].x + m[k].w <= 16 && m[k].y + m[k].h <= 16);
+                    assert(m[k].x == m2[k].x && m[k].y == m2[k].y &&
+                           m[k].a == m2[k].a && m[k].b == m2[k].b);
+                    assert(m[k].a <= 170 && m[k].b <= 170); // never black
+                }
+                hit += n > 0;
+                quads += n;
+            }
+        }
+        assert(hit > 4096 * 45 / 100 && hit < 4096 * 65 / 100);
+        assert(quads < 4096); // under one quad a tile
+        // another stage, another wall
+        assert(Wide_DamageHash(3, 4, 1) != Wide_DamageHash(3, 4, 2));
+    }
+
     // the bands on the screen: one run of all bands covers the full rows
     // (NO1 room 10 left side: the room_edge 1 quads, unchanged)
     Wide_EdgeBandY(0, 2, 2, -100, y0, y1, &ya, &yb);

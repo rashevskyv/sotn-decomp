@@ -827,6 +827,17 @@
    "denied": false
   },
   {
+   "key": "room_fill_damage",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Draw small dark marks (cracks, chips, stains) over the side strips that repeat the room's own edge tiles, so the copies look less alike. 0 shows the plain tiles.",
+   "denied": false
+  },
+  {
    "key": "elevator_front_ornaments",
    "type": "int",
    "min": 0,

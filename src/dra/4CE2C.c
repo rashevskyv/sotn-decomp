@@ -234,6 +234,55 @@ static void EdgeFillBands(void) {
     }
 }
 
+// The own-tile fill of a strip (the room's edge columns, Wide_EdgeColumn)
+// has no holes: a cell with no tile in the fg takes the nearest tile of its
+// column (Wide_SolidTile) when bg layer 0 shows nothing there either; bg
+// layer 0 fills its own holes the same way. So a door opening or open air
+// in an edge column is wall in the strip, never black. A backdrop with its
+// own size or scroll is taken to cover the cell (it has its own fill).
+static bool BgCoversStrip(s32 w, s32 h, s32 tx, s32 ty) {
+    const BgLayer* b = &g_BgLayers[0];
+    s32 flip;
+
+    if (!(b->flags & LAYER_SHOW) || !b->tileDef || b->hideTimer > 0) {
+        return false;
+    }
+    if ((b->flags & LAYER_WRAP_BG) || b->w * 16 != w || b->h * 16 != h ||
+        b->scrollX.i.hi != g_Tilemap.scrollX.i.hi ||
+        b->scrollY.i.hi != g_Tilemap.scrollY.i.hi) {
+        return true;
+    }
+    return Wide_SolidTile(
+               b->layout, w, h,
+               Wide_EdgeColumn(w, tx, ROOM_EDGE_MIRROR_COLS, &flip), ty) != 0;
+}
+
+// sotn.ini room_fill_damage: the own-tile cells of the strips of this
+// frame that get wall damage (wide.h Wide_Damage), found by ApronPass on
+// the fg and drawn by WideVignette in its darken bracket. Only the inner
+// DAMAGE_REACH px of a strip: the rest is close to black. The marks stop
+// at DAMAGE_G4 quads of the frame, so the game keeps its G4 primitives
+// (RenderPrimitives runs after the tilemap).
+#define DAMAGE_REACH 64
+#define DAMAGE_CELLS 128
+#define DAMAGE_G4 (MAX_POLY_G4_COUNT / 2)
+static struct {
+    s16 x, y; // the cell on the screen
+    u32 hash;
+} s_Marks[DAMAGE_CELLS];
+static s32 s_MarkCount;
+
+static void DamageCell(s32 x0, s32 y0, s32 tx, s32 ty) {
+    if (!g_RoomFillDamage || s_MarkCount >= DAMAGE_CELLS) {
+        return;
+    }
+    s_Marks[s_MarkCount].x = x0;
+    s_Marks[s_MarkCount].y = y0;
+    s_Marks[s_MarkCount].hash = Wide_DamageHash(
+        g_Tilemap.left * 16 + tx, g_Tilemap.top * 16 + ty, g_StageId);
+    s_MarkCount++;
+}
+
 // the band of a cell at screen y0 (the fg map row of its middle), or -1
 static s32 FillBand(TilemapRenderer* r, s32 y0) {
     s32 k = (y0 + TILE_SIZE / 2 - r->y + g_Tilemap.scrollY.i.hi) >> 8;
@@ -349,10 +398,25 @@ static void ApronPass(TilemapRenderer* r, SPRT_16* sp16, s32 bg, u16* layout,
                         }
                     }
                 } else if (s_EdgeMode && (tx < 0 || tx >= r->roomTileWidth)) {
-                    tile =
-                        layout[BackdropRow(ty, repeatEdges) * r->roomTileWidth +
-                               Wide_EdgeColumn(r->roomTileWidth, tx,
-                                               ROOM_EDGE_MIRROR_COLS, &flip)];
+                    s32 col = Wide_EdgeColumn(
+                        r->roomTileWidth, tx, ROOM_EDGE_MIRROR_COLS, &flip);
+                    tile = layout[BackdropRow(ty, repeatEdges) *
+                                      r->roomTileWidth +
+                                  col];
+                    // no hole in the wall (BgCoversStrip)
+                    if (tile == 0 &&
+                        ((bg == 1 && !r->isSemiTrans) ||
+                         (bg == 0 && !BgCoversStrip(r->roomTileWidth,
+                                                    r->roomTileHeight, tx,
+                                                    ty)))) {
+                        tile = Wide_SolidTile(layout, r->roomTileWidth,
+                                              r->roomTileHeight, col, ty);
+                    }
+                    if (bg == 0 && pass == 0 &&
+                        x0 + TILE_SIZE > edge0 - DAMAGE_REACH &&
+                        x0 < edge1 + DAMAGE_REACH) {
+                        DamageCell(x0, y0, tx, ty);
+                    }
                 } else {
                     s32 sourceTy = BackdropRow(
                         ClampTile(ty, r->roomTileHeight), repeatEdges);
@@ -775,6 +839,17 @@ static void WideVignette(TilemapRenderer* r) {
             DarkQuad(r, xa, xb, side ? ca : cb, side ? cb : ca);
         }
     }
+    // the wall damage, after the strips: they come first when G4 runs out
+    for (k = 0; k < s_MarkCount; k++) {
+        WideMark m[WIDE_MARKS_MAX];
+        s32 n = Wide_Damage(s_Marks[k].hash, m);
+
+        for (a = 0; a < n && g_GpuUsage.g4 < DAMAGE_G4; a++) {
+            xa = s_Marks[k].x + m[a].x;
+            b = s_Marks[k].y + m[a].y;
+            DarkBand(r, xa, xa + m[a].w, b, b + m[a].h, m[a].a, m[a].b);
+        }
+    }
     VignetteMode(r, 1);
 }
 #endif
@@ -819,6 +894,7 @@ void RenderTilemap(void) {
 
     s_EdgeMode =
         throne ? 0 : Wide_EdgeMode(g_RoomEdge, g_RoomFill, g_Tilemap.hSize);
+    s_MarkCount = 0; // ApronPass on the fg finds the cells of this frame
     EdgeFillBands();
     if (g_PcStageLayerRenderer != NULL && g_PcStageLayerRenderer()) {
         s_EdgeMode = 0;

@@ -87,6 +87,8 @@
  "room_fill.help": "Salas vecinas a los lados.",
  "room_fill_dim": "Oscuridad lados",
  "room_fill_dim.help": "Oscuridad junto a una sala estrecha.",
+ "room_fill_damage": "Muros dañados",
+ "room_fill_damage.help": "Grietas y manchas en los muros.",
  "fullscreen": "Pantalla completa",
  "fullscreen.help": "Ventana o completa. También F11.",
  "menu_fill_screen": "Menú panorámico",

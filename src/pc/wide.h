@@ -280,6 +280,86 @@ static inline int Wide_Dim(int d, int dim) {
     return d + (255 - d) * dim / ROOM_FILL_DIM_MAX;
 }
 
+// The own-tile fill of a side strip (room_edge 1, and 2 and 3 where no next
+// room joins) copies the room's edge columns. A cell of an edge column
+// with no tile (a door opening, open air) left a hole in the strip. The
+// hole takes the nearest tile of the same column, above or below: the tile
+// in column col of a layout w x h tiles nearest to row ty (the row above
+// wins a tie), or 0 when the whole column is empty.
+static inline int Wide_SolidTile(
+    const unsigned short* layout, int w, int h, int col, int ty) {
+    int d, t;
+
+    if (col < 0 || col >= w || h <= 0) {
+        return 0;
+    }
+    ty = ty < 0 ? 0 : ty >= h ? h - 1 : ty;
+    for (d = 0; d < h; d++) {
+        if (ty - d >= 0 && (t = layout[(ty - d) * w + col])) {
+            return t;
+        }
+        if (ty + d < h && (t = layout[(ty + d) * w + col])) {
+            return t;
+        }
+    }
+    return 0;
+}
+
+// Wall damage (sotn.ini room_fill_damage): small dark marks over the own-
+// tile fill of a side strip, so the copied columns look less alike. A mark
+// is a rect of whole game pixels inside its 16 px tile, drawn in the darken
+// mode (the picture times 1 - dark / 255: the colours stay those of the
+// room palette, only darker). The marks of a tile come from a hash of its
+// world tile position alone, so they never move on the wall and are the
+// same on every frame. No light marks: the darken mode cannot lighten.
+typedef struct {
+    unsigned char x, y, w, h; // px inside the tile
+    unsigned char a, b;       // darkness (of 255) at its left and right
+} WideMark;
+#define WIDE_MARKS_MAX 2 // a tile
+
+static inline unsigned Wide_DamageHash(int wx, int wy, int seed) {
+    unsigned h = (unsigned)wx * 0x9E3779B1u ^ (unsigned)wy * 0x85EBCA6Bu ^
+                 (unsigned)seed * 0xC2B2AE35u;
+
+    h ^= h >> 15;
+    h *= 0x2C1B3C6Du;
+    h ^= h >> 12;
+    h *= 0x297A2D39u;
+    return h ^ h >> 15;
+}
+
+// the marks of the tile with hash h; returns their count (0: no damage)
+static inline int Wide_Damage(unsigned h, WideMark* m) {
+    int kind = h % 20, x = (h >> 8) % 12, y = (h >> 12) % 12;
+    int p = (h >> 16) % 4, q = (h >> 20) % 4, n = 0;
+
+#define WIDE_MARK(mx, my, mw, mh, ma, mb)                                      \
+    (m[n].x = (mx), m[n].y = (my), m[n].w = (mw), m[n].h = (mh),              \
+     m[n].a = (ma), m[n].b = (mb), n++)
+    if (kind < 3) { // a crack: down, then a step to one side
+        x = x > 9 ? 9 : x;
+        y = y > 7 ? 7 : y;
+        WIDE_MARK(x + 2, y, 1, 4 + p, 150, 150);
+        if (q & 1) {
+            WIDE_MARK(x + 3, y + 3 + p, 1 + q, 1, 150, 110);
+        } else {
+            WIDE_MARK(x + 1 - (q >> 1), y + 3 + p, 1 + (q >> 1), 1, 110, 150);
+        }
+    } else if (kind < 6) { // a chipped brick: dark on one side
+        WIDE_MARK(x, y, 2 + p, 2 + (q & 1), q & 2 ? 130 : 60, q & 2 ? 60 : 130);
+    } else if (kind < 8) { // a stain that fades to one side
+        x = x > 4 ? 4 : x;
+        y = y > 6 ? 6 : y;
+        WIDE_MARK(x, y, 6 + 2 * p, 5 + q, q & 1 ? 0 : 80, q & 1 ? 80 : 0);
+    } else if (kind < 11) { // missing mortar: two specks
+        WIDE_MARK(x, y, 2, 1, 170, 170);
+        WIDE_MARK((x + 5 + p) & 15, (y + 3 + q) & 15, 1, 1, 170, 170);
+    }
+#undef WIDE_MARK
+    return n;
+}
+
 // The edge mode of a room h_size map cells wide (4CE2C.c s_EdgeMode), from
 // sotn.ini room_edge (0..3) and room_fill (0, 1). room_fill = 1 wins in a
 // room one cell wide: mode 3 there, of any height. Every other room, and

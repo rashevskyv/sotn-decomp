@@ -1280,6 +1280,9 @@ extern int g_RoomFill;
 // side strips of room_edge 1..3 and room_fill, in percent of the way to
 // black (wide.h Wide_Dim). 0 is the look of 0.8.306, 100 is black.
 extern int g_RoomFillDim;
+// sotn.ini room_fill_damage = 1 (default): dark marks over the own-tile
+// fill of a side strip (wide.h Wide_Damage, 4CE2C.c). 0: plain tiles.
+extern int g_RoomFillDamage;
 // sotn.ini elevator_front_ornaments = 1 (default): the gold lattice tiles
 // around the NZ0 elevator shaft draw in front of the elevator, its chain and
 // the player (4CE2C.c). The elevator entity stamps g_ElevatorOrnTimer each

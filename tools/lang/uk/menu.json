@@ -87,6 +87,8 @@
  "room_fill.help": "Сусідні кімнати обабіч вузької.",
  "room_fill_dim": "Темрява боків",
  "room_fill_dim.help": "Темрява обабіч вузької кімнати.",
+ "room_fill_damage": "Пошкодження стін",
+ "room_fill_damage.help": "Тріщини й плями на бічних стінах.",
  "fullscreen": "Весь екран",
  "fullscreen.help": "Вікно чи весь екран. Також клавіша F11.",
  "menu_fill_screen": "Меню на весь екран",
