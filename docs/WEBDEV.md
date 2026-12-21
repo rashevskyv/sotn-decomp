@@ -66,7 +66,18 @@ How the build differs from the PC build:
 
 The dev server reads the game data from a finished PC build:
 `~/sotn/sotn-decomp/build/linux-static/data` (set `SOTN_WEB_DATA` for another
-folder). It listens on localhost only.
+folder). It listens on localhost only and refuses a `Host` other than
+`127.0.0.1:<port>` / `localhost:<port>`, a POST with a foreign `Origin`, and a POST
+without `Content-Type: application/json`. Other settings:
+
+| Variable | Default | Use |
+|---|---|---|
+| `SOTN_WEB_DATA` | `~/sotn/sotn-decomp/build/linux-static/data` | game data |
+| `SOTN_WEB_OUT` | `/mnt/d/git/dev/sotn-native/research/web` | `inbox/` and `patches/` |
+| `SOTN_WEB_MAX_MB` | `50` | size cap of each of those two folders (507 when full) |
+| `SOTN_WEB_MAX_FILES` | `500` | file cap of each folder |
+
+A PNG of a note is at most 4 MB. Test: `python3 tools/test/run.py offline -k web_serve`.
 
 ```sh
 python3 tools/web/serve.py 8137      # then open http://localhost:8137/
@@ -220,6 +231,16 @@ Format `sotn-room-patch`, version 1:
 - `entities` rows are a record of the moves (room px). No build applies them
   yet: entity places live in the stage layout tables.
 - A stitched room (`room_stitch`) takes no tile edits.
+- **Order at room load** (`Apron_OnRoomLayer`, apron.c): first the apron grid is built
+  (graphics around the room, never inside it), then the room patch writes the layer
+  cells. The two do not overlap: the apron lies outside the layer, the patch inside.
+- The file is read once at boot (after the INI), not at the first room. Rows out of
+  range (`layer` < 0, tile or `was` over 65535, `tx`/`ty` over 32767) are dropped, at
+  most 4096 rows are kept. `webdev.patch.load` first takes back the old patch.
+- A replay carries the patch: its edits join the mod fingerprint only when there are
+  any, so older recordings keep their hash.
+- `webdev.ent.spawn` accepts an id only up to the highest id of a live stage entity
+  (the stage tables have no length symbol).
 - The apron patch (`apron/<STAGE>.txt`, graphics around a room) is another
   file. `webdev.http('GET', '/patch')` and `POST /patch` read and write it.
 

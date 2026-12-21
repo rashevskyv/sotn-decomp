@@ -131,6 +131,8 @@ EMSCRIPTEN_KEEPALIVE int Web_TileSet(int bg, int tx, int ty, int tile) {
 }
 EMSCRIPTEN_KEEPALIVE const char* Web_PatchJson(void) { return RoomPatch_Json(); }
 EMSCRIPTEN_KEEPALIVE int Web_PatchLoad(const char* text) {
+    RoomPatch_Clear(); // the cells of the old patch get their stock tiles
+    s_undoCount = 0;
     return RoomPatch_Parse(text);
 }
 EMSCRIPTEN_KEEPALIVE void Web_PatchClear(void) {
@@ -215,8 +217,18 @@ static int Spawn(int id, PfnEntityUpdate update, int x, int y, int params) {
     }
     return -1;
 }
+// The stage tables (EntityUpdates[]) have no length symbol, and a read past
+// the end calls a wild pointer. So id may not exceed the highest id of a live
+// stage entity: that slot ran, so the table reaches at least that far.
+// ponytail: exact bound needs a table length per stage (60 stage files).
 EMSCRIPTEN_KEEPALIVE int Web_EntSpawn(int id, int x, int y, int params) {
-    return Spawn(id, PfnEntityUpdates && id > 0 && id < 0x100
+    int k, top = 0;
+    for (k = STAGE_ENTITY_START; k < TOTAL_ENTITY_COUNT; k++) {
+        if (g_Entities[k].entityId > top && g_Entities[k].entityId < 0x100) {
+            top = g_Entities[k].entityId;
+        }
+    }
+    return Spawn(id, PfnEntityUpdates && id > 0 && id <= top
                          ? PfnEntityUpdates[id - 1]
                          : NULL,
                  x, y, params);

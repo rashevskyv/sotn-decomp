@@ -492,6 +492,7 @@ const notes = [];
 {
   let pausedByNote = false, draft = null;
   const save = (n, png) => fetch('/inbox', { method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ json: n, png }) }).then((r) => r.json()).catch(() => ({ ok: false }));
   function render() {
     pins.replaceChildren(...notes.map((n) => {

@@ -1454,17 +1454,21 @@ static bool Route(int fd, const char* method, char* path, char* query,
 // the next request.
 EMSCRIPTEN_KEEPALIVE int Web_Request(const char* method, const char* url,
                                      const char* body, int len) {
-    char path[256], *query;
-    snprintf(path, sizeof(path), "%s", url);
-    query = strchr(path, '?');
-    if (query) {
-        *query++ = 0;
-    }
+    char *path = strdup(url), *query; // a long query (pad sequences) is whole
     s_len = 0;
     s_webCode = 404;
     s_webLen = 0;
     s_webType = "text/plain";
+    if (!path) {
+        s_webCode = 500;
+        return s_webCode;
+    }
+    query = strchr(path, '?');
+    if (query) {
+        *query++ = 0;
+    }
     Route(-1, method, path, query, (char*)body, len);
+    free(path);
     return s_webCode;
 }
 EMSCRIPTEN_KEEPALIVE const void* Web_ReplyBody(void) { return s_webBody; }

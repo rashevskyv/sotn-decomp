@@ -51,7 +51,12 @@ const Module = window.Module = {
   arguments: (query.get('args') || '').split(' ').filter(Boolean),
   print: log,
   printErr: log,
-  onAbort: (what) => log('[web] abort: ' + what + '\n' + new Error().stack),
+  // the runtime is gone: no job runs again, the queued ones fail now
+  onAbort: (what) => {
+    S.dead = true;
+    log('[web] abort: ' + what + '\n' + new Error().stack);
+    for (const job of S.jobs.splice(0)) { job(); }
+  },
 };
 
 // --- input recorder: PS1 pad words, run-length ---
@@ -65,8 +70,11 @@ const rec = {
 
 function run(fn) {
   return new Promise((resolve, reject) => {
-    const job = () => { try { resolve(fn()); } catch (e) { reject(e); } };
-    if (S.parked) { job(); } else { S.jobs.push(job); }
+    const job = () => {
+      if (S.dead) { reject(new Error('the game has aborted (see webdev.log)')); return; }
+      try { resolve(fn()); } catch (e) { reject(e); }
+    };
+    if (S.parked || S.dead) { job(); } else { S.jobs.push(job); }
   });
 }
 
@@ -221,7 +229,8 @@ const webdev = window.webdev = {
     // writes <out>/patches/<time>.json through the dev server
     async export() {
       const p = await webdev.patch.get();
-      const r = await fetch('/patch', { method: 'POST', body: JSON.stringify(p) });
+      const r = await fetch('/patch', { method: 'POST',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
       return Object.assign(await r.json(), { patch: p });
     },
   },
@@ -238,9 +247,10 @@ const webdev = window.webdev = {
     return webdev.frame(target);
   },
   // resolves at the next parked frame (or at frame number `target`)
-  frame: (target) => new Promise((resolve) => {
+  frame: (target) => new Promise((resolve, reject) => {
     const wait = () => {
-      if (S.parked && (target == null || S.frame >= target)) { resolve(S.frame); }
+      if (S.dead) { reject(new Error('the game has aborted (see webdev.log)')); }
+      else if (S.parked && (target == null || S.frame >= target)) { resolve(S.frame); }
       else { setTimeout(wait, 4); }
     };
     wait();
@@ -257,7 +267,11 @@ const webdev = window.webdev = {
     return c.toDataURL('image/png');
   }),
   // pad("0x40:10,0:1"): PS1 pad word : frames, queued for pad 1
-  pad: (seq) => run(() => request('POST', '/pad?seq=' + seq).data),
+  // (the C side reads the query as it is: only digits, x, ':' and ',')
+  pad: (seq) => run(() => {
+    if (!/^[0-9a-fx:,]*$/i.test(seq)) { throw new Error('bad pad sequence ' + seq); }
+    return request('POST', '/pad?seq=' + seq).data;
+  }),
   // press('cross', 4): a named PS1 button for n frames, then released
   press: (name, frames) => webdev.pad(PAD[name] + ':' + (frames || 4) + ',0:1'),
   // key('F2'), key('KeyX', 300): a keyboard key by its KeyboardEvent.code,
