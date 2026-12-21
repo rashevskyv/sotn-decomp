@@ -12,7 +12,11 @@
                  -> <inbox>/<timestamp>.json and .png (the server makes the name)
                  A note whose "file" names a saved note replaces its .json.
   GET  /inbox    the list of saved annotation files; /inbox/<file> reads one
-  POST /patch    a JSON room patch -> <inbox>/../patches/<timestamp>.json
+  POST /patch    a JSON room patch (format version 2, checked as
+                 tools/gen_room_patch.py checks it; 400 when bad)
+                 -> <inbox>/../patches/<timestamp>.json, or with a stage "name"
+                 <timestamp>-<name>.json: the form of data/patches/. The server
+                 never writes into the repository (docs/WEBDEV_TRANSFER.md).
 
 Safety (the page runs on a developer's machine, other pages must not reach it):
   - a request whose Host is not 127.0.0.1:<port> or localhost:<port> gets 403
@@ -41,6 +45,8 @@ import time
 import urllib.parse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+from gen_room_patch import validate  # noqa: E402  the room patch format check
 MAIN = os.path.expanduser("~/sotn/sotn-decomp")
 DATA = os.environ.get("SOTN_WEB_DATA", os.path.join(MAIN, "build/linux-static/data"))
 OUT = os.environ.get("SOTN_WEB_OUT", "/mnt/d/git/dev/sotn-native/research/web")
@@ -189,6 +195,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if len(data) > MAX_PNG:
                 return self.reply(413, {"ok": False, "error": "PNG over 4 MB"})
         name = stamp()
+        if route == "/patch":
+            faults = validate(body)
+            if faults:
+                return self.reply(400, {"ok": False, "error": "; ".join(faults)})
+            if "name" in body:  # one stage: <time>-no1.json, ready for --add
+                name += "-" + body["name"].lower()
         # a note that names its own saved file is written again (resolve)
         old = note.get("file", "") if route == "/inbox" else ""
         if re.fullmatch(r"\d{8}-\d{6}-\d{3}", old if isinstance(old, str) else "") and os.path.isfile(

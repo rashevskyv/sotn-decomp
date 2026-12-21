@@ -20,6 +20,7 @@ sys.path.insert(0, HERE)
 import serve  # noqa: E402
 
 JSON = {"Content-Type": "application/json"}
+PATCH = {"format": "sotn-room-patch", "version": 2, "tiles": [], "entities": []}
 
 
 def png(n):
@@ -71,19 +72,19 @@ class ServeTest(unittest.TestCase):
         self.assertEqual(self.req("GET", "/inbox", host="localhost:%d" % self.port)[0], 200)
         for host in ("evil.example", "evil.example:%d" % self.port, "127.0.0.1", "localhost:1"):
             self.assertEqual(self.req("GET", "/inbox", host=host)[0], 403, host)
-            self.assertEqual(self.post("/patch", {"tiles": []}, host=host)[0], 403, host)
+            self.assertEqual(self.post("/patch", PATCH, host=host)[0], 403, host)
 
     def test_origin(self):
         ok = "http://127.0.0.1:%d" % self.port
-        self.assertEqual(self.post("/patch", {"tiles": []}, headers=dict(JSON, Origin=ok))[0], 200)
+        self.assertEqual(self.post("/patch", PATCH, headers=dict(JSON, Origin=ok))[0], 200)
         for origin in ("http://evil.example", "null", "http://127.0.0.1:1"):
-            code, _ = self.post("/patch", {"tiles": []}, headers=dict(JSON, Origin=origin))
+            code, _ = self.post("/patch", PATCH, headers=dict(JSON, Origin=origin))
             self.assertEqual(code, 403, origin)
 
     def test_content_type(self):
         for h in ({}, {"Content-Type": "text/plain"},
                   {"Content-Type": "application/x-www-form-urlencoded"}):
-            self.assertEqual(self.post("/patch", {"tiles": []}, headers=h)[0], 415, h)
+            self.assertEqual(self.post("/patch", PATCH, headers=h)[0], 415, h)
 
     def test_body_checks(self):
         self.assertEqual(self.post("/patch", [1, 2])[0], 400)  # not an object
@@ -93,6 +94,32 @@ class ServeTest(unittest.TestCase):
         self.assertEqual(self.post("/inbox", {"json": {}, "png": 5})[0], 400)
         self.assertEqual(self.post("/inbox", {"json": {}, "png": "data:image/png;base64,@@@"})[0], 400)
         self.assertEqual(self.post("/other", {})[0], 400)
+
+    def test_patch(self):
+        """A patch is checked before it is saved; a stage patch gets the stage in its name."""
+        good = dict(PATCH, tiles=[[1, 10, 0, 10, 22, 1186, 1167]],
+                    entities=[[1, 10, 0, 1, 20481, 192, 303, 222, 283]])
+        code, text = self.post("/patch", good)
+        self.assertEqual(code, 200)
+        self.assertRegex(json.loads(text)["file"], r"^patches/\d{8}-\d{6}-\d{3}\.json$")
+        code, text = self.post("/patch", dict(good, name="NO1"))
+        self.assertEqual(code, 200)
+        file = json.loads(text)["file"]
+        self.assertRegex(file, r"^patches/\d{8}-\d{6}-\d{3}-no1\.json$")
+        with open(os.path.join(OUT, file), encoding="utf-8") as f:
+            self.assertEqual(json.load(f), dict(good, name="NO1"))
+        for bad in ({"tiles": []}, dict(good, version=1), dict(good, name="../../x"),
+                    dict(good, name="no1"), dict(good, tiles=[[1, 10, 0, 10, 22, 1186]]),
+                    dict(good, tiles=[[1, 10, 0, 10, 22, 65536, 0]]),
+                    dict(good, tiles=[[1, 10, 0, 10, 22, 1.5, 0]]),
+                    dict(good, entities=[{"stage": 1}]),
+                    dict(good, entities=[[1, 10, 3, 1, 0, 1, 1, 1, 1]]),
+                    dict(good, entities=[[1, 10, 0, 0, 0, 1, 1, 1, 1]]),
+                    dict(good, name="NO1", tiles=good["tiles"] + [[2, 0, 0, 1, 1, 5, 6]])):
+            code, text = self.post("/patch", bad)
+            self.assertEqual(code, 400, bad)
+        self.assertLessEqual(set(os.listdir(OUT)), {"inbox", "patches"})  # nothing elsewhere
+        self.assertEqual(sum(n.endswith("-no1.json") for n in os.listdir(os.path.join(OUT, "patches"))), 1)
 
     def test_big_png(self):
         self.assertEqual(self.post("/inbox", {"json": {"note": "ok"}, "png": png(1000)})[0], 200)
@@ -120,7 +147,7 @@ class ServeTest(unittest.TestCase):
             self.assertEqual(self.post("/inbox", {"json": {"note": "full"}})[0], 507)
             serve.MAX_FILES = old
             serve.MAX_BYTES = 10
-            self.assertEqual(self.post("/patch", {"tiles": []})[0], 507)
+            self.assertEqual(self.post("/patch", PATCH)[0], 507)
         finally:
             serve.MAX_FILES = old
             serve.MAX_BYTES = 50 << 20

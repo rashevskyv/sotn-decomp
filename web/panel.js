@@ -442,7 +442,10 @@ let setBrush = () => {};
     el('div', {},
       el('button', { textContent: 'Export changes', onclick: async () => {
         const r = await webdev.patch.export();
-        status(`Patch saved: ${r.file} (${r.patch.tiles.length} tiles, ${r.patch.entities.length} moves)`);
+        status(r.ok
+          ? `Patch saved: ${[r.file].concat(r.stageFiles).join(', ')} ` +
+            `(${r.patch.tiles.length} tiles, ${r.patch.entities.length} entity rows)`
+          : 'Patch not saved: ' + r.error);
       } }),
       el('button', { textContent: 'Drop all edits', onclick: () => webdev.patch.clear() })),
     el('div', {}, 'Load a patch: ', file));
