@@ -5528,6 +5528,8 @@ int g_RoomEdge = INI_DEFAULT_room_edge;
 int g_RoomFill = INI_DEFAULT_room_fill;
 int g_RoomFillDim = INI_DEFAULT_room_fill_dim;
 int g_RoomFillDamage = INI_DEFAULT_room_fill_damage;
+int g_RoomSlide = INI_DEFAULT_room_slide;
+int g_RoomSlideTime = INI_DEFAULT_room_slide_time;
 int g_ElevatorFront = INI_DEFAULT_elevator_front_ornaments;
 int g_HudLiquidSim = INI_DEFAULT_hud_liquid_motion;
 u32 g_ElevatorOrnTimer;                       // the elevator entity, game.h

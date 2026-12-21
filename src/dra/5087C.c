@@ -372,6 +372,39 @@ s32 SetNextRoomToLoad(u32 x, u32 y) {
 #ifdef PLATFORM_PSYZ
 #include "../pc/wide.h"
 
+// The room slide (sotn.ini room_slide, wide.h). s_SlideArm: the room load
+// of this room change slides (RoomSlide_Start); s_SlideSide: the side of
+// the room that was left, in the new room; s_SlideScreenX: the player's
+// screen x in the last frame of the room that was left. WideCamera starts
+// the slide at the load and tells the renderer (4CE2C.c g_SlideSide).
+extern s32 g_SlideSide, g_SlideLeft, g_SlideRoom;
+bool RoomSlide_Can(const RoomHeader* old, const RoomHeader* nw, s32* side);
+static s32 s_SlideArm, s_SlideSide, s_SlideScreenX;
+
+// Engine_Normal found a room exit (D_801375BC.def is the next room): does
+// this room change slide? Only a walk through the left or right edge, in
+// the wide view, with nothing that waits on the fade: no teleport, no
+// cutscene, no demo, no music change, no CD.
+static bool RoomSlide_Start(void) {
+    const RoomHeader* nw = (const RoomHeader*)((const u8*)D_801375BC.def -
+                                               offsetof(RoomHeader, load));
+    s32 side;
+
+    s_SlideArm = 0;
+    if (!g_RoomSlide || !g_WideX || D_80097C98 || g_Player.unk78 != 1 ||
+        g_CutsceneHasControl || g_DemoMode != Demo_None || stopMusicFlag ||
+        g_IsUsingCd || D_80137598 || !g_LastRoom.active ||
+        g_LastRoom.stage != (s32)g_StageId ||
+        !RoomSlide_Can(&g_api.o.rooms[g_LastRoom.room], nw, &side) ||
+        side != (g_PlayerX < g_Tilemap.x)) {
+        return false;
+    }
+    s_SlideArm = 1;
+    s_SlideSide = side;
+    g_SlideRoom = g_LastRoom.room;
+    return true;
+}
+
 // Wide view camera: the original follow and clamp rules, with the scroll
 // range widened so the whole view stays inside the room. A room smaller than
 // the view is centred. The player screen position is always derived from the
@@ -397,6 +430,9 @@ static void WideCamera(void) {
     // jump; the offset follows the player, so a fall cannot outrun it. ST0
     // room 0 holds the view instead (g_WideHoldY)
     static s32 last_lo_y, last_hi_y, ease_y;
+    // the room slide: its frame, its length in frames (0: none), the view
+    // offset at its start and the game frame of the last step
+    static s32 slide_t, slide_n, slide_d, slide_frame;
     s32 lo, hi, scroll, room;
 
     // the 16:9 ST0 throne: the PS1 range, the sides are scenery
@@ -421,6 +457,8 @@ static void WideCamera(void) {
     last_hi = hi;
     if (age == 0) { // a room load: the view starts at the player
         look_x = look_y = put_y = 0;
+        slide_n = 0;
+        g_SlideSide = -1;
     } else if (look_frame != g_GameTimer) {
         int rx, ry, dead = g_LookDead * 32767 / 100;
         look_frame = g_GameTimer;
@@ -431,7 +469,7 @@ static void WideCamera(void) {
         look_x = Wide_LookStep(look_x, rx, dead, g_LookRange);
         look_y = Wide_LookStep(look_y, ry, dead, g_LookRange);
     }
-    if (ease) {
+    if (ease && !slide_n) {
         s32 cur = g_Tilemap.scrollX.i.hi;
         if (scroll > cur + 2) {
             scroll = cur + 2;
@@ -444,6 +482,36 @@ static void WideCamera(void) {
     if (!ease) { // the player stays 32 px inside the view
         scroll = Wide_LookClamp(scroll, (CLAMP(scroll + look_x, lo, hi)) - scroll,
                                 g_PlayerX, 32 - g_WideX, 224 + g_WideX);
+    }
+    // The room slide. The room load keeps the picture: the view starts
+    // where the player has the screen x of the last frame, a place outside
+    // the range of this room, so the room that was left fills the screen
+    // (4CE2C.c ApronPass draws it). That offset runs out by Wide_SlideLeft.
+    // The camera follows the player below it as always, and the player
+    // moves as always.
+    if (age == 0 && s_SlideArm && !throne) {
+        slide_n = Wide_SlideFrames(g_RoomSlideTime);
+        slide_t = 0;
+        slide_frame = g_GameTimer;
+        slide_d = g_PlayerX - s_SlideScreenX - scroll;
+        g_SlideSide = s_SlideSide;
+        fprintf(stderr, "[slide] room %d to %d: %d px, %d frames\n",
+                g_SlideRoom, g_LastRoom.room, slide_d, slide_n);
+    }
+    if (slide_n) {
+        if (slide_frame != (s32)g_GameTimer) {
+            slide_frame = g_GameTimer;
+            slide_t++;
+        }
+        g_SlideLeft = Wide_SlideLeft(slide_t, slide_n);
+        if (slide_t >= slide_n) {
+            slide_n = 0;
+            g_SlideSide = -1;
+        } else {
+            scroll = Wide_SlideKeep(
+                scroll + Wide_SlideOffset(slide_d, g_SlideLeft), g_PlayerX,
+                DISP_STAGE_W, g_WideX);
+        }
     }
     g_Tilemap.scrollX.i.hi = scroll;
     PLAYER.posX.i.hi = g_PlayerX - scroll;
@@ -626,6 +694,7 @@ block_25:
         WideCamera();
         return 0;
     }
+    g_SlideSide = -1; // no room slide outside the wide view
 #endif
     if (g_PlayerX < g_Tilemap.x + g_unkGraphicsStruct.unk14) {
         if (arg0 && g_Tilemap.hSize != 1) {
@@ -2085,6 +2154,11 @@ void RunMainEngine(void) {
 #endif
             g_GameEngineStep = Engine_3;
             g_MenuStep = MENU_STEP_INIT;
+#ifdef PLATFORM_PSYZ
+            if (RoomSlide_Start()) { // no fade to black: load at once
+                g_MenuStep = MENU_STEP_EXIT_BEGIN;
+            }
+#endif
             return;
         }
         D_801375B4 = D_801375AC - g_Tilemap.scrollX.i.hi;
@@ -2373,6 +2447,7 @@ void RunMainEngine(void) {
             }
 #ifdef PLATFORM_PSYZ
             PortMenu_OnRoom(D_801375BC.def, D_8009791C.x, D_8009791C.y);
+            s_SlideScreenX = PLAYER.posX.i.hi; // the last frame drawn
 #endif
             D_8013759C = PLAYER.posX.val;
             D_801375A0 = PLAYER.posY.val;
@@ -2517,6 +2592,13 @@ void RunMainEngine(void) {
             break;
         case MENU_STEP_EXIT_4:
             if (!func_800EB720()) {
+#ifdef PLATFORM_PSYZ
+                if (s_SlideArm) { // the room slide: no fade from black
+                    s_SlideArm = 0;
+                    g_GameEngineStep = Engine_Normal;
+                    break;
+                }
+#endif
                 SetFadeMode(FADE_FROM_BLACK);
                 g_MenuStep++;
             }

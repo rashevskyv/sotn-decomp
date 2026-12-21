@@ -121,9 +121,27 @@ static bool OnCells(const LayerDef* l, const RoomHeader* room) {
            l->rect.bottom == room->bottom;
 }
 
-// the tile of the next room at our cell tx, ty, or -1
+// The room slide in progress (sotn.ini room_slide; 5087C.c WideCamera sets
+// these). g_SlideSide: -1 none, 0 the room that was left is on the left of
+// this room, 1 on the right. g_SlideLeft: Wide_SlideLeft, 256 at the start,
+// 0 at the end. g_SlideRoom: the room that was left, in the room table.
+// On that side ApronPass draws only that room, out to the screen edge, and
+// WideVignette brings the steady darkening of the side in with the slide.
+s32 g_SlideSide = -1, g_SlideLeft, g_SlideRoom;
+
+static s32 SlideSide(void) {
+    return g_WideX && g_LastRoom.stage == (s32)g_StageId ? g_SlideSide : -1;
+}
+
+// darkness d of a quad on side: on the slide side it comes in with the slide
+static s32 SideDark(s32 side, s32 d) {
+    return side == SlideSide() ? Wide_SlideDark(d, g_SlideLeft) : d;
+}
+
+// the tile of the next room at our cell tx, ty, or -1. only >= 0: of that
+// room of the table alone (the room slide).
 static s32 NextRoomTile(TilemapRenderer* r, s32 bg, s32 tx, s32 ty,
-                        NextRoom* n) {
+                        NextRoom* n, s32 only) {
     s32 mx = g_Tilemap.left + (tx >> 4), my = g_Tilemap.top + (ty >> 4);
     const RoomHeader *cur, *room;
     const RoomDef* def;
@@ -145,7 +163,7 @@ static s32 NextRoomTile(TilemapRenderer* r, s32 bg, s32 tx, s32 ty,
             }
             def = RoomStitch_TileLayer(room->load.tileLayoutId);
             l = bg ? def->bg : def->fg;
-            if (room != cur &&
+            if (room != cur && (only < 0 || room - g_api.o.rooms == only) &&
                 room->load.tilesetId == cur->load.tilesetId &&
                 OnCells(def->fg, room) && !(def->fg->rect.params & 0x80) &&
                 OnCells(l, room) && l->tileDef->gfxPage == r->page &&
@@ -179,17 +197,58 @@ static bool JunctionHole(s32 tile, s32 ty, const NextRoom* n) {
 // in the margin is a picture the fight never shows (RNZ1 room 0: grey
 // frames and red brick by the purple room of the Darkwing Bat). The margin
 // keeps the mirror there. A boss in a stage of its own: the whole stage.
-static bool BossRoom(void) {
+static bool BossRoomAt(s32 stage, s32 room) {
     const struct CheatBoss* b;
     s32 i;
     for (i = 0; i < g_CheatBossCount; i++) {
         b = &g_CheatBosses[i];
-        if (g_LastRoom.stage == b->stage &&
-            (b->stage != b->host || g_LastRoom.room == b->room)) {
+        if (stage == b->stage && (b->stage != b->host || room == b->room)) {
             return true;
         }
     }
     return false;
+}
+static bool BossRoom(void) {
+    return BossRoomAt(g_LastRoom.stage, g_LastRoom.room);
+}
+
+// The room slide (5087C.c): can the walk from the room old into the room
+// nw of the loaded room table slide? The room that was left must draw
+// beside the new one from its tiles, as NextRoomTile draws a next room:
+// the same palette set and tile set, the fg layers on the map cells of
+// their rooms. Not a save, loading or redirect room, not a boss room, not
+// a Saturn native stage (no ApronPass). The rooms touch at a left or right
+// edge, and the old room lies in the map rows of the new one
+// (Wide_SlideRows). *side: 0 when old is left of nw, 1 when right.
+bool RoomSlide_Can(const RoomHeader* old, const RoomHeader* nw, s32* side) {
+    const LayerDef *fa, *fb;
+
+    if (g_PcStageLayerRenderer != NULL || !g_api.o.rooms ||
+        !g_api.o.tileLayers || old == nw || old->load.tilesetId == 0xFF ||
+        nw->load.tilesetId == 0xFF ||
+        old->load.tilesetId != nw->load.tilesetId) {
+        return false;
+    }
+    fa = RoomStitch_TileLayer(old->load.tileLayoutId)->fg;
+    fb = RoomStitch_TileLayer(nw->load.tileLayoutId)->fg;
+    if (!OnCells(fa, old) || !OnCells(fb, nw) ||
+        ((fa->rect.params | fb->rect.params) & 0xE0) ||
+        fa->tileDef->gfxPage != fb->tileDef->gfxPage ||
+        fa->tileDef->gfxIndex != fb->tileDef->gfxIndex ||
+        fa->tileDef->clut != fb->tileDef->clut ||
+        BossRoomAt(g_StageId, old - g_api.o.rooms) ||
+        BossRoomAt(g_StageId, nw - g_api.o.rooms) ||
+        !Wide_SlideRows(old->top, old->bottom, nw->top, nw->bottom)) {
+        return false;
+    }
+    if (old->right + 1 == nw->left) {
+        *side = 0;
+    } else if (nw->right + 1 == old->left) {
+        *side = 1;
+    } else {
+        return false;
+    }
+    return true;
 }
 
 // sotn.ini room_edge_fade = 1 (default): the wide view shows nothing past
@@ -307,13 +366,14 @@ static void ApronPass(TilemapRenderer* r, SPRT_16* sp16, s32 bg, u16* layout,
     bool throne = Wide_St0Throne();
     s32 patched = bg <= 1 && Apron_Has(bg);
     // bg layer 0 shows the next room only on the room grid (see NextRoom)
-    s32 nextOk =
-        s_EdgeMode != 1 && !BossRoom() &&
-        (bg == 0 || (bg == 1 && !(r->flags & LAYER_WRAP_BG) &&
-                     r->roomTileWidth == g_Tilemap.hSize * 16 &&
-                     r->roomTileHeight == g_Tilemap.vSize * 16 &&
-                     g_BgLayers[0].scrollX.i.hi == g_Tilemap.scrollX.i.hi &&
-                     g_BgLayers[0].scrollY.i.hi == g_Tilemap.scrollY.i.hi));
+    s32 gridOk =
+        bg == 0 || (bg == 1 && !(r->flags & LAYER_WRAP_BG) &&
+                    r->roomTileWidth == g_Tilemap.hSize * 16 &&
+                    r->roomTileHeight == g_Tilemap.vSize * 16 &&
+                    g_BgLayers[0].scrollX.i.hi == g_Tilemap.scrollX.i.hi &&
+                    g_BgLayers[0].scrollY.i.hi == g_Tilemap.scrollY.i.hi);
+    s32 nextOk = s_EdgeMode != 1 && !BossRoom() && gridOk;
+    s32 slideSide = throne ? -1 : SlideSide(), slide;
     NextRoom nextRoom = {-999, -999, NULL};
     static s32 logged = -1;
     u32 slots;
@@ -355,6 +415,27 @@ static void ApronPass(TilemapRenderer* r, SPRT_16* sp16, s32 bg, u16* layout,
                     (band = FillBand(r, y0)) >= 0) {
                     fill = s_FillClass[tx >= 0][band];
                 }
+                // the room slide: on the side of the room that was left,
+                // only that room, in any row and out to the screen edge
+                slide = slideSide >= 0 &&
+                        (slideSide ? tx >= r->roomTileWidth : tx < 0);
+                if (slide) {
+                    next = gridOk ? NextRoomTile(r, bg, tx, ty, &nextRoom,
+                                                 g_SlideRoom)
+                                  : -1;
+                    if (next < 0) {
+                        continue;
+                    }
+                    if (bg == 0 && pass == 0) {
+                        s_NextCells[slideSide]++;
+                        if (fill) {
+                            s_FillDrawn[slideSide] |= 1u << band;
+                        }
+                    }
+                    flip = 0;
+                    tile = next;
+                    goto emit;
+                }
                 if ((x0 + TILE_SIZE <= wall0 || x0 >= wall1) &&
                     !EDGE_FILL_FULL(fill)) {
                     continue;
@@ -384,8 +465,8 @@ static void ApronPass(TilemapRenderer* r, SPRT_16* sp16, s32 bg, u16* layout,
                     flip = tile >> 12;
                     tile &= APRON_TILE;
                 } else if (nextOk && (s_EdgeMode != 3 || fill) &&
-                           (next = NextRoomTile(r, bg, tx, ty, &nextRoom)) >=
-                               0 &&
+                           (next = NextRoomTile(
+                                r, bg, tx, ty, &nextRoom, -1)) >= 0 &&
                            !(s_EdgeMode == 3 &&
                              JunctionHole(next, ty, &nextRoom))) {
                     // room_edge 3: only in a band of the table
@@ -427,6 +508,7 @@ static void ApronPass(TilemapRenderer* r, SPRT_16* sp16, s32 bg, u16* layout,
                                    : Wide_MirrorColumn(r->roomTileWidth, tx,
                                                        &flip)];
                 }
+            emit:
                 if (flip != pass || tile == 0 || tile >= 0x1000 ||
                     g_GpuUsage.sp16 >= MAXSPRT16) {
                     continue;
@@ -639,17 +721,19 @@ static void StripQuads(TilemapRenderer* r, s32 side, s32 e, s32 level,
         b = feather + (ROOM_EDGE_STRIP - feather) * k / 4;
         ca = Wide_EdgeFadeIn(Wide_EdgeDark(a, seam, dark, feather), level);
         cb = Wide_EdgeFadeIn(Wide_EdgeDark(b, seam, dark, feather), level);
+        ca = SideDark(side, ca);
+        cb = SideDark(side, cb);
         if (side) {
             DarkBand(r, e + a, e + b, ya, yb, ca, cb);
         } else {
             DarkBand(r, e - b, e - a, ya, yb, cb, ca);
         }
     }
+    ca = SideDark(side, 0xFF);
     if (side) {
-        DarkBand(r, e + ROOM_EDGE_STRIP, DISP_STAGE_W + g_WideX, ya, yb, 0xFF,
-                 0xFF);
+        DarkBand(r, e + ROOM_EDGE_STRIP, DISP_STAGE_W + g_WideX, ya, yb, ca, ca);
     } else {
-        DarkBand(r, -g_WideX, e - ROOM_EDGE_STRIP, ya, yb, 0xFF, 0xFF);
+        DarkBand(r, -g_WideX, e - ROOM_EDGE_STRIP, ya, yb, ca, ca);
     }
 }
 
@@ -693,10 +777,11 @@ static void EdgeStrip(TilemapRenderer* r, s32 side, s32 e, s32 level) {
                next ? ROOM_EDGE_NEXT_FEATHER : ROOM_EDGE_HYB_FEATHER, DARK_Y0,
                DARK_Y1);
     if (next) { // inside the room, as room_edge_fade
+        k = SideDark(side, 0xFF);
         if (side) {
-            DarkQuad(r, e - EDGE_FADE, e, 0, 0xFF);
+            DarkQuad(r, e - EDGE_FADE, e, 0, k);
         } else {
-            DarkQuad(r, e, e + EDGE_FADE, 0xFF, 0);
+            DarkQuad(r, e, e + EDGE_FADE, k, 0);
         }
     }
 }
@@ -808,12 +893,13 @@ static void WideVignette(TilemapRenderer* r) {
             continue;
         }
         if (cover[side]) { // the ramp inside the edge tile, black outside
+            ca = SideDark(side, 0xFF); // a room slide: black at its end
             if (side) {
-                DarkQuad(r, edge[1] - EDGE_FADE, edge[1], 0, 0xFF);
-                DarkQuad(r, edge[1], DISP_STAGE_W + g_WideX, 0xFF, 0xFF);
+                DarkQuad(r, edge[1] - EDGE_FADE, edge[1], 0, ca);
+                DarkQuad(r, edge[1], DISP_STAGE_W + g_WideX, ca, ca);
             } else {
-                DarkQuad(r, edge[0], edge[0] + EDGE_FADE, 0xFF, 0);
-                DarkQuad(r, -g_WideX, edge[0], 0xFF, 0xFF);
+                DarkQuad(r, edge[0], edge[0] + EDGE_FADE, ca, 0);
+                DarkQuad(r, -g_WideX, edge[0], ca, ca);
             }
             continue;
         }

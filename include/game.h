@@ -1283,6 +1283,11 @@ extern int g_RoomFillDim;
 // sotn.ini room_fill_damage = 1 (default): dark marks over the own-tile
 // fill of a side strip (wide.h Wide_Damage, 4CE2C.c). 0: plain tiles.
 extern int g_RoomFillDamage;
+// sotn.ini room_slide = 1: a walk into the next room on the left or right
+// shows a view slide, no fade (5087C.c RoomSlide_Start, wide.h).
+// room_slide_time: its time in ms.
+extern int g_RoomSlide;
+extern int g_RoomSlideTime;
 // sotn.ini elevator_front_ornaments = 1 (default): the gold lattice tiles
 // around the NZ0 elevator shaft draw in front of the elevator, its chain and
 // the player (4CE2C.c). The elevator entity stamps g_ElevatorOrnTimer each

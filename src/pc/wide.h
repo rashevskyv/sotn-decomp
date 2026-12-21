@@ -280,6 +280,63 @@ static inline int Wide_Dim(int d, int dim) {
     return d + (255 - d) * dim / ROOM_FILL_DIM_MAX;
 }
 
+// The room slide (sotn.ini room_slide, 5087C.c and 4CE2C.c): a walk through
+// the left or right edge into the next room shows no fade. The room loads,
+// the camera starts at the view it had (in the new room that view lies
+// partly outside the room) and eases to its place in the new room, and the
+// room that was left is drawn beside the new one from its tiles.
+#define ROOM_SLIDE_MS_MIN 300
+#define ROOM_SLIDE_MS_MAX 1500
+
+// frames of a slide of ms milliseconds (sotn.ini room_slide_time), 60 a second
+static inline int Wide_SlideFrames(int ms) {
+    ms = ms < ROOM_SLIDE_MS_MIN ? ROOM_SLIDE_MS_MIN
+                                : ms > ROOM_SLIDE_MS_MAX ? ROOM_SLIDE_MS_MAX : ms;
+    return ms * 60 / 1000;
+}
+
+// The part (of 256) of the start offset that is left t frames into a slide
+// of n frames: a cubic ease-out, so the view starts fast (the player stands
+// at the view edge at the start and must not walk out of it) and stops
+// softly. 256 at t <= 0, 0 from t = n on, never higher later.
+static inline int Wide_SlideLeft(int t, int n) {
+    long long r = n - t;
+
+    if (n <= 0 || t >= n) {
+        return 0;
+    }
+    if (t <= 0) {
+        return 256;
+    }
+    return (int)(256 * r * r * r / ((long long)n * n * n));
+}
+
+// the camera offset: d px at the start of the slide, 0 at its end
+static inline int Wide_SlideOffset(int d, int left) { return d * left / 256; }
+
+// The slide scroll keeps the player in the view (fb px plus m px a side):
+// a player faster than the view (a dash, a bat) pulls it along.
+static inline int Wide_SlideKeep(int scroll, int p, int fb, int m) {
+    return scroll < p - (fb + m - 1) ? p - (fb + m - 1)
+                                     : scroll > p + m ? p + m : scroll;
+}
+
+// A slide moves the view left or right only. So the room that was left
+// (map rows t0..b0) and the new room (t1..b1) must have the same rows:
+// then the camera height and the stage clip of the two rooms are the same.
+// ponytail: other heights keep the fade; a slide there needs an ease of the
+// camera height and of the clip (Wide_BandClip) too.
+static inline int Wide_SlideRows(int t0, int b0, int t1, int b1) {
+    return t0 == t1 && b0 == b1;
+}
+
+// The darkness of the old room's side during a slide: the steady darkness d
+// of that side (its strip or cover, of 255) comes in with the slide, from
+// none at the start. left: Wide_SlideLeft.
+static inline int Wide_SlideDark(int d, int left) {
+    return d * (256 - left) / 256;
+}
+
 // The own-tile fill of a side strip (room_edge 1, and 2 and 3 where no next
 // room joins) copies the room's edge columns. A cell of an edge column
 // with no tile (a door opening, open air) left a hole in the strip. The

@@ -83,8 +83,8 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   ok(M.place(d, 'cat_display', 1, 0, 0) !== null, 'a menu cannot go inside itself');
   ok(M.place(d, 'fps', 1, 0, 1) === null);
   ok(errs(d).length === 0);
-  // a full page refuses (the longest page: the file, 108 rows, stays under 128 rows)
-  const f = fresh(), full = P('balance');
+  // a full page refuses (the longest page: the file, 112 rows, stays in the 128 rows of the loader)
+  const f = fresh(), full = P('qol');
   for (let i = 0; i < 40; i++) { const r = M.addRow(f, { kind: 'key', key: 'fps' }, full); if (r.err) break; }
   ok(f.cats[full].rows.length === 32, 'a page takes 32 rows');
   const before = JSON.stringify(f);

@@ -767,6 +767,42 @@ int main(void) {
     assert(Wide_MarqueeOff(30, 240 + 540 + 45) == 15);
     assert(Wide_MarqueeOff(0, 1000) == 0);
 
+    // the room slide
+    {
+        int ms, t, n, left, prev;
+
+        assert(Wide_SlideFrames(800) == 48);
+        assert(Wide_SlideFrames(0) == 18 && Wide_SlideFrames(9999) == 90);
+        for (ms = ROOM_SLIDE_MS_MIN; ms <= ROOM_SLIDE_MS_MAX; ms += 100) {
+            n = Wide_SlideFrames(ms);
+            prev = 256;
+            assert(Wide_SlideLeft(-1, n) == 256 && Wide_SlideLeft(0, n) == 256);
+            for (t = 1; t <= n + 2; t++) { // never back, 0 from the end on
+                left = Wide_SlideLeft(t, n);
+                assert(left >= 0 && left <= prev);
+                assert((t >= n) == (left == 0) || left == 0);
+                prev = left;
+            }
+            // fast at the start: half of the way in the first quarter or so
+            assert(Wide_SlideLeft(n / 4 + 1, n) <= 128);
+        }
+        assert(Wide_SlideLeft(5, 0) == 0);
+        // the start offset is whole at the start, gone at the end, each sign
+        assert(Wide_SlideOffset(-426, 256) == -426);
+        assert(Wide_SlideOffset(426, 256) == 426);
+        assert(Wide_SlideOffset(-426, 0) == 0);
+        // the player stays on a screen 256 + 2 * 85 wide: x -85..340
+        assert(Wide_SlideKeep(0, 100, 256, 85) == 0);
+        assert(Wide_SlideKeep(0, 400, 256, 85) == 400 - 340);
+        assert(Wide_SlideKeep(0, -100, 256, 85) == -100 + 85);
+        // the same map rows only
+        assert(Wide_SlideRows(3, 3, 3, 3) && Wide_SlideRows(2, 4, 2, 4));
+        assert(!Wide_SlideRows(3, 3, 2, 3) && !Wide_SlideRows(2, 3, 3, 3));
+        // the darkening comes in: none at the start, all of it at the end
+        assert(Wide_SlideDark(255, 256) == 0 && Wide_SlideDark(255, 0) == 255);
+        assert(Wide_SlideDark(200, 128) == 100);
+    }
+
     width_generation();
     view_rule();
     edge_rows();
