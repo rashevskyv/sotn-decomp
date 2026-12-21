@@ -111,7 +111,7 @@ px + scroll. A **tile** is 16 px: `tx = roomX >> 4`. A **map cell** is one
 | `castle()` | `{stages: [[id, name]], rooms: [[stage, room, left, top, right, bottom]]}`: the room table of the castle map. |
 | `warp(stage, room, cx, cy)` | Warp. `stage`: a name (`"NO1"`) or a number. `room`: the room number of `castle()`. No `cx, cy`: the bottom left cell. Returns `{ok, error}`. |
 | `reloadRoom()` | Loads the room again at the same place. |
-| `ini.list()` / `ini.get(key)` / `ini.set(key, value)` | Every numeric key of `sotn.ini` with value, range, value names and help. `set` acts at once, as the port menu. `value`: a number or a value name. |
+| `ini.list()` / `ini.get(key)` / `ini.set(key, value)` | Every numeric key of `sotn.ini` with value, range, value names and help. `set` writes the value and saves. The game reads most keys each frame, so the change shows at once (checked: `room_fill`, `aspect`). A key that the port menu applies with its own code (`fullscreen`, `language`) can need a room reload or a restart. `value`: a number or a value name. |
 | `cheat(name, on)` | `refill`, `invincible`, `walls`, `items`, `map`. |
 | `ent.list()` | Live entities: `slot, id, x, y` (screen px), `rx, ry` (room px), `params, hp, step, hit, ...`. |
 | `ent.move(slot, x, y)` | Moves an entity (slot 0: the player). Undo: `undo()`. |
@@ -214,8 +214,8 @@ Format `sotn-room-patch`, version 1:
 - A `tiles` row: `[stage, layer, bg, tx, ty, tile, was]`. `stage` is the stage
   number, `layer` the room layer number of `state().layer`, `was` the stock
   tile. A cell that does not hold `was` is left alone.
-- **Every build loads `room_patch.json`** from the folder of `sotn.ini`
-  (src/pc/room_patch.c) and applies the `tiles` rows when the room loads. To
+- **Every build loads `room_patch.json`** from the game's working folder,
+  the folder that holds `apron/` (src/pc/room_patch.c), and applies the `tiles` rows when the room loads. To
   make a browser edit permanent, copy the exported file to that name.
 - `entities` rows are a record of the moves (room px). No build applies them
   yet: entity places live in the stage layout tables.
@@ -225,8 +225,8 @@ Format `sotn-room-patch`, version 1:
 
 ## The page
 
-- **Bar**: Pause (F6), Step (F7), Fullscreen, Screenshot, Annotate (F8), Undo
-  edit, Panel.
+- **Bar**: Pause (Alt+1), Step (Alt+2), Fullscreen, Screenshot, Annotate
+  (Alt+3), Undo edit, Panel. The game keeps its own keys, the F keys included.
 - **Settings**: the rows of the port menu (`data/menu/menu_default.json`) that
   are `sotn.ini` keys, as sliders and lists, then all other keys.
 - **Map**: the castle map of the room table. Click a cell to warp.
@@ -239,9 +239,13 @@ Format `sotn-room-patch`, version 1:
   picture first.
 
 The developer castle map of the branch `castlemap` (F2 in the game, see
-docs/CASTLEMAP.md there) is game code. After a merge it is in the browser
-build with no extra work: `await webdev.key('F2')` opens it. The Map tab and
-that map use the same room table and the same warp function (`Cheat_Warp`).
+docs/CASTLEMAP.md there) is the teleport map of the port menu in a developer
+mode. It is game code: after a merge it is in the browser build with no extra
+work, and `await webdev.key('F2')` sends its key. That call was not tried: the
+branch is not merged here. Key events reach the game by their
+`KeyboardEvent.code` (checked with `KeyX`, `ArrowRight`, `Enter`). The Map tab
+and that map read the same room list (`g_CastleRooms`) and warp with the same
+function (`Cheat_Warp`).
 
 ## Notes from the owner to Claude
 
@@ -251,7 +255,7 @@ sequenceDiagram
   participant P as Page
   participant S as serve.py
   participant C as Claude
-  O->>P: Annotate (F8), mark a place, type a note, Send
+  O->>P: Annotate (Alt+3), mark a place, type a note, Send
   P->>S: POST /inbox {json, png}
   S->>S: research/web/inbox/<time>.json + .png
   C->>P: webdev.annotations.take()
@@ -261,7 +265,7 @@ sequenceDiagram
   P->>O: green pin, the answer in the Notes tab
 ```
 
-1. The owner presses **Annotate** (F8, or the pad button of the Pad tab).
+1. The owner presses **Annotate** (Alt+3, or the pad button of the Pad tab).
    A click marks a spot. A drag draws a freehand line. With Shift, or the box
    in the Notes tab, a drag draws a rectangle.
 2. The game pauses. The page shows what is under the mark. The owner types the
@@ -307,5 +311,9 @@ numbers are settings of the Pad tab.
   needs data from the room layout can misbehave.
 - The bg layer paint assumes that the bg layer scrolls with the fg layer.
 - Saves and `sotn.ini` are lost at a page reload.
+- The room table itself is read-only (`castle()`); `ini.set` and `ent.delete`
+  have no undo.
+- The log shows one `KernelInit` error at the start: the build has no threads.
+  It is harmless.
 - The old editor pages (`/editor/`, tools/editor) are served, but their
   requests are not wired to the bridge. `webdev.http` reaches the same routes.

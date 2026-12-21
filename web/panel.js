@@ -503,7 +503,7 @@ const notes = [];
     }));
     $('#tab-notes').replaceChildren(
       el('p', { className: 'hint', textContent:
-        'Annotate (F8): mark a place on the picture, type what to change, Send. Claude reads the notes and answers here.' }),
+        'Annotate (Alt+3): mark a place on the picture, type what to change, Send. Claude reads the notes and answers here.' }),
       el('label', {}, el('input', { type: 'checkbox', id: 'annot-rect', checked: rect,
         onchange: (e) => { rect = e.target.checked; } }), ' rectangle (or hold Shift); off: freehand'),
       ...notes.slice().reverse().map((n) => el('div', { className: 'note ' + n.status },
@@ -696,10 +696,10 @@ $('#b-undo').onclick = async () => {
   if (r <= 0) { status(r ? 'That edit belongs to another room: go there first.' : 'Nothing to undo.'); }
 };
 $('#b-panel').onclick = () => document.body.classList.toggle('nopanel');
-// F keys: the game owns the letters
+// Alt+1, 2, 3: the game owns the letters and the F keys
 window.addEventListener('keydown', (e) => {
-  const map = { F6: pauseToggle, F7: () => $('#b-step').onclick(), F8: () => setTool('annot') };
-  if (map[e.key]) { e.preventDefault(); e.stopPropagation(); map[e.key](); }
+  const map = { Digit1: pauseToggle, Digit2: () => $('#b-step').onclick(), Digit3: () => setTool('annot') };
+  if (e.altKey && map[e.code]) { e.preventDefault(); e.stopPropagation(); map[e.code](); }
 }, true);
 // typing in the page must not reach the game
 for (const type of ['keydown', 'keyup', 'keypress']) {
