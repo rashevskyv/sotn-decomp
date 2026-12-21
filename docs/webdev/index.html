@@ -553,7 +553,7 @@ flock ~/sotn/.heavy.lock ninja -C build/web</pre></div>
 })()</pre></div></div>
   </div>
   <h3 style="margin-top:20px" data-uk="Файл патча кімнати">The room patch file</h3>
-  <p>Format <code>sotn-room-patch</code>, version 1. A <code>tiles</code> row is <code>[stage, layer, bg, tx, ty, tile, was]</code>. Per <code>docs/WEBDEV.md</code>, every build loads <code>room_patch.json</code> from the game's working folder and applies the <code>tiles</code> rows when the room loads; this page did not try that file. <code>entities</code> rows are a record only.</p>
+  <p>Format <code>sotn-room-patch</code>, version 1 when this page was made (now version 2 with entity rows that the builds apply: <code>docs/WEBDEV_TRANSFER.md</code>). A <code>tiles</code> row is <code>[stage, layer, bg, tx, ty, tile, was]</code>. Per <code>docs/WEBDEV.md</code>, every build loads <code>room_patch.json</code> from the game's working folder and applies the <code>tiles</code> rows when the room loads; this page did not try that file. <code>entities</code> rows are a record only.</p>
   <div class="code"><button>Copy</button><pre><span class="c">// exported in this session by webdev.patch.export()</span>
 {"format": "sotn-room-patch", "version": 1,
  "tiles": [[1, 10, 0, 1, 22, 1089, 906], [1, 10, 0, 2, 22, 1089, 1159],

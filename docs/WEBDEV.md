@@ -205,31 +205,43 @@ The page draws a line from the old place to the new place and lights the
 ```js
 (async () => {
   const r = await webdev.patch.export();
-  return { file: r.file, tiles: r.patch.tiles.length, moves: r.patch.entities.length };
+  return { ok: r.ok, file: r.file, stageFiles: r.stageFiles,
+    tiles: r.patch.tiles.length, entityRows: r.patch.entities.length };
 })()
 ```
 
-The file lands in `D:\git\dev\sotn-native\research\web\patches\<time>.json`.
+The files land in `D:\git\dev\sotn-native\research\web\patches\`:
+`<time>.json` with every row (a `room_patch.json`) and `<time>-<stage>.json`
+for each stage (for `tools/gen_room_patch.py --add`). The dev server checks
+the format and answers `ok: false` with the fault for a bad patch.
 
 ## The room patch file
 
-Format `sotn-room-patch`, version 1:
+Format `sotn-room-patch`, version 2. docs/WEBDEV_TRANSFER.md has the full
+format and the way of a patch into the game that ships.
 
 ```json
-{"format": "sotn-room-patch", "version": 1,
+{"format": "sotn-room-patch", "version": 2,
  "tiles": [[1, 10, 0, 10, 22, 1186, 1167]],
- "entities": [{"stage": 1, "name": "NO1", "layer": 10, "id": 1, "params": 20481,
-               "from": [192, 303], "to": [222, 283]}]}
+ "entities": [[1, 10, 0, 1, 20481, 192, 303, 222, 283]]}
 ```
 
 - A `tiles` row: `[stage, layer, bg, tx, ty, tile, was]`. `stage` is the stage
   number, `layer` the room layer number of `state().layer`, `was` the stock
   tile. A cell that does not hold `was` is left alone.
+- An `entities` row: `[stage, layer, op, id, params, x, y, nx, ny]`. `op` 0
+  moves the entry `(id, params, x, y)` of the room's entity list to `nx, ny`
+  (room px), 1 adds a copy of it there, 2 deletes it.
 - **Every build loads `room_patch.json`** from the game's working folder,
-  the folder that holds `apron/` (src/pc/room_patch.c), and applies the `tiles` rows when the room loads. To
-  make a browser edit permanent, copy the exported file to that name.
-- `entities` rows are a record of the moves (room px). No build applies them
-  yet: entity places live in the stage layout tables.
+  the folder that holds `apron/` (src/pc/room_patch.c), and applies the rows when the room loads. To
+  keep a browser edit on one machine, copy the exported file to that name.
+- **Every build also carries the approved patches** of `data/patches/`
+  (`sotn.ini` key `room_patch_builtin`). The rows of `room_patch.json` and of
+  the page apply on top of them. `patch.get()` and the export hold only the
+  rows of the page.
+- `ent.move`, `ent.clone` and `ent.delete` keep a row for an entity that a
+  list entry made. The live entity changes at once; the list changes at the
+  next load of the room (`reloadRoom()`). `ent.spawn` keeps no row.
 - A stitched room (`room_stitch`) takes no tile edits.
 - **Order at room load** (`Apron_OnRoomLayer`, apron.c): first the apron grid is built
   (graphics around the room, never inside it), then the room patch writes the layer
@@ -237,8 +249,8 @@ Format `sotn-room-patch`, version 1:
 - The file is read once at boot (after the INI), not at the first room. Rows out of
   range (`layer` < 0, tile or `was` over 65535, `tx`/`ty` over 32767) are dropped, at
   most 4096 rows are kept. `webdev.patch.load` first takes back the old patch.
-- A replay carries the patch: its edits join the mod fingerprint only when there are
-  any, so older recordings keep their hash.
+- A replay carries the patch: its rows (tiles and entities, built-in rows included)
+  join the mod fingerprint only when there are any, so older recordings keep their hash.
 - `webdev.ent.spawn` accepts an id only up to the highest id of a live stage entity
   (the stage tables have no length symbol).
 - The apron patch (`apron/<STAGE>.txt`, graphics around a room) is another
@@ -318,7 +330,8 @@ await webdev.annotations.resolve(1, 'Moved the candle 16 px left.')
 
 Without a page, read the `.json` files of the inbox folder directly. A change
 that must stay goes into the source or into a patch file; the bridge change
-lives until the page reloads.
+lives until the page reloads. docs/WEBDEV_TRANSFER.md names the channel for
+each kind of change.
 
 **Controller cursor** (Pad tab): the toggle button (default: left stick
 press) shows a pointer and pauses the game. The left stick moves the pointer,
