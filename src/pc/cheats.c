@@ -336,13 +336,15 @@ void Cheat_OnFrame(void) {
     // a cheat in the open L3+R3 menu is only a choice: it acts, and marks the
     // save, after the menu closes
     const bool menu = PortMenu_IsOpen();
-    // room_stitch changed in the menu: once, in play after the menu closes
+    // room_stitch changed in the menu: once, in play after the menu closes.
+    // 2 (the scan, a test) is ini-only: the menu row cycles through it, but
+    // it never reloads the stage; it waits for the next stage load
     static int stitchAsk;
     const bool stitchReload = Wide_StitchReload(
         &stitchAsk, menu,
         g_GameState == Game_Play && g_GameStep == Play_Default &&
             g_GameEngineStep == Engine_Normal,
-        g_RoomStitch, g_RoomStitchUsed);
+        g_RoomStitch == 2 ? g_RoomStitchUsed : g_RoomStitch, g_RoomStitchUsed);
 
     // latch an off seen in the open menu: on again fills again after the close
     lastItems &= !!g_Cheat.items;
@@ -378,10 +380,12 @@ void Cheat_OnFrame(void) {
         return;
     }
     RematchWatch();
-    if (Wide_RoomRebuildPending() && Cheat_ReloadLastRoom()) {
+    // both pending: the stage reload wins, it rebuilds the room too (the
+    // stitch flag is consumed by Wide_StitchReload, a rebuild first lost it)
+    if (stitchReload && ReloadRoom(true)) {
         return;
     }
-    if (stitchReload && ReloadRoom(true)) {
+    if (Wide_RoomRebuildPending() && Cheat_ReloadLastRoom()) {
         return;
     }
     {

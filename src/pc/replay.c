@@ -211,6 +211,12 @@ static u32 ModFingerprint(void) {
     if (g_Cheat.maxLevel) { // only when on: older recordings keep their hash
         hash = (hash ^ 0x4C564Cu) * 16777619u;
     }
+    if (g_RoomStitch) { // the pair list and the merge algorithm
+        hash = (hash ^ RoomStitch_Fingerprint()) * 16777619u;
+    }
+    if (g_SkipCdRooms) { // 'skip wait v2': the rule of the skipped CD wait
+        hash = (hash ^ 0x534B5732u) * 16777619u;
+    }
     return hash;
 }
 

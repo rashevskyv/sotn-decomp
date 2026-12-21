@@ -10,6 +10,8 @@
 // Build: cmake --build <build> --target room_stitch_test
 // Run:   room_stitch_test src/dra/5087C.c assets/st
 //                         [build/<x>/saturn_stitches/assets]
+// With --offline alone: only the tests that need no extracted data (the pair
+// list parser, the fingerprint, ArrivalDx, the graphics bank overlap).
 // With --json FILE first: also write every room and every pair with its
 // check result (tools/stitch_editor/build_page.py --scan reads it).
 #define _DEFAULT_SOURCE
@@ -338,7 +340,7 @@ static GfxBank** HeaderBanks(const char* dir) {
             b[nb - 1].bank->kind = GFX_BANK_COMPRESSED;
         } else if (sscanf(line, " GFX_ENTRY(%i, %i, %i, %i,", &x, &y, &w,
                           &h) == 4) {
-            b[nb - 1].bank->entries[k].xy = (u_long*)(uintptr_t)(x | y << 16);
+            b[nb - 1].bank->entries[k].xy = (u_long*)(uintptr_t)(x << 16 | y); // Rect: x = xy >> 16
             b[nb - 1].bank->entries[k++].wh =
                 (u_long*)(uintptr_t)(h | w << 16);
             b[nb - 1].bank->entries[k].xy = (u_long*)(uintptr_t)0xFFFFFFFF;
@@ -422,11 +424,45 @@ static void Add(Tally* t, const char* why) {
 static bool HasRecord(const u16* list, const u16* rec, s32 dx) {
     const u16* p;
     for (p = list + REC; p[0] != 0xFFFF; p += REC) {
-        if (p[0] == (u16)(rec[0] + dx) && p[1] == rec[1] && p[4] == rec[4]) {
+        if (p[0] == (u16)(rec[0] + dx) && p[1] == rec[1] && p[2] == rec[2] &&
+            p[4] == rec[4]) {
             return true;
         }
     }
     return false;
+}
+
+static int BandOf(int slot) {
+    int k;
+    for (k = 0; k < BANDS; k++) {
+        if (slot >= s_Bands[k].lo && slot <= s_Bands[k].hi) {
+            return k;
+        }
+    }
+    return -1;
+}
+
+// how many records of the list are rec moved by dx
+static int KeyN(const u16* list, const u16* rec, s32 dx) {
+    const u16* p;
+    int n = 0;
+    for (p = list + REC; p[0] != 0xFFFF; p += REC) {
+        n += p[0] == (u16)(rec[0] + dx) && p[1] == rec[1] && p[2] == rec[2] &&
+             p[4] == rec[4];
+    }
+    return n;
+}
+
+// the slot of the merged record of rec (a B record moved by dx), or -1
+static int NewSlot(const u16* list, const u16* rec, s32 dx) {
+    const u16* p;
+    for (p = list + REC; p[0] != 0xFFFF; p += REC) {
+        if (p[0] == (u16)(rec[0] + dx) && p[1] == rec[1] && p[2] == rec[2] &&
+            p[4] == rec[4]) {
+            return p[3] & 0xFF;
+        }
+    }
+    return -1;
 }
 
 static void CheckMerge(const RoomHeader* orig, const Stitch* s) {
@@ -453,6 +489,30 @@ static void CheckMerge(const RoomHeader* orig, const Stitch* s) {
         for (k = 1; k <= na; k++) {
             assert((ha[k * REC + 3] & 0xFF) != (p[3] & 0xFF));
             assert(!(p[3] >> 8) || (ha[k * REC + 3] >> 8) != (p[3] >> 8));
+        }
+    }
+    // the part slots after a B record (TAIL) are clear of A's slots and of
+    // A's own parts, and the other way round; a B record that moved stays in
+    // its band; B's slots stay apart. Only records with a key of their own
+    // (x, y, id, params) can be followed into the merged list.
+    for (i = 1; i <= nb; i++) {
+        int so = hb[i * REC + 3] & 0xFF, sn, sa;
+        if (KeyN(hb, hb + i * REC, 0) != 1 ||
+            KeyN(s->h, hb + i * REC, s->dx) != 1) {
+            continue;
+        }
+        sn = NewSlot(s->h, hb + i * REC, s->dx);
+        assert(sn >= 0 && BandOf(so) == BandOf(sn));
+        for (k = 1; k <= na; k++) {
+            sa = ha[k * REC + 3] & 0xFF;
+            assert(sn + TAIL < sa || sa + TAIL < sn);
+        }
+        for (k = i + 1; k <= nb; k++) {
+            if ((hb[k * REC + 3] & 0xFF) != so &&
+                KeyN(hb, hb + k * REC, 0) == 1 &&
+                KeyN(s->h, hb + k * REC, s->dx) == 1) {
+                assert(NewSlot(s->h, hb + k * REC, s->dx) != sn);
+            }
         }
     }
     assert(s->fg.rect.left == orig[s->a].left &&
@@ -739,6 +799,111 @@ static void ParserTests(void) {
     assert(s_ListCount == MAX_LIST);
 }
 
+// the replay fingerprint follows the list: the file, the version, the mode
+static void FingerprintTests(void) {
+    char file[64];
+    u32 h0, h1, h2;
+    snprintf(file, sizeof(file), "/tmp/stitch_fp_test_%d.json", (int)getpid());
+    s_PairsPath = file;
+    g_RoomStitch = 1;
+    WriteFile(file, "[{\"stage\":\"cat\",\"a\":13,\"b\":14}]");
+    s_Quiet = 1;
+    LoadList();
+    h0 = RoomStitch_Fingerprint();
+    LoadList();
+    assert(RoomStitch_Fingerprint() == h0); // the same file, the same value
+    WriteFile(file, "[{\"stage\":\"cat\",\"a\":13,\"b\":14,"
+                    "\"enabled\":false}]");
+    LoadList();
+    h1 = RoomStitch_Fingerprint();
+    WriteFile(file, "[{\"stage\":\"cat\",\"a\":12,\"b\":13}]");
+    LoadList();
+    h2 = RoomStitch_Fingerprint();
+    assert(h1 != h0 && h2 != h0 && h2 != h1);
+    g_RoomStitch = 2; // the scan has no list
+    assert(RoomStitch_Fingerprint() != h0);
+    LoadList();
+    assert(RoomStitch_Fingerprint() == RoomStitch_Fingerprint());
+    remove(file);
+    s_PairsPath = "stitch_pairs.json";
+    s_Quiet = 0;
+    g_RoomStitch = 2;
+}
+
+// the arrival x after a teleport: into B (normal castle) +dx, into A of the
+// inverted castle -wb, else 0
+static void ArrivalTests(void) {
+    s_Count = 1;
+    s_St[0].a = 3;
+    s_St[0].b = 4;
+    s_St[0].dx = 512;
+    s_St[0].wb = 256;
+    assert(RoomStitch_ArrivalDx(4, 0) == 512);
+    assert(RoomStitch_ArrivalDx(3, 0) == 0);
+    assert(RoomStitch_ArrivalDx(3, 1) == -256);
+    assert(RoomStitch_ArrivalDx(4, 1) == 0);
+    assert(RoomStitch_ArrivalDx(9, 0) == 0 && RoomStitch_ArrivalDx(9, 1) == 0);
+    s_Count = 0;
+    assert(RoomStitch_ArrivalDx(4, 0) == 0 && RoomStitch_ArrivalDx(3, 1) == 0);
+}
+
+typedef struct {
+    GfxBankKind kind;
+    GfxEntry e[4];
+} TestBank;
+
+static void SetUp(GfxEntry* e, u32 x, u32 y, u32 w, u32 h, const void* data) {
+    e->xy = (u_long*)(uintptr_t)(x << 16 | y); // Rect: x = xy >> 16
+    e->wh = (u_long*)(uintptr_t)(h | w << 16);
+    e->data = (u_long*)data;
+}
+
+// the rectangle of an upload in 16 bit VRAM words, and the overlap of banks
+static void BankTests(void) {
+    static const char d1[] = "one", d2[] = "two";
+    TestBank a = {GFX_BANK_4BPP}, b = {GFX_BANK_4BPP};
+    s32 r[4];
+    int i;
+
+    for (i = 1; i < 4; i++) { // the end marks
+        a.e[i].xy = b.e[i].xy = (u_long*)(uintptr_t)0xFFFFFFFF;
+    }
+    // width shifts: 4 bpp w/4, 8 bpp w/2, 16 bpp w
+    SetUp(&a.e[0], 10, 20, 64, 8, d1);
+    Rect((GfxBank*)&a, &a.e[0], r);
+    assert(r[0] == 10 && r[1] == 20 && r[2] == 26 && r[3] == 28);
+    a.kind = GFX_BANK_8BPP;
+    Rect((GfxBank*)&a, &a.e[0], r);
+    assert(r[2] == 42 && r[3] == 28);
+    a.kind = GFX_BANK_16BPP;
+    Rect((GfxBank*)&a, &a.e[0], r);
+    assert(r[2] == 74 && r[3] == 28);
+
+    // [10,26) x [20,28) against 4 bpp B: touching apart, one word in: overlap
+    a.kind = GFX_BANK_4BPP;
+    SetUp(&b.e[0], 26, 20, 64, 8, d2);
+    assert(BanksApart((GfxBank*)&a, (GfxBank*)&b));
+    SetUp(&b.e[0], 25, 20, 64, 8, d2);
+    assert(!BanksApart((GfxBank*)&a, (GfxBank*)&b));
+    SetUp(&b.e[0], 10, 28, 64, 8, d2); // below: apart
+    assert(BanksApart((GfxBank*)&a, (GfxBank*)&b));
+    // the same upload in both banks is no overlap
+    SetUp(&b.e[0], 10, 20, 64, 8, d1);
+    assert(BanksApart((GfxBank*)&a, (GfxBank*)&b));
+    SetUp(&b.e[0], 10, 20, 64, 8, d2); // same place, other data
+    assert(!BanksApart((GfxBank*)&a, (GfxBank*)&b));
+    // identical entries skipped, one overlapping pair in the lists
+    SetUp(&a.e[0], 10, 20, 64, 8, d1);
+    SetUp(&a.e[1], 100, 100, 16, 16, d1);
+    SetUp(&b.e[0], 10, 20, 64, 8, d1);
+    SetUp(&b.e[1], 200, 200, 16, 16, d2);
+    assert(BanksApart((GfxBank*)&a, (GfxBank*)&b));
+    SetUp(&b.e[2], 108, 100, 16, 16, d2); // 4 bpp: [108,112) hits [100,104)? no
+    assert(BanksApart((GfxBank*)&a, (GfxBank*)&b));
+    SetUp(&b.e[2], 102, 110, 16, 16, d2); // [102,106) x [110,126): hit
+    assert(!BanksApart((GfxBank*)&a, (GfxBank*)&b));
+}
+
 // The modes on real tables: no3 5+6 is the built-in pair, cat 13+14 passes
 // the checks, rlib 12+11 and 11+10 share room 11.
 static void ModeTests(const char* st) {
@@ -807,8 +972,20 @@ static void ModeTests(const char* st) {
     s_Mode = 2;
 }
 
+static void OfflineTests(void) {
+    ParserTests();
+    FingerprintTests();
+    ArrivalTests();
+    BankTests();
+    printf("pair list, fingerprint, arrival, banks: ok\n");
+}
+
 int main(int argc, char** argv) {
     int i;
+    if (argc == 2 && !strcmp(argv[1], "--offline")) {
+        OfflineTests();
+        return 0;
+    }
     if (argc > 2 && !strcmp(argv[1], "--json")) {
         assert((s_Json = fopen(argv[2], "w")));
         fprintf(s_Json, "[");
@@ -839,8 +1016,8 @@ int main(int argc, char** argv) {
     Run(argc, argv);
     printf("\nwith every boss defeated: %d pairs merged, %d skipped\n",
            s_Merged, s_Skipped);
-    ParserTests();
     ModeTests(argv[2]);
-    printf("pair list: parser and modes ok\n");
+    OfflineTests();
+    printf("pair list: modes ok\n");
     return 0;
 }
