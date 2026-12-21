@@ -320,6 +320,25 @@ const PAD = { l2: 1, r2: 2, l1: 4, r1: 8, triangle: 16, circle: 32, cross: 64,
   right: 8192, down: 16384, left: 32768 };
 webdev.PAD = PAD;
 
+// --- controllers: a device with no standard mapping gets 6 axes for SDL ---
+// sotnLib.pad.sdl (web/lib.js) has the reason. rawPads is the browser's own
+// list; a test puts its script devices there.
+const browserPads = navigator.getGamepads ? navigator.getGamepads.bind(navigator) : () => [];
+webdev.rawPads = () => [...browserPads()];
+// webdev.hiddenButtons: the buttons of the toggle of the pad cursor (panel.js),
+// not pressed for the game while they are held
+webdev.hiddenButtons = [];
+navigator.getGamepads = () => webdev.rawPads().map((p) => sotnLib.pad.mask(sotnLib.pad.sdl(p), webdev.hiddenButtons));
+for (const type of ['gamepadconnected', 'gamepaddisconnected']) {
+  window.addEventListener(type, (e) => {
+    const fixed = sotnLib.pad.sdl(e.gamepad);
+    if (fixed !== e.gamepad) { // SDL gets the event again, with the fixed device
+      e.stopImmediatePropagation();
+      window.dispatchEvent(Object.assign(new Event(type), { gamepad: fixed }));
+    }
+  }, true);
+}
+
 // --- boot: list the data files as empty nodes, then start the program ---
 (async () => {
   const status = document.getElementById('status');

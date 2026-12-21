@@ -59,13 +59,26 @@ static void PutString(const char* s) {
 }
 
 // --- sotn.ini keys, live -------------------------------------------------
-#define KEY_NUMBER(key, target, def, min, max, rule, save, desc) {#key, desc},
-#define KEY_CHOICE(key, target, def, rule, desc, ...) {#key, desc},
+#define KEY_NUMBER(key, target, def, min, max, rule, save, desc) {#key, desc, def},
+#define KEY_CHOICE(key, target, def, rule, desc, ...) {#key, desc, def},
 #define KEY_SKIP(...)
 static const struct {
     const char* key;
     const char* desc;
+    int def;
 } s_keys[] = {PORT_INI_KEYS(KEY_NUMBER, KEY_CHOICE, KEY_SKIP, KEY_SKIP)};
+
+// PortIni_Find gives a choice key min 0; a choice whose default is below it
+// (buttons: -1, auto) takes the default as its minimum.
+static int KeyMin(const char* key, const PortIniMenuKey* k) {
+    int i;
+    for (i = 0; k->names && i < LEN(s_keys); i++) {
+        if (!strcmp(s_keys[i].key, key) && s_keys[i].def < k->min) {
+            return s_keys[i].def;
+        }
+    }
+    return k->min;
+}
 
 // [{"key":..,"value":..,"min":..,"max":..,"names":[..]|null,"help":..}]
 EMSCRIPTEN_KEEPALIVE const char* Web_IniJson(void) {
@@ -78,7 +91,7 @@ EMSCRIPTEN_KEEPALIVE const char* Web_IniJson(void) {
             continue;
         }
         Putf("%s{\"key\":\"%s\",\"value\":%d,\"min\":%d,\"max\":%d,\"names\":",
-             n++ ? "," : "", s_keys[i].key, *k.number, k.min, k.max);
+             n++ ? "," : "", s_keys[i].key, *k.number, KeyMin(s_keys[i].key, &k), k.max);
         if (k.names) {
             for (j = 0; j <= k.max; j++) {
                 Putf(j ? "," : "[");
@@ -101,10 +114,12 @@ EMSCRIPTEN_KEEPALIVE const char* Web_IniJson(void) {
 // or start (docs/INI.md).
 EMSCRIPTEN_KEEPALIVE int Web_IniSet(const char* key, int value) {
     PortIniMenuKey k;
+    int min;
     if (!PortIni_Find(key, &k) || !k.number) {
         return INT_MIN;
     }
-    *k.number = value < k.min ? k.min : value > k.max ? k.max : value;
+    min = KeyMin(key, &k);
+    *k.number = value < min ? min : value > k.max ? k.max : value;
     PortIni_Save();
     return *k.number;
 }

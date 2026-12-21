@@ -260,16 +260,61 @@ format and the way of a patch into the game that ships.
 
 - **Bar**: Pause (Alt+1), Step (Alt+2), Fullscreen, Screenshot, Annotate
   (Alt+3), Undo edit, Panel. The game keeps its own keys, the F keys included.
-- **Settings**: the rows of the port menu (`data/menu/menu_default.json`) that
-  are `sotn.ini` keys, as sliders and lists, then all other keys.
-- **Map**: the castle map of the room table. Click a cell to warp.
+- **Settings**: every numeric `sotn.ini` key, in the groups of the port menu
+  pages (see "The Settings tab" below).
+- **Map**: the castle map of the room table. Click a cell to warp. The wheel
+  zooms about the pointer, a drag moves the map, the buttons − and + zoom
+  about the centre, **Fit** shows the whole castle. The view stays for the
+  browser tab (`sessionStorage`). `webdev.mapView.get()` reads it. The F2
+  map of the game takes the wheel too (checked in the browser build).
 - **Tiles**: the tile set of the room. Choose a tile, press Paint, draw on the
   game picture. Pick takes a tile from the picture. Export changes writes the
   patch file.
 - **Entities**: the live list. Select a row; Move, Clone, Delete, Spawn.
-- **Pad**: the controller cursor and the input recorder.
+- **Pad**: the controller status, the controller cursor and the input recorder.
 - Keyboard and controller go to the game as in the PC build. Click the
   picture first.
+
+### The Settings tab
+
+| Part | What it does |
+|---|---|
+| Groups | The pages of the port menu in its order: Display, Language and sound, Controls, Improvements, Cheats, Developer and the pages below it. A key with no menu page is in the group that `web/settings_hints.json` names, or in **Other**. Click a group title to fold it. Developer groups start folded and have a mark. |
+| Row | Label, key name, control, value, default, **reset**, one hint. A toggle for a 0/1 key, a list with the value names, a slider with range, step and unit. |
+| Language | `uk` (default) or `en`. The choice stays in `localStorage`. |
+| Search | Reads the key, both labels and both hints. |
+| Reload mark | `room`: the key acts after a room reload; the row has the button. `stage`: at the next stage load. `start`: at the next start (the page loses `sotn.ini` at a reload, so the key does not act here). Marked: the menu rows with `restart`, and the keys whose description in `src/pc/ini_keys.h` says so (`web/settings_hints.json`). |
+| Default | The value at page load. The page starts with no `sotn.ini`. |
+
+The data is `web/settings_data.json`. `node tools/web/gen_settings.js` makes it
+from `src/pc/ini_keys.h` (keys, English hints), `data/menu/menu_default.json`
+(pages, rows, steps), `tools/lang/uk/menu.json` and `ua_port.json` (Ukrainian)
+and `web/settings_hints.json` (hand-kept labels and hints of the keys with no
+menu row). After a change of a key or a menu row, run the generator. The test
+`python3 tools/test/run.py offline -k web_panel` fails when the file is stale,
+when a key is in no group, or when a label or a hint is missing.
+
+### Controller
+
+The game reads the controller through SDL, as the PC build does (the same
+button map, `sotn.ini` bindings). The **Pad** tab shows what each layer sees:
+
+| Line | Source |
+|---|---|
+| `#0 <name> [standard, 17 buttons] down: 0 14 axes: …` | The browser (`navigator.getGamepads()`, before the page filter). |
+| `SDL: connected <name>` | The last SDL line of the log. |
+| `Game pad word: 0x40 south` | The PS1 pad word of the frame. The face buttons have the name of their place. |
+| `Game: PAUSED, cursor ON` | The page. |
+
+- A browser shows a controller only after a button press while the page has
+  the focus. With no controller the tab says so.
+- A device with no `standard` mapping and fewer than 6 axes made SDL read L2
+  and R2 as held (test devices with 4 to 12 buttons). The page gives such a
+  device to SDL with 6 axes at rest; then the pad word is clean.
+- The Pause button of the bar lights for every pause, also for a pause by
+  the controller cursor.
+- Checked with a script device only (`webdev.rawPads = () => [device]`, then a
+  `gamepadconnected` event). No real controller was used.
 
 The developer castle map (F2 in the game, see docs/CASTLEMAP.md; merged in
 switch 0.8.308) is the teleport map of the port menu in a developer mode. It
@@ -333,14 +378,19 @@ that must stay goes into the source or into a patch file; the bridge change
 lives until the page reloads. docs/WEBDEV_TRANSFER.md names the channel for
 each kind of change.
 
-**Controller cursor** (Pad tab): the toggle button (default: left stick
-press) shows a pointer and pauses the game. The left stick moves the pointer,
+**Controller cursor** (Pad tab): the toggle (default: buttons 8 and 9, the
+two small middle buttons, pressed together) shows a pointer and pauses the
+game; the bar says so. One button as the toggle (it was the left stick press)
+paused the game by accident, also with the port menu buttons (both stick
+presses). The game also gets the two toggle buttons for some frames. The
+left stick moves the pointer,
 the south button clicks, the north button turns Annotate on. The button
 numbers are settings of the Pad tab.
 
 ## Limits
 
 - No sound check was made by ear. The audio device opens (`driver emscripten`).
+- Music is off: the page starts the game with no disc image (`--disk`), so the XA read finds no track (`no track found for sector` in the log).
 - `ent.spawn` starts an entity through the stage's update table. An id that
   needs data from the room layout can misbehave.
 - The bg layer paint assumes that the bg layer scrolls with the fg layer.
