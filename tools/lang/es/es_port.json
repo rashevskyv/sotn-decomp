@@ -479,5 +479,10 @@
  "760": "Prueba de sonido y vibración",
  "761": "Cada altavoz y cada motor por separado.",
  "800": "Servidor FTP",
- "801": "Archivos por FTP, sin contraseña."
+ "801": "Archivos por FTP, sin contraseña.",
+ "810": "Mapa del castillo",
+ "811": "Todas las salas. Clic para ir.",
+ "812": "No existe esa sala",
+ "813": "No durante un combate con jefe",
+ "814": "No durante una grabación o repetición"
 }

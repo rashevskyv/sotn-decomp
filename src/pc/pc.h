@@ -82,6 +82,9 @@ void Wide_RequestRoomRebuild(void);
 bool Wide_RoomRebuildPending(void);
 void Wide_ClearRoomRebuild(void);
 bool Cheat_ReloadLastRoom(void);
+bool Cheat_ReloadLastStage(void);
+bool Cheat_InBossStage(void); // a boss overlay or Dracula's arena (cheats.c)
+void Cheat_WarpStand(void); // after Cheat_Warp: land on a floor (cheats.c)
 bool Cheat_RoomReloadActive(void);
 bool Cheat_StageReloadActive(void);
 void Cheat_StageReloadArrive(void);

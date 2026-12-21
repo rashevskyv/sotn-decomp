@@ -9,6 +9,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include "pc.h"
+#ifndef __SWITCH__ // the developer castle map: the console build has no landing
+#include "castle_map.h"
+#endif
 #include "room_music.h"
 #include "room_stitch.h"
 #include "wide.h"
@@ -45,6 +48,8 @@ int Cheat_Used(void) { return s_CheatUsed || CheatOn(); }
 void Cheat_MarkUsed(void) { s_CheatUsed = 1; }
 // 1: a warp waits for its arrival check, 2: the first player update ran
 static int s_WarpArriving;
+// the warp that arrives lands on a standing spot (Cheat_WarpStand)
+static int s_WarpStand;
 // the hover of a warp into a wall: 0 off, 1 free spot, 2 in a wall
 static int s_Hover;
 static int s_MusicRestart;
@@ -123,6 +128,27 @@ static void LeaveWall(void) {
     }
 }
 
+// The developer castle map (docs/CASTLEMAP.md): the warp just started puts
+// the player on the nearest floor of the room, not in a hover. Room pixels.
+void Cheat_WarpStand(void) { s_WarpStand = 1; }
+#ifndef __SWITCH__
+_Static_assert(CM_FX_SOLID == EFFECT_SOLID && CM_FX_WATER == EFFECT_WATER &&
+                   CM_FX_HURT == EFFECT_HURT,
+               "castle_map.h effect bits");
+// the effect bits of room pixel (x, y)
+static int StandFx(void* ctx, int x, int y) {
+    Collider c;
+    (void)ctx;
+    CheckCollision(
+        x - g_Tilemap.scrollX.i.hi, y - g_Tilemap.scrollY.i.hi, &c, 0);
+    return c.effects;
+}
+static int StandInside(void* ctx, int x, int y) {
+    (void)ctx;
+    return KeepInRoom(&x, &y);
+}
+#endif
+
 #define HOVER_SPEED 3
 
 // RunMainEngine, once a frame at the player update (after it took the
@@ -153,6 +179,18 @@ bool Cheat_WarpHover(void) {
             if (InWall(PLAYER.posX.i.hi, PLAYER.posY.i.hi)) {
                 LeaveWall();
             }
+#ifndef __SWITCH__
+        } else if (s_WarpStand &&
+                   CastleMap_FindSpot(
+                       CastleMap_StandOk,
+                       &(CmStand){StandFx, StandInside, NULL}, ax, ay, 8, 256,
+                       &px, &py)) {
+            // the nearest floor within a screen that is no spikes and no
+            // water; none found: the hover below
+            fprintf(stderr, "[cheat] warp arrival: stand at %d,%d\n", px, py);
+            PLAYER.posX.i.hi = px - g_Tilemap.scrollX.i.hi;
+            PLAYER.posY.i.hi = py - g_Tilemap.scrollY.i.hi;
+#endif
         } else if (InWall(px, py)) {
             PLAYER.posX.i.hi = px;
             PLAYER.posY.i.hi = py;
@@ -162,6 +200,7 @@ bool Cheat_WarpHover(void) {
             s_Hover = 2;
             fprintf(stderr, "[cheat] warp arrival: in a wall, hover\n");
         }
+        s_WarpStand = 0;
     }
     if (!s_Hover) {
         return false;
@@ -372,7 +411,7 @@ void Cheat_OnFrame(void) {
             // game over or title: the next load brings its own record and
             // flags, a restore would write the old save's into it
             s_Rematch.boss = -1;
-            s_Hover = s_WarpArriving = 0;
+            s_Hover = s_WarpArriving = s_WarpStand = 0;
         }
         return;
     }
@@ -727,6 +766,7 @@ static void StartWarp(int stage, int room, int cx, int cy, int check) {
     s_CheatUsed = 1;
     s_Hover = 0;
     s_WarpArriving = check;
+    s_WarpStand = 0;
     D_80097C98 = 0;
     D_8006C374 = 0; // 0x2C would force STAGE_TOP in Engine_Init
     g_GameStep = Play_PrepareNextStage;
@@ -1169,13 +1209,18 @@ static int RoomHasCell(const RoomHeader* r, int cx, int cy) {
            cy >= r->top && cy <= r->bottom;
 }
 
+// A boss overlay or Dracula's arena: they can hold a one-time reward after a
+// win (the room reload and the developer castle map refuse there).
+bool Cheat_InBossStage(void) {
+    return (g_StageId >= STAGE_BO7 && g_StageId <= STAGE_BO0) ||
+           (g_StageId >= STAGE_RBO8 && g_StageId <= STAGE_RBO0) ||
+           g_StageId == STAGE_DRE;
+}
+
 static bool RoomReloadBlockedByBoss(void) {
     int i;
 
-    // Boss overlays and arenas can still hold a one-time reward after a win.
-    if ((g_StageId >= STAGE_BO7 && g_StageId <= STAGE_BO0) ||
-        (g_StageId >= STAGE_RBO8 && g_StageId <= STAGE_RBO0) ||
-        g_StageId == STAGE_DRE) {
+    if (Cheat_InBossStage()) {
         return true;
     }
     for (i = 0; i < g_CheatBossCount; i++) {
@@ -1191,10 +1236,11 @@ static bool RoomReloadBlockedByBoss(void) {
 // save, the status stays. stage: the whole stage loads again, as at a door
 // between stages, and takes sotn.ini room_stitch (the room table, the music
 // from its start); else only the room (the overlay stays loaded).
+extern s32 g_SlideSide; // 4CE2C.c: -1 none, else a room slide runs
 static bool ReloadRoom(bool stage) {
     int px, py;
 
-    if (Cheat_WarpRefusal() || g_GameEngineStep != Engine_Normal ||
+    if (Cheat_WarpRefusal() || g_SlideSide != -1 || g_GameEngineStep != Engine_Normal ||
         PortMenu_IsOpen() || !g_PauseAllowed || g_IsMoviePlaying ||
         g_IsUsingCd || D_80097C98 || stopMusicFlag || RoomMusic_InSaveRoom() ||
         (g_Player.grabState >= GRAB_START &&
@@ -1247,6 +1293,9 @@ static bool ReloadRoom(bool stage) {
 }
 
 bool Cheat_ReloadLastRoom(void) { return ReloadRoom(false); }
+// the same with a stage load: the room table of sotn.ini room_stitch again
+// (room_stitch 2 never reloads the stage, as Cheat_OnFrame: refused)
+bool Cheat_ReloadLastStage(void) { return g_RoomStitch != 2 && ReloadRoom(true); }
 
 // the room reload that keeps the stage overlay (game_handlers.c, 5087C.c)
 bool Cheat_RoomReloadActive(void) {

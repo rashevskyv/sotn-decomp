@@ -66,6 +66,7 @@ extern int Psyz_AudioSwapLR; // PsyZ sdl3_audio.c
 extern int Psyz_AudioBalance; // PsyZ sdl3_audio.c
 extern int Psyz_AudioSfxVolume; // PsyZ psyz_spu.c
 extern int g_AutoRecord;
+extern int g_DevKeys; // port_menu.c
 
 static const char* ini_path;
 static int ini_saw_glitch_ring, ini_saw_input_overlay;
@@ -557,6 +558,7 @@ void PortIni_Load(const char* path) {
     g_RumbleTexture = INI_DEFAULT_rumble_texture;
     g_RumbleBalance = INI_DEFAULT_rumble_balance;
     g_DebugAudioHaptic = INI_DEFAULT_debug_audio_haptic;
+    g_DevKeys = INI_DEFAULT_dev_keys;
     g_InputOverlay = INI_DEFAULT_input_overlay;
     ini_saw_glitch_ring = 0;
     ini_saw_input_overlay = 0;

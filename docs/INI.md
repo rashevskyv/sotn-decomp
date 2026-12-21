@@ -55,6 +55,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `sfx_volume` | int | `100` | 0–100 | Volume of sound effects and voices, voice lines from the disc included, in percent. |
 | `audio_balance` | int | `0` | -50–50 | Output balance in steps of 5. Negative boosts the left output channel, positive the right, up to +6 dB at 50; the other channel is unchanged. Acts after audio_swap_lr. |
 | `debug_audio_haptic` | int | `0` | 0–1 | Show SFX level meters and sound source marks. Only 1 enables them. |
+| `dev_keys` | int | `0` | 0–1 | PC developer keys: F2 castle map, F5 reload the room, Shift+F5 the stage and the room. Only 1 enables them. |
 | `key_l2` | string | `W` | SDL key name or `none` | Keyboard binding for PS l2. |
 | `pad_l2` | string | `lefttrigger` | SDL button name or `none` | Gamepad binding for PS l2. |
 | `key_r2` | string | `E` | SDL key name or `none` | Keyboard binding for PS r2. |

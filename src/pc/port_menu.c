@@ -47,6 +47,10 @@
 #include "ftp_server.h"
 #include "full_map.h"
 #include "pc.h"
+#include "rewind.h"
+#ifndef __SWITCH__
+#include "castle_map.h"
+#endif
 #include "audio_haptic_debug.h"
 #include "haptic.h"
 #include "glitch_ring.h"
@@ -255,6 +259,7 @@ static void ActTwoPress(int it);
 #ifndef __SWITCH__
 static void ValFullscreen(char* line, int it);
 static void ChFullscreen(int it, int dir);
+static void ActCastleMap(int it);
 #endif
 extern int g_SkipCdRooms, g_ShowLoadingText, g_RoomEdgeFade, g_DialogSkip;
 extern int g_HdTextures, g_HdDump, g_HdStats, g_BackgroundInput;
@@ -300,6 +305,10 @@ static const MenuHandler handlers[] = {
      ROLE_CHARACTER},
     // Cross on an action row or on a category row
     {"teleport", NULL, NULL, ActTeleport, 0, ROLE_TELEPORT},
+#ifndef __SWITCH__
+    // the developer castle map (docs/CASTLEMAP.md), also the key F2
+    {"castle_map", NULL, NULL, ActCastleMap, 0, ROLE_TELEPORT},
+#endif
     {"max_level", NULL, NULL, ActNone}, // older files: see ResolveRow
     {"keys", NULL, NULL, ActKeys, 0, ROLE_KEYS},
     {"cheats", NULL, NULL, ActCheats},
@@ -645,6 +654,26 @@ static u8 map_px[2][256][256];
 static s16 cell_own[2][64][64];
 static u8 map_rgb[16][3];
 static int map_built;
+#ifndef __SWITCH__
+// The developer castle map (docs/CASTLEMAP.md, castle_map.h): the teleport
+// map with a colour for each stage, the stitch pairs and the room_edge 3
+// classes over it, a typed room ("no1 10") and a landing on a floor. F2 or
+// the Developer row opens it; TELEPORT of the cheats opens the plain map.
+static int dev_map;
+static int dev_colors = 1;
+static int dev_over = 3;      // bit 0: the stitch pairs, bit 1: room_edge 3
+static int dev_typing;        // 1: the keyboard types dev_text
+static int dev_wait;          // after it: no key is a button until all are up
+extern int g_DevKeys;         // sotn.ini dev_keys: the keys below are live
+static char dev_text[12];
+static u8 dev_tint[2][64][64]; // DrawCastle tints: 3 + a g_CmPalette index
+static char dev_note[48];     // a line on the game screen (F5 refused)
+static int dev_note_timer;
+static const char* DevRefuse(void);
+#define DEV_MAP dev_map
+#else
+#define DEV_MAP 0
+#endif
 void repaintMapTilesOnCastleBlueprint(s32); // 5087C.c
 // the restart help note (ua_port.json, es_port.json)
 enum {
@@ -662,6 +691,9 @@ enum {
     P_W_OTHER_ROOM,
     P_W_STAGE_MISSING,
     P_W_SAME_HERO = 279,
+    P_W_NO_ROOM = 812, // the developer castle map (ua_port.json, es_port.json)
+    P_W_NO_BOSS_WARP,
+    P_W_NO_REPLAY_WARP,
     P_HOVER_LAND = 605,
     P_HOVER_WALL,
 };
@@ -1055,6 +1087,9 @@ static void Close(void) {
     keys_only = 0;
     wait_release = 1;
     exit_armed = NO_ROW;
+#ifndef __SWITCH__
+    dev_map = 0; // the next map opens plain unless F2 or its row opens it
+#endif
 }
 
 // sotn.ini first, then the same quit as the window close: psyz ends the
@@ -1225,7 +1260,10 @@ static const struct {
                  {"not in the prologue", P_W_PROLOGUE},
                  {"pick another room", P_W_OTHER_ROOM},
                  {"that stage is not installed", P_W_STAGE_MISSING},
-                 {"already playing this hero", P_W_SAME_HERO}};
+                 {"already playing this hero", P_W_SAME_HERO},
+                 {"no such room", P_W_NO_ROOM},
+                 {"not in a boss fight", P_W_NO_BOSS_WARP},
+                 {"not while a replay runs", P_W_NO_REPLAY_WARP}};
 
 static void MessageWhy(const char* why) {
     int i;
@@ -1496,11 +1534,22 @@ static void FindOwners(int cx, int cy) {
 }
 
 static void Go(const struct CastleRoom* r) {
-    const char* why = Cheat_Warp(r->stage, r->room, cur_x, cur_y);
+    const char* why = NULL;
+#ifndef __SWITCH__
+    if (dev_map) {
+        why = DevRefuse();
+    }
+#endif
+    if (!why) {
+        why = Cheat_Warp(r->stage, r->room, cur_x, cur_y);
+    }
     if (why) {
         MessageWhy(why);
         page = PAGE_MAP;
     } else {
+        if (DEV_MAP) {
+            Cheat_WarpStand(); // on a floor of the room, not in a hover
+        }
         Close();
     }
 }
@@ -1635,6 +1684,245 @@ static void RoomCell(const struct CastleRoom* r, int* cx, int* cy) {
     *cx = r->left;
     *cy = r->bottom;
 }
+
+#ifndef __SWITCH__
+// ---- the developer castle map (docs/CASTLEMAP.md) ---------------------------
+static void LoadMenu(int force);
+static void ReturnToPlace(void);
+
+static int DevSat(void) {
+#ifdef ENABLE_SATURN_STAGES
+    return Saturn_Installed(); // the "_sat" modules load (stages/overlay.c)
+#else
+    return 0;
+#endif
+}
+
+// The stage id that the rows of table module `label` describe now, or -1:
+// not the module in use, or a stage with no room on the map (ST0, DRE, MAD
+// have a name in g_CastleStages only). The answers are kept by the name of the
+// module (DevBuildTint empties them: the Saturn files can change a run).
+static struct {
+    const char* label;
+    int id;
+} dev_stage[64];
+static int dev_stage_n;
+
+static int DevStage(const char* label) {
+    int i, j, sat = DevSat(), id = -1;
+    for (i = 0; i < dev_stage_n; i++) {
+        if (!strcmp(dev_stage[i].label, label)) {
+            return dev_stage[i].id;
+        }
+    }
+    for (i = 0; i < g_CastleStageCount && id < 0; i++) {
+        if (CastleMap_LabelIs(label, g_CastleStages[i].name, sat)) {
+            for (j = 0; j < g_CastleRoomCount; j++) {
+                if (g_CastleRooms[j].stage == g_CastleStages[i].id) {
+                    id = g_CastleStages[i].id;
+                    break;
+                }
+            }
+            break;
+        }
+    }
+    if (dev_stage_n < LEN(dev_stage)) {
+        dev_stage[dev_stage_n].label = label; // a table literal
+        dev_stage[dev_stage_n++].id = id;
+    }
+    return id;
+}
+
+// The developer map does not warp out of a boss stage (a boss overlay or
+// Dracula's): the fight and its reward are in progress (Cheat_InBossStage, as
+// the room reload). It does not warp while a replay records or plays: the
+// warp changes the game with no logged pad. TELEPORT of the cheats still does.
+static const char* DevRefuse(void) {
+    return Replay_IsActive()      ? "not while a replay runs"
+           : Cheat_InBossStage() ? "not in a boss fight"
+                                 : NULL;
+}
+
+static int DevKind(const struct CastleRoom* r) {
+    return CastleMap_Kind(
+        Castle_StageName(r->stage), DevSat(), r->left, r->top);
+}
+
+// dev_tint: each cell in the colour of the stage of its room, a loading room
+// grey. Once for each open: the tables do not change in a run.
+static void DevBuildTint(void) {
+    const struct CastleRoom* r;
+    int i, x, y, v;
+    memset(dev_tint, 0, sizeof(dev_tint));
+    dev_stage_n = 0;
+    for (i = 0; i < g_CastleRoomCount; i++) {
+        r = &g_CastleRooms[i];
+        v = 3 + (DevKind(r) == CM_LOADING ? CM_COLORS
+                                          : CastleMap_ColorIndex(r->stage));
+        for (y = r->top; y <= r->bottom && y < 64; y++) {
+            for (x = r->left; x <= r->right && x < 64; x++) {
+                if (Owns(r, x, y)) {
+                    dev_tint[(r->stage >> 5) & 1][y][x] = v;
+                }
+            }
+        }
+    }
+}
+
+static void DevNote(const char* s) {
+    snprintf(dev_note, sizeof(dev_note), "%s", s);
+    dev_note_timer = 150;
+    fprintf(stderr, "[devmap] %s\n", s);
+}
+
+static void ActCastleMap(int it) {
+    (void)it;
+    if (g_GameState == Game_Play) { // else grey, as TELEPORT
+        dev_map = 1;
+        dev_typing = 0;
+        map_ready = 0; // on the player's room
+        OpenMap();
+        DevBuildTint();
+    }
+}
+
+// F2: the map from the game, or from any page of the menu; again closes it
+static void DevToggle(void) {
+    if (is_open && page == PAGE_MAP && dev_map) {
+        Close();
+    } else if (g_GameState != Game_Play || drawn <= 0) {
+        DevNote("Castle map: start or load a game first");
+    } else if (!capture && exit_armed == NO_ROW && page != PAGE_HWTEST) {
+        if (!is_open) {
+            LoadMenu(0);
+            is_open = 1;
+            ReturnToPlace();
+        }
+        ActCastleMap(0);
+    }
+}
+
+// Enter on a typed room: "no1 10" is room 10 of NO1, the numbers of the
+// hover line (the game's castle table)
+static void DevGoto(void) {
+    const struct CastleRoom* r = NULL;
+    const char* why = "no such room";
+    char name[8];
+    int room, i, cx, cy;
+    if (CastleMap_ParseGoto(dev_text, name, &room)) {
+        for (i = 0; i < g_CastleRoomCount && !r; i++) {
+            if (g_CastleRooms[i].room == room &&
+                CastleMap_NameEq(
+                    name, Castle_StageName(g_CastleRooms[i].stage))) {
+                r = &g_CastleRooms[i];
+            }
+        }
+    }
+    if (r && !(why = DevRefuse())) {
+        RoomCell(r, &cx, &cy);
+        why = Cheat_Warp(r->stage, r->room, cx, cy);
+    }
+    fprintf(stderr, "[devmap] go \"%s\": %s\n", dev_text, why ? why : "ok");
+    if (why) {
+        MessageWhy(why);
+    } else {
+        Cheat_WarpStand();
+        Close();
+    }
+}
+
+// a key that no PS button uses (the Controls page can bind any key)
+static int KeyFree(int sc) {
+    int i;
+    for (i = 0; i < PSYZ_PAD_BUTTONS; i++) {
+        if (Psyz_PadsMap(PSYZ_INPUT_KEY, i, PSYZ_INPUT_QUERY) == sc) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+// The keys of the developer map, once a frame (PortMenu_Pad). F2: the map.
+// F5: the room again, Shift+F5: with its stage. On the map: F1 the stage
+// colours, F3 the overlays, Tab a typed room (letters, digits, space,
+// Backspace, Enter goes, Tab leaves; Esc is the window's quit key). 1: the
+// keyboard types, so its keys are no buttons this frame.
+static int DevKeys(void) {
+    static bool was[128];
+    bool tap[128];
+    int n, sc, any = 0;
+    size_t len;
+    const bool* k = SDL_GetKeyboardState(&n);
+    const int on_map = is_open && page == PAGE_MAP && dev_map;
+    if (!g_DevKeys || !k || n <= SDL_SCANCODE_RSHIFT || !SDL_GetKeyboardFocus()) {
+        dev_typing = dev_wait = 0;
+        return 0;
+    }
+    for (sc = 0; sc < 128; sc++) {
+        tap[sc] = k[sc] && !was[sc];
+        was[sc] = k[sc];
+        any |= k[sc];
+    }
+    if (!on_map) {
+        dev_typing = 0;
+    }
+    if (dev_typing) {
+        len = strlen(dev_text);
+        for (sc = SDL_SCANCODE_A; sc <= SDL_SCANCODE_SPACE; sc++) {
+            const char c = CastleMap_ScanChar(sc);
+            if (tap[sc] && c && len < sizeof(dev_text) - 1) {
+                dev_text[len++] = c;
+                dev_text[len] = 0;
+            }
+        }
+        if (tap[SDL_SCANCODE_BACKSPACE]) {
+            if (len) {
+                dev_text[len - 1] = 0;
+            } else {
+                dev_typing = 0;
+            }
+        }
+        if (tap[SDL_SCANCODE_RETURN]) {
+            DevGoto();
+            dev_typing = 0;
+        } else if (tap[SDL_SCANCODE_TAB]) {
+            dev_typing = 0;
+        }
+        dev_wait = 1;
+        return 1;
+    }
+    if (dev_wait) { // Enter held after the room: no button press
+        dev_wait = any;
+        return 1;
+    }
+    if (tap[SDL_SCANCODE_F2] && KeyFree(SDL_SCANCODE_F2)) {
+        DevToggle();
+    }
+    if (tap[SDL_SCANCODE_F5] && KeyFree(SDL_SCANCODE_F5) && !is_open &&
+        g_GameState == Game_Play) {
+        const int stage = k[SDL_SCANCODE_LSHIFT] || k[SDL_SCANCODE_RSHIFT];
+        if (Replay_IsActive()) { // the reload changes the game with no logged pad
+            DevNote("F5: not while a replay runs");
+        } else if (stage && g_RoomStitch == 2) { // Auto never reloads the stage
+            DevNote("Shift+F5: not with room_stitch Auto (2)");
+        } else if (!(stage ? Cheat_ReloadLastStage() : Cheat_ReloadLastRoom())) {
+            DevNote("F5: this room cannot load again now");
+        }
+    }
+    if (on_map && tap[SDL_SCANCODE_F1] && KeyFree(SDL_SCANCODE_F1)) {
+        dev_colors ^= 1;
+    }
+    if (on_map && tap[SDL_SCANCODE_F3] && KeyFree(SDL_SCANCODE_F3)) {
+        dev_over = (dev_over + 1) & 3;
+    }
+    if (on_map && tap[SDL_SCANCODE_TAB] && KeyFree(SDL_SCANCODE_TAB)) {
+        dev_typing = 1;
+        dev_text[0] = 0;
+        return 1;
+    }
+    return 0;
+}
+#endif
 
 // the list line of a castle room: its stage, or a boss fought there
 static int ItemHas(int it, const struct CastleRoom* rm) {
@@ -2470,6 +2758,9 @@ static void ActCharacter(int it) {
 static void ActTeleport(int it) {
     (void)it;
     if (g_GameState == Game_Play) { // else grey: the help line says why
+#ifndef __SWITCH__
+        dev_map = 0; // the plain map
+#endif
         map_ready = 0;              // the map, on the player's room
         OpenMap();
     }
@@ -2645,7 +2936,17 @@ static void Activate(void) {
         } else if (it >= ITEM_ROOM) {
             r = &g_CastleRooms[it - ITEM_ROOM];
             RoomCell(r, &cx, &cy);
-            why = Cheat_Warp(r->stage, r->room, cx, cy);
+#ifndef __SWITCH__
+            if (dev_map) { // back from the developer map: its rules
+                why = DevRefuse();
+            }
+#endif
+            if (!why) {
+                why = Cheat_Warp(r->stage, r->room, cx, cy);
+            }
+            if (!why && DEV_MAP) {
+                Cheat_WarpStand();
+            }
         } else {
             why = Cheat_WarpBoss(it - ITEM_BOSS);
         }
@@ -2910,6 +3211,10 @@ u16 PortMenu_Pad(u16 pressed) {
                 pressed |= 1u << bit;
             }
         }
+    }
+#else
+    if (!replay && !Rewind_Busy() && DevKeys()) {
+        pressed = 0; // the keyboard types a room name (the developer map)
     }
 #endif
     const u16 keys_word = pressed; // the keys, no gamepad and no stick
@@ -5011,7 +5316,12 @@ static void DrawCastle(int c, int ox, int oy, int s, int x0, int y0, int x1,
             if (!k) {
                 continue;
             }
-            rgb = k == 18 ? white : k == 17 ? hi : map_rgb[k == 16 ? 1 : k];
+            rgb = k == 18 ? white : k == 17 ? hi : map_rgb[k >= 16 ? 1 : k];
+#ifndef __SWITCH__
+            if (k > 18) { // the developer map: tint 3 + a stage colour
+                rgb = g_CmPalette[k - 19];
+            }
+#endif
             px = TexPos(ox, s, X, c);
             ClipTileRect(px, py, TexPos(ox, s, e, c) - px, ph, x0, y0, x1, y1,
                          dim ? rgb[0] * 2 / 3 : rgb[0],
@@ -5377,6 +5687,15 @@ static void DrawMap(void) {
         AddW(line, P_ROOM, "Room");
         sprintf(tmp, " %d", owners[i]->room);
         Add(line, tmp);
+#ifndef __SWITCH__
+        if (dev_map) { // the size in map cells and the kind
+            static const char* const kinds[] = {"", " save", " load", " redir"};
+            sprintf(tmp, " %dx%d%s", owners[i]->right - owners[i]->left + 1,
+                    owners[i]->bottom - owners[i]->top + 1,
+                    kinds[DevKind(owners[i])]);
+            Add(line, tmp);
+        }
+#endif
     }
     if (!n_owners) {
         Add(line, "-");
@@ -5389,6 +5708,16 @@ static void DrawMap(void) {
         Line(x, y0 + 3, legend[0], 128, 200, 255);
     }
     DrawMapHints(x0, x1, y1);
+#ifndef __SWITCH__
+    if (dev_map && g_DevKeys) { // the developer keys: a line of their own over the hints
+        char keys[LINE_MAX];
+        map_bottom -= LINE_H;
+        Clear(keys);
+        Add(keys, "F1 colour  F3 overlay  Tab room  F2 close");
+        Line(x0 + 4, map_bottom + 3, keys, 128, 255, 255);
+        Rect(x0, map_bottom, x1 - x0, LINE_H, 8, 8, 24);
+    }
+#endif
     if (map_fit) {
         map_fit = 0;
         FitCastle(x0, my0, x1, map_bottom);
@@ -5413,6 +5742,16 @@ static void DrawMap(void) {
         }
         Line(x0 + 4, y0 + 3 + LINE_H, line, 255, 240, 150);
     }
+#ifndef __SWITCH__
+    if (dev_map && dev_typing) { // under the place: the typed room
+        Clear(line);
+        Add(line, "Room (no1 10), Enter goes, Tab cancels: ");
+        Add(line, dev_text);
+        Add(line, frame & 16 ? "_" : " ");
+        Line(x0 + 4, y0 + 3 + 2 * LINE_H, line, 128, 255, 255);
+        Rect(x0, y0 + 2 * LINE_H, Width(line) + 8, LINE_H, 8, 8, 24);
+    }
+#endif
     if (msg_timer <= 0) { // the legend: each word in its marker colour
         for (w = 0, i = 0; i < 3; i++) {
             Clear(legend[i]);
@@ -5491,10 +5830,64 @@ static void DrawMap(void) {
         MARK_RECT(x, y, w, w, mark_rgb[mk->kind][0], mark_rgb[mk->kind][1],
                   mark_rgb[mk->kind][2]);
     }
+#ifndef __SWITCH__
+    if (dev_map) {
+        // the player: a blinking dot at his map pixel, a black edge round it
+        if (g_LastRoom.active && (g_StageId & 0x20) == castle) {
+            const int px = PLAYER.posX.i.hi + g_Tilemap.scrollX.i.hi;
+            const int py = PLAYER.posY.i.hi + g_Tilemap.scrollY.i.hi;
+            x = FullMap_Floor(
+                ox16 + g_Tilemap.left * zoom16 + px * zoom16 / 256, 16);
+            y = FullMap_Floor(
+                oy16 + g_Tilemap.top * zoom16 + py * zoom16 / 256, 16);
+            if (frame & 8) {
+                MARK_RECT(x - m, y - m, 3 * m, 3 * m, 255, 0, 255);
+            }
+            MARK_RECT(x - 2 * m, y - 2 * m, 5 * m, 5 * m, 0, 0, 0);
+        }
+        // the stitch pairs: a bar on the seam of two side-by-side rooms.
+        // Green merges (white: a built-in pair), yellow after its boss,
+        // red does not merge
+        for (i = 0; (dev_over & 1) && i < CM_LEN(g_CmSeams); i++) {
+            static const u8 rgb[][3] = {
+                {60, 255, 60}, {255, 220, 0}, {255, 60, 60}, {255, 255, 255}};
+            const CmSeamRow* s = &g_CmSeams[i];
+            j = DevStage(s->stage);
+            if (j < 0 || (j & 0x20) != castle) {
+                continue;
+            }
+            y = PxY(s->y0) + 2 * m;
+            MARK_RECT(PxX(s->x) - m, y, 3 * m, PxY(s->y1 + 1) - m - y,
+                      rgb[s->cls][0], rgb[s->cls][1], rgb[s->cls][2]);
+        }
+        // room_edge 3: a bar inside the room at the side of the class, on
+        // its map row. Cyan seamless, orange near
+        for (i = 0; (dev_over & 2) && i < CM_LEN(g_CmFills); i++) {
+            const CmFillRow* f = &g_CmFills[i];
+            j = DevStage(f->stage);
+            if (j < 0 || (j & 0x20) != castle) {
+                continue;
+            }
+            w = MAX(m, (PxX(f->x + 1) - PxX(f->x)) / 6);
+            x = f->side ? PxX(f->x + 1) - w : PxX(f->x) + m;
+            y = PxY(f->row) + 2 * m;
+            if (f->cls == CM_FILL_SEAMLESS) {
+                MARK_RECT(x, y, w, PxY(f->row + 1) - m - y, 0, 220, 255);
+            } else {
+                MARK_RECT(x, y, w, PxY(f->row + 1) - m - y, 255, 150, 0);
+            }
+        }
+    }
+#endif
 #undef MARK_RECT
     // the game's map; the rooms under the cursor light yellow, the room of
     // the player white
     memset(tint, 0, sizeof(tint));
+#ifndef __SWITCH__
+    if (dev_map && dev_colors) { // each room in the colour of its stage
+        memcpy(tint, dev_tint[castle != 0], sizeof(tint));
+    }
+#endif
     for (j = 0; j < n_owners; j++) {
         TintRoom(tint, owners[j], 1);
     }
@@ -5524,6 +5917,7 @@ int g_MusicOverlayOn = INI_DEFAULT_music_overlay;
 int g_SkipCdRooms = INI_DEFAULT_skip_cd_rooms;
 int g_ShowLoadingText = INI_DEFAULT_show_loading_text;
 int g_RoomEdgeFade = INI_DEFAULT_room_edge_fade;
+int g_DevKeys = INI_DEFAULT_dev_keys; // sotn.ini dev_keys: F2, F5, Shift+F5
 int g_RoomEdge = INI_DEFAULT_room_edge;
 int g_RoomFill = INI_DEFAULT_room_fill;
 int g_RoomFillDim = INI_DEFAULT_room_fill_dim;
@@ -7177,6 +7571,18 @@ void PortMenu_Draw(OT_TYPE* ot) {
         Rect(x0, y1 - LINE_H, x1 - x0, LINE_H, 8, 8, 24);
     }
     warp_hint = 0;
+#ifndef __SWITCH__
+    if (dev_note_timer > 0 && !is_open) { // F2 or F5 refused (DevKeys)
+        char s[LINE_MAX];
+        int x0, y0, x1, y1;
+        dev_note_timer--;
+        ViewRect(&x0, &y0, &x1, &y1);
+        Clear(s);
+        Add(s, dev_note);
+        Line(x0 + 4, y0 + 3, s, 255, 160, 64);
+        Rect(x0, y0, Width(s) + 8, LINE_H, 8, 8, 24);
+    }
+#endif
     if (hover) { // a warp into a wall (Cheat_WarpHover)
         char s[LINE_MAX];
         int x0, y0, x1, y1;
