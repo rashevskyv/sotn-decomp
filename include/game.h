@@ -1276,6 +1276,18 @@ extern int g_RoomEdge;
 // room_edge 3, whatever room_edge says; a wider room keeps room_edge
 // (wide.h Wide_EdgeMode). 0 (default): room_edge alone decides.
 extern int g_RoomFill;
+// sotn.ini room_fill_dim (0..100, default 50): the extra darkness of the
+// side strips of room_edge 1..3 and room_fill, in percent of the way to
+// black (wide.h Wide_Dim). 0 is the look of 0.8.306, 100 is black.
+extern int g_RoomFillDim;
+// sotn.ini room_fill_damage = 1 (default): dark marks over the own-tile
+// fill of a side strip (wide.h Wide_Damage, 4CE2C.c). 0: plain tiles.
+extern int g_RoomFillDamage;
+// sotn.ini room_slide = 1: a walk into the next room on the left or right
+// shows a view slide, no fade (5087C.c RoomSlide_Start, wide.h).
+// room_slide_time: its time in ms.
+extern int g_RoomSlide;
+extern int g_RoomSlideTime;
 // sotn.ini elevator_front_ornaments = 1 (default): the gold lattice tiles
 // around the NZ0 elevator shaft draw in front of the elevator, its chain and
 // the player (4CE2C.c). The elevator entity stamps g_ElevatorOrnTimer each

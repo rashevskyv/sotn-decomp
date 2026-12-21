@@ -269,6 +269,208 @@ static inline int Wide_EdgeFadeIn(int d, int level) {
     return 255 - (255 - d) * level / ROOM_EDGE_FADE;
 }
 
+// sotn.ini room_fill_dim (0..100, percent): the extra darkness of the side
+// strips of room_edge 1..3. A strip darkness d (of 255) moves that part of
+// the way to black: 0 keeps d (the look before the key), 100 is black. The
+// seam value and the feather width stay, so a strip that joins the room at
+// its seam still joins it. A SEAMLESS band has no strip and stays as it is.
+#define ROOM_FILL_DIM_MAX 100
+static inline int Wide_Dim(int d, int dim) {
+    dim = dim < 0 ? 0 : dim > ROOM_FILL_DIM_MAX ? ROOM_FILL_DIM_MAX : dim;
+    return d + (255 - d) * dim / ROOM_FILL_DIM_MAX;
+}
+
+// The room slide (sotn.ini room_slide, 5087C.c and 4CE2C.c): a walk through
+// the left or right edge into the next room shows no fade. The room loads,
+// the camera starts at the view it had (in the new room that view lies
+// partly outside the room) and eases to its place in the new room, and the
+// room that was left is drawn beside the new one from its tiles.
+#define ROOM_SLIDE_MS_MIN 300
+#define ROOM_SLIDE_MS_MAX 1500
+
+// frames of a slide of ms milliseconds (sotn.ini room_slide_time), 60 a second
+static inline int Wide_SlideFrames(int ms) {
+    ms = ms < ROOM_SLIDE_MS_MIN ? ROOM_SLIDE_MS_MIN
+                                : ms > ROOM_SLIDE_MS_MAX ? ROOM_SLIDE_MS_MAX : ms;
+    return ms * 60 / 1000;
+}
+
+// The part (of 256) of the start offset that is left t frames into a slide
+// of n frames: a cubic ease-out, so the view starts fast (the player stands
+// at the view edge at the start and must not walk out of it) and stops
+// softly. 256 at t <= 0, 0 from t = n on, never higher later.
+static inline int Wide_SlideLeft(int t, int n) {
+    long long r = n - t;
+
+    if (n <= 0 || t >= n) {
+        return 0;
+    }
+    if (t <= 0) {
+        return 256;
+    }
+    return (int)(256 * r * r * r / ((long long)n * n * n));
+}
+
+// the camera offset: d px at the start of the slide, 0 at its end
+static inline int Wide_SlideOffset(int d, int left) { return d * left / 256; }
+
+// The slide scroll keeps the player in the view (fb px plus m px a side):
+// a player faster than the view (a dash, a bat) pulls it along.
+static inline int Wide_SlideKeep(int scroll, int p, int fb, int m) {
+    return scroll < p - (fb + m - 1) ? p - (fb + m - 1)
+                                     : scroll > p + m ? p + m : scroll;
+}
+
+// The view scroll during a slide: the follow scroll base plus the start
+// offset d that runs out with left (Wide_SlideLeft), kept on the player p.
+// At the start (left 256, d = p - oldScreenX - base) the player has the screen
+// x of the last frame in the room that was left; at the end the scroll is base.
+static inline int Wide_SlideScroll(int base, int d, int left, int p, int fb,
+                                   int m) {
+    return Wide_SlideKeep(base + Wide_SlideOffset(d, left), p, fb, m);
+}
+
+// A slide moves the view left or right only. So the room that was left
+// (map rows t0..b0) and the new room (t1..b1) must have the same rows:
+// then the camera height and the stage clip of the two rooms are the same.
+// ponytail: other heights keep the fade; a slide there needs an ease of the
+// camera height and of the clip (Wide_BandClip) too.
+static inline int Wide_SlideRows(int t0, int b0, int t1, int b1) {
+    return t0 == t1 && b0 == b1;
+}
+
+// The room slide decision (4CE2C.c RoomSlide_Can) on plain numbers: a room of
+// the table with what the decision reads. fgOk: its fg layer lies on the map
+// cells of the room; params, page, index, clut: that layer's.
+typedef struct {
+    int left, top, right, bottom, tileset, objGfx, boss;
+    int fgOk, params, page, index, clut;
+} WideSlideRoom;
+
+// Can the walk from room o into room n slide? The same palette set, tile set
+// and sprite bank; both fg layers on their cells, not with the params 0x20,
+// 0x40, 0x80 (a flag a plain tile draw lacks); the same tile page, index and
+// palette; no boss room; no 0xFF (save, loading, redirect) room; the same map
+// rows (Wide_SlideRows); touching at a left or right edge. *side: 0 when o is
+// left of n, 1 when right.
+static inline int Wide_SlideCan(const WideSlideRoom* o, const WideSlideRoom* n,
+                                int* side) {
+    if (o->tileset == 0xFF || n->tileset == 0xFF || o->tileset != n->tileset ||
+        o->objGfx != n->objGfx || !o->fgOk || !n->fgOk ||
+        ((o->params | n->params) & 0xE0) || o->page != n->page ||
+        o->index != n->index || o->clut != n->clut || o->boss || n->boss ||
+        !Wide_SlideRows(o->top, o->bottom, n->top, n->bottom)) {
+        return 0;
+    }
+    if (o->right + 1 == n->left) {
+        *side = 0;
+    } else if (n->right + 1 == o->left) {
+        *side = 1;
+    } else {
+        return 0;
+    }
+    return 1;
+}
+
+// The darkness of the old room's side during a slide: the steady darkness d
+// of that side (its strip or cover, of 255) comes in with the slide, from
+// none at the start. left: Wide_SlideLeft.
+static inline int Wide_SlideDark(int d, int left) {
+    return d * (256 - left) / 256;
+}
+
+// The own-tile fill of a side strip (room_edge 1, and 2 and 3 where no next
+// room joins) copies the room's edge columns. A cell of an edge column
+// with no tile (a door opening, open air) left a hole in the strip. The
+// hole takes the nearest tile of the same column, above or below: the tile
+// in column col of a layout w x h tiles nearest to row ty (the row above
+// wins a tie), or 0 when the whole column is empty.
+static inline int Wide_SolidTile(
+    const unsigned short* layout, int w, int h, int col, int ty) {
+    int d, t;
+
+    if (col < 0 || col >= w || h <= 0) {
+        return 0;
+    }
+    ty = ty < 0 ? 0 : ty >= h ? h - 1 : ty;
+    for (d = 0; d < h; d++) {
+        if (ty - d >= 0 && (t = layout[(ty - d) * w + col])) {
+            return t;
+        }
+        if (ty + d < h && (t = layout[(ty + d) * w + col])) {
+            return t;
+        }
+    }
+    return 0;
+}
+
+// Wall damage (sotn.ini room_fill_damage): small dark marks over the own-
+// tile fill of a side strip, so the copied columns look less alike. A mark
+// is a rect of whole game pixels inside its 16 px tile, drawn in the darken
+// mode (the picture times 1 - dark / 255: the colours stay those of the
+// room palette, only darker). The marks of a tile come from a hash of its
+// world tile position alone, so they never move on the wall and are the
+// same on every frame. No light marks: the darken mode cannot lighten.
+typedef struct {
+    unsigned char x, y, w, h; // px inside the tile
+    unsigned char a, b;       // darkness (of 255) at its left and right
+} WideMark;
+#define WIDE_MARKS_MAX 2 // a tile
+
+static inline unsigned Wide_DamageHash(int wx, int wy, int seed) {
+    unsigned h = (unsigned)wx * 0x9E3779B1u ^ (unsigned)wy * 0x85EBCA6Bu ^
+                 (unsigned)seed * 0xC2B2AE35u;
+
+    h ^= h >> 15;
+    h *= 0x2C1B3C6Du;
+    h ^= h >> 12;
+    h *= 0x297A2D39u;
+    return h ^ h >> 15;
+}
+
+// the marks of the tile with hash h; returns their count (0: no damage)
+static inline int Wide_Damage(unsigned h, WideMark* m) {
+    int kind = h % 20, x = (h >> 8) % 12, y = (h >> 12) % 12;
+    int p = (h >> 16) % 4, q = (h >> 20) % 4, n = 0;
+
+#define WIDE_MARK(mx, my, mw, mh, ma, mb)                                      \
+    (m[n].x = (mx), m[n].y = (my), m[n].w = (mw), m[n].h = (mh),              \
+     m[n].a = (ma), m[n].b = (mb), n++)
+    if (kind < 3) { // a crack: down, then a step to one side
+        x = x > 9 ? 9 : x;
+        y = y > 7 ? 7 : y;
+        WIDE_MARK(x + 2, y, 1, 4 + p, 150, 150);
+        if (q & 1) {
+            WIDE_MARK(x + 3, y + 3 + p, 1 + q, 1, 150, 110);
+        } else {
+            WIDE_MARK(x + 1 - (q >> 1), y + 3 + p, 1 + (q >> 1), 1, 110, 150);
+        }
+    } else if (kind < 6) { // a chipped brick: dark on one side
+        WIDE_MARK(x, y, 2 + p, 2 + (q & 1), q & 2 ? 130 : 60, q & 2 ? 60 : 130);
+    } else if (kind < 8) { // a stain that fades to one side
+        x = x > 4 ? 4 : x;
+        y = y > 6 ? 6 : y;
+        WIDE_MARK(x, y, 6 + 2 * p, 5 + q, q & 1 ? 0 : 80, q & 1 ? 80 : 0);
+    } else if (kind < 11) { // missing mortar: two specks
+        WIDE_MARK(x, y, 2, 1, 170, 170);
+        WIDE_MARK((x + 5 + p) & 15, (y + 3 + q) & 15, 1, 1, 170, 170);
+    }
+#undef WIDE_MARK
+    return n;
+}
+
+// The wall marks of a frame stop at WIDE_DAMAGE_QUADS quads (G4 prims).
+#define WIDE_DAMAGE_QUADS 32
+// a cell gets marks only when it shows a tile (the own-tile fill left no
+// hole there) and the cell list of the frame (count of max) has room
+static inline int Wide_DamageCell(int tile, int count, int max) {
+    return tile != 0 && count < max;
+}
+// how many of the n marks of a cell fit when `used` quads of cap are drawn
+static inline int Wide_DamageFit(int used, int cap, int n) {
+    return used >= cap ? 0 : n < cap - used ? n : cap - used;
+}
+
 // The edge mode of a room h_size map cells wide (4CE2C.c s_EdgeMode), from
 // sotn.ini room_edge (0..3) and room_fill (0, 1). room_fill = 1 wins in a
 // room one cell wide: mode 3 there, of any height. Every other room, and

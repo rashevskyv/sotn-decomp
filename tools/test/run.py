@@ -122,6 +122,23 @@ def t_wide_maths(_o):
         assert r.returncode == 0, (r.stdout + r.stderr)[-800:]
 
 
+def t_room_stitch_rank(_o):
+    """room_stitch = 2 pair order (RoomStitch_Rank): the 1x1 pairs go first."""
+    cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    if not cc:
+        raise Skip("no C compiler")
+    if not os.path.exists(os.path.join(REPO, "tools/psyz/psyz/include/psyz/audio.h")):
+        raise Skip("tools/psyz is not checked out")
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = os.path.join(tmp, "room_stitch_test")
+        r = sh([cc, "-w", "-Iinclude", "-Isrc/dra", "-Itools/psyz/psyz/include",
+                "-DPLATFORM_PSYZ", "-D__psyz", "-D_internal_version_us",
+                "src/pc/room_stitch_test.c", "-o", exe], cwd=REPO)
+        assert r.returncode == 0, "compile: " + r.stderr[-800:]
+        r = sh([exe, "--rank"])
+        assert r.returncode == 0 and "rank ok" in r.stdout, (r.stdout + r.stderr)[-800:]
+
+
 def t_full_map(_o):
     cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
     if not cc:
@@ -1822,7 +1839,7 @@ def t_ost_map(_o):
     assert r.returncode == 0, (r.stdout + r.stderr)[-1200:]
 
 
-OFFLINE = [t_room_music, t_spanish_gameover_assets,t_small_save_width, t_lang_selftest, t_cheat_save, t_saturn_maria_fidelity, t_saturn_sym_case, t_saturn_assets, t_wide_maths, t_full_map, t_map_hints, t_music_bar, t_audio_swap, t_audio_mix, t_hwtest, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_ftp_server, t_sfx_rumble, t_equip_sort, t_music_hall_layout, t_minimap, t_ini_docs, t_edge_fill_table, t_ini_defaults_json, t_ini_round_trip,
+OFFLINE = [t_room_music, t_spanish_gameover_assets,t_small_save_width, t_lang_selftest, t_cheat_save, t_saturn_maria_fidelity, t_saturn_sym_case, t_saturn_assets, t_wide_maths, t_room_stitch_rank, t_full_map, t_map_hints, t_music_bar, t_audio_swap, t_audio_mix, t_hwtest, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_ftp_server, t_sfx_rumble, t_equip_sort, t_music_hall_layout, t_minimap, t_ini_docs, t_edge_fill_table, t_ini_defaults_json, t_ini_round_trip,
            t_full_map_clip, t_saturn_balance, t_move_stats, t_menu_dump, t_menu_json_unit, t_menu_json_default, t_menu_json_broken, t_menu_json_defaults,
            t_stitch_editor, t_menu_editor, t_menu_editor_artifact, t_menu_editor_preview, t_menu_json_items, t_menu_json_custom, t_menu_lang_unit, t_menu_lang, t_menu_width, t_prim_alloc, t_dialogue_pad, t_script_tables, t_hd_names, t_hd_parity,
            t_stock_guard_selftest, t_no_stock_in_git, t_pcdata_runs, t_ring_decode, t_ring_decode_browser, t_ringview, t_ost_map, t_room_stitch]
