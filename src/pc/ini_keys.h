@@ -89,6 +89,7 @@
     NUMBER(hd_textures, g_HdTextures, 1, 0, 1, BOOL, SAVE, "Replace original pictures with HD textures when available.") \
     NUMBER(hd_dump, g_HdDump, 0, 0, 1, BOOL, SAVE, "Write sampled pictures to data/textures/dump/. This slows the game.") \
     NUMBER(hd_stats, g_HdStats, 0, 0, 1, BOOL, SAVE, "Log HD and frame statistics every two seconds and show HD counts with fps enabled.") \
+    CHOICE(shader, Psyz_Shader, 0, DEFAULT, "Draw the game picture through a retro screen shader: off, scan lines, LCD grid, CRT (zfast, Easymode, Geom) or xBR. HD textures are drawn at the game's own resolution while a shader is on.", shader_names, "off", "scanlines", "lcd", "zfast", "easymode", "geom", "xbr") \
     NUMBER(perf_log, g_PerfLog, 0, 0, 1, BOOL, SAVE, "Write slow frames with their phase times, a summary every 5 seconds and room load times to logs/perf.log (2 MB, then logs/perf.prev.log). The Switch default is 1.") \
     CHOICE(music_source, g_MusicFiles, 0, DEFAULT, "Play disc audio or use matching MP3 and FLAC tracks from music/ when available.", music_names, "original", "enhanced") \
     NUMBER(music_files, g_MusicFiles, 0, 0, 1, BOOL, LEGACY, "Read the legacy music_source setting as 0 for original or 1 for enhanced.") \

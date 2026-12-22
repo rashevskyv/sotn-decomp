@@ -175,6 +175,7 @@ UNKNOWN: the portrait keys were confirmed on Linux only (step 98 report).
 | Game code | sotn-decomp | AGPL-3.0 |
 | Saturn stages, character select, balance rules, weapon loader & C182 fixes | [renanbianchi/sotn-ultimate](https://github.com/renanbianchi/sotn-ultimate) | AGPL-3.0 |
 | psyz | Xeeynamo/psyz, our fork in `tools/psyz` | MIT |
+| Screen shaders (`tools/psyz/psyz/src/platform/screen_shaders.h`) | libretro/glsl-shaders | public domain, MIT, GPL-2.0-or-later, GPL (used as GPL-3.0-or-later); per shader in the file |
 | SDL3 (devkitPro fork for the Switch) | libsdl.org | zlib |
 | saturn-sound-player (`tools/saturn/sound-player`) | sozud/saturn-sound-player | MIT |
 | Ymir (`tools/saturn/sound-player/ymir`) | StrikerX3/Ymir | GPL-3.0 |

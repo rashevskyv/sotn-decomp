@@ -122,6 +122,10 @@ enum {
     P_MINIMAP_X,
     P_MINIMAP_Y,
     P_MINIMAP_POS_HELP,
+    P_SHADER = 815, // the screen shader row, its help and two values
+    P_SHADER_HELP,
+    P_SHADER_SCANLINES,
+    P_SHADER_LCD,
     P_RUMBLE_BALANCE = 514,
     P_RUMBLE_BALANCE_HELP,
     P_RUMBLE_L, // the L and R of the balance value
@@ -235,6 +239,7 @@ static void ValBalance(char* line, int it);
 static void ValJpCards(char* line, int it);
 static void ValStitch(char* line, int it);
 static void ValRoomEdge(char* line, int it);
+static void ValShader(char* line, int it);
 static void ChScale(int it, int dir);
 static void ChVoice(int it, int dir);
 static void ChMusic(int it, int dir);
@@ -300,6 +305,7 @@ static const MenuHandler handlers[] = {
     {"jp_cards", ValJpCards},
     {"stitch", ValStitch},
     {"room_edge", ValRoomEdge},
+    {"shader", ValShader},
     // a value and an action: left and right pick, Cross applies
     {"cheat_character", ValCharacter, ChCharacter, ActCharacter, 0,
      ROLE_CHARACTER},
@@ -4195,6 +4201,22 @@ static void ValMinimapSize(char* line, int it) {
     sprintf(tmp, "< %dx%d >", g_MinimapCells[g_MinimapSize][0],
             g_MinimapCells[g_MinimapSize][1]);
     Add(line, tmp);
+}
+
+// the CRT names and xBR are the same in every language
+static void ValShader(char* line, int it) {
+    static const struct {
+        int word;
+        const char* en;
+    } v[] = {{P_OFF, "Off"},
+             {P_SHADER_SCANLINES, "Scanlines"},
+             {P_SHADER_LCD, "LCD grid"},
+             {-1, "CRT zfast"},
+             {-1, "CRT Easymode"},
+             {-1, "CRT Geom"},
+             {-1, "xBR"}};
+    (void)it;
+    AddValue(line, v[Psyz_Shader].word, v[Psyz_Shader].en);
 }
 
 static void ValRelicSwitch(char* line, int it) {

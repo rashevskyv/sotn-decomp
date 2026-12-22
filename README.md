@@ -81,6 +81,7 @@ The Ukrainian pages have the same names with `.uk.md` (where they exist). Other 
 
 - [sotn-decomp](https://github.com/Xeeynamo/sotn-decomp): Luciano Ciccariello (Xeeynamo) and all its contributors. See [README.upstream.md](README.upstream.md) for the tools they thank.
 - [psyz](https://github.com/Xeeynamo/psyz) by Xeeynamo (MIT), with SDL (libsdl.org) and cimgui.
+- Screen shaders from [libretro glsl-shaders](https://github.com/libretro/glsl-shaders) (`tools/psyz/psyz/src/platform/screen_shaders.h`): scanlines-sine-abs by RiskyJumps and lcd3x by Gigaherz (public domain), zfast_crt by Greg Hogan and crt-geom by cgwg, Themaister and DOLLS (GPL-2.0-or-later), crt-easymode by EasyMode (GPL), xBR-lv2 by Hyllian (MIT).
 - sotn-vita by artesanalintelligence: the PC data templates (`tools/pcdata`), the boss links and the static module scheme of psyz.
 - [sotn-ultimate](https://github.com/renanbianchi/sotn-ultimate) (AGPL-3.0): the Saturn stages, Saturn character select screen, Saturn balance rules (`src/pc/saturn_balance.c`), weapon loader (`src/saturn_assets/`), and C182 retail fixes are ported from its translation of the Saturn code.
 - devkitPro and its SDL fork for the Switch.

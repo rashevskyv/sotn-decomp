@@ -207,6 +207,10 @@ def value_variants(row, keys, names):
     elif h == "room_edge":
         out = [["< ", w(182, "Black"), " >"], ["< ", w(183, "Hybrid"), " >"], ["< ", w(184, "Neighbours"), " >"],
                ["< ", w(185, "Seamless"), " >"]]
+    elif h == "shader":
+        names = [w("P_OFF", "Off"), w("P_SHADER_SCANLINES", "Scanlines"), w("P_SHADER_LCD", "LCD grid"),
+                 "CRT zfast", "CRT Easymode", "CRT Geom", "xBR"]
+        out = [["< ", n, " >"] for n in names]
     elif h == "jp_cards":
         out = [["< ", w(261, "Extra"), " >"], ["< ", w("P_JP_CARDS", "Japanese"), " >"], ["< ", w("P_OFF", "Off"), " >"]]
     if out is None:  # generic rows: the ini key gives the values

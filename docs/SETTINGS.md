@@ -29,6 +29,22 @@ The built-in `menu_default.json` overrides some defaults when no `sotn.ini` sets
 | `title_menu` | 1: Start on the title screen opens the Saturn-style menu. 0: Start begins the game at once, as on PS1. |
 | `editor` | The tile editor page on port 8080 has no password. Use it only on a trusted network. |
 
+## Screen shader
+
+`shader` draws the game picture through a retro screen filter. It is in the port menu under **Display**, and on the title screen under **Options**, **Image**. A change acts at once.
+
+| Value | Menu | Look | Author, licence |
+|---|---|---|---|
+| `off` | Off | The plain picture (default). | |
+| `scanlines` | Scanlines | Dark lines between the picture rows. | RiskyJumps, public domain |
+| `lcd` | LCD grid | The pixel grid of a small LCD screen. | Gigaherz (lcd3x), public domain |
+| `zfast` | CRT zfast | A light, sharp CRT: scan lines and a mask. | Greg Hogan (SoltanGris42), GPL-2.0-or-later |
+| `easymode` | CRT Easymode | A flat CRT with soft scan lines and a colour mask. | EasyMode, GPL (used under GPL-3.0-or-later) |
+| `geom` | CRT Geom | A curved CRT tube with round corners. | cgwg, Themaister and DOLLS, GPL-2.0-or-later |
+| `xbr` | xBR | Smooth edges instead of square pixels. | Hyllian (xBR-lv2), MIT |
+
+All of them come from the libretro glsl-shaders project. With a shader on, HD art is drawn at the game's own resolution, so it looks softer. The port menu, the minimap and the other overlays stay sharp. The full licence texts are in `tools/psyz/psyz/src/platform/screen_shaders.h`.
+
 ## Cheats
 
 Each cheat has three states: **Off**, **On** (stays after a restart) and **Session** (until the next start). In `sotn.ini` the values are 0, 1 and 2.

@@ -758,6 +758,24 @@
    "denied": false
   },
   {
+   "key": "shader",
+   "type": "choice",
+   "choices": [
+    "off",
+    "scanlines",
+    "lcd",
+    "zfast",
+    "easymode",
+    "geom",
+    "xbr"
+   ],
+   "extra": [],
+   "pc": "off",
+   "switch": "off",
+   "description": "Draw the game picture through a retro screen shader: off, scan lines, LCD grid, CRT (zfast, Easymode, Geom) or xBR. HD textures are drawn at the game's own resolution while a shader is on.",
+   "denied": false
+  },
+  {
    "key": "perf_log",
    "type": "int",
    "min": 0,

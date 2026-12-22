@@ -103,6 +103,8 @@
  "minimap.help": "Salas descubiertas en una esquina.",
  "hd_textures": "Texturas HD",
  "hd_textures.help": "Texturas PNG. Se aplica al reiniciar.",
+ "shader": "Shader",
+ "shader.help": "Pantalla antigua. El arte HD se ve más suave.",
  "language": "Idioma",
  "language.help": "Idioma. Se aplica al reiniciar.",
  "voice_set": "Voces",
