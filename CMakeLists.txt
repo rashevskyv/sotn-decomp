@@ -218,6 +218,20 @@ foreach(sat_file IN LISTS SATURN_RUNTIME_FILES)
     endif()
 endforeach()
 
+# The painted castle map comes from a local folder, when present.
+file(GLOB CASTLEMAP_FILES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/disks/castlemap/*")
+foreach(map_src IN LISTS CASTLEMAP_FILES)
+    get_filename_component(map_file "${map_src}" NAME)
+    set(map_dst "${CMAKE_BINARY_DIR}/data/CASTLEMAP/${map_file}")
+    add_custom_command(
+        OUTPUT "${map_dst}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/data/CASTLEMAP"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${map_src}" "${map_dst}"
+        DEPENDS "${map_src}"
+        VERBATIM)
+    list(APPEND SOTN_RUNTIME_DATA_FILES "${map_dst}")
+endforeach()
+
 if(USE_SATURN_MARIA)
     set(SATURN_MARIA_DATA_DIR "${CMAKE_BINARY_DIR}/data/SATURN")
     # her horse ride in the NO3 approach room (src/pc/saturn_horse.c)
@@ -464,6 +478,7 @@ set(SOURCE_FILES_PC
     src/pc/glitch_ring.c
     src/pc/perf_log.c
     src/pc/map_hints.c
+    src/pc/castle_view.c
     src/pc/spawn_point.c
     src/pc/room_stitch.c
     src/pc/pc.c

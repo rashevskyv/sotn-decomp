@@ -82,6 +82,7 @@
     NUMBER(minimap_y, g_MinimapY, 2, -400, 400, CLAMP, SAVE, "Move the minimap from the top right corner. Positive is down.") \
     NUMBER(minimap_hints, g_MinimapHints, 1, 0, 1, BOOL, SAVE, "Mark the map hint pins on the minimap.") \
     NUMBER(minimap_v2, g_MinimapV2, 1, 0, 1, BOOL, SAVE, "Internal: the minimap defaults of this file are up to date.") \
+    CHOICE(castle_map, g_CastleMapLook, 0, DEFAULT, "The picture of the castle map: classic (the original), or a painted one: living tiles, engraving, ink, silhouette, parchment. The painted map needs the files of data/CASTLEMAP; without them the classic map shows.", castle_map_names, "classic", "living", "engraving", "ink", "silhouette", "parchment") \
     NUMBER(overlay, g_OverlayOn, 0, 0, 1, BOOL, SAVE, "Show the stage, room, map cell, and cheat status.") \
     NUMBER(music_overlay, g_MusicOverlayOn, 0, 0, 1, BOOL, SAVE, "Show the playing music and its source in the bottom row.") \
     NUMBER(fps, g_FpsOn, 0, 0, 1, BOOL, SAVE, "Show frames per second.") \

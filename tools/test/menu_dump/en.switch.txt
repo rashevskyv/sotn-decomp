@@ -41,6 +41,7 @@ qol	prologue_fast_forward	Prologue speed	< On >	Hold the action button to speed 
 qol	skip_cd_rooms	Skip CD rooms	< On >	A CD loading corridor is skipped.
 qol	warp_map	Warp map	< On >	A warp portal shows a map to pick the room.
 qol	dialogue_skip	Dialogue skip	< On >	Start skips scene. Action button advances text.
+qol	castle_map_look	Map look	< Classic >	Picture of the castle map. Changes at once.
 qol	minimap	Minimap	< On >	Show explored rooms in the corner.
 qol	show_loading_text	Loading text	< Off >	Show Now Loading while a stage loads.
 qol	music_source	Music	  Original No files	Disc music or enhanced music files. Details in README.
@@ -148,6 +149,7 @@ title_improvements	prologue_fast_forward	Prologue speed	< On >	Hold the action b
 title_improvements	dialogue_skip	Dialogue skip	< On >	Start skips scene. Action button advances text.
 title_improvements	skip_cd_rooms	Skip CD rooms	< On >	A CD loading corridor is skipped.
 title_improvements	warp_map	Warp map	< On >	A warp portal shows a map to pick the room.
+title_improvements	castle_map_look	Map look	< Classic >	Picture of the castle map. Changes at once.
 title_improvements	minimap	Minimap	< On >	Show explored rooms in the corner.
 title_improvements	music_source	Music	  Original No files	Disc music or enhanced music files. Details in README.
 title_improvements	room_fill	Room fill	< Off >	Next rooms beside a room one cell wide.

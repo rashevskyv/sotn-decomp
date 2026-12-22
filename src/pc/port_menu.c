@@ -57,6 +57,7 @@
 #include "map_hints.h"
 #include "ini_keys.h"
 #include "minimap.h"
+#include "castle_view.h"
 #include "menu_json.h"
 #include "menu_lang.h"
 #include "title_options.h"
@@ -140,6 +141,14 @@ enum {
     P_SHADER_NONE, // four lines: no shaders folder
     P_SHADER_NONE_LAST = P_SHADER_NONE + 3,
     P_SHADER_ERROR,
+    P_MAP_LOOK = 834, // the castle map row, its help and the six looks
+    P_MAP_LOOK_HELP,
+    P_LOOK_CLASSIC,
+    P_LOOK_LIVING,
+    P_LOOK_ENGRAVING,
+    P_LOOK_INK,
+    P_LOOK_SILHOUETTE,
+    P_LOOK_PARCHMENT,
     P_RUMBLE_BALANCE = 514,
     P_RUMBLE_BALANCE_HELP,
     P_RUMBLE_L, // the L and R of the balance value
@@ -254,6 +263,7 @@ static void ValJpCards(char* line, int it);
 static void ValStitch(char* line, int it);
 static void ValRoomEdge(char* line, int it);
 static void ValShader(char* line, int it);
+static void ValCastleMap(char* line, int it);
 static void ValPortraits(char* line, int it);
 static void ChScale(int it, int dir);
 static void ChVoice(int it, int dir);
@@ -332,6 +342,7 @@ static const MenuHandler handlers[] = {
     {"stitch", ValStitch},
     {"room_edge", ValRoomEdge},
     {"shader", ValShader, ChShader},
+    {"castle_map_look", ValCastleMap},
     {"portraits", ValPortraits},
     // a value and an action: left and right pick, Cross applies
     {"cheat_character", ValCharacter, ChCharacter, ActCharacter, 0,
@@ -963,8 +974,13 @@ void PortMenu_RightStick(int* x, int* y) { ReadStick(1, x, y); }
 
 FullMapView g_FullMapView = {.scale = FULL_MAP_ONE};
 
-static void ZoomFullMap(int direction) {
+// x, y: the pointer in display pixels, x < 0: none
+static void ZoomFullMap(int direction, int x, int y) {
     int previousScale = g_FullMapView.scale;
+    if (CastleView_On()) {
+        CastleView_Zoom(direction, x, y);
+        return;
+    }
     FullMap_Zoom(&g_FullMapView, direction);
     if (g_FullMapView.scale == previousScale) {
         return;
@@ -985,9 +1001,9 @@ void FullMap_Input(void) {
     u16 shoulders = g_pads[0].pressed & (PAD_L2 | PAD_R2);
     if (g_pads[0].tapped & shoulders) {
         if (shoulders == PAD_L2) {
-            ZoomFullMap(-1);
+            ZoomFullMap(-1, -1, 0);
         } else if (shoulders == PAD_R2) {
-            ZoomFullMap(1);
+            ZoomFullMap(1, -1, 0);
         }
     }
     ReadStick(0, &x, &y);
@@ -997,7 +1013,11 @@ void FullMap_Input(void) {
     if (abs(y) < 8000) {
         y = 0;
     }
-    FullMap_Pan(&g_FullMapView, x / 7000, y / 7000);
+    if (CastleView_On()) {
+        CastleView_PanFrame(x / 7000, y / 7000);
+    } else {
+        FullMap_Pan(&g_FullMapView, x / 7000, y / 7000);
+    }
 }
 
 static u16 MenuButtons(u16 pressed, int open) {
@@ -1363,13 +1383,23 @@ static int FbH(void) { return OV_H; }
 
 // ---- map maths --------------------------------------------------------------
 
+// the painted castle map (castle_view.c) covers the display
+static bool PaintedMap(void) {
+    return CastleView_On() && g_GameState == Game_Play &&
+           g_GameEngineStep == Engine_Map;
+}
+
 // The display in overlay units (whole units only), rows within the stage
 // clip rows 20..226 (func_800E34DC) of the layout frame.
 static void ViewRect(int* x0, int* y0, int* x1, int* y1) {
     *x0 = -(ov_x / ov_s);
     *x1 = (ov_dw - ov_x) / ov_s;
-    *y0 = MAX(20, -(ov_y / ov_s));
-    *y1 = MIN(226, (ov_dh - ov_y) / ov_s);
+    *y0 = -(ov_y / ov_s);
+    *y1 = (ov_dh - ov_y) / ov_s;
+    if (!PaintedMap()) {
+        *y0 = MAX(20, *y0);
+        *y1 = MIN(226, *y1);
+    }
 }
 
 // the first map pixel of a cell (drawing), and the first unit inside it (input)
@@ -2308,11 +2338,20 @@ static void Tap(int x, int y) {
 }
 
 static int WarpPointer(int n, const int* x, const int* y, int cancel);
-static int WarpNear(int px, int py);
+static int WarpAt(int x, int y);
 static void WarpSelect(int r);
 static int warp_click = -1; // a room tapped: PortMenu_WarpPick warps there
 static int warp_cancel;             // a right click: back out of the warp map
 static long long focus_tick = -1000; // SDL ticks (ms) of the last focus gain
+
+// x, y: frame pixels, on the painted map display pixels
+static void PanFullMap(int x, int y) {
+    if (CastleView_On()) {
+        CastleView_Pan(x, y);
+    } else {
+        FullMap_Pan(&g_FullMapView, x, y);
+    }
+}
 
 // Returns true when a gesture must not activate a portal on release.
 static int FullMap_Touch(int n, const int* sx, const int* sy) {
@@ -2326,34 +2365,38 @@ static int FullMap_Touch(int n, const int* sx, const int* sy) {
         n = 2;
     }
     for (i = 0; i < n; i++) {
-        Wide_ScreenToFrame(sx[i], sy[i], &x[i], &y[i]);
+        x[i] = sx[i];
+        y[i] = sy[i];
+        if (!CastleView_On()) {
+            Wide_ScreenToFrame(sx[i], sy[i], &x[i], &y[i]);
+        }
     }
     if (n == 1 && prev != 1) {
         startx = x[0];
         starty = y[0];
         moved = prev == 2;
     } else if (n == 1) {
-        if (abs(x[0] - startx) + abs(y[0] - starty) > 4) {
+        if (abs(x[0] - startx) + abs(y[0] - starty) >
+            (CastleView_On() ? 4 * ov_s : 4)) {
             moved = 1;
         }
         if (moved) {
-            FullMap_Pan(&g_FullMapView, x[0] - px[0], y[0] - py[0]);
+            PanFullMap(x[0] - px[0], y[0] - py[0]);
         }
     } else if (n == 2) {
         int distance = abs(x[0] - x[1]) + abs(y[0] - y[1]);
         moved = 1;
         if (prev == 2) {
             int mx = (x[0] + x[1]) / 2, my = (y[0] + y[1]) / 2;
-            FullMap_Pan(&g_FullMapView, mx - (px[0] + px[1]) / 2,
-                        my - (py[0] + py[1]) / 2);
+            PanFullMap(mx - (px[0] + px[1]) / 2, my - (py[0] + py[1]) / 2);
         }
         if (prev != 2 || pinchDistance <= 4) {
             pinchDistance = distance;
         } else if (5 * distance >= 6 * pinchDistance) {
-            ZoomFullMap(1);
+            ZoomFullMap(1, (sx[0] + sx[1]) / 2, (sy[0] + sy[1]) / 2);
             pinchDistance = distance;
         } else if (6 * distance <= 5 * pinchDistance) {
-            ZoomFullMap(-1);
+            ZoomFullMap(-1, (sx[0] + sx[1]) / 2, (sy[0] + sy[1]) / 2);
             pinchDistance = MAX(5, distance);
         }
     }
@@ -2588,7 +2631,9 @@ static void OnSdlEvent(const SDL_Event* e) {
     } else if (e->type == SDL_EVENT_MOUSE_WHEEL && e->wheel.y != 0) {
         if (!is_open && g_GameState == Game_Play &&
             g_GameEngineStep == Engine_Map) {
-            ZoomFullMap(e->wheel.y > 0 ? 1 : -1);
+            ZoomFullMap(e->wheel.y > 0 ? 1 : -1,
+                        (int)floorf(e->wheel.mouse_x * k),
+                        (int)floorf(e->wheel.mouse_y * k));
         } else {
             OvPoint((int)floorf(e->wheel.mouse_x * k),
                     (int)floorf(e->wheel.mouse_y * k), &x, &y);
@@ -3319,7 +3364,7 @@ u16 PortMenu_Pad(u16 pressed) {
         // the mouse over a line or the mini map selects; only when it
         // moves, so a resting pointer does not fight the D-pad
         static int hover_x, hover_y;
-        int cx, cy, ox, oy, fx, fy;
+        int cx, cy, ox, oy;
         OvPoint(mouse_x, mouse_y, &ox, &oy);
         if (is_open && page == PAGE_LIST &&
             (mouse_x != hover_x || mouse_y != hover_y)) {
@@ -3340,10 +3385,7 @@ u16 PortMenu_Pad(u16 pressed) {
         }
         if (g_WarpMapCursor[0] && !is_open && !mouse_down &&
             (mouse_x != hover_x || mouse_y != hover_y)) {
-            Wide_ScreenToFrame(mouse_x, mouse_y, &fx, &fy);
-            fx = FullMap_Unpoint(&g_FullMapView, fx, 0);
-            fy = FullMap_Unpoint(&g_FullMapView, fy, 1);
-            WarpSelect(WarpNear(fx, fy)); // the pointer picks
+            WarpSelect(WarpAt(mouse_x, mouse_y)); // the pointer picks
         }
         hover_x = mouse_x;
         hover_y = mouse_y;
@@ -3606,7 +3648,10 @@ static void TileRect(int x, int y, int w, int h, u8 r, u8 g, u8 b) {
     addPrim(tile_ot, t);
 }
 
+static int fat; // pixels round every rectangle: the dark edge of a text
+
 static void Rect(int x, int y, int w, int h, u8 r, u8 g, u8 b) {
+    x -= fat, y -= fat, w += 2 * fat, h += 2 * fat;
     if (clip_x1 > clip_x0) {
         if (x < clip_x0) {
             w -= clip_x0 - x;
@@ -4259,6 +4304,18 @@ static void ValMinimapSize(char* line, int it) {
     sprintf(tmp, "< %dx%d >", g_MinimapCells[g_MinimapSize][0],
             g_MinimapCells[g_MinimapSize][1]);
     Add(line, tmp);
+}
+
+static void ValCastleMap(char* line, int it) {
+    static const char* const en[CASTLE_MAP_LOOKS] = {
+        "Classic", "Living tiles", "Engraving",
+        "Ink",     "Silhouette",   "Parchment"};
+    (void)it;
+    if (g_CastleMapLook && !CastleView_HasFiles()) { // the classic map shows
+        AddValue(line, P_NOFILES, "No files");
+        return;
+    }
+    AddValue(line, P_LOOK_CLASSIC + g_CastleMapLook, en[g_CastleMapLook]);
 }
 
 // the CRT names are the same in every language
@@ -6317,20 +6374,31 @@ static void DrawHintViewer(void) {
         Add(line, time);
         Line(x + 4, caption + 2, line, 255, 255, 255);
     }
-    if (!v->open) { // the area the hero stands in, centred at the top
+    // the area the hero stands in: centred at the top, on the painted map in
+    // the corner, off the rooms
+    if (!v->open) {
         Clear(line);
         AddZone(line, g_StageId);
         if (!Len(line)) {
             AddCut(line, Castle_StageName(g_StageId), 23);
         }
         // the name never moves down; only right of a top-left preview
-        int nx = x + (right - x - Width(line)) / 2;
-        if (v->pin && MapHints_PreviewRect(x, y, right, bottom, v->pin->aspect_w,
-                                           v->pin->aspect_h, rect) &&
-            nx < rect[0] + rect[2] + 4) {
+        int nx = x + (right - x - Width(line)) / 2, ny = y + 3;
+        const bool preview =
+            v->pin && MapHints_PreviewRect(x, y, right, bottom, v->pin->aspect_w,
+                                           v->pin->aspect_h, rect);
+        if (PaintedMap()) {
+            nx = x + 4;
+            ny = preview ? rect[1] + rect[3] + 5 : ny;
+        } else if (preview && nx < rect[0] + rect[2] + 4) {
             nx = rect[0] + rect[2] + 4;
         }
-        Line(nx, y + 3, line, 255, 255, 255);
+        Line(nx, ny, line, 255, 255, 255);
+        if (PaintedMap()) { // added last: under the text
+            fat = 1;
+            Line(nx, ny, line, 8, 7, 14);
+            fat = 0;
+        }
     }
     for (int i = 0; i < n; i++) {
         Line(x + 4, bar + i * LINE_H + 2, lines[i], 255, 255, 64);
@@ -6339,17 +6407,52 @@ static void DrawHintViewer(void) {
     if (!v->open && v->pin &&
         MapHints_PreviewRect(x, y, right, bottom, v->pin->aspect_w,
                              v->pin->aspect_h, rect)) {
-        MapHints_UncoverPin(rect[0] + rect[2] + 2, rect[1] + rect[3] + 2);
         // zoom 1x cannot pan: a pin under the preview sends it to the right
-        int px, py, size;
-        if (MapHints_PinRect(&g_FullMapView, v->pin, &px, &py, &size) &&
-            px < rect[0] + rect[2] + 2 && py < rect[1] + rect[3] + 2) {
+        int px, py, size, onMap = 1;
+        if (CastleView_On()) {
+            CastleView_PointOf(v->pin->cx + v->pin->px / 256.f,
+                               v->pin->cy + v->pin->py / 256.f, &px, &py);
+            px = (px - ov_x) / ov_s;
+            py = (py - ov_y) / ov_s - 9; // the head of the pin
+        } else {
+            MapHints_UncoverPin(rect[0] + rect[2] + 2, rect[1] + rect[3] + 2);
+            onMap = MapHints_PinRect(&g_FullMapView, v->pin, &px, &py, &size);
+        }
+        if (onMap && px < rect[0] + rect[2] + 2 && py < rect[1] + rect[3] + 2) {
             rect[0] = right - rect[2] - 2;
         }
         MapHints_SetPictureRect(ov_x + rect[0] * ov_s, ov_y + rect[1] * ov_s,
                                 rect[2] * ov_s, rect[3] * ov_s);
         Rect(rect[0] - 1, rect[1] - 1, rect[2] + 2, rect[3] + 2, 128, 128, 160);
     }
+}
+
+// the names of the known areas on the painted castle map, in its own pixels
+static void DrawCastleLabels(void) {
+    const int s = CastleView_LabelSize();
+    OT_TYPE* const ot = tile_ot;
+    char line[LINE_MAX];
+    u8 c[3];
+    if (!PaintedMap() || !s) {
+        return;
+    }
+    hud_s = s;
+    hud_x = ov_dw / 2;
+    hud_y = ov_dh / 2;
+    tile_ot = &mini_ot[tile_buf];
+    ClearOTag(tile_ot, 1);
+    const int paper = g_CastleMapLook == CASTLE_MAP_PARCHMENT;
+    for (int i = 0, stage, x, y; CastleView_Label(&i, &stage, &x, &y, c);) {
+        Clear(line);
+        AddZone(line, stage);
+        x = (x - hud_x) / s - Width(line) / 2;
+        y = (y - hud_y) / s - 4;
+        Line(x, y, line, c[0], c[1], c[2]);
+        fat = 1; // added last: under the text
+        Line(x, y, line, paper ? 205 : 8, paper ? 178 : 7, paper ? 131 : 14);
+        fat = 0;
+    }
+    tile_ot = ot;
 }
 
 static void DrawMinimap(void) {
@@ -6948,6 +7051,7 @@ static void WarpMove(u32 dir) {
         best = room[best];
         warp_cur = best;
         FullMap_FollowRoom(&g_FullMapView, WARP_CELL(best)[0], WARP_CELL(best)[1]);
+        CastleView_Follow(WARP_CELL(best)[0] + .5f, WARP_CELL(best)[1] + .5f);
         jump_tick = SDL_GetTicks(); // a resting mouse must not undo the jump
         fprintf(stderr, "[warp] jump %s to room %d cell %d,%d\n",
                 dir & PAD_LEFT ? "left" : dir & PAD_RIGHT ? "right"
@@ -6958,10 +7062,20 @@ static void WarpMove(u32 dir) {
 
 // ---- the warp map by pointer (PC mouse, SDL touch as mouse, Switch touch) ----
 
-// the room whose map cell is nearest (pointer in frame pixels, within 12) among
-// this portal room and the open ones, or -1
-static int WarpNear(int px, int py) {
-    int r, best = -1, bd = 12 * 12 + 1;
+// the room whose map cell is nearest (within 12 map texels, 4 a cell) to the
+// pointer (display pixels) among this portal room and the open ones, or -1
+static int WarpAt(int x, int y) {
+    int r, best = -1, bd = 12 * 12 + 1, px, py;
+    if (CastleView_On()) {
+        float cx, cy;
+        CastleView_CellAt(x, y, &cx, &cy);
+        px = FullMap_RoomX(0, warp_inv) + (int)(cx * 4 - 2);
+        py = FullMap_RoomY(0, warp_inv) + (int)(cy * 4 - 2);
+    } else {
+        Wide_ScreenToFrame(x, y, &px, &py);
+        px = FullMap_Unpoint(&g_FullMapView, px, 0);
+        py = FullMap_Unpoint(&g_FullMapView, py, 1);
+    }
     for (r = 0; r < WARP_COUNT(); r++) {
         int dx, dy;
         if (r != warp_here && !WarpOpen(r)) {
@@ -6987,8 +7101,7 @@ static void WarpSelect(int r) {
 
 // While the warp map is open the pointer is ours: touching or pressing selects
 // the nearest room, lifting warps there; the hint bar cancels. 1 = handled.
-// x, y: display pixels; lx, ly: frame pixels (the game map); oy: the
-// overlay row (the hint bar).
+// x, y, lx, ly: display pixels; oy: the overlay row (the hint bar).
 static int WarpPointer(int n, const int* x, const int* y, int cancel) {
     static int down, blocked, lx, ly, oy;
     int x0, y0, x1, y1, r, ox;
@@ -7005,12 +7118,11 @@ static int WarpPointer(int n, const int* x, const int* y, int cancel) {
             down = 1;
             blocked = SDL_GetTicks() - focus_tick < 300;
         }
-        Wide_ScreenToFrame(x[0], y[0], &lx, &ly);
-        lx = FullMap_Unpoint(&g_FullMapView, lx, 0);
-        ly = FullMap_Unpoint(&g_FullMapView, ly, 1);
+        lx = x[0];
+        ly = y[0];
         OvPoint(x[0], y[0], &ox, &oy);
         if (!blocked) {
-            WarpSelect(WarpNear(lx, ly));
+            WarpSelect(WarpAt(lx, ly));
         }
     } else if (down) {
         down = 0;
@@ -7018,7 +7130,7 @@ static int WarpPointer(int n, const int* x, const int* y, int cancel) {
         if (!blocked) {
             if (oy >= y1 - LINE_H) {
                 warp_cancel = 1;
-            } else if ((r = WarpNear(lx, ly)) >= 0 && r != warp_here) {
+            } else if ((r = WarpAt(lx, ly)) >= 0 && r != warp_here) {
                 warp_click = r;
                 fprintf(stderr, "[warp] pointer pick room %d\n", r);
             }
@@ -7711,6 +7823,7 @@ void PortMenu_Draw(OT_TYPE* ot) {
             return;
         }
         DrawHintViewer();
+        DrawCastleLabels();
         DrawMinimap();
         return;
     }

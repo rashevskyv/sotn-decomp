@@ -3,6 +3,7 @@
 #include "dra.h"
 #ifdef PLATFORM_PSYZ
 #include "../pc/full_map.h"
+#include "../pc/castle_view.h"
 #endif
 
 #define FADE_DONE (-1)
@@ -98,8 +99,19 @@ void SetFadeWidth(s32 fadeWidth) {
     }
 }
 
+#ifdef PLATFORM_PSYZ
+static s32 mapOpacity;   // of the last SetMapOpacity
+static bool mapPainted; // the painted map (castle_view.c) hides this one
+#endif
+
 static void SetMapOpacity(s32 opacity) {
 #ifdef PLATFORM_PSYZ
+    mapOpacity = opacity;
+    CastleView_Opacity(opacity);
+    mapPainted = CastleView_On();
+    if (mapPainted) {
+        opacity = 0;
+    }
     if (fade.mapPrim < 0) {
         return;
     }
@@ -187,6 +199,9 @@ static void FullMap_ApplyPrimitive(void) {
     if (fade.mapPrim < 0) {
         return;
     }
+    if (mapPainted != CastleView_On()) { // the setting changed, or files loaded
+        SetMapOpacity(mapOpacity);
+    }
     Primitive* p = &g_PrimBuf[fade.mapPrim];
     if (p->drawMode & DRAW_HIDE) {
         return;
@@ -220,6 +235,7 @@ void SetFadeMode(FadeModes fadeMode) {
         StoreImage(&g_Vram.D_800ACDE8, mapPage);
         DrawSync(0);
         FullMap_SetBounds(&g_FullMapView, (const unsigned char*)mapPage);
+        CastleView_Open();
     }
     if (fade.fadePrim < 0) {
         return;

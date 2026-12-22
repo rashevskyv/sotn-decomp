@@ -4,6 +4,7 @@
 #include <game.h>
 #include "pc.h"
 #include "dra_bss.h"
+#include "castle_view.h"
 #include "map_hints.h"
 #include "rewind.h"
 #include <SDL3/SDL.h>
@@ -579,7 +580,7 @@ static void SelectPin(int id) {
         const MapHint* h = &pins.hint[i];
         if (h->id == id && Shown(h)) {
             view.pin = h;
-            FullMap_FollowRoom(&g_FullMapView, h->cx, h->cy);
+            MapHints_Follow();
             uncover = true;
             LoadPicture();
             return;
@@ -634,6 +635,8 @@ static void JumpPin(unsigned dir) {
 
 void MapHints_Follow(void) {
     if (view.pin) {
+        CastleView_Follow(view.pin->cx + view.pin->px / 256.f,
+                          view.pin->cy + view.pin->py / 256.f);
         FullMap_FollowRoom(&g_FullMapView, view.pin->cx, view.pin->cy);
     }
 }

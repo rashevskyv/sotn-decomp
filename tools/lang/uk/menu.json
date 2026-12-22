@@ -99,6 +99,8 @@
  "menu_fill_screen.help": "Меню паузи на весь широкий екран.",
  "show_loading_text": "Напис завантаження",
  "show_loading_text.help": "Напис завантаження між етапами.",
+ "castle_map_look": "Вигляд карти",
+ "castle_map_look.help": "Вигляд карти замку. Діє одразу.",
  "minimap": "Мінікарта",
  "minimap.help": "Показувати відкриті кімнати в куті.",
  "hd_textures": "HD текстури",

@@ -211,6 +211,9 @@ def value_variants(row, keys, names):
         names = [w("P_OFF", "Off"), w("P_SHADER_SCANLINES", "Scanlines"), w("P_SHADER_LCD", "LCD grid"),
                  "CRT zfast", "CRT Easymode", "CRT Geom", "RetroArch"]
         out = [["< ", n, " >"] for n in names]
+    elif h == "castle_map_look":
+        names = [w("P_LOOK_" + n.split()[0].upper(), n) for n in ("Classic", "Living tiles", "Engraving", "Ink", "Silhouette", "Parchment")]
+        out = [["< ", n, " >"] for n in names + [w("P_NOFILES", "No files")]]
     elif h == "portraits":
         names = [w("P_AUTO", "Auto"), "HD", w("P_PORTRAITS_ORIGINAL", "Original")]
         out = [["< ", n, " >"] for n in names]
