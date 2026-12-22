@@ -14,6 +14,7 @@ display	aspect	Aspect	< Auto >	Shape of the picture inside the window.
 display	fullscreen	Fullscreen	< On >	Window or full screen. The key F11 too.
 display	hd_textures	HD textures	< On >	PNG texture packs. Applies at the next start.
 display	shader	Shader	< Off >	Old screen look. HD art is softer with it.
+display	shader_page	RetroArch shaders	-	Shaders folder presets, two at once, and their settings.
 display	shader_curve	CRT Geom curve	< 100% >	How much CRT Geom bends the picture. 0: flat.
 display	portraits	Portraits	< Auto >	Auto: original PS1 portraits while a shader is on.
 display	back	Back	-	Go back one page.
@@ -124,6 +125,7 @@ title_image	aspect	Aspect	< Auto >	Shape of the picture inside the window.
 title_image	fullscreen	Fullscreen	< On >	Window or full screen. The key F11 too.
 title_image	hd_textures	HD textures	< On >	PNG texture packs. Applies at the next start.
 title_image	shader	Shader	< Off >	Old screen look. HD art is softer with it.
+title_image	shader_page	RetroArch shaders	-	Shaders folder presets, two at once, and their settings.
 title_image	shader_curve	CRT Geom curve	< 100% >	How much CRT Geom bends the picture. 0: flat.
 title_image	portraits	Portraits	< Auto >	Auto: original PS1 portraits while a shader is on.
 title_image	menu_fill_screen	Menu fill	< On >	Pause menus fill a wide screen.

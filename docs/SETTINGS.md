@@ -41,12 +41,26 @@ The built-in `menu_default.json` overrides some defaults when no `sotn.ini` sets
 | `zfast` | CRT zfast | A light, sharp CRT: scan lines and a mask. | Greg Hogan (SoltanGris42), GPL-2.0-or-later |
 | `easymode` | CRT Easymode | A flat CRT with soft scan lines and a colour mask. | EasyMode, GPL (used under GPL-3.0-or-later) |
 | `geom` | CRT Geom | A curved CRT tube with round corners. | cgwg, Themaister and DOLLS, GPL-2.0-or-later |
+| `retroarch` | RetroArch | Your own preset, see below. | |
 
-All of them come from the libretro glsl-shaders project. With a shader on, HD art is drawn at the game's own resolution, so it looks softer. The port menu, the minimap and the other overlays stay sharp. With a shader the GAME OVER letters are the PS1 ones. The licence notices are in `tools/psyz/psyz/src/platform/screen_shaders.h`; the GPL text is in `screen_shaders.GPL-3.txt` next to it.
+The five built-in ones come from the libretro glsl-shaders project. With a shader on, HD art is drawn at the game's own resolution, so it looks softer. The port menu, the minimap and the other overlays stay sharp. With a shader the GAME OVER letters are the PS1 ones. The licence notices are in `tools/psyz/psyz/src/platform/screen_shaders.h`; the GPL text is in `screen_shaders.GPL-3.txt` next to it.
 
 `shader_curve` (**CRT Geom curve**) sets how much CRT Geom bends the picture: from 0% (flat) to 200%, 100% by default.
 
 `portraits` (**Portraits**): `auto` (**Auto**, default) shows the HD portraits, and the original PS1 ones while a shader is on; `hd` (**HD**) is always HD; `ps1` (**Original**) is always PS1.
+
+## RetroArch presets
+
+The port can run RetroArch shader presets. Download [glsl-shaders](https://github.com/libretro/glsl-shaders) and put its content into the `shaders` folder next to the game. On the Switch, the port uses `sdmc:/retroarch/shaders/shaders_glsl` when there is no `shaders` folder.
+
+- Only `.glslp` presets work. `.slangp` presets do not.
+- Open **RetroArch shaders** under **Shader**. Choose a preset in the folder view. It acts at once.
+- You can run two presets at once. Put the colour or NTSC preset first and the CRT preset second.
+- Left and right change a parameter. The confirm button sets it back. **Reset parameters** sets all of them back.
+- A heavy preset can be too slow on the Switch.
+- Presets with feedback passes are not supported.
+
+The port stores the choice in `shader_preset`, `shader_preset2` and `shader_params`.
 
 ## Cheats
 

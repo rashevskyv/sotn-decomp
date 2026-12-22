@@ -7,7 +7,7 @@
 
 int main(void) {
     static const char base[] = "sdmc:/switch/sotn-native";
-    char line[256]; int language = 0;
+    char line[1024]; int language = 0;
     FILE* ini;
     mkdir(base, 0755);
     ini = fopen("sdmc:/switch/sotn-native/sotn.ini", "r");

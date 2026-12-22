@@ -92,7 +92,8 @@ enum {
     PAGE_CHOOSE,
     PAGE_CONTROLS,
     PAGE_LIST,
-    PAGE_HWTEST // the sound and vibration test (docs/HWTEST.md)
+    PAGE_HWTEST, // the sound and vibration test (docs/HWTEST.md)
+    PAGE_SHADER  // the RetroArch presets (shader_page.h)
 };
 #define P_HWTEST 760 // its title, the row label (ua_port.json, es_port.json)
 extern int g_WarpMapPick; // warp_map
@@ -131,6 +132,14 @@ enum {
     P_PORTRAITS,
     P_PORTRAITS_HELP,
     P_PORTRAITS_ORIGINAL,
+    P_SHADER_PAGE, // 824: the RetroArch preset row and page
+    P_SHADER_PAGE_HELP,
+    P_SHADER_FIRST,
+    P_SHADER_SECOND,
+    P_SHADER_RESET,
+    P_SHADER_NONE, // four lines: no shaders folder
+    P_SHADER_NONE_LAST = P_SHADER_NONE + 3,
+    P_SHADER_ERROR,
     P_RUMBLE_BALANCE = 514,
     P_RUMBLE_BALANCE_HELP,
     P_RUMBLE_L, // the L and R of the balance value
@@ -265,6 +274,15 @@ static void ActBack(int it);
 static void ActGlitchSave(int it);
 static void ActRumbleTest(int it);
 static void ActHwTest(int it);
+static void ActShaderPage(int it);
+static void ChShader(int it, int dir);
+static int ShaderCount(void);
+static void ShaderPageOpen(int row);
+static void ShaderPageClose(void);
+static void ShaderPageActivate(void);
+static void ShaderPageChange(int dir);
+static void ShaderPageBack(void);
+static void ShaderPageTurn(int dir);
 static void ActClose(int it);
 static void ActTwoPress(int it);
 #ifndef __SWITCH__
@@ -274,6 +292,8 @@ static void ActCastleMap(int it);
 #endif
 extern int g_SkipCdRooms, g_ShowLoadingText, g_RoomEdgeFade, g_DialogSkip;
 extern int g_HdTextures, g_HdDump, g_HdStats, g_BackgroundInput, g_Portraits;
+// ini_keys.c, TEXT: shader_preset, shader_preset2, shader_params
+extern char g_ShaderPreset[201], g_ShaderPreset2[201], g_ShaderParams[901];
 extern int g_AutoRecord; // replay.c, read once at the start
 #define BAL(id, rule) {"balance_" #id, ValBalance, ChBalance, NULL, BALANCE_##rule}
 // The names a menu.json row can give as "handler".
@@ -311,7 +331,7 @@ static const MenuHandler handlers[] = {
     {"jp_cards", ValJpCards},
     {"stitch", ValStitch},
     {"room_edge", ValRoomEdge},
-    {"shader", ValShader},
+    {"shader", ValShader, ChShader},
     {"portraits", ValPortraits},
     // a value and an action: left and right pick, Cross applies
     {"cheat_character", ValCharacter, ChCharacter, ActCharacter, 0,
@@ -330,6 +350,7 @@ static const MenuHandler handlers[] = {
     {"glitch_save", NULL, NULL, ActGlitchSave},
     {"rumble_test", NULL, NULL, ActRumbleTest},
     {"hw_test", NULL, NULL, ActHwTest},
+    {"shader_page", NULL, NULL, ActShaderPage},
     {"restart", NULL, NULL, ActTwoPress, 0, ROLE_RESTART},
     {"exit", NULL, NULL, ActTwoPress, 0, ROLE_EXIT},
 };
@@ -735,6 +756,7 @@ enum { CTL_RESET = N_CTL_BUTTONS, CTL_BACK, N_CTL };
 #define CTL_LINES 12     // list lines on screen
 #define CAPTURE_TIME 600 // frames a capture waits
 static int ctl_top;      // the first list line on screen
+static int sh_top;       // the same on the shader page
 static int capture;      // > 0: frames left to wait for a key or button
 static int capture_armed; // every input was up since the capture began
 #ifdef __SWITCH__
@@ -1095,6 +1117,8 @@ static void HwTestClose(void) {
 static void Close(void) {
     if (page == PAGE_HWTEST) {
         HwTestClose();
+    } else if (page == PAGE_SHADER) {
+        ShaderPageClose();
     }
     is_open = 0;
     keys_only = 0;
@@ -1805,7 +1829,8 @@ static void DevToggle(void) {
         Close();
     } else if (g_GameState != Game_Play || drawn <= 0) {
         DevNote("Castle map: start or load a game first");
-    } else if (!capture && exit_armed == NO_ROW && page != PAGE_HWTEST) {
+    } else if (!capture && exit_armed == NO_ROW && page != PAGE_HWTEST &&
+               page != PAGE_SHADER) {
         if (!is_open) {
             LoadMenu(0);
             is_open = 1;
@@ -2190,6 +2215,8 @@ static void Scroll(int dir) {
         top = &list_top, n = n_items, vis = ListLines();
     } else if (page == PAGE_CONTROLS) {
         top = &ctl_top, n = N_CTL, vis = CTL_LINES;
+    } else if (page == PAGE_SHADER) {
+        top = &sh_top, n = ShaderCount(), vis = CTL_LINES;
     } else if (page == PAGE_MAIN) {
         top = &main_top, n = MainLines(), vis = MainVis();
     } else {
@@ -2241,6 +2268,7 @@ static void Tap(int x, int y) {
     }
     i = page == PAGE_MAIN       ? MainVis()
         : page == PAGE_CONTROLS ? CTL_LINES + 1
+        : page == PAGE_SHADER   ? CTL_LINES + 1
         : page == PAGE_LIST     ? ListLines() + 1
                                 : n_owners;
     if (page == PAGE_LIST && !InBox(x, y)) {
@@ -2251,9 +2279,12 @@ static void Tap(int x, int y) {
     if (i >= 0 && page == PAGE_MAIN) {
         i += main_top;
     }
-    if (page == PAGE_CONTROLS || page == PAGE_LIST) {
+    if (page == PAGE_CONTROLS || page == PAGE_LIST || page == PAGE_SHADER) {
         if (i > 0 && !capture) { // line 0 is the header
-            sel = (page == PAGE_LIST ? list_top : ctl_top) + i - 1;
+            sel = (page == PAGE_LIST     ? list_top
+                   : page == PAGE_SHADER ? sh_top
+                                         : ctl_top) +
+                  i - 1;
             Activate();
         }
         return;
@@ -2611,6 +2642,10 @@ static void Change(int dir) {
     if (page == PAGE_CONTROLS) {
         return;
     }
+    if (page == PAGE_SHADER) {
+        ShaderPageChange(dir);
+        return;
+    }
     ChangeRow(CatItem(), dir);
 }
 
@@ -2884,6 +2919,11 @@ static void HwTestPad(u16 pressed) {
 #undef HW_TAP
 }
 
+static void ActShaderPage(int it) {
+    (void)it;
+    ShaderPageOpen(sel); // back on this line after the page
+}
+
 static void ActClose(int it) {
     (void)it;
     Close();
@@ -2927,6 +2967,8 @@ static void Activate(void) {
             page = PAGE_MAIN;
             sel = RowIn(cat, ROLE_KEYS); // back on the KEYS row
         }
+    } else if (page == PAGE_SHADER) {
+        ShaderPageActivate();
     } else if (page == PAGE_CHOOSE && sel < n_owners) {
         Go(owners[sel]);
     } else if (page == PAGE_LIST && sel < n_items) {
@@ -3193,6 +3235,9 @@ static void MapPad(u16 pressed, u16 tap) {
 // main_top stay. The teleport and key screens use sel for their own lines, so
 // from them it is the row that opened them. A menu read again: the top.
 static void ReturnToPlace(void) {
+    if (page == PAGE_SHADER) {
+        ShaderPageClose();
+    }
     if (menu_new) {
         menu_new = 0;
         cat = CAT_TOP;
@@ -3375,6 +3420,7 @@ u16 PortMenu_Pad(u16 pressed) {
     count = page == PAGE_MAIN       ? MainRows()
             : page == PAGE_CONTROLS ? N_CTL
             : page == PAGE_LIST     ? n_items
+            : page == PAGE_SHADER   ? ShaderCount()
                                     : n_owners;
     if (tap & ~PAD_OK) {
         exit_armed = NO_ROW; // only a second OK on EXIT quits
@@ -3387,7 +3433,10 @@ u16 PortMenu_Pad(u16 pressed) {
         sel = (sel + 1) % count;
     } else if ((tap & (PAD_L1 | PAD_R1)) && page == PAGE_LIST) { // Page Up/Down
         Change(tap & PAD_L1 ? -1 : 1);
-    } else if ((tap & (PAD_L2 | PAD_R2)) && page == PAGE_LIST) { // Ctrl+Home/End
+    } else if ((tap & (PAD_L1 | PAD_R1)) && page == PAGE_SHADER) {
+        ShaderPageTurn(tap & PAD_L1 ? -1 : 1);
+    } else if ((tap & (PAD_L2 | PAD_R2)) && // Ctrl+Home/End
+               (page == PAGE_LIST || page == PAGE_SHADER)) {
         sel = tap & PAD_L2 ? 0 : count - 1;
     } else if ((tap & PAD_LEFT) && page != PAGE_CHOOSE) {
         Change(-1);
@@ -3396,7 +3445,9 @@ u16 PortMenu_Pad(u16 pressed) {
     } else if (tap & PAD_OK) {
         Activate();
     } else if (tap & PAD_BACK) {
-        if (page == PAGE_CONTROLS && keys_only) {
+        if (page == PAGE_SHADER) {
+            ShaderPageBack();
+        } else if (page == PAGE_CONTROLS && keys_only) {
             Close();
         } else if (page == PAGE_CONTROLS) {
             sel = RowIn(cat, ROLE_KEYS);
@@ -4220,9 +4271,19 @@ static void ValShader(char* line, int it) {
              {P_SHADER_LCD, "LCD grid"},
              {-1, "CRT zfast"},
              {-1, "CRT Easymode"},
-             {-1, "CRT Geom"}};
+             {-1, "CRT Geom"},
+             {-1, "RetroArch"}};
     (void)it;
     AddValue(line, v[Psyz_Shader].word, v[Psyz_Shader].en);
+}
+
+// RetroArch (the last value) only while a preset is chosen
+static void ChShader(int it, int dir) {
+    const int n = PSYZ_SHADER_PRESET + (g_ShaderPreset[0] != 0);
+    (void)it;
+    Psyz_Shader = (Psyz_Shader + dir + n) % n;
+    fprintf(stderr, "[menu] shader = %d\n", Psyz_Shader);
+    PortIni_Save();
 }
 
 static void ValPortraits(char* line, int it) {
@@ -4700,7 +4761,8 @@ static int TitleAllowed(int it) {
     }
     if (r->h && (!strcmp(r->h->name, "back") || !strcmp(r->h->name, "keys") ||
                  !strcmp(r->h->name, "rumble_test") ||
-                 !strcmp(r->h->name, "hw_test"))) {
+                 !strcmp(r->h->name, "hw_test") ||
+                 !strcmp(r->h->name, "shader_page"))) {
         return 1;
     }
     if (r->kind == KIND_CATEGORY) {
@@ -4813,6 +4875,12 @@ int PortMenu_TitleConfirm(int row) {
         exit_armed = NO_ROW;
         msg_timer = 0;
         HwTestOpen(sel);
+    } else if (!strcmp(r->h->name, "shader_page")) {
+        is_open = 1;
+        keys_only = 1;
+        exit_armed = NO_ROW;
+        msg_timer = 0;
+        ShaderPageOpen(sel);
     } else { // "keys": the key screen of the port menu, over the title
         is_open = 1;
         keys_only = 1;
@@ -5553,6 +5621,8 @@ static void ClipTo(char* line, int w) {
         line[--n] = uk ? (char)0xFF : 0;
     }
 }
+
+#include "shader_page.h" // PAGE_SHADER
 
 // "NO0  MARBLE GALLERY" lines, or the boss list with the boss picture
 static void DrawList(void) {
@@ -7654,6 +7724,8 @@ void PortMenu_Draw(OT_TYPE* ot) {
         DrawList();
     } else if (page == PAGE_HWTEST) {
         DrawHwTest();
+    } else if (page == PAGE_SHADER) {
+        DrawShaderPage();
     } else {
         if (page == PAGE_CHOOSE) {
             DrawChoose();

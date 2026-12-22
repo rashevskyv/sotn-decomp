@@ -89,7 +89,10 @@
     NUMBER(hd_textures, g_HdTextures, 1, 0, 1, BOOL, SAVE, "Replace original pictures with HD textures when available.") \
     NUMBER(hd_dump, g_HdDump, 0, 0, 1, BOOL, SAVE, "Write sampled pictures to data/textures/dump/. This slows the game.") \
     NUMBER(hd_stats, g_HdStats, 0, 0, 1, BOOL, SAVE, "Log HD and frame statistics every two seconds and show HD counts with fps enabled.") \
-    CHOICE(shader, Psyz_Shader, 0, DEFAULT, "Draw the game picture through a retro screen shader: off, scan lines, LCD grid, CRT (zfast, Easymode, Geom). HD textures are drawn at the game's own resolution while a shader is on.", shader_names, "off", "scanlines", "lcd", "zfast", "easymode", "geom") \
+    CHOICE(shader, Psyz_Shader, 0, DEFAULT, "Draw the game picture through a retro screen shader: off, scan lines, LCD grid, CRT (zfast, Easymode, Geom), or the RetroArch presets of shader_preset. HD textures are drawn at the game's own resolution while a shader is on.", shader_names, "off", "scanlines", "lcd", "zfast", "easymode", "geom", "retroarch") \
+    TEXT(shader_preset, g_ShaderPreset, "", 200, "The RetroArch .glslp preset of shader = retroarch, a path under the shaders folder. Empty: none.") \
+    TEXT(shader_preset2, g_ShaderPreset2, "", 200, "A second preset that runs on top of shader_preset. Empty: none.") \
+    TEXT(shader_params, g_ShaderParams, "", 900, "Changed parameters of the presets as ID=value;ID=value. The port menu writes it.") \
     NUMBER(shader_curve, Psyz_ShaderCurve, 100, 0, 200, CLAMP, SAVE, "How much the CRT Geom shader bends the picture, in percent. 0 is flat.") \
     CHOICE(portraits, g_Portraits, 0, DEFAULT, "Character portraits: auto shows the HD ones, and the original PS1 ones while a shader is on.", portrait_names, "auto", "hd", "ps1") \
     NUMBER(perf_log, g_PerfLog, 0, 0, 1, BOOL, SAVE, "Write slow frames with their phase times, a summary every 5 seconds and room load times to logs/perf.log (2 MB, then logs/perf.prev.log). The Switch default is 1.") \
