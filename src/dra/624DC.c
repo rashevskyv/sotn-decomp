@@ -18,6 +18,8 @@ typedef struct {
 // BSS
 #ifdef PLATFORM_PSYZ
 static FadeProps fade = {.fadePrim = -1, .mapPrim = -1};
+static s32 mapOpacity;  // of the last SetMapOpacity
+static bool mapPainted; // the painted map (castle_view.c) hides this one
 #else
 static FadeProps fade;
 #endif
@@ -28,6 +30,7 @@ void InitFade(void) {
 
     fade.fadePrim = AllocPrimitives(PRIM_TILE, 4);
 #ifdef PLATFORM_PSYZ
+    mapOpacity = 0;
     if (fade.fadePrim < 0) {
         fade.mapPrim = -1;
         return;
@@ -99,15 +102,9 @@ void SetFadeWidth(s32 fadeWidth) {
     }
 }
 
-#ifdef PLATFORM_PSYZ
-static s32 mapOpacity;   // of the last SetMapOpacity
-static bool mapPainted; // the painted map (castle_view.c) hides this one
-#endif
-
 static void SetMapOpacity(s32 opacity) {
 #ifdef PLATFORM_PSYZ
     mapOpacity = opacity;
-    CastleView_Opacity(opacity);
     mapPainted = CastleView_On();
     if (mapPainted) {
         opacity = 0;
@@ -188,6 +185,8 @@ static bool FullMap_Visible(void) {
     return g_GameState == Game_Play &&
            (g_GameEngineStep == Engine_Map || fade.step == FADE_HIDE_MAP + 1);
 }
+
+int FullMap_Opacity(void) { return FullMap_Visible() ? mapOpacity : 0; }
 
 bool FullMap_IsTexture(const Primitive* prim) {
     // The zoomed geometry can outlive the map's fade step during a warp.

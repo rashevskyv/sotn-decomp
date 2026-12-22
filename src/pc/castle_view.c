@@ -47,8 +47,10 @@ int g_CastleMapLook;
 
 static int castle; // 1 or 2, of the wanted files; 0: none
 static bool px;    // the picture in big pixels (no HD textures)
+static int look;   // the look of the wanted files: the menu may change the key
 static bool ready; // every wanted file is on the GPU
-static int winW, winH, opacity;
+static bool broken; // a shader does not build here: the classic map stays
+static int winW, winH, maxTexture;
 
 // ---- files -----------------------------------------------------------------
 
@@ -303,7 +305,6 @@ void CastleView_Open(void) {
 
 void CastleView_Zoom(int direction, int x, int y) {
     const int z = SDL_clamp(zoom + direction, 0, stepCount - 1);
-    const MapHint* pin = SelectedPin();
     if (z == zoom) {
         return;
     }
@@ -314,15 +315,20 @@ void CastleView_Zoom(int direction, int x, int y) {
         CastleView_CellAt(x, y, &bx, &by);
         goX = viewX + ax - bx;
         goY = viewY + ay - by;
-    } else if (g_WarpMapCursor[0]) {
-        goX = g_WarpMapCursor[1] + .5f;
-        goY = g_WarpMapCursor[2] + .5f;
-    } else if (pin) {
-        goX = pin->cx + pin->px / 256.f;
-        goY = pin->cy + pin->py / 256.f;
-    } else if (zoom == 0) {
-        goX = HeroX();
-        goY = HeroY();
+    } else { // to the hero, or to the picked place when it would be off screen
+        const MapHint* pin = g_WarpMapCursor[0] ? NULL : SelectedPin();
+        float cx = HeroX(), cy = HeroY();
+        bool go = zoom == 0;
+        if (g_WarpMapCursor[0] || pin) {
+            cx = pin ? pin->cx + pin->px / 256.f : g_WarpMapCursor[1] + .5f;
+            cy = pin ? pin->cy + pin->py / 256.f : g_WarpMapCursor[2] + .5f;
+            go |= fabsf(cx - viewX) * 2 * steps[z] > W ||
+                  fabsf(cy - viewY) * 2 * steps[z] > H;
+        }
+        if (go) {
+            goX = cx;
+            goY = cy;
+        }
     }
     zoom = z;
     Jump();
@@ -362,18 +368,27 @@ void CastleView_PointOf(float cx, float cy, int* x, int* y) {
 // ---- which files, one at a time ---------------------------------------------
 
 static bool Backed(void) {
-    return g_CastleMapLook == CASTLE_MAP_LIVING ||
-           g_CastleMapLook == CASTLE_MAP_SILHOUETTE;
+    return look == CASTLE_MAP_LIVING || look == CASTLE_MAP_SILHOUETTE;
 }
 
 static bool Tiled(void) {
-    return g_CastleMapLook == CASTLE_MAP_LIVING ||
-           g_CastleMapLook == CASTLE_MAP_ENGRAVING;
+    return look == CASTLE_MAP_LIVING || look == CASTLE_MAP_ENGRAVING;
+}
+
+// texels a cell of the room pictures. The big sheet is 4096x4480: 37 MB more
+// on the GPU, and a second of work where there are no threads
+static int TileTexels(void) {
+#if defined(__SWITCH__) || defined(__EMSCRIPTEN__)
+    return 64;
+#else
+    return px || maxTexture < 4480 ? 64 : 128;
+#endif
 }
 
 static void Plan(void) {
     static int seen[5];
-    const bool on = g_CastleMapLook && winH && CastleView_HasFiles();
+    look = g_CastleMapLook;
+    const bool on = look && winH && !broken && CastleView_HasFiles();
     const int now[5] = {
         !on ? 0 : g_StageId & STAGE_INVERTEDCASTLE_FLAG ? 2 : 1, !g_HdTextures,
         winW, winH, Backed() + 2 * Tiled()};
@@ -403,7 +418,7 @@ static void Plan(void) {
         Want(true, "mask_%d_%d", castle, MIN(steps[i], 64));
     }
     if (Tiled()) {
-        Want(false, "tiles_%d_%d", castle, px ? 64 : 128);
+        Want(false, "tiles_%d_%d", castle, TileTexels());
     }
     if (!Backed()) {
         return;
@@ -465,14 +480,17 @@ void CastleView_OnFrame(void) {
     }
 }
 
-static bool broken; // a shader does not build here: the classic map stays
-
-bool CastleView_On(void) {
-    return ready && g_CastleMapLook && !broken && g_canRevealMap &&
-           g_StageId != STAGE_ST0;
+void CastleView_Shutdown(void) {
+    for (int i = 0; i < FILES; i++) { // no thread may live longer than the game
+        while (SDL_GetAtomicInt(&files[i].state) == DECODING) {
+            SDL_Delay(5);
+        }
+    }
 }
 
-void CastleView_Opacity(int value) { opacity = value; }
+bool CastleView_On(void) {
+    return ready && !broken && g_canRevealMap && g_StageId != STAGE_ST0;
+}
 
 // ---- areas -----------------------------------------------------------------
 
@@ -528,7 +546,8 @@ bool CastleView_Label(int* i, int* stage, int* x, int* y, unsigned char rgb[3]) 
         for (int c = 0; c < 64 * 64 && !known; c++) {
             const int r = map.room[c];
             known = r && map.rooms[r - 1].area == *i &&
-                    map.rooms[r - 1].kind < KIND_LOADING && Known(c % 64, c / 64);
+                    map.rooms[r - 1].kind < KIND_LOADING &&
+                    Known(c % 64, c / 64) == 2;
         }
         if (known) {
             const float* at = areas[*i].at[castle - 1];
@@ -536,7 +555,7 @@ bool CastleView_Label(int* i, int* stage, int* x, int* y, unsigned char rgb[3]) 
             CastleView_PointOf(at[0], at[1], x, y);
             for (int k = 0; k < 3; k++) {
                 const int c = areas[*i].rgb[k];
-                rgb[k] = g_CastleMapLook == CASTLE_MAP_PARCHMENT
+                rgb[k] = look == CASTLE_MAP_PARCHMENT
                              ? c * 3 / 10
                              : c + (255 - c) * 45 / 100;
             }
@@ -802,9 +821,10 @@ static void Sky(double t) {
             const Cloud* q = &cloud[k];
             const float u = (x + r / 2 - q->x) / q->w;
             const float v = (y + r / 2 - q->y) / q->h;
-            if (u >= 0 && u < 1 && v >= 0 && v < 1) {
-                a *= 1 - q->f->alpha[(int)(q->sy + v * q->sh) * q->f->w +
-                                     (int)(q->sx + u * q->sw)] / 255.f;
+            const int tx = q->sx + u * q->sw, ty = q->sy + v * q->sh;
+            if (u >= 0 && u < 1 && v >= 0 && v < 1 && tx < q->f->w &&
+                ty < q->f->h) {
+                a *= 1 - q->f->alpha[ty * q->f->w + tx] / 255.f;
             }
         }
         Tint(c ? 1 : .88f, c ? .75f : .9f, c ? .63f : 1, a * .8f);
@@ -987,7 +1007,8 @@ static const char mapVertex[] =
 
 // uCell: rows 0-63 the area colour, and in alpha: 1-2 known (2 visited), 4 the
 // hero's room, 8 a room with an unvisited door, 16 open to the right, 32 open
-// down; rows 64-127: r g the cell in uArt, b a the two tones of the room.
+// down, 64 and 128 a secret passage there that is still closed; rows 64-127:
+// r g the cell in uArt, b a the two tones of the room.
 static const char mapFragment[] =
     "uniform sampler2D uMask,uCell,uArt;\n"
     "uniform bool uBack;\n"
@@ -1004,6 +1025,9 @@ static const char mapFragment[] =
     " int m=int(texelFetch(uMask,p/uK,0).r*255.+.5);\n"
     " k.c=m&7;k.d=float((m>>3)*uK);k.at=p/uS;\n"
     " k.bits=int(texelFetch(uCell,k.at,0).a*255.+.5);\n"
+    " ivec2 e=uS-1-p%uS;\n"
+    " if(((k.bits&64)!=0&&e.x<uT)||((k.bits&128)!=0&&e.y<uT))"
+    "{k.c=min(k.c,1);k.d=float(uK);}\n"
     " return k;}\n"
     "bool isFree(Cell k){return k.c>=2&&k.c<=5;}\n"
     "bool mass(Cell k,ivec2 p){\n"
@@ -1199,6 +1223,23 @@ static void Setup(void) {
     glGenFramebuffers(1, &fbo);
 }
 
+// A secret passage is a door only when its castle flag is set, as on the
+// classic map (RevealSecretPassageOnMap); else 4 and 8 in map.door: a wall
+static void SecretPassages(void) {
+    extern u8 D_800A2BC0[]; // cell, side, flag, flag of castle 2; ends with 0
+    for (const u8* p = D_800A2BC0; *p; p += 5) {
+        const int down = p[2] == WALL_TOP || p[2] == WALL_BOTTOM;
+        int x = p[0] - (p[2] == WALL_LEFT), y = p[1] - (p[2] == WALL_TOP);
+        if (castle == 2) {
+            x = 63 - x - !down;
+            y = 63 - y - down;
+        }
+        u8* door = &map.door[y * 64 + x];
+        *door = (*door & ~(5 << down)) |
+                (g_CastleFlags[p[2 + castle]] ? 1 : 4) << down;
+    }
+}
+
 // what the shader knows of each cell (mapFragment)
 static void SendCells(void) {
     static u8 now[128][64][4], sent[128][64][4];
@@ -1206,6 +1247,7 @@ static void SendCells(void) {
     const int hx = (int)HeroX(), hy = (int)HeroY();
     const int hero =
         hx >= 0 && hy >= 0 && hx < 64 && hy < 64 ? map.room[hy * 64 + hx] : 0;
+    SecretPassages();
     memset(way, 0, sizeof(way));
     for (int i = 0; i < 64 * 64 * 2; i++) { // each cell and its two open sides
         const int a = i / 2, b = a + (i & 1 ? 64 : 1);
@@ -1259,7 +1301,7 @@ static void DrawRooms(int size, int ox, int oy) {
     if (Tiled()) {
         glActiveTexture(GL_TEXTURE2);
         glBindTexture(
-            GL_TEXTURE_2D, Get("tiles_%d_%d", castle, px ? 64 : 128)->tex);
+            GL_TEXTURE_2D, Get("tiles_%d_%d", castle, TileTexels())->tex);
     }
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, Get("mask_%d_%d", castle, step)->tex);
@@ -1267,7 +1309,7 @@ static void DrawRooms(int size, int ox, int oy) {
     SetInt("uS", size);
     SetInt("uT", thick);
     SetInt("uPx", px ? 1 : 2 * LineUnit());
-    SetInt("uLook", g_CastleMapLook);
+    SetInt("uLook", look);
     SetInt("uCastle", castle);
     SetInt("uBack", Backed());
     glUniform2i(glGetUniformLocation(mapProgram, "uOff"), ox, oy);
@@ -1385,12 +1427,6 @@ static void Paint(GLuint window) {
     static int fboW, fboH;
     const double t = SDL_GetTicks() / 1000.;
     glActiveTexture(GL_TEXTURE0);
-    if (!mapProgram) {
-        Setup();
-    }
-    if (broken) {
-        return;
-    }
     glBindVertexArray(vao);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
     glUseProgram(quadProgram);
@@ -1416,10 +1452,11 @@ static void Paint(GLuint window) {
     viewX += (goX - viewX) * .2f;
     viewY += (goY - viewY) * .2f;
     const int size = Size(), ox = OffsetX(), oy = OffsetY();
-    Tint(0, 0, 0, 1);
-    Fill(0, 0, W, H);
-    if (Backed()) {
-        Sky(t);
+    if (!Backed()) {
+        Tint(0, 0, 0, 1);
+        Fill(0, 0, W, H);
+    } else {
+        Sky(t); // covers all
         PaintedCastle(size, ox, oy);
         Windows(t, size, ox, oy);
         Hands(size, ox, oy);
@@ -1433,7 +1470,7 @@ static void Paint(GLuint window) {
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, window);
     glViewport(0, 0, winW, winH);
     glUniform2f(uSize, winW, winH);
-    Tint(1, 1, 1, MIN(opacity, 0x40) / 64.f);
+    Tint(1, 1, 1, MIN(FullMap_Opacity(), 0x40) / 64.f);
     Quad(fboTex, 0, 0, W * U, H * U, 0, 1, 1, 0);
     Flush();
 }
@@ -1484,6 +1521,9 @@ static void Underlay(int w, int h) {
     File* upload = NULL;
     winW = w;
     winH = h;
+    if (!maxTexture) {
+        glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTexture);
+    }
     for (int i = 0; i < FILES; i++) {
         File* f = &files[i];
         const int state = SDL_GetAtomicInt(&f->state);
@@ -1499,10 +1539,9 @@ static void Underlay(int w, int h) {
             upload = f;
         }
     }
-    // the map fades out in a normal frame; no map on the picture for a hint
-    const bool paint = opacity > 0 && CastleView_On() && !MapHints_Quiet() &&
-                       g_GameState == Game_Play &&
-                       (g_GameEngineStep == Engine_Map || !FullMap_FadeIdle());
+    // no map on the picture for a hint
+    const bool paint =
+        CastleView_On() && FullMap_Opacity() > 0 && !MapHints_Quiet();
     if (!upload && !paint) {
         return;
     }
@@ -1536,10 +1575,14 @@ static void Underlay(int w, int h) {
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
 
+    if (!mapProgram) { // with the first file, not when the map opens
+        glActiveTexture(GL_TEXTURE0);
+        Setup();
+    }
     if (upload) {
         Upload(upload);
     }
-    if (paint) {
+    if (paint && !broken) {
         Paint(draw);
     }
 

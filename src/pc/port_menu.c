@@ -1396,7 +1396,7 @@ static void ViewRect(int* x0, int* y0, int* x1, int* y1) {
     *x1 = (ov_dw - ov_x) / ov_s;
     *y0 = -(ov_y / ov_s);
     *y1 = (ov_dh - ov_y) / ov_s;
-    if (!PaintedMap()) {
+    if (!PaintedMap() || is_open) {
         *y0 = MAX(20, *y0);
         *y1 = MIN(226, *y1);
     }
@@ -6414,6 +6414,7 @@ static void DrawHintViewer(void) {
                                v->pin->cy + v->pin->py / 256.f, &px, &py);
             px = (px - ov_x) / ov_s;
             py = (py - ov_y) / ov_s - 9; // the head of the pin
+            onMap = px >= x && py >= y;
         } else {
             MapHints_UncoverPin(rect[0] + rect[2] + 2, rect[1] + rect[3] + 2);
             onMap = MapHints_PinRect(&g_FullMapView, v->pin, &px, &py, &size);
@@ -6443,6 +6444,9 @@ static void DrawCastleLabels(void) {
     ClearOTag(tile_ot, 1);
     const int paper = g_CastleMapLook == CASTLE_MAP_PARCHMENT;
     for (int i = 0, stage, x, y; CastleView_Label(&i, &stage, &x, &y, c);) {
+        if (abs(x - hud_x) > ov_dw * 3 / 4 || abs(y - hud_y) > ov_dh * 3 / 4) {
+            continue; // far off the screen: a tile holds 11 bits
+        }
         Clear(line);
         AddZone(line, stage);
         x = (x - hud_x) / s - Width(line) / 2;
@@ -7086,6 +7090,13 @@ static int WarpAt(int x, int y) {
         if (dx * dx + dy * dy < bd) {
             bd = dx * dx + dy * dy;
             best = r;
+        }
+    }
+    if (best >= 0 && CastleView_On()) { // close up 12 texels are too far
+        CastleView_PointOf(
+            WARP_CELL(best)[0] + .5f, WARP_CELL(best)[1] + .5f, &px, &py);
+        if (abs(px - x) > ov_dh / 10 || abs(py - y) > ov_dh / 10) {
+            best = -1;
         }
     }
     return best;

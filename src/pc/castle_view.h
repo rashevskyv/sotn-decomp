@@ -23,7 +23,7 @@ bool CastleView_HasFiles(void); // data/CASTLEMAP is there
 void CastleView_OnFrame(void);  // every frame: load and free the files
 void CastleView_Open(void);     // a map opens: the whole castle
 bool CastleView_On(void);       // the map screen shows this picture
-void CastleView_Opacity(int opacity); // the fade of the map screen, 0..0x40
+void CastleView_Shutdown(void); // the game ends: wait for the loading thread
 
 // the view: cells of the castle, pixels of the window
 void CastleView_Zoom(int direction, int x, int y); // at a pointer; x < 0: none
