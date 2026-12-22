@@ -690,8 +690,8 @@
     "parchment"
    ],
    "extra": [],
-   "pc": "classic",
-   "switch": "classic",
+   "pc": "living",
+   "switch": "living",
    "description": "The picture of the castle map: classic (the original), or a painted one: living tiles, engraving, ink, silhouette, parchment. The painted map needs the files of data/CASTLEMAP; without them the classic map shows.",
    "denied": false
   },

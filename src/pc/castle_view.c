@@ -20,6 +20,7 @@
 #include "pc.h"
 #include "castle_view.h"
 #include "full_map.h"
+#include "ini_keys.h"
 #include "map_hints.h"
 #include "minimap.h"
 #include <SDL3/SDL.h>
@@ -43,7 +44,7 @@
 extern int g_HdTextures;
 extern s32 g_WarpMapCursor[3]; // on, the cell of the warp room picked
 
-int g_CastleMapLook;
+int g_CastleMapLook = INI_DEFAULT_castle_map;
 
 static int castle; // 1 or 2, of the wanted files; 0: none
 static bool px;    // the picture in big pixels (no HD textures)

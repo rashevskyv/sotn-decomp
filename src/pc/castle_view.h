@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The painted castle map (sotn.ini castle_map): another picture for the SELECT
 // map and the warp portal map. It reads the same explored cells as the classic
-// map. The classic map stays: with the key off, and when a file of
+// map. The classic map stays: with castle_map = classic, and when a file of
 // data/CASTLEMAP is missing or not loaded yet.
 #ifndef SOTN_CASTLE_VIEW_H
 #define SOTN_CASTLE_VIEW_H
