@@ -43,7 +43,7 @@ The built-in `menu_default.json` overrides some defaults when no `sotn.ini` sets
 | `geom` | CRT Geom | A curved CRT tube with round corners. | cgwg, Themaister and DOLLS, GPL-2.0-or-later |
 | `xbr` | xBR | Smooth edges instead of square pixels. | Hyllian (xBR-lv2), MIT |
 
-All of them come from the libretro glsl-shaders project. With a shader on, HD art is drawn at the game's own resolution, so it looks softer. The port menu, the minimap and the other overlays stay sharp. The full licence texts are in `tools/psyz/psyz/src/platform/screen_shaders.h`.
+All of them come from the libretro glsl-shaders project. With a shader on, HD art is drawn at the game's own resolution, so it looks softer. The port menu, the minimap and the other overlays stay sharp. The licence notices are in `tools/psyz/psyz/src/platform/screen_shaders.h`; the GPL text is in `screen_shaders.GPL-3.txt` next to it.
 
 ## Cheats
 
