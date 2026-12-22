@@ -13,6 +13,8 @@ display	scale	Scale	< Max	Pixel size of the picture. Max fills the screen.
 display	aspect	Aspect	< Auto >	Shape of the picture inside the window.
 display	hd_textures	HD textures	< On >	PNG texture packs. Applies at the next start.
 display	shader	Shader	< Off >	Old screen look. HD art is softer with it.
+display	shader_curve	CRT Geom curve	< 100% >	How much CRT Geom bends the picture. 0: flat.
+display	portraits	Portraits	< Auto >	Auto: original PS1 portraits while a shader is on.
 display	back	Back	-	Go back one page.
 language	language	Language	< English >	Game language. Applies at the next start.
 language	voice_set	Voice set	< PS1 English >	Voice and the matching dialogue script.
@@ -118,6 +120,8 @@ title_image	scale	Scale	< Max	Pixel size of the picture. Max fills the screen.
 title_image	aspect	Aspect	< Auto >	Shape of the picture inside the window.
 title_image	hd_textures	HD textures	< On >	PNG texture packs. Applies at the next start.
 title_image	shader	Shader	< Off >	Old screen look. HD art is softer with it.
+title_image	shader_curve	CRT Geom curve	< 100% >	How much CRT Geom bends the picture. 0: flat.
+title_image	portraits	Portraits	< Auto >	Auto: original PS1 portraits while a shader is on.
 title_image	menu_fill_screen	Menu fill	< On >	Pause menus fill a wide screen.
 title_image	back	Back	-	Go back one page.
 title_sound	voice_set	Voice set	< PS1 English >	Voice and the matching dialogue script.

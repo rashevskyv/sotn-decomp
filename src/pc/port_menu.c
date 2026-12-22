@@ -126,6 +126,11 @@ enum {
     P_SHADER_HELP,
     P_SHADER_SCANLINES,
     P_SHADER_LCD,
+    P_SHADER_CURVE, // the CRT Geom curve and portraits rows, their helps
+    P_SHADER_CURVE_HELP,
+    P_PORTRAITS,
+    P_PORTRAITS_HELP,
+    P_PORTRAITS_ORIGINAL,
     P_RUMBLE_BALANCE = 514,
     P_RUMBLE_BALANCE_HELP,
     P_RUMBLE_L, // the L and R of the balance value
@@ -240,6 +245,7 @@ static void ValJpCards(char* line, int it);
 static void ValStitch(char* line, int it);
 static void ValRoomEdge(char* line, int it);
 static void ValShader(char* line, int it);
+static void ValPortraits(char* line, int it);
 static void ChScale(int it, int dir);
 static void ChVoice(int it, int dir);
 static void ChMusic(int it, int dir);
@@ -267,7 +273,7 @@ static void ChFullscreen(int it, int dir);
 static void ActCastleMap(int it);
 #endif
 extern int g_SkipCdRooms, g_ShowLoadingText, g_RoomEdgeFade, g_DialogSkip;
-extern int g_HdTextures, g_HdDump, g_HdStats, g_BackgroundInput;
+extern int g_HdTextures, g_HdDump, g_HdStats, g_BackgroundInput, g_Portraits;
 extern int g_AutoRecord; // replay.c, read once at the start
 #define BAL(id, rule) {"balance_" #id, ValBalance, ChBalance, NULL, BALANCE_##rule}
 // The names a menu.json row can give as "handler".
@@ -306,6 +312,7 @@ static const MenuHandler handlers[] = {
     {"stitch", ValStitch},
     {"room_edge", ValRoomEdge},
     {"shader", ValShader},
+    {"portraits", ValPortraits},
     // a value and an action: left and right pick, Cross applies
     {"cheat_character", ValCharacter, ChCharacter, ActCharacter, 0,
      ROLE_CHARACTER},
@@ -4203,7 +4210,7 @@ static void ValMinimapSize(char* line, int it) {
     Add(line, tmp);
 }
 
-// the CRT names and xBR are the same in every language
+// the CRT names are the same in every language
 static void ValShader(char* line, int it) {
     static const struct {
         int word;
@@ -4213,10 +4220,20 @@ static void ValShader(char* line, int it) {
              {P_SHADER_LCD, "LCD grid"},
              {-1, "CRT zfast"},
              {-1, "CRT Easymode"},
-             {-1, "CRT Geom"},
-             {-1, "xBR"}};
+             {-1, "CRT Geom"}};
     (void)it;
     AddValue(line, v[Psyz_Shader].word, v[Psyz_Shader].en);
+}
+
+static void ValPortraits(char* line, int it) {
+    (void)it;
+    AddValue(line,
+             g_Portraits == 2   ? P_PORTRAITS_ORIGINAL
+             : g_Portraits == 1 ? -1
+                                : P_AUTO,
+             g_Portraits == 2   ? "Original"
+             : g_Portraits == 1 ? "HD"
+                                : "Auto");
 }
 
 static void ValRelicSwitch(char* line, int it) {

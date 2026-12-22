@@ -209,7 +209,10 @@ def value_variants(row, keys, names):
                ["< ", w(185, "Seamless"), " >"]]
     elif h == "shader":
         names = [w("P_OFF", "Off"), w("P_SHADER_SCANLINES", "Scanlines"), w("P_SHADER_LCD", "LCD grid"),
-                 "CRT zfast", "CRT Easymode", "CRT Geom", "xBR"]
+                 "CRT zfast", "CRT Easymode", "CRT Geom"]
+        out = [["< ", n, " >"] for n in names]
+    elif h == "portraits":
+        names = [w("P_AUTO", "Auto"), "HD", w("P_PORTRAITS_ORIGINAL", "Original")]
         out = [["< ", n, " >"] for n in names]
     elif h == "jp_cards":
         out = [["< ", w(261, "Extra"), " >"], ["< ", w("P_JP_CARDS", "Japanese"), " >"], ["< ", w("P_OFF", "Off"), " >"]]

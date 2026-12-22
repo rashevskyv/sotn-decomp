@@ -117,7 +117,9 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `hd_textures` | int | `1` | 0–1 | Replace original pictures with HD textures when available. |
 | `hd_dump` | int | `0` | 0–1 | Write sampled pictures to data/textures/dump/. This slows the game. |
 | `hd_stats` | int | `0` | 0–1 | Log HD and frame statistics every two seconds and show HD counts with fps enabled. |
-| `shader` | enum | `off` | `off`, `scanlines`, `lcd`, `zfast`, `easymode`, `geom`, `xbr` | Draw the game picture through a retro screen shader: off, scan lines, LCD grid, CRT (zfast, Easymode, Geom) or xBR. HD textures are drawn at the game's own resolution while a shader is on. |
+| `shader` | enum | `off` | `off`, `scanlines`, `lcd`, `zfast`, `easymode`, `geom` | Draw the game picture through a retro screen shader: off, scan lines, LCD grid, CRT (zfast, Easymode, Geom). HD textures are drawn at the game's own resolution while a shader is on. |
+| `shader_curve` | int | `100` | 0–200 | How much the CRT Geom shader bends the picture, in percent. 0 is flat. |
+| `portraits` | enum | `auto` | `auto`, `hd`, `ps1` | Character portraits: auto shows the HD ones, and the original PS1 ones while a shader is on. |
 | `perf_log` | int | `0` | 0–1 | Write slow frames with their phase times, a summary every 5 seconds and room load times to logs/perf.log (2 MB, then logs/perf.prev.log). The Switch default is 1. |
 | `music_source` | enum | `original` | `original`, `enhanced` | Play disc audio or use matching MP3 and FLAC tracks from music/ when available. |
 | `music_files` | int | `0` | 0–1 | Read the legacy music_source setting as 0 for original or 1 for enhanced. The game reads this key and omits it when saving. |

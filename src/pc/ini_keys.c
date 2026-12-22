@@ -41,6 +41,7 @@ int g_MinimapV2 = INI_DEFAULT_minimap_v2;
 int g_HdTextures = INI_DEFAULT_hd_textures;
 int g_HdDump = INI_DEFAULT_hd_dump;
 int g_HdStats = INI_DEFAULT_hd_stats;
+int g_Portraits = INI_DEFAULT_portraits; // sotn.c
 int g_PerfLog = INI_DEFAULT_perf_log; // perf_log.c
 int g_GlassFx = INI_DEFAULT_glass_fx; // src/pc/glass_glare.h
 int g_MusicFiles = INI_DEFAULT_music_source;

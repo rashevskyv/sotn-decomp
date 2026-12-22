@@ -154,6 +154,13 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   ok(d.cats.length === fresh().cats.length && !d.rows[a.id] && !d.rows[b.id] && d.cats[0].rows.join() === fresh().cats[0].rows.join());
   ok(M.addMenu(d, '', '', 0).err && M.addMenu(d, 'Ö', '', 0).err);
   // each from a page with room: the pages run out before the rows of one page do
+  // the file holds 128 rows and each menu takes one: drop rows to leave room
+  for (const id of Object.keys(d.rows).reverse()) {
+    if (Object.keys(d.rows).length <= 128 - (32 - d.cats.length)) break;
+    if (d.rows[id].opens !== undefined || id === 'back') continue;
+    delete d.rows[id];
+    for (const c of d.cats) c.rows = c.rows.filter(r => r !== id);
+  }
   for (let i = d.cats.length; i < 32; i++) ok(!M.addMenu(d, 'M', '', i - 1).err);
   ok(/32 pages/.test(M.addMenu(d, 'M', '', 0).err) && errs(d).length === 0, JSON.stringify(errs(d)));
 }

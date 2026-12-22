@@ -133,6 +133,18 @@ static void GameLoopCallback(void) {
     PERF_PART(PERF_SUB_HOOKS, GameLoopHooks());
 }
 
+// The HD files that stay unused, as the settings are now. portraits = auto:
+// the PS1 portraits while a screen shader is on, where HD art is soft. With a
+// shader the PS1 game-over letters too (dra GameOverFillCanvas).
+static void HideHdPictures(void) {
+    static const char* const names[] = {
+        "portrait_", "menu_alucard", "gameover_letters"};
+    extern int g_Portraits;
+    const bool shader = Psyz_ShaderOn();
+    const int first = g_Portraits == 2 || (!g_Portraits && shader) ? 0 : 2;
+    Psyz_HdTexHide(names + first, (shader ? 3 : 2) - first);
+}
+
 static void GameLoopHooks(void) {
     if (Rewind_Hold()) {
         void PortMenu_PollGamepad(void);
@@ -169,6 +181,7 @@ static void GameLoopHooks(void) {
     castle |= g_WideX && g_GameState == Game_GameOver &&
               g_GameStep < Gameover_2;
     Psyz_HdTexEnable(castle ? 2 : 1);
+    HideHdPictures();
     Replay_OnFrame();
     SpawnPoint_OnFrame();
     if (Haptic_OnHp(g_Status.hp)) { // before cheat_refill restores the HP

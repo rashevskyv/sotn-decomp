@@ -766,13 +766,37 @@
     "lcd",
     "zfast",
     "easymode",
-    "geom",
-    "xbr"
+    "geom"
    ],
    "extra": [],
    "pc": "off",
    "switch": "off",
-   "description": "Draw the game picture through a retro screen shader: off, scan lines, LCD grid, CRT (zfast, Easymode, Geom) or xBR. HD textures are drawn at the game's own resolution while a shader is on.",
+   "description": "Draw the game picture through a retro screen shader: off, scan lines, LCD grid, CRT (zfast, Easymode, Geom). HD textures are drawn at the game's own resolution while a shader is on.",
+   "denied": false
+  },
+  {
+   "key": "shader_curve",
+   "type": "int",
+   "min": 0,
+   "max": 200,
+   "extra": [],
+   "pc": 100,
+   "switch": 100,
+   "description": "How much the CRT Geom shader bends the picture, in percent. 0 is flat.",
+   "denied": false
+  },
+  {
+   "key": "portraits",
+   "type": "choice",
+   "choices": [
+    "auto",
+    "hd",
+    "ps1"
+   ],
+   "extra": [],
+   "pc": "auto",
+   "switch": "auto",
+   "description": "Character portraits: auto shows the HD ones, and the original PS1 ones while a shader is on.",
    "denied": false
   },
   {

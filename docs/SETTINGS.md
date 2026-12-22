@@ -41,9 +41,12 @@ The built-in `menu_default.json` overrides some defaults when no `sotn.ini` sets
 | `zfast` | CRT zfast | A light, sharp CRT: scan lines and a mask. | Greg Hogan (SoltanGris42), GPL-2.0-or-later |
 | `easymode` | CRT Easymode | A flat CRT with soft scan lines and a colour mask. | EasyMode, GPL (used under GPL-3.0-or-later) |
 | `geom` | CRT Geom | A curved CRT tube with round corners. | cgwg, Themaister and DOLLS, GPL-2.0-or-later |
-| `xbr` | xBR | Smooth edges instead of square pixels. | Hyllian (xBR-lv2), MIT |
 
-All of them come from the libretro glsl-shaders project. With a shader on, HD art is drawn at the game's own resolution, so it looks softer. The port menu, the minimap and the other overlays stay sharp. The licence notices are in `tools/psyz/psyz/src/platform/screen_shaders.h`; the GPL text is in `screen_shaders.GPL-3.txt` next to it.
+All of them come from the libretro glsl-shaders project. With a shader on, HD art is drawn at the game's own resolution, so it looks softer. The port menu, the minimap and the other overlays stay sharp. With a shader the GAME OVER letters are the PS1 ones. The licence notices are in `tools/psyz/psyz/src/platform/screen_shaders.h`; the GPL text is in `screen_shaders.GPL-3.txt` next to it.
+
+`shader_curve` (**CRT Geom curve**) sets how much CRT Geom bends the picture: from 0% (flat) to 200%, 100% by default.
+
+`portraits` (**Portraits**): `auto` (**Auto**, default) shows the HD portraits, and the original PS1 ones while a shader is on; `hd` (**HD**) is always HD; `ps1` (**Original**) is always PS1.
 
 ## Cheats
 

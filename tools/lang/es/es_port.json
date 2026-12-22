@@ -488,5 +488,10 @@
  "815": "Shader",
  "816": "Pantalla antigua. El arte HD se ve más suave.",
  "817": "Líneas",
- "818": "Rejilla LCD"
+ "818": "Rejilla LCD",
+ "819": "Curva de CRT Geom",
+ "820": "Cuánto curva la imagen CRT Geom. 0: plana.",
+ "821": "Retratos",
+ "822": "Auto: retratos de PS1 si hay un shader.",
+ "823": "Originales"
 }

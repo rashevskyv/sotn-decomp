@@ -1002,7 +1002,8 @@ extern int g_HdTextures;
 // visible. A canvas that is not wider than 4:3 keeps the picture as it is.
 // The stock letters (VRAM 512,0) follow the stretch. With the HD letters file
 // the letters quad grows to 1.5x around the middle of its band, never wider
-// than the canvas.
+// than the canvas. A screen shader hides that file (sotn.c HideHdPictures):
+// the PS1 letters then stay at their own size, also over a wide HD picture.
 // Runs every frame from Gameover_5 on (the picture is loaded then, a quad
 // over the canvas before that shows what VRAM held), so it follows dock
 // changes and a file that appears.
