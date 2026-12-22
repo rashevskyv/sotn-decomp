@@ -41,6 +41,7 @@ int g_MinimapV2 = INI_DEFAULT_minimap_v2;
 int g_HdTextures = INI_DEFAULT_hd_textures;
 int g_HdDump = INI_DEFAULT_hd_dump;
 int g_HdStats = INI_DEFAULT_hd_stats;
+int g_Portraits = INI_DEFAULT_portraits; // sotn.c
 int g_PerfLog = INI_DEFAULT_perf_log; // perf_log.c
 int g_GlassFx = INI_DEFAULT_glass_fx; // src/pc/glass_glare.h
 int g_MusicFiles = INI_DEFAULT_music_source;
@@ -233,15 +234,24 @@ static void ReadValue(const IniKey* key, const char* value) {
     }
 
     if (key->rule == INI_TEXT) {
-        // The previous parser ignored spawn values starting with a number.
-        size_t len = strcspn(value, " \t\r\n\v\f");
-        if (len && !ParseNumber(value, &n)) {
-            if (len > (size_t)key->max) {
-                len = key->max;
+        size_t len;
+        if (key->text == g_IniSpawn) {
+            // The previous parser ignored spawn values starting with a number.
+            len = strcspn(value, " \t\r\n\v\f");
+            if (!len || ParseNumber(value, &n)) {
+                return;
             }
-            memcpy(key->text, value, len);
-            key->text[len] = '\0';
+        } else { // a path or a list: the whole line, spaces kept
+            len = strcspn(value, "\r\n");
+            while (len && (value[len - 1] == ' ' || value[len - 1] == '\t')) {
+                len--;
+            }
         }
+        if (len > (size_t)key->max) {
+            len = key->max;
+        }
+        memcpy(key->text, value, len);
+        key->text[len] = '\0';
         return;
     }
     if (!ParseNumber(value, &n)) {
@@ -541,7 +551,7 @@ void PortIni_Save(void) {
 }
 
 void PortIni_Load(const char* path) {
-    char line[256];
+    char line[1024]; // shader_params holds up to 900 characters
     int default_balance_set;
     FILE* file = fopen(path, "r");
     const int missing = file == NULL;

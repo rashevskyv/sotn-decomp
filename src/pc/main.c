@@ -289,6 +289,10 @@ int Main(int argc, char* argv[]) {
         return -1;
     }
     {
+        void PortMenu_ShaderStart(void); // the RetroArch preset of sotn.ini
+        PortMenu_ShaderStart();
+    }
+    {
         void RoomPatch_Load(void); // room_patch.c: room_patch.json, once
         RoomPatch_Load();
     }
