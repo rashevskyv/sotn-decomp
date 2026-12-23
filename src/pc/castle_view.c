@@ -1087,7 +1087,9 @@ static const char mapFragment[] =
     " if(!one||(m.bits&3)!=0)for(int y=-R;y<=R;y++){"
     "for(int x=-R;x<=R;x++){\n"
     "  if(x*x+y*y>R*R+1||(x==0&&y==0))continue;\n"
-    "  if(one){int f=int(texelFetch(uMask,(p+ivec2(x,y))>>uKs,0).r*255.+.5)&7;\n"
+    "  if(one){ivec2 n=p+ivec2(x,y),w=uS-1-(n-m.at*uS);\n" // as cell()
+    "   if(((m.bits&64)!=0&&w.x<uT)||((m.bits&128)!=0&&w.y<uT))continue;\n"
+    "   int f=int(texelFetch(uMask,n>>uKs,0).r*255.+.5)&7;\n"
     "   if(f>=2&&f<=5){L=m;break;}continue;}\n"
     "  Cell q=cell(p+ivec2(x,y));\n"
     "  int a=q.bits&3,b=L.bits&3;\n"
