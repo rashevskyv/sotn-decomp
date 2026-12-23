@@ -443,6 +443,16 @@ static void Plan(void) {
 
 static void Underlay(int w, int h);
 
+// A run that hashes its frames (psyz PSYZ_FRAME_HASH) must give the same
+// frames each time: no decoder thread, a clock that counts frames.
+static bool HashRun(void) {
+    static int on = -1;
+    if (on < 0) {
+        on = SDL_getenv("PSYZ_FRAME_HASH") != NULL;
+    }
+    return on;
+}
+
 void CastleView_OnFrame(void) {
     static bool hooked;
     if (!hooked) {
@@ -472,7 +482,8 @@ void CastleView_OnFrame(void) {
     }
     if (next && waiting < 2) {
         SDL_SetAtomicInt(&next->state, DECODING);
-        SDL_Thread* t = SDL_CreateThread(Decode, "castle-map", next);
+        SDL_Thread* t =
+            HashRun() ? NULL : SDL_CreateThread(Decode, "castle-map", next);
         if (t) {
             SDL_DetachThread(t);
         } else { // the browser build has no threads
@@ -1426,7 +1437,8 @@ static void DrawMarks(double t, int size, int ox, int oy) {
 
 static void Paint(GLuint window) {
     static int fboW, fboH;
-    const double t = SDL_GetTicks() / 1000.;
+    static unsigned painted;
+    const double t = HashRun() ? painted++ / 60. : SDL_GetTicks() / 1000.;
     glActiveTexture(GL_TEXTURE0);
     glBindVertexArray(vao);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
