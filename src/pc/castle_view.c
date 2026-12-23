@@ -645,7 +645,21 @@ typedef struct {
 } Layer;
 static Layer layers[2], *front = &layers[0], *back = &layers[1];
 static int cells; // counts the changes of cellTex
-enum { U_K, U_S, U_T, U_PX, U_LOOK, U_CASTLE, U_BACK, U_OFF, U_KS, U_NEAR, U_INV, U_LOD, UNIFORMS };
+enum {
+    U_K,
+    U_S,
+    U_T,
+    U_PX,
+    U_LOOK,
+    U_CASTLE,
+    U_BACK,
+    U_OFF,
+    U_KS,
+    U_NEAR,
+    U_INV,
+    U_LOD,
+    UNIFORMS
+};
 static GLint mapAt[UNIFORMS]; // of the map shader
 static GLint quadSize;        // uSize of the quad program
 
@@ -1123,7 +1137,8 @@ static const char mapFragment[] =
     " return (f&(d.x==1?16:32))!=0;}\n"
     "const int B[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);\n"
     "float bay(ivec2 p){"
-    "p=ivec2(floor((vec2(p)+.5)*uInv.y));return (float(B[(p.x&3)+4*(p.y&3)])+.5)/16.;}\n"
+    "p=ivec2(floor((vec2(p)+.5)*uInv.y));return "
+    "(float(B[(p.x&3)+4*(p.y&3)])+.5)/16.;}\n"
     "float hash(ivec2 p){uint h=uint(p.x)*374761393u+uint(p.y)*668265263u;"
     "h=(h^(h>>13u))*1274126177u;return float((h^(h>>16u))&1023u)/1023.;}\n"
     "vec3 up(vec3 c,float f){return mix(c,vec3(1.),f);}\n"
@@ -1428,7 +1443,8 @@ static void SendCells(void) {
     cells++;
     memset(known, 0, sizeof(known));
     for (int i = 0; i < 64 * 64; i++) {
-        known[i / 64] |= (uint64_t)((now[i / 64][i % 64][3] & 3) != 0) << i % 64;
+        known[i / 64] |=
+            (uint64_t)((now[i / 64][i % 64][3] & 3) != 0) << i % 64;
     }
     glTexSubImage2D(
         GL_TEXTURE_2D, 0, 0, 0, 64, 128, GL_RGBA, GL_UNSIGNED_BYTE, now);
