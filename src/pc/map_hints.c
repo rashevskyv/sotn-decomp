@@ -207,6 +207,8 @@ static void PicturePath(char path[96], int id) {
     snprintf(path, 96, "%s/%s", folder, name);
 }
 
+static void TakePicture(bool wait);
+
 static bool SavePicture(MapHint* h) {
     char path[96];
     if (!SDL_CreateDirectory("hints") || !SDL_CreateDirectory(folder)) {
@@ -227,6 +229,7 @@ static bool SavePicture(MapHint* h) {
         fclose(existing);
         pins.next_id++;
     } while (true);
+    TakePicture(true); // no open file is replaced or removed below
     SDL_Surface* image = SDL_CreateSurfaceFrom(
         h->w, h->h, SDL_PIXELFORMAT_RGBA32, room, h->w * 4);
     if (!image) {
@@ -459,8 +462,6 @@ static GLuint texture, framebuffer;
 static int pictureW, pictureH, dst[4], presents;
 static bool upload;
 
-static void TakePicture(bool wait);
-
 static void OnPresent(void) {
     if (previousPresent) {
         previousPresent();
@@ -535,6 +536,8 @@ static void OnPresent(void) {
     }
 }
 
+bool MapHints_PictureReady(void) { return pictureW != 0; }
+
 void MapHints_SetPictureRect(int x, int y, int w, int h) {
     dst[0] = x;
     dst[1] = y;
@@ -596,6 +599,14 @@ static void TakePicture(bool wait) {
             pictureH = jobH;
             upload = true;
         }
+    }
+}
+
+void MapHints_Shutdown(void) {
+    if (decoding) {
+        SDL_WaitThread(decoder, NULL);
+        decoder = NULL;
+        decoding = false;
     }
 }
 

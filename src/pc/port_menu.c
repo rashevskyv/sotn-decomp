@@ -6425,6 +6425,9 @@ static void DrawHintViewer(void) {
         }
         MapHints_SetPictureRect(ov_x + rect[0] * ov_s, ov_y + rect[1] * ov_s,
                                 rect[2] * ov_s, rect[3] * ov_s);
+        if (!MapHints_PictureReady()) { // added first: over the frame
+            Rect(rect[0], rect[1], rect[2], rect[3], 8, 8, 24);
+        }
         Rect(rect[0] - 1, rect[1] - 1, rect[2] + 2, rect[3] + 2, 128, 128, 160);
     }
 }

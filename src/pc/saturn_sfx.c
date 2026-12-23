@@ -172,6 +172,9 @@ static bool OpenDevice(void) {
     return s_Device != 0;
 }
 
+static bool s_Waiting; // a room wanted a load while another one ran
+void SaturnSfx_OnRoom(void);
+
 // The first open took 230 ms on the Switch 2 (0.8.283 perf log: a 233.9 ms
 // frame at the first Saturn sound of the session), so it opens at the start of
 // the game when there are WAVs to play. Called each frame (sotn.c): the psyz
@@ -181,6 +184,10 @@ void SaturnSfx_Open(void) {
         SOTN_DATA_DIR "/ST/STAGE15/sfx", SOTN_DATA_DIR "/ST/STAGE16/sfx",
         SOTN_DATA_DIR "/SATURN/sfx", SOTN_DATA_DIR "/PSP/maria_boss"};
     int i;
+    if (s_Waiting && !SDL_GetAtomicInt(&s_Preloading)) {
+        s_Waiting = false;
+        SaturnSfx_OnRoom();
+    }
     if (s_Looked || !SDL_WasInit(SDL_INIT_AUDIO)) {
         return;
     }
@@ -473,8 +480,10 @@ static void PreloadStop(void) {
     s_Preload = NULL;
 }
 
+void SaturnSfx_Shutdown(void) { PreloadStop(); } // main.c PortShutdown
+
 // each room entry (port_menu.c PortMenu_OnRoom): load the sounds of a new
-// stage or character. While a load runs, a later room entry asks again.
+// stage or character. While a load runs, SaturnSfx_Open asks again each frame.
 void SaturnSfx_OnRoom(void) {
     static int asked;
     const int stage = SaturnStage();
@@ -491,7 +500,11 @@ void SaturnSfx_OnRoom(void) {
         OpenDevice(); // here if the start had no audio
     }
     want &= ~asked;
-    if (!want || SDL_GetAtomicInt(&s_Preloading)) {
+    if (!want || SDL_GetAtomicInt(&s_Quit)) {
+        return;
+    }
+    if (SDL_GetAtomicInt(&s_Preloading)) {
+        s_Waiting = true;
         return;
     }
     if (!s_WavLock) {
