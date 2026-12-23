@@ -586,6 +586,7 @@ static GLuint mapProgram, quadProgram, vao, vbo, cellTex, shapeTex, fbo, fboTex,
     roomsFbo, roomsTex;
 enum { U_K, U_S, U_T, U_PX, U_LOOK, U_CASTLE, U_BACK, U_OFF, UNIFORMS };
 static GLint mapAt[UNIFORMS]; // of the map shader
+static GLint quadSize;        // uSize of the quad program
 
 typedef struct {
     float x, y, u, v, r, g, b, a;
@@ -1231,7 +1232,7 @@ static void WarmUp(void) {
     glUniform1i(mapAt[U_PX], 1);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glUseProgram(quadProgram);
-    glUniform2f(glGetUniformLocation(quadProgram, "uSize"), 1, 1);
+    glUniform2f(quadSize, 1, 1);
     glEnable(GL_BLEND);
     glBlendEquation(GL_FUNC_ADD);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
@@ -1253,6 +1254,7 @@ static void Setup(void) {
         mapAt[i] = glGetUniformLocation(mapProgram, names[i]);
     }
     glUseProgram(quadProgram); // its picture is unit 0
+    quadSize = glGetUniformLocation(quadProgram, "uSize");
     glGenVertexArrays(1, &vao);
     glGenBuffers(1, &vbo);
     glBindVertexArray(vao);
@@ -1572,9 +1574,8 @@ static void Paint(GLuint window) {
         glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                                GL_TEXTURE_2D, fboTex, 0);
     }
-    const GLint uSize = glGetUniformLocation(quadProgram, "uSize");
     glViewport(0, 0, W, H);
-    glUniform2f(uSize, W, H);
+    glUniform2f(quadSize, W, H);
 
     viewX += (goX - viewX) * .2f;
     viewY += (goY - viewY) * .2f;
@@ -1596,7 +1597,7 @@ static void Paint(GLuint window) {
 
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, window);
     glViewport(0, 0, winW, winH);
-    glUniform2f(uSize, winW, winH);
+    glUniform2f(quadSize, winW, winH);
     Tint(1, 1, 1, MIN(FullMap_Opacity(), 0x40) / 64.f);
     Quad(fboTex, 0, 0, W * U, H * U, 0, 1, 1, 0);
     Flush();
