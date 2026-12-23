@@ -285,6 +285,7 @@ static void ActBack(int it);
 static void ActGlitchSave(int it);
 static void ActRumbleTest(int it);
 static void ActHwTest(int it);
+static void ActBench(int it);
 static void ActShaderPage(int it);
 static void ChShader(int it, int dir);
 static int ShaderCount(void);
@@ -362,6 +363,7 @@ static const MenuHandler handlers[] = {
     {"glitch_save", NULL, NULL, ActGlitchSave},
     {"rumble_test", NULL, NULL, ActRumbleTest},
     {"hw_test", NULL, NULL, ActHwTest},
+    {"bench", NULL, NULL, ActBench, 0, ROLE_TELEPORT},
     {"shader_page", NULL, NULL, ActShaderPage},
     {"restart", NULL, NULL, ActTwoPress, 0, ROLE_RESTART},
     {"exit", NULL, NULL, ActTwoPress, 0, ROLE_EXIT},
@@ -748,7 +750,7 @@ static int msg_word = -1; // its uk word (P_*), -1: none
 static int msg_timer;
 static int click_act; // Activate runs for a mouse click
 #define NO_ROW (-1)
-static int exit_armed = NO_ROW; // the row (EXIT or RESTART) pressed once: the next press runs it
+static int exit_armed = NO_ROW; // the row (EXIT, RESTART, TEST) pressed once: the next press runs it
 
 // the Controls page: one line per PS button (bit of the pad word), then
 // RESET and BACK; the list scrolls under a header line
@@ -915,6 +917,10 @@ s32 Port_PadShake(void) { return g_PadShake; }
 // in src/dra/5087C.c). Of several pads, the one whose stick is out the most
 // counts.
 static void ReadStick(int right, int* x, int* y) {
+    if (Bench_Running()) {
+        *x = *y = 0;
+        return;
+    }
 #ifdef __SWITCH__
     *x = switch_sticks[right][0];
     *y = switch_sticks[right][1];
@@ -2889,6 +2895,22 @@ static void ActHwTest(int it) {
     HwTestOpen(sel); // back on this line after the page
 }
 
+// two presses, as EXIT: the test ends with a soft reset
+static void ActBench(int it) {
+    const char* why = Cheat_WarpRefusal();
+    if (!why && exit_armed != it) {
+        exit_armed = it;
+        return;
+    }
+    exit_armed = NO_ROW;
+    why = why ? why : Bench_Start();
+    if (why) {
+        MessageWhy(why);
+    } else {
+        Close();
+    }
+}
+
 // The test page's input: a tap starts its slot's signal or pattern on that
 // side only; L and R pick the mode, ZL and ZR the level, + (Start) leaves.
 // With no gamepad button down the PS word counts (a PC keyboard), by the
@@ -3338,6 +3360,12 @@ u16 PortMenu_Pad(u16 pressed) {
                 pressed |= 1u << bit;
             }
         }
+    }
+    if (Bench_Pad(&pressed)) { // the speed test: its buttons, not the player's
+        wait_release = 1;
+        gamepad_buttons = 0;
+        prev = pressed;
+        return pressed;
     }
     pressed = MenuButtons(pressed, is_open);
     // the stick in the game and in every menu; the D-pad and the keys win,
@@ -4544,15 +4572,22 @@ static void DrawMain(void) {
             continue;
         }
         if (exit_armed == it) {
+            const int test = menu_rows[it].h->activate == ActBench;
             if (uk) {
-                AddW(lines[i], RoleOf(it) == ROLE_EXIT ? P_AGAIN : 264, "Exit:");
+                AddW(lines[i],
+                     test                        ? 844
+                     : RoleOf(it) == ROLE_EXIT ? P_AGAIN
+                                                 : 264,
+                     "Exit:");
                 Add(lines[i], " ");
                 Add(lines[i], HINT_OK);
             } else {
                 int quit = RoleOf(it) == ROLE_EXIT;
-                Add(lines[i], quit ? "Exit: " : "Restart: ");
+                Add(lines[i], test ? "Test: " : quit ? "Exit: " : "Restart: ");
                 Add(lines[i], HINT_OK);
-                Add(lines[i], quit ? " again to quit" : " again to restart");
+                Add(lines[i], test   ? " again to start"
+                              : quit ? " again to quit"
+                                     : " again to restart");
             }
             continue;
         }
@@ -4609,7 +4644,8 @@ static void DrawMain(void) {
     i = ns ? ed[0] + 1 : -1; // light blue, the second one too (box_info2)
     // the help of the selected row
     it = CatItem();
-    if (exit_armed != it) {
+    // the test keeps its "save first" line on the second press
+    if (exit_armed != it || menu_rows[it].h->activate == ActBench) {
         help_word = menu_rows[it].help;
         help_en = menu_rows[it].help_en;
         help_tr = menu_rows[it].tr_help;
@@ -7828,6 +7864,13 @@ void PortMenu_Draw(OT_TYPE* ot) {
         }
         Line(x0 + 4, y1 - LINE_H + 3, s, 255, 255, 64);
         Rect(x0, y1 - LINE_H, x1 - x0, LINE_H, 8, 8, 24);
+    }
+    const char* bench = Bench_Line();
+    if (bench) {
+        int x0, y0, x1, y1;
+        ViewRect(&x0, &y0, &x1, &y1);
+        Text(x0 + 4, y0 + 3, bench, 255, 255, 64);
+        Rect(x0, y0, (int)strlen(bench) * CELL_W + 8, LINE_H, 8, 8, 24);
     }
     if (!is_open) {
         if (ot && MoveList_Active()) {

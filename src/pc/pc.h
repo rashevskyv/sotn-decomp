@@ -172,6 +172,27 @@ void PerfLog_IoEnd(long bytes);
 void PerfLog_Music(double ms);
 void PerfLog_Flush(void);
 void PerfLog_Shutdown(void);
+// A benchmark report in its own file (truncated), with perf_log on or off.
+// Section ends the running section (writes its row) and starts one; NULL
+// only ends it.
+void PerfLog_BenchOpen(const char* path, const char* header);
+void PerfLog_BenchSection(const char* name);
+void PerfLog_BenchClose(void);
+// The benchmark's GPU queries off and on (on after BenchOpen), for an A/B step
+void PerfLog_BenchGpuTimers(bool on);
+
+// bench.c: the speed test
+const char* Bench_Start(void); // NULL, or why it can not start (WhyWord)
+void Bench_Auto(int quarter);  // --bench, --bench-quick
+int Bench_Running(void);
+int Bench_Pad(u16* pad);    // 1: the test drives the pad
+const char* Bench_Line(void); // the text on the screen, or NULL
+#ifdef __SWITCH__
+int Nx_Docked(void); // switch_nx.c
+#endif
+extern int g_GlFinish;
+void Psyz_VideoSetFinish(bool on); // STUB: replaced at merge
+
 bool FileUseContent(bool (*cb)(const struct FileUseContent* file, void* param),
                     const char* filename, void* param);
 

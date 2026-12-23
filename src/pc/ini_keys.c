@@ -526,7 +526,12 @@ static void WriteKey(FILE* file, const IniKey* key) {
     }
 }
 
+int g_IniLocked;
+
 void PortIni_Save(void) {
+    if (g_IniLocked) {
+        return;
+    }
     FILE* file = ini_path ? fopen(ini_path, "w") : NULL;
     if (!file) {
         return;

@@ -174,5 +174,6 @@ void PortIni_LoadDefaults(const char* path, int view, const char* builtin,
 void PortIni_ApplyDefaults(void);
 void PortMenu_LoadIniDefaults(void); // port_menu.c: LoadDefaults of menu.json
 void PortIni_Save(void);
+extern int g_IniLocked; // bench.c: PortIni_Save does nothing
 
 #endif
