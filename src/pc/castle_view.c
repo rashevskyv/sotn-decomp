@@ -442,6 +442,7 @@ static void Plan(void) {
 }
 
 static void Underlay(int w, int h);
+static bool Covers(int w, int h);
 
 // A run that hashes its frames (psyz PSYZ_FRAME_HASH) must give the same
 // frames each time: no decoder thread, a clock that counts frames.
@@ -458,6 +459,7 @@ void CastleView_OnFrame(void) {
     if (!hooked) {
         hooked = true;
         Psyz_UnderlayCB(Underlay);
+        Psyz_UnderlayCoversCB(Covers);
     }
     if (g_GameState != Game_Play && g_CastleMapLook) {
         return; // keep the files between two games
@@ -1607,6 +1609,19 @@ static void Upload(File* f) {
     }
 }
 
+// the map screen paints the window in this present; no map on the picture for
+// a hint
+static bool Paints(void) {
+    return CastleView_On() && FullMap_Opacity() > 0 && !MapHints_Quiet();
+}
+
+// psyz asks before it draws the game picture: true when the map hides all of
+// it. The sky (or black) fills the whole picture with alpha 1
+static bool Covers(int w, int h) {
+    return mapProgram && Paints() && FullMap_Opacity() >= 0x40 &&
+           W * U >= w && H * U >= h; // false in the frame of a window resize
+}
+
 // Psyz owns the context: everything goes back as it was.
 static void Underlay(int w, int h) {
     static const GLenum flags[] = {GL_BLEND, GL_SCISSOR_TEST, GL_DEPTH_TEST,
@@ -1632,9 +1647,7 @@ static void Underlay(int w, int h) {
             upload = f;
         }
     }
-    // no map on the picture for a hint
-    const bool paint =
-        CastleView_On() && FullMap_Opacity() > 0 && !MapHints_Quiet();
+    const bool paint = Paints();
     if (!upload && !paint) {
         return;
     }
