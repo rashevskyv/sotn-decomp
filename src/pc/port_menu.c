@@ -43,6 +43,7 @@
 #include <time.h>
 #include <psyz/audio.h>
 #include <psyz/input.h>
+#include "corridor.h"
 #include "wide.h"
 #include "ftp_server.h"
 #include "full_map.h"
@@ -6361,14 +6362,14 @@ static void DrawMinimap(void) {
     int i, j, e, k, n, secrets = 0;
 
     if (!g_Minimap || g_GameState != Game_Play || g_GameStep != Play_Default ||
-        g_GameEngineStep != Engine_Normal || g_StageId == STAGE_ST0 ||
-        !g_canRevealMap || !g_PauseAllowed || g_CutsceneHasControl ||
-        g_DemoMode != Demo_None || g_IsMoviePlaying) {
+        (g_GameEngineStep != Engine_Normal && !g_CorridorArm) ||
+        g_StageId == STAGE_ST0 || !g_canRevealMap || !g_PauseAllowed ||
+        g_CutsceneHasControl || g_DemoMode != Demo_None || g_IsMoviePlaying) {
         return;
     }
 
     // Use the same world coordinates and castle bank as the pause map.
-    const int cx = g_Tilemap.left + (g_PlayerX >> 8);
+    const int cx = g_Tilemap.left + (Corridor_MapX() >> 8);
     const int cy = g_Tilemap.top + (g_PlayerY >> 8);
     if ((unsigned)cx >= MINIMAP_MAP_SIZE || (unsigned)cy >= MINIMAP_MAP_SIZE) {
         return;

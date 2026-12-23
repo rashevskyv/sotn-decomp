@@ -36,6 +36,7 @@ typedef struct {
 } TilemapRenderer;
 
 #ifdef PLATFORM_PSYZ
+#include "../pc/corridor.h"
 #include "../pc/edge_fill_table.h"
 #include "../pc/room_stitch.h"
 #include "../pc/wide.h"
@@ -278,6 +279,82 @@ static s32 RoomEdgeFade(s32 side) {
 }
 // room_edge 1..3: tiles in the side strip past a room edge (Wide_EdgeDark)
 static s32 RoomEdgeStrip(s32 side) { return s_EdgeMode && RoomEdgeSide(side); }
+
+// The dark corridor (corridor.h): the seams that have one
+static const CorridorSeam s_Seams[] = {
+    // room 11 has a purple clear colour (e_background_lightning.h)
+    {STAGE_NP3, 21, 40, {2, 3}, {{0x10, 8, 0x38}, {0, 0, 0}}},
+};
+static bool s_Corridor[2]; // CorridorPass drew on this side in this frame
+
+// the room of the table that holds the map cell mx, my
+static const RoomHeader* RoomAt(s32 mx, s32 my) {
+    const RoomHeader* room;
+
+    for (room = g_api.o.rooms; room->left != 0x40; room++) {
+        if (room->load.tilesetId != 0xFF && mx >= room->left &&
+            mx <= room->right && my >= room->top && my <= room->bottom) {
+            return room;
+        }
+    }
+    return NULL;
+}
+
+// the tile art of the loaded fg
+static bool SameArt(const TileDefinition* t) {
+    return t->gfxPage == g_Tilemap.tileDef->gfxPage &&
+           t->gfxIndex == g_Tilemap.tileDef->gfxIndex &&
+           t->clut == g_Tilemap.tileDef->clut;
+}
+
+// the fg of room draws with the loaded art (as NextRoomTile)
+static bool SeamFits(const RoomHeader* room) {
+    const LayerDef* fg = RoomStitch_TileLayer(room->load.tileLayoutId)->fg;
+
+    return OnCells(fg, room) && !(fg->rect.params & 0x80) &&
+           SameArt(fg->tileDef);
+}
+
+// The active seam on side (0 left, 1 right) of the loaded room, with the two
+// rooms at it: rooms[0] left of the seam, rooms[1] right of it. The same
+// answer from both rooms.
+static const CorridorSeam* SeamRooms(s32 side, const RoomHeader** rooms) {
+    s32 plane = side ? g_Tilemap.right + 1 : g_Tilemap.left;
+    const CorridorSeam* s;
+
+    for (s = s_Seams; s < s_Seams + LEN(s_Seams); s++) {
+        if (s->stage == (s32)g_StageId && s->plane == plane &&
+            s->row >= g_Tilemap.top && s->row <= g_Tilemap.bottom) {
+            break;
+        }
+    }
+    if (s == s_Seams + LEN(s_Seams) || !g_WideX ||
+        g_PcStageLayerRenderer != NULL || g_DemoMode != Demo_None ||
+        !g_api.o.rooms || !g_api.o.tileLayers || !g_LastRoom.active ||
+        g_LastRoom.stage != (s32)g_StageId ||
+        Wide_EdgeMode(g_RoomEdge, g_RoomFill, g_Tilemap.hSize) != 0 ||
+        !g_RoomEdgeFade || !RoomEdgeSide(side)) {
+        return NULL;
+    }
+    rooms[0] = RoomAt(plane - 1, s->row);
+    rooms[1] = RoomAt(plane, s->row);
+    if (!rooms[0] || !rooms[1] || rooms[0]->right != plane - 1 ||
+        rooms[1]->left != plane ||
+        rooms[0]->load.tilesetId != rooms[1]->load.tilesetId ||
+        !SeamFits(rooms[0]) || !SeamFits(rooms[1])) {
+        return NULL;
+    }
+    return s;
+}
+
+const CorridorSeam* Corridor_Seam(int side) {
+    const RoomHeader* rooms[2];
+    return SeamRooms(side, rooms);
+}
+
+int Corridor_MapX(void) {
+    return CLAMP(g_PlayerX, 0, (s32)g_Tilemap.hSize * 256 - 1);
+}
 
 // room_edge 3: the table class of each band of a room one map cell wide.
 // A stitched room (room_stitch) is wider: no class, its own fill.
@@ -681,12 +758,16 @@ static int VignetteGp0(const u_long* words, int n, void* user) {
     return 1;
 }
 
-static void VignetteMode(TilemapRenderer* r, s32 on) {
+static void VignetteModeAt(TilemapRenderer* r, s32 ot, s32 on) {
     setlen(r->dr, 1);
     r->dr->code[0] = VIGNETTE_GP0 << 24 | on;
-    addPrim(&r->ot[VIGNETTE_OT], r->dr);
+    addPrim(&r->ot[ot], r->dr);
     r->dr++;
     g_GpuUsage.drawModes++;
+}
+
+static void VignetteMode(TilemapRenderer* r, s32 on) {
+    VignetteModeAt(r, VIGNETTE_OT, on);
 }
 
 // darkness at x px out of a w px ramp, of 0xFF, times fade
@@ -701,26 +782,41 @@ static s32 VignetteDark(s32 x, s32 w, s32 fade) {
 #define DARK_Y0 (-WIDE_Y - WIDE_ROWS * TILE_SIZE)
 #define DARK_Y1 (DISP_STAGE_H + WIDE_Y + WIDE_ROWS * TILE_SIZE)
 
-// a darken quad xa..xb over the rows ya..yb: darkness ca at xa, cb at xb
-static void DarkBand(TilemapRenderer* r, s32 xa, s32 xb, s32 ya, s32 yb,
-                     s32 ca, s32 cb) {
+// a G4 over xa..xb, ya..yb with no colours yet, or NULL
+static POLY_G4* RectG4(s32 xa, s32 xb, s32 ya, s32 yb) {
     POLY_G4* p;
 
     if (xb <= xa || yb <= ya || g_GpuUsage.g4 >= MAX_POLY_G4_COUNT) {
-        return;
+        return NULL;
     }
     p = &g_CurrentBuffer->polyG4[g_GpuUsage.g4++];
     setPolyG4(p);
-    setSemiTrans(p, true);
     p->x0 = p->x2 = xa;
     p->x1 = p->x3 = xb;
     p->y0 = p->y1 = ya;
     p->y2 = p->y3 = yb;
+    return p;
+}
+
+// a darken quad xa..xb over the rows ya..yb: darkness ca at xa, cb at xb
+static void DarkBandAt(TilemapRenderer* r, s32 ot, s32 xa, s32 xb, s32 ya,
+                       s32 yb, s32 ca, s32 cb) {
+    POLY_G4* p = RectG4(xa, xb, ya, yb);
+
+    if (!p) {
+        return;
+    }
+    setSemiTrans(p, true);
     setRGB0(p, ca, ca, ca);
     setRGB2(p, ca, ca, ca);
     setRGB1(p, cb, cb, cb);
     setRGB3(p, cb, cb, cb);
-    addPrim(&r->ot[VIGNETTE_OT], p);
+    addPrim(&r->ot[ot], p);
+}
+
+static void DarkBand(TilemapRenderer* r, s32 xa, s32 xb, s32 ya, s32 yb,
+                     s32 ca, s32 cb) {
+    DarkBandAt(r, VIGNETTE_OT, xa, xb, ya, yb, ca, cb);
 }
 
 // a darken quad xa..xb over all stage rows
@@ -804,6 +900,251 @@ static void EdgeStrip(TilemapRenderer* r, s32 side, s32 e, s32 level) {
         } else {
             DarkQuad(r, e, e + EDGE_FADE, k, 0);
         }
+    }
+}
+
+// The dark corridor. Its tiles, sky and black share one OT slot, above the
+// bg layers (0x20) and the background trees (0x5A..0x5E), below the fg.
+#define CORRIDOR_OT 0x5F
+#define CORRIDOR_HERO_OT 0x90 // the darkness under the player (0x94)
+#define CORRIDOR_COLS 64      // a 960 px view shows 61 tile columns
+
+typedef struct {
+    s16 x, col;  // on the screen, in the layout
+    u8 flip, other; // drawn mirrored; of the room past the seam
+} CorridorCol;
+
+static void CorridorLayer(TilemapRenderer* r, u32 flags) {
+    r->flags = flags;
+    r->clutAlt = flags & LAYER_CLUT_ALT;
+    r->isSemiTrans = (flags & LAYER_SEMI_TRANS) != 0;
+    r->tpage = r->isSemiTrans ? flags & LAYER_TPAGE_ID : 0;
+}
+
+// The 16 band rows (from tile row `row`) of one layer of one room. A tile
+// needs the draw mode of its page and flip, and all share one slot: the
+// tiles go in by flip and page, then their mode (so it is drawn first).
+static void CorridorTiles(TilemapRenderer* r, SPRT_16* sp16, const u16* layout,
+                          s32 w, s32 row, s32 y0, const CorridorCol* cols,
+                          s32 n, s32 other) {
+    s32 flip, page, i, t;
+    u32 pages;
+    u16 tile;
+
+    for (flip = 0; flip < 2; flip++) {
+        pages = 0;
+        for (i = 0; i < n; i++) {
+            if (cols[i].other != other || cols[i].flip != flip) {
+                continue;
+            }
+            for (t = 0; t < 16; t++) {
+                tile = layout[(row + t) * w + cols[i].col];
+                if (tile && tile < 0x1000 && r->page[tile] < 32) {
+                    pages |= 1u << r->page[tile];
+                }
+            }
+        }
+        for (page = 0; page < 32; page++) {
+            // the draw mode reserve of ApronPass
+            if (!(pages >> page & 1) ||
+                g_GpuUsage.drawModes + 1 + 24 + 2 > MAX_DRAW_MODES) {
+                continue;
+            }
+            for (i = 0; i < n; i++) {
+                if (cols[i].other != other || cols[i].flip != flip) {
+                    continue;
+                }
+                for (t = 0; t < 16; t++) {
+                    tile = layout[(row + t) * w + cols[i].col];
+                    if (!tile || tile >= 0x1000 || r->page[tile] != page ||
+                        g_GpuUsage.sp16 >= MAXSPRT16) {
+                        continue;
+                    }
+                    sp16->clut =
+                        g_ClutIds[(r->clutAlt ? 0x100 : 0) + r->clut[tile]];
+                    sp16->x0 = cols[i].x;
+                    sp16->y0 = y0 + t * TILE_SIZE;
+                    sp16->u0 = (u8)(r->gfx[tile] << 4) + (flip ? 15 : 0);
+                    sp16->v0 = r->gfx[tile] & 0xF0;
+                    setSemiTrans(sp16, r->isSemiTrans);
+                    setShadeTex(sp16, true);
+                    *r->sp16 = *sp16;
+                    addPrim(&r->ot[CORRIDOR_OT], r->sp16);
+                    r->sp16++;
+                    g_GpuUsage.sp16++;
+                }
+            }
+            r->order = CORRIDOR_OT - page;
+            FlipMode(r, page, flip);
+        }
+    }
+}
+
+// an opaque flat quad in the corridor slot
+static void CorridorRect(TilemapRenderer* r, s32 xa, s32 xb, s32 ya, s32 yb,
+                         const u8* c) {
+    POLY_G4* p = RectG4(xa, xb, ya, yb);
+
+    if (!p) {
+        return;
+    }
+    setRGB0(p, c[0], c[1], c[2]);
+    setRGB1(p, c[0], c[1], c[2]);
+    setRGB2(p, c[0], c[1], c[2]);
+    setRGB3(p, c[0], c[1], c[2]);
+    addPrim(&r->ot[CORRIDOR_OT], p);
+}
+
+// The corridor past each seam edge of the room: its own edge columns, then
+// (past the seam) the edge columns of the other room and that room itself.
+static void CorridorPass(TilemapRenderer* r, SPRT_16* sp16) {
+    static const u8 black[3];
+    const RoomHeader* rooms[2];
+    const CorridorSeam* s;
+    CorridorCol cols[CORRIDOR_COLS];
+    s32 side, k, n, m, tx, x, e, y0, w, wo, col, flip, i;
+
+    for (side = 0; side < 2; side++) {
+        if (!(s = SeamRooms(side, rooms))) {
+            continue;
+        }
+        // the room on this side of the seam is rooms[!side]
+        const RoomHeader* own = rooms[!side];
+        const RoomHeader* nw = rooms[side];
+        e = (side ? g_Tilemap.hSize * 256 : 0) - g_Tilemap.scrollX.i.hi + r->x;
+        // the edge and its cover ramp (WideVignette) are off the screen
+        if (side ? e - EDGE_FADE >= DISP_STAGE_W + g_WideX
+                 : e + EDGE_FADE <= -g_WideX) {
+            continue;
+        }
+        y0 = (s->row - g_Tilemap.top) * 256 - g_Tilemap.scrollY.i.hi + r->y;
+        w = g_Tilemap.hSize * 16;
+        wo = (nw->right - nw->left + 1) * 16;
+        for (k = n = 0; k < 16 + wo && n < CORRIDOR_COLS; k++) {
+            x = side ? e + k * TILE_SIZE : e - (k + 1) * TILE_SIZE;
+            if (x <= -g_WideX - TILE_SIZE || x >= DISP_STAGE_W + g_WideX) {
+                continue;
+            }
+            flip = 0;
+            if (k < 8) { // our corridor
+                col = Wide_EdgeColumn(
+                    w, side ? w + k : -1 - k, s->cols[!side], &flip);
+            } else {
+                m = k - 16; // < 0: the corridor of the other room
+                tx = side ? m : wo - 1 - m;
+                col = m < 0 ? Wide_EdgeColumn(wo, tx, s->cols[side], &flip)
+                            : tx;
+            }
+            cols[n].x = x;
+            cols[n].col = col;
+            cols[n].flip = flip;
+            cols[n].other = k >= 8;
+            n++;
+        }
+
+        if (g_GpuUsage.drawModes + 1 + 24 + 2 > MAX_DRAW_MODES) {
+            continue;
+        }
+        s_Corridor[side] = true; // WideVignette opens the edge cover
+        // the last added is drawn first: a plain mode (the slot ends with no
+        // flip), the fg, the bg, the sky, the black
+        r->order = CORRIDOR_OT;
+        CorridorLayer(r, 0);
+        FlipMode(r, 0, 0);
+        for (i = 0; i < 4; i++) { // fg own, fg other, bg own, bg other
+            const RoomHeader* room = i & 1 ? nw : own;
+            const RoomDef* def = RoomStitch_TileLayer(room->load.tileLayoutId);
+            const LayerDef* l = i < 2 ? def->fg : def->bg;
+            const u16* layout = l ? l->layout : NULL;
+            u32 flags = l ? l->flags : 0;
+
+            if (i == 0) { // the loaded fg
+                layout = g_Tilemap.fg;
+                flags = g_Tilemap.flags;
+            } else if (i >= 2 && (!OnCells(l, room) || !SameArt(l->tileDef) ||
+                                  !(flags & LAYER_SHOW))) {
+                continue;
+            }
+            CorridorLayer(r, flags);
+            CorridorTiles(r, sp16, layout, (room->right - room->left + 1) * 16,
+                          (s->row - room->top) * 16, y0, cols, n, i & 1);
+        }
+        if (s->sky[side][0] | s->sky[side][1] | s->sky[side][2]) {
+            // over the other room: d = 256 and on
+            x = side ? e + 256 : e - 256 - wo * TILE_SIZE;
+            CorridorRect(
+                r, x, x + wo * TILE_SIZE, y0, y0 + 256, s->sky[side]);
+        }
+        CorridorRect(r, side ? e : -g_WideX,
+                     side ? DISP_STAGE_W + g_WideX : e, y0, y0 + 256, black);
+    }
+}
+
+// the corridor darkness over the band rows y0..y0+256, outward from the
+// room edge e: under the player, or over everything (l: Corridor_Light)
+static void CorridorShade(TilemapRenderer* r, s32 side, s32 e, s32 y0,
+                          bool under, float l) {
+    static const s16 cut[] = {0,   18,  36,  54,  72,  90,  108, 128,
+                              148, 166, 184, 202, 220, 238, 256};
+    s32 ot = under ? CORRIDOR_HERO_OT : VIGNETTE_OT;
+    s32 i, a, b, ca, cb;
+
+    for (i = 0; i < LEN(cut) - 1; i++) {
+        a = cut[i];
+        b = cut[i + 1];
+        ca = under ? Corridor_Under(a) : Corridor_Over(a, a >= CORRIDOR_LEN, l);
+        cb = under ? Corridor_Under(b) : Corridor_Over(b, a >= CORRIDOR_LEN, l);
+        if (side) {
+            DarkBandAt(r, ot, e + a, e + b, y0, y0 + 256, ca, cb);
+        } else {
+            DarkBandAt(r, ot, e - b, e - a, y0, y0 + 256, cb, ca);
+        }
+    }
+}
+
+// The vignette of a side with a corridor, inside the darken bracket of
+// WideVignette. Above and below the band: the room edge cover (ca).
+static void CorridorVignette(TilemapRenderer* r, s32 side, s32 e, s32 ca) {
+    const CorridorSeam* s = Corridor_Seam(side);
+    s32 by = (s->row - g_Tilemap.top) * 256;
+    s32 y0 = by - g_Tilemap.scrollY.i.hi + r->y;
+    s32 n = side ? g_Tilemap.hSize * 256 + CORRIDOR_LEN - g_PlayerX
+                 : g_PlayerX + CORRIDOR_LEN;
+    s32 lat = Corridor_Lat(g_PlayerY, by);
+    float l = Corridor_Light(MAX(n, 0), lat);
+    s32 xa = side ? e : -g_WideX;
+    s32 xb = side ? DISP_STAGE_W + g_WideX : e;
+    s32 k, ya, yb, c;
+    POLY_G4* p;
+
+    for (k = 0; k < 2; k++) {
+        ya = k ? y0 + 256 : DARK_Y0;
+        yb = k ? DARK_Y1 : y0;
+        if (side) {
+            DarkBand(r, e - EDGE_FADE, e, ya, yb, 0, ca);
+        } else {
+            DarkBand(r, e, e + EDGE_FADE, ya, yb, ca, 0);
+        }
+        DarkBand(r, xa, xb, ya, yb, ca, ca);
+    }
+    CorridorShade(r, side, e, y0, false, l);
+    c = Corridor_Over(256, 1, l);
+    DarkBand(r, side ? e + 256 : xa, side ? xb : e - 256, y0, y0 + 256, c, c);
+    // the player off the band: the top of the corridor fades into the black
+    if (lat > 0 && (p = RectG4(xa, xb, y0, y0 + 32))) {
+        c = (s32)(255 * Corridor_Sm(lat / 64.0f) + .5f);
+        setSemiTrans(p, true);
+        setRGB0(p, c, c, c);
+        setRGB1(p, c, c, c);
+        setRGB2(p, 0, 0, 0);
+        setRGB3(p, 0, 0, 0);
+        addPrim(&r->ot[VIGNETTE_OT], p);
+    }
+    // 2 modes here, 1 for the end of the WideVignette bracket
+    if (g_GpuUsage.drawModes + 3 <= MAX_DRAW_MODES) {
+        VignetteModeAt(r, CORRIDOR_HERO_OT, 0);
+        CorridorShade(r, side, e, y0, true, 0);
+        VignetteModeAt(r, CORRIDOR_HERO_OT, 1);
     }
 }
 
@@ -915,6 +1256,10 @@ static void WideVignette(TilemapRenderer* r) {
         }
         if (cover[side]) { // the ramp inside the edge tile, black outside
             ca = SideDark(side, 0xFF); // a room slide: black at its end
+            if (s_Corridor[side]) {
+                CorridorVignette(r, side, edge[side], ca);
+                continue;
+            }
             if (side) {
                 DarkQuad(r, edge[1] - EDGE_FADE, edge[1], 0, ca);
                 DarkQuad(r, edge[1], DISP_STAGE_W + g_WideX, ca, ca);
@@ -1005,6 +1350,7 @@ void RenderTilemap(void) {
     s_EdgeMode =
         throne ? 0 : Wide_EdgeMode(g_RoomEdge, g_RoomFill, g_Tilemap.hSize);
     s_MarkCount = 0; // ApronPass on the fg finds the cells of this frame
+    s_Corridor[0] = s_Corridor[1] = false;
     EdgeFillBands();
     if (g_PcStageLayerRenderer != NULL && g_PcStageLayerRenderer()) {
         s_EdgeMode = 0;
@@ -1163,6 +1509,7 @@ void RenderTilemap(void) {
             }
 #ifdef PLATFORM_PSYZ
             }
+            CorridorPass(r, sp16);
 #endif
         }
     }

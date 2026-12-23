@@ -10,6 +10,7 @@
 #include "../pc/sound_settings.h"
 #include "../pc/room_music.h"
 #include "../pc/room_stitch.h"
+#include "../pc/corridor.h"
 /* Alucard/Richter/Maria sounds pan from PLAYER X like stage entities. */
 #define SFX_SRC_PLAYER_ON() \
     (g_SfxSourceX = PLAYER.posX.i.hi, g_SfxSourceY = PLAYER.posY.i.hi, \
@@ -381,23 +382,38 @@ extern s32 g_SlideSide, g_SlideLeft, g_SlideRoom;
 bool RoomSlide_Can(const RoomHeader* old, const RoomHeader* nw, s32* side);
 static s32 s_SlideArm, s_SlideSide, s_SlideScreenX;
 
+// The dark corridor (corridor.h). s_CorridorShift: added to x on arrival,
+// set by an exit at the end of a corridor. g_CorridorArm: that room change
+// has no fade.
+static s32 s_CorridorShift;
+int g_CorridorArm;
+
+// A room change may skip the fade: nothing waits on it (no teleport, no
+// cutscene, no demo, no music change, no CD).
+static bool NoFadeAllowed(void) {
+    // D_8003C730: a load that changes the room height (g_Tilemap.height) or
+    // the view (the camera Y is not carried into the new room)
+    return g_WideX && !D_80097C98 && !D_8003C730 && g_Player.unk78 == 1 &&
+           !g_CutsceneHasControl && g_DemoMode == Demo_None &&
+           !stopMusicFlag && !g_IsUsingCd && !D_80137598 &&
+           g_LastRoom.active && g_LastRoom.stage == (s32)g_StageId;
+}
+
+static bool Corridor_Start(void) {
+    g_CorridorArm = s_CorridorShift && NoFadeAllowed();
+    return g_CorridorArm;
+}
+
 // Engine_Normal found a room exit (D_801375BC.def is the next room): does
 // this room change slide? Only a walk through the left or right edge, in
-// the wide view, with nothing that waits on the fade: no teleport, no
-// cutscene, no demo, no music change, no CD.
+// the wide view, with nothing that waits on the fade (NoFadeAllowed).
 static bool RoomSlide_Start(void) {
     const RoomHeader* nw = (const RoomHeader*)((const u8*)D_801375BC.def -
                                                offsetof(RoomHeader, load));
     s32 side;
 
     s_SlideArm = 0;
-    // D_8003C730: a load that changes the room height (g_Tilemap.height) or
-    // the view (the camera Y is not carried into the new room)
-    if (!g_RoomSlide || !g_WideX || D_80097C98 || D_8003C730 ||
-        g_Player.unk78 != 1 ||
-        g_CutsceneHasControl || g_DemoMode != Demo_None || stopMusicFlag ||
-        g_IsUsingCd || D_80137598 || !g_LastRoom.active ||
-        g_LastRoom.stage != (s32)g_StageId ||
+    if (!g_RoomSlide || !NoFadeAllowed() ||
         !RoomSlide_Can(&g_api.o.rooms[g_LastRoom.room], nw, &side) ||
         side != (g_PlayerX < g_Tilemap.x)) {
         return false;
@@ -442,6 +458,19 @@ static void WideCamera(void) {
     bool throne = Wide_St0Throne();
     Wide_ScrollRange(g_Tilemap.x, throne ? DISP_STAGE_W : g_Tilemap.width,
                      256, throne ? 0 : g_WideX, 0, 256, &lo, &hi);
+    // a dark corridor opens the range past the room edge
+    for (s32 side = 0; !throne && side < 2; side++) {
+        const CorridorSeam* seam = Corridor_Seam(side);
+        if (seam) {
+            s32 open = Corridor_Open(Corridor_Lat(
+                g_PlayerY, (seam->row - g_Tilemap.top) * 256));
+            if (side) {
+                hi += open;
+            } else {
+                lo -= open;
+            }
+        }
+    }
     scroll = g_PlayerX - g_unkGraphicsStruct.unk14;
     if (scroll < lo) {
         scroll = lo;
@@ -560,6 +589,23 @@ static void WideCamera(void) {
     scroll = view_y;
     hold_y = hold ? MAX(lo + 20 - scroll, 0) : ease_y ? 0 : trim_hold;
 #endif
+    // near a corridor seam the camera takes one height, so both rooms show
+    // the same picture at the change
+    for (s32 side = 0; side < 2; side++) {
+        const CorridorSeam* seam = Corridor_Seam(side);
+        if (!seam) {
+            continue;
+        }
+        s32 by = (seam->row - g_Tilemap.top) * 256;
+        s32 n = side ? g_Tilemap.hSize * 256 + CORRIDOR_LEN - g_PlayerX
+                     : g_PlayerX + CORRIDOR_LEN;
+        if (!Corridor_Lat(g_PlayerY, by)) {
+            s32 d = CLAMP(by + 4, lo, hi) - scroll;
+            d = (s32)(d * Corridor_Sm(1 - n / 128.0f) + (d < 0 ? -.5f : .5f));
+            scroll += d;
+            put_y += d; // removed on the next update
+        }
+    }
     g_Tilemap.scrollY.i.hi = scroll;
     PLAYER.posY.i.hi = g_PlayerY - scroll;
     // the art rows on the screen: the clip hides the empty band of a room
@@ -604,7 +650,23 @@ s32 func_800F0CD8(s32 arg0) {
                 g_PlayerX = CLAMP(g_PlayerX, -arenaMargin,
                                   DISP_STAGE_W + arenaMargin - 1);
             }
-            if (!arenaMargin && g_PlayerX < g_Tilemap.x) {
+            // a dark corridor moves the exit CORRIDOR_LEN px out
+            s32 lo = g_Tilemap.x, hi = g_Tilemap.width;
+            bool corridor[2];
+            s_CorridorShift = 0;
+            for (s32 side = 0; side < 2; side++) {
+                const CorridorSeam* seam = Corridor_Seam(side);
+                corridor[side] =
+                    seam && !Corridor_Lat(g_PlayerY,
+                                          (seam->row - g_Tilemap.top) * 256);
+            }
+            if (corridor[0]) {
+                lo = Corridor_Exit(0, g_Tilemap.width);
+            }
+            if (corridor[1]) {
+                hi = Corridor_Exit(1, g_Tilemap.width);
+            }
+            if (!arenaMargin && g_PlayerX < lo) {
 #else
             if (g_PlayerX < g_Tilemap.x) {
 #endif
@@ -617,17 +679,26 @@ s32 func_800F0CD8(s32 arg0) {
                         PLAYER.posX.i.lo = 0;
                     }
 #endif
+#ifdef PLATFORM_PSYZ
+                    if (corridor[0]) {
+                        s_CorridorShift = Corridor_Shift(0);
+                    }
+#endif
                     D_801375BC.pos.x = PLAYER.posX.i.hi + 256;
                     D_801375BC.pos.y = PLAYER.posY.i.hi;
                     g_Player.unk78 = 1;
                     return ret;
                 } else {
+#ifdef PLATFORM_PSYZ
+                    g_PlayerX = lo;
+#else
                     g_PlayerX = g_Tilemap.x;
+#endif
                     PLAYER.posX.i.hi = 0;
                 }
             }
 #ifdef PLATFORM_PSYZ
-            if (!arenaMargin && g_PlayerX >= g_Tilemap.width) {
+            if (!arenaMargin && g_PlayerX >= hi) {
 #else
             if (g_PlayerX >= g_Tilemap.width) {
 #endif
@@ -640,12 +711,21 @@ s32 func_800F0CD8(s32 arg0) {
                         PLAYER.posX.i.lo = 0;
                     }
 #endif
+#ifdef PLATFORM_PSYZ
+                    if (corridor[1]) {
+                        s_CorridorShift = Corridor_Shift(1);
+                    }
+#endif
                     D_801375BC.pos.x = PLAYER.posX.i.hi - 256;
                     D_801375BC.pos.y = PLAYER.posY.i.hi;
                     g_Player.unk78 = 1;
                     return ret;
                 } else {
+#ifdef PLATFORM_PSYZ
+                    g_PlayerX = hi - 1;
+#else
                     g_PlayerX = g_Tilemap.width - 1;
+#endif
                     PLAYER.posX.i.hi = 255;
                 }
             }
@@ -1213,8 +1293,13 @@ void RevealSecretPassageOnMap(s32 playerTileX, s32 playerTileY, s32 flagId) {
 }
 
 void RevealSecretPassageAtPlayerPositionOnMap(s32 castleFlagId) {
+#ifdef PLATFORM_PSYZ
+    RevealSecretPassageOnMap(g_Tilemap.left + (Corridor_MapX() >> 8),
+                             g_Tilemap.top + (g_PlayerY >> 8), castleFlagId);
+#else
     RevealSecretPassageOnMap(g_Tilemap.left + (g_PlayerX >> 8),
                              g_Tilemap.top + (g_PlayerY >> 8), castleFlagId);
+#endif
 }
 
 #ifdef PLATFORM_PSYZ
@@ -1235,7 +1320,11 @@ void func_800F2014(void) {
 #endif
 
     if (g_canRevealMap && (g_StageId != STAGE_ST0)) {
+#ifdef PLATFORM_PSYZ
+        tileX = g_Tilemap.left + (Corridor_MapX() >> 8);
+#else
         tileX = g_Tilemap.left + (g_PlayerX >> 8);
+#endif
         tileY = g_Tilemap.top + (g_PlayerY >> 8);
 #ifdef PLATFORM_PSYZ
         do {
@@ -1432,7 +1521,11 @@ void func_800F24F4(void) {
     s32 x, y;
     s32 var_a0;
 
+#ifdef PLATFORM_PSYZ
+    x = g_Tilemap.left + (Corridor_MapX() >> 8);
+#else
     x = g_Tilemap.left + (g_PlayerX >> 8);
+#endif
     y = g_Tilemap.top + (g_PlayerY >> 8);
     if (D_8003C708.flags & STAGE_INVERTEDCASTLE_FLAG) {
         if (g_StageId == STAGE_RNO0 && x == 32 && y == 36) {
@@ -1540,7 +1633,7 @@ static void MapCursorAt(s32 cx, s32 cy, s32 fixed) {
 }
 
 void DrawMapCursor(void) {
-    s32 x = g_Tilemap.left + (g_PlayerX >> 8);
+    s32 x = g_Tilemap.left + (Corridor_MapX() >> 8);
     s32 y = g_Tilemap.top + (g_PlayerY >> 8);
 
     if (!g_WarpMapCursor[0]) {
@@ -2159,7 +2252,8 @@ void RunMainEngine(void) {
             g_GameEngineStep = Engine_3;
             g_MenuStep = MENU_STEP_INIT;
 #ifdef PLATFORM_PSYZ
-            if (RoomSlide_Start()) { // no fade to black: load at once
+            // no fade to black: load at once
+            if (Corridor_Start() || RoomSlide_Start()) {
                 g_MenuStep = MENU_STEP_EXIT_BEGIN;
             }
 #endif
@@ -2478,6 +2572,14 @@ void RunMainEngine(void) {
             PLAYER.posY.i.hi = (u8)PLAYER.posY.i.hi;
             PLAYER.posX.i.hi = (u8)PLAYER.posX.i.hi;
             LoadRoomLayer(D_801375BC.def->tileLayoutId);
+#ifdef PLATFORM_PSYZ
+            if (g_CorridorArm) { // one tile set: a hidden frame only flashes
+                g_Tilemap.hideTimer = 0;
+                for (i = 0; i < MAX_BG_LAYER_COUNT; i++) {
+                    g_BgLayers[i].hideTimer = 0;
+                }
+            }
+#endif
             if (D_8003C708.flags & FLAG_UNK_20) {
                 LoadGfxAsync(ANIMSET_DRA(3));
             }
@@ -2496,6 +2598,13 @@ void RunMainEngine(void) {
             g_Tilemap.scrollY.i.hi = (D_8009791C.y - g_Tilemap.top) << 8;
             g_PlayerX = PLAYER.posX.i.hi + g_Tilemap.scrollX.i.hi;
             g_PlayerY = PLAYER.posY.i.hi + g_Tilemap.scrollY.i.hi;
+#ifdef PLATFORM_PSYZ
+            if (s_CorridorShift) { // to the corridor of the new room
+                g_PlayerX += s_CorridorShift;
+                PLAYER.posX.i.hi += s_CorridorShift;
+                s_CorridorShift = 0;
+            }
+#endif
             func_8011A9D8();
             PLAYER.zPriority = g_unkGraphicsStruct.g_zEntityCenter;
             func_800F0CD8(0);
@@ -2597,6 +2706,11 @@ void RunMainEngine(void) {
         case MENU_STEP_EXIT_4:
             if (!func_800EB720()) {
 #ifdef PLATFORM_PSYZ
+                if (g_CorridorArm) { // the corridor: no fade from black
+                    g_CorridorArm = 0;
+                    g_GameEngineStep = Engine_Normal;
+                    break;
+                }
                 if (s_SlideArm) { // the room slide: no fade from black
                     s_SlideArm = 0;
                     g_GameEngineStep = Engine_Normal;

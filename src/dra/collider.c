@@ -2,6 +2,7 @@
 //! PSPO=4,p
 #include "dra.h"
 #ifdef PLATFORM_PSYZ
+#include "../pc/corridor.h"
 #include "../pc/wide.h"
 #endif
 
@@ -66,6 +67,21 @@ void CheckCollision(s32 x, s32 y, Collider* res, s32 unk) {
         u16 colTile = g_Tilemap.fg[tileIdx];
         colType = g_Tilemap.tileDef->collision[colTile];
     }
+#ifdef PLATFORM_PSYZ
+    // past a dark corridor seam: the tile of the edge column, the same row
+    s32 width = g_Tilemap.hSize << 8;
+    if (posX < 0 || posX >= width) {
+        s32 side = posX >= 0;
+        const CorridorSeam* seam;
+        if ((side ? posX - width : -posX) <= 2 * CORRIDOR_LEN + 16 &&
+            (seam = Corridor_Seam(side)) &&
+            !Corridor_Lat(posY, (seam->row - g_Tilemap.top) * 256)) {
+            u16 colTile = g_Tilemap.fg[(side ? (width >> 4) - 1 : 0) +
+                                       (posY >> 4) * (width >> 4)];
+            colType = g_Tilemap.tileDef->collision[colTile];
+        }
+    }
+#endif
     res->effects = EFFECT_NONE;
     res->unk4 = res->unk14 = -(posX & 0xF);
     res->unkC = res->unk1C = res->unk14 + 0xF;

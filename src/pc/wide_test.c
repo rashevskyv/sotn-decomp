@@ -2,6 +2,7 @@
 // Check of the wide view maths. Run: cc src/pc/wide_test.c && ./a.out
 #include <assert.h>
 #include <stdio.h>
+#include "corridor.h"
 #include "edge_fill_table.h"
 #include "wide.h"
 
@@ -612,6 +613,53 @@ static void damage_budget(void) {
     assert(used == WIDE_DAMAGE_QUADS);
 }
 
+// the dark corridor (corridor.h): exit and arrival, the darkness
+static void corridor(void) {
+    int v, side, d;
+
+    for (v = 1; v <= 16; v++) {
+        for (side = 0; side < 2; side++) { // a room 256 px wide
+            int lim = Corridor_Exit(side, 256), step = side ? v : -v;
+            int x = side ? 200 : 56, nx;
+
+            while (side ? x < lim : x >= lim) {
+                x += step;
+            }
+            // the low byte, then the shift
+            nx = (x & 255) + Corridor_Shift(side);
+            assert(nx == x + (side ? -512 : 512));
+            // inside the other corridor, and no exit there
+            assert(side ? nx >= -CORRIDOR_LEN && nx < 0
+                        : nx >= 256 && nx < 256 + CORRIDOR_LEN);
+        }
+    }
+    assert(Corridor_Under(0) == 0 && Corridor_Over(0, 0, 0) == 0);
+    assert(Corridor_Under(128) == 255);
+    assert(Corridor_Over(128, 0, 0) == 153);
+    assert(Corridor_Over(128, 1, 1.0f) == 153);
+    assert(Corridor_Light(0, 0) == 1 && Corridor_Light(128, 0) == 0);
+    for (d = 0; d <= 256; d++) {
+        // the player at the seam: both rooms show the same
+        int m = 256 - d;
+        int o = Corridor_Over(d, d >= 128, 1.0f);
+        int e = Corridor_Over(m, m > 128, 1.0f) - o;
+
+        assert(Corridor_Under(d) == Corridor_Under(m));
+        assert(e >= -1 && e <= 1);
+        // the last own frame: under and over together are Corridor_Dark
+        if (d <= 128) {
+            float u = Corridor_Under(d) / 255.0f;
+            float c = 1 - (1 - u) * (1 - Corridor_Over(d, 0, 0) / 255.0f);
+
+            c -= Corridor_Dark(128 - d);
+            assert(c <= 2 / 255.0f && c >= -2 / 255.0f);
+        }
+    }
+    assert(Corridor_Lat(512, 512) == 0 && Corridor_Lat(767, 512) == 0);
+    assert(Corridor_Lat(500, 512) == 12 && Corridor_Lat(777, 512) == 10);
+    assert(Corridor_Open(0) == 384 && Corridor_Open(128) == 0);
+}
+
 int main(void) {
     int x, y, w, h;
 
@@ -946,6 +994,7 @@ int main(void) {
     lock_rooms();
     edge_fill();
     room_fill();
+    corridor();
     puts("wide_test ok");
     return 0;
 }

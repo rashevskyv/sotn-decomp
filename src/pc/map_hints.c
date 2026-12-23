@@ -5,6 +5,7 @@
 #include "pc.h"
 #include "dra_bss.h"
 #include "map_hints.h"
+#include "corridor.h"
 #include "rewind.h"
 #include <SDL3/SDL.h>
 #include <psyz/video.h>
@@ -130,9 +131,9 @@ static bool Here(MapHint* h) {
     }
     *h = (MapHint){
         .inverted = !!(g_StageId & STAGE_INVERTEDCASTLE_FLAG),
-        .cx = g_Tilemap.left + (g_PlayerX >> 8),
+        .cx = g_Tilemap.left + (Corridor_MapX() >> 8),
         .cy = g_Tilemap.top + (g_PlayerY >> 8),
-        .px = g_PlayerX & 255, .py = g_PlayerY & 255,
+        .px = Corridor_MapX() & 255, .py = g_PlayerY & 255,
         .stage = g_StageId,
         .room = g_LastRoom.active && g_LastRoom.stage == g_StageId ? g_LastRoom.room : 0,
         .game_time = g_Status.timerHours * 3600LL +
@@ -590,7 +591,7 @@ static void SelectPin(int id) {
 
 static int Next(int dir) {
     if (!view.pin) { // nothing selected: the pin nearest the hero first
-        int cx = g_Tilemap.left + (g_PlayerX >> 8);
+        int cx = g_Tilemap.left + (Corridor_MapX() >> 8);
         int cy = g_Tilemap.top + (g_PlayerY >> 8);
         int id = -1, bd = 0;
         for (int i = 0; i < pins.count; i++) {
@@ -615,7 +616,8 @@ static void JumpPin(unsigned dir) {
     int id[MAP_HINTS_MAX], n = 0;
     int ux = dir & PAD_LEFT ? -1 : dir & PAD_RIGHT ? 1 : 0;
     int uy = ux ? 0 : dir & PAD_UP ? -1 : 1;
-    int cx = view.pin ? view.pin->cx : g_Tilemap.left + (g_PlayerX >> 8);
+    int cx = view.pin ? view.pin->cx
+                      : g_Tilemap.left + (Corridor_MapX() >> 8);
     int cy = view.pin ? view.pin->cy : g_Tilemap.top + (g_PlayerY >> 8);
     for (int i = 0; i < pins.count; i++) {
         if (Shown(&pins.hint[i])) {
