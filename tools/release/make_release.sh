@@ -37,6 +37,7 @@ for file in "$SOTN_ICON" "$SOTN_NRO_ICON" "$SOTN_LANG_MEDIA/ps1vram_uk.bin" \
     "$PSYZ_SDL_DIR/CMakeLists.txt" tools/psyz/psyz/CMakeLists.txt \
     disks/pspeu/PSP_GAME/USRDIR/res/ps/PSPBIN/maria.bin \
     disks/us/ST/NP3/F_NP3.BIN disks/saturn/STAGE_01.PRG \
+    disks/castlemap/map_1.bin \
     src/weapon/gen/w_000_1.h src/dra/gen/g_saveIconPal.h \
     tools/saturn/sound-player/ymir/CMakeLists.txt LICENSE; do
     require_file "$file"

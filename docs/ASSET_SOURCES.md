@@ -134,7 +134,7 @@ Without a file the disc music plays (or `data/SATURN/music/SD*.ogg` for Saturn t
 | uk title logo, PRESS START, loading text, title background, game-over picture | Owner's pictures made from stock art | `tools/lang/uk/local/art.bin` | `art.bin` | No | Stock-derived, local |
 | Saturn stages, Maria, and character select / Music Hall art | Saturn image | CMake (`-DENABLE_SATURN_STAGES=ON`) or `sotn-datamaker` | `data/ST/...`, `data/SATURN/`, `sel` | No | Stock, local |
 | Title menu and Music Hall art | Local art files (`disks/titlemenu/` or `SOTN_TITLEMENU_ART`) | `tools/title_menu_gfx.py`, `tools/music_hall_gfx.py` (with `tools/menu_editor/preview_font.json`) | inside `sel` (`title_menu_gfx.h`, `music_hall_gfx.h`) | No (only `preview_font.json`) | Stock-derived, local |
-| Painted castle map (`castle_map`) | Room pictures and masks made from the disc, and the painted background | Made outside the repository; the build copies `disks/castlemap/` | `data/CASTLEMAP` | No | Stock-derived, local |
+| Painted castle map (`castle_map`) | Room pictures and masks made from the disc, and the painted background | Made outside the repository, in the local folder `disks/castlemap/`; CMake puts it into the program | inside the program (a program built without the folder reads `data/CASTLEMAP`) | No | Painted background: ours. Room pictures, masks and `map_*.bin`: stock-derived, local; the owner must decide about them before a public release file |
 
 See [MENU_JSON.md](MENU_JSON.md) for the exact list of files in `disks/titlemenu/` and fallback behaviour.
 

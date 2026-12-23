@@ -692,7 +692,7 @@
    "extra": [],
    "pc": "living",
    "switch": "living",
-   "description": "The picture of the castle map: classic (the original), or a painted one: living tiles, engraving, ink, silhouette, parchment. The painted map needs the files of data/CASTLEMAP; without them the classic map shows.",
+   "description": "The picture of the castle map: classic (the original), or a painted one: living tiles, engraving, ink, silhouette, parchment. A program built without the painted map shows the classic one.",
    "denied": false
   },
   {

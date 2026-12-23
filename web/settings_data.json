@@ -72,7 +72,7 @@
   "minimap_y": {"en":"Minimap Y","uk":"Мінікарта Y","hint_en":"Move the minimap from the top right corner. Positive is down.","hint_uk":"Зсув від правого верхнього кута.","step":2},
   "minimap_hints": {"en":"Minimap hints","uk":"Підказки на мінікарті","hint_en":"Mark the map hint pins on the minimap.","hint_uk":"Показує позначки підказок на мінікарті."},
   "minimap_v2": {"en":"Minimap defaults mark","uk":"Позначка мінікарти","hint_en":"Internal: the minimap defaults of this file are up to date.","hint_uk":"Службовий ключ. Не змінюйте його."},
-  "castle_map": {"en":"Map look","uk":"Вигляд карти","hint_en":"The picture of the castle map: classic (the original), or a painted one: living tiles, engraving, ink, silhouette, parchment. The painted map needs the files of data/CASTLEMAP; without them the classic map shows.","hint_uk":"Вигляд карти замку. Діє одразу.","port":true},
+  "castle_map": {"en":"Map look","uk":"Вигляд карти","hint_en":"The picture of the castle map: classic (the original), or a painted one: living tiles, engraving, ink, silhouette, parchment. A program built without the painted map shows the classic one.","hint_uk":"Вигляд карти замку. Діє одразу.","port":true},
   "overlay": {"en":"Room info","uk":"Дані кімнати","hint_en":"Show the stage, room, map cell, and cheat status.","hint_uk":"У куті етап, кімната та чити."},
   "music_overlay": {"en":"Music overlay","uk":"Оверлей музики","hint_en":"Show the playing music and its source in the bottom row.","hint_uk":"Унизу: трек і його джерело."},
   "fps": {"en":"FPS","uk":"Кадри за секунду","hint_en":"Show frames per second.","hint_uk":"У куті кадри за секунду."},
