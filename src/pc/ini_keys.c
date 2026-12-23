@@ -6,6 +6,10 @@
 #include "glitch_ring.h"
 #include "haptic.h"
 #include "ini_keys.h"
+#if defined(__SWITCH__) || defined(INI_ASYNC)
+#include "ini_writer.h"
+#define INI_ON_A_THREAD
+#endif
 #include "menu_json.h"
 #include "music_files.h"
 #include "room_stitch.h"
@@ -526,8 +530,22 @@ static void WriteKey(FILE* file, const IniKey* key) {
     }
 }
 
+// Waits until the last PortIni_Save is in the file (the Switch writes it on a
+// thread).
+void PortIni_Flush(void) {
+#ifdef INI_ON_A_THREAD
+    IniWriter_Flush();
+#endif
+}
+
 void PortIni_Save(void) {
+#ifdef INI_ON_A_THREAD
+    char* text = NULL;
+    size_t length = 0;
+    FILE* file = ini_path ? open_memstream(&text, &length) : NULL;
+#else
     FILE* file = ini_path ? fopen(ini_path, "w") : NULL;
+#endif
     if (!file) {
         return;
     }
@@ -549,11 +567,17 @@ void PortIni_Save(void) {
         WriteKey(file, key);
     }
     fclose(file);
+#ifdef INI_ON_A_THREAD
+    if (text) {
+        IniWriter_Put(ini_path, text, length);
+    }
+#endif
 }
 
 void PortIni_Load(const char* path) {
     char line[1024]; // shader_params holds up to 900 characters
     int default_balance_set;
+    PortIni_Flush();
     FILE* file = fopen(path, "r");
     const int missing = file == NULL;
 

@@ -3137,7 +3137,8 @@ if(NINTENDO_SWITCH)
     set(SOTN_RUNTIME_DATA_DIR "${SOTN_SWITCH_DIR}/data")
     list(APPEND SOURCE_FILES_PC src/pc/switch.c src/pc/switch_crash.c
         src/pc/switch_nx.c src/pc/preflight.c src/pc/switch_preflight.c
-        src/pc/switch_preflight_sdl.c src/pc/switch_log.c)
+        src/pc/switch_preflight_sdl.c src/pc/switch_log.c
+        src/pc/ini_writer.c)
     set_source_files_properties(src/pc/switch.c PROPERTIES
         COMPILE_DEFINITIONS "SWITCH_DIR=\"${SOTN_SWITCH_DIR}\";SOTN_VERSION=\"${SOTN_VERSION}\"")
 endif()
