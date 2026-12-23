@@ -216,5 +216,7 @@
  "sound_rumble_panel": "Panel de sonido",
  "sound_rumble_panel.help": "Barras de volumen y fuentes, abajo.",
  "castle_map": "Mapa del castillo",
- "castle_map.help": "Todas las salas. Clic para ir."
+ "castle_map.help": "Todas las salas. Clic para ir.",
+ "bench": "Prueba de velocidad",
+ "bench.help": "Guarda antes: acaba en el título"
 }

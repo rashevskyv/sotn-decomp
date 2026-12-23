@@ -178,5 +178,6 @@ void PortIni_Save(void);  // __SWITCH__: a thread writes the file
 void PortIni_Flush(void); // waits for that write
 void PortIni_Shutdown(void);  // ends the thread; a later Save writes itself
 void PortIni_CrashWait(void); // Flush for the crash handler, 200 ms at most
+extern int g_IniLocked;       // bench.c: PortIni_Save does nothing
 
 #endif

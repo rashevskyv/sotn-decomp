@@ -70,6 +70,7 @@ static void printHelp(void) {
     printf("  --record <path>    record controller input to a file\n");
     printf("  --replay <path>    replay controller input from a file\n");
     printf("  --spawn-point <name>  start at a named spawn point\n");
+    printf("  --bench[-quick]       the speed test (bench.c) once play starts\n");
     printf("  --replay-and-exit  quit automatically once the replay or demo "
            "ends\n");
     printf("  --replay-check     verify a detailed recording and exit on "
@@ -235,6 +236,10 @@ static bool parseArgs(
                     "spawn point '%s' is invalid or not recognized\n", argv[i]);
                 return false;
             }
+        } else if (strcmp(argv[i], "--bench") == 0) {
+            Bench_Auto(0);
+        } else if (strcmp(argv[i], "--bench-quick") == 0) {
+            Bench_Auto(1);
         } else if (strcmp(argv[i], "--replay-and-exit") == 0) {
             outParams->exitAfterReplay = true;
         } else if (strcmp(argv[i], "--replay-check") == 0) {

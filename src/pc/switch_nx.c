@@ -702,3 +702,8 @@ void HapticBackend_Send(const HapticValue values[2]) {
     SwitchNx_SendVibration(values);
     vibration.vibrating = true;
 }
+
+// for the speed test's report name (bench.c)
+int Nx_Docked(void) {
+    return appletGetOperationMode() == AppletOperationMode_Console;
+}

@@ -593,8 +593,14 @@ static void IniWrite(void) {
 #endif
 }
 
+int g_IniLocked;
+
 // timed for perf.log: on the Switch only the part of the game thread
-void PortIni_Save(void) { PERF_PART(PERF_SUB_INI, IniWrite()); }
+void PortIni_Save(void) {
+    if (!g_IniLocked) {
+        PERF_PART(PERF_SUB_INI, IniWrite());
+    }
+}
 
 void PortIni_Load(const char* path) {
     char line[1024]; // shader_params holds up to 900 characters

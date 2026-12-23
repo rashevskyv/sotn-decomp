@@ -74,6 +74,15 @@ All tests in this section are PLANNED.
 | `degrade_runtime` | Private copy without `voice/`, `music/`, `data/textures/`, `lang/`. Runs: en+psp, uk+jp. | The game does not exit. `[voice] ... missing` appears and the dialogue ends. `[hd] ...: no folder`. `[music] ... the XA plays`. en shows stock text; uk shows `script.bin`. No `[crash]` line. |
 | `boot_version` | One run to the title. | `[boot] sotn-native <v>` equals `SOTN_VERSION` of `CMakeLists.txt`. |
 
+## Speed test (the console)
+
+Save first: the test ends with a soft reset, so unsaved progress is lost. Start it in normal
+play: port menu (L3+R3), Developer, Speed test, two presses. Or start the game with `--bench`
+(`--bench-quick`: the walks take a quarter of the time). It warps through heavy scenes with the
+shaders, gl_finish on and off and GPU timers off and on, then goes to the title and the file select and writes
+`logs/bench_<handheld|docked|pc>.txt`. Hold Start + Select for one second to stop it. It restores
+the settings that it changes. It does not write sotn.ini while it runs. The scenes are a table in `src/pc/bench.c`.
+
 ## Level 3: the local build
 
 `build.py --packs-only --games <dir> --out <dir>` runs only the pack steps (PLANNED option).
