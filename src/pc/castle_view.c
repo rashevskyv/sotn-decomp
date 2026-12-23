@@ -1211,6 +1211,35 @@ static void SetInt(const char* name, int value) { // of the map shader
     glUniform1i(glGetUniformLocation(mapProgram, name), value);
 }
 
+// a pass of one pixel with each program: the Switch driver compiles at the
+// first draw
+static void WarmUp(void) {
+    glBindTexture(GL_TEXTURE_2D, roomsTex); // DrawRooms gives it its size
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA,
+                 GL_UNSIGNED_BYTE, NULL);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, roomsFbo);
+    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                           GL_TEXTURE_2D, roomsTex, 0);
+    glViewport(0, 0, 1, 1);
+    for (int i = 2; i >= 0; i--) { // any whole texture: ends on unit 0
+        glActiveTexture(GL_TEXTURE0 + i);
+        glBindTexture(GL_TEXTURE_2D, cellTex);
+    }
+    glUseProgram(mapProgram);
+    glUniform1i(mapAt[U_K], 1); // the shader divides by these
+    glUniform1i(mapAt[U_S], 1);
+    glUniform1i(mapAt[U_PX], 1);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glUseProgram(quadProgram);
+    glUniform2f(glGetUniformLocation(quadProgram, "uSize"), 1, 1);
+    glEnable(GL_BLEND);
+    glBlendEquation(GL_FUNC_ADD);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    Tint(1, 1, 1, 1);
+    Fill(0, 0, 1, 1);
+    Flush();
+}
+
 static void Setup(void) {
     mapProgram = Program(mapVertex, mapFragment);
     quadProgram = Program(quadVertex, quadFragment);
@@ -1244,6 +1273,9 @@ static void Setup(void) {
     glGenFramebuffers(1, &fbo);
     glGenTextures(1, &roomsTex);
     glGenFramebuffers(1, &roomsFbo);
+    if (!broken) {
+        WarmUp();
+    }
 }
 
 // A secret passage is a door only when its castle flag is set, as on the
@@ -1648,7 +1680,10 @@ static void Underlay(int w, int h) {
         }
     }
     const bool paint = Paints();
-    if (!upload && !paint) {
+    // the programs are built with the first present of the game, not when the
+    // map opens
+    const bool setup = !mapProgram && CastleView_HasFiles();
+    if (!setup && !upload && !paint) {
         return;
     }
     GLint program, array, buffer, active, texture[3], draw, view[4], blend[6];
@@ -1682,7 +1717,7 @@ static void Underlay(int w, int h) {
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
 
-    if (!mapProgram) { // with the first file, not when the map opens
+    if (setup) {
         glActiveTexture(GL_TEXTURE0);
         Setup();
     }
