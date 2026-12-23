@@ -540,6 +540,7 @@ void MapHints_Follow(void); // the map zoomed: keep the selected pin in view
 const MapHintView* MapHints_View(void);
 const MapHintSet* MapHints_All(void); // every pin of this playthrough
 void MapHints_SetPictureRect(int x, int y, int w, int h);
+bool MapHints_PictureReady(void); // false while its thread decodes
 void MapHints_OnFrame(void);
 void MapHints_Request(void);
 void MapHints_CheckHotkey(void);

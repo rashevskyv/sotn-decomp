@@ -6,6 +6,10 @@
 #include "glitch_ring.h"
 #include "haptic.h"
 #include "ini_keys.h"
+#if defined(__SWITCH__) || defined(INI_ASYNC)
+#include "ini_writer.h"
+#define INI_ON_A_THREAD
+#endif
 #include "menu_json.h"
 #include "music_files.h"
 #include "pc.h"
@@ -528,8 +532,35 @@ static void WriteKey(FILE* file, const IniKey* key) {
     }
 }
 
+// Waits until the last PortIni_Save is in the file (the Switch writes it on a
+// thread).
+void PortIni_Flush(void) {
+#ifdef INI_ON_A_THREAD
+    IniWriter_Flush();
+#endif
+}
+
+void PortIni_Shutdown(void) {
+#ifdef INI_ON_A_THREAD
+    IniWriter_Stop();
+#endif
+}
+
+// the crash handler: a write that runs gets 200 ms
+void PortIni_CrashWait(void) {
+#ifdef INI_ON_A_THREAD
+    IniWriter_CrashWait(200);
+#endif
+}
+
 static void IniWrite(void) {
+#ifdef INI_ON_A_THREAD
+    char* text = NULL;
+    size_t length = 0;
+    FILE* file = ini_path ? open_memstream(&text, &length) : NULL;
+#else
     FILE* file = ini_path ? fopen(ini_path, "w") : NULL;
+#endif
     if (!file) {
         return;
     }
@@ -550,15 +581,28 @@ static void IniWrite(void) {
 #endif
         WriteKey(file, key);
     }
+#ifdef INI_ON_A_THREAD
+    if (!fclose(file) && text) {
+        IniWriter_Put(ini_path, text, length);
+    } else { // the old file stays
+        fprintf(stderr, "[ini] no memory for %s, not saved\n", ini_path);
+        free(text);
+    }
+#else
     fclose(file);
+#endif
 }
 
-// timed for perf.log
+// timed for perf.log: on the Switch only the part of the game thread
 void PortIni_Save(void) { PERF_PART(PERF_SUB_INI, IniWrite()); }
 
 void PortIni_Load(const char* path) {
     char line[1024]; // shader_params holds up to 900 characters
     int default_balance_set;
+    PortIni_Flush();
+#ifdef INI_ON_A_THREAD
+    IniWriter_Recover(path);
+#endif
     FILE* file = fopen(path, "r");
     const int missing = file == NULL;
 

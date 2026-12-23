@@ -201,6 +201,8 @@ static void GameLoopHooks(void) {
     if (!g_IsMoviePlaying) {
         Wide_OnFrame();
     }
+    void SaturnSfx_Open(void); // saturn_sfx.c: once, when the audio is up
+    SaturnSfx_Open();
 #ifdef __SWITCH__
     void Switch_OnFrame(void);
     PERF_PART(PERF_SUB_SWITCH, Switch_OnFrame());

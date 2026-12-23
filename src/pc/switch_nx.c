@@ -13,6 +13,8 @@
 #include "audio_haptic_debug.h"
 
 void Editor_Suspend(const char* reason);
+void PortIni_Flush(void); // ini_keys.c
+void SwitchLog_Sync(void); // switch_log.c
 
 static AppletHookCookie lifecycleHook;
 static bool audioResumeEnabled, audioResumePending;
@@ -29,6 +31,10 @@ static void SwitchNx_OnAppletEvent(AppletHookType type, void* param) {
     } else if (type == AppletHookType_OnFocusState &&
                !SwitchNx_EditorForeground()) {
         Editor_Suspend("background");
+        PortIni_Flush(); // HOME can close the game without an exit
+        SwitchLog_Sync();
+    } else if (type == AppletHookType_OnExitRequest) {
+        PortIni_Flush();
     }
 }
 

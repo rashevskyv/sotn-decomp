@@ -23,7 +23,7 @@
 #define N_VOICES 8
 
 extern u16 g_SfxVolumeMultiplier; // dra: the game's sfx fade, 0x7F = full
-extern u8 D_801390A8; // dra: the applied SPU sound mode
+extern u8 D_801390A8;             // dra: the applied SPU sound mode
 
 // Saturn id -> PS1 stand-in (the sound the stage played before)
 static const struct {
@@ -60,6 +60,23 @@ static Wav s_Wavs[2][N_IDS]; // stage 15, stage 16
 static SDL_AudioDeviceID s_Device;
 static SDL_AudioStream* s_Voices[N_VOICES];
 static bool s_DeviceFailed;
+static bool s_Looked; // for WAVs at the start
+
+// what a voice still has to play. The audio thread scales it as it goes: the
+// longest sound is 700 KB, too long a copy for a game frame. Guarded by the
+// lock of the voice's stream.
+static struct VoiceState {
+    const short* pcm; // of a Wav, never freed
+    Uint32 at, n;     // samples
+    int left, right;  // 1/(0x7F*0x7F)
+    bool mono;
+} s_State[N_VOICES];
+
+// guards tried, pcm and len of each Wav against the preload thread; never held
+// during a card read. Set once a Wav is tried, they stay.
+static SDL_Mutex* s_WavLock;
+static SDL_Thread* s_Preload;
+static SDL_AtomicInt s_Preloading, s_Quit;
 
 static const char* StageDir(int stage) { return stage ? "STAGE16" : "STAGE15"; }
 
@@ -90,15 +107,38 @@ static void SDLCALL RoomReverb(
     for (int i = 0; sfx != 1.0f && i < bytes / (int)sizeof(float); i++) {
         buffer[i] *= sfx; // sfx_volume, before the reverb: it stays in step
     }
-    Psyz_RoomReverbF32(&reverb, buffer,
-                       bytes / (int)(sizeof(float) * spec->channels),
-                       spec->channels);
+    Psyz_RoomReverbF32(
+        &reverb, buffer, bytes / (int)(sizeof(float) * spec->channels),
+        spec->channels);
     if (spec->channels == 2) {
         if (Psyz_AudioSwapLR) {
             Psyz_AudioSwapLRF32(buffer, bytes / (int)(sizeof(float) * 2));
         }
         Psyz_AudioBalanceF32(
             buffer, bytes / (int)(sizeof(float) * 2), Psyz_AudioBalance);
+    }
+}
+
+static void SDLCALL Feed(
+    void* userdata, SDL_AudioStream* stream, int more, int total) {
+    struct VoiceState* v = userdata;
+    short buf[1024];
+    (void)total;
+    while (more > 0 && v->at + 1 < v->n) {
+        int i, n = MIN(v->n - v->at, LEN(buf)) & ~1;
+        const short* src = v->pcm + v->at;
+        for (i = 0; i < n; i += 2) {
+            if (v->mono) {
+                int sample = ((int)src[i] + src[i + 1]) / 2;
+                buf[i] = buf[i + 1] = sample * v->left / (0x7F * 0x7F);
+            } else {
+                buf[i] = src[i] * v->left / (0x7F * 0x7F);
+                buf[i + 1] = src[i + 1] * v->right / (0x7F * 0x7F);
+            }
+        }
+        SDL_PutAudioStreamData(stream, buf, n * 2);
+        v->at += n;
+        more -= n * 2;
     }
 }
 
@@ -116,7 +156,9 @@ static bool OpenDevice(void) {
     }
     for (i = 0; s_Device && i < N_VOICES; i++) {
         s_Voices[i] = SDL_CreateAudioStream(&spec, NULL);
-        if (!s_Voices[i] || !SDL_BindAudioStream(s_Device, s_Voices[i])) {
+        if (!s_Voices[i] ||
+            !SDL_SetAudioStreamGetCallback(s_Voices[i], Feed, &s_State[i]) ||
+            !SDL_BindAudioStream(s_Device, s_Voices[i])) {
             SDL_CloseAudioDevice(s_Device); // also unbinds the streams
             s_Device = 0;
         }
@@ -130,60 +172,119 @@ static bool OpenDevice(void) {
     return s_Device != 0;
 }
 
+static bool s_Waiting; // a room wanted a load while another one ran
+void SaturnSfx_OnRoom(void);
+
 // The first open took 230 ms on the Switch 2 (0.8.283 perf log: a 233.9 ms
-// frame at the first Saturn sound of the session). Each room entry opens it
-// where a Saturn sound may play, so the cost falls in the black load frame
-// of the stage, not in play (port_menu.c PortMenu_OnRoom).
-void SaturnSfx_OnRoom(void) {
-    bool maria = g_StageId == STAGE_CEN; // the PSP Maria boss
-#ifdef USE_SATURN_MARIA
-    maria |= g_PlayableCharacter == PLAYER_MARIA_SATURN;
-#endif
-    if (SaturnStage() >= 0 || maria) {
-        OpenDevice();
+// frame at the first Saturn sound of the session), so it opens at the start of
+// the game when there are WAVs to play. Called each frame (sotn.c): the psyz
+// audio starts some way into the boot.
+void SaturnSfx_Open(void) {
+    static const char* const dirs[] = {
+        SOTN_DATA_DIR "/ST/STAGE15/sfx", SOTN_DATA_DIR "/ST/STAGE16/sfx",
+        SOTN_DATA_DIR "/SATURN/sfx", SOTN_DATA_DIR "/PSP/maria_boss"};
+    int i;
+    if (s_Waiting && !SDL_GetAtomicInt(&s_Preloading)) {
+        s_Waiting = false;
+        SaturnSfx_OnRoom();
     }
+    if (s_Looked || !SDL_WasInit(SDL_INIT_AUDIO)) {
+        return;
+    }
+    s_Looked = true;
+    for (i = 0; i < LEN(dirs); i++) {
+        if (SDL_GetPathInfo(dirs[i], NULL)) {
+            if (OpenDevice()) {
+                fprintf(stderr, "[satsfx] audio device open\n");
+            }
+            return;
+        }
+    }
+}
+
+// the Switch reopens the audio device after sleep: no stream may hold it open
+void SaturnSfx_Close(void) {
+    int i;
+    for (i = 0; i < N_VOICES; i++) {
+        SDL_DestroyAudioStream(s_Voices[i]);
+        s_Voices[i] = NULL;
+        s_State[i].n = s_State[i].at = 0;
+    }
+    if (s_Device) {
+        SDL_CloseAudioDevice(s_Device);
+        s_Device = 0;
+    }
+    s_Looked = false; // the next frame opens it again
+}
+
+static bool Tried(Wav* w) {
+    SDL_LockMutex(s_WavLock);
+    bool tried = w->tried;
+    SDL_UnlockMutex(s_WavLock);
+    return tried;
+}
+
+// the first load of a Wav wins, a second copy is freed. pcm NULL: no file.
+static void Publish(Wav* w, Uint8* pcm, Uint32 len) {
+    SDL_LockMutex(s_WavLock);
+    if (w->tried) {
+        SDL_free(pcm);
+    } else {
+        w->pcm = pcm;
+        w->len = len;
+        w->tried = 1;
+    }
+    SDL_UnlockMutex(s_WavLock);
+}
+
+static bool GoodSpec(const SDL_AudioSpec* spec) {
+    return spec->format == SDL_AUDIO_S16 && spec->channels == 2 &&
+           spec->freq == 44100;
 }
 
 static Wav* Load(int stage, s16 id) {
     Wav* w = &s_Wavs[stage][id - FIRST];
     char path[256];
     SDL_AudioSpec spec;
+    Uint8* pcm = NULL;
+    Uint32 len = 0;
 
-    if (w->tried) {
+    if (Tried(w)) {
         return w;
     }
-    w->tried = 1;
     snprintf(path, sizeof(path), SOTN_DATA_DIR "/ST/%s/sfx/%03X.wav",
              StageDir(stage), id);
     PerfLog_SubBegin(PERF_SUB_SATSFX);
-    bool loaded = SDL_LoadWAV(path, &spec, &w->pcm, &w->len);
+    bool loaded = SDL_LoadWAV(path, &spec, &pcm, &len);
     PerfLog_SubEnd(PERF_SUB_SATSFX);
     if (!loaded) {
-        w->pcm = NULL;
+        pcm = NULL;
         fprintf(stderr, "[satsfx] %s %03X: no file %s, PS1 stand-in %03X\n",
                 StageDir(stage), id, path, StandIn(id));
-    } else if (spec.format != SDL_AUDIO_S16 || spec.channels != 2 ||
-               spec.freq != 44100) {
+    } else if (!GoodSpec(&spec)) {
         fprintf(stderr, "[satsfx] %s: not 44100 Hz s16 stereo, PS1 stand-in\n",
                 path);
-        SDL_free(w->pcm);
-        w->pcm = NULL;
+        SDL_free(pcm);
+        pcm = NULL;
     }
+    Publish(w, pcm, len);
     return w;
 }
 
 // one voice: a free one, else the one nearest to its end
-static SDL_AudioStream* Voice(void) {
-    int i, best = 0, queued, least = 0x7FFFFFFF;
+static int Voice(void) {
+    int i, best = 0, least = 0x7FFFFFFF;
     for (i = 0; i < N_VOICES; i++) {
-        queued = SDL_GetAudioStreamQueued(s_Voices[i]);
+        SDL_LockAudioStream(s_Voices[i]);
+        int queued = SDL_GetAudioStreamQueued(s_Voices[i]) +
+                     (int)(s_State[i].n - s_State[i].at) * 2;
+        SDL_UnlockAudioStream(s_Voices[i]);
         if (queued < least) {
             least = queued;
             best = i;
         }
     }
-    SDL_ClearAudioStream(s_Voices[best]);
-    return s_Voices[best];
+    return best;
 }
 
 // vol 0..0x7F, with legacy or strong pan from the sound engine
@@ -201,26 +302,14 @@ static void PlayPcm(Wav* w, s32 vol, s32 pan) {
     }
     int left = pan > 0 ? farGain : gain;
     int right = pan < 0 ? farGain : gain;
-    Uint32 i, n = w->len / 2;
-    short* src = (short*)w->pcm;
-    short* buf = malloc(w->len);
-
-    if (!buf) {
-        return;
-    }
-    for (i = 0; i + 1 < n; i += 2) {
-        if (mono) {
-            int sample = ((int)src[i] + src[i + 1]) / 2;
-            buf[i] = buf[i + 1] = sample * gain / (0x7F * 0x7F);
-        } else {
-            buf[i] = src[i] * left / (0x7F * 0x7F);
-            buf[i + 1] = src[i + 1] * right / (0x7F * 0x7F);
-        }
-    }
     AudioHaptic_RecordKeyOn(
         0, (mono ? gain : left) / 0x7F, (mono ? gain : right) / 0x7F);
-    SDL_PutAudioStreamData(Voice(), buf, (int)w->len);
-    free(buf);
+    int v = Voice();
+    SDL_LockAudioStream(s_Voices[v]);
+    SDL_ClearAudioStream(s_Voices[v]);
+    s_State[v] = (struct VoiceState){
+        (const short*)w->pcm, 0, w->len / 2, mono ? gain : left, right, mono};
+    SDL_UnlockAudioStream(s_Voices[v]);
 }
 
 static void Play(Wav* w, s32 vol, s32 pan) {
@@ -268,20 +357,21 @@ static Wav s_HorseWavs[HORSE_LAST - HORSE_FIRST + 1];
 static Wav* LoadWav(Wav* w, const char* path) {
     SDL_AudioSpec spec;
 
-    if (!w->tried) {
-        w->tried = 1;
+    if (!Tried(w)) {
+        Uint8* pcm = NULL;
+        Uint32 len = 0;
         PerfLog_SubBegin(PERF_SUB_SATSFX);
-        bool loaded = SDL_LoadWAV(path, &spec, &w->pcm, &w->len);
+        bool loaded = SDL_LoadWAV(path, &spec, &pcm, &len);
         PerfLog_SubEnd(PERF_SUB_SATSFX);
         if (!loaded) {
-            w->pcm = NULL;
+            pcm = NULL;
             fprintf(stderr, "[satsfx] no file %s, no sound\n", path);
-        } else if (spec.format != SDL_AUDIO_S16 || spec.channels != 2 ||
-                   spec.freq != 44100) {
+        } else if (!GoodSpec(&spec)) {
             fprintf(stderr, "[satsfx] %s: not 44100 Hz s16 stereo\n", path);
-            SDL_free(w->pcm);
-            w->pcm = NULL;
+            SDL_free(pcm);
+            pcm = NULL;
         }
+        Publish(w, pcm, len);
     }
     return w->pcm ? w : NULL;
 }
@@ -321,6 +411,120 @@ static const s16 s_BossSaturn[BOSS_COUNT] = {
 };
 static Wav s_BossWavs[2][BOSS_COUNT]; // PSP, Saturn
 
+enum { PRE_STAGE15 = 1, PRE_STAGE16 = 2, PRE_MARIA = 4, PRE_BOSS = 8 };
+
+static int s_PreFiles; // the preload thread only, for its log line
+static unsigned s_PreBytes;
+
+// ahead of the first use, on the preload thread. A missing or wrong file is
+// left to the game thread: it says so when the sound is asked for.
+static void PreloadOne(Wav* w, const char* fmt, int id) {
+    char path[256];
+    SDL_AudioSpec spec;
+    Uint8* pcm;
+    Uint32 len;
+    if (SDL_GetAtomicInt(&s_Quit) || Tried(w)) {
+        return;
+    }
+    snprintf(path, sizeof(path), fmt, id);
+    if (!SDL_LoadWAV(path, &spec, &pcm, &len)) {
+        return;
+    }
+    if (GoodSpec(&spec)) {
+        Publish(w, pcm, len);
+        s_PreFiles++;
+        s_PreBytes += len;
+    } else {
+        SDL_free(pcm);
+    }
+}
+
+static int SDLCALL PreloadThread(void* userdata) {
+    const int what = (int)(intptr_t)userdata;
+    const Uint64 t0 = SDL_GetTicks();
+    int i;
+    s_PreFiles = 0;
+    s_PreBytes = 0;
+    for (i = 0; i < N_IDS; i++) {
+        if (what & PRE_STAGE15) {
+            PreloadOne(&s_Wavs[0][i], SOTN_DATA_DIR "/ST/STAGE15/sfx/%03X.wav",
+                       FIRST + i);
+        }
+        if (what & PRE_STAGE16) {
+            PreloadOne(&s_Wavs[1][i], SOTN_DATA_DIR "/ST/STAGE16/sfx/%03X.wav",
+                       FIRST + i);
+        }
+    }
+    for (i = 0; what & PRE_MARIA && i < LEN(s_MariaWavs); i++) {
+        PreloadOne(&s_MariaWavs[i], SOTN_DATA_DIR "/SATURN/sfx/%03X.wav",
+                   MARIA_FIRST + i);
+    }
+    for (i = 0; what & PRE_MARIA && i < LEN(s_HorseWavs); i++) {
+        PreloadOne(&s_HorseWavs[i], SOTN_DATA_DIR "/SATURN/sfx/%03X.wav",
+                   HORSE_FIRST + i);
+    }
+    for (i = 0; what & PRE_BOSS && i < BOSS_COUNT; i++) {
+        PreloadOne(&s_BossWavs[0][i], SOTN_DATA_DIR "/PSP/maria_boss/%03X.wav",
+                   BOSS_FIRST + i);
+    }
+    fprintf(stderr, "[satsfx] preload %d: %d files, %u KB, %d ms\n", what,
+            s_PreFiles, s_PreBytes >> 10, (int)(SDL_GetTicks() - t0));
+    SDL_SetAtomicInt(&s_Preloading, 0);
+    return 0;
+}
+
+// atexit: no thread of ours runs when the program unloads
+static void PreloadStop(void) {
+    SDL_SetAtomicInt(&s_Quit, 1);
+    SDL_WaitThread(s_Preload, NULL);
+    s_Preload = NULL;
+}
+
+void SaturnSfx_Shutdown(void) { PreloadStop(); } // main.c PortShutdown
+
+// each room entry (port_menu.c PortMenu_OnRoom): load the sounds of a new
+// stage or character. While a load runs, SaturnSfx_Open asks again each frame.
+void SaturnSfx_OnRoom(void) {
+    static int asked;
+    const int stage = SaturnStage();
+    int want = stage == 0 ? PRE_STAGE15 : stage == 1 ? PRE_STAGE16 : 0;
+#ifdef USE_SATURN_MARIA
+    if (g_PlayableCharacter == PLAYER_MARIA_SATURN) {
+        want |= PRE_MARIA;
+    }
+#endif
+    if (g_StageId == STAGE_CEN) {
+        want |= PRE_BOSS;
+    }
+    if (want) {
+        OpenDevice(); // here if the start had no audio
+    }
+    want &= ~asked;
+    if (!want || SDL_GetAtomicInt(&s_Quit)) {
+        return;
+    }
+    if (SDL_GetAtomicInt(&s_Preloading)) {
+        s_Waiting = true;
+        return;
+    }
+    if (!s_WavLock) {
+        s_WavLock = SDL_CreateMutex();
+        if (!s_WavLock) {
+            return;
+        }
+        atexit(PreloadStop);
+    }
+    SDL_WaitThread(s_Preload, NULL); // the last one has ended
+    SDL_SetAtomicInt(&s_Preloading, 1);
+    s_Preload =
+        SDL_CreateThread(PreloadThread, "satsfx", (void*)(intptr_t)want);
+    if (s_Preload) {
+        asked |= want;
+    } else {
+        SDL_SetAtomicInt(&s_Preloading, 0);
+    }
+}
+
 bool SaturnSfx_PlayMariaBoss(s16 id) {
     int i = id - BOSS_FIRST;
     char path[256];
@@ -336,8 +540,8 @@ bool SaturnSfx_PlayMariaBoss(s16 id) {
         w = LoadWav(&s_BossWavs[1][i], path);
     }
     if (!w) {
-        snprintf(path, sizeof(path), SOTN_DATA_DIR "/PSP/maria_boss/%03X.wav",
-                 id);
+        snprintf(
+            path, sizeof(path), SOTN_DATA_DIR "/PSP/maria_boss/%03X.wav", id);
         w = LoadWav(&s_BossWavs[0][i], path);
     }
     if (!w) {

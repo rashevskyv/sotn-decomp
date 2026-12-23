@@ -207,6 +207,8 @@ static void PicturePath(char path[96], int id) {
     snprintf(path, 96, "%s/%s", folder, name);
 }
 
+static void TakePicture(bool wait);
+
 static bool SavePicture(MapHint* h) {
     char path[96];
     if (!SDL_CreateDirectory("hints") || !SDL_CreateDirectory(folder)) {
@@ -227,6 +229,7 @@ static bool SavePicture(MapHint* h) {
         fclose(existing);
         pins.next_id++;
     } while (true);
+    TakePicture(true); // no open file is replaced or removed below
     SDL_Surface* image = SDL_CreateSurfaceFrom(
         h->w, h->h, SDL_PIXELFORMAT_RGBA32, room, h->w * 4);
     if (!image) {
@@ -463,6 +466,7 @@ static void OnPresent(void) {
     if (previousPresent) {
         previousPresent();
     }
+    TakePicture(false);
     if (shoot && !--shoot) {
         CopyShot(); // before the preview blit
     }
@@ -532,6 +536,8 @@ static void OnPresent(void) {
     }
 }
 
+bool MapHints_PictureReady(void) { return pictureW != 0; }
+
 void MapHints_SetPictureRect(int x, int y, int w, int h) {
     dst[0] = x;
     dst[1] = y;
@@ -540,28 +546,88 @@ void MapHints_SetPictureRect(int x, int y, int w, int h) {
     presents = 2;
 }
 
+// A thread decodes the PNG (70-127 ms on the Switch) into pixels[]; OnPresent
+// takes the result. pictureW is 0 while it runs, so nothing else reads pixels[].
+// The newest request wins (a count, not the pin id: ids repeat).
+static SDL_Thread* decoder;
+static SDL_AtomicInt decoded;
+static bool decoding;
+static int wanted, job; // picture requests: the newest, the thread's
+static int jobW, jobH;  // 0: no picture
+static char jobPath[96];
+
+static int DecodePicture(void* unused) {
+    (void)unused;
+    SDL_Surface* image = SDL_LoadPNG(jobPath);
+    jobW = 0;
+    if (image && MapHints_InRange(image->w, 1, MAP_HINTS_PIC_W) &&
+        MapHints_InRange(image->h, 1, MAP_HINTS_PIC_H) &&
+        SDL_ConvertPixels(image->w, image->h, image->format, image->pixels,
+                          image->pitch, SDL_PIXELFORMAT_RGBA32, pixels,
+                          image->w * 4)) {
+        jobW = image->w;
+        jobH = image->h;
+    }
+    SDL_DestroySurface(image);
+    SDL_SetAtomicInt(&decoded, 1);
+    return 0;
+}
+
+static void StartDecode(void) {
+    job = wanted;
+    PicturePath(jobPath, loadedId);
+    SDL_SetAtomicInt(&decoded, 0);
+    decoding = true;
+#ifndef __EMSCRIPTEN__
+    decoder = SDL_CreateThread(DecodePicture, "hint picture", NULL);
+#endif
+    if (!decoder) {
+        DecodePicture(NULL);
+    }
+}
+
+// wait: a frame-hash run and DeletePin take the result at once
+static void TakePicture(bool wait) {
+    while (decoding && (wait || SDL_GetAtomicInt(&decoded))) {
+        SDL_WaitThread(decoder, NULL); // NULL: no thread
+        decoder = NULL;
+        decoding = false;
+        if (job != wanted) {
+            StartDecode();
+        } else if (jobW) {
+            pictureW = jobW;
+            pictureH = jobH;
+            upload = true;
+        }
+    }
+}
+
+void MapHints_Shutdown(void) {
+    if (decoding) {
+        SDL_WaitThread(decoder, NULL);
+        decoder = NULL;
+        decoding = false;
+    }
+}
+
 static void LoadPicture(void) {
+    static int hashRun = -1;
     HookPresent();
     if (view.pin->id == loadedId) {
         return; // the texture or pixels[] hold it
     }
     loadedId = view.pin->id;
     pictureW = presents = 0;
-    char path[96];
-    PicturePath(path, view.pin->id);
-    SDL_Surface* image = SDL_LoadPNG(path);
-    if (!image) {
-        return;
+    wanted++;
+    if (hashRun < 0) {
+        hashRun = SDL_getenv("PSYZ_FRAME_HASH") != NULL;
     }
-    if (MapHints_InRange(image->w, 1, MAP_HINTS_PIC_W) &&
-        MapHints_InRange(image->h, 1, MAP_HINTS_PIC_H) &&
-        SDL_ConvertPixels(image->w, image->h, image->format, image->pixels,
-                          image->pitch, SDL_PIXELFORMAT_RGBA32, pixels, image->w * 4)) {
-        pictureW = image->w;
-        pictureH = image->h;
-        upload = true;
+    if (!decoding) { // else TakePicture starts the newest when this one ends
+        StartDecode();
     }
-    SDL_DestroySurface(image);
+    if (hashRun) {
+        TakePicture(true); // the same frames in each run
+    }
 }
 
 static bool Allowed(void) {
@@ -663,6 +729,7 @@ static void DeletePin(void) {
     }
     before = pins;
     PicturePath(path, id);
+    TakePicture(true); // an open file cannot be renamed on the Switch
     view.ask = false;
     // Keep the picture recoverable until the updated index is on disk.
     char tmp[96];

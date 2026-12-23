@@ -109,6 +109,9 @@ void Editor_Shutdown(void);
 void Music_Shutdown(void);
 void MusicHall_Shutdown(void);
 void CastleView_Shutdown(void);
+void SaturnSfx_Shutdown(void);
+void MapHints_Shutdown(void);
+void SwitchLog_Shutdown(void); // __SWITCH__
 static PsyzOverlayDestroyCB s_PrevDestroy;
 static void PortShutdown(void) {
     static bool done;
@@ -123,7 +126,13 @@ static void PortShutdown(void) {
     Music_Shutdown();
     CastleView_Shutdown();
     PerfLog_Shutdown();
+    SaturnSfx_Shutdown();
+    MapHints_Shutdown();
+    PortIni_Shutdown();
     fprintf(stderr, "[exit] port threads and sockets closed\n");
+#ifdef __SWITCH__
+    SwitchLog_Shutdown(); // last: the lines after this go straight to the card
+#endif
 }
 static void OnPlatformQuit(void) {
     PortShutdown();

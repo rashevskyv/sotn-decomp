@@ -174,6 +174,9 @@ void PortIni_LoadDefaults(const char* path, int view, const char* builtin,
                           int builtin_len);
 void PortIni_ApplyDefaults(void);
 void PortMenu_LoadIniDefaults(void); // port_menu.c: LoadDefaults of menu.json
-void PortIni_Save(void);
+void PortIni_Save(void);  // __SWITCH__: a thread writes the file
+void PortIni_Flush(void); // waits for that write
+void PortIni_Shutdown(void);  // ends the thread; a later Save writes itself
+void PortIni_CrashWait(void); // Flush for the crash handler, 200 ms at most
 
 #endif
