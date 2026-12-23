@@ -29,6 +29,12 @@ The built-in `menu_default.json` overrides some defaults when no `sotn.ini` sets
 | `title_menu` | 1: Start on the title screen opens the Saturn-style menu. 0: Start begins the game at once, as on PS1. |
 | `editor` | The tile editor page on port 8080 has no password. Use it only on a trusted network. |
 
+## Castle map
+
+`castle_map` (**Map look**) is the picture of the castle map. It is next to the minimap rows, on the **Improvements** pages. A change acts at once.
+
+There are six looks: `classic` (**Classic**, the original), `living` (**Living tiles**, default), `engraving` (**Engraving**), `ink` (**Ink**), `silhouette` (**Silhouette**) and `parchment` (**Parchment**). The map works the same in all of them: zoom with L2 and R2, pan with the stick, map hints, warp map. **Living tiles** and **Silhouette** show the painted castle and a living sky behind the rooms. With HD textures off the painted map is drawn in big pixels. It needs the files of `data/CASTLEMAP`; without them the classic map shows.
+
 ## Screen shader
 
 `shader` draws the game picture through a retro screen filter. It is in the port menu under **Display**, and on the title screen under **Options**, **Image**. A change acts at once.

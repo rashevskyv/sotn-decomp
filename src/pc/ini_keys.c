@@ -2,6 +2,7 @@
 #include <game.h>
 #include "room_music.h"
 #include "audio_haptic_debug.h"
+#include "castle_view.h"
 #include "glitch_ring.h"
 #include "haptic.h"
 #include "ini_keys.h"

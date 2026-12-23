@@ -7,6 +7,7 @@
 #ifdef PLATFORM_PSYZ
 #include "../pc/pc.h"
 #include "../pc/full_map.h"
+#include "../pc/castle_view.h"
 #include "../pc/sound_settings.h"
 #include "../pc/room_music.h"
 #include "../pc/room_stitch.h"
@@ -2462,7 +2463,11 @@ void RunMainEngine(void) {
 #ifdef PLATFORM_PSYZ
         FullMap_Input();
 #endif
+#ifdef PLATFORM_PSYZ
+        if (g_canRevealMap && !CastleView_On()) { // it draws its own marks
+#else
         if (g_canRevealMap) {
+#endif
             DrawMapCursor();
 #ifdef PLATFORM_PSYZ
             MapHints_DrawMap();

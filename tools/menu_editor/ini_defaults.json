@@ -679,6 +679,23 @@
    "denied": false
   },
   {
+   "key": "castle_map",
+   "type": "choice",
+   "choices": [
+    "classic",
+    "living",
+    "engraving",
+    "ink",
+    "silhouette",
+    "parchment"
+   ],
+   "extra": [],
+   "pc": "living",
+   "switch": "living",
+   "description": "The picture of the castle map: classic (the original), or a painted one: living tiles, engraving, ink, silhouette, parchment. The painted map needs the files of data/CASTLEMAP; without them the classic map shows.",
+   "denied": false
+  },
+  {
    "key": "overlay",
    "type": "int",
    "min": 0,

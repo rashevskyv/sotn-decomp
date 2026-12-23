@@ -31,6 +31,7 @@ int g_RoomSlideTime = INI_DEFAULT_room_slide_time;
 int g_ElevatorFront = INI_DEFAULT_elevator_front_ornaments;
 int g_HudLiquidSim = INI_DEFAULT_hud_liquid_motion;
 int g_AutoRecord = INI_DEFAULT_auto_recording;
+int g_CastleMapLook = INI_DEFAULT_castle_map;
 int Psyz_Shader = INI_DEFAULT_shader;
 int Psyz_ShaderCurve = INI_DEFAULT_shader_curve;
 int g_DebugAudioHaptic = INI_DEFAULT_debug_audio_haptic;

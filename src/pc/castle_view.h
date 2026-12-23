@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The painted castle map (sotn.ini castle_map): another picture for the SELECT
+// map and the warp portal map. It reads the same explored cells as the classic
+// map. The classic map stays: with castle_map = classic, and when a file of
+// data/CASTLEMAP is missing or not loaded yet.
+#ifndef SOTN_CASTLE_VIEW_H
+#define SOTN_CASTLE_VIEW_H
+
+#include <stdbool.h>
+
+enum {
+    CASTLE_MAP_CLASSIC,
+    CASTLE_MAP_LIVING,
+    CASTLE_MAP_ENGRAVING,
+    CASTLE_MAP_INK,
+    CASTLE_MAP_SILHOUETTE,
+    CASTLE_MAP_PARCHMENT,
+    CASTLE_MAP_LOOKS
+};
+extern int g_CastleMapLook; // one of the above
+
+bool CastleView_HasFiles(void); // data/CASTLEMAP is there
+void CastleView_OnFrame(void);  // every frame: load and free the files
+void CastleView_Open(void);     // a map opens: the whole castle
+bool CastleView_On(void);       // the map screen shows this picture
+void CastleView_Shutdown(void); // the game ends: wait for the loading thread
+
+// the view: cells of the castle, pixels of the window
+void CastleView_Zoom(int direction, int x, int y); // at a pointer; x < 0: none
+void CastleView_Pan(float dx, float dy); // the picture moves by that much
+void CastleView_PanFrame(int dx, int dy); // the same in game pixels
+void CastleView_Follow(float cx, float cy); // a cell comes to the middle
+void CastleView_CellAt(int x, int y, float* cx, float* cy);
+void CastleView_PointOf(float cx, float cy, int* x, int* y);
+
+// the names of the areas (port_menu.c draws the text)
+int CastleView_LabelSize(void); // window pixels a pixel of the font; 0: no names
+// the next known area from *i on: its stage, the middle of its name in window
+// pixels, its colour; false at the end
+bool CastleView_Label(int* i, int* stage, int* x, int* y, unsigned char rgb[3]);
+
+#endif

@@ -108,6 +108,7 @@ static void printAllowedParams(const char* allowedValues[], int n) {
 void Editor_Shutdown(void);
 void Music_Shutdown(void);
 void MusicHall_Shutdown(void);
+void CastleView_Shutdown(void);
 static PsyzOverlayDestroyCB s_PrevDestroy;
 static void PortShutdown(void) {
     static bool done;
@@ -120,6 +121,7 @@ static void PortShutdown(void) {
     GlitchRing_Shutdown();
     MusicHall_Shutdown();
     Music_Shutdown();
+    CastleView_Shutdown();
     PerfLog_Shutdown();
     fprintf(stderr, "[exit] port threads and sockets closed\n");
 }

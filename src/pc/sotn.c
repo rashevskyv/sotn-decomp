@@ -4,6 +4,7 @@
 #include "saturn_weapon_pc.h"
 #include "haptic.h"
 #include "glitch_ring.h"
+#include "castle_view.h"
 #include "map_hints.h"
 #include "sfx_rumble.h"
 #include "audio_haptic_debug.h"
@@ -192,6 +193,7 @@ static void GameLoopHooks(void) {
 #endif
     Cheat_OnFrame();
     PERF_PART(PERF_SUB_MAPHINTS, MapHints_OnFrame());
+    CastleView_OnFrame();
     Editor_OnFrame();
     if (!g_IsMoviePlaying) {
         Wide_OnFrame();

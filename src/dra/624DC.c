@@ -3,6 +3,7 @@
 #include "dra.h"
 #ifdef PLATFORM_PSYZ
 #include "../pc/full_map.h"
+#include "../pc/castle_view.h"
 #endif
 
 #define FADE_DONE (-1)
@@ -17,6 +18,8 @@ typedef struct {
 // BSS
 #ifdef PLATFORM_PSYZ
 static FadeProps fade = {.fadePrim = -1, .mapPrim = -1};
+static s32 mapOpacity;  // of the last SetMapOpacity
+static bool mapPainted; // the painted map (castle_view.c) hides this one
 #else
 static FadeProps fade;
 #endif
@@ -27,6 +30,7 @@ void InitFade(void) {
 
     fade.fadePrim = AllocPrimitives(PRIM_TILE, 4);
 #ifdef PLATFORM_PSYZ
+    mapOpacity = 0;
     if (fade.fadePrim < 0) {
         fade.mapPrim = -1;
         return;
@@ -100,6 +104,11 @@ void SetFadeWidth(s32 fadeWidth) {
 
 static void SetMapOpacity(s32 opacity) {
 #ifdef PLATFORM_PSYZ
+    mapOpacity = opacity;
+    mapPainted = CastleView_On();
+    if (mapPainted) {
+        opacity = 0;
+    }
     if (fade.mapPrim < 0) {
         return;
     }
@@ -177,6 +186,8 @@ static bool FullMap_Visible(void) {
            (g_GameEngineStep == Engine_Map || fade.step == FADE_HIDE_MAP + 1);
 }
 
+int FullMap_Opacity(void) { return FullMap_Visible() ? mapOpacity : 0; }
+
 bool FullMap_IsTexture(const Primitive* prim) {
     // The zoomed geometry can outlive the map's fade step during a warp.
     return fade.mapPrim >= 0 && prim == &g_PrimBuf[fade.mapPrim] &&
@@ -186,6 +197,9 @@ bool FullMap_IsTexture(const Primitive* prim) {
 static void FullMap_ApplyPrimitive(void) {
     if (fade.mapPrim < 0) {
         return;
+    }
+    if (mapPainted != CastleView_On()) { // the setting changed, or files loaded
+        SetMapOpacity(mapOpacity);
     }
     Primitive* p = &g_PrimBuf[fade.mapPrim];
     if (p->drawMode & DRAW_HIDE) {
@@ -220,6 +234,7 @@ void SetFadeMode(FadeModes fadeMode) {
         StoreImage(&g_Vram.D_800ACDE8, mapPage);
         DrawSync(0);
         FullMap_SetBounds(&g_FullMapView, (const unsigned char*)mapPage);
+        CastleView_Open();
     }
     if (fade.fadePrim < 0) {
         return;

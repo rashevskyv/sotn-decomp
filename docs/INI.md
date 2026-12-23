@@ -110,6 +110,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `minimap_y` | int | `2` | -400–400 | Move the minimap from the top right corner. Positive is down. |
 | `minimap_hints` | int | `1` | 0–1 | Mark the map hint pins on the minimap. |
 | `minimap_v2` | int | `1` | 0–1 | Internal: the minimap defaults of this file are up to date. |
+| `castle_map` | enum | `living` | `classic`, `living`, `engraving`, `ink`, `silhouette`, `parchment` | The picture of the castle map: classic (the original), or a painted one: living tiles, engraving, ink, silhouette, parchment. The painted map needs the files of data/CASTLEMAP; without them the classic map shows. |
 | `overlay` | int | `0` | 0–1 | Show the stage, room, map cell, and cheat status. |
 | `music_overlay` | int | `0` | 0–1 | Show the playing music and its source in the bottom row. |
 | `fps` | int | `0` | 0–1 | Show frames per second. |
