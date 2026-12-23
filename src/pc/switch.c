@@ -59,6 +59,7 @@ const char* Switch_Init(void) {
     // "defaults" and sotn.ini can change it
     PortMenu_LoadIniDefaults();
     PortIni_Load(SWITCH_DIR "/sotn.ini");
+    PortIni_Flush(); // a first run wrote it: the preflight looks for the file
     romfs_result = SwitchNx_RomfsInit();
     s_PreflightContinue = Switch_Preflight(SWITCH_DIR, g_LangNext,
                                            romfs_result == 0 && FileExists("romfs:/common"),

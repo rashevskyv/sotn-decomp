@@ -406,6 +406,9 @@ static Wav s_BossWavs[2][BOSS_COUNT]; // PSP, Saturn
 
 enum { PRE_STAGE15 = 1, PRE_STAGE16 = 2, PRE_MARIA = 4, PRE_BOSS = 8 };
 
+static int s_PreFiles; // the preload thread only, for its log line
+static unsigned s_PreBytes;
+
 // ahead of the first use, on the preload thread. A missing or wrong file is
 // left to the game thread: it says so when the sound is asked for.
 static void PreloadOne(Wav* w, const char* fmt, int id) {
@@ -422,6 +425,8 @@ static void PreloadOne(Wav* w, const char* fmt, int id) {
     }
     if (GoodSpec(&spec)) {
         Publish(w, pcm, len);
+        s_PreFiles++;
+        s_PreBytes += len;
     } else {
         SDL_free(pcm);
     }
@@ -429,7 +434,10 @@ static void PreloadOne(Wav* w, const char* fmt, int id) {
 
 static int SDLCALL PreloadThread(void* userdata) {
     const int what = (int)(intptr_t)userdata;
+    const Uint64 t0 = SDL_GetTicks();
     int i;
+    s_PreFiles = 0;
+    s_PreBytes = 0;
     for (i = 0; i < N_IDS; i++) {
         if (what & PRE_STAGE15) {
             PreloadOne(&s_Wavs[0][i], SOTN_DATA_DIR "/ST/STAGE15/sfx/%03X.wav",
@@ -452,6 +460,8 @@ static int SDLCALL PreloadThread(void* userdata) {
         PreloadOne(&s_BossWavs[0][i], SOTN_DATA_DIR "/PSP/maria_boss/%03X.wav",
                    BOSS_FIRST + i);
     }
+    fprintf(stderr, "[satsfx] preload %d: %d files, %u KB, %d ms\n", what,
+            s_PreFiles, s_PreBytes >> 10, (int)(SDL_GetTicks() - t0));
     SDL_SetAtomicInt(&s_Preloading, 0);
     return 0;
 }
