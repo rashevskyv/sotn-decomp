@@ -954,8 +954,8 @@ loop_5:
 #endif
         VSync(D_8003C73C);
         GsClearVcount();
-        LoadPendingGfx();
-        ReadPads();
+        PERF_PART(PERF_SUB_LOADGFX, LoadPendingGfx());
+        PERF_PART(PERF_SUB_READPADS, ReadPads());
 #if IS_VER_INTL
         if ((g_pads[0].pressed & PAD_RESETCOMBO) == PAD_RESETCOMBO) {
             if (g_pads[0].tapped & PAD_START) {

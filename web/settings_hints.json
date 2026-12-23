@@ -32,6 +32,7 @@
   "album_ring_secs": {"group": "recording", "en": "Glitch ring length", "uk": "Довжина кільця кадрів", "hint_uk": "Скільки секунд кадрів тримає кільце."},
   "album_ring_home": {"group": "recording", "en": "Save ring at HOME", "uk": "Зберегти кільце при HOME", "hint_uk": "Тільки Switch: кільце кадрів зберігається, коли відкривається меню HOME."},
   "rewind": {"group": "recording", "reload": "start", "en": "Rewind", "uk": "Перемотка назад", "hint_uk": "Гра тримає останні 30 секунд для перемотки. Браузерна збірка не має перемотки."},
+  "gl_finish": {"group": "display", "en": "Wait for the GPU", "uk": "Чекати на відеочип", "hint_uk": "Тільки Switch: гра чекає, доки відеочип домалює кадр, і лише тоді показує його."},
   "log_sync": {"group": "recording", "en": "Log sync", "uk": "Синхронний журнал", "hint_uk": "Кожен рядок журналу пишеться одразу. Це повільніше."},
   "elevator_front_ornaments": {"group": "display"},
   "hud_liquid_motion": {"group": "display"},

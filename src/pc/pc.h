@@ -125,6 +125,7 @@ enum {
     PERF_DRAW,
     PERF_TAIL,
     PERF_GAME,
+    PERF_ACQUIRE, // no mark: psyz times the wait for the window buffer
     PERF_PRESENT,
     PERF_OVL,
     PERF_GPU,
@@ -152,6 +153,19 @@ enum {
     PERF_SUB_SATPLAY, // saturn_sfx.c Play: gain copy, stream put (logic)
     PERF_SUB_HOOKS,   // sotn.c GameLoopCallback: port hooks (gfx)
     PERF_SUB_MAPHINTS, // MapHints_OnFrame (hooks)
+    PERF_SUB_ROOM,     // "room": RunMainEngine loads or changes a room (logic)
+    PERF_SUB_LOADGFX,  // LoadPendingGfx after VSync (gfx)
+    PERF_SUB_READPADS, // ReadPads after VSync (gfx)
+    PERF_SUB_PADS,     // psyz: the event pump and the pad poll of VSync()
+    PERF_SUB_VBLANK,   // psyz: Psyz_KernelVBlank, VSyncHandler, sound (gfx)
+    PERF_SUB_REPLAY,   // Replay_OnFrame (hooks)
+    PERF_SUB_CASTLEVIEW, // CastleView_OnFrame (hooks)
+    PERF_SUB_EDITOR,     // Editor_OnFrame (hooks)
+    PERF_SUB_SWITCH,     // Switch_OnFrame (hooks)
+    PERF_SUB_HAPTIC,     // rumble and audio haptics (hooks)
+    PERF_SUB_FTP,        // Ftp_OnFrame (inside editor)
+    PERF_SUB_INI,        // PortIni_Save: the ini write
+    PERF_SUB_MAPPIC,     // map_hints.c LoadPicture
     PERF_SUBS
 };
 void PerfLog_SubBegin(int sub);
@@ -172,6 +186,14 @@ void PerfLog_IoEnd(long bytes);
 void PerfLog_Music(double ms);
 void PerfLog_Flush(void);
 void PerfLog_Shutdown(void);
+// A benchmark report in its own file (truncated), with perf_log on or off.
+// Section ends the running section (writes its row) and starts one; NULL
+// only ends it.
+void PerfLog_BenchOpen(const char* path, const char* header);
+void PerfLog_BenchSection(const char* name);
+void PerfLog_BenchClose(void);
+// The benchmark's GPU queries off and on (on after BenchOpen), for an A/B step
+void PerfLog_BenchGpuTimers(bool on);
 bool FileUseContent(bool (*cb)(const struct FileUseContent* file, void* param),
                     const char* filename, void* param);
 

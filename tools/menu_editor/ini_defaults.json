@@ -821,13 +821,24 @@
    "key": "perf_log",
    "type": "int",
    "min": 0,
-   "max": 1,
+   "max": 2,
    "extra": [],
    "pc": 0,
    "switch": 1,
-   "description": "Write slow frames with their phase times, a summary every 5 seconds and room load times to logs/perf.log (2 MB, then logs/perf.prev.log). The Switch default is 1.",
+   "description": "Write slow frames with their phase times, a summary every 5 seconds and room load times to logs/perf.log (2 MB, then logs/perf.prev.log). 2: also the GPU time of each pass, which costs frame time. The Switch default is 1.",
    "denied": true,
    "reason": "denied: it writes logs/perf.log at every start"
+  },
+  {
+   "key": "gl_finish",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Switch only: wait for the GPU (glFinish) before each frame is shown. 0 lets the CPU go on while the GPU draws; it can add input delay.",
+   "denied": false
   },
   {
    "key": "music_source",

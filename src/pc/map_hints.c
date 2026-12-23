@@ -583,7 +583,7 @@ static void SelectPin(int id) {
             view.pin = h;
             MapHints_Follow();
             uncover = true;
-            LoadPicture();
+            PERF_PART(PERF_SUB_MAPPIC, LoadPicture());
             return;
         }
     }

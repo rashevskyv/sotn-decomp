@@ -8,6 +8,7 @@
 #include "ini_keys.h"
 #include "menu_json.h"
 #include "music_files.h"
+#include "pc.h"
 #include "room_stitch.h"
 #include "sound_settings.h"
 #include <ctype.h>
@@ -44,6 +45,7 @@ int g_HdDump = INI_DEFAULT_hd_dump;
 int g_HdStats = INI_DEFAULT_hd_stats;
 int g_Portraits = INI_DEFAULT_portraits; // sotn.c
 int g_PerfLog = INI_DEFAULT_perf_log; // perf_log.c
+int g_GlFinish = INI_DEFAULT_gl_finish; // sotn.c
 int g_GlassFx = INI_DEFAULT_glass_fx; // src/pc/glass_glare.h
 int g_MusicFiles = INI_DEFAULT_music_source;
 int g_DialogSkip = INI_DEFAULT_dialogue_skip;
@@ -526,7 +528,7 @@ static void WriteKey(FILE* file, const IniKey* key) {
     }
 }
 
-void PortIni_Save(void) {
+static void IniWrite(void) {
     FILE* file = ini_path ? fopen(ini_path, "w") : NULL;
     if (!file) {
         return;
@@ -550,6 +552,9 @@ void PortIni_Save(void) {
     }
     fclose(file);
 }
+
+// timed for perf.log
+void PortIni_Save(void) { PERF_PART(PERF_SUB_INI, IniWrite()); }
 
 void PortIni_Load(const char* path) {
     char line[1024]; // shader_params holds up to 900 characters

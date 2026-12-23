@@ -666,6 +666,14 @@ void HandlePlay(void) {
         break;
     case Play_Default:
         DemoUpdate();
+#ifdef PLATFORM_PSYZ
+        // the engine steps that load (Engine_Init) or change (Engine_3, fade
+        // and rebuild) the room, on their own in perf.log
+        if (g_GameEngineStep == Engine_Init || g_GameEngineStep == Engine_3) {
+            PERF_PART(PERF_SUB_ROOM, RunMainEngine());
+            break;
+        }
+#endif
         RunMainEngine();
         break;
     case Play_PrepareNextStage:

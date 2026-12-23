@@ -130,6 +130,9 @@ static void GameLoopHooks(void);
 
 static void GameLoopCallback(void) {
     PerfLog_Frame();
+    // gl_finish: at start and when the ini changes
+    extern int g_GlFinish;
+    Psyz_VideoSetFinish(g_GlFinish != 0);
     // after the frame's end: the hooks count in the next frame's gfx
     PERF_PART(PERF_SUB_HOOKS, GameLoopHooks());
 }
@@ -183,7 +186,7 @@ static void GameLoopHooks(void) {
               g_GameStep < Gameover_2;
     Psyz_HdTexEnable(castle ? 2 : 1);
     HideHdPictures();
-    Replay_OnFrame();
+    PERF_PART(PERF_SUB_REPLAY, Replay_OnFrame());
     SpawnPoint_OnFrame();
     if (Haptic_OnHp(g_Status.hp)) { // before cheat_refill restores the HP
         SfxRumble_OnHurt();
@@ -193,18 +196,19 @@ static void GameLoopHooks(void) {
 #endif
     Cheat_OnFrame();
     PERF_PART(PERF_SUB_MAPHINTS, MapHints_OnFrame());
-    CastleView_OnFrame();
-    Editor_OnFrame();
+    PERF_PART(PERF_SUB_CASTLEVIEW, CastleView_OnFrame());
+    PERF_PART(PERF_SUB_EDITOR, Editor_OnFrame());
     if (!g_IsMoviePlaying) {
         Wide_OnFrame();
     }
 #ifdef __SWITCH__
     void Switch_OnFrame(void);
-    Switch_OnFrame();
+    PERF_PART(PERF_SUB_SWITCH, Switch_OnFrame());
 #else
     GlitchRing_CheckHotkey();
     MapHints_CheckHotkey();
 #endif
+    PerfLog_SubBegin(PERF_SUB_HAPTIC); // to the end of the hooks
     const bool in_play = g_GameState == Game_Play &&
                          g_GameStep == Play_Default &&
                          g_GameEngineStep == Engine_Normal &&
@@ -227,6 +231,7 @@ static void GameLoopHooks(void) {
     }
     AudioHaptic_Frame();
     Haptic_Frame();
+    PerfLog_SubEnd(PERF_SUB_HAPTIC);
 }
 
 struct InitGameParams g_GameParams;

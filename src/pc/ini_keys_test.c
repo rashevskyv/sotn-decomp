@@ -40,6 +40,9 @@ int g_BackgroundInput = 1;
 int Psyz_AudioSwapLR = INI_DEFAULT_audio_swap_lr;
 int Psyz_AudioBalance = INI_DEFAULT_audio_balance;
 int Psyz_AudioSfxVolume = INI_DEFAULT_sfx_volume;
+// perf_log.c is not linked: PortIni_Save times itself
+void PerfLog_SubBegin(int sub) { (void)sub; }
+void PerfLog_SubEnd(int sub) { (void)sub; }
 s32 g_PlayableCharacter;
 PlayerStatus g_Status;
 Equipment g_EquipDefs[NUM_HAND_IDS];

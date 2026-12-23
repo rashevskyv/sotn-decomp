@@ -128,7 +128,7 @@
   "room_stitch": {"type": "number", "label": "Room stitch", "word": 254, "help": "Adjacent rooms play as one wide room. A test.", "help_word": 343, "ini": "room_stitch", "step": 1, "handler": "stitch"},
   "relic_hint": {"type": "toggle", "label": "Relic hint", "word": 258, "help": "A note when you pick up a new relic.", "help_word": 360, "ini": "relic_hint"},
   "hud_liquid": {"type": "toggle", "label": "Liquid motion", "word": 460, "help": "The hearts liquid waves, foams and splashes.", "help_word": 461, "ini": "hud_liquid_motion"},
-  "perf_log": {"type": "toggle", "label": "Perf log", "word": 693, "help": "Log slow frames to logs/perf.log.", "help_word": 694, "ini": "perf_log"},
+  "perf_log": {"type": "number", "label": "Perf log", "word": 693, "help": "Log slow frames to logs/perf.log.", "help_word": 694, "ini": "perf_log", "step": 1, "format": "< %d >"},
   "auto_record": {"type": "toggle", "label": "Auto recording", "word": 462, "help": "Record input for bugs. Applies at the next start.", "help_word": 463, "ini": "auto_recording"},
   "glitch_save": {"type": "action", "label": "Save bug frames", "word": 464, "help": "Last 7 s to PNGs. Hold L3.", "help_word": 465, "handler": "glitch_save"},
   "glitch_ring": {"type": "toggle", "label": "Glitch ring", "word": 466, "help": "Keep recent frames in memory.", "help_word": 467, "ini": "glitch_ring"},

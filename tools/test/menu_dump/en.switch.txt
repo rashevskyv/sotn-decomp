@@ -101,7 +101,7 @@ recording	glitch_save	Save bug frames	-	Last 7 s to PNGs. Hold L3.
 recording	glitch_ring	Glitch ring	< Off >	Keep recent frames in memory.
 recording	auto_record	Auto recording	< Off >	Record input for bugs. Applies at the next start.
 recording	hd_dump	HD dump	< Off >	Write drawn pictures to files for artists.
-recording	perf_log	Perf log	< On >	Log slow frames to logs/perf.log.
+recording	perf_log	Perf log	< 1 >	Log slow frames to logs/perf.log.
 recording	back	Back	-	Go back one page.
 room_sound	music_menu_volume	Menu music	< 60% >	Music volume in pause and status menus.
 room_sound	music_map_volume	Map music	< 80% >	Music volume on the full map.

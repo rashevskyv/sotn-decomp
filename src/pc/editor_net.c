@@ -42,6 +42,7 @@
 // transfer runs on its own thread, with one buffer dispatch per vsync. Each
 // connection handles one request and closes.
 #include <game.h>
+#include "pc.h"
 #include "cheat_save.h"
 #include "ftp_server.h"
 #include "ini_keys.h"
@@ -1630,7 +1631,7 @@ void Editor_OnFrame(void) {
         return;
     }
     // here, after a resume closed the BSD client (Switch), not before it
-    Ftp_OnFrame();
+    PERF_PART(PERF_SUB_FTP, Ftp_OnFrame());
     if (!g_EditorOn) {
 #ifdef __SWITCH__
         s_resumeAttempts = 0;
