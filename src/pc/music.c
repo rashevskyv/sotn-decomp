@@ -168,11 +168,62 @@ bool Music_EnhancedAvailable(const char* stem) {
     return g_MusicFiles && EnhancedFileExists(stem);
 }
 
+// A thread reads once what a Saturn track start needs, so that the start
+// touches no file: the OGG headers, and which tracks have a file in music/.
+static SDL_Thread* s_Warm;
+static SDL_AtomicInt s_Warmed, s_WarmStop;
+static bool s_SaturnEnhanced[LEN(saturnTracks)];
+static bool s_SaturnOgg[LEN(saturnTracks)];
+
+static int SDLCALL WarmSaturn(void* unused) {
+    (void)unused;
+    SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
+    for (int i = 0; i < LEN(saturnTracks); i++) {
+        if (SDL_GetAtomicInt(&s_WarmStop)) {
+            return 0;
+        }
+        s_SaturnEnhanced[i] = EnhancedFileExists(saturnTracks[i].stem);
+        s_SaturnOgg[i] = SaturnMusic_FileExists(saturnTracks[i].ogg);
+        SaturnMusic_Prepare(saturnTracks[i].ogg);
+    }
+    SDL_SetAtomicInt(&s_Warmed, 1);
+    return 0;
+}
+
+static void StartWarmSaturn(void) {
+    static bool started;
+    if (!started) {
+        started = true;
+        s_Warm = SDL_CreateThread(WarmSaturn, "saturn-headers", NULL);
+    }
+}
+
+// A cached "missing" is asked again: a file copied in during the run counts.
+// A replaced OGG that keeps its old length for the run is accepted.
+static bool SaturnHasEnhanced(const SaturnTrackFile* track) {
+    if (!g_MusicFiles) {
+        return false;
+    }
+    if (!SDL_GetAtomicInt(&s_Warmed)) {
+        return EnhancedFileExists(track->stem);
+    }
+    bool* has = &s_SaturnEnhanced[track - saturnTracks];
+    return *has || (*has = EnhancedFileExists(track->stem));
+}
+
+static bool SaturnHasOgg(const SaturnTrackFile* track) {
+    if (!SDL_GetAtomicInt(&s_Warmed)) {
+        return SaturnMusic_FileExists(track->ogg);
+    }
+    bool* has = &s_SaturnOgg[track - saturnTracks];
+    return *has || (*has = SaturnMusic_FileExists(track->ogg));
+}
+
 bool Music_SelectSaturn(s16 id, s16 fallback) {
     const SaturnTrackFile* track = SaturnTrack(id);
+    StartWarmSaturn();
     if (!track || fallback < 0x300 || fallback >= SATURN_MUSIC_END - 1 ||
-        (!Music_EnhancedAvailable(track->stem) &&
-         !SaturnMusic_FileExists(track->ogg) &&
+        (!SaturnHasOgg(track) && !SaturnHasEnhanced(track) &&
          !SaturnMusic_FileExists(track->legacyWav) &&
          !SaturnMusic_FileExists(track->hallWav))) {
         return false;
@@ -333,6 +384,11 @@ void Music_Shutdown(void) {
     for (i = 0; i < N_TRACKS; i++) {
         Join(&tracks[i]);
     }
+    SaturnMusic_Reap(true);
+    SaturnRooms_Free();
+    SDL_SetAtomicInt(&s_WarmStop, 1);
+    SDL_WaitThread(s_Warm, NULL);
+    s_Warm = NULL;
 }
 
 // the Music Hall's track, at exit as Music_Shutdown
@@ -696,7 +752,7 @@ static Track* Open(s32 id) {
     t->id = id;
     const SaturnTrackFile* saturn = SaturnTrack(id);
     if (saturn) {
-        if (g_MusicFiles && OpenEnhanced(t, saturn->stem, false)) {
+        if (SaturnHasEnhanced(saturn) && OpenEnhanced(t, saturn->stem, false)) {
             return t;
         }
         t->id = id;
@@ -833,6 +889,7 @@ s32 Music_Start(s32 id, s32 mode) {
     Track* t = NULL;
     int i;
 
+    StartWarmSaturn();
     Disarm();
     SetNow(id, NULL);
     if (id < 0x340) {
@@ -852,7 +909,7 @@ s32 Music_Start(s32 id, s32 mode) {
     }
     Collect();
     const SaturnTrackFile* saturn = SaturnTrack(id);
-    bool enhanced = !saturn || Music_EnhancedAvailable(saturn->stem);
+    bool enhanced = !saturn || SaturnHasEnhanced(saturn);
     for (i = 0; i < N_TRACKS && !t; i++) {
         if (&tracks[i] != s_LibrarianTrack && tracks[i].id == id &&
             tracks[i].enhanced == enhanced) {
@@ -1010,6 +1067,7 @@ s32 Music_Loop(void) {
 void Music_LogLoop(void) {
     static const Track* last;
     static long last_pos;
+    SaturnMusic_Reap(false);
     const Track* t = NULL;
     long pos = -1;
     int i;

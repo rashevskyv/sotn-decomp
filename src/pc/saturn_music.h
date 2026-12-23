@@ -21,6 +21,22 @@ size_t SaturnMusic_OggFrames(const char* path);
 SaturnStream* SaturnMusic_Open(const char* ogg, const char* wav);
 void SaturnMusic_Join(SaturnStream* stream);
 void SaturnMusic_Close(SaturnStream* stream);
+// frees the closed streams; wait: all of them (exit), else the ended ones
+void SaturnMusic_Reap(bool wait);
+// any thread: reads the header of an OGG file ahead of SaturnMusic_Open
+void SaturnMusic_Prepare(const char* ogg);
+
+// The room files of a Saturn stage (<dir>/native_room<n>_layer<0-2>.
+// {chars,pal,map}.bin), read ahead by a thread: 20 ms of card reads left the
+// first frame of every room. max: the buffer size of chars, pal, map.
+typedef int (*SaturnReadFn)(
+    const char* path, void* dst, int offset, size_t max);
+// first: the room read first (where the player most likely arrives)
+void SaturnRooms_Load(const char* dir, int rooms, int first,
+                      const size_t max[3], SaturnReadFn read);
+void SaturnRooms_Free(void); // stage unload and exit; waits one read at most
+// as FileReadToBuf of that file, from memory when the thread has the room
+int SaturnRooms_Read(int room, int layer, int file, void* dst, size_t max);
 
 typedef struct {
     const short* pcm;

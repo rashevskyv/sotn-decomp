@@ -364,25 +364,37 @@ static s32 s_NativeRoom = -1;
 static bool s_NativeReady;
 static bool s_GameOverDisk;
 
+enum { NATIVE_CHARS, NATIVE_PAL, NATIVE_MAP };
+
+// as FileReadToBuf, from memory when the preload thread has the room
+static s32 SaturnStageReadNative(
+    s32 room, s32 layer, s32 file, void* dst, size_t max) {
+#ifndef SATURN_STAGE_ROOM_TEST
+    return SaturnRooms_Read(room, layer, file, dst, max);
+#else
+    static const char* const names[] = {"chars", "pal", "map"};
+    char path[256];
+    snprintf(path, sizeof(path),
+             SATURN_STAGE_ASSET_DIR "/native_room%d_layer%d.%s.bin", room,
+             layer, names[file]);
+    return FileReadToBuf(path, dst, 0, max);
+#endif
+}
+
 static bool SaturnStageLoadNativeLayer(s32 room, s32 layer) {
     SaturnStageNativeLayer* native = &s_NativeLayers[layer];
-    char path[256];
     s32 length;
     s32 entryCount;
 
-    snprintf(path, sizeof(path),
-             SATURN_STAGE_ASSET_DIR "/native_room%d_layer%d.chars.bin", room,
-             layer);
-    length = FileReadToBuf(path, native->chars, 0, sizeof(native->chars));
+    length = SaturnStageReadNative(
+        room, layer, NATIVE_CHARS, native->chars, sizeof(native->chars));
     if (length <= 0 || length % SATURN_STAGE_PAGE_BYTES) {
         return false;
     }
     native->pageCount = length / SATURN_STAGE_PAGE_BYTES;
 
-    snprintf(path, sizeof(path),
-             SATURN_STAGE_ASSET_DIR "/native_room%d_layer%d.pal.bin", room,
-             layer);
-    length = FileReadToBuf(path, native->palettes, 0, sizeof(native->palettes));
+    length = SaturnStageReadNative(
+        room, layer, NATIVE_PAL, native->palettes, sizeof(native->palettes));
     if (length <= 0 || (length & 0x1)) {
         return false;
     }
@@ -415,10 +427,8 @@ static bool SaturnStageLoadNativeLayer(s32 room, s32 layer) {
             }
         }
     }
-    snprintf(path, sizeof(path),
-             SATURN_STAGE_ASSET_DIR "/native_room%d_layer%d.map.bin", room,
-             layer);
-    length = FileReadToBuf(path, native->map, 0, sizeof(native->map));
+    length = SaturnStageReadNative(
+        room, layer, NATIVE_MAP, native->map, sizeof(native->map));
     if (length < 4 || (length & 0x1)) {
         return false;
     }
@@ -1657,11 +1667,30 @@ void Psyz_ModuleStart(void* param) {
     s_GameOverDisk = false;
     g_PcStageLayerRenderer = SaturnStageRenderNativeLayers;
     g_PcStageNativeLayer = SaturnStageNativePlane;
+#ifndef SATURN_STAGE_ROOM_TEST
+    {
+        static const size_t max[] = {
+            sizeof(s_NativeLayers->chars), sizeof(s_NativeLayers->palettes),
+            sizeof(s_NativeLayers->map)};
+        // warp pads arrive in room 5 (room_teleport.c, 0x0028), a loaded
+        // save (D_8003C730 1) in the save room, the doors mostly in room 0
+#ifdef SATURN_STAGE_WARP
+        const int first = 5;
+#else
+        const int first = D_8003C730 == 1 ? SATURN_STAGE_SAVE_ROOM : 0;
+#endif
+        SaturnRooms_Load(SATURN_STAGE_ASSET_DIR, LEN(s_SaturnStageRoomBounds),
+                         first, max, FileReadToBuf);
+    }
+#endif
 #endif
 }
 
 void Psyz_ModuleStop(void) {
 #ifndef SATURN_STAGE_ROOM_TEST
+#ifdef SATURN_STAGE_NATIVE_8X8
+    SaturnRooms_Free();
+#endif
     Psyz_CdSetDiskPath(g_GameParams.diskPath);
 #endif
 }
