@@ -61,6 +61,12 @@ static bool TmUpload(void) {
     for (i = 0; i < LEN(key); i++) {
         key[i] = (u16)(i * 31 + 0x544D);
     }
+    LoadImage(&rect, (u_long*)key);
+    DrawSync(0);
+    if (Psyz_HdTexSize(
+            TM_VRAM_X, TM_VRAM_Y, TM_VRAM_W, TM_ROWS, 4, &w, &h)) {
+        return true; // loaded before, maybe by the other copy of this file
+    }
     if (!added) {
         char name[64];
         const u8* p = (const u8*)key;
@@ -69,6 +75,8 @@ static bool TmUpload(void) {
         PsyzHdMemFile file;
 
         if (!png) {
+            LoadImage(&rect, (u_long*)s_TmUnder);
+            DrawSync(0);
             return false;
         }
         memcpy(png, g_TmPng, sizeof(g_TmPng));
@@ -82,12 +90,10 @@ static bool TmUpload(void) {
         file.size = sizeof(g_TmPng);
         Psyz_HdTexAddMem("titlemenu", &file, 1);
         added = true;
-    }
-    LoadImage(&rect, (u_long*)key);
-    DrawSync(0);
-    if (Psyz_HdTexSize(
-            TM_VRAM_X, TM_VRAM_Y, TM_VRAM_W, TM_ROWS, 4, &w, &h)) {
-        return true;
+        if (Psyz_HdTexSize(
+                TM_VRAM_X, TM_VRAM_Y, TM_VRAM_W, TM_ROWS, 4, &w, &h)) {
+            return true;
+        }
     }
     LoadImage(&rect, (u_long*)s_TmUnder); // no HD here: the old title
     DrawSync(0);
@@ -488,6 +494,11 @@ bool TitleMenuIsOpen(void) { return s_TmState != TM_CLOSED; }
 static void TitleMenuReset(void) {
     MhClose();
     s_TmState = TM_CLOSED;
+    // Unpack the atlas now, on the black screen before the title: it takes
+    // 0.2 s on Switch 1, and at START the moving title would stop for it.
+    if (PortMenu_TitleMenuOn() && TmUpload()) {
+        TmClose();
+    }
 }
 
 // Once a frame of the PRESS START step. false: the menu is closed and does
