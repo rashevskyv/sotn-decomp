@@ -16,6 +16,8 @@
 
 
 void SwitchNx_InitAppletEvents(void);
+bool SwitchLog_Open(FILE* stream, const char* path); // switch_log.c
+void SwitchLog_Async(void);
 void SwitchNx_InitHomeSave(void);
 bool SwitchNx_TakeAudioResume(void);
 bool CdSoundCommandQueueEmpty(void);
@@ -39,11 +41,15 @@ const char* Switch_Init(void) {
     mkdir(SWITCH_DIR, 0755);
     chdir(SWITCH_DIR); // memory card saves go to bu00/ and bu10/ here
     // one file per stream: the Switch FS refuses a second open for write
-    stdout_ok = freopen(SWITCH_DIR "/sotn.out.log", "w", stdout) != NULL;
+    // Both go through a ring in memory (switch_log.c), direct until the first
+    // frame.
+    stdout_ok = SwitchLog_Open(stdout, SWITCH_DIR "/sotn.out.log") ||
+                freopen(SWITCH_DIR "/sotn.out.log", "w", stdout) != NULL;
     // keep the log of the previous run: a fetch after a restart still has it
     remove(SWITCH_DIR "/sotn.prev.log");
     rename(SWITCH_DIR "/sotn.log", SWITCH_DIR "/sotn.prev.log");
-    stderr_ok = freopen(SWITCH_DIR "/sotn.log", "w", stderr) != NULL;
+    stderr_ok = SwitchLog_Open(stderr, SWITCH_DIR "/sotn.log") ||
+                freopen(SWITCH_DIR "/sotn.log", "w", stderr) != NULL;
     if (stdout_ok) setvbuf(stdout, NULL, _IONBF, 0);
     // Keep boot diagnostics through aborts until the first frame.
     if (stderr_ok) setvbuf(stderr, NULL, _IONBF, 0);
@@ -127,8 +133,11 @@ void Switch_OnFrame(void) {
         fprintf(stderr, "[boot] first frame\n");
         Switch_PreflightStage("first_frame");
         if (!g_LogSync) {
+            // A line goes into the ring at its end and a thread writes the
+            // card: fflush and printf cost a memcpy on this thread.
             fflush(stderr);
-            setvbuf(stderr, NULL, _IOFBF, 16 << 10);
+            setvbuf(stderr, NULL, _IOLBF, 1024);
+            SwitchLog_Async();
         }
     }
     if (SwitchNx_TakeAudioResume()) {
