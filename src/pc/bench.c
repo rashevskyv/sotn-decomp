@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "castle_view.h"
+#include "glitch_ring.h"
 #include "ini_keys.h"
 #include "pc.h"
 
@@ -36,6 +37,7 @@ static const struct {
     // two big enemies hold the hero in room 11: no walk into room 12
     {"corridor", WALK, STAGE_NP3, 11, 20, 39, OTHERS | HEAVY | TIMED},
     {"garden", WALK, STAGE_ID_SATURN_15, 0, 6, 45, OTHERS | HEAVY | TIMED},
+    {"saturn", SLIDE, STAGE_ID_SATURN_15, 1, 13, 44},
     {"map", MAP, 0, 0, 0, 0, OTHERS | HEAVY | TIMED},
     {"prison", WALK, STAGE_ID_SATURN_16, 0, 34, 35},
     {"marble", WALK, STAGE_NO0, 8, 50, 25, TIMED},
@@ -48,6 +50,7 @@ static const struct {
 static const struct {
     const char* shader;
     int id, finish, gpu, set;
+    int old; // 1: without the fast VRAM paths and the ring's feedback read
 } variants[] = {
     // the measure of record: no GPU timers, they cost time themselves
     {"off", 0, 1, 0, 0},
@@ -55,6 +58,8 @@ static const struct {
     // what explains the cost: with the timers
     {"off", 0, 1, 1, TIMED},
     {"geom", 5, 1, 1, TIMED},
+    // the uploads and the ring read as they were in round 1
+    {"geom", 5, 1, 0, TIMED, 1},
     // the other shaders in the heaviest scenes
     {"scanlines", 1, 1, 0, OTHERS},
     {"lcd", 2, 1, 0, OTHERS},
@@ -100,7 +105,7 @@ static int Warps(int s) {
 
 enum { OFF, PENDING, NEXT, SWITCH, READY, ARRIVE, RUN, QUIT, TITLE };
 static int state, autostart, quick;
-static int geom; // --bench-geom: all scenes, shader geom only, no GPU timers
+static int geom; // --bench-geom: shader geom only, finish 0 in all scenes too
 static int var, scene, seg, t, settled, held, step, steps, done_timer;
 static int stopped, docked;
 static struct {
@@ -118,8 +123,8 @@ static int Skip(int s) {
 }
 
 static int InMatrix(int v, int s) {
-    const int set = geom ? 0 : variants[v].set;
-    if (geom && (variants[v].id != 5 || variants[v].gpu)) {
+    const int set = geom && !variants[v].finish ? 0 : variants[v].set;
+    if (geom && variants[v].id != 5) {
         return 0;
     }
     if (Skip(s) || (set && !(scenes[s].sets & set))) {
@@ -154,8 +159,9 @@ static void Go(int s) {
 
 static void Section(const char* what) {
     char name[64];
-    snprintf(name, sizeof(name), "%s finish %d gpu %d %s%s", ShaderName(),
-             variants[var].finish, variants[var].gpu, scenes[scene].name, what);
+    snprintf(name, sizeof(name), "%s finish %d gpu %d %s%s%s", ShaderName(),
+             variants[var].finish, variants[var].gpu,
+             variants[var].old ? "old " : "", scenes[scene].name, what);
     PerfLog_BenchSection(name);
     fprintf(stderr, "[bench] section: %s\n", name);
 }
@@ -184,6 +190,23 @@ static void SetVideo(int shader, int finish) {
     Psyz_VideoSetFinish(finish);
 }
 
+// The round 1 paths for an A/B row. Off gives back what was there: a failed
+// self-check may have turned the ring's new path off.
+static void OldPaths(int on) {
+    static int is_on, fast;
+    static bool ring;
+    if (on == is_on) {
+        return;
+    }
+    is_on = on;
+    if (on) {
+        fast = Psyz_FastVram;
+        ring = g_RingFeedback;
+    }
+    Psyz_FastVram = on ? 0 : fast;
+    g_RingFeedback = on ? false : ring;
+}
+
 // restores the settings and starts the soft reset. The last section stays
 // open: perf_log writes no row for a section with no frame.
 static void End(const char* why) {
@@ -193,6 +216,7 @@ static void End(const char* why) {
     PerfLog_BenchSection(NULL);
     PerfLog_BenchGpuTimers(false);
     PerfLog_BenchSection(name);
+    OldPaths(0);
     SetVideo(0, 1); // title and file select; Finish puts the player's back
     g_Cheat.invincible = old.invincible;
     g_Cheat.items = old.items;
@@ -210,6 +234,11 @@ static void CloseReport(void) {
     }
     report_open = 0;
     PerfLog_BenchSection(NULL);
+    char checks[128];
+    snprintf(checks, sizeof(checks), "self-check: point uploads %s, ring %s",
+             Psyz_PointUploadsCheck(), GlitchRing_FeedbackCheck());
+    fprintf(stderr, "[bench] %s\n", checks);
+    PerfLog_BenchNote(checks);
 #ifdef __SWITCH__
     char clocks[96];
     SwitchNx_Clocks(clocks, sizeof(clocks));
@@ -454,6 +483,7 @@ int Bench_Pad(u16* pad) {
         step++;
         PerfLog_BenchSection(NULL);
         PerfLog_BenchGpuTimers(variants[var].gpu);
+        OldPaths(variants[var].old);
         Section(" switch"); // its first frame has the shader compile
         SetVideo(variants[var].id < 0 ? old.shader : variants[var].id,
                  variants[var].finish);

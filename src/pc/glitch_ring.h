@@ -9,6 +9,16 @@ extern int g_GlitchRing;
 // when the HOME menu opens on the Switch.
 extern int g_AlbumRingFps, g_AlbumRingSecs, g_AlbumRingHome;
 
+// true: the GPU packs each frame into its buffer (transform feedback); false:
+// glReadPixels. May change between frames, to measure both.
+extern bool g_RingFeedback;
+// The self-check of the feedback path: "ok", "not run", "no persistent map",
+// "no shader" or "N of M values wrong".
+const char* GlitchRing_FeedbackCheck(void);
+// The ring's render thread time of the last present: the blit, and the read
+// (the feedback draw or glReadPixels).
+void GlitchRing_FrameUs(unsigned* blit_us, unsigned* read_us);
+
 void GlitchRing_Init(const char* version);
 void GlitchRing_Shutdown(void);
 void GlitchRing_Save(void);

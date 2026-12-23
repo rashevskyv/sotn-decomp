@@ -69,6 +69,7 @@ typedef struct {
 typedef struct {
     int w, h;
     bool bug; // false: the frame is dropped (a save started)
+    bool packed; // the buffer holds RGB565 (feedback), not RGBA8
     RingRecord meta;
 } Sample;
 
@@ -102,13 +103,16 @@ static Uint64 notice_until;
 // A capture takes at least three presents. Each GL step starts only after
 // the GPU signaled the fence of the step before (polled with timeout 0,
 // never waited for): present N blits the window into the set's own
-// renderbuffer, a later present reads it into the set's PBO, and a
-// later one hands the PBO mapping to the worker. Each set stays busy until
+// texture. With g_RingFeedback the same present draws the texture, packed to
+// RGB565, into the set's PBO by transform feedback; without it a later present
+// reads it there with glReadPixels (the Switch 1 driver waits for all queued
+// GPU work then). A later present hands the PBO mapping to the worker. Each
+// set stays busy until
 // the worker has copied the pixels. A persistent mapping lasts until shutdown;
 // the fallback maps and unmaps on every capture. The render thread never
-// reads GPU memory. Three sets keep 30 fps captures. The one FBO gets the
-// set's renderbuffer before each blit and read: the driver tracks the
-// renderbuffers, not the FBO.
+// reads GPU memory, but once in CheckFeedback. Three sets keep 30 fps captures.
+// The one FBO gets the set's texture before each blit and read: the driver
+// tracks the textures, not the FBO.
 enum { SETS = 3 };
 enum { FREE, BLITTED, READ_ISSUED, READY, COLLECTING };
 static GLuint fbo, color[SETS], pack[SETS];
@@ -119,7 +123,7 @@ static Uint64 order[SETS]; // shots at the blit: the oldest set maps first
 static bool used[SETS];    // the set did a capture: its GL work is warm
 static bool fresh;         // this present touched a set that was not warm
 static bool gl_saved;      // this present saved the GL state of the game
-static GLint old_read_fb, old_draw_fb, old_pack;
+static GLint old_read_fb, old_draw_fb, old_pack; // old_pack -1: not touched
 static bool old_scissor;
 static Sample samples[SETS];
 static Sample collect;       // the mapped set's sample, for the worker
@@ -129,6 +133,32 @@ static bool gl_unavailable;
 static Uint64 presents, shots, readback_ns, worst_ns;
 static Uint64 step_ns[STEPS], step_n[STEPS], step_max[STEPS];
 static PsyzOverlayFrameCB previous_present;
+static Uint64 frame_ns[T_READ + 1]; // the last present's T_BLIT and T_READ
+
+enum { POINT_PIXELS = 32 }; // 4 uvec4 of RGB565 pairs
+bool g_RingFeedback = true;
+static GLuint pack_program, pack_vao;
+static GLint pack_size;
+static bool feedback_broken; // no shader, or the self-check failed
+static char feedback_check[48] = "not run";
+
+// Point i packs the pixels from 32 * i of the set, counted row by row from
+// the top, as PackBugFrame does: the output is one tight w x h array. The last
+// point repeats the last pixel.
+static const char packVertex[] =
+    "uniform sampler2D uSet;uniform ivec2 uSize;\n"
+    "flat out uvec4 a,b,c,d;\n"
+    "uint One(int i){i=min(i,uSize.x*uSize.y-1);\n"
+    " uvec3 p=uvec3(texelFetch(uSet,ivec2(i%uSize.x,i/uSize.x),0).rgb"
+    "*255.+.5);\n"
+    " return (p.r>>3)<<11|(p.g>>2)<<5|p.b>>3;}\n"
+    "uint Two(int i){return One(i)|One(i+1)<<16;}\n"
+    "uvec4 Eight(int i){return uvec4(Two(i),Two(i+2),Two(i+4),Two(i+6));}\n"
+    "void main(){int i=gl_VertexID*32;\n"
+    " a=Eight(i);b=Eight(i+8);c=Eight(i+16);d=Eight(i+24);\n"
+    " gl_Position=vec4(0.);}\n";
+// never runs (rasterizer discard); GLES links no program without one
+static const char packFragment[] = "out vec4 o;void main(){o=vec4(0.);}\n";
 
 static int MakeDirectory(const char* path) {
 #ifdef _WIN32
@@ -461,6 +491,14 @@ static void Submit(enum Job work) {
     SDL_SignalSemaphore(wake);
 }
 
+// The game's pack binding is read only on a present that changes it.
+static void BindPack(int set) {
+    if (old_pack < 0) {
+        glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &old_pack);
+    }
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, pack[set]);
+}
+
 static bool StartPackBuffers(void) {
     SDL_zeroa(pack_map);
     glGenBuffers(SETS, pack);
@@ -473,7 +511,7 @@ static bool StartPackBuffers(void) {
             const GLbitfield access =
                 GL_MAP_READ_BIT | GL_MAP_PERSISTENT_BIT_EXT | GL_MAP_COHERENT_BIT_EXT;
             for (int i = 0; i < SETS; i++) {
-                glBindBuffer(GL_PIXEL_PACK_BUFFER, pack[i]);
+                BindPack(i);
                 storage(GL_PIXEL_PACK_BUFFER, PIXEL_BYTES, NULL,
                         access | GL_CLIENT_STORAGE_BIT_EXT);
                 pack_map[i] = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0,
@@ -496,32 +534,181 @@ static bool StartPackBuffers(void) {
     }
 #endif
     for (int i = 0; i < SETS; i++) {
-        glBindBuffer(GL_PIXEL_PACK_BUFFER, pack[i]);
+        BindPack(i);
         glBufferData(GL_PIXEL_PACK_BUFFER, PIXEL_BYTES, NULL, GL_STREAM_READ);
     }
     return glGetError() == GL_NO_ERROR;
 }
 
+// The game's state that a feedback draw changes, on texture unit 0. Nothing in
+// the game or psyz uses sampler objects, transform feedback or rasterizer
+// discard, so FeedbackDraw leaves those at their defaults.
+typedef struct {
+    GLint program, vao, unit, texture;
+} DrawState;
+
+static DrawState SaveDraw(void) {
+    DrawState s;
+    glGetIntegerv(GL_CURRENT_PROGRAM, &s.program);
+    glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &s.vao);
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &s.unit);
+    glActiveTexture(GL_TEXTURE0);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &s.texture);
+    return s;
+}
+
+static void RestoreDraw(DrawState s) {
+    glBindTexture(GL_TEXTURE_2D, (GLuint)s.texture);
+    glActiveTexture((GLenum)s.unit);
+    glBindVertexArray((GLuint)s.vao);
+    glUseProgram((GLuint)s.program);
+}
+
+// The set's texture, w x h from the top row, as RGB565 into its PBO, which is
+// not mapped or mapped persistently. Call between SaveDraw and RestoreDraw.
+static void FeedbackDraw(int set, int w, int h) {
+    // the set is still on the FBO: sampling it there is a feedback loop
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+    glUseProgram(pack_program);
+    glUniform2i(pack_size, w, h);
+    glBindVertexArray(pack_vao);
+    glBindTexture(GL_TEXTURE_2D, color[set]);
+    glEnable(GL_RASTERIZER_DISCARD);
+    glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, pack[set]);
+    glBeginTransformFeedback(GL_POINTS);
+    glDrawArrays(GL_POINTS, 0, (w * h + POINT_PIXELS - 1) / POINT_PIXELS);
+    glEndTransformFeedback();
+    glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, 0); // and the generic
+    glDisable(GL_RASTERIZER_DISCARD);
+}
+
+static bool StartFeedback(void) {
+    const char* version = (const char*)glGetString(GL_SHADING_LANGUAGE_VERSION);
+    const char* source[2] = {
+        version && strstr(version, "ES")
+            ? "#version 300 es\nprecision highp float;precision highp int;"
+              "precision highp sampler2D;\n"
+            : "#version 330 core\n"};
+    pack_program = glCreateProgram();
+    char log[512] = "";
+    GLint ok = 0;
+    for (int i = 0; i < 2; i++) {
+        const GLuint shader =
+            glCreateShader(i ? GL_FRAGMENT_SHADER : GL_VERTEX_SHADER);
+        source[1] = i ? packFragment : packVertex;
+        glShaderSource(shader, 2, source, NULL);
+        glCompileShader(shader);
+        glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
+        if (!ok) {
+            glGetShaderInfoLog(shader, sizeof(log), NULL, log);
+            fprintf(stderr, "[glitch] shader: %s\n", log);
+        }
+        glAttachShader(pack_program, shader);
+        glDeleteShader(shader);
+    }
+    static const char* const out[] = {"a", "b", "c", "d"};
+    glTransformFeedbackVaryings(pack_program, 4, out, GL_INTERLEAVED_ATTRIBS);
+    glLinkProgram(pack_program);
+    glGetProgramiv(pack_program, GL_LINK_STATUS, &ok);
+    if (!ok) {
+        glGetProgramInfoLog(pack_program, sizeof(log), NULL, log);
+        fprintf(stderr, "[glitch] program: %s\n", log);
+        return false;
+    }
+    pack_size = glGetUniformLocation(pack_program, "uSize");
+    glGenVertexArrays(1, &pack_vao);
+    return true;
+}
+
+// Two patterns through the feedback draw into PBO 0, read through the mapping
+// made before the first GPU write: a driver that moves the storage then, or a
+// cache that is not coherent, shows here. Once, with the worker idle.
+static void CheckFeedback(void) {
+    enum { W = 431, H = 33 }; // odd, and not a multiple of a point's pixels
+    if (!pack_map[0]) {
+        // nothing to check with: glReadPixels, as before
+        snprintf(feedback_check, sizeof(feedback_check), "no persistent map");
+        g_RingFeedback = false;
+        feedback_broken = true;
+        return;
+    }
+    const Uint16* got = (const Uint16*)pack_map[0];
+    int wrong = 0;
+    for (int pass = 0; pass < 2; pass++) {
+        Uint8* p = pixels;
+        for (int i = 0; i < W * H; i++, p += 4) {
+            const int v = pass ? ~i : i;
+            p[0] = (Uint8)(v * 37);
+            p[1] = (Uint8)(v * 11 + v / W);
+            p[2] = (Uint8)(v / 7);
+            p[3] = 255;
+        }
+        glBindTexture(GL_TEXTURE_2D, color[0]);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, W, H, GL_RGBA,
+                        GL_UNSIGNED_BYTE, pixels);
+        FeedbackDraw(0, W, H);
+        glFinish();
+        int bad = 0;
+        for (int again = 0; again < 2; again++) {
+            bad = 0;
+            p = pixels;
+            for (int i = 0; i < W * H; i++, p += 4) {
+                bad += got[i] != (Uint16)((p[0] >> 3) << 11 |
+                                          (p[1] >> 2) << 5 | p[2] >> 3);
+            }
+            if (!bad) {
+                break;
+            }
+            SDL_Delay(2); // nouveau: the GPU cache goes out after the fence
+        }
+        wrong += bad;
+    }
+    if (wrong) {
+        snprintf(feedback_check, sizeof(feedback_check),
+                 "%d of %d values wrong", wrong, 2 * W * H);
+        g_RingFeedback = false;
+        feedback_broken = true;
+    } else {
+        snprintf(feedback_check, sizeof(feedback_check), "ok");
+    }
+}
+
 static bool StartReadback(void) {
     glGenFramebuffers(1, &fbo);
-    glGenRenderbuffers(SETS, color);
+    glGenTextures(SETS, color);
     if (!fbo || !color[0]) {
         return false;
     }
-    GLint old;
-    glGetIntegerv(GL_RENDERBUFFER_BINDING, &old);
+    const DrawState old = SaveDraw();
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo);
     bool ok = true;
     for (int i = 0; i < SETS; i++) {
-        glBindRenderbuffer(GL_RENDERBUFFER, color[i]);
-        glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, BUG_W, BUG_H);
-        glFramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                                  GL_RENDERBUFFER, color[i]);
+        glBindTexture(GL_TEXTURE_2D, color[i]);
+        // one level, or texelFetch reads an incomplete texture
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, BUG_W, BUG_H, 0, GL_RGBA,
+                     GL_UNSIGNED_BYTE, NULL);
+        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                               GL_TEXTURE_2D, color[i], 0);
         ok = ok && glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) ==
                        GL_FRAMEBUFFER_COMPLETE;
     }
-    glBindRenderbuffer(GL_RENDERBUFFER, (GLuint)old);
-    return ok && StartPackBuffers();
+    ok = ok && StartPackBuffers();
+    if (ok && !StartFeedback()) {
+        snprintf(feedback_check, sizeof(feedback_check), "no shader");
+        g_RingFeedback = false;
+        feedback_broken = true;
+    } else if (ok) {
+        CheckFeedback();
+    }
+    fprintf(stderr, "[glitch] feedback check: %s\n", feedback_check);
+    RestoreDraw(old);
+    // the check's errors must not drop the first sample
+    while (glGetError() != GL_NO_ERROR) {
+    }
+    return ok;
 }
 
 // Save the game's GL state before the first ring GL call of a present;
@@ -534,7 +721,7 @@ static void TouchGl(int set) {
     gl_saved = true;
     glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &old_read_fb);
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &old_draw_fb);
-    glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &old_pack);
+    old_pack = -1;
     old_scissor = glIsEnabled(GL_SCISSOR_TEST);
     glDisable(GL_SCISSOR_TEST);
     // Drop errors the game renderer left, so only our own calls count.
@@ -547,7 +734,9 @@ static void RestoreGl(void) {
         return;
     }
     gl_saved = false;
-    glBindBuffer(GL_PIXEL_PACK_BUFFER, (GLuint)old_pack);
+    if (old_pack >= 0) {
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, (GLuint)old_pack);
+    }
     glBindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)old_read_fb);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)old_draw_fb);
     if (old_scissor) {
@@ -555,11 +744,11 @@ static void RestoreGl(void) {
     }
 }
 
-// The set's renderbuffer in the FBO, bound to target.
+// The set's texture in the FBO, bound to target.
 static void BindSet(GLenum target, int set) {
     glBindFramebuffer(target, fbo);
-    glFramebufferRenderbuffer(target, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER,
-                              color[set]);
+    glFramebufferTexture2D(target, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
+                           color[set], 0);
 }
 
 // A fence after the set's GL step. On a GL error the sample is dropped and
@@ -583,6 +772,16 @@ static void Timed(enum Step s, Uint64 start) {
     step_ns[s] += ns;
     step_n[s]++;
     step_max[s] = SDL_max(step_max[s], ns);
+    if (s <= T_READ) { // the render thread's steps
+        frame_ns[s] += ns;
+    }
+}
+
+const char* GlitchRing_FeedbackCheck(void) { return feedback_check; }
+
+void GlitchRing_FrameUs(unsigned* blit_us, unsigned* read_us) {
+    *blit_us = (unsigned)(frame_ns[T_BLIT] / 1000);
+    *read_us = (unsigned)(frame_ns[T_READ] / 1000);
 }
 
 // The values of the debug overlay (port_menu.c DrawOverlay) for this frame.
@@ -621,7 +820,8 @@ static void FillRecord(RingRecord* r) {
     snprintf(r->lang, sizeof(r->lang), "%s", g_Lang == 1 ? "uk" : g_Lang == 2 ? "es" : "en");
 }
 
-// Present N: blit the window into the set's rows of the renderbuffer.
+// Present N: blit the window into the set's rows of the texture, and with
+// g_RingFeedback pack them into its PBO at once.
 static void TakeFrame(int set) {
     int win_w, win_h;
     SDL_Window* window = SDL_GL_GetCurrentWindow();
@@ -662,25 +862,48 @@ static void TakeFrame(int set) {
     // Flip the output while scaling it down to the logical frame size.
     glBlitFramebuffer(p.sx, win_h - p.ey, p.ex, win_h - p.sy,
                       0, h, w, 0, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-    if (Fence(set, BLITTED)) {
+    const bool packed = g_RingFeedback && !feedback_broken;
+    samples[set] = (Sample){w, h, true, packed};
+    FillRecord(&samples[set].meta);
+    if (packed) {
+        Timed(T_BLIT, start);
+        start = SDL_GetTicksNS();
+        const DrawState old = SaveDraw();
+        FeedbackDraw(set, w, h);
+        RestoreDraw(old);
+    }
+    if (Fence(set, packed ? READ_ISSUED : BLITTED)) {
         order[set] = shots;
-        samples[set] = (Sample){w, h, true};
-        FillRecord(&samples[set].meta);
     }
     shots++;
-    Timed(T_BLIT, start);
+    Timed(packed ? T_READ : T_BLIT, start);
 }
 
-// The blit is done: read the set's renderbuffer into its PBO.
+// The blit is done: read the set's texture into its PBO.
 static void ReadSet(int set) {
     TouchGl(set);
     Uint64 start = SDL_GetTicksNS();
     BindSet(GL_READ_FRAMEBUFFER, set);
-    glBindBuffer(GL_PIXEL_PACK_BUFFER, pack[set]);
+    BindPack(set);
     glReadPixels(0, 0, samples[set].w, samples[set].h, GL_RGBA,
                  GL_UNSIGNED_BYTE, NULL);
     Fence(set, READ_ISSUED);
     Timed(T_READ, start);
+}
+
+// The next bug ring slot, with the sample's values and this size.
+static Uint16* NextSlot(const Sample* sample, int w, int h) {
+    unsigned at;
+    if (bug_count == bug_slots) {
+        at = bug_oldest;
+        bug_oldest = (bug_oldest + 1) % bug_slots;
+    } else {
+        at = (bug_oldest + bug_count++) % bug_slots;
+    }
+    bug_meta[at] = sample->meta;
+    bug_meta[at].w = (Uint16)w;
+    bug_meta[at].h = (Uint16)h;
+    return (Uint16*)(bug + (size_t)at * BUG_SLOT);
 }
 
 // RGBA8 to RGB565 into the next bug ring slot, shrunk to fit BUG_W x BUG_H.
@@ -691,14 +914,7 @@ static void PackBugFrame(const Uint8* src, const Sample* sample) {
         dw = BUG_W;
         dh = sh * BUG_W / sw;
     }
-    unsigned at;
-    if (bug_count == bug_slots) {
-        at = bug_oldest;
-        bug_oldest = (bug_oldest + 1) % bug_slots;
-    } else {
-        at = (bug_oldest + bug_count++) % bug_slots;
-    }
-    Uint16* d = (Uint16*)(bug + (size_t)at * BUG_SLOT);
+    Uint16* d = NextSlot(sample, dw, dh);
     for (int y = 0; y < dh; y++) {
         const Uint8* row = src + (size_t)(dh == sh ? y : y * sh / dh) * sw * 4;
         for (int x = 0; x < dw; x++) {
@@ -706,19 +922,22 @@ static void PackBugFrame(const Uint8* src, const Sample* sample) {
             *d++ = (Uint16)((p[0] >> 3) << 11 | (p[1] >> 2) << 5 | p[2] >> 3);
         }
     }
-    bug_meta[at] = sample->meta;
-    bug_meta[at].w = (Uint16)dw;
-    bug_meta[at].h = (Uint16)dh;
 }
 
-// Worker: copy the mapped PBO once, in order, to pixels (it is free: the
-// job was IDLE), then pack the ring frame from the copy.
+// Worker: copy the mapped PBO once, in order. Packed: straight into the ring
+// slot (TakeFrame's sizes fit it). Else to pixels (it is free: the job was
+// IDLE), then pack the ring frame from the copy.
 static void Collect(void) {
     Uint64 start = SDL_GetTicksNS();
     Sample s = collect;
-    SDL_memcpy(pixels, mapped, (size_t)s.w * s.h * 4);
-    SDL_SetAtomicInt(&copied, 1);
-    PackBugFrame(pixels, &s);
+    if (s.packed) {
+        SDL_memcpy(NextSlot(&s, s.w, s.h), mapped, (size_t)s.w * s.h * 2);
+        SDL_SetAtomicInt(&copied, 1);
+    } else {
+        SDL_memcpy(pixels, mapped, (size_t)s.w * s.h * 4);
+        SDL_SetAtomicInt(&copied, 1);
+        PackBugFrame(pixels, &s);
+    }
     Timed(T_COPY, start);
 }
 
@@ -735,9 +954,10 @@ static void SubmitSet(int set) {
     if (!mapped) {
         TouchGl(set);
         Uint64 start = SDL_GetTicksNS();
-        glBindBuffer(GL_PIXEL_PACK_BUFFER, pack[set]);
+        BindPack(set);
         mapped = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0,
-                                  (GLsizeiptr)s->w * s->h * 4, GL_MAP_READ_BIT);
+                                  (GLsizeiptr)s->w * s->h * (s->packed ? 2 : 4),
+                                  GL_MAP_READ_BIT);
         Timed(T_MAP, start);
     }
     if (mapped) {
@@ -757,7 +977,7 @@ static void Advance(void) {
             if (!pack_map[i]) {
                 TouchGl(i);
                 Uint64 start = SDL_GetTicksNS();
-                glBindBuffer(GL_PIXEL_PACK_BUFFER, pack[i]);
+                BindPack(i);
                 glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
                 Timed(T_UNMAP, start);
             }
@@ -934,6 +1154,7 @@ static void OnPresent(void) {
     }
     // Due() is not timed: it can start the worker and allocate the ring.
     fresh = false;
+    SDL_zeroa(frame_ns);
     Uint64 start = SDL_GetTicksNS();
     Advance();
     Uint64 ns = SDL_GetTicksNS() - start;
@@ -979,7 +1200,9 @@ void GlitchRing_Shutdown(void) {
         SDL_zeroa(pack);
         SDL_zeroa(pack_map);
         mapped = NULL;
-        glDeleteRenderbuffers(SETS, color);
+        glDeleteTextures(SETS, color);
+        glDeleteProgram(pack_program);
+        glDeleteVertexArrays(1, &pack_vao);
         glDeleteFramebuffers(1, &fbo);
         fbo = 0;
     }

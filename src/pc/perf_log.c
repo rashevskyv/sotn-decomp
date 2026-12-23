@@ -53,6 +53,7 @@
 #include <psyz/audio.h>
 #include <psyz/overlay.h>
 #include <psyz/video.h>
+#include "glitch_ring.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -123,6 +124,12 @@ enum {
     M_FLUSHES,
     M_STORE,
     M_STORES,
+    M_LD_VRAM, // parts of M_LOAD
+    M_LD_CANVAS,
+    M_POINTS, // uploads drawn as points
+    M_SAME,   // uploads skipped: VRAM had these pixels
+    M_GPU_ST, // of M_STORES: read from the GPU, not from RAM
+    M_RING,   // the glitch ring's GL calls
     METRICS
 };
 typedef struct {
@@ -701,7 +708,9 @@ static void Spike(
          v[M_PICTURE], v[M_UNDERLAY], v[M_OVERLAY], v[M_FINISH], v[M_SWAP],
          v[M_LIMIT], v[M_FLUSHES], v[M_LOADS], v[M_LOAD_KB], v[M_LOAD],
          v[M_BUFFER], v[M_SYNC]);
-    Line(" store %.0f x %.2f", v[M_STORES], v[M_STORE]);
+    Line(" store %.0f x %.2f points %.0f same %.0f gpuread %.0f ring %.2f",
+         v[M_STORES], v[M_STORE], v[M_POINTS], v[M_SAME], v[M_GPU_ST],
+         v[M_RING]);
     Subs(sub);
     Line(" | %s\n", Tag(&last_pt));
 }
@@ -817,8 +826,14 @@ static void BenchRow(void) {
     for (int i = 0; i < PSYZ_GPU_PASSES; i++) {
         BenchPrint(" %18s", GpuText(s, i));
     }
-    BenchPrint(" %7.1f %5.0f %6.2f %4u %8.0f\n", Avg(s, M_FLUSHES),
+    BenchPrint(" %7.1f %5.0f %6.2f %4u %8.0f", Avg(s, M_FLUSHES),
                s->sum[M_LOADS], section_first_ms, s->long_n, s->long_ms);
+    // vsyncs with no new frame: right with finish 0 too, where "late" is not
+    BenchPrint(" %6.0f %6.2f %6.2f %6.2f %6.2f %6.0f %6.0f %7.0f %6.2f %8.2f\n",
+               SDL_max(0, SDL_round(s->sum[M_FRAME] * 60 / 1000) - s->frames),
+               Avg(s, M_LOAD), s->max[M_LOAD], Avg(s, M_LD_VRAM),
+               Avg(s, M_LD_CANVAS), s->sum[M_POINTS], s->sum[M_SAME],
+               s->sum[M_GPU_ST], Avg(s, M_RING), s->max[M_RING]);
 }
 
 void PerfLog_BenchSection(const char* name) {
@@ -872,9 +887,12 @@ void PerfLog_BenchOpen(const char* path, const char* header) {
                "work_avg", "work_p99", "work_max");
     BenchPrint(" %6s %6s %6s %8s %7s %6s %6s %6s", "wf_p95", "wf_p99", "wf_max",
                "headroom", "acquire", "finish", "swap", "gpu");
-    BenchPrint(" %18s %18s %18s %18s %7s %5s %6s %4s %8s\n", "game", "picture",
+    BenchPrint(" %18s %18s %18s %18s %7s %5s %6s %4s %8s", "game", "picture",
                "underlay", "rest", "flushes", "loads", "first", "long",
                "longest");
+    BenchPrint(" %6s %6s %6s %6s %6s %6s %6s %7s %6s %8s\n", "missed",
+               "load", "ld_max", "vram", "canvas", "points", "same", "gpuread",
+               "ring", "ring_max");
     bench_dirty = true;
     Submit(false);
 }
@@ -969,6 +987,8 @@ void PerfLog_Frame(void) {
     ph[PERF_WAIT] -= SDL_min(acquire - in_present, ph[PERF_WAIT]);
     ph[PERF_ACQUIRE] = acquire;
 
+    unsigned ring_blit, ring_read;
+    GlitchRing_FrameUs(&ring_blit, &ring_read);
     double v[METRICS] = {
         [M_FRAME] = ms,
         [M_ACQUIRE] = acquire,
@@ -987,6 +1007,12 @@ void PerfLog_Frame(void) {
         [M_FLUSHES] = p->flushes,
         [M_STORE] = p->store_us / 1000.0,
         [M_STORES] = p->stores,
+        [M_LD_VRAM] = p->load_vram_us / 1000.0,
+        [M_LD_CANVAS] = p->load_canvas_us / 1000.0,
+        [M_POINTS] = p->load_points,
+        [M_SAME] = p->load_same,
+        [M_GPU_ST] = p->stores - p->stores_ram,
+        [M_RING] = (ring_blit + ring_read) / 1000.0,
     };
     v[M_WORK] = ms - v[M_ACQUIRE] - v[M_FINISH] - v[M_SWAP] - v[M_LIMIT];
     v[M_COST] = v[M_WORK] + v[M_FINISH];
