@@ -3,7 +3,9 @@
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <signal.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -79,6 +81,34 @@ static void Crashes(int runs, int wait) {
     assert(!wait || new >= runs * 9 / 10);
 }
 
+// A cut .new must not stay: after a failed write, or beside a good file.
+static void CutNew(void) {
+    char tmp[1024];
+    NewPath(tmp, sizeof(tmp), s_File);
+    FILE* file = fopen(s_File, "w");
+    fputs("value = old\n", file);
+    fclose(file);
+
+    struct rlimit all, full; // a full card: 4 bytes fit
+    assert(!getrlimit(RLIMIT_FSIZE, &all));
+    full = all;
+    full.rlim_cur = 4;
+    signal(SIGXFSZ, SIG_IGN);
+    assert(!setrlimit(RLIMIT_FSIZE, &full));
+    Write(s_File, "value = new\n", 12);
+    assert(!setrlimit(RLIMIT_FSIZE, &all));
+    assert(access(tmp, F_OK));
+    Expect("value = old\n");
+
+    file = fopen(tmp, "w");
+    fputs("val", file);
+    fclose(file);
+    IniWriter_Recover(s_File);
+    assert(access(tmp, F_OK));
+    Expect("value = old\n");
+    remove(s_File);
+}
+
 int main(void) {
     alarm(120);
     // first: fork before the first thread of this process. TSan forks slowly.
@@ -89,6 +119,7 @@ int main(void) {
 #endif
     Crashes(runs, 0);
     Crashes(runs / 2, 1);
+    CutNew();
     atexit(CheckExit);
     IniWriter_Flush(); // before the first save: returns
     for (int i = 0; i < 1000; i++) {

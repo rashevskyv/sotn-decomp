@@ -42,6 +42,9 @@ static void Write(const char* path, const char* text, size_t len) {
              !fsync(fileno(file));
         ok = !fclose(file) && ok;
         INI_STEP(NULL);
+        if (!ok) {
+            remove(tmp); // cut: Recover must never take it
+        }
     }
     if (ok) {
         remove(path); // the Switch does not rename over a file
@@ -55,12 +58,16 @@ static void Write(const char* path, const char* text, size_t len) {
     }
 }
 
-// a write ended between remove and rename: <path>.new is complete
+// A write that ended between remove and rename left a complete <path>.new. One
+// beside <path> may be cut: it goes, so a user who deletes <path> gets
+// defaults.
 void IniWriter_Recover(const char* path) {
     char tmp[1024];
+    NewPath(tmp, sizeof(tmp), path);
     if (access(path, F_OK)) {
-        NewPath(tmp, sizeof(tmp), path);
         rename(tmp, path);
+    } else {
+        remove(tmp);
     }
 }
 
