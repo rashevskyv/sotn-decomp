@@ -225,6 +225,19 @@ static int steps[10], stepCount, zoom;
 static float viewX, viewY, goX, goY; // the cell in the middle, and where it goes
 static int U = 1, W, H; // the picture is W x H, a pixel of it U window pixels
 
+// A zoom step draws the whole rooms layer. That is too much for one frame, so
+// the old view stays while the layer of the new one is drawn in parts
+static struct {
+    bool on;
+    int zoom;
+    float x, y, goX, goY; // the view it goes to
+    int presses, px, py;  // the zoom presses that came meanwhile
+} next;
+enum { ZOOM_PARTS = 3 };
+static bool spare; // there is a second layer to draw it in
+
+static bool Paints(void);
+
 static void Steps(void) {
     static const u8 whole[] = {4,  5,  6,  7,  8,  10, 12, 14, 15,
                                16, 18, 20, 24, 28, 32, 40, 48, 64};
@@ -284,8 +297,12 @@ static void Jump(void) {
     viewY = goY;
 }
 
-static int OffsetX(void) { return (int)floorf(viewX * Size() - W * .5f + .5f); }
-static int OffsetY(void) { return (int)floorf(viewY * Size() - H * .5f + .5f); }
+// the map pixel at the left or the top of a view
+static int Offset(float view, int size, int extent) {
+    return (int)floorf(view * size - extent * .5f + .5f);
+}
+static int OffsetX(void) { return Offset(viewX, Size(), W); }
+static int OffsetY(void) { return Offset(viewY, Size(), H); }
 
 static float HeroX(void) { return g_Tilemap.left + g_PlayerX / 256.f; }
 static float HeroY(void) { return g_Tilemap.top + g_PlayerY / 256.f; }
@@ -296,6 +313,7 @@ static const MapHint* SelectedPin(void) {
 }
 
 void CastleView_Open(void) {
+    next.on = false;
     if (castle) {
         zoom = 0;
         goX = 32;
@@ -305,10 +323,20 @@ void CastleView_Open(void) {
 }
 
 void CastleView_Zoom(int direction, int x, int y) {
+    if (next.on) { // not lost: it follows the step in work
+        next.presses = SDL_clamp(next.zoom + next.presses + direction, 0,
+                                 stepCount - 1) -
+                       next.zoom;
+        next.px = x;
+        next.py = y;
+        return;
+    }
     const int z = SDL_clamp(zoom + direction, 0, stepCount - 1);
     if (z == zoom) {
         return;
     }
+    const int from = zoom;
+    const float vx = viewX, vy = viewY, gx = goX, gy = goY;
     if (x >= 0) { // the place under the pointer stays there
         float ax, ay, bx, by;
         CastleView_CellAt(x, y, &ax, &ay);
@@ -333,11 +361,27 @@ void CastleView_Zoom(int direction, int x, int y) {
     }
     zoom = z;
     Jump();
+    if (spare && Paints()) { // the map is on screen: not in one frame
+        next.on = true;
+        next.zoom = zoom;
+        next.x = next.goX = viewX;
+        next.y = next.goY = viewY;
+        next.presses = 0;
+        zoom = from;
+        viewX = vx;
+        viewY = vy;
+        goX = gx;
+        goY = gy;
+    }
 }
 
 void CastleView_Pan(float dx, float dy) {
     if (dx == 0 && dy == 0) {
         return; // the way to a followed cell goes on
+    }
+    if (next.on) { // the view in work moves by the same cells
+        next.x = next.goX = next.x - dx / (Size() * U);
+        next.y = next.goY = next.y - dy / (Size() * U);
     }
     goX = viewX - dx / (Size() * U);
     goY = viewY - dy / (Size() * U);
@@ -353,6 +397,8 @@ void CastleView_Follow(float cx, float cy) {
         goX = cx;
         goY = cy;
         Clamp();
+        next.goX = cx;
+        next.goY = cy;
     }
 }
 
@@ -386,6 +432,8 @@ static int TileTexels(void) {
 #endif
 }
 
+static void Commit(void);
+
 static void Plan(void) {
     static int seen[5];
     look = g_CastleMapLook;
@@ -397,6 +445,8 @@ static void Plan(void) {
         return;
     }
     memcpy(seen, now, sizeof(seen));
+    next.presses = 0; // the steps may change
+    Commit();
     const int before = castle;
     castle = now[0];
     px = now[1];
@@ -582,8 +632,19 @@ bool CastleView_Label(int* i, int* stage, int* x, int* y, unsigned char rgb[3]) 
 
 // ---- drawing: coloured and textured quads ------------------------------------
 
-static GLuint mapProgram, quadProgram, vao, vbo, cellTex, shapeTex, fbo, fboTex,
-    roomsFbo, roomsTex;
+static GLuint mapProgram, quadProgram, vao, vbo, cellTex, shapeTex, fbo, fboTex;
+typedef struct {
+    int w, h, size, thick, unit, look, castle, backed, cells, sheet;
+    GLuint mask, tiles;
+} RoomsKey;
+typedef struct {
+    GLuint tex, fbo;
+    RoomsKey key; // what it shows
+    int x, y;     // the map pixel at the top left of it
+    int rows;     // the rows from there that are drawn
+} Layer;
+static Layer layers[2], *front = &layers[0], *back = &layers[1];
+static int cells; // counts the changes of cellTex
 enum { U_K, U_S, U_T, U_PX, U_LOOK, U_CASTLE, U_BACK, U_OFF, U_KS, U_NEAR, U_INV, U_LOD, UNIFORMS };
 static GLint mapAt[UNIFORMS]; // of the map shader
 static GLint quadSize;        // uSize of the quad program
@@ -1231,12 +1292,12 @@ static void SetInt(const char* name, int value) { // of the map shader
 // a pass of one pixel with each program: the Switch driver compiles at the
 // first draw
 static void WarmUp(void) {
-    glBindTexture(GL_TEXTURE_2D, roomsTex); // DrawRooms gives it its size
+    glBindTexture(GL_TEXTURE_2D, front->tex); // Resize gives it its size
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA,
                  GL_UNSIGNED_BYTE, NULL);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, roomsFbo);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, front->fbo);
     glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                           GL_TEXTURE_2D, roomsTex, 0);
+                           GL_TEXTURE_2D, front->tex, 0);
     glViewport(0, 0, 1, 1);
     for (int i = 2; i >= 0; i--) { // any whole texture: ends on unit 0
         glActiveTexture(GL_TEXTURE0 + i);
@@ -1290,8 +1351,10 @@ static void Setup(void) {
                  GL_UNSIGNED_BYTE, NULL);
     glGenTextures(1, &fboTex);
     glGenFramebuffers(1, &fbo);
-    glGenTextures(1, &roomsTex);
-    glGenFramebuffers(1, &roomsFbo);
+    for (int i = 0; i < 2; i++) {
+        glGenTextures(1, &layers[i].tex);
+        glGenFramebuffers(1, &layers[i].fbo);
+    }
     if (!broken) {
         WarmUp();
     }
@@ -1316,8 +1379,8 @@ static void SecretPassages(void) {
 
 static uint64_t known[64]; // the known cells by row, a bit a cell
 
-// what the shader knows of each cell (mapFragment); true: it changed
-static bool SendCells(void) {
+// what the shader knows of each cell (mapFragment), into cellTex on unit 1
+static void SendCells(void) {
     static u8 now[128][64][4], sent[128][64][4];
     static u8 way[LEN(map.rooms) + 1];
     const int hx = (int)HeroX(), hy = (int)HeroY();
@@ -1359,32 +1422,26 @@ static bool SendCells(void) {
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, cellTex);
     if (!memcmp(now, sent, sizeof(now))) {
-        return false;
+        return;
     }
     memcpy(sent, now, sizeof(now));
+    cells++;
     memset(known, 0, sizeof(known));
     for (int i = 0; i < 64 * 64; i++) {
         known[i / 64] |= (uint64_t)((now[i / 64][i % 64][3] & 3) != 0) << i % 64;
     }
     glTexSubImage2D(
         GL_TEXTURE_2D, 0, 0, 0, 64, 128, GL_RGBA, GL_UNSIGNED_BYTE, now);
-    return true;
 }
 
 static int LineUnit(void) { return px ? 1 : MAX(1, (H + 540) / 1080); }
 
 // The rooms layer depends on the map pixel only, not on the screen or the time.
-// So it is kept in roomsTex, W x H, the map pixel p at floor-mod(p, size): a
+// So it is kept in a Layer, W x H, the map pixel p at floor-mod(p, size): a
 // scroll draws only what comes into view, a still map draws nothing.
-static struct {
-    int w, h, size, thick, unit, look, castle, backed;
-    GLuint mask, tiles;
-} roomsKey;                // what roomsTex shows
-static int roomsX, roomsY; // the map pixel at the top left of it
-
 static int FloorMod(int a, int n) { return (a % n + n) % n; }
 
-// draws these map pixels, at most a screen, into roomsTex: split where it
+// draws these map pixels, at most a screen, into a layer: split where it
 // wraps. With a colour it only fills them
 static void RoomsRect(int x, int y, int w, int h, const float* fill) {
     for (int j = 0, rows; j < h; j += rows) {
@@ -1465,85 +1522,174 @@ static bool Allocate(GLuint texture, GLuint target) {
            GL_FRAMEBUFFER_COMPLETE;
 }
 
-// the two window-size textures, ahead of the first painted frame
+// the window-size textures, ahead of the first painted frame
 static int texW, texH;
 
 static void Resize(void) {
     texW = W;
     texH = H;
-    roomsKey.w = 0; // nothing is in it
+    front->key.w = back->key.w = 0; // nothing is in them
     glActiveTexture(GL_TEXTURE0);
-    if (!Allocate(fboTex, fbo) || !Allocate(roomsTex, roomsFbo)) {
+    if (!Allocate(fboTex, fbo) || !Allocate(front->tex, front->fbo)) {
         broken = true; // the classic map stays
+    }
+    spare = Allocate(back->tex, back->fbo); // else a zoom is one frame
+}
+
+static RoomsKey KeyOf(int size) {
+    const File* mask = Get("mask_%d_%d", castle, MIN(size, 64));
+    const File* tiles =
+        Tiled() ? Get("tiles_%d_%d", castle, TileTexels()) : NULL;
+    const RoomsKey key = {
+        W,
+        H,
+        size,
+        px ? (size < 32 ? 1 : 2)
+           : (size < 12 ? 1 : size < 48 ? 2 : size < 128 ? 3 : 4) * LineUnit(),
+        px ? 1 : 2 * LineUnit(),
+        look,
+        castle,
+        Backed(),
+        cells,
+        tiles ? tiles->w : 0,
+        mask->tex,
+        tiles ? tiles->tex : 0};
+    return key;
+}
+
+// the map program draws into the layer what its key says
+static void Aim(const Layer* l) {
+    const RoomsKey* k = &l->key;
+    const int step = MIN(k->size, 64);
+    if (k->tiles) {
+        glActiveTexture(GL_TEXTURE2);
+        glBindTexture(GL_TEXTURE_2D, k->tiles);
+    }
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, k->mask);
+    glUseProgram(mapProgram);
+    glUniform1i(mapAt[U_K], k->size / step);
+    glUniform1i(mapAt[U_S], k->size);
+    glUniform1i(mapAt[U_T], k->thick);
+    glUniform1i(mapAt[U_PX], k->unit);
+    glUniform1i(mapAt[U_LOOK], k->look);
+    glUniform1i(mapAt[U_CASTLE], k->castle);
+    glUniform1i(mapAt[U_BACK], k->backed);
+    glUniform1i(mapAt[U_KS], k->size / step == 4 ? 2 : k->size / step == 2);
+    glUniform1i(mapAt[U_NEAR], MAX(k->thick + 1, k->size / 10));
+    glUniform4f(
+        mapAt[U_INV], 1.f / k->size, 1.f / k->unit, 1.f / (3 * k->unit), 0);
+    if (k->tiles) { // 32 room pictures across the sheet
+        const float level = MAX(0, log2f(k->sheet / 32.f / k->size));
+        glUniform2f(mapAt[U_LOD], level, .5f * exp2f(ceilf(level)));
+    }
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, l->fbo);
+    glViewport(0, 0, W, H);
+    glDisable(GL_BLEND); // it overwrites
+    glEnable(GL_SCISSOR_TEST);
+}
+
+// back to the quads, into target
+static void Aimed(GLuint target) {
+    glDisable(GL_SCISSOR_TEST);
+    glEnable(GL_BLEND);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, target);
+    glUseProgram(quadProgram);
+}
+
+// draws rows of the layer that are still missing, at most 1/parts of it. A
+// layer that shows something else starts again, its top left at ox, oy
+static void Build(
+    Layer* l, int size, int ox, int oy, int parts, GLuint target) {
+    const RoomsKey key = KeyOf(size);
+    if (memcmp(&key, &l->key, sizeof(key))) {
+        l->key = key;
+        l->x = ox;
+        l->y = oy;
+        l->rows = 0;
+    }
+    const int rows = MIN(H - l->rows, (H + parts - 1) / parts);
+    if (rows > 0) {
+        Aim(l);
+        Rooms(l->x, l->y + l->rows, W, rows, size, l->key.thick);
+        Aimed(target);
+        l->rows += rows;
     }
 }
 
 // lays the rooms over the picture in `target`; the batch is empty
 static void DrawRooms(int size, int ox, int oy, GLuint target) {
-    const int step = MIN(size, 64);
-    const int thick =
-        px ? (size < 32 ? 1 : 2)
-           : (size < 12 ? 1 : size < 48 ? 2 : size < 128 ? 3 : 4) * LineUnit();
-    const bool cells = SendCells();
-    const File* tiles =
-        Tiled() ? Get("tiles_%d_%d", castle, TileTexels()) : NULL;
-    __typeof__(roomsKey) key = {
-        W, H, size, thick, px ? 1 : 2 * LineUnit(), look, castle, Backed(),
-        Get("mask_%d_%d", castle, step)->tex,
-        tiles ? tiles->tex : 0};
-    const int dx = ox - roomsX, dy = oy - roomsY;
-    const bool all = cells || memcmp(&key, &roomsKey, sizeof(key)) ||
-                     abs(dx) >= W || abs(dy) >= H;
-    glActiveTexture(GL_TEXTURE0);
-    if (all || dx || dy) {
-        if (Tiled()) {
-            glActiveTexture(GL_TEXTURE2);
-            glBindTexture(GL_TEXTURE_2D, key.tiles);
-            glActiveTexture(GL_TEXTURE0);
-        }
-        glBindTexture(GL_TEXTURE_2D, key.mask);
-        glUseProgram(mapProgram);
-        glUniform1i(mapAt[U_K], size / step);
-        glUniform1i(mapAt[U_S], size);
-        glUniform1i(mapAt[U_T], thick);
-        glUniform1i(mapAt[U_PX], key.unit);
-        glUniform1i(mapAt[U_LOOK], look);
-        glUniform1i(mapAt[U_CASTLE], castle);
-        glUniform1i(mapAt[U_BACK], key.backed);
-        glUniform1i(mapAt[U_KS], size / step == 4 ? 2 : size / step == 2);
-        glUniform1i(mapAt[U_NEAR], MAX(thick + 1, size / 10));
-        glUniform4f(
-            mapAt[U_INV], 1.f / size, 1.f / key.unit, 1.f / (3 * key.unit), 0);
-        if (Tiled()) { // 32 room pictures across the sheet
-            const float level = MAX(0, log2f(tiles->w / 32.f / size));
-            glUniform2f(mapAt[U_LOD], level, .5f * exp2f(ceilf(level)));
-        }
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, roomsFbo);
-        glViewport(0, 0, W, H);
-        glDisable(GL_BLEND); // it overwrites
-        glEnable(GL_SCISSOR_TEST);
-        if (all) {
-            Rooms(ox, oy, W, H, size, thick);
-        } else { // the new columns, then the new rows beside them
-            if (dx) {
-                Rooms(dx > 0 ? roomsX + W : ox, oy, abs(dx), H, size, thick);
-            }
-            if (dy) {
-                Rooms(MAX(ox, roomsX), dy > 0 ? roomsY + H : oy, W - abs(dx),
-                      abs(dy), size, thick);
-            }
-        }
-        glDisable(GL_SCISSOR_TEST);
-        glEnable(GL_BLEND);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, target);
-        glUseProgram(quadProgram);
+    if (abs(ox - front->x) >= W || abs(oy - front->y) >= H) {
+        front->key.w = 0; // nothing of it stays
     }
-    roomsKey = key;
-    roomsX = ox;
-    roomsY = oy;
+    Build(front, size, ox, oy, 1, target);
+    const int dx = ox - front->x, dy = oy - front->y;
+    if (dx || dy) { // the new columns, then the new rows beside them
+        Aim(front);
+        if (dx) {
+            Rooms(dx > 0 ? front->x + W : ox, oy, abs(dx), H, size,
+                  front->key.thick);
+        }
+        if (dy) {
+            Rooms(MAX(ox, front->x), dy > 0 ? front->y + H : oy, W - abs(dx),
+                  abs(dy), size, front->key.thick);
+        }
+        Aimed(target);
+        front->x = ox;
+        front->y = oy;
+    }
     const float u = (float)FloorMod(ox, W) / W, v = (float)FloorMod(oy, H) / H;
+    glActiveTexture(GL_TEXTURE0);
     Tint(1, 1, 1, 1);
-    Quad(roomsTex, 0, 0, W, H, u, v, u + 1, v + 1);
+    Quad(front->tex, 0, 0, W, H, u, v, u + 1, v + 1);
+}
+
+// the zoom step in work takes effect, then the presses that waited for it
+static void Commit(void) {
+    if (!next.on) {
+        return;
+    }
+    next.on = false;
+    Layer* l = front;
+    front = back;
+    back = l;
+    // the next step draws all of its layer in parts: the old picture may be far
+    back->key.w = 0;
+    zoom = next.zoom;
+    goX = next.x;
+    goY = next.y;
+    Jump();
+    goX = next.goX;
+    goY = next.goY;
+    Clamp();
+    if (next.presses) {
+        const int presses = next.presses;
+        next.presses = 0;
+        CastleView_Zoom(presses, next.px, next.py);
+    }
+}
+
+// A part of the zoom step in work, after each painted frame. The step takes
+// effect before the last part, which the next present draws like any missing
+// rows: so the game lays out its next labels at the new zoom
+static void Zooming(GLuint target) {
+    if (next.on) {
+        const int size = steps[next.zoom];
+        Build(back, size, Offset(next.x, size, W), Offset(next.y, size, H),
+              ZOOM_PARTS, target);
+        if (back->rows >= H - (H + ZOOM_PARTS - 1) / ZOOM_PARTS) {
+            Commit();
+        }
+    }
+}
+
+// The frames of the hint picture show no map yet: half of the layer is drawn in
+// each, so that the first painted frame has it
+static void Ahead(GLuint target) {
+    glBindVertexArray(vao);
+    SendCells();
+    glActiveTexture(GL_TEXTURE0);
+    Build(front, Size(), OffsetX(), OffsetY(), 2, target);
 }
 
 // ---- marks -------------------------------------------------------------------
@@ -1664,6 +1810,8 @@ static void Paint(GLuint window) {
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo);
     glViewport(0, 0, W, H);
     glUniform2f(quadSize, W, H);
+    SendCells();
+    glActiveTexture(GL_TEXTURE0);
 
     viewX += (goX - viewX) * .2f;
     viewY += (goY - viewY) * .2f;
@@ -1689,6 +1837,7 @@ static void Paint(GLuint window) {
     Tint(1, 1, 1, MIN(FullMap_Opacity(), 0x40) / 64.f);
     Quad(fboTex, 0, 0, W * U, H * U, 0, 1, 1, 0);
     Flush();
+    Zooming(window);
 }
 
 // a part of a decoded file goes to the GPU: UPLOAD_BYTES a frame
@@ -1769,11 +1918,15 @@ static void Underlay(int w, int h) {
         }
     }
     const bool paint = Paints();
+    const bool ahead = CastleView_On() && MapHints_Quiet();
+    if (!paint) {
+        Commit(); // no map on screen: a zoom step needs no parts
+    }
     // the programs are built with the first present of the game, not when the
     // map opens
     const bool setup = !mapProgram && CastleView_HasFiles();
     const bool resize = W && !broken && (texW != W || texH != H);
-    if (!setup && !upload && !paint && !(resize && mapProgram)) {
+    if (!setup && !upload && !paint && !ahead && !(resize && mapProgram)) {
         return;
     }
     GLint program, array, buffer, active, texture[3], draw, view[4], blend[6];
@@ -1819,6 +1972,8 @@ static void Underlay(int w, int h) {
     }
     if (paint && !broken) {
         Paint(draw);
+    } else if (ahead && !broken) {
+        Ahead(draw);
     }
 
     for (int i = 0; i < LEN(texture); i++) {
