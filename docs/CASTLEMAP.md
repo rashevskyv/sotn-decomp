@@ -50,7 +50,7 @@ Overlays (F3):
 | Green bar on a seam | The stitch scan (`room_stitch = 2`) merges these two rooms. |
 | White bar on a seam | A built-in pair (`room_stitch = 1`). |
 | Yellow bar on a seam | The pair merges after its boss is beaten. |
-| Red bar on a seam | The pair does not merge (a wall, the entity lists). |
+| Red bar on a seam | The pair does not merge (a wall, the entity lists, or the picture does not go on over the seam). |
 | Cyan bar inside a room edge | `room_edge = 3` class SEAMLESS for that side and map row. |
 | Orange bar inside a room edge | `room_edge = 3` class NEAR. |
 

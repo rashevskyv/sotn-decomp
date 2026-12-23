@@ -57,6 +57,8 @@ def render(cand, scan):
             if a["l"] > b["l"]:
                 a, b = b, a
             cls = "CM_PAIR_LISTED" if p["builtin"] else PAIRS.get(p["cls"])
+            if cls in ("CM_PAIR_OK", "CM_PAIR_BOSS") and p.get("art") != "SEAMLESS":
+                cls = "CM_PAIR_BLOCKED"  # room_stitch.c ArtWhy
             if cls and a["r"] + 1 == b["l"]:
                 seams.append('    {"%s", %d, %d, %d, %s},\n' % (
                     name, b["l"], max(a["t"], b["t"]), min(a["b"], b["b"]), cls))

@@ -1014,8 +1014,8 @@ void FullMap_Input(void) {
     if (abs(y) < 8000) {
         y = 0;
     }
-    if (CastleView_On()) {
-        CastleView_PanFrame(x / 7000, y / 7000);
+    if (CastleView_On()) { // the stick moves the view over the painted map
+        CastleView_PanFrame(-(x / 7000), -(y / 7000));
     } else {
         FullMap_Pan(&g_FullMapView, x / 7000, y / 7000);
     }

@@ -861,7 +861,7 @@
    "extra": [],
    "pc": 0,
    "switch": 0,
-   "description": "Join side-by-side rooms of the same height into one wide room. 1 joins only the pairs of the list (built-in pairs and stitch_pairs.json next to sotn.ini), 2 tries every pair the stage data allows (a test). A stage takes the value when it loads; a change in the port menu loads the stage again at the same place when the menu closes.",
+   "description": "Join side-by-side rooms of the same height into one wide room. 1 joins only the pairs of the list (built-in pairs and stitch_pairs.json next to sotn.ini), 2 joins every pair with a room one screen wide whose picture goes on in the other room (a test). A stage takes the value when it loads; a change in the port menu loads the stage again at the same place when the menu closes.",
    "denied": false
   },
   {

@@ -131,7 +131,7 @@ ol { margin: 6px 0; padding-left: 22px; }
         <li>Покладіть файл поруч із <code>sotn.ini</code>. Switch: <code>sdmc:/switch/sotn-native/stitch_pairs.json</code>. Windows: тека гри, де лежать <code>sotn.exe</code> і <code>sotn.ini</code>.</li>
         <li>У меню гри: «Поліпшення» → «Зшивання» → «Список» (у <code>sotn.ini</code> це <code>room_stitch = 1</code>).</li>
         <li>Гра читає файл під час завантаження кожного етапу. Перезапуск не потрібен. Змініть «Зшивання» в меню й закрийте меню: гра одразу завантажує етап знову і показує результат. Або вийдіть з етапу й зайдіть знову.</li>
-        <li>Режим «Авто» (<code>room_stitch = 2</code>) файлу не читає. Він сам бере пари в такому порядку: спершу «1×1 + 1×1», потім «1×1 + довга кімната», потім решту. Кнопка «Вибрати як «Авто»» ставить той самий вибір у список, і ви можете змінити його.</li>
+        <li>Режим «Авто» (<code>room_stitch = 2</code>) файлу не читає. Він сам бере пари в такому порядку: спершу «1×1 + 1×1», потім «1×1 + довга кімната», потім решту. Він бере лише пари, де одна з кімнат завширшки в один екран і малюнок безшовно переходить у сусідню. Кнопка «Вибрати як «Авто»» ставить той самий вибір у список, і ви можете змінити його.</li>
         <li>Шість етапів мають дві таблиці кімнат: no0, no4, np3, rno0, rno3, rno4. Якщо файли диска Saturn встановлено, гра завантажує таблицю «з кімнатами Saturn» (<code>no0_sat</code>). Номери кімнат у ній інші, тому вибирайте пари саме в цьому етапі списку. Для <code>rno3_sat</code> сторінка не має даних.</li>
         <li>Результат кожної пари є в журналі <code>sotn.log</code>, рядки <code>[stitch]</code>. Пара, яка не проходить перевірку, лишається двома звичайними кімнатами.</li>
       </ol>
@@ -215,12 +215,12 @@ const rank = (s, p) => 2 - tiny(s.rooms[p.a]) - tiny(s.rooms[p.b]);
 // the other pairs the game can merge that share a room with p: only one of them merges
 const rivals = (s, p) => s.pairs.filter((x) => x !== p && good(x) && (x.a === p.a || x.a === p.b || x.b === p.a || x.b === p.b));
 
-// the pairs room_stitch = 2 merges: by group, then in the order of the room table (the order of the data)
+// the pairs room_stitch = 2 merges (room_stitch.c ArtWhy: only a seamless picture): by group, then in the order of the room table (the order of the data)
 function autoPairs(s) {
   const used = new Set(), out = [];
   for (let k = 0; k < 3; k++) {
     for (const p of s.pairs) {
-      if (p.cls !== "ok" || rank(s, p) !== k || used.has(p.a) || used.has(p.b)) continue;
+      if (p.cls !== "ok" || p.art !== "SEAMLESS" || rank(s, p) !== k || used.has(p.a) || used.has(p.b)) continue;
       used.add(p.a);
       used.add(p.b);
       out.push(p);
@@ -411,8 +411,8 @@ function renderDetail(s, lost) {
   if (p.art) row("Малюнок на межі", ART[p.art] || p.art);
   if (p.builtin) row("Вбудована пара ★", "Гра зшиває її в режимі «Список» і без файлу. Зніміть вибір, щоб вимкнути.");
   row("Розмір кімнат", rank(s, p) === 0 ? "1×1 + 1×1: обидві кімнати займають одну клітинку. Режим «Авто» бере такі пари першими."
-    : rank(s, p) === 1 ? "1×1 + довга кімната. Режим «Авто» бере такі пари другими." : "Обидві кімнати довші за одну клітинку. Режим «Авто» бере такі пари останніми.");
-  if (good(p)) row("Режим «Авто»", autoPairs(s).includes(p) ? "зшиває цю пару" : p.cls === "boss" ? "зшиває після перемоги над босом, якщо кімнати ще вільні" : "не зшиває: кімнату забирає суперник");
+    : rank(s, p) === 1 ? "1×1 + довга кімната. Режим «Авто» бере такі пари другими." : "Обидві кімнати довші за одну клітинку. Режим «Авто» бере таку пару, лише коли одна з них завширшки в один екран.");
+  if (good(p)) row("Режим «Авто»", autoPairs(s).includes(p) ? "зшиває цю пару" : p.art !== "SEAMLESS" ? "не зшиває: малюнок не переходить у сусідню кімнату" : p.cls === "boss" ? "зшиває після перемоги над босом, якщо кімнати ще вільні" : "не зшиває: кімнату забирає суперник");
   const riv = good(p) ? rivals(s, p) : [];
   if (riv.length) {
     el("p", null, d, "Суперники. Ці пари ділять кімнату з цією парою. Гра зшиває лише одну з них. Виберіть, яку:");
@@ -469,7 +469,7 @@ $("reset").onclick = () => {
   if (confirm("Скинути весь вибір? Лишаться тільки вбудовані пари.")) { state = new Map(); extra = []; sel = null; persist(); render(); }
 };
 $("auto").onclick = () => {
-  if (!confirm("Замінити весь вибір парами режиму «Авто»? Спершу 1×1 + 1×1, потім 1×1 + довга кімната, потім решта.")) return;
+  if (!confirm("Замінити весь вибір парами режиму «Авто»? Це пари з безшовним малюнком: спершу 1×1 + 1×1, потім 1×1 + довга кімната, потім решта.")) return;
   state = new Map();
   extra = [];
   let n = 0;
