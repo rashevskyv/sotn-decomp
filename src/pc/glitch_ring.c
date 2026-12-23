@@ -634,6 +634,7 @@ static void CheckFeedback(void) {
     }
     const Uint16* got = (const Uint16*)pack_map[0];
     int wrong = 0;
+    bool retried = false;
     for (int pass = 0; pass < 2; pass++) {
         Uint8* p = pixels;
         for (int i = 0; i < W * H; i++, p += 4) {
@@ -660,6 +661,7 @@ static void CheckFeedback(void) {
                 break;
             }
             SDL_Delay(2); // nouveau: the GPU cache goes out after the fence
+            retried = true;
         }
         wrong += bad;
     }
@@ -669,7 +671,8 @@ static void CheckFeedback(void) {
         g_RingFeedback = false;
         feedback_broken = true;
     } else {
-        snprintf(feedback_check, sizeof(feedback_check), "ok");
+        snprintf(feedback_check, sizeof(feedback_check), "ok%s",
+                 retried ? " after a retry" : "");
     }
 }
 
