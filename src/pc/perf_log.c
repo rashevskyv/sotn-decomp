@@ -591,6 +591,19 @@ static void LogClose(void) {
 
 static void Add(
     PerfStats* s, const double* v, const PsyzPresentTimes* p, double target) {
+    unsigned samples = 0;
+    for (int i = 0; i < PSYZ_GPU_PASSES; i++) {
+        if (p->gpu_n[i]) {
+            double ms = p->gpu_us[i] / 1000.0;
+            s->gpu_sum[i] += ms;
+            s->gpu_n[i] += p->gpu_n[i];
+            samples += p->gpu_n[i];
+            s->gpu_max[i] = SDL_max(s->gpu_max[i], ms / p->gpu_n[i]);
+        }
+    }
+    if (p->gpu_timer == 2 && samples) {
+        return; // a serial sample waits for the GPU: no normal frame time
+    }
     s->frames++;
     s->presents += p->presents;
     s->late += v[M_FRAME] > target * LATE_PERIODS;
@@ -599,14 +612,6 @@ static void Add(
     for (int i = 0; i < METRICS; i++) {
         s->sum[i] += v[i];
         s->max[i] = SDL_max(s->max[i], v[i]);
-    }
-    for (int i = 0; i < PSYZ_GPU_PASSES; i++) {
-        if (p->gpu_n[i]) {
-            double ms = p->gpu_us[i] / 1000.0;
-            s->gpu_sum[i] += ms;
-            s->gpu_n[i] += p->gpu_n[i];
-            s->gpu_max[i] = SDL_max(s->gpu_max[i], ms / p->gpu_n[i]);
-        }
     }
     s->hist[SDL_min((int)(v[M_FRAME] * 1000 / BIN_US), BINS - 1)]++;
     s->work_hist[SDL_clamp((int)(v[M_WORK] * 1000 / BIN_US), 0, BINS - 1)]++;
@@ -857,7 +862,8 @@ void PerfLog_BenchOpen(const char* path, const char* header) {
     }
     BenchPrint("v%s %s | gpu timer: %s | ms; gpu avg/max (samples), -: not "
                "measured | late: over %.1f periods; over: work+finish (wf) "
-               "over %.2f ms; headroom: %.2f - wf p99 | first: worst of the "
+               "over %.2f ms; headroom: %.2f - wf p99 (fin 0: CPU only, "
+               "add the gpu columns) | first: worst of the "
                "first %d frames, left out elsewhere | long: frames over %d ms, "
                "left out, and the longest\n",
                SOTN_VERSION, ModeName(), TimerNote(), LATE_PERIODS, OVER_MS,
