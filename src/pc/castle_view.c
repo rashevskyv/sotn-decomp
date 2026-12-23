@@ -580,7 +580,10 @@ bool CastleView_Label(int* i, int* stage, int* x, int* y, unsigned char rgb[3]) 
 
 // ---- drawing: coloured and textured quads ------------------------------------
 
-static GLuint mapProgram, quadProgram, vao, vbo, cellTex, shapeTex, fbo, fboTex;
+static GLuint mapProgram, quadProgram, vao, vbo, cellTex, shapeTex, fbo, fboTex,
+    roomsFbo, roomsTex;
+enum { U_K, U_S, U_T, U_PX, U_LOOK, U_CASTLE, U_BACK, U_OFF, UNIFORMS };
+static GLint mapAt[UNIFORMS]; // of the map shader
 
 typedef struct {
     float x, y, u, v, r, g, b, a;
@@ -1024,7 +1027,7 @@ static const char mapVertex[] =
 static const char mapFragment[] =
     "uniform sampler2D uMask,uCell,uArt;\n"
     "uniform bool uBack;\n"
-    "uniform ivec2 uOff,uSize;\n"
+    "uniform ivec2 uOff;\n"
     "uniform int uK,uS,uT,uPx,uLook,uCastle;\n"
     "out vec4 o;\n"
     "struct Cell{int c;float d;int bits;ivec2 at;};\n"
@@ -1058,8 +1061,7 @@ static const char mapFragment[] =
     "vec3 rgb(int h){return vec3(float((h>>16)&255),float((h>>8)&255),"
     "float(h&255))/255.;}\n"
     "void main(){\n"
-    " ivec2 s=ivec2(int(gl_FragCoord.x),uSize.y-1-int(gl_FragCoord.y));\n"
-    " ivec2 p=s+uOff;\n"
+    " ivec2 p=ivec2(gl_FragCoord.xy)+uOff;\n" // the map pixel
     " Cell m=cell(p);\n"
     " int st=m.bits&3;\n"
     " bool space=isFree(m),fr=space&&st>0;\n"
@@ -1214,6 +1216,11 @@ static void Setup(void) {
     SetInt("uMask", 0);
     SetInt("uCell", 1);
     SetInt("uArt", 2);
+    static const char* const names[UNIFORMS] = {
+        "uK", "uS", "uT", "uPx", "uLook", "uCastle", "uBack", "uOff"};
+    for (int i = 0; i < UNIFORMS; i++) {
+        mapAt[i] = glGetUniformLocation(mapProgram, names[i]);
+    }
     glUseProgram(quadProgram); // its picture is unit 0
     glGenVertexArrays(1, &vao);
     glGenBuffers(1, &vbo);
@@ -1233,6 +1240,8 @@ static void Setup(void) {
                  GL_UNSIGNED_BYTE, NULL);
     glGenTextures(1, &fboTex);
     glGenFramebuffers(1, &fbo);
+    glGenTextures(1, &roomsTex);
+    glGenFramebuffers(1, &roomsFbo);
 }
 
 // A secret passage is a door only when its castle flag is set, as on the
@@ -1252,8 +1261,8 @@ static void SecretPassages(void) {
     }
 }
 
-// what the shader knows of each cell (mapFragment)
-static void SendCells(void) {
+// what the shader knows of each cell (mapFragment); true: it changed
+static bool SendCells(void) {
     static u8 now[128][64][4], sent[128][64][4];
     static u8 way[LEN(map.rooms) + 1];
     const int hx = (int)HeroX(), hy = (int)HeroY();
@@ -1294,40 +1303,111 @@ static void SendCells(void) {
     }
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, cellTex);
-    if (memcmp(now, sent, sizeof(now))) {
-        memcpy(sent, now, sizeof(now));
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 64, 128, GL_RGBA,
-                        GL_UNSIGNED_BYTE, now);
+    if (!memcmp(now, sent, sizeof(now))) {
+        return false;
     }
+    memcpy(sent, now, sizeof(now));
+    glTexSubImage2D(
+        GL_TEXTURE_2D, 0, 0, 0, 64, 128, GL_RGBA, GL_UNSIGNED_BYTE, now);
+    return true;
 }
 
 static int LineUnit(void) { return px ? 1 : MAX(1, (H + 540) / 1080); }
 
-static void DrawRooms(int size, int ox, int oy) {
+// The rooms layer depends on the map pixel only, not on the screen or the time.
+// So it is kept in roomsTex, W x H, the map pixel p at floor-mod(p, size): a
+// scroll draws only what comes into view, a still map draws nothing.
+static struct {
+    int w, h, size, thick, unit, look, castle, backed;
+    GLuint mask, tiles;
+} roomsKey;                // what roomsTex shows
+static int roomsX, roomsY; // the map pixel at the top left of it
+
+static int FloorMod(int a, int n) { return (a % n + n) % n; }
+
+// draws these map pixels, at most a screen, into roomsTex: split where it wraps
+static void RoomsRect(int x, int y, int w, int h) {
+    for (int j = 0, rows; j < h; j += rows) {
+        const int ty = FloorMod(y + j, H);
+        rows = MIN(h - j, H - ty);
+        for (int i = 0, cols; i < w; i += cols) {
+            const int tx = FloorMod(x + i, W);
+            cols = MIN(w - i, W - tx);
+            glScissor(tx, ty, cols, rows);
+            glUniform2i(mapAt[U_OFF], x + i - tx, y + j - ty);
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+        }
+    }
+}
+
+// lays the rooms over the picture in `target`; the batch is empty
+static void DrawRooms(int size, int ox, int oy, GLuint target) {
     const int step = MIN(size, 64);
     const int thick =
         px ? (size < 32 ? 1 : 2)
            : (size < 12 ? 1 : size < 48 ? 2 : size < 128 ? 3 : 4) * LineUnit();
-    glUseProgram(mapProgram);
-    SendCells();
-    if (Tiled()) {
-        glActiveTexture(GL_TEXTURE2);
-        glBindTexture(
-            GL_TEXTURE_2D, Get("tiles_%d_%d", castle, TileTexels())->tex);
-    }
+    const bool cells = SendCells();
+    __typeof__(roomsKey) key = {
+        W, H, size, thick, px ? 1 : 2 * LineUnit(), look, castle, Backed(),
+        Get("mask_%d_%d", castle, step)->tex,
+        Tiled() ? Get("tiles_%d_%d", castle, TileTexels())->tex : 0};
+    const int dx = ox - roomsX, dy = oy - roomsY;
+    const bool all = cells || memcmp(&key, &roomsKey, sizeof(key)) ||
+                     abs(dx) >= W || abs(dy) >= H;
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, Get("mask_%d_%d", castle, step)->tex);
-    SetInt("uK", size / step);
-    SetInt("uS", size);
-    SetInt("uT", thick);
-    SetInt("uPx", px ? 1 : 2 * LineUnit());
-    SetInt("uLook", look);
-    SetInt("uCastle", castle);
-    SetInt("uBack", Backed());
-    glUniform2i(glGetUniformLocation(mapProgram, "uOff"), ox, oy);
-    glUniform2i(glGetUniformLocation(mapProgram, "uSize"), W, H);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
-    glUseProgram(quadProgram);
+    if (all || dx || dy) {
+        if (key.w != roomsKey.w || key.h != roomsKey.h) {
+            glBindTexture(GL_TEXTURE_2D, roomsTex);
+            glTexParameteri(
+                GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            glTexParameteri(
+                GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, W, H, 0, GL_RGBA,
+                         GL_UNSIGNED_BYTE, NULL);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, roomsFbo);
+            glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                                   GL_TEXTURE_2D, roomsTex, 0);
+        }
+        if (Tiled()) {
+            glActiveTexture(GL_TEXTURE2);
+            glBindTexture(GL_TEXTURE_2D, key.tiles);
+            glActiveTexture(GL_TEXTURE0);
+        }
+        glBindTexture(GL_TEXTURE_2D, key.mask);
+        glUseProgram(mapProgram);
+        glUniform1i(mapAt[U_K], size / step);
+        glUniform1i(mapAt[U_S], size);
+        glUniform1i(mapAt[U_T], thick);
+        glUniform1i(mapAt[U_PX], key.unit);
+        glUniform1i(mapAt[U_LOOK], look);
+        glUniform1i(mapAt[U_CASTLE], castle);
+        glUniform1i(mapAt[U_BACK], key.backed);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, roomsFbo);
+        glViewport(0, 0, W, H);
+        glDisable(GL_BLEND); // it overwrites
+        glEnable(GL_SCISSOR_TEST);
+        if (all) {
+            RoomsRect(ox, oy, W, H);
+        } else { // the new columns, then the new rows beside them
+            if (dx) {
+                RoomsRect(dx > 0 ? roomsX + W : ox, oy, abs(dx), H);
+            }
+            if (dy) {
+                RoomsRect(MAX(ox, roomsX), dy > 0 ? roomsY + H : oy,
+                          W - abs(dx), abs(dy));
+            }
+        }
+        glDisable(GL_SCISSOR_TEST);
+        glEnable(GL_BLEND);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, target);
+        glUseProgram(quadProgram);
+    }
+    roomsKey = key;
+    roomsX = ox;
+    roomsY = oy;
+    const float u = (float)FloorMod(ox, W) / W, v = (float)FloorMod(oy, H) / H;
+    Tint(1, 1, 1, 1);
+    Quad(roomsTex, 0, 0, W, H, u, v, u + 1, v + 1);
 }
 
 // ---- marks -------------------------------------------------------------------
@@ -1476,7 +1556,7 @@ static void Paint(GLuint window) {
         Bats(t, size, ox, oy);
     }
     Flush();
-    DrawRooms(size, ox, oy);
+    DrawRooms(size, ox, oy, fbo);
     DrawMarks(t, size, ox, oy);
     Flush();
 
@@ -1559,7 +1639,7 @@ static void Underlay(int w, int h) {
         return;
     }
     GLint program, array, buffer, active, texture[3], draw, view[4], blend[6];
-    GLint align, length, unpack;
+    GLint align, length, unpack, box[4];
     GLboolean on[LEN(flags)];
     glGetIntegerv(GL_CURRENT_PROGRAM, &program);
     glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &array);
@@ -1567,6 +1647,7 @@ static void Underlay(int w, int h) {
     glGetIntegerv(GL_ACTIVE_TEXTURE, &active);
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw);
     glGetIntegerv(GL_VIEWPORT, view);
+    glGetIntegerv(GL_SCISSOR_BOX, box);
     glGetIntegerv(GL_BLEND_SRC_RGB, &blend[0]);
     glGetIntegerv(GL_BLEND_DST_RGB, &blend[1]);
     glGetIntegerv(GL_BLEND_SRC_ALPHA, &blend[2]);
@@ -1616,6 +1697,7 @@ static void Underlay(int w, int h) {
     glBindBuffer(GL_ARRAY_BUFFER, buffer);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, draw);
     glViewport(view[0], view[1], view[2], view[3]);
+    glScissor(box[0], box[1], box[2], box[3]);
     glBlendFuncSeparate(blend[0], blend[1], blend[2], blend[3]);
     glBlendEquationSeparate(blend[4], blend[5]);
     glPixelStorei(GL_UNPACK_ALIGNMENT, align);
