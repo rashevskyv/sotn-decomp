@@ -1312,6 +1312,8 @@ static void SecretPassages(void) {
     }
 }
 
+static uint64_t known[64]; // the known cells by row, a bit a cell
+
 // what the shader knows of each cell (mapFragment); true: it changed
 static bool SendCells(void) {
     static u8 now[128][64][4], sent[128][64][4];
@@ -1358,6 +1360,10 @@ static bool SendCells(void) {
         return false;
     }
     memcpy(sent, now, sizeof(now));
+    memset(known, 0, sizeof(known));
+    for (int i = 0; i < 64 * 64; i++) {
+        known[i / 64] |= (uint64_t)((now[i / 64][i % 64][3] & 3) != 0) << i % 64;
+    }
     glTexSubImage2D(
         GL_TEXTURE_2D, 0, 0, 0, 64, 128, GL_RGBA, GL_UNSIGNED_BYTE, now);
     return true;
@@ -1376,8 +1382,9 @@ static int roomsX, roomsY; // the map pixel at the top left of it
 
 static int FloorMod(int a, int n) { return (a % n + n) % n; }
 
-// draws these map pixels, at most a screen, into roomsTex: split where it wraps
-static void RoomsRect(int x, int y, int w, int h) {
+// draws these map pixels, at most a screen, into roomsTex: split where it
+// wraps. With a colour it only fills them
+static void RoomsRect(int x, int y, int w, int h, const float* fill) {
     for (int j = 0, rows; j < h; j += rows) {
         const int ty = FloorMod(y + j, H);
         rows = MIN(h - j, H - ty);
@@ -1385,9 +1392,60 @@ static void RoomsRect(int x, int y, int w, int h) {
             const int tx = FloorMod(x + i, W);
             cols = MIN(w - i, W - tx);
             glScissor(tx, ty, cols, rows);
-            glUniform2i(mapAt[U_OFF], x + i - tx, y + j - ty);
-            glDrawArrays(GL_TRIANGLES, 0, 3);
+            if (fill) {
+                glClearBufferfv(GL_COLOR, 0, fill);
+            } else {
+                glUniform2i(mapAt[U_OFF], x + i - tx, y + j - ty);
+                glDrawArrays(GL_TRIANGLES, 0, 3);
+            }
         }
+    }
+}
+
+// The same picture, cheaper: no pixel further than thick + 1 from a known cell
+// gets anything but the one colour of the look, so only those go to the shader.
+// Parchment paints the whole castle
+static void Rooms(int x, int y, int w, int h, int size, int thick) {
+    static const float ink[4] = {7 / 255.f, 8 / 255.f, 12 / 255.f, 1};
+    static const float night[4] = {5 / 255.f, 5 / 255.f, 9 / 255.f, 1};
+    static const float clear[4];
+    if (look == CASTLE_MAP_PARCHMENT) {
+        RoomsRect(x, y, w, h, NULL);
+        return;
+    }
+    RoomsRect(x, y, w, h,
+              look == CASTLE_MAP_INK ? ink : Backed() ? clear : night);
+    // bands of map rows, each with one set of cells: a row of cells alone, and
+    // the strip where it meets the next, which has both
+    const int grow = thick + 1;
+    uint64_t cells = 0;
+    int top = 0, bottom = 0;
+    for (int i = 0; i <= 129; i++) {
+        const int r = i / 2;
+        const uint64_t above = r ? known[r - 1] : 0;
+        const uint64_t at = r < 64 ? known[r] : 0;
+        const uint64_t next = i > 128 ? 0 : i & 1 ? at : above | at;
+        const int start = r * size + (i & 1 ? grow : -grow);
+        const int end = i & 1 ? (r + 1) * size - grow : r * size + grow;
+        if (next == cells && start <= bottom) {
+            bottom = MAX(bottom, end);
+            continue;
+        }
+        const int y0 = MAX(top, y), y1 = MIN(bottom, y + h);
+        for (int a = 0, b; y0 < y1 && a < 64; a = b + 1) { // its runs
+            for (; a < 64 && !(cells >> a & 1); a++) {
+            }
+            for (b = a; b < 64 && cells >> b & 1; b++) {
+            }
+            const int x0 = MAX(a * size - grow, x);
+            const int x1 = MIN(b * size + grow, x + w);
+            if (a < b && x0 < x1) {
+                RoomsRect(x0, y0, x1 - x0, y1 - y0, NULL);
+            }
+        }
+        cells = next;
+        top = start;
+        bottom = end;
     }
 }
 
@@ -1463,14 +1521,14 @@ static void DrawRooms(int size, int ox, int oy, GLuint target) {
         glDisable(GL_BLEND); // it overwrites
         glEnable(GL_SCISSOR_TEST);
         if (all) {
-            RoomsRect(ox, oy, W, H);
+            Rooms(ox, oy, W, H, size, thick);
         } else { // the new columns, then the new rows beside them
             if (dx) {
-                RoomsRect(dx > 0 ? roomsX + W : ox, oy, abs(dx), H);
+                Rooms(dx > 0 ? roomsX + W : ox, oy, abs(dx), H, size, thick);
             }
             if (dy) {
-                RoomsRect(MAX(ox, roomsX), dy > 0 ? roomsY + H : oy,
-                          W - abs(dx), abs(dy));
+                Rooms(MAX(ox, roomsX), dy > 0 ? roomsY + H : oy, W - abs(dx),
+                      abs(dy), size, thick);
             }
         }
         glDisable(GL_SCISSOR_TEST);
