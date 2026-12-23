@@ -18,6 +18,7 @@
 void SwitchNx_InitAppletEvents(void);
 bool SwitchLog_Open(FILE* stream, const char* path); // switch_log.c
 void SwitchLog_Async(void);
+void SaturnSfx_Close(void); // saturn_sfx.c
 void SwitchNx_InitHomeSave(void);
 bool SwitchNx_TakeAudioResume(void);
 bool CdSoundCommandQueueEmpty(void);
@@ -103,6 +104,7 @@ static void Switch_ResumeCreditsAudio(void) {
     const bool wasPaused = Psyz_AudioIsPaused();
     // The Switch audio driver keeps its audren queue across sleep. Reopen it
     // while keeping the emulated SPU and the current CD filter and volume.
+    SaturnSfx_Close(); // it would keep the old device open
     Psyz_AudioDestroy();
 
     u_char position[8];
