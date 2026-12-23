@@ -225,6 +225,19 @@ static int steps[10], stepCount, zoom;
 static float viewX, viewY, goX, goY; // the cell in the middle, and where it goes
 static int U = 1, W, H; // the picture is W x H, a pixel of it U window pixels
 
+// A zoom step draws the whole rooms layer. That is too much for one frame, so
+// the old view stays while the layer of the new one is drawn in parts
+static struct {
+    bool on;
+    int zoom;
+    float x, y, goX, goY; // the view it goes to
+    int presses, px, py;  // the zoom presses that came meanwhile
+} next;
+enum { ZOOM_PARTS = 3 };
+static bool spare; // there is a second layer to draw it in
+
+static bool Paints(void);
+
 static void Steps(void) {
     static const u8 whole[] = {4,  5,  6,  7,  8,  10, 12, 14, 15,
                                16, 18, 20, 24, 28, 32, 40, 48, 64};
@@ -284,8 +297,12 @@ static void Jump(void) {
     viewY = goY;
 }
 
-static int OffsetX(void) { return (int)floorf(viewX * Size() - W * .5f + .5f); }
-static int OffsetY(void) { return (int)floorf(viewY * Size() - H * .5f + .5f); }
+// the map pixel at the left or the top of a view
+static int Offset(float view, int size, int extent) {
+    return (int)floorf(view * size - extent * .5f + .5f);
+}
+static int OffsetX(void) { return Offset(viewX, Size(), W); }
+static int OffsetY(void) { return Offset(viewY, Size(), H); }
 
 static float HeroX(void) { return g_Tilemap.left + g_PlayerX / 256.f; }
 static float HeroY(void) { return g_Tilemap.top + g_PlayerY / 256.f; }
@@ -296,6 +313,7 @@ static const MapHint* SelectedPin(void) {
 }
 
 void CastleView_Open(void) {
+    next.on = false;
     if (castle) {
         zoom = 0;
         goX = 32;
@@ -305,10 +323,20 @@ void CastleView_Open(void) {
 }
 
 void CastleView_Zoom(int direction, int x, int y) {
+    if (next.on) { // not lost: it follows the step in work
+        next.presses = SDL_clamp(next.zoom + next.presses + direction, 0,
+                                 stepCount - 1) -
+                       next.zoom;
+        next.px = x;
+        next.py = y;
+        return;
+    }
     const int z = SDL_clamp(zoom + direction, 0, stepCount - 1);
     if (z == zoom) {
         return;
     }
+    const int from = zoom;
+    const float vx = viewX, vy = viewY, gx = goX, gy = goY;
     if (x >= 0) { // the place under the pointer stays there
         float ax, ay, bx, by;
         CastleView_CellAt(x, y, &ax, &ay);
@@ -333,11 +361,27 @@ void CastleView_Zoom(int direction, int x, int y) {
     }
     zoom = z;
     Jump();
+    if (spare && Paints()) { // the map is on screen: not in one frame
+        next.on = true;
+        next.zoom = zoom;
+        next.x = next.goX = viewX;
+        next.y = next.goY = viewY;
+        next.presses = 0;
+        zoom = from;
+        viewX = vx;
+        viewY = vy;
+        goX = gx;
+        goY = gy;
+    }
 }
 
 void CastleView_Pan(float dx, float dy) {
     if (dx == 0 && dy == 0) {
         return; // the way to a followed cell goes on
+    }
+    if (next.on) { // the view in work moves by the same cells
+        next.x = next.goX = next.x - dx / (Size() * U);
+        next.y = next.goY = next.y - dy / (Size() * U);
     }
     goX = viewX - dx / (Size() * U);
     goY = viewY - dy / (Size() * U);
@@ -353,6 +397,8 @@ void CastleView_Follow(float cx, float cy) {
         goX = cx;
         goY = cy;
         Clamp();
+        next.goX = cx;
+        next.goY = cy;
     }
 }
 
@@ -386,6 +432,8 @@ static int TileTexels(void) {
 #endif
 }
 
+static void Commit(void);
+
 static void Plan(void) {
     static int seen[5];
     look = g_CastleMapLook;
@@ -397,6 +445,8 @@ static void Plan(void) {
         return;
     }
     memcpy(seen, now, sizeof(seen));
+    next.presses = 0; // the steps may change
+    Commit();
     const int before = castle;
     castle = now[0];
     px = now[1];
@@ -442,6 +492,7 @@ static void Plan(void) {
 }
 
 static void Underlay(int w, int h);
+static bool Covers(int w, int h);
 
 // A run that hashes its frames (psyz PSYZ_FRAME_HASH) must give the same
 // frames each time: no decoder thread, a clock that counts frames.
@@ -458,6 +509,7 @@ void CastleView_OnFrame(void) {
     if (!hooked) {
         hooked = true;
         Psyz_UnderlayCB(Underlay);
+        Psyz_UnderlayCoversCB(Covers);
     }
     if (g_GameState != Game_Play && g_CastleMapLook) {
         return; // keep the files between two games
@@ -581,6 +633,35 @@ bool CastleView_Label(int* i, int* stage, int* x, int* y, unsigned char rgb[3]) 
 // ---- drawing: coloured and textured quads ------------------------------------
 
 static GLuint mapProgram, quadProgram, vao, vbo, cellTex, shapeTex, fbo, fboTex;
+typedef struct {
+    int w, h, size, thick, unit, look, castle, backed, cells, sheet;
+    GLuint mask, tiles;
+} RoomsKey;
+typedef struct {
+    GLuint tex, fbo;
+    RoomsKey key; // what it shows
+    int x, y;     // the map pixel at the top left of it
+    int rows;     // the rows from there that are drawn
+} Layer;
+static Layer layers[2], *front = &layers[0], *back = &layers[1];
+static int cells; // counts the changes of cellTex
+enum {
+    U_K,
+    U_S,
+    U_T,
+    U_PX,
+    U_LOOK,
+    U_CASTLE,
+    U_BACK,
+    U_OFF,
+    U_KS,
+    U_NEAR,
+    U_INV,
+    U_LOD,
+    UNIFORMS
+};
+static GLint mapAt[UNIFORMS]; // of the map shader
+static GLint quadSize;        // uSize of the quad program
 
 typedef struct {
     float x, y, u, v, r, g, b, a;
@@ -1024,8 +1105,12 @@ static const char mapVertex[] =
 static const char mapFragment[] =
     "uniform sampler2D uMask,uCell,uArt;\n"
     "uniform bool uBack;\n"
-    "uniform ivec2 uOff,uSize;\n"
-    "uniform int uK,uS,uT,uPx,uLook,uCastle;\n"
+    "uniform ivec2 uOff;\n"
+    "uniform int uK,uS,uT,uPx,uLook,uCastle,uKs,uNear;\n"
+    // no divisions by a uniform, the GPU has none: uKs is log2(uK), uInv is
+    // 1/uS, 1/uPx and 1/(3*uPx), uLod the mip level of uArt and its margin
+    "uniform vec4 uInv;\n"
+    "uniform vec2 uLod;\n"
     "out vec4 o;\n"
     "struct Cell{int c;float d;int bits;ivec2 at;};\n"
     // the ground outside: rooms under it that are not known give no hint
@@ -1034,10 +1119,10 @@ static const char mapFragment[] =
     "Cell cell(ivec2 p){\n"
     " Cell k=Cell(0,99.,0,ivec2(0));\n"
     " if(p.x<0||p.y<0||p.x>=64*uS||p.y>=64*uS)return k;\n"
-    " int m=int(texelFetch(uMask,p/uK,0).r*255.+.5);\n"
-    " k.c=m&7;k.d=float((m>>3)*uK);k.at=p/uS;\n"
+    " int m=int(texelFetch(uMask,p>>uKs,0).r*255.+.5);\n"
+    " k.c=m&7;k.d=float((m>>3)*uK);k.at=ivec2((vec2(p)+.5)*uInv.x);\n"
     " k.bits=int(texelFetch(uCell,k.at,0).a*255.+.5);\n"
-    " ivec2 e=uS-1-p%uS;\n"
+    " ivec2 e=uS-1-(p-k.at*uS);\n"
     " if(((k.bits&64)!=0&&e.x<uT)||((k.bits&128)!=0&&e.y<uT))"
     "{k.c=min(k.c,1);k.d=float(uK);}\n"
     " return k;}\n"
@@ -1051,15 +1136,16 @@ static const char mapFragment[] =
     " int f=int(texelFetch(uCell,min(a,b),0).a*255.+.5);\n"
     " return (f&(d.x==1?16:32))!=0;}\n"
     "const int B[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);\n"
-    "float bay(ivec2 p){p/=uPx;return (float(B[(p.x&3)+4*(p.y&3)])+.5)/16.;}\n"
+    "float bay(ivec2 p){"
+    "p=ivec2(floor((vec2(p)+.5)*uInv.y));return "
+    "(float(B[(p.x&3)+4*(p.y&3)])+.5)/16.;}\n"
     "float hash(ivec2 p){uint h=uint(p.x)*374761393u+uint(p.y)*668265263u;"
     "h=(h^(h>>13u))*1274126177u;return float((h^(h>>16u))&1023u)/1023.;}\n"
     "vec3 up(vec3 c,float f){return mix(c,vec3(1.),f);}\n"
     "vec3 rgb(int h){return vec3(float((h>>16)&255),float((h>>8)&255),"
     "float(h&255))/255.;}\n"
     "void main(){\n"
-    " ivec2 s=ivec2(int(gl_FragCoord.x),uSize.y-1-int(gl_FragCoord.y));\n"
-    " ivec2 p=s+uOff;\n"
+    " ivec2 p=ivec2(gl_FragCoord.xy)+uOff;\n" // the map pixel
     " Cell m=cell(p);\n"
     " int st=m.bits&3;\n"
     " bool space=isFree(m),fr=space&&st>0;\n"
@@ -1070,12 +1156,22 @@ static const char mapFragment[] =
     " if(!space){if(m.d-float(uK)<=float(uT))R=uT;}\n"
     " else if(st<2){ivec2 r=p-m.at*uS,e=min(r,uS-1-r);"
     "if(min(e.x,e.y)<=uT)R=uT+1;}\n"
-    " if(R>0)for(int y=-R;y<=R;y++)for(int x=-R;x<=R;x++){\n"
+    // the cell is free before it is read; a pixel R or more inside its own cell
+    // sees that cell only, so the first free one is the answer
+    " if(R>0){ivec2 r=p-m.at*uS,e=min(r,uS-1-r);"
+    "bool one=min(e.x,e.y)>=R&&m.d<99.;\n"
+    " if(!one||(m.bits&3)!=0)for(int y=-R;y<=R;y++){"
+    "for(int x=-R;x<=R;x++){\n"
     "  if(x*x+y*y>R*R+1||(x==0&&y==0))continue;\n"
+    "  if(one){ivec2 n=p+ivec2(x,y),w=uS-1-(n-m.at*uS);\n" // as cell()
+    "   if(((m.bits&64)!=0&&w.x<uT)||((m.bits&128)!=0&&w.y<uT))continue;\n"
+    "   int f=int(texelFetch(uMask,n>>uKs,0).r*255.+.5)&7;\n"
+    "   if(f>=2&&f<=5){L=m;break;}continue;}\n"
     "  Cell q=cell(p+ivec2(x,y));\n"
     "  int a=q.bits&3,b=L.bits&3;\n"
     "  if(!isFree(q)||a==0||(space&&!isOpen(m.at,q.at)))continue;\n"
     "  if(a>b||(a==b&&(q.bits&4)!=0))L=q;}\n"
+    "  if(one&&L.bits!=0)break;}}\n"
     " int Ls=L.bits&3;\n"
     " bool way=space&&st<2&&Ls==2,line=!space&&Ls>0;\n"
     " ivec2 who=fr?m.at:L.at;\n"
@@ -1084,8 +1180,9 @@ static const char mapFragment[] =
     " bool left=((fr?m.bits:L.bits)&8)!=0,known=(fr?st:Ls)==1,"
     "cur=(L.bits&4)!=0;\n"
     // a second tone along the walls
-    " bool near=fr&&m.d<=float(max(uT+1,uS/10));\n"
-    " int dl=3*uPx;bool dash=((p.x/dl+p.y/dl)&1)==0;\n"
+    " bool near=fr&&m.d<=float(uNear);\n"
+    " ivec2 dv=ivec2((vec2(p)+.5)*uInv.z);"
+    "bool dash=((dv.x+dv.y)&1)==0;\n"
     " bool far=uS<=6,water=m.c==3,plat=m.c==4||m.c==5;\n"
     " float b=bay(p);\n"
     " vec3 c=vec3(-1.);float solid=1.;\n" // c.r < 0: the background shows
@@ -1095,8 +1192,8 @@ static const char mapFragment[] =
     "  vec4 J=texelFetch(uCell,m.at+ivec2(0,64),0);\n"
     "  int n=int(J.r*255.+.5)+256*int(J.g*255.+.5);\n"
     "  vec2 z=vec2(textureSize(uArt,0));\n"
-    "  float T=z.x/32.,l=max(0.,log2(T/float(uS))),e=.5*exp2(ceil(l));\n"
-    "  vec2 r=clamp((vec2(p-m.at*uS)+.5)*T/float(uS),e,T-e);\n"
+    "  float T=z.x/32.,l=uLod.x,e=uLod.y;\n"
+    "  vec2 r=clamp((vec2(p-m.at*uS)+.5)*(T*uInv.x),e,T-e);\n"
     "  if(n<65535)t=textureLod(uArt,(r+vec2(float(n%32),float(n/32))*T)/z,l);}\n"
     " float lum=dot(t.rgb,vec3(.3,.59,.11))+(b-.5)*.05;\n"
     " int tone=lum>I.a?2:lum>I.b?1:0;\n"
@@ -1207,6 +1304,35 @@ static void SetInt(const char* name, int value) { // of the map shader
     glUniform1i(glGetUniformLocation(mapProgram, name), value);
 }
 
+// a pass of one pixel with each program: the Switch driver compiles at the
+// first draw
+static void WarmUp(void) {
+    glBindTexture(GL_TEXTURE_2D, front->tex); // Resize gives it its size
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA,
+                 GL_UNSIGNED_BYTE, NULL);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, front->fbo);
+    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                           GL_TEXTURE_2D, front->tex, 0);
+    glViewport(0, 0, 1, 1);
+    for (int i = 2; i >= 0; i--) { // any whole texture: ends on unit 0
+        glActiveTexture(GL_TEXTURE0 + i);
+        glBindTexture(GL_TEXTURE_2D, cellTex);
+    }
+    glUseProgram(mapProgram);
+    glUniform1i(mapAt[U_K], 1); // the shader divides by these
+    glUniform1i(mapAt[U_S], 1);
+    glUniform1i(mapAt[U_PX], 1);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glUseProgram(quadProgram);
+    glUniform2f(quadSize, 1, 1);
+    glEnable(GL_BLEND);
+    glBlendEquation(GL_FUNC_ADD);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    Tint(1, 1, 1, 1);
+    Fill(0, 0, 1, 1);
+    Flush();
+}
+
 static void Setup(void) {
     mapProgram = Program(mapVertex, mapFragment);
     quadProgram = Program(quadVertex, quadFragment);
@@ -1214,7 +1340,14 @@ static void Setup(void) {
     SetInt("uMask", 0);
     SetInt("uCell", 1);
     SetInt("uArt", 2);
+    static const char* const names[UNIFORMS] = {
+        "uK",    "uS",   "uT",  "uPx",   "uLook", "uCastle",
+        "uBack", "uOff", "uKs", "uNear", "uInv",  "uLod"};
+    for (int i = 0; i < UNIFORMS; i++) {
+        mapAt[i] = glGetUniformLocation(mapProgram, names[i]);
+    }
     glUseProgram(quadProgram); // its picture is unit 0
+    quadSize = glGetUniformLocation(quadProgram, "uSize");
     glGenVertexArrays(1, &vao);
     glGenBuffers(1, &vbo);
     glBindVertexArray(vao);
@@ -1233,6 +1366,13 @@ static void Setup(void) {
                  GL_UNSIGNED_BYTE, NULL);
     glGenTextures(1, &fboTex);
     glGenFramebuffers(1, &fbo);
+    for (int i = 0; i < 2; i++) {
+        glGenTextures(1, &layers[i].tex);
+        glGenFramebuffers(1, &layers[i].fbo);
+    }
+    if (!broken) {
+        WarmUp();
+    }
 }
 
 // A secret passage is a door only when its castle flag is set, as on the
@@ -1252,7 +1392,9 @@ static void SecretPassages(void) {
     }
 }
 
-// what the shader knows of each cell (mapFragment)
+static uint64_t known[64]; // the known cells by row, a bit a cell
+
+// what the shader knows of each cell (mapFragment), into cellTex on unit 1
 static void SendCells(void) {
     static u8 now[128][64][4], sent[128][64][4];
     static u8 way[LEN(map.rooms) + 1];
@@ -1294,40 +1436,276 @@ static void SendCells(void) {
     }
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, cellTex);
-    if (memcmp(now, sent, sizeof(now))) {
-        memcpy(sent, now, sizeof(now));
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 64, 128, GL_RGBA,
-                        GL_UNSIGNED_BYTE, now);
+    if (!memcmp(now, sent, sizeof(now))) {
+        return;
     }
+    memcpy(sent, now, sizeof(now));
+    cells++;
+    memset(known, 0, sizeof(known));
+    for (int i = 0; i < 64 * 64; i++) {
+        known[i / 64] |=
+            (uint64_t)((now[i / 64][i % 64][3] & 3) != 0) << i % 64;
+    }
+    glTexSubImage2D(
+        GL_TEXTURE_2D, 0, 0, 0, 64, 128, GL_RGBA, GL_UNSIGNED_BYTE, now);
 }
 
 static int LineUnit(void) { return px ? 1 : MAX(1, (H + 540) / 1080); }
 
-static void DrawRooms(int size, int ox, int oy) {
-    const int step = MIN(size, 64);
-    const int thick =
+// The rooms layer depends on the map pixel only, not on the screen or the time.
+// So it is kept in a Layer, W x H, the map pixel p at floor-mod(p, size): a
+// scroll draws only what comes into view, a still map draws nothing.
+static int FloorMod(int a, int n) { return (a % n + n) % n; }
+
+// draws these map pixels, at most a screen, into a layer: split where it
+// wraps. With a colour it only fills them
+static void RoomsRect(int x, int y, int w, int h, const float* fill) {
+    for (int j = 0, rows; j < h; j += rows) {
+        const int ty = FloorMod(y + j, H);
+        rows = MIN(h - j, H - ty);
+        for (int i = 0, cols; i < w; i += cols) {
+            const int tx = FloorMod(x + i, W);
+            cols = MIN(w - i, W - tx);
+            glScissor(tx, ty, cols, rows);
+            if (fill) {
+                glClearBufferfv(GL_COLOR, 0, fill);
+            } else {
+                glUniform2i(mapAt[U_OFF], x + i - tx, y + j - ty);
+                glDrawArrays(GL_TRIANGLES, 0, 3);
+            }
+        }
+    }
+}
+
+// The same picture, cheaper: no pixel further than thick + 1 from a known cell
+// gets anything but the one colour of the look, so only those go to the shader.
+// Parchment paints the whole castle
+static void Rooms(int x, int y, int w, int h, int size, int thick) {
+    static const float ink[4] = {7 / 255.f, 8 / 255.f, 12 / 255.f, 1};
+    static const float night[4] = {5 / 255.f, 5 / 255.f, 9 / 255.f, 1};
+    static const float clear[4];
+    if (look == CASTLE_MAP_PARCHMENT) {
+        RoomsRect(x, y, w, h, NULL);
+        return;
+    }
+    RoomsRect(x, y, w, h,
+              look == CASTLE_MAP_INK ? ink : Backed() ? clear : night);
+    // bands of map rows, each with one set of cells: a row of cells alone, and
+    // the strip where it meets the next, which has both
+    const int grow = thick + 1;
+    uint64_t cells = 0;
+    int top = 0, bottom = 0;
+    for (int i = 0; i <= 129; i++) {
+        const int r = i / 2;
+        const uint64_t above = r ? known[r - 1] : 0;
+        const uint64_t at = r < 64 ? known[r] : 0;
+        const uint64_t next = i > 128 ? 0 : i & 1 ? at : above | at;
+        const int start = r * size + (i & 1 ? grow : -grow);
+        const int end = i & 1 ? (r + 1) * size - grow : r * size + grow;
+        if (next == cells && start <= bottom) {
+            bottom = MAX(bottom, end);
+            continue;
+        }
+        const int y0 = MAX(top, y), y1 = MIN(bottom, y + h);
+        for (int a = 0, b; y0 < y1 && a < 64; a = b + 1) { // its runs
+            for (; a < 64 && !(cells >> a & 1); a++) {
+            }
+            for (b = a; b < 64 && cells >> b & 1; b++) {
+            }
+            const int x0 = MAX(a * size - grow, x);
+            const int x1 = MIN(b * size + grow, x + w);
+            if (a < b && x0 < x1) {
+                RoomsRect(x0, y0, x1 - x0, y1 - y0, NULL);
+            }
+        }
+        cells = next;
+        top = start;
+        bottom = end;
+    }
+}
+
+// gives a texture the size of the picture, as the colour of target
+static bool Allocate(GLuint texture, GLuint target) {
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, W, H, 0, GL_RGBA,
+                 GL_UNSIGNED_BYTE, NULL);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, target);
+    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                           GL_TEXTURE_2D, texture, 0);
+    return glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) ==
+           GL_FRAMEBUFFER_COMPLETE;
+}
+
+// the window-size textures, ahead of the first painted frame
+static int texW, texH;
+
+static void Resize(void) {
+    texW = W;
+    texH = H;
+    front->key.w = back->key.w = 0; // nothing is in them
+    glActiveTexture(GL_TEXTURE0);
+    if (!Allocate(fboTex, fbo) || !Allocate(front->tex, front->fbo)) {
+        broken = true; // the classic map stays
+    }
+    spare = Allocate(back->tex, back->fbo); // else a zoom is one frame
+}
+
+static RoomsKey KeyOf(int size) {
+    const File* mask = Get("mask_%d_%d", castle, MIN(size, 64));
+    const File* tiles =
+        Tiled() ? Get("tiles_%d_%d", castle, TileTexels()) : NULL;
+    const RoomsKey key = {
+        W,
+        H,
+        size,
         px ? (size < 32 ? 1 : 2)
-           : (size < 12 ? 1 : size < 48 ? 2 : size < 128 ? 3 : 4) * LineUnit();
-    glUseProgram(mapProgram);
-    SendCells();
-    if (Tiled()) {
+           : (size < 12 ? 1 : size < 48 ? 2 : size < 128 ? 3 : 4) * LineUnit(),
+        px ? 1 : 2 * LineUnit(),
+        look,
+        castle,
+        Backed(),
+        cells,
+        tiles ? tiles->w : 0,
+        mask->tex,
+        tiles ? tiles->tex : 0};
+    return key;
+}
+
+// the map program draws into the layer what its key says
+static void Aim(const Layer* l) {
+    const RoomsKey* k = &l->key;
+    const int step = MIN(k->size, 64);
+    if (k->tiles) {
         glActiveTexture(GL_TEXTURE2);
-        glBindTexture(
-            GL_TEXTURE_2D, Get("tiles_%d_%d", castle, TileTexels())->tex);
+        glBindTexture(GL_TEXTURE_2D, k->tiles);
     }
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, Get("mask_%d_%d", castle, step)->tex);
-    SetInt("uK", size / step);
-    SetInt("uS", size);
-    SetInt("uT", thick);
-    SetInt("uPx", px ? 1 : 2 * LineUnit());
-    SetInt("uLook", look);
-    SetInt("uCastle", castle);
-    SetInt("uBack", Backed());
-    glUniform2i(glGetUniformLocation(mapProgram, "uOff"), ox, oy);
-    glUniform2i(glGetUniformLocation(mapProgram, "uSize"), W, H);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glBindTexture(GL_TEXTURE_2D, k->mask);
+    glUseProgram(mapProgram);
+    glUniform1i(mapAt[U_K], k->size / step);
+    glUniform1i(mapAt[U_S], k->size);
+    glUniform1i(mapAt[U_T], k->thick);
+    glUniform1i(mapAt[U_PX], k->unit);
+    glUniform1i(mapAt[U_LOOK], k->look);
+    glUniform1i(mapAt[U_CASTLE], k->castle);
+    glUniform1i(mapAt[U_BACK], k->backed);
+    glUniform1i(mapAt[U_KS], k->size / step == 4 ? 2 : k->size / step == 2);
+    glUniform1i(mapAt[U_NEAR], MAX(k->thick + 1, k->size / 10));
+    glUniform4f(
+        mapAt[U_INV], 1.f / k->size, 1.f / k->unit, 1.f / (3 * k->unit), 0);
+    if (k->tiles) { // 32 room pictures across the sheet
+        const float level = MAX(0, log2f(k->sheet / 32.f / k->size));
+        glUniform2f(mapAt[U_LOD], level, .5f * exp2f(ceilf(level)));
+    }
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, l->fbo);
+    glViewport(0, 0, W, H);
+    glDisable(GL_BLEND); // it overwrites
+    glEnable(GL_SCISSOR_TEST);
+}
+
+// back to the quads, into target
+static void Aimed(GLuint target) {
+    glDisable(GL_SCISSOR_TEST);
+    glEnable(GL_BLEND);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, target);
     glUseProgram(quadProgram);
+}
+
+// draws rows of the layer that are still missing, at most 1/parts of it. A
+// layer that shows something else starts again, its top left at ox, oy
+static void Build(
+    Layer* l, int size, int ox, int oy, int parts, GLuint target) {
+    const RoomsKey key = KeyOf(size);
+    if (memcmp(&key, &l->key, sizeof(key))) {
+        l->key = key;
+        l->x = ox;
+        l->y = oy;
+        l->rows = 0;
+    }
+    const int rows = MIN(H - l->rows, (H + parts - 1) / parts);
+    if (rows > 0) {
+        Aim(l);
+        Rooms(l->x, l->y + l->rows, W, rows, size, l->key.thick);
+        Aimed(target);
+        l->rows += rows;
+    }
+}
+
+// lays the rooms over the picture in `target`; the batch is empty
+static void DrawRooms(int size, int ox, int oy, GLuint target) {
+    if (abs(ox - front->x) >= W || abs(oy - front->y) >= H) {
+        front->key.w = 0; // nothing of it stays
+    }
+    Build(front, size, ox, oy, 1, target);
+    const int dx = ox - front->x, dy = oy - front->y;
+    if (dx || dy) { // the new columns, then the new rows beside them
+        Aim(front);
+        if (dx) {
+            Rooms(dx > 0 ? front->x + W : ox, oy, abs(dx), H, size,
+                  front->key.thick);
+        }
+        if (dy) {
+            Rooms(MAX(ox, front->x), dy > 0 ? front->y + H : oy, W - abs(dx),
+                  abs(dy), size, front->key.thick);
+        }
+        Aimed(target);
+        front->x = ox;
+        front->y = oy;
+    }
+    const float u = (float)FloorMod(ox, W) / W, v = (float)FloorMod(oy, H) / H;
+    glActiveTexture(GL_TEXTURE0);
+    Tint(1, 1, 1, 1);
+    Quad(front->tex, 0, 0, W, H, u, v, u + 1, v + 1);
+}
+
+// the zoom step in work takes effect, then the presses that waited for it
+static void Commit(void) {
+    if (!next.on) {
+        return;
+    }
+    next.on = false;
+    Layer* l = front;
+    front = back;
+    back = l;
+    // the next step draws all of its layer in parts: the old picture may be far
+    back->key.w = 0;
+    zoom = next.zoom;
+    goX = next.x;
+    goY = next.y;
+    Jump();
+    goX = next.goX;
+    goY = next.goY;
+    Clamp();
+    if (next.presses) {
+        const int presses = next.presses;
+        next.presses = 0;
+        CastleView_Zoom(presses, next.px, next.py);
+    }
+}
+
+// A part of the zoom step in work, after each painted frame. The step takes
+// effect before the last part, which the next present draws like any missing
+// rows: so the game lays out its next labels at the new zoom
+static void Zooming(GLuint target) {
+    if (next.on) {
+        const int size = steps[next.zoom];
+        Build(back, size, Offset(next.x, size, W), Offset(next.y, size, H),
+              ZOOM_PARTS, target);
+        if (back->rows >= H - (H + ZOOM_PARTS - 1) / ZOOM_PARTS) {
+            Commit();
+        }
+    }
+}
+
+// The frames of the hint picture show no map yet: half of the layer is drawn in
+// each, so that the first painted frame has it
+static void Ahead(GLuint target) {
+    glBindVertexArray(vao);
+    SendCells();
+    glActiveTexture(GL_TEXTURE0);
+    Build(front, Size(), OffsetX(), OffsetY(), 2, target);
 }
 
 // ---- marks -------------------------------------------------------------------
@@ -1436,7 +1814,6 @@ static void DrawMarks(double t, int size, int ox, int oy) {
 // ---- the frame ---------------------------------------------------------------
 
 static void Paint(GLuint window) {
-    static int fboW, fboH;
     static unsigned painted;
     const double t = HashRun() ? painted++ / 60. : SDL_GetTicks() / 1000.;
     glActiveTexture(GL_TEXTURE0);
@@ -1447,20 +1824,10 @@ static void Paint(GLuint window) {
     glBlendEquation(GL_FUNC_ADD);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo);
-    if (fboW != W || fboH != H) {
-        fboW = W;
-        fboH = H;
-        glBindTexture(GL_TEXTURE_2D, fboTex);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, W, H, 0, GL_RGBA,
-                     GL_UNSIGNED_BYTE, NULL);
-        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                               GL_TEXTURE_2D, fboTex, 0);
-    }
-    const GLint uSize = glGetUniformLocation(quadProgram, "uSize");
     glViewport(0, 0, W, H);
-    glUniform2f(uSize, W, H);
+    glUniform2f(quadSize, W, H);
+    SendCells();
+    glActiveTexture(GL_TEXTURE0);
 
     viewX += (goX - viewX) * .2f;
     viewY += (goY - viewY) * .2f;
@@ -1476,16 +1843,17 @@ static void Paint(GLuint window) {
         Bats(t, size, ox, oy);
     }
     Flush();
-    DrawRooms(size, ox, oy);
+    DrawRooms(size, ox, oy, fbo);
     DrawMarks(t, size, ox, oy);
     Flush();
 
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, window);
     glViewport(0, 0, winW, winH);
-    glUniform2f(uSize, winW, winH);
+    glUniform2f(quadSize, winW, winH);
     Tint(1, 1, 1, MIN(FullMap_Opacity(), 0x40) / 64.f);
     Quad(fboTex, 0, 0, W * U, H * U, 0, 1, 1, 0);
     Flush();
+    Zooming(window);
 }
 
 // a part of a decoded file goes to the GPU: UPLOAD_BYTES a frame
@@ -1527,6 +1895,19 @@ static void Upload(File* f) {
     }
 }
 
+// the map screen paints the window in this present; no map on the picture for
+// a hint
+static bool Paints(void) {
+    return CastleView_On() && FullMap_Opacity() > 0 && !MapHints_Quiet();
+}
+
+// psyz asks before it draws the game picture: true when the map hides all of
+// it. The sky (or black) fills the whole picture with alpha 1
+static bool Covers(int w, int h) {
+    return mapProgram && Paints() && FullMap_Opacity() >= 0x40 &&
+           W * U >= w && H * U >= h; // false in the frame of a window resize
+}
+
 // Psyz owns the context: everything goes back as it was.
 static void Underlay(int w, int h) {
     static const GLenum flags[] = {GL_BLEND, GL_SCISSOR_TEST, GL_DEPTH_TEST,
@@ -1552,14 +1933,20 @@ static void Underlay(int w, int h) {
             upload = f;
         }
     }
-    // no map on the picture for a hint
-    const bool paint =
-        CastleView_On() && FullMap_Opacity() > 0 && !MapHints_Quiet();
-    if (!upload && !paint) {
+    const bool paint = Paints();
+    const bool ahead = CastleView_On() && MapHints_Quiet();
+    if (!paint) {
+        Commit(); // no map on screen: a zoom step needs no parts
+    }
+    // the programs are built with the first present of the game, not when the
+    // map opens
+    const bool setup = !mapProgram && CastleView_HasFiles();
+    const bool resize = W && !broken && (texW != W || texH != H);
+    if (!setup && !upload && !paint && !ahead && !(resize && mapProgram)) {
         return;
     }
     GLint program, array, buffer, active, texture[3], draw, view[4], blend[6];
-    GLint align, length, unpack;
+    GLint align, length, unpack, box[4];
     GLboolean on[LEN(flags)];
     glGetIntegerv(GL_CURRENT_PROGRAM, &program);
     glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &array);
@@ -1567,6 +1954,7 @@ static void Underlay(int w, int h) {
     glGetIntegerv(GL_ACTIVE_TEXTURE, &active);
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw);
     glGetIntegerv(GL_VIEWPORT, view);
+    glGetIntegerv(GL_SCISSOR_BOX, box);
     glGetIntegerv(GL_BLEND_SRC_RGB, &blend[0]);
     glGetIntegerv(GL_BLEND_DST_RGB, &blend[1]);
     glGetIntegerv(GL_BLEND_SRC_ALPHA, &blend[2]);
@@ -1588,15 +1976,20 @@ static void Underlay(int w, int h) {
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
 
-    if (!mapProgram) { // with the first file, not when the map opens
+    if (setup) {
         glActiveTexture(GL_TEXTURE0);
         Setup();
     }
     if (upload) {
         Upload(upload);
     }
+    if (resize && mapProgram && !broken) {
+        Resize();
+    }
     if (paint && !broken) {
         Paint(draw);
+    } else if (ahead && !broken) {
+        Ahead(draw);
     }
 
     for (int i = 0; i < LEN(texture); i++) {
@@ -1616,6 +2009,7 @@ static void Underlay(int w, int h) {
     glBindBuffer(GL_ARRAY_BUFFER, buffer);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, draw);
     glViewport(view[0], view[1], view[2], view[3]);
+    glScissor(box[0], box[1], box[2], box[3]);
     glBlendFuncSeparate(blend[0], blend[1], blend[2], blend[3]);
     glBlendEquationSeparate(blend[4], blend[5]);
     glPixelStorei(GL_UNPACK_ALIGNMENT, align);
