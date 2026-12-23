@@ -4,19 +4,21 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
-static FILE* SlowOpen(const char* path);
-#define INI_WRITE_OPEN(path) SlowOpen(path)
+static void SlowCard(FILE* file);
+#define INI_STEP(file) SlowCard(file)
 #include "ini_writer.c"
 
 static int s_Opens;
 static char s_File[] = "/tmp/ini_writer_test.ini";
 
-static FILE* SlowOpen(const char* path) {
-    s_Opens++; // one writer at a time; read after a flush
-    usleep(20000);
-    return fopen(path, "w");
+static void SlowCard(FILE* file) {
+    if (file) {
+        s_Opens++; // one writer at a time; read after a flush
+    }
+    usleep(4000); // open, close and remove of a slow card
 }
 
 static void Put(const char* path, int n) {
@@ -32,14 +34,61 @@ static void Expect(const char* want) {
     assert(!strcmp(got, want));
 }
 
-static void CheckExit(void) { // runs after the writer's own atexit
+static void CheckExit(void) { // at exit
     Expect("value = 1000\n");
     remove(s_File);
     puts("ok");
 }
 
+// The process ends 0-16 ms after a save: a power off (wait 0) or the crash
+// handler (IniWriter_CrashWait). The next load must give the old or the new.
+static void Crashes(int runs, int wait) {
+    int old = 0, new = 0, recovered = 0;
+    for (int run = 0; run < runs; run++) {
+        FILE* file = fopen(s_File, "w");
+        fputs("value = old\n", file);
+        fclose(file);
+        const int us = rand() % 16001;
+        const pid_t child = fork();
+        if (!child) {
+            Put(s_File, 7);
+            usleep(us);
+            if (wait) {
+                IniWriter_CrashWait(200);
+            }
+            _exit(0);
+        }
+        assert(child > 0 && waitpid(child, NULL, 0) == child);
+        recovered += access(s_File, F_OK) != 0;
+        IniWriter_Recover(s_File);
+        char got[64] = "";
+        file = fopen(s_File, "r");
+        assert(file && fread(got, 1, sizeof(got) - 1, file)); // never missing
+        fclose(file);
+        if (!strcmp(got, "value = old\n")) {
+            old++;
+        } else {
+            assert(!strcmp(got, "value = 7\n"));
+            new ++;
+        }
+    }
+    printf("%s: %d runs, %d old, %d new (%d of them from .new), 0 other\n",
+           wait ? "crash handler" : "power off", runs, old, new, recovered);
+    fflush(stdout); // a fork (TSan) must not print it again
+    // a disk busy for over 200 ms keeps the old file: rare
+    assert(!wait || new >= runs * 9 / 10);
+}
+
 int main(void) {
-    alarm(20);
+    alarm(120);
+    // first: fork before the first thread of this process. TSan forks slowly.
+#ifdef __SANITIZE_THREAD__
+    const int runs = 50;
+#else
+    const int runs = 1000;
+#endif
+    Crashes(runs, 0);
+    Crashes(runs / 2, 1);
     atexit(CheckExit);
     IniWriter_Flush(); // before the first save: returns
     for (int i = 0; i < 1000; i++) {
@@ -52,6 +101,10 @@ int main(void) {
     IniWriter_Flush();
     Put("/no/such/dir/x", 2);
     IniWriter_Flush();
-    Put(s_File, 1000); // no flush: the atexit of the writer waits
+    Put(s_File, 999);
+    IniWriter_Stop(); // writes what waits, joins the thread
+    Expect("value = 999\n");
+    Put(s_File, 1000); // after the stop: written by the caller
+    Expect("value = 1000\n");
     return 0;
 }

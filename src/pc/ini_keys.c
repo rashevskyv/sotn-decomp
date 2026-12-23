@@ -538,6 +538,19 @@ void PortIni_Flush(void) {
 #endif
 }
 
+void PortIni_Shutdown(void) {
+#ifdef INI_ON_A_THREAD
+    IniWriter_Stop();
+#endif
+}
+
+// the crash handler: a write that runs gets 200 ms
+void PortIni_CrashWait(void) {
+#ifdef INI_ON_A_THREAD
+    IniWriter_CrashWait(200);
+#endif
+}
+
 void PortIni_Save(void) {
 #ifdef INI_ON_A_THREAD
     char* text = NULL;
@@ -566,11 +579,15 @@ void PortIni_Save(void) {
 #endif
         WriteKey(file, key);
     }
-    fclose(file);
 #ifdef INI_ON_A_THREAD
-    if (text) {
+    if (!fclose(file) && text) {
         IniWriter_Put(ini_path, text, length);
+    } else { // the old file stays
+        fprintf(stderr, "[ini] no memory for %s, not saved\n", ini_path);
+        free(text);
     }
+#else
+    fclose(file);
 #endif
 }
 
@@ -578,6 +595,9 @@ void PortIni_Load(const char* path) {
     char line[1024]; // shader_params holds up to 900 characters
     int default_balance_set;
     PortIni_Flush();
+#ifdef INI_ON_A_THREAD
+    IniWriter_Recover(path);
+#endif
     FILE* file = fopen(path, "r");
     const int missing = file == NULL;
 
