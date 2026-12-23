@@ -584,7 +584,7 @@ bool CastleView_Label(int* i, int* stage, int* x, int* y, unsigned char rgb[3]) 
 
 static GLuint mapProgram, quadProgram, vao, vbo, cellTex, shapeTex, fbo, fboTex,
     roomsFbo, roomsTex;
-enum { U_K, U_S, U_T, U_PX, U_LOOK, U_CASTLE, U_BACK, U_OFF, UNIFORMS };
+enum { U_K, U_S, U_T, U_PX, U_LOOK, U_CASTLE, U_BACK, U_OFF, U_KS, U_NEAR, U_INV, U_LOD, UNIFORMS };
 static GLint mapAt[UNIFORMS]; // of the map shader
 static GLint quadSize;        // uSize of the quad program
 
@@ -1031,7 +1031,11 @@ static const char mapFragment[] =
     "uniform sampler2D uMask,uCell,uArt;\n"
     "uniform bool uBack;\n"
     "uniform ivec2 uOff;\n"
-    "uniform int uK,uS,uT,uPx,uLook,uCastle;\n"
+    "uniform int uK,uS,uT,uPx,uLook,uCastle,uKs,uNear;\n"
+    // no divisions by a uniform, the GPU has none: uKs is log2(uK), uInv is
+    // 1/uS, 1/uPx and 1/(3*uPx), uLod the mip level of uArt and its margin
+    "uniform vec4 uInv;\n"
+    "uniform vec2 uLod;\n"
     "out vec4 o;\n"
     "struct Cell{int c;float d;int bits;ivec2 at;};\n"
     // the ground outside: rooms under it that are not known give no hint
@@ -1040,10 +1044,10 @@ static const char mapFragment[] =
     "Cell cell(ivec2 p){\n"
     " Cell k=Cell(0,99.,0,ivec2(0));\n"
     " if(p.x<0||p.y<0||p.x>=64*uS||p.y>=64*uS)return k;\n"
-    " int m=int(texelFetch(uMask,p/uK,0).r*255.+.5);\n"
-    " k.c=m&7;k.d=float((m>>3)*uK);k.at=p/uS;\n"
+    " int m=int(texelFetch(uMask,p>>uKs,0).r*255.+.5);\n"
+    " k.c=m&7;k.d=float((m>>3)*uK);k.at=ivec2((vec2(p)+.5)*uInv.x);\n"
     " k.bits=int(texelFetch(uCell,k.at,0).a*255.+.5);\n"
-    " ivec2 e=uS-1-p%uS;\n"
+    " ivec2 e=uS-1-(p-k.at*uS);\n"
     " if(((k.bits&64)!=0&&e.x<uT)||((k.bits&128)!=0&&e.y<uT))"
     "{k.c=min(k.c,1);k.d=float(uK);}\n"
     " return k;}\n"
@@ -1057,7 +1061,8 @@ static const char mapFragment[] =
     " int f=int(texelFetch(uCell,min(a,b),0).a*255.+.5);\n"
     " return (f&(d.x==1?16:32))!=0;}\n"
     "const int B[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);\n"
-    "float bay(ivec2 p){p/=uPx;return (float(B[(p.x&3)+4*(p.y&3)])+.5)/16.;}\n"
+    "float bay(ivec2 p){"
+    "p=ivec2(floor((vec2(p)+.5)*uInv.y));return (float(B[(p.x&3)+4*(p.y&3)])+.5)/16.;}\n"
     "float hash(ivec2 p){uint h=uint(p.x)*374761393u+uint(p.y)*668265263u;"
     "h=(h^(h>>13u))*1274126177u;return float((h^(h>>16u))&1023u)/1023.;}\n"
     "vec3 up(vec3 c,float f){return mix(c,vec3(1.),f);}\n"
@@ -1075,12 +1080,20 @@ static const char mapFragment[] =
     " if(!space){if(m.d-float(uK)<=float(uT))R=uT;}\n"
     " else if(st<2){ivec2 r=p-m.at*uS,e=min(r,uS-1-r);"
     "if(min(e.x,e.y)<=uT)R=uT+1;}\n"
-    " if(R>0)for(int y=-R;y<=R;y++)for(int x=-R;x<=R;x++){\n"
+    // the cell is free before it is read; a pixel R or more inside its own cell
+    // sees that cell only, so the first free one is the answer
+    " if(R>0){ivec2 r=p-m.at*uS,e=min(r,uS-1-r);"
+    "bool one=min(e.x,e.y)>=R&&m.d<99.;\n"
+    " if(!one||(m.bits&3)!=0)for(int y=-R;y<=R;y++){"
+    "for(int x=-R;x<=R;x++){\n"
     "  if(x*x+y*y>R*R+1||(x==0&&y==0))continue;\n"
+    "  if(one){int f=int(texelFetch(uMask,(p+ivec2(x,y))>>uKs,0).r*255.+.5)&7;\n"
+    "   if(f>=2&&f<=5){L=m;break;}continue;}\n"
     "  Cell q=cell(p+ivec2(x,y));\n"
     "  int a=q.bits&3,b=L.bits&3;\n"
     "  if(!isFree(q)||a==0||(space&&!isOpen(m.at,q.at)))continue;\n"
     "  if(a>b||(a==b&&(q.bits&4)!=0))L=q;}\n"
+    "  if(one&&L.bits!=0)break;}}\n"
     " int Ls=L.bits&3;\n"
     " bool way=space&&st<2&&Ls==2,line=!space&&Ls>0;\n"
     " ivec2 who=fr?m.at:L.at;\n"
@@ -1089,8 +1102,9 @@ static const char mapFragment[] =
     " bool left=((fr?m.bits:L.bits)&8)!=0,known=(fr?st:Ls)==1,"
     "cur=(L.bits&4)!=0;\n"
     // a second tone along the walls
-    " bool near=fr&&m.d<=float(max(uT+1,uS/10));\n"
-    " int dl=3*uPx;bool dash=((p.x/dl+p.y/dl)&1)==0;\n"
+    " bool near=fr&&m.d<=float(uNear);\n"
+    " ivec2 dv=ivec2((vec2(p)+.5)*uInv.z);"
+    "bool dash=((dv.x+dv.y)&1)==0;\n"
     " bool far=uS<=6,water=m.c==3,plat=m.c==4||m.c==5;\n"
     " float b=bay(p);\n"
     " vec3 c=vec3(-1.);float solid=1.;\n" // c.r < 0: the background shows
@@ -1100,8 +1114,8 @@ static const char mapFragment[] =
     "  vec4 J=texelFetch(uCell,m.at+ivec2(0,64),0);\n"
     "  int n=int(J.r*255.+.5)+256*int(J.g*255.+.5);\n"
     "  vec2 z=vec2(textureSize(uArt,0));\n"
-    "  float T=z.x/32.,l=max(0.,log2(T/float(uS))),e=.5*exp2(ceil(l));\n"
-    "  vec2 r=clamp((vec2(p-m.at*uS)+.5)*T/float(uS),e,T-e);\n"
+    "  float T=z.x/32.,l=uLod.x,e=uLod.y;\n"
+    "  vec2 r=clamp((vec2(p-m.at*uS)+.5)*(T*uInv.x),e,T-e);\n"
     "  if(n<65535)t=textureLod(uArt,(r+vec2(float(n%32),float(n/32))*T)/z,l);}\n"
     " float lum=dot(t.rgb,vec3(.3,.59,.11))+(b-.5)*.05;\n"
     " int tone=lum>I.a?2:lum>I.b?1:0;\n"
@@ -1249,7 +1263,8 @@ static void Setup(void) {
     SetInt("uCell", 1);
     SetInt("uArt", 2);
     static const char* const names[UNIFORMS] = {
-        "uK", "uS", "uT", "uPx", "uLook", "uCastle", "uBack", "uOff"};
+        "uK",    "uS",   "uT",  "uPx",   "uLook", "uCastle",
+        "uBack", "uOff", "uKs", "uNear", "uInv",  "uLod"};
     for (int i = 0; i < UNIFORMS; i++) {
         mapAt[i] = glGetUniformLocation(mapProgram, names[i]);
     }
@@ -1410,10 +1425,12 @@ static void DrawRooms(int size, int ox, int oy, GLuint target) {
         px ? (size < 32 ? 1 : 2)
            : (size < 12 ? 1 : size < 48 ? 2 : size < 128 ? 3 : 4) * LineUnit();
     const bool cells = SendCells();
+    const File* tiles =
+        Tiled() ? Get("tiles_%d_%d", castle, TileTexels()) : NULL;
     __typeof__(roomsKey) key = {
         W, H, size, thick, px ? 1 : 2 * LineUnit(), look, castle, Backed(),
         Get("mask_%d_%d", castle, step)->tex,
-        Tiled() ? Get("tiles_%d_%d", castle, TileTexels())->tex : 0};
+        tiles ? tiles->tex : 0};
     const int dx = ox - roomsX, dy = oy - roomsY;
     const bool all = cells || memcmp(&key, &roomsKey, sizeof(key)) ||
                      abs(dx) >= W || abs(dy) >= H;
@@ -1433,6 +1450,14 @@ static void DrawRooms(int size, int ox, int oy, GLuint target) {
         glUniform1i(mapAt[U_LOOK], look);
         glUniform1i(mapAt[U_CASTLE], castle);
         glUniform1i(mapAt[U_BACK], key.backed);
+        glUniform1i(mapAt[U_KS], size / step == 4 ? 2 : size / step == 2);
+        glUniform1i(mapAt[U_NEAR], MAX(thick + 1, size / 10));
+        glUniform4f(
+            mapAt[U_INV], 1.f / size, 1.f / key.unit, 1.f / (3 * key.unit), 0);
+        if (Tiled()) { // 32 room pictures across the sheet
+            const float level = MAX(0, log2f(tiles->w / 32.f / size));
+            glUniform2f(mapAt[U_LOD], level, .5f * exp2f(ceilf(level)));
+        }
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, roomsFbo);
         glViewport(0, 0, W, H);
         glDisable(GL_BLEND); // it overwrites
