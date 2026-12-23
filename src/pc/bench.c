@@ -33,7 +33,7 @@ static const struct {
     // NO3 5 and 6 as one room: merged with room_stitch 1 and 2
     {"stitch", WALK, STAGE_NO3, 5, 10, 39},
     // two big enemies hold the hero in room 11: no walk into room 12
-    {"corridor", WALK, STAGE_NP3, 11, 20, 39, HEAVY | TIMED},
+    {"corridor", WALK, STAGE_NP3, 11, 20, 39, OTHERS | HEAVY | TIMED},
     {"garden", WALK, STAGE_ID_SATURN_15, 0, 6, 45, OTHERS | HEAVY | TIMED},
     {"map", MAP, 0, 0, 0, 0, OTHERS | HEAVY | TIMED},
     {"prison", WALK, STAGE_ID_SATURN_16, 0, 34, 35},
@@ -54,11 +54,12 @@ static const struct {
     // what explains the cost: with the timers
     {"off", 0, 1, 1, TIMED},
     {"geom", 5, 1, 1, TIMED},
-    // gl_finish 0: the CPU and the GPU overlap
-    {"scanlines", 1, 0, 0, OTHERS},
-    {"lcd", 2, 0, 0, OTHERS},
-    {"zfast", 3, 0, 0, OTHERS},
-    {"easymode", 4, 0, 0, OTHERS},
+    // the other shaders in the heaviest scenes
+    {"scanlines", 1, 1, 0, OTHERS},
+    {"lcd", 2, 1, 0, OTHERS},
+    {"zfast", 3, 1, 0, OTHERS},
+    {"easymode", 4, 1, 0, OTHERS},
+    // gl_finish 0: the CPU and the GPU overlap (read fps and late)
     {"geom", 5, 0, 0, HEAVY},
     {NULL, -1, 0, 0, HEAVY}, // the player's shader
 };
@@ -113,13 +114,12 @@ static int Skip(int s) {
 }
 
 static int InMatrix(int v, int s) {
-    const int set = variants[v].set, own = old.shader;
+    const int set = variants[v].set;
     if (Skip(s) || (set && !(scenes[s].sets & set))) {
         return 0;
     }
-    // the player's shader: not when a row of this scene has it already
-    return variants[v].shader ||
-           !(own == 5 || (own >= 1 && own <= 4 && scenes[s].sets & OTHERS));
+    // the player's shader: geom has its row already
+    return variants[v].shader || old.shader != 5;
 }
 
 static const char* ShaderName(void) {
@@ -182,11 +182,11 @@ static void SetVideo(int shader, int finish) {
 static void End(const char* why) {
     char name[64];
     stopped = why != NULL;
-    snprintf(name, sizeof(name), why ? "stopped: %s" : "title", why);
+    snprintf(name, sizeof(name), why ? "stopped: %s" : "reset", why);
     PerfLog_BenchSection(NULL);
     PerfLog_BenchGpuTimers(false);
     PerfLog_BenchSection(name);
-    SetVideo(old.shader, old.finish);
+    SetVideo(0, 1); // title and file select; Finish puts the player's back
     g_Cheat.invincible = old.invincible;
     g_Cheat.items = old.items;
     g_CastleMapLook = old.look;
@@ -199,6 +199,7 @@ static void End(const char* why) {
 // the pad is the player's again; the report closes with the "Done" text
 static void Finish(int frames) {
     state = OFF;
+    SetVideo(old.shader, old.finish);
     g_IniLocked = 0;
     done_timer = frames;
 }
@@ -359,6 +360,7 @@ int Bench_Pad(u16* pad) {
                 Finish(600);
             } else {
                 seg = 0;
+                PerfLog_BenchSection("title");
                 Go(TITLE);
             }
         } else {
@@ -435,6 +437,9 @@ int Bench_Pad(u16* pad) {
             Section(" enter");
             srand(1); // the same enemies in every variant (game_handlers.c)
             g_randomNext = 0x4D2;
+            // the fight in the corridor, for any save: the reset drops this
+            g_CastleFlags[SLO_GAI_DEFEATED] = 0;
+            g_CastleFlags[SLO_GAI_RETREATED] = 0;
             why = Cheat_Warp(scenes[scene].stage, scenes[scene].room,
                              scenes[scene].cx, scenes[scene].cy);
             if (why) {
