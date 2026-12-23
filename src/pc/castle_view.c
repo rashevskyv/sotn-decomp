@@ -228,7 +228,7 @@ static int U = 1, W, H; // the picture is W x H, a pixel of it U window pixels
 // A zoom step draws the whole rooms layer. That is too much for one frame, so
 // the old view stays while the layer of the new one is drawn in parts
 static struct {
-    bool on;
+    bool on, fresh; // fresh: nothing of its layer is drawn yet
     int zoom;
     float x, y, goX, goY; // the view it goes to
     int presses, px, py;  // the zoom presses that came meanwhile
@@ -362,7 +362,7 @@ void CastleView_Zoom(int direction, int x, int y) {
     zoom = z;
     Jump();
     if (spare && Paints()) { // the map is on screen: not in one frame
-        next.on = true;
+        next.on = next.fresh = true;
         next.zoom = zoom;
         next.x = next.goX = viewX;
         next.y = next.goY = viewY;
@@ -1319,7 +1319,7 @@ static void WarmUp(void) {
         glBindTexture(GL_TEXTURE_2D, cellTex);
     }
     glUseProgram(mapProgram);
-    glUniform1i(mapAt[U_K], 1); // the shader divides by these
+    glUniform1i(mapAt[U_K], 1);
     glUniform1i(mapAt[U_S], 1);
     glUniform1i(mapAt[U_PX], 1);
     glDrawArrays(GL_TRIANGLES, 0, 3);
@@ -1669,8 +1669,6 @@ static void Commit(void) {
     Layer* l = front;
     front = back;
     back = l;
-    // the next step draws all of its layer in parts: the old picture may be far
-    back->key.w = 0;
     zoom = next.zoom;
     goX = next.x;
     goY = next.y;
@@ -1687,10 +1685,14 @@ static void Commit(void) {
 
 // A part of the zoom step in work, after each painted frame. The step takes
 // effect before the last part, which the next present draws like any missing
-// rows: so the game lays out its next labels at the new zoom
+// rows. The labels come one frame after the view, as they always did
 static void Zooming(GLuint target) {
     if (next.on) {
         const int size = steps[next.zoom];
+        if (next.fresh) { // what the second layer shows may be far from here
+            next.fresh = false;
+            back->key.w = 0;
+        }
         Build(back, size, Offset(next.x, size, W), Offset(next.y, size, H),
               ZOOM_PARTS, target);
         if (back->rows >= H - (H + ZOOM_PARTS - 1) / ZOOM_PARTS) {
