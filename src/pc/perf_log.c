@@ -601,7 +601,7 @@ static void Add(
             s->gpu_max[i] = SDL_max(s->gpu_max[i], ms / p->gpu_n[i]);
         }
     }
-    if (p->gpu_timer == 2 && samples) {
+    if (s == &bench && p->gpu_timer == 2 && samples) {
         return; // a serial sample waits for the GPU: no normal frame time
     }
     s->frames++;
@@ -862,8 +862,9 @@ void PerfLog_BenchOpen(const char* path, const char* header) {
     }
     BenchPrint("v%s %s | gpu timer: %s | ms; gpu avg/max (samples), -: not "
                "measured | late: over %.1f periods; over: work+finish (wf) "
-               "over %.2f ms; headroom: %.2f - wf p99 (fin 0: CPU only, "
-               "add the gpu columns) | first: worst of the "
+               "over %.2f ms; headroom: %.2f - wf p99 (fin 1: CPU and GPU in "
+               "turn; fin 0: CPU only, read fps and late; switch and enter "
+               "rows: too few frames) | first: worst of the "
                "first %d frames, left out elsewhere | long: frames over %d ms, "
                "left out, and the longest\n",
                SOTN_VERSION, ModeName(), TimerNote(), LATE_PERIODS, OVER_MS,

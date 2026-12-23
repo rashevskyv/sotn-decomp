@@ -2,10 +2,11 @@
 // The speed test (port menu, Developer; --bench): warps through heavy scenes
 // with each shader and gl_finish, plays fixed pad inputs and names each part
 // for the perf log (PerfLog_Bench*). It runs with the player's own features:
-// it changes only the shader, gl_finish, the castle map look and the
-// invincible cheat and room_slide. They are restored in memory, sotn.ini is
-// locked while it runs, and it ends through the game's own soft reset (title,
-// then file select), so the moved player cannot be saved.
+// it changes only the shader, gl_finish, the castle map look, the invincible
+// cheat, room_slide and two castle flags (the corridor bosses). All but the
+// flags are restored in memory, sotn.ini is locked while it runs, and it ends
+// through the game's own soft reset (title, then file select), so neither the
+// moved player nor the flags can be saved.
 #include <game.h>
 #include <psyz/video.h>
 #include <stdio.h>
@@ -82,7 +83,7 @@ static const char* const costly[] = {
     "minimap_v2", "castle_map", "shader", "scale", "aspect", "music_source",
     "room_reverb", "music_muffle", "rumble", "rumble_texture",
     "debug_audio_haptic", "glass_fx", "hud_liquid_motion", "editor", "rewind",
-    "perf_log", "room_slide"};
+    "perf_log", "room_slide", "gl_finish", "log_sync"};
 
 // a scene with a warp
 static int Warps(int s) {
