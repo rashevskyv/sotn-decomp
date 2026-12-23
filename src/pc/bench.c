@@ -3,10 +3,10 @@
 // with each shader and gl_finish, plays fixed pad inputs and names each part
 // for the perf log (PerfLog_Bench*). It runs with the player's own features:
 // it changes only the shader, gl_finish, the castle map look, the invincible
-// cheat, room_slide and two castle flags (the corridor bosses). All but the
-// flags are restored in memory, sotn.ini is locked while it runs, and it ends
-// through the game's own soft reset (title, then file select), so neither the
-// moved player nor the flags can be saved.
+// cheat, room_slide and two castle flags (the corridor bosses). They
+// are restored in memory, sotn.ini is locked while it runs, and it ends
+// through the game's own soft reset (title, then file select), so the moved
+// player cannot be saved.
 #include <game.h>
 #include <psyz/video.h>
 #include <stdio.h>
@@ -104,6 +104,7 @@ static int var, scene, seg, t, settled, held, step, steps, done_timer;
 static int stopped, docked;
 static struct {
     int shader, finish, invincible, items, look, slide;
+    u8 slogai[2]; // the two castle flags of the corridor bosses
 } old;
 static char path[40], line[48];
 
@@ -201,6 +202,9 @@ static void End(const char* why) {
 static void Finish(int frames) {
     state = OFF;
     SetVideo(old.shader, old.finish);
+    // in case the reset did not work and the player goes on and saves
+    g_CastleFlags[SLO_GAI_DEFEATED] = old.slogai[0];
+    g_CastleFlags[SLO_GAI_RETREATED] = old.slogai[1];
     g_IniLocked = 0;
     done_timer = frames;
 }
@@ -240,6 +244,8 @@ const char* Bench_Start(void) {
     old.items = g_Cheat.items;
     old.look = g_CastleMapLook;
     old.slide = g_RoomSlide;
+    old.slogai[0] = g_CastleFlags[SLO_GAI_DEFEATED];
+    old.slogai[1] = g_CastleFlags[SLO_GAI_RETREATED];
     g_IniLocked = 1; // no save (the web editor) keeps a test value
     g_Cheat.invincible = 2;
     g_RoomSlide = 1;
@@ -438,7 +444,7 @@ int Bench_Pad(u16* pad) {
             Section(" enter");
             srand(1); // the same enemies in every variant (game_handlers.c)
             g_randomNext = 0x4D2;
-            // the fight in the corridor, for any save: the reset drops this
+            // the fight in the corridor, for any save
             g_CastleFlags[SLO_GAI_DEFEATED] = 0;
             g_CastleFlags[SLO_GAI_RETREATED] = 0;
             why = Cheat_Warp(scenes[scene].stage, scenes[scene].room,
