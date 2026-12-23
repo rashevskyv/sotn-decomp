@@ -1376,6 +1376,33 @@ static void RoomsRect(int x, int y, int w, int h) {
     }
 }
 
+// gives a texture the size of the picture, as the colour of target
+static bool Allocate(GLuint texture, GLuint target) {
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, W, H, 0, GL_RGBA,
+                 GL_UNSIGNED_BYTE, NULL);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, target);
+    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                           GL_TEXTURE_2D, texture, 0);
+    return glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) ==
+           GL_FRAMEBUFFER_COMPLETE;
+}
+
+// the two window-size textures, ahead of the first painted frame
+static int texW, texH;
+
+static void Resize(void) {
+    texW = W;
+    texH = H;
+    roomsKey.w = 0; // nothing is in it
+    glActiveTexture(GL_TEXTURE0);
+    if (!Allocate(fboTex, fbo) || !Allocate(roomsTex, roomsFbo)) {
+        broken = true; // the classic map stays
+    }
+}
+
 // lays the rooms over the picture in `target`; the batch is empty
 static void DrawRooms(int size, int ox, int oy, GLuint target) {
     const int step = MIN(size, 64);
@@ -1392,18 +1419,6 @@ static void DrawRooms(int size, int ox, int oy, GLuint target) {
                      abs(dx) >= W || abs(dy) >= H;
     glActiveTexture(GL_TEXTURE0);
     if (all || dx || dy) {
-        if (key.w != roomsKey.w || key.h != roomsKey.h) {
-            glBindTexture(GL_TEXTURE_2D, roomsTex);
-            glTexParameteri(
-                GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-            glTexParameteri(
-                GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, W, H, 0, GL_RGBA,
-                         GL_UNSIGNED_BYTE, NULL);
-            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, roomsFbo);
-            glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                                   GL_TEXTURE_2D, roomsTex, 0);
-        }
         if (Tiled()) {
             glActiveTexture(GL_TEXTURE2);
             glBindTexture(GL_TEXTURE_2D, key.tiles);
@@ -1552,7 +1567,6 @@ static void DrawMarks(double t, int size, int ox, int oy) {
 // ---- the frame ---------------------------------------------------------------
 
 static void Paint(GLuint window) {
-    static int fboW, fboH;
     static unsigned painted;
     const double t = HashRun() ? painted++ / 60. : SDL_GetTicks() / 1000.;
     glActiveTexture(GL_TEXTURE0);
@@ -1563,17 +1577,6 @@ static void Paint(GLuint window) {
     glBlendEquation(GL_FUNC_ADD);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo);
-    if (fboW != W || fboH != H) {
-        fboW = W;
-        fboH = H;
-        glBindTexture(GL_TEXTURE_2D, fboTex);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, W, H, 0, GL_RGBA,
-                     GL_UNSIGNED_BYTE, NULL);
-        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                               GL_TEXTURE_2D, fboTex, 0);
-    }
     glViewport(0, 0, W, H);
     glUniform2f(quadSize, W, H);
 
@@ -1684,7 +1687,8 @@ static void Underlay(int w, int h) {
     // the programs are built with the first present of the game, not when the
     // map opens
     const bool setup = !mapProgram && CastleView_HasFiles();
-    if (!setup && !upload && !paint) {
+    const bool resize = W && !broken && (texW != W || texH != H);
+    if (!setup && !upload && !paint && !(resize && mapProgram)) {
         return;
     }
     GLint program, array, buffer, active, texture[3], draw, view[4], blend[6];
@@ -1724,6 +1728,9 @@ static void Underlay(int w, int h) {
     }
     if (upload) {
         Upload(upload);
+    }
+    if (resize && mapProgram && !broken) {
+        Resize();
     }
     if (paint && !broken) {
         Paint(draw);
