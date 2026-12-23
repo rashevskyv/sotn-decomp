@@ -50,8 +50,8 @@ static void Write(const char* path, const char* text, size_t len) {
     }
     if (!ok && !logged) {
         logged = true;
-        fprintf(stderr, "[ini] could not write %s: %s\n", path,
-                strerror(errno));
+        fprintf(
+            stderr, "[ini] could not write %s: %s\n", path, strerror(errno));
     }
 }
 
