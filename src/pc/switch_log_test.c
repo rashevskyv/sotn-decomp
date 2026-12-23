@@ -86,7 +86,7 @@ int main(void) {
     for (int i = 0; i < 2; i++) {
         pthread_join(t[i], NULL);
     }
-    SwitchLog_Close(); // the exit path
+    SwitchLog_Shutdown(); // the exit path
     int lost = Check(a) + Check(b);
     assert(lost > 0); // the ring did fill
 
