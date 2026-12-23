@@ -1673,12 +1673,16 @@ void Psyz_ModuleStart(void* param) {
             sizeof(s_NativeLayers->chars), sizeof(s_NativeLayers->palettes),
             sizeof(s_NativeLayers->map)};
         // warp pads arrive in room 5 (room_teleport.c, 0x0028), a loaded
-        // save (D_8003C730 1) in the save room, the doors mostly in room 0
+        // save (D_8003C730 1) in the save room, the doors mostly in room 0,
+        // a map warp in the room of its target
 #ifdef SATURN_STAGE_WARP
-        const int first = 5;
+        int first = 5;
 #else
-        const int first = D_8003C730 == 1 ? SATURN_STAGE_SAVE_ROOM : 0;
+        int first = D_8003C730 == 1 ? SATURN_STAGE_SAVE_ROOM : 0;
 #endif
+        if (g_WarpTarget.active) {
+            first = g_WarpTarget.room;
+        }
         SaturnRooms_Load(SATURN_STAGE_ASSET_DIR, LEN(s_SaturnStageRoomBounds),
                          first, max, FileReadToBuf);
     }

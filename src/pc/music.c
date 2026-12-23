@@ -168,62 +168,68 @@ bool Music_EnhancedAvailable(const char* stem) {
     return g_MusicFiles && EnhancedFileExists(stem);
 }
 
-// A thread reads once what a Saturn track start needs, so that the start
-// touches no file: the OGG headers, and which tracks have a file in music/.
+// A thread reads what a Saturn track start needs, so that the start touches no
+// file: the OGG headers, and which tracks have a file. It looks again at each
+// Saturn stage entry: a file copied in or deleted during the run counts from
+// the next entry on. A replaced OGG keeps its old length for the run.
 static SDL_Thread* s_Warm;
 static SDL_AtomicInt s_Warmed, s_WarmStop;
-static bool s_SaturnEnhanced[LEN(saturnTracks)];
-static bool s_SaturnOgg[LEN(saturnTracks)];
+static SDL_AtomicInt s_SaturnEnhanced[LEN(saturnTracks)];
+static SDL_AtomicInt s_SaturnOgg[LEN(saturnTracks)];
 
 static int SDLCALL WarmSaturn(void* unused) {
     (void)unused;
     SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
+    // a later pass waits 1 s: the room files of the stage go first
+    for (int ms = 0; SDL_GetAtomicInt(&s_Warmed) && ms < 1000; ms += 20) {
+        if (SDL_GetAtomicInt(&s_WarmStop)) {
+            return 0;
+        }
+        SDL_Delay(20);
+    }
     for (int i = 0; i < LEN(saturnTracks); i++) {
         if (SDL_GetAtomicInt(&s_WarmStop)) {
             return 0;
         }
-        s_SaturnEnhanced[i] = EnhancedFileExists(saturnTracks[i].stem);
-        s_SaturnOgg[i] = SaturnMusic_FileExists(saturnTracks[i].ogg);
+        SDL_SetAtomicInt(
+            &s_SaturnEnhanced[i], EnhancedFileExists(saturnTracks[i].stem));
+        SDL_SetAtomicInt(
+            &s_SaturnOgg[i], SaturnMusic_FileExists(saturnTracks[i].ogg));
         SaturnMusic_Prepare(saturnTracks[i].ogg);
     }
     SDL_SetAtomicInt(&s_Warmed, 1);
     return 0;
 }
 
-static void StartWarmSaturn(void) {
-    static bool started;
-    if (!started) {
-        started = true;
-        s_Warm = SDL_CreateThread(WarmSaturn, "saturn-headers", NULL);
+static void StartWarmSaturn(bool again) {
+    if (s_Warm) {
+        if (!again || SDL_GetThreadState(s_Warm) != SDL_THREAD_COMPLETE) {
+            return;
+        }
+        SDL_WaitThread(s_Warm, NULL);
     }
+    s_Warm = SDL_CreateThread(WarmSaturn, "saturn-headers", NULL);
 }
 
-// A cached "missing" is asked again: a file copied in during the run counts.
-// A replaced OGG that keeps its old length for the run is accepted.
 static bool SaturnHasEnhanced(const SaturnTrackFile* track) {
-    if (!g_MusicFiles) {
-        return false;
-    }
-    if (!SDL_GetAtomicInt(&s_Warmed)) {
-        return EnhancedFileExists(track->stem);
-    }
-    bool* has = &s_SaturnEnhanced[track - saturnTracks];
-    return *has || (*has = EnhancedFileExists(track->stem));
+    return g_MusicFiles &&
+           (SDL_GetAtomicInt(&s_Warmed)
+                ? SDL_GetAtomicInt(&s_SaturnEnhanced[track - saturnTracks])
+                : EnhancedFileExists(track->stem));
 }
 
 static bool SaturnHasOgg(const SaturnTrackFile* track) {
-    if (!SDL_GetAtomicInt(&s_Warmed)) {
-        return SaturnMusic_FileExists(track->ogg);
-    }
-    bool* has = &s_SaturnOgg[track - saturnTracks];
-    return *has || (*has = SaturnMusic_FileExists(track->ogg));
+    return SDL_GetAtomicInt(&s_Warmed)
+               ? SDL_GetAtomicInt(&s_SaturnOgg[track - saturnTracks])
+               : SaturnMusic_FileExists(track->ogg);
 }
 
 bool Music_SelectSaturn(s16 id, s16 fallback) {
     const SaturnTrackFile* track = SaturnTrack(id);
-    StartWarmSaturn();
+    StartWarmSaturn(true);
     if (!track || fallback < 0x300 || fallback >= SATURN_MUSIC_END - 1 ||
         (!SaturnHasOgg(track) && !SaturnHasEnhanced(track) &&
+         !SaturnMusic_FileExists(track->ogg) &&
          !SaturnMusic_FileExists(track->legacyWav) &&
          !SaturnMusic_FileExists(track->hallWav))) {
         return false;
@@ -889,7 +895,7 @@ s32 Music_Start(s32 id, s32 mode) {
     Track* t = NULL;
     int i;
 
-    StartWarmSaturn();
+    StartWarmSaturn(false);
     Disarm();
     SetNow(id, NULL);
     if (id < 0x340) {

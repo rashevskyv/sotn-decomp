@@ -338,7 +338,7 @@ void SaturnRooms_Load(const char* dir, int rooms, int first,
         return;
     }
     s_Rooms.rooms = rooms;
-    s_Rooms.first = first;
+    s_Rooms.first = SDL_max(first, 0);
     // no thread: no room gets ready, the files are read as before
     s_Rooms.thread = SDL_CreateThread(LoadRooms, "saturn-rooms", NULL);
 }
