@@ -6,8 +6,10 @@
 // each room entry with the load time and one when the Switch docks or
 // undocks. Measured on the main thread, no allocation per frame. The lines go
 // to one of two 64 KB buffers; a worker thread writes a full one to the card
-// (fwrite, fsync, rotate), so the game thread never waits for the card. Over
-// 2 MB the file becomes logs/perf.prev.log.
+// (open, append, sync, close, rotate), so the game thread never waits for the card.
+// The file is open only during a write: on the Switch no one else can read a
+// file that is open for writing (GET /perf). Over 2 MB the file becomes
+// logs/perf.prev.log.
 //
 // One frame runs from one VSync callback to the next. Its phases, by the
 // marks of the main loop (src/dra/42398.c), in frame order:
@@ -133,9 +135,7 @@ typedef struct {
 } PerfStats;
 
 // --- writer: the only code that writes to the card (the tests cut it out)
-static FILE* file; // the worker's while it is busy
-static long file_size;
-static bool failed;
+static bool failed; // after the exit: no new log
 static char out[2][OUT_CAP]; // one fills, the worker writes the other
 static int out_cur;
 static size_t out_len;
@@ -155,49 +155,43 @@ static SDL_AtomicInt busy, quit;
 static double card_ms;            // the last write
 static SDL_AtomicInt write_fails; // a full card
 
-// On the Switch also fsync, as log_sync does for sotn.log: a HOME close loses
-// what is only flushed.
-static void Card(FILE* f, const char* data, size_t len) {
-    if (fwrite(data, 1, len, f) != len || fflush(f)) {
-        if (!SDL_AddAtomicInt(&write_fails, 1)) {
-            fprintf(stderr, "[perf] a write failed: is the card full?\n");
-        }
+// Open, write, sync, close (a HOME close loses what is only flushed). Returns
+// the file size after the write.
+static long Card(
+    const char* path, const char* mode, const char* data, size_t len) {
+    FILE* f;
+    // on the Switch a GET that reads the file blocks the open: the worker
+    // (never the game thread) tries again for 30 s
+    for (int i = 0; !(f = fopen(path, mode)) && i < 300 && worker &&
+                    !SDL_GetAtomicInt(&quit);
+         i++) {
+        SDL_Delay(100);
     }
+    bool ok = f && fwrite(data, 1, len, f) == len;
+    long size = f ? ftell(f) : 0;
 #ifdef __SWITCH__
-    fsync(fileno(f));
-#endif
-}
-
-static void Rotate(void) {
-    fclose(file);
-    remove(OLD_PATH);
-    rename(LOG_PATH, OLD_PATH); // may fail while GET /perf reads it: append
-    file = fopen(LOG_PATH, "a");
-    if (!file) {
-        failed = true;
-        return;
+    if (f && !fflush(f)) {
+        fsync(fileno(f));
     }
-    fseek(file, 0, SEEK_END);
-    file_size = ftell(file);
+#endif
+    if (f && fclose(f)) {
+        ok = false;
+    }
+    if (!ok && !SDL_AddAtomicInt(&write_fails, 1)) {
+        fprintf(stderr, "[perf] a write of %s failed: is the card full?\n",
+                path);
+    }
+    return size;
 }
 
 static void DoJob(void) {
     Uint64 t0 = SDL_GetPerformanceCounter();
-    if (job.log_len && file) {
-        Card(file, job.log, job.log_len);
-        file_size += (long)job.log_len;
-        if (file_size > LOG_MAX) {
-            Rotate();
-        }
+    if (job.log_len && Card(LOG_PATH, "a", job.log, job.log_len) > LOG_MAX) {
+        remove(OLD_PATH);
+        rename(LOG_PATH, OLD_PATH); // fails while GET /perf reads it: later
     }
     if (job.bench_len) {
-        FILE* f = fopen(bench_path, "w");
-        if (f) {
-            Card(f, bench_out, job.bench_len);
-            fclose(f);
-        } else {
-            fprintf(stderr, "[perf] cannot open %s\n", bench_path);
-        }
+        Card(bench_path, "w", bench_out, job.bench_len);
     }
     card_ms = (SDL_GetPerformanceCounter() - t0) * 1000.0 /
               SDL_GetPerformanceFrequency();
@@ -463,10 +457,19 @@ void PerfLog_Music(double ms) {
     }
 }
 
+// waits for the worker's write, 200 ms at most
+static void WaitWriter(void) {
+    for (int i = 0; i < 200 && SDL_GetAtomicInt(&busy); i++) {
+        SDL_Delay(1);
+    }
+}
+
 // the editor reads the file (editor_net.c): all lines go to the card now
 void PerfLog_Flush(void) {
     if (logging) {
-        Drain();
+        WaitWriter();
+        Submit(false);
+        WaitWriter();
     }
 }
 
@@ -540,14 +543,6 @@ static void Calibrate(void) {
 static void LogOpen(void) {
     Drain();
     SDL_CreateDirectory("logs");
-    file = fopen(LOG_PATH, "a");
-    if (!file) {
-        fprintf(stderr, "[perf] cannot open " LOG_PATH "\n");
-        failed = true;
-        return;
-    }
-    fseek(file, 0, SEEK_END);
-    file_size = ftell(file);
     logging = true;
     level = g_PerfLog;
     Calibrate();
@@ -565,26 +560,27 @@ static void LogOpen(void) {
 #else
     const char* barrier = "n/a";
 #endif
+    char clocks[96] = "";
+#ifdef __SWITCH__
+    SwitchNx_Clocks(clocks, sizeof(clocks));
+#endif
     Line("start %04d-%02d-%02d %02d:%02d:%02d %s v%s %s perf_log %d: target "
          "%.2f ms, late over %.2f ms, over: work+finish over %.2f ms, %s | GL "
-         "%s, %s, barrier %s | gpu timer: %s\n",
+         "%s, %s, barrier %s | gpu timer: %s | %s\n",
          dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second,
          SDL_GetPlatform(), SOTN_VERSION, ModeName(), g_PerfLog,
          vs.target_frame_time_us / 1000,
          vs.target_frame_time_us * LATE_PERIODS / 1000, OVER_MS,
          vs.using_driver_vsync ? "driver vsync" : "frame limiter",
          last_pt.gl_renderer ? last_pt.gl_renderer : "?",
-         last_pt.gl_version ? last_pt.gl_version : "?", barrier, TimerNote());
+         last_pt.gl_version ? last_pt.gl_version : "?", barrier, TimerNote(),
+         clocks);
     Submit(false);
     fprintf(stderr, "[perf] logging slow frames to " LOG_PATH "\n");
 }
 
 static void LogClose(void) {
     Drain();
-    if (file) {
-        fclose(file);
-        file = NULL;
-    }
     logging = false;
     rec_len = 0;
 }
@@ -883,6 +879,13 @@ void PerfLog_BenchOpen(const char* path, const char* header) {
     Submit(false);
 }
 
+void PerfLog_BenchNote(const char* line) {
+    if (bench_on) {
+        BenchPrint("%s\n", line);
+        bench_dirty = true;
+    }
+}
+
 void PerfLog_BenchGpuTimers(bool on) {
     bench_gpu = on;
     Timers();
@@ -1079,10 +1082,6 @@ void PerfLog_Shutdown(void) {
     if (logging) {
         Line("end: %u lines, %u dropped\n", lines + 1, dropped);
         Drain();
-    }
-    if (file) {
-        fclose(file);
-        file = NULL;
     }
     logging = running = false;
     failed = true; // no new file after this

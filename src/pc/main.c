@@ -8,6 +8,7 @@
 #include "spawn_point.h"
 #include "rewind.h"
 #include <psyz/overlay.h>
+#include <psyz/video.h>
 #include <assert.h>
 #include <ctype.h>
 #include <limits.h>
@@ -71,6 +72,8 @@ static void printHelp(void) {
     printf("  --replay <path>    replay controller input from a file\n");
     printf("  --spawn-point <name>  start at a named spawn point\n");
     printf("  --bench[-quick]       the speed test (bench.c) once play starts\n");
+    printf("  --bench-geom          the speed test, shader geom only\n");
+    printf("  --bench-1080          a 1920x1080 window, also handheld\n");
     printf("  --replay-and-exit  quit automatically once the replay or demo "
            "ends\n");
     printf("  --replay-check     verify a detailed recording and exit on "
@@ -237,9 +240,13 @@ static bool parseArgs(
                 return false;
             }
         } else if (strcmp(argv[i], "--bench") == 0) {
-            Bench_Auto(0);
+            Bench_Auto(BENCH_FULL);
         } else if (strcmp(argv[i], "--bench-quick") == 0) {
-            Bench_Auto(1);
+            Bench_Auto(BENCH_QUICK);
+        } else if (strcmp(argv[i], "--bench-geom") == 0) {
+            Bench_Auto(BENCH_GEOM);
+        } else if (strcmp(argv[i], "--bench-1080") == 0) {
+            Psyz_Front1080 = 1; // before the window exists
         } else if (strcmp(argv[i], "--replay-and-exit") == 0) {
             outParams->exitAfterReplay = true;
         } else if (strcmp(argv[i], "--replay-check") == 0) {

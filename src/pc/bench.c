@@ -100,6 +100,7 @@ static int Warps(int s) {
 
 enum { OFF, PENDING, NEXT, SWITCH, READY, ARRIVE, RUN, QUIT, TITLE };
 static int state, autostart, quick;
+static int geom; // --bench-geom: all scenes, shader geom only, no GPU timers
 static int var, scene, seg, t, settled, held, step, steps, done_timer;
 static int stopped, docked;
 static struct {
@@ -107,6 +108,7 @@ static struct {
     u8 slogai[2]; // the two castle flags of the corridor bosses
 } old;
 static char path[40], line[48];
+static int report_open;
 
 static int Skip(int s) {
     if (Warps(s)) {
@@ -116,7 +118,10 @@ static int Skip(int s) {
 }
 
 static int InMatrix(int v, int s) {
-    const int set = variants[v].set;
+    const int set = geom ? 0 : variants[v].set;
+    if (geom && (variants[v].id != 5 || variants[v].gpu)) {
+        return 0;
+    }
     if (Skip(s) || (set && !(scenes[s].sets & set))) {
         return 0;
     }
@@ -198,6 +203,22 @@ static void End(const char* why) {
     Go(QUIT);
 }
 
+// the last row, then the clocks: no measured frame pays for the read
+static void CloseReport(void) {
+    if (!report_open) {
+        return;
+    }
+    report_open = 0;
+    PerfLog_BenchSection(NULL);
+#ifdef __SWITCH__
+    char clocks[96];
+    SwitchNx_Clocks(clocks, sizeof(clocks));
+    fprintf(stderr, "[bench] end %s\n", clocks);
+    PerfLog_BenchNote(clocks);
+#endif
+    PerfLog_BenchClose();
+}
+
 // the pad is the player's again; the report closes with the "Done" text
 static void Finish(int frames) {
     state = OFF;
@@ -220,7 +241,9 @@ const char* Bench_Start(void) {
     }
 #ifdef __SWITCH__
     docked = Nx_Docked();
-    mode = docked ? "docked" : "handheld";
+    mode = docked           ? "docked"
+           : Psyz_Front1080 ? "handheld_1080"
+                            : "handheld";
 #endif
     snprintf(path, sizeof(path), "logs/bench_%s.txt", mode);
     old.shader = Psyz_Shader; // InMatrix reads it
@@ -253,7 +276,7 @@ const char* Bench_Start(void) {
     n = snprintf(head, sizeof(head),
                  "sotn " SOTN_VERSION " speed test, %s%s, window %dx%d, "
                  "%d steps, about %d s\n",
-                 mode, quick ? " (quick)" : "",
+                 mode, geom ? " (geom)" : quick ? " (quick)" : "",
                  (int)Psyz_VideoGetDisplaySize().w,
                  (int)Psyz_VideoGetDisplaySize().h, steps, frames / 60);
     for (s = 0; s < LEN(costly); s++) {
@@ -271,6 +294,11 @@ const char* Bench_Start(void) {
         }
     }
     n += snprintf(head + n, sizeof(head) - n, "\n");
+#ifdef __SWITCH__
+    char clocks[96];
+    SwitchNx_Clocks(clocks, sizeof(clocks));
+    n += snprintf(head + n, sizeof(head) - n, "%s\n", clocks);
+#endif
     for (s = 0; s < LEN(scenes); s++) {
         if (Skip(s)) {
             n += snprintf(head + n, sizeof(head) - n, "%s: skipped: %s\n",
@@ -281,15 +309,17 @@ const char* Bench_Start(void) {
     }
     fprintf(stderr, "[bench] %s", head);
     PerfLog_BenchOpen(path, head);
+    report_open = 1;
     var = scene = step = held = done_timer = 0;
     scene = -1;
     Go(NEXT);
     return NULL;
 }
 
-void Bench_Auto(int quarter) {
+void Bench_Auto(int kind) {
     autostart = 1;
-    quick = quarter;
+    quick = kind == BENCH_QUICK;
+    geom = kind == BENCH_GEOM;
     state = PENDING;
 }
 
@@ -344,7 +374,7 @@ int Bench_Pad(u16* pad) {
     const u16 real = *pad;
     if (state == OFF) {
         if (done_timer && !--done_timer) {
-            PerfLog_BenchClose(); // a stop: "stopped: ..." has its frames
+            CloseReport(); // a stop: "stopped: ..." has its frames
         }
         return 0;
     }
@@ -385,7 +415,7 @@ int Bench_Pad(u16* pad) {
             *pad = PAD_START;
         }
         if (++t >= (seg ? FILE_MEASURE : WAIT_CAP)) {
-            PerfLog_BenchClose();
+            CloseReport();
             Finish(600);
         }
         return 1;

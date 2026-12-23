@@ -335,9 +335,12 @@ int SwitchNx_NetInit(void) {
         return 0;
     }
     SwitchNx_EnableBackgroundNotifications();
-    rc = socketInitializeDefault();
+    // the web watcher and FTP wait inside a session: one each, and spares
+    SocketInitConfig cfg = *socketGetDefaultInitConfig();
+    cfg.num_bsd_sessions = 5;
+    rc = socketInitialize(&cfg);
     if (R_FAILED(rc)) {
-        fprintf(stderr, "[editor] socketInitializeDefault failed: 0x%x\n", rc);
+        fprintf(stderr, "[editor] socketInitialize failed: 0x%x\n", rc);
         return -1;
     }
     netDone = 1;
@@ -701,6 +704,43 @@ void HapticBackend_Send(const HapticValue values[2]) {
     }
     SwitchNx_SendVibration(values);
     vibration.vibrating = true;
+}
+
+// The real CPU, GPU and memory clocks and the window's surface, read only
+// (speed test, perf_log): clkrst from firmware 8.0.0, pcv before it.
+void SwitchNx_Clocks(char* out, int size) {
+    static const PcvModuleId ids[3] = {PcvModuleId_CpuBus, PcvModuleId_GPU,
+                                       PcvModuleId_EMC};
+    static const PcvModule modules[3] = {PcvModule_CpuBus, PcvModule_GPU,
+                                         PcvModule_EMC};
+    const bool clkrst = hosversionAtLeast(8, 0, 0);
+    u32 hz[3] = {0}, w = 0, h = 0;
+    Result rc = clkrst ? clkrstInitialize() : pcvInitialize();
+    if (R_SUCCEEDED(rc)) {
+        for (int i = 0; i < 3 && R_SUCCEEDED(rc); i++) {
+            ClkrstSession s;
+            if (!clkrst) {
+                rc = pcvGetClockRate(modules[i], &hz[i]);
+            } else if (R_SUCCEEDED(rc = clkrstOpenSession(&s, ids[i], 3))) {
+                rc = clkrstGetClockRate(&s, &hz[i]);
+                clkrstCloseSession(&s);
+            }
+        }
+        if (clkrst) {
+            clkrstExit();
+        } else {
+            pcvExit();
+        }
+    }
+    nwindowGetDimensions(nwindowGetDefault(), &w, &h);
+    if (R_FAILED(rc)) {
+        snprintf(out, size, "clocks: not readable (0x%x), surface %ux%u", rc, w,
+                 h);
+    } else {
+        snprintf(out, size,
+                 "clocks: CPU %.1f GPU %.1f EMC %.1f MHz, surface %ux%u",
+                 hz[0] / 1e6, hz[1] / 1e6, hz[2] / 1e6, w, h);
+    }
 }
 
 // for the speed test's report name (bench.c)

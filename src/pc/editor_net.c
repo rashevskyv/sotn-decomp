@@ -12,6 +12,8 @@
 //   GET  /recordings/<glitch>/<file> NNNN.png, frames.json (old: NN.png,
 //                                    info.txt), streamed
 //   GET  /perf                       logs/perf.log (perf_log), streamed
+//   GET  /bench                      the newest speed test report, streamed;
+//        /bench?handheld, ?docked, ?pc or ?handheld_1080: that one
 //   GET  /shots                      the screenshots page
 //   GET  /shots.json                 JSON, newest first, at most 200: name,
 //                                    url, size, time, kind (album or png)
@@ -39,8 +41,10 @@
 //   POST /pad?seq=W:N,W:N             tests: pad 1 holds PSX word W for N frames
 //
 // No password: anyone on the network can use it while it is on. A recording
-// transfer runs on its own thread, with one buffer dispatch per vsync. Each
-// connection handles one request and closes.
+// transfer runs on its own thread, with one buffer dispatch per vsync. A
+// watcher thread accepts and waits for the requests, so a frame without a
+// request has no socket call on the game thread. Each connection handles one
+// request and closes.
 #include <game.h>
 #include "pc.h"
 #include "cheat_save.h"
@@ -91,8 +95,18 @@ extern u16 g_TileVram[512 * 512]; // sim_pc.c: VRAM x 512..1023, y 0..511
 static int s_listen = -1;
 static int s_failed;
 
-#define MAX_WAIT 8 // accepted connections whose request has not arrived
-static int s_fd[MAX_WAIT], s_age[MAX_WAIT], s_n;
+#define MAX_WAIT 8   // accepted connections whose request has not arrived
+#define IDLE_MS 2000 // a browser's spare connection sends nothing: it goes
+#define POLL_MS 100  // the watcher sees a stop at most this late
+enum { SLOT_FREE = -1, SLOT_BUSY = -2 };
+// the watcher runs exactly while s_listen >= 0. It hands one connection with
+// a request to the game thread through s_ready.
+static SDL_Thread* s_watcher;
+static SDL_AtomicInt s_stop, s_ready = {SLOT_FREE};
+#ifdef __SWITCH__
+// libnx: <switch.h> does not mix with the psyz types
+unsigned svcSetThreadPriority(unsigned handle, unsigned priority);
+#endif
 
 // a growing reply buffer
 static char* s_out;
@@ -572,12 +586,71 @@ static void CancelRecording(void) {
     }
 }
 
-static bool CloseSockets(void) {
-    while (s_n > 0) {
-        close(s_fd[--s_n]);
+// The waiting clients are the watcher's own: no other thread sees them.
+static int Watcher(void* unused) {
+    struct pollfd p[1 + MAX_WAIT];
+    Uint64 since[MAX_WAIT];
+    int fd[MAX_WAIT], n = 0, i, c;
+    char byte;
+    (void)unused;
+#ifdef __SWITCH__
+    svcSetThreadPriority(0xFFFF8000, 0x3B); // this thread, below the game's
+#endif
+    while (!SDL_GetAtomicInt(&s_stop)) {
+        bool empty = SDL_GetAtomicInt(&s_ready) == SLOT_FREE;
+        // fd -1: poll skips it (no room, or nowhere to hand a request)
+        p[0] = (struct pollfd){n < MAX_WAIT ? s_listen : -1, POLLIN, 0};
+        for (i = 0; i < n; i++) {
+            p[1 + i] = (struct pollfd){empty ? fd[i] : -1, POLLIN, 0};
+        }
+        // a full slot empties at the next vsync: look again soon
+        if (poll(p, 1 + n, empty ? POLL_MS : 10) < 0) {
+            SDL_Delay(POLL_MS);
+            continue;
+        }
+        Uint64 now = SDL_GetTicks();
+        for (i = n - 1; i >= 0 && empty; i--) {
+            c = p[1 + i].revents;
+            if (!c && now - since[i] < IDLE_MS) {
+                continue;
+            }
+            // a closed connection is readable too: it stays here
+            if ((c & POLLIN) && recv(fd[i], &byte, 1, MSG_PEEK) > 0) {
+                SDL_SetAtomicInt(&s_ready, fd[i]);
+                empty = false;
+            } else {
+                close(fd[i]);
+            }
+            fd[i] = fd[--n];
+            since[i] = since[n];
+        }
+        if (p[0].revents && n < MAX_WAIT) {
+            c = accept(s_listen, NULL, NULL);
+            if (c >= 0) {
+                fd[n] = c;
+                since[n++] = now;
+            } else {
+                SDL_Delay(POLL_MS); // a broken listener: no busy loop
+            }
+        }
     }
+    while (n > 0) {
+        close(fd[--n]);
+    }
+    return 0;
+}
+
+// Also joins the watcher first (2 x POLL_MS at most, on the calling thread).
+static bool CloseSockets(void) {
     if (s_listen < 0) {
         return false;
+    }
+    SDL_SetAtomicInt(&s_stop, 1);
+    SDL_WaitThread(s_watcher, NULL);
+    s_watcher = NULL;
+    int fd = SDL_SetAtomicInt(&s_ready, SLOT_FREE);
+    if (fd >= 0) {
+        close(fd);
     }
     close(s_listen);
     s_listen = -1;
@@ -1160,9 +1233,28 @@ static bool Route(int fd, const char* method, char* path, char* query,
     } else if (!strcmp(method, "GET") && !strncmp(path, "/recordings/", 12)) {
         transferred = RecordingServe(fd, path + 12);
     } else if (!strcmp(method, "GET") && !strcmp(path, "/perf")) {
-        PerfLog_Flush();
+        // a running transfer may read the log: the write would fail
+        if (SDL_GetAtomicInt(&s_recording_state) == RECORDING_IDLE) {
+            PerfLog_Flush();
+        }
         transferred =
             StreamPath(fd, "logs/perf.log", "text/plain; charset=utf-8");
+    } else if (!strcmp(method, "GET") && !strcmp(path, "/bench")) {
+        // bench.c writes one report per mode: the asked or the newest one
+        static const char* const modes[] = {"handheld", "docked", "pc",
+                                            "handheld_1080"};
+        char file[40] = "", name[40];
+        struct stat st;
+        time_t newest = 0;
+        for (k = 0; k < LEN(modes); k++) {
+            snprintf(name, sizeof(name), "logs/bench_%s.txt", modes[k]);
+            if ((!query || !strcmp(query, modes[k])) && !stat(name, &st) &&
+                st.st_mtime >= newest) {
+                newest = st.st_mtime;
+                strcpy(file, name);
+            }
+        }
+        transferred = StreamPath(fd, file, "text/plain; charset=utf-8");
     } else if (!strcmp(path, "/state")) {
         State();
         ReplyOut(fd, 200, "application/json");
@@ -1579,6 +1671,15 @@ static bool Start(void) {
 #ifndef __SWITCH__
     fcntl(s_listen, F_SETFL, fcntl(s_listen, F_GETFL, 0) | O_NONBLOCK);
 #endif
+    SDL_SetAtomicInt(&s_stop, 0);
+    s_watcher = SDL_CreateThread(Watcher, "editor-watch", NULL);
+    if (!s_watcher) {
+        close(s_listen);
+        s_listen = -1;
+        snprintf(s_status, sizeof(s_status), "NO THREAD");
+        s_failed = 1;
+        return false;
+    }
     bool ready = RefreshAddress();
     fprintf(stderr, "[editor] listening port %d: %s\n", PORT, s_status);
     return ready;
@@ -1607,7 +1708,7 @@ static void RetryResume(void) {
 // the port, on opens it again.
 void Editor_OnFrame(void) {
     static int boot = 180; // a start from sotn.ini waits 3 s: no boot delay
-    int i, fd;
+    int fd;
 #ifdef __SWITCH__
     if (!SwitchNx_EditorForeground()) {
         return;
@@ -1662,25 +1763,15 @@ void Editor_OnFrame(void) {
     if (SDL_GetAtomicInt(&s_recording_state) == RECORDING_ACTIVE) {
         RecordingWake();
     }
-    // never wait for a client on the game thread: a connection joins the
-    // list, and its request is read on the frame it has arrived. A browser
-    // opens spare connections that send nothing; they go after 2 s.
-    while (s_n < MAX_WAIT && (fd = accept(s_listen, NULL, NULL)) >= 0) {
-        s_fd[s_n] = fd;
-        s_age[s_n++] = 0;
-    }
-    for (i = 0; i < s_n;) {
-        struct pollfd p = {s_fd[i], POLLIN, 0};
-        if (poll(&p, 1, 0) <= 0 && ++s_age[i] < 120) {
-            i++;
-            continue;
+    // no socket call here without a request: the watcher does the waiting.
+    // Handle stays on this thread, it reads the game state.
+    fd = SDL_GetAtomicInt(&s_ready);
+    if (fd >= 0) {
+        SDL_SetAtomicInt(&s_ready, SLOT_BUSY);
+        if (!Handle(fd)) {
+            close(fd);
         }
-        if (!(p.revents & POLLIN) || !Handle(s_fd[i])) {
-            close(s_fd[i]);
-        }
-        s_n--;
-        s_fd[i] = s_fd[s_n];
-        s_age[i] = s_age[s_n];
+        SDL_SetAtomicInt(&s_ready, SLOT_FREE);
     }
 }
 #endif
