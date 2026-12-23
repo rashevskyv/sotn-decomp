@@ -472,15 +472,3 @@ int Bench_Pad(u16* pad) {
     }
     return 1;
 }
-
-// STUB: replaced at merge
-int g_GlFinish = 1;
-void Psyz_VideoSetFinish(bool on) { fprintf(stderr, "[stub] finish %d\n", on); }
-void PerfLog_BenchOpen(const char* p, const char* header) {
-    fprintf(stderr, "[stub] bench open %s: %s", p, header);
-}
-void PerfLog_BenchSection(const char* name) {
-    fprintf(stderr, "[stub] bench section %s\n", name ? name : "(end)");
-}
-void PerfLog_BenchClose(void) { fprintf(stderr, "[stub] bench close\n"); }
-void PerfLog_BenchGpuTimers(bool on) { fprintf(stderr, "[stub] gpu %d\n", on); }

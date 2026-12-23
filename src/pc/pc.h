@@ -191,7 +191,6 @@ const char* Bench_Line(void); // the text on the screen, or NULL
 int Nx_Docked(void); // switch_nx.c
 #endif
 extern int g_GlFinish;
-void Psyz_VideoSetFinish(bool on); // STUB: replaced at merge
 
 bool FileUseContent(bool (*cb)(const struct FileUseContent* file, void* param),
                     const char* filename, void* param);
