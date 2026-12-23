@@ -1006,6 +1006,8 @@ loop_5:
         DrawOTag(g_CurrentOT);
 #ifdef PLATFORM_PSYZ
         PortMenu_Present();
+        void Psyz_GpuKick(void);
+        Psyz_GpuKick(); // the GPU draws while the game logic runs
         if (!frozen) {
             PERF_PART(PERF_SUB_PALETTE, func_800EA7CC());
             PERF_PART(PERF_SUB_SOUND, func_801361F8());
