@@ -432,7 +432,7 @@ void EntityThrownBomb(Entity* self) {
             self->animCurFrame = 1;
             self->blendMode = BLEND_ADD | BLEND_TRANSP;
 // please konami what are you doing, other doesn't even exist yet
-#if VERSION == VER_US
+#if VERSION == VER_US && !defined(FIX_UB)
             other->drawFlags = ENTITY_DEFAULT;
 #else
             self->drawFlags = ENTITY_DEFAULT;
