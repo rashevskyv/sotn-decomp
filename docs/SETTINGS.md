@@ -33,7 +33,7 @@ The built-in `menu_default.json` overrides some defaults when no `sotn.ini` sets
 
 `castle_map` (**Map look**) is the picture of the castle map. It is next to the minimap rows, on the **Improvements** pages. A change acts at once.
 
-There are six looks: `classic` (**Classic**, the original), `living` (**Living tiles**, default), `engraving` (**Engraving**), `ink` (**Ink**), `silhouette` (**Silhouette**) and `parchment` (**Parchment**). All of them have zoom with L2 and R2, pan with the stick, map hints and the warp map. The stick moves the view on **Living tiles** and **Silhouette**, and the map itself on the other looks. **Living tiles** and **Silhouette** show the painted castle and a living sky behind the rooms. With HD textures off the painted map is drawn in big pixels. Its pictures are inside the program. A program built without them shows the classic map.
+There are six looks: `classic` (**Classic**, the original), `living` (**Living tiles**, default), `engraving` (**Engraving**), `ink` (**Ink**), `silhouette` (**Silhouette**) and `parchment` (**Parchment**). All of them have zoom with L2 and R2 or the right stick, pan with the left stick, map hints and the warp map. On a painted map R3 lays the classic map over it. The left stick moves the view on **Living tiles** and **Silhouette**, and the map itself on the other looks. **Living tiles** and **Silhouette** show the painted castle and a living sky behind the rooms. With HD textures off the painted map is drawn in big pixels. Its pictures are inside the program. A program built without them shows the classic map.
 
 ## Screen shader
 

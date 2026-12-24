@@ -635,6 +635,19 @@
    "denied": false
   },
   {
+   "key": "minimap_look",
+   "type": "choice",
+   "choices": [
+    "classic",
+    "painted"
+   ],
+   "extra": [],
+   "pc": "classic",
+   "switch": "classic",
+   "description": "What the minimap shows: classic, the map of the game; painted, the rooms of the painted castle map. A program built without the painted map shows the classic one.",
+   "denied": false
+  },
+  {
    "key": "minimap_x",
    "type": "int",
    "min": -400,

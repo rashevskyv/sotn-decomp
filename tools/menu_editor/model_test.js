@@ -122,6 +122,7 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   ok(d.rows[s.id].type === 'custom' && d.rows[s.id].handler === 'scale');
   const fs2 = M.addRow(d, { kind: 'key', key: 'fullscreen' }, 1);
   ok(d.rows[fs2.id].platform === 'pc');
+  ok(M.deleteRow(d, fs2.id, M.def()) === null); // room under the 128 rows of a file
   const a = M.addRow(d, { kind: 'handler', name: 'rumble_test' }, 1);
   ok(d.rows[a.id].type === 'action');
   const c = M.addRow(d, { kind: 'key', key: 'sound_mode' }, 1), cc = M.addRow(d, { kind: 'key', key: 'equip_sort_hand' }, 1), n2 = M.addRow(d, { kind: 'key', key: 'rumble_strength' }, 1);

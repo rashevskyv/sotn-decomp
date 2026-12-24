@@ -32,26 +32,28 @@ static void AddPrim(OT_TYPE* ot, void* packet) {
     packets[count++] = packet;
 }
 
-enum { PAD_L2 = 1, PAD_R2 = 2 };
+enum { PAD_L2 = 1, PAD_R2 = 2, PAD_L1 = 4, PAD_L3 = 8, PAD_R3 = 16 };
 typedef unsigned short u16;
 static struct {
-    int pressed, tapped;
+    int pressed, previous, tapped;
 } g_pads[1];
 static int is_open, g_WarpMapCursor[3];
 static int viewer;
 static int MapHints_Busy(void) { return viewer; }
 static void MapHints_Follow(void) {}
 static int stick_x, stick_y;
+static int right_y, zooms, old_map;
 static void ReadStick(int right, int* x, int* y) {
-    assert(right == 0); // the left stick pans
-    *x = stick_x;
-    *y = stick_y;
+    *x = right ? 0 : stick_x; // the left stick pans, the right one zooms
+    *y = right ? right_y : stick_y;
 }
+static void CastleView_ToggleOld(void) { old_map ^= 1; }
 // the painted map (castle_view.h): on, it takes the zoom and the stick
 static int painted, pan_x, pan_y;
 static int CastleView_On(void) { return painted; }
 static void CastleView_Zoom(int direction, int x, int y) {
-    (void)direction, (void)x, (void)y;
+    (void)x, (void)y;
+    zooms += direction;
 }
 static void CastleView_PanFrame(int dx, int dy) {
     pan_x += dx;
@@ -184,8 +186,48 @@ static void CheckStick(void) {
     stick_x = stick_y = 0;
 }
 
+// one step as the right stick passes half its way, then one each 12 frames;
+// R3 alone puts the old map on as it is let go
+static void CheckRightStick(void) {
+    painted = 1;
+    g_pads[0].pressed = g_pads[0].tapped = 0;
+    zooms = 0;
+    right_y = -32767;
+    for (int i = 0; i < 25; i++) {
+        FullMap_Input();
+    }
+    assert(zooms == 3);
+    right_y = 0;
+    FullMap_Input();
+    right_y = 32767;
+    FullMap_Input();
+    assert(zooms == 2);
+    right_y = 0;
+    g_pads[0].pressed = g_pads[0].tapped = PAD_R3;
+    FullMap_Input();
+    assert(!old_map);
+    g_pads[0].pressed = g_pads[0].tapped = 0;
+    FullMap_Input(); // let go while the map was closed
+    assert(!old_map);
+    g_pads[0].pressed = g_pads[0].tapped = PAD_R3;
+    FullMap_Input();
+    g_pads[0].pressed = g_pads[0].tapped = 0;
+    g_pads[0].previous = PAD_R3;
+    FullMap_Input();
+    assert(old_map);
+    g_pads[0].pressed = g_pads[0].tapped = PAD_R3 | PAD_L3; // the port menu
+    FullMap_Input();
+    g_pads[0].pressed = g_pads[0].tapped = 0;
+    g_pads[0].previous = PAD_R3 | PAD_L3;
+    FullMap_Input();
+    assert(old_map);
+    g_pads[0].previous = 0;
+    painted = 0;
+}
+
 int main(void) {
     CheckStick();
+    CheckRightStick();
     CheckCastleWalls();
     CheckMapSpace(256, 240);
     CheckMapSpace(1280, 720);

@@ -28,6 +28,7 @@
 #include <SDL3/SDL.h>
 #include <math.h>
 #include <psyz/overlay.h>
+#include <psyz/video.h>
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -51,6 +52,7 @@ int g_CastleMapLook = INI_DEFAULT_castle_map;
 static int castle; // 1 or 2, of the wanted files; 0: none
 static bool px;    // the picture in big pixels (no HD textures)
 static int look;   // the look of the wanted files: the menu may change the key
+static bool full;  // the map screen has its files too, not only the minimap
 static bool ready; // every wanted file is on the GPU
 static bool broken; // a shader does not build here: the classic map stays
 static int winW, winH, maxTexture;
@@ -363,13 +365,40 @@ static const MapHint* SelectedPin(void) {
     return v ? v->pin : NULL;
 }
 
+// The port page on screen was built one frame ago (PortMenu_Present submits it
+// for the next present), so the map is painted with the view of that frame
+typedef struct {
+    float x, y;
+    int zoom;
+} View;
+static View page, shown; // of the page in work, of the page on screen
+typedef struct {
+    int on, x, y, w, h, fx, fy, cols, rows; // no padding: memcmp
+} Box;
+static Box miniPage, mini; // the minimap box, delayed the same way
+static bool oldMap;        // the classic map lies over the painted one
+
+static void Now(void) { page = shown = (View){viewX, viewY, zoom}; }
+
+void CastleView_Show(void) {
+    shown = page;
+    mini = miniPage;
+}
+
+void CastleView_ToggleOld(void) {
+    PortMenu_MapColors(); // the first call reads the VRAM: not in a present
+    oldMap = !oldMap;
+}
+
 void CastleView_Open(void) {
     next.on = false;
+    oldMap = false;
     if (castle) {
-        zoom = 0;
-        goX = 32;
-        goY = MiddleY();
+        zoom = MIN(2, stepCount - 1);
+        goX = HeroX();
+        goY = HeroY();
         Jump();
+        Now(); // the first painted frame may come before the first page
     }
 }
 
@@ -488,10 +517,15 @@ static void Commit(void);
 static void Plan(void) {
     static int seen[5];
     look = g_CastleMapLook;
+    full = look != CASTLE_MAP_CLASSIC;
+    // the painted minimap needs the rooms also with the classic map screen
+    if (!look && g_Minimap && g_MinimapLook) {
+        look = CASTLE_MAP_LIVING;
+    }
     const bool on = look && winH && !broken && CastleView_HasFiles();
     const int now[5] = {
         !on ? 0 : g_StageId & STAGE_INVERTEDCASTLE_FLAG ? 2 : 1, !g_HdTextures,
-        winW, winH, Backed() + 2 * Tiled()};
+        winW, winH, Backed() + 2 * Tiled() + 4 * !g_CastleMapLook};
     if (!memcmp(seen, now, sizeof(seen))) {
         return;
     }
@@ -515,6 +549,7 @@ static void Plan(void) {
         CastleView_Open();
     } else {
         Jump();
+        Now();
     }
     for (int i = 0; i < stepCount; i++) {
         Want(true, "mask_%d_%d", castle, MIN(steps[i], 64));
@@ -522,7 +557,7 @@ static void Plan(void) {
     if (Tiled()) {
         Want(false, "tiles_%d_%d", castle, TileTexels());
     }
-    if (!Backed()) {
+    if (!Backed() || !g_CastleMapLook) { // the minimap has no background
         return;
     }
     const char* end = px ? "_px" : "";
@@ -604,7 +639,17 @@ void CastleView_Shutdown(void) {
 }
 
 bool CastleView_On(void) {
-    return ready && !broken && g_canRevealMap && g_StageId != STAGE_ST0;
+    return ready && full && !broken && g_CastleMapLook && g_canRevealMap &&
+           g_StageId != STAGE_ST0;
+}
+
+bool CastleView_Mini(
+    int x, int y, int w, int h, int fx, int fy, int cols, int rows) {
+    if (!ready || broken) {
+        return false;
+    }
+    miniPage = (Box){1, x, y, w, h, fx, fy, cols, rows};
+    return true;
 }
 
 // ---- areas -----------------------------------------------------------------
@@ -695,6 +740,7 @@ typedef struct {
     int rows;     // the rows from there that are drawn
 } Layer;
 static Layer layers[2], *front = &layers[0], *back = &layers[1];
+static Layer small; // the rooms of the minimap box
 static int cells; // counts the changes of cellTex
 enum {
     U_K,
@@ -943,7 +989,7 @@ static void Sky(double t) {
     const char* end = px ? "_px" : "";
     const File* sky = Get("sky_%d%s", castle, end);
     const File* moon = Get("moon_%d%s", castle, end);
-    const float ux = viewX / 64 - .5f, uy = viewY / 64 - .5f;
+    const float ux = shown.x / 64 - .5f, uy = shown.y / 64 - .5f;
     // the sky and the stars never move, the moon hardly; the clouds fly over it
     const float f = px ? 1 : MAX((float)W / sky->w, (float)H / sky->h);
     const float sw = sky->w * f, sh = sky->h * f;
@@ -1424,6 +1470,8 @@ static void Setup(void) {
         glGenTextures(1, &layers[i].tex);
         glGenFramebuffers(1, &layers[i].fbo);
     }
+    glGenTextures(1, &small.tex);
+    glGenFramebuffers(1, &small.fbo);
     if (!broken) {
         WarmUp();
     }
@@ -1689,6 +1737,12 @@ static void Build(
 
 // lays the rooms over the picture in `target`; the batch is empty
 static void DrawRooms(int size, int ox, int oy, GLuint target) {
+    // the view of a zoom step is on screen: its layer comes to the front
+    if (front->key.size != size && back->key.w && back->key.size == size) {
+        Layer* l = front;
+        front = back;
+        back = l;
+    }
     if (abs(ox - front->x) >= W || abs(oy - front->y) >= H) {
         front->key.w = 0; // nothing of it stays
     }
@@ -1720,9 +1774,6 @@ static void Commit(void) {
         return;
     }
     next.on = false;
-    Layer* l = front;
-    front = back;
-    back = l;
     zoom = next.zoom;
     goX = next.x;
     goY = next.y;
@@ -1737,11 +1788,10 @@ static void Commit(void) {
     }
 }
 
-// A part of the zoom step in work, after each painted frame. The step takes
-// effect before the last part, which the next present draws like any missing
-// rows. The labels come one frame after the view, as they always did
+// A part of the zoom step in work, after each painted frame. Not before the
+// last step is on screen: its layer is still in `back`
 static void Zooming(GLuint target) {
-    if (next.on) {
+    if (next.on && shown.zoom == zoom) {
         const int size = steps[next.zoom];
         if (next.fresh) { // what the second layer shows may be far from here
             next.fresh = false;
@@ -1749,10 +1799,20 @@ static void Zooming(GLuint target) {
         }
         Build(back, size, Offset(next.x, size, W), Offset(next.y, size, H),
               ZOOM_PARTS, target);
-        if (back->rows >= H - (H + ZOOM_PARTS - 1) / ZOOM_PARTS) {
-            Commit();
-        }
     }
+}
+
+void CastleView_Step(void) {
+    miniPage.on = false;
+    // the zoom step takes effect before the last part of its layer, which the
+    // present of its view draws like any missing rows
+    if (next.on && !next.fresh && back->key.size == steps[next.zoom] &&
+        back->rows >= H - (H + ZOOM_PARTS - 1) / ZOOM_PARTS) {
+        Commit();
+    }
+    viewX += (goX - viewX) * .2f;
+    viewY += (goY - viewY) * .2f;
+    page = (View){viewX, viewY, zoom};
 }
 
 // The frames of the hint picture show no map yet: half of the layer is drawn in
@@ -1869,6 +1929,58 @@ static void DrawMarks(double t, int size, int ox, int oy) {
 
 // ---- the frame ---------------------------------------------------------------
 
+// The classic map over the painted one, in its own size: one texel of the game's
+// map picture is one game pixel. The hero's cell lies on the hero's cell
+static void OldMap(int size, int ox, int oy) {
+    static u8 seen[sizeof(g_CastleMap) / 2];
+    static GLuint tex;
+    static int of;
+    const u8* bank = g_CastleMap + (castle == 2 ? sizeof(seen) : 0);
+    glActiveTexture(GL_TEXTURE0);
+    if (!tex) {
+        glGenTextures(1, &tex);
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    }
+    if (of != castle || memcmp(seen, bank, sizeof(seen))) {
+        static u8 t[256][256][4];
+        const u8* rgb = PortMenu_MapColors();
+        const u8* bp = (const u8*)CASTLE_MAP_PTR;
+        of = castle;
+        memcpy(seen, bank, sizeof(seen));
+        for (int y = 0; y < 256; y++) {
+            for (int x = 0; x < 256; x++) { // castle 2: turned, as on screen
+                const int c =
+                    castle == 2
+                        ? Minimap_Texel(bp, bank, true, 256 - x, 256 - y)
+                        : Minimap_Texel(bp, bank, false, x, y);
+                memset(t[y][x], 0, 4);
+                if (c) {
+                    memcpy(t[y][x], rgb + 3 * c, 3);
+                    t[y][x][3] = 255;
+                }
+            }
+        }
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 256, 256, 0, GL_RGBA,
+                     GL_UNSIGNED_BYTE, t);
+    }
+    // window pixels a game pixel
+    const PsyzRect g = Psyz_VideoGetDrawArea(), p = Psyz_VideoGetPresentArea();
+    if (g.ex <= g.sx || p.ex <= p.sx || g.ey <= g.sy || p.ey <= p.sy) {
+        return;
+    }
+    const float kx = (float)(p.ex - p.sx) / (g.ex - g.sx);
+    const float ky = (float)(p.ey - p.sy) / (g.ey - g.sy);
+    const int hx = (int)HeroX(), hy = (int)HeroY();
+    Tint(1, 1, 1, MIN(FullMap_Opacity(), 0x40) / 128.f);
+    Quad(tex, floorf(((hx + .5f) * size - ox) * U - (4 * hx + 2.5f) * kx + .5f),
+         floorf(((hy + .5f) * size - oy) * U - (4 * hy + 2.5f) * ky + .5f),
+         256 * kx, 256 * ky, 0, 0, 1, 1);
+    Flush();
+}
+
 static void Paint(GLuint window) {
     static unsigned painted;
     const double t = HashRun() ? painted++ / 60. : SDL_GetTicks() / 1000.;
@@ -1885,9 +1997,8 @@ static void Paint(GLuint window) {
     SendCells();
     glActiveTexture(GL_TEXTURE0);
 
-    viewX += (goX - viewX) * .2f;
-    viewY += (goY - viewY) * .2f;
-    const int size = Size(), ox = OffsetX(), oy = OffsetY();
+    const int size = steps[shown.zoom];
+    const int ox = Offset(shown.x, size, W), oy = Offset(shown.y, size, H);
     if (!Backed()) {
         Tint(0, 0, 0, 1);
         Fill(0, 0, W, H);
@@ -1909,7 +2020,84 @@ static void Paint(GLuint window) {
     Tint(1, 1, 1, MIN(FullMap_Opacity(), 0x40) / 64.f);
     Quad(fboTex, 0, 0, W * U, H * U, 0, 1, 1, 0);
     Flush();
+    if (oldMap) {
+        OldMap(size, ox, oy);
+    }
     Zooming(window);
+}
+
+// The painted rooms of the minimap box: into a small texture when they change,
+// then one quad a frame
+static void Mini(GLuint window) {
+    static struct {
+        Box box;
+        int winW, winH, hx, hy;
+        RoomsKey rooms;
+    } drawn;
+    static u8 seen[sizeof(g_CastleMap)];
+    static int texels[2];
+    // the box is 4 cols + 1 texels of the classic minimap, a cell is 4
+    const float cell = mini.w * 4.f / (4 * mini.cols + 1);
+    int size = steps[0];
+    for (int i = 1; i < stepCount; i++) { // the nearest mask
+        if (fabsf(steps[i] * U - cell) < fabsf(size * U - cell)) {
+            size = steps[i];
+        }
+    }
+    const int tw = mini.cols * size + size / 4;
+    const int th = mini.rows * size + size / 4;
+    __typeof__(drawn) now;
+    memset(&now, 0, sizeof(now));
+    now.box = mini;
+    now.winW = winW;
+    now.winH = winH;
+    now.hx = (int)HeroX();
+    now.hy = (int)HeroY();
+    now.rooms = KeyOf(size);
+    glActiveTexture(GL_TEXTURE0);
+    glBindVertexArray(vao);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    now.rooms.cells = 0; // SendCells below counts it on
+    if (memcmp(&now, &drawn, sizeof(now)) ||
+        memcmp(seen, g_CastleMap, sizeof(seen))) {
+        drawn = now;
+        memcpy(seen, g_CastleMap, sizeof(seen));
+        SendCells();
+        glActiveTexture(GL_TEXTURE0);
+        if (texels[0] != tw || texels[1] != th) {
+            texels[0] = tw;
+            texels[1] = th;
+            glBindTexture(GL_TEXTURE_2D, small.tex);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, tw, th, 0, GL_RGBA,
+                         GL_UNSIGNED_BYTE, NULL);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, small.fbo);
+            glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                                   GL_TEXTURE_2D, small.tex, 0);
+        }
+        small.key = KeyOf(size);
+        small.key.backed = 1; // the dim ground shows round the rooms
+        Aim(&small);
+        glDisable(GL_SCISSOR_TEST);
+        glViewport(0, 0, tw, th);
+        glUniform2i(mapAt[U_OFF], mini.fx * size - size / 8,
+                    mini.fy * size - size / 8);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, window);
+    glViewport(0, 0, winW, winH);
+    glUseProgram(quadProgram);
+    glUniform2f(quadSize, winW, winH);
+    glEnable(GL_BLEND);
+    glBlendEquation(GL_FUNC_ADD);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    Tint(.016f, .016f, .047f, .5f); // the ground of the classic minimap
+    Fill(mini.x, mini.y, mini.w, mini.h);
+    Tint(1, 1, 1, 1);
+    Quad(small.tex, mini.x, mini.y, mini.w, mini.h, 0, 0, 1, 1);
+    Flush();
 }
 
 // a part of a decoded file goes to the GPU: UPLOAD_BYTES a frame
@@ -1991,6 +2179,7 @@ static void Underlay(int w, int h) {
     }
     const bool paint = Paints();
     const bool ahead = CastleView_On() && MapHints_Quiet();
+    const bool small_map = mini.on && ready && !broken && mapProgram;
     if (!paint) {
         Commit(); // no map on screen: a zoom step needs no parts
     }
@@ -1998,7 +2187,8 @@ static void Underlay(int w, int h) {
     // map opens
     const bool setup = !mapProgram && !broken && CastleView_HasFiles();
     const bool resize = W && !broken && (texW != W || texH != H);
-    if (!setup && !upload && !paint && !ahead && !(resize && mapProgram)) {
+    if (!setup && !upload && !paint && !ahead && !small_map &&
+        !(resize && mapProgram)) {
         return;
     }
     GLint program, array, buffer, active, texture[3], draw, view[4], blend[6];
@@ -2047,6 +2237,9 @@ static void Underlay(int w, int h) {
         Paint(draw);
     } else if (ahead && !broken) {
         Ahead(draw);
+    }
+    if (small_map && !broken) { // over a map that fades out
+        Mini(draw);
     }
 
     for (int i = 0; i < LEN(texture); i++) {

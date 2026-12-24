@@ -190,6 +190,8 @@ def value_variants(row, keys, names):
         out = [["< %d >" % v] for v in (1, 48, 120)] + [["< ", w("P_OFF", "Off"), " >"]]
     elif h == "minimap_size":
         out = [["< " + n[:1].upper() + n[1:] + " >"] for n in keys["minimap_size"][1]]
+    elif h == "minimap_look":
+        out = [["< ", w("P_MINIMAP_CLASSIC", "Classic"), " >"], ["< ", w("P_MINIMAP_PAINTED", "Painted"), " >"]]
     elif h == "relic_switch":
         out = [["< ", w("P_ORIGINAL", "Stock"), " >"], ["< ", w(262, "Modern"), " >"]]
     elif h == "rumble":

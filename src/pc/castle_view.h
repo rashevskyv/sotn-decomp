@@ -25,8 +25,18 @@ struct SDL_Surface* CastleView_Picture(const char* name);
 unsigned CastleView_Program(const char* vertex, const char* fragment);
 bool CastleView_HasFiles(void); // the painted map is there
 void CastleView_OnFrame(void);  // every frame: load and free the files
-void CastleView_Open(void);     // a map opens: the whole castle
+void CastleView_Open(void);     // a map opens: round the hero
 bool CastleView_On(void);       // the map screen shows this picture
+// The port page is shown one present after it is built, so the painting waits:
+// Step once a frame before the page is built, Show when the page is submitted
+void CastleView_Step(void);
+void CastleView_Show(void);
+void CastleView_ToggleOld(void); // the classic map over this one, in its size
+// the painted rooms in the minimap box (window pixels) that begins at cell
+// fx, fy; false: not loaded, the caller draws the classic minimap
+bool CastleView_Mini(
+    int x, int y, int w, int h, int fx, int fy, int cols, int rows);
+const unsigned char* PortMenu_MapColors(void); // port_menu.c: 16 r, g, b
 void CastleView_Shutdown(void); // the game ends: wait for the loading thread
 
 // the view: cells of the castle, pixels of the window

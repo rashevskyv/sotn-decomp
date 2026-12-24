@@ -106,6 +106,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `ftp_port` | int | `5000` | 1–65535 | Set the FTP server port. If another server already uses it, the game's FTP server does not start. |
 | `minimap` | int | `0` | 0–1 | Show explored rooms in a corner minimap during play. |
 | `minimap_size` | enum | `11x7` | `5x3`, `4x4`, `7x5`, `11x7` | Minimap size in map cells, width x height. |
+| `minimap_look` | enum | `classic` | `classic`, `painted` | What the minimap shows: classic, the map of the game; painted, the rooms of the painted castle map. A program built without the painted map shows the classic one. |
 | `minimap_x` | int | `-4` | -400–400 | Move the minimap from the top right corner. Negative is left. |
 | `minimap_y` | int | `2` | -400–400 | Move the minimap from the top right corner. Positive is down. |
 | `minimap_hints` | int | `1` | 0–1 | Mark the map hint pins on the minimap. |

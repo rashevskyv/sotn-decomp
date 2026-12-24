@@ -78,6 +78,7 @@
     NUMBER(ftp_port, g_FtpPort, 5000, 1, 65535, CLAMP, SAVE, "Set the FTP server port. If another server already uses it, the game's FTP server does not start.") \
     NUMBER(minimap, g_Minimap, 0, 0, 1, BOOL, SAVE, "Show explored rooms in a corner minimap during play.") \
     CHOICE(minimap_size, g_MinimapSize, 3, DEFAULT, "Minimap size in map cells, width x height.", minimap_size_names, "5x3", "4x4", "7x5", "11x7") \
+    CHOICE(minimap_look, g_MinimapLook, 0, DEFAULT, "What the minimap shows: classic, the map of the game; painted, the rooms of the painted castle map. A program built without the painted map shows the classic one.", minimap_look_names, "classic", "painted") \
     NUMBER(minimap_x, g_MinimapX, -4, -400, 400, CLAMP, SAVE, "Move the minimap from the top right corner. Negative is left.") \
     NUMBER(minimap_y, g_MinimapY, 2, -400, 400, CLAMP, SAVE, "Move the minimap from the top right corner. Positive is down.") \
     NUMBER(minimap_hints, g_MinimapHints, 1, 0, 1, BOOL, SAVE, "Mark the map hint pins on the minimap.") \
@@ -153,6 +154,7 @@ enum {
 extern int g_EquipSortHand, g_EquipSortBody;
 extern int g_EquipSortHandRev, g_EquipSortBodyRev;
 extern int g_Minimap, g_MinimapSize, g_MinimapX, g_MinimapY, g_MinimapHints;
+extern int g_MinimapLook;
 extern int g_Rewind, g_LogSync;
 extern int g_InputOverlay;
 extern int g_TitleMenu;

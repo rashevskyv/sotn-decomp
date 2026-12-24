@@ -40,6 +40,7 @@ int g_RelicToggle = INI_DEFAULT_relic_toggle;
 int g_RelicHint = INI_DEFAULT_relic_hint;
 int g_Minimap = INI_DEFAULT_minimap;
 int g_MinimapSize = INI_DEFAULT_minimap_size;
+int g_MinimapLook = INI_DEFAULT_minimap_look;
 int g_MinimapX = INI_DEFAULT_minimap_x;
 int g_MinimapY = INI_DEFAULT_minimap_y;
 int g_MinimapHints = INI_DEFAULT_minimap_hints;

@@ -105,6 +105,12 @@ extern s32 g_WarpMapCursor[3];
 #define P_MARIA_PSP 280 // the CHARACTER values of the two Marias
 #define P_MARIA_SATURN 281
 enum {
+    P_MINIMAP_LOOK = 849, // the row, its help and two values
+    P_MINIMAP_LOOK_HELP,
+    P_MINIMAP_CLASSIC,
+    P_MINIMAP_PAINTED,
+};
+enum {
     P_RUMBLE = 483,
     P_RUMBLE_HELP,
     P_RUMBLE_DAMAGE,
@@ -255,6 +261,7 @@ static void ValAspect(char* line, int it);
 static void ValConfirm(char* line, int it);
 static void ValLookRange(char* line, int it);
 static void ValMinimapSize(char* line, int it);
+static void ValMinimapLook(char* line, int it);
 static void ValRelicSwitch(char* line, int it);
 static void ValRumble(char* line, int it);
 static void ValRumbleBalance(char* line, int it);
@@ -337,6 +344,7 @@ static const MenuHandler handlers[] = {
     {"confirm", ValConfirm},
     {"look_range", ValLookRange},
     {"minimap_size", ValMinimapSize},
+    {"minimap_look", ValMinimapLook},
     {"relic_switch", ValRelicSwitch},
     {"rumble", ValRumble},
     {"rumble_balance", ValRumbleBalance},
@@ -1001,8 +1009,11 @@ static void ZoomFullMap(int direction, int x, int y) {
 }
 
 void FullMap_Input(void) {
+    static int held, wait; // the right stick zoom
+    static bool click;     // R3 went down alone
     int x, y;
     if (is_open || MapHints_Busy()) {
+        click = false;
         return;
     }
     u16 shoulders = g_pads[0].pressed & (PAD_L2 | PAD_R2);
@@ -1011,6 +1022,26 @@ void FullMap_Input(void) {
             ZoomFullMap(-1, -1, 0);
         } else if (shoulders == PAD_R2) {
             ZoomFullMap(1, -1, 0);
+        }
+    }
+    // the right stick zooms in the same steps: one as it passes half its way,
+    // then one each 12 frames; it lets go a bit lower, so it does not stutter
+    ReadStick(1, &x, &y);
+    const int dir = abs(y) > (held ? 12000 : 16000) ? (y < 0 ? 1 : -1) : 0;
+    if (dir && (dir != held || ++wait >= 12)) {
+        ZoomFullMap(dir, -1, 0);
+        wait = 0;
+    }
+    held = dir;
+    // R3 alone, on release: with L3 it opens this menu, with L1 it rewinds
+    if (g_pads[0].pressed & (PAD_L3 | PAD_L1)) {
+        click = false;
+    } else if (g_pads[0].tapped & PAD_R3) {
+        click = true;
+    } else if (click && !(g_pads[0].pressed & PAD_R3)) {
+        click = false;
+        if (g_pads[0].previous & PAD_R3) { // not let go after the map closed
+            CastleView_ToggleOld();
         }
     }
     ReadStick(0, &x, &y);
@@ -4335,6 +4366,12 @@ static void ValMinimapSize(char* line, int it) {
     Add(line, tmp);
 }
 
+static void ValMinimapLook(char* line, int it) {
+    (void)it;
+    AddValue(line, g_MinimapLook ? P_MINIMAP_PAINTED : P_MINIMAP_CLASSIC,
+             g_MinimapLook ? "Painted" : "Classic");
+}
+
 static void ValCastleMap(char* line, int it) {
     static const char* const en[CASTLE_MAP_LOOKS] = {
         "Classic", "Living tiles", "Engraving",
@@ -6479,9 +6516,14 @@ static void DrawCastleLabels(void) {
     if (!PaintedMap() || !s) {
         return;
     }
+    // The tiles count in steps of s window pixels. From the map's own origin
+    // in such steps, near the middle (a tile holds 11 bits): the names move
+    // with the map by single pixels
+    int ox, oy;
+    CastleView_PointOf(0, 0, &ox, &oy);
     hud_s = s;
-    hud_x = ov_dw / 2;
-    hud_y = ov_dh / 2;
+    hud_x = ox + FullMap_Floor(ov_dw / 2 - ox, s) * s;
+    hud_y = oy + FullMap_Floor(ov_dh / 2 - oy, s) * s;
     tile_ot = &mini_ot[tile_buf];
     ClearOTag(tile_ot, 1);
     const int paper = g_CastleMapLook == CASTLE_MAP_PARCHMENT;
@@ -6491,14 +6533,21 @@ static void DrawCastleLabels(void) {
         }
         Clear(line);
         AddZone(line, stage);
-        x = (x - hud_x) / s - Width(line) / 2;
-        y = (y - hud_y) / s - 4;
+        x = FullMap_Floor(x - hud_x, s) - Width(line) / 2;
+        y = FullMap_Floor(y - hud_y, s) - 4;
         Line(x, y, line, c[0], c[1], c[2]);
         fat = 1; // added last: under the text
         Line(x, y, line, paper ? 205 : 8, paper ? 178 : 7, paper ? 131 : 14);
         fat = 0;
     }
     tile_ot = ot;
+}
+
+const unsigned char* PortMenu_MapColors(void) {
+    if (!map_built) {
+        BuildMaps();
+    }
+    return &map_rgb[0][0];
 }
 
 static void DrawMinimap(void) {
@@ -6582,6 +6631,11 @@ static void DrawMinimap(void) {
     }
 #undef U
 
+    // the painted rooms go under this page (castle_view.c)
+    const bool painted =
+        g_MinimapLook &&
+        CastleView_Mini(hud_x, hud_y, m * w, m * h, fx, fy, cols, rows);
+
     // the hero's cell: texels hx..hx+4, hy..hy+4 of the window
     const int hx = 4 * (cx - fx), hy = 4 * (cy - fy);
     const int a = Minimap_Breath(g_GameTimer);
@@ -6610,8 +6664,11 @@ static void DrawMinimap(void) {
             Rect(4 * pc + 1, 4 * pr + 2, 3, 1, 255, 208, 32);
         }
     }
+    if (painted) { // only the hero's mark: breathing, grey to white
+        Rect(hx + 1, hy + 1, 3, 3, MIN(a, 255), MIN(a, 255), MIN(a, 255));
+    }
     // one tile per run of one colour in a texel row
-    for (j = 0; j < h; j++) {
+    for (j = 0; !painted && j < h; j++) {
         for (i = 0; i < w; i = e) {
             k = KEY(i);
             for (e = i + 1; e < w && KEY(e) == k; e++) {
@@ -6636,9 +6693,11 @@ static void DrawMinimap(void) {
     Rect(-1, h, w + 2, 1, 184, 148, 64);
     Rect(-1, 0, 1, h, 184, 148, 64);
     Rect(w, 0, 1, h, 184, 148, 64);
-    semi = 1;
-    Rect(0, 0, w, h, 4, 4, 12);
-    semi = 0;
+    if (!painted) { // the painted one has its ground under the rooms
+        semi = 1;
+        Rect(0, 0, w, h, 4, 4, 12);
+        semi = 0;
+    }
     tile_ot = ot;
 }
 
@@ -7752,6 +7811,7 @@ void PortMenu_Draw(OT_TYPE* ot) {
     hint_ok[0] = i ? 2 : 3; // the mark of Circle (right) or Cross (bottom)
     hint_back[0] = i ? 3 : 2;
     OverlaySpace();
+    CastleView_Step();
     mapDisplayPixels = is_open && (page == PAGE_MAP || page == PAGE_CHOOSE);
     tile_buf ^= 1;
     tile_count = 0;
@@ -7925,6 +7985,7 @@ void PortMenu_Present(void) {
     const bool quiet = MapHints_Quiet();
     const bool overlay = !quiet && PortMenu_HasOverlay();
     const int flash = Wide_PhotoFlash();
+    CastleView_Show(); // the page built last is on screen with the next present
     if (!overlay && !flash && !submitted) {
         return;
     }
