@@ -3,8 +3,8 @@
 // with each shader and gl_finish, plays fixed pad inputs and names each part
 // for the perf log (PerfLog_Bench*). It runs with the player's own features:
 // it changes only the shader, gl_finish, the castle map look, the invincible
-// cheat, room_slide and two castle flags (the corridor bosses). They
-// are restored in memory, sotn.ini is locked while it runs, and it ends
+// cheat, room_slide, glitch_ring and two castle flags (the corridor bosses).
+// They are restored in memory, sotn.ini is locked while it runs, and it ends
 // through the game's own soft reset (title, then file select), so the moved
 // player cannot be saved.
 #include <game.h>
@@ -50,7 +50,7 @@ static const struct {
 static const struct {
     const char* shader;
     int id, finish, gpu, set;
-    int old; // 1: without the fast VRAM paths and the ring's feedback read
+    int noring; // 1: the glitch ring is off
 } variants[] = {
     // the measure of record: no GPU timers, they cost time themselves
     {"off", 0, 1, 0, 0},
@@ -58,7 +58,7 @@ static const struct {
     // what explains the cost: with the timers
     {"off", 0, 1, 1, TIMED},
     {"geom", 5, 1, 1, TIMED},
-    // the uploads and the ring read as they were in round 1
+    // what the ring costs
     {"geom", 5, 1, 0, TIMED, 1},
     // the other shaders in the heaviest scenes
     {"scanlines", 1, 1, 0, OTHERS},
@@ -99,9 +99,10 @@ static int Warps(int s) {
 #define WAIT_CAP 1200 // frames: a wait that never ends stops the test
 #define WARP_EST 90   // frames a warp takes, for the planned time only
 #define RESET_PAD (PAD_START | PAD_SELECT | PAD_L1 | PAD_L2 | PAD_R1 | PAD_R2)
-#define TITLE_START 200 // frames of "press start" before the first Start
+// title and file select: the first half without GPU timers, the second with
+#define TITLE_START 280 // frames of "press start" before the first Start
 #define FILE_MEASURE 300 // frames of the file select in the report
-#define TITLE_EST 660    // frames of title and file select, for the plan
+#define TITLE_EST 700    // frames of title and file select, for the plan
 
 enum { OFF, PENDING, NEXT, SWITCH, READY, ARRIVE, RUN, QUIT, TITLE };
 static int state, autostart, quick;
@@ -109,7 +110,7 @@ static int geom; // --bench-geom: shader geom only, finish 0 in all scenes too
 static int var, scene, seg, t, settled, held, step, steps, done_timer;
 static int stopped, docked;
 static struct {
-    int shader, finish, invincible, items, look, slide;
+    int shader, finish, invincible, items, look, slide, ring;
     u8 slogai[2]; // the two castle flags of the corridor bosses
 } old;
 static char path[40], line[48];
@@ -161,7 +162,7 @@ static void Section(const char* what) {
     char name[64];
     snprintf(name, sizeof(name), "%s finish %d gpu %d %s%s%s", ShaderName(),
              variants[var].finish, variants[var].gpu,
-             variants[var].old ? "old " : "", scenes[scene].name, what);
+             variants[var].noring ? "noring " : "", scenes[scene].name, what);
     PerfLog_BenchSection(name);
     fprintf(stderr, "[bench] section: %s\n", name);
 }
@@ -190,23 +191,6 @@ static void SetVideo(int shader, int finish) {
     Psyz_VideoSetFinish(finish);
 }
 
-// The round 1 paths for an A/B row. Off gives back what was there: a failed
-// self-check may have turned the ring's new path off.
-static void OldPaths(int on) {
-    static int is_on, fast;
-    static bool ring;
-    if (on == is_on) {
-        return;
-    }
-    is_on = on;
-    if (on) {
-        fast = Psyz_FastVram;
-        ring = g_RingFeedback;
-    }
-    Psyz_FastVram = on ? 0 : fast;
-    g_RingFeedback = on ? false : ring;
-}
-
 // restores the settings and starts the soft reset. The last section stays
 // open: perf_log writes no row for a section with no frame.
 static void End(const char* why) {
@@ -216,7 +200,7 @@ static void End(const char* why) {
     PerfLog_BenchSection(NULL);
     PerfLog_BenchGpuTimers(false);
     PerfLog_BenchSection(name);
-    OldPaths(0);
+    g_GlitchRing = old.ring;
     SetVideo(0, 1); // title and file select; Finish puts the player's back
     g_Cheat.invincible = old.invincible;
     g_Cheat.items = old.items;
@@ -245,6 +229,10 @@ static void CloseReport(void) {
     fprintf(stderr, "[bench] end %s\n", clocks);
     PerfLog_BenchNote(clocks);
 #endif
+    char parts[96];
+    snprintf(parts, sizeof(parts), "ring parts: %s", GlitchRing_Parts());
+    fprintf(stderr, "[bench] %s\n", parts);
+    PerfLog_BenchNote(parts);
     PerfLog_BenchClose();
 }
 
@@ -296,6 +284,7 @@ const char* Bench_Start(void) {
     old.items = g_Cheat.items;
     old.look = g_CastleMapLook;
     old.slide = g_RoomSlide;
+    old.ring = g_GlitchRing;
     old.slogai[0] = g_CastleFlags[SLO_GAI_DEFEATED];
     old.slogai[1] = g_CastleFlags[SLO_GAI_RETREATED];
     g_IniLocked = 1; // no save (the web editor) keeps a test value
@@ -442,6 +431,13 @@ int Bench_Pad(u16* pad) {
             t = 0;
         } else if (!seg && t >= TITLE_START && (t - TITLE_START) % 90 < 4) {
             *pad = PAD_START;
+            if (t == TITLE_START) {
+                PerfLog_BenchGpuTimers(false);
+                PerfLog_BenchSection("title menu");
+            }
+        } else if (t == (seg ? FILE_MEASURE : TITLE_START) / 2) {
+            PerfLog_BenchGpuTimers(true);
+            PerfLog_BenchSection(seg ? "file select gpu" : "title gpu");
         }
         if (++t >= (seg ? FILE_MEASURE : WAIT_CAP)) {
             CloseReport();
@@ -483,7 +479,7 @@ int Bench_Pad(u16* pad) {
         step++;
         PerfLog_BenchSection(NULL);
         PerfLog_BenchGpuTimers(variants[var].gpu);
-        OldPaths(variants[var].old);
+        g_GlitchRing = variants[var].noring ? 0 : old.ring;
         Section(" switch"); // its first frame has the shader compile
         SetVideo(variants[var].id < 0 ? old.shader : variants[var].id,
                  variants[var].finish);

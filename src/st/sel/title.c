@@ -416,6 +416,17 @@ static void TitleFillCanvas(void) {
 
 #ifdef PLATFORM_PSYZ
 #include "title_menu.h"
+
+// The leaf pictures, loaded on the black screen: else each one loads at its
+// first draw, a long frame in the moving title. No HD packs: does nothing.
+static void TitleLoadLeaves(void) {
+    int i, w, h;
+
+    for (i = 0; i < 4; i++) { // tpages 0x18..0x1B, bottom right and top left
+        Psyz_HdTexSize(512 + 64 * i, 256, 64, 144, 4, &w, &h);
+        Psyz_HdTexSize(512 + 64 * i, 400, i ? 28 : 30, 64, 4, &w, &h);
+    }
+}
 #endif
 
 void HandleTitleScreen(void) {
@@ -558,6 +569,11 @@ void HandleTitleScreen(void) {
 
     case 1:
         SetTitleDisplayBuffer();
+#ifdef PLATFORM_PSYZ
+        if (D_801BB014 == 0) { // the title graphics are in VRAM now
+            TitleLoadLeaves();
+        }
+#endif
         prim = &g_PrimBuf[D_801BB010];
         i = 0;
         D_801BB014 += 8;

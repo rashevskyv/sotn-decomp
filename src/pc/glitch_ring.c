@@ -103,8 +103,9 @@ static Uint64 notice_until;
 // A capture takes at least three presents. Each GL step starts only after
 // the GPU signaled the fence of the step before (polled with timeout 0,
 // never waited for): present N blits the window into the set's own
-// texture. With g_RingFeedback the same present draws the texture, packed to
-// RGB565, into the set's PBO by transform feedback; without it a later present
+// texture. With feedback_on the same present packs it to RGB565 by a draw
+// into the words texture and copies that into the set's PBO by transform
+// feedback; without it a later present
 // reads it there with glReadPixels (the Switch 1 driver waits for all queued
 // GPU work then). A later present hands the PBO mapping to the worker. Each
 // set stays busy until
@@ -135,30 +136,49 @@ static Uint64 step_ns[STEPS], step_n[STEPS], step_max[STEPS];
 static PsyzOverlayFrameCB previous_present;
 static Uint64 frame_ns[T_READ + 1]; // the last present's T_BLIT and T_READ
 
-enum { POINT_PIXELS = 32 }; // 4 uvec4 of RGB565 pairs
-bool g_RingFeedback = true;
-static GLuint pack_program, pack_vao;
-static GLint pack_size;
-static bool feedback_broken; // no shader, or the self-check failed
+// The words texture holds the frame as RGB565, 8 pixels a texel (a uvec4),
+// PACK_W texels a row (the 127 and 7 in pointsVertex).
+enum {
+    POINT_PIXELS = 32, // 4 texels
+    PACK_W = 128,
+    PACK_H = (BUG_W * BUG_H / 8 + PACK_W - 1) / PACK_W,
+    PARTS = 32, // runs of each part in GlitchRing_Parts
+};
+static GLuint words_program, points_program, pack_vao, words_fbo, words_tex;
+static GLint words_size;
+// true: the GPU packs each frame into its buffer (a draw, then transform
+// feedback); false (no pack pass, or the self-check failed): glReadPixels
+static bool feedback_on = true;
 static char feedback_check[48] = "not run";
+static int shot_win_w, shot_win_h, shot_w, shot_h; // the last capture's blit
 
-// Point i packs the pixels from 32 * i of the set, counted row by row from
-// the top, as PackBugFrame does: the output is one tight w x h array. The last
-// point repeats the last pixel.
-static const char packVertex[] =
+// one triangle over the viewport, wound to pass any face culling
+static const char wordsVertex[] =
+    "void main(){gl_Position=vec4(float((gl_VertexID&1)<<2)-1.,\n"
+    " float((gl_VertexID&2)<<1)-1.,0.,1.);}\n";
+// Texel k packs the pixels from 8 * k of the set, counted row by row from the
+// top, as PackBugFrame does: the words are one tight w x h array. Past the
+// last pixel it repeats.
+static const char wordsFragment[] =
     "uniform sampler2D uSet;uniform ivec2 uSize;\n"
-    "flat out uvec4 a,b,c,d;\n"
-    "uint One(int i){i=min(i,uSize.x*uSize.y-1);\n"
-    " uvec3 p=uvec3(texelFetch(uSet,ivec2(i%uSize.x,i/uSize.x),0).rgb"
-    "*255.+.5);\n"
+    "out uvec4 o;ivec2 at;\n"
+    "uint One(){uvec3 p=uvec3(texelFetch(uSet,at,0).rgb*255.+.5);\n"
+    " if(++at.x==uSize.x){at.x=0;if(++at.y==uSize.y)at=uSize-1;}\n"
     " return (p.r>>3)<<11|(p.g>>2)<<5|p.b>>3;}\n"
-    "uint Two(int i){return One(i)|One(i+1)<<16;}\n"
-    "uvec4 Eight(int i){return uvec4(Two(i),Two(i+2),Two(i+4),Two(i+6));}\n"
-    "void main(){int i=gl_VertexID*32;\n"
-    " a=Eight(i);b=Eight(i+8);c=Eight(i+16);d=Eight(i+24);\n"
-    " gl_Position=vec4(0.);}\n";
+    "uint Two(){uint a=One();return a|One()<<16;}\n"
+    "void main(){ivec2 f=ivec2(gl_FragCoord.xy);\n"
+    " int i=min((f.y*128+f.x)*8,uSize.x*uSize.y-1);\n"
+    " at.y=i/uSize.x;at.x=i-at.y*uSize.x;\n"
+    " o.x=Two();o.y=Two();o.z=Two();o.w=Two();}\n";
+// Point i gives the 4 texels from 4 * i to the feedback buffer.
+static const char pointsVertex[] =
+    "uniform highp usampler2D uWords;\n"
+    "flat out uvec4 a,b,c,d;\n"
+    "uvec4 T(int i){return texelFetch(uWords,ivec2(i&127,i>>7),0);}\n"
+    "void main(){int i=gl_VertexID*4;\n"
+    " a=T(i);b=T(i+1);c=T(i+2);d=T(i+3);gl_Position=vec4(0.);}\n";
 // never runs (rasterizer discard); GLES links no program without one
-static const char packFragment[] = "out vec4 o;void main(){o=vec4(0.);}\n";
+static const char pointsFragment[] = "out vec4 o;void main(){o=vec4(0.);}\n";
 
 static int MakeDirectory(const char* path) {
 #ifdef _WIN32
@@ -540,11 +560,13 @@ static bool StartPackBuffers(void) {
     return glGetError() == GL_NO_ERROR;
 }
 
-// The game's state that a feedback draw changes, on texture unit 0. Nothing in
-// the game or psyz uses sampler objects, transform feedback or rasterizer
-// discard, so FeedbackDraw leaves those at their defaults.
+// The game's state that a feedback draw changes, on texture unit 0; TouchGl
+// has the framebuffers and the scissor. Nothing in the game or psyz uses
+// sampler objects, transform feedback or rasterizer discard, so FeedbackDraw
+// leaves those at their defaults. Depth and stencil: its target has none.
 typedef struct {
-    GLint program, vao, unit, texture;
+    GLint program, vao, unit, texture, viewport[4];
+    GLboolean mask[4], blend;
 } DrawState;
 
 static DrawState SaveDraw(void) {
@@ -554,6 +576,9 @@ static DrawState SaveDraw(void) {
     glGetIntegerv(GL_ACTIVE_TEXTURE, &s.unit);
     glActiveTexture(GL_TEXTURE0);
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &s.texture);
+    glGetIntegerv(GL_VIEWPORT, s.viewport);
+    glGetBooleanv(GL_COLOR_WRITEMASK, s.mask);
+    s.blend = glIsEnabled(GL_BLEND);
     return s;
 }
 
@@ -562,17 +587,35 @@ static void RestoreDraw(DrawState s) {
     glActiveTexture((GLenum)s.unit);
     glBindVertexArray((GLuint)s.vao);
     glUseProgram((GLuint)s.program);
+    glViewport(s.viewport[0], s.viewport[1], s.viewport[2], s.viewport[3]);
+    glColorMask(s.mask[0], s.mask[1], s.mask[2], s.mask[3]);
+    if (s.blend) {
+        glEnable(GL_BLEND);
+    }
 }
 
-// The set's texture, w x h from the top row, as RGB565 into its PBO, which is
-// not mapped or mapped persistently. Call between SaveDraw and RestoreDraw.
-static void FeedbackDraw(int set, int w, int h) {
-    // the set is still on the FBO: sampling it there is a feedback loop
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-    glUseProgram(pack_program);
-    glUniform2i(pack_size, w, h);
+// The set's texture, w x h from the top row, as RGB565 into the words. The
+// words texture is not bound for sampling by wordsFragment: no loop.
+static void WordsDraw(int set, int w, int h) {
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, words_fbo);
+    glViewport(0, 0, PACK_W,
+               ((w * h + 7) / 8 + PACK_W - 1) / PACK_W);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glDisable(GL_BLEND);
+    glUseProgram(words_program);
+    glUniform2i(words_size, w, h);
     glBindVertexArray(pack_vao);
     glBindTexture(GL_TEXTURE_2D, color[set]);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+}
+
+// The words into the set's PBO, which is not mapped or mapped persistently.
+static void PointsDraw(int set, int w, int h) {
+    // the words are still on their FBO: sampling them there is a loop
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+    glUseProgram(points_program);
+    glBindVertexArray(pack_vao);
+    glBindTexture(GL_TEXTURE_2D, words_tex);
     glEnable(GL_RASTERIZER_DISCARD);
     glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, pack[set]);
     glBeginTransformFeedback(GL_POINTS);
@@ -582,20 +625,28 @@ static void FeedbackDraw(int set, int w, int h) {
     glDisable(GL_RASTERIZER_DISCARD);
 }
 
-static bool StartFeedback(void) {
+// Call between SaveDraw and RestoreDraw.
+static void FeedbackDraw(int set, int w, int h) {
+    WordsDraw(set, w, h);
+    PointsDraw(set, w, h);
+}
+
+// 0: failed. feedback: the program writes a, b, c, d to the feedback buffer.
+static GLuint Program(const char* vertex, const char* fragment,
+                      bool feedback) {
     const char* version = (const char*)glGetString(GL_SHADING_LANGUAGE_VERSION);
     const char* source[2] = {
         version && strstr(version, "ES")
             ? "#version 300 es\nprecision highp float;precision highp int;"
-              "precision highp sampler2D;\n"
+              "precision highp sampler2D;precision highp usampler2D;\n"
             : "#version 330 core\n"};
-    pack_program = glCreateProgram();
+    const GLuint program = glCreateProgram();
     char log[512] = "";
     GLint ok = 0;
     for (int i = 0; i < 2; i++) {
         const GLuint shader =
             glCreateShader(i ? GL_FRAGMENT_SHADER : GL_VERTEX_SHADER);
-        source[1] = i ? packFragment : packVertex;
+        source[1] = i ? fragment : vertex;
         glShaderSource(shader, 2, source, NULL);
         glCompileShader(shader);
         glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
@@ -603,21 +654,47 @@ static bool StartFeedback(void) {
             glGetShaderInfoLog(shader, sizeof(log), NULL, log);
             fprintf(stderr, "[glitch] shader: %s\n", log);
         }
-        glAttachShader(pack_program, shader);
+        glAttachShader(program, shader);
         glDeleteShader(shader);
     }
-    static const char* const out[] = {"a", "b", "c", "d"};
-    glTransformFeedbackVaryings(pack_program, 4, out, GL_INTERLEAVED_ATTRIBS);
-    glLinkProgram(pack_program);
-    glGetProgramiv(pack_program, GL_LINK_STATUS, &ok);
+    if (feedback) {
+        static const char* const out[] = {"a", "b", "c", "d"};
+        glTransformFeedbackVaryings(program, 4, out, GL_INTERLEAVED_ATTRIBS);
+    }
+    glLinkProgram(program);
+    glGetProgramiv(program, GL_LINK_STATUS, &ok);
     if (!ok) {
-        glGetProgramInfoLog(pack_program, sizeof(log), NULL, log);
+        glGetProgramInfoLog(program, sizeof(log), NULL, log);
         fprintf(stderr, "[glitch] program: %s\n", log);
+        glDeleteProgram(program);
+        return 0;
+    }
+    return program;
+}
+
+// The programs and the words target. Call between SaveDraw and RestoreDraw.
+static bool StartFeedback(void) {
+    words_program = Program(wordsVertex, wordsFragment, false);
+    points_program = Program(pointsVertex, pointsFragment, true);
+    if (!words_program || !points_program) {
         return false;
     }
-    pack_size = glGetUniformLocation(pack_program, "uSize");
+    // the samplers stay at their default, unit 0
+    words_size = glGetUniformLocation(words_program, "uSize");
     glGenVertexArrays(1, &pack_vao);
-    return true;
+    glGenTextures(1, &words_tex);
+    glBindTexture(GL_TEXTURE_2D, words_tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32UI, PACK_W, PACK_H, 0,
+                 GL_RGBA_INTEGER, GL_UNSIGNED_INT, NULL);
+    glGenFramebuffers(1, &words_fbo);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, words_fbo);
+    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                           GL_TEXTURE_2D, words_tex, 0);
+    return glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) ==
+           GL_FRAMEBUFFER_COMPLETE;
 }
 
 // Two patterns through the feedback draw into PBO 0, read through the mapping
@@ -628,8 +705,7 @@ static void CheckFeedback(void) {
     if (!pack_map[0]) {
         // nothing to check with: glReadPixels, as before
         snprintf(feedback_check, sizeof(feedback_check), "no persistent map");
-        g_RingFeedback = false;
-        feedback_broken = true;
+        feedback_on = false;
         return;
     }
     const Uint16* got = (const Uint16*)pack_map[0];
@@ -668,8 +744,7 @@ static void CheckFeedback(void) {
     if (wrong) {
         snprintf(feedback_check, sizeof(feedback_check),
                  "%d of %d values wrong", wrong, 2 * W * H);
-        g_RingFeedback = false;
-        feedback_broken = true;
+        feedback_on = false;
     } else {
         snprintf(feedback_check, sizeof(feedback_check), "ok%s",
                  retried ? " after a retry" : "");
@@ -699,10 +774,9 @@ static bool StartReadback(void) {
                        GL_FRAMEBUFFER_COMPLETE;
     }
     ok = ok && StartPackBuffers();
-    if (ok && !StartFeedback()) {
-        snprintf(feedback_check, sizeof(feedback_check), "no shader");
-        g_RingFeedback = false;
-        feedback_broken = true;
+    if (ok && pack_map[0] && !StartFeedback()) {
+        snprintf(feedback_check, sizeof(feedback_check), "no pack pass");
+        feedback_on = false;
     } else if (ok) {
         CheckFeedback();
     }
@@ -823,8 +897,16 @@ static void FillRecord(RingRecord* r) {
     snprintf(r->lang, sizeof(r->lang), "%s", g_Lang == 1 ? "uk" : g_Lang == 2 ? "es" : "en");
 }
 
+// The whole window, flipped and scaled down to the capture's size.
+static void Blit(int set) {
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    BindSet(GL_DRAW_FRAMEBUFFER, set);
+    glBlitFramebuffer(0, 0, shot_win_w, shot_win_h, 0, shot_h, shot_w, 0,
+                      GL_COLOR_BUFFER_BIT, GL_NEAREST);
+}
+
 // Present N: blit the window into the set's rows of the texture, and with
-// g_RingFeedback pack them into its PBO at once.
+// feedback_on pack them into its PBO at once.
 static void TakeFrame(int set) {
     int win_w, win_h;
     SDL_Window* window = SDL_GL_GetCurrentWindow();
@@ -842,7 +924,6 @@ static void TakeFrame(int set) {
     // also over the bars of a 4:3 view or a small SCALE: record the whole
     // window. A game row stays a recorded row while the slot size allows.
     const int pic_h = p.ey - p.sy, rows = frame.ey - frame.sy;
-    p = (PsyzRect){0, 0, win_w, win_h};
     if (win_w <= 0 || win_h <= 0 || pic_h <= 0 || rows <= 0) {
         return;
     }
@@ -860,12 +941,12 @@ static void TakeFrame(int set) {
         return;
     }
     Uint64 start = SDL_GetTicksNS();
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-    BindSet(GL_DRAW_FRAMEBUFFER, set);
-    // Flip the output while scaling it down to the logical frame size.
-    glBlitFramebuffer(p.sx, win_h - p.ey, p.ex, win_h - p.sy,
-                      0, h, w, 0, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-    const bool packed = g_RingFeedback && !feedback_broken;
+    shot_win_w = win_w;
+    shot_win_h = win_h;
+    shot_w = w;
+    shot_h = h;
+    Blit(set);
+    const bool packed = feedback_on;
     samples[set] = (Sample){w, h, true, packed};
     FillRecord(&samples[set].meta);
     if (packed) {
@@ -1012,6 +1093,43 @@ static void Advance(void) {
         !save_pending && SDL_GetAtomicInt(&job) == IDLE) {
         SubmitSet(oldest_set);
     }
+}
+
+// Each part PARTS times between two glFinish, on a free set: the worker reads
+// only the PBO of a set that is COLLECTING.
+const char* GlitchRing_Parts(void) {
+    static char text[64];
+    int set = 0;
+    while (set < SETS && step[set] != FREE) {
+        set++;
+    }
+    if (!shot_w || gl_unavailable || !feedback_on || set == SETS) {
+        return "-";
+    }
+    TouchGl(set);
+    const DrawState old = SaveDraw();
+    double ms[3];
+    Blit(set); // the first one after a swap waits for the next window buffer
+    for (int part = 0; part < 3; part++) {
+        glFinish();
+        const Uint64 start = SDL_GetTicksNS();
+        for (int i = 0; i < PARTS; i++) {
+            if (part == 0) {
+                Blit(set);
+            } else if (part == 1) {
+                WordsDraw(set, shot_w, shot_h);
+            } else {
+                PointsDraw(set, shot_w, shot_h);
+            }
+        }
+        glFinish();
+        ms[part] = (SDL_GetTicksNS() - start) / (1000000.0 * PARTS);
+    }
+    RestoreDraw(old);
+    RestoreGl();
+    snprintf(text, sizeof(text), "blit %.2f pack %.2f feedback %.2f ms", ms[0],
+             ms[1], ms[2]);
+    return text;
 }
 
 static void ShowNotice(const char* message, int word) {
@@ -1204,7 +1322,10 @@ void GlitchRing_Shutdown(void) {
         SDL_zeroa(pack_map);
         mapped = NULL;
         glDeleteTextures(SETS, color);
-        glDeleteProgram(pack_program);
+        glDeleteProgram(words_program);
+        glDeleteProgram(points_program);
+        glDeleteTextures(1, &words_tex);
+        glDeleteFramebuffers(1, &words_fbo);
         glDeleteVertexArrays(1, &pack_vao);
         glDeleteFramebuffers(1, &fbo);
         fbo = 0;
