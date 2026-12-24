@@ -528,6 +528,7 @@ set(SOURCE_FILES_PC
     src/pc/wide.c
     src/pc/wide_decide.c
     src/pc/save_room_look.c
+    src/pc/room_fog.c
     src/pc/port_menu.c
     src/pc/buttons.c
     src/pc/voice.c
@@ -3158,7 +3159,7 @@ if(NINTENDO_SWITCH2 AND SOTN_PSYZ_OUNCE_PORTLIBS)
 endif()
 
 # the port version: the NACP and the boot line of the log
-set(SOTN_VERSION "0.8.315")
+set(SOTN_VERSION "0.8.316")
 set_source_files_properties(src/pc/main.c PROPERTIES
     COMPILE_DEFINITIONS "SOTN_VERSION=\"${SOTN_VERSION}\"")
 
@@ -3272,6 +3273,8 @@ if(NOT CMAKE_CROSSCOMPILING)
     add_executable(save_room_look_test EXCLUDE_FROM_ALL
         src/pc/save_room_look_test.c)
     target_link_libraries(save_room_look_test PRIVATE m)
+    add_executable(room_fog_test EXCLUDE_FROM_ALL src/pc/room_fog_test.c)
+    target_link_libraries(room_fog_test PRIVATE m)
     add_executable(room_stitch_test EXCLUDE_FROM_ALL src/pc/room_stitch_test.c)
     target_include_directories(room_stitch_test PRIVATE include src/dra
         tools/psyz/psyz/include)

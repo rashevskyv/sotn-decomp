@@ -942,6 +942,17 @@
    "denied": false
   },
   {
+   "key": "room_fog",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "16:9 view only: in a room one map cell wide the room's own corridor goes on at the sides into darkness and moving fog, with ash in the air. Only the picture changes. While this is on it replaces the side fill settings in such rooms, and room_slide does not act there.",
+   "denied": false
+  },
+  {
    "key": "room_fill_damage",
    "type": "int",
    "min": 0,

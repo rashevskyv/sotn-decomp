@@ -1208,7 +1208,8 @@ static const char quadFragment[] =
     "uniform sampler2D uArt;in vec2 vAt;in vec4 vColor;out vec4 o;\n"
     "void main(){o=texture(uArt,vAt)*vColor;}";
 
-static GLuint Program(const char* vertex, const char* fragment) {
+// 0 when it does not link
+unsigned CastleView_Program(const char* vertex, const char* fragment) {
     const char* version = (const char*)glGetString(GL_SHADING_LANGUAGE_VERSION);
     const char* source[2] = {
         version && strstr(version, "ES")
@@ -1227,7 +1228,7 @@ static GLuint Program(const char* vertex, const char* fragment) {
         glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
         if (!ok) {
             glGetShaderInfoLog(shader, sizeof(log), NULL, log);
-            fprintf(stderr, "[castle map] shader: %s\n", log);
+            fprintf(stderr, "[gl] shader: %s\n", log);
         }
         glAttachShader(program, shader);
         glDeleteShader(shader);
@@ -1236,8 +1237,9 @@ static GLuint Program(const char* vertex, const char* fragment) {
     glGetProgramiv(program, GL_LINK_STATUS, &ok);
     if (!ok) {
         glGetProgramInfoLog(program, sizeof(log), NULL, log);
-        fprintf(stderr, "[castle map] program: %s\n", log);
-        broken = true;
+        fprintf(stderr, "[gl] program: %s\n", log);
+        glDeleteProgram(program);
+        return 0;
     }
     return program;
 }
@@ -1247,8 +1249,9 @@ static void SetInt(const char* name, int value) { // of the map shader
 }
 
 static void Setup(void) {
-    mapProgram = Program(mapVertex, mapFragment);
-    quadProgram = Program(quadVertex, quadFragment);
+    mapProgram = CastleView_Program(mapVertex, mapFragment);
+    quadProgram = CastleView_Program(quadVertex, quadFragment);
+    broken = !mapProgram || !quadProgram;
     glUseProgram(mapProgram);
     SetInt("uMask", 0);
     SetInt("uCell", 1);
@@ -1626,7 +1629,7 @@ static void Underlay(int w, int h) {
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
 
-    if (!mapProgram) { // with the first file, not when the map opens
+    if (!mapProgram && !broken) { // with the first file, not at the map
         glActiveTexture(GL_TEXTURE0);
         Setup();
     }

@@ -21,6 +21,8 @@ extern int g_CastleMapLook; // one of the above
 
 // <name>.png of disks/castlemap as RGBA32, or NULL; SDL_DestroySurface it
 struct SDL_Surface* CastleView_Picture(const char* name);
+// a GL program of two shader bodies without #version, or 0 (logged)
+unsigned CastleView_Program(const char* vertex, const char* fragment);
 bool CastleView_HasFiles(void); // the painted map is there
 void CastleView_OnFrame(void);  // every frame: load and free the files
 void CastleView_Open(void);     // a map opens: the whole castle

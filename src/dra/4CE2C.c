@@ -38,6 +38,7 @@ typedef struct {
 #ifdef PLATFORM_PSYZ
 #include "../pc/corridor.h"
 #include "../pc/edge_fill_table.h"
+#include "../pc/room_fog.h"
 #include "../pc/room_stitch.h"
 #include "../pc/save_room_look.h"
 #include "../pc/wide.h"
@@ -249,7 +250,10 @@ bool RoomSlide_Can(const RoomHeader* old, const RoomHeader* nw, s32* side) {
     WideSlideRoom a = {0}, b = {0};
 
     if (g_PcStageLayerRenderer != NULL || !g_api.o.rooms ||
-        !g_api.o.tileLayers || old == nw) {
+        !g_api.o.tileLayers || old == nw ||
+        // a room one cell wide has its own sides (room_fog)
+        (RoomFog_Wanted() &&
+         (old->left == old->right || nw->left == nw->right))) {
         return false;
     }
     SlideRoom(&a, old, old - g_api.o.rooms);
@@ -269,6 +273,8 @@ bool RoomSlide_Can(const RoomHeader* old, const RoomHeader* nw, s32* side) {
 // it 3 in a room one map cell wide): 0 on a Saturn stage (no
 // ApronPass under the strips) and in the ST0 throne (its own sides)
 static s32 s_EdgeMode;
+// this frame has the side fog (room_fog.h): no side fill of any kind
+static bool s_Fog;
 static s32 RoomEdgeSide(s32 side) {
     if (!g_WideX || !(g_Tilemap.flags & LAYER_SHOW)) {
         return 0;
@@ -329,7 +335,8 @@ static const CorridorSeam* SeamRooms(s32 side, const RoomHeader** rooms) {
             break;
         }
     }
-    if (s == s_Seams + LEN(s_Seams) || !g_WideX ||
+    // the only seam is between rooms one cell wide: the side fog has them
+    if (s == s_Seams + LEN(s_Seams) || !g_WideX || RoomFog_Wanted() ||
         g_PcStageLayerRenderer != NULL || g_DemoMode != Demo_None ||
         !g_api.o.rooms || !g_api.o.tileLayers || !g_LastRoom.active ||
         g_LastRoom.stage != (s32)g_StageId ||
@@ -479,10 +486,12 @@ static void ApronPass(TilemapRenderer* r, SPRT_16* sp16, s32 bg, u16* layout,
     s32 edge0 = r->x - g_Tilemap.scrollX.i.hi;
     s32 edge1 = edge0 + g_Tilemap.hSize * 256;
     s32 wall0 = throne             ? -0x7FFF
+                : s_Fog            ? edge0
                 : RoomEdgeFade(0)  ? edge0
                 : RoomEdgeStrip(0) ? edge0 - ROOM_EDGE_STRIP
                                    : -0x7FFF;
     s32 wall1 = throne             ? 0x7FFF
+                : s_Fog            ? edge1
                 : RoomEdgeFade(1)  ? edge1
                 : RoomEdgeStrip(1) ? edge1 + ROOM_EDGE_STRIP
                                    : 0x7FFF;
@@ -1270,6 +1279,16 @@ static void WideVignette(TilemapRenderer* r) {
         return;
     }
 
+    // the side fog: one primitive over the whole clip, also while hideTimer
+    // hides a new room
+    if (s_Fog) {
+        hold = fade = throneFade = level = 0;
+        stripKey = NULL;
+        room = key;
+        RoomFog_Add(&r->ot[VIGNETTE_OT]);
+        return;
+    }
+
     // ST0 throne in 16:9: both side pictures, Wide_ThroneDark as strips
     if (Wide_St0Throne()) {
         hold = fade = 0;
@@ -1449,13 +1468,24 @@ void RenderTilemap(void) {
     SPRT_16* sp16 = &_sp16;
     TilemapRenderer* r = &_r;
 
-    s_EdgeMode =
-        throne ? 0 : Wide_EdgeMode(g_RoomEdge, g_RoomFill, g_Tilemap.hSize);
+    // Once a frame: it may load the pictures. The title, the game over and a
+    // stage load hide the layer and keep the old room in g_Tilemap.
+    s_Fog = (g_Tilemap.flags & LAYER_SHOW) && RoomFog_On();
+    s_EdgeMode = throne || s_Fog ? 0
+                                  : Wide_EdgeMode(g_RoomEdge, g_RoomFill,
+                                                  g_Tilemap.hSize);
     s_MarkCount = 0; // ApronPass on the fg finds the cells of this frame
     s_Corridor[0] = s_Corridor[1] = false;
     EdgeFillBands();
+    // a Saturn stage renderer counts hideTimer down: ask before it
+    bool roomShown = !g_Tilemap.hideTimer &&
+                     (g_Tilemap.flags & LAYER_SHOW) && !(g_PcLayerHide & 1);
     if (g_PcStageLayerRenderer != NULL && g_PcStageLayerRenderer()) {
         s_EdgeMode = 0;
+        // its main layer is in slot 0x60: the strips draw first there
+        if (s_Fog && roomShown) {
+            RoomFog_AddStrips(&g_CurrentBuffer->ot[0x60]);
+        }
         // a Saturn stage draws its own layers: the same room edge cover
         // and vignette over them (no ApronPass, so no next room cells)
         r->ot = g_CurrentBuffer->ot;
@@ -1634,6 +1664,10 @@ void RenderTilemap(void) {
 #ifdef PLATFORM_PSYZ
             }
             CorridorPass(r, sp16);
+            // after the tiles: the last added to a slot draws first
+            if (s_Fog) {
+                RoomFog_AddStrips(&r->ot[0x60]);
+            }
 #endif
         }
     }
