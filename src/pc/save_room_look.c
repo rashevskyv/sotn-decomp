@@ -44,42 +44,111 @@ void SaveLook_AddPicture(void* ot_entry, int part) {
     addPrim((OT_TYPE*)ot_entry, p);
 }
 
-static SDL_Surface* Picture(int castle, int look, const char* kind) {
-    char name[32];
-    SDL_Surface* s;
+// The decoded pictures of one castle (11 MB), so that the change to a save room
+// does no file work. A thread fills them in normal play. The game thread uses
+// them only after Join().
+static SDL_Surface* s_Pics[4][3]; // by look: front, open, shut
+static int s_Castle;              // of s_Pics, 1 or 2
+static int s_Warmed;              // the castle the thread was started for
+static SDL_Thread* s_Thread;
+static SDL_AtomicInt s_Stop; // the thread ends after its picture
 
-    snprintf(name, sizeof(name), "save_%d_%d_%s", castle, look, kind);
-    s = CastleView_Picture(name);
-    if (s && (s->w != SAVE_PIC_W || s->h != SAVE_PIC_H)) {
-        SDL_DestroySurface(s);
-        s = NULL;
-    }
-    return s;
+static int Castle(void) {
+    return g_StageId & STAGE_INVERTEDCASTLE_FLAG ? 2 : 1;
 }
+
+// Decodes a picture at its first use
+static SDL_Surface* Picture(int look, int kind) {
+    static const char* const kinds[] = {"front", "open", "shut"};
+    SDL_Surface** s = &s_Pics[look][kind];
+    char name[32];
+
+    if (!*s) {
+        snprintf(
+            name, sizeof(name), "save_%d_%d_%s", s_Castle, look, kinds[kind]);
+        *s = CastleView_Picture(name);
+        if (*s && ((*s)->w != SAVE_PIC_W || (*s)->h != SAVE_PIC_H)) {
+            SDL_DestroySurface(*s);
+            *s = NULL;
+        }
+    }
+    return *s;
+}
+
+static int Decode(void* unused) {
+    (void)unused;
+    SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
+    for (int i = 0; i < 4 * 3 && !SDL_GetAtomicInt(&s_Stop); i++) {
+        Picture(i / 3, i % 3);
+    }
+    return 0;
+}
+
+// Waits for one picture at most; Warm() starts the thread again for the rest
+static void Join(void) {
+    SDL_SetAtomicInt(&s_Stop, 1);
+    SDL_WaitThread(s_Thread, NULL); // NULL: no thread
+    SDL_SetAtomicInt(&s_Stop, 0);
+    s_Thread = NULL;
+    s_Warmed = 0;
+}
+
+static void SetCastle(int castle) {
+    if (castle == s_Castle) {
+        return;
+    }
+    Join();
+    for (int i = 0; i < 4 * 3; i++) {
+        SDL_DestroySurface(s_Pics[i / 3][i % 3]);
+        s_Pics[i / 3][i % 3] = NULL;
+    }
+    s_Castle = castle;
+}
+
+// Starts the thread outside a save room: a load of a game begins in one, and
+// there Load() decodes its own pictures
+static void Warm(void) {
+    const int castle = Castle();
+    if (castle == s_Warmed || g_GameState != Game_Play ||
+        g_GameStep != Play_Default || RoomMusic_InSaveRoom()) {
+        return;
+    }
+    SetCastle(castle);
+    s_Warmed = castle;
+#ifndef __EMSCRIPTEN__ // no threads there: each picture at its first use
+    s_Thread = SDL_CreateThread(Decode, "save-room", NULL);
+#endif
+}
+
+// main.c PortShutdown: no thread may live longer than the game
+void SaveLook_Shutdown(void) { Join(); }
 
 // The back picture: its left half by the left side of the room, its right
 // half by the right side. Uploads it and the front picture.
 static bool Load(int castle, int look, const int open[2]) {
-    SDL_Surface* back = Picture(castle, look, open[0] ? "open" : "shut");
-    SDL_Surface* front = Picture(castle, look, "front");
+    SetCastle(castle);
+    Join();
+    SDL_Surface* back = Picture(look, open[0] ? 1 : 2);
+    SDL_Surface* front = Picture(look, 0);
+    SDL_Surface* mix = NULL; // the cached pictures stay as decoded
     bool ok = back && front;
 
     if (ok && open[0] != open[1]) {
-        SDL_Surface* right = Picture(castle, look, open[1] ? "open" : "shut");
-        ok = right != NULL;
+        SDL_Surface* right = Picture(look, open[1] ? 1 : 2);
+        mix = right ? SDL_DuplicateSurface(back) : NULL;
+        ok = mix != NULL;
         for (int y = 0; ok && y < SAVE_PIC_H; y++) {
             const int half = SAVE_PIC_W / 2 * 4;
-            memcpy((u8*)back->pixels + y * back->pitch + half,
+            memcpy((u8*)mix->pixels + y * mix->pitch + half,
                    (u8*)right->pixels + y * right->pitch + half, half);
         }
-        SDL_DestroySurface(right);
+        back = mix;
     }
     // LoadPicture gives RGBA32 rows with no padding (896 * 4 bytes)
     ok = ok &&
          Psyz_VideoSetPicture(0, back->pixels, SAVE_PIC_W, SAVE_PIC_H) &&
          Psyz_VideoSetPicture(1, front->pixels, SAVE_PIC_W, SAVE_PIC_H);
-    SDL_DestroySurface(back);
-    SDL_DestroySurface(front);
+    SDL_DestroySurface(mix);
     return ok;
 }
 
@@ -98,7 +167,7 @@ static bool Ready(void) {
         open[side] = g_Tilemap.tileDef->collision[tile] == 0;
         s_Open[side] = open[side];
     }
-    castle = g_StageId & STAGE_INVERTEDCASTLE_FLAG ? 2 : 1;
+    castle = Castle();
     look = (g_Tilemap.left + 3 * g_Tilemap.top) % 4;
     key = (castle - 1) << 4 | look << 2 | open[0] << 1 | open[1];
     if (key == loaded) {
@@ -121,7 +190,11 @@ static bool Ready(void) {
 // It stays on behind the map and the pause: only the normal play step moves the
 // bars and the clip, so a look that goes off there shows a jump.
 bool SaveLook_On(void) {
-    return g_SaveRoomLook && g_WideX > 0 && g_WideY <= 44 &&
+    if (!g_SaveRoomLook || g_WideX <= 0) {
+        return false;
+    }
+    Warm();
+    return g_WideY <= 44 &&
            (D_8003C708.flags & LAYOUT_RECT_PARAMS_UNKNOWN_20) &&
            RoomMusic_InSaveRoom() && g_Tilemap.hSize == 1 &&
            g_Tilemap.vSize == 1 && !g_PcStageLayerRenderer &&

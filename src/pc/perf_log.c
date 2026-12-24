@@ -69,7 +69,7 @@ unsigned svcGetCurrentProcessorNumber(void);
 #define LOG_MAX (2L << 20)
 #define OUT_CAP (64 << 10)
 #define REC_CAP 4096
-#define BENCH_CAP (96 << 10)
+#define BENCH_CAP (192 << 10)
 #define BENCH_WARMUP 30 // frames of a section left out of its averages
 #define SUMMARY_SECS 5
 #define SPIKE_LINES 20   // per summary window; the summary counts the rest
@@ -325,7 +325,7 @@ static PsyzPresentTimes last_pt; // the state of the last present
 static bool bench_on, section_on;
 static bool bench_gpu = true; // PerfLog_BenchGpuTimers
 static int level;             // g_PerfLog the timers are set for
-static char section[48];
+static char section[64];
 static PerfStats bench;
 static unsigned section_seen;
 static double section_first_ms;
@@ -809,7 +809,7 @@ static void BenchRow(void) {
     snprintf(canvas, sizeof(canvas), "%dx%d", p->canvas_w, p->canvas_h);
     snprintf(window, sizeof(window), "%dx%d", p->window_w, p->window_h);
     double cost99 = Percentile(s->cost_hist, s->frames, 99);
-    BenchPrint("%-44s %-9s %3d %3d %9s %9s %6u %5.1f %4u %4u", section,
+    BenchPrint("%-56s %-9s %3d %3d %9s %9s %6u %5.1f %4u %4u", section,
                shader_names[p->shader], p->finish, p->internal_res, canvas,
                window, s->frames,
                s->sum[M_FRAME] > 0 ? s->frames * 1000.0 / s->sum[M_FRAME] : 0,
@@ -829,11 +829,14 @@ static void BenchRow(void) {
     BenchPrint(" %7.1f %5.0f %6.2f %4u %8.0f", Avg(s, M_FLUSHES),
                s->sum[M_LOADS], section_first_ms, s->long_n, s->long_ms);
     // vsyncs with no new frame: right with finish 0 too, where "late" is not
-    BenchPrint(" %6.0f %6.2f %6.2f %6.2f %6.2f %6.0f %6.0f %7.0f %6.2f %8.2f\n",
+    BenchPrint(" %6.0f %6.2f %6.2f %6.2f %6.2f %6.0f %6.0f %7.0f %6.2f %8.2f",
                SDL_max(0, SDL_round(s->sum[M_FRAME] * 60 / 1000) - s->frames),
                Avg(s, M_LOAD), s->max[M_LOAD], Avg(s, M_LD_VRAM),
                Avg(s, M_LD_CANVAS), s->sum[M_POINTS], s->sum[M_SAME],
                s->sum[M_GPU_ST], Avg(s, M_RING), s->max[M_RING]);
+    // the present callback (the glitch ring is in it) and the finish
+    BenchPrint(" %7.2f %8.2f %8.2f\n", Avg(s, M_OVERLAY), s->max[M_OVERLAY],
+               s->max[M_FINISH]);
 }
 
 void PerfLog_BenchSection(const char* name) {
@@ -880,7 +883,7 @@ void PerfLog_BenchOpen(const char* path, const char* header) {
                "left out, and the longest\n",
                SOTN_VERSION, ModeName(), TimerNote(), LATE_PERIODS, OVER_MS,
                OVER_MS, BENCH_WARMUP, SUSPEND_MS);
-    BenchPrint("%-44s %-9s %3s %3s %9s %9s %6s %5s %4s %4s", "name", "shader",
+    BenchPrint("%-56s %-9s %3s %3s %9s %9s %6s %5s %4s %4s", "name", "shader",
                "fin", "res", "canvas", "window", "frames", "fps", "late",
                "over");
     BenchPrint(" %6s %6s %6s %7s %8s %8s %8s", "avg", "p95", "p99", "worst",
@@ -890,9 +893,10 @@ void PerfLog_BenchOpen(const char* path, const char* header) {
     BenchPrint(" %18s %18s %18s %18s %7s %5s %6s %4s %8s", "game", "picture",
                "underlay", "rest", "flushes", "loads", "first", "long",
                "longest");
-    BenchPrint(" %6s %6s %6s %6s %6s %6s %6s %7s %6s %8s\n", "missed",
-               "load", "ld_max", "vram", "canvas", "points", "same", "gpuread",
-               "ring", "ring_max");
+    BenchPrint(" %6s %6s %6s %6s %6s %6s %6s %7s %6s %8s", "missed", "load",
+               "ld_max", "vram", "canvas", "points", "same", "gpuread", "ring",
+               "ring_max");
+    BenchPrint(" %7s %8s %8s\n", "ovl", "ovl_max", "fin_max");
     bench_dirty = true;
     Submit(false);
 }

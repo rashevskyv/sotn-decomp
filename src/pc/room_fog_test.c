@@ -166,6 +166,45 @@ int main(void) {
     }
     CHECK(jumps > 0);
 
+    // uMask: a puff is in a band when the shader's c.y is in the sprite on
+    // one of its rows
+    static const float times[] = {100, 357.3f, 1033.7f, 5000.25f};
+    static const int heights[] = {224, 240, 270, 360, 480};
+    static uint32_t mask[FOG_BANDS][4];
+    int bits = 0, gainless = 0;
+    for (int k = 0; k < 4 * 5; k++) {
+        const int h = heights[k % 5];
+
+        RoomFog_Puffs(noise, times[k / 5], 85, 341, 137.0f * k, h, puff);
+        puff[k][3] = 0; // at least one that gains nothing
+        const int shift = RoomFog_Masks(puff, h, mask);
+        CHECK(shift >= 4 && (h - 1) >> shift < FOG_BANDS);
+        for (int b = 0; b < FOG_BANDS; b++) {
+            for (int n = 0; n < FOG_PUFFS; n++) {
+                const int i = n % 36, guest = i < 15;
+                const float big = (guest ? i < 7 : i >= 29) ? 2 : 1;
+                int touches = 0;
+
+                for (int row = b << shift; row < (b + 1) << shift && row < h;
+                     row++) {
+                    const float c = floorf((row + .5f - puff[n][1]) / big + 32);
+
+                    touches |= c >= 0 && c < 64;
+                }
+                const int bit =
+                    mask[b][n / 36 * 2 + !guest] >> (guest ? i : i - 15) & 1;
+
+                CHECK(bit == (touches && puff[n][3] != 0));
+                bits += bit;
+                gainless += touches && puff[n][3] == 0;
+            }
+            CHECK(!(mask[b][0] >> 15) && !(mask[b][1] >> 21));
+            CHECK(!(mask[b][2] >> 15) && !(mask[b][3] >> 21));
+        }
+    }
+    CHECK(bits > 0 && gainless > 0);
+    CHECK(strstr(FOG_CLOUD_GLSL, "uMask[24]") && FOG_BANDS == 24);
+
     // one reach for the puffs and the shaders
     CHECK(FOG_REACH == 19 && strstr(FOG_CLOUD_GLSL, "uReach = 19.,"));
     CHECK(strstr(FOG_APPLY_GLSL, "void main()"));

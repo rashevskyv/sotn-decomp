@@ -150,6 +150,39 @@ static inline void RoomFog_Puffs(
     }
 }
 
+#define FOG_BANDS 24 // uMask of room_fog_glsl.h
+
+// uMask: the puffs that smoke() tests in each band of rows: left i < 15, left
+// i - 15, then the right side the same way. A puff that gains nothing is in no
+// band. Returns uShift: row >> shift is the band. h: rows of the picture
+static inline int RoomFog_Masks(
+    const float puff[FOG_PUFFS][4], int h, uint32_t mask[FOG_BANDS][4]) {
+    int shift = 4;
+
+    while ((h - 1) >> shift >= FOG_BANDS) {
+        shift++;
+    }
+    for (int b = 0; b < FOG_BANDS; b++) {
+        mask[b][0] = mask[b][1] = mask[b][2] = mask[b][3] = 0;
+    }
+    for (int n = 0; n < FOG_PUFFS; n++) {
+        const int i = n % 36, guest = i < 15;
+        // the rows where c.y of the shader is in the sprite
+        const int half = (guest ? i < 7 : i >= 29) ? 64 : 32;
+        const int y = (int)puff[n][1];
+        const int y0 = y - half > 0 ? y - half : 0;
+        const int y1 = y + half < h ? y + half - 1 : h - 1;
+
+        if (puff[n][3] == 0 || y0 > y1) {
+            continue;
+        }
+        for (int b = y0 >> shift; b <= y1 >> shift; b++) {
+            mask[b][n / 36 * 2 + !guest] |= 1u << (guest ? i : i - 15);
+        }
+    }
+    return shift;
+}
+
 #ifdef PLATFORM_PSYZ
 #include <stdbool.h>
 
@@ -158,6 +191,7 @@ bool RoomFog_On(void);     // this room has the fog
 void RoomFog_AddStrips(
     void* ot); // the corridor pictures, under the tiles of the room
 void RoomFog_Add(void* ot); // greying, vignette, fog, ash
+void RoomFog_Warm(void);    // at the game's start: programs and textures
 #endif
 
 #endif

@@ -113,6 +113,7 @@ void Editor_Shutdown(void);
 void Music_Shutdown(void);
 void MusicHall_Shutdown(void);
 void CastleView_Shutdown(void);
+void SaveLook_Shutdown(void);
 void SaturnSfx_Shutdown(void);
 void MapHints_Shutdown(void);
 void SwitchLog_Shutdown(void); // __SWITCH__
@@ -129,6 +130,7 @@ static void PortShutdown(void) {
     MusicHall_Shutdown();
     Music_Shutdown();
     CastleView_Shutdown();
+    SaveLook_Shutdown();
     PerfLog_Shutdown();
     SaturnSfx_Shutdown();
     MapHints_Shutdown();
@@ -245,6 +247,10 @@ static bool parseArgs(
             Bench_Auto(BENCH_QUICK);
         } else if (strcmp(argv[i], "--bench-geom") == 0) {
             Bench_Auto(BENCH_GEOM);
+        } else if (strcmp(argv[i], "--bench-scene") == 0 && i + 1 < argc) {
+            Bench_Only(argv[++i]);
+        } else if (strcmp(argv[i], "--bench-exit") == 0) {
+            Bench_Exit();
         } else if (strcmp(argv[i], "--bench-1080") == 0) {
             Psyz_Front1080 = 1; // before the window exists
         } else if (strcmp(argv[i], "--replay-and-exit") == 0) {

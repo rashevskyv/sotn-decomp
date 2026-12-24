@@ -47,7 +47,7 @@ static GLuint s_Cloud, s_Apply, s_Vao, s_Fbo;
 static GLuint s_NoiseTex, s_BallsTex, s_GroundTex, s_CloudTex;
 static int s_CloudW, s_CloudH;
 static struct {
-    GLint time, cam, lr, room, puff;
+    GLint time, cam, lr, room, puff, mask, shift, rows;
 } s_CloudAt;
 static struct {
     GLint time, res, cam, lr, size;
@@ -91,6 +91,9 @@ static bool Setup(void) {
     s_CloudAt.lr = glGetUniformLocation(s_Cloud, "uLR");
     s_CloudAt.room = glGetUniformLocation(s_Cloud, "uRoom");
     s_CloudAt.puff = glGetUniformLocation(s_Cloud, "uPuff");
+    s_CloudAt.mask = glGetUniformLocation(s_Cloud, "uMask");
+    s_CloudAt.shift = glGetUniformLocation(s_Cloud, "uShift");
+    s_CloudAt.rows = glGetUniformLocation(s_Cloud, "uRows");
     glUseProgram(s_Apply);
     Sampler(s_Apply, "uNoise", UNIT_NOISE);
     Sampler(s_Apply, "uCloud", UNIT_CLOUD);
@@ -114,6 +117,41 @@ static bool Setup(void) {
     glGenFramebuffers(1, &s_Fbo);
     glGenVertexArrays(1, &s_Vao); // the triangle needs no buffer
     return true;
+}
+
+static bool Made(void) {
+    if (!s_Gl) {
+        s_Gl = Setup() ? 1 : -1;
+        if (s_Gl < 0) {
+            fprintf(stderr, "[room fog] the shaders do not build\n");
+        }
+    }
+    return s_Gl > 0;
+}
+
+// Not at the first fog room: the player sees the stall there. A pass of one
+// pixel with each program: the Switch driver compiles at the first draw. The
+// caller restores the GL state, so only the draw framebuffer is bound here.
+void RoomFog_Warm(void) {
+    if (!RoomFog_Wanted() || !Made()) {
+        return;
+    }
+    glActiveTexture(GL_TEXTURE0 + UNIT_CLOUD);
+    glBindTexture(GL_TEXTURE_2D, s_CloudTex);
+    glTexImage2D( // s_CloudW stays 0: SizeCloud() makes the real size
+        GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, s_Fbo);
+    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                           GL_TEXTURE_2D, s_CloudTex, 0);
+    glViewport(0, 0, 1, 1);
+    glBindVertexArray(s_Vao);
+    glUseProgram(s_Cloud);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    // uCloud must not be the picture that the pass draws into
+    glBindTexture(GL_TEXTURE_2D, s_NoiseTex);
+    glUseProgram(s_Apply);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glActiveTexture(GL_TEXTURE0);
 }
 
 // the cloud texture at the canvas size
@@ -141,6 +179,7 @@ static void Bind(int unit, GLuint tex) {
 // Psyz_VideoCanvasPass: the cloud at the game's size, then over the canvas
 static void Draw(const PsyzCanvasPass* pass, void* user) {
     static float puffs[FOG_PUFFS][4];
+    static uint32_t mask[FOG_BANDS][4];
     const Room* room = user;
     const float time = 100 + 1.9f * room->frames / 60;
     const float x = (float)(pass->x + room->l);
@@ -153,13 +192,7 @@ static void Draw(const PsyzCanvasPass* pass, void* user) {
     const int y1 = MIN(pass->clip[1] + pass->clip[3], (int)y + s_Rows * 16);
     const int clip[4] = {pass->clip[0], y0, pass->clip[2], y1 - y0};
 
-    if (!s_Gl) {
-        s_Gl = Setup() ? 1 : -1;
-        if (s_Gl < 0) {
-            fprintf(stderr, "[room fog] the shaders do not build\n");
-        }
-    }
-    if (s_Gl > 0 && !SizeCloud(pass->w, pass->h)) {
+    if (Made() && !SizeCloud(pass->w, pass->h)) {
         s_Gl = -1;
         fprintf(stderr, "[room fog] no framebuffer %dx%d\n", pass->w, pass->h);
     }
@@ -180,6 +213,7 @@ static void Draw(const PsyzCanvasPass* pass, void* user) {
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     }
     RoomFog_Puffs(s_Noise, time, x, x + 256, camY, pass->h, puffs);
+    const int shift = RoomFog_Masks(puffs, pass->h, mask);
     glBindVertexArray(s_Vao);
 
     glBindFramebuffer(GL_FRAMEBUFFER, s_Fbo);
@@ -191,6 +225,9 @@ static void Draw(const PsyzCanvasPass* pass, void* user) {
     glUniform2f(s_CloudAt.lr, x, x + 256);
     glUniform2f(s_CloudAt.room, x, y);
     glUniform4fv(s_CloudAt.puff, FOG_PUFFS, puffs[0]);
+    glUniform4uiv(s_CloudAt.mask, FOG_BANDS, mask[0]);
+    glUniform1i(s_CloudAt.shift, shift);
+    glUniform1i(s_CloudAt.rows, s_Rows);
     glDrawArrays(GL_TRIANGLES, 0, 3);
 
     glBindFramebuffer(GL_FRAMEBUFFER, pass->target);

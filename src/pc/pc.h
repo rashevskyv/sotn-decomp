@@ -201,6 +201,8 @@ void PerfLog_BenchGpuTimers(bool on);
 const char* Bench_Start(void); // NULL, or why it can not start (WhyWord)
 enum { BENCH_FULL, BENCH_QUICK, BENCH_GEOM };
 void Bench_Auto(int kind); // --bench, --bench-quick, --bench-geom
+void Bench_Only(const char* scene); // --bench-scene
+void Bench_Exit(void);              // --bench-exit
 int Bench_Running(void);
 int Bench_Pad(u16* pad);    // 1: the test drives the pad
 const char* Bench_Line(void); // the text on the screen, or NULL

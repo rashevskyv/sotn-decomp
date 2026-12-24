@@ -24,6 +24,7 @@
 #include "ini_keys.h"
 #include "map_hints.h"
 #include "minimap.h"
+#include "room_fog.h"
 #include <SDL3/SDL.h>
 #include <math.h>
 #include <psyz/overlay.h>
@@ -2034,6 +2035,7 @@ static void Underlay(int w, int h) {
     if (setup) {
         glActiveTexture(GL_TEXTURE0);
         Setup();
+        RoomFog_Warm();
     }
     if (upload) {
         Upload(upload);

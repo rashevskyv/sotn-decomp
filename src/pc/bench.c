@@ -3,7 +3,8 @@
 // with each shader and gl_finish, plays fixed pad inputs and names each part
 // for the perf log (PerfLog_Bench*). It runs with the player's own features:
 // it changes only the shader, gl_finish, the castle map look, the invincible
-// cheat, room_slide, glitch_ring and two castle flags (the corridor bosses).
+// cheat, room_slide, glitch_ring, room_fog, save_room_look and two castle
+// flags (the corridor bosses).
 // They are restored in memory, sotn.ini is locked while it runs, and it ends
 // through the game's own soft reset (title, then file select), so the moved
 // player cannot be saved.
@@ -15,19 +16,23 @@
 #include "glitch_ring.h"
 #include "ini_keys.h"
 #include "pc.h"
+#include "room_fog.h"
+#include "save_room_look.h"
+#include <SDL3/SDL.h>
 
 enum { WALK, MAP, PAUSE, SLASH, SLIDE };
 enum { STAND, RIGHT, LEFT, JUMP, ATTACK, SWING, SELECT, START, ZOOMIN, ZOOMOUT, PANR, PANL };
 
 // the scene sets of a variant (0: all scenes)
-enum { OTHERS = 1, HEAVY = 2, TIMED = 4 };
+enum { OTHERS = 1, HEAVY = 2, TIMED = 4, FOG = 8 };
 
 // the cell is where the warp arrives: it must stand there with no
 // Cheat_WarpStand (the Switch has none)
 static const struct {
     const char* name;
     int kind, stage, room, cx, cy;
-    int sets; // the variant sets that measure it too
+    int sets;           // the variant sets that measure it too
+    bool (*look)(void); // the room look that the scene measures
 } scenes[] = {
     {"outdoor", WALK, STAGE_NP3, 0, 2, 39},
     // a corridor door and back: two room slides
@@ -45,12 +50,18 @@ static const struct {
     {"pause", PAUSE},
     // the console log shows stalls on many swings (with the glitch ring)
     {"attack", SLASH, STAGE_NO1, 9, 58, 24},
+    // last, so the older steps keep their order. A room one cell wide with
+    // the side fog, the map over it, and a save room
+    {"fog", WALK, STAGE_NO0, 1, 27, 33, TIMED | FOG, RoomFog_On},
+    {"fog map", MAP, 0, 0, 0, 0, TIMED | FOG},
+    {"save", WALK, STAGE_NO1, 14, 60, 13, TIMED | FOG, SaveLook_On},
 };
 
 static const struct {
     const char* shader;
     int id, finish, gpu, set;
     int noring; // 1: the glitch ring is off
+    int nofog;  // 1: room_fog and save_room_look are off
 } variants[] = {
     // the measure of record: no GPU timers, they cost time themselves
     {"off", 0, 1, 0, 0},
@@ -60,6 +71,8 @@ static const struct {
     {"geom", 5, 1, 1, TIMED},
     // what the ring costs
     {"geom", 5, 1, 0, TIMED, 1},
+    // what the fog and the save room look cost
+    {"geom", 5, 1, 0, FOG, 0, 1},
     // the other shaders in the heaviest scenes
     {"scanlines", 1, 1, 0, OTHERS},
     {"lcd", 2, 1, 0, OTHERS},
@@ -73,8 +86,15 @@ static const struct {
 // frames: a quick run takes a quarter, but for the screen changes (fixed)
 static const struct Seg {
     s16 input, frames, fixed;
+    const char* section; // a new report row starts with this segment
 } walk[] = {{STAND, 30}, {RIGHT, 60}, {LEFT, 60}, {JUMP, 30}, {ATTACK, 30}, {0}},
-  map[] = {{SELECT, 90, 1}, {ZOOMIN, 60}, {PANR, 60}, {PANL, 60}, {ZOOMOUT, 60}, {SELECT, 60, 1}, {0}},
+  // each part begins with a rest: a row leaves its first 30 frames out
+  map[] = {{STAND, 30, 1, " open"}, {SELECT, 60, 1},
+           {STAND, 30, 1, " still"}, {STAND, 60},
+           {STAND, 30, 1, " zoom in"}, {ZOOMIN, 60, 1},
+           {STAND, 30, 1, " scroll"}, {PANR, 60, 1}, {PANL, 60, 1},
+           {STAND, 30, 1, " zoom out"}, {ZOOMOUT, 60, 1},
+           {STAND, 30, 1, " close"}, {SELECT, 60, 1}, {0}},
   pause_[] = {{START, 90, 1}, {STAND, 60}, {START, 60, 1}, {0}},
   slash[] = {{SWING, 300}, {0}},
   // fixed: the walk must reach the edge
@@ -88,7 +108,8 @@ static const char* const costly[] = {
     "minimap_v2", "castle_map", "shader", "scale", "aspect", "music_source",
     "room_reverb", "music_muffle", "rumble", "rumble_texture",
     "debug_audio_haptic", "glass_fx", "hud_liquid_motion", "editor", "rewind",
-    "perf_log", "room_slide", "gl_finish", "log_sync"};
+    "perf_log", "room_slide", "gl_finish", "log_sync", "room_fog",
+    "save_room_look"};
 
 // a scene with a warp
 static int Warps(int s) {
@@ -106,15 +127,18 @@ static int Warps(int s) {
 
 enum { OFF, PENDING, NEXT, SWITCH, READY, ARRIVE, RUN, QUIT, TITLE };
 static int state, autostart, quick;
+static const char* only; // --bench-scene
+static int leave;        // --bench-exit
 static int geom; // --bench-geom: shader geom only, finish 0 in all scenes too
 static int var, scene, seg, t, settled, held, step, steps, done_timer;
 static int stopped, docked;
 static struct {
-    int shader, finish, invincible, items, look, slide, ring;
+    int shader, finish, invincible, items, look, slide, ring, fog, save;
     u8 slogai[2]; // the two castle flags of the corridor bosses
 } old;
 static char path[40], line[48];
 static int report_open;
+static unsigned blank; // scenes already reported without their look
 
 static int Skip(int s) {
     if (Warps(s)) {
@@ -128,7 +152,8 @@ static int InMatrix(int v, int s) {
     if (geom && variants[v].id != 5) {
         return 0;
     }
-    if (Skip(s) || (set && !(scenes[s].sets & set))) {
+    if (Skip(s) || (only && !strstr(scenes[s].name, only)) ||
+        (set && !(scenes[s].sets & set))) {
         return 0;
     }
     // the player's shader: geom has its row already
@@ -162,7 +187,10 @@ static void Section(const char* what) {
     char name[64];
     snprintf(name, sizeof(name), "%s finish %d gpu %d %s%s%s", ShaderName(),
              variants[var].finish, variants[var].gpu,
-             variants[var].noring ? "noring " : "", scenes[scene].name, what);
+             variants[var].noring  ? "noring "
+             : variants[var].nofog ? "nofog "
+                                   : "",
+             scenes[scene].name, what);
     PerfLog_BenchSection(name);
     fprintf(stderr, "[bench] section: %s\n", name);
 }
@@ -206,6 +234,8 @@ static void End(const char* why) {
     g_Cheat.items = old.items;
     g_CastleMapLook = old.look;
     g_RoomSlide = old.slide;
+    g_RoomFog = old.fog;
+    g_SaveRoomLook = old.save;
     g_WarpTarget.active = 0; // a stop in a load must not warp the next game
     fprintf(stderr, "[bench] %s, back to the title\n", why ? why : "done");
     Go(QUIT);
@@ -250,7 +280,7 @@ static void Finish(int frames) {
 const char* Bench_Start(void) {
     const char* why = Cheat_WarpRefusal();
     const char* mode = "pc";
-    char head[1024];
+    char head[2048];
     int v, s, n = 0, frames = 0;
 
     if (why) {
@@ -285,11 +315,15 @@ const char* Bench_Start(void) {
     old.look = g_CastleMapLook;
     old.slide = g_RoomSlide;
     old.ring = g_GlitchRing;
+    old.fog = g_RoomFog;
+    old.save = g_SaveRoomLook;
     old.slogai[0] = g_CastleFlags[SLO_GAI_DEFEATED];
     old.slogai[1] = g_CastleFlags[SLO_GAI_RETREATED];
     g_IniLocked = 1; // no save (the web editor) keeps a test value
     g_Cheat.invincible = 2;
     g_RoomSlide = 1;
+    g_RoomFog = g_SaveRoomLook = 1;
+    blank = 0;
     g_CastleMapLook = CASTLE_MAP_LIVING;
     n = snprintf(head, sizeof(head),
                  "sotn " SOTN_VERSION " speed test, %s%s, window %dx%d, "
@@ -321,7 +355,7 @@ const char* Bench_Start(void) {
         if (Skip(s)) {
             n += snprintf(head + n, sizeof(head) - n, "%s: skipped: %s\n",
                           scenes[s].name,
-                          scenes[s].kind == MAP ? "no data/CASTLEMAP"
+                          scenes[s].kind == MAP ? "no painted map"
                                                 : "stage not installed");
         }
     }
@@ -340,6 +374,12 @@ void Bench_Auto(int kind) {
     geom = kind == BENCH_GEOM;
     state = PENDING;
 }
+
+// --bench-scene <text>: only the scenes with it in their name
+void Bench_Only(const char* text) { only = text; }
+
+// --bench-exit: the program ends after the report (Switch: back to the loader)
+void Bench_Exit(void) { leave = 1; }
 
 int Bench_Running(void) { return state > PENDING; }
 
@@ -393,6 +433,10 @@ int Bench_Pad(u16* pad) {
     if (state == OFF) {
         if (done_timer && !--done_timer) {
             CloseReport(); // a stop: "stopped: ..." has its frames
+            if (leave) {
+                SDL_Event e = {.type = SDL_EVENT_QUIT};
+                SDL_PushEvent(&e);
+            }
         }
         return 0;
     }
@@ -480,6 +524,7 @@ int Bench_Pad(u16* pad) {
         PerfLog_BenchSection(NULL);
         PerfLog_BenchGpuTimers(variants[var].gpu);
         g_GlitchRing = variants[var].noring ? 0 : old.ring;
+        g_RoomFog = g_SaveRoomLook = !variants[var].nofog;
         Section(" switch"); // its first frame has the shader compile
         SetVideo(variants[var].id < 0 ? old.shader : variants[var].id,
                  variants[var].finish);
@@ -489,7 +534,8 @@ int Bench_Pad(u16* pad) {
         if (++t >= SETTLE) {
             Go(Warps(scene) ? READY : RUN);
             seg = 0;
-            if (state == RUN) {
+            // the map names its rows by segment
+            if (state == RUN && scenes[scene].kind != MAP) {
                 Section("");
             }
         }
@@ -518,6 +564,17 @@ int Bench_Pad(u16* pad) {
         settled = Normal() && !g_WarpTarget.active ? settled + 1 : 0;
         if (settled >= SETTLE) {
             Log("arrived");
+            // a missing picture must not give a good number
+            if (scenes[scene].look && !variants[var].nofog &&
+                !scenes[scene].look() && !(blank >> scene & 1)) {
+                char note[64];
+                blank |= 1u << scene;
+                snprintf(note, sizeof(note),
+                         "%s: the look is off, its rows show nothing",
+                         scenes[scene].name);
+                fprintf(stderr, "[bench] %s\n", note);
+                PerfLog_BenchNote(note);
+            }
             Go(RUN);
             Section(scenes[scene].kind == WALK ? " walk" : "");
         } else if (++t > WAIT_CAP) {
@@ -526,6 +583,9 @@ int Bench_Pad(u16* pad) {
         break;
     case RUN: {
         const struct Seg* g = &segs[scenes[scene].kind][seg];
+        if (!t && g->section) {
+            Section(g->section); // its row starts with its first input
+        }
         *pad = Input(g->input);
         if (++t >= Frames(g)) {
             Log("segment end");
