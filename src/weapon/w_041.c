@@ -287,7 +287,14 @@ void EntityWeaponAttack(Entity* self) {
             self->pose = 0;
             self->blendMode = BLEND_TRANSP | BLEND_ADD;
             g_api.PlaySfxVolPan(SFX_GLASS_BREAK_A, 0x50, 0);
+#ifdef PLATFORM_PSYZ
+            // From sotn-ultimate (renanbianchi), src/weapon/w_041.c: give the
+            // creature the vial's id now; the vial is gone when it reads it
+            g_api.CreateEntFactoryFromEntity(
+                self, WFACTORY(56, 0), self->ext.weapon.equipId);
+#else
             g_api.CreateEntFactoryFromEntity(self, WFACTORY(56, 0), 0);
+#endif
             self->step++;
         }
         break;
@@ -330,8 +337,10 @@ s32 func_ptr_80170004(Entity* self) {
         self->scaleX += 4;
         if (self->scaleX >= 0x100) {
             self->scaleX = 0x100;
+#ifndef PLATFORM_PSYZ
             self->ext.weapon.equipId =
                 self->ext.weapon.parent->ext.weapon.equipId;
+#endif
             SetWeaponProperties(self, 0);
             self->ext.weapon.lifetime = 8;
             self->step++;

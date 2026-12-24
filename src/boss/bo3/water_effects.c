@@ -68,6 +68,12 @@ void func_us_801A07CC(Entity* self) {
     switch (self->step) {
     case 0:
         InitializeEntity(g_EInitInteractable);
+#ifdef PLATFORM_PSYZ
+        // leaving while the water moves skips step 4, which opens the door
+        if (g_CastleFlags[SCYLLA_DEFEATED]) {
+            D_us_80180C66 &= ~1;
+        }
+#endif
         if (D_us_80180C64) {
             if (g_CastleFlags[SCYLLA_DEFEATED]) {
                 self->step = 5;
