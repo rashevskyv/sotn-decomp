@@ -403,6 +403,27 @@ static void view_rule(void) {
     // a hand-off past the room top: black above the room
     v = view_at(0, 2, -10, 0);
     assert(v.clip0 == 10 && v.clip1 == 240);
+
+    // a canvas taller than the frame: a bar where the tiles do not reach
+    WideViewIn tall = {
+        .wide = 1, .lo = 4, .hi = 260, .scroll = 130,
+        .y0 = -130, .y1 = 512 - 130, .room_h = 512, .cy0 = -15, .cy1 = 255,
+        .tile_end = WIDE_TILE_END,
+    };
+    v = Wide_ViewRule(&tall); // 1080p at scale 4
+    assert(v.clip0 == 1 && v.clip1 == 240);
+    tall.tile_end = WIDE_FRAME_H; // the same with Saturn layers
+    v = Wide_ViewRule(&tall);
+    assert(v.clip0 == 1 && v.clip1 == 239);
+    tall.tile_end = WIDE_TILE_END;
+    tall.cy0 = -60;
+    tall.cy1 = 300;
+    v = Wide_ViewRule(&tall); // 1080p at scale 3
+    assert(v.clip0 == 1 && v.clip1 == 239);
+    tall.cy0 = 0;
+    tall.cy1 = 240;
+    v = Wide_ViewRule(&tall); // 720p at scale 3
+    assert(v.clip0 == 0 && v.clip1 == 240);
 }
 
 // The view row of a lock y..h in a room room_h rows tall, as WideCamera and

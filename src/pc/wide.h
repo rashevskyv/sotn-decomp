@@ -77,6 +77,9 @@ static inline void Wide_PsxRows(
 #define WIDE_CLIP_TOP 0x14
 #define WIDE_CLIP_BOTTOM (0x14 + 0xCF)
 #define WIDE_FRAME_H 240
+// The PS1 tiles always reach this frame row: N_VERTI_TILES rows, 15 px scrolled
+// up. The Saturn layers stop at WIDE_FRAME_H.
+#define WIDE_TILE_END (17 * 16 - 15)
 
 // The stage view of one frame (C91), the one rule for every aspect: the
 // rows the stage is drawn higher (dy; the view is scroll + dy) and the
@@ -96,6 +99,8 @@ typedef struct {
     int open_bar;     // Wide_OpenBar of the camera: 1 top, -1 bottom
     int room_h;       // vSize * 256
     int st0;          // ST0 keeps its own 16:9 hold and bars (C61, C77)
+    int cy0, cy1;     // the canvas rows (Psyz_VideoGetDrawArea); 0, 0: any
+    int tile_end;     // the frame row the tiles always reach
 } WideViewIn;
 
 typedef struct {
@@ -130,6 +135,16 @@ static inline WideView Wide_ViewRule(const WideViewIn* in) {
     }
     v.clip0 = y0 < 0 ? 0 : y0 > WIDE_FRAME_H ? WIDE_FRAME_H : y0;
     v.clip1 = y1 < v.clip0 ? v.clip0 : y1 > WIDE_FRAME_H ? WIDE_FRAME_H : y1;
+    // A canvas taller than the frame (1080p at scale 4: rows -15..255) has
+    // rows where the tile rows of the stage come and go with the camera. A
+    // clip on the frame edge opens them, a clip one row inside it makes them
+    // a black bar over the whole picture, as in a one-screen room.
+    if (!in->st0 && v.clip0 == 0 && in->cy0 < 0) {
+        v.clip0 = 1;
+    }
+    if (!in->st0 && v.clip1 == WIDE_FRAME_H && in->cy1 > in->tile_end) {
+        v.clip1 = WIDE_FRAME_H - 1;
+    }
     return v;
 }
 

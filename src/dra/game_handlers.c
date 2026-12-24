@@ -1288,8 +1288,8 @@ void HandleGameOver(void) {
             if (Wide_Is16x9()) {
                 g_GpuBuffers[i].draw.clip.y = g_GpuBuffers[i].next->disp.disp.y;
                 g_GpuBuffers[i].draw.clip.h = DISP_STAGE_H;
-            } else if (g_GpuBuffers[i].draw.clip.h == 0xCF) {
-                g_GpuBuffers[i].draw.clip.y -= 0x14;
+            } else if (g_GpuBuffers[i].draw.clip.h < DISP_STAGE_H) {
+                g_GpuBuffers[i].draw.clip.y &= ~0xFF; // the page
                 g_GpuBuffers[i].draw.clip.h = DISP_STAGE_H;
             }
         }
