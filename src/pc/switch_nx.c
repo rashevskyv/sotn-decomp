@@ -743,6 +743,14 @@ void SwitchNx_Clocks(char* out, int size) {
     }
 }
 
+// no automatic sleep and no dimming while a test runs without input
+void Nx_KeepAwake(bool on) {
+    appletSetMediaPlaybackState(on);
+    if (!on) {
+        appletReportUserIsActive(); // the idle time starts now
+    }
+}
+
 // for the speed test's report name (bench.c)
 int Nx_Docked(void) {
     return appletGetOperationMode() == AppletOperationMode_Console;

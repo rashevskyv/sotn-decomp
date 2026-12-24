@@ -208,6 +208,7 @@ int Bench_Pad(u16* pad);    // 1: the test drives the pad
 const char* Bench_Line(void); // the text on the screen, or NULL
 #ifdef __SWITCH__
 int Nx_Docked(void); // switch_nx.c
+void Nx_KeepAwake(bool on);
 void SwitchNx_Clocks(char* out, int size); // switch_nx.c: "clocks: ..."
 #endif
 extern int g_GlFinish;

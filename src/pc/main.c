@@ -137,6 +137,7 @@ static void PortShutdown(void) {
     PortIni_Shutdown();
     fprintf(stderr, "[exit] port threads and sockets closed\n");
 #ifdef __SWITCH__
+    Nx_KeepAwake(false); // an exit in the middle of the speed test
     SwitchLog_Shutdown(); // last: the lines after this go straight to the card
 #endif
 }

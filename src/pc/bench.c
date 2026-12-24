@@ -73,6 +73,7 @@ static const struct {
     {"geom", 5, 1, 0, TIMED, 1},
     // what the fog and the save room look cost
     {"geom", 5, 1, 0, FOG, 0, 1},
+    {"geom", 5, 1, 1, FOG, 0, 1},
     // the other shaders in the heaviest scenes
     {"scanlines", 1, 1, 0, OTHERS},
     {"lcd", 2, 1, 0, OTHERS},
@@ -123,6 +124,8 @@ static int Warps(int s) {
 // title and file select: the first half without GPU timers, the second with
 #define TITLE_START 280 // frames of "press start" before the first Start
 #define FILE_MEASURE 300 // frames of the file select in the report
+#define LIST_OPEN 200    // frames until the list of saves stands
+#define LIST_MEASURE 80  // frames of the list, then of the fade over it
 #define TITLE_EST 700    // frames of title and file select, for the plan
 
 enum { OFF, PENDING, NEXT, SWITCH, READY, ARRIVE, RUN, QUIT, TITLE };
@@ -229,7 +232,8 @@ static void End(const char* why) {
     PerfLog_BenchGpuTimers(false);
     PerfLog_BenchSection(name);
     g_GlitchRing = old.ring;
-    SetVideo(0, 1); // title and file select; Finish puts the player's back
+    // title and file select; Finish puts the player's back
+    SetVideo(geom ? 5 : 0, 1);
     g_Cheat.invincible = old.invincible;
     g_Cheat.items = old.items;
     g_CastleMapLook = old.look;
@@ -268,6 +272,9 @@ static void CloseReport(void) {
 
 // the pad is the player's again; the report closes with the "Done" text
 static void Finish(int frames) {
+#ifdef __SWITCH__
+    Nx_KeepAwake(false);
+#endif
     state = OFF;
     SetVideo(old.shader, old.finish);
     // in case the reset did not work and the player goes on and saves
@@ -287,6 +294,8 @@ const char* Bench_Start(void) {
         return why;
     }
 #ifdef __SWITCH__
+    // no key is pressed in the test: the console could go to sleep
+    Nx_KeepAwake(true);
     docked = Nx_Docked();
     mode = docked           ? "docked"
            : Psyz_Front1080 ? "handheld_1080"
@@ -482,10 +491,29 @@ int Bench_Pad(u16* pad) {
         } else if (t == (seg ? FILE_MEASURE : TITLE_START) / 2) {
             PerfLog_BenchGpuTimers(true);
             PerfLog_BenchSection(seg ? "file select gpu" : "title gpu");
+        } else if (seg && t >= FILE_MEASURE) {
+            // MainMenu (select.c): 0x30 opens the list, 260 is the fade after a
+            // save is chosen. Held there: no save is loaded
+            const int k = t - FILE_MEASURE - LIST_OPEN;
+            if (t == FILE_MEASURE) {
+                PerfLog_BenchSection("save list open");
+                g_GameEngineStep = 0x30;
+            } else if (k == 0) {
+                PerfLog_BenchSection("save list");
+            } else if (k == LIST_MEASURE) {
+                PerfLog_BenchSection("save list fade");
+            }
+            if (k >= LIST_MEASURE) {
+                g_GameStep = 6;
+                g_GameEngineStep = 260;
+            }
         }
-        if (++t >= (seg ? FILE_MEASURE : WAIT_CAP)) {
+        // the program ends after the list: the menu cannot go on from there
+        if (++t >= (!seg    ? WAIT_CAP
+                    : leave ? FILE_MEASURE + LIST_OPEN + 2 * LIST_MEASURE
+                            : FILE_MEASURE)) {
             CloseReport();
-            Finish(600);
+            Finish(leave ? 1 : 600);
         }
         return 1;
     }

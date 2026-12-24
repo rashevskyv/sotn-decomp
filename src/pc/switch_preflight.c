@@ -104,6 +104,24 @@ static int wait_for_exit(int timed) {
     }
     return 0;
 }
+// Heap pages that no program can use: stacks of threads that still live, also
+// those of the program that ran before (libnx unmaps a stack only at a join).
+// The game crashes at the first use of such a page.
+static u64 blocked_heap(unsigned* blocks) {
+    u64 at = (u64)envGetHeapOverrideAddr(), bytes = 0;
+    const u64 end = at + envGetHeapOverrideSize();
+    MemoryInfo info;
+    u32 page;
+    *blocks = 0;
+    while (at < end && R_SUCCEEDED(svcQueryMemory(&info, &page, at)) && info.size) {
+        if (info.perm != Perm_Rw) {
+            bytes += info.addr + info.size - at;
+            ++*blocks;
+        }
+        at = info.addr + info.size;
+    }
+    return bytes;
+}
 int Switch_Preflight(const char* base, int language, int romfs_ok, int logs_ok,
                      const char* version, int checker) {
     PreflightMessage messages[PREFLIGHT_MAX_MESSAGES], shown[PREFLIGHT_MAX_MESSAGES];
@@ -122,6 +140,8 @@ int Switch_Preflight(const char* base, int language, int romfs_ok, int logs_ok,
     language = safe_language(language);
     if (!early_started) Switch_PreflightEarly(base, version, checker);
     snprintf(path, sizeof(path), "%s/sotn-diag.txt", base);
+    unsigned blocks;
+    const u64 blocked = blocked_heap(&blocks); // the console takes memory too
     if (checker) { begin_console(); screen(pf_text_checking[language]); screen("\n"); }
     svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
     svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
@@ -146,6 +166,9 @@ int Switch_Preflight(const char* base, int language, int romfs_ok, int logs_ok,
              (unsigned long long)(envGetHeapOverrideSize() >> 20), (unsigned long long)heap.fordblks >> 20, (unsigned long long)(sd >> 20),
              model_ok ? (int)model : -1, language == 1 ? "uk" : language == 2 ? "es" : "en", checker ? "not_checked" : logs_ok ? "ok" : "fail");
     if (logs_ok && !checker) { fputs(line, stderr); fflush(stderr); fsync(fileno(stderr)); }
+    screen(line);
+    snprintf(line, sizeof(line), "[preflight] heap blocked=%lluKB in %u parts\n", (unsigned long long)(blocked >> 10), blocks);
+    if (logs_ok && !checker) fputs(line, stderr);
     screen(line);
     snprintf(details, sizeof(details), "console=%s\nmodel=%d\nfirmware=%s\nfirmware_display=%.24s\natmosphere=%s\nlog=%s\napplet=%d\nmem_total=%llu\nmem_used=%llu\nheap=%llu\nheap_free=%llu\nsd_free=%llu\n",
              console_name, model_ok ? (int)model : -1, firmware_text,
