@@ -42,6 +42,7 @@
   "language": {"reload": "start"},
   "auto_recording": {"reload": "start"},
   "room_stitch": {"reload": "stage", "hint_uk": "1: зшиваються лише пари зі списку. 2: усі пари, де кімната на один екран продовжує малюнок сусідньої, це тест. Діє, коли завантажується етап.", "values": {"uk": ["вимк.", "за списком", "авто (тест)"], "en": ["off", "list only", "auto (test)"]}},
+  "save_room_look": {"hint_uk": "Лише 16:9. Змінюється тільки картинка: стіни, збереження й предмети працюють, як раніше."},
   "balance_set": {"hint_uk": "Базовий набір правил балансу: port, ps1 або saturn. Тут змінюється лише вибір. Значення правил застосовує меню порту."},
   "hd_textures": {"hint_uk": "У браузерній збірці немає пакетів HD: значення нічого не змінює.", "hint_en": "The browser build has no HD packs: the value changes nothing."},
   "room_edge": {"values": {"uk": ["чорне", "плитки краю", "темна сусідня", "світла сусідня"], "en": ["black", "edge tiles", "next room, darkened", "next room, undarkened"]}},

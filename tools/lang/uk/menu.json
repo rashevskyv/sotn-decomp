@@ -93,6 +93,8 @@
  "room_slide.help": "Камера плавно їде до нової кімнати.",
  "room_slide_time": "Час зсуву, мс",
  "room_slide_time.help": "Тривалість зсуву кімнат.",
+ "save_room_look": "Кімната збереження",
+ "save_room_look.help": "Більша кімната з коридорами та світлом.",
  "fullscreen": "Весь екран",
  "fullscreen.help": "Вікно чи весь екран. Також клавіша F11.",
  "menu_fill_screen": "Меню на весь екран",

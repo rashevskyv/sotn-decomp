@@ -93,6 +93,8 @@
  "room_slide.help": "La vista se desliza a la otra sala.",
  "room_slide_time": "Tiempo desliz., ms",
  "room_slide_time.help": "Duración del deslizamiento.",
+ "save_room_look": "Sala de guardado grande",
+ "save_room_look.help": "Sala de guardado ampliada, con pasillos.",
  "fullscreen": "Pantalla completa",
  "fullscreen.help": "Ventana o completa. También F11.",
  "menu_fill_screen": "Menú panorámico",

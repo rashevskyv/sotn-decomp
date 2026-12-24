@@ -1291,6 +1291,9 @@ extern int g_RoomFillDamage;
 // room_slide_time: its time in ms.
 extern int g_RoomSlide;
 extern int g_RoomSlideTime;
+// sotn.ini save_room_look = 1 (default): the enlarged save room in 16:9
+// (save_room_look.h). 0: the room as before.
+extern int g_SaveRoomLook;
 // sotn.ini elevator_front_ornaments = 1 (default): the gold lattice tiles
 // around the NZ0 elevator shaft draw in front of the elevator, its chain and
 // the player (4CE2C.c). The elevator entity stamps g_ElevatorOrnTimer each

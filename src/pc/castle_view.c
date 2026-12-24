@@ -143,7 +143,7 @@ static int Depth(const File* f) {
     return !strncmp(f->name, "mask", 4) ? 1 : !strncmp(f->name, "tiles", 5) ? 2 : 4;
 }
 
-static SDL_Surface* LoadPicture(const char* name) {
+SDL_Surface* CastleView_Picture(const char* name) {
     char file[32];
     size_t size;
     const char* from;
@@ -164,7 +164,7 @@ static int Decode(void* arg) {
     File* f = arg;
     const int depth = Depth(f);
     const bool cloud = !strncmp(f->name, "big", 3) || !strncmp(f->name, "small", 5);
-    SDL_Surface* s = LoadPicture(f->name);
+    SDL_Surface* s = CastleView_Picture(f->name);
     const size_t n = s ? (size_t)s->w * s->h : 0;
     u8* out = s ? malloc(n * depth) : NULL;
     u8* alpha = out && cloud ? malloc(n) : NULL;

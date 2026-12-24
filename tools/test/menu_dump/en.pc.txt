@@ -53,6 +53,7 @@ qol	room_fill_dim	Side darkness	< 50% >	How dark the sides of a narrow room are.
 qol	room_fill_damage	Wall damage	< On >	Cracks and stains on the side walls.
 qol	room_slide	Room slide	< Off >	The view slides to the next room, no fade.
 qol	room_slide_time	Slide time, ms	< 800 >	The time of the room slide.
+qol	save_room_look	Large save room	< On >	Save rooms: enlarged, with corridors and light.
 qol	room_stitch	Room stitch	< Off >	Adjacent rooms play as one wide room. A test.
 qol	back	Back	-	Go back one page.
 cheats	cheat_refill	God mode	< Off >	MP, HP and hearts always full. A save keeps them.
@@ -163,6 +164,7 @@ title_improvements	room_fill_dim	Side darkness	< 50% >	How dark the sides of a n
 title_improvements	room_fill_damage	Wall damage	< On >	Cracks and stains on the side walls.
 title_improvements	room_slide	Room slide	< Off >	The view slides to the next room, no fade.
 title_improvements	room_slide_time	Slide time, ms	< 800 >	The time of the room slide.
+title_improvements	save_room_look	Large save room	< On >	Save rooms: enlarged, with corridors and light.
 title_improvements	room_stitch	Room stitch	< Off >	Adjacent rooms play as one wide room. A test.
 title_improvements	back	Back	-	Go back one page.
 title_cheats	cheat_invincible	No damage	< Off >	Acts at once. You can turn it off here.
