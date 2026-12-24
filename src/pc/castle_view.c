@@ -373,7 +373,7 @@ typedef struct {
 } View;
 static View page, shown; // of the page in work, of the page on screen
 typedef struct {
-    int on, x, y, w, h, fx, fy, cols, rows; // no padding: memcmp
+    int on, x, y, w, h, fx, fy, cols, rows, secrets; // no padding: memcmp
 } Box;
 static Box miniPage, mini; // the minimap box, delayed the same way
 static bool oldMap;        // the classic map lies over the painted one
@@ -642,12 +642,12 @@ bool CastleView_On(void) {
            g_StageId != STAGE_ST0;
 }
 
-bool CastleView_Mini(
-    int x, int y, int w, int h, int fx, int fy, int cols, int rows) {
+bool CastleView_Mini(int x, int y, int w, int h, int fx, int fy, int cols,
+                     int rows, int secrets) {
     if (!ready || broken) {
         return false;
     }
-    miniPage = (Box){1, x, y, w, h, fx, fy, cols, rows};
+    miniPage = (Box){1, x, y, w, h, fx, fy, cols, rows, secrets};
     return true;
 }
 

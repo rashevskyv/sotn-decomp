@@ -6164,7 +6164,6 @@ int g_RoomFillDim = INI_DEFAULT_room_fill_dim;
 int g_RoomFillDamage = INI_DEFAULT_room_fill_damage;
 int g_RoomSlide = INI_DEFAULT_room_slide;
 int g_RoomSlideTime = INI_DEFAULT_room_slide_time;
-int g_SaveRoomLook = INI_DEFAULT_save_room_look;
 int g_RoomFog = INI_DEFAULT_room_fog;
 int g_ElevatorFront = INI_DEFAULT_elevator_front_ornaments;
 int g_HudLiquidSim = INI_DEFAULT_hud_liquid_motion;
@@ -6634,7 +6633,8 @@ static void DrawMinimap(void) {
     // the painted rooms go under this page (castle_view.c)
     const bool painted =
         g_MinimapLook &&
-        CastleView_Mini(hud_x, hud_y, m * w, m * h, fx, fy, cols, rows);
+        CastleView_Mini(
+            hud_x, hud_y, m * w, m * h, fx, fy, cols, rows, secrets);
 
     // the hero's cell: texels hx..hx+4, hy..hy+4 of the window
     const int hx = 4 * (cx - fx), hy = 4 * (cy - fy);

@@ -24,7 +24,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include "room_stitch.h"
-#include "save_room_look.h"
 #include "wide.h"
 #include "wide_decide.h"
 
@@ -360,8 +359,6 @@ void Wide_BandClip(int y0, int y1, int hold) {
     DRAWENV* d1 = &g_GpuBuffers[1].draw;
     // halls and shafts in one room: the rows of the room, no bar on any side
     bool lock = Wide_CameraLockInside();
-    // the save room look draws its picture past the PS1 bars
-    bool save = SaveLook_On();
     WideViewIn in = {
         .wide = g_WideX != 0,
         .scroll = g_Tilemap.scrollY.i.hi,
@@ -372,8 +369,8 @@ void Wide_BandClip(int y0, int y1, int hold) {
                    : y1,
         // no PS1 bar on a Saturn band side (art up to the band) or where a
         // camera lock (g_Tilemap.y, height) stops inside the room
-        .open0 = save || lock || g_WideBandTop || g_Tilemap.y > 0,
-        .open1 = save || lock || g_WideBandBottom ||
+        .open0 = lock || g_WideBandTop || g_Tilemap.y > 0,
+        .open1 = lock || g_WideBandBottom ||
                  g_Tilemap.height < g_Tilemap.vSize * 256,
         .open_bar = open_bar,
         .room_h = g_Tilemap.vSize * 256,
@@ -383,13 +380,11 @@ void Wide_BandClip(int y0, int y1, int hold) {
 
     Wide_BandRange(g_Tilemap.y, g_Tilemap.height, 240, g_WideY, 4, 252,
                    g_WideBandTop, g_WideBandBottom, &in.lo, &in.hi);
-    in.psx_bars = Wide_StageHasPsxBars(in.lo, in.hi) && !save;
-    if (!save) {
-        PsyzRect canvas_area = Psyz_VideoGetDrawArea();
-        in.cy0 = canvas_area.sy;
-        in.cy1 = canvas_area.ey;
-        in.tile_end = g_PcStageLayerRenderer ? WIDE_FRAME_H : WIDE_TILE_END;
-    }
+    in.psx_bars = Wide_StageHasPsxBars(in.lo, in.hi);
+    PsyzRect canvas_area = Psyz_VideoGetDrawArea();
+    in.cy0 = canvas_area.sy;
+    in.cy1 = canvas_area.ey;
+    in.tile_end = g_PcStageLayerRenderer ? WIDE_FRAME_H : WIDE_TILE_END;
     v = Wide_ViewRule(&in);
     // the stage is drawn g_WideHoldY rows higher
     g_WideHoldY = v.dy;

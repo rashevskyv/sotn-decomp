@@ -1291,9 +1291,6 @@ extern int g_RoomFillDamage;
 // room_slide_time: its time in ms.
 extern int g_RoomSlide;
 extern int g_RoomSlideTime;
-// sotn.ini save_room_look = 1 (default): the enlarged save room in 16:9
-// (save_room_look.h). 0: the room as before.
-extern int g_SaveRoomLook;
 // sotn.ini room_fog = 1 (default): fog and dark beside a room one map cell
 // wide in 16:9 (room_fog.h). 0: the side fill settings act there.
 extern int g_RoomFog;

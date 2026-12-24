@@ -105,6 +105,8 @@ file(GLOB CASTLEMAP_FILES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/disks/castlemap
 if(NOT CASTLEMAP_FILES)
     message(WARNING "no disks/castlemap: the painted castle map is not in this program")
 endif()
+# the pictures of the removed large save room: an old folder may still have them
+list(FILTER CASTLEMAP_FILES EXCLUDE REGEX "/save_[0-9][^/]*[.]png$")
 
 set(SOTN_TEXTURES_C "")
 # the browser build has no HD packs yet (97 MB inside the wasm; web.c)
@@ -528,7 +530,6 @@ set(SOURCE_FILES_PC
     src/pc/quick_item.c
     src/pc/wide.c
     src/pc/wide_decide.c
-    src/pc/save_room_look.c
     src/pc/room_fog.c
     src/pc/port_menu.c
     src/pc/buttons.c
@@ -3273,9 +3274,6 @@ if(NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(music_hall_test PRIVATE psyz sotn_vorbis)
     # room stitch pair scan on the extracted tables; run it with
     # src/dra/5087C.c assets/st [build/<x>/saturn_stitches/assets]
-    add_executable(save_room_look_test EXCLUDE_FROM_ALL
-        src/pc/save_room_look_test.c)
-    target_link_libraries(save_room_look_test PRIVATE m)
     add_executable(room_fog_test EXCLUDE_FROM_ALL src/pc/room_fog_test.c)
     target_link_libraries(room_fog_test PRIVATE m)
     add_executable(room_stitch_test EXCLUDE_FROM_ALL src/pc/room_stitch_test.c)

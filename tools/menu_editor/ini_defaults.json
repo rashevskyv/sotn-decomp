@@ -955,17 +955,6 @@
    "denied": false
   },
   {
-   "key": "save_room_look",
-   "type": "int",
-   "min": 0,
-   "max": 1,
-   "extra": [],
-   "pc": 1,
-   "switch": 1,
-   "description": "16:9 view only: a save room is drawn enlarged, with corridors left and right, a moving light in the middle and dark sides. Only the picture changes: the walls, the save and the objects work as before. A mod that changes the save room tiles does not show while this is on.",
-   "denied": false
-  },
-  {
    "key": "room_fog",
    "type": "int",
    "min": 0,

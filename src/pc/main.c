@@ -113,7 +113,6 @@ void Editor_Shutdown(void);
 void Music_Shutdown(void);
 void MusicHall_Shutdown(void);
 void CastleView_Shutdown(void);
-void SaveLook_Shutdown(void);
 void SaturnSfx_Shutdown(void);
 void MapHints_Shutdown(void);
 void SwitchLog_Shutdown(void); // __SWITCH__
@@ -130,7 +129,6 @@ static void PortShutdown(void) {
     MusicHall_Shutdown();
     Music_Shutdown();
     CastleView_Shutdown();
-    SaveLook_Shutdown();
     PerfLog_Shutdown();
     SaturnSfx_Shutdown();
     MapHints_Shutdown();

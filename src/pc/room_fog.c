@@ -14,7 +14,6 @@
 #include "castle_view.h"
 #include "room_fog.h"
 #include "room_fog_glsl.h"
-#include "save_room_look.h"
 
 #define FOG_GP0 0x13 // a NOP on the PS1 GPU
 #define STRIP_SLOT 2 // of Psyz_VideoSetPicture
@@ -344,9 +343,9 @@ static bool Ready(void) {
 bool RoomFog_Wanted(void) { return g_RoomFog && g_WideX > 0; }
 
 // It stays on behind the map, the pause and the dialogues. ST0 shifts the draw
-// offset; a save room keeps its own look. Without the shaders: the old sides.
+// offset. Without the shaders: the old sides.
 bool RoomFog_On(void) {
     return RoomFog_Wanted() && s_Gl >= 0 && g_Tilemap.hSize == 1 &&
            g_Tilemap.tileDef && g_Tilemap.fg && g_StageId != STAGE_ST0 &&
-           !SaveLook_On() && Ready();
+           Ready();
 }

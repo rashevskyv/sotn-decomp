@@ -4,7 +4,6 @@
 #include "dra_bss.h"
 #ifdef PLATFORM_PSYZ
 #include "../pc/room_music.h"
-#include "../pc/save_room_look.h"
 #endif
 
 // BSS
@@ -1521,16 +1520,7 @@ void func_80105428(void) {
 #endif
 
     SetGeomScreen(0x100);
-#ifdef PLATFORM_PSYZ
-    // the save room look: the crystal sits lower in the enlarged room, and
-    // the picture has no bars
-    SetGeomOffset(0x80, D_801379B8 + 0x80 + SaveLook_CrystalY());
-    for (Primitive* bar = &g_PrimBuf[D_80137E48]; bar; bar = bar->next) {
-        bar->drawMode = SaveLook_On() ? DRAW_HIDE : DRAW_DEFAULT;
-    }
-#else
     SetGeomOffset(0x80, D_801379B8 + 0x80);
-#endif
     if (D_8003C730 != 0) {
         g_PauseAllowed = false;
         D_80137E4C = 6;

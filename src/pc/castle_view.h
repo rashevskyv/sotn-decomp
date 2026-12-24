@@ -33,9 +33,10 @@ void CastleView_Step(void);
 void CastleView_Show(void);
 void CastleView_ToggleOld(void); // the classic map over this one, in its size
 // the painted rooms in the minimap box (window pixels) that begins at cell
-// fx, fy; false: not loaded, the caller draws the classic minimap
-bool CastleView_Mini(
-    int x, int y, int w, int h, int fx, int fy, int cols, int rows);
+// fx, fy; false: not loaded, the caller draws the classic minimap. secrets: a
+// bit for each open secret passage, a change paints the rooms again
+bool CastleView_Mini(int x, int y, int w, int h, int fx, int fy, int cols,
+                     int rows, int secrets);
 const unsigned char* PortMenu_MapColors(void); // port_menu.c: 16 r, g, b
 void CastleView_Shutdown(void); // the game ends: wait for the loading thread
 
