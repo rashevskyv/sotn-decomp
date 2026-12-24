@@ -85,6 +85,23 @@ func TestResolveVoiceManifests(t *testing.T) {
 	}
 }
 
+func TestBuiltInVoiceLists(t *testing.T) {
+	for set, want := range map[string]int{"jp": 183, "psp": 179} {
+		clips, err := loadVoiceList(set, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(clips) != want {
+			t.Errorf("%s: %d clips, want %d", set, len(clips), want)
+		}
+		for _, c := range clips {
+			if len(c.SHA256) != 64 || c.SourceFile == "" || c.Size == 0 || c.DurationMs == 0 {
+				t.Errorf("%s/%s: a field is missing", set, c.IDHex)
+			}
+		}
+	}
+}
+
 func TestPSPVoicePathLookupIgnoresOffsetAndSkipsBadClips(t *testing.T) {
 	iso := os.Getenv("SOTN_PSP_ISO")
 	manDir := os.Getenv("SOTN_VOICE_MANIFESTS")
