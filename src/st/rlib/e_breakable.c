@@ -130,6 +130,11 @@ void EntityMetalLamp(Entity* self) {
         InitializeEntity(g_EInitInteractable);
         self->blendMode = BLEND_TRANSP | BLEND_ADD;
         self->animSet = ANIMSET_OVL(2);
+#ifdef PLATFORM_PSYZ
+        // From sotn-ultimate (renanbianchi), src/st/rlib/e_breakable.c: behind
+        // the items (g_zEntityCenter - 0x14), or a drop hides under the lamp
+        self->zPriority = g_unkGraphicsStruct.g_zEntityCenter - 0x15;
+#endif
     }
 
     if (!self->params) {

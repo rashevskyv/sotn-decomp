@@ -506,9 +506,7 @@ func (a *guiApp) startWork() {
 				} else {
 					a.appendLog(fmt.Sprintf("Note: PSP disc is %s (%s); voice clips will be verified by path + SHA-256.", pspInfo.DiscID, pspInfo.EUMismatch))
 				}
-				if jpMan == "" && pspMan == "" {
-					a.appendLog("Note: no voice manifests selected or found next to sotn-datamaker.exe; voice/jp/ and voice/psp/ will be skipped.")
-				} else if autoMan {
+				if autoMan {
 					a.appendLog(fmt.Sprintf("Auto-detected voice manifests next to exe (jp=%v, psp=%v).", jpMan != "", pspMan != ""))
 				}
 			}
@@ -544,7 +542,7 @@ func (a *guiApp) startWork() {
 		}
 
 		hasSat := satInfo != nil
-		hasVoices := pspInfo != nil && (jpMan != "" || pspMan != "")
+		hasVoices := pspInfo != nil
 		if hasVoices {
 			a.appendLog("Extracting files (never touches sotn.ini, bu00/, bu10/, music/, or existing sotn-xa.cue)...")
 		} else {
@@ -887,7 +885,7 @@ func (a *guiApp) buildControls() {
 	pspClr := a.createCtrl("BUTTON", "Clear", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 568, y, 68, 24, idcPSPClear)
 	y += 28
 
-	a.createCtrl("STATIC", "3b. Voice manifests (.json or folder) [Optional - needed for voices if not next to .exe]:", wsChild|wsVisible, 0, 16, y, 620, 18, 0)
+	a.createCtrl("STATIC", "3b. Your own voice manifests (.json or folder) [Optional - the voice lists are built in]:", wsChild|wsVisible, 0, 16, y, 620, 18, 0)
 	y += 20
 	a.manEdit = a.createCtrl("EDIT", "", wsChild|wsVisible|wsTabStop|esAutoHScroll, wsExClientEdge, 16, y, 378, 24, idcManEdit)
 	manFileBtn := a.createCtrl("BUTTON", "File...", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 402, y, 74, 24, idcManFileBtn)

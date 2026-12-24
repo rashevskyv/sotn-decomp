@@ -590,6 +590,14 @@ void func_8010A3F0(void) {
 
     getID = D_8017A000.GetWeaponId;
     id = getID();
+#ifdef PLATFORM_PSYZ
+    // From sotn-ultimate (renanbianchi), src/dra/692E8.c: an empty hand loads
+    // no module, so the Muramasa one still answers; check the hands too
+    if (g_Status.equipment[LEFT_HAND_SLOT] != ITEM_MURAMASA ||
+        g_Status.equipment[RIGHT_HAND_SLOT] != ITEM_MURAMASA) {
+        id = 0;
+    }
+#endif
     if (id == 0x38) {
         getID = D_8017D000.GetWeaponId;
         id = getID();

@@ -2517,11 +2517,7 @@ typedef struct {
 typedef struct {
     /* 0x7C */ struct Primitive* prim;
     /* 0x80 */ s16 timer;
-#ifdef PLATFORM_PSYZ
-    /* 0x82 */ s16 wideDeathPieces;
-#else
     /* 0x82 */ s16 : 16;
-#endif
     /* 0x84 */ u8 hopCount;
     /* 0x85 */ u8 tripleFireballCount;
     /* 0x86 */ s16 : 16;

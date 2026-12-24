@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -24,6 +25,12 @@ const (
 	ManifestVoiceJP    = "manifest_voice_jp.json"
 	ManifestVoicePSPEN = "manifest_voice_pspen.json"
 )
+
+//go:embed voice_jp.json
+var voiceListJP []byte
+
+//go:embed voice_psp.json
+var voiceListPSP []byte
 
 type voiceManifestJSON struct {
 	Pack  string          `json:"pack"`
@@ -69,11 +76,29 @@ func (r *VoiceExtractReport) TotalExtracted() int {
 	return n
 }
 
+// loadVoiceList reads the clip list of a voice set ("jp" or "psp"): the user's file, or with no path the built-in list.
+func loadVoiceList(setName, manifestPath string) ([]VoiceClipSpec, error) {
+	if manifestPath != "" {
+		clips, _, err := ParseVoiceManifest(manifestPath)
+		return clips, err
+	}
+	raw := voiceListJP
+	if setName == "psp" {
+		raw = voiceListPSP
+	}
+	clips, _, err := parseVoiceManifest("(built-in "+setName+")", raw)
+	return clips, err
+}
+
 func ParseVoiceManifest(manifestPath string) ([]VoiceClipSpec, string, error) {
 	raw, err := os.ReadFile(manifestPath)
 	if err != nil {
 		return nil, "", fmt.Errorf("read voice manifest %s: %w", manifestPath, err)
 	}
+	return parseVoiceManifest(manifestPath, raw)
+}
+
+func parseVoiceManifest(manifestPath string, raw []byte) ([]VoiceClipSpec, string, error) {
 	var doc voiceManifestJSON
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return nil, "", fmt.Errorf("parse voice manifest %s: %w", manifestPath, err)
@@ -256,7 +281,7 @@ func decodeVoiceClipFFmpeg(ffmpegExe, tmpDir string, clip VoiceClipSpec, at3 []b
 }
 
 func ExtractPSPVoiceSet(disc *PSPDiscInfo, setName, manifestPath, outBase, ffmpegExe string, logFn func(string), progressFn func(done, total int)) (*VoiceSetReport, error) {
-	clips, _, err := ParseVoiceManifest(manifestPath)
+	clips, err := loadVoiceList(setName, manifestPath)
 	if err != nil {
 		return nil, err
 	}
@@ -301,6 +326,9 @@ func ExtractPSPVoiceSet(disc *PSPDiscInfo, setName, manifestPath, outBase, ffmpe
 		return rep, nil
 	}
 
+	if ffmpegExe == "" {
+		ffmpegExe, _ = exec.LookPath("ffmpeg")
+	}
 	if ffmpegExe == "" {
 		return nil, fmt.Errorf("ffmpeg is required to decode PSP ATRAC3+ audio for voice/%s/ (not found next to sotn-datamaker.exe or in PATH)", setName)
 	}
@@ -398,21 +426,12 @@ func ExtractPSPVoices(disc *PSPDiscInfo, outBase, jpManifestPath, pspManifestPat
 		name string
 		path string
 	}
-	var sets []manifestSpec
-	if strings.TrimSpace(jpManifestPath) != "" {
-		sets = append(sets, manifestSpec{name: "jp", path: jpManifestPath})
-	}
-	if strings.TrimSpace(pspManifestPath) != "" {
-		sets = append(sets, manifestSpec{name: "psp", path: pspManifestPath})
-	}
+	sets := []manifestSpec{{"jp", strings.TrimSpace(jpManifestPath)}, {"psp", strings.TrimSpace(pspManifestPath)}}
 	out := &VoiceExtractReport{}
-	if len(sets) == 0 {
-		return out, nil
-	}
 
 	totalExpected := 0
 	for _, s := range sets {
-		if clips, _, err := ParseVoiceManifest(s.path); err == nil {
+		if clips, err := loadVoiceList(s.name, s.path); err == nil {
 			totalExpected += len(clips)
 		}
 	}

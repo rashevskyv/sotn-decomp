@@ -29,7 +29,7 @@ func main() {
 	ps1Path := flag.String("ps1", "", "PlayStation 1 USA disc image (any accepted format, see below)")
 	saturnPath := flag.String("saturn", "", "Optional Sega Saturn JP disc image (any accepted format)")
 	pspPath := flag.String("psp", "", "Optional PSP Dracula X Chronicles disc image (.iso, .cso, .zso, .chd or an archive)")
-	voiceManifests := flag.String("voice-manifests", "", "Optional folder (or .json file) with manifest_voice_jp.json / manifest_voice_pspen.json")
+	voiceManifests := flag.String("voice-manifests", "", "Optional folder (or .json file) with your own manifest_voice_jp.json / manifest_voice_pspen.json (default: the built-in voice lists)")
 	voiceJP := flag.String("voice-jp", "", "Optional path to manifest_voice_jp.json")
 	voicePSP := flag.String("voice-psp", "", "Optional path to manifest_voice_pspen.json")
 	outDir := flag.String("out", "", "Output folder (Switch SD root, or the folder of sotn.exe / the Linux sotn binary)")
@@ -176,9 +176,7 @@ func main() {
 			} else {
 				fmt.Printf("Note: PSP disc is %s (%s); checking voice clips by path + SHA-256.\n", pspInfo.DiscID, pspInfo.EUMismatch)
 			}
-			if jpMan == "" && pspMan == "" {
-				fmt.Println("Note: no voice manifests given or found next to sotn-datamaker; voice/jp/ and voice/psp/ will be skipped.")
-			} else if autoMan {
+			if autoMan {
 				fmt.Printf("Auto-detected voice manifests next to executable (jp=%v, psp=%v).\n", jpMan != "", pspMan != "")
 			}
 		}
@@ -248,7 +246,7 @@ func main() {
 		})
 	}
 
-	if pspInfo != nil && (jpMan != "" || pspMan != "") {
+	if pspInfo != nil {
 		steps = append(steps, func() error {
 			ffmpegExe := FindHelperBinary("ffmpeg")
 			lastVPct := -1
@@ -368,7 +366,7 @@ func askPaths(ps1, saturn, psp, manifests, target, out, ftpAddr, ftpUser, ftpPas
 	*saturn, _ = ask("2. Sega Saturn Japan disc image (.cue, .bin, .chd, .zip ...) [Enter = skip]: ")
 	*psp, _ = ask("3. PSP Dracula X Chronicles image (.iso, .cso, .chd, .zip ...) [Enter = skip]: ")
 	if *psp != "" {
-		*manifests, _ = ask("   Voice manifests (.json or folder) [Enter = next to this program]: ")
+		*manifests, _ = ask("   Your own voice manifests (.json or folder) [Enter = built-in]: ")
 	}
 	for {
 		t, _ := ask("4. Target: switch, windows or linux [linux]: ")

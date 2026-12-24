@@ -15,4 +15,10 @@ u16 PrizeDrops[] = {
     ITEMDROP_PENTAGRAM,    ITEMDROP_SECRET_BOOTS,   ITEMDROP_SHIITAKE,
     ITEMDROP_TOADSTOOL,    ITEMDROP_MONSTER_VIAL_1, ITEMDROP_SHIITAKE,
     ITEMDROP_NUNCHAKU,
+#ifdef PLATFORM_PSYZ
+    // From sotn-ultimate (renanbianchi), mods/sotn-ultimate/src/items/
+    // no4_mod_glaring_cloth.h: an own flag (0x40 + 41) for the Heart Vessel
+    // of room (36,27), which shared flag 0 (src/pc/stages/overlay.c)
+    [41] = ITEMDROP_HEART_VESSEL,
+#endif
 };

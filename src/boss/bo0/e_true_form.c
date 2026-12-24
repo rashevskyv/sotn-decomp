@@ -1827,7 +1827,12 @@ void func_us_801B365C(Entity* self) {
                 target = TF(self)->angle - 0x18;
             }
             func_us_801B15BC(&TF(self)->angle, target, 0x18);
+#ifdef PLATFORM_PSYZ
+            // case 1 falls through here and can use up the timer first
+            if (--TF(self)->timer <= 0) {
+#else
             if (!--TF(self)->timer) {
+#endif
                 self->step_s++;
             }
             break;

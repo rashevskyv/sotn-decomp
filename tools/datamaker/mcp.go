@@ -204,7 +204,7 @@ func mcpTools() []obj {
 			discs(nil)),
 		tool("build_game", "Build the game data folder from the discs (several minutes). Never touches saves, sotn.ini, music/ or voice/ you already have.",
 			discs(obj{"out": str("output folder (absolute): the SD card root for switch, or the folder of the game binary for windows/linux"),
-				"target": target, "voice_manifests": str("folder or .json with the voice manifests, optional")}),
+				"target": target, "voice_manifests": str("folder or .json with your own voice manifests, optional: the lists are built in")}),
 			"ps1", "out", "target"),
 		tool("download_game", "Download the matching game binary from the project's GitHub release, verify its SHA-256 and put the game program (only that file) into the folder. Call only when the user asks for it.",
 			obj{"platform": enum("which binary", "windows", "linux", "switch1", "switch2"),

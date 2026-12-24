@@ -2521,8 +2521,15 @@ void RunMainEngine(void) {
                 break;
             } else if (stopMusicFlag != 0) {
 #ifdef PLATFORM_PSYZ
-                currentMusicId = g_StageMusicId ? g_StageMusicId
-                                                : g_StagesLba[g_StageId].musicId;
+                // From sotn-ultimate (renanbianchi), src/dra/5087C.c: the
+                // player left room (4,40) of the Entrance before its quiet
+                // wind began: it starts here, not the stage music
+                if (g_StageId != STAGE_NO3 ||
+                    currentMusicId != SE_INTRO_WIND_QUIET) {
+                    currentMusicId = g_StageMusicId
+                                         ? g_StageMusicId
+                                         : g_StagesLba[g_StageId].musicId;
+                }
 #else
                 currentMusicId = g_StagesLba[g_StageId].musicId;
 #endif

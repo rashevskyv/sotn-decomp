@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <game.h>
 #include <psyz/module.h>
+#include <stage.h> // LayoutEntity
 #include "overlay.h"
 #include "../room_stitch.h"
 #include "../spawn_point.h"
@@ -51,6 +52,53 @@ static const char* StageModule(const char* name) {
 }
 #endif
 
+extern LayoutEntity** g_pStObjLayoutHorizontal; // set by each stage module
+extern LayoutEntity** g_pStObjLayoutVertical;
+
+// Changes one u16 of one layout entry of the room at (left,top), in both lists.
+// The entry must still hold 'old': another layout, or a second load of a
+// module that stayed in memory, is left alone.
+static void PatchLayoutEntry(const Overlay* o, s32 left, s32 top,
+                             const u16 old[5], int field, u16 value) {
+    const RoomHeader* r;
+    for (r = o->rooms; r->left != 0x40; r++) {
+        int i;
+        if (r->left != left || r->top != top || r->load.tilesetId == 0xFF) {
+            continue;
+        }
+        for (i = 0; i < 2; i++) {
+            LayoutEntity** lists =
+                i ? g_pStObjLayoutVertical : g_pStObjLayoutHorizontal;
+            u16* e = (u16*)lists[r->load.objLayoutId];
+            // a list starts with 0xFFFE and ends with 0xFFFF
+            if (*e != 0xFFFE) {
+                continue;
+            }
+            for (e += 5; *e != 0xFFFF; e += 5) {
+                if (!memcmp(e, old, 5 * sizeof(u16))) {
+                    e[field] = value;
+                }
+            }
+        }
+    }
+}
+
+static void FixStageLayouts(const char* name, const Overlay* o) {
+    // {x, y, entity id, spawn id << 8 | slot, params}
+    if (!strcmp(name, "no4")) {
+        // From sotn-ultimate (renanbianchi), mods/sotn-ultimate/src/items/
+        // no4_mod_glaring_cloth.h: both Heart Vessels had prize index 0, so
+        // taking one removed the other (st/no4/d_prize_drops.c)
+        static const u16 vessel[5] = {128, 169, 0x0C, 0x0010, 0};
+        PatchLayoutEntry(o, 36, 27, vessel, 4, 41);
+    } else if (!strcmp(name, "no0")) {
+        // The Cthulhu death can hold the slot of the camera lock trigger,
+        // which was then never made: 0xA000 is "always create"
+        static const u16 lock[5] = {1280, 672, 0x12, 0x0031, 3};
+        PatchLayoutEntry(o, 21, 34, lock, 2, 0xA000 | 0x12);
+    }
+}
+
 static PsyzModule CurrentStageOverlay;
 s32 g_StageMusicId;
 // the loaded stage module ("no0" or "no0_sat"): the key of the room_edge 3
@@ -72,6 +120,7 @@ bool LoadStageOverlay(const char* name, Overlay* o) {
         return false;
     }
     strncpy(g_StageModule, module, sizeof(g_StageModule) - 1);
+    FixStageLayouts(name, o); // first: a stitched room copies the lists
     // the module: the _sat room table has other room numbers
     RoomStitch_HookOverlay(module, o);
     SpawnPoint_HookOverlay(o);
