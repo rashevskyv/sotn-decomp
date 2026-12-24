@@ -118,11 +118,13 @@ static bool Ready(void) {
     return true;
 }
 
+// It stays on behind the map and the pause: only the normal play step moves the
+// bars and the clip, so a look that goes off there shows a jump.
 bool SaveLook_On(void) {
     return g_SaveRoomLook && g_WideX > 0 && g_WideY <= 44 &&
            (D_8003C708.flags & LAYOUT_RECT_PARAMS_UNKNOWN_20) &&
            RoomMusic_InSaveRoom() && g_Tilemap.hSize == 1 &&
-           g_Tilemap.vSize == 1 && !g_PcStageLayerRenderer && !D_800974A4 &&
+           g_Tilemap.vSize == 1 && !g_PcStageLayerRenderer &&
            !(g_StageId == STAGE_NO4 && g_Tilemap.left == 45 &&
              g_Tilemap.top == 33) &&
            Ready();
