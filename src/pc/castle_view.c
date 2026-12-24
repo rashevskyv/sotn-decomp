@@ -590,6 +590,9 @@ static bool HashRun(void) {
     return on;
 }
 
+// one at a time. Joined, not detached: see Hd_WaitDecoders of psyz
+static SDL_Thread* decoder;
+
 void CastleView_OnFrame(void) {
     static bool hooked;
     if (!hooked) {
@@ -620,22 +623,18 @@ void CastleView_OnFrame(void) {
     }
     if (next && waiting < 2) {
         SDL_SetAtomicInt(&next->state, DECODING);
-        SDL_Thread* t =
+        SDL_WaitThread(decoder, NULL); // the last one has ended
+        decoder =
             HashRun() ? NULL : SDL_CreateThread(Decode, "castle-map", next);
-        if (t) {
-            SDL_DetachThread(t);
-        } else { // the browser build has no threads
+        if (!decoder) { // the browser build has no threads
             Decode(next);
         }
     }
 }
 
 void CastleView_Shutdown(void) {
-    for (int i = 0; i < FILES; i++) { // no thread may live longer than the game
-        while (SDL_GetAtomicInt(&files[i].state) == DECODING) {
-            SDL_Delay(5);
-        }
-    }
+    SDL_WaitThread(decoder, NULL); // no thread may live longer than the game
+    decoder = NULL;
 }
 
 bool CastleView_On(void) {

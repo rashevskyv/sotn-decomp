@@ -109,8 +109,8 @@ static void SetCastle(int castle) {
 // there Load() decodes its own pictures
 static void Warm(void) {
     const int castle = Castle();
-    if (castle == s_Warmed || g_GameState != Game_Play ||
-        g_GameStep != Play_Default || RoomMusic_InSaveRoom()) {
+    if (castle == s_Warmed || g_GameStep != Play_Default ||
+        RoomMusic_InSaveRoom()) {
         return;
     }
     SetCastle(castle);
@@ -188,9 +188,14 @@ static bool Ready(void) {
 }
 
 // It stays on behind the map and the pause: only the normal play step moves the
-// bars and the clip, so a look that goes off there shows a jump.
+// bars and the clip, so a look that goes off there shows a jump. The title and
+// the file select keep the old room in g_Tilemap, but show none. The frame of
+// the hero's death is already Game_GameOver, and the melt keeps its picture.
 bool SaveLook_On(void) {
-    if (!g_SaveRoomLook || g_WideX <= 0) {
+    const bool play =
+        g_GameState == Game_Play ||
+        (g_GameState == Game_GameOver && g_GameStep == Gameover_Init);
+    if (!g_SaveRoomLook || g_WideX <= 0 || !play) {
         return false;
     }
     Warm();
