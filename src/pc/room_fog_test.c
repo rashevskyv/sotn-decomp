@@ -148,6 +148,24 @@ int main(void) {
         }
     }
 
+    // 288 rows: a puff (64 px each way) jumps only from edge to edge, unseen
+    static float was[FOG_PUFFS][4];
+    int jumps = 0;
+    for (int f = 0; f < 6000; f++) {
+        RoomFog_Puffs(noise, 100 + f / 60.0f, 85, 341, 0, 288, puff);
+        for (int i = 0; i < FOG_PUFFS; i++) {
+            const float *a = was[i], *b = puff[i];
+
+            CHECK(b[1] >= -64 && b[1] <= 288 + 64);
+            if (f && a[3] > .02f && b[3] > .02f && fabsf(b[1] - a[1]) > 2) {
+                CHECK(fminf(a[1], b[1]) <= -63 && fmaxf(a[1], b[1]) >= 350);
+                jumps++;
+            }
+        }
+        memcpy(was, puff, sizeof(was));
+    }
+    CHECK(jumps > 0);
+
     // one reach for the puffs and the shaders
     CHECK(FOG_REACH == 19 && strstr(FOG_CLOUD_GLSL, "uReach = 19.,"));
     CHECK(strstr(FOG_APPLY_GLSL, "void main()"));
