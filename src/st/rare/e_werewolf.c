@@ -731,7 +731,7 @@ void EntityWerewolfDeathFlames(Entity* self) {
                 gte_rtps();
                 gte_stsxy((long*)&prim->x3);
                 gte_avsz4();
-#if VERSION == VER_US
+#if VERSION == VER_US && !defined(FIX_UB)
                 gte_stszotz(otz);
 #else
                 gte_stszotz(&otz);

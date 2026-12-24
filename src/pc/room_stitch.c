@@ -16,7 +16,9 @@
 // ignored. The file is read again at every stage load.
 // room_stitch = 2 (a test): every pair of side-by-side rooms of the same
 // height is tried, on the loaded tables: first the pairs of two rooms of
-// one map cell, then one such room with a longer room, then the rest.
+// one map cell, then one such room with a longer room, then the rest. Only
+// a pair with a room one map cell wide whose picture goes on in the other
+// room is joined (ArtWhy): the other rooms fill the wide view alone.
 // A room joins one neighbour only (no chain of three rooms): the first pair
 // that merges keeps the room, a later pair with it is skipped ("in another
 // pair").
@@ -41,6 +43,7 @@
 // set fixed camera bounds (e_secrets, e_lock_camera ...) or know a room by
 // its left cell. In a merged room they see the wider room.
 #include "room_stitch.h"
+#include "edge_fill_table.h"
 #include "ini_keys.h"
 #include <stage.h> // LayoutEntity
 
@@ -735,6 +738,32 @@ static bool Room(const Overlay* o, s32 n, s32 i) {
     return i < n && o->rooms[i].load.tilesetId != 0xFF;
 }
 
+// room_stitch = 2: NULL when the picture goes on over the border of room a
+// and room b to its right: one of them is one map cell wide and the art
+// table of the side strips has every map row of its side there as seamless
+static const char* ArtWhy(const char* name, const Overlay* o, s32 a, s32 b) {
+    const char* why = "both rooms are longer than one screen";
+    const RoomHeader* r;
+    s32 k, y;
+
+    for (k = 0; k < 2; k++) { // the right side of a, the left side of b
+        r = &o->rooms[k ? b : a];
+        if (r->left != r->right) {
+            continue; // not in the table
+        }
+        why = "the picture does not go on over the border";
+        for (y = r->top; y <= r->bottom; y++) {
+            if (!EDGE_FILL_FULL(EdgeFill_Class(name, k ? b : a, !k, y))) {
+                break;
+            }
+        }
+        if (y > r->bottom) {
+            return NULL;
+        }
+    }
+    return why;
+}
+
 // ponytail: a stage load frees the buffers of the last stage while
 // g_Tilemap may still point at them; the new stage loads a room before it
 // draws again. Keep them one load longer if a draw in between shows up.
@@ -808,7 +837,8 @@ void RoomStitch_HookOverlay(const char* name, Overlay* o) {
             for (a = 0; a < n; a++) {
                 if (Room(o, n, a) && (b = RightOf(o, n, a)) >= 0 &&
                     RoomStitch_Rank(&o->rooms[a], &o->rooms[b]) == k) {
-                    skipped += !Pair(name, o, n, a, b, used, NULL);
+                    skipped += !Pair(
+                        name, o, n, a, b, used, ArtWhy(name, o, a, b));
                 }
             }
         }

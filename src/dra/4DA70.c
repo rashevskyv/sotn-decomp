@@ -5,6 +5,7 @@
 #include <scratchpad.h>
 #ifdef PLATFORM_PSYZ
 #include "../pc/full_map.h"
+#include "../pc/save_room_look.h"
 #endif
 
 static void DestroyPrimitive(Primitive* prim) {
@@ -253,6 +254,29 @@ static void Wide_MoveHud(s32 i, Primitive* prim, POLY_GT4* p) {
     p->y3 += g_WideHoldY - WIDE_Y;
 }
 
+// The save room look (save_room_look.h): the prims of the hero group (the
+// entities below STAGE_ENTITY_START) move with its sprites
+static u32 g_SaveMark[MAX_PRIM_COUNT];
+static u32 g_SaveFrame;
+
+static void SaveLook_MarkHero(void) {
+    s32 i, n;
+    Primitive* p;
+
+    g_SaveFrame++;
+    for (i = 0; i < STAGE_ENTITY_START; i++) {
+        Entity* e = &g_Entities[i];
+        if (!(e->flags & FLAG_HAS_PRIMS) || e->primIndex < 0 ||
+            e->primIndex >= MAX_PRIM_COUNT) {
+            continue;
+        }
+        for (p = &g_PrimBuf[e->primIndex], n = 0; p && n < MAX_PRIM_COUNT;
+             p = p->next, n++) {
+            g_SaveMark[p - g_PrimBuf] = g_SaveFrame;
+        }
+    }
+}
+
 void Wide_StageFade(POLY_G4* quad, const Primitive* prim);
 
 // the flat quads of the hearts arc (PRIM_G4)
@@ -339,8 +363,21 @@ void RenderPrimitives(void) {
 #ifdef PLATFORM_PSYZ
         Wide_MarkHud();
         s32 photoHud = Wide_PhotoHudFade();
+        bool saveLook = SaveLook_On();
+        int saveDx, saveDy;
+        SaveLook_Shift(&saveDx, &saveDy);
+        if (saveLook) {
+            SaveLook_MarkHero();
+        }
+        s32 camX = g_cameraOffsetX, camY = g_cameraOffsetY;
         for (i = 0; i < MAX_PRIM_COUNT; i++) {
             prim = &g_PrimBuf[i];
+            // set on every prim, restored after the loop; ABSPOS and MENU
+            // prims do not read it. 0x190..0x1B0 is drawn off screen
+            bool moved = saveLook && g_SaveMark[i] == g_SaveFrame &&
+                         (prim->priority < 0x190 || prim->priority > 0x1B0);
+            g_cameraOffsetX = camX + (moved ? saveDx : 0);
+            g_cameraOffsetY = camY + (moved ? saveDy : 0);
 #else
         for (i = 0, prim = &g_PrimBuf[0]; i < MAX_PRIM_COUNT; prim++, i++) {
 #endif
@@ -804,6 +841,10 @@ void RenderPrimitives(void) {
                 unkBool = false;
             }
         }
+#ifdef PLATFORM_PSYZ
+        g_cameraOffsetX = camX;
+        g_cameraOffsetY = camY;
+#endif
     }
 #ifdef PLATFORM_PSYZ
     PortMenu_Draw(r->ot);

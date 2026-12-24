@@ -99,6 +99,13 @@ function(sotn_portrait_alias_256 input output)
     set(${output} "${alias}" PARENT_SCOPE)
 endfunction()
 
+# The painted castle map (castle_view.c) comes from a local folder and goes into
+# the program the same way: romfs:/castlemap, or the table g_CastleMapFiles.
+file(GLOB CASTLEMAP_FILES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/disks/castlemap/*")
+if(NOT CASTLEMAP_FILES)
+    message(WARNING "no disks/castlemap: the painted castle map is not in this program")
+endif()
+
 set(SOTN_TEXTURES_C "")
 # the browser build has no HD packs yet (97 MB inside the wasm; web.c)
 if(NOT NINTENDO_SWITCH AND NOT SOTN_WEB)
@@ -128,6 +135,18 @@ if(NOT NINTENDO_SWITCH AND NOT SOTN_WEB)
             string(APPEND _tex_tab_${_lang}
                 "    {\"${alias_name}\", sotn_tex_${_tex_n}, sotn_tex_${_tex_n}_e},\n")
         endforeach()
+        math(EXPR _tex_n "${_tex_n} + 1")
+    endforeach()
+    set(_map_tab "")
+    foreach(map_src IN LISTS CASTLEMAP_FILES)
+        get_filename_component(map_file "${map_src}" NAME)
+        string(APPEND _tex_asm
+            "\".balign 16\\n\"\n\"sotn_tex_${_tex_n}:\\n\"\n"
+            "\".incbin \\\"${map_src}\\\"\\n\"\n\"sotn_tex_${_tex_n}_e:\\n\"\n")
+        string(APPEND _tex_decl
+            "extern const unsigned char sotn_tex_${_tex_n}[], sotn_tex_${_tex_n}_e[];\n")
+        string(APPEND _map_tab
+            "    {\"${map_file}\", sotn_tex_${_tex_n}, sotn_tex_${_tex_n}_e},\n")
         math(EXPR _tex_n "${_tex_n} + 1")
     endforeach()
     list(REMOVE_DUPLICATES _tex_langs)
@@ -160,6 +179,9 @@ typedef struct {
     const char* name;
     const unsigned char *start, *end;
 } Entry;
+// castle_view.c; the last one has no name
+const Entry g_CastleMapFiles[] = {
+@_map_tab@    {0}};
 @_tex_tabs@
 static int Add(const char* lang, const Entry* e, int n) {
     PsyzHdMemFile* files = malloc(sizeof(*files) * n);
@@ -198,6 +220,14 @@ if(NINTENDO_SWITCH)
                 SYMBOLIC COPY_ON_ERROR)
         endforeach()
     endforeach()
+    file(MAKE_DIRECTORY "${SOTN_ROMFS_DIR}/castlemap")
+    foreach(map_src IN LISTS CASTLEMAP_FILES)
+        get_filename_component(map_file "${map_src}" NAME)
+        if(NOT map_file MATCHES "^tiles_.*_128[.]png$") # only a PC draws them
+            file(CREATE_LINK "${map_src}" "${SOTN_ROMFS_DIR}/castlemap/${map_file}"
+                SYMBOLIC COPY_ON_ERROR)
+        endif()
+    endforeach()
 endif()
 # Saturn data comes from a local disc, when present.
 set(SATURN_RUNTIME_FILES WEAPON0.PRG WEAPON0.CHR ALUCARD.PRG ALC_W.CHR)
@@ -218,19 +248,20 @@ foreach(sat_file IN LISTS SATURN_RUNTIME_FILES)
     endif()
 endforeach()
 
-# The painted castle map comes from a local folder, when present.
-file(GLOB CASTLEMAP_FILES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/disks/castlemap/*")
-foreach(map_src IN LISTS CASTLEMAP_FILES)
-    get_filename_component(map_file "${map_src}" NAME)
-    set(map_dst "${CMAKE_BINARY_DIR}/data/CASTLEMAP/${map_file}")
-    add_custom_command(
-        OUTPUT "${map_dst}"
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/data/CASTLEMAP"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${map_src}" "${map_dst}"
-        DEPENDS "${map_src}"
-        VERBATIM)
-    list(APPEND SOTN_RUNTIME_DATA_FILES "${map_dst}")
-endforeach()
+# The browser build fetches the painted castle map from its data folder.
+if(SOTN_WEB)
+    foreach(map_src IN LISTS CASTLEMAP_FILES)
+        get_filename_component(map_file "${map_src}" NAME)
+        set(map_dst "${CMAKE_BINARY_DIR}/data/CASTLEMAP/${map_file}")
+        add_custom_command(
+            OUTPUT "${map_dst}"
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/data/CASTLEMAP"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${map_src}" "${map_dst}"
+            DEPENDS "${map_src}"
+            VERBATIM)
+        list(APPEND SOTN_RUNTIME_DATA_FILES "${map_dst}")
+    endforeach()
+endif()
 
 if(USE_SATURN_MARIA)
     set(SATURN_MARIA_DATA_DIR "${CMAKE_BINARY_DIR}/data/SATURN")
@@ -497,6 +528,8 @@ set(SOURCE_FILES_PC
     src/pc/quick_item.c
     src/pc/wide.c
     src/pc/wide_decide.c
+    src/pc/save_room_look.c
+    src/pc/room_fog.c
     src/pc/port_menu.c
     src/pc/buttons.c
     src/pc/voice.c
@@ -3127,7 +3160,7 @@ if(NINTENDO_SWITCH2 AND SOTN_PSYZ_OUNCE_PORTLIBS)
 endif()
 
 # the port version: the NACP and the boot line of the log
-set(SOTN_VERSION "0.8.312")
+set(SOTN_VERSION "0.8.318")
 set_source_files_properties(
     src/pc/main.c src/pc/bench.c src/pc/perf_log.c PROPERTIES
     COMPILE_DEFINITIONS "SOTN_VERSION=\"${SOTN_VERSION}\"")
@@ -3240,6 +3273,11 @@ if(NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(music_hall_test PRIVATE psyz sotn_vorbis)
     # room stitch pair scan on the extracted tables; run it with
     # src/dra/5087C.c assets/st [build/<x>/saturn_stitches/assets]
+    add_executable(save_room_look_test EXCLUDE_FROM_ALL
+        src/pc/save_room_look_test.c)
+    target_link_libraries(save_room_look_test PRIVATE m)
+    add_executable(room_fog_test EXCLUDE_FROM_ALL src/pc/room_fog_test.c)
+    target_link_libraries(room_fog_test PRIVATE m)
     add_executable(room_stitch_test EXCLUDE_FROM_ALL src/pc/room_stitch_test.c)
     target_include_directories(room_stitch_test PRIVATE include src/dra
         tools/psyz/psyz/include)
@@ -3336,10 +3374,10 @@ target_link_libraries(${PROJECT_NAME} PRIVATE psyz)
 if(SOTN_TEXTURES_C)
     target_sources(${PROJECT_NAME} PRIVATE "${SOTN_TEXTURES_C}")
     set_source_files_properties("${SOTN_TEXTURES_C}" PROPERTIES
-        OBJECT_DEPENDS "${SOTN_TEXTURE_USED}")
+        OBJECT_DEPENDS "${SOTN_TEXTURE_USED};${CASTLEMAP_FILES}")
 else()
     set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY
-        LINK_DEPENDS ${SOTN_TEXTURE_USED})
+        LINK_DEPENDS ${SOTN_TEXTURE_USED} ${CASTLEMAP_FILES})
 endif()
 if(NOT MSVC)
     target_link_libraries(${PROJECT_NAME} PRIVATE m)

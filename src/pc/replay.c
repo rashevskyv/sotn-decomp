@@ -221,6 +221,11 @@ static u32 ModFingerprint(void) {
         hash = (hash ^ 0x534C44u) * 16777619u;
         hash = (hash ^ (u32)g_RoomSlideTime) * 16777619u;
     }
+    // the side fog turns the slide and the dark corridor off in rooms one
+    // cell wide
+    if (g_RoomFog && g_WideX > 0) {
+        hash = (hash ^ 0x464F47u) * 16777619u;
+    }
     if (g_RoomStitch == 2) { // the auto scan: version of its algorithm
         hash = (hash ^ (0x53540000u | ROOM_STITCH_AUTO_VERSION)) * 16777619u;
     }

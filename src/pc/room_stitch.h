@@ -5,11 +5,12 @@
 
 extern int g_RoomStitchUsed;
 // sotn.ini room_stitch: 0 off, 1 the pairs of the list (the built-in ones
-// and stitch_pairs.json next to sotn.ini), 2 the scan of every pair
+// and stitch_pairs.json next to sotn.ini), 2 the scan: the pairs with a room
+// one screen wide whose picture goes on in the other room
 extern int g_RoomStitch;
-// room_stitch = 2 pairs come from a scan: raise this when the scan changes,
-// the replay fingerprint (replay.c) hashes it
-#define ROOM_STITCH_AUTO_VERSION 1
+// room_stitch = 2 pairs come from a scan: raise this when the scan or a row of
+// edge_fill_table.h changes, the replay fingerprint (replay.c) hashes it
+#define ROOM_STITCH_AUTO_VERSION 2
 
 // after a stage overlay load (name: the loaded module, "no0" or "no0_sat"):
 // merge the listed or the scanned pairs of side-by-side rooms that pass the

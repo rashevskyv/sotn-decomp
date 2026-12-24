@@ -1142,9 +1142,31 @@ static void RankTests(void) {
     assert(n == 2 && order[0] == 1 && order[1] == 0); // 1+2 first, then 0+1
 }
 
+// room_stitch = 2 joins only where the art goes on, and never two rooms
+// longer than one screen (ArtWhy; the cells of the real rooms, no data)
+static void ArtTests(void) {
+    static RoomHeader lib[14], no1[14];
+    Overlay o;
+
+    memset(&o, 0, sizeof(o));
+    lib[10] = (RoomHeader){53, 21, 54, 21};
+    lib[11] = (RoomHeader){55, 21, 55, 21};
+    lib[12] = (RoomHeader){56, 21, 58, 21};
+    o.rooms = lib;
+    assert(ArtWhy("lib", &o, 10, 11) && ArtWhy("lib", &o, 11, 12));
+    no1[8] = (RoomHeader){60, 24, 62, 24};
+    no1[9] = (RoomHeader){57, 24, 59, 24};
+    no1[11] = (RoomHeader){57, 23, 58, 23};
+    no1[12] = (RoomHeader){59, 23, 59, 23};
+    o.rooms = no1;
+    assert(ArtWhy("no1", &o, 9, 8));
+    assert(!ArtWhy("no1", &o, 11, 12));
+}
+
 int main(int argc, char** argv) {
     int i;
     RankTests();
+    ArtTests();
     if (argc == 2 && !strcmp(argv[1], "--rank")) { // offline: no data needed
         puts("room_stitch_test rank ok");
         return 0;

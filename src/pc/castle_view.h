@@ -2,7 +2,7 @@
 // The painted castle map (sotn.ini castle_map): another picture for the SELECT
 // map and the warp portal map. It reads the same explored cells as the classic
 // map. The classic map stays: with castle_map = classic, and when a file of
-// data/CASTLEMAP is missing or not loaded yet.
+// the painted one is missing or not loaded yet.
 #ifndef SOTN_CASTLE_VIEW_H
 #define SOTN_CASTLE_VIEW_H
 
@@ -19,7 +19,11 @@ enum {
 };
 extern int g_CastleMapLook; // one of the above
 
-bool CastleView_HasFiles(void); // data/CASTLEMAP is there
+// <name>.png of disks/castlemap as RGBA32, or NULL; SDL_DestroySurface it
+struct SDL_Surface* CastleView_Picture(const char* name);
+// a GL program of two shader bodies without #version, or 0 (logged)
+unsigned CastleView_Program(const char* vertex, const char* fragment);
+bool CastleView_HasFiles(void); // the painted map is there
 void CastleView_OnFrame(void);  // every frame: load and free the files
 void CastleView_Open(void);     // a map opens: the whole castle
 bool CastleView_On(void);       // the map screen shows this picture

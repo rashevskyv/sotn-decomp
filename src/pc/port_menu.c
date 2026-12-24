@@ -1020,8 +1020,8 @@ void FullMap_Input(void) {
     if (abs(y) < 8000) {
         y = 0;
     }
-    if (CastleView_On()) {
-        CastleView_PanFrame(x / 7000, y / 7000);
+    if (CastleView_On()) { // the stick moves the view over the painted map
+        CastleView_PanFrame(-(x / 7000), -(y / 7000));
     } else {
         FullMap_Pan(&g_FullMapView, x / 7000, y / 7000);
     }
@@ -4575,7 +4575,7 @@ static void DrawMain(void) {
             const int test = menu_rows[it].h->activate == ActBench;
             if (uk) {
                 AddW(lines[i],
-                     test                        ? 844
+                     test                        ? 848
                      : RoleOf(it) == ROLE_EXIT ? P_AGAIN
                                                  : 264,
                      "Exit:");
@@ -6127,6 +6127,8 @@ int g_RoomFillDim = INI_DEFAULT_room_fill_dim;
 int g_RoomFillDamage = INI_DEFAULT_room_fill_damage;
 int g_RoomSlide = INI_DEFAULT_room_slide;
 int g_RoomSlideTime = INI_DEFAULT_room_slide_time;
+int g_SaveRoomLook = INI_DEFAULT_save_room_look;
+int g_RoomFog = INI_DEFAULT_room_fog;
 int g_ElevatorFront = INI_DEFAULT_elevator_front_ornaments;
 int g_HudLiquidSim = INI_DEFAULT_hud_liquid_motion;
 u32 g_ElevatorOrnTimer;                       // the elevator entity, game.h

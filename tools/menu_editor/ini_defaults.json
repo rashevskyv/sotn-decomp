@@ -692,7 +692,7 @@
    "extra": [],
    "pc": "living",
    "switch": "living",
-   "description": "The picture of the castle map: classic (the original), or a painted one: living tiles, engraving, ink, silhouette, parchment. The painted map needs the files of data/CASTLEMAP; without them the classic map shows.",
+   "description": "The picture of the castle map: classic (the original), or a painted one: living tiles, engraving, ink, silhouette, parchment. A program built without the painted map shows the classic one.",
    "denied": false
   },
   {
@@ -872,7 +872,7 @@
    "extra": [],
    "pc": 0,
    "switch": 0,
-   "description": "Join side-by-side rooms of the same height into one wide room. 1 joins only the pairs of the list (built-in pairs and stitch_pairs.json next to sotn.ini), 2 tries every pair the stage data allows (a test). A stage takes the value when it loads; a change in the port menu loads the stage again at the same place when the menu closes.",
+   "description": "Join side-by-side rooms of the same height into one wide room. 1 joins only the pairs of the list (built-in pairs and stitch_pairs.json next to sotn.ini), 2 joins every pair with a room one screen wide whose picture goes on in the other room (a test). A stage takes the value when it loads; a change in the port menu loads the stage again at the same place when the menu closes.",
    "denied": false
   },
   {
@@ -939,6 +939,28 @@
    "pc": 800,
    "switch": 800,
    "description": "The time of the room_slide view move, in milliseconds.",
+   "denied": false
+  },
+  {
+   "key": "save_room_look",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "16:9 view only: a save room is drawn enlarged, with corridors left and right, a moving light in the middle and dark sides. Only the picture changes: the walls, the save and the objects work as before. A mod that changes the save room tiles does not show while this is on.",
+   "denied": false
+  },
+  {
+   "key": "room_fog",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "16:9 view only: in a room one map cell wide the room's own corridor goes on at the sides into darkness and moving fog, with ash in the air. Only the picture changes. While this is on it replaces the side fill settings in such rooms, and room_slide does not act there.",
    "denied": false
   },
   {

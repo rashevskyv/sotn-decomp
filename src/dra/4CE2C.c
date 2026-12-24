@@ -38,7 +38,9 @@ typedef struct {
 #ifdef PLATFORM_PSYZ
 #include "../pc/corridor.h"
 #include "../pc/edge_fill_table.h"
+#include "../pc/room_fog.h"
 #include "../pc/room_stitch.h"
+#include "../pc/save_room_look.h"
 #include "../pc/wide.h"
 #include <math.h>
 #include <stdio.h> // [vignette] log lines
@@ -248,7 +250,10 @@ bool RoomSlide_Can(const RoomHeader* old, const RoomHeader* nw, s32* side) {
     WideSlideRoom a = {0}, b = {0};
 
     if (g_PcStageLayerRenderer != NULL || !g_api.o.rooms ||
-        !g_api.o.tileLayers || old == nw) {
+        !g_api.o.tileLayers || old == nw ||
+        // a room one cell wide has its own sides (room_fog)
+        (RoomFog_Wanted() &&
+         (old->left == old->right || nw->left == nw->right))) {
         return false;
     }
     SlideRoom(&a, old, old - g_api.o.rooms);
@@ -268,6 +273,8 @@ bool RoomSlide_Can(const RoomHeader* old, const RoomHeader* nw, s32* side) {
 // it 3 in a room one map cell wide): 0 on a Saturn stage (no
 // ApronPass under the strips) and in the ST0 throne (its own sides)
 static s32 s_EdgeMode;
+// this frame has the side fog (room_fog.h): no side fill of any kind
+static bool s_Fog;
 static s32 RoomEdgeSide(s32 side) {
     if (!g_WideX || !(g_Tilemap.flags & LAYER_SHOW)) {
         return 0;
@@ -328,7 +335,8 @@ static const CorridorSeam* SeamRooms(s32 side, const RoomHeader** rooms) {
             break;
         }
     }
-    if (s == s_Seams + LEN(s_Seams) || !g_WideX ||
+    // the only seam is between rooms one cell wide: the side fog has them
+    if (s == s_Seams + LEN(s_Seams) || !g_WideX || RoomFog_Wanted() ||
         g_PcStageLayerRenderer != NULL || g_DemoMode != Demo_None ||
         !g_api.o.rooms || !g_api.o.tileLayers || !g_LastRoom.active ||
         g_LastRoom.stage != (s32)g_StageId ||
@@ -478,10 +486,12 @@ static void ApronPass(TilemapRenderer* r, SPRT_16* sp16, s32 bg, u16* layout,
     s32 edge0 = r->x - g_Tilemap.scrollX.i.hi;
     s32 edge1 = edge0 + g_Tilemap.hSize * 256;
     s32 wall0 = throne             ? -0x7FFF
+                : s_Fog            ? edge0
                 : RoomEdgeFade(0)  ? edge0
                 : RoomEdgeStrip(0) ? edge0 - ROOM_EDGE_STRIP
                                    : -0x7FFF;
     s32 wall1 = throne             ? 0x7FFF
+                : s_Fog            ? edge1
                 : RoomEdgeFade(1)  ? edge1
                 : RoomEdgeStrip(1) ? edge1 + ROOM_EDGE_STRIP
                                    : 0x7FFF;
@@ -1153,6 +1163,94 @@ static void CorridorVignette(TilemapRenderer* r, s32 side, s32 e, s32 ca) {
 // wait in a room narrow from its load, or while the fade-out still runs.
 // The fade-out starts at once, at the last narrow edges.
 #define VIGNETTE_HOLD 60
+
+// The save room look (save_room_look.h): the halo mesh, angles x bands, and
+// the dark of the open sides, 1 flat quad and SAVE_STRIPS strips a side
+#define SAVE_ANGLES 32
+#define SAVE_BANDS 5
+#define SAVE_FAR 700 // px, past the view from the halo centre
+#define SAVE_STRIPS 10
+#define SAVE_G4 (SAVE_ANGLES * SAVE_BANDS + 2 * (SAVE_STRIPS + 1))
+
+static void SaveDarkness(TilemapRenderer* r) {
+    float t = (float)((u32)g_Timer * 8 / 60) / 8; // 8 steps a second
+    float cx, cy, radius[SAVE_ANGLES];
+    s32 px0, py0, i, k, side;
+
+    if (g_GpuUsage.g4 + SAVE_G4 > MAX_POLY_G4_COUNT) {
+        return;
+    }
+    SaveLook_Pivot(g_Tilemap.scrollX.i.hi, g_Tilemap.scrollY.i.hi, r->x, r->y,
+                   &px0, &py0);
+    SaveLook_HaloCentre(px0, py0, t, &cx, &cy);
+    for (i = 0; i < SAVE_ANGLES; i++) {
+        radius[i] = SaveLook_HaloRadius(i * SAVE_TAU / SAVE_ANGLES, t);
+    }
+    for (k = 0; k < SAVE_BANDS; k++) {
+        s32 ca = 255 * SaveLook_HaloDark(k / 4.0f) + .5f;
+        s32 cb = 255 * SaveLook_HaloDark((k + 1) / 4.0f) + .5f;
+
+        for (i = 0; i < SAVE_ANGLES; i++) {
+            POLY_G4* p = RectG4(0, 1, 0, 1);
+            s16 x[4], y[4];
+            s32 v;
+
+            if (!p) {
+                return;
+            }
+            // 0, 1: the inner ring; 2, 3: the outer one
+            for (v = 0; v < 4; v++) {
+                s32 n = (i + (v & 1)) % SAVE_ANGLES;
+                s32 ring = k + (v >> 1);
+                float a = n * SAVE_TAU / SAVE_ANGLES;
+                float d = ring < SAVE_BANDS
+                              ? radius[n] + SAVE_HALO_SOFT * ring / 4
+                              : SAVE_FAR;
+
+                x[v] = lrintf(cx + d * cosf(a));
+                y[v] = lrintf(cy + d * sinf(a));
+            }
+            p->x0 = x[0], p->y0 = y[0];
+            p->x1 = x[1], p->y1 = y[1];
+            p->x2 = x[2], p->y2 = y[2];
+            p->x3 = x[3], p->y3 = y[3];
+            setSemiTrans(p, true);
+            setRGB0(p, ca, ca, ca);
+            setRGB1(p, ca, ca, ca);
+            setRGB2(p, cb, cb, cb);
+            setRGB3(p, cb, cb, cb);
+            addPrim(&r->ot[VIGNETTE_OT], p);
+        }
+    }
+    for (side = 0; side < 2; side++) {
+        s32 d = side ? DISP_STAGE_W - g_PlayerX : g_PlayerX;
+        s32 open = SaveLook_SideOpen(side);
+        s32 dir = side ? -1 : 1; // inward
+        s32 e = px0 - dir * SAVE_HALF_ROOM;
+        s32 ca = 255 * SaveLook_SideDark(open, d, 0) + .5f;
+
+        if (!ca) {
+            continue;
+        }
+        if (side) {
+            DarkQuad(r, e - 20, MAX(e, DISP_STAGE_W + g_WideX), ca, ca);
+        } else {
+            DarkQuad(r, MIN(e, -g_WideX), e + 20, ca, ca);
+        }
+        for (k = 0; k < SAVE_STRIPS; k++) {
+            s32 a = 20 + 10 * k, b = a + 10;
+            s32 da = 255 * SaveLook_SideDark(open, d, a) + .5f;
+            s32 db = 255 * SaveLook_SideDark(open, d, b) + .5f;
+
+            if (side) {
+                DarkQuad(r, e - b, e - a, db, da);
+            } else {
+                DarkQuad(r, e + a, e + b, da, db);
+            }
+        }
+    }
+}
+
 static void WideVignette(TilemapRenderer* r) {
     static s32 fade, init, hold, room = -1, last[2], ramp[2];
     static s32 throneFade;
@@ -1166,6 +1264,29 @@ static void WideVignette(TilemapRenderer* r) {
     if (!init) {
         init = 1;
         Psyz_GpuRegisterCommandHandler(VIGNETTE_GP0, VignetteGp0, NULL);
+    }
+
+    // the save room look: the halo and the dark sides over the whole clip
+    if (SaveLook_On()) {
+        hold = fade = throneFade = level = 0;
+        stripKey = NULL;
+        room = key;
+        if (g_GpuUsage.drawModes + 2 <= MAX_DRAW_MODES) {
+            VignetteMode(r, 0);
+            SaveDarkness(r);
+            VignetteMode(r, 1);
+        }
+        return;
+    }
+
+    // the side fog: one primitive over the whole clip, also while hideTimer
+    // hides a new room
+    if (s_Fog) {
+        hold = fade = throneFade = level = 0;
+        stripKey = NULL;
+        room = key;
+        RoomFog_Add(&r->ot[VIGNETTE_OT]);
+        return;
     }
 
     // ST0 throne in 16:9: both side pictures, Wide_ThroneDark as strips
@@ -1347,13 +1468,24 @@ void RenderTilemap(void) {
     SPRT_16* sp16 = &_sp16;
     TilemapRenderer* r = &_r;
 
-    s_EdgeMode =
-        throne ? 0 : Wide_EdgeMode(g_RoomEdge, g_RoomFill, g_Tilemap.hSize);
+    // Once a frame: it may load the pictures. The title, the game over and a
+    // stage load hide the layer and keep the old room in g_Tilemap.
+    s_Fog = (g_Tilemap.flags & LAYER_SHOW) && RoomFog_On();
+    s_EdgeMode = throne || s_Fog ? 0
+                                  : Wide_EdgeMode(g_RoomEdge, g_RoomFill,
+                                                  g_Tilemap.hSize);
     s_MarkCount = 0; // ApronPass on the fg finds the cells of this frame
     s_Corridor[0] = s_Corridor[1] = false;
     EdgeFillBands();
+    // a Saturn stage renderer counts hideTimer down: ask before it
+    bool roomShown = !g_Tilemap.hideTimer &&
+                     (g_Tilemap.flags & LAYER_SHOW) && !(g_PcLayerHide & 1);
     if (g_PcStageLayerRenderer != NULL && g_PcStageLayerRenderer()) {
         s_EdgeMode = 0;
+        // its main layer is in slot 0x60: the strips draw first there
+        if (s_Fog && roomShown) {
+            RoomFog_AddStrips(&g_CurrentBuffer->ot[0x60]);
+        }
         // a Saturn stage draws its own layers: the same room edge cover
         // and vignette over them (no ApronPass, so no next room cells)
         r->ot = g_CurrentBuffer->ot;
@@ -1361,6 +1493,28 @@ void RenderTilemap(void) {
         r->x = g_cameraOffsetX;
         r->y = g_cameraOffsetY;
         s_NextCells[0] = s_NextCells[1] = 0;
+        WideVignette(r);
+        return;
+    }
+    // the save room look: two pictures stand for every layer
+    if (SaveLook_On()) {
+        r->ot = g_CurrentBuffer->ot;
+        r->dr = &g_CurrentBuffer->drawModes[g_GpuUsage.drawModes];
+        r->x = g_cameraOffsetX;
+        r->y = g_cameraOffsetY;
+        s_EdgeMode = 0;
+        s_NextCells[0] = s_NextCells[1] = 0;
+        if (g_Tilemap.hideTimer > 0) {
+            g_Tilemap.hideTimer--;
+        } else if ((g_Tilemap.flags & LAYER_SHOW) && !(g_PcLayerHide & 1)) {
+            SaveLook_AddPicture(&r->ot[0x60], 0);
+            SaveLook_AddPicture(&r->ot[VIGNETTE_OT - 1], 1); // the arch slot
+        }
+        for (i = 0; i < MAX_BG_LAYER_COUNT; i++) {
+            if (g_BgLayers[i].hideTimer > 0) {
+                g_BgLayers[i].hideTimer--;
+            }
+        }
         WideVignette(r);
         return;
     }
@@ -1510,6 +1664,10 @@ void RenderTilemap(void) {
 #ifdef PLATFORM_PSYZ
             }
             CorridorPass(r, sp16);
+            // after the tiles: the last added to a slot draws first
+            if (s_Fog) {
+                RoomFog_AddStrips(&r->ot[0x60]);
+            }
 #endif
         }
     }

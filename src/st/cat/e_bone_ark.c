@@ -244,6 +244,9 @@ void EntityBoneArkProjectile(Entity* self) {
                 }
                 break;
             case 2:
+#ifdef FIX_UB
+                prim = self->ext.boneArk.prim;
+#endif
                 if (!(g_Timer % 2)) {
                     LOH(prim->next->r2) = 0x40;
                     LOH(prim->next->b2) = 0x40;

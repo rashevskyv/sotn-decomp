@@ -47,6 +47,16 @@ static void ReadStick(int right, int* x, int* y) {
     *x = stick_x;
     *y = stick_y;
 }
+// the painted map (castle_view.h): on, it takes the zoom and the stick
+static int painted, pan_x, pan_y;
+static int CastleView_On(void) { return painted; }
+static void CastleView_Zoom(int direction, int x, int y) {
+    (void)direction, (void)x, (void)y;
+}
+static void CastleView_PanFrame(int dx, int dy) {
+    pan_x += dx;
+    pan_y += dy;
+}
 // the overlay space of port_menu.c, for MapSpace
 static int ov_s, ov_x, ov_y, ov_dw, ov_dh;
 static int map_k, map_m, map_cx, map_cy;
@@ -167,6 +177,10 @@ static void CheckStick(void) {
     FullMap_Input();
     assert(FullMap_Point(&g_FullMapView, 128, 0) < x);
     assert(FullMap_Point(&g_FullMapView, 120, 1) < y);
+    painted = 1; // there the stick moves the view: left, and the map goes right
+    FullMap_Input();
+    assert(pan_x > 0 && pan_y > 0);
+    painted = 0;
     stick_x = stick_y = 0;
 }
 

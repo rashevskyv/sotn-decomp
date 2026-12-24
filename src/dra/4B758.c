@@ -3,6 +3,7 @@
 #include "dra_bss.h"
 #include <scratchpad.h>
 #ifdef PLATFORM_PSYZ
+#include "../pc/save_room_look.h"
 #include "../pc/wide.h"
 #define GLASS_GLARE_DRAW
 #include "../pc/glass_glare.h"
@@ -188,6 +189,13 @@ void RenderEntities(void) {
 
     r->poly = &g_CurrentBuffer->polyGT4[g_GpuUsage.gt4];
     r->ot = g_CurrentBuffer->ot;
+#ifdef PLATFORM_PSYZ
+    // the save room look: the hero group moves, the room objects are in the
+    // picture (the arch) or unseen (rain sounds)
+    bool saveLook = SaveLook_On();
+    int saveDx, saveDy;
+    SaveLook_Shift(&saveDx, &saveDy);
+#endif
     for (r->index = 0, entity = g_Entities; r->index < TOTAL_ENTITY_COUNT;
          r->index++, entity++) {
         if ((r->animSet = entity->animSet) == 0 |
@@ -210,6 +218,19 @@ void RenderEntities(void) {
         r->flipX = entity->facingLeft << 1;
         r->x = entity->posX.i.hi + g_cameraOffsetX;
         r->y = entity->posY.i.hi + g_cameraOffsetY;
+#ifdef PLATFORM_PSYZ
+        if (saveLook) {
+            if (r->index >= STAGE_ENTITY_START) {
+                continue;
+            }
+            // ponytail: thrown weapons and familiars keep the hero's shift.
+            // 0x190..0x1B0 is drawn off screen (the after-image PRIM_ENV pair)
+            if (EntityZ(entity) < 0x190 || EntityZ(entity) > 0x1B0) {
+                r->x += saveDx;
+                r->y += saveDy;
+            }
+        }
+#endif
         if (r->x < -512 - WIDE_X || r->x > 512 + WIDE_X ||
             r->y < -512 - WIDE_Y || r->y > 512 + WIDE_Y) {
             continue;
