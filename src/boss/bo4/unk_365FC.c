@@ -53,7 +53,9 @@ void EntityUnkId1B(Entity* self) {
         self->ext.dopBGLight.unk84 = 0;
 
         if (!self->params) {
+#ifndef FIX_UB // unset on the PS1: this one stays block 0 of the left door
             self->params += leftBlockFlag;
+#endif
             next = self + 1;
             for (i = 1; i < 4; i++, next++) {
                 // no declaration

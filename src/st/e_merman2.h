@@ -501,6 +501,12 @@ void EntityMerman2(Entity* self) {
             self->velocityY = FIX(-1);
             self->step_s++;
             primIndex = g_api.AllocPrimitives(PRIM_GT4, 2);
+#ifdef FIX_UB
+            if (primIndex == -1) { // nothing to dissolve: go to the last puff
+                self->step_s++;
+                break;
+            }
+#endif
             if (primIndex != -1) {
                 self->flags |= FLAG_HAS_PRIMS;
                 self->primIndex = primIndex;
