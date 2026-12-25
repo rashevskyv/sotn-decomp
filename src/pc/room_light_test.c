@@ -90,6 +90,7 @@ static int Flame(void) {
         CHECK(
             k->strength / 100 * (1 + .58 * k->flicker / 100) * 2.2 < 31 / 8.0);
     }
+    CHECK(Fire_Power(48) * (1 + .58 * FIRE_FLICKER / 100) * 2.2 < 31 / 8.0);
     for (size_t i = 0; i < sizeof(f) / sizeof(*f); i++) {
         LightNow n;
         Light_Flame(f[i].fx, f[i].fy, f[i].i, &s_LightKinds[f[i].kind],
@@ -322,8 +323,55 @@ static int Relief(void) {
     return 0;
 }
 
+static int Fires(void) {
+    Fire f[FIRE_MAX] = {0};
+    FireSource s[40];
+
+    // a breath of sparks is one fire, and it comes in four frames
+    for (int i = 0; i < 10; i++) {
+        s[i] = (FireSource){100 + i * 4.f, 50, 5, 0};
+    }
+    Fire_Step(f, s, 10);
+    CHECK(f[0].k == .25f && f[1].k == 0);
+    CHECK(fabsf(f[0].x - 118) < .1f && f[0].y == 50);
+    CHECK(fabsf(f[0].size - sqrtf(250)) < .01f);
+    for (int i = 0; i < 3; i++) {
+        Fire_Step(f, s, 10);
+    }
+    CHECK(f[0].k == 1 && f[1].k == 0);
+    // half of the sparks die: it moves, it does not jump or start again
+    const float x = f[0].x;
+    Fire_Step(f, s + 5, 5);
+    CHECK(f[0].k == 1 && f[0].x > x && f[0].x < x + 6 && f[1].k == 0);
+    // a fireball of 8 px a frame stays the same fire
+    for (int i = 0; i < 20; i++) {
+        s[0] = (FireSource){200 + i * 8.f, 50, 8, 0};
+        Fire_Step(f, s, 1);
+    }
+    CHECK(f[1].k == 1 && fabsf(f[1].x - s[0].x) <= 8 && f[2].k == 0);
+    // the first one is out by now, and its place is free
+    CHECK(f[0].k == 0);
+    // another colour near it is another fire
+    s[1] = (FireSource){s[0].x + 2, 50, 8, 1};
+    Fire_Step(f, s, 2);
+    CHECK(f[0].k == .25f && f[0].hue == 1 && f[1].hue == 0);
+    // nothing burns: all go in 8 frames
+    for (int i = 0; i < 8; i++) {
+        CHECK(f[1].k > 0);
+        Fire_Step(f, s, 0);
+    }
+    CHECK(f[0].k == 0 && f[1].k == 0);
+    // forty far sources: the four biggest of the first 16, in one frame
+    for (int i = 0; i < 40; i++) {
+        s[i] = (FireSource){i * 100.f, 0, 4.f + i % 16, 0};
+    }
+    Fire_Step(f, s, 40);
+    CHECK(f[0].size == 19 && f[1].size == 18 && f[3].size == 16);
+    return 0;
+}
+
 int main(int argc, char** argv) {
-    if (Table() || Flame() || Mix() || Depth() || Relief() ||
+    if (Table() || Flame() || Fires() || Mix() || Depth() || Relief() ||
         Vis(argc > 1 ? atoi(argv[1]) : 0)) {
         return 1;
     }

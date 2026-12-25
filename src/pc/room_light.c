@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Candle light in the rooms with a light (room_light.h). Two GP0 commands a
-// frame. KEEP, between the walls and the figures: the normals from the wall
-// picture and a copy of it. APPLY, after the figures: the light over the
-// finished picture; a pixel that left the copy is a figure.
+// frame. KEEP, between the walls and the figures: a copy of the wall picture,
+// and a third of the stone map (the relief of the walls). APPLY, after the
+// figures: the light over the finished picture; a pixel that left the copy is
+// a figure. The stone map lies on the room, not on the screen: it stays right
+// while the camera moves and the next one is not ready.
 #include <game.h>
 #include <psyz/gpu.h>
 #include <psyz/video.h>
@@ -22,25 +24,41 @@ extern s32 g_SlideSide; // 4CE2C.c: -1 none, else a room slide runs
 #define LIGHT_GP0 0x12 // a NOP on the PS1 GPU
 #define FADE 15        // frames a light comes and goes
 #define BUILDS 2       // visibility maps a frame at most
+#define MAP_PARTS 3    // frames a stone map takes
+#define FIELD 4        // px of a texel of the light field, as in P4
 enum { ROOM_CELLS = 64, ROOM_TILES = ROOM_CELLS * 256 };
 
 enum { PART_KEEP, PART_APPLY, PART_SKY, PARTS };
-// texture units; unit 0 is psyz's. P4 and P5 read the first seven
+// texture units; unit 0 is psyz's
 enum {
     UNIT_SCENE = 1,
     UNIT_KEEP,
     UNIT_MAP,
-    UNIT_DIF,
-    UNIT_SPC,
-    UNIT_GLOW,
-    UNIT_WORK, // the input of P2 and P3, the visibility of P4
+    UNIT_FIELD,                 // four of them
+    UNIT_WORK = UNIT_FIELD + 4, // the input of P2 and P3, the visibility
     UNIT_DEPTH,
     UNIT_HERO,
     UNIT_SKY,
 };
-enum { TEX_H, TEX_LOC, TEX_MAP, TEX_DIF, TEX_SPC, TEX_GLOW, GRIDS };
-// H, Loc, Map, the three of Gather, the copies, the read side of the copies
-enum { FBO_H, FBO_LOC, FBO_MAP, FBO_LIGHT, FBO_KEEP, FBO_SKY, FBO_READ, FBOS };
+// the stone map is twice there: one shows while the other is made
+enum {
+    TEX_H,
+    TEX_LOC,
+    TEX_MAP,
+    TEX_FIELD = TEX_MAP + 2,
+    GRIDS = TEX_FIELD + 4
+};
+// the targets of the first grids, of the field, the copies, their read side
+enum {
+    FBO_H,
+    FBO_LOC,
+    FBO_MAP,
+    FBO_FIELD = FBO_MAP + 2,
+    FBO_KEEP,
+    FBO_SKY,
+    FBO_READ,
+    FBOS
+};
 enum { P1, P2, P3, P4, P5, PROGRAMS };
 
 typedef struct {
@@ -60,7 +78,7 @@ typedef struct {
     int l, t; // the room's corner in draw coordinates
     int room; // s_Room of this frame
     float dark;
-    float light[LIGHT_MAX][4], col[LIGHT_MAX][4], sway[LIGHT_MAX][3];
+    float light[LIGHT_ALL][4], col[LIGHT_ALL][4], sway[LIGHT_ALL][3];
     struct {
         int x, y, w, h, pose; // draw coordinates; w 0: he is not there
         bool left;
@@ -68,7 +86,8 @@ typedef struct {
 } Frame;
 
 static Slot s_Slot[LIGHT_MAX]; // the index is its layer of vis
-static Frame s_Frame[2];       // one for each frame buffer
+static Fire s_Fire[FIRE_MAX];
+static Frame s_Frame[2]; // one for each frame buffer
 static u8 s_Stone[ROOM_TILES], s_Depth[ROOM_TILES];
 static int s_DepthW, s_DepthH; // of the loaded room, in tiles
 static bool s_NewDepth;
@@ -89,18 +108,22 @@ static int s_HeroUp; // the pose on the GPU
 static int s_W, s_H, s_Res, s_GridW, s_GridH;
 static int s_KeptId, s_KeptClip[4]; // the last KEEP
 static int s_SkyId, s_SkyClip[4];   // the last SKY
+static int s_Map;                   // 0 or 1: the stone map that shows
+static int s_MapRoom;               // and its room; 0: none
+static int s_Part;                  // of the other map: the next part
+static int s_At[3][2]; // room px of texel 0: of the two maps, of H and Loc
 static struct {
-    GLint res, off, clip;
+    GLint res, off, clip, skyOk;
 } s_1;
 static GLint s_2Inv;
 static struct {
-    GLint inv, off, org, tiles, skyOk, res;
+    GLint inv, org, tiles;
 } s_3;
 static struct {
-    GLint keepOk, res, off, org, n, light, col, sway, hero;
-} s_4;
+    GLint map, off, org, n, light, col, sway;
+} s_Lit[2]; // P4 and P5
 static struct {
-    GLint keepOk, res, off, dark;
+    GLint keepOk, res, inv, dark, hero;
 } s_5;
 
 static void Bind(int unit, GLuint tex) {
@@ -121,20 +144,20 @@ static GLuint Texture(GLenum target, GLint min, GLint mag) {
     return tex;
 }
 
-static void Sampler(GLuint program, const char* name, int unit) {
-    glUniform1i(glGetUniformLocation(program, name), unit);
-}
-
 static GLint At(int part, const char* name) {
     return glGetUniformLocation(s_Program[part], name);
+}
+
+static void Sampler(int part, const char* name, int unit) {
+    glUniform1i(At(part, name), unit);
 }
 
 static bool Setup(void) {
     static const char* const source[PROGRAMS] = {
         ROOM_LIGHT_P1, ROOM_LIGHT_P2, ROOM_LIGHT_P3, ROOM_LIGHT_P4,
         ROOM_LIGHT_P5};
-    static const GLenum three[] = {
-        GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2};
+    static const GLenum four[] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1,
+                                  GL_COLOR_ATTACHMENT2, GL_COLOR_ATTACHMENT3};
 
     for (int i = 0; i < PROGRAMS; i++) {
         s_Program[i] = CastleView_Program(ROOM_LIGHT_VS, source[i]);
@@ -143,62 +166,66 @@ static bool Setup(void) {
         }
     }
     glUseProgram(s_Program[P1]);
-    Sampler(s_Program[P1], "uScene", UNIT_SCENE);
+    Sampler(P1, "uScene", UNIT_SCENE);
+    Sampler(P1, "uSky", UNIT_SKY);
     s_1.res = At(P1, "uRes");
     s_1.off = At(P1, "uOff");
     s_1.clip = At(P1, "uClip");
+    s_1.skyOk = At(P1, "uSkyOk");
     glUseProgram(s_Program[P2]);
-    Sampler(s_Program[P2], "uH", UNIT_WORK);
+    Sampler(P2, "uH", UNIT_WORK);
     s_2Inv = At(P2, "uInv");
     glUseProgram(s_Program[P3]);
-    Sampler(s_Program[P3], "uLoc", UNIT_WORK);
-    Sampler(s_Program[P3], "uDepth", UNIT_DEPTH);
+    Sampler(P3, "uLoc", UNIT_WORK);
+    Sampler(P3, "uDepth", UNIT_DEPTH);
     glUniform1f(At(P3, "uK"), 1.2f);
     s_3.inv = At(P3, "uInv");
-    s_3.off = At(P3, "uOff");
     s_3.org = At(P3, "uOrg");
     s_3.tiles = At(P3, "uTiles");
-    s_3.skyOk = At(P3, "uSkyOk");
-    s_3.res = At(P3, "uRes");
-    Sampler(s_Program[P3], "uScene", UNIT_SCENE);
-    Sampler(s_Program[P3], "uSky", UNIT_SKY);
-    glUseProgram(s_Program[P4]);
-    Sampler(s_Program[P4], "uScene", UNIT_SCENE);
-    Sampler(s_Program[P4], "uKeep", UNIT_KEEP);
-    Sampler(s_Program[P4], "uMap", UNIT_MAP);
-    Sampler(s_Program[P4], "uVis", UNIT_WORK);
-    Sampler(s_Program[P4], "uHero", UNIT_HERO);
-    // the mock-up's sliders: power 100, shine 41, relief 59, far 50
-    glUniform1f(At(P4, "uStrength"), 1);
-    glUniform1f(At(P4, "uShine"), .41f);
-    glUniform1f(At(P4, "uRelief"), .59f * 2.5f);
-    glUniform1f(At(P4, "uFar"), .5f);
-    s_4.keepOk = At(P4, "uKeepOk");
-    s_4.res = At(P4, "uRes");
-    s_4.off = At(P4, "uOff");
-    s_4.org = At(P4, "uOrg");
-    s_4.n = At(P4, "uN");
-    s_4.light = At(P4, "uL");
-    s_4.col = At(P4, "uC");
-    s_4.sway = At(P4, "uS");
-    s_4.hero = At(P4, "uHeroAt");
-    glUseProgram(s_Program[P5]);
-    Sampler(s_Program[P5], "uScene", UNIT_SCENE);
-    Sampler(s_Program[P5], "uKeep", UNIT_KEEP);
-    Sampler(s_Program[P5], "uMap", UNIT_MAP);
-    Sampler(s_Program[P5], "uDif", UNIT_DIF);
-    Sampler(s_Program[P5], "uSpc", UNIT_SPC);
-    Sampler(s_Program[P5], "uGlow", UNIT_GLOW);
+    for (int i = 0; i < 2; i++) {
+        const int part = P4 + i;
+
+        glUseProgram(s_Program[part]);
+        Sampler(part, "uMap", UNIT_MAP);
+        Sampler(part, "uVis", UNIT_WORK);
+        // the mock-up's sliders: power 100, far 50
+        glUniform1f(At(part, "uStrength"), 1);
+        glUniform1f(At(part, "uFar"), .5f);
+        s_Lit[i].map = At(part, "uMapOff");
+        s_Lit[i].off = At(part, "uOff");
+        s_Lit[i].org = At(part, "uOrg");
+        s_Lit[i].n = At(part, "uN");
+        s_Lit[i].light = At(part, "uL");
+        s_Lit[i].col = At(part, "uC");
+        s_Lit[i].sway = At(part, "uS");
+    }
+    Sampler(P5, "uScene", UNIT_SCENE);
+    Sampler(P5, "uKeep", UNIT_KEEP);
+    Sampler(P5, "uF0", UNIT_FIELD);
+    Sampler(P5, "uF1", UNIT_FIELD + 1);
+    Sampler(P5, "uF2", UNIT_FIELD + 2);
+    Sampler(P5, "uF3", UNIT_FIELD + 3);
+    Sampler(P5, "uHero", UNIT_HERO);
+    // shine 41, relief 59
+    glUniform1f(At(P5, "uShine"), .41f);
+    glUniform1f(At(P5, "uRelief"), .59f * 2.5f);
     s_5.keepOk = At(P5, "uKeepOk");
     s_5.res = At(P5, "uRes");
-    s_5.off = At(P5, "uOff");
+    s_5.inv = At(P5, "uInv");
     s_5.dark = At(P5, "uDark");
+    s_5.hero = At(P5, "uHeroAt");
 
     for (int i = 0; i < GRIDS; i++) {
-        const bool mips = i == TEX_H || i == TEX_LOC;
-        s_Tex[i] =
-            Texture(GL_TEXTURE_2D, mips ? GL_LINEAR_MIPMAP_NEAREST : GL_NEAREST,
-                    mips ? GL_LINEAR : GL_NEAREST);
+        const bool mips = i <= TEX_LOC;
+
+        s_Tex[i] = Texture(GL_TEXTURE_2D,
+                           mips             ? GL_LINEAR_MIPMAP_NEAREST
+                           : i >= TEX_FIELD ? GL_LINEAR
+                                            : GL_NEAREST,
+                           mips || i >= TEX_FIELD ? GL_LINEAR : GL_NEAREST);
+        if (mips) { // P2 and P3 read no smaller one
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 4);
+        }
     }
     s_KeepTex = Texture(GL_TEXTURE_2D, GL_NEAREST, GL_NEAREST);
     s_SkyTex = Texture(GL_TEXTURE_2D, GL_NEAREST, GL_NEAREST);
@@ -210,8 +237,8 @@ static bool Setup(void) {
     glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_R8, LIGHT_CELLS, LIGHT_CELLS,
                  LIGHT_MAX, 0, GL_RED, GL_UNSIGNED_BYTE, NULL);
     glGenFramebuffers(FBOS, s_Fbo);
-    glBindFramebuffer(GL_FRAMEBUFFER, s_Fbo[FBO_LIGHT]);
-    glDrawBuffers(3, three);
+    glBindFramebuffer(GL_FRAMEBUFFER, s_Fbo[FBO_FIELD]);
+    glDrawBuffers(4, four);
     glGenVertexArrays(1, &s_Vao); // the triangle needs no buffer
     return true;
 }
@@ -226,10 +253,10 @@ static bool Made(void) {
     return s_Gl > 0;
 }
 
-static void Alloc(GLuint tex, int w, int h) {
+static void Alloc(GLuint tex, int w, int h, bool half) {
     Bind(UNIT_WORK, tex);
-    glTexImage2D(
-        GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    glTexImage2D(GL_TEXTURE_2D, 0, half ? GL_RGBA16F : GL_RGBA8, w, h, 0,
+                 GL_RGBA, half ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE, NULL);
 }
 
 static void Attach(int fbo, int i, GLuint tex) {
@@ -244,33 +271,36 @@ static bool Complete(void) {
 
 // the grid and the copy at the canvas size
 static bool Size(int w, int h, int res) {
-    static const int fbo[GRIDS] = {
-        FBO_H, FBO_LOC, FBO_MAP, FBO_LIGHT, FBO_LIGHT, FBO_LIGHT};
     bool ok = true;
 
     if (w == s_W && h == s_H && res == s_Res) {
         return true;
     }
-    s_GridW = (w + 31) & ~15; // one tile more than the canvas
-    s_GridH = (h + 31) & ~15;
-    for (int i = 0; i < GRIDS; i++) {
-        Alloc(s_Tex[i], s_GridW, s_GridH);
-        Attach(fbo[i], i >= TEX_DIF ? i - TEX_DIF : 0, s_Tex[i]);
-    }
-    for (int i = FBO_H; i <= FBO_LIGHT; i++) {
-        glBindFramebuffer(GL_FRAMEBUFFER, s_Fbo[i]);
+    // a tile more, and the last texel is never on the canvas: a flat wall for
+    // what the camera uncovers before the next map
+    s_GridW = (w + 32) & ~15;
+    s_GridH = (h + 32) & ~15;
+    for (int i = 0; i < TEX_FIELD; i++) {
+        Alloc(s_Tex[i], s_GridW, s_GridH, false);
+        Attach(FBO_H + i, 0, s_Tex[i]);
         ok = ok && Complete();
     }
-    Alloc(s_KeepTex, w * res, h * res);
+    // half floats: the geom shader of psyz draws to them on every platform too
+    for (int i = 0; i < 4; i++) {
+        Alloc(s_Tex[TEX_FIELD + i], s_GridW / FIELD, s_GridH / FIELD, true);
+        Attach(FBO_FIELD, i, s_Tex[TEX_FIELD + i]);
+    }
+    ok = ok && Complete();
+    Alloc(s_KeepTex, w * res, h * res, false);
     Attach(FBO_KEEP, 0, s_KeepTex);
     ok = ok && Complete();
-    Alloc(s_SkyTex, w, h);
+    Alloc(s_SkyTex, w, h, false);
     Attach(FBO_SKY, 0, s_SkyTex);
     ok = ok && Complete();
     s_W = w;
     s_H = h;
     s_Res = res;
-    s_KeptId = s_SkyId = 0;
+    s_KeptId = s_SkyId = s_MapRoom = 0;
     return ok;
 }
 
@@ -283,11 +313,11 @@ static bool Ready(const PsyzCanvasPass* pass) {
     return s_Gl > 0;
 }
 
-// the whole grid of one own target
-static void Target(int fbo) {
+// a row of the grid: y and h in its px; to: px of a texel
+static void Target(int fbo, int y, int h, int to) {
     glBindFramebuffer(GL_FRAMEBUFFER, s_Fbo[fbo]);
-    glViewport(0, 0, s_GridW, s_GridH);
-    glScissor(0, 0, s_GridW, s_GridH);
+    glViewport(0, 0, s_GridW / to, s_GridH / to);
+    glScissor(0, y / to, s_GridW / to, h / to);
 }
 
 // the draw area of the scene, one game px = to px; psyz draws on after it
@@ -320,18 +350,74 @@ static void DrawSky(const PsyzCanvasPass* pass, void* user) {
     }
 }
 
+// a wall without relief, until the first stone map of a room is there
+static void Flat(const Frame* f) {
+    static const float flat[4] = {128 / 255.f, 128 / 255.f, .25f, 1};
+
+    Target(FBO_MAP + s_Map, 0, s_GridH, 1);
+    glClearBufferfv(GL_COLOR, 0, flat);
+    s_MapRoom = f->room;
+    s_Part = 0;
+}
+
+// the next part of the hidden stone map; after the last one it shows
+static void Stone(const PsyzCanvasPass* pass, const Frame* f, int x, int y) {
+    const int hidden = !s_Map;
+
+    if (!s_Part) {
+        // the grid stays on the room's tiles, so the relief does not crawl
+        const int ox = (x & 15) - 16, oy = (y & 15) - 16;
+
+        s_At[2][0] = ox - x;
+        s_At[2][1] = oy - y;
+        Target(FBO_H, 0, s_GridH, 1);
+        Bind(UNIT_SCENE, pass->scene);
+        Bind(UNIT_SKY, s_SkyTex);
+        glUseProgram(s_Program[P1]);
+        glUniform1i(s_1.res, pass->res);
+        glUniform1i(
+            s_1.skyOk, s_SkyId == f->id &&
+                           !memcmp(s_SkyClip, pass->clip, sizeof(s_SkyClip)));
+        glUniform2f(s_1.off, (float)ox, (float)oy);
+        glUniform4f(s_1.clip, (float)pass->clip[0], (float)pass->clip[1],
+                    (float)(pass->clip[0] + pass->clip[2]),
+                    (float)(pass->clip[1] + pass->clip[3]));
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        Bind(UNIT_WORK, s_Tex[TEX_H]);
+        glGenerateMipmap(GL_TEXTURE_2D);
+
+        Target(FBO_LOC, 0, s_GridH, 1);
+        glUseProgram(s_Program[P2]);
+        glUniform2f(s_2Inv, 1.f / s_GridW, 1.f / s_GridH);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        Bind(UNIT_WORK, s_Tex[TEX_LOC]);
+        glGenerateMipmap(GL_TEXTURE_2D);
+    } else {
+        const int half = s_GridH / 2;
+
+        Target(FBO_MAP + hidden, (s_Part - 1) * half, half, 1);
+        Bind(UNIT_WORK, s_Tex[TEX_LOC]);
+        glUseProgram(s_Program[P3]);
+        glUniform2f(s_3.inv, 1.f / s_GridW, 1.f / s_GridH);
+        glUniform2f(s_3.org, (float)-s_At[2][0], (float)-s_At[2][1]);
+        glUniform2f(s_3.tiles, (float)s_UpW, (float)s_UpH);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
+    if (++s_Part == MAP_PARTS) {
+        s_Part = 0;
+        s_Map = hidden;
+        memcpy(s_At[hidden], s_At[2], sizeof(s_At[2]));
+    }
+}
+
 // Psyz_VideoCanvasPass at KEEP: the walls are on the canvas
 static void DrawKeep(const PsyzCanvasPass* pass, void* user) {
     const Frame* f = user;
-    const int res = pass->res;
-    const int x = pass->x + f->l, y = pass->y + f->t; // the room there
-    // the grid stays on the room's tiles, so the relief does not crawl
-    const float ox = (float)((x & 15) - 16), oy = (float)((y & 15) - 16);
+    int parts = 1;
 
     if (!Ready(pass)) {
         return;
     }
-    Bind(UNIT_SCENE, pass->scene);
     Bind(UNIT_DEPTH, s_DepthTex);
     // not for the queued frame of a room that is gone: it keeps its own
     if (s_NewDepth && f->room == s_Room) {
@@ -344,51 +430,42 @@ static void DrawKeep(const PsyzCanvasPass* pass, void* user) {
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     }
     glBindVertexArray(s_Vao);
-
-    Target(FBO_H);
-    glUseProgram(s_Program[P1]);
-    glUniform1f(s_1.res, (float)res);
-    glUniform2f(s_1.off, ox, oy);
-    glUniform4f(s_1.clip, pass->clip[0] * res, pass->clip[1] * res,
-                (pass->clip[0] + pass->clip[2]) * res,
-                (pass->clip[1] + pass->clip[3]) * res);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
-    Bind(UNIT_WORK, s_Tex[TEX_H]);
-    glGenerateMipmap(GL_TEXTURE_2D);
-
-    Target(FBO_LOC);
-    glUseProgram(s_Program[P2]);
-    glUniform2f(s_2Inv, 1.f / s_GridW, 1.f / s_GridH);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
-    Bind(UNIT_WORK, s_Tex[TEX_LOC]);
-    glGenerateMipmap(GL_TEXTURE_2D);
-
-    Target(FBO_MAP);
-    Bind(UNIT_SKY, s_SkyTex);
-    glUseProgram(s_Program[P3]);
-    glUniform1i(
-        s_3.skyOk,
-        s_SkyId == f->id && !memcmp(s_SkyClip, pass->clip, sizeof(s_SkyClip)));
-    glUniform1i(s_3.res, res);
-    glUniform2f(s_3.inv, 1.f / s_GridW, 1.f / s_GridH);
-    glUniform2f(s_3.off, ox, oy);
-    glUniform2f(s_3.org, (float)x, (float)y);
-    glUniform2f(s_3.tiles, (float)s_UpW, (float)s_UpH);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
-
-    Copy(pass, FBO_KEEP, res);
+    if (s_MapRoom != f->room) {
+        // a new room shows at once as it stays. Not a fire in a dark corner of
+        // the game: it fades in, and a hitch in a fight is worse
+        Flat(f);
+        parts = f->dark > 0 ? MAP_PARTS : 1;
+    }
+    while (parts--) {
+        Stone(pass, f, pass->x + f->l, pass->y + f->t);
+    }
+    Copy(pass, FBO_KEEP, pass->res);
     s_KeptId = f->id;
     memcpy(s_KeptClip, pass->clip, sizeof(s_KeptClip));
 }
 
+// what P4 and P5 share; x, y: the room on the canvas
+static void Lit(int part, const Frame* f, int x, int y) {
+    glUseProgram(s_Program[part]);
+    part -= P4;
+    glUniform2f(s_Lit[part].map, (float)(s_At[s_Map][0] + x),
+                (float)(s_At[s_Map][1] + y));
+    glUniform2f(
+        s_Lit[part].off, (float)((x & 15) - 16), (float)((y & 15) - 16));
+    glUniform2f(s_Lit[part].org, (float)x, (float)y);
+    glUniform1i(s_Lit[part].n, f->n);
+    if (f->n) {
+        glUniform4fv(s_Lit[part].light, f->n, f->light[0]);
+        glUniform4fv(s_Lit[part].col, f->n, f->col[0]);
+        glUniform3fv(s_Lit[part].sway, f->n, f->sway[0]);
+    }
+}
+
 // Psyz_VideoCanvasPass at APPLY: the figures are on the canvas too
 static void DrawApply(const PsyzCanvasPass* pass, void* user) {
-    static const float zero[4];
-    static const float flat[4] = {128 / 255.f, 128 / 255.f, .25f, 1};
     const Frame* f = user;
     const int res = pass->res;
     const int x = pass->x + f->l, y = pass->y + f->t;
-    const float ox = (float)((x & 15) - 16), oy = (float)((y & 15) - 16);
 
     if (!Ready(pass)) {
         return;
@@ -396,16 +473,15 @@ static void DrawApply(const PsyzCanvasPass* pass, void* user) {
     // no copy of this frame: all wall, never a frame without the light
     const bool kept = s_KeptId == f->id &&
                       !memcmp(s_KeptClip, pass->clip, sizeof(s_KeptClip));
-    if (!kept) {
-        Target(FBO_MAP);
-        glClearBufferfv(GL_COLOR, 0, flat);
+    if (s_MapRoom != f->room) {
+        Flat(f);
     }
     Bind(UNIT_SCENE, pass->scene);
     Bind(UNIT_KEEP, s_KeepTex);
-    Bind(UNIT_MAP, s_Tex[TEX_MAP]);
-    Bind(UNIT_DIF, s_Tex[TEX_DIF]);
-    Bind(UNIT_SPC, s_Tex[TEX_SPC]);
-    Bind(UNIT_GLOW, s_Tex[TEX_GLOW]);
+    Bind(UNIT_MAP, s_Tex[TEX_MAP + s_Map]);
+    for (int i = 0; i < 4; i++) {
+        Bind(UNIT_FIELD + i, s_Tex[TEX_FIELD + i]);
+    }
     glActiveTexture(GL_TEXTURE0 + UNIT_WORK);
     glBindTexture(GL_TEXTURE_2D_ARRAY, s_VisTex);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
@@ -426,48 +502,37 @@ static void DrawApply(const PsyzCanvasPass* pass, void* user) {
     }
     glBindVertexArray(s_Vao);
 
-    Target(FBO_LIGHT);
-    if (f->n) {
-        glUseProgram(s_Program[P4]);
-        glUniform1i(s_4.keepOk, kept);
-        glUniform1i(s_4.res, res);
-        glUniform2f(s_4.off, ox, oy);
-        glUniform2f(s_4.org, (float)x, (float)y);
-        glUniform1i(s_4.n, f->n);
-        glUniform4fv(s_4.light, f->n, f->light[0]);
-        glUniform4fv(s_4.col, f->n, f->col[0]);
-        glUniform3fv(s_4.sway, f->n, f->sway[0]);
-        glUniform4f(
-            s_4.hero, (float)(pass->x + f->hero.x),
-            (float)(pass->y + f->hero.y),
-            (float)(f->hero.left ? -f->hero.w : f->hero.w), (float)f->hero.h);
-        glDrawArrays(GL_TRIANGLES, 0, 3);
-    } else {
-        for (int i = 0; i < 3; i++) {
-            glClearBufferfv(GL_COLOR, i, zero);
-        }
-    }
+    Target(FBO_FIELD, 0, s_GridH, FIELD);
+    Lit(P4, f, x, y);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
 
     glBindFramebuffer(GL_FRAMEBUFFER, pass->target);
     glViewport(0, 0, pass->w * res, pass->h * res);
     glScissor(pass->clip[0] * res, pass->clip[1] * res, pass->clip[2] * res,
               pass->clip[3] * res);
-    glUseProgram(s_Program[P5]);
+    Lit(P5, f, x, y);
     glUniform1i(s_5.keepOk, kept);
     glUniform1i(s_5.res, res);
-    glUniform2f(s_5.off, ox, oy);
+    glUniform2f(s_5.inv, 1.f / s_GridW, 1.f / s_GridH);
     glUniform1f(s_5.dark, f->dark);
+    glUniform4f(
+        s_5.hero, (float)(pass->x + f->hero.x), (float)(pass->y + f->hero.y),
+        (float)(f->hero.left ? -f->hero.w : f->hero.w), (float)f->hero.h);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glActiveTexture(GL_TEXTURE0);
 }
 
 static int LightGp0(const u_long* words, int n, void* user) {
+    const int part = words[0] & 3;
     Frame* f = &s_Frame[words[0] >> 2 & 1];
 
     static void (* const draw[PARTS])(
         const PsyzCanvasPass*, void*) = {DrawKeep, DrawApply, DrawSky};
 
-    Psyz_VideoCanvasPass(draw[words[0] & 3], f);
+    // only the first part of a stone map reads the sky
+    if (part != PART_SKY || !s_Part || s_MapRoom != f->room) {
+        Psyz_VideoCanvasPass(draw[part], f);
+    }
     return 1;
 }
 
@@ -479,7 +544,8 @@ bool RoomLight_On(void) { return s_On; }
 // light on a canvas of its own: the Switch driver compiles at the first draw.
 // The caller restores the GL state.
 void RoomLight_Warm(void) {
-    static Frame f = {.n = 1, .id = -1};
+    // dark: all parts of the stone map
+    static Frame f = {.n = 1, .id = -1, .room = -1, .dark = 1};
     GLuint tex[2], fbo;
 
     if (!RoomLight_Wanted() || !Made()) {
@@ -580,6 +646,14 @@ static void Load(void) {
             s_Slot[i].y += (was_top - top) * 256;
         }
     }
+    for (int i = 0; i < FIRE_MAX; i++) {
+        if (g_SlideSide == -1) {
+            s_Fire[i].k = 0;
+        } else {
+            s_Fire[i].x += (was_left - left) * 256;
+            s_Fire[i].y += (was_top - top) * 256;
+        }
+    }
     // a cut shows the new room as it will stay, with no change after it
     if (g_SlideSide == -1) {
         s_Dark = RoomDark();
@@ -671,6 +745,179 @@ static void Lights(void) {
     }
 }
 
+// What burns, but does not say so (or says so and does not burn). Everything
+// else that hurts with fire is a fire where it hurts: Fires().
+enum { WARM, BLUE, GREEN };
+enum { NONE = 0, PRIMS = 255 }; // size: no fire; where its primitives are
+#define HERO(character) (0xF0 + (character)) // "stage" of the slots below 64
+typedef struct {
+    u8 stage, id, from, to; // the steps in which it burns
+    s16 params;             // -1: any
+    s8 dy;
+    u8 size, hue;
+} FireRule;
+static const FireRule s_FireRules[] = {
+    // attacks
+    {STAGE_NZ0, 0x42, 1, 2, -1, 0, 10, WARM}, // Slogra
+    {STAGE_NP3, 0x50, 1, 2, -1, 0, 10, WARM},
+    {STAGE_RCHI, 0x18, 1, 2, -1, 0, 10, WARM},
+    {STAGE_NZ0, 0x45, 1, 1, -1, 0, 8, WARM}, // Gaibon
+    {STAGE_NP3, 0x53, 1, 1, -1, 0, 8, WARM},
+    {STAGE_RCHI, 0x1B, 1, 1, -1, 0, 8, WARM},
+    {STAGE_NZ0, 0x46, 1, 1, 0, 0, 14, WARM},
+    {STAGE_NP3, 0x54, 1, 1, 0, 0, 14, WARM},
+    {STAGE_RCHI, 0x1C, 1, 1, 0, 0, 14, WARM},
+    {STAGE_NZ1, 0x38, 1, 1, -1, 0, 16, WARM},      // harpy
+    {STAGE_RNZ0, 0x25, 1, 255, -1, 0, 14, BLUE},   // Lesser Demon
+    {STAGE_ARE, 0x38, 1, 255, -1, 0, PRIMS, WARM}, // Armor Lord, Guardian
+    {STAGE_NO1, 0x4C, 1, 255, -1, 0, PRIMS, WARM},
+    {STAGE_RNO0, 0x23, 1, 255, -1, 0, PRIMS, BLUE},
+    {STAGE_CAT, 0x41, 1, 255, -1, 0, PRIMS, WARM}, // Lossoth
+    {STAGE_CAT, 0x42, 1, 255, 2, 0, 12, WARM},
+    {STAGE_CAT, 0x48, 1, 255, 1, 0, 8, WARM}, // the spoon of a Gremlin
+    {STAGE_CHI, 0x1F, 1, 255, 1, 0, 8, WARM},
+    {STAGE_RNZ0, 0x35, 1, 255, 1, 0, 8, WARM},
+    {STAGE_NO1, 0x55, 3, 3, -1, 0, 14, WARM}, // a barrel, once thrown
+    {STAGE_NO4, 0x58, 3, 3, -1, 0, 14, WARM},
+    {STAGE_RNO4, 0x49, 2, 255, -1, 0, 20, WARM}, // a bomb, once it bursts
+    {STAGE_RNZ1, 0x42, 2, 255, -1, 0, 20, WARM},
+    // holy water: its hitbox comes and goes
+    {STAGE_BO6, 0x08, 1, 255, -1, -14, 14, BLUE},
+    {HERO(PLAYER_RICHTER), 0x08, 2, 2, -1, -20, 14, BLUE},
+    {HERO(PLAYER_ALUCARD), 0x17, 1, 1, -1, -14, 12, GREEN},
+    // e_bone_pillar.c: the falling spike ball hurts with "fire"
+    {HERO(PLAYER_ALUCARD), 0x43, 0, 0, -1, 0, NONE, WARM},
+    // torches and tables
+    {STAGE_ARE, 0x16, 1, 255, -1, -4, 8, BLUE},
+    {STAGE_RARE, 0x26, 1, 255, -1, 4, 8, BLUE},
+    {STAGE_BO2, 0x22, 1, 255, -1, -4, 8, BLUE},
+    {STAGE_RBO0, 0x16, 1, 255, -1, 4, 8, BLUE},
+    {STAGE_LIB, 0x3D, 1, 1, 0, -10, 8, WARM},
+    {STAGE_RLIB, 0x29, 1, 1, 0, 10, 8, GREEN},
+    {STAGE_NZ0, 0x36, 1, 1, -1, -18, 10, BLUE},
+    {STAGE_RNZ0, 0x29, 1, 1, -1, 18, 10, BLUE},
+    {STAGE_TOP, 0x1E, 3, 255, -1, 0, 16, WARM}, // the lamps of the lions
+    {STAGE_RTOP, 0x1F, 3, 255, -1, 0, 16, WARM},
+};
+
+// a weapon part with the fire of its weapon, but no flame of its own
+static bool OnlyHot(const Entity* e) {
+    const int item = e->ext.weapon.equipId, part = e->entityId & 0xF;
+
+    return e->entityId >= 0xE0 &&
+           (item == 214 || part == 10 || // shield spells
+            (!part && (item == 15 || item == 213 || item == 188)));
+}
+
+// Attacks, magic and torches that burn. true: one of them shows.
+static bool Fires(void) {
+    enum { SOURCES = 64, FAR = 100 }; // px outside the picture
+    FireSource src[SOURCES];
+    int n = 0;
+    bool any = false;
+
+    for (int i = 1; i < TOTAL_ENTITY_COUNT && n < SOURCES; i++) {
+        const Entity* e = &g_Entities[i];
+        const bool stage = i >= STAGE_ENTITY_START;
+        const int w = e->hitboxWidth, h = e->hitboxHeight;
+        const float roomX = g_Tilemap.scrollX.i.hi;
+        const float roomY = g_Tilemap.scrollY.i.hi;
+        const FireRule* rule = s_FireRules;
+
+        if (!e->entityId || !e->step || abs(e->posX.i.hi - 128) > 220 + FAR ||
+            abs(e->posY.i.hi - 128) > 128 + FAR) {
+            continue;
+        }
+        while (
+            rule < s_FireRules + LEN(s_FireRules) &&
+            (rule->id != e->entityId ||
+             rule->stage != (stage ? g_StageId : HERO(g_PlayableCharacter)))) {
+            rule++;
+        }
+        if (rule == s_FireRules + LEN(s_FireRules)) {
+            // a hitbox as big as the screen is no flame: Hydro Storm
+            if (e->hitboxState && (e->attackElement & ELEMENT_FIRE) && w && h &&
+                w + h < 200 && (stage || !OnlyHot(e))) {
+                src[n++] = (FireSource){
+                    .x = roomX + e->posX.i.hi +
+                         (e->facingLeft ? -e->hitboxOffX : e->hitboxOffX),
+                    .y = roomY + e->posY.i.hi + e->hitboxOffY,
+                    .size = MAX(sqrtf(w * h), 6),
+                    // the Hellfire Beast's pillars are drawn white and blue
+                    .hue = e->attackElement & ELEMENT_HOLY ||
+                                   (stage && g_StageId == STAGE_CAT &&
+                                    e->entityId == 0x34)
+                               ? BLUE
+                               : WARM,
+                };
+            }
+            continue;
+        }
+        if (!rule->size || e->step < rule->from || e->step > rule->to ||
+            (rule->params >= 0 && rule->params != e->params)) {
+            continue;
+        }
+        if (rule->size != PRIMS) {
+            src[n++] = (FireSource){
+                roomX + e->posX.i.hi, roomY + e->posY.i.hi + rule->dy,
+                rule->size, rule->hue};
+            continue;
+        }
+        if (!(e->flags & FLAG_HAS_PRIMS)) {
+            continue;
+        }
+        for (const Primitive* p = &g_PrimBuf[e->primIndex]; p && n < SOURCES;
+             p = p->next) {
+            const int wide = abs(p->x1 - p->x0), high = abs(p->y2 - p->y0);
+
+            if (!(p->drawMode & DRAW_HIDE) && wide && high) {
+                src[n++] = (FireSource){
+                    .x = roomX + (p->x0 + p->x1 + p->x2 + p->x3) / 4.f,
+                    .y = roomY + (p->y0 + p->y1 + p->y2 + p->y3) / 4.f,
+                    .size = sqrtf(wide * high) / 2,
+                    .hue = rule->hue,
+                };
+            }
+        }
+    }
+    Fire_Step(s_Fire, src, n);
+    for (int i = 0; i < FIRE_MAX; i++) {
+        any |= s_Fire[i].k > 0;
+    }
+    return any;
+}
+
+// behind the candles in the list, so a candle keeps its place
+static void FillFires(Frame* f) {
+    static const float color[][3] = {
+        [WARM] = {1, .6f, .25f},
+        [BLUE] = {.45f, .65f, 1},
+        [GREEN] = {.5f, 1, .55f},
+    };
+
+    for (int i = 0; i < FIRE_MAX; i++) {
+        const Fire* fire = &s_Fire[i];
+        const float size = fire->size;
+        const LightKind kind = {
+            .radius = 40 + size * 2, .sway = 4, .flicker = FIRE_FLICKER};
+        LightNow now;
+
+        if (fire->k <= 0) {
+            continue;
+        }
+        Light_Flame(fire->x, fire->y, LIGHT_MAX + i, &kind,
+                    (g_GameTimer / 4) / 15.0, &now);
+        f->light[f->n][0] = now.x;
+        f->light[f->n][1] = now.y;
+        f->light[f->n][2] = now.k * fire->k * Fire_Power(size);
+        f->light[f->n][3] = now.radius;
+        memcpy(f->col[f->n], color[fire->hue], sizeof(color[0]));
+        f->col[f->n][3] = -size; // no visibility map
+        memcpy(f->sway[f->n], now.sway, sizeof(now.sway));
+        f->n++;
+    }
+}
+
 // this frame's numbers for the GPU
 static void Fill(Frame* f) {
     // the flames move at 15 Hz, as on the PS1
@@ -731,6 +978,7 @@ static bool Add(void* ot) {
     }
     Load();
     Lights();
+    fading = Fires();
     const float dark = RoomDark();
     s_Dark = dark > s_Dark ? MIN(s_Dark + 1 / 32.f, dark)
                            : MAX(s_Dark - 1 / 32.f, dark);
@@ -742,6 +990,7 @@ static bool Add(void* ot) {
     }
     Frame* f = &s_Frame[buf];
     Fill(f);
+    FillFires(f);
     f->hero.w = 0;                 // RoomLight_Hero comes after
     f->id = id = id % 0x10000 + 1; // never 0 (no copy) or -1 (the warm-up)
     f->dark = s_Dark;

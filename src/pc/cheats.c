@@ -774,6 +774,32 @@ static void StartWarp(int stage, int room, int cx, int cy, int check) {
             Castle_StageName(stage), room, cx, cy);
 }
 
+// Only in Game_Play: the same load as a menu close (src/dra/menu.c)
+bool Cheat_Equip(int hand, int item) {
+    bool LoadWeaponPrg(s32 equipIndex);
+    void InitWeapon(s32 itemSlot);
+    void CheckWeaponCombo(void);
+    void make_all(void);
+    extern Equipment g_EquipDefs[];
+    u32* held = g_Status.equipment;
+
+    // the menu's two-hand rule: a two-handed item takes both hands, and taking
+    // it off empties the other hand
+    if (g_EquipDefs[held[hand]].itemCategory == ITEM_TWOHAND) {
+        held[1 - hand] = 0;
+    }
+    if (g_EquipDefs[item].itemCategory == ITEM_TWOHAND) {
+        held[1 - hand] = item;
+    }
+    held[hand] = item;
+    const bool ok = LoadWeaponPrg(0) && LoadWeaponPrg(1);
+    InitWeapon(0);
+    InitWeapon(1);
+    CheckWeaponCombo(); // shield rod + shield, two Heaven Swords
+    make_all();         // attack and defense
+    return ok;
+}
+
 const char* Cheat_Warp(int stage, int room, int cx, int cy) {
     const struct CastleRoom* r = FindRoom(stage, room);
     const char* why = Cheat_WarpRefusal();
