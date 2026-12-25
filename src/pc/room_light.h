@@ -45,11 +45,14 @@ typedef struct {
     float strength, radius, warm, sway, flicker;
 } LightKind;
 
+#ifndef PLATFORM_PSYZ
+// for room_light_test.c; the game has them in data/light/light.txt
 static const LightKind s_LightKinds[LIGHT_KINDS] = {
     {80, 73, 18, 8, 40},  {85, 73, 18, 8, 43},    {80, 85, 30, 3, 15},
     {95, 85, 30, 10, 50}, {105, 100, 30, 10, 50}, {70, 60, 18, 8, 45},
     {75, 70, 20, 7, 40},  {85, 80, 20, 7, 40},    {85, 80, 18, 3, 15},
 };
+#endif
 
 // one light of one frame, room px
 typedef struct {

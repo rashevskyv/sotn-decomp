@@ -4,6 +4,7 @@
 #include "dra_bss.h"
 #ifdef PLATFORM_PSYZ
 #include "../pc/room_music.h"
+#include "../pc/save_light.h"
 #endif
 
 // BSS
@@ -1210,6 +1211,9 @@ static void func_80104790(s32 arg0, s32 arg1, s32 arg2) {
 
     sp70[2] = sp70[1] = sp70[0] = 0x80;
     sp70[3] = 0;
+#ifdef PLATFORM_PSYZ
+    SaveLight_Begin(arg0, arg2, D_801379C8.vy, 128 + D_801379B8);
+#endif
 
 #if TARGET == TARGET_PSP
     if (g_pads[1].tapped & PAD_TRIANGLE) {
@@ -1412,6 +1416,9 @@ static void func_80104790(s32 arg0, s32 arg1, s32 arg2) {
             prim->g2 = (prim->g2 * j) >> 6;
             prim->b2 = (prim->b2 * j) >> 6;
         }
+#ifdef PLATFORM_PSYZ
+        SaveLight_Piece(&D_80137E00, sp7c, Nclip3_result >= 0, prim);
+#endif
     }
 }
 
@@ -1432,6 +1439,9 @@ static void func_80105078(s32 arg0, s32 arg1) {
 
     sp70[2] = sp70[1] = sp70[0] = 0x80;
     sp70[3] = 0;
+#ifdef PLATFORM_PSYZ
+    SaveLight_Wires();
+#endif
     RotMatrix(&D_801379C8, &D_80137E00);
 #if TARGET != TARGET_PSP
     RotMatrix(&D_801379C8, &D_80137E20);
@@ -1485,6 +1495,9 @@ static void func_80105078(s32 arg0, s32 arg1) {
             }
             prim->drawMode =
                 DRAW_TPAGE2 | DRAW_TPAGE | DRAW_COLORS | DRAW_TRANSP;
+#ifdef PLATFORM_PSYZ
+            SaveLight_Wire(prim, nclip_result >= 0);
+#endif
         }
     }
 }

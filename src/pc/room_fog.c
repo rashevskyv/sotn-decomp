@@ -16,6 +16,7 @@
 #include "room_fog.h"
 #include "room_fog_doors.h"
 #include "room_fog_glsl.h"
+#include "save_light.h"
 
 #define FOG_GP0 0x13 // a NOP on the PS1 GPU
 #define STRIP_SLOT 2 // of Psyz_VideoSetPicture
@@ -30,6 +31,7 @@ enum {
     UNIT_SCENE,
     UNIT_TILES,
     UNIT_ATLAS,
+    UNIT_GLASS, // the cube map of the save room's crystal
 };
 enum { GROUND_W = 16, GROUND_H = 64 * 16 }; // tiles of a room 1 x 64 cells
 // a wide room has at most 6 doors (the table) and, with a door, 64 cells
@@ -40,10 +42,18 @@ typedef struct {
     u_long code[4]; // FOG_GP0 | part; L, T; the room's cell; frames in it
 } FogPrim;
 
+// the crystal's light and Alucard, for the fog of one frame buffer
 typedef struct {
-    int l, t;      // the room's top left corner in draw coordinates
-    int left, top; // its map cell
-    u32 frames;    // since the room was loaded
+    SaveLightFog light;
+    float trail[HERO_TRAIL][4]; // uTrail
+    float hero[3];              // uHero
+} Lamp;
+
+typedef struct {
+    int l, t;         // the room's top left corner in draw coordinates
+    int left, top;    // its map cell
+    u32 frames;       // since the room was loaded
+    const Lamp* lamp; // NULL: no crystal
 } Room;
 
 // of the loaded room
@@ -68,12 +78,14 @@ static struct {
     float puff[DOOR_PUFFS][4], shape[DOOR_PUFFS][4];
 } s_View[DOORS_MAX];
 static int s_Views;
-static FogHero s_Hero;  // Alucard in the fog of the doors
+static FogHero s_Hero;  // Alucard in the fog of the doors and of a save room
 static u32 s_HeroFrame; // g_GameTimer of his last step
+static Lamp s_Lamps[2]; // one for each frame buffer
 
 static u8 s_Noise[256 * 256 * 4];
-static int s_Gl; // 0: not made yet, 1: made, -1: it failed
-static GLuint s_Cloud, s_Apply, s_Door, s_DoorApply, s_Vao, s_Fbo;
+static int s_Gl;          // 0: not made yet, 1: made, -1: it failed
+static GLuint s_Cloud[2]; // 1: lit by the crystal (LAMP)
+static GLuint s_Apply, s_Door, s_DoorApply, s_Vao, s_Fbo;
 static GLuint s_NoiseTex, s_BallsTex, s_GroundTex, s_CloudTex;
 static GLuint s_TilesTex, s_AtlasTex;
 static int s_CloudW, s_CloudH;
@@ -83,7 +95,8 @@ static struct {
 static GLint s_DoorApplyRes;
 static struct {
     GLint time, cam, lr, room, puff, mask, shift, rows;
-} s_CloudAt;
+    GLint lamp, col, soft, dark, trail, hero; // of the lit one
+} s_CloudAt[2];
 static struct {
     GLint time, res, cam, lr, size;
 } s_ApplyAt;
@@ -123,12 +136,15 @@ static bool Setup(void) {
         "void main(){gl_Position="
         "vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0,1);}";
     static u8 balls[256 * 64];
+    static char lit[sizeof(FOG_CLOUD_GLSL) + 16];
 
-    s_Cloud = CastleView_Program(vertex, FOG_CLOUD_GLSL);
+    snprintf(lit, sizeof(lit), "#define LAMP\n%s", FOG_CLOUD_GLSL);
+    s_Cloud[0] = CastleView_Program(vertex, FOG_CLOUD_GLSL);
+    s_Cloud[1] = CastleView_Program(vertex, lit);
     s_Apply = CastleView_Program(vertex, FOG_APPLY_GLSL);
     s_Door = CastleView_Program(vertex, FOG_DOOR_GLSL);
     s_DoorApply = CastleView_Program(vertex, FOG_DOOR_APPLY_GLSL);
-    if (!s_Cloud || !s_Apply || !s_Door || !s_DoorApply) {
+    if (!s_Cloud[0] || !s_Cloud[1] || !s_Apply || !s_Door || !s_DoorApply) {
         return false;
     }
     glUseProgram(s_Door);
@@ -150,18 +166,29 @@ static bool Setup(void) {
     Sampler(s_DoorApply, "uCloud", UNIT_CLOUD);
     Sampler(s_DoorApply, "uScene", UNIT_SCENE);
     s_DoorApplyRes = glGetUniformLocation(s_DoorApply, "uRes");
-    glUseProgram(s_Cloud);
-    Sampler(s_Cloud, "uNoise", UNIT_NOISE);
-    Sampler(s_Cloud, "uBalls", UNIT_BALLS);
-    Sampler(s_Cloud, "uGround", UNIT_GROUND);
-    s_CloudAt.time = glGetUniformLocation(s_Cloud, "uTime");
-    s_CloudAt.cam = glGetUniformLocation(s_Cloud, "uCam");
-    s_CloudAt.lr = glGetUniformLocation(s_Cloud, "uLR");
-    s_CloudAt.room = glGetUniformLocation(s_Cloud, "uRoom");
-    s_CloudAt.puff = glGetUniformLocation(s_Cloud, "uPuff");
-    s_CloudAt.mask = glGetUniformLocation(s_Cloud, "uMask");
-    s_CloudAt.shift = glGetUniformLocation(s_Cloud, "uShift");
-    s_CloudAt.rows = glGetUniformLocation(s_Cloud, "uRows");
+    for (int i = 0; i < 2; i++) { // the plain one has no lamp uniforms: -1
+        const GLuint p = s_Cloud[i];
+
+        glUseProgram(p);
+        Sampler(p, "uNoise", UNIT_NOISE);
+        Sampler(p, "uBalls", UNIT_BALLS);
+        Sampler(p, "uGround", UNIT_GROUND);
+        Sampler(p, "uGlass", UNIT_GLASS);
+        s_CloudAt[i].time = glGetUniformLocation(p, "uTime");
+        s_CloudAt[i].cam = glGetUniformLocation(p, "uCam");
+        s_CloudAt[i].lr = glGetUniformLocation(p, "uLR");
+        s_CloudAt[i].room = glGetUniformLocation(p, "uRoom");
+        s_CloudAt[i].puff = glGetUniformLocation(p, "uPuff");
+        s_CloudAt[i].mask = glGetUniformLocation(p, "uMask");
+        s_CloudAt[i].shift = glGetUniformLocation(p, "uShift");
+        s_CloudAt[i].rows = glGetUniformLocation(p, "uRows");
+        s_CloudAt[i].lamp = glGetUniformLocation(p, "uLamp");
+        s_CloudAt[i].col = glGetUniformLocation(p, "uLampCol");
+        s_CloudAt[i].soft = glGetUniformLocation(p, "uSoftGlass");
+        s_CloudAt[i].dark = glGetUniformLocation(p, "uDark");
+        s_CloudAt[i].trail = glGetUniformLocation(p, "uTrail");
+        s_CloudAt[i].hero = glGetUniformLocation(p, "uHero");
+    }
     glUseProgram(s_Apply);
     Sampler(s_Apply, "uNoise", UNIT_NOISE);
     Sampler(s_Apply, "uCloud", UNIT_CLOUD);
@@ -217,8 +244,10 @@ void RoomFog_Warm(void) {
                            GL_TEXTURE_2D, s_CloudTex, 0);
     glViewport(0, 0, 1, 1);
     glBindVertexArray(s_Vao);
-    glUseProgram(s_Cloud);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
+    for (int i = 0; i < 2; i++) {
+        glUseProgram(s_Cloud[i]);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
     // uCloud must not be the picture that the pass draws into
     glBindTexture(GL_TEXTURE_2D, s_NoiseTex);
     glUseProgram(s_Apply);
@@ -275,6 +304,13 @@ static void Draw(const PsyzCanvasPass* pass, void* user) {
     if (s_Gl < 0 || y0 >= y1) {
         return;
     }
+    const Lamp* lamp = room->lamp;
+    const int lit = lamp != NULL;
+
+    if (lit) { // before the others: the active unit ends as without it
+        glActiveTexture(GL_TEXTURE0 + UNIT_GLASS);
+        glBindTexture(GL_TEXTURE_CUBE_MAP, lamp->light.cube);
+    }
     Bind(UNIT_NOISE, s_NoiseTex);
     Bind(UNIT_BALLS, s_BallsTex);
     Bind(UNIT_GROUND, s_GroundTex);
@@ -295,16 +331,35 @@ static void Draw(const PsyzCanvasPass* pass, void* user) {
     glBindFramebuffer(GL_FRAMEBUFFER, s_Fbo);
     glViewport(0, 0, pass->w, pass->h);
     glScissor(clip[0], clip[1], clip[2], clip[3]);
-    glUseProgram(s_Cloud);
-    glUniform1f(s_CloudAt.time, time);
-    glUniform2f(s_CloudAt.cam, camX, camY);
-    glUniform2f(s_CloudAt.lr, x, x + 256);
-    glUniform2f(s_CloudAt.room, x, y);
-    glUniform4fv(s_CloudAt.puff, FOG_PUFFS, puffs[0]);
-    glUniform4uiv(s_CloudAt.mask, FOG_BANDS, mask[0]);
-    glUniform1i(s_CloudAt.shift, shift);
-    glUniform1i(s_CloudAt.rows, s_Rows);
+    glUseProgram(s_Cloud[lit]);
+    glUniform1f(s_CloudAt[lit].time, time);
+    glUniform2f(s_CloudAt[lit].cam, camX, camY);
+    glUniform2f(s_CloudAt[lit].lr, x, x + 256);
+    glUniform2f(s_CloudAt[lit].room, x, y);
+    glUniform4fv(s_CloudAt[lit].puff, FOG_PUFFS, puffs[0]);
+    glUniform4uiv(s_CloudAt[lit].mask, FOG_BANDS, mask[0]);
+    glUniform1i(s_CloudAt[lit].shift, shift);
+    glUniform1i(s_CloudAt[lit].rows, s_Rows);
+    if (lit) {
+        const SaveLightFog* l = &lamp->light;
+        const float gain = l->look.k * l->look.fade * l->look.power;
+
+        // from draw coordinates to room px
+        glUniform3f(s_CloudAt[lit].lamp, l->x - room->l, l->y - room->t,
+                    l->look.radius);
+        glUniform3f(s_CloudAt[lit].col, l->look.col[0] * gain,
+                    l->look.col[1] * gain, l->look.col[2] * gain);
+        glUniform1f(s_CloudAt[lit].soft, l->lod);
+        glUniform1f(s_CloudAt[lit].dark, l->look.dark);
+        glUniform4fv(s_CloudAt[lit].trail, HERO_TRAIL, lamp->trail[0]);
+        glUniform3fv(s_CloudAt[lit].hero, 1, lamp->hero);
+    }
     glDrawArrays(GL_TRIANGLES, 0, 3);
+    if (lit) { // save_light.c draws into the cube again
+        glActiveTexture(GL_TEXTURE0 + UNIT_GLASS);
+        glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
+        glActiveTexture(GL_TEXTURE0 + UNIT_SCENE);
+    }
 
     glBindFramebuffer(GL_FRAMEBUFFER, pass->target);
     glViewport(0, 0, pass->w * res, pass->h * res);
@@ -469,6 +524,7 @@ static int FogGp0(const u_long* words, int n, void* user) {
         .left = words[2] & 0xFF,
         .top = words[2] >> 8 & 0xFF,
         .frames = words[3],
+        .lamp = words[0] & 8 ? &s_Lamps[words[0] >> 2 & 1] : NULL,
     };
 
     switch (words[0] & 3) {
@@ -487,9 +543,50 @@ static int FogGp0(const u_long* words, int n, void* user) {
     return 4;
 }
 
+// Once a game frame, so he rests in the pause. His feet are 25 px under his
+// position (g_SensorsFloor).
+static void StepHero(void) {
+    if (s_Hero.on && g_GameTimer == s_HeroFrame) {
+        return;
+    }
+    // away for a while (a hidden room, another one): start anew
+    if (g_GameTimer - s_HeroFrame > 4) {
+        s_Hero = (FogHero){0};
+    }
+    s_HeroFrame = g_GameTimer;
+    RoomFog_HeroStep(&s_Hero, PLAYER.posX.i.hi + g_Tilemap.scrollX.i.hi,
+                     PLAYER.posY.i.hi + 25 + g_Tilemap.scrollY.i.hi,
+                     g_Player.vram_flag & TOUCHING_GROUND);
+}
+
+// The crystal and Alucard of this frame, kept until the GL half runs. False:
+// no lamp, or no picture of its glass yet.
+static bool LampFrame(Lamp* lamp) {
+    if (!SaveLight_Fog(&lamp->light)) {
+        return false;
+    }
+    StepHero();
+    memset(lamp->trail, 0, sizeof(lamp->trail));
+    for (int i = 0; i < s_Hero.n; i++) {
+        const double a = RoomFog_Age(s_Hero.clock - s_Hero.trail[i].t);
+
+        lamp->trail[i][0] = (float)s_Hero.trail[i].x;
+        lamp->trail[i][1] = (float)s_Hero.trail[i].y;
+        lamp->trail[i][2] =
+            (float)(a * RoomFog_Clamp(s_Hero.trail[i].dir, -1.5, 1.5));
+        lamp->trail[i][3] = (float)(a * fmin(1.5, s_Hero.trail[i].v));
+    }
+    lamp->hero[0] = (float)s_Hero.x;
+    lamp->hero[1] = (float)s_Hero.y;
+    lamp->hero[2] = (float)RoomFog_Clamp(s_Hero.sx, -2, 2);
+    return lamp->light.cube != 0;
+}
+
 static void Add(void* ot, int part) {
     static FogPrim prims[2][3]; // one for each frame buffer
-    FogPrim* p = &prims[g_CurrentBuffer == &g_GpuBuffers[1]][part];
+    const int buf = g_CurrentBuffer == &g_GpuBuffers[1];
+    FogPrim* p = &prims[buf][part];
+    const bool lit = part == PART_FOG && LampFrame(&s_Lamps[buf]);
 
     // a replay or a restart sets g_Timer back
     if ((s32)(g_Timer - s_Since) < 0) {
@@ -497,7 +594,7 @@ static void Add(void* ot, int part) {
     }
     Psyz_GpuRegisterCommandHandler(FOG_GP0, FogGp0, NULL);
     setlen(p, 4);
-    p->code[0] = FOG_GP0 << 24 | part;
+    p->code[0] = FOG_GP0 << 24 | lit << 3 | buf << 2 | part;
     p->code[1] = (u16)(g_cameraOffsetX - g_Tilemap.scrollX.i.hi) |
                  (u32)(u16)(g_cameraOffsetY - g_Tilemap.scrollY.i.hi) << 16;
     p->code[2] = (g_Tilemap.left & 0xFF) | (g_Tilemap.top & 0xFF) << 8;
@@ -551,6 +648,7 @@ static bool Ready(void) {
     s_Rows = rows;
     s_NewGround = true;
     s_Since = g_Timer;
+    s_Hero = (FogHero){0}; // no trail from the room before
     loaded = key;
     return true;
 }
@@ -634,18 +732,7 @@ void RoomFog_AddDoors(void* ot) {
     if ((s32)(g_Timer - s_DoorSince) < 0) {
         s_DoorSince = g_Timer;
     }
-    // once a game frame, so he rests in the pause. His feet are 25 px under
-    // his position (g_SensorsFloor).
-    if (!s_Hero.on || g_GameTimer != s_HeroFrame) {
-        // away for a while (a hidden room, another one): start anew
-        if (g_GameTimer - s_HeroFrame > 4) {
-            s_Hero = (FogHero){0};
-        }
-        s_HeroFrame = g_GameTimer;
-        RoomFog_HeroStep(&s_Hero, PLAYER.posX.i.hi + g_Tilemap.scrollX.i.hi,
-                         PLAYER.posY.i.hi + 25 + g_Tilemap.scrollY.i.hi,
-                         g_Player.vram_flag & TOUCHING_GROUND);
-    }
+    StepHero();
     Add(ot, PART_DOORS);
 }
 

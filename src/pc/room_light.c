@@ -15,8 +15,11 @@
 #endif
 #include "castle_view.h"
 #include "room_light_glsl.h"
+#include "save_light.h"
+#include "light_tune.h"
 
 extern s32 g_SlideSide; // 4CE2C.c: -1 none, else a room slide runs
+_Static_assert((int)TUNE_CRYSTAL == LIGHT_KINDS, "the kinds of light_tune.h");
 
 #define LIGHT_GP0 0x12 // a NOP on the PS1 GPU
 #define FADE 15        // frames a light comes and goes
@@ -33,6 +36,7 @@ enum {
     UNIT_SPC,
     UNIT_GLOW,
     UNIT_WORK, // the input of P2 and P3, the visibility of P4
+    UNIT_GLASS, // P4: of the save crystal
     UNIT_DEPTH,
 };
 enum { TEX_H, TEX_LOC, TEX_MAP, TEX_DIF, TEX_SPC, TEX_GLOW, GRIDS };
@@ -54,6 +58,8 @@ typedef struct {
 
 typedef struct {
     int n, id;
+    int gem; // the light of the save crystal, -1: none
+    float strength, shine, relief, faint;
     int l, t; // the room's corner in draw coordinates
     int room; // s_Room of this frame
     float dark;
@@ -67,9 +73,11 @@ static int s_DepthW, s_DepthH; // of the loaded room, in tiles
 static bool s_NewDepth;
 static int s_Room;       // counts the loads
 static int s_UpW, s_UpH; // of the depth on the GPU
+static const LightTune* s_Tune; // the numbers of the room on screen
 static float s_Dark;
 static int s_Fresh; // frames after a cut: a new light starts at full power
 static bool s_On;
+static u32 s_OnAt; // g_Timer then
 
 static int s_Gl; // 0: not made yet, 1: made, -1: it failed
 static GLuint s_Program[PROGRAMS], s_Vao, s_Fbo[FBOS];
@@ -84,6 +92,7 @@ static struct {
     GLint inv, off, org, tiles;
 } s_3;
 static struct {
+    GLint strength, shine, relief, faint, gem, soft;
     GLint keepOk, res, off, org, n, light, col, sway;
 } s_4;
 static struct {
@@ -150,11 +159,13 @@ static bool Setup(void) {
     Sampler(s_Program[P4], "uKeep", UNIT_KEEP);
     Sampler(s_Program[P4], "uMap", UNIT_MAP);
     Sampler(s_Program[P4], "uVis", UNIT_WORK);
-    // the mock-up's sliders: power 100, shine 41, relief 59, far 50
-    glUniform1f(At(P4, "uStrength"), 1);
-    glUniform1f(At(P4, "uShine"), .41f);
-    glUniform1f(At(P4, "uRelief"), .59f * 2.5f);
-    glUniform1f(At(P4, "uFar"), .5f);
+    Sampler(s_Program[P4], "uGlass", UNIT_GLASS);
+    s_4.strength = At(P4, "uStrength");
+    s_4.shine = At(P4, "uShine");
+    s_4.relief = At(P4, "uRelief");
+    s_4.faint = At(P4, "uFar");
+    s_4.gem = At(P4, "uGem");
+    s_4.soft = At(P4, "uSoftGlass");
     s_4.keepOk = At(P4, "uKeepOk");
     s_4.res = At(P4, "uRes");
     s_4.off = At(P4, "uOff");
@@ -344,6 +355,12 @@ static void DrawApply(const PsyzCanvasPass* pass, void* user) {
     if (!Ready(pass)) {
         return;
     }
+    // first: it draws into a target of its own
+    float soft = 0;
+    const GLuint glass =
+        f->gem < 0 ? 0 : SaveLight_Cube((int)(f - s_Frame), &soft);
+    glActiveTexture(GL_TEXTURE0 + UNIT_GLASS);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, glass);
     // no copy of this frame: all wall, never a frame without the light
     const bool kept = s_KeptId == f->id &&
                       !memcmp(s_KeptClip, pass->clip, sizeof(s_KeptClip));
@@ -374,6 +391,12 @@ static void DrawApply(const PsyzCanvasPass* pass, void* user) {
     Target(FBO_LIGHT);
     if (f->n) {
         glUseProgram(s_Program[P4]);
+        glUniform1f(s_4.strength, f->strength);
+        glUniform1f(s_4.shine, f->shine);
+        glUniform1f(s_4.relief, f->relief);
+        glUniform1f(s_4.faint, f->faint);
+        glUniform1i(s_4.gem, glass ? f->gem : -1);
+        glUniform1f(s_4.soft, soft);
         glUniform1i(s_4.keepOk, kept);
         glUniform1i(s_4.res, res);
         glUniform2f(s_4.off, ox, oy);
@@ -411,13 +434,14 @@ static int LightGp0(const u_long* words, int n, void* user) {
 
 bool RoomLight_Wanted(void) { return g_RoomLight; }
 
-bool RoomLight_On(void) { return s_On; }
+// not after a room that never came to RoomLight_Add (a Saturn stage)
+bool RoomLight_On(void) { return s_On && g_Timer - s_OnAt <= 1; }
 
 // Not at the first lit room: the player sees the stall there. One frame of one
 // light on a canvas of its own: the Switch driver compiles at the first draw.
 // The caller restores the GL state.
 void RoomLight_Warm(void) {
-    static Frame f = {.n = 1, .id = -1};
+    static Frame f = {.n = 1, .id = -1, .gem = -1};
     GLuint tex[2], fbo;
 
     if (!RoomLight_Wanted() || !Made()) {
@@ -445,6 +469,7 @@ void RoomLight_Warm(void) {
     };
     DrawKeep(&pass, &f);
     DrawApply(&pass, &f);
+    SaveLight_Warm();
     glDeleteFramebuffers(1, &fbo);
     glDeleteTextures(2, tex);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, read);
@@ -454,37 +479,15 @@ bool RoomLight_Front(int order, int flags) {
     return s_On && order >= 0x79 && !(flags & LAYER_SEMI_TRANS);
 }
 
-// the darkness of this room, from the mock-up; 0: a room without a light
+// the darkness of this room; 0: a room without a light
 static float RoomDark(void) {
-    if (!Light_RoomLit(g_StageId, g_Tilemap.left & 63, g_Tilemap.top & 63)) {
-        return 0;
-    }
-    switch (g_StageId) {
-    case STAGE_NZ0:
-    case STAGE_RNZ0:
-        return .15f;
-    case STAGE_LIB:
-    case STAGE_RLIB:
-        return .35f;
-    case STAGE_NO0:
-    case STAGE_RNO0:
-        return .4f;
-    case STAGE_NO2:
-        return .5f;
-    case STAGE_RNO2:
-        return .6f;
-    case STAGE_NO4:
-    case STAGE_RNO4:
-        return .65f;
-    case STAGE_CHI:
-    case STAGE_RCHI:
-        return .7f;
-    case STAGE_CAT:
-    case STAGE_RCAT:
-        return .8f;
-    default:
-        return .45f;
-    }
+    float x, y;
+
+    return Light_RoomLit(
+               g_StageId, g_Tilemap.left & 63, g_Tilemap.top & 63) ||
+                   SaveLight_Lamp(&x, &y)
+               ? s_Tune->room[0] / 100.f
+               : 0;
 }
 
 // A new room: its depth and stone. The lights of the old one stay where they
@@ -545,52 +548,70 @@ static void Load(void) {
     s_Room++;
 }
 
-// the live candles of the room: their slots come and go
+// the save crystal: a light without a candle
+static const LightSource s_Crystal = {
+    .kind = TUNE_CRYSTAL, .col = {1, .9f, .72f}};
+
+// a light of this frame at x, y of the room: its slot, or a new one
+static void Light(const LightSource* src, int x, int y, int* builds) {
+    Slot* slot = NULL;
+    Slot* spare = NULL;
+
+    for (int k = 0; k < LIGHT_MAX && !slot; k++) {
+        Slot* s = &s_Slot[k];
+
+        if (s->src == src && !s->seen && abs(s->x - x) <= 2 &&
+            abs(s->y - y) <= 2) {
+            slot = s;
+        } else if (!spare && !s->seen && !s->fade) {
+            spare = s;
+        }
+    }
+    if (!slot) {
+        if (!spare || *builds == BUILDS) {
+            return;
+        }
+        ++*builds;
+        slot = spare;
+        slot->src = src;
+        slot->x = x;
+        slot->y = y;
+        Light_Vis(s_Stone, g_Tilemap.hSize * 16, g_Tilemap.vSize * 16, x, y,
+                  slot->vis);
+        slot->dirty = true;
+        slot->fade = s_Fresh ? FADE : 0;
+    }
+    if (src == &s_Crystal) { // it rises some px with the coffin
+        slot->x = x;
+        slot->y = y;
+    }
+    slot->seen = true;
+    g_LightTuneHere[src->kind]++;
+}
+
+// the live lights of the room: their slots come and go
 static void Lights(void) {
     int builds = 0;
+    float gx, gy;
 
     for (int i = 0; i < LIGHT_MAX; i++) {
         s_Slot[i].seen = false;
+    }
+    if (SaveLight_Lamp(&gx, &gy)) {
+        Light(&s_Crystal, (int)gx, (int)gy, &builds);
     }
     // ponytail: the first 16 candles by entity order, not the nearest ones;
     // entities live near the view only, so more than 16 is not expected
     for (int i = STAGE_ENTITY_START; i < TOTAL_ENTITY_COUNT; i++) {
         const Entity* e = &g_Entities[i];
         const LightSource* src;
-        Slot* slot = NULL;
-        Slot* spare = NULL;
 
         if (e->entityId != 1 || !e->step || // E_BREAKABLE in every stage
             !(src = Light_Find(g_StageId, e->params >> 12))) {
             continue;
         }
-        const int x = e->posX.i.hi + g_Tilemap.scrollX.i.hi + src->dx;
-        const int y = e->posY.i.hi + g_Tilemap.scrollY.i.hi + src->dy;
-        for (int k = 0; k < LIGHT_MAX && !slot; k++) {
-            Slot* s = &s_Slot[k];
-
-            if (s->src == src && !s->seen && abs(s->x - x) <= 2 &&
-                abs(s->y - y) <= 2) {
-                slot = s;
-            } else if (!spare && !s->seen && !s->fade) {
-                spare = s;
-            }
-        }
-        if (!slot) {
-            if (!spare || builds == BUILDS) {
-                continue;
-            }
-            builds++;
-            slot = spare;
-            slot->src = src;
-            slot->x = x;
-            slot->y = y;
-            Light_Vis(s_Stone, g_Tilemap.hSize * 16, g_Tilemap.vSize * 16, x, y,
-                      slot->vis);
-            slot->dirty = true;
-            slot->fade = s_Fresh ? FADE : 0;
-        }
-        slot->seen = true;
+        Light(src, e->posX.i.hi + g_Tilemap.scrollX.i.hi + src->dx,
+              e->posY.i.hi + g_Tilemap.scrollY.i.hi + src->dy, &builds);
     }
     s_Fresh -= s_Fresh > 0;
     for (int i = 0; i < LIGHT_MAX; i++) {
@@ -609,6 +630,11 @@ static void Fill(Frame* f) {
     // the flames move at 15 Hz, as on the PS1
     const double time = (g_GameTimer / 4) / 15.0;
 
+    f->strength = s_Tune->room[1] / 100.f;
+    f->faint = s_Tune->room[2] / 100.f;
+    f->relief = s_Tune->look[0] / 100.f * 2.5f;
+    f->shine = s_Tune->look[1] / 100.f;
+    f->gem = -1;
     f->n = 0;
     for (int i = 0; i < LIGHT_MAX; i++) {
         const Slot* s = &s_Slot[i];
@@ -616,11 +642,21 @@ static void Fill(Frame* f) {
         if (!s->fade) {
             continue;
         }
-        const LightKind* kind = &s_LightKinds[s->src->kind];
+        const short* v = s_Tune->kind[s->src->kind];
+        const LightKind own = {v[0], v[1], v[2], v[3], v[4]};
+        const LightKind* kind = &own;
         static const float warm[3] = {1, .72f, .38f};
-        LightNow now;
+        LightNow now = {.x = s->x, .y = s->y, .sway = {0, 0, 1}};
 
-        Light_Flame((float)s->x, (float)s->y, i, kind, time, &now);
+        if (s->src == &s_Crystal) { // GEM_GAIN, GEM_REACH of the mock-up
+            now.k = 1.2f * SaveLight_Pulse(kind->flicker / 100);
+            now.radius = 1.4f * kind->radius;
+            if (s->seen) {
+                f->gem = f->n;
+            }
+        } else {
+            Light_Flame((float)s->x, (float)s->y, i, kind, time, &now);
+        }
         f->light[f->n][0] = now.x;
         f->light[f->n][1] = now.y;
         f->light[f->n][2] = now.k * s->fade / FADE * kind->strength / 100;
@@ -635,6 +671,29 @@ static void Fill(Frame* f) {
     }
 }
 
+// the ball or the coffin of this frame: the light hid the game's own
+static void Crystal(void* ot, int buf, const Frame* f) {
+    SaveLightLook look = {
+        .col = {1, 1, 1},
+        .beat = SaveLight_Pulse(s_Tune->kind[TUNE_CRYSTAL][4] / 100.f),
+        .power = f->strength,
+        .dark = f->dark,
+        .glass = s_Tune->kind[TUNE_CRYSTAL][3] / 100.f,
+    };
+    float x, y;
+
+    if (!SaveLight_Lamp(&x, &y)) {
+        return;
+    }
+    if (f->gem >= 0) { // else no slot is free yet: it is there, but dark
+        look.fade = (float)s_Slot[(int)f->col[f->gem][3]].fade / FADE;
+        look.k = f->light[f->gem][2] / look.fade; // a slot in the list has some
+        look.radius = f->light[f->gem][3];
+        memcpy(look.col, f->col[f->gem], sizeof(look.col));
+    }
+    SaveLight_Add(ot, buf, &look);
+}
+
 void RoomLight_Add(void* ot) {
     static LightPrim prims[2][2]; // for each frame buffer and part
     static int id;
@@ -642,12 +701,17 @@ void RoomLight_Add(void* ot) {
     bool fading = false;
 
     s_On = false;
+    memset(g_LightTuneHere, 0, sizeof(g_LightTuneHere));
     // ST0 shifts the draw offset. A hidden layer keeps its lit picture
     if (!RoomLight_Wanted() || s_Gl < 0 || !(g_Tilemap.flags & LAYER_SHOW) ||
         !g_Tilemap.tileDef || !g_Tilemap.fg || g_StageId == STAGE_ST0 ||
         g_Tilemap.hSize * g_Tilemap.vSize > ROOM_CELLS) {
         return;
     }
+    // the save rooms of 4CE2C.c
+    s_Tune = LightTune_At(
+        g_StageId, g_Tilemap.left & 63, g_Tilemap.top & 63,
+        (D_8003C708.flags & LAYOUT_RECT_PARAMS_UNKNOWN_20) != 0);
     Load();
     Lights();
     const float dark = RoomDark();
@@ -656,7 +720,7 @@ void RoomLight_Add(void* ot) {
     for (int i = 0; i < LIGHT_MAX; i++) {
         fading |= s_Slot[i].fade > 0;
     }
-    if (s_Dark == 0 && !fading) {
+    if ((s_Dark == 0 && !fading) || g_LightTuneOff) {
         return;
     }
     Frame* f = &s_Frame[buf];
@@ -674,5 +738,7 @@ void RoomLight_Add(void* ot) {
         p->code[0] = LIGHT_GP0 << 24 | buf << 2 | part;
         addPrim((OT_TYPE*)ot + (part == PART_APPLY ? 0xC1 : 0x79), p);
     }
+    Crystal(ot, buf, f);
     s_On = true;
+    s_OnAt = g_Timer;
 }
