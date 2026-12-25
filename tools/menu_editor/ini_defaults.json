@@ -827,7 +827,7 @@
    "extra": [],
    "pc": "auto",
    "switch": "auto",
-   "description": "Character portraits: auto shows the HD ones, and the original PS1 ones while a shader is on.",
+   "description": "Character portraits: auto shows the HD ones, and the original PS1 ones while a RetroArch preset is on.",
    "denied": false
   },
   {
