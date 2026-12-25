@@ -548,6 +548,7 @@ set(SOURCE_FILES_PC
     src/pc/wide.c
     src/pc/wide_decide.c
     src/pc/room_fog.c
+    src/pc/room_light.c
     src/pc/port_menu.c
     src/pc/buttons.c
     src/pc/voice.c
@@ -3293,6 +3294,8 @@ if(NOT CMAKE_CROSSCOMPILING)
     # src/dra/5087C.c assets/st [build/<x>/saturn_stitches/assets]
     add_executable(room_fog_test EXCLUDE_FROM_ALL src/pc/room_fog_test.c)
     target_link_libraries(room_fog_test PRIVATE m)
+    add_executable(room_light_test EXCLUDE_FROM_ALL src/pc/room_light_test.c)
+    target_link_libraries(room_light_test PRIVATE m)
     add_executable(room_stitch_test EXCLUDE_FROM_ALL src/pc/room_stitch_test.c)
     target_include_directories(room_stitch_test PRIVATE include src/dra
         tools/psyz/psyz/include)

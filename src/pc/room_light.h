@@ -1,0 +1,268 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Candle light: the maths of the approved mock-up
+// (research/web/lighting/index.html) and the table of light sources. No GL and
+// no game headers, so room_light_test.c can check it.
+#ifndef ROOM_LIGHT_H
+#define ROOM_LIGHT_H
+
+#include <math.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <string.h>
+
+enum { LIGHT_MAX = 16, LIGHT_CELLS = 80, LIGHT_CELL = 4, LIGHT_REACH = 160 };
+
+enum {
+    LIGHT_CANDLE,
+    LIGHT_TORCH,
+    LIGHT_LAMP,
+    LIGHT_BRAZIER,
+    LIGHT_TALL,
+    LIGHT_STICK,
+    LIGHT_TRIPLE,
+    LIGHT_CANDELABRA,
+    LIGHT_LANTERN,
+    LIGHT_KINDS
+};
+
+// stage = g_StageId, type = params >> 12, dx/dy = flame from the entity
+// position
+typedef struct {
+    unsigned char stage, type, kind;
+    signed char dx, dy;
+    float col[3];
+} LightSource;
+
+// a room with a light: map cell of g_Tilemap.left/top & 63
+typedef struct {
+    unsigned char stage, left, top;
+} LightRoom;
+
+#include "room_light_table.h"
+
+// the sliders of the mock-up, 0..150; radius in px
+typedef struct {
+    float strength, radius, warm, sway, flicker;
+} LightKind;
+
+static const LightKind s_LightKinds[LIGHT_KINDS] = {
+    {80, 73, 18, 8, 40},  {85, 73, 18, 8, 43},    {80, 85, 30, 3, 15},
+    {95, 85, 30, 10, 50}, {105, 100, 30, 10, 50}, {70, 60, 18, 8, 45},
+    {75, 70, 20, 7, 40},  {85, 80, 20, 7, 40},    {85, 80, 18, 3, 15},
+};
+
+// one light of one frame, room px
+typedef struct {
+    float x, y, k, radius, col[3], sway[3];
+    int layer;
+} LightNow;
+
+static inline const LightSource* Light_Find(int stage, int type) {
+    for (size_t i = 0; i < sizeof(s_LightSources) / sizeof(*s_LightSources);
+         i++) {
+        if (s_LightSources[i].stage == stage &&
+            s_LightSources[i].type == type) {
+            return &s_LightSources[i];
+        }
+    }
+    return NULL;
+}
+
+static inline bool Light_RoomLit(int stage, int left, int top) {
+    for (size_t i = 0; i < sizeof(s_LightRooms) / sizeof(*s_LightRooms); i++) {
+        if (s_LightRooms[i].stage == stage && s_LightRooms[i].left == left &&
+            s_LightRooms[i].top == top) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static inline double Light_Hash(double n) {
+    const double v = sin(n * 127.1) * 43758.5453;
+    return v - floor(v);
+}
+
+static inline double Light_Noise(double x) { // value noise, -1..1
+    const double i = floor(x), t = x - i, a = Light_Hash(i);
+    return (a + (Light_Hash(i + 1) - a) * t * t * (3 - 2 * t)) * 2 - 1;
+}
+
+static inline double Light_Waver(double t, double rate, double seed) {
+    return .7 * Light_Noise(t * rate + seed) +
+           .3 * Light_Noise(t * rate * 2.7 + seed * 3.1);
+}
+
+// flame() of the mock-up: light i of the room at time t. Sets x, y, k (the
+// flicker alone: the caller applies fade and strength), radius and sway.
+static inline void Light_Flame(
+    float fx, float fy, int i, const LightKind* kind, double t, LightNow* out) {
+    const double a = kind->flicker / 100.0, b = kind->sway / 100.0;
+    const double p = i * 2.399;
+    // LEAN 2, HEIGHT 1, DRIFT 6, GUST 200
+    const double x = b * (.6 * Light_Waver(t - fx / 200.0, 1.8, 10) +
+                          .6 * Light_Waver(t, 2.8, p + 20));
+    const double y = b * Light_Waver(t, 3.1, p + 50);
+    const double z = b * Light_Waver(t, 2.4, p + 90);
+    const double slow = .5 * sin(t * 1.7 + p) + .3 * sin(t * 4.3 + p * 2.1) +
+                        .2 * sin(t * 7.9 + p * 3.7);
+    const double dip = fmax(0, Light_Noise(t * 8 + p * 13) - .4) / .6;
+
+    out->k = (float)(1 + a * (.38 * slow + .2 * Light_Noise(t * 11 + p * 5) -
+                              .15 * dip));
+    out->x = (float)(fx + 6 * x);
+    out->y = (float)(fy + 6 * y);
+    out->radius = kind->radius;
+    out->sway[0] = (float)(2 * x);
+    out->sway[1] = (float)(2 * y);
+    out->sway[2] = (float)fmax(.3, 1 + z);
+}
+
+// light stops in this collision type (stone_of of bake.py)
+static inline bool Light_Stone(unsigned char collision) {
+    static const unsigned char open[] = {
+        0x69, 0x6A, 0x6B, 0x6C, 0x6D, 0x74, 0x75, 0x76, 0x77, 0x79, 0x7A, 0x7B};
+
+    if (collision < 0x80) {
+        return (collision & 3) != 0;
+    }
+    for (size_t i = 0; i < sizeof(open); i++) {
+        if (collision == 0x80 + open[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// One depth texel a tile. All inputs are w * h, row by row, 0 = no:
+// fgSolid = Light_Stone, fgTile / bgTile = a tile is drawn there; bgWall =
+// the back layer is a wall that scrolls with the room, not a far picture.
+// out: 255 front stone, 160 front tile, 64 back wall, 0 sky.
+// With front tiles on over 60 % of the open tiles the room is drawn in one
+// layer: then the collision alone says what is stone.
+static inline void Light_Depth(
+    const unsigned char* fgSolid, const unsigned char* fgTile,
+    const unsigned char* bgTile, int bgWall, int w, int h, unsigned char* out) {
+    int open = 0, drawn = 0;
+
+    for (int i = 0; i < w * h; i++) {
+        open += !fgSolid[i];
+        drawn += !fgSolid[i] && fgTile[i];
+    }
+    const bool one = drawn * 5 > open * 3;
+    for (int i = 0; i < w * h; i++) {
+        const int back = bgWall && bgTile[i] ? 64 : 0;
+        if (one) {
+            out[i] = fgSolid[i] ? 255 : fgTile[i] ? 64 : back;
+        } else {
+            out[i] = !fgTile[i] ? back : fgSolid[i] ? 255 : 160;
+        }
+    }
+}
+
+// visibility() of the mock-up for one flame at room px fx, fy: 80 x 80 cells of
+// 4 px, exp(-(px of stone on the way - 4) / 14); stone: one byte a tile.
+// ponytail: one walk to each border cell instead of one to each cell; a cell
+// takes the last sample in it, so shadow edges differ by a few px.
+static inline void Light_Vis(
+    const unsigned char* stone, int tw, int th, int fx, int fy,
+    unsigned char out[LIGHT_CELLS * LIGHT_CELLS]) {
+    const int ftx = (int)floor(fx / 16.0), fty = (int)floor(fy / 16.0);
+    const bool inWall =
+        ftx >= 0 && fty >= 0 && ftx < tw && fty < th && stone[fty * tw + ftx];
+
+    memset(out, 0, LIGHT_CELLS * LIGHT_CELLS);
+    for (int cy = 0; cy < LIGHT_CELLS; cy++) {
+        const bool row = cy == 0 || cy == LIGHT_CELLS - 1;
+        for (int cx = 0; cx < LIGHT_CELLS; cx += row ? 1 : LIGHT_CELLS - 1) {
+            const float dx = (cx + .5f) * LIGHT_CELL - LIGHT_REACH;
+            const float dy = (cy + .5f) * LIGHT_CELL - LIGHT_REACH;
+            const float dist = sqrtf(dx * dx + dy * dy);
+            const int steps = (int)ceilf(dist / 2);
+            const float part = dist / steps;
+            float len = 0;
+            unsigned char value = 255;
+            for (int k = 0; k < steps; k++) {
+                const float f = (k + .5f) / steps;
+                const float x = dx * f, y = dy * f;
+                const int gx = (int)((x + LIGHT_REACH) / LIGHT_CELL);
+                const int gy = (int)((y + LIGHT_REACH) / LIGHT_CELL);
+                const int tx = (int)floorf((fx + x) / 16);
+                const int ty = (int)floorf((fy + y) / 16);
+                if (len < 90 && tx >= 0 && ty >= 0 && tx < tw && ty < th &&
+                    stone[ty * tw + tx] &&
+                    !(inWall && tx >= ftx - 1 && tx <= ftx + 1 &&
+                      ty >= fty - 1 && ty <= fty + 1)) {
+                    len += part;
+                    value =
+                        (unsigned char)(255 * expf(-fmaxf(0, len - 4) / 14) +
+                                        .5f);
+                }
+                // as the mock-up: cells past the largest radius stay 0
+                const float ex = (gx + .5f) * LIGHT_CELL - LIGHT_REACH;
+                const float ey = (gy + .5f) * LIGHT_CELL - LIGHT_REACH;
+                const float far = LIGHT_REACH + LIGHT_CELL;
+                if (ex * ex + ey * ey <= far * far) {
+                    out[gy * LIGHT_CELLS + gx] = value;
+                }
+            }
+        }
+    }
+}
+
+// C copies of the GLSL of the mock-up, for the test.
+
+// 8 steps a channel, ordered dither fixed to room px x, y. Zero stays zero.
+// The shader also clamps at 31 steps to fit 8 bits; one light stays below.
+static inline void Light_Steps8(const float v[3], int x, int y, float out[3]) {
+    static const unsigned char bayer[16] = {
+        0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+    const float d = (bayer[(y & 3) * 4 + (x & 3)] + .5f) / 16;
+
+    for (int i = 0; i < 3; i++) {
+        out[i] = floorf(v[i] * 8 + d) / 8;
+    }
+}
+
+// a pixel that the light changed is cut to 15 bit colour; else it stays
+static inline void Light_Cut15(
+    const float v[3], const float orig[3], float out[3]) {
+    const float same = .5f / 255;
+    const bool keep =
+        fabsf(v[0] - orig[0]) < same && fabsf(v[1] - orig[1]) < same &&
+        fabsf(v[2] - orig[2]) < same;
+
+    for (int i = 0; i < 3; i++) {
+        const float k =
+            fminf(floorf(fminf(fmaxf(v[i], 0), 1) * 255 / 8 + .5f), 31);
+        out[i] = keep ? v[i] : (k * 8 + floorf(k / 4)) / 255;
+    }
+}
+
+// albedo c under the ambient light plus the candles; dif and spc after steps8
+static inline void Light_Up(
+    const float c[3], const float amb[3], const float dif[3],
+    const float spc[3], const float extra[3], float out[3]) {
+    const float knee = .7f; // above it the added light never reaches 1
+    const float lum = c[0] * .3f + c[1] * .59f + c[2] * .11f;
+
+    for (int i = 0; i < 3; i++) {
+        const float base = c[i] * amb[i];
+        float add = c[i] * dif[i] + spc[i] * (.25f + lum) + extra[i];
+        if (add >= knee) {
+            add = knee + (1 - knee) * (1 - expf(-(add - knee) / (1 - knee)));
+        }
+        out[i] = base + add - base * fminf(add, 1);
+    }
+}
+
+#ifdef PLATFORM_PSYZ
+extern int g_RoomLight;
+bool RoomLight_Wanted(void); // g_RoomLight; the only test when off
+void RoomLight_Warm(void);   // at the game's start: programs and textures
+bool RoomLight_Front(int order, int flags); // draw the front tiles early
+void RoomLight_Add(void* ot);               // once a frame, before the tiles
+bool RoomLight_On(void);                    // the last frame has the light
+#endif
+
+#endif

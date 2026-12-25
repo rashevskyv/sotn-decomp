@@ -966,6 +966,17 @@
    "denied": false
   },
   {
+   "key": "room_light",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Candle, torch and lamp light: the flames of a room light its walls, and the room between them is darker. Only the picture changes. A room without a known light stays as it is.",
+   "denied": false
+  },
+  {
    "key": "room_fill_damage",
    "type": "int",
    "min": 0,
