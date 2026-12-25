@@ -539,7 +539,8 @@ static void SaturnStageDrawNativeBlock(
     pnd = native->map[2 + mapY * native->width + mapX];
     character = pnd & 0xFFF;
     palette = pnd >> 12;
-    if (palette >= native->paletteCount) {
+    if (palette >= native->paletteCount ||
+        character >= native->pageCount * SATURN_STAGE_PAGE_CHARS) {
         return;
     }
     for (dy = 0; dy < blockHeight && !blockVisible; dy++) {
@@ -556,9 +557,6 @@ static void SaturnStageDrawNativeBlock(
         return;
     }
 
-    if (character >= native->pageCount * SATURN_STAGE_PAGE_CHARS) {
-        return;
-    }
     index = character % SATURN_STAGE_PAGE_CHARS;
     u0 = index % SATURN_STAGE_ATLAS_COLUMNS * SATURN_STAGE_CHAR_SIZE;
     v0 = index / SATURN_STAGE_ATLAS_COLUMNS * SATURN_STAGE_CHAR_SIZE;

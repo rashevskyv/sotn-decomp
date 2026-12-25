@@ -1038,24 +1038,22 @@ fn write_native_preview(
 
 /// Layers 0 and 2 of a room narrowed to 256 px per screen with the area's
 /// tables, to be drawn 1:1. All three layers keep their cells in layer 0's
-/// chars file. None, with a line saying why, when the room does not fit.
+/// chars file. False, with a line saying why, when the room does not fit.
 fn write_narrow_room(
     manifest: &Manifest,
     map_data: &[u8],
     output: &Path,
     stem: &str,
     room: usize,
-    sky: Option<&DecodedLayer>,
+    sky: &DecodedLayer,
 ) -> Result<bool> {
     let mut store = CellStore::default();
     let mut layers = Vec::new();
     let mut recoloured = 0;
     for layer in [0usize, 2] {
-        let characters = decode_stream(map_data, stream(manifest, room, layer, Kind::Characters)?)?;
-        let palette = decode_stream(map_data, stream(manifest, room, layer, Kind::Palette)?)?;
-        let tilemap = decode_stream(map_data, stream(manifest, room, layer, Kind::Tilemap)?)?;
+        let raw = decode_native_layer(manifest, map_data, room, layer)?;
         let label = format!("room {room} layer {layer}");
-        let source = decode_saturn_layer(&characters, &palette, &tilemap, &label)?;
+        let source = decode_saturn_layer(&raw.characters, &raw.palette, &raw.tilemap, &label)?;
         let narrowed = narrow::narrow(&source, stem, room, layer)?;
         let Some(packed) = narrow::pack(&narrowed) else {
             println!("room {room}: layer {layer} needs more than 16 palettes; kept at 320 px");
@@ -1073,14 +1071,6 @@ fn write_narrow_room(
         }
         layers.push((layer, packed.palettes, map));
     }
-    let blank;
-    let sky = match sky {
-        Some(sky) => sky,
-        None => {
-            blank = blank_native_layer();
-            &blank
-        }
-    };
     let mut map = encode_native_layer(sky, &mut store)?;
     map[3] |= (narrow::SHARED_CELLS >> 8) as u8;
     layers.push((1, native_psx_palettes(&sky.palette), map));
@@ -1631,11 +1621,11 @@ pub fn convert(
     for room in 0..bounds.len() {
         if narrow::has_tables(&stem) {
             let sky = if stream(&manifest, room, 1, Kind::Characters).is_ok() {
-                Some(decode_native_layer(&manifest, &map_data, room, 1)?)
+                decode_native_layer(&manifest, &map_data, room, 1)?
             } else {
-                None
+                blank_native_layer()
             };
-            if write_narrow_room(&manifest, &map_data, output, &stem, room, sky.as_ref())? {
+            if write_narrow_room(&manifest, &map_data, output, &stem, room, &sky)? {
                 continue;
             }
         }

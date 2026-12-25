@@ -237,8 +237,6 @@ pub fn pack(raster: &Raster) -> Option<Packed> {
                         recoloured += 1;
                         *colour = *kept
                             .iter()
-                            // colour 0 would turn the pixel transparent
-                            .filter(|&&k| k != 0)
                             .min_by_key(|&&k| colour_distance(*colour, k))
                             .unwrap_or(colour);
                     }
@@ -296,6 +294,8 @@ pub fn pack(raster: &Raster) -> Option<Packed> {
     for (bank, list) in lists.iter().enumerate() {
         for (n, colour) in list.iter().enumerate() {
             let at = bank * 32 + (n + 1) * 2;
+            // a black pixel of the room: 0 would be transparent on the PSX
+            let colour = if *colour == 0 { 0x8000 } else { *colour };
             file[at..at + 2].copy_from_slice(&colour.to_le_bytes());
         }
     }
@@ -343,5 +343,20 @@ mod tests {
         let turned = map.turned(320, 32).unwrap().apply(&turn(&source)).unwrap();
         assert!(turned.pixels == turn(&narrowed).pixels);
         assert!(parse(&texts, 1, 0).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_black_pixel_stays_opaque() {
+        let mut pixels = vec![Some(0); 64];
+        pixels[1] = None;
+        let packed = pack(&Raster {
+            width: 8,
+            height: 8,
+            pixels,
+            indices: vec![1; 64],
+        })
+        .unwrap();
+        assert_eq!(packed.cells[0].0[..2], [0x01, 0x11]);
+        assert_eq!(packed.palettes[..4], [0, 0, 0, 0x80]);
     }
 }
