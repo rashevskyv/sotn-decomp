@@ -90,7 +90,9 @@ void EntityWaterLine(Entity* self) {
     }
     AnimateEntity(s_WaterLineAnim, self);
     r = g_Tilemap.width - row[0] - g_Tilemap.scrollX.i.hi;
-    y = g_Tilemap.height - row[3] - g_Tilemap.scrollY.i.hi;
+    // on the water's last rows: at the box's bottom edge the 2 px strips lay
+    // just under it. From sotn-ultimate v1.6 (renanbianchi, AGPL-3.0)
+    y = g_Tilemap.height - row[3] - g_Tilemap.scrollY.i.hi - 2;
     prim = &g_PrimBuf[self->primIndex];
     for (i = 0, sx = 0; i < 5; i++, prim = prim->next) {
         sx += 1 - s_WaterLineStrips[i][1];
