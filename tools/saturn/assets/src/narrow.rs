@@ -17,10 +17,11 @@ pub const SHARED_CELLS: u16 = 0x4000;
 /// 4 VRAM pages of 31x31 cells per room (stage_saturn.c)
 pub const ROOM_CELLS: usize = 4 * 31 * 31;
 
-const GARDEN: [&str; 3] = [
+const GARDEN: [&str; 4] = [
     include_str!("../tables/gdn_columns.txt"),
     include_str!("../tables/gdn_cells.txt"),
     include_str!("../tables/gdn_pillar_edit.txt"),
+    include_str!("../tables/gdn_pillars.txt"),
 ];
 const PRISON: [&str; 3] = [
     include_str!("../tables/prs_cells.txt"),

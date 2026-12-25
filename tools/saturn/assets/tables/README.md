@@ -9,4 +9,10 @@ From [sotn-ultimate](https://github.com/renanbianchi/sotn-ultimate) v1.6
 The choices were measured with help of the PS1-proportioned rips by
 Soldjermon (The Spriters Resource).
 
+`gdn_pillars.txt` is ours in form, theirs in content: the pillars of Garden
+room 2 that their `pillar_v5_paint` (`gdn_assets.py`) paints at build time,
+run once and written as `px` lines. The pillar's outline was measured on the
+same rip by Soldjermon. Their squeeze of that room's tree scene to 7/10
+(`SCENE_SQUEEZE`) is not taken.
+
 `src/narrow.rs` compiles them into the converter.
