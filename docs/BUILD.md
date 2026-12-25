@@ -231,7 +231,7 @@ to copy the game data, apply the Saturn room files when available and prepare th
 ### Map pictures of the painted castle map
 
 Our own art of the map is in `tools/castlemap/art/` and goes into the program.
-The room pictures (`tiles_*`, `fog_*`, `save_*`) come from your discs. `build.py` does not make them. Make them after the first build, then build again:
+The room pictures (`tiles_*`, `fog_*`) come from your discs. `build.py` does not make them. Make them after the first build, then build again:
 
 ```sh
 python3 tools/castlemap/make.py --repo . --out disks/castlemap --saturn build/auto/pc

@@ -15,7 +15,7 @@ trap 'rm -rf "$TMP"' EXIT
         build.py 'config/*' ':!config/saturn/*' tools/sotn_str/src/main.rs
     echo tools/lang/textures/es/gameover_es__640_0_128x240_8_ba7f2e46.png
     # by name: tar fails when one is missing (map_N.bin: room shapes, no game art)
-    printf '%s\n' tools/castlemap/{make,halls}.py tools/castlemap/fog_recipe.xz tools/castlemap/art/map_{1,2}.bin
+    printf '%s\n' tools/castlemap/make.py tools/castlemap/fog_recipe.xz tools/castlemap/art/map_{1,2}.bin
 } | tar -T - -cf - | tar -C "$TMP" -xf -
 # in a submodule: not listed by git ls-files
 mkdir -p "$TMP/tools/psyz/psyz/src/psyz"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The disc pictures of the painted castle map (src/pc/castle_view.c): tiles_C_T.png, fog_C_L_T.png, save_C_N_*.png.
+"""The disc pictures of the painted castle map (src/pc/castle_view.c): tiles_C_T.png, fog_C_L_T.png.
 
   python3 tools/castlemap/make.py --repo ROOT --out DIR [--saturn DIR] [--check REFDIR]
 
@@ -10,9 +10,6 @@ It writes to --out only. --check: fail when a written picture differs from the o
 import argparse, glob, json, lzma, os, re, struct, sys
 import numpy as np
 from PIL import Image
-
-sys.dont_write_bytecode = True  # nothing is written next to the scripts
-import halls
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RECIPE = os.path.join(HERE, "fog_recipe.xz")  # make_recipe.py
@@ -343,19 +340,6 @@ class Castle:
             img[a] = px[..., :3][a]
         return img
 
-    def bare(self, name, i):
-        """(picture of the tiles alone, with the empty first and last tile rows filled from their neighbour; solid [h,w])"""
-        room = self.rooms(name)[i]
-        layers = room_layers(self.gfx(name, False), room)
-        img = draw(room, [l for l in layers if not l[4]])
-        H = room["h"]
-        for ty, q in ((0, 1), (H - 1, H - 2)):
-            for tx in range(room["w"]):
-                if not img[ty * 16:ty * 16 + 16, tx * 16:tx * 16 + 16].any():
-                    img[ty * 16:ty * 16 + 16, tx * 16:tx * 16 + 16] = img[q * 16:q * 16 + 16, tx * 16:tx * 16 + 16]
-        _, m, (_, _, col), _, _ = next(l for l in layers if l[0] == 0)
-        return img, (col[np.where(m < len(col), m, 0)] > 0) & (m > 0)
-
 
 def tiles(castle, c, table, out):
     """tiles_C_64 and tiles_C_128: the map cells with a room in reading order, 32 in a row (research bake_game.py)."""
@@ -454,53 +438,12 @@ def fog(castle, head, cells, out):
     return written
 
 
-def saves(castle, out):
-    """save_C_N_{open,shut,front}.png, 896x256; the room is px 320..575 (research make_save_pics.py). A room's left half
-    comes from open or shut by its left side, the right half by its right side (every save room has the same tiles)."""
-    ext, width, written = halls.EXT, 896, []
-
-    def lay(base, im, x=0):
-        part = base[:, x:x + im.shape[1]]
-        part[:] = np.where(im[..., 3:] > 0, im, part)
-
-    def save(name, im):
-        written.append(name + ".png")
-        Image.fromarray(im if name.endswith("front") else im[..., :3]).save(os.path.join(out, written[-1]), optimize=True)
-
-    for c, (kind, stage, cat) in enumerate((("save", "are", "cat"), ("rsave", "rare", "rcat")), 1):
-        half = {"open": [None, None], "shut": [None, None]}
-        for n in (16, 17):  # two rooms that have the four halves between them
-            img, solid = castle.bare(stage, n)
-            for s in (0, 1):  # the passage tile at the room edge, row 8
-                half["shut" if solid[8, 15 * s] else "open"][s] = img[:, 128 * s:128 * s + 128]
-        half = {k: np.dstack([np.concatenate(v, 1), np.full((256, 256, 1), 255, np.uint8)]) for k, v in half.items()}
-        back, front = castle.objects[kind]
-        # the bricks behind the arcade: the first layer of catacombs room 7
-        at = room_layers(castle.gfx(cat, False), castle.rooms(cat)[7])[0][2][0].copy()
-        at[at[..., 3] > 0, 3] = 255
-        for n, hall in enumerate(halls.looks(kind, front, at)):
-            for k in ("open", "shut"):
-                im = np.zeros((256, width, 4), np.uint8)
-                lay(im, half[k], ext)
-                lay(im, hall["back" if k == "open" else "shut"])
-                lay(im, back, ext)
-                assert (im[..., 3] == 255).all()
-                save("save_%d_%d_%s" % (c, n, k), im)
-            im = np.zeros((256, width, 4), np.uint8)
-            lay(im, front, ext)
-            lay(im, hall["front"])
-            im[im[..., 3] == 0] = 0  # premultiplied
-            save("save_%d_%d_front" % (c, n), im)
-    print("save: %d files" % len(written), flush=True)
-    return written
-
-
 def check(out, ref, written, all_wanted):
     """Number of written pictures that differ from REFDIR; with all_wanted also of those not written."""
     bad = [f for f in written
            if not os.path.exists(os.path.join(ref, f)) or not np.array_equal(rgba(os.path.join(out, f)), rgba(os.path.join(ref, f)))]
     if all_wanted:
-        bad += [f for f in os.listdir(ref) if re.match(r"(tiles|fog|save)_.*\.png$", f) and f not in written]
+        bad += [f for f in os.listdir(ref) if re.match(r"(tiles|fog)_.*\.png$", f) and f not in written]
     for f in bad[:40]:
         print("DIFFERS", f)
     print("check: %d written, %d differ or are missing" % (len(written), len(bad)))
@@ -521,7 +464,6 @@ def main():
     for c, table in enumerate(head["map"], 1):
         written += tiles(castle, c, table, a.out)
     written += fog(castle, head, cells, a.out)
-    written += saves(castle, a.out)
     print("%d files, %.1f MB" % (len(written), sum(os.path.getsize(os.path.join(a.out, f)) for f in written) / 1e6))
     return 1 if a.check and check(a.out, a.check, written, bool(a.saturn)) else 0
 

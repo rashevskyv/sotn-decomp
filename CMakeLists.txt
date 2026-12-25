@@ -117,15 +117,12 @@ endif()
 if(NOT SOTN_PUBLIC_BUILD)
     file(GLOB CASTLEMAP_DISC_FILES CONFIGURE_DEPENDS
         "${CMAKE_SOURCE_DIR}/disks/castlemap/tiles_*"
-        "${CMAKE_SOURCE_DIR}/disks/castlemap/fog_*"
-        "${CMAKE_SOURCE_DIR}/disks/castlemap/save_*")
+        "${CMAKE_SOURCE_DIR}/disks/castlemap/fog_*")
     if(NOT CASTLEMAP_DISC_FILES)
-        message(WARNING "no tiles_*, fog_* or save_* pictures in disks/castlemap: make them with tools/castlemap/make.py")
+        message(WARNING "no tiles_* or fog_* pictures in disks/castlemap: make them with tools/castlemap/make.py")
     endif()
     list(APPEND CASTLEMAP_FILES ${CASTLEMAP_DISC_FILES})
 endif()
-# the pictures of the removed large save room: an old folder may still have them
-list(FILTER CASTLEMAP_FILES EXCLUDE REGEX "/save_[0-9][^/]*[.]png$")
 
 set(SOTN_TEXTURES_C "")
 # the browser build has no HD packs yet (97 MB inside the wasm; web.c)

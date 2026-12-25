@@ -40,7 +40,7 @@ func fakeTools(t *testing.T, python string) string {
 }
 
 func TestBuildCastleMap(t *testing.T) {
-	calls := fakeTools(t, `mkdir -p castle_out && echo t > castle_out/tiles_1_64.png && echo s > castle_out/save_1_0_open.png`)
+	calls := fakeTools(t, `mkdir -p castle_out && echo t > castle_out/tiles_1_64.png && echo s > castle_out/fog_1_0_0.png`)
 	out := t.TempDir()
 	// a picture of an earlier run is replaced
 	old := filepath.Join(out, "data", "CASTLEMAP", "tiles_1_64.png")
