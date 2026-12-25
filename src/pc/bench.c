@@ -54,6 +54,8 @@ static const struct {
     {"fog", WALK, STAGE_NO0, 1, 27, 33, TIMED | FOG, RoomFog_On},
     {"fog map", MAP, 0, 0, 0, 0, TIMED | FOG},
     {"save", WALK, STAGE_NO1, 14, 60, 13, TIMED | FOG, RoomFog_On},
+    // a wide room with the fog out of its doors
+    {"doors", WALK, STAGE_NZ0, 18, 13, 34, TIMED | FOG, RoomFog_DoorsOn},
 };
 
 static const struct {
