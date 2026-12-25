@@ -10,6 +10,7 @@
 #include "audio_haptic_debug.h"
 #include "spawn_point.h"
 #include "rewind.h"
+#include "room_light.h"
 #include "room_music.h"
 #include "dra.h"
 #include "psyz/log.h"
@@ -130,9 +131,10 @@ static void GameLoopHooks(void);
 
 static void GameLoopCallback(void) {
     PerfLog_Frame();
-    // gl_finish: at start and when the ini changes
+    // gl_finish, not in a lit room: the CPU and the GPU one after the other do
+    // not fit into a frame there
     extern int g_GlFinish;
-    Psyz_VideoSetFinish(g_GlFinish != 0);
+    Psyz_VideoSetFinish(g_GlFinish != 0 && !RoomLight_On());
     // after the frame's end: the hooks count in the next frame's gfx
     PERF_PART(PERF_SUB_HOOKS, GameLoopHooks());
 }
