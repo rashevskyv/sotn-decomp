@@ -14,6 +14,7 @@
 #include <GLES3/gl3.h>
 #endif
 #include "castle_view.h"
+#include "hero_relief.h"
 #include "room_light_glsl.h"
 
 extern s32 g_SlideSide; // 4CE2C.c: -1 none, else a room slide runs
@@ -23,7 +24,7 @@ extern s32 g_SlideSide; // 4CE2C.c: -1 none, else a room slide runs
 #define BUILDS 2       // visibility maps a frame at most
 enum { ROOM_CELLS = 64, ROOM_TILES = ROOM_CELLS * 256 };
 
-enum { PART_KEEP, PART_APPLY };
+enum { PART_KEEP, PART_APPLY, PART_SKY, PARTS };
 // texture units; unit 0 is psyz's. P4 and P5 read the first seven
 enum {
     UNIT_SCENE = 1,
@@ -34,10 +35,12 @@ enum {
     UNIT_GLOW,
     UNIT_WORK, // the input of P2 and P3, the visibility of P4
     UNIT_DEPTH,
+    UNIT_HERO,
+    UNIT_SKY,
 };
 enum { TEX_H, TEX_LOC, TEX_MAP, TEX_DIF, TEX_SPC, TEX_GLOW, GRIDS };
-// H, Loc, Map, the three of Gather, the copy, the read side of the copy
-enum { FBO_H, FBO_LOC, FBO_MAP, FBO_LIGHT, FBO_KEEP, FBO_READ, FBOS };
+// H, Loc, Map, the three of Gather, the copies, the read side of the copies
+enum { FBO_H, FBO_LOC, FBO_MAP, FBO_LIGHT, FBO_KEEP, FBO_SKY, FBO_READ, FBOS };
 enum { P1, P2, P3, P4, P5, PROGRAMS };
 
 typedef struct {
@@ -58,6 +61,10 @@ typedef struct {
     int room; // s_Room of this frame
     float dark;
     float light[LIGHT_MAX][4], col[LIGHT_MAX][4], sway[LIGHT_MAX][3];
+    struct {
+        int x, y, w, h, pose; // draw coordinates; w 0: he is not there
+        bool left;
+    } hero;
 } Frame;
 
 static Slot s_Slot[LIGHT_MAX]; // the index is its layer of vis
@@ -65,26 +72,32 @@ static Frame s_Frame[2];       // one for each frame buffer
 static u8 s_Stone[ROOM_TILES], s_Depth[ROOM_TILES];
 static int s_DepthW, s_DepthH; // of the loaded room, in tiles
 static bool s_NewDepth;
+static bool s_Sky;       // a far picture shows between the front tiles
 static int s_Room;       // counts the loads
 static int s_UpW, s_UpH; // of the depth on the GPU
 static float s_Dark;
 static int s_Fresh; // frames after a cut: a new light starts at full power
 static bool s_On;
+// the last two poses of Alucard: a queued frame may still need the older one
+static u8 s_Hero[2][RELIEF_SIZE * RELIEF_SIZE * 4];
 
 static int s_Gl; // 0: not made yet, 1: made, -1: it failed
 static GLuint s_Program[PROGRAMS], s_Vao, s_Fbo[FBOS];
-static GLuint s_Tex[GRIDS], s_KeepTex, s_DepthTex, s_VisTex;
+static GLuint s_Tex[GRIDS], s_KeepTex, s_DepthTex, s_VisTex, s_HeroTex,
+    s_SkyTex;
+static int s_HeroUp; // the pose on the GPU
 static int s_W, s_H, s_Res, s_GridW, s_GridH;
 static int s_KeptId, s_KeptClip[4]; // the last KEEP
+static int s_SkyId, s_SkyClip[4];   // the last SKY
 static struct {
     GLint res, off, clip;
 } s_1;
 static GLint s_2Inv;
 static struct {
-    GLint inv, off, org, tiles;
+    GLint inv, off, org, tiles, skyOk, res;
 } s_3;
 static struct {
-    GLint keepOk, res, off, org, n, light, col, sway;
+    GLint keepOk, res, off, org, n, light, col, sway, hero;
 } s_4;
 static struct {
     GLint keepOk, res, off, dark;
@@ -145,11 +158,16 @@ static bool Setup(void) {
     s_3.off = At(P3, "uOff");
     s_3.org = At(P3, "uOrg");
     s_3.tiles = At(P3, "uTiles");
+    s_3.skyOk = At(P3, "uSkyOk");
+    s_3.res = At(P3, "uRes");
+    Sampler(s_Program[P3], "uScene", UNIT_SCENE);
+    Sampler(s_Program[P3], "uSky", UNIT_SKY);
     glUseProgram(s_Program[P4]);
     Sampler(s_Program[P4], "uScene", UNIT_SCENE);
     Sampler(s_Program[P4], "uKeep", UNIT_KEEP);
     Sampler(s_Program[P4], "uMap", UNIT_MAP);
     Sampler(s_Program[P4], "uVis", UNIT_WORK);
+    Sampler(s_Program[P4], "uHero", UNIT_HERO);
     // the mock-up's sliders: power 100, shine 41, relief 59, far 50
     glUniform1f(At(P4, "uStrength"), 1);
     glUniform1f(At(P4, "uShine"), .41f);
@@ -163,6 +181,7 @@ static bool Setup(void) {
     s_4.light = At(P4, "uL");
     s_4.col = At(P4, "uC");
     s_4.sway = At(P4, "uS");
+    s_4.hero = At(P4, "uHeroAt");
     glUseProgram(s_Program[P5]);
     Sampler(s_Program[P5], "uScene", UNIT_SCENE);
     Sampler(s_Program[P5], "uKeep", UNIT_KEEP);
@@ -182,7 +201,11 @@ static bool Setup(void) {
                     mips ? GL_LINEAR : GL_NEAREST);
     }
     s_KeepTex = Texture(GL_TEXTURE_2D, GL_NEAREST, GL_NEAREST);
+    s_SkyTex = Texture(GL_TEXTURE_2D, GL_NEAREST, GL_NEAREST);
     s_DepthTex = Texture(GL_TEXTURE_2D, GL_NEAREST, GL_NEAREST);
+    s_HeroTex = Texture(GL_TEXTURE_2D, GL_NEAREST, GL_NEAREST);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, RELIEF_SIZE, RELIEF_SIZE, 0,
+                 GL_RGBA, GL_UNSIGNED_BYTE, NULL);
     s_VisTex = Texture(GL_TEXTURE_2D_ARRAY, GL_LINEAR, GL_LINEAR);
     glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_R8, LIGHT_CELLS, LIGHT_CELLS,
                  LIGHT_MAX, 0, GL_RED, GL_UNSIGNED_BYTE, NULL);
@@ -241,10 +264,13 @@ static bool Size(int w, int h, int res) {
     Alloc(s_KeepTex, w * res, h * res);
     Attach(FBO_KEEP, 0, s_KeepTex);
     ok = ok && Complete();
+    Alloc(s_SkyTex, w, h);
+    Attach(FBO_SKY, 0, s_SkyTex);
+    ok = ok && Complete();
     s_W = w;
     s_H = h;
     s_Res = res;
-    s_KeptId = 0;
+    s_KeptId = s_SkyId = 0;
     return ok;
 }
 
@@ -262,6 +288,36 @@ static void Target(int fbo) {
     glBindFramebuffer(GL_FRAMEBUFFER, s_Fbo[fbo]);
     glViewport(0, 0, s_GridW, s_GridH);
     glScissor(0, 0, s_GridW, s_GridH);
+}
+
+// the draw area of the scene, one game px = to px; psyz draws on after it
+static void Copy(const PsyzCanvasPass* pass, int fbo, int to) {
+    const int res = pass->res;
+    const int x0 = pass->clip[0], y0 = pass->clip[1];
+    const int x1 = x0 + pass->clip[2], y1 = y0 + pass->clip[3];
+
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, s_Fbo[FBO_READ]);
+    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                           GL_TEXTURE_2D, pass->scene, 0);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, s_Fbo[fbo]);
+    glScissor(x0 * to, y0 * to, (x1 - x0) * to, (y1 - y0) * to);
+    glBlitFramebuffer(x0 * res, y0 * res, x1 * res, y1 * res, x0 * to, y0 * to,
+                      x1 * to, y1 * to, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    // psyz does not set the viewport again
+    glBindFramebuffer(GL_FRAMEBUFFER, pass->target);
+    glViewport(0, 0, pass->w * res, pass->h * res);
+    glActiveTexture(GL_TEXTURE0);
+}
+
+// Psyz_VideoCanvasPass at SKY: the front tiles are not on the canvas yet
+static void DrawSky(const PsyzCanvasPass* pass, void* user) {
+    const Frame* f = user;
+
+    if (Ready(pass)) {
+        Copy(pass, FBO_SKY, 1);
+        s_SkyId = f->id;
+        memcpy(s_SkyClip, pass->clip, sizeof(s_SkyClip));
+    }
 }
 
 // Psyz_VideoCanvasPass at KEEP: the walls are on the canvas
@@ -308,28 +364,21 @@ static void DrawKeep(const PsyzCanvasPass* pass, void* user) {
     glGenerateMipmap(GL_TEXTURE_2D);
 
     Target(FBO_MAP);
+    Bind(UNIT_SKY, s_SkyTex);
     glUseProgram(s_Program[P3]);
+    glUniform1i(
+        s_3.skyOk,
+        s_SkyId == f->id && !memcmp(s_SkyClip, pass->clip, sizeof(s_SkyClip)));
+    glUniform1i(s_3.res, res);
     glUniform2f(s_3.inv, 1.f / s_GridW, 1.f / s_GridH);
     glUniform2f(s_3.off, ox, oy);
     glUniform2f(s_3.org, (float)x, (float)y);
     glUniform2f(s_3.tiles, (float)s_UpW, (float)s_UpH);
     glDrawArrays(GL_TRIANGLES, 0, 3);
 
-    const int x0 = pass->clip[0] * res, y0 = pass->clip[1] * res;
-    const int x1 = x0 + pass->clip[2] * res, y1 = y0 + pass->clip[3] * res;
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, s_Fbo[FBO_READ]);
-    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                           GL_TEXTURE_2D, pass->scene, 0);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, s_Fbo[FBO_KEEP]);
-    glScissor(x0, y0, x1 - x0, y1 - y0);
-    glBlitFramebuffer(
-        x0, y0, x1, y1, x0, y0, x1, y1, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    Copy(pass, FBO_KEEP, res);
     s_KeptId = f->id;
     memcpy(s_KeptClip, pass->clip, sizeof(s_KeptClip));
-    // the figures draw next: psyz does not set the viewport again
-    glBindFramebuffer(GL_FRAMEBUFFER, pass->target);
-    glViewport(0, 0, pass->w * res, pass->h * res);
-    glActiveTexture(GL_TEXTURE0);
 }
 
 // Psyz_VideoCanvasPass at APPLY: the figures are on the canvas too
@@ -369,6 +418,12 @@ static void DrawApply(const PsyzCanvasPass* pass, void* user) {
         }
     }
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    Bind(UNIT_HERO, s_HeroTex);
+    if (f->hero.w && f->hero.pose != s_HeroUp) {
+        s_HeroUp = f->hero.pose;
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, f->hero.w, f->hero.h, GL_RGBA,
+                        GL_UNSIGNED_BYTE, s_Hero[s_HeroUp & 1]);
+    }
     glBindVertexArray(s_Vao);
 
     Target(FBO_LIGHT);
@@ -382,6 +437,10 @@ static void DrawApply(const PsyzCanvasPass* pass, void* user) {
         glUniform4fv(s_4.light, f->n, f->light[0]);
         glUniform4fv(s_4.col, f->n, f->col[0]);
         glUniform3fv(s_4.sway, f->n, f->sway[0]);
+        glUniform4f(
+            s_4.hero, (float)(pass->x + f->hero.x),
+            (float)(pass->y + f->hero.y),
+            (float)(f->hero.left ? -f->hero.w : f->hero.w), (float)f->hero.h);
         glDrawArrays(GL_TRIANGLES, 0, 3);
     } else {
         for (int i = 0; i < 3; i++) {
@@ -405,7 +464,10 @@ static void DrawApply(const PsyzCanvasPass* pass, void* user) {
 static int LightGp0(const u_long* words, int n, void* user) {
     Frame* f = &s_Frame[words[0] >> 2 & 1];
 
-    Psyz_VideoCanvasPass(words[0] & 1 ? DrawApply : DrawKeep, f);
+    static void (* const draw[PARTS])(
+        const PsyzCanvasPass*, void*) = {DrawKeep, DrawApply, DrawSky};
+
+    Psyz_VideoCanvasPass(draw[words[0] & 3], f);
     return 1;
 }
 
@@ -468,13 +530,13 @@ static float RoomDark(void) {
         return .35f;
     case STAGE_NO0:
     case STAGE_RNO0:
+    case STAGE_RNO4: // its walls are dark as they are
         return .4f;
     case STAGE_NO2:
         return .5f;
     case STAGE_RNO2:
         return .6f;
     case STAGE_NO4:
-    case STAGE_RNO4:
         return .65f;
     case STAGE_CHI:
     case STAGE_RCHI:
@@ -539,6 +601,8 @@ static void Load(void) {
         back[i] = wall && bg->layout[i] != 0;
     }
     Light_Depth(s_Stone, front, back, wall, w, h, s_Depth);
+    // ponytail: not for a far picture behind holes in the back wall
+    s_Sky = !wall && memchr(s_Depth, 0, w * h);
     s_DepthW = w;
     s_DepthH = h;
     s_NewDepth = true;
@@ -635,18 +699,32 @@ static void Fill(Frame* f) {
     }
 }
 
-void RoomLight_Add(void* ot) {
-    static LightPrim prims[2][2]; // for each frame buffer and part
+// the flat glow that the wall torches of NZ0 and NZ1 draw themselves: the
+// candle light takes its place
+static void Halos(bool hide) {
+    for (int i = STAGE_ENTITY_START; i < TOTAL_ENTITY_COUNT; i++) {
+        const Entity* e = &g_Entities[i];
+
+        if (e->entityId == 1 && e->step && (e->flags & FLAG_HAS_PRIMS) &&
+            Light_Find(g_StageId, e->params >> 12)) {
+            Primitive* prim = &g_PrimBuf[e->primIndex];
+            prim->drawMode = (prim->drawMode & ~DRAW_HIDE) |
+                             (hide ? DRAW_HIDE : DRAW_DEFAULT);
+        }
+    }
+}
+
+static bool Add(void* ot) {
+    static LightPrim prims[2][PARTS]; // for each frame buffer and part
     static int id;
     const int buf = g_CurrentBuffer == &g_GpuBuffers[1];
     bool fading = false;
 
-    s_On = false;
     // ST0 shifts the draw offset. A hidden layer keeps its lit picture
     if (!RoomLight_Wanted() || s_Gl < 0 || !(g_Tilemap.flags & LAYER_SHOW) ||
         !g_Tilemap.tileDef || !g_Tilemap.fg || g_StageId == STAGE_ST0 ||
         g_Tilemap.hSize * g_Tilemap.vSize > ROOM_CELLS) {
-        return;
+        return false;
     }
     Load();
     Lights();
@@ -657,22 +735,61 @@ void RoomLight_Add(void* ot) {
         fading |= s_Slot[i].fade > 0;
     }
     if (s_Dark == 0 && !fading) {
-        return;
+        return false;
     }
     Frame* f = &s_Frame[buf];
     Fill(f);
+    f->hero.w = 0;                 // RoomLight_Hero comes after
     f->id = id = id % 0x10000 + 1; // never 0 (no copy) or -1 (the warm-up)
     f->dark = s_Dark;
     f->room = s_Room;
     f->l = (s16)(g_cameraOffsetX - g_Tilemap.scrollX.i.hi);
     f->t = (s16)(g_cameraOffsetY - g_Tilemap.scrollY.i.hi);
     Psyz_GpuRegisterCommandHandler(LIGHT_GP0, LightGp0, NULL);
-    for (int part = 0; part < 2; part++) {
+    // SKY: under the front tiles, which LightFrontTiles may draw at 0x78
+    const int slot[PARTS] = {
+        0x79, 0xC1, MAX(MIN(g_Tilemap.order, 0x78) - 1, 0)};
+    for (int part = 0; part < (s_Sky ? PARTS : PART_SKY); part++) {
         LightPrim* p = &prims[buf][part];
 
         setlen(p, 1);
         p->code[0] = LIGHT_GP0 << 24 | buf << 2 | part;
-        addPrim((OT_TYPE*)ot + (part == PART_APPLY ? 0xC1 : 0x79), p);
+        addPrim((OT_TYPE*)ot + slot[part], p);
     }
-    s_On = true;
+    return true;
+}
+
+void RoomLight_Add(void* ot) {
+    const bool was = s_On;
+
+    s_On = Add(ot);
+    if (s_On || was) {
+        Halos(s_On);
+    }
+}
+
+// RenderEntities, after RoomLight_Add: this frame's picture of Alucard, as it
+// lies in his sprite sheet (w, h, pivot, palette numbers), and its place.
+// ponytail: whatever is drawn over him takes his relief there; a mask of the
+// later sprites if a weapon ever looks wrong
+void RoomLight_Hero(const u8* sprite, int x, int y, bool left) {
+    static const u8* last;
+    static int pose;
+    const int w = sprite[0], h = sprite[1];
+
+    if (!s_On || w > RELIEF_SIZE || h > RELIEF_SIZE) {
+        return;
+    }
+    if (sprite != last) {
+        last = sprite;
+        pose++;
+        Relief_Hero(sprite + 4, w, h, s_Hero[pose & 1]);
+    }
+    Frame* f = &s_Frame[g_CurrentBuffer == &g_GpuBuffers[1]];
+    f->hero.x = x;
+    f->hero.y = y;
+    f->hero.w = w;
+    f->hero.h = h;
+    f->hero.left = left;
+    f->hero.pose = pose;
 }

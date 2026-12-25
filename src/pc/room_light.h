@@ -263,6 +263,8 @@ void RoomLight_Warm(void);   // at the game's start: programs and textures
 bool RoomLight_Front(int order, int flags); // draw the front tiles early
 void RoomLight_Add(void* ot);               // once a frame, before the tiles
 bool RoomLight_On(void);                    // the last frame has the light
+// Alucard's picture of this frame, for his relief by parts; after RoomLight_Add
+void RoomLight_Hero(const unsigned char* sprite, int x, int y, bool left);
 #endif
 
 #endif
