@@ -49,11 +49,11 @@ There are six looks: `classic` (**Classic**, the original), `living` (**Living t
 | `geom` | CRT Geom | A curved CRT tube with round corners. | cgwg, Themaister and DOLLS, GPL-2.0-or-later |
 | `retroarch` | RetroArch | Your own preset, see below. | |
 
-The five built-in ones come from the libretro glsl-shaders project. With a shader on, HD art is drawn at the game's own resolution, so it looks softer. The port menu, the minimap and the other overlays stay sharp. With a shader the GAME OVER letters are the PS1 ones. The licence notices are in `tools/psyz/psyz/src/platform/screen_shaders.h`; the GPL text is in `screen_shaders.GPL-3.txt` next to it.
+The five built-in ones come from the libretro glsl-shaders project. With a shader on, HD art is drawn at the game's own resolution, so it looks softer. With a built-in shader the pick-up banner, the HD portraits and the file select map labels are drawn after it and stay sharp. The port menu, the minimap and the other overlays stay sharp. With a shader the GAME OVER letters are the PS1 ones. The licence notices are in `tools/psyz/psyz/src/platform/screen_shaders.h`; the GPL text is in `screen_shaders.GPL-3.txt` next to it.
 
 `shader_curve` (**CRT Geom curve**) sets how much CRT Geom bends the picture: from 0% (flat) to 200%, 100% by default.
 
-`portraits` (**Portraits**): `auto` (**Auto**, default) shows the HD portraits, and the original PS1 ones while a shader is on; `hd` (**HD**) is always HD; `ps1` (**Original**) is always PS1.
+`portraits` (**Portraits**): `auto` (**Auto**, default) shows the HD portraits, and the original PS1 ones while a RetroArch preset is on; `hd` (**HD**) is always HD; `ps1` (**Original**) is always PS1.
 
 ## RetroArch presets
 

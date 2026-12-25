@@ -86,7 +86,7 @@
   "shader": {"type": "choice", "label": "Shader", "word": 815, "help": "Old screen look. HD art is softer with it.", "help_word": 816, "ini": "shader", "handler": "shader"},
   "shader_page": {"type": "action", "label": "RetroArch shaders", "word": 824, "help": "Shaders folder presets, two at once, and their settings.", "help_word": 825, "handler": "shader_page"},
   "shader_curve": {"type": "number", "label": "CRT Geom curve", "word": 819, "help": "How much CRT Geom bends the picture. 0: flat.", "help_word": 820, "ini": "shader_curve", "step": 10, "format": "< %d%% >"},
-  "portraits": {"type": "choice", "label": "Portraits", "word": 821, "help": "Auto: original PS1 portraits while a shader is on.", "help_word": 822, "ini": "portraits", "handler": "portraits"},
+  "portraits": {"type": "choice", "label": "Portraits", "word": 821, "help": "Auto: PS1 portraits while a RetroArch preset is on.", "help_word": 822, "ini": "portraits", "handler": "portraits"},
   "language": {"type": "custom", "label": "Language", "word": 22, "help": "Game language. Applies at the next start.", "help_word": 319, "ini": "language", "handler": "language"},
   "voice_set": {"type": "custom", "label": "Voice set", "word": 259, "help": "Voice and the matching dialogue script.", "help_word": 320, "ini": "voice", "handler": "voice"},
   "music_source": {"type": "custom", "label": "Music", "word": 228, "help": "Disc music or enhanced music files. Details in README.", "help_word": 321, "ini": "music_source", "handler": "music"},
