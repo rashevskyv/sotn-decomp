@@ -20,6 +20,10 @@ void SaveLight_Piece(
 void SaveLight_Wires(void);
 void SaveLight_Wire(Primitive* p, bool front);
 
+// the light went off after the prims were hidden (the port menu holds the
+// game, so no new set comes): they show again
+void SaveLight_Show(void);
+
 // --- the light, room_light.c ---
 typedef struct {
     float k;      // of the light now, without the fade

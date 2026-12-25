@@ -83,6 +83,10 @@ typedef struct {
 } State;
 
 static Lamp s_Lamp = {.fast = 1};
+static struct {
+    Primitive* prim;
+    int mode;
+} s_Hid[FACES + WIRES];  // of the game's crystal; prim NULL: none
 static Frame s_Frame[2]; // one for each frame buffer
 static int s_Last;       // the buffer queued last
 static u32 s_QueuedAt;   // g_Timer then
@@ -119,6 +123,26 @@ static bool Alive(void) {
 // false: the game draws the crystal itself, as without the light
 static bool Mine(void) { return RoomLight_On() && s_Gl >= 0 && s_Canvas; }
 
+static void Hide(int i, Primitive* p) {
+    if (i < LEN(s_Hid)) {
+        s_Hid[i].prim = p;
+        s_Hid[i].mode = p->drawMode;
+    }
+    p->drawMode = DRAW_HIDE;
+}
+
+void SaveLight_Show(void) {
+    if (!Alive()) { // the prims are not the crystal's any more
+        return;
+    }
+    for (int i = 0; i < LEN(s_Hid); i++) {
+        if (s_Hid[i].prim) {
+            s_Hid[i].prim->drawMode = s_Hid[i].mode;
+            s_Hid[i].prim = NULL;
+        }
+    }
+}
+
 void SaveLight_Begin(int shape, int open, int turn, int y) {
     Lamp* l = &s_Lamp;
     const int speed = l->began ? (turn - l->turn) & 0xFFF : 0;
@@ -139,6 +163,7 @@ void SaveLight_Begin(int shape, int open, int turn, int y) {
     l->turn = turn;
     l->y = y;
     l->count = l->faces = 0;
+    memset(s_Hid, 0, FACES * sizeof(*s_Hid));
 }
 
 static float Clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
@@ -157,7 +182,7 @@ void SaveLight_Piece(
     const int half = !(p->u0 == 0xDB && p->v0 == 0xA8 && p->u1 == 0xBC);
 
     if (l->mine) {
-        p->drawMode = DRAW_HIDE;
+        Hide(MIN(i, FACES - 1), p);
     }
     l->clut[half] = p->clut;
     l->tpage = p->tpage;
@@ -211,11 +236,15 @@ void SaveLight_Piece(
 void SaveLight_Wires(void) {
     s_Lamp.mine = Mine();
     s_Lamp.wires = 0;
+    memset(s_Hid + FACES, 0, WIRES * sizeof(*s_Hid));
 }
 
 void SaveLight_Wire(Primitive* p, bool front) {
     Lamp* l = &s_Lamp;
 
+    if (l->mine) {
+        Hide(FACES + l->wires, p);
+    }
     if (l->wires < WIRES) {
         // .5: the middle of the pixel, the middle of the screen is x 128
         l->wire[l->wires++] = (Wire){
@@ -224,9 +253,6 @@ void SaveLight_Wire(Primitive* p, bool front) {
             .grey = {p->r0 / 255.f, p->r1 / 255.f},
             .front = front,
         };
-    }
-    if (l->mine) {
-        p->drawMode = DRAW_HIDE;
     }
 }
 

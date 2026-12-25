@@ -17,8 +17,8 @@
 #include "glass_light.h"
 #include "glass_light_glsl.h"
 
-extern s32 g_SlideSide;             // 4CE2C.c: -1 none, else a room slide runs
-extern u16 g_TileVram[512 * 512];   // sim_pc.c: VRAM x 512..1023, y 0..511
+extern s32 g_SlideSide;           // 4CE2C.c: -1 none, else a room slide runs
+extern u16 g_TileVram[512 * 512]; // sim_pc.c: VRAM x 512..1023, y 0..511
 
 #define EDGE 1.25f // the beam picture is wider than the beam, to be blurred
 #define SMEAR .25f // how much of the glass one place of the beam mixes
@@ -27,6 +27,7 @@ extern u16 g_TileVram[512 * 512];   // sim_pc.c: VRAM x 512..1023, y 0..511
 #define WINS 7     // of one room at most
 #define BEAM_W 128 // across the beam
 #define BEAM_H 64  // along it
+#define ROWS 24    // of the shade picture in one frame
 enum { GLASS_W = 64, GLASS_H = 160 };               // the largest glass
 enum { ROOM_TILES = 128 * 112, SHADE = 256 * 224 }; // of the 8 x 7 stairs
 enum { UNIT_NOISE = 10, UNIT_PANE = 13, UNIT_BEAM, UNIT_SHADE };
@@ -44,7 +45,12 @@ static const Room s_Rooms[] = {
     {16, 21, 1, 1, TUNE_ROSE, 1, {{80, 48}}},
     {10, 20, 1, 3, TUNE_ROSE, 1, {{96, 224}}},
     {13, 21, 1, 1, TUNE_ROSE, 1, {{96, 80}}},
-    {2, 21, 8, 7, TUNE_GLASS, 7,
+    {2,
+     21,
+     8,
+     7,
+     TUNE_GLASS,
+     7,
      {{352, 1592},
       {496, 1560},
       {752, 1304},
@@ -78,13 +84,13 @@ static struct {
     const Room* room;
     bool inv, cut;
 } s_Next;
-static bool s_Pending;         // s_Next waits for the old light to go out
+static bool s_Pending; // s_Next waits for the old light to go out
 static int s_WasLeft, s_WasTop;
 static u8 s_Stone[ROOM_TILES], s_NextStone[ROOM_TILES];
 static u32 s_FillAt, s_ReadAt; // g_Timer then
-static bool s_Hall;            // the last Fill was in the hall
+static bool s_Hall;            // our light of the hall is on the screen
 static int s_Reads;            // of the glass picture of this room
-static int s_Step;             // the first pictures of a room: one a frame
+static int s_Step;             // the first pictures of a room; 3: all made
 static int s_Gen;              // counts the rooms shown
 static Frame s_Frame[2];       // one for each frame buffer
 
@@ -93,16 +99,16 @@ static u8 s_GlassPx[GLASS_W * GLASS_H * 4], s_BeamPx[BEAM_W * BEAM_H * 4];
 static u8 s_ShadePx[SHADE];
 static int s_GlassW, s_GlassH, s_ShadeW, s_ShadeH;
 static bool s_NewGlass, s_NewBeam, s_NewShade;
-static float s_Half[2];       // of the glass across and along the beam, px
-static float s_BeamSlant[2];  // of s_BeamPx; 0, 0: none
-static float s_ShadeKey[3];   // slant and length of s_ShadePx; 0: none
+static float s_Half[2];      // of the glass across and along the beam, px
+static float s_BeamSlant[2]; // of s_BeamPx; 0, 0: none
+static float s_ShadeKey[3];  // slant and length of s_ShadePx; 0: none
 
 static int s_Gl; // 0: not made yet, 1: made, -1: it failed
 static GLuint s_Program, s_Vao, s_Fbo, s_Out[OUTS];
 static GLuint s_PaneTex, s_BeamTex, s_ShadeTex, s_NoiseTex;
 static GLuint s_RoughFbo, s_RoughTex; // the air of the hall
 static int s_W, s_H;                  // of s_Out
-static int s_UpGen;  // the room whose pictures are on the GPU
+static int s_UpGen;                   // the room whose pictures are on the GPU
 static struct {
     GLint org, size, slant, half, eye, fog, time, gain, dust, wins, hall, win,
         wink;
@@ -264,8 +270,8 @@ static void Glass(void) {
     static u8 pic[sizeof(s_GlassPx)];
     const bool hall = s_Show.room->kind == TUNE_HALL;
 
-    if (s_Reads == 4 || (s_Reads && g_Timer - s_ReadAt < 30) ||
-        !g_Tilemap.fg || !g_Tilemap.tileDef) {
+    if (s_Reads == 4 || (s_Reads && g_Timer - s_ReadAt < 30) || !g_Tilemap.fg ||
+        !g_Tilemap.tileDef) {
         return;
     }
     s_ReadAt = g_Timer;
@@ -289,7 +295,7 @@ static float At(int x, int y, int c) {
 // The beam of a window: x across it (-EDGE..EDGE of the half size), y how far
 // on the way.
 static void Beam(float sx, float sy) {
-    static float lines[BEAM_W * BEAM_H * 3], mixed[BEAM_W * BEAM_H * 3];
+    static float lines[BEAM_H][BEAM_W * 3], mixed[BEAM_H][BEAM_W * 3];
     const int w = s_GlassW, h = s_GlassH;
     float halfA = 1, halfL = 1;
 
@@ -320,7 +326,7 @@ static void Beam(float sx, float sy) {
             const float u = px - i, v = py - j;
 
             for (int c = 0; c < 3; c++) {
-                lines[(x * BEAM_H + a) * 3 + c] =
+                lines[a][x * 3 + c] =
                     (At(i, j, c) * (1 - u) + At(i + 1, j, c) * u) * (1 - v) +
                     (At(i, j + 1, c) * (1 - u) + At(i + 1, j + 1, c) * u) * v;
             }
@@ -328,33 +334,38 @@ static void Beam(float sx, float sy) {
     }
     // the mix of all colours of the glass is nearly white
     float mean[3] = {0, 0, 0}, white[3];
-    for (int i = 0; i < BEAM_W * BEAM_H * 3; i++) {
-        mean[i % 3] += lines[i];
+    for (int a = 0; a < BEAM_H; a++) {
+        for (int i = 0; i < BEAM_W * 3; i++) {
+            mean[i % 3] += lines[a][i];
+        }
     }
     for (int c = 0; c < 3; c++) {
-        white[c] = sqrtf((mean[0] + mean[1] + mean[2]) / 3 /
-                         (mean[c] ? mean[c] : 1));
+        white[c] =
+            sqrtf((mean[0] + mean[1] + mean[2]) / 3 / (mean[c] ? mean[c] : 1));
     }
     // near the window the lower edge of the glass colours the beam, far away
     // its upper part
     float top = 0;
     for (int y = 0; y < BEAM_H; y++) {
-        float weight[BEAM_H], sum = 0;
+        float* row = mixed[y];
+        float sum = 0;
 
+        memset(row, 0, sizeof(mixed[y]));
         for (int a = 0; a < BEAM_H; a++) {
             const float d = ((a + .5f) / 64 - 1 + (y + .5f) / 64) / SMEAR;
+            const float weight = expf(-d * d);
 
-            weight[a] = expf(-d * d);
-            sum += weight[a];
+            if (weight < 1e-3f) {
+                continue; // nothing to see, and the half of the work
+            }
+            sum += weight;
+            for (int i = 0; i < BEAM_W * 3; i++) {
+                row[i] += weight * lines[a][i];
+            }
         }
         for (int x = 0; x < BEAM_W; x++) {
-            float col[3] = {0, 0, 0};
+            float* col = &row[x * 3];
 
-            for (int a = 0; a < BEAM_H; a++) {
-                for (int c = 0; c < 3; c++) {
-                    col[c] += weight[a] * lines[(x * BEAM_H + a) * 3 + c];
-                }
-            }
             for (int c = 0; c < 3; c++) {
                 col[c] *= white[c];
             }
@@ -363,15 +374,16 @@ static void Beam(float sx, float sy) {
                 const float v =
                     fmaxf(0, grey + (col[c] / sum - grey) * 1.3f); // vivid
 
-                mixed[(y * BEAM_W + x) * 3 + c] = v;
+                col[c] = v;
                 top = fmaxf(top, v);
             }
         }
     }
     for (int i = 0; i < BEAM_W * BEAM_H; i++) {
         for (int c = 0; c < 3; c++) {
-            s_BeamPx[i * 4 + c] =
-                (u8)(mixed[i * 3 + c] / (top ? top : 1) * 255 + .5f);
+            s_BeamPx[i * 4 + c] = (u8)(mixed[i / BEAM_W][i % BEAM_W * 3 + c] /
+                                           (top ? top : 1) * 255 +
+                                       .5f);
         }
     }
     s_Half[0] = halfA;
@@ -420,18 +432,22 @@ static u8 Open(float x, float y, float dx, float dy) {
 }
 
 // One texel for 8 x 8 px of the room. Only the cells that a window or its beam
-// of length len can reach get the maths; the hall: all.
-static void Shade(float sx, float sy, float len) {
+// of length len can reach get the maths; the hall: all. The stairs take some
+// 10 ms on the Switch: at most so many rows a call. true: the picture is whole
+static bool Shade(float sx, float sy, float len, int rows) {
+    static float box[WINS][4]; // x0, y0, x1, y1
+    static int next;           // row
     const Room* r = s_Show.room;
-    float box[WINS][4]; // x0, y0, x1, y1
 
-    if (sx == s_ShadeKey[0] && sy == s_ShadeKey[1] && len == s_ShadeKey[2]) {
-        return;
+    if (sx != s_ShadeKey[0] || sy != s_ShadeKey[1] || len != s_ShadeKey[2]) {
+        next = 0;
+    } else if (next == s_ShadeH) {
+        return true;
     }
     s_ShadeKey[0] = sx;
     s_ShadeKey[1] = sy;
     s_ShadeKey[2] = len;
-    for (int i = 0; i < r->n; i++) {
+    for (int i = 0; i < r->n && !next; i++) {
         int w[4];
 
         Window(r, s_Show.inv, i, w);
@@ -454,7 +470,7 @@ static void Shade(float sx, float sy, float len) {
     }
     s_ShadeW = r->w * 32;
     s_ShadeH = r->h * 32;
-    for (int cy = 0; cy < s_ShadeH; cy++) {
+    for (int cy = next; cy < MIN(next + rows, s_ShadeH); cy++) {
         for (int cx = 0; cx < s_ShadeW; cx++) {
             const float x = cx * 8 + 4, y = cy * 8 + 4;
             bool in = r->kind == TUNE_HALL;
@@ -466,7 +482,9 @@ static void Shade(float sx, float sy, float len) {
             s_ShadePx[cy * s_ShadeW + cx] = in ? Open(x, y, -sx, -sy) : 255;
         }
     }
-    s_NewShade = true;
+    next = MIN(next + rows, s_ShadeH);
+    s_NewShade |= next == s_ShadeH;
+    return next == s_ShadeH;
 }
 
 // the windows of the frame: at most SEEN, the nearest to the middle of the view
@@ -521,7 +539,7 @@ void GlassLight_Fill(int buf, const LightTune* tune) {
     const Room* here = Find(&inv);
 
     s_FillAt = g_Timer;
-    s_Hall = here && here->kind == TUNE_HALL;
+    s_Hall = false;
     if (here) {
         g_LightTuneHere[here->kind] += here->n;
     }
@@ -531,7 +549,11 @@ void GlassLight_Fill(int buf, const LightTune* tune) {
         s_Show.room = s_Next.room;
         s_Show.inv = s_Next.inv;
         s_Show.ox = s_Show.oy = 0;
-        s_Show.fade = s_Next.cut && s_Next.room ? FADE : 0;
+        // the hall: our light takes the place of the painted one in one frame
+        s_Show.fade =
+            s_Next.room && (s_Next.cut || s_Next.room->kind == TUNE_HALL)
+                ? FADE
+                : 0;
         memcpy(s_Stone, s_NextStone, sizeof(s_Stone));
         s_Gen++;
         s_Reads = s_Step = 0;
@@ -541,7 +563,9 @@ void GlassLight_Fill(int buf, const LightTune* tune) {
     if (s_Pending) {
         s_Show.fade--;
     } else if (s_Show.room) {
-        s_Show.fade += s_Show.fade < FADE;
+        if (s_Step == 3 || !s_Show.fade) { // it waits for the pictures
+            s_Show.fade += s_Show.fade < FADE;
+        }
         memcpy(s_Show.num, tune->kind[s_Show.room->kind], sizeof(s_Show.num));
         s_Show.power = tune->room[1] * tune->look[2] / 100;
         // not while pending: the tiles are those of the next room
@@ -575,7 +599,16 @@ void GlassLight_Fill(int buf, const LightTune* tune) {
         s_Step = 2;
         return;
     }
-    Shade(sx, sy, len);
+    // after a cut the screen is still black: a late frame there is not seen
+    const bool whole =
+        Shade(sx, sy, len, s_Step == 3 || s_Next.cut ? SHADE : ROWS);
+    if (s_Step == 2) {
+        s_Step += whole;
+        // the entity asks before the next Fill: the painted light goes in the
+        // same frame as ours comes
+        s_Hall = whole && hall;
+        return;
+    }
     f->hall = hall;
     f->ox = s_Show.ox;
     f->oy = s_Show.oy;
@@ -594,6 +627,7 @@ void GlassLight_Fill(int buf, const LightTune* tune) {
     // small, so that float holds it
     f->time = g_Timer % (1 << 18) / 60.f;
     Windows(f, len);
+    s_Hall = hall && f->n;
 }
 
 bool GlassLight_On(void) {
@@ -678,8 +712,7 @@ static bool Setup(void) {
     s_At.wink = glGetUniformLocation(s_Program, "uWinK");
 
     for (int i = 0; i < OUTS; i++) {
-        s_Out[i] =
-            Texture(UNIT_PANE, GL_NEAREST, GL_NEAREST, GL_CLAMP_TO_EDGE);
+        s_Out[i] = Texture(UNIT_PANE, GL_NEAREST, GL_NEAREST, GL_CLAMP_TO_EDGE);
     }
     s_PaneTex = Texture(
         UNIT_PANE, GL_LINEAR_MIPMAP_LINEAR, GL_LINEAR, GL_CLAMP_TO_EDGE);
@@ -717,8 +750,8 @@ static bool Target(GLuint fbo, const GLuint* tex, int n, int w, int h) {
         Bind(UNIT_PANE, tex[i]);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA,
                      GL_UNSIGNED_BYTE, NULL);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i,
-                               GL_TEXTURE_2D, tex[i], 0);
+        glFramebufferTexture2D(
+            GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i, GL_TEXTURE_2D, tex[i], 0);
     }
     return glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
 }

@@ -44,9 +44,9 @@ static struct {
     LightTune tune;
 } s_cache[4]; // a room slide asks for two rooms by turns
 static const char* const s_names[TUNE_WHATS] = {
-    "look",   "room",  "candle", "torch",      "lamp",    "brazier",
-    "tall",   "stick", "triple", "candelabra", "lantern", "crystal",
-    "rose",   "window", "hall"};
+    "look",    "room",    "candle", "torch",  "lamp",
+    "brazier", "tall",    "stick",  "triple", "candelabra",
+    "lantern", "crystal", "rose",   "window", "hall"};
 
 int LightTune_What(const char* name) {
     int i;
@@ -61,17 +61,18 @@ int LightTune_What(const char* name) {
 const char* LightTune_Name(int what) { return s_names[what]; }
 
 int LightTune_Count(int what) {
-    return what == TUNE_ONE                              ? 1
-           : what == TUNE_LOOK || what == TUNE_ROOMVAL ? 3
-                                                       : 5;
+    return what == TUNE_ONE ? 1
+           : what == TUNE_LOOK || what == TUNE_ROOMVAL
+               ? 3
+               : 5;
 }
 
 static short Clamp(int what, int i, long v) {
     int lo = 0, hi = 100;
     if (what == TUNE_ONE) {
         hi = 200;
-    } else if ((what == TUNE_ROOMVAL && i == 1) ||
-               (what == TUNE_LOOK && i == 2)) {
+    } else if (
+        (what == TUNE_ROOMVAL && i == 1) || (what == TUNE_LOOK && i == 2)) {
         hi = 150; // power, all light
     } else if (what >= TUNE_KIND0 && i == 0) {
         hi = 150; // strength
@@ -122,8 +123,8 @@ static void Changed(void) {
 
 static void Remove(int i) {
     s_count--;
-    memmove(&s_entries[i], &s_entries[i + 1],
-            (s_count - i) * sizeof(*s_entries));
+    memmove(
+        &s_entries[i], &s_entries[i + 1], (s_count - i) * sizeof(*s_entries));
 }
 
 static bool Put(u64 key, const long* v, bool base) {
@@ -150,16 +151,16 @@ static bool Put(u64 key, const long* v, bool base) {
 }
 
 // "*", "save", "09" or "09:21,34"
-static bool Scope(const char* s, int* scope, int* left, int* top,
-                  unsigned* stage) {
+static bool Scope(
+    const char* s, int* scope, int* left, int* top, unsigned* stage) {
     int n = 0;
     *stage = *left = *top = 0;
     if (!strcmp(s, "*")) {
         *scope = TUNE_ALL;
     } else if (!strcmp(s, "save")) {
         *scope = TUNE_SAVE;
-    } else if (sscanf(s, "%2x:%d,%d%n", stage, left, top, &n) == 3 && n &&
-               !s[n]) {
+    } else if (
+        sscanf(s, "%2x:%d,%d%n", stage, left, top, &n) == 3 && n && !s[n]) {
         *scope = TUNE_ROOM;
     } else if (sscanf(s, "%2x%n", stage, &n) == 1 && !s[n]) {
         *scope = TUNE_STAGE;
@@ -223,7 +224,8 @@ static void Load(void) {
     for (i = 0; i < g_LightBakedCount; i++) {
         Parse(g_LightBaked[i].text, true);
     }
-    if (!(f = fopen(PATH, "rb"))) {
+    // .tmp alone: the rename of a save failed
+    if (!(f = fopen(PATH, "rb")) && !(f = fopen(PATH ".tmp", "rb"))) {
         return;
     }
     fseek(f, 0, SEEK_END);
@@ -334,8 +336,7 @@ const char* LightTune_SetOne(
                : "too many values";
 }
 
-const short* LightTune_Get(
-    int scope, int stage, int left, int top, int what) {
+const short* LightTune_Get(int scope, int stage, int left, int top, int what) {
     u64 key = Key(scope, stage, left, top, what);
     int i;
     Load();
@@ -351,8 +352,7 @@ const char* LightTune_Set(
                : "too many values";
 }
 
-const short* LightTune_Base(
-    int scope, int stage, int left, int top, int what) {
+const short* LightTune_Base(int scope, int stage, int left, int top, int what) {
     u64 key = Key(scope, stage, left, top, what);
     int i;
     Load();
@@ -414,8 +414,7 @@ static const char* Format(bool changed, int* lines) {
                      high >> 5 & 63);
         }
         if (what == TUNE_ONE) {
-            snprintf(
-                name, sizeof(name), "at:%u,%u", low >> 16, low & 0xFFFF);
+            snprintf(name, sizeof(name), "at:%u,%u", low >> 16, low & 0xFFFF);
         }
         n += sprintf(text + n, "%-8s %-11s", at,
                      what == TUNE_ONE ? name : s_names[what]);
@@ -442,6 +441,7 @@ const char* LightTune_Save(void) {
     Load();
     text = Format(true, &lines);
     if (!lines) {
+        remove(PATH ".tmp");
         remove(PATH);
         return NULL;
     }

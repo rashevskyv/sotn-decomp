@@ -494,11 +494,12 @@ static void DrawApply(const PsyzCanvasPass* pass, void* user) {
     }
     // first: they draw into targets of their own
     float soft = 0;
-    const GLuint glass =
-        f->gem < 0 ? 0 : SaveLight_Cube((int)(f - s_Frame), &soft);
+    const int buf = f == &s_Frame[1];
+    const GLuint glass = f->gem < 0 ? 0 : SaveLight_Cube(buf, &soft);
     GlassLit lit = {0};
+    // the frame of the warm-up (id -1) is not one of s_Frame
     const bool rays =
-        GlassLight_Draw((int)(f - s_Frame), pass->w, pass->h, x, y, &lit);
+        f->id != -1 && GlassLight_Draw(buf, pass->w, pass->h, x, y, &lit);
     Bind(UNIT_RAYS, lit.lit);
     Bind(UNIT_RAYS + 1, lit.air);
     Bind(UNIT_RAYS + 2, lit.sky);
@@ -1105,6 +1106,9 @@ void RoomLight_Add(void* ot) {
     s_OnAt = g_Timer;
     if (s_On || was) {
         Halos(s_On);
+    }
+    if (!s_On && was) {
+        SaveLight_Show();
     }
 }
 
