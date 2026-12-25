@@ -1294,6 +1294,9 @@ extern int g_RoomSlideTime;
 // sotn.ini room_fog = 1 (default): fog and dark beside a room one map cell
 // wide in 16:9 (room_fog.h). 0: the side fill settings act there.
 extern int g_RoomFog;
+// sotn.ini room_light = 1 (default): candle light on the walls, darker
+// between the flames (room_light.h). 0: the picture as before.
+extern int g_RoomLight;
 // sotn.ini elevator_front_ornaments = 1 (default): the gold lattice tiles
 // around the NZ0 elevator shaft draw in front of the elevator, its chain and
 // the player (4CE2C.c). The elevator entity stamps g_ElevatorOrnTimer each

@@ -39,6 +39,7 @@ typedef struct {
 #include "../pc/corridor.h"
 #include "../pc/edge_fill_table.h"
 #include "../pc/room_fog.h"
+#include "../pc/room_light.h"
 #include "../pc/room_stitch.h"
 #include "../pc/wide.h"
 #include <math.h>
@@ -1340,6 +1341,80 @@ static int ElevatorOrnaments(void) {
     return g_ElevatorFront && g_ElevatorOrnTimer &&
            g_Timer - g_ElevatorOrnTimer < 4;
 }
+
+// The front tiles once more into slot 0x78, before the figures: the light
+// keeps the wall picture there (room_light.h). One group a page, its draw mode
+// added last, so it draws first. The next room's cells (ApronPass) are not in.
+static void LightFrontTiles(
+    TilemapRenderer* r, SPRT_16* sp16, u16* fg, s32 startTx, s32 startTy,
+    s32 subX, s32 subY, bool patched, bool ornaments) {
+    u32 used = 0;
+
+    for (s32 pass = -1; pass < 32; pass++) { // -1: which pages
+        if (pass >= 0 && (!(used >> pass & 1) ||
+                          g_GpuUsage.drawModes + 1 + 24 + 2 > MAX_DRAW_MODES)) {
+            continue;
+        }
+        for (s32 i = -WIDE_ROWS; i < N_VERTI_TILES + WIDE_ROWS; i++) {
+            const s32 ty = startTy + i;
+
+            if (ty < 0 || ty >= r->roomTileHeight) {
+                continue;
+            }
+            for (s32 j = -WIDE_COLS; j < N_HORIZ_TILES + WIDE_COLS; j++) {
+                const s32 tx = startTx + j;
+                u16 patch, tile;
+                u8 page;
+
+                if (tx < 0 || tx >= r->roomTileWidth) {
+                    continue;
+                }
+                tile = fg[ty * r->roomTileWidth + tx];
+                if (patched && (patch = Apron_Tile(0, tx, ty)) != 0xFFFF) {
+                    if (patch & APRON_FLIP) {
+                        continue;
+                    }
+                    tile = patch;
+                }
+                if (tile == 0 ||
+                    (ornaments && tile >= 0x59B && tile <= 0x5AF)) {
+                    continue;
+                }
+                page = r->page[tile];
+                if (pass < 0) {
+                    used |= page < 32 ? 1u << page : 0;
+                    continue;
+                }
+                if (page != pass || g_GpuUsage.sp16 >= MAXSPRT16) {
+                    continue;
+                }
+                sp16->clut =
+                    g_ClutIds[(r->clutAlt ? 0x100 : 0) + r->clut[tile]];
+                sp16->x0 = r->x - subX + j * TILE_SIZE;
+                sp16->y0 = r->y - subY + i * TILE_SIZE;
+                sp16->u0 = r->gfx[tile] << 4;
+                sp16->v0 = r->gfx[tile] & 0xF0;
+                setSemiTrans(sp16, false);
+                setShadeTex(sp16, true);
+                *r->sp16 = *sp16;
+                addPrim(r->ot + 0x78, r->sp16);
+                r->sp16++;
+                g_GpuUsage.sp16++;
+            }
+        }
+        if (pass >= 0) {
+            u16 tpage = pass + 8;
+
+            if (r->flags & LAYER_TPAGE_ALT) {
+                tpage += 0x80;
+            }
+            SetDrawMode(r->dr, 0, 0, tpage, &r->rect);
+            AddPrim(&r->ot[0x78], r->dr);
+            r->dr++;
+            g_GpuUsage.drawModes++;
+        }
+    }
+}
 #endif
 
 void RenderTilemap(void) {
@@ -1419,6 +1494,11 @@ void RenderTilemap(void) {
     setSprt16(sp16);
     r->x = g_cameraOffsetX;
     r->y = g_cameraOffsetY;
+#ifdef PLATFORM_PSYZ
+    // before the tiles: its prims draw last in their slots. Not under
+    // hideTimer: the figures of a new room need the light too
+    RoomLight_Add(r->ot);
+#endif
     if (t->hideTimer > 0) {
         t->hideTimer--;
     } else {
@@ -1547,6 +1627,10 @@ void RenderTilemap(void) {
                 g_GpuUsage.drawModes++;
             }
 #ifdef PLATFORM_PSYZ
+            }
+            if (RoomLight_Front(t->order, r->flags)) {
+                LightFrontTiles(r, sp16, t->fg, startTx, startTy, subX, subY,
+                                patched, fgpasses == 2);
             }
             CorridorPass(r, sp16);
             // after the tiles: the last added to a slot draws first

@@ -95,6 +95,8 @@
  "room_slide_time.help": "Duración del deslizamiento.",
  "room_fog": "Niebla lateral",
  "room_fog.help": "Salas estrechas: niebla a los lados.",
+ "room_light": "Luz de velas",
+ "room_light.help": "Las velas alumbran, y entre ellas, sombra.",
  "fullscreen": "Pantalla completa",
  "fullscreen.help": "Ventana o completa. También F11.",
  "menu_fill_screen": "Menú panorámico",

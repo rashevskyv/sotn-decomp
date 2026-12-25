@@ -3,7 +3,7 @@
 // with each shader and gl_finish, plays fixed pad inputs and names each part
 // for the perf log (PerfLog_Bench*). It runs with the player's own features:
 // it changes only the shader, gl_finish, the castle map look, the invincible
-// cheat, room_slide, glitch_ring, room_fog and two castle flags (the
+// cheat, room_slide, glitch_ring, room_fog, room_light and two castle flags (the
 // corridor bosses).
 // They are restored in memory, sotn.ini is locked while it runs, and it ends
 // through the game's own soft reset (title, then file select), so the moved
@@ -17,13 +17,14 @@
 #include "ini_keys.h"
 #include "pc.h"
 #include "room_fog.h"
+#include "room_light.h"
 #include <SDL3/SDL.h>
 
 enum { WALK, MAP, PAUSE, SLASH, SLIDE };
 enum { STAND, RIGHT, LEFT, JUMP, ATTACK, SWING, SELECT, START, ZOOMIN, ZOOMOUT, PANR, PANL };
 
 // the scene sets of a variant (0: all scenes)
-enum { OTHERS = 1, HEAVY = 2, TIMED = 4, FOG = 8 };
+enum { OTHERS = 1, HEAVY = 2, TIMED = 4, FOG = 8, LIGHT = 16 };
 
 // the cell is where the warp arrives: it must stand there with no
 // Cheat_WarpStand (the Switch has none)
@@ -44,7 +45,7 @@ static const struct {
     {"saturn", SLIDE, STAGE_ID_SATURN_15, 1, 13, 44},
     {"map", MAP, 0, 0, 0, 0, OTHERS | HEAVY | TIMED},
     {"prison", WALK, STAGE_ID_SATURN_16, 0, 34, 35},
-    {"marble", WALK, STAGE_NO0, 8, 50, 25, TIMED},
+    {"marble", WALK, STAGE_NO0, 8, 50, 25, TIMED | LIGHT, RoomLight_On},
     {"rain", WALK, STAGE_NO1, 4, 61, 27},
     {"pause", PAUSE},
     // the console log shows stalls on many swings (with the glitch ring)
@@ -56,6 +57,9 @@ static const struct {
     {"save", WALK, STAGE_NO1, 14, 60, 13, TIMED | FOG, RoomFog_On},
     // a wide room with the fog out of its doors
     {"doors", WALK, STAGE_NZ0, 18, 13, 34, TIMED | FOG, RoomFog_DoorsOn},
+    // candle light: 3 candles, then 16
+    {"candles", WALK, STAGE_DAI, 8, 10, 22, TIMED | LIGHT, RoomLight_On},
+    {"candles 16", WALK, STAGE_NO0, 0, 21, 36, TIMED | LIGHT, RoomLight_On},
 };
 
 static const struct {
@@ -63,6 +67,7 @@ static const struct {
     int id, finish, gpu, set;
     int noring; // 1: the glitch ring is off
     int nofog;  // 1: room_fog is off
+    int nolight; // 1: room_light is off
 } variants[] = {
     // the measure of record: no GPU timers, they cost time themselves
     {"off", 0, 1, 0, 0},
@@ -75,6 +80,9 @@ static const struct {
     // what the fog costs
     {"geom", 5, 1, 0, FOG, 0, 1},
     {"geom", 5, 1, 1, FOG, 0, 1},
+    // what the candle light costs
+    {"geom", 5, 1, 0, LIGHT, 0, 0, 1},
+    {"geom", 5, 1, 1, LIGHT, 0, 0, 1},
     // the other shaders in the heaviest scenes
     {"scanlines", 1, 1, 0, OTHERS},
     {"lcd", 2, 1, 0, OTHERS},
@@ -110,7 +118,8 @@ static const char* const costly[] = {
     "minimap_v2", "castle_map", "shader", "scale", "aspect", "music_source",
     "room_reverb", "music_muffle", "rumble", "rumble_texture",
     "debug_audio_haptic", "glass_fx", "hud_liquid_motion", "editor", "rewind",
-    "perf_log", "room_slide", "gl_finish", "log_sync", "room_fog"};
+    "perf_log", "room_slide", "gl_finish", "log_sync", "room_fog",
+    "room_light"};
 
 // a scene with a warp
 static int Warps(int s) {
@@ -136,7 +145,7 @@ static int geom; // --bench-geom: shader geom only, finish 0 in all scenes too
 static int var, scene, seg, t, settled, held, step, steps, done_timer;
 static int stopped, docked;
 static struct {
-    int shader, finish, invincible, items, look, slide, ring, fog;
+    int shader, finish, invincible, items, look, slide, ring, fog, light;
     u8 slogai[2]; // the two castle flags of the corridor bosses
 } old;
 static char path[40], line[48];
@@ -192,7 +201,8 @@ static void Section(const char* what) {
              variants[var].finish, variants[var].gpu,
              variants[var].noring  ? "noring "
              : variants[var].nofog ? "nofog "
-                                   : "",
+             : variants[var].nolight ? "nolight "
+                                     : "",
              scenes[scene].name, what);
     PerfLog_BenchSection(name);
     fprintf(stderr, "[bench] section: %s\n", name);
@@ -239,6 +249,7 @@ static void End(const char* why) {
     g_CastleMapLook = old.look;
     g_RoomSlide = old.slide;
     g_RoomFog = old.fog;
+    g_RoomLight = old.light;
     g_WarpTarget.active = 0; // a stop in a load must not warp the next game
     fprintf(stderr, "[bench] %s, back to the title\n", why ? why : "done");
     Go(QUIT);
@@ -324,12 +335,14 @@ const char* Bench_Start(void) {
     old.slide = g_RoomSlide;
     old.ring = g_GlitchRing;
     old.fog = g_RoomFog;
+    old.light = g_RoomLight;
     old.slogai[0] = g_CastleFlags[SLO_GAI_DEFEATED];
     old.slogai[1] = g_CastleFlags[SLO_GAI_RETREATED];
     g_IniLocked = 1; // no save (the web editor) keeps a test value
     g_Cheat.invincible = 2;
     g_RoomSlide = 1;
     g_RoomFog = 1;
+    g_RoomLight = 1;
     blank = 0;
     g_CastleMapLook = CASTLE_MAP_LIVING;
     n = snprintf(head, sizeof(head),
@@ -551,6 +564,7 @@ int Bench_Pad(u16* pad) {
         PerfLog_BenchGpuTimers(variants[var].gpu);
         g_GlitchRing = variants[var].noring ? 0 : old.ring;
         g_RoomFog = !variants[var].nofog;
+        g_RoomLight = !variants[var].nolight;
         Section(" switch"); // its first frame has the shader compile
         SetVideo(variants[var].id < 0 ? old.shader : variants[var].id,
                  variants[var].finish);
@@ -592,6 +606,7 @@ int Bench_Pad(u16* pad) {
             Log("arrived");
             // a missing picture must not give a good number
             if (scenes[scene].look && !variants[var].nofog &&
+                !variants[var].nolight &&
                 !scenes[scene].look() && !(blank >> scene & 1)) {
                 char note[64];
                 blank |= 1u << scene;

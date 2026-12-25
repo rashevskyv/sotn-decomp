@@ -6,6 +6,7 @@
 #include "../pc/wide.h"
 #define GLASS_GLARE_DRAW
 #include "../pc/glass_glare.h"
+#include "../pc/room_light.h"
 #endif
 
 void func_800EB758(
@@ -200,6 +201,14 @@ void RenderEntities(void) {
             r->index >= STAGE_ENTITY_START &&
             (g_PcEntityHideParams < 0 ||
              entity->params == g_PcEntityHideParams)) {
+            continue;
+        }
+        // the pulsing glow that a brazier of CHI puts in the next slot: the
+        // candle light takes its place
+        if (r->index > STAGE_ENTITY_START && entity->entityId == 0x11 &&
+            entity->params == 1 && entity->zPriority == 0xC0 &&
+            entity[-1].entityId == 1 &&
+            entity[-1].posX.i.hi == entity->posX.i.hi && RoomLight_On()) {
             continue;
         }
 #endif
