@@ -68,7 +68,7 @@
   "ftp_port": {"en":"FTP port","uk":"Порт FTP","hint_en":"Set the FTP server port. If another server already uses it, the game's FTP server does not start.","hint_uk":"Порт сервера FTP. Браузерна збірка не має цього сервера."},
   "minimap": {"en":"Minimap","uk":"Мінікарта","hint_en":"Show explored rooms in a corner minimap during play.","hint_uk":"Показувати відкриті кімнати в куті."},
   "minimap_size": {"en":"Minimap size","uk":"Розмір мінікарти","hint_en":"Minimap size in map cells, width x height.","hint_uk":"Ширина й висота в клітинках.","port":true},
-  "minimap_look": {"en":"Minimap look","uk":"Вигляд мінікарти","hint_en":"What the minimap shows: classic, the map of the game; painted, the rooms of the painted castle map. A program built without the painted map shows the classic one.","hint_uk":"Намальована: кімнати з мальованої карти.","port":true},
+  "minimap_look": {"en":"Minimap look","uk":"Вигляд мінікарти","hint_en":"What the minimap shows: classic, the map of the game; painted, the rooms of the painted castle map. A program built without the painted map shows the classic one.","hint_uk":"Мальована: кімнати з мальованої карти.","port":true},
   "minimap_x": {"en":"Minimap X","uk":"Мінікарта X","hint_en":"Move the minimap from the top right corner. Negative is left.","hint_uk":"Зсув від правого верхнього кута.","step":2},
   "minimap_y": {"en":"Minimap Y","uk":"Мінікарта Y","hint_en":"Move the minimap from the top right corner. Positive is down.","hint_uk":"Зсув від правого верхнього кута.","step":2},
   "minimap_hints": {"en":"Minimap hints","uk":"Підказки на мінікарті","hint_en":"Mark the map hint pins on the minimap.","hint_uk":"Показує позначки підказок на мінікарті."},
