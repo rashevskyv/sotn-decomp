@@ -138,14 +138,19 @@ static void GameLoopCallback(void) {
 }
 
 // The HD files that stay unused, as the settings are now. portraits = auto:
-// the PS1 portraits while a screen shader is on, where HD art is soft. With a
-// shader the PS1 game-over letters too (dra GameOverFillCanvas).
+// the PS1 portraits while a screen shader is on that would make HD art soft.
+// With a shader the PS1 game-over letters too (dra GameOverFillCanvas). The
+// thin HD letters and the portraits are drawn after a built-in shader.
 static void HideHdPictures(void) {
+    static const char* const after[] = {
+        "relic_", "banner_", "portrait_", "menu_alucard", "gothic_"};
     static const char* const names[] = {
         "portrait_", "menu_alucard", "gameover_letters"};
     extern int g_Portraits;
     const bool shader = Psyz_ShaderOn();
-    const int first = g_Portraits == 2 || (!g_Portraits && shader) ? 0 : 2;
+    Psyz_HdTexAfterShader(after, LEN(after));
+    const bool soft = shader && !Psyz_HdTexAfterShaderOn();
+    const int first = g_Portraits == 2 || (!g_Portraits && soft) ? 0 : 2;
     Psyz_HdTexHide(names + first, (shader ? 3 : 2) - first);
 }
 

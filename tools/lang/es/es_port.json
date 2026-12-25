@@ -492,7 +492,7 @@
  "819": "Curva de CRT Geom",
  "820": "Cuánto curva la imagen CRT Geom. 0: plana.",
  "821": "Retratos",
- "822": "Auto: retratos de PS1 si hay un shader.",
+ "822": "Auto: retratos de PS1 con un preset.",
  "823": "Originales",
  "824": "Shaders de RetroArch",
  "825": "Presets de la carpeta shaders, dos a la vez, y sus ajustes.",

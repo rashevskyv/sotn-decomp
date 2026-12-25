@@ -116,7 +116,7 @@
  "shader_page": "Shaders de RetroArch",
  "shader_page.help": "Presets de la carpeta shaders, dos a la vez, y sus ajustes.",
  "portraits": "Retratos",
- "portraits.help": "Auto: retratos de PS1 si hay un shader.",
+ "portraits.help": "Auto: retratos de PS1 con un preset.",
  "language": "Idioma",
  "language.help": "Idioma. Se aplica al reiniciar.",
  "voice_set": "Voces",

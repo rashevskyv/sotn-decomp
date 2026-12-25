@@ -116,7 +116,7 @@
  "shader_page": "Шейдери RetroArch",
  "shader_page.help": "Пресети з теки shaders, можна два разом, і їхні параметри.",
  "portraits": "Портрети",
- "portraits.help": "Авто: із шейдером - оригінальні портрети PS1.",
+ "portraits.help": "Авто: із пресетом RetroArch - портрети PS1.",
  "language": "Мова",
  "language.help": "Мова гри. Діє після перезапуску.",
  "voice_set": "Набір голосів",

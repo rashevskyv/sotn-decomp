@@ -124,7 +124,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `shader_preset2` | string | (empty) | Up to 200 non-space bytes | A second preset that runs on top of shader_preset. Empty: none. |
 | `shader_params` | string | (empty) | Up to 900 non-space bytes | Changed parameters of the presets as ID=value;ID=value. The port menu writes it. |
 | `shader_curve` | int | `100` | 0–200 | How much the CRT Geom shader bends the picture, in percent. 0 is flat. |
-| `portraits` | enum | `auto` | `auto`, `hd`, `ps1` | Character portraits: auto shows the HD ones, and the original PS1 ones while a shader is on. |
+| `portraits` | enum | `auto` | `auto`, `hd`, `ps1` | Character portraits: auto shows the HD ones, and the original PS1 ones while a RetroArch preset is on. |
 | `perf_log` | int | `0` | 0–2 | Write slow frames with their phase times, a summary every 5 seconds and room load times to logs/perf.log (2 MB, then logs/perf.prev.log). 2: also the GPU time of each pass, which costs frame time. The Switch default is 1. |
 | `gl_finish` | int | `1` | 0–1 | Switch only: wait for the GPU (glFinish) before each frame is shown. 0 lets the CPU go on while the GPU draws; it can add input delay. |
 | `music_source` | enum | `original` | `original`, `enhanced` | Play disc audio or use matching MP3 and FLAC tracks from music/ when available. |
