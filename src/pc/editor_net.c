@@ -339,7 +339,8 @@ static void Room(void) {
 }
 
 // native.bin: the planes a Saturn stage draws (g_PcStageNativeLayer).
-// u16 "SN", version 1, layer count; per layer u16 w, h, pages, palettes, then
+// u16 "SN", version 1, layer count; per layer u16 w, h (bit 15: the plane is
+// in game px, not Saturn px), pages, palettes, then
 // the map (w * h u16), the palettes (16 u16 each), the chars (32 KB a page).
 // 0 (the page gets 404) while the game draws the tile tables.
 static int Native(void) {
@@ -354,7 +355,7 @@ static int Native(void) {
     for (i = 0; i < head[2]; i++) {
         l = g_PcStageNativeLayer(i);
         d[0] = l ? l->w : 0;
-        d[1] = l ? l->h : 0;
+        d[1] = l ? l->h | (l->narrow ? 0x8000 : 0) : 0;
         d[2] = l ? l->pages : 0;
         d[3] = l ? l->paletteCount : 0;
         Put(d, sizeof(d));

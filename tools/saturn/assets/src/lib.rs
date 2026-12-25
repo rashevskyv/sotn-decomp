@@ -11,6 +11,7 @@ pub mod lzss;
 pub mod map;
 pub mod map_render;
 pub mod midi;
+pub mod narrow;
 pub mod player;
 pub mod psx_stage;
 pub mod seq;

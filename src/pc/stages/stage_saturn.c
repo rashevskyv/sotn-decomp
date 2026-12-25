@@ -325,10 +325,16 @@ static bool SaturnStageBackdropIsActive(void) {
 #define SATURN_STAGE_PAGE_CHARS                                                \
     (SATURN_STAGE_ATLAS_COLUMNS * SATURN_STAGE_ATLAS_COLUMNS)
 #define SATURN_STAGE_PAGE_BYTES (256 * 256 / 2)
-#define SATURN_STAGE_MAX_LAYER_PAGES 2
+// layer 0 of a narrowed room holds the cells of all its layers
+#define SATURN_STAGE_MAX_LAYER_PAGES 4
 #define SATURN_STAGE_MAX_ROOM_PAGES 4
 #define SATURN_STAGE_PAGE_VRAM_X 0x200
 #define SATURN_STAGE_PAGE_VRAM_W 0x40
+// native_room*_layer*.map.bin, high bits of the height word (the converter's
+// narrow.rs): 256 px per screen, drawn 1:1; cells in layer 0's chars file
+#define SATURN_STAGE_MAP_NARROW 0x8000
+#define SATURN_STAGE_MAP_SHARED 0x4000
+#define SATURN_STAGE_MAP_HEIGHT 0x3FFF
 #define SATURN_STAGE_SATURN_W 320
 #define SATURN_STAGE_TO_SATURN_X(x) ((x) * SATURN_STAGE_SATURN_W / DISP_STAGE_W)
 // Wide view (src/pc/wide.c): the margins past the 256x240 frame. x is in
@@ -357,6 +363,7 @@ typedef struct {
     s32 paletteCount;
     u16 width;
     u16 height;
+    u16 flags; // SATURN_STAGE_MAP_NARROW, SATURN_STAGE_MAP_SHARED
 } SaturnStageNativeLayer;
 
 static SaturnStageNativeLayer s_NativeLayers[SATURN_STAGE_NATIVE_LAYERS];
@@ -387,12 +394,19 @@ static bool SaturnStageLoadNativeLayer(s32 room, s32 layer) {
     s32 entryCount;
 
     length = SaturnStageReadNative(
-        room, layer, NATIVE_CHARS, native->chars, sizeof(native->chars));
-    if (length <= 0 || length % SATURN_STAGE_PAGE_BYTES) {
+        room, layer, NATIVE_MAP, native->map, sizeof(native->map));
+    if (length < 4 || (length & 0x1)) {
         return false;
     }
-    native->pageCount = length / SATURN_STAGE_PAGE_BYTES;
-
+    native->width = native->map[0];
+    native->height = native->map[1] & SATURN_STAGE_MAP_HEIGHT;
+    native->flags = native->map[1] & ~SATURN_STAGE_MAP_HEIGHT;
+    entryCount = native->width * native->height;
+    if (native->width == 0 || native->height == 0 ||
+        entryCount > SATURN_STAGE_NATIVE_MAP_WORDS - 2 ||
+        length < (entryCount + 2) * sizeof(u16)) {
+        return false;
+    }
     length = SaturnStageReadNative(
         room, layer, NATIVE_PAL, native->palettes, sizeof(native->palettes));
     if (length <= 0 || (length & 0x1)) {
@@ -402,6 +416,24 @@ static bool SaturnStageLoadNativeLayer(s32 room, s32 layer) {
     if (native->paletteCount > 16) {
         native->paletteCount = 16;
     }
+    if (native->flags & SATURN_STAGE_MAP_SHARED) {
+        // layer 0 is loaded before the others
+        if (layer == 0) {
+            return false;
+        }
+        native->pageCount = s_NativeLayers[0].pageCount;
+        memcpy(native->characterVisible, s_NativeLayers[0].characterVisible,
+               sizeof(native->characterVisible));
+        return true;
+    }
+
+    length = SaturnStageReadNative(
+        room, layer, NATIVE_CHARS, native->chars, sizeof(native->chars));
+    if (length <= 0 || length % SATURN_STAGE_PAGE_BYTES) {
+        return false;
+    }
+    native->pageCount = length / SATURN_STAGE_PAGE_BYTES;
+
     {
         const u8* pixels = (const u8*)native->chars;
         s32 character;
@@ -427,19 +459,6 @@ static bool SaturnStageLoadNativeLayer(s32 room, s32 layer) {
             }
         }
     }
-    length = SaturnStageReadNative(
-        room, layer, NATIVE_MAP, native->map, sizeof(native->map));
-    if (length < 4 || (length & 0x1)) {
-        return false;
-    }
-    native->width = native->map[0];
-    native->height = native->map[1];
-    entryCount = native->width * native->height;
-    if (native->width == 0 || native->height == 0 ||
-        entryCount > SATURN_STAGE_NATIVE_MAP_WORDS - 2 ||
-        length < (entryCount + 2) * sizeof(u16)) {
-        return false;
-    }
     return true;
 }
 
@@ -462,6 +481,11 @@ static bool SaturnStageLoadNativeRoom(s32 room) {
 
     for (layer = 0; layer < SATURN_STAGE_NATIVE_LAYERS; layer++) {
         native = &s_NativeLayers[layer];
+        if (native->flags & SATURN_STAGE_MAP_SHARED) {
+            memcpy(native->tpages, s_NativeLayers[0].tpages,
+                   sizeof(native->tpages));
+            continue;
+        }
         for (page = 0; page < native->pageCount; page++, vramPage++) {
             if (vramPage >= SATURN_STAGE_MAX_ROOM_PAGES) {
                 return false;
@@ -515,7 +539,8 @@ static void SaturnStageDrawNativeBlock(
     pnd = native->map[2 + mapY * native->width + mapX];
     character = pnd & 0xFFF;
     palette = pnd >> 12;
-    if (palette >= native->paletteCount) {
+    if (palette >= native->paletteCount ||
+        character >= native->pageCount * SATURN_STAGE_PAGE_CHARS) {
         return;
     }
     for (dy = 0; dy < blockHeight && !blockVisible; dy++) {
@@ -532,9 +557,6 @@ static void SaturnStageDrawNativeBlock(
         return;
     }
 
-    if (character >= native->pageCount * SATURN_STAGE_PAGE_CHARS) {
-        return;
-    }
     index = character % SATURN_STAGE_PAGE_CHARS;
     u0 = index % SATURN_STAGE_ATLAS_COLUMNS * SATURN_STAGE_CHAR_SIZE;
     v0 = index / SATURN_STAGE_ATLAS_COLUMNS * SATURN_STAGE_CHAR_SIZE;
@@ -562,11 +584,13 @@ static void SaturnStageDrawNativeBlock(
     AddPrim(&g_CurrentBuffer->ot[order], poly);
 }
 
-// Draws a layer of 8x8 Saturn cells in game px: x is the Saturn x * 256/320.
+// Draws a layer of 8x8 cells in game px. A narrowed layer's x is game px;
+// else it is Saturn px, x * 256/320.
 static void SaturnStageDrawNativeLayer(s32 layer, s32 order, bool wrap) {
     SaturnStageNativeLayer* native = &s_NativeLayers[layer];
     s32 scrollGame = layer == 1 ? 0 : g_Tilemap.scrollX.i.hi;
     s32 vw = DISP_STAGE_W + 2 * WIDE_X;
+    bool narrow = native->flags & SATURN_STAGE_MAP_NARROW;
     s32 scrollX = SATURN_STAGE_TO_SATURN_X(g_Tilemap.scrollX.i.hi);
     s32 scrollY = g_Tilemap.scrollY.i.hi;
     s32 startX;
@@ -614,6 +638,11 @@ static void SaturnStageDrawNativeLayer(s32 layer, s32 order, bool wrap) {
     endY = startY +
            (DISP_STAGE_H + 2 * SATURN_STAGE_WIDE_Y) / SATURN_STAGE_CHAR_SIZE +
            (SATURN_STAGE_WIDE_Y ? 1 : 0);
+    if (narrow) {
+        startX = SaturnStageFloorDiv(
+            scrollGame - WIDE_X, SATURN_STAGE_CHAR_SIZE);
+        endX = startX + vw / SATURN_STAGE_CHAR_SIZE + 1;
+    }
     if (stretchX) {
         startX = 0;
         endX = native->width - 1;
@@ -648,6 +677,9 @@ static void SaturnStageDrawNativeLayer(s32 layer, s32 order, bool wrap) {
                 x1 = ((logicalX + 1) * SATURN_STAGE_CHAR_SIZE - scrollX) * vw /
                          (native->width * SATURN_STAGE_CHAR_SIZE) -
                      WIDE_X;
+            } else if (narrow) {
+                x0 = logicalX * SATURN_STAGE_CHAR_SIZE - scrollGame;
+                x1 = x0 + SATURN_STAGE_CHAR_SIZE;
             } else {
                 // Cell edges on the map in game px (x * 256 / 320, floor),
                 // moved by the camera in whole game px: a cell keeps its
@@ -753,7 +785,9 @@ static const PcNativeLayer* SaturnStageNativePlane(int layer) {
     native = &s_NativeLayers[layer];
     out = (PcNativeLayer){
         .map = &native->map[2],
-        .chars = (const u8*)native->chars,
+        .chars = (const u8*)(native->flags & SATURN_STAGE_MAP_SHARED
+                                 ? s_NativeLayers[0].chars
+                                 : native->chars),
         .palettes = native->palettes,
         .tpages = native->tpages,
         .cluts = native->cluts,
@@ -761,6 +795,7 @@ static const PcNativeLayer* SaturnStageNativePlane(int layer) {
         .h = native->height,
         .pages = native->pageCount,
         .paletteCount = native->paletteCount,
+        .narrow = (native->flags & SATURN_STAGE_MAP_NARROW) != 0,
     };
     return &out;
 }

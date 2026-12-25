@@ -1,0 +1,2 @@
+# the tables of sotn-ultimate, byte for byte (two have CRLF lines)
+*.txt -text

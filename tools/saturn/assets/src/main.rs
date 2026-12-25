@@ -148,6 +148,9 @@ enum MapCommand {
         output_dir: PathBuf,
         #[arg(long, value_enum, default_value_t = PsxScaleModel::Raster)]
         scale_model: PsxScaleModel,
+        /// the PS1 files (the folder with ST/): the Garden's stairs and stones
+        #[arg(long)]
+        ps1: Option<PathBuf>,
     },
     StitchNp3 {
         prg_path: PathBuf,
@@ -649,12 +652,19 @@ fn run(cli: Cli) -> saturn_assets::Result<()> {
             map_path,
             output_dir,
             scale_model,
+            ps1,
         }) => {
             let scale_model = match scale_model {
                 PsxScaleModel::Raster => psx_stage::ScaleModel::Raster,
                 PsxScaleModel::TileGroups => psx_stage::ScaleModel::TileGroups,
             };
-            psx_stage::convert(&prg_path, &map_path, &output_dir, scale_model)?;
+            psx_stage::convert(
+                &prg_path,
+                &map_path,
+                &output_dir,
+                scale_model,
+                ps1.as_deref(),
+            )?;
             println!("converted Stage 15 -> {}", output_dir.display());
         }
         Command::Map(MapCommand::StitchNp3 {

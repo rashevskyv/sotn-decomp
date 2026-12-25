@@ -402,14 +402,16 @@ function tileCanvas(li, v) {
 }
 
 // Saturn stages: the native 8x8 planes the game draws (stage_saturn.c), one
-// canvas per plane in Saturn px (game x = x * 256 / 320). 0 front, 1 sky, 2 back.
+// canvas per plane. scaleX: canvas px to game px (256/320, or 1 for a plane the
+// converter already narrowed). 0 front, 1 sky, 2 back.
 function parseNative(buf) {
   const h = new Uint16Array(buf, 0, 3);
   if (h[0] !== 0x4E53) return null;
   let o = 6;
   const P = [];
   for (let i = 0; i < h[2]; i++) {
-    const [w, ht, pages, pals] = new Uint16Array(buf, o, 4);
+    const [w, hf, pages, pals] = new Uint16Array(buf, o, 4);
+    const ht = hf & 0x7FFF, scaleX = hf & 0x8000 ? 1 : 256 / 320;
     o += 8;
     const map = new Uint16Array(buf, o, w * ht); o += w * ht * 2;
     const pal = new Uint16Array(buf, o, pals * 16); o += pals * 32;
@@ -435,7 +437,7 @@ function parseNative(buf) {
       }
       c.getContext("2d").putImageData(img, 0, 0);
     }
-    P.push({w, h: ht, c});
+    P.push({w, h: ht, c, scaleX});
   }
   return P;
 }
@@ -615,7 +617,7 @@ function drawRoom() {
   // the other one dimmed
   const plane = (n, a) => {
     ctx.globalAlpha = a;
-    ctx.drawImage(n.c, ax * s, ay * s, n.w * 8 * 256 / 320 * zoomR, n.h * 8 * zoomR);
+    ctx.drawImage(n.c, ax * s, ay * s, n.w * 8 * n.scaleX * zoomR, n.h * 8 * zoomR);
     ctx.globalAlpha = 1;
   };
   if (N) { plane(N[layer ? 0 : 2], 0.35); plane(N[layer ? 2 : 0], 1); }

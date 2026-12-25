@@ -79,7 +79,10 @@ def native_bg_note(header, layout):
     if not map_file.is_file():
         return ""
     width, height, *entries = (n for (n,) in iter_unpack("<H", map_file.read_bytes()))
-    chars = prefix.with_suffix(".chars.bin").read_bytes()
+    # bit 14 of the height: the cells are in layer 0's chars file (narrow.rs)
+    shared, height = height & 0x4000, height & 0x3FFF
+    cells = header.parent / f"native_room{layout}_layer0" if shared else prefix
+    chars = cells.with_suffix(".chars.bin").read_bytes()
     palettes = prefix.with_suffix(".pal.bin").stat().st_size // 32
     if not width or not height or len(entries) != width * height:
         raise ValueError(f"{map_file}: invalid Saturn plane size")
