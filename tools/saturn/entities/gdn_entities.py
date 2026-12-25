@@ -71,6 +71,7 @@ def narrow_garden():
         ss.COLUMN_KEEP[tree, img] = face
     ss.PAD_IMAGES.update((tree, i) for i in range(27, 42))
     ss.FRAME_DX[tree, 8, 16] = 2
+    ss.FRAME_DX[tree, 9, 8] = 1  # ours, not the mod's: the eye touched the nose
 
 
 def narrow_prison_decorations(bank):
@@ -87,6 +88,10 @@ def narrow_prison_decorations(bank):
                 continue
             if key[0] == "px":
                 img, y, x = map(int, key[1:])
+                # ours, not the mod's: the corpses (14-19) keep the Saturn's
+                # opaque black between the ribs, which the rip has not
+                if val == ["-"] and img >= 14:
+                    continue
                 src = None if val == ["-"] else (int(val[0]), int(val[1]))
                 ss.PIXEL_FIX.setdefault((bank, img), []).append((y, x, src))
             else:
