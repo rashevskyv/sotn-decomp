@@ -107,10 +107,12 @@ def narrow_prison():
     narrow_prison_decorations(0x060E8F60)
     ss.PAD_BANKS.add(0x060ECB58)  # the Specter
     ss.COLUMN_PICK.add(0x060ECB58)
-    # the sinking block and its floor plate keep their see-through rivet edges
+    # the sinking block and its floor plate keep their see-through rivet edges;
+    # one pixel left, where the narrowed room has their place
     for img, keep in ((0, [0, 1, 2, 4, 5, 6, 7, 8, 10, 11, 12, 14, 15, 16]),
                       (1, [0, 1, 2, 4, 5, 6, 7, 8, 10, 11, 12, 13, 15, 16])):
         ss.COLUMN_KEEP[0x060E900C, img] = keep + [17, 18, 19, 20, 21]
+        ss.PART_DX[0x060E900C, img] = -1
     narrow_breeder(0x060EE2A0)  # the Garden's bank byte for byte
 
 
