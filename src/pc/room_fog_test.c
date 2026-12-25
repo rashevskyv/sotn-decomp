@@ -182,6 +182,19 @@ static int Doors(void) {
             CHECK(puff[i][0] - shape[i][0] >= path.x0 - DOOR_REACH);
             CHECK(puff[i][0] + shape[i][0] <= path.x1 + DOOR_REACH);
         }
+        // no jump of a puff that shows, over its whole life
+        for (int f = 1; f < 60 * 60; f++) {
+            float was[DOOR_PUFFS][4];
+
+            memcpy(was, puff, sizeof(was));
+            RoomFog_DoorPuffs(
+                &path, d + 1, RoomFog_DoorTime(f), &away, puff, shape, box);
+            for (int i = 0; f > 1 && i < DOOR_PUFFS; i++) {
+                CHECK(was[i][3] < .03f || puff[i][3] < .03f ||
+                      (fabsf(puff[i][0] - was[i][0]) <= 3 &&
+                       fabsf(puff[i][1] - was[i][1]) <= 3));
+            }
+        }
     }
     CHECK(strstr(FOG_DOOR_GLSL, "uDen = .25, uAsh = .02;"));
     CHECK(strstr(FOG_DOOR_GLSL, "uPuff[20]") && DOOR_PUFFS == 20);
