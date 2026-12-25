@@ -1,6 +1,6 @@
 use crate::image::{self, Rgba};
 use crate::map::{self, Kind, Manifest, Stream, STAGE_LOAD_ADDRESS};
-use crate::{sprite, stage};
+use crate::{narrow, sprite, stage};
 use crate::{Error, Result};
 use serde::Serialize;
 use serde_json::json;
@@ -329,12 +329,11 @@ pub fn render_layer_raster_phase(
     )
 }
 
-fn render_decoded_layer(
+/// A layer as the Saturn draws it: 320 px per screen.
+fn decode_saturn_layer(
     chars: &[u8],
     palette: &[u8],
     tilemap: &[u8],
-    scale_model: ScaleModel,
-    discarded_column: usize,
     label: &str,
 ) -> Result<Raster> {
     let width = be_u16(&tilemap, 0, "tilemap width")? as usize;
@@ -381,6 +380,18 @@ fn render_decoded_layer(
             }
         }
     }
+    Ok(source)
+}
+
+fn render_decoded_layer(
+    chars: &[u8],
+    palette: &[u8],
+    tilemap: &[u8],
+    scale_model: ScaleModel,
+    discarded_column: usize,
+    label: &str,
+) -> Result<Raster> {
+    let source = decode_saturn_layer(chars, palette, tilemap, label)?;
 
     let output_width = source.width * 4 / 5;
     let mut output = Raster {
@@ -521,7 +532,7 @@ fn rgb(colour: u16) -> [u8; 3] {
     ]
 }
 
-fn colour_distance(a: u16, b: u16) -> u32 {
+pub(crate) fn colour_distance(a: u16, b: u16) -> u32 {
     let a = rgb(a);
     let b = rgb(b);
     a.iter()
@@ -821,6 +832,30 @@ fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
     Ok(())
 }
 
+fn blank_native_layer() -> DecodedLayer {
+    let mut map = vec![0; 4 + 40 * 32 * 2];
+    map[0..2].copy_from_slice(&40u16.to_be_bytes());
+    map[2..4].copy_from_slice(&32u16.to_be_bytes());
+    DecodedLayer {
+        characters: vec![0; 32],
+        palette: vec![0; 32],
+        tilemap: map,
+    }
+}
+
+fn decode_native_layer(
+    manifest: &Manifest,
+    map_data: &[u8],
+    room: usize,
+    layer: usize,
+) -> Result<DecodedLayer> {
+    Ok(DecodedLayer {
+        characters: decode_stream(map_data, stream(manifest, room, layer, Kind::Characters)?)?,
+        palette: decode_stream(map_data, stream(manifest, room, layer, Kind::Palette)?)?,
+        tilemap: decode_stream(map_data, stream(manifest, room, layer, Kind::Tilemap)?)?,
+    })
+}
+
 fn write_native_layer(
     manifest: &Manifest,
     map_data: &[u8],
@@ -828,19 +863,8 @@ fn write_native_layer(
     room: usize,
     layer: usize,
 ) -> Result<()> {
-    let characters = decode_stream(map_data, stream(manifest, room, layer, Kind::Characters)?)?;
-    let palettes = decode_stream(map_data, stream(manifest, room, layer, Kind::Palette)?)?;
-    let tilemap = decode_stream(map_data, stream(manifest, room, layer, Kind::Tilemap)?)?;
-    write_native_decoded_layer(
-        output,
-        room,
-        layer,
-        &DecodedLayer {
-            characters,
-            palette: palettes,
-            tilemap,
-        },
-    )
+    let decoded = decode_native_layer(manifest, map_data, room, layer)?;
+    write_native_decoded_layer(output, room, layer, &decoded)
 }
 
 fn write_native_decoded_layer(
@@ -849,16 +873,69 @@ fn write_native_decoded_layer(
     layer: usize,
     decoded: &DecodedLayer,
 ) -> Result<()> {
-    let characters = &decoded.characters;
-    let palettes = &decoded.palette;
-    let tilemap = &decoded.tilemap;
-    let psx_palettes = native_psx_palettes(palettes);
+    let mut store = CellStore::default();
+    let map = encode_native_layer(decoded, &mut store)?;
+    if store.len() > 0x1000 {
+        return Err(Error::Format(format!(
+            "room {room} layer {layer} uses more than 4096 unique characters"
+        )));
+    }
+    write_native_files(
+        output,
+        room,
+        layer,
+        &store.atlas,
+        &native_psx_palettes(&decoded.palette),
+        &map,
+    )?;
+    write_native_preview(
+        output,
+        room,
+        layer,
+        &store.atlas,
+        &native_psx_palettes(&decoded.palette),
+        &map,
+    )
+}
 
+/// Unique 8x8 cells of native layers, in VRAM pages of 31x31.
+#[derive(Default)]
+struct CellStore {
+    slots: HashMap<[u8; 32], usize>,
+    atlas: Vec<u8>,
+}
+
+impl CellStore {
+    fn len(&self) -> usize {
+        self.slots.len()
+    }
+
+    /// `baked`: 4 bpp, the first pixel in the low nibble (PSX)
+    fn intern(&mut self, baked: [u8; 32]) -> usize {
+        let next_slot = self.slots.len();
+        let slot = *self.slots.entry(baked).or_insert(next_slot);
+        if slot == next_slot {
+            let page = slot / NATIVE_PAGE_CHARACTERS;
+            let index = slot % NATIVE_PAGE_CHARACTERS;
+            self.atlas.resize((page + 1) * NATIVE_PAGE_BYTES, 0);
+            for y in 0..8 {
+                let row = (index / NATIVE_ATLAS_COLUMNS) * 8 + y;
+                let destination =
+                    page * NATIVE_PAGE_BYTES + row * 128 + (index % NATIVE_ATLAS_COLUMNS) * 4;
+                self.atlas[destination..destination + 4].copy_from_slice(&baked[y * 4..y * 4 + 4]);
+            }
+        }
+        slot
+    }
+}
+
+/// A Saturn layer's cells into `store`, flips baked in; returns its map file.
+fn encode_native_layer(decoded: &DecodedLayer, store: &mut CellStore) -> Result<Vec<u8>> {
+    let characters = &decoded.characters;
+    let tilemap = &decoded.tilemap;
     let width = be_u16(&tilemap, 0, "native tilemap width")?;
     let height = be_u16(&tilemap, 2, "native tilemap height")?;
 
-    let mut slots: HashMap<[u8; 32], usize> = HashMap::new();
-    let mut atlas = Vec::new();
     let mut psx_tilemap = Vec::with_capacity(tilemap.len());
     psx_tilemap.extend_from_slice(&width.to_le_bytes());
     psx_tilemap.extend_from_slice(&height.to_le_bytes());
@@ -880,32 +957,40 @@ fn write_native_decoded_layer(
                 baked[y * 4 + x / 2] |= if x & 1 == 0 { pixel } else { pixel << 4 };
             }
         }
-        let next_slot = slots.len();
-        let slot = *slots.entry(baked).or_insert(next_slot);
-        if slot > 0x0FFF {
-            return Err(Error::Format(format!(
-                "room {room} layer {layer} uses more than 4096 unique characters"
-            )));
-        }
-        if slot == next_slot {
-            let page = slot / NATIVE_PAGE_CHARACTERS;
-            let index = slot % NATIVE_PAGE_CHARACTERS;
-            atlas.resize((page + 1) * NATIVE_PAGE_BYTES, 0);
-            for y in 0..8 {
-                let row = (index / NATIVE_ATLAS_COLUMNS) * 8 + y;
-                let destination =
-                    page * NATIVE_PAGE_BYTES + row * 128 + (index % NATIVE_ATLAS_COLUMNS) * 4;
-                atlas[destination..destination + 4].copy_from_slice(&baked[y * 4..y * 4 + 4]);
-            }
-        }
+        let slot = store.intern(baked);
         let renumbered = (entry & 0xF000) | slot as u16;
         psx_tilemap.extend_from_slice(&renumbered.to_le_bytes());
     }
+    Ok(psx_tilemap)
+}
 
+fn write_native_files(
+    output: &Path,
+    room: usize,
+    layer: usize,
+    chars: &[u8],
+    psx_palettes: &[u8],
+    psx_tilemap: &[u8],
+) -> Result<()> {
     let stem = format!("native_room{room}_layer{layer}");
-    std::fs::write(output.join(format!("{stem}.chars.bin")), &atlas)?;
-    std::fs::write(output.join(format!("{stem}.pal.bin")), &psx_palettes)?;
-    std::fs::write(output.join(format!("{stem}.map.bin")), &psx_tilemap)?;
+    std::fs::write(output.join(format!("{stem}.chars.bin")), chars)?;
+    std::fs::write(output.join(format!("{stem}.pal.bin")), psx_palettes)?;
+    std::fs::write(output.join(format!("{stem}.map.bin")), psx_tilemap)?;
+    Ok(())
+}
+
+fn write_native_preview(
+    output: &Path,
+    room: usize,
+    layer: usize,
+    atlas: &[u8],
+    psx_palettes: &[u8],
+    psx_tilemap: &[u8],
+) -> Result<()> {
+    let width = u16::from_le_bytes([psx_tilemap[0], psx_tilemap[1]]);
+    let height = u16::from_le_bytes([psx_tilemap[2], psx_tilemap[3]])
+        & !(narrow::NARROW | narrow::SHARED_CELLS);
+    let stem = format!("native_room{room}_layer{layer}");
 
     let mut preview = Rgba::new(width as u32 * 8, height as u32 * 8, [0, 0, 0, 0]);
     for cell_y in 0..height as usize {
@@ -949,6 +1034,79 @@ fn write_native_decoded_layer(
     }
     image::write_rgba(&output.join(format!("{stem}.preview.png")), &preview)?;
     Ok(())
+}
+
+/// Layers 0 and 2 of a room narrowed to 256 px per screen with the area's
+/// tables, to be drawn 1:1. All three layers keep their cells in layer 0's
+/// chars file. None, with a line saying why, when the room does not fit.
+fn write_narrow_room(
+    manifest: &Manifest,
+    map_data: &[u8],
+    output: &Path,
+    stem: &str,
+    room: usize,
+    sky: Option<&DecodedLayer>,
+) -> Result<bool> {
+    let mut store = CellStore::default();
+    let mut layers = Vec::new();
+    let mut recoloured = 0;
+    for layer in [0usize, 2] {
+        let characters = decode_stream(map_data, stream(manifest, room, layer, Kind::Characters)?)?;
+        let palette = decode_stream(map_data, stream(manifest, room, layer, Kind::Palette)?)?;
+        let tilemap = decode_stream(map_data, stream(manifest, room, layer, Kind::Tilemap)?)?;
+        let label = format!("room {room} layer {layer}");
+        let source = decode_saturn_layer(&characters, &palette, &tilemap, &label)?;
+        let narrowed = narrow::narrow(&source, stem, room, layer)?;
+        let Some(packed) = narrow::pack(&narrowed) else {
+            println!("room {room}: layer {layer} needs more than 16 palettes; kept at 320 px");
+            return Ok(false);
+        };
+        recoloured += packed.recoloured;
+        let mut map = Vec::new();
+        map.extend_from_slice(&((narrowed.width / 8) as u16).to_le_bytes());
+        let flags = narrow::NARROW | if layer == 0 { 0 } else { narrow::SHARED_CELLS };
+        map.extend_from_slice(&((narrowed.height / 8) as u16 | flags).to_le_bytes());
+        for (cell, bank) in packed.cells {
+            // the limit below keeps every number that is written in 12 bits
+            let slot = store.intern(cell);
+            map.extend_from_slice(&((bank << 12) as u16 | (slot & 0xFFF) as u16).to_le_bytes());
+        }
+        layers.push((layer, packed.palettes, map));
+    }
+    let blank;
+    let sky = match sky {
+        Some(sky) => sky,
+        None => {
+            blank = blank_native_layer();
+            &blank
+        }
+    };
+    let mut map = encode_native_layer(sky, &mut store)?;
+    map[3] |= (narrow::SHARED_CELLS >> 8) as u8;
+    layers.push((1, native_psx_palettes(&sky.palette), map));
+    if store.len() > narrow::ROOM_CELLS {
+        println!(
+            "room {room}: {} cells, {} fit; kept at 320 px",
+            store.len(),
+            narrow::ROOM_CELLS
+        );
+        return Ok(false);
+    }
+    for (layer, palettes, map) in &layers {
+        // a chars file must not be empty (the preload thread reads all three)
+        let chars: &[u8] = if *layer == 0 { &store.atlas } else { b"L0\0\0" };
+        write_native_files(output, room, *layer, chars, palettes, map)?;
+        write_native_preview(output, room, *layer, &store.atlas, palettes, map)?;
+    }
+    println!(
+        "room {room}: 256 px, {} cells in {} pages, palettes {}/{}/{}, {recoloured} pixels recoloured",
+        store.len(),
+        store.len().div_ceil(NATIVE_PAGE_CHARACTERS),
+        layers[0].1.len() / 32,
+        layers[2].1.len() / 32,
+        layers[1].1.len() / 32,
+    );
+    Ok(true)
 }
 
 fn psx_palettes(palettes: &[u8], clear_high_bit: bool) -> Vec<u8> {
@@ -1469,17 +1627,18 @@ pub fn convert(
     packed.palette_ids.insert(vec![0; 16], 0);
     packed.tiledefs.push((0, 0, 0, 0));
     packed.tiledef_ids.insert((0, 0, 0, 0), 0);
-    let blank_native = DecodedLayer {
-        characters: vec![0; 32],
-        palette: vec![0; 32],
-        tilemap: {
-            let mut map = vec![0; 4 + 40 * 32 * 2];
-            map[0..2].copy_from_slice(&40u16.to_be_bytes());
-            map[2..4].copy_from_slice(&32u16.to_be_bytes());
-            map
-        },
-    };
+    let blank_native = blank_native_layer();
     for room in 0..bounds.len() {
+        if narrow::has_tables(&stem) {
+            let sky = if stream(&manifest, room, 1, Kind::Characters).is_ok() {
+                Some(decode_native_layer(&manifest, &map_data, room, 1)?)
+            } else {
+                None
+            };
+            if write_narrow_room(&manifest, &map_data, output, &stem, room, sky.as_ref())? {
+                continue;
+            }
+        }
         for layer in 0..3 {
             if layer == 1 && stream(&manifest, room, layer, Kind::Characters).is_err() {
                 write_native_decoded_layer(output, room, layer, &blank_native)?;

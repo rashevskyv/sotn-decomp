@@ -3,7 +3,9 @@ if(NOT SATURN_STAGE_CARGO_BIN)
     message(FATAL_ERROR "cargo is required to convert the Saturn stages")
 endif()
 file(GLOB_RECURSE SATURN_STAGE_CONVERTER_SOURCES CONFIGURE_DEPENDS
-    "${CMAKE_SOURCE_DIR}/tools/saturn/assets/src/*.rs")
+    "${CMAKE_SOURCE_DIR}/tools/saturn/assets/src/*.rs"
+    # compiled into the converter (include_str!)
+    "${CMAKE_SOURCE_DIR}/tools/saturn/assets/tables/*.txt")
 set(SATURN_STAGE_SCALE_MODEL "raster" CACHE STRING
     "Saturn stage horizontal conversion model (raster or tile-groups)")
 set_property(CACHE SATURN_STAGE_SCALE_MODEL PROPERTY STRINGS raster tile-groups)

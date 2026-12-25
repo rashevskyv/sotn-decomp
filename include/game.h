@@ -2821,8 +2821,9 @@ typedef struct {
     const u16* palettes; // 16 colours each, colour 0 is transparent
     const u16* tpages;   // VRAM page of each chars page
     const u16* cluts;    // clut id of each palette
-    u16 w, h;            // cells; a cell is 8x8 Saturn px, game x = x*256/320
+    u16 w, h;            // cells of 8x8 px; game x = x*256/320 unless narrow
     u16 pages, paletteCount;
+    u16 narrow; // 1: already 256 px per screen, game x = x
 } PcNativeLayer;
 extern const PcNativeLayer* (*g_PcStageNativeLayer)(int layer);
 // The Server layer inspector (editor_net.c, GET /layers): a set bit hides a
