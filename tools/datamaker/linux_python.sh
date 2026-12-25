@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # linux_python.sh STAGE_DIR: STAGE_DIR/es-python + es-python-lib/, a private copy of
-# this build machine's Python 3, Pillow and PyYAML (Debian/Ubuntu packages) with
+# this build machine's Python 3, Pillow, PyYAML and NumPy (Debian/Ubuntu packages) with
 # the shared libraries they need, so the player needs no Python.
 set -euo pipefail
 
 PATH="$PATH:/usr/sbin:/sbin" # ldconfig
 STAGE="$1"
 D="$STAGE/es-python-lib"
-if ! command -v dpkg >/dev/null || ! /usr/bin/python3 -c 'import yaml, PIL.features as f; assert f.check("raqm")' 2>/dev/null; then
-    echo "ERROR: es-python needs Debian/Ubuntu with python3-pil, python3-yaml and libraqm0 (apt install python3-pil python3-yaml libraqm0)" >&2
+if ! command -v dpkg >/dev/null || ! /usr/bin/python3 -c 'import yaml, numpy, PIL.features as f; assert f.check("raqm")' 2>/dev/null; then
+    echo "ERROR: es-python needs Debian/Ubuntu with python3-pil, python3-yaml, python3-numpy and libraqm0 (apt install python3-pil python3-yaml python3-numpy libraqm0)" >&2
     exit 1
 fi
 VER="$(/usr/bin/python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
@@ -23,6 +23,8 @@ tar -C "/usr/lib/python$VER" -h --exclude=__pycache__ --exclude=test --exclude=i
     --exclude='_gdbm*' --exclude='_sqlite3*' --exclude='_ssl*' --exclude='_hashlib*' \
     -cf - . | tar -C "$D/lib/python$VER" -xf -
 tar -C "$DIST" -h --exclude=__pycache__ --exclude='*tk*' -cf - PIL yaml |
+    tar -C "$D/lib/python3/dist-packages" -xf -
+tar -C "$DIST" -h --exclude=__pycache__ --exclude=tests --exclude=f2py --exclude=include -cf - numpy |
     tar -C "$D/lib/python3/dist-packages" -xf -
 
 # Use neutral example paths and a documentation-only IP in the bundled docstrings.
@@ -40,7 +42,7 @@ extra="$(ldconfig -p | sed -n 's/.*\(libraqm\.so\.0\|libfribidi\.so\.0\) (libc6,
 libs="$( { { echo "$D/bin/python3"; find "$D/lib" -name '*.so'; printf '%s\n' $extra; } |
     xargs ldd | sed -n 's/.*=> \(\/[^ ]*\).*/\1/p'; printf '%s\n' $extra; } | sort -u |
     grep -vE '/(libc|libm|libpthread|libdl|librt|libutil|libgcc_s|ld-linux-x86-64)\.so' )"
-packages="python$VER python3-pil python3-yaml"
+packages="python$VER python3-pil python3-yaml python3-numpy"
 for lib in $libs; do
     cp -L "$lib" "$D/lib/$(basename "$lib")"
     real="$(realpath "$lib")"
@@ -60,5 +62,7 @@ EOF
 chmod 755 "$STAGE/es-python" "$D/bin/python3"
 "$STAGE/es-python" -c 'import sys, yaml, PIL.Image, PIL.ImageFont, PIL.features
 assert PIL.features.check("raqm"), "no raqm"
+import lzma, numpy
+numpy.random.default_rng(1).random(3)
 bad = [p for p in sys.path if p.startswith("/usr/")]
 assert not bad, bad'

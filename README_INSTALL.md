@@ -15,6 +15,10 @@ If you do not want to compile from source, download your platform archive and **
 - **Nintendo Switch 1:** `sotn-0.8.265-switch1.zip` -> put `sotn-0.8.265-switch1.nro` in `/switch/sotn-native/` on the SD card, run Data Maker (SD card or FTP), and launch from hbmenu in full RAM mode (hold `R` while you open a game).
 - **Nintendo Switch 2:** `sotn-0.8.265-switch2.zip` -> put `sotn-0.8.265-switch2.nro` in `/switch/sotn-native/` next to the Data Maker output; do not mix Switch 1 and Switch 2 binaries.
 
+Data Maker of the current source also downloads HD pictures and draws the pictures of the painted castle map.
+The default HD pack is English. For Ukrainian or Spanish pictures, choose that pack in Data Maker ([HD pictures](docs/DATAMAKER.md#hd-pictures)).
+Release 0.8.265 is older than this: its programs hold all HD packs inside, and its Data Maker needs voice manifest files.
+
 The sections below cover **building from source** as well as shared post-install setup.
 
 ## 1. What you need
@@ -142,7 +146,7 @@ C:\Games\sotn-native\
 ```
 
 Copy the entire `data/` folder. The game uses `data/BIN/F_TITLE0.BIN` to check it at startup.
-Keep `data/SD/XA_STR1` for music from the disc. The HD packs are embedded in the program.
+Keep `data/SD/XA_STR1` for music from the disc. A build from source holds the HD packs inside the program.
 
 ## 4. Nintendo Switch
 
@@ -177,7 +181,7 @@ Source builds produce `sotn.nro`; release archives provide `sotn-0.8.265-switch1
 ```
 
 Keep the install folder writable. The game can use `data/SD/XA_STR1` or `data/SD/XA_STR1.`.
-The NRO contains the HD packs. Copy the output from your build to keep its Saturn room files, if enabled.
+An NRO built from source contains the HD packs. Copy the output from your build to keep its Saturn room files, if enabled.
 The SD folder is about 684 MB with the PlayStation Portable and Sega Saturn files, before optional music and voice. Each memory card folder (`bu00/` and `bu10/`) reads up to 15 files, and games saved with cheats active use separate `C`-marked slots.
 
 1. Put the SD card in the console and start Atmosphère.
@@ -194,14 +198,16 @@ Put the files in `music\` next to `sotn.exe`, or in `/switch/sotn-native/music/`
 Restart the game, then pick **Language and sound → Music → Enhanced**.
 File names, formats, the list of tracks and the helper script are in [README: Music files](README.md#music-files).
 
-**Voice (`voice/jp/`, `voice/psp/`).** These are clips `<ID>.pcm` (raw signed 16-bit, mono, 37800 Hz) for the **Japanese** and PlayStation Portable **English** voice sets. `build.py` (with an uncompressed ISO and `ffmpeg`) or **Data Maker** (`.iso` or `.cso` of `ULES-00841`, `ULUS-10277`, or `ULKS-46155`) makes them when you provide `manifest_voice_jp.json` and `manifest_voice_pspen.json`. Those manifests are not in the repository; without a clip, the game plays the PlayStation 1 English voice.
+**Voice (`voice/jp/`, `voice/psp/`).** These are clips `<ID>.pcm` (raw signed 16-bit, mono, 37800 Hz) for the **Japanese** and PlayStation Portable **English** voice sets. **Data Maker** makes them from `ULES-00841`, `ULUS-10277`, or `ULKS-46155`; its voice lists are built in. `build.py` (with an uncompressed ISO and `ffmpeg`) needs `manifest_voice_jp.json` and `manifest_voice_pspen.json` in `games/`. Without a clip, the game plays the PlayStation 1 English voice.
 For Windows, copy the generated `voice/` folder next to `sotn.exe`. Look in `out/pc/` or `out/sd/switch/sotn-native/`.
 The Switch build includes that folder when the clips are available.
 
 ## 6. HD texture packs, title menu art, and language
 
-The HD pictures are part of this repository: `tools/lang/textures/{uk,en,common}` (PNG and packed `.hdt`).
-The build embeds them in the PC program and in the Switch NRO.
+The HD pictures are part of this repository: `tools/lang/textures/{uk,en,es,common}` (PNG and packed `.hdt`).
+A build from source embeds all of them in the PC program and in the Switch NRO.
+A release build (`-DSOTN_PUBLIC_BUILD=ON`) embeds only `common`. Data Maker writes the language packs to `data/HD/<language>/`.
+The game reads each language pack from inside the program first, then from `data/HD/<language>/`.
 
 - `uk/` pictures show with the Ukrainian language, `en/` with English and Spanish. `common/` pictures show with all languages.
 - Switch to the original pictures with `hd_textures = 0` in `sotn.ini` or **Display → HD textures** in the port menu. Restart the game.
@@ -257,7 +263,7 @@ The first line shows the version. Send both files with a bug report. Do not send
 | Build is very slow | The clone is on a Windows drive. Clone inside WSL (`~/`). |
 | No disc music on Windows | `data\SD\XA_STR1` is missing. Repeat the staging step in WSL. If an old `sotn-xa.cue` still points to the dotted name, remove that cue so Windows can create a new one. |
 | The window does not open | Update the video driver (OpenGL 3.3). Read `sotn.log`. |
-| No HD pictures | Set `hd_textures = 1` and restart the game. Look for `[hd]` lines in `sotn.log`. |
+| No HD pictures | Set `hd_textures = 1` and restart the game. With a release build, check `data/HD/<language>/` for your game language. If it is missing, run Data Maker again with that pack. Look for `[hd]` lines in `sotn.log`. |
 | Game closes at `Esc` | `Esc` quits the game in a window. Use `F11` for fullscreen. |
 | Language did not change | It needs a restart. If **Spanish** stays English, check that `lang/es/` is next to the program. |
 | Linux: no PlayStation 1 music or voices | Launch the standalone binary with `./sotn --disk sotn-xa.cue --ini sotn.ini`. |

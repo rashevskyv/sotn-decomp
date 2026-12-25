@@ -93,8 +93,8 @@ echo "==> Spanish: sotn-assets.exe, spanish.zip and es-python.exe"
 bash "$REPO_ROOT/tools/datamaker/spanish_bundle.sh" "$STAGE_DIR/spanish.zip"
 # PyInstaller cannot cross-compile: it runs in the Windows Python of this PC (WSL interop)
 WINPYTHON="${WINPYTHON:-python.exe}"
-if ! "$WINPYTHON" -c 'import PyInstaller, PIL, yaml' >/dev/null 2>&1; then
-    echo "ERROR: es-python.exe needs a Windows Python with PyInstaller, Pillow and PyYAML (set WINPYTHON)" >&2
+if ! "$WINPYTHON" -c 'import PyInstaller, PIL, yaml, numpy' >/dev/null 2>&1; then
+    echo "ERROR: es-python.exe needs a Windows Python with PyInstaller, Pillow, PyYAML and NumPy (set WINPYTHON)" >&2
     exit 1
 fi
 WIN_TEMP="$(wslpath "$("$WINPYTHON" -c 'import tempfile; print(tempfile.gettempdir())' | tr -d '\r')")"
@@ -104,7 +104,7 @@ cp "$REPO_ROOT/tools/datamaker/es_python.py" "$PYI_DIR/"
 (
     cd "$PYI_DIR"
     "$WINPYTHON" -m PyInstaller --onefile --console --name es-python --python-option "X utf8" \
-        --exclude-module numpy --exclude-module tkinter --exclude-module _ssl \
+        --exclude-module tkinter --exclude-module _ssl \
         --distpath dist --workpath work --specpath . --log-level WARN es_python.py
 )
 cp "$PYI_DIR/dist/es-python.exe" "$STAGE_DIR/es-python.exe"
@@ -129,7 +129,7 @@ import importlib.metadata as md, os, shutil, sys
 
 out = sys.argv[1]
 shutil.copy(os.path.join(sys.base_prefix, "LICENSE.txt"), os.path.join(out, "Python.txt"))
-for name in ("pillow", "PyYAML", "pyinstaller"):
+for name in ("pillow", "PyYAML", "numpy", "pyinstaller"):
     found = [f for f in md.files(name) if os.path.basename(str(f)).upper().startswith(("LICENSE", "COPYING"))]
     assert found, "no licence file for " + name
     with open(os.path.join(out, name + ".txt"), "wb") as o:

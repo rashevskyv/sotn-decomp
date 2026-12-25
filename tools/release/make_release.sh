@@ -37,7 +37,7 @@ for file in "$SOTN_ICON" "$SOTN_NRO_ICON" "$SOTN_LANG_MEDIA/ps1vram_uk.bin" \
     "$PSYZ_SDL_DIR/CMakeLists.txt" tools/psyz/psyz/CMakeLists.txt \
     disks/pspeu/PSP_GAME/USRDIR/res/ps/PSPBIN/maria.bin \
     disks/us/ST/NP3/F_NP3.BIN disks/saturn/STAGE_01.PRG \
-    disks/castlemap/map_1.bin \
+    tools/castlemap/art/map_1.bin \
     src/weapon/gen/w_000_1.h src/dra/gen/g_saveIconPal.h \
     tools/saturn/sound-player/ymir/CMakeLists.txt LICENSE; do
     require_file "$file"
@@ -91,10 +91,11 @@ build_game() {
     echo "==> Game: $preset"
     "${dkp_command[@]}" cmake --preset "$preset" -B "$dir" \
         -DENABLE_SATURN_STAGES:BOOL=ON -DSATURN_STAGE_AUDIO:BOOL=ON \
+        -DSOTN_PUBLIC_BUILD:BOOL=ON \
         -DSOTN_PC_DATA_DIR:STRING=data \
         -DSOTN_TITLEMENU_ART:PATH="$art" \
         -DCMAKE_PROJECT_INCLUDE:FILEPATH="$state/remap.cmake"
-    for option in ENABLE_SATURN_STAGES SATURN_STAGE_AUDIO; do
+    for option in ENABLE_SATURN_STAGES SATURN_STAGE_AUDIO SOTN_PUBLIC_BUILD; do
         if ! grep -Fxq "$option:BOOL=ON" "$dir/CMakeCache.txt"; then
             fail "$preset needs $option=ON"
         fi

@@ -4,10 +4,9 @@
 
 `tools/voicepack/extract_voice.py` створює `voice/jp/` і `voice/psp/` з образу PSP.
 Йому потрібні два файли-маніфести, що зіставляють кожен звук із кліпом в образі.
-Маніфестів поки немає в цьому репозиторії, тож лише з нього набори голосів не зробити.
-Без них гра використовує голоси PS1.
-План маніфестів у git (без аудіо, без тексту): [ASSET_SOURCES.md](ASSET_SOURCES.md).
-Data Maker теж видобуває кліпи, якщо вибрати обидва маніфести в його рядку 3b ([DATAMAKER.uk.md](DATAMAKER.uk.md)). У релізних архівах їх немає.
+Data Maker має ці списки вбудованими (`tools/datamaker/voice_jp.json`, `voice_psp.json`). Виберіть диск PSP, і він зробить кліпи ([DATAMAKER.uk.md](DATAMAKER.uk.md)).
+`extract_voice.py` і `build.py` потребують файлів маніфестів (`manifest_voice_jp.json`, `manifest_voice_pspen.json`).
+Без кліпів гра використовує голоси PS1. У релізних архівах кліпів немає.
 
 ## Звуки й музика етапів Saturn
 

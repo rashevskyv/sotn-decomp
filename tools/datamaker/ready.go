@@ -25,6 +25,8 @@ type ReadyMarkerInfo struct {
 	Saturn      bool
 	Spanish     bool
 	PSPVoices   bool
+	HD          []string // the HD picture packs that are complete
+	MapPictures int      // the files made in data/CASTLEMAP
 	Made        time.Time
 }
 
@@ -47,13 +49,19 @@ func FormatReadyMarker(info ReadyMarkerInfo) string {
 	} else {
 		made = made.UTC()
 	}
+	hd := strings.Join(info.HD, ",")
+	if hd == "" {
+		hd = "none"
+	}
 	return fmt.Sprintf(
-		"port_version=%s\nfiles=%d\nsaturn=%s\nspanish=%s\npsp_voices=%s\nmade=%s\n",
+		"port_version=%s\nfiles=%d\nsaturn=%s\nspanish=%s\npsp_voices=%s\nhd=%s\nmap_pictures=%d\nmade=%s\n",
 		ver,
 		info.Files,
 		boolFlag(info.Saturn),
 		boolFlag(info.Spanish),
 		boolFlag(info.PSPVoices),
+		hd,
+		info.MapPictures,
 		made.Format(time.RFC3339),
 	)
 }

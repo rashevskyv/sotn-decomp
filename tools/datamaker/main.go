@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -38,6 +39,7 @@ func main() {
 	ftpUser := flag.String("ftp-user", "", "FTP user (default anonymous)")
 	ftpPass := flag.String("ftp-pass", "", "FTP password (never printed; or set SOTN_FTP_PASS, or use --ftp user:pass@HOST)")
 	ftpRoot := flag.String("ftp-root", "/", "FTP folder of the SD card root")
+	hdFlag := flag.String("hd", "en", "HD picture packs to download into data/HD: a comma list of en, uk, es, or none")
 	checkOnly := flag.Bool("check-only", false, "Validate disc image(s) without writing files")
 	showVersion := flag.Bool("version", false, "Print version and exit")
 	mcp := flag.Bool("mcp", false, "Run as an MCP server on stdin/stdout, for AI agents")
@@ -81,7 +83,7 @@ func main() {
 
 	if runtime.GOOS != "windows" && len(os.Args) == 1 {
 		fmt.Printf("sotn-datamaker for sotn-native %s (run with -h for flags)\n", PortVersion)
-		if !askPaths(ps1Path, saturnPath, pspPath, voiceManifests, targetStr, outDir, ftpAddr, ftpUser, ftpPass) {
+		if !askPaths(ps1Path, saturnPath, pspPath, voiceManifests, hdFlag, targetStr, outDir, ftpAddr, ftpUser, ftpPass) {
 			flag.Usage()
 			os.Exit(2)
 		}
@@ -96,6 +98,11 @@ func main() {
 	mode, err := ParseTarget(*targetStr)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: --target: %v\n", err)
+		os.Exit(2)
+	}
+	hd, err := ParseHDLangs(*hdFlag)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: --hd: %v\n", err)
 		os.Exit(2)
 	}
 
@@ -196,6 +203,9 @@ func main() {
 	saturnBuilt := false
 	voicesBuilt := false
 	spanishBuilt := false
+	var hdBuilt []string
+	mapPictures := 0
+	work := &workspace{ps1: info}
 
 	steps := []func() error{
 		func() error {
@@ -231,7 +241,7 @@ func main() {
 		steps = append(steps, func() error {
 			assetsExe := FindHelperBinary("saturn-assets")
 			sfxExe := FindHelperBinary("saturn-sfx")
-			satReport, err := ExtractSaturnJP(satInfo, report.OutputBase, assetsExe, sfxExe, func(msg string) {
+			satReport, err := ExtractSaturnJP(satInfo, report.OutputBase, assetsExe, sfxExe, work.saturnDir(), func(msg string) {
 				fmt.Println(" ", msg)
 			}, func(pct int, msg string) {
 				fmt.Printf("  [Saturn %3d%%] %s\n", pct, msg)
@@ -273,13 +283,35 @@ func main() {
 
 	steps = append(steps, func() error {
 		if pspInfo != nil && pspInfo.EUAssetsMatch {
-			if err := BuildSpanish(info, pspInfo.Reader.path, report.OutputBase, func(s string) { fmt.Println(" ", s) }); err != nil {
+			if err := BuildSpanish(work, pspInfo.Reader.path, report.OutputBase, func(s string) { fmt.Println(" ", s) }); err != nil {
 				fmt.Fprintf(os.Stderr, "Warning: Spanish was not made: %v\n", err)
 			} else {
 				spanishBuilt = true
 			}
 		} else {
 			fmt.Println(spanishNeedsDisc)
+		}
+		return nil
+	})
+	steps = append(steps, func() error {
+		var err error
+		mapPictures, err = BuildCastleMap(work, report.OutputBase, func(s string) { fmt.Println(" ", s) })
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Warning: the map pictures were not made: %v\n", err)
+		}
+		return nil
+	})
+	steps = append(steps, func() error {
+		lastPct := 0
+		var err error
+		hdBuilt, err = InstallHDPacks(context.Background(), report.OutputBase, hd, func(s string) { fmt.Println(" ", s) }, func(done, total int) {
+			if pct := done * 5 / total * 20; pct != lastPct {
+				fmt.Printf("  [HD %3d%%] %d / %d files\n", pct, done, total)
+				lastPct = pct
+			}
+		})
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Warning: %v\n", err)
 		}
 		return nil
 	})
@@ -291,6 +323,8 @@ func main() {
 			Saturn:      saturnBuilt,
 			Spanish:     spanishBuilt,
 			PSPVoices:   voicesBuilt,
+			HD:          hdBuilt,
+			MapPictures: mapPictures,
 			Made:        time.Now().UTC(),
 		}
 	})
@@ -342,7 +376,7 @@ func exit(code int) {
 
 // askPaths asks for the inputs step by step (Linux/macOS with no flags).
 // It returns false when stdin ends before the PS1 path is given.
-func askPaths(ps1, saturn, psp, manifests, target, out, ftpAddr, ftpUser, ftpPass *string) bool {
+func askPaths(ps1, saturn, psp, manifests, hd, target, out, ftpAddr, ftpUser, ftpPass *string) bool {
 	in := bufio.NewReader(os.Stdin)
 	ask := func(prompt string) (string, bool) {
 		fmt.Print(prompt)
@@ -367,6 +401,19 @@ func askPaths(ps1, saturn, psp, manifests, target, out, ftpAddr, ftpUser, ftpPas
 	*psp, _ = ask("3. PSP Dracula X Chronicles image (.iso, .cso, .chd, .zip ...) [Enter = skip]: ")
 	if *psp != "" {
 		*manifests, _ = ask("   Your own voice manifests (.json or folder) [Enter = built-in]: ")
+	}
+	for {
+		h, _ := ask("   HD pictures to download: en, uk, es (comma list) or none [en]: ")
+		if h == "" {
+			h = "en"
+		}
+		if _, err := ParseHDLangs(h); err == nil {
+			*hd = h
+			break
+		} else if _, eof := in.Peek(1); eof != nil {
+			return false
+		}
+		fmt.Println("   Please type en, uk, es or none.")
 	}
 	for {
 		t, _ := ask("4. Target: switch, windows or linux [linux]: ")

@@ -342,6 +342,7 @@ func ExtractPSPVoiceSet(disc *PSPDiscInfo, setName, manifestPath, outBase, ffmpe
 		return nil, err
 	}
 	defer os.RemoveAll(tmpDir)
+	defer closeAtExit(func() error { return os.RemoveAll(tmpDir) })()
 
 	workers := runtime.NumCPU()
 	if workers > 4 {

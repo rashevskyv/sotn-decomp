@@ -225,8 +225,25 @@ cmake --build build/win
 ```
 
 The build creates `build/win/sotn.exe` and `build/win/data/`. Use both Saturn flags only if you extracted the Saturn disc.
-The EXE includes the HD packs. Follow [Make the Windows folder](../README_INSTALL.md#3b-make-the-windows-folder)
+The EXE includes all HD packs (a build from source; see "Release build" below). Follow [Make the Windows folder](../README_INSTALL.md#3b-make-the-windows-folder)
 to copy the game data, apply the Saturn room files when available and prepare the XA filename.
+
+### Map pictures of the painted castle map
+
+Our own art of the map is in `tools/castlemap/art/` and goes into the program.
+The room pictures (`tiles_*`, `fog_*`, `save_*`) come from your discs. `build.py` does not make them. Make them after the first build, then build again:
+
+```sh
+python3 tools/castlemap/make.py --repo . --out disks/castlemap --saturn build/auto/pc
+```
+
+`--saturn` names a CMake build folder with Saturn stages (for example `build/auto/pc` or `build/win`). Leave it out without the Saturn disc.
+The script needs Python with NumPy and Pillow.
+
+### Release build
+
+`-DSOTN_PUBLIC_BUILD=ON` (default `OFF`) leaves the `en`, `uk` and `es` HD packs and the room pictures out of the program.
+Data Maker then writes them to `data/HD/` and `data/CASTLEMAP/` next to the game. `tools/release/make_release.sh` uses this option.
 
 ### 6. Install on the Switch
 

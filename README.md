@@ -27,9 +27,17 @@ A tool on your machine makes the game files from them.
 |---|---|---|
 | PlayStation, USA (`SLUS-00067`) | Yes | The whole game, PS1 music and English voices. |
 | Sega Saturn, Japan (`T-9527G`, unmodified) | No | The Saturn content above. |
-| PSP, *Castlevania: The Dracula X Chronicles*, Europe (`ULES-00841`) | No | Playable PSP Maria and her battle voice, PSP familiar names, the Spanish language pack. With the USA (`ULUS-10277`) or Korean (`ULKS-46155`) disc and voice manifests: Japanese and PSP English voice clips. |
+| PSP, *Castlevania: The Dracula X Chronicles*, Europe (`ULES-00841`) | No | Playable PSP Maria and her battle voice, PSP familiar names, the Spanish language pack. With the USA (`ULUS-10277`) or Korean (`ULKS-46155`) disc: Japanese and PSP English voice clips. |
 
-The English and Ukrainian HD picture packs, the Ukrainian translation, and the title menu and Music Hall art are already inside every game program.
+The Ukrainian translation and the title menu and Music Hall art are inside every game program.
+
+**HD pictures.** A build from source holds all HD packs inside the program. The release build holds only the `common` pack.
+Data Maker downloads the language packs from this repository: English by default, and Ukrainian or Spanish if you choose them.
+Without internet, the game shows the original pictures there, and you can add the packs later. Details: [docs/DATAMAKER.md](docs/DATAMAKER.md#hd-pictures).
+
+**Painted castle map.** Data Maker draws its room pictures from your PS1 disc. The Saturn disc adds the Saturn rooms.
+
+Release v0.8.265 is older than this: its programs hold all HD packs inside.
 Without the optional discs, the game plays without that content.
 
 ## Quick start (play a release)
@@ -41,7 +49,8 @@ Without the optional discs, the game plays without that content.
 
 ## Data Maker
 
-Data Maker (`sotn-datamaker`, Windows and Linux) prepares everything offline: PS1 data, Saturn content and music, the Spanish pack, PSP voice clips, and the upload to a Switch.
+Data Maker (`sotn-datamaker`, Windows and Linux) prepares PS1 data, Saturn content and music, the Spanish pack, PSP voice clips, the map pictures, the HD packs and the upload to a Switch.
+A build needs the internet only for the HD packs.
 It recognises a disc by its contents, so any file name works. Accepted formats:
 
 - `.cue` with `.bin` or `.iso` tracks, a single raw `.bin` or `.iso`, plain `.iso`

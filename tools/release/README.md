@@ -11,6 +11,10 @@ Run from the prepared checkout:
 
     tools/release/make_release.sh /absolute/path/outside/git
 
+The game builds use -DSOTN_PUBLIC_BUILD=ON: no language HD packs and no castle
+map pictures made from the disc are inside. Data Maker writes them for the
+player.
+
 The script takes the heavy build lock and builds with four jobs. It uses
 build/release for incremental builds and reuses completed Data Maker
 packages for the same clean source. Rerun the same command after a failure.

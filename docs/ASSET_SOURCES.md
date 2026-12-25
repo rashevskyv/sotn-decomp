@@ -28,7 +28,7 @@ flowchart LR
 ```
 
 `build.py` makes the program (Linux and Switch), `data/` (including Saturn stages, `SATURN/music/SD*.ogg`, and `SATURN/sfx/`), `lang/es/` (when `ULES-00841` is in `games/`), and `voice/` (when a PSP image and both voice manifests are in `games/`).
-The Windows `sotn.exe` is a manual MinGW build (see `README.md`), and `sotn-datamaker` builds `data/` and `voice/` from your discs without a build environment.
+The Windows `sotn.exe` is a manual MinGW build (see `README.md`), and `sotn-datamaker` builds `data/` (with `data/CASTLEMAP/`), `voice/` and `lang/es/` from your discs without a build environment. It also downloads the HD packs to `data/HD/`.
 Custom music files in `music/` are prepared separately with `tools/music/ost_map.py` (`copy` or `import`).
 
 ## Inputs you supply
@@ -39,7 +39,7 @@ Custom music files in `music/` are prepared separately with `tools/music/ost_map
 | PSP, The Dracula X Chronicles | ULES-00841 (Maria, Spanish pack); any PSP image such as ULES-00841, ULUS-10277, ULKS-46155 (voices, PSP/Japanese cutscene text) | `games/` | No |
 | Sega Saturn, Japan | T-9527G | `games/` | No |
 | Official soundtrack, 34 MP3 files "NN Title.mp3" | KICA-7760 | `ost_map.py copy` | No |
-| Voice manifests (`manifest_voice_jp.json`, `manifest_voice_pspen.json`) | none | `games/` (for `build.py`) or next to `sotn-datamaker` | No |
+| Voice manifests (`manifest_voice_jp.json`, `manifest_voice_pspen.json`) | none | `games/` (for `build.py`). Data Maker has its own lists built in | No |
 | `ps1vram_uk.bin` of the Ukrainian Xbox 360 mod | none | `games/` | No |
 | Owner's hi-res pictures | none | `tools/lang/uk/local/` | No |
 | Title menu and Music Hall art (`SOTN_TITLEMENU_ART`) | none | `disks/titlemenu/` | No |
@@ -91,7 +91,7 @@ Loose port menu translations (`lang/<xx>/menu.json`) are read by `src/pc/menu_la
 | PS1 English voice | PS1 US image, `SD/XA_STR1` | copied by the build | `data/SD/XA_STR1` | No | Stock, local |
 | Japanese voice, 183 clips (160 bound to boxes) | PSP image ULKS-46155, `res/ps/sound/XA/*.at3` | `tools/voicepack/extract_voice.py` with the jp manifest; ffmpeg ATRAC3plus | `voice/jp/<ID>.pcm` (s16le, mono, 37800 Hz) | No | Stock, local |
 | PSP English voice, 179 clips | PSP image, `res/ps/snd_e/XA/*.at3` | same tool, the pspen manifest | `voice/psp/<ID>.pcm` | No | Stock, local |
-| Voice manifests (id, file name, size, SHA-256, length, gain) | Our mapping work | PLANNED: `tools/voicepack/manifest_jp.json`, `manifest_psp.json` | build input | PLANNED: yes | AGPL-3.0 (ours) |
+| Voice lists (id, disc path, size, SHA-256, length, gain) | Our mapping work | `tools/datamaker/voice_jp.json`, `voice_psp.json` | inside `sotn-datamaker`; `build.py` still reads manifest files from `games/` | Yes | AGPL-3.0 (ours) |
 | Maria's voice | PSP image, `res/ps/snd_e/SE/sd_mar2.spk` | CMake, needs `xxd` | inside the program | No | Stock, local |
 | Maria boss fight (`maria_boss = psp`): her lines, 16 PSP clips | PSP image, `res/ps/snd_e/XA/190*.at3`, `201*`, `202*`, `220*` | `tools/voicepack/extract_boss_voice.py --iso` | `voice/psp/boss/<PSP ID>.pcm` | No | Stock, local |
 | Maria boss fight: her lines in Japanese, 14 Saturn clips | Saturn JP image (`SD/SDF0.PCM`, `0.BIN`) | `extract_boss_voice.py --saturn` | `voice/jp/boss/<PSP ID>.pcm` | No | Stock, local |
@@ -134,7 +134,8 @@ Without a file the disc music plays (or `data/SATURN/music/SD*.ogg` for Saturn t
 | uk title logo, PRESS START, loading text, title background, game-over picture | Owner's pictures made from stock art | `tools/lang/uk/local/art.bin` | `art.bin` | No | Stock-derived, local |
 | Saturn stages, Maria, and character select / Music Hall art | Saturn image | CMake (`-DENABLE_SATURN_STAGES=ON`) or `sotn-datamaker` | `data/ST/...`, `data/SATURN/`, `sel` | No | Stock, local |
 | Title menu and Music Hall art | Local art files (`disks/titlemenu/` or `SOTN_TITLEMENU_ART`) | `tools/title_menu_gfx.py`, `tools/music_hall_gfx.py` (with `tools/menu_editor/preview_font.json`) | inside `sel` (`title_menu_gfx.h`, `music_hall_gfx.h`) | No (only `preview_font.json`) | Stock-derived, local |
-| Painted castle map (`castle_map`) | Room pictures and masks made from the disc, and the painted background | Made outside the repository, in the local folder `disks/castlemap/`; CMake puts it into the program | inside the program (a program built without the folder reads `data/CASTLEMAP`) | No | Painted background: ours. Room pictures, masks and `map_*.bin`: stock-derived, local; the owner must decide about them before a public release file |
+| Painted castle map (`castle_map`): our art and shape data (`mask_*.png`, `map_1.bin`, `map_2.bin`; no game art) | Our work; the shape data is derived from the game maps | `tools/castlemap/art/` | inside the program | Yes | Our art; shape data is derived, with no game art |
+| Painted castle map: room pictures (`tiles_*`, `fog_*`, `save_*`) | PS1 US image; the Saturn image adds the Saturn rooms | `tools/castlemap/make.py` (Data Maker runs it) | build from source: from `disks/castlemap/` into the program. Release build: Data Maker writes `data/CASTLEMAP/` | No | Stock-derived, local |
 
 See [MENU_JSON.md](MENU_JSON.md) for the exact list of files in `disks/titlemenu/` and fallback behaviour.
 
@@ -143,7 +144,10 @@ See [MENU_JSON.md](MENU_JSON.md) for the exact list of files in `disks/titlemenu
 Loader name: `<free text>__<x>_<y>_<w>x<h>_<bpp>_<hash8>[_c<clut8>].png` (see `tools/lang/FORMAT.md`).
 Search order: `uk/` (for Ukrainian), `es/` then `en/` (for Spanish) or `en/` (for English) first, then `common/`.
 Rule: a picture with words goes to `uk/` and `en/`. A picture without words goes to `common/`.
-The HD packs are in git: `tools/lang/textures/{uk,en,common}` (PNG and `.hdt`). The build embeds `.hdt` (or `.png` when no `.hdt` exists) into the binary (`sotn_textures.c` on PC/Windows, RomFS on Switch); loose overrides can be placed in `data/textures/play/`. The owner decided that this art (including upscales of stock art) ships with the repository.
+The HD packs are in git: `tools/lang/textures/{uk,en,es,common}` (PNG and `.hdt`). A build from source embeds `.hdt` (or `.png` when no `.hdt` exists) into the binary (`sotn_textures.c` on PC/Windows, RomFS on Switch).
+A release build (`-DSOTN_PUBLIC_BUILD=ON`) embeds only `common`. Data Maker downloads `en`, `uk` or `es` from this repository into `data/HD/<language>/`. The list of files and their SHA-256 is `tools/datamaker/hdpacks.json`.
+After a change in `en`, `uk` or `es`: commit and push it, then run `go test -run HDPacksList -update-hdpacks` in `tools/datamaker`.
+The game reads each language pack from inside the program first, then from `data/HD/<language>/`. Gameplay overrides can be placed in `data/textures/play/`. The owner decided that this art (including upscales of stock art) ships with the repository.
 Other files in `data/textures/` (`dump/` from HD DUMP, `play/`, `_bak_*`) are local and never in git.
 Packed form: `python3 tools/hdtex_pack.py <png folder> <out folder>` writes a `.hdt` next to each name.
 A `.hdt` holds BC1 or BC3 blocks with mipmaps (LZ4). The GPU takes it as is: no decode, about 1/4 of the memory.

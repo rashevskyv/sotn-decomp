@@ -389,29 +389,36 @@ int Main(int argc, char* argv[]) {
 #endif
     Lang_Init();
     {
-        // HD pictures: PNG files (or their .hdt, tools/hdtex_pack.py) packed
-        // into the program, the language pack before common
-        extern int g_Lang, g_HdTextures, g_HdDump, g_HdStats;
+        // HD pictures: PNG files (or their .hdt, tools/hdtex_pack.py), the
+        // language pack before common
+        extern int g_Lang, g_HdTextures, g_HdDump, g_HdStats, g_HdEsFiles;
         fprintf(stderr, "[hd] settings: hd_textures %d hd_dump %d\n",
                 g_HdTextures, g_HdDump);
         if (g_HdTextures) {
-            // the packs are inside the program (CMakeLists.txt): the NRO
-            // RomFS on the Switch, linked-in files elsewhere. No loose
-            // folder, so a stale file can not replace a packed one.
+            // Each language pack is read from inside the program first
+            // (CMakeLists.txt: the NRO RomFS on the Switch, linked-in files
+            // elsewhere), then from data/HD/<lang>. The first one wins per
+            // picture: a loose file never replaces one of the pack inside.
+            // A public build has no language pack inside: the Data Maker
+            // writes the folder.
 #ifdef __SWITCH__
             // es draws its own words with the English letter sheets
             // the es pictures (tools/lang/es/hd_textures.py) come before en
             if (g_Lang == PCLANG_ES) {
-                Psyz_HdTexAddDir("romfs:/es");
+                g_HdEsFiles = Psyz_HdTexAddDir("romfs:/es");
+                g_HdEsFiles += Psyz_HdTexAddDir("data/HD/es");
             }
             Psyz_HdTexAddDir(g_Lang == PCLANG_UK ? "romfs:/uk" : "romfs:/en");
+            Psyz_HdTexAddDir(g_Lang == PCLANG_UK ? "data/HD/uk" : "data/HD/en");
             Psyz_HdTexAddDir("romfs:/common");
 #else
             int Sotn_HdAddEmbedded(const char* lang);
-            if (g_Lang == PCLANG_ES) {
-                Sotn_HdAddEmbedded("es"); // Spanish pictures before en
+            if (g_Lang == PCLANG_ES) { // Spanish pictures before en
+                g_HdEsFiles = Sotn_HdAddEmbedded("es");
+                g_HdEsFiles += Psyz_HdTexAddDir("data/HD/es");
             }
             Sotn_HdAddEmbedded(g_Lang == PCLANG_UK ? "uk" : "en");
+            Psyz_HdTexAddDir(g_Lang == PCLANG_UK ? "data/HD/uk" : "data/HD/en");
             Sotn_HdAddEmbedded("common");
 #endif
             // gameplay backgrounds, an experiment (owner, 2026-11-21): only
