@@ -228,7 +228,8 @@ The Windows exe has no server (`editor_net.c`), so it has no light page.
 - **Picture**: the frame of the game before the CRT filter. The page asks for the
   next one only while its tab is visible. A picture can make that frame late.
 - **Marks** on the picture show the light sources. A click on a mark opens the
-  sliders of its kind and the strength of this one source.
+  sliders of its kind and the strength of this one source. Stained glass has no
+  marks: its kinds are `rose`, `window` and `hall`.
 - A change applies to this room, this stage, all save rooms or the whole game.
 - The narrowest value wins: room, then save rooms, then stage, then game.
 - The server writes your changes to `light.txt` next to `sotn.ini`.
@@ -243,6 +244,7 @@ Each line of `light.txt` is a scope, a name and numbers:
 save      room    55 100 60        # darkness power far
 09        room    65 95 35         # one stage, hex number
 09:21,34  room    70 95 35         # one room: stage, map cell left,top
+*         window  67 52 45 28 70   # stained glass: strength length fog slope dust
 *         look    59 41 100        # relief shine all, scope * only
 09:21,34  at:672,1584  120         # one source of this room, room px: % of its kind
 ```

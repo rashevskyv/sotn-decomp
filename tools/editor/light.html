@@ -132,7 +132,16 @@ const CHAIN = ["room", "save", "stage", "all"]; // narrow to wide: the first one
 const OWNS = {room: "Ця кімната має", save: "Кімнати сейву мають", stage: "Уся зона має"};
 const KINDS = [["candle", "Свічник"], ["torch", "Факел"], ["lamp", "Лампа"], ["brazier", "Жаровня"],
   ["tall", "Висока жаровня"], ["stick", "Свічка"], ["triple", "Потрійна свічка"],
-  ["candelabra", "Канделябр"], ["lantern", "Ліхтар"], ["crystal", "Кристал", "Кристал збереження"]];
+  ["candelabra", "Канделябр"], ["lantern", "Ліхтар"], ["crystal", "Кристал", "Кристал збереження"],
+  ["rose", "Вітраж: троянда"], ["window", "Вітраж: вікно"], ["hall", "Вітражі зали"]];
+// what the numbers of these kinds mean, where it is not as in blocks.kind
+const GLASS = {1: ["Довжина", "Більше — промінь від вікна довший."],
+  2: ["Туман", "Більше — промінь у повітрі видно краще."],
+  3: ["Нахил", "Більше — промінь падає навскіс, 0 — прямо."],
+  4: ["Пил", "Більше — у промені більше порошинок."]};
+const ALT = {crystal: {3: ["Вітраж", "Більше — яскравіші кольорові плями вітража."],
+  4: ["Пульс", "Більше — кристал помітніше пульсує, 0 — горить рівно."]},
+  rose: GLASS, window: GLASS, hall: GLASS};
 const ERRORS = {"not a save room": "Це не кімната сейву", "can not write the file": "Не вдалося записати файл",
   "can not rename the file": "Не вдалося записати файл", "too many values": "Забагато чисел у файлі"};
 const WARP = {"start or load a game first": "Спершу почни або завантаж гру",
@@ -388,13 +397,10 @@ function show() {
     b.className = (b.dataset.id === kind ? "on" : "") + (here ? " here" : "");
     b.dataset.hint = (KINDS[i][2] || KINDS[i][1]) + (here ? " — є в цій кімнаті." : " — у цій кімнаті немає.");
   });
-  // the crystal uses the last two numbers for something else
-  const crystal = kind === "crystal";
-  [[3, "Вітраж", "Більше — яскравіші кольорові плями вітража."],
-   [4, "Пульс", "Більше — кристал помітніше пульсує, 0 — горить рівно."]].forEach(([i, alt, altTip]) => {
-    const r = blocks.kind.rows[i], name = crystal ? alt : blocks.kind.items[i][0];
+  blocks.kind.rows.forEach((r, i) => {
+    const [name, tip] = (ALT[kind] || {})[i] || [blocks.kind.items[i][0], blocks.kind.items[i][3]];
     r.name.textContent = name;
-    r.el.dataset.hint = crystal ? altTip : blocks.kind.items[i][3];
+    r.el.dataset.hint = tip;
     r.input.setAttribute("aria-label", name);
     r.undo.setAttribute("aria-label", "Повернути: " + name);
   });

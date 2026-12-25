@@ -11,6 +11,9 @@
 *        candelabra  85 80 20 7 40
 *        lantern     85 80 18 3 15
 *        crystal     50 101 55 38 50
+*        rose        70 80 45 24 18     stained glass: strength length fog slope dust
+*        window      67 52 45 28 70
+*        hall        60 110 35 24 18
 save     room        55 100 60
 00       room        40 100 50
 02       room        35 100 55

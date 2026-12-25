@@ -7,7 +7,8 @@
 #include <stdbool.h>
 
 // the kinds: LIGHT_CANDLE .. LIGHT_LANTERN of room_light.h, then the crystal
-enum { TUNE_CRYSTAL = 9, TUNE_KINDS };
+// and the stained glass (glass_light.c)
+enum { TUNE_CRYSTAL = 9, TUNE_ROSE, TUNE_GLASS, TUNE_HALL, TUNE_KINDS };
 enum { LIGHT_ONES = 32 }; // own strengths of one room
 typedef struct {
     short look[3];             // relief, shine, all light %

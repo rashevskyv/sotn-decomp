@@ -2,6 +2,9 @@
 #include <scratchpad.h>
 
 extern EInit g_EInitInteractable;
+#ifdef PLATFORM_PSYZ
+bool GlassLight_On(void); // src/pc/glass_light.h
+#endif
 
 static s16 indices[] = {0, 2, 3, 5, 3, 5, 6, 8};
 static SVECTOR glass_points_0 = {-208, -192, 0};
@@ -259,7 +262,13 @@ void EntityStainedGlass(Entity* self) {
             rotVector.vz = 0;
             RotMatrix(&rotVector, &mtx);
             transVector = *paramsPtr;
+#ifdef PLATFORM_PSYZ
+            // our light replaces the painted one: the right wall is
+            // opaque as the left one, without the light prims
+            if (transVector.vx > 0 && !GlassLight_On()) {
+#else
             if (transVector.vx > 0) {
+#endif
                 transparent = true;
                 glassPrim->drawMode =
                     DRAW_TPAGE2 | DRAW_TPAGE | DRAW_COLORS | DRAW_TRANSP;

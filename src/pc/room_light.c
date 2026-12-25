@@ -16,6 +16,7 @@
 #include <GLES3/gl3.h>
 #endif
 #include "castle_view.h"
+#include "glass_light.h"
 #include "hero_relief.h"
 #include "room_light_glsl.h"
 #include "save_light.h"
@@ -44,6 +45,7 @@ enum {
     UNIT_DEPTH,
     UNIT_HERO,
     UNIT_SKY,
+    UNIT_RAYS, // three of glass_light.c
 };
 // the stone map is twice there: one shows while the other is made
 enum {
@@ -133,7 +135,7 @@ static struct {
     GLint strength, faint, gem, soft;
 } s_Lit[2]; // P4 and P5
 static struct {
-    GLint keepOk, res, inv, dark, hero, shine, relief;
+    GLint keepOk, res, inv, dark, hero, shine, relief, rays, slant;
 } s_5;
 
 static void Bind(int unit, GLuint tex) {
@@ -218,6 +220,9 @@ static bool Setup(void) {
     Sampler(P5, "uF2", UNIT_FIELD + 2);
     Sampler(P5, "uF3", UNIT_FIELD + 3);
     Sampler(P5, "uHero", UNIT_HERO);
+    Sampler(P5, "uLit", UNIT_RAYS);
+    Sampler(P5, "uAir", UNIT_RAYS + 1);
+    Sampler(P5, "uSky", UNIT_RAYS + 2);
     s_5.keepOk = At(P5, "uKeepOk");
     s_5.res = At(P5, "uRes");
     s_5.inv = At(P5, "uInv");
@@ -225,6 +230,8 @@ static bool Setup(void) {
     s_5.hero = At(P5, "uHeroAt");
     s_5.shine = At(P5, "uShine");
     s_5.relief = At(P5, "uRelief");
+    s_5.rays = At(P5, "uRays");
+    s_5.slant = At(P5, "uSlant");
 
     for (int i = 0; i < GRIDS; i++) {
         const bool mips = i <= TEX_LOC;
@@ -485,10 +492,16 @@ static void DrawApply(const PsyzCanvasPass* pass, void* user) {
     if (!Ready(pass)) {
         return;
     }
-    // first: it draws into a target of its own
+    // first: they draw into targets of their own
     float soft = 0;
     const GLuint glass =
         f->gem < 0 ? 0 : SaveLight_Cube((int)(f - s_Frame), &soft);
+    GlassLit lit = {0};
+    const bool rays =
+        GlassLight_Draw((int)(f - s_Frame), pass->w, pass->h, x, y, &lit);
+    Bind(UNIT_RAYS, lit.lit);
+    Bind(UNIT_RAYS + 1, lit.air);
+    Bind(UNIT_RAYS + 2, lit.sky);
     const int gem = glass ? f->gem : -1;
     glActiveTexture(GL_TEXTURE0 + UNIT_GLASS);
     glBindTexture(GL_TEXTURE_CUBE_MAP, glass);
@@ -539,6 +552,8 @@ static void DrawApply(const PsyzCanvasPass* pass, void* user) {
     glUniform1f(s_5.dark, f->dark);
     glUniform1f(s_5.shine, f->shine);
     glUniform1f(s_5.relief, f->relief);
+    glUniform1i(s_5.rays, !rays ? 0 : lit.sky ? 2 : 1);
+    glUniform2fv(s_5.slant, 1, lit.slant);
     glUniform4f(
         s_5.hero, (float)(pass->x + f->hero.x), (float)(pass->y + f->hero.y),
         (float)(f->hero.left ? -f->hero.w : f->hero.w), (float)f->hero.h);
@@ -599,6 +614,7 @@ void RoomLight_Warm(void) {
     DrawKeep(&pass, &f);
     DrawApply(&pass, &f);
     SaveLight_Warm();
+    GlassLight_Warm();
     glDeleteFramebuffers(1, &fbo);
     glDeleteTextures(2, tex);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, read);
@@ -613,7 +629,7 @@ static float RoomDark(void) {
     float x, y;
 
     return Light_RoomLit(g_StageId, g_Tilemap.left & 63, g_Tilemap.top & 63) ||
-                   SaveLight_Lamp(&x, &y)
+                   SaveLight_Lamp(&x, &y) || GlassLight_Room()
                ? s_Tune->room[0] / 100.f
                : 0;
 }
@@ -687,6 +703,7 @@ static void Load(void) {
     s_DepthH = h;
     s_NewDepth = true;
     s_Room++;
+    GlassLight_Load(s_Stone);
 }
 
 // the save crystal: a light without a candle
@@ -1058,6 +1075,7 @@ static bool Add(void* ot) {
     Frame* f = &s_Frame[buf];
     Fill(f);
     FillFires(f);
+    GlassLight_Fill(buf, s_Tune);
     f->hero.w = 0;                 // RoomLight_Hero comes after
     f->id = id = id % 0x10000 + 1; // never 0 (no copy) or -1 (the warm-up)
     f->dark = s_Dark;

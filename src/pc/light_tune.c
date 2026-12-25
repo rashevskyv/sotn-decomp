@@ -45,7 +45,8 @@ static struct {
 } s_cache[4]; // a room slide asks for two rooms by turns
 static const char* const s_names[TUNE_WHATS] = {
     "look",   "room",  "candle", "torch",      "lamp",    "brazier",
-    "tall",   "stick", "triple", "candelabra", "lantern", "crystal"};
+    "tall",   "stick", "triple", "candelabra", "lantern", "crystal",
+    "rose",   "window", "hall"};
 
 int LightTune_What(const char* name) {
     int i;
