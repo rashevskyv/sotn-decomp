@@ -23,6 +23,10 @@
 //   GET  /layers.json                the room layers, camera and entities
 //   POST /layers?hide=&ent=&params=  hide layers (bit mask) and the sprites
 //                                    of one stage entity id (0: none)
+//   GET  /light                      the light sliders page
+//   GET  /light.json                 the light values of the room on screen
+//   GET  /light.txt                  all light values (light_tune.c)
+//   POST /light?scope=&what=&v=[&save=1]  set; &reset=1; or ?off=0|1
 //   GET  /state        JSON: stage, room, player, warp state, cheats
 //   GET  /castle.json  the castle rooms in map cells (the teleport map)
 //   GET  /room.bin     the current room layers and their tile tables
@@ -50,6 +54,7 @@
 #include "cheat_save.h"
 #include "ftp_server.h"
 #include "ini_keys.h"
+#include "light_tune.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1115,6 +1120,114 @@ static void LayersFrame(bool on) {
     room = now;
 }
 
+// ---- /light: the sliders of the light (light_tune.c) ----
+static const char* const s_lightScopes[TUNE_SCOPES] = {"all", "save", "stage",
+                                                       "room"};
+
+static bool LightSaveRoom(void) {
+    return D_8003C708.flags & LAYOUT_RECT_PARAMS_UNKNOWN_20;
+}
+
+// the text of key= in the query, "" if none
+static void Word(const char* query, const char* key, char* out, int size) {
+    int n = strlen(key);
+    const char* p = query;
+    out[0] = 0;
+    for (; p && (p = strstr(p, key)); p += n) {
+        if ((p == query || p[-1] == '&') && p[n] == '=') {
+            p += n + 1;
+            snprintf(out, size, "%.*s", (int)strcspn(p, "&"), p);
+            return;
+        }
+    }
+}
+
+static void LightJson(const char* error) {
+    int left = g_Tilemap.left & 63, top = g_Tilemap.top & 63;
+    bool save = LightSaveRoom();
+    int w, s, i;
+    Putf("{\"stage\":%d,\"name\":", g_StageId);
+    PutJsonString(Castle_StageName(g_StageId));
+    Putf(",\"left\":%d,\"top\":%d,\"save\":%s,\"off\":%s,\"here\":[", left,
+         top, save ? "true" : "false", g_LightTuneOff ? "true" : "false");
+    for (i = 0; i < TUNE_KINDS; i++) {
+        Putf("%s%d", i ? "," : "", g_LightTuneHere[i]);
+    }
+    Putf("],\"values\":{");
+    for (w = 0; w < TUNE_WHATS; w++) {
+        Putf("%s\"%s\":{", w ? "," : "", LightTune_Name(w));
+        // the look is for the whole game only
+        for (s = w == TUNE_LOOK ? TUNE_ALL : TUNE_ROOM; s >= 0; s--) {
+            const short* v =
+                s == TUNE_SAVE && !save
+                    ? NULL
+                    : LightTune_Get(s, g_StageId, left, top, w);
+            Putf("\"%s\":%s", s_lightScopes[s], v ? "[" : "null");
+            for (i = 0; v && i < LightTune_Count(w); i++) {
+                Putf("%s%d", i ? "," : "", v[i]);
+            }
+            Putf("%s%s", v ? "]" : "", s ? "," : "");
+        }
+        Put("}", 1);
+    }
+    Put("},\"error\":", 10);
+    PutJsonString(error ? error : "");
+    Put("}", 1);
+}
+
+// POST /light: returns NULL or the error
+static const char* LightChange(const char* query) {
+    char scope[8], what[16], text[64], *p, *end;
+    int left = g_Tilemap.left & 63, top = g_Tilemap.top & 63;
+    int off = Arg(query, "off", -1), s, w, n;
+    const char* why = NULL;
+    long v[5];
+    if (off >= 0) {
+        g_LightTuneOff = off != 0;
+        return NULL;
+    }
+    Word(query, "scope", scope, sizeof(scope));
+    Word(query, "what", what, sizeof(what));
+    for (s = 0; s < TUNE_SCOPES && strcmp(scope, s_lightScopes[s]); s++) {
+    }
+    w = LightTune_What(what);
+    if (s == TUNE_SCOPES) {
+        return "unknown scope";
+    }
+    if (w < 0) {
+        return "unknown name";
+    }
+    if (s == TUNE_SAVE && !LightSaveRoom()) {
+        return "not a save room";
+    }
+    if (w == TUNE_LOOK && s != TUNE_ALL) {
+        return "the look is for the whole game";
+    }
+    if (Arg(query, "reset", 0)) {
+        LightTune_Reset(s, g_StageId, left, top, w);
+    } else {
+        Word(query, "v", text, sizeof(text));
+        for (n = 0, p = text; *p && n <= 5; n++) {
+            long x = strtol(p, &end, 10);
+            if (end == p || (*end && *end != ',')) {
+                return "bad number";
+            }
+            if (n < 5) {
+                v[n] = x;
+            }
+            p = *end ? end + 1 : end;
+        }
+        if (n != LightTune_Count(w)) {
+            return "wrong count of numbers";
+        }
+        why = LightTune_Set(s, g_StageId, left, top, w, v);
+    }
+    if (!why && Arg(query, "save", 0)) {
+        why = LightTune_Save();
+    }
+    return why;
+}
+
 static bool Route(int fd, const char* method, char* path, char* query,
                   char* body, int len);
 
@@ -1229,6 +1342,16 @@ static bool Route(int fd, const char* method, char* path, char* query,
         }
         Layers();
         ReplyOut(fd, 200, "application/json");
+    } else if (!strcmp(method, "GET") && !strcmp(path, "/light")) {
+        Page(fd, "light.html", "text/html; charset=utf-8");
+    } else if (!strcmp(method, "GET") && !strcmp(path, "/light.txt")) {
+        why = LightTune_Text();
+        Reply(fd, 200, "text/plain; charset=utf-8", why, strlen(why));
+    } else if ((!strcmp(path, "/light.json") && !strcmp(method, "GET")) ||
+               (!strcmp(path, "/light") && !strcmp(method, "POST"))) {
+        why = !strcmp(method, "POST") ? LightChange(query) : NULL;
+        LightJson(why);
+        ReplyOut(fd, why ? 409 : 200, "application/json");
     } else if (!strcmp(method, "GET") && !strcmp(path, "/recordings")) {
         RecordingsList(fd);
     } else if (!strcmp(method, "GET") && !strncmp(path, "/recordings/", 12)) {

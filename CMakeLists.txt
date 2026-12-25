@@ -564,6 +564,7 @@ set(SOURCE_FILES_PC
     src/pc/game_over_menu.c
     src/pc/saturn_items.c
     src/pc/apron.c
+    src/pc/light_tune.c
     src/pc/editor_net.c
     src/pc/room_patch.c
     src/pc/ftp_server.c
@@ -3444,6 +3445,14 @@ add_custom_command(
         "${SOTN_GEN_DIR}/apron_data.c" g_ApronBaked ${SOTN_APRON_FILES}
     DEPENDS tools/editor/bake_apron.py ${SOTN_APRON_FILES}
     VERBATIM)
+# The built-in light values (src/pc/light_tune.c).
+add_custom_command(
+    OUTPUT "${SOTN_GEN_DIR}/light_data.c"
+    COMMAND "${SOTN_PYTHON3}" "${CMAKE_SOURCE_DIR}/tools/editor/bake_apron.py"
+        "${SOTN_GEN_DIR}/light_data.c" g_LightBaked
+        "${CMAKE_SOURCE_DIR}/data/light/light.txt"
+    DEPENDS tools/editor/bake_apron.py data/light/light.txt
+    VERBATIM)
 add_custom_command(
     OUTPUT "${SOTN_GEN_DIR}/editor_page.c"
     COMMAND "${SOTN_PYTHON3}" "${CMAKE_SOURCE_DIR}/tools/editor/bake_apron.py"
@@ -3453,9 +3462,11 @@ add_custom_command(
         "${CMAKE_SOURCE_DIR}/tools/editor/ring_decode.js"
         "${CMAKE_SOURCE_DIR}/tools/editor/shots.html"
         "${CMAKE_SOURCE_DIR}/tools/editor/layers.html"
+        "${CMAKE_SOURCE_DIR}/tools/editor/light.html"
     DEPENDS tools/editor/bake_apron.py tools/editor/index.html
             tools/editor/ring.html tools/editor/ring_decode.js
             tools/editor/shots.html tools/editor/layers.html
+            tools/editor/light.html
     VERBATIM)
 # The built-in port menu layout: the same JSON text as a menu.json file.
 add_custom_command(
@@ -3495,6 +3506,7 @@ add_custom_command(
     VERBATIM)
 target_sources(${PROJECT_NAME} PRIVATE "${SOTN_GEN_DIR}/castle_data.c"
     "${SOTN_GEN_DIR}/apron_data.c" "${SOTN_GEN_DIR}/editor_page.c"
+    "${SOTN_GEN_DIR}/light_data.c"
     "${SOTN_GEN_DIR}/menu_default.c" "${SOTN_GEN_DIR}/lang_pack_uk.c")
 # The Ukrainian pictures (art.bin) follow every LoadImage: src/pc/lang.c.
 target_link_options(${PROJECT_NAME} PRIVATE

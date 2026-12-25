@@ -1,0 +1,255 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Light sliders of the game Server (src/pc/editor_net.c, light_tune.c), live.
+     The browser build writes this page into a window of its own: there the
+     requests go through window.opener.webdev. Controls never move. -->
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SOTN світло</title>
+<style>
+:root { color-scheme:dark; --bg:#14161c; --panel:#1e2129; --line:#343846;
+        --text:#e4e6ec; --dim:#a9b1bf; --accent:#e0b040; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui,sans-serif; }
+header { display:flex; gap:16px; align-items:center; height:48px; padding:0 16px; white-space:nowrap;
+         overflow:hidden; background:var(--panel); border-bottom:1px solid var(--line); }
+a { color:var(--accent); }
+#where { width:440px; overflow:hidden; font-family:ui-monospace,monospace; }
+#link { width:150px; color:var(--dim); }
+#link.bad { color:#ff9a80; }
+button { height:32px; padding:0 8px; background:var(--panel); color:inherit; line-height:1.2;
+         border:1px solid var(--line); border-radius:5px; font:inherit; cursor:pointer; }
+button.on { background:#4a3f18; border-color:var(--accent); }
+button:disabled { opacity:.4; cursor:default; }
+main { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(560px, 100%), 1fr)); gap:12px 16px;
+       max-width:1400px; margin:0 auto; padding:12px 16px; align-items:start; }
+main > div { display:grid; gap:12px; }
+section { border:1px solid var(--line); border-radius:8px; padding:8px 12px; }
+h2 { display:flex; justify-content:space-between; align-items:center; height:32px; margin:0 0 6px;
+     font-size:15px; }
+h2 button { width:170px; font-weight:400; font-size:14px; }
+.row4 { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; }
+.row4 button { height:44px; }
+#warn { height:40px; margin-top:6px; overflow:hidden; color:var(--accent); line-height:20px; }
+.kinds { display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; margin-bottom:8px; }
+.kinds button { position:relative; height:48px; }
+.kinds button.here::after { content:""; position:absolute; top:4px; right:4px; width:8px; height:8px;
+                            border-radius:50%; background:var(--accent); }
+label { display:grid; grid-template-columns:140px 1fr 40px; gap:10px; align-items:center; height:38px; }
+input[type=range] { width:100%; accent-color:var(--accent); }
+output { text-align:right; font-family:ui-monospace,monospace; font-variant-numeric:tabular-nums; }
+.bottom { display:flex; gap:12px; align-items:center; }
+.bottom button { width:200px; height:40px; }
+#msg { height:20px; overflow:hidden; white-space:nowrap; color:var(--dim); }
+#clip { position:fixed; left:-9999px; top:0; }
+</style>
+</head>
+<body>
+<header><strong>Світло</strong><a class="game" href="/">Редактор плиток</a>
+  <span id="where"></span><span id="link">Чекаю на гру</span></header>
+<main>
+<div>
+  <section>
+    <h2>Що змінювати</h2>
+    <div class="row4" id="scopes"></div>
+    <div id="warn"></div>
+  </section>
+  <section><h2>Кімната <button type="button" id="reset-room">Повернути як було</button></h2>
+    <div id="s-room"></div></section>
+  <section><h2>Уся гра <button type="button" id="reset-look">Повернути як було</button></h2>
+    <div id="s-look"></div></section>
+</div>
+<div>
+  <section><h2>Джерело світла <button type="button" id="reset-kind">Повернути як було</button></h2>
+    <div class="kinds" id="kinds"></div>
+    <div id="s-kind"></div></section>
+  <div class="bottom">
+    <button type="button" id="off">Без світла</button>
+    <button type="button" id="copy">Скопіювати всі числа</button>
+    <a class="game" href="/light.txt" target="_blank">Усі числа</a>
+  </div>
+  <div id="msg"></div>
+</div>
+</main>
+<textarea id="clip" tabindex="-1" aria-hidden="true"></textarea>
+<script>
+(() => {
+const $ = s => document.querySelector(s);
+const web = window.opener && window.opener.webdev;
+if (web) for (const a of document.querySelectorAll("a.game")) a.style.visibility = "hidden";
+
+const SCOPES = [["room", "Ця кімната"], ["stage", "Уся зона"], ["save", "Усі кімнати сейву"], ["all", "Уся гра"]];
+const CHAIN = ["room", "save", "stage", "all"]; // narrow to wide: the first one wins
+const OWNS = {room: "Ця кімната має", save: "Кімнати сейву мають", stage: "Уся зона має"};
+const FOR = {save: "для всіх сейвів", stage: "для всієї зони", all: "для всієї гри"};
+const KINDS = [["candle", "Свічник"], ["torch", "Факел"], ["lamp", "Лампа"], ["brazier", "Жаровня"],
+  ["tall", "Високий свічник"], ["stick", "Свічка"], ["triple", "Потрійна свічка"],
+  ["candelabra", "Канделябр"], ["lantern", "Ліхтар"], ["crystal", "Кристал збереження"]];
+const ERRORS = {"not a save room": "Це не кімната сейву", "can not write the file": "Не вдалося записати файл",
+  "can not rename the file": "Не вдалося записати файл", "too many values": "Забагато чисел у файлі"};
+
+let st = null, scope = "room", kind = "candle", drag = null, seq = 0, busy = false, msgTimer = 0;
+const pending = new Map();
+let all = ""; // /light.txt, ready for the copy button
+
+function say(text) {
+  $("#msg").textContent = text;
+  clearTimeout(msgTimer);
+  msgTimer = setTimeout(() => $("#msg").textContent = "", 4000);
+}
+async function http(method, url) {
+  if (web) return (await web.http(method, url)).data;
+  const r = await fetch(url, {method, signal: AbortSignal.timeout(3000)});
+  return /json/.test(r.headers.get("Content-Type")) ? r.json() : r.text();
+}
+async function fetchAll() {
+  try { all = await http("GET", "/light.txt"); } catch (e) {}
+}
+function alive(ok) {
+  $("#link").textContent = ok ? "Гра відповідає" : "Гра не відповідає";
+  $("#link").className = ok ? "" : "bad";
+}
+
+// one request at a time; a later value of the same thing replaces the waiting one
+function send(key, query, save) {
+  const old = pending.get(key);
+  pending.set(key, {query, save: save || !!(old && old.save)});
+  seq++;
+  pump();
+}
+async function pump() {
+  if (busy) return;
+  busy = true;
+  while (pending.size) {
+    const [key, job] = pending.entries().next().value;
+    pending.delete(key);
+    try {
+      const r = await http("POST", "/light?" + job.query + (job.save ? "&save=1" : ""));
+      alive(true);
+      if (r.error) say(ERRORS[r.error] || r.error);
+      if (!pending.size) { st = r; show(); }
+    } catch (e) {
+      alive(false);
+      say("Зміна не дійшла до гри");
+    }
+  }
+  busy = false;
+  fetchAll();
+}
+async function poll() {
+  const before = seq;
+  try {
+    const r = await http("GET", "/light.json");
+    alive(true);
+    // an answer from before a change would move the sliders back
+    if (!busy && seq === before) { st = r; show(); }
+  } catch (e) { alive(false); }
+  setTimeout(poll, 500);
+}
+
+const own = (what, s) => st.values[what][s] || null;
+// what the chosen scope gives: its own numbers, else the next wider ones
+function given(what, s) {
+  for (const c of CHAIN.slice(CHAIN.indexOf(s))) if (own(what, c)) return own(what, c);
+  return null;
+}
+const blocks = {
+  room: {what: () => "room", scope: () => scope, items: [["Темрява", 0, 100], ["Сила світла", 0, 150], ["Дальнє світло", 0, 100]]},
+  look: {what: () => "look", scope: () => "all", items: [["Глибина рельєфу", 0, 100], ["Блиск", 0, 100]]},
+  kind: {what: () => kind, scope: () => scope, items: [["Сила", 0, 150], ["Радіус", 30, 160], ["Теплий колір", 0, 100],
+    ["Колихання", 0, 100], ["Мерехтіння", 0, 100]]},
+};
+for (const [id, b] of Object.entries(blocks)) {
+  b.rows = b.items.map(([text, min, max]) => {
+    const label = document.createElement("label"), name = document.createElement("span");
+    const input = document.createElement("input"), out = document.createElement("output");
+    name.textContent = text;
+    input.type = "range"; input.min = min; input.max = max; input.disabled = true;
+    const change = save => {
+      if (!st) return;
+      out.textContent = input.value;
+      const what = b.what(), s = b.scope(), v = b.rows.map(r => r.input.value).join(",");
+      send(s + " " + what, `scope=${s}&what=${what}&v=${v}`, save);
+    };
+    input.oninput = () => change(false);
+    input.onchange = () => change(true);
+    input.onpointerdown = () => drag = input;
+    label.append(name, input, out);
+    $("#s-" + id).append(label);
+    return {name, input, out};
+  });
+  $("#reset-" + id).onclick = () => {
+    const what = b.what(), s = b.scope();
+    send(s + " " + what, `scope=${s}&what=${what}&reset=1`, true);
+  };
+}
+addEventListener("pointerup", () => drag = null);
+addEventListener("pointercancel", () => drag = null);
+
+function choice(parent, list, pick) {
+  return list.map(([id, text]) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = text; b.dataset.id = id;
+    b.onclick = () => { pick(id); if (st) show(); };
+    $(parent).append(b);
+    return b;
+  });
+}
+const scopeButtons = choice("#scopes", SCOPES, id => scope = id);
+const kindButtons = choice("#kinds", KINDS, id => kind = id);
+
+function warning() {
+  const narrow = CHAIN.slice(0, CHAIN.indexOf(scope));
+  for (const s of narrow) {
+    const things = [];
+    if (own("room", s)) things.push("«Кімната»");
+    if (own(kind, s)) things.push("«" + KINDS.find(k => k[0] === kind)[1] + "»");
+    if (things.length)
+      return `${OWNS[s]} свої числа: ${things.join(", ")}. Зміна ${FOR[scope]} тут не видна.`;
+  }
+  return "";
+}
+
+function show() {
+  if (scope === "save" && !st.save) scope = "room";
+  $("#where").textContent = `${st.name} · клітинка ${st.left},${st.top}`;
+  for (const b of scopeButtons) {
+    b.className = b.dataset.id === scope ? "on" : "";
+    b.disabled = b.dataset.id === "save" && !st.save;
+  }
+  kindButtons.forEach((b, i) => {
+    b.className = (b.dataset.id === kind ? "on" : "") + (st.here[i] > 0 ? " here" : "");
+    b.title = st.here[i] > 0 ? "Є в цій кімнаті" : "";
+  });
+  blocks.kind.rows[3].name.textContent = kind === "crystal" ? "Вітраж" : "Колихання";
+  blocks.kind.rows[4].name.textContent = kind === "crystal" ? "Пульс" : "Мерехтіння";
+  for (const [id, b] of Object.entries(blocks)) {
+    const v = given(b.what(), b.scope());
+    b.rows.forEach((r, i) => {
+      r.input.disabled = !v;
+      if (v && r.input !== drag) r.out.textContent = r.input.value = v[i];
+    });
+    $("#reset-" + id).disabled = !own(b.what(), b.scope());
+  }
+  $("#warn").textContent = warning();
+  $("#off").className = st.off ? "on" : "";
+}
+
+$("#off").onclick = () => { if (st) send("off", "off=" + (st.off ? 0 : 1), false); };
+// plain http from another computer: there is no navigator.clipboard
+$("#copy").onpointerenter = $("#copy").onfocus = fetchAll;
+// a copy works only inside the click itself: the text is already here
+$("#copy").onclick = () => {
+  const clip = $("#clip");
+  clip.value = all;
+  clip.select();
+  say(all && document.execCommand("copy") ? "Скопійовано" : "Не вдалося скопіювати");
+};
+fetchAll();
+poll();
+})();
+</script>
+</body>
+</html>

@@ -138,6 +138,7 @@ px + scroll. A **tile** is 16 px: `tx = roomX >> 4`. A **map cell** is one
 | `pad(seq)` / `press(name, frames)` / `key(code, ms)` | Input: `"0x40:10,0:1"` = pad word : frames; a PS1 button name (`cross`, `start`, `right`, ...); a keyboard key (`"F2"`, `"KeyX"`). |
 | `record.start()` / `record.stop()` | Records the pad of each frame. `stop` returns a `pad(seq)` text. |
 | `http(method, url, body)` | Any route of the in-game editor server (src/pc/editor_net.c): `/equip`, `/vram.bin`, `/sub`, ... |
+| `lightPage()` | Opens the light sliders (`/light`, below) in a new window. |
 | `annotations.list()` / `.take()` / `.resolve(id, comment)` | The owner's notes (below). |
 | `log` | The program's log lines. |
 
@@ -214,6 +215,29 @@ The files land in `D:\git\dev\sotn-native\research\web\patches\`:
 `<time>.json` with every row (a `room_patch.json`) and `<time>-<stage>.json`
 for each stage (for `tools/gen_room_patch.py --add`). The dev server checks
 the format and answers `ok: false` with the fault for a bad patch.
+
+## The light page and `light.txt`
+
+The in-game server (`editor = 1` in `sotn.ini`) serves the light sliders.
+Open `http://<console address>:8080/light` on your computer. In the browser build,
+call `webdev.lightPage()`. The page changes the light while the game runs.
+
+- A change applies to this room, this stage, all save rooms or the whole game.
+- The narrowest value wins: room, then save rooms, then stage, then game.
+- The server writes your changes to `light.txt` next to `sotn.ini`.
+- The file holds only values that differ from the built-in ones.
+- `/light.txt` shows all values. It can replace `data/light/light.txt` in the repository.
+- **Без світла** shows the picture without the light. The game does not save this switch.
+
+Each line of `light.txt` is a scope, a name and numbers:
+
+```
+*         candle  80 73 18 8 40    # strength radius warm sway flicker
+save      room    55 100 60        # darkness power far
+09        room    65 95 35         # one stage, hex number
+09:21,34  room    70 95 35         # one room: stage, map cell left,top
+*         look    59 41            # relief shine, scope * only
+```
 
 ## The room patch file
 

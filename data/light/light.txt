@@ -1,0 +1,32 @@
+# scope  what        numbers
+*        look        59 41              relief shine
+*        room        45 100 50          darkness power far
+*        candle      80 73 18 8 40      strength radius warm sway flicker
+*        torch       85 73 18 8 43
+*        lamp        80 85 30 3 15
+*        brazier     95 85 30 10 50
+*        tall        105 100 30 10 50
+*        stick       70 60 18 8 45
+*        triple      75 70 20 7 40
+*        candelabra  85 80 20 7 40
+*        lantern     85 80 18 3 15
+*        crystal     50 101 55 38 50
+save     room        55 100 60
+00       room        40 100 50
+02       room        35 100 55
+03       room        80 90 25
+04       room        50 100 45
+05       room        70 100 35
+06       room        45 100 50
+09       room        65 95 35
+0C       room        15 110 70
+0E       room        60 100 50
+20       room        40 100 50
+22       room        35 100 55
+23       room        80 90 25
+24       room        60 95 40
+25       room        70 100 35
+26       room        45 100 50
+29       room        65 95 35
+2C       room        15 110 70
+2E       room        60 100 50

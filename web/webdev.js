@@ -122,6 +122,15 @@ const webdev = window.webdev = {
 
   // one route of the in-game editor server (src/pc/editor_net.c)
   http: (method, url, body) => run(() => request(method, url, body)),
+  // the light sliders (/light) in a new window; it calls back through opener
+  async lightPage() {
+    // before the await: later the browser blocks the window
+    const w = window.open('', '_blank', 'width=1280,height=760');
+    if (!w) { throw new Error('the browser blocked the window'); }
+    const page = await webdev.http('GET', '/light');
+    w.document.write(page.data);
+    w.document.close();
+  },
 
   // --- state ---
   state: () => run(() => Object.assign(request('GET', '/state').data,
