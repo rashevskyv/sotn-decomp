@@ -1203,9 +1203,6 @@ static void Quit(void) {
 // Switch: no new process; the loader (hbloader) starts the NRO again after
 // this one ends (libnx envSetNextLoad, switch_nx.c).
 extern int g_ArgC;
-#ifdef __SWITCH__
-int SwitchNx_Relaunch(int argc, char** argv);
-#endif
 extern char** g_ArgV;
 static void Message(const char* s);
 // g_ArgV: the arguments as the user gave them (main.c saves them before

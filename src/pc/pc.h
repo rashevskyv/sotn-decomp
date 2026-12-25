@@ -210,6 +210,7 @@ const char* Bench_Line(void); // the text on the screen, or NULL
 int Nx_Docked(void); // switch_nx.c
 void Nx_KeepAwake(bool on);
 void SwitchNx_Clocks(char* out, int size); // switch_nx.c: "clocks: ..."
+int SwitchNx_Relaunch(int argc, char** argv); // the next program
 #endif
 extern int g_GlFinish;
 
