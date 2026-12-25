@@ -35,6 +35,67 @@ static double Sum(const float* v, int n) {
     return s;
 }
 
+// Alucard at the left door: in along the ledge, a jump with a landing, back.
+// The numbers were made in node with step(), pushAt(), stirOf() and puffsOf()
+// of fog_doors.html.
+static int Hero(const FogPath* path) {
+    static FogHero a = {.on = true, .ground = true, .x = 21.5, .y = 144};
+    static float stir[DOOR_COLS][3], puff[DOOR_PUFFS][4], shape[DOOR_PUFFS][4];
+    const int want[4] = {-23, 91, 104, 236};
+    double x = 21.5, y = 144, vy = -4, trail = 0, ring = 0, push[3];
+    int box[4];
+
+    for (int i = 1; i < 40; i++) {
+        RoomFog_HeroStep(&a, x += 1.5, y, true);
+    }
+    for (bool down = false; !down;) {
+        x += 1;
+        y += vy;
+        vy += .15;
+        down = y >= 144;
+        y = down ? 144 : y;
+        RoomFog_HeroStep(&a, x, y, down);
+    }
+    for (int i = 0; i < 10; i++) {
+        RoomFog_HeroStep(&a, x -= 1.5, y, true);
+    }
+    CHECK(x == 120 && y == 144);
+    CHECK(fabs(a.sx - -0.628097136080793) < 1e-9);
+    CHECK(fabs(a.v - 1.034530458561034) < 1e-9);
+    CHECK(a.n == 8 && a.rings == 1);
+    for (int i = 0; i < a.n; i++) {
+        const double p[5] = {a.trail[i].x, a.trail[i].y, a.trail[i].dir,
+                             a.trail[i].v, a.trail[i].t};
+
+        for (int k = 0; k < 5; k++) {
+            trail += p[k] * (1.0 + (i * 5 + k) % 7);
+        }
+    }
+    ring = a.ring[0].x + 2 * a.ring[0].y + 3 * a.ring[0].t + 4 * a.ring[0].a;
+    CHECK(fabs(trail - 6628.397534350827) < 1e-6);
+    CHECK(fabs(ring - 431.3461538461538) < 1e-6);
+    RoomFog_Push(&a, a.x + 10, a.y - 30, push);
+    CHECK(fabs(push[0] - 11.732379941014267) < 1e-9);
+    CHECK(fabs(push[1] - 12.104951564047838) < 1e-9);
+    CHECK(fabs(push[2] - 0.7864556335557296) < 1e-9);
+    RoomFog_Push(&a, 60, 120, push);
+    CHECK(fabs(push[0] - 0.7394645580317684) < 1e-9);
+    CHECK(fabs(push[1] - -2.232569054598517) < 1e-9);
+    CHECK(fabs(push[2] - 0.9889455880230559) < 1e-9);
+    RoomFog_Stir(&a, path, stir);
+    CHECK(fabs(Sum(stir[0], DOOR_COLS * 3) - -0.8127879288387373) < 1e-3);
+    RoomFog_DoorPuffs(path, 1, 105, &a, puff, shape, box);
+    CHECK(fabs(Sum(puff[0], DOOR_PUFFS * 4) - 13075.742675142363) < 1e-3);
+    CHECK(fabs(Sum(shape[0], DOOR_PUFFS * 4) - 4284.438011169434) < 1e-3);
+    CHECK(!memcmp(box, want, sizeof(box)));
+    // a teleport in the air: calm, no ring, no streak
+    a.vy = 300;
+    a.ground = false;
+    RoomFog_HeroStep(&a, a.x + HERO_JUMP + 1, a.y, true);
+    CHECK(a.rings == 1 && a.sx == 0 && a.v == 0 && a.vy == 0);
+    return 0;
+}
+
 // The fog of doors. The numbers were made in node with the functions of
 // fog_doors.html (solidPx, trace, puffsOf) for the same room.
 static int Doors(void) {
@@ -106,7 +167,9 @@ static int Doors(void) {
         CHECK(fabs(pts - want[d].pts) < 1e-3);
         CHECK(fabs(Sum(path.floors[0], DOOR_COLS * 2) - want[d].floors) < 1e-3);
 
-        RoomFog_DoorPuffs(&path, d + 1, 105, puff, shape, box);
+        static const FogHero away = {.x = -9999, .y = -9999};
+        CHECK(d || !Hero(&path));
+        RoomFog_DoorPuffs(&path, d + 1, 105, &away, puff, shape, box);
         CHECK(fabs(Sum(puff[0], DOOR_PUFFS * 4) - want[d].puff) < 1e-3);
         CHECK(fabs(Sum(shape[0], DOOR_PUFFS * 4) - want[d].shape) < 1e-3);
         CHECK(!memcmp(box, want[d].box, sizeof(box)));
@@ -123,6 +186,8 @@ static int Doors(void) {
     CHECK(strstr(FOG_DOOR_GLSL, "uDen = .25, uAsh = .02;"));
     CHECK(strstr(FOG_DOOR_GLSL, "uPuff[20]") && DOOR_PUFFS == 20);
     CHECK(strstr(FOG_DOOR_GLSL, "uFloor[32]") && DOOR_COLS == 32);
+    CHECK(strstr(FOG_DOOR_GLSL, "uStir[32]"));
+    CHECK(strstr(FOG_DOOR_GLSL, "uniform vec3 uHero;"));
     CHECK(strstr(FOG_DOOR_APPLY_GLSL, "void main()"));
     return 0;
 }

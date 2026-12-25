@@ -7,7 +7,9 @@
 #define ROOM_FOG_H
 
 #include <math.h>
+#include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 
 #define FOG_STRIP 56
 #define FOG_PUFFS 72
@@ -191,8 +193,9 @@ static inline int RoomFog_Masks(
 #define DOOR_WAY 1.0  // cells the fog goes into the room
 #define DOOR_SINK 3.0 // how fast it sinks
 #define DOOR_PTS 41   // 4 px apart: 32 px a cell of the way, 128 px of fall
-// no puff is farther than this from the way of its door
-#define DOOR_REACH 200
+// no puff is farther than this from the way of its door (Alucard moves them
+// 28 px more)
+#define DOOR_REACH 230
 
 // a room in px: its tiles (collision values) and RoomFog_SolidAtlas
 typedef struct {
@@ -410,12 +413,152 @@ static inline void RoomFog_Trace(
     out->len = (n - 1) * 4;
 }
 
+// Alucard in the fog of the doors: his trail and the rings of his landings.
+// The fog follows him in real time: 1/60 s a game frame.
+#define HERO_FORCE 60.0 // the page's slider "he drives the fog"
+#define HERO_TRAIL 8    // points, one every .2 s
+#define HERO_RINGS 4    // a ring lives .5 s
+#define HERO_JUMP 16    // px in one frame: a teleport, he did not move there
+
+typedef struct {
+    bool on;          // x, y are his
+    bool ground;      // of the last frame
+    double x, y;      // feet in room px
+    double sx, v, vy; // speed: signed and whole in 90 px/s, down in px/s
+    double clock, next;
+    int n, rings;
+    struct {
+        double x, y, dir, v, t;
+    } trail[HERO_TRAIL];
+    struct {
+        double x, y, t, a;
+    } ring[HERO_RINGS];
+} FogHero;
+
+// step(): one game frame, from where his feet are now
+static inline void RoomFog_HeroStep(
+    FogHero* a, double x, double y, bool ground) {
+    const double dt = 1. / 60;
+    double dx = x - a->x, dy = y - a->y;
+    const bool jumped = !a->on || fabs(dx) > HERO_JUMP || fabs(dy) > HERO_JUMP;
+
+    a->x = x;
+    a->y = y;
+    if (jumped) {
+        // calm: no speed, no ring, no streak across the room
+        a->on = true;
+        a->ground = ground;
+        a->sx = a->v = a->vy = 0;
+        dx = dy = 0;
+    }
+    a->clock += dt;
+    if (ground && !a->ground && a->vy > 120) { // a landing
+        if (a->rings == HERO_RINGS) {
+            memmove(a->ring, a->ring + 1, --a->rings * sizeof(*a->ring));
+        }
+        a->ring[a->rings].x = x;
+        a->ring[a->rings].y = y;
+        a->ring[a->rings].t = a->clock;
+        a->ring[a->rings++].a = fmin(1, a->vy / 260);
+    }
+    a->ground = ground;
+    a->vy = dy / dt;
+
+    const double vx = dx / dt, ease = 1 - exp(-dt * 9);
+    a->sx += (vx / 90 - a->sx) * ease; // signed, for the wave before his feet
+    a->v += (fmin(2, hypot(vx, ground ? 0 : dy / dt * .5) / 90) - a->v) * ease;
+    if (a->clock >= a->next) {
+        a->next = a->clock + .2;
+        if (a->n == HERO_TRAIL) {
+            memmove(a->trail, a->trail + 1, --a->n * sizeof(*a->trail));
+        }
+        a->trail[a->n].x = x;
+        a->trail[a->n].y = y;
+        a->trail[a->n].dir = a->sx;
+        a->trail[a->n].v = a->v;
+        a->trail[a->n++].t = a->clock;
+    }
+    if (a->rings && a->clock - a->ring[0].t > .5) {
+        memmove(a->ring, a->ring + 1, --a->rings * sizeof(*a->ring));
+    }
+}
+
+static inline double RoomFog_Bell(double d) { return exp(-d * d); }
+// a point of the trail: in, out, gone at 1.6 s
+static inline double RoomFog_Age(double age) {
+    return RoomFog_Smooth(age / .35) * (1 - RoomFog_Smooth((age - .5) / 1.1));
+}
+
+// pushAt(): how the trail moves the smoke at x, y: out: dx, dy, how much of
+// it stays
+static inline void RoomFog_Push(
+    const FogHero* a, double x, double y, double out[3]) {
+    const double k = HERO_FORCE / 60;
+    double dx = 0, dy = 0;
+
+    for (int i = 0; i < a->n; i++) {
+        const double u = (x - a->trail[i].x) / 46;
+        const double v = (y - a->trail[i].y + 22) / 40;
+        const double w = RoomFog_Age(a->clock - a->trail[i].t) *
+                         RoomFog_Bell(hypot(u, v)) * k;
+        const double dir = RoomFog_Clamp(a->trail[i].dir, -1.5, 1.5);
+        const double s = fmin(1.5, a->trail[i].v);
+
+        dx += w * (dir * 14 + s * u * 13 - dir * v * 19); // carried, turned
+        dy += w * (s * v * 10 + dir * u * 13);
+    }
+    out[0] = 28 * tanh(dx / 28);
+    out[1] = 28 * tanh(dy / 28);
+    out[2] = 1 - fmin(.45, .25 * k) *
+                     RoomFog_Bell(hypot((x - a->x) / 34, (y - a->y + 22) / 30));
+}
+
+// stirOf(): the low bank over the ground, per column of one door: lift (px),
+// shift of the noise (px), ash thrown up (0..1). This is uStir.
+static inline void RoomFog_Stir(
+    const FogHero* a, const FogPath* path, float out[DOOR_COLS][3]) {
+    const double k = HERO_FORCE / 60;
+
+    for (int c = 0; c < DOOR_COLS; c++) {
+        const double x = path->edge + path->inw * (c + .5) * 16;
+        const double g = path->floors[c][0];
+        double lift = 0, shift = 0, kick = 0;
+
+        for (int i = 0; i < a->n; i++) {
+            const double w = RoomFog_Age(a->clock - a->trail[i].t) *
+                             RoomFog_Bell((x - a->trail[i].x) / 17) *
+                             RoomFog_Bell((g - a->trail[i].y) / 24);
+
+            lift -= w * fmin(1.5, a->trail[i].v) * 12; // the trough behind him
+            shift += w * RoomFog_Clamp(a->trail[i].dir, -1.5, 1.5) * 16;
+            kick += w * a->trail[i].v * a->trail[i].v * .45;
+        }
+        // the wave before his feet
+        lift += RoomFog_Bell((x - a->x - a->sx * 20) / 17) *
+                RoomFog_Bell((g - a->y) / 24) * fmin(1.3, fabs(a->sx)) * 11;
+        for (int i = 0; i < a->rings; i++) { // 50 px in half a second
+            const double age = a->clock - a->ring[i].t;
+            const double w =
+                RoomFog_Smooth(age / .16) *
+                (1 - RoomFog_Smooth((age - .2) / .3)) * a->ring[i].a *
+                RoomFog_Bell((fabs(x - a->ring[i].x) - age * 100) / 18) *
+                RoomFog_Bell((g - a->ring[i].y) / 24);
+
+            lift += w * 18;
+            kick += w * .5;
+        }
+        out[c][0] = (float)(14 * tanh(lift * k / 14));
+        out[c][1] = (float)(24 * tanh(shift * k / 24));
+        out[c][2] = (float)tanh(kick * k);
+    }
+}
+
 // puffsOf(): the smoke sprites of one door at one time. puff: uPuff (x, y,
 // cut, gain), shape: uShape (half width, half height, picture, mirrored),
 // box: x0, y0, x1, y1 of all of the door's fog in room px
 static inline void RoomFog_DoorPuffs(
-    const FogPath* path, int seed, double time, float puff[DOOR_PUFFS][4],
-    float shape[DOOR_PUFFS][4], int box[4]) {
+    const FogPath* path, int seed, double time, const FogHero* hero,
+    float puff[DOOR_PUFFS][4], float shape[DOOR_PUFFS][4], int box[4]) {
     const double inw = path->inw, edge = path->edge;
     double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
 
@@ -446,16 +589,18 @@ static inline void RoomFog_DoorPuffs(
         const double sx = 34 * size * RoomFog_Mix(.85, 1.15, lie);
         const double sy = 34 * size * RoomFog_Mix(.9, .6, lie);
         // Math.round(v) is floor(v + .5)
-        const double x =
-            floor(s < 0 ? edge + inw * s : RoomFog_Mix(p->x, q->x, f)) +
-            floor((rnd[3] - .5) * (14 + 50 * thin) + sin(time * .35 + i) * 4 +
-                  .5);
+        double x = floor(s < 0 ? edge + inw * s : RoomFog_Mix(p->x, q->x, f)) +
+                   floor((rnd[3] - .5) * (14 + 50 * thin) +
+                         sin(time * .35 + i) * 4 + .5);
         // py: 6 px over the ground
-        const double y =
-            floor(py + RoomFog_Mix((rnd[4] - .5) * (6 + 22 * life),
-                                   6 - sy * (.25 + .55 * rnd[4]), lie));
-        const double gain =
-            RoomFog_Smooth(life * 14) * pow(1 - life, .55) * (1 - .6 * thin);
+        double y = floor(py + RoomFog_Mix((rnd[4] - .5) * (6 + 22 * life),
+                                          6 - sy * (.25 + .55 * rnd[4]), lie));
+        double push[3];
+        RoomFog_Push(hero, x, y, push);
+        x += push[0];
+        y += push[1];
+        const double gain = RoomFog_Smooth(life * 14) * pow(1 - life, .55) *
+                            (1 - .6 * thin) * push[2];
 
         puff[i][0] = (float)x;
         puff[i][1] = (float)y;
@@ -489,7 +634,6 @@ static inline void RoomFog_DoorPuffs(
 }
 
 #ifdef PLATFORM_PSYZ
-#include <stdbool.h>
 
 // the fog of the doors of this wide room, over what the slot holds; call it
 // once a frame, when the room shows

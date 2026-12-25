@@ -68,6 +68,8 @@ static struct {
     float puff[DOOR_PUFFS][4], shape[DOOR_PUFFS][4];
 } s_View[DOORS_MAX];
 static int s_Views;
+static FogHero s_Hero;  // Alucard in the fog of the doors
+static u32 s_HeroFrame; // g_GameTimer of his last step
 
 static u8 s_Noise[256 * 256 * 4];
 static int s_Gl; // 0: not made yet, 1: made, -1: it failed
@@ -76,7 +78,7 @@ static GLuint s_NoiseTex, s_BallsTex, s_GroundTex, s_CloudTex;
 static GLuint s_TilesTex, s_AtlasTex;
 static int s_CloudW, s_CloudH;
 static struct {
-    GLint time, cam, puff, shape, floor, seed, edge, in;
+    GLint time, cam, puff, shape, floor, seed, edge, in, stir, hero;
 } s_DoorAt;
 static GLint s_DoorApplyRes;
 static struct {
@@ -142,6 +144,8 @@ static bool Setup(void) {
     s_DoorAt.seed = glGetUniformLocation(s_Door, "uSeed");
     s_DoorAt.edge = glGetUniformLocation(s_Door, "uEdge");
     s_DoorAt.in = glGetUniformLocation(s_Door, "uIn");
+    s_DoorAt.stir = glGetUniformLocation(s_Door, "uStir");
+    s_DoorAt.hero = glGetUniformLocation(s_Door, "uHero");
     glUseProgram(s_DoorApply);
     Sampler(s_DoorApply, "uCloud", UNIT_CLOUD);
     Sampler(s_DoorApply, "uScene", UNIT_SCENE);
@@ -368,6 +372,8 @@ static void DrawDoors(const PsyzCanvasPass* pass, void* user) {
     glUseProgram(s_Door);
     glUniform1f(s_DoorAt.time, (float)RoomFog_DoorTime(room->frames));
     glUniform2f(s_DoorAt.cam, (float)-x, (float)-y);
+    glUniform3f(s_DoorAt.hero, (float)s_Hero.x, (float)s_Hero.y,
+                (float)fmin(.7, .5 * HERO_FORCE / 60));
     // psyz leaves ONE, ONE_MINUS_SRC_ALPHA: two doors lie over each other
     glEnable(GL_BLEND);
     for (int i = 0; i < s_Views; i++) {
@@ -381,6 +387,9 @@ static void DrawDoors(const PsyzCanvasPass* pass, void* user) {
         glUniform4fv(s_DoorAt.puff, DOOR_PUFFS, s_View[i].puff[0]);
         glUniform4fv(s_DoorAt.shape, DOOR_PUFFS, s_View[i].shape[0]);
         glUniform2fv(s_DoorAt.floor, DOOR_COLS, path->floors[0]);
+        float stir[DOOR_COLS][3];
+        RoomFog_Stir(&s_Hero, path, stir);
+        glUniform3fv(s_DoorAt.stir, DOOR_COLS, stir[0]);
         // no two rooms look alike
         glUniform1f(
             s_DoorAt.seed,
@@ -419,8 +428,8 @@ static void DoorFog(Room* room) {
             path->y0 > vy + vh) {
             continue;
         }
-        RoomFog_DoorPuffs(
-            path, i + 1, time, s_View[s_Views].puff, s_View[s_Views].shape, b);
+        RoomFog_DoorPuffs(path, i + 1, time, &s_Hero, s_View[s_Views].puff,
+                          s_View[s_Views].shape, b);
         // inside the room, then in draw coordinates
         b[0] = MAX(b[0], 0) + room->l;
         b[1] = MAX(b[1], 0) + room->t;
@@ -607,6 +616,7 @@ static int Doors(void) {
     s_DoorCell = (g_Tilemap.left & 0xFF) | (g_Tilemap.top & 0xFF) << 8;
     s_NewTiles = true;
     s_DoorSince = g_Timer;
+    s_Hero = (FogHero){0};
     return s_DoorCount = n;
 }
 
@@ -623,6 +633,18 @@ void RoomFog_AddDoors(void* ot) {
     // a replay or a restart sets g_Timer back
     if ((s32)(g_Timer - s_DoorSince) < 0) {
         s_DoorSince = g_Timer;
+    }
+    // once a game frame, so he rests in the pause. His feet are 25 px under
+    // his position (g_SensorsFloor).
+    if (!s_Hero.on || g_GameTimer != s_HeroFrame) {
+        // away for a while (a hidden room, another one): start anew
+        if (g_GameTimer - s_HeroFrame > 4) {
+            s_Hero = (FogHero){0};
+        }
+        s_HeroFrame = g_GameTimer;
+        RoomFog_HeroStep(&s_Hero, PLAYER.posX.i.hi + g_Tilemap.scrollX.i.hi,
+                         PLAYER.posY.i.hi + 25 + g_Tilemap.scrollY.i.hi,
+                         g_Player.vram_flag & TOUCHING_GROUND);
     }
     Add(ot, PART_DOORS);
 }
