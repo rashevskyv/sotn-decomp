@@ -440,7 +440,7 @@ int Main(int argc, char* argv[]) {
             // The palette-independent relic/Garden atlas (relic_title_hd.h).
             Psyz_HdTexAllow(62, 0x130, 1, 64, 4);
             // the HUD digits, both rows (tools/hud_digits.py)
-            Psyz_HdTexAllow(968, 280, 20, 24, 4);
+            Psyz_HdTexAllow(968, 280, 20, 16, 4);
             // the pick-up banners of EntityLevelUpAnimation: Life, Heart,
             // Level, relic (26x24 words sampled of the 4 bpp picture)
             {

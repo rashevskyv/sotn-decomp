@@ -392,6 +392,7 @@ static bool SaturnStageLoadNativeLayer(s32 room, s32 layer) {
     SaturnStageNativeLayer* native = &s_NativeLayers[layer];
     s32 length;
     s32 entryCount;
+    s32 i;
 
     length = SaturnStageReadNative(
         room, layer, NATIVE_MAP, native->map, sizeof(native->map));
@@ -411,6 +412,13 @@ static bool SaturnStageLoadNativeLayer(s32 room, s32 layer) {
         room, layer, NATIVE_PAL, native->palettes, sizeof(native->palettes));
     if (length <= 0 || (length & 0x1)) {
         return false;
+    }
+    // On the Saturn only index 0 is transparent and a colour 0 above it is
+    // black. Here a colour 0 is transparent in every index: holes in the wall
+    for (i = 0; i < length / (s32)sizeof(u16); i++) {
+        if (i % 16 && native->palettes[i] == 0) {
+            native->palettes[i] = 0x8000;
+        }
     }
     native->paletteCount = length / (16 * sizeof(u16));
     if (native->paletteCount > 16) {

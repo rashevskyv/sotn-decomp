@@ -1359,10 +1359,10 @@ bool StatusPause(s32 arg0) {
 // the third-hand item: 16x16 right of the frame
 #define HUD_THIRD_HAND_X 90
 #define HUD_THIRD_HAND_Y (23 + HUD_DY)
-// its count: hearts digits (big, q=3, step 7, clut 0x196), NO "x" (owner),
-// top-left of the digits at icon + (8, 6)
+// its count: hearts digits, NO "x" (owner), top-left of the digits at icon +
+// (8, 7)
 #define HUD_THIRD_HAND_NX (HUD_THIRD_HAND_X + 8)
-#define HUD_THIRD_HAND_NY (HUD_THIRD_HAND_Y + 6)
+#define HUD_THIRD_HAND_NY (HUD_THIRD_HAND_Y + 7)
 // free 8x6 spot in tpage 0x1F for the heart icon (moved out of the frame)
 #define HUD_HEART_U 0xF0
 #define HUD_HEART_V 0xF0
@@ -1401,9 +1401,11 @@ static void Hud_SetPix(u16* b, s32 u, s32 v, s32 c) {
 // 0x1B, so F_GAME2 is safe to patch too.
 void Hud_PatchVram(void) {
     static u16 vram[32 * 48], orig[32 * 48];
+    static u16 damage[32 * 9];
     static u16 heart[2 * 6];
     static const u8 track2[5] = {6, 7, 8, 9, 11};
     RECT r = {960, 256, 32, 48}; // tpage 0x1F u 0..127, v 0..47
+    RECT rd = {640, 320, 32, 9}; // the damage numbers at u 0x20..0x6F
     RECT rh = {960 + HUD_HEART_U / 4, 256 + HUD_HEART_V, 2, 6};
     static u16 hpBar[13 * 8];
     RECT rb = {960 + HUD_HPBAR_U / 4, 256 + HUD_HPBAR_V, 13, 8};
@@ -1447,14 +1449,19 @@ void Hud_PatchVram(void) {
             }
         }
     }
-    // big digits (u 0x20.., v 0x20..0x2F): outline 9 -> 1, fill 14 -> 5 and
-    // 15 -> 6, so 0x196 draws them white with a black outline as 0x171 in
-    // the mockup, and the 0x193 flicker draws them green (also without the
-    // HD files; tools/hud_digits.py does the same before its hash)
-    for (v = 0x20; v < 0x30; v++) {
-        for (u = 0x20; u < 0x70; u++) {
-            c = HUD_PIX(orig, u, v);
-            Hud_SetPix(vram, u, v, c == 9 ? 1 : c == 14 ? 5 : c == 15 ? 6 : c);
+    // hearts digits (u 0x20.., v 0x20..0x27): the shapes of the damage
+    // numbers (owner, 2026-12-25) in the white of 0x196: outline 2 -> 1, fill
+    // 4 -> 6 and 5 -> 15. That font holds 1..9, 0 and its 0 is a row shorter:
+    // one row of it draws twice. tools/hud_digits.py does the same before its
+    // hash.
+    StoreImage(&rd, (u_long*)damage);
+    DrawSync(0);
+    for (v = 0; v < 8; v++) {
+        for (u = 0; u < 0x50; u++) {
+            i = u < 8 && v < 3 ? v + 2 : v + 1;
+            c = HUD_PIX(damage, 0x20 + (u + 0x48) % 0x50, i);
+            Hud_SetPix(vram, 0x20 + u, 0x20 + v,
+                       c == 2 ? 1 : c == 4 ? 6 : c == 5 ? 15 : 0);
         }
     }
     LoadImage(&r, (u_long*)vram);
@@ -1522,34 +1529,35 @@ static void Hud_Bar(Primitive* p, s32 x, s32 y, s32 len, u16 mode) {
 
 #ifdef FIX_UB
 #include <psyz/video.h>
-// The stock digits draw at q quarters of a game pixel (5/4 or 3/4). At the
-// integer window scale those texels come out 1 or 2 device pixels wide, so the
-// digits look garbled. Without the HD digits they draw at 1x instead, one
-// device block per texel. The HD digits keep q (the HD pack is made for it).
-#define HUD_DIGITS_HD_RECT 968, 280, 20, 24, 4
-static s32 Hud_DigitQ(s32 q) {
+// The digits draw at 5 quarters of a game pixel. At the integer window scale
+// those texels come out 1 or 2 device pixels wide, so the digits look garbled.
+// Without the HD digits they draw at 1x instead, one device block per texel.
+// The HD digits keep 5/4 (the HD pack is made for it).
+#define HUD_DIGITS_HD_RECT 968, 280, 20, 16, 4
+static s32 Hud_DigitQ(void) {
     int tw, th;
-    return Psyz_HdTexSize(HUD_DIGITS_HD_RECT, &tw, &th) ? q : 4;
+    return Psyz_HdTexSize(HUD_DIGITS_HD_RECT, &tw, &th) ? 5 : 4;
 }
 #else
-#define Hud_DigitQ(q) (q)
+#define Hud_DigitQ() 5
 #endif
 
-// A number in 4 prims. q = scale in quarters (4 = 1x), step = digit step at
-// 1x, align: -1 = x is the left edge, 0 = the centre, 1 = the right edge.
-static void Hud_Number(Primitive** p, s32 value, s32 x, s32 y, s32 align,
-                       bool big, s32 q, s32 step, u16 clut) {
-    s32 nd, div, k, w4, h, x8;
+// A number in 4 prims, a digit each 4 texels (they share the outline). align:
+// -1 = x is the left edge, 0 = the centre, 1 = the right edge. font: 0 = the
+// HP and MP digits, 1 = the hearts digits.
+static void Hud_Number(
+    Primitive** p, s32 value, s32 x, s32 y, s32 align, s32 font) {
+    s32 q = Hud_DigitQ(); // the scale in quarters
+    s32 nd, div, k, w4, x8;
 
     for (nd = 1, div = 10; nd < 4 && value >= div; nd++, div *= 10) {
     }
     if (value >= div) {
         value = div - 1;
     }
-    h = big ? 16 : 8;
-    w4 = ((nd - 1) * step + 8) * q;
-    // in eighths of a pixel, so a centred odd w4 (3 quarters, 2 digits at
-    // q=3) is exact: left = x - w * q / 8, each edge rounded once
+    w4 = ((nd - 1) * 4 + 8) * q;
+    // in eighths of a pixel, so a centred odd w4 is exact: each edge is
+    // rounded once
     x8 = x * 8 - (align > 0 ? w4 * 2 : align == 0 ? w4 : 0);
     for (k = 0; k < 4; k++) {
         if (k >= nd) {
@@ -1557,11 +1565,28 @@ static void Hud_Number(Primitive** p, s32 value, s32 x, s32 y, s32 align,
             continue;
         }
         div /= 10;
-        Hud_Quad(p[k], (x8 + k * step * q * 2 + 4) >> 3, y,
-                 (x8 + (k * step + 8) * q * 2 + 4) >> 3, y + (h * q + 2) / 4,
-                 0x20 + (value / div) % 10 * 8, big ? 0x20 : 0x18, 8, h);
-        p[k]->clut = clut;
+        Hud_Quad(p[k], (x8 + k * 4 * q * 2 + 4) >> 3, y,
+                 (x8 + (k * 4 + 8) * q * 2 + 4) >> 3, y + 8 * q / 4,
+                 0x20 + (value / div) % 10 * 8, 0x18 + font * 8, 8, 8);
+        p[k]->clut = 0x196;
         p[k]->drawMode = DRAW_ABSPOS;
+    }
+}
+
+// the colour of a number that Hud_Number laid out in this frame
+static void Hud_Tint(Primitive** p, u8 r, u8 g, u8 b) {
+    Primitive* prim;
+    s32 k;
+
+    for (k = 0; k < 4; k++) {
+        prim = p[k];
+        if (prim->drawMode == DRAW_HIDE) {
+            continue;
+        }
+        prim->r0 = prim->r1 = prim->r2 = prim->r3 = r;
+        prim->g0 = prim->g1 = prim->g2 = prim->g3 = g;
+        prim->b0 = prim->b1 = prim->b2 = prim->b3 = b;
+        prim->drawMode = DRAW_ABSPOS | DRAW_COLORS;
     }
 }
 
@@ -1777,7 +1802,6 @@ static void Hud_Layout(void) {
     Primitive* prim;
     SubweaponDef subwpn;
     s32 i, k, sweep;
-    u16 clut;
 
     for (i = 0, prim = &g_PrimBuf[g_PlayerHud.primIndex1];
          prim != NULL && i < HUD_ALL; i++, prim = prim->next) {
@@ -1805,35 +1829,27 @@ static void Hud_Layout(void) {
     prim->drawMode = k ? DRAW_ABSPOS : DRAW_HIDE;
     Hud_Bar(p[5], 31, 33 + HUD_DY, g_Status.mp * 50 / MAX(1, g_Status.mpMax),
             DRAW_ABSPOS);
-    // numbers: data/textures/common has the stock digits made bigger for
-    // them (tools/hud_digits.py): even pixels at 3/4 and 5/4 scale
-    Hud_Number(&p[HUD_HP_DIGITS], g_PlayerHud.displayHP, 43, 17 + HUD_DY, 1,
-               false, Hud_DigitQ(5), 4, 0x196);
-    // HP below 30 % yellow, below 10 % red (owner, 2026-11-24)
-    i = g_PlayerHud.displayHP * 10 < g_Status.hpMax       ? 2
-        : g_PlayerHud.displayHP * 10 < g_Status.hpMax * 3 ? 1
-                                                          : 0;
-    for (k = 0; i && k < 4; k++) {
-        prim = p[HUD_HP_DIGITS + k];
-        if (prim->drawMode == DRAW_HIDE) {
-            continue;
-        }
-        prim->r0 = prim->r1 = prim->r2 = prim->r3 = 128;
-        prim->g0 = prim->g1 = prim->g2 = prim->g3 = i == 2 ? 32 : 112;
-        prim->b0 = prim->b1 = prim->b2 = prim->b3 = i == 2 ? 24 : 0;
-        prim->drawMode = DRAW_ABSPOS | DRAW_COLORS;
-    }
+    // numbers: data/textures/common has the digits made bigger for them
+    // (tools/hud_digits.py): even pixels at 5/4 scale, over the screen filter
+    // (HideHdPictures in src/pc/sotn.c)
     Hud_Number(
-        &p[HUD_MP_DIGITS], g_Status.mp, 43, 41 + HUD_DY, 1, false, Hud_DigitQ(5),
-        4, 0x196);
-    // hearts: normal colour, steady green (0x193) at the maximum (owner,
-    // 2026-11-25). Stock flickers green while the sub-weapon is usable.
-    // Big digits at 3/4, step 7, centred on x 16 (the flask), top y 39.
-    clut = g_Status.hearts == g_Status.heartsMax ? 0x193 : 0x196;
-    // 3 digits touched the MP digits: 2 px left (owner, 2026-11-26)
+        &p[HUD_HP_DIGITS], g_PlayerHud.displayHP, 43, 17 + HUD_DY, 1, 0);
+    // HP below 30 % yellow, below 10 % red (owner, 2026-11-24)
+    if (g_PlayerHud.displayHP * 10 < g_Status.hpMax) {
+        Hud_Tint(&p[HUD_HP_DIGITS], 128, 32, 24);
+    } else if (g_PlayerHud.displayHP * 10 < g_Status.hpMax * 3) {
+        Hud_Tint(&p[HUD_HP_DIGITS], 128, 112, 0);
+    }
+    Hud_Number(&p[HUD_MP_DIGITS], g_Status.mp, 43, 41 + HUD_DY, 1, 0);
+    // hearts: normal colour, steady green at the maximum (owner, 2026-11-25).
+    // Stock flickers green while the sub-weapon is usable. Centred on the
+    // flask; 3 digits 1 px left, so they do not touch the MP digits (owner,
+    // 2026-11-26)
     Hud_Number(&p[HUD_HEART_DIGITS], g_Status.hearts,
-               g_Status.hearts > 99 ? 14 : 16, 39 + HUD_DY, 0, true,
-               Hud_DigitQ(3), 7, clut);
+               g_Status.hearts > 99 ? 15 : 16, 40 + HUD_DY, 0, 1);
+    if (g_Status.hearts == g_Status.heartsMax) {
+        Hud_Tint(&p[HUD_HEART_DIGITS], 0, 136, 0);
+    }
     // the flask needs the heart cost of the sub-weapon (Heart Broach applied)
     func_800FE3C4(&subwpn, 0, false);
     Hud_Arc(p[HUD_ARC], subwpn.heartCost, sweep);
@@ -1862,8 +1878,7 @@ static void Hud_Layout(void) {
         prim->drawMode = DRAW_HIDE;
     }
     Hud_Number(&p[HUD_THIRD_DIGITS], g_Status.equipHandCount[i] + 1,
-               HUD_THIRD_HAND_NX, HUD_THIRD_HAND_NY, -1, true, Hud_DigitQ(3), 7,
-               0x196);
+               HUD_THIRD_HAND_NX, HUD_THIRD_HAND_NY, -1, 1);
     for (k = 0; !i && k < 4; k++) {
         p[HUD_THIRD_DIGITS + k]->drawMode = DRAW_HIDE;
     }

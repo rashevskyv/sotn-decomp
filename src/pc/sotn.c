@@ -143,7 +143,8 @@ static void GameLoopCallback(void) {
 // thin HD letters and the portraits are drawn after a built-in shader.
 static void HideHdPictures(void) {
     static const char* const after[] = {
-        "relic_", "banner_", "portrait_", "menu_alucard", "gothic_"};
+        "relic_",       "banner_", "portrait_",
+        "menu_alucard", "gothic_", "hud_digits"};
     static const char* const names[] = {
         "portrait_", "menu_alucard", "gameover_letters"};
     extern int g_Portraits;
