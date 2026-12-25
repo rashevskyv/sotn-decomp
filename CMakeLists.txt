@@ -301,6 +301,7 @@ if(USE_SATURN_MARIA)
             COMMAND "${SOTN_PYTHON3}" "${_horse_py}" ${_horse_in} "${_horse_out}"
             DEPENDS ${_horse_in} "${_horse_py}"
                     "${CMAKE_SOURCE_DIR}/tools/saturn/entities/saturn_sprites.py"
+                    "${CMAKE_SOURCE_DIR}/tools/saturn/entities/sprite_narrow.py"
             VERBATIM)
         list(APPEND SOTN_RUNTIME_DATA_FILES "${_horse_out}")
     endif()
@@ -3949,6 +3950,7 @@ if(ENABLE_SATURN_STAGES)
         DEPENDS
             "${CMAKE_SOURCE_DIR}/tools/saturn/entities/np3_candle.py"
             "${CMAKE_SOURCE_DIR}/tools/saturn/entities/saturn_sprites.py"
+            "${CMAKE_SOURCE_DIR}/tools/saturn/entities/sprite_narrow.py"
             "${CMAKE_SOURCE_DIR}/disks/saturn/STAGE_01.PRG"
             "${CMAKE_SOURCE_DIR}/disks/saturn/STAGE_01.CHR"
             "${CMAKE_SOURCE_DIR}/disks/saturn/0.BIN"

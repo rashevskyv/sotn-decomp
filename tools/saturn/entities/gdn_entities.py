@@ -31,6 +31,95 @@ from saturn_sprites import PsxSpriteSheet, SaturnStage  # noqa: E402
 SAT_BANK16 = (0x060F0858, 0x060F079C)
 TREE_FRAMES = (set(range(1, 21)) | {23} | set(range(26, 34)) | {35, 47} |
                set(range(54, 67)) | set(range(68, 74)) | {87, 88})
+
+
+# Saturn -> PSX sprite narrowing per stage (saturn_sprites' settings, keyed
+# by bank address and image). From sotn-ultimate v1.6 (renanbianchi,
+# AGPL-3.0); measured with help of rips by Soldjermon (The Spriters Resource).
+def narrow_breeder(bank):
+    ss = saturn_sprites
+    ss.SHAPE_BANKS.add(bank)
+    # the head and jaw: hand edits (columns kept, pixels taken); per width,
+    # as the image is stored once at its widest
+    ss.COLUMN_KEEP[bank, 1] = {13: [0, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15],
+                               12: None}
+    ss.PIXEL_FIX[bank, 1] = [(5, 1, (4, 3))]
+    ss.COLUMN_KEEP[bank, 2] = {7: [0, 1, 3, 4, 5, 6, 7], 6: None}
+    ss.PIXEL_FIX[bank, 2] = [(3, 1, (3, 2)), (3, 2, (3, 2)), (4, 3, (3, 4))]
+    ss.FRAME_DX[bank, 2, 2] = 1
+    ss.FRAME_DX[bank, 11, 2] = 1
+    # the death and debris spin: a clear border round their images
+    ss.PAD_IMAGES.update((bank, i) for i in (1, 2, 3, 12, 13, 20, 47, 48, 49, 50, 51))
+
+
+def narrow_garden():
+    ss = saturn_sprites
+    leaper, tree, boss = 0x060F82C8, 0x060F6DC4, 0x060F43C4
+    ss.COLUMN_PICK.update((leaper, boss))
+    ss.RARE_PICK.update((leaper, boss))
+    ss.PAD_IMAGES.update((boss, i) for i in (46, 49, 50))
+    narrow_breeder(0x060FA7B8)
+    ss.SHAPE_BANKS.add(tree)
+    ss.GUARD_BANKS.add(leaper)
+    ss.GUARD_BANKS.update((tree, i) for i in range(27, 42))  # fruits
+    ss.GUARD_BANKS.update((tree, i) for i in range(64, 77))  # leaves
+    # the face in frames 3-4 and 12-14: the upper teeth 3, 3, 3, 2 wide
+    face = [0, 1, 3, 4, 5, 6, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+            21, 23, 24, 25, 26, 28, 29, 30, 31, 33, 34, 35, 36, 37, 38,
+            40, 41, 43, 44, 45, 46, 48, 49, 50, 51, 52, 53, 54]
+    for img in (7, 18, 19, 20):
+        ss.COLUMN_KEEP[tree, img] = face
+    ss.PAD_IMAGES.update((tree, i) for i in range(27, 42))
+    ss.FRAME_DX[tree, 8, 16] = 2
+    ss.FRAME_DX[tree, 9, 8] = 1  # ours, not the mod's: the eye touched the nose
+
+
+def narrow_prison_decorations(bank):
+    """Both Prisons' bank 16: the decorations' columns and pixel touch-ups
+    (prs_deco_columns.txt), the candle flames, the sconce's glow and stand."""
+    ss = saturn_sprites
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "prs_deco_columns.txt")
+    with open(path) as f:
+        for line in f:
+            key, sep, val = line.split("#")[0].partition(":")
+            key, val = key.split(), val.split()
+            if not sep or key[0] == "nudge":
+                continue
+            if key[0] == "px":
+                img, y, x = map(int, key[1:])
+                # ours, not the mod's: the corpses (14-19) keep the Saturn's
+                # opaque black between the ribs, which the rip has not
+                if val == ["-"] and img >= 14:
+                    continue
+                src = None if val == ["-"] else (int(val[0]), int(val[1]))
+                ss.PIXEL_FIX.setdefault((bank, img), []).append((y, x, src))
+            else:
+                ss.COLUMN_KEEP[bank, int(key[0])] = [int(v) for v in val]
+    ss.COLUMN_PICK.update((bank, i) for i in (0, 2, 4, 5))
+    ss.COLUMN_SAME[bank, 8] = ((bank, 7), 0)
+    # the broken candelabra's stand jumped a pixel left
+    ss.PART_DX[bank, 6] = 1
+
+
+def narrow_prison():
+    ss = saturn_sprites
+    narrow_prison_decorations(0x060E8F60)
+    ss.PAD_BANKS.add(0x060ECB58)  # the Specter
+    ss.COLUMN_PICK.add(0x060ECB58)
+    # the sinking block and its floor plate keep their see-through rivet edges
+    for img, keep in ((0, [0, 1, 2, 4, 5, 6, 7, 8, 10, 11, 12, 14, 15, 16]),
+                      (1, [0, 1, 2, 4, 5, 6, 7, 8, 10, 11, 12, 13, 15, 16])):
+        ss.COLUMN_KEEP[0x060E900C, img] = keep + [17, 18, 19, 20, 21]
+    narrow_breeder(0x060EE2A0)  # the Garden's bank byte for byte
+
+
+def narrow_reverse_prison():
+    narrow_prison_decorations(0x060E88F0)
+    # the Wraith's last wisp shrinks spinning
+    saturn_sprites.PAD_IMAGES.add((0x060ECFA0, 60))
+
+
 # (ANIMSET_OVL n, frames): frame = (group, bank, frame table, index[, dy[, pal]])
 SPRITE_SETS = [
     (2, [("candles",) + SAT_BANK16 + (f,) for f in (0x26, 0x27, 0x28, 0x29, 0x2A)]),
@@ -79,7 +168,7 @@ GARDEN = dict(SPRITE_SETS=SPRITE_SETS, DECORATIONS=DECORATIONS,
               DECORATION_GROUPS=DECORATION_GROUPS, PALETTE_BLOCKS=PALETTE_BLOCKS,
               BLEED_BANKS=BLEED_BANKS, STP_BANKS=STP_BANKS,
               GROUP_ROOMS=GROUP_ROOMS, ROOMS=ROOMS, BANNER=BANNER,
-              PRIM_PARTS=PRIM_PARTS)
+              PRIM_PARTS=PRIM_PARTS, NARROW=narrow_garden)
 # Cursed Prison: bank and frame table addresses from config/saturn
 # stage_16_user_syms.txt and the gfx segments of stage_16.prg.yaml
 P_BANK16 = (0x060E8F60, 0x060E8F08)
@@ -121,6 +210,7 @@ PRISON = dict(
     BANNER=(0x060E8FA8, (0, 1), "banner"),
     ROOMS=2,
     PRIM_PARTS={},
+    NARROW=narrow_prison,
 )
 # Anti-Chapel's mirror, the inverted Cursed Prison (RSTAGE16): banks and
 # frame tables from the entity updates of RSTAGE16.PRG (the Saturn enemy
@@ -163,6 +253,7 @@ RPRISON = dict(
     PRIM_PARTS={"NOVA_RING": (10, 35), "NOVA_RING_B": (10, 38),
                 "NOVA_LASER0": (10, 37, 0), "NOVA_LASER1": (10, 37, 1),
                 "NOVA_LASER2": (10, 37, 2)},
+    NARROW=narrow_reverse_prison,
 )
 STAGES = {"STAGE_15": GARDEN, "STAGE_16": PRISON, "RSTAGE16": RPRISON}
 # Reverse Garden (RSTAGE15): its own table, rstage15_entities.py
@@ -263,6 +354,7 @@ def main(disc, out_path, stage="STAGE_15"):
     saturn_sprites.BLEED_BANKS.update(BLEED_BANKS)
     saturn_sprites.STP_BANKS.update(STP_BANKS)
     saturn_sprites.TRIM_BANKS.update(STAGES[stage].get("TRIM_BANKS", {}))
+    STAGES[stage]["NARROW"]()
 
     def fill(sheets):
         for g, bank in PALETTE_BLOCKS.values():
@@ -308,6 +400,8 @@ def main(disc, out_path, stage="STAGE_15"):
             break
         sizes[short] += 1
     banks = fill(sheets)
+    # parts drawn together from one point still meet (JOIN_GROUPS)
+    saturn_sprites.check_join_groups()
     assert CLUT_BASE + len(cluts) <= 0x300, "too many sprite palettes"
 
     game = open(os.path.join(disc, "GAME.PRG"), "rb").read()

@@ -103,7 +103,10 @@ _Static_assert(LEN(EntityUpdates) == NUM_PRISON_ENTITIES - 1, "EntityUpdates");
 EInit g_EInitBreakable = {ANIMSET_OVL(1), 0x00, 0x00, PAL_NONE, ENEMY_BREAKABLE};
 // The PS1 inits (no4/e_init.c, no0/e_init.c) with the converted Saturn banks:
 // their parts carry their own cluts and tpages, so palette and unk5A are 0
-EInit g_EInitSpearGuard = {MOD_SPEAR_GUARD_ANIMSET, 0x05, 0x00, PAL_NONE, ENEMY_SPEAR_GUARD};
+// first frame 1, not the PS1 0x05: the guard by the save room door spawns on
+// screen and flashed frame 5 for a frame. From sotn-ultimate v1.6
+// (renanbianchi, AGPL-3.0)
+EInit g_EInitSpearGuard = {MOD_SPEAR_GUARD_ANIMSET, 0x01, 0x00, PAL_NONE, ENEMY_SPEAR_GUARD};
 EInit g_EInitThrownSpear = {MOD_SPEAR_GUARD_ANIMSET, 0x05, 0x00, PAL_NONE, ENEMY_SPEAR_GUARD_THROWN_SPEAR};
 EInit g_EInitBoneArcher = {MOD_BONE_ARCHER_ANIMSET, 0x01, 0x00, PAL_NONE, ENEMY_BONE_ARCHER};
 EInit g_EInitBoneArcherArrow = {MOD_BONE_ARCHER_ANIMSET, 0x00, 0x00, PAL_NONE, ENEMY_BONE_ARCHER_ARROW};

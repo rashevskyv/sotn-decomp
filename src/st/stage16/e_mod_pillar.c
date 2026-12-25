@@ -57,6 +57,7 @@ void EntityModPillarSwitch(Entity* self) {
 
 void EntityModPillar(Entity* self) {
     Entity* e;
+    s16 y0;
     u8 collided = GetPlayerCollisionWith(self, 10, 0x38, 5);
 
     switch (self->step) {
@@ -76,15 +77,19 @@ void EntityModPillar(Entity* self) {
         }
         break;
     case 2:
+        y0 = self->posY.i.hi;
         self->posY.val += FIX(0.375);
         self->ext.timer.t++;
         self->posX.i.hi += self->ext.timer.t & 1 ? 1 : -1;
         if (!(self->ext.timer.t & 0xF)) {
             g_api.PlaySfx(SFX_STONE_MOVE_A);
         }
-        // the player rides it down
+        // the player rides it down by what it moved this frame (0 or 1 px):
+        // a pixel every frame made them bob. From sotn-ultimate v1.6
+        // (renanbianchi, AGPL-3.0)
         if (collided & 4) {
-            PLAYER.posY.i.hi++;
+            PLAYER.posY.i.hi += self->posY.i.hi - y0;
+            g_unkGraphicsStruct.shoveY.i.hi += self->posY.i.hi - y0;
         }
         if (self->posY.i.hi + g_Tilemap.scrollY.i.hi > 0x2D7) {
             self->posY.i.hi = 0x2D8 - g_Tilemap.scrollY.i.hi;

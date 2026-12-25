@@ -119,6 +119,8 @@ function(add_saturn_gdn_entities name source)
         DEPENDS
             "${CMAKE_SOURCE_DIR}/tools/saturn/entities/gdn_entities.py"
             "${CMAKE_SOURCE_DIR}/tools/saturn/entities/saturn_sprites.py"
+            "${CMAKE_SOURCE_DIR}/tools/saturn/entities/sprite_narrow.py"
+            "${CMAKE_SOURCE_DIR}/tools/saturn/entities/prs_deco_columns.txt"
             "${CMAKE_SOURCE_DIR}/tools/saturn/entities/rstage15_entities.py"
             "${gdn_disc}/${source}.PRG"
             "${gdn_disc}/${source}.CHR"

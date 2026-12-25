@@ -8,8 +8,37 @@ Venus Weed, Bitterfly, Cloaked Knight) keep the PS1 frame numbers: frame n
 of the Saturn table is frame n of its ANIMSET_OVL bank.
 """
 
+import saturn_sprites
+
 R_BANK16 = (0x060ECC88, 0x060ECBCC)
+
+
+# From sotn-ultimate v1.6 (renanbianchi, AGPL-3.0); measured with help of rips
+# by Soldjermon (The Spriters Resource).
+def narrow_reverse_garden():
+    ss = saturn_sprites
+    efreet, copper, guardian = 0x060F04E4, 0x060EF3F4, 0x060F2E08
+    ss.COLUMN_PICK.add(efreet)
+    ss.RARE_PICK.add(efreet)
+    # the Copper Armor: by shape, touching parts lined up, the blade a column
+    # narrower in both pieces and the crossguard centred on it
+    ss.SHAPE_BANKS.add(copper)
+    ss.JOIN_BANKS.add(copper)
+    ss.COLUMN_KEEP[copper, 8] = {6: [0, 1, 3, 4, 5, 6], 7: [0, 1, 3, 4, 5, 6, 7]}
+    ss.PIXEL_FIX[copper, 7] = [(y, 3, None) for y in range(7)] + [(7, 4, None), (7, 5, None)]
+    # its death pieces (frames 53-60) are separate entities drawn from one
+    # point; 57/8, the blade, is placed by eye
+    ss.FRAME_DX[copper, 53, 15] = 2
+    ss.FRAME_DX[copper, 56, 22] = -1
+    ss.FRAME_DX[copper, 57, 8] = -2
+    ss.JOIN_BY_EYE.add((copper, 57, 8))
+    ss.FRAME_DX[copper, 58, 7] = -1
+    ss.JOIN_GROUPS[copper] = [list(range(53, 61))]
+    # the Skeleton Guardian's debris spins
+    ss.PAD_IMAGES.update((guardian, i) for i in (2, 3, 8, 38, 39, 40, 41, 42))
+
 RGARDEN = dict(
+    NARROW=narrow_reverse_garden,
     SPRITE_SETS=[
         # the sconces (Saturn 0x01, frames 0x26-0x29) and their broken base
         # (0x12, frame 0x2A): ANIMSET_OVL(2) frames 1-5
