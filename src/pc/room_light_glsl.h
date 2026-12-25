@@ -248,7 +248,8 @@ static const char ROOM_LIGHT_P4[] =
     "  o1 = vec4(enc(sum), dot(side, vec3(1.0)) / max(dot(sum, vec3(1.0)), "
     "1e-3));\n"
     "  // no glow on the sky: there it is only loose dots\n"
-    "  o2 = vec4(enc(steps8(s.glow * (GLOW_GAIN * uStrength * m.a))), s.own);\n"
+    "  o2 = vec4(enc(steps8(s.glow * (GLOW_GAIN * uStrength * mix(m.a, 1.0, "
+    "fig)))), s.own);\n"
     "}\n";
 
 // the light over the finished picture; alpha is the mask bit and stays

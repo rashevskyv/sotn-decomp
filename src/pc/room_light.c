@@ -587,22 +587,25 @@ static void Load(void) {
     }
     was_left = left;
     was_top = top;
-    // the back layer is a wall of this room, not a far picture
+    // the back layer is a wall of this room, not a far picture: it moves with
+    // the room (func_800F0940), or it is the back of the hall of NO2 and RNO2
+    const bool hall = bg->scrollKind == 3;
     const bool wall =
         (bg->flags & LAYER_SHOW) && !(bg->flags & LAYER_WRAP_BG) &&
         bg->w == g_Tilemap.hSize && bg->h == g_Tilemap.vSize &&
-        bg->scrollX.i.hi == g_Tilemap.scrollX.i.hi &&
-        bg->scrollY.i.hi == g_Tilemap.scrollY.i.hi;
+        (bg->scrollKind == 1 || hall);
     for (int i = 0; i < w * h; i++) {
         const int tile = g_Tilemap.fg[i];
 
         s_Stone[i] = Light_Stone(g_Tilemap.tileDef->collision[tile]);
         front[i] = tile != 0;
-        back[i] = wall && bg->layout[i] != 0;
+        // the hall moves at half speed: its few empty tiles have no fixed place
+        back[i] = wall && (hall || bg->layout[i]);
     }
     Light_Depth(s_Stone, front, back, wall, w, h, s_Depth);
     // ponytail: not for a far picture behind holes in the back wall
-    s_Sky = !wall && memchr(s_Depth, 0, w * h);
+    // the far picture also shows through clear pixels of a front tile
+    s_Sky = !wall && ((bg->flags & LAYER_SHOW) || memchr(s_Depth, 0, w * h));
     s_DepthW = w;
     s_DepthH = h;
     s_NewDepth = true;

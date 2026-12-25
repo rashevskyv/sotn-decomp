@@ -12,6 +12,7 @@
 #include <psyz/video.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <unistd.h>
 #include "castle_view.h"
 #include "glitch_ring.h"
 #include "ini_keys.h"
@@ -398,7 +399,8 @@ void Bench_Auto(int kind) {
 // --bench-scene <text>: only the scenes with it in their name
 void Bench_Only(const char* text) { only = text; }
 
-// --bench-exit: the program ends after the report (Switch: back to the loader)
+// --bench-exit: the program ends after the report (Switch: then Kefir Hub
+// starts, so its FTP is back without a person; without it, the loader)
 void Bench_Exit(void) { leave = 1; }
 
 int Bench_Running(void) { return state > PENDING; }
@@ -454,6 +456,13 @@ int Bench_Pad(u16* pad) {
         if (done_timer && !--done_timer) {
             CloseReport(); // a stop: "stopped: ..." has its frames
             if (leave) {
+#ifdef __SWITCH__
+                char* hub = "sdmc:/switch/kefir-hub.nro";
+                if (!access(hub, F_OK)) {
+                    fprintf(stderr, "[bench] next: %s, rc %d\n", hub,
+                            SwitchNx_Relaunch(1, &hub));
+                }
+#endif
                 SDL_Event e = {.type = SDL_EVENT_QUIT};
                 SDL_PushEvent(&e);
             }
