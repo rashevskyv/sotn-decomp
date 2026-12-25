@@ -1397,6 +1397,10 @@ void RenderTilemap(void) {
         r->y = g_cameraOffsetY;
         s_NextCells[0] = s_NextCells[1] = 0;
         WideVignette(r);
+        // after it in the same slot: drawn before it
+        if (roomShown) {
+            RoomFog_AddDoors(&r->ot[VIGNETTE_OT]);
+        }
         return;
     }
 #else
@@ -1693,6 +1697,10 @@ void RenderTilemap(void) {
     }
 #ifdef PLATFORM_PSYZ
     WideVignette(r);
+    // after it in the same slot: drawn before it
+    if (roomShown) {
+        RoomFog_AddDoors(&r->ot[VIGNETTE_OT]);
+    }
 #endif
 }
 

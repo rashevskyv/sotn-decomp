@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Side fog of rooms one map cell wide: textures and smoke puffs of the
-// approved mock-up (research/web/castle_canvas/fog_gl.js, fog.html). No GL and
-// no game headers, so room_fog_test.c can check the maths.
+// approved mock-up (research/web/castle_canvas/fog_gl.js, fog.html), and the
+// fog out of the doors of wider rooms (fog_doors.html). No GL and no game
+// headers, so room_fog_test.c can check the maths.
 #ifndef ROOM_FOG_H
 #define ROOM_FOG_H
 
@@ -183,11 +184,319 @@ static inline int RoomFog_Masks(
     return shift;
 }
 
+// The fog out of the doors of wide rooms (research/web/castle_canvas/
+// fog_doors.html, its names and order). The page counts in double, so here too.
+#define DOOR_PUFFS 20
+#define DOOR_COLS 32
+#define DOOR_WAY 1.0  // cells the fog goes into the room
+#define DOOR_SINK 3.0 // how fast it sinks
+#define DOOR_PTS 41   // 4 px apart: 32 px a cell of the way, 128 px of fall
+// no puff is farther than this from the way of its door
+#define DOOR_REACH 200
+
+// a room in px: its tiles (collision values) and RoomFog_SolidAtlas
+typedef struct {
+    int w, h;
+    const unsigned char* tiles; // w / 16 * h / 16
+    const unsigned char* atlas;
+} FogRoom;
+
+typedef struct {
+    double x, y, fall, lie;
+} FogPoint;
+
+// the way of the fog out of one door, made once
+typedef struct {
+    FogPoint pt[DOOR_PTS];
+    int n;
+    float floors[DOOR_COLS][2]; // ground per 16 px from the door: y, strength
+    double edge, inw, len;
+    double x0, y0, x1, y1; // around pt
+} FogPath;
+
+// the page's speed .5
+static inline double RoomFog_DoorTime(uint32_t frames) {
+    return 100 + .5 * frames / 60;
+}
+
+static inline double RoomFog_Clamp(double v, double a, double b) {
+    return v < a ? a : v > b ? b : v;
+}
+static inline double RoomFog_Mix(double a, double b, double t) {
+    return a + (b - a) * t;
+}
+static inline double RoomFog_Smooth(double t) {
+    t = RoomFog_Clamp(t, 0, 1);
+    return t * t * (3 - 2 * t);
+}
+
+// hash() of the page. Its last product is a double one: it rounds.
+static inline double RoomFog_Hash(int32_t a, int32_t b, int32_t c) {
+    const uint32_t sum = (uint32_t)a * 374761393u + (uint32_t)b * 668265263u +
+                         (uint32_t)c * 1274126177u;
+    double m = fmod((int32_t)(sum ^ 0x5bd1e995u) * 1103515245.0, 4294967296.0);
+
+    if (m < 0) {
+        m += 4294967296.0;
+    }
+    return ((uint32_t)m >> 8) / 16777216.0;
+}
+
+// is px lx, ly of a tile solid? The shapes of CheckCollision
+// (src/dra/collider.c). Water counts: the fog lies on it.
+static inline int RoomFog_SolidPx(int c, int lx, int ly) {
+    const int t = c - 128, u = 15 - lx, v = 15 - ly;
+
+    if (!(c & 128)) {
+        return (c & 3) > 0;
+    }
+    if (t == 0x00) {
+        return u + v < 16;
+    }
+    if (t == 0x08 || t == 0x09) {
+        return u + (t == 0x08 ? 16 : 0) + 2 * v < 32;
+    }
+    if (t >= 0x14 && t <= 0x17) {
+        return u + (0x17 - t) * 16 + 4 * v < 64;
+    }
+    if (t == 0x03) {
+        return u >= v;
+    }
+    if (t == 0x0C || t == 0x0D) {
+        return u + (t == 0x0C ? 16 : 0) >= 2 * v;
+    }
+    if (t >= 0x1A && t <= 0x1D) {
+        return u + (0x1D - t) * 16 >= 4 * v;
+    }
+    if (t == 0x04) {
+        return u <= v;
+    }
+    if (t == 0x0E || t == 0x0F) {
+        return u + (t == 0x0E ? 16 : 0) <= 2 * v;
+    }
+    if (t >= 0x1E && t <= 0x21) {
+        return u + (0x21 - t) * 16 <= 4 * v;
+    }
+    if (t == 0x07) {
+        return u + v > 14;
+    }
+    if (t == 0x12 || t == 0x13) {
+        return u + (t == 0x12 ? 16 : 0) + 2 * v > 29;
+    }
+    if (t >= 0x24 && t <= 0x27) {
+        return u + (0x27 - t) * 16 + 4 * v > 59;
+    }
+    if (t == 0x7F || t == 0x7D || t == 0x7A || t == 0x79 || t == 0x68 ||
+        t == 0x66) {
+        return ly >= 8; // lower half
+    }
+    if (t == 0x7E || t == 0x7C || t == 0x6A || t == 0x69 || t == 0x67 ||
+        t == 0x65) {
+        return ly < 8; // upper half
+    }
+    // spikes and empty kinds are open
+    return !(t >= 0x74 && t <= 0x77) && t != 0x6B && t != 0x6C;
+}
+
+// uAtlas: the 16 x 16 shape of each collision value, 16 of them in a row
+static inline void RoomFog_SolidAtlas(unsigned char out[256 * 256]) {
+    for (int y = 0; y < 256; y++) {
+        for (int x = 0; x < 256; x++) {
+            out[y * 256 + x] =
+                RoomFog_SolidPx(y / 16 * 16 + x / 16, x & 15, y & 15) ? 255 : 0;
+        }
+    }
+}
+
+// solidAt(): beside the room it is free, over and under it solid
+static inline int RoomFog_Solid(const FogRoom* r, double x, double y) {
+    if (!(x >= 0 && x < r->w)) {
+        return 0;
+    }
+    if (y < 0 || y >= r->h) {
+        return 1;
+    }
+    const int ix = (int)x, iy = (int)y;
+    const int c = r->tiles[(iy >> 4) * (r->w >> 4) + (ix >> 4)];
+    return r
+        ->atlas[((c >> 4) * 16 + (iy & 15)) * 256 + (c & 15) * 16 + (ix & 15)];
+}
+
+// trace(): out of the doorway, sinking, down to the ground and along it.
+// dir: -1 the left door, 1 the right one; y0, y1: its rows in room px
+static inline void RoomFog_Trace(
+    const FogRoom* r, int dir, int y0, int y1, FogPath* out) {
+    const double inw = -dir, edge = dir < 0 ? 0 : r->w;
+    double x = edge, y = y1 - fmin(28, (y1 - y0) * .45);
+    double a = 0, len = DOOR_WAY * 32, fallen = 0, fall = 0, lie = 0;
+    double ground[DOOR_PTS]; // y, or -1 in the air
+    int n = 0;
+
+    for (double s = 0; s <= len && n < DOOR_PTS; s += 4) {
+        const double px = RoomFog_Clamp(floor(x), 0, r->w - 1);
+        double g = -1; // the top of the ground within 12 px below
+
+        for (int k = 0; k <= 12; k++) {
+            if (RoomFog_Solid(r, px, y + k)) {
+                g = floor(y + k);
+                break;
+            }
+        }
+        if (g >= 0) {
+            while (g > 0 && RoomFog_Solid(r, px, g - 1) && y - g < 24) {
+                g--; // a step or a slope up
+            }
+            y = g - 6;
+            a = 0;
+            fall = fmax(0, fall - 12);
+        } else {
+            g = -1;
+            fall += 4;
+            a = fmin(1.35, a + DOOR_SINK * .07);
+        }
+        // over 16 px, or a puff snaps to the ground
+        lie = RoomFog_Clamp(lie + (g < 0 ? -.25 : .25), 0, 1);
+        out->pt[n] = (FogPoint){x, y, fall, lie};
+        ground[n++] = g;
+
+        const double nx = x + inw * cos(a) * 4, ny = y + sin(a) * 4;
+        if (g < 0 && fallen < 128) { // the fall does not count into the way
+            fallen += 4;
+            len += 4;
+        }
+        const double wx = RoomFog_Clamp(floor(nx + inw * 8), 0, r->w - 1);
+        if (RoomFog_Solid(r, wx, ny - 12) && RoomFog_Solid(r, wx, ny)) {
+            continue; // a wall: it piles up here
+        }
+        x = nx;
+        y = ny;
+    }
+
+    // the ground under the way, one value per 16 px from the door
+    for (int c = 0; c < DOOR_COLS; c++) {
+        out->floors[c][0] = out->floors[c][1] = 0;
+    }
+    out->x0 = out->x1 = out->pt[0].x;
+    out->y0 = out->y1 = out->pt[0].y;
+    for (int i = 0; i < n; i++) {
+        const FogPoint* p = &out->pt[i];
+        const double c = floor((p->x - edge) * inw / 16);
+
+        out->x0 = fmin(out->x0, p->x);
+        out->x1 = fmax(out->x1, p->x);
+        out->y0 = fmin(out->y0, p->y);
+        out->y1 = fmax(out->y1, p->y);
+        if (ground[i] < 0 || c < 0 || c >= DOOR_COLS) {
+            continue;
+        }
+        float* f = out->floors[(int)c];
+        f[0] = (float)ground[i];
+        f[1] =
+            (float)fmax(f[1], 1 - RoomFog_Smooth(((double)i / n - .35) / .65));
+    }
+    for (int c = 1; c < DOOR_COLS; c++) {
+        if (!out->floors[c][1]) {
+            out->floors[c][0] = out->floors[c - 1][0];
+        }
+    }
+    for (int c = DOOR_COLS - 2; c >= 0; c--) {
+        if (!out->floors[c][1] && !out->floors[c][0]) {
+            out->floors[c][0] = out->floors[c + 1][0];
+        }
+    }
+    out->n = n;
+    out->edge = edge;
+    out->inw = inw;
+    out->len = (n - 1) * 4;
+}
+
+// puffsOf(): the smoke sprites of one door at one time. puff: uPuff (x, y,
+// cut, gain), shape: uShape (half width, half height, picture, mirrored),
+// box: x0, y0, x1, y1 of all of the door's fog in room px
+static inline void RoomFog_DoorPuffs(
+    const FogPath* path, int seed, double time, float puff[DOOR_PUFFS][4],
+    float shape[DOOR_PUFFS][4], int box[4]) {
+    const double inw = path->inw, edge = path->edge;
+    double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+
+    for (int i = 0; i < DOOR_PUFFS; i++) {
+        const double t = time / (9 + 6 * RoomFog_Hash(seed, i, 1)) +
+                         i * .618034 + .1 * RoomFog_Hash(seed, i, 2);
+        const double n = floor(t), life = t - n;
+        double rnd[7]; // a new shape for every life
+
+        for (int k = 1; k < 7; k++) {
+            rnd[k] = RoomFog_Hash(seed * 31 + i, (int32_t)n, k);
+        }
+        const double s = pow(life, .85) * path->len * (.8 + .25 * rnd[1]) - 14;
+        const double at = RoomFog_Clamp(s / 4, 0, path->n - 1);
+        const int k = (int)at;
+        const double f = at - k;
+        const FogPoint* p = &path->pt[k];
+        const FogPoint* q = &path->pt[k + 1 < path->n ? k + 1 : k];
+        const double py = RoomFog_Mix(p->y, q->y, f);
+        const double lie = RoomFog_Smooth(RoomFog_Mix(p->lie, q->lie, f));
+        // a long fall: wider and thinner, or it hangs like a trunk
+        const double thin =
+            RoomFog_Smooth(RoomFog_Mix(p->fall, q->fall, f) / 120);
+        // a long way: bigger, so it has no gaps
+        const double size =
+            (1 + .5 * thin) * (.55 + .6 * life) * (.75 + .5 * rnd[2]) *
+            RoomFog_Clamp(path->len / 160, 1, 1.4);
+        const double sx = 34 * size * RoomFog_Mix(.85, 1.15, lie);
+        const double sy = 34 * size * RoomFog_Mix(.9, .6, lie);
+        // Math.round(v) is floor(v + .5)
+        const double x =
+            floor(s < 0 ? edge + inw * s : RoomFog_Mix(p->x, q->x, f)) +
+            floor((rnd[3] - .5) * (14 + 50 * thin) + sin(time * .35 + i) * 4 +
+                  .5);
+        // py: 6 px over the ground
+        const double y =
+            floor(py + RoomFog_Mix((rnd[4] - .5) * (6 + 22 * life),
+                                   6 - sy * (.25 + .55 * rnd[4]), lie));
+        const double gain =
+            RoomFog_Smooth(life * 14) * pow(1 - life, .55) * (1 - .6 * thin);
+
+        puff[i][0] = (float)x;
+        puff[i][1] = (float)y;
+        puff[i][2] = (float)(.3 * life);
+        puff[i][3] = (float)gain;
+        shape[i][0] = (float)sx;
+        shape[i][1] = (float)sy;
+        shape[i][2] = (float)(int)(rnd[5] * 4);
+        shape[i][3] = rnd[6] < .5 ? -1 : 1;
+        x0 = fmin(x0, x - sx);
+        x1 = fmax(x1, x + sx);
+        y0 = fmin(y0, y - sy);
+        y1 = fmax(y1, y + sy);
+    }
+    // the low bank over the ground has its own extent
+    for (int c = 0; c < DOOR_COLS; c++) {
+        if (path->floors[c][1]) {
+            const double a = edge + inw * c * 16 - 24, b = a + 64;
+            const double g = path->floors[c][0];
+
+            x0 = fmin(x0, a);
+            x1 = fmax(x1, b);
+            y0 = fmin(y0, g - 40); // 24 px of bank and what he lifts
+            y1 = fmax(y1, g + 8);
+        }
+    }
+    box[0] = (int)floor(x0);
+    box[1] = (int)floor(y0);
+    box[2] = (int)ceil(x1);
+    box[3] = (int)ceil(y1);
+}
+
 #ifdef PLATFORM_PSYZ
 #include <stdbool.h>
 
-bool RoomFog_Wanted(void); // g_RoomFog && g_WideX > 0
-bool RoomFog_On(void);     // this room has the fog
+// the fog of the doors of this wide room, over what the slot holds; call it
+// once a frame, when the room shows
+void RoomFog_AddDoors(void* ot);
+bool RoomFog_DoorsOn(void); // this room has doors with fog
+bool RoomFog_Wanted(void);  // g_RoomFog && g_WideX > 0
+bool RoomFog_On(void);      // this room has the fog
 void RoomFog_AddStrips(
     void* ot); // the corridor pictures, under the tiles of the room
 void RoomFog_Add(void* ot); // greying, vignette, fog, ash

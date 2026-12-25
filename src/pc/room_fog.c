@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The side fog of rooms one map cell wide (room_fog.h): when it is on, its
-// data and the GP0 command that draws it in the ordering table.
+// The side fog of rooms one map cell wide and the fog out of the doors of
+// wider rooms (room_fog.h): when they are on, their data and the GP0 command
+// that draws them in the ordering table.
 #include <game.h>
 #include <SDL3/SDL.h>
 #include <psyz/gpu.h>
@@ -13,15 +14,26 @@
 #endif
 #include "castle_view.h"
 #include "room_fog.h"
+#include "room_fog_doors.h"
 #include "room_fog_glsl.h"
 
 #define FOG_GP0 0x13 // a NOP on the PS1 GPU
 #define STRIP_SLOT 2 // of Psyz_VideoSetPicture
 
-enum { PART_STRIPS, PART_FOG };
+enum { PART_STRIPS, PART_FOG, PART_DOORS };
 // texture units; unit 0 is psyz's
-enum { UNIT_NOISE = 1, UNIT_BALLS, UNIT_GROUND, UNIT_CLOUD, UNIT_SCENE };
+enum {
+    UNIT_NOISE = 1,
+    UNIT_BALLS,
+    UNIT_GROUND,
+    UNIT_CLOUD,
+    UNIT_SCENE,
+    UNIT_TILES,
+    UNIT_ATLAS,
+};
 enum { GROUND_W = 16, GROUND_H = 64 * 16 }; // tiles of a room 1 x 64 cells
+// a wide room has at most 6 doors (the table) and, with a door, 64 cells
+enum { DOORS_MAX = 8, DOOR_CELLS = 128 };
 
 typedef struct {
     O_TAG;
@@ -40,11 +52,33 @@ static int s_Rows;       // tile rows
 static bool s_NewGround; // s_Ground is not on the GPU yet
 static u32 s_Since;      // g_Timer at the load
 
+// the doors of the loaded wide room
+static FogPath s_Doors[DOORS_MAX];
+static int s_DoorCount;
+static u8 s_Tiles[DOOR_CELLS * 256]; // its collision values, a byte per tile
+static int s_DoorW, s_DoorH;         // its size in tiles
+static int s_DoorCell;               // its map cell: left | top << 8
+static bool s_NewTiles;              // s_Tiles is not on the GPU yet
+static u32 s_DoorSince;              // g_Timer at the load
+// the doors in view, for one canvas pass
+static struct {
+    const FogPath* path;
+    int seed;
+    int box[4]; // x0, y0, x1, y1 in draw coordinates
+    float puff[DOOR_PUFFS][4], shape[DOOR_PUFFS][4];
+} s_View[DOORS_MAX];
+static int s_Views;
+
 static u8 s_Noise[256 * 256 * 4];
 static int s_Gl; // 0: not made yet, 1: made, -1: it failed
-static GLuint s_Cloud, s_Apply, s_Vao, s_Fbo;
+static GLuint s_Cloud, s_Apply, s_Door, s_DoorApply, s_Vao, s_Fbo;
 static GLuint s_NoiseTex, s_BallsTex, s_GroundTex, s_CloudTex;
+static GLuint s_TilesTex, s_AtlasTex;
 static int s_CloudW, s_CloudH;
+static struct {
+    GLint time, cam, puff, shape, floor, seed, edge, in;
+} s_DoorAt;
+static GLint s_DoorApplyRes;
 static struct {
     GLint time, cam, lr, room, puff, mask, shift, rows;
 } s_CloudAt;
@@ -70,6 +104,18 @@ static void Sampler(GLuint program, const char* name, int unit) {
     glUniform1i(glGetUniformLocation(program, name), unit);
 }
 
+// the shapes of the collision values, made once
+static const u8* Atlas(void) {
+    static u8 atlas[256 * 256];
+    static bool made;
+
+    if (!made) {
+        made = true;
+        RoomFog_SolidAtlas(atlas);
+    }
+    return atlas;
+}
+
 static bool Setup(void) {
     static const char vertex[] =
         "void main(){gl_Position="
@@ -78,9 +124,28 @@ static bool Setup(void) {
 
     s_Cloud = CastleView_Program(vertex, FOG_CLOUD_GLSL);
     s_Apply = CastleView_Program(vertex, FOG_APPLY_GLSL);
-    if (!s_Cloud || !s_Apply) {
+    s_Door = CastleView_Program(vertex, FOG_DOOR_GLSL);
+    s_DoorApply = CastleView_Program(vertex, FOG_DOOR_APPLY_GLSL);
+    if (!s_Cloud || !s_Apply || !s_Door || !s_DoorApply) {
         return false;
     }
+    glUseProgram(s_Door);
+    Sampler(s_Door, "uNoise", UNIT_NOISE);
+    Sampler(s_Door, "uBalls", UNIT_BALLS);
+    Sampler(s_Door, "uTiles", UNIT_TILES);
+    Sampler(s_Door, "uAtlas", UNIT_ATLAS);
+    s_DoorAt.time = glGetUniformLocation(s_Door, "uTime");
+    s_DoorAt.cam = glGetUniformLocation(s_Door, "uCam");
+    s_DoorAt.puff = glGetUniformLocation(s_Door, "uPuff");
+    s_DoorAt.shape = glGetUniformLocation(s_Door, "uShape");
+    s_DoorAt.floor = glGetUniformLocation(s_Door, "uFloor");
+    s_DoorAt.seed = glGetUniformLocation(s_Door, "uSeed");
+    s_DoorAt.edge = glGetUniformLocation(s_Door, "uEdge");
+    s_DoorAt.in = glGetUniformLocation(s_Door, "uIn");
+    glUseProgram(s_DoorApply);
+    Sampler(s_DoorApply, "uCloud", UNIT_CLOUD);
+    Sampler(s_DoorApply, "uScene", UNIT_SCENE);
+    s_DoorApplyRes = glGetUniformLocation(s_DoorApply, "uRes");
     glUseProgram(s_Cloud);
     Sampler(s_Cloud, "uNoise", UNIT_NOISE);
     Sampler(s_Cloud, "uBalls", UNIT_BALLS);
@@ -112,6 +177,10 @@ static bool Setup(void) {
     glTexImage2D(
         GL_TEXTURE_2D, 0, GL_R8, 256, 64, 0, GL_RED, GL_UNSIGNED_BYTE, balls);
     s_GroundTex = Texture(UNIT_GROUND, GL_NEAREST, GL_CLAMP_TO_EDGE);
+    s_TilesTex = Texture(UNIT_TILES, GL_NEAREST, GL_CLAMP_TO_EDGE);
+    s_AtlasTex = Texture(UNIT_ATLAS, GL_NEAREST, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 256, 256, 0, GL_RED, GL_UNSIGNED_BYTE,
+                 Atlas());
     s_CloudTex = Texture(UNIT_CLOUD, GL_NEAREST, GL_CLAMP_TO_EDGE);
     glGenFramebuffers(1, &s_Fbo);
     glGenVertexArrays(1, &s_Vao); // the triangle needs no buffer
@@ -149,6 +218,10 @@ void RoomFog_Warm(void) {
     // uCloud must not be the picture that the pass draws into
     glBindTexture(GL_TEXTURE_2D, s_NoiseTex);
     glUseProgram(s_Apply);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glUseProgram(s_Door);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glUseProgram(s_DoorApply);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glActiveTexture(GL_TEXTURE0);
 }
@@ -241,6 +314,131 @@ static void Draw(const PsyzCanvasPass* pass, void* user) {
     glDrawArrays(GL_TRIANGLES, 0, 3);
 }
 
+// Psyz_VideoCanvasPass: the fog of the doors in view into the cloud at the
+// game's size, then once over the canvas
+static void DrawDoors(const PsyzCanvasPass* pass, void* user) {
+    static const float zero[4];
+    const Room* room = user;
+    const int x = pass->x + room->l, y = pass->y + room->t; // the room there
+    const int res = pass->res;
+    int all[4] = {pass->w, pass->h, 0, 0}; // around the boxes: x0, y0, x1, y1
+
+    for (int i = 0; i < s_Views; i++) {
+        int* b = s_View[i].box;
+
+        // from draw coordinates to the canvas, inside its clip
+        b[0] = MAX(b[0] + pass->x, pass->clip[0]);
+        b[1] = MAX(b[1] + pass->y, pass->clip[1]);
+        b[2] = MIN(b[2] + pass->x, pass->clip[0] + pass->clip[2]);
+        b[3] = MIN(b[3] + pass->y, pass->clip[1] + pass->clip[3]);
+        if (b[0] < b[2] && b[1] < b[3]) {
+            all[0] = MIN(all[0], b[0]);
+            all[1] = MIN(all[1], b[1]);
+            all[2] = MAX(all[2], b[2]);
+            all[3] = MAX(all[3], b[3]);
+        }
+    }
+    if (all[0] >= all[2]) {
+        return;
+    }
+    if (Made() && !SizeCloud(pass->w, pass->h)) {
+        s_Gl = -1;
+        fprintf(stderr, "[room fog] no framebuffer %dx%d\n", pass->w, pass->h);
+    }
+    if (s_Gl < 0) {
+        return;
+    }
+    Bind(UNIT_NOISE, s_NoiseTex);
+    Bind(UNIT_BALLS, s_BallsTex);
+    Bind(UNIT_CLOUD, s_CloudTex);
+    Bind(UNIT_SCENE, pass->scene);
+    Bind(UNIT_ATLAS, s_AtlasTex);
+    Bind(UNIT_TILES, s_TilesTex);
+    if (s_NewTiles) {
+        s_NewTiles = false;
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, s_DoorW, s_DoorH, 0, GL_RED,
+                     GL_UNSIGNED_BYTE, s_Tiles);
+    }
+    glBindVertexArray(s_Vao);
+
+    glBindFramebuffer(GL_FRAMEBUFFER, s_Fbo);
+    glViewport(0, 0, pass->w, pass->h);
+    glScissor(all[0], all[1], all[2] - all[0], all[3] - all[1]);
+    glClearBufferfv(GL_COLOR, 0, zero);
+    glUseProgram(s_Door);
+    glUniform1f(s_DoorAt.time, (float)RoomFog_DoorTime(room->frames));
+    glUniform2f(s_DoorAt.cam, (float)-x, (float)-y);
+    // psyz leaves ONE, ONE_MINUS_SRC_ALPHA: two doors lie over each other
+    glEnable(GL_BLEND);
+    for (int i = 0; i < s_Views; i++) {
+        const int* b = s_View[i].box;
+        const FogPath* path = s_View[i].path;
+
+        if (b[0] >= b[2] || b[1] >= b[3]) {
+            continue;
+        }
+        glScissor(b[0], b[1], b[2] - b[0], b[3] - b[1]);
+        glUniform4fv(s_DoorAt.puff, DOOR_PUFFS, s_View[i].puff[0]);
+        glUniform4fv(s_DoorAt.shape, DOOR_PUFFS, s_View[i].shape[0]);
+        glUniform2fv(s_DoorAt.floor, DOOR_COLS, path->floors[0]);
+        // no two rooms look alike
+        glUniform1f(
+            s_DoorAt.seed,
+            (float)(s_View[i].seed + (room->left * 7 + room->top) % 31));
+        glUniform1f(s_DoorAt.edge, (float)path->edge);
+        glUniform1f(s_DoorAt.in, (float)path->inw);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
+    glDisable(GL_BLEND);
+
+    glBindFramebuffer(GL_FRAMEBUFFER, pass->target);
+    glViewport(0, 0, pass->w * res, pass->h * res);
+    glScissor(all[0] * res, all[1] * res, (all[2] - all[0]) * res,
+              (all[3] - all[1]) * res);
+    glUseProgram(s_DoorApply);
+    glUniform1i(s_DoorApplyRes, res);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+}
+
+// The puffs of the doors near the view. No door in view: no canvas pass, it
+// copies the canvas.
+static void DoorFog(Room* room) {
+    const double time = RoomFog_DoorTime(room->frames);
+    // the view in room px; no puff is farther than DOOR_REACH from its path
+    const int vx = -room->l - g_WideX - DOOR_REACH;
+    const int vy = -room->t - 16 - DOOR_REACH;
+    const int vw = 256 + 2 * (g_WideX + DOOR_REACH);
+    const int vh = 256 + 2 * DOOR_REACH;
+
+    s_Views = 0;
+    for (int i = 0; i < s_DoorCount; i++) {
+        const FogPath* path = &s_Doors[i];
+        int* b = s_View[s_Views].box;
+
+        if (path->x1 < vx || path->x0 > vx + vw || path->y1 < vy ||
+            path->y0 > vy + vh) {
+            continue;
+        }
+        RoomFog_DoorPuffs(
+            path, i + 1, time, s_View[s_Views].puff, s_View[s_Views].shape, b);
+        // inside the room, then in draw coordinates
+        b[0] = MAX(b[0], 0) + room->l;
+        b[1] = MAX(b[1], 0) + room->t;
+        b[2] = MIN(b[2], s_DoorW * 16) + room->l;
+        b[3] = MIN(b[3], s_DoorH * 16) + room->t;
+        if (b[0] >= b[2] || b[1] >= b[3] || b[2] <= -g_WideX ||
+            b[0] >= 256 + g_WideX || b[3] <= -16 || b[1] >= 256) {
+            continue;
+        }
+        s_View[s_Views].path = path;
+        s_View[s_Views].seed = i + 1;
+        s_Views++;
+    }
+    if (s_Views) {
+        Psyz_VideoCanvasPass(DrawDoors, room);
+    }
+}
+
 // The room's corridor goes on beside it: the left half of the picture touches
 // its left side, the right half its right side.
 static void DrawStrips(int l, int t) {
@@ -264,16 +462,24 @@ static int FogGp0(const u_long* words, int n, void* user) {
         .frames = words[3],
     };
 
-    if ((words[0] & 1) == PART_STRIPS) {
+    switch (words[0] & 3) {
+    case PART_STRIPS:
         DrawStrips(room.l, room.t);
-    } else {
+        break;
+    case PART_FOG:
         Psyz_VideoCanvasPass(Draw, &room);
+        break;
+    default:
+        // not the queued frame of a room that is gone
+        if ((int)(words[2] & 0xFFFF) == s_DoorCell) {
+            DoorFog(&room);
+        }
     }
     return 4;
 }
 
 static void Add(void* ot, int part) {
-    static FogPrim prims[2][2]; // one for each frame buffer
+    static FogPrim prims[2][3]; // one for each frame buffer
     FogPrim* p = &prims[g_CurrentBuffer == &g_GpuBuffers[1]][part];
 
     // a replay or a restart sets g_Timer back
@@ -286,7 +492,7 @@ static void Add(void* ot, int part) {
     p->code[1] = (u16)(g_cameraOffsetX - g_Tilemap.scrollX.i.hi) |
                  (u32)(u16)(g_cameraOffsetY - g_Tilemap.scrollY.i.hi) << 16;
     p->code[2] = (g_Tilemap.left & 0xFF) | (g_Tilemap.top & 0xFF) << 8;
-    p->code[3] = g_Timer - s_Since;
+    p->code[3] = g_Timer - (part == PART_DOORS ? s_DoorSince : s_Since);
     addPrim((OT_TYPE*)ot, p);
 }
 
@@ -341,6 +547,85 @@ static bool Ready(void) {
 }
 
 bool RoomFog_Wanted(void) { return g_RoomFog && g_WideX > 0; }
+
+// The doors of the loaded room, their tiles and the ways of their fog: all once
+// a load. Returns how many doors it has.
+static int Doors(void) {
+    static u32 loaded;     // key; 0: none
+    static const void* fg; // a new load at the same cell
+    const int w = g_Tilemap.hSize, h = g_Tilemap.vSize;
+    const int castle = g_StageId & STAGE_INVERTEDCASTLE_FLAG ? 1 : 0;
+    const int left = g_Tilemap.left & 63, top = g_Tilemap.top & 63;
+    const u32 key =
+        1u << 31 | w << 19 | h << 13 | castle << 12 | left << 6 | top;
+    const FogDoor* door[DOORS_MAX];
+    int n = 0;
+
+    if (key == loaded && fg == g_Tilemap.fg) {
+        return s_DoorCount;
+    }
+    loaded = key;
+    fg = g_Tilemap.fg;
+    s_DoorCount = 0;
+    if (w * h > DOOR_CELLS) {
+        return 0;
+    }
+    // the table's order: the left doors of a room first, then from the top
+    for (int i = 0; i < LEN(FOG_DOORS) && n < DOORS_MAX; i++) {
+        const FogDoor* d = &FOG_DOORS[i];
+        const int row = d->y - g_Tilemap.top * 16;
+
+        if (d->castle == castle && d->x == g_Tilemap.left + (d->side ? w : 0) &&
+            row >= 0 && row + d->rows <= h * 16) {
+            door[n++] = d;
+        }
+    }
+    if (!n) {
+        return 0;
+    }
+    for (int i = 0; i < w * h * 256; i++) {
+        s_Tiles[i] = g_Tilemap.tileDef->collision[g_Tilemap.fg[i]];
+    }
+    // a red door shows only when it opens: the doorway is shut until then
+    for (int i = 0; i < n; i++) {
+        const int row = door[i]->y - g_Tilemap.top * 16;
+        const int col = door[i]->side ? w * 16 - 1 : 0;
+
+        for (int r = row; r < row + door[i]->rows; r++) {
+            s_Tiles[r * w * 16 + col] = 0;
+        }
+    }
+    const FogRoom room = {w * 256, h * 256, s_Tiles, Atlas()};
+    for (int i = 0; i < n; i++) {
+        const int y = (door[i]->y - g_Tilemap.top * 16) * 16;
+
+        RoomFog_Trace(&room, door[i]->side ? 1 : -1, y, y + door[i]->rows * 16,
+                      &s_Doors[i]);
+    }
+    s_DoorW = w * 16;
+    s_DoorH = h * 16;
+    s_DoorCell = (g_Tilemap.left & 0xFF) | (g_Tilemap.top & 0xFF) << 8;
+    s_NewTiles = true;
+    s_DoorSince = g_Timer;
+    return s_DoorCount = n;
+}
+
+bool RoomFog_DoorsOn(void) {
+    return RoomFog_Wanted() && s_Gl >= 0 && g_Tilemap.hSize > 1 &&
+           g_Tilemap.tileDef && g_Tilemap.fg && g_StageId != STAGE_ST0 &&
+           Doors() > 0;
+}
+
+void RoomFog_AddDoors(void* ot) {
+    if (!RoomFog_DoorsOn()) {
+        return;
+    }
+    // a replay or a restart sets g_Timer back
+    if ((s32)(g_Timer - s_DoorSince) < 0) {
+        s_DoorSince = g_Timer;
+    }
+    Add(ot, PART_DOORS);
+}
 
 // It stays on behind the map, the pause and the dialogues. ST0 shifts the draw
 // offset. Without the shaders: the old sides.

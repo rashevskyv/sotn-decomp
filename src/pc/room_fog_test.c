@@ -25,6 +25,108 @@ static unsigned Fnv(const unsigned char* p, int n) { // FNV-1a
     return h;
 }
 
+// sum of v[i] * (1 + i % 7): a swap of two values shows too
+static double Sum(const float* v, int n) {
+    double s = 0;
+
+    for (int i = 0; i < n; i++) {
+        s += v[i] * (1.0 + i % 7);
+    }
+    return s;
+}
+
+// The fog of doors. The numbers were made in node with the functions of
+// fog_doors.html (solidPx, trace, puffsOf) for the same room.
+static int Doors(void) {
+    static unsigned char atlas[256 * 256], tiles[32 * 16];
+    static const struct {
+        int dir, y0, y1, n;
+        double len, pts, floors, puff, shape;
+        int box[4];
+    } want[2] = {
+        {-1,
+         80,
+         144,
+         33,
+         128,
+         30005.125911704064,
+         24708.297308843583,
+         13256.222948202863,
+         4284.438011169434,
+         {-22, 93, 104, 235}},
+        {1,
+         144,
+         208,
+         41,
+         160,
+         117110.32396480933,
+         24580,
+         52977.52943452867,
+         5491.768363952637,
+         {407, 122, 541, 244}},
+    };
+
+    // two cells: ceiling and floor, a ledge under the left door (the fog
+    // falls), a slope; a step and a wall before the right one
+    for (int x = 0; x < 32; x++) {
+        tiles[x] = tiles[32 + x] = 1;
+        tiles[13 * 32 + x] = tiles[14 * 32 + x] = tiles[15 * 32 + x] = 1;
+    }
+    for (int y = 9; y < 13; y++) {
+        tiles[y * 32] = tiles[y * 32 + 1] = tiles[y * 32 + 28] = 1;
+    }
+    tiles[12 * 32 + 4] = 0x80;
+    tiles[12 * 32 + 30] = 1;
+    RoomFog_SolidAtlas(atlas);
+    CHECK(Fnv(atlas, sizeof(atlas)) == 154420165u);
+    CHECK(RoomFog_Hash(1, 0, 1) == 0.18996721506118774);
+    CHECK(RoomFog_Hash(33, 7, 3) == 0.836562991142273);
+    CHECK(RoomFog_Hash(1000, 19, 2) == 0.5291497707366943);
+    CHECK(RoomFog_DoorTime(600) == 105);
+
+    const FogRoom room = {512, 256, tiles, atlas};
+    for (int d = 0; d < 2; d++) {
+        static FogPath path;
+        static float puff[DOOR_PUFFS][4], shape[DOOR_PUFFS][4];
+        int box[4];
+        double pts = 0;
+
+        RoomFog_Trace(&room, want[d].dir, want[d].y0, want[d].y1, &path);
+        CHECK(path.n == want[d].n && path.len == want[d].len);
+        for (int i = 0; i < path.n; i++) {
+            const double v[4] = {path.pt[i].x, path.pt[i].y, path.pt[i].fall,
+                                 path.pt[i].lie};
+
+            for (int k = 0; k < 4; k++) {
+                pts += v[k] * (1.0 + (i * 4 + k) % 7);
+            }
+            CHECK(path.pt[i].x >= path.x0 && path.pt[i].x <= path.x1);
+            CHECK(path.pt[i].y >= path.y0 && path.pt[i].y <= path.y1);
+        }
+        CHECK(fabs(pts - want[d].pts) < 1e-3);
+        CHECK(fabs(Sum(path.floors[0], DOOR_COLS * 2) - want[d].floors) < 1e-3);
+
+        RoomFog_DoorPuffs(&path, d + 1, 105, puff, shape, box);
+        CHECK(fabs(Sum(puff[0], DOOR_PUFFS * 4) - want[d].puff) < 1e-3);
+        CHECK(fabs(Sum(shape[0], DOOR_PUFFS * 4) - want[d].shape) < 1e-3);
+        CHECK(!memcmp(box, want[d].box, sizeof(box)));
+        for (int i = 0; i < DOOR_PUFFS; i++) { // inside their box
+            CHECK(puff[i][0] - shape[i][0] >= box[0]);
+            CHECK(puff[i][0] + shape[i][0] <= box[2]);
+            CHECK(puff[i][1] - shape[i][1] >= box[1]);
+            CHECK(puff[i][1] + shape[i][1] <= box[3]);
+            // and DOOR_REACH of the path
+            CHECK(puff[i][0] - shape[i][0] >= path.x0 - DOOR_REACH);
+            CHECK(puff[i][0] + shape[i][0] <= path.x1 + DOOR_REACH);
+        }
+    }
+    CHECK(strstr(FOG_DOOR_GLSL, "uDen = .25, uAsh = .02;"));
+    CHECK(strstr(FOG_DOOR_GLSL, "uPuff[20]") && DOOR_PUFFS == 20);
+    CHECK(strstr(FOG_DOOR_GLSL, "uFloor[32]") && DOOR_COLS == 32);
+    CHECK(strstr(FOG_DOOR_APPLY_GLSL, "void main()"));
+    return 0;
+}
+
 int main(void) {
     static unsigned char noise[256 * 256 * 4], balls[256 * 64];
     // a pit, a pillar, a ceiling
@@ -208,6 +310,9 @@ int main(void) {
     // one reach for the puffs and the shaders
     CHECK(FOG_REACH == 19 && strstr(FOG_CLOUD_GLSL, "uReach = 19.,"));
     CHECK(strstr(FOG_APPLY_GLSL, "void main()"));
+    if (Doors()) {
+        return 1;
+    }
     puts("room_fog_test: OK");
     return 0;
 }
