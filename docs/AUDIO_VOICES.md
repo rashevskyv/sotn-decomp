@@ -4,10 +4,9 @@
 
 `tools/voicepack/extract_voice.py` makes `voice/jp/` and `voice/psp/` from the PSP image.
 It needs two manifest files that map each sound to a clip in the image.
-The manifests are not in this repository yet, so the voice sets cannot be made from it alone.
-Without them the game uses the PS1 voices.
-The plan for manifests in git (no audio, no text): [ASSET_SOURCES.md](ASSET_SOURCES.md).
-Data Maker also extracts the clips when you pick the two manifests in its row 3b ([DATAMAKER.md](DATAMAKER.md)). The release archives do not hold them.
+Data Maker has these lists built in (`tools/datamaker/voice_jp.json`, `voice_psp.json`). Pick a PSP disc, and it makes the clips ([DATAMAKER.md](DATAMAKER.md)).
+`extract_voice.py` and `build.py` need the manifest files (`manifest_voice_jp.json`, `manifest_voice_pspen.json`).
+Without the clips the game uses the PS1 voices. The release archives do not hold them.
 
 ## Saturn stage sounds and music
 

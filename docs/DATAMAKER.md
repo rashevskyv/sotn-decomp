@@ -3,10 +3,14 @@
 Українською: [DATAMAKER.uk.md](DATAMAKER.uk.md). Project overview: [README.md](../README.md).
 
 Use this program if you already downloaded `sotn.nro` (Switch), `sotn.exe` (Windows) or the Linux `sotn` program and just need the game data from your own disc.
-You do not need WSL, Go, Rust, Python, FFmpeg, or devkitPro. Everything runs offline on Windows 10/11 (window or command line) and on x86_64 Linux (terminal).
+You do not need WSL, Go, Rust, Python, FFmpeg, or devkitPro. It runs on Windows 10/11 (window or command line) and on x86_64 Linux (terminal).
+A build needs the internet only to download [HD pictures](#hd-pictures). Your disc images never leave your PC.
 Any host makes the data for any target: Switch, Windows or Linux. It can also upload the Switch data over FTP (section 5).
 
-**No game data or voice manifests are inside this archive. You supply your own disc images**; all game files are read from them on your PC.
+**No game data is inside this archive. You supply your own disc images**; all game files are read from them on your PC.
+
+This page describes the Data Maker of the current source. Release 0.8.265 is older: it downloads no HD pictures and draws no map pictures.
+Its game programs hold all HD packs inside, and its Data Maker needs voice manifest files.
 
 ## 1. What disc images and optional files you can use
 
@@ -14,10 +18,9 @@ A disc image is a backup copy of a game disc you own:
 
 | Input | What it gives | Required? |
 |---|---|---|
-| PlayStation 1, USA (`SLUS-00067`) | The main game (`data/` and `sotn-xa.cue`). | **Yes** |
-| Sega Saturn, Japan (`T-9527G`, unmodified) | Saturn stages, stitched rooms, Saturn Maria, Saturn SFX and music (`data/SATURN/music/SD23.ogg`–`SD2D.ogg` for gameplay and Music Hall). | Optional |
-| PSP *Dracula X Chronicles* (EU/USA/KR) | Japanese (`voice/jp/`) and PSP English (`voice/psp/`) voices (requires the two voice manifest `.json` files below). The Europe disc (`ULES-00841`) also gives Spanish (`lang/es/`). | Optional |
-| Voice manifests (`manifest_voice_jp.json`, `manifest_voice_pspen.json`) | Maps each voice clip by disc path and SHA-256 hash so it can be extracted from your PSP image. | Optional (needed only for voices) |
+| PlayStation 1, USA (`SLUS-00067`) | The main game (`data/` and `sotn-xa.cue`) and the pictures of the painted castle map (`data/CASTLEMAP/`). | **Yes** |
+| Sega Saturn, Japan (`T-9527G`, unmodified) | Saturn stages, stitched rooms, Saturn Maria, Saturn SFX and music (`data/SATURN/music/SD23.ogg`–`SD2D.ogg` for gameplay and Music Hall). Adds the Saturn rooms to the painted map. | Optional |
+| PSP *Dracula X Chronicles* (EU/USA/KR) | Japanese (`voice/jp/`) and PSP English (`voice/psp/`) voices. The Europe disc (`ULES-00841`) also gives Spanish (`lang/es/`). | Optional |
 
 ### Accepted disc image formats
 
@@ -43,11 +46,34 @@ Data Maker recognises a file by its contents. Any file name works.
 
 Notes:
 - `ps1vram_uk.bin` is **not needed** in Data Maker. Ukrainian labels are already built into `sotn.nro` and `sotn.exe`.
-- **Spanish needs the European PSP disc (`ULES-00841`).** Give it in row **3** (or `--psp`) and Data Maker writes `lang/es/`; no voice manifests are needed for this. With another PSP disc, or none, everything else works as usual and the log says that Spanish needs that disc. To play in Spanish, choose the language in the game menu or set `language = es` in `sotn.ini`.
+- **Spanish needs the European PSP disc (`ULES-00841`).** Give it in row **3** (or `--psp`) and Data Maker writes `lang/es/`. With another PSP disc, or none, everything else works as usual and the log says that Spanish needs that disc. To play in Spanish, choose the language in the game menu or set `language = es` in `sotn.ini`.
 - Modified/fan-patched Saturn images (such as *Dracula X Ultimate*) are rejected so they do not corrupt the port. Only an unmodified Japanese `T-9527G` disc is accepted.
 - Voice clips are looked up inside the PSP image by file path and verified with SHA-256 (not by fixed byte offset), so matching clips work from EU (`ULES-00841`), USA (`ULUS-10277`), and Korean (`ULKS-46155`) images. Any clip that is missing or differs is skipped and counted in the log.
-- `manifest_voice_jp.json` (183 clips) and `manifest_voice_pspen.json` (179 clips) cannot be shipped inside the zip. Either pick them (file or folder) in row **3b** of Data Maker, or copy them next to `sotn-datamaker.exe` (or into a `voice_manifests\` folder next to `sotn-datamaker.exe`), where Data Maker finds them automatically.
-- This Data Maker matches port version **0.8.265**.
+- The voice lists are built into Data Maker (183 Japanese and 179 PSP English clips). You need no manifest files.
+- Your own `manifest_voice_jp.json` or `manifest_voice_pspen.json` replaces the built-in list. Put it next to `sotn-datamaker` (or in `voice_manifests\` there), or use `--voice-manifests`.
+- `sotn-datamaker --version` prints the port version that this Data Maker matches.
+
+### HD pictures
+
+The release game program holds only the `common` HD pack: pictures without words. The pictures with words are in one pack for each language.
+Data Maker downloads the packs you choose from the project's repository on GitHub. It checks the SHA-256 of each file and writes them to `data/HD/<language>/`.
+
+| Pack | For the game language | Download |
+|---|---|---|
+| `en` (default) | English | about 12 MB |
+| `uk` | Ukrainian | about 13 MB |
+| `es` | Spanish. It also installs `en`. | about 4 MB, plus `en` |
+
+- The game loads the pictures of its own language only. To play in Ukrainian, choose `uk`: the default `en` is not enough.
+- To add a pack later, run Data Maker again with the same discs and tick the pack (or give `--hd uk`). Installed packs stay.
+- Without internet, the build still finishes. The log shows a warning, and the game shows the original pictures there. Run Data Maker again when you are online.
+- To download nothing, clear the three boxes or use `--hd none`.
+- A build from source holds all HD packs inside the program, so it needs no download.
+
+### Painted castle map
+
+Data Maker draws the room pictures of the painted castle map from your discs and writes them to `data/CASTLEMAP/`.
+It always does this, and it takes a few minutes. The PS1 disc is enough. The Saturn disc adds the Saturn rooms; without it those rooms are black on the map.
 
 ## 2. Where to get it and how to unpack
 
@@ -68,22 +94,23 @@ If the matching release archives are unavailable, you can build the game and Dat
 2. In **1. PlayStation 1 USA disc**, click **Browse...** and pick your disc image or archive (for example `Castlevania - Symphony of the Night (USA).cue`).
 3. *(Optional)* In **2. Sega Saturn Japan disc**, click **Browse...** and pick your unmodified Japanese Saturn disc image or archive. Leave it blank if you do not have it.
 4. *(Optional)* In **3. PSP Dracula X Chronicles disc**, pick your disc image or archive. Use the European disc (`ULES-00841`) for Spanish.
-   - For Spanish alone, go to step 5.
-   - In **3b. Voice manifests folder or .json**, click **File...** (pick `manifest_voice_jp.json` or `manifest_voice_pspen.json` — both files in that folder will be used) or **Folder...** (pick the folder holding them). If you already placed those `.json` files next to `sotn-datamaker.exe` (or in `voice_manifests\` next to it), row 3b fills in automatically. If no manifests are selected or found, `voice/jp/` and `voice/psp/` are skipped safely.
-5. In **4. Output target**:
+5. In **HD pictures**, tick the languages you want. **English** is ticked at the start.
+6. In **4. Output target**:
    - **For Nintendo Switch**: select **Switch SD card**, click **Browse...**, and pick your SD card drive (for example `E:\`) or your `switch\sotn-native` folder.
      Look at the **Will write to:** line below the box. It should show `E:\switch\sotn-native\data\`.
    - **For Windows PC**: select **Windows / Linux PC**, click **Browse...**, and pick the folder where `sotn.exe` sits.
      The **Will write to:** line should show `<your folder>\data\`.
    - *(Optional)* **5. Switch FTP address**: type the address that your Switch FTP server shows (for example `192.0.2.10:5000`). Then the folder in row 4 is not needed: Data Maker builds the Switch data in a temporary folder, uploads it to `switch/sotn-native/` on the SD card, and deletes the temporary folder. Keep the Switch awake during the upload.
-6. Click **Make Game Data**.
-7. Watch the progress bar and the log box:
+7. Click **Make Game Data**.
+8. Watch the progress bar and the log box:
    - First it checks the PS1 disc ID (`SLUS-00067`) and file integrity.
    - Then it extracts the 296 PS1 files and writes `sotn-xa.cue` (if missing).
    - If you added a Saturn disc, it checks all 50 Saturn file hashes, converts the 5 Saturn stages, stitches the 6 rooms, builds `HORSE.BIN` and Saturn SFX, and encodes `data/SATURN/music/SD23.ogg`–`SD2D.ogg` for gameplay and Music Hall.
-   - If you added a PSP disc and voice manifests, it locates each `.at3` clip by path, verifies its SHA-256, and writes `voice\jp\<ID>.pcm` and `voice\psp\<ID>.pcm`.
+   - If you added a PSP disc, it locates each `.at3` clip by path, verifies its SHA-256, and writes `voice\jp\<ID>.pcm` and `voice\psp\<ID>.pcm`.
    - If the PSP disc is the European one (`ULES-00841`), it makes the Spanish files in `lang\es\`.
-8. When the **Data Maker Complete** popup appears, click **OK**. Check the log for any optional part you selected. For Spanish, look for **Spanish done** and the `lang/es/` folder.
+   - It draws the map pictures into `data\CASTLEMAP\`.
+   - It downloads the ticked HD packs into `data\HD\`.
+9. When the **Data Maker Complete** popup appears, click **OK**. Check the log for any optional part you selected. For Spanish, look for **Spanish done** and the `lang/es/` folder.
 
 When writing to a local folder, Data Maker keeps your saves, settings, custom music and existing `sotn-xa.cue`. It keeps `voice/` when you skip voice generation. Include the Saturn disc again when rebuilding data to keep the Saturn-stitched rooms. See section 5 for FTP updates.
 
@@ -97,7 +124,7 @@ On your SD card, the folder should look like this:
 <SD card>\switch\sotn-native\
   sotn.nro          <-- from the release download
   sotn-xa.cue       <-- written by Data Maker
-  data\             <-- written by Data Maker
+  data\             <-- written by Data Maker (with CASTLEMAP\ and HD\ inside)
   voice\            <-- optional (jp\ and psp\ voices, if generated)
   lang\es\          <-- optional (Spanish, with the European PSP disc)
 ```
@@ -106,7 +133,7 @@ On your SD card, the folder should look like this:
 2. Safely eject the SD card and put it back into your Switch.
 3. Open the **Homebrew Menu** and start **sotn-native**. On Switch 1, start the Homebrew Menu in full memory mode: hold `R` while you open any game, not from the Album. On Switch 2, use the Switch 2 NRO.
 
-For the Switch target, Data Maker deletes any old `datamaker.ok` at the start of a run and writes a fresh `datamaker.ok` as the very last step (and deletes it first and uploads it last over FTP), so a failed or cancelled run leaves no marker. After building or uploading, Data Maker also checks the target folder and warns without stopping if no `.nro` is present, both Switch 1 and Switch 2 `.nro` files are present, an `.nro` is smaller than 50 MB, or (after FTP upload) the remote `.nro` size differs from a local `.nro`.
+For the Switch target, Data Maker deletes any old `datamaker.ok` at the start of a run and writes a fresh `datamaker.ok` (with the installed HD packs and the number of map pictures) as the very last step (and deletes it first and uploads it last over FTP), so a failed or cancelled run leaves no marker. After building or uploading, Data Maker also checks the target folder and warns without stopping if no `.nro` is present, both Switch 1 and Switch 2 `.nro` files are present, an `.nro` is smaller than 50 MB, or (after FTP upload) the remote `.nro` size differs from a local `.nro`.
 
 ### Windows PC
 
@@ -116,7 +143,7 @@ In the folder with `sotn.exe`:
 <your game folder>\
   sotn.exe          <-- from the release download
   sotn-xa.cue       <-- written by Data Maker
-  data\             <-- written by Data Maker
+  data\             <-- written by Data Maker (with CASTLEMAP\ and HD\ inside)
   voice\            <-- optional (jp\ and psp\ voices, if generated)
   lang\es\          <-- optional (Spanish, with the European PSP disc)
 ```
@@ -143,13 +170,15 @@ The `--disk` option loads PlayStation music and voices from the cue file. The ga
 
 ## 5. Command line (Windows and Linux) and FTP upload
 
-On Linux, run `./sotn-datamaker` with no options: it asks for each path in the terminal, step by step (PS1 disc, Saturn disc, PSP disc, target, then a folder or a Switch FTP address, FTP user and password). Press Enter to skip an optional item. The password is hidden while you type it.
+On Linux, run `./sotn-datamaker` with no options: it asks for each path in the terminal, step by step (PS1 disc, Saturn disc, PSP disc, HD pictures, target, then a folder or a Switch FTP address, FTP user and password). Press Enter to skip an optional item. The password is hidden while you type it.
 On Windows, `sotn-datamaker.exe` with no options opens the window; with options it works on the command line.
 
 | Option | Meaning |
 |---|---|
 | `--ps1 FILE` | PS1 USA disc image or archive (required) |
-| `--saturn FILE`, `--psp FILE`, `--voice-manifests DIR` | optional discs and voice manifests |
+| `--saturn FILE`, `--psp FILE` | optional discs |
+| `--hd LIST` | HD packs to download: a comma list of `en`, `uk`, `es`, or `none` (default `en`) |
+| `--voice-manifests DIR` | your own voice lists (default: the built-in lists) |
 | `--target switch\|windows\|linux` | data layout (default `switch`) |
 | `--out DIR` | SD card root (or `switch/sotn-native`) for `switch`; the game folder for `windows`/`linux` |
 | `--ftp HOST[:PORT]` | build the `switch` data in a temporary folder and upload it; port 5000 by default (the Switch FTP server). Use without `--out`. |
@@ -162,6 +191,7 @@ Examples:
 
 ```text
 ./sotn-datamaker --ps1 ~/discs/sotn.cue --target linux --out ~/games/sotn-native
+./sotn-datamaker --ps1 ~/discs/sotn.cue --hd uk,en --target linux --out ~/games/sotn-native
 ./sotn-datamaker --ps1 ~/discs/sotn.cue --saturn ~/discs/sotn-saturn.cue --ftp 192.0.2.10
 sotn-datamaker.exe --ps1 D:\discs\sotn.cue --target windows --out D:\games\sotn-native
 sotn-datamaker.exe --ps1 D:\discs\sotn.cue --target switch --out E:\
@@ -169,7 +199,7 @@ sotn-datamaker.exe --ps1 D:\discs\sotn.cue --ftp 192.0.2.10:5000 --ftp-user me -
 ```
 
 The FTP upload writes each file to a temporary name, renames it, and checks its size (with `SIZE`, or `LIST` if the server has no `SIZE`). A failed file is tried once more on a new connection; a second failure stops the upload with an error. Only the fresh data is uploaded: `sotn.ini`, saves and `sotn.nro` on the console are not touched. Copy `sotn.nro` to `switch/sotn-native/` yourself if it is not there yet.
-The upload replaces `data/` files and `sotn-xa.cue` on the console. If you used the Saturn disc before, add it again on every FTP run: without it the Saturn-stitched rooms on the console go back to the PS1 files.
+The upload replaces `data/` files and `sotn-xa.cue` on the console. It also sends `data/HD/` and `data/CASTLEMAP/`, and it downloads the HD packs again on each run. If you used the Saturn disc before, add it again on every FTP run: without it the Saturn-stitched rooms on the console go back to the PS1 files.
 Close sotn-native on the console before the upload. If the upload stops (Wi-Fi, sleep), run it again: it starts from the beginning and replaces every file.
 
 ## 6. Let an AI agent do it (MCP)
@@ -201,11 +231,12 @@ Then ask, for example:
 | `check_disc` | checks disc ID, region, required or optional, and what is wrong |
 | `build_game` | builds the game folder; reports progress and the log |
 | `download_game` | downloads the game program of this version from GitHub and checks its SHA-256; only when you ask for it |
-| `verify_game_folder` | checks that the folder is complete |
+| `verify_game_folder` | checks that the folder is complete; reports the HD packs (`hd`) and the number of map pictures (`map_pictures`) |
 | `build_to_switch_ftp` | builds the Switch data and uploads it over FTP, with the rules of section 5 |
 | `start_instructions` | says how to start the game on a platform |
 
-The server reads and writes only the paths the agent gives, plus its own temporary folders. It never fetches disc images. The agent sees your file and folder names, and an FTP password if you give it one. Your AI service receives that conversation.
+The server reads and writes only the paths the agent gives, plus its own temporary folders. It never fetches disc images.
+`build_game` and `build_to_switch_ftp` take an `hd` argument with the same values as `--hd` (default `en`), so they download HD pictures from GitHub. The agent sees your file and folder names, and an FTP password if you give it one. Your AI service receives that conversation.
 
 ## 7. Common errors and how to fix them
 

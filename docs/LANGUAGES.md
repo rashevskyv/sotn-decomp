@@ -17,3 +17,8 @@ Release binaries and Data Maker output already hold these ten labels. Players do
 The Spanish pack sources are in `tools/lang/es/`. When the European PlayStation Portable disc (`ULES-00841`) is in `games/` (or selected in Data Maker),
 `build.py` and Data Maker build `lang/es/` next to the game binary (no voice manifests required).
 Set **Language** to **Spanish** (`language = es` in `sotn.ini`) and restart. If `lang/es/` is missing or incomplete, the game stays in English.
+
+## HD pictures of a language
+
+A build from source holds all HD packs inside the program. With a release build, Data Maker downloads the packs.
+The default is `en`. For Ukrainian or Spanish pictures, choose `uk` or `es` ([DATAMAKER.md](DATAMAKER.md#hd-pictures)).

@@ -41,6 +41,8 @@ func TestReadyMarkerContentKeys(t *testing.T) {
 		Saturn:      true,
 		Spanish:     false,
 		PSPVoices:   true,
+		HD:          []string{"en", "uk"},
+		MapPictures: 380,
 		Made:        made,
 	})
 	if err != nil {
@@ -69,12 +71,17 @@ func TestReadyMarkerContentKeys(t *testing.T) {
 		"saturn":       "1",
 		"spanish":      "0",
 		"psp_voices":   "1",
+		"hd":           "en,uk",
+		"map_pictures": "380",
 		"made":         "2026-12-15T08:30:00Z",
 	}
 	for k, w := range want {
 		if kv[k] != w {
 			t.Errorf("key %q = %q, want %q", k, kv[k], w)
 		}
+	}
+	if none := FormatReadyMarker(ReadyMarkerInfo{}); !strings.Contains(none, "\nhd=none\n") {
+		t.Errorf("marker without HD packs: %q", none)
 	}
 	if left, _ := filepath.Glob(filepath.Join(dir, "*.dm_tmp")); len(left) > 0 {
 		t.Fatalf("temp files left behind: %v", left)

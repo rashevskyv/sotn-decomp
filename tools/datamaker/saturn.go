@@ -387,7 +387,7 @@ func atomicCopyFile(src, dst string) error {
 	return replaceFile(tmp, dst)
 }
 
-func ExtractSaturnJP(info *SaturnDiscInfo, outBase, saturnAssetsExe, saturnSfxExe string, logFn func(string), progress func(pct int, msg string)) (*SaturnReport, error) {
+func ExtractSaturnJP(info *SaturnDiscInfo, outBase, saturnAssetsExe, saturnSfxExe, keepDir string, logFn func(string), progress func(pct int, msg string)) (*SaturnReport, error) {
 	if saturnAssetsExe == "" {
 		return nil, errors.New("missing helper saturn-assets.exe next to sotn-datamaker.exe (required for Saturn stages and stitches)")
 	}
@@ -397,6 +397,7 @@ func ExtractSaturnJP(info *SaturnDiscInfo, outBase, saturnAssetsExe, saturnSfxEx
 		return nil, err
 	}
 	defer os.RemoveAll(tmpRoot)
+	defer closeAtExit(func() error { return os.RemoveAll(tmpRoot) })()
 
 	discDir := filepath.Join(tmpRoot, "disc")
 	needed := make([]string, 0, len(saturnRequiredHashes))
@@ -604,6 +605,21 @@ func ExtractSaturnJP(info *SaturnDiscInfo, outBase, saturnAssetsExe, saturnSfxEx
 	}
 	if err := installDirTree(stageOutRoot, dataDir); err != nil {
 		return nil, fmt.Errorf("install Saturn data: %w", err)
+	}
+
+	// The castle map pictures need the stitched stages and the converted ones
+	// (tools/castlemap/make.py --saturn). Without them only the PS1 rooms are drawn.
+	if keepDir != "" {
+		err := os.MkdirAll(filepath.Join(keepDir, "data"), 0755)
+		if err == nil {
+			err = replaceFile(stitchRoot, filepath.Join(keepDir, "saturn_stitches"))
+		}
+		if err == nil {
+			err = replaceFile(filepath.Join(stageOutRoot, "ST"), filepath.Join(keepDir, "data", "ST"))
+		}
+		if err != nil {
+			logFn(fmt.Sprintf("Warning: the map pictures will have no Saturn rooms: %v", err))
+		}
 	}
 
 	if progress != nil {

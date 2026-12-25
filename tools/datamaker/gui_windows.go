@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -30,6 +31,7 @@ const (
 	bsPushButton    = 0x00000000
 	bsDefPushButton = 0x00000001
 	bsAutoRadioBtn  = 0x00000009
+	bsAutoCheckBox  = 0x00000003
 	bmGetCheck      = 0x00F0
 	bmSetCheck      = 0x00F1
 	bstChecked      = 1
@@ -95,10 +97,7 @@ const (
 	idcProgress   = 115
 	idcStatus     = 116
 	idcLogEdit    = 117
-	idcManEdit    = 118
-	idcManFileBtn = 119
-	idcManDirBtn  = 120
-	idcManClear   = 121
+	idcHDCheck    = 118 // 118..120, in the order of hdLangs
 	idcFTPEdit    = 122
 )
 
@@ -222,7 +221,7 @@ type guiApp struct {
 	ps1Edit    uintptr
 	satEdit    uintptr
 	pspEdit    uintptr
-	manEdit    uintptr
+	hdBoxes    []uintptr // in the order of hdLangs
 	radSwitch  uintptr
 	radWindows uintptr
 	outEdit    uintptr
@@ -428,7 +427,12 @@ func (a *guiApp) startWork() {
 	ps1 := strings.TrimSpace(getControlText(a.ps1Edit))
 	saturn := strings.TrimSpace(getControlText(a.satEdit))
 	psp := strings.TrimSpace(getControlText(a.pspEdit))
-	manInput := strings.TrimSpace(getControlText(a.manEdit))
+	var hd []string
+	for i, box := range a.hdBoxes {
+		if r, _, _ := pSendMessageW.Call(box, bmGetCheck, 0, 0); r == bstChecked {
+			hd = append(hd, hdLangs[i])
+		}
+	}
 	outDir := strings.TrimSpace(getControlText(a.outEdit))
 	mode := a.targetMode()
 
@@ -492,7 +496,7 @@ func (a *guiApp) startWork() {
 		a.appendLog("Checking PlayStation 1 USA disc: " + ps1)
 
 		var pspInfo *PSPDiscInfo
-		jpMan, pspMan, autoMan := ResolveVoiceManifests(exeDirectory(), manInput, "", "")
+		jpMan, pspMan, autoMan := ResolveVoiceManifests(exeDirectory(), "", "", "")
 		if psp != "" {
 			a.appendLog("Checking PSP disc: " + psp)
 			var pspErr error
@@ -575,6 +579,11 @@ func (a *guiApp) startWork() {
 		saturnBuilt := false
 		spanishBuilt := false
 		spanishLine := spanishNeedsDisc
+		var hdBuilt []string
+		hdLine := "HD pictures: none."
+		mapPictures := 0
+		mapLine := "Map pictures: not made (see the log)."
+		work := &workspace{ps1: info}
 
 		steps := []func() error{
 			func() error {
@@ -616,7 +625,7 @@ func (a *guiApp) startWork() {
 			steps = append(steps, func() error {
 				assetsExe := FindHelperBinary("saturn-assets")
 				sfxExe := FindHelperBinary("saturn-sfx")
-				satRep, err := ExtractSaturnJP(satInfo, report.OutputBase, assetsExe, sfxExe, a.appendLog, func(pct int, msg string) {
+				satRep, err := ExtractSaturnJP(satInfo, report.OutputBase, assetsExe, sfxExe, work.saturnDir(), a.appendLog, func(pct int, msg string) {
 					pPostMessageW.Call(a.hwnd, msgAppProgress, uintptr(satStartPct+(pct*satSpanPct)/100), 0)
 					a.appendLog(msg)
 				})
@@ -653,7 +662,7 @@ func (a *guiApp) startWork() {
 		steps = append(steps, func() error {
 			if pspInfo != nil && pspInfo.EUAssetsMatch {
 				spanishLine = "Spanish: added (lang/es)."
-				if err := BuildSpanish(info, pspInfo.Reader.path, report.OutputBase, a.appendLog); err != nil {
+				if err := BuildSpanish(work, pspInfo.Reader.path, report.OutputBase, a.appendLog); err != nil {
 					a.appendLog("WARNING: Spanish was not made: " + err.Error())
 					spanishLine = "Warning: Spanish was not made (see the log)."
 				} else {
@@ -661,6 +670,36 @@ func (a *guiApp) startWork() {
 				}
 			} else {
 				a.appendLog(spanishNeedsDisc)
+			}
+			return nil
+		})
+		steps = append(steps, func() error {
+			var err error
+			setControlText(a.statusLbl, "Drawing the map pictures (a few minutes)...")
+			mapPictures, err = BuildCastleMap(work, report.OutputBase, a.appendLog)
+			if err != nil {
+				a.appendLog("WARNING: the map pictures were not made: " + err.Error())
+			} else {
+				mapLine = fmt.Sprintf("Map pictures: %d files.", mapPictures)
+			}
+			return nil
+		})
+		steps = append(steps, func() error {
+			lastPct := 0
+			var err error
+			setControlText(a.statusLbl, "Adding the HD pictures...")
+			hdBuilt, err = InstallHDPacks(context.Background(), report.OutputBase, hd, a.appendLog, func(done, total int) {
+				if pct := done * 5 / total * 20; pct != lastPct {
+					a.appendLog(fmt.Sprintf("HD pictures: %d%% (%d / %d files)", pct, done, total))
+					lastPct = pct
+				}
+			})
+			if len(hdBuilt) > 0 {
+				hdLine = "HD pictures: " + strings.Join(hdBuilt, ", ") + "."
+			}
+			if err != nil {
+				a.appendLog("WARNING: " + err.Error())
+				hdLine = "Warning: some HD pictures were not installed (see the log)."
 			}
 			return nil
 		})
@@ -672,6 +711,8 @@ func (a *guiApp) startWork() {
 				Saturn:      saturnBuilt,
 				Spanish:     spanishBuilt,
 				PSPVoices:   voiceRep != nil && voiceRep.TotalExtracted() > 0,
+				HD:          hdBuilt,
+				MapPictures: mapPictures,
 				Made:        time.Now().UTC(),
 			}
 		})
@@ -684,7 +725,7 @@ func (a *guiApp) startWork() {
 		if satWarning != "" {
 			summary = satWarning + "\n\n"
 		}
-		summary += spanishLine + "\n\n"
+		summary += spanishLine + "\n" + mapLine + "\n" + hdLine + "\n\n"
 		voiceSummary := ""
 		if voiceRep != nil && len(voiceRep.Sets) > 0 {
 			var parts []string
@@ -710,6 +751,7 @@ func (a *guiApp) startWork() {
 			if wd, werr := os.Getwd(); werr == nil && wd != "" {
 				localNRODirs = append(localNRODirs, wd)
 			}
+			setControlText(a.statusLbl, "Uploading over FTP...")
 			n, warns, err := UploadFTPWithChecks(ftp, report.OutputBase, localNRODirs, a.appendLog)
 			if err != nil {
 				a.finishWork(err, "")
@@ -780,13 +822,6 @@ func (a *guiApp) wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintp
 				[]string{"PSP images", "*.iso;*.cso;*.zso;*.chd;*.ecm;*.zip;*.7z;*.rar", "All files (*.*)", "*.*"}, a.pspEdit)
 		case idcPSPClear:
 			setControlText(a.pspEdit, "")
-		case idcManFileBtn:
-			a.browseFile("Select manifest_voice_jp.json or manifest_voice_pspen.json",
-				[]string{"Voice manifests (*.json)", "*.json", "All files (*.*)", "*.*"}, a.manEdit)
-		case idcManDirBtn:
-			a.browseFolderFor(a.manEdit, "Select folder containing manifest_voice_jp.json / manifest_voice_pspen.json:", nil)
-		case idcManClear:
-			setControlText(a.manEdit, "")
 		case idcOutBrowse:
 			a.browseFolder()
 		case idcRadSwitch, idcRadWindows:
@@ -885,13 +920,13 @@ func (a *guiApp) buildControls() {
 	pspClr := a.createCtrl("BUTTON", "Clear", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 568, y, 68, 24, idcPSPClear)
 	y += 28
 
-	a.createCtrl("STATIC", "3b. Your own voice manifests (.json or folder) [Optional - the voice lists are built in]:", wsChild|wsVisible, 0, 16, y, 620, 18, 0)
-	y += 20
-	a.manEdit = a.createCtrl("EDIT", "", wsChild|wsVisible|wsTabStop|esAutoHScroll, wsExClientEdge, 16, y, 378, 24, idcManEdit)
-	manFileBtn := a.createCtrl("BUTTON", "File...", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 402, y, 74, 24, idcManFileBtn)
-	manDirBtn := a.createCtrl("BUTTON", "Folder...", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 482, y, 80, 24, idcManDirBtn)
-	manClr := a.createCtrl("BUTTON", "Clear", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 568, y, 68, 24, idcManClear)
-	y += 28
+	a.createCtrl("STATIC", "HD pictures (download):", wsChild|wsVisible, 0, 16, y+1, 160, 18, 0)
+	a.hdBoxes = nil
+	for i, name := range []string{"English", "Українська", "Español"} {
+		a.hdBoxes = append(a.hdBoxes, a.createCtrl("BUTTON", name, wsChild|wsVisible|wsTabStop|bsAutoCheckBox, 0, 184+i*130, y, 120, 20, idcHDCheck+i))
+	}
+	pSendMessageW.Call(a.hdBoxes[0], bmSetCheck, bstChecked, 0)
+	y += 26
 
 	a.createCtrl("STATIC", "Note: ps1vram_uk.bin is not needed here (Ukrainian labels are already inside sotn.nro / sotn.exe).", wsChild|wsVisible, 0, 16, y, 620, 18, 0)
 	y += 26
@@ -934,21 +969,11 @@ func (a *guiApp) buildControls() {
 	}
 	a.updateOutPreview()
 
-	if jp, pp, auto := ResolveVoiceManifests(exeDirectory(), "", "", ""); auto {
-		pick := jp
-		if pick == "" {
-			pick = pp
-		}
-		if pick != "" {
-			setControlText(a.manEdit, filepath.Dir(pick))
-		}
-	}
-
 	a.controls = []uintptr{
 		a.ps1Edit, ps1Btn,
 		a.satEdit, satBtn, satClr,
 		a.pspEdit, pspBtn, pspClr,
-		a.manEdit, manFileBtn, manDirBtn, manClr,
+		a.hdBoxes[0], a.hdBoxes[1], a.hdBoxes[2],
 		a.radSwitch, a.radWindows,
 		a.outEdit, outBtn, a.ftpEdit, a.startBtn,
 	}

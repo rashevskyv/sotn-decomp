@@ -7,6 +7,9 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(ENABLE_SATURN_STAGES "Build the Saturn stage PC ports and connectors" OFF)
+# Release build: the language HD packs and the castle map pictures made from the
+# disc stay out of the program. The Data Maker writes them next to the game.
+option(SOTN_PUBLIC_BUILD "Release build without language HD packs and disc pictures" OFF)
 # Browser build (docs/WEBDEV.md): configure with emcmake, build dir build/web
 option(SOTN_WEB "Browser build (Emscripten, WebAssembly)" OFF)
 if(EMSCRIPTEN)
@@ -57,8 +60,9 @@ foreach(source_file IN LISTS SOTN_US_DISK_FILES)
         VERBATIM)
     list(APPEND SOTN_RUNTIME_DATA_FILES "${runtime_file}")
 endforeach()
-# The HD picture packs of the repository (tools/lang/textures/{uk,en,common})
-# live inside the program, no loose folder next to it:
+# The HD picture packs of the repository (tools/lang/textures/{uk,en,es,common})
+# live inside the program (SOTN_PUBLIC_BUILD: only common). After each one the
+# game reads the loose folder data/HD/<lang> (main.c):
 #  - Switch: the NRO RomFS (nx_create_nro ... ROMFS), read as romfs:/<lang>
 #  - PC and Windows: .incbin of every file into a generated C file, read in
 #    place from the program image (Psyz_HdTexAddMem)
@@ -72,6 +76,9 @@ file(GLOB_RECURSE SOTN_TEXTURE_FILES CONFIGURE_DEPENDS
 # picture; the loader's .png fallback is not shipped.)
 set(SOTN_TEXTURE_USED "")
 foreach(source_file IN LISTS SOTN_TEXTURE_FILES)
+    if(SOTN_PUBLIC_BUILD AND source_file MATCHES "/lang/textures/(en|uk|es)/")
+        continue()
+    endif()
     string(REGEX REPLACE "[.]png$" ".hdt" _hdt_twin "${source_file}")
     if(source_file MATCHES "[.]png$" AND EXISTS "${_hdt_twin}")
         continue()
@@ -99,11 +106,23 @@ function(sotn_portrait_alias_256 input output)
     set(${output} "${alias}" PARENT_SCOPE)
 endfunction()
 
-# The painted castle map (castle_view.c) comes from a local folder and goes into
-# the program the same way: romfs:/castlemap, or the table g_CastleMapFiles.
-file(GLOB CASTLEMAP_FILES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/disks/castlemap/*")
+# The painted castle map (castle_view.c) goes into the program the same way:
+# romfs:/castlemap, or the table g_CastleMapFiles. Our art and the shape data
+# are in tools/castlemap/art. The pictures made from the disc are local files:
+# SOTN_PUBLIC_BUILD leaves them out, the program then reads data/CASTLEMAP.
+file(GLOB CASTLEMAP_FILES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/tools/castlemap/art/*")
 if(NOT CASTLEMAP_FILES)
-    message(WARNING "no disks/castlemap: the painted castle map is not in this program")
+    message(WARNING "no tools/castlemap/art: the painted castle map is not in this program")
+endif()
+if(NOT SOTN_PUBLIC_BUILD)
+    file(GLOB CASTLEMAP_DISC_FILES CONFIGURE_DEPENDS
+        "${CMAKE_SOURCE_DIR}/disks/castlemap/tiles_*"
+        "${CMAKE_SOURCE_DIR}/disks/castlemap/fog_*"
+        "${CMAKE_SOURCE_DIR}/disks/castlemap/save_*")
+    if(NOT CASTLEMAP_DISC_FILES)
+        message(WARNING "no tiles_*, fog_* or save_* pictures in disks/castlemap: make them with tools/castlemap/make.py")
+    endif()
+    list(APPEND CASTLEMAP_FILES ${CASTLEMAP_DISC_FILES})
 endif()
 
 set(SOTN_TEXTURES_C "")

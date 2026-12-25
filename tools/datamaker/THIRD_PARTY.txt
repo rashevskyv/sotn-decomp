@@ -70,7 +70,7 @@ sotn-native Data Maker - Third-Party Software & License Notices
   in this build are in licenses_sotn-datamaker.txt.
   The ECM, CHD, PBP, CSO and ZSO readers are this project's own code.
 
-4a. Spanish pack tools: sotn-assets, es-python, spanish.zip
+4a. Spanish pack and map picture tools: sotn-assets, es-python, spanish.zip
   sotn-assets (tools/sotn-assets) and the scripts in spanish.zip are this
   project's own code (AGPL-3.0-or-later). spanish.zip holds source files of the
   repository only, no game data. Go modules linked into sotn-assets: cobra,
@@ -81,7 +81,10 @@ sotn-native Data Maker - Third-Party Software & License Notices
   bootloader exception: the frozen program may use any license). It carries
   CPython (PSF License, https://www.python.org/), Pillow (MIT-CMU,
   https://github.com/python-pillow/Pillow) with the image and font libraries of
-  its wheel, and PyYAML (MIT, https://github.com/yaml/pyyaml). License texts:
+  its wheel, PyYAML (MIT, https://github.com/yaml/pyyaml) and NumPy
+  (BSD-3-Clause, https://numpy.org/) with the libraries of its wheel, such as
+  OpenBLAS (BSD-3-Clause) and the GCC runtime (GPL-3.0 with the GCC Runtime
+  Library Exception). License texts:
   the licenses folder (licenses/Python.txt also covers the libraries of the
   Windows CPython build, such as OpenSSL, bzip2 and Zstandard, and the
   Microsoft Visual C++ runtime it carries).
@@ -90,8 +93,8 @@ sotn-native Data Maker - Third-Party Software & License Notices
   COPYING.LGPLv2.1). Source: https://github.com/fribidi/fribidi/releases/tag/v1.0.16
   or on request as in section 2. You may replace this DLL with your own.
   Linux es-python + es-python-lib/: files from Ubuntu 24.04 packages of CPython,
-  Pillow, PyYAML and the shared libraries they load (FreeType, Raqm, HarfBuzz
-  and others; FriBidi, Graphite2 and GLib are under the LGPL, see
+  Pillow, PyYAML, NumPy and the shared libraries they load (FreeType, Raqm,
+  HarfBuzz, BLAS, LAPACK, libgfortran and others; FriBidi, Graphite2 and GLib are under the LGPL, see
   COPYING.LGPLv2.1; libimagequant is GPL-3.0-or-later and JBIG-KIT is
   GPL-2.0-or-later, used here under GPL-3.0, see COPYING.GPLv3). The license of
   each package is in es-python-lib/licenses/. Their source: https://packages.ubuntu.com/source/noble/

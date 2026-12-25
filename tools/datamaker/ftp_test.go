@@ -272,7 +272,7 @@ func TestUploadFTPMarkerOrderAndFailure(t *testing.T) {
 	local := filepath.Join(t.TempDir(), "switch", "sotn-native")
 	files := map[string]string{
 		"data/DRA.BIN":     "dra",
-		ReadyMarkerName:    "port_version=0.8.266\nfiles=1\nsaturn=0\nspanish=0\npsp_voices=0\nmade=2026-12-15T00:00:00Z\n",
+		ReadyMarkerName:    "port_version=0.8.266\nfiles=1\nsaturn=0\nspanish=0\npsp_voices=0\nhd=none\nmap_pictures=0\nmade=2026-12-15T00:00:00Z\n",
 		"lang/es/pack.bin": "es",
 		"sotn-xa.cue":      XACueContent,
 		"voice/jp/358.pcm": "v",

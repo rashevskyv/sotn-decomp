@@ -204,7 +204,7 @@ func mcpTools() []obj {
 			discs(nil)),
 		tool("build_game", "Build the game data folder from the discs (several minutes). Never touches saves, sotn.ini, music/ or voice/ you already have.",
 			discs(obj{"out": str("output folder (absolute): the SD card root for switch, or the folder of the game binary for windows/linux"),
-				"target": target, "voice_manifests": str("folder or .json with your own voice manifests, optional: the lists are built in")}),
+				"hd": str(hdArgHelp), "target": target, "voice_manifests": str("folder or .json with your own voice manifests, optional: the lists are built in")}),
 			"ps1", "out", "target"),
 		tool("download_game", "Download the matching game binary from the project's GitHub release, verify its SHA-256 and put the game program (only that file) into the folder. Call only when the user asks for it.",
 			obj{"platform": enum("which binary", "windows", "linux", "switch1", "switch2"),
@@ -214,6 +214,7 @@ func mcpTools() []obj {
 			obj{"folder": str("the 'out' folder of build_game (absolute)"), "target": target}, "folder", "target"),
 		tool("build_to_switch_ftp", "Build the Switch data in a temporary folder and upload it to a Switch over FTP. Saves and sotn.ini are never sent.",
 			discs(obj{"address": str("HOST or HOST:PORT of the Switch FTP server (default port 5000)"),
+				"hd":   str(hdArgHelp),
 				"user": str("FTP user, optional"), "password": str("FTP password, optional"), "root": str("FTP folder of the SD card root (default /)"),
 				"allow_without_saturn": boolean("set true only after the user agreed: without the Saturn disc the upload replaces Saturn rooms on the console with PS1 rooms")}),
 			"ps1", "address"),
@@ -222,9 +223,12 @@ func mcpTools() []obj {
 	}
 }
 
+const hdArgHelp = "HD picture packs to download from the project's repository: a comma list of en, uk, es, or none (default en)"
+
 type mcpArgs struct {
 	PS1, Saturn, PSP, Out, Target, Folder, Platform, Address, User, Password, Root string
 	VoiceManifests                                                                 string `json:"voice_manifests"`
+	HD                                                                             string
 	Subfolders                                                                     bool
 	IdentifyAll                                                                    bool `json:"identify_all"`
 	AllowWithoutSaturn                                                             bool `json:"allow_without_saturn"`
@@ -307,7 +311,7 @@ func (s *mcpServer) call(ctx context.Context, name string, raw json.RawMessage, 
 
 func optionalDiscArgs(a mcpArgs) []string {
 	var args []string
-	for _, o := range [][2]string{{"--saturn", a.Saturn}, {"--psp", a.PSP}, {"--voice-manifests", a.VoiceManifests}} {
+	for _, o := range [][2]string{{"--saturn", a.Saturn}, {"--psp", a.PSP}, {"--voice-manifests", a.VoiceManifests}, {"--hd", a.HD}} {
 		if o[1] != "" {
 			args = append(args, o[0], o[1])
 		}
@@ -330,10 +334,11 @@ func runSelf(ctx context.Context, args, env []string, progress func(string)) (an
 	cmd := exec.CommandContext(ctx, exe, args...)
 	hideCmdWindow(cmd)
 	cmd.Env = append(os.Environ(), append(env, "TMP="+tmp, "TEMP="+tmp, "TMPDIR="+tmp)...)
+	cmd.Cancel = func() error { return stopTree(cmd.Process) }
 	cmd.WaitDelay = 10 * time.Second
 	defer closeAtExit(func() error { // interrupted: stop the child, drop its files
 		if cmd.Process != nil {
-			_ = cmd.Process.Kill()
+			_ = stopTree(cmd.Process)
 			_, _ = cmd.Process.Wait()
 		}
 		return os.RemoveAll(tmp)
@@ -641,7 +646,9 @@ func verifyGameFolder(folder, target string) (any, error) {
 	res := obj{"game_folder": base, "data_files": files, "game_binary": binary,
 		"saturn": ExistingSaturnDirs(data), "spanish": exists("lang", "es"),
 		"voice_jp": exists("voice", "jp"), "voice_psp": exists("voice", "psp"),
-		"note": "presence check only; file contents are not compared"}
+		"hd":           presentHDPacks(data),
+		"map_pictures": countFilesInDir(filepath.Join(data, "CASTLEMAP")),
+		"note":         "presence check only; file contents are not compared"}
 	if mode == TargetSwitch {
 		res["ready_marker"] = exists(ReadyMarkerName)
 		if warns := checkSwitchFolder(base); len(warns) > 0 {
@@ -659,18 +666,27 @@ func verifyGameFolder(folder, target string) (any, error) {
 
 // ---- game download ----
 
+// statusError is an HTTP reply other than 200.
+type statusError struct {
+	code int
+	text string
+}
+
+func (e statusError) Error() string { return e.text }
+
 func fetch(ctx context.Context, url string) (io.ReadCloser, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
+	req.Header.Set("User-Agent", "sotn-datamaker")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("download failed: %w", err)
 	}
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
-		return nil, fmt.Errorf("download failed: %s for %s", resp.Status, url)
+		return nil, statusError{resp.StatusCode, fmt.Sprintf("download failed: %s for %s", resp.Status, url)}
 	}
 	return resp.Body, nil
 }

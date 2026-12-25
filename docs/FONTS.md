@@ -70,6 +70,7 @@ for l in en uk; do cp /tmp/relic-art/$l/relic_*.png /tmp/relic-pack/$l/relic_*.h
 
 Then update the `relic_*` lines in `tools/test/hd_approved.txt`: the path and `git hash-object <file>`.
 The file names do not change: the key depends only on the relic number.
+Then commit and push the pictures, and run `go test -run HDPacksList -update-hdpacks` in `tools/datamaker` (the list Data Maker downloads).
 
 ## Stand-ins to avoid
 

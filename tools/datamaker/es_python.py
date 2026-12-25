@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """es-python.exe of the Windows Data Maker (PyInstaller): `es-python SCRIPT ARGS...` runs one of
-the Spanish tools that spanish.go unpacks from spanish.zip."""
+the repository tools that spanish.go unpacks from spanish.zip (Spanish pack, map pictures)."""
 import os
 import runpy
 import sys
 
-# PyInstaller reads only this file: name every module the Spanish tools import.
+# PyInstaller reads only this file: name every module those tools import.
 import argparse, ast, collections, difflib, glob, importlib.util, json, re, shutil  # noqa: F401,E401
 import struct, subprocess, time, unicodedata, urllib.request, zlib, yaml  # noqa: F401,E401
+import lzma, numpy  # noqa: F401,E401
 from PIL import Image, ImageDraw, ImageFont  # noqa: F401
 
 sys.dont_write_bytecode = True

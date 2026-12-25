@@ -212,8 +212,10 @@ no stock pixel. Without the disc they are left out and the plates stay stock.
 ## HD pictures (data/textures)
 
 PNG (and `.hdt`) files replace VRAM pictures at draw time (psyz `hdtex.h`, sdl3_gl only).
-`tools/lang/textures/{uk,en,common}` are packed into the program at build time: the NRO RomFS on the Switch,
-linked-in bytes (`.incbin`, `build/<dir>/sotn_textures.c`) on PC and Windows. No loose folder is needed or read.
+`tools/lang/textures/{uk,en,es,common}` are packed into the program at build time: the NRO RomFS on the Switch,
+linked-in bytes (`.incbin`, `build/<dir>/sotn_textures.c`) on PC and Windows. A release build
+(`-DSOTN_PUBLIC_BUILD=ON`) packs only `common`. After each language pack the game reads the loose folder
+`data/HD/<lang>/` (Data Maker writes it); the pack inside the program wins for the same key.
 
 ```
 <free text>__<x>_<y>_<w>x<h>_<bpp>_<hash8>[_c<clut8>].png     e.g. titlebg_uk__512_0_256x240_8_55efe6dc.png
@@ -223,8 +225,8 @@ linked-in bytes (`.incbin`, `build/<dir>/sotn_textures.c`) on PC and Windows. No
 - `hash`: FNV-1a 32 of the rect rows in VRAM, as `HashRows` above. With `language = uk` art.bin is already in VRAM,
   so a uk PNG is keyed by the uk picture. `_c<clut8>`: FNV-1a of the 16 or 256 CLUT words; none means any CLUT.
 - Packs: `uk/` (or `es/`, then `en/`, for Spanish; or `en/`) first, then `common/`. `es/` holds the Spanish title
-  subtitle, PULSA START, file-select labels and game-over pictures with the stock keys. Spanish also packs a 1x game-over picture for HD-off mode. A key found first wins. Only `data/textures/play/` (gameplay
-  experiment) and `data/textures/dump/` stay loose folders next to the program.
+  subtitle, PULSA START, file-select labels and game-over pictures with the stock keys. Spanish also packs a 1x game-over picture for HD-off mode. A key found first wins. `data/textures/play/` (gameplay
+  experiment) and `data/textures/dump/` are other loose folders next to the program.
 - A rect that has a file but other content logs `[hd] 512 0 256x240 8: hash ... clut ..., no file` once per content.
   To name a new file: save it with hash `00000000`, go to that screen, copy the hash from the log line.
 - `sotn.ini`: `hd_textures = 0` turns all files off; `hd_dump = 1` writes every sampled picture to
