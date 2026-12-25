@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# From sotn-ultimate v1.6 (renanbianchi, AGPL-3.0).
 # Saturn port mod: convert Saturn stage sprites to PSX sprite banks.
 #
 # A Saturn stage PRG's entity entries point to {images, palettes, 0xFFFF,

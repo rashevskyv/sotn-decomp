@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# From sotn-ultimate v1.6 (renanbianchi, AGPL-3.0).
 """Saturn -> PSX sprite narrowing by shape (saturn_sprites.SHAPE_BANKS).
 
 The Saturn draws 320 px where the PSX draws 256, so a sprite keeps 4 of
