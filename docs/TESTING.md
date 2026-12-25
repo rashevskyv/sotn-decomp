@@ -82,6 +82,9 @@ play: port menu (L3+R3), Developer, Speed test, two presses. Or start the game w
 shaders, gl_finish on and off and GPU timers off and on, then goes to the title and the file select and writes
 `logs/bench_<handheld|docked|pc>.txt`. Hold Start + Select for one second to stop it. It restores
 the settings that it changes. It does not write sotn.ini while it runs. The scenes are a table in `src/pc/bench.c`.
+`--bench-scene <text>` runs only the scenes with the text in their name (`candles`: the candle light, two with the
+fire sword). `--bench-exit` closes the game after the report. Without a person at the console:
+`nxlink -a <address> -p sotn-native/sotn.nro --args "--bench-geom --bench-scene candles --bench-exit --stage nz0" sotn.nro`
 
 ## Level 3: the local build
 

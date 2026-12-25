@@ -3,8 +3,8 @@
 // with each shader and gl_finish, plays fixed pad inputs and names each part
 // for the perf log (PerfLog_Bench*). It runs with the player's own features:
 // it changes only the shader, gl_finish, the castle map look, the invincible
-// cheat, room_slide, glitch_ring, room_fog, room_light and two castle flags (the
-// corridor bosses).
+// cheat, room_slide, glitch_ring, room_fog, room_light, the weapon and two
+// castle flags (the corridor bosses).
 // They are restored in memory, sotn.ini is locked while it runs, and it ends
 // through the game's own soft reset (title, then file select), so the moved
 // player cannot be saved.
@@ -27,6 +27,8 @@ enum { STAND, RIGHT, LEFT, JUMP, ATTACK, SWING, SELECT, START, ZOOMIN, ZOOMOUT, 
 // the scene sets of a variant (0: all scenes)
 enum { OTHERS = 1, HEAVY = 2, TIMED = 4, FOG = 8, LIGHT = 16 };
 
+enum { FIREBRAND = 111 }; // of g_EquipDefs
+
 // the cell is where the warp arrives: it must stand there with no
 // Cheat_WarpStand (the Switch has none)
 static const struct {
@@ -34,6 +36,7 @@ static const struct {
     int kind, stage, room, cx, cy;
     int sets;           // the variant sets that measure it too
     bool (*look)(void); // the room look that the scene measures
+    int weapon;         // Alucard's; 0: what he has
 } scenes[] = {
     {"outdoor", WALK, STAGE_NP3, 0, 2, 39},
     // a corridor door and back: two room slides
@@ -58,9 +61,15 @@ static const struct {
     {"save", WALK, STAGE_NO1, 14, 60, 13, TIMED | FOG, RoomFog_On},
     // a wide room with the fog out of its doors
     {"doors", WALK, STAGE_NZ0, 18, 13, 34, TIMED | FOG, RoomFog_DoorsOn},
-    // candle light: 3 candles, then 16
+    // candle light: 3 candles, then 16, then the owner's slow room of 0.8.321,
+    // then the fire sword: at stained glass, and against fire breath
     {"candles", WALK, STAGE_DAI, 8, 10, 22, TIMED | LIGHT, RoomLight_On},
     {"candles 16", WALK, STAGE_NO0, 0, 21, 36, TIMED | LIGHT, RoomLight_On},
+    {"candles lab", WALK, STAGE_NZ0, 10, 16, 36, TIMED | LIGHT, RoomLight_On},
+    {"candles sword", SLASH, STAGE_DAI, 11, 9, 22, TIMED | LIGHT, RoomLight_On,
+     FIREBRAND},
+    {"candles breath", SLASH, STAGE_DAI, 11, 5, 26, TIMED | LIGHT, RoomLight_On,
+     FIREBRAND},
 };
 
 static const struct {
@@ -148,6 +157,7 @@ static int stopped, docked;
 static struct {
     int shader, finish, invincible, items, look, slide, ring, fog, light;
     u8 slogai[2]; // the two castle flags of the corridor bosses
+    u32 hands[2];
 } old;
 static char path[40], line[48];
 static int report_open;
@@ -230,6 +240,8 @@ static void Log(const char* what) {
 static void SetVideo(int shader, int finish) {
     Psyz_Shader = shader;
     g_GlFinish = finish;
+    // a change: the renderer forgets that the last scene was too slow for it
+    Psyz_VideoSetFinish(!finish);
     Psyz_VideoSetFinish(finish);
 }
 
@@ -291,6 +303,7 @@ static void Finish(int frames) {
     // in case the reset did not work and the player goes on and saves
     g_CastleFlags[SLO_GAI_DEFEATED] = old.slogai[0];
     g_CastleFlags[SLO_GAI_RETREATED] = old.slogai[1];
+    memcpy(g_Status.equipment, old.hands, sizeof(old.hands));
     g_IniLocked = 0;
     done_timer = frames;
 }
@@ -339,6 +352,7 @@ const char* Bench_Start(void) {
     old.light = g_RoomLight;
     old.slogai[0] = g_CastleFlags[SLO_GAI_DEFEATED];
     old.slogai[1] = g_CastleFlags[SLO_GAI_RETREATED];
+    memcpy(old.hands, g_Status.equipment, sizeof(old.hands));
     g_IniLocked = 1; // no save (the web editor) keeps a test value
     g_Cheat.invincible = 2;
     g_RoomSlide = 1;
@@ -397,11 +411,17 @@ void Bench_Auto(int kind) {
 }
 
 // --bench-scene <text>: only the scenes with it in their name
-void Bench_Only(const char* text) { only = text; }
+void Bench_Only(const char* text) {
+    only = text;
+    state = PENDING;
+}
 
 // --bench-exit: the program ends after the report (Switch: then Kefir Hub
 // starts, so its FTP is back without a person; without it, the loader)
-void Bench_Exit(void) { leave = 1; }
+void Bench_Exit(void) {
+    leave = 1;
+    state = PENDING;
+}
 
 int Bench_Running(void) { return state > PENDING; }
 
@@ -473,6 +493,13 @@ int Bench_Pad(u16* pad) {
         // --bench: the spawn point has placed the player after a second
         settled = Normal() ? settled + 1 : 0;
         if (settled < 60) {
+            // nobody is there to start the game
+            if (leave && ++t > 3 * WAIT_CAP) {
+                fprintf(stderr, "[bench] not started: %s\n",
+                        Cheat_WarpRefusal() ?: "no normal play");
+                state = OFF;
+                done_timer = 1;
+            }
             return 0;
         }
         autostart = 0;
@@ -592,6 +619,11 @@ int Bench_Pad(u16* pad) {
     case READY:
         if (!Cheat_WarpRefusal() && g_GameEngineStep == Engine_Normal) {
             const char* why;
+            const u32 held = scenes[scene].weapon ?: old.hands[0];
+            if (g_PlayableCharacter == PLAYER_ALUCARD &&
+                g_Status.equipment[0] != held && !Cheat_Equip(0, held)) {
+                PerfLog_BenchNote("a weapon did not load");
+            }
             Section(" enter");
             srand(1); // the same enemies in every variant (game_handlers.c)
             g_randomNext = 0x4D2;

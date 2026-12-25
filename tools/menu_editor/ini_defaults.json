@@ -850,7 +850,7 @@
    "extra": [],
    "pc": 1,
    "switch": 1,
-   "description": "Switch only: wait for the GPU (glFinish) before each frame is shown. 0 lets the CPU go on while the GPU draws; it can add input delay.",
+   "description": "Switch only: wait for the GPU (glFinish) before each frame is shown, while the frames are short enough for it. 0 never waits: the CPU goes on while the GPU draws; it can add input delay.",
    "denied": false
   },
   {

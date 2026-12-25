@@ -11,6 +11,13 @@
 #include <string.h>
 
 enum { LIGHT_MAX = 16, LIGHT_CELLS = 80, LIGHT_CELL = 4, LIGHT_REACH = 160 };
+// fires that move: attacks and magic; the shader arrays hold LIGHT_ALL
+enum {
+    FIRE_MAX = 6,
+    FIRE_JOIN = 40,
+    FIRE_FLICKER = 20,
+    LIGHT_ALL = LIGHT_MAX + FIRE_MAX
+};
 
 enum {
     LIGHT_CANDLE,
@@ -119,6 +126,97 @@ static inline void Light_Flame(
     out->sway[0] = (float)(2 * x);
     out->sway[1] = (float)(2 * y);
     out->sway[2] = (float)fmax(.3, 1 + z);
+}
+
+// something that burns in this frame; room px, size = half its width
+typedef struct {
+    float x, y, size;
+    int hue;
+} FireSource;
+
+// a fire that the picture shows; k 0..1 comes and goes, 0: free
+typedef struct {
+    float x, y, size, k;
+    int hue;
+} Fire;
+
+// a big fire is as strong as the brightest candle and a half
+static inline float Fire_Power(float size) {
+    return fminf(.7f + size / 32, 1.5f);
+}
+
+// Near sources are one fire: a breath of ten sparks is one light. A fire runs
+// after its sources, so a spark that dies does not make it jump.
+static inline void Fire_Step(
+    Fire fire[FIRE_MAX], const FireSource* src, int n) {
+    enum { GROUPS = 16 }; // ponytail: more groups than this give no light
+    struct {
+        float x, y, area;
+        int hue;
+        bool used;
+    } g[GROUPS];
+    int groups = 0;
+
+    for (int i = 0; i < n; i++) {
+        const float area = src[i].size * src[i].size;
+        int k = 0;
+
+        while (k < groups &&
+               (g[k].hue != src[i].hue ||
+                hypotf(g[k].x - src[i].x, g[k].y - src[i].y) > FIRE_JOIN)) {
+            k++;
+        }
+        if (k == GROUPS) {
+            continue;
+        }
+        if (k == groups) {
+            groups++;
+            g[k].x = g[k].y = g[k].area = 0;
+            g[k].hue = src[i].hue;
+            g[k].used = false;
+        }
+        g[k].area += area;
+        g[k].x += (src[i].x - g[k].x) * area / g[k].area;
+        g[k].y += (src[i].y - g[k].y) * area / g[k].area;
+    }
+    for (int i = 0; i < FIRE_MAX; i++) {
+        Fire* f = &fire[i];
+        float best = 48;
+        int at = -1;
+
+        for (int k = 0; k < groups && f->k > 0; k++) {
+            const float d = hypotf(g[k].x - f->x, g[k].y - f->y);
+
+            if (!g[k].used && g[k].hue == f->hue && d < best) {
+                best = d;
+                at = k;
+            }
+        }
+        if (at < 0) {
+            f->k = fmaxf(f->k - .125f, 0);
+            continue;
+        }
+        g[at].used = true;
+        f->x += (g[at].x - f->x) * .5f;
+        f->y += (g[at].y - f->y) * .5f;
+        f->size += (fminf(sqrtf(g[at].area), 48) - f->size) * .25f;
+        f->k = fminf(f->k + .25f, 1);
+    }
+    // the biggest new ones take the free places
+    for (int i = 0; i < FIRE_MAX; i++) {
+        int at = -1;
+
+        for (int k = 0; k < groups && fire[i].k <= 0; k++) {
+            if (!g[k].used && (at < 0 || g[k].area > g[at].area)) {
+                at = k;
+            }
+        }
+        if (at >= 0) {
+            g[at].used = true;
+            fire[i] = (Fire){g[at].x, g[at].y, fminf(sqrtf(g[at].area), 48),
+                             .25f, g[at].hue};
+        }
+    }
 }
 
 // light stops in this collision type (stone_of of bake.py)
