@@ -27,6 +27,6 @@ save     room        55 100 60
 24       room        60 95 40
 25       room        70 100 35
 26       room        45 100 50
-29       room        65 95 35
+29       room        40 95 35
 2C       room        15 110 70
 2E       room        60 100 50

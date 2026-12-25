@@ -4,25 +4,96 @@
 #define ROOM_LIGHT_TABLE_H
 
 static const LightSource s_LightSources[] = {
-    {0x00, 0, LIGHT_CANDLE, 0, -7, {0.998f, 0.882f, 1.000f}},
-    {0x09, 0, LIGHT_CANDLE, 0, -7, {0.998f, 0.882f, 1.000f}},
-    {0x24, 0, LIGHT_CANDLE, -1, 6, {0.998f, 0.882f, 1.000f}},
-    {0x06, 1, LIGHT_TORCH, 0, -8, {1.000f, 0.604f, 0.248f}},
-    {0x02, 0, LIGHT_LAMP, 0, 12, {1.000f, 0.597f, 0.240f}},
-    {0x05, 0, LIGHT_BRAZIER, 1, -14, {1.000f, 0.645f, 0.294f}},
-    {0x05, 1, LIGHT_TALL, 0, -33, {1.000f, 0.645f, 0.294f}},
-    {0x0C, 1, LIGHT_STICK, -1, -1, {1.000f, 0.481f, 0.219f}},
-    {0x04, 4, LIGHT_CANDELABRA, 0, -12, {1.000f, 0.632f, 0.251f}},
-    {0x04, 6, LIGHT_TRIPLE, 0, -5, {1.000f, 0.429f, 0.216f}},
-    {0x03, 2, LIGHT_LANTERN, 0, 1, {1.000f, 0.804f, 0.645f}},
+    {0x00, 0, LIGHT_CANDLE, 0, -7, {0.998f, 0.882f, 1.000f}}, // anim_1, common candle
+    {0x00, 1, LIGHT_LAMP, 0, 4, {1.000f, 0.651f, 0.223f}}, // anim_2, glass lamp
+    {0x00, 2, LIGHT_LAMP, 0, 4, {1.000f, 0.657f, 0.222f}}, // anim_3, ember; flag: kind
+    {0x00, 8, LIGHT_BRAZIER, 0, -1, {1.000f, 0.636f, 0.207f}}, // anim_10, fire bowl
+    {0x01, 5, LIGHT_BRAZIER, 0, -2, {1.000f, 0.636f, 0.247f}}, // anim_brazier
+    {0x01, 6, LIGHT_TRIPLE, 0, -5, {1.000f, 0.548f, 0.269f}}, // anim_candelabra_wall; flag: flame
+    {0x02, 0, LIGHT_LAMP, 0, 12, {1.000f, 0.546f, 0.242f}}, // anim_hanging_lamp_flame
+    {0x03, 0, LIGHT_LAMP, 1, -3, {1.000f, 0.727f, 0.298f}}, // anim_wall_lamp_left
+    {0x03, 1, LIGHT_LAMP, 0, -3, {1.000f, 0.733f, 0.302f}}, // anim_wall_lamp_right
+    {0x03, 2, LIGHT_LANTERN, 0, 1, {1.000f, 0.804f, 0.645f}}, // anim_hanging_lamp
+    {0x04, 0, LIGHT_CANDLE, 0, -7, {0.998f, 0.882f, 1.000f}}, // anim_candelabra_wall_double, common candle
+    {0x04, 2, LIGHT_TALL, 0, -61, {1.000f, 0.640f, 0.256f}}, // anim_candelabra_tall
+    {0x04, 3, LIGHT_CANDELABRA, 0, -39, {1.000f, 0.640f, 0.256f}}, // anim_candelabra_short
+    {0x04, 4, LIGHT_CANDELABRA, 0, -11, {1.000f, 0.640f, 0.256f}}, // anim_candelabra_table
+    {0x04, 6, LIGHT_TRIPLE, 0, -5, {1.000f, 0.548f, 0.269f}}, // anim_candelabra_wall; flag: flame
+    {0x05, 0, LIGHT_BRAZIER, 1, -14, {1.000f, 0.645f, 0.294f}}, // anim_brazier_short
+    {0x05, 1, LIGHT_TALL, 0, -33, {1.000f, 0.645f, 0.294f}}, // anim_brazier_tall
+    {0x06, 0, LIGHT_LAMP, 5, 6, {1.000f, 0.579f, 0.251f}}, // anim_background_flame; flag: kind and flame
+    {0x06, 1, LIGHT_TORCH, 0, -8, {1.000f, 0.640f, 0.210f}}, // anim_wall_sconce; flame row from bake.py
+    {0x07, 0, LIGHT_CANDLE, 0, -7, {0.998f, 0.882f, 1.000f}}, // anim_1, common candle
+    {0x09, 0, LIGHT_CANDLE, 0, -7, {0.998f, 0.882f, 1.000f}}, // common candle (D_us_80180DDC)
+    {0x09, 5, LIGHT_BRAZIER, 0, -2, {1.000f, 0.636f, 0.247f}}, // brazier (D_us_80180E08)
+    {0x09, 6, LIGHT_TRIPLE, 0, -5, {1.000f, 0.548f, 0.269f}}, // candelabra wall (D_us_80180E14); flag: flame
+    {0x0A, 1, LIGHT_TORCH, -1, -13, {1.000f, 0.620f, 0.263f}}, // anim_torch
+    {0x0B, 2, LIGHT_TALL, 0, -61, {1.000f, 0.640f, 0.256f}}, // anim_candelabra_tall
+    {0x0B, 3, LIGHT_CANDELABRA, 0, -39, {1.000f, 0.640f, 0.256f}}, // anim_candelabra_short
+    {0x0B, 6, LIGHT_TRIPLE, 0, -5, {1.000f, 0.548f, 0.269f}}, // anim_candelabra_wall; flag: flame
+    {0x0C, 0, LIGHT_CANDLE, 0, -7, {0.998f, 0.882f, 1.000f}}, // anim_1, common candle
+    {0x0C, 1, LIGHT_STICK, 0, -3, {1.000f, 0.448f, 0.273f}}, // anim_2, lamp with a stick
+    {0x0C, 2, LIGHT_TORCH, 0, 1, {1.000f, 0.640f, 0.250f}}, // anim_3, wall torch; flame seen in the game
+    {0x0D, 0, LIGHT_CANDLE, 0, -7, {0.998f, 0.882f, 1.000f}}, // candelabra wall double, common candle
+    {0x0D, 1, LIGHT_TORCH, 0, 1, {1.000f, 0.640f, 0.250f}}, // anim_wall_sconce_flame; flame seen in the game
+    {0x0D, 4, LIGHT_CANDELABRA, 0, -11, {1.000f, 0.640f, 0.256f}}, // anim_candelabra_table
+    {0x0D, 5, LIGHT_BRAZIER, 0, -2, {1.000f, 0.636f, 0.247f}}, // anim_brazier
+    {0x0D, 6, LIGHT_TRIPLE, 0, -5, {1.000f, 0.548f, 0.269f}}, // anim_candelabra_wall_triple; flag: flame
+    {0x17, 2, LIGHT_BRAZIER, 0, -1, {1.000f, 0.636f, 0.207f}}, // anim_3, the fire bowls of the clock room, as no0 type 8
+    {0x20, 0, LIGHT_CANDLE, -1, 6, {0.998f, 0.882f, 1.000f}}, // anim_1, common candle, rotated 180
+    {0x20, 1, LIGHT_LAMP, -1, -5, {1.000f, 0.761f, 0.222f}}, // anim_2, glass lamp
+    {0x20, 2, LIGHT_LAMP, -1, -5, {1.000f, 0.761f, 0.222f}}, // anim_3, ember; flag: kind
+    {0x20, 8, LIGHT_BRAZIER, -1, -1, {1.000f, 0.690f, 0.207f}}, // anim_10, fire bowl; flag: flame
+    {0x21, 5, LIGHT_BRAZIER, -1, 1, {1.000f, 0.636f, 0.247f}}, // anim_brazier, as drawn; flag: flame
+    {0x21, 6, LIGHT_TRIPLE, -1, 5, {1.000f, 0.548f, 0.269f}}, // anim_candelabra_wall_triple; flag: flame
+    {0x22, 0, LIGHT_LAMP, 0, -14, {1.000f, 0.616f, 0.336f}}, // burning_flame; flag: flame
+    {0x23, 0, LIGHT_LAMP, -2, 3, {1.000f, 0.650f, 0.273f}}, // anim_wall_lamp_left
+    {0x23, 1, LIGHT_LAMP, -1, 2, {1.000f, 0.653f, 0.275f}}, // anim_wall_lamp_right
+    {0x23, 2, LIGHT_LANTERN, -1, -2, {1.000f, 0.710f, 0.577f}}, // anim_hanging_lamp
+    {0x24, 0, LIGHT_CANDLE, -1, 6, {0.998f, 0.882f, 1.000f}}, // anim_candelabra_wall_double, rotated 180
+    {0x24, 2, LIGHT_TALL, -1, 60, {1.000f, 0.640f, 0.256f}}, // anim_candelabra_tall, as drawn
+    {0x24, 3, LIGHT_CANDELABRA, -1, 38, {1.000f, 0.640f, 0.256f}}, // anim_candelabra_short, as drawn
+    {0x24, 4, LIGHT_CANDELABRA, -1, 10, {1.000f, 0.640f, 0.256f}}, // anim_candelabra_table, as drawn
+    {0x24, 6, LIGHT_TRIPLE, -1, 5, {1.000f, 0.548f, 0.269f}}, // anim_candelabra_wall, as drawn; flag: flame
+    {0x25, 0, LIGHT_BRAZIER, -2, 13, {1.000f, 0.660f, 0.384f}}, // anim_brazier_short, as drawn
+    {0x25, 1, LIGHT_TALL, -1, 32, {1.000f, 0.660f, 0.384f}}, // anim_brazier_tall, as drawn
+    {0x26, 0, LIGHT_LAMP, -6, -7, {1.000f, 0.560f, 0.275f}}, // anim_background_flame; flag: kind and flame
+    {0x26, 1, LIGHT_TORCH, -1, 3, {1.000f, 0.623f, 0.277f}}, // anim_wall_sconce
+    {0x27, 0, LIGHT_CANDLE, -1, 6, {0.998f, 0.882f, 1.000f}}, // anim_1, rotated 180 (all types of rno3)
+    {0x29, 0, LIGHT_CANDLE, -1, 6, {0.998f, 0.882f, 1.000f}}, // rno4 code is asm only; as no4, rotated; flag
+    {0x29, 5, LIGHT_BRAZIER, -1, 1, {1.000f, 0.636f, 0.247f}}, // as no4; flag: asm only
+    {0x29, 6, LIGHT_TRIPLE, -1, 5, {1.000f, 0.548f, 0.269f}}, // as no4; flag: asm only
+    {0x2A, 1, LIGHT_TORCH, 0, 10, {1.000f, 0.546f, 0.293f}}, // anim_torch, as drawn; flag: flame
+    {0x2B, 2, LIGHT_TALL, -1, 60, {1.000f, 0.640f, 0.256f}}, // anim_candelabra_tall, as drawn
+    {0x2B, 3, LIGHT_CANDELABRA, -1, 38, {1.000f, 0.640f, 0.256f}}, // anim_candelabra_short, as drawn
+    {0x2B, 6, LIGHT_TRIPLE, -1, 5, {1.000f, 0.548f, 0.269f}}, // anim_candelabra_wall, as drawn; flag: flame
+    {0x2C, 0, LIGHT_CANDLE, -1, 6, {0.998f, 0.882f, 1.000f}}, // anim_1, rotated 180
+    {0x2C, 1, LIGHT_STICK, -1, 2, {1.000f, 0.473f, 0.310f}}, // anim_2, lamp with a stick
+    {0x2C, 2, LIGHT_TORCH, -1, -2, {1.000f, 0.640f, 0.250f}}, // anim_3, wall torch; flame seen in the game
+    {0x2D, 1, LIGHT_TORCH, -1, -2, {1.000f, 0.640f, 0.250f}}, // anim2, wall torch; flame seen in the game
+    {0x2D, 4, LIGHT_CANDELABRA, -1, 10, {1.000f, 0.640f, 0.256f}}, // anim5, as drawn
+    {0x2D, 5, LIGHT_BRAZIER, -1, 1, {1.000f, 0.636f, 0.247f}}, // anim6, as drawn
+    {0x2D, 6, LIGHT_TRIPLE, -1, 5, {1.000f, 0.548f, 0.269f}}, // anim7, as drawn; flag: flame
+    {0x41, 0, LIGHT_CANDLE, 0, -7, {0.998f, 0.882f, 1.000f}}, // anim_1, common candle
 };
 
 // Rooms with a light: stage, map cell left and top (g_Tilemap.left/top & 63)
 static const LightRoom s_LightRooms[] = {
+    {0x0A, 18, 21},
+    {0x0A, 14, 22},
+    {0x0A, 21, 22},
+    {0x0A, 15, 23},
+    {0x0A, 19, 23},
+    {0x0A, 21, 23},
+    {0x0A, 13, 24},
+    {0x0A, 25, 24},
+    {0x03, 16, 50},
     {0x03, 20, 50},
+    {0x03, 20, 51},
     {0x03, 21, 50},
     {0x03, 25, 50},
     {0x03, 29, 50},
+    {0x03, 31, 49},
     {0x03, 32, 50},
     {0x03, 35, 50},
     {0x03, 37, 51},
@@ -40,6 +111,7 @@ static const LightRoom s_LightRooms[] = {
     {0x06, 16, 19},
     {0x06, 10, 20},
     {0x06, 13, 21},
+    {0x06, 2, 21},
     {0x06, 13, 12},
     {0x06, 18, 11},
     {0x06, 26, 10},
@@ -51,14 +123,50 @@ static const LightRoom s_LightRooms[] = {
     {0x02, 53, 21},
     {0x02, 56, 21},
     {0x00, 21, 34},
+    {0x00, 27, 32},
+    {0x00, 25, 28},
+    {0x00, 27, 27},
+    {0x00, 26, 26},
+    {0x00, 22, 26},
+    {0x00, 39, 24},
     {0x00, 45, 25},
+    {0x00, 32, 26},
+    {0x00, 36, 26},
+    {0x00, 45, 24},
+    {0x00, 37, 24},
+    {0x00, 41, 25},
+    {0x00, 42, 24},
+    {0x01, 61, 13},
+    {0x01, 61, 14},
+    {0x01, 59, 29},
+    {0x01, 60, 26},
+    {0x01, 57, 24},
+    {0x01, 56, 23},
+    {0x01, 60, 15},
+    {0x04, 29, 23},
+    {0x04, 27, 21},
+    {0x04, 30, 21},
     {0x04, 30, 15},
+    {0x04, 25, 16},
     {0x04, 31, 18},
+    {0x04, 16, 16},
     {0x04, 18, 19},
+    {0x41, 4, 40},
+    {0x41, 5, 38},
+    {0x41, 6, 38},
+    {0x41, 7, 39},
+    {0x41, 11, 39},
+    {0x41, 11, 40},
+    {0x41, 14, 40},
+    {0x41, 21, 38},
+    {0x41, 18, 36},
+    {0x09, 39, 26},
     {0x09, 39, 37},
     {0x09, 38, 28},
     {0x09, 37, 33},
+    {0x09, 43, 29},
     {0x09, 37, 27},
+    {0x09, 40, 29},
     {0x09, 53, 41},
     {0x09, 25, 37},
     {0x09, 26, 37},
@@ -68,16 +176,168 @@ static const LightRoom s_LightRooms[] = {
     {0x09, 40, 41},
     {0x09, 9, 42},
     {0x09, 23, 37},
+    {0x07, 2, 38},
+    {0x07, 4, 40},
+    {0x07, 5, 38},
+    {0x07, 6, 38},
+    {0x07, 7, 39},
+    {0x07, 11, 39},
+    {0x07, 11, 40},
+    {0x07, 14, 40},
+    {0x07, 21, 38},
+    {0x07, 18, 36},
     {0x0C, 13, 27},
+    {0x0C, 6, 28},
+    {0x0C, 15, 26},
     {0x0C, 10, 29},
     {0x0C, 16, 31},
     {0x0C, 15, 33},
     {0x0C, 11, 34},
+    {0x0C, 14, 36},
+    {0x0C, 8, 27},
+    {0x0C, 11, 29},
+    {0x0C, 11, 31},
+    {0x0C, 12, 32},
     {0x0C, 12, 35},
+    {0x0C, 13, 34},
     {0x0C, 13, 26},
+    {0x0C, 19, 25},
+    {0x0C, 15, 28},
+    {0x0D, 41, 10},
+    {0x0D, 42, 11},
+    {0x0D, 43, 10},
+    {0x0D, 50, 11},
+    {0x0D, 51, 12},
+    {0x0D, 52, 12},
+    {0x0D, 50, 10},
+    {0x0D, 53, 11},
+    {0x2A, 42, 42},
+    {0x2A, 45, 41},
+    {0x2A, 38, 41},
+    {0x2A, 45, 39},
+    {0x2A, 43, 40},
+    {0x2A, 39, 39},
+    {0x2A, 49, 39},
+    {0x2A, 37, 39},
+    {0x23, 47, 12},
+    {0x23, 43, 13},
+    {0x23, 43, 12},
+    {0x23, 42, 12},
+    {0x23, 37, 12},
+    {0x23, 34, 13},
+    {0x23, 32, 13},
+    {0x23, 29, 13},
+    {0x23, 27, 12},
+    {0x23, 26, 12},
+    {0x23, 23, 12},
+    {0x23, 15, 13},
+    {0x23, 15, 12},
+    {0x23, 20, 12},
+    {0x25, 36, 22},
+    {0x25, 34, 23},
+    {0x25, 31, 20},
+    {0x25, 26, 22},
+    {0x26, 44, 49},
+    {0x26, 41, 50},
+    {0x26, 36, 50},
+    {0x26, 47, 44},
+    {0x26, 53, 41},
+    {0x26, 50, 42},
+    {0x26, 54, 36},
+    {0x26, 47, 42},
+    {0x26, 42, 49},
+    {0x26, 34, 50},
+    {0x22, 15, 42},
+    {0x22, 13, 44},
+    {0x22, 12, 43},
+    {0x22, 12, 42},
+    {0x22, 4, 43},
+    {0x22, 9, 42},
+    {0x22, 5, 42},
+    {0x20, 37, 27},
+    {0x20, 36, 29},
+    {0x20, 37, 31},
+    {0x20, 35, 36},
+    {0x20, 35, 37},
+    {0x20, 38, 37},
+    {0x20, 22, 39},
+    {0x20, 4, 38},
+    {0x20, 31, 37},
+    {0x20, 27, 37},
+    {0x20, 17, 39},
+    {0x20, 25, 37},
+    {0x20, 22, 37},
+    {0x20, 19, 38},
+    {0x21, 1, 49},
+    {0x21, 1, 33},
+    {0x21, 1, 35},
+    {0x21, 4, 39},
+    {0x21, 7, 39},
+    {0x21, 1, 40},
     {0x24, 34, 38},
     {0x24, 34, 41},
+    {0x24, 30, 42},
+    {0x24, 28, 48},
     {0x24, 33, 44},
+    {0x24, 31, 45},
+    {0x24, 45, 47},
+    {0x24, 39, 44},
+    {0x27, 60, 23},
+    {0x27, 53, 23},
+    {0x27, 58, 25},
+    {0x27, 57, 24},
+    {0x27, 53, 24},
+    {0x27, 52, 24},
+    {0x27, 50, 22},
+    {0x27, 44, 23},
+    {0x27, 42, 23},
+    {0x27, 44, 25},
+    {0x29, 24, 27},
+    {0x29, 24, 24},
+    {0x29, 25, 27},
+    {0x29, 26, 29},
+    {0x29, 20, 31},
+    {0x29, 25, 36},
+    {0x29, 21, 34},
+    {0x29, 9, 22},
+    {0x29, 34, 26},
+    {0x29, 41, 21},
+    {0x29, 46, 22},
+    {0x29, 25, 25},
+    {0x29, 11, 21},
+    {0x29, 42, 20},
+    {0x29, 39, 21},
+    {0x2C, 50, 36},
+    {0x2C, 56, 35},
+    {0x2C, 45, 37},
+    {0x2C, 53, 34},
+    {0x2C, 47, 32},
+    {0x2C, 48, 30},
+    {0x2C, 52, 29},
+    {0x2C, 47, 27},
+    {0x2C, 55, 32},
+    {0x2C, 52, 33},
+    {0x2C, 52, 31},
+    {0x2C, 51, 29},
+    {0x2C, 51, 27},
+    {0x2C, 48, 28},
+    {0x2C, 49, 35},
+    {0x2C, 43, 36},
+    {0x2C, 47, 35},
+    {0x2D, 20, 53},
+    {0x2D, 21, 52},
+    {0x2D, 14, 52},
+    {0x2D, 13, 49},
+    {0x2D, 12, 49},
+    {0x2D, 11, 49},
+    {0x2D, 11, 52},
+    {0x2D, 5, 48},
+    {0x2B, 28, 57},
+    {0x2B, 26, 51},
+    {0x0B, 33, 6},
+    {0x0B, 30, 5},
+    {0x0B, 38, 8},
+    {0x17, 32, 26},
 };
 
 #endif

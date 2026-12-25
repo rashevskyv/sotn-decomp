@@ -356,6 +356,17 @@ void RenderEntities(void) {
             } else {
                 setSemiTrans(poly, false);
             }
+#ifdef PLATFORM_PSYZ
+            // the candle light needs his picture; animFrame[2]: three poses
+            // have a palette of their own
+            if (entity == &PLAYER && g_PlayableCharacter == PLAYER_ALUCARD &&
+                r->animSet == ANIMSET_DRA(1) && !animFrame[2] &&
+                !(r->animCurFrame & ANIM_FRAME_LOAD) && !entity->blendMode &&
+                !(r->eDrawFlags &
+                  (ENTITY_SCALEX | ENTITY_SCALEY | ENTITY_ROTATE))) {
+                RoomLight_Hero(spriteData, poly->x0, poly->y0, r->flipX != 0);
+            }
+#endif
             if (plDraw->enableColorBlend) {
                 poly->r0 = plDraw->r0;
                 poly->g0 = plDraw->g0;

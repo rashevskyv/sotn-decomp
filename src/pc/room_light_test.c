@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
+#include "hero_relief.h"
 #include "room_light.h"
 
 #define CHECK(x)                                                               \
@@ -265,8 +266,64 @@ static int Vis(int times) {
     return 0;
 }
 
+// Alucard by parts: small pictures of palette numbers
+static int Relief(void) {
+    enum { W = 20, H = 12 };
+    static unsigned char number[W * H], src[W * H / 2], out[W * H * 4];
+    const unsigned char* p;
+#define AT(x, y) (out + ((y) * W + (x)) * 4)
+#define DRAW()                                                                 \
+    do {                                                                       \
+        for (int i = 0; i < W * H; i += 2) {                                   \
+            src[i / 2] = number[i] | number[i + 1] << 4;                       \
+        }                                                                      \
+        Relief_Hero(src, W, H, out);                                           \
+    } while (0)
+
+    // a coat of one shade: flat inside, round at its border, nothing outside
+    for (int i = 0; i < W * H; i++) {
+        const int x = i % W, y = i / W;
+        number[i] = x >= 4 && x < 16 && y >= 2 && y < 10 ? 11 : 0;
+    }
+    DRAW();
+    CHECK(AT(3, 5)[3] == RELIEF_NONE && AT(4, 5)[3] == RELIEF_COAT);
+    CHECK(AT(9, 5)[0] == 128 && AT(9, 5)[1] == 128 && AT(9, 5)[2] == 255);
+    CHECK(AT(4, 5)[0] < 80 && AT(4, 5)[1] == 128);
+    CHECK(AT(15, 5)[0] > 176 && AT(4, 5)[0] + AT(15, 5)[0] == 256);
+    CHECK(AT(9, 2)[1] < 80 && AT(9, 9)[1] > 176);
+
+    // the outline stays flat; hair over the coat shades it, not the hair
+    for (int y = 2; y < 10; y++) {
+        number[y * W + 4] = 10;
+        number[y * W + 10] = 15;
+    }
+    DRAW();
+    p = AT(4, 5);
+    CHECK(p[0] == 128 && p[1] == 128 && p[3] == RELIEF_OUTLINE);
+    CHECK(AT(10, 5)[3] == RELIEF_PALE && AT(10, 5)[2] == 255);
+    CHECK(AT(9, 5)[2] < 200 && AT(13, 5)[2] == 255);
+
+    // gold alone is gold; next to enough hair it is skin
+    memset(number, 0, sizeof(number));
+    for (int y = 2; y < 10; y++) {
+        for (int x = 2; x < 6; x++) {
+            number[y * W + x] = 3;
+            number[y * W + x + 10] = x < 4 ? 3 : 14;
+        }
+    }
+    DRAW();
+    CHECK(AT(3, 5)[3] == RELIEF_GOLD && AT(13, 5)[3] == 255);
+    // the cloak looks 7 px far: its middle is not flat
+    for (int i = 0; i < W * H; i++) {
+        number[i] = i % W < 8 ? 9 : 8;
+    }
+    DRAW();
+    CHECK(AT(12, 6)[3] == RELIEF_CLOAK && AT(12, 6)[0] > 132);
+    return 0;
+}
+
 int main(int argc, char** argv) {
-    if (Table() || Flame() || Mix() || Depth() ||
+    if (Table() || Flame() || Mix() || Depth() || Relief() ||
         Vis(argc > 1 ? atoi(argv[1]) : 0)) {
         return 1;
     }
