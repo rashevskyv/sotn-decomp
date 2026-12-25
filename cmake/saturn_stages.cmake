@@ -35,7 +35,17 @@ function(add_saturn_stage name source test_stage)
                 "${disc}/${source}.PRG"
                 "${disc}/${source}.MAP"
                 "${asset_dir}"
-                --scale-model "${SATURN_STAGE_SCALE_MODEL}")
+                --scale-model "${SATURN_STAGE_SCALE_MODEL}"
+                # the Garden's PS1 stairs and stones; without the files the
+                # Saturn stones stay
+                --ps1 "${CMAKE_SOURCE_DIR}/disks/us")
+    set(ps1_files)
+    foreach(stage NO3 RNO3)
+        set(file "${CMAKE_SOURCE_DIR}/disks/us/ST/${stage}/F_${stage}.BIN")
+        if(source MATCHES "STAGE_?15" AND EXISTS "${file}")
+            list(APPEND ps1_files "${file}")
+        endif()
+    endforeach()
     add_custom_command(
         OUTPUT ${outputs}
         ${convert_commands}
@@ -49,6 +59,7 @@ function(add_saturn_stage name source test_stage)
             "${disc}/GAME.PRG"
             "${disc}/LOAD.MAP"
             "${disc}/RLOAD.MAP"
+            ${ps1_files}
         VERBATIM
         COMMENT "Converting Saturn ${source} for its PC overlay slot")
     add_custom_target(${name}_pc_assets ALL DEPENDS ${outputs})

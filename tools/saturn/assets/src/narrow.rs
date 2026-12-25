@@ -3,12 +3,14 @@
 //!
 //! From sotn-ultimate v1.6 (renanbianchi, AGPL-3.0): the table format and its
 //! reader (their psx_stage.rs column_table) and the turn by 180 degrees
-//! (gdn_assets.py rotated_column_table). The tables and their credits are in
+//! (gdn_assets.py rotated_column_table); the colour of a PS1 pixel
+//! (builder gdn_tile_swap.ts vramHw and ps1Tile). The tables and their credits are in
 //! ../tables.
 
 use crate::psx_stage::{colour_distance, Raster};
 use crate::{Error, Result};
 use std::collections::{BTreeSet, HashMap};
+use std::path::Path;
 
 /// Bits of a native map's height word: the layer is 256 px per screen, drawn
 /// 1:1; its cells are in layer 0's chars file.
@@ -28,6 +30,76 @@ const PRISON: [&str; 3] = [
     include_str!("../tables/prs_cells_near.txt"),
     include_str!("../tables/prs_cells_plate.txt"),
 ];
+
+/// The mod's PS1 stairs and stones (its gdn_tile_swap.py): the Garden's cells,
+/// turned around for the Hell Garden, and the Hell Garden's own (not turned).
+const GARDEN_PS1: &str = include_str!("../tables/gdn_ps1.txt");
+const HELL_PS1: &str = include_str!("../tables/rgdn_ps1.txt");
+/// The PS1 stages whose tiles those lines name.
+const PS1_STAGES: [&str; 2] = ["NO3", "RNO3"];
+
+/// The F_*.BIN of PS1_STAGES, from the player's PS1 files.
+pub type Ps1 = [Vec<u8>; 2];
+
+/// None: this stage takes no PS1 art, or `dir` (holding ST/) has not got it.
+pub fn read_ps1(dir: &Path, stem: &str) -> Option<Ps1> {
+    if !matches!(stem, "STAGE_15" | "RSTAGE15") {
+        return None;
+    }
+    let read = |stage: &str| {
+        let path = dir.join(format!("ST/{stage}/F_{stage}.BIN"));
+        let bytes = std::fs::read(&path).ok().filter(|b| b.len() >= 0x40000);
+        if bytes.is_none() {
+            println!(
+                "{}: not found; the Garden keeps the Saturn stones",
+                path.display()
+            );
+        }
+        bytes
+    };
+    Some([read(PS1_STAGES[0])?, read(PS1_STAGES[1])?])
+}
+
+/// One pixel of a 16x16 PS1 stage tile: F_*.BIN is 32 blocks of 32 x 128
+/// halfwords filling VRAM 512 x 256, with the CLUTs from row 0xF0.
+#[derive(Clone, Copy)]
+struct Ps1Pixel {
+    stage: usize,
+    page: usize,
+    index: usize,
+    clut: usize,
+    y: usize,
+    x: usize,
+}
+
+impl Ps1Pixel {
+    fn colour(&self, files: &Ps1) -> Result<u16> {
+        let file = &files[self.stage];
+        let halfword = |row: usize, col: usize| {
+            let block = (col >> 6) << 2 | usize::from(row >= 128) << 1 | (col >> 5) & 1;
+            let at = block * 0x2000 + ((row & 127) * 32 + (col & 31)) * 2;
+            file.get(at..at + 2)
+                .map(|b| u16::from_le_bytes([b[0], b[1]]))
+                .ok_or_else(|| Error::Format("narrowing table: outside the PS1 file".to_string()))
+        };
+        let u = (self.index & 15) * 16 + self.x;
+        let v = (self.index & 0xF0) + self.y;
+        let entry = (halfword(v, self.page * 64 + u / 4)? >> (u % 4 * 4)) & 15;
+        let colour = halfword(
+            0xF0 + (self.clut >> 4),
+            16 * (self.clut % 16) + usize::from(entry),
+        )?;
+        Ok(colour & 0x7FFF)
+    }
+}
+
+/// Where an output pixel of a `px` or `ps` line comes from.
+#[derive(Clone, Copy)]
+enum Source {
+    Clear,
+    Saturn(usize, usize),
+    Ps1(Ps1Pixel),
+}
 
 /// The tables of a stage, and whether its rooms are theirs turned around.
 /// The Soul Prison takes prs_cells.txt only, as the mod does.
@@ -52,12 +124,13 @@ struct PixelMap {
     strips: Vec<u8>,
     /// per 16x16 output cell (row, column): the 4 of its 20 source columns dropped
     cells: HashMap<(usize, usize), [usize; 4]>,
-    /// output pixel (y, x) <- source pixel (y, x), or cleared; later wins
-    pixels: Vec<((usize, usize), Option<(usize, usize)>)>,
+    /// output pixel (y, x) <- its source; later wins
+    pixels: Vec<((usize, usize), Source)>,
 }
 
 /// Lines: `room layer digits` (strips, '.' = 4), `cell room layer cy cx a b c d`,
-/// `px room layer y x sy sx` (`- -` clears). None: nothing for this layer.
+/// `px room layer y x sy sx` (`- -` clears),
+/// `ps room layer y x stage page index clut ty tx` (a PS1 tile's pixel). None: nothing for this layer.
 fn parse(texts: &[&str], room: usize, layer: usize) -> Result<Option<PixelMap>> {
     let mut map = PixelMap::default();
     let mut any = false;
@@ -71,7 +144,7 @@ fn parse(texts: &[&str], room: usize, layer: usize) -> Result<Option<PixelMap>> 
             let bad = || Error::Format(format!("narrowing table line {}: {line}", n + 1));
             let num = |s: &str| s.parse::<usize>().map_err(|_| bad());
             let (kind, rest) = match parts[0] {
-                "cell" | "px" => (parts[0], &parts[1..]),
+                "cell" | "px" | "ps" => (parts[0], &parts[1..]),
                 _ => ("strip", &parts[..]),
             };
             if rest.len() < 2 || num(rest[0])? != room || num(rest[1])? != layer {
@@ -102,11 +175,26 @@ fn parse(texts: &[&str], room: usize, layer: usize) -> Result<Option<PixelMap>> 
                 }
                 ("px", 6) => {
                     let source = if rest[4] == "-" {
-                        None
+                        Source::Clear
                     } else {
-                        Some((num(rest[4])?, num(rest[5])?))
+                        Source::Saturn(num(rest[4])?, num(rest[5])?)
                     };
                     map.pixels.push(((num(rest[2])?, num(rest[3])?), source));
+                }
+                ("ps", 10) => {
+                    let pixel = Ps1Pixel {
+                        stage: PS1_STAGES
+                            .iter()
+                            .position(|&s| s == rest[4])
+                            .ok_or_else(bad)?,
+                        page: num(rest[5])?,
+                        index: num(rest[6])?,
+                        clut: num(rest[7])?,
+                        y: num(rest[8])?,
+                        x: num(rest[9])?,
+                    };
+                    map.pixels
+                        .push(((num(rest[2])?, num(rest[3])?), Source::Ps1(pixel)));
                 }
                 _ => return Err(bad()),
             }
@@ -134,9 +222,10 @@ impl PixelMap {
         }
         let mut pixels = Vec::with_capacity(self.pixels.len());
         for &((y, x), source) in &self.pixels {
+            // a PS1 pixel keeps its place in the PS1 tile
             let source = match source {
-                Some((sy, sx)) => Some((back(height, sy)?, back(width, sx)?)),
-                None => None,
+                Source::Saturn(sy, sx) => Source::Saturn(back(height, sy)?, back(width, sx)?),
+                other => other,
             };
             pixels.push(((back(height, y)?, back(out_width, x)?), source));
         }
@@ -147,7 +236,7 @@ impl PixelMap {
         })
     }
 
-    fn apply(&self, source: &Raster) -> Result<Raster> {
+    fn apply(&self, source: &Raster, ps1: Option<&Ps1>) -> Result<Raster> {
         let width = source.width * 4 / 5;
         let mut output = Raster {
             width,
@@ -180,31 +269,51 @@ impl PixelMap {
                 return Err(Error::Format("narrowing table: pixel outside".to_string()));
             }
             (output.pixels[at], output.indices[at]) = match from {
-                Some((sy, sx)) if sy < source.height && sx < source.width => (
+                Source::Saturn(sy, sx) if sy < source.height && sx < source.width => (
                     source.pixels[sy * source.width + sx],
                     source.indices[sy * source.width + sx],
                 ),
-                Some(_) => {
+                Source::Saturn(..) => {
                     return Err(Error::Format("narrowing table: source outside".to_string()))
                 }
-                None => (None, 0),
+                Source::Ps1(pixel) => match ps1 {
+                    Some(files) => (Some(pixel.colour(files)?), 1),
+                    None => return Err(Error::Format("narrowing table: no PS1".to_string())),
+                },
+                Source::Clear => (None, 0),
             };
         }
         Ok(output)
     }
 }
 
-/// A 320-px layer narrowed to 256 px with the stage's tables.
-pub fn narrow(source: &Raster, stem: &str, room: usize, layer: usize) -> Result<Raster> {
+/// A 320-px layer narrowed to 256 px with the stage's tables, and with the
+/// PS1 stones when the PS1 files are there.
+pub fn narrow(
+    source: &Raster,
+    stem: &str,
+    room: usize,
+    layer: usize,
+    ps1: Option<&Ps1>,
+) -> Result<Raster> {
     let (texts, turned) =
         tables(stem).ok_or_else(|| Error::Format(format!("{stem} has no narrowing tables")))?;
+    let mut texts = texts.to_vec();
+    if ps1.is_some() {
+        texts.push(GARDEN_PS1);
+    }
     // a layer the tables do not name drops column 4, turned or not
-    let map = match parse(texts, room, layer)? {
+    let mut map = match parse(&texts, room, layer)? {
         Some(map) if turned => map.turned(source.width, source.height)?,
         Some(map) => map,
         None => PixelMap::default(),
     };
-    map.apply(source)
+    if ps1.is_some() && turned {
+        if let Some(own) = parse(&[HELL_PS1], room, layer)? {
+            map.pixels.extend(own.pixels);
+        }
+    }
+    map.apply(source, ps1)
 }
 
 pub struct Packed {
@@ -334,16 +443,44 @@ mod tests {
         let map = parse(&texts, 0, 0).unwrap().unwrap();
         assert_eq!(map.strips, [0, 1, 4, 3]);
         assert_eq!(map.cells[&(1, 2)], [0, 5, 6, 19]);
-        let narrowed = map.apply(&source).unwrap();
+        let narrowed = map.apply(&source, None).unwrap();
         // strip 0 drops column 0; a later px line wins; "- -" clears
         assert_eq!(narrowed.pixels[0], Some(1));
         assert_eq!(narrowed.pixels[3 * 256 + 4], Some(8 * 320 + 9));
         assert_eq!(narrowed.pixels[31 * 256 + 255], None);
         // cell (1, 2): source columns 40.. without 40, 45, 46 and 59
         assert_eq!(narrowed.pixels[16 * 256 + 36], Some(16 * 320 + 47));
-        let turned = map.turned(320, 32).unwrap().apply(&turn(&source)).unwrap();
+        let turned = map
+            .turned(320, 32)
+            .unwrap()
+            .apply(&turn(&source), None)
+            .unwrap();
         assert!(turned.pixels == turn(&narrowed).pixels);
         assert!(parse(&texts, 1, 0).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_ps1_pixel_comes_from_the_ps1_tile() {
+        let mut file = vec![0u8; 0x40000];
+        // page 1, tile 0x21: u = 16 + 5, v = 32 + 3; VRAM column 64 + 5 is in
+        // block 4 at column 5, so halfword 5 of row 35; entry 7 in its bits 4-7
+        file[4 * 0x2000 + (35 * 32 + 5) * 2] = 0x70;
+        // clut 0x12: row 0xF1 (block 2, row 113), column 32 + 7 (block 3)
+        file[3 * 0x2000 + (113 * 32 + 7) * 2..][..2].copy_from_slice(&0x9234u16.to_le_bytes());
+        let pixel = Ps1Pixel {
+            stage: 0,
+            page: 1,
+            index: 0x21,
+            clut: 0x12,
+            y: 3,
+            x: 5,
+        };
+        assert_eq!(pixel.colour(&[file, Vec::new()]).unwrap(), 0x1234);
+        for text in [GARDEN_PS1, HELL_PS1] {
+            for room in 0..4 {
+                parse(&[text], room, 0).unwrap();
+            }
+        }
     }
 
     #[test]

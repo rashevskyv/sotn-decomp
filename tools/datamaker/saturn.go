@@ -469,6 +469,8 @@ func ExtractSaturnJP(info *SaturnDiscInfo, outBase, saturnAssetsExe, saturnSfxEx
 			filepath.Join(discDir, st.srcStem+".MAP"),
 			stageOut,
 			"--scale-model", "raster",
+			// the Garden's PS1 stairs and stones
+			"--ps1", dataDir,
 		)
 		hideCmdWindow(cmd)
 		if out, err := cmd.CombinedOutput(); err != nil {

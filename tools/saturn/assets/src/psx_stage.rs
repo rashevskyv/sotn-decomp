@@ -1046,6 +1046,7 @@ fn write_narrow_room(
     stem: &str,
     room: usize,
     sky: &DecodedLayer,
+    ps1: Option<&narrow::Ps1>,
 ) -> Result<bool> {
     let mut store = CellStore::default();
     let mut layers = Vec::new();
@@ -1054,7 +1055,7 @@ fn write_narrow_room(
         let raw = decode_native_layer(manifest, map_data, room, layer)?;
         let label = format!("room {room} layer {layer}");
         let source = decode_saturn_layer(&raw.characters, &raw.palette, &raw.tilemap, &label)?;
-        let narrowed = narrow::narrow(&source, stem, room, layer)?;
+        let narrowed = narrow::narrow(&source, stem, room, layer, ps1)?;
         let Some(packed) = narrow::pack(&narrowed) else {
             println!("room {room}: layer {layer} needs more than 16 palettes; kept at 320 px");
             return Ok(false);
@@ -1516,6 +1517,7 @@ pub fn convert(
     map_path: &Path,
     output: &Path,
     scale_model: ScaleModel,
+    ps1_dir: Option<&Path>,
 ) -> Result<()> {
     let source_dir = output.join("saturn-source");
     let manifest = map::extract(prg_path, map_path, &source_dir)?;
@@ -1618,6 +1620,7 @@ pub fn convert(
     packed.tiledefs.push((0, 0, 0, 0));
     packed.tiledef_ids.insert((0, 0, 0, 0), 0);
     let blank_native = blank_native_layer();
+    let ps1 = ps1_dir.and_then(|dir| narrow::read_ps1(dir, &stem));
     for room in 0..bounds.len() {
         if narrow::has_tables(&stem) {
             let sky = if stream(&manifest, room, 1, Kind::Characters).is_ok() {
@@ -1625,7 +1628,15 @@ pub fn convert(
             } else {
                 blank_native_layer()
             };
-            if write_narrow_room(&manifest, &map_data, output, &stem, room, &sky)? {
+            if write_narrow_room(
+                &manifest,
+                &map_data,
+                output,
+                &stem,
+                room,
+                &sky,
+                ps1.as_ref(),
+            )? {
                 continue;
             }
         }

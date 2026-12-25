@@ -15,4 +15,10 @@ run once and written as `px` lines. The pillar's outline was measured on the
 same rip by Soldjermon. Their squeeze of that room's tree scene to 7/10
 (`SCENE_SQUEEZE`) is not taken.
 
+`gdn_ps1.txt` and `rgdn_ps1.txt` are also written by us from theirs: the PS1
+Castle Entrance stairs and stones their `gdn_tile_swap.py` puts into the
+Garden and the Hell Garden. A `ps` line names a pixel of a PS1 stage tile, so
+they work only when the converter gets the PS1 files (`--ps1`, the folder with
+`ST/NO3` and `ST/RNO3`). Their Prison swap is off in the mod, so it is not here.
+
 `src/narrow.rs` compiles them into the converter.
