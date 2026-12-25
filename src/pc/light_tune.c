@@ -9,6 +9,8 @@
 //   save     room     55 100 60        all save rooms
 //   09       room     65 95 35         one stage (hex g_StageId)
 //   09:21,34 room     70 95 35         one room (map cell left,top)
+//   09:21,34 at:672,1584 120           one source of the room (room px x,y):
+//                                      own strength, % of its kind
 //
 // The room wins over save, save over the stage, the stage over *.
 #include <game.h>
@@ -26,7 +28,8 @@ extern const struct BakedFile g_LightBaked[];
 extern const int g_LightBakedCount;
 
 struct Entry {
-    unsigned key; // Key(): its order is the order of the text
+    // Key(), for TUNE_ONE plus x << 16 | y: its order is the order of the text
+    u64 key;
     short v[5], base[5];
     bool hasBase; // a built-in line
 };
@@ -37,7 +40,7 @@ static struct Entry s_entries[MAX_ENTRIES];
 static int s_count;
 static bool s_loaded;
 static struct {
-    unsigned id; // 0: empty
+    u64 id; // 0: empty
     LightTune tune;
 } s_cache[4]; // a room slide asks for two rooms by turns
 static const char* const s_names[TUNE_WHATS] = {
@@ -57,13 +60,18 @@ int LightTune_What(const char* name) {
 const char* LightTune_Name(int what) { return s_names[what]; }
 
 int LightTune_Count(int what) {
-    return what == TUNE_LOOK ? 2 : what == TUNE_ROOMVAL ? 3 : 5;
+    return what == TUNE_ONE                              ? 1
+           : what == TUNE_LOOK || what == TUNE_ROOMVAL ? 3
+                                                       : 5;
 }
 
 static short Clamp(int what, int i, long v) {
     int lo = 0, hi = 100;
-    if (what == TUNE_ROOMVAL && i == 1) {
-        hi = 150; // power
+    if (what == TUNE_ONE) {
+        hi = 200;
+    } else if ((what == TUNE_ROOMVAL && i == 1) ||
+               (what == TUNE_LOOK && i == 2)) {
+        hi = 150; // power, all light
     } else if (what >= TUNE_KIND0 && i == 0) {
         hi = 150; // strength
     } else if (what >= TUNE_KIND0 && i == 1) {
@@ -73,19 +81,20 @@ static short Clamp(int what, int i, long v) {
     return v < lo ? lo : v > hi ? hi : v;
 }
 
-static unsigned Key(int scope, int stage, int left, int top, int what) {
+static u64 Key(int scope, int stage, int left, int top, int what) {
     if (scope < TUNE_STAGE) {
         stage = 0;
     }
     if (scope < TUNE_ROOM) {
         left = top = 0;
     }
-    return scope << 24 | (stage & 255) << 16 | (left & 63) << 10 |
-           (top & 63) << 4 | what;
+    return (u64)(unsigned)(scope << 25 | (stage & 255) << 17 |
+                           (left & 63) << 11 | (top & 63) << 5 | what)
+           << 32;
 }
 
 // the place of key in the sorted entries
-static int Find(unsigned key) {
+static int Find(u64 key) {
     int lo = 0, hi = s_count;
     while (lo < hi) {
         int mid = (lo + hi) / 2;
@@ -98,7 +107,7 @@ static int Find(unsigned key) {
     return lo;
 }
 
-static bool Has(int i, unsigned key) {
+static bool Has(int i, u64 key) {
     return i < s_count && s_entries[i].key == key;
 }
 
@@ -110,8 +119,14 @@ static void Changed(void) {
     }
 }
 
-static bool Put(unsigned key, const long* v, bool base) {
-    int i = Find(key), k, what = key & 15;
+static void Remove(int i) {
+    s_count--;
+    memmove(&s_entries[i], &s_entries[i + 1],
+            (s_count - i) * sizeof(*s_entries));
+}
+
+static bool Put(u64 key, const long* v, bool base) {
+    int i = Find(key), k, what = key >> 32 & 31;
     struct Entry* e = &s_entries[i];
     if (!Has(i, key)) {
         if (s_count == MAX_ENTRIES) {
@@ -155,19 +170,29 @@ static bool Scope(const char* s, int* scope, int* left, int* top,
 
 static void Parse(const char* text, bool base) {
     char line[128], at[16], name[16], *p, *end;
-    int n, k, scope, left, top, what, used;
+    int n, k, scope, left, top, what, used, x, y;
     unsigned stage;
     long v[5];
+    u64 low;
     while (*text) {
         n = strcspn(text, "\n");
         snprintf(line, sizeof(line), "%.*s", n < 127 ? n : 127, text);
         text += n + (text[n] == '\n');
         used = 0;
         if (sscanf(line, " %15s %15s%n", at, name, &used) != 2 ||
-            !Scope(at, &scope, &left, &top, &stage) ||
-            (what = LightTune_What(name)) < 0 ||
-            (what == TUNE_LOOK && scope != TUNE_ALL)) {
+            !Scope(at, &scope, &left, &top, &stage)) {
             continue; // comment or bad line
+        }
+        low = 0;
+        n = 0;
+        if (sscanf(name, "at:%d,%d%n", &x, &y, &n) == 2 && n && !name[n] &&
+            scope == TUNE_ROOM && x >= 0 && x <= 0x7FFF && y >= 0 &&
+            y <= 0x7FFF) {
+            what = TUNE_ONE;
+            low = (unsigned)x << 16 | y;
+        } else if ((what = LightTune_What(name)) < 0 ||
+                   (what == TUNE_LOOK && scope != TUNE_ALL)) {
+            continue;
         }
         for (k = 0, p = line + used; k < LightTune_Count(what); k++, p = end) {
             v[k] = strtol(p, &end, 10);
@@ -175,8 +200,12 @@ static void Parse(const char* text, bool base) {
                 break;
             }
         }
+        // an older look has no "all light"
+        if (what == TUNE_LOOK && k == 2) {
+            v[k++] = 100;
+        }
         if (k == LightTune_Count(what)) {
-            Put(Key(scope, stage, left, top, what), v, base);
+            Put(Key(scope, stage, left, top, what) | low, v, base);
         }
     }
 }
@@ -212,7 +241,8 @@ const LightTune* LightTune_At(int stage, int left, int top, bool save) {
     // the wider scope first: the narrower one goes over it
     static const int order[] = {TUNE_ALL, TUNE_STAGE, TUNE_SAVE, TUNE_ROOM};
     static int next;
-    unsigned id = (Key(TUNE_ROOM, stage, left, top, 0) << 1) | save;
+    u64 id = (Key(TUNE_ROOM, stage, left, top, 0) >> 32) << 1 | save;
+    u64 ones = Key(TUNE_ROOM, stage, left, top, TUNE_ONE);
     const short* v;
     LightTune* t;
     int i, w;
@@ -237,12 +267,75 @@ const LightTune* LightTune_At(int stage, int left, int top, bool save) {
             }
         }
     }
+    for (i = Find(ones); i < s_count && s_entries[i].key >> 32 == ones >> 32 &&
+                         t->ones < LIGHT_ONES;
+         i++) {
+        short* out = t->one[t->ones++];
+        out[0] = s_entries[i].key >> 16 & 0xFFFF;
+        out[1] = s_entries[i].key & 0xFFFF;
+        out[2] = s_entries[i].v[0];
+    }
     return t;
+}
+
+int LightTune_One(const LightTune* t, int x, int y) {
+    int i;
+    for (i = 0; i < t->ones; i++) {
+        if (abs(t->one[i][0] - x) <= 2 && abs(t->one[i][1] - y) <= 2) {
+            return t->one[i][2];
+        }
+    }
+    return 100;
+}
+
+// the entry of the source at x, y of the room, matched as LightTune_One does;
+// -1: none
+static int NearOne(int stage, int left, int top, int x, int y) {
+    u64 ones = Key(TUNE_ROOM, stage, left, top, TUNE_ONE);
+    int i;
+    Load();
+    for (i = Find(ones); i < s_count && s_entries[i].key >> 32 == ones >> 32;
+         i++) {
+        if (abs((int)(s_entries[i].key >> 16 & 0xFFFF) - x) <= 2 &&
+            abs((int)(s_entries[i].key & 0xFFFF) - y) <= 2) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int LightTune_OneBase(int stage, int left, int top, int x, int y) {
+    int i = NearOne(stage, left, top, x, y);
+    return i >= 0 && s_entries[i].hasBase ? s_entries[i].base[0] : 100;
+}
+
+const char* LightTune_SetOne(
+    int stage, int left, int top, int x, int y, long v) {
+    u64 ones = Key(TUNE_ROOM, stage, left, top, TUNE_ONE);
+    int i = NearOne(stage, left, top, x, y), n = 0, k;
+    // 100 % with no built-in line says nothing
+    if (v == 100 && (i < 0 || !s_entries[i].hasBase)) {
+        if (i >= 0) {
+            Remove(i);
+            Changed();
+        }
+        return NULL;
+    }
+    if (i >= 0) {
+        return Put(s_entries[i].key, &v, false) ? NULL : "too many values";
+    }
+    for (k = Find(ones); k < s_count && s_entries[k].key >> 32 == ones >> 32;
+         k++) {
+        n++;
+    }
+    return n < LIGHT_ONES && Put(ones | (unsigned)x << 16 | y, &v, false)
+               ? NULL
+               : "too many values";
 }
 
 const short* LightTune_Get(
     int scope, int stage, int left, int top, int what) {
-    unsigned key = Key(scope, stage, left, top, what);
+    u64 key = Key(scope, stage, left, top, what);
     int i;
     Load();
     i = Find(key);
@@ -257,22 +350,40 @@ const char* LightTune_Set(
                : "too many values";
 }
 
-void LightTune_Reset(int scope, int stage, int left, int top, int what) {
-    unsigned key = Key(scope, stage, left, top, what);
+const short* LightTune_Base(
+    int scope, int stage, int left, int top, int what) {
+    u64 key = Key(scope, stage, left, top, what);
     int i;
     Load();
     i = Find(key);
-    if (!Has(i, key)) {
-        return;
-    }
+    return Has(i, key) && s_entries[i].hasBase ? s_entries[i].base : NULL;
+}
+
+// back to the built-in numbers, or away
+static void Back(int i) {
     if (s_entries[i].hasBase) {
         memcpy(s_entries[i].v, s_entries[i].base, sizeof(s_entries[i].v));
     } else {
-        s_count--;
-        memmove(&s_entries[i], &s_entries[i + 1],
-                (s_count - i) * sizeof(*s_entries));
+        Remove(i);
     }
     Changed();
+}
+
+void LightTune_Reset(int scope, int stage, int left, int top, int what) {
+    u64 key = Key(scope, stage, left, top, what);
+    int i;
+    Load();
+    i = Find(key);
+    if (Has(i, key)) {
+        Back(i);
+    }
+}
+
+void LightTune_ResetOne(int stage, int left, int top, int x, int y) {
+    int i = NearOne(stage, left, top, x, y);
+    if (i >= 0) {
+        Back(i);
+    }
 }
 
 // The text of all entries, or only of those that are not built in; *lines gets
@@ -284,9 +395,10 @@ static const char* Format(bool changed, int* lines) {
     *lines = 0;
     for (i = 0; i < s_count; i++) {
         const struct Entry* e = &s_entries[i];
-        int scope = e->key >> 24, what = e->key & 15;
-        int stage = e->key >> 16 & 255;
-        char at[16];
+        unsigned high = e->key >> 32, low = e->key;
+        int scope = high >> 25, what = high & 31;
+        int stage = high >> 17 & 255;
+        char at[16], name[16];
         if (changed && e->hasBase && !memcmp(e->v, e->base, sizeof(e->v))) {
             continue;
         }
@@ -297,10 +409,15 @@ static const char* Format(bool changed, int* lines) {
         } else if (scope == TUNE_STAGE) {
             snprintf(at, sizeof(at), "%02X", stage);
         } else {
-            snprintf(at, sizeof(at), "%02X:%d,%d", stage, e->key >> 10 & 63,
-                     e->key >> 4 & 63);
+            snprintf(at, sizeof(at), "%02X:%d,%d", stage, high >> 11 & 63,
+                     high >> 5 & 63);
         }
-        n += sprintf(text + n, "%-8s %-11s", at, s_names[what]);
+        if (what == TUNE_ONE) {
+            snprintf(
+                name, sizeof(name), "at:%u,%u", low >> 16, low & 0xFFFF);
+        }
+        n += sprintf(text + n, "%-8s %-11s", at,
+                     what == TUNE_ONE ? name : s_names[what]);
         for (k = 0; k < LightTune_Count(what); k++) {
             n += sprintf(text + n, " %d", e->v[k]);
         }

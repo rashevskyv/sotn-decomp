@@ -129,6 +129,11 @@ static void* MapFile(const char* name, size_t* size, const char** from) {
     return data;
 }
 
+void* CastleView_File(const char* name, size_t* size) {
+    const char* from;
+    return MapFile(name, size, &from);
+}
+
 bool CastleView_HasFiles(void) {
     static int has = -1;
     if (has < 0) {

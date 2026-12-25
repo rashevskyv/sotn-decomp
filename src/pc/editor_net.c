@@ -27,6 +27,11 @@
 //   GET  /light.json                 the light values of the room on screen
 //   GET  /light.txt                  all light values (light_tune.c)
 //   POST /light?scope=&what=&v=[&save=1]  set; &reset=1; or ?off=0|1
+//   POST /light?at=X,Y&v=[&save=1]   own strength of one source; &reset=1
+//   GET  /light/frame                the game picture ordered before
+//                                    (light_page.h); every request orders
+//                                    the next one
+//   GET  /light/castle_1.png, castle_2.png  the painted castle
 //   GET  /state        JSON: stage, room, player, warp state, cheats
 //   GET  /castle.json  the castle rooms in map cells (the teleport map)
 //   GET  /room.bin     the current room layers and their tile tables
@@ -54,6 +59,8 @@
 #include "cheat_save.h"
 #include "ftp_server.h"
 #include "ini_keys.h"
+#include "castle_view.h"
+#include "light_page.h"
 #include "light_tune.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -482,14 +489,20 @@ static SDL_AtomicInt s_recording_state;
 static SDL_Thread* s_recording_worker;
 static SDL_Semaphore* s_recording_tick;
 static struct {
-    int fd, file;
+    int fd, file;     // file -1: from mem
+    char* mem;        // freed at the close
+    const char* from; // the next byte of mem
     off_t remaining;
     int at, end, idle;
     char buf[32 * 1024];
 } s_recording = {.fd = -1};
 
 static void RecordingClose(void) {
-    close(s_recording.file);
+    if (s_recording.file >= 0) {
+        close(s_recording.file);
+    }
+    free(s_recording.mem);
+    s_recording.mem = NULL;
     close(s_recording.fd);
     s_recording.fd = -1;
 }
@@ -511,7 +524,13 @@ static void RecordingPump(void) {
         int bytes = s_recording.remaining < (off_t)sizeof(s_recording.buf)
                         ? s_recording.remaining
                         : sizeof(s_recording.buf);
-        int n = read(s_recording.file, s_recording.buf, bytes);
+        int n = bytes;
+        if (s_recording.mem) {
+            memcpy(s_recording.buf, s_recording.from, n);
+            s_recording.from += n;
+        } else {
+            n = read(s_recording.file, s_recording.buf, bytes);
+        }
         if (n <= 0) {
             if (n == 0 || errno != EINTR) {
                 RecordingClose();
@@ -757,6 +776,19 @@ static bool RecordingServe(int fd, char* name) {
     return StreamFile(fd, file, type);
 }
 
+// the header of a transfer; the worker sends it, then the body
+static void StreamStart(int fd, long long size, const char* type) {
+    s_recording.fd = fd;
+    s_recording.remaining = size;
+    s_recording.at = s_recording.idle = 0;
+    s_recording.end = snprintf(
+        s_recording.buf, sizeof(s_recording.buf),
+        "HTTP/1.1 200 OK\r\nContent-Type: %s\r\nContent-Length: %lld\r\n"
+        "Connection: close\r\nCache-Control: no-store\r\n\r\n",
+        type, size);
+    SDL_SetAtomicInt(&s_recording_state, RECORDING_ACTIVE);
+}
+
 // a regular file to the client, by the recording worker; closes file
 static bool StreamFile(int fd, int file, const char* type) {
     struct stat st;
@@ -773,23 +805,46 @@ static bool StreamFile(int fd, int file, const char* type) {
         Reply(fd, 503, "text/plain", "recording worker unavailable", 28);
         return false;
     }
-    s_recording.fd = fd;
     s_recording.file = file;
-    s_recording.remaining = st.st_size;
-    s_recording.at = s_recording.idle = 0;
-    s_recording.end = snprintf(
-        s_recording.buf, sizeof(s_recording.buf),
-        "HTTP/1.1 200 OK\r\nContent-Type: %s\r\nContent-Length: %lld\r\n"
-        "Connection: close\r\nCache-Control: no-store\r\n\r\n",
-        type, (long long)st.st_size);
-    SDL_SetAtomicInt(&s_recording_state, RECORDING_ACTIVE);
+    StreamStart(fd, st.st_size, type);
     return true;
+}
+
+// one transfer at a time (503: the client tries again)
+static bool Busy(int fd) {
+    if (SDL_GetAtomicInt(&s_recording_state) == RECORDING_IDLE) {
+        return false;
+    }
+    Reply(fd, 503, "text/plain", "recording transfer in progress", 30);
+    return true;
+}
+
+// malloc'd bytes to the client, as StreamFile; mem is freed here or later.
+// Only when not Busy
+static bool StreamMem(int fd, void* mem, int size, const char* type) {
+#ifdef __EMSCRIPTEN__
+    static void* kept; // Reply keeps only the pointer
+    free(kept);
+    kept = mem;
+    Reply(fd, 200, type, mem, size);
+    return false;
+#else
+    if (fcntl(fd, F_SETFL, O_NONBLOCK) < 0 || !RecordingStartWorker()) {
+        free(mem);
+        Reply(fd, 503, "text/plain", "recording worker unavailable", 28);
+        return false;
+    }
+    s_recording.file = -1;
+    s_recording.mem = mem;
+    s_recording.from = mem;
+    StreamStart(fd, size, type);
+    return true;
+#endif
 }
 
 // a file by its path; one transfer at a time (503: the client tries again)
 static bool StreamPath(int fd, const char* path, const char* type) {
-    if (SDL_GetAtomicInt(&s_recording_state) != RECORDING_IDLE) {
-        Reply(fd, 503, "text/plain", "recording transfer in progress", 30);
+    if (Busy(fd)) {
         return false;
     }
     return StreamFile(fd, open(path, O_RDONLY), type);
@@ -1142,26 +1197,18 @@ static void Word(const char* query, const char* key, char* out, int size) {
     }
 }
 
-static void LightJson(const char* error) {
-    int left = g_Tilemap.left & 63, top = g_Tilemap.top & 63;
-    bool save = LightSaveRoom();
+// "values": the numbers of each scope; "base": the built-in ones
+static void LightLines(bool base, int left, int top, bool save) {
     int w, s, i;
-    Putf("{\"stage\":%d,\"name\":", g_StageId);
-    PutJsonString(Castle_StageName(g_StageId));
-    Putf(",\"left\":%d,\"top\":%d,\"save\":%s,\"off\":%s,\"here\":[", left,
-         top, save ? "true" : "false", g_LightTuneOff ? "true" : "false");
-    for (i = 0; i < TUNE_KINDS; i++) {
-        Putf("%s%d", i ? "," : "", g_LightTuneHere[i]);
-    }
-    Putf("],\"values\":{");
+    Putf("\"%s\":{", base ? "base" : "values");
     for (w = 0; w < TUNE_WHATS; w++) {
         Putf("%s\"%s\":{", w ? "," : "", LightTune_Name(w));
         // the look is for the whole game only
         for (s = w == TUNE_LOOK ? TUNE_ALL : TUNE_ROOM; s >= 0; s--) {
             const short* v =
-                s == TUNE_SAVE && !save
-                    ? NULL
-                    : LightTune_Get(s, g_StageId, left, top, w);
+                s == TUNE_SAVE && !save ? NULL
+                : base ? LightTune_Base(s, g_StageId, left, top, w)
+                       : LightTune_Get(s, g_StageId, left, top, w);
             Putf("\"%s\":%s", s_lightScopes[s], v ? "[" : "null");
             for (i = 0; v && i < LightTune_Count(w); i++) {
                 Putf("%s%d", i ? "," : "", v[i]);
@@ -1170,21 +1217,102 @@ static void LightJson(const char* error) {
         }
         Put("}", 1);
     }
-    Put("},\"error\":", 10);
+    Put("},", 2);
+}
+
+static void LightJson(const char* error) {
+    int left = g_Tilemap.left & 63, top = g_Tilemap.top & 63;
+    bool save = LightSaveRoom();
+    const char* why = Cheat_WarpRefusal();
+    const LightDot* dot;
+    const LightTune* t;
+    int i, n;
+    Putf("{\"stage\":%d,\"name\":", g_StageId);
+    PutJsonString(Castle_StageName(g_StageId));
+    Putf(",\"left\":%d,\"top\":%d,\"cell\":[%d,%d],\"why\":", left, top,
+         D_8009791C.x, D_8009791C.y);
+    PutJsonString(why ? why : "");
+    Putf(",\"save\":%s,\"off\":%s,\"here\":[", save ? "true" : "false",
+         g_LightTuneOff ? "true" : "false");
+    for (i = 0; i < TUNE_KINDS; i++) {
+        Putf("%s%d", i ? "," : "", g_LightTuneHere[i]);
+    }
+    Put("],", 2);
+    LightLines(false, left, top, save);
+    LightLines(true, left, top, save);
+    n = LightPage_Sources(&dot);
+    t = LightTune_At(g_StageId, left, top, save);
+    Put("\"sources\":[", 11);
+    for (i = 0; i < n; i++) {
+        int x = dot[i].x, y = dot[i].y;
+        bool own = dot[i].kind != TUNE_CRYSTAL;
+        Putf("%s[%d,%d,%d,%d,%d]", i ? "," : "", x, y, dot[i].kind,
+             own ? LightTune_One(t, x, y) : -1,
+             own ? LightTune_OneBase(g_StageId, left, top, x, y) : -1);
+    }
+    Put("],\"error\":", 10);
     PutJsonString(error ? error : "");
     Put("}", 1);
 }
 
+// v= of the query: exactly count numbers; NULL or the error
+static const char* LightNumbers(const char* query, long* v, int count) {
+    char text[64], *p, *end;
+    int n;
+    Word(query, "v", text, sizeof(text));
+    for (n = 0, p = text; *p && n <= count; n++) {
+        long x = strtol(p, &end, 10);
+        if (end == p || (*end && *end != ',')) {
+            return "bad number";
+        }
+        if (n < count) {
+            v[n] = x;
+        }
+        p = *end ? end + 1 : end;
+    }
+    return n == count ? NULL : "wrong count of numbers";
+}
+
+// POST /light?at=X,Y: one source of the room
+static const char* LightChangeOne(const char* query) {
+    char text[16];
+    int left = g_Tilemap.left & 63, top = g_Tilemap.top & 63;
+    int x, y, n = 0;
+    const char* why;
+    long v;
+    Word(query, "at", text, sizeof(text));
+    if (text[strspn(text, "0123456789,")] ||
+        sscanf(text, "%d,%d%n", &x, &y, &n) != 2 || !n || text[n] || x < 0 ||
+        x > 0x7FFF || y < 0 || y > 0x7FFF) {
+        return "bad place";
+    }
+    if (Arg(query, "reset", 0)) {
+        LightTune_ResetOne(g_StageId, left, top, x, y);
+    } else {
+        why = LightNumbers(query, &v, 1);
+        if (!why) {
+            why = LightTune_SetOne(g_StageId, left, top, x, y, v);
+        }
+        if (why) {
+            return why;
+        }
+    }
+    return Arg(query, "save", 0) ? LightTune_Save() : NULL;
+}
+
 // POST /light: returns NULL or the error
 static const char* LightChange(const char* query) {
-    char scope[8], what[16], text[64], *p, *end;
+    char scope[8], what[16];
     int left = g_Tilemap.left & 63, top = g_Tilemap.top & 63;
-    int off = Arg(query, "off", -1), s, w, n;
+    int off = Arg(query, "off", -1), s, w;
     const char* why = NULL;
     long v[5];
     if (off >= 0) {
         g_LightTuneOff = off != 0;
         return NULL;
+    }
+    if (query && (!strncmp(query, "at=", 3) || strstr(query, "&at="))) {
+        return LightChangeOne(query);
     }
     Word(query, "scope", scope, sizeof(scope));
     Word(query, "what", what, sizeof(what));
@@ -1206,19 +1334,9 @@ static const char* LightChange(const char* query) {
     if (Arg(query, "reset", 0)) {
         LightTune_Reset(s, g_StageId, left, top, w);
     } else {
-        Word(query, "v", text, sizeof(text));
-        for (n = 0, p = text; *p && n <= 5; n++) {
-            long x = strtol(p, &end, 10);
-            if (end == p || (*end && *end != ',')) {
-                return "bad number";
-            }
-            if (n < 5) {
-                v[n] = x;
-            }
-            p = *end ? end + 1 : end;
-        }
-        if (n != LightTune_Count(w)) {
-            return "wrong count of numbers";
+        why = LightNumbers(query, v, LightTune_Count(w));
+        if (why) {
+            return why;
         }
         why = LightTune_Set(s, g_StageId, left, top, w, v);
     }
@@ -1347,6 +1465,29 @@ static bool Route(int fd, const char* method, char* path, char* query,
     } else if (!strcmp(method, "GET") && !strcmp(path, "/light.txt")) {
         why = LightTune_Text();
         Reply(fd, 200, "text/plain; charset=utf-8", why, strlen(why));
+    } else if (!strcmp(method, "GET") && !strcmp(path, "/light/frame")) {
+        LightPage_Want(); // for the next request
+        if (!Busy(fd)) {
+            void* mem = LightPage_Take(&k);
+            if (mem) {
+                transferred =
+                    StreamMem(fd, mem, k, "application/octet-stream");
+            } else {
+                Reply(fd, 503, "text/plain", "no picture yet", 14);
+            }
+        }
+    } else if (!strcmp(method, "GET") &&
+               (!strcmp(path, "/light/castle_1.png") ||
+                !strcmp(path, "/light/castle_2.png"))) {
+        if (!Busy(fd)) {
+            size_t size = 0;
+            void* mem = CastleView_File(path + 7, &size); // past "/light/"
+            if (mem) {
+                transferred = StreamMem(fd, mem, (int)size, "image/png");
+            } else {
+                Reply(fd, 404, "text/plain", "not found", 9);
+            }
+        }
     } else if ((!strcmp(path, "/light.json") && !strcmp(method, "GET")) ||
                (!strcmp(path, "/light") && !strcmp(method, "POST"))) {
         why = !strcmp(method, "POST") ? LightChange(query) : NULL;

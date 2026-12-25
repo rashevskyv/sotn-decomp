@@ -218,10 +218,17 @@ the format and answers `ok: false` with the fault for a bad patch.
 
 ## The light page and `light.txt`
 
-The in-game server (`editor = 1` in `sotn.ini`) serves the light sliders.
+The in-game server (`editor = 1` in `sotn.ini`) serves the light page.
 Open `http://<console address>:8080/light` on your computer. In the browser build,
 call `webdev.lightPage()`. The page changes the light while the game runs.
+The Windows exe has no server (`editor_net.c`), so it has no light page.
 
+- **Map**: the painted castle map. A click on a room moves the game there. The
+  wheel zooms, the left button drags. An outline marks a room with its own values.
+- **Picture**: the frame of the game before the CRT filter. The page asks for the
+  next one only while its tab is visible. A picture can make that frame late.
+- **Marks** on the picture show the light sources. A click on a mark opens the
+  sliders of its kind and the strength of this one source.
 - A change applies to this room, this stage, all save rooms or the whole game.
 - The narrowest value wins: room, then save rooms, then stage, then game.
 - The server writes your changes to `light.txt` next to `sotn.ini`.
@@ -236,8 +243,23 @@ Each line of `light.txt` is a scope, a name and numbers:
 save      room    55 100 60        # darkness power far
 09        room    65 95 35         # one stage, hex number
 09:21,34  room    70 95 35         # one room: stage, map cell left,top
-*         look    59 41            # relief shine, scope * only
+*         look    59 41 100        # relief shine all, scope * only
+09:21,34  at:672,1584  120         # one source of this room, room px: % of its kind
 ```
+
+`all` is the strength of all light, fires and the save crystal included. A line
+with two `look` numbers still works. A room that `room_stitch` joins has another
+corner, so its `room` and `at:` lines apply only with the same `room_stitch` value.
+
+The routes of the page:
+
+| Route | Answer |
+|---|---|
+| `GET /light.json` | the room, the values, the built-in values, the light sources |
+| `GET /light/frame` | `s16 {w, h, x, y, stage, left, top, 0}`, then RGB. `x, y`: room px 0,0 in the picture. Each request orders the next picture. 503: no picture yet |
+| `GET /light/castle_1.png`, `castle_2.png` | the painted map, 16 px a cell. 404: this build has no picture |
+| `POST /light?scope=&what=&v=1,2,3` | a new value. `reset=1` instead of `v`: the built-in value. `save=1`: write `light.txt` |
+| `POST /light?at=672,1584&v=120` | the strength of one source, 0 to 200 |
 
 ## The room patch file
 

@@ -20,6 +20,7 @@
 #include "room_light_glsl.h"
 #include "save_light.h"
 #include "light_tune.h"
+#include "light_page.h"
 
 extern s32 g_SlideSide; // 4CE2C.c: -1 none, else a room slide runs
 _Static_assert((int)TUNE_CRYSTAL == LIGHT_KINDS, "the kinds of light_tune.h");
@@ -943,7 +944,7 @@ static void Fill(Frame* f) {
     // the flames move at 15 Hz, as on the PS1
     const double time = (g_GameTimer / 4) / 15.0;
 
-    f->strength = s_Tune->room[1] / 100.f;
+    f->strength = s_Tune->room[1] / 100.f * s_Tune->look[2] / 100.f;
     f->faint = s_Tune->room[2] / 100.f;
     f->relief = s_Tune->look[0] / 100.f * 2.5f;
     f->shine = s_Tune->look[1] / 100.f;
@@ -960,6 +961,7 @@ static void Fill(Frame* f) {
         const LightKind* kind = &own;
         static const float warm[3] = {1, .72f, .38f};
         LightNow now = {.x = s->x, .y = s->y, .sway = {0, 0, 1}};
+        int one = 100; // the crystal has no strength of its own
 
         if (s->src == &s_Crystal) { // GEM_GAIN, GEM_REACH of the mock-up
             now.k = 1.2f * SaveLight_Pulse(kind->flicker / 100);
@@ -969,10 +971,12 @@ static void Fill(Frame* f) {
             }
         } else {
             Light_Flame((float)s->x, (float)s->y, i, kind, time, &now);
+            one = LightTune_One(s_Tune, s->x, s->y);
         }
         f->light[f->n][0] = now.x;
         f->light[f->n][1] = now.y;
-        f->light[f->n][2] = now.k * s->fade / FADE * kind->strength / 100;
+        f->light[f->n][2] =
+            now.k * s->fade / FADE * kind->strength / 100 * one / 100;
         f->light[f->n][3] = now.radius;
         for (int c = 0; c < 3; c++) {
             f->col[f->n][c] =
@@ -1076,6 +1080,7 @@ static bool Add(void* ot) {
 }
 
 void RoomLight_Add(void* ot) {
+    LightPage_Add(ot); // the /light page asks for a picture
     const bool was = s_On;
 
     s_On = Add(ot);

@@ -1,5 +1,5 @@
 # scope  what        numbers
-*        look        58 24              relief shine
+*        look        58 24 100          relief shine all
 *        room        45 100 50          darkness power far
 *        candle      80 73 18 8 40      strength radius warm sway flicker
 *        torch       85 73 18 8 43

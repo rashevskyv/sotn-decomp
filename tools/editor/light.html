@@ -1,6 +1,7 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
-<!-- Light sliders of the game Server (src/pc/editor_net.c, light_tune.c), live.
+<!-- The light page of the game Server (src/pc/editor_net.c, light_tune.c,
+     light_page.c): castle map, live picture with the light sources, sliders.
      The browser build writes this page into a window of its own: there the
      requests go through window.opener.webdev. Controls never move. -->
 <html lang="uk">
@@ -12,65 +13,108 @@
 :root { color-scheme:dark; --bg:#14161c; --panel:#1e2129; --line:#343846;
         --text:#e4e6ec; --dim:#a9b1bf; --accent:#e0b040; }
 * { box-sizing:border-box; }
-body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui,sans-serif; }
-header { display:flex; gap:16px; align-items:center; height:48px; padding:0 16px; white-space:nowrap;
+body { margin:0; height:100vh; min-width:1280px; min-height:720px; display:grid;
+       grid-template-rows:44px minmax(0,1fr); background:var(--bg); color:var(--text);
+       font:14px/1.3 system-ui,sans-serif; }
+header { display:flex; gap:16px; align-items:center; padding:0 12px; white-space:nowrap;
          overflow:hidden; background:var(--panel); border-bottom:1px solid var(--line); }
 a { color:var(--accent); }
-#where { width:440px; overflow:hidden; font-family:ui-monospace,monospace; }
+#where { width:340px; overflow:hidden; font-family:ui-monospace,monospace; }
 #link { width:150px; color:var(--dim); }
 #link.bad { color:#ff9a80; }
-button { height:32px; padding:0 8px; background:var(--panel); color:inherit; line-height:1.2;
+#copy { width:220px; margin-left:auto; }
+button { height:30px; padding:0 8px; background:var(--panel); color:inherit; line-height:1.15;
          border:1px solid var(--line); border-radius:5px; font:inherit; cursor:pointer; }
 button.on { background:#4a3f18; border-color:var(--accent); }
 button:disabled { opacity:.4; cursor:default; }
-main { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(560px, 100%), 1fr)); gap:12px 16px;
-       max-width:1400px; margin:0 auto; padding:12px 16px; align-items:start; }
-main > div { display:grid; gap:12px; }
-section { border:1px solid var(--line); border-radius:8px; padding:8px 12px; }
-h2 { display:flex; justify-content:space-between; align-items:center; height:32px; margin:0 0 6px;
-     font-size:15px; }
-h2 button { width:170px; font-weight:400; font-size:14px; }
-.row4 { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; }
-.row4 button { height:44px; }
-#warn { height:40px; margin-top:6px; overflow:hidden; color:var(--accent); line-height:20px; }
-.kinds { display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; margin-bottom:8px; }
-.kinds button { position:relative; height:48px; }
-.kinds button.here::after { content:""; position:absolute; top:4px; right:4px; width:8px; height:8px;
-                            border-radius:50%; background:var(--accent); }
-label { display:grid; grid-template-columns:140px 1fr 40px; gap:10px; align-items:center; height:38px; }
-input[type=range] { width:100%; accent-color:var(--accent); }
+h2 { display:flex; gap:8px; align-items:center; height:28px; margin:0; font-size:15px; white-space:nowrap; }
+h2 span { margin-right:auto; }
+h2 button { height:24px; font-weight:400; font-size:12px; }
+main { display:grid; grid-template-columns:minmax(430px,5fr) minmax(790px,7fr); gap:8px;
+       padding:8px; min-height:0; }
+.left { display:grid; grid-template-rows:30px minmax(0,1fr) 22px; gap:6px; min-height:0; min-width:0; }
+.left h2 { height:30px; }
+.left h2 button { height:30px; font-size:14px; }
+#castle { width:200px; }
+#me { width:80px; }
+#mapline { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; line-height:22px; color:var(--dim); }
+.right { display:grid; grid-template-rows:minmax(0,1fr) 292px 36px; gap:8px; min-height:0; min-width:0; }
+.top { display:grid; grid-template-columns:minmax(0,1fr) 200px; grid-template-rows:minmax(0,1fr); gap:8px;
+       min-height:0; }
+/* a canvas is absolute in its box: its size must never push the layout */
+.box { position:relative; min-width:0; min-height:0; overflow:hidden; background:#0b0c10;
+       border:1px solid var(--line); border-radius:8px; }
+.box canvas { position:absolute; left:0; top:0; width:100%; height:100%; touch-action:none; }
+.side { display:flex; flex-direction:column; gap:6px; min-height:0; }
+.side h2 { flex:none; height:20px; }
+.side button { flex:none; }
+#scopes { flex:none; display:grid; gap:4px; }
+#warn { flex:none; height:72px; overflow:hidden; color:var(--accent); font-size:13px; line-height:18px; }
+.sliders { display:grid; grid-template-columns:minmax(300px,3fr) minmax(0,5fr); gap:8px; min-height:0; }
+.sliders > div { display:grid; align-content:start; gap:8px; }
+section { min-width:0; border:1px solid var(--line); border-radius:8px; padding:4px 10px; }
+.kinds { display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); grid-auto-rows:34px; gap:4px 2px;
+         height:72px; margin-bottom:4px; }
+.kinds button { position:relative; height:34px; padding:0 0 3px; overflow:hidden; font-size:12px; line-height:1.1; }
+.kinds button.here::after { content:""; position:absolute; left:0; right:0; bottom:0; height:3px;
+                            background:var(--accent); }
+.row { display:grid; grid-template-columns:120px minmax(0,1fr) 36px 24px; gap:6px; align-items:center;
+       height:28px; white-space:nowrap; }
+#s-room .row, #s-look .row { grid-template-columns:92px minmax(0,1fr) 36px 24px; }
+.row button { width:24px; height:24px; padding:0; }
+/* the row under them then gets the pointer and shows its hint */
+input:disabled, .row button:disabled { pointer-events:none; }
+#one { height:32px; margin-bottom:4px; padding-bottom:4px; border-bottom:1px solid var(--line); }
+input[type=range] { width:100%; margin:0; accent-color:var(--accent); }
 output { text-align:right; font-family:ui-monospace,monospace; font-variant-numeric:tabular-nums; }
-.bottom { display:flex; gap:12px; align-items:center; }
-.bottom button { width:200px; height:40px; }
-#msg { height:20px; overflow:hidden; white-space:nowrap; color:var(--dim); }
+#hint { height:36px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding:0 10px;
+        line-height:34px; border:1px solid var(--line); border-radius:8px; color:var(--dim); }
 #clip { position:fixed; left:-9999px; top:0; }
 </style>
 </head>
 <body>
 <header><strong>Світло</strong><a class="game" href="/">Редактор плиток</a>
-  <span id="where"></span><span id="link">Чекаю на гру</span></header>
+  <span id="where"></span><span id="link">Чекаю на гру</span>
+  <button type="button" id="copy" data-hint="Копіює всі числа світла як текст.">Скопіювати всі числа</button>
+  <a class="game" href="/light.txt" target="_blank" data-hint="Відкриває всі числа світла в новій вкладці.">Усі числа</a>
+</header>
 <main>
-<div>
-  <section>
-    <h2>Що змінювати</h2>
-    <div class="row4" id="scopes"></div>
-    <div id="warn"></div>
-  </section>
-  <section><h2>Кімната <button type="button" id="reset-room">Повернути як було</button></h2>
-    <div id="s-room"></div></section>
-  <section><h2>Уся гра <button type="button" id="reset-look">Повернути як було</button></h2>
-    <div id="s-look"></div></section>
+<div class="left">
+  <h2><span>Карта</span>
+    <button type="button" id="castle" data-hint="Перемикає карту між двома замками.">Звичайний замок</button>
+    <button type="button" id="me" data-hint="Показує на карті кімнату, де зараз герой.">Де я</button></h2>
+  <div class="box"><canvas id="map" width="0" tabindex="0"
+    aria-label="Карта замку: стрілки вибирають клітинку, Enter переносить героя, плюс і мінус міняють масштаб"
+    data-hint="Клік переносить героя в кімнату, колесо міняє масштаб, карту можна тягнути."></canvas></div>
+  <div id="mapline"></div>
 </div>
-<div>
-  <section><h2>Джерело світла <button type="button" id="reset-kind">Повернути як було</button></h2>
-    <div class="kinds" id="kinds"></div>
-    <div id="s-kind"></div></section>
-  <div class="bottom">
-    <button type="button" id="off">Без світла</button>
-    <button type="button" id="copy">Скопіювати всі числа</button>
-    <a class="game" href="/light.txt" target="_blank">Усі числа</a>
+<div class="right">
+  <div class="top">
+    <div class="box"><canvas id="pic" tabindex="0"
+      aria-label="Кадр гри: стрілки вибирають джерело світла, Escape знімає вибір"
+      data-hint="Натисни на позначку, щоб налаштувати одне джерело."></canvas></div>
+    <div class="side">
+      <h2>Що змінювати</h2>
+      <div id="scopes"></div>
+      <div id="warn"></div>
+      <button type="button" id="off" data-hint="Показує гру без світла, щоб порівняти.">Без світла</button>
+      <button type="button" id="freeze" data-hint="Кадр на сторінці завмирає, а гра йде далі.">Зупинити кадр</button>
+    </div>
   </div>
-  <div id="msg"></div>
+  <div class="sliders">
+    <div>
+      <section><h2><span>Кімната</span><button type="button" id="reset-room"
+        data-hint="Повертає всі три числа кімнати.">Скинути все</button></h2><div id="s-room"></div></section>
+      <section><h2><span>Уся гра</span><button type="button" id="reset-look"
+        data-hint="Повертає всі три числа всієї гри.">Скинути все</button></h2><div id="s-look"></div></section>
+    </div>
+    <section><h2><span>Джерело світла</span><button type="button" id="reset-kind"
+      data-hint="Повертає всі п’ять чисел цього виду.">Скинути все</button></h2>
+      <div class="kinds" id="kinds"></div>
+      <div id="s-one"></div>
+      <div id="s-kind"></div></section>
+  </div>
+  <div id="hint" role="status"></div>
 </div>
 </main>
 <textarea id="clip" tabindex="-1" aria-hidden="true"></textarea>
@@ -80,32 +124,71 @@ const $ = s => document.querySelector(s);
 const web = window.opener && window.opener.webdev;
 if (web) for (const a of document.querySelectorAll("a.game")) a.style.visibility = "hidden";
 
-const SCOPES = [["room", "Ця кімната"], ["stage", "Уся зона"], ["save", "Усі кімнати сейву"], ["all", "Уся гра"]];
+const SCOPES = [["room", "Ця кімната", "Зміни діють тільки в цій кімнаті."],
+  ["stage", "Уся зона", "Зміни діють у всіх кімнатах цієї зони."],
+  ["save", "Усі кімнати сейву", "Зміни діють у всіх кімнатах збереження."],
+  ["all", "Уся гра", "Зміни діють всюди, де немає своїх чисел."]];
 const CHAIN = ["room", "save", "stage", "all"]; // narrow to wide: the first one wins
 const OWNS = {room: "Ця кімната має", save: "Кімнати сейву мають", stage: "Уся зона має"};
-const FOR = {save: "для всіх сейвів", stage: "для всієї зони", all: "для всієї гри"};
 const KINDS = [["candle", "Свічник"], ["torch", "Факел"], ["lamp", "Лампа"], ["brazier", "Жаровня"],
-  ["tall", "Високий свічник"], ["stick", "Свічка"], ["triple", "Потрійна свічка"],
-  ["candelabra", "Канделябр"], ["lantern", "Ліхтар"], ["crystal", "Кристал збереження"]];
+  ["tall", "Висока жаровня"], ["stick", "Свічка"], ["triple", "Потрійна свічка"],
+  ["candelabra", "Канделябр"], ["lantern", "Ліхтар"], ["crystal", "Кристал", "Кристал збереження"]];
 const ERRORS = {"not a save room": "Це не кімната сейву", "can not write the file": "Не вдалося записати файл",
   "can not rename the file": "Не вдалося записати файл", "too many values": "Забагато чисел у файлі"};
+const WARP = {"start or load a game first": "Спершу почни або завантаж гру",
+  "the game is busy": "Гра зайнята, спробуй трохи згодом", "close the map first": "Спершу закрий карту в грі",
+  "close the pause menu first": "Спершу закрий меню паузи", "you are dead": "Герой загинув",
+  "not in the prologue": "У пролозі перенестися не можна", "that stage is not installed": "Цю зону не встановлено",
+  "pick another room": "Обери іншу кімнату"};
 
-let st = null, scope = "room", kind = "candle", drag = null, seq = 0, busy = false, msgTimer = 0;
+let st = null, scope = "room", kind = "candle", sel = null, drag = null, seq = 0, busy = false;
+let hot = 0; // time of the last change or click: the picture follows faster
 const pending = new Map();
 let all = ""; // /light.txt, ready for the copy button
+const owned = new Set(); // "stage,left,top" of rooms with lines of their own
 
-function say(text) {
-  $("#msg").textContent = text;
-  clearTimeout(msgTimer);
-  msgTimer = setTimeout(() => $("#msg").textContent = "", 4000);
+// ---- hint line -------------------------------------------------------------
+let hintEl = null, message = "", msgTimer = 0;
+function hint() {
+  $("#hint").textContent = message || (hintEl && hintEl.dataset.hint) ||
+    "Наведи на повзунок чи кнопку, щоб побачити, що вони роблять.";
 }
-async function http(method, url) {
-  if (web) return (await web.http(method, url)).data;
-  const r = await fetch(url, {method, signal: AbortSignal.timeout(3000)});
-  return /json/.test(r.headers.get("Content-Type")) ? r.json() : r.text();
+function say(text) {
+  message = text;
+  hint();
+  clearTimeout(msgTimer);
+  msgTimer = setTimeout(() => { message = ""; hint(); }, 4000);
+}
+for (const type of ["pointerover", "focusin"]) document.addEventListener(type, e => {
+  hintEl = e.target.closest("[data-hint]");
+  hint();
+});
+
+// ---- the game --------------------------------------------------------------
+async function request(method, url, wait = 3000) {
+  if (web) return web.http(method, url); // {code, type, data}
+  const r = await fetch(url, {method, signal: AbortSignal.timeout(wait)});
+  const type = r.headers.get("Content-Type") || "";
+  const data = /json/.test(type) ? await r.json() :
+    /^text/.test(type) ? await r.text() : new Uint8Array(await r.arrayBuffer());
+  return {code: r.status, type, data};
+}
+async function lightState(method, url) {
+  const r = (await request(method, url)).data;
+  if (!r || !r.values) throw new Error("not a light answer");
+  return r;
 }
 async function fetchAll() {
-  try { all = await http("GET", "/light.txt"); } catch (e) {}
+  try {
+    const r = await request("GET", "/light.txt");
+    if (r.code !== 200) return;
+    all = r.data;
+    const before = [...owned].join(";");
+    owned.clear();
+    for (const m of all.matchAll(/^([0-9A-F]{2}):(\d+),(\d+)\s/gmi))
+      owned.add(`${parseInt(m[1], 16)},${m[2]},${m[3]}`);
+    if ([...owned].join(";") !== before) drawMap();
+  } catch (e) {}
 }
 function alive(ok) {
   $("#link").textContent = ok ? "Гра відповідає" : "Гра не відповідає";
@@ -117,6 +200,7 @@ function send(key, query, save) {
   const old = pending.get(key);
   pending.set(key, {query, save: save || !!(old && old.save)});
   seq++;
+  hot = Date.now();
   pump();
 }
 async function pump() {
@@ -126,7 +210,7 @@ async function pump() {
     const [key, job] = pending.entries().next().value;
     pending.delete(key);
     try {
-      const r = await http("POST", "/light?" + job.query + (job.save ? "&save=1" : ""));
+      const r = await lightState("POST", "/light?" + job.query + (job.save ? "&save=1" : ""));
       alive(true);
       if (r.error) say(ERRORS[r.error] || r.error);
       if (!pending.size) { st = r; show(); }
@@ -141,7 +225,7 @@ async function pump() {
 async function poll() {
   const before = seq;
   try {
-    const r = await http("GET", "/light.json");
+    const r = await lightState("GET", "/light.json");
     alive(true);
     // an answer from before a change would move the sliders back
     if (!busy && seq === before) { st = r; show(); }
@@ -149,42 +233,121 @@ async function poll() {
   setTimeout(poll, 500);
 }
 
-const own = (what, s) => st.values[what][s] || null;
+// ---- sliders ---------------------------------------------------------------
+const own = (what, s) => (st.values[what] || {})[s] || null;
+const builtIn = (what, s) => ((st.base || {})[what] || {})[s] || null;
 // what the chosen scope gives: its own numbers, else the next wider ones
 function given(what, s) {
   for (const c of CHAIN.slice(CHAIN.indexOf(s))) if (own(what, c)) return own(what, c);
   return null;
 }
+// where ↺ goes back to: the built-in line of this scope, else the wider scopes
+function back(what, s) {
+  if (builtIn(what, s)) return builtIn(what, s);
+  for (const c of CHAIN.slice(CHAIN.indexOf(s) + 1)) if (own(what, c)) return own(what, c);
+  return null;
+}
+function row(parent, text, min, max, tip) {
+  const el = document.createElement("div"), name = document.createElement("span");
+  const input = document.createElement("input"), out = document.createElement("output");
+  const undo = document.createElement("button");
+  el.className = "row"; el.dataset.hint = tip;
+  name.textContent = text;
+  input.type = "range"; input.min = min; input.max = max; input.disabled = true;
+  input.setAttribute("aria-label", text);
+  input.onpointerdown = () => drag = input;
+  undo.type = "button"; undo.textContent = "↺"; undo.disabled = true;
+  undo.dataset.hint = "Повертає це число, як було.";
+  undo.setAttribute("aria-label", "Повернути: " + text);
+  el.append(name, input, out, undo);
+  $(parent).append(el);
+  return {el, name, input, out, undo};
+}
+function put(r, value) {
+  r.input.disabled = value == null;
+  if (value == null) r.out.textContent = "";
+  else if (r.input !== drag) r.out.textContent = r.input.value = value;
+}
+
 const blocks = {
-  room: {what: () => "room", scope: () => scope, items: [["Темрява", 0, 100], ["Сила світла", 0, 150], ["Дальнє світло", 0, 100]]},
-  look: {what: () => "look", scope: () => "all", items: [["Глибина рельєфу", 0, 100], ["Блиск", 0, 100]]},
-  kind: {what: () => kind, scope: () => scope, items: [["Сила", 0, 150], ["Радіус", 30, 160], ["Теплий колір", 0, 100],
-    ["Колихання", 0, 100], ["Мерехтіння", 0, 100]]},
+  room: {what: () => "room", scope: () => scope, items: [
+    ["Темрява", 0, 100, "Більше — темніша кімната, менше — світліша."],
+    ["Сила світла", 0, 150, "Більше — усі джерела тут світять яскравіше."],
+    ["Дальнє світло", 0, 100, "Більше — далекі кути світліші, менше — тонуть у темряві."]]},
+  look: {what: () => "look", scope: () => "all", items: [
+    ["Рельєф", 0, 100, "Більше — каміння опукліше, менше — стіни пласкі."],
+    ["Блиск", 0, 100, "Більше — яскравіші відблиски на стінах."],
+    ["Усе світло", 0, 150, "Більше — світло в усій грі яскравіше, 0 — джерела не світять."]]},
+  kind: {what: () => kind, scope: () => scope, items: [
+    ["Сила", 0, 150, "Більше — джерела цього виду світять яскравіше."],
+    ["Радіус", 30, 160, "Більше — світло сягає далі, менше — тримається біля вогню."],
+    ["Теплий колір", 0, 100, "Більше — світло тепліше, жовтіше, менше — майже біле."],
+    ["Колихання", 0, 100, "Більше — пляма світла сильніше гойдається, 0 — стоїть."],
+    ["Мерехтіння", 0, 100, "Більше — світло сильніше тремтить, 0 — горить рівно."]]},
 };
+function undoOff(id, i) {
+  const b = blocks[id], ref = back(b.what(), b.scope());
+  return !ref || +b.rows[i].input.value === ref[i];
+}
 for (const [id, b] of Object.entries(blocks)) {
-  b.rows = b.items.map(([text, min, max]) => {
-    const label = document.createElement("label"), name = document.createElement("span");
-    const input = document.createElement("input"), out = document.createElement("output");
-    name.textContent = text;
-    input.type = "range"; input.min = min; input.max = max; input.disabled = true;
-    const change = save => {
-      if (!st) return;
-      out.textContent = input.value;
-      const what = b.what(), s = b.scope(), v = b.rows.map(r => r.input.value).join(",");
-      send(s + " " + what, `scope=${s}&what=${what}&v=${v}`, save);
-    };
-    input.oninput = () => change(false);
-    input.onchange = () => change(true);
-    input.onpointerdown = () => drag = input;
-    label.append(name, input, out);
-    $("#s-" + id).append(label);
-    return {name, input, out};
-  });
-  $("#reset-" + id).onclick = () => {
+  const change = save => {
+    const what = b.what(), s = b.scope(), v = b.rows.map(r => r.input.value).join(",");
+    send(s + " " + what, `scope=${s}&what=${what}&v=${v}`, save);
+  };
+  const reset = () => {
     const what = b.what(), s = b.scope();
     send(s + " " + what, `scope=${s}&what=${what}&reset=1`, true);
   };
+  b.rows = b.items.map((item, i) => {
+    const r = row("#s-" + id, ...item);
+    const move = save => {
+      if (!st) return;
+      r.out.textContent = r.input.value;
+      r.undo.disabled = undoOff(id, i);
+      change(save);
+    };
+    r.input.oninput = () => move(false);
+    r.input.onchange = () => move(true);
+    r.undo.onclick = () => {
+      const ref = back(b.what(), b.scope());
+      if (!ref) return;
+      r.out.textContent = r.input.value = ref[i];
+      r.undo.disabled = true;
+      // the whole line is as before: no line of its own is needed
+      if (b.rows.every((x, k) => +x.input.value === ref[k])) reset();
+      else change(true);
+    };
+    return r;
+  });
+  $("#reset-" + id).onclick = () => { if (st) reset(); };
 }
+
+// one source: its own strength, in percent of its kind
+const one = row("#s-one", "Лише це джерело", 0, 200, "Натисни на позначку в кадрі.");
+one.el.id = "one";
+const roomKey = () => `${st.stage},${st.left},${st.top}`;
+const sourceKey = s => `${roomKey()},${s[0]},${s[1]}`;
+const selected = () => st && sel && (st.sources || []).find(s => sourceKey(s) === sel) || null;
+function sendOne(query, save) {
+  const s = selected();
+  if (s) send(`at ${s[0]},${s[1]}`, `at=${s[0]},${s[1]}&${query}`, save);
+}
+function moveOne(save) {
+  const s = selected();
+  if (!s) return;
+  one.out.textContent = one.input.value;
+  one.undo.disabled = +one.input.value === s[4];
+  sendOne("v=" + one.input.value, save);
+}
+one.input.oninput = () => moveOne(false);
+one.input.onchange = () => moveOne(true);
+one.undo.onclick = () => {
+  const s = selected();
+  if (!s) return;
+  one.out.textContent = one.input.value = s[4];
+  one.undo.disabled = true;
+  sendOne("reset=1", true);
+};
 addEventListener("pointerup", () => drag = null);
 addEventListener("pointercancel", () => drag = null);
 
@@ -192,49 +355,73 @@ function choice(parent, list, pick) {
   return list.map(([id, text]) => {
     const b = document.createElement("button");
     b.type = "button"; b.textContent = text; b.dataset.id = id;
-    b.onclick = () => { pick(id); if (st) show(); };
+    b.onclick = () => { pick(id); hot = Date.now(); if (st) show(); };
     $(parent).append(b);
     return b;
   });
 }
 const scopeButtons = choice("#scopes", SCOPES, id => scope = id);
-const kindButtons = choice("#kinds", KINDS, id => kind = id);
+scopeButtons.forEach((b, i) => b.dataset.hint = SCOPES[i][2]);
+const kindButtons = choice("#kinds", KINDS, id => { if (id !== kind) sel = null; kind = id; });
 
 function warning() {
-  const narrow = CHAIN.slice(0, CHAIN.indexOf(scope));
-  for (const s of narrow) {
+  for (const s of CHAIN.slice(0, CHAIN.indexOf(scope))) {
     const things = [];
     if (own("room", s)) things.push("«Кімната»");
     if (own(kind, s)) things.push("«" + KINDS.find(k => k[0] === kind)[1] + "»");
-    if (things.length)
-      return `${OWNS[s]} свої числа: ${things.join(", ")}. Зміна ${FOR[scope]} тут не видна.`;
+    if (things.length) return `${OWNS[s]} свої числа: ${things.join(", ")}. Тут зміну не видно.`;
   }
   return "";
 }
 
+let mapSeen = "";
 function show() {
   if (scope === "save" && !st.save) scope = "room";
+  if (sel && !selected()) sel = null;
   $("#where").textContent = `${st.name} · клітинка ${st.left},${st.top}`;
   for (const b of scopeButtons) {
     b.className = b.dataset.id === scope ? "on" : "";
     b.disabled = b.dataset.id === "save" && !st.save;
   }
   kindButtons.forEach((b, i) => {
-    b.className = (b.dataset.id === kind ? "on" : "") + (st.here[i] > 0 ? " here" : "");
-    b.title = st.here[i] > 0 ? "Є в цій кімнаті" : "";
+    const here = st.here[i] > 0;
+    b.className = (b.dataset.id === kind ? "on" : "") + (here ? " here" : "");
+    b.dataset.hint = (KINDS[i][2] || KINDS[i][1]) + (here ? " — є в цій кімнаті." : " — у цій кімнаті немає.");
   });
-  blocks.kind.rows[3].name.textContent = kind === "crystal" ? "Вітраж" : "Колихання";
-  blocks.kind.rows[4].name.textContent = kind === "crystal" ? "Пульс" : "Мерехтіння";
+  // the crystal uses the last two numbers for something else
+  const crystal = kind === "crystal";
+  [[3, "Вітраж", "Більше — яскравіші кольорові плями вітража."],
+   [4, "Пульс", "Більше — кристал помітніше пульсує, 0 — горить рівно."]].forEach(([i, alt, altTip]) => {
+    const r = blocks.kind.rows[i], name = crystal ? alt : blocks.kind.items[i][0];
+    r.name.textContent = name;
+    r.el.dataset.hint = crystal ? altTip : blocks.kind.items[i][3];
+    r.input.setAttribute("aria-label", name);
+    r.undo.setAttribute("aria-label", "Повернути: " + name);
+  });
   for (const [id, b] of Object.entries(blocks)) {
-    const v = given(b.what(), b.scope());
+    const v = given(b.what(), b.scope()), mine = own(b.what(), b.scope());
     b.rows.forEach((r, i) => {
-      r.input.disabled = !v;
-      if (v && r.input !== drag) r.out.textContent = r.input.value = v[i];
+      put(r, v ? v[i] : null);
+      r.undo.disabled = !v || undoOff(id, i);
     });
-    $("#reset-" + id).disabled = !own(b.what(), b.scope());
+    $("#reset-" + id).disabled = !mine || String(mine) === String(builtIn(b.what(), b.scope()));
   }
+  const s = selected(), has = !!s && s[3] >= 0;
+  put(one, has ? s[3] : null);
+  one.undo.disabled = !has || +one.input.value === s[4];
+  one.el.dataset.hint = has ? "Більше — саме це джерело яскравіше, 100 — як увесь його вид." :
+    s ? "Кристал не має власної сили, зміни числа кристала нижче." : "Натисни на позначку в кадрі.";
   $("#warn").textContent = warning();
   $("#off").className = st.off ? "on" : "";
+  hint();
+  drawPicture();
+  const seen = [st.stage, st.left, st.top, st.cell, st.why].join();
+  if (seen !== mapSeen) {
+    mapSeen = seen;
+    firstView();
+    drawMap();
+    mapLine();
+  }
 }
 
 $("#off").onclick = () => { if (st) send("off", "off=" + (st.off ? 0 : 1), false); };
@@ -246,8 +433,327 @@ $("#copy").onclick = () => {
   clip.value = all;
   clip.select();
   say(all && document.execCommand("copy") ? "Скопійовано" : "Не вдалося скопіювати");
+  $("#copy").focus();
 };
+
+// a canvas has as many pixels as its box on the screen
+function watch(canvas, draw) {
+  new ResizeObserver(() => {
+    canvas.width = Math.round(canvas.clientWidth * devicePixelRatio);
+    canvas.height = Math.round(canvas.clientHeight * devicePixelRatio);
+    draw();
+  }).observe(canvas);
+}
+function canvasXY(canvas, e) {
+  const r = canvas.getBoundingClientRect();
+  return [(e.clientX - r.left) * devicePixelRatio, (e.clientY - r.top) * devicePixelRatio];
+}
+
+// ---- picture and marks -------------------------------------------------------
+const pic = $("#pic"), pctx = pic.getContext("2d");
+const shot = document.createElement("canvas"); // the last frame, its own size
+let head = null, frozen = false, loadingArt = 0, framesOn = false;
+
+function takeFrame(bytes) {
+  if (!bytes || bytes.length < 16) return;
+  const d = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const [w, h, x, y, stage, left, top] = [0, 1, 2, 3, 4, 5, 6].map(i => d.getInt16(i * 2, true));
+  if (w <= 0 || h <= 0 || bytes.length !== 16 + w * h * 3) return;
+  if (shot.width !== w || shot.height !== h) { shot.width = w; shot.height = h; }
+  const ctx = shot.getContext("2d"), image = ctx.createImageData(w, h), out = image.data;
+  for (let i = 0, p = 16; i < out.length; i += 4, p += 3) {
+    out[i] = bytes[p]; out[i + 1] = bytes[p + 1]; out[i + 2] = bytes[p + 2]; out[i + 3] = 255;
+  }
+  ctx.putImageData(image, 0, 0);
+  head = {w, h, x, y, stage, left, top};
+  drawPicture();
+}
+// where the frame sits in the canvas
+function place() {
+  const s = Math.min(pic.width / head.w, pic.height / head.h);
+  return {s, x: (pic.width - head.w * s) / 2, y: (pic.height - head.h * s) / 2};
+}
+// the sources that the frame shows, each with its place in canvas pixels
+function marks() {
+  if (!st || !head || head.stage !== st.stage || head.left !== st.left || head.top !== st.top) return [];
+  const p = place(), list = [];
+  for (const src of st.sources || []) {
+    const x = head.x + src[0], y = head.y + src[1];
+    if (x >= 0 && y >= 0 && x < head.w && y < head.h) list.push({src, x: p.x + x * p.s, y: p.y + y * p.s});
+  }
+  return list;
+}
+function drawPicture() {
+  const W = pic.width, H = pic.height, d = devicePixelRatio;
+  pctx.clearRect(0, 0, W, H);
+  if (!head) {
+    pctx.fillStyle = "#a9b1bf"; pctx.textAlign = "center"; pctx.textBaseline = "middle";
+    pctx.font = `${14 * d}px system-ui,sans-serif`;
+    pctx.fillText("Чекаю на кадр гри", W / 2, H / 2);
+    return;
+  }
+  const p = place();
+  pctx.imageSmoothingEnabled = false;
+  pctx.drawImage(shot, p.x, p.y, head.w * p.s, head.h * p.s);
+  const chosen = selected();
+  // the chosen one on top
+  for (const m of marks().sort((a, b) => (a.src === chosen) - (b.src === chosen))) {
+    const on = m.src === chosen, color = on ? "#ffb000" : "#fff";
+    pctx.beginPath();
+    pctx.arc(m.x, m.y, 9 * d, 0, 7);
+    pctx.strokeStyle = "#000"; pctx.lineWidth = (on ? 7 : 4.5) * d; pctx.stroke();
+    pctx.strokeStyle = color; pctx.lineWidth = (on ? 4 : 2) * d; pctx.stroke();
+    if (m.src[3] >= 0 && m.src[3] !== 100) {
+      pctx.font = `bold ${12 * d}px system-ui,sans-serif`;
+      pctx.textAlign = "left"; pctx.textBaseline = "middle"; pctx.lineJoin = "round";
+      pctx.strokeStyle = "#000"; pctx.lineWidth = 3 * d;
+      pctx.strokeText(m.src[3] + "%", m.x + 13 * d, m.y);
+      pctx.fillStyle = color;
+      pctx.fillText(m.src[3] + "%", m.x + 13 * d, m.y);
+    }
+  }
+}
+function markAt(e) {
+  const [x, y] = canvasXY(pic, e);
+  let best = null, near = 16 * devicePixelRatio;
+  for (const m of marks()) {
+    const far = Math.hypot(m.x - x, m.y - y);
+    if (far <= near) { best = m; near = far; }
+  }
+  return best;
+}
+function select(src) {
+  sel = src ? sourceKey(src) : null;
+  if (src && KINDS[src[2]]) kind = KINDS[src[2]][0];
+  hot = Date.now();
+  if (st) show();
+}
+pic.addEventListener("pointermove", e => pic.style.cursor = markAt(e) ? "pointer" : "default");
+pic.addEventListener("click", e => { const m = markAt(e); select(m && m.src); });
+pic.addEventListener("keydown", e => {
+  if (e.key === "Escape") { select(null); return; }
+  const step = {ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1}[e.key];
+  if (!step) return;
+  e.preventDefault();
+  const list = marks().map(m => m.src), i = list.indexOf(selected());
+  if (list.length) select(list[i < 0 ? 0 : (i + step + list.length) % list.length]);
+});
+watch(pic, drawPicture);
+
+$("#freeze").onclick = () => {
+  frozen = !frozen;
+  $("#freeze").className = frozen ? "on" : "";
+};
+// one loop only: the next request starts after the last answer
+async function frameLoop() {
+  let pause = 500;
+  // a castle picture and a frame can not be sent at the same time
+  if (!document.hidden && !frozen && !loadingArt) {
+    pause = web ? 60 : Date.now() - hot < 3000 ? 200 : 500;
+    try {
+      const r = await request("GET", "/light/frame");
+      if (r.code === 200 && !frozen) takeFrame(r.data);
+      else if (r.code === 503 && !web) pause = 200;
+    } catch (e) {}
+  }
+  setTimeout(frameLoop, pause);
+}
+
+// ---- castle map --------------------------------------------------------------
+const map = $("#map"), mctx = map.getContext("2d");
+const view = {z: 8, ox: 0, oy: 0}; // canvas px per map cell, and where cell 0,0 is
+const art = [null, null]; // the castle pictures, null: none (yet)
+const asked = [false, false];
+let castle = null, inv = 0, fitted = false, cursor = null, result = "";
+
+const stageName = id => (castle.stages.find(s => s[0] === id) || [0, "?"])[1];
+const stageColor = stage => `hsl(${((stage & 0x1F) * 47 + (stage >> 6) * 23) % 360} 45% 30%)`;
+const rooms = () => castle.rooms.filter(r => (r[0] & 0x20) === inv);
+const owners = (cx, cy) => rooms().filter(r => cx >= r[2] && cx <= r[4] && cy >= r[3] && cy <= r[5]);
+const isHere = r => !!st && r[0] === st.stage && st.cell[0] >= r[2] && st.cell[0] <= r[4] &&
+  st.cell[1] >= r[3] && st.cell[1] <= r[5];
+const heroCastle = () => castle.stages.some(s => s[0] === st.stage) ? st.stage & 0x20 : null;
+
+async function loadArt() {
+  const n = inv ? 1 : 0;
+  if (asked[n]) return;
+  asked[n] = true;
+  loadingArt++;
+  for (;;) {
+    try {
+      const r = await request("GET", `/light/castle_${n + 1}.png`, 30000);
+      if (r.code === 503) throw new Error("busy");
+      // a picture that does not decode: boxes, not the same bytes again and again
+      if (r.code === 200) art[n] = await createImageBitmap(new Blob([r.data], {type: "image/png"})).catch(() => null);
+      break;
+    } catch (e) {}
+    await new Promise(done => setTimeout(done, 1000));
+  }
+  loadingArt--;
+  drawMap();
+  if (!framesOn) { framesOn = true; frameLoop(); }
+}
+
+function setCastle(to) {
+  inv = to;
+  $("#castle").textContent = inv ? "Перевернутий замок" : "Звичайний замок";
+  cursor = null; result = "";
+  loadArt();
+  drawMap();
+  mapLine();
+}
+// once: the hero's castle, all of it in the canvas
+function firstView() {
+  if (fitted || !castle || !st || !map.width) return;
+  fitted = true;
+  setCastle(heroCastle() || 0);
+  const list = rooms();
+  const l = Math.min(...list.map(r => r[2])), t = Math.min(...list.map(r => r[3]));
+  const rr = Math.max(...list.map(r => r[4])) + 1, b = Math.max(...list.map(r => r[5])) + 1;
+  view.z = Math.min(map.width / (rr - l + 1), map.height / (b - t + 1));
+  view.ox = (map.width - (l + rr) * view.z) / 2;
+  view.oy = (map.height - (t + b) * view.z) / 2;
+  drawMap();
+}
+
+function drawMap() {
+  const z = view.z, d = devicePixelRatio;
+  mctx.clearRect(0, 0, map.width, map.height);
+  if (!fitted) return; // no view yet
+  const n = inv ? 1 : 0, list = rooms();
+  const box = (r, color, width, fill) => {
+    const x = view.ox + r[2] * z, y = view.oy + r[3] * z;
+    const w = (r[4] - r[2] + 1) * z, h = (r[5] - r[3] + 1) * z;
+    if (fill) { mctx.fillStyle = fill; mctx.fillRect(x, y, w, h); }
+    mctx.strokeStyle = color; mctx.lineWidth = width * d;
+    mctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  };
+  if (art[n]) {
+    mctx.imageSmoothingEnabled = false;
+    // the picture is 112x63 cells, its corner is cell -24,-5 (inverted -24,+6)
+    mctx.drawImage(art[n], view.ox - 24 * z, view.oy + (inv ? 6 : -5) * z, 112 * z, 63 * z);
+  }
+  // no picture: coloured boxes
+  for (const r of list) box(r, "rgba(255,255,255,.22)", 1, art[n] ? null : stageColor(r[0]));
+  for (const r of list) if (owned.has(`${r[0]},${r[2] & 63},${r[3] & 63}`)) box(r, "#e0b040", 2);
+  if (cursor) {
+    for (const r of owners(...cursor)) box(r, "rgba(255,255,255,.75)", 2, "rgba(255,255,255,.1)");
+    mctx.strokeStyle = "#ffd000"; mctx.lineWidth = 2 * d;
+    mctx.strokeRect(view.ox + cursor[0] * z, view.oy + cursor[1] * z, z, z);
+  }
+  for (const r of list) if (isHere(r)) box(r, "#fff", 2.5, "rgba(255,255,255,.2)");
+}
+
+// the line under the map: the result of a click, else the room under the pointer
+function mapLine() {
+  let text = result;
+  if (!text && cursor && castle) {
+    const o = owners(...cursor);
+    text = o.length ? `${o.map(r => stageName(r[0])).join(" / ")} · клітинка ${cursor[0]},${cursor[1]}` +
+      (o.length > 1 ? " · тут кілька кімнат, клікай ще раз" : "") : "Тут немає кімнати";
+  }
+  if (!text && st && st.why) text = "Перенестися зараз не можна. " + (WARP[st.why] || st.why);
+  $("#mapline").textContent = text || "Клік по кімнаті переносить туди героя.";
+}
+function point(cell) {
+  if (String(cell) === String(cursor)) return;
+  cursor = cell; result = "";
+  drawMap();
+  mapLine();
+}
+const cellAt = (x, y) => [Math.floor((x - view.ox) / view.z), Math.floor((y - view.oy) / view.z)];
+
+async function warp(cx, cy) {
+  const o = owners(cx, cy);
+  if (!o.length) { result = "Тут немає кімнати"; mapLine(); return; }
+  const r = o[(o.findIndex(isHere) + 1) % o.length]; // from one version of a room to the next
+  hot = Date.now();
+  try {
+    const a = (await request("POST", `/warp?stage=${r[0]}&room=${r[1]}&cx=${cx}&cy=${cy}`)).data;
+    result = a.ok ? `Переношу: ${stageName(r[0])}, клітинка ${cx},${cy}` :
+      "Не вийшло. " + (WARP[a.error] || a.error);
+  } catch (e) { result = "Гра не відповідає"; }
+  mapLine();
+}
+function zoomAt(f, px, py) {
+  const z = Math.max(3 * devicePixelRatio, Math.min(80 * devicePixelRatio, view.z * f));
+  view.ox = px - (px - view.ox) * z / view.z;
+  view.oy = py - (py - view.oy) * z / view.z;
+  view.z = z;
+  drawMap();
+}
+
+let press = null; // the left button is down: {start, last, moved}
+map.addEventListener("pointerdown", e => {
+  if (e.button || !castle) return;
+  map.setPointerCapture(e.pointerId);
+  const p = canvasXY(map, e);
+  press = {start: p, last: p, moved: false};
+});
+map.addEventListener("pointermove", e => {
+  if (!castle) return;
+  const p = canvasXY(map, e);
+  if (press) {
+    if (Math.hypot(p[0] - press.start[0], p[1] - press.start[1]) > 6 * devicePixelRatio) press.moved = true;
+    if (press.moved) {
+      view.ox += p[0] - press.last[0]; view.oy += p[1] - press.last[1];
+      press.last = p;
+      drawMap();
+      return;
+    }
+  }
+  point(cellAt(...p));
+});
+map.addEventListener("pointerup", e => {
+  if (press && !press.moved) { const c = cellAt(...canvasXY(map, e)); point(c); warp(...c); }
+  press = null;
+});
+map.addEventListener("pointercancel", () => press = null);
+map.addEventListener("pointerleave", () => { if (!press) point(null); });
+map.addEventListener("wheel", e => {
+  e.preventDefault();
+  zoomAt(e.deltaY < 0 ? 1.2 : 1 / 1.2, ...canvasXY(map, e));
+}, {passive: false});
+map.addEventListener("keydown", e => {
+  if (!castle || !st) return;
+  const move = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[e.key];
+  if (move) {
+    point(cursor ? [cursor[0] + move[0], cursor[1] + move[1]] : [st.cell[0], st.cell[1]]);
+  } else if (e.key === "Enter" && cursor) {
+    warp(...cursor);
+  } else if (e.key === "+" || e.key === "=" || e.key === "-") {
+    zoomAt(e.key === "-" ? 1 / 1.2 : 1.2, map.width / 2, map.height / 2);
+  } else {
+    return;
+  }
+  e.preventDefault();
+});
+watch(map, () => { firstView(); drawMap(); });
+
+$("#castle").onclick = () => { if (castle) setCastle(inv ^ 0x20); };
+$("#me").onclick = () => {
+  if (!castle || !st) return;
+  const to = heroCastle();
+  if (to != null && to !== inv) setCastle(to);
+  view.ox = map.width / 2 - (st.cell[0] + 0.5) * view.z;
+  view.oy = map.height / 2 - (st.cell[1] + 0.5) * view.z;
+  drawMap();
+};
+async function loadCastle() {
+  try {
+    const c = (await request("GET", "/castle.json", 10000)).data;
+    if (!c.rooms) throw new Error("no rooms");
+    castle = c;
+  } catch (e) { setTimeout(loadCastle, 1000); return; }
+  firstView();
+  drawMap();
+  mapLine();
+}
+
+hint();
+mapLine();
 fetchAll();
+loadCastle();
 poll();
 })();
 </script>

@@ -535,6 +535,7 @@ static void CreateEntitiesBelow(s16 posY) {
 #ifdef PLATFORM_PSYZ
 void RoomStitch_Layouts(u16** h, u16** v);
 void RoomPatch_Layouts(u16** h, u16** v); // pc/room_patch.c
+void LightPage_List(const u16* list);     // pc/light_page.c
 #endif
 void InitRoomEntities(s32 objLayoutId) {
     Tilemap* tilemap = &g_Tilemap;
@@ -575,6 +576,10 @@ void InitRoomEntities(s32 objLayoutId) {
             (u16*)((g_LayoutObjVertical[LAYOUT_OBJ_POS_Y] << 0x10) +
                    g_LayoutObjVertical[LAYOUT_OBJ_POS_X]);
     }
+#ifdef PLATFORM_PSYZ
+    // the light sources of the room, for the /light page
+    LightPage_List(g_LayoutObjHorizontal);
+#endif
     temp = tilemap->scrollX.i.hi;
     i = temp - 64 - WIDE_X;
     rightEdge = temp + 320 + WIDE_X;

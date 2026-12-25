@@ -7,6 +7,7 @@
 #define SOTN_CASTLE_VIEW_H
 
 #include <stdbool.h>
+#include <stddef.h>
 
 enum {
     CASTLE_MAP_CLASSIC,
@@ -19,6 +20,9 @@ enum {
 };
 extern int g_CastleMapLook; // one of the above
 
+// a file of the painted map (in the program, else in data/CASTLEMAP), to
+// free(); NULL: none
+void* CastleView_File(const char* name, size_t* size);
 // <name>.png of disks/castlemap as RGBA32, or NULL; SDL_DestroySurface it
 struct SDL_Surface* CastleView_Picture(const char* name);
 // a GL program of two shader bodies without #version, or 0 (logged)

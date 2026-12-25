@@ -550,6 +550,7 @@ set(SOURCE_FILES_PC
     src/pc/room_fog.c
     src/pc/room_light.c
     src/pc/save_light.c
+    src/pc/light_page.c
     src/pc/port_menu.c
     src/pc/buttons.c
     src/pc/voice.c
