@@ -152,6 +152,7 @@ static void HideHdPictures(void) {
     extern int g_Portraits;
     const bool shader = Psyz_ShaderOn();
     Psyz_HdTexAfterShader(after, LEN(after));
+    Psyz_HdTexScanLines(names, 2); // the portraits sit in the picture, not on it
     const bool soft = shader && !Psyz_HdTexAfterShaderOn();
     const int first = g_Portraits == 2 || (!g_Portraits && soft) ? 0 : 2;
     Psyz_HdTexHide(names + first, (shader ? 3 : 2) - first);
