@@ -16,7 +16,8 @@ static const char ROOM_LIGHT_VS[] =
     "vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0,1);}";
 
 // the wall picture: log luminance, validity, and what the pixel is: 1 a wall,
-// .5 not on the screen, 0 a far picture (no front tile changed it)
+// .5 not on the screen, 0 a far picture (no front tile changed it); and if it
+// may be mortar: pale and warm
 static const char ROOM_LIGHT_P1[] =
     "uniform sampler2D uScene, uSky; uniform int uSkyOk, uRes;\n"
     "uniform vec2 uOff; uniform vec4 uClip; out vec4 o;\n"
@@ -30,11 +31,23 @@ static const char ROOM_LIGHT_P1[] =
     "    vec3 d = abs(c - texelFetch(uSky, ivec2(p), 0).rgb);\n"
     "    if (max(d.r, max(d.g, d.b)) < .002) kind = 0.;\n"
     "  }\n"
+    "  float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b));\n"
+    "  float pale = float(hi > .3 && hi - lo < .5 * hi && c.r > c.b * "
+    "1.12);\n"
     "  o = vec4((log(dot(c, vec3(.299, .587, .114)) + .04) + 3.2189) / 3.2581 "
-    "* v, v, kind, 1.); }\n";
+    "* v, v, kind, pale); }\n";
 
 static const char ROOM_LIGHT_P2[] =
     "uniform sampler2D uH; uniform vec2 uInv; out vec4 o;\n"
+    "float H(vec2 d) { return texelFetch(uH, ivec2(gl_FragCoord.xy + d), "
+    "0).r; }\n"
+    "// how far a thin line stands over both sides of it, which are alike and "
+    "are\n"
+    "// not black\n"
+    "float line(float h, vec2 d) {\n"
+    "  float a = H(-d), b = H(d);\n"
+    "  if (min(a, b) < .25) return 0.;\n"
+    "  return min(h - a, h - b) - .03 - .5 * abs(a - b); }\n"
     "void main() {\n"
     "  vec2 uv = gl_FragCoord.xy * uInv;\n"
     "  vec4 h = texelFetch(uH, ivec2(gl_FragCoord.xy), 0), m = textureLod(uH, "
@@ -42,7 +55,15 @@ static const char ROOM_LIGHT_P2[] =
     "  // a thin black line is a dark pixel; only a large black area has no "
     "height (BAKE voids)\n"
     "  float v = max(h.g, smoothstep(.15, .4, textureLod(uH, uv, 3.).g));\n"
-    "  float d = (h.r - m.r / max(m.g, 1e-3)) * 3.2581 * v;\n"
+    "  // pale mortar is brighter than its stones, but lies deeper: its line "
+    "goes\n"
+    "  // as far under them as it was over them, and more\n"
+    "  float up = 0.;\n"
+    "  if (h.a > .5)\n"
+    "    for (float k = 2.; k < 5.; k++)\n"
+    "      up = max(up, max(line(h.r, vec2(k, 0.)), line(h.r, vec2(0., "
+    "k))));\n"
+    "  float d = (h.r - 3. * up - m.r / max(m.g, 1e-3)) * 3.2581 * v;\n"
     "  o = vec4(d * .25 + .5, v, min(d * d * .25, 1.), h.b); }\n";
 
 // the stone map: x and y of the normal, depth, darkness; all in grid px
