@@ -827,9 +827,9 @@ static const FireRule s_FireRules[] = {
     // e_bone_pillar.c: the falling spike ball hurts with "fire"
     {HERO(PLAYER_ALUCARD), 0x43, 0, 0, -1, 0, NONE, WARM},
     // the blue flames of the big skulls
-    {STAGE_NZ1, 0x32, 1, 255, -1, 0, 24, BLUE}, // Skull Lord
-    {STAGE_RTOP, 0x26, 1, 255, -1, 0, 24, BLUE},
-    {STAGE_NZ1, 0x44, 1, 255, -1, 0, 12, BLUE}, // Phantom Skull
+    {STAGE_NZ1, 0x32, 1, 255, -1, 0, 14, BLUE}, // Skull Lord
+    {STAGE_RTOP, 0x26, 1, 255, -1, 0, 14, BLUE},
+    {STAGE_NZ1, 0x44, 1, 255, -1, 0, 8, BLUE}, // Phantom Skull
     // torches and tables
     {STAGE_ARE, 0x16, 1, 255, -1, -4, 8, BLUE},
     {STAGE_RARE, 0x26, 1, 255, -1, 4, 8, BLUE},
@@ -881,17 +881,19 @@ static bool Fires(void) {
             const bool fire = e->attackElement & ELEMENT_FIRE;
             // ice and thunder shine blue where they are drawn as light
             const bool cold =
-                (e->attackElement & (ELEMENT_THUNDER | ELEMENT_ICE)) &&
+                stage && (e->attackElement & (ELEMENT_THUNDER | ELEMENT_ICE)) &&
                 (e->blendMode & BLEND_ADD);
-            // E_EXPLOSION and E_INTENSE_EXPLOSION: the flames of a death
-            const bool burst = stage && (e->entityId == 2 || e->entityId == 6) &&
+            // EntityExplosion and EntityIntenseExplosion: the flames of a
+            // death, by their pictures: the ids differ in the boss stages
+            const bool big = e->animSet == ANIMSET_DRA(5);
+            const bool burst = stage && (big || e->animSet == ANIMSET_DRA(2)) &&
                                (e->blendMode & BLEND_ADD);
 
             if (burst) {
                 src[n++] = (FireSource){
                     .x = roomX + e->posX.i.hi,
                     .y = roomY + e->posY.i.hi,
-                    .size = e->entityId == 6 ? 14 : 10,
+                    .size = big ? 12 : 8,
                     .hue = WARM,
                 };
                 continue;
