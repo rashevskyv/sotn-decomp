@@ -826,6 +826,10 @@ static const FireRule s_FireRules[] = {
     {HERO(PLAYER_ALUCARD), 0x17, 1, 1, -1, -14, 12, GREEN},
     // e_bone_pillar.c: the falling spike ball hurts with "fire"
     {HERO(PLAYER_ALUCARD), 0x43, 0, 0, -1, 0, NONE, WARM},
+    // the blue flames of the big skulls
+    {STAGE_NZ1, 0x32, 1, 255, -1, 0, 24, BLUE}, // Skull Lord
+    {STAGE_RTOP, 0x26, 1, 255, -1, 0, 24, BLUE},
+    {STAGE_NZ1, 0x44, 1, 255, -1, 0, 12, BLUE}, // Phantom Skull
     // torches and tables
     {STAGE_ARE, 0x16, 1, 255, -1, -4, 8, BLUE},
     {STAGE_RARE, 0x26, 1, 255, -1, 4, 8, BLUE},
@@ -874,16 +878,34 @@ static bool Fires(void) {
             rule++;
         }
         if (rule == s_FireRules + LEN(s_FireRules)) {
+            const bool fire = e->attackElement & ELEMENT_FIRE;
+            // ice and thunder shine blue where they are drawn as light
+            const bool cold =
+                (e->attackElement & (ELEMENT_THUNDER | ELEMENT_ICE)) &&
+                (e->blendMode & BLEND_ADD);
+            // E_EXPLOSION and E_INTENSE_EXPLOSION: the flames of a death
+            const bool burst = stage && (e->entityId == 2 || e->entityId == 6) &&
+                               (e->blendMode & BLEND_ADD);
+
+            if (burst) {
+                src[n++] = (FireSource){
+                    .x = roomX + e->posX.i.hi,
+                    .y = roomY + e->posY.i.hi,
+                    .size = e->entityId == 6 ? 14 : 10,
+                    .hue = WARM,
+                };
+                continue;
+            }
             // a hitbox as big as the screen is no flame: Hydro Storm
-            if (e->hitboxState && (e->attackElement & ELEMENT_FIRE) && w && h &&
-                w + h < 200 && (stage || !OnlyHot(e))) {
+            if (e->hitboxState && (fire || cold) && w && h && w + h < 200 &&
+                (stage || !OnlyHot(e))) {
                 src[n++] = (FireSource){
                     .x = roomX + e->posX.i.hi +
                          (e->facingLeft ? -e->hitboxOffX : e->hitboxOffX),
                     .y = roomY + e->posY.i.hi + e->hitboxOffY,
                     .size = MAX(sqrtf(w * h), 6),
                     // the Hellfire Beast's pillars are drawn white and blue
-                    .hue = e->attackElement & ELEMENT_HOLY ||
+                    .hue = !fire || e->attackElement & ELEMENT_HOLY ||
                                    (stage && g_StageId == STAGE_CAT &&
                                     e->entityId == 0x34)
                                ? BLUE
