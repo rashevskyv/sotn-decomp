@@ -304,4 +304,18 @@ static const FogDoor FOG_DOORS[] = {
     {1, 1, 34, 4, 828},
 };
 
+// The doors of FOG_DOORS whose 1-cell room is a save room: its red light shows
+// through their fog. All that touch a room of kind 1 (save) in
+// tools/castlemap/art/map_1.bin and map_2.bin.
+static const FogDoor FOG_SAVE_DOORS[] = {
+    {0, 0, 15, 4, 374}, {0, 1, 25, 4, 374}, {0, 1, 13, 4, 726},
+    {0, 1, 51, 4, 310}, {0, 1, 29, 4, 438}, {0, 0, 61, 4, 214},
+    {0, 1, 31, 4, 278}, {0, 0, 18, 4, 598}, {0, 1, 15, 4, 438},
+    {0, 1, 16, 4, 566}, {0, 0, 33, 4, 550}, //
+    {1, 0, 39, 4, 646}, {1, 1, 49, 4, 646}, {1, 0, 51, 4, 294},
+    {1, 0, 13, 4, 710}, {1, 0, 35, 4, 582}, {1, 1, 3, 4, 806},
+    {1, 0, 33, 4, 742}, {1, 0, 48, 4, 454}, {1, 0, 49, 4, 582},
+    {1, 1, 31, 4, 470},
+};
+
 #endif

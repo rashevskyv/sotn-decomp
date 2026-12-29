@@ -20,6 +20,9 @@
 
 #define FOG_GP0 0x13 // a NOP on the PS1 GPU
 #define STRIP_SLOT 2 // of Psyz_VideoSetPicture
+// rgb, and the strength of the red light of a save room behind a door: the
+// colour is the owner's, the strength a first guess (tune it in game)
+static const float SAVE_GLOW[4] = {.85f, .14f, .12f, .6f};
 
 enum { PART_STRIPS, PART_FOG, PART_DOORS };
 // texture units; unit 0 is psyz's
@@ -64,6 +67,7 @@ static u32 s_Since;      // g_Timer at the load
 
 // the doors of the loaded wide room
 static FogPath s_Doors[DOORS_MAX];
+static bool s_DoorSave[DOORS_MAX]; // the 1-cell room behind it is a save room
 static int s_DoorCount;
 static u8 s_Tiles[DOOR_CELLS * 256]; // its collision values, a byte per tile
 static int s_DoorW, s_DoorH;         // its size in tiles
@@ -75,6 +79,7 @@ static struct {
     const FogPath* path;
     int seed;
     int box[4]; // x0, y0, x1, y1 in draw coordinates
+    bool save;  // a save room is behind this door
     float puff[DOOR_PUFFS][4], shape[DOOR_PUFFS][4];
 } s_View[DOORS_MAX];
 static int s_Views;
@@ -90,12 +95,12 @@ static GLuint s_NoiseTex, s_BallsTex, s_GroundTex, s_CloudTex;
 static GLuint s_TilesTex, s_AtlasTex;
 static int s_CloudW, s_CloudH;
 static struct {
-    GLint time, cam, puff, shape, floor, seed, edge, in, stir, hero;
+    GLint time, cam, puff, shape, floor, seed, edge, in, stir, hero, glow;
 } s_DoorAt;
 static GLint s_DoorApplyRes;
 static struct {
     GLint time, cam, lr, room, puff, mask, shift, rows;
-    GLint lamp, col, soft, dark, trail, hero; // of the lit one
+    GLint lamp, col, soft, dark, trail, hero, spin; // of the lit one
 } s_CloudAt[2];
 static struct {
     GLint time, res, cam, lr, size;
@@ -162,6 +167,7 @@ static bool Setup(void) {
     s_DoorAt.in = glGetUniformLocation(s_Door, "uIn");
     s_DoorAt.stir = glGetUniformLocation(s_Door, "uStir");
     s_DoorAt.hero = glGetUniformLocation(s_Door, "uHero");
+    s_DoorAt.glow = glGetUniformLocation(s_Door, "uGlow");
     glUseProgram(s_DoorApply);
     Sampler(s_DoorApply, "uCloud", UNIT_CLOUD);
     Sampler(s_DoorApply, "uScene", UNIT_SCENE);
@@ -188,6 +194,7 @@ static bool Setup(void) {
         s_CloudAt[i].dark = glGetUniformLocation(p, "uDark");
         s_CloudAt[i].trail = glGetUniformLocation(p, "uTrail");
         s_CloudAt[i].hero = glGetUniformLocation(p, "uHero");
+        s_CloudAt[i].spin = glGetUniformLocation(p, "uSpin");
     }
     glUseProgram(s_Apply);
     Sampler(s_Apply, "uNoise", UNIT_NOISE);
@@ -351,6 +358,7 @@ static void Draw(const PsyzCanvasPass* pass, void* user) {
                     l->look.col[1] * gain, l->look.col[2] * gain);
         glUniform1f(s_CloudAt[lit].soft, l->lod);
         glUniform1f(s_CloudAt[lit].dark, l->look.dark);
+        glUniform1f(s_CloudAt[lit].spin, l->spin);
         glUniform4fv(s_CloudAt[lit].trail, HERO_TRAIL, lamp->trail[0]);
         glUniform3fv(s_CloudAt[lit].hero, 1, lamp->hero);
     }
@@ -451,6 +459,11 @@ static void DrawDoors(const PsyzCanvasPass* pass, void* user) {
             (float)(s_View[i].seed + (room->left * 7 + room->top) % 31));
         glUniform1f(s_DoorAt.edge, (float)path->edge);
         glUniform1f(s_DoorAt.in, (float)path->inw);
+        if (s_View[i].save) {
+            glUniform4fv(s_DoorAt.glow, 1, SAVE_GLOW);
+        } else {
+            glUniform4f(s_DoorAt.glow, 0, 0, 0, 0);
+        }
         glDrawArrays(GL_TRIANGLES, 0, 3);
     }
     glDisable(GL_BLEND);
@@ -495,6 +508,7 @@ static void DoorFog(Room* room) {
             continue;
         }
         s_View[s_Views].path = path;
+        s_View[s_Views].save = s_DoorSave[i];
         s_View[s_Views].seed = i + 1;
         s_Views++;
     }
@@ -655,6 +669,19 @@ static bool Ready(void) {
 
 bool RoomFog_Wanted(void) { return g_RoomFog && g_WideX > 0; }
 
+// the 1-cell room behind this door is a save room (FOG_SAVE_DOORS)
+static bool SaveDoor(const FogDoor* d) {
+    for (int i = 0; i < LEN(FOG_SAVE_DOORS); i++) {
+        const FogDoor* s = &FOG_SAVE_DOORS[i];
+
+        if (s->castle == d->castle && s->side == d->side && s->x == d->x &&
+            s->y == d->y) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // The doors of the loaded room, their tiles and the ways of their fog: all once
 // a load. Returns how many doors it has.
 static int Doors(void) {
@@ -684,6 +711,7 @@ static int Doors(void) {
 
         if (d->castle == castle && d->x == g_Tilemap.left + (d->side ? w : 0) &&
             row >= 0 && row + d->rows <= h * 16) {
+            s_DoorSave[n] = SaveDoor(d);
             door[n++] = d;
         }
     }

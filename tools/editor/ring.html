@@ -38,7 +38,7 @@ canvas { display:block; width:100%; height:100%; object-fit:contain; image-rende
 nav { display:grid; grid-template-columns:auto minmax(64px,1fr) auto; gap:10px; align-items:center; padding:10px; }
 .controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:0 10px 10px; }
 input[type=range] { width:100%; margin:0; appearance:none; height:18px; cursor:pointer;
-  background:linear-gradient(90deg,#8a7440 var(--loaded,100%),transparent var(--loaded,100%)) center/100% 6px no-repeat,linear-gradient(var(--line),var(--line)) center/100% 6px no-repeat; }
+  background:var(--loaded,linear-gradient(transparent,transparent)) center/100% 6px no-repeat,linear-gradient(var(--line),var(--line)) center/100% 6px no-repeat; }
 input[type=range]::-webkit-slider-thumb { appearance:none; width:14px; height:14px; border-radius:50%; background:var(--accent); }
 input[type=range]::-moz-range-thumb { width:14px; height:14px; border:0; border-radius:50%; background:var(--accent); }
 .metadata { margin:0; padding:12px 14px; white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.55 ui-monospace,monospace; }
@@ -125,7 +125,31 @@ function framePosition() {
   seek.max = total;
   seek.setAttribute("aria-valuetext", seek.value + " of " + total);
   position.value = seek.value + " / " + total;
-  seek.style.setProperty("--loaded", 100 * frameCount() / total + "%");
+  seek.style.setProperty("--loaded", loadedFill(active, total));
+}
+
+// Orange part of the seek bar: only the frames that are loaded. A ring is one
+// run from frame 0. A PNG folder can have gaps, so each run gets its own stop.
+function loadedFill(item, total) {
+  if (!item || !total) return "none";
+  const runs = [];
+  if (item.kind === "ring") {
+    const n = item.decoder?.frames.length ?? 0;
+    if (n) runs.push([0, n]);
+  } else {
+    item.blobs.forEach((blob, n) => {
+      if (!blob) return;
+      const last = runs.at(-1);
+      if (last && last[1] === n) last[1] = n + 1;
+      else runs.push([n, n + 1]);
+    });
+  }
+  let end = 0, stops = "";
+  for (const [a, b] of runs) {
+    stops += `transparent ${100 * end / total}% ${100 * a / total}%,#8a7440 ${100 * a / total}% ${100 * b / total}%,`;
+    end = b;
+  }
+  return `linear-gradient(90deg,${stops}transparent ${100 * end / total}% 100%)`;
 }
 
 // The debug values of one frame: a frames.json record or an old ring record.

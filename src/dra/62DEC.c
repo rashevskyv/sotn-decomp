@@ -149,6 +149,8 @@ static void func_80102EB8(void) {
         prim1->clut = PAL_UNK_1A1;
 #if TARGET == TARGET_PSP
         prim1->priority = 0x1FF;
+#elif defined(PLATFORM_PSYZ) // over the room's light, fog and vignette
+        prim1->priority = 0x1FF;
 #else
         prim1->priority = g_unkGraphicsStruct.g_zEntityCenter + 32;
 #endif
@@ -163,6 +165,8 @@ static void func_80102EB8(void) {
         prim2->tpage = 0x1F;
 #if TARGET == TARGET_PSP
         prim2->priority = 0x1FF;
+#elif defined(PLATFORM_PSYZ)
+        prim2->priority = 0x1FE;
 #else
         prim2->priority = g_unkGraphicsStruct.g_zEntityCenter + 31;
 #endif
@@ -174,6 +178,8 @@ static void func_80102EB8(void) {
     for (i = 0; i < 12; i++) {
         func_80107250(prim3, 255);
 #if TARGET == TARGET_PSP
+        prim3->priority = 0x1FF;
+#elif defined(PLATFORM_PSYZ)
         prim3->priority = 0x1FF;
 #else
         prim3->priority = g_unkGraphicsStruct.g_zEntityCenter + 32;

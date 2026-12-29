@@ -46,10 +46,9 @@ typedef struct {
 } Wire;
 
 typedef struct {
-    bool began, mine, flew;
+    bool began, mine;
     int shape, open, turn, y;
     int count; // faces offered since SaveLight_Begin
-    u32 flyAt;
     float fast; // 1: the glass picture is sharp, 0: too fast, one even colour
     int faces, wires;
     Face face[FACES];
@@ -63,7 +62,7 @@ typedef struct {
     Face face[FACES]; // far first
     Wire wire[WIRES];
     SaveLightLook look;
-    float lod;
+    float lod, spin;
 } Frame;
 
 typedef struct {
@@ -114,7 +113,8 @@ static struct {
 // false: no lamp; all is forgotten when the save room is left
 static bool Alive(void) {
     if (!RoomMusic_InSaveRoom()) {
-        s_Lamp = (Lamp){.fast = 1};
+        // shape, open: Lit(), while a room slide fades the light of the old room
+        s_Lamp = (Lamp){.shape = s_Lamp.shape, .open = s_Lamp.open, .fast = 1};
         s_Queued = false;
     }
     return s_Lamp.began;
@@ -146,16 +146,13 @@ void SaveLight_Show(void) {
 void SaveLight_Begin(int shape, int open, int turn, int y) {
     Lamp* l = &s_Lamp;
     const int speed = l->began ? (turn - l->turn) & 0xFFF : 0;
-    const float to = 1 - (speed - 16) / 96.f;
+    // 2: the coffin flies apart. No set comes after it, so it must end still
+    const float to = shape == 2 ? 1 : 1 - (speed - 16) / 96.f;
     const float fast = to < 0 ? 0 : to > 1 ? 1 : to;
 
     l->fast += fast - l->fast > .04f    ? .04f
                : fast - l->fast < -.04f ? -.04f
                                         : fast - l->fast;
-    if (shape == 2 && l->shape != 2) {
-        l->flew = true;
-        l->flyAt = g_GameTimer;
-    }
     l->began = true;
     l->mine = Mine();
     l->shape = shape;
@@ -267,18 +264,23 @@ bool SaveLight_Lamp(float* x, float* y) {
     return true;
 }
 
+// The light is the ball's: its alpha (SaveLight_Piece), none in the coffin. It
+// comes back with the ball after a save that did not happen
+static float Lit(void) {
+    switch (s_Lamp.shape) {
+    case 0:
+        return Clamp01((0x7F - s_Lamp.open) / 63.f * 2);
+    case 3:
+        return Clamp01((0x40 - s_Lamp.open) / 32.f);
+    }
+    return 0;
+}
+
 float SaveLight_Pulse(float flicker) {
     const int f = g_GameTimer & 127;
     const float e = f > 120 ? (f - 120) / 8.f : expf(-f / 16.f);
-    // a rewind sets g_GameTimer back
-    const int k = s_Lamp.flew ? (s32)(g_GameTimer - s_Lamp.flyAt) : -1;
-    float flash = 1;
 
-    if (k >= 0) {
-        flash +=
-            2.2f * (k < 6 ? k / 6.f : 1) * expf(-(k > 6 ? k - 6 : 0) / 38.f);
-    }
-    return (1 + flicker * (1.1f * e - .12f)) * flash;
+    return (1 + flicker * (1.1f * e - .12f)) * Lit();
 }
 
 // the two textures of the crystal out of the VRAM
@@ -610,6 +612,7 @@ void SaveLight_Add(OT_TYPE* ot, int buf, const SaveLightLook* look) {
     qsort(f->face, f->faces, sizeof(Face), FarFirst);
     f->look = *look;
     f->lod = Lod(s_Lamp.fast);
+    f->spin = 1 - s_Lamp.fast;
     s_Last = buf;
     s_Queued = true;
     s_QueuedAt = g_Timer;
@@ -731,6 +734,7 @@ bool SaveLight_Fog(SaveLightFog* out) {
     out->y = (float)s_MidY;
     out->cube = s_Gl > 0 ? s_CubeTex : 0;
     out->lod = s_Frame[s_Last].lod;
+    out->spin = s_Frame[s_Last].spin;
     out->look = s_Frame[s_Last].look;
     return true;
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The crystal of the save rooms as a lamp: a light inside a ball of stained
-// glass. The light goes through the glass onto the walls, an opaque coffin
-// closes round it, and it flashes when the coffin flies apart (save_light.c).
+// glass. The light goes through the glass onto the walls. It goes out
+// with the ball: nothing is inside the coffin.
 // The mock-up: research/web/lighting (index.html). Needs game.h before it.
 #ifndef SAVE_LIGHT_H
 #define SAVE_LIGHT_H
@@ -38,7 +38,7 @@ typedef struct {
 
 // true while a save room has its lamp; where it is, in room px
 bool SaveLight_Lamp(float* x, float* y);
-// the heartbeat and the flash. flicker: 0..1
+// the heartbeat; 0: the ball is gone. flicker: 0..1
 float SaveLight_Pulse(float flicker);
 // queues the ball or the coffin of this frame, behind and before Alucard;
 // buf: 0 or 1, the frame buffer; left, top: the room's scroll
@@ -54,6 +54,7 @@ typedef struct {
     float x, y;    // draw coordinates
     unsigned cube; // 0: no glass picture yet
     float lod;
+    float spin; // 0: still .. 1: turning fast; the fog is sucked in while it turns
     SaveLightLook look;
 } SaveLightFog;
 // false: no lamp in this frame
