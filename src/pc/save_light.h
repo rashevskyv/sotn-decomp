@@ -6,17 +6,7 @@
 #ifndef SAVE_LIGHT_H
 #define SAVE_LIGHT_H
 
-#include <math.h>
 #include <stdbool.h>
-
-// of 4096: what the ball turns in a game frame while it waits (62DEC.c)
-#define SAVE_LIGHT_IDLE_TURN 6
-// the heartbeat's envelope, without the ball: 1 at a beat, then down
-static inline float SaveLight_Throb(unsigned timer) {
-    const int f = timer & 127;
-
-    return f > 120 ? (f - 120) / 8.f : expf(-f / 16.f);
-}
 
 // --- the game, src/dra/62DEC.c: what it would draw ---
 // a new set of faces. shape, open: arg0, arg2 of func_80104790; turn: its

@@ -277,7 +277,8 @@ static float Lit(void) {
 }
 
 float SaveLight_Pulse(float flicker) {
-    const float e = SaveLight_Throb(g_GameTimer);
+    const int f = g_GameTimer & 127;
+    const float e = f > 120 ? (f - 120) / 8.f : expf(-f / 16.f);
 
     return (1 + flicker * (1.1f * e - .12f)) * Lit();
 }

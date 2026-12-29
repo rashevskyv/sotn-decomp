@@ -6,6 +6,7 @@
 #include <SDL3/SDL.h>
 #include <psyz/gpu.h>
 #include <psyz/video.h>
+#include <math.h>
 #include <stdio.h>
 #ifdef _WIN32
 #include <glad/glad.h>
@@ -458,18 +459,18 @@ static void DrawDoors(const PsyzCanvasPass* pass, void* user) {
         glUniform1f(s_DoorAt.edge, (float)path->edge);
         glUniform1f(s_DoorAt.in, (float)path->inw);
         if (s_View[i].save) {
-            // the crystal's clock: its idle turn and its heartbeat
-            const u32 turn = g_GameTimer * SAVE_LIGHT_IDLE_TURN & 0xFFF;
+            // a far fire: slow sines of unrelated periods, each a whole number
+            // of turns in 65536 frames, so no jump where the timer wraps
+            const float t =
+                (float)(g_GameTimer & 0xFFFF) * (6.2831853f / 65536);
+            const float flicker = 1 + .16f * sinf(t * 263) +
+                                  .1f * sinf(t * 617) + .06f * sinf(t * 1409);
 
-            // px of the crystal over the doorway's floor: the inverted
-            // castle has it lower (62DEC.c, D_801379B8)
-            const float high = g_StageId & STAGE_INVERTEDCASTLE_FLAG ? 4 : 20;
-
-            glUniform4f(s_DoorAt.glow, (float)(turn * (6.283185307 / 4096)),
-                        SaveLight_Throb(g_GameTimer), (float)s_View[i].save,
-                        high);
+            // the green drifts it between red and orange
+            glUniform3f(s_DoorAt.glow, flicker, .25f + .09f * sinf(t * 97),
+                        (float)s_View[i].save);
         } else {
-            glUniform4f(s_DoorAt.glow, 0, 0, 0, 0);
+            glUniform3f(s_DoorAt.glow, 0, 0, 0);
         }
         glDrawArrays(GL_TRIANGLES, 0, 3);
     }
