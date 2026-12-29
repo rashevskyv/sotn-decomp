@@ -155,7 +155,7 @@ func stfsBanks(path string, add func(name, from string, read func() ([]byte, err
 		}
 		return data[:size], nil
 	}
-	// 64 table blocks hold 4096 names, the game has 37
+	// the game has 37 table blocks of 64 names
 	tableBlocks := min(int(binary.LittleEndian.Uint16(vd[3:])), 64)
 	if tableBlocks == 0 {
 		return errors.New("bad file table in the package")
