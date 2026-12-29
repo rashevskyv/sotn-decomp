@@ -167,10 +167,10 @@ static bool EnhancedFileExists(const char* stem) {
     return false;
 }
 
-// music_source alternative: music/hd/<ID>.flac (the Harmony of Despair arrangements,
-// made by the Data Maker, loops in music/hd/loops.txt) plays in place of
-// <ID>; the other tracks play as enhanced. Of the Saturn tracks only those
-// with an hdTitle (SD25, Vampire Killer)
+// music_source alternative: music/hd/<ID>.flac (the Harmony of Despair
+// arrangements, made by the Data Maker, loops in music/hd/loops.txt) plays in
+// place of <ID>; the other tracks play as enhanced. Of the Saturn tracks only
+// those with an hdTitle (SD25, Vampire Killer)
 static const SaturnTrackFile* SaturnStem(const char* stem) {
     for (int i = 0; i < LEN(saturnTracks); i++) {
         if (!strcmp(saturnTracks[i].stem, stem)) {
