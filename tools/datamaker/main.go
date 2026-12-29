@@ -30,6 +30,7 @@ func main() {
 	ps1Path := flag.String("ps1", "", "PlayStation 1 USA disc image (any accepted format, see below)")
 	saturnPath := flag.String("saturn", "", "Optional Sega Saturn JP disc image (any accepted format)")
 	pspPath := flag.String("psp", "", "Optional PSP Dracula X Chronicles disc image (.iso, .cso, .zso, .chd or an archive)")
+	hodPath := flag.String("hod", "", hodArgHelp)
 	voiceManifests := flag.String("voice-manifests", "", "Optional folder (or .json file) with your own manifest_voice_jp.json / manifest_voice_pspen.json (default: the built-in voice lists)")
 	voiceJP := flag.String("voice-jp", "", "Optional path to manifest_voice_jp.json")
 	voicePSP := flag.String("voice-psp", "", "Optional path to manifest_voice_pspen.json")
@@ -83,10 +84,26 @@ func main() {
 
 	if runtime.GOOS != "windows" && len(os.Args) == 1 {
 		fmt.Printf("sotn-datamaker for sotn-native %s (run with -h for flags)\n", PortVersion)
-		if !askPaths(ps1Path, saturnPath, pspPath, voiceManifests, hdFlag, targetStr, outDir, ftpAddr, ftpUser, ftpPass) {
+		if !askPaths(ps1Path, saturnPath, pspPath, hodPath, voiceManifests, hdFlag, targetStr, outDir, ftpAddr, ftpUser, ftpPass) {
 			flag.Usage()
 			os.Exit(2)
 		}
+	}
+
+	// --hod alone adds the music to an existing game folder
+	if strings.TrimSpace(*ps1Path) == "" && *hodPath != "" && *outDir != "" && *ftpAddr == "" {
+		mode, err := ParseTarget(*targetStr)
+		if err == nil {
+			var outBase string
+			if outBase, err = ResolveOutputBase(*outDir, mode); err == nil {
+				_, err = ExtractHoD(*hodPath, outBase, "", func(s string) { fmt.Println(" ", s) })
+			}
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			os.Exit(1)
+		}
+		return
 	}
 
 	if strings.TrimSpace(*ps1Path) == "" {
@@ -256,6 +273,15 @@ func main() {
 		})
 	}
 
+	if strings.TrimSpace(*hodPath) != "" {
+		steps = append(steps, func() error {
+			if _, err := ExtractHoD(*hodPath, report.OutputBase, "", func(s string) { fmt.Println(" ", s) }); err != nil {
+				fmt.Fprintln(os.Stderr, "Warning: Harmony of Despair music was not added:", err)
+			}
+			return nil
+		})
+	}
+
 	if pspInfo != nil {
 		steps = append(steps, func() error {
 			ffmpegExe := FindHelperBinary("ffmpeg")
@@ -376,7 +402,7 @@ func exit(code int) {
 
 // askPaths asks for the inputs step by step (Linux/macOS with no flags).
 // It returns false when stdin ends before the PS1 path is given.
-func askPaths(ps1, saturn, psp, manifests, hd, target, out, ftpAddr, ftpUser, ftpPass *string) bool {
+func askPaths(ps1, saturn, psp, hod, manifests, hd, target, out, ftpAddr, ftpUser, ftpPass *string) bool {
 	in := bufio.NewReader(os.Stdin)
 	ask := func(prompt string) (string, bool) {
 		fmt.Print(prompt)
@@ -402,6 +428,7 @@ func askPaths(ps1, saturn, psp, manifests, hd, target, out, ftpAddr, ftpUser, ft
 	if *psp != "" {
 		*manifests, _ = ask("   Your own voice manifests (.json or folder) [Enter = built-in]: ")
 	}
+	*hod, _ = ask("   Castlevania: Harmony of Despair (Xbox 360) folder, for its music [Enter = skip]: ")
 	for {
 		h, _ := ask("   HD pictures to download: en, uk, es (comma list) or none [en]: ")
 		if h == "" {

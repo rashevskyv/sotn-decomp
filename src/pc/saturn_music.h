@@ -49,6 +49,8 @@ typedef struct {
 // "Saturn" or the file format; *title is a Saturn title or NULL.
 int Music_Now(const char** source, const char** title);
 bool Music_EnhancedAvailable(const char* stem);
+// the next music_source value of the menu: 0 original, 1 enhanced, 2 hd
+int Music_NextSource(int source, int dir);
 EnhancedPreview Music_OpenEnhancedPreview(const char* stem, int id);
 void Music_CloseEnhancedPreview(EnhancedPreview* preview);
 void Music_JoinEnhancedPreview(EnhancedPreview* preview);

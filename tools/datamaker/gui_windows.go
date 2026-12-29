@@ -99,6 +99,9 @@ const (
 	idcLogEdit    = 117
 	idcHDCheck    = 118 // 118..120, in the order of hdLangs
 	idcFTPEdit    = 122
+	idcHODEdit    = 123
+	idcHODBrowse  = 124
+	idcHODClear   = 125
 )
 
 type point struct{ X, Y int32 }
@@ -221,6 +224,7 @@ type guiApp struct {
 	ps1Edit    uintptr
 	satEdit    uintptr
 	pspEdit    uintptr
+	hodEdit    uintptr
 	hdBoxes    []uintptr // in the order of hdLangs
 	radSwitch  uintptr
 	radWindows uintptr
@@ -427,6 +431,7 @@ func (a *guiApp) startWork() {
 	ps1 := strings.TrimSpace(getControlText(a.ps1Edit))
 	saturn := strings.TrimSpace(getControlText(a.satEdit))
 	psp := strings.TrimSpace(getControlText(a.pspEdit))
+	hod := strings.TrimSpace(getControlText(a.hodEdit))
 	var hd []string
 	for i, box := range a.hdBoxes {
 		if r, _, _ := pSendMessageW.Call(box, bmGetCheck, 0, 0); r == bstChecked {
@@ -639,6 +644,16 @@ func (a *guiApp) startWork() {
 			})
 		}
 
+		if hod != "" {
+			steps = append(steps, func() error {
+				setControlText(a.statusLbl, "Adding the Harmony of Despair music...")
+				if _, err := ExtractHoD(hod, report.OutputBase, "", a.appendLog); err != nil {
+					a.appendLog("WARNING: Harmony of Despair music was not added: " + err.Error())
+				}
+				return nil
+			})
+		}
+
 		if hasVoices {
 			steps = append(steps, func() error {
 				ffmpegExe := FindHelperBinary("ffmpeg")
@@ -822,6 +837,10 @@ func (a *guiApp) wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintp
 				[]string{"PSP images", "*.iso;*.cso;*.zso;*.chd;*.ecm;*.zip;*.7z;*.rar", "All files (*.*)", "*.*"}, a.pspEdit)
 		case idcPSPClear:
 			setControlText(a.pspEdit, "")
+		case idcHODBrowse:
+			a.browseFolderFor(a.hodEdit, "Select your Castlevania: Harmony of Despair folder (Xbox 360 game and DLC packages):", nil)
+		case idcHODClear:
+			setControlText(a.hodEdit, "")
 		case idcOutBrowse:
 			a.browseFolder()
 		case idcRadSwitch, idcRadWindows:
@@ -920,6 +939,13 @@ func (a *guiApp) buildControls() {
 	pspClr := a.createCtrl("BUTTON", "Clear", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 568, y, 68, 24, idcPSPClear)
 	y += 28
 
+	a.createCtrl("STATIC", "Castlevania: Harmony of Despair (Xbox 360) folder [Optional - its SOTN music]:", wsChild|wsVisible, 0, 16, y, 620, 18, 0)
+	y += 20
+	a.hodEdit = a.createCtrl("EDIT", "", wsChild|wsVisible|wsTabStop|esAutoHScroll, wsExClientEdge, 16, y, 452, 24, idcHODEdit)
+	hodBtn := a.createCtrl("BUTTON", "Browse...", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 476, y, 86, 24, idcHODBrowse)
+	hodClr := a.createCtrl("BUTTON", "Clear", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 568, y, 68, 24, idcHODClear)
+	y += 28
+
 	a.createCtrl("STATIC", "HD pictures (download):", wsChild|wsVisible, 0, 16, y+1, 160, 18, 0)
 	a.hdBoxes = nil
 	for i, name := range []string{"English", "Українська", "Español"} {
@@ -973,6 +999,7 @@ func (a *guiApp) buildControls() {
 		a.ps1Edit, ps1Btn,
 		a.satEdit, satBtn, satClr,
 		a.pspEdit, pspBtn, pspClr,
+		a.hodEdit, hodBtn, hodClr,
 		a.hdBoxes[0], a.hdBoxes[1], a.hdBoxes[2],
 		a.radSwitch, a.radWindows,
 		a.outEdit, outBtn, a.ftpEdit, a.startBtn,
@@ -1019,7 +1046,7 @@ func runGUI() error {
 		uintptr(unsafe.Pointer(className)),
 		uintptr(unsafe.Pointer(title)),
 		uintptr(style),
-		0x80000000, 0x80000000, 668, 668,
+		0x80000000, 0x80000000, 668, 716,
 		0, 0, hInst, 0,
 	)
 	if hwnd == 0 {

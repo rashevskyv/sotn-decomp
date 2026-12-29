@@ -682,7 +682,7 @@ void PortIni_Load(const char* path) {
         stderr, "[voice] settings: voice %s\n", g_VoiceSetNames[g_VoiceSet]);
     fprintf(stderr,
             "[music] settings: music_source %s, %d files, %d loops.txt lines\n",
-            g_MusicFiles ? "enhanced" : "original", MusicFiles_Count(),
+            music_names[g_MusicFiles], MusicFiles_Count(),
             MusicFiles_LoopLines());
     fprintf(stderr, "[lang] settings: language %s\n",
             language_names[g_LangNext]);

@@ -1152,7 +1152,7 @@ bool Music_Playing(void);
 const char* Music_NowFile(s32* id);
 // Replacement files exist (the MUSIC switch of the port menu is live).
 bool Music_FilesAvailable(void);
-extern int g_MusicFiles; // 0 original (disc XA), 1 enhanced (music/<ID> files)
+extern int g_MusicFiles; // 0 original (disc XA), 1 enhanced (music/<ID> files), 2 hd
 // the menu switched the source: 1 once, the track plays again
 void Music_Switched(void);
 int Music_TakeSwitch(void);

@@ -28,16 +28,16 @@ sotn-native Data Maker - Third-Party Software & License Notices
      --enable-small
      --enable-protocol=file
      --enable-demuxer=wav
-     --enable-decoder=atrac3p,atrac3,pcm_s16le
+     --enable-decoder=atrac3p,atrac3,pcm_s16le,xma2
      --enable-filter=aresample,volume,aformat
-     --enable-encoder=pcm_s16le
-     --enable-muxer=pcm_s16le
+     --enable-encoder=pcm_s16le,flac
+     --enable-muxer=pcm_s16le,flac
    Linux archive (ffmpeg without .exe), exact configure flags:
      --arch=x86_64
      --enable-static --disable-shared
      --extra-ldflags="-static-libgcc"
      and the same flags as above from --disable-everything to
-     --enable-muxer=pcm_s16le. It links the system glibc dynamically
+     --enable-muxer=pcm_s16le,flac. It links the system glibc dynamically
      (glibc is not shipped in the archive).
 
 3. saturn-sfx.exe (tools/saturn/sound-player) & Ymir core

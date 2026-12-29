@@ -74,6 +74,7 @@ typedef struct {
     short* pcm;
     SaturnStream* saturn;
     bool enhanced;
+    int files; // g_MusicFiles at the open
     const char* source; // "Saturn" or the file format, for the overlay
     size_t ready, frames;// decoded frames (under the audio lock), allocated
     size_t length;       // of the whole file: frames may end at the loop
@@ -164,8 +165,39 @@ static bool EnhancedFileExists(const char* stem) {
     return false;
 }
 
+// music_source hd: music/hd/<ID>.flac (the Harmony of Despair arrangements,
+// made by the Data Maker, loops in music/hd/loops.txt) plays in place of
+// <ID>; the other tracks play as enhanced
+static const char* HodStem(const char* stem, char hod[8]) {
+    snprintf(hod, 8, "hd/%s", stem);
+    return g_MusicFiles == 2 && EnhancedFileExists(hod) ? hod : stem;
+}
+
+static bool HodAvailable(void) {
+    static const char* const stems[] = {
+        "hd/301", "hd/30F", "hd/311", "hd/31D", "hd/31F", "hd/334"};
+    static int have = -1;
+    for (int i = 0; have < 0 && i < LEN(stems); i++) {
+        if (EnhancedFileExists(stems[i])) {
+            have = 1;
+        }
+    }
+    if (have < 0) {
+        have = 0;
+    }
+    return have;
+}
+
+int Music_NextSource(int source, int dir) {
+    do {
+        source = (source + (dir < 0 ? 2 : 1)) % 3;
+    } while (source == 2 && !HodAvailable());
+    return source;
+}
+
 bool Music_EnhancedAvailable(const char* stem) {
-    return g_MusicFiles && EnhancedFileExists(stem);
+    char hod[8];
+    return g_MusicFiles && EnhancedFileExists(HodStem(stem, hod));
 }
 
 // A thread reads what a Saturn track start needs, so that the start touches no
@@ -667,7 +699,8 @@ static Track* OpenEnhancedFile(
     }
     t->frames = t->length = frames;
     t->level = 256;
-    Loops(t, "music/loops.txt");
+    Loops(t, strncmp(path, "music/hd/", 9) ? "music/loops.txt"
+                                              : "music/hd/loops.txt");
     if (t->start >= t->frames) {
         t->start = 0;
     }
@@ -768,9 +801,11 @@ static Track* Open(s32 id) {
         memset(t, 0, sizeof(*t));
         return NULL;
     }
-    char stem[8];
+    char stem[8], hod[8];
     snprintf(stem, sizeof(stem), "%03X", id);
-    return OpenEnhanced(t, stem, true);
+    const char* use = HodStem(stem, hod);
+    // the arrangements have their own loops, not the PS1 ones
+    return OpenEnhanced(t, use, use == stem);
 }
 
 // The librarian theme takes the place of a sequence, so the game's XA
@@ -861,6 +896,7 @@ void Music_DuckLibrarian(bool voice, int master) {
 
 EnhancedPreview Music_OpenEnhancedPreview(const char* stem, int id) {
     EnhancedPreview preview = {0};
+    char hod[8];
     if (!Music_EnhancedAvailable(stem)) {
         return preview;
     }
@@ -869,7 +905,7 @@ EnhancedPreview Music_OpenEnhancedPreview(const char* stem, int id) {
         return preview;
     }
     track->id = id;
-    if (!OpenEnhanced(track, stem, false)) {
+    if (!OpenEnhanced(track, HodStem(stem, hod), false)) {
         free(track);
         return preview;
     }
@@ -918,12 +954,13 @@ s32 Music_Start(s32 id, s32 mode) {
     bool enhanced = !saturn || SaturnHasEnhanced(saturn);
     for (i = 0; i < N_TRACKS && !t; i++) {
         if (&tracks[i] != s_LibrarianTrack && tracks[i].id == id &&
-            tracks[i].enhanced == enhanced) {
+            tracks[i].enhanced == enhanced &&
+            (saturn || tracks[i].files == g_MusicFiles)) {
             t = &tracks[i];
         }
     }
-    if (!t) {
-        t = Open(id);
+    if (!t && (t = Open(id))) {
+        t->files = g_MusicFiles;
     }
     if (!t) {
         if (SaturnTrack(id)) {
@@ -972,7 +1009,7 @@ bool Music_FilesAvailable(void) {
         }
     }
     if (have < 0) {
-        have = 0;
+        have = HodAvailable();
     }
     return have;
 }

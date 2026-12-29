@@ -187,6 +187,7 @@ func mcpTools() []obj {
 			"ps1":    str("PlayStation USA disc image or archive (absolute path)"),
 			"saturn": str("Sega Saturn Japan disc image or archive (absolute path), optional"),
 			"psp":    str("PSP The Dracula X Chronicles image or archive (absolute path), optional"),
+			"hod":    str(hodArgHelp + " (absolute path), optional"),
 		}
 		for k, v := range extra {
 			p[k] = v
@@ -223,12 +224,15 @@ func mcpTools() []obj {
 	}
 }
 
+const hodArgHelp = "Folder of your Castlevania: Harmony of Despair (Xbox 360) game and DLC packages: adds its SOTN arrangements to music/hd"
+
 const hdArgHelp = "HD picture packs to download from the project's repository: a comma list of en, uk, es, or none (default en)"
 
 type mcpArgs struct {
 	PS1, Saturn, PSP, Out, Target, Folder, Platform, Address, User, Password, Root string
 	VoiceManifests                                                                 string `json:"voice_manifests"`
 	HD                                                                             string
+	HoD                                                                            string
 	Subfolders                                                                     bool
 	IdentifyAll                                                                    bool `json:"identify_all"`
 	AllowWithoutSaturn                                                             bool `json:"allow_without_saturn"`
@@ -241,7 +245,7 @@ func (s *mcpServer) call(ctx context.Context, name string, raw json.RawMessage, 
 			return nil, fmt.Errorf("bad arguments: %w", err)
 		}
 	}
-	for label, p := range map[string]string{"ps1": a.PS1, "saturn": a.Saturn, "psp": a.PSP, "out": a.Out, "folder": a.Folder, "voice_manifests": a.VoiceManifests} {
+	for label, p := range map[string]string{"ps1": a.PS1, "saturn": a.Saturn, "psp": a.PSP, "out": a.Out, "hod": a.HoD, "folder": a.Folder, "voice_manifests": a.VoiceManifests} {
 		if p != "" && !filepath.IsAbs(p) {
 			return nil, fmt.Errorf("%q must be an absolute path, got %q", label, p)
 		}
@@ -311,7 +315,7 @@ func (s *mcpServer) call(ctx context.Context, name string, raw json.RawMessage, 
 
 func optionalDiscArgs(a mcpArgs) []string {
 	var args []string
-	for _, o := range [][2]string{{"--saturn", a.Saturn}, {"--psp", a.PSP}, {"--voice-manifests", a.VoiceManifests}, {"--hd", a.HD}} {
+	for _, o := range [][2]string{{"--saturn", a.Saturn}, {"--psp", a.PSP}, {"--voice-manifests", a.VoiceManifests}, {"--hd", a.HD}, {"--hod", a.HoD}} {
 		if o[1] != "" {
 			args = append(args, o[0], o[1])
 		}
