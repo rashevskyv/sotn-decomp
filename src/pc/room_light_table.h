@@ -24,6 +24,7 @@ static const LightSource s_LightSources[] = {
     {0x06, 0, LIGHT_LAMP, 5, 6, {1.000f, 0.579f, 0.251f}}, // anim_background_flame; flag: kind and flame
     {0x06, 1, LIGHT_TORCH, 0, -8, {1.000f, 0.640f, 0.210f}}, // anim_wall_sconce; flame row from bake.py
     {0x07, 0, LIGHT_CANDLE, 0, -7, {0.998f, 0.882f, 1.000f}}, // anim_1, common candle
+    {0x07, 3, LIGHT_BRAZIER, -1, -35, {1.000f, 0.689f, 0.221f}}, // Saturn shaft goblet brazier
     {0x09, 0, LIGHT_CANDLE, 0, -7, {0.998f, 0.882f, 1.000f}}, // common candle (D_us_80180DDC)
     {0x09, 5, LIGHT_BRAZIER, 0, -2, {1.000f, 0.636f, 0.247f}}, // brazier (D_us_80180E08)
     {0x09, 6, LIGHT_TRIPLE, 0, -5, {1.000f, 0.548f, 0.269f}}, // candelabra wall (D_us_80180E14); flag: flame
@@ -75,6 +76,13 @@ static const LightSource s_LightSources[] = {
     {0x2D, 5, LIGHT_BRAZIER, -1, 1, {1.000f, 0.636f, 0.247f}}, // anim6, as drawn
     {0x2D, 6, LIGHT_TRIPLE, -1, 5, {1.000f, 0.548f, 0.269f}}, // anim7, as drawn; flag: flame
     {0x41, 0, LIGHT_CANDLE, 0, -7, {0.998f, 0.882f, 1.000f}}, // anim_1, common candle
+    {0x4C, 0, LIGHT_TORCH, -1, -18, {1.000f, 0.689f, 0.221f}}, // ram head sconce
+    {0x4C, 1, LIGHT_TORCH, -1, -18, {1.000f, 0.689f, 0.221f}}, // ram head sconce
+    {0x4D, 0, LIGHT_TORCH, -1, -18, {1.000f, 0.689f, 0.221f}}, // ram head sconce
+    {0x4D, 1, LIGHT_BRAZIER, -1, -35, {1.000f, 0.689f, 0.221f}}, // goblet brazier
+    {0x6C, 0, LIGHT_TORCH, 0, 17, {1.000f, 0.689f, 0.221f}}, // ram head sconce, hanging
+    {0x6D, 0, LIGHT_TORCH, 0, 17, {1.000f, 0.689f, 0.221f}}, // ram head sconce, hanging
+    {0x6D, 1, LIGHT_BRAZIER, 0, 34, {1.000f, 0.689f, 0.221f}}, // goblet brazier, hanging
 };
 
 // Rooms with a light: stage, map cell left and top (g_Tilemap.left/top & 63)
@@ -338,6 +346,17 @@ static const LightRoom s_LightRooms[] = {
     {0x0B, 30, 5},
     {0x0B, 38, 8},
     {0x17, 32, 26},
+    {0x4C, 4, 44},
+    {0x4C, 13, 44},
+    {0x4C, 17, 44},
+    {0x4D, 33, 34},
+    {0x4D, 28, 36},
+    {0x6C, 51, 18},
+    {0x6C, 47, 19},
+    {0x6C, 43, 19},
+    {0x6D, 28, 27},
+    {0x6D, 31, 27},
+    {0x07, 2, 41},
 };
 
 #endif

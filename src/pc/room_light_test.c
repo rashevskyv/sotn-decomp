@@ -166,6 +166,18 @@ static int Depth(void) {
     static const unsigned char full[5] = {1, 1, 1, 1, 1};
     Light_Depth(full, fg, bg, 1, 5, 1, o);
     CHECK(!memcmp(o, "\xff\x40\xff\x40\x00", 5));
+
+    // a Saturn plane: tile 1 is Saturn px 20..40, the cells 2, 3 and 4; a
+    // game px plane has cells 2 and 3 there
+    static const unsigned char visible[2] = {0, 1};
+    static const unsigned short map[2 * 8] = {0, 0, 0, 0, 1, 0, 0, 0,
+                                              0, 0, 0, 0, 0, 0, 0, 0};
+    CHECK(Light_Cells(map, 8, 2, visible, 2, 0, 0, 0) == 0);
+    CHECK(Light_Cells(map, 8, 2, visible, 2, 0, 1, 0) == 1);
+    CHECK(Light_Cells(map, 8, 2, visible, 2, 1, 1, 0) == 0);
+    CHECK(Light_Cells(map, 8, 2, visible, 2, 1, 2, 0) == 1);
+    CHECK(Light_Cells(map, 8, 2, visible, 2, 0, 9, 0) == 0); // past the plane
+    CHECK(Light_Cells(map, 8, 2, visible, 1, 0, 1, 0) == 0); // no such char
     return 0;
 }
 

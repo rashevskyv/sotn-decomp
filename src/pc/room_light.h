@@ -261,6 +261,28 @@ static inline void Light_Depth(
     }
 }
 
+// A plane of a Saturn stage (8 px cells) under the 16 px tile x, y of the
+// room: 0 no picture there, 1 in a part of it, 2 in all of it. narrow: the
+// plane is in game px, else 320 px of it show where 256 game px do. A cell
+// belongs to the tile its centre is in. visible: one byte a character, chars
+// of them; a map cell above that draws nothing.
+static inline int Light_Cells(
+    const unsigned short* map, int w, int h, const unsigned char* visible,
+    int chars, int narrow, int x, int y) {
+    const int px = narrow ? 16 : 20;
+    const int from = (x * px + 3) / 8, to = (x * px + px + 3) / 8;
+    int n = 0, all = 0;
+
+    for (int cy = y * 2; cy < y * 2 + 2; cy++) {
+        for (int cx = from; cx < to; cx++, all++) {
+            const int c = cx < w && cy < h ? map[cy * w + cx] & 0xFFF : chars;
+
+            n += c < chars && visible[c];
+        }
+    }
+    return !n ? 0 : n < all ? 1 : 2;
+}
+
 // visibility() of the mock-up for one flame at room px fx, fy: 80 x 80 cells of
 // 4 px, exp(-(px of stone on the way - 4) / 14); stone: one byte a tile.
 // ponytail: one walk to each border cell instead of one to each cell; a cell

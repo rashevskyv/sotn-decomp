@@ -7,14 +7,15 @@
 Every (stage, breakable type) placed in a layout must be in LIGHTS or NOT_LIGHTS, or the run fails.
 OPEN lists placed types that are not judged yet: they give no light, and the run prints them.
 Entity id 1 is E_BREAKABLE in every stage (decision D3); the id is also written 0x01 in some layouts.
-Stage ids come from include/game.h. Sprites were checked on contact sheets (lamps/final_*.png), not here.
+Stage ids come from include/game.h (Saturn ones: src/pc/pc.h). Sprites were checked on contact sheets
+(lamps/final_*.png), not here.
 """
 import glob, json, os, re, sys
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT = os.path.join(REPO, "src", "pc", "room_light_table.h")
 BREAKABLE = ("E_BREAKABLE", "0x01")
-# the debug stage (mad), the stage left out (st0), and the Saturn stages
+# the debug stage (mad), the stage left out (st0), and the Saturn stages (SATURN below)
 SKIP = ("mad", "st0", "stage15", "stage16", "rstage15", "rstage16")
 
 # (stage, type): (kind, dx, dy, colour, anim). dx, dy: flame from the entity position, as the sprite is
@@ -114,6 +115,29 @@ NOT_LIGHTS = {
 # placed types not judged yet; they give no light until judged
 OPEN = {}
 
+# The Saturn breakables. Their layouts come from the Saturn disc (only build/ has them, not tracked), so the
+# types and the lit rooms are listed here and compared with every build that is there. Flames: the mean of
+# the fire pixels of the converted frames (the inverted stages draw them hanging, flame down). "np3" is the
+# Saturn shaft of NP3 room 1 (stitch.rs, np3_candle.py); the rest of np3 is in LIGHTS above.
+# the colour by bake.py: (mean of the flame texels + its WARM) / 2, to max 1
+FIRE = (1.0, 0.689, 0.221)
+SCONCE = "ram head sconce"
+# stage folder -> (stage id name, {type: light, None: no flame}, [lit rooms (left, top)])
+SATURN = {
+    "stage15": ("STAGE_ID_SATURN_15", {0: ("TORCH", -1, -18, FIRE, SCONCE), 1: ("TORCH", -1, -18, FIRE, SCONCE)},
+                [(4, 44), (13, 44), (17, 44)]),
+    "stage16": ("STAGE_ID_SATURN_16", {0: ("TORCH", -1, -18, FIRE, SCONCE),
+                                       1: ("BRAZIER", -1, -35, FIRE, "goblet brazier"), 2: None},
+                [(33, 34), (28, 36)]),
+    "rstage15": ("STAGE_ID_REVERSE_SATURN_15", {0: ("TORCH", 0, 17, FIRE, SCONCE + ", hanging")},
+                 [(51, 18), (47, 19), (43, 19)]),
+    "rstage16": ("STAGE_ID_REVERSE_SATURN_16", {0: ("TORCH", 0, 17, FIRE, SCONCE + ", hanging"),
+                                                1: ("BRAZIER", 0, 34, FIRE, "goblet brazier, hanging"), 2: None},
+                 [(28, 27), (31, 27)]),
+    "np3": ("STAGE_NP3", {3: ("BRAZIER", -1, -35, FIRE, "Saturn shaft goblet brazier")}, [(2, 41)]),
+}
+PC_H = os.path.join(REPO, "src", "pc", "pc.h")
+
 # g_StageId: stage folder -> include/game.h name (STAGE_<NAME>), read from the header
 GAME_H = os.path.join(REPO, "include", "game.h")
 
@@ -174,6 +198,49 @@ def rooms(rooms_path, lay_path):
         yield r, [(e["x"], e["y"], e["params"] >> 12) for e in ents if str(e["id"]) in BREAKABLE and e["x"] >= 0]
 
 
+def saturn_id(name):
+    """The value of a STAGE_ID_* of src/pc/pc.h."""
+    m = re.search(r"\b%s\s*=?\s+(0x[0-9a-fA-F]+|\d+)" % name, open(PC_H, encoding="utf-8").read())
+    if not m:
+        raise SystemExit("no %s in src/pc/pc.h" % name)
+    return int(m.group(1), 0)
+
+
+def saturn_placed(path):
+    """{(left, top): set of breakable types} of a build's saturn_stage_data.h."""
+    text = open(path, encoding="utf-8").read()
+    layouts = {int(n): [[int(v, 0) for v in r.split(",")] for r in re.findall(r"\{([^{}]*)\}", body)]
+               for n, body in re.findall(r"s_SaturnStageLayout(\d+)\[\]\s*=\s*\{(.*?)\n\};", text, re.S)}
+    table = re.search(r"s_SaturnStageRooms\[\] = \{(.*?)\n\};", text, re.S).group(1)
+    placed = {}
+    for r in re.findall(r"\{\s*(\d+), (\d+), (\d+), (\d+), \{ (\d+), (\d+), (\d+), (\d+) \} \}", table):
+        left, top, gfx, layout = int(r[0]), int(r[1]), int(r[5]), int(r[7])
+        if gfx != 255:  # 255: a connector
+            # rows: x, y, entity id | flags, index, params
+            types = {e[4] >> 12 for e in layouts.get(layout, []) if e[2] & 0x3FF == 1 and e[0] != 0xFFFF}
+            placed.setdefault((left & 63, top & 63), set()).update(types)
+    return placed
+
+
+def saturn_check(name, types, lit):
+    """Errors where a build's layouts do not agree with the SATURN row."""
+    errors = []
+    if name == "np3":
+        found = [(rooms_json, os.path.join(os.path.dirname(rooms_json), "us", "entity_layouts.json")) for rooms_json
+                 in glob.glob(os.path.join(REPO, "build", "*", "saturn_stitches", "assets", "np3", "rooms.json"))]
+        builds = [(rp, {(r["left"] & 63, r["top"] & 63): {t for _, _, t in brk} & set(types)
+                        for r, brk in rooms(rp, lp)}) for rp, lp in found]
+    else:
+        builds = [(p, saturn_placed(p)) for p in glob.glob(
+            os.path.join(REPO, "build", "*", "data", "ST", name.upper(), "saturn_stage_data.h"))]
+    for path, placed in builds:
+        unknown = set().union(*placed.values()) - set(types)
+        real = sorted(k for k, ts in placed.items() if any(types.get(t) for t in ts))
+        if unknown or real != sorted(lit):
+            errors.append("%s: %s has lit rooms %s, types not listed %s" % (name, path, real, sorted(unknown)))
+    return errors
+
+
 def build():
     """(light source rows, room rows, report lines). Exits with a message on an undecided placed type."""
     ids = game_stage_ids()
@@ -214,7 +281,14 @@ def build():
                 key, len(members), len(members) - len(lit)))
     for (name, t), why in sorted(open_seen.items()):
         report.append("OPEN %s type %d: %s (no light until judged)" % (name, t, why))
-    rows = [(sid, t, *LIGHTS[(n, t)]) for (sid, t), (n, t) in sorted(sources.items())]
+    rows = [(sid, t, *LIGHTS[(n, t)]) for (sid, t), (n, t) in sources.items()]
+    for name, (id_name, types, lit) in SATURN.items():
+        sid = ids[id_name] if id_name in ids else saturn_id(id_name)
+        rows += [(sid, t, *light) for t, light in types.items() if light]
+        room_rows += [(sid, left, top) for left, top in lit]
+        errors += saturn_check(name, types, lit)
+        report.append("%-8s 0x%02X rooms with light %3d  (Saturn table)" % (name, sid, len(lit)))
+    rows.sort(key=lambda r: r[:2])
     return rows, room_rows, report, errors
 
 

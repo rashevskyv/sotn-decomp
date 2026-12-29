@@ -8,6 +8,7 @@
 #include <psyz/gpu.h>
 #include <psyz/module.h>
 #include "pc.h"
+#include "../room_light.h"
 #include "../saturn_music.h"
 #endif
 #include "overlay.h"
@@ -733,6 +734,7 @@ static void SaturnStageDrawBackScreen(void) {
 
 static bool SaturnStageRenderNativeLayers(void) {
     s32 room = SaturnStageCurrentRoom();
+    s32 front; // the OT slot of plane 0
 
 #ifndef SATURN_STAGE_ROOM_TEST
     // game over hides the layers (HideAllBackgroundLayers) and loads its own
@@ -761,6 +763,11 @@ static bool SaturnStageRenderNativeLayers(void) {
     if (!s_NativeReady) {
         return false;
     }
+#ifndef SATURN_STAGE_ROOM_TEST
+    // the candle light (room_light.h): before the planes, so its prims draw
+    // last in their slots; under hideTimer too, as in RenderTilemap
+    RoomLight_Add(g_CurrentBuffer->ot);
+#endif
     if (g_Tilemap.hideTimer > 0) {
         g_Tilemap.hideTimer--;
         return true;
@@ -773,8 +780,14 @@ static bool SaturnStageRenderNativeLayers(void) {
         SaturnStageDrawNativeLayer(1, 0x20, true);
     }
     SaturnStageDrawNativeLayer(2, 0x40, false);
-    SaturnStageDrawNativeLayer(
-        0, room >= SATURN_STAGE_ORDINARY_ROOMS ? 0xA0 : 0x60, false);
+    front = room >= SATURN_STAGE_ORDINARY_ROOMS ? 0xA0 : 0x60;
+    SaturnStageDrawNativeLayer(0, front, false);
+#ifndef SATURN_STAGE_ROOM_TEST
+    // save rooms: once more under the figures, as LightFrontTiles does
+    if (RoomLight_Front(front, 0)) {
+        SaturnStageDrawNativeLayer(0, 0x78, false);
+    }
+#endif
 #ifdef SATURN_STAGE_ENTITY_LABELS
     SaturnStageDrawEntityLabels();
 #endif
@@ -804,6 +817,7 @@ static const PcNativeLayer* SaturnStageNativePlane(int layer) {
         .pages = native->pageCount,
         .paletteCount = native->paletteCount,
         .narrow = (native->flags & SATURN_STAGE_MAP_NARROW) != 0,
+        .visible = native->characterVisible,
     };
     return &out;
 }

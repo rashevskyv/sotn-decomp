@@ -2827,6 +2827,7 @@ typedef struct {
     u16 w, h;            // cells of 8x8 px; game x = x*256/320 unless narrow
     u16 pages, paletteCount;
     u16 narrow; // 1: already 256 px per screen, game x = x
+    const u8* visible; // per character of chars: 0 all transparent
 } PcNativeLayer;
 extern const PcNativeLayer* (*g_PcStageNativeLayer)(int layer);
 // The Server layer inspector (editor_net.c, GET /layers): a set bit hides a

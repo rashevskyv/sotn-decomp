@@ -24,6 +24,7 @@
 #include "light_page.h"
 
 extern s32 g_SlideSide; // 4CE2C.c: -1 none, else a room slide runs
+extern char g_StageModule[]; // the loaded stage module (stages/overlay.c)
 _Static_assert((int)TUNE_CRYSTAL == LIGHT_KINDS, "the kinds of light_tune.h");
 
 #define LIGHT_GP0 0x12 // a NOP on the PS1 GPU
@@ -101,6 +102,7 @@ static u8 s_Stone[ROOM_TILES], s_Depth[ROOM_TILES];
 static int s_DepthW, s_DepthH; // of the loaded room, in tiles
 static bool s_NewDepth;
 static bool s_Sky;              // a far picture shows between the front tiles
+static bool s_Native;           // the loaded room is of Saturn planes
 static int s_Room;              // counts the loads
 static int s_UpW, s_UpH;        // of the depth on the GPU
 static const LightTune* s_Tune; // the numbers of the room on screen
@@ -578,7 +580,7 @@ static int LightGp0(const u_long* words, int n, void* user) {
 
 bool RoomLight_Wanted(void) { return g_RoomLight; }
 
-// not after a room that never came to RoomLight_Add (a Saturn stage)
+// not after a frame that never came to RoomLight_Add (game over, movies)
 bool RoomLight_On(void) { return s_On && g_Timer - s_OnAt <= 1; }
 
 // Not at the first lit room: the player sees the stall there. One frame of one
@@ -627,9 +629,13 @@ bool RoomLight_Front(int order, int flags) {
 
 // the darkness of this room; 0: a room without a light
 static float RoomDark(void) {
+    const int left = g_Tilemap.left & 63, top = g_Tilemap.top & 63;
+    // the shaft of NP3 has its candles only in the Saturn module
+    const bool bare = g_StageId == STAGE_NP3 && left == 2 && top == 41 &&
+                      strcmp(g_StageModule, "np3_sat");
     float x, y;
 
-    return Light_RoomLit(g_StageId, g_Tilemap.left & 63, g_Tilemap.top & 63) ||
+    return (!bare && Light_RoomLit(g_StageId, left, top)) ||
                    SaveLight_Lamp(&x, &y) || GlassLight_Room()
                ? s_Tune->room[0] / 100.f
                : 0;
@@ -649,8 +655,12 @@ static void Load(void) {
     const u32 key = 1u << 31 | g_Tilemap.hSize << 20 | g_Tilemap.vSize << 13 |
                     castle << 12 | left << 6 | top;
     const BgLayer* bg = g_BgLayers;
+    // a Saturn stage, once the planes of this room are loaded
+    const PcNativeLayer* plane =
+        g_PcStageNativeLayer ? g_PcStageNativeLayer(0) : NULL;
 
-    if (key == loaded && fg == g_Tilemap.fg && stage == g_StageId) {
+    if (key == loaded && fg == g_Tilemap.fg && stage == g_StageId &&
+        s_Native == (plane != NULL)) {
         return;
     }
     loaded = key;
@@ -684,22 +694,54 @@ static void Load(void) {
     // the back layer is a wall of this room, not a far picture: it moves with
     // the room (func_800F0940), or it is the back of the hall of NO2 and RNO2
     const bool hall = bg->scrollKind == 3;
-    const bool wall =
+    bool wall =
         (bg->flags & LAYER_SHOW) && !(bg->flags & LAYER_WRAP_BG) &&
         bg->w == g_Tilemap.hSize && bg->h == g_Tilemap.vSize &&
         (bg->scrollKind == 1 || hall);
+    // A Saturn stage draws its own planes, not these layers: 0 the front, 2
+    // the wall behind it. Only the collision is g_Tilemap's. Copies: the
+    // stage answers each call in one struct
+    PcNativeLayer fore = {0}, rear = {0};
+    bool hole = false; // the sky shows in the back wall
+
+    s_Native = plane != NULL;
+    if (s_Native) {
+        fore = *plane;
+        if ((plane = g_PcStageNativeLayer(2))) {
+            rear = *plane;
+        }
+        wall = rear.map != NULL;
+    }
     for (int i = 0; i < w * h; i++) {
         const int tile = g_Tilemap.fg[i];
 
         s_Stone[i] = Light_Stone(g_Tilemap.tileDef->collision[tile]);
         front[i] = tile != 0;
         // the hall moves at half speed: its few empty tiles have no fixed place
-        back[i] = wall && (hall || bg->layout[i]);
+        back[i] = !s_Native && wall && (hall || bg->layout[i]);
+        if (s_Native) {
+            const int x = i % w, y = i / w;
+            // 31 * 31: chars a page (SATURN_STAGE_PAGE_CHARS)
+            const int cells =
+                wall ? Light_Cells(rear.map, rear.w, rear.h, rear.visible,
+                                   rear.pages * 31 * 31, rear.narrow, x, y)
+                     : 0;
+
+            front[i] =
+                Light_Cells(fore.map, fore.w, fore.h, fore.visible,
+                            fore.pages * 31 * 31, fore.narrow, x, y) != 0;
+            back[i] = cells != 0;
+            hole |= cells != 2;
+        }
     }
     Light_Depth(s_Stone, front, back, wall, w, h, s_Depth);
     // ponytail: not for a far picture behind holes in the back wall
-    // the far picture also shows through clear pixels of a front tile
-    s_Sky = !wall && ((bg->flags & LAYER_SHOW) || memchr(s_Depth, 0, w * h));
+    // the far picture also shows through clear pixels of a front tile.
+    // Saturn: only the ordinary rooms (front plane below 0x79) draw a sky
+    s_Sky = s_Native
+                ? hole && g_Tilemap.order < 0x79
+                : !wall && ((bg->flags & LAYER_SHOW) ||
+                            memchr(s_Depth, 0, w * h));
     s_DepthW = w;
     s_DepthH = h;
     s_NewDepth = true;
@@ -1108,9 +1150,10 @@ static bool Add(void* ot) {
     f->l = (s16)(g_cameraOffsetX - g_Tilemap.scrollX.i.hi);
     f->t = (s16)(g_cameraOffsetY - g_Tilemap.scrollY.i.hi);
     Psyz_GpuRegisterCommandHandler(LIGHT_GP0, LightGp0, NULL);
-    // SKY: under the front tiles, which LightFrontTiles may draw at 0x78
+    // SKY: under the front tiles, which LightFrontTiles may draw at 0x78. A
+    // Saturn stage has its sky at 0x20 and the wall behind at 0x40
     const int slot[PARTS] = {
-        0x79, 0xC1, MAX(MIN(g_Tilemap.order, 0x78) - 1, 0)};
+        0x79, 0xC1, s_Native ? 0x3F : MAX(MIN(g_Tilemap.order, 0x78) - 1, 0)};
     for (int part = 0; part < (s_Sky ? PARTS : PART_SKY); part++) {
         LightPrim* p = &prims[buf][part];
 
