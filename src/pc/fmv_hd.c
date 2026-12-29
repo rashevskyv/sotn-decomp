@@ -5,7 +5,7 @@
 
 #include "game.h"
 #include <SDL3/SDL_timer.h>
-#include <glad/glad.h>
+#include <GLES3/gl3.h> // never built for Windows (CMakeLists.txt), so no glad
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 #include <libavutil/hwcontext.h>
