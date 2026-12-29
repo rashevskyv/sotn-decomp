@@ -2,7 +2,8 @@ package main
 
 // The SOTN arrangements of Castlevania: Harmony of Despair (Xbox 360), from
 // the user's own copy of that game: music/hd/<ID>.flac and loops.txt
-// (music_source = hd). Five tracks are in DLC packages, 31F in the game.
+// (music_source = hd). Six tracks are in DLC packages, 31F in the game. SD25
+// is its Vampire Killer, for the Saturn track of the Underground Garden.
 
 import (
 	"bytes"
@@ -19,18 +20,20 @@ import (
 
 const hodRate = 44100
 
-// bank name (lower case) to XA track id; level: gain in 1/256 that matches the
-// loudness of the XA track
+// bank name (lower case) to the file it makes. loopID: the game's track id that
+// loops.txt names it by. level: gain in 1/256 that matches the loudness of the
+// track it replaces (the XA; the Saturn OGG for SD25).
 var hodTracks = []struct {
-	bank, id, title string
-	level           int
+	bank, id, loopID, title string
+	level                   int
 }{
-	{"bgm_dlc01_01", "301", "Lost Painting (Ch.8)", 113},
-	{"bgm_dlc01_03", "30F", "Dracula's Castle (Ch.9)", 131},
-	{"bgm_dlc01_05", "311", "Pitiful Scion (BGM Pack 1)", 100},
-	{"bgm_dlc01_04", "31D", "Festival of Servants (Ch.9)", 123},
-	{"bgm_3_b3", "31F", "Dance of Illusions (game)", 164},
-	{"bgm_dlc01_02", "334", "Death Ballad (Ch.8)", 118},
+	{"bgm_dlc01_01", "301", "301", "Lost Painting (Ch.8)", 113},
+	{"bgm_dlc01_03", "30F", "30F", "Dracula's Castle (Ch.9)", 131},
+	{"bgm_dlc01_05", "311", "311", "Pitiful Scion (BGM Pack 1)", 100},
+	{"bgm_dlc01_04", "31D", "31D", "Festival of Servants (Ch.9)", 123},
+	{"bgm_3_b3", "31F", "31F", "Dance of Illusions (game)", 164},
+	{"bgm_dlc01_02", "334", "334", "Death Ballad (Ch.8)", 118},
+	{"bgm_dlc01_10", "SD25", "539", "Vampire Killer (Ch.10)", 125},
 }
 
 // a wave bank file, read when needed
@@ -324,7 +327,7 @@ func ExtractHoD(dir, outBase, ffmpegExe string, logFn func(string)) (int, error)
 		if err := os.Rename(part, filepath.Join(out, t.id+".flac")); err != nil {
 			return n, err
 		}
-		fmt.Fprintf(&loops, "%s 0 %d %d %d\n", t.id, a, b, t.level)
+		fmt.Fprintf(&loops, "%s 0 %d %d %d\n", t.loopID, a, b, t.level)
 		logFn(fmt.Sprintf("HoD: %s.flac: %s, %.1f s", t.id, t.title, float64(frames)/hodRate))
 		n++
 	}

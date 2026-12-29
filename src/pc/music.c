@@ -75,6 +75,7 @@ typedef struct {
     SaturnStream* saturn;
     bool enhanced;
     int files; // g_MusicFiles at the open
+    bool hd;   // the file is in music/hd/
     const char* source; // "Saturn" or the file format, for the overlay
     size_t ready, frames;// decoded frames (under the audio lock), allocated
     size_t length;       // of the whole file: frames may end at the loop
@@ -111,6 +112,7 @@ typedef struct {
     const char* legacyWav;
     const char* hallWav;
     const char* legacyLoops;
+    const char* hdTitle; // set: music_source hd plays music/hd/<stem>
 } SaturnTrackFile;
 
 #define SATURN_FILE(trackId, name, source)                                     \
@@ -123,7 +125,7 @@ static const SaturnTrackFile saturnTracks[] = {
      .legacyWav = SATURN_MARIA_LEGACY_WAV, .hallWav = SATURN_HALL_WAV(37),
      .legacyLoops = SOTN_DATA_DIR "/SATURN/music/loops.txt"},
     {SATURN_FILE(SATURN_GARDEN_MUSIC, "Vampire Killer rmx 1", "SD25"),
-     .hallWav = SATURN_HALL_WAV(36)},
+     .hallWav = SATURN_HALL_WAV(36), .hdTitle = "Vampire Killer"},
     {SATURN_FILE(SATURN_REVERSE_GARDEN_MUSIC, "Beginning remix 1", "SD29"),
      .hallWav = SATURN_HALL_WAV(38)},
     {SATURN_FILE(SATURN_PRISON_A_MUSIC, "Chaconne c-moll A", "SD26")},
@@ -167,15 +169,29 @@ static bool EnhancedFileExists(const char* stem) {
 
 // music_source hd: music/hd/<ID>.flac (the Harmony of Despair arrangements,
 // made by the Data Maker, loops in music/hd/loops.txt) plays in place of
-// <ID>; the other tracks play as enhanced
+// <ID>; the other tracks play as enhanced. Of the Saturn tracks only those
+// with an hdTitle (SD25, Vampire Killer)
+static const SaturnTrackFile* SaturnStem(const char* stem) {
+    for (int i = 0; i < LEN(saturnTracks); i++) {
+        if (!strcmp(saturnTracks[i].stem, stem)) {
+            return &saturnTracks[i];
+        }
+    }
+    return NULL;
+}
+
 static const char* HodStem(const char* stem, char hod[8]) {
+    const SaturnTrackFile* saturn = SaturnStem(stem);
     snprintf(hod, 8, "hd/%s", stem);
-    return g_MusicFiles == 2 && EnhancedFileExists(hod) ? hod : stem;
+    return g_MusicFiles == 2 && (!saturn || saturn->hdTitle) &&
+                   EnhancedFileExists(hod)
+               ? hod
+               : stem;
 }
 
 static bool HodAvailable(void) {
     static const char* const stems[] = {
-        "hd/301", "hd/30F", "hd/311", "hd/31D", "hd/31F", "hd/334"};
+        "hd/301", "hd/30F", "hd/311", "hd/31D", "hd/31F", "hd/334", "hd/SD25"};
     static int have = -1;
     for (int i = 0; have < 0 && i < LEN(stems); i++) {
         if (EnhancedFileExists(stems[i])) {
@@ -208,6 +224,13 @@ static SDL_Thread* s_Warm;
 static SDL_AtomicInt s_Warmed, s_WarmStop;
 static SDL_AtomicInt s_SaturnEnhanced[LEN(saturnTracks)];
 static SDL_AtomicInt s_SaturnOgg[LEN(saturnTracks)];
+static SDL_AtomicInt s_SaturnHd[LEN(saturnTracks)]; // for any music_source
+
+static bool SaturnHdFileExists(const SaturnTrackFile* track) {
+    char hod[8];
+    snprintf(hod, sizeof(hod), "hd/%s", track->stem);
+    return track->hdTitle && EnhancedFileExists(hod);
+}
 
 static int SDLCALL WarmSaturn(void* unused) {
     (void)unused;
@@ -227,6 +250,7 @@ static int SDLCALL WarmSaturn(void* unused) {
             &s_SaturnEnhanced[i], EnhancedFileExists(saturnTracks[i].stem));
         SDL_SetAtomicInt(
             &s_SaturnOgg[i], SaturnMusic_FileExists(saturnTracks[i].ogg));
+        SDL_SetAtomicInt(&s_SaturnHd[i], SaturnHdFileExists(&saturnTracks[i]));
         SaturnMusic_Prepare(saturnTracks[i].ogg);
     }
     SDL_SetAtomicInt(&s_Warmed, 1);
@@ -250,6 +274,13 @@ static bool SaturnHasEnhanced(const SaturnTrackFile* track) {
                 : EnhancedFileExists(track->stem));
 }
 
+static bool SaturnHasHd(const SaturnTrackFile* track) {
+    return g_MusicFiles == 2 &&
+           (SDL_GetAtomicInt(&s_Warmed)
+                ? SDL_GetAtomicInt(&s_SaturnHd[track - saturnTracks])
+                : SaturnHdFileExists(track));
+}
+
 static bool SaturnHasOgg(const SaturnTrackFile* track) {
     return SDL_GetAtomicInt(&s_Warmed)
                ? SDL_GetAtomicInt(&s_SaturnOgg[track - saturnTracks])
@@ -260,8 +291,8 @@ bool Music_SelectSaturn(s16 id, s16 fallback) {
     const SaturnTrackFile* track = SaturnTrack(id);
     StartWarmSaturn(true);
     if (!track || fallback < 0x300 || fallback >= SATURN_MUSIC_END - 1 ||
-        (!SaturnHasOgg(track) && !SaturnHasEnhanced(track) &&
-         !SaturnMusic_FileExists(track->ogg) &&
+        (!SaturnHasOgg(track) && !SaturnHasHd(track) &&
+         !SaturnHasEnhanced(track) && !SaturnMusic_FileExists(track->ogg) &&
          !SaturnMusic_FileExists(track->legacyWav) &&
          !SaturnMusic_FileExists(track->hallWav))) {
         return false;
@@ -294,6 +325,7 @@ static s32 s_NowId;
 static char s_NowStem[8];
 static const char* s_NowName = "";
 static const char* s_NowSource = "PS1";
+static bool s_NowHd;
 extern s16 g_PlayingXaBgmId;
 // t: the file track that plays, NULL: the XA
 static void SetNow(s32 id, const Track* t) {
@@ -302,8 +334,9 @@ static void SetNow(s32 id, const Track* t) {
     const SaturnTrackFile* track =
         SaturnTrack(id == SATURN_LEGACY_STAGE_MUSIC ? s_LegacyName : id);
     s_NowId = id;
+    s_NowHd = t && t->hd;
     if (track && (file || id == SATURN_LEGACY_STAGE_MUSIC)) {
-        s_NowName = track->title;
+        s_NowName = s_NowHd && track->hdTitle ? track->hdTitle : track->title;
     } else if (file) {
         snprintf(s_NowStem, sizeof(s_NowStem), "%03X", id);
         s_NowName = s_NowStem;
@@ -342,7 +375,7 @@ int Music_Now(const char** source, const char** title) {
     // a Saturn id without its file plays a PS1 fallback: not its title
     const SaturnTrackFile* track = SaturnTrack(id);
     if (track && strcmp(*source, "PS1")) {
-        *title = track->title;
+        *title = s_NowHd && track->hdTitle ? track->hdTitle : track->title;
     }
     return id;
 }
@@ -739,6 +772,7 @@ static Track* OpenEnhancedFile(
     void PerfLog_Music(double ms); // perf_log.c: the open blocks the frame
     PerfLog_Music((SDL_GetTicksNS() - t0) / 1e6);
     t->enhanced = true;
+    t->hd = !strncmp(path, "music/hd/", 9);
     static const char* const formats[] = {"FLAC", "WAV", "OGG", "MP3"};
     t->source = formats[format];
     return t;
@@ -791,6 +825,12 @@ static Track* Open(s32 id) {
     t->id = id;
     const SaturnTrackFile* saturn = SaturnTrack(id);
     if (saturn) {
+        char hod[8];
+        snprintf(hod, sizeof(hod), "hd/%s", saturn->stem);
+        if (SaturnHasHd(saturn) && OpenEnhanced(t, hod, false)) {
+            return t;
+        }
+        t->id = id;
         if (SaturnHasEnhanced(saturn) && OpenEnhanced(t, saturn->stem, false)) {
             return t;
         }
@@ -904,8 +944,11 @@ EnhancedPreview Music_OpenEnhancedPreview(const char* stem, int id) {
     if (!track) {
         return preview;
     }
-    track->id = id;
-    if (!OpenEnhanced(track, HodStem(stem, hod), false)) {
+    const char* use = HodStem(stem, hod);
+    const SaturnTrackFile* saturn = SaturnStem(stem);
+    // hd/loops.txt names a Saturn track by its id (the level of the file)
+    track->id = saturn && use != stem ? saturn->id : id;
+    if (!OpenEnhanced(track, use, false)) {
         free(track);
         return preview;
     }
@@ -951,11 +994,12 @@ s32 Music_Start(s32 id, s32 mode) {
     }
     Collect();
     const SaturnTrackFile* saturn = SaturnTrack(id);
-    bool enhanced = !saturn || SaturnHasEnhanced(saturn);
+    const bool hd = saturn && SaturnHasHd(saturn);
+    bool enhanced = !saturn || hd || SaturnHasEnhanced(saturn);
     for (i = 0; i < N_TRACKS && !t; i++) {
         if (&tracks[i] != s_LibrarianTrack && tracks[i].id == id &&
             tracks[i].enhanced == enhanced &&
-            (saturn || tracks[i].files == g_MusicFiles)) {
+            (saturn ? tracks[i].hd == hd : tracks[i].files == g_MusicFiles)) {
             t = &tracks[i];
         }
     }
