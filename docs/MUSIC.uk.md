@@ -42,7 +42,7 @@ ID пишіть великими літерами, розширення — ма
 
 (У `sotn.ini`: `music_source = enhanced`.)
 
-**HD** грає аранжування *Harmony of Despair* з `music/hd/` ([їх створює Data Maker](DATAMAKER.uk.md)): `301`, `30F`, `311`, `31D`, `31F`, `334` і `SD25`. Інші треки грають як **Покращена**.
+**Альтернативна** (`music_source = alternative`) грає аранжування *Harmony of Despair* з `music/hd/` ([їх створює Data Maker](DATAMAKER.uk.md)): `301`, `30F`, `311`, `31D`, `31F`, `334` і `SD25`. Інші треки грають як **Покращена**.
 
 Трек без файлу грає оригінальну музику: з диска PS1, а треки Saturn — із файлів Saturn у `data/SATURN/music/`.
 Тому можна замінити хоч один трек.

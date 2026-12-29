@@ -111,6 +111,8 @@ enum {
     P_MINIMAP_LOOK_HELP,
     P_MINIMAP_CLASSIC,
     P_MINIMAP_PAINTED,
+    P_ALTERNATIVE = 855, // the third MUSIC value, the overlay's state
+    P_STATE_ALTERNATIVE,
 };
 enum {
     P_RUMBLE = 483,
@@ -4294,7 +4296,7 @@ static void ValVoice(char* line, int it) {
 static void ValMusic(char* line, int it) {
     (void)it;
     if (Music_FilesAvailable() && g_MusicFiles == 2) {
-        AddValue(line, -1, "HD");
+        AddValue(line, P_ALTERNATIVE, "Alternative");
     } else if (Music_FilesAvailable()) {
         AddValue(line, g_MusicFiles ? P_ENHANCED : P_ORIGINAL,
                  g_MusicFiles ? "Enhanced" : "Original");
@@ -6241,7 +6243,9 @@ static int DrawMusicLine(int bottom_margin) {
         return 0;
     }
     Clear(state);
-    if (g_MusicFiles) {
+    if (g_MusicFiles == 2) {
+        AddW(state, P_STATE_ALTERNATIVE, "ALTERNATIVE");
+    } else if (g_MusicFiles) {
         AddW(state, P_STATE_ENHANCED, "ENHANCED");
     } else {
         AddW(state, P_STATE_ORIGINAL, "ORIGINAL");

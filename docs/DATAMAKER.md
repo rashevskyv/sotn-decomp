@@ -21,7 +21,7 @@ A disc image is a backup copy of a game disc you own:
 | PlayStation 1, USA (`SLUS-00067`) | The main game (`data/` and `sotn-xa.cue`) and the pictures of the painted castle map (`data/CASTLEMAP/`). | **Yes** |
 | Sega Saturn, Japan (`T-9527G`, unmodified) | Saturn stages, stitched rooms, Saturn Maria, Saturn SFX and music (`data/SATURN/music/SD23.ogg`–`SD2D.ogg` for gameplay and Music Hall). Adds the Saturn rooms to the painted map. | Optional |
 | PSP *Dracula X Chronicles* (EU/USA/KR) | Japanese (`voice/jp/`) and PSP English (`voice/psp/`) voices. The Europe disc (`ULES-00841`) also gives Spanish (`lang/es/`). | Optional |
-| Xbox 360 *Castlevania: Harmony of Despair*: the folder with your game and DLC packages | Seven music arrangements (`music/hd/`) for the **Music: HD** setting. | Optional |
+| Xbox 360 *Castlevania: Harmony of Despair*: the folder with your game and DLC packages | Seven music arrangements (`music/hd/`) for the **Music: Alternative** setting. | Optional |
 
 ### Accepted disc image formats
 

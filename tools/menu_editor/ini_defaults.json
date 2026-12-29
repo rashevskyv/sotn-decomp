@@ -859,12 +859,12 @@
    "choices": [
     "original",
     "enhanced",
-    "hd"
+    "alternative"
    ],
    "extra": [],
    "pc": "original",
    "switch": "original",
-   "description": "Play disc audio or use matching MP3 and FLAC tracks from music/ when available. hd: the Harmony of Despair arrangements in music/hd/, other tracks as enhanced.",
+   "description": "Play disc audio or use matching MP3 and FLAC tracks from music/ when available. alternative: the Harmony of Despair arrangements in music/hd/, other tracks as enhanced.",
    "denied": false
   },
   {

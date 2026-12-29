@@ -181,6 +181,7 @@ def value_variants(row, keys, names):
                ["< PSP ", w("P_LANG_EN", "English"), " >"]]
     elif h == "music":
         out = [["< ", w("P_ORIGINAL", "Original"), " >"], ["< ", w("P_ENHANCED", "Enhanced"), " >"],
+               ["< ", w("P_ALTERNATIVE", "Alternative"), " >"],
                ["  ", w("P_ORIGINAL", "Original"), " ", w("P_NOFILES", "No files")]]
     elif h == "buttons":
         out = [["< ", w("P_AUTO", "Auto"), ": Nintendo >"], ["< Nintendo >"], ["< Xbox >"], ["< PlayStation >"]]

@@ -112,7 +112,7 @@ typedef struct {
     const char* legacyWav;
     const char* hallWav;
     const char* legacyLoops;
-    const char* hdTitle; // set: music_source hd plays music/hd/<stem>
+    const char* hdTitle; // set: music_source alternative plays music/hd/<stem>
 } SaturnTrackFile;
 
 #define SATURN_FILE(trackId, name, source)                                     \
@@ -167,7 +167,7 @@ static bool EnhancedFileExists(const char* stem) {
     return false;
 }
 
-// music_source hd: music/hd/<ID>.flac (the Harmony of Despair arrangements,
+// music_source alternative: music/hd/<ID>.flac (the Harmony of Despair arrangements,
 // made by the Data Maker, loops in music/hd/loops.txt) plays in place of
 // <ID>; the other tracks play as enhanced. Of the Saturn tracks only those
 // with an hdTitle (SD25, Vampire Killer)

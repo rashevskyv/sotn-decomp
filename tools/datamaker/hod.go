@@ -2,7 +2,7 @@ package main
 
 // The SOTN arrangements of Castlevania: Harmony of Despair (Xbox 360), from
 // the user's own copy of that game: music/hd/<ID>.flac and loops.txt
-// (music_source = hd). Six tracks are in DLC packages, 31F in the game. SD25
+// (music_source = alternative). Six tracks are in DLC packages, 31F in the game. SD25
 // is its Vampire Killer, for the Saturn track of the Underground Garden.
 
 import (
