@@ -20,9 +20,6 @@
 
 #define FOG_GP0 0x13 // a NOP on the PS1 GPU
 #define STRIP_SLOT 2 // of Psyz_VideoSetPicture
-// rgb, and the strength of the red light of a save room behind a door: the
-// colour is the owner's, the strength a first guess (tune it in game)
-static const float SAVE_GLOW[4] = {.85f, .14f, .12f, .6f};
 
 enum { PART_STRIPS, PART_FOG, PART_DOORS };
 // texture units; unit 0 is psyz's
@@ -67,7 +64,8 @@ static u32 s_Since;      // g_Timer at the load
 
 // the doors of the loaded wide room
 static FogPath s_Doors[DOORS_MAX];
-static bool s_DoorSave[DOORS_MAX]; // the 1-cell room behind it is a save room
+// room px of the doorway's floor if a save room is behind it, else 0
+static int s_DoorSave[DOORS_MAX];
 static int s_DoorCount;
 static u8 s_Tiles[DOOR_CELLS * 256]; // its collision values, a byte per tile
 static int s_DoorW, s_DoorH;         // its size in tiles
@@ -79,7 +77,7 @@ static struct {
     const FogPath* path;
     int seed;
     int box[4]; // x0, y0, x1, y1 in draw coordinates
-    bool save;  // a save room is behind this door
+    int save;   // s_DoorSave
     float puff[DOOR_PUFFS][4], shape[DOOR_PUFFS][4];
 } s_View[DOORS_MAX];
 static int s_Views;
@@ -460,7 +458,16 @@ static void DrawDoors(const PsyzCanvasPass* pass, void* user) {
         glUniform1f(s_DoorAt.edge, (float)path->edge);
         glUniform1f(s_DoorAt.in, (float)path->inw);
         if (s_View[i].save) {
-            glUniform4fv(s_DoorAt.glow, 1, SAVE_GLOW);
+            // the crystal's clock: its idle turn and its heartbeat
+            const u32 turn = g_GameTimer * SAVE_LIGHT_IDLE_TURN & 0xFFF;
+
+            // px of the crystal over the doorway's floor: the inverted
+            // castle has it lower (62DEC.c, D_801379B8)
+            const float high = g_StageId & STAGE_INVERTEDCASTLE_FLAG ? 4 : 20;
+
+            glUniform4f(s_DoorAt.glow, (float)(turn * (6.283185307 / 4096)),
+                        SaveLight_Throb(g_GameTimer), (float)s_View[i].save,
+                        high);
         } else {
             glUniform4f(s_DoorAt.glow, 0, 0, 0, 0);
         }
@@ -711,7 +718,7 @@ static int Doors(void) {
 
         if (d->castle == castle && d->x == g_Tilemap.left + (d->side ? w : 0) &&
             row >= 0 && row + d->rows <= h * 16) {
-            s_DoorSave[n] = SaveDoor(d);
+            s_DoorSave[n] = SaveDoor(d) ? (row + d->rows) * 16 : 0;
             door[n++] = d;
         }
     }
