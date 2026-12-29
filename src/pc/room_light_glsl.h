@@ -15,9 +15,10 @@ static const char ROOM_LIGHT_VS[] =
     "void main(){gl_Position="
     "vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0,1);}";
 
-// the wall picture: log luminance, validity, and what the pixel is: 1 a wall,
-// .5 not on the screen, 0 a far picture (no front tile changed it); and if it
-// may be mortar: pale and warm
+// the wall picture: log luminance, validity, what the pixel is: 1 a wall,
+// .5 not on the screen, 0 a far picture (no front tile changed it); and the
+// marks of mortar in bits: 1 pale and warm, 2 the pale joint of a red brick,
+// 4 the red brick itself (the tower of the Outer Wall)
 static const char ROOM_LIGHT_P1[] =
     "uniform sampler2D uScene, uSky; uniform int uSkyOk, uRes;\n"
     "uniform vec2 uOff; uniform vec4 uClip; out vec4 o;\n"
@@ -32,10 +33,13 @@ static const char ROOM_LIGHT_P1[] =
     "    if (max(d.r, max(d.g, d.b)) < .002) kind = 0.;\n"
     "  }\n"
     "  float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b));\n"
-    "  float pale = float(hi > .3 && hi - lo < .5 * hi && c.r > c.b * "
-    "1.12);\n"
+    "  bool warm = c.r > c.b * 1.12;\n"
+    "  bool red = warm && hi > .15 && abs(c.g - c.b) <= .2 * (c.r - c.g);\n"
+    "  bool brick = red && hi - lo >= .4 * hi, joint = red && !brick;\n"
+    "  bool pale = warm && !brick && hi > .3 && hi - lo < .5 * hi;\n"
+    "  int mark = int(pale) + 2 * int(joint) + 4 * int(brick);\n"
     "  o = vec4((log(dot(c, vec3(.299, .587, .114)) + .04) + 3.2189) / 3.2581 "
-    "* v, v, kind, pale); }\n";
+    "* v, v, kind, float(mark) / 255.); }\n";
 
 static const char ROOM_LIGHT_P2[] =
     "uniform sampler2D uH; uniform vec2 uInv; out vec4 o;\n"
@@ -48,10 +52,18 @@ static const char ROOM_LIGHT_P2[] =
     "  float a = H(-d), b = H(d);\n"
     "  if (min(a, b) < .25) return 0.;\n"
     "  return min(h - a, h - b) - .03 - .5 * abs(a - b); }\n"
+    "// how far a pale joint must go down to lie under the bricks on both "
+    "sides\n"
+    "float seam(float h, ivec2 d) {\n"
+    "  ivec2 q = ivec2(gl_FragCoord.xy);\n"
+    "  vec4 a = texelFetch(uH, q - d, 0), b = texelFetch(uH, q + d, 0);\n"
+    "  if ((int(a.a * 255. + .5) & int(b.a * 255. + .5) & 4) == 0) return 0.;\n"
+    "  return h - min(a.r, b.r) + .06; }\n"
     "void main() {\n"
     "  vec2 uv = gl_FragCoord.xy * uInv;\n"
     "  vec4 h = texelFetch(uH, ivec2(gl_FragCoord.xy), 0), m = textureLod(uH, "
     "uv, 4.);\n"
+    "  int mark = int(h.a * 255. + .5);\n"
     "  // a thin black line is a dark pixel; only a large black area has no "
     "height (BAKE voids)\n"
     "  float v = max(h.g, smoothstep(.15, .4, textureLod(uH, uv, 3.).g));\n"
@@ -59,11 +71,21 @@ static const char ROOM_LIGHT_P2[] =
     "goes\n"
     "  // as far under them as it was over them, and more\n"
     "  float up = 0.;\n"
-    "  if (h.a > .5)\n"
+    "  if ((mark & 1) != 0)\n"
     "    for (float k = 2.; k < 5.; k++)\n"
     "      up = max(up, max(line(h.r, vec2(k, 0.)), line(h.r, vec2(0., "
     "k))));\n"
-    "  float d = (h.r - 3. * up - m.r / max(m.g, 1e-3)) * 3.2581 * v;\n"
+    "  // the joints of the red brick are 2 to 4 px wide and no brighter than "
+    "the\n"
+    "  // lit edge of a brick: the colour finds them, not the brightness\n"
+    "  float low = 3. * up;\n"
+    "  if ((mark & 2) != 0)\n"
+    "    for (int k = 2; k < 5; k++)\n"
+    "      low = max(low, max(max(seam(h.r, ivec2(k, 0)), seam(h.r, ivec2(0, "
+    "k))),\n"
+    "                         max(seam(h.r, ivec2(k, k)), seam(h.r, ivec2(k, "
+    "-k)))));\n"
+    "  float d = (h.r - low - m.r / max(m.g, 1e-3)) * 3.2581 * v;\n"
     "  o = vec4(d * .25 + .5, v, min(d * d * .25, 1.), h.b); }\n";
 
 // the stone map: x and y of the normal, depth, darkness; all in grid px
