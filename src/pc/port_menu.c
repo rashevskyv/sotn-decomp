@@ -67,6 +67,8 @@
 #include "room_stitch.h"
 #include "room_music.h"
 #include "music_hall.h"
+#include "saturn_music.h"
+extern const char* const music_names[]; // ini_keys.c, music_source
 #include <psyz/cdroom.h>
 #ifndef __SWITCH__
 #ifdef _WIN32
@@ -109,6 +111,8 @@ enum {
     P_MINIMAP_LOOK_HELP,
     P_MINIMAP_CLASSIC,
     P_MINIMAP_PAINTED,
+    P_ALTERNATIVE = 855, // the third MUSIC value, the overlay's state
+    P_STATE_ALTERNATIVE,
 };
 enum {
     P_RUMBLE = 483,
@@ -2766,12 +2770,12 @@ static void ChVoice(int it, int dir) {
 }
 
 static void ChMusic(int it, int dir) {
-    (void)it, (void)dir;
+    (void)it;
     if (Music_FilesAvailable()) { // the track restarts from the new source
-        g_MusicFiles ^= 1;
+        g_MusicFiles = Music_NextSource(g_MusicFiles, dir);
         Music_Switched();
         fprintf(stderr, "[music] menu: music_source %s\n",
-                g_MusicFiles ? "enhanced" : "original");
+                music_names[g_MusicFiles]);
         PortIni_Save();
     }
 }
@@ -4291,7 +4295,9 @@ static void ValVoice(char* line, int it) {
 
 static void ValMusic(char* line, int it) {
     (void)it;
-    if (Music_FilesAvailable()) {
+    if (Music_FilesAvailable() && g_MusicFiles == 2) {
+        AddValue(line, P_ALTERNATIVE, "Alternative");
+    } else if (Music_FilesAvailable()) {
         AddValue(line, g_MusicFiles ? P_ENHANCED : P_ORIGINAL,
                  g_MusicFiles ? "Enhanced" : "Original");
     } else { // no files: the switch is off, the disc music plays
@@ -6237,7 +6243,9 @@ static int DrawMusicLine(int bottom_margin) {
         return 0;
     }
     Clear(state);
-    if (g_MusicFiles) {
+    if (g_MusicFiles == 2) {
+        AddW(state, P_STATE_ALTERNATIVE, "ALTERNATIVE");
+    } else if (g_MusicFiles) {
         AddW(state, P_STATE_ENHANCED, "ENHANCED");
     } else {
         AddW(state, P_STATE_ORIGINAL, "ORIGINAL");

@@ -22,7 +22,7 @@ The built-in `menu_default.json` overrides some defaults when no `sotn.ini` sets
 | `fullscreen` | PC only. F11 and Esc change it in the game; a second Esc quits. |
 | `language` | **English**, **Ukrainian**, **Spanish**. A change needs a restart. Spanish needs `lang/es/` ([LANGUAGES.md](LANGUAGES.md)). |
 | `voice` | `ps1`, `jp`, `psp`. `jp` and `psp` need clips in `voice/` ([AUDIO_VOICES.md](AUDIO_VOICES.md)). A missing clip plays the PS1 voice. |
-| `music_source` | **Original** plays the disc music and the Saturn music. **Enhanced** plays your files from `music/` ([MUSIC.md](MUSIC.md)). |
+| `music_source` | **Original** plays the disc music and the Saturn music. **Enhanced** plays your files from `music/` ([MUSIC.md](MUSIC.md)). **Alternative** also plays the Harmony of Despair arrangements from `music/hd/`; other tracks play as **Enhanced**. |
 | `maria_boss` | `psp` (default) plays the PSP Maria fight in the Castle Center for Alucard. `off` plays the PS1 scene. Read when the area loads. |
 | `quick_item` | The Pocket: a food, a medicine or the Library card, chosen on the Equip screen, is used with the L2 button (ZL on the Switch, key W by default). |
 | `balance_set` | `port`, `ps1` or `saturn`. The preset sets all balance rules. Custom toggles keep it for the other rules. |

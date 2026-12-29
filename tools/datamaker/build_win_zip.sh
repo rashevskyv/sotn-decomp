@@ -136,7 +136,7 @@ for name in ("pillow", "PyYAML", "numpy", "pyinstaller"):
         o.write(b"\n\n".join(f.locate().read_bytes() for f in found))
 PY
 
-echo "==> Preparing minimal static LGPLv2.1 ffmpeg.exe (ATRAC3+ voice decoder)"
+echo "==> Preparing minimal static LGPLv2.1 ffmpeg.exe (ATRAC3+ voices, XMA2 music)"
 FFMPEG_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/sotn-datamaker"
 FFMPEG_TAR="$FFMPEG_CACHE_DIR/ffmpeg-7.1.1.tar.xz"
 FFMPEG_SHA256="733984395e0dbbe5c046abda2dc49a5544e7e0e1e2366bba849222ae9e3a03b1"
@@ -153,10 +153,10 @@ FFMPEG_CFG=(
     --enable-small
     --enable-protocol=file
     --enable-demuxer=wav
-    --enable-decoder=atrac3p,atrac3,pcm_s16le
+    --enable-decoder=atrac3p,atrac3,pcm_s16le,xma2
     --enable-filter=aresample,volume,aformat
-    --enable-encoder=pcm_s16le
-    --enable-muxer=pcm_s16le
+    --enable-encoder=pcm_s16le,flac
+    --enable-muxer=pcm_s16le,flac
 )
 CFG_TAG="$(printf '%s\n' "${FFMPEG_CFG[@]}" | sha256sum | awk '{print substr($1,1,12)}')"
 FFMPEG_EXE_CACHE="$FFMPEG_CACHE_DIR/ffmpeg-7.1.1-win64-${CFG_TAG}.exe"

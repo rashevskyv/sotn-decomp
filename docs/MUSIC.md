@@ -42,6 +42,8 @@ Restart the game after you copy the files. Then set **Music** to **Enhanced**:
 
 (In `sotn.ini`: `music_source = enhanced`.)
 
+**Alternative** (`music_source = alternative`) plays the *Harmony of Despair* arrangements from `music/hd/` ([made by Data Maker](DATAMAKER.md)): `301`, `30F`, `311`, `31D`, `31F`, `334` and `SD25`. Other tracks play as **Enhanced**.
+
 A track without a file plays the original music: the PS1 disc music, or for Saturn tracks the Saturn files in `data/SATURN/music/`.
 So you can replace just one track.
 If the menu shows **Original No files**, the game found no usable file name in `music`.
