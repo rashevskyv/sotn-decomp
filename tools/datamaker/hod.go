@@ -25,12 +25,12 @@ var hodTracks = []struct {
 	bank, id, title string
 	level           int
 }{
-	{"bgm_dlc01_01", "301", "Lost Painting (Ch.8)", 256},
-	{"bgm_dlc01_03", "30F", "Dracula's Castle (Ch.9)", 256},
-	{"bgm_dlc01_05", "311", "Pitiful Scion (BGM Pack 1)", 256},
-	{"bgm_dlc01_04", "31D", "Festival of Servants (Ch.9)", 256},
-	{"bgm_3_b3", "31F", "Dance of Illusions (game)", 256},
-	{"bgm_dlc01_02", "334", "Death Ballad (Ch.8)", 256},
+	{"bgm_dlc01_01", "301", "Lost Painting (Ch.8)", 113},
+	{"bgm_dlc01_03", "30F", "Dracula's Castle (Ch.9)", 131},
+	{"bgm_dlc01_05", "311", "Pitiful Scion (BGM Pack 1)", 100},
+	{"bgm_dlc01_04", "31D", "Festival of Servants (Ch.9)", 123},
+	{"bgm_3_b3", "31F", "Dance of Illusions (game)", 164},
+	{"bgm_dlc01_02", "334", "Death Ballad (Ch.8)", 118},
 }
 
 // a wave bank file, read when needed

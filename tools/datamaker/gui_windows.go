@@ -553,9 +553,9 @@ func (a *guiApp) startWork() {
 		hasSat := satInfo != nil
 		hasVoices := pspInfo != nil
 		if hasVoices {
-			a.appendLog("Extracting files (never touches sotn.ini, bu00/, bu10/, music/, or existing sotn-xa.cue)...")
+			a.appendLog("Extracting files (never touches sotn.ini, bu00/, bu10/, your music files, or existing sotn-xa.cue)...")
 		} else {
-			a.appendLog("Extracting files (never touches sotn.ini, bu00/, bu10/, music/, or existing voice/)...")
+			a.appendLog("Extracting files (never touches sotn.ini, bu00/, bu10/, your music files, or existing voice/)...")
 		}
 		phases := 1
 		if hasSat {
