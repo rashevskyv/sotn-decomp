@@ -112,7 +112,7 @@ func stfsBanks(path string, add func(name, from string, read func() ([]byte, err
 	base := (int64(binary.BigEndian.Uint32(hdr[0x340:])) + 0xFFF) &^ 0xFFF
 	vd := hdr[0x379:]
 	shift := 1
-	if base == 0xB000 || vd[1]&1 != 0 {
+	if base == 0xB000 || vd[2]&1 != 0 {
 		shift = 0
 	}
 	le24 := func(b []byte) int { return int(b[0]) | int(b[1])<<8 | int(b[2])<<16 }
@@ -155,14 +155,13 @@ func stfsBanks(path string, add func(name, from string, read func() ([]byte, err
 		}
 		return data[:size], nil
 	}
-	tableBlocks := int(binary.LittleEndian.Uint16(vd[2:]))
-	// DLC headers overstate the count: the chain end stops the loop
-	tableBlocks = min(tableBlocks, 64)
-	if tableBlocks <= 0 {
+	// 64 table blocks hold 4096 names, the game has 37
+	tableBlocks := min(int(binary.LittleEndian.Uint16(vd[3:])), 64)
+	if tableBlocks == 0 {
 		return errors.New("bad file table in the package")
 	}
 	var table []byte
-	for i, n := 0, le24(vd[4:]); i < tableBlocks && n != 0xFFFFFF; i++ {
+	for i, n := 0, le24(vd[5:]); i < tableBlocks && n != 0xFFFFFF; i++ {
 		block, err := readFile(path, n, 1, true, 0x1000)
 		if err != nil {
 			return err
@@ -290,46 +289,74 @@ func ExtractHoD(dir, outBase, ffmpegExe string, logFn func(string)) (int, error)
 		return 0, err
 	}
 	defer os.RemoveAll(tmp)
-	var loops strings.Builder
+	// a run with only a part of the packages keeps the lines of the other tracks
+	loopsPath := filepath.Join(out, "loops.txt")
+	old, err := os.ReadFile(loopsPath)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return 0, err
+	}
+	loops := string(old)
 	n := 0
+	var failed error // a bad package does not stop the other tracks
 	for _, t := range hodTracks {
 		bank, ok := banks[t.bank]
 		if !ok {
 			logFn(fmt.Sprintf("HoD: %s not found: %s", t.title, strings.ToUpper(t.bank)))
 			continue
 		}
-		d, err := bank.read()
+		err := func() error {
+			d, err := bank.read()
+			if err != nil {
+				return err
+			}
+			riff, rate, a, b, err := xwbToXMA(d)
+			if err != nil {
+				return err
+			}
+			in := filepath.Join(tmp, t.id+".xma")
+			if err := os.WriteFile(in, riff, 0o600); err != nil {
+				return err
+			}
+			part := filepath.Join(out, t.id+".part")
+			defer os.Remove(part)
+			cmd := exec.Command(ffmpegExe, "-nostdin", "-v", "error", "-y", "-i", in,
+				"-ar", "44100", "-ac", "2", "-sample_fmt", "s16", "-f", "flac", part)
+			hideCmdWindow(cmd)
+			if msg, err := cmd.CombinedOutput(); err != nil {
+				return fmt.Errorf("ffmpeg: %v: %s", err, strings.TrimSpace(string(msg)))
+			}
+			// the game drops a loop that ends after the last frame
+			frames, err := flacFrames(part)
+			if err != nil {
+				return err
+			}
+			a = a * hodRate / rate
+			b = min(b*hodRate/rate, frames)
+			if err := os.Rename(part, filepath.Join(out, t.id+".flac")); err != nil {
+				return err
+			}
+			loops = setHodLoop(loops, t.loopID, fmt.Sprintf("0 %d %d %d", a, b, t.level))
+			logFn(fmt.Sprintf("HoD: %s.flac: %s, %.1f s", t.id, t.title, float64(frames)/hodRate))
+			return nil
+		}()
 		if err != nil {
-			return n, err
+			failed = errors.Join(failed, fmt.Errorf("%s (%s): %w", t.title, bank.from, err))
+			continue
 		}
-		riff, rate, a, b, err := xwbToXMA(d)
-		if err != nil {
-			return n, fmt.Errorf("%s: %w", bank.from, err)
-		}
-		in := filepath.Join(tmp, t.id+".xma")
-		if err := os.WriteFile(in, riff, 0o600); err != nil {
-			return n, err
-		}
-		part := filepath.Join(out, t.id+".part")
-		msg, err := exec.Command(ffmpegExe, "-nostdin", "-v", "error", "-y", "-i", in,
-			"-ar", "44100", "-ac", "2", "-sample_fmt", "s16", "-f", "flac", part).CombinedOutput()
-		if err != nil {
-			os.Remove(part)
-			return n, fmt.Errorf("ffmpeg %s: %v: %s", t.title, err, strings.TrimSpace(string(msg)))
-		}
-		// the game drops a loop that ends after the last frame
-		frames, err := flacFrames(part)
-		if err != nil {
-			return n, err
-		}
-		a = a * hodRate / rate
-		b = min(b*hodRate/rate, frames)
-		if err := os.Rename(part, filepath.Join(out, t.id+".flac")); err != nil {
-			return n, err
-		}
-		fmt.Fprintf(&loops, "%s 0 %d %d %d\n", t.loopID, a, b, t.level)
-		logFn(fmt.Sprintf("HoD: %s.flac: %s, %.1f s", t.id, t.title, float64(frames)/hodRate))
 		n++
 	}
-	return n, os.WriteFile(filepath.Join(out, "loops.txt"), []byte(loops.String()), 0o644)
+	return n, errors.Join(failed, os.WriteFile(loopsPath, []byte(loops), 0o644))
+}
+
+// setHodLoop puts the line "id values" in the text of loops.txt, in place of
+// an old line of that id.
+func setHodLoop(loops, id, values string) string {
+	var out strings.Builder
+	for _, line := range strings.Split(loops, "\n") {
+		f := strings.Fields(line)
+		if len(f) > 0 && !strings.EqualFold(f[0], id) {
+			out.WriteString(strings.TrimRight(line, "\r") + "\n")
+		}
+	}
+	return out.String() + id + " " + values + "\n"
 }

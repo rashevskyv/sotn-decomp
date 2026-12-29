@@ -4293,8 +4293,8 @@ static void ValVoice(char* line, int it) {
 
 static void ValMusic(char* line, int it) {
     (void)it;
-    if (g_MusicFiles == 2) {
-        Add(line, "  < HD >");
+    if (Music_FilesAvailable() && g_MusicFiles == 2) {
+        AddValue(line, -1, "HD");
     } else if (Music_FilesAvailable()) {
         AddValue(line, g_MusicFiles ? P_ENHANCED : P_ORIGINAL,
                  g_MusicFiles ? "Enhanced" : "Original");

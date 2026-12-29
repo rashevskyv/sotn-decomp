@@ -845,7 +845,11 @@ static Track* Open(s32 id) {
     snprintf(stem, sizeof(stem), "%03X", id);
     const char* use = HodStem(stem, hod);
     // the arrangements have their own loops, not the PS1 ones
-    return OpenEnhanced(t, use, use == stem);
+    if (use != stem && OpenEnhanced(t, use, false)) {
+        return t;
+    }
+    t->id = id; // a bad file in music/hd/: as enhanced
+    return OpenEnhanced(t, stem, true);
 }
 
 // The librarian theme takes the place of a sequence, so the game's XA
