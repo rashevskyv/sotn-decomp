@@ -4,9 +4,11 @@
 #ifdef SOTN_HD_MOVIES
 
 #include "game.h"
+#include <SDL3/SDL_timer.h>
 #include <glad/glad.h>
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
+#include <libavutil/hwcontext.h>
 #include <libswscale/swscale.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,21 +22,29 @@ static struct {
     AVCodecContext* codec;
     struct SwsContext* sws;
     AVFrame* frame;
+    AVFrame* soft; // a picture of the video engine, copied to memory
     AVPacket* packet;
     uint8_t* rgba;
     int stream, width, height;
     double time; // of the picture in rgba, seconds
     bool dirty, eof;
+    Uint64 spent, worst; // ns in FmvHd_Show
+    unsigned shown;
     GLuint tex, fbo;
 } hd;
 
 void FmvHd_Close(void) {
+    if (hd.shown) {
+        fprintf(stderr, "[fmv] HD: %u pictures, %.1f ms each, %.1f ms worst\n",
+                hd.shown, hd.spent / 1e6 / hd.shown, hd.worst / 1e6);
+    }
     if (hd.tex) {
         glDeleteTextures(1, &hd.tex);
         glDeleteFramebuffers(1, &hd.fbo);
     }
     sws_freeContext(hd.sws);
     av_frame_free(&hd.frame);
+    av_frame_free(&hd.soft);
     av_packet_free(&hd.packet);
     avcodec_free_context(&hd.codec);
     avformat_close_input(&hd.file);
@@ -58,17 +68,27 @@ static bool Start(const char* path) {
             hd.codec, hd.file->streams[hd.stream]->codecpar) < 0) {
         return false;
     }
-    hd.codec->thread_count = HD_THREADS;
+    // the video engine of the Switch (switch-ffmpeg); without it, threads
+    const enum AVHWDeviceType tegra = av_hwdevice_find_type_by_name("nvtegra");
+    if (tegra != AV_HWDEVICE_TYPE_NONE &&
+        av_hwdevice_ctx_create(
+            &hd.codec->hw_device_ctx, tegra, NULL, NULL, 0) >= 0) {
+        hd.codec->thread_count = 1;
+    } else {
+        hd.codec->thread_count = HD_THREADS;
+    }
     if (avcodec_open2(hd.codec, dec, NULL) < 0) {
         return false;
     }
     hd.width = hd.codec->width;
     hd.height = hd.codec->height;
     hd.frame = av_frame_alloc();
+    hd.soft = av_frame_alloc();
     hd.packet = av_packet_alloc();
     hd.rgba = malloc((size_t)hd.width * hd.height * 4);
     hd.time = -1;
-    return hd.width > 0 && hd.height > 0 && hd.frame && hd.packet && hd.rgba;
+    return hd.width > 0 && hd.height > 0 && hd.frame && hd.soft && hd.packet &&
+           hd.rgba;
 }
 
 bool FmvHd_Open(const char* path) {
@@ -112,6 +132,7 @@ bool FmvHd_Show(double seconds) {
     const AVRational rate = hd.file->streams[hd.stream]->avg_frame_rate;
     const double step = rate.num && rate.den ? av_q2d(av_inv_q(rate)) : 1.0 / 24;
     bool fresh = false;
+    const Uint64 begin = SDL_GetTicksNS();
     while (!hd.eof && (hd.time < 0 || hd.time + step <= seconds)) {
         if (!Decode()) {
             hd.eof = true; // hold the last picture to the end of the STR
@@ -125,19 +146,31 @@ bool FmvHd_Show(double seconds) {
     if (!fresh) {
         return hd.time >= 0;
     }
+    const AVFrame* pic = hd.frame;
+    if (pic->hw_frames_ctx) {
+        av_frame_unref(hd.soft);
+        if (av_hwframe_transfer_data(hd.soft, pic, 0) < 0) {
+            return false;
+        }
+        pic = hd.soft;
+    }
     if (hd.frame->width != hd.width || hd.frame->height != hd.height) {
         return false;
     }
     hd.sws = sws_getCachedContext(
-        hd.sws, hd.width, hd.height, hd.frame->format, hd.width, hd.height,
+        hd.sws, hd.width, hd.height, pic->format, hd.width, hd.height,
         AV_PIX_FMT_RGBA, SWS_FAST_BILINEAR, NULL, NULL, NULL);
     if (!hd.sws) {
         return false;
     }
     uint8_t* out[] = {hd.rgba};
     const int stride[] = {hd.width * 4};
-    sws_scale(hd.sws, (const uint8_t* const*)hd.frame->data,
-              hd.frame->linesize, 0, hd.height, out, stride);
+    sws_scale(hd.sws, (const uint8_t* const*)pic->data, pic->linesize, 0,
+              hd.height, out, stride);
+    const Uint64 took = SDL_GetTicksNS() - begin;
+    hd.spent += took;
+    hd.worst = took > hd.worst ? took : hd.worst;
+    hd.shown++;
     hd.dirty = true;
     return true;
 }
