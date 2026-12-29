@@ -131,10 +131,14 @@ static void GameLoopHooks(void);
 
 static void GameLoopCallback(void) {
     PerfLog_Frame();
-    // gl_finish, not in a lit room: the CPU and the GPU one after the other do
-    // not fit into a frame there
+    // gl_finish, not in a lit room of a Switch 1: the CPU and the GPU one after
+    // the other do not fit into a frame there
     extern int g_GlFinish;
+#ifdef __SWITCH2__
+    Psyz_VideoSetFinish(g_GlFinish != 0);
+#else
     Psyz_VideoSetFinish(g_GlFinish != 0 && !RoomLight_On());
+#endif
     // after the frame's end: the hooks count in the next frame's gfx
     PERF_PART(PERF_SUB_HOOKS, GameLoopHooks());
 }
