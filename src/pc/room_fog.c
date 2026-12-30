@@ -386,9 +386,9 @@ static void Draw(const PsyzCanvasPass* pass, void* user) {
     glUniform4fv(s_CloudAt[lit].door, 1, room->door);
     if (!lit) {
         float light[6][4], col[6][3];
-        // from the middle of the room: all of its lights
+        // from the middle of the picture: the room can be screens tall
         const int lights =
-            RoomLight_Near(128, s_Rows * 8, 256, light, col, 6);
+            RoomLight_Near(128, pass->h / 2.f - y, 256, light, col, 6);
         glUniform1i(s_CloudAt[lit].lights, lights);
         glUniform4fv(s_CloudAt[lit].light, lights, light[0]);
         glUniform3fv(s_CloudAt[lit].lightCol, lights, col[0]);
