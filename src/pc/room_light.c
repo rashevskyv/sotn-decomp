@@ -914,11 +914,16 @@ static bool Fires(void) {
             continue;
         }
         // a dropped weapon or armour (id 10 in every stage) and a dropped
-        // subweapon (a prize drop, items 14 to 22) lie in a blue halo
-        if (stage && e->step >= 2 && e->step <= 4 &&
-            (e->entityId == 10 ||
-             (e->entityId == 3 && (e->params & 0x7FFF) >= 14 &&
-              (e->params & 0x7FFF) <= 22))) {
+        // subweapon (a prize drop, items 14 to 22) shine blue. Steps 6 and 7:
+        // the subweapon Alucard lets go of, with its round glow
+        const int item = e->params & 0x7FFF;
+        const bool lies = e->step >= 2 && e->step <= 4;
+
+        if (stage &&
+            ((e->entityId == 10 && lies) ||
+             (e->entityId == 3 && ((lies && item >= 14 && item <= 22) ||
+                                   ((e->step == 6 || e->step == 7) &&
+                                    e->step_s))))) {
             src[n++] = (FireSource){
                 roomX + e->posX.i.hi, roomY + e->posY.i.hi, 8, BLUE};
             continue;
