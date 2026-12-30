@@ -385,6 +385,11 @@ bool RoomLight_Wanted(void); // g_RoomLight; the only test when off
 void RoomLight_Warm(void);   // at the game's start: programs and textures
 bool RoomLight_Front(int order, int flags); // draw the front tiles early
 void RoomLight_Add(void* ot);               // once a frame, before the tiles
+// the lights of this frame whose circle comes within reach of x, y (room px),
+// for what draws after the light pass: x, y, strength, radius; colour. Returns
+// how many, at most max
+int RoomLight_Near(float x, float y, float reach, float (*light)[4],
+                   float (*col)[3], int max);
 bool RoomLight_On(void);                    // the last frame has the light
 // Alucard's picture of this frame, for his relief by parts; after RoomLight_Add
 void RoomLight_Hero(const unsigned char* sprite, int x, int y, bool left);

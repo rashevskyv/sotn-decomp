@@ -17,6 +17,7 @@
 #include "room_fog.h"
 #include "room_fog_doors.h"
 #include "room_fog_glsl.h"
+#include "room_light.h"
 #include "save_light.h"
 
 #define FOG_GP0 0x13 // a NOP on the PS1 GPU
@@ -56,6 +57,7 @@ typedef struct {
     u32 frames;       // since the room was loaded
     const Lamp* lamp; // NULL: no crystal
     const float* red; // s_Red of this frame buffer
+    const float* door; // s_SideDoor of it
 } Room;
 
 // of the loaded room
@@ -68,6 +70,8 @@ static u32 s_Since;      // g_Timer at the load
 static FogPath s_Doors[DOORS_MAX];
 // room px of the doorway's floor if a save room is behind it, else 0
 static int s_DoorSave[DOORS_MAX];
+static const FogDoor* s_DoorOf[DOORS_MAX];
+static float s_Open[DOORS_MAX]; // 1: the way is open, 0: a door shuts it
 static int s_DoorCount;
 static u8 s_Tiles[DOOR_CELLS * 256]; // its collision values, a byte per tile
 static int s_DoorW, s_DoorH;         // its size in tiles
@@ -80,6 +84,7 @@ static struct {
     int seed;
     int box[4]; // x0, y0, x1, y1 in draw coordinates
     int save;   // s_DoorSave
+    float open; // s_Open
     float puff[DOOR_PUFFS][4], shape[DOOR_PUFFS][4];
 } s_View[DOORS_MAX];
 static int s_Views;
@@ -89,6 +94,8 @@ static Lamp s_Lamps[2]; // one for each frame buffer
 // of a 1-cell room, for each frame buffer: the floor, room px, of the doorway
 // at its left and right that has a save room behind it, 0: none
 static float s_Red[2][2];
+// the same for its red doors: StepSideDoors
+static float s_SideDoor[2][4];
 
 static u8 s_Noise[256 * 256 * 4];
 static int s_Gl;          // 0: not made yet, 1: made, -1: it failed
@@ -99,12 +106,13 @@ static GLuint s_TilesTex, s_AtlasTex;
 static int s_CloudW, s_CloudH;
 static struct {
     GLint time, cam, puff, shape, floor, seed, edge, in, stir, hero, glow;
+    GLint open, lights, light, lightCol;
 } s_DoorAt;
 static GLint s_DoorApplyRes;
 static struct {
     GLint time, cam, lr, room, puff, mask, shift, rows;
     GLint lamp, col, soft, dark, trail, hero, spin; // of the lit one
-    GLint red;
+    GLint red, door;
 } s_CloudAt[2];
 static struct {
     GLint time, res, cam, lr, size;
@@ -172,6 +180,10 @@ static bool Setup(void) {
     s_DoorAt.stir = glGetUniformLocation(s_Door, "uStir");
     s_DoorAt.hero = glGetUniformLocation(s_Door, "uHero");
     s_DoorAt.glow = glGetUniformLocation(s_Door, "uGlow");
+    s_DoorAt.open = glGetUniformLocation(s_Door, "uOpen");
+    s_DoorAt.lights = glGetUniformLocation(s_Door, "uLights");
+    s_DoorAt.light = glGetUniformLocation(s_Door, "uLight");
+    s_DoorAt.lightCol = glGetUniformLocation(s_Door, "uLightCol");
     glUseProgram(s_DoorApply);
     Sampler(s_DoorApply, "uCloud", UNIT_CLOUD);
     Sampler(s_DoorApply, "uScene", UNIT_SCENE);
@@ -200,6 +212,7 @@ static bool Setup(void) {
         s_CloudAt[i].hero = glGetUniformLocation(p, "uHero");
         s_CloudAt[i].spin = glGetUniformLocation(p, "uSpin");
         s_CloudAt[i].red = glGetUniformLocation(p, "uRed");
+        s_CloudAt[i].door = glGetUniformLocation(p, "uDoor");
     }
     glUseProgram(s_Apply);
     Sampler(s_Apply, "uNoise", UNIT_NOISE);
@@ -367,6 +380,7 @@ static void Draw(const PsyzCanvasPass* pass, void* user) {
     SaveGlow(&flicker, &green);
     glUniform4f(
         s_CloudAt[lit].red, room->red[0], room->red[1], flicker, green);
+    glUniform4fv(s_CloudAt[lit].door, 1, room->door);
     if (lit) {
         const SaveLightFog* l = &lamp->light;
         const float gain = l->look.k * l->look.fade * l->look.power;
@@ -478,6 +492,13 @@ static void DrawDoors(const PsyzCanvasPass* pass, void* user) {
             s_DoorAt.seed,
             (float)(s_View[i].seed + (room->left * 7 + room->top) % 31));
         glUniform1f(s_DoorAt.edge, (float)path->edge);
+        glUniform1f(s_DoorAt.open, s_View[i].open);
+        float light[6][4], col[6][3];
+        const int lights = RoomLight_Near(
+            (float)path->edge, path->floors[0][0] - 32, 96, light, col, 6);
+        glUniform1i(s_DoorAt.lights, lights);
+        glUniform4fv(s_DoorAt.light, lights, light[0]);
+        glUniform3fv(s_DoorAt.lightCol, lights, col[0]);
         glUniform1f(s_DoorAt.in, (float)path->inw);
         if (s_View[i].save) {
             float flicker, green;
@@ -531,6 +552,7 @@ static void DoorFog(Room* room) {
         }
         s_View[s_Views].path = path;
         s_View[s_Views].save = s_DoorSave[i];
+        s_View[s_Views].open = s_Open[i];
         s_View[s_Views].seed = i + 1;
         s_Views++;
     }
@@ -562,6 +584,7 @@ static int FogGp0(const u_long* words, int n, void* user) {
         .frames = words[3],
         .lamp = words[0] & 8 ? &s_Lamps[words[0] >> 2 & 1] : NULL,
         .red = s_Red[words[0] >> 2 & 1],
+        .door = s_SideDoor[words[0] >> 2 & 1],
     };
 
     switch (words[0] & 3) {
@@ -619,6 +642,22 @@ static bool LampFrame(Lamp* lamp) {
     return lamp->light.cube != 0;
 }
 
+// The red door (entity 5 in every stage) at the left (side 0) or right of this
+// 1-cell room, in its screen row `row` (-1: any). NULL: none
+static const Entity* SideDoor(int side, int row) {
+    for (int k = STAGE_ENTITY_START; k < TOTAL_ENTITY_COUNT; k++) {
+        const Entity* e = &g_Entities[k];
+        const int ex = e->posX.i.hi + g_Tilemap.scrollX.i.hi;
+        const int ey = e->posY.i.hi + g_Tilemap.scrollY.i.hi;
+
+        if (e->entityId == 5 && e->step && abs(ex - side * 256) < 32 &&
+            (row < 0 || ey >> 8 == row)) {
+            return e;
+        }
+    }
+    return NULL;
+}
+
 // The floor, room px, of the way out at the left (side 0) or right of this
 // 1-cell room if a save room is behind it, else 0. The way: an open run of 4
 // tiles in the edge column, or the red door (entity 5 in every stage) that
@@ -643,15 +682,10 @@ static float SaveSide(int side) {
                 way = (t + 1) * 16;
             }
         }
-        for (int k = STAGE_ENTITY_START; k < TOTAL_ENTITY_COUNT; k++) {
-            const Entity* e = &g_Entities[k];
-            const int ex = e->posX.i.hi + g_Tilemap.scrollX.i.hi;
-            const int ey = e->posY.i.hi + g_Tilemap.scrollY.i.hi;
+        const Entity* e = SideDoor(side, row);
 
-            if (e->entityId == 5 && e->step && abs(ex - side * 256) < 32 &&
-                ey >= row * 256 && ey < row * 256 + 256) {
-                return (float)(ey + 32);
-            }
+        if (e) {
+            return (float)(e->posY.i.hi + g_Tilemap.scrollY.i.hi + 32);
         }
         if (way) {
             return (float)way;
@@ -660,15 +694,81 @@ static float SaveSide(int side) {
     return 0;
 }
 
+// Of the red doors at the sides of this 1-cell room, for the shader: the floors
+// (room px, 0: none) left and right, and how open each is. A door is open while
+// it draws no frame (animCurFrame 0)
+static void StepSideDoors(float* door) {
+    static float open[2];
+    static u32 last;
+    const bool snap = g_Timer - s_Since < 16; // the door may not be up yet
+    const bool step = last != g_GameTimer;
+
+    last = g_GameTimer;
+    for (int side = 0; side < 2; side++) {
+        const Entity* e = SideDoor(side, -1);
+        const float to = !e || !e->animCurFrame;
+
+        if (snap) {
+            open[side] = to;
+        } else if (step) {
+            open[side] = to > open[side] ? MIN(open[side] + 1 / 32.f, to)
+                                         : MAX(open[side] - 1 / 32.f, to);
+        }
+        door[side] =
+            e ? (float)(e->posY.i.hi + g_Tilemap.scrollY.i.hi + 32) : 0;
+        door[2 + side] = open[side];
+    }
+}
+
+// How open the way through each door of the wide room is. A red door puts solid
+// tiles in its column while it is shut, so no column of them at the edge means
+// open. Once a game frame, about a third of a second from one to the other
+static void StepDoors(void) {
+    static u32 last;
+    const int w = g_Tilemap.hSize * 16;
+    const bool snap = g_Timer - s_DoorSince < 16; // the door may not be up yet
+
+    if (last == g_GameTimer && !snap) {
+        return;
+    }
+    last = g_GameTimer;
+    for (int i = 0; i < s_DoorCount; i++) {
+        const FogDoor* d = s_DoorOf[i];
+        const int row = d->y - g_Tilemap.top * 16;
+        bool shut = false;
+
+        for (int in = 0; in < 2 && !shut; in++) {
+            const int col = d->side ? w - 1 - in : in;
+            int solid = 0;
+
+            for (int r = row; r < row + d->rows; r++) {
+                solid += g_Tilemap.tileDef
+                             ->collision[g_Tilemap.fg[r * w + col]] != 0;
+            }
+            // a red door is 4 tiles, a few openings are 5
+            shut = solid >= 4;
+        }
+        // 32 frames, as long as a red door swings
+        const float to = shut ? 0 : 1, step = snap ? 1 : 1 / 32.f;
+
+        s_Open[i] = to > s_Open[i] ? MIN(s_Open[i] + step, to)
+                                   : MAX(s_Open[i] - step, to);
+    }
+}
+
 static void Add(void* ot, int part) {
     static FogPrim prims[2][3]; // one for each frame buffer
     const int buf = g_CurrentBuffer == &g_GpuBuffers[1];
     FogPrim* p = &prims[buf][part];
     const bool lit = part == PART_FOG && LampFrame(&s_Lamps[buf]);
 
+    if (part == PART_DOORS) {
+        StepDoors();
+    }
     if (part == PART_FOG) {
         s_Red[buf][0] = SaveSide(0);
         s_Red[buf][1] = SaveSide(1);
+        StepSideDoors(s_SideDoor[buf]);
     }
 
     // a replay or a restart sets g_Timer back
@@ -781,6 +881,7 @@ static int Doors(void) {
         if (d->castle == castle && d->x == g_Tilemap.left + (d->side ? w : 0) &&
             row >= 0 && row + d->rows <= h * 16) {
             s_DoorSave[n] = SaveDoor(d) ? (row + d->rows) * 16 : 0;
+            s_DoorOf[n] = d;
             door[n++] = d;
         }
     }

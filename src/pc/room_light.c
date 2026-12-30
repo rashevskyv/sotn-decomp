@@ -1125,6 +1125,32 @@ static void Halos(bool hide) {
     }
 }
 
+// the lights of the last lit frame, for RoomLight_Near
+static struct {
+    float light[LIGHT_ALL][4], col[LIGHT_ALL][4];
+    int n;
+    u32 at; // g_Timer then
+} s_Near;
+
+int RoomLight_Near(float x, float y, float reach, float (*light)[4],
+                   float (*col)[3], int max) {
+    int n = 0;
+
+    if (g_Timer - s_Near.at > 2) {
+        return 0;
+    }
+    for (int i = 0; i < s_Near.n && n < max; i++) {
+        const float* l = s_Near.light[i];
+
+        if (l[2] > 0 && hypotf(l[0] - x, l[1] - y) < l[3] + reach) {
+            memcpy(light[n], l, sizeof(light[n]));
+            memcpy(col[n], s_Near.col[i], sizeof(col[n]));
+            n++;
+        }
+    }
+    return n;
+}
+
 static bool Add(void* ot) {
     static LightPrim prims[2][PARTS]; // for each frame buffer and part
     static int id;
@@ -1158,6 +1184,10 @@ static bool Add(void* ot) {
     Fill(f);
     FillFires(f);
     GlassLight_Fill(buf, s_Tune);
+    memcpy(s_Near.light, f->light, sizeof(s_Near.light));
+    memcpy(s_Near.col, f->col, sizeof(s_Near.col));
+    s_Near.n = f->n;
+    s_Near.at = g_Timer;
     f->hero.w = 0;                 // RoomLight_Hero comes after
     f->id = id = id % 0x10000 + 1; // never 0 (no copy) or -1 (the warm-up)
     f->dark = s_Dark;
