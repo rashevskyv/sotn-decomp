@@ -27,7 +27,7 @@ static const char* const movieNames[] = {
 
 // the HD pictures of a movie, when the file is there (fmv_hd.h)
 static const char* const hdNames[] = {
-    NULL,
+    "LOGO_HD.mp4",
     "OPN_HD.mp4",
     "TYK_HD.mp4",
     "END_HD.mp4",
