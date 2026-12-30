@@ -883,6 +883,9 @@ static const FireRule s_FireRules[] = {
     {STAGE_RNZ0, 0x29, 1, 1, -1, 18, 10, BLUE},
     {STAGE_TOP, 0x1E, 3, 255, -1, 0, 16, WARM}, // the lamps of the lions
     {STAGE_RTOP, 0x1F, 3, 255, -1, 0, 16, WARM},
+    // the Saturn ghosts of the Prison: Specter and Wisp (E_MOD_*, stage16.h)
+    {0x4D, 0x23, 1, 255, -1, 0, 10, BLUE},
+    {0x4D, 0x25, 1, 255, -1, 0, 6, BLUE},
 };
 
 // a weapon part with the fire of its weapon, but no flame of its own

@@ -121,18 +121,20 @@ OPEN = {}
 # Saturn shaft of NP3 room 1 (stitch.rs, np3_candle.py); the rest of np3 is in LIGHTS above.
 # the colour by bake.py: (mean of the flame texels + its WARM) / 2, to max 1
 FIRE = (1.0, 0.689, 0.221)
+# the Prison's goblet braziers burn blue
+BLUE = (0.45, 0.65, 1.0)
 SCONCE = "ram head sconce"
 # stage folder -> (stage id name, {type: light, None: no flame}, [lit rooms (left, top)])
 SATURN = {
     "stage15": ("STAGE_ID_SATURN_15", {0: ("TORCH", -1, -18, FIRE, SCONCE), 1: ("TORCH", -1, -18, FIRE, SCONCE)},
                 [(4, 44), (13, 44), (17, 44)]),
     "stage16": ("STAGE_ID_SATURN_16", {0: ("TORCH", -1, -18, FIRE, SCONCE),
-                                       1: ("BRAZIER", -1, -35, FIRE, "goblet brazier"), 2: None},
+                                       1: ("BRAZIER", -1, -35, BLUE, "goblet brazier"), 2: None},
                 [(33, 34), (28, 36)]),
     "rstage15": ("STAGE_ID_REVERSE_SATURN_15", {0: ("TORCH", 0, 17, FIRE, SCONCE + ", hanging")},
                  [(51, 18), (47, 19), (43, 19)]),
     "rstage16": ("STAGE_ID_REVERSE_SATURN_16", {0: ("TORCH", 0, 17, FIRE, SCONCE + ", hanging"),
-                                                1: ("BRAZIER", 0, 34, FIRE, "goblet brazier, hanging"), 2: None},
+                                                1: ("BRAZIER", 0, 34, BLUE, "goblet brazier, hanging"), 2: None},
                  [(28, 27), (31, 27)]),
     "np3": ("STAGE_NP3", {3: ("BRAZIER", -1, -35, FIRE, "Saturn shaft goblet brazier")}, [(2, 41)]),
 }
