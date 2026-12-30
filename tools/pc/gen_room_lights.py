@@ -121,8 +121,9 @@ OPEN = {}
 # Saturn shaft of NP3 room 1 (stitch.rs, np3_candle.py); the rest of np3 is in LIGHTS above.
 # the colour by bake.py: (mean of the flame texels + its WARM) / 2, to max 1
 FIRE = (1.0, 0.689, 0.221)
-# the Prison's goblet braziers burn blue
-BLUE = (0.45, 0.65, 1.0)
+# the Prison's goblet braziers burn blue. The game mixes the warm light into
+# each source ("тепло" 30 of a brazier), so this is the blue without that part
+BLUE = (0.21, 0.62, 1.27)
 SCONCE = "ram head sconce"
 # stage folder -> (stage id name, {type: light, None: no flame}, [lit rooms (left, top)])
 SATURN = {

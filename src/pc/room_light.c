@@ -1106,10 +1106,13 @@ static const struct {
     {STAGE_TOP, 0x28, 30, 40},
     // Sword Lord
     {STAGE_NO1, 0x48, 44, 50}, {STAGE_NZ1, 0x3F, 44, 50},
+    // Discus Lord
+    {STAGE_CAT, 0x2E, 44, 50},
     // Valhalla Knight, Owl Knight
     {STAGE_ARE, 0x2F, 32, 42}, {STAGE_NO2, 0x34, 32, 42},
     {STAGE_RNZ1, 0x3E, 32, 42}, {STAGE_ARE, 0x2B, 32, 42},
     {STAGE_NO2, 0x29, 32, 42}, {STAGE_NP3, 0x44, 32, 42},
+    {STAGE_BO0, 0x40, 32, 42},
     // Cloaked Knight, Bomb Knight
     {STAGE_NZ1, 0x3B, 30, 40}, {STAGE_RNZ1, 0x36, 30, 40},
     {0x6C, 0x1C, 30, 40}, {STAGE_RNZ1, 0x41, 30, 40},
@@ -1129,8 +1132,8 @@ static void FillArmour(Frame* f) {
          i < TOTAL_ENTITY_COUNT && f->arms < ARM_MAX; i++) {
         const Entity* e = &g_Entities[i];
 
-        if (!e->entityId || !e->step || !e->animCurFrame ||
-            abs(e->posX.i.hi - 128) > 200) {
+        if (!e->entityId || !e->step || abs(e->posX.i.hi - 128) > 200 ||
+            abs(e->posY.i.hi - 128) > 180) {
             continue;
         }
         for (int k = 0; k < LEN(s_Armour); k++) {
