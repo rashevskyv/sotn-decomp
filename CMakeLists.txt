@@ -523,6 +523,7 @@ set(SOURCE_FILES_PC
     src/pc/fmv.c
     src/pc/fmv_str.c
     src/pc/fmv_mdec.c
+    src/pc/fmv_hd.c
     src/st/sel/stream_info.c
     src/pc/replay.c
     src/pc/glitch_ring.c
@@ -3412,6 +3413,27 @@ if(MINGW)
     # exe without libgcc/libwinpthread DLLs
     target_link_options(${PROJECT_NAME} PRIVATE -Wl,--subsystem,windows -static)
     target_link_libraries(${PROJECT_NAME} PRIVATE pthread) # clock_gettime
+endif()
+
+# HD movies (src/pc/fmv_hd.c) need ffmpeg: switch-ffmpeg on the Switch, the
+# system libraries on Linux. Without it the STR movies play.
+if(NOT WIN32 AND NOT NINTENDO_SWITCH2 AND NOT SOTN_WEB)
+    find_package(PkgConfig)
+    if(PkgConfig_FOUND)
+        pkg_check_modules(SOTN_FFMPEG libavformat libavcodec libswscale libavutil)
+    endif()
+    if(SOTN_FFMPEG_FOUND)
+        if(NINTENDO_SWITCH)
+            set(_ff SOTN_FFMPEG_STATIC)
+        else()
+            set(_ff SOTN_FFMPEG)
+        endif()
+        target_include_directories(${PROJECT_NAME} PRIVATE ${${_ff}_INCLUDE_DIRS})
+        target_link_directories(${PROJECT_NAME} PRIVATE ${${_ff}_LIBRARY_DIRS})
+        target_link_libraries(${PROJECT_NAME} PRIVATE ${${_ff}_LIBRARIES})
+        set_property(SOURCE src/pc/fmv_hd.c APPEND PROPERTY
+            COMPILE_DEFINITIONS SOTN_HD_MOVIES)
+    endif()
 endif()
 
 psyz_exports(${PROJECT_NAME})
