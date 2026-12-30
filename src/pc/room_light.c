@@ -828,7 +828,7 @@ static void Lights(void) {
 
 // What burns, but does not say so (or says so and does not burn). Everything
 // else that hurts with fire is a fire where it hurts: Fires().
-enum { WARM, BLUE, GREEN };
+enum { WARM, BLUE, GREEN, RED };
 enum { NONE = 0, PRIMS = 255 }; // size: no fire; where its primitives are
 #define HERO(character) (0xF0 + (character)) // "stage" of the slots below 64
 typedef struct {
@@ -919,6 +919,29 @@ static bool Fires(void) {
         const int item = e->params & 0x7FFF;
         const bool lies = e->step >= 2 && e->step <= 4;
 
+        // the Rebound Stone lights its way: up to three points of its trail of
+        // lines, in Alucard's and Richter's tables
+        const int stone = g_PlayableCharacter == PLAYER_ALUCARD   ? 0x14
+                          : g_PlayableCharacter == PLAYER_RICHTER ? 0x2A
+                                                                  : -1;
+
+        if (!stage && e->entityId == stone && (e->flags & FLAG_HAS_PRIMS)) {
+            const PrimLineG2* line[16];
+            int m = 0;
+
+            for (const Primitive* p = &g_PrimBuf[e->primIndex]; p && m < 16;
+                 p = p->next) {
+                if (!(p->drawMode & DRAW_HIDE)) {
+                    line[m++] = (const PrimLineG2*)p;
+                }
+            }
+            for (int k = 0; k < m && n < SOURCES; k += (m + 2) / 3) {
+                src[n++] = (FireSource){
+                    roomX + (line[k]->x0 + line[k]->x1) / 2.f,
+                    roomY + (line[k]->y0 + line[k]->y1) / 2.f, 6, BLUE};
+            }
+            continue;
+        }
         if (stage &&
             ((e->entityId == 10 && lies) ||
              (e->entityId == 3 && ((lies && item >= 14 && item <= 22) ||
@@ -1000,6 +1023,20 @@ static bool Fires(void) {
             }
         }
     }
+    // the red doors glow (entity 5 in every stage), a few px into the room.
+    // Last: they never take a slot before a fire does
+    for (int i = STAGE_ENTITY_START; i < TOTAL_ENTITY_COUNT && n < SOURCES;
+         i++) {
+        const Entity* e = &g_Entities[i];
+
+        if (e->entityId == 5 && e->step && abs(e->posX.i.hi - 128) <= 200) {
+            const float x = g_Tilemap.scrollX.i.hi + e->posX.i.hi;
+
+            src[n++] = (FireSource){
+                x + (x < g_Tilemap.hSize * 128 ? 10 : -10),
+                g_Tilemap.scrollY.i.hi + e->posY.i.hi, 6, RED};
+        }
+    }
     Fire_Step(s_Fire, src, n);
     for (int i = 0; i < FIRE_MAX; i++) {
         any |= s_Fire[i].k > 0;
@@ -1013,13 +1050,17 @@ static void FillFires(Frame* f) {
         [WARM] = {1, .6f, .25f},
         [BLUE] = {.45f, .65f, 1},
         [GREEN] = {.5f, 1, .55f},
+        [RED] = {1, .22f, .16f},
     };
 
     for (int i = 0; i < FIRE_MAX; i++) {
         const Fire* fire = &s_Fire[i];
         const float size = fire->size;
-        const LightKind kind = {
-            .radius = 40 + size * 2, .sway = 4, .flicker = FIRE_FLICKER};
+        const bool door = fire->hue == RED; // a calm glow, not a flame
+        const LightKind kind = {.radius = 40 + size * 2,
+                                .sway = 4,
+                                .flicker = door ? FIRE_FLICKER / 3
+                                                : FIRE_FLICKER};
         LightNow now;
 
         if (fire->k <= 0) {
@@ -1029,7 +1070,8 @@ static void FillFires(Frame* f) {
                     (g_GameTimer / 4) / 15.0, &now);
         f->light[f->n][0] = now.x;
         f->light[f->n][1] = now.y;
-        f->light[f->n][2] = now.k * fire->k * Fire_Power(size);
+        f->light[f->n][2] =
+            now.k * fire->k * Fire_Power(size) * (door ? .7f : 1);
         f->light[f->n][3] = now.radius;
         memcpy(f->col[f->n], color[fire->hue], sizeof(color[0]));
         f->col[f->n][3] = -size; // no visibility map
