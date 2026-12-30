@@ -254,15 +254,10 @@ enum Palettes { PAL_NONE };
 EInit g_EInitCommon = {ANIMSET_DRA(0), 0x00, 0x00, PAL_NONE, ENEMY_COMMON};
 // clang-format on
 #endif
+// the tiles a red door writes into its doorway: closed (0-3) solid, filled at
+// the stage start; open (4-7) tile 0, no collision (the planes are drawn
+// natively, so only the collision of a doorway counts)
 u16 g_RedDoorTiles[2][8];
-// The door's tile writes land here, not in the native-layer stage. With
-// hSize 0 the index is (screen x >> 4): an s16 screen x gives -2048..2047
-// (a door far off screen, as in the inverted castle's right-hand doors).
-static u16 s_SaturnStageRedDoorTiles[4096];
-static Tilemap s_SaturnStageRedDoorTilemap = {
-    .fg = &s_SaturnStageRedDoorTiles[2048],
-    .hSize = 0,
-};
 
 static u8 SaturnStageDoorSideToPlayer(Entity* self) {
     u8 side = 0;
@@ -303,9 +298,7 @@ static void SaturnStageInitializeDoor(Entity* self) {
 
 #define InitializeEntity(init) SaturnStageInitializeDoor(self)
 #define GetSideToPlayer() SaturnStageDoorSideToPlayer(self)
-#define g_Tilemap s_SaturnStageRedDoorTilemap
 #include "../../st/e_red_door.h"
-#undef g_Tilemap
 #undef GetSideToPlayer
 #undef InitializeEntity
 
@@ -1434,18 +1427,39 @@ static void SaturnGdnBuildLayouts(void) {
     }
 }
 
+// The solid fg tile of the boss room's door and the closed red doors (its art
+// is not drawn: the native renderer draws the Saturn planes). Without it a
+// knocked-back player flies through a closed door.
+static void SaturnGdnInitDoorTiles(void) {
+    s32 door;
+    s32 i;
+
+    for (i = 1; i < 0x1000; i++) {
+        if (s_SaturnStageTileDef.collision[i] == 3) {
+            g_GdnSolidTile = i;
+            break;
+        }
+    }
+    for (door = 0; door < LEN(g_RedDoorTiles); door++) {
+        for (i = 0; i < 4; i++) {
+            g_RedDoorTiles[door][i] = g_GdnSolidTile;
+        }
+    }
+}
+
 #ifdef SATURN_STAGE_WARP
 static void SaturnGdnStart(void) {
     SaturnGdnBuildLayouts();
+    SaturnGdnInitDoorTiles();
     PfnEntityUpdates = EntityUpdates;
 }
 #else
 static void SaturnGdnStart(void) {
-    TileDefinition* tileDef = &s_SaturnStageTileDef;
     s32 room;
     s32 i;
 
     SaturnGdnBuildLayouts();
+    SaturnGdnInitDoorTiles();
     PfnEntityUpdates = EntityUpdates;
 #define X(n, bank) s_SpriteBanks[n] = (SpriteParts*)(bank);
     GDN_SPRITE_BANKS
@@ -1471,14 +1485,6 @@ static void SaturnGdnStart(void) {
                 s_SaturnStageRooms[i].load.tilesetId != 0xFF) {
                 s_SaturnStageRooms[i].load.objGfxId = room + 1;
             }
-        }
-    }
-    // the boss room's door: a solid tile (its art is not drawn: the native
-    // renderer draws the Saturn planes)
-    for (i = 1; i < 0x1000; i++) {
-        if (tileDef->collision[i] == 3) {
-            g_GdnSolidTile = i;
-            break;
         }
     }
 }
