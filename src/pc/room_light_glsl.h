@@ -418,7 +418,7 @@ static const char ROOM_LIGHT_P5[] = ROOM_LIGHT_SHARED
     "      // of the flames: turned to them or away, and the gloss\n"
     "      float lam = max(dot(N, a.xyz), 0.0) + max(dot(N, b.xyz), 0.0);\n"
     "      float even = max(a.z, 0.0) + max(b.z, 0.0);\n"
-    "      dif *= clamp(lam / max(even, 1e-4), 0.4, 1.8);\n"
+    "      dif *= mix(1.0, clamp(lam / max(even, 1e-4), 0.4, 1.8), arm);\n"
     "      spc += flat_ * (ARM_SHINE * arm * (shiny(N, a) + shiny(N, b)) "
     "/ max(dot(flat_, LUMA), 1e-4));\n"
     "    }\n"

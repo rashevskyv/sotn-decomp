@@ -112,7 +112,7 @@ static GLint s_DoorApplyRes;
 static struct {
     GLint time, cam, lr, room, puff, mask, shift, rows;
     GLint lamp, col, soft, dark, trail, hero, spin; // of the lit one
-    GLint red, door;
+    GLint red, door, lights, light, lightCol;
 } s_CloudAt[2];
 static struct {
     GLint time, res, cam, lr, size;
@@ -213,6 +213,9 @@ static bool Setup(void) {
         s_CloudAt[i].spin = glGetUniformLocation(p, "uSpin");
         s_CloudAt[i].red = glGetUniformLocation(p, "uRed");
         s_CloudAt[i].door = glGetUniformLocation(p, "uDoor");
+        s_CloudAt[i].lights = glGetUniformLocation(p, "uLights");
+        s_CloudAt[i].light = glGetUniformLocation(p, "uLight");
+        s_CloudAt[i].lightCol = glGetUniformLocation(p, "uLightCol");
     }
     glUseProgram(s_Apply);
     Sampler(s_Apply, "uNoise", UNIT_NOISE);
@@ -381,7 +384,15 @@ static void Draw(const PsyzCanvasPass* pass, void* user) {
     glUniform4f(
         s_CloudAt[lit].red, room->red[0], room->red[1], flicker, green);
     glUniform4fv(s_CloudAt[lit].door, 1, room->door);
-    if (lit) {
+    if (!lit) {
+        float light[6][4], col[6][3];
+        // from the middle of the room: all of its lights
+        const int lights =
+            RoomLight_Near(128, s_Rows * 8, 256, light, col, 6);
+        glUniform1i(s_CloudAt[lit].lights, lights);
+        glUniform4fv(s_CloudAt[lit].light, lights, light[0]);
+        glUniform3fv(s_CloudAt[lit].lightCol, lights, col[0]);
+    } else {
         const SaveLightFog* l = &lamp->light;
         const float gain = l->look.k * l->look.fade * l->look.power;
 

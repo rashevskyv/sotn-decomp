@@ -1040,7 +1040,8 @@ static bool Fires(void) {
          i++) {
         const Entity* e = &g_Entities[i];
 
-        if (e->entityId == 5 && e->step && abs(e->posX.i.hi - 128) <= 200) {
+        if (e->entityId == 5 && e->step && abs(e->posX.i.hi - 128) <= 200 &&
+            abs(e->posY.i.hi - 128) <= 128 + FAR) {
             const float x = g_Tilemap.scrollX.i.hi + e->posX.i.hi;
 
             src[n++] = (FireSource){

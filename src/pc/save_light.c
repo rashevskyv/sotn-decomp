@@ -265,7 +265,7 @@ bool SaveLight_Lamp(float* x, float* y) {
 }
 
 // The light stays while the ball shatters round it and while the coffin closes
-// over it: the coffin's faces shade it (the cube map), and the last quarter of
+// over it: the coffin's faces shade it (the cube map), and the last half of
 // the way puts it out. None after that, also not when the coffin flies apart.
 // It comes back with the ball after a save that did not happen
 static float Lit(void) {
