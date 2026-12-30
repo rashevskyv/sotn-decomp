@@ -79,10 +79,10 @@ static const LightSource s_LightSources[] = {
     {0x4C, 0, LIGHT_TORCH, -1, -18, {1.000f, 0.689f, 0.221f}}, // ram head sconce
     {0x4C, 1, LIGHT_TORCH, -1, -18, {1.000f, 0.689f, 0.221f}}, // ram head sconce
     {0x4D, 0, LIGHT_TORCH, -1, -18, {1.000f, 0.689f, 0.221f}}, // ram head sconce
-    {0x4D, 1, LIGHT_BRAZIER, -1, -35, {1.000f, 0.689f, 0.221f}}, // goblet brazier
+    {0x4D, 1, LIGHT_BRAZIER, -1, -35, {0.210f, 0.620f, 1.270f}}, // goblet brazier
     {0x6C, 0, LIGHT_TORCH, 0, 17, {1.000f, 0.689f, 0.221f}}, // ram head sconce, hanging
     {0x6D, 0, LIGHT_TORCH, 0, 17, {1.000f, 0.689f, 0.221f}}, // ram head sconce, hanging
-    {0x6D, 1, LIGHT_BRAZIER, 0, 34, {1.000f, 0.689f, 0.221f}}, // goblet brazier, hanging
+    {0x6D, 1, LIGHT_BRAZIER, 0, 34, {0.210f, 0.620f, 1.270f}}, // goblet brazier, hanging
 };
 
 // Rooms with a light: stage, map cell left and top (g_Tilemap.left/top & 63)

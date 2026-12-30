@@ -81,8 +81,12 @@ typedef struct {
     u_long code[1]; // LIGHT_GP0 | buf << 2 | part
 } LightPrim;
 
+enum { ARM_MAX = 4 }; // uArm of P5
+
 typedef struct {
     int n, id;
+    int arms;
+    float arm[ARM_MAX][4]; // room px: centre, radii
     int gem; // the light of the save crystal, -1: none
     float strength, shine, relief, faint;
     int l, t; // the room's corner in draw coordinates
@@ -137,7 +141,7 @@ static struct {
     GLint strength, faint, gem, soft;
 } s_Lit[2]; // P4 and P5
 static struct {
-    GLint keepOk, res, inv, dark, hero, shine, relief, rays, slant;
+    GLint keepOk, res, inv, dark, hero, shine, relief, rays, slant, arms, arm;
 } s_5;
 
 static void Bind(int unit, GLuint tex) {
@@ -234,6 +238,8 @@ static bool Setup(void) {
     s_5.relief = At(P5, "uRelief");
     s_5.rays = At(P5, "uRays");
     s_5.slant = At(P5, "uSlant");
+    s_5.arms = At(P5, "uArms");
+    s_5.arm = At(P5, "uArm");
 
     for (int i = 0; i < GRIDS; i++) {
         const bool mips = i <= TEX_LOC;
@@ -557,6 +563,8 @@ static void DrawApply(const PsyzCanvasPass* pass, void* user) {
     glUniform1f(s_5.relief, f->relief);
     glUniform1i(s_5.rays, !rays ? 0 : lit.sky ? 2 : 1);
     glUniform2fv(s_5.slant, 1, lit.slant);
+    glUniform1i(s_5.arms, f->arms);
+    glUniform4fv(s_5.arm, f->arms, f->arm[0]);
     glUniform4f(
         s_5.hero, (float)(pass->x + f->hero.x), (float)(pass->y + f->hero.y),
         (float)(f->hero.left ? -f->hero.w : f->hero.w), (float)f->hero.h);
@@ -828,7 +836,7 @@ static void Lights(void) {
 
 // What burns, but does not say so (or says so and does not burn). Everything
 // else that hurts with fire is a fire where it hurts: Fires().
-enum { WARM, BLUE, GREEN };
+enum { WARM, BLUE, GREEN, RED };
 enum { NONE = 0, PRIMS = 255 }; // size: no fire; where its primitives are
 #define HERO(character) (0xF0 + (character)) // "stage" of the slots below 64
 typedef struct {
@@ -883,6 +891,9 @@ static const FireRule s_FireRules[] = {
     {STAGE_RNZ0, 0x29, 1, 1, -1, 18, 10, BLUE},
     {STAGE_TOP, 0x1E, 3, 255, -1, 0, 16, WARM}, // the lamps of the lions
     {STAGE_RTOP, 0x1F, 3, 255, -1, 0, 16, WARM},
+    // the Saturn ghosts of the Prison: Specter and Wisp (E_MOD_*, stage16.h)
+    {0x4D, 0x23, 1, 255, -1, 0, 10, BLUE},
+    {0x4D, 0x25, 1, 255, -1, 0, 6, BLUE},
 };
 
 // a weapon part with the fire of its weapon, but no flame of its own
@@ -911,6 +922,44 @@ static bool Fires(void) {
 
         if (!e->entityId || !e->step || abs(e->posX.i.hi - 128) > 220 + FAR ||
             abs(e->posY.i.hi - 128) > 128 + FAR) {
+            continue;
+        }
+        // a dropped weapon or armour (id 10 in every stage) and a dropped
+        // subweapon (a prize drop, items 14 to 22) shine blue. Steps 6 and 7:
+        // the subweapon Alucard lets go of, with its round glow
+        const int item = e->params & 0x7FFF;
+        const bool lies = e->step >= 2 && e->step <= 4;
+
+        // the Rebound Stone lights its way: up to three points of its trail of
+        // lines, in Alucard's and Richter's tables
+        const int stone = g_PlayableCharacter == PLAYER_ALUCARD   ? 0x14
+                          : g_PlayableCharacter == PLAYER_RICHTER ? 0x2A
+                                                                  : -1;
+
+        if (!stage && e->entityId == stone && (e->flags & FLAG_HAS_PRIMS)) {
+            const PrimLineG2* line[16];
+            int m = 0;
+
+            for (const Primitive* p = &g_PrimBuf[e->primIndex]; p && m < 16;
+                 p = p->next) {
+                if (!(p->drawMode & DRAW_HIDE)) {
+                    line[m++] = (const PrimLineG2*)p;
+                }
+            }
+            for (int k = 0; k < m && n < SOURCES; k += (m + 2) / 3) {
+                src[n++] = (FireSource){
+                    roomX + (line[k]->x0 + line[k]->x1) / 2.f,
+                    roomY + (line[k]->y0 + line[k]->y1) / 2.f, 6, BLUE};
+            }
+            continue;
+        }
+        if (stage &&
+            ((e->entityId == 10 && lies) ||
+             (e->entityId == 3 && ((lies && item >= 14 && item <= 22) ||
+                                   ((e->step == 6 || e->step == 7) &&
+                                    e->step_s))))) {
+            src[n++] = (FireSource){
+                roomX + e->posX.i.hi, roomY + e->posY.i.hi, 8, BLUE};
             continue;
         }
         while (
@@ -985,6 +1034,21 @@ static bool Fires(void) {
             }
         }
     }
+    // the red doors glow (entity 5 in every stage), a few px into the room.
+    // Last: they never take a slot before a fire does
+    for (int i = STAGE_ENTITY_START; i < TOTAL_ENTITY_COUNT && n < SOURCES;
+         i++) {
+        const Entity* e = &g_Entities[i];
+
+        if (e->entityId == 5 && e->step && abs(e->posX.i.hi - 128) <= 200 &&
+            abs(e->posY.i.hi - 128) <= 128 + FAR) {
+            const float x = g_Tilemap.scrollX.i.hi + e->posX.i.hi;
+
+            src[n++] = (FireSource){
+                x + (x < g_Tilemap.hSize * 128 ? 10 : -10),
+                g_Tilemap.scrollY.i.hi + e->posY.i.hi, 6, RED};
+        }
+    }
     Fire_Step(s_Fire, src, n);
     for (int i = 0; i < FIRE_MAX; i++) {
         any |= s_Fire[i].k > 0;
@@ -998,13 +1062,17 @@ static void FillFires(Frame* f) {
         [WARM] = {1, .6f, .25f},
         [BLUE] = {.45f, .65f, 1},
         [GREEN] = {.5f, 1, .55f},
+        [RED] = {1, .22f, .16f},
     };
 
     for (int i = 0; i < FIRE_MAX; i++) {
         const Fire* fire = &s_Fire[i];
         const float size = fire->size;
-        const LightKind kind = {
-            .radius = 40 + size * 2, .sway = 4, .flicker = FIRE_FLICKER};
+        const bool door = fire->hue == RED; // a calm glow, not a flame
+        const LightKind kind = {.radius = 40 + size * 2,
+                                .sway = 4,
+                                .flicker = door ? FIRE_FLICKER / 3
+                                                : FIRE_FLICKER};
         LightNow now;
 
         if (fire->k <= 0) {
@@ -1014,12 +1082,73 @@ static void FillFires(Frame* f) {
                     (g_GameTimer / 4) / 15.0, &now);
         f->light[f->n][0] = now.x;
         f->light[f->n][1] = now.y;
-        f->light[f->n][2] = now.k * fire->k * Fire_Power(size);
+        f->light[f->n][2] =
+            now.k * fire->k * Fire_Power(size) * (door ? .7f : 1);
         f->light[f->n][3] = now.radius;
         memcpy(f->col[f->n], color[fire->hue], sizeof(color[0]));
         f->col[f->n][3] = -size; // no visibility map
         memcpy(f->sway[f->n], now.sway, sizeof(now.sway));
         f->n++;
+    }
+}
+
+// Enemies in armour: they shine. A soft ellipse round each one says where P5
+// gives a figure a normal. rx, ry: its radii
+static const struct {
+    u8 stage, id, rx, ry;
+} s_Armour[] = {
+    // Armor Lord, Plate Lord, Guardian
+    {STAGE_ARE, 0x36, 46, 50}, {STAGE_NO1, 0x4A, 46, 50},
+    {STAGE_NO0, 0x31, 48, 52}, {STAGE_ARE, 0x45, 48, 52},
+    {STAGE_RNO0, 0x21, 52, 56}, {0x6C, 0x30, 52, 56},
+    // the Axe Knights
+    {STAGE_NO0, 0x47, 30, 40}, {STAGE_NZ0, 0x29, 30, 40},
+    {STAGE_ARE, 0x32, 30, 40}, {STAGE_NO1, 0x20, 30, 40},
+    {STAGE_TOP, 0x28, 30, 40},
+    // Sword Lord
+    {STAGE_NO1, 0x48, 44, 50}, {STAGE_NZ1, 0x3F, 44, 50},
+    // Discus Lord
+    {STAGE_CAT, 0x2E, 44, 50},
+    // Valhalla Knight, Owl Knight
+    {STAGE_ARE, 0x2F, 32, 42}, {STAGE_NO2, 0x34, 32, 42},
+    {STAGE_RNZ1, 0x3E, 32, 42}, {STAGE_ARE, 0x2B, 32, 42},
+    {STAGE_NO2, 0x29, 32, 42}, {STAGE_NP3, 0x44, 32, 42},
+    {STAGE_BO0, 0x40, 32, 42},
+    // Cloaked Knight, Bomb Knight
+    {STAGE_NZ1, 0x3B, 30, 40}, {STAGE_RNZ1, 0x36, 30, 40},
+    {0x6C, 0x1C, 30, 40}, {STAGE_RNZ1, 0x41, 30, 40},
+    {STAGE_RNO4, 0x48, 30, 40},
+    // Flea Armor
+    {STAGE_ARE, 0x40, 22, 24}, {STAGE_LIB, 0x4A, 22, 24},
+    {STAGE_NZ1, 0x49, 22, 24},
+    // Spear, Flail, Corner and Winged Guards
+    {STAGE_NO1, 0x4F, 32, 40}, {STAGE_NO4, 0x4A, 32, 40},
+    {0x4D, 0x1B, 32, 40}, {STAGE_NZ1, 0x46, 32, 40},
+    {STAGE_DAI, 0x27, 30, 36}, {STAGE_DAI, 0x35, 34, 40},
+};
+
+static void FillArmour(Frame* f) {
+    f->arms = 0;
+    for (int i = STAGE_ENTITY_START;
+         i < TOTAL_ENTITY_COUNT && f->arms < ARM_MAX; i++) {
+        const Entity* e = &g_Entities[i];
+
+        if (!e->entityId || !e->step || abs(e->posX.i.hi - 128) > 200 ||
+            abs(e->posY.i.hi - 128) > 180) {
+            continue;
+        }
+        for (int k = 0; k < LEN(s_Armour); k++) {
+            if (s_Armour[k].id == e->entityId &&
+                s_Armour[k].stage == g_StageId) {
+                float* a = f->arm[f->arms++];
+
+                a[0] = g_Tilemap.scrollX.i.hi + e->posX.i.hi;
+                a[1] = g_Tilemap.scrollY.i.hi + e->posY.i.hi;
+                a[2] = s_Armour[k].rx;
+                a[3] = s_Armour[k].ry;
+                break;
+            }
+        }
     }
 }
 
@@ -1110,6 +1239,32 @@ static void Halos(bool hide) {
     }
 }
 
+// the lights of the last lit frame, for RoomLight_Near
+static struct {
+    float light[LIGHT_ALL][4], col[LIGHT_ALL][4];
+    int n;
+    u32 at; // g_Timer then
+} s_Near;
+
+int RoomLight_Near(float x, float y, float reach, float (*light)[4],
+                   float (*col)[3], int max) {
+    int n = 0;
+
+    if (g_Timer - s_Near.at > 2) {
+        return 0;
+    }
+    for (int i = 0; i < s_Near.n && n < max; i++) {
+        const float* l = s_Near.light[i];
+
+        if (l[2] > 0 && hypotf(l[0] - x, l[1] - y) < l[3] + reach) {
+            memcpy(light[n], l, sizeof(light[n]));
+            memcpy(col[n], s_Near.col[i], sizeof(col[n]));
+            n++;
+        }
+    }
+    return n;
+}
+
 static bool Add(void* ot) {
     static LightPrim prims[2][PARTS]; // for each frame buffer and part
     static int id;
@@ -1142,7 +1297,12 @@ static bool Add(void* ot) {
     Frame* f = &s_Frame[buf];
     Fill(f);
     FillFires(f);
+    FillArmour(f);
     GlassLight_Fill(buf, s_Tune);
+    memcpy(s_Near.light, f->light, sizeof(s_Near.light));
+    memcpy(s_Near.col, f->col, sizeof(s_Near.col));
+    s_Near.n = f->n;
+    s_Near.at = g_Timer;
     f->hero.w = 0;                 // RoomLight_Hero comes after
     f->id = id = id % 0x10000 + 1; // never 0 (no copy) or -1 (the warm-up)
     f->dark = s_Dark;
