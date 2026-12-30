@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The crystal of the save rooms as a lamp: a light inside a ball of stained
-// glass. The light goes through the glass onto the walls. It goes out
-// with the ball: nothing is inside the coffin.
+// glass. The light goes through the glass onto the walls. It stays
+// while the coffin closes over it, and the coffin puts it out.
 // The mock-up: research/web/lighting (index.html). Needs game.h before it.
 #ifndef SAVE_LIGHT_H
 #define SAVE_LIGHT_H

@@ -264,12 +264,16 @@ bool SaveLight_Lamp(float* x, float* y) {
     return true;
 }
 
-// The light is the ball's: its alpha (SaveLight_Piece), none in the coffin. It
-// comes back with the ball after a save that did not happen
+// The light stays while the ball shatters round it and while the coffin closes
+// over it: the coffin's faces shade it (the cube map), and the last quarter of
+// the way puts it out. None after that, also not when the coffin flies apart.
+// It comes back with the ball after a save that did not happen
 static float Lit(void) {
     switch (s_Lamp.shape) {
     case 0:
-        return Clamp01((0x7F - s_Lamp.open) / 63.f * 2);
+        return 1;
+    case 1:
+        return Clamp01(s_Lamp.open / 64.f);
     case 3:
         return Clamp01((0x40 - s_Lamp.open) / 32.f);
     }
