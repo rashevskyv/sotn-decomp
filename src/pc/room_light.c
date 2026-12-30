@@ -913,6 +913,16 @@ static bool Fires(void) {
             abs(e->posY.i.hi - 128) > 128 + FAR) {
             continue;
         }
+        // a dropped weapon or armour (id 10 in every stage) and a dropped
+        // subweapon (a prize drop, items 14 to 22) lie in a blue halo
+        if (stage && e->step >= 2 && e->step <= 4 &&
+            (e->entityId == 10 ||
+             (e->entityId == 3 && (e->params & 0x7FFF) >= 14 &&
+              (e->params & 0x7FFF) <= 22))) {
+            src[n++] = (FireSource){
+                roomX + e->posX.i.hi, roomY + e->posY.i.hi, 8, BLUE};
+            continue;
+        }
         while (
             rule < s_FireRules + LEN(s_FireRules) &&
             (rule->id != e->entityId ||
