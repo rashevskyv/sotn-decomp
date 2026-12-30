@@ -256,14 +256,15 @@ static bool PresentMovie(FmvStr* str, FmvStrFrame* frame, FmvMdec* mdec,
             finished = true;
             break;
         }
-        if (isHd && due <= info->frameCount) {
-            // the STR keeps the sound and the length; its pictures are not
-            // decoded
-            if (!FmvHd_Show((double)elapsed / SDL_NS_PER_SECOND)) {
-                reason = "invalid HD video";
-                break;
-            }
-        } else if (due > shown) {
+        // the STR keeps the sound and the length; with HD pictures its own
+        // are not decoded. A broken HD file gives the screen back to them
+        if (isHd && !FmvHd_Show((double)elapsed / SDL_NS_PER_SECOND)) {
+            fprintf(stderr, "[fmv] %s: invalid HD video\n",
+                    movieNames[g_CurrentStream]);
+            FmvHd_Close();
+            isHd = false;
+        }
+        if (!isHd && due > shown) {
             while (frame->number < due) {
                 unsigned next = frame->number + 1;
                 if (FmvStr_Next(str, frame) != FMV_STR_FRAME ||

@@ -3202,7 +3202,7 @@ if(NINTENDO_SWITCH)
         COMPILE_DEFINITIONS "SWITCH_DIR=\"${SOTN_SWITCH_DIR}\";SOTN_VERSION=\"${SOTN_VERSION}\"")
 endif()
 if(WIN32)
-    list(APPEND SOURCE_FILES_PC src/pc/win.c)
+    list(APPEND SOURCE_FILES_PC src/pc/win.c src/pc/fmv_hd_mf.c)
 endif()
 # build.py sets "data": the PC program then reads data/ from the folder it
 # runs in, so out/pc can move. Empty: the absolute <build>/data.
@@ -3415,9 +3415,26 @@ if(MINGW)
     target_link_libraries(${PROJECT_NAME} PRIVATE pthread) # clock_gettime
 endif()
 
-# HD movies (src/pc/fmv_hd.c) need ffmpeg: switch-ffmpeg on the Switch, the
-# system libraries on Linux. Without it the STR movies play.
-if(NOT WIN32 AND NOT NINTENDO_SWITCH2 AND NOT SOTN_WEB)
+# HD movies (src/pc/fmv_hd.c). Windows decodes them with Media Foundation
+# (src/pc/fmv_hd_mf.c), the others with ffmpeg: switch-ffmpeg on the two
+# Switches, the system libraries on Linux. Without a decoder the STR movies play.
+if(WIN32)
+    target_link_libraries(${PROJECT_NAME} PRIVATE mfuuid) # GUIDs, no DLL
+    set(SOTN_HD_DECODER TRUE)
+elseif(NINTENDO_SWITCH2)
+    # switch-ffmpeg of the Switch 1 portlibs, software decoding only. Its
+    # folders stay away from the rest: the GL there is not the Switch 2 one
+    set(_sw1 "${DEVKITPRO}/portlibs/switch")
+    if(EXISTS "${_sw1}/lib/libavcodec.a")
+        set_property(SOURCE src/pc/fmv_hd.c APPEND PROPERTY
+            COMPILE_OPTIONS "-idirafter${_sw1}/include")
+        foreach(_lib avformat avcodec swscale swresample avutil dav1d bz2 z)
+            target_link_libraries(${PROJECT_NAME} PRIVATE
+                "${_sw1}/lib/lib${_lib}.a")
+        endforeach()
+        set(SOTN_HD_DECODER TRUE)
+    endif()
+elseif(NOT SOTN_WEB)
     find_package(PkgConfig)
     if(PkgConfig_FOUND)
         pkg_check_modules(SOTN_FFMPEG libavformat libavcodec libswscale libavutil)
@@ -3431,9 +3448,12 @@ if(NOT WIN32 AND NOT NINTENDO_SWITCH2 AND NOT SOTN_WEB)
         target_include_directories(${PROJECT_NAME} PRIVATE ${${_ff}_INCLUDE_DIRS})
         target_link_directories(${PROJECT_NAME} PRIVATE ${${_ff}_LIBRARY_DIRS})
         target_link_libraries(${PROJECT_NAME} PRIVATE ${${_ff}_LIBRARIES})
-        set_property(SOURCE src/pc/fmv_hd.c APPEND PROPERTY
-            COMPILE_DEFINITIONS SOTN_HD_MOVIES)
+        set(SOTN_HD_DECODER TRUE)
     endif()
+endif()
+if(SOTN_HD_DECODER)
+    set_property(SOURCE src/pc/fmv_hd.c APPEND PROPERTY
+        COMPILE_DEFINITIONS SOTN_HD_MOVIES)
 endif()
 
 psyz_exports(${PROJECT_NAME})
