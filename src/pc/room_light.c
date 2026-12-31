@@ -836,7 +836,7 @@ static void Lights(void) {
 
 // What burns, but does not say so (or says so and does not burn). Everything
 // else that hurts with fire is a fire where it hurts: Fires().
-enum { WARM, BLUE, GREEN, RED };
+enum { WARM, BLUE, GREEN, RED, ORB }; // ORB + relic id
 enum { NONE = 0, PRIMS = 255 }; // size: no fire; where its primitives are
 #define HERO(character) (0xF0 + (character)) // "stage" of the slots below 64
 typedef struct {
@@ -962,6 +962,13 @@ static bool Fires(void) {
                 roomX + e->posX.i.hi, roomY + e->posY.i.hi, 8, BLUE};
             continue;
         }
+        // a relic's orb (entity 11 in every stage) shines in its own colour
+        // until Alucard takes it: step 5 starts the banner
+        if (stage && e->entityId == 11 && e->step < 5 && item < NUM_RELICS) {
+            src[n++] = (FireSource){
+                roomX + e->posX.i.hi, roomY + e->posY.i.hi, 8, ORB + item};
+            continue;
+        }
         while (
             rule < s_FireRules + LEN(s_FireRules) &&
             (rule->id != e->entityId ||
@@ -1063,16 +1070,48 @@ static void FillFires(Frame* f) {
         [BLUE] = {.45f, .65f, 1},
         [GREEN] = {.5f, 1, .55f},
         [RED] = {1, .22f, .16f},
+        // the bright colours of each orb's icon, a bit paler
+        [ORB + RELIC_SOUL_OF_BAT] = {1, .45f, .43f},
+        [ORB + RELIC_FIRE_OF_BAT] = {1, .66f, .45f},
+        [ORB + RELIC_ECHO_OF_BAT] = {1, .8f, .4f},
+        [ORB + RELIC_FORCE_OF_ECHO] = {.85f, .85f, 1},
+        [ORB + RELIC_SOUL_OF_WOLF] = {.93f, 1, .39f},
+        [ORB + RELIC_POWER_OF_WOLF] = {.55f, 1, .45f},
+        [ORB + RELIC_SKILL_OF_WOLF] = {.46f, .9f, 1},
+        [ORB + RELIC_FORM_OF_MIST] = {.48f, .59f, 1},
+        [ORB + RELIC_POWER_OF_MIST] = {.73f, .54f, 1},
+        [ORB + RELIC_GAS_CLOUD] = {1, .55f, .86f},
+        [ORB + RELIC_CUBE_OF_ZOE] = {1, .51f, .41f},
+        [ORB + RELIC_SPIRIT_ORB] = {1, .85f, .86f},
+        [ORB + RELIC_GRAVITY_BOOTS] = {1, .66f, .5f},
+        [ORB + RELIC_LEAP_STONE] = {.9f, .8f, 1},
+        [ORB + RELIC_HOLY_SYMBOL] = {1, .74f, .76f},
+        [ORB + RELIC_FAERIE_SCROLL] = {.92f, 1, .52f},
+        [ORB + RELIC_JEWEL_OF_OPEN] = {.3f, 1, 1},
+        [ORB + RELIC_MERMAN_STATUE] = {1, .82f, .35f},
+        [ORB + RELIC_BAT_CARD] = {1, .75f, .57f},
+        [ORB + RELIC_GHOST_CARD] = {1, .75f, .57f},
+        [ORB + RELIC_FAERIE_CARD] = {1, .75f, .57f},
+        [ORB + RELIC_DEMON_CARD] = {1, .75f, .57f},
+        [ORB + RELIC_SWORD_CARD] = {1, .75f, .57f},
+        [ORB + RELIC_JP_0] = {1, .75f, .57f},
+        [ORB + RELIC_JP_1] = {1, .75f, .57f},
+        [ORB + RELIC_HEART_OF_VLAD] = {.73f, 1, .97f},
+        [ORB + RELIC_TOOTH_OF_VLAD] = {.32f, 1, .47f},
+        [ORB + RELIC_RIB_OF_VLAD] = {.3f, .97f, 1},
+        [ORB + RELIC_RING_OF_VLAD] = {.37f, 1, .34f},
+        [ORB + RELIC_EYE_OF_VLAD] = {.34f, 1, .7f},
     };
 
     for (int i = 0; i < FIRE_MAX; i++) {
         const Fire* fire = &s_Fire[i];
         const float size = fire->size;
-        const bool door = fire->hue == RED; // a calm glow, not a flame
+        const bool door = fire->hue == RED;
         const LightKind kind = {.radius = 40 + size * 2,
                                 .sway = 4,
-                                .flicker = door ? FIRE_FLICKER / 3
-                                                : FIRE_FLICKER};
+                                // doors and orbs: a calm glow, not a flame
+                                .flicker = fire->hue >= RED ? FIRE_FLICKER / 3
+                                                            : FIRE_FLICKER};
         LightNow now;
 
         if (fire->k <= 0) {
