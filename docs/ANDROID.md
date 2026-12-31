@@ -1,13 +1,15 @@
 # Android
 
-State: written, **never built with the NDK and never run on a device**.
+State: the APK builds and is signed. **It has never run on a device or an
+emulator.**
 
 ## Build
 
 Needed: Android SDK (platform 35, build-tools 35.0.0), a JDK, CMake, Ninja, zip,
 the tools the Linux build needs for code generation, and NDK r28c
 (28.2.13676358, the version the vendored SDL3 builds with). No Gradle: its
-download is not needed.
+download is not needed. `cargo` and `go` must be on `PATH`. A git worktree
+without `tools/psyz/external/SDL` also needs `PSYZ_SDL_DIR`.
 
 ```sh
 ANDROID_NDK_HOME=$HOME/android-sdk/ndk/28.2.13676358 \
