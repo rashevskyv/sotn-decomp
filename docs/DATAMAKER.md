@@ -9,9 +9,6 @@ Any host makes the data for any target: Switch, Windows or Linux. It can also up
 
 **No game data is inside this archive. You supply your own disc images**; all game files are read from them on your PC.
 
-This page describes the Data Maker of the current source. Release 0.8.265 is older: it downloads no HD pictures and draws no map pictures.
-Its game programs hold all HD packs inside, and its Data Maker needs voice manifest files.
-
 ## 1. What disc images and optional files you can use
 
 A disc image is a backup copy of a game disc you own:
@@ -80,18 +77,18 @@ It always does this, and it takes a few minutes. The PS1 disc is enough. The Sat
 
 1. Download the game archive and Data Maker archive from the same release. [GitHub Releases](https://github.com/rashevskyv/sotn-decomp/releases).
    - For the game, choose Windows, Linux, Switch 1 or Switch 2. Extract the archive to get the executable.
-   - For Data Maker on Windows, choose `sotn-datamaker-0.8.265-win64.zip`.
-2. Right-click `sotn-datamaker-0.8.265-win64.zip` and choose **Extract All...**.
+   - For Data Maker on Windows, choose `sotn-datamaker-0.8.333-win64.zip`.
+2. Right-click `sotn-datamaker-0.8.333-win64.zip` and choose **Extract All...**.
 3. Unpack **all** files into one folder (keep `sotn-datamaker.exe`, `saturn-assets.exe`, `saturn-sfx.exe`, `ffmpeg.exe`, `sotn-assets.exe`, `es-python.exe`, `spanish.zip`, `libfribidi-0.dll`, the `licenses` folder, `LICENSE`, `COPYING.LGPLv2.1`, `COPYING.GPLv3`, and `THIRD_PARTY.txt` together in the same folder).
 
-On Linux, download `sotn-datamaker-0.8.265-linux-x86_64.tar.gz` instead and unpack it with `tar xzf sotn-datamaker-0.8.265-linux-x86_64.tar.gz`. Keep the Linux helpers and the `es-python-lib/` folder with `sotn-datamaker`. It needs an x86_64 Linux with glibc 2.39 or newer (for example Ubuntu 24.04, Debian 13, Fedora 40 or newer). Then see section 5.
+On Linux, download `sotn-datamaker-0.8.333-linux-x86_64.tar.gz` instead and unpack it with `tar xzf sotn-datamaker-0.8.333-linux-x86_64.tar.gz`. Keep the Linux helpers and the `es-python-lib/` folder with `sotn-datamaker`. It needs an x86_64 Linux with glibc 2.39 or newer (for example Ubuntu 24.04, Debian 13, Fedora 40 or newer). Then see section 5.
 
 If the matching release archives are unavailable, you can build the game and Data Maker on Ubuntu 24.04. Follow the README to clone with submodules and install the build tools. Run `python3 build.py --pc-only` for the Linux game. Run `bash tools/datamaker/build_linux_tar.sh` for the Linux Data Maker archive in `out/`. [Build instructions](../README.md#quick-start).
 
 ## 3. Step by step
 
 1. Double-click `sotn-datamaker.exe`.
-   You will see a window titled **sotn-native Data Maker (v0.8.265)**.
+   You will see a window titled **sotn-native Data Maker (v0.8.333)**.
 2. In **1. PlayStation 1 USA disc**, click **Browse...** and pick your disc image or archive (for example `Castlevania - Symphony of the Night (USA).cue`).
 3. *(Optional)* In **2. Sega Saturn Japan disc**, click **Browse...** and pick your unmodified Japanese Saturn disc image or archive. Leave it blank if you do not have it.
 4. *(Optional)* In **3. PSP Dracula X Chronicles disc**, pick your disc image or archive. Use the European disc (`ULES-00841`) for Spanish.
@@ -130,7 +127,7 @@ On your SD card, the folder should look like this:
   lang\es\          <-- optional (Spanish, with the European PSP disc)
 ```
 
-1. Copy the NRO for your console into `<SD card>\switch\sotn-native\`. The release names the files `sotn-0.8.265-switch1.nro` and `sotn-0.8.265-switch2.nro`.
+1. Copy the NRO for your console into `<SD card>\switch\sotn-native\`. The release names the files `sotn-0.8.333-switch1.nro` and `sotn-0.8.333-switch2.nro`.
 2. Safely eject the SD card and put it back into your Switch.
 3. Open the **Homebrew Menu** and start **sotn-native**. On Switch 1, start the Homebrew Menu in full memory mode: hold `R` while you open any game, not from the Album. On Switch 2, use the Switch 2 NRO.
 

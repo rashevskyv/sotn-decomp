@@ -5,7 +5,7 @@ It is built from the [sotn-decomp](https://github.com/Xeeynamo/sotn-decomp) deco
 [psyz](https://github.com/Xeeynamo/psyz), a PlayStation SDK for modern systems.
 The port adds content from the Sega Saturn and PSP versions, plus Ukrainian and Spanish translations.
 
-Current release: **v0.8.265**. Українською: [README.uk.md](README.uk.md). The upstream README: [README.upstream.md](README.upstream.md).
+Current release: **v0.8.333**. Українською: [README.uk.md](README.uk.md). The upstream README: [README.upstream.md](README.upstream.md).
 
 **No game data is in this repository or in the release archives.** You need your own, legally obtained discs.
 A tool on your machine makes the game files from them.
@@ -37,7 +37,6 @@ Without internet, the game shows the original pictures there, and you can add th
 
 **Painted castle map.** Data Maker draws its room pictures from your PS1 disc. The Saturn disc adds the Saturn rooms.
 
-Release v0.8.265 is older than this: its programs hold all HD packs inside.
 Without the optional discs, the game plays without that content.
 
 ## Quick start (play a release)

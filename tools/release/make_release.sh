@@ -44,10 +44,11 @@ for file in "$SOTN_ICON" "$SOTN_NRO_ICON" "$SOTN_LANG_MEDIA/ps1vram_uk.bin" \
     "$DEVKITPRO"/{cmake/Switch.cmake,libounce/cmake/Switch2.cmake} \
     "$PSYZ_SDL_DIR/CMakeLists.txt" tools/psyz/psyz/CMakeLists.txt \
     "$psp"/{maria.bin,cen.bin,dra.bin} \
-    disks/us/ST/NP3/F_NP3.BIN disks/saturn/{STAGE_01.PRG,MARIA.PRG,MARIA.CHR,GAME.PRG,TITLE.PRG} \
+    disks/us/ST/NP3/F_NP3.BIN disks/saturn/{STAGE_01.PRG,MARIA.PRG,MARIA.CHR,GAME.PRG,TITLE.PRG,TITLE.CHR,TITLE.MAP} \
     "$SOTN_CHARSEL_ART"/{alucard.webp,richter.webp,maria_psp.png,maria_psx.png} \
     "$portlibs"/lib/{libavcodec.a,libdav1d.a} \
     "$portlibs"/licenses/{switch-zlib,switch-bzip2}/LICENSE \
+    "$DEVKITPRO"/libounce/licenses/{libnx-ISC,libounce-ISC,mimalloc-MIT}.txt \
     tools/psyz/psyz/src/platform/{screen_shaders.h,screen_shaders.GPL-3.txt} \
     tools/release/licenses/dav1d.txt \
     tools/castlemap/art/map_1.bin \
@@ -121,6 +122,10 @@ EOF
     printf '\n=== zlib %s (Switch, Switch 2) and %s (Linux) ===\n' \
         "$(dkp-pacman -Q switch-zlib | cut -d ' ' -f 2)" "$(pkg-config --modversion zlib)"
     cat "$portlibs/licenses/switch-zlib/LICENSE"
+    for name in libnx-ISC libounce-ISC mimalloc-MIT; do
+        printf '\n=== %s, in the Switch or Switch 2 program ===\n' "$name"
+        cat "$DEVKITPRO/libounce/licenses/$name.txt"
+    done
 } > "$state/THIRD_PARTY.txt"
 # Remove the checkout path in assert strings and debug information, including dependencies.
 cat > "$state/remap.cmake" <<'CMAKE'
