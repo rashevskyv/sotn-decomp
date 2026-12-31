@@ -1335,6 +1335,8 @@ set(SOURCE_FILES_STAGE_NO4
     src/st/no4/e_spear_guard.c
     src/st/no4/e_bone_archer.c
     src/st/no4/e_skeleton_ape.c
+    src/st/no4/d_water_data.c
+    src/st/no4/water_effects.c
     src/st/no4/prim_helpers.c
     src/st/no4/gen/rooms.c
     src/st/no4/gen/e_layout.c
