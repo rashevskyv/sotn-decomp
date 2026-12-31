@@ -310,7 +310,7 @@ const EMBED = {
 };
 const MenuModel = (() => {
   // the limits of src/pc/menu_json.h and docs/MENU_JSON.md
-  const LIM = { pages: 32, pageRows: 32, rows: 128, tokens: 4096, bytes: 65536, depth: 8,
+  const LIM = { pages: 32, pageRows: 32, rows: 160, tokens: 4096, bytes: 65536, depth: 8,
                 id: 39, label: 47, help: 95, format: 23, trBytes: 512, trChars: 62, trEntries: 288 };
   const TYPES = ['toggle', 'number', 'choice', 'custom', 'action', 'category'];
   const VALUE_TYPES = ['toggle', 'number', 'choice'];
@@ -770,7 +770,7 @@ const MenuModel = (() => {
       if (!isTitleId(c.id) && isTitleId(r.opens)) add('error', `row "${id}" opens a title screen page`, 'the port menu never opens a title screen page', { row: id, page: i });
       else if (isTitleId(c.id) && isTitleId(r.opens) && r.opens !== c.id && under(doc, r.opens, c.id)) add('error', `folder "${id}" leads back to its own page`, 'a folder cannot hold itself', { row: id, page: i });
     }));
-    if (ids.length > LIM.rows) add('error', `${ids.length} rows in the file`, 'at most 128 rows (hidden rows count)');
+    if (ids.length > LIM.rows) add('error', `${ids.length} rows in the file`, 'at most 160 rows (hidden rows count)');
     if (!cats.length) add('error', 'no top page', 'the first page is the top page');
     else if (!cats[0].rows.length) add('error', 'the top page has no rows', 'the game refuses a file whose top page is empty', { page: 0 });
     const seenPage = new Set(), opened = new Set();
@@ -993,7 +993,7 @@ const MenuModel = (() => {
     return r;
   }
   function addRow(doc, entry, page) {
-    if (Object.keys(doc.rows).length >= LIM.rows) return { err: 'the file has 128 rows already' };
+    if (Object.keys(doc.rows).length >= LIM.rows) return { err: 'the file has 160 rows already' };
     const p = doc.cats[page] ? page : doc.cats.map((c, i) => i).filter(i => !isTitle(doc, i)).pop();
     if (doc.cats[p].rows.length >= LIM.pageRows) return { err: `page "${doc.cats[p].id}" is full (32 rows)` };
     const id = uniqueId(doc, entry.kind === 'key' ? entry.key : entry.name);
@@ -1035,7 +1035,7 @@ const MenuModel = (() => {
     if (up.rows.length >= LIM.pageRows) return { err: `page "${up.id}" is full (32 rows)` };
     if (doc.cats.length >= LIM.pages) return { err: `the menu has ${LIM.pages} pages already` };
     let back = Object.keys(doc.rows).find(x => doc.rows[x].handler === 'back');
-    if (Object.keys(doc.rows).length + (back ? 1 : 2) > LIM.rows) return { err: 'the file has 128 rows already' };
+    if (Object.keys(doc.rows).length + (back ? 1 : 2) > LIM.rows) return { err: 'the file has 160 rows already' };
     const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 22) || 'menu';
     // the id says which screen the page is on: "title_..." is the title screen only
     const base = isTitleId(up.id) ? 'title_' + slug.replace(/^title_/, '') : isTitleId(slug) ? 'menu_' + slug : slug;
