@@ -4,7 +4,7 @@
 
 Use this program if you already downloaded `sotn.nro` (Switch), `sotn.exe` (Windows) or the Linux `sotn` program and just need the game data from your own disc.
 You do not need WSL, Go, Rust, Python, FFmpeg, or devkitPro. It runs on Windows 10/11 (window or command line) and on x86_64 Linux (terminal).
-A build needs the internet only to download [HD pictures](#hd-pictures). Your disc images never leave your PC.
+A build needs the internet only to download [HD pictures](#hd-pictures) and the [HD intro movie](#hd-intro-movie). Your disc images never leave your PC.
 Any host makes the data for any target: Switch, Windows or Linux. It can also upload the Switch data over FTP (section 5).
 
 **No game data is inside this archive. You supply your own disc images**; all game files are read from them on your PC.
@@ -68,8 +68,15 @@ Data Maker downloads the packs you choose from the project's repository on GitHu
 - The game loads the pictures of its own language only. To play in Ukrainian, choose `uk`: the default `en` is not enough.
 - To add a pack later, run Data Maker again with the same discs and tick the pack (or give `--hd uk`). Installed packs stay.
 - Without internet, the build still finishes. The log shows a warning, and the game shows the original pictures there. Run Data Maker again when you are online.
-- To download nothing, clear the three boxes or use `--hd none`.
+- To download no pictures, clear the three language boxes or use `--hd none`.
 - A build from source holds all HD packs inside the program, so it needs no download.
+
+### HD intro movie
+
+Data Maker downloads the new intro (`LOGO_HD.mp4`, about 21 MB) from the project's repository, checks its SHA-256 and writes it to `data/`.
+The game shows it instead of the pictures of the Konami logo movie. It replaces another `data/LOGO_HD.mp4` that you put there.
+If the movie cannot be downloaded, the log says so in one line, the build finishes, and the game plays the original intro.
+To keep the original intro, clear the **New intro** box or use `--hd-intro=false`. A movie that is already in `data/` stays: delete it.
 
 ### Painted castle map
 
@@ -95,7 +102,7 @@ If the matching release archives are unavailable, you can build the game and Dat
 2. In **1. PlayStation 1 USA disc**, click **Browse...** and pick your disc image or archive (for example `Castlevania - Symphony of the Night (USA).cue`).
 3. *(Optional)* In **2. Sega Saturn Japan disc**, click **Browse...** and pick your unmodified Japanese Saturn disc image or archive. Leave it blank if you do not have it.
 4. *(Optional)* In **3. PSP Dracula X Chronicles disc**, pick your disc image or archive. Use the European disc (`ULES-00841`) for Spanish.
-5. In **HD pictures**, tick the languages you want. **English** is ticked at the start.
+5. In **HD downloads**, tick the picture languages you want. **English** and **New intro** are ticked at the start.
 6. In **4. Output target**:
    - **For Nintendo Switch**: select **Switch SD card**, click **Browse...**, and pick your SD card drive (for example `E:\`) or your `switch\sotn-native` folder.
      Look at the **Will write to:** line below the box. It should show `E:\switch\sotn-native\data\`.
@@ -110,7 +117,7 @@ If the matching release archives are unavailable, you can build the game and Dat
    - If you added a PSP disc, it locates each `.at3` clip by path, verifies its SHA-256, and writes `voice\jp\<ID>.pcm` and `voice\psp\<ID>.pcm`.
    - If the PSP disc is the European one (`ULES-00841`), it makes the Spanish files in `lang\es\`.
    - It draws the map pictures into `data\CASTLEMAP\`.
-   - It downloads the ticked HD packs into `data\HD\`.
+   - It downloads the ticked HD packs into `data\HD\` and the HD intro into `data\`.
 9. When the **Data Maker Complete** popup appears, click **OK**. Check the log for any optional part you selected. For Spanish, look for **Spanish done** and the `lang/es/` folder.
 
 When writing to a local folder, Data Maker keeps your saves, settings, custom music and existing `sotn-xa.cue`. It keeps `voice/` when you skip voice generation. Include the Saturn disc again when rebuilding data to keep the Saturn-stitched rooms. See section 5 for FTP updates.
@@ -180,6 +187,7 @@ On Windows, `sotn-datamaker.exe` with no options opens the window; with options 
 | `--saturn FILE`, `--psp FILE` | optional discs |
 | `--hod DIR` | optional folder with *Harmony of Despair* packages. With `--out` and no `--ps1`, it only adds this music to an existing game folder. |
 | `--hd LIST` | HD packs to download: a comma list of `en`, `uk`, `es`, or `none` (default `en`) |
+| `--hd-intro=false` | do not download the [HD intro movie](#hd-intro-movie) (default: download it) |
 | `--voice-manifests DIR` | your own voice lists (default: the built-in lists) |
 | `--target switch\|windows\|linux` | data layout (default `switch`) |
 | `--out DIR` | SD card root (or `switch/sotn-native`) for `switch`; the game folder for `windows`/`linux` |

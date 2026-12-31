@@ -200,9 +200,30 @@ func getHDFile(ctx context.Context, address, dst string, f hdFile) error {
 	}
 }
 
-// readURL reads at most limit bytes of address, with a time limit.
+// The new HD intro: the game shows it instead of the pictures of the Konami
+// logo movie (src/pc/fmv.c). It comes from tools/movies/ of the branch switch;
+// size and SHA-256 pin the content, so set both again when the movie changes.
+var hdIntro = hdFile{Name: "LOGO_HD.mp4", Size: 20659639,
+	SHA256: "7a1a2e663835bb5003c90b18b543b3e14f578f2d42fc4d9e7196d334aff3227c"}
+
+// InstallHDIntro puts the intro into <outBase>/data/, next to the STR movies.
+// A movie that cannot be had is not an error: the game plays the original one.
+func InstallHDIntro(ctx context.Context, outBase string, logFn func(string)) {
+	installHDIntro(ctx, hdRawURL+"switch/tools/movies/"+hdIntro.Name, hdIntro, outBase, logFn)
+}
+
+func installHDIntro(ctx context.Context, address string, f hdFile, outBase string, logFn func(string)) {
+	if err := getHDFile(ctx, address, filepath.Join(outBase, "data", f.Name), f); err != nil {
+		logFn(fmt.Sprintf("HD intro movie: not added, the game plays the original intro (%v).", err))
+		return
+	}
+	logFn("HD intro movie: added (data/" + f.Name + ").")
+}
+
+// readURL reads at most limit bytes of address, with a time limit: two minutes,
+// and more for a big file (the time of 50 KB/s).
 func readURL(ctx context.Context, address string, limit int64) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute+time.Duration(limit/50000)*time.Second)
 	defer cancel()
 	body, err := fetch(ctx, address)
 	if err != nil {

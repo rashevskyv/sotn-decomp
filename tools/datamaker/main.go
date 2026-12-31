@@ -41,6 +41,7 @@ func main() {
 	ftpPass := flag.String("ftp-pass", "", "FTP password (never printed; or set SOTN_FTP_PASS, or use --ftp user:pass@HOST)")
 	ftpRoot := flag.String("ftp-root", "/", "FTP folder of the SD card root")
 	hdFlag := flag.String("hd", "en", "HD picture packs to download into data/HD: a comma list of en, uk, es, or none")
+	hdIntroFlag := flag.Bool("hd-intro", true, "Download the new HD intro movie into data/ (--hd-intro=false: keep the original intro)")
 	checkOnly := flag.Bool("check-only", false, "Validate disc image(s) without writing files")
 	showVersion := flag.Bool("version", false, "Print version and exit")
 	mcp := flag.Bool("mcp", false, "Run as an MCP server on stdin/stdout, for AI agents")
@@ -84,7 +85,7 @@ func main() {
 
 	if runtime.GOOS != "windows" && len(os.Args) == 1 {
 		fmt.Printf("sotn-datamaker for sotn-native %s (run with -h for flags)\n", PortVersion)
-		if !askPaths(ps1Path, saturnPath, pspPath, hodPath, voiceManifests, hdFlag, targetStr, outDir, ftpAddr, ftpUser, ftpPass) {
+		if !askPaths(ps1Path, saturnPath, pspPath, hodPath, voiceManifests, hdFlag, targetStr, outDir, ftpAddr, ftpUser, ftpPass, hdIntroFlag) {
 			flag.Usage()
 			os.Exit(2)
 		}
@@ -341,6 +342,12 @@ func main() {
 		}
 		return nil
 	})
+	if *hdIntroFlag {
+		steps = append(steps, func() error {
+			InstallHDIntro(context.Background(), report.OutputBase, func(s string) { fmt.Println(" ", s) })
+			return nil
+		})
+	}
 
 	err = runBuild(outBase, mode, steps, func() ReadyMarkerInfo {
 		return ReadyMarkerInfo{
@@ -402,7 +409,7 @@ func exit(code int) {
 
 // askPaths asks for the inputs step by step (Linux/macOS with no flags).
 // It returns false when stdin ends before the PS1 path is given.
-func askPaths(ps1, saturn, psp, hod, manifests, hd, target, out, ftpAddr, ftpUser, ftpPass *string) bool {
+func askPaths(ps1, saturn, psp, hod, manifests, hd, target, out, ftpAddr, ftpUser, ftpPass *string, hdIntro *bool) bool {
 	in := bufio.NewReader(os.Stdin)
 	ask := func(prompt string) (string, bool) {
 		fmt.Print(prompt)
@@ -442,6 +449,8 @@ func askPaths(ps1, saturn, psp, hod, manifests, hd, target, out, ftpAddr, ftpUse
 		}
 		fmt.Println("   Please type en, uk, es or none.")
 	}
+	intro, _ := ask("   Download the new HD intro movie: y or n [y]: ")
+	*hdIntro = !strings.HasPrefix(strings.ToLower(intro), "n")
 	for {
 		t, _ := ask("4. Target: switch, windows or linux [linux]: ")
 		if t == "" {

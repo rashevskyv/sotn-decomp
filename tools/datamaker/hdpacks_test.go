@@ -22,6 +22,41 @@ import (
 
 var updateHDPacks = flag.Bool("update-hdpacks", false, "write hdpacks.json from ../lang/textures")
 
+func TestInstallHDIntro(t *testing.T) {
+	sum := sha256.Sum256([]byte("movie"))
+	f := hdFile{Name: "LOGO_HD.mp4", Size: 5, SHA256: hex.EncodeToString(sum[:])}
+	body, hits := "", 0
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		hits++
+		if body == "" { // not published yet
+			http.NotFound(rw, r)
+		}
+		fmt.Fprint(rw, body)
+	}))
+	defer srv.Close()
+
+	out := t.TempDir()
+	dst := filepath.Join(out, "data", "LOGO_HD.mp4")
+	var lines []string
+	install := func() {
+		lines = nil
+		installHDIntro(context.Background(), srv.URL, f, out, func(s string) { lines = append(lines, s) })
+	}
+	for _, c := range []struct{ body, why string }{{"", "404"}, {"other", "SHA-256"}} {
+		body, hits = c.body, 0
+		install()
+		if _, err := os.Stat(dst); err == nil || hits != 1 || len(lines) != 1 || !strings.Contains(lines[0], c.why) {
+			t.Fatalf("%s: %d requests, file error %v, log %q", c.why, hits, err, lines)
+		}
+	}
+	body, hits = "movie", 0
+	install()
+	install() // the file is in place: no second download
+	if got, err := os.ReadFile(dst); err != nil || string(got) != "movie" || hits != 1 {
+		t.Fatalf("good: %q %v, %d requests", got, err, hits)
+	}
+}
+
 func TestHDPacksList(t *testing.T) {
 	const textures = "../lang/textures"
 	if _, err := os.Stat(textures); err != nil {
