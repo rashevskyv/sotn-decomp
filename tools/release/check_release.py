@@ -25,7 +25,8 @@ PRIVATE_NETS = tuple(map(ipaddress.ip_network, (
 )))
 DISC_SUFFIXES = {".iso", ".cso", ".cue", ".chd", ".img", ".mdf", ".mds", ".ccd",
                  ".bin", ".pcm", ".at3", ".xa", ".ogg", ".mp3", ".wav", ".flac",
-                 ".sav", ".srm", ".mcr", ".mcd", ".ini"}
+                 ".sav", ".srm", ".mcr", ".mcd", ".ini",
+                 ".str", ".mp4", ".webm", ".mkv", ".mov", ".avi"}
 SAVE_DIRS = {"bu00", "bu10", "bu01", "bu11", "saves", "voice_manifests"}
 
 
@@ -169,6 +170,12 @@ def verify(directory, build, version):
         ensure(read_member(path, "LICENSE") == Path("LICENSE").read_bytes(), f"{path.name}: project licence")
         verify_game(path, build, preset, name, version)
         print(f"PASS {path.name} | binary, embedded title art, icon, licence and archive contents", flush=True)
+
+    check = (directory / "sotn-check.nro").read_bytes()
+    inspect_bytes("sotn-check.nro", check)
+    ensure(check[0x10:0x14] == b"NRO0" and b"\0" + version.encode() + b"\0" in check,
+           "sotn-check.nro: NRO header or build version")
+    print("PASS sotn-check.nro | header, version and paths", flush=True)
 
     helpers = {"sotn-datamaker", "saturn-assets", "saturn-sfx", "ffmpeg", "sotn-assets", "es-python"}
     required = {"LICENSE", "COPYING.GPLv3", "COPYING.LGPLv2.1", "THIRD_PARTY.txt",

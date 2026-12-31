@@ -21,7 +21,7 @@ export PATH="/usr/lib/go-1.24/bin:$HOME/.cargo/bin:$PATH"
 export CARGO_BUILD_JOBS=4 CMAKE_BUILD_PARALLEL_LEVEL=4
 export GOFLAGS="${GOFLAGS:-} -p=4"
 for tool in cmake ninja python3 go cargo dkp flock zip tar sha256sum \
-    x86_64-w64-mingw32-strip strip; do
+    x86_64-w64-mingw32-strip strip dkp-pacman pkg-config; do
     command -v "$tool" >/dev/null || fail "missing build tool: $tool"
 done
 : "${SOTN_ICON:?Set SOTN_ICON to the Windows .ico file}"
@@ -29,14 +29,23 @@ done
 : "${SOTN_LANG_MEDIA:?Set SOTN_LANG_MEDIA to the folder containing ps1vram_uk.bin}"
 : "${PSYZ_SDL_DIR:?Set PSYZ_SDL_DIR to the Switch SDL source folder}"
 : "${DEVKITPRO:?Set DEVKITPRO to the devkitPro root}"
+: "${SOTN_CHARSEL_ART:?Set SOTN_CHARSEL_ART to the folder of the select screen portraits}"
+export SOTN_CHARSEL_ART
+portlibs=$DEVKITPRO/portlibs/switch
+psp=disks/pspeu/PSP_GAME/USRDIR/res/ps/PSPBIN
 art=${SOTN_TITLEMENU_ART:-$root/disks/titlemenu}
 for file in "$SOTN_ICON" "$SOTN_NRO_ICON" "$SOTN_LANG_MEDIA/ps1vram_uk.bin" \
     "$art"/gothic_font/{atlas.png,metrics.json} \
     "$art"/hd/{frame_big.png,arrow_up.png,arrow_down.png} \
     "$DEVKITPRO"/{cmake/Switch.cmake,libounce/cmake/Switch2.cmake} \
     "$PSYZ_SDL_DIR/CMakeLists.txt" tools/psyz/psyz/CMakeLists.txt \
-    disks/pspeu/PSP_GAME/USRDIR/res/ps/PSPBIN/maria.bin \
-    disks/us/ST/NP3/F_NP3.BIN disks/saturn/STAGE_01.PRG \
+    "$psp"/{maria.bin,cen.bin,dra.bin} \
+    disks/us/ST/NP3/F_NP3.BIN disks/saturn/{STAGE_01.PRG,MARIA.PRG,MARIA.CHR,GAME.PRG,TITLE.PRG} \
+    "$SOTN_CHARSEL_ART"/{alucard.webp,richter.webp,maria_psp.png,maria_psx.png} \
+    "$portlibs"/lib/{libavcodec.a,libdav1d.a} \
+    "$portlibs"/licenses/{switch-zlib,switch-bzip2}/LICENSE \
+    tools/psyz/psyz/src/platform/{screen_shaders.h,screen_shaders.GPL-3.txt} \
+    tools/release/licenses/dav1d.txt \
     tools/castlemap/art/map_1.bin \
     src/weapon/gen/w_000_1.h src/dra/gen/g_saveIconPal.h \
     tools/saturn/sound-player/ymir/CMakeLists.txt LICENSE; do
@@ -75,6 +84,39 @@ mkdir -p -- "$stage"
         printf '\n=== %s ===\n' "$(basename -- "$(dirname -- "$name")")"
         cat -- "$name"
     done
+    # The screen shaders of psyz are inside every program.
+    printf '\n=== Screen shaders (libretro glsl-shaders), in every program ===\n'
+    sed -n '/^\/\//p' tools/psyz/psyz/src/platform/screen_shaders.h
+    printf '\n'
+    cat tools/psyz/psyz/src/platform/screen_shaders.GPL-3.txt
+    ffmpeg_config=$(strings "$portlibs/lib/libavcodec.a" | grep -m1 -e '^--prefix=')
+    [[ $ffmpeg_config == *--enable-gpl* && $ffmpeg_config != *--enable-nonfree* ]] ||
+        fail "switch-ffmpeg licence changed, check it: $ffmpeg_config"
+    ffmpeg_version=$(dkp-pacman -Q switch-ffmpeg | cut -d ' ' -f 2)
+    cat <<EOF
+
+=== FFmpeg (libavformat, libavcodec, libswscale, libswresample, libavutil) ===
+In the Switch and Switch 2 programs. devkitPro package switch-ffmpeg $ffmpeg_version.
+Copyright (c) the FFmpeg developers. Built with --enable-gpl: GNU General Public
+License version 2 or later, used here under version 3 (text above). The GNU
+AGPL version 3 of this program permits the combination (section 13).
+Source: https://ffmpeg.org/releases/ffmpeg-${ffmpeg_version%-*}.tar.xz
+devkitPro changes and build script:
+https://github.com/devkitPro/pacman-packages/tree/master/switch/ffmpeg
+Written offer: for at least 3 years you can ask for the complete source of
+these libraries at https://github.com/rashevskyv/sotn-decomp/issues
+Configure line:
+$ffmpeg_config
+
+=== dav1d $(dkp-pacman -Q switch-dav1d | cut -d ' ' -f 2), in the Switch and Switch 2 programs ===
+EOF
+    cat tools/release/licenses/dav1d.txt
+    printf '\n=== bzip2 %s, in the Switch and Switch 2 programs ===\n' \
+        "$(dkp-pacman -Q switch-bzip2 | cut -d ' ' -f 2)"
+    cat "$portlibs/licenses/switch-bzip2/LICENSE"
+    printf '\n=== zlib %s (Switch, Switch 2) and %s (Linux) ===\n' \
+        "$(dkp-pacman -Q switch-zlib | cut -d ' ' -f 2)" "$(pkg-config --modversion zlib)"
+    cat "$portlibs/licenses/switch-zlib/LICENSE"
 } > "$state/THIRD_PARTY.txt"
 # Remove the checkout path in assert strings and debug information, including dependencies.
 cat > "$state/remap.cmake" <<'CMAKE'
@@ -100,7 +142,37 @@ build_game() {
             fail "$preset needs $option=ON"
         fi
     done
+    # CMake leaves a library out silently: THIRD_PARTY.txt names these.
+    local lib libs=()
+    case "$preset" in
+        switch*) libs=(avcodec dav1d) ;;
+        linux) libs=(libz.a) ;;
+    esac
+    for lib in "${libs[@]}"; do
+        grep -q -- "$lib" "$dir/build.ninja" || fail "$preset does not link $lib"
+    done
+    grep -Fq "SOTN_CHARSEL_ART:PATH=$SOTN_CHARSEL_ART" "$dir/CMakeCache.txt" ||
+        fail "$preset does not use SOTN_CHARSEL_ART"
     "${dkp_command[@]}" cmake --build "$dir" --parallel 4
+}
+
+# Prebuilt newlib embeds a build user's path in its assert messages.
+# Keep the NRO layout intact and substitute only that toolchain prefix.
+clean_nro() {
+    python3 - "$1" "$2" <<'PYTHON'
+from pathlib import Path
+import re
+import sys
+
+original = Path(sys.argv[1]).read_bytes()
+prefix = rb"/home/[a-zA-Z0-9._-]+(?=/projects/devkitpro/pacman-packages/devkita64/newlib/)"
+def remap(match):
+    return b"/build".ljust(len(match[0]), b"_")
+
+clean = re.sub(prefix, remap, original)
+assert len(clean) == len(original)
+Path(sys.argv[2]).write_bytes(clean)
+PYTHON
 }
 
 pack_game() {
@@ -124,22 +196,7 @@ pack_game() {
             return
             ;;
         switch*)
-            # Prebuilt newlib embeds a build user's path in its assert messages.
-            # Keep the NRO layout intact and substitute only that toolchain prefix.
-            python3 - "$binary" "$files/$name" <<'PYTHON'
-from pathlib import Path
-import re
-import sys
-
-original = Path(sys.argv[1]).read_bytes()
-prefix = rb"/home/[a-zA-Z0-9._-]+(?=/projects/devkitpro/pacman-packages/devkita64/newlib/)"
-def remap(match):
-    return b"/build".ljust(len(match[0]), b"_")
-
-clean = re.sub(prefix, remap, original)
-assert len(clean) == len(original)
-Path(sys.argv[2]).write_bytes(clean)
-PYTHON
+            clean_nro "$binary" "$files/$name"
             ;;
     esac
     rm -f -- "$stage/$package.tmp.zip"
@@ -153,6 +210,9 @@ build_game linux
 pack_game linux linux-x86_64 sotn
 build_game switch
 pack_game switch switch1 "sotn-$version-switch1.nro"
+# The console self-test, a release file of its own.
+require_file "$state/switch/sotn-check.nro"
+clean_nro "$state/switch/sotn-check.nro" "$stage/sotn-check.nro"
 build_game switch2
 pack_game switch2 switch2 "sotn-$version-switch2.nro"
 
@@ -186,6 +246,7 @@ packages=(
     "sotn-$version-switch2.zip"
     "sotn-datamaker-$version-win64.zip"
     "sotn-datamaker-$version-linux-x86_64.tar.gz"
+    "sotn-check.nro"
 )
 python3 tools/release/check_release.py "$stage" "$state" "$version"
 (cd -- "$stage" && sha256sum -- "${packages[@]}" > SHA256SUMS)
