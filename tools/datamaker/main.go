@@ -41,7 +41,7 @@ func main() {
 	ftpPass := flag.String("ftp-pass", "", "FTP password (never printed; or set SOTN_FTP_PASS, or use --ftp user:pass@HOST)")
 	ftpRoot := flag.String("ftp-root", "/", "FTP folder of the SD card root")
 	hdFlag := flag.String("hd", "en", "HD picture packs to download into data/HD: a comma list of en, uk, es, or none")
-	hdIntroFlag := flag.Bool("hd-intro", true, "Download the new HD intro movie into data/ (--hd-intro=false: keep the original intro)")
+	hdIntroFlag := flag.Bool("hd-intro", false, "Not used in this release: the game plays the original intro")
 	checkOnly := flag.Bool("check-only", false, "Validate disc image(s) without writing files")
 	showVersion := flag.Bool("version", false, "Print version and exit")
 	mcp := flag.Bool("mcp", false, "Run as an MCP server on stdin/stdout, for AI agents")
@@ -342,7 +342,7 @@ func main() {
 		}
 		return nil
 	})
-	if *hdIntroFlag {
+	if hdIntroReady && *hdIntroFlag {
 		steps = append(steps, func() error {
 			InstallHDIntro(context.Background(), report.OutputBase, func(s string) { fmt.Println(" ", s) })
 			return nil
@@ -449,8 +449,10 @@ func askPaths(ps1, saturn, psp, hod, manifests, hd, target, out, ftpAddr, ftpUse
 		}
 		fmt.Println("   Please type en, uk, es or none.")
 	}
-	intro, _ := ask("   Download the new HD intro movie: y or n [y]: ")
-	*hdIntro = !strings.HasPrefix(strings.ToLower(intro), "n")
+	if hdIntroReady {
+		intro, _ := ask("   Download the new HD intro movie: y or n [y]: ")
+		*hdIntro = !strings.HasPrefix(strings.ToLower(intro), "n")
+	}
 	for {
 		t, _ := ask("4. Target: switch, windows or linux [linux]: ")
 		if t == "" {

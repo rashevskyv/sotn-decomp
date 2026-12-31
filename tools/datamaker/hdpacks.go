@@ -200,6 +200,10 @@ func getHDFile(ctx context.Context, address, dst string, f hdFile) error {
 	}
 }
 
+// hdIntroReady: the movie is not finished, so no Data Maker path offers or
+// downloads it. Set true when tools/movies/ holds it.
+const hdIntroReady = false
+
 // The new HD intro: the game shows it instead of the pictures of the Konami
 // logo movie (src/pc/fmv.c). It comes from tools/movies/ of the branch switch;
 // size and SHA-256 pin the content, so set both again when the movie changes.

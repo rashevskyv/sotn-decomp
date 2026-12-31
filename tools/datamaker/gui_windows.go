@@ -962,8 +962,10 @@ func (a *guiApp) buildControls() {
 		a.hdBoxes = append(a.hdBoxes, a.createCtrl("BUTTON", name, wsChild|wsVisible|wsTabStop|bsAutoCheckBox, 0, 184+i*112, y, 108, 20, idcHDCheck+i))
 	}
 	pSendMessageW.Call(a.hdBoxes[0], bmSetCheck, bstChecked, 0)
-	a.introBox = a.createCtrl("BUTTON", "New intro", wsChild|wsVisible|wsTabStop|bsAutoCheckBox, 0, 528, y, 108, 20, idcIntroCheck)
-	pSendMessageW.Call(a.introBox, bmSetCheck, bstChecked, 0)
+	if hdIntroReady {
+		a.introBox = a.createCtrl("BUTTON", "New intro", wsChild|wsVisible|wsTabStop|bsAutoCheckBox, 0, 528, y, 108, 20, idcIntroCheck)
+		pSendMessageW.Call(a.introBox, bmSetCheck, bstChecked, 0)
+	}
 	y += 26
 
 	a.createCtrl("STATIC", "Note: ps1vram_uk.bin is not needed here (Ukrainian labels are already inside sotn.nro / sotn.exe).", wsChild|wsVisible, 0, 16, y, 620, 18, 0)
