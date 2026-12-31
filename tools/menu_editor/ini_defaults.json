@@ -593,7 +593,7 @@
    "extra": [],
    "pc": 1,
    "switch": 1,
-   "description": "Run an FTP server while the game runs. It serves the whole SD card (on PC the game folder) without a password. Runs by default; turn it off on untrusted networks.",
+   "description": "Run an FTP server while the game runs. It serves the whole SD card (on PC the game folder) without a password. Off by default in a release build, on in other builds; turn it off on untrusted networks.",
    "denied": true,
    "reason": "denied: it opens an FTP server without a password"
   },
