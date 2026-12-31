@@ -3417,7 +3417,11 @@ endif()
 
 # HD movies (src/pc/fmv_hd.c). Windows decodes them with Media Foundation
 # (src/pc/fmv_hd_mf.c), the others with ffmpeg: switch-ffmpeg on the two
-# Switches, the system libraries on Linux. Without a decoder the STR movies play.
+# Switches. Without a decoder the STR movies play, as on Linux by default: the
+# system ffmpeg would make the program need the libraries of the build PC.
+if(NOT WIN32 AND NOT NINTENDO_SWITCH AND NOT NINTENDO_SWITCH2 AND NOT SOTN_WEB)
+    option(SOTN_LINUX_HD_MOVIES "HD movies: links the shared system ffmpeg" OFF)
+endif()
 if(WIN32)
     target_link_libraries(${PROJECT_NAME} PRIVATE mfuuid) # GUIDs, no DLL
     set(SOTN_HD_DECODER TRUE)
@@ -3434,10 +3438,13 @@ elseif(NINTENDO_SWITCH2)
         endforeach()
         set(SOTN_HD_DECODER TRUE)
     endif()
-elseif(NOT SOTN_WEB)
+elseif(NINTENDO_SWITCH OR SOTN_LINUX_HD_MOVIES)
     find_package(PkgConfig)
     if(PkgConfig_FOUND)
         pkg_check_modules(SOTN_FFMPEG libavformat libavcodec libswscale libavutil)
+    endif()
+    if(SOTN_LINUX_HD_MOVIES AND NOT SOTN_FFMPEG_FOUND)
+        message(FATAL_ERROR "SOTN_LINUX_HD_MOVIES needs the ffmpeg -dev packages")
     endif()
     if(SOTN_FFMPEG_FOUND)
         if(NINTENDO_SWITCH)

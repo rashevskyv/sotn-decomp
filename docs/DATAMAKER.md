@@ -77,6 +77,7 @@ Data Maker downloads the new intro (`LOGO_HD.mp4`, about 21 MB) from the project
 The game shows it instead of the pictures of the Konami logo movie. It replaces another `data/LOGO_HD.mp4` that you put there.
 If the movie cannot be downloaded, the log says so in one line, the build finishes, and the game plays the original intro.
 To keep the original intro, clear the **New intro** box or use `--hd-intro=false`. A movie that is already in `data/` stays: delete it.
+The Linux program does not play the HD intro yet: it plays the original one. A build from source with `-DSOTN_LINUX_HD_MOVIES=ON` and the FFmpeg development packages plays it.
 
 ### Painted castle map
 
