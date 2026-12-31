@@ -61,8 +61,10 @@ static void OnEvent(const SDL_Event* e) {
         }
         break;
     case SDL_EVENT_FINGER_UP:
-    case SDL_EVENT_FINGER_CANCELED:
         Touch_Lift((long long)e->tfinger.fingerID);
+        break;
+    case SDL_EVENT_FINGER_CANCELED:
+        Touch_Cancel((long long)e->tfinger.fingerID);
         break;
     case SDL_EVENT_DID_ENTER_FOREGROUND: // the lifts may be lost
         Touch_Reset();

@@ -95,6 +95,13 @@ int main(void) {
     CHECK(Touch_Free(x, y, 2) == 1 && x[0] == 1200 && y[0] == 540);
     CHECK(Touch_Free(x, y, 2) == 0);
 
+    // a cancelled fingeris no tap: SDL gives down, cancel, down again
+    Touch_Down(4, 1200, 540);
+    Touch_Cancel(4);
+    Touch_Down(4, 1200, 540);
+    CHECK(Touch_Free(x, y, 2) == 1);
+    Touch_Lift(4);
+
     // a gamepad: no buttons, every finger is free
     Touch_Reset();
     Touch_Layout(0, 0, 2400, 1080, 0);

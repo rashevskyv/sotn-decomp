@@ -180,6 +180,14 @@ void Touch_Lift(long long id) {
     }
 }
 
+// The system took the finger back: it is no tap for the menu.
+void Touch_Cancel(long long id) {
+    Finger* f = Find(id);
+    if (f) {
+        f->used = 0;
+    }
+}
+
 void Touch_Reset(void) {
     memset(fingers, 0, sizeof(fingers));
     latched = 0;

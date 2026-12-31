@@ -42,6 +42,7 @@ int Touch_Buttons(const TouchButton** out);
 void Touch_Down(long long id, float x, float y);
 void Touch_Move(long long id, float x, float y);
 void Touch_Lift(long long id);
+void Touch_Cancel(long long id);
 void Touch_Reset(void);
 void Touch_Press(unsigned bits); // held for one read (the back button)
 
