@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Android glue: runs in the app's external files folder (the player copies
+// data/ there), log file, default cue sheet and sotn.ini, audio focus.
+#include <game.h>
+#include <SDL3/SDL.h>
+#include <jni.h>
+#include <psyz/audio.h>
+#include <stdio.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include "android.h"
+
+int Psyz_AudioIsPaused(void);
+
+static SDL_AtomicInt focus_lost;
+
+// SotnActivity.java, on the UI thread
+JNIEXPORT void JNICALL Java_org_sotnnative_sotn_SotnActivity_nativeAudioFocus(
+    JNIEnv* env, jclass cls, jboolean has) {
+    (void)env, (void)cls;
+    SDL_SetAtomicInt(&focus_lost, !has);
+}
+
+void Android_Frame(void) {
+    static int lost, resume;
+    const int now = SDL_GetAtomicInt(&focus_lost);
+    if (now == lost) {
+        return;
+    }
+    lost = now;
+    if (now) {
+        resume = !Psyz_AudioIsPaused();
+        Psyz_AudioPause();
+    } else if (resume) {
+        Psyz_AudioUnpause();
+    }
+}
+
+// Called first in main(), as Win_Init: the folder, the log, --disk and --ini.
+void Android_Init(int* argc, char*** argv) {
+    static char* args[64];
+    SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1"); // the port menu
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0"); // a thumb is no click
+    const char* dir = SDL_GetAndroidExternalStoragePath();
+    if (!dir || chdir(dir) != 0) {
+        SDL_Log("no external files folder: %s", SDL_GetError());
+        return;
+    }
+    mkdir("data", 0775); // the folder the player fills
+    remove("sotn.prev.log");
+    rename("sotn.log", "sotn.prev.log");
+    freopen("sotn.log", "w", stderr);
+    freopen("sotn.out.log", "w", stdout);
+    setvbuf(stdout, NULL, _IONBF, 0);
+    setvbuf(stderr, NULL, _IONBF, 0);
+
+    const char* cue = "sotn-xa.cue";
+    const char* xa = "data/SD/XA_STR1";
+    bool audio = access(xa, R_OK) == 0;
+    if (!audio && access("data/SD/XA_STR1.", R_OK) == 0) {
+        xa = "data/SD/XA_STR1."; // the extractor keeps the ISO 9660 dot
+        audio = true;
+    }
+    if (audio) {
+        FILE* f = fopen(cue, "w");
+        audio = f != NULL;
+        if (f) {
+            fprintf(f, "FILE \"%s\" BINARY\n"
+                       "  TRACK 01 MODE2/2352\n"
+                       "    INDEX 01 00:00:00\n", xa);
+            audio = fclose(f) == 0;
+        }
+    }
+    fprintf(stderr, "[boot] folder %s, cd audio %s\n", dir,
+            audio ? "found" : "MISSING, music off");
+
+    int n = 0;
+    args[n++] = (*argv)[0];
+    if (audio) {
+        args[n++] = "--disk";
+        args[n++] = "sotn-xa.cue";
+    }
+    args[n++] = "--ini";
+    args[n++] = "sotn.ini";
+    for (int i = 1; i < *argc && n < 63; i++) {
+        args[n++] = (*argv)[i];
+    }
+    args[n] = NULL;
+    *argc = n;
+    *argv = args;
+}

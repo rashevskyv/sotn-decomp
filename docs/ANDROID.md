@@ -1,0 +1,50 @@
+# Android
+
+State: written, **never built with the NDK and never run on a device**.
+
+## Build
+
+Needed: Android SDK (platform 35, build-tools 35.0.0), a JDK, CMake, Ninja, zip,
+the tools the Linux build needs for code generation, and NDK r28c
+(28.2.13676358, the version the vendored SDL3 builds with). No Gradle: its
+download is not needed.
+
+```sh
+ANDROID_NDK_HOME=$HOME/android-sdk/ndk/28.2.13676358 \
+SOTN_NRO_ICON=/path/to/icon.jpg tools/android/build_apk.sh
+```
+
+The result is `build/android/sotn.apk` (arm64-v8a, Android 7.0 or newer,
+OpenGL ES 3). It is signed with a local debug key,
+`~/.android/sotn-debug.keystore` (`SOTN_ANDROID_KEYSTORE` names another file).
+The key is never in git.
+
+## Game data
+
+The app holds no game data. Make it with the Data Maker from your own disc, then
+copy the `data` folder (and `lang`, `voice`, `music` if you use them) to
+
+`Android/data/org.sotnnative.sotn/files/`
+
+on the device, by USB from a PC or with `adb push`. Start the app once first:
+it creates the folder. Without the data it shows where the files belong. Saves,
+`sotn.ini` and `sotn.log` are in the same folder. Uninstalling the app deletes
+all of it.
+
+## Controls
+
+A gamepad works as on the PC. With no gamepad, touch buttons are on the screen:
+a D-pad, the four face buttons (by position), L1, L2, R1, R2, and three small
+buttons at the top: Select, Menu (the port menu) and Start. The back button or
+gesture also opens and closes the port menu. A finger outside the buttons works
+the port menu's lines and maps. Size and opacity: port menu, Controls.
+
+Not there: vibration of the phone, a rewind button, editing the button layout,
+an in-app data importer. The port menu's Restart saves and closes the app.
+
+## Without the NDK
+
+`tools/android/build_apk.sh --no-native` checks the Java, the manifest and the
+signing. On Linux, `SOTN_TOUCH=1` draws the touch buttons (the mouse is the
+finger), `PSYZ_VIDEO_GLES=1` uses OpenGL ES, and the `touch_test` target checks
+the touch logic.

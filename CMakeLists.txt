@@ -19,6 +19,12 @@ if(EMSCRIPTEN)
 elseif(SOTN_WEB)
     message(FATAL_ERROR "SOTN_WEB needs Emscripten: emcmake cmake --preset web")
 endif()
+# Android (docs/ANDROID.md): the game is libmain.so, tools/android makes the APK
+if(ANDROID)
+    set(ENABLE_ASAN OFF CACHE BOOL "" FORCE)
+    set(PSYZ_STATIC_MODULES ON CACHE BOOL "" FORCE)
+    set(PSYZ_RENDERER sdl3_gl CACHE STRING "" FORCE)
+endif()
 set(SATURN_MARIA_PRG "${CMAKE_SOURCE_DIR}/disks/saturn/MARIA.PRG")
 set(SATURN_MARIA_CHR "${CMAKE_SOURCE_DIR}/disks/saturn/MARIA.CHR")
 if(EXISTS "${SATURN_MARIA_PRG}" AND EXISTS "${SATURN_MARIA_CHR}")
@@ -44,7 +50,9 @@ file(GLOB_RECURSE SOTN_US_DISK_FILES CONFIGURE_DEPENDS
     LIST_DIRECTORIES false
     "${SOTN_US_DISK_DIR}/*")
 set(SOTN_RUNTIME_DATA_FILES)
-if(SOTN_WEB) # no copy: tools/web/serve.py serves the disc files in place
+# web: tools/web/serve.py serves the disc files in place; Android: the player
+# copies data/ to the device
+if(SOTN_WEB OR ANDROID)
     set(SOTN_US_DISK_FILES "")
 endif()
 foreach(source_file IN LISTS SOTN_US_DISK_FILES)
@@ -310,10 +318,10 @@ endif()
 add_custom_target(sotn_runtime_data ALL DEPENDS ${SOTN_RUNTIME_DATA_FILES})
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
-    if(NOT NINTENDO_SWITCH AND NOT SOTN_WEB) # too slow without -O2
+    if(NOT NINTENDO_SWITCH AND NOT SOTN_WEB AND NOT ANDROID) # too slow without -O2
         set(CMAKE_BUILD_TYPE Debug)
     endif()
-    if(SOTN_WEB)
+    if(SOTN_WEB OR ANDROID)
         # clang: these are errors by default; GCC passes them as warnings
         set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wno-incompatible-function-pointer-types")
         set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wno-implicit-int -Wno-unknown-warning-option")
@@ -554,6 +562,8 @@ set(SOURCE_FILES_PC
     src/pc/light_page.c
     src/pc/glass_light.c
     src/pc/port_menu.c
+    src/pc/touch.c
+    src/pc/touch_ui.c
     src/pc/buttons.c
     src/pc/voice.c
     src/pc/music.c
@@ -3204,6 +3214,10 @@ endif()
 if(WIN32)
     list(APPEND SOURCE_FILES_PC src/pc/win.c src/pc/fmv_hd_mf.c)
 endif()
+if(ANDROID)
+    list(APPEND SOURCE_FILES_PC src/pc/android.c)
+    set(SOTN_PC_DATA_DIR data CACHE STRING "" FORCE)
+endif()
 # build.py sets "data": the PC program then reads data/ from the folder it
 # runs in, so out/pc can move. Empty: the absolute <build>/data.
 set(SOTN_PC_DATA_DIR "" CACHE STRING "Data folder compiled into the PC program")
@@ -3215,13 +3229,20 @@ endif()
 # linked between rewind_lo.c and rewind_hi.c: keep stubs.c and the game core
 # together in that order.
 list(REMOVE_ITEM SOURCE_FILES_PC src/pc/stubs.c)
-add_executable(${PROJECT_NAME}
+set(SOTN_GAME_SOURCES
     ${SOURCE_FILES_PC}
     src/pc/rewind.c
     src/pc/rewind_lo.c
     src/pc/stubs.c
     ${SOURCE_FILES_CORE}
     src/pc/rewind_hi.c)
+if(ANDROID) # SDLActivity loads libmain.so and calls SDL_main in it
+    add_library(${PROJECT_NAME} SHARED ${SOTN_GAME_SOURCES})
+    set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME main)
+    target_link_options(${PROJECT_NAME} PRIVATE -Wl,-u,JNI_OnLoad)
+else()
+    add_executable(${PROJECT_NAME} ${SOTN_GAME_SOURCES})
+endif()
 
 if(NINTENDO_SWITCH)
     target_link_options(${PROJECT_NAME} PRIVATE
@@ -3268,6 +3289,11 @@ if(NOT CMAKE_CROSSCOMPILING)
     add_executable(ftp_server_test EXCLUDE_FROM_ALL
         src/pc/ftp_server_test.c src/pc/ftp_server.c)
     target_link_libraries(ftp_server_test PRIVATE pthread)
+    add_executable(touch_test EXCLUDE_FROM_ALL
+        src/pc/touch_test.c src/pc/touch.c)
+    if(NOT MSVC)
+        target_link_libraries(touch_test PRIVATE m)
+    endif()
     add_executable(equip_sort_test EXCLUDE_FROM_ALL
         src/pc/equip_sort_test.c src/pc/equip_sort.c)
     add_executable(map_hints_test EXCLUDE_FROM_ALL
