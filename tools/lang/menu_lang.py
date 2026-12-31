@@ -87,7 +87,8 @@ def export(lang, layout):
     """The translation of a language from its port words: {row id: label, row id + ".help": help}."""
     port = load_json(PORT_JSON[lang])
     out = {}
-    for _page, rows in [(p, r) for p, r in layout_pages(layout, "pc") + layout_pages(layout, "switch")]:
+    for _page, rows in [(p, r) for p, r in layout_pages(layout, "pc") + layout_pages(layout, "switch")
+                         + layout_pages(layout, "android")]:
         for row in rows:
             _l, word, _h, help_word = row_texts(layout, row)
             if str(word) in port and row["id"] not in out:

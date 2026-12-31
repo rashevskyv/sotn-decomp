@@ -64,6 +64,11 @@
 #include "title_options.h"
 #include <sys/stat.h>
 #include <psyz/video.h>
+#include "touch.h"
+#include "touch_ui.h"
+#ifdef __ANDROID__
+#include "android.h"
+#endif
 #include "room_stitch.h"
 #include "room_music.h"
 #include "music_hall.h"
@@ -1221,6 +1226,9 @@ static int Restart(void) {
         return 0;
     }
     fprintf(stderr, "[menu] restart\n");
+#elif defined(__ANDROID__)
+    // ponytail: no new process on Android; save, close, the player reopens
+    fprintf(stderr, "[menu] restart: close\n");
 #else
     char** av = calloc(g_ArgC + 1, sizeof(char*));
     char pid[16];
@@ -3356,6 +3364,14 @@ u16 PortMenu_Pad(u16 pressed) {
     int count;
     const bool replay = Replay_IsPlaying();
     PortMenu_PollGamepad();
+#ifdef __ANDROID__
+    Android_Frame();
+#endif
+    const bool touch = TouchUi_Frame();
+    if (touch) {
+        const unsigned bits = Touch_Pad();
+        pressed |= replay ? 0 : bits;
+    }
 #ifdef __SWITCH__
     if (!replay) {
         int key_count;
@@ -3420,7 +3436,12 @@ u16 PortMenu_Pad(u16 pressed) {
     // a press and release inside one frame still counts as a tap
     count = mouse_down || !mouse_seen;
     mouse_seen = 1;
-    PortMenu_Touch(count, &mouse_x, &mouse_y);
+    if (touch) { // the fingers that are on no button
+        int tx[2], ty[2];
+        PortMenu_Touch(Touch_Free(tx, ty, 2), tx, ty);
+    } else {
+        PortMenu_Touch(count, &mouse_x, &mouse_y);
+    }
     {
         // the mouse over a line or the mini map selects; only when it
         // moves, so a resting pointer does not fight the D-pad

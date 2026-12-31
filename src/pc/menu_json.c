@@ -245,6 +245,12 @@ static const char* ParseRow(Ctx* c, int vi, int view, MjRow* r,
         r->platform = MJ_PC;
     } else if (!strcmp(platform, "switch")) {
         r->platform = MJ_SWITCH;
+    } else if (!strcmp(platform, "android")) {
+#ifdef __ANDROID__
+        r->platform = MJ_ALL;
+#else
+        r->platform = view == MJ_PC ? MJ_SWITCH : MJ_PC; // hidden
+#endif
     } else {
         *skip = "unknown platform";
         return NULL;

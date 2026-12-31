@@ -151,6 +151,28 @@
    "denied": false
   },
   {
+   "key": "touch_size",
+   "type": "int",
+   "min": 60,
+   "max": 130,
+   "extra": [],
+   "pc": 100,
+   "switch": 100,
+   "description": "Set the size of the touch buttons in percent. Android only.",
+   "denied": false
+  },
+  {
+   "key": "touch_opacity",
+   "type": "int",
+   "min": 10,
+   "max": 100,
+   "extra": [],
+   "pc": 50,
+   "switch": 50,
+   "description": "Set how solid the touch buttons are in percent. Android only.",
+   "denied": false
+  },
+  {
    "key": "map_hero_pulse",
    "type": "int",
    "min": 0,
