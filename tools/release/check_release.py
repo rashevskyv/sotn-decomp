@@ -196,7 +196,7 @@ def verify(directory, build, version):
         if ext == "zip":
             must_have = required | {h + ".exe" for h in helpers} | {
                 "libfribidi-0.dll", "licenses/Python.txt", "licenses/pillow.txt",
-                "licenses/PyYAML.txt", "licenses/pyinstaller.txt",
+                "licenses/PyYAML.txt", "licenses/numpy.txt", "licenses/pyinstaller.txt",
             }
         else:
             must_have = required | helpers | {"es-python-lib/bin/python3"}
