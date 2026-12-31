@@ -17,7 +17,6 @@
 
 static __typeof__(&MFStartup) pStartup;
 static __typeof__(&MFShutdown) pShutdown;
-static __typeof__(&MFCreateAttributes) pCreateAttributes;
 static __typeof__(&MFCreateMediaType) pCreateMediaType;
 static __typeof__(&MFCreateSourceReaderFromURL) pCreateReader;
 
@@ -25,7 +24,8 @@ static struct {
     IMFSourceReader* reader;
     IMFSample* sample; // the last picture
     int width, height;
-    LONG stride;    // of a row in a buffer without its own; negative: bottom up
+    int rows;       // of the luma plane in a buffer: 1088 for 1080
+    LONG stride;    // of a row in a buffer without its own
     LONGLONG first; // the time of the first picture, 100 ns
     bool com, started;
 } mf;
@@ -43,14 +43,11 @@ static bool Load(void) {
     }
     pStartup = (__typeof__(pStartup))SDL_LoadFunction(plat, "MFStartup");
     pShutdown = (__typeof__(pShutdown))SDL_LoadFunction(plat, "MFShutdown");
-    pCreateAttributes = (__typeof__(pCreateAttributes))SDL_LoadFunction(
-        plat, "MFCreateAttributes");
     pCreateMediaType = (__typeof__(pCreateMediaType))SDL_LoadFunction(
         plat, "MFCreateMediaType");
     pCreateReader = (__typeof__(pCreateReader))SDL_LoadFunction(
         readwrite, "MFCreateSourceReaderFromURL");
-    return pStartup && pShutdown && pCreateAttributes && pCreateMediaType &&
-           pCreateReader;
+    return pStartup && pShutdown && pCreateMediaType && pCreateReader;
 }
 
 // the size and row order of the pictures the reader gives now
@@ -65,11 +62,11 @@ static bool Shape(int* width, int* height, double* step) {
     IMFMediaType_GetUINT64(type, &MF_MT_FRAME_SIZE, &size);
     IMFMediaType_GetUINT64(type, &MF_MT_FRAME_RATE, &rate);
     *width = (int)(size >> 32);
-    *height = (int)(UINT32)size;
+    *height = mf.rows = (int)(UINT32)size;
     mf.stride =
         SUCCEEDED(IMFMediaType_GetUINT32(type, &MF_MT_DEFAULT_STRIDE, &stride))
             ? (LONG)stride
-            : *width * 4;
+            : *width;
     // H.264 codes 1088 rows for 1080
     if (SUCCEEDED(IMFMediaType_GetBlob(type, &MF_MT_MINIMUM_DISPLAY_APERTURE,
                                        (UINT8*)&area, sizeof(area), NULL))) {
@@ -107,14 +104,10 @@ bool FmvHdDec_Open(const char* path, int* width, int* height, double* step) {
     // SDL may have set COM up already, in its own mode: that one serves too
     mf.com = SUCCEEDED(CoInitializeEx(NULL, COINIT_APARTMENTTHREADED));
     mf.started = SUCCEEDED(pStartup(MF_VERSION, MFSTARTUP_LITE));
-    IMFAttributes* attr = NULL;
     IMFMediaType* type = NULL;
-    // with video processing the reader turns the YUV of H.264 into RGB
+    // NV12 of the decoder: FmvHdDec_Read makes the RGB
     const bool ok =
-        mf.started && SUCCEEDED(pCreateAttributes(&attr, 1)) &&
-        SUCCEEDED(IMFAttributes_SetUINT32(
-            attr, &MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, TRUE)) &&
-        SUCCEEDED(pCreateReader(full, attr, &mf.reader)) &&
+        mf.started && SUCCEEDED(pCreateReader(full, NULL, &mf.reader)) &&
         SUCCEEDED(IMFSourceReader_SetStreamSelection(
             mf.reader, (DWORD)MF_SOURCE_READER_ALL_STREAMS, FALSE)) &&
         SUCCEEDED(IMFSourceReader_SetStreamSelection(mf.reader, VIDEO, TRUE)) &&
@@ -122,15 +115,12 @@ bool FmvHdDec_Open(const char* path, int* width, int* height, double* step) {
         SUCCEEDED(IMFMediaType_SetGUID(
             type, &MF_MT_MAJOR_TYPE, &MFMediaType_Video)) &&
         SUCCEEDED(
-            IMFMediaType_SetGUID(type, &MF_MT_SUBTYPE, &MFVideoFormat_RGB32)) &&
+            IMFMediaType_SetGUID(type, &MF_MT_SUBTYPE, &MFVideoFormat_NV12)) &&
         SUCCEEDED(IMFSourceReader_SetCurrentMediaType(
             mf.reader, VIDEO, NULL, type)) &&
         Shape(width, height, step);
     if (type) {
         IMFMediaType_Release(type);
-    }
-    if (attr) {
-        IMFAttributes_Release(attr);
     }
     mf.width = ok ? *width : 0;
     mf.height = ok ? *height : 0;
@@ -172,9 +162,23 @@ int FmvHdDec_Next(double* seconds) {
     return 1;
 }
 
-static void CopyRows(uint8_t* to, const BYTE* row, LONG pitch) {
-    for (int y = 0; y < mf.height; y++, row += pitch, to += mf.width * 4) {
-        memcpy(to, row, (size_t)mf.width * 4);
+static uint8_t Clamp(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
+
+// NV12 to BGRX as BT.601, limited range, as swscale does on the Switch. The
+// movies have no colour tags: Media Foundation takes such a 1080p file as
+// BT.709 and ignores MF_MT_YUV_MATRIX, so its own RGB has other colours.
+static void Convert(uint8_t* to, const BYTE* luma, LONG pitch) {
+    const BYTE* chroma = luma + (size_t)pitch * mf.rows;
+    for (int y = 0; y < mf.height; y++, luma += pitch) {
+        const BYTE* uv = chroma + (size_t)(y / 2) * pitch;
+        for (int x = 0; x < mf.width; x++, to += 4) {
+            const int c = 298 * (luma[x] - 16) + 128;
+            const int u = uv[x & ~1] - 128, v = uv[x | 1] - 128;
+            to[0] = Clamp((c + 516 * u) >> 8);
+            to[1] = Clamp((c - 100 * u - 208 * v) >> 8);
+            to[2] = Clamp((c + 409 * v) >> 8);
+            to[3] = 255;
+        }
     }
 }
 
@@ -191,14 +195,13 @@ bool FmvHdDec_Read(uint8_t* pixels) {
     if (SUCCEEDED(IMFMediaBuffer_QueryInterface(
             buffer, &IID_IMF2DBuffer, (void**)&flat)) &&
         SUCCEEDED(IMF2DBuffer_Lock2D(flat, &data, &pitch))) {
-        CopyRows(pixels, data, pitch); // data: the top row
+        Convert(pixels, data, pitch); // data: the top row
         IMF2DBuffer_Unlock2D(flat);
         ok = true;
     } else if (SUCCEEDED(IMFMediaBuffer_Lock(buffer, &data, NULL, &length))) {
-        const LONG size = mf.stride < 0 ? -mf.stride : mf.stride;
-        if (size >= mf.width * 4 && length >= (DWORD)size * mf.height) {
-            CopyRows(
-                pixels, mf.stride < 0 ? data + length - size : data, mf.stride);
+        if (mf.stride >= mf.width &&
+            length >= (DWORD)mf.stride * mf.rows * 3 / 2) {
+            Convert(pixels, data, mf.stride);
             ok = true;
         }
         IMFMediaBuffer_Unlock(buffer);
