@@ -6,6 +6,7 @@
 #include <jni.h>
 #include <psyz/audio.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include "android.h"
@@ -41,10 +42,17 @@ void Android_Init(int* argc, char*** argv) {
     static char* args[64];
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1"); // the port menu
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0"); // a thumb is no click
+    // else SDL asks for every orientation: its window is resizable
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
     const char* dir = SDL_GetAndroidExternalStoragePath();
     if (!dir || chdir(dir) != 0) {
         SDL_Log("no external files folder: %s", SDL_GetError());
-        return;
+        SDL_ShowSimpleMessageBox(
+            SDL_MESSAGEBOX_ERROR, "sotn-native",
+            "The app storage is not available, so the game cannot start.\n\n"
+            "Restart the phone and try again.",
+            NULL);
+        exit(1);
     }
     mkdir("data", 0775); // the folder the player fills
     remove("sotn.prev.log");

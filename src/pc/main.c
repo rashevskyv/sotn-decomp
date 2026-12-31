@@ -400,6 +400,13 @@ int Main(int argc, char* argv[]) {
         fprintf(stderr, "[preflight] INIT_FAIL: screen or sound initialization failed. Send sotn.log and sotn.prev.log.\n");
         fflush(stderr);
 #endif
+#ifdef __ANDROID__
+        SDL_ShowSimpleMessageBox(
+            SDL_MESSAGEBOX_ERROR, "sotn-native",
+            "The game could not start. It needs OpenGL ES 3.\n\n"
+            "The reason is in sotn.log, in the folder of the game data.",
+            NULL);
+#endif
         return -1;
     }
 #ifdef __SWITCH__
@@ -503,5 +510,9 @@ int Main(int argc, char* argv[]) {
 
 #ifdef __ANDROID__
 #include <SDL3/SDL_main.h> // main is SDL_main: SDLActivity calls it
-#endif
+// A returned SDL_main leaves the process alive, and the next start of the app
+// then closes at once (SDLActivity mSDLMainFinished): end the process.
+int main(int argc, char* argv[]) { exit(Main(argc, argv)); }
+#else
 int main(int argc, char* argv[]) { return Main(argc, argv); }
+#endif
