@@ -171,11 +171,12 @@ def verify(directory, build, version):
         verify_game(path, build, preset, name, version)
         print(f"PASS {path.name} | binary, embedded title art, icon, licence and archive contents", flush=True)
 
-    check = (directory / "sotn-check.nro").read_bytes()
-    inspect_bytes("sotn-check.nro", check)
-    ensure(check[0x10:0x14] == b"NRO0" and b"\0" + version.encode() + b"\0" in check,
-           "sotn-check.nro: NRO header or build version")
-    print("PASS sotn-check.nro | header, version and paths", flush=True)
+    for name in ("sotn-check.nro", "sotn-check-switch2.nro"):
+        check = (directory / name).read_bytes()
+        inspect_bytes(name, check)
+        ensure(check[0x10:0x14] == b"NRO0" and b"\0" + version.encode() + b"\0" in check,
+               f"{name}: NRO header or build version")
+        print(f"PASS {name} | header, version and paths", flush=True)
 
     helpers = {"sotn-datamaker", "saturn-assets", "saturn-sfx", "ffmpeg", "sotn-assets", "es-python"}
     required = {"LICENSE", "COPYING.GPLv3", "COPYING.LGPLv2.1", "THIRD_PARTY.txt",

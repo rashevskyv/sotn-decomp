@@ -24,7 +24,8 @@ After verifying SHA256SUMS, you can delete build/release to reclaim space.
 
 Each game archive includes the executable and the project licence. Extract
 the chosen executable into the game folder with the files from Data Maker.
-sotn-check.nro, the Switch self-test, is a release file of its own.
+The self-tests sotn-check.nro (Switch 1) and sotn-check-switch2.nro are release
+files of their own.
 Both Switch NROs have distinct, versioned names and belong in
 switch/sotn-native/ on the SD card.
 

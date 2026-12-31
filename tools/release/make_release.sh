@@ -37,6 +37,10 @@ art=${SOTN_TITLEMENU_ART:-$root/disks/titlemenu}
 for file in "$SOTN_ICON" "$SOTN_NRO_ICON" "$SOTN_LANG_MEDIA/ps1vram_uk.bin" \
     "$art"/gothic_font/{atlas.png,metrics.json} \
     "$art"/hd/{frame_big.png,arrow_up.png,arrow_down.png} \
+    "$art"/{musichall_bg_hd.jpg,hd/musichall_panel.png} \
+    "$art"/hd/{button_frame_small.png,button_frame_exit.png} \
+    "$art"/hd/icon_{prev,stop,play,next,repeat,pause}.png \
+    disks/text/{disc_text.json,textos_es_psp.json} \
     "$DEVKITPRO"/{cmake/Switch.cmake,libounce/cmake/Switch2.cmake} \
     "$PSYZ_SDL_DIR/CMakeLists.txt" tools/psyz/psyz/CMakeLists.txt \
     "$psp"/{maria.bin,cen.bin,dra.bin} \
@@ -89,7 +93,7 @@ mkdir -p -- "$stage"
     sed -n '/^\/\//p' tools/psyz/psyz/src/platform/screen_shaders.h
     printf '\n'
     cat tools/psyz/psyz/src/platform/screen_shaders.GPL-3.txt
-    ffmpeg_config=$(strings "$portlibs/lib/libavcodec.a" | grep -m1 -e '^--prefix=')
+    ffmpeg_config=$(strings "$portlibs/lib/libavcodec.a" | awk '/^--prefix=/ && !n++')
     [[ $ffmpeg_config == *--enable-gpl* && $ffmpeg_config != *--enable-nonfree* ]] ||
         fail "switch-ffmpeg licence changed, check it: $ffmpeg_config"
     ffmpeg_version=$(dkp-pacman -Q switch-ffmpeg | cut -d ' ' -f 2)
@@ -215,6 +219,8 @@ require_file "$state/switch/sotn-check.nro"
 clean_nro "$state/switch/sotn-check.nro" "$stage/sotn-check.nro"
 build_game switch2
 pack_game switch2 switch2 "sotn-$version-switch2.nro"
+require_file "$state/switch2/sotn-check.nro"
+clean_nro "$state/switch2/sotn-check.nro" "$stage/sotn-check-switch2.nro"
 
 # Only reuse Data Maker packages produced from the same clean source snapshot.
 data_key=$(git ls-files -s -- . ':!codex/c209_out' ':!tools/release' | sha256sum | cut -d ' ' -f 1)
@@ -247,6 +253,7 @@ packages=(
     "sotn-datamaker-$version-win64.zip"
     "sotn-datamaker-$version-linux-x86_64.tar.gz"
     "sotn-check.nro"
+    "sotn-check-switch2.nro"
 )
 python3 tools/release/check_release.py "$stage" "$state" "$version"
 (cd -- "$stage" && sha256sum -- "${packages[@]}" > SHA256SUMS)
