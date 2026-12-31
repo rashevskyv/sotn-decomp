@@ -836,8 +836,10 @@ static void Lights(void) {
 
 // What burns, but does not say so (or says so and does not burn). Everything
 // else that hurts with fire is a fire where it hurts: Fires().
-enum { WARM, BLUE, GREEN, RED, ORB }; // ORB + relic id
-enum { NONE = 0, PRIMS = 255 }; // size: no fire; where its primitives are
+// ACID, PALE: the two vertical beams of the Lesser Demon
+enum { WARM, BLUE, GREEN, ACID, PALE, RED, ORB }; // ORB + relic id
+// size: no fire; a column up its primitives; where its primitives are
+enum { NONE = 0, BEAM = 254, PRIMS = 255 };
 #define HERO(character) (0xF0 + (character)) // "stage" of the slots below 64
 typedef struct {
     u8 stage, id, from, to; // the steps in which it burns
@@ -858,6 +860,11 @@ static const FireRule s_FireRules[] = {
     {STAGE_RCHI, 0x1C, 1, 1, 0, 0, 14, WARM},
     {STAGE_NZ1, 0x38, 1, 1, -1, 0, 16, WARM},      // harpy
     {STAGE_RNZ0, 0x25, 1, 255, -1, 0, 14, BLUE},   // Lesser Demon
+    // his summoning beam (step 14) and the pillar of his spit (steps 4, 5)
+    {STAGE_LIB, 0x1F, 14, 14, -1, 0, BEAM, PALE},
+    {STAGE_LIB, 0x20, 4, 5, -1, 0, BEAM, ACID},
+    {STAGE_RNZ0, 0x23, 14, 14, -1, 0, BEAM, PALE},
+    {STAGE_RNZ0, 0x24, 4, 5, -1, 0, BEAM, ACID},
     {STAGE_ARE, 0x38, 1, 255, -1, 0, PRIMS, WARM}, // Armor Lord, Guardian
     {STAGE_NO1, 0x4C, 1, 255, -1, 0, PRIMS, WARM},
     {STAGE_RNO0, 0x23, 1, 255, -1, 0, PRIMS, BLUE},
@@ -903,6 +910,41 @@ static bool OnlyHot(const Entity* e) {
     return e->entityId >= 0xE0 &&
            (item == 214 || part == 10 || // shield spells
             (!part && (item == 15 || item == 213 || item == 188)));
+}
+
+// A vertical beam: up to three fires up the height its primitives show, counted
+// from the lower end, so they stay put while the top grows and shrinks. 64 px
+// apart: Fire_Step joins nearer ones (FIRE_JOIN).
+static int Beam(const Entity* e, int hue, FireSource* src, int n, int max) {
+    int left = 0x7FFF, right = -0x7FFF, top = 240, bottom = 0;
+
+    if (!(e->flags & FLAG_HAS_PRIMS)) {
+        return n;
+    }
+    for (const Primitive* p = &g_PrimBuf[e->primIndex]; p; p = p->next) {
+        const int y0 = MAX(p->y0, 0), y1 = MIN(p->y2, 240);
+
+        if (!(p->drawMode & DRAW_HIDE) && y0 < y1) {
+            top = MIN(top, y0);
+            bottom = MAX(bottom, y1);
+            left = MIN(left, MIN(p->x0, p->x1));
+            right = MAX(right, MAX(p->x0, p->x1));
+        }
+    }
+    for (int i = 0; i < 3 && n < max && top < bottom; i++) {
+        const int y = bottom - 24 - i * 64;
+
+        if (i && y < top) {
+            break;
+        }
+        src[n++] = (FireSource){
+            .x = g_Tilemap.scrollX.i.hi + (left + right) / 2.f,
+            .y = g_Tilemap.scrollY.i.hi + MAX(y, (top + bottom) / 2 - i * 64),
+            .size = MIN(8 + (right - left) / 8, 14), // the wider, the brighter
+            .hue = hue,
+        };
+    }
+    return n;
 }
 
 // Attacks, magic and torches that burn. true: one of them shows.
@@ -1018,6 +1060,10 @@ static bool Fires(void) {
             (rule->params >= 0 && rule->params != e->params)) {
             continue;
         }
+        if (rule->size == BEAM) {
+            n = Beam(e, rule->hue, src, n, SOURCES);
+            continue;
+        }
         if (rule->size != PRIMS) {
             src[n++] = (FireSource){
                 roomX + e->posX.i.hi, roomY + e->posY.i.hi + rule->dy,
@@ -1069,6 +1115,10 @@ static void FillFires(Frame* f) {
         [WARM] = {1, .6f, .25f},
         [BLUE] = {.45f, .65f, 1},
         [GREEN] = {.5f, 1, .55f},
+        // the spit pillar: the greens of its palette (PAL_LESSER_DEMON + 4)
+        [ACID] = {.55f, 1, .15f},
+        // the summoning beam: the mean of its own vertex colours
+        [PALE] = {1, .93f, .98f},
         [RED] = {1, .22f, .16f},
         // the bright colours of each orb's icon, a bit paler
         [ORB + RELIC_SOUL_OF_BAT] = {1, .45f, .43f},
