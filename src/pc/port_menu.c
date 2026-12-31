@@ -113,6 +113,10 @@ enum {
     P_MINIMAP_PAINTED,
     P_ALTERNATIVE = 855, // the third MUSIC value, the overlay's state
     P_STATE_ALTERNATIVE,
+    P_HUD, // 857: the HUD style row, its help and two values
+    P_HUD_HELP,
+    P_HUD_CLASSIC,
+    P_HUD_IMPROVED,
 };
 enum {
     P_RUMBLE = 483,
@@ -277,6 +281,7 @@ static void ValRoomEdge(char* line, int it);
 static void ValShader(char* line, int it);
 static void ValCastleMap(char* line, int it);
 static void ValPortraits(char* line, int it);
+static void ValHudStyle(char* line, int it);
 static void ChScale(int it, int dir);
 static void ChVoice(int it, int dir);
 static void ChMusic(int it, int dir);
@@ -358,6 +363,7 @@ static const MenuHandler handlers[] = {
     {"shader", ValShader, ChShader},
     {"castle_map_look", ValCastleMap},
     {"portraits", ValPortraits},
+    {"hud_style", ValHudStyle},
     // a value and an action: left and right pick, Cross applies
     {"cheat_character", ValCharacter, ChCharacter, ActCharacter, 0,
      ROLE_CHARACTER},
@@ -4423,6 +4429,12 @@ static void ValPortraits(char* line, int it) {
                                 : "Auto");
 }
 
+static void ValHudStyle(char* line, int it) {
+    (void)it;
+    AddValue(line, g_HudStyle ? P_HUD_IMPROVED : P_HUD_CLASSIC,
+             g_HudStyle ? "Improved" : "Classic");
+}
+
 static void ValRelicSwitch(char* line, int it) {
     (void)it;
     AddValue(line, g_RelicToggle ? P_ORIGINAL : 262,
@@ -6171,6 +6183,7 @@ int g_RoomFog = INI_DEFAULT_room_fog;
 int g_RoomLight = INI_DEFAULT_room_light;
 int g_ElevatorFront = INI_DEFAULT_elevator_front_ornaments;
 int g_HudLiquidSim = INI_DEFAULT_hud_liquid_motion;
+int g_HudStyle = INI_DEFAULT_hud_style;
 u32 g_ElevatorOrnTimer;                       // the elevator entity, game.h
 static int room_num = -1; // the index in g_api.o.rooms, as the teleport uses
 int PortMenu_Room(void) { return room_num; }

@@ -1305,6 +1305,9 @@ extern int g_ElevatorFront;
 // sotn.ini hud_liquid_motion = 1 (default): the hearts liquid of the HUD
 // moves (waves, tilt, bubbles, foam, colour flow; 5F60C.c). 0: it stands.
 extern int g_HudLiquidSim;
+// sotn.ini hud_style: 1 = improved (default), the port's Alucard HUD; 0 =
+// classic, the PS1 one (5F60C.c).
+extern int g_HudStyle;
 extern u32 g_ElevatorOrnTimer;
 // The door path (5087C.c) calls it before a room loads: a flushed log line
 // [room] <stage> (<zone>) id <hex> room <n> cell <x>,<y> pos <x>,<y>, and
