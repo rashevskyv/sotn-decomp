@@ -721,7 +721,7 @@ func (a *guiApp) startWork() {
 			}
 			return nil
 		})
-		if intro == bstChecked {
+		if hdIntroReady && intro == bstChecked {
 			steps = append(steps, func() error {
 				setControlText(a.statusLbl, "Adding the HD intro movie...")
 				InstallHDIntro(context.Background(), report.OutputBase, a.appendLog)

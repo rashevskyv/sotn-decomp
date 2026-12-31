@@ -5,7 +5,9 @@ the dependencies from the Data Maker build scripts, and dkp on PATH.
 Prepare the extracted discs, stage sources, and submodules before building.
 Set DEVKITPRO, PSYZ_SDL_DIR, SOTN_ICON, SOTN_NRO_ICON, and SOTN_LANG_MEDIA
 to absolute paths. Put the title art in disks/titlemenu or set
-SOTN_TITLEMENU_ART. Set WINPYTHON and FRIBIDI_DLL as needed for Data Maker.
+SOTN_TITLEMENU_ART. Set SOTN_CHARSEL_ART to the folder of the select screen
+portraits (alucard.webp, richter.webp, maria_psp.png, maria_psx.png).
+Set WINPYTHON and FRIBIDI_DLL as needed for Data Maker.
 
 Run from the prepared checkout:
 
@@ -22,10 +24,14 @@ After verifying SHA256SUMS, you can delete build/release to reclaim space.
 
 Each game archive includes the executable and the project licence. Extract
 the chosen executable into the game folder with the files from Data Maker.
+The self-tests sotn-check.nro (Switch 1) and sotn-check-switch2.nro are release
+files of their own.
 Both Switch NROs have distinct, versioned names and belong in
 switch/sotn-native/ on the SD card.
 
-Before copying the six archives to the output directory, the command checks
+Attach no movie files: they are not part of the release.
+
+Before copying the release files to the output directory, the command checks
 their contents and licences. It checks the embedded title atlas and the
 platform icons, including the icon and version in each NRO. The Windows
 and Linux binaries use the player's relative data/ directory.
