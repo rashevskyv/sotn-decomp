@@ -1396,11 +1396,18 @@ static void Hud_SetPix(u16* b, s32 u, s32 v, s32 c) {
     *hw = (*hw & ~(15 << (u % 4 * 4))) | (c << (u % 4 * 4));
 }
 
+// tpage 0x1F u 0..127, v 0..47 as F_GAME has it (hud_style = classic) and as
+// Hud_PatchVram patches it
+static u16 g_HudArt[32 * 48], g_HudArtOrig[32 * 48];
+static u8 g_HudArtOrigLoaded; // VRAM holds g_HudArtOrig
+static u8 g_HudLaidOut;       // Hud_Layout moved the prims of DrawHud
+
 // Called right after F_GAME is loaded to VRAM (src/pc/sim_pc.c), so the
 // source pixels are always the original ones. Richter's HUD uses tpage
 // 0x1B, so F_GAME2 is safe to patch too.
 void Hud_PatchVram(void) {
-    static u16 vram[32 * 48], orig[32 * 48];
+    u16* vram = g_HudArt;
+    u16* orig = g_HudArtOrig;
     static u16 damage[32 * 9];
     static u16 heart[2 * 6];
     static const u8 track2[5] = {6, 7, 8, 9, 11};
@@ -1420,7 +1427,7 @@ void Hud_PatchVram(void) {
     DrawSync(0);
     StoreImage(&r, (u_long*)vram);
     DrawSync(0);
-    for (i = 0; i < LEN(vram); i++) {
+    for (i = 0; i < LEN(g_HudArt); i++) {
         orig[i] = vram[i];
     }
     // heart icon: frame rows 12..17, cols 16..23 (u 0x30..0x37)
@@ -1465,6 +1472,7 @@ void Hud_PatchVram(void) {
         }
     }
     LoadImage(&r, (u_long*)vram);
+    g_HudArtOrigLoaded = 0;
     // HP bar: the bar strip turned flat (50x8 at u/v HUD_HPBAR_U/V), its
     // blue colours moved to the free 0x174 entries that Hud_PatchClut makes red
     for (i = 0; i < LEN(hpBar); i++) {
@@ -1883,6 +1891,23 @@ static void Hud_Layout(void) {
         p[HUD_THIRD_DIGITS + k]->drawMode = DRAW_HIDE;
     }
 }
+
+// The art and the prims of the chosen hud_style, so the menu switches it at
+// once. The improved prims need no setup: Hud_Layout places them every frame.
+void DrawHud(void);
+static void Hud_SetStyle(s32 classic) {
+    RECT r = {960, 256, 32, 48};
+
+    if (classic != g_HudArtOrigLoaded) {
+        LoadImage(&r, (u_long*)(classic ? g_HudArtOrig : g_HudArt));
+        DrawSync(0);
+        g_HudArtOrigLoaded = classic;
+    }
+    if (classic && g_HudLaidOut) { // back to the stock prims
+        FreePrimitives(g_PlayerHud.primIndex1);
+        DrawHud();
+    }
+}
 #endif
 
 // original name: status_disp_init
@@ -1900,6 +1925,7 @@ void DrawHud(void) {
     }
 
 #ifdef PLATFORM_PSYZ
+    g_HudLaidOut = 0;
     g_PlayerHud.primIndex1 = AllocPrimitivesReverse(PRIM_GT4, HUD_ALL);
     if (g_PlayerHud.primIndex1 < 0) {
         return;
@@ -1954,6 +1980,9 @@ void DrawHudSubweapon() {
     s32 digitSpacing;
     u32 clut;
     u32 leading_zeros;
+#ifdef PLATFORM_PSYZ
+    s32 classic; // sotn.ini hud_style: the stock HUD, else Hud_Layout
+#endif
 
     if (g_StageId == STAGE_ST0 || g_PlayableCharacter != PLAYER_ALUCARD) {
         DrawRichterHudSubweapon();
@@ -1973,10 +2002,11 @@ void DrawHudSubweapon() {
     if (g_PlayerHud.primIndex1 < 0) {
         return;
     }
+    classic = !g_HudStyle;
+    Hud_SetStyle(classic);
+    if (classic) // else the port draws the floor pickup (Hud_SubWeapon)
 #endif
-#ifndef PLATFORM_PSYZ // the port draws the floor pickup (Hud_SubWeapon)
     func_800EB4F8(D_800C52F8[g_Status.subWeapon], 0, 0x3C0, 0x120);
-#endif
     prim = &g_PrimBuf[g_PlayerHud.primIndex1];
     if (g_Status.subWeapon != 0) {
         prim->drawMode = DRAW_ABSPOS | DRAW_TPAGE2 | DRAW_TPAGE | DRAW_TRANSP;
@@ -2066,20 +2096,21 @@ void DrawHudSubweapon() {
     // Represents MP fill level in fraction of 50 (2% each)
     mpFillSteps = (g_Status.mp * 50) / g_Status.mpMax;
 #ifdef PLATFORM_PSYZ
-    // the full strip: the HP and MP bars both cut it to their length
-    LoadTPage((u_long*)(D_800C52F8[10] + 4), 0, 0, 0x3DC, 0x100, 8, 50);
+    // improved: the full strip, the HP and MP bars both cut it to their length
+    LoadTPage((u_long*)(D_800C52F8[10] + 4), 0, 0, 0x3DC, 0x100, 8,
+              classic ? mpFillSteps : 50);
 #else
     LoadTPage(
         (u_long*)(D_800C52F8[10] + 4), 0, 0, 0x3DC, 0x100, 8, mpFillSteps);
 #endif
     // Use one clut if MP is full, otherwise a different one
 #ifdef PLATFORM_PSYZ
-    // the mockup colours always (owner, 2026-11-24)
-    prim->clut = 0x174;
-    if (0) {
-#else
-    if (mpFillSteps == 50) {
+    // improved: the mockup colours always (owner, 2026-11-24)
+    if (!classic) {
+        prim->clut = 0x174;
+    } else
 #endif
+    if (mpFillSteps == 50) {
         prim->clut = PAL_CC_MAGIC_HUD_EFFECT;
     } else {
         prim->clut = 0x174;
@@ -2113,8 +2144,12 @@ void DrawHudSubweapon() {
     }
 
 #ifdef PLATFORM_PSYZ
-    Hud_Layout();
-#else
+    if (!classic) {
+        Hud_Layout();
+        g_HudLaidOut = 1;
+        return;
+    }
+#endif
     if (g_PlayerHud.displayHP > 999) {
         leading_zeros = 0;
         digitSpacing = 6;
@@ -2259,5 +2294,4 @@ void DrawHudSubweapon() {
     prim->x0 = prim->x2 = statXPos + 12;
     prim->x1 = prim->x3 = prim->x0 + 8;
     prim->clut = clut;
-#endif
 }

@@ -1000,6 +1000,19 @@
    "denied": false
   },
   {
+   "key": "hud_style",
+   "type": "choice",
+   "choices": [
+    "classic",
+    "improved"
+   ],
+   "extra": [],
+   "pc": "improved",
+   "switch": "improved",
+   "description": "Alucard's HUD: classic is the PS1 one, without the Pocket icon; improved is the one of the port.",
+   "denied": false
+  },
+  {
    "key": "hud_liquid_motion",
    "type": "int",
    "min": 0,

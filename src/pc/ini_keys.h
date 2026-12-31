@@ -113,6 +113,7 @@
     NUMBER(room_light, g_RoomLight, 1, 0, 1, BOOL, SAVE, "Candle, torch and lamp light: the flames of a room light its walls, and the room between them is darker. Only the picture changes. A room without a known light stays as it is.") \
     NUMBER(room_fill_damage, g_RoomFillDamage, 1, 0, 1, BOOL, SAVE, "Draw small dark marks (cracks, chips, stains) over the side strips that repeat the room's own edge tiles, so the copies look less alike. 0 shows the plain tiles.") \
     NUMBER(elevator_front_ornaments, g_ElevatorFront, 1, 0, 1, BOOL, SAVE, "Draw the Alchemy Laboratory elevator lattice in front of the lift and player.") \
+    CHOICE(hud_style, g_HudStyle, 1, DEFAULT, "Alucard's HUD: classic is the PS1 one, without the Pocket icon; improved is the one of the port.", hud_style_names, "classic", "improved") \
     NUMBER(hud_liquid_motion, g_HudLiquidSim, 1, 0, 1, BOOL, SAVE, "Animate the hearts liquid in the HUD.") \
     NUMBER(glass_fx, g_GlassFx, 1, 0, 1, BOOL, SAVE, "Draw the Marble Gallery clock glass with reflected windows, dirt and moving glare. 0 shows the original glass sprites.") \
     NUMBER(skip_cd_rooms, g_SkipCdRooms, 0, 0, 1, BOOL, SAVE, "Skip the CD loading corridor between areas.") \

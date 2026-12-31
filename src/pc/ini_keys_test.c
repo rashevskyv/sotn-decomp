@@ -32,6 +32,7 @@ int g_RoomFog = INI_DEFAULT_room_fog;
 int g_RoomLight = INI_DEFAULT_room_light;
 int g_ElevatorFront = INI_DEFAULT_elevator_front_ornaments;
 int g_HudLiquidSim = INI_DEFAULT_hud_liquid_motion;
+int g_HudStyle = INI_DEFAULT_hud_style;
 int g_AutoRecord = INI_DEFAULT_auto_recording;
 int g_CastleMapLook = INI_DEFAULT_castle_map;
 int Psyz_Shader = INI_DEFAULT_shader;
