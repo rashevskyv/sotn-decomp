@@ -5,7 +5,7 @@ It is built from the [sotn-decomp](https://github.com/Xeeynamo/sotn-decomp) deco
 [psyz](https://github.com/Xeeynamo/psyz), a PlayStation SDK for modern systems.
 The port adds content from the Sega Saturn and PSP versions, plus Ukrainian and Spanish translations.
 
-Current release: **v0.8.334**. Українською: [README.uk.md](README.uk.md). The upstream README: [README.upstream.md](README.upstream.md).
+Current release: **v0.8.335**. Українською: [README.uk.md](README.uk.md). The upstream README: [README.upstream.md](README.upstream.md).
 
 **No game data is in this repository or in the release archives.** You need your own, legally obtained discs.
 A tool on your machine makes the game files from them.
@@ -84,6 +84,7 @@ Without the optional discs, the game plays without that content.
 | Improvements | **Skip prologue** | A new game starts at the castle gate. |
 | Display | **Shader, RetroArch shaders** | Scanlines, LCD, CRT and your own `.glslp` presets. |
 | Language and sound | **Voice set** | Japanese or PSP English voices. Needs a PSP disc. |
+| Cheats | **Luck 999** | Enemies drop items far more often. The save goes to a separate `C` file. |
 | Developer | **FTP server** | No password. Use it only on a network that you trust. |
 | Developer > Overlays | **FPS, Button overlay, Music overlay** | Information on the screen. |
 
