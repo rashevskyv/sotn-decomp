@@ -64,7 +64,7 @@
   "controller_background": {"en":"Pad without focus","uk":"Геймпад без фокусу","hint_en":"Accept gamepad input while the window lacks focus.","hint_uk":"Геймпад працює без фокусу вікна."},
   "warp_map": {"en":"Warp map","uk":"Карта порталів","hint_en":"Choose warp destinations on the map instead of cycling through rooms.","hint_uk":"Портал показує карту для вибору кімнати."},
   "editor": {"en":"Server","uk":"Сервер","hint_en":"Serve the tile editor without a password on port 8080. Use a trusted network.","hint_uk":"Сервер редактора плиток на порту 8080, без пароля. Вмикайте його лише в довіреній мережі."},
-  "ftp_server": {"en":"FTP server","uk":"FTP-сервер","hint_en":"Run an FTP server while the game runs. It serves the whole SD card (on PC the game folder) without a password. Off by default in a release build, on in other builds; turn it off on untrusted networks.","hint_uk":"Файли через FTP, без пароля."},
+  "ftp_server": {"en":"FTP server","uk":"FTP-сервер","hint_en":"Run an FTP server while the game runs. It serves the whole SD card (on PC the game folder) without a password. Off by default; turn it on only on a network you trust.","hint_uk":"Файли через FTP, без пароля."},
   "ftp_port": {"en":"FTP port","uk":"Порт FTP","hint_en":"Set the FTP server port. If another server already uses it, the game's FTP server does not start.","hint_uk":"Порт сервера FTP. Браузерна збірка не має цього сервера."},
   "minimap": {"en":"Minimap","uk":"Мінікарта","hint_en":"Show explored rooms in a corner minimap during play.","hint_uk":"Показувати відкриті кімнати в куті."},
   "minimap_size": {"en":"Minimap size","uk":"Розмір мінікарти","hint_en":"Minimap size in map cells, width x height.","hint_uk":"Ширина й висота в клітинках.","port":true},

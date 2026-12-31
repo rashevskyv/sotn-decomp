@@ -3387,9 +3387,6 @@ target_compile_definitions(${PROJECT_NAME} PUBLIC
 )
 
 set_property(SOURCE src/dra/5087C.c APPEND PROPERTY COMPILE_DEFINITIONS VERSION_PC)
-if(SOTN_PUBLIC_BUILD) # the FTP server is off by default
-    set_property(SOURCE src/pc/cheats.c APPEND PROPERTY COMPILE_DEFINITIONS SOTN_PUBLIC_BUILD)
-endif()
 
 target_include_directories(psyz PUBLIC tools/psyz/psyz/include)
 target_compile_definitions(psyz PRIVATE __psyz)

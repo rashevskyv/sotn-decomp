@@ -74,7 +74,7 @@
     NUMBER(controller_background, g_BackgroundInput, 1, 0, 1, BOOL, SAVE, "Accept gamepad input while the window lacks focus.") \
     NUMBER(warp_map, g_WarpMapPick, 1, 0, 1, BOOL, SAVE, "Choose warp destinations on the map instead of cycling through rooms.") \
     NUMBER(editor, g_EditorOn, 0, 0, 1, BOOL, SAVE, "Serve the tile editor without a password on port 8080. Use a trusted network.") \
-    NUMBER(ftp_server, g_FtpOn, 1, 0, 1, BOOL, SAVE, "Run an FTP server while the game runs. It serves the whole SD card (on PC the game folder) without a password. Off by default in a release build, on in other builds; turn it off on untrusted networks.") \
+    NUMBER(ftp_server, g_FtpOn, 0, 0, 1, BOOL, SAVE, "Run an FTP server while the game runs. It serves the whole SD card (on PC the game folder) without a password. Off by default; turn it on only on a network you trust.") \
     NUMBER(ftp_port, g_FtpPort, 5000, 1, 65535, CLAMP, SAVE, "Set the FTP server port. If another server already uses it, the game's FTP server does not start.") \
     NUMBER(minimap, g_Minimap, 0, 0, 1, BOOL, SAVE, "Show explored rooms in a corner minimap during play.") \
     CHOICE(minimap_size, g_MinimapSize, 3, DEFAULT, "Minimap size in map cells, width x height.", minimap_size_names, "5x3", "4x4", "7x5", "11x7") \

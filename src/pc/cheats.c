@@ -34,11 +34,7 @@ struct Cheats g_Cheat = {
     .maxLevel = INI_DEFAULT_cheat_max_level,
 };
 int g_EditorOn = INI_DEFAULT_editor;
-#ifdef SOTN_PUBLIC_BUILD
-int g_FtpOn = 0; // no password: in a release build the player turns it on
-#else
 int g_FtpOn = INI_DEFAULT_ftp_server; // ftp_server.c
-#endif
 int g_FtpPort = INI_DEFAULT_ftp_port;
 int g_CheatSaveChar = -1;
 static int s_CheatUsed; // on the game in memory (Cheat_Used)
