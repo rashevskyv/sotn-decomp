@@ -1220,6 +1220,7 @@ struct Cheats {
     int character;   // CHEAT_CHAR_*: the port menu's current choice
     int map; // the whole castle map explored (both castles), once per load
     int maxLevel; // Alucard and the familiars at level 99, once per load
+    int luck;     // the total luck is 999, the base stat does not change
 };
 // CHARACTER values. 3 is kept for later and acts as 0 for now;
 // 4 needs USE_PLAYER_MARIA, 5 needs USE_SATURN_MARIA (skipped when not built).

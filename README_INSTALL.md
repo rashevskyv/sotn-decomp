@@ -10,10 +10,10 @@ Do not ask for disc images or game data. Do not share them.
 
 If you do not want to compile from source, download your platform archive and **Data Maker** from the release page (see [docs/DATAMAKER.md](docs/DATAMAKER.md)):
 
-- **Windows:** `sotn-0.8.334-win64.zip` + `sotn-datamaker-0.8.334-win64.zip` -> extract both into separate folders, run `sotn-datamaker.exe` targeting your game folder, then launch `sotn.exe`.
-- **Linux:** `sotn-0.8.334-linux-x86_64.tar.gz` + `sotn-datamaker-0.8.334-linux-x86_64.tar.gz` -> unpack both, run `./sotn-datamaker` (target `linux`), then start with `./sotn --disk sotn-xa.cue --ini sotn.ini`.
-- **Nintendo Switch 1:** `sotn-0.8.334-switch1.zip` -> put `sotn-0.8.334-switch1.nro` in `/switch/sotn-native/` on the SD card, run Data Maker (SD card or FTP), and launch from hbmenu in full RAM mode (hold `R` while you open a game).
-- **Nintendo Switch 2:** `sotn-0.8.334-switch2.zip` -> put `sotn-0.8.334-switch2.nro` in `/switch/sotn-native/` next to the Data Maker output; do not mix Switch 1 and Switch 2 binaries.
+- **Windows:** `sotn-0.8.335-win64.zip` + `sotn-datamaker-0.8.335-win64.zip` -> extract both into separate folders, run `sotn-datamaker.exe` targeting your game folder, then launch `sotn.exe`.
+- **Linux:** `sotn-0.8.335-linux-x86_64.tar.gz` + `sotn-datamaker-0.8.335-linux-x86_64.tar.gz` -> unpack both, run `./sotn-datamaker` (target `linux`), then start with `./sotn --disk sotn-xa.cue --ini sotn.ini`.
+- **Nintendo Switch 1:** `sotn-0.8.335-switch1.zip` -> put `sotn-0.8.335-switch1.nro` in `/switch/sotn-native/` on the SD card, run Data Maker (SD card or FTP), and launch from hbmenu in full RAM mode (hold `R` while you open a game).
+- **Nintendo Switch 2:** `sotn-0.8.335-switch2.zip` -> put `sotn-0.8.335-switch2.nro` in `/switch/sotn-native/` next to the Data Maker output; do not mix Switch 1 and Switch 2 binaries.
 
 Data Maker also downloads HD pictures and draws the pictures of the painted castle map.
 The default HD pack is English. For Ukrainian or Spanish pictures, choose that pack in Data Maker ([HD pictures](docs/DATAMAKER.md#hd-pictures)).
@@ -163,11 +163,11 @@ and the optional `SOTN_NRO_ICON` setting.
 
 Copy the **contents** of `out/sd/` to the root of the SD card.
 In Windows Explorer, open `\\wsl.localhost\Ubuntu-24.04\home\<you>\sotn-native\out\sd\`. Copy its `switch` folder to the SD card.
-Source builds produce `sotn.nro`; release archives provide `sotn-0.8.334-switch1.nro` (Nintendo Switch 1) and `sotn-0.8.334-switch2.nro` (Nintendo Switch 2). Keep the matching filename for your console and do not mix Switch 1 and Switch 2 binaries.
+Source builds produce `sotn.nro`; release archives provide `sotn-0.8.335-switch1.nro` (Nintendo Switch 1) and `sotn-0.8.335-switch2.nro` (Nintendo Switch 2). Keep the matching filename for your console and do not mix Switch 1 and Switch 2 binaries.
 
 ```text
 /switch/sotn-native/
-|-- sotn.nro (or sotn-0.8.334-switch1.nro / sotn-0.8.334-switch2.nro)
+|-- sotn.nro (or sotn-0.8.335-switch1.nro / sotn-0.8.335-switch2.nro)
 |-- data/            the full folder built from your discs
 |-- sotn-xa.cue      the game rewrites it when the XA file exists
 |-- sotn.ini         created by the game

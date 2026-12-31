@@ -4901,9 +4901,9 @@ static int OnPage(const MjMenu* m, int p, const MenuRow* r, int depth) {
 // Not TELEPORT (needs a room) and not CHARACTER (a new game and a load set it
 // again, Cheat_ResetCharacter).
 static int TitleCheat(const MenuRow* r) {
-    static const char* const keys[] = {"cheat_refill", "cheat_invincible",
-                                       "cheat_walls", "cheat_items",
-                                       "cheat_map", "cheat_max_level"};
+    static const char* const keys[] = {
+        "cheat_refill", "cheat_invincible", "cheat_walls", "cheat_items",
+        "cheat_map",    "cheat_max_level",  "cheat_luck"};
     size_t i;
     for (i = 0; r->ini && r->kind == KIND_TOGGLE &&
                 i < sizeof(keys) / sizeof(*keys);
@@ -6355,9 +6355,10 @@ static void DrawOverlay(int lift) {
             col[n][0] = col[n][1] = col[n][2] = 255;
             n++;
         }
-        sprintf(lines[n], "%s%s%s%s%s", g_Cheat.refill ? " Refill" : "",
+        sprintf(lines[n], "%s%s%s%s%s%s", g_Cheat.refill ? " Refill" : "",
                 g_Cheat.invincible ? " Inv" : "", g_Cheat.walls ? " Walls" : "",
-                g_Cheat.items ? " Items" : "", g_Cheat.map ? " Map" : "");
+                g_Cheat.items ? " Items" : "", g_Cheat.map ? " Map" : "",
+                g_Cheat.luck ? " Luck" : "");
         if (lines[n][0]) {
             memmove(lines[n], lines[n] + 1, strlen(lines[n])); // lead space
             col[n][0] = col[n][1] = 255;

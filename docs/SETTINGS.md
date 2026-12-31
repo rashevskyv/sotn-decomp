@@ -71,6 +71,7 @@ The port stores the choice in `shader_preset`, `shader_preset2` and `shader_para
 ## Cheats
 
 Each cheat has three states: **Off**, **On** (stays after a restart) and **Session** (until the next start). In `sotn.ini` the values are 0, 1 and 2.
+**Luck 999** sets Alucard's total luck to 999, so enemies drop items far more often. Enemies that never drop anything still drop nothing.
 A game saved while cheats are active (or loaded from such a save) uses its own file, marked with a red `C`. It never overwrites a clean save, and a `C` file cannot be copied over a clean save.
 
 ## Build options, not settings

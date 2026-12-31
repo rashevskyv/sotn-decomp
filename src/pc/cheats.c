@@ -32,6 +32,7 @@ struct Cheats g_Cheat = {
     .character = CHEAT_CHAR_GAME,
     .map = INI_DEFAULT_cheat_map,
     .maxLevel = INI_DEFAULT_cheat_max_level,
+    .luck = INI_DEFAULT_cheat_luck,
 };
 int g_EditorOn = INI_DEFAULT_editor;
 int g_FtpOn = INI_DEFAULT_ftp_server; // ftp_server.c
@@ -41,7 +42,7 @@ static int s_CheatUsed; // on the game in memory (Cheat_Used)
 
 static int CheatOn(void) {
     return g_Cheat.refill || g_Cheat.invincible || g_Cheat.walls ||
-           g_Cheat.items || g_Cheat.map || g_Cheat.maxLevel;
+           g_Cheat.items || g_Cheat.map || g_Cheat.maxLevel || g_Cheat.luck;
 }
 
 int Cheat_Used(void) { return s_CheatUsed || CheatOn(); }
@@ -600,6 +601,12 @@ void Cheat_OnFrame(void) {
         g_Player.timers[ALU_T_INVINCIBLE_CONSUMABLES] < 4) {
         g_Player.timers[ALU_T_INVINCIBLE_CONSUMABLES] = 4;
     }
+    // LUCK 999 switched, or a load brought the real total: compute the stats
+    // again (no real total reaches 999)
+    if ((g_Status.statsTotal[STAT_LCK] == 999) != !!g_Cheat.luck) {
+        void UpdateEquipStatBonuses(void); // menu.c
+        UpdateEquipStatBonuses();
+    }
     if (g_PlayableCharacter != PLAYER_ALUCARD) {
         if (g_Cheat.items && !filled) {
             filled = 1;
@@ -1147,6 +1154,12 @@ void Cheat_SaveGear(PlayerStatus* status) {
     int owner = g_CheatSaveChar, live = g_PlayableCharacter;
     CharacterGear now;
 
+    // LUCK 999 stays out of the save, also just after Off (no real total is
+    // 999)
+    if (status->statsTotal[STAT_LCK] == 999) {
+        s32 lck = status->statsBase[STAT_LCK] + status->statsEquip[STAT_LCK];
+        status->statsTotal[STAT_LCK] = lck > 0 ? lck : 0;
+    }
     if ((unsigned)owner >= LEN(s_Gear) || (unsigned)live >= LEN(s_Gear)) {
         return;
     }

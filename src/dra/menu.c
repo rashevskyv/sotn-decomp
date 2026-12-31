@@ -284,6 +284,16 @@ static const char* D_800A2D68[] = {
 #define BUTTON_ROWS 7
 #endif
 
+#ifdef PLATFORM_PSYZ
+// port: with the Luck 999 cheat the stat pages show 999, with no bonus
+#define LUCK_CHEAT(i) (g_Cheat.luck && (i) == STAT_LCK)
+#define SHOWN_BASE(i) (LUCK_CHEAT(i) ? 999 : g_Status.statsBase[i])
+#define SHOWN_BONUS(i) (LUCK_CHEAT(i) ? 0 : g_Status.statsEquip[i])
+#else
+#define SHOWN_BASE(i) g_Status.statsBase[i]
+#define SHOWN_BONUS(i) g_Status.statsEquip[i]
+#endif
+
 bool CheckIfAllButtonsAreAssigned(void) {
     s32 buf[BUTTON_COUNT];
     s32 i;
@@ -417,6 +427,11 @@ void UpdateEquipStatBonuses(void) {
             g_Status.statsTotal[i] = 0;
         }
     }
+#ifdef PLATFORM_PSYZ
+    if (g_Cheat.luck) { // port: the Luck 999 cheat (src/pc/cheats.c)
+        g_Status.statsTotal[STAT_LCK] = 999;
+    }
+#endif
 }
 
 s32 CalcAttack(u32 equipId, u32 otherEquipId) {
@@ -1773,8 +1788,7 @@ void func_800F7244(void) {
     g_NewDefenseEquip = g_Status.defenseEquip;
 
     for (i = 0; i < 4; i++) {
-        g_NewPlayerStatsTotal[i] =
-            g_Status.statsBase[i] + g_Status.statsEquip[i];
+        g_NewPlayerStatsTotal[i] = SHOWN_BASE(i) + SHOWN_BONUS(i);
     }
 }
 
@@ -1818,14 +1832,13 @@ void MenuStatChangesDraw(void) {
             MenuDrawStr(g_MenuStr[i + 1], xcoord, ycoord, ctx);
 #endif
             // Current value for the stat
-            MenuDrawInt(g_Status.statsBase[i] + g_Status.statsEquip[i],
+            MenuDrawInt(SHOWN_BASE(i) + SHOWN_BONUS(i),
                         xcoord + MENU_X(0x2C, 43), ycoord, ctx);
             // Indication of change
-            arrow =
-                StatChangeArrow(g_Status.statsBase[i] + g_Status.statsEquip[i],
-                                g_NewPlayerStatsTotal[i]);
-            STAT_CHANGE_TINT(g_Status.statsBase[i] + g_Status.statsEquip[i],
-                             g_NewPlayerStatsTotal[i]);
+            arrow = StatChangeArrow(
+                SHOWN_BASE(i) + SHOWN_BONUS(i), g_NewPlayerStatsTotal[i]);
+            STAT_CHANGE_TINT(
+                SHOWN_BASE(i) + SHOWN_BONUS(i), g_NewPlayerStatsTotal[i]);
             MenuDrawChar(arrow, xcoord + MENU_X(0x34, 53), ycoord, ctx);
             // Final value for the stat
             MenuDrawInt(g_NewPlayerStatsTotal[i], xcoord + MENU_X(0x4C, 90),
@@ -2067,9 +2080,9 @@ static void MenuDrawStatusPage(MenuContext* ctx) {
     for (i = 0, y = ST_Y(71); i < 4; i++, y += 12) {
         MenuDrawStr(MENU_X(PortWord(i + 2), CompactStat(i + 2)),
                     MENU_X(82, 108), y, ctx);
-        v = g_Status.statsEquip[i];
-        MenuDrawInt(g_Status.statsBase[i],
-                    v ? MENU_X(194, 170) : MENU_X(218, 206), y, ctx);
+        v = SHOWN_BONUS(i);
+        MenuDrawInt(
+            SHOWN_BASE(i), v ? MENU_X(194, 170) : MENU_X(218, 206), y, ctx);
         if (v != 0) {
             MENU_TINT(v > 0 ? TINT_BONUS_UP : TINT_BONUS_DOWN);
             MenuDrawChar(STAT_SIGN(v > 0), MENU_X(201, 179), y, ctx);
@@ -2335,8 +2348,8 @@ void MenuDrawStats(s32 menuDialogue) {
 #else
         MenuDrawStr(g_MenuStr[i + 1], x, y + i * 12, ctx);
 #endif
-        MenuDrawInt(g_Status.statsBase[i], x + 44, y + i * 12, ctx);
-        if (g_Status.statsEquip[i] != 0) {
+        MenuDrawInt(SHOWN_BASE(i), x + 44, y + i * 12, ctx);
+        if (SHOWN_BONUS(i) != 0) {
             // port: the bonus is an arrow and a number, blue up, red down
             if (g_Status.statsEquip[i] > 0) {
                 MENU_TINT(TINT_BONUS_UP);

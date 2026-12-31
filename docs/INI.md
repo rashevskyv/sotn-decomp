@@ -100,6 +100,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `cheat_items` | int | `0` | 0–2 | Grant all available weapons, items, and relics. The save can keep them. 2: on until restart. |
 | `cheat_map` | int | `0` | 0–2 | Reveal both castle maps. The save can keep them. 2: on until restart. |
 | `cheat_max_level` | int | `0` | 0–2 | Raise Alucard and every familiar to level 99 in each game. The save can keep it. 2: on until restart. |
+| `cheat_luck` | int | `0` | 0–2 | Set Alucard's total luck to 999. The base stat and the save do not change. 2: on until restart. |
 | `cheat_skip_prologue` | int | `0` | 0–1 | Start a new game as Alucard at the castle gate. |
 | `controller_background` | int | `1` | 0–1 | Accept gamepad input while the window lacks focus. |
 | `warp_map` | int | `1` | 0–1 | Choose warp destinations on the map instead of cycling through rooms. |
