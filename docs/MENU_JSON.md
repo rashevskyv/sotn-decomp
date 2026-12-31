@@ -54,7 +54,7 @@ title_options
   title_sound          voice_set, music_source, music_volume, sfx_volume, audio_balance, audio_swap_lr, hw_test
   title_controls       key_bindings, button_marks, menu_confirm, stick_dpad, stick_dead, look_stick_range_px, rumble, rumble_test, background_input (PC)
   title_improvements   skip_prologue, prologue_fast_forward, dialogue_skip, skip_cd_rooms, warp_map, minimap
-  title_cheats         cheat_invincible, cheat_refill, cheat_walls, cheat_items, map_100, cheat_max_level
+  title_cheats         cheat_invincible, cheat_refill, cheat_walls, cheat_items, map_100, cheat_max_level, cheat_luck
 ```
 
 The editor upgrades an older file. A file with no `title_options` gets the built-in page and folders. A file with the old flat list that was not changed gets the built-in layout. A changed flat list stays, and the folders add only the rows it does not have.
@@ -251,8 +251,8 @@ Keys that never take a default (one log line, the entry is skipped):
 | `music_files`, `saturn_balance` | Legacy keys the program only reads. |
 | a key that is not in the table | Typo or a later version. |
 
-The other cheat keys (`cheat_refill`, `cheat_invincible`, `cheat_walls`, `cheat_skip_prologue`) are toggles and are allowed.
-`cheat_refill`, `cheat_invincible`, `cheat_walls`, `cheat_items`, `cheat_map` and `cheat_max_level` have three values: 0 off, 1 on, 2 on for this session (saved to `sotn.ini` as 0, so off at the next start).
+The other cheat keys (`cheat_refill`, `cheat_invincible`, `cheat_walls`, `cheat_luck`, `cheat_skip_prologue`) are toggles and are allowed.
+`cheat_refill`, `cheat_invincible`, `cheat_walls`, `cheat_items`, `cheat_map`, `cheat_max_level` and `cheat_luck` have three values: 0 off, 1 on, 2 on for this session (saved to `sotn.ini` as 0, so off at the next start).
 `voice` takes a default only when the clips of that voice set are there, as with `sotn.ini`.
 
 The section is read alone, early, with the same hardening as the rest of the file: a plain file, at most 64 KiB, the token and depth limits, version 1.

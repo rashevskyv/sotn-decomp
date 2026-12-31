@@ -9,7 +9,7 @@
   {"id": "language", "label": "Language and sound", "word": 238, "help": "Language, voice set and music.", "help_word": 301, "rows": ["language", "voice_set", "music_source", "music_volume", "sfx_volume", "audio_balance", "audio_swap_lr", "hw_test", "back"]},
   {"id": "controls", "label": "Controls", "word": 200, "help": "Keys, buttons, sticks and the pad.", "help_word": 302, "rows": ["key_bindings", "button_marks", "menu_confirm", "stick_dpad", "stick_dead", "look_stick_range_px", "look_stick_dead", "background_input", "rumble", "rumble_test", "back"]},
   {"id": "qol", "label": "Improvements", "word": 239, "help": "Small helps: skips, hints, switches.", "help_word": 303, "rows": ["skip_prologue", "prologue_fast_forward", "skip_cd_rooms", "warp_map", "dialogue_skip", "castle_map_look", "minimap", "minimap_look", "show_loading_text", "music_source", "room_fill", "room_edge", "room_fill_dim", "room_fill_damage", "room_slide", "room_slide_time", "room_fog", "room_light", "room_stitch", "back"]},
-  {"id": "cheats", "label": "Cheats", "word": 26, "help": "Cheats, character and teleport.", "help_word": 304, "rows": ["cheat_refill", "cheat_invincible", "cheat_walls", "cheat_items", "cheat_character", "map_100", "cheat_max_level", "cheat_teleport", "back"]},
+  {"id": "cheats", "label": "Cheats", "word": 26, "help": "Cheats, character and teleport.", "help_word": 304, "rows": ["cheat_refill", "cheat_invincible", "cheat_walls", "cheat_items", "cheat_character", "map_100", "cheat_max_level", "cheat_luck", "cheat_teleport", "back"]},
   {"id": "developer", "label": "Developer", "word": 240, "help": "Overlays, server and test tools.", "help_word": 305, "rows": ["castle_map", "bench", "editor", "ftp_server", "cat_overlays", "cat_balance", "cat_vibration", "cat_recording", "cat_room_sound", "back"]},
   {"id": "overlays", "label": "Overlays", "word": 691, "help": "Pictures and numbers over the game.", "help_word": 692, "rows": ["fps", "overlay", "music_overlay", "input_overlay", "hd_stats", "sound_rumble_panel", "back"]},
   {"id": "balance", "label": "Balance", "word": 625, "help": "PS1 or Saturn rules, one by one.", "help_word": 626, "rows": ["balance_set", "balance_sword_iframes", "balance_terminus_est", "balance_mourneblade", "balance_great_sword", "balance_bare_hand", "balance_holy_rod", "balance_star_flail", "balance_runesword", "balance_bat_pentagram", "balance_basilard", "balance_nunchaku", "balance_crouch_backdash", "balance_wing_smash", "back"]},
@@ -21,7 +21,7 @@
   {"id": "title_sound", "label": "Sound", "word": 641, "help": "Voice set and music.", "help_word": 642, "rows": ["voice_set", "music_source", "music_volume", "sfx_volume", "audio_balance", "audio_swap_lr", "hw_test", "back"]},
   {"id": "title_controls", "label": "Controls", "word": 200, "help": "Keys, buttons, sticks and the pad.", "help_word": 302, "rows": ["key_bindings", "button_marks", "menu_confirm", "stick_dpad", "stick_dead", "look_stick_range_px", "rumble", "rumble_test", "background_input", "back"]},
   {"id": "title_improvements", "label": "Improvements", "word": 239, "help": "Small helps: skips, hints, switches.", "help_word": 303, "rows": ["skip_prologue", "prologue_fast_forward", "dialogue_skip", "skip_cd_rooms", "warp_map", "castle_map_look", "minimap", "music_source", "room_fill", "room_edge", "room_fill_dim", "room_fill_damage", "room_slide", "room_slide_time", "room_fog", "room_light", "room_stitch", "back"]},
-  {"id": "title_cheats", "label": "Cheats", "word": 26, "help": "'On' stays. 'Session' lasts until restart.", "help_word": 645, "rows": ["cheat_invincible", "cheat_refill", "cheat_walls", "cheat_items", "map_100", "cheat_max_level", "back"]}
+  {"id": "title_cheats", "label": "Cheats", "word": 26, "help": "'On' stays. 'Session' lasts until restart.", "help_word": 645, "rows": ["cheat_invincible", "cheat_refill", "cheat_walls", "cheat_items", "map_100", "cheat_max_level", "cheat_luck", "back"]}
  ],
  "rows": {
   "cat_title_image": {"type": "category", "opens": "title_image"},
@@ -40,6 +40,7 @@
   "cheat_items": {"type": "toggle", "label": "All items", "word": 39, "help": "All items. Off does not take them back.", "help_word": 649, "ini": "cheat_items"},
   "cheat_character": {"type": "custom", "label": "Change character", "word": 42, "help": "Left and right pick. OK applies at once.", "help_word": 348, "handler": "cheat_character"},
   "cheat_teleport": {"type": "action", "label": "Teleport", "word": 48, "help": "Go to a chosen room of the castle.", "help_word": 349, "handler": "teleport"},
+  "cheat_luck": {"type": "toggle", "label": "Luck 999", "word": 865, "help": "Alucard's luck is 999: more item drops.", "help_word": 866, "ini": "cheat_luck"},
   "cheat_max_level": {"type": "toggle", "label": "Max level", "word": 266, "help": "Alucard and familiars: level 99. Off does not remove it.", "help_word": 352, "ini": "cheat_max_level"},
   "cat_developer": {"type": "category", "opens": "developer"},
   "cat_balance": {"type": "category", "opens": "balance"},

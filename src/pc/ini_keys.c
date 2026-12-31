@@ -690,13 +690,13 @@ void PortIni_Load(const char* path) {
             g_ButtonPick < 0 ? "auto" : g_ButtonSetNames[g_ButtonPick]);
     fprintf(stderr, "[relics] settings: jp_cards %s relic_toggle %s\n",
             g_JpCardsNames[g_JpCards], relic_toggle_names[g_RelicToggle]);
-    fprintf(
-        stderr,
-        "[cheat] settings: refill %d invincible %d walls %d items %d "
-        "map %d skip_prologue %d character %d editor %d overlay %d fps %d\n",
-        g_Cheat.refill, g_Cheat.invincible, g_Cheat.walls, g_Cheat.items,
-        g_Cheat.map, g_Cheat.skipPrologue, g_Cheat.character, g_EditorOn,
-        g_OverlayOn, g_FpsOn);
+    fprintf(stderr,
+            "[cheat] settings: refill %d invincible %d walls %d items %d "
+            "map %d luck %d skip_prologue %d character %d editor %d overlay %d "
+            "fps %d\n",
+            g_Cheat.refill, g_Cheat.invincible, g_Cheat.walls, g_Cheat.items,
+            g_Cheat.map, g_Cheat.luck, g_Cheat.skipPrologue, g_Cheat.character,
+            g_EditorOn, g_OverlayOn, g_FpsOn);
     Wide_Config(g_IniScale);
     if (missing) {
         PortIni_Save();

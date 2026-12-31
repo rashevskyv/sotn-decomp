@@ -31,6 +31,8 @@
  "cheat_character.help": "Вліво й вправо вибір. OK застосовує.",
  "cheat_teleport": "Телепорт",
  "cheat_teleport.help": "Переміститися в обрану кімнату в замку.",
+ "cheat_luck": "Удача 999",
+ "cheat_luck.help": "Удача Алукарда 999: більше здобичі.",
  "cheat_max_level": "Макс. рівень",
  "cheat_max_level.help": "Алукард і фамільяри: рівень 99. Вимкнення не прибирає.",
  "cat_developer": "Розробка",
