@@ -9,7 +9,8 @@
 
 // false: no such file, one that does not decode, or a build without a decoder
 bool FmvHd_Open(const char* path);
-// decode up to this second of the movie; false: the file is broken
+// decode towards this second of the movie, for a bounded time; false: the file
+// is broken, or the decoder is too slow to keep up
 bool FmvHd_Show(double seconds);
 void FmvHd_Close(void);
 

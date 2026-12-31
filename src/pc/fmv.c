@@ -257,9 +257,9 @@ static bool PresentMovie(FmvStr* str, FmvStrFrame* frame, FmvMdec* mdec,
             break;
         }
         // the STR keeps the sound and the length; with HD pictures its own
-        // are not decoded. A broken HD file gives the screen back to them
+        // are not decoded. A broken or too slow HD video gives the screen back
         if (isHd && !FmvHd_Show((double)elapsed / SDL_NS_PER_SECOND)) {
-            fprintf(stderr, "[fmv] %s: invalid HD video\n",
+            fprintf(stderr, "[fmv] %s: HD video off, the STR continues\n",
                     movieNames[g_CurrentStream]);
             FmvHd_Close();
             isHd = false;

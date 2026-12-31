@@ -146,9 +146,16 @@ bool FmvHdDec_Read(uint8_t* pixels) {
 
 #endif
 
+// one call decodes for about this long: the movie loop must reach its pad,
+// present and quit again
+#define HD_BUDGET_NS (60 * SDL_NS_PER_MS)
+// seconds behind the sound: over this and not gaining, the decoder is too slow
+#define HD_LATE 0.5
+
 static struct {
     uint8_t* pixels;
     int width, height;
+    double late;       // behind the sound after the last FmvHd_Show, seconds
     double time, step; // of the picture in pixels, and between two, seconds
     bool dirty, eof;
     Uint64 spent, worst; // ns in FmvHd_Show
@@ -205,7 +212,18 @@ bool FmvHd_Show(double seconds) {
         }
         hd.time = t > 0 ? t : 0;
         fresh = true;
+        if (SDL_GetTicksNS() - begin >= HD_BUDGET_NS) {
+            break; // the rest of the backlog is for the next calls
+        }
     }
+    // Two calls in a row: after one long stall (a window drag, the HOME
+    // button) a fast decoder is far behind too, but it gains and stays.
+    const double late = hd.eof ? 0 : seconds - hd.time;
+    if (hd.late > HD_LATE && late >= hd.late) {
+        fprintf(stderr, "[fmv] HD: too slow, %.1f s behind\n", late);
+        return false;
+    }
+    hd.late = late;
     if (!fresh) {
         return hd.time >= 0;
     }
