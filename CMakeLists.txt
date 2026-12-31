@@ -1345,6 +1345,8 @@ set(SOURCE_FILES_STAGE_NO4
     src/st/no4/e_spear_guard.c
     src/st/no4/e_bone_archer.c
     src/st/no4/e_skeleton_ape.c
+    src/st/no4/d_water_data.c
+    src/st/no4/water_effects.c
     src/st/no4/prim_helpers.c
     src/st/no4/gen/rooms.c
     src/st/no4/gen/e_layout.c
@@ -3194,7 +3196,7 @@ if(NINTENDO_SWITCH2 AND SOTN_PSYZ_OUNCE_PORTLIBS)
 endif()
 
 # the port version: the NACP and the boot line of the log
-set(SOTN_VERSION "0.8.333")
+set(SOTN_VERSION "0.8.334")
 set_source_files_properties(
     src/pc/main.c src/pc/bench.c src/pc/perf_log.c PROPERTIES
     COMPILE_DEFINITIONS "SOTN_VERSION=\"${SOTN_VERSION}\"")

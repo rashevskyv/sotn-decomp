@@ -525,8 +525,12 @@
  "854": "Las velas alumbran, y entre ellas, sombra.",
  "855": "Alternativa",
  "856": "ALTERNATIVA",
- "857": "Tamaño táctil",
- "858": "Tamaño de los botones táctiles.",
- "859": "Opacidad táctil",
- "860": "Lo opacos que son los botones táctiles."
+ "857": "HUD",
+ "858": "Clásico: el de PS1, sin icono de Bolsillo.",
+ "859": "Clásico",
+ "860": "Mejorado",
+ "861": "Tamaño táctil",
+ "862": "Tamaño de los botones táctiles.",
+ "863": "Opacidad táctil",
+ "864": "Lo opacos que son los botones táctiles."
 }

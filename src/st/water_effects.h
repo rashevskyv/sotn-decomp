@@ -416,7 +416,15 @@ void EntitySurfacingWater(Entity* self) {
             prim->x2 = prim->x0 = x - 9;
             prim->x3 = prim->x1 = x + 9;
             if (params) {
+#ifdef PLATFORM_PSYZ
+                // NO4's ferryman bow wave passes 0x40, past the table: the
+                // PS1 reads g_SideWaterSpeeds[13] = -60 there
+                temp_s3 = params < LEN(g_splashAspects)
+                              ? g_splashAspects[params]
+                              : -60;
+#else
                 temp_s3 = g_splashAspects[params];
+#endif
                 prim->y2 += 9 / temp_s3;
                 prim->y3 -= 9 / temp_s3;
             }

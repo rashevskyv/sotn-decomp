@@ -16,6 +16,7 @@ display	shader	Shader	< Off >	Old screen look. HD art is softer with it.
 display	shader_page	RetroArch shaders	-	Shaders folder presets, two at once, and their settings.
 display	shader_curve	CRT Geom curve	< 100% >	How much CRT Geom bends the picture. 0: flat.
 display	portraits	Portraits	< Auto >	Auto: PS1 portraits while a RetroArch preset is on.
+display	hud_style	HUD	< Improved >	Classic: the PS1 HUD, no Pocket icon.
 display	back	Back	-	Go back one page.
 language	language	Language	< English >	Game language. Applies at the next start.
 language	voice_set	Voice set	< PS1 English >	Voice and the matching dialogue script.
@@ -67,7 +68,7 @@ cheats	cheat_teleport	Teleport	-	Go to a chosen room of the castle.
 cheats	back	Back	-	Go back one page.
 developer	bench	Speed test	-	Save first: ends at the title
 developer	editor	Server	< Off >	Server for the tile editor and the recordings viewer.
-developer	ftp_server	FTP server	< On >	Files over FTP, no password.
+developer	ftp_server	FTP server	< Off >	Files over FTP, no password.
 developer	cat_overlays	Overlays	-	Pictures and numbers over the game.
 developer	cat_balance	Balance	-	PS1 or Saturn rules, one by one.
 developer	cat_vibration	Vibration	-	Strength and sides of the vibration.
@@ -129,6 +130,7 @@ title_image	shader	Shader	< Off >	Old screen look. HD art is softer with it.
 title_image	shader_page	RetroArch shaders	-	Shaders folder presets, two at once, and their settings.
 title_image	shader_curve	CRT Geom curve	< 100% >	How much CRT Geom bends the picture. 0: flat.
 title_image	portraits	Portraits	< Auto >	Auto: PS1 portraits while a RetroArch preset is on.
+title_image	hud_style	HUD	< Improved >	Classic: the PS1 HUD, no Pocket icon.
 title_image	menu_fill_screen	Menu fill	< On >	Pause menus fill a wide screen.
 title_image	back	Back	-	Go back one page.
 title_sound	voice_set	Voice set	< PS1 English >	Voice and the matching dialogue script.

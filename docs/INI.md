@@ -143,6 +143,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `room_light` | int | `1` | 0–1 | Candle, torch and lamp light: the flames of a room light its walls, and the room between them is darker. Only the picture changes. A room without a known light stays as it is. |
 | `room_fill_damage` | int | `1` | 0–1 | Draw small dark marks (cracks, chips, stains) over the side strips that repeat the room's own edge tiles, so the copies look less alike. 0 shows the plain tiles. |
 | `elevator_front_ornaments` | int | `1` | 0–1 | Draw the Alchemy Laboratory elevator lattice in front of the lift and player. |
+| `hud_style` | enum | `improved` | `classic`, `improved` | Alucard's HUD: classic is the PS1 one, without the Pocket icon; improved is the one of the port. |
 | `hud_liquid_motion` | int | `1` | 0–1 | Animate the hearts liquid in the HUD. |
 | `glass_fx` | int | `1` | 0–1 | Draw the Marble Gallery clock glass with reflected windows, dirt and moving glare. 0 shows the original glass sprites. |
 | `skip_cd_rooms` | int | `0` | 0–1 | Skip the CD loading corridor between areas. |

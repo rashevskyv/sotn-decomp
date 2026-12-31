@@ -21,15 +21,6 @@ extern u8 gfx_portrait_ferryman[];
 
 s16 D_us_80180F1A[] = {0x00C0};
 
-static void UnsupportedWaterEntity(Entity* self) { DestroyEntity(self); }
-
-void EntityAlucardWaterEffect(Entity* self) { UnsupportedWaterEntity(self); }
-void EntitySplashWater(Entity* self) { UnsupportedWaterEntity(self); }
-void EntitySurfacingWater(Entity* self) { UnsupportedWaterEntity(self); }
-void EntitySideWaterSplash(Entity* self) { UnsupportedWaterEntity(self); }
-void EntitySmallWaterDrop(Entity* self) { UnsupportedWaterEntity(self); }
-void EntityWaterDrop(Entity* self) { UnsupportedWaterEntity(self); }
-
 static void InitCutscenePc(void) {
     static const CutsceneSymbolRange symbols[] = {
         {cutscene_data_ferryman_left, 0x80185354, 0x63},

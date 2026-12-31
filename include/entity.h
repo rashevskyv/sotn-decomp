@@ -3026,7 +3026,12 @@ typedef struct {
     /* 0x82 */ u16 unk82;
     /* 0x84 */ u16 unk84;
     /* 0x86 */ u16 unk86;
+#ifdef PLATFORM_PSYZ
+    // 4 to 6 row ids; with [1] GCC -O2 cuts the loops over them to one pass
+    /* 0x88 */ u8 unk88[6];
+#else
     /* 0x88 */ u8 unk88[1]; // This is not the true size.
+#endif
 } ET_801B15C0;
 
 typedef struct {

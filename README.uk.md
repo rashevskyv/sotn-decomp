@@ -5,7 +5,7 @@
 [psyz](https://github.com/Xeeynamo/psyz) — PlayStation SDK для сучасних систем.
 Порт додає вміст із версій для Sega Saturn і PSP, а також український та іспанський переклади.
 
-Поточний реліз: **v0.8.333**. English: [README.md](README.md). README оригінального проєкту: [README.upstream.md](README.upstream.md).
+Поточний реліз: **v0.8.334**. English: [README.md](README.md). README оригінального проєкту: [README.upstream.md](README.upstream.md).
 
 **У цьому репозиторії та в архівах релізу немає даних гри.** Потрібні ваші власні, легально придбані диски.
 Інструмент на вашому комп'ютері створює з них файли гри.
