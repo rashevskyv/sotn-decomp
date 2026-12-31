@@ -70,6 +70,7 @@
     NUMBER(cheat_items, g_Cheat.items, 0, 0, 2, SESSION, SAVE, "Grant all available weapons, items, and relics. The save can keep them. 2: on until restart.") \
     NUMBER(cheat_map, g_Cheat.map, 0, 0, 2, SESSION, SAVE, "Reveal both castle maps. The save can keep them. 2: on until restart.") \
     NUMBER(cheat_max_level, g_Cheat.maxLevel, 0, 0, 2, SESSION, SAVE, "Raise Alucard and every familiar to level 99 in each game. The save can keep it. 2: on until restart.") \
+    NUMBER(cheat_luck, g_Cheat.luck, 0, 0, 2, SESSION, SAVE, "Set Alucard's total luck to 999. The base stat and the save do not change. 2: on until restart.") \
     NUMBER(cheat_skip_prologue, g_Cheat.skipPrologue, 0, 0, 1, BOOL, SAVE, "Start a new game as Alucard at the castle gate.") \
     NUMBER(controller_background, g_BackgroundInput, 1, 0, 1, BOOL, SAVE, "Accept gamepad input while the window lacks focus.") \
     NUMBER(warp_map, g_WarpMapPick, 1, 0, 1, BOOL, SAVE, "Choose warp destinations on the map instead of cycling through rooms.") \

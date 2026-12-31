@@ -541,6 +541,17 @@
    "reason": "denied: the save keeps the level it gives"
   },
   {
+   "key": "cheat_luck",
+   "type": "int",
+   "min": 0,
+   "max": 2,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Set Alucard's total luck to 999. The base stat and the save do not change. 2: on until restart.",
+   "denied": false
+  },
+  {
    "key": "cheat_skip_prologue",
    "type": "int",
    "min": 0,

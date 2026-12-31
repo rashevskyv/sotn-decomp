@@ -64,6 +64,7 @@ cheats	cheat_items	All items	< Off >	All items. Off does not take them back.
 cheats	cheat_character	Change character	< Game >	Left and right pick. OK applies at once.
 cheats	map_100	100% map	< Off >	Both maps at 100%. Off does not hide them.
 cheats	cheat_max_level	Max level	< Off >	Alucard and familiars: level 99. Off does not remove it.
+cheats	cheat_luck	Luck 999	< Off >	Alucard's luck is 999: more item drops.
 cheats	cheat_teleport	Teleport	-	Go to a chosen room of the castle.
 cheats	back	Back	-	Go back one page.
 developer	bench	Speed test	-	Save first: ends at the title
@@ -174,6 +175,7 @@ title_cheats	cheat_walls	Mist walls	< Off >	Mist form passes through walls.
 title_cheats	cheat_items	All items	< Off >	All items. Off does not take them back.
 title_cheats	map_100	100% map	< Off >	Both maps at 100%. Off does not hide them.
 title_cheats	cheat_max_level	Max level	< Off >	Alucard and familiars: level 99. Off does not remove it.
+title_cheats	cheat_luck	Luck 999	< Off >	Alucard's luck is 999: more item drops.
 title_cheats	back	Back	-	Go back one page.
 none	elevator_front	Elevator ornaments	< On >	The laboratory elevator lattice draws in front.
 none	minimap_size	Minimap size	< 11x7 >	Width x height in map cells.

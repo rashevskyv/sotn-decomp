@@ -211,6 +211,9 @@ static u32 ModFingerprint(void) {
     if (g_Cheat.maxLevel) { // only when on: older recordings keep their hash
         hash = (hash ^ 0x4C564Cu) * 16777619u;
     }
+    if (g_Cheat.luck) {
+        hash = (hash ^ 0x4C434Bu) * 16777619u;
+    }
     if (g_RoomStitch) { // the pair list and the merge algorithm
         hash = (hash ^ RoomStitch_Fingerprint()) * 16777619u;
     }
