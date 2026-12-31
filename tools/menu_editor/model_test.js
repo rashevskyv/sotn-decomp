@@ -85,9 +85,9 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   ok(errs(d).length === 0);
   // a full page refuses (the file's rows plus the new ones stay in the 160 rows of the loader)
   const f = fresh(), full = P('qol');
-  const start = f.cats[full].rows.length, room = 128 - Object.keys(f.rows).length;
-  for (let i = 0; i < 40; i++) { const r = M.addRow(f, { kind: 'key', key: 'fps' }, full); if (r.err) break; }
-  ok(f.cats[full].rows.length === start + room, 'a page takes the free rows up to 128');
+  const start = f.cats[full].rows.length, room = 160 - Object.keys(f.rows).length;
+  for (let i = 0; i < 80; i++) { const r = M.addRow(f, { kind: 'key', key: 'fps' }, full); if (r.err) break; }
+  ok(f.cats[full].rows.length === Math.min(start + room, 32), 'a page takes the free rows, 32 at most');
   // the file may hold fewer than 32 rows for the page: move rows in (no new file rows) until the page is full
   const src = P('balance');
   while (f.cats[full].rows.length < 32 && M.place(f, f.cats[src].rows[0], full, 0, src) === null);
@@ -303,9 +303,9 @@ const noTitle = j => {
   ok(M.upgrade(c) === false, 'a second upgrade changes nothing');
   // at the row limit: no folder without its row, no id without a row
   const full = noTitle(JSON.parse(defText));
-  for (let i = 0; Object.keys(full.rows).length < 126; i++) full.rows['zz' + i] = { type: 'action', handler: 'close', label: 'Z' };
+  for (let i = 0; Object.keys(full.rows).length < 158; i++) full.rows['zz' + i] = { type: 'action', handler: 'close', label: 'Z' };
   const fu = M.parseLayout(JSON.stringify(full)).doc;
-  ok(Object.keys(fu.rows).length === 128 && fu.cats.every(x => x.rows.every(y => fu.rows[y])));
+  ok(Object.keys(fu.rows).length === 160 && fu.cats.every(x => x.rows.every(y => fu.rows[y])));
   ok(fu.cats.filter(x => M.isTitleId(x.id)).every(x => x.id === M.TITLE || Object.values(fu.rows).some(y => y.opens === x.id)), 'every folder page has its row');
 }
 
