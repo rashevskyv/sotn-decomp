@@ -46,6 +46,49 @@ Without the optional discs, the game plays without that content.
 3. Run Data Maker on your discs. It writes the `data/` folder (and optionally uploads it to a Switch over FTP).
 4. Start the game. On Windows and Linux start `sotn.exe` or `sotn`. On a Switch start it from the homebrew menu. Press `L3` + `R3` (or `1` + `2` on a keyboard) for the port menu.
 
+## Improvements: How to Turn Them On and Off
+
+1. Open the port menu: `L3` + `R3` on a gamepad, `1` + `2` on a keyboard, the back button on Android. You can also use **Options** on the title screen, which has most of these rows.
+2. Open the page from the table and change the row with left and right. A change acts at once, if the table does not say otherwise.
+3. The game keeps the settings in `sotn.ini`. **After an update, your old `sotn.ini` keeps the values that it already has.** The defaults below are for a new install, and for settings that are new to you.
+
+**On by default**
+
+| Page | Setting | What it does |
+|---|---|---|
+| Improvements | **Candle light** | Candles, lamps and fire light the walls. |
+| Improvements | **Side fog** | 16:9 only. Needs the pictures from Data Maker. |
+| Improvements | **Map look: Living tiles** | The painted map. Needs Data Maker. **Classic** is the original map. |
+| Improvements | **Minimap** | Explored rooms in the corner. |
+| Improvements | **Warp map** | Choose the warp room on a map. |
+| Improvements | **Dialogue skip** | Start skips a scene. |
+| Improvements | **Prologue speed** | Hold the action button to speed up the prologue text. |
+| Improvements | **Skip CD rooms** | No CD loading corridors. |
+| Display | **HD textures** | HD pictures. Acts at the next start. |
+| Display | **HUD: Improved** | **Classic** is the PS1 HUD, without the Pocket icon. |
+| Display | **Portraits: Auto** | HD portraits. **Original** shows the PS1 ones. |
+| Controls | **Rumble** | Vibration on damage and on near sounds. |
+| Developer > Balance | **Balance preset: Saturn** | Weapon rules of the Saturn version. **PS1** gives the original rules. |
+| Developer > Room sound | **Muffled music, Room reverb** | Soft music in menus and save rooms, echo in save and warp rooms. |
+| `sotn.ini` | `glass_fx`, `quick_item`, `maria_boss` | Clock glass, the Pocket, the PSP Maria fight. No menu row: write `0` (`off` for `maria_boss`) in the file. |
+
+**Off by default**
+
+| Page | Setting | What it does |
+|---|---|---|
+| Improvements | **Music: Enhanced or Alternative** | **Enhanced** plays your own files. **Alternative** needs your *Harmony of Despair* copy. |
+| Improvements | **Minimap look: Painted** | Painted rooms on the minimap. Only in the port menu. |
+| Improvements | **Room edges, Room fill** | Other sides for narrow rooms. Turn off **Side fog** to see them in rooms one screen wide. |
+| Improvements | **Room slide** | The view slides to the next room, with no fade. Does not act in rooms with side fog. |
+| Improvements | **Room stitch** | A test: neighbour rooms become one wide room. |
+| Improvements | **Skip prologue** | A new game starts at the castle gate. |
+| Display | **Shader, RetroArch shaders** | Scanlines, LCD, CRT and your own `.glslp` presets. |
+| Language and sound | **Voice set** | Japanese or PSP English voices. Needs a PSP disc. |
+| Developer | **FTP server** | No password. Use it only on a network that you trust. |
+| Developer > Overlays | **FPS, Button overlay, Music overlay** | Information on the screen. |
+
+**For a look and rules near the original:** turn off **Candle light**, **Side fog** and **HD textures**. Set **Map look** and **HUD** to **Classic**, **Portraits** to **Original** and **Balance preset** to **PS1**.
+
 ## Data Maker
 
 Data Maker (`sotn-datamaker`, Windows and Linux) prepares PS1 data, Saturn content and music, the Spanish pack, PSP voice clips, the map pictures, the HD packs and the upload to a Switch.
