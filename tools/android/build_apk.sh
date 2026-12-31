@@ -4,6 +4,8 @@
 #   tools/android/build_apk.sh               needs ANDROID_NDK_HOME
 #   tools/android/build_apk.sh --no-native   the app without libmain.so: a
 #                                            check of Java, manifest and signing
+#   tools/android/build_apk.sh -DSOTN_PUBLIC_BUILD=ON   more CMake options; set
+#                                            SOTN_THIRD_PARTY to the licence file
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 here=$repo/tools/android
@@ -24,7 +26,7 @@ mkdir -p "$out/classes" "$out/dex" "$out/res/drawable-nodpi" "$out/stage"
 if [ "${1:-}" != --no-native ]; then
     : "${ANDROID_NDK_HOME:?set ANDROID_NDK_HOME to the NDK folder}"
     cd "$repo"
-    cmake --preset android -DPSYZ_SDL_DIR="$sdl"
+    cmake --preset android -DPSYZ_SDL_DIR="$sdl" "$@"
     cmake --build "$build" --target sotn
     mkdir -p "$out/stage/lib/arm64-v8a"
     so=$(find "$build" -name libmain.so -not -path "$out/*" -print -quit)
@@ -56,6 +58,8 @@ IFS=. read -r major minor patch <<<"$version"
     --version-name "$version" \
     --version-code $((major * 1000000 + minor * 10000 + patch)) "$out/res.zip"
 cp "$out/dex/classes.dex" "$out/stage/"
+mkdir -p "$out/stage/assets"
+cp "$repo/LICENSE" ${SOTN_THIRD_PARTY:+"$SOTN_THIRD_PARTY"} "$out/stage/assets/"
 (cd "$out/stage" && zip -qr ../unaligned.apk .)
 "$bt/zipalign" -f 4 "$out/unaligned.apk" "$out/aligned.apk"
 
