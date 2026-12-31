@@ -102,6 +102,7 @@ const (
 	idcHODEdit    = 123
 	idcHODBrowse  = 124
 	idcHODClear   = 125
+	idcIntroCheck = 121
 )
 
 type point struct{ X, Y int32 }
@@ -226,6 +227,7 @@ type guiApp struct {
 	pspEdit    uintptr
 	hodEdit    uintptr
 	hdBoxes    []uintptr // in the order of hdLangs
+	introBox   uintptr
 	radSwitch  uintptr
 	radWindows uintptr
 	outEdit    uintptr
@@ -438,6 +440,7 @@ func (a *guiApp) startWork() {
 			hd = append(hd, hdLangs[i])
 		}
 	}
+	intro, _, _ := pSendMessageW.Call(a.introBox, bmGetCheck, 0, 0)
 	outDir := strings.TrimSpace(getControlText(a.outEdit))
 	mode := a.targetMode()
 
@@ -718,6 +721,13 @@ func (a *guiApp) startWork() {
 			}
 			return nil
 		})
+		if intro == bstChecked {
+			steps = append(steps, func() error {
+				setControlText(a.statusLbl, "Adding the HD intro movie...")
+				InstallHDIntro(context.Background(), report.OutputBase, a.appendLog)
+				return nil
+			})
+		}
 
 		err = runBuild(outBase, mode, steps, func() ReadyMarkerInfo {
 			return ReadyMarkerInfo{
@@ -946,12 +956,14 @@ func (a *guiApp) buildControls() {
 	hodClr := a.createCtrl("BUTTON", "Clear", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 568, y, 68, 24, idcHODClear)
 	y += 28
 
-	a.createCtrl("STATIC", "HD pictures (download):", wsChild|wsVisible, 0, 16, y+1, 160, 18, 0)
+	a.createCtrl("STATIC", "HD downloads, pictures:", wsChild|wsVisible, 0, 16, y+1, 160, 18, 0)
 	a.hdBoxes = nil
 	for i, name := range []string{"English", "Українська", "Español"} {
-		a.hdBoxes = append(a.hdBoxes, a.createCtrl("BUTTON", name, wsChild|wsVisible|wsTabStop|bsAutoCheckBox, 0, 184+i*130, y, 120, 20, idcHDCheck+i))
+		a.hdBoxes = append(a.hdBoxes, a.createCtrl("BUTTON", name, wsChild|wsVisible|wsTabStop|bsAutoCheckBox, 0, 184+i*112, y, 108, 20, idcHDCheck+i))
 	}
 	pSendMessageW.Call(a.hdBoxes[0], bmSetCheck, bstChecked, 0)
+	a.introBox = a.createCtrl("BUTTON", "New intro", wsChild|wsVisible|wsTabStop|bsAutoCheckBox, 0, 528, y, 108, 20, idcIntroCheck)
+	pSendMessageW.Call(a.introBox, bmSetCheck, bstChecked, 0)
 	y += 26
 
 	a.createCtrl("STATIC", "Note: ps1vram_uk.bin is not needed here (Ukrainian labels are already inside sotn.nro / sotn.exe).", wsChild|wsVisible, 0, 16, y, 620, 18, 0)
@@ -1000,7 +1012,7 @@ func (a *guiApp) buildControls() {
 		a.satEdit, satBtn, satClr,
 		a.pspEdit, pspBtn, pspClr,
 		a.hodEdit, hodBtn, hodClr,
-		a.hdBoxes[0], a.hdBoxes[1], a.hdBoxes[2],
+		a.hdBoxes[0], a.hdBoxes[1], a.hdBoxes[2], a.introBox,
 		a.radSwitch, a.radWindows,
 		a.outEdit, outBtn, a.ftpEdit, a.startBtn,
 	}

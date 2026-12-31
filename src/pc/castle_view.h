@@ -58,4 +58,7 @@ int CastleView_LabelSize(void); // window pixels a pixel of the font; 0: no name
 // pixels, its colour; false at the end
 bool CastleView_Label(int* i, int* stage, int* x, int* y, unsigned char rgb[3]);
 
+// the window hooks of psyz: they also draw the HD movies (fmv_hd.h)
+void CastleView_Hook(void);
+
 #endif

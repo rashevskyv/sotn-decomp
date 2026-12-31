@@ -523,6 +523,7 @@ set(SOURCE_FILES_PC
     src/pc/fmv.c
     src/pc/fmv_str.c
     src/pc/fmv_mdec.c
+    src/pc/fmv_hd.c
     src/st/sel/stream_info.c
     src/pc/replay.c
     src/pc/glitch_ring.c
@@ -3201,7 +3202,7 @@ if(NINTENDO_SWITCH)
         COMPILE_DEFINITIONS "SWITCH_DIR=\"${SOTN_SWITCH_DIR}\";SOTN_VERSION=\"${SOTN_VERSION}\"")
 endif()
 if(WIN32)
-    list(APPEND SOURCE_FILES_PC src/pc/win.c)
+    list(APPEND SOURCE_FILES_PC src/pc/win.c src/pc/fmv_hd_mf.c)
 endif()
 # build.py sets "data": the PC program then reads data/ from the folder it
 # runs in, so out/pc can move. Empty: the absolute <build>/data.
@@ -3412,6 +3413,54 @@ if(MINGW)
     # exe without libgcc/libwinpthread DLLs
     target_link_options(${PROJECT_NAME} PRIVATE -Wl,--subsystem,windows -static)
     target_link_libraries(${PROJECT_NAME} PRIVATE pthread) # clock_gettime
+endif()
+
+# HD movies (src/pc/fmv_hd.c). Windows decodes them with Media Foundation
+# (src/pc/fmv_hd_mf.c), the others with ffmpeg: switch-ffmpeg on the two
+# Switches. Without a decoder the STR movies play, as on Linux by default: the
+# system ffmpeg would make the program need the libraries of the build PC.
+if(NOT WIN32 AND NOT NINTENDO_SWITCH AND NOT NINTENDO_SWITCH2 AND NOT SOTN_WEB)
+    option(SOTN_LINUX_HD_MOVIES "HD movies: links the shared system ffmpeg" OFF)
+endif()
+if(WIN32)
+    target_link_libraries(${PROJECT_NAME} PRIVATE mfuuid) # GUIDs, no DLL
+    set(SOTN_HD_DECODER TRUE)
+elseif(NINTENDO_SWITCH2)
+    # switch-ffmpeg of the Switch 1 portlibs, software decoding only. Its
+    # folders stay away from the rest: the GL there is not the Switch 2 one
+    set(_sw1 "${DEVKITPRO}/portlibs/switch")
+    if(EXISTS "${_sw1}/lib/libavcodec.a")
+        set_property(SOURCE src/pc/fmv_hd.c APPEND PROPERTY
+            COMPILE_OPTIONS "-idirafter${_sw1}/include")
+        foreach(_lib avformat avcodec swscale swresample avutil dav1d bz2 z)
+            target_link_libraries(${PROJECT_NAME} PRIVATE
+                "${_sw1}/lib/lib${_lib}.a")
+        endforeach()
+        set(SOTN_HD_DECODER TRUE)
+    endif()
+elseif(NINTENDO_SWITCH OR SOTN_LINUX_HD_MOVIES)
+    find_package(PkgConfig)
+    if(PkgConfig_FOUND)
+        pkg_check_modules(SOTN_FFMPEG libavformat libavcodec libswscale libavutil)
+    endif()
+    if(SOTN_LINUX_HD_MOVIES AND NOT SOTN_FFMPEG_FOUND)
+        message(FATAL_ERROR "SOTN_LINUX_HD_MOVIES needs the ffmpeg -dev packages")
+    endif()
+    if(SOTN_FFMPEG_FOUND)
+        if(NINTENDO_SWITCH)
+            set(_ff SOTN_FFMPEG_STATIC)
+        else()
+            set(_ff SOTN_FFMPEG)
+        endif()
+        target_include_directories(${PROJECT_NAME} PRIVATE ${${_ff}_INCLUDE_DIRS})
+        target_link_directories(${PROJECT_NAME} PRIVATE ${${_ff}_LIBRARY_DIRS})
+        target_link_libraries(${PROJECT_NAME} PRIVATE ${${_ff}_LIBRARIES})
+        set(SOTN_HD_DECODER TRUE)
+    endif()
+endif()
+if(SOTN_HD_DECODER)
+    set_property(SOURCE src/pc/fmv_hd.c APPEND PROPERTY
+        COMPILE_DEFINITIONS SOTN_HD_MOVIES)
 endif()
 
 psyz_exports(${PROJECT_NAME})

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <fcntl.h>
 #include <unistd.h>
+#include "castle_view.h"
+#include "fmv_hd.h"
 #include "fmv_mdec.h"
 #include "pc.h"
 #include "../dra/dra.h"
@@ -21,6 +23,14 @@ static const char* const movieNames[] = {
     "OPN_WS.STR",
     "TYK_WS.STR",
     "END_WS.STR",
+};
+
+// the HD pictures of a movie, when the file is there (fmv_hd.h)
+static const char* const hdNames[] = {
+    "LOGO_HD.mp4",
+    "OPN_HD.mp4",
+    "TYK_HD.mp4",
+    "END_HD.mp4",
 };
 
 enum { FMV_FPS = 15 };
@@ -151,6 +161,16 @@ static bool PresentMovie(FmvStr* str, FmvStrFrame* frame, FmvMdec* mdec,
     DISPENV display, previous;
     GetDispEnv(&previous);
     PsyzAspectMode aspect = Psyz_VideoGetAspectMode();
+    bool isHd = false;
+    if (hdNames[g_CurrentStream]) {
+        char hdPath[sizeof(SOTN_DATA_DIR) + 20];
+        snprintf(hdPath, sizeof(hdPath), SOTN_DATA_DIR "/%s",
+                 hdNames[g_CurrentStream]);
+        isHd = FmvHd_Open(hdPath);
+        if (isHd) {
+            CastleView_Hook();
+        }
+    }
     SetDefDispEnv(&display, vram->x, vram->y, FMV_WIDTH, FMV_HEIGHT);
     display.isrgb24 = info->isRGB24;
     // Native canvas uploads clip to the game framebuffer in 16-bit words.
@@ -236,7 +256,15 @@ static bool PresentMovie(FmvStr* str, FmvStrFrame* frame, FmvMdec* mdec,
             finished = true;
             break;
         }
-        if (due > shown) {
+        // the STR keeps the sound and the length; with HD pictures its own
+        // are not decoded. A broken or too slow HD video gives the screen back
+        if (isHd && !FmvHd_Show((double)elapsed / SDL_NS_PER_SECOND)) {
+            fprintf(stderr, "[fmv] %s: HD video off, the STR continues\n",
+                    movieNames[g_CurrentStream]);
+            FmvHd_Close();
+            isHd = false;
+        }
+        if (!isHd && due > shown) {
             while (frame->number < due) {
                 unsigned next = frame->number + 1;
                 if (FmvStr_Next(str, frame) != FMV_STR_FRAME ||
@@ -276,6 +304,7 @@ static bool PresentMovie(FmvStr* str, FmvStrFrame* frame, FmvMdec* mdec,
     } while (true);
 
 done:
+    FmvHd_Close();
     StopAudio(&audio);
     SetDispMask(0);
     ClearImage(vram, 0, 0, 0);

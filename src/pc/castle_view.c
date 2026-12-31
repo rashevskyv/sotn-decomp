@@ -20,6 +20,7 @@
 #include "../dra/dra_bss.h"
 #include "pc.h"
 #include "castle_view.h"
+#include "fmv_hd.h"
 #include "full_map.h"
 #include "ini_keys.h"
 #include "map_hints.h"
@@ -599,13 +600,17 @@ static bool HashRun(void) {
 // one at a time. Joined, not detached: see Hd_WaitDecoders of psyz
 static SDL_Thread* decoder;
 
-void CastleView_OnFrame(void) {
+void CastleView_Hook(void) {
     static bool hooked;
     if (!hooked) {
         hooked = true;
         Psyz_UnderlayCB(Underlay);
         Psyz_UnderlayCoversCB(Covers);
     }
+}
+
+void CastleView_OnFrame(void) {
+    CastleView_Hook();
     if (g_GameState != Game_Play && g_CastleMapLook) {
         return; // keep the files between two games
     }
@@ -2153,12 +2158,18 @@ static bool Paints(void) {
 // psyz asks before it draws the game picture: true when the map hides all of
 // it. The sky (or black) fills the whole picture with alpha 1
 static bool Covers(int w, int h) {
+    if (FmvHd_Active()) {
+        return true;
+    }
     return mapProgram && Paints() && FullMap_Opacity() >= 0x40 &&
            W * U >= w && H * U >= h; // false in the frame of a window resize
 }
 
 // Psyz owns the context: everything goes back as it was.
 static void Underlay(int w, int h) {
+    if (FmvHd_Draw(w, h)) {
+        return;
+    }
     static const GLenum flags[] = {GL_BLEND, GL_SCISSOR_TEST, GL_DEPTH_TEST,
                                    GL_STENCIL_TEST, GL_CULL_FACE};
     File* upload = NULL;
