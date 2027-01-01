@@ -14,6 +14,7 @@
 #include "music_files.h"
 #include "pc.h"
 #include "room_stitch.h"
+#include "simple_spells.h"
 #include "sound_settings.h"
 #include <ctype.h>
 #include <limits.h>

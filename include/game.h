@@ -1197,6 +1197,7 @@ extern int g_ButtonPick; // sotn.ini buttons =: -1 auto, else a set
 extern const char* const g_ButtonSetNames[BUTTON_SETS];
 void Buttons_Update(void);
 int Buttons_Width(int b);
+const char* Buttons_Name(int b);
 // px: a colour index per pixel, 0 off, else g_ButtonRgb
 int Buttons_Rows(int set, int b, u8 px[11][16]);
 void Buttons_Paint(u16* dst, int stride);

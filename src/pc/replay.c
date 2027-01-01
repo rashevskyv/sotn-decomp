@@ -7,6 +7,7 @@
 #include "pc.h"
 #include "room_stitch.h"
 #include "rewind.h"
+#include "simple_spells.h"
 #include <inttypes.h>
 #include <limits.h>
 #include <stdio.h>
@@ -17,6 +18,8 @@
 #else
 #include <sys/stat.h>
 #endif
+
+extern int g_QuickEnabled; // src/pc/quick_item.c
 
 #define PAD_BUF_LEN 16
 
@@ -210,6 +213,11 @@ static u32 ModFingerprint(void) {
     }
     if (g_Cheat.maxLevel) { // only when on: older recordings keep their hash
         hash = (hash ^ 0x4C564Cu) * 16777619u;
+    }
+    // the Pocket button and spell inputs. Off with the Pocket on counts too:
+    // the item is used on release, unlike in older recordings
+    if (g_EasySpells || g_QuickEnabled) {
+        hash = (hash ^ (0x455300u + g_EasySpells)) * 16777619u;
     }
     if (g_Cheat.stat[STAT_LCK]) {
         hash = (hash ^ 0x4C434Bu) * 16777619u;

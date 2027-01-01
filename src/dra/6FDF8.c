@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "dra.h"
 #include "dra_bss.h"
+#ifdef PLATFORM_PSYZ
+#include "../pc/simple_spells.h"
+#endif
 
 bool func_8010FDF8(s32 branchFlags) {
     u8 stackpad[0x28];
@@ -113,7 +116,7 @@ bool func_8010FDF8(s32 branchFlags) {
         return 1;
     }
 #ifdef PLATFORM_PSYZ
-    if (branchFlags & 0x1000 && g_Player.padTapped & PAD_L2 && UseQuickItem()) {
+    if (branchFlags & 0x1000 && g_Simple.item && UseQuickItem()) {
         return 1;
     }
 #endif
