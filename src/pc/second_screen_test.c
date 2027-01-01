@@ -58,6 +58,7 @@ int SimpleSpells_Ask(int kind, int id) {
     s_ask++, s_kind = kind, s_id = id;
     return s_why;
 }
+void SimpleSpells_HighJumpMarks(u8 marks[2]) { marks[0] = 7, marks[1] = 2; }
 void SimpleSpells_Marks(SpellIds spell, u8 marks[2]) {
     (void)spell;
     marks[0] = marks[1] = 0;

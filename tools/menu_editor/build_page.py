@@ -156,13 +156,13 @@ def face_marks():
         ink[n] = 3 + i
     sets = re.findall(r'\{(DISC|TAB_L|TAB_R|PILL|DPAD), "([^"]*)"(?:, (\w+))?\}', block("sets[BUTTON_SETS]"))
     rgb = [list(map(int, x)) for x in re.findall(r"\{(\d+), (\d+), (\d+)\}", block("g_ButtonRgb"))]
-    assert len(disc) == 11 and len(sets) == 33 and len(rgb) >= 11, "buttons.c: tables not read"
+    assert len(disc) == 11 and len(sets) == 36 and len(rgb) >= 11, "buttons.c: tables not read"
     inside = lambda x, y: 0 <= x < 11 and 0 <= y < 11 and disc[y][x] == "#"
     out = {}
     for plat, k in (("switch", 0), ("xbox", 1), ("pc", 2)):
         marks = []
         for b in range(4):
-            shape, t, ik = sets[k * 11 + b]
+            shape, t, ik = sets[k * 12 + b]
             assert shape == "DISC", (plat, b)
             px = [[1 if disc[y][x] == "#" else 0 for x in range(11)] for y in range(11)]
             if ik:
