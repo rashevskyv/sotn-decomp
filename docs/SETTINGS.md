@@ -27,7 +27,7 @@ The built-in `menu_default.json` overrides some defaults when no `sotn.ini` sets
 | `quick_item` | The Pocket: a food, a medicine or the Library card, chosen on the Equip screen, is used with the Pocket button (the left shoulder button by default: L, LB or L1). With `easy_spells` on, hold the `easy_spells_button` and press mist. With `easy_spells` 0, press and release Pocket, or hold it and press mist. |
 | `easy_spells` | 0 off, 1 sold spells after you learn them (default), 2 all spells from the start. See [Easy spells](#easy-spells). |
 | `easy_spells_button` | The button held for easy spells: `right_hand`, `left_hand`, `jump`, `backdash`, `wolf`, `mist`, `bat` or `pocket` (default). Also a row of the button settings in the game. See [Easy spells](#easy-spells). |
-| `bestiary` | `buy` (default): the first press on the librarian's row **List $1000** buys the Enemy list for 1000 gold; then Alucard's Start menu has **Bestiary**. The save keeps the purchase. `start`: there from the start. `original`: no Start menu row; the librarian's free list. Saturn-only monsters are not in the bestiary, and their kills have no counter. |
+| `bestiary` | `buy` (default): the first press on the librarian's row **List $1000** buys the Enemy list for 1000 gold; then Alucard's Start menu has **Bestiary**. The save keeps the purchase. `start`: there from the start. `original`: no Start menu row; the librarian's free list. With the Saturn content, the 17 Saturn-only monsters are in the bestiary too, after the others; they have no librarian description. |
 | `balance_set` | `port`, `ps1` or `saturn`. The preset sets all balance rules. Custom toggles keep it for the other rules. |
 | `title_menu` | 1: Start on the title screen opens the Saturn-style menu. 0: Start begins the game at once, as on PS1. |
 | `editor` | The tile editor page on port 8080 has no password. Use it only on a trusted network. |
@@ -67,7 +67,7 @@ There are six looks: `classic` (**Classic**, the original), `living` (**Living t
 
 ## Screen shader
 
-`shader` draws the game picture through a retro screen filter. It is in the port menu under **Display**, and on the title screen under **Options**, **Image**. A change acts at once.
+`shader` draws the game picture through a retro screen filter. It is in the port menu under **Image**, and on the title screen under **Options**, **Image**. A change acts at once.
 
 | Value | Menu | Look | Author, licence |
 |---|---|---|---|
@@ -83,7 +83,7 @@ The five built-in ones come from the libretro glsl-shaders project. With a shade
 
 `shader_curve` (**CRT Geom curve**) sets how much CRT Geom bends the picture: from 0% (flat) to 200%, 100% by default.
 
-`dithering` (**Dithering**, on by default) is the PS1 dot pattern on colour gradients: menu windows, some effects, the candle and window light, the side fog and the save rooms. Off removes the dots, and the gradients, the light and the fog are then smooth. It is on the **Display** page and on the title **Image** page, and acts at once.
+`dithering` (**Dithering**, on by default) is the PS1 dot pattern on colour gradients: menu windows, some effects, the candle and window light, the side fog and the save rooms. Off removes the dots, and the gradients, the light and the fog are then smooth. It is on the **Image** page, in the pause menu and on the title screen, and acts at once.
 
 `portraits` (**Portraits**): `auto` (**Auto**, default) shows the HD portraits, and the original PS1 ones while a RetroArch preset is on; `hd` (**HD**) is always HD; `ps1` (**Original**) is always PS1.
 

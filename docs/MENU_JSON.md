@@ -96,7 +96,7 @@ The file is UTF-8, written as plain letters (or `\uXXXX` escapes).
 
 ```json
 {
- "cat_display": "Екран",
+ "cat_display": "Зображення",
  "cat_display.help": "Масштаб, формат, вікно та текстури.",
  "scale": "Масштаб",
  "scale.help": "Розмір пікселя картинки. Макс. заповнює екран.",

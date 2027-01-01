@@ -61,16 +61,16 @@ Without the optional discs, the game plays without that content.
 | Improvements | **Map look: Living tiles** | The painted map. Needs Data Maker. **Classic** is the original map. |
 | Improvements | **Minimap** | Explored rooms in the corner. |
 | Improvements | **Warp map** | Choose the warp room on a map. |
-| Improvements | **Bestiary: Buy** | Buy the librarian's Enemy list once for 1000 gold (row **List $1000**); Alucard's Start menu then has a Bestiary page. Saturn-only monsters are not in it. **From start** is free. **Original** has no page. |
+| Improvements | **Bestiary: Buy** | Buy the librarian's Enemy list once for 1000 gold (row **List $1000**); Alucard's Start menu then has a Bestiary page. With the Saturn content, its own monsters are in it too. **From start** is free. **Original** has no page. |
 | Improvements | **Dialogue skip** | Start skips a scene. |
 | Improvements | **Prologue speed** | Hold the action button to speed up the prologue text. |
 | Improvements | **Skip CD rooms** | No CD loading corridors. |
 | Improvements | **Easy spells: Learned** | A held button (Pocket) and one more button cast a spell. See [Easy spells](#easy-spells). |
-| Display | **HD textures** | HD pictures. Acts at the next start. |
-| Display | **HUD: Improved** | **Classic** is the PS1 HUD, without the Pocket icon. |
-| Display | **Portraits: Auto** | HD portraits. **Original** shows the PS1 ones. |
-| Display | **Dithering** | The PS1 dot pattern on colour gradients, light and fog. Off makes them smooth. |
-| Display | **Second screen** | Android with two displays only: map, hero, moves, monsters and Pocket on the other display. See [docs/ANDROID.md](docs/ANDROID.md#second-screen). |
+| Image | **HD textures** | HD pictures. Acts at the next start. |
+| Image | **HUD: Improved** | **Classic** is the PS1 HUD, without the Pocket icon. |
+| Image | **Portraits: Auto** | HD portraits. **Original** shows the PS1 ones. |
+| Image | **Dithering** | The PS1 dot pattern on colour gradients, light and fog. Off makes them smooth. |
+| Image | **Second screen** | Android with two displays only: map, hero, moves, monsters and Pocket on the other display. See [docs/ANDROID.md](docs/ANDROID.md#second-screen). |
 | Controls | **Rumble** | Vibration on damage and on near sounds. |
 | Developer > Balance | **Balance preset: Saturn** | Weapon rules of the Saturn version. **PS1** gives the original rules. |
 | Developer > Room sound | **Muffled music, Room reverb** | Soft music in menus and save rooms, echo in save and warp rooms. |
@@ -86,7 +86,7 @@ Without the optional discs, the game plays without that content.
 | Improvements | **Room slide** | The view slides to the next room, with no fade. Does not act in rooms with side fog. |
 | Improvements | **Room stitch** | A test: neighbour rooms become one wide room. |
 | Improvements | **Skip prologue** | A new game starts at the castle gate. |
-| Display | **Shader, RetroArch shaders** | Scanlines, LCD, CRT and your own `.glslp` presets. |
+| Image | **Shader, RetroArch shaders** | Scanlines, LCD, CRT and your own `.glslp` presets. |
 | Language and sound | **Voice set** | Japanese or PSP English voices. Needs a PSP disc. |
 | Cheats | **Change character: Richter (Saturn)** | Richter in his blue Saturn coat. Needs the Saturn disc. You can also press Up or Down on his card on **Player select**. |
 | Cheats > God mode | **Infinite health, MP, hearts, No damage** | One by one or all together. |

@@ -557,9 +557,15 @@ bool SaturnStageMissing(int stageId) {
 
 // Does this install hold the Saturn's stages? Without them nothing drops the
 // Saturn's hand items (ITEM_ASTRAL_DAGGER..): they would be PS1 clones.
+// Asked many times a frame (the bestiary lists): one look at the card.
 bool Saturn_Installed(void) {
-    return SaturnStageHere(STAGE_ID_SATURN_15) ||
-           SaturnStageHere(STAGE_ID_SATURN_16);
+    static int installed = -1;
+
+    if (installed < 0) {
+        installed = SaturnStageHere(STAGE_ID_SATURN_15) ||
+                    SaturnStageHere(STAGE_ID_SATURN_16);
+    }
+    return installed;
 }
 
 // A save of a fuller install (save_mgr.h ApplySaveData, after it set the

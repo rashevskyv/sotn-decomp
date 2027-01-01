@@ -12,11 +12,12 @@ u8 g_CastleFlags[0x300];
 u32 g_QuickItem;
 u8 g_Playthrough[8];
 PlayerStatus g_Status;
-EnemyDef g_EnemyDefs[400];
+EnemyDef g_EnemyDefs[430];
+static bool saturn;
 Equipment g_EquipDefs[SATURN_DROP_HAND(SATURN_DROP_BASE) + 8];
 Accessory g_AccessoryDefs[NUM_BODY_ITEMS];
 bool QuickItem_Eligible(u32 id) { return false; }
-bool Saturn_Installed(void) { return false; }
+bool Saturn_Installed(void) { return saturn; }
 const char* Lang_Port(int index) { return NULL; }
 
 static void Meet(int entry) {
@@ -85,7 +86,7 @@ int main(void) {
     assert(Bestiary_First() == 9 && Bestiary_TotalKills() == 5);
 
     // one page
-    assert(!Bestiary_Info(-1, &info) && !Bestiary_Info(KILL_ENTRIES, &info));
+    assert(!Bestiary_Info(-1, &info) && !Bestiary_Info(KILL_PS1, &info));
     assert(Bestiary_Info(9, &info));
     assert(KillStats_Entry(info.enemyId) == 9 && info.kills == 4);
     e = &g_EnemyDefs[info.enemyId];
@@ -109,6 +110,19 @@ int main(void) {
     assert(el[0] == 'H' - 0x20 && el[4] == ',' - 0x20 && el[5] == 0 &&
            el[6] == 'I' - 0x20 && (u8)el[9] == 0xFF);
     assert(Bestiary_Elements(0)[0] == 'N' - 0x20);
+    // the Saturn-only entries: with its stages only
+    Meet(KILL_ENTRIES - 1);
+    g_KillLast = KILL_ENTRIES;
+    assert(Bestiary_Count() == KILL_PS1 && Bestiary_Known(known) == 3 &&
+           Bestiary_First() == 0);
+    g_KillStats[KILL_ENTRIES - 1] = 2;
+    assert(Bestiary_TotalKills() == 5); // only the listed rows
+    saturn = true;
+    assert(Bestiary_TotalKills() == 7);
+    assert(Bestiary_Count() == KILL_ENTRIES && Bestiary_Known(known) == 4 &&
+           known[3] == KILL_ENTRIES - 1 &&
+           Bestiary_First() == KILL_ENTRIES - 1);
+    assert(Bestiary_Info(KILL_ENTRIES - 1, &info) && info.enemyId == 425);
     puts("ok");
     return 0;
 }

@@ -5956,6 +5956,30 @@ void func_us_801B6324(Entity* self) {
     }
 }
 
+#ifdef PLATFORM_PSYZ
+#include "../../pc/bestiary.h"
+// The list goes on past the PS1's entries with the Saturn-only enemies
+// (bestiary.h); 0xFFFF: past the last entry. No description for them.
+static u16 BestId(s32 i) {
+    s32 id;
+
+    if (i < KILL_PS1) {
+        return D_us_80180E90[i];
+    }
+    id = Bestiary_EnemyId(i);
+    return id < 0 ? 0xFFFF : id;
+}
+#define BEST_ID(i) BestId(i)
+#define BEST_COUNT Bestiary_Count()
+#define BEST_SCROLL_MAX ((Bestiary_Count() + 1) / 2 - 7)
+#define BEST_ABOUT(i) ((i) < KILL_PS1 ? D_us_80180FB4[i] : "")
+#else
+#define BEST_ID(i) D_us_80180E90[i]
+#define BEST_COUNT 0x92
+#define BEST_SCROLL_MAX 0x42
+#define BEST_ABOUT(i) D_us_80180FB4[i]
+#endif
+
 static char D_us_8018180C[] = _S("--------------");
 
 void func_us_801B6E20(Primitive* prim, Entity* arg1) {
@@ -5979,7 +6003,7 @@ void func_us_801B6E20(Primitive* prim, Entity* arg1) {
         } else {
             posX = 0x78;
         }
-        enemyId = D_us_80180E90[enemyIndex];
+        enemyId = BEST_ID(enemyIndex);
         if (enemyId != 0xFFFF) {
             enemyMask = g_CastleFlags[(enemyIndex >> 3) + ENEMY_LIST_190];
             if (enemyMask & (1 << (enemyIndex & 7))) {
@@ -6157,7 +6181,7 @@ void func_us_801B6F30(Entity* self) {
             if (self->ext.et_801B6F30.unk80 < 6) {
                 g_api.PlaySfx(SFX_UI_MOVE);
                 self->ext.et_801B6F30.unk80++;
-            } else if (self->ext.et_801B6F30.unk82 < 0x42) {
+            } else if (self->ext.et_801B6F30.unk82 < BEST_SCROLL_MAX) {
                 g_api.PlaySfx(SFX_UI_MOVE);
                 self->ext.et_801B6F30.unk82++;
             }
@@ -6174,11 +6198,11 @@ void func_us_801B6F30(Entity* self) {
             if (self->ext.et_801B6F30.unk80 < 6) {
                 g_api.PlaySfx(SFX_UI_MOVE);
                 self->ext.et_801B6F30.unk80 = 6;
-            } else if (self->ext.et_801B6F30.unk82 < 0x42) {
+            } else if (self->ext.et_801B6F30.unk82 < BEST_SCROLL_MAX) {
                 g_api.PlaySfx(SFX_UI_MOVE);
                 self->ext.et_801B6F30.unk82 += 7;
-                if (self->ext.et_801B6F30.unk82 > 0x42) {
-                    self->ext.et_801B6F30.unk82 = 0x42;
+                if (self->ext.et_801B6F30.unk82 > BEST_SCROLL_MAX) {
+                    self->ext.et_801B6F30.unk82 = BEST_SCROLL_MAX;
                 }
             }
         } else {
@@ -6241,7 +6265,7 @@ void func_us_801B6F30(Entity* self) {
             prim->drawMode = DRAW_HIDE;
         }
         prim = prim->next;
-        if (self->ext.et_801B6F30.unk82 < 0x42) {
+        if (self->ext.et_801B6F30.unk82 < BEST_SCROLL_MAX) {
             prim->drawMode = DRAW_DEFAULT;
         } else {
             prim->drawMode = DRAW_HIDE;
@@ -6705,7 +6729,7 @@ void func_us_801B7DF8(Primitive* prim, Entity* arg1, s16 enemyId) {
     }
     if (LANG_MENU_FONT_ON()) {
         prim = BestDesc(
-            prim, LANG_SJIS(D_us_80180FB4[params]), BEST_DESC_Y + 4);
+            prim, LANG_SJIS(BEST_ABOUT(params)), BEST_DESC_Y + 4);
     }
     while (prim != NULL) {
         prim->drawMode = DRAW_HIDE;
@@ -6864,7 +6888,7 @@ void func_us_801B8234(Entity* self) {
     EnemyDef* enemyDef;
     s32 pad[12];
 
-    enemyId = D_us_80180E90[self->params];
+    enemyId = BEST_ID(self->params);
     switch (self->step) {
     case 0:
 #if TARGET == TARGET_PSP
@@ -7025,7 +7049,7 @@ void func_us_801B8234(Entity* self) {
             s3 = D_psp_092A5F40[self->params];
             func_us_801B0C40(pix, s3, 0, 0x1D0, 0x6E);
 #else
-            s3 = LANG_SJIS(D_us_80180FB4[self->params]);
+            s3 = LANG_SJIS(BEST_ABOUT(self->params));
             func_us_801B0C40(pix, s3, 0, 0x1C0, 0x6E);
 #endif
             self->step_s++;
@@ -7072,12 +7096,12 @@ void func_us_801B8234(Entity* self) {
             for (enemyIndex = self->params + 1; enemyIndex < 0x94;
                  enemyIndex++) {
 #else
-            for (enemyIndex = self->params + 1; enemyIndex < 0x92;
+            for (enemyIndex = self->params + 1; enemyIndex < BEST_COUNT;
                  enemyIndex++) {
 #endif
                 if (g_CastleFlags[(enemyIndex >> 3) + ENEMY_LIST_190] &
                         (1 << (enemyIndex & 7)) &&
-                    D_us_80180E90[self->params] != 0xFFFF) {
+                    BEST_ID(self->params) != 0xFFFF) {
                     self->params = enemyIndex;
                     SetStep(4);
                     break;
@@ -7087,7 +7111,7 @@ void func_us_801B8234(Entity* self) {
             for (enemyIndex = self->params - 1; enemyIndex >= 0; enemyIndex--) {
                 if (g_CastleFlags[(enemyIndex >> 3) + ENEMY_LIST_190] &
                         (1 << (enemyIndex & 7)) &&
-                    D_us_80180E90[self->params] != 0xFFFF) {
+                    BEST_ID(self->params) != 0xFFFF) {
                     self->params = enemyIndex;
                     SetStep(4);
                     break;

@@ -64,7 +64,7 @@ an in-app data importer. The port menu's Restart saves and closes the app.
 A handheld with two displays (for example AYN Thor) shows a panel on the other
 display. At the top are the tabs and a strip with HP, MP, hearts and the map
 percent. The prologue has the strip alone. Turn the panel off: port menu,
-Display, Second screen (`second_screen`).
+Image, Second screen (`second_screen`).
 
 - **Map**: the castle near the hero, with the name of the area. Tap the button or
   the map to see the whole castle, and again to come back.

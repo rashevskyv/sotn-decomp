@@ -1,6 +1,6 @@
 # lang en variant pc
 # category	row	label	value	help
-top	cat_display	Display	-	Scale, shape, window and textures.
+top	cat_display	Image	-	Scale, shape, window and textures.
 top	cat_language_sound	Language and sound	-	Language, voice set and music.
 top	cat_controls	Controls	-	Keys, buttons, sticks and the pad.
 top	cat_quality_of_life	Improvements	-	Small helps: skips, hints, switches.
