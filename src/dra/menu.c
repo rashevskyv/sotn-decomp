@@ -2511,12 +2511,20 @@ static int s_SpellsMode; // easy_spells at the last fill
 #define SPELL_AT(i) s_Spells[i]
 
 // port: one list in two parts, the known spells and three special moves that
-// need no unlock. cursorSpells counts the rows you can pick: the spells, then
+// need no unlock, plus the High Jump of easy spells with the Gravity Boots.
+// cursorSpells counts the rows you can pick: the spells, then
 // the moves. The heading of the moves is a list line that the cursor skips.
 #define SPELL_MOVES 3
 #define SPELL_VIEW 8 // lines of 16 px that the window shows
 
-static int MenuSpellCount(void) { return D_801375DC + SPELL_MOVES; }
+static bool SpellJumpRow(void) {
+    return g_EasySpells && g_PlayableCharacter == PLAYER_ALUCARD &&
+           (g_Status.relics[RELIC_GRAVITY_BOOTS] & RELIC_FLAG_ACTIVE);
+}
+
+static int MenuSpellCount(void) {
+    return D_801375DC + SPELL_MOVES + SpellJumpRow();
+}
 
 static int SpellLine(int row) {
     return row + (D_801375DC && row >= D_801375DC);
@@ -2578,6 +2586,19 @@ static void MenuDrawAttacks(MenuContext* ctx, int x, int y, int sep) {
     }
 }
 
+// a short combo, "mark+mark"
+static void MenuDrawCombo(MenuContext* ctx, const u8* mark, int x, int y) {
+    if (LANG_MENU_FONT_ON()) {
+        x += MenuDrawButton(ctx, mark[0], x, y);
+        MenuDrawChar(CH('+'), x - 1, y, ctx);
+        MenuDrawButton(ctx, mark[1], x + 7, y);
+    } else { // en: the stock letters
+        x += MenuDrawStockButton(ctx, mark[0], x, y);
+        MenuDrawChar(CH('+'), x, y, ctx);
+        MenuDrawStockButton(ctx, mark[1], x + 8, y);
+    }
+}
+
 // the title, the two headings, the marks of hidden lines and the move rows
 static void DrawSpellMoves(MenuContext* ctx, s32 comboX) {
     const char* names[SPELL_MOVES] = {
@@ -2619,6 +2640,14 @@ static void DrawSpellMoves(MenuContext* ctx, s32 comboX) {
             x += 8;
         }
         MenuDrawAttacks(ctx, x, y, arrows[i] ? CH('/') : CH('+'));
+    }
+    line = SpellLine(D_801375DC + SPELL_MOVES) - top;
+    if (SpellJumpRow() && line >= 0 && line < SPELL_VIEW) {
+        u8 mark[2];
+        SimpleSpells_HighJumpMarks(mark);
+        MenuDrawStr(SpellWord(529, _S("High jump")), MENU_X(28, 38),
+                    line * 16 + 0x40, ctx);
+        MenuDrawCombo(ctx, mark, comboX, line * 16 + 0x40);
     }
 }
 #else
@@ -2797,16 +2826,7 @@ void MenuSpellsDraw(MenuContext* ctx) {
         }
 #ifdef PLATFORM_PSYZ
         if (shortCombo) { // ends before the MP number
-            s32 x = shortX;
-            if (LANG_MENU_FONT_ON()) {
-                x += MenuDrawButton(ctx, mark[0], x, yCoord);
-                MenuDrawChar(CH('+'), x - 1, yCoord, ctx);
-                MenuDrawButton(ctx, mark[1], x + 7, yCoord);
-            } else { // en: the stock letters
-                x += MenuDrawStockButton(ctx, mark[0], x, yCoord);
-                MenuDrawChar(CH('+'), x, yCoord, ctx);
-                MenuDrawStockButton(ctx, mark[1], x + 8, yCoord);
-            }
+            MenuDrawCombo(ctx, mark, shortX, yCoord);
         } else {
 #endif
             MenuDrawStr(
@@ -4509,6 +4529,10 @@ static void SpellInfoText(void) {
     int move = g_MenuNavigation.cursorSpells - D_801375DC;
     u8 id;
 
+    if (move == SPELL_MOVES) { // the High Jump row
+        ShowText(g_RelicDefs[RELIC_GRAVITY_BOOTS].desc, 2);
+        return;
+    }
     if (move >= 0) {
         ShowText(move == 0 ? LANG_SJIS("Shield Rod and a shield． And more．")
                            : LANG_SJIS("Some weapons have a special move．"),
