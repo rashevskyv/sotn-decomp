@@ -126,6 +126,7 @@ function(add_saturn_gdn_entities name source)
     set(gdn_disc "${CMAKE_SOURCE_DIR}/disks/saturn")
     add_custom_command(
         OUTPUT "${gdn_dir}/gdn_entities.h" "${gdn_dir}/gdn_defs.h"
+               "${gdn_dir}/gdn_records.h" "${gdn_dir}/gdn_pics.h"
         COMMAND ${SATURN_GDN_PYTHON} -B
                 "${CMAKE_SOURCE_DIR}/tools/saturn/entities/gdn_entities.py"
                 "${gdn_disc}" "${gdn_dir}/gdn_entities.h" "${source}"
@@ -142,7 +143,8 @@ function(add_saturn_gdn_entities name source)
         VERBATIM
         COMMENT "Converting the Saturn ${source} enemies")
     add_custom_target(${name}_gdn_assets
-        DEPENDS "${gdn_dir}/gdn_entities.h" "${gdn_dir}/gdn_defs.h")
+        DEPENDS "${gdn_dir}/gdn_entities.h" "${gdn_dir}/gdn_defs.h"
+                "${gdn_dir}/gdn_records.h" "${gdn_dir}/gdn_pics.h")
     add_dependencies(${name} ${name}_gdn_assets)
     target_compile_definitions(${name} PRIVATE SATURN_STAGE_GDN ${ARGN})
 endfunction()
@@ -226,6 +228,12 @@ set(SATURN_RPRISON_SOURCES
     src/st/rstage16/st_update.c)
 add_saturn_stage(rstage16 RSTAGE16 TEST_RSTAGE16 ${SATURN_RPRISON_SOURCES})
 add_saturn_gdn_entities(rstage16 RSTAGE16 SATURN_STAGE_RPRISON)
+# the bestiary's Saturn-only entries, in the main program
+target_sources(${PROJECT_NAME} PRIVATE src/pc/saturn_bestiary.c)
+target_include_directories(${PROJECT_NAME} PRIVATE "${CMAKE_BINARY_DIR}/data/ST")
+add_dependencies(${PROJECT_NAME}
+    stage15_gdn_assets stage16_gdn_assets
+    rstage15_gdn_assets rstage16_gdn_assets)
 # The sixth warp room (WARP.PRG room 0x1E): the PS1 Warp Room framework
 # (src/st/wrp) around the rooms the converter reads from the disc. The pad is
 # stage_saturn.c's own, with no texture. The Saturn plays no music here.

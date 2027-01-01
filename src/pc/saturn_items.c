@@ -26,10 +26,12 @@ typedef struct {
     // map_hints.c. Zeros in the saves made before it (the tail was zeroed)
     u8 playthrough[8];
     // kill_stats.c. Zeros in the saves made before it
-    u32 kills[KILL_ENTRIES];
+    u32 kills[KILL_PS1];
     s32 killLast;
     // bestiary.h: bought. Zero in the saves made before it
     u32 bestiaryBought;
+    // a save from before these entries has zeroes here
+    u32 saturnKills[KILL_SATURN];
 } SaturnSave;
 
 STATIC_ASSERT(sizeof(PlayerStatusPs1) == 0x334, "the PS1 PlayerStatus");
@@ -83,6 +85,7 @@ void Status_ToPs1(PlayerStatusPs1* dst, const PlayerStatus* src, void* ext) {
         sat->quickStock = src->equipHandCount[sat->quickItem];
         memcpy(sat->playthrough, g_Playthrough, sizeof(sat->playthrough));
         memcpy(sat->kills, g_KillStats, sizeof(sat->kills));
+        memcpy(sat->saturnKills, g_KillStats + KILL_PS1, sizeof(sat->saturnKills));
         sat->killLast = g_KillLast;
         sat->bestiaryBought = g_BestiaryBought;
     }
@@ -114,6 +117,7 @@ void Status_FromPs1(
     if (sat && sat->magic == SATURN_SAVE_MAGIC) {
         memcpy(g_Playthrough, sat->playthrough, sizeof(sat->playthrough));
         memcpy(g_KillStats, sat->kills, sizeof(sat->kills));
+        memcpy(g_KillStats + KILL_PS1, sat->saturnKills, sizeof(sat->saturnKills));
         g_KillLast = sat->killLast;
         g_BestiaryBought = sat->bestiaryBought != 0;
     }

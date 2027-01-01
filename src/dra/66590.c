@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! PSPO=4,p
 #include "dra.h"
+#ifdef ENABLE_SATURN_STAGES
+#include "../pc/saturn_bestiary.h"
+#endif
 
 void DestroyEntity(Entity* entity) {
     s32 i;
@@ -625,6 +628,17 @@ u16* func_80106A28(u16 ch, u16 kind) {
 bool LoadMonsterLibrarianPreview(s32 monsterId) {
     if (g_IsUsingCd)
         return false;
+
+#ifdef ENABLE_SATURN_STAGES
+    // MONSTER.BIN has no record for the Saturn-only entries: the same place
+    // in VRAM, from the build's own pictures
+    if (SaturnBestiary_Picture(monsterId)) {
+        RECT rect = {32, 256, 96, 112};
+
+        LoadImage(&rect, (u_long*)SaturnBestiary_Picture(monsterId));
+        return true;
+    }
+#endif
 
     if (g_UseDisk) {
         g_CdStep = CdStep_LoadInit;

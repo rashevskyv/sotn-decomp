@@ -142,7 +142,7 @@ const numeric = [...src.matchAll(/^\s+(?:NUMBER|CHOICE)\((\w+),/gm)].map((m) => 
   }
   // the pages of the port menu are the groups, in its order
   assert.deepStrictEqual(data.groups.slice(0, 11).map((g) => g.en),
-    ["Display", "Language and sound", "Controls", "Improvements", "Cheats",
+    ["Image", "Language and sound", "Controls", "Improvements", "Cheats",
       "Cheats: God mode", "Cheats: Stats", "Cheats: Level",
       "Cheats: Multipliers", "Cheats: Items and map", "Developer"]);
   assert(data.groups.find((g) => g.id === "developer").dev && !data.groups.find((g) => g.id === "display").dev);
@@ -213,7 +213,7 @@ const numeric = [...src.matchAll(/^\s+(?:NUMBER|CHOICE)\((\w+),/gm)].map((m) => 
   const uk = settings.groups(data, list, "uk", "", defaults);
   const en = settings.groups(data, list, "en", "", defaults);
   const find = (groups, key) => groups.flatMap((g) => g.rows).find((r) => r.key === key);
-  assert.strictEqual(uk[0].label, "Екран");
+  assert.strictEqual(uk[0].label, "Зображення");
   assert.strictEqual(find(uk, "aspect").label, "Формат кадру");
   assert.strictEqual(find(en, "aspect").label, "Aspect");
   // a key the data does not know: in Other, its key as the label, the game's help as the hint
@@ -224,8 +224,8 @@ const numeric = [...src.matchAll(/^\s+(?:NUMBER|CHOICE)\((\w+),/gm)].map((m) => 
     assert(find(settings.groups(data, list, "uk", q, defaults), "room_fill_dim"), "search " + q);
   }
   assert(find(settings.groups(data, list, "uk", "екран", defaults), "aspect"), "a group name finds its rows");
-  assert(find(settings.groups(data, list, "en", "Display", defaults), "scale"));
-  assert(!find(settings.groups(data, list, "en", "Display", defaults), "ftp_port"));
+  assert(find(settings.groups(data, list, "en", "Image", defaults), "scale"));
+  assert(!find(settings.groups(data, list, "en", "Image", defaults), "ftp_port"));
   for (const q of ["чити", "cheats"]) { // the page name finds the rows of its folders
     assert(find(settings.groups(data, list, "uk", q, defaults), "cheat_refill"), "search " + q);
   }

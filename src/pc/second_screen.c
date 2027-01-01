@@ -18,6 +18,7 @@
 #include <string.h>
 #include "../dra/dra.h"
 #include "bestiary.h"
+#include "saturn_bestiary.h"
 #include "corridor.h"
 #include "ini_keys.h"
 #include "map_hints.h"
@@ -1404,8 +1405,16 @@ static void MonsterPicture(int x, int y, int entry) {
     static u16 px[96 * 112];
     static int of = -1, ok;
     if (entry != of) {
+        const u16* sat = NULL;
         of = entry;
-        ok = FileReadToBuf(SOTN_DATA_DIR "/BIN/MONSTER.BIN", px,
+#ifdef ENABLE_SATURN_STAGES
+        sat = SaturnBestiary_Picture(entry);
+#endif
+        if (sat) {
+            memcpy(px, sat, sizeof(px));
+            ok = 1;
+        } else
+            ok = FileReadToBuf(SOTN_DATA_DIR "/BIN/MONSTER.BIN", px,
                            entry * 0x5800, sizeof(px)) >= (int)sizeof(px);
     }
     Fill(x, y, 96, 112, 0);
@@ -1425,7 +1434,7 @@ static void MonsterList(const int* known, int n) {
     Clamp(n, rows);
     Number(num, "%d", Bestiary_TotalKills(), 0);
     Row(8, PAGE_Y + 6, W / 2 - 20, P_BESTIARY_KILLED, "Killed", num);
-    Number(num, "%d/%d", n, KILL_ENTRIES);
+    Number(num, "%d/%d", n, Bestiary_Count());
     Row(W / 2, PAGE_Y + 6, W / 2 - 8, W_FOUND, "Found", num);
     Fill(6, 62, W - 12, 1, EDGE_DARK);
     for (int i = 0; i < rows && scroll + i < n; i++) {

@@ -58,6 +58,10 @@ typedef struct {
     u32 kills;
 } BestiaryInfo;
 
+// the entries of this install: the Saturn-only ones with its stages only
+int Bestiary_Count(void);
+// the g_EnemyDefs row of an entry, filled; -1: no such entry
+int Bestiary_EnemyId(int entry);
 bool Bestiary_Info(int entry, BestiaryInfo* out);
 // what a shown drop is called: cells, FF end. NULL: no drop, or hidden
 const char* Bestiary_DropName(const BestiaryDrop* drop);

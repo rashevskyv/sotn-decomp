@@ -209,7 +209,7 @@ A release build (`-DSOTN_PUBLIC_BUILD=ON`) embeds only `common`. Data Maker writ
 The game reads each language pack from inside the program first, then from `data/HD/<language>/`.
 
 - `uk/` pictures show with the Ukrainian language, `en/` with English and Spanish. `common/` pictures show with all languages.
-- Switch to the original pictures with `hd_textures = 0` in `sotn.ini` or **Display → HD textures** in the port menu. Restart the game.
+- Switch to the original pictures with `hd_textures = 0` in `sotn.ini` or **Image → HD textures** in the port menu. Restart the game.
 - For the source of the packs, see [docs/ASSET_SOURCES.md](docs/ASSET_SOURCES.md).
 - For the Saturn-style title menu and HD Music Hall art, place the local art files in `disks/titlemenu/` before building (see [docs/MENU_JSON.md](docs/MENU_JSON.md)). Without the five title menu files, the build succeeds with the title menu disabled; Music Hall falls back to Saturn disc art (`TITLE.PRG`, `TITLE.CHR`, `TITLE.MAP`) or plain shapes.
 

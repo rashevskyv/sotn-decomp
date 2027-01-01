@@ -5,7 +5,12 @@
 #define KILL_STATS_H
 #include <game.h>
 
-#define KILL_ENTRIES 146
+#define KILL_PS1 146 // the PS1 list's entries
+// then the Saturn-only enemies that have a record, a name and a room here, in
+// the order of their ids (on the Saturn each has its own entry too,
+// src/saturn/game/cfgrw4.c). 408 (Maria) has no room in the port.
+#define KILL_SATURN 17
+#define KILL_ENTRIES (KILL_PS1 + KILL_SATURN)
 
 // saved after SaveData (saturn_items.c), rolled back by rewind.c
 extern u32 g_KillStats[KILL_ENTRIES];
@@ -20,6 +25,8 @@ void KillStats_Count(const Entity* enemy);
 
 // for the panels
 int KillStats_Entry(int enemyId); // -1: not in the bestiary
+// the record id of a Saturn-only entry (entry >= KILL_PS1)
+int KillStats_SaturnId(int entry);
 u32 KillStats_Kills(int entry);
 int KillStats_Last(void);         // the last killed entry, -1: none yet
 bool KillStats_Met(int entry);    // the librarian knows its name

@@ -71,6 +71,7 @@ const char* PortMenu_Move(int i, int* word, const char** en) {
 }
 
 static int s_owned, s_known, s_last;
+int Bestiary_Count(void) { return KILL_ENTRIES; }
 bool Bestiary_Owned(void) { return s_owned; }
 int Bestiary_Known(int* o) {
     for (int i = 0; i < s_known; i++) {

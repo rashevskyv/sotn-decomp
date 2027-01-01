@@ -5,6 +5,8 @@
 #include <enemies.h>
 #include <items.h>
 #include "bestiary.h"
+#include "saturn_bestiary.h"
+#include "pc.h"
 #include "../st/enemy_lookup.h"
 
 extern EnemyDef g_EnemyDefs[]; // src/dra/dra.h
@@ -41,6 +43,26 @@ static int EnemyOf(int entry) {
         }
     }
     return -1;
+}
+
+int Bestiary_Count(void) {
+    return Saturn_Installed() ? KILL_ENTRIES : KILL_PS1;
+}
+
+int Bestiary_EnemyId(int entry) {
+    int id;
+
+    if ((u32)entry >= (u32)Bestiary_Count()) {
+        return -1;
+    }
+    if (entry < KILL_PS1) {
+        return EnemyOf(entry);
+    }
+    id = KillStats_SaturnId(entry);
+#ifdef ENABLE_SATURN_STAGES
+    SaturnBestiary_Record(id);
+#endif
+    return id;
 }
 
 static BestiaryDrop Drop(int code, bool hidden) {
@@ -149,7 +171,7 @@ bool Bestiary_Info(int entry, BestiaryInfo* out) {
     const EnemyDef* e;
     int id;
 
-    if ((u32)entry >= KILL_ENTRIES || (id = EnemyOf(entry)) < 0) {
+    if ((id = Bestiary_EnemyId(entry)) < 0) {
         return false;
     }
     e = &g_EnemyDefs[id];
@@ -177,7 +199,7 @@ int Bestiary_Known(int* out) {
     int e, n = 1;
 
     out[0] = 0;
-    for (e = 1; e < KILL_ENTRIES; e++) {
+    for (e = 1; e < Bestiary_Count(); e++) {
         if (KillStats_Met(e)) {
             out[n++] = e;
         }
@@ -188,10 +210,10 @@ int Bestiary_Known(int* out) {
 int Bestiary_First(void) {
     int e = KillStats_Last();
 
-    if (e >= 0 && KillStats_Met(e)) {
+    if (e >= 0 && e < Bestiary_Count() && KillStats_Met(e)) {
         return e;
     }
-    for (e = 0; e < KILL_ENTRIES; e++) {
+    for (e = 0; e < Bestiary_Count(); e++) {
         if (KillStats_Met(e)) {
             return 0; // the top of the list
         }

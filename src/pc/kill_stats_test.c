@@ -26,7 +26,7 @@ int main(void) {
     static u8 card[0x2000];
     PlayerStatusPs1 ps1;
     PlayerStatus out;
-    u16 list[KILL_ENTRIES + 1];
+    u16 list[KILL_PS1 + 1];
     FILE* f = fopen("src/st/lib/e_shop.c", "rb");
     static char src[1 << 20];
     char* p;
@@ -40,12 +40,12 @@ int main(void) {
     assert(p);
     for (p = strchr(p, '{') + 1; *p != '}'; p++) {
         if (p[0] == '0' && p[1] == 'x') {
-            assert(n <= KILL_ENTRIES);
+            assert(n <= KILL_PS1);
             list[n++] = strtol(p, &p, 16);
             p--;
         }
     }
-    assert(n == KILL_ENTRIES);
+    assert(n == KILL_PS1);
     for (i = 0; i < n; i++) {
         if (KillStats_Entry(list[i]) != i) {
             printf("entry %d id 0x%X -> %d\n", i, list[i],
@@ -53,14 +53,23 @@ int main(void) {
             return 1;
         }
     }
-    assert(KillStats_Entry(400) == -1 && KillStats_Entry(-1) == -1);
+    // then the Saturn-only ones; 403 (a projectile) and 408 (no room): none
+    for (i = KILL_PS1; i < KILL_ENTRIES; i++) {
+        assert(KillStats_Entry(KillStats_SaturnId(i)) == i);
+    }
+    assert(KillStats_Entry(400) == KILL_PS1 &&
+           KillStats_Entry(425) == KILL_ENTRIES - 1);
+    assert(KillStats_Entry(403) == -1 && KillStats_Entry(408) == -1 &&
+           KillStats_Entry(-1) == -1);
+    assert(KillStats_SaturnId(KILL_PS1 - 1) == -1 &&
+           KillStats_SaturnId(KILL_ENTRIES) == -1);
 
     assert(KillStats_Last() == -1);
     Kill(list[5], 0);
     Kill(list[5], 0);
     Kill(list[145], 0);
     Kill(list[5], 0);
-    Kill(400, 0); // no entry: the last one stays
+    Kill(403, 0); // no entry: the last one stays
     assert(KillStats_Last() == 5 && KillStats_Kills(5) == 3 &&
            KillStats_Kills(145) == 1 && KillStats_Kills(146) == 0);
     // a boss without FLAG_UNK_1000
@@ -88,11 +97,17 @@ int main(void) {
     g_CastleFlags[ENEMY_LIST_190 + 1] = 4;
     assert(KillStats_Met(10) && !KillStats_Met(9) && !KillStats_RareFound(10));
 
+    Kill(418, 0);
+    Kill(425, 0);
+    Kill(list[5], 0);
+    g_KillStats[5]--; // 3 again, and the last one
     Status_ToPs1(&ps1, &g_Status, card + sizeof(SaveData));
     KillStats_Reset();
     Status_FromPs1(&out, &ps1, card + sizeof(SaveData));
     assert(KillStats_Kills(5) == 3 && KillStats_Kills(145) == 1 &&
            KillStats_Last() == 5);
+    assert(KillStats_Kills(KillStats_Entry(418)) == 1 &&
+           KillStats_Kills(KILL_ENTRIES - 1) == 1);
     Status_FromPs1(&out, &ps1, NULL); // a PS1 save
     assert(KillStats_Kills(5) == 0 && KillStats_Last() == -1);
     Kill(list[5], 0);

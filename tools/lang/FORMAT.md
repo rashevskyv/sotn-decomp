@@ -169,7 +169,7 @@ with no entry keeps its word of the pack. Limits, checks and the order of the so
 {
  "scale": "Масштаб",
  "scale.help": "Розмір пікселя картинки. Макс. заповнює екран.",
- "cat_display": "Екран"
+ "cat_display": "Зображення"
 }
 ```
 

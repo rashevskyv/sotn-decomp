@@ -7,10 +7,11 @@
 #include "../pc/kill_stats.h"
 #endif
 
-// the Saturn stages' enemies (ids 400 on) have no bestiary entry
+// the Saturn-only enemies (ids 400 on) have their entries after the PS1's
 #ifdef PLATFORM_PSYZ
 #define COLL_ENEMY_LOOKUP(id)                                                  \
-    ((id) < LEN(g_testCollEnemyLookup) ? g_testCollEnemyLookup[id] : 0)
+    ((id) < LEN(g_testCollEnemyLookup) ? g_testCollEnemyLookup[id]             \
+                                       : KillStats_Entry(id) + 1)
 #else
 #define COLL_ENEMY_LOOKUP(id) g_testCollEnemyLookup[id]
 #endif

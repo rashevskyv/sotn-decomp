@@ -15,7 +15,23 @@ void KillStats_Reset(void) {
     g_BestiaryBought = 0;
 }
 
+static const u16 saturn_ids[KILL_SATURN] = {
+    400, 401, 402, 404, 405, 406, 413, 414, 415,
+    416, 417, 418, 420, 421, 423, 424, 425};
+
+int KillStats_SaturnId(int entry) {
+    return (u32)(entry - KILL_PS1) < KILL_SATURN ? saturn_ids[entry - KILL_PS1]
+                                                 : -1;
+}
+
 int KillStats_Entry(int enemyId) {
+    int i;
+
+    for (i = 0; i < KILL_SATURN; i++) {
+        if (saturn_ids[i] == enemyId) {
+            return KILL_PS1 + i;
+        }
+    }
     if ((u32)enemyId >= LEN(g_testCollEnemyLookup)) {
         return -1;
     }
