@@ -105,7 +105,8 @@ def update(t):
     c2 = bpy.data.objects["castle2"]
     if _s["shot"] == "inverted":
         cloud(t)
-        c2.matrix_world = Matrix.Translation(_s["T"].to_3x3() @ Vector((0, 0, vortex.rise(vortex.close_time(t))))) @ _s["base"]      # it still comes down
+        drift = _s["T"].to_3x3() @ Vector((0, 0, vortex.rise(vortex.close_time(t))))
+        c2.matrix_world = Matrix.Translation(drift) @ _s["base"]; c2["drift"] = tuple(drift); c2.update_tag()      # it still comes down; its textures with it
         (own, a, reach_a), b, reach_b = vortex.close_flashes(t)
         flashes((a, own, reach_a), (b, storm.flash(t), reach_b), (BEHIND, .7, 30))      # lit cloud behind the castle: it stands black against it, as in the original
         _s["dim"].default_value = .9
@@ -125,7 +126,7 @@ def update(t):
     _s["dim"].default_value = 1.0 - .2 * late - .2 * back      # the simulated cloud holds more lit ridges: it must stay as dark as in the original
     storm._s["dim"].default_value = 1.0       # the hole stays black in a flash, it does not turn blue
     c2.hide_render = t < vortex.RISE_FROM
-    c2.matrix_world = Matrix.Translation(Vector(vortex.SHIFT) + Vector((0, 0, vortex.rise(t)))) @ storm._s["castle2"]
+    c2.matrix_world = Matrix.Translation(Vector(vortex.SHIFT) + Vector((0, 0, vortex.rise(t)))) @ storm._s["castle2"]; c2["drift"] = (0.0, 0.0, vortex.rise(t)); c2.update_tag()
     cloud(t)
     (own, a, reach_a), b, reach_b = vortex.eye_flashes(t)
     breach = min(max((t - 17.5) / 2.0, 0.0), 1.0) * (1 - back)      # a low violet glow in the cloud round the castle while it breaks through

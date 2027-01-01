@@ -32,6 +32,12 @@ def node(nt, t, **inp):
 KINDS = ("Diffuse", "Rough", "Displacement")
 
 
+def stone_place(nt):
+    """(geometry node, the point of the stone where the castle stands at rest). Textures are laid on that point: laid on the world they run over the castle that comes down (vsky.py puts "drift" on it)"""
+    geo = node(nt, "ShaderNodeNewGeometry"); drift = node(nt, "ShaderNodeAttribute", _attribute_type="INSTANCER", _attribute_name="drift")      # the first castle has none: 0
+    return geo, node(nt, "ShaderNodeVectorMath", _operation="SUBTRACT", i0=geo.outputs["Position"], i1=drift.outputs["Vector"]).outputs[0]
+
+
 def stone_mat(name, tint, rough=0.85):
     """ashlar from photographs (t_medieval_blocks_05, and t_mossy_stone_wall for rubble and repairs, in patches).
     Dirt comes from the geometry: wet runs in the shade, lime on the faces, cracks in patches, moss low on the wall."""
@@ -39,8 +45,7 @@ def stone_mat(name, tint, rough=0.85):
     nt = m.node_tree
     bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
     n = scan._Tree(nt)
-    geo = node(nt, "ShaderNodeNewGeometry")
-    pos = geo.outputs["Position"]
+    geo, pos = stone_place(nt)
     xyz = node(nt, "ShaderNodeSeparateXYZ", i0=pos)
     nz = node(nt, "ShaderNodeSeparateXYZ", i0=geo.outputs["True Normal"])
     ao = node(nt, "ShaderNodeAmbientOcclusion", Distance=2.5)
@@ -103,8 +108,7 @@ def plain_mat(name, col, rough, metal=0.0, emit=None, strength=0.0, noise=0.0):
     b.inputs["Roughness"].default_value = rough
     b.inputs["Metallic"].default_value = metal
     if noise:  # per-tile colour from world noise
-        geo = node(nt, "ShaderNodeNewGeometry")
-        n = node(nt, "ShaderNodeTexNoise", Vector=geo.outputs["Position"], Scale=1.7, Detail=3.0)
+        n = node(nt, "ShaderNodeTexNoise", Vector=stone_place(nt)[1], Scale=1.7, Detail=3.0)
         k = node(nt, "ShaderNodeMapRange", Value=n.outputs["Fac"], From__Min=0.35, From__Max=0.65, To__Min=1 - noise, To__Max=1 + noise)
         c = node(nt, "ShaderNodeVectorMath", _operation="SCALE", i0=col, Scale=k.outputs[0])
         nt.links.new(c.outputs[0], b.inputs["Base Color"])
@@ -116,7 +120,7 @@ def plain_mat(name, col, rough, metal=0.0, emit=None, strength=0.0, noise=0.0):
 
 def slate_mat():
     """old slate: every tile has its own tone and shine, rain has left long runs, lichen sits in great patches"""
-    m = bpy.data.materials.new("slate"); m.use_nodes = True; n = scan._Tree(m.node_tree); p = next(q for q in m.node_tree.nodes if q.type == "BSDF_PRINCIPLED"); g = n("NewGeometry"); pos, tile = g.outputs["Position"], g.outputs["Random Per Island"]
+    m = bpy.data.materials.new("slate"); m.use_nodes = True; n = scan._Tree(m.node_tree); p = next(q for q in m.node_tree.nodes if q.type == "BSDF_PRINCIPLED"); g, pos = stone_place(m.node_tree); tile = g.outputs["Random Per Island"]
     col = n.mix(tile, (.044, .047, .064, 1), (.112, .106, .112, 1)); col = n.mix(n.ramp(n.math("FRACT", n.math("MULTIPLY", tile, 31.7)), .86, .93), col, (.088, .066, .052, 1)); run = n.ramp(n.noise(pos, 1.0, 4, .6, stretch=(.9, .9, .06)), .40, .66); col = n.mix(n.math("MULTIPLY", run, .5), col, (.030, .032, .038, 1))
     lichen = n.math("MULTIPLY", n.ramp(n.noise(pos, .16, 3, .55), .52, .66), n.ramp(n.noise(pos, 2.6, 4, .7), .42, .60)); col = n.mix(n.math("MULTIPLY", lichen, .55), col, (.135, .140, .105, 1))
     # inside a tile: the split face of the stone and worn, pale edges; without it every tile is a small flat mirror
