@@ -8,6 +8,7 @@
 #include "room_stitch.h"
 #include "rewind.h"
 #include "simple_spells.h"
+#include "kill_stats.h"
 #include <inttypes.h>
 #include <limits.h>
 #include <stdio.h>
@@ -549,6 +550,7 @@ static bool ApplyInitChunk(FILE* f, unsigned length) {
     // after the status (the old format zeroes the id): a recording shows
     // nobody's map hints
     MapHints_NewPlaythrough();
+    KillStats_Reset();
 
     if (fread(&blobSize, sizeof(blobSize), 1, f) != 1 ||
         blobSize != sizeof(g_CastleMap)) {

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "dra.h"
 #include "dra_bss.h"
+#ifdef PLATFORM_PSYZ
+#include "../pc/kill_stats.h"
+#endif
 
 #define HUD_NUM_SPRITES 14
 u8 g_HudSpriteX[HUD_NUM_SPRITES] = {
@@ -204,6 +207,7 @@ void InitStatsAndGear(bool isDeathTakingItems) {
     }
     g_QuickItem = 0; // the Pocket goes with the stock counts
     MapHints_NewPlaythrough(); // the explored map is new too
+    KillStats_Reset();
 #endif
 
     for (i = 0; i < 90; i++) {

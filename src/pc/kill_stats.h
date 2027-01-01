@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Kills of each bestiary entry and the last monster killed (kill_stats.c). An
+// entry is the index of the librarian's Enemy list (D_us_80180E90).
+#ifndef KILL_STATS_H
+#define KILL_STATS_H
+#include <game.h>
+
+#define KILL_ENTRIES 146
+
+// saved after SaveData (saturn_items.c), rolled back by rewind.c
+extern u32 g_KillStats[KILL_ENTRIES];
+extern s32 g_KillLast; // entry + 1 of the last monster killed, 0: none; saved too
+
+void KillStats_Reset(void);
+// collision.h: a kill that g_Status.killCount counts
+void KillStats_Count(int enemyId);
+
+// for the panels
+int KillStats_Entry(int enemyId); // -1: not in the bestiary
+u32 KillStats_Kills(int entry);
+int KillStats_Last(void);         // the last killed entry, -1: none yet
+bool KillStats_Met(int entry);    // the librarian knows its name
+bool KillStats_RareFound(int entry);
+
+#endif

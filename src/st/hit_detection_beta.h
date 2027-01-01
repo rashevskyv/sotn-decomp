@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <stage.h>
 #include <scratchpad.h>
+#ifdef PLATFORM_PSYZ
+#include "../pc/kill_stats.h"
+#endif
 #include <sfx.h>
 
 #if VERSION >= VER_BETA_MAD
@@ -506,6 +509,9 @@ void HitDetection(void) {
             if ((entityHit->flags & FLAG_UNK_1000) &&
                 g_Status.killCount < 999999) {
                 g_Status.killCount++;
+#ifdef PLATFORM_PSYZ
+                KillStats_Count(entityHit->enemyId);
+#endif
             }
         }
         miscVar3 = entityHit->flags & (FLAG_UNK_800 | FLAG_UNK_400);
