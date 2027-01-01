@@ -2004,10 +2004,13 @@ void ExecSoundCommands(void) {
         if (id > 0x300 && id < 0x533) {
 #endif
 #ifdef PLATFORM_PSYZ
-            // new stage music (not a voice line) ends the librarian theme,
-            // as the room exit plays it (stopMusicFlag)
+            // new stage music (not a voice line) ends the librarian theme
+            // and its PS1 tune, as the room exit plays it (stopMusicFlag)
             if (g_XaMusicConfigs[id - 0x300].unk230 != 2) {
                 Music_StopLibrarian();
+                if (g_SeqPlayingId == (MU_SEQ_LIBRARIAN & 0xFF)) {
+                    StopSeq();
+                }
             }
             // the same track still waits for its start (boss room into a
             // save room: the exit and the entry both ask): do not restart
