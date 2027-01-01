@@ -311,7 +311,7 @@ const EMBED = {
 const MenuModel = (() => {
   // the limits of src/pc/menu_json.h and docs/MENU_JSON.md
   const LIM = { pages: 32, pageRows: 32, rows: 192, tokens: 4096, bytes: 65536, depth: 8,
-                id: 39, label: 47, help: 95, format: 23, trBytes: 512, trChars: 62, trEntries: 288 };
+                id: 39, label: 47, help: 95, format: 23, trBytes: 512, trChars: 62, trEntries: 448 };
   const TYPES = ['toggle', 'number', 'choice', 'custom', 'action', 'category'];
   const VALUE_TYPES = ['toggle', 'number', 'choice'];
   const PLATFORMS = ['all', 'pc', 'switch'];
@@ -880,7 +880,7 @@ const MenuModel = (() => {
   function validateTr(map, doc) {
     const out = [], add = (lvl, msg, key) => out.push({ lvl, msg, key });
     const keys = Object.keys(map);
-    if (keys.length > LIM.trEntries) add('error', `${keys.length} entries (limit 288)`);
+    if (keys.length > LIM.trEntries) add('error', `${keys.length} entries (limit 448)`);
     for (const k of keys) {
       const base = k.endsWith('.help') ? k.slice(0, -5) : k, v = map[k];
       if (!/^[A-Za-z0-9_]+$/.test(base) || base.length > LIM.id) { add('error', `bad key "${k}" (letters, digits and _, 39 at most)`, k); continue; }

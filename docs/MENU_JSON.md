@@ -136,7 +136,7 @@ The es pack is the files of `lang/es/` (`cmap.bin` among them).
 |-------|-------|
 | File size | 64 KiB |
 | JSON tokens | 1200 |
-| Entries | 288 |
+| Entries | 448 |
 | Key | id of 39 characters at most (letters, digits, `_`), then `.help` for a help line |
 | Text | 512 bytes in the file, 62 characters after coding |
 

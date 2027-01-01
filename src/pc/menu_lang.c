@@ -314,7 +314,7 @@ const char* MenuLang_Parse(const char* text, int len, const char* name,
             continue;
         }
         if (out->n >= ML_MAX_ENTRIES) {
-            Skipped(name, kb, "too many entries (limit 288)");
+            Skipped(name, kb, "too many entries (limit 448)");
             continue;
         }
         m = Unescape(text + tok[val].start, m, raw);
