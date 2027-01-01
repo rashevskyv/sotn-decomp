@@ -19,7 +19,45 @@ static int has(const PreflightMessage* m, size_t n, PreflightId id) {
     size_t i; for (i = 0; i < n; i++) if (m[i].id == id) return 1;
     return 0;
 }
+// Blocked regions of `size` 1 at the given addresses in a heap [100, 200).
+// The regions given to the function reach past both ends of the heap.
+static PreflightHeap heap_of(const uint64_t* blocked, unsigned n) {
+    PreflightHeap h = {100, 200};
+    uint64_t at = 0;
+    unsigned i;
+    for (i = 0; i < n; i++) {
+        Preflight_HeapRegion(&h, at, blocked[i] - at, 1);
+        Preflight_HeapRegion(&h, blocked[i], 1, 0);
+        at = blocked[i] + 1;
+    }
+    Preflight_HeapRegion(&h, at, 1000 - at, 1);
+    return h;
+}
+static void test_heap(void) {
+    const uint64_t first = 100, mid = 130, last = 199;
+    uint64_t many[40];
+    unsigned i;
+    PreflightHeap h = heap_of(NULL, 0), all = {100, 200}, split = {100, 200};
+    assert(h.best == 100 && h.best_size == 100 && !h.blocks && !h.blocked);
+    h = heap_of(&first, 1);
+    assert(h.best == 101 && h.best_size == 99 && h.blocks == 1 && h.blocked == 1);
+    h = heap_of(&mid, 1);
+    assert(h.best == 131 && h.best_size == 69 && h.range[0].addr == 130);
+    h = heap_of(&last, 1);
+    assert(h.best == 100 && h.best_size == 99);
+    Preflight_HeapRegion(&all, 0, 1000, 0);
+    assert(!all.best_size && all.blocked == 100 && all.range[0].addr == 100);
+    // two usable regions next to each other are one run
+    Preflight_HeapRegion(&split, 100, 10, 1);
+    Preflight_HeapRegion(&split, 110, 10, 1);
+    assert(split.best == 100 && split.best_size == 20);
+    // more blocks than range[] holds: all counted, the run after them found
+    for (i = 0; i < 40; i++) many[i] = 100 + i * 2;
+    h = heap_of(many, 40);
+    assert(h.blocks == 40 && h.blocked == 40 && h.best == 179 && h.best_size == 21);
+}
 int main(void) {
+    test_heap();
     char dir[] = "/tmp/sotn-preflight-XXXXXX";
     PreflightMessage m[PREFLIGHT_MAX_MESSAGES];
     size_t n;

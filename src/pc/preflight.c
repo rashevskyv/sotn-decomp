@@ -295,3 +295,26 @@ int Preflight_WriteInventory(FILE* out, const char* base, const char* crash_dir,
         fprintf(out, "crash_report %s size=%lld\n", newest[i].name, newest[i].size);
     return !ferror(out);
 }
+
+void Preflight_HeapRegion(PreflightHeap* heap, uint64_t addr, uint64_t size,
+                          int usable) {
+    uint64_t lo = addr, hi = addr + size;
+    if (lo < heap->start) lo = heap->start;
+    if (hi > heap->end) hi = heap->end;
+    if (lo >= hi) return;
+    if (!usable) {
+        if (heap->blocks < PREFLIGHT_HEAP_BLOCKS) {
+            heap->range[heap->blocks].addr = lo;
+            heap->range[heap->blocks].size = hi - lo;
+        }
+        heap->blocks++;
+        heap->blocked += hi - lo;
+        return;
+    }
+    if (lo != heap->run_end) heap->run = lo;
+    heap->run_end = hi;
+    if (hi - heap->run > heap->best_size) {
+        heap->best = heap->run;
+        heap->best_size = hi - heap->run;
+    }
+}
