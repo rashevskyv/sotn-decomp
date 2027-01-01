@@ -22,7 +22,8 @@ EInit g_EInitParticle = {ANIMSET_DRA(3), 0x00, 0x00, PAL_NONE, ENEMY_PARTICLE};
 EInit g_EInitInteractable = {ANIMSET_DRA(0), 0x00, 0x00, PAL_NONE, ENEMY_INTERACTABLE};
 // clang-format on
 EInit g_EInitDamageNum;
-static SpriteParts* s_SpriteBanks[] = {NULL};
+// weapons, Richter, Maria and familiars write the banks 0x10-0x14
+static SpriteParts* s_SpriteBanks[0x18];
 static u_long s_EmptyClut[] = {(u_long)-1};
 static u_long* s_Cluts[] = {s_EmptyClut};
 static GfxBank s_EmptyGfxBank = {.kind = GFX_BANK_NONE};
