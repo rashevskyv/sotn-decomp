@@ -840,9 +840,11 @@ static void Lights(void) {
 // What burns, but does not say so (or says so and does not burn). Everything
 // else that hurts with fire is a fire where it hurts: Fires().
 // ACID, PALE: the two vertical beams of the Lesser Demon
-enum { WARM, BLUE, GREEN, ACID, PALE, RED, ORB }; // ORB + relic id
+// SPARK: what the Will-o'-Wisp bursts into
+enum { WARM, BLUE, GREEN, ACID, PALE, SPARK, RED, ORB }; // ORB + relic id
 // size: no fire; a column up its primitives; where its primitives are
-enum { NONE = 0, BEAM = 254, PRIMS = 255 };
+// SPARKS: tiles that fly out of it and go out
+enum { NONE = 0, SPARKS = 253, BEAM = 254, PRIMS = 255 };
 #define HERO(character) (0xF0 + (character)) // "stage" of the slots below 64
 typedef struct {
     u8 stage, id, from, to; // the steps in which it burns
@@ -904,6 +906,7 @@ static const FireRule s_FireRules[] = {
     // the Saturn ghosts of the Prison: Specter and Wisp (E_MOD_*, stage16.h)
     {0x4D, 0x23, 1, 255, -1, 0, 10, BLUE},
     {0x4D, 0x25, 1, 255, -1, 0, 6, BLUE},
+    {0x4D, 0x28, 1, 255, -1, 0, SPARKS, SPARK}, // E_MOD_WISP_BURST
 };
 
 // a weapon part with the fire of its weapon, but no flame of its own
@@ -1063,6 +1066,19 @@ static bool Fires(void) {
             (rule->params >= 0 && rule->params != e->params)) {
             continue;
         }
+        if (rule->size == SPARKS) {
+            if (e->flags & FLAG_HAS_PRIMS) {
+                // all tiles have one colour and fly at about one speed: the
+                // first says how bright they are and how far they are
+                const Primitive* p = &g_PrimBuf[e->primIndex];
+
+                src[n++] = Spark_Source(
+                    roomX + e->posX.i.hi, roomY + e->posY.i.hi, rule->hue,
+                    hypotf(p->x0 - e->posX.i.hi, p->y0 - e->posY.i.hi),
+                    MAX(p->r0, MAX(p->g0, p->b0)) / 248.f);
+            }
+            continue;
+        }
         if (rule->size == BEAM) {
             n = Beam(e, rule->hue, src, n, SOURCES);
             continue;
@@ -1122,6 +1138,8 @@ static void FillFires(Frame* f) {
         [ACID] = {.55f, 1, .15f},
         // the summoning beam: the mean of its own vertex colours
         [PALE] = {1, .93f, .98f},
+        // the Wisp's palette: cyan; it turns blue below
+        [SPARK] = {.4f, .8f, 1},
         [RED] = {1, .22f, .16f},
         // the bright colours of each orb's icon, a bit paler
         [ORB + RELIC_SOUL_OF_BAT] = {1, .45f, .43f},
@@ -1175,9 +1193,15 @@ static void FillFires(Frame* f) {
         f->light[f->n][0] = now.x;
         f->light[f->n][1] = now.y;
         f->light[f->n][2] =
-            now.k * fire->k * Fire_Power(size) * (door ? .7f : 1);
-        f->light[f->n][3] = now.radius;
+            now.k * fire->k * (1 - fire->faded) * Fire_Power(size) *
+            (door ? .7f : 1);
+        f->light[f->n][3] = now.radius + fire->reach;
         memcpy(f->col[f->n], color[fire->hue], sizeof(color[0]));
+        // the sparks turn from cyan to deep blue as they go out
+        if (fire->hue == SPARK) {
+            f->col[f->n][0] *= 1 - fire->faded;
+            f->col[f->n][1] *= 1 - fire->faded;
+        }
         f->col[f->n][3] = -size; // no visibility map
         memcpy(f->sway[f->n], now.sway, sizeof(now.sway));
         f->n++;
