@@ -3335,6 +3335,8 @@ if(NOT CMAKE_CROSSCOMPILING)
     if(NOT MSVC)
         target_link_libraries(touch_test PRIVATE m)
     endif()
+    add_executable(button_cfg_test EXCLUDE_FROM_ALL
+        src/pc/button_cfg_test.c)
     add_executable(equip_sort_test EXCLUDE_FROM_ALL
         src/pc/equip_sort_test.c src/pc/equip_sort.c)
     add_executable(map_hints_test EXCLUDE_FROM_ALL

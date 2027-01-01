@@ -112,6 +112,8 @@ Hold the **Pocket** button (the left shoulder button by default) and press one m
 | Bat | right hand attack | L + Y | Wing Smash | |
 | Wolf | right hand attack | L + Y | Wolf Charge | Skill of Wolf |
 
+**The button settings screen.** Up and down choose a row. Press a game button (a face button, L, R, ZL or ZR) to give it to the action of that row. The action that had this button becomes empty. On the **Easy spells** row, the press chooses the action that has this button. The bottom button (B on the Switch) also picks its button after a short press. Hold it for 1 second to leave. The screen does not close while an action has no button. Then hold the bottom button for 3 seconds to leave and keep the old buttons. Start closes the pause menu under the same rule.
+
 **Another button.** The button settings of the game (Start menu, **System**, **Button settings**) have the row **Easy spells**: the button that you hold (`easy_spells_button`, default `pocket`). The choice names an action, so it follows your button settings.
 
 - A combo that uses the chosen button takes the **Pocket** button instead. Example: with **jump** chosen, jump + Pocket casts Sword Brothers. With **mist** chosen, mist + Pocket uses the item.

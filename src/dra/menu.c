@@ -13,6 +13,7 @@
 #include "../pc/room_music.h"
 #include "../pc/room_stitch.h"
 #include "../pc/simple_spells.h"
+#include "../pc/button_cfg.h"
 #endif
 
 #if REGION != REGION_JP
@@ -152,6 +153,10 @@ s32 g_QuickMode, g_QuickListN;
 s32 g_HandListN = NUM_HAND_ORDER;
 s32 g_BodyListN;
 int g_EquipPadGate;
+int g_ButtonScreen;          // the button settings are open: no menu_confirm
+static ButtonCfg s_Btn;      // their draft; g_Settings keeps a complete config
+u16 PortMenu_SouthPad(void); // port_menu.c
+int PortMenu_IsOpen(void);
 static EqsView s_EquipSort;
 static bool s_SortPick;
 static s32 s_SortBack;
@@ -342,6 +347,23 @@ bool CheckIfAllButtonsAreAssigned(void) {
 
     return bitMask_Assigned == 0xFF;
 }
+
+#ifdef PLATFORM_PSYZ
+// port: the draft goes to the settings when no action is without a button
+static bool ButtonCfgCommit(void) {
+    s32 i;
+
+    if (!ButtonCfg_Complete(&s_Btn, BUTTON_ROWS)) {
+        return false;
+    }
+    for (i = 0; i < BUTTON_COUNT; i++) {
+        if (s_Btn.cfg[i] >= 0) {
+            g_Settings.buttonConfig[i] = s_Btn.cfg[i];
+        }
+    }
+    return CheckIfAllButtonsAreAssigned(); // the 8th slot and the masks
+}
+#endif
 
 bool IsAlucart(void) {
     if (CheckEquipmentItemCount(ITEM_ALUCART_SWORD, EQUIP_HAND) &&
@@ -1727,9 +1749,12 @@ void MenuButtonConfigDraw(MenuContext* ctx) {
                     : i == 7 ? PocketLabel()
                              : g_MenuStr[i + 22],
                     cursorX, 0x30 + i * 16, ctx);
-        buttonId = g_Settings.buttonConfig[easy ? g_EasyButton & 7 : i];
-        // its mark in the last column: the label is the longest of the window
-        const s32 column = (easy ? 7 : buttonId) * 12;
+        buttonId = s_Btn.cfg[easy ? g_EasyButton & 7 : i];
+        if (buttonId < 0) { // empty
+            continue;
+        }
+        // one column: the marks do not move left and right
+        const s32 column = 7 * 12;
         s32 markX = MENU_X(XVAR + 0x30 + column, ctx->cursorX + 132);
         if (easy) { // es in 4:3: the label reaches the column
             markX = MAX(markX, cursorX + MenuStrWidth(EasySpellsLabel()) + 4);
@@ -6000,11 +6025,29 @@ void MenuHandle(void) {
 #endif
     D_80137614 = 1;
     func_800F97DC();
+#ifdef PLATFORM_PSYZ
+    // port: Start on the button settings keeps the draft, or stays
+    if (g_MenuStep == MENU_STEP_SYSTEM_BUTTONS &&
+        g_pads[0].tapped & PAD_START) {
+        // Start bound to the bottom button is the hold, not this
+        if (!(PortMenu_SouthPad() & PAD_START)) {
+            if (ButtonCfgCommit()) {
+                g_MenuStep = MENU_STEP_EXIT_BEGIN;
+            } else {
+                PlaySfx(SFX_UI_ERROR);
+            }
+        }
+    } else
+#endif
     if (g_MenuStep >= MENU_STEP_OPENED && g_pads[0].tapped & PAD_START) {
         if (CheckIfAllButtonsAreAssigned()) {
             g_MenuStep = MENU_STEP_EXIT_BEGIN;
         } else {
+#ifdef PLATFORM_PSYZ
+            PlaySfx(SFX_UI_ERROR);
+#else
             goto block_117;
+#endif
         }
     }
 block_4:
@@ -6462,7 +6505,11 @@ block_4:
             i = 0;
         }
 #endif
+#ifdef PLATFORM_PSYZ
+        ShowText(i == 1 ? LANG_SJIS("Button settings") : D_800A2D48[i], 2);
+#else
         ShowText(D_800A2D48[i], 2);
+#endif
         if (g_pads[0].tapped & PAD_MENU_BACK) {
             MenuShow(MENU_DG_MAIN);
             MenuShow(MENU_DG_BG);
@@ -6474,6 +6521,8 @@ block_4:
             case 0:
 #ifdef PLATFORM_PSYZ
                 ButtonWinPlace();
+                ButtonCfg_Open(
+                    &s_Btn, g_Settings.buttonConfig, g_pads[0].pressed);
 #endif
                 MenuShow(MENU_DG_CFG_BUTTONS);
                 g_MenuStep = MENU_STEP_SYSTEM_BUTTONS;
@@ -6517,24 +6566,74 @@ block_4:
         break;
     case MENU_STEP_SYSTEM_BUTTONS:
 #ifdef PLATFORM_PSYZ
-        // port: one more row, the button held for easy spells (sotn.ini)
+    {
+        // port: a press picks the button of the row, the bottom button held
+        // leaves. One more row: the button held for easy spells (sotn.ini)
+        s32 easy = g_EasyButton & 7;
+        u16 south = PortMenu_SouthPad();
+        char hint[64];
+
         ButtonWinPlace(); // the Pocket can turn on over the open window
+        if (PortMenu_IsOpen()) { // it takes the pad: no release, no press
+            ButtonCfg_Rearm(&s_Btn);
+            break;
+        }
         if (g_MenuNavigation.cursorButtons > BUTTON_ROWS) {
             g_MenuNavigation.cursorButtons = BUTTON_ROWS; // the Pocket went off
         }
-        MenuHandleCursorInput(
-            &g_MenuNavigation.cursorButtons, BUTTON_ROWS + 1, 0);
-        if (g_MenuNavigation.cursorButtons == BUTTON_ROWS) {
-            s32 held = g_EasyButton;
-            MenuHandleCursorInput(&held, 8, 5);
-            if (held != g_EasyButton) {
-                g_EasyButton = held;
+        if (s_Btn.hold <= 0) { // the release picks for the row of the press
+            MenuHandleCursorInput(
+                &g_MenuNavigation.cursorButtons, BUTTON_ROWS + 1, 0);
+        }
+        switch (ButtonCfg_Frame(
+            &s_Btn, g_pads[0].pressed, south, g_ButtonMask,
+            g_MenuNavigation.cursorButtons, BUTTON_ROWS, &easy)) {
+        case BTNCFG_SET:
+            PlaySfx(SFX_UI_CONFIRM);
+            break;
+        case BTNCFG_EASY:
+            PlaySfx(SFX_UI_CONFIRM);
+            if (easy != g_EasyButton) {
+                g_EasyButton = easy;
                 PortIni_Save();
             }
-        } else
+            break;
+        case BTNCFG_REFUSED:
+            PlaySfx(SFX_UI_ERROR);
+            break;
+        case BTNCFG_EXIT:
+        case BTNCFG_CANCEL: // an empty row: the draft does not commit
+            if (ButtonCfgCommit() || !ButtonCfg_Complete(&s_Btn, BUTTON_ROWS)) {
+                PlaySfx(SFX_UI_CONFIRM);
+                MenuHide(MENU_DG_CFG_BUTTONS);
+                g_MenuStep = MENU_STEP_SYSTEM;
+                // the save keeps the cursor: a build without the easy spells
+                // row must not see it there
+                if (g_MenuNavigation.cursorButtons >= BUTTON_ROWS) {
+                    g_MenuNavigation.cursorButtons = 0;
+                }
+            }
+            break;
+        }
+
+        func_800F9808(2);
+        if (!ButtonCfg_Complete(&s_Btn, BUTTON_ROWS) && s_Btn.hold == 0) {
+            ShowText(LANG_SJIS("Assign all buttons"), 2);
+        } else {
+            // mark 2: the bottom button itself, whatever it is bound to
+            snprintf(hint, sizeof(hint), "%s", LANG_SJIS("Hold "));
+            PutMark(hint, sizeof(hint), 2);
+            strncat(hint,
+                    ButtonCfg_Complete(&s_Btn, BUTTON_ROWS)
+                        ? LANG_SJIS(" to exit")
+                        : LANG_SJIS(" ３ s to undo"),
+                    sizeof(hint) - strlen(hint) - 1);
+            ShowText(hint, 2);
+        }
+        break;
+    }
 #else
         MenuHandleCursorInput(&g_MenuNavigation.cursorButtons, BUTTON_ROWS, 0);
-#endif
             MenuHandleCursorInput(
                 &g_Settings.buttonConfig[g_MenuNavigation.cursorButtons], 8, 5);
         if (g_pads[0].tapped & PAD_MENU_BACK_ALT) {
@@ -6542,13 +6641,6 @@ block_4:
                 PlaySfx(SFX_UI_CONFIRM);
                 MenuHide(MENU_DG_CFG_BUTTONS);
                 g_MenuStep = MENU_STEP_SYSTEM;
-#ifdef PLATFORM_PSYZ
-                // the save keeps the cursor: a build without the easy spells
-                // row must not see it there
-                if (g_MenuNavigation.cursorButtons >= BUTTON_ROWS) {
-                    g_MenuNavigation.cursorButtons = 0;
-                }
-#endif
             } else {
             block_117:
                 func_800F9808(2);
@@ -6581,6 +6673,7 @@ block_4:
             }
         }
         break;
+#endif
     case MENU_STEP_SYSTEM_CLOAK_LINING:
         MenuHandleCursorInput(&g_Settings.isCloakLiningReversed, 2, 0);
         if (!(g_pads[0].tapped & PAD_MENU_BACK_ALT)) {
@@ -7083,6 +7176,7 @@ block_4:
         break;
     }
 #ifdef PLATFORM_PSYZ
+    g_ButtonScreen = g_MenuStep == MENU_STEP_SYSTEM_BUTTONS;
     if (g_MenuStep >= MENU_STEP_EQUIP && g_MenuStep <= MENU_STEP_EQUIP_ACC) {
         g_EquipPadGate = 8;
     } else {
