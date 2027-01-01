@@ -1237,7 +1237,7 @@ enum {
     CHEAT_CHAR_GAME,    // the game's own rule (Richter: cleared save, name)
     CHEAT_CHAR_ALUCARD,
     CHEAT_CHAR_RICHTER, // PS1 Richter
-    CHEAT_CHAR_RICHTER_SATURN,
+    CHEAT_CHAR_RICHTER_SATURN, // the blue coat (src/pc/ric_saturn.c)
     CHEAT_CHAR_MARIA_PSP,
     CHEAT_CHAR_MARIA_SATURN,
     CHEAT_CHAR_N,

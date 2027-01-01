@@ -4,9 +4,10 @@
 // without its version panel. Included by select.c.
 //
 // Left/Right pick a card, confirm or START starts the game, back returns to
-// the name entry. On Maria's card Up/Down pick her version. The cursor
-// starts on Alucard, or on Richter for the retail RICHTER name
-// (func_801AD66C). The chosen card sets the player and the save owner.
+// the name entry. On Maria's card Up/Down pick her version, on Richter's his
+// costume (with the Saturn files). The cursor starts on Alucard, or on Richter
+// for the retail RICHTER name (func_801AD66C). The chosen card sets the
+// player and the save owner.
 //
 // Art: tools/saturn/charsel_gfx.py makes charsel_gfx.h in the build dir: the
 // frame and the arrows (drawn in code), the portraits (the owner's art, else
@@ -18,6 +19,9 @@
 // y 96 (the frame and the arrows at u 0, the header and the names at u 104).
 #include <stdio.h>
 #include "charsel_gfx.h"
+#include "../../pc/ric_saturn.h"
+
+static s32 s_CharselRicSaturn; // Richter's card: the Saturn coat
 
 // 1 when Maria's player code is in the build: her card is then offered.
 #ifdef USE_PLAYER_MARIA
@@ -190,6 +194,7 @@ static void CharselInit(void) {
         s_CharselMariaVariant = CHARSEL_MARIA_PSP;
     }
 #endif
+    s_CharselRicSaturn = g_RicSaturn;
     for (i = 0; i < CS_N; i++) {
         CharselUploadPortrait(i);
 #if CHARSEL_SATURN
@@ -256,15 +261,15 @@ static void CharselName(s32 id, s32 x, s32 sel) {
     }
 }
 
-#if CHARSEL_MARIA
-// Maria's Up/Down arrows above and under her card; they bob on her
-static void CharselArrows(s32 x, s32 sel) {
+// the Up/Down arrows above and under a card with two versions; they bob on it
+static void CharselArrows(s32 x, s32 sel, s32 second) {
     u16 clut = getClut(CS_FRAME_CLUT_X + (sel ? 16 : 0), CS_CLUT4_Y);
     s32 bob = sel && (s_CharselTimer & 0x10) ? 1 : 0;
 
     x += (CHARSEL_FRAME_W - CHARSEL_ARROW_W) / 2;
-    // only the arrow that leads to the other version: Up on PSP, Down on PSX
-    if (s_CharselMariaVariant == CHARSEL_MARIA_PSP) {
+    // only the arrow that leads to the other version: Up on the first
+    // (PSP Maria, PS1 Richter), Down on the second
+    if (!second) {
         CharselQuad(x, CS_FRAME_Y - CHARSEL_ARROW_H - 2 - bob,
                     CHARSEL_ARROW_W, CHARSEL_ARROW_H, 0, CS_ARROW_V,
                     CHARSEL_ARROW_W, CHARSEL_ARROW_H, CS_ART_TPAGE, clut, 0x80,
@@ -275,13 +280,25 @@ static void CharselArrows(s32 x, s32 sel) {
                     CS_ART_TPAGE, clut, 0x80, 0x20);
     }
 }
-#endif
 
 // the gothic names: always on uk; on en only with the HD letter sheet (else
 // the Saturn's English art stays)
 static s32 CharselGothic(void) {
     s32 tw, th;
     return g_Lang || Psyz_HdTexSize(800, 176, 32, 64, 4, &tw, &th);
+}
+
+// the version under the name: the gothic letters (on en they are stock cells,
+// no HD sheet needed), else the serif word
+static void CharselVersion(s32 x, s32 sel, const char* gothic, s32 word) {
+    if (!DrawGothicCaption(gothic, x + CHARSEL_FRAME_W / 2, CS_NAME_Y + 25,
+                           CHARSEL_FRAME_W, 10, sel ? 0x808080 : 0x505050,
+                           0x20)) {
+        const u8* serif = (const u8*)Lang_Port(word);
+        if (serif) {
+            CharselSerif(serif, x, CS_NAME_Y + 21, sel);
+        }
+    }
 }
 
 // One card: the blue fill, the portrait on it, the frame and the name on
@@ -315,22 +332,17 @@ static void CharselDrawCard(s32 id, s32 x, s32 sel) {
                 0x20);
 #if CHARSEL_MARIA && CHARSEL_MARIA_VARIANTS
     if (g_Charsel[id].player == PLAYER_MARIA) {
-        CharselArrows(x, sel);
-        // the gothic letters of the names; the serif word without them
-        if (!(CharselGothic() &&
-              DrawGothicCaption(
-                  s_CharselMariaVariant == CHARSEL_MARIA_PSP ? "#psp"
-                                                             : "#saturn",
-                  x + CHARSEL_FRAME_W / 2, CS_NAME_Y + 25, CHARSEL_FRAME_W, 10,
-                  sel ? 0x808080 : 0x505050, 0x20))) {
-            const u8* variant = (const u8*)Lang_Port(
-                s_CharselMariaVariant == CHARSEL_MARIA_PSP ? 566 : 227);
-            if (variant) {
-                CharselSerif(variant, x, CS_NAME_Y + 21, sel);
-            }
-        }
+        s32 psp = s_CharselMariaVariant == CHARSEL_MARIA_PSP;
+        CharselArrows(x, sel, !psp);
+        CharselVersion(x, sel, psp ? "#psp" : "#saturn", psp ? 566 : 227);
     }
 #endif
+    // Richter's two costumes, only with the Saturn files
+    if (g_Charsel[id].player == PLAYER_RICHTER && RicSaturnHere()) {
+        CharselArrows(x, sel, s_CharselRicSaturn);
+        CharselVersion(x, sel, s_CharselRicSaturn ? "#saturn" : "#psx",
+                       s_CharselRicSaturn ? 227 : 571);
+    }
     // Use the gothic caption when available, then the Saturn name art in
     // English or the text fallback.
     if (CharselGothic() &&
@@ -447,6 +459,13 @@ static void CharselUpdate(void) {
         CharselUploadPortrait(s_CharselCursor);
     }
 #endif
+    // Richter: Up -> the Saturn coat, Down -> back (one portrait for both)
+    if ((g_pads[0].tapped & (s_CharselRicSaturn ? PAD_DOWN : PAD_UP)) &&
+        g_Charsel[s_CharselCursor].player == PLAYER_RICHTER &&
+        RicSaturnHere()) {
+        g_api.PlaySfx(SFX_UI_MOVE);
+        s_CharselRicSaturn ^= 1;
+    }
     if (g_pads[0].tapped & (PAD_MENU_CONFIRM | PAD_START)) {
         if (CharselLocked()) {
             g_api.PlaySfx(SFX_UI_ERROR);
@@ -458,6 +477,8 @@ static void CharselUpdate(void) {
             g_api.PlaySfx(SFX_UI_CONFIRM);
             g_PlayableCharacter = player;
             Cheat_ResetCharacter();
+            g_RicSaturn = g_RicSaturnSave =
+                player == PLAYER_RICHTER && s_CharselRicSaturn;
             fprintf(stderr, "[charsel] start: player %d\n", player);
             CharselStartGame();
         }

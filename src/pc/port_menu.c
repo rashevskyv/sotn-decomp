@@ -49,6 +49,7 @@
 #include "full_map.h"
 #include "pc.h"
 #include "rewind.h"
+#include "ric_saturn.h"
 #ifndef __SWITCH__
 #include "castle_map.h"
 #endif
@@ -106,6 +107,7 @@ extern s32 g_WarpMapCursor[3];
 #define P_SKELETON_LEADER 267 // tools/lang/uk/ua_port.json
 #define P_MARIA_PSP 280 // the CHARACTER values of the two Marias
 #define P_MARIA_SATURN 281
+#define P_RICHTER_SATURN 920
 enum {
     P_MINIMAP_LOOK = 849, // the row, its help and two values
     P_MINIMAP_LOOK_HELP,
@@ -4527,7 +4529,8 @@ static void ValCharacter(char* line, int it) {
         int word;
         const char* en;
     } chars[CHEAT_CHAR_N] = {{P_GAME, "Game"},       {P_ALUCARD, "Alucard"},
-                             {P_RICHTER, "Richter"}, {P_RICHTER, "Richter"},
+                             {P_RICHTER, "Richter"},
+                             {P_RICHTER_SATURN, "Richter (Saturn)"},
                              {P_MARIA_PSP, "Maria (PSP)"},
                              {P_MARIA_SATURN, "Maria (Saturn)"}};
     int shown = Cheat_CharacterNext(g_Cheat.character, 0);
@@ -7817,8 +7820,10 @@ static void DrawMoveList(void) {
     int x0, y0, x1, y1;
     ViewRect(&x0, &y0, &x1, &y1);
     const MoveCols c = MoveColumns(first);
+    const bool coat = player == PLAYER_RICHTER && g_RicSaturn;
     int w = MoveText(
-        c.x, y0 + 4, move_lists[player].word, move_lists[player].en, true);
+        c.x, y0 + 4, coat ? P_RICHTER_SATURN : move_lists[player].word,
+        coat ? "Richter (Saturn)" : move_lists[player].en, true);
     MoveText(c.x + w + 12, y0 + 4, 518, "Move list", false);
     char number[12];
     snprintf(number, sizeof(number), "%d/%d", move_page + 1, pages);

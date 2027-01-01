@@ -4,6 +4,9 @@
 #include "../get_lang.h"
 
 #include "../destroy_entity.h"
+#ifdef PLATFORM_PSYZ
+#include "../pc/ric_saturn.h"
+#endif
 
 typedef enum {
     TELEPORT_CHECK_NONE = 0,
@@ -141,6 +144,9 @@ void RicInit(s16 initParam) {
     *spriteptr = (SpriteParts*)spritebank2;
     spriteptr++;
     *spriteptr = (SpriteParts*)spritebank3;
+#ifdef PLATFORM_PSYZ
+    RicSaturn_Frames(RIC_SATURN_LIVE()); // also back, for Alucard's prologue
+#endif
     for (e = &g_Entities[E_AFTERIMAGE_1], i = 0; i < 3; i++, e++) {
         DestroyEntity(e);
         e->animSet = ANIMSET_OVL(0x10);

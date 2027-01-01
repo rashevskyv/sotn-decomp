@@ -35,6 +35,9 @@ int CheatSave_Marked(const void* block);
 // writes or clears the mark; origin: a block 0..14, or -1
 void CheatSave_Set(void* block, int marked, int origin);
 int CheatSave_Origin(const void* block); // -1: none
+// Saturn Richter (ric_saturn.h), at reserve + 12; old saves read as off
+void RicCoat_Set(void* block, int on);
+int RicCoat_Get(const void* block);
 // path: "bu00:NAME". 1: the file is a game save without the mark
 int CheatSave_IsClean(const char* path);
 int CheatSave_Exists(const char* path);

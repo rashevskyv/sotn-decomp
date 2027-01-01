@@ -12,6 +12,7 @@
 #ifndef __SWITCH__ // the developer castle map: the console build has no landing
 #include "castle_map.h"
 #endif
+#include "ric_saturn.h"
 #include "room_music.h"
 #include "room_stitch.h"
 #include "wide.h"
@@ -277,6 +278,7 @@ static int Cheat_Character(void) {
     case CHEAT_CHAR_ALUCARD:
         return PLAYER_ALUCARD;
     case CHEAT_CHAR_RICHTER:
+    case CHEAT_CHAR_RICHTER_SATURN:
         return PLAYER_RICHTER;
 #ifdef USE_PLAYER_MARIA
     case CHEAT_CHAR_MARIA_PSP:
@@ -290,7 +292,18 @@ static int Cheat_Character(void) {
     return g_CheatSaveChar;
 }
 
+// which of the two Richters the choice means; "Game" is the save's own
+static int WantCoat(void) {
+    if (g_Cheat.character == CHEAT_CHAR_GAME) {
+        return g_RicSaturnSave && RicSaturnHere();
+    }
+    return g_Cheat.character == CHEAT_CHAR_RICHTER_SATURN;
+}
+
 static int CharacterBuilt(int v) {
+    if (v == CHEAT_CHAR_RICHTER_SATURN) {
+        return RicSaturnHere(); // needs the player's Saturn disc
+    }
 #ifdef USE_PLAYER_MARIA
     if (v == CHEAT_CHAR_MARIA_PSP) {
         return 1;
@@ -479,8 +492,7 @@ void Cheat_OnFrame(void) {
         e = getenv("SOTN_TEST_CHAR");
         if (e && ++charWait == 200) {
             int want = atoi(e);
-            if (want >= 0 && want < CHEAT_CHAR_N &&
-                want != g_PlayableCharacter) {
+            if (want >= 0 && want < CHEAT_CHAR_N) {
                 g_Cheat.character = want;
                 fprintf(stderr, "[test] character: %s\n",
                         Cheat_ApplyCharacter() ?: "ok");
@@ -1144,6 +1156,7 @@ void Cheat_ResetCharacter(void) {
         s_Gear[i] = empty;
     }
     g_Cheat.character = CHEAT_CHAR_GAME;
+    g_RicSaturn = g_RicSaturnSave = 0; // the select screen and a load set them
     g_CheatSaveChar = g_PlayableCharacter;
     s_CheatUsed = 0; // a new game or a loaded save
 }
@@ -1233,11 +1246,15 @@ void Cheat_SwapGear(int want) {
 // not). A save still names its owner (g_CheatSaveChar, save_mgr.h).
 const char* Cheat_ApplyCharacter(void) {
     const char* why = Cheat_WarpRefusal();
-    int want, px, py;
+    int want, coat, px, py;
 
     want = Cheat_Character();
     if (want < 0) {
         want = g_PlayableCharacter;
+    }
+    coat = WantCoat();
+    if (!why && coat && !RicSaturnHere()) {
+        why = "RICHTER2 files missing";
     }
 #ifdef USE_SATURN_MARIA
     if (!why && want == PLAYER_MARIA_SATURN && !SaturnMariaPrgHere()) {
@@ -1254,7 +1271,8 @@ const char* Cheat_ApplyCharacter(void) {
     if (!why && (!g_PauseAllowed || g_Player.demo_timer)) {
         why = "the game is busy";
     }
-    if (!why && want == g_PlayableCharacter) {
+    if (!why && want == g_PlayableCharacter &&
+        (want != PLAYER_RICHTER || coat == g_RicSaturn)) {
         why = "already playing this hero";
     }
     if (!why && (!g_LastRoom.active || g_LastRoom.stage != g_StageId)) {
@@ -1277,8 +1295,16 @@ const char* Cheat_ApplyCharacter(void) {
         Cheat_ResetCharacter();
         g_Cheat.character = choice;
     }
+    if (want == PLAYER_RICHTER) {
+        g_RicSaturn = coat;
+    }
+    // Richter's own save changing only its look keeps it: not a cheat
+    if (want == g_PlayableCharacter && want == g_CheatSaveChar) {
+        g_RicSaturnSave = coat;
+    } else {
+        s_CheatUsed = 1;
+    }
     Cheat_SwapGear(want);
-    s_CheatUsed = 1;
     s_MusicRestart = 1;
     RoomMusic_BeforeReload();
     D_8003C730 = 3;
