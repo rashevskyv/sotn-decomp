@@ -5,9 +5,12 @@
 // than Pocket does its own action on release, if no combo used the hold. With
 // the setting off the held button is Pocket: alone it uses the item, on
 // release, and Pocket + mist does too.
+// Held + jump is Alucard's High Jump (the Gravity Boots), on the ground. Sword
+// Brothers takes R3: no action of the game has it, so it follows no button
+// config. A pad without R3 has the stock command.
 // All bits of g_Player.pad* are logical (D_800ACE00): SQUARE right hand,
 // CIRCLE left hand, CROSS jump, TRIANGLE backdash, R2 wolf, L1 mist, R1 bat,
-// L2 Pocket.
+// L2 Pocket. R3 is the right stick click itself.
 #include "../dra/dra.h"
 #include "../dra/dra_bss.h"
 #include "ini_keys.h"
@@ -40,7 +43,7 @@ static const u16 actions[] = {PAD_SQUARE, PAD_CIRCLE, PAD_CROSS, PAD_TRIANGLE,
 // the second button of each spell, by SpellIds. Wolf Charge and Wing Smash
 // (in the beast forms) take the right hand
 static const u16 second[] = {PAD_TRIANGLE, PAD_SQUARE, PAD_R1,     PAD_R2,
-                             PAD_SQUARE,   PAD_CIRCLE, PAD_SQUARE, PAD_CROSS};
+                             PAD_SQUARE,   PAD_CIRCLE, PAD_SQUARE, PAD_R3};
 
 static u16 Held(void) {
     return g_EasySpells ? actions[g_EasyButton & 7] : PAD_L2;
@@ -202,7 +205,9 @@ void SimpleSpells_Pad(bool sim) {
     u32 room = g_StageId | (u32)g_Tilemap.left << 8 | (u32)g_Tilemap.top << 16;
 
     if (g_EasySpells) {
-        own = beast ? Second(PAD_SQUARE) : ALL_ACTIONS & ~mod;
+        // L3 + R3 is the port menu
+        own = beast ? Second(PAD_SQUARE)
+                    : (ALL_ACTIONS & ~mod) | (raw & PAD_L3 ? 0 : PAD_R3);
     } else if (g_QuickEnabled) {
         own = beast ? 0 : ITEM_BUTTON;
     }
@@ -290,6 +295,15 @@ void SimpleSpells_Cast(void) {
     if (!SpellStep() || (g_Player.unk46 & 0x8000)) {
         return;
     }
+    // High Jump, as case 2 of CheckGravityBootsInput does it
+    if ((hit & Second(PAD_CROSS)) && !g_Player.unk72 &&
+        IsRelicActive(RELIC_GRAVITY_BOOTS) &&
+        HandleGravityBootsMP(REDUCE) >= 0) {
+        DoGravityJump();
+        g_ButtonCombo[COMBO_GRAVITY_BOOTS].buttonsCorrect = 0;
+        g_Simple.done = g_Timer;
+        return;
+    }
     for (i = 0; i < LEN(spells); i++) {
         if (!(hit & Second(second[spells[i].spell]))) {
             continue;
@@ -374,6 +388,9 @@ int SimpleSpells_Move(bool dashOk, bool jumpOk) {
 // the mark of a logical button under the live button config
 static u8 MarkOf(u16 button) {
     int i = 0;
+    if (button == PAD_R3) {
+        return BUTTON_MARK_R3; // not in the button config
+    }
     while (i < LEN(actions) - 1 && actions[i] != button) {
         i++;
     }
@@ -388,6 +405,17 @@ void SimpleSpells_Marks(SpellIds spell, u8 marks[2]) {
 void SimpleSpells_ItemMarks(u8 marks[2]) {
     marks[0] = MarkOf(Held());
     marks[1] = MarkOf(Second(ITEM_BUTTON));
+}
+
+void SimpleSpells_HighJumpMarks(u8 marks[2]) {
+    marks[0] = MarkOf(Held());
+    marks[1] = MarkOf(Second(PAD_CROSS));
+}
+
+// Held + R3 can cast now: L + R3 is also the rewind (src/pc/rewind.c)
+bool SimpleSpells_UsesR3(void) {
+    return g_EasySpells && g_PlayableCharacter == PLAYER_ALUCARD &&
+           g_Servant == FAM_ACTIVE_SWORD;
 }
 
 bool SimpleSpells_HunterMarks(int move, u8 marks[2]) {

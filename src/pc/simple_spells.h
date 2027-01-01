@@ -61,6 +61,8 @@ int SimpleSpells_Ask(int kind, int id);
 void SimpleSpells_Marks(SpellIds spell, u8 marks[2]); // Alucard
 // the held button and the one that uses the Pocket item with it
 void SimpleSpells_ItemMarks(u8 marks[2]);
+void SimpleSpells_HighJumpMarks(u8 marks[2]); // Alucard
+bool SimpleSpells_UsesR3(void);
 // Richter and PSP Maria, move as SimpleSpells_Move. false: no free trigger
 bool SimpleSpells_HunterMarks(int move, u8 marks[2]);
 

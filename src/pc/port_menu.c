@@ -5420,14 +5420,15 @@ static void SpellsLine(char* line, int col, const u8 mark[2]) {
 }
 
 static void DrawSpells(void) {
-    char lines[10][LINE_MAX];
+    char lines[11][LINE_MAX];
     char cells[SPELL_NAME_CELLS + 2];
     const int rows = SpellsRows();
+    const int jump = rows == 8; // Alucard: High jump under the spells
     const int cell = uk ? SERIF_W : CELL_W;
     int i, col = 0;
     u8 mark[2];
 
-    for (i = 0; i <= rows + 1; i++) {
+    for (i = 0; i <= rows + jump + 1; i++) {
         Clear(lines[i]);
     }
     AddW(lines[0], 942, "Easy spells");
@@ -5450,6 +5451,10 @@ static void DrawSpells(void) {
         }
         col = MAX(col, Width(line) + 2 * cell);
     }
+    if (jump) {
+        AddW(lines[rows + 1], 529, "High jump");
+        col = MAX(col, Width(lines[rows + 1]) + 2 * cell);
+    }
     for (i = 0; i < rows; i++) {
         if (rows == 2) {
             SimpleSpells_HunterMarks(i + 1, mark);
@@ -5458,8 +5463,12 @@ static void DrawSpells(void) {
         }
         SpellsLine(lines[i + 1], col, mark);
     }
-    AddW(lines[rows + 1], P_BACK, "Back");
-    Box(lines, rows + 2, rows + 1, 0);
+    if (jump) {
+        SimpleSpells_HighJumpMarks(mark);
+        SpellsLine(lines[rows + 1], col, mark);
+    }
+    AddW(lines[rows + jump + 1], P_BACK, "Back");
+    Box(lines, rows + jump + 2, rows + jump + 1, 0);
 }
 
 static void DrawControls(void) {

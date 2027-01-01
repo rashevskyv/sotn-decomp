@@ -32,7 +32,10 @@ int PortMenu_IsOpen(void) { return s_menu; }
 bool Replay_IsActive(void) { return s_replay; }
 int Rewind_NoSave(void) { return s_rewind; }
 bool QuickItem_Put(u32 id) { return s_puts++, s_put = id, true; }
-static int s_casts, s_performed, s_items, s_swings;
+static int s_casts, s_performed, s_items, s_swings, s_jumps;
+static bool s_bootMp = true;
+s32 HandleGravityBootsMP(CallMode mode) { return s_bootMp ? 0 : -1; }
+void DoGravityJump(void) { s_jumps++, PLAYER.step = Player_HighJump; }
 
 int CastSpell(SpellIds id) {
     if (g_Status.mp < 20) {
@@ -80,9 +83,11 @@ static void Reset(int mode) {
     g_Player.unk44 = 0;
     g_Status.mp = 100;
     g_Status.spellsLearnt = 0;
+    g_Player.unk72 = 0;
+    s_bootMp = true;
     Frame(0);
     Frame(0);
-    s_casts = s_performed = s_items = s_swings = 0;
+    s_casts = s_performed = s_items = s_swings = s_jumps = 0;
 }
 
 // the same for Richter and Maria, whose trigger is the backdash button
@@ -132,7 +137,7 @@ static void Choice(void) {
     static const u16 bit[] = {PAD_SQUARE, PAD_CIRCLE, PAD_CROSS, PAD_TRIANGLE,
                               PAD_R2,     PAD_L1,     PAD_R1,    PAD_L2};
     static const int spell[] = {SPELL_SUMMON_SPIRIT, SPELL_SOUL_STEAL,
-                                SPELL_SWORD_BROTHERS,
+                                -2 /* High Jump */,
                                 SPELL_DARK_METAMORPHOSIS, SPELL_TETRA_SPIRIT,
                                 -1 /* the item */, SPELL_HELLFIRE};
 
@@ -150,7 +155,9 @@ static void Choice(void) {
 
             Reset(EASY_SPELLS_ALL);
             g_EasyButton = c;
-            if (spell[a] < 0) {
+            if (spell[a] == -2) {
+                SimpleSpells_HighJumpMarks(mark);
+            } else if (spell[a] < 0) {
                 SimpleSpells_ItemMarks(mark);
             } else {
                 SimpleSpells_Marks(spell[a], mark);
@@ -161,7 +168,9 @@ static void Choice(void) {
             if (c != 7) { // its own action waits
                 assert(!(g_Player.padPressed & held));
             }
-            if (spell[a] < 0) {
+            if (spell[a] == -2) {
+                assert(s_jumps == 1 && !s_items && !s_casts);
+            } else if (spell[a] < 0) {
                 assert(s_items == 1 && !s_casts);
             } else {
                 assert(!s_items && s_casts == 1 &&
@@ -169,13 +178,21 @@ static void Choice(void) {
             }
             Frame(0); // a used hold gives nothing on release
             assert(!(g_Player.padTapped & held));
-            assert(s_items == (spell[a] < 0));
+            assert(s_items == (spell[a] == -1));
         }
         int n = 0;
         for (int b = 0; b < 8; b++) {
             n += (used >> b) & 1;
         }
         assert(n == 7);
+
+        // Sword Brothers: R3, whatever the held button is
+        Reset(EASY_SPELLS_ALL);
+        g_EasyButton = c;
+        Frame(held), Frame(held | PAD_R3), Frame(held | PAD_R3), Frame(0);
+        assert(s_casts == 1 && !s_jumps && !s_items &&
+               g_Status.spellsLearnt == 1 << SPELL_SWORD_BROTHERS);
+        assert(!(g_Player.padTapped & held));
 
         // alone: one frame of the button on release; Pocket does nothing
         Reset(EASY_SPELLS_ALL);
@@ -231,6 +248,60 @@ static void Choice(void) {
         Frame(L), Frame(L | M), Frame(L), Frame(0);
         assert(s_items == 1 && !(g_Player.padPressed & M));
     }
+}
+
+// held + jump is High Jump, held + R3 is Sword Brothers
+static void Jump(void) {
+    g_Servant = FAM_ACTIVE_SWORD;
+    // on his feet: one jump, and the game sees no jump press
+    static const int feet[] = {Player_Stand, Player_Walk, Player_Crouch};
+    for (int i = 0; i < LEN(feet); i++) {
+        Reset(EASY_SPELLS_LEARNED);
+        PLAYER.step = feet[i];
+        Frame(L), Frame(L | PAD_CROSS);
+        assert(s_jumps == 1 && !s_casts && !s_items);
+        assert(!(g_Player.padPressed & PAD_CROSS) &&
+               !(g_Player.padTapped & PAD_CROSS));
+        Frame(L | PAD_CROSS), Frame(PAD_CROSS);
+        assert(s_jumps == 1 && !(g_Player.padPressed & PAD_CROSS));
+    }
+    // refused: no High Jump, no normal jump, not after the landing either,
+    // no Sword Brothers
+    for (int why = 0; why < 5; why++) {
+        Reset(EASY_SPELLS_ALL);
+        s_relics = why != 0;
+        s_bootMp = why != 1;
+        g_Player.unk72 = why == 2;
+        g_Player.unk46 = why == 3 ? 0x8000 : 0;
+        if (why == 4) {
+            PLAYER.step = Player_Jump;
+            g_Player.vram_flag = 0;
+        }
+        Frame(L), Frame(L | PAD_CROSS);
+        PLAYER.step = Player_Stand;
+        g_Player.vram_flag = TOUCHING_GROUND;
+        Frame(L | PAD_CROSS), Frame(PAD_CROSS);
+        assert(!s_jumps && !s_casts && !(g_Player.padPressed & PAD_CROSS) &&
+               !(g_Player.padTapped & PAD_CROSS));
+        s_relics = true;
+    }
+    // R3: only with the sword familiar, and never with L3 (the port menu)
+    Reset(EASY_SPELLS_ALL);
+    Frame(L), Frame(L | PAD_L3 | PAD_R3);
+    assert(!s_casts);
+    g_Servant = 0;
+    Reset(EASY_SPELLS_ALL);
+    Frame(L), Frame(L | PAD_R3);
+    assert(!s_casts && !SimpleSpells_UsesR3());
+    g_Servant = FAM_ACTIVE_SWORD;
+    // without the held button, and with easy spells off: the game's buttons
+    Reset(EASY_SPELLS_ALL);
+    Frame(PAD_R3);
+    assert(!s_casts && (g_Player.padTapped & PAD_R3) && SimpleSpells_UsesR3());
+    Reset(EASY_SPELLS_OFF);
+    Frame(L), Frame(L | PAD_R3 | PAD_CROSS);
+    assert(!s_casts && !s_jumps && !SimpleSpells_UsesR3() &&
+           (g_Player.padTapped & PAD_CROSS) && (g_Player.padTapped & PAD_R3));
 }
 
 // the rows of the Magic page
@@ -388,9 +459,9 @@ int main(void) {
     // low MP: nothing happens, and the button stays hidden
     Reset(EASY_SPELLS_ALL);
     g_Status.mp = 5;
-    Frame(L), Frame(L | PAD_CROSS);
+    Frame(L), Frame(L | PAD_R1);
     assert(!s_casts && !s_performed && g_Status.mp == 5);
-    assert(!(g_Player.padPressed & PAD_CROSS));
+    assert(!(g_Player.padPressed & PAD_R1));
 
     // a shield held before the Pocket button stays; setting off hides no jump
     Reset(EASY_SPELLS_ALL);
@@ -447,12 +518,18 @@ int main(void) {
             assert(mark[1] == g_Settings.buttonConfig[0]);
             continue;
         }
-        int a = 0; // the action that has this mark
-        while (g_Settings.buttonConfig[a] != mark[1]) {
-            a++;
+        u16 press = PAD_R3;
+        if (i == SPELL_SWORD_BROTHERS) {
+            assert(mark[1] == BUTTON_MARK_R3);
+        } else {
+            int a = 0; // the action that has this mark
+            while (g_Settings.buttonConfig[a] != mark[1]) {
+                a++;
+            }
+            press = bit[a];
         }
         Reset(EASY_SPELLS_ALL);
-        Frame(L), Frame(L | bit[a]);
+        Frame(L), Frame(L | press);
         assert(s_casts == 1 && g_Status.spellsLearnt == 1 << i);
     }
     u8 mark[2];
@@ -466,6 +543,7 @@ int main(void) {
     g_Servant = 0; // no sword: Sword Brothers is refused
     Taps();
     Air();
+    Jump();
     List();
     Choice();
     puts("ok");

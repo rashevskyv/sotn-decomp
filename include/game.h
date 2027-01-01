@@ -1189,7 +1189,8 @@ unsigned Psyz_SpuTicks(void); // psyz/audio.h: output frames mixed so far
 // sotn.ini. Mark b: the PS button of g_ChButtons (0..7), 8 Select, 9 Start,
 // 10 the d-pad. The pause menu atlas holds them under its cells.
 enum { BUTTONS_SWITCH, BUTTONS_XBOX, BUTTONS_PSX, BUTTON_SETS };
-#define BUTTON_MARKS 11
+#define BUTTON_MARKS 12
+#define BUTTON_MARK_R3 11 // the right stick click
 #define BUTTON_MARKS_V (16 * 11)
 // the dotted row of the atlas, under the marks (the status page lines)
 #define MENU_DOTS_V (BUTTON_MARKS_V + (BUTTON_SETS * BUTTON_MARKS + 7) / 8 * 11)

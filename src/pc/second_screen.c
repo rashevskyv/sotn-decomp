@@ -1043,7 +1043,12 @@ static const char* const spell_arrows[8] = {
 };
 
 static void Spells(void) {
-    const int top = 66, pitch = (H - top - 2) / 8 < 25 ? (H - top - 2) / 8 : 25;
+    const int top = 66;
+    // High Jump takes a line under the eight spells, where they keep 21 px
+    const bool jump = g_EasySpells && (g_Status.relics[RELIC_GRAVITY_BOOTS] & 2) &&
+                      H - top - 2 - 12 >= 8 * 21;
+    const int room = (H - top - 2 - (jump ? 12 : 0)) / 8;
+    const int pitch = room < 25 ? room : 25;
     u8 s[TEXT_MAX], mp[TEXT_MAX];
     for (int i = 0; i < 8; i++) {
         const int spell = i, y = top + i * pitch;
@@ -1085,6 +1090,16 @@ static void Spells(void) {
             }
         }
         Hit(6, y - 1, W - 12, pitch, A_SPELL, spell);
+    }
+    if (jump) {
+        const int y = top + 8 * pitch;
+        u8 mark[2];
+        SimpleSpells_HighJumpMarks(mark);
+        Fill(6, y - 1, W - 12, 1, EDGE_DARK);
+        Text(8, y, Word(s, 529, "High jump"), 124, YELLOW);
+        int x = Mark(140, y, mark[0], 0);
+        x = Write(x, y, Ascii(s, "+"), WHITE);
+        Mark(x, y, mark[1], 0);
     }
 }
 

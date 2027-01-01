@@ -564,9 +564,11 @@ static void SeekStep(void) {
 }
 
 // The rewind keys: L + R3 (the left shoulder and a click of the right stick)
-// on any gamepad, F9 on a keyboard. Bits 9 and 8 are
+// on any gamepad, F9 on a keyboard. While easy spells use R3, the pad keys
+// start it after HOLD_R3 frames: a tap is Sword Brothers. Bits 9 and 8 are
 // SDL_GAMEPAD_BUTTON_LEFT_SHOULDER and SDL_GAMEPAD_BUTTON_RIGHT_STICK.
 #define COMBO_PAD ((1u << 9) | (1u << 8))
+#define HOLD_R3 30
 static int KeyHeld(void) {
 #if defined(_WIN32) || defined(__linux__)
     const bool* SDL_GetKeyboardState(int* numkeys);
@@ -575,6 +577,19 @@ static int KeyHeld(void) {
     }
 #endif
     return (PortMenu_GamepadButtons() & COMBO_PAD) == COMBO_PAD;
+}
+
+// once a frame of play: the keys that start a rewind
+static int StartHeld(void) {
+    static int held;
+    if (!KeyHeld()) {
+        held = 0;
+        return 0;
+    }
+    return ++held > (SimpleSpells_UsesR3() &&
+                             (PortMenu_GamepadButtons() & COMBO_PAD) == COMBO_PAD
+                         ? HOLD_R3
+                         : 0);
 }
 
 // Called from ReadPads with the buttons of pad 1, after the port menu. The
@@ -774,7 +789,7 @@ int Rewind_OnFrame(void) {
         if (s_nkeys) {
             TestRecord();
         }
-    } else if (s_nkeys && KeyHeld()) {
+    } else if (StartHeld() && s_nkeys) {
         s_from = s_frame;
         if (Seek()) {
             s_wasPaused = Psyz_AudioIsPaused();

@@ -1541,6 +1541,11 @@ static s32 MenuDrawButton(MenuContext* ctx, s32 b, s32 x, s32 y) {
 #ifdef PLATFORM_PSYZ
 // port: button b in the stock letters ("L2" is two cells); returns the width
 static s32 MenuDrawStockButton(MenuContext* ctx, s32 b, s32 x, s32 y) {
+    if (b == BUTTON_MARK_R3) { // g_ChButtons has the game's eight only
+        MenuDrawChar(CH('R'), x, y, ctx);
+        MenuDrawChar(CH('3'), x + 8, y, ctx);
+        return 16;
+    }
     MenuDrawChar(g_ChButtons[b], x, y, ctx);
     if (b < 4) {
         return 8;

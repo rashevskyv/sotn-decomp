@@ -106,18 +106,23 @@ Hold the **Pocket** button (the left shoulder button by default) and press one m
 | Alucard | right hand attack | L + Y | Summon Spirit | learned |
 | Alucard | wolf | L + X | Tetra Spirit | learned |
 | Alucard | bat | L + A | Hellfire | learned |
-| Alucard | jump | L + B | Sword Brothers | Sword familiar |
+| Alucard | jump | L + B | High Jump | Gravity Boots |
+| Alucard | R3 | L + R3 | Sword Brothers | Sword familiar |
 | Alucard | backdash | L + ZL | Dark Metamorphosis | learned |
 | Alucard | left hand attack | L + ZR | Soul Steal | learned |
 | Alucard | mist | L + R | the Pocket item | |
 | Bat | right hand attack | L + Y | Wing Smash | |
 | Wolf | right hand attack | L + Y | Wolf Charge | Skill of Wolf |
 
+**High Jump** needs the Gravity Boots and the same MP as the command of the game. It works only from the ground.
+
+**R3** is a click of the right stick (key `2` on a keyboard). You can change it on the **Controls** page of the port menu. A single Joy-Con and the touch buttons have no R3: use the Sword Brothers command of the game there. Left shoulder + R3 is also the rewind (`rewind`). While the Sword familiar is out, a short press casts Sword Brothers. Hold both for half a second to rewind.
+
 **The button settings screen.** Up and down choose a row. Press a game button (a face button, L, R, ZL or ZR) to give it to the action of that row. The action that had this button becomes empty. On the **Easy spells** row, the press chooses the action that has this button. The bottom button (B on the Switch) also picks its button after a short press. Hold it for 1 second to leave. The screen does not close while an action has no button. Then hold the bottom button for 3 seconds to leave and keep the old buttons. Start closes the pause menu under the same rule.
 
 **Another button.** The button settings of the game (Start menu, **System**, **Button settings**) have the row **Easy spells**: the button that you hold (`easy_spells_button`, default `pocket`). The choice names an action, so it follows your button settings.
 
-- A combo that uses the chosen button takes the **Pocket** button instead. Example: with **jump** chosen, jump + Pocket casts Sword Brothers. With **mist** chosen, mist + Pocket uses the item.
+- A combo that uses the chosen button takes the **Pocket** button instead. Example: with **jump** chosen, jump + Pocket is High Jump. With **mist** chosen, mist + Pocket uses the item.
 - A chosen button other than Pocket does its own action when you release it. It does not if, during the hold, you pressed another combo button (even when no spell or item followed), took a hit or left the room. A chosen jump is then a short hop, and a chosen hand button cannot hold a shield up.
 - With another button chosen, Pocket alone does nothing.
 - With **Easy spells** off, the Pocket button alone uses the item, and so does Pocket + mist.

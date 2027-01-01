@@ -219,7 +219,9 @@ static u32 ModFingerprint(void) {
     // the Pocket button and spell inputs. Off with the Pocket on counts too:
     // the item is used on release, unlike in older recordings
     if (g_EasySpells || g_QuickEnabled) {
-        hash = (hash ^ (0x455400u + g_EasySpells)) * 16777619u;
+        // 0x4559: held + jump is High Jump and R3 is Sword Brothers
+        hash = (hash ^ ((g_EasySpells ? 0x455900u : 0x455400u) + g_EasySpells)) *
+               16777619u;
     }
     if (g_EasySpells && g_EasyButton != 7) {
         hash = (hash ^ (0x454200u + g_EasyButton)) * 16777619u;
