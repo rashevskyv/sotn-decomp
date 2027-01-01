@@ -99,7 +99,7 @@ These tracks have no minimum length. The last column is the ID for `loops.txt`.
 | File | Track | Where it plays | `loops.txt` ID |
 |---|---|---|---|
 | `SD23` | Guardian | Music Hall only | — |
-| `SD24` | Master Librarian | Long Library, when Alucard arrives with the Library card | `545` |
+| `SD24` | Master Librarian | Long Library, Alucard at the librarian (on foot or by Library Card). Without the file: the PS1 tune | `545` |
 | `SD25` | Vampire Killer remix 1 | Underground Garden | `539` |
 | `SD26` | Chaconne c-moll A | Cursed Prison (takes turns with `SD27`) | `53D` |
 | `SD27` | Chaconne c-moll B | Cursed Prison (takes turns with `SD26`) | `541` |

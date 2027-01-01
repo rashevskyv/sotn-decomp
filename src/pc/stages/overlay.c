@@ -113,8 +113,7 @@ bool LoadStageOverlay(const char* name, Overlay* o) {
     g_PcStageNativeLayer = NULL;
     g_WideBandTop = g_WideBandBottom = 0; // a Saturn module sets its band
     g_StageMusicId = 0;                   // and its music
-    Music_SaturnStageEntry(
-        !strcmp(name, "stage16"), !strcmp(name, "lib"), D_80097C98 == 6);
+    Music_SaturnStageEntry(!strcmp(name, "stage16"));
     g_StageModule[0] = '\0';
     if (!LoadOverlay(&CurrentStageOverlay, module, o)) {
         return false;

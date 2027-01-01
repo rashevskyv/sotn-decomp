@@ -20,7 +20,7 @@ Without them the game plays PS1 stand-in sounds, PS1 music in gameplay, and PS1 
 
 | File | What |
 |---|---|
-| `data/SATURN/music/SD23.ogg` – `SD2D.ogg` | 11 Ogg Vorbis tracks (`vorbis_rs` / aoTuV) for Music Hall and gameplay: Underground Garden (`SD25`), Hell Garden (`SD29`), Cursed Prison A & B (`SD26`, `SD27`), Soul Prison & Saturn Maria entrance (`SD2C`), Skeleton Leader (`SD2B`), Richter entrance (`SD2A`), Master Librarian via Library Card (`SD24`), and Music Hall tracks (`SD23`, `SD28`, `SD2D`) |
+| `data/SATURN/music/SD23.ogg` – `SD2D.ogg` | 11 Ogg Vorbis tracks (`vorbis_rs` / aoTuV) for Music Hall and gameplay: Underground Garden (`SD25`), Hell Garden (`SD29`), Cursed Prison A & B (`SD26`, `SD27`), Soul Prison & Saturn Maria entrance (`SD2C`), Skeleton Leader (`SD2B`), Richter entrance (`SD2A`), Alucard's Master Librarian (`SD24`), and Music Hall tracks (`SD23`, `SD28`, `SD2D`) |
 | `data/ST/STAGE15/sfx/<id>.wav` | 16 Garden sounds (`8F7.wav` ... `913.wav`) |
 | `data/ST/STAGE16/sfx/<id>.wav` | 5 Prison sounds (`8FE.wav` ... `903.wav`) |
 | `data/SATURN/sfx/<id>.wav` | Saturn Maria's sound effects (`SD_MARI.CRT`) and horse ride clips (`5DB.wav`, `5DC.wav`) |

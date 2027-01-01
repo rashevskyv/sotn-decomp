@@ -10,6 +10,9 @@
 #include "../pc/sfx_rumble.h"
 #include "../pc/room_music.h"
 #include <lba.h>
+#ifdef PLATFORM_PSYZ
+#include <math.h> // the librarian tune's pitch bends
+#endif
 #include <stdio.h> // [xa] log lines: XA music start and loop seek
 #include <string.h>
 #endif
@@ -1051,19 +1054,40 @@ void EnableCdReverb(s8 arg0) {
 #ifdef PLATFORM_PSYZ
 // PsyZ has no SEQ sequencer. For the DAI chime and the librarian's tune, play
 // the note events of SEQ_DAI.SEQ and SEQ_LIB.SEQ on VAB 0, as libsnd does.
-// ponytail: only what these two files use. The pitch bends of the librarian's
-// tune (short grace slides) are not played, and its NRPN loop never ends.
+// ponytail: only what these two files use. The NRPN loop of the librarian's tune
+// never ends.
 static const u8 s_ChimeHeader[] = {
     'p', 'Q', 'E', 'S', 0, 0, 0, 1, 1, 0xE0}; // 480 ticks per quarter
 #define SEQ_DATA_POS 15 // after the header's tempo and rhythm
 // not static: src/pc/rewind.c names these
 u8 s_ChimeData[SEQ_LIB_SEQ_LEN]; // the longer of the two
 u16 s_ChimeNotes[24];  // channel << 8 | note + 1, of each voice it owns
-u8 s_ChimeChan[16][3]; // program, volume, pan
+u8 s_ChimeChan[16][4]; // program, volume, pan, pitch bend (MSB, 64: none)
+// of each voice it owns: unbent pitch, pitch written, pbmin << 8 | pbmax
+u16 s_ChimeVoice[24][3];
 u16 s_ChimeLen, s_ChimeLoop, s_ChimePos;
 u8 s_ChimeStatus;
 u32 s_ChimeTempo; // microseconds per quarter
 u64 s_ChimeTime, s_ChimeDue;
+
+// libsnd's voice registers, which SsSeqCalledTbyT writes to the SPU. psyz has
+// no SsUtPitchBend, so write the pitch here as libsnd's SpuVmPBVoice does
+extern u16 _svm_sreg_buf[][8]; // [2]: pitch
+extern char _svm_sreg_dirty[];
+
+static void ChimeBend(int voice) {
+    u16* v = s_ChimeVoice[voice];
+    if (_svm_sreg_buf[voice][2] != v[1]) {
+        return; // another sound took the voice
+    }
+    const int bend = s_ChimeChan[s_ChimeNotes[voice] >> 8][3] - 64;
+    // the range of the tone in semitones, up and down
+    const float semitones =
+        bend > 0 ? bend * (v[2] & 0xFF) / 63.f : bend * (v[2] >> 8) / 64.f;
+    const int pitch = (int)(v[0] * powf(2, semitones / 12) + 0.5f);
+    v[1] = _svm_sreg_buf[voice][2] = pitch < 0x3FFF ? pitch : 0x3FFF;
+    _svm_sreg_dirty[voice] |= 4;
+}
 
 static void ChimeKeyOff(int key) {
     for (int voice = 0; voice < LEN(s_ChimeNotes); voice++) {
@@ -1107,6 +1131,7 @@ static bool ChimeStart(bool library) {
         s_ChimeChan[ch][0] = 0;
         s_ChimeChan[ch][1] = 127;
         s_ChimeChan[ch][2] = 64;
+        s_ChimeChan[ch][3] = 64;
     }
     s_ChimeLen = len;
     s_ChimeLoop = 0;
@@ -1140,6 +1165,10 @@ static void ChimeKeyOn(int ch, int note, int velocity) {
         int voice = SsUtKeyOn(vab, chan[0], i, note, 0, voll, volr);
         if (voice >= 0 && voice < LEN(s_ChimeNotes)) {
             s_ChimeNotes[voice] = ch << 8 | (note + 1);
+            s_ChimeVoice[voice][0] = s_ChimeVoice[voice][1] =
+                _svm_sreg_buf[voice][2];
+            s_ChimeVoice[voice][2] = tone.pbmin << 8 | tone.pbmax;
+            ChimeBend(voice);
         }
     }
 }
@@ -1185,7 +1214,13 @@ static bool ChimeUpdate(void) {
                 s_ChimePos = s_ChimeLoop;
             }
             break;
-        case 0xE0: // pitch bend
+        case 0xE0: // pitch bend: the MSB only, as libsnd
+            s_ChimeChan[ch][3] = b;
+            for (int voice = 0; voice < LEN(s_ChimeNotes); voice++) {
+                if (s_ChimeNotes[voice] && s_ChimeNotes[voice] >> 8 == ch) {
+                    ChimeBend(voice);
+                }
+            }
             break;
         case 0xFF:
             if (a == 0x51 && s_ChimePos + 2 <= s_ChimeLen) { // tempo
@@ -1253,9 +1288,8 @@ void PlaySeq(s16 arg0) {
         if (g_PlayingXaBgmId && D_80139014 != 2) {
             AddCdSoundCommand(CD_SOUND_COMMAND_FADE_OUT_2);
         }
-        // the Saturn theme is for the Library card only, else the PS1 tune
-        if (g_PlayableCharacter == PLAYER_ALUCARD &&
-            Music_LibraryCardArrival() && Music_StartLibrarian()) {
+        // Alucard hears the Saturn theme, else (no file) the PS1 tune
+        if (g_PlayableCharacter == PLAYER_ALUCARD && Music_StartLibrarian()) {
             return;
         }
     }
