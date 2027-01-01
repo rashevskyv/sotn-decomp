@@ -34,7 +34,7 @@ Data Maker також завантажує HD-картинки й малює к�
 | Вимоги для Switch | Nintendo Switch 1 (`libnx`, Atmosphère + hbmenu) або Nintendo Switch 2 (`libounce`), а також SD-карта. |
 
 Збірка з вихідного коду (`build.py`) читає файли `.cue`/`.bin` та `.iso`. **Data Maker** приймає набагато більше
-форматів і архівів: див. [docs/DATAMAKER.uk.md](docs/DATAMAKER.uk.md). Ігрових даних тут немає; образи дисків ви надаєте самі.
+форматів і архівів: див. [docs/DATAMAKER.uk.md](docs/DATAMAKER.uk.md). Образів дисків і теки `data/` тут немає; образи дисків ви надаєте самі.
 
 ## 2. Отримання коду й додавання образів
 
