@@ -108,10 +108,12 @@ static bool SpellStep(void) {
     return false;
 }
 
-// Summon Spirit ends in a crouch pose: not in a jump or a fall
+// Summon Spirit ends in a crouch pose: not in a jump or a fall. The ground flag
+// catches the frame he leaves a floor, before the step turns into a fall.
 static bool AirRefused(int spell) {
     return spell == SPELL_SUMMON_SPIRIT &&
-           (PLAYER.step == Player_Jump || PLAYER.step == Player_Fall);
+           (PLAYER.step == Player_Jump || PLAYER.step == Player_Fall ||
+            !(g_Player.vram_flag & TOUCHING_GROUND));
 }
 
 // what CastSpell() and SimpleSpells_Cast() would refuse, with the reason

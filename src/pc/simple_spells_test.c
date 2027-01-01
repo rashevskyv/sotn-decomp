@@ -81,7 +81,7 @@ static void Reset(int mode) {
     PLAYER.step = Player_Stand;
     PLAYER.hitParams = 0;
     PLAYER.step_s = 0;
-    g_Player.vram_flag = 0;
+    g_Player.vram_flag = TOUCHING_GROUND;
     g_Player.unk46 = 0;
     g_Player.unk44 = 0;
     g_Status.mp = 100;
@@ -146,6 +146,23 @@ static void Air(void) {
     g_Status.spellsLearnt = 0xFF;
     assert(SimpleSpells_Ask(ASK_CAST, SPELL_SUMMON_SPIRIT) == CAST_OK);
     PLAYER.step = Player_Jump;
+    Frame(0);
+    assert(!s_casts && g_Status.mp == 100);
+
+    // he leaves a floor: still Stand for one frame, but no ground under him
+    Reset(EASY_SPELLS_ALL);
+    g_Player.vram_flag = 0;
+    Frame(L), Frame(L | PAD_SQUARE);
+    assert(!s_casts && !s_swings && g_Status.mp == 100);
+    g_Status.spellsLearnt = 0xFF;
+    assert(SimpleSpells_Castable(SPELL_SUMMON_SPIRIT) == CAST_NOT_NOW);
+    assert(SimpleSpells_Castable(SPELL_HELLFIRE) == CAST_OK);
+
+    // the same after a tap on the ground
+    Reset(EASY_SPELLS_ALL);
+    g_Status.spellsLearnt = 0xFF;
+    assert(SimpleSpells_Ask(ASK_CAST, SPELL_SUMMON_SPIRIT) == CAST_OK);
+    g_Player.vram_flag = 0;
     Frame(0);
     assert(!s_casts && g_Status.mp == 100);
 
