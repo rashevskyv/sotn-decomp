@@ -24,7 +24,8 @@
 #undef SATURN_STAGE_GDN
 #endif
 
-static SpriteParts* s_SpriteBanks[0x14];
+// DRA writes the weapons' banks 16-19 and the familiar's 20 into this table
+static SpriteParts* s_SpriteBanks[0x18];
 #if defined(SATURN_STAGE_GDN) && defined(SATURN_STAGE_WARP)
 // the sixth warp room: the PS1 Warp Room framework (src/st/wrp) with no
 // Saturn enemies and no sprite banks (the pad is untextured primitives)
