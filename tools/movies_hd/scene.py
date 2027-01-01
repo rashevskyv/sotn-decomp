@@ -67,6 +67,7 @@ def idle():
 def step_aside():
     """a render and a game together make the graphics driver restart, and both die: wait until the game is closed.
     A game that stays open for 40 minutes while nobody is at the computer was forgotten: go on. tmp/pause (fresh) = a hidden game test runs"""
+    if not WIN: return      # the check of running games uses Windows tools
     forgotten = os.path.join(HERE, "tmp", "forgotten"); pause = os.path.join(HERE, "tmp", "pause")
     def busy():
         if os.path.exists(pause) and time.time() - os.path.getmtime(pause) < 3600: return "pause", "pause"

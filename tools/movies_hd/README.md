@@ -50,6 +50,18 @@ python edit.py OPN frames/final out/OPN_new.mp4
 python grade.py OPN                             # game_hd/OPN_HD.mp4
 ```
 
+The Konami intro (1280x720, second take). It needs `konami/shapes.json` and `snd/LOGO.wav`, both from your own disc:
+
+```bash
+export BURSTSET=2
+python burst_sim.py                             # cache/burst2: the soil and the stones
+bash py.sh burst_dust.py                        # the dust
+T=$(python -c 'print(",".join(f"{n / 24:.5f}" for n in range(136)))' | tr -d '\r')
+FINAL=1 bash r.sh burst "$T" "frames/burst2_720/{n}.png" --skip --res 1280x720 --spp 96 --noise .05 --blur
+python burst2_card.py frames/burst2_720 konami2_720.mp4
+ffmpeg -i konami2_720.mp4 -an -c:v copy game_hd/LOGO_HD.mp4      # the game keeps the sound of its own movie
+```
+
 `SOTN_VDB` puts the volume files on a faster drive. The file `tmp/hold` stops the render scripts.
 
 ## Files
