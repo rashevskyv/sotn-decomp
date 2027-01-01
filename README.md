@@ -65,7 +65,7 @@ Without the optional discs, the game plays without that content.
 | Improvements | **Dialogue skip** | Start skips a scene. |
 | Improvements | **Prologue speed** | Hold the action button to speed up the prologue text. |
 | Improvements | **Skip CD rooms** | No CD loading corridors. |
-| Improvements | **Easy spells: Learned** | The Pocket button and one more button cast a spell. See [Easy spells](#easy-spells). |
+| Improvements | **Easy spells: Learned** | A held button (Pocket) and one more button cast a spell. See [Easy spells](#easy-spells). |
 | Display | **HD textures** | HD pictures. Acts at the next start. |
 | Display | **HUD: Improved** | **Classic** is the PS1 HUD, without the Pocket icon. |
 | Display | **Portraits: Auto** | HD portraits. **Original** shows the PS1 ones. |
@@ -100,18 +100,26 @@ Without the optional discs, the game plays without that content.
 
 Hold the **Pocket** button (the left shoulder button by default) and press one more button. The names are the actions, so your button settings apply. Alucard can also cast in a jump, a double jump or a fall.
 
-| Form | Pocket + | Spell | Needs |
-|---|---|---|---|
-| Alucard | bat | Dark Metamorphosis | learned |
-| Alucard | wolf | Hellfire | learned |
-| Alucard | jump | Summon Spirit | learned |
-| Alucard | mist | Tetra Spirit | learned |
-| Alucard | left hand attack | Soul Steal | learned |
-| Alucard | backdash | Sword Brothers | Sword familiar |
-| Bat | right hand attack | Wing Smash | |
-| Wolf | right hand attack | Wolf Charge | Skill of Wolf |
+| Form | Held + | Default on a Switch | Result | Needs |
+|---|---|---|---|---|
+| Alucard | right hand attack | L + Y | Summon Spirit | learned |
+| Alucard | wolf | L + X | Tetra Spirit | learned |
+| Alucard | bat | L + A | Hellfire | learned |
+| Alucard | jump | L + B | Sword Brothers | Sword familiar |
+| Alucard | backdash | L + ZL | Dark Metamorphosis | learned |
+| Alucard | left hand attack | L + ZR | Soul Steal | learned |
+| Alucard | mist | L + R | the Pocket item | |
+| Bat | right hand attack | L + Y | Wing Smash | |
+| Wolf | right hand attack | L + Y | Wolf Charge | Skill of Wolf |
 
-Richter and PSP Maria: hold the backdash trigger and press attack (Blade Dash) or jump (High Jump).
+**Another button.** The button settings of the game (Start menu, **System**, **Button set−up**) have the row **Easy spells**: the button that you hold (`easy_spells_button`, default `pocket`). The choice names an action, so it follows your button settings.
+
+- A combo that uses the chosen button takes the **Pocket** button instead. Example: with **jump** chosen, jump + Pocket casts Sword Brothers. With **mist** chosen, mist + Pocket uses the item.
+- A chosen button other than Pocket does its own action when you release it, and only if you cast nothing and used no item. A chosen jump is then a short hop.
+- With another button chosen, Pocket alone does nothing.
+- With **Easy spells** off, the Pocket button alone uses the item, and so does Pocket + mist.
+
+Richter and PSP Maria: hold the backdash trigger and press attack (Blade Dash) or jump (High Jump). The chosen button does not change this.
 
 Set **Easy spells** to **Off**, **Learned** (default) or **All** (every spell from the start). MP cost and damage do not change.
 

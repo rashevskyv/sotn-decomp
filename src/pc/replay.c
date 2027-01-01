@@ -219,7 +219,10 @@ static u32 ModFingerprint(void) {
     // the Pocket button and spell inputs. Off with the Pocket on counts too:
     // the item is used on release, unlike in older recordings
     if (g_EasySpells || g_QuickEnabled) {
-        hash = (hash ^ (0x455300u + g_EasySpells)) * 16777619u;
+        hash = (hash ^ (0x455400u + g_EasySpells)) * 16777619u;
+    }
+    if (g_EasySpells && g_EasyButton != 7) {
+        hash = (hash ^ (0x454200u + g_EasyButton)) * 16777619u;
     }
     if (g_Cheat.stat[STAT_LCK]) {
         hash = (hash ^ 0x4C434Bu) * 16777619u;

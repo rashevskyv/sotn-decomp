@@ -60,6 +60,8 @@ PERFORM(PerformSummonSpirit)
 PERFORM(PerformTetraSpirit)
 PERFORM(PerformSwordBrothers)
 
+#define M PAD_L1 // mist: with the held button, the Pocket item
+
 // one frame with these buttons down
 static void Frame(u16 buttons) {
     g_Timer++;
@@ -74,6 +76,7 @@ static void Frame(u16 buttons) {
 
 static void Reset(int mode) {
     g_EasySpells = mode;
+    g_EasyButton = 7; // Pocket
     memset(&g_Simple, 0, sizeof(g_Simple));
     PLAYER.step = Player_Stand;
     PLAYER.hitParams = 0;
@@ -103,8 +106,8 @@ static int Hunter(u16 buttons, bool jumpOk) {
 
 // casting in a jump or a fall, and what comes after the spell
 static void Air(void) {
-    static const u16 press[] = {PAD_R1, PAD_CROSS,  PAD_R2,
-                                PAD_L1, PAD_CIRCLE, PAD_TRIANGLE};
+    static const u16 press[] = {PAD_TRIANGLE, PAD_SQUARE, PAD_R1,
+                                PAD_R2,       PAD_CIRCLE, PAD_CROSS};
     static const int air[] = {Player_Jump, Player_Fall};
 
     g_Servant = FAM_ACTIVE_SWORD;
@@ -166,6 +169,127 @@ static void Air(void) {
         assert(s_falls == end[i].falls);
         assert(g_Player.unk44 == (end[i].falls ? end[i].used
                                                : 0x10 | end[i].used));
+    }
+}
+
+// a ground cast clears the flag of a used double jump
+static void Ground(void) {
+    PLAYER.step = Player_SpellHellfire;
+    g_Player.prev_step = Player_SpellHellfire;
+    g_Player.vram_flag = TOUCHING_GROUND;
+    g_Player.unk44 = 0x11;
+    SimpleSpells_AirExit();
+    assert(g_Player.unk44 == 0x10);
+    g_Player.vram_flag = 0;
+    g_Player.unk44 = 0x11;
+    SimpleSpells_AirExit();
+    assert(g_Player.unk44 == 0x11);
+}
+
+// every choice of the held button: six spells and the item on seven other
+// buttons; a combo that had the held button takes Pocket
+static void Choice(void) {
+    static const u16 bit[] = {PAD_SQUARE, PAD_CIRCLE, PAD_CROSS, PAD_TRIANGLE,
+                              PAD_R2,     PAD_L1,     PAD_R1,    PAD_L2};
+    static const int spell[] = {SPELL_SUMMON_SPIRIT, SPELL_SOUL_STEAL,
+                                SPELL_SWORD_BROTHERS,
+                                SPELL_DARK_METAMORPHOSIS, SPELL_TETRA_SPIRIT,
+                                -1 /* the item */, SPELL_HELLFIRE};
+
+    g_Servant = FAM_ACTIVE_SWORD;
+    for (int i = 0; i < 8; i++) {
+        g_Settings.buttonConfig[i] = i;
+    }
+    for (int c = 0; c < 8; c++) {
+        const u16 held = bit[c];
+        int used = 0;
+
+        for (int a = 0; a < 7; a++) {
+            const u16 press = a == c ? PAD_L2 : bit[a];
+            u8 mark[2];
+
+            Reset(EASY_SPELLS_ALL);
+            g_EasyButton = c;
+            if (spell[a] < 0) {
+                SimpleSpells_ItemMarks(mark);
+            } else {
+                SimpleSpells_Marks(spell[a], mark);
+            }
+            assert(mark[0] == c && bit[mark[1]] == press && mark[1] != c);
+            used |= 1 << mark[1];
+            Frame(held), Frame(held | press), Frame(held | press);
+            if (c != 7) { // its own action waits
+                assert(!(g_Player.padPressed & held));
+            }
+            if (spell[a] < 0) {
+                assert(s_items == 1 && !s_casts);
+            } else {
+                assert(!s_items && s_casts == 1 &&
+                       g_Status.spellsLearnt == 1 << spell[a]);
+            }
+            Frame(0); // a used hold gives nothing on release
+            assert(!(g_Player.padTapped & held));
+            assert(s_items == (spell[a] < 0));
+        }
+        int n = 0;
+        for (int b = 0; b < 8; b++) {
+            n += (used >> b) & 1;
+        }
+        assert(n == 7);
+
+        // alone: one frame of the button on release; Pocket does nothing
+        Reset(EASY_SPELLS_ALL);
+        g_EasyButton = c;
+        Frame(held);
+        assert(c == 7 || !(g_Player.padPressed & held));
+        Frame(held);
+        assert(!(g_Player.padTapped & held));
+        Frame(0);
+        assert(!(g_Player.padTapped & held) == (c == 7));
+        Frame(0);
+        assert(!(g_Player.padPressed & held) && !s_items && !s_casts);
+
+        // a hit ends the hold: nothing on release
+        Reset(EASY_SPELLS_ALL);
+        g_EasyButton = c;
+        Frame(held), PLAYER.step = Player_Hit, Frame(held);
+        PLAYER.step = Player_Stand;
+        Frame(0);
+        assert(!(g_Player.padTapped & held) && !s_items);
+
+        // a tap on the second screen, and the wolf and bat forms
+        Reset(EASY_SPELLS_ALL);
+        g_EasyButton = c;
+        g_Status.spellsLearnt = 0xFF;
+        g_StageId = STAGE_NO3;
+        assert(SimpleSpells_Ask(ASK_CAST, SPELL_SUMMON_SPIRIT) == CAST_OK);
+        Frame(0);
+        assert(s_casts == 1);
+        const u16 attack = c == 0 ? PAD_L2 : PAD_SQUARE;
+        Reset(EASY_SPELLS_ALL);
+        g_EasyButton = c;
+        g_SpellDefs[SPELL_WOLF_CHARGE].mpUsage = 10;
+        PLAYER.step = Player_MorphWolf;
+        PLAYER.step_s = 1;
+        g_Player.vram_flag = TOUCHING_GROUND;
+        Frame(held), Frame(held | attack);
+        assert(s_swings == 1 && !s_items);
+        Reset(EASY_SPELLS_ALL);
+        g_EasyButton = c;
+        g_WingSmashButtonCounter = 0;
+        PLAYER.step = Player_MorphBat;
+        Frame(held), Frame(held | attack);
+        assert(g_WingSmashButtonCounter == 7 && !s_items);
+
+        // easy spells off: Pocket whatever the choice
+        Reset(EASY_SPELLS_OFF);
+        g_EasyButton = c;
+        Frame(L), Frame(0);
+        assert(s_items == 1);
+        Reset(EASY_SPELLS_OFF);
+        g_EasyButton = c;
+        Frame(L), Frame(L | M), Frame(L), Frame(0);
+        assert(s_items == 1 && !(g_Player.padPressed & M));
     }
 }
 
@@ -275,14 +399,14 @@ static void Taps(void) {
 }
 
 int main(void) {
-    // setting on: Pocket alone does nothing; with attack one item per press
+    // setting on: Pocket alone does nothing; with mist one item per press
     Reset(EASY_SPELLS_LEARNED);
     Frame(L), Frame(L), Frame(0);
     assert(!s_items);
-    Frame(L), Frame(L | PAD_SQUARE), Frame(L | PAD_SQUARE);
-    assert(s_items == 1 && !s_swings);
-    Frame(PAD_SQUARE); // Pocket let go first: the held attack does not swing
-    assert(s_items == 1 && !s_swings);
+    Frame(L), Frame(L | M), Frame(L | M);
+    assert(s_items == 1 && !s_casts);
+    Frame(M); // Pocket let go first: the held mist stays hidden
+    assert(s_items == 1 && !s_casts);
 
     // setting off: press nothing, release one item
     Reset(EASY_SPELLS_OFF);
@@ -290,11 +414,11 @@ int main(void) {
     assert(!s_items);
     Frame(0), Frame(0);
     assert(s_items == 1);
-    // Pocket + attack, then release: one in total; two presses, two
+    // Pocket + mist, then release: one in total; two presses, two
     Reset(EASY_SPELLS_OFF);
-    Frame(L), Frame(L | PAD_SQUARE), Frame(L), Frame(0);
-    assert(s_items == 1 && !s_swings);
-    Frame(L), Frame(L | PAD_SQUARE), Frame(L), Frame(L | PAD_SQUARE), Frame(0);
+    Frame(L), Frame(L | M), Frame(L), Frame(0);
+    assert(s_items == 1 && !s_casts);
+    Frame(L), Frame(L | M), Frame(L), Frame(L | M), Frame(0);
     assert(s_items == 3);
 
     // a hit, a menu and a rewind end the hold: no item on release
@@ -307,18 +431,18 @@ int main(void) {
     Frame(L), SimpleSpells_Cancel(), Frame(L), Frame(0);
     assert(!s_items);
     Frame(L), PLAYER.step = Player_Hit, Frame(L), PLAYER.step = Player_Stand;
-    Frame(L | PAD_SQUARE), Frame(0);
-    assert(s_items == 1 && !s_swings);
+    Frame(L | M), Frame(0);
+    assert(s_items == 1 && !s_casts);
 
     // "learned" blocks an unlearned spell, "all" casts it and learns it
     Reset(EASY_SPELLS_LEARNED);
-    Frame(L), Frame(L | PAD_R2);
-    assert(!s_casts && g_Status.mp == 100 && !(g_Player.padTapped & PAD_R2));
+    Frame(L), Frame(L | PAD_R1);
+    assert(!s_casts && g_Status.mp == 100 && !(g_Player.padTapped & PAD_R1));
     Reset(EASY_SPELLS_ALL);
-    Frame(L), Frame(L | PAD_R2), Frame(L | PAD_R2);
+    Frame(L), Frame(L | PAD_R1), Frame(L | PAD_R1);
     assert(s_casts == 1 && s_performed == 1 && g_Status.mp == 80);
     assert(g_Status.spellsLearnt & (1 << SPELL_HELLFIRE));
-    Frame(PAD_R2), Frame(0); // no late action
+    Frame(PAD_R1), Frame(0); // no late action
     assert(s_casts == 1 && !s_items);
 
     // low MP: nothing happens, and the button stays hidden
@@ -403,6 +527,8 @@ int main(void) {
     Taps();
     Air();
     List();
+    Ground();
+    Choice();
     puts("ok");
     return 0;
 }

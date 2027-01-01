@@ -7,6 +7,7 @@
 enum { EASY_SPELLS_OFF, EASY_SPELLS_LEARNED, EASY_SPELLS_ALL };
 
 extern int g_EasySpells;
+extern int g_EasyButton; // the held button: 0..7 as g_Settings.buttonConfig
 
 // Not settings: what the input filter keeps between frames. src/pc/rewind.c
 // puts it back with the game.
@@ -16,7 +17,7 @@ typedef struct {
     u16 prev;   // the buttons really down on that frame
     u16 hidden; // buttons the game does not see until they are let go
     u16 cast;   // second buttons pressed on this frame
-    u8 armed;   // the release of the Pocket button uses the item
+    u8 armed;   // the release of the held button does its item or own action
     u8 item;    // use the Pocket item on this frame
     // a tap on the second screen, done by the next frame
     u32 ask_frame; // g_Timer of the tap
@@ -59,6 +60,8 @@ int SimpleSpells_Ask(int kind, int id);
 // The short combos, for the Magic page, the settings list and the panels:
 // two button marks (the order of g_ChButtons) under the live button config.
 void SimpleSpells_Marks(SpellIds spell, u8 marks[2]); // Alucard
+// the held button and the one that uses the Pocket item with it
+void SimpleSpells_ItemMarks(u8 marks[2]);
 // Richter and PSP Maria, move as SimpleSpells_Move. false: no free trigger
 bool SimpleSpells_HunterMarks(int move, u8 marks[2]);
 

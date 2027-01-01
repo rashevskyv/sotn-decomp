@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Easy spells: the Pocket button held and a second button casts a spell. The
-// Pocket button alone uses the Pocket item, on release, with the setting off
-// only; Pocket + right hand attack uses it in every mode.
+// Easy spells: a held button (easy_spells_button, default Pocket) and a second
+// button cast a spell; held + mist uses the Pocket item. A combo whose second
+// button is the held one takes the Pocket button instead. A held button other
+// than Pocket does its own action on release, if no combo used the hold. With
+// the setting off the held button is Pocket: alone it uses the item, on
+// release, and Pocket + mist does too.
 // All bits of g_Player.pad* are logical (D_800ACE00): SQUARE right hand,
 // CIRCLE left hand, CROSS jump, TRIANGLE backdash, R2 wolf, L1 mist, R1 bat,
 // L2 Pocket.
@@ -24,12 +27,28 @@ void PerformSwordBrothers(void);
 void func_8010E7AC(void); // src/dra/6E42C.c: fall
 
 int g_EasySpells = INI_DEFAULT_easy_spells;
+int g_EasyButton = INI_DEFAULT_easy_spells_button; // index of actions[]
 SimpleSpells g_Simple;
+
+// the logical bits in the order of g_Settings.buttonConfig (D_800ACE00)
+static const u16 actions[] = {PAD_SQUARE, PAD_CIRCLE, PAD_CROSS, PAD_TRIANGLE,
+                              PAD_R2,     PAD_L1,     PAD_R1,    PAD_L2};
+#define ALL_ACTIONS                                                           \
+    (PAD_SQUARE | PAD_CIRCLE | PAD_CROSS | PAD_TRIANGLE | PAD_R2 | PAD_L1 |   \
+     PAD_R1 | PAD_L2)
+#define ITEM_BUTTON PAD_L1
 
 // the second button of each spell, by SpellIds. Wolf Charge and Wing Smash
 // (in the beast forms) take the right hand
-static const u16 second[] = {PAD_R1, PAD_CROSS,  PAD_R2,     PAD_L1,
-                             PAD_SQUARE, PAD_CIRCLE, PAD_SQUARE, PAD_TRIANGLE};
+static const u16 second[] = {PAD_TRIANGLE, PAD_SQUARE, PAD_R1,     PAD_R2,
+                             PAD_SQUARE,   PAD_CIRCLE, PAD_SQUARE, PAD_CROSS};
+
+static u16 Held(void) {
+    return g_EasySpells ? actions[g_EasyButton & 7] : PAD_L2;
+}
+
+// a second button as it is pressed: the held one cannot be, Pocket takes over
+static u16 Second(u16 button) { return button == Held() ? PAD_L2 : button; }
 
 // Takes the buttons of own that go down while mod is held away from the game,
 // until they are let go. Returns every new press of this frame.
@@ -168,7 +187,7 @@ static void Tapped(bool sim) {
     }
     if (kind == ASK_CAST) {
         if (SimpleSpells_Castable(id) == CAST_OK) {
-            g_Simple.cast = second[id];
+            g_Simple.cast = Second(second[id]);
             g_Simple.tap = 1;
         }
     } else if (CanAct()) {
@@ -183,27 +202,36 @@ static void Tapped(bool sim) {
 void SimpleSpells_Pad(bool sim) {
     bool beast =
         PLAYER.step == Player_MorphBat || PLAYER.step == Player_MorphWolf;
+    const u16 mod = Held();
+    // a held button other than Pocket has an action of its own: it waits for
+    // the release. Not while the game takes the controls away
+    const bool later =
+        mod != PAD_L2 && g_PauseAllowed && !g_CutsceneHasControl;
     u16 raw = g_Player.padPressed;
     u16 own = 0, tap, hit;
     u32 room = g_StageId | (u32)g_Tilemap.left << 8 | (u32)g_Tilemap.top << 16;
 
     if (g_EasySpells) {
-        own = beast ? PAD_SQUARE
-                    : PAD_SQUARE | PAD_CIRCLE | PAD_CROSS | PAD_TRIANGLE |
-                          PAD_R1 | PAD_R2 | PAD_L1;
+        own = beast ? Second(PAD_SQUARE) : ALL_ACTIONS & ~mod;
     } else if (g_QuickEnabled) {
-        own = beast ? 0 : PAD_SQUARE;
+        own = beast ? 0 : ITEM_BUTTON;
     }
-    tap = Filter(sim, PAD_L2, own, &hit);
+    tap = Filter(sim, mod, own, &hit);
     g_Simple.cast = hit;
-    g_Simple.item = !beast && (hit & PAD_SQUARE);
+    g_Simple.item = !beast && (hit & Second(ITEM_BUTTON));
+    if (later && (tap & mod)) { // Filter keeps it hidden until let go
+        g_Simple.hidden |= mod;
+        g_Player.padPressed &= ~mod;
+        g_Player.padTapped &= ~mod;
+    }
     Tapped(sim);
 
-    if (tap & PAD_L2) {
+    if (tap & mod) {
         g_Simple.armed = 1;
     }
-    // what ends the hold as a use of the item; L3, R3: rewind and the menus
-    if (g_EasySpells || (hit & PAD_SQUARE) || room != g_Simple.room ||
+    // what ends the hold as a use of the item, or as the button's own action;
+    // L3, R3: rewind and the menus
+    if ((g_EasySpells && !later) || hit || room != g_Simple.room ||
         (raw & (PAD_L3 | PAD_R3 | PAD_START | PAD_SELECT)) || PLAYER.hitParams ||
         PLAYER.step == Player_Hit || PLAYER.step == Player_Kill ||
         PLAYER.step == Player_KillWater || PLAYER.step == Player_StatusStone ||
@@ -212,9 +240,14 @@ void SimpleSpells_Pad(bool sim) {
         g_Simple.armed = 0;
     }
     g_Simple.room = room;
-    if (g_Simple.armed && !(raw & PAD_L2)) {
-        g_Simple.item = 1;
+    if (g_Simple.armed && !(raw & mod)) {
         g_Simple.armed = 0;
+        if (later) { // one frame of the button, now
+            g_Player.padPressed |= mod;
+            g_Player.padTapped |= mod;
+        } else {
+            g_Simple.item = 1;
+        }
     }
 }
 
@@ -243,7 +276,7 @@ void SimpleSpells_Cast(void) {
     }
     if (PLAYER.step == Player_MorphBat) {
         // the stock check of ControlBatForm does the rest on this frame
-        if ((hit & PAD_SQUARE) && PLAYER.step_s != 3) {
+        if ((hit & Second(PAD_SQUARE)) && PLAYER.step_s != 3) {
             g_WingSmashButtonCounter = 7;
             g_WingSmashButtonTimer = 2;
         }
@@ -253,7 +286,8 @@ void SimpleSpells_Cast(void) {
         // the quarter circle is done and the attack press goes back
         // on the ground in steps 1 to 3 only: elsewhere the press would
         // bite (func_8012CC30(1)) and cast nothing
-        if ((hit & PAD_SQUARE) && (g_Player.vram_flag & TOUCHING_GROUND) &&
+        if ((hit & Second(PAD_SQUARE)) &&
+            (g_Player.vram_flag & TOUCHING_GROUND) &&
             PLAYER.step_s >= 1 && PLAYER.step_s <= 3 &&
             IsRelicActive(RELIC_SKILL_OF_WOLF) &&
             g_Status.mp >= g_SpellDefs[SPELL_WOLF_CHARGE].mpUsage) {
@@ -267,7 +301,7 @@ void SimpleSpells_Cast(void) {
         return;
     }
     for (i = 0; i < LEN(spells); i++) {
-        if (!(hit & second[spells[i].spell])) {
+        if (!(hit & Second(second[spells[i].spell]))) {
             continue;
         }
         if ((spells[i].unk72 && g_Player.unk72) ||
@@ -295,6 +329,20 @@ void SimpleSpells_Cast(void) {
 void SimpleSpells_AirExit(void) {
     u16 used;
 
+    // a cast on the ground is no double jump: the flag of an old one must not
+    // stay for a floor that vanishes during the spell
+    switch (PLAYER.step) {
+    case Player_SpellDarkMetamorphosis:
+    case Player_SpellSummonSpirit:
+    case Player_SpellHellfire:
+    case Player_SpellTetraSpirit:
+    case Player_SpellSoulSteal:
+    case Player_SpellSwordBrothers:
+        if (g_Player.vram_flag & TOUCHING_GROUND) {
+            g_Player.unk44 &= ~1;
+        }
+        break;
+    }
     switch (g_Player.prev_step) {
     case Player_SpellDarkMetamorphosis:
     case Player_SpellSummonSpirit:
@@ -372,16 +420,23 @@ int SimpleSpells_Move(bool dashOk, bool jumpOk) {
     return 0;
 }
 
-void SimpleSpells_Marks(SpellIds spell, u8 marks[2]) {
-    // the logical bits in the order of g_Settings.buttonConfig (D_800ACE00)
-    static const u16 order[] = {PAD_SQUARE, PAD_CIRCLE, PAD_CROSS,
-                                PAD_TRIANGLE, PAD_R2, PAD_L1, PAD_R1};
+// the mark of a logical button under the live button config
+static u8 MarkOf(u16 button) {
     int i = 0;
-    while (i < LEN(order) - 1 && order[i] != second[spell]) {
+    while (i < LEN(actions) - 1 && actions[i] != button) {
         i++;
     }
-    marks[0] = g_Settings.buttonConfig[7]; // the Pocket button
-    marks[1] = g_Settings.buttonConfig[i];
+    return g_Settings.buttonConfig[i];
+}
+
+void SimpleSpells_Marks(SpellIds spell, u8 marks[2]) {
+    marks[0] = MarkOf(Held());
+    marks[1] = MarkOf(Second(second[spell]));
+}
+
+void SimpleSpells_ItemMarks(u8 marks[2]) {
+    marks[0] = MarkOf(Held());
+    marks[1] = MarkOf(Second(ITEM_BUTTON));
 }
 
 bool SimpleSpells_HunterMarks(int move, u8 marks[2]) {

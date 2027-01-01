@@ -57,7 +57,7 @@ qol	room_slide_time	Slide time, ms	< 800 >	The time of the room slide.
 qol	room_fog	Side fog	< On >	Narrow rooms: fog and dark at the sides.
 qol	room_light	Candle light	< On >	Candles light walls, dark between them.
 qol	room_stitch	Room stitch	< Off >	Adjacent rooms play as one wide room. A test.
-qol	easy_spells	Easy spells	< Learned >	Pocket button and one button cast a spell.
+qol	easy_spells	Easy spells	< Learned >	Held button and one more cast a spell.
 qol	bestiary	Bestiary	< Buy >	Bought from the librarian, at once, or never.
 qol	back	Back	-	Go back one page.
 cheats	cat_cheat_god	God mode	-	HP, MP, hearts and damage.
@@ -194,7 +194,7 @@ title_improvements	room_slide_time	Slide time, ms	< 800 >	The time of the room s
 title_improvements	room_fog	Side fog	< On >	Narrow rooms: fog and dark at the sides.
 title_improvements	room_light	Candle light	< On >	Candles light walls, dark between them.
 title_improvements	room_stitch	Room stitch	< Off >	Adjacent rooms play as one wide room. A test.
-title_improvements	easy_spells	Easy spells	< Learned >	Pocket button and one button cast a spell.
+title_improvements	easy_spells	Easy spells	< Learned >	Held button and one more cast a spell.
 title_improvements	bestiary	Bestiary	< Buy >	Bought from the librarian, at once, or never.
 title_improvements	back	Back	-	Go back one page.
 title_cheats	cat_title_cheat_god	God mode	-	HP, MP, hearts and damage.

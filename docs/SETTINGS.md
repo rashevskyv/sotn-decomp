@@ -24,8 +24,9 @@ The built-in `menu_default.json` overrides some defaults when no `sotn.ini` sets
 | `voice` | `ps1`, `jp`, `psp`. `jp` and `psp` need clips in `voice/` ([AUDIO_VOICES.md](AUDIO_VOICES.md)). A missing clip plays the PS1 voice. |
 | `music_source` | **Original** plays the disc music and the Saturn music. **Enhanced** plays your files from `music/` ([MUSIC.md](MUSIC.md)). **Alternative** also plays the Harmony of Despair arrangements from `music/hd/`; other tracks play as **Enhanced**. |
 | `maria_boss` | `psp` (default) plays the PSP Maria fight in the Castle Center for Alucard. `off` plays the PS1 scene. Read when the area loads. |
-| `quick_item` | The Pocket: a food, a medicine or the Library card, chosen on the Equip screen, is used with the Pocket button (the left shoulder button by default: L, LB or L1). With `easy_spells` on, hold it and press attack. With `easy_spells` 0, press and release it, or hold it and press attack. |
+| `quick_item` | The Pocket: a food, a medicine or the Library card, chosen on the Equip screen, is used with the Pocket button (the left shoulder button by default: L, LB or L1). With `easy_spells` on, hold the `easy_spells_button` and press mist. With `easy_spells` 0, press and release Pocket, or hold it and press mist. |
 | `easy_spells` | 0 off, 1 sold spells after you learn them (default), 2 all spells from the start. See [Easy spells](#easy-spells). |
+| `easy_spells_button` | The button held for easy spells: `right_hand`, `left_hand`, `jump`, `backdash`, `wolf`, `mist`, `bat` or `pocket` (default). Also a row of the button settings in the game. See [Easy spells](#easy-spells). |
 | `bestiary` | `buy` (default): the first press on the librarian's Enemy list buys it for 1000 gold; then Alucard's Start menu has **Bestiary**. The save keeps the purchase. `start`: there from the start. `original`: no Start menu row; the librarian's free list. |
 | `balance_set` | `port`, `ps1` or `saturn`. The preset sets all balance rules. Custom toggles keep it for the other rules. |
 | `title_menu` | 1: Start on the title screen opens the Saturn-style menu. 0: Start begins the game at once, as on PS1. |
@@ -33,20 +34,28 @@ The built-in `menu_default.json` overrides some defaults when no `sotn.ini` sets
 
 ## Easy spells
 
-Hold the **Pocket** button and press one more button. The names are the actions, so your button settings apply. MP cost and damage do not change. Alucard can also cast in a jump, a double jump or a fall: he hangs for the spell, then falls.
+Hold the **Pocket** button (the left shoulder button by default) and press one more button. The names are the actions, so your button settings apply. MP cost and damage do not change. Alucard can also cast in a jump, a double jump or a fall: he hangs for the spell, then falls.
 
-| Form | Pocket + | Spell | Needs |
-|---|---|---|---|
-| Alucard | bat | Dark Metamorphosis | learned (1) |
-| Alucard | wolf | Hellfire | learned (1) |
-| Alucard | jump | Summon Spirit | learned (1) |
-| Alucard | mist | Tetra Spirit | learned (1) |
-| Alucard | left hand attack | Soul Steal | learned (1) |
-| Alucard | backdash | Sword Brothers | Sword familiar |
-| Bat | right hand attack | Wing Smash | |
-| Wolf | right hand attack | Wolf Charge | Skill of Wolf |
+| Form | Held + | Default on a Switch | Result | Needs |
+|---|---|---|---|---|
+| Alucard | right hand attack | L + Y | Summon Spirit | learned (1) |
+| Alucard | wolf | L + X | Tetra Spirit | learned (1) |
+| Alucard | bat | L + A | Hellfire | learned (1) |
+| Alucard | jump | L + B | Sword Brothers | Sword familiar |
+| Alucard | backdash | L + ZL | Dark Metamorphosis | learned (1) |
+| Alucard | left hand attack | L + ZR | Soul Steal | learned (1) |
+| Alucard | mist | L + R | the Pocket item | |
+| Bat | right hand attack | L + Y | Wing Smash | |
+| Wolf | right hand attack | L + Y | Wolf Charge | Skill of Wolf |
 
-Richter and PSP Maria: hold the backdash trigger and press attack (Blade Dash) or jump (High Jump). Both also work from a run.
+**Another button.** The button settings of the game (Start menu, **System**, **Button set−up**) have the row **Easy spells**: the button that you hold (`easy_spells_button`, default `pocket`). The choice names an action, so it follows your button settings.
+
+- A combo that uses the chosen button takes the **Pocket** button instead. Example: with **jump** chosen, jump + Pocket casts Sword Brothers. With **mist** chosen, mist + Pocket uses the item.
+- A chosen button other than Pocket does its own action when you release it, and only if you cast nothing and used no item. A chosen jump is then a short hop.
+- With another button chosen, Pocket alone does nothing.
+- With **Easy spells** off, the Pocket button alone uses the item, and so does Pocket + mist.
+
+Richter and PSP Maria: hold the backdash trigger and press attack (Blade Dash) or jump (High Jump). Both also work from a run. The chosen button does not change this.
 
 ## Castle map
 

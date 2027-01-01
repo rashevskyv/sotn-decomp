@@ -22,7 +22,7 @@
     NUMBER(touch_size, g_TouchSize, 100, 60, 130, CLAMP, SAVE, "Set the size of the touch buttons in percent. Android only.") \
     NUMBER(touch_opacity, g_TouchOpacity, 50, 10, 100, CLAMP, SAVE, "Set how solid the touch buttons are in percent. Android only.") \
     NUMBER(second_screen, g_SecondScreen, 1, 0, 1, BOOL, SAVE, "Show the map and the hero status on the second screen. Android only.") \
-CHOICE(second_screen_items, g_SecondItems, 0, DEFAULT, "What a tap on an item of the second screen does: pocket puts it in the Pocket, use uses it at once and turns the Pocket off. Android only.", second_items_names, "pocket", "use") \
+    CHOICE(second_screen_items, g_SecondItems, 0, DEFAULT, "What a tap on an item of the second screen does: pocket puts it in the Pocket, use uses it at once and turns the Pocket off. Android only.", second_items_names, "pocket", "use") \
     CHOICE(pad_letters, g_PadLetters, 0, DEFAULT, "The button letters of the built-in pad: found by itself (auto), A on the right (nintendo) or A at the bottom (xbox). Applies at the next start. Android only.", pad_letters_names, "auto", "nintendo", "xbox") \
     NUMBER(map_hero_pulse, g_MapHeroPulse, 1, 0, 1, BOOL, SAVE, "Pulse a ring around the hero's room on the port map.") \
     NUMBER(map_hero_pulse_period, g_MapHeroPeriod, 47, 16, 240, CLAMP, SAVE, "Set the map ring pulse period in frames.") \
@@ -142,7 +142,8 @@ CHOICE(second_screen_items, g_SecondItems, 0, DEFAULT, "What a tap on an item of
     NUMBER(balance_toggles, g_BalanceToggles, -1, -1, 8388607, CLAMP, SAVE, "Custom Saturn rules: bit Bn-1 for each development-menu toggle. -1 uses the set defaults.") \
     NUMBER(saturn_balance, legacy_balance, -1, 0, 1, BOOL, LEGACY, "Read the C184 balance setting as 0 for PS1 or 1 for Saturn when balance_set is absent.") \
     NUMBER(quick_item, g_QuickEnabled, 1, 0, 1, BOOL, SAVE, "Enable the Pocket item slot on the Equip screen.") \
-    NUMBER(easy_spells, g_EasySpells, 1, 0, 2, CLAMP, SAVE, "Cast spells with the Pocket button held and one more button. 0: off. 1: sold spells only after you learn them. 2: all spells from the start.") \
+    NUMBER(easy_spells, g_EasySpells, 1, 0, 2, CLAMP, SAVE, "Cast spells with the easy_spells_button held and one more button. 0: off. 1: sold spells only after you learn them. 2: all spells from the start.") \
+    CHOICE(easy_spells_button, g_EasyButton, 7, DEFAULT, "The button held for easy spells, named by its action. A combo that uses this button takes the Pocket button instead. Alucard only.", easy_button_names, "right_hand", "left_hand", "jump", "backdash", "wolf", "mist", "bat", "pocket") \
     CHOICE(bestiary, g_BestiaryMode, 0, DEFAULT, "The bestiary in the Start menu. buy: 1000 gold once at the librarian. start: there from the start. original: the librarian's free list only.", bestiary_names, "buy", "start", "original") \
     CHOICE(equip_sort_hand, g_EquipSortHand, 0, DEFAULT, "Sort the hand equipment list. Manual preserves the saved order.", equip_sort_hand_names, "manual", "type", "name", "attack", "defense") \
     CHOICE(equip_sort_body, g_EquipSortBody, 0, DEFAULT, "Sort the body equipment list. Manual preserves the saved order.", equip_sort_body_names, "manual", "name", "attack", "defense") \

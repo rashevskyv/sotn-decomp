@@ -121,7 +121,7 @@
   "shader": {"type": "choice", "label": "Shader", "word": 815, "help": "Old screen look. HD art is softer with it.", "help_word": 816, "ini": "shader", "handler": "shader"},
   "shader_page": {"type": "action", "label": "RetroArch shaders", "word": 824, "help": "Shaders folder presets, two at once, and their settings.", "help_word": 825, "handler": "shader_page"},
   "shader_curve": {"type": "number", "label": "CRT Geom curve", "word": 819, "help": "How much CRT Geom bends the picture. 0: flat.", "help_word": 820, "ini": "shader_curve", "step": 10, "format": "< %d%% >"},
-  "easy_spells": {"type": "number", "label": "Easy spells", "word": 942, "help": "Pocket button and one button cast a spell.", "help_word": 943, "ini": "easy_spells", "handler": "easy_spells"},
+  "easy_spells": {"type": "number", "label": "Easy spells", "word": 942, "help": "Held button and one more cast a spell.", "help_word": 943, "ini": "easy_spells", "handler": "easy_spells"},
   "bestiary": {"type": "choice", "label": "Bestiary", "word": 1100, "help": "Bought from the librarian, at once, or never.", "help_word": 1101, "ini": "bestiary", "handler": "bestiary"},
   "hud_style": {"type": "choice", "label": "HUD", "word": 857, "help": "Classic: the PS1 HUD, no Pocket icon.", "help_word": 858, "ini": "hud_style", "handler": "hud_style"},
   "portraits": {"type": "choice", "label": "Portraits", "word": 821, "help": "Auto: PS1 portraits while a RetroArch preset is on.", "help_word": 822, "ini": "portraits", "handler": "portraits"},

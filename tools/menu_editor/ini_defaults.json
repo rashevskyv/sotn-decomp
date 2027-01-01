@@ -1224,7 +1224,7 @@
    "extra": [],
    "pc": 1,
    "switch": 1,
-   "description": "PS1 dithering, the fine dot pattern on color gradients and in the light and fog. 0 turns it off: they are then smooth. Acts at once.",
+   "description": "PS1 dithering, the fine dot pattern on color gradients in the light and fog, and the dots painted into the Underground Garden ground. 0 turns it off: they are then smooth. Acts at once.",
    "denied": false
   },
   {
@@ -1339,7 +1339,26 @@
    "extra": [],
    "pc": 1,
    "switch": 1,
-   "description": "Cast spells with the Pocket button held and one more button. 0: off. 1: sold spells only after you learn them. 2: all spells from the start.",
+   "description": "Cast spells with the easy_spells_button held and one more button. 0: off. 1: sold spells only after you learn them. 2: all spells from the start.",
+   "denied": false
+  },
+  {
+   "key": "easy_spells_button",
+   "type": "choice",
+   "choices": [
+    "right_hand",
+    "left_hand",
+    "jump",
+    "backdash",
+    "wolf",
+    "mist",
+    "bat",
+    "pocket"
+   ],
+   "extra": [],
+   "pc": "pocket",
+   "switch": "pocket",
+   "description": "The button held for easy spells, named by its action. A combo that uses this button takes the Pocket button instead. Alucard only.",
    "denied": false
   },
   {

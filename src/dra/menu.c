@@ -995,6 +995,10 @@ static const char* PocketLabel(void) {
     const char* t = Lang_Port(380);
     return t ? t : _S("Pocket");
 }
+static const char* EasySpellsLabel(void) {
+    const char* t = Lang_Port(942);
+    return t ? t : _S("Easy spells");
+}
 // defined below; clang refuses a use before the first declaration
 void func_800FAD34(const char* str, u8 count, u16 equipIcon, u16 palette);
 void func_800FAEC4(s32* cursor, u8 count, const char* str, u16 icon, u16 pal);
@@ -1715,37 +1719,45 @@ void MenuButtonConfigDraw(MenuContext* ctx) {
 #define XVAR x
 #endif
 
-    for (i = 0, x = startX; i < BUTTON_ROWS; i++) {
 #ifdef PLATFORM_PSYZ
-        MenuDrawStr(i == 7 ? PocketLabel() : g_MenuStr[i + 22], cursorX,
-                    0x30 + i * 16, ctx);
-#else
-        MenuDrawStr(g_MenuStr[i + 22], cursorX, 0x30 + i * 16, ctx);
-#endif
-        buttonId = g_Settings.buttonConfig[i];
-#ifdef PLATFORM_PSYZ
-        if (MenuDrawButton(
-                ctx, buttonId,
-                MENU_X(XVAR + 0x30 + buttonId * 12, ctx->cursorX + 132),
-                0x30 + i * 16)) {
+    // port: the last row is the button held for easy spells
+    for (i = 0, x = startX; i <= BUTTON_ROWS; i++) {
+        const bool easy = i == BUTTON_ROWS;
+        MenuDrawStr(easy     ? EasySpellsLabel()
+                    : i == 7 ? PocketLabel()
+                             : g_MenuStr[i + 22],
+                    cursorX, 0x30 + i * 16, ctx);
+        buttonId = g_Settings.buttonConfig[easy ? g_EasyButton & 7 : i];
+        // its mark in the last column: the label is the longest of the window
+        const s32 column = (easy ? 7 : buttonId) * 12;
+        if (MenuDrawButton(ctx, buttonId,
+                           MENU_X(XVAR + 0x30 + column, ctx->cursorX + 132),
+                           0x30 + i * 16)) {
             continue;
         }
+#define BUTTON_COLUMN column
+#else
+    for (i = 0, x = startX; i < BUTTON_ROWS; i++) {
+        MenuDrawStr(g_MenuStr[i + 22], cursorX, 0x30 + i * 16, ctx);
+        buttonId = g_Settings.buttonConfig[i];
+#define BUTTON_COLUMN (buttonId * 12)
 #endif
         MenuDrawChar(g_ChButtons[buttonId],
-                     MENU_X(XVAR + 0x30 + (buttonId * 12), ctx->cursorX + 132),
+                     MENU_X(XVAR + 0x30 + BUTTON_COLUMN, ctx->cursorX + 132),
                      0x30 + i * 16, ctx);
         if (buttonId >= 4) {
             MenuDrawChar(
                 g_ChButtons2[buttonId - 4],
-                MENU_X((XVAR + 8) + 0x30 + (buttonId * 12), ctx->cursorX + 138),
+                MENU_X((XVAR + 8) + 0x30 + BUTTON_COLUMN, ctx->cursorX + 138),
                 0x30 + i * 16, ctx);
 #if TARGET == TARGET_PSP
             MenuDrawChar(
                 g_ChButtons3[buttonId - 4],
-                (XVAR + 16) + 0x30 + (buttonId * 12), 0x30 + i * 16, ctx);
+                (XVAR + 16) + 0x30 + BUTTON_COLUMN, 0x30 + i * 16, ctx);
 #endif
         }
     }
+#undef BUTTON_COLUMN
 
     func_800F5E68(
         ctx, g_MenuNavigation.cursorButtons, cursorX - 2, 46, W, 12, 4, 1);
@@ -2998,6 +3010,7 @@ static void ButtonWinPlace(void) {
         30 + SettingsBarW() + 4, s_CompactWindows[MENU_DG_CFG_BUTTONS].cursorX);
     x = MIN(x, x1 - win->cursorW - 2);
     win->cursorX = win->unk1.x = x;
+    win->cursorH = win->unk1.h = (BUTTON_ROWS + 1) * 16; // + easy spells
 }
 #endif
 
@@ -5133,26 +5146,39 @@ static int s_PocketHintMode; // easy_spells at the last draw of the hint
 
 // The line of the empty Pocket slot: the inputs that use the item, with the
 // player's Pocket button (Shift-JIS as ShowText reads it)
-static const char* PocketHint(void) {
-    static char line[96];
+// a button's name, appended in the Shift-JIS that ShowText reads
+static void PutMark(char* line, size_t size, u8 mark) {
+    const char* s = Buttons_Name(mark);
     char name[16];
-    const char* mark = Buttons_Name(g_Settings.buttonConfig[7]);
     int n = 0;
 
-    for (; mark && *mark && n < 12; mark++) {
-        if (*mark >= '0' && *mark <= '9') { // a full width digit
+    for (; s && *s && n < 12; s++) {
+        if (*s >= '0' && *s <= '9') { // a full width digit
             name[n++] = (char)0x82;
-            name[n++] = (char)(0x4F + *mark - '0');
+            name[n++] = (char)(0x4F + *s - '0');
         } else {
-            name[n++] = *mark;
+            name[n++] = *s;
         }
     }
     name[n] = 0;
+    strncat(line, n ? name : LANG_SJIS("Pocket button"),
+            size - strlen(line) - 1);
+}
+
+static const char* PocketHint(void) {
+    static char line[96];
+    u8 marks[2];
+
     s_PocketHintMode = g_EasySpells;
-    snprintf(line, sizeof(line), "%s%s%s", LANG_SJIS("Food or card： "),
-             n ? name : LANG_SJIS("Pocket button"),
-             g_EasySpells ? LANG_SJIS(" and attack")
-                          : LANG_SJIS("， or with attack"));
+    SimpleSpells_ItemMarks(marks);
+    snprintf(line, sizeof(line), "%s", LANG_SJIS("Food or card： "));
+    PutMark(line, sizeof(line), marks[0]);
+    if (!g_EasySpells) { // Pocket alone, or with the item button
+        strncat(line, LANG_SJIS("， or "), sizeof(line) - strlen(line) - 1);
+        PutMark(line, sizeof(line), marks[0]);
+    }
+    strncat(line, LANG_SJIS("＋"), sizeof(line) - strlen(line) - 1);
+    PutMark(line, sizeof(line), marks[1]);
     return line;
 }
 #endif
@@ -6472,9 +6498,26 @@ block_4:
         }
         break;
     case MENU_STEP_SYSTEM_BUTTONS:
-        MenuHandleCursorInput(&g_MenuNavigation.cursorButtons, BUTTON_ROWS, 0);
+#ifdef PLATFORM_PSYZ
+        // port: one more row, the button held for easy spells (sotn.ini)
+        if (g_MenuNavigation.cursorButtons > BUTTON_ROWS) {
+            g_MenuNavigation.cursorButtons = BUTTON_ROWS; // the Pocket went off
+        }
         MenuHandleCursorInput(
-            &g_Settings.buttonConfig[g_MenuNavigation.cursorButtons], 8, 5);
+            &g_MenuNavigation.cursorButtons, BUTTON_ROWS + 1, 0);
+        if (g_MenuNavigation.cursorButtons == BUTTON_ROWS) {
+            s32 held = g_EasyButton;
+            MenuHandleCursorInput(&held, 8, 5);
+            if (held != g_EasyButton) {
+                g_EasyButton = held;
+                PortIni_Save();
+            }
+        } else
+#else
+        MenuHandleCursorInput(&g_MenuNavigation.cursorButtons, BUTTON_ROWS, 0);
+#endif
+            MenuHandleCursorInput(
+                &g_Settings.buttonConfig[g_MenuNavigation.cursorButtons], 8, 5);
         if (g_pads[0].tapped & PAD_MENU_BACK_ALT) {
             if (CheckIfAllButtonsAreAssigned()) {
                 PlaySfx(SFX_UI_CONFIRM);
