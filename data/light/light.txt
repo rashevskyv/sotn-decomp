@@ -16,6 +16,7 @@
 *        rose        70 80 45 24 18     stained glass: strength length fog slope dust
 *        window      67 52 45 28 70
 *        hall        60 110 35 24 18
+*        portal      150 140 0 90 50    teleport disc: sway rainbow, flicker pulse
 save     room        76 100 60
 00       room        76 100 50
 02       room        76 100 55
@@ -26,7 +27,7 @@ save     room        76 100 60
 06:2,21  room        76 79 100
 09       room        76 95 35
 0C       room        76 110 70
-0E       room        0  100 50
+0E       room        76 100 50
 20       room        76 100 50
 22       room        76 100 55
 23       room        76 90 25
@@ -35,4 +36,4 @@ save     room        76 100 60
 26       room        76 100 50
 29       room        76 95 35
 2C       room        76 110 70
-2E       room        0  100 50
+2E       room        76 100 50

@@ -95,6 +95,8 @@ typedef struct {
     float vol;      // relief in the dark
     float glow[GLASS_WINS][3]; // window panes
     int glows;
+    float gate[3]; // a teleport disc: middle, its layer of vis, LIGHT_MAX: none
+    bool still;    // the stone map stays as it is
     float light[LIGHT_ALL][4], col[LIGHT_ALL][4], sway[LIGHT_ALL][3];
     struct {
         int x, y, w, h, pose; // draw coordinates; w 0: he is not there
@@ -142,7 +144,7 @@ static struct {
 } s_3;
 static struct {
     GLint map, off, org, n, light, col, sway;
-    GLint strength, faint, gem, soft;
+    GLint strength, faint, gem, soft, gate;
 } s_Lit[2]; // P4 and P5
 static struct {
     GLint keepOk, res, inv, dark, hero, shine, relief, rays, slant;
@@ -223,6 +225,7 @@ static bool Setup(void) {
         s_Lit[i].faint = At(part, "uFar");
         s_Lit[i].gem = At(part, "uGem");
         s_Lit[i].soft = At(part, "uSoftGlass");
+        s_Lit[i].gate = At(part, "uGate");
     }
     Sampler(P5, "uScene", UNIT_SCENE);
     Sampler(P5, "uKeep", UNIT_KEEP);
@@ -469,6 +472,8 @@ static void DrawKeep(const PsyzCanvasPass* pass, void* user) {
         // the game: it fades in, and a hitch in a fight is worse
         Flat(f);
         parts = f->dark > 0 ? MAP_PARTS : 1;
+    } else if (f->still) {
+        parts = 0;
     }
     while (parts--) {
         Stone(pass, f, pass->x + f->l, pass->y + f->t);
@@ -491,6 +496,7 @@ static void Lit(int part, const Frame* f, int x, int y, int gem, float soft) {
     glUniform1f(s_Lit[part].faint, f->faint);
     glUniform1i(s_Lit[part].gem, gem);
     glUniform1f(s_Lit[part].soft, soft);
+    glUniform3fv(s_Lit[part].gate, 1, f->gate);
     glUniform1i(s_Lit[part].n, f->n);
     if (f->n) {
         glUniform4fv(s_Lit[part].light, f->n, f->light[0]);
@@ -607,7 +613,12 @@ bool RoomLight_On(void) { return s_On && g_Timer - s_OnAt <= 1; }
 // The caller restores the GL state.
 void RoomLight_Warm(void) {
     // dark: all parts of the stone map
-    static Frame f = {.n = 1, .id = -1, .gem = -1, .room = -1, .dark = 1};
+    static Frame f = {.n = 1,
+                      .id = -1,
+                      .gem = -1,
+                      .room = -1,
+                      .dark = 1,
+                      .gate = {0, 0, LIGHT_MAX}};
     GLuint tex[2], fbo;
 
     if (!RoomLight_Wanted() || !Made()) {
@@ -757,6 +768,16 @@ static void Load(void) {
 static const LightSource s_Crystal = {
     .kind = TUNE_CRYSTAL, .col = {1, .9f, .72f}};
 
+// The teleport disc (EntityWarpRoom, EntityRWarpRoom, the Saturn pad) is eight
+// small lights in a ring, each of the colour of the rim there.
+// ponytail: one vis map, from the middle of the disc (the mock-up has eight)
+#define WARP_ENTITY 22 // E_WARP of wrp.h, rwrp.h and the Saturn table
+#define RING 44        // px from the middle
+static const LightSource s_Portal = {.kind = TUNE_PORTAL, .col = {1, 1, 1}};
+static float s_Rim[8][3]; // the colours of the ring
+static float s_Beat;      // its brightness, -1..1
+static bool s_Still;      // the white of the warp rises over the disc
+
 // a light of this frame at x, y of the room: its slot, or a new one
 static void Light(const LightSource* src, int x, int y, int* builds) {
     Slot* slot = NULL;
@@ -765,8 +786,9 @@ static void Light(const LightSource* src, int x, int y, int* builds) {
     for (int k = 0; k < LIGHT_MAX && !slot; k++) {
         Slot* s = &s_Slot[k];
 
-        if (s->src == src && !s->seen && abs(s->x - x) <= 2 &&
-            abs(s->y - y) <= 2) {
+        // one teleport disc a room: its slot follows it, or the ring is twice
+        if (s->src == src && !s->seen &&
+            (src == &s_Portal || (abs(s->x - x) <= 2 && abs(s->y - y) <= 2))) {
             slot = s;
         } else if (!spare && !s->seen && !s->fade) {
             spare = s;
@@ -790,18 +812,47 @@ static void Light(const LightSource* src, int x, int y, int* builds) {
         slot->x = x;
         slot->y = y;
     }
+    if (src == &s_Portal && (abs(slot->x - x) > 2 || abs(slot->y - y) > 2)) {
+        slot->x = x;
+        slot->y = y;
+        Light_Vis(s_Stone, g_Tilemap.hSize * 16, g_Tilemap.vSize * 16, x, y,
+                  slot->vis);
+        slot->dirty = true;
+    }
     slot->seen = true;
     g_LightTuneHere[src->kind]++;
 }
 
+// the middle and the colours of the disc are on its own primitives
+static void Portal(const Entity* e, int* builds) {
+    const Primitive* p = &g_PrimBuf[e->primIndex];
+    const int x = p->x2 + g_Tilemap.scrollX.i.hi;
+    const int y = p->y2 + g_Tilemap.scrollY.i.hi;
+
+    // a stone map made now would take the white for a wall, and darken it
+    s_Still = !(e->ext.warpRoom.primFade->drawMode & DRAW_HIDE);
+    s_Beat = (p->r2 - 0xD0) / 16.f; // the middle pulses with the colours
+    for (int j = 0; j < 8; j++, p = p->next->next) { // 16 sectors
+        const float top = MAX(MAX(p->r0, p->g0), MAX(p->b0, 1));
+        s_Rim[j][0] = p->r0 / top;
+        s_Rim[j][1] = p->g0 / top;
+        s_Rim[j][2] = p->b0 / top;
+    }
+    Light(&s_Portal, x, y, builds);
+}
+
 // the live lights of the room: their slots come and go
 static void Lights(void) {
+    // warp.c of WRP and RWRP, and the sixth room (pc.h STAGE_ID_SATURN_WARP)
+    const bool warp = (g_StageId & ~STAGE_INVERTEDCASTLE_FLAG) == STAGE_WRP ||
+                      g_StageId == 0x4E;
     int builds = 0;
     float gx, gy;
 
     for (int i = 0; i < LIGHT_MAX; i++) {
         s_Slot[i].seen = false;
     }
+    s_Still = false;
     if (SaveLight_Lamp(&gx, &gy)) {
         Light(&s_Crystal, (int)gx, (int)gy, &builds);
     }
@@ -811,6 +862,11 @@ static void Lights(void) {
         const Entity* e = &g_Entities[i];
         const LightSource* src;
 
+        if (warp && e->entityId == WARP_ENTITY && e->step &&
+            (e->flags & FLAG_HAS_PRIMS)) {
+            Portal(e, &builds);
+            continue;
+        }
         if (e->entityId != 1 || !e->step || // E_BREAKABLE in every stage
             !(src = Light_Find(g_StageId, e->params >> 12))) {
             continue;
@@ -1127,6 +1183,30 @@ static void FillFires(Frame* f) {
     }
 }
 
+// the eight lights of the disc of slot layer s, v: the numbers of its kind
+static void Ring(Frame* f, int s, const short* v) {
+    static const float warm[3] = {1, .72f, .38f};
+    const float k = (1 + v[4] / 100.f * .35f * s_Beat) * 1.5f / 8 *
+                    s_Slot[s].fade / FADE * v[0] / 100;
+
+    f->gate[0] = s_Slot[s].x;
+    f->gate[1] = s_Slot[s].y;
+    f->gate[2] = s;
+    for (int j = 0; j < 8 && f->n < LIGHT_MAX; j++, f->n++) {
+        const float a = j * 0.7853982f; // 45 degrees
+        f->light[f->n][0] = f->gate[0] + RING * cosf(a);
+        f->light[f->n][1] = f->gate[1] - RING * sinf(a);
+        f->light[f->n][2] = k;
+        f->light[f->n][3] = v[1];
+        for (int c = 0; c < 3; c++) {
+            const float rim = 1 + (s_Rim[j][c] - 1) * v[3] / 100;
+            f->col[f->n][c] = rim + (warm[c] - rim) * v[2] / 100;
+            f->sway[f->n][c] = c == 2; // no sway
+        }
+        f->col[f->n][3] = (float)s;
+    }
+}
+
 // this frame's numbers for the GPU
 static void Fill(Frame* f) {
     // the flames move at 15 Hz, as on the PS1
@@ -1137,11 +1217,19 @@ static void Fill(Frame* f) {
     f->relief = s_Tune->look[0] / 100.f * 2.5f;
     f->shine = s_Tune->look[1] / 100.f;
     f->gem = -1;
+    f->gate[2] = LIGHT_MAX;
     f->n = 0;
+    // the ring of the disc first, so that it is whole
     for (int i = 0; i < LIGHT_MAX; i++) {
+        if (s_Slot[i].fade && s_Slot[i].src == &s_Portal) {
+            Ring(f, i, s_Tune->kind[TUNE_PORTAL]);
+        }
+    }
+    // the entries of f->light from LIGHT_MAX on are for the fires
+    for (int i = 0; i < LIGHT_MAX && f->n < LIGHT_MAX; i++) {
         const Slot* s = &s_Slot[i];
 
-        if (!s->fade) {
+        if (!s->fade || s->src == &s_Portal) {
             continue;
         }
         const short* v = s_Tune->kind[s->src->kind];
@@ -1363,6 +1451,7 @@ static bool Add(void* ot) {
     f->id = id = id % 0x10000 + 1; // never 0 (no copy) or -1 (the warm-up)
     f->dark = s_Dark;
     memcpy(f->dcol, dcol, sizeof(f->dcol));
+    f->still = s_Still;
     f->wall[0] = s_Tune->wall[0] / 100.f;
     f->wall[1] = s_Tune->wall[1];
     f->wall[2] = s_Tune->wall[2] / 100.f;

@@ -169,6 +169,7 @@ static const char ROOM_LIGHT_P3[] =
     "uniform sampler2DArray uVis;\n"                                           \
     "uniform highp samplerCube uGlass;\n" /* save_light.c, by direction */     \
     "uniform int uGem;\n" /* the light of the save crystal, -1: none */        \
+    "uniform vec3 uGate;\n" /* a teleport disc: middle, layer of uVis */       \
     "uniform float uSoftGlass;\n" /* a level of uGlass */                      \
     "uniform float uStrength, uFar;\n"                                         \
     "vec4 stone(vec2 g) {\n"                                                   \
@@ -192,7 +193,9 @@ static const char ROOM_LIGHT_P3[] =
     "  float far = uFar * FAR_GAIN * max(1.0 - r * r / (FAR_R * FAR_R), "      \
     "0.0) * q;\n"                                                              \
     "  if (fall + far <= 0.0) return 0.0;\n"                                   \
-    "  float vis = textureLod(uVis, vec3((at - L.xy) / 320.0 + 0.5, C.w), "    \
+    "  // the ring of a teleport disc sees from its middle\n"                   \
+    "  vec2 from = C.w == uGate.z ? uGate.xy : L.xy;\n"                        \
+    "  float vis = textureLod(uVis, vec3((at - from) / 320.0 + 0.5, C.w), "    \
     "0.0).r;\n"                                                                \
     "  return (fall * vis + far * mix(FAR_STONE, 1.0, vis)) * L.z;\n"          \
     "}\n"
@@ -227,7 +230,9 @@ static const char ROOM_LIGHT_P4[] = ROOM_LIGHT_SHARED
     "    o3.rgb += near;\n"
     "    // the flame itself: the mock-up draws it over the light\n"
     "    float own = max(6.0, size * 0.7);\n"
-    "    o3.a = max(o3.a, min(L.z, 1.0) * (1.0 - smoothstep(own, own * 2.0, "
+    "    // none in the ring of a teleport disc: the game draws the disc\n"
+    "    if (C.w != uGate.z)\n"
+    "      o3.a = max(o3.a, min(L.z, 1.0) * (1.0 - smoothstep(own, own * 2.0, "
     "r)));\n"
     "    vec3 tint;\n"
     "    float k = power(i, r, p, tint);\n"

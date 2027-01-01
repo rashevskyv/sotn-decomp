@@ -46,7 +46,8 @@ static struct {
 static const char* const s_names[TUNE_WHATS] = {
     "look",    "room",    "candle", "torch",  "lamp",
     "brazier", "tall",    "stick",  "triple", "candelabra",
-    "lantern", "crystal", "rose",   "window", "hall",  "dark",  "wall"};
+    "lantern", "crystal", "rose",   "window", "hall",  "portal", "dark",
+    "wall"};
 
 int LightTune_What(const char* name) {
     int i;
