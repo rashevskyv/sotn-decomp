@@ -34,7 +34,7 @@ The built-in `menu_default.json` overrides some defaults when no `sotn.ini` sets
 
 ## Easy spells
 
-Hold the **Pocket** button (the left shoulder button by default) and press one more button. The names are the actions, so your button settings apply. MP cost and damage do not change. Alucard can also cast in a jump, a double jump or a fall: he hangs for the spell, then falls.
+Hold the **Pocket** button (the left shoulder button by default) and press one more button. The names are the actions, so your button settings apply. MP cost and damage do not change. Alucard can also cast in a jump, a double jump or a fall: he hangs for the spell, then falls. Summon Spirit is the exception: it does not cast in the air, and the press does nothing.
 
 | Form | Held + | Default on a Switch | Result | Needs |
 |---|---|---|---|---|

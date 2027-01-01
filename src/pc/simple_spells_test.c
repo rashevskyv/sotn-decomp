@@ -116,9 +116,38 @@ static void Air(void) {
             Reset(EASY_SPELLS_ALL);
             PLAYER.step = air[s];
             Frame(L), Frame(L | press[i]), Frame(L | press[i]);
-            assert(s_casts == 1 && s_performed == 1 && g_Status.mp == 80);
+            if (press[i] != PAD_SQUARE) { // Summon Spirit, below
+                assert(s_casts == 1 && s_performed == 1 && g_Status.mp == 80);
+            }
         }
+
+        // Summon Spirit: no cast, no MP, no attack, not after landing either
+        Reset(EASY_SPELLS_ALL);
+        PLAYER.step = air[s];
+        Frame(L), Frame(L | PAD_SQUARE);
+        assert(!s_casts && !s_swings && g_Status.mp == 100);
+        PLAYER.step = Player_Stand;
+        Frame(L | PAD_SQUARE), Frame(PAD_SQUARE);
+        assert(!s_casts && !s_swings && !s_items);
+        assert(!(g_Player.padPressed & PAD_SQUARE));
+
+        // and a tap on the second screen
+        PLAYER.step = air[s];
+        g_Status.spellsLearnt = 0xFF;
+        g_StageId = STAGE_NO3;
+        assert(SimpleSpells_Castable(SPELL_SUMMON_SPIRIT) == CAST_NOT_NOW);
+        assert(SimpleSpells_Ask(ASK_CAST, SPELL_SUMMON_SPIRIT) ==
+               CAST_NOT_NOW);
+        assert(SimpleSpells_Castable(SPELL_HELLFIRE) == CAST_OK);
     }
+
+    // a tap on the ground, and he is in the air on the next frame
+    Reset(EASY_SPELLS_ALL);
+    g_Status.spellsLearnt = 0xFF;
+    assert(SimpleSpells_Ask(ASK_CAST, SPELL_SUMMON_SPIRIT) == CAST_OK);
+    PLAYER.step = Player_Jump;
+    Frame(0);
+    assert(!s_casts && g_Status.mp == 100);
 
     // Pocket + jump: no frame gives the game a jump, so no double jump
     Reset(EASY_SPELLS_ALL);

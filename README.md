@@ -98,7 +98,7 @@ Without the optional discs, the game plays without that content.
 
 ## Easy spells
 
-Hold the **Pocket** button (the left shoulder button by default) and press one more button. The names are the actions, so your button settings apply. Alucard can also cast in a jump, a double jump or a fall.
+Hold the **Pocket** button (the left shoulder button by default) and press one more button. The names are the actions, so your button settings apply. Alucard can also cast in a jump, a double jump or a fall, except Summon Spirit.
 
 | Form | Held + | Default on a Switch | Result | Needs |
 |---|---|---|---|---|

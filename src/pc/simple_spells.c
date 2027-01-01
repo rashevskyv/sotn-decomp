@@ -108,6 +108,12 @@ static bool SpellStep(void) {
     return false;
 }
 
+// Summon Spirit ends in a crouch pose: not in a jump or a fall
+static bool AirRefused(int spell) {
+    return spell == SPELL_SUMMON_SPIRIT &&
+           (PLAYER.step == Player_Jump || PLAYER.step == Player_Fall);
+}
+
 // what CastSpell() and SimpleSpells_Cast() would refuse, with the reason
 int SimpleSpells_Castable(int spell) {
     if ((unsigned)spell >= LEN(second)) {
@@ -134,6 +140,8 @@ int SimpleSpells_Castable(int spell) {
                        PLAYER.step == Player_MorphWolf
                    ? CAST_OWN_FORM
                    : CAST_NOT_NOW;
+    } else if (AirRefused(spell)) {
+        return CAST_NOT_NOW;
     }
     if (g_Status.mp < g_SpellDefs[spell].mpUsage) {
         return CAST_NO_MP;
@@ -305,6 +313,7 @@ void SimpleSpells_Cast(void) {
             continue;
         }
         if ((spells[i].unk72 && g_Player.unk72) ||
+            AirRefused(spells[i].spell) ||
             (spells[i].spell == SPELL_SWORD_BROTHERS &&
              g_Servant != FAM_ACTIVE_SWORD) ||
             (spells[i].sold && g_EasySpells == EASY_SPELLS_LEARNED &&
