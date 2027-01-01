@@ -3,7 +3,7 @@ package org.sotnnative.sotn;
 
 import android.content.Context;
 import android.media.AudioManager;
-import android.os.Bundle;
+import android.view.InputDevice;
 
 import org.libsdl.app.SDLActivity;
 
@@ -26,6 +26,28 @@ public class SotnActivity extends SDLActivity {
     @Override
     protected String[] getLibraries() {
         return new String[] {"main"};
+    }
+
+    /**
+     * The descriptor of the built-in pad of an AYN handheld whose key codes
+     * follow Nintendo letters, or null. ThorOS: always this name with the ID of
+     * an Xbox 360 pad, which a real one does not have; an app cannot read its
+     * layout setting, so its default counts. AYN's system: 0112 is the Xbox layout.
+     */
+    static String nintendoPad() { // android.c
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice d = InputDevice.getDevice(id);
+            if (d == null || !d.supportsSource(InputDevice.SOURCE_GAMEPAD)) {
+                continue;
+            }
+            int vendor = d.getVendorId(), product = d.getProductId();
+            if (vendor == 0x2020 && product == 0x0111
+                    || vendor == 0x045e && product == 0x028e
+                    && "Xbox Wireless Controller".equals(d.getName())) {
+                return d.getDescriptor();
+            }
+        }
+        return null;
     }
 
     private AudioManager audio() {

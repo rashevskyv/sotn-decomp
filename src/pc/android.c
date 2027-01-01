@@ -22,6 +22,38 @@ JNIEXPORT void JNICALL Java_org_sotnnative_sotn_SotnActivity_nativeAudioFocus(
     SDL_SetAtomicInt(&focus_lost, !has);
 }
 
+// The pad built into an AYN handheld in its Nintendo layout: by the checksum of
+// its Android descriptor, which SDL keeps in the GUID. psyz asks for each pad.
+bool Psyz_PadHasNintendoCodes(SDL_JoystickID id) {
+    JNIEnv* env = SDL_GetAndroidJNIEnv();
+    jobject activity = SDL_GetAndroidActivity();
+    Uint16 want = 0, crc = 0;
+    if (!env || !activity) {
+        return false;
+    }
+    jclass cls = (*env)->GetObjectClass(env, activity);
+    jmethodID get = (*env)->GetStaticMethodID(
+        env, cls, "nintendoPad", "()Ljava/lang/String;");
+    jstring s = get ? (*env)->CallStaticObjectMethod(env, cls, get) : NULL;
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        s = NULL;
+    }
+    const char* desc = s ? (*env)->GetStringUTFChars(env, s, NULL) : NULL;
+    if (desc) {
+        want = SDL_crc16(0, desc, SDL_strlen(desc));
+        (*env)->ReleaseStringUTFChars(env, s, desc);
+        SDL_GetJoystickGUIDInfo(
+            SDL_GetJoystickGUIDForID(id), NULL, NULL, NULL, &crc);
+    }
+    (*env)->DeleteLocalRef(env, s);
+    (*env)->DeleteLocalRef(env, cls);
+    (*env)->DeleteLocalRef(env, activity);
+    fprintf(stderr, "[pad] built-in pad with Nintendo letters: %s\n",
+            desc && want == crc ? "yes" : "no");
+    return desc && want == crc;
+}
+
 void Android_Frame(void) {
     static int lost, resume;
     const int now = SDL_GetAtomicInt(&focus_lost);
