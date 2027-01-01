@@ -1109,6 +1109,8 @@ extern u32 g_QuickItem;
 extern int g_QuickEnabled, g_QuickUse; // g_QuickUse: func_8010EDB8 uses hand 1
 bool QuickItem_Eligible(u32 id);
 bool UseQuickItem(void);
+bool UseBagItem(u32 id);    // one use straight from the bag
+bool QuickItem_Put(u32 id); // 0 empties the Pocket
 #ifdef QUICK_TEST
 void QuickItem_TestHook(void);
 #endif

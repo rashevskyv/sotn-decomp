@@ -303,28 +303,80 @@ void EntityPocketFood(Entity* self) {
                          : DRAW_DEFAULT;
 }
 
-bool UseQuickItem(void) {
-    u32 id = g_QuickItem, prev;
-    bool ok, spent;
+void AddToInventory(u16 id, EquipKind kind);
 
-    if (!g_QuickEnabled || g_PlayableCharacter != PLAYER_ALUCARD ||
-        g_StageId == STAGE_ST0 || !QuickItem_Eligible(id)) {
-        return false;
-    }
-    prev = g_Status.equipment[1];
+// One use of a food, medicine or Library card through hand 1. The hand holds
+// one of it, equipHandCount[id] the rest. *spent: the hand lost its one.
+static bool UseInHand(u32 id, bool* spent) {
+    const u32 prev = g_Status.equipment[1];
+    bool ok;
+
     g_Status.equipment[1] = id;
     g_QuickUse = 1;
     ok = func_8010EDB8();
     g_QuickUse = 0;
-    spent = g_Status.equipment[1] != id; // ReduceWeapon emptied the hand
-    if (spent) {
-        g_QuickItem = 0;
-    }
+    *spent = g_Status.equipment[1] != id; // ReduceWeapon emptied the hand
     g_Status.equipment[1] = prev;
-    if (spent) {
+    if (*spent) {
         make_all();
     }
     return ok;
+}
+
+static bool CanUse(u32 id) {
+    return g_PlayableCharacter == PLAYER_ALUCARD && g_StageId != STAGE_ST0 &&
+           QuickItem_Eligible(id);
+}
+
+bool UseQuickItem(void) {
+    bool ok, spent;
+
+    if (!g_QuickEnabled || !CanUse(g_QuickItem)) {
+        return false;
+    }
+    ok = UseInHand(g_QuickItem, &spent);
+    if (spent) {
+        g_QuickItem = 0;
+    }
+    return ok;
+}
+
+bool UseBagItem(u32 id) {
+    bool ok, spent;
+
+    if (!CanUse(id) || !g_Status.equipHandCount[id]) {
+        return false;
+    }
+    g_Status.equipHandCount[id]--; // the one in the hand
+    ok = UseInHand(id, &spent);
+    if (!spent) { // refused, more in the bag, or the Duplicator
+        g_Status.equipHandCount[id]++;
+    }
+    return ok;
+}
+
+// the counts as the Equip menu moves them
+bool QuickItem_Put(u32 id) {
+    const u32 prev = g_QuickItem;
+
+    if (id == prev) {
+        return true;
+    }
+    if (id && (!QuickItem_Eligible(id) || !g_Status.equipHandCount[id])) {
+        return false;
+    }
+    // a full bag drops what comes back: it stays in the Pocket
+    if (prev && g_Status.equipHandCount[prev] >= 99) {
+        return false;
+    }
+    if (id) {
+        g_Status.equipHandCount[id]--;
+    }
+    g_QuickItem = id;
+    if (prev) {
+        AddToInventory(prev, EQUIP_HAND);
+    }
+    return true;
 }
 
 #ifdef QUICK_TEST

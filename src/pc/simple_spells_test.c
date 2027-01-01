@@ -24,6 +24,14 @@ ButtonComboState g_ButtonCombo[COMBO_NUM];
 SpellDef g_SpellDefs[28];
 s32 g_WingSmashButtonCounter, g_WingSmashButtonTimer;
 int g_QuickEnabled = 1;
+GameState g_GameState = Game_Play;
+u32 g_GameStep = Play_Default, g_GameEngineStep = Engine_Normal;
+s32 g_PlayableCharacter = PLAYER_ALUCARD, g_IsMoviePlaying;
+static int s_menu, s_replay, s_rewind, s_puts, s_put;
+int PortMenu_IsOpen(void) { return s_menu; }
+bool Replay_IsActive(void) { return s_replay; }
+int Rewind_NoSave(void) { return s_rewind; }
+bool QuickItem_Put(u32 id) { return s_puts++, s_put = id, true; }
 static int s_casts, s_performed, s_items, s_swings;
 
 int CastSpell(SpellIds id) {
@@ -83,6 +91,77 @@ static int Hunter(u16 buttons, bool jumpOk) {
 
 #define L PAD_L2
 #define T PAD_TRIANGLE
+
+// the taps of the second screen
+static void Taps(void) {
+    Reset(EASY_SPELLS_OFF);
+    g_StageId = STAGE_NO3;
+    g_Status.mp = 100;
+    g_SpellDefs[SPELL_HELLFIRE].mpUsage = 15;
+    PLAYER.step = Player_Stand;
+    Frame(0);
+
+    assert(SimpleSpells_Castable(8) == CAST_NOT_NOW);
+    assert(SimpleSpells_Ask(ASK_CAST, SPELL_HELLFIRE) == CAST_NOT_LEARNED);
+    g_Status.spellsLearnt = 0xFF;
+
+    // every refusal, and nothing is stored
+#define REFUSED(set, unset, why)                                              \
+    set;                                                                       \
+    assert(SimpleSpells_Ask(ASK_CAST, SPELL_HELLFIRE) == why && !g_Simple.ask);  \
+    unset
+    REFUSED(g_Status.mp = 14, g_Status.mp = 100, CAST_NO_MP);
+    REFUSED(PLAYER.step = Player_Jump, PLAYER.step = Player_Stand, CAST_OWN_FORM);
+    REFUSED(s_menu = 1, s_menu = 0, CAST_NOT_NOW);
+    REFUSED(s_replay = 1, s_replay = 0, CAST_NOT_NOW);
+    REFUSED(s_rewind = 1, s_rewind = 0, CAST_NOT_NOW);
+    REFUSED(g_CutsceneHasControl = 1, g_CutsceneHasControl = 0, CAST_NOT_NOW);
+    REFUSED(g_IsMoviePlaying = 1, g_IsMoviePlaying = 0, CAST_NOT_NOW);
+    REFUSED(g_GameEngineStep = Engine_Menu, g_GameEngineStep = Engine_Normal,
+            CAST_NOT_NOW);
+    REFUSED(g_Player.status = PLAYER_STATUS_DEAD, g_Player.status = 0,
+            CAST_NOT_NOW);
+    REFUSED(g_Player.status = PLAYER_STATUS_AXEARMOR, g_Player.status = 0,
+            CAST_NOT_NOW);
+    REFUSED(g_Player.unk72 = 1, g_Player.unk72 = 0, CAST_NOT_NOW);
+    REFUSED(g_PlayableCharacter = PLAYER_RICHTER,
+            g_PlayableCharacter = PLAYER_ALUCARD, CAST_NOT_NOW);
+    assert(SimpleSpells_Castable(SPELL_WING_SMASH) == CAST_AS_BAT);
+    assert(SimpleSpells_Castable(SPELL_WOLF_CHARGE) == CAST_AS_WOLF);
+    assert(SimpleSpells_Castable(SPELL_SWORD_BROTHERS) == CAST_NOT_NOW);
+
+    // stored, cast once by the next frame, with easy spells off
+    s_performed = 0;
+    assert(SimpleSpells_Ask(ASK_CAST, SPELL_HELLFIRE) == CAST_OK);
+    Frame(0);
+    assert(s_performed == 1 && g_Simple.done == g_Timer);
+    Frame(0);
+    assert(s_performed == 1);
+
+    // an old request (a pause, a hit, a load) and a rewound one are dropped
+    assert(SimpleSpells_Ask(ASK_CAST, SPELL_HELLFIRE) == CAST_OK);
+    g_Timer += 5;
+    Frame(0);
+    assert(s_performed == 1 && !g_Simple.ask);
+    assert(SimpleSpells_Ask(ASK_CAST, SPELL_HELLFIRE) == CAST_OK);
+    assert(SimpleSpells_Cancel() && !g_Simple.ask);
+
+    // the items: use is left to the player code, the Pocket is set here
+    assert(SimpleSpells_Ask(ASK_USE, 159) == CAST_OK);
+    Frame(0);
+    assert(g_Simple.use == 159);
+    Frame(0);
+    assert(!g_Simple.use);
+    assert(SimpleSpells_Ask(ASK_PUT, 160) == CAST_OK);
+    Frame(0);
+    assert(s_puts == 1 && s_put == 160 && g_Simple.done == g_Timer);
+    assert(SimpleSpells_Ask(ASK_PUT, 0) == CAST_OK);
+    PLAYER.step = Player_Stand;
+    s_menu = 1; // opened before the frame ran
+    Frame(0);
+    assert(s_puts == 1);
+    s_menu = 0;
+}
 
 int main(void) {
     // setting on: Pocket alone does nothing; with attack one item per press
@@ -178,6 +257,7 @@ int main(void) {
         assert(s_swings == wolf[i].back && !s_items);
     }
 
+    Taps();
     puts("ok");
     return 0;
 }

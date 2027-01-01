@@ -637,6 +637,28 @@ def t_second_screen(_o):
                           "src/pc/second_screen_test.c"], "second_screen_test")
 
 
+def t_quick_item(_o):
+    """The Pocket and a use straight from the bag (src/pc/quick_item.c): the counts."""
+    cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    if not cc:
+        raise Skip("no C compiler")
+    psyz_include = Path(REPO) / "tools" / "psyz" / "psyz" / "include"
+    if not psyz_include.is_dir():
+        raise Skip("tools/psyz is not initialized")
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = os.path.join(tmp, "quick_item_test")
+        r = sh([
+            cc, "-std=gnu17", "-ffunction-sections", "-fdata-sections",
+            "-Wl,--gc-sections", "-DVERSION_PC", "-DPLATFORM_PSYZ", "-D__psyz",
+            "-D_internal_version_us", "-DHARD_LINK", "-DNON_MATCHING",
+            "-Iinclude", "-Isrc/dra", "-Isrc/pc", "-I", str(psyz_include),
+            "src/pc/quick_item_test.c", "src/pc/quick_item.c", "-o", exe,
+        ], cwd=REPO)
+        assert r.returncode == 0, "compile: " + r.stderr[-1500:]
+        r = sh([exe])
+        assert r.returncode == 0, (r.stdout + r.stderr)[-800:]
+
+
 def t_ini_docs(_o):
     result = sh([sys.executable, "tools/pc/gen_ini_docs.py", "--check"], cwd=REPO)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -2173,7 +2195,7 @@ def t_ost_map(_o):
 
 OFFLINE = [t_room_music, t_spanish_gameover_assets,t_small_save_width, t_lang_selftest, t_cheat_save, t_saturn_maria_fidelity, t_saturn_sym_case, t_saturn_assets, t_wide_maths, t_room_fog, t_room_light, t_room_stitch_rank, t_full_map, t_map_hints, t_room_patch, t_room_patch_gen, t_room_patch_stage_names, t_web_serve, t_web_panel, t_music_bar, t_audio_swap, t_audio_mix, t_hwtest, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_ftp_server, t_sfx_rumble, t_equip_sort, t_music_hall_layout, t_minimap, t_second_screen, t_ini_docs, t_edge_fill_table, t_edge_fill_rows, t_castle_map, t_rumble_tables, t_ini_defaults_json, t_ini_round_trip,
            t_full_map_clip, t_saturn_balance, t_move_stats, t_menu_dump, t_menu_json_unit, t_menu_json_default, t_menu_json_broken, t_menu_json_defaults,
-           t_stitch_editor, t_menu_editor, t_menu_editor_artifact, t_menu_editor_preview, t_menu_json_items, t_menu_json_custom, t_menu_lang_unit, t_menu_lang, t_menu_width, t_prim_alloc, t_dialogue_pad, t_simple_spells, t_script_tables, t_hd_names, t_hd_parity,
+           t_stitch_editor, t_menu_editor, t_menu_editor_artifact, t_menu_editor_preview, t_menu_json_items, t_menu_json_custom, t_menu_lang_unit, t_menu_lang, t_menu_width, t_prim_alloc, t_dialogue_pad, t_simple_spells, t_quick_item, t_script_tables, t_hd_names, t_hd_parity,
            t_stock_guard_selftest, t_no_stock_in_git, t_pcdata_runs, t_ring_decode, t_ring_decode_browser, t_ringview, t_ost_map, t_room_stitch]
 
 

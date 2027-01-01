@@ -119,6 +119,11 @@ bool func_8010FDF8(s32 branchFlags) {
     if (branchFlags & 0x1000 && g_Simple.item && UseQuickItem()) {
         return 1;
     }
+    if (branchFlags & 0x1000 && g_Simple.use && UseBagItem(g_Simple.use)) {
+        g_Simple.use = 0; // one tap, one use
+        g_Simple.done = g_Timer;
+        return 1;
+    }
 #endif
 
     if (!(g_Player.unk46 & 0x8000)) {
