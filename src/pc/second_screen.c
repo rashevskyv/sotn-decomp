@@ -939,7 +939,7 @@ static const struct {
     {0, 156, 1023, "vs stone"},
     {0, 157, 1024, "vs holy"},
     {0, 158, 1025, "vs dark"},
-    {0, 160, 1026, "+50% HP"},
+    {0, 160, 1026, "About half HP"},
     {0, 166, 1027, "To the library"},
     {1, 58, 1028, "Night power"},
     {1, 59, 1029, "Day power"},
