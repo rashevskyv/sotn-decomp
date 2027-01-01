@@ -1176,9 +1176,8 @@ enum {
     SATURN_MUSIC_END = 0x547,
 };
 bool Music_SelectSaturn(s16 id, s16 fallback);
-void Music_SaturnStageEntry(bool prison, bool library, bool libraryCard);
+void Music_SaturnStageEntry(bool prison);
 s16 Music_PrisonTrack(void);
-bool Music_LibraryCardArrival(void);
 bool Music_StartLibrarian(void);
 void Music_StopLibrarian(void);
 void Music_DuckLibrarian(bool voice, int master);

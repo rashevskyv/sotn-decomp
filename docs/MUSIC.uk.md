@@ -99,7 +99,7 @@ ID пишіть великими літерами, розширення — ма
 | Файл | Трек | Де грає | ID у `loops.txt` |
 |---|---|---|---|
 | `SD23` | Guardian | Лише Музична зала | — |
-| `SD24` | Master Librarian | Long Library, коли Алукард прибуває за Квитком читача | `545` |
+| `SD24` | Master Librarian | Long Library, Алукард у бібліотекаря (пішки або за Квитком читача). Без файлу: мелодія PS1 | `545` |
 | `SD25` | Vampire Killer remix 1 | Underground Garden | `539` |
 | `SD26` | Chaconne c-moll A | Cursed Prison (по черзі з `SD27`) | `53D` |
 | `SD27` | Chaconne c-moll B | Cursed Prison (по черзі з `SD26`) | `541` |

@@ -88,8 +88,9 @@ unsigned PortMenu_GamepadButtons(void); // src/pc/port_menu.c
 // src/dra/sound.c
 extern s32 xa_read_vsync;
 extern u8 s_ChimeData[0x1EB3 /* SEQ_LIB_SEQ_LEN */], s_ChimeStatus;
-extern u8 s_ChimeChan[16][3];
+extern u8 s_ChimeChan[16][4];
 extern u16 s_ChimeNotes[24], s_ChimeLen, s_ChimeLoop, s_ChimePos;
+extern u16 s_ChimeVoice[24][4];
 extern u32 s_ChimeTempo;
 extern u64 s_ChimeTime, s_ChimeDue;
 extern s16 g_SfxStrongPan[MAX_SND_COUNT];
@@ -255,7 +256,8 @@ static void Cut(void* a, u32 len, const char* name) {
     X(g_SfxScriptTimer) X(g_CurrentSfxScriptSfxIdCopy) X(xa_read_vsync) \
     X(s_ChimeData) X(s_ChimeNotes) X(s_ChimeStatus) X(s_ChimePos) \
     X(s_ChimeChan) X(s_ChimeLen) X(s_ChimeLoop) X(s_ChimeTempo)             \
-    X(s_ChimeTime) X(s_ChimeDue) X(s_XaLooped) X(s_XaLoopedSaved) SFXLOG(X)
+    X(s_ChimeTime) X(s_ChimeDue) X(s_ChimeVoice) X(s_XaLooped)              \
+    X(s_XaLoopedSaved) SFXLOG(X)
 #ifdef USE_PLAYER_MARIA
 #define SFXLOG(X) X(s_SfxLogOn)
 #else
