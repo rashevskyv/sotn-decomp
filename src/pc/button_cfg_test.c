@@ -49,6 +49,14 @@ int main(void) {
     assert(Frame(SOUTH, 1, 8) == BTNCFG_IDLE);
     assert(Frame(0, 1, 8) == BTNCFG_IDLE && s.cfg[1] == -1);
 
+    // an empty row held on: the draft is dropped, once
+    for (int i = 1; i < BTNCFG_UNDO; i++) {
+        assert(Frame(SOUTH, 1, 8) != BTNCFG_CANCEL);
+    }
+    assert(Frame(SOUTH, 1, 8) == BTNCFG_CANCEL);
+    assert(Frame(SOUTH, 1, 8) == BTNCFG_IDLE);
+    assert(Frame(0, 1, 8) == BTNCFG_IDLE && s.cfg[1] == -1);
+
     // a short press of the bottom button picks on release
     assert(Frame(SOUTH, 1, 8) == BTNCFG_IDLE && s.cfg[1] == -1);
     assert(Frame(0, 1, 8) == BTNCFG_SET && s.cfg[1] == 2 && s.cfg[2] == -1);

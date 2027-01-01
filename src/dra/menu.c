@@ -6029,10 +6029,13 @@ void MenuHandle(void) {
     // port: Start on the button settings keeps the draft, or stays
     if (g_MenuStep == MENU_STEP_SYSTEM_BUTTONS &&
         g_pads[0].tapped & PAD_START) {
-        if (ButtonCfgCommit()) {
-            g_MenuStep = MENU_STEP_EXIT_BEGIN;
-        } else {
-            PlaySfx(SFX_UI_ERROR);
+        // Start bound to the bottom button is the hold, not this
+        if (!(PortMenu_SouthPad() & PAD_START)) {
+            if (ButtonCfgCommit()) {
+                g_MenuStep = MENU_STEP_EXIT_BEGIN;
+            } else {
+                PlaySfx(SFX_UI_ERROR);
+            }
         }
     } else
 #endif
@@ -6569,7 +6572,6 @@ block_4:
         s32 easy = g_EasyButton & 7;
         u16 south = PortMenu_SouthPad();
         char hint[64];
-        s32 mark;
 
         ButtonWinPlace(); // the Pocket can turn on over the open window
         if (PortMenu_IsOpen()) { // it takes the pad: no release, no press
@@ -6600,7 +6602,8 @@ block_4:
             PlaySfx(SFX_UI_ERROR);
             break;
         case BTNCFG_EXIT:
-            if (ButtonCfgCommit()) {
+        case BTNCFG_CANCEL: // an empty row: the draft does not commit
+            if (ButtonCfgCommit() || !ButtonCfg_Complete(&s_Btn, BUTTON_ROWS)) {
                 PlaySfx(SFX_UI_CONFIRM);
                 MenuHide(MENU_DG_CFG_BUTTONS);
                 g_MenuStep = MENU_STEP_SYSTEM;
@@ -6614,20 +6617,18 @@ block_4:
         }
 
         func_800F9808(2);
-        if (ButtonCfg_Complete(&s_Btn, BUTTON_ROWS)) {
-            // the player's name of the bottom button
-            for (mark = 0; mark < BUTTON_COUNT - 1; mark++) {
-                if (g_ButtonMask[mark] & south) {
-                    break;
-                }
-            }
+        if (!ButtonCfg_Complete(&s_Btn, BUTTON_ROWS) && s_Btn.hold == 0) {
+            ShowText(LANG_SJIS("Assign all buttons"), 2);
+        } else {
+            // mark 2: the bottom button itself, whatever it is bound to
             snprintf(hint, sizeof(hint), "%s", LANG_SJIS("Hold "));
-            PutMark(hint, sizeof(hint), mark);
-            strncat(hint, LANG_SJIS(" to exit"),
+            PutMark(hint, sizeof(hint), 2);
+            strncat(hint,
+                    ButtonCfg_Complete(&s_Btn, BUTTON_ROWS)
+                        ? LANG_SJIS(" to exit")
+                        : LANG_SJIS(" ３ s to undo"),
                     sizeof(hint) - strlen(hint) - 1);
             ShowText(hint, 2);
-        } else {
-            ShowText(LANG_SJIS("Assign all buttons"), 2);
         }
         break;
     }

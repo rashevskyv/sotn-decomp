@@ -5,6 +5,9 @@
 
 #define BTNCFG_ACTIONS 8
 #define BTNCFG_HOLD 60 // frames of the bottom button: 1 s
+// 3 s: leave without the draft. A pad that cannot press every button (one
+// Joy-Con) cannot fill an emptied row again
+#define BTNCFG_UNDO 180
 
 typedef struct {
     int cfg[BTNCFG_ACTIONS]; // the draft: the button of an action, -1: none
@@ -17,7 +20,8 @@ enum {
     BTNCFG_SET,     // the row took the button
     BTNCFG_EASY,    // *easy: the action of the Easy spells row changed
     BTNCFG_REFUSED, // no action has it, or an action has no button
-    BTNCFG_EXIT
+    BTNCFG_EXIT,
+    BTNCFG_CANCEL // leave, the settings stay as before the screen
 };
 
 // `held`: the pad word now, so the press that opened the screen is no input
@@ -96,13 +100,23 @@ static inline int ButtonCfg_Frame(
     }
     if (s->hold != 0) {
         if (held & south) {
-            if (s->hold < 0 || ++s->hold < BTNCFG_HOLD) {
+            if (s->hold < 0) {
                 return BTNCFG_IDLE;
             }
-            s->hold = -1;
-            return ButtonCfg_Complete(s, rows) ? BTNCFG_EXIT : BTNCFG_REFUSED;
+            if (++s->hold == BTNCFG_HOLD) {
+                if (!ButtonCfg_Complete(s, rows)) {
+                    return BTNCFG_REFUSED;
+                }
+                s->hold = -1;
+                return BTNCFG_EXIT;
+            }
+            if (s->hold == BTNCFG_UNDO) { // only with an empty row
+                s->hold = -1;
+                return BTNCFG_CANCEL;
+            }
+            return BTNCFG_IDLE;
         }
-        if (s->hold < 0) {
+        if (s->hold < 0 || s->hold >= BTNCFG_HOLD) { // refused: no pick
             s->hold = 0;
             return BTNCFG_IDLE;
         }
