@@ -62,6 +62,8 @@ static void Reset(int mode) {
     memset(&g_Simple, 0, sizeof(g_Simple));
     PLAYER.step = Player_Stand;
     PLAYER.hitParams = 0;
+    PLAYER.step_s = 0;
+    g_Player.vram_flag = 0;
     g_Status.mp = 100;
     g_Status.spellsLearnt = 0;
     Frame(0);
@@ -69,7 +71,18 @@ static void Reset(int mode) {
     s_casts = s_performed = s_items = s_swings = 0;
 }
 
+// the same for Richter and Maria, whose trigger is the backdash button
+static int Hunter(u16 buttons, bool jumpOk) {
+    g_Timer++;
+    g_Player.padHeld = g_Player.padPressed;
+    g_Player.padPressed = buttons;
+    g_Player.padTapped = (g_Player.padHeld ^ buttons) & buttons;
+    SimpleSpells_PadHunter(false);
+    return SimpleSpells_Move(true, jumpOk);
+}
+
 #define L PAD_L2
+#define T PAD_TRIANGLE
 
 int main(void) {
     // setting on: Pocket alone does nothing; with attack one item per press
@@ -132,6 +145,38 @@ int main(void) {
     Reset(EASY_SPELLS_OFF);
     Frame(L), Frame(L | PAD_CROSS);
     assert(g_Player.padTapped & PAD_CROSS);
+
+    // High Jump: the jump stays down for the glide, with no new press
+    g_Settings.buttonMask[3] = T;
+    Reset(EASY_SPELLS_ALL);
+    Hunter(T, true);
+    assert(Hunter(T | PAD_CROSS, true) == 2);
+    assert((g_Player.padPressed & PAD_CROSS));
+    assert(!(g_Player.padTapped & PAD_CROSS));
+    assert(Hunter(T | PAD_CROSS, true) == 0);
+    assert((g_Player.padPressed & PAD_CROSS));
+    assert(!(g_Player.padTapped & PAD_CROSS));
+    // refused: the jump stays hidden
+    Reset(EASY_SPELLS_ALL);
+    Hunter(T, false);
+    assert(Hunter(T | PAD_CROSS, false) == 0);
+    assert(!(g_Player.padPressed & PAD_CROSS));
+
+    // wolf: the attack press comes back only where it can be Wolf Charge
+    g_SpellDefs[SPELL_WOLF_CHARGE].mpUsage = 10;
+    static const struct {
+        int step_s, ground, mp, back;
+    } wolf[] = {{1, 1, 100, 1}, {3, 1, 100, 1}, {5, 0, 100, 0},
+                {6, 1, 100, 0}, {1, 0, 100, 0}, {1, 1, 5, 0}};
+    for (int i = 0; i < LEN(wolf); i++) {
+        Reset(EASY_SPELLS_LEARNED);
+        PLAYER.step = Player_MorphWolf;
+        PLAYER.step_s = wolf[i].step_s;
+        g_Player.vram_flag = wolf[i].ground ? TOUCHING_GROUND : 0;
+        g_Status.mp = wolf[i].mp;
+        Frame(L), Frame(L | PAD_SQUARE);
+        assert(s_swings == wolf[i].back && !s_items);
+    }
 
     puts("ok");
     return 0;

@@ -19,6 +19,8 @@
 #include <sys/stat.h>
 #endif
 
+extern int g_QuickEnabled; // src/pc/quick_item.c
+
 #define PAD_BUF_LEN 16
 
 // Main recording header
@@ -212,7 +214,9 @@ static u32 ModFingerprint(void) {
     if (g_Cheat.maxLevel) { // only when on: older recordings keep their hash
         hash = (hash ^ 0x4C564Cu) * 16777619u;
     }
-    if (g_EasySpells) { // the Pocket button and spell inputs
+    // the Pocket button and spell inputs. Off with the Pocket on counts too:
+    // the item is used on release, unlike in older recordings
+    if (g_EasySpells || g_QuickEnabled) {
         hash = (hash ^ (0x455300u + g_EasySpells)) * 16777619u;
     }
     if (g_Cheat.luck) {

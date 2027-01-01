@@ -123,7 +123,11 @@ void SimpleSpells_Cast(void) {
     }
     if (PLAYER.step == Player_MorphWolf) {
         // the quarter circle is done and the attack press goes back
-        if ((hit & PAD_SQUARE) && IsRelicActive(RELIC_SKILL_OF_WOLF) &&
+        // on the ground in steps 1 to 3 only: elsewhere the press would
+        // bite (func_8012CC30(1)) and cast nothing
+        if ((hit & PAD_SQUARE) && (g_Player.vram_flag & TOUCHING_GROUND) &&
+            PLAYER.step_s >= 1 && PLAYER.step_s <= 3 &&
+            IsRelicActive(RELIC_SKILL_OF_WOLF) &&
             g_Status.mp >= g_SpellDefs[SPELL_WOLF_CHARGE].mpUsage) {
             g_ButtonCombo[COMBO_QCF].buttonsCorrect = COMBO_COMPLETE;
             g_ButtonCombo[COMBO_QCF].timer = 2;
@@ -181,6 +185,10 @@ int SimpleSpells_Move(bool dashOk, bool jumpOk) {
         return 1;
     }
     if ((hit & PAD_CROSS) && jumpOk) {
+        // Maria glides only while the jump button is down: give it back as
+        // held (no padTapped), so no frame sees a new press
+        g_Simple.hidden &= ~PAD_CROSS;
+        g_Player.padPressed |= PAD_CROSS;
         return 2;
     }
     return 0;
