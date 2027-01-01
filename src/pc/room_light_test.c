@@ -198,7 +198,7 @@ static void Exact(
         if (dist > 164) {
             continue;
         }
-        for (int k = 0; k < steps && len < 90; k++) {
+        for (int k = 0; k < steps && len < 12; k++) {
             const double f = (k + .5) / steps;
             const int tx = (int)floor((fx + dx * f) / 16);
             const int ty = (int)floor((fy + dy * f) / 16);
@@ -211,7 +211,8 @@ static void Exact(
             }
             len += dist / steps;
         }
-        out[i] = (unsigned char)floor(255 * exp(-fmax(0, len - 4) / 14) + .5);
+        out[i] =
+            (unsigned char)floor(255 * fmin(fmax((12 - len) / 8, 0), 1) + .5);
     }
 }
 
@@ -219,10 +220,10 @@ static int Vis(int times) {
     static const struct {
         int fx, fy;
         long sum, weighted; // of node
-    } l[] = {{100, 120, 895696, 3585483},
-             {250, 100, 896629, 3589093},
-             {152, 150, 1022238, 4091428},
-             {8, 70, 1072724, 4292660}};
+    } l[] = {{100, 120, 633915, 2537030},
+             {250, 100, 652561, 2612030},
+             {152, 150, 928545, 3714232},
+             {8, 70, 1010458, 4041730}};
     static unsigned char stone[TW * TH], a[N * N], b[N * N];
 
     for (int y = 0; y < TH; y++) {
@@ -236,7 +237,8 @@ static int Vis(int times) {
         long sum = 0, weighted = 0;
         int cells = 0, close = 0, worst = 0;
         Exact(stone, l[n].fx, l[n].fy, a);
-        Light_Vis(stone, TW, TH, l[n].fx, l[n].fy, b);
+        Light_Smoke(stone, TW, TH, l[n].fx, l[n].fy, LIGHT_REACH, a);
+        Light_Vis(stone, TW, TH, l[n].fx, l[n].fy, LIGHT_REACH, true, b);
         for (int i = 0; i < N * N; i++) {
             const double dx = (i % N + .5) * 4 - 160;
             const double dy = (i / N + .5) * 4 - 160;
@@ -255,22 +257,26 @@ static int Vis(int times) {
                l[n].fy, 100.0 * close / cells, cells, worst);
         CHECK(labs(sum - l[n].sum) < l[n].sum / 1000);
         CHECK(labs(weighted - l[n].weighted) < l[n].weighted / 1000);
-        CHECK(close * 100 >= cells * 95);
+        CHECK(close * 100 >= cells * 94); // a hard shadow edge lands a cell off
     }
 
     // with no stone each cell in the circle gets a walk: no holes
     static const unsigned char open[TW * TH];
-    Light_Vis(open, TW, TH, 100, 100, b);
-    for (int i = 0; i < N * N; i++) {
-        const double dx = (i % N + .5) * 4 - 160, dy = (i / N + .5) * 4 - 160;
-        CHECK(b[i] == (hypot(dx, dy) > 164 ? 0 : 255));
+    for (int reach = 64; reach <= LIGHT_REACH; reach += LIGHT_REACH - 64) {
+        Light_Vis(open, TW, TH, 100, 100, reach, true, b);
+        for (int i = 0; i < N * N; i++) {
+            const double dx = (i % N + .5) * 4 - 160;
+            const double dy = (i / N + .5) * 4 - 160;
+            CHECK(b[i] == (hypot(dx, dy) > reach + 4 ? 0 : 255));
+        }
     }
 
     if (times) {
         const clock_t t = clock();
         unsigned use = 0;
         for (int i = 0; i < times; i++) {
-            Light_Vis(stone, TW, TH, l[i & 3].fx, l[i & 3].fy, b);
+            Light_Vis(
+                stone, TW, TH, l[i & 3].fx, l[i & 3].fy, LIGHT_REACH, true, b);
             use += b[i % (N * N)];
         }
         printf("Light_Vis: %.3f ms a light (%u)\n",

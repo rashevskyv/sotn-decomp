@@ -283,21 +283,77 @@ static inline int Light_Cells(
     return !n ? 0 : n < all ? 1 : 2;
 }
 
+// the light left after len px of stone on its way: all to 4 px in, none from 12
+// px (a tile is 16), so a floor lets nothing through and its face is still lit
+static inline unsigned char Light_Left(float len) {
+    return (unsigned char)(255 * fminf(fmaxf((12 - len) / 8, 0), 1) + .5f);
+}
+
+// the first cell of a map that reaches reach px, a cell to spare
+static inline int Light_First(int reach) {
+    const int lo = (LIGHT_REACH - reach) / LIGHT_CELL - 1;
+    return lo > 0 ? lo : 0;
+}
+
+// A little smoke: the light creeps some px round an edge of stone, never
+// through it: 5/8 a cell over the open cells of the circle, three cells far.
+static inline void Light_Smoke(
+    const unsigned char* stone, int tw, int th, int fx, int fy, int reach,
+    unsigned char out[LIGHT_CELLS * LIGHT_CELLS]) {
+    const int lo = Light_First(reach), hi = LIGHT_CELLS - 1 - lo;
+    const float edge = reach + LIGHT_CELL;
+    unsigned char open[LIGHT_CELLS * LIGHT_CELLS] = {0};
+    unsigned char was[LIGHT_CELLS * LIGHT_CELLS];
+
+    for (int cy = lo; cy <= hi; cy++) {
+        for (int cx = lo; cx <= hi; cx++) {
+            const float dx = (cx + .5f) * LIGHT_CELL - LIGHT_REACH;
+            const float dy = (cy + .5f) * LIGHT_CELL - LIGHT_REACH;
+            const int tx = (int)floorf((fx + dx) / 16);
+            const int ty = (int)floorf((fy + dy) / 16);
+            open[cy * LIGHT_CELLS + cx] =
+                dx * dx + dy * dy <= edge * edge &&
+                !(tx >= 0 && ty >= 0 && tx < tw && ty < th &&
+                  stone[ty * tw + tx]);
+        }
+    }
+    for (int n = 0; n < 3; n++) {
+        for (int i = lo * LIGHT_CELLS; i < (hi + 1) * LIGHT_CELLS; i++) {
+            was[i] = open[i] ? out[i] : 0; // stone gives nothing on
+        }
+        for (int cy = lo + 1; cy < hi; cy++) {
+            for (int cx = lo + 1; cx < hi; cx++) {
+                const int i = cy * LIGHT_CELLS + cx;
+                int best = was[i - 1] > was[i + 1] ? was[i - 1] : was[i + 1];
+                best = was[i - LIGHT_CELLS] > best ? was[i - LIGHT_CELLS] : best;
+                best = was[i + LIGHT_CELLS] > best ? was[i + LIGHT_CELLS] : best;
+                best = best * 5 / 8;
+                if (open[i] && best > out[i]) {
+                    out[i] = (unsigned char)best;
+                }
+            }
+        }
+    }
+}
+
 // visibility() of the mock-up for one flame at room px fx, fy: 80 x 80 cells of
-// 4 px, exp(-(px of stone on the way - 4) / 14); stone: one byte a tile.
+// 4 px, out to reach px. Stone stops the light (Light_Left). stone: one byte a
+// tile. wall: a flame whose centre is in stone is set in it, so the stone round
+// it does not count (a candle, a door). Light_Smoke comes after.
 // ponytail: one walk to each border cell instead of one to each cell; a cell
 // takes the last sample in it, so shadow edges differ by a few px.
 static inline void Light_Vis(
-    const unsigned char* stone, int tw, int th, int fx, int fy,
-    unsigned char out[LIGHT_CELLS * LIGHT_CELLS]) {
+    const unsigned char* stone, int tw, int th, int fx, int fy, int reach,
+    bool wall, unsigned char out[LIGHT_CELLS * LIGHT_CELLS]) {
+    const int lo = Light_First(reach), hi = LIGHT_CELLS - 1 - lo;
     const int ftx = (int)floor(fx / 16.0), fty = (int)floor(fy / 16.0);
     const bool inWall =
-        ftx >= 0 && fty >= 0 && ftx < tw && fty < th && stone[fty * tw + ftx];
+        wall && ftx >= 0 && fty >= 0 && ftx < tw && fty < th && stone[fty * tw + ftx];
 
     memset(out, 0, LIGHT_CELLS * LIGHT_CELLS);
-    for (int cy = 0; cy < LIGHT_CELLS; cy++) {
-        const bool row = cy == 0 || cy == LIGHT_CELLS - 1;
-        for (int cx = 0; cx < LIGHT_CELLS; cx += row ? 1 : LIGHT_CELLS - 1) {
+    for (int cy = lo; cy <= hi; cy++) {
+        const bool row = cy == lo || cy == hi;
+        for (int cx = lo; cx <= hi; cx += row ? 1 : hi - lo) {
             const float dx = (cx + .5f) * LIGHT_CELL - LIGHT_REACH;
             const float dy = (cy + .5f) * LIGHT_CELL - LIGHT_REACH;
             const float dist = sqrtf(dx * dx + dy * dy);
@@ -312,25 +368,24 @@ static inline void Light_Vis(
                 const int gy = (int)((y + LIGHT_REACH) / LIGHT_CELL);
                 const int tx = (int)floorf((fx + x) / 16);
                 const int ty = (int)floorf((fy + y) / 16);
-                if (len < 90 && tx >= 0 && ty >= 0 && tx < tw && ty < th &&
+                if (len < 12 && tx >= 0 && ty >= 0 && tx < tw && ty < th &&
                     stone[ty * tw + tx] &&
                     !(inWall && tx >= ftx - 1 && tx <= ftx + 1 &&
                       ty >= fty - 1 && ty <= fty + 1)) {
                     len += part;
-                    value =
-                        (unsigned char)(255 * expf(-fmaxf(0, len - 4) / 14) +
-                                        .5f);
+                    value = Light_Left(len);
                 }
                 // as the mock-up: cells past the largest radius stay 0
                 const float ex = (gx + .5f) * LIGHT_CELL - LIGHT_REACH;
                 const float ey = (gy + .5f) * LIGHT_CELL - LIGHT_REACH;
-                const float far = LIGHT_REACH + LIGHT_CELL;
-                if (ex * ex + ey * ey <= far * far) {
+                const float edge = reach + LIGHT_CELL;
+                if (ex * ex + ey * ey <= edge * edge) {
                     out[gy * LIGHT_CELLS + gx] = value;
                 }
             }
         }
     }
+    Light_Smoke(stone, tw, th, fx, fy, reach, out);
 }
 
 // C copies of the GLSL of the mock-up, for the test.

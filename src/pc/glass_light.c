@@ -407,28 +407,27 @@ static u8 Open(float x, float y, float dx, float dy) {
     const int tw = r->w * 16, th = r->h * 16;
     float reach = hall ? 40 : 48;
 
-    if (!hall) { // to where the line against the light enters a window
-        float best = INFINITY;
+    // to where the line against the light enters a window
+    float best = INFINITY;
 
-        for (int i = 0; i < r->n; i++) {
-            int w[4];
+    for (int i = 0; i < r->n; i++) {
+        int w[4];
 
-            Window(r, s_Show.inv, i, w);
-            const float a = (w[0] - x) / dx, b = (w[0] + w[2] - x) / dx;
-            const float c = (w[1] - y) / dy, d = (w[1] + w[3] - y) / dy;
-            const float t = fmaxf(fmaxf(fminf(a, b), fminf(c, d)), 0);
-            if (t < best && t <= fminf(fmaxf(a, b), fmaxf(c, d))) {
-                best = t;
-            }
+        Window(r, s_Show.inv, i, w);
+        const float a = (w[0] - x) / dx, b = (w[0] + w[2] - x) / dx;
+        const float c = (w[1] - y) / dy, d = (w[1] + w[3] - y) / dy;
+        const float t = fmaxf(fmaxf(fminf(a, b), fminf(c, d)), 0);
+        if (t < best && t <= fminf(fmaxf(a, b), fmaxf(c, d))) {
+            best = t;
         }
-        if (best < INFINITY) {
-            reach = best;
-        }
+    }
+    if (best < INFINITY) {
+        reach = hall ? fminf(best, reach) : best;
     }
     const int steps = (int)ceilf(reach / 4);
     const float part = steps ? reach / steps : 0;
     float len = 0;
-    for (int k = 0; k < steps && len < 80; k++) {
+    for (int k = 0; k < steps && len < 12; k++) {
         const float f = (k + .5f) * part;
         const int tx = (int)floorf((x + dx * f) / 16);
         const int ty = (int)floorf((y + dy * f) / 16);
@@ -437,7 +436,7 @@ static u8 Open(float x, float y, float dx, float dy) {
             len += part;
         }
     }
-    return (u8)(255 * expf(-fmaxf(0, len - 4) / 12) + .5f);
+    return Light_Left(len);
 }
 
 // One texel for 8 x 8 px of the room. Only the cells that a window or its beam
