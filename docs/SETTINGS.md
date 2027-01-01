@@ -33,7 +33,7 @@ The built-in `menu_default.json` overrides some defaults when no `sotn.ini` sets
 
 ## Easy spells
 
-Hold the **Pocket** button and press one more button. The names are the actions, so your button settings apply. MP cost and damage do not change.
+Hold the **Pocket** button and press one more button. The names are the actions, so your button settings apply. MP cost and damage do not change. Alucard can also cast in a jump, a double jump or a fall: he hangs for the spell, then falls.
 
 | Form | Pocket + | Spell | Needs |
 |---|---|---|---|

@@ -43,7 +43,14 @@ int CastSpell(SpellIds id) {
     return 1;
 }
 void LearnSpell(s32 id) { g_Status.spellsLearnt |= 1 << id; }
-bool IsRelicActive(RelicIds id) { return true; }
+static bool s_relics = true;
+bool IsRelicActive(RelicIds id) { return s_relics; }
+static int s_falls;
+void func_8010E7AC(void) { // as src/dra/6E42C.c
+    s_falls++;
+    PLAYER.step = Player_Fall;
+    g_Player.unk44 = 16;
+}
 #define PERFORM(name)                                                          \
     void name(void) { s_performed++; }
 PERFORM(PerformHellfire)
@@ -72,6 +79,8 @@ static void Reset(int mode) {
     PLAYER.hitParams = 0;
     PLAYER.step_s = 0;
     g_Player.vram_flag = 0;
+    g_Player.unk46 = 0;
+    g_Player.unk44 = 0;
     g_Status.mp = 100;
     g_Status.spellsLearnt = 0;
     Frame(0);
@@ -92,6 +101,104 @@ static int Hunter(u16 buttons, bool jumpOk) {
 #define L PAD_L2
 #define T PAD_TRIANGLE
 
+// casting in a jump or a fall, and what comes after the spell
+static void Air(void) {
+    static const u16 press[] = {PAD_R1, PAD_CROSS,  PAD_R2,
+                                PAD_L1, PAD_CIRCLE, PAD_TRIANGLE};
+    static const int air[] = {Player_Jump, Player_Fall};
+
+    g_Servant = FAM_ACTIVE_SWORD;
+    for (int s = 0; s < LEN(air); s++) {
+        for (int i = 0; i < LEN(press); i++) {
+            Reset(EASY_SPELLS_ALL);
+            PLAYER.step = air[s];
+            Frame(L), Frame(L | press[i]), Frame(L | press[i]);
+            assert(s_casts == 1 && s_performed == 1 && g_Status.mp == 80);
+        }
+    }
+
+    // Pocket + jump: no frame gives the game a jump, so no double jump
+    Reset(EASY_SPELLS_ALL);
+    PLAYER.step = Player_Jump;
+    Frame(L);
+    for (int i = 0; i < 3; i++) {
+        Frame(i < 2 ? L | PAD_CROSS : PAD_CROSS);
+        assert(!(g_Player.padTapped & PAD_CROSS) &&
+               !(g_Player.padPressed & PAD_CROSS));
+    }
+    assert(s_casts == 1);
+
+    // an air attack, a dive kick and a gravity jump refuse
+    static const struct {
+        int step, step_s, unk46;
+    } no[] = {{Player_Jump, 0x41, 0},
+              {Player_Jump, 0x70, 0},
+              {Player_Jump, 0, 1},
+              {Player_Fall, 0, 1},
+              {Player_HighJump, 0, 0}};
+    for (int i = 0; i < LEN(no); i++) {
+        Reset(EASY_SPELLS_ALL);
+        PLAYER.step = no[i].step;
+        PLAYER.step_s = no[i].step_s;
+        g_Player.unk46 = no[i].unk46;
+        Frame(L), Frame(L | PAD_R2);
+        assert(!s_casts && g_Status.mp == 100);
+    }
+
+    // the end: a fall in the air, the stock end on the ground or after a hit
+    static const struct {
+        int prev, step, ground, used, falls;
+    } end[] = {
+        {Player_SpellHellfire, Player_Stand, 0, 0, 1},
+        {Player_SpellSummonSpirit, Player_Crouch, 0, 1, 1},
+        {Player_SpellSoulSteal, Player_Stand, 1, 0, 0},
+        {Player_SpellSoulSteal, Player_Hit, 0, 0, 0},
+        {Player_SpellSoulSteal, Player_SpellSoulSteal, 0, 0, 0},
+        {Player_Jump, Player_Stand, 0, 0, 0},
+    };
+    for (int i = 0; i < LEN(end); i++) {
+        s_falls = 0;
+        g_Player.prev_step = end[i].prev;
+        PLAYER.step = end[i].step;
+        g_Player.vram_flag = end[i].ground ? TOUCHING_GROUND : 0;
+        g_Player.unk44 = 0x10 | end[i].used;
+        SimpleSpells_AirExit();
+        assert(s_falls == end[i].falls);
+        assert(g_Player.unk44 == (end[i].falls ? end[i].used
+                                               : 0x10 | end[i].used));
+    }
+}
+
+// the rows of the Magic page
+static void List(void) {
+    u8 list[NUM_SPELLS];
+    PlayerStatus before;
+
+    memset(g_Status.spells, 0, sizeof(g_Status.spells));
+    g_Status.spells[0] = SPELL_FLAG_KNOWN | SPELL_SOUL_STEAL;
+    g_Servant = 0;
+    s_relics = false;
+    before = g_Status;
+    g_EasySpells = EASY_SPELLS_OFF;
+    assert(SimpleSpells_List(list) == 1 && list[0] == g_Status.spells[0] &&
+           !list[1]);
+    g_EasySpells = EASY_SPELLS_LEARNED;
+    assert(SimpleSpells_List(list) == 1);
+    g_Servant = FAM_ACTIVE_SWORD;
+    assert(SimpleSpells_List(list) == 2 &&
+           list[1] == (SPELL_FLAG_KNOWN | SPELL_SWORD_BROTHERS));
+    s_relics = true; // Wing Smash and Wolf Charge need no learning
+    assert(SimpleSpells_List(list) == 4);
+    g_EasySpells = EASY_SPELLS_ALL;
+    assert(SimpleSpells_List(list) == NUM_SPELLS);
+    int seen = 0;
+    for (int i = 0; i < NUM_SPELLS; i++) {
+        seen |= 1 << (list[i] ^ SPELL_FLAG_KNOWN);
+    }
+    assert(seen == 0xFF && list[0] == g_Status.spells[0]);
+    assert(!memcmp(&before, &g_Status, sizeof(before)));
+}
+
 // the taps of the second screen
 static void Taps(void) {
     Reset(EASY_SPELLS_OFF);
@@ -111,7 +218,8 @@ static void Taps(void) {
     assert(SimpleSpells_Ask(ASK_CAST, SPELL_HELLFIRE) == why && !g_Simple.ask);  \
     unset
     REFUSED(g_Status.mp = 14, g_Status.mp = 100, CAST_NO_MP);
-    REFUSED(PLAYER.step = Player_Jump, PLAYER.step = Player_Stand, CAST_NOT_NOW);
+    REFUSED(PLAYER.step = Player_HighJump, PLAYER.step = Player_Stand,
+            CAST_NOT_NOW);
     REFUSED(PLAYER.step = Player_MorphBat, PLAYER.step = Player_Stand,
             CAST_OWN_FORM);
     REFUSED(g_PauseAllowed = false, g_PauseAllowed = true, CAST_NOT_NOW);
@@ -293,6 +401,8 @@ int main(void) {
 
     g_Servant = 0; // no sword: Sword Brothers is refused
     Taps();
+    Air();
+    List();
     puts("ok");
     return 0;
 }

@@ -1237,6 +1237,9 @@ block_159:
         weapon_func = D_8017A000.func_ptr_80170010;
         weapon_func();
     }
+#ifdef PLATFORM_PSYZ
+    SimpleSpells_AirExit();
+#endif
     g_unkGraphicsStruct.unk24 &= ~2;
     g_Player.status &= ~PLAYER_STATUS_UNK8;
     g_Player.unk08 = g_Player.status;

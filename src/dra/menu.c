@@ -2451,6 +2451,11 @@ void MenuDrawStats(s32 menuDialogue) {
 }
 
 #ifdef PLATFORM_PSYZ
+// port: the spell rows: with easy spells also what they cast before you learn
+// it. Filled when the page opens
+static u8 s_Spells[NUM_SPELLS];
+#define SPELL_AT(i) s_Spells[i]
+
 // port: one list in two parts, the known spells and three special moves that
 // need no unlock. cursorSpells counts the rows you can pick: the spells, then
 // the moves. The heading of the moves is a list line that the cursor skips.
@@ -2555,6 +2560,7 @@ static void DrawSpellMoves(MenuContext* ctx, s32 comboX) {
     }
 }
 #else
+#define SPELL_AT(i) g_Status.spells[i]
 #define SpellLine(row) (row)
 #define SpellScroll() 0
 #define MenuSpellCount() D_801375DC
@@ -2604,7 +2610,7 @@ void MenuSpellsDraw(MenuContext* ctx) {
     func_800F66BC(D_800A2D68[2], 136, 36, ctx, 1);
 #endif
     for (i = 0; i < NUM_SPELLS; i++) {
-        spell = g_Status.spells[i];
+        spell = SPELL_AT(i);
         if (!(spell & 0x80)) {
             continue;
         }
@@ -2760,7 +2766,7 @@ void MenuSpellsDraw(MenuContext* ctx) {
             continue;
         }
 #endif
-        if (g_Status.spells[i] & 0x80) {
+        if (SPELL_AT(i) & 0x80) {
             MenuDrawImg(ctx, MENU_X(0x1C, 38), (i - SpellScroll()) * 16 + 0x3C, 0xF0, 0x10, 0,
                         func_800F548C(i + 0x80), 0x1A1, 6, true, 0);
         }
@@ -4446,7 +4452,7 @@ static void SpellInfoText(void) {
                  2);
         return;
     }
-    id = g_Status.spells[g_MenuNavigation.cursorSpells];
+    id = SPELL_AT(g_MenuNavigation.cursorSpells);
     id ^= SPELL_FLAG_KNOWN;
     ShowText(g_SpellDefs[id].description, 2);
 }
@@ -4640,7 +4646,7 @@ void func_800F9F40(void) {
     s32 i;
 
     for (i = 0; i < NUM_SPELLS; i++) {
-        spellId = g_Status.spells[i];
+        spellId = SPELL_AT(i);
         if (spellId & 0x80) {
             spellId ^= 0x80;
 #ifdef PLATFORM_PSYZ
@@ -5979,12 +5985,16 @@ block_4:
             g_PrevEquippedWeapons[RIGHT_HAND_SLOT] = 0xD8;
         }
         g_ServantPrevious = g_Servant;
+#ifdef PLATFORM_PSYZ
+        D_801375DC = SimpleSpells_List(s_Spells);
+#else
         for (i = 0; i < NUM_SPELLS; i++) {
             if (!(g_Status.spells[i] & SPELL_FLAG_KNOWN)) {
                 break;
             }
         }
         D_801375DC = i;
+#endif
 #ifdef PLATFORM_PSYZ
         if ((u32)g_MenuNavigation.cursorSpells >= (u32)MenuSpellCount()) {
             g_MenuNavigation.cursorSpells = 0;
@@ -6751,7 +6761,7 @@ block_4:
         } else
 #endif
         {
-            id = g_Status.spells[g_MenuNavigation.cursorSpells];
+            id = SPELL_AT(g_MenuNavigation.cursorSpells);
             id ^= SPELL_FLAG_KNOWN;
             func_800F98AC(g_SpellDefs[id].description, 2);
         }
