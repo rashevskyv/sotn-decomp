@@ -4,6 +4,7 @@
 #include <psyz/log.h>
 #include <psyz/video.h>
 #include "pc.h"
+#include "ric_saturn.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -402,6 +403,8 @@ bool LoadFilePc(const struct FileUseContent* file) {
     switch (sim->kind) { // slowly replacing the original func
     case SIM_1:
         // F_GAME: 32 tile blocks, then the CLUTs at 0x40000 (loaded below)
+        // Saturn Richter's whip arms and colours (his F_GAME2)
+        RicSaturn_Game2(RIC_SATURN_LIVE(), sim->addr, file->length);
         LoadStageTileset(sim->addr, MIN(file->length, 0x40000), 0x100);
         Lang_PaintFont8(); // the font sheet at 896,256 (language = uk only)
         Hud_PatchVram();
@@ -435,6 +438,7 @@ bool LoadFilePc(const struct FileUseContent* file) {
             // Both Richter and Alucard sprites needs to be loaded straight
             // from the PSX binary file
             InitPlayerArc(file);
+            RicSaturn_Sheet(RIC_SATURN_LIVE());
             break;
         }
         break;

@@ -310,7 +310,7 @@ const EMBED = {
 };
 const MenuModel = (() => {
   // the limits of src/pc/menu_json.h and docs/MENU_JSON.md
-  const LIM = { pages: 32, pageRows: 32, rows: 160, tokens: 4096, bytes: 65536, depth: 8,
+  const LIM = { pages: 32, pageRows: 32, rows: 192, tokens: 4096, bytes: 65536, depth: 8,
                 id: 39, label: 47, help: 95, format: 23, trBytes: 512, trChars: 62, trEntries: 288 };
   const TYPES = ['toggle', 'number', 'choice', 'custom', 'action', 'category'];
   const VALUE_TYPES = ['toggle', 'number', 'choice'];
@@ -530,8 +530,8 @@ const MenuModel = (() => {
       // as the game: a row past the row limit is left out
       for (const r of page.rows) if (!doc.rows[r] && Object.keys(doc.rows).length < LIM.rows) doc.rows[r] = d.rows[r];
       doc.cats.push({ ...page, rows: page.rows.filter(r => doc.rows[r]) });
-      // a title page comes with its folders
-      if (isTitleId(id)) for (const r of page.rows) if (doc.rows[r] && d.rows[r].type === 'category') addPage(d.rows[r].opens);
+      // a page comes with its folders
+      for (const r of page.rows) if (doc.rows[r] && d.rows[r].type === 'category') addPage(d.rows[r].opens);
       return true;
     };
     const openers = Object.keys(doc.rows).filter(id => doc.rows[id].handler === 'cheats');
@@ -558,7 +558,7 @@ const MenuModel = (() => {
     }
     if (subs.length) notes.push('this file is older than the DEVELOPER submenus: added ' + subs.join(', ') + ' with their rows from DEVELOPER');
     // 100% MAP left DEVELOPER (owner): it is on CHEATS only, before BACK when it comes there
-    const cheats = doc.cats.find(c => c.id === 'cheats');
+    const cheats = doc.cats.find(c => c.id === 'cheat_items_map') || doc.cats.find(c => c.id === 'cheats');
     if (dev && cheats && dev.rows.includes('map_100') && (cheats.rows.includes('map_100') || cheats.rows.length < LIM.pageRows)) {
       dev.rows = dev.rows.filter(x => x !== 'map_100');
       if (!cheats.rows.includes('map_100')) { const b = cheats.rows.findIndex(x => (doc.rows[x] || {}).handler === 'back'); cheats.rows.splice(b < 0 ? cheats.rows.length : b, 0, 'map_100'); }
@@ -579,13 +579,19 @@ const MenuModel = (() => {
     const untouched = t.rows.join() === FLAT_TITLE, have = new Set(untouched ? [] : t.rows), add = [];
     const isBack = x => d.rows[x].handler === 'back';
     const take = x => { if (!doc.rows[x] && Object.keys(doc.rows).length < LIM.rows) doc.rows[x] = d.rows[x]; return !!doc.rows[x]; };
+    // a folder and the folders in it
+    const folder = id => {
+      const page = d.categories.find(c => c.id === d.rows[id].opens), rows = page.rows.filter(x => isBack(x) || !have.has(x));
+      if (rows.every(isBack) || doc.cats.some(c => c.id === page.id) || doc.cats.length >= LIM.pages || !take(id)) return false;
+      const made = { ...page, rows: rows.filter(take) };
+      doc.cats.push(made);
+      for (const x of made.rows) if (d.rows[x].type === 'category') folder(x);
+      return true;
+    };
     for (const id of d.categories.find(c => c.id === TITLE).rows) {
       if (isBack(id)) continue;
       if (d.rows[id].type !== 'category') { if (!have.has(id) && take(id)) add.push(id); continue; }
-      const page = d.categories.find(c => c.id === d.rows[id].opens), rows = page.rows.filter(x => isBack(x) || !have.has(x));
-      if (rows.every(isBack) || doc.rows[id] || doc.cats.length >= LIM.pages || !take(id)) continue;
-      doc.cats.push({ ...page, rows: rows.filter(take) });
-      add.push(id);
+      if (folder(id)) add.push(id);
     }
     const back = t.rows.filter(x => doc.rows[x] && doc.rows[x].handler === 'back');
     const rest = untouched ? [] : t.rows.filter(x => !back.includes(x));
@@ -605,7 +611,7 @@ const MenuModel = (() => {
   const isFolder = (doc, id) => { const r = doc.rows[id]; return !!r && r.type === 'category' && isTitleId(r.opens); };
   const TITLE_ACTIONS = new Set(['back', 'keys', 'rumble_test', 'hw_test', 'shader_page', 'max_level']);
   // cheats may be there, although two are denied as defaults
-  const CHEAT_KEYS = new Set(['cheat_refill', 'cheat_invincible', 'cheat_walls', 'cheat_items', 'cheat_map', 'cheat_max_level', 'cheat_luck']);
+  const CHEAT_KEYS = new Set(['cheat_refill', 'cheat_invincible', 'cheat_walls', 'cheat_items', 'cheat_map', 'cheat_max_level', 'cheat_luck', 'cheat_hp', 'cheat_mp', 'cheat_hearts', 'cheat_stats', 'cheat_str', 'cheat_con', 'cheat_int', 'cheat_alucard_level', 'cheat_familiar_level', 'cheat_gold_mult', 'cheat_exp_mult', 'cheat_familiar_exp_mult']);
   let devOnly = null; // the rows and keys of the built-in DEVELOPER page, and the sound debug panel
   // null when row id can be on a title screen page, else why not: a setting, a cheat, a title
   // folder, BACK, the key screen, the rumble test or the sound and vibration test (the same rule
@@ -770,7 +776,7 @@ const MenuModel = (() => {
       if (!isTitleId(c.id) && isTitleId(r.opens)) add('error', `row "${id}" opens a title screen page`, 'the port menu never opens a title screen page', { row: id, page: i });
       else if (isTitleId(c.id) && isTitleId(r.opens) && r.opens !== c.id && under(doc, r.opens, c.id)) add('error', `folder "${id}" leads back to its own page`, 'a folder cannot hold itself', { row: id, page: i });
     }));
-    if (ids.length > LIM.rows) add('error', `${ids.length} rows in the file`, 'at most 160 rows (hidden rows count)');
+    if (ids.length > LIM.rows) add('error', `${ids.length} rows in the file`, `at most ${LIM.rows} rows (hidden rows count)`);
     if (!cats.length) add('error', 'no top page', 'the first page is the top page');
     else if (!cats[0].rows.length) add('error', 'the top page has no rows', 'the game refuses a file whose top page is empty', { page: 0 });
     const seenPage = new Set(), opened = new Set();
@@ -993,7 +999,7 @@ const MenuModel = (() => {
     return r;
   }
   function addRow(doc, entry, page) {
-    if (Object.keys(doc.rows).length >= LIM.rows) return { err: 'the file has 160 rows already' };
+    if (Object.keys(doc.rows).length >= LIM.rows) return { err: `the file has ${LIM.rows} rows already` };
     const p = doc.cats[page] ? page : doc.cats.map((c, i) => i).filter(i => !isTitle(doc, i)).pop();
     if (doc.cats[p].rows.length >= LIM.pageRows) return { err: `page "${doc.cats[p].id}" is full (32 rows)` };
     const id = uniqueId(doc, entry.kind === 'key' ? entry.key : entry.name);
@@ -1035,7 +1041,7 @@ const MenuModel = (() => {
     if (up.rows.length >= LIM.pageRows) return { err: `page "${up.id}" is full (32 rows)` };
     if (doc.cats.length >= LIM.pages) return { err: `the menu has ${LIM.pages} pages already` };
     let back = Object.keys(doc.rows).find(x => doc.rows[x].handler === 'back');
-    if (Object.keys(doc.rows).length + (back ? 1 : 2) > LIM.rows) return { err: 'the file has 160 rows already' };
+    if (Object.keys(doc.rows).length + (back ? 1 : 2) > LIM.rows) return { err: `the file has ${LIM.rows} rows already` };
     const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 22) || 'menu';
     // the id says which screen the page is on: "title_..." is the title screen only
     const base = isTitleId(up.id) ? 'title_' + slug.replace(/^title_/, '') : isTitleId(slug) ? 'menu_' + slug : slug;
@@ -1519,7 +1525,7 @@ function renderStatus() {
     chip(e ? `${e} error${e > 1 ? 's' : ''}` : 'layout valid', e ? 'bad' : 'good'),
     w ? chip(`${w} warning${w > 1 ? 's' : ''}`, 'warn') : null,
     S.tr ? chip(`translation ${langName(S.tr.lang)}: `+ (te ? `${te} error${te > 1 ? 's' : ''}` : 'valid') + (tw ? `, ${tw} warning${tw > 1 ? 's' : ''}` : ''), te ? 'bad' : tw ? 'warn' : 'good') : null,
-    chip(`pages ${s.pages}/${M.LIM.pages}`, s.pages > M.LIM.pages ? 'bad' : ''), chip(`rows ${s.rows}/128`, s.rows > 128 ? 'bad' : ''),
+    chip(`pages ${s.pages}/${M.LIM.pages}`, s.pages > M.LIM.pages ? 'bad' : ''), chip(`rows ${s.rows}/${M.LIM.rows}`, s.rows > M.LIM.rows ? 'bad' : ''),
     chip(`hidden ${s.hidden}`), chip(`tokens ${s.tokens}/${M.LIM.tokens}`, s.tokens > M.LIM.tokens ? 'bad' : ''), chip(`${s.bytes} bytes`),
     chip('vs built-in: ' + M.diffText(M.diff(S.doc, DEF))),
     chip(`defaults changed: ${M.defaultsChanged(S.doc)}`, M.defaultsChanged(S.doc) ? 'accent' : ''),
@@ -2170,7 +2176,7 @@ const MenuPreview = (() => {
   for (const lang of ['uk', 'es']) CMAP[lang] = new Map(D.serif[lang].cmap);
   const serif = lang => lang !== 'en';
   const cellW = lang => serif(lang) ? SERIF_W : CELL_W;
-  const cap = v => String(v).charAt(0).toUpperCase() + String(v).slice(1);
+  const cap = v => /^x\d/.test(v) ? String(v) : String(v).charAt(0).toUpperCase() + String(v).slice(1);
 
   // ---- text into codes ----------------------------------------------------
   // Add: ASCII onto a line. uk/es: the cell c - 0x20, < and > their own cells, a mark byte FE n

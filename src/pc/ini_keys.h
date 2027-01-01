@@ -72,7 +72,19 @@
     NUMBER(cheat_items, g_Cheat.items, 0, 0, 2, SESSION, SAVE, "Grant all available weapons, items, and relics. The save can keep them. 2: on until restart.") \
     NUMBER(cheat_map, g_Cheat.map, 0, 0, 2, SESSION, SAVE, "Reveal both castle maps. The save can keep them. 2: on until restart.") \
     NUMBER(cheat_max_level, g_Cheat.maxLevel, 0, 0, 2, SESSION, SAVE, "Raise Alucard and every familiar to level 99 in each game. The save can keep it. 2: on until restart.") \
-    NUMBER(cheat_luck, g_Cheat.luck, 0, 0, 2, SESSION, SAVE, "Set Alucard's total luck to 999. The base stat and the save do not change. 2: on until restart.") \
+    NUMBER(cheat_luck, g_Cheat.stat[STAT_LCK], 0, 0, 2, SESSION, SAVE, "Set Alucard's total luck to 999. The base stat and the save do not change. 2: on until restart.") \
+    NUMBER(cheat_hp, g_Cheat.hp, 0, 0, 2, SESSION, SAVE, "Keep HP full. A single hit above the maximum can still kill. 2: on until restart.") \
+    NUMBER(cheat_mp, g_Cheat.mp, 0, 0, 2, SESSION, SAVE, "Keep MP full. 2: on until restart.") \
+    NUMBER(cheat_hearts, g_Cheat.hearts, 0, 0, 2, SESSION, SAVE, "Keep hearts full. 2: on until restart.") \
+    NUMBER(cheat_stats, g_Cheat.stats, 0, 0, 2, SESSION, SAVE, "Set all four total stats to 999. The base stats and the save do not change. 2: on until restart.") \
+    NUMBER(cheat_str, g_Cheat.stat[STAT_STR], 0, 0, 2, SESSION, SAVE, "Set the total strength to 999. The base stat and the save do not change. 2: on until restart.") \
+    NUMBER(cheat_con, g_Cheat.stat[STAT_CON], 0, 0, 2, SESSION, SAVE, "Set the total constitution to 999. The base stat and the save do not change. 2: on until restart.") \
+    NUMBER(cheat_int, g_Cheat.stat[STAT_INT], 0, 0, 2, SESSION, SAVE, "Set the total intelligence to 999. The base stat and the save do not change. 2: on until restart.") \
+    NUMBER(cheat_alucard_level, g_Cheat.alucardLevel, 0, 0, 2, SESSION, SAVE, "Raise Alucard to level 99 in each game. The save can keep it. 2: on until restart.") \
+    NUMBER(cheat_familiar_level, g_Cheat.familiarLevel, 0, 0, 2, SESSION, SAVE, "Raise every familiar to level 99 in each game. The save can keep it. 2: on until restart.") \
+    CHOICE(cheat_gold_mult, g_Cheat.goldMult, 0, LOG_DEFAULT, "Multiply the gold you pick up. Selling does not change.", g_GoldMultNames, "x1", "x2", "x5", "x10") \
+    CHOICE(cheat_exp_mult, g_Cheat.expMult, 0, LOG_DEFAULT, "Multiply Alucard's experience for each enemy.", g_ExpMultNames, "x1", "x2", "x5", "x10") \
+    CHOICE(cheat_familiar_exp_mult, g_Cheat.familiarExpMult, 0, LOG_DEFAULT, "Multiply the experience of the active familiar, also when Alucard is at level 99.", g_FamiliarExpMultNames, "x1", "x2", "x5", "x10") \
     NUMBER(cheat_skip_prologue, g_Cheat.skipPrologue, 0, 0, 1, BOOL, SAVE, "Start a new game as Alucard at the castle gate.") \
     NUMBER(controller_background, g_BackgroundInput, 1, 0, 1, BOOL, SAVE, "Accept gamepad input while the window lacks focus.") \
     NUMBER(warp_map, g_WarpMapPick, 1, 0, 1, BOOL, SAVE, "Choose warp destinations on the map instead of cycling through rooms.") \

@@ -39,6 +39,9 @@ var saturnRequiredHashes = map[string]string{
 	"ALUCARD.PRG":    "8024fbf536d45ec76c94f5b7d35e8ef9c7d84f6a",
 	"ALC_W.CHR":      "d765d40d49d3296b3f4df8a4f62269dcb111bc7e",
 	"MAR_W.CHR":      "c72b2c2b67056d8e64e77d974bf31448d202375d",
+	"RICHTER2.PRG":   "75e4856c5ef2e89e679f2ec59ff1403db979dcfd",
+	"RICHTER2.CHR":   "7373ce969704a3dd2ba2984b3bc01040f451bf7b",
+	"RIC_W2.CHR":     "c03a1dd232544b23b4562fafa8aa5b54c653b9f9",
 	"STAGE_0X.PRG":   "82cba0b75a00284405ecd7f8483de9ba19962e9b",
 	"STAGE_0X.CHR":   "688312cb9fa8d40ce153c9a47a677aa6f798b054",
 	"STAGE_01.PRG":   "67b2fae5ab9e9e1660e43db3ec82a606ca14f3b3",
@@ -422,7 +425,8 @@ func ExtractSaturnJP(info *SaturnDiscInfo, outBase, saturnAssetsExe, saturnSfxEx
 	// 1. Copy runtime assets into the staging folder.
 	mariaCopied := 0
 	mariaFiles := []string{"MARIA.PRG", "MARIA.CHR", "MAR_W.CHR"}
-	for i, f := range append(mariaFiles, "WEAPON0.PRG", "WEAPON0.CHR", "ALUCARD.PRG", "ALC_W.CHR") {
+	for i, f := range append(mariaFiles, "WEAPON0.PRG", "WEAPON0.CHR", "ALUCARD.PRG", "ALC_W.CHR",
+		"RICHTER2.PRG", "RICHTER2.CHR", "RIC_W2.CHR") {
 		if err := atomicCopyFile(filepath.Join(discDir, f), filepath.Join(stageOutRoot, "SATURN", f)); err != nil {
 			return nil, err
 		}

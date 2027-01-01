@@ -138,9 +138,9 @@ def port_ids(src):
 def ini_keys(src):
     """{key: ("number", min, max) or ("choice", [names])} from PORT_INI_KEYS."""
     keys = {}
-    for m in re.finditer(r"^\s*NUMBER\((\w+), [\w.]+, -?\d+, (-?\d+), (-?\d+),", src, re.M):
+    for m in re.finditer(r"^\s*NUMBER\((\w+), [\w.\[\]]+, -?\d+, (-?\d+), (-?\d+),", src, re.M):
         keys[m.group(1)] = ("number", int(m.group(2)), int(m.group(3)))
-    for m in re.finditer(r'^\s*CHOICE\((\w+), [\w.]+, -?\d+, \w+, "(?:[^"\\]|\\.)*", \w+((?:, "[^"]*")+)\)', src, re.M):
+    for m in re.finditer(r'^\s*CHOICE\((\w+), [\w.\[\]]+, -?\d+, \w+, "(?:[^"\\]|\\.)*", \w+((?:, "[^"]*")+)\)', src, re.M):
         keys[m.group(1)] = ("choice", re.findall(r'"([^"]*)"', m.group(2)))
     return keys
 
@@ -203,6 +203,7 @@ def value_variants(row, keys, names):
         out = [["< ", w("P_RUMBLE_L", "L"), "100 ", w("P_RUMBLE_R", "R"), "100 >"]]
     elif h == "cheat_character":
         out = [["< ", w(n, en), " >"] for n, en in (("P_GAME", "Game"), ("P_ALUCARD", "Alucard"), ("P_RICHTER", "Richter"),
+                                                    ("P_RICHTER_SATURN", "Richter (Saturn)"),
                                                     ("P_MARIA_PSP", "Maria (PSP)"), ("P_MARIA_SATURN", "Maria (Saturn)"))]
     elif h == "balance_set":
         out = [["< ", w("P_BALANCE_" + n.upper(), n), " >"] for n in ("Port", "PS1", "Saturn", "Custom")]

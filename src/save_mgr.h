@@ -2,6 +2,7 @@
 #include "memcard.h"
 #ifdef PLATFORM_PSYZ
 #include "pc/cheat_save.h"
+#include "pc/ric_saturn.h"
 #endif
 
 void SetupEvents(void) {
@@ -677,6 +678,7 @@ void StoreSaveData(SaveData* save, s32 block, s32 cardIcon) {
     // save guard: the cheat CHARACTER does not change who owns the save
     dst->info.character =
         g_CheatSaveChar >= 0 ? g_CheatSaveChar : g_PlayableCharacter;
+    RicCoat_Set(save, g_RicSaturnSave && dst->info.character == PLAYER_RICHTER);
 #else
     dst->info.character = g_PlayableCharacter;
 #endif
@@ -754,6 +756,10 @@ s32 ApplySaveData(SaveData* save) {
     g_PlayableCharacter = savePtr->info.character;
 #ifdef PLATFORM_PSYZ
     Cheat_ResetCharacter();
+    // without the Saturn files: the PS1 look, the save's choice stays
+    g_RicSaturnSave =
+        RicCoat_Get(savePtr) && g_PlayableCharacter == PLAYER_RICHTER;
+    g_RicSaturn = g_RicSaturnSave && RicSaturnHere();
     if (CheatSave_Marked(savePtr)) {
         Cheat_MarkUsed(); // a cheated save stays cheated
     }

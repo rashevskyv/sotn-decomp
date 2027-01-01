@@ -47,6 +47,8 @@ int Psyz_AudioSfxVolume = INI_DEFAULT_sfx_volume;
 void PerfLog_SubBegin(int sub) { (void)sub; }
 void PerfLog_SubEnd(int sub) { (void)sub; }
 s32 g_PlayableCharacter;
+int g_RicSaturn, g_RicSaturnSave; // ric_saturn.c
+int RicSaturnHere(void) { return 0; }
 PlayerStatus g_Status;
 Equipment g_EquipDefs[NUM_HAND_IDS];
 
@@ -82,6 +84,19 @@ static void TestGuestGear(void) {
     save = g_Status;
     Cheat_SaveGear(&save);
     assert(save.equipHandCount[SWORD] == 2);
+    memset(&g_Status, 0, sizeof(g_Status));
+
+    // a 999 stat stays out of the save; the base stats do not change
+    for (int i = 0; i < 4; i++) {
+        g_Status.statsBase[i] = 10;
+        g_Status.statsEquip[i] = 2;
+        g_Status.statsTotal[i] = 999;
+    }
+    save = g_Status;
+    Cheat_SaveGear(&save);
+    assert(save.statsTotal[STAT_STR] == 12 && save.statsTotal[STAT_CON] == 26);
+    assert(save.statsTotal[STAT_INT] == 18 && save.statsTotal[STAT_LCK] == 12);
+    assert(save.statsBase[STAT_CON] == 10);
     memset(&g_Status, 0, sizeof(g_Status));
 }
 
@@ -323,6 +338,27 @@ static void TestSessionCheats(void) {
     assert(FileHas(ini, "cheat_max_level = 0\n"));
     PortIni_Load(ini); // the next start
     assert(g_Cheat.items == 1 && g_Cheat.maxLevel == 0);
+    WriteSettings(ini, "cheat_items = 0\ncheat_walls = 0\n");
+    PortIni_Load(ini);
+
+    // the single switches and the multipliers (saved by name, no Session)
+    WriteSettings(ini, "cheat_items = 0\ncheat_hp = 2\ncheat_con = 1\n"
+                       "cheat_gold_mult = x5\ncheat_exp_mult = 5\n");
+    PortIni_Load(ini);
+    assert(g_Cheat.hp == 2 && g_Cheat.stat[STAT_CON] == 1 && !g_Cheat.mp);
+    // a bare number is not a name: x1
+    assert(g_CheatMult[g_Cheat.goldMult] == 5 && g_Cheat.expMult == 0);
+    PortIni_Save();
+    assert(FileHas(ini, "cheat_hp = 0\n") && FileHas(ini, "cheat_con = 1\n"));
+    assert(FileHas(ini, "cheat_gold_mult = x5\n"));
+    WriteSettings(ini, "cheat_hp = 0\ncheat_con = 0\ncheat_gold_mult = x5\n");
+    PortIni_Load(ini);
+    Cheat_ResetCharacter(); // a clean game
+    assert(Cheat_Used());   // x5 marks it
+    WriteSettings(ini, "cheat_gold_mult = x1\n");
+    PortIni_Load(ini);
+    Cheat_ResetCharacter();
+    assert(!Cheat_Used());
     WriteSettings(ini, "cheat_items = 0\ncheat_walls = 0\n");
     PortIni_Load(ini);
 }

@@ -103,7 +103,7 @@ If the matching release archives are unavailable, you can build the game and Dat
 8. Watch the progress bar and the log box:
    - First it checks the PS1 disc ID (`SLUS-00067`) and file integrity.
    - Then it extracts the 296 PS1 files and writes `sotn-xa.cue` (if missing).
-   - If you added a Saturn disc, it checks all 50 Saturn file hashes, converts the 5 Saturn stages, stitches the 6 rooms, builds `HORSE.BIN` and Saturn SFX, and encodes `data/SATURN/music/SD23.ogg`–`SD2D.ogg` for gameplay and Music Hall.
+   - If you added a Saturn disc, it checks all 53 Saturn file hashes, converts the 5 Saturn stages, stitches the 6 rooms, builds `HORSE.BIN` and Saturn SFX, and encodes `data/SATURN/music/SD23.ogg`–`SD2D.ogg` for gameplay and Music Hall.
    - If you added a PSP disc, it locates each `.at3` clip by path, verifies its SHA-256, and writes `voice\jp\<ID>.pcm` and `voice\psp\<ID>.pcm`.
    - If the PSP disc is the European one (`ULES-00841`), it makes the Spanish files in `lang\es\`.
    - It draws the map pictures into `data\CASTLEMAP\`.

@@ -289,7 +289,7 @@ static const char* ParseRows(Ctx* c, int ri, int view, MjRowCheck check,
             return err;
         }
         if (out->n_rows >= MJ_MAX_ROWS) {
-            return Fail(c, "rows", "has more than 160 rows");
+            return Fail(c, "rows", "has more than 192 rows");
         }
         snprintf(c->where, sizeof(c->where), "row \"%s\"", id);
         err = ParseRow(c, val, view, &row, &skip);

@@ -14,7 +14,7 @@ A tool on your machine makes the game files from them.
 
 - **Platforms:** Windows and Linux (x86-64, OpenGL 3.3), Nintendo Switch 1 (`libnx`) and Nintendo Switch 2 (`libounce`). Each has its own release archive. Do not mix the two Switch programs.
 - **Screen and controls:** wide view (automatic or chosen aspect) at a whole-number scale, port menu with folders, button icons, HD rumble, stereo panning that follows the wide screen, 45-track **Music Hall** reached from the Saturn-style title menu (**Game start**, **Sound test**, **Options**).
-- **Saturn content** (needs your Saturn disc): Saturn character select, Saturn music and sounds, Underground Garden, Cursed Prison, their inverted versions and a sixth warp room. Experimental: enemies and bosses are ported by hand and can differ from the Saturn game.
+- **Saturn content** (needs your Saturn disc): Saturn character select, Saturn music and sounds, Richter's Saturn costume, Underground Garden, Cursed Prison, their inverted versions and a sixth warp room. Experimental: enemies and bosses are ported by hand and can differ from the Saturn game.
 - **Maria as a player** (PSP and Saturn versions, each with her own moves) and the **PSP Maria boss fight** for Alucard in the Castle Center. Experimental.
 - **Extras:** corner minimap, equipment sorting, the Saturn **Forest Protection** spell, balance presets (**Port**, **PS1**, **Saturn**, **Custom**), PSP familiar names, a full map that zooms (1x to 3x) and pans, painted looks of the castle map, a **Game Over** menu with **Retry**, area music that goes on in save rooms and in pause, a custom menu layout (`menu.json`) with a [web editor](docs/MENU_JSON.md).
 - **Your own music:** replace any track with a file. Set **Music** to **Enhanced** ([docs/MUSIC.md](docs/MUSIC.md)). Replaced music is not yet confirmed on consoles.
@@ -84,7 +84,9 @@ Without the optional discs, the game plays without that content.
 | Improvements | **Skip prologue** | A new game starts at the castle gate. |
 | Display | **Shader, RetroArch shaders** | Scanlines, LCD, CRT and your own `.glslp` presets. |
 | Language and sound | **Voice set** | Japanese or PSP English voices. Needs a PSP disc. |
-| Cheats | **Luck 999** | Enemies drop items far more often. The save goes to a separate `C` file. |
+| Cheats > God mode | **Infinite health, MP, hearts, No damage** | One by one or all together. |
+| Cheats > Stats, Level | **999 stats, level 99** | Alucard's stats one by one or all. Level for Alucard and the familiars. |
+| Cheats > Multipliers | **Gold and experience** | x2, x5 or x10. The save goes to a separate `C` file. |
 | Developer | **FTP server** | No password. Use it only on a network that you trust. |
 | Developer > Overlays | **FPS, Button overlay, Music overlay** | Information on the screen. |
 
@@ -135,7 +137,7 @@ The Ukrainian pages have the same names with `.uk.md` (where they exist). Other 
 - [psyz](https://github.com/Xeeynamo/psyz) by Xeeynamo (MIT), with SDL (libsdl.org) and cimgui.
 - Screen shaders from [libretro glsl-shaders](https://github.com/libretro/glsl-shaders) (`tools/psyz/psyz/src/platform/screen_shaders.h`): scanlines-sine-abs by RiskyJumps and lcd3x by Gigaherz (public domain), zfast_crt by Greg Hogan and crt-geom by cgwg, Themaister and DOLLS (GPL-2.0-or-later), crt-easymode by EasyMode (GPL).
 - sotn-vita by artesanalintelligence: the PC data templates (`tools/pcdata`), the boss links and the static module scheme of psyz.
-- [sotn-ultimate](https://github.com/renanbianchi/sotn-ultimate) (AGPL-3.0): the Saturn stages, Saturn character select screen, Saturn balance rules (`src/pc/saturn_balance.c`), weapon loader (`src/saturn_assets/`), and C182 retail fixes are ported from its translation of the Saturn code.
+- [sotn-ultimate](https://github.com/renanbianchi/sotn-ultimate) (AGPL-3.0): the Saturn stages, Saturn character select screen, Saturn balance rules (`src/pc/saturn_balance.c`), weapon loader (`src/saturn_assets/`), C182 retail fixes and the Saturn Richter costume (`src/pc/ric_saturn.c`) are ported from its translation of the Saturn code.
 - devkitPro and its SDL fork for the Switch.
 - [saturn-sound-player](https://github.com/sozud/saturn-sound-player) (MIT) with [Ymir](https://github.com/StrikerX3/Ymir) (GPL-3.0, `tools/saturn/sound-player`): the offline Saturn sequenced SFX renderer (`saturn-sfx`).
 - [jsmn](https://github.com/zserge/jsmn) by Serge Zaitsev (MIT, `src/pc/jsmn.h`): the JSON parser used for `menu.json`.

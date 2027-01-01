@@ -1220,15 +1220,24 @@ struct Cheats {
     int character;   // CHEAT_CHAR_*: the port menu's current choice
     int map; // the whole castle map explored (both castles), once per load
     int maxLevel; // Alucard and the familiars at level 99, once per load
-    int luck;     // the total luck is 999, the base stat does not change
+    // HP, MP or hearts alone stay full; refill is all three
+    int hp, mp, hearts;
+    // the totals are 999, the base stats do not change: all four, or one by
+    // enum Stats (CHEAT_STAT)
+    int stats;
+    int stat[4];
+    int alucardLevel, familiarLevel; // maxLevel is both
+    int goldMult, expMult, familiarExpMult; // an index in g_CheatMult
 };
+#define CHEAT_STAT(i) (g_Cheat.stats || g_Cheat.stat[i])
+extern const int g_CheatMult[4]; // 1, 2, 5, 10 (src/pc/cheats.c)
 // CHARACTER values. 3 is kept for later and acts as 0 for now;
 // 4 needs USE_PLAYER_MARIA, 5 needs USE_SATURN_MARIA (skipped when not built).
 enum {
     CHEAT_CHAR_GAME,    // the game's own rule (Richter: cleared save, name)
     CHEAT_CHAR_ALUCARD,
     CHEAT_CHAR_RICHTER, // PS1 Richter
-    CHEAT_CHAR_RICHTER_SATURN,
+    CHEAT_CHAR_RICHTER_SATURN, // the blue coat (src/pc/ric_saturn.c)
     CHEAT_CHAR_MARIA_PSP,
     CHEAT_CHAR_MARIA_SATURN,
     CHEAT_CHAR_N,
@@ -1245,8 +1254,6 @@ void Cheat_ResetCharacter(void);
 // APPLY NOW: reload the player as the cheat character in place. NULL when
 // it starts, else the reason why it is refused.
 const char* Cheat_ApplyCharacter(void);
-// MAX LEVEL: Alucard and every familiar to level 99 (a one-shot action)
-void Cheat_MaxLevel(void);
 // 1: a cheat is on now, or one was used on the game in memory (a new game
 // and a loaded save start clean). For marking saves made with cheats.
 int Cheat_Used(void);

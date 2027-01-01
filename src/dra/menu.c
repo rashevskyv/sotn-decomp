@@ -285,10 +285,9 @@ static const char* D_800A2D68[] = {
 #endif
 
 #ifdef PLATFORM_PSYZ
-// port: with the Luck 999 cheat the stat pages show 999, with no bonus
-#define LUCK_CHEAT(i) (g_Cheat.luck && (i) == STAT_LCK)
-#define SHOWN_BASE(i) (LUCK_CHEAT(i) ? 999 : g_Status.statsBase[i])
-#define SHOWN_BONUS(i) (LUCK_CHEAT(i) ? 0 : g_Status.statsEquip[i])
+// port: with a 999 stat cheat the stat pages show 999, with no bonus
+#define SHOWN_BASE(i) (CHEAT_STAT(i) ? 999 : g_Status.statsBase[i])
+#define SHOWN_BONUS(i) (CHEAT_STAT(i) ? 0 : g_Status.statsEquip[i])
 #else
 #define SHOWN_BASE(i) g_Status.statsBase[i]
 #define SHOWN_BONUS(i) g_Status.statsEquip[i]
@@ -428,8 +427,10 @@ void UpdateEquipStatBonuses(void) {
         }
     }
 #ifdef PLATFORM_PSYZ
-    if (g_Cheat.luck) { // port: the Luck 999 cheat (src/pc/cheats.c)
-        g_Status.statsTotal[STAT_LCK] = 999;
+    for (i = 0; i < 4; i++) { // port: the 999 stat cheats (src/pc/cheats.c)
+        if (CHEAT_STAT(i)) {
+            g_Status.statsTotal[i] = 999;
+        }
     }
 #endif
 }

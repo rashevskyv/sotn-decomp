@@ -49,6 +49,7 @@
 #include "full_map.h"
 #include "pc.h"
 #include "rewind.h"
+#include "ric_saturn.h"
 #ifndef __SWITCH__
 #include "castle_map.h"
 #endif
@@ -111,6 +112,7 @@ extern s32 g_WarpMapCursor[3];
 #define P_SKELETON_LEADER 267 // tools/lang/uk/ua_port.json
 #define P_MARIA_PSP 280 // the CHARACTER values of the two Marias
 #define P_MARIA_SATURN 281
+#define P_RICHTER_SATURN 920
 enum {
     P_MINIMAP_LOOK = 849, // the row, its help and two values
     P_MINIMAP_LOOK_HELP,
@@ -593,10 +595,8 @@ static void AddBuiltinPage(const char* id) {
                 continue;
             }
             mj.rows[mj.n_rows++] = *from;
-            // a submenu of the title screen: its page too, and its number
-            // in this menu
-            if (from->type == MJ_CATEGORY && from->opens_cat > 0 &&
-                MenuJson_IsTitlePage(from->opens)) {
+            // a submenu: its page too, and its number in this menu
+            if (from->type == MJ_CATEGORY && from->opens_cat > 0) {
                 AddBuiltinPage(from->opens);
                 mj.rows[r].opens_cat = PageOf(&mj, mj.rows[r].opens);
                 if (mj.rows[r].opens_cat < 0) {
@@ -4550,7 +4550,8 @@ static void ValCharacter(char* line, int it) {
         int word;
         const char* en;
     } chars[CHEAT_CHAR_N] = {{P_GAME, "Game"},       {P_ALUCARD, "Alucard"},
-                             {P_RICHTER, "Richter"}, {P_RICHTER, "Richter"},
+                             {P_RICHTER, "Richter"},
+                             {P_RICHTER_SATURN, "Richter (Saturn)"},
                              {P_MARIA_PSP, "Maria (PSP)"},
                              {P_MARIA_SATURN, "Maria (Saturn)"}};
     int shown = Cheat_CharacterNext(g_Cheat.character, 0);
@@ -4574,7 +4575,11 @@ static void ItemValue(char* line, int it) {
         const char* name = *r->var >= 0 && *r->var < r->hi ? r->names[*r->var]
                                                             : "auto";
         snprintf(tmp, sizeof(tmp), "%s", name);
-        tmp[0] -= tmp[0] >= 'a' && tmp[0] <= 'z' ? 32 : 0;
+        // a capital first, but a multiplier stays "x2"
+        if (tmp[0] >= 'a' && tmp[0] <= 'z' &&
+            !(tmp[0] == 'x' && tmp[1] >= '0' && tmp[1] <= '9')) {
+            tmp[0] -= 32;
+        }
         AddValue(line, -1, tmp);
     }
 }
@@ -4903,9 +4908,14 @@ static int OnPage(const MjMenu* m, int p, const MenuRow* r, int depth) {
 static int TitleCheat(const MenuRow* r) {
     static const char* const keys[] = {
         "cheat_refill", "cheat_invincible", "cheat_walls", "cheat_items",
-        "cheat_map",    "cheat_max_level",  "cheat_luck"};
+        "cheat_map",          "cheat_max_level",      "cheat_luck",
+        "cheat_hp",           "cheat_mp",             "cheat_hearts",
+        "cheat_stats",        "cheat_str",            "cheat_con",
+        "cheat_int",          "cheat_alucard_level",  "cheat_familiar_level",
+        "cheat_gold_mult",    "cheat_exp_mult",
+        "cheat_familiar_exp_mult"};
     size_t i;
-    for (i = 0; r->ini && r->kind == KIND_TOGGLE &&
+    for (i = 0; r->ini && (r->kind == KIND_TOGGLE || r->kind == KIND_CHOICE) &&
                 i < sizeof(keys) / sizeof(*keys);
          i++) {
         if (!strcmp(r->ini, keys[i])) {
@@ -5199,7 +5209,8 @@ const char* PortMenu_TitleWarning(int row, int n) {
     if (it < 0 || !TitleCheat(&menu_rows[it]) || !*menu_rows[it].var) {
         return NULL;
     }
-    return text[*menu_rows[it].var == 2]
+    // a multiplier's 2 is x5, not Session
+    return text[menu_rows[it].kind == KIND_TOGGLE && *menu_rows[it].var == 2]
                [g_Lang == PCLANG_UK   ? 1
                 : g_Lang == PCLANG_ES ? 2
                                       : 0][n & 1];
@@ -6355,10 +6366,28 @@ static void DrawOverlay(int lift) {
             col[n][0] = col[n][1] = col[n][2] = 255;
             n++;
         }
-        sprintf(lines[n], "%s%s%s%s%s%s", g_Cheat.refill ? " Refill" : "",
-                g_Cheat.invincible ? " Inv" : "", g_Cheat.walls ? " Walls" : "",
-                g_Cheat.items ? " Items" : "", g_Cheat.map ? " Map" : "",
-                g_Cheat.luck ? " Luck" : "");
+        {
+            const int all = g_Cheat.refill ||
+                            (g_Cheat.hp && g_Cheat.mp && g_Cheat.hearts);
+            snprintf(
+                lines[n], sizeof(lines[n]), "%s%s%s%s%s%s%s%s%s%s%s",
+                all ? " Refill" : "", !all && g_Cheat.hp ? " HP" : "",
+                !all && g_Cheat.mp ? " MP" : "",
+                !all && g_Cheat.hearts ? " Hrt" : "",
+                g_Cheat.invincible ? " Inv" : "",
+                g_Cheat.walls ? " Walls" : "", g_Cheat.items ? " Items" : "",
+                g_Cheat.map ? " Map" : "",
+                CHEAT_STAT(STAT_STR) || CHEAT_STAT(STAT_CON) ||
+                        CHEAT_STAT(STAT_INT) || CHEAT_STAT(STAT_LCK)
+                    ? " 999"
+                    : "",
+                g_Cheat.maxLevel || g_Cheat.alucardLevel || g_Cheat.familiarLevel
+                    ? " Lv"
+                    : "",
+                g_Cheat.goldMult || g_Cheat.expMult || g_Cheat.familiarExpMult
+                    ? " Mult"
+                    : "");
+        }
         if (lines[n][0]) {
             memmove(lines[n], lines[n] + 1, strlen(lines[n])); // lead space
             col[n][0] = col[n][1] = 255;
@@ -7812,8 +7841,10 @@ static void DrawMoveList(void) {
     int x0, y0, x1, y1;
     ViewRect(&x0, &y0, &x1, &y1);
     const MoveCols c = MoveColumns(first);
+    const bool coat = player == PLAYER_RICHTER && g_RicSaturn;
     int w = MoveText(
-        c.x, y0 + 4, move_lists[player].word, move_lists[player].en, true);
+        c.x, y0 + 4, coat ? P_RICHTER_SATURN : move_lists[player].word,
+        coat ? "Richter (Saturn)" : move_lists[player].en, true);
     MoveText(c.x + w + 12, y0 + 4, 518, "Move list", false);
     char number[12];
     snprintf(number, sizeof(number), "%d/%d", move_page + 1, pages);

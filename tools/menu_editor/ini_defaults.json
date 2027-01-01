@@ -574,6 +574,152 @@
    "denied": false
   },
   {
+   "key": "cheat_hp",
+   "type": "int",
+   "min": 0,
+   "max": 2,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Keep HP full. A single hit above the maximum can still kill. 2: on until restart.",
+   "denied": false
+  },
+  {
+   "key": "cheat_mp",
+   "type": "int",
+   "min": 0,
+   "max": 2,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Keep MP full. 2: on until restart.",
+   "denied": false
+  },
+  {
+   "key": "cheat_hearts",
+   "type": "int",
+   "min": 0,
+   "max": 2,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Keep hearts full. 2: on until restart.",
+   "denied": false
+  },
+  {
+   "key": "cheat_stats",
+   "type": "int",
+   "min": 0,
+   "max": 2,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Set all four total stats to 999. The base stats and the save do not change. 2: on until restart.",
+   "denied": false
+  },
+  {
+   "key": "cheat_str",
+   "type": "int",
+   "min": 0,
+   "max": 2,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Set the total strength to 999. The base stat and the save do not change. 2: on until restart.",
+   "denied": false
+  },
+  {
+   "key": "cheat_con",
+   "type": "int",
+   "min": 0,
+   "max": 2,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Set the total constitution to 999. The base stat and the save do not change. 2: on until restart.",
+   "denied": false
+  },
+  {
+   "key": "cheat_int",
+   "type": "int",
+   "min": 0,
+   "max": 2,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Set the total intelligence to 999. The base stat and the save do not change. 2: on until restart.",
+   "denied": false
+  },
+  {
+   "key": "cheat_alucard_level",
+   "type": "int",
+   "min": 0,
+   "max": 2,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Raise Alucard to level 99 in each game. The save can keep it. 2: on until restart.",
+   "denied": true,
+   "reason": "denied: the save keeps the level it gives"
+  },
+  {
+   "key": "cheat_familiar_level",
+   "type": "int",
+   "min": 0,
+   "max": 2,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "Raise every familiar to level 99 in each game. The save can keep it. 2: on until restart.",
+   "denied": true,
+   "reason": "denied: the save keeps the level it gives"
+  },
+  {
+   "key": "cheat_gold_mult",
+   "type": "choice",
+   "choices": [
+    "x1",
+    "x2",
+    "x5",
+    "x10"
+   ],
+   "extra": [],
+   "pc": "x1",
+   "switch": "x1",
+   "description": "Multiply the gold you pick up. Selling does not change.",
+   "denied": false
+  },
+  {
+   "key": "cheat_exp_mult",
+   "type": "choice",
+   "choices": [
+    "x1",
+    "x2",
+    "x5",
+    "x10"
+   ],
+   "extra": [],
+   "pc": "x1",
+   "switch": "x1",
+   "description": "Multiply Alucard's experience for each enemy.",
+   "denied": false
+  },
+  {
+   "key": "cheat_familiar_exp_mult",
+   "type": "choice",
+   "choices": [
+    "x1",
+    "x2",
+    "x5",
+    "x10"
+   ],
+   "extra": [],
+   "pc": "x1",
+   "switch": "x1",
+   "description": "Multiply the experience of the active familiar, also when Alucard is at level 99.",
+   "denied": false
+  },
+  {
    "key": "cheat_skip_prologue",
    "type": "int",
    "min": 0,

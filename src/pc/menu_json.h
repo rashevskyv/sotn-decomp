@@ -12,7 +12,7 @@ enum {
     MJ_MAX_DEPTH = 8,
     MJ_MAX_CATS = 32,
     MJ_MAX_CAT_ROWS = 32,
-    MJ_MAX_ROWS = 160,
+    MJ_MAX_ROWS = 192,
     MJ_ID = 40,
     MJ_LABEL = 48,
     MJ_HELP = 96,
