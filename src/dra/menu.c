@@ -1730,9 +1730,11 @@ void MenuButtonConfigDraw(MenuContext* ctx) {
         buttonId = g_Settings.buttonConfig[easy ? g_EasyButton & 7 : i];
         // its mark in the last column: the label is the longest of the window
         const s32 column = (easy ? 7 : buttonId) * 12;
-        if (MenuDrawButton(ctx, buttonId,
-                           MENU_X(XVAR + 0x30 + column, ctx->cursorX + 132),
-                           0x30 + i * 16)) {
+        s32 markX = MENU_X(XVAR + 0x30 + column, ctx->cursorX + 132);
+        if (easy) { // es in 4:3: the label reaches the column
+            markX = MAX(markX, cursorX + MenuStrWidth(EasySpellsLabel()) + 4);
+        }
+        if (MenuDrawButton(ctx, buttonId, markX, 0x30 + i * 16)) {
             continue;
         }
 #define BUTTON_COLUMN column
@@ -1759,8 +1761,17 @@ void MenuButtonConfigDraw(MenuContext* ctx) {
     }
 #undef BUTTON_COLUMN
 
+#ifdef PLATFORM_PSYZ
+    // the easy spells label is longer than the bar of the buttons
+    const s32 barW = g_MenuNavigation.cursorButtons == BUTTON_ROWS
+                         ? MAX(W, MenuStrWidth(EasySpellsLabel()) + 4)
+                         : W;
+    func_800F5E68(
+        ctx, g_MenuNavigation.cursorButtons, cursorX - 2, 46, barW, 12, 4, 1);
+#else
     func_800F5E68(
         ctx, g_MenuNavigation.cursorButtons, cursorX - 2, 46, W, 12, 4, 1);
+#endif
 }
 
 void MenuReverseCloakDraw(MenuContext* ctx) {
@@ -6109,6 +6120,9 @@ block_4:
         break;
     case MENU_STEP_EXIT_BEGIN:
 #ifdef PLATFORM_PSYZ
+        if (g_MenuNavigation.cursorButtons >= BUTTON_ROWS) { // as above
+            g_MenuNavigation.cursorButtons = 0;
+        }
         RelicInfoBar(0); // Start on the relic page: drop the wide scale
 #endif
         SetFadeMode(FADE_TO_BLACK);
@@ -6523,6 +6537,13 @@ block_4:
                 PlaySfx(SFX_UI_CONFIRM);
                 MenuHide(MENU_DG_CFG_BUTTONS);
                 g_MenuStep = MENU_STEP_SYSTEM;
+#ifdef PLATFORM_PSYZ
+                // the save keeps the cursor: a build without the easy spells
+                // row must not see it there
+                if (g_MenuNavigation.cursorButtons >= BUTTON_ROWS) {
+                    g_MenuNavigation.cursorButtons = 0;
+                }
+#endif
             } else {
             block_117:
                 func_800F9808(2);

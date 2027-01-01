@@ -241,7 +241,7 @@ Without the file, these labels stay English.
 - **Start** on the title screen opens the title menu (**Game start**, **Sound test** / Music Hall, **Options**), unless `title_menu = 0` in `sotn.ini` or the title menu art was omitted at build time.
 - **Start** during play as **Richter**, **PSP Maria**, or **Saturn Maria** opens their move list.
 - **L3 + R3 (keyboard `1` + `2`) opens the port menu**: display, language and sound, controls, improvements, cheats (including teleport), developer tools.
-- L1 (L, `Q`) uses the Pocket item. The left stick works as the D-pad. The right stick moves the view.
+- L1 (L, `Q`) is the Pocket button. With easy spells on (default), Pocket + mist uses the Pocket item; with them off, Pocket alone does. The left stick works as the D-pad. The right stick moves the view.
 - `F11` or `F4`: window or fullscreen. `Esc` leaves fullscreen. In a window `Esc` quits the game.
 - Keys and pad buttons can be changed in the port menu: **Controls → Edit controls** (or **Options → Controls → Edit controls**).
 

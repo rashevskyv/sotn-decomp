@@ -48,10 +48,10 @@ Hold the **Pocket** button (the left shoulder button by default) and press one m
 | Bat | right hand attack | L + Y | Wing Smash | |
 | Wolf | right hand attack | L + Y | Wolf Charge | Skill of Wolf |
 
-**Another button.** The button settings of the game (Start menu, **System**, **Button set−up**) have the row **Easy spells**: the button that you hold (`easy_spells_button`, default `pocket`). The choice names an action, so it follows your button settings.
+**Another button.** The button settings of the game (Start menu, **System**, **Button settings**) have the row **Easy spells**: the button that you hold (`easy_spells_button`, default `pocket`). The choice names an action, so it follows your button settings.
 
 - A combo that uses the chosen button takes the **Pocket** button instead. Example: with **jump** chosen, jump + Pocket casts Sword Brothers. With **mist** chosen, mist + Pocket uses the item.
-- A chosen button other than Pocket does its own action when you release it, and only if you cast nothing and used no item. A chosen jump is then a short hop.
+- A chosen button other than Pocket does its own action when you release it, and only if you cast nothing and used no item. A chosen jump is then a short hop, and a chosen hand button cannot hold a shield up.
 - With another button chosen, Pocket alone does nothing.
 - With **Easy spells** off, the Pocket button alone uses the item, and so does Pocket + mist.
 
