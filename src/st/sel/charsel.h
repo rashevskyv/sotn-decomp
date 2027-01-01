@@ -5,8 +5,9 @@
 //
 // Left/Right pick a card, confirm or START starts the game, back returns to
 // the name entry. On Maria's card Up/Down pick her version, on Richter's his
-// costume (with the Saturn files). The cursor starts on Alucard, or on Richter for the retail RICHTER name
-// (func_801AD66C). The chosen card sets the player and the save owner.
+// costume (with the Saturn files). The cursor starts on Alucard, or on Richter
+// for the retail RICHTER name (func_801AD66C). The chosen card sets the
+// player and the save owner.
 //
 // Art: tools/saturn/charsel_gfx.py makes charsel_gfx.h in the build dir: the
 // frame and the arrows (drawn in code), the portraits (the owner's art, else
@@ -287,12 +288,12 @@ static s32 CharselGothic(void) {
     return g_Lang || Psyz_HdTexSize(800, 176, 32, 64, 4, &tw, &th);
 }
 
-// the version under the name: the gothic letters, else the serif word
+// the version under the name: the gothic letters (on en they are stock cells,
+// no HD sheet needed), else the serif word
 static void CharselVersion(s32 x, s32 sel, const char* gothic, s32 word) {
-    if (!(CharselGothic() &&
-          DrawGothicCaption(gothic, x + CHARSEL_FRAME_W / 2, CS_NAME_Y + 25,
-                            CHARSEL_FRAME_W, 10, sel ? 0x808080 : 0x505050,
-                            0x20))) {
+    if (!DrawGothicCaption(gothic, x + CHARSEL_FRAME_W / 2, CS_NAME_Y + 25,
+                           CHARSEL_FRAME_W, 10, sel ? 0x808080 : 0x505050,
+                           0x20)) {
         const u8* serif = (const u8*)Lang_Port(word);
         if (serif) {
             CharselSerif(serif, x, CS_NAME_Y + 21, sel);

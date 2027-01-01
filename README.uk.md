@@ -133,7 +133,7 @@ git clone --recurse-submodules -b switch https://github.com/rashevskyv/sotn-deco
 - [psyz](https://github.com/Xeeynamo/psyz) від Xeeynamo (MIT), з SDL (libsdl.org) і cimgui.
 - Шейдери екрана з [libretro glsl-shaders](https://github.com/libretro/glsl-shaders) (`tools/psyz/psyz/src/platform/screen_shaders.h`): scanlines-sine-abs від RiskyJumps і lcd3x від Gigaherz (public domain), zfast_crt від Greg Hogan і crt-geom від cgwg, Themaister та DOLLS (GPL-2.0-or-later), crt-easymode від EasyMode (GPL).
 - sotn-vita від artesanalintelligence: шаблони даних для ПК (`tools/pcdata`), підключення босів і схема статичних модулів psyz.
-- [sotn-ultimate](https://github.com/renanbianchi/sotn-ultimate) (AGPL-3.0): етапи Saturn, екран вибору персонажа, правила балансу Saturn (`src/pc/saturn_balance.c`), завантажувач зброї (`src/saturn_assets/`) виправлення роздрібних помилок C182 і костюм Ріхтера з Saturn (`src/pc/ric_saturn.c`) перенесено з його перекладу коду Saturn.
+- [sotn-ultimate](https://github.com/renanbianchi/sotn-ultimate) (AGPL-3.0): етапи Saturn, екран вибору персонажа, правила балансу Saturn (`src/pc/saturn_balance.c`), завантажувач зброї (`src/saturn_assets/`), виправлення роздрібних помилок C182 і костюм Ріхтера з Saturn (`src/pc/ric_saturn.c`) перенесено з його перекладу коду Saturn.
 - devkitPro і його форк SDL для Switch.
 - [saturn-sound-player](https://github.com/sozud/saturn-sound-player) (MIT) з [Ymir](https://github.com/StrikerX3/Ymir) (GPL-3.0, `tools/saturn/sound-player`): офлайн-рендерер секвенсованих звукових ефектів Saturn (`saturn-sfx`).
 - [jsmn](https://github.com/zserge/jsmn) від Serge Zaitsev (MIT, `src/pc/jsmn.h`): JSON-парсер для `menu.json`.
