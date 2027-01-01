@@ -23,6 +23,9 @@
 extern RelicDesc g_RelicDefs[30]; // src/dra/dra.h
 extern Equipment g_EquipDefs[];   // src/dra/dra.h
 void CheckCollision(s32 x, s32 y, Collider* res, s32 unk); // src/dra/dra.h
+bool func_80133950(void); // src/dra/dra.h: no XA pause pending
+extern s16 g_PlayingXaBgmId;    // src/dra/dra_bss.h
+extern s32 D_8013B61C;          // an XA fade-out is pending
 
 struct Cheats g_Cheat = {
     .refill = INI_DEFAULT_cheat_refill,
@@ -470,8 +473,11 @@ void Cheat_OnFrame(void) {
         static int musicStop;
         // a silent save room (after a load) stays silent; boss rooms set
         // stopMusicFlag too, with their track playing
+        // only a track that plays now: one that a script faded or paused
+        // must stay silent, or its wait for silence never ends (a loop)
         if (Music_TakeSwitch() && currentMusicId != 0 &&
-            !(stopMusicFlag && RoomMusic_InSaveRoom())) {
+            g_PlayingXaBgmId == currentMusicId - 0x300 && !D_8013B61C &&
+            func_80133950()) {
             fprintf(stderr, "[music] switch: track %X again\n",
                     (int)currentMusicId);
             PlaySfx(0xA); // SET_STOP_MUSIC
