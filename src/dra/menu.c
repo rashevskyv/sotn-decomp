@@ -5159,6 +5159,9 @@ static int s_PocketHintMode; // easy_spells at the last draw of the hint
 // player's Pocket button (Shift-JIS as ShowText reads it)
 // a button's name, appended in the Shift-JIS that ShowText reads
 static void PutMark(char* line, size_t size, u8 mark) {
+    // the PS face marks are shapes with no letters: named by position
+    static const char* const face[] = {
+        "Left", "Right", "Bottom", "Top"};
     const char* s = Buttons_Name(mark);
     char name[16];
     int n = 0;
@@ -5172,7 +5175,7 @@ static void PutMark(char* line, size_t size, u8 mark) {
         }
     }
     name[n] = 0;
-    strncat(line, n ? name : LANG_SJIS("Pocket button"),
+    strncat(line, n ? name : LANG_SJIS(face[mark & 3]),
             size - strlen(line) - 1);
 }
 
@@ -6514,6 +6517,7 @@ block_4:
     case MENU_STEP_SYSTEM_BUTTONS:
 #ifdef PLATFORM_PSYZ
         // port: one more row, the button held for easy spells (sotn.ini)
+        ButtonWinPlace(); // the Pocket can turn on over the open window
         if (g_MenuNavigation.cursorButtons > BUTTON_ROWS) {
             g_MenuNavigation.cursorButtons = BUTTON_ROWS; // the Pocket went off
         }
