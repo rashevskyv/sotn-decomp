@@ -115,7 +115,10 @@ int main(void) {
     g_KillLast = KILL_ENTRIES;
     assert(Bestiary_Count() == KILL_PS1 && Bestiary_Known(known) == 3 &&
            Bestiary_First() == 0);
+    g_KillStats[KILL_ENTRIES - 1] = 2;
+    assert(Bestiary_TotalKills() == 5); // only the listed rows
     saturn = true;
+    assert(Bestiary_TotalKills() == 7);
     assert(Bestiary_Count() == KILL_ENTRIES && Bestiary_Known(known) == 4 &&
            known[3] == KILL_ENTRIES - 1 &&
            Bestiary_First() == KILL_ENTRIES - 1);

@@ -223,7 +223,7 @@ const numeric = [...src.matchAll(/^\s+(?:NUMBER|CHOICE)\((\w+),/gm)].map((m) => 
   for (const q of ["ROOM_FILL_DIM", "темрява", "side darkness"]) {
     assert(find(settings.groups(data, list, "uk", q, defaults), "room_fill_dim"), "search " + q);
   }
-  assert(find(settings.groups(data, list, "uk", "екран", defaults), "aspect"), "a group name finds its rows");
+  assert(find(settings.groups(data, list, "uk", "зображення", defaults), "aspect"), "a group name finds its rows");
   assert(find(settings.groups(data, list, "en", "Image", defaults), "scale"));
   assert(!find(settings.groups(data, list, "en", "Image", defaults), "ftp_port"));
   for (const q of ["чити", "cheats"]) { // the page name finds the rows of its folders

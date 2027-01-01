@@ -327,7 +327,7 @@ format and the way of a patch into the game that ships.
 
 | Part | What it does |
 |---|---|
-| Groups | The pages of the port menu in its order: Display, Language and sound, Controls, Improvements, Cheats, Developer and the pages below it. A key with no menu page is in the group that `web/settings_hints.json` names, or in **Other**. Click a group title to fold it. Developer groups start folded and have a mark. |
+| Groups | The pages of the port menu in its order: Image, Language and sound, Controls, Improvements, Cheats, Developer and the pages below it. A key with no menu page is in the group that `web/settings_hints.json` names, or in **Other**. Click a group title to fold it. Developer groups start folded and have a mark. |
 | Row | Label, key name, control, value, default, **reset**, one hint. A toggle for a 0/1 key, a list with the value names, a slider with range, step and unit. |
 | Language | `uk` (default) or `en`. The choice stays in `localStorage`. |
 | Search | Reads the key, both labels and both hints. |

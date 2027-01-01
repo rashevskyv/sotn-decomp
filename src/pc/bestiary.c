@@ -225,7 +225,7 @@ u32 Bestiary_TotalKills(void) {
     u32 sum = 0;
     int e;
 
-    for (e = 0; e < KILL_ENTRIES; e++) {
+    for (e = 0; e < Bestiary_Count(); e++) {
         sum += g_KillStats[e];
     }
     return sum;
