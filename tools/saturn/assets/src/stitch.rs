@@ -1831,6 +1831,14 @@ struct StitchAssets {
     first_free: u16,
 }
 
+// Palettes no tile names, but the stage code does: RNO4's water and waterfalls
+// (src/st/rno4/first_c_file.c: 0x85, and 0x90, 0xA0, 0xB0 with 14 steps each)
+// and its background sprites (0x5E, 0x5F, 0x79, 0x89). A Saturn palette put
+// there turned the waterfalls brown.
+fn drawn_by_code(stage: &str, clut: u8) -> bool {
+    stage == "rno4" && matches!(clut, 0x5E | 0x5F | 0x79 | 0x84 | 0x85 | 0x89 | 0x90..=0xBF)
+}
+
 fn load_stitch_assets(
     assets: &Path,
     tileset: &Path,
@@ -1847,7 +1855,8 @@ fn load_stitch_assets(
         .map(|&index| TileDefs::load_named(assets, stage, index))
         .collect::<Result<Vec<_>>>()?;
     let reserved_refs = reserved.iter().collect::<Vec<_>>();
-    let art = Np3Art::load_reserving(tileset, &defs, &reserved_refs)?;
+    let mut art = Np3Art::load_reserving(tileset, &defs, &reserved_refs)?;
+    art.free_palettes.retain(|&clut| !drawn_by_code(stage, clut));
     Ok(StitchAssets {
         fg,
         bg,
