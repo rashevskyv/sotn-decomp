@@ -57,6 +57,16 @@
   "cheat_walls": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}},
   "cheat_items": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}},
   "cheat_map": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}},
-  "cheat_max_level": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}}
+  "cheat_max_level": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}},
+  "cheat_luck": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}},
+  "cheat_hp": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}},
+  "cheat_mp": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}},
+  "cheat_hearts": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}},
+  "cheat_stats": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}},
+  "cheat_str": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}},
+  "cheat_con": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}},
+  "cheat_int": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}},
+  "cheat_alucard_level": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}},
+  "cheat_familiar_level": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}}
  }
 }

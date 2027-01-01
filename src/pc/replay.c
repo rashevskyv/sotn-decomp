@@ -211,8 +211,27 @@ static u32 ModFingerprint(void) {
     if (g_Cheat.maxLevel) { // only when on: older recordings keep their hash
         hash = (hash ^ 0x4C564Cu) * 16777619u;
     }
-    if (g_Cheat.luck) {
+    if (g_Cheat.stat[STAT_LCK]) {
         hash = (hash ^ 0x4C434Bu) * 16777619u;
+    }
+    const u32 added[] = {
+        !!g_Cheat.hp,
+        !!g_Cheat.mp,
+        !!g_Cheat.hearts,
+        !!g_Cheat.stats,
+        !!g_Cheat.stat[STAT_STR],
+        !!g_Cheat.stat[STAT_CON],
+        !!g_Cheat.stat[STAT_INT],
+        !!g_Cheat.alucardLevel,
+        !!g_Cheat.familiarLevel,
+        g_Cheat.goldMult,
+        g_Cheat.expMult,
+        g_Cheat.familiarExpMult,
+    };
+    for (int i = 0; i < LEN(added); i++) {
+        if (added[i]) {
+            hash = (hash ^ (0x43000000u | i << 8 | added[i])) * 16777619u;
+        }
     }
     if (g_RoomStitch) { // the pair list and the merge algorithm
         hash = (hash ^ RoomStitch_Fingerprint()) * 16777619u;

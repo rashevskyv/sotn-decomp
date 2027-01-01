@@ -45,14 +45,14 @@ def ini_keys():
     """[{key, kind: number|choice, min, max, names, desc}] in the order of the table."""
     out = []
     for line in INI_KEYS.read_text(encoding="utf-8").splitlines():
-        m = re.match(r'\s*NUMBER\((\w+), [\w.]+, (-?\d+), (-?\d+), (-?\d+), \w+, (\w+), "(.*)"\)\s*\\?$', line)
+        m = re.match(r'\s*NUMBER\((\w+), [\w.\[\]]+, (-?\d+), (-?\d+), (-?\d+), \w+, (\w+), "(.*)"\)\s*\\?$', line)
         if m:
             key, _dflt, lo, hi, save, desc = m.groups()
             if save != "LEGACY":
                 out.append({"key": key, "kind": "number", "min": int(lo), "max": int(hi), "names": None,
                             "desc": desc})
             continue
-        m = re.match(r'\s*CHOICE\((\w+), [\w.]+, -?\d+, \w+, "(.*?)", \w+, ((?:"[^"]*"(?:, )?)+)\)\s*\\?$', line)
+        m = re.match(r'\s*CHOICE\((\w+), [\w.\[\]]+, -?\d+, \w+, "(.*?)", \w+, ((?:"[^"]*"(?:, )?)+)\)\s*\\?$', line)
         if m:
             key, desc, names = m.groups()
             names = re.findall(r'"([^"]*)"', names)
@@ -191,7 +191,7 @@ def ini_defaults():
     """{key: default} of the NUMBER and CHOICE keys of ini_keys.h (a CHOICE default is the index)."""
     out = {}
     for line in INI_KEYS.read_text(encoding="utf-8").splitlines():
-        m = re.match(r"\s*(?:NUMBER|CHOICE)\((\w+), [\w.]+, (-?\d+),", line)
+        m = re.match(r"\s*(?:NUMBER|CHOICE)\((\w+), [\w.\[\]]+, (-?\d+),", line)
         if m:
             out[m.group(1)] = int(m.group(2))
     return out

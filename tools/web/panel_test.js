@@ -141,8 +141,10 @@ const numeric = [...src.matchAll(/^\s+(?:NUMBER|CHOICE)\((\w+),/gm)].map((m) => 
     if (/when the area loads|when it loads/i.test(descs[key])) { assert.strictEqual(k.reload, "stage", key + ": reload"); }
   }
   // the pages of the port menu are the groups, in its order
-  assert.deepStrictEqual(data.groups.slice(0, 6).map((g) => g.en),
-    ["Display", "Language and sound", "Controls", "Improvements", "Cheats", "Developer"]);
+  assert.deepStrictEqual(data.groups.slice(0, 11).map((g) => g.en),
+    ["Display", "Language and sound", "Controls", "Improvements", "Cheats",
+      "Cheats: God mode", "Cheats: Stats", "Cheats: Level",
+      "Cheats: Multipliers", "Cheats: Items and map", "Developer"]);
   assert(data.groups.find((g) => g.id === "developer").dev && !data.groups.find((g) => g.id === "display").dev);
   // a stage key is not a room reload key: ReloadRoom does not read it again
   assert.strictEqual(data.keys.room_stitch.reload, "stage");
@@ -154,7 +156,7 @@ const numeric = [...src.matchAll(/^\s+(?:NUMBER|CHOICE)\((\w+),/gm)].map((m) => 
   assert(!data.keys.room_fill_dim.port);
   assert(!/Застосовує всі значення/.test(data.keys.balance_set.hint_uk), "balance_set: the page applies no values");
   // the names of the values
-  for (const c of ["refill", "invincible", "walls", "items", "map", "max_level"]) {
+  for (const c of ["refill", "invincible", "walls", "items", "map", "max_level", "luck", "hp", "mp", "hearts", "stats", "str", "con", "int", "alucard_level", "familiar_level"]) {
     assert.deepStrictEqual(data.keys["cheat_" + c].values.uk, ["вимк.", "увімк.", "до перезапуску"]);
     assert.deepStrictEqual(data.keys["cheat_" + c].values.en, ["off", "on", "until restart"]);
   }
@@ -224,6 +226,9 @@ const numeric = [...src.matchAll(/^\s+(?:NUMBER|CHOICE)\((\w+),/gm)].map((m) => 
   assert(find(settings.groups(data, list, "uk", "екран", defaults), "aspect"), "a group name finds its rows");
   assert(find(settings.groups(data, list, "en", "Display", defaults), "scale"));
   assert(!find(settings.groups(data, list, "en", "Display", defaults), "ftp_port"));
+  for (const q of ["чити", "cheats"]) { // the page name finds the rows of its folders
+    assert(find(settings.groups(data, list, "uk", q, defaults), "cheat_refill"), "search " + q);
+  }
   assert.deepStrictEqual(settings.groups(data, list, "uk", "no such text", defaults), []);
   assert.deepStrictEqual(settings.groups(data, list, "uk", "undefined", defaults), []);
   // the kinds: names -> list, 0..1 -> toggle, a wide range -> number box, else slider

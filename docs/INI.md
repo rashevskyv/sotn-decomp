@@ -99,6 +99,18 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `cheat_map` | int | `0` | 0–2 | Reveal both castle maps. The save can keep them. 2: on until restart. |
 | `cheat_max_level` | int | `0` | 0–2 | Raise Alucard and every familiar to level 99 in each game. The save can keep it. 2: on until restart. |
 | `cheat_luck` | int | `0` | 0–2 | Set Alucard's total luck to 999. The base stat and the save do not change. 2: on until restart. |
+| `cheat_hp` | int | `0` | 0–2 | Keep HP full. A single hit above the maximum can still kill. 2: on until restart. |
+| `cheat_mp` | int | `0` | 0–2 | Keep MP full. 2: on until restart. |
+| `cheat_hearts` | int | `0` | 0–2 | Keep hearts full. 2: on until restart. |
+| `cheat_stats` | int | `0` | 0–2 | Set all four total stats to 999. The base stats and the save do not change. 2: on until restart. |
+| `cheat_str` | int | `0` | 0–2 | Set the total strength to 999. The base stat and the save do not change. 2: on until restart. |
+| `cheat_con` | int | `0` | 0–2 | Set the total constitution to 999. The base stat and the save do not change. 2: on until restart. |
+| `cheat_int` | int | `0` | 0–2 | Set the total intelligence to 999. The base stat and the save do not change. 2: on until restart. |
+| `cheat_alucard_level` | int | `0` | 0–2 | Raise Alucard to level 99 in each game. The save can keep it. 2: on until restart. |
+| `cheat_familiar_level` | int | `0` | 0–2 | Raise every familiar to level 99 in each game. The save can keep it. 2: on until restart. |
+| `cheat_gold_mult` | enum | `x1` | `x1`, `x2`, `x5`, `x10` | Multiply the gold you pick up. Selling does not change. |
+| `cheat_exp_mult` | enum | `x1` | `x1`, `x2`, `x5`, `x10` | Multiply Alucard's experience for each enemy. |
+| `cheat_familiar_exp_mult` | enum | `x1` | `x1`, `x2`, `x5`, `x10` | Multiply the experience of the active familiar, also when Alucard is at level 99. |
 | `cheat_skip_prologue` | int | `0` | 0–1 | Start a new game as Alucard at the castle gate. |
 | `controller_background` | int | `1` | 0–1 | Accept gamepad input while the window lacks focus. |
 | `warp_map` | int | `1` | 0–1 | Choose warp destinations on the map instead of cycling through rooms. |

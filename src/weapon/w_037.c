@@ -457,7 +457,13 @@ void func_ptr_80170008(Entity* self) {
 
     if (abs(distX) < 0xB) {
         if (abs(distY) < 0x1B) {
+#ifdef PLATFORM_PSYZ
+            // port: the gold multiplier cheat
+            g_Status.gold = CLAMP_MAX(
+                g_Status.gold + g_CheatMult[g_Cheat.goldMult], MAX_GOLD);
+#else
             g_Status.gold = CLAMP_MAX(g_Status.gold + 1, MAX_GOLD);
+#endif
             g_api.PlaySfx(SFX_GOLD_PICKUP);
             DestroyEntity(self);
         }

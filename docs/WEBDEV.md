@@ -123,7 +123,7 @@ px + scroll. A **tile** is 16 px: `tx = roomX >> 4`. A **map cell** is one
 | `warp(stage, room, cx, cy)` | Warp. `stage`: a name (`"NO1"`) or a number. `room`: the room number of `castle()`. No `cx, cy`: the bottom left cell. Returns `{ok, error}`. |
 | `reloadRoom()` | Loads the room again at the same place. |
 | `ini.list()` / `ini.get(key)` / `ini.set(key, value)` | Every numeric key of `sotn.ini` with value, range, value names and help. `set` writes the value and saves. The game reads most keys each frame, so the change shows at once (checked: `room_fill`, `aspect`). A key that the port menu applies with its own code (`fullscreen`, `language`) can need a room reload or a restart. `value`: a number or a value name. |
-| `cheat(name, on)` | `refill`, `invincible`, `walls`, `items`, `map`. |
+| `cheat(name, on)` | Switches (`on` 0 or 1): `refill`, `invincible`, `walls`, `items`, `map`, `skip_prologue`, `max_level`, `luck`, `hp`, `mp`, `hearts`, `stats`, `str`, `con`, `int`, `alucard_level`, `familiar_level`. Multipliers (`on` 0 to 3 for x1, x2, x5, x10): `gold_mult`, `exp_mult`, `familiar_exp_mult`. `character` takes the character number. |
 | `ent.list()` | Live entities: `slot, id, x, y` (screen px), `rx, ry` (room px), `params, hp, step, hit, ...`. |
 | `ent.move(slot, x, y)` | Moves an entity (slot 0: the player). Undo: `undo()`. |
 | `ent.spawn(id, x, y, params)` | A new stage entity of the loaded stage. Returns the slot, or -1. |
