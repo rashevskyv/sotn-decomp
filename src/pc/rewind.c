@@ -80,6 +80,7 @@ int Rewind_TestFailed(void) { return 1; }
 #else
 
 #include "../../tools/psyz/psyz/src/vita/vita_module.h"
+#include "simple_spells.h"
 extern const PsyzVitaOverlay* const g_PsyzVitaOverlays[];
 extern char g_RewindDataLo[], g_RewindDataHi[], g_RewindBssLo[],
     g_RewindBssHi[];
@@ -604,6 +605,11 @@ static void HoldStep(void) {
         Psyz_VideoSkipPresent(0);
         s_mode = REC;
         s_release = true;
+        // the past may hold the Pocket button down; letting go of it now
+        // must not use the item
+        if (SimpleSpells_Cancel()) {
+            s_cardGap = true; // a replay must not run across this change
+        }
         fprintf(stderr, "[rewind] went back %u frames\n", s_from - s_frame);
         if (!s_wasPaused) {
             Psyz_AudioUnpause();
@@ -856,6 +862,7 @@ void Rewind_Init(int testSeconds) {
     // game state that lives in the port files
     Also(&g_LastRoom, sizeof(g_LastRoom), "g_LastRoom");
     Also(&g_QuickItem, sizeof(g_QuickItem), "g_QuickItem"); // the Pocket
+    Also(&g_Simple, sizeof(g_Simple), "g_Simple");
     Also(g_Scratchpad, sizeof(g_Scratchpad), "g_Scratchpad");
     Also(g_DemoRecordingBuffer, sizeof(g_DemoRecordingBuffer),
          "g_DemoRecordingBuffer");

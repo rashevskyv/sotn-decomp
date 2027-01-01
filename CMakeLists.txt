@@ -547,6 +547,7 @@ set(SOURCE_FILES_PC
     src/pc/woodland_spell.c
     src/saturn_assets/saturn_assets.c
     src/pc/quick_item.c
+    src/pc/simple_spells.c
     src/pc/wide.c
     src/pc/wide_decide.c
     src/pc/room_fog.c

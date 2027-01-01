@@ -13,6 +13,7 @@ display	scale	Scale	< Max	Pixel size of the picture. Max fills the screen.
 display	aspect	Aspect	< Auto >	Shape of the picture inside the window.
 display	fullscreen	Fullscreen	< On >	Window or full screen. The key F11 too.
 display	hd_textures	HD textures	< On >	PNG texture packs. Applies at the next start.
+display	dithering	Dithering	< On >	The PS1 dot pattern on colour gradients.
 display	shader	Shader	< Off >	Old screen look. HD art is softer with it.
 display	shader_page	RetroArch shaders	-	Shaders folder presets, two at once, and their settings.
 display	shader_curve	CRT Geom curve	< 100% >	How much CRT Geom bends the picture. 0: flat.
@@ -58,6 +59,7 @@ qol	room_slide_time	Slide time, ms	< 800 >	The time of the room slide.
 qol	room_fog	Side fog	< On >	Narrow rooms: fog and dark at the sides.
 qol	room_light	Candle light	< On >	Candles light walls, dark between them.
 qol	room_stitch	Room stitch	< Off >	Adjacent rooms play as one wide room. A test.
+qol	easy_spells	Easy spells	< Learned >	Pocket button and one button cast a spell.
 qol	back	Back	-	Go back one page.
 cheats	cat_cheat_god	God mode	-	HP, MP, hearts and damage.
 cheats	cat_cheat_stats	Stats	-	Strength, constitution, intelligence and luck at 999.
@@ -153,6 +155,7 @@ title_image	scale	Scale	< Max	Pixel size of the picture. Max fills the screen.
 title_image	aspect	Aspect	< Auto >	Shape of the picture inside the window.
 title_image	fullscreen	Fullscreen	< On >	Window or full screen. The key F11 too.
 title_image	hd_textures	HD textures	< On >	PNG texture packs. Applies at the next start.
+title_image	dithering	Dithering	< On >	The PS1 dot pattern on colour gradients.
 title_image	shader	Shader	< Off >	Old screen look. HD art is softer with it.
 title_image	shader_page	RetroArch shaders	-	Shaders folder presets, two at once, and their settings.
 title_image	shader_curve	CRT Geom curve	< 100% >	How much CRT Geom bends the picture. 0: flat.
@@ -195,6 +198,7 @@ title_improvements	room_slide_time	Slide time, ms	< 800 >	The time of the room s
 title_improvements	room_fog	Side fog	< On >	Narrow rooms: fog and dark at the sides.
 title_improvements	room_light	Candle light	< On >	Candles light walls, dark between them.
 title_improvements	room_stitch	Room stitch	< Off >	Adjacent rooms play as one wide room. A test.
+title_improvements	easy_spells	Easy spells	< Learned >	Pocket button and one button cast a spell.
 title_improvements	back	Back	-	Go back one page.
 title_cheats	cat_title_cheat_god	God mode	-	HP, MP, hearts and damage.
 title_cheats	cat_title_cheat_stats	Stats	-	Strength, constitution, intelligence and luck at 999.

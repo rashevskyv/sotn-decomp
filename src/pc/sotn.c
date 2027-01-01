@@ -139,6 +139,11 @@ static void GameLoopCallback(void) {
 #else
     Psyz_VideoSetFinish(g_GlFinish != 0 && !RoomLight_On());
 #endif
+    // sotn.ini dithering, here so the menu acts at once. PsyZ returns at once
+    // when the mode does not change
+    extern int g_Dithering;
+    Psyz_VideoSetDitheringMode(g_Dithering ? PSYZ_DITHER_AUTO
+                                           : PSYZ_DITHER_OFF);
     // after the frame's end: the hooks count in the next frame's gfx
     PERF_PART(PERF_SUB_HOOKS, GameLoopHooks());
 }

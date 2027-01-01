@@ -24,10 +24,28 @@ The built-in `menu_default.json` overrides some defaults when no `sotn.ini` sets
 | `voice` | `ps1`, `jp`, `psp`. `jp` and `psp` need clips in `voice/` ([AUDIO_VOICES.md](AUDIO_VOICES.md)). A missing clip plays the PS1 voice. |
 | `music_source` | **Original** plays the disc music and the Saturn music. **Enhanced** plays your files from `music/` ([MUSIC.md](MUSIC.md)). **Alternative** also plays the Harmony of Despair arrangements from `music/hd/`; other tracks play as **Enhanced**. |
 | `maria_boss` | `psp` (default) plays the PSP Maria fight in the Castle Center for Alucard. `off` plays the PS1 scene. Read when the area loads. |
-| `quick_item` | The Pocket: a food, a medicine or the Library card, chosen on the Equip screen, is used with the L2 button (ZL on the Switch, key W by default). |
+| `quick_item` | The Pocket: a food, a medicine or the Library card, chosen on the Equip screen, is used with the Pocket button (the left shoulder button by default: L, LB or L1). With `easy_spells` on, hold it and press attack. With `easy_spells` 0, press and release it, or hold it and press attack. |
+| `easy_spells` | 0 off, 1 sold spells after you learn them (default), 2 all spells from the start. See [Easy spells](#easy-spells). |
 | `balance_set` | `port`, `ps1` or `saturn`. The preset sets all balance rules. Custom toggles keep it for the other rules. |
 | `title_menu` | 1: Start on the title screen opens the Saturn-style menu. 0: Start begins the game at once, as on PS1. |
 | `editor` | The tile editor page on port 8080 has no password. Use it only on a trusted network. |
+
+## Easy spells
+
+Hold the **Pocket** button and press one more button. The names are the actions, so your button settings apply. MP cost and damage do not change.
+
+| Form | Pocket + | Spell | Needs |
+|---|---|---|---|
+| Alucard | bat | Dark Metamorphosis | learned (1) |
+| Alucard | wolf | Hellfire | learned (1) |
+| Alucard | jump | Summon Spirit | learned (1) |
+| Alucard | mist | Tetra Spirit | learned (1) |
+| Alucard | left hand attack | Soul Steal | learned (1) |
+| Alucard | backdash | Sword Brothers | Sword familiar |
+| Bat | right hand attack | Wing Smash | |
+| Wolf | right hand attack | Wolf Charge | Skill of Wolf |
+
+Richter and PSP Maria: hold the backdash trigger and press attack (Blade Dash) or jump (High Jump). Both also work from a run.
 
 ## Castle map
 
@@ -52,6 +70,8 @@ There are six looks: `classic` (**Classic**, the original), `living` (**Living t
 The five built-in ones come from the libretro glsl-shaders project. With a shader on, HD art is drawn at the game's own resolution, so it looks softer. With a built-in shader the pick-up banner, the HD portraits and the file select map labels are drawn after it and stay sharp. The port menu, the minimap and the other overlays stay sharp. With a shader the GAME OVER letters are the PS1 ones. The licence notices are in `tools/psyz/psyz/src/platform/screen_shaders.h`; the GPL text is in `screen_shaders.GPL-3.txt` next to it.
 
 `shader_curve` (**CRT Geom curve**) sets how much CRT Geom bends the picture: from 0% (flat) to 200%, 100% by default.
+
+`dithering` (**Dithering**, on by default) is the PS1 dot pattern on colour gradients: menu windows and some effects. Off removes the dots, and the gradients then show flat steps. It is on the **Display** page and on the title **Image** page, and acts at once.
 
 `portraits` (**Portraits**): `auto` (**Auto**, default) shows the HD portraits, and the original PS1 ones while a RetroArch preset is on; `hd` (**HD**) is always HD; `ps1` (**Original**) is always PS1.
 
