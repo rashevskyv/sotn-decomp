@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Host test of second_screen.c on a made-up game state:
 // python3 tools/test/run.py offline -k second_screen
+#define SOTN_DATA_DIR "data"
 #include "second_screen.c"
 #include <assert.h>
 
@@ -15,12 +16,17 @@ PlayerStatus g_Status;
 struct Cheats g_Cheat;
 u8 g_CastleMap[0x800], g_CastleFlags[0x300], g_BmpCastleMap[0x20000];
 u8 D_800A2BC0[16];
-RelicDesc g_RelicDefs[30];
-SpellDef g_SpellDefs[28];
 Accessory g_AccessoryDefs[90];
 Equipment g_EquipDefs[ITEM_WOODLAND_SPELL + 1];
 int g_JpCards, g_QuickEnabled, g_MinimapHints, g_CorridorArm;
 int g_SecondScreen = 1;
+s32 g_ExpNext[101];
+const char* g_MenuStr[110];
+bool IsAlucart(void) { return false; }
+// no disc: the panel draws without its art
+int FileReadToBuf(const char* name, void* dst, int offset, size_t maxlen) {
+    return (void)name, (void)dst, (void)offset, (void)maxlen, -1;
+}
 
 static u8 colors[16 * 3];
 const u8* PortMenu_MapColors(void) { return colors; }
@@ -61,17 +67,14 @@ int main(void) {
     for (int i = 0; i < 16 * 3; i++) {
         colors[i] = i * 5;
     }
+    g_MenuStr[0] = name;
+    g_Status.hp = 50;
+    g_Status.hpMax = 70;
     for (int i = 0; i <= ITEM_WOODLAND_SPELL; i++) {
         g_EquipDefs[i].name = name;
     }
     for (int i = 0; i < 90; i++) {
         g_AccessoryDefs[i].name = name;
-    }
-    for (int i = 0; i < 30; i++) {
-        g_RelicDefs[i].name = "Soul of Bat";
-    }
-    for (int i = 0; i < 28; i++) {
-        g_SpellDefs[i].name = "Tetra Spirit";
     }
     g_GameState = Game_Play;
     g_GameStep = Play_Default;
@@ -108,14 +111,17 @@ int main(void) {
     assert(map_tex[42][40] == 4);
 
     // a map pin in a visited cell
-    Visit(0, 30, 10, 1);
+    Visit(0, 14, 10, 1);
     hints.count = 1;
-    hints.hint[0].cx = 30;
+    hints.hint[0].cx = 14;
     hints.hint[0].cy = 10;
     g_MinimapHints = 1;
     assert(Step());
-    const u8* pin = out + ((TAB_H + 41) * 310 + 122) * 4;
-    assert(pin[0] == 0xFF && pin[1] == 0xD0 && pin[2] == 0x20);
+    int pins = 0;
+    for (const u8* p = out; p < out + 310 * 270 * 4; p += 4) {
+        pins += p[0] == 0xFF && p[1] == 0xD0 && p[2] == 0x20;
+    }
+    assert(pins > 0);
     g_MinimapHints = 0;
 
     // the inverted castle: turned, its own bank, the same cells
@@ -138,31 +144,29 @@ int main(void) {
     g_Status.statsTotal[1] = 85;
     assert(HeroStat(1) == 13);
 
-    // the tabs
-    g_Status.relics[0] = RELIC_FLAG_FOUND;
-    SecondScreen_Tap(310 / 3 + 10, 5);
-    assert(Step() && page == PAGE_RELICS && n_turns == 1 && n_items == 1);
-    g_Status.spells[0] = 0x80 | 3; // a learnt spell, under its header
-    assert(Step() && n_items == 3 && items[1].head && !items[2].head);
-    for (int i = 1; i < NUM_HAND_ITEMS; i++) {
-        g_Status.equipHandCount[i] = 2;
+    // the map view by a tap in the window, the tabs
+    assert(map_near);
+    SecondScreen_Tap(150, 150);
+    assert(Step() && !map_near && page == PAGE_MAP_);
+    for (int i = 1; i < NUM_PAGES; i++) {
+        u8 s[TEXT_MAX];
+        int x, w;
+        Tab(i, s, &x, &w);
+        assert(x >= 0 && w > 0 && x + w <= 310);
+        SecondScreen_Tap(x + w / 2, 5);
+        assert(Step() && page == i);
     }
-    SecondScreen_Tap(300, 5);
-    assert(Step() && page == PAGE_ITEMS && n_turns > 1 && turn == 0);
-    SecondScreen_Tap(150, 269); // the next part of the list
-    assert(Step() && turn == 1);
-    g_QuickEnabled = 1; // the pocket line
-    g_QuickItem = 1;
-    g_EquipDefs[1].isConsumable = 1;
-    assert(Step());
+    SecondScreen_Tap(150, 150); // not the map page
+    Step();
+    assert(!map_near);
 
-    // a smaller panel, and a character with the map alone
+    // a smaller panel, and a character with no Pocket tab
     SecondScreen_Open(288, 240);
     assert(Step());
     g_PlayableCharacter = 1;
-    SecondScreen_Tap(150, 5);
-    Step();
-    assert(page == PAGE_ITEMS);
+    assert(Tabs() == NUM_PAGES - 1);
+    SecondScreen_Tap(287, 5);
+    assert(Step() && page == PAGE_MONSTERS);
 
     // the title, a closed panel
     g_GameState = Game_Title;

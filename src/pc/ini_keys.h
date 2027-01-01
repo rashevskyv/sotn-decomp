@@ -21,7 +21,7 @@
     NUMBER(look_stick_dead, g_LookDead, 20, 5, 90, CLAMP, SAVE, "Set the right stick dead zone in percent.") \
     NUMBER(touch_size, g_TouchSize, 100, 60, 130, CLAMP, SAVE, "Set the size of the touch buttons in percent. Android only.") \
     NUMBER(touch_opacity, g_TouchOpacity, 50, 10, 100, CLAMP, SAVE, "Set how solid the touch buttons are in percent. Android only.") \
-    NUMBER(second_screen, g_SecondScreen, 1, 0, 1, BOOL, SAVE, "Show the map, relics and items on the second screen. Android only.") \
+    NUMBER(second_screen, g_SecondScreen, 1, 0, 1, BOOL, SAVE, "Show the map and the hero status on the second screen. Android only.") \
     CHOICE(pad_letters, g_PadLetters, 0, DEFAULT, "The button letters of the built-in pad: found by itself (auto), A on the right (nintendo) or A at the bottom (xbox). Applies at the next start. Android only.", pad_letters_names, "auto", "nintendo", "xbox") \
     NUMBER(map_hero_pulse, g_MapHeroPulse, 1, 0, 1, BOOL, SAVE, "Pulse a ring around the hero's room on the port map.") \
     NUMBER(map_hero_pulse_period, g_MapHeroPeriod, 47, 16, 240, CLAMP, SAVE, "Set the map ring pulse period in frames.") \

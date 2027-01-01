@@ -630,7 +630,7 @@ def t_minimap(_o):
 
 def t_second_screen(_o):
     """The second screen panel (src/pc/second_screen.c): the map of both castles, a secret
-    passage, the tabs and list paging by tap, no new picture without a change."""
+    passage, the tabs and the map view by tap, no new picture without a change."""
     return build_and_run(["-std=gnu11", "-Wall", "-Isrc/pc/second_screen_test_stub", "-Iinclude",
                           "-Isrc/dra", "-Isrc/pc", "-Itools/psyz/psyz/include", "-DPLATFORM_PSYZ",
                           "-D__psyz", "-D_internal_version_us", "-DHARD_LINK", "-DNON_MATCHING",

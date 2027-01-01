@@ -145,6 +145,7 @@ git clone --recurse-submodules -b switch https://github.com/rashevskyv/sotn-deco
 - [Alegreya Sans](https://github.com/huertatipografica/Alegreya-Sans) від The Alegreya Sans Project Authors (SIL Open Font License 1.1, `tools/lang/fonts/OFL-AlegreyaSans.txt`).
 - FFmpeg (LGPL-2.1) у Data Maker.
 - Picoripi: інструмент українського перекладу.
+- [SotN-Dual](https://github.com/Nihilspire/SotN-Dual) (AGPL-3.0, Copyright (C) 2026 Nihilspire): вигляд другого екрана (`src/pc/second_screen.c`) адаптовано з його сторінки другого екрана.
 
 Castlevania і Symphony of the Night — торгові марки Konami. Проєкт не пов'язаний із Konami.
 
