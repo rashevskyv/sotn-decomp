@@ -70,6 +70,28 @@ const char* PortMenu_Move(int i, int* word, const char** en) {
     return i < 20 ? "Dd>\x01" : NULL;
 }
 
+static int s_owned, s_known, s_last;
+bool Bestiary_Owned(void) { return s_owned; }
+int Bestiary_Known(int* o) {
+    for (int i = 0; i < s_known; i++) {
+        o[i] = i * 2;
+    }
+    return s_known;
+}
+int Bestiary_First(void) { return s_known ? s_last : -1; }
+static int s_shown = -1; // the entry the page asked for last
+bool Bestiary_Info(int entry, BestiaryInfo* o) {
+    memset(o, 0, sizeof(*o));
+    o->entry = s_shown = entry;
+    o->level = o->hp = -1;
+    o->drop[0] = (BestiaryDrop){0x81, 1, -1, false};
+    o->drop[1] = (BestiaryDrop){0x82, 2, -1, true};
+    return true;
+}
+const char* Bestiary_Elements(u16 mask) { return (void)mask, "\xff"; }
+const char* Bestiary_DropName(const BestiaryDrop* d) { return (void)d, "\xff"; }
+u32 Bestiary_TotalKills(void) { return 3; }
+
 static u8 out[MAX_W * MAX_H * 4];
 static int serial;
 
@@ -180,6 +202,10 @@ int main(void) {
     assert(map_near);
     SecondScreen_Tap(150, 150);
     assert(Step() && !map_near && page == PAGE_MAP_);
+    assert(Tabs() == NUM_PAGES - 1); // no bestiary, no Monsters tab
+    assert(!Shown(PAGE_MONSTERS) && TabPage(3) == PAGE_POCKET);
+    s_owned = 1;
+    assert(Tabs() == NUM_PAGES);
     for (int i = 1; i < NUM_PAGES; i++) {
         u8 s[TEXT_MAX];
         int x, w;
@@ -191,6 +217,31 @@ int main(void) {
     SecondScreen_Tap(150, 150); // not the map page
     Step();
     assert(!map_near);
+
+    // the monsters: follows the last kill, the arrows and the list, Last
+    page = PAGE_MONSTERS;
+    Draw(page); // no kill yet
+    s_known = 5, s_last = 4;
+    Draw(page);
+    assert(s_shown == 4 && mon == -1);
+    SecondScreen_Tap(300, 255); // next
+    Step();
+    assert(mon == 6 && s_shown == 6);
+    SecondScreen_Tap(80, 255); // the list
+    Step();
+    assert(mon_list);
+    SecondScreen_Tap(100, 70); // its first row
+    Step();
+    assert(!mon_list && mon == 0 && s_shown == 0);
+    SecondScreen_Tap(220, 255); // Last
+    Step();
+    assert(mon == -1 && s_shown == 4);
+    mon = 99; // not known, as after a rewind
+    Draw(page);
+    assert(mon == -1 && s_shown == 4);
+    s_owned = 0; // another save: the tab goes
+    Step();
+    assert(page == PAGE_MAP_);
 
     // a tap on a spell asks for it
     page = PAGE_MOVES;
@@ -299,7 +350,7 @@ int main(void) {
     SecondScreen_Open(288, 240);
     assert(Step());
     g_PlayableCharacter = 1;
-    assert(Tabs() == NUM_PAGES - 1);
+    assert(Tabs() == NUM_PAGES - 2);
     page = PAGE_POCKET;
     Step();
     assert(page == PAGE_MAP_);

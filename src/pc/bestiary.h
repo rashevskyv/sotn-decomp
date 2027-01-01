@@ -61,6 +61,8 @@ typedef struct {
 bool Bestiary_Info(int entry, BestiaryInfo* out);
 // what a shown drop is called: cells, FF end. NULL: no drop, or hidden
 const char* Bestiary_DropName(const BestiaryDrop* drop);
+// the elements of mask, "Fire, Ice"; "None" for none: cells, FF end
+const char* Bestiary_Elements(u16 mask);
 // the known entries in the list's order; out holds KILL_ENTRIES
 int Bestiary_Known(int* out);
 // the entry to open on: the last killed, else the first known, -1: none

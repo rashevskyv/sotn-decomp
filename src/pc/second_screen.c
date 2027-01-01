@@ -5,17 +5,19 @@
 // Copyright (C) 2026 Nihilspire, AGPL-3.0. Changed for this port in 2027.
 //
 // The second display: tabs, a status strip and the page: the castle map, the
-// hero, the moves, the Pocket. A tap on a spell or an item asks the game
+// hero, the moves, the monsters (once the bestiary is owned), the Pocket. A tap on a spell or an item asks the game
 // (SimpleSpells_Ask); everything else stays in the panel.
 // SOTN_SECOND_DUMP=<file.ppm> draws a 310x270 panel with no window and writes
 // to files on a change: the near map, <file>.whole.ppm, <file>.hero.ppm,
-// <file>.spells.ppm, <file>.strikes.ppm, <file>.pocket.ppm.
+// <file>.spells.ppm, <file>.strikes.ppm, <file>.monsters.ppm,
+// <file>.pocket.ppm.
 #include <game.h>
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "../dra/dra.h"
+#include "bestiary.h"
 #include "corridor.h"
 #include "ini_keys.h"
 #include "map_hints.h"
@@ -47,6 +49,7 @@ enum {
     PAGE_MAP_ = 0,
     PAGE_HERO,
     PAGE_MOVES,
+    PAGE_MONSTERS,
     PAGE_POCKET,
     NUM_PAGES,
     // F_GAME.BIN: the portrait of the Start menu (8 bpp, 64x96) and its
@@ -64,6 +67,10 @@ enum {
     W_NEXT_LEVEL = 106,
     W_KILLS = 111,
     W_POCKET = 380,
+    W_LV = 76,       // 79 Exp: the words of the Start menu's bestiary
+    W_EXP_LONG = 79,
+    W_STRONG = 83,
+    W_WEAK = 85,
     W_RICHTER = 45, // 46 Maria
     W_MOVES = 518,
     W_ATT = 470, // 471 DEF, 472..475 STR CON INT LCK
@@ -98,6 +105,9 @@ enum {
     W_OR,
     W_UP,
     W_DOWN,
+    W_LIST,
+    W_LAST,
+    W_FOUND,
 };
 
 // the colours of SotN-Dual
@@ -505,6 +515,8 @@ enum {
     A_ITEM,
     A_SCROLL,
     A_SHOW,
+    A_MON,  // arg: the entry, -1: follow the last killed
+    A_LIST,
 };
 static struct {
     short x, y, w, h, act, arg;
@@ -1369,29 +1381,198 @@ static void Hero(void) {
     }
 }
 
+// ---- the monsters page -------------------------------------------------------
+
+// mon -1: the page follows the last monster killed
+static int mon = -1, mon_list;
+
+// the librarian's picture (BIN/MONSTER.BIN, as LoadPicture of port_menu.c):
+// 96x112 15-bit pixels a record, a raw 0 is clear
+static void MonsterPicture(int x, int y, int entry) {
+    static u16 px[96 * 112];
+    static int of = -1, ok;
+    if (entry != of) {
+        of = entry;
+        ok = FileReadToBuf(SOTN_DATA_DIR "/BIN/MONSTER.BIN", px,
+                           entry * 0x5800, sizeof(px)) >= (int)sizeof(px);
+    }
+    Fill(x, y, 96, 112, 0);
+    Line(x, y, 96, 112, EDGE);
+    for (int i = 0; ok && i < 96 * 112; i++) {
+        if (px[i]) {
+            Fill(x + i % 96, y + i / 96, 1, 1, Rgb15(px[i], 32));
+        }
+    }
+}
+
+static void MonsterList(const int* known, int n) {
+    const int rows = (H - 64 - 22) / 13;
+    u8 s[TEXT_MAX], num[TEXT_MAX];
+    BestiaryInfo info;
+
+    Clamp(n, rows);
+    Number(num, "%d", Bestiary_TotalKills(), 0);
+    Row(8, PAGE_Y + 6, W / 2 - 20, P_BESTIARY_KILLED, "Killed", num);
+    Number(num, "%d/%d", n, KILL_ENTRIES);
+    Row(W / 2, PAGE_Y + 6, W / 2 - 8, W_FOUND, "Found", num);
+    Fill(6, 62, W - 12, 1, EDGE_DARK);
+    for (int i = 0; i < rows && scroll + i < n; i++) {
+        const int y = 66 + i * 13;
+        if (!Bestiary_Info(known[scroll + i], &info)) {
+            continue;
+        }
+        Number(num, "%d", info.kills, 0);
+        Cells(s, info.name);
+        Text(10, y, s, W - 28 - Len(num) * 8, WHITE);
+        Text(W - 10 - Len(num) * 8, y, num, Len(num) * 8, CYAN);
+        Hit(6, y - 1, W - 12, 13, A_MON, info.entry);
+    }
+    Arrows(rows, n);
+    Button(110, H - 20, W - 220, Word(s, W_LAST, "Last"), 0, A_MON, -1);
+}
+
+static void Monsters(void) {
+    static int known[KILL_ENTRIES];
+    const int n = Bestiary_Known(known);
+    const int x = 112, w = W - x - 8;
+    u8 s[TEXT_MAX];
+    BestiaryInfo info;
+    int i, at = 0, entry;
+
+    Box(VIEW_X, VIEW_Y, W - 2 * VIEW_X, H - VIEW_Y - 2, 0x0C0A1C, 0x000010);
+    if (!n) {
+        Centred(0, W, H / 2,
+                Word(s, P_BESTIARY_NONE, "No monsters yet."), GREY);
+        return;
+    }
+    if (mon_list) {
+        MonsterList(known, n);
+        return;
+    }
+    entry = mon < 0 ? Bestiary_First() : mon;
+    while (at < n && known[at] != entry) {
+        at++;
+    }
+    if (at == n) { // another save, or a rewind: back to following
+        mon = -1;
+        entry = Bestiary_First();
+        for (at = 0; at < n - 1 && known[at] != entry; at++) {
+        }
+    }
+    if (!Bestiary_Info(known[at], &info)) {
+        return;
+    }
+    MonsterPicture(8, PAGE_Y + 6, info.entry);
+    Cells(s, info.name);
+    Text(x, PAGE_Y + 7, s, w, YELLOW);
+    const struct {
+        int word, value;
+        const char *en, *unknown;
+    } stat[] = {
+        {P_BESTIARY_KILLED, (int)info.kills, "Killed", ""},
+        {W_LV, info.level, "LV", "??"},
+        {W_HP, info.hp, "HP", "????"},
+        {W_ATT, info.attack, "ATT", ""},
+        {W_ATT + 1, info.defense, "DEF", ""},
+        {W_EXP_LONG, info.exp, "Exp", ""},
+    };
+    for (i = 0; i < 6; i++) {
+        if (stat[i].value < 0) {
+            Ascii(s, stat[i].unknown);
+        } else {
+            Number(s, "%d", stat[i].value, 0);
+        }
+        Row(x, 64 + i * 12, w, stat[i].word, stat[i].en, s);
+    }
+    // as the mock: what it resists in one line with what it is strong against
+    const u16 mask[] = {info.weak,
+                        info.strong | info.immune | info.absorb};
+    for (i = 0; i < 2; i++) {
+        const int y = 163 + i * 11;
+        Word(s, i ? W_STRONG : W_WEAK, i ? "Strong VS." : "Weak VS.");
+        const int vx = Write(8, y, s, CYAN) + 6;
+        Cells(s, Bestiary_Elements(mask[i]));
+        Lead(vx, y, s, W - vx - 4, i ? RED : GREEN);
+    }
+    for (i = 0; i < 2; i++) { // the common drop and the rare one
+        const BestiaryDrop* d = &info.drop[i];
+        const int y = 186 + i * 16;
+        if (!d->code) {
+            continue;
+        }
+        Write(8, y + 3,
+              Word(s, P_BESTIARY_COMMON + i, i ? "Rare" : "Common"), CYAN);
+        if (d->hidden) {
+            Write(96, y + 3, Ascii(s, "???"), WHITE);
+            continue;
+        }
+        if (d->hand >= 0) {
+            Icon(76, y, g_EquipDefs[d->hand].icon,
+                 g_EquipDefs[d->hand].iconPalette, 1);
+        } else if (d->accessory >= 0) {
+            Icon(76, y, g_AccessoryDefs[d->accessory].icon,
+                 g_AccessoryDefs[d->accessory].iconPalette, 1);
+        }
+        Cells(s, Bestiary_DropName(d));
+        Write(96, y + 3, s, WHITE);
+    }
+    // previous, the list, follow again, next
+    const int side = 40, mid = (W - 12 - 2 * side - 12) / 2, y = H - 20;
+    Button(6, y, side, Ascii(s, ""), 0, A_MON, known[(at + n - 1) % n]);
+    Arrow(6 + side / 2 - 3, y + 3, 6, ORANGE);
+    Button(10 + side, y, mid, Word(s, W_LIST, "List"), 0, A_LIST, 0);
+    Button(14 + side + mid, y, mid, Word(s, W_LAST, "Last"), mon < 0, A_MON,
+           -1);
+    Button(W - 6 - side, y, side, Ascii(s, ""), 0, A_MON,
+           known[(at + 1) % n]);
+    Arrow(W - 6 - side / 2 - 3, y + 3, 2, ORANGE);
+}
+
 // ---- the frame ---------------------------------------------------------------
 
-// the prologue has the strip alone, the Pocket is Alucard's
+// the prologue has the strip alone, the Pocket is Alucard's, the monsters
+// come with the bestiary
+static int Shown(int p) {
+    return g_StageId != STAGE_ST0 &&
+           (p != PAGE_MONSTERS || Bestiary_Owned()) &&
+           (p != PAGE_POCKET || g_PlayableCharacter == PLAYER_ALUCARD);
+}
+
 static int Tabs(void) {
-    return g_StageId == STAGE_ST0                  ? 0
-           : g_PlayableCharacter == PLAYER_ALUCARD ? NUM_PAGES
-                                                   : NUM_PAGES - 1;
+    int n = 0;
+    for (int p = 0; p < NUM_PAGES; p++) {
+        n += Shown(p);
+    }
+    return n;
+}
+
+// the page of the i-th tab
+static int TabPage(int i) {
+    int p = 0;
+    while (p < NUM_PAGES - 1 && (!Shown(p) || i--)) {
+        p++;
+    }
+    return p;
 }
 
 // a tab is as wide as its word needs, the spare width shared
+static const u8* TabWord(int p, u8* out) {
+    static const char* const en[] = {"Map", "Hero", "Moves", "Monsters",
+                                     "Pocket"};
+    static const int word[] = {W_MAP, W_HERO, W_MOVES, W_HERO + 1, W_POCKET};
+    const int items = p == PAGE_POCKET && UseMode();
+    return Word(out, items ? W_ITEMS : word[p], items ? "Items" : en[p]);
+}
+
 static const u8* Tab(int tab, u8* out, int* x, int* w) {
-    static const char* const en[] = {"Map", "Hero", "Moves", "Pocket"};
-    static const int word[] = {W_MAP, W_HERO, W_MOVES, W_POCKET};
     const int n = Tabs();
-    int i, all = 0, before = 0, len = 0;
+    int i, all = 0, before = 0, len;
     for (i = 0; i < n; i++) {
-        const int items = i == PAGE_POCKET && UseMode();
-        Word(out, items ? W_ITEMS : word[i], items ? "Items" : en[i]);
+        TabWord(TabPage(i), out);
         all += Len(out);
         before += i < tab ? Len(out) : 0;
     }
-    const int items = tab == PAGE_POCKET && UseMode();
-    len = Len(Word(out, items ? W_ITEMS : word[tab], items ? "Items" : en[tab]));
+    len = Len(TabWord(TabPage(tab), out));
     const int step = all * 8 + n * 4 <= W ? 8 : 7;
     const int spare = W - all * step;
     *x = before * step + tab * spare / n;
@@ -1411,16 +1592,17 @@ static void Draw(int which) {
         return;
     }
     const int tabs = Tabs();
-    which = which < tabs ? which : PAGE_MAP_;
+    which = Shown(which) ? which : PAGE_MAP_;
     Background();
     for (int i = 0; i < tabs; i++) {
         int x, w;
+        const int p = TabPage(i);
         Tab(i, s, &x, &w);
         Gradient(x + 1, 1, w - 2, TAB_H - 2, 0x140C06, 0x000000);
-        Line(x + 1, 1, w - 2, TAB_H - 2, i == which ? EDGE : EDGE_DARK);
+        Line(x + 1, 1, w - 2, TAB_H - 2, p == which ? EDGE : EDGE_DARK);
         Text(x + (w - Len(s) * (Len(s) * 8 <= w - 2 ? 8 : 7)) / 2, 7, s, w - 2,
-             i == which ? YELLOW : GREY);
-        Hit(x, 0, w, TAB_H, A_TAB, i);
+             p == which ? YELLOW : GREY);
+        Hit(x, 0, w, TAB_H, A_TAB, p);
     }
     Strip();
     if (!tabs) {
@@ -1432,6 +1614,8 @@ static void Draw(int which) {
         Hero();
     } else if (which == PAGE_MOVES) {
         Moves();
+    } else if (which == PAGE_MONSTERS) {
+        Monsters();
     } else {
         Pocket();
     }
@@ -1523,6 +1707,8 @@ static void Tapped(int x, int y) {
     case A_TAB:
         page = arg;
         scroll = 0;
+        mon = -1; // opens on the last monster killed
+        mon_list = 0;
         msg_until = 0;
         break;
     case A_MAP:
@@ -1545,6 +1731,14 @@ static void Tapped(int x, int y) {
         break;
     case A_SCROLL:
         scroll += arg;
+        break;
+    case A_MON:
+        mon = arg;
+        mon_list = 0;
+        break;
+    case A_LIST:
+        mon_list = 1;
+        scroll = 0;
         break;
     case A_SHOW: {
         const int id = arg & 0xFFF;
@@ -1570,6 +1764,7 @@ static void Dump(const char* path) {
                 {".hero.ppm", PAGE_HERO, 0, 0},
                 {".spells.ppm", PAGE_MOVES, 0, 0},
                 {".strikes.ppm", PAGE_MOVES, 0, 1},
+                {".monsters.ppm", PAGE_MONSTERS, 0, 0},
                 {".pocket.ppm", PAGE_POCKET, 0, 0}};
     const int keep = map_near, sub = moves_sub;
     for (int p = 0; p < (int)(sizeof(shot) / sizeof(*shot)); p++) {
@@ -1625,8 +1820,8 @@ void SecondScreen_Frame(void) {
     SDL_UnlockMutex(lock);
 
     frames++;
-    if (g_GameState == Game_Play && Tabs() && page >= Tabs()) {
-        page = PAGE_MAP_; // another character: the map, and its taps
+    if (g_GameState == Game_Play && Tabs() && !Shown(page)) {
+        page = PAGE_MAP_; // no such tab now: the map, and its taps
     }
     // use mode has no Pocket: what is in it goes back to the bag. A full bag
     // keeps it there until there is room.

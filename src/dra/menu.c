@@ -3706,39 +3706,6 @@ static void BestiaryStat(const char* label, s32 v, const char* unknown, s32 x,
     Marquee_Str(label, x, y, left - x, ctx, g_Timer - s_MenuOpenT);
 }
 
-// the elements of mask, "Fire, Ice"; "None" for none
-static const char* BestiaryElements(u16 mask) {
-    static const u16 bit[] = {ELEMENT_HOLY,  ELEMENT_DARK,  ELEMENT_FIRE,
-                              ELEMENT_THUNDER, ELEMENT_ICE, ELEMENT_WATER,
-                              ELEMENT_STONE, ELEMENT_POISON, ELEMENT_CURSE,
-                              ELEMENT_CUT,   ELEMENT_HIT};
-    static const char* const en[] = {"Holy",  "Dark",   "Fire",  "Thunder",
-                                     "Ice",   "Water",  "Stone", "Poison",
-                                     "Curse", "Cut",    "Hit"};
-    static char cells[160];
-    const char* w;
-    s32 i, n = 0;
-
-    for (i = 0; i < LEN(bit); i++) {
-        if (!(mask & bit[i])) {
-            continue;
-        }
-        if (n) {
-            cells[n++] = CH(',');
-            cells[n++] = CH(' ');
-        }
-        for (w = BestWord(88 + i, en[i]); (u8)*w != 0xFF && n < 156; w++) {
-            cells[n++] = *w;
-        }
-    }
-    if (!n) {
-        return BestWord(87, "None");
-    }
-    cells[n] = 0xFF;
-    cells[n + 1] = 0;
-    return cells;
-}
-
 static void BestiaryDrawDrop(const BestiaryDrop* drop, s32 slot, s32 x, s32 y,
                              s32 w, MenuContext* ctx) {
     const char* name = Bestiary_DropName(drop);
@@ -3855,7 +3822,7 @@ static void BestiaryDraw(MenuContext* ctx) {
             label = BestWord(word[i], en[i]);
             vx = shared ? lx + MenuStrWidth(label) + 6 : x + 108;
             MenuDrawStr(label, lx, y, ctx);
-            Marquee_Str(BestiaryElements(mask[i]), vx, y,
+            Marquee_Str(Bestiary_Elements(mask[i]), vx, y,
                         shared ? lx + half - 4 - vx : w - 118, ctx,
                         g_Timer - s_MenuOpenT);
             if (!shared || i == 3) {

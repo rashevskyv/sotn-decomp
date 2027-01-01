@@ -291,6 +291,7 @@ int main(void) {
     g_Settings.buttonMask[3] = PAD_SQUARE;
     assert(!SimpleSpells_HunterMarks(1, mark));
 
+    g_Servant = 0; // no sword: Sword Brothers is refused
     Taps();
     puts("ok");
     return 0;

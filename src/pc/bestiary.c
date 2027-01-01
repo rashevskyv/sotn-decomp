@@ -57,14 +57,29 @@ static BestiaryDrop Drop(int code, bool hidden) {
     return d;
 }
 
+// the port word, else en as cells
+static const char* WordOr(int id, const char* en, char* buf) {
+    const char* word = id ? Lang_Port(id) : NULL;
+    int i;
+
+    if (word) {
+        return word;
+    }
+    for (i = 0; en[i]; i++) {
+        buf[i] = en[i] - 0x20;
+    }
+    buf[i] = (char)0xFF;
+    buf[i + 1] = 0;
+    return buf;
+}
+
 // what is not an item (code < 0x80): the big heart, money, and so on
 static const char* CodeName(int code) {
     static const u16 money[] = {1, 25, 50, 100, 250, 400, 700, 1000, 2000, 5000};
     static char cells[24];
     char text[24];
     const char* en;
-    const char* word;
-    int id, i;
+    int id;
 
     if (code >= 2 && code < 2 + LEN(money)) {
         snprintf(text, sizeof(text), "$%d", money[code - 2]);
@@ -81,15 +96,7 @@ static const char* CodeName(int code) {
     } else {
         en = "Subweapon", id = P_BESTIARY_SUBWEAPON;
     }
-    if (id && (word = Lang_Port(id)) != NULL) {
-        return word;
-    }
-    for (i = 0; en[i]; i++) {
-        cells[i] = en[i] - 0x20;
-    }
-    cells[i] = (char)0xFF;
-    cells[i + 1] = 0;
-    return cells;
+    return WordOr(id, en, cells);
 }
 
 const char* Bestiary_DropName(const BestiaryDrop* drop) {
@@ -103,6 +110,39 @@ const char* Bestiary_DropName(const BestiaryDrop* drop) {
         return g_AccessoryDefs[drop->accessory].name;
     }
     return CodeName(drop->code);
+}
+
+const char* Bestiary_Elements(u16 mask) {
+    static const u16 bit[] = {
+        ELEMENT_HOLY,  ELEMENT_DARK,   ELEMENT_FIRE,  ELEMENT_THUNDER,
+        ELEMENT_ICE,   ELEMENT_WATER,  ELEMENT_STONE, ELEMENT_POISON,
+        ELEMENT_CURSE, ELEMENT_CUT,    ELEMENT_HIT};
+    static const char* const en[] = {"Holy",  "Dark",   "Fire",  "Thunder",
+                                     "Ice",   "Water",  "Stone", "Poison",
+                                     "Curse", "Cut",    "Hit"};
+    static char cells[160];
+    char one[16];
+    const char* w;
+    int i, n = 0;
+
+    for (i = 0; i < LEN(bit); i++) {
+        if (!(mask & bit[i])) {
+            continue;
+        }
+        if (n) {
+            cells[n++] = ',' - 0x20;
+            cells[n++] = 0; // a space
+        }
+        for (w = WordOr(88 + i, en[i], one); (u8)*w != 0xFF && n < 156; w++) {
+            cells[n++] = *w;
+        }
+    }
+    if (!n) {
+        return WordOr(87, "None", cells);
+    }
+    cells[n] = 0xFF;
+    cells[n + 1] = 0;
+    return cells;
 }
 
 bool Bestiary_Info(int entry, BestiaryInfo* out) {
