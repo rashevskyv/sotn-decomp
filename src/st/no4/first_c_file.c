@@ -140,7 +140,10 @@ void EntityFloatingIcePlatform(Entity* self) {
     prevPosY = self->posY.i.hi;
     self->posY.i.hi = self->ext.et_801C4980.posY - g_Tilemap.scrollY.i.hi +
                       self->ext.et_801C4980.timer;
-#if TARGET == TARGET_PSP
+// The order of `*hitboxPtr++, *hitboxPtr` is not defined in C: a host compiler
+// can give the width as the height, and the player then stands up to 33 pixels
+// over the stone (issue 54).
+#if TARGET == TARGET_PSP || defined(PLATFORM_PSYZ)
     collision = GetPlayerCollisionWith(self, hitboxPtr[0], hitboxPtr[1], 4);
 #else
     collision = GetPlayerCollisionWith(self, *hitboxPtr++, *hitboxPtr, 4);
