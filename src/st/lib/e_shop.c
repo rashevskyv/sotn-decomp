@@ -2018,6 +2018,8 @@ void func_us_801B12D0(Entity* self, u16 arg1) {
 }
 
 #ifdef PLATFORM_PSYZ
+static bool s_ListPriced; // the Enemy list's row shows the price
+
 // Row i of the menu, into its place in the texture. The Enemy list's row asks
 // the bestiary's price until it is bought (bestiary.h).
 static void ShopMenuRow(Entity* self, s32 i) {
@@ -2031,7 +2033,10 @@ static void ShopMenuRow(Entity* self, s32 i) {
     rect.w = 21;
     rect.h = LANG_MENU_FONT_ON() ? 11 : 8;
     ClearImage(&rect, 0, 0, 0);
-    if (row == 2 && Bestiary_ForSale()) { // 2: "Enemy list"
+    if (row == 2) { // "Enemy list"
+        s_ListPriced = Bestiary_ForSale();
+    }
+    if (row == 2 && s_ListPriced) {
         ptr = ShopTexWord(P_BESTIARY_SHOP, "\001List $1000", 21);
     } else {
         ptr = ShopTexWord(SHOP_W_MENU + row, D_us_80181310[row], 21);
@@ -2235,6 +2240,15 @@ void func_us_801B15C0(Entity* self) {
         break;
 
     case 4:
+#ifdef PLATFORM_PSYZ
+        // bought just now, or the setting changed under the open menu (L3+R3)
+        if (s_ListPriced != Bestiary_ForSale()) {
+            s_ListPriced = Bestiary_ForSale();
+            for (i = 0; i < self->ext.et_801B15C0.unk84; i++) {
+                ShopMenuRow(self, i);
+            }
+        }
+#endif
         pad = g_pads[0].repeat;
         if (pad & PAD_DOWN) {
             if (self->ext.et_801B15C0.unk80 < self->ext.et_801B15C0.unk84 - 1) {
@@ -2276,7 +2290,6 @@ void func_us_801B15C0(Entity* self) {
 #ifdef PLATFORM_PSYZ
                 if (Bestiary_ForSale()) { // the first press buys it
                     if (Bestiary_Buy()) {
-                        ShopMenuRow(self, self->ext.et_801B15C0.unk80);
                         g_api.PlaySfx(SFX_UI_CONFIRM);
                     } else {
                         g_api.PlaySfx(SFX_UI_ERROR);

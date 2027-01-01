@@ -131,15 +131,18 @@ bool Bestiary_Info(int entry, BestiaryInfo* out) {
     return true;
 }
 
+// The librarian lists Dracula (entry 0) always: his met bit comes only when
+// that list opens. Here he joins as soon as any monster is met.
 int Bestiary_Known(int* out) {
-    int e, n = 0;
+    int e, n = 1;
 
-    for (e = 0; e < KILL_ENTRIES; e++) {
+    out[0] = 0;
+    for (e = 1; e < KILL_ENTRIES; e++) {
         if (KillStats_Met(e)) {
             out[n++] = e;
         }
     }
-    return n;
+    return n > 1 || KillStats_Met(0) ? n : 0;
 }
 
 int Bestiary_First(void) {
@@ -150,7 +153,7 @@ int Bestiary_First(void) {
     }
     for (e = 0; e < KILL_ENTRIES; e++) {
         if (KillStats_Met(e)) {
-            return e;
+            return 0; // the top of the list
         }
     }
     return -1;

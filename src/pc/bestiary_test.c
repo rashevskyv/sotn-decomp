@@ -75,8 +75,10 @@ int main(void) {
     assert(Bestiary_Known(known) == 0 && Bestiary_First() == -1);
     Meet(3);
     Meet(9);
-    assert(Bestiary_Known(known) == 2 && known[0] == 3 && known[1] == 9);
-    assert(Bestiary_First() == 3);
+    // Dracula leads the list, as at the librarian
+    assert(Bestiary_Known(known) == 3 && known[0] == 0 && known[1] == 3 &&
+           known[2] == 9);
+    assert(Bestiary_First() == 0);
     g_KillLast = 9 + 1;
     g_KillStats[9] = 4;
     g_KillStats[3] = 1;

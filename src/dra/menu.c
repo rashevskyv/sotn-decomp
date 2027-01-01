@@ -1303,9 +1303,22 @@ static s32 MainAction(s32 row) {
     static const u8 action[] = {0, 1, 2, 4, 5, 3};
     return action[row + (row >= 4 && MainCount() == 5)];
 }
+// the setting can change under the open menu (L3+R3): the cursor stays on its
+// row's action, not on its row number (only System moves)
 static void MainClamp(void) {
-    if (g_MenuNavigation.cursorMain >= MainCount()) {
-        g_MenuNavigation.cursorMain = MainCount() - 1;
+    static s32 count;
+    const s32 n = MainCount();
+
+    if (n != count) {
+        if (n == 6 && g_MenuNavigation.cursorMain == 4) {
+            g_MenuNavigation.cursorMain = 5;
+        } else if (n == 5 && g_MenuNavigation.cursorMain == 5) {
+            g_MenuNavigation.cursorMain = 4;
+        }
+        count = n;
+    }
+    if (g_MenuNavigation.cursorMain >= n) {
+        g_MenuNavigation.cursorMain = n - 1;
     }
 }
 #endif
@@ -3584,6 +3597,27 @@ static int s_BestKnown[KILL_ENTRIES];
 static s32 s_BestN, s_BestSel, s_BestTop;
 static s32 s_BestPic; // the entry whose picture is in VRAM, -1: none
 
+// The picture's VRAM belongs to the stage (relic and Saturn area banners,
+// uploaded once): kept while the menu is open, put back when it closes
+static u16 s_BestVram[96 * 112];
+static bool s_BestVramKept;
+
+static void BestiaryVram(bool keep) {
+    RECT rect = {32, 256, 96, 112};
+
+    if (keep == s_BestVramKept) {
+        return;
+    }
+    if (keep) {
+        StoreImage(&rect, (u_long*)s_BestVram);
+    } else {
+        LoadImage(&rect, (u_long*)s_BestVram);
+        s_BestPic = -1;
+    }
+    DrawSync(0);
+    s_BestVramKept = keep;
+}
+
 static void FamiliarWindow(s32 x, s32 w) {
     MenuContext* c = &g_Menus[MENU_DG_FAMILIARS];
     c->cursorX = c->unk1.x = x;
@@ -3624,6 +3658,7 @@ static void BestiaryOpen(void) {
         }
     }
     FamiliarWindow(MENU_X(BEST_X, 36), MENU_X(BEST_W, 312));
+    BestiaryVram(true);
     BestiaryPicture();
 }
 
@@ -3643,15 +3678,32 @@ static void BestiaryInput(void) {
     BestiaryPicture();
 }
 
-// a number right-aligned on last, or the librarian's question marks
-static void BestiaryNum(s32 v, const char* unknown, s32 last, s32 y,
-                        MenuContext* ctx) {
+// the cells a number takes left of its last one
+static s32 BestiaryDigitsW(u32 v) {
+    s32 w = 0;
+
+    while (v >= 10) {
+        v /= 10;
+        w += 8;
+    }
+    return w;
+}
+
+// a stat: the number right-aligned on last (v < 0: the librarian's question
+// marks), the label in what the number leaves
+static void BestiaryStat(const char* label, s32 v, const char* unknown, s32 x,
+                         s32 last, s32 y, MenuContext* ctx) {
+    s32 left;
+
     if (v < 0) {
         const char* s = BestWord(0, unknown);
-        MenuDrawStr(s, last + 8 - MenuStrWidth(s), y, ctx);
+        left = last + 8 - MenuStrWidth(s);
+        MenuDrawStr(s, left, y, ctx);
     } else {
+        left = last - BestiaryDigitsW(v);
         MenuDrawInt(v, last, y, ctx);
     }
+    Marquee_Str(label, x, y, left - x, ctx, g_Timer - s_MenuOpenT);
 }
 
 // the elements of mask, "Fire, Ice"; "None" for none
@@ -3721,10 +3773,10 @@ static void BestiaryBox(MenuContext* ctx, s32 x, s32 y, s32 w, s32 h) {
 static void BestiaryDraw(MenuContext* ctx) {
     const s32 x = ctx->cursorX, w = ctx->cursorW;
     const bool narrow = w < BEST_W;
-    const s32 right = x + w - 16;         // the last digit's cell
+    const s32 right = x + w - 15;         // the last digit's cell
     const s32 lw = narrow ? 120 : 160;    // the list box
     const s32 px = x + (narrow ? 126 : 168); // the picture
-    const s32 sx = px + 100;              // the stat labels
+    const s32 sx = px + 97;                  // the stat labels
     s32 i, y, sel, r;
     BestiaryInfo info, row;
 
@@ -3742,7 +3794,7 @@ static void BestiaryDraw(MenuContext* ctx) {
         y = 43 + i * BEST_PITCH;
         if (row.name) {
             Marquee_Str(
-                row.name, x + 10, y, lw - (narrow ? 40 : 48), ctx,
+                row.name, x + 10, y, lw - 20 - BestiaryDigitsW(row.kills), ctx,
                 CursorMarqueeT(MQ_BESTIARY, row.entry, row.entry == sel));
         }
         MenuDrawInt(row.kills, x + lw - 8, y, ctx);
@@ -3767,42 +3819,51 @@ static void BestiaryDraw(MenuContext* ctx) {
     }
     // the numbers beside the picture
     y = 46;
-    MenuDrawStr(BestWord(P_BESTIARY_KILLED, "Killed"), sx, y, ctx);
-    MenuDrawInt(info.kills, right, y, ctx);
+    BestiaryStat(BestWord(P_BESTIARY_KILLED, "Killed"), info.kills, "", sx,
+                 right, y, ctx);
     y += 16;
-    MenuDrawStr(BestWord(76, "LV"), sx, y, ctx);
-    BestiaryNum(info.level, "??", right, y, ctx);
+    BestiaryStat(BestWord(76, "LV"), info.level, "??", sx, right, y, ctx);
     y += 16;
-    MenuDrawStr(BestWord(77, "HP"), sx, y, ctx);
-    BestiaryNum(info.hp, "????", right, y, ctx);
+    BestiaryStat(BestWord(77, "HP"), info.hp, "????", sx, right, y, ctx);
     y += 16;
-    MenuDrawStr(PortWord(0), sx, y, ctx);
-    MenuDrawInt(info.attack, right, y, ctx);
+    BestiaryStat(PortWord(0), info.attack, "", sx, right, y, ctx);
     y += 16;
-    MenuDrawStr(PortWord(1), sx, y, ctx);
-    MenuDrawInt(info.defense, right, y, ctx);
+    BestiaryStat(PortWord(1), info.defense, "", sx, right, y, ctx);
     y += 16;
-    MenuDrawStr(BestWord(79, "Exp"), sx, y, ctx);
-    MenuDrawInt(info.exp, right, y, ctx);
+    BestiaryStat(BestWord(79, "Exp"), info.exp, "", sx, right, y, ctx);
 
-    // the elements: weak and strong always, immune and absorb when any
+    // the elements: weak and strong always, immune and absorb when any (both:
+    // one row, so that the drops' 16 px icons fit under three rows)
     {
         const u16 mask[] = {info.weak, info.strong, info.immune, info.absorb};
         static const char* const en[] = {"Weak VS.", "Strong VS.", "Immune",
                                          "Absorb"};
         static const u8 word[] = {85, 83, 84, 86};
+        const bool pair = info.immune && info.absorb;
+        const s32 half = (w - 20) / 2;
+
         y = 157;
         for (i = 0; i < 4; i++) {
+            const bool shared = i >= 2 && pair;
+            const s32 lx = x + 12 + (shared ? (i - 2) * half : 0);
+            const char* label;
+            s32 vx;
+
             if (i >= 2 && !mask[i]) {
                 continue;
             }
-            MenuDrawStr(BestWord(word[i], en[i]), x + 12, y, ctx);
-            Marquee_Str(BestiaryElements(mask[i]), x + 108, y, w - 118, ctx,
+            label = BestWord(word[i], en[i]);
+            vx = shared ? lx + MenuStrWidth(label) + 6 : x + 108;
+            MenuDrawStr(label, lx, y, ctx);
+            Marquee_Str(BestiaryElements(mask[i]), vx, y,
+                        shared ? lx + half - 4 - vx : w - 118, ctx,
                         g_Timer - s_MenuOpenT);
-            y += BEST_PITCH;
+            if (!shared || i == 3) {
+                y += BEST_PITCH;
+            }
         }
     }
-    r = y > 188 ? 11 : 12; // four element rows: closer drops
+    y += 3;
     if (!info.drop[0].code && !info.drop[1].code) {
         MenuDrawStr(BestWord(99, "No drops"), x + 12, y, ctx);
         return;
@@ -3814,7 +3875,7 @@ static void BestiaryDraw(MenuContext* ctx) {
         MenuDrawStr(BestWord(P_BESTIARY_COMMON + i, i ? "Rare" : "Common"),
                     x + 12, y, ctx);
         BestiaryDrawDrop(&info.drop[i], 0x10 + i, x + 108, y, w - 138, ctx);
-        y += r;
+        y += 16;
     }
 }
 #endif
@@ -5906,6 +5967,9 @@ void MenuHandle(void) {
                 g_QuickEnabled && g_Menus[MENU_DG_EQUIP_OVERVIEW].unk1C != 2);
             RelicInfoBar(g_RelicPage);
             ButtonWinPlace();
+            if (s_BestPage) {
+                FamiliarWindow(MENU_X(BEST_X, 36), MENU_X(BEST_W, 312));
+            }
         }
     }
 #endif
@@ -5928,6 +5992,7 @@ block_4:
         func_psp_090EAFA8();
 #endif
 #ifdef PLATFORM_PSYZ
+        s_BestVramKept = false; // a menu that never closed: nothing to put back
         // C224: the music goes on in the menu; a voice line still pauses
         s_MenuPausedXa = RoomMusic_XaIsOneShot();
         if (s_MenuPausedXa)
@@ -6039,6 +6104,9 @@ block_4:
         if (func_801025F4()) {
             LANG_MENU_FONT(0);
             RELIC_TOGGLE(0);
+#ifdef PLATFORM_PSYZ
+            BestiaryVram(false);
+#endif
             SetFadeWidth(DISP_STAGE_W);
             SetStageDisplayBuffer();
             func_800FAC48();
