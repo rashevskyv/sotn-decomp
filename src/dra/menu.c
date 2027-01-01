@@ -3572,7 +3572,7 @@ static void DrawEquippedName(
 
 #ifdef PLATFORM_PSYZ
 // ---- the bestiary page -----------------------------------------------------
-// In the familiars' window, 360 wide: the known monsters at the left, the
+// In the familiars' window, 360 wide (312 in the 4:3 crop): the known monsters at the left, the
 // picture and the numbers of the one under the cursor, and under them its
 // elements and drops. The data: src/pc/bestiary.c.
 #define BEST_X 12
@@ -3623,7 +3623,7 @@ static void BestiaryOpen(void) {
             BestiarySelect(i);
         }
     }
-    FamiliarWindow(BEST_X, BEST_W);
+    FamiliarWindow(MENU_X(BEST_X, 36), MENU_X(BEST_W, 312));
     BestiaryPicture();
 }
 
@@ -3688,7 +3688,7 @@ static const char* BestiaryElements(u16 mask) {
 }
 
 static void BestiaryDrawDrop(const BestiaryDrop* drop, s32 slot, s32 x, s32 y,
-                             MenuContext* ctx) {
+                             s32 w, MenuContext* ctx) {
     const char* name = Bestiary_DropName(drop);
 
     if (drop->hidden) {
@@ -3707,7 +3707,7 @@ static void BestiaryDrawDrop(const BestiaryDrop* drop, s32 slot, s32 x, s32 y,
                       g_AccessoryDefs[drop->accessory].iconPalette, slot);
         func_800F892C(slot, x, y - 4, ctx);
     }
-    Marquee_Str(name, x + 20, y, 220, ctx, g_Timer - s_MenuOpenT);
+    Marquee_Str(name, x + 20, y, w, ctx, g_Timer - s_MenuOpenT);
 }
 
 // a 1 px box inside the window (MenuDrawFrame's lines lie under it)
@@ -3719,7 +3719,12 @@ static void BestiaryBox(MenuContext* ctx, s32 x, s32 y, s32 w, s32 h) {
 }
 
 static void BestiaryDraw(MenuContext* ctx) {
-    s32 x = ctx->cursorX, right = x + BEST_W - 16; // the last digit's cell
+    const s32 x = ctx->cursorX, w = ctx->cursorW;
+    const bool narrow = w < BEST_W;
+    const s32 right = x + w - 16;         // the last digit's cell
+    const s32 lw = narrow ? 120 : 160;    // the list box
+    const s32 px = x + (narrow ? 126 : 168); // the picture
+    const s32 sx = px + 100;              // the stat labels
     s32 i, y, sel, r;
     BestiaryInfo info, row;
 
@@ -3737,47 +3742,47 @@ static void BestiaryDraw(MenuContext* ctx) {
         y = 43 + i * BEST_PITCH;
         if (row.name) {
             Marquee_Str(
-                row.name, x + 12, y, 112, ctx,
+                row.name, x + 10, y, lw - (narrow ? 40 : 48), ctx,
                 CursorMarqueeT(MQ_BESTIARY, row.entry, row.entry == sel));
         }
-        MenuDrawInt(row.kills, x + 152, y, ctx);
+        MenuDrawInt(row.kills, x + lw - 8, y, ctx);
         if (row.entry == sel) {
             r = g_Timer & 0x20 ? 0x40 + (g_Timer & 0x1F)
                                : 0x5F - (g_Timer & 0x1F);
-            MenuDrawRect(ctx, x + 8, y - 2, 156, BEST_PITCH, r, 0, 0);
+            MenuDrawRect(ctx, x + 8, y - 2, lw - 4, BEST_PITCH, r, 0, 0);
         }
     }
     if (!Bestiary_Info(sel, &info)) {
         return;
     }
     // the mock's three boxes: the list, the picture and numbers, the rest
-    BestiaryBox(ctx, x + 6, 40, 160, 115);
-    BestiaryBox(ctx, x + 165, 40, 189, 115);
-    BestiaryBox(ctx, x + 6, 154, 348, 69);
+    BestiaryBox(ctx, x + 6, 40, lw, 115);
+    BestiaryBox(ctx, x + lw + 5, 40, w - lw - 11, 115);
+    BestiaryBox(ctx, x + 6, 154, w - 12, 69);
     if (info.name) {
-        Marquee_Str(info.name, x + 170, 28, 180, ctx, g_Timer - s_MenuOpenT);
+        Marquee_Str(info.name, px + 2, 28, w - (px - x) - 10, ctx, g_Timer - s_MenuOpenT);
     }
     if (s_BestPic == sel) { // 15-bit, 0 is transparent
-        MenuDrawImg(ctx, x + 168, 42, 96, 112, 32, 0, 0x196, 0x110, 1, 0x80);
+        MenuDrawImg(ctx, px, 42, 96, 112, 32, 0, 0x196, 0x110, 1, 0x80);
     }
     // the numbers beside the picture
     y = 46;
-    MenuDrawStr(BestWord(P_BESTIARY_KILLED, "Killed"), x + 268, y, ctx);
+    MenuDrawStr(BestWord(P_BESTIARY_KILLED, "Killed"), sx, y, ctx);
     MenuDrawInt(info.kills, right, y, ctx);
     y += 16;
-    MenuDrawStr(BestWord(76, "LV"), x + 268, y, ctx);
+    MenuDrawStr(BestWord(76, "LV"), sx, y, ctx);
     BestiaryNum(info.level, "??", right, y, ctx);
     y += 16;
-    MenuDrawStr(BestWord(77, "HP"), x + 268, y, ctx);
+    MenuDrawStr(BestWord(77, "HP"), sx, y, ctx);
     BestiaryNum(info.hp, "????", right, y, ctx);
     y += 16;
-    MenuDrawStr(PortWord(0), x + 268, y, ctx);
+    MenuDrawStr(PortWord(0), sx, y, ctx);
     MenuDrawInt(info.attack, right, y, ctx);
     y += 16;
-    MenuDrawStr(PortWord(1), x + 268, y, ctx);
+    MenuDrawStr(PortWord(1), sx, y, ctx);
     MenuDrawInt(info.defense, right, y, ctx);
     y += 16;
-    MenuDrawStr(BestWord(79, "Exp"), x + 268, y, ctx);
+    MenuDrawStr(BestWord(79, "Exp"), sx, y, ctx);
     MenuDrawInt(info.exp, right, y, ctx);
 
     // the elements: weak and strong always, immune and absorb when any
@@ -3786,18 +3791,18 @@ static void BestiaryDraw(MenuContext* ctx) {
         static const char* const en[] = {"Weak VS.", "Strong VS.", "Immune",
                                          "Absorb"};
         static const u8 word[] = {85, 83, 84, 86};
-        y = 158;
+        y = 157;
         for (i = 0; i < 4; i++) {
             if (i >= 2 && !mask[i]) {
                 continue;
             }
             MenuDrawStr(BestWord(word[i], en[i]), x + 12, y, ctx);
-            Marquee_Str(BestiaryElements(mask[i]), x + 108, y, 240, ctx,
+            Marquee_Str(BestiaryElements(mask[i]), x + 108, y, w - 118, ctx,
                         g_Timer - s_MenuOpenT);
             y += BEST_PITCH;
         }
     }
-    y += 1;
+    r = y > 188 ? 11 : 12; // four element rows: closer drops
     if (!info.drop[0].code && !info.drop[1].code) {
         MenuDrawStr(BestWord(99, "No drops"), x + 12, y, ctx);
         return;
@@ -3808,8 +3813,8 @@ static void BestiaryDraw(MenuContext* ctx) {
         }
         MenuDrawStr(BestWord(P_BESTIARY_COMMON + i, i ? "Rare" : "Common"),
                     x + 12, y, ctx);
-        BestiaryDrawDrop(&info.drop[i], 0x10 + i, x + 108, y, ctx);
-        y += 12;
+        BestiaryDrawDrop(&info.drop[i], 0x10 + i, x + 108, y, w - 138, ctx);
+        y += r;
     }
 }
 #endif
