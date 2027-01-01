@@ -36,7 +36,6 @@ void SimpleSpells_Cast(void);          // after the stock special moves
 // Richter and PSP Maria: 1 Blade Dash, 2 High Jump, 0 none
 int SimpleSpells_Move(bool dashOk, bool jumpOk);
 bool SimpleSpells_Cancel(void); // after a rewind; true: an item was due
-void SimpleSpells_AirExit(void); // after Alucard's step
 // The rows of the Magic page, as g_Status.spells: the learned ones, then what
 // easy spells cast without that. Returns the count; the save is not touched.
 int SimpleSpells_List(u8 list[NUM_SPELLS]);

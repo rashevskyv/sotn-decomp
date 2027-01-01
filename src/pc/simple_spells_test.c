@@ -45,12 +45,6 @@ int CastSpell(SpellIds id) {
 void LearnSpell(s32 id) { g_Status.spellsLearnt |= 1 << id; }
 static bool s_relics = true;
 bool IsRelicActive(RelicIds id) { return s_relics; }
-static int s_falls;
-void func_8010E7AC(void) { // as src/dra/6E42C.c
-    s_falls++;
-    PLAYER.step = Player_Fall;
-    g_Player.unk44 = 16;
-}
 #define PERFORM(name)                                                          \
     void name(void) { s_performed++; }
 PERFORM(PerformHellfire)
@@ -104,132 +98,32 @@ static int Hunter(u16 buttons, bool jumpOk) {
 #define L PAD_L2
 #define T PAD_TRIANGLE
 
-// casting in a jump or a fall, and what comes after the spell
+// no spell in a jump or a fall: no cast, no MP, no attack, not after landing
 static void Air(void) {
     static const u16 press[] = {PAD_TRIANGLE, PAD_SQUARE, PAD_R1,
                                 PAD_R2,       PAD_CIRCLE, PAD_CROSS};
-    static const int air[] = {Player_Jump, Player_Fall};
+    static const int air[] = {Player_Jump, Player_Fall, Player_Stand};
 
     g_Servant = FAM_ACTIVE_SWORD;
     for (int s = 0; s < LEN(air); s++) {
         for (int i = 0; i < LEN(press); i++) {
             Reset(EASY_SPELLS_ALL);
             PLAYER.step = air[s];
+            g_Player.vram_flag = 0; // Stand: the frame he leaves a floor
             Frame(L), Frame(L | press[i]), Frame(L | press[i]);
-            if (press[i] != PAD_SQUARE) { // Summon Spirit, below
-                assert(s_casts == 1 && s_performed == 1 && g_Status.mp == 80);
-            }
+            assert(!s_casts && !s_swings && g_Status.mp == 100);
+            PLAYER.step = Player_Stand;
+            g_Player.vram_flag = TOUCHING_GROUND;
+            Frame(L | press[i]), Frame(press[i]);
+            assert(!s_casts && !s_swings);
         }
-
-        // Summon Spirit: no cast, no MP, no attack, not after landing either
-        Reset(EASY_SPELLS_ALL);
         PLAYER.step = air[s];
-        Frame(L), Frame(L | PAD_SQUARE);
-        assert(!s_casts && !s_swings && g_Status.mp == 100);
-        PLAYER.step = Player_Stand;
-        Frame(L | PAD_SQUARE), Frame(PAD_SQUARE);
-        assert(!s_casts && !s_swings && !s_items);
-        assert(!(g_Player.padPressed & PAD_SQUARE));
-
-        // and a tap on the second screen
-        PLAYER.step = air[s];
+        g_Player.vram_flag = 0;
         g_Status.spellsLearnt = 0xFF;
         g_StageId = STAGE_NO3;
-        assert(SimpleSpells_Castable(SPELL_SUMMON_SPIRIT) == CAST_NOT_NOW);
-        assert(SimpleSpells_Ask(ASK_CAST, SPELL_SUMMON_SPIRIT) ==
-               CAST_NOT_NOW);
-        assert(SimpleSpells_Castable(SPELL_HELLFIRE) == CAST_OK);
+        assert(SimpleSpells_Castable(SPELL_HELLFIRE) == CAST_NOT_NOW);
+        assert(SimpleSpells_Ask(ASK_CAST, SPELL_HELLFIRE) == CAST_NOT_NOW);
     }
-
-    // a tap on the ground, and he is in the air on the next frame
-    Reset(EASY_SPELLS_ALL);
-    g_Status.spellsLearnt = 0xFF;
-    assert(SimpleSpells_Ask(ASK_CAST, SPELL_SUMMON_SPIRIT) == CAST_OK);
-    PLAYER.step = Player_Jump;
-    Frame(0);
-    assert(!s_casts && g_Status.mp == 100);
-
-    // he leaves a floor: still Stand for one frame, but no ground under him
-    Reset(EASY_SPELLS_ALL);
-    g_Player.vram_flag = 0;
-    Frame(L), Frame(L | PAD_SQUARE);
-    assert(!s_casts && !s_swings && g_Status.mp == 100);
-    g_Status.spellsLearnt = 0xFF;
-    assert(SimpleSpells_Castable(SPELL_SUMMON_SPIRIT) == CAST_NOT_NOW);
-    assert(SimpleSpells_Castable(SPELL_HELLFIRE) == CAST_OK);
-
-    // the same after a tap on the ground
-    Reset(EASY_SPELLS_ALL);
-    g_Status.spellsLearnt = 0xFF;
-    assert(SimpleSpells_Ask(ASK_CAST, SPELL_SUMMON_SPIRIT) == CAST_OK);
-    g_Player.vram_flag = 0;
-    Frame(0);
-    assert(!s_casts && g_Status.mp == 100);
-
-    // Pocket + jump: no frame gives the game a jump, so no double jump
-    Reset(EASY_SPELLS_ALL);
-    PLAYER.step = Player_Jump;
-    Frame(L);
-    for (int i = 0; i < 3; i++) {
-        Frame(i < 2 ? L | PAD_CROSS : PAD_CROSS);
-        assert(!(g_Player.padTapped & PAD_CROSS) &&
-               !(g_Player.padPressed & PAD_CROSS));
-    }
-    assert(s_casts == 1);
-
-    // an air attack, a dive kick and a gravity jump refuse
-    static const struct {
-        int step, step_s, unk46;
-    } no[] = {{Player_Jump, 0x41, 0},
-              {Player_Jump, 0x70, 0},
-              {Player_Jump, 0, 1},
-              {Player_Fall, 0, 1},
-              {Player_HighJump, 0, 0}};
-    for (int i = 0; i < LEN(no); i++) {
-        Reset(EASY_SPELLS_ALL);
-        PLAYER.step = no[i].step;
-        PLAYER.step_s = no[i].step_s;
-        g_Player.unk46 = no[i].unk46;
-        Frame(L), Frame(L | PAD_R2);
-        assert(!s_casts && g_Status.mp == 100);
-    }
-
-    // the end: a fall in the air, the stock end on the ground or after a hit
-    static const struct {
-        int prev, step, ground, used, falls;
-    } end[] = {
-        {Player_SpellHellfire, Player_Stand, 0, 0, 1},
-        {Player_SpellSummonSpirit, Player_Crouch, 0, 1, 1},
-        {Player_SpellSoulSteal, Player_Stand, 1, 0, 0},
-        {Player_SpellSoulSteal, Player_Hit, 0, 0, 0},
-        {Player_SpellSoulSteal, Player_SpellSoulSteal, 0, 0, 0},
-        {Player_Jump, Player_Stand, 0, 0, 0},
-    };
-    for (int i = 0; i < LEN(end); i++) {
-        s_falls = 0;
-        g_Player.prev_step = end[i].prev;
-        PLAYER.step = end[i].step;
-        g_Player.vram_flag = end[i].ground ? TOUCHING_GROUND : 0;
-        g_Player.unk44 = 0x10 | end[i].used;
-        SimpleSpells_AirExit();
-        assert(s_falls == end[i].falls);
-        assert(g_Player.unk44 == (end[i].falls ? end[i].used
-                                               : 0x10 | end[i].used));
-    }
-}
-
-// a ground cast clears the flag of a used double jump
-static void Ground(void) {
-    PLAYER.step = Player_SpellHellfire;
-    g_Player.prev_step = Player_SpellHellfire;
-    g_Player.vram_flag = TOUCHING_GROUND;
-    g_Player.unk44 = 0x11;
-    SimpleSpells_AirExit();
-    assert(g_Player.unk44 == 0x10);
-    g_Player.vram_flag = 0;
-    g_Player.unk44 = 0x11;
-    SimpleSpells_AirExit();
-    assert(g_Player.unk44 == 0x11);
 }
 
 // every choice of the held button: six spells and the item on seven other
@@ -573,7 +467,6 @@ int main(void) {
     Taps();
     Air();
     List();
-    Ground();
     Choice();
     puts("ok");
     return 0;

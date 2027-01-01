@@ -24,7 +24,6 @@ void PerformSoulSteal(void);
 void PerformSummonSpirit(void);
 void PerformTetraSpirit(void);
 void PerformSwordBrothers(void);
-void func_8010E7AC(void); // src/dra/6E42C.c: fall
 
 int g_EasySpells = INI_DEFAULT_easy_spells;
 int g_EasyButton = INI_DEFAULT_easy_spells_button; // index of actions[]
@@ -91,29 +90,12 @@ static bool CanAct(void) {
            !(g_Player.status & (PLAYER_STATUS_DEAD | PLAYER_STATUS_UNK10000));
 }
 
-// where Alucard can cast: on his feet, or in a jump or a fall with no attack
-// running. Not in a dive kick, and not in a gravity jump: its ceiling crunch
-// leaves him turned over
+// where Alucard can cast: on his feet. The ground flag catches the frame he
+// leaves a floor, before the step turns into a fall.
 static bool SpellStep(void) {
-    switch (PLAYER.step) {
-    case Player_Stand:
-    case Player_Walk:
-    case Player_Crouch:
-        return true;
-    case Player_Fall:
-        return !g_Player.unk46;
-    case Player_Jump:
-        return !g_Player.unk46 && PLAYER.step_s <= 1;
-    }
-    return false;
-}
-
-// Summon Spirit ends in a crouch pose: not in a jump or a fall. The ground flag
-// catches the frame he leaves a floor, before the step turns into a fall.
-static bool AirRefused(int spell) {
-    return spell == SPELL_SUMMON_SPIRIT &&
-           (PLAYER.step == Player_Jump || PLAYER.step == Player_Fall ||
-            !(g_Player.vram_flag & TOUCHING_GROUND));
+    return (PLAYER.step == Player_Stand || PLAYER.step == Player_Walk ||
+            PLAYER.step == Player_Crouch) &&
+           (g_Player.vram_flag & TOUCHING_GROUND);
 }
 
 // what CastSpell() and SimpleSpells_Cast() would refuse, with the reason
@@ -142,8 +124,6 @@ int SimpleSpells_Castable(int spell) {
                        PLAYER.step == Player_MorphWolf
                    ? CAST_OWN_FORM
                    : CAST_NOT_NOW;
-    } else if (AirRefused(spell)) {
-        return CAST_NOT_NOW;
     }
     if (g_Status.mp < g_SpellDefs[spell].mpUsage) {
         return CAST_NO_MP;
@@ -315,7 +295,6 @@ void SimpleSpells_Cast(void) {
             continue;
         }
         if ((spells[i].unk72 && g_Player.unk72) ||
-            AirRefused(spells[i].spell) ||
             (spells[i].spell == SPELL_SWORD_BROTHERS &&
              g_Servant != FAM_ACTIVE_SWORD) ||
             (spells[i].sold && g_EasySpells == EASY_SPELLS_LEARNED &&
@@ -333,45 +312,6 @@ void SimpleSpells_Cast(void) {
         }
         return;
     }
-}
-
-// A spell step hovers and then puts him on his feet. In the air it ends in a
-// fall instead, and a used double jump stays used (the fall would give it back).
-void SimpleSpells_AirExit(void) {
-    u16 used;
-
-    // a cast on the ground is no double jump: the flag of an old one must not
-    // stay for a floor that vanishes during the spell
-    switch (PLAYER.step) {
-    case Player_SpellDarkMetamorphosis:
-    case Player_SpellSummonSpirit:
-    case Player_SpellHellfire:
-    case Player_SpellTetraSpirit:
-    case Player_SpellSoulSteal:
-    case Player_SpellSwordBrothers:
-        if (g_Player.vram_flag & TOUCHING_GROUND) {
-            g_Player.unk44 &= ~1;
-        }
-        break;
-    }
-    switch (g_Player.prev_step) {
-    case Player_SpellDarkMetamorphosis:
-    case Player_SpellSummonSpirit:
-    case Player_SpellHellfire:
-    case Player_SpellTetraSpirit:
-    case Player_SpellSoulSteal:
-    case Player_SpellSwordBrothers:
-        break;
-    default:
-        return;
-    }
-    if ((PLAYER.step != Player_Stand && PLAYER.step != Player_Crouch) ||
-        (g_Player.vram_flag & TOUCHING_GROUND)) {
-        return;
-    }
-    used = g_Player.unk44 & 1;
-    func_8010E7AC();
-    g_Player.unk44 = used;
 }
 
 int SimpleSpells_List(u8 list[NUM_SPELLS]) {
