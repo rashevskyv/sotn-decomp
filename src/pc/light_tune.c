@@ -46,7 +46,7 @@ static struct {
 static const char* const s_names[TUNE_WHATS] = {
     "look",    "room",    "candle", "torch",  "lamp",
     "brazier", "tall",    "stick",  "triple", "candelabra",
-    "lantern", "crystal", "rose",   "window", "hall"};
+    "lantern", "crystal", "rose",   "window", "hall",  "dark",  "wall"};
 
 int LightTune_What(const char* name) {
     int i;
@@ -62,7 +62,8 @@ const char* LightTune_Name(int what) { return s_names[what]; }
 
 int LightTune_Count(int what) {
     return what == TUNE_ONE ? 1
-           : what == TUNE_LOOK || what == TUNE_ROOMVAL
+           : what == TUNE_DARK ? 4
+           : what == TUNE_LOOK || what == TUNE_ROOMVAL || what == TUNE_WALL
                ? 3
                : 5;
 }
@@ -71,6 +72,13 @@ static short Clamp(int what, int i, long v) {
     int lo = 0, hi = 100;
     if (what == TUNE_ONE) {
         hi = 200;
+    } else if (what == TUNE_DARK) {
+        lo = i == 1; // the lit share of the view: not 0
+    } else if (what == TUNE_WALL) {
+        if (i == 1) {
+            lo = 2; // the depth: P3 knows 16 px
+            hi = 16;
+        }
     } else if (
         (what == TUNE_ROOMVAL && i == 1) || (what == TUNE_LOOK && i == 2)) {
         hi = 150; // power, all light
@@ -193,7 +201,8 @@ static void Parse(const char* text, bool base) {
             what = TUNE_ONE;
             low = (unsigned)x << 16 | y;
         } else if ((what = LightTune_What(name)) < 0 ||
-                   (what == TUNE_LOOK && scope != TUNE_ALL)) {
+                   ((what == TUNE_LOOK || what >= TUNE_DARK) &&
+                    scope != TUNE_ALL)) {
             continue;
         }
         for (k = 0, p = line + used; k < LightTune_Count(what); k++, p = end) {
@@ -262,6 +271,8 @@ const LightTune* LightTune_At(int stage, int left, int top, bool save) {
     for (w = 0; w < TUNE_WHATS; w++) {
         short* out = w == TUNE_LOOK      ? t->look
                      : w == TUNE_ROOMVAL ? t->room
+                     : w == TUNE_DARK    ? t->dark
+                     : w == TUNE_WALL    ? t->wall
                                          : t->kind[w - TUNE_KIND0];
         for (i = 0; i < LEN(order); i++) {
             if ((order[i] != TUNE_SAVE || save) &&

@@ -16,6 +16,11 @@ typedef struct {
     short kind[TUNE_KINDS][5]; // strength, radius, warm, sway, flicker
     short one[LIGHT_ONES][3];  // one source: x, y in room px, strength %
     int ones;
+    // the darkness of a room, as its lights leave it (method 4 of the mock-up):
+    // % less with lights, % of the view lit that counts as all of it, colour of
+    // the lights in the dark, relief without a light
+    short dark[4];
+    short wall[3]; // front stone: lit %, depth in px, % darker deep inside
 } LightTune;
 
 // the values of a room; the pointer stays valid, the content changes with the
@@ -27,9 +32,17 @@ extern unsigned char g_LightTuneHere[TUNE_KINDS];
 extern bool g_LightTuneOff;
 
 // For the editor page. A scope is one set of rooms; "what" is one line of
-// numbers: look, room, then the kinds.
+// numbers: look, room, the kinds, then dark and wall (as look: one line for
+// the whole game).
 enum { TUNE_ALL, TUNE_SAVE, TUNE_STAGE, TUNE_ROOM, TUNE_SCOPES };
-enum { TUNE_LOOK, TUNE_ROOMVAL, TUNE_KIND0, TUNE_WHATS = 2 + TUNE_KINDS };
+enum {
+    TUNE_LOOK,
+    TUNE_ROOMVAL,
+    TUNE_KIND0,
+    TUNE_DARK = TUNE_KIND0 + TUNE_KINDS,
+    TUNE_WALL,
+    TUNE_WHATS
+};
 // the line of one source: not in the loops over TUNE_WHATS, scope room only
 enum { TUNE_ONE = 31 };
 _Static_assert((int)TUNE_WHATS <= (int)TUNE_ONE, "what has 5 bits of the key");

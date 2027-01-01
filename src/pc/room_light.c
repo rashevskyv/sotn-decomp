@@ -24,7 +24,6 @@
 #include "light_page.h"
 
 extern s32 g_SlideSide; // 4CE2C.c: -1 none, else a room slide runs
-extern char g_StageModule[]; // the loaded stage module (stages/overlay.c)
 _Static_assert((int)TUNE_CRYSTAL == LIGHT_KINDS, "the kinds of light_tune.h");
 
 #define LIGHT_GP0 0x12 // a NOP on the PS1 GPU
@@ -33,6 +32,9 @@ _Static_assert((int)TUNE_CRYSTAL == LIGHT_KINDS, "the kinds of light_tune.h");
 #define MAP_PARTS 3    // frames a stone map takes
 #define FIELD 4        // px of a texel of the light field, as in P4
 enum { ROOM_CELLS = 64, ROOM_TILES = ROOM_CELLS * 256 };
+// the points of the view that Cover() asks; SEE: a visibility cell this lit
+// sees its flame
+enum { GRID_X = 32, GRID_Y = 18, SEE = 192 };
 
 enum { PART_KEEP, PART_APPLY, PART_SKY, PARTS };
 // texture units; unit 0 is psyz's
@@ -88,6 +90,11 @@ typedef struct {
     int l, t; // the room's corner in draw coordinates
     int room; // s_Room of this frame
     float dark;
+    float dcol[3];  // the colour of the dark
+    float wall[3];  // front stone: lit part, depth px, part darker
+    float vol;      // relief in the dark
+    float glow[GLASS_WINS][3]; // window panes
+    int glows;
     float light[LIGHT_ALL][4], col[LIGHT_ALL][4], sway[LIGHT_ALL][3];
     struct {
         int x, y, w, h, pose; // draw coordinates; w 0: he is not there
@@ -107,7 +114,8 @@ static int s_Room;              // counts the loads
 static int s_UpW, s_UpH;        // of the depth on the GPU
 static const LightTune* s_Tune; // the numbers of the room on screen
 static float s_Dark;
-static int s_Fresh; // frames after a cut: a new light starts at full power
+static float s_Cov, s_Mean[3]; // of Cover(), eased
+static int s_Fresh; // frames after a cut: lights and darkness come at once
 static bool s_On;
 static u32 s_OnAt; // g_Timer then
 // the last two poses of Alucard: a queued frame may still need the older one
@@ -138,6 +146,7 @@ static struct {
 } s_Lit[2]; // P4 and P5
 static struct {
     GLint keepOk, res, inv, dark, hero, shine, relief, rays, slant;
+    GLint dcol, wall, vol, glows, glow;
 } s_5;
 
 static void Bind(int unit, GLuint tex) {
@@ -234,6 +243,11 @@ static bool Setup(void) {
     s_5.relief = At(P5, "uRelief");
     s_5.rays = At(P5, "uRays");
     s_5.slant = At(P5, "uSlant");
+    s_5.dcol = At(P5, "uDarkCol");
+    s_5.wall = At(P5, "uWall");
+    s_5.vol = At(P5, "uVol");
+    s_5.glows = At(P5, "uGlows");
+    s_5.glow = At(P5, "uGlow");
 
     for (int i = 0; i < GRIDS; i++) {
         const bool mips = i <= TEX_LOC;
@@ -557,6 +571,11 @@ static void DrawApply(const PsyzCanvasPass* pass, void* user) {
     glUniform1f(s_5.relief, f->relief);
     glUniform1i(s_5.rays, !rays ? 0 : lit.sky ? 2 : 1);
     glUniform2fv(s_5.slant, 1, lit.slant);
+    glUniform3fv(s_5.dcol, 1, f->dcol);
+    glUniform3fv(s_5.wall, 1, f->wall);
+    glUniform1f(s_5.vol, f->vol);
+    glUniform1i(s_5.glows, f->glows);
+    glUniform3fv(s_5.glow, GLASS_WINS, f->glow[0]);
     glUniform4f(
         s_5.hero, (float)(pass->x + f->hero.x), (float)(pass->y + f->hero.y),
         (float)(f->hero.left ? -f->hero.w : f->hero.w), (float)f->hero.h);
@@ -627,20 +646,6 @@ bool RoomLight_Front(int order, int flags) {
     return s_On && order >= 0x79 && !(flags & LAYER_SEMI_TRANS);
 }
 
-// the darkness of this room; 0: a room without a light
-static float RoomDark(void) {
-    const int left = g_Tilemap.left & 63, top = g_Tilemap.top & 63;
-    // the shaft of NP3 has its candles only in the Saturn module
-    const bool bare = g_StageId == STAGE_NP3 && left == 2 && top == 41 &&
-                      strcmp(g_StageModule, "np3_sat");
-    float x, y;
-
-    return (!bare && Light_RoomLit(g_StageId, left, top)) ||
-                   SaveLight_Lamp(&x, &y) || GlassLight_Room()
-               ? s_Tune->room[0] / 100.f
-               : 0;
-}
-
 // A new room: its depth and stone. The lights of the old one stay where they
 // are on the screen, for the room slide.
 static void Load(void) {
@@ -686,7 +691,6 @@ static void Load(void) {
     }
     // a cut shows the new room as it will stay, with no change after it
     if (g_SlideSide == -1) {
-        s_Dark = RoomDark();
         s_Fresh = FADE;
     }
     was_left = left;
@@ -1236,6 +1240,86 @@ int RoomLight_Near(float x, float y, float reach, float (*light)[4],
     return n;
 }
 
+// The lights of the view (method 4 of the mock-up,
+// research/web/lighting/ambient.html): the part of it that sees one, 0..1, and
+// the mean colour of those in it or near it. Windows and fires do not count.
+static float Cover(float mean[3]) {
+    const float x0 = g_Tilemap.scrollX.i.hi - WIDE_X;
+    const float y0 = g_Tilemap.scrollY.i.hi - WIDE_Y;
+    const float w = 256 + 2 * WIDE_X, h = 240 + 2 * WIDE_Y;
+    static const float warm[3] = {1, .72f, .38f};
+    float hit[GRID_Y][GRID_X] = {{0}};
+    float all = 0, sum = 0;
+
+    mean[0] = mean[1] = mean[2] = 0;
+    for (int i = 0; i < LIGHT_MAX; i++) {
+        const Slot* s = &s_Slot[i];
+
+        if (!s->fade) {
+            continue;
+        }
+        const short* v = s_Tune->kind[s->src->kind];
+        const float k = (float)s->fade / FADE, r = v[1];
+
+        if (s->x >= x0 - 64 && s->x <= x0 + w + 64 && s->y >= y0 - 64 &&
+            s->y <= y0 + h + 64) {
+            for (int c = 0; c < 3; c++) {
+                mean[c] +=
+                    k * (s->src->col[c] + (warm[c] - s->src->col[c]) * v[2] / 100);
+            }
+            all += k;
+        }
+        for (int gy = 0; gy < GRID_Y; gy++) {
+            const float dy = y0 + (gy + .5f) * h / GRID_Y - s->y;
+
+            for (int gx = 0; gx < GRID_X; gx++) {
+                const float dx = x0 + (gx + .5f) * w / GRID_X - s->x;
+
+                if (hit[gy][gx] >= k || dx * dx + dy * dy > r * r) {
+                    continue;
+                }
+                const int cx = (int)(dx + LIGHT_REACH) / LIGHT_CELL;
+                const int cy = (int)(dy + LIGHT_REACH) / LIGHT_CELL;
+
+                if (cx < LIGHT_CELLS && cy < LIGHT_CELLS &&
+                    s->vis[cy * LIGHT_CELLS + cx] >= SEE) {
+                    hit[gy][gx] = k;
+                }
+            }
+        }
+    }
+    // no light near: twice AMB_DARK of the mock-up, so no colour comes in
+    static const float none[3] = {.60f, .66f, .92f};
+    for (int c = 0; c < 3; c++) {
+        mean[c] = all > 0 ? mean[c] / all : none[c];
+    }
+    for (int gy = 0; gy < GRID_Y; gy++) {
+        for (int gx = 0; gx < GRID_X; gx++) {
+            sum += hit[gy][gx];
+        }
+    }
+    return sum / (GRID_X * GRID_Y);
+}
+
+// how dark the room is now, and the colour of its dark: a little less and of
+// the colour of the lights where they cover the view
+static float Darkness(float col[3]) {
+    static const float amb[3] = {.30f, .33f, .46f}; // AMB_DARK of the mock-up
+    float mean[3];
+    const float cov = Cover(mean);
+    // after a cut as it stays, else it changes softly (0.3 s)
+    const float k = s_Fresh ? 1 : .054f;
+
+    s_Cov += (cov - s_Cov) * k;
+    const float f = MIN(s_Cov * 100 / s_Tune->dark[1], 1);
+    for (int c = 0; c < 3; c++) {
+        s_Mean[c] += (mean[c] - s_Mean[c]) * k;
+        col[c] =
+            amb[c] + (.5f * s_Mean[c] - amb[c]) * f * s_Tune->dark[2] / 100;
+    }
+    return MAX(s_Tune->room[0] - s_Tune->dark[0] * f, 0) / 100;
+}
+
 static bool Add(void* ot) {
     static LightPrim prims[2][PARTS]; // for each frame buffer and part
     static int id;
@@ -1256,9 +1340,11 @@ static bool Add(void* ot) {
     Load();
     Lights();
     fading = Fires();
-    const float dark = RoomDark();
-    s_Dark = dark > s_Dark ? MIN(s_Dark + 1 / 32.f, dark)
-                           : MAX(s_Dark - 1 / 32.f, dark);
+    float dcol[3];
+    const float dark = Darkness(dcol);
+    s_Dark = s_Fresh         ? dark
+             : dark > s_Dark ? MIN(s_Dark + 1 / 32.f, dark)
+                             : MAX(s_Dark - 1 / 32.f, dark);
     for (int i = 0; i < LIGHT_MAX; i++) {
         fading |= s_Slot[i].fade > 0;
     }
@@ -1276,6 +1362,12 @@ static bool Add(void* ot) {
     f->hero.w = 0;                 // RoomLight_Hero comes after
     f->id = id = id % 0x10000 + 1; // never 0 (no copy) or -1 (the warm-up)
     f->dark = s_Dark;
+    memcpy(f->dcol, dcol, sizeof(f->dcol));
+    f->wall[0] = s_Tune->wall[0] / 100.f;
+    f->wall[1] = s_Tune->wall[1];
+    f->wall[2] = s_Tune->wall[2] / 100.f;
+    f->vol = s_Tune->dark[3] / 100.f;
+    f->glows = GlassLight_Panes(f->glow);
     f->room = s_Room;
     f->l = (s16)(g_cameraOffsetX - g_Tilemap.scrollX.i.hi);
     f->t = (s16)(g_cameraOffsetY - g_Tilemap.scrollY.i.hi);
