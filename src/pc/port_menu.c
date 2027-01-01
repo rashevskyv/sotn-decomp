@@ -4551,7 +4551,11 @@ static void ItemValue(char* line, int it) {
         const char* name = *r->var >= 0 && *r->var < r->hi ? r->names[*r->var]
                                                             : "auto";
         snprintf(tmp, sizeof(tmp), "%s", name);
-        tmp[0] -= tmp[0] >= 'a' && tmp[0] <= 'z' ? 32 : 0;
+        // a capital first, but a multiplier stays "x2"
+        if (tmp[0] >= 'a' && tmp[0] <= 'z' &&
+            !(tmp[0] == 'x' && tmp[1] >= '0' && tmp[1] <= '9')) {
+            tmp[0] -= 32;
+        }
         AddValue(line, -1, tmp);
     }
 }
@@ -5192,11 +5196,7 @@ const char* PortMenu_TitleWarning(int row, int n) {
 static void AddCut(char* line, const char* s, int n) {
     char tmp[24];
     snprintf(tmp, MIN(n + 1, (int)sizeof(tmp)), "%s", s);
-    // a multiplier stays "x2"
-    if (tmp[0] >= 'a' && tmp[0] <= 'z' &&
-        !(tmp[0] == 'x' && tmp[1] >= '0' && tmp[1] <= '9')) {
-        tmp[0] -= 32;
-    }
+    tmp[0] -= tmp[0] >= 'a' && tmp[0] <= 'z' ? 32 : 0;
     Add(line, tmp);
 }
 
