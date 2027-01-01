@@ -148,7 +148,7 @@ extern u16 g_GdnSolidTile;
 #define MOD_BOSS_DOOR_ANIMSET ANIMSET_OVL(14)
 #define MOD_BOSS_DOOR_FRAME 1
 #define MOD_SLINGER_ANIMSET ANIMSET_OVL(15)
-#define MOD_THORNWEED_ANIMSET ANIMSET_OVL(16)
+#define MOD_THORNWEED_ANIMSET ANIMSET_OVL(5)
 // the palette blocks (generated in the build folder by gdn_entities.py)
 #include "gdn_defs.h"
 #define MOD_TREE_PAL_ABS MOD_TREE_PAL
