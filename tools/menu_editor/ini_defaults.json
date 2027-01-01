@@ -151,6 +151,66 @@
    "denied": false
   },
   {
+   "key": "touch_size",
+   "type": "int",
+   "min": 60,
+   "max": 130,
+   "extra": [],
+   "pc": 100,
+   "switch": 100,
+   "description": "Set the size of the touch buttons in percent. Android only.",
+   "denied": false
+  },
+  {
+   "key": "touch_opacity",
+   "type": "int",
+   "min": 10,
+   "max": 100,
+   "extra": [],
+   "pc": 50,
+   "switch": 50,
+   "description": "Set how solid the touch buttons are in percent. Android only.",
+   "denied": false
+  },
+  {
+   "key": "second_screen",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Show the map and the hero status on the second screen. Android only.",
+   "denied": false
+  },
+  {
+   "key": "second_screen_items",
+   "type": "choice",
+   "choices": [
+    "pocket",
+    "use"
+   ],
+   "extra": [],
+   "pc": "pocket",
+   "switch": "pocket",
+   "description": "What a tap on an item of the second screen does: pocket puts it in the Pocket, use uses it at once and turns the Pocket off. Android only.",
+   "denied": false
+  },
+  {
+   "key": "pad_letters",
+   "type": "choice",
+   "choices": [
+    "auto",
+    "nintendo",
+    "xbox"
+   ],
+   "extra": [],
+   "pc": "auto",
+   "switch": "auto",
+   "description": "The button letters of the built-in pad: found by itself (auto), A on the right (nintendo) or A at the bottom (xbox). Applies at the next start. Android only.",
+   "denied": false
+  },
+  {
    "key": "map_hero_pulse",
    "type": "int",
    "min": 0,
@@ -1280,6 +1340,20 @@
    "pc": 1,
    "switch": 1,
    "description": "Cast spells with the Pocket button held and one more button. 0: off. 1: sold spells only after you learn them. 2: all spells from the start.",
+   "denied": false
+  },
+  {
+   "key": "bestiary",
+   "type": "choice",
+   "choices": [
+    "buy",
+    "start",
+    "original"
+   ],
+   "extra": [],
+   "pc": "buy",
+   "switch": "buy",
+   "description": "The bestiary in the Start menu. buy: 1000 gold once at the librarian. start: there from the start. original: the librarian's free list only.",
    "denied": false
   },
   {

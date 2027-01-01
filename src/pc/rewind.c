@@ -81,6 +81,7 @@ int Rewind_TestFailed(void) { return 1; }
 
 #include "../../tools/psyz/psyz/src/vita/vita_module.h"
 #include "simple_spells.h"
+#include "kill_stats.h"
 extern const PsyzVitaOverlay* const g_PsyzVitaOverlays[];
 extern char g_RewindDataLo[], g_RewindDataHi[], g_RewindBssLo[],
     g_RewindBssHi[];
@@ -622,7 +623,7 @@ static void HoldStep(void) {
     }
 }
 
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__) // lld has no __data_start
 // Test aid: list the writable memory of the program outside a keyframe that
 // changed while the test recorded. Each line is a candidate for state that a
 // rewind does not put back; tools/pc/rewind_syms.py names them.
@@ -863,6 +864,9 @@ void Rewind_Init(int testSeconds) {
     Also(&g_LastRoom, sizeof(g_LastRoom), "g_LastRoom");
     Also(&g_QuickItem, sizeof(g_QuickItem), "g_QuickItem"); // the Pocket
     Also(&g_Simple, sizeof(g_Simple), "g_Simple");
+    Also(g_KillStats, sizeof(g_KillStats), "g_KillStats");
+    Also(&g_KillLast, sizeof(g_KillLast), "g_KillLast");
+    Also(&g_BestiaryBought, sizeof(g_BestiaryBought), "g_BestiaryBought");
     Also(g_Scratchpad, sizeof(g_Scratchpad), "g_Scratchpad");
     Also(g_DemoRecordingBuffer, sizeof(g_DemoRecordingBuffer),
          "g_DemoRecordingBuffer");

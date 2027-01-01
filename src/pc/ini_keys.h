@@ -19,6 +19,11 @@
     NUMBER(stick_dead, g_StickDead, 35, 5, 90, CLAMP, SAVE, "Set the left stick dead zone in percent.") \
     NUMBER(look_stick_range_px, g_LookRange, 48, 0, 120, CLAMP, SAVE, "Set the right stick camera travel in game pixels. 0 disables it.") \
     NUMBER(look_stick_dead, g_LookDead, 20, 5, 90, CLAMP, SAVE, "Set the right stick dead zone in percent.") \
+    NUMBER(touch_size, g_TouchSize, 100, 60, 130, CLAMP, SAVE, "Set the size of the touch buttons in percent. Android only.") \
+    NUMBER(touch_opacity, g_TouchOpacity, 50, 10, 100, CLAMP, SAVE, "Set how solid the touch buttons are in percent. Android only.") \
+    NUMBER(second_screen, g_SecondScreen, 1, 0, 1, BOOL, SAVE, "Show the map and the hero status on the second screen. Android only.") \
+CHOICE(second_screen_items, g_SecondItems, 0, DEFAULT, "What a tap on an item of the second screen does: pocket puts it in the Pocket, use uses it at once and turns the Pocket off. Android only.", second_items_names, "pocket", "use") \
+    CHOICE(pad_letters, g_PadLetters, 0, DEFAULT, "The button letters of the built-in pad: found by itself (auto), A on the right (nintendo) or A at the bottom (xbox). Applies at the next start. Android only.", pad_letters_names, "auto", "nintendo", "xbox") \
     NUMBER(map_hero_pulse, g_MapHeroPulse, 1, 0, 1, BOOL, SAVE, "Pulse a ring around the hero's room on the port map.") \
     NUMBER(map_hero_pulse_period, g_MapHeroPeriod, 47, 16, 240, CLAMP, SAVE, "Set the map ring pulse period in frames.") \
     CHOICE(rumble, g_RumbleEnabled, 2, RUMBLE, "Vibrate on HP loss (damage), also on sound effects by their distance (sound), or not at all (off).", rumble_names, "off", "damage", "sound") \
@@ -138,6 +143,7 @@
     NUMBER(saturn_balance, legacy_balance, -1, 0, 1, BOOL, LEGACY, "Read the C184 balance setting as 0 for PS1 or 1 for Saturn when balance_set is absent.") \
     NUMBER(quick_item, g_QuickEnabled, 1, 0, 1, BOOL, SAVE, "Enable the Pocket item slot on the Equip screen.") \
     NUMBER(easy_spells, g_EasySpells, 1, 0, 2, CLAMP, SAVE, "Cast spells with the Pocket button held and one more button. 0: off. 1: sold spells only after you learn them. 2: all spells from the start.") \
+    CHOICE(bestiary, g_BestiaryMode, 0, DEFAULT, "The bestiary in the Start menu. buy: 1000 gold once at the librarian. start: there from the start. original: the librarian's free list only.", bestiary_names, "buy", "start", "original") \
     CHOICE(equip_sort_hand, g_EquipSortHand, 0, DEFAULT, "Sort the hand equipment list. Manual preserves the saved order.", equip_sort_hand_names, "manual", "type", "name", "attack", "defense") \
     CHOICE(equip_sort_body, g_EquipSortBody, 0, DEFAULT, "Sort the body equipment list. Manual preserves the saved order.", equip_sort_body_names, "manual", "name", "attack", "defense") \
     NUMBER(equip_sort_hand_reverse, g_EquipSortHandRev, 0, 0, 1, BOOL, SAVE, "Reverse the hand list sort: Name from Z, Attack and Defense from the lowest, Type from the last category. R3 on the Equip screen flips it; Select and a new sort reset it.") \
@@ -169,6 +175,7 @@ enum {
 
 extern int g_EquipSortHand, g_EquipSortBody;
 extern int g_EquipSortHandRev, g_EquipSortBodyRev;
+extern int g_SecondScreen, g_SecondItems, g_PadLetters;
 extern int g_Minimap, g_MinimapSize, g_MinimapX, g_MinimapY, g_MinimapHints;
 extern int g_MinimapLook;
 extern int g_Rewind, g_LogSync;

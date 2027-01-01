@@ -61,6 +61,7 @@ Data Maker завантажує мовні пакети з цього репоз
 | Поліпшення | **Вигляд карти: Живі тайли** | Мальована карта. Потрібен Data Maker. **Класична** — оригінальна карта. |
 | Поліпшення | **Мінікарта** | Досліджені кімнати в кутку. |
 | Поліпшення | **Карта порталів** | Вибір кімнати телепорту на карті. |
+| Поліпшення | **Бестіарій: Купити** | Купіть список ворогів у бібліотекаря раз за 1000 золотих; у меню Start Алукарда з'явиться сторінка «Бестіарій». **Одразу** — безкоштовно. **Як в оригіналі** — без сторінки. |
 | Поліпшення | **Пропуск діалогів** | Start пропускає сцену. |
 | Поліпшення | **Швидкий пролог** | Утримуйте кнопку дії, щоб прискорити текст прологу. |
 | Поліпшення | **Без CD-кімнат** | Без коридорів завантаження диска. |
@@ -175,6 +176,7 @@ git clone --recurse-submodules -b switch https://github.com/rashevskyv/sotn-deco
 - [Alegreya Sans](https://github.com/huertatipografica/Alegreya-Sans) від The Alegreya Sans Project Authors (SIL Open Font License 1.1, `tools/lang/fonts/OFL-AlegreyaSans.txt`).
 - FFmpeg (LGPL-2.1) у Data Maker.
 - Picoripi: інструмент українського перекладу.
+- [SotN-Dual](https://github.com/Nihilspire/SotN-Dual) (AGPL-3.0, Copyright (C) 2026 Nihilspire): вигляд другого екрана (`src/pc/second_screen.c`) адаптовано з його сторінки другого екрана.
 
 Castlevania і Symphony of the Night — торгові марки Konami. Проєкт не пов'язаний із Konami.
 

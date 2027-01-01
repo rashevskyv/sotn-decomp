@@ -2,6 +2,9 @@
 #include "dra.h"
 #include "dra_bss.h"
 #include "sfx.h"
+#ifdef PLATFORM_PSYZ
+#include "../pc/simple_spells.h"
+#endif
 
 // Forward declaration. EntityAlucard needs to not know these args are s16.
 // But 80113D7C (in this file, but before PlayerStepKill) needs to know
@@ -2536,6 +2539,9 @@ void ControlBatForm(void) {
         if (CheckWingSmashInput() && (!pressingCross) && (PLAYER.step_s) &&
             CastSpell(SPELL_WING_SMASH)) {
             LearnSpell(SPELL_WING_SMASH);
+#ifdef PLATFORM_PSYZ
+            g_Simple.done = g_Timer; // the second screen says "Cast:"
+#endif
             SetPlayerAnim(0xC6);
 #ifdef PLATFORM_PSYZ
             // From sotn-ultimate (renanbianchi), src/dra/71830.c: Wing Smash starts at 6 -> 7.5 px/frame.

@@ -26,6 +26,7 @@ The built-in `menu_default.json` overrides some defaults when no `sotn.ini` sets
 | `maria_boss` | `psp` (default) plays the PSP Maria fight in the Castle Center for Alucard. `off` plays the PS1 scene. Read when the area loads. |
 | `quick_item` | The Pocket: a food, a medicine or the Library card, chosen on the Equip screen, is used with the Pocket button (the left shoulder button by default: L, LB or L1). With `easy_spells` on, hold it and press attack. With `easy_spells` 0, press and release it, or hold it and press attack. |
 | `easy_spells` | 0 off, 1 sold spells after you learn them (default), 2 all spells from the start. See [Easy spells](#easy-spells). |
+| `bestiary` | `buy` (default): the first press on the librarian's Enemy list buys it for 1000 gold; then Alucard's Start menu has **Bestiary**. The save keeps the purchase. `start`: there from the start. `original`: no Start menu row; the librarian's free list. |
 | `balance_set` | `port`, `ps1` or `saturn`. The preset sets all balance rules. Custom toggles keep it for the other rules. |
 | `title_menu` | 1: Start on the title screen opens the Saturn-style menu. 0: Start begins the game at once, as on PS1. |
 | `editor` | The tile editor page on port 8080 has no password. Use it only on a trusted network. |

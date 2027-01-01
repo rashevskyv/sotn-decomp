@@ -31,6 +31,11 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `stick_dead` | int | `35` | 5–90 | Set the left stick dead zone in percent. |
 | `look_stick_range_px` | int | `48` | 0–120 | Set the right stick camera travel in game pixels. 0 disables it. |
 | `look_stick_dead` | int | `20` | 5–90 | Set the right stick dead zone in percent. |
+| `touch_size` | int | `100` | 60–130 | Set the size of the touch buttons in percent. Android only. |
+| `touch_opacity` | int | `50` | 10–100 | Set how solid the touch buttons are in percent. Android only. |
+| `second_screen` | int | `1` | 0–1 | Show the map and the hero status on the second screen. Android only. |
+| `second_screen_items` | enum | `pocket` | `pocket`, `use` | What a tap on an item of the second screen does: pocket puts it in the Pocket, use uses it at once and turns the Pocket off. Android only. |
+| `pad_letters` | enum | `auto` | `auto`, `nintendo`, `xbox` | The button letters of the built-in pad: found by itself (auto), A on the right (nintendo) or A at the bottom (xbox). Applies at the next start. Android only. |
 | `map_hero_pulse` | int | `1` | 0–1 | Pulse a ring around the hero's room on the port map. |
 | `map_hero_pulse_period` | int | `47` | 16–240 | Set the map ring pulse period in frames. |
 | `rumble` | enum | `sound` | `off`, `damage`, `sound` | Vibrate on HP loss (damage), also on sound effects by their distance (sound), or not at all (off). |
@@ -166,6 +171,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `saturn_balance` | int | `-1` | 0–1 | Read the C184 balance setting as 0 for PS1 or 1 for Saturn when balance_set is absent. The game reads this key and omits it when saving. |
 | `quick_item` | int | `1` | 0–1 | Enable the Pocket item slot on the Equip screen. |
 | `easy_spells` | int | `1` | 0–2 | Cast spells with the Pocket button held and one more button. 0: off. 1: sold spells only after you learn them. 2: all spells from the start. |
+| `bestiary` | enum | `buy` | `buy`, `start`, `original` | The bestiary in the Start menu. buy: 1000 gold once at the librarian. start: there from the start. original: the librarian's free list only. |
 | `equip_sort_hand` | enum | `manual` | `manual`, `type`, `name`, `attack`, `defense` | Sort the hand equipment list. Manual preserves the saved order. |
 | `equip_sort_body` | enum | `manual` | `manual`, `name`, `attack`, `defense` | Sort the body equipment list. Manual preserves the saved order. |
 | `equip_sort_hand_reverse` | int | `0` | 0–1 | Reverse the hand list sort: Name from Z, Attack and Defense from the lowest, Type from the last category. R3 on the Equip screen flips it; Select and a new sort reset it. |

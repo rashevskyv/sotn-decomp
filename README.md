@@ -61,6 +61,7 @@ Without the optional discs, the game plays without that content.
 | Improvements | **Map look: Living tiles** | The painted map. Needs Data Maker. **Classic** is the original map. |
 | Improvements | **Minimap** | Explored rooms in the corner. |
 | Improvements | **Warp map** | Choose the warp room on a map. |
+| Improvements | **Bestiary: Buy** | Buy the librarian's Enemy list once for 1000 gold; Alucard's Start menu then has a Bestiary page. **From start** is free. **Original** has no page. |
 | Improvements | **Dialogue skip** | Start skips a scene. |
 | Improvements | **Prologue speed** | Hold the action button to speed up the prologue text. |
 | Improvements | **Skip CD rooms** | No CD loading corridors. |
@@ -177,6 +178,7 @@ The Ukrainian pages have the same names with `.uk.md` (where they exist). Other 
 - [Alegreya Sans](https://github.com/huertatipografica/Alegreya-Sans) by The Alegreya Sans Project Authors (SIL Open Font License 1.1, `tools/lang/fonts/OFL-AlegreyaSans.txt`).
 - FFmpeg (LGPL-2.1) in Data Maker.
 - Picoripi: the Ukrainian translation tool.
+- [SotN-Dual](https://github.com/Nihilspire/SotN-Dual) (AGPL-3.0, Copyright (C) 2026 Nihilspire): the look of the second screen (`src/pc/second_screen.c`) is adapted from its second screen page.
 
 Castlevania and Symphony of the Night are trademarks of Konami. This project is not affiliated with Konami.
 

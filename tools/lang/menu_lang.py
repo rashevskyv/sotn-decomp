@@ -87,7 +87,8 @@ def export(lang, layout):
     """The translation of a language from its port words: {row id: label, row id + ".help": help}."""
     port = load_json(PORT_JSON[lang])
     out = {}
-    for _page, rows in [(p, r) for p, r in layout_pages(layout, "pc") + layout_pages(layout, "switch")]:
+    for _page, rows in [(p, r) for p, r in layout_pages(layout, "pc") + layout_pages(layout, "switch")
+                         + layout_pages(layout, "android")]:
         for row in rows:
             _l, word, _h, help_word = row_texts(layout, row)
             if str(word) in port and row["id"] not in out:
@@ -187,6 +188,10 @@ def value_variants(row, keys, names):
         out = [["< ", w("P_AUTO", "Auto"), ": Nintendo >"], ["< Nintendo >"], ["< Xbox >"], ["< PlayStation >"]]
     elif h == "confirm":
         out = [["< ", w("P_AUTO", "Auto"), ": ", MARK_PART, " >"], ["< ", MARK_PART, " >"]]
+    elif h == "pad_letters":
+        out = [["< ", w("P_AUTO", "Auto"), " >"], ["< Nintendo >"], ["< Xbox >"]]
+    elif h == "second_items":
+        out = [["< ", w(380, "Pocket"), " >"], ["< ", w(1014, "Use"), " >"]]
     elif h == "look_range":
         out = [["< %d >" % v] for v in (1, 48, 120)] + [["< ", w("P_OFF", "Off"), " >"]]
     elif h == "minimap_size":
@@ -223,6 +228,8 @@ def value_variants(row, keys, names):
         out = [["< ", n, " >"] for n in names]
     elif h == "easy_spells":
         out = [["< ", v, " >"] for v in (w("P_OFF", "Off"), w(944, "Learned"), w(945, "All"))]
+    elif h == "bestiary":
+        out = [["< ", v, " >"] for v in (w(1102, "Buy"), w(1103, "From start"), w(1104, "Original"))]
     elif h == "hud_style":
         out = [["< ", w("P_HUD_CLASSIC", "Classic"), " >"], ["< ", w("P_HUD_IMPROVED", "Improved"), " >"]]
     elif h == "jp_cards":

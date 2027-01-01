@@ -1109,6 +1109,8 @@ extern u32 g_QuickItem;
 extern int g_QuickEnabled, g_QuickUse; // g_QuickUse: func_8010EDB8 uses hand 1
 bool QuickItem_Eligible(u32 id);
 bool UseQuickItem(void);
+bool UseBagItem(u32 id);    // one use straight from the bag
+bool QuickItem_Put(u32 id); // 0 empties the Pocket
 #ifdef QUICK_TEST
 void QuickItem_TestHook(void);
 #endif
@@ -1539,6 +1541,9 @@ s32 Lang_PlateText(const u8* cells);
 void Lang_PlateSprite(Primitive* prim);
 // the atlas cell of a 12x16 font code (Shift-JIS, or an ASCII letter), or -1
 int Lang_SjisCell(int sjis);
+// a Shift-JIS spell name as menu cells, FF end
+#define SPELL_NAME_CELLS 24
+void Lang_SjisName(const char* sjis, char cells[SPELL_NAME_CELLS + 2]);
 // that cell as a 12x16 glyph (the format of func_80106A28), or NULL
 unsigned char* Lang_SerifGlyph(int sjis);
 // the status page's words (src/dra/menu.c): 0..5 ATT DEF STR CON INT LCK in

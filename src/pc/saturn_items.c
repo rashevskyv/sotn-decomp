@@ -6,6 +6,7 @@
 // block (StoreSaveData clears 0x2000 bytes).
 #include "game.h"
 #include "pc.h"
+#include "kill_stats.h"
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
@@ -24,10 +25,16 @@ typedef struct {
     u8 quickItem, quickStock;
     // map_hints.c. Zeros in the saves made before it (the tail was zeroed)
     u8 playthrough[8];
+    // kill_stats.c. Zeros in the saves made before it
+    u32 kills[KILL_ENTRIES];
+    s32 killLast;
+    // bestiary.h: bought. Zero in the saves made before it
+    u32 bestiaryBought;
 } SaturnSave;
 
 STATIC_ASSERT(sizeof(PlayerStatusPs1) == 0x334, "the PS1 PlayerStatus");
-STATIC_ASSERT(sizeof(SaveData) + sizeof(SaturnSave) <= 0x2000, "card block");
+// 0x1F00 on: free for other users (the randomizer's stamp)
+STATIC_ASSERT(sizeof(SaveData) + sizeof(SaturnSave) <= 0x1F00, "card block");
 
 // what an older build equips in place of a Saturn item (its PS1 stand-in)
 static const u8 StandIn[NUM_SATURN_HAND_ITEMS] = {
@@ -75,6 +82,9 @@ void Status_ToPs1(PlayerStatusPs1* dst, const PlayerStatus* src, void* ext) {
         sat->quickItem = g_QuickItem < NUM_HAND_ITEMS ? g_QuickItem : 0;
         sat->quickStock = src->equipHandCount[sat->quickItem];
         memcpy(sat->playthrough, g_Playthrough, sizeof(sat->playthrough));
+        memcpy(sat->kills, g_KillStats, sizeof(sat->kills));
+        sat->killLast = g_KillLast;
+        sat->bestiaryBought = g_BestiaryBought;
     }
 }
 
@@ -100,8 +110,12 @@ void Status_FromPs1(
 
     g_QuickItem = 0;
     memset(g_Playthrough, 0, sizeof(g_Playthrough));
+    KillStats_Reset();
     if (sat && sat->magic == SATURN_SAVE_MAGIC) {
         memcpy(g_Playthrough, sat->playthrough, sizeof(sat->playthrough));
+        memcpy(g_KillStats, sat->kills, sizeof(sat->kills));
+        g_KillLast = sat->killLast;
+        g_BestiaryBought = sat->bestiaryBought != 0;
     }
     memcpy(dst->relics, src->relics, sizeof(dst->relics));
     memcpy(dst->spells, src->spells, sizeof(dst->spells));
