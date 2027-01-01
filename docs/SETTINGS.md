@@ -71,7 +71,23 @@ The port stores the choice in `shader_preset`, `shader_preset2` and `shader_para
 ## Cheats
 
 Each cheat has three states: **Off**, **On** (stays after a restart) and **Session** (until the next start). In `sotn.ini` the values are 0, 1 and 2.
-**Luck 999** sets Alucard's total luck to 999, so enemies drop items far more often. Enemies that never drop anything still drop nothing.
+The CHEATS page has five folders. **Change character** and **Teleport** stay on the page itself. All cheats are off by default.
+
+| Folder | Cheats |
+|---|---|
+| **God mode** | **All infinite** (HP, MP and hearts), or **Infinite health**, **Infinite MP**, **Infinite hearts** one by one. **No damage**. |
+| **Stats** | **All stats 999**, or **Strength 999**, **Constitution 999**, **Intelligence 999**, **Luck 999** one by one. |
+| **Level** | **All level 99**, or **Alucard level 99**, **Familiars level 99**. |
+| **Multipliers** | **Gold**, **Alucard exp**, **Familiar exp**: x1, x2, x5 or x10. |
+| **Items and map** | **All items**, **100% map**, **Mist walls**. |
+
+The multipliers have no **Session** state. The gold message on the screen shows the base amount.
+
+Infinite HP refills HP each frame. One hit that is larger than the maximum HP can still kill.
+
+A 999 stat changes only the total. The base stat and the save do not change. Constitution 999 adds only about 29 defence. **Luck 999** makes enemies drop items far more often. Enemies that never drop anything still drop nothing.
+
+Familiars have a level and experience only, so no stat cheat applies to them. A level cheat changes the saved game for good.
 A game saved while cheats are active (or loaded from such a save) uses its own file, marked with a red `C`. It never overwrites a clean save, and a `C` file cannot be copied over a clean save.
 
 ## Build options, not settings
