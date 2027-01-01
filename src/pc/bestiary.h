@@ -23,7 +23,9 @@ enum {
     P_BESTIARY_DESC, // the Start menu's line under its row
     P_BESTIARY_NONE, // "No monsters yet."
     P_BESTIARY_KILLED,
-    P_BESTIARY_BIG_HEART = 1110,
+    P_BESTIARY_COMMON,
+    P_BESTIARY_RARE,
+    P_BESTIARY_BIG_HEART,
     P_BESTIARY_HEART_VESSEL,
     P_BESTIARY_MEAT,
     P_BESTIARY_POTION,

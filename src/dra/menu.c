@@ -2229,7 +2229,7 @@ static void MenuDrawStatusPage(MenuContext* ctx) {
     const s32 action = MainAction(g_MenuNavigation.cursorMain);
     const char* description =
         action == 5 ? BestWord(P_BESTIARY_DESC,
-                               "The castle's monsters and weaknesses.")
+                               "Monsters and their weaknesses.")
                     : PortWord(7 + action);
     if (s_CompactPause && MenuStrWidth(description) > 208) {
         char first[28];
@@ -3660,8 +3660,9 @@ static const char* BestiaryElements(u16 mask) {
                               ELEMENT_THUNDER, ELEMENT_ICE, ELEMENT_WATER,
                               ELEMENT_STONE, ELEMENT_POISON, ELEMENT_CURSE,
                               ELEMENT_CUT,   ELEMENT_HIT};
-    static const char* const en[] = {"HOL", "DRK", "FIR", "THU", "ICE", "H2O",
-                                     "STN", "PSN", "CUR", "CUT", "HIT"};
+    static const char* const en[] = {"Holy",  "Dark",   "Fire",  "Thunder",
+                                     "Ice",   "Water",  "Stone", "Poison",
+                                     "Curse", "Cut",    "Hit"};
     static char cells[160];
     const char* w;
     s32 i, n = 0;
@@ -3691,7 +3692,7 @@ static void BestiaryDrawDrop(const BestiaryDrop* drop, s32 slot, s32 x, s32 y,
     const char* name = Bestiary_DropName(drop);
 
     if (drop->hidden) {
-        MenuDrawStr(BestWord(0, "????????"), x + 20, y + 4, ctx);
+        MenuDrawStr(BestWord(0, "????????"), x + 20, y, ctx);
         return;
     }
     if (!name) {
@@ -3700,13 +3701,21 @@ static void BestiaryDrawDrop(const BestiaryDrop* drop, s32 slot, s32 x, s32 y,
     if (drop->hand >= 0) {
         LoadEquipIcon(g_EquipDefs[drop->hand].icon,
                       g_EquipDefs[drop->hand].iconPalette, slot);
-        func_800F892C(slot, x, y, ctx);
+        func_800F892C(slot, x, y - 4, ctx);
     } else if (drop->accessory >= 0) {
         LoadEquipIcon(g_AccessoryDefs[drop->accessory].icon,
                       g_AccessoryDefs[drop->accessory].iconPalette, slot);
-        func_800F892C(slot, x, y, ctx);
+        func_800F892C(slot, x, y - 4, ctx);
     }
-    Marquee_Str(name, x + 20, y + 4, 150, ctx, g_Timer - s_MenuOpenT);
+    Marquee_Str(name, x + 20, y, 220, ctx, g_Timer - s_MenuOpenT);
+}
+
+// a 1 px box inside the window (MenuDrawFrame's lines lie under it)
+static void BestiaryBox(MenuContext* ctx, s32 x, s32 y, s32 w, s32 h) {
+    MenuDrawRect(ctx, x, y, w, 1, 0x90, 0x90, 0x90);
+    MenuDrawRect(ctx, x, y + h - 1, w, 1, 0x90, 0x90, 0x90);
+    MenuDrawRect(ctx, x, y, 1, h, 0x90, 0x90, 0x90);
+    MenuDrawRect(ctx, x + w - 1, y, 1, h, 0x90, 0x90, 0x90);
 }
 
 static void BestiaryDraw(MenuContext* ctx) {
@@ -3714,9 +3723,9 @@ static void BestiaryDraw(MenuContext* ctx) {
     s32 i, y, sel, r;
     BestiaryInfo info, row;
 
-    MenuDrawStr(BestWord(P_BESTIARY, "Bestiary"), x + 12, 30, ctx);
+    MenuDrawStr(BestWord(P_BESTIARY, "Bestiary"), x + 12, 28, ctx);
     if (!s_BestN) {
-        MenuDrawStr(BestWord(P_BESTIARY_NONE, "No monsters yet."), x + 12, 60,
+        MenuDrawStr(BestWord(P_BESTIARY_NONE, "No monsters yet."), x + 12, 44,
                     ctx);
         return;
     }
@@ -3728,7 +3737,7 @@ static void BestiaryDraw(MenuContext* ctx) {
         y = 43 + i * BEST_PITCH;
         if (row.name) {
             Marquee_Str(
-                row.name, x + 12, y, 104, ctx,
+                row.name, x + 12, y, 112, ctx,
                 CursorMarqueeT(MQ_BESTIARY, row.entry, row.entry == sel));
         }
         MenuDrawInt(row.kills, x + 152, y, ctx);
@@ -3741,8 +3750,12 @@ static void BestiaryDraw(MenuContext* ctx) {
     if (!Bestiary_Info(sel, &info)) {
         return;
     }
+    // the mock's three boxes: the list, the picture and numbers, the rest
+    BestiaryBox(ctx, x + 6, 40, 160, 115);
+    BestiaryBox(ctx, x + 165, 40, 189, 115);
+    BestiaryBox(ctx, x + 6, 154, 348, 69);
     if (info.name) {
-        Marquee_Str(info.name, x + 170, 30, 176, ctx, g_Timer - s_MenuOpenT);
+        Marquee_Str(info.name, x + 170, 28, 180, ctx, g_Timer - s_MenuOpenT);
     }
     if (s_BestPic == sel) { // 15-bit, 0 is transparent
         MenuDrawImg(ctx, x + 168, 42, 96, 112, 32, 0, 0x196, 0x110, 1, 0x80);
@@ -3773,7 +3786,7 @@ static void BestiaryDraw(MenuContext* ctx) {
         static const char* const en[] = {"Weak VS.", "Strong VS.", "Immune",
                                          "Absorb"};
         static const u8 word[] = {85, 83, 84, 86};
-        y = 159;
+        y = 158;
         for (i = 0; i < 4; i++) {
             if (i >= 2 && !mask[i]) {
                 continue;
@@ -3784,13 +3797,20 @@ static void BestiaryDraw(MenuContext* ctx) {
             y += BEST_PITCH;
         }
     }
-    y += 2;
+    y += 1;
     if (!info.drop[0].code && !info.drop[1].code) {
-        MenuDrawStr(BestWord(99, "No drops"), x + 12, y + 4, ctx);
+        MenuDrawStr(BestWord(99, "No drops"), x + 12, y, ctx);
         return;
     }
-    BestiaryDrawDrop(&info.drop[0], 0x10, x + 12, y, ctx);
-    BestiaryDrawDrop(&info.drop[1], 0x11, x + 184, y, ctx);
+    for (i = 0; i < 2; i++) { // the common drop and the rare one
+        if (!info.drop[i].code) {
+            continue;
+        }
+        MenuDrawStr(BestWord(P_BESTIARY_COMMON + i, i ? "Rare" : "Common"),
+                    x + 12, y, ctx);
+        BestiaryDrawDrop(&info.drop[i], 0x10 + i, x + 108, y, ctx);
+        y += 12;
+    }
 }
 #endif
 
