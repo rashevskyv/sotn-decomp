@@ -2,6 +2,7 @@
 #ifndef SOTN_PREFLIGHT_H
 #define SOTN_PREFLIGHT_H
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 typedef enum { PF_SD_WRITE, PF_NO_DATA, PF_DATA_PART, PF_NO_MUSIC,
                PF_NO_ES, PF_NO_HD, PF_APPLET } PreflightId;
@@ -44,4 +45,19 @@ PreflightNroVerdict Preflight_NroVerdict(unsigned count, unsigned small,
 int Preflight_WriteInventory(FILE* out, const char* base, const char* crash_dir,
                              int spanish, int applet, int romfs_ok, int logs_ok,
                              int deep, PreflightNroVerdict* verdict);
+
+// The heap from the loader can have pages that no program can use. Set start
+// and end, zero the rest, then give every memory region in address order.
+// best/best_size is the largest contiguous usable run (size 0: none).
+enum { PREFLIGHT_HEAP_BLOCKS = 32 };
+typedef struct {
+    uint64_t start, end;
+    uint64_t best, best_size;
+    uint64_t run, run_end;
+    uint64_t blocked; // bytes
+    unsigned blocks;  // all blocked regions, also those not in range[]
+    struct { uint64_t addr, size; } range[PREFLIGHT_HEAP_BLOCKS];
+} PreflightHeap;
+void Preflight_HeapRegion(PreflightHeap* heap, uint64_t addr, uint64_t size,
+                          int usable);
 #endif
