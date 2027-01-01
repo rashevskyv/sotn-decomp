@@ -4032,6 +4032,14 @@ if(ENABLE_SATURN_STAGES)
             "/gen/(us/)?(rooms|e_laydef|e_layout)\\.c$")
         set_property(TARGET ${sat} PROPERTY SOURCES "${stage_sources}")
         target_sources(${sat} PRIVATE ${packed_sources})
+        # these include headers the pack step writes, which Ninja cannot know
+        # before it runs: without this, a changed stitch keeps the old tiles
+        # until the build after it, with the new palettes
+        set(packed_users ${stage_sources})
+        list(FILTER packed_users INCLUDE REGEX
+            "/(header|layers|stage_data|tilemaps)\\.c$")
+        set_property(SOURCE ${packed_users} APPEND PROPERTY
+            OBJECT_DEPENDS "${packed_stamp}")
         target_include_directories(${sat} BEFORE PRIVATE
             "${source_dir}" "${CMAKE_SOURCE_DIR}/src/st/${stage}")
         target_compile_definitions(${sat} PRIVATE
