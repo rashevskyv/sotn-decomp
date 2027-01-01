@@ -1090,6 +1090,18 @@ void FullMap_Input(void) {
     }
 }
 
+// the pad bits of the bottom button, as bound; cross with none (keyboard)
+u16 PortMenu_SouthPad(void) {
+    u16 bits = 0;
+    for (int b = 0; b < PSYZ_PAD_BUTTONS; b++) {
+        if (Psyz_PadsMap(PSYZ_INPUT_GAMEPAD, b, PSYZ_INPUT_QUERY) ==
+            SDL_GAMEPAD_BUTTON_SOUTH) {
+            bits |= 1 << b;
+        }
+    }
+    return bits ? bits : PAD_CROSS;
+}
+
 static u16 MenuButtons(u16 pressed, int open) {
     enum { EAST, SOUTH, NORTH };
     static const SDL_GamepadButton btn[] = {SDL_GAMEPAD_BUTTON_EAST,
@@ -1102,6 +1114,11 @@ static u16 MenuButtons(u16 pressed, int open) {
                g_GameState == Game_MainMenu ||
                (g_GameState == Game_Play && g_GameEngineStep == Engine_Menu) ||
                menu_pad > 0;
+    extern int g_ButtonScreen; // there a button is itself, as in the game
+    if (!open && g_GameState == Game_Play &&
+        g_GameEngineStep == Engine_Menu && g_ButtonScreen) {
+        menu = 0;
+    }
     int mode = PortMenu_ConfirmMode(), i, b;
     u16 clear = 0, add = 0, give[LEN(btn)] = {0};
     if (mode == MENU_CONFIRM_EAST) {
