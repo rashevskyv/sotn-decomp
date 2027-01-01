@@ -851,7 +851,7 @@ static void Command(int x, int y, const char* s, u32 rgb) {
 extern u8 g_GfxEquipIcon[]; // 16x16, 4 bpp
 extern u16 g_PalEquipIcon[320 * 16];
 
-static void Icon(int x, int y, int icon, int pal, int dim) {
+static void Icon(int x, int y, int icon, int pal, int z) {
     if ((unsigned)pal >= 320) {
         return;
     }
@@ -861,7 +861,7 @@ static void Icon(int x, int y, int icon, int pal, int dim) {
             const u16 c =
                 g_PalEquipIcon[pal * 16 + (g[j * 8 + i / 2] >> (i & 1) * 4 & 15)];
             if (c) {
-                Fill(x + i, y + j, 1, 1, Rgb15(c, dim ? 12 : 32));
+                Fill(x + i * z, y + j * z, z, z, Rgb15(c, 32));
             }
         }
     }
@@ -880,6 +880,9 @@ static void Sjis(u8* out, const char* sjis, int hint) {
                 break;
             }
             ch = ch << 8 | (u8)*sjis++;
+        }
+        if (ch == 0x8168 && sjis[0] && sjis[1]) {
+            sjis += 2; // as MenuDrawSjisName
         }
         if (hint && ch == 0x816D) {
             break;
@@ -949,6 +952,19 @@ static void Effect(u8* out, int id, int accessory) {
 }
 
 static void ItemName(u8* out, int id) { Cells(out, g_EquipDefs[id].name); }
+
+// the start of a long line, cut at a space: no half words
+static void Lead(int x, int y, u8* s, int w, u32 rgb) {
+    const int fit = w / 7;
+    if (Len(s) > fit) {
+        int cut = fit;
+        while (cut && s[cut]) {
+            cut--;
+        }
+        s[cut ? cut : fit] = 0xFF;
+    }
+    Text(x, y, s, w, rgb);
+}
 
 // ---- the moves page -------------------------------------------------------------
 
@@ -1105,13 +1121,13 @@ static void Pocket(void) {
         Gradient(6, 48, W - 12, 38, 0x4A2410, 0x1C1008);
         Edge(6, 48, W - 12, 38, YELLOW);
         if (id > 0 && id < NUM_HAND_ITEMS) {
-            Icon(14, 59, g_EquipDefs[id].icon, g_EquipDefs[id].iconPalette, 0);
+            Icon(10, 51, g_EquipDefs[id].icon, g_EquipDefs[id].iconPalette, 2);
             ItemName(s, id);
-            Text(40, 54, s, W - 100, YELLOW);
+            Text(48, 54, s, W - 108, YELLOW);
             Number(s, "x%d", g_Status.equipHandCount[id] + 1, 0);
             Text(W - 12 - Len(s) * 8, 54, s, 40, WHITE);
             Effect(s, id, 0);
-            Text(40, 69, s, W - 52, GREEN);
+            Lead(48, 69, s, W - 60, GREEN);
             Hit(6, 48, W - 12, 38, A_ITEM, id);
         } else {
             Text(14, 61, Word(s, W_POCKET_EMPTY, "Pocket is empty"), W - 28,
@@ -1142,14 +1158,14 @@ static void Pocket(void) {
         Gradient(x, y, w, 25, on ? 0x5A0808 : 0x14121F, 0x08060F);
         Edge(x, y, w, 25, on ? YELLOW : EDGE_DARK);
         Icon(x + 3, y + 5, g_EquipDefs[id].icon, g_EquipDefs[id].iconPalette,
-             0);
+             1);
         Number(s, "%d", count, 0);
         const int cw = Len(s) * 8;
         Text(x + w - 3 - cw, y + 2, s, cw, CYAN);
         ItemName(s, id);
         Text(x + 22, y + 2, s, w - 27 - cw, on ? YELLOW : WHITE);
         Effect(s, id, 0);
-        Text(x + 22, y + 13, s, w - 25, GREEN);
+        Lead(x + 22, y + 13, s, w - 25, GREEN);
         Hit(x, y, w, 25, A_ITEM, id);
     }
     Arrows(2 * rows, n);
@@ -1168,7 +1184,7 @@ static void Row(int x, int y, int w, int word, const char* en, const u8* value) 
     u8 s[TEXT_MAX];
     const int n = Len(value);
     const int step = (Len(Word(s, word, en)) + 1 + n) * 8 <= w ? 8 : 7;
-    Text(x, y, s, w - (n + 1) * step, ORANGE);
+    Text(x, y, s, w - (n + 1) * step, word == W_HP ? RED : CYAN);
     Text(x + w - n * step, y, value, n * step, WHITE);
 }
 
@@ -1269,12 +1285,12 @@ static void Hero(void) {
         }
         if (acc) {
             Icon(X + 3, Y + 4, g_AccessoryDefs[id].icon,
-                 g_AccessoryDefs[id].iconPalette, 0);
+                 g_AccessoryDefs[id].iconPalette, 1);
             Cells(s, g_AccessoryDefs[id].name);
         } else {
             if (!empty) {
                 Icon(X + 3, Y + 4, g_EquipDefs[id].icon,
-                     g_EquipDefs[id].iconPalette, 0);
+                     g_EquipDefs[id].iconPalette, 1);
             }
             ItemName(s, id);
         }
@@ -1292,7 +1308,7 @@ static void Hero(void) {
             } else {
                 Effect(s, id, acc);
             }
-            Text(X + 22, Y + 12, s, cw - 24, i == 7 ? ORANGE : GREEN);
+            Lead(X + 22, Y + 12, s, cw - 24, i == 7 ? ORANGE : GREEN);
         }
         Hit(X, Y, cw, pitch - 1, A_SHOW, acc << 12 | id);
     }

@@ -230,6 +230,26 @@ int main(void) {
     assert(s_ask == 2 && s_kind == ASK_USE && s_id == 1);
     g_SecondItems = 0;
 
+    // the next game frame answers: done, or "Not now"
+    for (int kind = ASK_CAST; kind <= ASK_PUT; kind++) {
+        for (int ok = 0; ok < 2; ok++) {
+            msg_until = 0;
+            Ask(kind, kind == ASK_CAST ? 0 : 1);
+            assert(!Answer()); // the game has not run yet
+            g_Simple.done = ok ? g_Timer + 1 : 0;
+            g_Timer++;
+            assert(Answer() && !Answer());
+            const char* want = !ok                ? "Not now"
+                               : kind == ASK_CAST ? "Cast:"
+                               : kind == ASK_USE  ? "Used:"
+                                                  : NULL;
+            u8 w[TEXT_MAX];
+            assert(want ? msg_until && !memcmp(msg[0], Ascii(w, want),
+                                               strlen(want))
+                        : !msg_until);
+        }
+    }
+
     // a smaller panel, and a character with no Pocket tab
     SecondScreen_Open(288, 240);
     assert(Step());
