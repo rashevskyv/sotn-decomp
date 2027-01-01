@@ -2218,7 +2218,6 @@ set(SOURCE_FILES_STAGE_RCEN
     src/st/rcen/e_shaft_meridian_rings.c
 )
 
-sotn_pcdata(RNO4_PCDATA src/st/rno4/d_pc_data.c)
 set(SOURCE_FILES_STAGE_RNO4
     src/pc/stages/stage_rno4.c
     src/st/rno4/header.c
@@ -2265,7 +2264,6 @@ set(SOURCE_FILES_STAGE_RNO4
     src/st/rno4/prim_helpers.c
     src/st/rno4/stage_data.c
     src/st/rno4/tilemaps.c
-    ${RNO4_PCDATA}
 )
 
 set(SOURCE_FILES_STAGE_RTOP
@@ -3905,6 +3903,8 @@ add_overlay(rno2 ${SOURCE_FILES_STAGE_RNO2})
 add_overlay(rchi ${SOURCE_FILES_STAGE_RCHI})
 add_overlay(rno3 ${SOURCE_FILES_STAGE_RNO3})
 add_overlay(rcen ${SOURCE_FILES_STAGE_RCEN})
+sotn_pcdata(RNO4_PCDATA src/st/rno4/d_pc_data.c)
+list(APPEND SOURCE_FILES_STAGE_RNO4 ${RNO4_PCDATA})
 add_overlay(rno4 ${SOURCE_FILES_STAGE_RNO4})
 add_overlay(rtop ${SOURCE_FILES_STAGE_RTOP})
 add_overlay(rnz0 ${SOURCE_FILES_STAGE_RNZ0})
