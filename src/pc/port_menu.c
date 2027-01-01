@@ -109,6 +109,7 @@ extern s32 g_WarpMapCursor[3];
 #define P_MARIA_PSP 280 // the CHARACTER values of the two Marias
 #define P_MARIA_SATURN 281
 #define P_RICHTER_SATURN 920
+#define P_MOVIE_AS_GAME 948 // the movie_filter value that follows shader
 enum {
     P_MINIMAP_LOOK = 849, // the row, its help and two values
     P_MINIMAP_LOOK_HELP,
@@ -282,6 +283,7 @@ static void ValJpCards(char* line, int it);
 static void ValStitch(char* line, int it);
 static void ValRoomEdge(char* line, int it);
 static void ValShader(char* line, int it);
+static void ValMovieFilter(char* line, int it);
 static void ValCastleMap(char* line, int it);
 static void ValPortraits(char* line, int it);
 static void ValHudStyle(char* line, int it);
@@ -324,6 +326,7 @@ static void ActCastleMap(int it);
 #endif
 extern int g_SkipCdRooms, g_ShowLoadingText, g_RoomEdgeFade, g_DialogSkip;
 extern int g_HdTextures, g_HdDump, g_HdStats, g_BackgroundInput, g_Portraits;
+extern int g_MovieFilter;
 // ini_keys.c, TEXT: shader_preset, shader_preset2, shader_params
 extern char g_ShaderPreset[201], g_ShaderPreset2[201], g_ShaderParams[901];
 extern int g_AutoRecord; // replay.c, read once at the start
@@ -365,6 +368,7 @@ static const MenuHandler handlers[] = {
     {"stitch", ValStitch},
     {"room_edge", ValRoomEdge},
     {"shader", ValShader, ChShader},
+    {"movie_filter", ValMovieFilter},
     {"castle_map_look", ValCastleMap},
     {"portraits", ValPortraits},
     {"hud_style", ValHudStyle},
@@ -4397,7 +4401,7 @@ static void ValCastleMap(char* line, int it) {
 }
 
 // the CRT names are the same in every language
-static void ValShader(char* line, int it) {
+static void AddShader(char* line, int shader) {
     static const struct {
         int word;
         const char* en;
@@ -4408,8 +4412,22 @@ static void ValShader(char* line, int it) {
              {-1, "CRT Easymode"},
              {-1, "CRT Geom"},
              {-1, "RetroArch"}};
+    AddValue(line, v[shader].word, v[shader].en);
+}
+
+static void ValShader(char* line, int it) {
     (void)it;
-    AddValue(line, v[Psyz_Shader].word, v[Psyz_Shader].en);
+    AddShader(line, Psyz_Shader);
+}
+
+// 0 is the shader of the game, then the values of shader without RetroArch
+static void ValMovieFilter(char* line, int it) {
+    (void)it;
+    if (g_MovieFilter) {
+        AddShader(line, g_MovieFilter - 1);
+    } else {
+        AddValue(line, P_MOVIE_AS_GAME, "As game");
+    }
 }
 
 // RetroArch (the last value) only while a preset is chosen

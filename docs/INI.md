@@ -130,6 +130,8 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `fps` | int | `0` | 0–1 | Show frames per second. |
 | `auto_recording` | int | `0` | 0–1 | Record input to recordings/rec1.bin at startup and keep four recordings. |
 | `hd_textures` | int | `1` | 0–1 | Replace original pictures with HD textures when available. |
+| `hd_movies` | int | `1` | 0–1 | Play the remastered HD movies when their files are there. 0 plays the original PS1 movies. Acts at the next movie. |
+| `movie_filter` | enum | `game` | `game`, `off`, `scanlines`, `lcd`, `zfast`, `easymode`, `geom` | The screen shader of the movies: game is the one of shader, off shows them clean, or one of the built-in shaders. A filtered movie has the 240 lines of the game. |
 | `hd_dump` | int | `0` | 0–1 | Write sampled pictures to data/textures/dump/. This slows the game. |
 | `hd_stats` | int | `0` | 0–1 | Log HD and frame statistics every two seconds and show HD counts with fps enabled. |
 | `shader` | enum | `off` | `off`, `scanlines`, `lcd`, `zfast`, `easymode`, `geom`, `retroarch` | Draw the game picture through a retro screen shader: off, scan lines, LCD grid, CRT (zfast, Easymode, Geom), or the RetroArch presets of shader_preset. HD textures are drawn at the game's own resolution while a shader is on. |

@@ -5,6 +5,7 @@
 
 #include "game.h"
 #include <SDL3/SDL_timer.h>
+#include <psyz/video.h>
 #ifdef _WIN32
 #include <glad/glad.h>
 // Media Foundation gives BGRX: a texture without alpha keeps the blit opaque
@@ -160,8 +161,12 @@ static struct {
     bool dirty, eof;
     Uint64 spent, worst; // ns in FmvHd_Show
     unsigned shown;
-    GLuint tex, fbo;
+    GLuint tex, fbo, low; // low: the mip level that the screen shader reads
+    int lod;
 } hd;
+
+// a filtered movie has the lines of the game, which set the scan lines
+enum { FILTER_LINES = 240 };
 
 void FmvHd_Close(void) {
     if (hd.shown) {
@@ -171,6 +176,7 @@ void FmvHd_Close(void) {
     if (hd.tex) {
         glDeleteTextures(1, &hd.tex);
         glDeleteFramebuffers(1, &hd.fbo);
+        glDeleteFramebuffers(1, &hd.low);
     }
     FmvHdDec_Close();
     free(hd.pixels);
@@ -256,14 +262,25 @@ bool FmvHd_Draw(int winW, int winH) {
         glBindTexture(GL_TEXTURE_2D, hd.tex);
         glTexImage2D(GL_TEXTURE_2D, 0, HD_TEXTURE, hd.width, hd.height, 0,
                      HD_PIXELS, GL_UNSIGNED_BYTE, NULL);
+        glGenerateMipmap(GL_TEXTURE_2D); // a level exists before it is attached
         glBindFramebuffer(GL_READ_FRAMEBUFFER, hd.fbo);
         glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                                GL_TEXTURE_2D, hd.tex, 0);
+        // one linear blit from the full picture to FILTER_LINES would shimmer:
+        // the screen shader reads the smallest level that still has them
+        while (hd.height >> (hd.lod + 1) >= FILTER_LINES) {
+            hd.lod++;
+        }
+        glGenFramebuffers(1, &hd.low);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, hd.low);
+        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                               GL_TEXTURE_2D, hd.tex, hd.lod);
     }
     glBindTexture(GL_TEXTURE_2D, hd.tex);
     if (hd.dirty) {
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, hd.width, hd.height, HD_PIXELS,
                         GL_UNSIGNED_BYTE, hd.pixels);
+        glGenerateMipmap(GL_TEXTURE_2D);
         hd.dirty = false;
     }
     // The screen shape: the window, at most that of the movie, or 4:3 when set.
@@ -280,11 +297,18 @@ bool FmvHd_Draw(int winW, int winH) {
     cut = cut > 0 ? cut : 0;
     const int x = (winW - w) / 2, y = (winH - h) / 2;
     glDisable(GL_SCISSOR_TEST);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, hd.fbo);
-    // row 0 of the picture is its top: the destination goes downwards
-    glBlitFramebuffer(cut, 0, hd.width - cut, hd.height, x, y + h, x + w, y,
-                      GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    const int left = cut >> hd.lod;
+    if (!Psyz_ShaderPicture(hd.low, left, 0, (hd.width >> hd.lod) - 2 * left,
+                            hd.height >> hd.lod,
+                            (int)(FILTER_LINES * shape + .5), FILTER_LINES, x,
+                            y, w, h)) {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, hd.fbo);
+        // row 0 of the picture is its top: the destination goes downwards
+        glBlitFramebuffer(cut, 0, hd.width - cut, hd.height, x, y + h, x + w,
+                          y, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    }
     glBindFramebuffer(GL_READ_FRAMEBUFFER, readFbo);
+    glActiveTexture(GL_TEXTURE0); // a preset may leave another unit active
     glBindTexture(GL_TEXTURE_2D, tex);
     glActiveTexture(unit);
     if (scissor) {

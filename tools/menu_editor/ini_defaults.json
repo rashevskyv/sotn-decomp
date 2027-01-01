@@ -922,6 +922,35 @@
    "denied": false
   },
   {
+   "key": "hd_movies",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Play the remastered HD movies when their files are there. 0 plays the original PS1 movies. Acts at the next movie.",
+   "denied": false
+  },
+  {
+   "key": "movie_filter",
+   "type": "choice",
+   "choices": [
+    "game",
+    "off",
+    "scanlines",
+    "lcd",
+    "zfast",
+    "easymode",
+    "geom"
+   ],
+   "extra": [],
+   "pc": "game",
+   "switch": "game",
+   "description": "The screen shader of the movies: game is the one of shader, off shows them clean, or one of the built-in shaders. A filtered movie has the 240 lines of the game.",
+   "denied": false
+  },
+  {
    "key": "hd_dump",
    "type": "int",
    "min": 0,

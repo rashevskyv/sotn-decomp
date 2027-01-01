@@ -211,9 +211,10 @@ def value_variants(row, keys, names):
     elif h == "room_edge":
         out = [["< ", w(182, "Black"), " >"], ["< ", w(183, "Hybrid"), " >"], ["< ", w(184, "Neighbours"), " >"],
                ["< ", w(185, "Seamless"), " >"]]
-    elif h == "shader":
+    elif h in ("shader", "movie_filter"):
         names = [w("P_OFF", "Off"), w("P_SHADER_SCANLINES", "Scanlines"), w("P_SHADER_LCD", "LCD grid"),
-                 "CRT zfast", "CRT Easymode", "CRT Geom", "RetroArch"]
+                 "CRT zfast", "CRT Easymode", "CRT Geom"]
+        names += ["RetroArch"] if h == "shader" else [w(948, "As game")]
         out = [["< ", n, " >"] for n in names]
     elif h == "castle_map_look":
         names = [w("P_LOOK_" + n.split()[0].upper(), n) for n in ("Classic", "Living tiles", "Engraving", "Ink", "Silhouette", "Parchment")]
