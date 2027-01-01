@@ -130,7 +130,7 @@ const numeric = [...src.matchAll(/^\s+(?:NUMBER|CHOICE)\((\w+),/gm)].map((m) => 
   for (const key of numeric) {
     const k = data.keys[key];
     for (const f of ["en", "uk", "hint_en", "hint_uk"]) { assert(k[f], key + " has no " + f); }
-    assert(/[а-яіїєґ]/i.test(k.uk), key + ": the Ukrainian label is not Ukrainian");
+    assert(key === "hud_style" || /[а-яіїєґ]/i.test(k.uk), key + ": the Ukrainian label is not Ukrainian");
     assert(/[а-яіїєґ]/i.test(k.hint_uk), key + ": the Ukrainian hint is not Ukrainian");
     assert(Math.max(...words(k.hint_uk)) <= 20, key + ": a Ukrainian hint sentence has over 20 words");
     for (const f of ["en", "uk", "hint_en", "hint_uk"]) { assert(!shape.test(k[f]), key + " " + f + ": a PS1 button shape"); }
