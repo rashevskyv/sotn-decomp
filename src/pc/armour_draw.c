@@ -17,22 +17,25 @@ enum {
     FRAMES = 56,    // his sprite bank, the same in all five stages; frame 0 is none
     PARTS = 8,      // the most parts of a frame
     PIECES = 64,    // different parts, a mirrored one counted apart: 39
-    POOL = 0x10000, // their pictures and plates, border included: 53 KB
-    RUNS = 0x4000,  // runs of moved dots kept for all pieces and turns: 11800 for both palettes
+    POOL = 0x20000, // their pictures and two plates each, border included: 80 KB
+    RUNS = 0x8000,  // runs of moved dots kept: 11800 for both palettes of one form
     PRIMS = 1024,   // runs on screen: 134 per knight at most
     CANVAS = 128,   // a frame lies within 64 dots of his centre
     REACH = 48,     // px past a flame's circle where he still sees it
     STEP = 4,       // frames to go one of the 16 turns
-    WALK = 4,       // the first of POSES
+    FORM2 = 24,     // the first frame of his second form
+    WALK = 4,       // frames of a walk
 };
 
 // the knight of every stage that has him; his frames are the same in all of them
 static const struct {
     u8 stage, id;
 } KNIGHTS[] = {{STAGE_NZ0, 0x29}, {STAGE_NO0, 0x47}, {STAGE_ARE, 0x32}, {STAGE_NO1, 0x20}, {STAGE_TOP, 0x28}};
-// The frames of the approved simulation (armour.py calls each one higher by one): his walk, then five others. They
-// tell which piece has the plume and which of its dots a glint may use.
-static const u8 POSES[] = {24, 25, 26, 27, 23, 1, 16, 18, 39};
+// The blue knight walks with 1..4 until half of his health is gone. From then on his frames are 23 higher, and he walks
+// with 24..27, as the green one always does. The two walks share pieces that other parts cover differently, so each
+// form has its own plates. POSES: both walks, then the other frames of the approved simulation (armour.py calls each
+// frame one higher). They tell which piece has the plume and which of its dots a glint may use.
+static const u8 POSES[] = {1, 2, 3, 4, 24, 25, 26, 27, 23, 16, 18, 39};
 
 // a part of a frame, as 4B758.c reads it
 typedef struct {
@@ -45,7 +48,7 @@ typedef struct {
 
 typedef struct {
     Part of;
-    u32 at;        // s_Pool: numbers, then plates, both (w + 2) * (h + 2), as on screen
+    u32 at;        // s_Pool: numbers, then the plates of each form, all (w + 2) * (h + 2), as on screen
     u16 texel[16]; // a dot of the picture with that number; one exists for every number the relit picture holds
 } Piece;
 
@@ -61,7 +64,7 @@ static struct {
 static u8 s_Pool[POOL];
 static struct {
     u16 clut, n, at; // clut 0: not made
-} s_Kept[PIECES][ARMOUR_GLINT_TURNS][2];
+} s_Kept[PIECES][ARMOUR_GLINT_TURNS][2][2]; // palette, form
 static Run s_Run[RUNS];
 static int s_RunUsed;
 static POLY_GT4 s_Prim[2][PRIMS];
@@ -155,8 +158,8 @@ static int Frame(s16* const* bank, int pose, int shift, Part* parts, int* piece)
 }
 
 // Lays frames down, the first part last, and counts for every dot of a piece how often it is on top. poses NULL: the
-// frames 1 .. count
-static void Lay(s16* const* bank, int shift, const u8* poses, int count, u8* seen, int* uses) {
+// frames first .. first + count - 1
+static void Lay(s16* const* bank, int shift, const u8* poses, int first, int count, u8* seen, int* uses) {
     static u8 canvas[CANVAS * CANVAS];
     Part parts[PARTS];
     int piece[PARTS];
@@ -164,7 +167,7 @@ static void Lay(s16* const* bank, int shift, const u8* poses, int count, u8* see
     memset(seen, 0, POOL / 2);
     memset(uses, 0, PIECES * sizeof(*uses));
     for (int f = 0; f < count; f++) {
-        const int n = Frame(bank, poses ? poses[f] : f + 1, shift, parts, piece);
+        const int n = Frame(bank, poses ? poses[f] : first + f, shift, parts, piece);
         memset(canvas, 0xFF, sizeof(canvas));
         for (int pass = 0; pass < 2; pass++) {
             for (int k = n - 1; k >= 0; k--) {
@@ -215,13 +218,13 @@ static void Build(const u16* vram, s16* const* bank, int shift) {
         const int n = Frame(bank, pose, shift, parts, piece);
         for (int k = 0; k < n; k++) {
             const int area = (parts[k].w + 2) * (parts[k].h + 2);
-            if (Find(&parts[k]) >= 0 || s_Kn.n == PIECES || used + area * 2 > POOL) {
+            if (Find(&parts[k]) >= 0 || s_Kn.n == PIECES || used + area * 3 > POOL) {
                 continue;
             }
             Piece* p = &s_Kn.piece[s_Kn.n++];
             p->of = parts[k];
             p->at = used;
-            used += area * 2;
+            used += area * 3;
             Read(vram, &p->of, true, s_Pool + p->at);
         }
     }
@@ -261,52 +264,59 @@ static void Build(const u16* vram, s16* const* bank, int shift) {
         for (int c = 0; c < w * h; c++) {
             const int x = p->flip & 2 ? w - 1 - c % w : c % w;
             const int y = p->flip & 1 ? h - 1 - c / w : c / w;
-            s_Pool[s_Kn.piece[q].at + w * h + c] = plate[y * w + x];
+            s_Pool[s_Kn.piece[q].at + w * h + c] = s_Pool[s_Kn.piece[q].at + 2 * w * h + c] = plate[y * w + x];
         }
     }
 
     // Which dots show: a glint moves only over those, else it would slip under the part that covers it. As in the
-    // simulation, a piece of its other frames shows what is on top every time, a piece of the walk what is on top in
-    // any of the walk's frames. A piece in neither: what is on top in half of its uses, or more. Each rule overwrites
-    // the one before it.
-    // ponytail: one plate per piece; the simulation has one per animation, so on the few pieces that the walk shares
-    // with another animation a part of a glint can go under the part above. A set of plates per animation if it shows.
-    for (int rule = 0; rule < 3; rule++) {
-        Lay(bank, shift, rule == 0 ? NULL : rule == 1 ? POSES + WALK : POSES,
-            rule == 0 ? FRAMES - 1 : rule == 1 ? LEN(POSES) - WALK : WALK, seen, uses);
+    // simulation, a piece of a walk shows what is on top in any of the walk's frames, a piece of its other frames what
+    // is on top every time. A piece in neither: what is on top in half of its uses in the form, or more. Each rule
+    // overwrites the one before it.
+    for (int form = 0; form < 2; form++) {
+        memset(show, 0, sizeof(show));
+        for (int rule = 0; rule < 3; rule++) {
+            Lay(bank, shift, rule == 0 ? NULL : rule == 1 ? POSES + 2 * WALK : POSES + form * WALK, form ? FORM2 : 1,
+                rule == 0 ? (form ? FRAMES - FORM2 : FORM2 - 1) : rule == 1 ? LEN(POSES) - 2 * WALK : WALK, seen, uses);
+            for (int q = 0; q < s_Kn.n; q++) {
+                const Piece* p = &s_Kn.piece[q];
+                const int cells = (p->of.w + 2) * (p->of.h + 2);
+                for (int c = 0; uses[q] && c < cells; c++) {
+                    const int times = seen[p->at / 2 + c];
+                    show[p->at / 2 + c] = rule == 0 ? times * 2 >= uses[q] : rule == 1 ? times == uses[q] : times > 0;
+                }
+            }
+        }
         for (int q = 0; q < s_Kn.n; q++) {
             const Piece* p = &s_Kn.piece[q];
             const int cells = (p->of.w + 2) * (p->of.h + 2);
-            for (int c = 0; uses[q] && c < cells; c++) {
-                const int times = seen[p->at / 2 + c];
-                show[p->at / 2 + c] = rule == 0 ? times * 2 >= uses[q] : rule == 1 ? times == uses[q] : times > 0;
+            for (int c = 0; c < cells; c++) {
+                if (!show[p->at / 2 + c]) {
+                    s_Pool[p->at + cells * (1 + form) + c] = 0;
+                }
             }
         }
     }
     for (int q = 0; q < s_Kn.n; q++) {
         Piece* p = &s_Kn.piece[q];
-        const int cells = (p->of.w + 2) * (p->of.h + 2);
-        for (int c = 0; c < cells; c++) {
-            if (!show[p->at / 2 + c]) {
-                s_Pool[p->at + cells + c] = 0;
-            }
+        for (int c = 0; c < (p->of.w + 2) * (p->of.h + 2); c++) {
             p->texel[s_Pool[p->at + c]] = c;
         }
     }
 }
 
 // the runs of dots that piece q has otherwise at this turn
-static const Run* Runs(const u16* vram, int q, int turn, u16 clut, int variant, int* n) {
+static const Run* Runs(const u16* vram, int q, int turn, u16 clut, int variant, int form, int* n) {
     const Piece* p = &s_Kn.piece[q];
 
-    if (s_Kept[q][turn][variant].clut != clut) {
+    if (s_Kept[q][turn][variant][form].clut != clut) {
         static u8 out[SIDE * SIDE];
         static Run made[SIDE * SIDE];
         const int w = p->of.w + 2, h = p->of.h + 2;
         const u8* idx = s_Pool + p->at;
         int count = 0;
 
-        ArmourGlintRelit(idx, idx + w * h, w, h, vram + (clut >> 6 & 511) * 1024 + (clut & 63) * 16, turn, out);
+        ArmourGlintRelit(idx, idx + w * h * (1 + form), w, h, vram + (clut >> 6 & 511) * 1024 + (clut & 63) * 16,
+                         turn, out);
         for (int j = 1; j < h - 1; j++) {
             for (int i = 1; i < w - 1; i++) {
                 const int c = j * w + i;
@@ -326,13 +336,13 @@ static const Run* Runs(const u16* vram, int q, int turn, u16 clut, int variant, 
             s_RunUsed = 0;
         }
         memcpy(s_Run + s_RunUsed, made, count * sizeof(Run));
-        s_Kept[q][turn][variant].clut = clut;
-        s_Kept[q][turn][variant].n = count;
-        s_Kept[q][turn][variant].at = s_RunUsed;
+        s_Kept[q][turn][variant][form].clut = clut;
+        s_Kept[q][turn][variant][form].n = count;
+        s_Kept[q][turn][variant][form].at = s_RunUsed;
         s_RunUsed += count;
     }
-    *n = s_Kept[q][turn][variant].n;
-    return s_Run + s_Kept[q][turn][variant].at;
+    *n = s_Kept[q][turn][variant][form].n;
+    return s_Run + s_Kept[q][turn][variant][form].at;
 }
 
 // Which of the 16 turns the flames near him ask for, clockwise from the painter's light. prev: the turn he has, -1:
@@ -454,7 +464,8 @@ void ArmourDraw_Part(const Entity* e, const s16* part, const POLY_GT4* poly, OT_
         return;
     }
     int n;
-    const Run* run = Runs(vram, q, turn, g_ClutIds[part[5] + own], own >> 1 & 1, &n);
+    const int form = (e->animCurFrame & 0x7FFF) >= FORM2;
+    const Run* run = Runs(vram, q, turn, g_ClutIds[part[5] + own], own >> 1 & 1, form, &n);
 
     if (s_Used + n > PRIMS) {
         return;
