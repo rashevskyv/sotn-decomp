@@ -43,6 +43,12 @@ adb push build/android/data /sdcard/Android/data/org.sotnnative.sotn/files/
 Your `data` folder can lack some of these files, for example the Saturn
 Richter's. Without them that content has no files.
 
+Not tested: some Android versions may not let the app read files that
+`adb push` wrote. If the app says the data is missing but the files are there,
+check them with
+`adb shell ls -l /sdcard/Android/data/org.sotnnative.sotn/files`, then copy the
+folders by USB (MTP) instead.
+
 ## Controls
 
 A gamepad works as on the PC. With no gamepad, touch buttons are on the screen:
