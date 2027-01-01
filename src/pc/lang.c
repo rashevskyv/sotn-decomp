@@ -983,6 +983,30 @@ int Lang_MenuFont(int on) {
     return on;
 }
 
+// The parse is the one of the shop text: a letter or a space is one byte, any
+// other code two bytes, the stock 0x8168 pair is one mark.
+void Lang_SjisName(const char* sjis, char cells[SPELL_NAME_CELLS + 2]) {
+    int n = 0;
+    while ((u8)*sjis >= 8 && n < SPELL_NAME_CELLS) {
+        int ch = (u8)*sjis++;
+        int c;
+        if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+              ch == ' ')) {
+            if (!sjis[0]) {
+                break;
+            }
+            ch = ch << 8 | (u8)*sjis++;
+            if (ch == 0x8168 && sjis[0] && sjis[1]) {
+                sjis += 2;
+            }
+        }
+        c = Lang_SjisCell(ch);
+        cells[n++] = (c > 0 && c < 0xFF) ? c : 0; // no cell: a blank cell
+    }
+    cells[n++] = (char)0xFF;
+    cells[n] = 0;
+}
+
 int Lang_MenuFontOn(void) { return menu_font_on; }
 
 // translated: the 11 rows (4 bytes, 4 bits a pixel) of a serif menu cell,

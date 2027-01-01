@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "lib.h"
 #ifdef PLATFORM_PSYZ
+#include "../../pc/bestiary.h" // the Enemy list is bought once
 #include "../../pc/wide.h" // Wide_MarqueeOff: the scroll of a long line
 #endif
 
@@ -2016,6 +2017,34 @@ void func_us_801B12D0(Entity* self, u16 arg1) {
     }
 }
 
+#ifdef PLATFORM_PSYZ
+static bool s_ListPriced; // the Enemy list's row shows the price
+
+// Row i of the menu, into its place in the texture. The Enemy list's row asks
+// the bestiary's price until it is bought (bestiary.h).
+static void ShopMenuRow(Entity* self, s32 i) {
+    s32 row = self->ext.et_801B15C0.unk88[i];
+    u16 y = 0x108 + i * 16 + SHOP_TEXT_DY;
+    const char* ptr;
+    RECT rect;
+
+    rect.x = 0;
+    rect.y = LANG_MENU_FONT_ON() ? y - SHOP_FONT_DY : y;
+    rect.w = 21;
+    rect.h = LANG_MENU_FONT_ON() ? 11 : 8;
+    ClearImage(&rect, 0, 0, 0);
+    if (row == 2) { // "Enemy list"
+        s_ListPriced = Bestiary_ForSale();
+    }
+    if (row == 2 && s_ListPriced) {
+        ptr = ShopTexWord(P_BESTIARY_SHOP, "\001List $1000", 21);
+    } else {
+        ptr = ShopTexWord(SHOP_W_MENU + row, D_us_80181310[row], 21);
+    }
+    func_us_801B0FBC(ptr + 1, (u8)*ptr, y);
+}
+#endif
+
 void func_us_801B15C0(Entity* self) {
     Entity* tempEntity;
     Primitive* otherPrim;
@@ -2113,14 +2142,13 @@ void func_us_801B15C0(Entity* self) {
 
     case 1:
         for (i = 0; i < self->ext.et_801B15C0.unk84; i++) {
-            ptr = D_us_80181310[self->ext.et_801B15C0.unk88[i]];
 #ifdef PLATFORM_PSYZ
-            // the texture is 0x54 texels (21 words) wide
-            ptr = ShopTexWord(
-                SHOP_W_MENU + self->ext.et_801B15C0.unk88[i], ptr, 21);
-#endif
+            ShopMenuRow(self, i); // the texture is 0x54 texels (21 words) wide
+#else
+            ptr = D_us_80181310[self->ext.et_801B15C0.unk88[i]];
             tempVar = *ptr++;
             func_us_801B0FBC(ptr, tempVar, 0x108 + i * 16 + SHOP_TEXT_DY);
+#endif
         }
         self->step++;
         break;
@@ -2133,11 +2161,7 @@ void func_us_801B15C0(Entity* self) {
             // the labels of case 1 again in it
             LANG_MENU_FONT(1);
             for (i = 0; i < self->ext.et_801B15C0.unk84; i++) {
-                ptr = ShopTexWord(
-                    SHOP_W_MENU + self->ext.et_801B15C0.unk88[i],
-                    D_us_80181310[self->ext.et_801B15C0.unk88[i]], 21);
-                tempVar = *ptr++;
-                func_us_801B0FBC(ptr, tempVar, 0x108 + i * 16 + SHOP_TEXT_DY);
+                ShopMenuRow(self, i);
             }
 #endif
             self->ext.et_801B15C0.unk7C = 0;
@@ -2216,6 +2240,15 @@ void func_us_801B15C0(Entity* self) {
         break;
 
     case 4:
+#ifdef PLATFORM_PSYZ
+        // bought just now, or the setting changed under the open menu (L3+R3)
+        if (s_ListPriced != Bestiary_ForSale()) {
+            s_ListPriced = Bestiary_ForSale();
+            for (i = 0; i < self->ext.et_801B15C0.unk84; i++) {
+                ShopMenuRow(self, i);
+            }
+        }
+#endif
         pad = g_pads[0].repeat;
         if (pad & PAD_DOWN) {
             if (self->ext.et_801B15C0.unk80 < self->ext.et_801B15C0.unk84 - 1) {
@@ -2254,6 +2287,16 @@ void func_us_801B15C0(Entity* self) {
                 break;
 
             case 2:
+#ifdef PLATFORM_PSYZ
+                if (Bestiary_ForSale()) { // the first press buys it
+                    if (Bestiary_Buy()) {
+                        g_api.PlaySfx(SFX_UI_CONFIRM);
+                    } else {
+                        g_api.PlaySfx(SFX_UI_ERROR);
+                    }
+                    break;
+                }
+#endif
                 g_CutsceneFlags |= 0x400;
                 tempEntity = self + 1;
                 CreateEntityFromCurrentEntity(E_ID(ID_2E), tempEntity);

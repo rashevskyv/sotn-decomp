@@ -43,6 +43,7 @@
 #include <time.h>
 #include <psyz/audio.h>
 #include <psyz/input.h>
+#include "bestiary.h"
 #include "corridor.h"
 #include "wide.h"
 #include "ftp_server.h"
@@ -99,10 +100,12 @@ enum {
     PAGE_CONTROLS,
     PAGE_LIST,
     PAGE_HWTEST, // the sound and vibration test (docs/HWTEST.md)
-    PAGE_SHADER  // the RetroArch presets (shader_page.h)
+    PAGE_SHADER, // the RetroArch presets (shader_page.h)
+    PAGE_SPELLS  // easy spells: "spell: short combo"
 };
 #define P_HWTEST 760 // its title, the row label (ua_port.json, es_port.json)
 extern int g_WarpMapPick; // warp_map
+extern SpellDef g_SpellDefs[]; // src/dra
 extern s32 g_WarpMapCursor[3];
 #define CHEAT_PS1_ITEMS_HELP_WORD 351 // ALL ITEMS without the Saturn files
 #define P_SKELETON_LEADER 267 // tools/lang/uk/ua_port.json
@@ -286,6 +289,9 @@ static void ValCastleMap(char* line, int it);
 static void ValPortraits(char* line, int it);
 static void ValHudStyle(char* line, int it);
 static void ValEasySpells(char* line, int it);
+static void ValBestiary(char* line, int it);
+static void ActEasySpells(int it);
+static void SpellsClose(void);
 static void ChScale(int it, int dir);
 static void ChVoice(int it, int dir);
 static void ChMusic(int it, int dir);
@@ -368,7 +374,8 @@ static const MenuHandler handlers[] = {
     {"castle_map_look", ValCastleMap},
     {"portraits", ValPortraits},
     {"hud_style", ValHudStyle},
-    {"easy_spells", ValEasySpells},
+    {"easy_spells", ValEasySpells, 0, ActEasySpells},
+    {"bestiary", ValBestiary},
     // a value and an action: left and right pick, Cross applies
     {"cheat_character", ValCharacter, ChCharacter, ActCharacter, 0,
      ROLE_CHARACTER},
@@ -478,7 +485,9 @@ static const char* ResolveRow(const MjRow* j, MenuRow* r) {
         r->names = key.names;
         r->lo = key.min;
         r->hi = r->kind == KIND_CHOICE ? key.max + 1 : key.max;
-        if (r->h && (r->h->activate || r->h->balance)) {
+        // easy_spells is a number that also opens its list on OK
+        if (r->h && ((r->h->activate && r->h->activate != ActEasySpells) ||
+                     r->h->balance)) {
             return "not a handler of a value row";
         }
         break;
@@ -2344,6 +2353,10 @@ static void Tap(int x, int y) {
         }
         return;
     }
+    if (page == PAGE_SPELLS) {
+        SpellsClose(); // a tap anywhere
+        return;
+    }
     i = page == PAGE_MAIN       ? MainVis()
         : page == PAGE_CONTROLS ? CTL_LINES + 1
         : page == PAGE_SHADER   ? CTL_LINES + 1
@@ -3050,6 +3063,14 @@ static void ActTwoPress(int it) {
     exit_armed = exit_armed == it ? NO_ROW : it;
 }
 
+static void SpellsClose(void) {
+    if (keys_only) {
+        Close();
+    } else {
+        page = PAGE_MAIN;
+    }
+}
+
 // Cross, Circle or a tap on a line
 static void Activate(void) {
     if (page == PAGE_MAIN) {
@@ -3346,6 +3367,8 @@ static void MapPad(u16 pressed, u16 tap) {
 static void ReturnToPlace(void) {
     if (page == PAGE_SHADER) {
         ShaderPageClose();
+    } else if (page == PAGE_SPELLS) {
+        page = PAGE_MAIN; // sel is still its row
     }
     if (menu_new) {
         menu_new = 0;
@@ -3520,6 +3543,12 @@ u16 PortMenu_Pad(u16 pressed) {
 
     if (page == PAGE_HWTEST) {
         HwTestPad(keys_word);
+        return 0;
+    }
+    if (page == PAGE_SPELLS) { // nothing to pick
+        if (tap & (PAD_OK | PAD_BACK)) {
+            SpellsClose();
+        }
         return 0;
     }
     if (tap) {
@@ -4438,6 +4467,14 @@ static void ValHudStyle(char* line, int it) {
              g_HudStyle ? "Improved" : "Classic");
 }
 
+static void ValBestiary(char* line, int it) {
+    static const char* const en[] = {"Buy", "From start", "Original"};
+    int v = (u32)g_BestiaryMode < LEN(en) ? g_BestiaryMode : BESTIARY_BUY;
+
+    (void)it;
+    AddValue(line, P_BESTIARY_BUY + v, en[v]);
+}
+
 static void ValEasySpells(char* line, int it) {
     (void)it;
     AddValue(line,
@@ -4447,6 +4484,29 @@ static void ValEasySpells(char* line, int it) {
              g_EasySpells == EASY_SPELLS_ALL       ? "All"
              : g_EasySpells == EASY_SPELLS_LEARNED ? "Learned"
                                                    : "Off");
+}
+
+// The list of short combos: lines of PAGE_SPELLS for the character, 0: none
+// (Saturn Maria, or a backdash bound to attack or jump)
+static int SpellsRows(void) {
+    u8 mark[2];
+    if (g_PlayableCharacter == PLAYER_ALUCARD) {
+        return 8;
+    }
+    return (g_PlayableCharacter == PLAYER_RICHTER ||
+            g_PlayableCharacter == PLAYER_MARIA) &&
+                   SimpleSpells_HunterMarks(1, mark)
+               ? 2
+               : 0;
+}
+
+// OK opens the list; left and right change the value, and so does a tap
+static void ActEasySpells(int it) {
+    if (click_act || !SpellsRows()) {
+        ChangeRow(it, 1);
+    } else {
+        page = PAGE_SPELLS;
+    }
 }
 
 static void ValRelicSwitch(char* line, int it) {
@@ -4932,7 +4992,8 @@ static int TitleAllowed(int it) {
     if (r->h && (!strcmp(r->h->name, "back") || !strcmp(r->h->name, "keys") ||
                  !strcmp(r->h->name, "rumble_test") ||
                  !strcmp(r->h->name, "hw_test") ||
-                 !strcmp(r->h->name, "shader_page"))) {
+                 !strcmp(r->h->name, "shader_page") ||
+                 !strcmp(r->h->name, "easy_spells"))) {
         return 1;
     }
     if (r->kind == KIND_CATEGORY) {
@@ -5008,7 +5069,8 @@ int PortMenu_TitleConfirm(int row) {
         return TITLE_NOTHING;
     }
     r = &menu_rows[it];
-    if (HAS_VALUE(it)) {
+    if (HAS_VALUE(it) && !(r->h && r->h->activate == ActEasySpells &&
+                           SpellsRows())) {
         ChangeRow(it, 1);
         return TITLE_CHANGED;
     }
@@ -5045,6 +5107,12 @@ int PortMenu_TitleConfirm(int row) {
         exit_armed = NO_ROW;
         msg_timer = 0;
         HwTestOpen(sel);
+    } else if (r->h->activate == ActEasySpells) { // the list alone
+        is_open = 1;
+        keys_only = 1;
+        exit_armed = NO_ROW;
+        msg_timer = 0;
+        page = PAGE_SPELLS;
     } else if (!strcmp(r->h->name, "shader_page")) {
         is_open = 1;
         keys_only = 1;
@@ -5270,6 +5338,56 @@ static void AddPadOf(char* line, u16 mask) {
 static void AddKeyInput(char* line, int code) {
     AddCut(line, code < 0 ? "-" : Psyz_PadsInputName(PSYZ_INPUT_KEY, code),
            10);
+}
+
+// a line of PAGE_SPELLS: "name  [mark]+[mark]" with the marks in one column
+static void SpellsLine(char* line, int col, const u8 mark[2]) {
+    char m[4] = {(char)(mark[0] + 1), '+', (char)(mark[1] + 1), 0};
+    PadTo(line, col);
+    Add(line, m);
+}
+
+static void DrawSpells(void) {
+    char lines[10][LINE_MAX];
+    char cells[SPELL_NAME_CELLS + 2];
+    const int rows = SpellsRows();
+    const int cell = uk ? SERIF_W : CELL_W;
+    int i, col = 0;
+    u8 mark[2];
+
+    for (i = 0; i <= rows + 1; i++) {
+        Clear(lines[i]);
+    }
+    AddW(lines[0], 942, "Easy spells");
+    for (i = 0; i < rows; i++) {
+        char* line = lines[i + 1];
+        if (rows == 2) { // Richter and PSP Maria
+            AddW(line, i ? 529 : 530, i ? "High jump" : "Blade dash");
+        } else {
+            Lang_SjisName(g_SpellDefs[i].name, cells);
+            if (uk) {
+                AddCells(line, cells, "");
+            } else { // the English cells are ASCII - 0x20
+                char* c;
+                for (c = cells; (u8)*c != 0xFF; c++) {
+                    *c += 0x20;
+                }
+                *c = 0;
+                Add(line, cells);
+            }
+        }
+        col = MAX(col, Width(line) + 2 * cell);
+    }
+    for (i = 0; i < rows; i++) {
+        if (rows == 2) {
+            SimpleSpells_HunterMarks(i + 1, mark);
+        } else {
+            SimpleSpells_Marks(i, mark);
+        }
+        SpellsLine(lines[i + 1], col, mark);
+    }
+    AddW(lines[rows + 1], P_BACK, "Back");
+    Box(lines, rows + 2, rows + 1, 0);
 }
 
 static void DrawControls(void) {
@@ -8024,6 +8142,8 @@ void PortMenu_Draw(OT_TYPE* ot) {
         DrawHwTest();
     } else if (page == PAGE_SHADER) {
         DrawShaderPage();
+    } else if (page == PAGE_SPELLS) {
+        DrawSpells();
     } else {
         if (page == PAGE_CHOOSE) {
             DrawChoose();

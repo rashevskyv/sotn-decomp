@@ -61,6 +61,7 @@ Without the optional discs, the game plays without that content.
 | Improvements | **Map look: Living tiles** | The painted map. Needs Data Maker. **Classic** is the original map. |
 | Improvements | **Minimap** | Explored rooms in the corner. |
 | Improvements | **Warp map** | Choose the warp room on a map. |
+| Improvements | **Bestiary: Buy** | Buy the librarian's Enemy list once for 1000 gold; Alucard's Start menu then has a Bestiary page. **From start** is free. **Original** has no page. |
 | Improvements | **Dialogue skip** | Start skips a scene. |
 | Improvements | **Prologue speed** | Hold the action button to speed up the prologue text. |
 | Improvements | **Skip CD rooms** | No CD loading corridors. |

@@ -29,4 +29,10 @@ void SimpleSpells_Cast(void);          // after the stock special moves
 int SimpleSpells_Move(bool dashOk, bool jumpOk);
 bool SimpleSpells_Cancel(void); // after a rewind; true: an item was due
 
+// The short combos, for the Magic page, the settings list and the panels:
+// two button marks (the order of g_ChButtons) under the live button config.
+void SimpleSpells_Marks(SpellIds spell, u8 marks[2]); // Alucard
+// Richter and PSP Maria, move as SimpleSpells_Move. false: no free trigger
+bool SimpleSpells_HunterMarks(int move, u8 marks[2]);
+
 #endif

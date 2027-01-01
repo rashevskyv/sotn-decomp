@@ -138,6 +138,7 @@
     NUMBER(saturn_balance, legacy_balance, -1, 0, 1, BOOL, LEGACY, "Read the C184 balance setting as 0 for PS1 or 1 for Saturn when balance_set is absent.") \
     NUMBER(quick_item, g_QuickEnabled, 1, 0, 1, BOOL, SAVE, "Enable the Pocket item slot on the Equip screen.") \
     NUMBER(easy_spells, g_EasySpells, 1, 0, 2, CLAMP, SAVE, "Cast spells with the Pocket button held and one more button. 0: off. 1: sold spells only after you learn them. 2: all spells from the start.") \
+    CHOICE(bestiary, g_BestiaryMode, 0, DEFAULT, "The bestiary in the Start menu. buy: 1000 gold once at the librarian. start: there from the start. original: the librarian's free list only.", bestiary_names, "buy", "start", "original") \
     CHOICE(equip_sort_hand, g_EquipSortHand, 0, DEFAULT, "Sort the hand equipment list. Manual preserves the saved order.", equip_sort_hand_names, "manual", "type", "name", "attack", "defense") \
     CHOICE(equip_sort_body, g_EquipSortBody, 0, DEFAULT, "Sort the body equipment list. Manual preserves the saved order.", equip_sort_body_names, "manual", "name", "attack", "defense") \
     NUMBER(equip_sort_hand_reverse, g_EquipSortHandRev, 0, 0, 1, BOOL, SAVE, "Reverse the hand list sort: Name from Z, Attack and Defense from the lowest, Type from the last category. R3 on the Equip screen flips it; Select and a new sort reset it.") \

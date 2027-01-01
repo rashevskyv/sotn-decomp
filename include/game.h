@@ -1539,6 +1539,9 @@ s32 Lang_PlateText(const u8* cells);
 void Lang_PlateSprite(Primitive* prim);
 // the atlas cell of a 12x16 font code (Shift-JIS, or an ASCII letter), or -1
 int Lang_SjisCell(int sjis);
+// a Shift-JIS spell name as menu cells, FF end
+#define SPELL_NAME_CELLS 24
+void Lang_SjisName(const char* sjis, char cells[SPELL_NAME_CELLS + 2]);
 // that cell as a 12x16 glyph (the format of func_80106A28), or NULL
 unsigned char* Lang_SerifGlyph(int sjis);
 // the status page's words (src/dra/menu.c): 0..5 ATT DEF STR CON INT LCK in

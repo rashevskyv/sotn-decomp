@@ -4,6 +4,7 @@
 #include "menu.h"
 #include "servant.h" // for InitializeMode enum
 #ifdef PLATFORM_PSYZ
+#include "../pc/bestiary.h"
 #include "../pc/pc.h"
 #include "../pc/equip_sort.h"
 #include "../pc/ini_keys.h"
@@ -81,7 +82,14 @@ static u32 s_MenuOpenT; // g_Timer when the pause menu opened: marquee frame 0
 // starts from its beginning when the cursor comes to it and slides after 1 s,
 // not the 4 s of Wide_MarqueeOff (owner, C106). site: one per list drawn at
 // once, key: the item (id or name) under the cursor there.
-enum { MQ_EQUIP_ROW, MQ_EQUIP_LIST, MQ_RELIC, MQ_POCKET, MQ_SITES };
+enum {
+    MQ_EQUIP_ROW,
+    MQ_EQUIP_LIST,
+    MQ_RELIC,
+    MQ_POCKET,
+    MQ_BESTIARY,
+    MQ_SITES,
+};
 #define MQ_CURSOR_SKIP 180 // 240 - 60 frames of the 4 s start
 static u32 CursorMarqueeT(s32 site, intptr_t key, bool cursor) {
     static intptr_t keys[MQ_SITES];
@@ -758,6 +766,12 @@ void MenuDrawImg(MenuContext* ctx, s32 x, s32 y, s32 w, u32 h, s32 u, s32 v,
     SPRT* sp;
     OT_TYPE* ot;
 
+#ifdef PLATFORM_PSYZ
+    // a full page over a closing one: drop the rest rather than overrun
+    if (g_GpuUsage.sp >= MAX_SPRT_COUNT) {
+        return;
+    }
+#endif
     ot = g_CurrentBuffer->ot;
     sp = &g_CurrentBuffer->sprite[g_GpuUsage.sp];
 #if IS_VER_INTL
@@ -1279,6 +1293,36 @@ static void MenuDrawPanel(s32 dlg, s32 x, s32 y, s32 w, s32 h) {
 #endif
 
 // Draw main menu cursor
+#ifdef PLATFORM_PSYZ
+// The Start menu of the port: Equip, Spells, Relics, Familiars, Bestiary (once
+// owned, bestiary.h), System. A row's action is the stock cursor number (3
+// System, 4 Familiars), 5 the bestiary. Six rows are 12 px apart, five 14.
+static s32 MainCount(void) { return Bestiary_Owned() ? 6 : 5; }
+static s32 MainPitch(void) { return Bestiary_Owned() ? 12 : 14; }
+static s32 MainAction(s32 row) {
+    static const u8 action[] = {0, 1, 2, 4, 5, 3};
+    return action[row + (row >= 4 && MainCount() == 5)];
+}
+// the setting can change under the open menu (L3+R3): the cursor stays on its
+// row's action, not on its row number (only System moves)
+static void MainClamp(void) {
+    static s32 count;
+    const s32 n = MainCount();
+
+    if (n != count) {
+        if (n == 6 && g_MenuNavigation.cursorMain == 4) {
+            g_MenuNavigation.cursorMain = 5;
+        } else if (n == 5 && g_MenuNavigation.cursorMain == 5) {
+            g_MenuNavigation.cursorMain = 4;
+        }
+        count = n;
+    }
+    if (g_MenuNavigation.cursorMain >= n) {
+        g_MenuNavigation.cursorMain = n - 1;
+    }
+}
+#endif
+
 void func_800F6568(MenuContext* ctx) {
     s32 height;
     s32 r;
@@ -1290,14 +1334,16 @@ void func_800F6568(MenuContext* ctx) {
         r = 0x5F - (g_Timer & 0x1F);
     }
 #ifdef PLATFORM_PSYZ
-    // the bar 2 px inside the list box, rows of 14 from y + 3, and a yellow
-    // triangle at its left (the status page, MenuDrawStatusPage)
+    // the bar 2 px inside the list box, rows of MainPitch from y + 3, and a
+    // yellow triangle at its left (the status page, MenuDrawStatusPage)
     // (in one OT slot the prim added last is drawn first: the triangle first)
-    height = ctx->cursorY + 3 + g_MenuNavigation.cursorMain * 14;
+    MainClamp();
+    height = ctx->cursorY + 3 + g_MenuNavigation.cursorMain * MainPitch();
     MenuDrawQuad(ctx, ctx->cursorX + 4, height + 3, ctx->cursorX + 9,
                  height + 7, ctx->cursorX + 4, height + 12, ctx->cursorX + 9,
                  height + 7, 0xFAD85A, 0xFAD85A);
-    MenuDrawRect(ctx, ctx->cursorX + 2, height, ctx->cursorW - 4, 14, r, 0, 0);
+    MenuDrawRect(ctx, ctx->cursorX + 2, height, ctx->cursorW - 4, MainPitch(), r,
+                 0, 0);
 #else
     MenuDrawRect(ctx, ctx->cursorX,
                  ctx->cursorY + (g_MenuNavigation.cursorMain * height),
@@ -1463,6 +1509,18 @@ static s32 MenuDrawButton(MenuContext* ctx, s32 b, s32 x, s32 y) {
     D_8013784C = grey;
 #endif
     return Buttons_Width(b) + 1;
+}
+#endif
+
+#ifdef PLATFORM_PSYZ
+// port: button b in the stock letters ("L2" is two cells); returns the width
+static s32 MenuDrawStockButton(MenuContext* ctx, s32 b, s32 x, s32 y) {
+    MenuDrawChar(g_ChButtons[b], x, y, ctx);
+    if (b < 4) {
+        return 8;
+    }
+    MenuDrawChar(g_ChButtons2[b - 4], x + 8, y, ctx);
+    return 16;
 }
 #endif
 
@@ -1942,6 +2000,26 @@ const char* PortWord(int i) {
     return cells[i];
 }
 
+// a word of the bestiary: the port's word id under uk and es, else en as cells
+static const char* BestWord(int id, const char* en) {
+    static char bufs[4][48];
+    static int k;
+    const char* word = id ? Lang_Port(id) : NULL;
+    char* cells;
+    s32 i;
+
+    if (word) {
+        return word;
+    }
+    cells = bufs[k++ & 3];
+    for (i = 0; en[i] && i < 46; i++) {
+        cells[i] = CH(en[i]);
+    }
+    cells[i] = 0xFF;
+    cells[i + 1] = 0;
+    return cells;
+}
+
 // A g_MenuStr word of the status page in sentence case (Level, Gold, Poison).
 // uk: PORT 100 + row, which sotn_lang.py makes from the pack; en: the stock
 // cells once, the first letter A..Z and the rest a..z.
@@ -2161,7 +2239,11 @@ static void MenuDrawStatusPage(MenuContext* ctx) {
     MenuDrawInt(NUM_AVAIL_RELICS, MENU_X(360, 338), y, ctx);
 
     // the line of the selected main list item
-    const char* description = PortWord(7 + g_MenuNavigation.cursorMain % 5);
+    const s32 action = MainAction(g_MenuNavigation.cursorMain);
+    const char* description =
+        action == 5 ? BestWord(P_BESTIARY_DESC,
+                               "Monsters and their weaknesses.")
+                    : PortWord(7 + action);
     if (s_CompactPause && MenuStrWidth(description) > 208) {
         char first[28];
         const s32 lineCells = sizeof(first) - 2;
@@ -2387,33 +2469,10 @@ static int SpellScroll(void) {
     return top > 0 ? top : 0;
 }
 
-// port: a Shift-JIS spell name in the menu cells. The parse is the one of the
-// shop text: a letter or a space is one byte, any other code two bytes, the
-// stock 0x8168 pair is one mark.
-#define SPELL_NAME_CELLS 24
+// port: a Shift-JIS spell name in the menu cells
 static void MenuDrawSjisName(const char* sjis, s32 x, s32 y, MenuContext* ctx) {
     char cells[SPELL_NAME_CELLS + 2];
-    s32 n = 0;
-    s32 c;
-    s32 ch;
-
-    while ((u8)*sjis >= 8 && n < SPELL_NAME_CELLS) {
-        ch = (u8)*sjis++;
-        if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
-              ch == ' ')) {
-            if (!sjis[0]) {
-                break;
-            }
-            ch = ch << 8 | (u8)*sjis++;
-            if (ch == 0x8168 && sjis[0] && sjis[1]) {
-                sjis += 2;
-            }
-        }
-        c = Lang_SjisCell(ch);
-        cells[n++] = (c > 0 && c < 0xFF) ? c : 0; // no cell: a blank cell
-    }
-    cells[n++] = 0xFF;
-    cells[n] = 0;
+    Lang_SjisName(sjis, cells);
     MenuDrawStr(cells, x, y, ctx);
 }
 
@@ -2501,6 +2560,17 @@ static void DrawSpellMoves(MenuContext* ctx, s32 comboX) {
 #define MenuSpellCount() D_801375DC
 #endif
 
+#ifdef PLATFORM_PSYZ
+// port: the left edge of a short combo; it ends before the MP number
+static s32 ShortComboX(const u8 mark[2]) {
+    if (LANG_MENU_FONT_ON()) {
+        return MENU_X(334, 329) - 8 - Buttons_Width(mark[0]) -
+               Buttons_Width(mark[1]);
+    }
+    return MENU_X(326, 321) - (mark[0] < 4 ? 8 : 16) - (mark[1] < 4 ? 8 : 16);
+}
+#endif
+
 void MenuSpellsDraw(MenuContext* ctx) {
     s32 buttonCFG;
     s32 spell;
@@ -2513,7 +2583,14 @@ void MenuSpellsDraw(MenuContext* ctx) {
     // port: the combo column starts after the longest name (en Dark
     // Metamorphosis, uk Темна метаморфоза end near x 188); MP moves with it
     s32 startXCoord = STPOS(176, 200);
-#ifndef PLATFORM_PSYZ
+#ifdef PLATFORM_PSYZ
+    // port: with easy spells the short combo takes the place of "MP"; the
+    // column starts right after the longest name (es, 19 cells)
+    bool shortCombo = g_EasySpells != EASY_SPELLS_OFF;
+    if (shortCombo) {
+        startXCoord = 192;
+    }
+#else
     MenuDrawStr(g_MenuStr[98], 104, 40, ctx);
 #endif
 #elif TARGET == TARGET_PSP
@@ -2532,6 +2609,16 @@ void MenuSpellsDraw(MenuContext* ctx) {
             continue;
         }
         spell ^= 0x80;
+#ifdef PLATFORM_PSYZ
+        // both attacks on shoulder buttons can make the full combo reach the
+        // short one; then it names the first attack button alone
+        u8 mark[2];
+        s32 shortX = 0x7FFF;
+        if (shortCombo) {
+            SimpleSpells_Marks(spell, mark);
+            shortX = ShortComboX(mark);
+        }
+#endif
         comboPointer = g_SpellDefs[spell].combo;
         charNum = 0;
 #ifdef PLATFORM_PSYZ
@@ -2576,8 +2663,12 @@ void MenuSpellsDraw(MenuContext* ctx) {
                 MenuDrawButton(ctx, g_Settings.buttonConfig[2], x, yCoord);
             } else {
                 x += MenuDrawButton(ctx, g_Settings.buttonConfig[0], x, yCoord);
-                MenuDrawChar(CH('/'), x - 1, yCoord, ctx);
-                MenuDrawButton(ctx, g_Settings.buttonConfig[1], x + 7, yCoord);
+                if (x + 7 + Buttons_Width(g_Settings.buttonConfig[1]) <
+                    shortX) {
+                    MenuDrawChar(CH('/'), x - 1, yCoord, ctx);
+                    MenuDrawButton(
+                        ctx, g_Settings.buttonConfig[1], x + 7, yCoord);
+                }
             }
         } else
 #endif
@@ -2596,27 +2687,34 @@ void MenuSpellsDraw(MenuContext* ctx) {
                 MenuDrawChar(g_ChButtons2[buttonCFG - 4],
                              startXCoord + (charNum * 8), yCoord, ctx);
             }
-            // This writes the word "or", because spells say '{Square} or
-            // {Circle}'
-            // (port: a '/' in place of the word)
-            charNum++;
-            MenuDrawChar(
-                STPOS(CH('o'), CH('/')), startXCoord + (charNum * 8), yCoord, ctx);
-#ifndef PLATFORM_PSYZ
-            charNum++;
-            MenuDrawChar(CH('r'), startXCoord + (charNum * 8), yCoord, ctx);
+#ifdef PLATFORM_PSYZ
+            if (startXCoord + (charNum + 2) * 8 +
+                    (g_Settings.buttonConfig[1] < 4 ? 8 : 16) <
+                shortX)
 #endif
-            buttonCFG = g_Settings.buttonConfig[1];
-            charNum++;
-            if (buttonCFG < 4) {
-                MenuDrawChar(g_ChButtons[buttonCFG],
-                             startXCoord + (charNum * 8), yCoord, ctx);
-            } else {
-                MenuDrawChar(g_ChButtons[buttonCFG],
-                             startXCoord + (charNum * 8), yCoord, ctx);
+            {
+                // This writes the word "or", because spells say '{Square} or
+                // {Circle}'
+                // (port: a '/' in place of the word)
                 charNum++;
-                MenuDrawChar(g_ChButtons2[buttonCFG - 4],
+                MenuDrawChar(STPOS(CH('o'), CH('/')),
                              startXCoord + (charNum * 8), yCoord, ctx);
+#ifndef PLATFORM_PSYZ
+                charNum++;
+                MenuDrawChar(CH('r'), startXCoord + (charNum * 8), yCoord, ctx);
+#endif
+                buttonCFG = g_Settings.buttonConfig[1];
+                charNum++;
+                if (buttonCFG < 4) {
+                    MenuDrawChar(g_ChButtons[buttonCFG],
+                                 startXCoord + (charNum * 8), yCoord, ctx);
+                } else {
+                    MenuDrawChar(g_ChButtons[buttonCFG],
+                                 startXCoord + (charNum * 8), yCoord, ctx);
+                    charNum++;
+                    MenuDrawChar(g_ChButtons2[buttonCFG - 4],
+                                 startXCoord + (charNum * 8), yCoord, ctx);
+                }
             }
         } else {
             MenuDrawChar(CH('?'), startXCoord, yCoord, ctx);
@@ -2628,7 +2726,24 @@ void MenuSpellsDraw(MenuContext* ctx) {
             MenuDrawChar(
                 CH('?'), startXCoord + 24 + (charNum * 8), yCoord, ctx);
         }
-        MenuDrawStr(g_MenuStr[13], STPOS(292, MENU_X(320, 310)), yCoord, ctx);
+#ifdef PLATFORM_PSYZ
+        if (shortCombo) { // ends before the MP number
+            s32 x = shortX;
+            if (LANG_MENU_FONT_ON()) {
+                x += MenuDrawButton(ctx, mark[0], x, yCoord);
+                MenuDrawChar(CH('+'), x - 1, yCoord, ctx);
+                MenuDrawButton(ctx, mark[1], x + 7, yCoord);
+            } else { // en: the stock letters
+                x += MenuDrawStockButton(ctx, mark[0], x, yCoord);
+                MenuDrawChar(CH('+'), x, yCoord, ctx);
+                MenuDrawStockButton(ctx, mark[1], x + 8, yCoord);
+            }
+        } else
+#endif
+        {
+            MenuDrawStr(
+                g_MenuStr[13], STPOS(292, MENU_X(320, 310)), yCoord, ctx);
+        }
         MenuDrawInt(g_SpellDefs[spell].mpUsage, STPOS(316, MENU_X(344, 339)),
                     yCoord, ctx);
     }
@@ -3024,15 +3139,31 @@ void func_800F8754(MenuContext* ctx, s32 x, s32 y) {
 }
 #elif REGION != REGION_JP
 #ifdef PLATFORM_PSYZ
-// The status page: the list box (7,146)-(96,222) with rows of 14 from its
-// cell top 151 (the cursor bar from y + 3, func_800F6568); the labels (up to
-// 9 cells) start 12 in, after the cursor triangle
-#define MAIN_X(en) 12
-#define MAIN_Y(row) (8 + (row) * 14)
+// The status page: the list box (7,146)-(96,222), its rows from y + 3 (the
+// cursor bar, func_800F6568); the labels (up to 9 cells) start 12 in, after
+// the cursor triangle
 #else
 #define MAIN_X(en) (en)
 #define MAIN_Y(row) (4 + (row) * 16)
 #endif
+#ifdef PLATFORM_PSYZ
+void func_800F8754(MenuContext* ctx, s32 x, s32 y) {
+    // the g_MenuStr row of each action
+    static const u8 label[] = {92, 93, 94, 95, 96};
+    s32 row, action, ry;
+
+    for (row = 0; row < MainCount(); row++) {
+        action = MainAction(row);
+        ry = y + (Bestiary_Owned() ? 6 + row * 12 : 8 + row * 14);
+        D_8013784C = (action == 1 && MenuSpellCount() == 0) ||
+                     (action == 4 && D_801375E0[NUM_FAMILIARS] == 0);
+        MenuDrawStr(action == 5 ? BestWord(P_BESTIARY, "Bestiary")
+                                : g_MenuStr[label[action]],
+                    x + 12, ry, ctx);
+    }
+    D_8013784C = 0;
+}
+#else
 void func_800F8754(MenuContext* ctx, s32 x, s32 y) {
     if (MenuSpellCount() == 0) {
         D_8013784C = 1;
@@ -3051,6 +3182,7 @@ void func_800F8754(MenuContext* ctx, s32 x, s32 y) {
     MenuDrawStr(g_MenuStr[94], x + MAIN_X(14), y + MAIN_Y(2), ctx);
     MenuDrawStr(g_MenuStr[95], x + MAIN_X(14), y + MAIN_Y(3), ctx);
 }
+#endif
 #elif TARGET == TARGET_PSP
 void func_800F8754(MenuContext* ctx, s32 x, s32 y) {
     D_8013784C = 0;
@@ -3451,6 +3583,303 @@ static void DrawEquippedName(
 }
 #endif
 
+#ifdef PLATFORM_PSYZ
+// ---- the bestiary page -----------------------------------------------------
+// In the familiars' window, 360 wide (312 in the 4:3 crop): the known monsters at the left, the
+// picture and the numbers of the one under the cursor, and under them its
+// elements and drops. The data: src/pc/bestiary.c.
+#define BEST_X 12
+#define BEST_W 360
+#define BEST_ROWS 10
+#define BEST_PITCH 11
+static bool s_BestPage; // the window shows the bestiary (also while it closes)
+static int s_BestKnown[KILL_ENTRIES];
+static s32 s_BestN, s_BestSel, s_BestTop;
+static s32 s_BestPic; // the entry whose picture is in VRAM, -1: none
+
+// The picture's VRAM belongs to the stage (relic and Saturn area banners,
+// uploaded once): kept while the menu is open, put back when it closes
+static u16 s_BestVram[96 * 112];
+static bool s_BestVramKept;
+
+static void BestiaryVram(bool keep) {
+    RECT rect = {32, 256, 96, 112};
+
+    if (keep == s_BestVramKept) {
+        return;
+    }
+    if (keep) {
+        StoreImage(&rect, (u_long*)s_BestVram);
+    } else {
+        LoadImage(&rect, (u_long*)s_BestVram);
+        s_BestPic = -1;
+    }
+    DrawSync(0);
+    s_BestVramKept = keep;
+}
+
+static void FamiliarWindow(s32 x, s32 w) {
+    MenuContext* c = &g_Menus[MENU_DG_FAMILIARS];
+    c->cursorX = c->unk1.x = x;
+    c->cursorW = c->unk1.w = w;
+}
+
+// MONSTER.BIN's record, 96x112 in VRAM (32, 256); tried again while the
+// loader is busy
+static void BestiaryPicture(void) {
+    s32 entry = s_BestN ? s_BestKnown[s_BestSel] : -1;
+
+    if (entry >= 0 && entry != s_BestPic &&
+        LoadMonsterLibrarianPreview(entry)) {
+        s_BestPic = entry;
+    }
+}
+
+static void BestiarySelect(s32 sel) {
+    s_BestSel = (sel + s_BestN) % s_BestN;
+    if (s_BestSel < s_BestTop) {
+        s_BestTop = s_BestSel;
+    }
+    if (s_BestSel >= s_BestTop + BEST_ROWS) {
+        s_BestTop = s_BestSel - BEST_ROWS + 1;
+    }
+}
+
+static void BestiaryOpen(void) {
+    s32 i, first = Bestiary_First();
+
+    s_BestPage = true;
+    s_BestPic = -1;
+    s_BestN = Bestiary_Known(s_BestKnown);
+    s_BestSel = s_BestTop = 0;
+    for (i = 0; i < s_BestN; i++) {
+        if (s_BestKnown[i] == first) {
+            BestiarySelect(i);
+        }
+    }
+    FamiliarWindow(MENU_X(BEST_X, 36), MENU_X(BEST_W, 312));
+    BestiaryVram(true);
+    BestiaryPicture();
+}
+
+// up and down in the list; left and right step to the next known monster too
+static void BestiaryInput(void) {
+    s32 d = 0;
+
+    if (g_pads[0].repeat & (PAD_UP | PAD_LEFT)) {
+        d = -1;
+    } else if (g_pads[0].repeat & (PAD_DOWN | PAD_RIGHT)) {
+        d = 1;
+    }
+    if (d && s_BestN > 1) {
+        BestiarySelect(s_BestSel + d);
+        PlaySfx(SFX_UI_MOVE);
+    }
+    BestiaryPicture();
+}
+
+// the cells a number takes left of its last one
+static s32 BestiaryDigitsW(u32 v) {
+    s32 w = 0;
+
+    while (v >= 10) {
+        v /= 10;
+        w += 8;
+    }
+    return w;
+}
+
+// a stat: the number right-aligned on last (v < 0: the librarian's question
+// marks), the label in what the number leaves
+static void BestiaryStat(const char* label, s32 v, const char* unknown, s32 x,
+                         s32 last, s32 y, MenuContext* ctx) {
+    s32 left;
+
+    if (v < 0) {
+        const char* s = BestWord(0, unknown);
+        left = last + 8 - MenuStrWidth(s);
+        MenuDrawStr(s, left, y, ctx);
+    } else {
+        left = last - BestiaryDigitsW(v);
+        MenuDrawInt(v, last, y, ctx);
+    }
+    Marquee_Str(label, x, y, left - x, ctx, g_Timer - s_MenuOpenT);
+}
+
+// the elements of mask, "Fire, Ice"; "None" for none
+static const char* BestiaryElements(u16 mask) {
+    static const u16 bit[] = {ELEMENT_HOLY,  ELEMENT_DARK,  ELEMENT_FIRE,
+                              ELEMENT_THUNDER, ELEMENT_ICE, ELEMENT_WATER,
+                              ELEMENT_STONE, ELEMENT_POISON, ELEMENT_CURSE,
+                              ELEMENT_CUT,   ELEMENT_HIT};
+    static const char* const en[] = {"Holy",  "Dark",   "Fire",  "Thunder",
+                                     "Ice",   "Water",  "Stone", "Poison",
+                                     "Curse", "Cut",    "Hit"};
+    static char cells[160];
+    const char* w;
+    s32 i, n = 0;
+
+    for (i = 0; i < LEN(bit); i++) {
+        if (!(mask & bit[i])) {
+            continue;
+        }
+        if (n) {
+            cells[n++] = CH(',');
+            cells[n++] = CH(' ');
+        }
+        for (w = BestWord(88 + i, en[i]); (u8)*w != 0xFF && n < 156; w++) {
+            cells[n++] = *w;
+        }
+    }
+    if (!n) {
+        return BestWord(87, "None");
+    }
+    cells[n] = 0xFF;
+    cells[n + 1] = 0;
+    return cells;
+}
+
+static void BestiaryDrawDrop(const BestiaryDrop* drop, s32 slot, s32 x, s32 y,
+                             s32 w, MenuContext* ctx) {
+    const char* name = Bestiary_DropName(drop);
+
+    if (drop->hidden) {
+        MenuDrawStr(BestWord(0, "????????"), x + 20, y, ctx);
+        return;
+    }
+    if (!name) {
+        return;
+    }
+    if (drop->hand >= 0) {
+        LoadEquipIcon(g_EquipDefs[drop->hand].icon,
+                      g_EquipDefs[drop->hand].iconPalette, slot);
+        func_800F892C(slot, x, y - 4, ctx);
+    } else if (drop->accessory >= 0) {
+        LoadEquipIcon(g_AccessoryDefs[drop->accessory].icon,
+                      g_AccessoryDefs[drop->accessory].iconPalette, slot);
+        func_800F892C(slot, x, y - 4, ctx);
+    }
+    Marquee_Str(name, x + 20, y, w, ctx, g_Timer - s_MenuOpenT);
+}
+
+// a 1 px box inside the window (MenuDrawFrame's lines lie under it)
+static void BestiaryBox(MenuContext* ctx, s32 x, s32 y, s32 w, s32 h) {
+    MenuDrawRect(ctx, x, y, w, 1, 0x90, 0x90, 0x90);
+    MenuDrawRect(ctx, x, y + h - 1, w, 1, 0x90, 0x90, 0x90);
+    MenuDrawRect(ctx, x, y, 1, h, 0x90, 0x90, 0x90);
+    MenuDrawRect(ctx, x + w - 1, y, 1, h, 0x90, 0x90, 0x90);
+}
+
+static void BestiaryDraw(MenuContext* ctx) {
+    const s32 x = ctx->cursorX, w = ctx->cursorW;
+    const bool narrow = w < BEST_W;
+    const s32 right = x + w - 15;         // the last digit's cell
+    const s32 lw = narrow ? 120 : 160;    // the list box
+    const s32 px = x + (narrow ? 126 : 168); // the picture
+    const s32 sx = px + 97;                  // the stat labels
+    s32 i, y, sel, r;
+    BestiaryInfo info, row;
+
+    MenuDrawStr(BestWord(P_BESTIARY, "Bestiary"), x + 12, 28, ctx);
+    if (!s_BestN) {
+        MenuDrawStr(BestWord(P_BESTIARY_NONE, "No monsters yet."), x + 12, 44,
+                    ctx);
+        return;
+    }
+    sel = s_BestKnown[s_BestSel];
+    for (i = 0; i < BEST_ROWS && s_BestTop + i < s_BestN; i++) {
+        if (!Bestiary_Info(s_BestKnown[s_BestTop + i], &row)) {
+            continue;
+        }
+        y = 43 + i * BEST_PITCH;
+        if (row.name) {
+            Marquee_Str(
+                row.name, x + 10, y, lw - 20 - BestiaryDigitsW(row.kills), ctx,
+                CursorMarqueeT(MQ_BESTIARY, row.entry, row.entry == sel));
+        }
+        MenuDrawInt(row.kills, x + lw - 8, y, ctx);
+        if (row.entry == sel) {
+            r = g_Timer & 0x20 ? 0x40 + (g_Timer & 0x1F)
+                               : 0x5F - (g_Timer & 0x1F);
+            MenuDrawRect(ctx, x + 8, y - 2, lw - 4, BEST_PITCH, r, 0, 0);
+        }
+    }
+    if (!Bestiary_Info(sel, &info)) {
+        return;
+    }
+    // the mock's three boxes: the list, the picture and numbers, the rest
+    BestiaryBox(ctx, x + 6, 40, lw, 115);
+    BestiaryBox(ctx, x + lw + 5, 40, w - lw - 11, 115);
+    BestiaryBox(ctx, x + 6, 154, w - 12, 69);
+    if (info.name) {
+        Marquee_Str(info.name, px + 2, 28, w - (px - x) - 10, ctx, g_Timer - s_MenuOpenT);
+    }
+    if (s_BestPic == sel) { // 15-bit, 0 is transparent
+        MenuDrawImg(ctx, px, 42, 96, 112, 32, 0, 0x196, 0x110, 1, 0x80);
+    }
+    // the numbers beside the picture
+    y = 46;
+    BestiaryStat(BestWord(P_BESTIARY_KILLED, "Killed"), info.kills, "", sx,
+                 right, y, ctx);
+    y += 16;
+    BestiaryStat(BestWord(76, "LV"), info.level, "??", sx, right, y, ctx);
+    y += 16;
+    BestiaryStat(BestWord(77, "HP"), info.hp, "????", sx, right, y, ctx);
+    y += 16;
+    BestiaryStat(PortWord(0), info.attack, "", sx, right, y, ctx);
+    y += 16;
+    BestiaryStat(PortWord(1), info.defense, "", sx, right, y, ctx);
+    y += 16;
+    BestiaryStat(BestWord(79, "Exp"), info.exp, "", sx, right, y, ctx);
+
+    // the elements: weak and strong always, immune and absorb when any (both:
+    // one row, so that the drops' 16 px icons fit under three rows)
+    {
+        const u16 mask[] = {info.weak, info.strong, info.immune, info.absorb};
+        static const char* const en[] = {"Weak VS.", "Strong VS.", "Immune",
+                                         "Absorb"};
+        static const u8 word[] = {85, 83, 84, 86};
+        const bool pair = info.immune && info.absorb;
+        const s32 half = (w - 20) / 2;
+
+        y = 157;
+        for (i = 0; i < 4; i++) {
+            const bool shared = i >= 2 && pair;
+            const s32 lx = x + 12 + (shared ? (i - 2) * half : 0);
+            const char* label;
+            s32 vx;
+
+            if (i >= 2 && !mask[i]) {
+                continue;
+            }
+            label = BestWord(word[i], en[i]);
+            vx = shared ? lx + MenuStrWidth(label) + 6 : x + 108;
+            MenuDrawStr(label, lx, y, ctx);
+            Marquee_Str(BestiaryElements(mask[i]), vx, y,
+                        shared ? lx + half - 4 - vx : w - 118, ctx,
+                        g_Timer - s_MenuOpenT);
+            if (!shared || i == 3) {
+                y += BEST_PITCH;
+            }
+        }
+    }
+    y += 3;
+    if (!info.drop[0].code && !info.drop[1].code) {
+        MenuDrawStr(BestWord(99, "No drops"), x + 12, y, ctx);
+        return;
+    }
+    for (i = 0; i < 2; i++) { // the common drop and the rare one
+        if (!info.drop[i].code) {
+            continue;
+        }
+        MenuDrawStr(BestWord(P_BESTIARY_COMMON + i, i ? "Rare" : "Common"),
+                    x + 12, y, ctx);
+        BestiaryDrawDrop(&info.drop[i], 0x10 + i, x + 108, y, w - 138, ctx);
+        y += 16;
+    }
+}
+#endif
+
 void MenuDraw(void) {
     u8 padding[32];
     s32 x, y;
@@ -3723,6 +4152,12 @@ void MenuDraw(void) {
             MenuEquipSortDraw(menu);
             break;
         case MENU_DG_FAMILIARS:
+#ifdef PLATFORM_PSYZ
+            if (s_BestPage) { // the bestiary shares the window
+                BestiaryDraw(menu);
+                break;
+            }
+#endif
             MenuFamiliarsDraw(menu);
             break;
 #if TARGET == TARGET_PSP
@@ -5532,6 +5967,9 @@ void MenuHandle(void) {
                 g_QuickEnabled && g_Menus[MENU_DG_EQUIP_OVERVIEW].unk1C != 2);
             RelicInfoBar(g_RelicPage);
             ButtonWinPlace();
+            if (s_BestPage) {
+                FamiliarWindow(MENU_X(BEST_X, 36), MENU_X(BEST_W, 312));
+            }
         }
     }
 #endif
@@ -5554,6 +5992,7 @@ block_4:
         func_psp_090EAFA8();
 #endif
 #ifdef PLATFORM_PSYZ
+        s_BestVramKept = false; // a menu that never closed: nothing to put back
         // C224: the music goes on in the menu; a voice line still pauses
         s_MenuPausedXa = RoomMusic_XaIsOneShot();
         if (s_MenuPausedXa)
@@ -5665,6 +6104,9 @@ block_4:
         if (func_801025F4()) {
             LANG_MENU_FONT(0);
             RELIC_TOGGLE(0);
+#ifdef PLATFORM_PSYZ
+            BestiaryVram(false);
+#endif
             SetFadeWidth(DISP_STAGE_W);
             SetStageDisplayBuffer();
             func_800FAC48();
@@ -5815,9 +6257,19 @@ block_4:
             g_MenuStep = MENU_STEP_EXIT_BEGIN;
             goto block_4;
         }
+#ifdef PLATFORM_PSYZ
+        MainClamp();
+        MenuHandleCursorInput(&g_MenuNavigation.cursorMain, MainCount(), 0);
+        if (g_pads[0].tapped & PAD_MENU_CONFIRM) {
+            switch (MainAction(g_MenuNavigation.cursorMain)) {
+            case 5:
+                g_MenuStep = MENU_STEP_BESTIARY_INIT;
+                break;
+#else
         MenuHandleCursorInput(&g_MenuNavigation.cursorMain, 5, 0);
         if (g_pads[0].tapped & PAD_MENU_CONFIRM) {
             switch (g_MenuNavigation.cursorMain) {
+#endif
             case 0:
 #ifdef PLATFORM_PSYZ
                 EquipWide(g_QuickEnabled);
@@ -5916,9 +6368,33 @@ block_4:
         }
         break;
 #endif
+#ifdef PLATFORM_PSYZ
+    case MENU_STEP_BESTIARY_INIT:
+        func_800EAEA4();
+        BestiaryOpen();
+        MenuShow(MENU_DG_FAMILIARS);
+        g_MenuStep++;
+        break;
+    case MENU_STEP_BESTIARY:
+        if (g_pads[0].tapped & (PAD_MENU_CONFIRM | PAD_MENU_BACK)) {
+            MenuShow(MENU_DG_MAIN);
+            MenuShow(MENU_DG_BG);
+            func_800EAEA4();
+            MenuHide(MENU_DG_FAMILIARS);
+            g_MenuStep = MENU_STEP_OPENED;
+            break;
+        }
+        BestiaryInput();
+        break;
+#endif
     case MENU_STEP_FAMILIAR_INIT:
         func_800EA5E4(0x21);
         func_800EAEA4();
+#ifdef PLATFORM_PSYZ
+        s_BestPage = false;
+        FamiliarWindow(MENU_INIT[MENU_DG_FAMILIARS].cursorX,
+                       MENU_INIT[MENU_DG_FAMILIARS].cursorW);
+#endif
         MenuShow(MENU_DG_FAMILIARS);
         g_MenuStep++;
         break;
