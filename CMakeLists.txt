@@ -3290,6 +3290,10 @@ if(NINTENDO_SWITCH)
         -Wl,--wrap=SDL_Init -Wl,--wrap=SDL_GL_CreateContext
         -Wl,--wrap=SDL_InitSubSystem)
 endif()
+if(NINTENDO_SWITCH2)
+    # switch_nx.c: the GL driver must not use ZCULL (error at the exit)
+    target_link_options(${PROJECT_NAME} PRIVATE -Wl,--wrap=nvIoctl)
+endif()
 
 add_library(sotn_vorbis STATIC src/pc/stb_vorbis.c)
 target_compile_definitions(sotn_vorbis PRIVATE STB_VORBIS_NO_PUSHDATA_API)

@@ -16,6 +16,21 @@ void Editor_Suspend(const char* reason);
 void PortIni_Flush(void); // ini_keys.c
 void SwitchLog_Sync(void); // switch_log.c
 
+#ifdef __SWITCH2__
+// Every ioctl of the GL driver comes here (--wrap=nvIoctl). The refused query
+// is the size of the ZCULL context buffer: without it OunceVK leaves ZCULL
+// off, which a 2D game does not need. With ZCULL on (OunceVK 20261123.1) an
+// exit can end with a GPU error inside eglTerminate; the system then closes
+// the process and shows an error. github.com/ouncebrew/ouncevk/issues/7
+Result __real_nvIoctl(u32 fd, u32 request, void* argp);
+__attribute__((used)) Result __wrap_nvIoctl(u32 fd, u32 request, void* argp) {
+    if (request == 0x80044701) {
+        return MAKERESULT(Module_Libnx, LibnxError_NotFound);
+    }
+    return __real_nvIoctl(fd, request, argp);
+}
+#endif
+
 static AppletHookCookie lifecycleHook;
 static bool audioResumeEnabled, audioResumePending;
 
