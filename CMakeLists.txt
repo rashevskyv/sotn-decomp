@@ -548,6 +548,7 @@ set(SOURCE_FILES_PC
     src/saturn_assets/saturn_assets.c
     src/pc/quick_item.c
     src/pc/kill_stats.c
+    src/pc/bestiary.c
     src/pc/simple_spells.c
     src/pc/wide.c
     src/pc/wide_decide.c

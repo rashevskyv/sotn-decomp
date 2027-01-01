@@ -7,10 +7,12 @@
 
 u32 g_KillStats[KILL_ENTRIES];
 s32 g_KillLast;
+u32 g_BestiaryBought;
 
 void KillStats_Reset(void) {
     memset(g_KillStats, 0, sizeof(g_KillStats));
     g_KillLast = 0;
+    g_BestiaryBought = 0;
 }
 
 int KillStats_Entry(int enemyId) {

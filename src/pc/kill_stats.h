@@ -10,6 +10,8 @@
 // saved after SaveData (saturn_items.c), rolled back by rewind.c
 extern u32 g_KillStats[KILL_ENTRIES];
 extern s32 g_KillLast; // entry + 1 of the last monster killed, 0: none; saved too
+// the librarian's one-time purchase (bestiary.h), kept with the counts
+extern u32 g_BestiaryBought;
 
 void KillStats_Reset(void);
 // collision.h: an entity lost its last HP. Not the rule of g_Status.killCount:

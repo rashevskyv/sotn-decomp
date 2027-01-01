@@ -28,6 +28,8 @@ typedef struct {
     // kill_stats.c. Zeros in the saves made before it
     u32 kills[KILL_ENTRIES];
     s32 killLast;
+    // bestiary.h: bought. Zero in the saves made before it
+    u32 bestiaryBought;
 } SaturnSave;
 
 STATIC_ASSERT(sizeof(PlayerStatusPs1) == 0x334, "the PS1 PlayerStatus");
@@ -82,6 +84,7 @@ void Status_ToPs1(PlayerStatusPs1* dst, const PlayerStatus* src, void* ext) {
         memcpy(sat->playthrough, g_Playthrough, sizeof(sat->playthrough));
         memcpy(sat->kills, g_KillStats, sizeof(sat->kills));
         sat->killLast = g_KillLast;
+        sat->bestiaryBought = g_BestiaryBought;
     }
 }
 
@@ -112,6 +115,7 @@ void Status_FromPs1(
         memcpy(g_Playthrough, sat->playthrough, sizeof(sat->playthrough));
         memcpy(g_KillStats, sat->kills, sizeof(sat->kills));
         g_KillLast = sat->killLast;
+        g_BestiaryBought = sat->bestiaryBought != 0;
     }
     memcpy(dst->relics, src->relics, sizeof(dst->relics));
     memcpy(dst->spells, src->spells, sizeof(dst->spells));
