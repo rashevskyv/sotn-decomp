@@ -12,7 +12,10 @@ Nothing of the game is here. Take these from your own disc:
 
 - `orig/OPN.mp4`, `orig/TYK.mp4`, `orig/END.mp4`: the original movies. `grade.py` matches the brightness to them.
 - `snd/OPN.wav`, `snd/TYK.wav`, `snd/END.wav`: their sound. `edit.py` adds it.
-- `konami/shapes.json`: the outlines of the Konami logo. Without this file the Konami intro does not build.
+
+Not published at all:
+
+- `konami/shapes.json`: the outlines of the Konami logo, traced from the intro. Without this file the Konami intro does not build.
 
 ## What you need
 
