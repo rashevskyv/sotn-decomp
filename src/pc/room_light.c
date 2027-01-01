@@ -1185,9 +1185,9 @@ static void FireMap(int i, float at[2]) {
         Light_Vis(s_Stone, tw, th, x, y, reach, fire->hue >= RED,
                   s_FireMap[i].vis);
         s_FireMap[i].dirty = true;
-    } else if (old) { // the light stays where its map is made from
-        at[0] = s_FireMap[i].x;
-        at[1] = s_FireMap[i].y;
+    } else if (old) { // no further from its map than a map may be off
+        at[0] = s_FireMap[i].x + fminf(fmaxf(at[0] - s_FireMap[i].x, -3), 3);
+        at[1] = s_FireMap[i].y + fminf(fmaxf(at[1] - s_FireMap[i].y, -3), 3);
     }
 }
 
