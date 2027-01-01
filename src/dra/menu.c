@@ -5159,9 +5159,10 @@ static int s_PocketHintMode; // easy_spells at the last draw of the hint
 // player's Pocket button (Shift-JIS as ShowText reads it)
 // a button's name, appended in the Shift-JIS that ShowText reads
 static void PutMark(char* line, size_t size, u8 mark) {
-    // the PS face marks are shapes with no letters: named by position
+    // the PS face marks are shapes with no letters: the Shift-JIS shapes of
+    // the ROM font (square, circle, cross, triangle)
     static const char* const face[] = {
-        "Left", "Right", "Bottom", "Top"};
+        "\x81\xA0", "\x81\x9B", "\x81\x7E", "\x81\xA2"};
     const char* s = Buttons_Name(mark);
     char name[16];
     int n = 0;
@@ -5175,7 +5176,7 @@ static void PutMark(char* line, size_t size, u8 mark) {
         }
     }
     name[n] = 0;
-    strncat(line, n ? name : LANG_SJIS(face[mark & 3]),
+    strncat(line, n ? name : face[mark & 3],
             size - strlen(line) - 1);
 }
 
