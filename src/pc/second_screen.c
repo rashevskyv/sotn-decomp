@@ -123,7 +123,9 @@ enum {
 
 // shared with the UI thread, under lock
 static SDL_Mutex* lock;
-static u8 shared[MAX_W * MAX_H * 4];
+// pic, shared, bg: one block, made when a panel first opens and kept. A
+// build with no panel pays nothing for them.
+static u8* shared;
 static int shared_serial, shared_ready, open_w, open_h, reopened;
 static struct {
     short x, y;
@@ -132,7 +134,7 @@ static int n_taps;
 static SDL_AtomicInt is_open, is_enabled;
 
 // the game thread only
-static u8 pic[MAX_W * MAX_H * 4];
+static u8 *pic, *bg;
 static int W, H, page, map_near = 1;
 static u8 map_tex[256][256];
 static int map_ok, map_inv, hero_ok, hero_x, hero_y;
@@ -146,6 +148,17 @@ void SecondScreen_Open(int w, int h) {
     }
     if (!lock && !(lock = SDL_CreateMutex())) {
         return;
+    }
+    if (!pic) {
+        const size_t size = MAX_W * MAX_H * 4;
+        u8* block = calloc(3, size);
+        if (!block) {
+            fprintf(stderr, "[second] no memory for the panel\n");
+            return;
+        }
+        pic = block;
+        shared = block + size;
+        bg = block + size * 2;
     }
     SDL_LockMutex(lock);
     open_w = w;
@@ -301,7 +314,6 @@ static void Box(int x, int y, int w, int h, u32 top, u32 bottom) {
 
 // the page background: round from the middle, a little high
 static void Background(void) {
-    static u8 bg[MAX_W * MAX_H * 4];
     static int bw, bh;
     if (bw != W || bh != H) {
         const int cx = W / 2, cy = H * 2 / 5;
