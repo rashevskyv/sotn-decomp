@@ -90,7 +90,7 @@ extern s32 xa_read_vsync;
 extern u8 s_ChimeData[0x1EB3 /* SEQ_LIB_SEQ_LEN */], s_ChimeStatus;
 extern u8 s_ChimeChan[16][4];
 extern u16 s_ChimeNotes[24], s_ChimeLen, s_ChimeLoop, s_ChimePos;
-extern u16 s_ChimeVoice[24][3];
+extern u16 s_ChimeVoice[24][4];
 extern u32 s_ChimeTempo;
 extern u64 s_ChimeTime, s_ChimeDue;
 extern s16 g_SfxStrongPan[MAX_SND_COUNT];

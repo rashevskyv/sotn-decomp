@@ -1063,8 +1063,9 @@ static const u8 s_ChimeHeader[] = {
 u8 s_ChimeData[SEQ_LIB_SEQ_LEN]; // the longer of the two
 u16 s_ChimeNotes[24];  // channel << 8 | note + 1, of each voice it owns
 u8 s_ChimeChan[16][4]; // program, volume, pan, pitch bend (MSB, 64: none)
-// of each voice it owns: unbent pitch, pitch written, pbmin << 8 | pbmax
-u16 s_ChimeVoice[24][3];
+// of each voice it keyed on: unbent pitch, pitch written, pbmin << 8 | pbmax,
+// channel + 1. Kept after the note off: the bend goes on in the release
+u16 s_ChimeVoice[24][4];
 u16 s_ChimeLen, s_ChimeLoop, s_ChimePos;
 u8 s_ChimeStatus;
 u32 s_ChimeTempo; // microseconds per quarter
@@ -1080,7 +1081,7 @@ static void ChimeBend(int voice) {
     if (_svm_sreg_buf[voice][2] != v[1]) {
         return; // another sound took the voice
     }
-    const int bend = s_ChimeChan[s_ChimeNotes[voice] >> 8][3] - 64;
+    const int bend = s_ChimeChan[v[3] - 1][3] - 64;
     // the range of the tone in semitones, up and down
     const float semitones =
         bend > 0 ? bend * (v[2] & 0xFF) / 63.f : bend * (v[2] >> 8) / 64.f;
@@ -1133,6 +1134,7 @@ static bool ChimeStart(bool library) {
         s_ChimeChan[ch][2] = 64;
         s_ChimeChan[ch][3] = 64;
     }
+    memset(s_ChimeVoice, 0, sizeof(s_ChimeVoice));
     s_ChimeLen = len;
     s_ChimeLoop = 0;
     s_ChimeTime = s_ChimeDue = 0;
@@ -1168,6 +1170,7 @@ static void ChimeKeyOn(int ch, int note, int velocity) {
             s_ChimeVoice[voice][0] = s_ChimeVoice[voice][1] =
                 _svm_sreg_buf[voice][2];
             s_ChimeVoice[voice][2] = tone.pbmin << 8 | tone.pbmax;
+            s_ChimeVoice[voice][3] = ch + 1;
             ChimeBend(voice);
         }
     }
@@ -1217,7 +1220,7 @@ static bool ChimeUpdate(void) {
         case 0xE0: // pitch bend: the MSB only, as libsnd
             s_ChimeChan[ch][3] = b;
             for (int voice = 0; voice < LEN(s_ChimeNotes); voice++) {
-                if (s_ChimeNotes[voice] && s_ChimeNotes[voice] >> 8 == ch) {
+                if (s_ChimeVoice[voice][3] == ch + 1) {
                     ChimeBend(voice);
                 }
             }
