@@ -10,6 +10,7 @@
 #include "pc.h"
 #include "../room_light.h"
 #include "../saturn_music.h"
+#include "saturn_dedither.h"
 #endif
 #include "overlay.h"
 #include "../spawn_point.h"
@@ -364,6 +365,10 @@ typedef struct {
 static SaturnStageNativeLayer s_NativeLayers[SATURN_STAGE_NATIVE_LAYERS];
 static s32 s_NativeRoom = -1;
 static bool s_NativeReady;
+#ifndef SATURN_STAGE_ROOM_TEST
+extern int g_Dithering;     // sotn.ini, ini_keys.c
+static int s_NativeDithering; // the setting the room's cells were loaded with
+#endif
 static bool s_GameOverDisk;
 
 enum { NATIVE_CHARS, NATIVE_PAL, NATIVE_MAP };
@@ -476,11 +481,37 @@ static bool SaturnStageLoadNativeRoom(s32 room) {
 
     s_NativeReady = false;
     s_NativeRoom = room;
+#ifndef SATURN_STAGE_ROOM_TEST
+    s_NativeDithering = g_Dithering;
+#endif
     for (layer = 0; layer < SATURN_STAGE_NATIVE_LAYERS; layer++) {
         if (!SaturnStageLoadNativeLayer(room, layer)) {
             return false;
         }
     }
+
+#ifndef SATURN_STAGE_ROOM_TEST
+    // Dithering off: smooth the dots painted into the art. Here, not per
+    // layer: shared cells need all the maps and palettes
+    if (!g_Dithering) {
+        DeditherLayer dedither[SATURN_STAGE_NATIVE_LAYERS];
+        for (layer = 0; layer < SATURN_STAGE_NATIVE_LAYERS; layer++) {
+            native = &s_NativeLayers[layer];
+            dedither[layer] = (DeditherLayer){
+                .map = &native->map[2],
+                .width = native->width,
+                .height = native->height,
+                .palettes = native->palettes,
+                .paletteCount = native->paletteCount,
+                .chars = (u8*)(native->flags & SATURN_STAGE_MAP_SHARED
+                                   ? s_NativeLayers[0].chars
+                                   : native->chars),
+                .pages = native->pageCount,
+            };
+        }
+        SaturnDedither(dedither, SATURN_STAGE_NATIVE_LAYERS);
+    }
+#endif
 
     for (layer = 0; layer < SATURN_STAGE_NATIVE_LAYERS; layer++) {
         native = &s_NativeLayers[layer];
@@ -751,6 +782,12 @@ static bool SaturnStageRenderNativeLayers(void) {
     if (room < 0) {
         return false;
     }
+    // the setting acts at once: load the room's cells again
+#ifndef SATURN_STAGE_ROOM_TEST
+    if (s_NativeDithering != g_Dithering) {
+        s_NativeRoom = -1;
+    }
+#endif
     if (room != s_NativeRoom && !SaturnStageLoadNativeRoom(room)) {
         return false;
     }
