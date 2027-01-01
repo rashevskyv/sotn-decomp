@@ -180,7 +180,20 @@
    "extra": [],
    "pc": 1,
    "switch": 1,
-   "description": "Show the map, relics and items on the second screen. Android only.",
+   "description": "Show the map and the hero status on the second screen. Android only.",
+   "denied": false
+  },
+  {
+   "key": "second_screen_items",
+   "type": "choice",
+   "choices": [
+    "pocket",
+    "use"
+   ],
+   "extra": [],
+   "pc": "pocket",
+   "switch": "pocket",
+   "description": "What a tap on an item of the second screen does: pocket puts it in the Pocket, use uses it at once and turns the Pocket off. Android only.",
    "denied": false
   },
   {

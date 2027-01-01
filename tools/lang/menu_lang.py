@@ -190,6 +190,8 @@ def value_variants(row, keys, names):
         out = [["< ", w("P_AUTO", "Auto"), ": ", MARK_PART, " >"], ["< ", MARK_PART, " >"]]
     elif h == "pad_letters":
         out = [["< ", w("P_AUTO", "Auto"), " >"], ["< Nintendo >"], ["< Xbox >"]]
+    elif h == "second_items":
+        out = [["< ", w(380, "Pocket"), " >"], ["< ", w(1014, "Use"), " >"]]
     elif h == "look_range":
         out = [["< %d >" % v] for v in (1, 48, 120)] + [["< ", w("P_OFF", "Off"), " >"]]
     elif h == "minimap_size":

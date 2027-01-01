@@ -19,7 +19,14 @@ u8 D_800A2BC0[16];
 Accessory g_AccessoryDefs[90];
 Equipment g_EquipDefs[ITEM_WOODLAND_SPELL + 1];
 int g_JpCards, g_QuickEnabled, g_MinimapHints, g_CorridorArm;
-int g_SecondScreen = 1;
+int g_SecondScreen = 1, g_SecondItems, g_EasySpells = 1, g_ButtonSet;
+u32 g_Timer;
+GameSettings g_Settings;
+SpellDef g_SpellDefs[28];
+SimpleSpells g_Simple;
+u8 g_GfxEquipIcon[320 * 128];
+u16 g_PalEquipIcon[320 * 16];
+const u8 g_ButtonRgb[BUTTON_INKS][3];
 s32 g_ExpNext[101];
 const char* g_MenuStr[110];
 bool IsAlucart(void) { return false; }
@@ -40,6 +47,27 @@ int Corridor_MapX(void) { return 0x80; }
 int Rewind_Busy(void) { return 0; }
 static MapHintSet hints;
 const MapHintSet* MapHints_All(void) { return &hints; }
+
+int Buttons_Rows(int set, int b, u8 px[11][16]) {
+    memset(px, 0, 11 * 16);
+    return (void)set, (void)b, 9;
+}
+static int s_ask, s_kind, s_id, s_why;
+int SimpleSpells_Ask(int kind, int id) {
+    s_ask++, s_kind = kind, s_id = id;
+    return s_why;
+}
+void SimpleSpells_Marks(SpellIds spell, u8 marks[2]) {
+    (void)spell;
+    marks[0] = marks[1] = 0;
+}
+bool QuickItem_Eligible(u32 id) { return id > 0 && id < 5; }
+const char* Castle_ZoneName(int stage) { return (void)stage, "Zone"; }
+const char* Lang_Zone(int stage) { return (void)stage, NULL; }
+const char* PortMenu_Move(int i, int* word, const char** en) {
+    *word = -1, *en = "Move";
+    return i < 20 ? "Dd>\x01" : NULL;
+}
 
 static u8 out[MAX_W * MAX_H * 4];
 static int serial;
@@ -68,6 +96,9 @@ int main(void) {
         colors[i] = i * 5;
     }
     g_MenuStr[0] = name;
+    for (int i = 0; i < 8; i++) {
+        g_SpellDefs[i].name = "Spell";
+    }
     g_Status.hp = 50;
     g_Status.hpMax = 70;
     for (int i = 0; i <= ITEM_WOODLAND_SPELL; i++) {
@@ -160,13 +191,55 @@ int main(void) {
     Step();
     assert(!map_near);
 
+    // a tap on a spell asks for it
+    page = PAGE_MOVES;
+    Draw(page);
+    SecondScreen_Tap(150, 70);
+    Step();
+    assert(s_ask == 1 && s_kind == ASK_CAST && s_id == 0);
+
+    // the Pocket page: a tap puts, a tap on the present one empties
+    g_QuickEnabled = 1;
+    for (int i = 0; i < NUM_HAND_ORDER; i++) {
+        g_Status.equipHandOrder[i] = i;
+    }
+    for (int i = 1; i < 30; i++) {
+        g_Status.equipHandCount[i] = 2;
+    }
+    page = PAGE_POCKET;
+    s_ask = 0;
+    Draw(page);
+    SecondScreen_Tap(20, 110);
+    Step();
+    assert(s_ask == 1 && s_kind == ASK_PUT && s_id == 1);
+    g_QuickItem = 1;
+    Draw(page);
+    SecondScreen_Tap(20, 60);
+    Step();
+    assert(s_ask == 2 && s_kind == ASK_PUT && s_id == 0);
+
+    // use mode: what is in the Pocket goes back, a tap uses
+    g_SecondItems = 1;
+    s_ask = 0;
+    SecondScreen_Frame();
+    assert(s_ask == 1 && s_kind == ASK_PUT && s_id == 0);
+    g_QuickItem = 0;
+    Draw(page);
+    SecondScreen_Tap(20, 70);
+    Step();
+    assert(s_ask == 2 && s_kind == ASK_USE && s_id == 1);
+    g_SecondItems = 0;
+
     // a smaller panel, and a character with no Pocket tab
     SecondScreen_Open(288, 240);
     assert(Step());
     g_PlayableCharacter = 1;
     assert(Tabs() == NUM_PAGES - 1);
-    SecondScreen_Tap(287, 5);
-    assert(Step() && page == PAGE_MONSTERS);
+    page = PAGE_MOVES;
+    Draw(page);
+    SecondScreen_Tap(280, 230); // Down, in a long move list
+    Step();
+    assert(scroll > 0);
 
     // the title, a closed panel
     g_GameState = Game_Title;

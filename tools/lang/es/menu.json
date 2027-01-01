@@ -195,6 +195,8 @@
  "pad_letters.help": "Botones por posición, como Switch. Al reiniciar.",
  "second_screen": "Segunda pantalla",
  "second_screen.help": "Mapa y estado del héroe en la otra pantalla.",
+ "second_screen_items": "Objetos de la pantalla 2",
+ "second_screen_items.help": "Toque: al bolsillo o usar ya.",
  "background_input": "Mando sin foco",
  "background_input.help": "El mando funciona sin foco.",
  "skip_prologue": "Saltar prólogo",

@@ -64,12 +64,22 @@ an in-app data importer. The port menu's Restart saves and closes the app.
 
 A handheld with two displays (for example AYN Thor) shows a panel on the other
 display. At the top are the tabs and a strip with HP, MP, hearts and the map
-percent. The Map page shows the castle near the hero. Tap the map to see the
-whole castle, and tap again to come back. The Hero page shows what the Start
-menu shows, and the worn items. The pages Moves, Monsters and Pocket are empty
-yet. The panel only shows: a tap changes nothing in the game. Only Alucard has
-the Pocket tab. The prologue has the strip alone. Turn the panel off: port menu,
+percent. The prologue has the strip alone. Turn the panel off: port menu,
 Display, Second screen (`second_screen`).
+
+- **Map**: the castle near the hero, with the name of the area. Tap the button or
+  the map to see the whole castle, and again to come back.
+- **Hero**: what the Start menu shows, the worn items and the Pocket. Tap an item
+  to read its description.
+- **Moves**: Alucard's spells and weapon strikes. Tap a spell to cast it. The
+  panel says why when it cannot. Richter and Maria see their move list.
+- **Pocket** (Alucard only): tap an item to put it in the Pocket. Tap the item in
+  the Pocket to empty it.
+
+Second screen items (`second_screen_items`) changes what a tap on an item does.
+`pocket` (default) puts the item in the Pocket. `use` uses the item at once: the
+tab is then Items and there is no Pocket. An item left in the Pocket goes back to
+the bag.
 
 The system bars of that display stay, and the panel fits between them. Home or an
 app opened from those bars can take the pad away. Touch the panel or the game to

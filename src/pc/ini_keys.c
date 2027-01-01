@@ -35,6 +35,7 @@ int g_LookDead = INI_DEFAULT_look_stick_dead;
 int g_TouchSize = INI_DEFAULT_touch_size;
 int g_TouchOpacity = INI_DEFAULT_touch_opacity;
 int g_SecondScreen = INI_DEFAULT_second_screen;
+int g_SecondItems = INI_DEFAULT_second_screen_items;
 int g_PadLetters = INI_DEFAULT_pad_letters;
 int PadLetters_Get(void) { return g_PadLetters; }
 int g_MapHeroPulse = INI_DEFAULT_map_hero_pulse;

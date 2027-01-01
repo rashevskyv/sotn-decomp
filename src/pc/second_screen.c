@@ -5,10 +5,11 @@
 // Copyright (C) 2026 Nihilspire, AGPL-3.0. Changed for this port in 2027.
 //
 // The second display: tabs, a status strip and the page: the castle map, the
-// hero. Moves, Monsters and Pocket are empty pages yet. View only: a tap picks
-// a tab or the map view, the game does not change.
+// hero, the moves, the Pocket. A tap on a spell or an item asks the game
+// (SimpleSpells_Ask); everything else stays in the panel.
 // SOTN_SECOND_DUMP=<file.ppm> draws a 310x270 panel with no window and writes
-// to files on a change: the near map, <file>.whole.ppm, <file>.hero.ppm.
+// to files on a change: the near map, <file>.whole.ppm, <file>.hero.ppm,
+// <file>.spells.ppm, <file>.strikes.ppm, <file>.pocket.ppm.
 #include <game.h>
 #include <SDL3/SDL.h>
 #include <stdio.h>
@@ -22,11 +23,14 @@
 #include "pc.h"
 #include "rewind.h"
 #include "second_screen.h"
+#include "simple_spells.h"
 
 extern bool g_canRevealMap;  // src/dra/dra_bss.h
 extern u8 D_800A2BC0[];      // 5087C.c: the secret passages of the game map
 const u8* PortMenu_MapColors(void);
 const char* PortMenu_Glyph(char c);
+const char* Castle_ZoneName(int stage); // cheats.c
+extern int g_EasySpells;
 
 enum {
     MIN_W = 288,
@@ -39,11 +43,10 @@ enum {
     VIEW_X = 2,
     VIEW_Y = PAGE_Y + 2,
     ROW_H = 12,
-    TEXT_MAX = 40,
+    TEXT_MAX = 64,
     PAGE_MAP_ = 0,
     PAGE_HERO,
     PAGE_MOVES,
-    PAGE_MONSTERS,
     PAGE_POCKET,
     NUM_PAGES,
     // F_GAME.BIN: the portrait of the Start menu (8 bpp, 64x96) and its
@@ -74,7 +77,27 @@ enum {
     W_NEAR = 980,
     W_WHOLE,
     W_HERO = 990,
-    W_MONSTERS,
+    W_SPELLS = 965,
+    W_ITEMS = 992,
+    W_STRIKES,
+    W_NOT_LEARNED,
+    W_NOT_NOW,
+    W_BAT_ONLY,
+    W_WOLF_ONLY,
+    W_OWN_FORM,
+    W_NO_MP,
+    W_CAST,
+    W_USED,
+    W_THROWN,
+    W_POCKET_EMPTY,
+    W_PUT,
+    W_TAP_USES,
+    W_POCKET_OFF,
+    W_WOLF,
+    W_BAT,
+    W_OR,
+    W_UP,
+    W_DOWN,
 };
 
 // the colours of SotN-Dual
@@ -473,6 +496,32 @@ static int First(int view, int lo, int hi, int at) {
 
 static int Blink(void) { return (g_GameTimer & 16) != 0; }
 
+// what a tap on the last picture does
+enum {
+    A_TAB,
+    A_MAP,
+    A_SUB,
+    A_SPELL,
+    A_ITEM,
+    A_SCROLL,
+    A_SHOW,
+};
+static struct {
+    short x, y, w, h, act, arg;
+} hit[48];
+static int n_hit;
+
+static void Hit(int x, int y, int w, int h, int act, int arg) {
+    if (n_hit < (int)(sizeof(hit) / sizeof(*hit))) {
+        hit[n_hit].x = x, hit[n_hit].y = y, hit[n_hit].w = w;
+        hit[n_hit].h = h, hit[n_hit].act = act, hit[n_hit++].arg = arg;
+    }
+}
+
+static void Cells(u8* out, const char* cells);
+static const u8* Ascii(u8* out, const char* text);
+static void Button(int x, int y, int w, const u8* s, int on, int act, int arg);
+
 static void Map(void) {
     const int vw = W - 2 * VIEW_X, vh = H - VIEW_Y - 2;
     Box(VIEW_X, VIEW_Y, vw, vh, 0x000014, 0x000014);
@@ -559,11 +608,20 @@ static void Map(void) {
     }
     Gilded(VIEW_X, VIEW_Y, vw, vh);
     u8 s[TEXT_MAX];
-    Word(s, near_ ? W_NEAR : W_WHOLE, near_ ? "Near" : "Whole");
-    const int w = Len(s) * 8;
-    // clear of the 32 px corner
-    Fill(W - 34 - w - 2, H - 21, w + 4, 13, 0x000010);
-    Text(W - 34 - w, H - 20, s, w, GREY);
+    const char* zone = Lang_Zone(g_StageId);
+    if (zone) {
+        Cells(s, zone);
+    } else {
+        Ascii(s, Castle_ZoneName(g_StageId));
+    }
+    const int zw = Len(s) * 8 < W - 130 ? Len(s) * 8 : W - 130;
+    if (zw) {
+        Fill(14, H - 25, zw + 8, 15, 0x000008);
+        Text(18, H - 23, s, zw, YELLOW);
+    }
+    // the button names the other view
+    Word(s, near_ ? W_WHOLE : W_NEAR, near_ ? "Whole" : "Near");
+    Button(W - 112, H - 26, 100, s, 0, A_MAP, 0);
 }
 
 // ---- the status strip ----------------------------------------------------------
@@ -626,9 +684,228 @@ static void Strip(void) {
     Text(W - 6 - Len(pct) * step, 27, pct, Len(pct) * step, GREEN);
 }
 
-// ---- the hero page -------------------------------------------------------------
+// ---- small parts of the pages -------------------------------------------------
 
-static void Name(u8* out, const char* cells) {
+// the short line over the page: what a tap did, or why not
+static u8 msg[3][TEXT_MAX];
+static u32 frames, msg_until;
+
+static const u8* Ascii(u8* out, const char* text) {
+    out[0] = 0xFF;
+    Add(out, text);
+    return out;
+}
+
+static void Join(u8* out, const u8* s) {
+    int n = Len(out);
+    for (int i = 0; i < Len(s) && n < TEXT_MAX - 1; i++) {
+        out[n++] = s[i];
+    }
+    out[n] = 0xFF;
+}
+
+// a description in two lines, cut at a space near the middle
+static void Say(const u8* title, const u8* text) {
+    const int n = text ? Len(text) : 0;
+    int cut = n;
+    for (int i = 0; n > 34 && i < n; i++) {
+        if (!text[i] && i <= 34) {
+            cut = i;
+        }
+    }
+    msg[0][0] = msg[1][0] = msg[2][0] = 0xFF;
+    Join(msg[0], title);
+    if (n) {
+        memcpy(msg[1], text, cut);
+        msg[1][cut] = 0xFF;
+    }
+    if (cut < n) {
+        memcpy(msg[2], text + cut + 1, n - cut - 1);
+        msg[2][n - cut - 1] = 0xFF;
+    }
+    msg_until = frames + 120;
+}
+
+static void Popup(void) {
+    if (frames >= msg_until) {
+        return;
+    }
+    const int lines = 1 + (Len(msg[1]) > 0) + (Len(msg[2]) > 0);
+    const int h = 12 + lines * 13, y = H / 2;
+    Fill(12, y, W - 24, h, YELLOW);
+    Fill(13, y + 1, W - 26, h - 2, 0);
+    for (int i = 0; i < lines; i++) {
+        Centred(16, W - 32, y + 7 + i * 13, msg[i], i ? WHITE : YELLOW);
+    }
+}
+
+// a 1 px frame inside the rectangle
+static void Edge(int x, int y, int w, int h, u32 rgb) {
+    Fill(x, y, w, 1, rgb);
+    Fill(x, y + h - 1, w, 1, rgb);
+    Fill(x, y, 1, h, rgb);
+    Fill(x + w - 1, y, 1, h, rgb);
+}
+
+static void Button(int x, int y, int w, const u8* s, int on, int act,
+                   int arg) {
+    Gradient(x, y, w, 16, on ? 0x4A2410 : 0x1C1008, on ? 0x1C1008 : 0);
+    Edge(x, y, w, 16, on ? YELLOW : EDGE);
+    Centred(x, w, y + 3, s, on ? YELLOW : ORANGE);
+    Hit(x, y, w, 16, act, arg);
+}
+
+// the button mark of the menus (buttons.c); returns the place after it
+static int Mark(int x, int y, int b, int dim) {
+    u8 px[11][16];
+    const int w = Buttons_Rows(g_ButtonSet, b, px);
+    for (int j = 0; j < 11; j++) {
+        for (int i = 0; i < w; i++) {
+            if (px[j][i]) {
+                const u8* c = g_ButtonRgb[px[j][i]];
+                const int k = dim ? 2 : 1;
+                Fill(x + i, y + j, 1, 1,
+                     (u32)(c[0] / k) << 16 | (c[1] / k) << 8 | c[2] / k);
+            }
+        }
+    }
+    return x + w + 1;
+}
+
+// an arrow of a command: 0 up, then clockwise
+static void Arrow(int x, int y, int d, u32 rgb) {
+    static const s8 dir[8][2] = {{0, -1}, {1, -1}, {1, 0},  {1, 1},
+                                 {0, 1},  {-1, 1}, {-1, 0}, {-1, -1}};
+    const int a = dir[d][0], b = dir[d][1];
+#define DOT(i, j) Fill(x + 3 + (i), y + 5 + (j), 1, 1, rgb)
+    for (int i = -3; i < 4; i++) {
+        DOT(a * i, b * i);
+    }
+    for (int i = 1; i < 4; i++) {
+        if (a && b) {
+            DOT(3 * a - a * i, 3 * b);
+            DOT(3 * a, 3 * b - b * i);
+        } else {
+            DOT(a * (3 - i) + b * i, b * (3 - i) + a * i);
+            DOT(a * (3 - i) - b * i, b * (3 - i) - a * i);
+        }
+    }
+#undef DOT
+}
+
+static int Write(int x, int y, const u8* s, u32 rgb) {
+    Text(x, y, s, W - x - 4, rgb);
+    return x + Len(s) * 8;
+}
+
+// A command in the codes of move_list.h: arrows Uu>dDz<q, bytes 1..9 button
+// marks, ! hold, ~ release, # no direction, a and b the Saturn times; also
+// '.' for a held direction of a spell ("…").
+static void Command(int x, int y, const char* s, u32 rgb) {
+    static const char arrows[] = "Uu>dDz<q";
+    static const struct {
+        char c;
+        short word;
+        const char* en;
+    } words[] = {{'!', 519, "Hold"},
+                 {'~', 520, "Release"},
+                 {'#', 521, "No direction"},
+                 {'a', 564, "1 s"},
+                 {'b', 565, "0.7 s"}};
+    const int start = x;
+    u8 w[TEXT_MAX];
+    for (; *s; s++) {
+        const char* d = strchr(arrows, *s);
+        if (d) {
+            Arrow(x, y, d - arrows, rgb);
+            x += 9;
+        } else if (*s == '\n') {
+            x = start;
+            y += 11;
+        } else if ((u8)*s <= BUTTON_MARKS) {
+            x = Mark(x, y, *s - 1, rgb == GREY);
+        } else if (*s == ' ') {
+            x += 4;
+        } else if (*s == '.') {
+            Fill(x + 1, y + 8, 1, 1, rgb);
+            Fill(x + 4, y + 8, 1, 1, rgb);
+            Fill(x + 7, y + 8, 1, 1, rgb);
+            x += 10;
+        } else {
+            int i = 0;
+            while (i < 5 && words[i].c != *s) {
+                i++;
+            }
+            if (i < 5) {
+                x = Write(x, y, Word(w, words[i].word, words[i].en), rgb) + 4;
+            } else {
+                const char t[2] = {*s, 0};
+                x = Write(x, y, Ascii(w, t), rgb);
+            }
+        }
+    }
+}
+
+// ---- the items of the disc and of the tables ----------------------------------
+
+extern u8 g_GfxEquipIcon[]; // 16x16, 4 bpp
+extern u16 g_PalEquipIcon[320 * 16];
+
+static void Icon(int x, int y, int icon, int pal, int dim) {
+    if ((unsigned)pal >= 320) {
+        return;
+    }
+    const u8* g = g_GfxEquipIcon + icon * 128;
+    for (int j = 0; j < 16; j++) {
+        for (int i = 0; i < 16; i++) {
+            const u16 c =
+                g_PalEquipIcon[pal * 16 + (g[j * 8 + i / 2] >> (i & 1) * 4 & 15)];
+            if (c) {
+                Fill(x + i, y + j, 1, 1, Rgb15(c, dim ? 12 : 32));
+            }
+        }
+    }
+}
+
+static void Number(u8* out, const char* format, int a, int b);
+
+// A name of a spell or a description: ASCII and Shift-JIS, not menu cells.
+// `hint`: stop before the "[use]" that ends some descriptions.
+static void Sjis(u8* out, const char* sjis, int hint) {
+    int n = 0;
+    while (sjis && (u8)*sjis >= 8 && n < TEXT_MAX - 1) {
+        int ch = (u8)*sjis++;
+        if (ch >= 0x80) {
+            if (!*sjis) {
+                break;
+            }
+            ch = ch << 8 | (u8)*sjis++;
+        }
+        if (hint && ch == 0x816D) {
+            break;
+        }
+        const int c = Lang_SjisCell(ch);
+        out[n++] = (c > 0 && c < 0xFF) ? c : 0;
+    }
+    while (n && !out[n - 1]) {
+        n--;
+    }
+    out[n] = 0xFF;
+}
+
+static void Bonus(u8* out, int word, const char* en, int v) {
+    u8 s[TEXT_MAX];
+    if (!v) {
+        return;
+    }
+    if (Len(out)) {
+        Add(out, " ");
+    }
+    Join(out, Word(s, word, en));
+    Join(out, (Number(s, "%+d", v, 0), s));
+}
+
+static void Cells(u8* out, const char* cells) {
     int n = 0;
     while (cells && (u8)cells[n] != 0xFF && n < TEXT_MAX - 1) {
         out[n] = cells[n];
@@ -636,6 +913,249 @@ static void Name(u8* out, const char* cells) {
     }
     out[n] = 0xFF;
 }
+
+static const char* const stat_names[] = {"STR", "CON", "INT", "LCK"};
+
+// what a hand item gives: a food its HP, gear its numbers, else its words
+static void Effect(u8* out, int id, int accessory) {
+    u8 s[TEXT_MAX];
+    out[0] = 0xFF;
+    if (accessory) {
+        const Accessory* a = &g_AccessoryDefs[id];
+        Bonus(out, W_ATT, "ATT", a->attBonus);
+        Bonus(out, W_ATT + 1, "DEF", a->defBonus);
+        for (int i = 0; i < 4; i++) {
+            Bonus(out, W_ATT + 2 + i, stat_names[i], (s8)a->statsBonus[i]);
+        }
+        if (!Len(out)) {
+            Sjis(out, a->description, 1);
+        }
+        return;
+    }
+    const Equipment* e = &g_EquipDefs[id];
+    if (QuickItem_Eligible(id)) {
+        if (e->unk13 == 50) { // a food
+            Number(out, "+%d ", e->attack, 0);
+            Join(out, Word(s, W_HP, "HP"));
+            return;
+        }
+    } else {
+        Bonus(out, W_ATT, "ATT", e->attack);
+        Bonus(out, W_ATT + 1, "DEF", e->defense);
+    }
+    if (!Len(out)) {
+        Sjis(out, e->description, 1);
+    }
+}
+
+static void ItemName(u8* out, int id) { Cells(out, g_EquipDefs[id].name); }
+
+// ---- the moves page -------------------------------------------------------------
+
+const char* PortMenu_Move(int i, int* word, const char** en); // port_menu.c
+
+static int moves_sub, scroll; // scroll: the first row of a long list
+
+// ponytail: the arrows of the eight spells by hand, as mock/tpl.html
+static const char* const spell_arrows[8] = {
+    "<qUu>", "<>UD", "UDd>", "U.u>dD", "Dd>", "<>dDz<>", "Uq<zDd>",
+    "Dd>uU.D",
+};
+
+static void Spells(void) {
+    const int top = 66, pitch = (H - top - 2) / 8 < 25 ? (H - top - 2) / 8 : 25;
+    u8 s[TEXT_MAX], mp[TEXT_MAX];
+    for (int i = 0; i < 8; i++) {
+        const int spell = i, y = top + i * pitch;
+        const int known = g_Status.spellsLearnt >> spell & 1;
+        const u32 rgb = known ? WHITE : GREY;
+        char full[32];
+        if (i) {
+            Fill(6, y - 1, W - 12, 1, EDGE_DARK);
+        }
+        Sjis(s, g_SpellDefs[spell].name, 0);
+        Text(8, y, s, W - 80, known ? YELLOW : GREY);
+        Number(s, "%d ", g_SpellDefs[spell].mpUsage, 0);
+        Join(s, Word(mp, W_MP, "MP"));
+        Text(W - 8 - Len(s) * 8, y, s, Len(s) * 8, known ? CYAN : GREY);
+        // [jump]+arrows+[jump] for Wing Smash, else arrows+[a]/[b]
+        const s32* cfg = g_Settings.buttonConfig;
+        if (spell == SPELL_WING_SMASH) {
+            snprintf(full, sizeof(full), "%c+%s+%c", cfg[2] + 1,
+                     spell_arrows[spell], cfg[2] + 1);
+        } else {
+            snprintf(full, sizeof(full), "%s+%c/%c", spell_arrows[spell],
+                     cfg[0] + 1, cfg[1] + 1);
+        }
+        Command(8, y + 11, full, rgb);
+        if (g_EasySpells) {
+            u8 mark[2];
+            const u32 dim =
+                known || g_EasySpells == EASY_SPELLS_ALL ? WHITE : GREY;
+            SimpleSpells_Marks(spell, mark);
+            int x = Write(140, y + 11, Word(s, W_OR, "or"), GREY) + 6;
+            x = Mark(x, y + 11, mark[0], dim == GREY);
+            x = Write(x, y + 11, Ascii(s, "+"), dim);
+            x = Mark(x, y + 11, mark[1], dim == GREY);
+            if (spell == SPELL_WOLF_CHARGE || spell == SPELL_WING_SMASH) {
+                Text(x + 3, y + 11,
+                     spell == SPELL_WOLF_CHARGE ? Word(s, W_WOLF, "wolf")
+                                                : Word(s, W_BAT, "bat"),
+                     W - x - 6, GREY);
+            }
+        }
+        Hit(6, y - 1, W - 12, pitch, A_SPELL, spell);
+    }
+}
+
+// Up and Down under a list longer than its page
+static void Arrows(int page_rows, int total) {
+    u8 s[TEXT_MAX];
+    if (total <= page_rows) {
+        return;
+    }
+    Button(6, H - 20, 100, Word(s, W_UP, "Up"), 0, A_SCROLL, -page_rows);
+    Button(W - 106, H - 20, 100, Word(s, W_DOWN, "Down"), 0, A_SCROLL,
+           page_rows);
+}
+
+static void Clamp(int total, int step) {
+    while (scroll >= total && scroll > 0) {
+        scroll -= step;
+    }
+    scroll = scroll < 0 ? 0 : scroll;
+}
+
+static void Moves(void) {
+    u8 s[TEXT_MAX];
+    Box(VIEW_X, VIEW_Y, W - 2 * VIEW_X, H - VIEW_Y - 2, 0x0C0A1C, 0x000010);
+    if (g_PlayableCharacter != PLAYER_ALUCARD) {
+        int word, total = 0;
+        const char* en;
+        const int rows = (H - VIEW_Y - 24) / 26;
+        while (PortMenu_Move(total, &word, &en)) {
+            total++;
+        }
+        Clamp(total, rows);
+        for (int i = 0; i < rows && scroll + i < total; i++) {
+            const char* input = PortMenu_Move(scroll + i, &word, &en);
+            const int y = VIEW_Y + 4 + i * 26;
+            if (i) {
+                Fill(6, y - 3, W - 12, 1, EDGE_DARK);
+            }
+            Text(8, y, Word(s, word, en), W - 16, YELLOW);
+            Command(12, y + 12, input, WHITE);
+        }
+        Arrows(rows, total);
+        return;
+    }
+    const int half = (W - 16) / 2;
+    Button(6, PAGE_Y + 4, half, Word(s, W_SPELLS, "Spells"), !moves_sub, A_SUB,
+           0);
+    Button(W - 6 - half, PAGE_Y + 4, half,
+           Word(s, W_STRIKES, "Weapon strikes"), moves_sub, A_SUB, 1);
+    if (!moves_sub) {
+        Spells();
+        return;
+    }
+    // as DrawSpellMoves of the Magic menu: paired weapons take both hands
+    const s32* cfg = g_Settings.buttonConfig;
+    static const char* const arrows[] = {"", "Dd>+", "<>+"};
+    static const struct {
+        short word;
+        const char* en;
+    } name[] = {{733, "Paired weapons"},
+                {734, "Arc strike"},
+                {735, "Charge strike"}};
+    for (int i = 0; i < 3; i++) {
+        const int y = 70 + i * 34;
+        char input[16];
+        if (i) {
+            Fill(6, y - 4, W - 12, 1, EDGE_DARK);
+        }
+        Text(8, y, Word(s, name[i].word, name[i].en), W - 16, YELLOW);
+        snprintf(input, sizeof(input), "%s%c%c%c", arrows[i], cfg[0] + 1,
+                 i ? '/' : '+', cfg[1] + 1);
+        Command(12, y + 14, input, WHITE);
+    }
+}
+
+// ---- the Pocket page ------------------------------------------------------------
+
+// Use mode: second_screen_items. Then there is no Pocket.
+static int UseMode(void) { return g_SecondItems == 1; }
+
+static void Pocket(void) {
+    static u8 list[NUM_HAND_ORDER];
+    u8 s[TEXT_MAX];
+    int n = 0, y0 = 103;
+
+    Box(VIEW_X, VIEW_Y, W - 2 * VIEW_X, H - VIEW_Y - 2, 0x0C0A1C, 0x000010);
+    if (UseMode()) {
+        Text(8, PAGE_Y + 7,
+             Word(s, W_TAP_USES, "A tap uses the item at once"), W - 16, CYAN);
+        y0 = 66;
+    } else if (!g_QuickEnabled) {
+        Text(8, PAGE_Y + 14,
+             Word(s, W_POCKET_OFF, "The Pocket is off in the settings"), W - 16,
+             GREY);
+        return;
+    } else {
+        const int id = g_QuickItem;
+        Gradient(6, 48, W - 12, 38, 0x4A2410, 0x1C1008);
+        Edge(6, 48, W - 12, 38, YELLOW);
+        if (id > 0 && id < NUM_HAND_ITEMS) {
+            Icon(14, 59, g_EquipDefs[id].icon, g_EquipDefs[id].iconPalette, 0);
+            ItemName(s, id);
+            Text(40, 54, s, W - 100, YELLOW);
+            Number(s, "x%d", g_Status.equipHandCount[id] + 1, 0);
+            Text(W - 12 - Len(s) * 8, 54, s, 40, WHITE);
+            Effect(s, id, 0);
+            Text(40, 69, s, W - 52, GREEN);
+            Hit(6, 48, W - 12, 38, A_ITEM, id);
+        } else {
+            Text(14, 61, Word(s, W_POCKET_EMPTY, "Pocket is empty"), W - 28,
+                 GREY);
+        }
+        Text(8, 90, Word(s, W_PUT, "Put in the Pocket"), W - 16, CYAN);
+    }
+    // the order of the Equip menu
+    for (int i = 0; i < NUM_HAND_ORDER; i++) {
+        const int id = g_Status.equipHandOrder[i];
+        if (QuickItem_Eligible(id) &&
+            (g_Status.equipHandCount[id] ||
+             (!UseMode() && id == (int)g_QuickItem))) {
+            list[n++] = id;
+        }
+    }
+    int rows = (H - y0 - 2) / 27;
+    if (n > 2 * rows) {
+        rows = (H - y0 - 22) / 27;
+    }
+    Clamp(n, 2 * rows);
+    const int w = (W - 16) / 2;
+    for (int i = 0; i < 2 * rows && scroll + i < n; i++) {
+        const int id = list[scroll + i];
+        const int x = 6 + (i & 1) * (w + 4), y = y0 + i / 2 * 27;
+        const int on = !UseMode() && id == (int)g_QuickItem;
+        const int count = g_Status.equipHandCount[id] + on;
+        Gradient(x, y, w, 25, on ? 0x5A0808 : 0x14121F, 0x08060F);
+        Edge(x, y, w, 25, on ? YELLOW : EDGE_DARK);
+        Icon(x + 3, y + 5, g_EquipDefs[id].icon, g_EquipDefs[id].iconPalette,
+             0);
+        Number(s, "%d", count, 0);
+        const int cw = Len(s) * 8;
+        Text(x + w - 3 - cw, y + 2, s, cw, CYAN);
+        ItemName(s, id);
+        Text(x + 22, y + 2, s, w - 27 - cw, on ? YELLOW : WHITE);
+        Effect(s, id, 0);
+        Text(x + 22, y + 13, s, w - 25, GREEN);
+        Hit(x, y, w, 25, A_ITEM, id);
+    }
+    Arrows(2 * rows, n);
+}
+
+// ---- the hero page -------------------------------------------------------------
 
 // STR CON INT LCK as the pause menu shows them (statsTotal is for damage)
 static int HeroStat(int i) {
@@ -663,7 +1183,6 @@ static void Value(int x, int y, int w, int word, const char* en,
 // the numbers are the ones the game holds. Richter and Maria have no Start
 // page: their name and the numbers of their play.
 static void Hero(void) {
-    static const char* const stats[] = {"STR", "CON", "INT", "LCK"};
     const int alucard = g_PlayableCharacter == PLAYER_ALUCARD;
     const int y0 = VIEW_Y + 4;
     const int x = alucard ? PORTRAIT_W + 14 : 8, w = W - x - 8;
@@ -681,8 +1200,10 @@ static void Hero(void) {
     }
     Value(x, y, w, W_HP, "HP", "%d/%d", g_Status.hp, g_Status.hpMax);
     if (alucard) {
-        Value(x, y += ROW_H, w, W_MP, "MP", "%d/%d", g_Status.mp,
+        Value(x, y += ROW_H, half, W_MP, "MP", "%d/%d", g_Status.mp,
               g_Status.mpMax);
+        Value(x2, y, half, W_TIME, "Time", "%d:%02d", g_Status.timerHours,
+              g_Status.timerMinutes);
     }
     Value(x, y += ROW_H, w, W_HEARTS, "Heart", "%d/%d", g_Status.hearts,
           g_Status.heartsMax);
@@ -700,40 +1221,80 @@ static void Hero(void) {
         if (!(i & 1)) {
             y += ROW_H;
         }
-        Value(i & 1 ? x2 : x, y, half, W_ATT + 2 + i, stats[i], "%d",
+        Value(i & 1 ? x2 : x, y, half, W_ATT + 2 + i, stat_names[i], "%d",
               HeroStat(i), 0);
     }
-    Value(x, y += ROW_H, w, W_EXP, "Exp", "%d", g_Status.exp, 0);
-    Value(x, y += ROW_H, w, W_NEXT_LEVEL, "Next", "%d",
+    y += ROW_H;
+    Value(x, y, half, W_EXP, "Exp", "%d", g_Status.exp, 0);
+    Value(x2, y, half, W_NEXT_LEVEL, "Next", "%d",
           g_Status.level != 99
               ? g_ExpNext[g_Status.level + 1] - g_Status.exp
               : 0,
           0);
-    y += ROW_H + 4;
+    y += ROW_H;
     Value(x, y, half, W_GOLD, "Gold", "%d", g_Status.gold, 0);
     Value(x2, y, half, W_KILLS, "Kills", "%d", g_Status.killCount, 0);
     y += ROW_H;
-    Value(x, y, half, W_ROOMS, "Rooms", "%d", g_RoomCount, 0);
-    Value(x2, y, half, W_TIME, "Time", "%d:%02d", g_Status.timerHours,
-          g_Status.timerMinutes);
+    Value(x, y, half, W_LEVEL, "Level", "%d", g_Status.level, 0);
+    Value(x2, y, half, W_ROOMS, "Rooms", "%d", g_RoomCount, 0);
 
     Portrait(8, y0);
     Line(8, y0, PORTRAIT_W, PORTRAIT_H, EDGE);
-    Name(s, g_MenuStr[IsAlucart() ? 42 : 0]);
-    Text(8, y0 + PORTRAIT_H + 4, s, PORTRAIT_W, YELLOW);
-    Value(8, y0 + PORTRAIT_H + 4 + ROW_H, PORTRAIT_W, W_LEVEL, "Level", "%d",
-          g_Status.level, 0);
+    Cells(s, g_MenuStr[IsAlucart() ? 42 : 0]);
+    Text(8, y0 + PORTRAIT_H + 2, s, PORTRAIT_W, YELLOW);
 
-    // worn: two hands, head, body, cloak, two rings
+    // worn: two hands, head, body, cloak, two rings, and the Pocket
     y += ROW_H + 3;
     Fill(6, y, W - 12, 1, EDGE_DARK);
     y += 3;
-    for (i = 0; i < 7; i++) {
-        const int empty = i < 2 && !g_Status.equipment[i];
-        Name(s, i < 2 ? g_EquipDefs[g_Status.equipment[i]].name
-                      : g_AccessoryDefs[g_Status.wornEquipment[i - 2]].name);
-        Text(8 + (i & 1) * (W / 2 - 6), y + i / 2 * ROW_H, s, W / 2 - 12,
-             empty ? GREY : WHITE);
+    const int pitch = (H - 2 - y) / 4 < 25 ? (H - 2 - y) / 4 : 25;
+    const int cw = (W - 16) / 2;
+    const int count = UseMode() || !g_QuickEnabled ? 7 : 8;
+    for (i = 0; i < count; i++) {
+        const int acc = i >= 2 && i < 7;
+        const int id = i < 2   ? (int)g_Status.equipment[i]
+                       : i < 7 ? (int)g_Status.wornEquipment[i - 2]
+                               : (int)g_QuickItem;
+        const int X = 6 + (i & 1) * (cw + 4), Y = y + i / 2 * pitch;
+        const int empty = !acc && !id;
+        if (i == 7) {
+            Fill(X, Y, cw, pitch - 1, 0x1C1008);
+            Edge(X, Y, cw, pitch - 1, EDGE_DARK);
+        }
+        if (i == 7 && empty) {
+            Word(s, W_POCKET, "Pocket");
+            Add(s, ": -");
+            Text(X + 22, Y + 6, s, cw - 24, GREY);
+            continue;
+        }
+        if (acc) {
+            Icon(X + 3, Y + 4, g_AccessoryDefs[id].icon,
+                 g_AccessoryDefs[id].iconPalette, 0);
+            Cells(s, g_AccessoryDefs[id].name);
+        } else {
+            if (!empty) {
+                Icon(X + 3, Y + 4, g_EquipDefs[id].icon,
+                     g_EquipDefs[id].iconPalette, 0);
+            }
+            ItemName(s, id);
+        }
+        Text(X + 22, Y + 1, s, cw - 24,
+             i == 7 ? YELLOW : empty ? GREY : WHITE);
+        if (empty) {
+            continue;
+        }
+        if (pitch >= 23) {
+            if (i == 7) {
+                Word(s, W_POCKET, "Pocket");
+                u8 num[TEXT_MAX];
+                Number(num, " x%d", g_Status.equipHandCount[id] + 1, 0);
+                Join(s, num);
+            } else {
+                Effect(s, id, acc);
+            }
+            Text(X + 22, Y + 12, s, cw - 24, i == 7 ? ORANGE : GREEN);
+        }
+        Hit(X, Y, cw, pitch - 1, A_SHOW, acc << 12 | id);
     }
 }
 
@@ -748,20 +1309,20 @@ static int Tabs(void) {
 
 // a tab is as wide as its word needs, the spare width shared
 static const u8* Tab(int tab, u8* out, int* x, int* w) {
-    static const char* const en[] = {
-        "Map", "Hero", "Moves", "Monsters", "Pocket"};
-    static const int word[] = {
-        W_MAP, W_HERO, W_MOVES, W_MONSTERS, W_POCKET};
+    static const char* const en[] = {"Map", "Hero", "Moves", "Pocket"};
+    static const int word[] = {W_MAP, W_HERO, W_MOVES, W_POCKET};
     const int n = Tabs();
-    int i, all = 0, before = 0;
+    int i, all = 0, before = 0, len = 0;
     for (i = 0; i < n; i++) {
-        const int len = Len(Word(out, word[i], en[i]));
-        all += len;
-        before += i < tab ? len : 0;
+        const int items = i == PAGE_POCKET && UseMode();
+        Word(out, items ? W_ITEMS : word[i], items ? "Items" : en[i]);
+        all += Len(out);
+        before += i < tab ? Len(out) : 0;
     }
+    const int items = tab == PAGE_POCKET && UseMode();
+    len = Len(Word(out, items ? W_ITEMS : word[tab], items ? "Items" : en[tab]));
     const int step = all * 8 + n * 4 <= W ? 8 : 7;
     const int spare = W - all * step;
-    const int len = Len(Word(out, word[tab], en[tab]));
     *x = before * step + tab * spare / n;
     *w = len * step + (tab + 1) * spare / n - tab * spare / n;
     return out;
@@ -770,14 +1331,12 @@ static const u8* Tab(int tab, u8* out, int* x, int* w) {
 static void Draw(int which) {
     u8 s[TEXT_MAX];
 
+    n_hit = 0;
     if (g_GameState != Game_Play || g_DemoMode != Demo_None) {
         Background();
-        s[0] = 0xFF;
-        Add(s, "Castlevania");
-        Centred(0, W, H / 2 - 16, s, YELLOW);
-        s[0] = 0xFF;
-        Add(s, "Symphony of the Night");
-        Centred(0, W, H / 2 + 2, s, GREY);
+        msg_until = 0;
+        Centred(0, W, H / 2 - 16, Ascii(s, "Castlevania"), YELLOW);
+        Centred(0, W, H / 2 + 2, Ascii(s, "Symphony of the Night"), GREY);
         return;
     }
     const int tabs = Tabs();
@@ -790,6 +1349,7 @@ static void Draw(int which) {
         Line(x + 1, 1, w - 2, TAB_H - 2, i == which ? EDGE : EDGE_DARK);
         Text(x + (w - Len(s) * (Len(s) * 8 <= w - 2 ? 8 : 7)) / 2, 7, s, w - 2,
              i == which ? YELLOW : GREY);
+        Hit(x, 0, w, TAB_H, A_TAB, i);
     }
     Strip();
     if (!tabs) {
@@ -799,18 +1359,140 @@ static void Draw(int which) {
         Map();
     } else if (which == PAGE_HERO) {
         Hero();
+    } else if (which == PAGE_MOVES) {
+        Moves();
+    } else {
+        Pocket();
+    }
+    Popup();
+}
+
+// why a tap did nothing
+static void Refuse(int why) {
+    static const struct {
+        short word;
+        const char* en;
+    } say[] = {{W_NOT_NOW, "Not now"},
+               {W_NOT_LEARNED, "Not learned yet"},
+               {W_BAT_ONLY, "Bat form only"},
+               {W_WOLF_ONLY, "Wolf form only"},
+               {W_OWN_FORM, "Not in this form"},
+               {W_NO_MP, "Not enough MP"}};
+    u8 s[TEXT_MAX];
+    Say(Word(s, say[why - CAST_NOT_NOW].word, say[why - CAST_NOT_NOW].en),
+        NULL);
+}
+
+// a request that the next frame of the game answers
+static struct {
+    u32 frame;
+    short kind, id;
+} asked;
+
+static void Ask(int kind, int id) {
+    const int why = SimpleSpells_Ask(kind, id);
+    if (why != CAST_OK) {
+        Refuse(why);
+        return;
+    }
+    asked.frame = g_Timer;
+    asked.kind = kind;
+    asked.id = id;
+    msg_until = 0;
+}
+
+// 1: the frame of the request has run
+static int Answer(void) {
+    u8 s[TEXT_MAX], name[TEXT_MAX];
+    if (!asked.kind || g_Timer == asked.frame) {
+        return 0;
+    }
+    if (g_Simple.done != asked.frame + 1) {
+        Refuse(CAST_NOT_NOW);
+    } else if (asked.kind == ASK_CAST) {
+        Word(s, W_CAST, "Cast:");
+        Add(s, " ");
+        Sjis(name, g_SpellDefs[asked.id].name, 0);
+        Say(s, name);
+    } else if (asked.kind == ASK_USE) {
+        const int food = g_EquipDefs[asked.id].unk13 == 50;
+        Word(s, food ? W_THROWN : W_USED, food ? "Thrown:" : "Used:");
+        Add(s, " ");
+        ItemName(name, asked.id);
+        Say(s, name);
+    }
+    asked.kind = 0;
+    return 1;
+}
+
+static void Tapped(int x, int y) {
+    u8 s[TEXT_MAX], text[TEXT_MAX];
+    int i = n_hit - 1;
+    while (i >= 0 && !(x >= hit[i].x && x < hit[i].x + hit[i].w &&
+                       y >= hit[i].y && y < hit[i].y + hit[i].h)) {
+        i--;
+    }
+    if (i < 0) {
+        // anywhere in the map window changes the view, as its button
+        if (page == PAGE_MAP_ && Tabs() && y >= VIEW_Y && y < H - 2 &&
+            x >= VIEW_X && x < W - VIEW_X) {
+            map_near = !map_near;
+        }
+        return;
+    }
+    const int arg = hit[i].arg;
+    switch (hit[i].act) {
+    case A_TAB:
+        page = arg;
+        scroll = 0;
+        msg_until = 0;
+        break;
+    case A_MAP:
+        map_near = !map_near;
+        break;
+    case A_SUB:
+        moves_sub = arg;
+        break;
+    case A_SPELL:
+        Ask(ASK_CAST, arg);
+        break;
+    case A_ITEM:
+        if (UseMode()) {
+            Ask(ASK_USE, arg);
+        } else { // a tap on the present one empties the Pocket
+            Ask(ASK_PUT, arg == (int)g_QuickItem ? 0 : arg);
+        }
+        break;
+    case A_SCROLL:
+        scroll += arg;
+        break;
+    case A_SHOW: {
+        const int id = arg & 0xFFF;
+        if (arg >> 12) {
+            Cells(s, g_AccessoryDefs[id].name);
+            Sjis(text, g_AccessoryDefs[id].description, 0);
+        } else {
+            ItemName(s, id);
+            Sjis(text, g_EquipDefs[id].description, 0);
+        }
+        Say(s, text);
+        break;
+    }
     }
 }
 
 static void Dump(const char* path) {
     static const struct {
         const char* end;
-        int page, near_;
-    } shot[] = {{"", PAGE_MAP_, 1},
-                {".whole.ppm", PAGE_MAP_, 0},
-                {".hero.ppm", PAGE_HERO, 0}};
-    const int keep = map_near;
-    for (int p = 0; p < 3; p++) {
+        int page, near_, sub;
+    } shot[] = {{"", PAGE_MAP_, 1, 0},
+                {".whole.ppm", PAGE_MAP_, 0, 0},
+                {".hero.ppm", PAGE_HERO, 0, 0},
+                {".spells.ppm", PAGE_MOVES, 0, 0},
+                {".strikes.ppm", PAGE_MOVES, 0, 1},
+                {".pocket.ppm", PAGE_POCKET, 0, 0}};
+    const int keep = map_near, sub = moves_sub;
+    for (int p = 0; p < (int)(sizeof(shot) / sizeof(*shot)); p++) {
         char name[1024];
         snprintf(name, sizeof(name), "%s%s", path, shot[p].end);
         FILE* f = fopen(name, "wb");
@@ -818,6 +1500,7 @@ static void Dump(const char* path) {
             continue;
         }
         map_near = shot[p].near_;
+        moves_sub = shot[p].sub;
         Draw(shot[p].page);
         fprintf(f, "P6\n%d %d\n255\n", W, H);
         for (int i = 0; i < W * H; i++) {
@@ -825,7 +1508,8 @@ static void Dump(const char* path) {
         }
         fclose(f);
     }
-    map_near = keep;
+    map_near = keep, moves_sub = sub;
+    Draw(page); // the hits of what is shown
 }
 
 void SecondScreen_Frame(void) {
@@ -860,21 +1544,16 @@ void SecondScreen_Frame(void) {
     }
     SDL_UnlockMutex(lock);
 
+    frames++;
+    // use mode has no Pocket: what is in it goes back to the bag. A full bag
+    // keeps it there until there is room.
+    if (UseMode() && g_QuickItem && g_QuickItem < NUM_HAND_ITEMS &&
+        g_Status.equipHandCount[g_QuickItem] < 99) {
+        SimpleSpells_Ask(ASK_PUT, 0);
+    }
+    now |= Answer() | (msg_until && frames == msg_until);
     for (int i = 0; i < n; i++, now = 1) {
-        u8 s[TEXT_MAX];
-        if (tap[i].y < TAB_H) {
-            for (int t = 0; t < Tabs(); t++) {
-                int x, w;
-                Tab(t, s, &x, &w);
-                if (tap[i].x >= x && tap[i].x < x + w) {
-                    page = t;
-                }
-            }
-        } else if (page == PAGE_MAP_ && Tabs() && tap[i].y >= VIEW_Y &&
-                   tap[i].y < H - 2 && tap[i].x >= VIEW_X &&
-                   tap[i].x < W - VIEW_X) {
-            map_near = !map_near;
-        }
+        Tapped(tap[i].x, tap[i].y);
     }
     // 10 times a second; a stage load or a rewind keeps the last picture
     static int blink;

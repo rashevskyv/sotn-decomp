@@ -195,6 +195,8 @@
  "pad_letters.help": "Кнопки за місцем, як на Switch. З нового запуску.",
  "second_screen": "Другий екран",
  "second_screen.help": "Мапа та стан героя на другому екрані.",
+ "second_screen_items": "Речі з 2-го екрана",
+ "second_screen_items.help": "Дотик: річ у кишеню або вжити одразу.",
  "background_input": "Геймпад без фокусу",
  "background_input.help": "Геймпад працює без фокусу вікна.",
  "skip_prologue": "Без прологу",

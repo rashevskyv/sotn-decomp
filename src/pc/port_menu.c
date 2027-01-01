@@ -277,6 +277,7 @@ static void ValButtons(char* line, int it);
 static void ValAspect(char* line, int it);
 static void ValConfirm(char* line, int it);
 static void ValPadLetters(char* line, int it);
+static void ValSecondItems(char* line, int it);
 static void ValLookRange(char* line, int it);
 static void ValMinimapSize(char* line, int it);
 static void ValMinimapLook(char* line, int it);
@@ -363,6 +364,7 @@ static const MenuHandler handlers[] = {
     // only the text of the value: the row keeps the generic change
     {"confirm", ValConfirm},
     {"pad_letters", ValPadLetters},
+    {"second_items", ValSecondItems},
     {"look_range", ValLookRange},
     {"minimap_size", ValMinimapSize},
     {"minimap_look", ValMinimapLook},
@@ -4403,6 +4405,15 @@ static void ValPadLetters(char* line, int it) {
     }
 }
 
+static void ValSecondItems(char* line, int it) {
+    (void)it;
+    if (g_SecondItems) {
+        AddValue(line, 1014, "Use");
+    } else {
+        AddValue(line, 380, "Pocket");
+    }
+}
+
 static void ValLookRange(char* line, int it) {
     char tmp[40];
     (void)it;
@@ -7742,6 +7753,23 @@ static int MoveRow(int at, int y, bool draw) {
     }
     // Saturn Maria's lists are full: only the others get more air
     return cell + (player == PLAYER_MARIA_SATURN ? MOVE_PAD : 2 * MOVE_PAD);
+}
+
+// for the second screen: the i-th shown move of this hero, NULL past the end
+const char* PortMenu_Move(int i, int* word, const char** en) {
+    const int player = g_PlayableCharacter;
+    if ((unsigned)player >= LEN(move_lists) || !move_lists[player].moves) {
+        return NULL;
+    }
+    for (int k = 0; k < move_lists[player].count; k++) {
+        const Move* move = &move_lists[player].moves[k];
+        if (MoveVisible(player, move) && !i--) {
+            *word = move->word;
+            *en = move->en;
+            return MoveInput(move);
+        }
+    }
+    return NULL;
 }
 
 static int move_page;
