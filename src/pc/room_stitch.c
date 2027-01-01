@@ -39,8 +39,9 @@
 //   (RoomStitch_RoomGfx, RoomStitch_MenuGfx);
 // - a teleport into the part that moved lands where it did in its own
 //   room (RoomStitch_ArrivalDx).
-// Not seen by these checks: stage entities that write fixed tile indexes,
-// set fixed camera bounds (e_secrets, e_lock_camera ...) or know a room by
+// Rooms with stage entities that write fixed tile indexes are never joined
+// (s_FixedTiles). Not seen by these checks: stage entities that set fixed
+// camera bounds (e_lock_camera ...) or know a room by
 // its left cell. In a merged room they see the wider room.
 #include "room_stitch.h"
 #include "edge_fill_table.h"
@@ -656,7 +657,7 @@ static const char* ParsePairs(const char* js, s32 len) {
 
 // ---- The replay fingerprint ---------------------------------------------
 // Bump when the merge rules change: a replay depends on the merged rooms.
-#define STITCH_ALGO 1
+#define STITCH_ALGO 2
 
 // The effective pair list (the built-in pairs and the file, as LoadList left
 // them) and the algorithm version, for ModFingerprint (replay.c).
@@ -711,6 +712,39 @@ static void LoadList(void) {
     free(text);
 }
 
+// Rooms with an entity that writes g_Tilemap.fg at indexes made for the width
+// of its own room. In a joined room those are other tiles: the no4 wall broke
+// and its flag was set, but the way stayed closed (issue 53).
+static const struct {
+    char stage[5]; // the part before "_sat"
+    u8 room;
+} s_FixedTiles[] = {
+    {"no4", 8},   // EntityBreakableWall
+    {"no4", 15},  // the bridge of the Skeleton Ape
+    {"no1", 11},  // func_us_801C0B9C
+    {"are", 2},   // EntityBreakableCeilingSecret
+    {"are", 4},   // EntityCavernDoor
+    {"are", 5},   // EntityBossDoors
+    {"rare", 2},  // EntityBreakableFloorSecret
+    {"rare", 5},  // EntityBossDoors
+    {"cat", 13},  // EntitySecretWall
+    {"cat", 27},  // EntitySecretWall
+    {"rcat", 13}, // EntitySecretWall
+    {"rcat", 27}, // EntitySecretWall
+    {"rdai", 1},  // EntitySpikes (SPIKES_TILE_WIDTH)
+};
+static bool FixedTiles(const char* name, s32 room) {
+    size_t i, k = strcspn(name, "_");
+    for (i = 0; i < LEN(s_FixedTiles); i++) {
+        if (s_FixedTiles[i].room == room &&
+            strlen(s_FixedTiles[i].stage) == k &&
+            !strncmp(s_FixedTiles[i].stage, name, k)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // One pair of the scan or of the list. why: NULL, or the reason it is not
 // tried. 1: merged.
 static s32 Pair(const char* name, const Overlay* o, s32 n, s32 a, s32 b,
@@ -718,6 +752,8 @@ static s32 Pair(const char* name, const Overlay* o, s32 n, s32 a, s32 b,
     if (why) {
     } else if (used[a] || used[b]) {
         why = "in another pair";
+    } else if (FixedTiles(name, a) || FixedTiles(name, b)) {
+        why = "an entity writes tiles for the width of its own room";
     } else if (s_Count == MAX_PAIRS) {
         why = "too many pairs";
     } else {
