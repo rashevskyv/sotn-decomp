@@ -2,6 +2,7 @@
 // Kill counts: the table against the librarian's list, counting, and the
 // save (saturn_items.c). tools/test/run.py t_kill_stats.
 #include <game.h>
+#include <enemies.h>
 #include <assert.h>
 #include <stdio.h>
 #include "pc.h"
@@ -13,6 +14,13 @@ u8 g_Playthrough[8];
 PlayerStatus g_Status;
 bool QuickItem_Eligible(u32 id) { return false; }
 bool Saturn_Installed(void) { return false; }
+
+static void Kill(int enemyId, int split) {
+    static Entity e;
+    e.enemyId = enemyId;
+    e.ext.flyingZombie.unk81 = split;
+    KillStats_Count(&e);
+}
 
 int main(void) {
     static u8 card[0x2000];
@@ -48,13 +56,35 @@ int main(void) {
     assert(KillStats_Entry(400) == -1 && KillStats_Entry(-1) == -1);
 
     assert(KillStats_Last() == -1);
-    KillStats_Count(list[5]);
-    KillStats_Count(list[5]);
-    KillStats_Count(list[145]);
-    KillStats_Count(list[5]);
-    KillStats_Count(400); // no entry: the last one stays
+    Kill(list[5], 0);
+    Kill(list[5], 0);
+    Kill(list[145], 0);
+    Kill(list[5], 0);
+    Kill(400, 0); // no entry: the last one stays
     assert(KillStats_Last() == 5 && KillStats_Kills(5) == 3 &&
            KillStats_Kills(145) == 1 && KillStats_Kills(146) == 0);
+    // a boss without FLAG_UNK_1000
+    Kill(ENEMY_DOPPLEGANGER10, 0);
+    assert(KillStats_Last() == KillStats_Entry(ENEMY_DOPPLEGANGER10));
+    // not a kill of their entry
+    Kill(ENEMY_BLOOD_SKELETON, 0);
+    Kill(ENEMY_GRANFALOON_SHELL, 0);
+    Kill(ENEMY_FLYING_ZOMBIE_1, 1);
+    Kill(ENEMY_FLYING_ZOMBIE_2, 0);
+    assert(KillStats_Last() == KillStats_Entry(ENEMY_DOPPLEGANGER10));
+    i = KillStats_Entry(ENEMY_FLYING_ZOMBIE_2);
+    assert(KillStats_Kills(i) == 0);
+    Kill(ENEMY_FLYING_ZOMBIE_2, 1);
+    assert(KillStats_Kills(i) == 1 && KillStats_Last() == i);
+    Kill(list[5], 0);
+    Kill(list[5], 0);
+    assert(KillStats_Kills(5) == 5);
+    KillStats_Reset();
+    Kill(list[5], 0);
+    Kill(list[5], 0);
+    Kill(list[145], 0);
+    Kill(list[5], 0);
+
     g_CastleFlags[ENEMY_LIST_190 + 1] = 4;
     assert(KillStats_Met(10) && !KillStats_Met(9) && !KillStats_RareFound(10));
 
@@ -65,7 +95,7 @@ int main(void) {
            KillStats_Last() == 5);
     Status_FromPs1(&out, &ps1, NULL); // a PS1 save
     assert(KillStats_Kills(5) == 0 && KillStats_Last() == -1);
-    KillStats_Count(list[5]);
+    Kill(list[5], 0);
     memset(card, 0, sizeof(card)); // a save from before the counts
     Status_FromPs1(&out, &ps1, card + sizeof(SaveData));
     assert(KillStats_Kills(5) == 0 && KillStats_Last() == -1);

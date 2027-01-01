@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Kills of each bestiary entry: the game keeps the total only.
 #include <game.h>
+#include <enemies.h>
 #include "kill_stats.h"
 #include "../st/enemy_lookup.h"
 
@@ -19,8 +20,19 @@ int KillStats_Entry(int enemyId) {
     return g_testCollEnemyLookup[enemyId] - 1;
 }
 
-void KillStats_Count(int enemyId) {
-    int e = KillStats_Entry(enemyId);
+void KillStats_Count(const Entity* enemy) {
+    int e = KillStats_Entry(enemy->enemyId);
+    switch (enemy->enemyId) {
+    case ENEMY_BLOOD_SKELETON:   // it rises again: never killed
+    case ENEMY_GRANFALOON_SHELL: // many pieces: the core is the kill
+    case ENEMY_FLYING_ZOMBIE_1:  // the torso half of one zombie
+        return;
+    case ENEMY_FLYING_ZOMBIE_2: // the legs: the first hit splits the zombie
+        if (!enemy->ext.flyingZombie.unk81) {
+            return;
+        }
+        break;
+    }
     if (e >= 0 && e < KILL_ENTRIES) {
         g_KillStats[e]++;
         g_KillLast = e + 1;

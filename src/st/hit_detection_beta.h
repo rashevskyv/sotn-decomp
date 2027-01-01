@@ -509,10 +509,11 @@ void HitDetection(void) {
             if ((entityHit->flags & FLAG_UNK_1000) &&
                 g_Status.killCount < 999999) {
                 g_Status.killCount++;
-#ifdef PLATFORM_PSYZ
-                KillStats_Count(entityHit->enemyId);
-#endif
             }
+#ifdef PLATFORM_PSYZ
+            // also without FLAG_UNK_1000: most bosses have no such flag
+            KillStats_Count(entityHit);
+#endif
         }
         miscVar3 = entityHit->flags & (FLAG_UNK_800 | FLAG_UNK_400);
         if (miscVar3) {

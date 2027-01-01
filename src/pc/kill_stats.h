@@ -12,8 +12,9 @@ extern u32 g_KillStats[KILL_ENTRIES];
 extern s32 g_KillLast; // entry + 1 of the last monster killed, 0: none; saved too
 
 void KillStats_Reset(void);
-// collision.h: a kill that g_Status.killCount counts
-void KillStats_Count(int enemyId);
+// collision.h: an entity lost its last HP. Not the rule of g_Status.killCount:
+// every monster of the list counts, once for each one killed.
+void KillStats_Count(const Entity* enemy);
 
 // for the panels
 int KillStats_Entry(int enemyId); // -1: not in the bestiary

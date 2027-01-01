@@ -2490,6 +2490,17 @@ static void DrawSpellMoves(MenuContext* ctx, s32 comboX) {
 #define MenuSpellCount() D_801375DC
 #endif
 
+#ifdef PLATFORM_PSYZ
+// port: the left edge of a short combo; it ends before the MP number
+static s32 ShortComboX(const u8 mark[2]) {
+    if (LANG_MENU_FONT_ON()) {
+        return MENU_X(334, 329) - 8 - Buttons_Width(mark[0]) -
+               Buttons_Width(mark[1]);
+    }
+    return MENU_X(326, 321) - (mark[0] < 4 ? 8 : 16) - (mark[1] < 4 ? 8 : 16);
+}
+#endif
+
 void MenuSpellsDraw(MenuContext* ctx) {
     s32 buttonCFG;
     s32 spell;
@@ -2528,6 +2539,16 @@ void MenuSpellsDraw(MenuContext* ctx) {
             continue;
         }
         spell ^= 0x80;
+#ifdef PLATFORM_PSYZ
+        // both attacks on shoulder buttons can make the full combo reach the
+        // short one; then it names the first attack button alone
+        u8 mark[2];
+        s32 shortX = 0x7FFF;
+        if (shortCombo) {
+            SimpleSpells_Marks(spell, mark);
+            shortX = ShortComboX(mark);
+        }
+#endif
         comboPointer = g_SpellDefs[spell].combo;
         charNum = 0;
 #ifdef PLATFORM_PSYZ
@@ -2572,8 +2593,12 @@ void MenuSpellsDraw(MenuContext* ctx) {
                 MenuDrawButton(ctx, g_Settings.buttonConfig[2], x, yCoord);
             } else {
                 x += MenuDrawButton(ctx, g_Settings.buttonConfig[0], x, yCoord);
-                MenuDrawChar(CH('/'), x - 1, yCoord, ctx);
-                MenuDrawButton(ctx, g_Settings.buttonConfig[1], x + 7, yCoord);
+                if (x + 7 + Buttons_Width(g_Settings.buttonConfig[1]) <
+                    shortX) {
+                    MenuDrawChar(CH('/'), x - 1, yCoord, ctx);
+                    MenuDrawButton(
+                        ctx, g_Settings.buttonConfig[1], x + 7, yCoord);
+                }
             }
         } else
 #endif
@@ -2592,27 +2617,34 @@ void MenuSpellsDraw(MenuContext* ctx) {
                 MenuDrawChar(g_ChButtons2[buttonCFG - 4],
                              startXCoord + (charNum * 8), yCoord, ctx);
             }
-            // This writes the word "or", because spells say '{Square} or
-            // {Circle}'
-            // (port: a '/' in place of the word)
-            charNum++;
-            MenuDrawChar(
-                STPOS(CH('o'), CH('/')), startXCoord + (charNum * 8), yCoord, ctx);
-#ifndef PLATFORM_PSYZ
-            charNum++;
-            MenuDrawChar(CH('r'), startXCoord + (charNum * 8), yCoord, ctx);
+#ifdef PLATFORM_PSYZ
+            if (startXCoord + (charNum + 2) * 8 +
+                    (g_Settings.buttonConfig[1] < 4 ? 8 : 16) <
+                shortX)
 #endif
-            buttonCFG = g_Settings.buttonConfig[1];
-            charNum++;
-            if (buttonCFG < 4) {
-                MenuDrawChar(g_ChButtons[buttonCFG],
-                             startXCoord + (charNum * 8), yCoord, ctx);
-            } else {
-                MenuDrawChar(g_ChButtons[buttonCFG],
-                             startXCoord + (charNum * 8), yCoord, ctx);
+            {
+                // This writes the word "or", because spells say '{Square} or
+                // {Circle}'
+                // (port: a '/' in place of the word)
                 charNum++;
-                MenuDrawChar(g_ChButtons2[buttonCFG - 4],
+                MenuDrawChar(STPOS(CH('o'), CH('/')),
                              startXCoord + (charNum * 8), yCoord, ctx);
+#ifndef PLATFORM_PSYZ
+                charNum++;
+                MenuDrawChar(CH('r'), startXCoord + (charNum * 8), yCoord, ctx);
+#endif
+                buttonCFG = g_Settings.buttonConfig[1];
+                charNum++;
+                if (buttonCFG < 4) {
+                    MenuDrawChar(g_ChButtons[buttonCFG],
+                                 startXCoord + (charNum * 8), yCoord, ctx);
+                } else {
+                    MenuDrawChar(g_ChButtons[buttonCFG],
+                                 startXCoord + (charNum * 8), yCoord, ctx);
+                    charNum++;
+                    MenuDrawChar(g_ChButtons2[buttonCFG - 4],
+                                 startXCoord + (charNum * 8), yCoord, ctx);
+                }
             }
         } else {
             MenuDrawChar(CH('?'), startXCoord, yCoord, ctx);
@@ -2626,18 +2658,12 @@ void MenuSpellsDraw(MenuContext* ctx) {
         }
 #ifdef PLATFORM_PSYZ
         if (shortCombo) { // ends before the MP number
-            u8 mark[2];
-            s32 x;
-            SimpleSpells_Marks(spell, mark);
+            s32 x = shortX;
             if (LANG_MENU_FONT_ON()) {
-                x = MENU_X(334, 329) - 8 - Buttons_Width(mark[0]) -
-                    Buttons_Width(mark[1]);
                 x += MenuDrawButton(ctx, mark[0], x, yCoord);
                 MenuDrawChar(CH('+'), x - 1, yCoord, ctx);
                 MenuDrawButton(ctx, mark[1], x + 7, yCoord);
             } else { // en: the stock letters
-                x = MENU_X(326, 321) - (mark[0] < 4 ? 8 : 16) -
-                    (mark[1] < 4 ? 8 : 16);
                 x += MenuDrawStockButton(ctx, mark[0], x, yCoord);
                 MenuDrawChar(CH('+'), x, yCoord, ctx);
                 MenuDrawStockButton(ctx, mark[1], x + 8, yCoord);
