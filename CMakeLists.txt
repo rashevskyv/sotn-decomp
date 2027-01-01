@@ -566,6 +566,7 @@ set(SOURCE_FILES_PC
     src/pc/port_menu.c
     src/pc/touch.c
     src/pc/touch_ui.c
+    src/pc/second_screen.c
     src/pc/buttons.c
     src/pc/voice.c
     src/pc/music.c

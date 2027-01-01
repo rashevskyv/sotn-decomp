@@ -60,6 +60,27 @@ the port menu's lines and maps. Size and opacity: port menu, Controls.
 Not there: vibration of the phone, a rewind button, editing the button layout,
 an in-app data importer. The port menu's Restart saves and closes the app.
 
+## Second screen
+
+A handheld with two displays (for example AYN Thor) shows a panel on the other
+display: the castle map with the status, the relics and spells, the items. Tap a
+tab to change the page. Tap "Next" under a long list to see its next part. The
+panel only shows: a tap changes nothing in the game. Only Alucard has the Relics
+and Items pages. Turn the panel off: port menu, Display, Second screen
+(`second_screen`).
+
+The system bars of that display stay, and the panel fits between them. Home or an
+app opened from those bars can take the pad away. Touch the panel or the game to
+get it back. A TV on a single-screen device also counts as a second display: turn
+the panel off to mirror the game.
+
+The built-in pad of an AYN handheld in its Nintendo layout is found by itself. If
+it is not, set port menu, Controls, Pad layout (`pad_letters`) to Nintendo. Then
+restart the app. If ThorCenter gives the pad the Xbox layout, set it to Xbox.
+
+`SOTN_SECOND_DUMP=<file.ppm>` on Linux draws the panel with no window and writes
+each page to a file when it changes. `second_screen_test.c` checks the panel.
+
 ## Without the NDK
 
 `tools/android/build_apk.sh --no-native` checks the Java, the manifest and the

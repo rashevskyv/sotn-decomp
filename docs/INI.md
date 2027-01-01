@@ -33,6 +33,8 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `look_stick_dead` | int | `20` | 5–90 | Set the right stick dead zone in percent. |
 | `touch_size` | int | `100` | 60–130 | Set the size of the touch buttons in percent. Android only. |
 | `touch_opacity` | int | `50` | 10–100 | Set how solid the touch buttons are in percent. Android only. |
+| `second_screen` | int | `1` | 0–1 | Show the map, relics and items on the second screen. Android only. |
+| `pad_letters` | enum | `auto` | `auto`, `nintendo`, `xbox` | The button letters of the built-in pad: found by itself (auto), A on the right (nintendo) or A at the bottom (xbox). Applies at the next start. Android only. |
 | `map_hero_pulse` | int | `1` | 0–1 | Pulse a ring around the hero's room on the port map. |
 | `map_hero_pulse_period` | int | `47` | 16–240 | Set the map ring pulse period in frames. |
 | `rumble` | enum | `sound` | `off`, `damage`, `sound` | Vibrate on HP loss (damage), also on sound effects by their distance (sound), or not at all (off). |

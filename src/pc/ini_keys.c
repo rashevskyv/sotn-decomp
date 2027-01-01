@@ -6,6 +6,7 @@
 #include "glitch_ring.h"
 #include "haptic.h"
 #include "ini_keys.h"
+#include "android.h"
 #if defined(__SWITCH__) || defined(INI_ASYNC)
 #include "ini_writer.h"
 #define INI_ON_A_THREAD
@@ -33,6 +34,9 @@ int g_LookRange = INI_DEFAULT_look_stick_range_px;
 int g_LookDead = INI_DEFAULT_look_stick_dead;
 int g_TouchSize = INI_DEFAULT_touch_size;
 int g_TouchOpacity = INI_DEFAULT_touch_opacity;
+int g_SecondScreen = INI_DEFAULT_second_screen;
+int g_PadLetters = INI_DEFAULT_pad_letters;
+int PadLetters_Get(void) { return g_PadLetters; }
 int g_MapHeroPulse = INI_DEFAULT_map_hero_pulse;
 int g_MapHeroPeriod = INI_DEFAULT_map_hero_pulse_period;
 int g_JpCards = INI_DEFAULT_jp_cards;

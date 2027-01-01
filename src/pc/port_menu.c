@@ -70,6 +70,7 @@
 #ifdef __ANDROID__
 #include "android.h"
 #endif
+#include "second_screen.h"
 #include "room_stitch.h"
 #include "simple_spells.h"
 #include "room_music.h"
@@ -275,6 +276,7 @@ static int AnyRestartPending(void);
 static void ValButtons(char* line, int it);
 static void ValAspect(char* line, int it);
 static void ValConfirm(char* line, int it);
+static void ValPadLetters(char* line, int it);
 static void ValLookRange(char* line, int it);
 static void ValMinimapSize(char* line, int it);
 static void ValMinimapLook(char* line, int it);
@@ -360,6 +362,7 @@ static const MenuHandler handlers[] = {
     BAL(wing_smash, WING_SMASH),
     // only the text of the value: the row keeps the generic change
     {"confirm", ValConfirm},
+    {"pad_letters", ValPadLetters},
     {"look_range", ValLookRange},
     {"minimap_size", ValMinimapSize},
     {"minimap_look", ValMinimapLook},
@@ -3376,6 +3379,7 @@ u16 PortMenu_Pad(u16 pressed) {
 #ifdef __ANDROID__
     Android_Frame();
 #endif
+    SecondScreen_Frame();
     const bool touch = TouchUi_Frame();
     if (touch) {
         const unsigned bits = Touch_Pad();
@@ -3774,6 +3778,16 @@ static int Mark(int x, int y, int b) {
         }
     }
     return w;
+}
+
+// the 5x7 rows of c for the second screen, or NULL
+const char* PortMenu_Glyph(char c) {
+    for (int i = 0; i < LEN(font); i++) {
+        if (font[i].c == c) {
+            return font[i].rows;
+        }
+    }
+    return NULL;
 }
 
 // One tile per run of lit pixels in a glyph row.
@@ -4378,6 +4392,15 @@ static void ValConfirm(char* line, int it) {
     }
     Add(line, HINT_OK);
     Add(line, " >");
+}
+
+static void ValPadLetters(char* line, int it) {
+    (void)it;
+    if (g_PadLetters) {
+        Add(line, g_PadLetters == 1 ? "< Nintendo >" : "< Xbox >");
+    } else {
+        AddValue(line, P_AUTO, "Auto");
+    }
 }
 
 static void ValLookRange(char* line, int it) {

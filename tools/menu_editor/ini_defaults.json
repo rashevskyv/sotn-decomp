@@ -173,6 +173,31 @@
    "denied": false
   },
   {
+   "key": "second_screen",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Show the map, relics and items on the second screen. Android only.",
+   "denied": false
+  },
+  {
+   "key": "pad_letters",
+   "type": "choice",
+   "choices": [
+    "auto",
+    "nintendo",
+    "xbox"
+   ],
+   "extra": [],
+   "pc": "auto",
+   "switch": "auto",
+   "description": "The button letters of the built-in pad: found by itself (auto), A on the right (nintendo) or A at the bottom (xbox). Applies at the next start. Android only.",
+   "denied": false
+  },
+  {
    "key": "map_hero_pulse",
    "type": "int",
    "min": 0,

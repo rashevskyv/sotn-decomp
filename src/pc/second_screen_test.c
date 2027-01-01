@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Host test of second_screen.c on a made-up game state:
+// python3 tools/test/run.py offline -k second_screen
+#include "second_screen.c"
+#include <assert.h>
+
+GameState g_GameState;
+u32 g_GameStep, g_GameEngineStep, g_GameTimer, g_RoomCount, g_QuickItem;
+Stages g_StageId;
+DemoMode g_DemoMode;
+s32 g_CutsceneHasControl, g_IsMoviePlaying, g_PlayableCharacter, g_PlayerY;
+bool g_canRevealMap, g_PauseAllowed;
+Tilemap g_Tilemap;
+PlayerStatus g_Status;
+struct Cheats g_Cheat;
+u8 g_CastleMap[0x800], g_CastleFlags[0x300], g_BmpCastleMap[0x20000];
+u8 D_800A2BC0[16];
+RelicDesc g_RelicDefs[30];
+SpellDef g_SpellDefs[28];
+Accessory g_AccessoryDefs[90];
+Equipment g_EquipDefs[ITEM_WOODLAND_SPELL + 1];
+int g_JpCards, g_QuickEnabled, g_MinimapHints, g_CorridorArm;
+int g_SecondScreen = 1;
+
+static u8 colors[16 * 3];
+const u8* PortMenu_MapColors(void) { return colors; }
+const char* PortMenu_Glyph(char c) {
+    return c > ' ' ? "###################################" : NULL;
+}
+const char* Lang_Port(int index) { return (void)index, NULL; }
+const u8* Lang_MenuCellAny(int cell) { return (void)cell, NULL; }
+int Lang_SjisCell(int ch) { return (ch & 0x7F) - 0x20; }
+int Corridor_MapX(void) { return 0x80; }
+int Rewind_Busy(void) { return 0; }
+static MapHintSet hints;
+const MapHintSet* MapHints_All(void) { return &hints; }
+
+static u8 out[MAX_W * MAX_H * 4];
+static int serial;
+
+// enough frames for one picture; 1 if it changed
+static int Step(void) {
+    const int was = serial;
+    for (int i = 0; i < 6; i++) {
+        SecondScreen_Frame();
+    }
+    serial = SecondScreen_Copy(out, serial);
+    return serial != was;
+}
+
+static void Visit(int castle, int x, int y, int bits) {
+    g_CastleMap[castle * 0x400 + y * 16 + x / 4] |= bits << (2 * (3 - x % 4));
+}
+
+static void Blue(int u, int v, int c) {
+    g_BmpCastleMap[v * 128 + u / 2] |= c << (u & 1 ? 4 : 0);
+}
+
+int main(void) {
+    static const char name[] = {'A' - 0x20, 'x' - 0x20, (char)0xFF};
+    for (int i = 0; i < 16 * 3; i++) {
+        colors[i] = i * 5;
+    }
+    for (int i = 0; i <= ITEM_WOODLAND_SPELL; i++) {
+        g_EquipDefs[i].name = name;
+    }
+    for (int i = 0; i < 90; i++) {
+        g_AccessoryDefs[i].name = name;
+    }
+    for (int i = 0; i < 30; i++) {
+        g_RelicDefs[i].name = "Soul of Bat";
+    }
+    for (int i = 0; i < 28; i++) {
+        g_SpellDefs[i].name = "Tetra Spirit";
+    }
+    g_GameState = Game_Play;
+    g_GameStep = Play_Default;
+    g_GameEngineStep = Engine_Normal;
+    g_canRevealMap = g_PauseAllowed = true;
+    g_StageId = STAGE_NO3;
+    g_Tilemap.left = 10;
+    g_Tilemap.top = 10;
+
+    // no panel, then a wrong one
+    assert(!Step());
+    assert(SecondScreen_Enabled());
+    SecondScreen_Open(200, 200);
+    assert(!Step());
+
+    // a visited cell, a bought cell, a secret passage in the visited one
+    Visit(0, 10, 10, 1);
+    Visit(0, 20, 10, 2);
+    Blue(42, 42, 4);
+    Blue(82, 42, 4);
+    Blue(40, 42, 5); // the left wall of (10, 10)
+    Blue(41, 42, 4);
+    const u8 passage[] = {10, 10, WALL_LEFT, 7, 0xFF};
+    memcpy(D_800A2BC0, passage, sizeof(passage));
+
+    SecondScreen_Open(310, 270);
+    assert(Step());
+    assert(map_tex[42][42] == 4);
+    assert(map_tex[42][82] == 3);
+    assert(map_tex[42][40] == 5);
+    assert(!Step()); // nothing changed
+    g_CastleFlags[7] = 1;
+    Step();
+    assert(map_tex[42][40] == 4);
+
+    // a map pin in a visited cell
+    Visit(0, 30, 10, 1);
+    hints.count = 1;
+    hints.hint[0].cx = 30;
+    hints.hint[0].cy = 10;
+    g_MinimapHints = 1;
+    assert(Step());
+    const u8* pin = out + ((TAB_H + 41) * 310 + 122) * 4;
+    assert(pin[0] == 0xFF && pin[1] == 0xD0 && pin[2] == 0x20);
+    g_MinimapHints = 0;
+
+    // the inverted castle: turned, its own bank, the same cells
+    g_StageId = STAGE_RNO3;
+    Visit(1, 10, 10, 1);
+    Blue(256 - 42, 256 - 42, 6);
+    Visit(1, 53, 53, 1); // the passage of cell (10, 10), seen from the turn
+    const u8 turned[] = {10, 10, WALL_LEFT, 7, 8};
+    memcpy(D_800A2BC0, turned, sizeof(turned));
+    assert(Step());
+    assert(map_tex[42][42] == 6);
+    assert(map_tex[214][216] == 5);
+    g_CastleFlags[8] = 1;
+    Step();
+    assert(map_tex[214][216] == 4);
+
+    // the pause menu numbers: base and gear, not the damage formula
+    g_Status.statsBase[1] = 10;
+    g_Status.statsEquip[1] = 3;
+    g_Status.statsTotal[1] = 85;
+    assert(HeroStat(1) == 13);
+
+    // the tabs
+    g_Status.relics[0] = RELIC_FLAG_FOUND;
+    SecondScreen_Tap(310 / 3 + 10, 5);
+    assert(Step() && page == PAGE_RELICS && n_turns == 1 && n_items == 1);
+    g_Status.spells[0] = 0x80 | 3; // a learnt spell, under its header
+    assert(Step() && n_items == 3 && items[1].head && !items[2].head);
+    for (int i = 1; i < NUM_HAND_ITEMS; i++) {
+        g_Status.equipHandCount[i] = 2;
+    }
+    SecondScreen_Tap(300, 5);
+    assert(Step() && page == PAGE_ITEMS && n_turns > 1 && turn == 0);
+    SecondScreen_Tap(150, 269); // the next part of the list
+    assert(Step() && turn == 1);
+    g_QuickEnabled = 1; // the pocket line
+    g_QuickItem = 1;
+    g_EquipDefs[1].isConsumable = 1;
+    assert(Step());
+
+    // a smaller panel, and a character with the map alone
+    SecondScreen_Open(288, 240);
+    assert(Step());
+    g_PlayableCharacter = 1;
+    SecondScreen_Tap(150, 5);
+    Step();
+    assert(page == PAGE_ITEMS);
+
+    // the title, a closed panel
+    g_GameState = Game_Title;
+    assert(Step());
+    SecondScreen_Close();
+    g_GameState = Game_Play;
+    assert(!Step());
+    puts("second screen ok");
+    return 0;
+}

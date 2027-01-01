@@ -21,6 +21,8 @@
     NUMBER(look_stick_dead, g_LookDead, 20, 5, 90, CLAMP, SAVE, "Set the right stick dead zone in percent.") \
     NUMBER(touch_size, g_TouchSize, 100, 60, 130, CLAMP, SAVE, "Set the size of the touch buttons in percent. Android only.") \
     NUMBER(touch_opacity, g_TouchOpacity, 50, 10, 100, CLAMP, SAVE, "Set how solid the touch buttons are in percent. Android only.") \
+    NUMBER(second_screen, g_SecondScreen, 1, 0, 1, BOOL, SAVE, "Show the map, relics and items on the second screen. Android only.") \
+    CHOICE(pad_letters, g_PadLetters, 0, DEFAULT, "The button letters of the built-in pad: found by itself (auto), A on the right (nintendo) or A at the bottom (xbox). Applies at the next start. Android only.", pad_letters_names, "auto", "nintendo", "xbox") \
     NUMBER(map_hero_pulse, g_MapHeroPulse, 1, 0, 1, BOOL, SAVE, "Pulse a ring around the hero's room on the port map.") \
     NUMBER(map_hero_pulse_period, g_MapHeroPeriod, 47, 16, 240, CLAMP, SAVE, "Set the map ring pulse period in frames.") \
     CHOICE(rumble, g_RumbleEnabled, 2, RUMBLE, "Vibrate on HP loss (damage), also on sound effects by their distance (sound), or not at all (off).", rumble_names, "off", "damage", "sound") \
@@ -171,6 +173,7 @@ enum {
 
 extern int g_EquipSortHand, g_EquipSortBody;
 extern int g_EquipSortHandRev, g_EquipSortBodyRev;
+extern int g_SecondScreen, g_PadLetters;
 extern int g_Minimap, g_MinimapSize, g_MinimapX, g_MinimapY, g_MinimapHints;
 extern int g_MinimapLook;
 extern int g_Rewind, g_LogSync;
