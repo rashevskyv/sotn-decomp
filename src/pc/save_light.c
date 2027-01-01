@@ -20,6 +20,8 @@
 #include "save_light.h"
 #include "save_light_glsl.h"
 
+extern int g_Dithering; // sotn.ini, ini_keys.c
+
 #define SAVE_GP0 0x14 // a NOP on the PS1 GPU
 #define FACES 24
 #define WIRES 18
@@ -554,6 +556,7 @@ static void Draw(const PsyzCanvasPass* pass, void* user) {
 
         BindAtlas();
         glUseProgram(s_Gem);
+        glUniform1i(glGetUniformLocation(s_Gem, "uDots"), g_Dithering);
         glUniform2f(s_GemAt.mid, pass->x + part->x, pass->y + part->y);
         glUniform2f(s_GemAt.size, (float)pass->w, (float)pass->h);
         glUniform3f(s_GemAt.amb, 1 - dark + dark * .30f, 1 - dark + dark * .33f,

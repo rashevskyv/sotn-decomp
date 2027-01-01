@@ -68,7 +68,7 @@ Without the optional discs, the game plays without that content.
 | Display | **HD textures** | HD pictures. Acts at the next start. |
 | Display | **HUD: Improved** | **Classic** is the PS1 HUD, without the Pocket icon. |
 | Display | **Portraits: Auto** | HD portraits. **Original** shows the PS1 ones. |
-| Display | **Dithering** | The PS1 dot pattern on colour gradients. Off removes the dots. |
+| Display | **Dithering** | The PS1 dot pattern on colour gradients, light and fog. Off makes them smooth. |
 | Controls | **Rumble** | Vibration on damage and on near sounds. |
 | Developer > Balance | **Balance preset: Saturn** | Weapon rules of the Saturn version. **PS1** gives the original rules. |
 | Developer > Room sound | **Muffled music, Room reverb** | Soft music in menus and save rooms, echo in save and warp rooms. |

@@ -17,6 +17,8 @@
 #include "glass_light.h"
 #include "glass_light_glsl.h"
 
+extern int g_Dithering; // sotn.ini, ini_keys.c
+
 extern s32 g_SlideSide;           // 4CE2C.c: -1 none, else a room slide runs
 extern u16 g_TileVram[512 * 512]; // sim_pc.c: VRAM x 512..1023, y 0..511
 
@@ -814,6 +816,7 @@ static void Pass(const Frame* f, int w, int h, int x, int y) {
     Bind(UNIT_SHADE, s_ShadeTex);
     Bind(UNIT_NOISE, s_NoiseTex);
     glUseProgram(s_Program);
+    glUniform1i(glGetUniformLocation(s_Program, "uDots"), g_Dithering);
     glUniform2f(s_At.org, (float)(x + f->ox), (float)(y + f->oy));
     glUniform2fv(s_At.size, 1, f->size);
     glUniform2fv(s_At.slant, 1, f->slant);

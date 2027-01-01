@@ -20,6 +20,8 @@
 #include "room_light.h"
 #include "save_light.h"
 
+extern int g_Dithering; // sotn.ini, ini_keys.c
+
 #define FOG_GP0 0x13 // a NOP on the PS1 GPU
 #define STRIP_SLOT 2 // of Psyz_VideoSetPicture
 
@@ -418,6 +420,7 @@ static void Draw(const PsyzCanvasPass* pass, void* user) {
     glViewport(0, 0, pass->w * res, pass->h * res);
     glScissor(clip[0] * res, clip[1] * res, clip[2] * res, clip[3] * res);
     glUseProgram(s_Apply);
+    glUniform1i(glGetUniformLocation(s_Apply, "uDots"), g_Dithering);
     glUniform1f(s_ApplyAt.time, time);
     glUniform1f(s_ApplyAt.res, (float)res);
     glUniform2f(s_ApplyAt.cam, camX, camY);
@@ -478,6 +481,7 @@ static void DrawDoors(const PsyzCanvasPass* pass, void* user) {
     glScissor(all[0], all[1], all[2] - all[0], all[3] - all[1]);
     glClearBufferfv(GL_COLOR, 0, zero);
     glUseProgram(s_Door);
+    glUniform1i(glGetUniformLocation(s_Door, "uDots"), g_Dithering);
     glUniform1f(s_DoorAt.time, (float)RoomFog_DoorTime(room->frames));
     glUniform2f(s_DoorAt.cam, (float)-x, (float)-y);
     glUniform3f(s_DoorAt.hero, (float)s_Hero.x, (float)s_Hero.y,
