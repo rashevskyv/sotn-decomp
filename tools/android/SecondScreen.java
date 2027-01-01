@@ -160,6 +160,7 @@ public class SecondScreen implements DisplayManager.DisplayListener {
         if (!nativeEnabled()) {
             close();
             noSide = false;
+            tries = 0;
             return false;
         }
         Display d = pick();

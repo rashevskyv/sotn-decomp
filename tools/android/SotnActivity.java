@@ -96,6 +96,16 @@ public class SotnActivity extends SDLActivity {
         }
     }
 
+    // with a focus of its own on each display, coming back from an app on the
+    // other one changes no window focus (never called before Android 10)
+    @Override
+    public void onTopResumedActivityChanged(boolean top) {
+        super.onTopResumedActivityChanged(top);
+        if (top && panel != null) {
+            panel.retry();
+        }
+    }
+
     @Override
     public void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
