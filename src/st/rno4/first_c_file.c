@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "rno4.h"
 
+#ifndef RNO4_C
 INCLUDE_ASM("st/rno4/nonmatchings/first_c_file", func_us_801C12B0_from_no4);
 
 INCLUDE_ASM("st/rno4/nonmatchings/first_c_file", func_us_801C15F8_from_no4);
+#endif
 
 extern u8 D_us_80181084[2];
 extern s16 D_us_80181280[50]; // unknown size?
@@ -173,9 +175,171 @@ void func_us_801C5364(Entity* self) {
     }
 }
 
+#ifdef RNO4_C
+// the shared functions, under RNO4's names
+#define func_us_801C12B0 func_us_801C12B0_from_no4
+#define func_us_801C15F8 func_us_801C15F8_from_no4
+#define func_us_801C2850 func_us_801C2850_from_no4
+#define func_us_801C2B78 func_us_801C2B78_from_no4
+#define func_us_801C2E60 func_us_801C2E60_from_no4
+#define func_us_801C3160 func_us_801C3160_from_no4
+#define func_us_801C34EC func_us_801C34EC_from_no4
+#define func_us_801C37C8 func_us_801C37C8_from_no4
+#define func_us_801C3A04 func_us_801C3A04_from_no4
+#define func_us_801C3CC4 func_us_801C3CC4_from_no4
+#define func_us_801C3FB0 func_us_801C3FB0_from_no4
+// RNO4 addresses of the shared tables; d_pc_data copies them from the disc
+#define D_us_8018112C D_us_80181070
+#define D_us_80181144 D_us_80181088
+#define D_us_80181514 D_us_80181460
+#define D_us_8018152C D_us_80181478
+#define D_us_80181548 D_us_80181494
+#define D_us_8018155C D_us_801814A8
+#define D_us_80181570 D_us_801814BC
+extern s16 water_surface_lines[];
+extern s16 water_tile_rects[];
+extern u8 D_us_8018112C[];
+extern u8 D_us_80181144[];
+extern s16 D_us_80181514[];
+extern u16 D_us_8018152C[13];
+extern s16 D_us_80181548[][5];
+extern u16 D_us_8018155C[];
+extern s16 D_us_80181570[];
+#endif
+
 #include "../cavern_bg_effects.h"
 
+#ifndef RNO4_C
 INCLUDE_ASM("st/rno4/nonmatchings/first_c_file", func_us_801C1EE4_from_no4);
+#else
+// Background falls. NO4's func_us_801C1EE4 with the strip hung from the
+// bottom of the map.
+void func_us_801C1EE4_from_no4(Entity* self) {
+    s32 scrollX;
+    s32 scrollY;
+    s32 clut;
+    s32 top;
+    s32 bottom;
+    s32 len;
+    s32 part1;
+    s32 rest;
+    s32 posX;
+    s32 primIndex;
+    s16* ptr;
+    Primitive* prim;
+#ifdef PLATFORM_PSYZ
+    s32 sp;
+#endif
+
+    if (!self->step) {
+        InitializeEntity(g_EInitInteractable);
+        self->animSet = 0;
+        primIndex = g_api.AllocPrimitives(PRIM_GT4, WIDE_POOL(16, 48));
+        if (primIndex == -1) {
+            DestroyEntity(self);
+            return;
+        }
+        self->ext.et_801C12B0.clut = 0;
+        self->flags |= FLAG_HAS_PRIMS;
+        self->primIndex = primIndex;
+        prim = &g_PrimBuf[primIndex];
+        self->ext.et_801C12B0.prim = prim;
+        while (prim != NULL) {
+            prim->tpage = 0xE;
+            prim->u0 = prim->u2 = 0xFC;
+            prim->u1 = prim->u3 = 0xFE;
+            prim->priority = 0x1A;
+            prim->drawMode = DRAW_HIDE;
+            prim = prim->next;
+        }
+    }
+
+    prim = self->ext.et_801C12B0.prim;
+    ptr = D_us_80181514;
+    self->ext.et_801C12B0.clut++;
+    if (self->ext.et_801C12B0.clut >= 0xE) {
+        self->ext.et_801C12B0.clut = 0;
+    }
+    scrollX = g_Tilemap.scrollX.i.hi;
+    scrollX *= 3;
+    scrollX /= 8;
+    scrollX &= 0xFF;
+    scrollY = g_Tilemap.scrollY.i.hi;
+    bottom = g_Tilemap.height - (scrollY + 0x50);
+    top = g_Tilemap.height - (scrollY + 0xB0);
+    if (bottom > 0xE0) {
+        bottom = 0xE0;
+    }
+    if (bottom >= 0) {
+        scrollY *= 3;
+        scrollY /= 8;
+        scrollY += top;
+        scrollY %= 0x20;
+
+        len = bottom - top;
+        if (scrollY + len > 0x60) {
+            part1 = 0x60 - scrollY;
+        } else {
+            part1 = len;
+        }
+
+        rest = len - part1;
+        len = part1;
+        part1 += top;
+        clut = self->ext.et_801C12B0.clut + 0x90;
+
+#ifdef PLATFORM_PSYZ
+        // as in NO4: the wide view walks periods -2..2 of the first 5 strands
+        for (sp = 0; sp < 25 && prim; sp++) {
+            posX = ptr[sp % 5] + (sp / 5 - 2) * 0x100 - scrollX;
+            if (posX < -2 - WIDE_X || posX >= 0x100 + WIDE_X) {
+                continue;
+            }
+#else
+        while (true) {
+            posX = *ptr++;
+            posX -= scrollX;
+            if (posX < -2) {
+                continue;
+            }
+
+            if (posX >= 0x100) {
+                break;
+            }
+#endif
+
+            prim->clut = clut;
+            prim->v2 = prim->v3 = scrollY + 0x84;
+            // adds to the value of the last frame: the PS1 does this
+            prim->v0 = prim->v1 = prim->v0 + len;
+            prim->x0 = prim->x2 = posX;
+            prim->x1 = prim->x3 = posX + 2;
+            prim->y0 = prim->y1 = top;
+            prim->y2 = prim->y3 = part1;
+            prim->drawMode =
+                DRAW_UNK_40 | DRAW_TPAGE2 | DRAW_TPAGE | DRAW_TRANSP;
+            prim = prim->next;
+            if (rest != 0 && !WIDE_NO_PRIM(prim)) {
+                prim->clut = clut;
+                prim->v0 = prim->v1 = 0x84;
+                prim->v2 = prim->v3 = rest + 0x84;
+                prim->x0 = prim->x2 = posX;
+                prim->x1 = prim->x3 = posX + 2;
+                prim->y0 = prim->y1 = part1;
+                prim->y2 = prim->y3 = part1 + rest;
+                prim->drawMode =
+                    DRAW_UNK_40 | DRAW_TPAGE2 | DRAW_TPAGE | DRAW_TRANSP;
+                prim = prim->next;
+            }
+        }
+    }
+
+    while (prim != NULL) {
+        prim->drawMode = DRAW_HIDE;
+        prim = prim->next;
+    }
+}
+#endif
 
 extern Tilemap* D_pspeu_0929B8B8; // This variable is assigned to a different
                                   // var that is never used
@@ -429,6 +593,7 @@ void func_us_801C5EE4(Entity* self) {
     }
 }
 
+#ifndef RNO4_C
 INCLUDE_ASM("st/rno4/nonmatchings/first_c_file", func_us_801C2850_from_no4);
 
 INCLUDE_ASM("st/rno4/nonmatchings/first_c_file", func_us_801C2B78_from_no4);
@@ -448,6 +613,106 @@ INCLUDE_ASM("st/rno4/nonmatchings/first_c_file", func_us_801C3CC4_from_no4);
 INCLUDE_ASM("st/rno4/nonmatchings/first_c_file", func_us_801C3FB0_from_no4);
 
 INCLUDE_ASM("st/rno4/nonmatchings/first_c_file", func_us_801C4228_from_no4);
+#else
+// NO4's func_us_801C4228, mirrored
+void func_us_801C4228_from_no4(Entity* self) {
+    s32 scrollY;
+    s32 scrollX;
+    s32 primIndex;
+    s32 yOffset;
+    s32 yMax;
+    s32 xOffset;
+    Primitive* prim;
+
+    if (!self->step) {
+        InitializeEntity(g_EInitInteractable);
+        self->animSet = 0;
+        primIndex = g_api.AllocPrimitives(PRIM_G4, 4);
+        if (primIndex == -1) {
+            DestroyEntity(self);
+            return;
+        }
+        self->flags |= FLAG_HAS_PRIMS;
+        self->primIndex = primIndex;
+        prim = &g_PrimBuf[primIndex];
+        self->ext.et_801C12B0.prim = prim;
+
+        while (prim != NULL) {
+            prim->priority = 0xC0;
+            prim->r0 = prim->r2 = prim->g0 = prim->g2 = prim->r1 = prim->r3 =
+                prim->g1 = prim->g3 = 0x10;
+            prim->b0 = prim->b2 = prim->b1 = prim->b3 = 0;
+            prim = prim->next;
+        }
+    }
+
+    prim = self->ext.et_801C12B0.prim;
+    scrollX = g_Tilemap.scrollX.i.hi;
+    scrollY = g_Tilemap.scrollY.i.hi;
+    if (scrollX < 0x70) {
+        xOffset = PLAYER.posX.i.hi - 0x10;
+    } else {
+        xOffset = 0xE0 - scrollX;
+    }
+    yOffset = 0x30 - scrollY;
+    yMax = yOffset + 0x80;
+    if (yMax > -WIDE_Y && xOffset > -0x10 - WIDE_X) {
+        // Prim 1
+        prim->x0 = prim->x2 = xOffset;
+        prim->x1 = prim->x3 = xOffset - 0x30;
+        prim->y0 = prim->y1 = yOffset;
+        prim->y2 = prim->y3 = yMax;
+        prim->r1 = prim->r3 = prim->g1 = prim->g3 = prim->b1 = prim->b3 = 0xFF;
+        prim->r0 = prim->r2 = prim->g0 = prim->g2 = prim->b0 = prim->b2 = 0;
+        prim->drawMode =
+            DRAW_UNK_40 | DRAW_TPAGE | DRAW_COLORS | DRAW_UNK02 | DRAW_TRANSP;
+        prim = prim->next;
+
+        // Prim 2
+        prim->x0 = prim->x2 = xOffset - 1;
+        xOffset -= 3;
+        prim->x1 = prim->x3 = xOffset;
+        prim->y0 = prim->y1 = yOffset;
+        prim->y2 = prim->y3 = yMax;
+        prim->r0 = prim->r2 = prim->g0 = prim->g2 = 7;
+        prim->b0 = prim->b2 = prim->b1 = prim->b3 = 0;
+        prim->r1 = prim->r3 = prim->g1 = prim->g3 = 8;
+        prim->drawMode =
+            DRAW_TPAGE2 | DRAW_TPAGE | DRAW_COLORS | DRAW_UNK02 | DRAW_TRANSP;
+        prim->priority = 0xC1;
+        prim = prim->next;
+
+        // Prim 3
+        prim->x0 = prim->x2 = xOffset;
+        xOffset -= 0x2D;
+        prim->x1 = prim->x3 = xOffset;
+        prim->y0 = prim->y1 = yOffset;
+        prim->y2 = prim->y3 = yMax;
+        prim->r0 = prim->r2 = prim->g0 = prim->g2 = prim->r1 = prim->r3 =
+            prim->g1 = prim->g3 = 0x10;
+        prim->b0 = prim->b2 = prim->b1 = prim->b3 = 0;
+        prim->drawMode =
+            DRAW_TPAGE2 | DRAW_TPAGE | DRAW_COLORS | DRAW_UNK02 | DRAW_TRANSP;
+        prim->priority = 0xC1;
+        prim = prim->next;
+
+        // Prim 4
+        if (xOffset > -0x10 - WIDE_X) {
+            prim->x0 = prim->x2 = -0x10 - WIDE_X;
+            prim->x1 = prim->x3 = xOffset;
+            prim->y0 = prim->y1 = yOffset;
+            prim->y2 = prim->y3 = yMax;
+            prim->drawMode = DRAW_UNK02;
+            prim = prim->next;
+        }
+    }
+
+    while (prim != NULL) {
+        prim->drawMode = DRAW_HIDE;
+        prim = prim->next;
+    }
+}
+#endif
 
 void EntityWaterBox(Entity* self) {
     Entity* player;
@@ -501,7 +766,11 @@ void EntityWaterBox(Entity* self) {
 extern s32 E_ID(UNK_26);
 extern s32 E_ID(UNK_27);
 #endif
+#ifdef PLATFORM_PSYZ
+extern u8 D_us_801814D4[];
+#else
 extern s16 D_us_801814D4;
+#endif
 
 void func_us_801C81C8(Entity* self) {
     Entity* child;
@@ -518,7 +787,13 @@ void func_us_801C81C8(Entity* self) {
             child->params = 1;
         }
         self->ext.et_801C81C8.unk80 = child;
+#ifdef PLATFORM_PSYZ
+        // the first slot search can fail
+        child = AllocEntity(
+            child ? child : &g_Entities[224], &g_Entities[256]);
+#else
         child = AllocEntity(child, &g_Entities[256]);
+#endif
         if (child) {
             CreateEntityFromCurrentEntity(E_ID(UNK_26), child);
             child->params = 1;
@@ -526,7 +801,11 @@ void func_us_801C81C8(Entity* self) {
         self->ext.et_801C81C8.unk84 = child;
         self->ext.et_801C81C8.unk7C = 0;
     }
+#ifdef PLATFORM_PSYZ
+    AnimateEntity(D_us_801814D4, self);
+#else
     AnimateEntity(&D_us_801814D4, self);
+#endif
 }
 
 void EntityFloatingIcePlatform(Entity* self) {
@@ -556,7 +835,7 @@ void EntityFloatingIcePlatform(Entity* self) {
     self->posY.i.hi =
         self->ext.floatingIcePlatform.baseY - g_Tilemap.scrollY.i.hi +
         self->ext.floatingIcePlatform.bobOffset;
-#if TARGET == TARGET_PSP
+#if TARGET == TARGET_PSP || defined(PLATFORM_PSYZ)
     collision = GetPlayerCollisionWith(self, hitboxPtr[0], hitboxPtr[1], 4);
 #else
     collision = GetPlayerCollisionWith(self, *hitboxPtr++, *hitboxPtr, 4);
@@ -606,7 +885,16 @@ void EntityFloatingIcePlatform(Entity* self) {
     }
 }
 
+#ifndef RNO4_C
 INCLUDE_ASM("st/rno4/nonmatchings/first_c_file", func_us_801C4BD8_from_no4);
+#else
+#define D_us_8018159C D_us_801814E8
+#define D_us_80181108 D_us_8018104C
+#define func_us_801C4BD8 func_us_801C4BD8_from_no4
+extern s16 D_us_8018159C[];
+extern s32 D_us_80181108;
+#include "../waterfall_sound.h"
+#endif
 
 void func_us_801C8668(Entity* self) {
     s32 i;

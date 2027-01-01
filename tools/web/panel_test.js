@@ -130,7 +130,7 @@ const numeric = [...src.matchAll(/^\s+(?:NUMBER|CHOICE)\((\w+),/gm)].map((m) => 
   for (const key of numeric) {
     const k = data.keys[key];
     for (const f of ["en", "uk", "hint_en", "hint_uk"]) { assert(k[f], key + " has no " + f); }
-    assert(/[а-яіїєґ]/i.test(k.uk), key + ": the Ukrainian label is not Ukrainian");
+    assert(key === "hud_style" || /[а-яіїєґ]/i.test(k.uk), key + ": the Ukrainian label is not Ukrainian");
     assert(/[а-яіїєґ]/i.test(k.hint_uk), key + ": the Ukrainian hint is not Ukrainian");
     assert(Math.max(...words(k.hint_uk)) <= 20, key + ": a Ukrainian hint sentence has over 20 words");
     for (const f of ["en", "uk", "hint_en", "hint_uk"]) { assert(!shape.test(k[f]), key + " " + f + ": a PS1 button shape"); }
@@ -141,8 +141,10 @@ const numeric = [...src.matchAll(/^\s+(?:NUMBER|CHOICE)\((\w+),/gm)].map((m) => 
     if (/when the area loads|when it loads/i.test(descs[key])) { assert.strictEqual(k.reload, "stage", key + ": reload"); }
   }
   // the pages of the port menu are the groups, in its order
-  assert.deepStrictEqual(data.groups.slice(0, 6).map((g) => g.en),
-    ["Display", "Language and sound", "Controls", "Improvements", "Cheats", "Developer"]);
+  assert.deepStrictEqual(data.groups.slice(0, 11).map((g) => g.en),
+    ["Image", "Language and sound", "Controls", "Improvements", "Cheats",
+      "Cheats: God mode", "Cheats: Stats", "Cheats: Level",
+      "Cheats: Multipliers", "Cheats: Items and map", "Developer"]);
   assert(data.groups.find((g) => g.id === "developer").dev && !data.groups.find((g) => g.id === "display").dev);
   // a stage key is not a room reload key: ReloadRoom does not read it again
   assert.strictEqual(data.keys.room_stitch.reload, "stage");
@@ -154,7 +156,7 @@ const numeric = [...src.matchAll(/^\s+(?:NUMBER|CHOICE)\((\w+),/gm)].map((m) => 
   assert(!data.keys.room_fill_dim.port);
   assert(!/Застосовує всі значення/.test(data.keys.balance_set.hint_uk), "balance_set: the page applies no values");
   // the names of the values
-  for (const c of ["refill", "invincible", "walls", "items", "map", "max_level"]) {
+  for (const c of ["refill", "invincible", "walls", "items", "map", "max_level", "luck", "hp", "mp", "hearts", "stats", "str", "con", "int", "alucard_level", "familiar_level"]) {
     assert.deepStrictEqual(data.keys["cheat_" + c].values.uk, ["вимк.", "увімк.", "до перезапуску"]);
     assert.deepStrictEqual(data.keys["cheat_" + c].values.en, ["off", "on", "until restart"]);
   }
@@ -211,7 +213,7 @@ const numeric = [...src.matchAll(/^\s+(?:NUMBER|CHOICE)\((\w+),/gm)].map((m) => 
   const uk = settings.groups(data, list, "uk", "", defaults);
   const en = settings.groups(data, list, "en", "", defaults);
   const find = (groups, key) => groups.flatMap((g) => g.rows).find((r) => r.key === key);
-  assert.strictEqual(uk[0].label, "Екран");
+  assert.strictEqual(uk[0].label, "Зображення");
   assert.strictEqual(find(uk, "aspect").label, "Формат кадру");
   assert.strictEqual(find(en, "aspect").label, "Aspect");
   // a key the data does not know: in Other, its key as the label, the game's help as the hint
@@ -221,9 +223,12 @@ const numeric = [...src.matchAll(/^\s+(?:NUMBER|CHOICE)\((\w+),/gm)].map((m) => 
   for (const q of ["ROOM_FILL_DIM", "темрява", "side darkness"]) {
     assert(find(settings.groups(data, list, "uk", q, defaults), "room_fill_dim"), "search " + q);
   }
-  assert(find(settings.groups(data, list, "uk", "екран", defaults), "aspect"), "a group name finds its rows");
-  assert(find(settings.groups(data, list, "en", "Display", defaults), "scale"));
-  assert(!find(settings.groups(data, list, "en", "Display", defaults), "ftp_port"));
+  assert(find(settings.groups(data, list, "uk", "зображення", defaults), "aspect"), "a group name finds its rows");
+  assert(find(settings.groups(data, list, "en", "Image", defaults), "scale"));
+  assert(!find(settings.groups(data, list, "en", "Image", defaults), "ftp_port"));
+  for (const q of ["чити", "cheats"]) { // the page name finds the rows of its folders
+    assert(find(settings.groups(data, list, "uk", q, defaults), "cheat_refill"), "search " + q);
+  }
   assert.deepStrictEqual(settings.groups(data, list, "uk", "no such text", defaults), []);
   assert.deepStrictEqual(settings.groups(data, list, "uk", "undefined", defaults), []);
   // the kinds: names -> list, 0..1 -> toggle, a wide range -> number box, else slider

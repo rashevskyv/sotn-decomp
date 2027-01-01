@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "lib.h"
 #ifdef PLATFORM_PSYZ
+#include "../../pc/bestiary.h" // the Enemy list is bought once
 #include "../../pc/wide.h" // Wide_MarqueeOff: the scroll of a long line
 #endif
 
@@ -2016,6 +2017,34 @@ void func_us_801B12D0(Entity* self, u16 arg1) {
     }
 }
 
+#ifdef PLATFORM_PSYZ
+static bool s_ListPriced; // the Enemy list's row shows the price
+
+// Row i of the menu, into its place in the texture. The Enemy list's row asks
+// the bestiary's price until it is bought (bestiary.h).
+static void ShopMenuRow(Entity* self, s32 i) {
+    s32 row = self->ext.et_801B15C0.unk88[i];
+    u16 y = 0x108 + i * 16 + SHOP_TEXT_DY;
+    const char* ptr;
+    RECT rect;
+
+    rect.x = 0;
+    rect.y = LANG_MENU_FONT_ON() ? y - SHOP_FONT_DY : y;
+    rect.w = 21;
+    rect.h = LANG_MENU_FONT_ON() ? 11 : 8;
+    ClearImage(&rect, 0, 0, 0);
+    if (row == 2) { // "Enemy list"
+        s_ListPriced = Bestiary_ForSale();
+    }
+    if (row == 2 && s_ListPriced) {
+        ptr = ShopTexWord(P_BESTIARY_SHOP, "\001List $1000", 21);
+    } else {
+        ptr = ShopTexWord(SHOP_W_MENU + row, D_us_80181310[row], 21);
+    }
+    func_us_801B0FBC(ptr + 1, (u8)*ptr, y);
+}
+#endif
+
 void func_us_801B15C0(Entity* self) {
     Entity* tempEntity;
     Primitive* otherPrim;
@@ -2113,14 +2142,13 @@ void func_us_801B15C0(Entity* self) {
 
     case 1:
         for (i = 0; i < self->ext.et_801B15C0.unk84; i++) {
-            ptr = D_us_80181310[self->ext.et_801B15C0.unk88[i]];
 #ifdef PLATFORM_PSYZ
-            // the texture is 0x54 texels (21 words) wide
-            ptr = ShopTexWord(
-                SHOP_W_MENU + self->ext.et_801B15C0.unk88[i], ptr, 21);
-#endif
+            ShopMenuRow(self, i); // the texture is 0x54 texels (21 words) wide
+#else
+            ptr = D_us_80181310[self->ext.et_801B15C0.unk88[i]];
             tempVar = *ptr++;
             func_us_801B0FBC(ptr, tempVar, 0x108 + i * 16 + SHOP_TEXT_DY);
+#endif
         }
         self->step++;
         break;
@@ -2133,11 +2161,7 @@ void func_us_801B15C0(Entity* self) {
             // the labels of case 1 again in it
             LANG_MENU_FONT(1);
             for (i = 0; i < self->ext.et_801B15C0.unk84; i++) {
-                ptr = ShopTexWord(
-                    SHOP_W_MENU + self->ext.et_801B15C0.unk88[i],
-                    D_us_80181310[self->ext.et_801B15C0.unk88[i]], 21);
-                tempVar = *ptr++;
-                func_us_801B0FBC(ptr, tempVar, 0x108 + i * 16 + SHOP_TEXT_DY);
+                ShopMenuRow(self, i);
             }
 #endif
             self->ext.et_801B15C0.unk7C = 0;
@@ -2216,6 +2240,15 @@ void func_us_801B15C0(Entity* self) {
         break;
 
     case 4:
+#ifdef PLATFORM_PSYZ
+        // bought just now, or the setting changed under the open menu (L3+R3)
+        if (s_ListPriced != Bestiary_ForSale()) {
+            s_ListPriced = Bestiary_ForSale();
+            for (i = 0; i < self->ext.et_801B15C0.unk84; i++) {
+                ShopMenuRow(self, i);
+            }
+        }
+#endif
         pad = g_pads[0].repeat;
         if (pad & PAD_DOWN) {
             if (self->ext.et_801B15C0.unk80 < self->ext.et_801B15C0.unk84 - 1) {
@@ -2254,6 +2287,16 @@ void func_us_801B15C0(Entity* self) {
                 break;
 
             case 2:
+#ifdef PLATFORM_PSYZ
+                if (Bestiary_ForSale()) { // the first press buys it
+                    if (Bestiary_Buy()) {
+                        g_api.PlaySfx(SFX_UI_CONFIRM);
+                    } else {
+                        g_api.PlaySfx(SFX_UI_ERROR);
+                    }
+                    break;
+                }
+#endif
                 g_CutsceneFlags |= 0x400;
                 tempEntity = self + 1;
                 CreateEntityFromCurrentEntity(E_ID(ID_2E), tempEntity);
@@ -5913,6 +5956,30 @@ void func_us_801B6324(Entity* self) {
     }
 }
 
+#ifdef PLATFORM_PSYZ
+#include "../../pc/bestiary.h"
+// The list goes on past the PS1's entries with the Saturn-only enemies
+// (bestiary.h); 0xFFFF: past the last entry. No description for them.
+static u16 BestId(s32 i) {
+    s32 id;
+
+    if (i < KILL_PS1) {
+        return D_us_80180E90[i];
+    }
+    id = Bestiary_EnemyId(i);
+    return id < 0 ? 0xFFFF : id;
+}
+#define BEST_ID(i) BestId(i)
+#define BEST_COUNT Bestiary_Count()
+#define BEST_SCROLL_MAX ((Bestiary_Count() + 1) / 2 - 7)
+#define BEST_ABOUT(i) ((i) < KILL_PS1 ? D_us_80180FB4[i] : "")
+#else
+#define BEST_ID(i) D_us_80180E90[i]
+#define BEST_COUNT 0x92
+#define BEST_SCROLL_MAX 0x42
+#define BEST_ABOUT(i) D_us_80180FB4[i]
+#endif
+
 static char D_us_8018180C[] = _S("--------------");
 
 void func_us_801B6E20(Primitive* prim, Entity* arg1) {
@@ -5936,7 +6003,7 @@ void func_us_801B6E20(Primitive* prim, Entity* arg1) {
         } else {
             posX = 0x78;
         }
-        enemyId = D_us_80180E90[enemyIndex];
+        enemyId = BEST_ID(enemyIndex);
         if (enemyId != 0xFFFF) {
             enemyMask = g_CastleFlags[(enemyIndex >> 3) + ENEMY_LIST_190];
             if (enemyMask & (1 << (enemyIndex & 7))) {
@@ -6114,7 +6181,7 @@ void func_us_801B6F30(Entity* self) {
             if (self->ext.et_801B6F30.unk80 < 6) {
                 g_api.PlaySfx(SFX_UI_MOVE);
                 self->ext.et_801B6F30.unk80++;
-            } else if (self->ext.et_801B6F30.unk82 < 0x42) {
+            } else if (self->ext.et_801B6F30.unk82 < BEST_SCROLL_MAX) {
                 g_api.PlaySfx(SFX_UI_MOVE);
                 self->ext.et_801B6F30.unk82++;
             }
@@ -6131,11 +6198,11 @@ void func_us_801B6F30(Entity* self) {
             if (self->ext.et_801B6F30.unk80 < 6) {
                 g_api.PlaySfx(SFX_UI_MOVE);
                 self->ext.et_801B6F30.unk80 = 6;
-            } else if (self->ext.et_801B6F30.unk82 < 0x42) {
+            } else if (self->ext.et_801B6F30.unk82 < BEST_SCROLL_MAX) {
                 g_api.PlaySfx(SFX_UI_MOVE);
                 self->ext.et_801B6F30.unk82 += 7;
-                if (self->ext.et_801B6F30.unk82 > 0x42) {
-                    self->ext.et_801B6F30.unk82 = 0x42;
+                if (self->ext.et_801B6F30.unk82 > BEST_SCROLL_MAX) {
+                    self->ext.et_801B6F30.unk82 = BEST_SCROLL_MAX;
                 }
             }
         } else {
@@ -6198,7 +6265,7 @@ void func_us_801B6F30(Entity* self) {
             prim->drawMode = DRAW_HIDE;
         }
         prim = prim->next;
-        if (self->ext.et_801B6F30.unk82 < 0x42) {
+        if (self->ext.et_801B6F30.unk82 < BEST_SCROLL_MAX) {
             prim->drawMode = DRAW_DEFAULT;
         } else {
             prim->drawMode = DRAW_HIDE;
@@ -6662,7 +6729,7 @@ void func_us_801B7DF8(Primitive* prim, Entity* arg1, s16 enemyId) {
     }
     if (LANG_MENU_FONT_ON()) {
         prim = BestDesc(
-            prim, LANG_SJIS(D_us_80180FB4[params]), BEST_DESC_Y + 4);
+            prim, LANG_SJIS(BEST_ABOUT(params)), BEST_DESC_Y + 4);
     }
     while (prim != NULL) {
         prim->drawMode = DRAW_HIDE;
@@ -6821,7 +6888,7 @@ void func_us_801B8234(Entity* self) {
     EnemyDef* enemyDef;
     s32 pad[12];
 
-    enemyId = D_us_80180E90[self->params];
+    enemyId = BEST_ID(self->params);
     switch (self->step) {
     case 0:
 #if TARGET == TARGET_PSP
@@ -6982,7 +7049,7 @@ void func_us_801B8234(Entity* self) {
             s3 = D_psp_092A5F40[self->params];
             func_us_801B0C40(pix, s3, 0, 0x1D0, 0x6E);
 #else
-            s3 = LANG_SJIS(D_us_80180FB4[self->params]);
+            s3 = LANG_SJIS(BEST_ABOUT(self->params));
             func_us_801B0C40(pix, s3, 0, 0x1C0, 0x6E);
 #endif
             self->step_s++;
@@ -7029,12 +7096,12 @@ void func_us_801B8234(Entity* self) {
             for (enemyIndex = self->params + 1; enemyIndex < 0x94;
                  enemyIndex++) {
 #else
-            for (enemyIndex = self->params + 1; enemyIndex < 0x92;
+            for (enemyIndex = self->params + 1; enemyIndex < BEST_COUNT;
                  enemyIndex++) {
 #endif
                 if (g_CastleFlags[(enemyIndex >> 3) + ENEMY_LIST_190] &
                         (1 << (enemyIndex & 7)) &&
-                    D_us_80180E90[self->params] != 0xFFFF) {
+                    BEST_ID(self->params) != 0xFFFF) {
                     self->params = enemyIndex;
                     SetStep(4);
                     break;
@@ -7044,7 +7111,7 @@ void func_us_801B8234(Entity* self) {
             for (enemyIndex = self->params - 1; enemyIndex >= 0; enemyIndex--) {
                 if (g_CastleFlags[(enemyIndex >> 3) + ENEMY_LIST_190] &
                         (1 << (enemyIndex & 7)) &&
-                    D_us_80180E90[self->params] != 0xFFFF) {
+                    BEST_ID(self->params) != 0xFFFF) {
                     self->params = enemyIndex;
                     SetStep(4);
                     break;

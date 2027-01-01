@@ -43,12 +43,14 @@
 #include <time.h>
 #include <psyz/audio.h>
 #include <psyz/input.h>
+#include "bestiary.h"
 #include "corridor.h"
 #include "wide.h"
 #include "ftp_server.h"
 #include "full_map.h"
 #include "pc.h"
 #include "rewind.h"
+#include "ric_saturn.h"
 #ifndef __SWITCH__
 #include "castle_map.h"
 #endif
@@ -64,7 +66,14 @@
 #include "title_options.h"
 #include <sys/stat.h>
 #include <psyz/video.h>
+#include "touch.h"
+#include "touch_ui.h"
+#ifdef __ANDROID__
+#include "android.h"
+#endif
+#include "second_screen.h"
 #include "room_stitch.h"
+#include "simple_spells.h"
 #include "room_music.h"
 #include "music_hall.h"
 #include "saturn_music.h"
@@ -97,15 +106,19 @@ enum {
     PAGE_CONTROLS,
     PAGE_LIST,
     PAGE_HWTEST, // the sound and vibration test (docs/HWTEST.md)
-    PAGE_SHADER  // the RetroArch presets (shader_page.h)
+    PAGE_SHADER, // the RetroArch presets (shader_page.h)
+    PAGE_SPELLS  // easy spells: "spell: short combo"
 };
 #define P_HWTEST 760 // its title, the row label (ua_port.json, es_port.json)
 extern int g_WarpMapPick; // warp_map
+extern SpellDef g_SpellDefs[]; // src/dra
 extern s32 g_WarpMapCursor[3];
 #define CHEAT_PS1_ITEMS_HELP_WORD 351 // ALL ITEMS without the Saturn files
 #define P_SKELETON_LEADER 267 // tools/lang/uk/ua_port.json
 #define P_MARIA_PSP 280 // the CHARACTER values of the two Marias
 #define P_MARIA_SATURN 281
+#define P_RICHTER_SATURN 920
+#define P_MOVIE_AS_GAME 948 // the movie_filter value that follows shader
 enum {
     P_MINIMAP_LOOK = 849, // the row, its help and two values
     P_MINIMAP_LOOK_HELP,
@@ -113,6 +126,10 @@ enum {
     P_MINIMAP_PAINTED,
     P_ALTERNATIVE = 855, // the third MUSIC value, the overlay's state
     P_STATE_ALTERNATIVE,
+    P_HUD, // 857: the HUD style row, its help and two values
+    P_HUD_HELP,
+    P_HUD_CLASSIC,
+    P_HUD_IMPROVED,
 };
 enum {
     P_RUMBLE = 483,
@@ -263,6 +280,8 @@ static int AnyRestartPending(void);
 static void ValButtons(char* line, int it);
 static void ValAspect(char* line, int it);
 static void ValConfirm(char* line, int it);
+static void ValPadLetters(char* line, int it);
+static void ValSecondItems(char* line, int it);
 static void ValLookRange(char* line, int it);
 static void ValMinimapSize(char* line, int it);
 static void ValMinimapLook(char* line, int it);
@@ -275,8 +294,14 @@ static void ValJpCards(char* line, int it);
 static void ValStitch(char* line, int it);
 static void ValRoomEdge(char* line, int it);
 static void ValShader(char* line, int it);
+static void ValMovieFilter(char* line, int it);
 static void ValCastleMap(char* line, int it);
 static void ValPortraits(char* line, int it);
+static void ValHudStyle(char* line, int it);
+static void ValEasySpells(char* line, int it);
+static void ValBestiary(char* line, int it);
+static void ActEasySpells(int it);
+static void SpellsClose(void);
 static void ChScale(int it, int dir);
 static void ChVoice(int it, int dir);
 static void ChMusic(int it, int dir);
@@ -315,6 +340,7 @@ static void ActCastleMap(int it);
 #endif
 extern int g_SkipCdRooms, g_ShowLoadingText, g_RoomEdgeFade, g_DialogSkip;
 extern int g_HdTextures, g_HdDump, g_HdStats, g_BackgroundInput, g_Portraits;
+extern int g_MovieFilter;
 // ini_keys.c, TEXT: shader_preset, shader_preset2, shader_params
 extern char g_ShaderPreset[201], g_ShaderPreset2[201], g_ShaderParams[901];
 extern int g_AutoRecord; // replay.c, read once at the start
@@ -346,6 +372,8 @@ static const MenuHandler handlers[] = {
     BAL(wing_smash, WING_SMASH),
     // only the text of the value: the row keeps the generic change
     {"confirm", ValConfirm},
+    {"pad_letters", ValPadLetters},
+    {"second_items", ValSecondItems},
     {"look_range", ValLookRange},
     {"minimap_size", ValMinimapSize},
     {"minimap_look", ValMinimapLook},
@@ -356,8 +384,12 @@ static const MenuHandler handlers[] = {
     {"stitch", ValStitch},
     {"room_edge", ValRoomEdge},
     {"shader", ValShader, ChShader},
+    {"movie_filter", ValMovieFilter},
     {"castle_map_look", ValCastleMap},
     {"portraits", ValPortraits},
+    {"hud_style", ValHudStyle},
+    {"easy_spells", ValEasySpells, 0, ActEasySpells},
+    {"bestiary", ValBestiary},
     // a value and an action: left and right pick, Cross applies
     {"cheat_character", ValCharacter, ChCharacter, ActCharacter, 0,
      ROLE_CHARACTER},
@@ -467,7 +499,9 @@ static const char* ResolveRow(const MjRow* j, MenuRow* r) {
         r->names = key.names;
         r->lo = key.min;
         r->hi = r->kind == KIND_CHOICE ? key.max + 1 : key.max;
-        if (r->h && (r->h->activate || r->h->balance)) {
+        // easy_spells is a number that also opens its list on OK
+        if (r->h && ((r->h->activate && r->h->activate != ActEasySpells) ||
+                     r->h->balance)) {
             return "not a handler of a value row";
         }
         break;
@@ -582,10 +616,8 @@ static void AddBuiltinPage(const char* id) {
                 continue;
             }
             mj.rows[mj.n_rows++] = *from;
-            // a submenu of the title screen: its page too, and its number
-            // in this menu
-            if (from->type == MJ_CATEGORY && from->opens_cat > 0 &&
-                MenuJson_IsTitlePage(from->opens)) {
+            // a submenu: its page too, and its number in this menu
+            if (from->type == MJ_CATEGORY && from->opens_cat > 0) {
                 AddBuiltinPage(from->opens);
                 mj.rows[r].opens_cat = PageOf(&mj, mj.rows[r].opens);
                 if (mj.rows[r].opens_cat < 0) {
@@ -1062,6 +1094,18 @@ void FullMap_Input(void) {
     }
 }
 
+// the pad bits of the bottom button, as bound; cross with none (keyboard)
+u16 PortMenu_SouthPad(void) {
+    u16 bits = 0;
+    for (int b = 0; b < PSYZ_PAD_BUTTONS; b++) {
+        if (Psyz_PadsMap(PSYZ_INPUT_GAMEPAD, b, PSYZ_INPUT_QUERY) ==
+            SDL_GAMEPAD_BUTTON_SOUTH) {
+            bits |= 1 << b;
+        }
+    }
+    return bits ? bits : PAD_CROSS;
+}
+
 static u16 MenuButtons(u16 pressed, int open) {
     enum { EAST, SOUTH, NORTH };
     static const SDL_GamepadButton btn[] = {SDL_GAMEPAD_BUTTON_EAST,
@@ -1074,6 +1118,11 @@ static u16 MenuButtons(u16 pressed, int open) {
                g_GameState == Game_MainMenu ||
                (g_GameState == Game_Play && g_GameEngineStep == Engine_Menu) ||
                menu_pad > 0;
+    extern int g_ButtonScreen; // there a button is itself, as in the game
+    if (!open && g_GameState == Game_Play &&
+        g_GameEngineStep == Engine_Menu && g_ButtonScreen) {
+        menu = 0;
+    }
     int mode = PortMenu_ConfirmMode(), i, b;
     u16 clear = 0, add = 0, give[LEN(btn)] = {0};
     if (mode == MENU_CONFIRM_EAST) {
@@ -1221,6 +1270,9 @@ static int Restart(void) {
         return 0;
     }
     fprintf(stderr, "[menu] restart\n");
+#elif defined(__ANDROID__)
+    // ponytail: no new process on Android; save, close, the player reopens
+    fprintf(stderr, "[menu] restart: close\n");
 #else
     char** av = calloc(g_ArgC + 1, sizeof(char*));
     char pid[16];
@@ -2335,6 +2387,10 @@ static void Tap(int x, int y) {
         }
         return;
     }
+    if (page == PAGE_SPELLS) {
+        SpellsClose(); // a tap anywhere
+        return;
+    }
     i = page == PAGE_MAIN       ? MainVis()
         : page == PAGE_CONTROLS ? CTL_LINES + 1
         : page == PAGE_SHADER   ? CTL_LINES + 1
@@ -3041,6 +3097,14 @@ static void ActTwoPress(int it) {
     exit_armed = exit_armed == it ? NO_ROW : it;
 }
 
+static void SpellsClose(void) {
+    if (keys_only) {
+        Close();
+    } else {
+        page = PAGE_MAIN;
+    }
+}
+
 // Cross, Circle or a tap on a line
 static void Activate(void) {
     if (page == PAGE_MAIN) {
@@ -3337,6 +3401,8 @@ static void MapPad(u16 pressed, u16 tap) {
 static void ReturnToPlace(void) {
     if (page == PAGE_SHADER) {
         ShaderPageClose();
+    } else if (page == PAGE_SPELLS) {
+        page = PAGE_MAIN; // sel is still its row
     }
     if (menu_new) {
         menu_new = 0;
@@ -3356,6 +3422,15 @@ u16 PortMenu_Pad(u16 pressed) {
     int count;
     const bool replay = Replay_IsPlaying();
     PortMenu_PollGamepad();
+#ifdef __ANDROID__
+    Android_Frame();
+#endif
+    SecondScreen_Frame();
+    const bool touch = TouchUi_Frame();
+    if (touch) {
+        const unsigned bits = Touch_Pad();
+        pressed |= replay ? 0 : bits;
+    }
 #ifdef __SWITCH__
     if (!replay) {
         int key_count;
@@ -3420,7 +3495,12 @@ u16 PortMenu_Pad(u16 pressed) {
     // a press and release inside one frame still counts as a tap
     count = mouse_down || !mouse_seen;
     mouse_seen = 1;
-    PortMenu_Touch(count, &mouse_x, &mouse_y);
+    if (touch) { // the fingers that are on no button
+        int tx[2], ty[2];
+        PortMenu_Touch(Touch_Free(tx, ty, 2), tx, ty);
+    } else {
+        PortMenu_Touch(count, &mouse_x, &mouse_y);
+    }
     {
         // the mouse over a line or the mini map selects; only when it
         // moves, so a resting pointer does not fight the D-pad
@@ -3511,6 +3591,12 @@ u16 PortMenu_Pad(u16 pressed) {
 
     if (page == PAGE_HWTEST) {
         HwTestPad(keys_word);
+        return 0;
+    }
+    if (page == PAGE_SPELLS) { // nothing to pick
+        if (tap & (PAD_OK | PAD_BACK)) {
+            SpellsClose();
+        }
         return 0;
     }
     if (tap) {
@@ -3744,6 +3830,16 @@ static int Mark(int x, int y, int b) {
         }
     }
     return w;
+}
+
+// the 5x7 rows of c for the second screen, or NULL
+const char* PortMenu_Glyph(char c) {
+    for (int i = 0; i < LEN(font); i++) {
+        if (font[i].c == c) {
+            return font[i].rows;
+        }
+    }
+    return NULL;
 }
 
 // One tile per run of lit pixels in a glyph row.
@@ -4350,6 +4446,24 @@ static void ValConfirm(char* line, int it) {
     Add(line, " >");
 }
 
+static void ValPadLetters(char* line, int it) {
+    (void)it;
+    if (g_PadLetters) {
+        Add(line, g_PadLetters == 1 ? "< Nintendo >" : "< Xbox >");
+    } else {
+        AddValue(line, P_AUTO, "Auto");
+    }
+}
+
+static void ValSecondItems(char* line, int it) {
+    (void)it;
+    if (g_SecondItems) {
+        AddValue(line, 1014, "Use");
+    } else {
+        AddValue(line, 380, "Pocket");
+    }
+}
+
 static void ValLookRange(char* line, int it) {
     char tmp[40];
     (void)it;
@@ -4388,7 +4502,7 @@ static void ValCastleMap(char* line, int it) {
 }
 
 // the CRT names are the same in every language
-static void ValShader(char* line, int it) {
+static void AddShader(char* line, int shader) {
     static const struct {
         int word;
         const char* en;
@@ -4399,8 +4513,22 @@ static void ValShader(char* line, int it) {
              {-1, "CRT Easymode"},
              {-1, "CRT Geom"},
              {-1, "RetroArch"}};
+    AddValue(line, v[shader].word, v[shader].en);
+}
+
+static void ValShader(char* line, int it) {
     (void)it;
-    AddValue(line, v[Psyz_Shader].word, v[Psyz_Shader].en);
+    AddShader(line, Psyz_Shader);
+}
+
+// 0 is the shader of the game, then the values of shader without RetroArch
+static void ValMovieFilter(char* line, int it) {
+    (void)it;
+    if (g_MovieFilter) {
+        AddShader(line, g_MovieFilter - 1);
+    } else {
+        AddValue(line, P_MOVIE_AS_GAME, "As game");
+    }
 }
 
 // RetroArch (the last value) only while a preset is chosen
@@ -4421,6 +4549,54 @@ static void ValPortraits(char* line, int it) {
              g_Portraits == 2   ? "Original"
              : g_Portraits == 1 ? "HD"
                                 : "Auto");
+}
+
+static void ValHudStyle(char* line, int it) {
+    (void)it;
+    AddValue(line, g_HudStyle ? P_HUD_IMPROVED : P_HUD_CLASSIC,
+             g_HudStyle ? "Improved" : "Classic");
+}
+
+static void ValBestiary(char* line, int it) {
+    static const char* const en[] = {"Buy", "From start", "Original"};
+    int v = (u32)g_BestiaryMode < LEN(en) ? g_BestiaryMode : BESTIARY_BUY;
+
+    (void)it;
+    AddValue(line, P_BESTIARY_BUY + v, en[v]);
+}
+
+static void ValEasySpells(char* line, int it) {
+    (void)it;
+    AddValue(line,
+             g_EasySpells == EASY_SPELLS_ALL       ? 945
+             : g_EasySpells == EASY_SPELLS_LEARNED ? 944
+                                                   : P_OFF,
+             g_EasySpells == EASY_SPELLS_ALL       ? "All"
+             : g_EasySpells == EASY_SPELLS_LEARNED ? "Learned"
+                                                   : "Off");
+}
+
+// The list of short combos: lines of PAGE_SPELLS for the character, 0: none
+// (Saturn Maria, or a backdash bound to attack or jump)
+static int SpellsRows(void) {
+    u8 mark[2];
+    if (g_PlayableCharacter == PLAYER_ALUCARD) {
+        return 8;
+    }
+    return (g_PlayableCharacter == PLAYER_RICHTER ||
+            g_PlayableCharacter == PLAYER_MARIA) &&
+                   SimpleSpells_HunterMarks(1, mark)
+               ? 2
+               : 0;
+}
+
+// OK opens the list; left and right change the value, and so does a tap
+static void ActEasySpells(int it) {
+    if (click_act || !SpellsRows()) {
+        ChangeRow(it, 1);
+    } else {
+        page = PAGE_SPELLS;
+    }
 }
 
 static void ValRelicSwitch(char* line, int it) {
@@ -4517,7 +4693,8 @@ static void ValCharacter(char* line, int it) {
         int word;
         const char* en;
     } chars[CHEAT_CHAR_N] = {{P_GAME, "Game"},       {P_ALUCARD, "Alucard"},
-                             {P_RICHTER, "Richter"}, {P_RICHTER, "Richter"},
+                             {P_RICHTER, "Richter"},
+                             {P_RICHTER_SATURN, "Richter (Saturn)"},
                              {P_MARIA_PSP, "Maria (PSP)"},
                              {P_MARIA_SATURN, "Maria (Saturn)"}};
     int shown = Cheat_CharacterNext(g_Cheat.character, 0);
@@ -4541,7 +4718,11 @@ static void ItemValue(char* line, int it) {
         const char* name = *r->var >= 0 && *r->var < r->hi ? r->names[*r->var]
                                                             : "auto";
         snprintf(tmp, sizeof(tmp), "%s", name);
-        tmp[0] -= tmp[0] >= 'a' && tmp[0] <= 'z' ? 32 : 0;
+        // a capital first, but a multiplier stays "x2"
+        if (tmp[0] >= 'a' && tmp[0] <= 'z' &&
+            !(tmp[0] == 'x' && tmp[1] >= '0' && tmp[1] <= '9')) {
+            tmp[0] -= 32;
+        }
         AddValue(line, -1, tmp);
     }
 }
@@ -4868,11 +5049,16 @@ static int OnPage(const MjMenu* m, int p, const MenuRow* r, int depth) {
 // Not TELEPORT (needs a room) and not CHARACTER (a new game and a load set it
 // again, Cheat_ResetCharacter).
 static int TitleCheat(const MenuRow* r) {
-    static const char* const keys[] = {"cheat_refill", "cheat_invincible",
-                                       "cheat_walls", "cheat_items",
-                                       "cheat_map", "cheat_max_level"};
+    static const char* const keys[] = {
+        "cheat_refill", "cheat_invincible", "cheat_walls", "cheat_items",
+        "cheat_map",          "cheat_max_level",      "cheat_luck",
+        "cheat_hp",           "cheat_mp",             "cheat_hearts",
+        "cheat_stats",        "cheat_str",            "cheat_con",
+        "cheat_int",          "cheat_alucard_level",  "cheat_familiar_level",
+        "cheat_gold_mult",    "cheat_exp_mult",
+        "cheat_familiar_exp_mult"};
     size_t i;
-    for (i = 0; r->ini && r->kind == KIND_TOGGLE &&
+    for (i = 0; r->ini && (r->kind == KIND_TOGGLE || r->kind == KIND_CHOICE) &&
                 i < sizeof(keys) / sizeof(*keys);
          i++) {
         if (!strcmp(r->ini, keys[i])) {
@@ -4896,7 +5082,8 @@ static int TitleAllowed(int it) {
     if (r->h && (!strcmp(r->h->name, "back") || !strcmp(r->h->name, "keys") ||
                  !strcmp(r->h->name, "rumble_test") ||
                  !strcmp(r->h->name, "hw_test") ||
-                 !strcmp(r->h->name, "shader_page"))) {
+                 !strcmp(r->h->name, "shader_page") ||
+                 !strcmp(r->h->name, "easy_spells"))) {
         return 1;
     }
     if (r->kind == KIND_CATEGORY) {
@@ -4972,7 +5159,8 @@ int PortMenu_TitleConfirm(int row) {
         return TITLE_NOTHING;
     }
     r = &menu_rows[it];
-    if (HAS_VALUE(it)) {
+    if (HAS_VALUE(it) && !(r->h && r->h->activate == ActEasySpells &&
+                           SpellsRows())) {
         ChangeRow(it, 1);
         return TITLE_CHANGED;
     }
@@ -5009,6 +5197,12 @@ int PortMenu_TitleConfirm(int row) {
         exit_armed = NO_ROW;
         msg_timer = 0;
         HwTestOpen(sel);
+    } else if (r->h->activate == ActEasySpells) { // the list alone
+        is_open = 1;
+        keys_only = 1;
+        exit_armed = NO_ROW;
+        msg_timer = 0;
+        page = PAGE_SPELLS;
     } else if (!strcmp(r->h->name, "shader_page")) {
         is_open = 1;
         keys_only = 1;
@@ -5166,7 +5360,8 @@ const char* PortMenu_TitleWarning(int row, int n) {
     if (it < 0 || !TitleCheat(&menu_rows[it]) || !*menu_rows[it].var) {
         return NULL;
     }
-    return text[*menu_rows[it].var == 2]
+    // a multiplier's 2 is x5, not Session
+    return text[menu_rows[it].kind == KIND_TOGGLE && *menu_rows[it].var == 2]
                [g_Lang == PCLANG_UK   ? 1
                 : g_Lang == PCLANG_ES ? 2
                                       : 0][n & 1];
@@ -5233,6 +5428,65 @@ static void AddPadOf(char* line, u16 mask) {
 static void AddKeyInput(char* line, int code) {
     AddCut(line, code < 0 ? "-" : Psyz_PadsInputName(PSYZ_INPUT_KEY, code),
            10);
+}
+
+// a line of PAGE_SPELLS: "name  [mark]+[mark]" with the marks in one column
+static void SpellsLine(char* line, int col, const u8 mark[2]) {
+    char m[4] = {(char)(mark[0] + 1), '+', (char)(mark[1] + 1), 0};
+    PadTo(line, col);
+    Add(line, m);
+}
+
+static void DrawSpells(void) {
+    char lines[11][LINE_MAX];
+    char cells[SPELL_NAME_CELLS + 2];
+    const int rows = SpellsRows();
+    const int jump = rows == 8; // Alucard: High jump under the spells
+    const int cell = uk ? SERIF_W : CELL_W;
+    int i, col = 0;
+    u8 mark[2];
+
+    for (i = 0; i <= rows + jump + 1; i++) {
+        Clear(lines[i]);
+    }
+    AddW(lines[0], 942, "Easy spells");
+    for (i = 0; i < rows; i++) {
+        char* line = lines[i + 1];
+        if (rows == 2) { // Richter and PSP Maria
+            AddW(line, i ? 529 : 530, i ? "High jump" : "Blade dash");
+        } else {
+            Lang_SjisName(g_SpellDefs[i].name, cells);
+            if (uk) {
+                AddCells(line, cells, "");
+            } else { // the English cells are ASCII - 0x20
+                char* c;
+                for (c = cells; (u8)*c != 0xFF; c++) {
+                    *c += 0x20;
+                }
+                *c = 0;
+                Add(line, cells);
+            }
+        }
+        col = MAX(col, Width(line) + 2 * cell);
+    }
+    if (jump) {
+        AddW(lines[rows + 1], 529, "High jump");
+        col = MAX(col, Width(lines[rows + 1]) + 2 * cell);
+    }
+    for (i = 0; i < rows; i++) {
+        if (rows == 2) {
+            SimpleSpells_HunterMarks(i + 1, mark);
+        } else {
+            SimpleSpells_Marks(i, mark);
+        }
+        SpellsLine(lines[i + 1], col, mark);
+    }
+    if (jump) {
+        SimpleSpells_HighJumpMarks(mark);
+        SpellsLine(lines[rows + 1], col, mark);
+    }
+    AddW(lines[rows + jump + 1], P_BACK, "Back");
+    Box(lines, rows + jump + 2, rows + jump + 1, 0);
 }
 
 static void DrawControls(void) {
@@ -6171,6 +6425,7 @@ int g_RoomFog = INI_DEFAULT_room_fog;
 int g_RoomLight = INI_DEFAULT_room_light;
 int g_ElevatorFront = INI_DEFAULT_elevator_front_ornaments;
 int g_HudLiquidSim = INI_DEFAULT_hud_liquid_motion;
+int g_HudStyle = INI_DEFAULT_hud_style;
 u32 g_ElevatorOrnTimer;                       // the elevator entity, game.h
 static int room_num = -1; // the index in g_api.o.rooms, as the teleport uses
 int PortMenu_Room(void) { return room_num; }
@@ -6321,9 +6576,28 @@ static void DrawOverlay(int lift) {
             col[n][0] = col[n][1] = col[n][2] = 255;
             n++;
         }
-        sprintf(lines[n], "%s%s%s%s%s", g_Cheat.refill ? " Refill" : "",
-                g_Cheat.invincible ? " Inv" : "", g_Cheat.walls ? " Walls" : "",
-                g_Cheat.items ? " Items" : "", g_Cheat.map ? " Map" : "");
+        {
+            const int all = g_Cheat.refill ||
+                            (g_Cheat.hp && g_Cheat.mp && g_Cheat.hearts);
+            snprintf(
+                lines[n], sizeof(lines[n]), "%s%s%s%s%s%s%s%s%s%s%s",
+                all ? " Refill" : "", !all && g_Cheat.hp ? " HP" : "",
+                !all && g_Cheat.mp ? " MP" : "",
+                !all && g_Cheat.hearts ? " Hrt" : "",
+                g_Cheat.invincible ? " Inv" : "",
+                g_Cheat.walls ? " Walls" : "", g_Cheat.items ? " Items" : "",
+                g_Cheat.map ? " Map" : "",
+                CHEAT_STAT(STAT_STR) || CHEAT_STAT(STAT_CON) ||
+                        CHEAT_STAT(STAT_INT) || CHEAT_STAT(STAT_LCK)
+                    ? " 999"
+                    : "",
+                g_Cheat.maxLevel || g_Cheat.alucardLevel || g_Cheat.familiarLevel
+                    ? " Lv"
+                    : "",
+                g_Cheat.goldMult || g_Cheat.expMult || g_Cheat.familiarExpMult
+                    ? " Mult"
+                    : "");
+        }
         if (lines[n][0]) {
             memmove(lines[n], lines[n] + 1, strlen(lines[n])); // lead space
             col[n][0] = col[n][1] = 255;
@@ -7643,6 +7917,23 @@ static int MoveRow(int at, int y, bool draw) {
     return cell + (player == PLAYER_MARIA_SATURN ? MOVE_PAD : 2 * MOVE_PAD);
 }
 
+// for the second screen: the i-th shown move of this hero, NULL past the end
+const char* PortMenu_Move(int i, int* word, const char** en) {
+    const int player = g_PlayableCharacter;
+    if ((unsigned)player >= LEN(move_lists) || !move_lists[player].moves) {
+        return NULL;
+    }
+    for (int k = 0; k < move_lists[player].count; k++) {
+        const Move* move = &move_lists[player].moves[k];
+        if (MoveVisible(player, move) && !i--) {
+            *word = move->word;
+            *en = move->en;
+            return MoveInput(move);
+        }
+    }
+    return NULL;
+}
+
 static int move_page;
 
 bool MoveList_Active(void) {
@@ -7777,8 +8068,10 @@ static void DrawMoveList(void) {
     int x0, y0, x1, y1;
     ViewRect(&x0, &y0, &x1, &y1);
     const MoveCols c = MoveColumns(first);
+    const bool coat = player == PLAYER_RICHTER && g_RicSaturn;
     int w = MoveText(
-        c.x, y0 + 4, move_lists[player].word, move_lists[player].en, true);
+        c.x, y0 + 4, coat ? P_RICHTER_SATURN : move_lists[player].word,
+        coat ? "Richter (Saturn)" : move_lists[player].en, true);
     MoveText(c.x + w + 12, y0 + 4, 518, "Move list", false);
     char number[12];
     snprintf(number, sizeof(number), "%d/%d", move_page + 1, pages);
@@ -7965,6 +8258,8 @@ void PortMenu_Draw(OT_TYPE* ot) {
         DrawHwTest();
     } else if (page == PAGE_SHADER) {
         DrawShaderPage();
+    } else if (page == PAGE_SPELLS) {
+        DrawSpells();
     } else {
         if (page == PAGE_CHOOSE) {
             DrawChoose();

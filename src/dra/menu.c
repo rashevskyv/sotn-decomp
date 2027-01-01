@@ -4,6 +4,7 @@
 #include "menu.h"
 #include "servant.h" // for InitializeMode enum
 #ifdef PLATFORM_PSYZ
+#include "../pc/bestiary.h"
 #include "../pc/pc.h"
 #include "../pc/equip_sort.h"
 #include "../pc/ini_keys.h"
@@ -11,6 +12,8 @@
 #include "../pc/woodland_spell.h"
 #include "../pc/room_music.h"
 #include "../pc/room_stitch.h"
+#include "../pc/simple_spells.h"
+#include "../pc/button_cfg.h"
 #endif
 
 #if REGION != REGION_JP
@@ -80,7 +83,14 @@ static u32 s_MenuOpenT; // g_Timer when the pause menu opened: marquee frame 0
 // starts from its beginning when the cursor comes to it and slides after 1 s,
 // not the 4 s of Wide_MarqueeOff (owner, C106). site: one per list drawn at
 // once, key: the item (id or name) under the cursor there.
-enum { MQ_EQUIP_ROW, MQ_EQUIP_LIST, MQ_RELIC, MQ_POCKET, MQ_SITES };
+enum {
+    MQ_EQUIP_ROW,
+    MQ_EQUIP_LIST,
+    MQ_RELIC,
+    MQ_POCKET,
+    MQ_BESTIARY,
+    MQ_SITES,
+};
 #define MQ_CURSOR_SKIP 180 // 240 - 60 frames of the 4 s start
 static u32 CursorMarqueeT(s32 site, intptr_t key, bool cursor) {
     static intptr_t keys[MQ_SITES];
@@ -143,6 +153,10 @@ s32 g_QuickMode, g_QuickListN;
 s32 g_HandListN = NUM_HAND_ORDER;
 s32 g_BodyListN;
 int g_EquipPadGate;
+int g_ButtonScreen;          // the button settings are open: no menu_confirm
+static ButtonCfg s_Btn;      // their draft; g_Settings keeps a complete config
+u16 PortMenu_SouthPad(void); // port_menu.c
+int PortMenu_IsOpen(void);
 static EqsView s_EquipSort;
 static bool s_SortPick;
 static s32 s_SortBack;
@@ -284,6 +298,15 @@ static const char* D_800A2D68[] = {
 #define BUTTON_ROWS 7
 #endif
 
+#ifdef PLATFORM_PSYZ
+// port: with a 999 stat cheat the stat pages show 999, with no bonus
+#define SHOWN_BASE(i) (CHEAT_STAT(i) ? 999 : g_Status.statsBase[i])
+#define SHOWN_BONUS(i) (CHEAT_STAT(i) ? 0 : g_Status.statsEquip[i])
+#else
+#define SHOWN_BASE(i) g_Status.statsBase[i]
+#define SHOWN_BONUS(i) g_Status.statsEquip[i]
+#endif
+
 bool CheckIfAllButtonsAreAssigned(void) {
     s32 buf[BUTTON_COUNT];
     s32 i;
@@ -324,6 +347,23 @@ bool CheckIfAllButtonsAreAssigned(void) {
 
     return bitMask_Assigned == 0xFF;
 }
+
+#ifdef PLATFORM_PSYZ
+// port: the draft goes to the settings when no action is without a button
+static bool ButtonCfgCommit(void) {
+    s32 i;
+
+    if (!ButtonCfg_Complete(&s_Btn, BUTTON_ROWS)) {
+        return false;
+    }
+    for (i = 0; i < BUTTON_COUNT; i++) {
+        if (s_Btn.cfg[i] >= 0) {
+            g_Settings.buttonConfig[i] = s_Btn.cfg[i];
+        }
+    }
+    return CheckIfAllButtonsAreAssigned(); // the 8th slot and the masks
+}
+#endif
 
 bool IsAlucart(void) {
     if (CheckEquipmentItemCount(ITEM_ALUCART_SWORD, EQUIP_HAND) &&
@@ -417,6 +457,13 @@ void UpdateEquipStatBonuses(void) {
             g_Status.statsTotal[i] = 0;
         }
     }
+#ifdef PLATFORM_PSYZ
+    for (i = 0; i < 4; i++) { // port: the 999 stat cheats (src/pc/cheats.c)
+        if (CHEAT_STAT(i)) {
+            g_Status.statsTotal[i] = 999;
+        }
+    }
+#endif
 }
 
 s32 CalcAttack(u32 equipId, u32 otherEquipId) {
@@ -741,6 +788,12 @@ void MenuDrawImg(MenuContext* ctx, s32 x, s32 y, s32 w, u32 h, s32 u, s32 v,
     SPRT* sp;
     OT_TYPE* ot;
 
+#ifdef PLATFORM_PSYZ
+    // a full page over a closing one: drop the rest rather than overrun
+    if (g_GpuUsage.sp >= MAX_SPRT_COUNT) {
+        return;
+    }
+#endif
     ot = g_CurrentBuffer->ot;
     sp = &g_CurrentBuffer->sprite[g_GpuUsage.sp];
 #if IS_VER_INTL
@@ -963,6 +1016,10 @@ static void EquipWide(int on) {
 static const char* PocketLabel(void) {
     const char* t = Lang_Port(380);
     return t ? t : _S("Pocket");
+}
+static const char* EasySpellsLabel(void) {
+    const char* t = Lang_Port(942);
+    return t ? t : _S("Easy spells");
 }
 // defined below; clang refuses a use before the first declaration
 void func_800FAD34(const char* str, u8 count, u16 equipIcon, u16 palette);
@@ -1262,6 +1319,36 @@ static void MenuDrawPanel(s32 dlg, s32 x, s32 y, s32 w, s32 h) {
 #endif
 
 // Draw main menu cursor
+#ifdef PLATFORM_PSYZ
+// The Start menu of the port: Equip, Spells, Relics, Familiars, Bestiary (once
+// owned, bestiary.h), System. A row's action is the stock cursor number (3
+// System, 4 Familiars), 5 the bestiary. Six rows are 12 px apart, five 14.
+static s32 MainCount(void) { return Bestiary_Owned() ? 6 : 5; }
+static s32 MainPitch(void) { return Bestiary_Owned() ? 12 : 14; }
+static s32 MainAction(s32 row) {
+    static const u8 action[] = {0, 1, 2, 4, 5, 3};
+    return action[row + (row >= 4 && MainCount() == 5)];
+}
+// the setting can change under the open menu (L3+R3): the cursor stays on its
+// row's action, not on its row number (only System moves)
+static void MainClamp(void) {
+    static s32 count;
+    const s32 n = MainCount();
+
+    if (n != count) {
+        if (n == 6 && g_MenuNavigation.cursorMain == 4) {
+            g_MenuNavigation.cursorMain = 5;
+        } else if (n == 5 && g_MenuNavigation.cursorMain == 5) {
+            g_MenuNavigation.cursorMain = 4;
+        }
+        count = n;
+    }
+    if (g_MenuNavigation.cursorMain >= n) {
+        g_MenuNavigation.cursorMain = n - 1;
+    }
+}
+#endif
+
 void func_800F6568(MenuContext* ctx) {
     s32 height;
     s32 r;
@@ -1273,14 +1360,16 @@ void func_800F6568(MenuContext* ctx) {
         r = 0x5F - (g_Timer & 0x1F);
     }
 #ifdef PLATFORM_PSYZ
-    // the bar 2 px inside the list box, rows of 14 from y + 3, and a yellow
-    // triangle at its left (the status page, MenuDrawStatusPage)
+    // the bar 2 px inside the list box, rows of MainPitch from y + 3, and a
+    // yellow triangle at its left (the status page, MenuDrawStatusPage)
     // (in one OT slot the prim added last is drawn first: the triangle first)
-    height = ctx->cursorY + 3 + g_MenuNavigation.cursorMain * 14;
+    MainClamp();
+    height = ctx->cursorY + 3 + g_MenuNavigation.cursorMain * MainPitch();
     MenuDrawQuad(ctx, ctx->cursorX + 4, height + 3, ctx->cursorX + 9,
                  height + 7, ctx->cursorX + 4, height + 12, ctx->cursorX + 9,
                  height + 7, 0xFAD85A, 0xFAD85A);
-    MenuDrawRect(ctx, ctx->cursorX + 2, height, ctx->cursorW - 4, 14, r, 0, 0);
+    MenuDrawRect(ctx, ctx->cursorX + 2, height, ctx->cursorW - 4, MainPitch(), r,
+                 0, 0);
 #else
     MenuDrawRect(ctx, ctx->cursorX,
                  ctx->cursorY + (g_MenuNavigation.cursorMain * height),
@@ -1446,6 +1535,23 @@ static s32 MenuDrawButton(MenuContext* ctx, s32 b, s32 x, s32 y) {
     D_8013784C = grey;
 #endif
     return Buttons_Width(b) + 1;
+}
+#endif
+
+#ifdef PLATFORM_PSYZ
+// port: button b in the stock letters ("L2" is two cells); returns the width
+static s32 MenuDrawStockButton(MenuContext* ctx, s32 b, s32 x, s32 y) {
+    if (b == BUTTON_MARK_R3) { // g_ChButtons has the game's eight only
+        MenuDrawChar(CH('R'), x, y, ctx);
+        MenuDrawChar(CH('3'), x + 8, y, ctx);
+        return 16;
+    }
+    MenuDrawChar(g_ChButtons[b], x, y, ctx);
+    if (b < 4) {
+        return 8;
+    }
+    MenuDrawChar(g_ChButtons2[b - 4], x + 8, y, ctx);
+    return 16;
 }
 #endif
 
@@ -1640,40 +1746,62 @@ void MenuButtonConfigDraw(MenuContext* ctx) {
 #define XVAR x
 #endif
 
-    for (i = 0, x = startX; i < BUTTON_ROWS; i++) {
 #ifdef PLATFORM_PSYZ
-        MenuDrawStr(i == 7 ? PocketLabel() : g_MenuStr[i + 22], cursorX,
-                    0x30 + i * 16, ctx);
-#else
-        MenuDrawStr(g_MenuStr[i + 22], cursorX, 0x30 + i * 16, ctx);
-#endif
-        buttonId = g_Settings.buttonConfig[i];
-#ifdef PLATFORM_PSYZ
-        if (MenuDrawButton(
-                ctx, buttonId,
-                MENU_X(XVAR + 0x30 + buttonId * 12, ctx->cursorX + 132),
-                0x30 + i * 16)) {
+    // port: the last row is the button held for easy spells
+    for (i = 0, x = startX; i <= BUTTON_ROWS; i++) {
+        const bool easy = i == BUTTON_ROWS;
+        MenuDrawStr(easy     ? EasySpellsLabel()
+                    : i == 7 ? PocketLabel()
+                             : g_MenuStr[i + 22],
+                    cursorX, 0x30 + i * 16, ctx);
+        buttonId = s_Btn.cfg[easy ? g_EasyButton & 7 : i];
+        if (buttonId < 0) { // empty
             continue;
         }
+        // one column: the marks do not move left and right
+        const s32 column = 7 * 12;
+        s32 markX = MENU_X(XVAR + 0x30 + column, ctx->cursorX + 132);
+        if (easy) { // es in 4:3: the label reaches the column
+            markX = MAX(markX, cursorX + MenuStrWidth(EasySpellsLabel()) + 4);
+        }
+        if (MenuDrawButton(ctx, buttonId, markX, 0x30 + i * 16)) {
+            continue;
+        }
+#define BUTTON_COLUMN column
+#else
+    for (i = 0, x = startX; i < BUTTON_ROWS; i++) {
+        MenuDrawStr(g_MenuStr[i + 22], cursorX, 0x30 + i * 16, ctx);
+        buttonId = g_Settings.buttonConfig[i];
+#define BUTTON_COLUMN (buttonId * 12)
 #endif
         MenuDrawChar(g_ChButtons[buttonId],
-                     MENU_X(XVAR + 0x30 + (buttonId * 12), ctx->cursorX + 132),
+                     MENU_X(XVAR + 0x30 + BUTTON_COLUMN, ctx->cursorX + 132),
                      0x30 + i * 16, ctx);
         if (buttonId >= 4) {
             MenuDrawChar(
                 g_ChButtons2[buttonId - 4],
-                MENU_X((XVAR + 8) + 0x30 + (buttonId * 12), ctx->cursorX + 138),
+                MENU_X((XVAR + 8) + 0x30 + BUTTON_COLUMN, ctx->cursorX + 138),
                 0x30 + i * 16, ctx);
 #if TARGET == TARGET_PSP
             MenuDrawChar(
                 g_ChButtons3[buttonId - 4],
-                (XVAR + 16) + 0x30 + (buttonId * 12), 0x30 + i * 16, ctx);
+                (XVAR + 16) + 0x30 + BUTTON_COLUMN, 0x30 + i * 16, ctx);
 #endif
         }
     }
+#undef BUTTON_COLUMN
 
+#ifdef PLATFORM_PSYZ
+    // the easy spells label is longer than the bar of the buttons
+    const s32 barW = g_MenuNavigation.cursorButtons == BUTTON_ROWS
+                         ? MAX(W, MenuStrWidth(EasySpellsLabel()) + 4)
+                         : W;
+    func_800F5E68(
+        ctx, g_MenuNavigation.cursorButtons, cursorX - 2, 46, barW, 12, 4, 1);
+#else
     func_800F5E68(
         ctx, g_MenuNavigation.cursorButtons, cursorX - 2, 46, W, 12, 4, 1);
+#endif
 }
 
 void MenuReverseCloakDraw(MenuContext* ctx) {
@@ -1773,8 +1901,7 @@ void func_800F7244(void) {
     g_NewDefenseEquip = g_Status.defenseEquip;
 
     for (i = 0; i < 4; i++) {
-        g_NewPlayerStatsTotal[i] =
-            g_Status.statsBase[i] + g_Status.statsEquip[i];
+        g_NewPlayerStatsTotal[i] = SHOWN_BASE(i) + SHOWN_BONUS(i);
     }
 }
 
@@ -1818,14 +1945,13 @@ void MenuStatChangesDraw(void) {
             MenuDrawStr(g_MenuStr[i + 1], xcoord, ycoord, ctx);
 #endif
             // Current value for the stat
-            MenuDrawInt(g_Status.statsBase[i] + g_Status.statsEquip[i],
+            MenuDrawInt(SHOWN_BASE(i) + SHOWN_BONUS(i),
                         xcoord + MENU_X(0x2C, 43), ycoord, ctx);
             // Indication of change
-            arrow =
-                StatChangeArrow(g_Status.statsBase[i] + g_Status.statsEquip[i],
-                                g_NewPlayerStatsTotal[i]);
-            STAT_CHANGE_TINT(g_Status.statsBase[i] + g_Status.statsEquip[i],
-                             g_NewPlayerStatsTotal[i]);
+            arrow = StatChangeArrow(
+                SHOWN_BASE(i) + SHOWN_BONUS(i), g_NewPlayerStatsTotal[i]);
+            STAT_CHANGE_TINT(
+                SHOWN_BASE(i) + SHOWN_BONUS(i), g_NewPlayerStatsTotal[i]);
             MenuDrawChar(arrow, xcoord + MENU_X(0x34, 53), ycoord, ctx);
             // Final value for the stat
             MenuDrawInt(g_NewPlayerStatsTotal[i], xcoord + MENU_X(0x4C, 90),
@@ -1925,6 +2051,26 @@ const char* PortWord(int i) {
         cells[i][j] = 0xFF;
     }
     return cells[i];
+}
+
+// a word of the bestiary: the port's word id under uk and es, else en as cells
+static const char* BestWord(int id, const char* en) {
+    static char bufs[4][48];
+    static int k;
+    const char* word = id ? Lang_Port(id) : NULL;
+    char* cells;
+    s32 i;
+
+    if (word) {
+        return word;
+    }
+    cells = bufs[k++ & 3];
+    for (i = 0; en[i] && i < 46; i++) {
+        cells[i] = CH(en[i]);
+    }
+    cells[i] = 0xFF;
+    cells[i + 1] = 0;
+    return cells;
 }
 
 // A g_MenuStr word of the status page in sentence case (Level, Gold, Poison).
@@ -2067,9 +2213,9 @@ static void MenuDrawStatusPage(MenuContext* ctx) {
     for (i = 0, y = ST_Y(71); i < 4; i++, y += 12) {
         MenuDrawStr(MENU_X(PortWord(i + 2), CompactStat(i + 2)),
                     MENU_X(82, 108), y, ctx);
-        v = g_Status.statsEquip[i];
-        MenuDrawInt(g_Status.statsBase[i],
-                    v ? MENU_X(194, 170) : MENU_X(218, 206), y, ctx);
+        v = SHOWN_BONUS(i);
+        MenuDrawInt(
+            SHOWN_BASE(i), v ? MENU_X(194, 170) : MENU_X(218, 206), y, ctx);
         if (v != 0) {
             MENU_TINT(v > 0 ? TINT_BONUS_UP : TINT_BONUS_DOWN);
             MenuDrawChar(STAT_SIGN(v > 0), MENU_X(201, 179), y, ctx);
@@ -2146,7 +2292,11 @@ static void MenuDrawStatusPage(MenuContext* ctx) {
     MenuDrawInt(NUM_AVAIL_RELICS, MENU_X(360, 338), y, ctx);
 
     // the line of the selected main list item
-    const char* description = PortWord(7 + g_MenuNavigation.cursorMain % 5);
+    const s32 action = MainAction(g_MenuNavigation.cursorMain);
+    const char* description =
+        action == 5 ? BestWord(P_BESTIARY_DESC,
+                               "Monsters and their weaknesses.")
+                    : PortWord(7 + action);
     if (s_CompactPause && MenuStrWidth(description) > 208) {
         char first[28];
         const s32 lineCells = sizeof(first) - 2;
@@ -2335,8 +2485,8 @@ void MenuDrawStats(s32 menuDialogue) {
 #else
         MenuDrawStr(g_MenuStr[i + 1], x, y + i * 12, ctx);
 #endif
-        MenuDrawInt(g_Status.statsBase[i], x + 44, y + i * 12, ctx);
-        if (g_Status.statsEquip[i] != 0) {
+        MenuDrawInt(SHOWN_BASE(i), x + 44, y + i * 12, ctx);
+        if (SHOWN_BONUS(i) != 0) {
             // port: the bonus is an arrow and a number, blue up, red down
             if (g_Status.statsEquip[i] > 0) {
                 MENU_TINT(TINT_BONUS_UP);
@@ -2354,13 +2504,27 @@ void MenuDrawStats(s32 menuDialogue) {
 }
 
 #ifdef PLATFORM_PSYZ
+// port: the spell rows: with easy spells also what they cast before you learn
+// it. Filled when the page opens
+static u8 s_Spells[NUM_SPELLS];
+static int s_SpellsMode; // easy_spells at the last fill
+#define SPELL_AT(i) s_Spells[i]
+
 // port: one list in two parts, the known spells and three special moves that
-// need no unlock. cursorSpells counts the rows you can pick: the spells, then
+// need no unlock, plus the High Jump of easy spells with the Gravity Boots.
+// cursorSpells counts the rows you can pick: the spells, then
 // the moves. The heading of the moves is a list line that the cursor skips.
 #define SPELL_MOVES 3
 #define SPELL_VIEW 8 // lines of 16 px that the window shows
 
-static int MenuSpellCount(void) { return D_801375DC + SPELL_MOVES; }
+static bool SpellJumpRow(void) {
+    return g_EasySpells && g_PlayableCharacter == PLAYER_ALUCARD &&
+           (g_Status.relics[RELIC_GRAVITY_BOOTS] & RELIC_FLAG_ACTIVE);
+}
+
+static int MenuSpellCount(void) {
+    return D_801375DC + SPELL_MOVES + SpellJumpRow();
+}
 
 static int SpellLine(int row) {
     return row + (D_801375DC && row >= D_801375DC);
@@ -2372,33 +2536,18 @@ static int SpellScroll(void) {
     return top > 0 ? top : 0;
 }
 
-// port: a Shift-JIS spell name in the menu cells. The parse is the one of the
-// shop text: a letter or a space is one byte, any other code two bytes, the
-// stock 0x8168 pair is one mark.
-#define SPELL_NAME_CELLS 24
+static void FillSpellList(void) {
+    s_SpellsMode = g_EasySpells;
+    D_801375DC = SimpleSpells_List(s_Spells);
+    if (g_MenuNavigation.cursorSpells >= MenuSpellCount()) {
+        g_MenuNavigation.cursorSpells = MenuSpellCount() - 1;
+    }
+}
+
+// port: a Shift-JIS spell name in the menu cells
 static void MenuDrawSjisName(const char* sjis, s32 x, s32 y, MenuContext* ctx) {
     char cells[SPELL_NAME_CELLS + 2];
-    s32 n = 0;
-    s32 c;
-    s32 ch;
-
-    while ((u8)*sjis >= 8 && n < SPELL_NAME_CELLS) {
-        ch = (u8)*sjis++;
-        if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
-              ch == ' ')) {
-            if (!sjis[0]) {
-                break;
-            }
-            ch = ch << 8 | (u8)*sjis++;
-            if (ch == 0x8168 && sjis[0] && sjis[1]) {
-                sjis += 2;
-            }
-        }
-        c = Lang_SjisCell(ch);
-        cells[n++] = (c > 0 && c < 0xFF) ? c : 0; // no cell: a blank cell
-    }
-    cells[n++] = 0xFF;
-    cells[n] = 0;
+    Lang_SjisName(sjis, cells);
     MenuDrawStr(cells, x, y, ctx);
 }
 
@@ -2434,6 +2583,19 @@ static void MenuDrawAttacks(MenuContext* ctx, int x, int y, int sep) {
             MenuDrawChar(sep, x, y, ctx);
             x += 8;
         }
+    }
+}
+
+// a short combo, "mark+mark"
+static void MenuDrawCombo(MenuContext* ctx, const u8* mark, int x, int y) {
+    if (LANG_MENU_FONT_ON()) {
+        x += MenuDrawButton(ctx, mark[0], x, y);
+        MenuDrawChar(CH('+'), x - 1, y, ctx);
+        MenuDrawButton(ctx, mark[1], x + 7, y);
+    } else { // en: the stock letters
+        x += MenuDrawStockButton(ctx, mark[0], x, y);
+        MenuDrawChar(CH('+'), x, y, ctx);
+        MenuDrawStockButton(ctx, mark[1], x + 8, y);
     }
 }
 
@@ -2479,11 +2641,31 @@ static void DrawSpellMoves(MenuContext* ctx, s32 comboX) {
         }
         MenuDrawAttacks(ctx, x, y, arrows[i] ? CH('/') : CH('+'));
     }
+    line = SpellLine(D_801375DC + SPELL_MOVES) - top;
+    if (SpellJumpRow() && line >= 0 && line < SPELL_VIEW) {
+        u8 mark[2];
+        SimpleSpells_HighJumpMarks(mark);
+        MenuDrawStr(SpellWord(529, _S("High jump")), MENU_X(28, 38),
+                    line * 16 + 0x40, ctx);
+        MenuDrawCombo(ctx, mark, comboX, line * 16 + 0x40);
+    }
 }
 #else
+#define SPELL_AT(i) g_Status.spells[i]
 #define SpellLine(row) (row)
 #define SpellScroll() 0
 #define MenuSpellCount() D_801375DC
+#endif
+
+#ifdef PLATFORM_PSYZ
+// port: the left edge of a short combo; it ends before the MP number
+static s32 ShortComboX(const u8 mark[2]) {
+    if (LANG_MENU_FONT_ON()) {
+        return MENU_X(334, 329) - 8 - Buttons_Width(mark[0]) -
+               Buttons_Width(mark[1]);
+    }
+    return MENU_X(326, 321) - (mark[0] < 4 ? 8 : 16) - (mark[1] < 4 ? 8 : 16);
+}
 #endif
 
 void MenuSpellsDraw(MenuContext* ctx) {
@@ -2498,7 +2680,14 @@ void MenuSpellsDraw(MenuContext* ctx) {
     // port: the combo column starts after the longest name (en Dark
     // Metamorphosis, uk Темна метаморфоза end near x 188); MP moves with it
     s32 startXCoord = STPOS(176, 200);
-#ifndef PLATFORM_PSYZ
+#ifdef PLATFORM_PSYZ
+    // port: with easy spells the short combo takes the place of "MP"; the
+    // column starts right after the longest name (es, 19 cells)
+    bool shortCombo = g_EasySpells != EASY_SPELLS_OFF;
+    if (shortCombo) {
+        startXCoord = 192;
+    }
+#else
     MenuDrawStr(g_MenuStr[98], 104, 40, ctx);
 #endif
 #elif TARGET == TARGET_PSP
@@ -2512,11 +2701,21 @@ void MenuSpellsDraw(MenuContext* ctx) {
     func_800F66BC(D_800A2D68[2], 136, 36, ctx, 1);
 #endif
     for (i = 0; i < NUM_SPELLS; i++) {
-        spell = g_Status.spells[i];
+        spell = SPELL_AT(i);
         if (!(spell & 0x80)) {
             continue;
         }
         spell ^= 0x80;
+#ifdef PLATFORM_PSYZ
+        // both attacks on shoulder buttons can make the full combo reach the
+        // short one; then it names the first attack button alone
+        u8 mark[2];
+        s32 shortX = 0x7FFF;
+        if (shortCombo) {
+            SimpleSpells_Marks(spell, mark);
+            shortX = ShortComboX(mark);
+        }
+#endif
         comboPointer = g_SpellDefs[spell].combo;
         charNum = 0;
 #ifdef PLATFORM_PSYZ
@@ -2561,8 +2760,12 @@ void MenuSpellsDraw(MenuContext* ctx) {
                 MenuDrawButton(ctx, g_Settings.buttonConfig[2], x, yCoord);
             } else {
                 x += MenuDrawButton(ctx, g_Settings.buttonConfig[0], x, yCoord);
-                MenuDrawChar(CH('/'), x - 1, yCoord, ctx);
-                MenuDrawButton(ctx, g_Settings.buttonConfig[1], x + 7, yCoord);
+                if (x + 7 + Buttons_Width(g_Settings.buttonConfig[1]) <
+                    shortX) {
+                    MenuDrawChar(CH('/'), x - 1, yCoord, ctx);
+                    MenuDrawButton(
+                        ctx, g_Settings.buttonConfig[1], x + 7, yCoord);
+                }
             }
         } else
 #endif
@@ -2581,28 +2784,36 @@ void MenuSpellsDraw(MenuContext* ctx) {
                 MenuDrawChar(g_ChButtons2[buttonCFG - 4],
                              startXCoord + (charNum * 8), yCoord, ctx);
             }
-            // This writes the word "or", because spells say '{Square} or
-            // {Circle}'
-            // (port: a '/' in place of the word)
-            charNum++;
-            MenuDrawChar(
-                STPOS(CH('o'), CH('/')), startXCoord + (charNum * 8), yCoord, ctx);
-#ifndef PLATFORM_PSYZ
-            charNum++;
-            MenuDrawChar(CH('r'), startXCoord + (charNum * 8), yCoord, ctx);
+#ifdef PLATFORM_PSYZ
+            if (startXCoord + (charNum + 2) * 8 +
+                    (g_Settings.buttonConfig[1] < 4 ? 8 : 16) <
+                shortX) {
 #endif
-            buttonCFG = g_Settings.buttonConfig[1];
-            charNum++;
-            if (buttonCFG < 4) {
-                MenuDrawChar(g_ChButtons[buttonCFG],
-                             startXCoord + (charNum * 8), yCoord, ctx);
-            } else {
-                MenuDrawChar(g_ChButtons[buttonCFG],
-                             startXCoord + (charNum * 8), yCoord, ctx);
+                // This writes the word "or", because spells say '{Square} or
+                // {Circle}'
+                // (port: a '/' in place of the word)
                 charNum++;
-                MenuDrawChar(g_ChButtons2[buttonCFG - 4],
+                MenuDrawChar(STPOS(CH('o'), CH('/')),
                              startXCoord + (charNum * 8), yCoord, ctx);
+#ifndef PLATFORM_PSYZ
+                charNum++;
+                MenuDrawChar(CH('r'), startXCoord + (charNum * 8), yCoord, ctx);
+#endif
+                buttonCFG = g_Settings.buttonConfig[1];
+                charNum++;
+                if (buttonCFG < 4) {
+                    MenuDrawChar(g_ChButtons[buttonCFG],
+                                 startXCoord + (charNum * 8), yCoord, ctx);
+                } else {
+                    MenuDrawChar(g_ChButtons[buttonCFG],
+                                 startXCoord + (charNum * 8), yCoord, ctx);
+                    charNum++;
+                    MenuDrawChar(g_ChButtons2[buttonCFG - 4],
+                                 startXCoord + (charNum * 8), yCoord, ctx);
+                }
+#ifdef PLATFORM_PSYZ
             }
+#endif
         } else {
             MenuDrawChar(CH('?'), startXCoord, yCoord, ctx);
             MenuDrawChar(CH('+'), startXCoord + 8, yCoord, ctx);
@@ -2613,7 +2824,16 @@ void MenuSpellsDraw(MenuContext* ctx) {
             MenuDrawChar(
                 CH('?'), startXCoord + 24 + (charNum * 8), yCoord, ctx);
         }
-        MenuDrawStr(g_MenuStr[13], STPOS(292, MENU_X(320, 310)), yCoord, ctx);
+#ifdef PLATFORM_PSYZ
+        if (shortCombo) { // ends before the MP number
+            MenuDrawCombo(ctx, mark, shortX, yCoord);
+        } else {
+#endif
+            MenuDrawStr(
+                g_MenuStr[13], STPOS(292, MENU_X(320, 310)), yCoord, ctx);
+#ifdef PLATFORM_PSYZ
+        }
+#endif
         MenuDrawInt(g_SpellDefs[spell].mpUsage, STPOS(316, MENU_X(344, 339)),
                     yCoord, ctx);
     }
@@ -2628,7 +2848,7 @@ void MenuSpellsDraw(MenuContext* ctx) {
             continue;
         }
 #endif
-        if (g_Status.spells[i] & 0x80) {
+        if (SPELL_AT(i) & 0x80) {
             MenuDrawImg(ctx, MENU_X(0x1C, 38), (i - SpellScroll()) * 16 + 0x3C, 0xF0, 0x10, 0,
                         func_800F548C(i + 0x80), 0x1A1, 6, true, 0);
         }
@@ -2851,6 +3071,7 @@ static void ButtonWinPlace(void) {
         30 + SettingsBarW() + 4, s_CompactWindows[MENU_DG_CFG_BUTTONS].cursorX);
     x = MIN(x, x1 - win->cursorW - 2);
     win->cursorX = win->unk1.x = x;
+    win->cursorH = win->unk1.h = (BUTTON_ROWS + 1) * 16; // + easy spells
 }
 #endif
 
@@ -3009,15 +3230,31 @@ void func_800F8754(MenuContext* ctx, s32 x, s32 y) {
 }
 #elif REGION != REGION_JP
 #ifdef PLATFORM_PSYZ
-// The status page: the list box (7,146)-(96,222) with rows of 14 from its
-// cell top 151 (the cursor bar from y + 3, func_800F6568); the labels (up to
-// 9 cells) start 12 in, after the cursor triangle
-#define MAIN_X(en) 12
-#define MAIN_Y(row) (8 + (row) * 14)
+// The status page: the list box (7,146)-(96,222), its rows from y + 3 (the
+// cursor bar, func_800F6568); the labels (up to 9 cells) start 12 in, after
+// the cursor triangle
 #else
 #define MAIN_X(en) (en)
 #define MAIN_Y(row) (4 + (row) * 16)
 #endif
+#ifdef PLATFORM_PSYZ
+void func_800F8754(MenuContext* ctx, s32 x, s32 y) {
+    // the g_MenuStr row of each action
+    static const u8 label[] = {92, 93, 94, 95, 96};
+    s32 row, action, ry;
+
+    for (row = 0; row < MainCount(); row++) {
+        action = MainAction(row);
+        ry = y + (Bestiary_Owned() ? 6 + row * 12 : 8 + row * 14);
+        D_8013784C = (action == 1 && MenuSpellCount() == 0) ||
+                     (action == 4 && D_801375E0[NUM_FAMILIARS] == 0);
+        MenuDrawStr(action == 5 ? BestWord(P_BESTIARY, "Bestiary")
+                                : g_MenuStr[label[action]],
+                    x + 12, ry, ctx);
+    }
+    D_8013784C = 0;
+}
+#else
 void func_800F8754(MenuContext* ctx, s32 x, s32 y) {
     if (MenuSpellCount() == 0) {
         D_8013784C = 1;
@@ -3036,6 +3273,7 @@ void func_800F8754(MenuContext* ctx, s32 x, s32 y) {
     MenuDrawStr(g_MenuStr[94], x + MAIN_X(14), y + MAIN_Y(2), ctx);
     MenuDrawStr(g_MenuStr[95], x + MAIN_X(14), y + MAIN_Y(3), ctx);
 }
+#endif
 #elif TARGET == TARGET_PSP
 void func_800F8754(MenuContext* ctx, s32 x, s32 y) {
     D_8013784C = 0;
@@ -3436,6 +3674,270 @@ static void DrawEquippedName(
 }
 #endif
 
+#ifdef PLATFORM_PSYZ
+// ---- the bestiary page -----------------------------------------------------
+// In the familiars' window, 360 wide (312 in the 4:3 crop): the known monsters at the left, the
+// picture and the numbers of the one under the cursor, and under them its
+// elements and drops. The data: src/pc/bestiary.c.
+#define BEST_X 12
+#define BEST_W 360
+#define BEST_ROWS 10
+#define BEST_PITCH 11
+static bool s_BestPage; // the window shows the bestiary (also while it closes)
+static int s_BestKnown[KILL_ENTRIES];
+static s32 s_BestN, s_BestSel, s_BestTop;
+static s32 s_BestPic; // the entry whose picture is in VRAM, -1: none
+
+// The picture's VRAM belongs to the stage (relic and Saturn area banners,
+// uploaded once): kept while the menu is open, put back when it closes
+static u16 s_BestVram[96 * 112];
+static bool s_BestVramKept;
+
+static void BestiaryVram(bool keep) {
+    RECT rect = {32, 256, 96, 112};
+
+    if (keep == s_BestVramKept) {
+        return;
+    }
+    if (keep) {
+        StoreImage(&rect, (u_long*)s_BestVram);
+    } else {
+        LoadImage(&rect, (u_long*)s_BestVram);
+        s_BestPic = -1;
+    }
+    DrawSync(0);
+    s_BestVramKept = keep;
+}
+
+static void FamiliarWindow(s32 x, s32 w) {
+    MenuContext* c = &g_Menus[MENU_DG_FAMILIARS];
+    c->cursorX = c->unk1.x = x;
+    c->cursorW = c->unk1.w = w;
+}
+
+// MONSTER.BIN's record, 96x112 in VRAM (32, 256); tried again while the
+// loader is busy
+static void BestiaryPicture(void) {
+    s32 entry = s_BestN ? s_BestKnown[s_BestSel] : -1;
+
+    if (entry >= 0 && entry != s_BestPic &&
+        LoadMonsterLibrarianPreview(entry)) {
+        s_BestPic = entry;
+    }
+}
+
+static void BestiarySelect(s32 sel) {
+    s_BestSel = (sel + s_BestN) % s_BestN;
+    if (s_BestSel < s_BestTop) {
+        s_BestTop = s_BestSel;
+    }
+    if (s_BestSel >= s_BestTop + BEST_ROWS) {
+        s_BestTop = s_BestSel - BEST_ROWS + 1;
+    }
+}
+
+static void BestiaryOpen(void) {
+    s32 i, first = Bestiary_First();
+
+    s_BestPage = true;
+    s_BestPic = -1;
+    s_BestN = Bestiary_Known(s_BestKnown);
+    s_BestSel = s_BestTop = 0;
+    for (i = 0; i < s_BestN; i++) {
+        if (s_BestKnown[i] == first) {
+            BestiarySelect(i);
+        }
+    }
+    FamiliarWindow(MENU_X(BEST_X, 36), MENU_X(BEST_W, 312));
+    BestiaryVram(true);
+    BestiaryPicture();
+}
+
+// up and down in the list; left and right step to the next known monster too
+static void BestiaryInput(void) {
+    s32 d = 0;
+
+    if (g_pads[0].repeat & (PAD_UP | PAD_LEFT)) {
+        d = -1;
+    } else if (g_pads[0].repeat & (PAD_DOWN | PAD_RIGHT)) {
+        d = 1;
+    }
+    if (d && s_BestN > 1) {
+        BestiarySelect(s_BestSel + d);
+        PlaySfx(SFX_UI_MOVE);
+    }
+    BestiaryPicture();
+}
+
+// the cells a number takes left of its last one
+static s32 BestiaryDigitsW(u32 v) {
+    s32 w = 0;
+
+    while (v >= 10) {
+        v /= 10;
+        w += 8;
+    }
+    return w;
+}
+
+// a stat: the number right-aligned on last (v < 0: the librarian's question
+// marks), the label in what the number leaves
+static void BestiaryStat(const char* label, s32 v, const char* unknown, s32 x,
+                         s32 last, s32 y, MenuContext* ctx) {
+    s32 left;
+
+    if (v < 0) {
+        const char* s = BestWord(0, unknown);
+        left = last + 8 - MenuStrWidth(s);
+        MenuDrawStr(s, left, y, ctx);
+    } else {
+        left = last - BestiaryDigitsW(v);
+        MenuDrawInt(v, last, y, ctx);
+    }
+    Marquee_Str(label, x, y, left - x, ctx, g_Timer - s_MenuOpenT);
+}
+
+static void BestiaryDrawDrop(const BestiaryDrop* drop, s32 slot, s32 x, s32 y,
+                             s32 w, MenuContext* ctx) {
+    const char* name = Bestiary_DropName(drop);
+
+    if (drop->hidden) {
+        MenuDrawStr(BestWord(0, "????????"), x + 20, y, ctx);
+        return;
+    }
+    if (!name) {
+        return;
+    }
+    if (drop->hand >= 0) {
+        LoadEquipIcon(g_EquipDefs[drop->hand].icon,
+                      g_EquipDefs[drop->hand].iconPalette, slot);
+        func_800F892C(slot, x, y - 4, ctx);
+    } else if (drop->accessory >= 0) {
+        LoadEquipIcon(g_AccessoryDefs[drop->accessory].icon,
+                      g_AccessoryDefs[drop->accessory].iconPalette, slot);
+        func_800F892C(slot, x, y - 4, ctx);
+    }
+    Marquee_Str(name, x + 20, y, w, ctx, g_Timer - s_MenuOpenT);
+}
+
+// a 1 px box inside the window (MenuDrawFrame's lines lie under it)
+static void BestiaryBox(MenuContext* ctx, s32 x, s32 y, s32 w, s32 h) {
+    MenuDrawRect(ctx, x, y, w, 1, 0x90, 0x90, 0x90);
+    MenuDrawRect(ctx, x, y + h - 1, w, 1, 0x90, 0x90, 0x90);
+    MenuDrawRect(ctx, x, y, 1, h, 0x90, 0x90, 0x90);
+    MenuDrawRect(ctx, x + w - 1, y, 1, h, 0x90, 0x90, 0x90);
+}
+
+static void BestiaryDraw(MenuContext* ctx) {
+    const s32 x = ctx->cursorX, w = ctx->cursorW;
+    const bool narrow = w < BEST_W;
+    const s32 right = x + w - 15;         // the last digit's cell
+    const s32 lw = narrow ? 120 : 160;    // the list box
+    const s32 px = x + (narrow ? 126 : 168); // the picture
+    const s32 sx = px + 97;                  // the stat labels
+    s32 i, y, sel, r;
+    BestiaryInfo info, row;
+
+    MenuDrawStr(BestWord(P_BESTIARY, "Bestiary"), x + 12, 28, ctx);
+    if (!s_BestN) {
+        MenuDrawStr(BestWord(P_BESTIARY_NONE, "No monsters yet."), x + 12, 44,
+                    ctx);
+        return;
+    }
+    sel = s_BestKnown[s_BestSel];
+    for (i = 0; i < BEST_ROWS && s_BestTop + i < s_BestN; i++) {
+        if (!Bestiary_Info(s_BestKnown[s_BestTop + i], &row)) {
+            continue;
+        }
+        y = 43 + i * BEST_PITCH;
+        if (row.name) {
+            Marquee_Str(
+                row.name, x + 10, y, lw - 20 - BestiaryDigitsW(row.kills), ctx,
+                CursorMarqueeT(MQ_BESTIARY, row.entry, row.entry == sel));
+        }
+        MenuDrawInt(row.kills, x + lw - 8, y, ctx);
+        if (row.entry == sel) {
+            r = g_Timer & 0x20 ? 0x40 + (g_Timer & 0x1F)
+                               : 0x5F - (g_Timer & 0x1F);
+            MenuDrawRect(ctx, x + 8, y - 2, lw - 4, BEST_PITCH, r, 0, 0);
+        }
+    }
+    if (!Bestiary_Info(sel, &info)) {
+        return;
+    }
+    // the mock's three boxes: the list, the picture and numbers, the rest
+    BestiaryBox(ctx, x + 6, 40, lw, 115);
+    BestiaryBox(ctx, x + lw + 5, 40, w - lw - 11, 115);
+    BestiaryBox(ctx, x + 6, 154, w - 12, 69);
+    if (info.name) {
+        Marquee_Str(info.name, px + 2, 28, w - (px - x) - 10, ctx, g_Timer - s_MenuOpenT);
+    }
+    if (s_BestPic == sel) { // 15-bit, 0 is transparent
+        MenuDrawImg(ctx, px, 42, 96, 112, 32, 0, 0x196, 0x110, 1, 0x80);
+    }
+    // the numbers beside the picture
+    y = 46;
+    BestiaryStat(BestWord(P_BESTIARY_KILLED, "Killed"), info.kills, "", sx,
+                 right, y, ctx);
+    y += 16;
+    BestiaryStat(BestWord(76, "LV"), info.level, "??", sx, right, y, ctx);
+    y += 16;
+    BestiaryStat(BestWord(77, "HP"), info.hp, "????", sx, right, y, ctx);
+    y += 16;
+    BestiaryStat(PortWord(0), info.attack, "", sx, right, y, ctx);
+    y += 16;
+    BestiaryStat(PortWord(1), info.defense, "", sx, right, y, ctx);
+    y += 16;
+    BestiaryStat(BestWord(79, "Exp"), info.exp, "", sx, right, y, ctx);
+
+    // the elements: weak and strong always, immune and absorb when any (both:
+    // one row, so that the drops' 16 px icons fit under three rows)
+    {
+        const u16 mask[] = {info.weak, info.strong, info.immune, info.absorb};
+        static const char* const en[] = {"Weak VS.", "Strong VS.", "Immune",
+                                         "Absorb"};
+        static const u8 word[] = {85, 83, 84, 86};
+        const bool pair = info.immune && info.absorb;
+        const s32 half = (w - 20) / 2;
+
+        y = 157;
+        for (i = 0; i < 4; i++) {
+            const bool shared = i >= 2 && pair;
+            const s32 lx = x + 12 + (shared ? (i - 2) * half : 0);
+            const char* label;
+            s32 vx;
+
+            if (i >= 2 && !mask[i]) {
+                continue;
+            }
+            label = BestWord(word[i], en[i]);
+            vx = shared ? lx + MenuStrWidth(label) + 6 : x + 108;
+            MenuDrawStr(label, lx, y, ctx);
+            Marquee_Str(Bestiary_Elements(mask[i]), vx, y,
+                        shared ? lx + half - 4 - vx : w - 118, ctx,
+                        g_Timer - s_MenuOpenT);
+            if (!shared || i == 3) {
+                y += BEST_PITCH;
+            }
+        }
+    }
+    y += 3;
+    if (!info.drop[0].code && !info.drop[1].code) {
+        MenuDrawStr(BestWord(99, "No drops"), x + 12, y, ctx);
+        return;
+    }
+    for (i = 0; i < 2; i++) { // the common drop and the rare one
+        if (!info.drop[i].code) {
+            continue;
+        }
+        MenuDrawStr(BestWord(P_BESTIARY_COMMON + i, i ? "Rare" : "Common"),
+                    x + 12, y, ctx);
+        BestiaryDrawDrop(&info.drop[i], 0x10 + i, x + 108, y, w - 138, ctx);
+        y += 16;
+    }
+}
+#endif
+
 void MenuDraw(void) {
     u8 padding[32];
     s32 x, y;
@@ -3708,6 +4210,12 @@ void MenuDraw(void) {
             MenuEquipSortDraw(menu);
             break;
         case MENU_DG_FAMILIARS:
+#ifdef PLATFORM_PSYZ
+            if (s_BestPage) { // the bestiary shares the window
+                BestiaryDraw(menu);
+                break;
+            }
+#endif
             MenuFamiliarsDraw(menu);
             break;
 #if TARGET == TARGET_PSP
@@ -4021,13 +4529,17 @@ static void SpellInfoText(void) {
     int move = g_MenuNavigation.cursorSpells - D_801375DC;
     u8 id;
 
+    if (move == SPELL_MOVES) { // the High Jump row
+        ShowText(g_RelicDefs[RELIC_GRAVITY_BOOTS].desc, 2);
+        return;
+    }
     if (move >= 0) {
         ShowText(move == 0 ? LANG_SJIS("Shield Rod and a shield． And more．")
                            : LANG_SJIS("Some weapons have a special move．"),
                  2);
         return;
     }
-    id = g_Status.spells[g_MenuNavigation.cursorSpells];
+    id = SPELL_AT(g_MenuNavigation.cursorSpells);
     id ^= SPELL_FLAG_KNOWN;
     ShowText(g_SpellDefs[id].description, 2);
 }
@@ -4221,7 +4733,7 @@ void func_800F9F40(void) {
     s32 i;
 
     for (i = 0; i < NUM_SPELLS; i++) {
-        spellId = g_Status.spells[i];
+        spellId = SPELL_AT(i);
         if (spellId & 0x80) {
             spellId ^= 0x80;
 #ifdef PLATFORM_PSYZ
@@ -4694,22 +5206,60 @@ void func_800FAD34(const char* str, u8 count, u16 equipIcon, u16 palette) {
     LoadEquipIcon(equipIcon, palette, 0x1F);
 }
 
+#ifdef PLATFORM_PSYZ
+static int s_PocketHintMode; // easy_spells at the last draw of the hint
+
+// The line of the empty Pocket slot: the inputs that use the item, with the
+// player's Pocket button (Shift-JIS as ShowText reads it)
+// a button's name, appended in the Shift-JIS that ShowText reads
+static void PutMark(char* line, size_t size, u8 mark) {
+    // the PS face marks are shapes with no letters: the Shift-JIS shapes of
+    // the ROM font (square, circle, cross, triangle)
+    static const char* const face[] = {
+        "\x81\xA0", "\x81\x9B", "\x81\x7E", "\x81\xA2"};
+    const char* s = Buttons_Name(mark);
+    char name[16];
+    int n = 0;
+
+    for (; s && *s && n < 12; s++) {
+        if (*s >= '0' && *s <= '9') { // a full width digit
+            name[n++] = (char)0x82;
+            name[n++] = (char)(0x4F + *s - '0');
+        } else {
+            name[n++] = *s;
+        }
+    }
+    name[n] = 0;
+    strncat(line, n ? name : face[mark & 3],
+            size - strlen(line) - 1);
+}
+
+static const char* PocketHint(void) {
+    static char line[96];
+    u8 marks[2];
+
+    s_PocketHintMode = g_EasySpells;
+    SimpleSpells_ItemMarks(marks);
+    snprintf(line, sizeof(line), "%s", LANG_SJIS("Food or card： "));
+    PutMark(line, sizeof(line), marks[0]);
+    if (!g_EasySpells) { // Pocket alone, or with the item button
+        strncat(line, LANG_SJIS("， or "), sizeof(line) - strlen(line) - 1);
+        PutMark(line, sizeof(line), marks[0]);
+    }
+    strncat(line, LANG_SJIS("＋"), sizeof(line) - strlen(line) - 1);
+    PutMark(line, sizeof(line), marks[1]);
+    return line;
+}
+#endif
+
 void func_800FADC0(void) {
     s32 cursorEquip;
 
 #ifdef PLATFORM_PSYZ
     if (IS_QUICK_SLOT()) {
-#ifdef __SWITCH__
-        const char* hint = Lang_Port(382);
-#define POCKET_HINT _S("Pocket: food, medicine or Library card on ZL")
-#else
-        const char* hint = Lang_Port(381);
-#define POCKET_HINT _S("Pocket: food, medicine or Library card on L2")
-#endif
         func_800FAD34(g_QuickItem ? g_EquipDefs[g_QuickItem].description
-                      : hint ? hint : POCKET_HINT,
-                      g_QuickItem != 0,
-                      g_EquipDefs[g_QuickItem].icon,
+                                  : PocketHint(),
+                      1, g_EquipDefs[g_QuickItem].icon,
                       g_EquipDefs[g_QuickItem].iconPalette);
         return;
     }
@@ -5496,16 +6046,37 @@ void MenuHandle(void) {
                 g_QuickEnabled && g_Menus[MENU_DG_EQUIP_OVERVIEW].unk1C != 2);
             RelicInfoBar(g_RelicPage);
             ButtonWinPlace();
+            if (s_BestPage) {
+                FamiliarWindow(MENU_X(BEST_X, 36), MENU_X(BEST_W, 312));
+            }
         }
     }
 #endif
     D_80137614 = 1;
     func_800F97DC();
+#ifdef PLATFORM_PSYZ
+    // port: Start on the button settings keeps the draft, or stays
+    if (g_MenuStep == MENU_STEP_SYSTEM_BUTTONS &&
+        g_pads[0].tapped & PAD_START) {
+        // Start bound to the bottom button is the hold, not this
+        if (!(PortMenu_SouthPad() & PAD_START)) {
+            if (ButtonCfgCommit()) {
+                g_MenuStep = MENU_STEP_EXIT_BEGIN;
+            } else {
+                PlaySfx(SFX_UI_ERROR);
+            }
+        }
+    } else
+#endif
     if (g_MenuStep >= MENU_STEP_OPENED && g_pads[0].tapped & PAD_START) {
         if (CheckIfAllButtonsAreAssigned()) {
             g_MenuStep = MENU_STEP_EXIT_BEGIN;
         } else {
+#ifdef PLATFORM_PSYZ
+            PlaySfx(SFX_UI_ERROR);
+#else
             goto block_117;
+#endif
         }
     }
 block_4:
@@ -5518,6 +6089,7 @@ block_4:
         func_psp_090EAFA8();
 #endif
 #ifdef PLATFORM_PSYZ
+        s_BestVramKept = false; // a menu that never closed: nothing to put back
         // C224: the music goes on in the menu; a voice line still pauses
         s_MenuPausedXa = RoomMusic_XaIsOneShot();
         if (s_MenuPausedXa)
@@ -5535,12 +6107,16 @@ block_4:
             g_PrevEquippedWeapons[RIGHT_HAND_SLOT] = 0xD8;
         }
         g_ServantPrevious = g_Servant;
+#ifdef PLATFORM_PSYZ
+        D_801375DC = SimpleSpells_List(s_Spells);
+#else
         for (i = 0; i < NUM_SPELLS; i++) {
             if (!(g_Status.spells[i] & SPELL_FLAG_KNOWN)) {
                 break;
             }
         }
         D_801375DC = i;
+#endif
 #ifdef PLATFORM_PSYZ
         if ((u32)g_MenuNavigation.cursorSpells >= (u32)MenuSpellCount()) {
             g_MenuNavigation.cursorSpells = 0;
@@ -5620,6 +6196,9 @@ block_4:
         break;
     case MENU_STEP_EXIT_BEGIN:
 #ifdef PLATFORM_PSYZ
+        if (g_MenuNavigation.cursorButtons >= BUTTON_ROWS) { // as above
+            g_MenuNavigation.cursorButtons = 0;
+        }
         RelicInfoBar(0); // Start on the relic page: drop the wide scale
 #endif
         SetFadeMode(FADE_TO_BLACK);
@@ -5629,6 +6208,9 @@ block_4:
         if (func_801025F4()) {
             LANG_MENU_FONT(0);
             RELIC_TOGGLE(0);
+#ifdef PLATFORM_PSYZ
+            BestiaryVram(false);
+#endif
             SetFadeWidth(DISP_STAGE_W);
             SetStageDisplayBuffer();
             func_800FAC48();
@@ -5779,9 +6361,19 @@ block_4:
             g_MenuStep = MENU_STEP_EXIT_BEGIN;
             goto block_4;
         }
+#ifdef PLATFORM_PSYZ
+        MainClamp();
+        MenuHandleCursorInput(&g_MenuNavigation.cursorMain, MainCount(), 0);
+        if (g_pads[0].tapped & PAD_MENU_CONFIRM) {
+            switch (MainAction(g_MenuNavigation.cursorMain)) {
+            case 5:
+                g_MenuStep = MENU_STEP_BESTIARY_INIT;
+                break;
+#else
         MenuHandleCursorInput(&g_MenuNavigation.cursorMain, 5, 0);
         if (g_pads[0].tapped & PAD_MENU_CONFIRM) {
             switch (g_MenuNavigation.cursorMain) {
+#endif
             case 0:
 #ifdef PLATFORM_PSYZ
                 EquipWide(g_QuickEnabled);
@@ -5880,9 +6472,33 @@ block_4:
         }
         break;
 #endif
+#ifdef PLATFORM_PSYZ
+    case MENU_STEP_BESTIARY_INIT:
+        func_800EAEA4();
+        BestiaryOpen();
+        MenuShow(MENU_DG_FAMILIARS);
+        g_MenuStep++;
+        break;
+    case MENU_STEP_BESTIARY:
+        if (g_pads[0].tapped & (PAD_MENU_CONFIRM | PAD_MENU_BACK)) {
+            MenuShow(MENU_DG_MAIN);
+            MenuShow(MENU_DG_BG);
+            func_800EAEA4();
+            MenuHide(MENU_DG_FAMILIARS);
+            g_MenuStep = MENU_STEP_OPENED;
+            break;
+        }
+        BestiaryInput();
+        break;
+#endif
     case MENU_STEP_FAMILIAR_INIT:
         func_800EA5E4(0x21);
         func_800EAEA4();
+#ifdef PLATFORM_PSYZ
+        s_BestPage = false;
+        FamiliarWindow(MENU_INIT[MENU_DG_FAMILIARS].cursorX,
+                       MENU_INIT[MENU_DG_FAMILIARS].cursorW);
+#endif
         MenuShow(MENU_DG_FAMILIARS);
         g_MenuStep++;
         break;
@@ -5918,7 +6534,11 @@ block_4:
             i = 0;
         }
 #endif
+#ifdef PLATFORM_PSYZ
+        ShowText(i == 1 ? LANG_SJIS("Button settings") : D_800A2D48[i], 2);
+#else
         ShowText(D_800A2D48[i], 2);
+#endif
         if (g_pads[0].tapped & PAD_MENU_BACK) {
             MenuShow(MENU_DG_MAIN);
             MenuShow(MENU_DG_BG);
@@ -5930,6 +6550,8 @@ block_4:
             case 0:
 #ifdef PLATFORM_PSYZ
                 ButtonWinPlace();
+                ButtonCfg_Open(
+                    &s_Btn, g_Settings.buttonConfig, g_pads[0].pressed);
 #endif
                 MenuShow(MENU_DG_CFG_BUTTONS);
                 g_MenuStep = MENU_STEP_SYSTEM_BUTTONS;
@@ -5972,9 +6594,77 @@ block_4:
         }
         break;
     case MENU_STEP_SYSTEM_BUTTONS:
+#ifdef PLATFORM_PSYZ
+    {
+        // port: a press picks the button of the row, the bottom button held
+        // leaves. One more row: the button held for easy spells (sotn.ini)
+        s32 easy = g_EasyButton & 7;
+        u16 south = PortMenu_SouthPad();
+        char hint[64];
+
+        ButtonWinPlace(); // the Pocket can turn on over the open window
+        if (PortMenu_IsOpen()) { // it takes the pad: no release, no press
+            ButtonCfg_Rearm(&s_Btn);
+            break;
+        }
+        if (g_MenuNavigation.cursorButtons > BUTTON_ROWS) {
+            g_MenuNavigation.cursorButtons = BUTTON_ROWS; // the Pocket went off
+        }
+        if (s_Btn.hold <= 0) { // the release picks for the row of the press
+            MenuHandleCursorInput(
+                &g_MenuNavigation.cursorButtons, BUTTON_ROWS + 1, 0);
+        }
+        switch (ButtonCfg_Frame(
+            &s_Btn, g_pads[0].pressed, south, g_ButtonMask,
+            g_MenuNavigation.cursorButtons, BUTTON_ROWS, &easy)) {
+        case BTNCFG_SET:
+            PlaySfx(SFX_UI_CONFIRM);
+            break;
+        case BTNCFG_EASY:
+            PlaySfx(SFX_UI_CONFIRM);
+            if (easy != g_EasyButton) {
+                g_EasyButton = easy;
+                PortIni_Save();
+            }
+            break;
+        case BTNCFG_REFUSED:
+            PlaySfx(SFX_UI_ERROR);
+            break;
+        case BTNCFG_EXIT:
+        case BTNCFG_CANCEL: // an empty row: the draft does not commit
+            if (ButtonCfgCommit() || !ButtonCfg_Complete(&s_Btn, BUTTON_ROWS)) {
+                PlaySfx(SFX_UI_CONFIRM);
+                MenuHide(MENU_DG_CFG_BUTTONS);
+                g_MenuStep = MENU_STEP_SYSTEM;
+                // the save keeps the cursor: a build without the easy spells
+                // row must not see it there
+                if (g_MenuNavigation.cursorButtons >= BUTTON_ROWS) {
+                    g_MenuNavigation.cursorButtons = 0;
+                }
+            }
+            break;
+        }
+
+        func_800F9808(2);
+        if (!ButtonCfg_Complete(&s_Btn, BUTTON_ROWS) && s_Btn.hold == 0) {
+            ShowText(LANG_SJIS("Assign all buttons"), 2);
+        } else {
+            // mark 2: the bottom button itself, whatever it is bound to
+            snprintf(hint, sizeof(hint), "%s", LANG_SJIS("Hold "));
+            PutMark(hint, sizeof(hint), 2);
+            strncat(hint,
+                    ButtonCfg_Complete(&s_Btn, BUTTON_ROWS)
+                        ? LANG_SJIS(" to exit")
+                        : LANG_SJIS(" ３ s to undo"),
+                    sizeof(hint) - strlen(hint) - 1);
+            ShowText(hint, 2);
+        }
+        break;
+    }
+#else
         MenuHandleCursorInput(&g_MenuNavigation.cursorButtons, BUTTON_ROWS, 0);
-        MenuHandleCursorInput(
-            &g_Settings.buttonConfig[g_MenuNavigation.cursorButtons], 8, 5);
+            MenuHandleCursorInput(
+                &g_Settings.buttonConfig[g_MenuNavigation.cursorButtons], 8, 5);
         if (g_pads[0].tapped & PAD_MENU_BACK_ALT) {
             if (CheckIfAllButtonsAreAssigned()) {
                 PlaySfx(SFX_UI_CONFIRM);
@@ -6012,6 +6702,7 @@ block_4:
             }
         }
         break;
+#endif
     case MENU_STEP_SYSTEM_CLOAK_LINING:
         MenuHandleCursorInput(&g_Settings.isCloakLiningReversed, 2, 0);
         if (!(g_pads[0].tapped & PAD_MENU_BACK_ALT)) {
@@ -6179,6 +6870,9 @@ block_4:
         MenuShow(MENU_DG_INFO_BAR);
         MenuShow(MENU_DG_SPELLS);
         func_800F9808(2);
+#ifdef PLATFORM_PSYZ
+        FillSpellList(); // the Sword familiar may have changed since
+#endif
         func_800F9F40();
 #if VERSION >= VER_USPROTO
         func_800F9808(2);
@@ -6195,6 +6889,11 @@ block_4:
     case MENU_STEP_SPELL:
         var_s1 = g_MenuNavigation.cursorSpells;
 #ifdef PLATFORM_PSYZ
+        // the port menu may have changed the setting over this screen
+        if (s_SpellsMode != g_EasySpells) {
+            g_MenuStep = MENU_STEP_SPELL_INIT;
+            break;
+        }
         if (MenuSpellCount() &&
             g_MenuNavigation.cursorSpells >= MenuSpellCount()) {
             g_MenuNavigation.cursorSpells = MenuSpellCount() - 1;
@@ -6270,7 +6969,7 @@ block_4:
         } else
 #endif
         {
-            id = g_Status.spells[g_MenuNavigation.cursorSpells];
+            id = SPELL_AT(g_MenuNavigation.cursorSpells);
             id ^= SPELL_FLAG_KNOWN;
             func_800F98AC(g_SpellDefs[id].description, 2);
         }
@@ -6316,6 +7015,11 @@ block_4:
             func_800FADC0();
         }
 #ifdef PLATFORM_PSYZ
+        // the port menu may have changed the switch over this screen
+        if (IS_QUICK_SLOT() && !g_QuickItem &&
+            s_PocketHintMode != g_EasySpells) {
+            func_800FADC0();
+        }
         if (EquipSortOpen(MENU_STEP_EQUIP) ||
             EquipSortKeys(MENU_STEP_EQUIP)) {
             break;
@@ -6501,6 +7205,7 @@ block_4:
         break;
     }
 #ifdef PLATFORM_PSYZ
+    g_ButtonScreen = g_MenuStep == MENU_STEP_SYSTEM_BUTTONS;
     if (g_MenuStep >= MENU_STEP_EQUIP && g_MenuStep <= MENU_STEP_EQUIP_ACC) {
         g_EquipPadGate = 8;
     } else {

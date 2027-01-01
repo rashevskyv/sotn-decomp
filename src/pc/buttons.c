@@ -5,7 +5,8 @@
 // the mark in its pad colour (Xbox, PSX), a shoulder button a white tab with
 // its name cut out, 11 rows high like the pause menu cells (row 9 meets their baseline).
 // Mark b is the PS button of g_ChButtons: 0 Square, 1 Circle, 2 Cross,
-// 3 Triangle, 4 R2, 5 L1, 6 R1, 7 L2; then 8 Select, 9 Start, 10 the d-pad.
+// 3 Triangle, 4 R2, 5 L1, 6 R1, 7 L2; then 8 Select, 9 Start, 10 the d-pad,
+// 11 R3 (a pill, the same name in every set).
 // The face buttons go by position, as sdl3_common.h maps them: Square west,
 // Circle east, Cross south, Triangle north.
 #include <game.h>
@@ -124,7 +125,7 @@ static const char* const small[] = {
     "L" "#.." "#.." "#.." "#.." "###", "R" "##." "#.#" "##." "#.#" "#.#",
     "Z" "###" "..#" ".#." "#.." "###", "B" "##." "#.#" "##." "#.#" "##.",
     "T" "###" ".#." ".#." ".#." ".#.", "1" ".#." "##." ".#." ".#." "###",
-    "2" "##." "..#" ".#." "#.." "###", "_" "..." "..." "###" "..." "...",
+    "2" "##." "..#" ".#." "#.." "###", "3" "###" "..#" ".##" "..#" "###", "_" "..." "..." "###" "..." "...",
     ">" "#.." "##." "###" "##." "#..", // Select, Start
 };
 
@@ -136,13 +137,14 @@ static const struct {
 } sets[BUTTON_SETS][BUTTON_MARKS] = {
     {{DISC, "Y"}, {DISC, "A"}, {DISC, "B"}, {DISC, "X"}, {TAB_R, "ZR"},
      {TAB_L, "L"}, {TAB_R, "R"}, {TAB_L, "ZL"}, {DISC, "-"}, {DISC, "+"},
-     {DPAD, ""}},
+     {DPAD, ""}, {PILL, "R3"}},
     {{DISC, "X", XB_X}, {DISC, "B", XB_B}, {DISC, "A", XB_A},
      {DISC, "Y", XB_Y}, {TAB_R, "RT"}, {TAB_L, "LB"}, {TAB_R, "RB"},
-     {TAB_L, "LT"}, {DISC, "v", INK_W}, {DISC, "m", INK_W}, {DPAD, ""}},
+     {TAB_L, "LT"}, {DISC, "v", INK_W}, {DISC, "m", INK_W}, {DPAD, ""},
+     {PILL, "R3"}},
     {{DISC, "s", PS_S}, {DISC, "o", PS_O}, {DISC, "x", PS_X},
      {DISC, "t", PS_T}, {TAB_R, "R2"}, {TAB_L, "L1"}, {TAB_R, "R1"},
-     {TAB_L, "L2"}, {PILL, "_"}, {PILL, ">"}, {DPAD, ""}},
+     {TAB_L, "L2"}, {PILL, "_"}, {PILL, ">"}, {DPAD, ""}, {PILL, "R3"}},
 };
 
 static const char* Find(const char* const* t, int n, char c) {
@@ -160,6 +162,14 @@ static int Width(u8 shape) { return shape == DISC || shape == DPAD ? 11 : 15; }
 // b comes from menu text, also of a language pack: a bad mark is a blank
 int Buttons_Width(int b) {
     return (unsigned)b < BUTTON_MARKS ? Width(sets[g_ButtonSet][b].shape) : 0;
+}
+
+// The letters of a pad button's mark for a line of text, or NULL: the face
+// marks of the PS set are shapes
+const char* Buttons_Name(int b) {
+    return (unsigned)b < BUTTON_MARKS && !(g_ButtonSet == BUTTONS_PSX && b < 4)
+               ? sets[g_ButtonSet][b].text
+               : NULL;
 }
 
 char Buttons_FaceLetter(int b) {

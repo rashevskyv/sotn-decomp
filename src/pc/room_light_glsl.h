@@ -164,6 +164,7 @@ static const char ROOM_LIGHT_P3[] =
     "uniform int uN;\n"                                                        \
     "uniform vec4 uL[22];\n" /* x, y (room px), intensity, radius */           \
     "uniform vec4 uC[22];\n" /* colour, layer of uVis; 16 on: a fire */       \
+    /* a fire has its size / 128 in the fraction of the layer */               \
     "uniform vec3 uS[22];\n" /* sway of the flame */                           \
     "uniform sampler2DArray uVis;\n"                                           \
     "uniform highp samplerCube uGlass;\n" /* save_light.c, by direction */     \
@@ -179,16 +180,16 @@ static const char ROOM_LIGHT_P3[] =
     "vec3 glass(vec2 d, float z) {\n"                                          \
     "  return textureLod(uGlass, vec3(d, z), uSoftGlass).rgb;\n"               \
     "}\n"                                                                      \
-    "// a fire is small and moves: its size is in its radius (FillFires)\n"     \
+    "// a fire is small and moves. Its size: the fraction of C.w (FillFires)\n" \
     "float fireSize(int i) {\n"                                                \
-    "  return uC[i].w > 15.5 ? (uL[i].w - 40.0) * 0.5 : 0.0;\n"                \
+    "  return uC[i].w > 15.5 ? fract(uC[i].w) * 128.0 : 0.0;\n"                \
     "}\n"                                                                      \
     "// how much of light i comes to at: stone stops it (Light_Vis)\n"          \
     "float seen(int i, vec2 at) {\n"                                           \
     "  // the ring of a teleport disc sees from its middle\n"                   \
     "  vec2 from = uC[i].w == uGate.z ? uGate.xy : uL[i].xy;\n"                \
-    "  return textureLod(uVis, vec3((at - from) / 320.0 + 0.5, uC[i].w), "     \
-    "0.0).r;\n"                                                                \
+    "  vec3 to = vec3((at - from) / 320.0 + 0.5, floor(uC[i].w));\n"           \
+    "  return textureLod(uVis, to, 0.0).r;\n"                                  \
     "}\n"                                                                      \
     "// at: where the visibility is taken\n"                                   \
     "float power(int i, float r, vec2 at, out vec3 tint) {\n"                  \
@@ -309,16 +310,18 @@ static const char ROOM_LIGHT_P5[] = ROOM_LIGHT_SHARED
     "}\n"
     "const float BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, "
     "6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);\n"
+    "uniform int uDots;     // sotn.ini dithering; 0: smooth 8 bit light\n"
     "// PS1: 8 steps per channel, ordered dither fixed to room pixels. Zero "
     "stays zero.\n"
     "vec3 steps8(vec3 v) {\n"
+    "  if (uDots == 0) return v;\n"
     "  ivec2 c = ivec2(floor(vRoom)) & 3;\n"
     "  return floor(v * 8.0 + (BAYER[c.y * 4 + c.x] + 0.5) / 16.0) / 8.0;\n"
     "}\n"
     "// PS1: a pixel that the light changed is cut to 15 bit colour; else it "
     "stays as it is.\n"
     "vec3 cut15(vec3 v, vec3 orig) {\n"
-    "  if (all(lessThan(abs(v - orig), vec3(0.5 / 255.0)))) return v;\n"
+    "  if (uDots == 0 || all(lessThan(abs(v - orig), vec3(0.5 / 255.0)))) return v;\n"
     "  vec3 k = min(floor(clamp(v, 0.0, 1.0) * 255.0 / 8.0 + 0.5), 31.0);\n"
     "  return (k * 8.0 + floor(k / 4.0)) / 255.0;\n"
     "}\n"
@@ -340,7 +343,9 @@ static const char ROOM_LIGHT_P5[] = ROOM_LIGHT_SHARED
     "  vec4 s = texelFetch(uScene, q, 0), m = stone(g);\n"
     "  vec3 c = s.rgb;\n"
     "  // the save crystal is lit already; its mark goes\n"
-    "  if (uGem >= 0 && abs(s.a - 0.5) < 0.1) { o = vec4(c, 0.0); return; }\n"
+    "  if (uGem >= 0 && abs(s.a - 0.5) < 0.04) { o = vec4(c, 0.0); return; }\n"
+    // dithering off: the faint rim of the crystal's glow is lit in part
+    "  float keep = uGem >= 0 && s.a > 0.2 && s.a < 0.46 ? clamp((s.a - 0.25) * 5.0, 0.0, 1.0) : 0.0;\n"
     "  vec4 part = vec4(0.0);  // of Alucard\n"
     "  vec2 at = floor(g - uHeroAt.xy);\n"
     "  float wide = abs(uHeroAt.z);\n"
@@ -519,6 +524,8 @@ static const char ROOM_LIGHT_P5[] = ROOM_LIGHT_SHARED
     "ivec2(g), 0).rgb : texelFetch(uAir, ivec2(g), 0).rgb;\n"
     "    o.rgb += air - o.rgb * air;\n"
     "  }\n"
+    "  o.rgb = mix(o.rgb, c, keep);\n"
+    "  if (keep > 0.0) o.a = 0.0;                   // the mark goes\n"
     "}\n";
 
 #endif

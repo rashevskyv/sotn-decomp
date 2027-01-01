@@ -248,6 +248,36 @@ static int PadQueue(const char* query) {
     return s_padTail - s_padHead;
 }
 
+// The cheats of the "cheats" object and of POST /cheat. max 1: a switch,
+// 3: the index of a multiplier, 0: the character.
+static const struct {
+    const char* name;
+    int* var;
+    int max;
+} s_Cheats[] = {
+    {"refill", &g_Cheat.refill, 1},
+    {"invincible", &g_Cheat.invincible, 1},
+    {"walls", &g_Cheat.walls, 1},
+    {"items", &g_Cheat.items, 1},
+    {"map", &g_Cheat.map, 1},
+    {"skip_prologue", &g_Cheat.skipPrologue, 1},
+    {"character", &g_Cheat.character, 0},
+    {"max_level", &g_Cheat.maxLevel, 1},
+    {"luck", &g_Cheat.stat[STAT_LCK], 1},
+    {"hp", &g_Cheat.hp, 1},
+    {"mp", &g_Cheat.mp, 1},
+    {"hearts", &g_Cheat.hearts, 1},
+    {"stats", &g_Cheat.stats, 1},
+    {"str", &g_Cheat.stat[STAT_STR], 1},
+    {"con", &g_Cheat.stat[STAT_CON], 1},
+    {"int", &g_Cheat.stat[STAT_INT], 1},
+    {"alucard_level", &g_Cheat.alucardLevel, 1},
+    {"familiar_level", &g_Cheat.familiarLevel, 1},
+    {"gold_mult", &g_Cheat.goldMult, 3},
+    {"exp_mult", &g_Cheat.expMult, 3},
+    {"familiar_exp_mult", &g_Cheat.familiarExpMult, 3},
+};
+
 static void State(void) {
     const char* why = Cheat_WarpRefusal();
     Putf("{\"stage\":%d,\"name\":", g_StageId);
@@ -263,13 +293,13 @@ static void State(void) {
          (g_Player.status & PLAYER_STATUS_MIST_FORM) != 0,
          why ? "false" : "true");
     PutJsonString(why ? why : "");
-    Putf(",\"cheats\":{\"refill\":%d,\"invincible\":%d,\"walls\":%d,"
-         "\"items\":%d,\"map\":%d,\"skip_prologue\":%d,\"character\":%d},"
-         "\"char\":%d,\"saveChar\":%d,\"sub\":[%d,%u],\"leap\":%d",
-         g_Cheat.refill, g_Cheat.invincible, g_Cheat.walls, g_Cheat.items,
-         g_Cheat.map, g_Cheat.skipPrologue, g_Cheat.character, g_PlayableCharacter,
-         g_CheatSaveChar, g_Status.subWeapon, g_Status.D_80097C40,
-         g_Status.relics[RELIC_LEAP_STONE]);
+    Putf(",\"cheats\":{");
+    for (int i = 0; i < LEN(s_Cheats); i++) {
+        Putf("%s\"%s\":%d", i ? "," : "", s_Cheats[i].name, *s_Cheats[i].var);
+    }
+    Putf("},\"char\":%d,\"saveChar\":%d,\"sub\":[%d,%u],\"leap\":%d",
+         g_PlayableCharacter, g_CheatSaveChar, g_Status.subWeapon,
+         g_Status.D_80097C40, g_Status.relics[RELIC_LEAP_STONE]);
     // tests: the hands, their attack, the defence and the Saturn items owned
     Putf(",\"hpMax\":%d,\"lv\":%d,\"exp\":%u", g_Status.hpMax, g_Status.level,
          g_Status.exp);
@@ -1564,27 +1594,26 @@ static bool Route(int fd, const char* method, char* path, char* query,
         Put("}", 1);
         ReplyOut(fd, why ? 409 : 200, "application/json");
     } else if (!strcmp(path, "/cheat") && !strcmp(method, "POST")) {
-        static const char* names[] = {"refill", "invincible",    "walls",
-                                      "items",  "skip_prologue", "character",
-                                      "map"};
-        int* flags[] = {&g_Cheat.refill, &g_Cheat.invincible, &g_Cheat.walls,
-                        &g_Cheat.items, &g_Cheat.skipPrologue,
-                        &g_Cheat.character, &g_Cheat.map};
         char name[24] = "";
         code = 400;
         if (query && (p = strstr(query, "name="))) {
             sscanf(p + 5, "%23[a-z_]", name);
         }
-        for (k = 0; k < LEN(names); k++) {
-            if (!strcmp(name, names[k])) {
-                *flags[k] = Arg(query, "on", 1);
-                if (flags[k] != &g_Cheat.character) {
-                    *flags[k] = *flags[k] != 0;
-                    PortIni_Save();
+        for (k = 0; k < LEN(s_Cheats); k++) {
+            if (!strcmp(name, s_Cheats[k].name)) {
+                int v = Arg(query, "on", 1);
+                if (!s_Cheats[k].max) {
+                    v = Cheat_CharacterNext(v, 0);
+                } else if (s_Cheats[k].max == 1) {
+                    v = v != 0;
                 } else {
-                    *flags[k] = Cheat_CharacterNext(*flags[k], 0);
+                    v = v < 0 ? 0 : v > s_Cheats[k].max ? s_Cheats[k].max : v;
                 }
-                fprintf(stderr, "[cheat] editor: %s %d\n", name, *flags[k]);
+                *s_Cheats[k].var = v;
+                if (s_Cheats[k].max) {
+                    PortIni_Save();
+                }
+                fprintf(stderr, "[cheat] editor: %s %d\n", name, v);
                 code = 200;
             }
         }

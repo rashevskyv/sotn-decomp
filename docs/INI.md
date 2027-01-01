@@ -31,6 +31,11 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `stick_dead` | int | `35` | 5–90 | Set the left stick dead zone in percent. |
 | `look_stick_range_px` | int | `48` | 0–120 | Set the right stick camera travel in game pixels. 0 disables it. |
 | `look_stick_dead` | int | `20` | 5–90 | Set the right stick dead zone in percent. |
+| `touch_size` | int | `100` | 60–130 | Set the size of the touch buttons in percent. Android only. |
+| `touch_opacity` | int | `50` | 10–100 | Set how solid the touch buttons are in percent. Android only. |
+| `second_screen` | int | `1` | 0–1 | Show the map and the hero status on the second screen. Android only. |
+| `second_screen_items` | enum | `pocket` | `pocket`, `use` | What a tap on an item of the second screen does: pocket puts it in the Pocket, use uses it at once and turns the Pocket off. Android only. |
+| `pad_letters` | enum | `auto` | `auto`, `nintendo`, `xbox` | The button letters of the built-in pad: found by itself (auto), A on the right (nintendo) or A at the bottom (xbox). Applies at the next start. Android only. |
 | `map_hero_pulse` | int | `1` | 0–1 | Pulse a ring around the hero's room on the port map. |
 | `map_hero_pulse_period` | int | `47` | 16–240 | Set the map ring pulse period in frames. |
 | `rumble` | enum | `sound` | `off`, `damage`, `sound` | Vibrate on HP loss (damage), also on sound effects by their distance (sound), or not at all (off). |
@@ -98,11 +103,24 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `cheat_items` | int | `0` | 0–2 | Grant all available weapons, items, and relics. The save can keep them. 2: on until restart. |
 | `cheat_map` | int | `0` | 0–2 | Reveal both castle maps. The save can keep them. 2: on until restart. |
 | `cheat_max_level` | int | `0` | 0–2 | Raise Alucard and every familiar to level 99 in each game. The save can keep it. 2: on until restart. |
+| `cheat_luck` | int | `0` | 0–2 | Set Alucard's total luck to 999. The base stat and the save do not change. 2: on until restart. |
+| `cheat_hp` | int | `0` | 0–2 | Keep HP full. A single hit above the maximum can still kill. 2: on until restart. |
+| `cheat_mp` | int | `0` | 0–2 | Keep MP full. 2: on until restart. |
+| `cheat_hearts` | int | `0` | 0–2 | Keep hearts full. 2: on until restart. |
+| `cheat_stats` | int | `0` | 0–2 | Set all four total stats to 999. The base stats and the save do not change. 2: on until restart. |
+| `cheat_str` | int | `0` | 0–2 | Set the total strength to 999. The base stat and the save do not change. 2: on until restart. |
+| `cheat_con` | int | `0` | 0–2 | Set the total constitution to 999. The base stat and the save do not change. 2: on until restart. |
+| `cheat_int` | int | `0` | 0–2 | Set the total intelligence to 999. The base stat and the save do not change. 2: on until restart. |
+| `cheat_alucard_level` | int | `0` | 0–2 | Raise Alucard to level 99 in each game. The save can keep it. 2: on until restart. |
+| `cheat_familiar_level` | int | `0` | 0–2 | Raise every familiar to level 99 in each game. The save can keep it. 2: on until restart. |
+| `cheat_gold_mult` | enum | `x1` | `x1`, `x2`, `x5`, `x10` | Multiply the gold you pick up. Selling does not change. |
+| `cheat_exp_mult` | enum | `x1` | `x1`, `x2`, `x5`, `x10` | Multiply Alucard's experience for each enemy. |
+| `cheat_familiar_exp_mult` | enum | `x1` | `x1`, `x2`, `x5`, `x10` | Multiply the experience of the active familiar, also when Alucard is at level 99. |
 | `cheat_skip_prologue` | int | `0` | 0–1 | Start a new game as Alucard at the castle gate. |
 | `controller_background` | int | `1` | 0–1 | Accept gamepad input while the window lacks focus. |
 | `warp_map` | int | `1` | 0–1 | Choose warp destinations on the map instead of cycling through rooms. |
 | `editor` | int | `0` | 0–1 | Serve the tile editor without a password on port 8080. Use a trusted network. |
-| `ftp_server` | int | `1` | 0–1 | Run an FTP server while the game runs. It serves the whole SD card (on PC the game folder) without a password. Runs by default; turn it off on untrusted networks. |
+| `ftp_server` | int | `0` | 0–1 | Run an FTP server while the game runs. It serves the whole SD card (on PC the game folder) without a password. Off by default; turn it on only on a network you trust. |
 | `ftp_port` | int | `5000` | 1–65535 | Set the FTP server port. If another server already uses it, the game's FTP server does not start. |
 | `minimap` | int | `0` | 0–1 | Show explored rooms in a corner minimap during play. |
 | `minimap_size` | enum | `11x7` | `5x3`, `4x4`, `7x5`, `11x7` | Minimap size in map cells, width x height. |
@@ -117,6 +135,8 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `fps` | int | `0` | 0–1 | Show frames per second. |
 | `auto_recording` | int | `0` | 0–1 | Record input to recordings/rec1.bin at startup and keep four recordings. |
 | `hd_textures` | int | `1` | 0–1 | Replace original pictures with HD textures when available. |
+| `hd_movies` | int | `1` | 0–1 | Play the remastered HD movies when their files are there. 0 plays the original PS1 movies. Acts at the next movie. |
+| `movie_filter` | enum | `game` | `game`, `off`, `scanlines`, `lcd`, `zfast`, `easymode`, `geom` | The screen shader of the movies: game is the one of shader, off shows them clean, or one of the built-in shaders. A filtered movie has the 240 lines of the game. |
 | `hd_dump` | int | `0` | 0–1 | Write sampled pictures to data/textures/dump/. This slows the game. |
 | `hd_stats` | int | `0` | 0–1 | Log HD and frame statistics every two seconds and show HD counts with fps enabled. |
 | `shader` | enum | `off` | `off`, `scanlines`, `lcd`, `zfast`, `easymode`, `geom`, `retroarch` | Draw the game picture through a retro screen shader: off, scan lines, LCD grid, CRT (zfast, Easymode, Geom), or the RetroArch presets of shader_preset. HD textures are drawn at the game's own resolution while a shader is on. |
@@ -141,6 +161,8 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `room_light` | int | `1` | 0–1 | Candle, torch and lamp light: the flames of a room light its walls, and the room between them is darker. Only the picture changes. A room without a known light stays as it is. |
 | `room_fill_damage` | int | `1` | 0–1 | Draw small dark marks (cracks, chips, stains) over the side strips that repeat the room's own edge tiles, so the copies look less alike. 0 shows the plain tiles. |
 | `elevator_front_ornaments` | int | `1` | 0–1 | Draw the Alchemy Laboratory elevator lattice in front of the lift and player. |
+| `dithering` | int | `1` | 0–1 | PS1 dithering, the fine dot pattern on color gradients in the light and fog, and the dots painted into the Underground Garden ground. 0 turns it off: they are then smooth. Acts at once. |
+| `hud_style` | enum | `improved` | `classic`, `improved` | Alucard's HUD: classic is the PS1 one, without the Pocket icon; improved is the one of the port. |
 | `hud_liquid_motion` | int | `1` | 0–1 | Animate the hearts liquid in the HUD. |
 | `glass_fx` | int | `1` | 0–1 | Draw the Marble Gallery clock glass with reflected windows, dirt and moving glare. 0 shows the original glass sprites. |
 | `skip_cd_rooms` | int | `0` | 0–1 | Skip the CD loading corridor between areas. |
@@ -150,6 +172,9 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `balance_toggles` | int | `-1` | -1–8388607 | Custom Saturn rules: bit Bn-1 for each development-menu toggle. -1 uses the set defaults. |
 | `saturn_balance` | int | `-1` | 0–1 | Read the C184 balance setting as 0 for PS1 or 1 for Saturn when balance_set is absent. The game reads this key and omits it when saving. |
 | `quick_item` | int | `1` | 0–1 | Enable the Pocket item slot on the Equip screen. |
+| `easy_spells` | int | `1` | 0–2 | Cast spells with the easy_spells_button held and one more button. 0: off. 1: sold spells only after you learn them. 2: all spells from the start. |
+| `easy_spells_button` | enum | `pocket` | `right_hand`, `left_hand`, `jump`, `backdash`, `wolf`, `mist`, `bat`, `pocket` | The button held for easy spells, named by its action. A combo that uses this button takes the Pocket button instead. Alucard only. |
+| `bestiary` | enum | `buy` | `buy`, `start`, `original` | The bestiary in the Start menu. buy: 1000 gold once at the librarian. start: there from the start. original: the librarian's free list only. |
 | `equip_sort_hand` | enum | `manual` | `manual`, `type`, `name`, `attack`, `defense` | Sort the hand equipment list. Manual preserves the saved order. |
 | `equip_sort_body` | enum | `manual` | `manual`, `name`, `attack`, `defense` | Sort the body equipment list. Manual preserves the saved order. |
 | `equip_sort_hand_reverse` | int | `0` | 0–1 | Reverse the hand list sort: Name from Z, Attack and Defense from the lowest, Type from the last category. R3 on the Equip screen flips it; Select and a new sort reset it. |

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "dra.h"
 #include "dra_bss.h"
+#ifdef PLATFORM_PSYZ
+#include "../pc/simple_spells.h"
+#endif
 
 #if TARGET != TARGET_PSP
 helper_8012F178 D_800B08CC[6] = {0};
@@ -231,6 +234,9 @@ void func_8012CC30(s32 arg0) {
             g_CurrentEntity->velocityY = 0;
             SetPlayerAnim(0xED);
             LearnSpell(SPELL_WOLF_CHARGE);
+#ifdef PLATFORM_PSYZ
+            g_Simple.done = g_Timer; // the second screen says "Cast:"
+#endif
         }
     } else {
         D_80138444 = 1;

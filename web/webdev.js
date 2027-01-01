@@ -173,7 +173,7 @@ const webdev = window.webdev = {
       return v;
     }),
   },
-  cheat: (name, on) => run(() => request('POST', '/cheat?' + qs({ name, on: on ? 1 : 0 })).data),
+  cheat: (name, on) => run(() => request('POST', '/cheat?' + qs({ name, on: +on })).data),
 
   // --- entities; x, y are screen pixels, rx, ry room pixels ---
   ent: {

@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#ifdef __ANDROID__
+#include <SDL3/SDL.h>
+#include "android.h"
+#endif
 #include <game.h>
 #include "pc.h"
 #include "haptic.h"
@@ -310,6 +314,8 @@ int Main(int argc, char* argv[]) {
 #elif defined(_WIN32)
     void Win_Init(int* argc, char*** argv);
     Win_Init(&argc, &argv);
+#elif defined(__ANDROID__)
+    Android_Init(&argc, &argv);
 #endif
     fprintf(stderr, "[boot] sotn-native %s\n", SOTN_VERSION);
     if (!parseArgs(&params, argc, argv)) {
@@ -372,6 +378,18 @@ int Main(int argc, char* argv[]) {
                 MessageBoxA(NULL, msg, "sotn-native", 0x10);
             }
 #endif
+#ifdef __ANDROID__
+            {
+                char text[1024];
+                snprintf(text, sizeof(text),
+                         "Game data not found.\n\nCopy the data folder that "
+                         "the Data Maker made from your own disc into\n"
+                         "%s/data\n\nThen start the game again.",
+                         SDL_GetAndroidExternalStoragePath());
+                SDL_ShowSimpleMessageBox(
+                    SDL_MESSAGEBOX_ERROR, "sotn-native", text, NULL);
+            }
+#endif
             return -1;
         }
     }
@@ -381,6 +399,13 @@ int Main(int argc, char* argv[]) {
         { void Switch_PreflightFailure(const char* message); Switch_PreflightFailure("INIT_FAIL: screen, audio, or game initialization failed"); }
         fprintf(stderr, "[preflight] INIT_FAIL: screen or sound initialization failed. Send sotn.log and sotn.prev.log.\n");
         fflush(stderr);
+#endif
+#ifdef __ANDROID__
+        SDL_ShowSimpleMessageBox(
+            SDL_MESSAGEBOX_ERROR, "sotn-native",
+            "The game could not start. It needs OpenGL ES 3.\n\n"
+            "The reason is in sotn.log, in the folder of the game data.",
+            NULL);
 #endif
         return -1;
     }
@@ -483,4 +508,11 @@ int Main(int argc, char* argv[]) {
     return 0;
 }
 
+#ifdef __ANDROID__
+#include <SDL3/SDL_main.h> // main is SDL_main: SDLActivity calls it
+// A returned SDL_main leaves the process alive, and the next start of the app
+// then closes at once (SDLActivity mSDLMainFinished): end the process.
+int main(int argc, char* argv[]) { exit(Main(argc, argv)); }
+#else
 int main(int argc, char* argv[]) { return Main(argc, argv); }
+#endif

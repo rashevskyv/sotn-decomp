@@ -24,7 +24,17 @@
 #undef SATURN_STAGE_GDN
 #endif
 
-static SpriteParts* s_SpriteBanks[0x14];
+// stage15 and rstage15: the Underground Garden ground has dither painted in
+// its art (saturn_dedither.h)
+#if defined(SATURN_STAGE_GDN) && !defined(SATURN_STAGE_WARP) &&               \
+    !defined(SATURN_STAGE_PRISON) && !defined(SATURN_STAGE_RPRISON)
+#define SATURN_STAGE_DEDITHER
+#define SATURN_STAGE_GROUND_ROOM 0
+#include "saturn_dedither.h"
+#endif
+
+// DRA writes the weapons' banks 16-19 and the familiar's 20 into this table
+static SpriteParts* s_SpriteBanks[0x18];
 #if defined(SATURN_STAGE_GDN) && defined(SATURN_STAGE_WARP)
 // the sixth warp room: the PS1 Warp Room framework (src/st/wrp) with no
 // Saturn enemies and no sprite banks (the pad is untextured primitives)
@@ -254,15 +264,10 @@ enum Palettes { PAL_NONE };
 EInit g_EInitCommon = {ANIMSET_DRA(0), 0x00, 0x00, PAL_NONE, ENEMY_COMMON};
 // clang-format on
 #endif
+// the tiles a red door writes into its doorway: closed (0-3) solid, filled at
+// the stage start; open (4-7) tile 0, no collision (the planes are drawn
+// natively, so only the collision of a doorway counts)
 u16 g_RedDoorTiles[2][8];
-// The door's tile writes land here, not in the native-layer stage. With
-// hSize 0 the index is (screen x >> 4): an s16 screen x gives -2048..2047
-// (a door far off screen, as in the inverted castle's right-hand doors).
-static u16 s_SaturnStageRedDoorTiles[4096];
-static Tilemap s_SaturnStageRedDoorTilemap = {
-    .fg = &s_SaturnStageRedDoorTiles[2048],
-    .hSize = 0,
-};
 
 static u8 SaturnStageDoorSideToPlayer(Entity* self) {
     u8 side = 0;
@@ -303,9 +308,7 @@ static void SaturnStageInitializeDoor(Entity* self) {
 
 #define InitializeEntity(init) SaturnStageInitializeDoor(self)
 #define GetSideToPlayer() SaturnStageDoorSideToPlayer(self)
-#define g_Tilemap s_SaturnStageRedDoorTilemap
 #include "../../st/e_red_door.h"
-#undef g_Tilemap
 #undef GetSideToPlayer
 #undef InitializeEntity
 
@@ -370,6 +373,13 @@ typedef struct {
 static SaturnStageNativeLayer s_NativeLayers[SATURN_STAGE_NATIVE_LAYERS];
 static s32 s_NativeRoom = -1;
 static bool s_NativeReady;
+#ifdef SATURN_STAGE_DEDITHER
+extern int g_Dithering;       // sotn.ini, ini_keys.c
+static int s_NativeDithering; // the setting the room's cells were loaded with
+// the ground room's filtered cells, so only the first entry pays the filter
+static u8 s_Dedithered[SATURN_STAGE_MAX_LAYER_PAGES * SATURN_STAGE_PAGE_BYTES];
+static s32 s_DeditheredSize;
+#endif
 static bool s_GameOverDisk;
 
 enum { NATIVE_CHARS, NATIVE_PAL, NATIVE_MAP };
@@ -482,11 +492,45 @@ static bool SaturnStageLoadNativeRoom(s32 room) {
 
     s_NativeReady = false;
     s_NativeRoom = room;
+#ifdef SATURN_STAGE_DEDITHER
+    s_NativeDithering = g_Dithering;
+#endif
     for (layer = 0; layer < SATURN_STAGE_NATIVE_LAYERS; layer++) {
         if (!SaturnStageLoadNativeLayer(room, layer)) {
             return false;
         }
     }
+
+#ifdef SATURN_STAGE_DEDITHER
+    // Dithering off: smooth the dots painted into the ground (layer 0). Here,
+    // not per layer: it must know the cells the other layers share
+    if (!g_Dithering && room == SATURN_STAGE_GROUND_ROOM) {
+        u8* chars = (u8*)s_NativeLayers[0].chars;
+        s32 size = s_NativeLayers[0].pageCount * SATURN_STAGE_PAGE_BYTES;
+        if (size == s_DeditheredSize) {
+            memcpy(chars, s_Dedithered, size);
+        } else {
+            DeditherLayer dedither[SATURN_STAGE_NATIVE_LAYERS];
+            for (layer = 0; layer < SATURN_STAGE_NATIVE_LAYERS; layer++) {
+                native = &s_NativeLayers[layer];
+                dedither[layer] = (DeditherLayer){
+                    .map = &native->map[2],
+                    .width = native->width,
+                    .height = native->height,
+                    .palettes = native->palettes,
+                    .paletteCount = native->paletteCount,
+                    .chars = native->flags & SATURN_STAGE_MAP_SHARED
+                                 ? chars
+                                 : (u8*)native->chars,
+                    .pages = native->pageCount,
+                };
+            }
+            SaturnDedither(dedither, SATURN_STAGE_NATIVE_LAYERS);
+            memcpy(s_Dedithered, chars, size);
+            s_DeditheredSize = size;
+        }
+    }
+#endif
 
     for (layer = 0; layer < SATURN_STAGE_NATIVE_LAYERS; layer++) {
         native = &s_NativeLayers[layer];
@@ -757,6 +801,14 @@ static bool SaturnStageRenderNativeLayers(void) {
     if (room < 0) {
         return false;
     }
+#ifdef SATURN_STAGE_DEDITHER
+    // the setting acts at once: load the ground room's cells again. Only while
+    // the room shows, so a menu that took its VRAM pages is closed
+    if (s_NativeDithering != g_Dithering && room == SATURN_STAGE_GROUND_ROOM &&
+        (g_Tilemap.flags & LAYER_SHOW) && !g_Tilemap.hideTimer) {
+        s_NativeRoom = -1;
+    }
+#endif
     if (room != s_NativeRoom && !SaturnStageLoadNativeRoom(room)) {
         return false;
     }
@@ -1434,18 +1486,39 @@ static void SaturnGdnBuildLayouts(void) {
     }
 }
 
+// The solid fg tile of the boss room's door and the closed red doors (its art
+// is not drawn: the native renderer draws the Saturn planes). Without it a
+// knocked-back player flies through a closed door.
+static void SaturnGdnInitDoorTiles(void) {
+    s32 door;
+    s32 i;
+
+    for (i = 1; i < 0x1000; i++) {
+        if (s_SaturnStageTileDef.collision[i] == 3) {
+            g_GdnSolidTile = i;
+            break;
+        }
+    }
+    for (door = 0; door < LEN(g_RedDoorTiles); door++) {
+        for (i = 0; i < 4; i++) {
+            g_RedDoorTiles[door][i] = g_GdnSolidTile;
+        }
+    }
+}
+
 #ifdef SATURN_STAGE_WARP
 static void SaturnGdnStart(void) {
     SaturnGdnBuildLayouts();
+    SaturnGdnInitDoorTiles();
     PfnEntityUpdates = EntityUpdates;
 }
 #else
 static void SaturnGdnStart(void) {
-    TileDefinition* tileDef = &s_SaturnStageTileDef;
     s32 room;
     s32 i;
 
     SaturnGdnBuildLayouts();
+    SaturnGdnInitDoorTiles();
     PfnEntityUpdates = EntityUpdates;
 #define X(n, bank) s_SpriteBanks[n] = (SpriteParts*)(bank);
     GDN_SPRITE_BANKS
@@ -1471,14 +1544,6 @@ static void SaturnGdnStart(void) {
                 s_SaturnStageRooms[i].load.tilesetId != 0xFF) {
                 s_SaturnStageRooms[i].load.objGfxId = room + 1;
             }
-        }
-    }
-    // the boss room's door: a solid tile (its art is not drawn: the native
-    // renderer draws the Saturn planes)
-    for (i = 1; i < 0x1000; i++) {
-        if (tileDef->collision[i] == 3) {
-            g_GdnSolidTile = i;
-            break;
         }
     }
 }

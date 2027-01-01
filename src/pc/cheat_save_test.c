@@ -31,6 +31,17 @@ static void Make(int marked, int origin, const char* name) {
     CheatSave_Set(s_block, marked, origin);
 }
 
+// the coat mark: off in an old save, kept when the cheat mark is rewritten
+static void TestCoat(void) {
+    Make(0, -1, "RICHTER");
+    assert(!RicCoat_Get(s_block));
+    RicCoat_Set(s_block, 1);
+    CheatSave_Set(s_block, 1, 3);
+    assert(RicCoat_Get(s_block) && CheatSave_Origin(s_block) == 3);
+    RicCoat_Set(s_block, 0);
+    assert(!RicCoat_Get(s_block));
+}
+
 static void Put(int slot, int marked, int origin, const char* name) {
     char host[64];
     FILE* f;
@@ -52,6 +63,7 @@ int main(void) {
 
     // never the card files or lastload.bin of the game folder
     assert(mkdtemp(dir) && !chdir(dir));
+    TestCoat();
     assert(!SaveRetry_Read(ID, retryBlock, &port, &retrySlot));
 
     // an old save (zeros) is clean; the mark round-trips and clears

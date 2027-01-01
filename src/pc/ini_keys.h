@@ -19,6 +19,11 @@
     NUMBER(stick_dead, g_StickDead, 35, 5, 90, CLAMP, SAVE, "Set the left stick dead zone in percent.") \
     NUMBER(look_stick_range_px, g_LookRange, 48, 0, 120, CLAMP, SAVE, "Set the right stick camera travel in game pixels. 0 disables it.") \
     NUMBER(look_stick_dead, g_LookDead, 20, 5, 90, CLAMP, SAVE, "Set the right stick dead zone in percent.") \
+    NUMBER(touch_size, g_TouchSize, 100, 60, 130, CLAMP, SAVE, "Set the size of the touch buttons in percent. Android only.") \
+    NUMBER(touch_opacity, g_TouchOpacity, 50, 10, 100, CLAMP, SAVE, "Set how solid the touch buttons are in percent. Android only.") \
+    NUMBER(second_screen, g_SecondScreen, 1, 0, 1, BOOL, SAVE, "Show the map and the hero status on the second screen. Android only.") \
+    CHOICE(second_screen_items, g_SecondItems, 0, DEFAULT, "What a tap on an item of the second screen does: pocket puts it in the Pocket, use uses it at once and turns the Pocket off. Android only.", second_items_names, "pocket", "use") \
+    CHOICE(pad_letters, g_PadLetters, 0, DEFAULT, "The button letters of the built-in pad: found by itself (auto), A on the right (nintendo) or A at the bottom (xbox). Applies at the next start. Android only.", pad_letters_names, "auto", "nintendo", "xbox") \
     NUMBER(map_hero_pulse, g_MapHeroPulse, 1, 0, 1, BOOL, SAVE, "Pulse a ring around the hero's room on the port map.") \
     NUMBER(map_hero_pulse_period, g_MapHeroPeriod, 47, 16, 240, CLAMP, SAVE, "Set the map ring pulse period in frames.") \
     CHOICE(rumble, g_RumbleEnabled, 2, RUMBLE, "Vibrate on HP loss (damage), also on sound effects by their distance (sound), or not at all (off).", rumble_names, "off", "damage", "sound") \
@@ -70,11 +75,24 @@
     NUMBER(cheat_items, g_Cheat.items, 0, 0, 2, SESSION, SAVE, "Grant all available weapons, items, and relics. The save can keep them. 2: on until restart.") \
     NUMBER(cheat_map, g_Cheat.map, 0, 0, 2, SESSION, SAVE, "Reveal both castle maps. The save can keep them. 2: on until restart.") \
     NUMBER(cheat_max_level, g_Cheat.maxLevel, 0, 0, 2, SESSION, SAVE, "Raise Alucard and every familiar to level 99 in each game. The save can keep it. 2: on until restart.") \
+    NUMBER(cheat_luck, g_Cheat.stat[STAT_LCK], 0, 0, 2, SESSION, SAVE, "Set Alucard's total luck to 999. The base stat and the save do not change. 2: on until restart.") \
+    NUMBER(cheat_hp, g_Cheat.hp, 0, 0, 2, SESSION, SAVE, "Keep HP full. A single hit above the maximum can still kill. 2: on until restart.") \
+    NUMBER(cheat_mp, g_Cheat.mp, 0, 0, 2, SESSION, SAVE, "Keep MP full. 2: on until restart.") \
+    NUMBER(cheat_hearts, g_Cheat.hearts, 0, 0, 2, SESSION, SAVE, "Keep hearts full. 2: on until restart.") \
+    NUMBER(cheat_stats, g_Cheat.stats, 0, 0, 2, SESSION, SAVE, "Set all four total stats to 999. The base stats and the save do not change. 2: on until restart.") \
+    NUMBER(cheat_str, g_Cheat.stat[STAT_STR], 0, 0, 2, SESSION, SAVE, "Set the total strength to 999. The base stat and the save do not change. 2: on until restart.") \
+    NUMBER(cheat_con, g_Cheat.stat[STAT_CON], 0, 0, 2, SESSION, SAVE, "Set the total constitution to 999. The base stat and the save do not change. 2: on until restart.") \
+    NUMBER(cheat_int, g_Cheat.stat[STAT_INT], 0, 0, 2, SESSION, SAVE, "Set the total intelligence to 999. The base stat and the save do not change. 2: on until restart.") \
+    NUMBER(cheat_alucard_level, g_Cheat.alucardLevel, 0, 0, 2, SESSION, SAVE, "Raise Alucard to level 99 in each game. The save can keep it. 2: on until restart.") \
+    NUMBER(cheat_familiar_level, g_Cheat.familiarLevel, 0, 0, 2, SESSION, SAVE, "Raise every familiar to level 99 in each game. The save can keep it. 2: on until restart.") \
+    CHOICE(cheat_gold_mult, g_Cheat.goldMult, 0, LOG_DEFAULT, "Multiply the gold you pick up. Selling does not change.", g_GoldMultNames, "x1", "x2", "x5", "x10") \
+    CHOICE(cheat_exp_mult, g_Cheat.expMult, 0, LOG_DEFAULT, "Multiply Alucard's experience for each enemy.", g_ExpMultNames, "x1", "x2", "x5", "x10") \
+    CHOICE(cheat_familiar_exp_mult, g_Cheat.familiarExpMult, 0, LOG_DEFAULT, "Multiply the experience of the active familiar, also when Alucard is at level 99.", g_FamiliarExpMultNames, "x1", "x2", "x5", "x10") \
     NUMBER(cheat_skip_prologue, g_Cheat.skipPrologue, 0, 0, 1, BOOL, SAVE, "Start a new game as Alucard at the castle gate.") \
     NUMBER(controller_background, g_BackgroundInput, 1, 0, 1, BOOL, SAVE, "Accept gamepad input while the window lacks focus.") \
     NUMBER(warp_map, g_WarpMapPick, 1, 0, 1, BOOL, SAVE, "Choose warp destinations on the map instead of cycling through rooms.") \
     NUMBER(editor, g_EditorOn, 0, 0, 1, BOOL, SAVE, "Serve the tile editor without a password on port 8080. Use a trusted network.") \
-    NUMBER(ftp_server, g_FtpOn, 1, 0, 1, BOOL, SAVE, "Run an FTP server while the game runs. It serves the whole SD card (on PC the game folder) without a password. Runs by default; turn it off on untrusted networks.") \
+    NUMBER(ftp_server, g_FtpOn, 0, 0, 1, BOOL, SAVE, "Run an FTP server while the game runs. It serves the whole SD card (on PC the game folder) without a password. Off by default; turn it on only on a network you trust.") \
     NUMBER(ftp_port, g_FtpPort, 5000, 1, 65535, CLAMP, SAVE, "Set the FTP server port. If another server already uses it, the game's FTP server does not start.") \
     NUMBER(minimap, g_Minimap, 0, 0, 1, BOOL, SAVE, "Show explored rooms in a corner minimap during play.") \
     CHOICE(minimap_size, g_MinimapSize, 3, DEFAULT, "Minimap size in map cells, width x height.", minimap_size_names, "5x3", "4x4", "7x5", "11x7") \
@@ -89,6 +107,8 @@
     NUMBER(fps, g_FpsOn, 0, 0, 1, BOOL, SAVE, "Show frames per second.") \
     NUMBER(auto_recording, g_AutoRecord, 0, 0, 1, BOOL, SAVE, "Record input to recordings/rec1.bin at startup and keep four recordings.") \
     NUMBER(hd_textures, g_HdTextures, 1, 0, 1, BOOL, SAVE, "Replace original pictures with HD textures when available.") \
+    NUMBER(hd_movies, g_HdMovies, 1, 0, 1, BOOL, SAVE, "Play the remastered HD movies when their files are there. 0 plays the original PS1 movies. Acts at the next movie.") \
+    CHOICE(movie_filter, g_MovieFilter, 0, DEFAULT, "The screen shader of the movies: game is the one of shader, off shows them clean, or one of the built-in shaders. A filtered movie has the 240 lines of the game.", movie_filter_names, "game", "off", "scanlines", "lcd", "zfast", "easymode", "geom") \
     NUMBER(hd_dump, g_HdDump, 0, 0, 1, BOOL, SAVE, "Write sampled pictures to data/textures/dump/. This slows the game.") \
     NUMBER(hd_stats, g_HdStats, 0, 0, 1, BOOL, SAVE, "Log HD and frame statistics every two seconds and show HD counts with fps enabled.") \
     CHOICE(shader, Psyz_Shader, 0, DEFAULT, "Draw the game picture through a retro screen shader: off, scan lines, LCD grid, CRT (zfast, Easymode, Geom), or the RetroArch presets of shader_preset. HD textures are drawn at the game's own resolution while a shader is on.", shader_names, "off", "scanlines", "lcd", "zfast", "easymode", "geom", "retroarch") \
@@ -113,6 +133,8 @@
     NUMBER(room_light, g_RoomLight, 1, 0, 1, BOOL, SAVE, "Candle, torch and lamp light: the flames of a room light its walls, and the room between them is darker. Only the picture changes. A room without a known light stays as it is.") \
     NUMBER(room_fill_damage, g_RoomFillDamage, 1, 0, 1, BOOL, SAVE, "Draw small dark marks (cracks, chips, stains) over the side strips that repeat the room's own edge tiles, so the copies look less alike. 0 shows the plain tiles.") \
     NUMBER(elevator_front_ornaments, g_ElevatorFront, 1, 0, 1, BOOL, SAVE, "Draw the Alchemy Laboratory elevator lattice in front of the lift and player.") \
+    NUMBER(dithering, g_Dithering, 1, 0, 1, BOOL, SAVE, "PS1 dithering, the fine dot pattern on color gradients in the light and fog, and the dots painted into the Underground Garden ground. 0 turns it off: they are then smooth. Acts at once.") \
+    CHOICE(hud_style, g_HudStyle, 1, DEFAULT, "Alucard's HUD: classic is the PS1 one, without the Pocket icon; improved is the one of the port.", hud_style_names, "classic", "improved") \
     NUMBER(hud_liquid_motion, g_HudLiquidSim, 1, 0, 1, BOOL, SAVE, "Animate the hearts liquid in the HUD.") \
     NUMBER(glass_fx, g_GlassFx, 1, 0, 1, BOOL, SAVE, "Draw the Marble Gallery clock glass with reflected windows, dirt and moving glare. 0 shows the original glass sprites.") \
     NUMBER(skip_cd_rooms, g_SkipCdRooms, 0, 0, 1, BOOL, SAVE, "Skip the CD loading corridor between areas.") \
@@ -122,6 +144,9 @@
     NUMBER(balance_toggles, g_BalanceToggles, -1, -1, 8388607, CLAMP, SAVE, "Custom Saturn rules: bit Bn-1 for each development-menu toggle. -1 uses the set defaults.") \
     NUMBER(saturn_balance, legacy_balance, -1, 0, 1, BOOL, LEGACY, "Read the C184 balance setting as 0 for PS1 or 1 for Saturn when balance_set is absent.") \
     NUMBER(quick_item, g_QuickEnabled, 1, 0, 1, BOOL, SAVE, "Enable the Pocket item slot on the Equip screen.") \
+    NUMBER(easy_spells, g_EasySpells, 1, 0, 2, CLAMP, SAVE, "Cast spells with the easy_spells_button held and one more button. 0: off. 1: sold spells only after you learn them. 2: all spells from the start.") \
+    CHOICE(easy_spells_button, g_EasyButton, 7, DEFAULT, "The button held for easy spells, named by its action. A combo that uses this button takes the Pocket button instead. Alucard only.", easy_button_names, "right_hand", "left_hand", "jump", "backdash", "wolf", "mist", "bat", "pocket") \
+    CHOICE(bestiary, g_BestiaryMode, 0, DEFAULT, "The bestiary in the Start menu. buy: 1000 gold once at the librarian. start: there from the start. original: the librarian's free list only.", bestiary_names, "buy", "start", "original") \
     CHOICE(equip_sort_hand, g_EquipSortHand, 0, DEFAULT, "Sort the hand equipment list. Manual preserves the saved order.", equip_sort_hand_names, "manual", "type", "name", "attack", "defense") \
     CHOICE(equip_sort_body, g_EquipSortBody, 0, DEFAULT, "Sort the body equipment list. Manual preserves the saved order.", equip_sort_body_names, "manual", "name", "attack", "defense") \
     NUMBER(equip_sort_hand_reverse, g_EquipSortHandRev, 0, 0, 1, BOOL, SAVE, "Reverse the hand list sort: Name from Z, Attack and Defense from the lowest, Type from the last category. R3 on the Equip screen flips it; Select and a new sort reset it.") \
@@ -153,6 +178,7 @@ enum {
 
 extern int g_EquipSortHand, g_EquipSortBody;
 extern int g_EquipSortHandRev, g_EquipSortBodyRev;
+extern int g_SecondScreen, g_SecondItems, g_PadLetters;
 extern int g_Minimap, g_MinimapSize, g_MinimapX, g_MinimapY, g_MinimapHints;
 extern int g_MinimapLook;
 extern int g_Rewind, g_LogSync;

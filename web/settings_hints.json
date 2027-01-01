@@ -46,7 +46,10 @@
   "room_fog": {"hint_uk": "Лише 16:9. Коридор кімнати завширшки в одну клітинку карти тягнеться вбоки, у темряву й рухомий туман. У повітрі кружляє попіл. Змінюється тільки картинка. У таких кімнатах це замінює заповнення боків, а зсув кімнат не діє."},
   "balance_set": {"hint_uk": "Базовий набір правил балансу: port, ps1 або saturn. Тут змінюється лише вибір. Значення правил застосовує меню порту."},
   "hd_textures": {"hint_uk": "У браузерній збірці немає пакетів HD: значення нічого не змінює.", "hint_en": "The browser build has no HD packs: the value changes nothing."},
+  "hd_movies": {"hint_uk": "У браузерній збірці немає HD відео: значення нічого не змінює.", "hint_en": "The browser build has no HD movies: the value changes nothing."},
   "room_edge": {"values": {"uk": ["чорне", "плитки краю", "темна сусідня", "світла сусідня"], "en": ["black", "edge tiles", "next room, darkened", "next room, undarkened"]}},
+  "easy_spells": {"hint_uk": "Закляття: тримайте вибрану кнопку (типово кишені) й натисніть ще одну. 0: вимкнено. 1: куплені лише після вивчення. 2: усі одразу.", "values": {"uk": ["вимкнено", "вивчені", "усі одразу"], "en": ["off", "learned", "all"]}},
+  "easy_spells_button": {"group": "qol", "en": "Easy spells button", "uk": "Кнопка простих заклять", "hint_uk": "Кнопка, яку тримають для заклять. Комбінація з цією кнопкою переходить на кнопку кишені."},
   "editor": {"hint_uk": "Сервер редактора плиток на порту 8080, без пароля. Вмикайте його лише в довіреній мережі."},
   "dialogue_skip": {"hint_uk": "Start прискорює діалог. Нижня кнопка показує текст вікна й гортає до наступного.", "hint_en": "Let Start fast-forward dialogue and the south button reveal or advance each box."},
   "prologue_fast_forward": {"hint_uk": "Утримуйте нижню кнопку, щоб текст пролога йшов учетверо швидше."},
@@ -57,6 +60,16 @@
   "cheat_walls": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}},
   "cheat_items": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}},
   "cheat_map": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}},
-  "cheat_max_level": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}}
+  "cheat_max_level": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}},
+  "cheat_luck": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}},
+  "cheat_hp": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}},
+  "cheat_mp": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}},
+  "cheat_hearts": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}},
+  "cheat_stats": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}},
+  "cheat_str": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}},
+  "cheat_con": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}},
+  "cheat_int": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}},
+  "cheat_alucard_level": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}},
+  "cheat_familiar_level": {"values": {"uk": ["вимк.", "увімк.", "до перезапуску"], "en": ["off", "on", "until restart"]}}
  }
 }

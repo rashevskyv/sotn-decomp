@@ -299,7 +299,12 @@ static AnimateEntityFrame* g_ExplosionAnimations[] = {
 void CollectGold(u16 goldSize) {
     g_api.PlaySfx(SFX_GOLD_PICKUP);
     goldSize -= 2;
+#ifdef PLATFORM_PSYZ
+    // port: the gold multiplier cheat; the corner text keeps the base amount
+    g_Status.gold += c_GoldPrizes[goldSize] * g_CheatMult[g_Cheat.goldMult];
+#else
     g_Status.gold += c_GoldPrizes[goldSize];
+#endif
     if (g_Status.gold > MAX_GOLD) {
         g_Status.gold = MAX_GOLD;
     }

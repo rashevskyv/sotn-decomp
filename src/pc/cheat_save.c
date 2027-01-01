@@ -13,6 +13,7 @@ void Psyz_AdjustPath(char* dst, const char* src, int maxlen);
 #define HEAD 0x238
 #define SLOTS 15
 #define DATE (MARK + 4)
+#define COAT (MARK + 12) // "RS" 1: Richter wears the Saturn coat
 #define LAST_LOAD "lastload.bin" // LastLoad
 
 unsigned char g_SaveCheat[2][SLOTS];
@@ -33,6 +34,18 @@ void CheatSave_Set(void* block, int marked, int origin) {
         memcpy(m, "CHT", 3);
         m[3] = origin + 1;
     }
+}
+
+void RicCoat_Set(void* block, int on) {
+    unsigned char* m = (unsigned char*)block + COAT;
+    memset(m, 0, 3);
+    if (on) {
+        memcpy(m, "RS\1", 3);
+    }
+}
+
+int RicCoat_Get(const void* block) {
+    return memcmp((const char*)block + COAT, "RS\1", 3) == 0;
 }
 
 char g_SaveDate[2][SLOTS][17];

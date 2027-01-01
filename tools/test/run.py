@@ -628,6 +628,37 @@ def t_minimap(_o):
         assert result.returncode == 0, (result.stdout + result.stderr)[-1200:]
 
 
+def t_second_screen(_o):
+    """The second screen panel (src/pc/second_screen.c): the map of both castles, a secret
+    passage, the tabs and the map view by tap, no new picture without a change."""
+    return build_and_run(["-std=gnu11", "-Wall", "-Isrc/pc/second_screen_test_stub", "-Iinclude",
+                          "-Isrc/dra", "-Isrc/pc", "-Itools/psyz/psyz/include", "-DPLATFORM_PSYZ",
+                          "-D__psyz", "-D_internal_version_us", "-DHARD_LINK", "-DNON_MATCHING",
+                          "src/pc/second_screen_test.c"], "second_screen_test")
+
+
+def t_quick_item(_o):
+    """The Pocket and a use straight from the bag (src/pc/quick_item.c): the counts."""
+    cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    if not cc:
+        raise Skip("no C compiler")
+    psyz_include = Path(REPO) / "tools" / "psyz" / "psyz" / "include"
+    if not psyz_include.is_dir():
+        raise Skip("tools/psyz is not initialized")
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = os.path.join(tmp, "quick_item_test")
+        r = sh([
+            cc, "-std=gnu17", "-ffunction-sections", "-fdata-sections",
+            "-Wl,--gc-sections", "-DVERSION_PC", "-DPLATFORM_PSYZ", "-D__psyz",
+            "-D_internal_version_us", "-DHARD_LINK", "-DNON_MATCHING",
+            "-Iinclude", "-Isrc/dra", "-Isrc/pc", "-I", str(psyz_include),
+            "src/pc/quick_item_test.c", "src/pc/quick_item.c", "-o", exe,
+        ], cwd=REPO)
+        assert r.returncode == 0, "compile: " + r.stderr[-1500:]
+        r = sh([exe])
+        assert r.returncode == 0, (r.stdout + r.stderr)[-800:]
+
+
 def t_ini_docs(_o):
     result = sh([sys.executable, "tools/pc/gen_ini_docs.py", "--check"], cwd=REPO)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -734,7 +765,8 @@ def t_ini_round_trip(_o):
     if not psyz_include.is_dir():
         raise Skip("tools/psyz is not initialized")
     sources = ("ini_keys_test", "ini_keys", "haptic", "sound_settings", "cheats",
-               "buttons", "lang", "quick_item", "room_stitch", "voice", "menu_json")
+               "buttons", "lang", "quick_item", "simple_spells", "kill_stats", "bestiary",
+               "room_stitch", "voice", "menu_json")
     with tempfile.TemporaryDirectory() as tmp:
         temp = Path(tmp)
         exe = temp / "ini_keys_test"
@@ -792,6 +824,74 @@ def t_dialogue_pad(_o):
             "-D_internal_version_us", "-DHARD_LINK", "-DNON_MATCHING",
             "-Iinclude", "-Isrc/dra", "-Isrc/pc", "-I", str(psyz_include),
             "src/pc/voice_pad_test.c", "src/pc/voice.c", "-o", exe,
+        ], cwd=REPO)
+        assert r.returncode == 0, "compile: " + r.stderr[-1500:]
+        r = sh([exe])
+        assert r.returncode == 0, (r.stdout + r.stderr)[-800:]
+
+
+def t_simple_spells(_o):
+    """easy_spells and the Pocket button on a model of the pad code."""
+    cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    if not cc:
+        raise Skip("no C compiler")
+    psyz_include = Path(REPO) / "tools" / "psyz" / "psyz" / "include"
+    if not psyz_include.is_dir():
+        raise Skip("tools/psyz is not initialized")
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = os.path.join(tmp, "simple_spells_test")
+        r = sh([
+            cc, "-std=gnu17", "-ffunction-sections", "-fdata-sections",
+            "-Wl,--gc-sections", "-DVERSION_PC", "-DPLATFORM_PSYZ", "-D__psyz",
+            "-D_internal_version_us", "-DHARD_LINK", "-DNON_MATCHING",
+            "-Iinclude", "-Isrc/dra", "-Isrc/pc", "-I", str(psyz_include),
+            "src/pc/simple_spells_test.c", "src/pc/simple_spells.c", "-o", exe,
+        ], cwd=REPO)
+        assert r.returncode == 0, "compile: " + r.stderr[-1500:]
+        r = sh([exe])
+        assert r.returncode == 0, (r.stdout + r.stderr)[-800:]
+
+
+def t_kill_stats(_o):
+    """Kill counts: the enemy table against the librarian's list, and the save."""
+    cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    if not cc:
+        raise Skip("no C compiler")
+    psyz_include = Path(REPO) / "tools" / "psyz" / "psyz" / "include"
+    if not psyz_include.is_dir():
+        raise Skip("tools/psyz is not initialized")
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = os.path.join(tmp, "kill_stats_test")
+        r = sh([
+            cc, "-std=gnu17", "-ffunction-sections", "-fdata-sections",
+            "-Wl,--gc-sections", "-DVERSION_PC", "-DPLATFORM_PSYZ", "-D__psyz",
+            "-D_internal_version_us", "-DHARD_LINK", "-DNON_MATCHING",
+            "-Iinclude", "-Isrc/dra", "-Isrc/pc", "-I", str(psyz_include),
+            "src/pc/kill_stats_test.c", "src/pc/kill_stats.c",
+            "src/pc/saturn_items.c", "-o", exe,
+        ], cwd=REPO)
+        assert r.returncode == 0, "compile: " + r.stderr[-1500:]
+        r = sh([exe])
+        assert r.returncode == 0, (r.stdout + r.stderr)[-800:]
+
+
+def t_bestiary(_o):
+    """The bestiary's data: the 1000 gold purchase and its save, the list, a page's values."""
+    cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    if not cc:
+        raise Skip("no C compiler")
+    psyz_include = Path(REPO) / "tools" / "psyz" / "psyz" / "include"
+    if not psyz_include.is_dir():
+        raise Skip("tools/psyz is not initialized")
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = os.path.join(tmp, "bestiary_test")
+        r = sh([
+            cc, "-std=gnu17", "-ffunction-sections", "-fdata-sections",
+            "-Wl,--gc-sections", "-DVERSION_PC", "-DPLATFORM_PSYZ", "-D__psyz",
+            "-D_internal_version_us", "-DHARD_LINK", "-DNON_MATCHING",
+            "-Iinclude", "-Isrc/dra", "-Isrc/pc", "-I", str(psyz_include),
+            "src/pc/bestiary_test.c", "src/pc/bestiary.c", "src/pc/kill_stats.c",
+            "src/pc/saturn_items.c", "-o", exe,
         ], cwd=REPO)
         assert r.returncode == 0, "compile: " + r.stderr[-1500:]
         r = sh([exe])
@@ -2140,9 +2240,9 @@ def t_ost_map(_o):
     assert r.returncode == 0, (r.stdout + r.stderr)[-1200:]
 
 
-OFFLINE = [t_room_music, t_spanish_gameover_assets,t_small_save_width, t_lang_selftest, t_cheat_save, t_saturn_maria_fidelity, t_saturn_sym_case, t_saturn_assets, t_wide_maths, t_room_fog, t_room_light, t_room_stitch_rank, t_full_map, t_map_hints, t_room_patch, t_room_patch_gen, t_room_patch_stage_names, t_web_serve, t_web_panel, t_music_bar, t_audio_swap, t_audio_mix, t_hwtest, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_ftp_server, t_sfx_rumble, t_equip_sort, t_music_hall_layout, t_minimap, t_ini_docs, t_edge_fill_table, t_edge_fill_rows, t_castle_map, t_rumble_tables, t_ini_defaults_json, t_ini_round_trip,
+OFFLINE = [t_room_music, t_spanish_gameover_assets,t_small_save_width, t_lang_selftest, t_cheat_save, t_saturn_maria_fidelity, t_saturn_sym_case, t_saturn_assets, t_wide_maths, t_room_fog, t_room_light, t_room_stitch_rank, t_full_map, t_map_hints, t_room_patch, t_room_patch_gen, t_room_patch_stage_names, t_web_serve, t_web_panel, t_music_bar, t_audio_swap, t_audio_mix, t_hwtest, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_ftp_server, t_sfx_rumble, t_equip_sort, t_music_hall_layout, t_minimap, t_second_screen, t_ini_docs, t_edge_fill_table, t_edge_fill_rows, t_castle_map, t_rumble_tables, t_ini_defaults_json, t_ini_round_trip,
            t_full_map_clip, t_saturn_balance, t_move_stats, t_menu_dump, t_menu_json_unit, t_menu_json_default, t_menu_json_broken, t_menu_json_defaults,
-           t_stitch_editor, t_menu_editor, t_menu_editor_artifact, t_menu_editor_preview, t_menu_json_items, t_menu_json_custom, t_menu_lang_unit, t_menu_lang, t_menu_width, t_prim_alloc, t_dialogue_pad, t_script_tables, t_hd_names, t_hd_parity,
+           t_stitch_editor, t_menu_editor, t_menu_editor_artifact, t_menu_editor_preview, t_menu_json_items, t_menu_json_custom, t_menu_lang_unit, t_menu_lang, t_menu_width, t_prim_alloc, t_dialogue_pad, t_simple_spells, t_quick_item, t_kill_stats, t_bestiary, t_script_tables, t_hd_names, t_hd_parity,
            t_stock_guard_selftest, t_no_stock_in_git, t_pcdata_runs, t_ring_decode, t_ring_decode_browser, t_ringview, t_ost_map, t_room_stitch]
 
 

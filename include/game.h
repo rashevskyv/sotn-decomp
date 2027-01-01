@@ -1109,6 +1109,8 @@ extern u32 g_QuickItem;
 extern int g_QuickEnabled, g_QuickUse; // g_QuickUse: func_8010EDB8 uses hand 1
 bool QuickItem_Eligible(u32 id);
 bool UseQuickItem(void);
+bool UseBagItem(u32 id);    // one use straight from the bag
+bool QuickItem_Put(u32 id); // 0 empties the Pocket
 #ifdef QUICK_TEST
 void QuickItem_TestHook(void);
 #endif
@@ -1176,9 +1178,8 @@ enum {
     SATURN_MUSIC_END = 0x547,
 };
 bool Music_SelectSaturn(s16 id, s16 fallback);
-void Music_SaturnStageEntry(bool prison, bool library, bool libraryCard);
+void Music_SaturnStageEntry(bool prison);
 s16 Music_PrisonTrack(void);
-bool Music_LibraryCardArrival(void);
 bool Music_StartLibrarian(void);
 void Music_StopLibrarian(void);
 void Music_DuckLibrarian(bool voice, int master);
@@ -1188,7 +1189,8 @@ unsigned Psyz_SpuTicks(void); // psyz/audio.h: output frames mixed so far
 // sotn.ini. Mark b: the PS button of g_ChButtons (0..7), 8 Select, 9 Start,
 // 10 the d-pad. The pause menu atlas holds them under its cells.
 enum { BUTTONS_SWITCH, BUTTONS_XBOX, BUTTONS_PSX, BUTTON_SETS };
-#define BUTTON_MARKS 11
+#define BUTTON_MARKS 12
+#define BUTTON_MARK_R3 11 // the right stick click
 #define BUTTON_MARKS_V (16 * 11)
 // the dotted row of the atlas, under the marks (the status page lines)
 #define MENU_DOTS_V (BUTTON_MARKS_V + (BUTTON_SETS * BUTTON_MARKS + 7) / 8 * 11)
@@ -1197,6 +1199,7 @@ extern int g_ButtonPick; // sotn.ini buttons =: -1 auto, else a set
 extern const char* const g_ButtonSetNames[BUTTON_SETS];
 void Buttons_Update(void);
 int Buttons_Width(int b);
+const char* Buttons_Name(int b);
 // px: a colour index per pixel, 0 off, else g_ButtonRgb
 int Buttons_Rows(int set, int b, u8 px[11][16]);
 void Buttons_Paint(u16* dst, int stride);
@@ -1220,14 +1223,24 @@ struct Cheats {
     int character;   // CHEAT_CHAR_*: the port menu's current choice
     int map; // the whole castle map explored (both castles), once per load
     int maxLevel; // Alucard and the familiars at level 99, once per load
+    // HP, MP or hearts alone stay full; refill is all three
+    int hp, mp, hearts;
+    // the totals are 999, the base stats do not change: all four, or one by
+    // enum Stats (CHEAT_STAT)
+    int stats;
+    int stat[4];
+    int alucardLevel, familiarLevel; // maxLevel is both
+    int goldMult, expMult, familiarExpMult; // an index in g_CheatMult
 };
+#define CHEAT_STAT(i) (g_Cheat.stats || g_Cheat.stat[i])
+extern const int g_CheatMult[4]; // 1, 2, 5, 10 (src/pc/cheats.c)
 // CHARACTER values. 3 is kept for later and acts as 0 for now;
 // 4 needs USE_PLAYER_MARIA, 5 needs USE_SATURN_MARIA (skipped when not built).
 enum {
     CHEAT_CHAR_GAME,    // the game's own rule (Richter: cleared save, name)
     CHEAT_CHAR_ALUCARD,
     CHEAT_CHAR_RICHTER, // PS1 Richter
-    CHEAT_CHAR_RICHTER_SATURN,
+    CHEAT_CHAR_RICHTER_SATURN, // the blue coat (src/pc/ric_saturn.c)
     CHEAT_CHAR_MARIA_PSP,
     CHEAT_CHAR_MARIA_SATURN,
     CHEAT_CHAR_N,
@@ -1244,8 +1257,6 @@ void Cheat_ResetCharacter(void);
 // APPLY NOW: reload the player as the cheat character in place. NULL when
 // it starts, else the reason why it is refused.
 const char* Cheat_ApplyCharacter(void);
-// MAX LEVEL: Alucard and every familiar to level 99 (a one-shot action)
-void Cheat_MaxLevel(void);
 // 1: a cheat is on now, or one was used on the game in memory (a new game
 // and a loaded save start clean). For marking saves made with cheats.
 int Cheat_Used(void);
@@ -1305,6 +1316,9 @@ extern int g_ElevatorFront;
 // sotn.ini hud_liquid_motion = 1 (default): the hearts liquid of the HUD
 // moves (waves, tilt, bubbles, foam, colour flow; 5F60C.c). 0: it stands.
 extern int g_HudLiquidSim;
+// sotn.ini hud_style: 1 = improved (default), the port's Alucard HUD; 0 =
+// classic, the PS1 one (5F60C.c).
+extern int g_HudStyle;
 extern u32 g_ElevatorOrnTimer;
 // The door path (5087C.c) calls it before a room loads: a flushed log line
 // [room] <stage> (<zone>) id <hex> room <n> cell <x>,<y> pos <x>,<y>, and
@@ -1528,6 +1542,9 @@ s32 Lang_PlateText(const u8* cells);
 void Lang_PlateSprite(Primitive* prim);
 // the atlas cell of a 12x16 font code (Shift-JIS, or an ASCII letter), or -1
 int Lang_SjisCell(int sjis);
+// a Shift-JIS spell name as menu cells, FF end
+#define SPELL_NAME_CELLS 24
+void Lang_SjisName(const char* sjis, char cells[SPELL_NAME_CELLS + 2]);
 // that cell as a 12x16 glyph (the format of func_80106A28), or NULL
 unsigned char* Lang_SerifGlyph(int sjis);
 // the status page's words (src/dra/menu.c): 0..5 ATT DEF STR CON INT LCK in

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "maria.h"
+#ifdef PLATFORM_PSYZ
+#include "../pc/simple_spells.h"
+#endif
 
 #include "../get_lang.h"
 
@@ -477,6 +480,41 @@ static u16 mar_80154574[] = {
     PAL_UNK_812F, PAL_UNK_812F, PAL_MARIA,    PAL_UNK_812F, PAL_UNK_812F,
     PAL_MARIA,    PAL_UNK_812F, PAL_UNK_812F, PAL_MARIA,    PAL_UNK_812F,
     PAL_UNK_812E, PAL_UNK_812F, PAL_UNK_812E, PAL_UNK_812F, PAL_MARIA};
+#ifdef PLATFORM_PSYZ
+// Easy spells: trigger + attack is the Blade Dash, trigger + jump the High
+// Jump. Unlike the stock inputs both also start from a run.
+static void SimpleMoveInput(void) {
+    s32 step = PLAYER.step;
+    bool ground = step == PL_S_STAND || step == PL_S_WALK ||
+                  step == PL_S_CROUCH || step == PL_S_RUN;
+    int move = SimpleSpells_Move(
+        !g_Player.unk72 && (!g_Player.unk46 ||
+                   MARIA_BALANCE(bladeDashWithSubweapon, 0)) &&
+            (ground || step == PL_S_JUMP || step == PL_S_FALL),
+        !g_Player.unk72 && !g_Player.unk46 &&
+            (ground || step == PL_S_FALL ||
+             (step == PL_S_JUMP && PLAYER.velocityY > FIX(1))));
+
+    if (move == 0) {
+        return;
+    }
+    if (step == PL_S_RUN) { // leave the run clean
+        g_Player.unk44 = 0;
+        g_Player.timers[PL_T_RUN] = 0;
+        g_Player.timers[PL_T_8] = 0;
+    }
+    if (move == 1) {
+        // as CheckBladeDashInput: the dash replaces the subweapon pose
+        if (g_Player.unk46 == 3 && g_Player.runDisable == 3) {
+            g_Player.runDisable = 0;
+        }
+        MarSetBladeDash();
+    } else {
+        MarSetHighJump();
+    }
+}
+#endif
+
 // the main difference with Richter is that every code related to how Richter
 // survives at 0hp during the prologue, it's removed.
 void MarMain(void) {
@@ -583,6 +621,9 @@ void MarMain(void) {
         }
     }
     g_Player.padHeld = g_Player.padPressed;
+#ifdef PLATFORM_PSYZ
+    bool simFrame = g_Player.demo_timer != 0;
+#endif
     if (g_Player.demo_timer) {
         g_Player.demo_timer--;
         g_Player.padPressed = g_Player.padSim;
@@ -597,6 +638,9 @@ void MarMain(void) {
     }
     g_Player.padTapped =
         g_Player.padPressed & (g_Player.padHeld ^ g_Player.padPressed);
+#ifdef PLATFORM_PSYZ
+    SimpleSpells_PadHunter(simFrame);
+#endif
     if (PLAYER.step != PL_S_DEAD) {
         // Reuse the i variable here even though we aren't iterating
         i = GetTeleportToOtherCastle();
@@ -656,6 +700,9 @@ void MarMain(void) {
     check_input_combo:
         CheckBladeDashInput();
         CheckHighJumpInput();
+#ifdef PLATFORM_PSYZ
+        SimpleMoveInput(); // the switch below runs the new step
+#endif
     }
     g_Player.prev_step = PLAYER.step;
     g_Player.prev_step_s = PLAYER.step_s;

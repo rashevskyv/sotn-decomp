@@ -302,22 +302,20 @@ bool Music_SelectSaturn(s16 id, s16 fallback) {
     return true;
 }
 
-static bool s_InPrison, s_NextPrisonB, s_CardArrival;
+static bool s_InPrison, s_NextPrisonB;
 static s16 s_PrisonTrack = SATURN_PRISON_A_MUSIC;
 static s16 s_LegacyName;
 
-void Music_SaturnStageEntry(bool prison, bool library, bool libraryCard) {
+void Music_SaturnStageEntry(bool prison) {
     if (prison && !s_InPrison) {
         s_PrisonTrack =
             s_NextPrisonB ? SATURN_PRISON_B_MUSIC : SATURN_PRISON_A_MUSIC;
         s_NextPrisonB = !s_NextPrisonB;
     }
     s_InPrison = prison;
-    s_CardArrival = library && (libraryCard || s_CardArrival);
 }
 
 s16 Music_PrisonTrack(void) { return s_PrisonTrack; }
-bool Music_LibraryCardArrival(void) { return s_CardArrival; }
 void Music_SetLegacySaturnName(s16 track) { s_LegacyName = track; }
 
 // The overlay uses this name for Saturn and the file stem for enhanced PS1.

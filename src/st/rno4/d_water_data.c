@@ -37,4 +37,11 @@ s16 g_WaterXTbl[] = {
 #endif
     0x0000, 0x00B0, 0x00F0, 0x0007, 0x0007, 0xE000, 0x0050, 0x0070, 0x0000,
     0x00B0, 0x00E0, 0x0007, 0x0007, 0x0000, 0x0030, 0x007C, 0x0000, 0x00B8,
-    0x00E0, 0x0007, 0x0007};
+    0x00E0, 0x0007, 0x0007,
+#ifdef PLATFORM_PSYZ
+    // Port build only: row 30 is one value short on PS1, and room 29 asks for
+    // row 31, which is not there. Width 0 means no water, as on PS1.
+    0, // end of row 30
+    0, 0, 0, 0, 0, 0, 0, 0, // row 31
+#endif
+};

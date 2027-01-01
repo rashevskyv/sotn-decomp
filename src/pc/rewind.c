@@ -80,6 +80,8 @@ int Rewind_TestFailed(void) { return 1; }
 #else
 
 #include "../../tools/psyz/psyz/src/vita/vita_module.h"
+#include "simple_spells.h"
+#include "kill_stats.h"
 extern const PsyzVitaOverlay* const g_PsyzVitaOverlays[];
 extern char g_RewindDataLo[], g_RewindDataHi[], g_RewindBssLo[],
     g_RewindBssHi[];
@@ -87,9 +89,11 @@ extern bool g_IsQuitRequested;
 unsigned PortMenu_GamepadButtons(void); // src/pc/port_menu.c
 // src/dra/sound.c
 extern s32 xa_read_vsync;
-extern u8 s_ChimeData[0x178 /* SEQ_DAI_SEQ_LEN */], s_ChimeNotes[24];
-extern u8 s_ChimeStatus;
-extern u16 s_ChimePos;
+extern u8 s_ChimeData[0x1EB3 /* SEQ_LIB_SEQ_LEN */], s_ChimeStatus;
+extern u8 s_ChimeChan[16][4];
+extern u16 s_ChimeNotes[24], s_ChimeLen, s_ChimeLoop, s_ChimePos;
+extern u16 s_ChimeVoice[24][4];
+extern u32 s_ChimeTempo;
 extern u64 s_ChimeTime, s_ChimeDue;
 extern s16 g_SfxStrongPan[MAX_SND_COUNT];
 extern int s_SfxLogOn;
@@ -253,7 +257,9 @@ static void Cut(void* a, u32 len, const char* name) {
     X(g_CurrentSfxScriptSfxId2) X(g_CurrentSfxId12_19) X(D_8013B65C) \
     X(g_SfxScriptTimer) X(g_CurrentSfxScriptSfxIdCopy) X(xa_read_vsync) \
     X(s_ChimeData) X(s_ChimeNotes) X(s_ChimeStatus) X(s_ChimePos) \
-    X(s_ChimeTime) X(s_ChimeDue) X(s_XaLooped) X(s_XaLoopedSaved) SFXLOG(X)
+    X(s_ChimeChan) X(s_ChimeLen) X(s_ChimeLoop) X(s_ChimeTempo)             \
+    X(s_ChimeTime) X(s_ChimeDue) X(s_ChimeVoice) X(s_XaLooped)              \
+    X(s_XaLoopedSaved) SFXLOG(X)
 #ifdef USE_PLAYER_MARIA
 #define SFXLOG(X) X(s_SfxLogOn)
 #else
@@ -558,9 +564,11 @@ static void SeekStep(void) {
 }
 
 // The rewind keys: L + R3 (the left shoulder and a click of the right stick)
-// on any gamepad, F9 on a keyboard. Bits 9 and 8 are
+// on any gamepad, F9 on a keyboard. While easy spells use R3, the pad keys
+// start it after HOLD_R3 frames: a tap is Sword Brothers. Bits 9 and 8 are
 // SDL_GAMEPAD_BUTTON_LEFT_SHOULDER and SDL_GAMEPAD_BUTTON_RIGHT_STICK.
 #define COMBO_PAD ((1u << 9) | (1u << 8))
+#define HOLD_R3 30
 static int KeyHeld(void) {
 #if defined(_WIN32) || defined(__linux__)
     const bool* SDL_GetKeyboardState(int* numkeys);
@@ -569,6 +577,21 @@ static int KeyHeld(void) {
     }
 #endif
     return (PortMenu_GamepadButtons() & COMBO_PAD) == COMBO_PAD;
+}
+
+// once a frame of play: the keys that start a rewind
+static int StartHeld(void) {
+    static int held;
+    if (!KeyHeld()) {
+        held = 0;
+        return 0;
+    }
+    // s_release: a rewind just ended and the game gets no buttons until the
+    // keys are up, so the next press cannot be a cast
+    return ++held > (SimpleSpells_UsesR3() && !s_release &&
+                             (PortMenu_GamepadButtons() & COMBO_PAD) == COMBO_PAD
+                         ? HOLD_R3
+                         : 0);
 }
 
 // Called from ReadPads with the buttons of pad 1, after the port menu. The
@@ -600,6 +623,11 @@ static void HoldStep(void) {
         Psyz_VideoSkipPresent(0);
         s_mode = REC;
         s_release = true;
+        // the past may hold the Pocket button down; letting go of it now
+        // must not use the item
+        if (SimpleSpells_Cancel()) {
+            s_cardGap = true; // a replay must not run across this change
+        }
         fprintf(stderr, "[rewind] went back %u frames\n", s_from - s_frame);
         if (!s_wasPaused) {
             Psyz_AudioUnpause();
@@ -612,7 +640,7 @@ static void HoldStep(void) {
     }
 }
 
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__) // lld has no __data_start
 // Test aid: list the writable memory of the program outside a keyframe that
 // changed while the test recorded. Each line is a candidate for state that a
 // rewind does not put back; tools/pc/rewind_syms.py names them.
@@ -763,7 +791,7 @@ int Rewind_OnFrame(void) {
         if (s_nkeys) {
             TestRecord();
         }
-    } else if (s_nkeys && KeyHeld()) {
+    } else if (StartHeld() && s_nkeys) {
         s_from = s_frame;
         if (Seek()) {
             s_wasPaused = Psyz_AudioIsPaused();
@@ -852,6 +880,10 @@ void Rewind_Init(int testSeconds) {
     // game state that lives in the port files
     Also(&g_LastRoom, sizeof(g_LastRoom), "g_LastRoom");
     Also(&g_QuickItem, sizeof(g_QuickItem), "g_QuickItem"); // the Pocket
+    Also(&g_Simple, sizeof(g_Simple), "g_Simple");
+    Also(g_KillStats, sizeof(g_KillStats), "g_KillStats");
+    Also(&g_KillLast, sizeof(g_KillLast), "g_KillLast");
+    Also(&g_BestiaryBought, sizeof(g_BestiaryBought), "g_BestiaryBought");
     Also(g_Scratchpad, sizeof(g_Scratchpad), "g_Scratchpad");
     Also(g_DemoRecordingBuffer, sizeof(g_DemoRecordingBuffer),
          "g_DemoRecordingBuffer");

@@ -7,6 +7,9 @@
 #include "pc.h"
 #include "room_stitch.h"
 #include "rewind.h"
+#include "simple_spells.h"
+#include "kill_stats.h"
+#include "bestiary.h"
 #include <inttypes.h>
 #include <limits.h>
 #include <stdio.h>
@@ -17,6 +20,8 @@
 #else
 #include <sys/stat.h>
 #endif
+
+extern int g_QuickEnabled; // src/pc/quick_item.c
 
 #define PAD_BUF_LEN 16
 
@@ -210,6 +215,41 @@ static u32 ModFingerprint(void) {
     }
     if (g_Cheat.maxLevel) { // only when on: older recordings keep their hash
         hash = (hash ^ 0x4C564Cu) * 16777619u;
+    }
+    // the Pocket button and spell inputs. Off with the Pocket on counts too:
+    // the item is used on release, unlike in older recordings
+    if (g_EasySpells || g_QuickEnabled) {
+        // 0x4559: held + jump is High Jump and R3 is Sword Brothers
+        hash = (hash ^ ((g_EasySpells ? 0x455900u : 0x455400u) + g_EasySpells)) *
+               16777619u;
+    }
+    if (g_EasySpells && g_EasyButton != 7) {
+        hash = (hash ^ (0x454200u + g_EasyButton)) * 16777619u;
+    }
+    if (g_Cheat.stat[STAT_LCK]) {
+        hash = (hash ^ 0x4C434Bu) * 16777619u;
+    }
+    const u32 added[] = {
+        !!g_Cheat.hp,
+        !!g_Cheat.mp,
+        !!g_Cheat.hearts,
+        !!g_Cheat.stats,
+        !!g_Cheat.stat[STAT_STR],
+        !!g_Cheat.stat[STAT_CON],
+        !!g_Cheat.stat[STAT_INT],
+        !!g_Cheat.alucardLevel,
+        !!g_Cheat.familiarLevel,
+        g_Cheat.goldMult,
+        g_Cheat.expMult,
+        g_Cheat.familiarExpMult,
+    };
+    for (int i = 0; i < LEN(added); i++) {
+        if (added[i]) {
+            hash = (hash ^ (0x43000000u | i << 8 | added[i])) * 16777619u;
+        }
+    }
+    if (g_BestiaryMode != BESTIARY_BUY) { // the Start menu's rows, the gold
+        hash = (hash ^ (0x424500u + g_BestiaryMode)) * 16777619u;
     }
     if (g_RoomStitch) { // the pair list and the merge algorithm
         hash = (hash ^ RoomStitch_Fingerprint()) * 16777619u;
@@ -461,9 +501,10 @@ static void WriteInitChunk(FILE* f) {
     scalars.debugPlayer = g_DebugPlayer;
     scalars.useDisk = g_UseDisk;
 
-    length = sizeof(scalars) + sizeof(unsigned) + statusSize +
-             sizeof(unsigned) + castleMapSize + sizeof(unsigned) +
-             settingsSize + sizeof(unsigned) + navSize;
+    length =
+        sizeof(scalars) + sizeof(unsigned) + statusSize + sizeof(unsigned) +
+        castleMapSize + sizeof(unsigned) + settingsSize + sizeof(unsigned) +
+        navSize + sizeof(g_BestiaryBought);
 
     WriteChunkHeader(f, CHUNK_MAGIC_INIT, 1, length);
     fwrite(&scalars, sizeof(scalars), 1, f);
@@ -479,6 +520,9 @@ static void WriteInitChunk(FILE* f) {
 
     fwrite(&navSize, sizeof(navSize), 1, f);
     fwrite(&g_MenuNavigation, navSize, 1, f);
+
+    // optional tail: older recordings end above, older builds skip it
+    fwrite(&g_BestiaryBought, sizeof(g_BestiaryBought), 1, f);
 }
 
 static bool ApplyInitChunk(FILE* f, unsigned length) {
@@ -519,6 +563,7 @@ static bool ApplyInitChunk(FILE* f, unsigned length) {
     // after the status (the old format zeroes the id): a recording shows
     // nobody's map hints
     MapHints_NewPlaythrough();
+    KillStats_Reset();
 
     if (fread(&blobSize, sizeof(blobSize), 1, f) != 1 ||
         blobSize != sizeof(g_CastleMap)) {
@@ -541,6 +586,12 @@ static bool ApplyInitChunk(FILE* f, unsigned length) {
         goto fail;
     }
     if (fread(&g_MenuNavigation, blobSize, 1, f) != 1) {
+        goto fail;
+    }
+
+    // after KillStats_Reset, which forgets the purchase
+    if (ftell(f) + (long)sizeof(g_BestiaryBought) <= chunkEnd &&
+        fread(&g_BestiaryBought, sizeof(g_BestiaryBought), 1, f) != 1) {
         goto fail;
     }
 

@@ -19,6 +19,12 @@ if(EMSCRIPTEN)
 elseif(SOTN_WEB)
     message(FATAL_ERROR "SOTN_WEB needs Emscripten: emcmake cmake --preset web")
 endif()
+# Android (docs/ANDROID.md): the game is libmain.so, tools/android makes the APK
+if(ANDROID)
+    set(ENABLE_ASAN OFF CACHE BOOL "" FORCE)
+    set(PSYZ_STATIC_MODULES ON CACHE BOOL "" FORCE)
+    set(PSYZ_RENDERER sdl3_gl CACHE STRING "" FORCE)
+endif()
 set(SATURN_MARIA_PRG "${CMAKE_SOURCE_DIR}/disks/saturn/MARIA.PRG")
 set(SATURN_MARIA_CHR "${CMAKE_SOURCE_DIR}/disks/saturn/MARIA.CHR")
 if(EXISTS "${SATURN_MARIA_PRG}" AND EXISTS "${SATURN_MARIA_CHR}")
@@ -44,7 +50,9 @@ file(GLOB_RECURSE SOTN_US_DISK_FILES CONFIGURE_DEPENDS
     LIST_DIRECTORIES false
     "${SOTN_US_DISK_DIR}/*")
 set(SOTN_RUNTIME_DATA_FILES)
-if(SOTN_WEB) # no copy: tools/web/serve.py serves the disc files in place
+# web: tools/web/serve.py serves the disc files in place; Android: the player
+# copies data/ to the device
+if(SOTN_WEB OR ANDROID)
     set(SOTN_US_DISK_FILES "")
 endif()
 foreach(source_file IN LISTS SOTN_US_DISK_FILES)
@@ -261,7 +269,8 @@ if(NINTENDO_SWITCH)
     endforeach()
 endif()
 # Saturn data comes from a local disc, when present.
-set(SATURN_RUNTIME_FILES WEAPON0.PRG WEAPON0.CHR ALUCARD.PRG ALC_W.CHR)
+set(SATURN_RUNTIME_FILES WEAPON0.PRG WEAPON0.CHR ALUCARD.PRG ALC_W.CHR
+    RICHTER2.PRG RICHTER2.CHR RIC_W2.CHR)
 if(USE_SATURN_MARIA)
     list(APPEND SATURN_RUNTIME_FILES MARIA.PRG MARIA.CHR MAR_W.CHR)
 endif()
@@ -323,10 +332,10 @@ endif()
 add_custom_target(sotn_runtime_data ALL DEPENDS ${SOTN_RUNTIME_DATA_FILES})
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
-    if(NOT NINTENDO_SWITCH AND NOT SOTN_WEB) # too slow without -O2
+    if(NOT NINTENDO_SWITCH AND NOT SOTN_WEB AND NOT ANDROID) # too slow without -O2
         set(CMAKE_BUILD_TYPE Debug)
     endif()
-    if(SOTN_WEB)
+    if(SOTN_WEB OR ANDROID)
         # clang: these are errors by default; GCC passes them as warnings
         set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wno-incompatible-function-pointer-types")
         set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wno-implicit-int -Wno-unknown-warning-option")
@@ -536,6 +545,7 @@ set(SOURCE_FILES_PC
     src/pc/fmv.c
     src/pc/fmv_str.c
     src/pc/fmv_mdec.c
+    src/pc/fmv_hd.c
     src/st/sel/stream_info.c
     src/pc/replay.c
     src/pc/glitch_ring.c
@@ -558,6 +568,9 @@ set(SOURCE_FILES_PC
     src/pc/woodland_spell.c
     src/saturn_assets/saturn_assets.c
     src/pc/quick_item.c
+    src/pc/kill_stats.c
+    src/pc/bestiary.c
+    src/pc/simple_spells.c
     src/pc/wide.c
     src/pc/wide_decide.c
     src/pc/room_fog.c
@@ -568,6 +581,9 @@ set(SOURCE_FILES_PC
     src/pc/light_page.c
     src/pc/glass_light.c
     src/pc/port_menu.c
+    src/pc/touch.c
+    src/pc/touch_ui.c
+    src/pc/second_screen.c
     src/pc/buttons.c
     src/pc/voice.c
     src/pc/music.c
@@ -580,6 +596,7 @@ set(SOURCE_FILES_PC
     src/pc/lang.c
     src/pc/cheats.c
     src/pc/cheat_save.c
+    src/pc/ric_saturn.c
     src/pc/game_over_menu.c
     src/pc/saturn_items.c
     src/pc/apron.c
@@ -1349,6 +1366,8 @@ set(SOURCE_FILES_STAGE_NO4
     src/st/no4/e_spear_guard.c
     src/st/no4/e_bone_archer.c
     src/st/no4/e_skeleton_ape.c
+    src/st/no4/d_water_data.c
+    src/st/no4/water_effects.c
     src/st/no4/prim_helpers.c
     src/st/no4/gen/rooms.c
     src/st/no4/gen/e_layout.c
@@ -2230,15 +2249,48 @@ set(SOURCE_FILES_STAGE_RCEN
 
 set(SOURCE_FILES_STAGE_RNO4
     src/pc/stages/stage_rno4.c
-    src/st/rno4/create_entity.c
+    src/st/rno4/header.c
+    src/st/rno4/sprite_banks.c
+    src/st/rno4/palette_def.c
     src/st/rno4/layers.c
-    src/st/rno4/e_red_door.c
-    src/st/rno4/e_red_door_tiles.c
-    src/st/rno4/e_room_fg.c
-    src/st/rno4/st_common.c
-    src/st/rno4/st_update.c
-    src/st/rno4/e_misc.c
+    src/st/rno4/graphics_banks.c
+    src/st/rno4/gen/e_laydef.c
+    src/st/rno4/gen/e_layout.c
     src/st/rno4/gen/rooms.c
+    src/st/rno4/gen/sprites.c
+    src/st/rno4/e_init.c
+    src/st/rno4/e_room_bg.c
+    src/st/rno4/e_red_door_tiles.c
+    src/st/rno4/e_lock_camera.c
+    src/st/rno4/e_breakable.c
+    src/st/rno4/first_c_file.c
+    src/st/rno4/e_ferryman.c
+    src/st/rno4/unk_48C84.c
+    src/st/rno4/d_water_data.c
+    src/st/rno4/d_prize_drops.c
+    src/st/rno4/e_misc.c
+    src/st/rno4/e_secrets.c
+    src/st/rno4/e_killer_fish.c
+    src/st/rno4/st_update.c
+    src/st/rno4/collision.c
+    src/st/rno4/create_entity.c
+    src/st/rno4/e_red_door.c
+    src/st/rno4/st_common.c
+    src/st/rno4/e_collect.c
+    src/st/rno4/e_stage_name.c
+    src/st/rno4/e_particles.c
+    src/st/rno4/e_room_fg.c
+    src/st/rno4/popup.c
+    src/st/rno4/water_effects.c
+    src/st/rno4/e_dark_octopus.c
+    src/st/rno4/e_cave_troll.c
+    src/st/rno4/e_blue_venus_weed.c
+    src/st/rno4/e_bomb_knight.c
+    src/st/rno4/e_jack_o_bones.c
+    src/st/rno4/e_nova_skeleton.c
+    src/st/rno4/e_imp.c
+    src/st/rno4/e_balloon_pod.c
+    src/st/rno4/prim_helpers.c
     src/st/rno4/stage_data.c
     src/st/rno4/tilemaps.c
 )
@@ -3198,7 +3250,7 @@ if(NINTENDO_SWITCH2 AND SOTN_PSYZ_OUNCE_PORTLIBS)
 endif()
 
 # the port version: the NACP and the boot line of the log
-set(SOTN_VERSION "0.8.328")
+set(SOTN_VERSION "0.8.342")
 set_source_files_properties(
     src/pc/main.c src/pc/bench.c src/pc/perf_log.c PROPERTIES
     COMPILE_DEFINITIONS "SOTN_VERSION=\"${SOTN_VERSION}\"")
@@ -3216,7 +3268,11 @@ if(NINTENDO_SWITCH)
         COMPILE_DEFINITIONS "SWITCH_DIR=\"${SOTN_SWITCH_DIR}\";SOTN_VERSION=\"${SOTN_VERSION}\"")
 endif()
 if(WIN32)
-    list(APPEND SOURCE_FILES_PC src/pc/win.c)
+    list(APPEND SOURCE_FILES_PC src/pc/win.c src/pc/fmv_hd_mf.c)
+endif()
+if(ANDROID)
+    list(APPEND SOURCE_FILES_PC src/pc/android.c)
+    set(SOTN_PC_DATA_DIR data CACHE STRING "" FORCE)
 endif()
 # build.py sets "data": the PC program then reads data/ from the folder it
 # runs in, so out/pc can move. Empty: the absolute <build>/data.
@@ -3229,18 +3285,29 @@ endif()
 # linked between rewind_lo.c and rewind_hi.c: keep stubs.c and the game core
 # together in that order.
 list(REMOVE_ITEM SOURCE_FILES_PC src/pc/stubs.c)
-add_executable(${PROJECT_NAME}
+set(SOTN_GAME_SOURCES
     ${SOURCE_FILES_PC}
     src/pc/rewind.c
     src/pc/rewind_lo.c
     src/pc/stubs.c
     ${SOURCE_FILES_CORE}
     src/pc/rewind_hi.c)
+if(ANDROID) # SDLActivity loads libmain.so and calls SDL_main in it
+    add_library(${PROJECT_NAME} SHARED ${SOTN_GAME_SOURCES})
+    set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME main)
+    target_link_options(${PROJECT_NAME} PRIVATE -Wl,-u,JNI_OnLoad)
+else()
+    add_executable(${PROJECT_NAME} ${SOTN_GAME_SOURCES})
+endif()
 
 if(NINTENDO_SWITCH)
     target_link_options(${PROJECT_NAME} PRIVATE
         -Wl,--wrap=SDL_Init -Wl,--wrap=SDL_GL_CreateContext
         -Wl,--wrap=SDL_InitSubSystem)
+endif()
+if(NINTENDO_SWITCH2)
+    # switch_nx.c: the GL driver must not use ZCULL (error at the exit)
+    target_link_options(${PROJECT_NAME} PRIVATE -Wl,--wrap=nvIoctl)
 endif()
 
 add_library(sotn_vorbis STATIC src/pc/stb_vorbis.c)
@@ -3282,6 +3349,13 @@ if(NOT CMAKE_CROSSCOMPILING)
     add_executable(ftp_server_test EXCLUDE_FROM_ALL
         src/pc/ftp_server_test.c src/pc/ftp_server.c)
     target_link_libraries(ftp_server_test PRIVATE pthread)
+    add_executable(touch_test EXCLUDE_FROM_ALL
+        src/pc/touch_test.c src/pc/touch.c)
+    if(NOT MSVC)
+        target_link_libraries(touch_test PRIVATE m)
+    endif()
+    add_executable(button_cfg_test EXCLUDE_FROM_ALL
+        src/pc/button_cfg_test.c)
     add_executable(equip_sort_test EXCLUDE_FROM_ALL
         src/pc/equip_sort_test.c src/pc/equip_sort.c)
     add_executable(map_hints_test EXCLUDE_FROM_ALL
@@ -3427,6 +3501,54 @@ if(MINGW)
     # exe without libgcc/libwinpthread DLLs
     target_link_options(${PROJECT_NAME} PRIVATE -Wl,--subsystem,windows -static)
     target_link_libraries(${PROJECT_NAME} PRIVATE pthread) # clock_gettime
+endif()
+
+# HD movies (src/pc/fmv_hd.c). Windows decodes them with Media Foundation
+# (src/pc/fmv_hd_mf.c), the others with ffmpeg: switch-ffmpeg on the two
+# Switches. Without a decoder the STR movies play, as on Linux by default: the
+# system ffmpeg would make the program need the libraries of the build PC.
+if(NOT WIN32 AND NOT NINTENDO_SWITCH AND NOT NINTENDO_SWITCH2 AND NOT SOTN_WEB)
+    option(SOTN_LINUX_HD_MOVIES "HD movies: links the shared system ffmpeg" OFF)
+endif()
+if(WIN32)
+    target_link_libraries(${PROJECT_NAME} PRIVATE mfuuid) # GUIDs, no DLL
+    set(SOTN_HD_DECODER TRUE)
+elseif(NINTENDO_SWITCH2)
+    # switch-ffmpeg of the Switch 1 portlibs, software decoding only. Its
+    # folders stay away from the rest: the GL there is not the Switch 2 one
+    set(_sw1 "${DEVKITPRO}/portlibs/switch")
+    if(EXISTS "${_sw1}/lib/libavcodec.a")
+        set_property(SOURCE src/pc/fmv_hd.c APPEND PROPERTY
+            COMPILE_OPTIONS "-idirafter${_sw1}/include")
+        foreach(_lib avformat avcodec swscale swresample avutil dav1d bz2 z)
+            target_link_libraries(${PROJECT_NAME} PRIVATE
+                "${_sw1}/lib/lib${_lib}.a")
+        endforeach()
+        set(SOTN_HD_DECODER TRUE)
+    endif()
+elseif(NINTENDO_SWITCH OR SOTN_LINUX_HD_MOVIES)
+    find_package(PkgConfig)
+    if(PkgConfig_FOUND)
+        pkg_check_modules(SOTN_FFMPEG libavformat libavcodec libswscale libavutil)
+    endif()
+    if(SOTN_LINUX_HD_MOVIES AND NOT SOTN_FFMPEG_FOUND)
+        message(FATAL_ERROR "SOTN_LINUX_HD_MOVIES needs the ffmpeg -dev packages")
+    endif()
+    if(SOTN_FFMPEG_FOUND)
+        if(NINTENDO_SWITCH)
+            set(_ff SOTN_FFMPEG_STATIC)
+        else()
+            set(_ff SOTN_FFMPEG)
+        endif()
+        target_include_directories(${PROJECT_NAME} PRIVATE ${${_ff}_INCLUDE_DIRS})
+        target_link_directories(${PROJECT_NAME} PRIVATE ${${_ff}_LIBRARY_DIRS})
+        target_link_libraries(${PROJECT_NAME} PRIVATE ${${_ff}_LIBRARIES})
+        set(SOTN_HD_DECODER TRUE)
+    endif()
+endif()
+if(SOTN_HD_DECODER)
+    set_property(SOURCE src/pc/fmv_hd.c APPEND PROPERTY
+        COMPILE_DEFINITIONS SOTN_HD_MOVIES)
 endif()
 
 psyz_exports(${PROJECT_NAME})
@@ -3832,6 +3954,8 @@ add_overlay(rno2 ${SOURCE_FILES_STAGE_RNO2})
 add_overlay(rchi ${SOURCE_FILES_STAGE_RCHI})
 add_overlay(rno3 ${SOURCE_FILES_STAGE_RNO3})
 add_overlay(rcen ${SOURCE_FILES_STAGE_RCEN})
+sotn_pcdata(RNO4_PCDATA src/st/rno4/d_pc_data.c)
+list(APPEND SOURCE_FILES_STAGE_RNO4 ${RNO4_PCDATA})
 add_overlay(rno4 ${SOURCE_FILES_STAGE_RNO4})
 add_overlay(rtop ${SOURCE_FILES_STAGE_RTOP})
 add_overlay(rnz0 ${SOURCE_FILES_STAGE_RNZ0})
@@ -3959,6 +4083,14 @@ if(ENABLE_SATURN_STAGES)
             "/gen/(us/)?(rooms|e_laydef|e_layout)\\.c$")
         set_property(TARGET ${sat} PROPERTY SOURCES "${stage_sources}")
         target_sources(${sat} PRIVATE ${packed_sources})
+        # these include headers the pack step writes, which Ninja cannot know
+        # before it runs: without this, a changed stitch keeps the old tiles
+        # until the build after it, with the new palettes
+        set(packed_users ${stage_sources})
+        list(FILTER packed_users INCLUDE REGEX
+            "/(header|layers|stage_data|tilemaps)\\.c$")
+        set_property(SOURCE ${packed_users} APPEND PROPERTY
+            OBJECT_DEPENDS "${packed_stamp}")
         target_include_directories(${sat} BEFORE PRIVATE
             "${source_dir}" "${CMAKE_SOURCE_DIR}/src/st/${stage}")
         target_compile_definitions(${sat} PRIVATE

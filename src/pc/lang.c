@@ -662,7 +662,7 @@ static const char* const gothic_words[][2] = {
     {"#alucard", "aHykapC"}, // АЛУКАРД
     {"#richter", "pixtep"},  // РІХТЕР
     {"#maria", "mapiL"},     // МАРІЯ
-    {"#psp", "psp"},         {"#saturn", "saturn"},
+    {"#psp", "psp"},         {"#saturn", "saturn"}, {"#psx", "psx"},
 };
 // the cells of the drawn page, 8 a row: Б Г Д Ж З И Й Л П Ь Ю Я 1 2
 
@@ -676,7 +676,7 @@ static const char* const gothic_words_es[][2] = {
     {"#2", "N"},               {"#name", "nom."},
     {"#alucard", "alucard"},   {"#richter", "richter"},
     {"#maria", "maria"},       {"#psp", "psp"},
-    {"#saturn", "saturn"},
+    {"#saturn", "saturn"}, {"#psx", "psx"},
 };
 
 // en: only the port words, in the stock cells; the digits 1 and 2 (cells 12
@@ -687,7 +687,7 @@ static const char* const gothic_words_en[][2] = {
     {"#2", "N"},             {"#name", "name"},
     {"#alucard", "alucard"}, {"#richter", "richter"},
     {"#maria", "maria"},     {"#player", "player select"},
-    {"#psp", "psp"},         {"#saturn", "saturn"},
+    {"#psp", "psp"},         {"#saturn", "saturn"}, {"#psx", "psx"},
 };
 static const u16 gothic_digits[16][8] = {
     {0x0000, 0x0000, 0x0032, 0x0000, 0x0000, 0x2000, 0x0000, 0x0000},
@@ -981,6 +981,30 @@ int Lang_MenuFont(int on) {
     DrawSync(0);
     menu_font_on = on;
     return on;
+}
+
+// The parse is the one of the shop text: a letter or a space is one byte, any
+// other code two bytes, the stock 0x8168 pair is one mark.
+void Lang_SjisName(const char* sjis, char cells[SPELL_NAME_CELLS + 2]) {
+    int n = 0;
+    while ((u8)*sjis >= 8 && n < SPELL_NAME_CELLS) {
+        int ch = (u8)*sjis++;
+        int c;
+        if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+              ch == ' ')) {
+            if (!sjis[0]) {
+                break;
+            }
+            ch = ch << 8 | (u8)*sjis++;
+            if (ch == 0x8168 && sjis[0] && sjis[1]) {
+                sjis += 2;
+            }
+        }
+        c = Lang_SjisCell(ch);
+        cells[n++] = (c > 0 && c < 0xFF) ? c : 0; // no cell: a blank cell
+    }
+    cells[n++] = (char)0xFF;
+    cells[n] = 0;
 }
 
 int Lang_MenuFontOn(void) { return menu_font_on; }

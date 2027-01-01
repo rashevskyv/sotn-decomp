@@ -9,9 +9,6 @@ Any host makes the data for any target: Switch, Windows or Linux. It can also up
 
 **No game data is inside this archive. You supply your own disc images**; all game files are read from them on your PC.
 
-This page describes the Data Maker of the current source. Release 0.8.265 is older: it downloads no HD pictures and draws no map pictures.
-Its game programs hold all HD packs inside, and its Data Maker needs voice manifest files.
-
 ## 1. What disc images and optional files you can use
 
 A disc image is a backup copy of a game disc you own:
@@ -68,7 +65,7 @@ Data Maker downloads the packs you choose from the project's repository on GitHu
 - The game loads the pictures of its own language only. To play in Ukrainian, choose `uk`: the default `en` is not enough.
 - To add a pack later, run Data Maker again with the same discs and tick the pack (or give `--hd uk`). Installed packs stay.
 - Without internet, the build still finishes. The log shows a warning, and the game shows the original pictures there. Run Data Maker again when you are online.
-- To download nothing, clear the three boxes or use `--hd none`.
+- To download no pictures, clear the three language boxes or use `--hd none`.
 - A build from source holds all HD packs inside the program, so it needs no download.
 
 ### Painted castle map
@@ -80,22 +77,22 @@ It always does this, and it takes a few minutes. The PS1 disc is enough. The Sat
 
 1. Download the game archive and Data Maker archive from the same release. [GitHub Releases](https://github.com/rashevskyv/sotn-decomp/releases).
    - For the game, choose Windows, Linux, Switch 1 or Switch 2. Extract the archive to get the executable.
-   - For Data Maker on Windows, choose `sotn-datamaker-0.8.265-win64.zip`.
-2. Right-click `sotn-datamaker-0.8.265-win64.zip` and choose **Extract All...**.
+   - For Data Maker on Windows, choose `sotn-datamaker-0.8.342-win64.zip`.
+2. Right-click `sotn-datamaker-0.8.342-win64.zip` and choose **Extract All...**.
 3. Unpack **all** files into one folder (keep `sotn-datamaker.exe`, `saturn-assets.exe`, `saturn-sfx.exe`, `ffmpeg.exe`, `sotn-assets.exe`, `es-python.exe`, `spanish.zip`, `libfribidi-0.dll`, the `licenses` folder, `LICENSE`, `COPYING.LGPLv2.1`, `COPYING.GPLv3`, and `THIRD_PARTY.txt` together in the same folder).
 
-On Linux, download `sotn-datamaker-0.8.265-linux-x86_64.tar.gz` instead and unpack it with `tar xzf sotn-datamaker-0.8.265-linux-x86_64.tar.gz`. Keep the Linux helpers and the `es-python-lib/` folder with `sotn-datamaker`. It needs an x86_64 Linux with glibc 2.39 or newer (for example Ubuntu 24.04, Debian 13, Fedora 40 or newer). Then see section 5.
+On Linux, download `sotn-datamaker-0.8.342-linux-x86_64.tar.gz` instead and unpack it with `tar xzf sotn-datamaker-0.8.342-linux-x86_64.tar.gz`. Keep the Linux helpers and the `es-python-lib/` folder with `sotn-datamaker`. It needs an x86_64 Linux with glibc 2.39 or newer (for example Ubuntu 24.04, Debian 13, Fedora 40 or newer). Then see section 5.
 
 If the matching release archives are unavailable, you can build the game and Data Maker on Ubuntu 24.04. Follow the README to clone with submodules and install the build tools. Run `python3 build.py --pc-only` for the Linux game. Run `bash tools/datamaker/build_linux_tar.sh` for the Linux Data Maker archive in `out/`. [Build instructions](../README.md#quick-start).
 
 ## 3. Step by step
 
 1. Double-click `sotn-datamaker.exe`.
-   You will see a window titled **sotn-native Data Maker (v0.8.265)**.
+   You will see a window titled **sotn-native Data Maker (v0.8.342)**.
 2. In **1. PlayStation 1 USA disc**, click **Browse...** and pick your disc image or archive (for example `Castlevania - Symphony of the Night (USA).cue`).
 3. *(Optional)* In **2. Sega Saturn Japan disc**, click **Browse...** and pick your unmodified Japanese Saturn disc image or archive. Leave it blank if you do not have it.
 4. *(Optional)* In **3. PSP Dracula X Chronicles disc**, pick your disc image or archive. Use the European disc (`ULES-00841`) for Spanish.
-5. In **HD pictures**, tick the languages you want. **English** is ticked at the start.
+5. In **HD downloads**, tick the picture languages you want. **English** is ticked at the start.
 6. In **4. Output target**:
    - **For Nintendo Switch**: select **Switch SD card**, click **Browse...**, and pick your SD card drive (for example `E:\`) or your `switch\sotn-native` folder.
      Look at the **Will write to:** line below the box. It should show `E:\switch\sotn-native\data\`.
@@ -106,7 +103,7 @@ If the matching release archives are unavailable, you can build the game and Dat
 8. Watch the progress bar and the log box:
    - First it checks the PS1 disc ID (`SLUS-00067`) and file integrity.
    - Then it extracts the 296 PS1 files and writes `sotn-xa.cue` (if missing).
-   - If you added a Saturn disc, it checks all 50 Saturn file hashes, converts the 5 Saturn stages, stitches the 6 rooms, builds `HORSE.BIN` and Saturn SFX, and encodes `data/SATURN/music/SD23.ogg`–`SD2D.ogg` for gameplay and Music Hall.
+   - If you added a Saturn disc, it checks all 53 Saturn file hashes, converts the 5 Saturn stages, stitches the 6 rooms, builds `HORSE.BIN` and Saturn SFX, and encodes `data/SATURN/music/SD23.ogg`–`SD2D.ogg` for gameplay and Music Hall.
    - If you added a PSP disc, it locates each `.at3` clip by path, verifies its SHA-256, and writes `voice\jp\<ID>.pcm` and `voice\psp\<ID>.pcm`.
    - If the PSP disc is the European one (`ULES-00841`), it makes the Spanish files in `lang\es\`.
    - It draws the map pictures into `data\CASTLEMAP\`.
@@ -130,7 +127,7 @@ On your SD card, the folder should look like this:
   lang\es\          <-- optional (Spanish, with the European PSP disc)
 ```
 
-1. Copy the NRO for your console into `<SD card>\switch\sotn-native\`. The release names the files `sotn-0.8.265-switch1.nro` and `sotn-0.8.265-switch2.nro`.
+1. Copy the NRO for your console into `<SD card>\switch\sotn-native\`. The release names the files `sotn-0.8.342-switch1.nro` and `sotn-0.8.342-switch2.nro`.
 2. Safely eject the SD card and put it back into your Switch.
 3. Open the **Homebrew Menu** and start **sotn-native**. On Switch 1, start the Homebrew Menu in full memory mode: hold `R` while you open any game, not from the Album. On Switch 2, use the Switch 2 NRO.
 

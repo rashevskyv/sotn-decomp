@@ -2,10 +2,12 @@
 #include <game.h>
 #include "room_music.h"
 #include "audio_haptic_debug.h"
+#include "bestiary.h"
 #include "castle_view.h"
 #include "glitch_ring.h"
 #include "haptic.h"
 #include "ini_keys.h"
+#include "android.h"
 #if defined(__SWITCH__) || defined(INI_ASYNC)
 #include "ini_writer.h"
 #define INI_ON_A_THREAD
@@ -14,6 +16,7 @@
 #include "music_files.h"
 #include "pc.h"
 #include "room_stitch.h"
+#include "simple_spells.h"
 #include "sound_settings.h"
 #include <ctype.h>
 #include <limits.h>
@@ -30,6 +33,12 @@ int g_StickDpad = INI_DEFAULT_stick_dpad;
 int g_StickDead = INI_DEFAULT_stick_dead;
 int g_LookRange = INI_DEFAULT_look_stick_range_px;
 int g_LookDead = INI_DEFAULT_look_stick_dead;
+int g_TouchSize = INI_DEFAULT_touch_size;
+int g_TouchOpacity = INI_DEFAULT_touch_opacity;
+int g_SecondScreen = INI_DEFAULT_second_screen;
+int g_SecondItems = INI_DEFAULT_second_screen_items;
+int g_PadLetters = INI_DEFAULT_pad_letters;
+int PadLetters_Get(void) { return g_PadLetters; }
 int g_MapHeroPulse = INI_DEFAULT_map_hero_pulse;
 int g_MapHeroPeriod = INI_DEFAULT_map_hero_pulse_period;
 int g_JpCards = INI_DEFAULT_jp_cards;
@@ -46,11 +55,14 @@ int g_MinimapY = INI_DEFAULT_minimap_y;
 int g_MinimapHints = INI_DEFAULT_minimap_hints;
 int g_MinimapV2 = INI_DEFAULT_minimap_v2;
 int g_HdTextures = INI_DEFAULT_hd_textures;
+int g_HdMovies = INI_DEFAULT_hd_movies; // fmv.c
+int g_MovieFilter = INI_DEFAULT_movie_filter; // fmv.c
 int g_HdDump = INI_DEFAULT_hd_dump;
 int g_HdStats = INI_DEFAULT_hd_stats;
 int g_Portraits = INI_DEFAULT_portraits; // sotn.c
 int g_PerfLog = INI_DEFAULT_perf_log; // perf_log.c
 int g_GlFinish = INI_DEFAULT_gl_finish; // sotn.c
+int g_Dithering = INI_DEFAULT_dithering; // sotn.c
 int g_GlassFx = INI_DEFAULT_glass_fx; // src/pc/glass_glare.h
 int g_MusicFiles = INI_DEFAULT_music_source;
 int g_DialogSkip = INI_DEFAULT_dialogue_skip;
@@ -314,6 +326,8 @@ static const struct {
     {"cheat_items", "denied: the save keeps the items it gives"},
     {"cheat_map", "denied: the save keeps the map it reveals"},
     {"cheat_max_level", "denied: the save keeps the level it gives"},
+    {"cheat_alucard_level", "denied: the save keeps the level it gives"},
+    {"cheat_familiar_level", "denied: the save keeps the level it gives"},
 };
 // clang-format on
 
@@ -690,13 +704,21 @@ void PortIni_Load(const char* path) {
             g_ButtonPick < 0 ? "auto" : g_ButtonSetNames[g_ButtonPick]);
     fprintf(stderr, "[relics] settings: jp_cards %s relic_toggle %s\n",
             g_JpCardsNames[g_JpCards], relic_toggle_names[g_RelicToggle]);
-    fprintf(
-        stderr,
-        "[cheat] settings: refill %d invincible %d walls %d items %d "
-        "map %d skip_prologue %d character %d editor %d overlay %d fps %d\n",
-        g_Cheat.refill, g_Cheat.invincible, g_Cheat.walls, g_Cheat.items,
-        g_Cheat.map, g_Cheat.skipPrologue, g_Cheat.character, g_EditorOn,
-        g_OverlayOn, g_FpsOn);
+    fprintf(stderr,
+            "[cheat] settings: refill %d invincible %d walls %d items %d "
+            "map %d hp %d mp %d hearts %d stats %d str %d con %d int %d "
+            "luck %d max_level %d alucard_level %d familiar_level %d "
+            "gold %s exp %s familiar_exp %s skip_prologue %d character %d "
+            "editor %d overlay %d fps %d\n",
+            g_Cheat.refill, g_Cheat.invincible, g_Cheat.walls, g_Cheat.items,
+            g_Cheat.map, g_Cheat.hp, g_Cheat.mp, g_Cheat.hearts,
+            g_Cheat.stats, g_Cheat.stat[STAT_STR], g_Cheat.stat[STAT_CON],
+            g_Cheat.stat[STAT_INT], g_Cheat.stat[STAT_LCK], g_Cheat.maxLevel,
+            g_Cheat.alucardLevel, g_Cheat.familiarLevel,
+            g_GoldMultNames[g_Cheat.goldMult], g_ExpMultNames[g_Cheat.expMult],
+            g_FamiliarExpMultNames[g_Cheat.familiarExpMult],
+            g_Cheat.skipPrologue, g_Cheat.character, g_EditorOn, g_OverlayOn,
+            g_FpsOn);
     Wide_Config(g_IniScale);
     if (missing) {
         PortIni_Save();

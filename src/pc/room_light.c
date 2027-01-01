@@ -23,6 +23,8 @@
 #include "light_tune.h"
 #include "light_page.h"
 
+extern int g_Dithering; // sotn.ini, ini_keys.c
+
 extern s32 g_SlideSide; // 4CE2C.c: -1 none, else a room slide runs
 _Static_assert((int)TUNE_CRYSTAL == LIGHT_KINDS, "the kinds of light_tune.h");
 
@@ -493,6 +495,7 @@ static void DrawKeep(const PsyzCanvasPass* pass, void* user) {
 // what P4 and P5 share; x, y: the room on the canvas
 static void Lit(int part, const Frame* f, int x, int y, int gem, float soft) {
     glUseProgram(s_Program[part]);
+    glUniform1i(glGetUniformLocation(s_Program[part], "uDots"), g_Dithering);
     part -= P4;
     glUniform2f(s_Lit[part].map, (float)(s_At[s_Map][0] + x),
                 (float)(s_At[s_Map][1] + y));
@@ -907,8 +910,12 @@ static void Lights(void) {
 
 // What burns, but does not say so (or says so and does not burn). Everything
 // else that hurts with fire is a fire where it hurts: Fires().
-enum { WARM, BLUE, GREEN, RED, ORB }; // ORB + relic id
-enum { NONE = 0, PRIMS = 255 }; // size: no fire; where its primitives are
+// ACID, PALE: the two vertical beams of the Lesser Demon
+// SPARK: what the Will-o'-Wisp bursts into
+enum { WARM, BLUE, GREEN, ACID, PALE, SPARK, RED, ORB }; // ORB + relic id
+// size: no fire; a column up its primitives; where its primitives are
+// SPARKS: tiles that fly out of it and go out
+enum { NONE = 0, SPARKS = 253, BEAM = 254, PRIMS = 255 };
 #define HERO(character) (0xF0 + (character)) // "stage" of the slots below 64
 typedef struct {
     u8 stage, id, from, to; // the steps in which it burns
@@ -929,6 +936,11 @@ static const FireRule s_FireRules[] = {
     {STAGE_RCHI, 0x1C, 1, 1, 0, 0, 14, WARM},
     {STAGE_NZ1, 0x38, 1, 1, -1, 0, 16, WARM},      // harpy
     {STAGE_RNZ0, 0x25, 1, 255, -1, 0, 14, BLUE},   // Lesser Demon
+    // his summoning beam (step 14) and the pillar of his spit (steps 4, 5)
+    {STAGE_LIB, 0x1F, 14, 14, -1, 0, BEAM, PALE},
+    {STAGE_LIB, 0x20, 4, 5, -1, 0, BEAM, ACID},
+    {STAGE_RNZ0, 0x23, 14, 14, -1, 0, BEAM, PALE},
+    {STAGE_RNZ0, 0x24, 4, 5, -1, 0, BEAM, ACID},
     {STAGE_ARE, 0x38, 1, 255, -1, 0, PRIMS, WARM}, // Armor Lord, Guardian
     {STAGE_NO1, 0x4C, 1, 255, -1, 0, PRIMS, WARM},
     {STAGE_RNO0, 0x23, 1, 255, -1, 0, PRIMS, BLUE},
@@ -965,6 +977,7 @@ static const FireRule s_FireRules[] = {
     // the Saturn ghosts of the Prison: Specter and Wisp (E_MOD_*, stage16.h)
     {0x4D, 0x23, 1, 255, -1, 0, 10, BLUE},
     {0x4D, 0x25, 1, 255, -1, 0, 6, BLUE},
+    {0x4D, 0x28, 1, 255, -1, 0, SPARKS, SPARK}, // E_MOD_WISP_BURST
 };
 
 // a weapon part with the fire of its weapon, but no flame of its own
@@ -974,6 +987,41 @@ static bool OnlyHot(const Entity* e) {
     return e->entityId >= 0xE0 &&
            (item == 214 || part == 10 || // shield spells
             (!part && (item == 15 || item == 213 || item == 188)));
+}
+
+// A vertical beam: up to three fires up the height its primitives show, counted
+// from the lower end, so they stay put while the top grows and shrinks. 64 px
+// apart: Fire_Step joins nearer ones (FIRE_JOIN).
+static int Beam(const Entity* e, int hue, FireSource* src, int n, int max) {
+    int left = 0x7FFF, right = -0x7FFF, top = 240, bottom = 0;
+
+    if (!(e->flags & FLAG_HAS_PRIMS)) {
+        return n;
+    }
+    for (const Primitive* p = &g_PrimBuf[e->primIndex]; p; p = p->next) {
+        const int y0 = MAX(p->y0, 0), y1 = MIN(p->y2, 240);
+
+        if (!(p->drawMode & DRAW_HIDE) && y0 < y1) {
+            top = MIN(top, y0);
+            bottom = MAX(bottom, y1);
+            left = MIN(left, MIN(p->x0, p->x1));
+            right = MAX(right, MAX(p->x0, p->x1));
+        }
+    }
+    for (int i = 0; i < 3 && n < max && top < bottom; i++) {
+        const int y = bottom - 24 - i * 64;
+
+        if (i && y < top) {
+            break;
+        }
+        src[n++] = (FireSource){
+            .x = g_Tilemap.scrollX.i.hi + (left + right) / 2.f,
+            .y = g_Tilemap.scrollY.i.hi + MAX(y, (top + bottom) / 2 - i * 64),
+            .size = MIN(8 + (right - left) / 8, 14), // the wider, the brighter
+            .hue = hue,
+        };
+    }
+    return n;
 }
 
 // Attacks, magic and torches that burn. true: one of them shows.
@@ -1089,6 +1137,23 @@ static bool Fires(void) {
             (rule->params >= 0 && rule->params != e->params)) {
             continue;
         }
+        if (rule->size == SPARKS) {
+            if (e->flags & FLAG_HAS_PRIMS) {
+                // all tiles have one colour and fly at about one speed: the
+                // first says how bright they are and how far they are
+                const Primitive* p = &g_PrimBuf[e->primIndex];
+
+                src[n++] = Spark_Source(
+                    roomX + e->posX.i.hi, roomY + e->posY.i.hi, rule->hue,
+                    hypotf(p->x0 - e->posX.i.hi, p->y0 - e->posY.i.hi),
+                    MAX(p->r0, MAX(p->g0, p->b0)) / 248.f);
+            }
+            continue;
+        }
+        if (rule->size == BEAM) {
+            n = Beam(e, rule->hue, src, n, SOURCES);
+            continue;
+        }
         if (rule->size != PRIMS) {
             src[n++] = (FireSource){
                 roomX + e->posX.i.hi, roomY + e->posY.i.hi + rule->dy,
@@ -1153,9 +1218,12 @@ static void FireMap(int i, float at[2]) {
     int x = (int)fire->x, y = (int)fire->y;
     bool open = !(x >= 0 && y >= 0 && x < tw * 16 && y < th * 16 &&
                   s_Stone[y / 16 * tw + x / 16]);
-    // as far as the shader asks: its radius and the soft edge, in steps of 8
+    // as far as the shader asks: its radius and the soft edge, in steps of 8.
+    // Sparks fly apart and their radius grows: their map is the whole one
     const int reach =
-        MIN(((int)(48 + fire->size * 2.7f) + 7) & ~7, LIGHT_REACH);
+        fire->hue == SPARK
+            ? LIGHT_REACH
+            : MIN(((int)(48 + fire->size * 2.7f) + 7) & ~7, LIGHT_REACH);
 
     at[0] = fire->x;
     at[1] = fire->y;
@@ -1197,6 +1265,12 @@ static void FillFires(Frame* f) {
         [WARM] = {1, .6f, .25f},
         [BLUE] = {.45f, .65f, 1},
         [GREEN] = {.5f, 1, .55f},
+        // the spit pillar: the greens of its palette (PAL_LESSER_DEMON + 4)
+        [ACID] = {.55f, 1, .15f},
+        // the summoning beam: the mean of its own vertex colours
+        [PALE] = {1, .93f, .98f},
+        // the Wisp's palette: cyan; it turns blue below
+        [SPARK] = {.4f, .8f, 1},
         [RED] = {1, .22f, .16f},
         // the bright colours of each orb's icon, a bit paler
         [ORB + RELIC_SOUL_OF_BAT] = {1, .45f, .43f},
@@ -1253,10 +1327,21 @@ static void FillFires(Frame* f) {
         f->light[f->n][0] = now.x;
         f->light[f->n][1] = now.y;
         f->light[f->n][2] =
-            now.k * fire->k * Fire_Power(size) * (door ? .7f : 1);
-        f->light[f->n][3] = now.radius;
+            now.k * fire->k * (1 - fire->faded) * Fire_Power(size) *
+            (door ? .7f : 1);
+        // sparks reach further as they fly apart, to the end of their map
+        f->light[f->n][3] =
+            fire->hue == SPARK
+                ? fminf(now.radius + fire->reach, LIGHT_REACH - size * .7f)
+                : now.radius;
         memcpy(f->col[f->n], color[fire->hue], sizeof(color[0]));
-        f->col[f->n][3] = (float)(LIGHT_MAX + i); // its map
+        // the sparks turn from cyan to deep blue as they go out
+        if (fire->hue == SPARK) {
+            f->col[f->n][0] *= 1 - fire->faded;
+            f->col[f->n][1] *= 1 - fire->faded;
+        }
+        // its map, and in the fraction its size / 128 (48 at most, Fire_Step)
+        f->col[f->n][3] = LIGHT_MAX + i + size / 128;
         memcpy(f->sway[f->n], now.sway, sizeof(now.sway));
         f->n++;
     }

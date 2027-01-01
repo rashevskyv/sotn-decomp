@@ -25,8 +25,11 @@ PRIVATE_NETS = tuple(map(ipaddress.ip_network, (
 )))
 DISC_SUFFIXES = {".iso", ".cso", ".cue", ".chd", ".img", ".mdf", ".mds", ".ccd",
                  ".bin", ".pcm", ".at3", ".xa", ".ogg", ".mp3", ".wav", ".flac",
-                 ".sav", ".srm", ".mcr", ".mcd", ".ini"}
+                 ".sav", ".srm", ".mcr", ".mcd", ".ini",
+                 ".str", ".mp4", ".webm", ".mkv", ".mov", ".avi"}
 SAVE_DIRS = {"bu00", "bu10", "bu01", "bu11", "saves", "voice_manifests"}
+# Repository files in spanish.zip: room numbers of the painted map, no game art.
+ROOM_SHAPES = {"tools/castlemap/art/map_1.bin", "tools/castlemap/art/map_2.bin"}
 
 
 def ensure(condition, message):
@@ -47,6 +50,8 @@ def inspect_strings(label, content):
         content = content.replace(
             b"splitroot('C:/Users/Barney') == ('C:', '/', 'Users/Barney')", b""
         )
+    if "/es-python-lib/" in label and label.endswith(("/numpy/lib/_datasource.py", "/numpy/lib/utils.py")):
+        content = re.sub(rb"/home/(?:guido|alex|user)\b", b"", content)  # NumPy docstring examples
     path = PERSONAL_PATH.search(content)
     ensure(path is None, f"{label}: personal path ({path[0].decode() if path else ''})")
     ip_parser = "/es-python-lib/lib/python" in label and label.endswith("/ipaddress.py")
@@ -86,6 +91,9 @@ def safe_name(name):
     ensure(name and not path.is_absolute() and ".." not in path.parts and
            "\\" not in name and ":" not in name,
            f"unsafe archive member: {name}")
+    # NumPy build settings, part of the Linux Data Maker's private Python.
+    if name in ROOM_SHAPES or (name.endswith(".ini") and "/numpy/core/lib/npy-pkg-config/" in name):
+        return
     ensure(path.suffix.lower() not in DISC_SUFFIXES and
            not SAVE_DIRS.intersection(part.lower() for part in path.parts) and
            not path.name.lower().startswith("manifest_voice"),
@@ -170,6 +178,13 @@ def verify(directory, build, version):
         verify_game(path, build, preset, name, version)
         print(f"PASS {path.name} | binary, embedded title art, icon, licence and archive contents", flush=True)
 
+    for name in ("sotn-check.nro", "sotn-check-switch2.nro"):
+        check = (directory / name).read_bytes()
+        inspect_bytes(name, check)
+        ensure(check[0x10:0x14] == b"NRO0" and b"\0" + version.encode() + b"\0" in check,
+               f"{name}: NRO header or build version")
+        print(f"PASS {name} | header, version and paths", flush=True)
+
     helpers = {"sotn-datamaker", "saturn-assets", "saturn-sfx", "ffmpeg", "sotn-assets", "es-python"}
     required = {"LICENSE", "COPYING.GPLv3", "COPYING.LGPLv2.1", "THIRD_PARTY.txt",
                 "DATAMAKER.md", "DATAMAKER.uk.md", "spanish.zip", "licenses_sotn-assets.txt",
@@ -181,7 +196,7 @@ def verify(directory, build, version):
         if ext == "zip":
             must_have = required | {h + ".exe" for h in helpers} | {
                 "libfribidi-0.dll", "licenses/Python.txt", "licenses/pillow.txt",
-                "licenses/PyYAML.txt", "licenses/pyinstaller.txt",
+                "licenses/PyYAML.txt", "licenses/numpy.txt", "licenses/pyinstaller.txt",
             }
         else:
             must_have = required | helpers | {"es-python-lib/bin/python3"}

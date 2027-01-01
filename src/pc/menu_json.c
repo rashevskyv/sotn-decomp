@@ -245,6 +245,12 @@ static const char* ParseRow(Ctx* c, int vi, int view, MjRow* r,
         r->platform = MJ_PC;
     } else if (!strcmp(platform, "switch")) {
         r->platform = MJ_SWITCH;
+    } else if (!strcmp(platform, "android")) {
+#ifdef __ANDROID__
+        r->platform = MJ_ALL;
+#else
+        r->platform = view == MJ_PC ? MJ_SWITCH : MJ_PC; // hidden
+#endif
     } else {
         *skip = "unknown platform";
         return NULL;
@@ -283,7 +289,7 @@ static const char* ParseRows(Ctx* c, int ri, int view, MjRowCheck check,
             return err;
         }
         if (out->n_rows >= MJ_MAX_ROWS) {
-            return Fail(c, "rows", "has more than 128 rows");
+            return Fail(c, "rows", "has more than 192 rows");
         }
         snprintf(c->where, sizeof(c->where), "row \"%s\"", id);
         err = ParseRow(c, val, view, &row, &skip);

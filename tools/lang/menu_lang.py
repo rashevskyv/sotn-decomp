@@ -87,7 +87,8 @@ def export(lang, layout):
     """The translation of a language from its port words: {row id: label, row id + ".help": help}."""
     port = load_json(PORT_JSON[lang])
     out = {}
-    for _page, rows in [(p, r) for p, r in layout_pages(layout, "pc") + layout_pages(layout, "switch")]:
+    for _page, rows in [(p, r) for p, r in layout_pages(layout, "pc") + layout_pages(layout, "switch")
+                         + layout_pages(layout, "android")]:
         for row in rows:
             _l, word, _h, help_word = row_texts(layout, row)
             if str(word) in port and row["id"] not in out:
@@ -137,9 +138,9 @@ def port_ids(src):
 def ini_keys(src):
     """{key: ("number", min, max) or ("choice", [names])} from PORT_INI_KEYS."""
     keys = {}
-    for m in re.finditer(r"^\s*NUMBER\((\w+), [\w.]+, -?\d+, (-?\d+), (-?\d+),", src, re.M):
+    for m in re.finditer(r"^\s*NUMBER\((\w+), [\w.\[\]]+, -?\d+, (-?\d+), (-?\d+),", src, re.M):
         keys[m.group(1)] = ("number", int(m.group(2)), int(m.group(3)))
-    for m in re.finditer(r'^\s*CHOICE\((\w+), [\w.]+, -?\d+, \w+, "(?:[^"\\]|\\.)*", \w+((?:, "[^"]*")+)\)', src, re.M):
+    for m in re.finditer(r'^\s*CHOICE\((\w+), [\w.\[\]]+, -?\d+, \w+, "(?:[^"\\]|\\.)*", \w+((?:, "[^"]*")+)\)', src, re.M):
         keys[m.group(1)] = ("choice", re.findall(r'"([^"]*)"', m.group(2)))
     return keys
 
@@ -187,6 +188,10 @@ def value_variants(row, keys, names):
         out = [["< ", w("P_AUTO", "Auto"), ": Nintendo >"], ["< Nintendo >"], ["< Xbox >"], ["< PlayStation >"]]
     elif h == "confirm":
         out = [["< ", w("P_AUTO", "Auto"), ": ", MARK_PART, " >"], ["< ", MARK_PART, " >"]]
+    elif h == "pad_letters":
+        out = [["< ", w("P_AUTO", "Auto"), " >"], ["< Nintendo >"], ["< Xbox >"]]
+    elif h == "second_items":
+        out = [["< ", w(380, "Pocket"), " >"], ["< ", w(1014, "Use"), " >"]]
     elif h == "look_range":
         out = [["< %d >" % v] for v in (1, 48, 120)] + [["< ", w("P_OFF", "Off"), " >"]]
     elif h == "minimap_size":
@@ -202,6 +207,7 @@ def value_variants(row, keys, names):
         out = [["< ", w("P_RUMBLE_L", "L"), "100 ", w("P_RUMBLE_R", "R"), "100 >"]]
     elif h == "cheat_character":
         out = [["< ", w(n, en), " >"] for n, en in (("P_GAME", "Game"), ("P_ALUCARD", "Alucard"), ("P_RICHTER", "Richter"),
+                                                    ("P_RICHTER_SATURN", "Richter (Saturn)"),
                                                     ("P_MARIA_PSP", "Maria (PSP)"), ("P_MARIA_SATURN", "Maria (Saturn)"))]
     elif h == "balance_set":
         out = [["< ", w("P_BALANCE_" + n.upper(), n), " >"] for n in ("Port", "PS1", "Saturn", "Custom")]
@@ -210,9 +216,10 @@ def value_variants(row, keys, names):
     elif h == "room_edge":
         out = [["< ", w(182, "Black"), " >"], ["< ", w(183, "Hybrid"), " >"], ["< ", w(184, "Neighbours"), " >"],
                ["< ", w(185, "Seamless"), " >"]]
-    elif h == "shader":
+    elif h in ("shader", "movie_filter"):
         names = [w("P_OFF", "Off"), w("P_SHADER_SCANLINES", "Scanlines"), w("P_SHADER_LCD", "LCD grid"),
-                 "CRT zfast", "CRT Easymode", "CRT Geom", "RetroArch"]
+                 "CRT zfast", "CRT Easymode", "CRT Geom"]
+        names += ["RetroArch"] if h == "shader" else [w(948, "As game")]
         out = [["< ", n, " >"] for n in names]
     elif h == "castle_map_look":
         names = [w("P_LOOK_" + n.split()[0].upper(), n) for n in ("Classic", "Living tiles", "Engraving", "Ink", "Silhouette", "Parchment")]
@@ -220,6 +227,12 @@ def value_variants(row, keys, names):
     elif h == "portraits":
         names = [w("P_AUTO", "Auto"), "HD", w("P_PORTRAITS_ORIGINAL", "Original")]
         out = [["< ", n, " >"] for n in names]
+    elif h == "easy_spells":
+        out = [["< ", v, " >"] for v in (w("P_OFF", "Off"), w(944, "Learned"), w(945, "All"))]
+    elif h == "bestiary":
+        out = [["< ", v, " >"] for v in (w(1102, "Buy"), w(1103, "From start"), w(1104, "Original"))]
+    elif h == "hud_style":
+        out = [["< ", w("P_HUD_CLASSIC", "Classic"), " >"], ["< ", w("P_HUD_IMPROVED", "Improved"), " >"]]
     elif h == "jp_cards":
         out = [["< ", w(261, "Extra"), " >"], ["< ", w("P_JP_CARDS", "Japanese"), " >"], ["< ", w("P_OFF", "Off"), " >"]]
     if out is None:  # generic rows: the ini key gives the values

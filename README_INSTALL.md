@@ -10,14 +10,13 @@ Do not ask for disc images or game data. Do not share them.
 
 If you do not want to compile from source, download your platform archive and **Data Maker** from the release page (see [docs/DATAMAKER.md](docs/DATAMAKER.md)):
 
-- **Windows:** `sotn-0.8.265-win64.zip` + `sotn-datamaker-0.8.265-win64.zip` -> extract both into separate folders, run `sotn-datamaker.exe` targeting your game folder, then launch `sotn.exe`.
-- **Linux:** `sotn-0.8.265-linux-x86_64.tar.gz` + `sotn-datamaker-0.8.265-linux-x86_64.tar.gz` -> unpack both, run `./sotn-datamaker` (target `linux`), then start with `./sotn --disk sotn-xa.cue --ini sotn.ini`.
-- **Nintendo Switch 1:** `sotn-0.8.265-switch1.zip` -> put `sotn-0.8.265-switch1.nro` in `/switch/sotn-native/` on the SD card, run Data Maker (SD card or FTP), and launch from hbmenu in full RAM mode (hold `R` while you open a game).
-- **Nintendo Switch 2:** `sotn-0.8.265-switch2.zip` -> put `sotn-0.8.265-switch2.nro` in `/switch/sotn-native/` next to the Data Maker output; do not mix Switch 1 and Switch 2 binaries.
+- **Windows:** `sotn-0.8.342-win64.zip` + `sotn-datamaker-0.8.342-win64.zip` -> extract both into separate folders, run `sotn-datamaker.exe` targeting your game folder, then launch `sotn.exe`.
+- **Linux:** `sotn-0.8.342-linux-x86_64.tar.gz` + `sotn-datamaker-0.8.342-linux-x86_64.tar.gz` -> unpack both, run `./sotn-datamaker` (target `linux`), then start with `./sotn --disk sotn-xa.cue --ini sotn.ini`.
+- **Nintendo Switch 1:** `sotn-0.8.342-switch1.zip` -> put `sotn-0.8.342-switch1.nro` in `/switch/sotn-native/` on the SD card, run Data Maker (SD card or FTP), and launch from hbmenu in full RAM mode (hold `R` while you open a game).
+- **Nintendo Switch 2:** `sotn-0.8.342-switch2.zip` -> put `sotn-0.8.342-switch2.nro` in `/switch/sotn-native/` next to the Data Maker output; do not mix Switch 1 and Switch 2 binaries.
 
-Data Maker of the current source also downloads HD pictures and draws the pictures of the painted castle map.
+Data Maker also downloads HD pictures and draws the pictures of the painted castle map.
 The default HD pack is English. For Ukrainian or Spanish pictures, choose that pack in Data Maker ([HD pictures](docs/DATAMAKER.md#hd-pictures)).
-Release 0.8.265 is older than this: its programs hold all HD packs inside, and its Data Maker needs voice manifest files.
 
 The sections below cover **building from source** as well as shared post-install setup.
 
@@ -35,7 +34,7 @@ The sections below cover **building from source** as well as shared post-install
 | Switch targets | Nintendo Switch 1 (`libnx`, Atmosphère + hbmenu) or Nintendo Switch 2 (`libounce`), and an SD card. |
 
 The source build (`build.py`) reads `.cue`/`.bin` and `.iso` files. **Data Maker** accepts many more
-formats and archives: see [docs/DATAMAKER.md](docs/DATAMAKER.md). No game data is included; you supply your own disc images.
+formats and archives: see [docs/DATAMAKER.md](docs/DATAMAKER.md). No disc images and no `data/` folder are included; you supply your own disc images.
 
 ## 2. Get the source and add your discs
 
@@ -164,11 +163,11 @@ and the optional `SOTN_NRO_ICON` setting.
 
 Copy the **contents** of `out/sd/` to the root of the SD card.
 In Windows Explorer, open `\\wsl.localhost\Ubuntu-24.04\home\<you>\sotn-native\out\sd\`. Copy its `switch` folder to the SD card.
-Source builds produce `sotn.nro`; release archives provide `sotn-0.8.265-switch1.nro` (Nintendo Switch 1) and `sotn-0.8.265-switch2.nro` (Nintendo Switch 2). Keep the matching filename for your console and do not mix Switch 1 and Switch 2 binaries.
+Source builds produce `sotn.nro`; release archives provide `sotn-0.8.342-switch1.nro` (Nintendo Switch 1) and `sotn-0.8.342-switch2.nro` (Nintendo Switch 2). Keep the matching filename for your console and do not mix Switch 1 and Switch 2 binaries.
 
 ```text
 /switch/sotn-native/
-|-- sotn.nro (or sotn-0.8.265-switch1.nro / sotn-0.8.265-switch2.nro)
+|-- sotn.nro (or sotn-0.8.342-switch1.nro / sotn-0.8.342-switch2.nro)
 |-- data/            the full folder built from your discs
 |-- sotn-xa.cue      the game rewrites it when the XA file exists
 |-- sotn.ini         created by the game
@@ -210,7 +209,7 @@ A release build (`-DSOTN_PUBLIC_BUILD=ON`) embeds only `common`. Data Maker writ
 The game reads each language pack from inside the program first, then from `data/HD/<language>/`.
 
 - `uk/` pictures show with the Ukrainian language, `en/` with English and Spanish. `common/` pictures show with all languages.
-- Switch to the original pictures with `hd_textures = 0` in `sotn.ini` or **Display → HD textures** in the port menu. Restart the game.
+- Switch to the original pictures with `hd_textures = 0` in `sotn.ini` or **Image → HD textures** in the port menu. Restart the game.
 - For the source of the packs, see [docs/ASSET_SOURCES.md](docs/ASSET_SOURCES.md).
 - For the Saturn-style title menu and HD Music Hall art, place the local art files in `disks/titlemenu/` before building (see [docs/MENU_JSON.md](docs/MENU_JSON.md)). Without the five title menu files, the build succeeds with the title menu disabled; Music Hall falls back to Saturn disc art (`TITLE.PRG`, `TITLE.CHR`, `TITLE.MAP`) or plain shapes.
 
@@ -242,7 +241,7 @@ Without the file, these labels stay English.
 - **Start** on the title screen opens the title menu (**Game start**, **Sound test** / Music Hall, **Options**), unless `title_menu = 0` in `sotn.ini` or the title menu art was omitted at build time.
 - **Start** during play as **Richter**, **PSP Maria**, or **Saturn Maria** opens their move list.
 - **L3 + R3 (keyboard `1` + `2`) opens the port menu**: display, language and sound, controls, improvements, cheats (including teleport), developer tools.
-- L1 (L, `Q`) uses the Pocket item. The left stick works as the D-pad. The right stick moves the view.
+- L1 (L, `Q`) is the Pocket button. With easy spells on (default), Pocket + mist uses the Pocket item; with them off, Pocket alone does. The left stick works as the D-pad. The right stick moves the view.
 - `F11` or `F4`: window or fullscreen. `Esc` leaves fullscreen. In a window `Esc` quits the game.
 - Keys and pad buttons can be changed in the port menu: **Controls → Edit controls** (or **Options → Controls → Edit controls**).
 

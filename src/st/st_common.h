@@ -722,7 +722,8 @@ u8 GetPlayerCollisionWith(Entity* self, u16 w, u16 h, u16 flags) {
 
     x = self->posX.i.hi;
     y = self->posY.i.hi;
-    if (x > 0x120 || x < -0x20 || y < -0x180 || y > 0x180) {
+    // WIDE_X: the camera clamp counts it, so a lift can sit past 0x120
+    if (x > 0x120 + WIDE_X || x < -0x20 - WIDE_X || y < -0x180 || y > 0x180) {
         return 0;
     }
 

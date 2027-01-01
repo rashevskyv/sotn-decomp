@@ -156,7 +156,7 @@ int main(void) {
         d += sprintf(many + d, "}");
         CHECK(MenuLang_Parse(many, d, "t", &cells, &set) != NULL, "too many tokens");
         d = sprintf(many, "{");
-        for (i = 0; i < 300; i++) {
+        for (i = 0; i < ML_MAX_ENTRIES + 12; i++) {
             d += sprintf(many + d, "%s\"k%d\":\"v\"", i ? "," : "", i);
         }
         d += sprintf(many + d, "}");

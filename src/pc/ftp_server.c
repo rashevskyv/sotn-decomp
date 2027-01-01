@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // FTP server: plain FTP while the game runs, so any client (curl, FileZilla,
-// WinSCP) reads and writes files. On by default (sotn.ini ftp_server = 1,
+// WinSCP) reads and writes files. Off by default (sotn.ini ftp_server = 0,
 // ftp_port = 5000, the port of the common homebrew FTP servers); the port
 // menu row FTP server switches it live.
 //
 // SECURITY: no password and no TLS. On Switch it serves the whole SD card
 // (sdmc:/) with write access; on Linux the game folder. Anyone on the
-// network can read, change or delete every file while it runs. Turn it off
-// on untrusted networks.
+// network can read, change or delete every file while it runs. Turn it on
+// only on a network you trust.
 //
 // Commands: USER PASS (any), SYST FEAT OPTS PWD CWD CDUP TYPE MODE STRU PASV
 // EPSV LIST NLST MLSD MLST RETR STOR APPE REST DELE MKD RMD RNFR RNTO SIZE

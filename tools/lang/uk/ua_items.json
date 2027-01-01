@@ -22,7 +22,7 @@
     "Gargoyle": "Гаргуля",
     "Copper Armor": "Мідні лати",
     "Efreet": "Іфріт",
-    "Skeleton Leader": "Ватажок скелетів",
+    "Skeleton Leader": "Ватаг скелетів",
     "Gardener": "Садівник",
     "Human Face Tree": "Дерево з лицем",
     "Maria Renard": "Марія Ренард",
@@ -61,6 +61,13 @@
     "a cheat save．": "гри з читами．"
   },
   "SHOP_DESC": {
+    "Button settings": "Налаштування кнопок",
+    "Hold ": "Утримуйте ",
+    " to exit": " для виходу",
+    "Assign all buttons": "Призначте всі кнопки",
+    " ３ s to undo": " ３ с для відміни",
+    "Food or card： ": "Їжа чи картка： ",
+    "， or ": "， чи ",
     "Shield Rod and a shield． And more．": "Жезл або меч Маблунга і щит． Є ще．",
     "Some weapons have a special move．": "Деяка зброя має особливий прийом．",
     "Basic map of Dracula’s castle": "Базова карта замку Дракули",
