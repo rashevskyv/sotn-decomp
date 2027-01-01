@@ -5,6 +5,10 @@
 #include <stage.h>
 
 #define STAGE_IS_RNO4
+// The PSX build keeps the original asm of these functions; the port builds C.
+#ifdef PLATFORM_PSYZ
+#define RNO4_C
+#endif
 
 enum Palettes {
     PAL_NONE,

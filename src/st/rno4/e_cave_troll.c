@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "rno4.h"
 
+// two calls pass a third argument the function does not take (PS1 decomp);
+// RSTAGE15 includes this file and defines the same macro
+#if defined(PLATFORM_PSYZ) && !defined(AnimateEntity)
+#define AnimateEntity(frames, entity, ...) AnimateEntity(frames, entity)
+#endif
+
 extern Primitive* FindFirstUnkPrim(Primitive*);
 
 extern EInit D_us_80180B6C;

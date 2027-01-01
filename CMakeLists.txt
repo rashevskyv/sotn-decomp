@@ -2218,19 +2218,54 @@ set(SOURCE_FILES_STAGE_RCEN
     src/st/rcen/e_shaft_meridian_rings.c
 )
 
+sotn_pcdata(RNO4_PCDATA src/st/rno4/d_pc_data.c)
 set(SOURCE_FILES_STAGE_RNO4
     src/pc/stages/stage_rno4.c
-    src/st/rno4/create_entity.c
+    src/st/rno4/header.c
+    src/st/rno4/sprite_banks.c
+    src/st/rno4/palette_def.c
     src/st/rno4/layers.c
-    src/st/rno4/e_red_door.c
-    src/st/rno4/e_red_door_tiles.c
-    src/st/rno4/e_room_fg.c
-    src/st/rno4/st_common.c
-    src/st/rno4/st_update.c
-    src/st/rno4/e_misc.c
+    src/st/rno4/graphics_banks.c
+    src/st/rno4/gen/e_laydef.c
+    src/st/rno4/gen/e_layout.c
     src/st/rno4/gen/rooms.c
+    src/st/rno4/gen/sprites.c
+    src/st/rno4/e_init.c
+    src/st/rno4/e_room_bg.c
+    src/st/rno4/e_red_door_tiles.c
+    src/st/rno4/e_lock_camera.c
+    src/st/rno4/e_breakable.c
+    src/st/rno4/first_c_file.c
+    src/st/rno4/e_ferryman.c
+    src/st/rno4/unk_48C84.c
+    src/st/rno4/d_water_data.c
+    src/st/rno4/d_prize_drops.c
+    src/st/rno4/e_misc.c
+    src/st/rno4/e_secrets.c
+    src/st/rno4/e_killer_fish.c
+    src/st/rno4/st_update.c
+    src/st/rno4/collision.c
+    src/st/rno4/create_entity.c
+    src/st/rno4/e_red_door.c
+    src/st/rno4/st_common.c
+    src/st/rno4/e_collect.c
+    src/st/rno4/e_stage_name.c
+    src/st/rno4/e_particles.c
+    src/st/rno4/e_room_fg.c
+    src/st/rno4/popup.c
+    src/st/rno4/water_effects.c
+    src/st/rno4/e_dark_octopus.c
+    src/st/rno4/e_cave_troll.c
+    src/st/rno4/e_blue_venus_weed.c
+    src/st/rno4/e_bomb_knight.c
+    src/st/rno4/e_jack_o_bones.c
+    src/st/rno4/e_nova_skeleton.c
+    src/st/rno4/e_imp.c
+    src/st/rno4/e_balloon_pod.c
+    src/st/rno4/prim_helpers.c
     src/st/rno4/stage_data.c
     src/st/rno4/tilemaps.c
+    ${RNO4_PCDATA}
 )
 
 set(SOURCE_FILES_STAGE_RTOP
