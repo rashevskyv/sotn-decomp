@@ -30,7 +30,7 @@ enum {
     P_BESTIARY_MEAT,
     P_BESTIARY_POTION,
     P_BESTIARY_SUBWEAPON,
-    P_BESTIARY_TOTAL,
+    P_BESTIARY_SHOP, // the librarian's row while it is for sale, with the price
 };
 
 // the Start menu has its row, the bottom screen its Monsters page
