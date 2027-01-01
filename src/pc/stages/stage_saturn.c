@@ -10,7 +10,6 @@
 #include "pc.h"
 #include "../room_light.h"
 #include "../saturn_music.h"
-#include "saturn_dedither.h"
 #endif
 #include "overlay.h"
 #include "../spawn_point.h"
@@ -23,6 +22,15 @@
 
 #if defined(SATURN_STAGE_GDN) && defined(SATURN_STAGE_ROOM_TEST)
 #undef SATURN_STAGE_GDN
+#endif
+
+// stage15 and rstage15: the Underground Garden ground has dither painted in
+// its art (saturn_dedither.h)
+#if defined(SATURN_STAGE_GDN) && !defined(SATURN_STAGE_WARP) &&               \
+    !defined(SATURN_STAGE_PRISON) && !defined(SATURN_STAGE_RPRISON)
+#define SATURN_STAGE_DEDITHER
+#define SATURN_STAGE_GROUND_ROOM 0
+#include "saturn_dedither.h"
 #endif
 
 // DRA writes the weapons' banks 16-19 and the familiar's 20 into this table
@@ -365,9 +373,12 @@ typedef struct {
 static SaturnStageNativeLayer s_NativeLayers[SATURN_STAGE_NATIVE_LAYERS];
 static s32 s_NativeRoom = -1;
 static bool s_NativeReady;
-#ifndef SATURN_STAGE_ROOM_TEST
-extern int g_Dithering;     // sotn.ini, ini_keys.c
+#ifdef SATURN_STAGE_DEDITHER
+extern int g_Dithering;       // sotn.ini, ini_keys.c
 static int s_NativeDithering; // the setting the room's cells were loaded with
+// the ground room's filtered cells, so only the first entry pays the filter
+static u8 s_Dedithered[SATURN_STAGE_MAX_LAYER_PAGES * SATURN_STAGE_PAGE_BYTES];
+static s32 s_DeditheredSize;
 #endif
 static bool s_GameOverDisk;
 
@@ -481,7 +492,7 @@ static bool SaturnStageLoadNativeRoom(s32 room) {
 
     s_NativeReady = false;
     s_NativeRoom = room;
-#ifndef SATURN_STAGE_ROOM_TEST
+#ifdef SATURN_STAGE_DEDITHER
     s_NativeDithering = g_Dithering;
 #endif
     for (layer = 0; layer < SATURN_STAGE_NATIVE_LAYERS; layer++) {
@@ -490,26 +501,34 @@ static bool SaturnStageLoadNativeRoom(s32 room) {
         }
     }
 
-#ifndef SATURN_STAGE_ROOM_TEST
-    // Dithering off: smooth the dots painted into the art. Here, not per
-    // layer: shared cells need all the maps and palettes
-    if (!g_Dithering) {
-        DeditherLayer dedither[SATURN_STAGE_NATIVE_LAYERS];
-        for (layer = 0; layer < SATURN_STAGE_NATIVE_LAYERS; layer++) {
-            native = &s_NativeLayers[layer];
-            dedither[layer] = (DeditherLayer){
-                .map = &native->map[2],
-                .width = native->width,
-                .height = native->height,
-                .palettes = native->palettes,
-                .paletteCount = native->paletteCount,
-                .chars = (u8*)(native->flags & SATURN_STAGE_MAP_SHARED
-                                   ? s_NativeLayers[0].chars
-                                   : native->chars),
-                .pages = native->pageCount,
-            };
+#ifdef SATURN_STAGE_DEDITHER
+    // Dithering off: smooth the dots painted into the ground (layer 0). Here,
+    // not per layer: it must know the cells the other layers share
+    if (!g_Dithering && room == SATURN_STAGE_GROUND_ROOM) {
+        u8* chars = (u8*)s_NativeLayers[0].chars;
+        s32 size = s_NativeLayers[0].pageCount * SATURN_STAGE_PAGE_BYTES;
+        if (size == s_DeditheredSize) {
+            memcpy(chars, s_Dedithered, size);
+        } else {
+            DeditherLayer dedither[SATURN_STAGE_NATIVE_LAYERS];
+            for (layer = 0; layer < SATURN_STAGE_NATIVE_LAYERS; layer++) {
+                native = &s_NativeLayers[layer];
+                dedither[layer] = (DeditherLayer){
+                    .map = &native->map[2],
+                    .width = native->width,
+                    .height = native->height,
+                    .palettes = native->palettes,
+                    .paletteCount = native->paletteCount,
+                    .chars = native->flags & SATURN_STAGE_MAP_SHARED
+                                 ? chars
+                                 : (u8*)native->chars,
+                    .pages = native->pageCount,
+                };
+            }
+            SaturnDedither(dedither, SATURN_STAGE_NATIVE_LAYERS);
+            memcpy(s_Dedithered, chars, size);
+            s_DeditheredSize = size;
         }
-        SaturnDedither(dedither, SATURN_STAGE_NATIVE_LAYERS);
     }
 #endif
 
@@ -782,9 +801,11 @@ static bool SaturnStageRenderNativeLayers(void) {
     if (room < 0) {
         return false;
     }
-    // the setting acts at once: load the room's cells again
-#ifndef SATURN_STAGE_ROOM_TEST
-    if (s_NativeDithering != g_Dithering) {
+#ifdef SATURN_STAGE_DEDITHER
+    // the setting acts at once: load the ground room's cells again. Only while
+    // the room shows, so a menu that took its VRAM pages is closed
+    if (s_NativeDithering != g_Dithering && room == SATURN_STAGE_GROUND_ROOM &&
+        (g_Tilemap.flags & LAYER_SHOW) && !g_Tilemap.hideTimer) {
         s_NativeRoom = -1;
     }
 #endif
