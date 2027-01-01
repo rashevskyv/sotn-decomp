@@ -33,6 +33,16 @@ it creates the folder. Without the data it shows where the files belong. Saves,
 `sotn.ini` and `sotn.log` are in the same folder. Uninstalling the app deletes
 all of it.
 
+A build with your own disc files also writes `build/android/data`. Copy it over
+the `data` folder on the device, after the Data Maker files:
+
+```sh
+adb push build/android/data /sdcard/Android/data/org.sotnnative.sotn/files/
+```
+
+Your `data` folder can lack some of these files, for example the Saturn
+Richter's. Without them that content has no files.
+
 ## Controls
 
 A gamepad works as on the PC. With no gamepad, touch buttons are on the screen:
