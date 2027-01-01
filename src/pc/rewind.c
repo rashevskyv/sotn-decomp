@@ -586,7 +586,9 @@ static int StartHeld(void) {
         held = 0;
         return 0;
     }
-    return ++held > (SimpleSpells_UsesR3() &&
+    // s_release: a rewind just ended and the game gets no buttons until the
+    // keys are up, so the next press cannot be a cast
+    return ++held > (SimpleSpells_UsesR3() && !s_release &&
                              (PortMenu_GamepadButtons() & COMBO_PAD) == COMBO_PAD
                          ? HOLD_R3
                          : 0);
