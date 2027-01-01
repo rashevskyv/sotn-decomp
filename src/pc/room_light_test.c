@@ -373,6 +373,16 @@ static int Fires(void) {
         Fire_Step(f, s, 0);
     }
     CHECK(f[0].k == 0 && f[1].k == 0);
+    // sparks go out: the fire has the fade of its brightest source
+    s[0] = (FireSource){50, 50, 12, 5, .75f};
+    Fire_Step(f, s, 1);
+    CHECK(f[0].hue == 5 && f[0].faded == .75f);
+    s[1] = (FireSource){52, 50, 12, 5, .5f};
+    Fire_Step(f, s, 2);
+    CHECK(f[0].faded == .5f);
+    for (int i = 0; i < 8; i++) {
+        Fire_Step(f, s, 0);
+    }
     // forty far sources: the four biggest of the first 16, in one frame
     for (int i = 0; i < 40; i++) {
         s[i] = (FireSource){i * 100.f, 0, 4.f + i % 16, 0};

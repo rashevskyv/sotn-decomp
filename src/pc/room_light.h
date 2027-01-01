@@ -132,12 +132,14 @@ static inline void Light_Flame(
 typedef struct {
     float x, y, size;
     int hue;
+    float faded; // 0: full light, 1: none (sparks that go out)
 } FireSource;
 
 // a fire that the picture shows; k 0..1 comes and goes, 0: free
 typedef struct {
     float x, y, size, k;
     int hue;
+    float faded; // of the brightest of its sources
 } Fire;
 
 // a big fire is as strong as the brightest candle and a half
@@ -151,7 +153,7 @@ static inline void Fire_Step(
     Fire fire[FIRE_MAX], const FireSource* src, int n) {
     enum { GROUPS = 16 }; // ponytail: more groups than this give no light
     struct {
-        float x, y, area;
+        float x, y, area, faded;
         int hue;
         bool used;
     } g[GROUPS];
@@ -172,10 +174,12 @@ static inline void Fire_Step(
         if (k == groups) {
             groups++;
             g[k].x = g[k].y = g[k].area = 0;
+            g[k].faded = 1;
             g[k].hue = src[i].hue;
             g[k].used = false;
         }
         g[k].area += area;
+        g[k].faded = fminf(g[k].faded, src[i].faded);
         g[k].x += (src[i].x - g[k].x) * area / g[k].area;
         g[k].y += (src[i].y - g[k].y) * area / g[k].area;
     }
@@ -201,6 +205,7 @@ static inline void Fire_Step(
         f->y += (g[at].y - f->y) * .5f;
         f->size += (fminf(sqrtf(g[at].area), 48) - f->size) * .25f;
         f->k = fminf(f->k + .25f, 1);
+        f->faded = g[at].faded;
     }
     // the biggest new ones take the free places
     for (int i = 0; i < FIRE_MAX; i++) {
@@ -214,7 +219,7 @@ static inline void Fire_Step(
         if (at >= 0) {
             g[at].used = true;
             fire[i] = (Fire){g[at].x, g[at].y, fminf(sqrtf(g[at].area), 48),
-                             .25f, g[at].hue};
+                             .25f, g[at].hue, g[at].faded};
         }
     }
 }
