@@ -549,6 +549,8 @@ set(SOURCE_FILES_PC
     src/pc/wide_decide.c
     src/pc/room_fog.c
     src/pc/room_light.c
+    src/pc/armour_glint.c
+    src/pc/armour_draw.c
     src/pc/save_light.c
     src/pc/light_page.c
     src/pc/glass_light.c

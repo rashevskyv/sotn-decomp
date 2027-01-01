@@ -81,12 +81,8 @@ typedef struct {
     u_long code[1]; // LIGHT_GP0 | buf << 2 | part
 } LightPrim;
 
-enum { ARM_MAX = 4 }; // uArm of P5
-
 typedef struct {
     int n, id;
-    int arms;
-    float arm[ARM_MAX][4]; // room px: centre, radii
     int gem; // the light of the save crystal, -1: none
     float strength, shine, relief, faint;
     int l, t; // the room's corner in draw coordinates
@@ -141,7 +137,7 @@ static struct {
     GLint strength, faint, gem, soft;
 } s_Lit[2]; // P4 and P5
 static struct {
-    GLint keepOk, res, inv, dark, hero, shine, relief, rays, slant, arms, arm;
+    GLint keepOk, res, inv, dark, hero, shine, relief, rays, slant;
 } s_5;
 
 static void Bind(int unit, GLuint tex) {
@@ -238,8 +234,6 @@ static bool Setup(void) {
     s_5.relief = At(P5, "uRelief");
     s_5.rays = At(P5, "uRays");
     s_5.slant = At(P5, "uSlant");
-    s_5.arms = At(P5, "uArms");
-    s_5.arm = At(P5, "uArm");
 
     for (int i = 0; i < GRIDS; i++) {
         const bool mips = i <= TEX_LOC;
@@ -563,8 +557,6 @@ static void DrawApply(const PsyzCanvasPass* pass, void* user) {
     glUniform1f(s_5.relief, f->relief);
     glUniform1i(s_5.rays, !rays ? 0 : lit.sky ? 2 : 1);
     glUniform2fv(s_5.slant, 1, lit.slant);
-    glUniform1i(s_5.arms, f->arms);
-    glUniform4fv(s_5.arm, f->arms, f->arm[0]);
     glUniform4f(
         s_5.hero, (float)(pass->x + f->hero.x), (float)(pass->y + f->hero.y),
         (float)(f->hero.left ? -f->hero.w : f->hero.w), (float)f->hero.h);
@@ -1131,66 +1123,6 @@ static void FillFires(Frame* f) {
     }
 }
 
-// Enemies in armour: they shine. A soft ellipse round each one says where P5
-// gives a figure a normal. rx, ry: its radii
-static const struct {
-    u8 stage, id, rx, ry;
-} s_Armour[] = {
-    // Armor Lord, Plate Lord, Guardian
-    {STAGE_ARE, 0x36, 46, 50}, {STAGE_NO1, 0x4A, 46, 50},
-    {STAGE_NO0, 0x31, 48, 52}, {STAGE_ARE, 0x45, 48, 52},
-    {STAGE_RNO0, 0x21, 52, 56}, {0x6C, 0x30, 52, 56},
-    // the Axe Knights
-    {STAGE_NO0, 0x47, 30, 40}, {STAGE_NZ0, 0x29, 30, 40},
-    {STAGE_ARE, 0x32, 30, 40}, {STAGE_NO1, 0x20, 30, 40},
-    {STAGE_TOP, 0x28, 30, 40},
-    // Sword Lord
-    {STAGE_NO1, 0x48, 44, 50}, {STAGE_NZ1, 0x3F, 44, 50},
-    // Discus Lord
-    {STAGE_CAT, 0x2E, 44, 50},
-    // Valhalla Knight, Owl Knight
-    {STAGE_ARE, 0x2F, 32, 42}, {STAGE_NO2, 0x34, 32, 42},
-    {STAGE_RNZ1, 0x3E, 32, 42}, {STAGE_ARE, 0x2B, 32, 42},
-    {STAGE_NO2, 0x29, 32, 42}, {STAGE_NP3, 0x44, 32, 42},
-    {STAGE_BO0, 0x40, 32, 42},
-    // Cloaked Knight, Bomb Knight
-    {STAGE_NZ1, 0x3B, 30, 40}, {STAGE_RNZ1, 0x36, 30, 40},
-    {0x6C, 0x1C, 30, 40}, {STAGE_RNZ1, 0x41, 30, 40},
-    {STAGE_RNO4, 0x48, 30, 40},
-    // Flea Armor
-    {STAGE_ARE, 0x40, 22, 24}, {STAGE_LIB, 0x4A, 22, 24},
-    {STAGE_NZ1, 0x49, 22, 24},
-    // Spear, Flail, Corner and Winged Guards
-    {STAGE_NO1, 0x4F, 32, 40}, {STAGE_NO4, 0x4A, 32, 40},
-    {0x4D, 0x1B, 32, 40}, {STAGE_NZ1, 0x46, 32, 40},
-    {STAGE_DAI, 0x27, 30, 36}, {STAGE_DAI, 0x35, 34, 40},
-};
-
-static void FillArmour(Frame* f) {
-    f->arms = 0;
-    for (int i = STAGE_ENTITY_START;
-         i < TOTAL_ENTITY_COUNT && f->arms < ARM_MAX; i++) {
-        const Entity* e = &g_Entities[i];
-
-        if (!e->entityId || !e->step || abs(e->posX.i.hi - 128) > 200 ||
-            abs(e->posY.i.hi - 128) > 180) {
-            continue;
-        }
-        for (int k = 0; k < LEN(s_Armour); k++) {
-            if (s_Armour[k].id == e->entityId &&
-                s_Armour[k].stage == g_StageId) {
-                float* a = f->arm[f->arms++];
-
-                a[0] = g_Tilemap.scrollX.i.hi + e->posX.i.hi;
-                a[1] = g_Tilemap.scrollY.i.hi + e->posY.i.hi;
-                a[2] = s_Armour[k].rx;
-                a[3] = s_Armour[k].ry;
-                break;
-            }
-        }
-    }
-}
-
 // this frame's numbers for the GPU
 static void Fill(Frame* f) {
     // the flames move at 15 Hz, as on the PS1
@@ -1336,7 +1268,6 @@ static bool Add(void* ot) {
     Frame* f = &s_Frame[buf];
     Fill(f);
     FillFires(f);
-    FillArmour(f);
     GlassLight_Fill(buf, s_Tune);
     memcpy(s_Near.light, f->light, sizeof(s_Near.light));
     memcpy(s_Near.col, f->col, sizeof(s_Near.col));
