@@ -44,7 +44,12 @@ static AnimateEntityFrame anim_maria_step[] = {
     {4, 28}, {4, 29}, {4, 30}, {4, 31}, POSE_END};
 static AnimateEntityFrame anim_maria_run[] = {
     {2, 32}, {4, 33}, {4, 34}, {4, 35}, {4, 36},
-    {4, 37}, {4, 38}, {4, 39}, {2, 32}};
+    {4, 37}, {4, 38}, {4, 39}, {2, 32},
+#ifdef PLATFORM_PSYZ
+    // the PS1 array has no terminator: do not read past it
+    POSE_LOOP(0),
+#endif
+};
 static AnimateEntityFrame anim_maria_jump[] = {
     {8, 40}, {8, 41}, {96, 42}, POSE_END};
 static AnimateEntityFrame unused_anim[] = {1, 12, POSE_END};
