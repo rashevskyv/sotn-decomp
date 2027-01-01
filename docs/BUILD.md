@@ -148,7 +148,7 @@ cd sotn-native
 - Saturn: `disks/sotn.saturn.bin` and `disks/sotn.saturn.cue`. If you already have
   the extracted files, copy them to `disks/saturn/`. The build reads `TITLE.*`,
   `0.BIN`, `GAME.PRG`, `LOAD.MAP`, `RLOAD.MAP`, `SUB_DISP.MAP`, `STAGE_*`, `RSTAGE*`, `WARP.*`,
-  `MARIA.*`, `MAR_W.CHR`, `WEAPON0.*`, `ALUCARD.PRG`, `ALC_W.CHR`,
+  `MARIA.*`, `MAR_W.CHR`, `WEAPON0.*`, `ALUCARD.PRG`, `ALC_W.CHR`, `RICHTER2.*`, `RIC_W2.CHR`,
   `SD/*.PCM` and `SD/*.CRT` from there.
   Skip a platform's image extraction command when you copied its extracted folder.
 

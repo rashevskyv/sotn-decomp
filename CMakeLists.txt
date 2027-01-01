@@ -248,7 +248,8 @@ if(NINTENDO_SWITCH)
     endforeach()
 endif()
 # Saturn data comes from a local disc, when present.
-set(SATURN_RUNTIME_FILES WEAPON0.PRG WEAPON0.CHR ALUCARD.PRG ALC_W.CHR)
+set(SATURN_RUNTIME_FILES WEAPON0.PRG WEAPON0.CHR ALUCARD.PRG ALC_W.CHR
+    RICHTER2.PRG RICHTER2.CHR RIC_W2.CHR)
 if(USE_SATURN_MARIA)
     list(APPEND SATURN_RUNTIME_FILES MARIA.PRG MARIA.CHR MAR_W.CHR)
 endif()
@@ -566,6 +567,7 @@ set(SOURCE_FILES_PC
     src/pc/lang.c
     src/pc/cheats.c
     src/pc/cheat_save.c
+    src/pc/ric_saturn.c
     src/pc/game_over_menu.c
     src/pc/saturn_items.c
     src/pc/apron.c

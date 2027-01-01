@@ -45,6 +45,7 @@ for file in "$SOTN_ICON" "$SOTN_NRO_ICON" "$SOTN_LANG_MEDIA/ps1vram_uk.bin" \
     "$PSYZ_SDL_DIR/CMakeLists.txt" tools/psyz/psyz/CMakeLists.txt \
     "$psp"/{maria.bin,cen.bin,dra.bin} \
     disks/us/ST/NP3/F_NP3.BIN disks/saturn/{STAGE_01.PRG,MARIA.PRG,MARIA.CHR,GAME.PRG,TITLE.PRG,TITLE.CHR,TITLE.MAP} \
+    disks/saturn/{RICHTER2.PRG,RICHTER2.CHR,RIC_W2.CHR} \
     "$SOTN_CHARSEL_ART"/{alucard.webp,richter.webp,maria_psp.png,maria_psx.png} \
     "$portlibs"/lib/{libavcodec.a,libdav1d.a} \
     "$portlibs"/licenses/{switch-zlib,switch-bzip2}/LICENSE \

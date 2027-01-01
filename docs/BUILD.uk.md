@@ -148,7 +148,7 @@ cd sotn-native
 - Saturn: `disks/sotn.saturn.bin` і `disks/sotn.saturn.cue`. Якщо розпаковані файли
   вже є, скопіюйте їх у `disks/saturn/`. Збірка читає звідти `TITLE.*`,
   `0.BIN`, `GAME.PRG`, `LOAD.MAP`, `RLOAD.MAP`, `SUB_DISP.MAP`, `STAGE_*`, `RSTAGE*`, `WARP.*`,
-  `MARIA.*`, `MAR_W.CHR`, `WEAPON0.*`, `ALUCARD.PRG`, `ALC_W.CHR`,
+  `MARIA.*`, `MAR_W.CHR`, `WEAPON0.*`, `ALUCARD.PRG`, `ALC_W.CHR`, `RICHTER2.*`, `RIC_W2.CHR`,
   `SD/*.PCM` і `SD/*.CRT`.
   Пропустіть команду розпакування образу платформи, якщо скопіювали її розпаковану теку.
 

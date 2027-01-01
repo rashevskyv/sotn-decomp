@@ -14,7 +14,7 @@
 
 - **Платформи:** Windows і Linux (x86-64, OpenGL 3.3), Nintendo Switch 1 (`libnx`) і Nintendo Switch 2 (`libounce`). Кожна має власний архів релізу. Не змішуйте дві програми для Switch.
 - **Екран і керування:** широкий вигляд (автоматичний або вибраний формат) із цілим масштабом, меню порту з папками, значки кнопок, HD-вібрація, стереопанорама за шириною екрана, **Музична зала** на 45 треків із титульного меню у стилі Saturn (**Почати гру**, **Тест звуку**, **Налаштування**).
-- **Вміст Saturn** (потрібен ваш диск Saturn): екран вибору персонажа Saturn, музика й звуки Saturn, Підземний сад, Проклята в'язниця, їхні обернені версії та шоста кімната телепорту. Експериментально: ворогів і босів перенесено вручну, вони можуть відрізнятися від гри на Saturn.
+- **Вміст Saturn** (потрібен ваш диск Saturn): екран вибору персонажа Saturn, музика й звуки Saturn, костюм Ріхтера з Saturn, Підземний сад, Проклята в'язниця, їхні обернені версії та шоста кімната телепорту. Експериментально: ворогів і босів перенесено вручну, вони можуть відрізнятися від гри на Saturn.
 - **Марія як гравець** (версії PSP і Saturn, кожна зі своїми прийомами) та **бій із босом Марією PSP** за Алукарда в центрі замку. Експериментально.
 - **Додатково:** кутова мінікарта, сортування спорядження, закляття Saturn «Захист лісу», набори балансу (**Port**, **PS1**, **Saturn**, **Custom**), імена фамільярів із PSP, повна карта з масштабом (1x–3x) і прокручуванням, мальовані вигляди карти замку, меню **Game Over** із повтором, музика області, що триває в кімнатах збереження та на паузі, власний макет меню (`menu.json`) з [веб-редактором](docs/MENU_JSON.md).
 - **Власна музика:** замініть будь-який трек файлом. Виберіть **Музика** → **Покращена** ([docs/MUSIC.uk.md](docs/MUSIC.uk.md)). Замінна музика на консолях ще не підтверджена.
@@ -133,7 +133,7 @@ git clone --recurse-submodules -b switch https://github.com/rashevskyv/sotn-deco
 - [psyz](https://github.com/Xeeynamo/psyz) від Xeeynamo (MIT), з SDL (libsdl.org) і cimgui.
 - Шейдери екрана з [libretro glsl-shaders](https://github.com/libretro/glsl-shaders) (`tools/psyz/psyz/src/platform/screen_shaders.h`): scanlines-sine-abs від RiskyJumps і lcd3x від Gigaherz (public domain), zfast_crt від Greg Hogan і crt-geom від cgwg, Themaister та DOLLS (GPL-2.0-or-later), crt-easymode від EasyMode (GPL).
 - sotn-vita від artesanalintelligence: шаблони даних для ПК (`tools/pcdata`), підключення босів і схема статичних модулів psyz.
-- [sotn-ultimate](https://github.com/renanbianchi/sotn-ultimate) (AGPL-3.0): етапи Saturn, екран вибору персонажа, правила балансу Saturn (`src/pc/saturn_balance.c`), завантажувач зброї (`src/saturn_assets/`) і виправлення роздрібних помилок C182 перенесено з його перекладу коду Saturn.
+- [sotn-ultimate](https://github.com/renanbianchi/sotn-ultimate) (AGPL-3.0): етапи Saturn, екран вибору персонажа, правила балансу Saturn (`src/pc/saturn_balance.c`), завантажувач зброї (`src/saturn_assets/`) виправлення роздрібних помилок C182 і костюм Ріхтера з Saturn (`src/pc/ric_saturn.c`) перенесено з його перекладу коду Saturn.
 - devkitPro і його форк SDL для Switch.
 - [saturn-sound-player](https://github.com/sozud/saturn-sound-player) (MIT) з [Ymir](https://github.com/StrikerX3/Ymir) (GPL-3.0, `tools/saturn/sound-player`): офлайн-рендерер секвенсованих звукових ефектів Saturn (`saturn-sfx`).
 - [jsmn](https://github.com/zserge/jsmn) від Serge Zaitsev (MIT, `src/pc/jsmn.h`): JSON-парсер для `menu.json`.
