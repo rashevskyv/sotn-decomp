@@ -16,6 +16,13 @@ void EntityBreakable(Entity* self) {
         self->unk5A = unk5a_arr[breakableType];
         self->palette = palettes[breakableType];
         self->hitboxOffY = hitbox_y_offsets[breakableType];
+#ifdef STAGE_IS_RNO4
+        // the reverse castle's torches hang upside down
+        if (breakableType == 0) {
+            self->drawFlags = ENTITY_ROTATE;
+            self->rotate = 0x800;
+        }
+#endif
     }
 
     AnimateEntity(anims[breakableType], self);
@@ -28,6 +35,14 @@ void EntityBreakable(Entity* self) {
         }
 
         switch (breakableType) {
+#ifdef STAGE_IS_RNO4
+        case 0:
+            self->drawFlags = 0;
+            self->rotate = 0;
+            g_api.PlaySfx(SFX_CANDLE_HIT);
+            break;
+
+#endif
         case 2:
         case 3:
             break;
@@ -41,6 +56,9 @@ void EntityBreakable(Entity* self) {
             g_api.PlaySfx(SFX_GLASS_BREAK_E);
             break;
 
+#ifdef STAGE_IS_RNO4
+        case 8:
+#endif
         case 7:
             g_api.PlaySfx(SFX_GLASS_BREAK_E);
             entity = AllocEntity(&g_Entities[160], &g_Entities[192]);
@@ -52,6 +70,7 @@ void EntityBreakable(Entity* self) {
             DestroyEntity(self);
             return;
 
+#ifndef STAGE_IS_RNO4
         case 8:
             g_api.PlaySfx(SFX_GLASS_BREAK_E);
             entity = AllocEntity(&g_Entities[160], &g_Entities[192]);
@@ -63,6 +82,7 @@ void EntityBreakable(Entity* self) {
             DestroyEntity(self);
             return;
 
+#endif
         default:
             g_api.PlaySfx(SFX_CANDLE_HIT);
             break;
@@ -77,9 +97,15 @@ void EntityBreakableStatueBroken(Entity* self) {
     switch (self->step) {
     case 0:
         InitializeEntity(g_EInitInteractable);
+#ifdef STAGE_IS_RNO4
+        self->animSet = ANIMSET_OVL(9);
+        self->unk5A = 0x5B;
+        self->palette = 0x25D;
+#else
         self->animSet = ANIMSET_OVL(0xB);
         self->unk5A = 0x5B;
         self->palette = PAL_BREAKABLE_STATUE;
+#endif
         self->animCurFrame = 0x15;
         self->zPriority = 0x6A;
         self->step = 0x100;

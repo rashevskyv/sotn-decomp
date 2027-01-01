@@ -5,9 +5,9 @@ It is built from the [sotn-decomp](https://github.com/Xeeynamo/sotn-decomp) deco
 [psyz](https://github.com/Xeeynamo/psyz), a PlayStation SDK for modern systems.
 The port adds content from the Sega Saturn and PSP versions, plus Ukrainian and Spanish translations.
 
-Current release: **v0.8.335**. Українською: [README.uk.md](README.uk.md). The upstream README: [README.upstream.md](README.upstream.md).
+Current release: **v0.8.339**. Українською: [README.uk.md](README.uk.md). The upstream README: [README.upstream.md](README.upstream.md).
 
-**No game data is in this repository or in the release archives.** You need your own, legally obtained discs.
+**This repository and the release archives hold no disc images and no `data/` folder.** The game programs do contain some graphics and tables of the game, because the decompiled code includes them. You need your own, legally obtained discs.
 A tool on your machine makes the game files from them.
 
 ## What works
@@ -64,9 +64,11 @@ Without the optional discs, the game plays without that content.
 | Improvements | **Dialogue skip** | Start skips a scene. |
 | Improvements | **Prologue speed** | Hold the action button to speed up the prologue text. |
 | Improvements | **Skip CD rooms** | No CD loading corridors. |
+| Improvements | **Easy spells: Learned** | The Pocket button and one more button cast a spell. See [Easy spells](#easy-spells). |
 | Display | **HD textures** | HD pictures. Acts at the next start. |
 | Display | **HUD: Improved** | **Classic** is the PS1 HUD, without the Pocket icon. |
 | Display | **Portraits: Auto** | HD portraits. **Original** shows the PS1 ones. |
+| Display | **Dithering** | The PS1 dot pattern on colour gradients. Off removes the dots. |
 | Controls | **Rumble** | Vibration on damage and on near sounds. |
 | Developer > Balance | **Balance preset: Saturn** | Weapon rules of the Saturn version. **PS1** gives the original rules. |
 | Developer > Room sound | **Muffled music, Room reverb** | Soft music in menus and save rooms, echo in save and warp rooms. |
@@ -84,6 +86,7 @@ Without the optional discs, the game plays without that content.
 | Improvements | **Skip prologue** | A new game starts at the castle gate. |
 | Display | **Shader, RetroArch shaders** | Scanlines, LCD, CRT and your own `.glslp` presets. |
 | Language and sound | **Voice set** | Japanese or PSP English voices. Needs a PSP disc. |
+| Cheats | **Change character: Richter (Saturn)** | Richter in his blue Saturn coat. Needs the Saturn disc. You can also press Up or Down on his card on **Player select**. |
 | Cheats > God mode | **Infinite health, MP, hearts, No damage** | One by one or all together. |
 | Cheats > Stats, Level | **999 stats, level 99** | Alucard's stats one by one or all. Level for Alucard and the familiars. |
 | Cheats > Multipliers | **Gold and experience** | x2, x5 or x10. The save goes to a separate `C` file. |
@@ -91,6 +94,33 @@ Without the optional discs, the game plays without that content.
 | Developer > Overlays | **FPS, Button overlay, Music overlay** | Information on the screen. |
 
 **For a look and rules near the original:** turn off **Candle light**, **Side fog** and **HD textures**. Set **Map look** and **HUD** to **Classic**, **Portraits** to **Original** and **Balance preset** to **PS1**.
+
+## Easy spells
+
+Hold the **Pocket** button (the left shoulder button by default) and press one more button. The names are the actions, so your button settings apply.
+
+| Form | Pocket + | Spell | Needs |
+|---|---|---|---|
+| Alucard | bat | Dark Metamorphosis | learned |
+| Alucard | wolf | Hellfire | learned |
+| Alucard | jump | Summon Spirit | learned |
+| Alucard | mist | Tetra Spirit | learned |
+| Alucard | left hand attack | Soul Steal | learned |
+| Alucard | backdash | Sword Brothers | Sword familiar |
+| Bat | right hand attack | Wing Smash | |
+| Wolf | right hand attack | Wolf Charge | Skill of Wolf |
+
+Richter and PSP Maria: hold the backdash trigger and press attack (Blade Dash) or jump (High Jump).
+
+Set **Easy spells** to **Off**, **Learned** (default) or **All** (every spell from the start). MP cost and damage do not change.
+
+## Update from an older release
+
+Replace the game program. Your saves and `sotn.ini` stay. Run the new Data Maker again if one of these is true:
+
+- You use the Sega Saturn disc: it adds Richter's costume and corrects the colours of the Saturn room in the Reverse Caverns. Give the disc again.
+- You play in Spanish: it makes the text of the new menu rows. Give the European PSP disc again.
+- You update from 0.8.265 or older.
 
 ## Data Maker
 

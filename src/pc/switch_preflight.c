@@ -21,6 +21,52 @@ static const devoptab_t* saved_stdout_device;
 static int console_on;
 static char current_stage[PREFLIGHT_STAGE_WIDTH + 1] = "starting";
 
+static PreflightHeap heap_map; // filled once, before main
+
+#ifndef __SWITCH2__ // 0.8.338 with it did not start on a Switch 2
+// Replaces the weak libnx function. Stacks of threads
+// that the program before left alive stay in the loader's heap, and their pages
+// are inaccessible (libnx unmaps a stack only at a join). The game crashed at
+// the first use of such a page, so malloc gets only the largest run without
+// them. This runs before threads and malloc: no allocation, no output.
+void __libnx_initheap(void) {
+    extern char* fake_heap_start;
+    extern char* fake_heap_end;
+    extern size_t __nx_heap_size;
+    void* addr = NULL;
+    size_t size = 0;
+    if (envHasHeapOverride()) {
+        MemoryInfo info;
+        u32 page;
+        u64 at = heap_map.start = (u64)envGetHeapOverrideAddr();
+        heap_map.end = heap_map.start + envGetHeapOverrideSize();
+        while (at < heap_map.end && R_SUCCEEDED(svcQueryMemory(&info, &page, at)) && info.size) {
+            Preflight_HeapRegion(&heap_map, info.addr, info.size, info.perm == Perm_Rw);
+            at = info.addr + info.size;
+        }
+        if (!heap_map.best_size)
+            diagAbortWithResult(MAKERESULT(Module_Libnx, LibnxError_HeapAllocFailed));
+        addr = (void*)heap_map.best;
+        size = heap_map.best_size;
+    } else { // as libnx does it
+        size = __nx_heap_size;
+        if (!size) {
+            u64 available = 0, used = 0;
+            svcGetInfo(&available, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
+            svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
+            if (available > used + 0x200000)
+                size = (available - used - 0x200000) & ~0x1FFFFF;
+            if (!size) size = 0x2000000 * 16;
+        }
+        if (R_FAILED(svcSetHeapSize(&addr, size)))
+            diagAbortWithResult(MAKERESULT(Module_Libnx, LibnxError_HeapAllocFailed));
+        heap_map.start = heap_map.best = (u64)addr;
+        heap_map.best_size = size;
+    }
+    fake_heap_start = (char*)addr;
+    fake_heap_end = (char*)addr + size;
+}
+#endif
 static void screen(const char* text) {
     const devoptab_t* dev;
     if (!console_on) return; // nothing to say: no console, no flash
@@ -104,23 +150,15 @@ static int wait_for_exit(int timed) {
     }
     return 0;
 }
-// Heap pages that no program can use: stacks of threads that still live, also
-// those of the program that ran before (libnx unmaps a stack only at a join).
-// The game crashes at the first use of such a page.
-static u64 blocked_heap(unsigned* blocks) {
-    u64 at = (u64)envGetHeapOverrideAddr(), bytes = 0;
-    const u64 end = at + envGetHeapOverrideSize();
-    MemoryInfo info;
-    u32 page;
-    *blocks = 0;
-    while (at < end && R_SUCCEEDED(svcQueryMemory(&info, &page, at)) && info.size) {
-        if (info.perm != Perm_Rw) {
-            bytes += info.addr + info.size - at;
-            ++*blocks;
-        }
-        at = info.addr + info.size;
-    }
-    return bytes;
+static void print_heap(FILE* f, const char* prefix) {
+    unsigned i;
+    fprintf(f, "%sheap_usable=%lluKB at=+0x%llx\n", prefix,
+            (unsigned long long)(heap_map.best_size >> 10),
+            (unsigned long long)(heap_map.best - heap_map.start));
+    for (i = 0; i < heap_map.blocks && i < PREFLIGHT_HEAP_BLOCKS; i++)
+        fprintf(f, "%sheap_blocked at=+0x%llx size=%lluKB\n", prefix,
+                (unsigned long long)(heap_map.range[i].addr - heap_map.start),
+                (unsigned long long)(heap_map.range[i].size >> 10));
 }
 int Switch_Preflight(const char* base, int language, int romfs_ok, int logs_ok,
                      const char* version, int checker) {
@@ -140,8 +178,6 @@ int Switch_Preflight(const char* base, int language, int romfs_ok, int logs_ok,
     language = safe_language(language);
     if (!early_started) Switch_PreflightEarly(base, version, checker);
     snprintf(path, sizeof(path), "%s/sotn-diag.txt", base);
-    unsigned blocks;
-    const u64 blocked = blocked_heap(&blocks); // the console takes memory too
     if (checker) { begin_console(); screen(pf_text_checking[language]); screen("\n"); }
     svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
     svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
@@ -167,9 +203,11 @@ int Switch_Preflight(const char* base, int language, int romfs_ok, int logs_ok,
              model_ok ? (int)model : -1, language == 1 ? "uk" : language == 2 ? "es" : "en", checker ? "not_checked" : logs_ok ? "ok" : "fail");
     if (logs_ok && !checker) { fputs(line, stderr); fflush(stderr); fsync(fileno(stderr)); }
     screen(line);
-    snprintf(line, sizeof(line), "[preflight] heap blocked=%lluKB in %u parts\n", (unsigned long long)(blocked >> 10), blocks);
-    if (logs_ok && !checker) fputs(line, stderr);
-    screen(line);
+    if (heap_map.best_size) { // 0: this console keeps the library's heap setup
+        snprintf(line, sizeof(line), "[preflight] heap blocked=%lluKB in %u parts\n", (unsigned long long)(heap_map.blocked >> 10), heap_map.blocks);
+        if (logs_ok && !checker) { fputs(line, stderr); print_heap(stderr, "[preflight] "); fflush(stderr); fsync(fileno(stderr)); }
+        screen(line);
+    }
     snprintf(details, sizeof(details), "console=%s\nmodel=%d\nfirmware=%s\nfirmware_display=%.24s\natmosphere=%s\nlog=%s\napplet=%d\nmem_total=%llu\nmem_used=%llu\nheap=%llu\nheap_free=%llu\nsd_free=%llu\n",
              console_name, model_ok ? (int)model : -1, firmware_text,
              firmware_ok ? firmware.display_version : "unknown", atmosphere,
@@ -181,6 +219,7 @@ int Switch_Preflight(const char* base, int language, int romfs_ok, int logs_ok,
         if (!f) report_ready = 0;
         else {
             if (fputs(details, f) == EOF) report_ready = 0;
+            print_heap(f, "");
             if (fclose(f)) report_ready = 0;
         }
     }
