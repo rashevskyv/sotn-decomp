@@ -178,6 +178,37 @@ int main(void) {
         assert(s_swings == wolf[i].back && !s_items);
     }
 
+    // the short combos that the menus show are the ones that cast
+    static const u16 bit[] = {PAD_SQUARE, PAD_CIRCLE, PAD_CROSS, PAD_TRIANGLE,
+                              PAD_R2, PAD_L1, PAD_R1, PAD_L2};
+    for (int i = 0; i < 8; i++) { // a permuted config: mark (3i+1)%8 on action i
+        g_Settings.buttonConfig[i] = (i * 3 + 1) % 8;
+    }
+    g_Servant = FAM_ACTIVE_SWORD;
+    for (int i = 0; i < 8; i++) {
+        u8 mark[2];
+        SimpleSpells_Marks(i, mark);
+        assert(mark[0] == g_Settings.buttonConfig[7]);
+        if (i == SPELL_WOLF_CHARGE || i == SPELL_WING_SMASH) {
+            assert(mark[1] == g_Settings.buttonConfig[0]);
+            continue;
+        }
+        int a = 0; // the action that has this mark
+        while (g_Settings.buttonConfig[a] != mark[1]) {
+            a++;
+        }
+        Reset(EASY_SPELLS_ALL);
+        Frame(L), Frame(L | bit[a]);
+        assert(s_casts == 1 && g_Status.spellsLearnt == 1 << i);
+    }
+    u8 mark[2];
+    g_Settings.buttonMask[3] = T;
+    g_Settings.buttonConfig[3] = 3;
+    assert(SimpleSpells_HunterMarks(1, mark) && mark[0] == 3 && mark[1] == 0);
+    assert(SimpleSpells_HunterMarks(2, mark) && mark[1] == 2);
+    g_Settings.buttonMask[3] = PAD_SQUARE;
+    assert(!SimpleSpells_HunterMarks(1, mark));
+
     puts("ok");
     return 0;
 }

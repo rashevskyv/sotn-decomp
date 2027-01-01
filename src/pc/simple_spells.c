@@ -23,6 +23,11 @@ void PerformSwordBrothers(void);
 int g_EasySpells = INI_DEFAULT_easy_spells;
 SimpleSpells g_Simple;
 
+// the second button of each spell, by SpellIds. Wolf Charge and Wing Smash
+// (in the beast forms) take the right hand
+static const u16 second[] = {PAD_R1, PAD_CROSS,  PAD_R2,     PAD_L1,
+                             PAD_SQUARE, PAD_CIRCLE, PAD_SQUARE, PAD_TRIANGLE};
+
 // Takes the buttons of own that go down while mod is held away from the game,
 // until they are let go. Returns every new press of this frame.
 static u16 Filter(bool sim, u16 mod, u16 own, u16* hit) {
@@ -92,18 +97,17 @@ void SimpleSpells_Pad(bool sim) {
 
 void SimpleSpells_Cast(void) {
     static const struct {
-        u16 button;
         u8 spell;
         u8 sold;  // bought in the Library: needs the learned bit
         u8 unk72; // refused while g_Player.unk72 is set
         void (*perform)(void);
     } spells[] = {
-        {PAD_R1, SPELL_DARK_METAMORPHOSIS, 1, 1, PerformDarkMetamorphosis},
-        {PAD_R2, SPELL_HELLFIRE, 1, 1, PerformHellfire},
-        {PAD_CROSS, SPELL_SUMMON_SPIRIT, 1, 0, PerformSummonSpirit},
-        {PAD_L1, SPELL_TETRA_SPIRIT, 1, 0, PerformTetraSpirit},
-        {PAD_CIRCLE, SPELL_SOUL_STEAL, 1, 1, PerformSoulSteal},
-        {PAD_TRIANGLE, SPELL_SWORD_BROTHERS, 0, 0, PerformSwordBrothers},
+        {SPELL_DARK_METAMORPHOSIS, 1, 1, PerformDarkMetamorphosis},
+        {SPELL_HELLFIRE, 1, 1, PerformHellfire},
+        {SPELL_SUMMON_SPIRIT, 1, 0, PerformSummonSpirit},
+        {SPELL_TETRA_SPIRIT, 1, 0, PerformTetraSpirit},
+        {SPELL_SOUL_STEAL, 1, 1, PerformSoulSteal},
+        {SPELL_SWORD_BROTHERS, 0, 0, PerformSwordBrothers},
     };
     u16 hit = g_Simple.cast;
     int i;
@@ -141,7 +145,7 @@ void SimpleSpells_Cast(void) {
         return;
     }
     for (i = 0; i < LEN(spells); i++) {
-        if (!(hit & spells[i].button)) {
+        if (!(hit & second[spells[i].spell])) {
             continue;
         }
         if ((spells[i].unk72 && g_Player.unk72) ||
@@ -192,6 +196,27 @@ int SimpleSpells_Move(bool dashOk, bool jumpOk) {
         return 2;
     }
     return 0;
+}
+
+void SimpleSpells_Marks(SpellIds spell, u8 marks[2]) {
+    // the logical bits in the order of g_Settings.buttonConfig (D_800ACE00)
+    static const u16 order[] = {PAD_SQUARE, PAD_CIRCLE, PAD_CROSS,
+                                PAD_TRIANGLE, PAD_R2, PAD_L1, PAD_R1};
+    int i = 0;
+    while (i < LEN(order) - 1 && order[i] != second[spell]) {
+        i++;
+    }
+    marks[0] = g_Settings.buttonConfig[7]; // the Pocket button
+    marks[1] = g_Settings.buttonConfig[i];
+}
+
+bool SimpleSpells_HunterMarks(int move, u8 marks[2]) {
+    if (g_Settings.buttonMask[3] & (PAD_SQUARE | PAD_CROSS)) {
+        return false; // SimpleSpells_PadHunter
+    }
+    marks[0] = g_Settings.buttonConfig[3];
+    marks[1] = move == 1 ? 0 : 2; // the pad's own square and cross
+    return true;
 }
 
 // What is down after a rewind is no new press and uses no item.

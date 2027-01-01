@@ -1466,6 +1466,18 @@ static s32 MenuDrawButton(MenuContext* ctx, s32 b, s32 x, s32 y) {
 }
 #endif
 
+#ifdef PLATFORM_PSYZ
+// port: button b in the stock letters ("L2" is two cells); returns the width
+static s32 MenuDrawStockButton(MenuContext* ctx, s32 b, s32 x, s32 y) {
+    MenuDrawChar(g_ChButtons[b], x, y, ctx);
+    if (b < 4) {
+        return 8;
+    }
+    MenuDrawChar(g_ChButtons2[b - 4], x + 8, y, ctx);
+    return 16;
+}
+#endif
+
 char g_ChRgb[] = {CH('R'), CH('G'), CH('B')};
 
 void MenuJosephsCloakDraw(MenuContext* ctx) {
@@ -2387,33 +2399,10 @@ static int SpellScroll(void) {
     return top > 0 ? top : 0;
 }
 
-// port: a Shift-JIS spell name in the menu cells. The parse is the one of the
-// shop text: a letter or a space is one byte, any other code two bytes, the
-// stock 0x8168 pair is one mark.
-#define SPELL_NAME_CELLS 24
+// port: a Shift-JIS spell name in the menu cells
 static void MenuDrawSjisName(const char* sjis, s32 x, s32 y, MenuContext* ctx) {
     char cells[SPELL_NAME_CELLS + 2];
-    s32 n = 0;
-    s32 c;
-    s32 ch;
-
-    while ((u8)*sjis >= 8 && n < SPELL_NAME_CELLS) {
-        ch = (u8)*sjis++;
-        if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
-              ch == ' ')) {
-            if (!sjis[0]) {
-                break;
-            }
-            ch = ch << 8 | (u8)*sjis++;
-            if (ch == 0x8168 && sjis[0] && sjis[1]) {
-                sjis += 2;
-            }
-        }
-        c = Lang_SjisCell(ch);
-        cells[n++] = (c > 0 && c < 0xFF) ? c : 0; // no cell: a blank cell
-    }
-    cells[n++] = 0xFF;
-    cells[n] = 0;
+    Lang_SjisName(sjis, cells);
     MenuDrawStr(cells, x, y, ctx);
 }
 
@@ -2513,7 +2502,14 @@ void MenuSpellsDraw(MenuContext* ctx) {
     // port: the combo column starts after the longest name (en Dark
     // Metamorphosis, uk Темна метаморфоза end near x 188); MP moves with it
     s32 startXCoord = STPOS(176, 200);
-#ifndef PLATFORM_PSYZ
+#ifdef PLATFORM_PSYZ
+    // port: with easy spells the short combo takes the place of "MP"; the
+    // column starts right after the longest name (es, 19 cells)
+    bool shortCombo = g_EasySpells != EASY_SPELLS_OFF;
+    if (shortCombo) {
+        startXCoord = 192;
+    }
+#else
     MenuDrawStr(g_MenuStr[98], 104, 40, ctx);
 #endif
 #elif TARGET == TARGET_PSP
@@ -2628,7 +2624,30 @@ void MenuSpellsDraw(MenuContext* ctx) {
             MenuDrawChar(
                 CH('?'), startXCoord + 24 + (charNum * 8), yCoord, ctx);
         }
-        MenuDrawStr(g_MenuStr[13], STPOS(292, MENU_X(320, 310)), yCoord, ctx);
+#ifdef PLATFORM_PSYZ
+        if (shortCombo) { // ends before the MP number
+            u8 mark[2];
+            s32 x;
+            SimpleSpells_Marks(spell, mark);
+            if (LANG_MENU_FONT_ON()) {
+                x = MENU_X(334, 329) - 8 - Buttons_Width(mark[0]) -
+                    Buttons_Width(mark[1]);
+                x += MenuDrawButton(ctx, mark[0], x, yCoord);
+                MenuDrawChar(CH('+'), x - 1, yCoord, ctx);
+                MenuDrawButton(ctx, mark[1], x + 7, yCoord);
+            } else { // en: the stock letters
+                x = MENU_X(326, 321) - (mark[0] < 4 ? 8 : 16) -
+                    (mark[1] < 4 ? 8 : 16);
+                x += MenuDrawStockButton(ctx, mark[0], x, yCoord);
+                MenuDrawChar(CH('+'), x, yCoord, ctx);
+                MenuDrawStockButton(ctx, mark[1], x + 8, yCoord);
+            }
+        } else
+#endif
+        {
+            MenuDrawStr(
+                g_MenuStr[13], STPOS(292, MENU_X(320, 310)), yCoord, ctx);
+        }
         MenuDrawInt(g_SpellDefs[spell].mpUsage, STPOS(316, MENU_X(344, 339)),
                     yCoord, ctx);
     }
