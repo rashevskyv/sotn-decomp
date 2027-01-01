@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The Axe Knight's glints follow the flames (armour_glint.h says how a piece is relit). He is drawn as ever. Over
-// each part of him go only the dots that the relit piece has otherwise: the part's own quad, one dot high, all four
-// corners on one texel of that part with the number wanted. So no VRAM of our own, and a hit flash or a fade colours
-// those dots too. Everything comes from what the game has loaded; nothing of his art is kept in the repository.
+// each part of him go only the dots that the relit piece has otherwise: the part's own quad made into a rectangle of
+// such dots, all four corners on one texel of that part with the number wanted. So no VRAM of our own, and a hit flash
+// or a fade colours those dots too. A relit piece comes from s_Light, a local file of relit pictures; without one,
+// armour_glint.h makes it from what the game has loaded. Nothing of his art is kept in the repository.
 #include <game.h>
 #include <math.h>
 #include <psyz/video.h>
@@ -12,14 +13,22 @@
 #include "armour_glint.h"
 #include "room_light.h"
 
+// s_Light: per piece w, h, row, then 16 pictures of w * h numbers as drawn, turn 0 as painted; then a 0.
+// tools/armourlight/bake.py writes it.
+#ifdef SOTN_ARMOUR_LIGHT
+#include "../../disks/armour_light.inc"
+#else
+static const u8 s_Light[] = {0};
+#endif
+
 #define SIDE ARMOUR_GLINT_SIDE
 enum {
     FRAMES = 56,    // his sprite bank, the same in all five stages; frame 0 is none
     PARTS = 8,      // the most parts of a frame
     PIECES = 64,    // different parts, a mirrored one counted apart: 39
     POOL = 0x20000, // their pictures and two plates each, border included: 80 KB
-    RUNS = 0x8000,  // runs of moved dots kept: 11800 for both palettes of one form
-    PRIMS = 1024,   // runs on screen: 134 per knight at most
+    RUNS = 0x8000,  // runs of changed dots kept
+    PRIMS = 2048,   // runs on screen: 397 per knight at most with s_Light, and three knights meet
     CANVAS = 128,   // a frame lies within 64 dots of his centre
     REACH = 48,     // px past a flame's circle where he still sees it
     STEP = 4,       // frames to go one of the 16 turns
@@ -31,7 +40,7 @@ enum {
 static const struct {
     u8 stage, id;
 } KNIGHTS[] = {{STAGE_NZ0, 0x29}, {STAGE_NO0, 0x47}, {STAGE_ARE, 0x32}, {STAGE_NO1, 0x20}, {STAGE_TOP, 0x28}};
-// The blue knight walks with 1..4 until half of his health is gone. From then on his frames are 23 higher, and he walks
+// The blue knight walks with 1..4 until he has under 8 hit points. From then on his frames are 23 higher, and he walks
 // with 24..27, as the green one always does. The two walks share pieces that other parts cover differently, so each
 // form has its own plates. POSES: both walks, then the other frames of the approved simulation (armour.py calls each
 // frame one higher). They tell which piece has the plume and which of its dots a glint may use.
@@ -50,10 +59,11 @@ typedef struct {
     Part of;
     u32 at;        // s_Pool: numbers, then the plates of each form, all (w + 2) * (h + 2), as on screen
     u16 texel[16]; // a dot of the picture with that number; one exists for every number the relit picture holds
+    const u8* lit; // its 16 pictures in s_Light; NULL: not there
 } Piece;
 
 typedef struct {
-    u8 i, j, len, n; // dots i..i+len-1 of row j get number n
+    u8 i, j, len, rows, n; // dots i..i+len-1 of rows j..j+rows-1 get number n
 } Run;
 
 static struct {
@@ -193,6 +203,25 @@ static void Lay(s16* const* bank, int shift, const u8* poses, int first, int cou
     }
 }
 
+// the pictures of a piece in s_Light: the one whose painted picture is this one's; NULL if none
+static const u8* Lit(const Piece* p) {
+    const int w = p->of.w, h = p->of.h;
+
+    for (const u8* e = s_Light; e[0]; e += 3 + 16 * e[0] * e[1]) {
+        if (e[0] != w || e[1] != h || e[2] != p->of.row) {
+            continue;
+        }
+        int j = 0;
+        while (j < h && !memcmp(e + 3 + j * w, s_Pool + p->at + (j + 1) * (w + 2) + 1, w)) {
+            j++;
+        }
+        if (j == h) {
+            return e + 3;
+        }
+    }
+    return NULL;
+}
+
 // Cuts every piece of his bank into plates and keeps the dots that show
 static void Build(const u16* vram, s16* const* bank, int shift) {
     static u8 src[SIDE * SIDE], plate[SIDE * SIDE];
@@ -226,6 +255,7 @@ static void Build(const u16* vram, s16* const* bank, int shift) {
             p->at = used;
             used += area * 3;
             Read(vram, &p->of, true, s_Pool + p->at);
+            p->lit = Lit(p);
         }
     }
 
@@ -308,26 +338,44 @@ static void Build(const u16* vram, s16* const* bank, int shift) {
 static const Run* Runs(const u16* vram, int q, int turn, u16 clut, int variant, int form, int* n) {
     const Piece* p = &s_Kn.piece[q];
 
+    if (p->lit) {
+        clut = 1, variant = 0, form = 0; // its pictures hold for both palettes and both forms
+    }
     if (s_Kept[q][turn][variant][form].clut != clut) {
         static u8 out[SIDE * SIDE];
         static Run made[SIDE * SIDE];
+        int last[SIDE]; // the last run that began in this column
         const int w = p->of.w + 2, h = p->of.h + 2;
         const u8* idx = s_Pool + p->at;
         int count = 0;
 
-        ArmourGlintRelit(idx, idx + w * h * (1 + form), w, h, vram + (clut >> 6 & 511) * 1024 + (clut & 63) * 16,
-                         turn, out);
+        memset(last, -1, sizeof(last));
+
+        if (p->lit) {
+            for (int j = 0; j < h - 2; j++) {
+                memcpy(out + (j + 1) * w + 1, p->lit + (turn * (h - 2) + j) * (w - 2), w - 2);
+            }
+        } else {
+            ArmourGlintRelit(idx, idx + w * h * (1 + form), w, h, vram + (clut >> 6 & 511) * 1024 + (clut & 63) * 16,
+                             turn, out);
+        }
         for (int j = 1; j < h - 1; j++) {
             for (int i = 1; i < w - 1; i++) {
                 const int c = j * w + i;
                 if (out[c] == idx[c]) {
                     continue;
                 }
-                int len = 1;
-                while (i + len < w - 1 && out[c + len] == out[c] && idx[c + len] != out[c]) {
+                int len = 1; // on over dots that have the number already: fewer runs
+                while (i + len < w - 1 && out[c + len] == out[c]) {
                     len++;
                 }
-                made[count++] = (Run){i - 1, j - 1, len, out[c]};
+                const int r = last[i]; // the same run in the row above makes that quad one row taller
+                if (r >= 0 && made[r].j + made[r].rows == j - 1 && made[r].len == len && made[r].n == out[c]) {
+                    made[r].rows++;
+                } else {
+                    last[i] = count;
+                    made[count++] = (Run){i - 1, j - 1, len, 1, out[c]};
+                }
                 i += len - 1;
             }
         }
@@ -486,7 +534,7 @@ void ArmourDraw_Part(const Entity* e, const s16* part, const POLY_GT4* poly, OT_
         prim->x0 = prim->x2 = x;
         prim->x1 = prim->x3 = x + run->len;
         prim->y0 = prim->y1 = y;
-        prim->y2 = prim->y3 = y + 1;
+        prim->y2 = prim->y3 = y + run->rows;
         prim->u0 = prim->u1 = prim->u2 = prim->u3 = u;
         prim->v0 = prim->v1 = prim->v2 = prim->v3 = v;
         addPrim(ot, prim);
