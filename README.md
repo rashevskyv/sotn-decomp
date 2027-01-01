@@ -148,6 +148,7 @@ The Ukrainian pages have the same names with `.uk.md` (where they exist). Other 
 - [Alegreya Sans](https://github.com/huertatipografica/Alegreya-Sans) by The Alegreya Sans Project Authors (SIL Open Font License 1.1, `tools/lang/fonts/OFL-AlegreyaSans.txt`).
 - FFmpeg (LGPL-2.1) in Data Maker.
 - Picoripi: the Ukrainian translation tool.
+- [SotN-Dual](https://github.com/Nihilspire/SotN-Dual) (AGPL-3.0, Copyright (C) 2026 Nihilspire): the look of the second screen (`src/pc/second_screen.c`) is adapted from its second screen page.
 
 Castlevania and Symphony of the Night are trademarks of Konami. This project is not affiliated with Konami.
 

@@ -119,6 +119,15 @@ bool func_8010FDF8(s32 branchFlags) {
     if (branchFlags & 0x1000 && g_Simple.item && UseQuickItem()) {
         return 1;
     }
+    if (branchFlags & 0x1000 && g_Simple.use && UseBagItem(g_Simple.use)) {
+        // a curse plays the pain and keeps a food: nothing was thrown
+        if (g_EquipDefs[g_Simple.use].unk13 == 55 ||
+            !g_Player.timers[ALU_T_CURSE]) {
+            g_Simple.done = g_Timer;
+        }
+        g_Simple.use = 0; // one tap, one use
+        return 1;
+    }
 #endif
 
     if (!(g_Player.unk46 & 0x8000)) {

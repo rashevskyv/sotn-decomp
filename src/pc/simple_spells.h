@@ -18,6 +18,13 @@ typedef struct {
     u16 cast;   // second buttons pressed on this frame
     u8 armed;   // the release of the Pocket button uses the item
     u8 item;    // use the Pocket item on this frame
+    // a tap on the second screen, done by the next frame
+    u32 ask_frame; // g_Timer of the tap
+    u32 done;      // g_Timer of the last frame that did what was asked
+    u8 ask;        // SimpleSpells_Ask: ASK_*, 0 none
+    u8 ask_id;     // the spell or the item
+    u8 use;        // use this item of the bag on this frame
+    u8 tap;        // cast holds a tap, not a button
 } SimpleSpells;
 extern SimpleSpells g_Simple;
 
@@ -28,6 +35,22 @@ void SimpleSpells_Cast(void);          // after the stock special moves
 // Richter and PSP Maria: 1 Blade Dash, 2 High Jump, 0 none
 int SimpleSpells_Move(bool dashOk, bool jumpOk);
 bool SimpleSpells_Cancel(void); // after a rewind; true: an item was due
+
+// The taps of the second screen.
+enum { ASK_CAST = 1, ASK_USE, ASK_PUT };
+enum {
+    CAST_OK,
+    CAST_NOT_NOW,
+    CAST_NOT_LEARNED,
+    CAST_AS_BAT,
+    CAST_AS_WOLF,
+    CAST_OWN_FORM,
+    CAST_NO_MP,
+};
+int SimpleSpells_Castable(int spell); // by SpellIds: CAST_*
+// ASK_CAST a spell, ASK_USE an item of the bag, ASK_PUT an item into the
+// Pocket (0 empties it). CAST_OK: stored, done sets g_Simple.done next frame.
+int SimpleSpells_Ask(int kind, int id);
 
 // The short combos, for the Magic page, the settings list and the panels:
 // two button marks (the order of g_ChButtons) under the live button config.

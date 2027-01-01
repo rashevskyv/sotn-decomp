@@ -8,6 +8,8 @@
 #include "../dra/dra.h"
 #include "../dra/dra_bss.h"
 #include "ini_keys.h"
+#include "pc.h"
+#include "rewind.h"
 #include "simple_spells.h"
 
 extern int g_QuickEnabled; // src/pc/quick_item.c
@@ -58,6 +60,109 @@ static u16 Filter(bool sim, u16 mod, u16 own, u16* hit) {
     return tap;
 }
 
+// where a tap may change the game
+static bool CanAct(void) {
+    return g_PlayableCharacter == PLAYER_ALUCARD && g_StageId != STAGE_ST0 &&
+           g_GameState == Game_Play && g_GameStep == Play_Default &&
+           g_GameEngineStep == Engine_Normal && g_DemoMode == Demo_None &&
+           !g_CutsceneHasControl && !g_IsMoviePlaying && !g_Player.demo_timer &&
+           g_PauseAllowed &&
+           !g_DebugPlayer && !PortMenu_IsOpen() &&
+           !(g_Player.status & (PLAYER_STATUS_DEAD | PLAYER_STATUS_UNK10000));
+}
+
+// what CastSpell() and SimpleSpells_Cast() would refuse, with the reason
+int SimpleSpells_Castable(int spell) {
+    if ((unsigned)spell >= LEN(second)) {
+        return CAST_NOT_NOW;
+    }
+    if (!(g_Status.spellsLearnt & (1 << spell))) {
+        return CAST_NOT_LEARNED;
+    }
+    if (!CanAct() ||
+        (g_Player.status & (PLAYER_STATUS_UNK8 | PLAYER_STATUS_AXEARMOR))) {
+        return CAST_NOT_NOW;
+    }
+    if (spell == SPELL_WING_SMASH) {
+        if (PLAYER.step != Player_MorphBat) {
+            return CAST_AS_BAT;
+        }
+    } else if (spell == SPELL_WOLF_CHARGE) {
+        if (PLAYER.step != Player_MorphWolf) {
+            return CAST_AS_WOLF;
+        }
+    } else if (PLAYER.step != Player_Stand && PLAYER.step != Player_Walk &&
+               PLAYER.step != Player_Crouch) {
+        return PLAYER.step == Player_MorphBat ||
+                       PLAYER.step == Player_MorphMist ||
+                       PLAYER.step == Player_MorphWolf
+                   ? CAST_OWN_FORM
+                   : CAST_NOT_NOW;
+    }
+    if (g_Status.mp < g_SpellDefs[spell].mpUsage) {
+        return CAST_NO_MP;
+    }
+    if (spell == SPELL_WING_SMASH) {
+        return PLAYER.step_s == 0 || PLAYER.step_s == 3 ||
+                       (g_Player.padPressed & PAD_CROSS)
+                   ? CAST_NOT_NOW
+                   : CAST_OK;
+    }
+    if (spell == SPELL_WOLF_CHARGE) {
+        return (g_Player.vram_flag & TOUCHING_GROUND) && PLAYER.step_s >= 1 &&
+                       PLAYER.step_s <= 3 && IsRelicActive(RELIC_SKILL_OF_WOLF)
+                   ? CAST_OK
+                   : CAST_NOT_NOW;
+    }
+    if ((g_Player.unk46 & 0x8000) ||
+        (g_Player.unk72 &&
+         (spell == SPELL_DARK_METAMORPHOSIS || spell == SPELL_HELLFIRE ||
+          spell == SPELL_SOUL_STEAL)) ||
+        (spell == SPELL_SWORD_BROTHERS && g_Servant != FAM_ACTIVE_SWORD)) {
+        return CAST_NOT_NOW;
+    }
+    return CAST_OK;
+}
+
+int SimpleSpells_Ask(int kind, int id) {
+    int why = kind == ASK_CAST ? SimpleSpells_Castable(id)
+              : CanAct()       ? CAST_OK
+                               : CAST_NOT_NOW;
+    if (why != CAST_OK) {
+        return why;
+    }
+    // Rewind_NoSave() last: it makes the rewind keep a key with the request
+    if (Replay_IsActive() || Rewind_NoSave()) {
+        return CAST_NOT_NOW;
+    }
+    g_Simple.ask = kind;
+    g_Simple.ask_id = id;
+    g_Simple.ask_frame = g_Timer;
+    return CAST_OK;
+}
+
+// the tap of the frame before; a later frame drops it
+static void Tapped(bool sim) {
+    const int kind = g_Simple.ask, id = g_Simple.ask_id;
+
+    g_Simple.ask = g_Simple.use = g_Simple.tap = 0;
+    if (!kind || sim || g_Timer != g_Simple.ask_frame + 1) {
+        return;
+    }
+    if (kind == ASK_CAST) {
+        if (SimpleSpells_Castable(id) == CAST_OK) {
+            g_Simple.cast = second[id];
+            g_Simple.tap = 1;
+        }
+    } else if (CanAct()) {
+        if (kind == ASK_USE) {
+            g_Simple.use = id; // src/dra/6FDF8.c
+        } else if (QuickItem_Put(id)) {
+            g_Simple.done = g_Timer;
+        }
+    }
+}
+
 void SimpleSpells_Pad(bool sim) {
     bool beast =
         PLAYER.step == Player_MorphBat || PLAYER.step == Player_MorphWolf;
@@ -75,6 +180,7 @@ void SimpleSpells_Pad(bool sim) {
     tap = Filter(sim, PAD_L2, own, &hit);
     g_Simple.cast = hit;
     g_Simple.item = !beast && (hit & PAD_SQUARE);
+    Tapped(sim);
 
     if (tap & PAD_L2) {
         g_Simple.armed = 1;
@@ -110,10 +216,11 @@ void SimpleSpells_Cast(void) {
         {SPELL_SWORD_BROTHERS, 0, 0, PerformSwordBrothers},
     };
     u16 hit = g_Simple.cast;
+    const bool tap = g_Simple.tap; // a tap works with easy spells off
     int i;
 
-    g_Simple.cast = 0;
-    if (!hit || !g_EasySpells ||
+    g_Simple.cast = g_Simple.tap = 0;
+    if (!hit || (!g_EasySpells && !tap) ||
         (g_Player.status & (PLAYER_STATUS_UNK8 | PLAYER_STATUS_AXEARMOR))) {
         return;
     }
@@ -157,6 +264,7 @@ void SimpleSpells_Cast(void) {
             return;
         }
         spells[i].perform();
+        g_Simple.done = g_Timer;
         LearnSpell(spells[i].spell);
         if (spells[i].spell == SPELL_SWORD_BROTHERS) { // as 704D0.c does
             g_ButtonCombo[COMBO_SWORD_BROTHERS].buttonsCorrect = COMBO_COMPLETE;
@@ -221,8 +329,8 @@ bool SimpleSpells_HunterMarks(int move, u8 marks[2]) {
 
 // What is down after a rewind is no new press and uses no item.
 bool SimpleSpells_Cancel(void) {
-    bool due = g_Simple.armed;
+    bool due = g_Simple.armed || g_Simple.ask;
     g_Simple.prev = 0xFFFF;
-    g_Simple.armed = 0;
+    g_Simple.armed = g_Simple.ask = 0;
     return due;
 }

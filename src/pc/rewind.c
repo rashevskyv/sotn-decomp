@@ -623,7 +623,7 @@ static void HoldStep(void) {
     }
 }
 
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__) // lld has no __data_start
 // Test aid: list the writable memory of the program outside a keyframe that
 // changed while the test recorded. Each line is a candidate for state that a
 // rewind does not put back; tools/pc/rewind_syms.py names them.

@@ -809,7 +809,7 @@ const MenuModel = (() => {
       const bad = (msg, rule) => add('error', msg, rule, at);
       if (!idOk(id) || id.length > LIM.id) bad(`row id "${id}" is not letters, digits and _ (39 at most)`, 'row id');
       if (!TYPES.includes(r.type)) { bad(`unknown type "${r.type}"`, 'type is toggle, number, choice, custom, action or category'); continue; }
-      if (r.platform !== undefined && !PLATFORMS.includes(r.platform)) bad(`unknown platform "${r.platform}"`, 'platform is pc, switch or all');
+      if (r.platform !== undefined && ![...PLATFORMS, 'android'].includes(r.platform)) bad(`unknown platform "${r.platform}"`, 'platform is pc, switch, android or all');
       for (const f of ['label', 'help', 'format', 'ini', 'handler', 'opens']) {
         if (r[f] === undefined) continue;
         const cap = LIM[f] || LIM.id;
@@ -1851,7 +1851,7 @@ function detailsDialog(ref) {
   form.append(h('p', { class: 'usage' }, `Row id: ${id}. Type: ${r.type}${r.ini ? '. ini: ' + r.ini : ''}${r.handler ? '. handler: ' + r.handler : ''}${r.opens ? '. opens: ' + r.opens : ''}. These do not change here.`));
   fld('label', 'Label (layout)', h('input', { type: 'text', value: M.layoutText(S.doc, id, 'label'), spellcheck: 'false' }));
   fld('help', 'Help (layout)', h('input', { type: 'text', value: M.layoutText(S.doc, id, 'help'), spellcheck: 'false' }));
-  fld('platform', 'Platform', h('select', {}, ...['all', 'pc', 'switch'].map(p => h('option', { value: p, selected: (r.platform || 'all') === p }, p))));
+  fld('platform', 'Platform', h('select', {}, ...['all', 'pc', 'switch', 'android'].map(p => h('option', { value: p, selected: (r.platform || 'all') === p }, p))));
   if (['toggle', 'number', 'choice'].includes(r.type)) fld('restart', 'Shows RESTART', h('input', { type: 'checkbox', checked: !!r.restart }));
   if (r.type === 'number') {
     fld('step', 'Step', h('input', { type: 'number', min: '1', max: '1000', value: String(r.step || 1) }));

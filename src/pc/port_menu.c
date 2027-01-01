@@ -66,6 +66,12 @@
 #include "title_options.h"
 #include <sys/stat.h>
 #include <psyz/video.h>
+#include "touch.h"
+#include "touch_ui.h"
+#ifdef __ANDROID__
+#include "android.h"
+#endif
+#include "second_screen.h"
 #include "room_stitch.h"
 #include "simple_spells.h"
 #include "room_music.h"
@@ -273,6 +279,8 @@ static int AnyRestartPending(void);
 static void ValButtons(char* line, int it);
 static void ValAspect(char* line, int it);
 static void ValConfirm(char* line, int it);
+static void ValPadLetters(char* line, int it);
+static void ValSecondItems(char* line, int it);
 static void ValLookRange(char* line, int it);
 static void ValMinimapSize(char* line, int it);
 static void ValMinimapLook(char* line, int it);
@@ -361,6 +369,8 @@ static const MenuHandler handlers[] = {
     BAL(wing_smash, WING_SMASH),
     // only the text of the value: the row keeps the generic change
     {"confirm", ValConfirm},
+    {"pad_letters", ValPadLetters},
+    {"second_items", ValSecondItems},
     {"look_range", ValLookRange},
     {"minimap_size", ValMinimapSize},
     {"minimap_look", ValMinimapLook},
@@ -1239,6 +1249,9 @@ static int Restart(void) {
         return 0;
     }
     fprintf(stderr, "[menu] restart\n");
+#elif defined(__ANDROID__)
+    // ponytail: no new process on Android; save, close, the player reopens
+    fprintf(stderr, "[menu] restart: close\n");
 #else
     char** av = calloc(g_ArgC + 1, sizeof(char*));
     char pid[16];
@@ -3388,6 +3401,15 @@ u16 PortMenu_Pad(u16 pressed) {
     int count;
     const bool replay = Replay_IsPlaying();
     PortMenu_PollGamepad();
+#ifdef __ANDROID__
+    Android_Frame();
+#endif
+    SecondScreen_Frame();
+    const bool touch = TouchUi_Frame();
+    if (touch) {
+        const unsigned bits = Touch_Pad();
+        pressed |= replay ? 0 : bits;
+    }
 #ifdef __SWITCH__
     if (!replay) {
         int key_count;
@@ -3452,7 +3474,12 @@ u16 PortMenu_Pad(u16 pressed) {
     // a press and release inside one frame still counts as a tap
     count = mouse_down || !mouse_seen;
     mouse_seen = 1;
-    PortMenu_Touch(count, &mouse_x, &mouse_y);
+    if (touch) { // the fingers that are on no button
+        int tx[2], ty[2];
+        PortMenu_Touch(Touch_Free(tx, ty, 2), tx, ty);
+    } else {
+        PortMenu_Touch(count, &mouse_x, &mouse_y);
+    }
     {
         // the mouse over a line or the mini map selects; only when it
         // moves, so a resting pointer does not fight the D-pad
@@ -3782,6 +3809,16 @@ static int Mark(int x, int y, int b) {
         }
     }
     return w;
+}
+
+// the 5x7 rows of c for the second screen, or NULL
+const char* PortMenu_Glyph(char c) {
+    for (int i = 0; i < LEN(font); i++) {
+        if (font[i].c == c) {
+            return font[i].rows;
+        }
+    }
+    return NULL;
 }
 
 // One tile per run of lit pixels in a glyph row.
@@ -4386,6 +4423,24 @@ static void ValConfirm(char* line, int it) {
     }
     Add(line, HINT_OK);
     Add(line, " >");
+}
+
+static void ValPadLetters(char* line, int it) {
+    (void)it;
+    if (g_PadLetters) {
+        Add(line, g_PadLetters == 1 ? "< Nintendo >" : "< Xbox >");
+    } else {
+        AddValue(line, P_AUTO, "Auto");
+    }
+}
+
+static void ValSecondItems(char* line, int it) {
+    (void)it;
+    if (g_SecondItems) {
+        AddValue(line, 1014, "Use");
+    } else {
+        AddValue(line, 380, "Pocket");
+    }
 }
 
 static void ValLookRange(char* line, int it) {
@@ -7816,6 +7871,23 @@ static int MoveRow(int at, int y, bool draw) {
     }
     // Saturn Maria's lists are full: only the others get more air
     return cell + (player == PLAYER_MARIA_SATURN ? MOVE_PAD : 2 * MOVE_PAD);
+}
+
+// for the second screen: the i-th shown move of this hero, NULL past the end
+const char* PortMenu_Move(int i, int* word, const char** en) {
+    const int player = g_PlayableCharacter;
+    if ((unsigned)player >= LEN(move_lists) || !move_lists[player].moves) {
+        return NULL;
+    }
+    for (int k = 0; k < move_lists[player].count; k++) {
+        const Move* move = &move_lists[player].moves[k];
+        if (MoveVisible(player, move) && !i--) {
+            *word = move->word;
+            *en = move->en;
+            return MoveInput(move);
+        }
+    }
+    return NULL;
 }
 
 static int move_page;

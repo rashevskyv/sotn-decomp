@@ -22,6 +22,31 @@
 #include "saturn_maria_pc.h"
 #include "saturn_maria_fidelity.h"
 #include "../saturn/satz/prototypes.h"
+
+// called before their definitions; clang (Android) rejects that
+void func_060A75AC(s32, u32, s16, s32);
+void func_060A7F70(s32, u32, s16, s32);
+void func_060A66C8(void);
+void func_060A6A94(void);
+void func_060A6B90(void);
+void func_060A70B4(void);
+void func_060A714C(void);
+void func_060A8248(void);
+void func_060A8308(void);
+void func_060A8470(void);
+void func_060A8534(void);
+void func_060A8860(void);
+void func_060A8AE8(void);
+void func_060A8C14(void);
+void func_060A8E34(void);
+void func_060A8F2C(void);
+void func_060A9064(void);
+void func_060A9304(void);
+void func_060A9608(void);
+void func_060AA0A0(void);
+void func_060AA260(void);
+void func_060BABE0(void);
+void func_060BDC7C(void);
 #endif
 
 /* g_Player here has the Saturn PlayerState layout, but the symbol is the PC
