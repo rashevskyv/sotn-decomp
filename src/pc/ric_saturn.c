@@ -38,9 +38,13 @@ static unsigned short s_Bank[BANKS][16];
 static int s_Loaded; // 1 ready, -1 failed
 
 int RicSaturnHere(void) {
-    return Io_FileExists(DIR "RICHTER2.PRG") &&
-           Io_FileExists(DIR "RICHTER2.CHR") &&
-           Io_FileExists(DIR "RIC_W2.CHR");
+    static int here = -1; // asked every frame by the select screen
+    if (here < 0) {
+        here = Io_FileExists(DIR "RICHTER2.PRG") &&
+               Io_FileExists(DIR "RICHTER2.CHR") &&
+               Io_FileExists(DIR "RIC_W2.CHR");
+    }
+    return here;
 }
 
 // the Saturn's LZSS (1 KB window); returns the bytes written, at most cap
