@@ -4,7 +4,7 @@ import math, random
 import numpy as np
 
 AXIS = (70.0, 735.0, 0.0)                    # the upright axis of the vortex: over the castle, on the screen right above its highest spire (owner)
-LENS, SHIFT = 1.10, 55   # the camera of the storm shot: a little wider, and lens shift up (px of 540). The whole vortex needs sky above the castle
+LENS, LIFT = 1.10, 55   # the camera of the storm shot: a little wider, and lens shift up (px of 540). The whole vortex needs sky above the castle
 BASE = 285.0                                 # the flat underside of the ceiling; the heaps hang lower (spire top: 103)
 SUN = (-0.75, -0.45, -0.3)                   # the dim light between the flashes: a low glow from the horizon, it shows the underside
 

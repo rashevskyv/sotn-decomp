@@ -106,7 +106,7 @@ def strike(curve, a, b, seed):
 def update(t):
     if _s["shot"] == "lakeT":
         cam = bpy.context.scene.camera.data              # after aim() of scene.py: a wider view, moved up
-        cam.angle = 2 * math.atan(math.tan(math.radians(shots.camera("lakeT")(t)[3]) / 2) * .75 * vortex.LENS); cam.shift_y = vortex.SHIFT / 540
+        cam.angle = 2 * math.atan(math.tan(math.radians(shots.camera("lakeT")(t)[3]) / 2) * .75 * vortex.LENS); cam.shift_y = vortex.LIFT / 540
     for v in _s["white"]:
         v.outputs[0].default_value = storm.flash(t) if _s["shot"] == "pair" else 0.0
     n = round(t * shots.FPS)

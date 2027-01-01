@@ -79,7 +79,7 @@ for n in range(int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])):
     (ia, a), (ib, b) = vortex.flashes(t)
     sa, sb = vortex.STRIKES[a], vortex.STRIKES[b]
     out = wp.zeros((Hh, W), dtype=wp.vec3, device=dev)
-    wp.launch(march, out.shape, [*grids, lo, cam, view(look), view(np.cross(look, up)), view(up), half, float(vortex.SHIFT), wp.vec3(*sa[1]), wp.vec3(*sb[1]),
+    wp.launch(march, out.shape, [*grids, lo, cam, view(look), view(np.cross(look, up)), view(up), half, float(vortex.LIFT), wp.vec3(*sa[1]), wp.vec3(*sb[1]),
                                  vortex.POWER * ia, vortex.POWER * ib, float(sa[2]), float(sb[2]), wp.vec3(*vortex.AMB), wp.vec3(*vortex.FLASH), wp.vec3(*vortex.FAR),
                                  hole, float(np.cos(np.radians(vortex.HOLE[0]))), float(np.cos(np.radians(vortex.HOLE[1])))], [out], device=dev)
     img = out.numpy()[..., ::-1]
@@ -91,7 +91,7 @@ for n in range(int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])):
         ink = np.zeros((Hh, W), np.float32)
         for pts, r0, _ in vortex.bolt(point, ground, 100 + k):
             d = np.array(pts) - np.array([0.0, 0.0, eye[2]]); x, y, z = (d @ axis for axis in basis)
-            xy = np.stack([(x / z / (half * W / Hh) + 1) / 2 * W, (1 - y / z / half) / 2 * Hh + vortex.SHIFT], -1)
+            xy = np.stack([(x / z / (half * W / Hh) + 1) / 2 * W, (1 - y / z / half) / 2 * Hh + vortex.LIFT], -1)
             cv2.polylines(ink, [(xy * 16).astype(np.int32)], False, 1.0 if r0 > .5 else .45, 1, cv2.LINE_AA, 4)
         glow = ink * 14.0 + cv2.GaussianBlur(ink, (0, 0), 2.5) * 16.0 + cv2.GaussianBlur(ink, (0, 0), 14.0) * 22.0
         img = img + glow[..., None] * i * np.array([1.0, .80, .75], np.float32)
