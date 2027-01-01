@@ -166,6 +166,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `saturn_balance` | int | `-1` | 0–1 | Read the C184 balance setting as 0 for PS1 or 1 for Saturn when balance_set is absent. The game reads this key and omits it when saving. |
 | `quick_item` | int | `1` | 0–1 | Enable the Pocket item slot on the Equip screen. |
 | `easy_spells` | int | `1` | 0–2 | Cast spells with the Pocket button held and one more button. 0: off. 1: sold spells only after you learn them. 2: all spells from the start. |
+| `bestiary` | enum | `buy` | `buy`, `start`, `original` | The bestiary in the Start menu. buy: 1000 gold once at the librarian. start: there from the start. original: the librarian's free list only. |
 | `equip_sort_hand` | enum | `manual` | `manual`, `type`, `name`, `attack`, `defense` | Sort the hand equipment list. Manual preserves the saved order. |
 | `equip_sort_body` | enum | `manual` | `manual`, `name`, `attack`, `defense` | Sort the body equipment list. Manual preserves the saved order. |
 | `equip_sort_hand_reverse` | int | `0` | 0–1 | Reverse the hand list sort: Name from Z, Attack and Defense from the lowest, Type from the last category. R3 on the Equip screen flips it; Select and a new sort reset it. |

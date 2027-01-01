@@ -223,6 +223,8 @@ def value_variants(row, keys, names):
         out = [["< ", n, " >"] for n in names]
     elif h == "easy_spells":
         out = [["< ", v, " >"] for v in (w("P_OFF", "Off"), w(944, "Learned"), w(945, "All"))]
+    elif h == "bestiary":
+        out = [["< ", v, " >"] for v in (w(1102, "Buy"), w(1103, "From start"), w(1104, "Original"))]
     elif h == "hud_style":
         out = [["< ", w("P_HUD_CLASSIC", "Classic"), " >"], ["< ", w("P_HUD_IMPROVED", "Improved"), " >"]]
     elif h == "jp_cards":

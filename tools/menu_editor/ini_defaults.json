@@ -1283,6 +1283,20 @@
    "denied": false
   },
   {
+   "key": "bestiary",
+   "type": "choice",
+   "choices": [
+    "buy",
+    "start",
+    "original"
+   ],
+   "extra": [],
+   "pc": "buy",
+   "switch": "buy",
+   "description": "The bestiary in the Start menu. buy: 1000 gold once at the librarian. start: there from the start. original: the librarian's free list only.",
+   "denied": false
+  },
+  {
    "key": "equip_sort_hand",
    "type": "choice",
    "choices": [

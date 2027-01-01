@@ -43,6 +43,7 @@
 #include <time.h>
 #include <psyz/audio.h>
 #include <psyz/input.h>
+#include "bestiary.h"
 #include "corridor.h"
 #include "wide.h"
 #include "ftp_server.h"
@@ -288,6 +289,7 @@ static void ValCastleMap(char* line, int it);
 static void ValPortraits(char* line, int it);
 static void ValHudStyle(char* line, int it);
 static void ValEasySpells(char* line, int it);
+static void ValBestiary(char* line, int it);
 static void ActEasySpells(int it);
 static void SpellsClose(void);
 static void ChScale(int it, int dir);
@@ -373,6 +375,7 @@ static const MenuHandler handlers[] = {
     {"portraits", ValPortraits},
     {"hud_style", ValHudStyle},
     {"easy_spells", ValEasySpells, 0, ActEasySpells},
+    {"bestiary", ValBestiary},
     // a value and an action: left and right pick, Cross applies
     {"cheat_character", ValCharacter, ChCharacter, ActCharacter, 0,
      ROLE_CHARACTER},
@@ -4462,6 +4465,14 @@ static void ValHudStyle(char* line, int it) {
     (void)it;
     AddValue(line, g_HudStyle ? P_HUD_IMPROVED : P_HUD_CLASSIC,
              g_HudStyle ? "Improved" : "Classic");
+}
+
+static void ValBestiary(char* line, int it) {
+    static const char* const en[] = {"Buy", "From start", "Original"};
+    int v = (u32)g_BestiaryMode < LEN(en) ? g_BestiaryMode : BESTIARY_BUY;
+
+    (void)it;
+    AddValue(line, P_BESTIARY_BUY + v, en[v]);
 }
 
 static void ValEasySpells(char* line, int it) {
