@@ -66,6 +66,7 @@ static bool CanAct(void) {
            g_GameState == Game_Play && g_GameStep == Play_Default &&
            g_GameEngineStep == Engine_Normal && g_DemoMode == Demo_None &&
            !g_CutsceneHasControl && !g_IsMoviePlaying && !g_Player.demo_timer &&
+           g_PauseAllowed &&
            !g_DebugPlayer && !PortMenu_IsOpen() &&
            !(g_Player.status & (PLAYER_STATUS_DEAD | PLAYER_STATUS_UNK10000));
 }
@@ -92,7 +93,11 @@ int SimpleSpells_Castable(int spell) {
         }
     } else if (PLAYER.step != Player_Stand && PLAYER.step != Player_Walk &&
                PLAYER.step != Player_Crouch) {
-        return CAST_OWN_FORM;
+        return PLAYER.step == Player_MorphBat ||
+                       PLAYER.step == Player_MorphMist ||
+                       PLAYER.step == Player_MorphWolf
+                   ? CAST_OWN_FORM
+                   : CAST_NOT_NOW;
     }
     if (g_Status.mp < g_SpellDefs[spell].mpUsage) {
         return CAST_NO_MP;
@@ -224,7 +229,6 @@ void SimpleSpells_Cast(void) {
         if ((hit & PAD_SQUARE) && PLAYER.step_s != 3) {
             g_WingSmashButtonCounter = 7;
             g_WingSmashButtonTimer = 2;
-            g_Simple.done = g_Timer;
         }
         return;
     }
@@ -239,7 +243,6 @@ void SimpleSpells_Cast(void) {
             g_ButtonCombo[COMBO_QCF].buttonsCorrect = COMBO_COMPLETE;
             g_ButtonCombo[COMBO_QCF].timer = 2;
             g_Player.padTapped |= PAD_SQUARE;
-            g_Simple.done = g_Timer;
         }
         return;
     }

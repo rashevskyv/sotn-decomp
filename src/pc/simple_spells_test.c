@@ -111,7 +111,10 @@ static void Taps(void) {
     assert(SimpleSpells_Ask(ASK_CAST, SPELL_HELLFIRE) == why && !g_Simple.ask);  \
     unset
     REFUSED(g_Status.mp = 14, g_Status.mp = 100, CAST_NO_MP);
-    REFUSED(PLAYER.step = Player_Jump, PLAYER.step = Player_Stand, CAST_OWN_FORM);
+    REFUSED(PLAYER.step = Player_Jump, PLAYER.step = Player_Stand, CAST_NOT_NOW);
+    REFUSED(PLAYER.step = Player_MorphBat, PLAYER.step = Player_Stand,
+            CAST_OWN_FORM);
+    REFUSED(g_PauseAllowed = false, g_PauseAllowed = true, CAST_NOT_NOW);
     REFUSED(s_menu = 1, s_menu = 0, CAST_NOT_NOW);
     REFUSED(s_replay = 1, s_replay = 0, CAST_NOT_NOW);
     REFUSED(s_rewind = 1, s_rewind = 0, CAST_NOT_NOW);

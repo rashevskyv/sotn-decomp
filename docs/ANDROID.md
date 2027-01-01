@@ -80,6 +80,8 @@ Second screen items (`second_screen_items`) changes what a tap on an item does.
 `pocket` (default) puts the item in the Pocket. `use` uses the item at once: the
 tab is then Items and there is no Pocket. An item left in the Pocket goes back to
 the bag.
+A full bag (99 of the item) keeps it in the Pocket until there is room. While a
+replay records or plays, every tap on a spell or an item says "Not now".
 
 The system bars of that display stay, and the panel fits between them. Home or an
 app opened from those bars can take the pad away. Touch the panel or the game to

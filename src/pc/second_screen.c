@@ -614,10 +614,13 @@ static void Map(void) {
     } else {
         Ascii(s, Castle_ZoneName(g_StageId));
     }
-    const int zw = Len(s) * 8 < W - 130 ? Len(s) * 8 : W - 130;
+    // a name that does not fit beside the button goes above it
+    const int above = Len(s) * 7 > W - 130;
+    const int room = above ? W - 40 : W - 130, zy = H - (above ? 44 : 25);
+    const int zw = Len(s) * 8 < room ? Len(s) * 8 : room;
     if (zw) {
-        Fill(14, H - 25, zw + 8, 15, 0x000008);
-        Text(18, H - 23, s, zw, YELLOW);
+        Fill(14, zy, zw + 8, 15, 0x000008);
+        Text(18, zy + 2, s, zw, YELLOW);
     }
     // the button names the other view
     Word(s, near_ ? W_WHOLE : W_NEAR, near_ ? "Whole" : "Near");
@@ -919,10 +922,47 @@ static void Cells(u8* out, const char* cells) {
 
 static const char* const stat_names[] = {"STR", "CON", "INT", "LCK"};
 
+// items and rings whose description loses its sense when cut to one line
+static const struct {
+    u8 acc, id;
+    short word;
+    const char* en;
+} brief[] = {
+    {0, 148, 1015, "STR for a time"},
+    {0, 149, 1016, "LCK for a time"},
+    {0, 150, 1017, "INT for a time"},
+    {0, 151, 1018, "ATT for a time"},
+    {0, 152, 1019, "DEF for a time"},
+    {0, 153, 1020, "vs fire"},
+    {0, 154, 1021, "vs lightning"},
+    {0, 155, 1022, "vs ice"},
+    {0, 156, 1023, "vs stone"},
+    {0, 157, 1024, "vs holy"},
+    {0, 158, 1025, "vs dark"},
+    {0, 160, 1026, "+50% HP"},
+    {0, 166, 1027, "To the library"},
+    {1, 58, 1028, "Night power"},
+    {1, 59, 1029, "Day power"},
+    {1, 60, 1030, "Better blood"},
+    {1, 61, 1031, "Better cross"},
+    {1, 72, 1032, "Clock mark"},
+    {1, 73, 1033, "Tower mark"},
+    {1, 75, 1034, "Rare drops"},
+    {1, 76, 1035, "Faster MP"},
+    {1, 77, 1036, "Saves hearts"},
+    {1, 80, 1037, "Better healing"},
+};
+
 // what a hand item gives: a food its HP, gear its numbers, else its words
 static void Effect(u8* out, int id, int accessory) {
     u8 s[TEXT_MAX];
     out[0] = 0xFF;
+    for (int i = 0; i < (int)(sizeof(brief) / sizeof(*brief)); i++) {
+        if (brief[i].acc == !!accessory && brief[i].id == id) {
+            Join(out, Word(s, brief[i].word, brief[i].en));
+            return;
+        }
+    }
     if (accessory) {
         const Accessory* a = &g_AccessoryDefs[id];
         Bonus(out, W_ATT, "ATT", a->attBonus);
@@ -937,7 +977,7 @@ static void Effect(u8* out, int id, int accessory) {
     }
     const Equipment* e = &g_EquipDefs[id];
     if (QuickItem_Eligible(id)) {
-        if (e->unk13 == 50) { // a food
+        if (e->unk13 == 50 && e->attack) { // a food; not the Toadstool
             Number(out, "+%d ", e->attack, 0);
             Join(out, Word(s, W_HP, "HP"));
             return;
@@ -1036,6 +1076,9 @@ static void Arrows(int page_rows, int total) {
 }
 
 static void Clamp(int total, int step) {
+    if (total <= step) {
+        scroll = 0; // it fits again: no Up or Down to leave the last page
+    }
     while (scroll >= total && scroll > 0) {
         scroll -= step;
     }
@@ -1046,21 +1089,23 @@ static void Moves(void) {
     u8 s[TEXT_MAX];
     Box(VIEW_X, VIEW_Y, W - 2 * VIEW_X, H - VIEW_Y - 2, 0x0C0A1C, 0x000010);
     if (g_PlayableCharacter != PLAYER_ALUCARD) {
-        int word, total = 0;
+        int word, total = 0, two = 0;
         const char* en;
-        const int rows = (H - VIEW_Y - 24) / 26;
-        while (PortMenu_Move(total, &word, &en)) {
+        const char* command;
+        while ((command = PortMenu_Move(total, &word, &en))) {
+            two += strchr(command, '\n') != NULL; // 11 px more
             total++;
         }
+        const int rows = (H - VIEW_Y - 24 - 11 * two) / 26;
         Clamp(total, rows);
-        for (int i = 0; i < rows && scroll + i < total; i++) {
+        for (int i = 0, y = VIEW_Y + 4; i < rows && scroll + i < total; i++) {
             const char* input = PortMenu_Move(scroll + i, &word, &en);
-            const int y = VIEW_Y + 4 + i * 26;
             if (i) {
                 Fill(6, y - 3, W - 12, 1, EDGE_DARK);
             }
             Text(8, y, Word(s, word, en), W - 16, YELLOW);
             Command(12, y + 12, input, WHITE);
+            y += strchr(input, '\n') ? 37 : 26;
         }
         Arrows(rows, total);
         return;
@@ -1203,6 +1248,9 @@ static void Hero(void) {
     const int y0 = VIEW_Y + 4;
     const int x = alucard ? PORTRAIT_W + 14 : 8, w = W - x - 8;
     const int half = (w - 8) / 2, x2 = x + half + 8;
+    // a low panel: rows closer, the name over the portrait, so that the worn
+    // items keep their effect line
+    const int tight = H < 257, row = tight ? ROW_H - 1 : ROW_H;
     u8 s[TEXT_MAX];
     int i, y = y0;
 
@@ -1216,53 +1264,53 @@ static void Hero(void) {
     }
     Value(x, y, w, W_HP, "HP", "%d/%d", g_Status.hp, g_Status.hpMax);
     if (alucard) {
-        Value(x, y += ROW_H, half, W_MP, "MP", "%d/%d", g_Status.mp,
+        Value(x, y += row, half, W_MP, "MP", "%d/%d", g_Status.mp,
               g_Status.mpMax);
         Value(x2, y, half, W_TIME, "Time", "%d:%02d", g_Status.timerHours,
               g_Status.timerMinutes);
     }
-    Value(x, y += ROW_H, w, W_HEARTS, "Heart", "%d/%d", g_Status.hearts,
+    Value(x, y += row, w, W_HEARTS, "Heart", "%d/%d", g_Status.hearts,
           g_Status.heartsMax);
     if (!alucard) {
-        Value(x, y += ROW_H, w, W_ROOMS, "Rooms", "%d", g_RoomCount, 0);
-        Value(x, y += ROW_H, w, W_TIME, "Time", "%d:%02d",
+        Value(x, y += row, w, W_ROOMS, "Rooms", "%d", g_RoomCount, 0);
+        Value(x, y += row, w, W_TIME, "Time", "%d:%02d",
               g_Status.timerHours, g_Status.timerMinutes);
         return;
     }
-    y += ROW_H;
+    y += row;
     Value(x, y, half, W_ATT, "ATT", "%d/%d", g_Status.attackHands[0],
           g_Status.attackHands[1]);
     Value(x2, y, half, W_ATT + 1, "DEF", "%d", g_Status.defenseEquip, 0);
     for (i = 0; i < 4; i++) {
         if (!(i & 1)) {
-            y += ROW_H;
+            y += row;
         }
         Value(i & 1 ? x2 : x, y, half, W_ATT + 2 + i, stat_names[i], "%d",
               HeroStat(i), 0);
     }
-    y += ROW_H;
+    y += row;
     Value(x, y, half, W_EXP, "Exp", "%d", g_Status.exp, 0);
     Value(x2, y, half, W_NEXT_LEVEL, "Next", "%d",
           g_Status.level != 99
               ? g_ExpNext[g_Status.level + 1] - g_Status.exp
               : 0,
           0);
-    y += ROW_H;
+    y += row;
     Value(x, y, half, W_GOLD, "Gold", "%d", g_Status.gold, 0);
     Value(x2, y, half, W_KILLS, "Kills", "%d", g_Status.killCount, 0);
-    y += ROW_H;
+    y += row;
     Value(x, y, half, W_LEVEL, "Level", "%d", g_Status.level, 0);
     Value(x2, y, half, W_ROOMS, "Rooms", "%d", g_RoomCount, 0);
 
     Portrait(8, y0);
     Line(8, y0, PORTRAIT_W, PORTRAIT_H, EDGE);
     Cells(s, g_MenuStr[IsAlucart() ? 42 : 0]);
-    Text(8, y0 + PORTRAIT_H + 2, s, PORTRAIT_W, YELLOW);
+    Text(8, y0 + PORTRAIT_H + (tight ? -11 : 2), s, PORTRAIT_W, YELLOW);
 
     // worn: two hands, head, body, cloak, two rings, and the Pocket
-    y += ROW_H + 3;
+    y += row + (tight ? 1 : 3);
     Fill(6, y, W - 12, 1, EDGE_DARK);
-    y += 3;
+    y += tight ? 2 : 3;
     const int pitch = (H - 2 - y) / 4 < 25 ? (H - 2 - y) / 4 : 25;
     const int cw = (W - 16) / 2;
     const int count = UseMode() || !g_QuickEnabled ? 7 : 8;
@@ -1272,7 +1320,11 @@ static void Hero(void) {
                        : i < 7 ? (int)g_Status.wornEquipment[i - 2]
                                : (int)g_QuickItem;
         const int X = 6 + (i & 1) * (cw + 4), Y = y + i / 2 * pitch;
-        const int empty = !acc && !id;
+        static const u8 none[] = {ITEM_EMPTY_HEAD, ITEM_NO_ARMOR,
+                                  ITEM_NO_CAPE, ITEM_NO_ACCESSORY,
+                                  ITEM_NO_ACCESSORY};
+        const int empty = i == 7 ? !id : id == (acc ? none[i - 2] : 0);
+        const int iy = Y + (pitch - 17) / 2; // the icon in the middle
         if (i == 7) {
             Fill(X, Y, cw, pitch - 1, 0x1C1008);
             Edge(X, Y, cw, pitch - 1, EDGE_DARK);
@@ -1284,22 +1336,24 @@ static void Hero(void) {
             continue;
         }
         if (acc) {
-            Icon(X + 3, Y + 4, g_AccessoryDefs[id].icon,
-                 g_AccessoryDefs[id].iconPalette, 1);
+            if (!empty) {
+                Icon(X + 3, iy, g_AccessoryDefs[id].icon,
+                     g_AccessoryDefs[id].iconPalette, 1);
+            }
             Cells(s, g_AccessoryDefs[id].name);
         } else {
             if (!empty) {
-                Icon(X + 3, Y + 4, g_EquipDefs[id].icon,
+                Icon(X + 3, iy, g_EquipDefs[id].icon,
                      g_EquipDefs[id].iconPalette, 1);
             }
             ItemName(s, id);
         }
-        Text(X + 22, Y + 1, s, cw - 24,
+        Text(X + 22, Y + !tight, s, cw - 24,
              i == 7 ? YELLOW : empty ? GREY : WHITE);
         if (empty) {
             continue;
         }
-        if (pitch >= 23) {
+        if (pitch >= 21) {
             if (i == 7) {
                 Word(s, W_POCKET, "Pocket");
                 u8 num[TEXT_MAX];
@@ -1308,7 +1362,8 @@ static void Hero(void) {
             } else {
                 Effect(s, id, acc);
             }
-            Lead(X + 22, Y + 12, s, cw - 24, i == 7 ? ORANGE : GREEN);
+            Lead(X + 22, Y + (tight ? 10 : 12), s, cw - 24,
+                 i == 7 ? ORANGE : GREEN);
         }
         Hit(X, Y, cw, pitch - 1, A_SHOW, acc << 12 | id);
     }
@@ -1417,6 +1472,10 @@ static void Ask(int kind, int id) {
     msg_until = 0;
 }
 
+// use mode: after the last piece the list moves up, and a second tap of a
+// double tap would use the next item
+static u32 items_held;
+
 // 1: the frame of the request has run
 static int Answer(void) {
     u8 s[TEXT_MAX], name[TEXT_MAX];
@@ -1436,6 +1495,9 @@ static int Answer(void) {
         Add(s, " ");
         ItemName(name, asked.id);
         Say(s, name);
+        if (!g_Status.equipHandCount[asked.id]) {
+            items_held = frames + 45;
+        }
     }
     asked.kind = 0;
     return 1;
@@ -1474,7 +1536,9 @@ static void Tapped(int x, int y) {
         break;
     case A_ITEM:
         if (UseMode()) {
-            Ask(ASK_USE, arg);
+            if (frames >= items_held) {
+                Ask(ASK_USE, arg);
+            }
         } else { // a tap on the present one empties the Pocket
             Ask(ASK_PUT, arg == (int)g_QuickItem ? 0 : arg);
         }
@@ -1561,10 +1625,16 @@ void SecondScreen_Frame(void) {
     SDL_UnlockMutex(lock);
 
     frames++;
+    if (g_GameState == Game_Play && Tabs() && page >= Tabs()) {
+        page = PAGE_MAP_; // another character: the map, and its taps
+    }
     // use mode has no Pocket: what is in it goes back to the bag. A full bag
     // keeps it there until there is room.
+    // (twice a second: each request costs a rewind key)
+    static u32 pocket_next;
     if (UseMode() && g_QuickItem && g_QuickItem < NUM_HAND_ITEMS &&
-        g_Status.equipHandCount[g_QuickItem] < 99) {
+        g_Status.equipHandCount[g_QuickItem] < 99 && frames >= pocket_next) {
+        pocket_next = frames + 30;
         SimpleSpells_Ask(ASK_PUT, 0);
     }
     now |= Answer() | (msg_until && frames == msg_until);

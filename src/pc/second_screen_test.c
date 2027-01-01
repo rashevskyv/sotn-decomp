@@ -21,6 +21,7 @@ Equipment g_EquipDefs[ITEM_WOODLAND_SPELL + 1];
 int g_JpCards, g_QuickEnabled, g_MinimapHints, g_CorridorArm;
 int g_SecondScreen = 1, g_SecondItems, g_EasySpells = 1, g_ButtonSet;
 u32 g_Timer;
+Entity g_Entities[TOTAL_ENTITY_COUNT];
 GameSettings g_Settings;
 SpellDef g_SpellDefs[28];
 SimpleSpells g_Simple;
@@ -228,6 +229,22 @@ int main(void) {
     SecondScreen_Tap(20, 70);
     Step();
     assert(s_ask == 2 && s_kind == ASK_USE && s_id == 1);
+    // the last piece used: a double tap does not reach the next item
+    g_Status.equipHandCount[1] = 0;
+    g_Simple.done = g_Timer + 1;
+    g_Timer++;
+    Step();
+    SecondScreen_Tap(20, 70);
+    Step();
+    assert(s_ask == 2);
+    for (int i = 0; i < 8; i++) {
+        Step();
+    }
+    SecondScreen_Tap(20, 70);
+    Step();
+    assert(s_ask == 3 && s_id == 2);
+    asked.kind = 0;
+    g_Status.equipHandCount[1] = 2;
     g_SecondItems = 0;
 
     // the next game frame answers: done, or "Not now"
@@ -250,11 +267,42 @@ int main(void) {
         }
     }
 
+    // a list that fits again starts at its top
+    scroll = 12;
+    Clamp(14, 14);
+    assert(!scroll);
+
+    // the Toadstool has no "+0 HP"; a potion says what it raises
+    u8 fx[TEXT_MAX], want[TEXT_MAX];
+    g_EquipDefs[3].unk13 = 50;
+    g_EquipDefs[3].description = "Poison";
+    Effect(fx, 3, 0);
+    assert(Len(fx) == 6);
+    Effect(fx, 148, 0);
+    assert(!memcmp(fx, Ascii(want, "STR for a time"), 15));
+
+    // a low panel still has the effect lines of the worn items
+    const int low[][2] = {{310, 246}, {288, 240}, {310, 270}};
+    g_Status.equipment[0] = 10;
+    g_EquipDefs[10].attack = 7;
+    for (int i = 0; i < 3; i++) {
+        W = low[i][0], H = low[i][1];
+        int green = 0;
+        Draw(PAGE_HERO);
+        for (const u8* p = pic + 150 * W * 4; p < pic + W * H * 4; p += 4) {
+            green += p[0] == 0x9C && p[1] == 0xF5 && p[2] == 0x8A;
+        }
+        assert(green > 0);
+    }
+
     // a smaller panel, and a character with no Pocket tab
     SecondScreen_Open(288, 240);
     assert(Step());
     g_PlayableCharacter = 1;
     assert(Tabs() == NUM_PAGES - 1);
+    page = PAGE_POCKET;
+    Step();
+    assert(page == PAGE_MAP_);
     page = PAGE_MOVES;
     Draw(page);
     SecondScreen_Tap(280, 230); // Down, in a long move list
