@@ -53,6 +53,8 @@ The five built-in ones come from the libretro glsl-shaders project. With a shade
 
 `shader_curve` (**CRT Geom curve**) sets how much CRT Geom bends the picture: from 0% (flat) to 200%, 100% by default.
 
+`dithering` (**Dithering**, on by default) is the PS1 dot pattern on colour gradients: menu windows and some effects. Off removes the dots, and the gradients then show flat steps. It is on the **Display** page and on the title **Image** page, and acts at once.
+
 `portraits` (**Portraits**): `auto` (**Auto**, default) shows the HD portraits, and the original PS1 ones while a RetroArch preset is on; `hd` (**HD**) is always HD; `ps1` (**Original**) is always PS1.
 
 ## RetroArch presets

@@ -1011,6 +1011,17 @@
    "denied": false
   },
   {
+   "key": "dithering",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "PS1 dithering, the fine dot pattern on color gradients. 0 turns it off: the gradients then show flat steps. Acts at once.",
+   "denied": false
+  },
+  {
    "key": "hud_style",
    "type": "choice",
    "choices": [
