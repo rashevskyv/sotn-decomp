@@ -61,9 +61,9 @@ static const LightSource s_LightSources[] = {
     {0x26, 0, LIGHT_LAMP, -6, -7, {1.000f, 0.560f, 0.275f}}, // anim_background_flame; flag: kind and flame
     {0x26, 1, LIGHT_TORCH, -1, 3, {1.000f, 0.623f, 0.277f}}, // anim_wall_sconce
     {0x27, 0, LIGHT_CANDLE, -1, 6, {0.998f, 0.882f, 1.000f}}, // anim_1, rotated 180 (all types of rno3)
-    {0x29, 0, LIGHT_CANDLE, -1, 6, {0.998f, 0.882f, 1.000f}}, // rno4 code is asm only; as no4, rotated; flag
-    {0x29, 5, LIGHT_BRAZIER, -1, 1, {1.000f, 0.636f, 0.247f}}, // as no4; flag: asm only
-    {0x29, 6, LIGHT_TRIPLE, -1, 5, {1.000f, 0.548f, 0.269f}}, // as no4; flag: asm only
+    {0x29, 0, LIGHT_CANDLE, -1, 6, {0.998f, 0.882f, 1.000f}}, // as no4, rotated (e_breakable_no4.h)
+    {0x29, 5, LIGHT_BRAZIER, -1, 1, {1.000f, 0.636f, 0.247f}}, // as no4 (e_breakable_no4.h)
+    {0x29, 6, LIGHT_TRIPLE, -1, 5, {1.000f, 0.548f, 0.269f}}, // as no4 (e_breakable_no4.h)
     {0x2A, 1, LIGHT_TORCH, 0, 10, {1.000f, 0.546f, 0.293f}}, // anim_torch, as drawn; flag: flame
     {0x2B, 2, LIGHT_TALL, -1, 60, {1.000f, 0.640f, 0.256f}}, // anim_candelabra_tall, as drawn
     {0x2B, 3, LIGHT_CANDELABRA, -1, 38, {1.000f, 0.640f, 0.256f}}, // anim_candelabra_short, as drawn

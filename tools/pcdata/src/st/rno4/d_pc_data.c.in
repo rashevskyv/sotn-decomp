@@ -1,0 +1,180 @@
+@@PCDATA-SOURCE 0 disks/us/ST/RNO4/RNO4.BIN 7fde040adf8bf5c9a8f22fba694249cf9278dcf7
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// PC-only copy of the rno4 data the PSX build keeps as raw assembly:
+// breakables, water, background effects, ferryman tables.
+#include "rno4.h"
+
+// the level of the water the player lets in; the PSX reloads it as 0
+s16 D_us_801815DC = 0;
+s16 D_us_801DCF54[4];
+s32 D_us_8018104C = 0;
+Tilemap* D_pspeu_0929B8B8;
+
+u8 D_us_80180D50[] __attribute__((aligned(4))) = {
+@@PCDATA 0 D50 x2 4 8 1
+};
+
+u8 D_us_80180D58[] __attribute__((aligned(4))) = {
+@@PCDATA 0 D58 x2 4 8 1
+};
+
+u8 D_us_80180D60[] __attribute__((aligned(4))) = {
+@@PCDATA 0 D60 x2 4 8,4 1
+};
+
+u8 D_us_80180D6C[] __attribute__((aligned(4))) = {
+@@PCDATA 0 D6C x2 4 8,4 1
+};
+
+u8 D_us_80180D78[] __attribute__((aligned(4))) = {
+@@PCDATA 0 D78 x2 4 4 1
+};
+
+u8 D_us_80180D7C[] __attribute__((aligned(4))) = {
+@@PCDATA 0 D7C x2 4 8,4 1
+};
+
+u8 D_us_80180D88[] __attribute__((aligned(4))) = {
+@@PCDATA 0 D88 x2 4 8 1
+};
+
+u8 D_us_80180D90[] __attribute__((aligned(4))) = {
+@@PCDATA 0 D90 x2 4 4 1
+};
+
+u8 D_us_80180D94[] __attribute__((aligned(4))) = {
+@@PCDATA 0 D94 x2 4 4 1
+};
+
+u8 D_us_80180D98[] __attribute__((aligned(4))) = {
+@@PCDATA 0 D98 x2 4 8,4 1
+};
+
+u8 D_us_80180DCC[] __attribute__((aligned(4))) = {
+@@PCDATA 0 DCC x2 4 8,4 1
+};
+
+u8 D_us_80180DD8[] __attribute__((aligned(4))) = {
+@@PCDATA 0 DD8 x2 4 8,4 1
+};
+
+u16 D_us_80180DE4[] __attribute__((aligned(4))) = {
+@@PCDATA 0 DE4 x4 4 8,2 1
+};
+
+u16 D_us_80180DF8[] __attribute__((aligned(4))) = {
+@@PCDATA 0 DF8 x4 4 8,2 1
+};
+
+u16 D_us_80180E0C[] __attribute__((aligned(4))) = {
+@@PCDATA 0 E0C x4 4 8,2 1
+};
+
+u8 D_us_80180E20[] __attribute__((aligned(4))) = {
+@@PCDATA 0 E20 x2 4 8,2 1
+};
+
+u16 D_us_80180E2C[] __attribute__((aligned(4))) = {
+@@PCDATA 0 E2C x4 4 8,2 1
+};
+
+u8 D_us_80181070[] __attribute__((aligned(4))) = {
+@@PCDATA 0 1070 x2 4 8x3 1
+};
+
+u8 D_us_80181084[] __attribute__((aligned(4))) = {
+@@PCDATA 0 1084 x2 4 4 1
+};
+
+u8 D_us_80181088[] __attribute__((aligned(4))) = {
+@@PCDATA 0 1088 x2 4 8,4 1
+};
+
+s16 water_surface_lines[] __attribute__((aligned(4))) = {
+@@PCDATA 0 1094 x4 4 8x15,6 1
+};
+
+s16 water_tile_rects[] __attribute__((aligned(4))) = {
+@@PCDATA 0 1190 x4 4 8x15 1
+};
+
+s16 D_us_80181280[] __attribute__((aligned(4))) = {
+@@PCDATA 0 1280 x4 4 8x26,4 1
+};
+
+s16 D_us_80181460[] __attribute__((aligned(4))) = {
+@@PCDATA 0 1460 x4 4 8,4 1
+};
+
+u16 D_us_80181478[] __attribute__((aligned(4))) = {
+@@PCDATA 0 1478 x4 4 8,6 1
+};
+
+s16 D_us_80181494[][5] __attribute__((aligned(4))) = {
+@@PCDATA 0 1494 x4 4 8,2 1
+};
+
+u16 D_us_801814A8[] __attribute__((aligned(4))) = {
+@@PCDATA 0 14A8 x4 4 8,2 1
+};
+
+s16 D_us_801814BC[] __attribute__((aligned(4))) = {
+@@PCDATA 0 14BC x4 4 8,4 1
+};
+
+u8 D_us_801814D4[] __attribute__((aligned(4))) = {
+@@PCDATA 0 14D4 x2 4 8 1
+};
+
+u16 g_FloatingIcePlatformHitbox[] __attribute__((aligned(4))) = {
+@@PCDATA 0 14DC x4 4 6 1
+};
+
+s16 D_us_801814E8[] __attribute__((aligned(4))) = {
+@@PCDATA 0 14E8 x4 4 8x2 1
+};
+
+u16 D_us_80181508[] __attribute__((aligned(4))) = {
+@@PCDATA 0 1508 x4 4 8x2 1
+};
+
+u8 D_us_80181528[][4] __attribute__((aligned(4))) = {
+@@PCDATA 0 1528 x2 4 8 1
+};
+
+s16 D_us_80181530[] __attribute__((aligned(4))) = {
+@@PCDATA 0 1530 x4 4 8,4 1
+};
+
+s16 D_us_80181548[] __attribute__((aligned(4))) = {
+@@PCDATA 0 1548 x4 4 8x7,4 1
+};
+
+u16 D_us_801815C0[][2] __attribute__((aligned(4))) = {
+@@PCDATA 0 15C0 x4 4 8,6 1
+};
+
+s16 D_us_801815E0[] __attribute__((aligned(4))) = {
+@@PCDATA 0 15E0 x4 4 8,4 1
+};
+
+s16 water_slow_zones[] __attribute__((aligned(4))) = {
+@@PCDATA 0 15F8 x4 4 8,4 1
+};
+
+u16 D_us_80181610[] __attribute__((aligned(4))) = {
+@@PCDATA 0 1610 x4 4 8 1
+};
+
+u8* D_us_80180DA4[] = {
+    D_us_80180D50,
+    D_us_80180D58,
+    D_us_80180D60,
+    D_us_80180D6C,
+    D_us_80180D78,
+    D_us_80180D7C,
+    D_us_80180D88,
+    D_us_80180D90,
+    D_us_80180D94,
+    D_us_80180D98,
+};

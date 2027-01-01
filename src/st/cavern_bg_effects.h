@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+#if !defined(STAGE_IS_RNO4) || defined(RNO4_C)
 #ifndef STAGE_IS_RNO4
 // unused
 static u8 D_us_8018110C[] = {
@@ -31,6 +32,7 @@ s16 water_surface_lines[] = {
     0x00E8, 0x0000, 0x0000, 0x04D0, 0x00D8, 0x00E8, 0x0000, 0x0068, 0x00B0,
     0x00F0, 0x00F0, 0x0000, 0x0340, 0x0074, 0x00F0, 0x00F0, 0x0000, 0x0000,
 };
+#endif
 
 void func_us_801C12B0(Entity* self) {
     u32 var_s8;
@@ -156,6 +158,7 @@ void func_us_801C12B0(Entity* self) {
     }
 }
 
+#ifndef STAGE_IS_RNO4
 s16 water_tile_rects[] = {
     0x0D0, 0x0F0, 0x0B1, 0x0F0, 0x060, 0x0C0, 0x5B1, 0x5F0, 0xB80, 0x060, 0x0B1,
     0x0F0, 0xA40, 0x0A0, 0x0B1, 0x0E0, 0x540, 0x2B0, 0x0B1, 0x130, 0x4D0, 0x070,
@@ -169,6 +172,7 @@ s16 water_tile_rects[] = {
     0x0E0, 0x058, 0x148, 0x0B1, 0x0E8, 0x220, 0x0D0, 0x0B1, 0x0E8, 0x000, 0x4D0,
     0x0D9, 0x0E8, 0x068, 0x0B0, 0x0F0, 0x0F0, 0x340, 0x074, 0x0F0, 0x0F0,
 };
+#endif
 
 void func_us_801C15F8(Entity* self) {
     s32 scrollX;
@@ -201,9 +205,15 @@ void func_us_801C15F8(Entity* self) {
         prim = &g_PrimBuf[primIndex];
         self->ext.et_801C12B0.prim = prim;
         while (prim != NULL) {
+#ifdef STAGE_IS_RNO4
+            prim->r0 = 0x10;
+            prim->g0 = 8;
+            prim->b0 = 0x18;
+#else
             prim->r0 = 0;
             prim->g0 = 0x10;
             prim->b0 = 0x20;
+#endif
 #ifdef STAGE_IS_BO3
             prim->priority = 0x9B;
 #else
@@ -233,8 +243,14 @@ void func_us_801C15F8(Entity* self) {
             continue;
         }
 
+#ifdef STAGE_IS_RNO4
+        // the mirrored stage reads the bottom edge first
+        var_s4 = *ptr++;
+        var_s5 = *ptr++;
+#else
         var_s5 = *ptr++;
         var_s4 = *ptr++;
+#endif
         if (var_s4 > scrollY && yOffset >= var_s5) {
             if (var_s3 < scrollX) {
                 var_s3 = scrollX;
@@ -302,6 +318,7 @@ void func_us_801C15F8(Entity* self) {
     }
 }
 
+#ifndef STAGE_IS_RNO4
 static s16 D_us_8018133C[] = {
     0x128, 0x158, 0x058, 0x0AC, 0x168, 0x198, 0x068, 0x0AC, 0x568, 0x598, 0x058,
     0x0AC, 0x5B0, 0x5D8, 0x068, 0x0AC, 0x5E8, 0x658, 0x058, 0x0AC, 0x6E8, 0x758,
@@ -487,6 +504,7 @@ void func_us_801C1844(Entity* self) {
         prim = prim->next;
     }
 }
+#endif
 
 #endif
 
@@ -651,6 +669,7 @@ void EntityBgColumnsParallax(Entity* self) {
 #undef bg_columns_parallax_props
 #endif
 
+#if !defined(STAGE_IS_RNO4) || defined(RNO4_C)
 #ifndef STAGE_IS_RNO4
 static s16 D_us_80181514[] = {
     0x010, 0x032, 0x070, 0x09E, 0x0DF, 0x110,
@@ -1071,6 +1090,7 @@ void func_us_801C2474(Entity* self) {
         prim = prim->next;
     }
 }
+#endif
 
 void func_us_801C2850(Entity* self) {
     Primitive* prim;
@@ -1106,20 +1126,35 @@ void func_us_801C2850(Entity* self) {
     scrollX = g_Tilemap.scrollX.i.hi;
     scrollY = g_Tilemap.scrollY.i.hi;
     self->ext.et_801C12B0.unk80++;
+#ifdef STAGE_IS_RNO4
+    if (scrollY < 0x410) {
+        var_s4 = 0x20;
+        var_s3 = 0x220;
+#else
     if (scrollY > 0x300) {
         var_s4 = 0x3E0;
         var_s3 = 0x5E0;
+#endif
         var_s4 -= scrollY;
         var_s3 -= scrollY;
         var_s1 = scrollY & 7;
         if (var_s4 < -0x10) {
+#ifdef STAGE_IS_RNO4
+            var_s4 = (-var_s1 & 7) - 0x10;
+#else
             var_s4 = -0x10 - var_s1;
+#endif
         }
         if (var_s3 > 0xF0) {
             var_s3 = (-var_s1 & 7) + 0xF0;
         }
+#ifdef STAGE_IS_RNO4
+        var_s1 = 0x220 - (var_s4 + scrollY);
+        var_s2 = 0x220 - (var_s3 + scrollY);
+#else
         var_s1 = (var_s4 + scrollY) - 0x3E0;
         var_s2 = (var_s3 + scrollY) - 0x3E0;
+#endif
         if (self->ext.et_801C12B0.unk80 & 1) {
             var_s1 *= 0x13;
             var_s1 /= 40;
@@ -1137,8 +1172,13 @@ void func_us_801C2850(Entity* self) {
             var_s1;
         prim->r2 = prim->r3 = prim->b2 = prim->b3 = prim->g2 = prim->g3 =
             var_s2;
+#ifdef STAGE_IS_RNO4
+        prim->x0 = prim->x2 = 0x180 - scrollX;
+        prim->x1 = prim->x3 = 0xE0 - scrollX;
+#else
         prim->x0 = prim->x2 = 0x80 - scrollX;
         prim->x1 = prim->x3 = 0x120 - scrollX;
+#endif
         prim->y0 = prim->y1 = var_s4;
         prim->y2 = prim->y3 = var_s3;
         prim->drawMode = DRAW_DITHERING | DRAW_TPAGE2 | DRAW_TPAGE |
@@ -1149,8 +1189,13 @@ void func_us_801C2850(Entity* self) {
         prim->r0 = prim->r2 = prim->b0 = prim->b2 = prim->g0 = prim->g2 = 0;
         prim->r1 = prim->b1 = prim->g1 = var_s1;
         prim->r3 = prim->b3 = prim->g3 = var_s2;
+#ifdef STAGE_IS_RNO4
+        prim->x0 = prim->x2 = 0x1E0 - scrollX;
+        prim->x1 = prim->x3 = 0x180 - scrollX;
+#else
         prim->x0 = prim->x2 = 0x20 - scrollX;
         prim->x1 = prim->x3 = 0x80 - scrollX;
+#endif
         prim->y0 = prim->y1 = var_s4;
         prim->y2 = prim->y3 = var_s3;
         prim->drawMode = DRAW_DITHERING | DRAW_TPAGE2 | DRAW_TPAGE |
@@ -1161,8 +1206,13 @@ void func_us_801C2850(Entity* self) {
         prim->r0 = prim->b0 = prim->g0 = var_s1;
         prim->r2 = prim->b2 = prim->g2 = var_s2;
         prim->r1 = prim->b1 = prim->g1 = prim->r3 = prim->b3 = prim->g3 = 0;
+#ifdef STAGE_IS_RNO4
+        prim->x0 = prim->x2 = 0xE0 - scrollX;
+        prim->x1 = prim->x3 = 0x80 - scrollX;
+#else
         prim->x0 = prim->x2 = 0x120 - scrollX;
         prim->x1 = prim->x3 = 0x180 - scrollX;
+#endif
         prim->y0 = prim->y1 = var_s4;
         prim->y2 = prim->y3 = var_s3;
         prim->drawMode = DRAW_DITHERING | DRAW_TPAGE2 | DRAW_TPAGE |
@@ -1208,14 +1258,23 @@ void func_us_801C2B78(Entity* self) {
     scrollX = g_Tilemap.scrollX.i.hi;
     scrollY = g_Tilemap.scrollY.i.hi;
     self->ext.et_801C12B0.unk80++;
+#ifdef STAGE_IS_RNO4
+    if (scrollY < 0x130) {
+        var_s3 = 0x50;
+#else
     if (scrollY > 0x4D0) {
         var_s3 = 0x5B0;
+#endif
         var_s3 -= scrollY;
         for (i = 0; i < 4; i++) {
             while (prim != NULL) {
                 if (prim->drawMode == DRAW_HIDE) {
                     prim->r0 = prim->b0 = prim->g0 = 0x80;
+#ifdef STAGE_IS_RNO4
+                    prim->x0 = ((((rand() % 11) * 4) + 0x115) - scrollX) + i;
+#else
                     prim->x0 = ((((rand() % 11) * 4) + 0xBF) - scrollX) + i;
+#endif
                     prim->y0 = var_s3 - 4 + (rand() & 7);
                     prim->x1 = 0;
                     LOH(prim->r1) = 0;
@@ -1240,7 +1299,11 @@ void func_us_801C2B78(Entity* self) {
         if (prim->drawMode != DRAW_HIDE) {
             LOH(prim->b1) = prim->x0;
             prim->y1 = prim->y0;
+#ifdef STAGE_IS_RNO4
+            LOW(prim->x1) -= LOW(prim->r2);
+#else
             LOW(prim->x1) += LOW(prim->r2);
+#endif
             LOW(prim->r1) += LOW(prim->u1);
             prim->x0 = LOH(prim->b1);
             prim->y0 = prim->y1;
@@ -1262,7 +1325,9 @@ void func_us_801C2B78(Entity* self) {
     }
 }
 
+#ifndef STAGE_IS_RNO4
 static u16 D_us_8018152C[] = {0, 10, 4, 8, 1, 12, 5, 9, 2, 6, 11, 3, 7};
+#endif
 
 void func_us_801C2E60(Entity* self) {
     s32 var_s5;
@@ -1293,8 +1358,13 @@ void func_us_801C2E60(Entity* self) {
             prim->tpage = 0x1A;
             prim->u0 = prim->u2 = 0;
             prim->u1 = prim->u3 = 0x1E;
+#ifdef STAGE_IS_RNO4
+            prim->v0 = prim->v1 = 0x7C;
+            prim->v2 = prim->v3 = 0x60;
+#else
             prim->v0 = prim->v1 = 0x60;
             prim->v2 = prim->v3 = 0x7C;
+#endif
             prim->priority = 0x9D;
             prim->drawMode = DRAW_HIDE;
             prim = prim->next;
@@ -1308,8 +1378,13 @@ void func_us_801C2E60(Entity* self) {
     if (self->ext.et_801C12B0.unk80 >= LEN(D_us_8018152C)) {
         self->ext.et_801C12B0.unk80 = 0;
     }
+#ifdef STAGE_IS_RNO4
+    if (scrollY < 0x180) {
+        var_s2 = 0x50;
+#else
     if (scrollY > 0x480) {
         var_s2 = 0x5B0;
+#endif
         var_s2 -= scrollY;
 
         while (prim != NULL) {
@@ -1322,7 +1397,11 @@ void func_us_801C2E60(Entity* self) {
 #else
                 var_s5 = (rand() & 3) - 9;
                 prim->x2 = prim->x0 =
+#ifdef STAGE_IS_RNO4
+                    (D_us_8018152C[self->ext.et_801C12B0.unk80] * 4) + 0x111 -
+#else
                     (D_us_8018152C[self->ext.et_801C12B0.unk80] * 4) + 0xBB -
+#endif
                     scrollX + var_s5;
 #endif
                 prim->x3 = prim->x1 = prim->x0 + 0x12;
@@ -1340,11 +1419,19 @@ void func_us_801C2E60(Entity* self) {
     prim = self->ext.et_801C12B0.prim;
     while (prim != NULL) {
         if (prim->drawMode != DRAW_HIDE) {
+#ifdef STAGE_IS_RNO4
+            prim->y2++;
+            if (rand() & 7) {
+                prim->y2++;
+            }
+            prim->y3 = prim->y2;
+#else
             prim->y0--;
             if (rand() & 7) {
                 prim->y0--;
             }
             prim->y1 = prim->y0;
+#endif
             prim->p1++;
             prim->b1 -= 0x10;
             PGREY(prim, 0) = PGREY(prim, 1);
@@ -1479,13 +1566,25 @@ void func_us_801C3160(Entity* self) {
     scrollX = g_Tilemap.scrollX.i.hi;
     scrollY = g_Tilemap.scrollY.i.hi;
     self->ext.et_801C12B0.unk80++;
+#ifdef STAGE_IS_RNO4
+    if (scrollY < g_Tilemap.height - 0xF0) {
+#else
     if (scrollY < 0xF0) {
+#endif
         if (!params) {
             iterations = 4;
+#ifdef STAGE_IS_RNO4
+            yOffset = 0x550 - scrollY;
+#else
             yOffset = 0xB0 - scrollY;
+#endif
         } else {
             iterations = 1;
+#ifdef STAGE_IS_RNO4
+            yOffset = 0x12A - scrollY;
+#else
             yOffset = 0xD6 - scrollY;
+#endif
         }
 
         for (i = 0; i < iterations; i++) {
@@ -1493,17 +1592,30 @@ void func_us_801C3160(Entity* self) {
                 if (prim->drawMode == DRAW_HIDE) {
                     if (!params) {
                         randVal = rand() & 0x1F;
+#ifdef STAGE_IS_RNO4
+                        prim->y0 = yOffset - randVal;
+                        prim->x0 =
+                            ((rand() % 40) - (scrollX - 0x100)) + randVal;
+                        LOW(prim->u1) = 0x20000;
+#else
                         prim->y0 = yOffset + randVal;
                         prim->x0 =
                             ((0x100 - (rand() % 40)) - scrollX) - randVal;
                         LOW(prim->u1) = 0xFFFE0000;
+#endif
                         prim->u0 = prim->v0 = 2;
                         LOW(prim->r2) = 0;
                         prim->clut = 0x10;
                     } else {
+#ifdef STAGE_IS_RNO4
+                        prim->y0 = yOffset - (rand() & 3);
+                        prim->x0 = (0x1F2 - (rand() & 3)) - scrollX;
+                        LOW(prim->u1) = 0xFFFEC000;
+#else
                         prim->y0 = yOffset + (rand() & 3);
                         prim->x0 = (0x70E - scrollX) + (rand() & 3);
                         LOW(prim->u1) = 0x14000;
+#endif
                         LOW(prim->r2) = ((rand() & 0x1F) << 0xB);
                         prim->u0 = prim->v0 = 1;
                         prim->clut = 8;
@@ -1528,7 +1640,11 @@ void func_us_801C3160(Entity* self) {
         if (prim->drawMode != DRAW_HIDE) {
             LOH(prim->b1) = prim->x0;
             prim->y1 = prim->y0;
+#ifdef STAGE_IS_RNO4
+            LOW(prim->x1) = LOW(prim->x1) - LOW(prim->r2);
+#else
             LOW(prim->x1) = LOW(prim->x1) + LOW(prim->r2);
+#endif
             LOW(prim->r1) = LOW(prim->r1) + LOW(prim->u1);
             prim->x0 = LOH(prim->b1);
             prim->y0 = prim->y1;
@@ -1543,6 +1659,7 @@ void func_us_801C3160(Entity* self) {
 }
 #endif
 
+#ifndef STAGE_IS_RNO4
 #ifdef STAGE_IS_BO3
 static s16 D_us_80181548[][4] = {
     {0x0058, 0x0068, 0x0030, 0xFFFE},
@@ -1552,6 +1669,7 @@ static s16 D_us_80181548[][5] = {
     {0x0058, 0x0068, 0x00B0, 0x0030, 0xFFFE},
     {0x06A0, 0x0060, 0x00C8, 0x0020, 0x0001},
 };
+#endif
 #endif
 
 void func_us_801C34EC(Entity* self) {
@@ -1660,19 +1778,34 @@ void func_us_801C37C8(Entity* self) {
         prim = &g_PrimBuf[primIndex];
         self->ext.et_801C12B0.prim = prim;
         prim->tpage = 0xF;
+#ifdef STAGE_IS_RNO4
+        prim->v0 = prim->v1 = 0x7F;
+        prim->v2 = prim->v3 = 1;
+        prim->priority = 0x9C;
+#else
         prim->v0 = prim->v1 = 1;
         prim->v2 = prim->v3 = 0x7F;
         prim->priority = 0x9C;
+#endif
         prim->drawMode = DRAW_HIDE;
     }
 
     scrollX = (rand() & 0x1F) - 0x10;
+#ifdef STAGE_IS_RNO4
+    water_surface_lines[40] = scrollX + 0xB30;
+    water_surface_lines[41] = 0x180 - scrollX;
+    water_surface_lines[36] = scrollX + 0x4C;
+    water_surface_lines[25] = scrollX + 0x7C0;
+    water_surface_lines[26] = 0x70 - scrollX;
+    water_surface_lines[21] = scrollX + 0x2B0;
+#else
     water_surface_lines[35] = scrollX + 0x1D0;
     water_surface_lines[36] = 0x4C - scrollX;
     water_surface_lines[41] = scrollX + 0x180;
     water_surface_lines[20] = scrollX + 0x540;
     water_surface_lines[21] = 0x2B0 - scrollX;
     water_surface_lines[26] = scrollX + 0x70;
+#endif
     self->ext.et_801C12B0.clut++;
     if (self->ext.et_801C12B0.clut >= 0xE) {
         self->ext.et_801C12B0.clut = 0;
@@ -1683,8 +1816,13 @@ void func_us_801C37C8(Entity* self) {
     scrollX = g_Tilemap.scrollX.i.hi;
     scrollY = g_Tilemap.scrollY.i.hi;
 
+#ifdef STAGE_IS_RNO4
+    if (scrollX < 0x898 + WIDE_X) {
+        xOffset = 0x828 - scrollX;
+#else
     if (scrollX < 0x288 + WIDE_X) {
         xOffset = 0x218 - scrollX;
+#endif
         if (xOffset < 0x100 + WIDE_X) {
             prim->u0 = prim->u2 = 0x11;
             prim->u1 = prim->u3 = 0x80;
@@ -1692,8 +1830,13 @@ void func_us_801C37C8(Entity* self) {
             prim->drawMode = DRAW_HIDE;
             return;
         }
+#ifdef STAGE_IS_RNO4
+    } else if (scrollX < 0xAE8 + WIDE_X) {
+        xOffset = 0xA78 - scrollX;
+#else
     } else if (scrollX < 0x4D8 + WIDE_X) {
         xOffset = 0x468 - scrollX;
+#endif
         if (xOffset < 0x100 + WIDE_X) {
             prim->u0 = prim->u2 = 0x80;
             prim->u1 = prim->u3 = 0x11;
@@ -1709,7 +1852,11 @@ void func_us_801C37C8(Entity* self) {
     prim->clut = clut;
     prim->x0 = prim->x2 = xOffset;
     prim->x1 = prim->x3 = xOffset + 0x6F;
+#ifdef STAGE_IS_RNO4
+    prim->y0 = prim->y1 = 0xD1 - scrollY;
+#else
     prim->y0 = prim->y1 = 0xB0 - scrollY;
+#endif
     prim->y2 = prim->y3 = prim->y0 + 0x7F;
     prim->drawMode = DRAW_TPAGE | DRAW_UNK02 | DRAW_TRANSP;
 }
@@ -1747,7 +1894,11 @@ void func_us_801C3A04(Entity* self) {
     posX = self->posX.i.hi;
     scrollY = g_Tilemap.scrollY.i.hi;
     self->ext.et_801C12B0.unk80++;
+#ifdef STAGE_IS_RNO4
+    yOffset = 0xE0;
+#else
     yOffset = 0x120;
+#endif
     yOffset -= scrollY;
 
     // This is probably an alternate Primitive
@@ -1779,7 +1930,11 @@ void func_us_801C3A04(Entity* self) {
         if (prim->drawMode != DRAW_HIDE) {
             LOH(prim->b1) = prim->x0;
             prim->y1 = prim->y0;
+#ifdef STAGE_IS_RNO4
+            LOW(prim->x1) -= LOW(prim->r2);
+#else
             LOW(prim->x1) += LOW(prim->r2);
+#endif
             LOW(prim->r1) += LOW(prim->u1);
             prim->x0 = LOH(prim->b1);
             prim->y0 = prim->y1;
@@ -1798,7 +1953,9 @@ void func_us_801C3A04(Entity* self) {
     }
 }
 
+#ifndef STAGE_IS_RNO4
 static u16 D_us_8018155C[] = {0, 4, 8, 1, 5, 2, 6, 3, 7, 0};
+#endif
 
 void func_us_801C3CC4(Entity* self) {
     s32 var_s5;
@@ -1825,8 +1982,13 @@ void func_us_801C3CC4(Entity* self) {
             prim->tpage = 0x1A;
             prim->u0 = prim->u2 = 0;
             prim->u1 = prim->u3 = 0x1E;
+#ifdef STAGE_IS_RNO4
+            prim->v0 = prim->v1 = 0x7C;
+            prim->v2 = prim->v3 = 0x60;
+#else
             prim->v0 = prim->v1 = 0x60;
             prim->v2 = prim->v3 = 0x7C;
+#endif
             prim->priority = 0x9D;
             prim->drawMode = DRAW_HIDE;
             prim = prim->next;
@@ -1840,8 +2002,13 @@ void func_us_801C3CC4(Entity* self) {
     if (self->ext.et_801C12B0.unk80 >= 9) {
         self->ext.et_801C12B0.unk80 = 0;
     }
+#ifdef STAGE_IS_RNO4
+    var_s2 = 0xE0;
+    var_s2 -= scrollY;
+#else
     var_s2 = 0x120;
     var_s2 -= scrollY;
+#endif
 
     while (prim != NULL) {
         if (prim->drawMode == DRAW_HIDE) {
@@ -1871,11 +2038,19 @@ void func_us_801C3CC4(Entity* self) {
 
     while (prim != NULL) {
         if (prim->drawMode != DRAW_HIDE) {
+#ifdef STAGE_IS_RNO4
+            prim->y2++;
+            if (rand() & 3) {
+                prim->y2++;
+            }
+            prim->y3 = prim->y2;
+#else
             prim->y0--;
             if (rand() & 3) {
                 prim->y0--;
             }
             prim->y1 = prim->y0;
+#endif
             prim->p1++;
             prim->b1 -= 0x10;
             PGREY(prim, 0) = PGREY(prim, 1);
@@ -1890,6 +2065,7 @@ void func_us_801C3CC4(Entity* self) {
     }
 }
 
+#ifndef STAGE_IS_RNO4
 #ifdef STAGE_IS_BO3
 static s16 D_us_80181570[] = {0x0100, 0x0240, 0x02E0, 0x0300, 0x0320, 0x7FFF};
 #else
@@ -1897,6 +2073,7 @@ static s16 D_us_80181570[] = {
     0x0100, 0x0000, 0x0240, 0x0018, 0x02E0, 0x000C,
     0x0300, 0x0000, 0x0320, 0x0010, 0x7FFF, 0x0000,
 };
+#endif
 #endif
 
 void func_us_801C3FB0(Entity* self) {
@@ -1974,8 +2151,13 @@ void func_us_801C3FB0(Entity* self) {
 
         while (prim != NULL) {
             prim->clut = clut;
+#ifdef STAGE_IS_RNO4
+            prim->v0 = prim->v1 = 0x63 - var_s4;
+            prim->v2 = prim->v3 = prim->v0 - var_s2;
+#else
             prim->v0 = prim->v1 = var_s4 + 4;
             prim->v2 = prim->v3 = prim->v0 + var_s2;
+#endif
             prim->x0 = prim->x2 = var_s3;
             prim->x1 = prim->x3 = var_s3 + 0x1B;
             prim->y0 = prim->y1 = var_s1;
@@ -2004,6 +2186,7 @@ void func_us_801C3FB0(Entity* self) {
     }
 }
 
+#ifndef STAGE_IS_RNO4
 void func_us_801C4228(Entity* self) {
     s32 scrollY;
     s32 scrollX;
@@ -2179,4 +2362,5 @@ void EntityWaterBox(Entity* self) {
         }
     }
 }
+#endif
 #endif
