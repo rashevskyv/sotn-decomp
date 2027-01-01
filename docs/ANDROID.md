@@ -1,7 +1,6 @@
 # Android
 
-State: the APK builds and is signed. **It has never run on a device or an
-emulator.**
+State: experimental. **It has been run on one Android handheld only.**
 
 ## Build
 
@@ -73,6 +72,8 @@ Display, Second screen (`second_screen`).
   to read its description.
 - **Moves**: Alucard's spells and weapon strikes. Tap a spell to cast it. The
   panel says why when it cannot. Richter and Maria see their move list.
+- **Monsters**: shown once the bestiary is owned (`bestiary`). It opens on the
+  last monster killed, with its numbers, drops and kill count.
 - **Pocket** (Alucard only): tap an item to put it in the Pocket. Tap the item in
   the Pocket to empty it.
 

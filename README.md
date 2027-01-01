@@ -5,7 +5,7 @@ It is built from the [sotn-decomp](https://github.com/Xeeynamo/sotn-decomp) deco
 [psyz](https://github.com/Xeeynamo/psyz), a PlayStation SDK for modern systems.
 The port adds content from the Sega Saturn and PSP versions, plus Ukrainian and Spanish translations.
 
-Current release: **v0.8.339**. Українською: [README.uk.md](README.uk.md). The upstream README: [README.upstream.md](README.upstream.md).
+Current release: **v0.8.342**. Українською: [README.uk.md](README.uk.md). The upstream README: [README.upstream.md](README.upstream.md).
 
 **This repository and the release archives hold no disc images and no `data/` folder.** The game programs do contain some graphics and tables of the game, because the decompiled code includes them. You need your own, legally obtained discs.
 A tool on your machine makes the game files from them.
@@ -70,6 +70,7 @@ Without the optional discs, the game plays without that content.
 | Display | **HUD: Improved** | **Classic** is the PS1 HUD, without the Pocket icon. |
 | Display | **Portraits: Auto** | HD portraits. **Original** shows the PS1 ones. |
 | Display | **Dithering** | The PS1 dot pattern on colour gradients, light and fog. Off makes them smooth. |
+| Display | **Second screen** | Android with two displays only: map, hero, moves, monsters and Pocket on the other display. See [docs/ANDROID.md](docs/ANDROID.md#second-screen). |
 | Controls | **Rumble** | Vibration on damage and on near sounds. |
 | Developer > Balance | **Balance preset: Saturn** | Weapon rules of the Saturn version. **PS1** gives the original rules. |
 | Developer > Room sound | **Muffled music, Room reverb** | Soft music in menus and save rooms, echo in save and warp rooms. |
