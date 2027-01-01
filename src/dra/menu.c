@@ -4,6 +4,7 @@
 #include "menu.h"
 #include "servant.h" // for InitializeMode enum
 #ifdef PLATFORM_PSYZ
+#include "../pc/bestiary.h"
 #include "../pc/pc.h"
 #include "../pc/equip_sort.h"
 #include "../pc/ini_keys.h"
@@ -81,7 +82,14 @@ static u32 s_MenuOpenT; // g_Timer when the pause menu opened: marquee frame 0
 // starts from its beginning when the cursor comes to it and slides after 1 s,
 // not the 4 s of Wide_MarqueeOff (owner, C106). site: one per list drawn at
 // once, key: the item (id or name) under the cursor there.
-enum { MQ_EQUIP_ROW, MQ_EQUIP_LIST, MQ_RELIC, MQ_POCKET, MQ_SITES };
+enum {
+    MQ_EQUIP_ROW,
+    MQ_EQUIP_LIST,
+    MQ_RELIC,
+    MQ_POCKET,
+    MQ_BESTIARY,
+    MQ_SITES,
+};
 #define MQ_CURSOR_SKIP 180 // 240 - 60 frames of the 4 s start
 static u32 CursorMarqueeT(s32 site, intptr_t key, bool cursor) {
     static intptr_t keys[MQ_SITES];
@@ -758,6 +766,12 @@ void MenuDrawImg(MenuContext* ctx, s32 x, s32 y, s32 w, u32 h, s32 u, s32 v,
     SPRT* sp;
     OT_TYPE* ot;
 
+#ifdef PLATFORM_PSYZ
+    // a full page over a closing one: drop the rest rather than overrun
+    if (g_GpuUsage.sp >= MAX_SPRT_COUNT) {
+        return;
+    }
+#endif
     ot = g_CurrentBuffer->ot;
     sp = &g_CurrentBuffer->sprite[g_GpuUsage.sp];
 #if IS_VER_INTL
@@ -1279,6 +1293,23 @@ static void MenuDrawPanel(s32 dlg, s32 x, s32 y, s32 w, s32 h) {
 #endif
 
 // Draw main menu cursor
+#ifdef PLATFORM_PSYZ
+// The Start menu of the port: Equip, Spells, Relics, Familiars, Bestiary (once
+// owned, bestiary.h), System. A row's action is the stock cursor number (3
+// System, 4 Familiars), 5 the bestiary. Six rows are 12 px apart, five 14.
+static s32 MainCount(void) { return Bestiary_Owned() ? 6 : 5; }
+static s32 MainPitch(void) { return Bestiary_Owned() ? 12 : 14; }
+static s32 MainAction(s32 row) {
+    static const u8 action[] = {0, 1, 2, 4, 5, 3};
+    return action[row + (row >= 4 && MainCount() == 5)];
+}
+static void MainClamp(void) {
+    if (g_MenuNavigation.cursorMain >= MainCount()) {
+        g_MenuNavigation.cursorMain = MainCount() - 1;
+    }
+}
+#endif
+
 void func_800F6568(MenuContext* ctx) {
     s32 height;
     s32 r;
@@ -1290,14 +1321,16 @@ void func_800F6568(MenuContext* ctx) {
         r = 0x5F - (g_Timer & 0x1F);
     }
 #ifdef PLATFORM_PSYZ
-    // the bar 2 px inside the list box, rows of 14 from y + 3, and a yellow
-    // triangle at its left (the status page, MenuDrawStatusPage)
+    // the bar 2 px inside the list box, rows of MainPitch from y + 3, and a
+    // yellow triangle at its left (the status page, MenuDrawStatusPage)
     // (in one OT slot the prim added last is drawn first: the triangle first)
-    height = ctx->cursorY + 3 + g_MenuNavigation.cursorMain * 14;
+    MainClamp();
+    height = ctx->cursorY + 3 + g_MenuNavigation.cursorMain * MainPitch();
     MenuDrawQuad(ctx, ctx->cursorX + 4, height + 3, ctx->cursorX + 9,
                  height + 7, ctx->cursorX + 4, height + 12, ctx->cursorX + 9,
                  height + 7, 0xFAD85A, 0xFAD85A);
-    MenuDrawRect(ctx, ctx->cursorX + 2, height, ctx->cursorW - 4, 14, r, 0, 0);
+    MenuDrawRect(ctx, ctx->cursorX + 2, height, ctx->cursorW - 4, MainPitch(), r,
+                 0, 0);
 #else
     MenuDrawRect(ctx, ctx->cursorX,
                  ctx->cursorY + (g_MenuNavigation.cursorMain * height),
@@ -1954,6 +1987,26 @@ const char* PortWord(int i) {
     return cells[i];
 }
 
+// a word of the bestiary: the port's word id under uk and es, else en as cells
+static const char* BestWord(int id, const char* en) {
+    static char bufs[4][48];
+    static int k;
+    const char* word = id ? Lang_Port(id) : NULL;
+    char* cells;
+    s32 i;
+
+    if (word) {
+        return word;
+    }
+    cells = bufs[k++ & 3];
+    for (i = 0; en[i] && i < 46; i++) {
+        cells[i] = CH(en[i]);
+    }
+    cells[i] = 0xFF;
+    cells[i + 1] = 0;
+    return cells;
+}
+
 // A g_MenuStr word of the status page in sentence case (Level, Gold, Poison).
 // uk: PORT 100 + row, which sotn_lang.py makes from the pack; en: the stock
 // cells once, the first letter A..Z and the rest a..z.
@@ -2173,7 +2226,11 @@ static void MenuDrawStatusPage(MenuContext* ctx) {
     MenuDrawInt(NUM_AVAIL_RELICS, MENU_X(360, 338), y, ctx);
 
     // the line of the selected main list item
-    const char* description = PortWord(7 + g_MenuNavigation.cursorMain % 5);
+    const s32 action = MainAction(g_MenuNavigation.cursorMain);
+    const char* description =
+        action == 5 ? BestWord(P_BESTIARY_DESC,
+                               "The castle's monsters and weaknesses.")
+                    : PortWord(7 + action);
     if (s_CompactPause && MenuStrWidth(description) > 208) {
         char first[28];
         const s32 lineCells = sizeof(first) - 2;
@@ -3069,15 +3126,31 @@ void func_800F8754(MenuContext* ctx, s32 x, s32 y) {
 }
 #elif REGION != REGION_JP
 #ifdef PLATFORM_PSYZ
-// The status page: the list box (7,146)-(96,222) with rows of 14 from its
-// cell top 151 (the cursor bar from y + 3, func_800F6568); the labels (up to
-// 9 cells) start 12 in, after the cursor triangle
-#define MAIN_X(en) 12
-#define MAIN_Y(row) (8 + (row) * 14)
+// The status page: the list box (7,146)-(96,222), its rows from y + 3 (the
+// cursor bar, func_800F6568); the labels (up to 9 cells) start 12 in, after
+// the cursor triangle
 #else
 #define MAIN_X(en) (en)
 #define MAIN_Y(row) (4 + (row) * 16)
 #endif
+#ifdef PLATFORM_PSYZ
+void func_800F8754(MenuContext* ctx, s32 x, s32 y) {
+    // the g_MenuStr row of each action
+    static const u8 label[] = {92, 93, 94, 95, 96};
+    s32 row, action, ry;
+
+    for (row = 0; row < MainCount(); row++) {
+        action = MainAction(row);
+        ry = y + (Bestiary_Owned() ? 6 + row * 12 : 8 + row * 14);
+        D_8013784C = (action == 1 && MenuSpellCount() == 0) ||
+                     (action == 4 && D_801375E0[NUM_FAMILIARS] == 0);
+        MenuDrawStr(action == 5 ? BestWord(P_BESTIARY, "Bestiary")
+                                : g_MenuStr[label[action]],
+                    x + 12, ry, ctx);
+    }
+    D_8013784C = 0;
+}
+#else
 void func_800F8754(MenuContext* ctx, s32 x, s32 y) {
     if (MenuSpellCount() == 0) {
         D_8013784C = 1;
@@ -3096,6 +3169,7 @@ void func_800F8754(MenuContext* ctx, s32 x, s32 y) {
     MenuDrawStr(g_MenuStr[94], x + MAIN_X(14), y + MAIN_Y(2), ctx);
     MenuDrawStr(g_MenuStr[95], x + MAIN_X(14), y + MAIN_Y(3), ctx);
 }
+#endif
 #elif TARGET == TARGET_PSP
 void func_800F8754(MenuContext* ctx, s32 x, s32 y) {
     D_8013784C = 0;
@@ -3496,6 +3570,230 @@ static void DrawEquippedName(
 }
 #endif
 
+#ifdef PLATFORM_PSYZ
+// ---- the bestiary page -----------------------------------------------------
+// In the familiars' window, 360 wide: the known monsters at the left, the
+// picture and the numbers of the one under the cursor, and under them its
+// elements and drops. The data: src/pc/bestiary.c.
+#define BEST_X 12
+#define BEST_W 360
+#define BEST_ROWS 10
+#define BEST_PITCH 11
+static bool s_BestPage; // the window shows the bestiary (also while it closes)
+static int s_BestKnown[KILL_ENTRIES];
+static s32 s_BestN, s_BestSel, s_BestTop;
+static s32 s_BestPic; // the entry whose picture is in VRAM, -1: none
+
+static void FamiliarWindow(s32 x, s32 w) {
+    MenuContext* c = &g_Menus[MENU_DG_FAMILIARS];
+    c->cursorX = c->unk1.x = x;
+    c->cursorW = c->unk1.w = w;
+}
+
+// MONSTER.BIN's record, 96x112 in VRAM (32, 256); tried again while the
+// loader is busy
+static void BestiaryPicture(void) {
+    s32 entry = s_BestN ? s_BestKnown[s_BestSel] : -1;
+
+    if (entry >= 0 && entry != s_BestPic &&
+        LoadMonsterLibrarianPreview(entry)) {
+        s_BestPic = entry;
+    }
+}
+
+static void BestiarySelect(s32 sel) {
+    s_BestSel = (sel + s_BestN) % s_BestN;
+    if (s_BestSel < s_BestTop) {
+        s_BestTop = s_BestSel;
+    }
+    if (s_BestSel >= s_BestTop + BEST_ROWS) {
+        s_BestTop = s_BestSel - BEST_ROWS + 1;
+    }
+}
+
+static void BestiaryOpen(void) {
+    s32 i, first = Bestiary_First();
+
+    s_BestPage = true;
+    s_BestPic = -1;
+    s_BestN = Bestiary_Known(s_BestKnown);
+    s_BestSel = s_BestTop = 0;
+    for (i = 0; i < s_BestN; i++) {
+        if (s_BestKnown[i] == first) {
+            BestiarySelect(i);
+        }
+    }
+    FamiliarWindow(BEST_X, BEST_W);
+    BestiaryPicture();
+}
+
+// up and down in the list; left and right step to the next known monster too
+static void BestiaryInput(void) {
+    s32 d = 0;
+
+    if (g_pads[0].repeat & (PAD_UP | PAD_LEFT)) {
+        d = -1;
+    } else if (g_pads[0].repeat & (PAD_DOWN | PAD_RIGHT)) {
+        d = 1;
+    }
+    if (d && s_BestN > 1) {
+        BestiarySelect(s_BestSel + d);
+        PlaySfx(SFX_UI_MOVE);
+    }
+    BestiaryPicture();
+}
+
+// a number right-aligned on last, or the librarian's question marks
+static void BestiaryNum(s32 v, const char* unknown, s32 last, s32 y,
+                        MenuContext* ctx) {
+    if (v < 0) {
+        const char* s = BestWord(0, unknown);
+        MenuDrawStr(s, last + 8 - MenuStrWidth(s), y, ctx);
+    } else {
+        MenuDrawInt(v, last, y, ctx);
+    }
+}
+
+// the elements of mask, "Fire, Ice"; "None" for none
+static const char* BestiaryElements(u16 mask) {
+    static const u16 bit[] = {ELEMENT_HOLY,  ELEMENT_DARK,  ELEMENT_FIRE,
+                              ELEMENT_THUNDER, ELEMENT_ICE, ELEMENT_WATER,
+                              ELEMENT_STONE, ELEMENT_POISON, ELEMENT_CURSE,
+                              ELEMENT_CUT,   ELEMENT_HIT};
+    static const char* const en[] = {"HOL", "DRK", "FIR", "THU", "ICE", "H2O",
+                                     "STN", "PSN", "CUR", "CUT", "HIT"};
+    static char cells[160];
+    const char* w;
+    s32 i, n = 0;
+
+    for (i = 0; i < LEN(bit); i++) {
+        if (!(mask & bit[i])) {
+            continue;
+        }
+        if (n) {
+            cells[n++] = CH(',');
+            cells[n++] = CH(' ');
+        }
+        for (w = BestWord(88 + i, en[i]); (u8)*w != 0xFF && n < 156; w++) {
+            cells[n++] = *w;
+        }
+    }
+    if (!n) {
+        return BestWord(87, "None");
+    }
+    cells[n] = 0xFF;
+    cells[n + 1] = 0;
+    return cells;
+}
+
+static void BestiaryDrawDrop(const BestiaryDrop* drop, s32 slot, s32 x, s32 y,
+                             MenuContext* ctx) {
+    const char* name = Bestiary_DropName(drop);
+
+    if (drop->hidden) {
+        MenuDrawStr(BestWord(0, "????????"), x + 20, y + 4, ctx);
+        return;
+    }
+    if (!name) {
+        return;
+    }
+    if (drop->hand >= 0) {
+        LoadEquipIcon(g_EquipDefs[drop->hand].icon,
+                      g_EquipDefs[drop->hand].iconPalette, slot);
+        func_800F892C(slot, x, y, ctx);
+    } else if (drop->accessory >= 0) {
+        LoadEquipIcon(g_AccessoryDefs[drop->accessory].icon,
+                      g_AccessoryDefs[drop->accessory].iconPalette, slot);
+        func_800F892C(slot, x, y, ctx);
+    }
+    Marquee_Str(name, x + 20, y + 4, 150, ctx, g_Timer - s_MenuOpenT);
+}
+
+static void BestiaryDraw(MenuContext* ctx) {
+    s32 x = ctx->cursorX, right = x + BEST_W - 16; // the last digit's cell
+    s32 i, y, sel, r;
+    BestiaryInfo info, row;
+
+    MenuDrawStr(BestWord(P_BESTIARY, "Bestiary"), x + 12, 30, ctx);
+    if (!s_BestN) {
+        MenuDrawStr(BestWord(P_BESTIARY_NONE, "No monsters yet."), x + 12, 60,
+                    ctx);
+        return;
+    }
+    sel = s_BestKnown[s_BestSel];
+    for (i = 0; i < BEST_ROWS && s_BestTop + i < s_BestN; i++) {
+        if (!Bestiary_Info(s_BestKnown[s_BestTop + i], &row)) {
+            continue;
+        }
+        y = 43 + i * BEST_PITCH;
+        if (row.name) {
+            Marquee_Str(
+                row.name, x + 12, y, 104, ctx,
+                CursorMarqueeT(MQ_BESTIARY, row.entry, row.entry == sel));
+        }
+        MenuDrawInt(row.kills, x + 152, y, ctx);
+        if (row.entry == sel) {
+            r = g_Timer & 0x20 ? 0x40 + (g_Timer & 0x1F)
+                               : 0x5F - (g_Timer & 0x1F);
+            MenuDrawRect(ctx, x + 8, y - 2, 156, BEST_PITCH, r, 0, 0);
+        }
+    }
+    if (!Bestiary_Info(sel, &info)) {
+        return;
+    }
+    if (info.name) {
+        Marquee_Str(info.name, x + 170, 30, 176, ctx, g_Timer - s_MenuOpenT);
+    }
+    if (s_BestPic == sel) { // 15-bit, 0 is transparent
+        MenuDrawImg(ctx, x + 168, 42, 96, 112, 32, 0, 0x196, 0x110, 1, 0x80);
+    }
+    // the numbers beside the picture
+    y = 46;
+    MenuDrawStr(BestWord(P_BESTIARY_KILLED, "Killed"), x + 268, y, ctx);
+    MenuDrawInt(info.kills, right, y, ctx);
+    y += 16;
+    MenuDrawStr(BestWord(76, "LV"), x + 268, y, ctx);
+    BestiaryNum(info.level, "??", right, y, ctx);
+    y += 16;
+    MenuDrawStr(BestWord(77, "HP"), x + 268, y, ctx);
+    BestiaryNum(info.hp, "????", right, y, ctx);
+    y += 16;
+    MenuDrawStr(PortWord(0), x + 268, y, ctx);
+    MenuDrawInt(info.attack, right, y, ctx);
+    y += 16;
+    MenuDrawStr(PortWord(1), x + 268, y, ctx);
+    MenuDrawInt(info.defense, right, y, ctx);
+    y += 16;
+    MenuDrawStr(BestWord(79, "Exp"), x + 268, y, ctx);
+    MenuDrawInt(info.exp, right, y, ctx);
+
+    // the elements: weak and strong always, immune and absorb when any
+    {
+        const u16 mask[] = {info.weak, info.strong, info.immune, info.absorb};
+        static const char* const en[] = {"Weak VS.", "Strong VS.", "Immune",
+                                         "Absorb"};
+        static const u8 word[] = {85, 83, 84, 86};
+        y = 159;
+        for (i = 0; i < 4; i++) {
+            if (i >= 2 && !mask[i]) {
+                continue;
+            }
+            MenuDrawStr(BestWord(word[i], en[i]), x + 12, y, ctx);
+            Marquee_Str(BestiaryElements(mask[i]), x + 108, y, 240, ctx,
+                        g_Timer - s_MenuOpenT);
+            y += BEST_PITCH;
+        }
+    }
+    y += 2;
+    if (!info.drop[0].code && !info.drop[1].code) {
+        MenuDrawStr(BestWord(99, "No drops"), x + 12, y + 4, ctx);
+        return;
+    }
+    BestiaryDrawDrop(&info.drop[0], 0x10, x + 12, y, ctx);
+    BestiaryDrawDrop(&info.drop[1], 0x11, x + 184, y, ctx);
+}
+#endif
+
 void MenuDraw(void) {
     u8 padding[32];
     s32 x, y;
@@ -3768,6 +4066,12 @@ void MenuDraw(void) {
             MenuEquipSortDraw(menu);
             break;
         case MENU_DG_FAMILIARS:
+#ifdef PLATFORM_PSYZ
+            if (s_BestPage) { // the bestiary shares the window
+                BestiaryDraw(menu);
+                break;
+            }
+#endif
             MenuFamiliarsDraw(menu);
             break;
 #if TARGET == TARGET_PSP
@@ -5860,9 +6164,19 @@ block_4:
             g_MenuStep = MENU_STEP_EXIT_BEGIN;
             goto block_4;
         }
+#ifdef PLATFORM_PSYZ
+        MainClamp();
+        MenuHandleCursorInput(&g_MenuNavigation.cursorMain, MainCount(), 0);
+        if (g_pads[0].tapped & PAD_MENU_CONFIRM) {
+            switch (MainAction(g_MenuNavigation.cursorMain)) {
+            case 5:
+                g_MenuStep = MENU_STEP_BESTIARY_INIT;
+                break;
+#else
         MenuHandleCursorInput(&g_MenuNavigation.cursorMain, 5, 0);
         if (g_pads[0].tapped & PAD_MENU_CONFIRM) {
             switch (g_MenuNavigation.cursorMain) {
+#endif
             case 0:
 #ifdef PLATFORM_PSYZ
                 EquipWide(g_QuickEnabled);
@@ -5961,9 +6275,33 @@ block_4:
         }
         break;
 #endif
+#ifdef PLATFORM_PSYZ
+    case MENU_STEP_BESTIARY_INIT:
+        func_800EAEA4();
+        BestiaryOpen();
+        MenuShow(MENU_DG_FAMILIARS);
+        g_MenuStep++;
+        break;
+    case MENU_STEP_BESTIARY:
+        if (g_pads[0].tapped & (PAD_MENU_CONFIRM | PAD_MENU_BACK)) {
+            MenuShow(MENU_DG_MAIN);
+            MenuShow(MENU_DG_BG);
+            func_800EAEA4();
+            MenuHide(MENU_DG_FAMILIARS);
+            g_MenuStep = MENU_STEP_OPENED;
+            break;
+        }
+        BestiaryInput();
+        break;
+#endif
     case MENU_STEP_FAMILIAR_INIT:
         func_800EA5E4(0x21);
         func_800EAEA4();
+#ifdef PLATFORM_PSYZ
+        s_BestPage = false;
+        FamiliarWindow(MENU_INIT[MENU_DG_FAMILIARS].cursorX,
+                       MENU_INIT[MENU_DG_FAMILIARS].cursorW);
+#endif
         MenuShow(MENU_DG_FAMILIARS);
         g_MenuStep++;
         break;
