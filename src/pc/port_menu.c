@@ -5192,7 +5192,11 @@ const char* PortMenu_TitleWarning(int row, int n) {
 static void AddCut(char* line, const char* s, int n) {
     char tmp[24];
     snprintf(tmp, MIN(n + 1, (int)sizeof(tmp)), "%s", s);
-    tmp[0] -= tmp[0] >= 'a' && tmp[0] <= 'z' ? 32 : 0;
+    // a multiplier stays "x2"
+    if (tmp[0] >= 'a' && tmp[0] <= 'z' &&
+        !(tmp[0] == 'x' && tmp[1] >= '0' && tmp[1] <= '9')) {
+        tmp[0] -= 32;
+    }
     Add(line, tmp);
 }
 

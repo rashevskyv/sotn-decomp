@@ -81,9 +81,9 @@ cheat_level	cheat_max_level	All level 99	< Off >	Alucard and familiars: level 99
 cheat_level	cheat_alucard_level	Alucard level 99	< Off >	Alucard is level 99. Off does not remove it.
 cheat_level	cheat_familiar_level	Familiars level 99	< Off >	All familiars are level 99. Off does not remove it.
 cheat_level	back	Back	-	Go back one page.
-cheat_mult	cheat_gold_mult	Gold	< X1 >	Gold you pick up, times this. Selling is not changed.
-cheat_mult	cheat_exp_mult	Alucard exp	< X1 >	Experience for each kill, times this.
-cheat_mult	cheat_familiar_exp_mult	Familiar exp	< X1 >	Experience of the active familiar, times this.
+cheat_mult	cheat_gold_mult	Gold	< x1 >	Gold you pick up, times this. Selling is not changed.
+cheat_mult	cheat_exp_mult	Alucard exp	< x1 >	Experience for each kill, times this.
+cheat_mult	cheat_familiar_exp_mult	Familiar exp	< x1 >	Experience of the active familiar, times this.
 cheat_mult	back	Back	-	Go back one page.
 cheat_items_map	cheat_items	All items	< Off >	All items. Off does not take them back.
 cheat_items_map	map_100	100% map	< Off >	Both maps at 100%. Off does not hide them.
@@ -213,9 +213,9 @@ title_cheat_level	cheat_max_level	All level 99	< Off >	Alucard and familiars: le
 title_cheat_level	cheat_alucard_level	Alucard level 99	< Off >	Alucard is level 99. Off does not remove it.
 title_cheat_level	cheat_familiar_level	Familiars level 99	< Off >	All familiars are level 99. Off does not remove it.
 title_cheat_level	back	Back	-	Go back one page.
-title_cheat_mult	cheat_gold_mult	Gold	< X1 >	Gold you pick up, times this. Selling is not changed.
-title_cheat_mult	cheat_exp_mult	Alucard exp	< X1 >	Experience for each kill, times this.
-title_cheat_mult	cheat_familiar_exp_mult	Familiar exp	< X1 >	Experience of the active familiar, times this.
+title_cheat_mult	cheat_gold_mult	Gold	< x1 >	Gold you pick up, times this. Selling is not changed.
+title_cheat_mult	cheat_exp_mult	Alucard exp	< x1 >	Experience for each kill, times this.
+title_cheat_mult	cheat_familiar_exp_mult	Familiar exp	< x1 >	Experience of the active familiar, times this.
 title_cheat_mult	back	Back	-	Go back one page.
 title_cheat_items_map	cheat_items	All items	< Off >	All items. Off does not take them back.
 title_cheat_items_map	map_100	100% map	< Off >	Both maps at 100%. Off does not hide them.

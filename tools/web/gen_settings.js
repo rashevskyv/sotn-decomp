@@ -47,8 +47,10 @@ function build() {
   const groups = [], placed = new Set();
   const place = (g, key) => { if (!placed.has(key)) { placed.add(key); g.keys.push(key); } };
   // the pages in the order of the top page; a page below Developer is for developers
-  (function walk(id, dev) {
-    const c = cats[id], g = { id, en: c.label, uk: ukWords[c.word], dev, keys: [] };
+  // a folder of the cheats also carries the page name, for the search
+  (function walk(id, dev, up) {
+    const c = cats[id], name = (a, b) => (up ? a + ': ' + b : b);
+    const g = { id, en: name(up && up.label, c.label), uk: name(up && ukWords[up.word], ukWords[c.word]), dev, keys: [] };
     if (c.label) { groups.push(g); }
     for (const r of c.rows) {
       const row = menu.rows[r] || {};
@@ -56,7 +58,7 @@ function build() {
     }
     for (const r of c.rows) {
       const row = menu.rows[r] || {};
-      if (row.type === 'category') { walk(row.opens, dev || row.opens === 'developer'); }
+      if (row.type === 'category') { walk(row.opens, dev || row.opens === 'developer', id === 'cheats' ? c : undefined); }
     }
   })('top', false);
   const other = { id: 'other', en: 'Other', uk: 'Інше', dev: true, keys: [] };
