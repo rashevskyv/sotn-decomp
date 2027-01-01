@@ -383,6 +383,22 @@ static int Fires(void) {
     for (int i = 0; i < 8; i++) {
         Fire_Step(f, s, 0);
     }
+    // the sparks' light reaches past them and dims; no big flame in the middle
+    for (int out = 0; out <= 180; out += 20) {
+        const FireSource p = Spark_Source(0, 0, 5, out, 1);
+
+        CHECK(p.size == 12 && 40 + p.size * 2 + p.reach > out);
+        CHECK(p.faded >= 0 && p.faded < 1);
+    }
+    CHECK(Spark_Source(0, 0, 5, 150, 1).faded >
+          Spark_Source(0, 0, 5, 20, 1).faded);
+    CHECK(Spark_Source(0, 0, 5, 20, 0).faded == 1);
+    s[0] = Spark_Source(50, 50, 5, 100, 1);
+    Fire_Step(f, s, 1);
+    CHECK(f[0].reach == 150);
+    for (int i = 0; i < 8; i++) {
+        Fire_Step(f, s, 0);
+    }
     // forty far sources: the four biggest of the first 16, in one frame
     for (int i = 0; i < 40; i++) {
         s[i] = (FireSource){i * 100.f, 0, 4.f + i % 16, 0};

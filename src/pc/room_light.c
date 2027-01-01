@@ -1071,14 +1071,11 @@ static bool Fires(void) {
                 // all tiles have one colour and fly at about one speed: the
                 // first says how bright they are and how far they are
                 const Primitive* p = &g_PrimBuf[e->primIndex];
-                const float out =
-                    hypotf(p->x0 - e->posX.i.hi, p->y0 - e->posY.i.hi);
-                const float lit = MAX(p->r0, MAX(p->g0, p->b0)) / 248.f *
-                                  fmaxf(1 - out / 240, 0);
 
-                src[n++] = (FireSource){
-                    roomX + e->posX.i.hi, roomY + e->posY.i.hi, 12 + out / 8,
-                    rule->hue, 1 - lit};
+                src[n++] = Spark_Source(
+                    roomX + e->posX.i.hi, roomY + e->posY.i.hi, rule->hue,
+                    hypotf(p->x0 - e->posX.i.hi, p->y0 - e->posY.i.hi),
+                    MAX(p->r0, MAX(p->g0, p->b0)) / 248.f);
             }
             continue;
         }
@@ -1141,7 +1138,7 @@ static void FillFires(Frame* f) {
         [ACID] = {.55f, 1, .15f},
         // the summoning beam: the mean of its own vertex colours
         [PALE] = {1, .93f, .98f},
-        // the Wisp's palette: white, then cyan, then blue
+        // the Wisp's palette: cyan; it turns blue below
         [SPARK] = {.4f, .8f, 1},
         [RED] = {1, .22f, .16f},
         // the bright colours of each orb's icon, a bit paler
@@ -1198,8 +1195,13 @@ static void FillFires(Frame* f) {
         f->light[f->n][2] =
             now.k * fire->k * (1 - fire->faded) * Fire_Power(size) *
             (door ? .7f : 1);
-        f->light[f->n][3] = now.radius;
+        f->light[f->n][3] = now.radius + fire->reach;
         memcpy(f->col[f->n], color[fire->hue], sizeof(color[0]));
+        // the sparks turn from cyan to deep blue as they go out
+        if (fire->hue == SPARK) {
+            f->col[f->n][0] *= 1 - fire->faded;
+            f->col[f->n][1] *= 1 - fire->faded;
+        }
         f->col[f->n][3] = -size; // no visibility map
         memcpy(f->sway[f->n], now.sway, sizeof(now.sway));
         f->n++;
