@@ -38,7 +38,7 @@ fi
 # versions match
 javac -nowarn -source 8 -target 8 -bootclasspath "$android" -d "$out/classes" \
     "$sdl"/android-project/app/src/main/java/org/libsdl/app/*.java \
-    "$here/SotnActivity.java"
+    "$here/SotnActivity.java" "$here/SecondScreen.java"
 "$bt/d8" --min-api 24 --lib "$android" --output "$out/dex" \
     $(find "$out/classes" -name '*.class')
 

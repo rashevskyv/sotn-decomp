@@ -10,6 +10,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "android.h"
+#include "second_screen.h"
 
 int Psyz_AudioIsPaused(void);
 
@@ -22,9 +23,47 @@ JNIEXPORT void JNICALL Java_org_sotnnative_sotn_SotnActivity_nativeAudioFocus(
     SDL_SetAtomicInt(&focus_lost, !has);
 }
 
+// SecondScreen.java, on the UI thread
+JNIEXPORT void JNICALL Java_org_sotnnative_sotn_SecondScreen_nativeOpen(
+    JNIEnv* env, jclass cls, jint w, jint h) {
+    (void)env, (void)cls;
+    SecondScreen_Open(w, h);
+}
+
+JNIEXPORT void JNICALL Java_org_sotnnative_sotn_SecondScreen_nativeClose(
+    JNIEnv* env, jclass cls) {
+    (void)env, (void)cls;
+    SecondScreen_Close();
+}
+
+JNIEXPORT jint JNICALL Java_org_sotnnative_sotn_SecondScreen_nativeCopy(
+    JNIEnv* env, jclass cls, jobject buf, jint serial) {
+    (void)cls;
+    void* rgba = (*env)->GetDirectBufferAddress(env, buf);
+    return rgba ? SecondScreen_Copy(rgba, serial) : serial;
+}
+
+JNIEXPORT void JNICALL Java_org_sotnnative_sotn_SecondScreen_nativeTap(
+    JNIEnv* env, jclass cls, jint x, jint y) {
+    (void)env, (void)cls;
+    SecondScreen_Tap(x, y);
+}
+
+JNIEXPORT jboolean JNICALL Java_org_sotnnative_sotn_SecondScreen_nativeEnabled(
+    JNIEnv* env, jclass cls) {
+    (void)env, (void)cls;
+    return SecondScreen_Enabled() != 0;
+}
+
 // The pad built into an AYN handheld in its Nintendo layout: by the checksum of
 // its Android descriptor, which SDL keeps in the GUID. psyz asks for each pad.
+// The player's setting: 1 says the built-in pad has them, 2 that no pad has.
 bool Psyz_PadHasNintendoCodes(SDL_JoystickID id) {
+    const int letters = PadLetters_Get();
+    if (letters == 2) {
+        fprintf(stderr, "[pad] Nintendo letters: off by the setting\n");
+        return false;
+    }
     JNIEnv* env = SDL_GetAndroidJNIEnv();
     jobject activity = SDL_GetAndroidActivity();
     Uint16 want = 0, crc = 0;
@@ -33,8 +72,10 @@ bool Psyz_PadHasNintendoCodes(SDL_JoystickID id) {
     }
     jclass cls = (*env)->GetObjectClass(env, activity);
     jmethodID get = (*env)->GetStaticMethodID(
-        env, cls, "nintendoPad", "()Ljava/lang/String;");
-    jstring s = get ? (*env)->CallStaticObjectMethod(env, cls, get) : NULL;
+        env, cls, "nintendoPad", "(Z)Ljava/lang/String;");
+    jstring s = get ? (*env)->CallStaticObjectMethod(
+                          env, cls, get, (jboolean)(letters == 1))
+                    : NULL;
     if ((*env)->ExceptionCheck(env)) {
         (*env)->ExceptionClear(env);
         s = NULL;

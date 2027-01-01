@@ -2,6 +2,7 @@
 package org.sotnnative.sotn;
 
 import android.content.Context;
+import android.content.res.Configuration;
 import android.media.AudioManager;
 import android.view.InputDevice;
 
@@ -23,6 +24,8 @@ public class SotnActivity extends SDLActivity {
         }
     };
 
+    private SecondScreen panel; // from onStart to onStop
+
     @Override
     protected String[] getLibraries() {
         return new String[] {"main"};
@@ -32,16 +35,17 @@ public class SotnActivity extends SDLActivity {
      * The descriptor of the built-in pad of an AYN handheld whose key codes
      * follow Nintendo letters, or null. ThorOS: always this name with the ID of
      * an Xbox 360 pad, which a real one does not have; an app cannot read its
-     * layout setting, so its default counts. AYN's system: 0112 is the Xbox layout.
+     * layout setting, so its default counts. AYN's system: 0112 is the Xbox layout,
+     * taken only when the player says the letters are Nintendo's ({@code always}).
      */
-    static String nintendoPad() { // android.c
+    static String nintendoPad(boolean always) { // android.c
         for (int id : InputDevice.getDeviceIds()) {
             InputDevice d = InputDevice.getDevice(id);
             if (d == null || !d.supportsSource(InputDevice.SOURCE_GAMEPAD)) {
                 continue;
             }
             int vendor = d.getVendorId(), product = d.getProductId();
-            if (vendor == 0x2020 && product == 0x0111
+            if (vendor == 0x2020 && (product == 0x0111 || always && product == 0x0112)
                     || vendor == 0x045e && product == 0x028e
                     && "Xbox Wireless Controller".equals(d.getName())) {
                 return d.getDescriptor();
@@ -66,8 +70,46 @@ public class SotnActivity extends SDLActivity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        if (!mBrokenLibraries) {
+            if (panel == null) {
+                panel = new SecondScreen(this);
+            }
+            panel.start();
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        if (panel != null) {
+            panel.stop();
+        }
+        super.onStop();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && panel != null) {
+            panel.retry();
+        }
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config);
+        if (panel != null) {
+            panel.retry(); // the game may be on another display now
+        }
+    }
+
+    @Override
     @SuppressWarnings("deprecation")
     protected void onDestroy() {
+        if (panel != null) {
+            panel.stop(); // before SDL waits for its thread
+        }
         audio().abandonAudioFocus(focus);
         super.onDestroy();
     }
