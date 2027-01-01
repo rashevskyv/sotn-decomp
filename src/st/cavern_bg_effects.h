@@ -243,8 +243,14 @@ void func_us_801C15F8(Entity* self) {
             continue;
         }
 
+#ifdef STAGE_IS_RNO4
+        // the mirrored stage reads the bottom edge first
+        var_s4 = *ptr++;
+        var_s5 = *ptr++;
+#else
         var_s5 = *ptr++;
         var_s4 = *ptr++;
+#endif
         if (var_s4 > scrollY && yOffset >= var_s5) {
             if (var_s3 < scrollX) {
                 var_s3 = scrollX;

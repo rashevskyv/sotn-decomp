@@ -7,6 +7,12 @@
 #define AnimateEntity(frames, entity, ...) AnimateEntity(frames, entity)
 #endif
 
+// The club reads the flag of its troll through the second view. With 8-byte
+// pointers that view misses the byte (ET_CaveTroll starts with a pointer).
+#ifdef PLATFORM_PSYZ
+#define et_caveTrollUnk et_caveTroll
+#endif
+
 extern Primitive* FindFirstUnkPrim(Primitive*);
 
 extern EInit D_us_80180B6C;
