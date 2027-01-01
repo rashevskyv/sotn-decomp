@@ -2454,6 +2454,7 @@ void MenuDrawStats(s32 menuDialogue) {
 // port: the spell rows: with easy spells also what they cast before you learn
 // it. Filled when the page opens
 static u8 s_Spells[NUM_SPELLS];
+static int s_SpellsMode; // easy_spells at the last fill
 #define SPELL_AT(i) s_Spells[i]
 
 // port: one list in two parts, the known spells and three special moves that
@@ -2472,6 +2473,14 @@ static int SpellLine(int row) {
 static int SpellScroll(void) {
     int top = SpellLine(g_MenuNavigation.cursorSpells) - (SPELL_VIEW - 1);
     return top > 0 ? top : 0;
+}
+
+static void FillSpellList(void) {
+    s_SpellsMode = g_EasySpells;
+    D_801375DC = SimpleSpells_List(s_Spells);
+    if (g_MenuNavigation.cursorSpells >= MenuSpellCount()) {
+        g_MenuNavigation.cursorSpells = MenuSpellCount() - 1;
+    }
 }
 
 // port: a Shift-JIS spell name in the menu cells
@@ -6670,6 +6679,9 @@ block_4:
         MenuShow(MENU_DG_INFO_BAR);
         MenuShow(MENU_DG_SPELLS);
         func_800F9808(2);
+#ifdef PLATFORM_PSYZ
+        FillSpellList(); // the Sword familiar may have changed since
+#endif
         func_800F9F40();
 #if VERSION >= VER_USPROTO
         func_800F9808(2);
@@ -6686,6 +6698,11 @@ block_4:
     case MENU_STEP_SPELL:
         var_s1 = g_MenuNavigation.cursorSpells;
 #ifdef PLATFORM_PSYZ
+        // the port menu may have changed the setting over this screen
+        if (s_SpellsMode != g_EasySpells) {
+            g_MenuStep = MENU_STEP_SPELL_INIT;
+            break;
+        }
         if (MenuSpellCount() &&
             g_MenuNavigation.cursorSpells >= MenuSpellCount()) {
             g_MenuNavigation.cursorSpells = MenuSpellCount() - 1;
