@@ -148,8 +148,12 @@ void func_us_801D8150(Entity* self) {
     params = self->params;
     if (self->step < 7) {
         part = self - params;
-        if (part->posX.i.hi > 0x180 || part->posX.i.hi < -0x80 ||
-            part->posY.i.hi > 0x180 || part->posY.i.hi < 0) {
+        // The wide view makes the entity WIDE_X farther out (WIDE_X is 0 on
+        // PS1), and it does not scroll before its init: without WIDE_X here
+        // the rose never starts (issue 54).
+        if (part->posX.i.hi > 0x180 + WIDE_X ||
+            part->posX.i.hi < -0x80 - WIDE_X || part->posY.i.hi > 0x180 ||
+            part->posY.i.hi < 0) {
             return;
         }
     }
