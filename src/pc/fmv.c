@@ -42,6 +42,7 @@ typedef struct {
     u16 cdMix, cdVolL, cdVolR; // the game's SPU CD input before the movie
 } MovieAudio;
 
+extern int g_HdMovies, g_MovieFilter; // ini_keys.c
 void SetCdVolume(s8 s_num, s16 arg1, s16 arg2);
 int Psyz_AudioIsPaused(void);
 
@@ -162,7 +163,7 @@ static bool PresentMovie(FmvStr* str, FmvStrFrame* frame, FmvMdec* mdec,
     GetDispEnv(&previous);
     PsyzAspectMode aspect = Psyz_VideoGetAspectMode();
     bool isHd = false;
-    if (hdNames[g_CurrentStream]) {
+    if (g_HdMovies && hdNames[g_CurrentStream]) {
         char hdPath[sizeof(SOTN_DATA_DIR) + 20];
         snprintf(hdPath, sizeof(hdPath), SOTN_DATA_DIR "/%s",
                  hdNames[g_CurrentStream]);
@@ -205,6 +206,9 @@ static bool PresentMovie(FmvStr* str, FmvStrFrame* frame, FmvMdec* mdec,
     bool newFrame = true;
     bool finished = false;
     do {
+        // movie_filter: 0 is the game's shader (-1), 1 off, then the built-ins.
+        // Each frame: the menu changes it over a movie too
+        Psyz_ShaderOverride = g_MovieFilter - 1;
         PortMenu_Draw(NULL);
         PortMenu_Present();
         VSync(0);
@@ -304,6 +308,7 @@ static bool PresentMovie(FmvStr* str, FmvStrFrame* frame, FmvMdec* mdec,
     } while (true);
 
 done:
+    Psyz_ShaderOverride = -1;
     FmvHd_Close();
     StopAudio(&audio);
     SetDispMask(0);

@@ -107,6 +107,8 @@
     NUMBER(fps, g_FpsOn, 0, 0, 1, BOOL, SAVE, "Show frames per second.") \
     NUMBER(auto_recording, g_AutoRecord, 0, 0, 1, BOOL, SAVE, "Record input to recordings/rec1.bin at startup and keep four recordings.") \
     NUMBER(hd_textures, g_HdTextures, 1, 0, 1, BOOL, SAVE, "Replace original pictures with HD textures when available.") \
+    NUMBER(hd_movies, g_HdMovies, 1, 0, 1, BOOL, SAVE, "Play the remastered HD movies when their files are there. 0 plays the original PS1 movies. Acts at the next movie.") \
+    CHOICE(movie_filter, g_MovieFilter, 0, DEFAULT, "The screen shader of the movies: game is the one of shader, off shows them clean, or one of the built-in shaders. A filtered movie has the 240 lines of the game.", movie_filter_names, "game", "off", "scanlines", "lcd", "zfast", "easymode", "geom") \
     NUMBER(hd_dump, g_HdDump, 0, 0, 1, BOOL, SAVE, "Write sampled pictures to data/textures/dump/. This slows the game.") \
     NUMBER(hd_stats, g_HdStats, 0, 0, 1, BOOL, SAVE, "Log HD and frame statistics every two seconds and show HD counts with fps enabled.") \
     CHOICE(shader, Psyz_Shader, 0, DEFAULT, "Draw the game picture through a retro screen shader: off, scan lines, LCD grid, CRT (zfast, Easymode, Geom), or the RetroArch presets of shader_preset. HD textures are drawn at the game's own resolution while a shader is on.", shader_names, "off", "scanlines", "lcd", "zfast", "easymode", "geom", "retroarch") \

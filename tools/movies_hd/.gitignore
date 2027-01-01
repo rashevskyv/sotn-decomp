@@ -1,0 +1,13 @@
+/orig/
+/refs/
+/frames/
+/tmp/
+/cache/
+/out/
+/game_hd/
+/snd/
+/assets/*/
+/konami/*
+!/konami/camera.json
+__pycache__/
+*.mp4

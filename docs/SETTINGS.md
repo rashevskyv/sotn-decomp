@@ -70,6 +70,14 @@ Richter and PSP Maria: hold the backdash trigger and press attack (Blade Dash) o
 
 There are six looks: `classic` (**Classic**, the original), `living` (**Living tiles**, default), `engraving` (**Engraving**), `ink` (**Ink**), `silhouette` (**Silhouette**) and `parchment` (**Parchment**). All of them have zoom with L2 and R2 or the right stick, pan with the left stick, map hints and the warp map. On a painted map R3 lays the classic map over it. The left stick moves the view on **Living tiles** and **Silhouette**, and the map itself on the other looks. **Living tiles** and **Silhouette** show the painted castle and a living sky behind the rooms. With HD textures off the painted map is drawn in big pixels. Its pictures are inside the program. A program built without them shows the classic map.
 
+## Movies
+
+`hd_movies` (**HD movies**, on by default) plays the remastered movies when their files are there. Off plays the original PS1 movies, from the next movie on.
+
+`movie_filter` (**Movie filter**) is the screen shader of the movies, and it is never part of the video file. **As game** (the default) uses `shader`. **Off** shows the movie clean. The other values are the built-in shaders below. A filtered movie has the 240 lines of the game; a clean one keeps all its own.
+
+Both rows are on the **Image** page and on the title **Image** page.
+
 ## Screen shader
 
 `shader` draws the game picture through a retro screen filter. It is in the port menu under **Image**, and on the title screen under **Options**, **Image**. A change acts at once.

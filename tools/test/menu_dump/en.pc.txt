@@ -17,6 +17,8 @@ display	dithering	Dithering	< On >	The PS1 dot pattern on colour gradients.
 display	shader	Shader	< Off >	Old screen look. HD art is softer with it.
 display	shader_page	RetroArch shaders	-	Shaders folder presets, two at once, and their settings.
 display	shader_curve	CRT Geom curve	< 100% >	How much CRT Geom bends the picture. 0: flat.
+display	movie_filter	Movie filter	< As game >	Retro shader on the movies. Then 240 lines.
+display	hd_movies	HD movies	< On >	Off: the original PS1 movies.
 display	portraits	Portraits	< Auto >	Auto: PS1 portraits while a RetroArch preset is on.
 display	hud_style	HUD	< Improved >	Classic: the PS1 HUD, no Pocket icon.
 display	back	Back	-	Go back one page.
@@ -160,6 +162,8 @@ title_image	dithering	Dithering	< On >	The PS1 dot pattern on colour gradients.
 title_image	shader	Shader	< Off >	Old screen look. HD art is softer with it.
 title_image	shader_page	RetroArch shaders	-	Shaders folder presets, two at once, and their settings.
 title_image	shader_curve	CRT Geom curve	< 100% >	How much CRT Geom bends the picture. 0: flat.
+title_image	movie_filter	Movie filter	< As game >	Retro shader on the movies. Then 240 lines.
+title_image	hd_movies	HD movies	< On >	Off: the original PS1 movies.
 title_image	portraits	Portraits	< Auto >	Auto: PS1 portraits while a RetroArch preset is on.
 title_image	hud_style	HUD	< Improved >	Classic: the PS1 HUD, no Pocket icon.
 title_image	menu_fill_screen	Menu fill	< On >	Pause menus fill a wide screen.
