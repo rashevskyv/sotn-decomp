@@ -156,6 +156,7 @@ int g_EquipPadGate;
 int g_ButtonScreen;          // the button settings are open: no menu_confirm
 static ButtonCfg s_Btn;      // their draft; g_Settings keeps a complete config
 u16 PortMenu_SouthPad(void); // port_menu.c
+int PortMenu_IsOpen(void);
 static EqsView s_EquipSort;
 static bool s_SortPick;
 static s32 s_SortBack;
@@ -6571,11 +6572,17 @@ block_4:
         s32 mark;
 
         ButtonWinPlace(); // the Pocket can turn on over the open window
+        if (PortMenu_IsOpen()) { // it takes the pad: no release, no press
+            ButtonCfg_Rearm(&s_Btn);
+            break;
+        }
         if (g_MenuNavigation.cursorButtons > BUTTON_ROWS) {
             g_MenuNavigation.cursorButtons = BUTTON_ROWS; // the Pocket went off
         }
-        MenuHandleCursorInput(
-            &g_MenuNavigation.cursorButtons, BUTTON_ROWS + 1, 0);
+        if (s_Btn.hold <= 0) { // the release picks for the row of the press
+            MenuHandleCursorInput(
+                &g_MenuNavigation.cursorButtons, BUTTON_ROWS + 1, 0);
+        }
         switch (ButtonCfg_Frame(
             &s_Btn, g_pads[0].pressed, south, g_ButtonMask,
             g_MenuNavigation.cursorButtons, BUTTON_ROWS, &easy)) {

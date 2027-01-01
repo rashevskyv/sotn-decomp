@@ -34,6 +34,12 @@ static inline void ButtonCfg_Open(ButtonCfg* s, const int* cfg, unsigned held) {
     s->hold = 0;
 }
 
+// the pad was elsewhere: forget the bottom button; a held one is no press
+static inline void ButtonCfg_Rearm(ButtonCfg* s) {
+    s->prev = ~0u;
+    s->hold = 0;
+}
+
 // every shown row has its button
 static inline int ButtonCfg_Complete(const ButtonCfg* s, int rows) {
     for (int a = 0; a < rows; a++) {

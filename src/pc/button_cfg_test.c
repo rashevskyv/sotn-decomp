@@ -81,6 +81,15 @@ int main(void) {
     ButtonCfg_Open(&s, clash, 0);
     assert(s.cfg[0] == 0 && s.cfg[1] == -1);
 
+    // the port menu over the screen: a hold under way picks nothing, and a
+    // button still down after it is no press
+    Open(0);
+    Frame(SOUTH, 0, 8);
+    ButtonCfg_Rearm(&s);
+    assert(Frame(0, 0, 8) == BTNCFG_IDLE && s.cfg[0] == 0);
+    ButtonCfg_Rearm(&s);
+    assert(Frame(CIRCLE, 0, 8) == BTNCFG_IDLE && s.cfg[0] == 0);
+
     puts("button_cfg ok");
     return 0;
 }
