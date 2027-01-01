@@ -16,23 +16,23 @@
 *        rose        70 80 45 24 18     stained glass: strength length fog slope dust
 *        window      67 52 45 28 70
 *        hall        60 110 35 24 18
-save     room        55 100 60
+save     room        76 100 60
 00       room        76 100 50
 02       room        76 100 55
-03       room        80 90 25
+03       room        76 90 25
 04       room        76 100 45
 05       room        76 100 35
 06       room        76 100 50
-06:2,21  room        56 79 100
+06:2,21  room        76 79 100
 09       room        76 95 35
-0C       room        15 110 70
+0C       room        76 110 70
 0E       room        0  100 50
 20       room        76 100 50
 22       room        76 100 55
-23       room        80 90 25
+23       room        76 90 25
 24       room        76 95 40
 25       room        76 100 35
 26       room        76 100 50
 29       room        76 95 35
-2C       room        15 110 70
+2C       room        76 110 70
 2E       room        0  100 50
