@@ -32,8 +32,18 @@ struct Cheats g_Cheat = {
     .character = CHEAT_CHAR_GAME,
     .map = INI_DEFAULT_cheat_map,
     .maxLevel = INI_DEFAULT_cheat_max_level,
-    .luck = INI_DEFAULT_cheat_luck,
+    .hp = INI_DEFAULT_cheat_hp,
+    .mp = INI_DEFAULT_cheat_mp,
+    .hearts = INI_DEFAULT_cheat_hearts,
+    .stats = INI_DEFAULT_cheat_stats,
+    .stat = {[STAT_STR] = INI_DEFAULT_cheat_str,
+             [STAT_CON] = INI_DEFAULT_cheat_con,
+             [STAT_INT] = INI_DEFAULT_cheat_int,
+             [STAT_LCK] = INI_DEFAULT_cheat_luck},
+    .alucardLevel = INI_DEFAULT_cheat_alucard_level,
+    .familiarLevel = INI_DEFAULT_cheat_familiar_level,
 };
+const int g_CheatMult[4] = {1, 2, 5, 10};
 int g_EditorOn = INI_DEFAULT_editor;
 int g_FtpOn = INI_DEFAULT_ftp_server; // ftp_server.c
 int g_FtpPort = INI_DEFAULT_ftp_port;
@@ -42,7 +52,12 @@ static int s_CheatUsed; // on the game in memory (Cheat_Used)
 
 static int CheatOn(void) {
     return g_Cheat.refill || g_Cheat.invincible || g_Cheat.walls ||
-           g_Cheat.items || g_Cheat.map || g_Cheat.maxLevel || g_Cheat.luck;
+           g_Cheat.items || g_Cheat.map || g_Cheat.maxLevel || g_Cheat.hp ||
+           g_Cheat.mp || g_Cheat.hearts || CHEAT_STAT(STAT_STR) ||
+           CHEAT_STAT(STAT_CON) || CHEAT_STAT(STAT_INT) ||
+           CHEAT_STAT(STAT_LCK) || g_Cheat.alucardLevel ||
+           g_Cheat.familiarLevel || g_Cheat.goldMult || g_Cheat.expMult ||
+           g_Cheat.familiarExpMult;
 }
 
 int Cheat_Used(void) { return s_CheatUsed || CheatOn(); }
@@ -61,6 +76,8 @@ static bool s_ReloadStage;
 static s32 s_ReloadX, s_ReloadY;
 static bool ReloadRoom(bool stage);
 static void RematchWatch(void);
+static void MaxAlucard(void);
+static void MaxFamiliars(void);
 const char* Cheat_ApplyCharacter(void);
 // the boss list rematch (Cheat_WarpBoss)
 static struct {
@@ -371,8 +388,10 @@ static void RevealMap(void) {
 void Cheat_OnFrame(void) {
     static int filled; // once per load of a save or a new game
     static int mapped; // the same for 100% MAP
-    static int levelled; // and MAX LEVEL
-    static int lastItems, lastMap, lastLevel;
+    static int levelled, levelledFam; // and the level 99 cheats
+    static int lastItems, lastMap, lastLevel, lastFamLevel;
+    const int wantLevel = g_Cheat.maxLevel || g_Cheat.alucardLevel;
+    const int wantFamLevel = g_Cheat.maxLevel || g_Cheat.familiarLevel;
     // a cheat in the open L3+R3 menu is only a choice: it acts, and marks the
     // save, after the menu closes
     const bool menu = PortMenu_IsOpen();
@@ -389,7 +408,8 @@ void Cheat_OnFrame(void) {
     // latch an off seen in the open menu: on again fills again after the close
     lastItems &= !!g_Cheat.items;
     lastMap &= !!g_Cheat.map;
-    lastLevel &= !!g_Cheat.maxLevel;
+    lastLevel &= wantLevel;
+    lastFamLevel &= wantFamLevel;
     if (!menu && !!g_Cheat.items != lastItems) { // ON and SESSION are both on
         lastItems = !!g_Cheat.items;
         filled = 0; // switched on again in the menu: fill again
@@ -398,13 +418,17 @@ void Cheat_OnFrame(void) {
         lastMap = !!g_Cheat.map;
         mapped = 0;
     }
-    if (!menu && !!g_Cheat.maxLevel != lastLevel) {
-        lastLevel = !!g_Cheat.maxLevel;
+    if (!menu && wantLevel != lastLevel) {
+        lastLevel = wantLevel;
         levelled = 0;
+    }
+    if (!menu && wantFamLevel != lastFamLevel) {
+        lastFamLevel = wantFamLevel;
+        levelledFam = 0;
     }
 
     if (g_GameState != Game_Play) {
-        filled = mapped = levelled = 0;
+        filled = mapped = levelled = levelledFam = 0;
         // a reload marker left by a cancelled reload must not skip a real load
         s_RoomReloadFacing = -1;
         s_ReloadStage = false;
@@ -580,18 +604,27 @@ void Cheat_OnFrame(void) {
         s_CheatUsed = 1;
     }
     // not in the prologue: Alucard's game starts with new stats after it
-    if (g_Cheat.maxLevel && !levelled && g_StageId != STAGE_ST0 &&
+    if (wantLevel && !levelled && g_StageId != STAGE_ST0 &&
         !g_Player.demo_timer) {
         levelled = 1;
-        Cheat_MaxLevel();
+        MaxAlucard();
+    }
+    if (wantFamLevel && !levelledFam && g_StageId != STAGE_ST0 &&
+        !g_Player.demo_timer) {
+        levelledFam = 1;
+        MaxFamiliars();
     }
     if (g_Cheat.map && !mapped && g_StageId != STAGE_ST0) {
         mapped = 1;
         RevealMap();
     }
-    if (g_Cheat.refill) {
+    if (g_Cheat.refill || g_Cheat.hp) {
         g_Status.hp = g_Status.hpMax;
+    }
+    if (g_Cheat.refill || g_Cheat.mp) {
         g_Status.mp = g_Status.mpMax;
+    }
+    if (g_Cheat.refill || g_Cheat.hearts) {
         g_Status.hearts = g_Status.heartsMax;
     }
     // the player update skips a hit while this timer runs; Richter and Maria
@@ -601,11 +634,14 @@ void Cheat_OnFrame(void) {
         g_Player.timers[ALU_T_INVINCIBLE_CONSUMABLES] < 4) {
         g_Player.timers[ALU_T_INVINCIBLE_CONSUMABLES] = 4;
     }
-    // LUCK 999 switched, or a load brought the real total: compute the stats
-    // again (no real total reaches 999)
-    if ((g_Status.statsTotal[STAT_LCK] == 999) != !!g_Cheat.luck) {
-        void UpdateEquipStatBonuses(void); // menu.c
-        UpdateEquipStatBonuses();
+    // A 999 stat switched, or a load brought the real total: compute the
+    // stats, the attack and the defense again (no real total reaches 999)
+    for (int i = 0; i < 4; i++) {
+        if ((g_Status.statsTotal[i] == 999) != !!CHEAT_STAT(i)) {
+            void make_all(void); // menu.c
+            make_all();
+            break;
+        }
     }
     if (g_PlayableCharacter != PLAYER_ALUCARD) {
         if (g_Cheat.items && !filled) {
@@ -1061,13 +1097,11 @@ const char* Cheat_WarpBoss(int i) {
     return NULL;
 }
 
-// MAX LEVEL. Alucard gets the exp of level 99; the game's own level up
+// LEVEL 99. Alucard gets the exp of level 99; the game's own level up
 // (CheckAndDoLevelUp, 5D5BC.c) then raises the level one step at a time
-// with its HP, MP and hearts gains. A familiar has no gains: its level is
-// exp / 100 + 1, and 9899 is its cap (5D5BC.c).
-void Cheat_MaxLevel(void) {
+// with its HP, MP and hearts gains.
+static void MaxAlucard(void) {
     extern s32 g_ExpNext[];
-    int i;
     if (g_Status.exp < g_ExpNext[99]) {
         g_Status.exp = g_ExpNext[99];
     }
@@ -1077,11 +1111,17 @@ void Cheat_MaxLevel(void) {
         extern u32 CheckAndDoLevelUp(void);
         CheckAndDoLevelUp();
     }
-    for (i = 0; i < NUM_FAMILIARS; i++) {
+    fprintf(stderr, "[cheat] max level\n");
+}
+
+// A familiar has only level and exp: no stats and no gains. The level is
+// exp / 100 + 1, and 9899 is the exp cap (5D5BC.c).
+static void MaxFamiliars(void) {
+    for (int i = 0; i < NUM_FAMILIARS; i++) {
         g_Status.statsFamiliars[i].exp = 9899;
         g_Status.statsFamiliars[i].level = 99;
     }
-    fprintf(stderr, "[cheat] max level\n");
+    fprintf(stderr, "[cheat] familiars max level\n");
 }
 
 // The same status fields hold different gear and subweapons for each hero.
@@ -1154,11 +1194,15 @@ void Cheat_SaveGear(PlayerStatus* status) {
     int owner = g_CheatSaveChar, live = g_PlayableCharacter;
     CharacterGear now;
 
-    // LUCK 999 stays out of the save, also just after Off (no real total is
-    // 999)
-    if (status->statsTotal[STAT_LCK] == 999) {
-        s32 lck = status->statsBase[STAT_LCK] + status->statsEquip[STAT_LCK];
-        status->statsTotal[STAT_LCK] = lck > 0 ? lck : 0;
+    // A 999 stat stays out of the save, also just after Off (no real total is
+    // 999). The factors are those of UpdateEquipStatBonuses (menu.c).
+    static const int equipFactor[4] = {
+        [STAT_STR] = 1, [STAT_CON] = 8, [STAT_INT] = 4, [STAT_LCK] = 1};
+    for (int i = 0; i < 4; i++) {
+        if (status->statsTotal[i] == 999) {
+            s32 v = status->statsBase[i] + status->statsEquip[i] * equipFactor[i];
+            status->statsTotal[i] = v > 0 ? v : 0;
+        }
     }
     if ((unsigned)owner >= LEN(s_Gear) || (unsigned)live >= LEN(s_Gear)) {
         return;

@@ -83,11 +83,11 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   ok(M.place(d, 'cat_display', 1, 0, 0) !== null, 'a menu cannot go inside itself');
   ok(M.place(d, 'fps', 1, 0, 1) === null);
   ok(errs(d).length === 0);
-  // a full page refuses (the file's rows plus the new ones stay in the 128 rows of the loader)
+  // a full page refuses (the file's rows plus the new ones stay in the row limit of the loader)
   const f = fresh(), full = P('qol');
-  const start = f.cats[full].rows.length, room = 128 - Object.keys(f.rows).length;
+  const start = f.cats[full].rows.length, room = M.LIM.rows - Object.keys(f.rows).length;
   for (let i = 0; i < 40; i++) { const r = M.addRow(f, { kind: 'key', key: 'fps' }, full); if (r.err) break; }
-  ok(f.cats[full].rows.length === start + room, 'a page takes the free rows up to 128');
+  ok(f.cats[full].rows.length === Math.min(32, start + room), 'a page takes the free rows up to the limit');
   // the file may hold fewer than 32 rows for the page: move rows in (no new file rows) until the page is full
   const src = P('balance');
   while (f.cats[full].rows.length < 32 && M.place(f, f.cats[src].rows[0], full, 0, src) === null);
@@ -122,7 +122,7 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   ok(d.rows[s.id].type === 'custom' && d.rows[s.id].handler === 'scale');
   const fs2 = M.addRow(d, { kind: 'key', key: 'fullscreen' }, 1);
   ok(d.rows[fs2.id].platform === 'pc');
-  ok(M.deleteRow(d, fs2.id, M.def()) === null); // room under the 128 rows of a file
+  ok(M.deleteRow(d, fs2.id, M.def()) === null); // room under the row limit of a file
   const a = M.addRow(d, { kind: 'handler', name: 'rumble_test' }, 1);
   ok(d.rows[a.id].type === 'action');
   const c = M.addRow(d, { kind: 'key', key: 'sound_mode' }, 1), cc = M.addRow(d, { kind: 'key', key: 'equip_sort_hand' }, 1), n2 = M.addRow(d, { kind: 'key', key: 'rumble_strength' }, 1);
@@ -155,9 +155,9 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
   ok(d.cats.length === fresh().cats.length && !d.rows[a.id] && !d.rows[b.id] && d.cats[0].rows.join() === fresh().cats[0].rows.join());
   ok(M.addMenu(d, '', '', 0).err && M.addMenu(d, 'Ö', '', 0).err);
   // each from a page with room: the pages run out before the rows of one page do
-  // the file holds 128 rows and each menu takes one: drop rows to leave room
+  // the file has a row limit and each menu takes one: drop rows to leave room
   for (const id of Object.keys(d.rows).reverse()) {
-    if (Object.keys(d.rows).length <= 128 - (32 - d.cats.length)) break;
+    if (Object.keys(d.rows).length <= M.LIM.rows - (32 - d.cats.length)) break;
     if (d.rows[id].opens !== undefined || id === 'back') continue;
     delete d.rows[id];
     for (const c of d.cats) c.rows = c.rows.filter(r => r !== id);
@@ -169,15 +169,15 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
 // work saved before CHEATS was a page gets the page; the other edits stay
 {
   const old = JSON.parse(defText);
-  old.categories = old.categories.filter(c => c.id !== 'cheats');
-  for (const id of Object.keys(old.rows)) if (id.startsWith('cheat_')) delete old.rows[id];
+  old.categories = old.categories.filter(c => c.id !== 'cheats' && !c.id.startsWith('cheat_'));
+  for (const id of Object.keys(old.rows)) if (id.startsWith('cheat_') || id.startsWith('cat_cheat_')) delete old.rows[id];
   delete old.rows.cat_cheats.opens;
   old.categories.forEach(c => { c.rows = c.rows.filter(x => old.rows[x]); });
   old.rows.fps.label = 'MY FPS';
   old.categories[0].rows = old.categories[0].rows.filter(x => x !== 'cat_cheats'); // the owner hid it
   const r = M.parseLayout(JSON.stringify(old));
   const page = r.doc.cats.find(c => c.id === 'cheats');
-  ok(r.notes.length === 1 && page.rows.length === 9 && r.doc.rows.cat_cheats.opens === 'cheats' && r.doc.rows.fps.label === 'MY FPS');
+  ok(r.notes.length === 1 && page.rows.length === 8 && r.doc.cats.some(c => c.id === 'cheat_god') && r.doc.rows.cat_cheats.opens === 'cheats' && r.doc.rows.fps.label === 'MY FPS');
   ok(!r.doc.cats[0].rows.includes('cat_cheats') && errs(r.doc).length === 0 && warns(r.doc).length === 0, JSON.stringify(M.validate(r.doc)));
   ok(M.upgrade(r.doc) === false, 'a second upgrade changes nothing');
 }
@@ -208,17 +208,17 @@ ok(embedded === defText, 'embedded default differs from data/menu/menu_default.j
 // 100% MAP left DEVELOPER: an older file or saved work has it on DEVELOPER too, or only there
 {
   const rowsOf = (d, id) => d.cats.find(c => c.id === id).rows;
-  ok(!rowsOf(fresh(), 'developer').includes('map_100') && rowsOf(fresh(), 'cheats').includes('map_100'));
+  ok(!rowsOf(fresh(), 'developer').includes('map_100') && rowsOf(fresh(), 'cheat_items_map').includes('map_100'));
   const both = JSON.parse(defText), cat = id => both.categories.find(c => c.id === id);
   cat('developer').rows.splice(0, 0, 'map_100');
   let r = M.parseLayout(JSON.stringify(both));
-  ok(rowsOf(r.doc, 'cheats').join() === rowsOf(fresh(), 'cheats').join() && !rowsOf(r.doc, 'developer').includes('map_100'), 'on both: off DEVELOPER');
+  ok(rowsOf(r.doc, 'cheat_items_map').join() === rowsOf(fresh(), 'cheat_items_map').join() && !rowsOf(r.doc, 'developer').includes('map_100'), 'on both: off DEVELOPER');
   ok(r.notes.some(x => /100% MAP/.test(x)) && M.upgrade(r.doc) === false, JSON.stringify(r.notes));
-  cat('cheats').rows = cat('cheats').rows.filter(x => x !== 'map_100');
+  cat('cheat_items_map').rows = cat('cheat_items_map').rows.filter(x => x !== 'map_100');
   r = M.parseLayout(JSON.stringify(both));
-  ok(rowsOf(r.doc, 'cheats').slice(-2).join() === 'map_100,back' && !rowsOf(r.doc, 'developer').includes('map_100'), 'only on DEVELOPER: moved to CHEATS');
+  ok(rowsOf(r.doc, 'cheat_items_map').slice(-2).join() === 'map_100,back' && !rowsOf(r.doc, 'developer').includes('map_100'), 'only on DEVELOPER: moved to ITEMS AND MAP');
   // a move to a page that has the row already only takes it off the page it comes from
-  const d = fresh(), dev = P('developer'), ch = P('cheats');
+  const d = fresh(), dev = P('developer'), ch = P('cheat_items_map');
   d.cats[dev].rows.splice(0, 0, 'cheat_walls');
   ok(/already has/.test(M.canPlace(d, 'cheat_walls', ch, -1)), 'from the bin: refused');
   ok(M.place(d, 'cheat_walls', ch, 0, dev) === null && !d.cats[dev].rows.includes('cheat_walls') &&
@@ -303,9 +303,9 @@ const noTitle = j => {
   ok(M.upgrade(c) === false, 'a second upgrade changes nothing');
   // at the row limit: no folder without its row, no id without a row
   const full = noTitle(JSON.parse(defText));
-  for (let i = 0; Object.keys(full.rows).length < 126; i++) full.rows['zz' + i] = { type: 'action', handler: 'close', label: 'Z' };
+  for (let i = 0; Object.keys(full.rows).length < M.LIM.rows - 2; i++) full.rows['zz' + i] = { type: 'action', handler: 'close', label: 'Z' };
   const fu = M.parseLayout(JSON.stringify(full)).doc;
-  ok(Object.keys(fu.rows).length === 128 && fu.cats.every(x => x.rows.every(y => fu.rows[y])));
+  ok(Object.keys(fu.rows).length === M.LIM.rows && fu.cats.every(x => x.rows.every(y => fu.rows[y])));
   ok(fu.cats.filter(x => M.isTitleId(x.id)).every(x => x.id === M.TITLE || Object.values(fu.rows).some(y => y.opens === x.id)), 'every folder page has its row');
 }
 
@@ -330,7 +330,7 @@ const noTitle = j => {
   bad(d => { d.rows.cat_display.opens = 'nowhere'; }, /not there/);
   bad(d => { d.rows.cat_display.opens = 'top'; }, /top page/);
   bad(d => { for (let i = 0; i < 17; i++) d.cats.push({ id: 'x' + i, rows: ['back'] }); }, /32 pages/);
-  bad(d => { for (let i = 0; i < 100; i++) d.rows['extra' + i] = { type: 'toggle', ini: 'fps', label: 'X' }; }, /128 rows/);
+  bad(d => { for (let i = 0; i < M.LIM.rows; i++) d.rows['extra' + i] = { type: 'toggle', ini: 'fps', label: 'X' }; }, /192 rows/);
   bad(d => { d.rows.fps.label = ''; }, /no label/);
   bad(d => { d.rows.back.handler = 'scale'; }, /action handler/);
   bad(d => { d.rows.fps.handler = 'close'; }, /value row/);

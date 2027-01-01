@@ -314,6 +314,8 @@ static const struct {
     {"cheat_items", "denied: the save keeps the items it gives"},
     {"cheat_map", "denied: the save keeps the map it reveals"},
     {"cheat_max_level", "denied: the save keeps the level it gives"},
+    {"cheat_alucard_level", "denied: the save keeps the level it gives"},
+    {"cheat_familiar_level", "denied: the save keeps the level it gives"},
 };
 // clang-format on
 
@@ -692,11 +694,19 @@ void PortIni_Load(const char* path) {
             g_JpCardsNames[g_JpCards], relic_toggle_names[g_RelicToggle]);
     fprintf(stderr,
             "[cheat] settings: refill %d invincible %d walls %d items %d "
-            "map %d luck %d skip_prologue %d character %d editor %d overlay %d "
-            "fps %d\n",
+            "map %d hp %d mp %d hearts %d stats %d str %d con %d int %d "
+            "luck %d max_level %d alucard_level %d familiar_level %d "
+            "gold %s exp %s familiar_exp %s skip_prologue %d character %d "
+            "editor %d overlay %d fps %d\n",
             g_Cheat.refill, g_Cheat.invincible, g_Cheat.walls, g_Cheat.items,
-            g_Cheat.map, g_Cheat.luck, g_Cheat.skipPrologue, g_Cheat.character,
-            g_EditorOn, g_OverlayOn, g_FpsOn);
+            g_Cheat.map, g_Cheat.hp, g_Cheat.mp, g_Cheat.hearts,
+            g_Cheat.stats, g_Cheat.stat[STAT_STR], g_Cheat.stat[STAT_CON],
+            g_Cheat.stat[STAT_INT], g_Cheat.stat[STAT_LCK], g_Cheat.maxLevel,
+            g_Cheat.alucardLevel, g_Cheat.familiarLevel,
+            g_GoldMultNames[g_Cheat.goldMult], g_ExpMultNames[g_Cheat.expMult],
+            g_FamiliarExpMultNames[g_Cheat.familiarExpMult],
+            g_Cheat.skipPrologue, g_Cheat.character, g_EditorOn, g_OverlayOn,
+            g_FpsOn);
     Wide_Config(g_IniScale);
     if (missing) {
         PortIni_Save();

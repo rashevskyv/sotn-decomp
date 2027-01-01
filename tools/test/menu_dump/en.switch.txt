@@ -57,16 +57,38 @@ qol	room_fog	Side fog	< On >	Narrow rooms: fog and dark at the sides.
 qol	room_light	Candle light	< On >	Candles light walls, dark between them.
 qol	room_stitch	Room stitch	< Off >	Adjacent rooms play as one wide room. A test.
 qol	back	Back	-	Go back one page.
-cheats	cheat_refill	God mode	< Off >	MP, HP and hearts always full. A save keeps them.
-cheats	cheat_invincible	No damage	< Off >	Acts at once. You can turn it off here.
-cheats	cheat_walls	Mist walls	< Off >	Mist form passes through walls.
-cheats	cheat_items	All items	< Off >	All items. Off does not take them back.
+cheats	cat_cheat_god	God mode	-	HP, MP, hearts and damage.
+cheats	cat_cheat_stats	Stats	-	Strength, constitution, intelligence and luck at 999.
+cheats	cat_cheat_level	Level	-	Level 99 for Alucard and the familiars.
+cheats	cat_cheat_mult	Multipliers	-	More gold and experience.
+cheats	cat_cheat_items	Items and map	-	All items, the full map, mist through walls.
 cheats	cheat_character	Change character	< Game >	Left and right pick. OK applies at once.
-cheats	map_100	100% map	< Off >	Both maps at 100%. Off does not hide them.
-cheats	cheat_max_level	Max level	< Off >	Alucard and familiars: level 99. Off does not remove it.
-cheats	cheat_luck	Luck 999	< Off >	Alucard's luck is 999: more item drops.
 cheats	cheat_teleport	Teleport	-	Go to a chosen room of the castle.
 cheats	back	Back	-	Go back one page.
+cheat_god	cheat_refill	All infinite	< Off >	MP, HP and hearts always full. A save keeps them.
+cheat_god	cheat_hp	Infinite health	< Off >	Health is always full. One huge hit can still kill.
+cheat_god	cheat_mp	Infinite MP	< Off >	Magic is always full. Richter and PSP Maria do not use it.
+cheat_god	cheat_hearts	Infinite hearts	< Off >	Hearts are always full.
+cheat_god	cheat_invincible	No damage	< Off >	Acts at once. You can turn it off here.
+cheat_god	back	Back	-	Go back one page.
+cheat_stats	cheat_stats	All stats 999	< Off >	All four stats are 999. Off brings back the real ones.
+cheat_stats	cheat_str	Strength 999	< Off >	Strength is 999: much more attack.
+cheat_stats	cheat_con	Constitution 999	< Off >	Constitution is 999: more defence, shorter ailments.
+cheat_stats	cheat_int	Intelligence 999	< Off >	Intelligence is 999: stronger spells and subweapons.
+cheat_stats	cheat_luck	Luck 999	< Off >	Alucard's luck is 999: more item drops.
+cheat_stats	back	Back	-	Go back one page.
+cheat_level	cheat_max_level	All level 99	< Off >	Alucard and familiars: level 99. Off does not remove it.
+cheat_level	cheat_alucard_level	Alucard level 99	< Off >	Alucard is level 99. Off does not remove it.
+cheat_level	cheat_familiar_level	Familiars level 99	< Off >	All familiars are level 99. Off does not remove it.
+cheat_level	back	Back	-	Go back one page.
+cheat_mult	cheat_gold_mult	Gold	< X1 >	Gold you pick up, times this. Selling is not changed.
+cheat_mult	cheat_exp_mult	Alucard exp	< X1 >	Experience for each kill, times this.
+cheat_mult	cheat_familiar_exp_mult	Familiar exp	< X1 >	Experience of the active familiar, times this.
+cheat_mult	back	Back	-	Go back one page.
+cheat_items_map	cheat_items	All items	< Off >	All items. Off does not take them back.
+cheat_items_map	map_100	100% map	< Off >	Both maps at 100%. Off does not hide them.
+cheat_items_map	cheat_walls	Mist walls	< Off >	Mist form passes through walls.
+cheat_items_map	back	Back	-	Go back one page.
 developer	bench	Speed test	-	Save first: ends at the title
 developer	editor	Server	< Off >	Server for the tile editor and the recordings viewer.
 developer	ftp_server	FTP server	< Off >	Files over FTP, no password.
@@ -169,14 +191,36 @@ title_improvements	room_fog	Side fog	< On >	Narrow rooms: fog and dark at the si
 title_improvements	room_light	Candle light	< On >	Candles light walls, dark between them.
 title_improvements	room_stitch	Room stitch	< Off >	Adjacent rooms play as one wide room. A test.
 title_improvements	back	Back	-	Go back one page.
-title_cheats	cheat_invincible	No damage	< Off >	Acts at once. You can turn it off here.
-title_cheats	cheat_refill	God mode	< Off >	MP, HP and hearts always full. A save keeps them.
-title_cheats	cheat_walls	Mist walls	< Off >	Mist form passes through walls.
-title_cheats	cheat_items	All items	< Off >	All items. Off does not take them back.
-title_cheats	map_100	100% map	< Off >	Both maps at 100%. Off does not hide them.
-title_cheats	cheat_max_level	Max level	< Off >	Alucard and familiars: level 99. Off does not remove it.
-title_cheats	cheat_luck	Luck 999	< Off >	Alucard's luck is 999: more item drops.
+title_cheats	cat_title_cheat_god	God mode	-	HP, MP, hearts and damage.
+title_cheats	cat_title_cheat_stats	Stats	-	Strength, constitution, intelligence and luck at 999.
+title_cheats	cat_title_cheat_level	Level	-	Level 99 for Alucard and the familiars.
+title_cheats	cat_title_cheat_mult	Multipliers	-	More gold and experience.
+title_cheats	cat_title_cheat_items	Items and map	-	All items, the full map, mist through walls.
 title_cheats	back	Back	-	Go back one page.
+title_cheat_god	cheat_refill	All infinite	< Off >	MP, HP and hearts always full. A save keeps them.
+title_cheat_god	cheat_hp	Infinite health	< Off >	Health is always full. One huge hit can still kill.
+title_cheat_god	cheat_mp	Infinite MP	< Off >	Magic is always full. Richter and PSP Maria do not use it.
+title_cheat_god	cheat_hearts	Infinite hearts	< Off >	Hearts are always full.
+title_cheat_god	cheat_invincible	No damage	< Off >	Acts at once. You can turn it off here.
+title_cheat_god	back	Back	-	Go back one page.
+title_cheat_stats	cheat_stats	All stats 999	< Off >	All four stats are 999. Off brings back the real ones.
+title_cheat_stats	cheat_str	Strength 999	< Off >	Strength is 999: much more attack.
+title_cheat_stats	cheat_con	Constitution 999	< Off >	Constitution is 999: more defence, shorter ailments.
+title_cheat_stats	cheat_int	Intelligence 999	< Off >	Intelligence is 999: stronger spells and subweapons.
+title_cheat_stats	cheat_luck	Luck 999	< Off >	Alucard's luck is 999: more item drops.
+title_cheat_stats	back	Back	-	Go back one page.
+title_cheat_level	cheat_max_level	All level 99	< Off >	Alucard and familiars: level 99. Off does not remove it.
+title_cheat_level	cheat_alucard_level	Alucard level 99	< Off >	Alucard is level 99. Off does not remove it.
+title_cheat_level	cheat_familiar_level	Familiars level 99	< Off >	All familiars are level 99. Off does not remove it.
+title_cheat_level	back	Back	-	Go back one page.
+title_cheat_mult	cheat_gold_mult	Gold	< X1 >	Gold you pick up, times this. Selling is not changed.
+title_cheat_mult	cheat_exp_mult	Alucard exp	< X1 >	Experience for each kill, times this.
+title_cheat_mult	cheat_familiar_exp_mult	Familiar exp	< X1 >	Experience of the active familiar, times this.
+title_cheat_mult	back	Back	-	Go back one page.
+title_cheat_items_map	cheat_items	All items	< Off >	All items. Off does not take them back.
+title_cheat_items_map	map_100	100% map	< Off >	Both maps at 100%. Off does not hide them.
+title_cheat_items_map	cheat_walls	Mist walls	< Off >	Mist form passes through walls.
+title_cheat_items_map	back	Back	-	Go back one page.
 none	elevator_front	Elevator ornaments	< On >	The laboratory elevator lattice draws in front.
 none	minimap_size	Minimap size	< 11x7 >	Width x height in map cells.
 none	minimap_x	Minimap X	< -4 >	Move from the top right corner.
