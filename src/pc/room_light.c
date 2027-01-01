@@ -1192,14 +1192,17 @@ static void Ring(Frame* f, int s, const short* v) {
     f->gate[0] = s_Slot[s].x;
     f->gate[1] = s_Slot[s].y;
     f->gate[2] = s;
+    // opposite ones in turn: who takes only the first of them (room_fog.c)
+    // still gets a round ring
+    static const u8 turn[8] = {0, 4, 2, 6, 1, 5, 3, 7};
     for (int j = 0; j < 8 && f->n < LIGHT_MAX; j++, f->n++) {
-        const float a = j * 0.7853982f; // 45 degrees
+        const float a = turn[j] * 0.7853982f; // 45 degrees
         f->light[f->n][0] = f->gate[0] + RING * cosf(a);
         f->light[f->n][1] = f->gate[1] - RING * sinf(a);
         f->light[f->n][2] = k;
         f->light[f->n][3] = v[1];
         for (int c = 0; c < 3; c++) {
-            const float rim = 1 + (s_Rim[j][c] - 1) * v[3] / 100;
+            const float rim = 1 + (s_Rim[turn[j]][c] - 1) * v[3] / 100;
             f->col[f->n][c] = rim + (warm[c] - rim) * v[2] / 100;
             f->sway[f->n][c] = c == 2; // no sway
         }
