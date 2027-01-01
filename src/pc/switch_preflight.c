@@ -23,7 +23,8 @@ static char current_stage[PREFLIGHT_STAGE_WIDTH + 1] = "starting";
 
 static PreflightHeap heap_map; // filled once, before main
 
-// Replaces the weak libnx (Switch 2: libounce) function. Stacks of threads
+#ifndef __SWITCH2__ // 0.8.338 with it did not start on a Switch 2
+// Replaces the weak libnx function. Stacks of threads
 // that the program before left alive stay in the loader's heap, and their pages
 // are inaccessible (libnx unmaps a stack only at a join). The game crashed at
 // the first use of such a page, so malloc gets only the largest run without
@@ -65,6 +66,7 @@ void __libnx_initheap(void) {
     fake_heap_start = (char*)addr;
     fake_heap_end = (char*)addr + size;
 }
+#endif
 static void screen(const char* text) {
     const devoptab_t* dev;
     if (!console_on) return; // nothing to say: no console, no flash
@@ -201,9 +203,11 @@ int Switch_Preflight(const char* base, int language, int romfs_ok, int logs_ok,
              model_ok ? (int)model : -1, language == 1 ? "uk" : language == 2 ? "es" : "en", checker ? "not_checked" : logs_ok ? "ok" : "fail");
     if (logs_ok && !checker) { fputs(line, stderr); fflush(stderr); fsync(fileno(stderr)); }
     screen(line);
-    snprintf(line, sizeof(line), "[preflight] heap blocked=%lluKB in %u parts\n", (unsigned long long)(heap_map.blocked >> 10), heap_map.blocks);
-    if (logs_ok && !checker) { fputs(line, stderr); print_heap(stderr, "[preflight] "); fflush(stderr); fsync(fileno(stderr)); }
-    screen(line);
+    if (heap_map.best_size) { // 0: this console keeps the library's heap setup
+        snprintf(line, sizeof(line), "[preflight] heap blocked=%lluKB in %u parts\n", (unsigned long long)(heap_map.blocked >> 10), heap_map.blocks);
+        if (logs_ok && !checker) { fputs(line, stderr); print_heap(stderr, "[preflight] "); fflush(stderr); fsync(fileno(stderr)); }
+        screen(line);
+    }
     snprintf(details, sizeof(details), "console=%s\nmodel=%d\nfirmware=%s\nfirmware_display=%.24s\natmosphere=%s\nlog=%s\napplet=%d\nmem_total=%llu\nmem_used=%llu\nheap=%llu\nheap_free=%llu\nsd_free=%llu\n",
              console_name, model_ok ? (int)model : -1, firmware_text,
              firmware_ok ? firmware.display_version : "unknown", atmosphere,
