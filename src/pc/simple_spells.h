@@ -27,6 +27,6 @@ void SimpleSpells_PadHunter(bool sim); // Richter and PSP Maria
 void SimpleSpells_Cast(void);          // after the stock special moves
 // Richter and PSP Maria: 1 Blade Dash, 2 High Jump, 0 none
 int SimpleSpells_Move(bool dashOk, bool jumpOk);
-void SimpleSpells_Cancel(void); // after a rewind
+bool SimpleSpells_Cancel(void); // after a rewind; true: an item was due
 
 #endif

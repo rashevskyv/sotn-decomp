@@ -480,8 +480,6 @@ static u16 mar_80154574[] = {
     PAL_UNK_812F, PAL_UNK_812F, PAL_MARIA,    PAL_UNK_812F, PAL_UNK_812F,
     PAL_MARIA,    PAL_UNK_812F, PAL_UNK_812F, PAL_MARIA,    PAL_UNK_812F,
     PAL_UNK_812E, PAL_UNK_812F, PAL_UNK_812E, PAL_UNK_812F, PAL_MARIA};
-// the main difference with Richter is that every code related to how Richter
-// survives at 0hp during the prologue, it's removed.
 #ifdef PLATFORM_PSYZ
 // Easy spells: trigger + attack is the Blade Dash, trigger + jump the High
 // Jump. Unlike the stock inputs both also start from a run.
@@ -506,10 +504,10 @@ static void SimpleMoveInput(void) {
         g_Player.timers[PL_T_8] = 0;
     }
     if (move == 1) {
-            // as CheckBladeDashInput: the dash replaces the subweapon pose
-            if (g_Player.unk46 == 3 && g_Player.runDisable == 3) {
-                g_Player.runDisable = 0;
-            }
+        // as CheckBladeDashInput: the dash replaces the subweapon pose
+        if (g_Player.unk46 == 3 && g_Player.runDisable == 3) {
+            g_Player.runDisable = 0;
+        }
         MarSetBladeDash();
     } else {
         MarSetHighJump();
@@ -517,6 +515,8 @@ static void SimpleMoveInput(void) {
 }
 #endif
 
+// the main difference with Richter is that every code related to how Richter
+// survives at 0hp during the prologue, it's removed.
 void MarMain(void) {
     s16 angle;
     s32 i;

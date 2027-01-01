@@ -603,8 +603,9 @@ static void HoldStep(void) {
         s_release = true;
         // the past may hold the Pocket button down; letting go of it now
         // must not use the item
-        SimpleSpells_Cancel();
-        s_cardGap = true; // a replay must not run across this change
+        if (SimpleSpells_Cancel()) {
+            s_cardGap = true; // a replay must not run across this change
+        }
         fprintf(stderr, "[rewind] went back %u frames\n", s_from - s_frame);
         if (!s_wasPaused) {
             Psyz_AudioUnpause();

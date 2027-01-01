@@ -37,7 +37,7 @@ static u16 Filter(bool sim, u16 mod, u16 own, u16* hit) {
     g_Simple.frame = g_Timer;
     if (sim || g_DemoMode != Demo_None || g_DebugPlayer) {
         g_Simple.prev = 0xFFFF;
-        g_Simple.hidden = g_Simple.armed = 0;
+        g_Simple.armed = 0; // what is hidden stays so until let go
         return 0;
     }
     tap = raw & ~g_Simple.prev;
@@ -187,7 +187,9 @@ int SimpleSpells_Move(bool dashOk, bool jumpOk) {
 }
 
 // What is down after a rewind is no new press and uses no item.
-void SimpleSpells_Cancel(void) {
+bool SimpleSpells_Cancel(void) {
+    bool due = g_Simple.armed;
     g_Simple.prev = 0xFFFF;
     g_Simple.armed = 0;
+    return due;
 }
