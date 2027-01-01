@@ -194,7 +194,7 @@
  "touch_opacity": "Видимість кнопок",
  "touch_opacity.help": "Непрозорість сенсорних кнопок.",
  "pad_letters": "Розкладка геймпада",
- "pad_letters.help": "Кнопки за місцем, як на Switch. З нового запуску.",
+ "pad_letters.help": "Nintendo: A праворуч. Xbox: A внизу.",
  "second_screen": "Другий екран",
  "second_screen.help": "Мапа та стан героя на другому екрані.",
  "second_screen_items": "Речі з 2-го екрана",

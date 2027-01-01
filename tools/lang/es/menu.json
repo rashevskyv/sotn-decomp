@@ -194,7 +194,7 @@
  "touch_opacity": "Opacidad táctil",
  "touch_opacity.help": "Lo opacos que son los botones táctiles.",
  "pad_letters": "Botones del mando",
- "pad_letters.help": "Botones por posición, como Switch. Al reiniciar.",
+ "pad_letters.help": "Nintendo: A derecha. Xbox: A abajo.",
  "second_screen": "Segunda pantalla",
  "second_screen.help": "Mapa y estado del héroe en la otra pantalla.",
  "second_screen_items": "Objetos de la pantalla 2",

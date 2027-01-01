@@ -2690,9 +2690,8 @@ void MenuSpellsDraw(MenuContext* ctx) {
 #ifdef PLATFORM_PSYZ
             if (startXCoord + (charNum + 2) * 8 +
                     (g_Settings.buttonConfig[1] < 4 ? 8 : 16) <
-                shortX)
+                shortX) {
 #endif
-            {
                 // This writes the word "or", because spells say '{Square} or
                 // {Circle}'
                 // (port: a '/' in place of the word)
@@ -2715,7 +2714,9 @@ void MenuSpellsDraw(MenuContext* ctx) {
                     MenuDrawChar(g_ChButtons2[buttonCFG - 4],
                                  startXCoord + (charNum * 8), yCoord, ctx);
                 }
+#ifdef PLATFORM_PSYZ
             }
+#endif
         } else {
             MenuDrawChar(CH('?'), startXCoord, yCoord, ctx);
             MenuDrawChar(CH('+'), startXCoord + 8, yCoord, ctx);
@@ -2738,12 +2739,13 @@ void MenuSpellsDraw(MenuContext* ctx) {
                 MenuDrawChar(CH('+'), x, yCoord, ctx);
                 MenuDrawStockButton(ctx, mark[1], x + 8, yCoord);
             }
-        } else
+        } else {
 #endif
-        {
             MenuDrawStr(
                 g_MenuStr[13], STPOS(292, MENU_X(320, 310)), yCoord, ctx);
+#ifdef PLATFORM_PSYZ
         }
+#endif
         MenuDrawInt(g_SpellDefs[spell].mpUsage, STPOS(316, MENU_X(344, 339)),
                     yCoord, ctx);
     }
