@@ -528,6 +528,7 @@ static void Draw(const PsyzCanvasPass* pass, void* user) {
     const Frame* f = part->f;
     const float dark = f->look.dark;
     float* end = data;
+    int glowAt = -1; // first vertex of the glow
 
     if (part->group) { // the wires, then the faces that look at the eye
         if (f->mine) {
@@ -538,6 +539,7 @@ static void Draw(const PsyzCanvasPass* pass, void* user) {
         if (f->mine) {
             end = PutFaces(end, part, false);
         }
+        glowAt = (int)(end - data) / GEM_FLOATS;
         for (int i = 0; i < 6; i++) {
             end = Put(end, 20 * glow[i][0], 20 * glow[i][1], glow[i][0],
                       glow[i][1], 1, 6, 1);
@@ -577,7 +579,15 @@ static void Draw(const PsyzCanvasPass* pass, void* user) {
         glDisable(GL_BLEND);
         glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
         glUniform1i(s_GemAt.mark, 1);
-        glDrawArrays(GL_TRIANGLES, 0, count);
+        // the glow's mark first: its partial share (dithering off) must not
+        // lie over the full mark of the glass and the coffin
+        if (glowAt < 0) {
+            glDrawArrays(GL_TRIANGLES, 0, count);
+        } else {
+            glDrawArrays(GL_TRIANGLES, glowAt, 6);
+            glDrawArrays(GL_TRIANGLES, 0, glowAt);
+            glDrawArrays(GL_TRIANGLES, glowAt + 6, count - glowAt - 6);
+        }
     }
     Restore(&state);
     glActiveTexture(GL_TEXTURE0);

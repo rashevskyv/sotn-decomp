@@ -491,6 +491,7 @@ static const char ROOM_LIGHT_P5[] = ROOM_LIGHT_SHARED
     "    o.rgb += air - o.rgb * air;\n"
     "  }\n"
     "  o.rgb = mix(o.rgb, c, keep);\n"
+    "  if (keep > 0.0) o.a = 0.0;                   // the mark goes\n"
     "}\n";
 
 #endif
