@@ -444,7 +444,13 @@ s32 func_800FE044(s32 amount, s32 type) {
     }
 
     // Gain XP from defeating enemy
+#ifdef PLATFORM_PSYZ
+    // port: with the familiar multiplier the familiar also gains exp when
+    // Alucard is at level 99 (his own exp stays at the cap)
+    if (amount != 0 && (g_Status.level != 99 || g_Cheat.familiarExpMult)) {
+#else
     if (amount != 0 && g_Status.level != 99) {
+#endif
         playerXPBoost = amount;
         // from here on, "type" is really the enemy's level
         if (g_Status.level > type) {
@@ -465,6 +471,9 @@ s32 func_800FE044(s32 amount, s32 type) {
                 playerXPBoost += playerXPBoost / 4;
             }
         }
+#ifdef PLATFORM_PSYZ
+        playerXPBoost *= g_CheatMult[g_Cheat.expMult];
+#endif
         g_Status.exp += playerXPBoost;
         if (g_ExpNext[99] <= g_Status.exp) {
             g_Status.exp = g_ExpNext[99];
@@ -488,6 +497,9 @@ s32 func_800FE044(s32 amount, s32 type) {
         if (i <= 0) {
             i = 1;
         }
+#ifdef PLATFORM_PSYZ
+        i *= g_CheatMult[g_Cheat.familiarExpMult];
+#endif
         g_Status.statsFamiliars[activeFamiliar].exp += i;
         if (g_Status.statsFamiliars[activeFamiliar].exp > 9899) {
             g_Status.statsFamiliars[activeFamiliar].exp = 9899;

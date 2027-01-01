@@ -84,7 +84,9 @@ Without the optional discs, the game plays without that content.
 | Improvements | **Skip prologue** | A new game starts at the castle gate. |
 | Display | **Shader, RetroArch shaders** | Scanlines, LCD, CRT and your own `.glslp` presets. |
 | Language and sound | **Voice set** | Japanese or PSP English voices. Needs a PSP disc. |
-| Cheats | **Luck 999** | Enemies drop items far more often. The save goes to a separate `C` file. |
+| Cheats > God mode | **Infinite health, MP, hearts, No damage** | One by one or all together. |
+| Cheats > Stats, Level | **999 stats, level 99** | Alucard's stats one by one or all. Level for Alucard and the familiars. |
+| Cheats > Multipliers | **Gold and experience** | x2, x5 or x10. The save goes to a separate `C` file. |
 | Developer | **FTP server** | No password. Use it only on a network that you trust. |
 | Developer > Overlays | **FPS, Button overlay, Music overlay** | Information on the screen. |
 

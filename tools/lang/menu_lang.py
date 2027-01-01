@@ -137,9 +137,9 @@ def port_ids(src):
 def ini_keys(src):
     """{key: ("number", min, max) or ("choice", [names])} from PORT_INI_KEYS."""
     keys = {}
-    for m in re.finditer(r"^\s*NUMBER\((\w+), [\w.]+, -?\d+, (-?\d+), (-?\d+),", src, re.M):
+    for m in re.finditer(r"^\s*NUMBER\((\w+), [\w.\[\]]+, -?\d+, (-?\d+), (-?\d+),", src, re.M):
         keys[m.group(1)] = ("number", int(m.group(2)), int(m.group(3)))
-    for m in re.finditer(r'^\s*CHOICE\((\w+), [\w.]+, -?\d+, \w+, "(?:[^"\\]|\\.)*", \w+((?:, "[^"]*")+)\)', src, re.M):
+    for m in re.finditer(r'^\s*CHOICE\((\w+), [\w.\[\]]+, -?\d+, \w+, "(?:[^"\\]|\\.)*", \w+((?:, "[^"]*")+)\)', src, re.M):
         keys[m.group(1)] = ("choice", re.findall(r'"([^"]*)"', m.group(2)))
     return keys
 
