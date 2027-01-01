@@ -343,6 +343,7 @@ static const char FOG_CLOUD_GLSL[] = FOG_VALUES
 static const char FOG_APPLY_GLSL[] = FOG_VALUES
     "uniform sampler2D uScene, uCloud, uNoise;\n"
     "uniform float uTime, uRes;\n"
+    "uniform int uDots;       // sotn.ini dithering; 0: smooth 8 bit fog\n"
     "uniform vec2 uCam, uLR, uSize;   // uSize: w, h in game px\n"
     "out vec4 frag;\n"
     "\n"
@@ -367,7 +368,7 @@ static const char FOG_APPLY_GLSL[] = FOG_VALUES
     "  // PS1: the ordered dither and 5 bits per channel, on what the fog adds only: the room's own pixels stay clean\n"
     "  const float D[16] = float[16](-4.,0.,-3.,1., 2.,-2.,3.,-1., -3.,1.,-4.,0., 3.,-1.,2.,-2.);\n"
     "  ivec2 i = ivec2(q) & 3;\n"
-    "  c += floor((b - c) * 31. + (D[i.y * 4 + i.x] + 4.) / 8.) / 31.;\n"
+    "  c += uDots != 0 ? floor((b - c) * 31. + (D[i.y * 4 + i.x] + 4.) / 8.) / 31. : b - c;\n"
     "  frag = vec4(c, s.a);                                          // the mask bit lives in alpha\n"
     "}\n";
 
@@ -389,6 +390,7 @@ static const char FOG_DOOR_GLSL[] =
     "uniform vec3 uHero;         // his feet, and how much the smoke before his body is thinned\n"
     "uniform vec3 uGlow;         // a save room behind the door: flicker of its light, green of its red-orange, doorway floor y (0: none)\n"
     "uniform float uOpen;        // 1: the door is open, 0: shut\n"
+    "uniform int uDots;          // sotn.ini dithering; 0: smooth 8 bit fog\n"
     "uniform int uLights;        // the room's lights near this door (RoomLight_Near)\n"
     "uniform vec4 uLight[6];     // x, y in room px, strength, radius\n"
     "uniform vec3 uLightCol[6];\n"
@@ -545,6 +547,7 @@ static const char FOG_DOOR_GLSL[] =
     "  float k = (D[i.y * 4 + i.x] + 4.) / 8.;\n"
     "  float alpha = floor((1. - T) * 31. + k) / 31.;\n"
     "  frag = vec4(min(floor(F * 31. + k) / 31., vec3(alpha)), alpha);                 // premultiplied\n"
+    "  if (uDots == 0) frag = vec4(min(F, vec3(1. - T)), 1. - T);\n"
     "}\n";
 
 // the doors' cloud over the canvas; the canvas alpha (the mask bit) stays

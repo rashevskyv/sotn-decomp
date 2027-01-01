@@ -43,6 +43,8 @@
 #include <GLES3/gl3.h>
 #endif
 
+extern int g_Dithering; // sotn.ini, ini_keys.c
+
 #define FOLDER SOTN_DATA_DIR "/CASTLEMAP/" // of a program without the files
 #define TAU 6.2831853f
 
@@ -740,7 +742,7 @@ bool CastleView_Label(int* i, int* stage, int* x, int* y, unsigned char rgb[3]) 
 
 static GLuint mapProgram, quadProgram, vao, vbo, cellTex, shapeTex, fbo, fboTex;
 typedef struct {
-    int w, h, size, thick, unit, look, castle, backed, cells, sheet;
+    int w, h, size, thick, unit, look, castle, backed, cells, sheet, dots;
     GLuint mask, tiles;
 } RoomsKey;
 typedef struct {
@@ -1213,7 +1215,7 @@ static const char mapFragment[] =
     "uniform sampler2D uMask,uCell,uArt;\n"
     "uniform bool uBack;\n"
     "uniform ivec2 uOff;\n"
-    "uniform int uK,uS,uT,uPx,uLook,uCastle,uKs,uNear;\n"
+    "uniform int uK,uS,uT,uPx,uLook,uCastle,uKs,uNear,uDots;\n"
     // no divisions by a uniform, the GPU has none: uKs is log2(uK), uInv is
     // 1/uS, 1/uPx and 1/(3*uPx), uLod the mip level of uArt and its margin
     "uniform vec4 uInv;\n"
@@ -1346,7 +1348,8 @@ static const char mapFragment[] =
     ":mid?area*.82:up(area,.42);\n"
     "   c=plain||t.a<.5?one:two;\n"
     "   if(!grave&&mid&&!plain&&b<(uS==24?.55:.25))c=one;\n"
-    "   if(real&&t.a>.5)c=floor(pow(t.rgb,vec3(.85))*1.18*31.+b)/31.;\n"
+    "   if(real&&t.a>.5){c=pow(t.rgb,vec3(.85))*1.18;\n"
+    "    c=uDots!=0?floor(min(c,1.)*31.+b)/31.:min(c,1.);}\n"
     "   if(water)c=mix(c,rgb(0x2f6fd0),real?.12:.4);\n"
     "   if(!real&&plat)c=up(area,.2);\n"
     "  }else if(!space&&st==2&&t.a>.5&&!plain){\n" // the wall stays, but dark
@@ -1680,6 +1683,7 @@ static RoomsKey KeyOf(int size) {
         Backed(),
         cells,
         tiles ? tiles->w : 0,
+        g_Dithering,
         mask->tex,
         tiles ? tiles->tex : 0};
     return key;
@@ -1701,6 +1705,7 @@ static void Aim(const Layer* l) {
     glUniform1i(mapAt[U_T], k->thick);
     glUniform1i(mapAt[U_PX], k->unit);
     glUniform1i(mapAt[U_LOOK], k->look);
+    glUniform1i(glGetUniformLocation(mapProgram, "uDots"), k->dots);
     glUniform1i(mapAt[U_CASTLE], k->castle);
     glUniform1i(mapAt[U_BACK], k->backed);
     glUniform1i(mapAt[U_KS], k->size / step == 4 ? 2 : k->size / step == 2);

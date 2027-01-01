@@ -23,6 +23,8 @@
 #include "light_tune.h"
 #include "light_page.h"
 
+extern int g_Dithering; // sotn.ini, ini_keys.c
+
 extern s32 g_SlideSide; // 4CE2C.c: -1 none, else a room slide runs
 extern char g_StageModule[]; // the loaded stage module (stages/overlay.c)
 _Static_assert((int)TUNE_CRYSTAL == LIGHT_KINDS, "the kinds of light_tune.h");
@@ -473,6 +475,7 @@ static void DrawKeep(const PsyzCanvasPass* pass, void* user) {
 // what P4 and P5 share; x, y: the room on the canvas
 static void Lit(int part, const Frame* f, int x, int y, int gem, float soft) {
     glUseProgram(s_Program[part]);
+    glUniform1i(glGetUniformLocation(s_Program[part], "uDots"), g_Dithering);
     part -= P4;
     glUniform2f(s_Lit[part].map, (float)(s_At[s_Map][0] + x),
                 (float)(s_At[s_Map][1] + y));

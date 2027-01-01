@@ -1224,7 +1224,7 @@
    "extra": [],
    "pc": 1,
    "switch": 1,
-   "description": "PS1 dithering, the fine dot pattern on color gradients. 0 turns it off: the gradients then show flat steps. Acts at once.",
+   "description": "PS1 dithering, the fine dot pattern on color gradients and in the light and fog. 0 turns it off: they are then smooth. Acts at once.",
    "denied": false
   },
   {
