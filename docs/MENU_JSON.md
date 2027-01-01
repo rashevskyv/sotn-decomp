@@ -53,7 +53,7 @@ title_options
   title_image          scale, aspect, fullscreen (PC), hd_textures, menu_fill_screen
   title_sound          voice_set, music_source, music_volume, sfx_volume, audio_balance, audio_swap_lr, hw_test
   title_controls       key_bindings, button_marks, menu_confirm, stick_dpad, stick_dead, look_stick_range_px, rumble, rumble_test, background_input (PC)
-  title_improvements   skip_prologue, prologue_fast_forward, dialogue_skip, skip_cd_rooms, warp_map, minimap
+  title_improvements   skip_prologue, prologue_fast_forward, dialogue_skip, skip_cd_rooms, warp_map, minimap, easy_spells
   title_cheats         cheat_invincible, cheat_refill, cheat_walls, cheat_items, map_100, cheat_max_level, cheat_luck
 ```
 
@@ -417,7 +417,7 @@ The keys `scale`, `fullscreen`, `aspect`, `voice`, `language`, `buttons`, `music
 | `scale`, `aspect`, `language`, `voice`, `music`, `buttons`, `balance_set` | `custom` | Value and change. |
 | `fullscreen` | `custom` | PC only: give the row `"platform": "pc"`. |
 | `balance_sword_iframes`, `balance_terminus_est`, `balance_mourneblade`, `balance_great_sword`, `balance_bare_hand`, `balance_holy_rod`, `balance_star_flail`, `balance_runesword`, `balance_bat_pentagram`, `balance_basilard`, `balance_nunchaku`, `balance_crouch_backdash`, `balance_wing_smash` | `custom` | One Saturn balance rule each. |
-| `confirm`, `look_range`, `minimap_size`, `minimap_look`, `relic_switch`, `rumble`, `rumble_balance`, `jp_cards`, `stitch`, `room_edge` | `toggle`, `number`, `choice` | Only the text of the value; the change stays generic. |
+| `confirm`, `look_range`, `minimap_size`, `minimap_look`, `relic_switch`, `rumble`, `rumble_balance`, `jp_cards`, `stitch`, `room_edge`, `easy_spells` | `toggle`, `number`, `choice` | Only the text of the value; the change stays generic. |
 | `keys` | `action` | Opens the key bindings page. |
 | `cheats` | `action` or `category` | Opens the page in `opens`, else the page `cheats`. |
 | `cheat_character` | `custom` | Left and right pick the character, Cross applies it. |

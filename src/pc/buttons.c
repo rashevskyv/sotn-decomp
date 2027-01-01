@@ -162,6 +162,14 @@ int Buttons_Width(int b) {
     return (unsigned)b < BUTTON_MARKS ? Width(sets[g_ButtonSet][b].shape) : 0;
 }
 
+// The letters of a pad button's mark for a line of text, or NULL: the face
+// marks of the PS set are shapes
+const char* Buttons_Name(int b) {
+    return (unsigned)b < BUTTON_MARKS && !(g_ButtonSet == BUTTONS_PSX && b < 4)
+               ? sets[g_ButtonSet][b].text
+               : NULL;
+}
+
 char Buttons_FaceLetter(int b) {
     return (unsigned)b < BUTTON_MARKS
                ? (char)toupper((unsigned char)sets[g_ButtonSet][b].text[0])

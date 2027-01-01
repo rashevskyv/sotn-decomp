@@ -220,6 +220,8 @@ def value_variants(row, keys, names):
     elif h == "portraits":
         names = [w("P_AUTO", "Auto"), "HD", w("P_PORTRAITS_ORIGINAL", "Original")]
         out = [["< ", n, " >"] for n in names]
+    elif h == "easy_spells":
+        out = [["< ", v, " >"] for v in (w("P_OFF", "Off"), w(922, "Learned"), w(923, "All"))]
     elif h == "hud_style":
         out = [["< ", w("P_HUD_CLASSIC", "Classic"), " >"], ["< ", w("P_HUD_IMPROVED", "Improved"), " >"]]
     elif h == "jp_cards":

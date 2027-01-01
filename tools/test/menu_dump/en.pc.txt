@@ -58,6 +58,7 @@ qol	room_slide_time	Slide time, ms	< 800 >	The time of the room slide.
 qol	room_fog	Side fog	< On >	Narrow rooms: fog and dark at the sides.
 qol	room_light	Candle light	< On >	Candles light walls, dark between them.
 qol	room_stitch	Room stitch	< Off >	Adjacent rooms play as one wide room. A test.
+qol	easy_spells	Easy spells	< Learned >	Pocket button and one button cast a spell.
 qol	back	Back	-	Go back one page.
 cheats	cheat_refill	God mode	< Off >	MP, HP and hearts always full. A save keeps them.
 cheats	cheat_invincible	No damage	< Off >	Acts at once. You can turn it off here.
@@ -173,6 +174,7 @@ title_improvements	room_slide_time	Slide time, ms	< 800 >	The time of the room s
 title_improvements	room_fog	Side fog	< On >	Narrow rooms: fog and dark at the sides.
 title_improvements	room_light	Candle light	< On >	Candles light walls, dark between them.
 title_improvements	room_stitch	Room stitch	< Off >	Adjacent rooms play as one wide room. A test.
+title_improvements	easy_spells	Easy spells	< Learned >	Pocket button and one button cast a spell.
 title_improvements	back	Back	-	Go back one page.
 title_cheats	cheat_invincible	No damage	< Off >	Acts at once. You can turn it off here.
 title_cheats	cheat_refill	God mode	< Off >	MP, HP and hearts always full. A save keeps them.

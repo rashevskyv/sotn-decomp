@@ -11,6 +11,7 @@
 #include "../pc/woodland_spell.h"
 #include "../pc/room_music.h"
 #include "../pc/room_stitch.h"
+#include "../pc/simple_spells.h"
 #endif
 
 #if REGION != REGION_JP
@@ -4707,22 +4708,43 @@ void func_800FAD34(const char* str, u8 count, u16 equipIcon, u16 palette) {
     LoadEquipIcon(equipIcon, palette, 0x1F);
 }
 
+#ifdef PLATFORM_PSYZ
+static int s_PocketHintMode; // easy_spells at the last draw of the hint
+
+// The line of the empty Pocket slot: the inputs that use the item, with the
+// player's Pocket button (Shift-JIS as ShowText reads it)
+static const char* PocketHint(void) {
+    static char line[96];
+    char name[16];
+    const char* mark = Buttons_Name(g_Settings.buttonConfig[7]);
+    int n = 0;
+
+    for (; mark && *mark && n < 12; mark++) {
+        if (*mark >= '0' && *mark <= '9') { // a full width digit
+            name[n++] = (char)0x82;
+            name[n++] = (char)(0x4F + *mark - '0');
+        } else {
+            name[n++] = *mark;
+        }
+    }
+    name[n] = 0;
+    s_PocketHintMode = g_EasySpells;
+    snprintf(line, sizeof(line), "%s%s%s", LANG_SJIS("Food or card： "),
+             n ? name : LANG_SJIS("Pocket button"),
+             g_EasySpells ? LANG_SJIS(" and attack")
+                          : LANG_SJIS("， or with attack"));
+    return line;
+}
+#endif
+
 void func_800FADC0(void) {
     s32 cursorEquip;
 
 #ifdef PLATFORM_PSYZ
     if (IS_QUICK_SLOT()) {
-#ifdef __SWITCH__
-        const char* hint = Lang_Port(382);
-#define POCKET_HINT _S("Pocket: food, medicine or Library card on ZL")
-#else
-        const char* hint = Lang_Port(381);
-#define POCKET_HINT _S("Pocket: food, medicine or Library card on L2")
-#endif
         func_800FAD34(g_QuickItem ? g_EquipDefs[g_QuickItem].description
-                      : hint ? hint : POCKET_HINT,
-                      g_QuickItem != 0,
-                      g_EquipDefs[g_QuickItem].icon,
+                                  : PocketHint(),
+                      1, g_EquipDefs[g_QuickItem].icon,
                       g_EquipDefs[g_QuickItem].iconPalette);
         return;
     }
@@ -6329,6 +6351,11 @@ block_4:
             func_800FADC0();
         }
 #ifdef PLATFORM_PSYZ
+        // the port menu may have changed the switch over this screen
+        if (IS_QUICK_SLOT() && !g_QuickItem &&
+            s_PocketHintMode != g_EasySpells) {
+            func_800FADC0();
+        }
         if (EquipSortOpen(MENU_STEP_EQUIP) ||
             EquipSortKeys(MENU_STEP_EQUIP)) {
             break;

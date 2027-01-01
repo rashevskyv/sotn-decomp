@@ -1,3 +1,7 @@
 # Rows of the shipped menu that are wider than the box, found by tools/lang/menu_lang.py width.
 # The selected line scrolls (Marquee); a line that is not selected is cut at the box edge.
 # Format: lang view page row. tools/test/run.py menu_width fails for a row that is over and not listed here.
+uk pc qol easy_spells
+uk pc title_improvements easy_spells
+uk switch qol easy_spells
+uk switch title_improvements easy_spells

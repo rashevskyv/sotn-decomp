@@ -1115,6 +1115,17 @@
    "denied": false
   },
   {
+   "key": "easy_spells",
+   "type": "int",
+   "min": 0,
+   "max": 2,
+   "extra": [],
+   "pc": 1,
+   "switch": 1,
+   "description": "Cast spells with the Pocket button held and one more button. 0: off. 1: sold spells only after you learn them. 2: all spells from the start.",
+   "denied": false
+  },
+  {
    "key": "equip_sort_hand",
    "type": "choice",
    "choices": [
