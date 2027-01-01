@@ -34,7 +34,7 @@ The sections below cover **building from source** as well as shared post-install
 | Switch targets | Nintendo Switch 1 (`libnx`, Atmosphère + hbmenu) or Nintendo Switch 2 (`libounce`), and an SD card. |
 
 The source build (`build.py`) reads `.cue`/`.bin` and `.iso` files. **Data Maker** accepts many more
-formats and archives: see [docs/DATAMAKER.md](docs/DATAMAKER.md). No game data is included; you supply your own disc images.
+formats and archives: see [docs/DATAMAKER.md](docs/DATAMAKER.md). No disc images and no `data/` folder are included; you supply your own disc images.
 
 ## 2. Get the source and add your discs
 
