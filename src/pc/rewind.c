@@ -80,6 +80,7 @@ int Rewind_TestFailed(void) { return 1; }
 #else
 
 #include "../../tools/psyz/psyz/src/vita/vita_module.h"
+#include "simple_spells.h"
 extern const PsyzVitaOverlay* const g_PsyzVitaOverlays[];
 extern char g_RewindDataLo[], g_RewindDataHi[], g_RewindBssLo[],
     g_RewindBssHi[];
@@ -88,8 +89,9 @@ unsigned PortMenu_GamepadButtons(void); // src/pc/port_menu.c
 // src/dra/sound.c
 extern s32 xa_read_vsync;
 extern u8 s_ChimeData[0x1EB3 /* SEQ_LIB_SEQ_LEN */], s_ChimeStatus;
-extern u8 s_ChimeChan[16][3];
+extern u8 s_ChimeChan[16][4];
 extern u16 s_ChimeNotes[24], s_ChimeLen, s_ChimeLoop, s_ChimePos;
+extern u16 s_ChimeVoice[24][4];
 extern u32 s_ChimeTempo;
 extern u64 s_ChimeTime, s_ChimeDue;
 extern s16 g_SfxStrongPan[MAX_SND_COUNT];
@@ -255,7 +257,8 @@ static void Cut(void* a, u32 len, const char* name) {
     X(g_SfxScriptTimer) X(g_CurrentSfxScriptSfxIdCopy) X(xa_read_vsync) \
     X(s_ChimeData) X(s_ChimeNotes) X(s_ChimeStatus) X(s_ChimePos) \
     X(s_ChimeChan) X(s_ChimeLen) X(s_ChimeLoop) X(s_ChimeTempo)             \
-    X(s_ChimeTime) X(s_ChimeDue) X(s_XaLooped) X(s_XaLoopedSaved) SFXLOG(X)
+    X(s_ChimeTime) X(s_ChimeDue) X(s_ChimeVoice) X(s_XaLooped)              \
+    X(s_XaLoopedSaved) SFXLOG(X)
 #ifdef USE_PLAYER_MARIA
 #define SFXLOG(X) X(s_SfxLogOn)
 #else
@@ -602,6 +605,11 @@ static void HoldStep(void) {
         Psyz_VideoSkipPresent(0);
         s_mode = REC;
         s_release = true;
+        // the past may hold the Pocket button down; letting go of it now
+        // must not use the item
+        if (SimpleSpells_Cancel()) {
+            s_cardGap = true; // a replay must not run across this change
+        }
         fprintf(stderr, "[rewind] went back %u frames\n", s_from - s_frame);
         if (!s_wasPaused) {
             Psyz_AudioUnpause();
@@ -854,6 +862,7 @@ void Rewind_Init(int testSeconds) {
     // game state that lives in the port files
     Also(&g_LastRoom, sizeof(g_LastRoom), "g_LastRoom");
     Also(&g_QuickItem, sizeof(g_QuickItem), "g_QuickItem"); // the Pocket
+    Also(&g_Simple, sizeof(g_Simple), "g_Simple");
     Also(g_Scratchpad, sizeof(g_Scratchpad), "g_Scratchpad");
     Also(g_DemoRecordingBuffer, sizeof(g_DemoRecordingBuffer),
          "g_DemoRecordingBuffer");

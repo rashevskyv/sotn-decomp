@@ -2,6 +2,9 @@
 #include "dra.h"
 #include "dra_bss.h"
 #include "sfx.h"
+#ifdef PLATFORM_PSYZ
+#include "../pc/simple_spells.h"
+#endif
 
 // data order is slightly different between US and HD
 // maybe this suggests a file split
@@ -858,6 +861,9 @@ void EntityAlucard() {
     sp40 = (g_Player.demo_timer != 0) ? 1 : 0;
 #endif
 
+#ifdef PLATFORM_PSYZ
+    bool simFrame = g_Player.demo_timer != 0;
+#endif
     if (g_Player.demo_timer != 0) {
         g_Player.demo_timer--;
 #if VERSION >= VER_JP11 && TARGET != TARGET_PSP
@@ -907,6 +913,9 @@ void EntityAlucard() {
     }
     g_Player.padTapped =
         (g_Player.padHeld ^ g_Player.padPressed) & g_Player.padPressed;
+#ifdef PLATFORM_PSYZ
+    SimpleSpells_Pad(simFrame);
+#endif
     if (g_Player.status & PLAYER_STATUS_UNK8) {
         g_Player.padTapped &= ~(PAD_SQUARE | PAD_CIRCLE);
         g_Player.padPressed &= ~(PAD_SQUARE | PAD_CIRCLE);
@@ -1032,6 +1041,9 @@ void EntityAlucard() {
     }
 specialmove:
     CheckSpecialMoveInputs();
+#ifdef PLATFORM_PSYZ
+    SimpleSpells_Cast();
+#endif
     if (TRANSFORM_LOCKOUT_TIMER != 0) {
         TRANSFORM_LOCKOUT_TIMER--;
     }

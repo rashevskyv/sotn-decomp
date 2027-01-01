@@ -71,6 +71,7 @@
 #include "android.h"
 #endif
 #include "room_stitch.h"
+#include "simple_spells.h"
 #include "room_music.h"
 #include "music_hall.h"
 #include "saturn_music.h"
@@ -289,6 +290,7 @@ static void ValShader(char* line, int it);
 static void ValCastleMap(char* line, int it);
 static void ValPortraits(char* line, int it);
 static void ValHudStyle(char* line, int it);
+static void ValEasySpells(char* line, int it);
 static void ChScale(int it, int dir);
 static void ChVoice(int it, int dir);
 static void ChMusic(int it, int dir);
@@ -371,6 +373,7 @@ static const MenuHandler handlers[] = {
     {"castle_map_look", ValCastleMap},
     {"portraits", ValPortraits},
     {"hud_style", ValHudStyle},
+    {"easy_spells", ValEasySpells},
     // a value and an action: left and right pick, Cross applies
     {"cheat_character", ValCharacter, ChCharacter, ActCharacter, 0,
      ROLE_CHARACTER},
@@ -4454,6 +4457,17 @@ static void ValHudStyle(char* line, int it) {
     (void)it;
     AddValue(line, g_HudStyle ? P_HUD_IMPROVED : P_HUD_CLASSIC,
              g_HudStyle ? "Improved" : "Classic");
+}
+
+static void ValEasySpells(char* line, int it) {
+    (void)it;
+    AddValue(line,
+             g_EasySpells == EASY_SPELLS_ALL       ? 945
+             : g_EasySpells == EASY_SPELLS_LEARNED ? 944
+                                                   : P_OFF,
+             g_EasySpells == EASY_SPELLS_ALL       ? "All"
+             : g_EasySpells == EASY_SPELLS_LEARNED ? "Learned"
+                                                   : "Off");
 }
 
 static void ValRelicSwitch(char* line, int it) {

@@ -138,16 +138,12 @@ static void CheckStageMusic(void) {
         CdStop();
         printf("Gameplay audio %03X: %s\n", track, routes[i].title);
     }
-    Music_SaturnStageEntry(true, false, false);
+    Music_SaturnStageEntry(true);
     assert(Music_PrisonTrack() == SATURN_PRISON_A_MUSIC);
-    Music_SaturnStageEntry(true, false, false);
+    Music_SaturnStageEntry(true);
     assert(Music_PrisonTrack() == SATURN_PRISON_A_MUSIC);
-    Music_SaturnStageEntry(false, true, true);
-    assert(Music_LibraryCardArrival());
-    Music_SaturnStageEntry(false, true, false);
-    assert(Music_LibraryCardArrival());
-    Music_SaturnStageEntry(true, false, false);
-    assert(!Music_LibraryCardArrival());
+    Music_SaturnStageEntry(false);
+    Music_SaturnStageEntry(true);
     assert(Music_PrisonTrack() == SATURN_PRISON_B_MUSIC);
 }
 

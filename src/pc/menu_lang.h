@@ -10,7 +10,7 @@
 enum {
     ML_MAX_FILE = 64 * 1024,
     ML_MAX_TOKENS = 1200,
-    ML_MAX_ENTRIES = 288, // 136 labels and 136 help lines, and some room
+    ML_MAX_ENTRIES = 448, // 192 rows and 32 pages (menu_json.h), a label and a help line each
     ML_KEY = 48,          // an id of 39 characters and ".help"
     ML_TEXT = 64,         // one coded text with its end mark (LINE_MAX)
     ML_CMAP_REC = 8,      // u32 code point, u8 cell, 3 bytes of padding

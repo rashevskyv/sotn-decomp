@@ -156,6 +156,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `room_light` | int | `1` | 0–1 | Candle, torch and lamp light: the flames of a room light its walls, and the room between them is darker. Only the picture changes. A room without a known light stays as it is. |
 | `room_fill_damage` | int | `1` | 0–1 | Draw small dark marks (cracks, chips, stains) over the side strips that repeat the room's own edge tiles, so the copies look less alike. 0 shows the plain tiles. |
 | `elevator_front_ornaments` | int | `1` | 0–1 | Draw the Alchemy Laboratory elevator lattice in front of the lift and player. |
+| `dithering` | int | `1` | 0–1 | PS1 dithering, the fine dot pattern on color gradients. 0 turns it off: the gradients then show flat steps. Acts at once. |
 | `hud_style` | enum | `improved` | `classic`, `improved` | Alucard's HUD: classic is the PS1 one, without the Pocket icon; improved is the one of the port. |
 | `hud_liquid_motion` | int | `1` | 0–1 | Animate the hearts liquid in the HUD. |
 | `glass_fx` | int | `1` | 0–1 | Draw the Marble Gallery clock glass with reflected windows, dirt and moving glare. 0 shows the original glass sprites. |
@@ -166,6 +167,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `balance_toggles` | int | `-1` | -1–8388607 | Custom Saturn rules: bit Bn-1 for each development-menu toggle. -1 uses the set defaults. |
 | `saturn_balance` | int | `-1` | 0–1 | Read the C184 balance setting as 0 for PS1 or 1 for Saturn when balance_set is absent. The game reads this key and omits it when saving. |
 | `quick_item` | int | `1` | 0–1 | Enable the Pocket item slot on the Equip screen. |
+| `easy_spells` | int | `1` | 0–2 | Cast spells with the Pocket button held and one more button. 0: off. 1: sold spells only after you learn them. 2: all spells from the start. |
 | `equip_sort_hand` | enum | `manual` | `manual`, `type`, `name`, `attack`, `defense` | Sort the hand equipment list. Manual preserves the saved order. |
 | `equip_sort_body` | enum | `manual` | `manual`, `name`, `attack`, `defense` | Sort the body equipment list. Manual preserves the saved order. |
 | `equip_sort_hand_reverse` | int | `0` | 0–1 | Reverse the hand list sort: Name from Z, Attack and Defense from the lowest, Type from the last category. R3 on the Equip screen flips it; Select and a new sort reset it. |

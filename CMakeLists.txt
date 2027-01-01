@@ -555,6 +555,7 @@ set(SOURCE_FILES_PC
     src/pc/woodland_spell.c
     src/saturn_assets/saturn_assets.c
     src/pc/quick_item.c
+    src/pc/simple_spells.c
     src/pc/wide.c
     src/pc/wide_decide.c
     src/pc/room_fog.c
@@ -3198,7 +3199,7 @@ if(NINTENDO_SWITCH2 AND SOTN_PSYZ_OUNCE_PORTLIBS)
 endif()
 
 # the port version: the NACP and the boot line of the log
-set(SOTN_VERSION "0.8.335")
+set(SOTN_VERSION "0.8.336")
 set_source_files_properties(
     src/pc/main.c src/pc/bench.c src/pc/perf_log.c PROPERTIES
     COMPILE_DEFINITIONS "SOTN_VERSION=\"${SOTN_VERSION}\"")

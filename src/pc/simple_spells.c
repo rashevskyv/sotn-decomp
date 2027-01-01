@@ -1,0 +1,203 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Easy spells: the Pocket button held and a second button casts a spell. The
+// Pocket button alone uses the Pocket item, on release, with the setting off
+// only; Pocket + right hand attack uses it in every mode.
+// All bits of g_Player.pad* are logical (D_800ACE00): SQUARE right hand,
+// CIRCLE left hand, CROSS jump, TRIANGLE backdash, R2 wolf, L1 mist, R1 bat,
+// L2 Pocket.
+#include "../dra/dra.h"
+#include "../dra/dra_bss.h"
+#include "ini_keys.h"
+#include "simple_spells.h"
+
+extern int g_QuickEnabled; // src/pc/quick_item.c
+extern s32 g_WingSmashButtonCounter, g_WingSmashButtonTimer;
+int CastSpell(SpellIds spellId);
+void PerformHellfire(void);
+void PerformDarkMetamorphosis(void);
+void PerformSoulSteal(void);
+void PerformSummonSpirit(void);
+void PerformTetraSpirit(void);
+void PerformSwordBrothers(void);
+
+int g_EasySpells = INI_DEFAULT_easy_spells;
+SimpleSpells g_Simple;
+
+// Takes the buttons of own that go down while mod is held away from the game,
+// until they are let go. Returns every new press of this frame.
+static u16 Filter(bool sim, u16 mod, u16 own, u16* hit) {
+    u16 raw = g_Player.padPressed;
+    u16 tap;
+
+    *hit = 0;
+    if (g_Timer != g_Simple.frame + 1) { // a menu, the map, a load
+        g_Simple.prev = 0xFFFF; // what is down now is no new press
+        g_Simple.armed = 0;
+    }
+    g_Simple.frame = g_Timer;
+    if (sim || g_DemoMode != Demo_None || g_DebugPlayer) {
+        g_Simple.prev = 0xFFFF;
+        g_Simple.armed = 0; // what is hidden stays so until let go
+        return 0;
+    }
+    tap = raw & ~g_Simple.prev;
+    g_Simple.prev = raw;
+    if (raw & mod) {
+        *hit = tap & own;
+    }
+    // padHeld is the masked padPressed of the last frame: a held button that
+    // was let through again would look like a new press
+    g_Simple.hidden = (g_Simple.hidden & raw) | *hit;
+    g_Player.padPressed &= ~g_Simple.hidden;
+    g_Player.padTapped &= ~g_Simple.hidden;
+    return tap;
+}
+
+void SimpleSpells_Pad(bool sim) {
+    bool beast =
+        PLAYER.step == Player_MorphBat || PLAYER.step == Player_MorphWolf;
+    u16 raw = g_Player.padPressed;
+    u16 own = 0, tap, hit;
+    u32 room = g_StageId | (u32)g_Tilemap.left << 8 | (u32)g_Tilemap.top << 16;
+
+    if (g_EasySpells) {
+        own = beast ? PAD_SQUARE
+                    : PAD_SQUARE | PAD_CIRCLE | PAD_CROSS | PAD_TRIANGLE |
+                          PAD_R1 | PAD_R2 | PAD_L1;
+    } else if (g_QuickEnabled) {
+        own = beast ? 0 : PAD_SQUARE;
+    }
+    tap = Filter(sim, PAD_L2, own, &hit);
+    g_Simple.cast = hit;
+    g_Simple.item = !beast && (hit & PAD_SQUARE);
+
+    if (tap & PAD_L2) {
+        g_Simple.armed = 1;
+    }
+    // what ends the hold as a use of the item; L3, R3: rewind and the menus
+    if (g_EasySpells || (hit & PAD_SQUARE) || room != g_Simple.room ||
+        (raw & (PAD_L3 | PAD_R3 | PAD_START | PAD_SELECT)) || PLAYER.hitParams ||
+        PLAYER.step == Player_Hit || PLAYER.step == Player_Kill ||
+        PLAYER.step == Player_KillWater || PLAYER.step == Player_StatusStone ||
+        PLAYER.step == Player_BossGrab || !g_PauseAllowed ||
+        g_CutsceneHasControl || sim) {
+        g_Simple.armed = 0;
+    }
+    g_Simple.room = room;
+    if (g_Simple.armed && !(raw & PAD_L2)) {
+        g_Simple.item = 1;
+        g_Simple.armed = 0;
+    }
+}
+
+void SimpleSpells_Cast(void) {
+    static const struct {
+        u16 button;
+        u8 spell;
+        u8 sold;  // bought in the Library: needs the learned bit
+        u8 unk72; // refused while g_Player.unk72 is set
+        void (*perform)(void);
+    } spells[] = {
+        {PAD_R1, SPELL_DARK_METAMORPHOSIS, 1, 1, PerformDarkMetamorphosis},
+        {PAD_R2, SPELL_HELLFIRE, 1, 1, PerformHellfire},
+        {PAD_CROSS, SPELL_SUMMON_SPIRIT, 1, 0, PerformSummonSpirit},
+        {PAD_L1, SPELL_TETRA_SPIRIT, 1, 0, PerformTetraSpirit},
+        {PAD_CIRCLE, SPELL_SOUL_STEAL, 1, 1, PerformSoulSteal},
+        {PAD_TRIANGLE, SPELL_SWORD_BROTHERS, 0, 0, PerformSwordBrothers},
+    };
+    u16 hit = g_Simple.cast;
+    int i;
+
+    g_Simple.cast = 0;
+    if (!hit || !g_EasySpells ||
+        (g_Player.status & (PLAYER_STATUS_UNK8 | PLAYER_STATUS_AXEARMOR))) {
+        return;
+    }
+    if (PLAYER.step == Player_MorphBat) {
+        // the stock check of ControlBatForm does the rest on this frame
+        if ((hit & PAD_SQUARE) && PLAYER.step_s != 3) {
+            g_WingSmashButtonCounter = 7;
+            g_WingSmashButtonTimer = 2;
+        }
+        return;
+    }
+    if (PLAYER.step == Player_MorphWolf) {
+        // the quarter circle is done and the attack press goes back
+        // on the ground in steps 1 to 3 only: elsewhere the press would
+        // bite (func_8012CC30(1)) and cast nothing
+        if ((hit & PAD_SQUARE) && (g_Player.vram_flag & TOUCHING_GROUND) &&
+            PLAYER.step_s >= 1 && PLAYER.step_s <= 3 &&
+            IsRelicActive(RELIC_SKILL_OF_WOLF) &&
+            g_Status.mp >= g_SpellDefs[SPELL_WOLF_CHARGE].mpUsage) {
+            g_ButtonCombo[COMBO_QCF].buttonsCorrect = COMBO_COMPLETE;
+            g_ButtonCombo[COMBO_QCF].timer = 2;
+            g_Player.padTapped |= PAD_SQUARE;
+        }
+        return;
+    }
+    if ((PLAYER.step != Player_Stand && PLAYER.step != Player_Walk &&
+         PLAYER.step != Player_Crouch) ||
+        (g_Player.unk46 & 0x8000)) {
+        return;
+    }
+    for (i = 0; i < LEN(spells); i++) {
+        if (!(hit & spells[i].button)) {
+            continue;
+        }
+        if ((spells[i].unk72 && g_Player.unk72) ||
+            (spells[i].spell == SPELL_SWORD_BROTHERS &&
+             g_Servant != FAM_ACTIVE_SWORD) ||
+            (spells[i].sold && g_EasySpells == EASY_SPELLS_LEARNED &&
+             !(g_Status.spellsLearnt & (1 << spells[i].spell))) ||
+            !CastSpell(spells[i].spell)) {
+            return;
+        }
+        spells[i].perform();
+        LearnSpell(spells[i].spell);
+        if (spells[i].spell == SPELL_SWORD_BROTHERS) { // as 704D0.c does
+            g_ButtonCombo[COMBO_SWORD_BROTHERS].buttonsCorrect = COMBO_COMPLETE;
+            g_ButtonCombo[COMBO_SWORD_BROTHERS].timer = 20;
+            g_Player.unk70 = 1;
+        }
+        return;
+    }
+}
+
+void SimpleSpells_PadHunter(bool sim) {
+    // Richter and Maria read the pad itself: the backdash binding of the
+    // player is their free trigger, unless it is their attack or jump
+    u16 mod = g_Settings.buttonMask[3];
+    u16 hit;
+
+    if (mod & (PAD_SQUARE | PAD_CROSS)) {
+        mod = 0;
+    }
+    Filter(sim, mod, g_EasySpells ? PAD_SQUARE | PAD_CROSS : 0, &hit);
+    g_Simple.cast = hit;
+    g_Simple.armed = g_Simple.item = 0;
+}
+
+int SimpleSpells_Move(bool dashOk, bool jumpOk) {
+    u16 hit = g_Simple.cast;
+
+    g_Simple.cast = 0;
+    if ((hit & PAD_SQUARE) && dashOk) {
+        return 1;
+    }
+    if ((hit & PAD_CROSS) && jumpOk) {
+        // Maria glides only while the jump button is down: give it back as
+        // held (no padTapped), so no frame sees a new press
+        g_Simple.hidden &= ~PAD_CROSS;
+        g_Player.padPressed |= PAD_CROSS;
+        return 2;
+    }
+    return 0;
+}
+
+// What is down after a rewind is no new press and uses no item.
+bool SimpleSpells_Cancel(void) {
+    bool due = g_Simple.armed;
+    g_Simple.prev = 0xFFFF;
+    g_Simple.armed = 0;
+    return due;
+}
