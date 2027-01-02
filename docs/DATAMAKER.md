@@ -45,6 +45,7 @@ Data Maker recognises a file by its contents. Any file name works.
 Notes:
 - `ps1vram_uk.bin` is **not needed** in Data Maker. Ukrainian labels are already built into `sotn.nro` and `sotn.exe`.
 - **Spanish needs the European PSP disc (`ULES-00841`).** Give it in row **3** (or `--psp`) and Data Maker writes `lang/es/`. With another PSP disc, or none, everything else works as usual and the log says that Spanish needs that disc. To play in Spanish, choose the language in the game menu or set `language = es` in `sotn.ini`.
+- **English subtitles of the PSP voices need a PSP disc** (Europe, USA or Korea). Data Maker writes `lang/en/script_psp_en.bin`. Copy `lang/` next to the game. Without that file, the PlayStation Portable voices play over the PlayStation 1 text.
 - Modified/fan-patched Saturn images (such as *Dracula X Ultimate*) are rejected so they do not corrupt the port. Only an unmodified Japanese `T-9527G` disc is accepted.
 - Voice clips are looked up inside the PSP image by file path and verified with SHA-256 (not by fixed byte offset), so matching clips work from EU (`ULES-00841`), USA (`ULUS-10277`), and Korean (`ULKS-46155`) images. Any clip that is missing or differs is skipped and counted in the log.
 - The voice lists are built into Data Maker (183 Japanese and 179 PSP English clips). You need no manifest files.

@@ -215,6 +215,8 @@ The game reads each language pack from inside the program first, then from `data
 
 Language: port menu (L3 + R3) > **Language and sound → Language** (or **Options → Language** on the title menu), or `language = uk`, `es`, or `en` in `sotn.ini`. A change needs a restart.
 For **Spanish** (`es`), copy the generated `lang/es/` folder next to `sotn.exe` / `sotn` (or into `/switch/sotn-native/lang/es/`); `build.py` and **Data Maker** build it automatically from `ULES-00841` (no voice manifests needed). Without `lang/es/`, the game stays in **English**.
+
+For **English subtitles of the PSP voices**, copy `lang/en/` the same way. **Data Maker** writes `lang/en/script_psp_en.bin` from any PSP image. Without it, the PSP voices play over the PS1 text.
 Ten Ukrainian labels (file select, name plate, HUD) need the file `ps1vram_uk.bin` of the Ukrainian Xbox 360 mod in `games/`
 at build time. For Windows CMake, set `-DSOTN_LANG_MEDIA=/path/to/folder` to the folder that contains this file.
 Without the file, these labels stay English.

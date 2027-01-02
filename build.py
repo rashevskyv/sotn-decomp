@@ -381,9 +381,11 @@ def extract_psp_text():
     st = os.stat(path)
     key = f"{os.path.realpath(path)} {st.st_size} {int(st.st_mtime)}"
     text = os.path.join(DISKS, "text", "disc_text.json")
-    if not (stamp_ok("disc-text", key) and os.path.exists(text)):
+    with open(os.path.join(ROOT, "tools", "lang", "disc_text.py"), "rb") as f:
+        text_key = f"{key} {zlib.crc32(f.read())}"  # a new disc_text.py: extract again
+    if not (stamp_ok("disc-text", text_key) and os.path.exists(text)):
         run([sys.executable, "tools/lang/disc_text.py", "--psp", path, "--out", text])
-        stamp("disc-text", key)
+        stamp("disc-text", text_key)
     manifests = [os.path.join(GAMES, m) for m in VOICE_MANIFESTS]
     if not all(os.path.exists(m) for m in manifests):
         say(f"   no {' and '.join(VOICE_MANIFESTS)} in games/: no JP and PSP voice clips")

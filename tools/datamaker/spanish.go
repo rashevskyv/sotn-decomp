@@ -177,6 +177,42 @@ func BuildSpanish(w *workspace, pspPath, outBase string, logFn func(string)) err
 	return nil
 }
 
+// englishPSPSteps make lang/en/script_psp_en.bin; {out} is its path in the work folder.
+var englishPSPSteps = [][]string{
+	{"es-python", "tools/lang/disc_text.py", "--psp", "{psp}", "--out", "disks/text/disc_text.json"},
+	{"es-python", "tools/lang/sotn_lang.py", "en_psp", "{out}"},
+}
+
+// BuildEnglishPSP writes <outBase>/lang/en/script_psp_en.bin, the English PSP
+// subtitles of the PSP voices, from the player's PSP image (any region).
+func BuildEnglishPSP(w *workspace, pspPath, outBase string, logFn func(string)) error {
+	psp, err := filepath.Abs(pspPath)
+	if err != nil {
+		return err
+	}
+	tmp, err := w.prepare(logFn)
+	if err != nil {
+		return err
+	}
+	const name = "script_psp_en.bin"
+	made := filepath.Join(tmp, name)
+	logFn("English PSP subtitles (lang/en/)...")
+	for _, step := range englishPSPSteps {
+		args := make([]string, 0, len(step)-1)
+		for _, a := range step[1:] {
+			args = append(args, strings.NewReplacer("{psp}", psp, "{out}", made).Replace(a))
+		}
+		if err := w.run(step[0], args...); err != nil {
+			return err
+		}
+	}
+	dest := filepath.Join(outBase, "lang", "en")
+	if err := os.MkdirAll(dest, 0755); err != nil {
+		return err
+	}
+	return atomicCopyFile(made, filepath.Join(dest, name))
+}
+
 func unzipTo(archive, dir string) error {
 	r, err := zip.OpenReader(archive)
 	if err != nil {

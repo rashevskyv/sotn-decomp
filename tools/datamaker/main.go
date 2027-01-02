@@ -308,6 +308,14 @@ func main() {
 		})
 	}
 
+	if pspInfo != nil {
+		steps = append(steps, func() error {
+			if err := BuildEnglishPSP(work, pspInfo.Reader.path, report.OutputBase, func(s string) { fmt.Println(" ", s) }); err != nil {
+				fmt.Fprintf(os.Stderr, "Warning: the English PSP subtitles were not made: %v\n", err)
+			}
+			return nil
+		})
+	}
 	steps = append(steps, func() error {
 		if pspInfo != nil && pspInfo.EUAssetsMatch {
 			if err := BuildSpanish(work, pspInfo.Reader.path, report.OutputBase, func(s string) { fmt.Println(" ", s) }); err != nil {

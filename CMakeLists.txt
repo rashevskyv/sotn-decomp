@@ -3635,11 +3635,18 @@ endif()
 # the English PSP script table script_psp_en.bin
 file(GLOB SOTN_DISC_TEXT CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/disks/text/*.json")
 list(APPEND SOTN_LANG_FILES ${SOTN_DISC_TEXT})
+# A release has no disc text inside: script_psp_en.bin comes from Data Maker
+# (lang/en/). The named file never exists.
+set(SOTN_LANG_DISC "")
+if(SOTN_PUBLIC_BUILD)
+    set(SOTN_LANG_DISC "${CMAKE_BINARY_DIR}/no_disc_text.json")
+endif()
 add_custom_command(
     OUTPUT "${SOTN_GEN_DIR}/lang_pack_uk.c"
     COMMAND "${CMAKE_COMMAND}" -E env
         "SOTN_DATA_ROOT=${CMAKE_SOURCE_DIR}"
         "SOTN_LANG_MEDIA=${SOTN_LANG_MEDIA}"
+        "SOTN_LANG_DISC=${SOTN_LANG_DISC}"
         "SOTN_LANG_OUT=${CMAKE_BINARY_DIR}/lang/uk"
         "${SOTN_PYTHON3}" "${CMAKE_SOURCE_DIR}/tools/lang/sotn_lang.py" pack
         --c "${SOTN_GEN_DIR}/lang_pack_uk.c"
