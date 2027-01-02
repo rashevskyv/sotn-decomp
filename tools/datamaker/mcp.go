@@ -843,6 +843,6 @@ func downloadGame(ctx context.Context, baseURL, platform, folder string, progres
 var startText = map[string][]string{
 	"windows": {"Open the game folder.", "Run sotn.exe (the data folder must be next to it).", "The game creates sotn.ini at the first start.", "L3 + R3 (keyboard 1 + 2) opens the port menu."},
 	"linux":   {"Open a terminal in the game folder.", "Run: ./sotn --disk sotn-xa.cue --ini sotn.ini", "If it is not executable: chmod +x sotn"},
-	"switch1": {"Copy data/ and the NRO to /switch/sotn-native/ on the SD card (Switch 1 binary: sotn-" + PortVersion + "-switch1.nro).", "Put the card in the console and start Atmosphere.", "Start the Homebrew Menu in FULL memory mode (hold R while you open any game), not from the Album.", "Start Castlevania: SOTN."},
-	"switch2": {"Copy data/ and the NRO to /switch/sotn-native/ on the SD card. For Switch 2, use the Switch 2 NRO (sotn-" + PortVersion + "-switch2.nro).", "Start Castlevania: SOTN."},
+	"switch1": {"Copy data/ and the NRO to /switch/sotn-native/ on the SD card (Switch 1 binary: sotn-reborn-" + PortVersion + "-switch1.nro).", "Put the card in the console and start Atmosphere.", "Start the Homebrew Menu in FULL memory mode (hold R while you open any game), not from the Album.", "Start Castlevania: SOTN."},
+	"switch2": {"Copy data/ and the NRO to /switch/sotn-native/ on the SD card. For Switch 2, use the Switch 2 NRO (sotn-reborn-" + PortVersion + "-switch2.nro).", "Start Castlevania: SOTN."},
 }
