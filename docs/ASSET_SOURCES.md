@@ -136,6 +136,7 @@ Without a file the disc music plays (or `data/SATURN/music/SD*.ogg` for Saturn t
 | Title menu and Music Hall art | Local art files (`disks/titlemenu/` or `SOTN_TITLEMENU_ART`) | `tools/title_menu_gfx.py`, `tools/music_hall_gfx.py` (with `tools/menu_editor/preview_font.json`) | inside `sel` (`title_menu_gfx.h`, `music_hall_gfx.h`) | No (only `preview_font.json`) | Stock-derived, local |
 | Painted castle map (`castle_map`): our art and shape data (`mask_*.png`, `map_1.bin`, `map_2.bin`; no game art) | Our work; the shape data is derived from the game maps | `tools/castlemap/art/` | inside the program | Yes | Our art; shape data is derived, with no game art |
 | Painted castle map: room pictures (`tiles_*`, `fog_*`) | PS1 US image; the Saturn image adds the Saturn rooms | `tools/castlemap/make.py` (Data Maker runs it) | build from source: from `disks/castlemap/` into the program. Release build: Data Maker writes `data/CASTLEMAP/` | No | Stock-derived, local |
+| Axe Knight armour lit from 16 sides | PS1 US image | `tools/armourlight/make.py` (Data Maker runs it) | build from source: from `disks/armour_light.inc` into the program. Release build: Data Maker writes `data/ARMOUR_LIGHT.BIN` | Rules: yes. Pixels: no | Stock-derived, local |
 
 See [MENU_JSON.md](MENU_JSON.md) for the exact list of files in `disks/titlemenu/` and fallback behaviour.
 

@@ -9,7 +9,7 @@ import (
 
 // BuildCastleMap writes <outBase>/data/CASTLEMAP: the pictures of the castle map
 // that come from the player's own discs, drawn by tools/castlemap/make.py. It
-// removes the workspace: it is the last step that reads it.
+// removes the workspace: it is the last step that reads it (after the armour light).
 func BuildCastleMap(w *workspace, outBase string, logFn func(string)) (int, error) {
 	defer w.remove()
 	tmp, err := w.prepare(logFn)

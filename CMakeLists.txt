@@ -133,7 +133,8 @@ if(NOT SOTN_PUBLIC_BUILD)
 endif()
 
 # The Axe Knight lit from 16 sides (armour_draw.c): the game's art, relit, a
-# local file too. Without it his glints only move.
+# local file too. A build without it reads data/ARMOUR_LIGHT.BIN, which Data
+# Maker makes from the player's disc; without that file his glints only move.
 if(NOT SOTN_PUBLIC_BUILD)
     file(GLOB ARMOUR_LIGHT CONFIGURE_DEPENDS
         "${CMAKE_SOURCE_DIR}/disks/armour_light.in[c]")
@@ -141,7 +142,7 @@ if(NOT SOTN_PUBLIC_BUILD)
         set_source_files_properties(src/pc/armour_draw.c
             PROPERTIES COMPILE_DEFINITIONS SOTN_ARMOUR_LIGHT)
     else()
-        message(WARNING "no disks/armour_light.inc: make it with tools/armourlight/bake.py")
+        message(WARNING "no disks/armour_light.inc: make it with tools/armourlight/make.py")
     endif()
 endif()
 

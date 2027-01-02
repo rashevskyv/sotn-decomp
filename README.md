@@ -140,10 +140,11 @@ Replace the game program. Your saves and `sotn.ini` stay. Run the new Data Maker
 - You use the Sega Saturn disc: it adds Richter's costume and corrects the colours of the Saturn room in the Reverse Caverns. Give the disc again.
 - You play in Spanish: it makes the text of the new menu rows. Give the European PSP disc again.
 - You update from 0.8.265 or older.
+- You want the Axe Knight's armour lit from all sides: an older Data Maker does not make those pictures.
 
 ## Data Maker
 
-Data Maker (`sotn-datamaker`, Windows and Linux) prepares PS1 data, Saturn content and music, the Spanish pack, PSP voice clips, the map pictures, the HD packs and the upload to a Switch.
+Data Maker (`sotn-datamaker`, Windows and Linux) prepares PS1 data, Saturn content and music, the Spanish pack, PSP voice clips, the map pictures, the light on the Axe Knight's armour, the HD packs and the upload to a Switch.
 A build needs the internet only for the HD packs.
 It recognises a disc by its contents, so any file name works. Accepted formats:
 
