@@ -107,7 +107,7 @@ enum {
     W_OR,
     W_UP,
     W_DOWN,
-    W_LIST,
+    W_LIST = 1038, // 1012.. are the Pocket's words
     W_LAST,
     W_FOUND,
 };
