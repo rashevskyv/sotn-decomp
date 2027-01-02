@@ -104,7 +104,7 @@ static int s_Gl;             // 0: not made yet, 1: made, -1: it failed
 static GLuint s_Gem, s_Glass, s_GemVao, s_GlassVao, s_Vbo, s_Fbo;
 static GLuint s_AtlasTex, s_CubeTex;
 static struct {
-    GLint mid, size, amb, beat, fade, res, mark;
+    GLint mid, size, amb, beat, fade, res, org, mark;
 } s_GemAt;
 static struct {
     GLint side, tint;
@@ -405,6 +405,7 @@ static bool Setup(void) {
     s_GemAt.beat = glGetUniformLocation(s_Gem, "uBeat");
     s_GemAt.fade = glGetUniformLocation(s_Gem, "uFade");
     s_GemAt.res = glGetUniformLocation(s_Gem, "uRes");
+    s_GemAt.org = glGetUniformLocation(s_Gem, "uOrg");
     s_GemAt.mark = glGetUniformLocation(s_Gem, "uMark");
     glUseProgram(s_Glass);
     glUniform1i(glGetUniformLocation(s_Glass, "uTex"), UNIT_ATLAS);
@@ -565,7 +566,8 @@ static void Draw(const PsyzCanvasPass* pass, void* user) {
                     1 - dark + dark * .46f);
         glUniform1f(s_GemAt.beat, f->look.beat);
         glUniform1f(s_GemAt.fade, f->look.fade);
-        glUniform1f(s_GemAt.res, (float)pass->res);
+        glUniform2f(s_GemAt.res, pass->sx, pass->sy);
+        glUniform2f(s_GemAt.org, (float)pass->ox, (float)pass->oy);
         glBindVertexArray(s_GemVao);
         glBindBuffer(GL_ARRAY_BUFFER, s_Vbo);
         glBufferData(GL_ARRAY_BUFFER, count * GEM_FLOATS * sizeof(float), data,
@@ -593,6 +595,28 @@ static void Draw(const PsyzCanvasPass* pass, void* user) {
     glActiveTexture(GL_TEXTURE0);
 }
 
+// the box of the crystal's polygons, in draw coordinates, for the sharp
+// picture; x, y: the middle. Both groups: one picture
+static void Box(const Frame* f, int x, int y, short out[4]) {
+    float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+
+    for (int i = 0; i < f->faces; i++) {
+        for (int j = 0; j < 3; j++) {
+            const float* v = f->face[i].v[j];
+            const float k = 256 / (v[2] + 256);
+
+            x0 = fminf(x0, v[0] * k);
+            x1 = fmaxf(x1, v[0] * k);
+            y0 = fminf(y0, v[1] * k);
+            y1 = fmaxf(y1, v[1] * k);
+        }
+    }
+    out[0] = (short)(x + floorf(x0) - 1);
+    out[1] = (short)(y + floorf(y0) - 1);
+    out[2] = (short)(x + ceilf(x1) + 1);
+    out[3] = (short)(y + ceilf(y1) + 1);
+}
+
 static int SaveGp0(const u_long* words, int n, void* user) {
     Part part = {
         .f = &s_Frame[words[0] >> 1 & 1],
@@ -601,7 +625,9 @@ static int SaveGp0(const u_long* words, int n, void* user) {
         .y = (s16)(words[1] >> 16),
     };
 
-    s_Canvas = Psyz_VideoCanvasPass(Draw, &part) != 0;
+    short box[4];
+    Box(part.f, (int)part.x, (int)part.y, box);
+    s_Canvas = Psyz_VideoSharpPass(Draw, &part, box) != 0;
     return 2;
 }
 
