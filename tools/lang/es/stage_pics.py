@@ -76,7 +76,8 @@ def extract(read):
 
 def squeeze(rows, limit=232):
     """Crops a strip to its ink and brings it to `limit` columns: first the gaps between words
-    shrink (to 3 columns at least), then, if that is not enough, the picture is resampled."""
+    shrink (to 5 columns at least: at 3 two words read as one), then, if that is not enough,
+    the picture is resampled."""
     ink = [any(r[x] for r in rows) for x in range(len(rows[0]))]
     keep = list(range(ink.index(True), len(ink) - ink[::-1].index(True)))
     while len(keep) > limit:
@@ -85,7 +86,7 @@ def squeeze(rows, limit=232):
             run = [] if ink[x] else run + [x]
             if len(run) > len(best):
                 best = run
-        if len(best) <= 3:
+        if len(best) <= 5:
             break
         keep.remove(best[0])
     out = [[r[x] for x in keep] for r in rows]
@@ -116,13 +117,14 @@ def zone_page(px):
 
 
 def card_page(px, grey, us_grey):
-    """The PSP card keeps its columns. Line 1 (rows 8..19) goes to rows 4..15 and line 2 (rows
-    22..40) to rows 18..36: the US quads show them apart, above and below row 16. Its colours
-    become the nearest ones of the US palette."""
+    """The PSP card keeps its columns. Line 1 (rows 8..19) goes to rows 3..14 and line 2 (rows
+    22..40) to rows 18..36: while the lines slide in, one US quad shows the rows 0..14 and the
+    other the rows 16..41 (src/st/st0/title_card.c). Its colours become the nearest ones of the
+    US palette."""
     near = [0] + [min(range(1, 16), key=lambda i: abs(us_grey[i] - g)) for g in grey[1:]]
     page = [[0] * 128 for _ in range(128)]
-    for y in range(4, 43):
-        page[y - 4] = [near[v] for v in px[y * 128:(y + 1) * 128]]
+    for y in range(5, 43):
+        page[y - 5 if y < 21 else y - 4] = [near[v] for v in px[y * 128:(y + 1) * 128]]
     return page
 
 
@@ -175,8 +177,8 @@ def demo():
     card = [0] * (128 * 43)
     card[8 * 128], card[19 * 128 + 1], card[22 * 128], card[40 * 128] = 4, 4, 1, 1
     page = card_page(card, [0, 115, 164, 197, 255] + [0] * 11, [i * 17 for i in range(16)])
-    assert [y for y in range(128) if any(page[y])] == [4, 15, 18, 36]
-    assert page[4][0] == 15 and page[18][0] == 7
+    assert [y for y in range(128) if any(page[y])] == [3, 14, 18, 36]
+    assert page[3][0] == 15 and page[18][0] == 7
     print("stage_pics: ok")
 
 
