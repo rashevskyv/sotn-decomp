@@ -134,6 +134,7 @@ typedef struct {
     int hue;
     float faded; // 0: full light, 1: none (sparks that go out)
     float reach; // px more of light: sparks fly apart
+    bool burst;  // of an explosion: it rises, also into stone
 } FireSource;
 
 // a fire that the picture shows; k 0..1 comes and goes, 0: free
@@ -142,6 +143,7 @@ typedef struct {
     int hue;
     float faded; // of the brightest of its sources
     float reach; // the widest of its sources
+    bool burst;  // all of its sources are
 } Fire;
 
 // One light for sparks that fly out of x, y and now are `out` px from there.
@@ -165,7 +167,7 @@ static inline void Fire_Step(
     struct {
         float x, y, area, faded, reach;
         int hue;
-        bool used;
+        bool used, burst;
     } g[GROUPS];
     int groups = 0;
 
@@ -187,7 +189,9 @@ static inline void Fire_Step(
             g[k].faded = 1;
             g[k].hue = src[i].hue;
             g[k].used = false;
+            g[k].burst = true;
         }
+        g[k].burst &= src[i].burst;
         g[k].area += area;
         g[k].faded = fminf(g[k].faded, src[i].faded);
         g[k].reach = fmaxf(g[k].reach, src[i].reach);
@@ -218,6 +222,7 @@ static inline void Fire_Step(
         f->k = fminf(f->k + .25f, 1);
         f->faded = g[at].faded;
         f->reach = g[at].reach;
+        f->burst = g[at].burst;
     }
     // the biggest new ones take the free places
     for (int i = 0; i < FIRE_MAX; i++) {
@@ -232,7 +237,7 @@ static inline void Fire_Step(
             g[at].used = true;
             fire[i] = (Fire){g[at].x, g[at].y, fminf(sqrtf(g[at].area), 48),
                              .25f, g[at].hue, g[at].faded,
-                             g[at].reach};
+                             g[at].reach, g[at].burst};
         }
     }
 }
@@ -352,6 +357,24 @@ static inline void Light_Smoke(
             }
         }
     }
+}
+
+// stone on the way from x0, y0 to x1, y1 (room px; the end counts)
+static inline bool Light_Crosses(
+    const unsigned char* stone, int tw, int th, int x0, int y0, int x1, int y1) {
+    const int dx = x1 - x0, dy = y1 - y0;
+    const int w = dx < 0 ? -dx : dx, h = dy < 0 ? -dy : dy;
+    const int n = (w > h ? w : h) / 4 + 1;
+
+    for (int i = 1; i <= n; i++) {
+        const int x = x0 + dx * i / n, y = y0 + dy * i / n;
+
+        if (x >= 0 && y >= 0 && x < tw * 16 && y < th * 16 &&
+            stone[y / 16 * tw + x / 16]) {
+            return true;
+        }
+    }
+    return false;
 }
 
 // visibility() of the mock-up for one flame at room px fx, fy: 80 x 80 cells of

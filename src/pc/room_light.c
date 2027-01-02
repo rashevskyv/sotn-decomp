@@ -1112,6 +1112,7 @@ static bool Fires(void) {
                     .y = roomY + e->posY.i.hi,
                     .size = big ? 12 : 8,
                     .hue = WARM,
+                    .burst = true,
                 };
                 continue;
             }
@@ -1210,9 +1211,11 @@ static bool Fires(void) {
 
 // The map of fire i, and at: where its light starts. That is where the fire
 // last was in the open: a flame that licks into a platform does not light what
-// is above it. One that was never in the open starts where it is: a door or an
-// orb is set in its wall (Light_Vis), a flame shows only what is near a face.
-static void FireMap(int i, float at[2]) {
+// is above it. An explosion rises through ledges and ceilings: its light stays
+// under the first stone. One that was never in the open starts where it is: a
+// door or an orb is set in its wall (Light_Vis), a flame shows only what is
+// near a face. False: no light, the fire went deep into stone
+static bool FireMap(int i, float at[2]) {
     const Fire* fire = &s_Fire[i];
     const int tw = g_Tilemap.hSize * 16, th = g_Tilemap.vSize * 16;
     int x = (int)fire->x, y = (int)fire->y;
@@ -1227,13 +1230,23 @@ static void FireMap(int i, float at[2]) {
 
     at[0] = fire->x;
     at[1] = fire->y;
-    if (!open && s_FireMap[i].reach && s_FireMap[i].open &&
-        abs(x - s_FireMap[i].x) <= 32 && abs(y - s_FireMap[i].y) <= 32) {
+    const bool was = s_FireMap[i].reach && s_FireMap[i].open;
+    // ponytail: a new burst can take the place of a dying one behind stone, less
+    // than 48 px off; then it lights from the old place
+    const bool hold =
+        was && (fire->burst
+                    ? Light_Crosses(s_Stone, tw, th, s_FireMap[i].x,
+                                    s_FireMap[i].y, x, y)
+                    : !open && abs(x - s_FireMap[i].x) <= 32 &&
+                          abs(y - s_FireMap[i].y) <= 32);
+    if (hold) {
         x = s_FireMap[i].x;
         y = s_FireMap[i].y;
         at[0] = x;
         at[1] = y;
         open = true;
+    } else if (!open && (was || fire->burst)) {
+        return false;
     }
     // ponytail: with many fires each one has its turn, every 2nd or 3rd frame,
     // and waits with its map: 3 maps a frame at most for fires that move
@@ -1242,7 +1255,11 @@ static void FireMap(int i, float at[2]) {
         live += s_Fire[j].k > 0;
     }
     const bool turn = (g_Timer + i) % ((live + 1) / 2) == 0;
-    const bool none = !s_FireMap[i].reach || s_FireMap[i].open != open;
+    // far from its map (it came out of thick stone): a new one now, or the old
+    // side would light for a frame more
+    const bool none = !s_FireMap[i].reach || s_FireMap[i].open != open ||
+                      abs(x - s_FireMap[i].x) > 32 ||
+                      abs(y - s_FireMap[i].y) > 32;
     const bool old = s_FireMap[i].reach != reach ||
                      abs(x - s_FireMap[i].x) > 3 || abs(y - s_FireMap[i].y) > 3;
     if (none || (old && turn)) {
@@ -1257,6 +1274,7 @@ static void FireMap(int i, float at[2]) {
         at[0] = s_FireMap[i].x + fminf(fmaxf(at[0] - s_FireMap[i].x, -3), 3);
         at[1] = s_FireMap[i].y + fminf(fmaxf(at[1] - s_FireMap[i].y, -3), 3);
     }
+    return true;
 }
 
 // behind the candles in the list, so a candle keeps its place
@@ -1321,7 +1339,9 @@ static void FillFires(Frame* f) {
             s_FireMap[i].reach = 0;
             continue;
         }
-        FireMap(i, at);
+        if (!FireMap(i, at)) {
+            continue;
+        }
         Light_Flame(at[0], at[1], LIGHT_MAX + i, &kind,
                     (g_GameTimer / 4) / 15.0, &now);
         f->light[f->n][0] = now.x;
