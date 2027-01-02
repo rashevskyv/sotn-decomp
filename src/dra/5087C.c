@@ -1358,11 +1358,26 @@ void func_800F2014(void) {
     }
 }
 
+#ifdef PLATFORM_PSYZ
+// The map's VRAM page (832,256) also holds the atlas of the menu font, open in
+// the shop and the pause menu. A cell painted under an open atlas damages the
+// text, and closing the atlas puts the old map back (issue #60). So a bulk map
+// paint closes the atlas, paints, and opens it again.
+static int MapPageTake(void) {
+    int font = LANG_MENU_FONT_ON();
+    LANG_MENU_FONT(0);
+    return font;
+}
+#endif
+
 void func_800F2120(void) {
     s32 tileX;
     s32 tileY;
     s32 subMap;
     s32 idx;
+#ifdef PLATFORM_PSYZ
+    int font = MapPageTake();
+#endif
 
     repaintMapTilesOnCastleBlueprint(g_StageId & STAGE_INVERTEDCASTLE_FLAG);
     ClearImage(&g_Vram.D_800ACDE8, 0, 0, 0);
@@ -1389,6 +1404,9 @@ void func_800F2120(void) {
             }
         }
     }
+#ifdef PLATFORM_PSYZ
+    LANG_MENU_FONT(font);
+#endif
 }
 
 static void func_800F223C(void) {
@@ -1443,11 +1461,17 @@ void func_800F2288(s32 arg0) {
 
     s32 idx;
     s32 subMap;
+#ifdef PLATFORM_PSYZ
+    int font = MapPageTake();
+#endif
 
     ptrMap = D_800A2D44[arg0];
     while (true) {
 
         if ((startx = *ptrMap++) == 0xFF) {
+#ifdef PLATFORM_PSYZ
+            LANG_MENU_FONT(font);
+#endif
             return;
         }
         starty = *ptrMap++;
