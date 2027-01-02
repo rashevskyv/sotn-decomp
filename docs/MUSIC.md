@@ -3,7 +3,7 @@
 You can replace any music track with your own audio file. No audio is in this repository.
 The settings page: [SETTINGS.md](SETTINGS.md). The Saturn music the game makes from your Saturn disc: [AUDIO_VOICES.md](AUDIO_VOICES.md).
 
-Known limit (release 0.8.345): replaced music is not yet confirmed on consoles. A Switch may still play the original track.
+Known limit (release 0.8.346): replaced music is not yet confirmed on consoles. A Switch may still play the original track.
 
 ### 1. Put the files in the `music` folder
 
