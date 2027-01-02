@@ -498,6 +498,7 @@ static void DropPsyzTimes(void) {
     Psyz_PresentTimes(&last_pt);
     Psyz_VSyncTimes(&a, &b);
     Psyz_AudioPerf(&a, &core);
+    Psyz_AudioLongestGapUs();
 }
 
 static void Start(Uint64 now) {
@@ -773,7 +774,10 @@ static void Summary(Uint64 now) {
     Line(
         " | core main %u audio %d", svcGetCurrentProcessorNumber(), audio_core);
 #endif
-    Line(" | audio callback max %.2f ms\n", slowest / 1000.0);
+    // gap: time between callback starts, about one buffer (23 ms on Switch);
+    // far above that, the sound had a hole
+    Line(" | audio callback max %.2f ms gap max %.2f ms\n", slowest / 1000.0,
+         Psyz_AudioLongestGapUs() / 1000.0);
     Submit(false);
     ResetWindow(now);
 }
