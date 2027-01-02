@@ -61,6 +61,11 @@ def sh(cmd, **kw):
 
 # ---------------------------------------------------------------- level 1
 
+# The game sources build with these off (CMakeLists.txt); GCC 14 makes them errors.
+GAME_CFLAGS = ("-Wno-implicit-function-declaration", "-Wno-incompatible-pointer-types",
+               "-Wno-int-conversion", "-Wno-return-mismatch")
+
+
 def t_lang_selftest(_o):
     r = sh([sys.executable, os.path.join(REPO, "tools", "lang", "sotn_lang.py"), "selftest"])
     assert r.returncode == 0 and "selftest ok" in r.stdout, (r.stdout + r.stderr)[-800:]
@@ -535,7 +540,7 @@ def t_cheat_save(_o):
         raise Skip("no C compiler")
     with tempfile.TemporaryDirectory() as tmp:
         exe = os.path.join(tmp, "cheat_save_test")
-        r = sh([cc, "-std=c99", "src/pc/cheat_save_test.c",
+        r = sh([cc, "-std=gnu99", "src/pc/cheat_save_test.c",  # mkdtemp
                 "src/pc/cheat_save.c", "-o", exe], cwd=REPO)
         assert r.returncode == 0, "compile: " + r.stderr[-800:]
         r = sh([exe], cwd=tmp)  # its card files stay in tmp
@@ -771,7 +776,7 @@ def t_ini_round_trip(_o):
         temp = Path(tmp)
         exe = temp / "ini_keys_test"
         result = sh([
-            cc, "-std=gnu17", "-Wno-error=implicit-function-declaration",
+            cc, "-std=gnu17", *GAME_CFLAGS,
             "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
             "-DPLATFORM_PSYZ", "-D__psyz",
             "-D_internal_version_us", "-DHARD_LINK", "-DNON_MATCHING",
@@ -797,7 +802,7 @@ def t_saturn_balance(_o):
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "saturn_balance"
         result = sh([
-            cc, "-std=gnu17", "-ffunction-sections", "-fdata-sections",
+            cc, "-std=gnu17", *GAME_CFLAGS, "-ffunction-sections", "-fdata-sections",
             "-Wl,--gc-sections", "-DPLATFORM_PSYZ", "-D__psyz",
             "-D_internal_version_us", "-DHARD_LINK", "-DNON_MATCHING",
             "-Iinclude", "-Isrc/dra", "-I", str(psyz_include),
@@ -1049,7 +1054,7 @@ def t_prim_alloc(_o):
     with tempfile.TemporaryDirectory() as tmp:
         exe = os.path.join(tmp, "prim_alloc_test")
         r = sh([
-            cc, "-std=gnu17", "-g", "-O1", "-fsanitize=address,undefined",
+            cc, "-std=gnu17", *GAME_CFLAGS, "-g", "-O1", "-fsanitize=address,undefined",
             "-fno-sanitize-recover=all", "-fno-omit-frame-pointer", "-no-pie",
             "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
             "-DPLATFORM_PSYZ", "-D__psyz", "-D_internal_version_us",

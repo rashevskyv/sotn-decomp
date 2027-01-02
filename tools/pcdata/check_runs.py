@@ -25,9 +25,14 @@ FIXED_SPANS = {
     "bo6_pc_data_blob": (0x614, 0x2F70 - 0x614),
     "bo6_pc_sprites_blob": (0x303C, 0x26320 - 0x303C),
     "bo6_pc_bss_blob": (0x4E758, 0x516A8 - 0x4E758),
+    # RNO4 water tables have shared C names and no address in symbols.us:
+    # each starts where the D_us_ table before it ends.
+    "water_surface_lines": (0x1094, 0xFC),
+    "water_tile_rects": (0x1190, 0xF0),
+    "water_slow_zones": (0x15F8, 0x18),
 }
 INITIALIZER = re.compile(
-    r"^(?:(?:static|const)[ \t]+)*(\w+)[ \t]+(\w+)(?:\[([^]\n]*)\])?"
+    r"^(?:(?:static|const)[ \t]+)*(\w+)[ \t]+(\w+)(?:\[([^=\n]*)\])?"
     r"(?:[ \t]+__attribute__\(\(aligned\(\d+\)\)\))?\s*=\s*\{\n(.*?)^\};",
     re.MULTILINE | re.DOTALL,
 )
@@ -49,9 +54,10 @@ def expected_layout(root, template, text):
         disc = Path("disks/us/BIN/WEAPON0.BIN")
         symbols = {}
     else:
-        stage = relative.parts[1]
-        disc = Path(f"disks/us/BOSS/{stage.upper()}/{stage.upper()}.BIN")
-        config = (root / f"config/symbols.us.bo{stage}.txt").read_text()
+        kind, stage = relative.parts[:2]
+        folder, prefix = ("ST", "st") if kind == "st" else ("BOSS", "bo")
+        disc = Path(f"disks/us/{folder}/{stage.upper()}/{stage.upper()}.BIN")
+        config = (root / f"config/symbols.us.{prefix}{stage}.txt").read_text()
         symbols = {
             name: int(addr, 16)
             for name, addr in re.findall(r"(?m)^(\w+)\s*=\s*0x([0-9a-fA-F]+);", config)
