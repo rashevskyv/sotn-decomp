@@ -1231,8 +1231,9 @@ static bool FireMap(int i, float at[2]) {
     at[0] = fire->x;
     at[1] = fire->y;
     const bool was = s_FireMap[i].reach && s_FireMap[i].open;
-    // ponytail: a new burst can take the place of a dying one behind stone, less
-    // than 48 px off; then it lights from the old place
+    // ponytail: the held place is the slot's, not the explosion's: a second burst
+    // that joins or follows it behind stone lights from the old place too, and
+    // one that leaves its group starts anew, with no memory of the stone
     const bool hold =
         was && (fire->burst
                     ? Light_Crosses(s_Stone, tw, th, s_FireMap[i].x,
@@ -1245,7 +1246,7 @@ static bool FireMap(int i, float at[2]) {
         at[0] = x;
         at[1] = y;
         open = true;
-    } else if (!open && (was || fire->burst)) {
+    } else if (!open && was) {
         return false;
     }
     // ponytail: with many fires each one has its turn, every 2nd or 3rd frame,
