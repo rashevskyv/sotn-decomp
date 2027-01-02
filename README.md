@@ -5,7 +5,7 @@ It is built from the [sotn-decomp](https://github.com/Xeeynamo/sotn-decomp) deco
 [psyz](https://github.com/Xeeynamo/psyz), a PlayStation SDK for modern systems.
 The port adds content from the Sega Saturn and PSP versions, plus Ukrainian and Spanish translations.
 
-Current release: **v0.8.342**. Українською: [README.uk.md](README.uk.md). The upstream README: [README.upstream.md](README.upstream.md).
+Current release: **v0.8.343**. Українською: [README.uk.md](README.uk.md). The upstream README: [README.upstream.md](README.upstream.md).
 
 **This repository and the release archives hold no disc images and no `data/` folder.** The game programs do contain some graphics and tables of the game, because the decompiled code includes them. You need your own, legally obtained discs.
 A tool on your machine makes the game files from them.
