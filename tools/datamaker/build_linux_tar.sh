@@ -13,7 +13,7 @@ if [ -z "$VERSION" ]; then
     exit 1
 fi
 
-OUT_TAR="${1:-$REPO_ROOT/out/sotn-datamaker-${VERSION}-linux-x86_64.tar.gz}"
+OUT_TAR="${1:-$REPO_ROOT/out/sotn-reborn-datamaker-${VERSION}-linux-x86_64.tar.gz}"
 case "$OUT_TAR" in
     /*) ;;
     *) OUT_TAR="$REPO_ROOT/$OUT_TAR" ;;

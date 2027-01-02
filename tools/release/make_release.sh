@@ -239,7 +239,7 @@ for platform in win64 linux-x86_64; do
         win64) builder=build_win_zip.sh; ext=zip ;;
         linux-x86_64) builder=build_linux_tar.sh; ext=tar.gz ;;
     esac
-    archive=$stage/sotn-datamaker-$version-$platform.$ext
+    archive=$stage/sotn-reborn-datamaker-$version-$platform.$ext
     stamp=$archive.source
     if [[ $data_clean == 0 || ! -s $archive || ! -f $stamp || $(< "$stamp") != "$data_key" ]]; then
         bash "tools/datamaker/$builder" "$archive"

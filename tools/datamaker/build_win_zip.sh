@@ -12,7 +12,7 @@ if [ -z "$VERSION" ]; then
     exit 1
 fi
 
-OUT_ZIP="${1:-$REPO_ROOT/out/sotn-datamaker-${VERSION}-win64.zip}"
+OUT_ZIP="${1:-$REPO_ROOT/out/sotn-reborn-datamaker-${VERSION}-win64.zip}"
 case "$OUT_ZIP" in
     /*) ;;
     *) OUT_ZIP="$REPO_ROOT/$OUT_ZIP" ;;
