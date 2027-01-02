@@ -1233,8 +1233,9 @@ static void LightLines(bool base, int left, int top, bool save) {
     Putf("\"%s\":{", base ? "base" : "values");
     for (w = 0; w < TUNE_WHATS; w++) {
         Putf("%s\"%s\":{", w ? "," : "", LightTune_Name(w));
-        // the look is for the whole game only
-        for (s = w == TUNE_LOOK ? TUNE_ALL : TUNE_ROOM; s >= 0; s--) {
+        // the look, dark and wall are for the whole game only
+        for (s = w == TUNE_LOOK || w >= TUNE_DARK ? TUNE_ALL : TUNE_ROOM;
+             s >= 0; s--) {
             const short* v =
                 s == TUNE_SAVE && !save ? NULL
                 : base ? LightTune_Base(s, g_StageId, left, top, w)
@@ -1358,8 +1359,8 @@ static const char* LightChange(const char* query) {
     if (s == TUNE_SAVE && !LightSaveRoom()) {
         return "not a save room";
     }
-    if (w == TUNE_LOOK && s != TUNE_ALL) {
-        return "the look is for the whole game";
+    if ((w == TUNE_LOOK || w >= TUNE_DARK) && s != TUNE_ALL) {
+        return "this one is for the whole game";
     }
     if (Arg(query, "reset", 0)) {
         LightTune_Reset(s, g_StageId, left, top, w);

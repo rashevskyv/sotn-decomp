@@ -132,6 +132,19 @@ if(NOT SOTN_PUBLIC_BUILD)
     list(APPEND CASTLEMAP_FILES ${CASTLEMAP_DISC_FILES})
 endif()
 
+# The Axe Knight lit from 16 sides (armour_draw.c): the game's art, relit, a
+# local file too. Without it his glints only move.
+if(NOT SOTN_PUBLIC_BUILD)
+    file(GLOB ARMOUR_LIGHT CONFIGURE_DEPENDS
+        "${CMAKE_SOURCE_DIR}/disks/armour_light.in[c]")
+    if(ARMOUR_LIGHT)
+        set_source_files_properties(src/pc/armour_draw.c
+            PROPERTIES COMPILE_DEFINITIONS SOTN_ARMOUR_LIGHT)
+    else()
+        message(WARNING "no disks/armour_light.inc: make it with tools/armourlight/bake.py")
+    endif()
+endif()
+
 set(SOTN_TEXTURES_C "")
 # the browser build has no HD packs yet (97 MB inside the wasm; web.c)
 if(NOT NINTENDO_SWITCH AND NOT SOTN_WEB)
@@ -562,6 +575,8 @@ set(SOURCE_FILES_PC
     src/pc/wide_decide.c
     src/pc/room_fog.c
     src/pc/room_light.c
+    src/pc/armour_glint.c
+    src/pc/armour_draw.c
     src/pc/save_light.c
     src/pc/light_page.c
     src/pc/glass_light.c

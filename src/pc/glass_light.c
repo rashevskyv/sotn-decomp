@@ -26,7 +26,7 @@ extern u16 g_TileVram[512 * 512]; // sim_pc.c: VRAM x 512..1023, y 0..511
 #define SMEAR .25f // how much of the glass one place of the beam mixes
 #define FADE 16    // frames a light comes and goes
 #define SEEN 6     // windows of one frame at most
-#define WINS 7     // of one room at most
+#define WINS GLASS_WINS
 #define BEAM_W 128 // across the beam
 #define BEAM_H 64  // along it
 #define ROWS 24    // of the shade picture in one frame
@@ -150,10 +150,19 @@ static void Window(const Room* r, bool inv, int i, int out[4]) {
     out[1] = inv ? r->h * 256 - r->win[i][1] - out[3] : r->win[i][1];
 }
 
-bool GlassLight_Room(void) {
-    bool inv;
+int GlassLight_Panes(float (*pane)[3]) {
+    const Room* r = s_Show.room;
+    int n = 0;
 
-    return Find(&inv) != NULL;
+    for (; r && s_Show.fade && s_Show.num[0] && n < r->n; n++) {
+        int w[4];
+
+        Window(r, s_Show.inv, n, w);
+        pane[n][0] = w[0] + w[2] / 2 + s_Show.ox;
+        pane[n][1] = w[1] + w[3] / 2 + s_Show.oy;
+        pane[n][2] = (float)s_Show.fade / FADE;
+    }
+    return n;
 }
 
 void GlassLight_Load(const u8* stone) {
@@ -400,28 +409,27 @@ static u8 Open(float x, float y, float dx, float dy) {
     const int tw = r->w * 16, th = r->h * 16;
     float reach = hall ? 40 : 48;
 
-    if (!hall) { // to where the line against the light enters a window
-        float best = INFINITY;
+    // to where the line against the light enters a window
+    float best = INFINITY;
 
-        for (int i = 0; i < r->n; i++) {
-            int w[4];
+    for (int i = 0; i < r->n; i++) {
+        int w[4];
 
-            Window(r, s_Show.inv, i, w);
-            const float a = (w[0] - x) / dx, b = (w[0] + w[2] - x) / dx;
-            const float c = (w[1] - y) / dy, d = (w[1] + w[3] - y) / dy;
-            const float t = fmaxf(fmaxf(fminf(a, b), fminf(c, d)), 0);
-            if (t < best && t <= fminf(fmaxf(a, b), fmaxf(c, d))) {
-                best = t;
-            }
+        Window(r, s_Show.inv, i, w);
+        const float a = (w[0] - x) / dx, b = (w[0] + w[2] - x) / dx;
+        const float c = (w[1] - y) / dy, d = (w[1] + w[3] - y) / dy;
+        const float t = fmaxf(fmaxf(fminf(a, b), fminf(c, d)), 0);
+        if (t < best && t <= fminf(fmaxf(a, b), fmaxf(c, d))) {
+            best = t;
         }
-        if (best < INFINITY) {
-            reach = best;
-        }
+    }
+    if (best < INFINITY) {
+        reach = hall ? fminf(best, reach) : best;
     }
     const int steps = (int)ceilf(reach / 4);
     const float part = steps ? reach / steps : 0;
     float len = 0;
-    for (int k = 0; k < steps && len < 80; k++) {
+    for (int k = 0; k < steps && len < 12; k++) {
         const float f = (k + .5f) * part;
         const int tx = (int)floorf((x + dx * f) / 16);
         const int ty = (int)floorf((y + dy * f) / 16);
@@ -430,7 +438,7 @@ static u8 Open(float x, float y, float dx, float dy) {
             len += part;
         }
     }
-    return (u8)(255 * expf(-fmaxf(0, len - 4) / 12) + .5f);
+    return Light_Left(len);
 }
 
 // One texel for 8 x 8 px of the room. Only the cells that a window or its beam

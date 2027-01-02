@@ -7,6 +7,7 @@
 #define GLASS_GLARE_DRAW
 #include "../pc/glass_glare.h"
 #include "../pc/room_light.h"
+#include "../pc/armour_draw.h"
 #endif
 
 void func_800EB758(
@@ -181,6 +182,7 @@ void RenderEntities(void) {
     setPolyGT4(poly);
     EntitiesRenderer _r;
     r = &_r;
+    ArmourDraw_Frame();
 #else
     poly = (POLY_GT4*)SPAD(0);
     setPolyGT4(poly);
@@ -573,6 +575,10 @@ void RenderEntities(void) {
                 if (animFrameFlags & 0x100) {
                     polyX += 4;
                 }
+#ifdef PLATFORM_PSYZ
+                // before the part: the later prim of a slot is drawn first
+                ArmourDraw_Part(entity, animFrame, r->poly, &r->ot[polyX]);
+#endif
                 addPrim(&r->ot[polyX], r->poly);
                 r->poly++;
                 g_GpuUsage.gt4++;

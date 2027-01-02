@@ -8,13 +8,17 @@
 #include <stdbool.h>
 #include "light_tune.h"
 
+enum { GLASS_WINS = 7 }; // windows of one room at most
+
 // the game half
-bool GlassLight_Room(void); // the room on screen has windows
 // a new room; stone: 1 byte a tile, != 0 stone, g_Tilemap.hSize * 16 a row
 void GlassLight_Load(const u8* stone);
 // each frame of a lit room; buf: 0 or 1, the frame buffer
 void GlassLight_Fill(int buf, const LightTune* tune);
 bool GlassLight_On(void); // our light replaces that of the hall's entity
+// the panes that shine now: middle x, y in px of the room on screen, strength
+// 0..1. Returns how many
+int GlassLight_Panes(float (*pane)[3]);
 
 // the GL half
 typedef struct {

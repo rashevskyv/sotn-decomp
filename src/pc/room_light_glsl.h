@@ -102,13 +102,17 @@ static const char ROOM_LIGHT_P3[] =
     "depth; beside the room: back wall\n"
     "  return any(lessThan(t, vec2(0.))) || any(greaterThanEqual(t, uTiles)) ? "
     "64. / 255. : texelFetch(uDepth, ivec2(t), 0).r; }\n"
-    "float edge(vec2 q) {                                    // px to the "
-    "nearest open tile (sky, a far hall)\n"
-    "  vec2 p = q - uOrg, t = floor(p / 16.) * 16.; float r = 16.;\n"
+    "// px to the nearest sky tile (a far hall), and to the nearest tile of\n"
+    "// the room that is not front stone; 16: none near\n"
+    "vec2 edge(vec2 q) {\n"
+    "  vec2 p = q - uOrg, t = floor(p / 16.) * 16., r = vec2(16.);\n"
     "  for (int i = 0; i < 9; i++) {\n"
     "    vec2 a = t + vec2(i % 3 - 1, i / 3 - 1) * 16.;\n"
-    "    if (D(uOrg + a + 8.) < .01) r = min(r, length(max(max(a - p, p - a - "
-    "16.), 0.)));\n"
+    "    float d = D(uOrg + a + 8.);\n"
+    "    float to = length(max(max(a - p, p - a - 16.), 0.));\n"
+    "    if (d < .01) r.x = min(r.x, to);\n"
+    "    else if (d < .8 && all(greaterThanEqual(a, vec2(0.))) && "
+    "all(lessThan(a, uTiles * 16.))) r.y = min(r.y, to);\n"
     "  }\n"
     "  return r; }\n"
     "void main() {\n"
@@ -132,9 +136,14 @@ static const char ROOM_LIGHT_P3[] =
     "                             // bevel, BAKE:276-277\n"
     "  float db = (d + D(q + vec2(2., 0.)) + D(q - vec2(2., 0.)) + D(q + "
     "vec2(0., 2.)) + D(q - vec2(0., 2.))) / 5.;\n"
+    "  vec2 e = edge(q);\n"
+    "  // z: the depth up to .79; front stone above .8: 1 at its open side,\n"
+    "  // .0125 less each px into the stone\n"
+    "  float z = d > .8 && keep > .25 ? 1. - .0125 * e.y : min(db * keep, "
+    ".79);\n"
     "  // no hard step of the darkness beside a picture that stays bright\n"
-    "  o = vec4((128. + 127. * s * keep) / 255., db * keep, keep * "
-    "smoothstep(0., 16., edge(q))); }\n";
+    "  o = vec4((128. + 127. * s * keep) / 255., z, keep * smoothstep(0., "
+    "16., e.x)); }\n";
 
 // of P4 and P5: one light and its power
 #define ROOM_LIGHT_SHARED                                                      \
@@ -148,18 +157,19 @@ static const char ROOM_LIGHT_P3[] =
     "const float Z_FRONT = 10.0;\n"                                            \
     "const float FAR_R = 160.0;\n"                                             \
     "const float FAR_GAIN = 0.35;\n"                                           \
-    "const float FAR_STONE = 0.7;\n"                                           \
     "const vec2 FIG_Z = vec2(5.0, 0.5);\n" /* of a figure: at 0, a px */       \
     "uniform sampler2D uMap;\n"                                                \
     "uniform vec2 uMapOff;\n" /* canvas px of its first texel */               \
     "uniform vec2 uOff, uOrg;\n"                                               \
     "uniform int uN;\n"                                                        \
     "uniform vec4 uL[22];\n" /* x, y (room px), intensity, radius */           \
-    "uniform vec4 uC[22];\n" /* colour, layer of uVis; < 0: a fire, -size */   \
+    "uniform vec4 uC[22];\n" /* colour, layer of uVis; 16 on: a fire */       \
+    /* a fire has its size / 128 in the fraction of the layer */               \
     "uniform vec3 uS[22];\n" /* sway of the flame */                           \
     "uniform sampler2DArray uVis;\n"                                           \
     "uniform highp samplerCube uGlass;\n" /* save_light.c, by direction */     \
     "uniform int uGem;\n" /* the light of the save crystal, -1: none */        \
+    "uniform vec3 uGate;\n" /* a teleport disc: middle, layer of uVis */       \
     "uniform float uSoftGlass;\n" /* a level of uGlass */                      \
     "uniform float uStrength, uFar;\n"                                         \
     "vec4 stone(vec2 g) {\n"                                                   \
@@ -170,22 +180,30 @@ static const char ROOM_LIGHT_P3[] =
     "vec3 glass(vec2 d, float z) {\n"                                          \
     "  return textureLod(uGlass, vec3(d, z), uSoftGlass).rgb;\n"               \
     "}\n"                                                                      \
+    "// a fire is small and moves. Its size: the fraction of C.w (FillFires)\n" \
+    "float fireSize(int i) {\n"                                                \
+    "  return uC[i].w > 15.5 ? fract(uC[i].w) * 128.0 : 0.0;\n"                \
+    "}\n"                                                                      \
+    "// how much of light i comes to at: stone stops it (Light_Vis)\n"          \
+    "float seen(int i, vec2 at) {\n"                                           \
+    "  // the ring of a teleport disc sees from its middle\n"                   \
+    "  vec2 from = uC[i].w == uGate.z ? uGate.xy : uL[i].xy;\n"                \
+    "  vec3 to = vec3((at - from) / 320.0 + 0.5, floor(uC[i].w));\n"           \
+    "  return textureLod(uVis, to, 0.0).r;\n"                                  \
+    "}\n"                                                                      \
     "// at: where the visibility is taken\n"                                   \
     "float power(int i, float r, vec2 at, out vec3 tint) {\n"                  \
     "  vec4 L = uL[i], C = uC[i];\n"                                           \
     "  // the light of a fire starts at its edge\n"                            \
-    "  float q = clamp((r - max(-C.w, 0.0) * 0.7) / L.w, 0.0, 1.0);\n"         \
+    "  float q = clamp((r - fireSize(i) * 0.7) / L.w, 0.0, 1.0);\n"            \
     "  float fall = (1.0 - q * q) * (1.0 - q * q) / (1.0 + (i == uGem ? "      \
     "GEM_CORE : CORE) * q * q);\n"                                             \
     "  tint = mix(C.rgb, C.rgb * FAR_TINT, smoothstep(0.1, 0.95, q));\n"       \
-    "  // it moves: no wall stops it, and it does not reach far\n"             \
-    "  if (C.w < 0.0) return fall * L.z;\n"                                    \
-    "  float far = uFar * FAR_GAIN * max(1.0 - r * r / (FAR_R * FAR_R), "      \
-    "0.0) * q;\n"                                                              \
+    "  // a fire does not reach far\n"                                         \
+    "  float far = C.w > 15.5 ? 0.0 : uFar * FAR_GAIN * max(1.0 - r * r / "    \
+    "(FAR_R * FAR_R), 0.0) * q;\n"                                             \
     "  if (fall + far <= 0.0) return 0.0;\n"                                   \
-    "  float vis = textureLod(uVis, vec3((at - L.xy) / 320.0 + 0.5, C.w), "    \
-    "0.0).r;\n"                                                                \
-    "  return (fall * vis + far * mix(FAR_STONE, 1.0, vis)) * L.z;\n"          \
+    "  return (fall + far) * seen(i, at) * L.z;\n"                             \
     "}\n"
 
 // The light at every fourth px, for any normal: P5 reads it between them.
@@ -199,15 +217,19 @@ static const char ROOM_LIGHT_P4[] = ROOM_LIGHT_SHARED
     "layout(location = 3) out vec4 o3;\n"
     "void main() {\n"
     "  vec2 g = gl_FragCoord.xy * 4.0 + uOff, p = g - uOrg;\n"
-    "  float lzA = mix(Z_BACK, Z_FRONT, smoothstep(0.3, 1.0, stone(g).b));\n"
+    "  float mz = stone(g).b;  // above .795 all front stone (P3)\n"
+    "  float lzA = mix(Z_BACK, Z_FRONT, mz > 0.795 ? 1.0 : smoothstep(0.3, "
+    "1.0, mz));\n"
     "  o0 = o1 = o2 = o3 = vec4(0.0);\n"
     "  for (int i = 0; i < uN; i++) {\n"
     "    vec4 L = uL[i], C = uC[i];\n"
     "    vec2 d = L.xy - p;\n"
-    "    float r = length(d), size = max(-C.w, 0.0);\n"
-    "    if (r >= (C.w < 0.0 ? L.w + size * 0.7 : FAR_R)) continue;\n"
+    "    float r = length(d), size = fireSize(i);\n"
+    "    if (r >= (C.w > 15.5 ? L.w + size * 0.7 : FAR_R)) continue;\n"
     "    float halo = max(1.0 - r / (GLOW_R + size), 0.0);\n"
-    "    vec3 near = C.rgb * (halo * halo * L.z);\n"
+    "    // the glow of the air stops at stone too\n"
+    "    float see = halo > 0.0 ? seen(i, p) : 0.0;\n"
+    "    vec3 near = C.rgb * (halo * halo * L.z * see);\n"
     "    // the pictures of the crystal have sharp edges: P5 makes them\n"
     "    if (i == uGem) {\n"
     "      o3.rgb += near * glass(-d, 40.0);\n"
@@ -216,8 +238,13 @@ static const char ROOM_LIGHT_P4[] = ROOM_LIGHT_SHARED
     "    o3.rgb += near;\n"
     "    // the flame itself: the mock-up draws it over the light\n"
     "    float own = max(6.0, size * 0.7);\n"
-    "    o3.a = max(o3.a, min(L.z, 1.0) * (1.0 - smoothstep(own, own * 2.0, "
-    "r)));\n"
+    "    // none in the ring of a teleport disc: the game draws the disc\n"
+    "    if (C.w != uGate.z) {\n"
+    "      float body = min(L.z, 1.0) * (1.0 - smoothstep(own, own * 2.0, r));\n"
+    "      o3.a = max(o3.a, body);\n"
+    "      // by a flame stone has no depth (P5), but not through a floor\n"
+    "      o0.a = max(o0.a, body * see);\n"
+    "    }\n"
     "    vec3 tint;\n"
     "    float k = power(i, r, p, tint);\n"
     "    if (k <= 0.0) continue;\n"
@@ -233,7 +260,6 @@ static const char ROOM_LIGHT_P4[] = ROOM_LIGHT_SHARED
 
 // the light over the finished picture; alpha is the mask bit and stays
 static const char ROOM_LIGHT_P5[] = ROOM_LIGHT_SHARED
-    "const vec3 AMB_DARK = vec3(0.30, 0.33, 0.46);\n"
     "const float KNEE = 0.7;\n"
     "const float HERO_DARK = 0.75;\n"
     "const float HERO_GAIN = 1.5;\n"
@@ -248,7 +274,12 @@ static const char ROOM_LIGHT_P5[] = ROOM_LIGHT_SHARED
     "uniform sampler2D uScene, uKeep, uF0, uF1, uF2, uF3;\n"
     "uniform int uKeepOk, uRes;\n"
     "uniform vec2 uInv;\n"
-    "uniform float uShine, uRelief, uDark;\n"
+    "uniform float uShine, uRelief, uDark, uVol;\n"
+    "uniform vec3 uDarkCol;     // of the dark\n"
+    "uniform vec3 uWall;        // front stone: lit part, depth px, part "
+    "darker\n"
+    "uniform int uGlows;\n"
+    "uniform vec3 uGlow[7];     // window panes: room px, strength\n"
     "const float RAY_Z = 0.8;       // how much the light of the windows comes "
     "from the front\n"
     "const float RAY_SHOW = 0.10;   // part of it that shows on black walls "
@@ -260,10 +291,6 @@ static const char ROOM_LIGHT_P5[] = ROOM_LIGHT_SHARED
     "uniform vec2 uSlant;       // way of that light, length 1\n"
     "uniform sampler2D uHero;   // hero_relief.h\n"
     "uniform vec4 uHeroAt;      // canvas px, size; width < 0: mirrored\n"
-    "uniform vec4 uArm[4];      // armour: centre and radii, room px\n"
-    "uniform int uArms;\n"
-    "const float ARM_BUMP = 2.5;\n"
-    "const float ARM_SHINE = 2.5;\n"
     "out vec4 o;\n"
     "vec2 vRoom;\n"
     "// the material of a pixel of Alucard\n"
@@ -309,12 +336,6 @@ static const char ROOM_LIGHT_P5[] = ROOM_LIGHT_SHARED
     "// of one side of the field\n"
     "float shiny(vec3 N, vec4 f) { return shiny(N, f.xyz / max(length(f.xyz), "
     "1e-4)) * f.w; }\n"
-    "// of a neighbour: how high; the wall behind counts as mid\n"
-    "float height(ivec2 at, float mid) {\n"
-    "  vec3 c = texelFetch(uScene, at, 0).rgb, d = abs(c - texelFetch(uKeep, "
-    "at, 0).rgb);\n"
-    "  return max(d.r, max(d.g, d.b)) < FIG_LO ? mid : dot(c, LUMA);\n"
-    "}\n"
     "void main() {\n"
     "  ivec2 q = ivec2(gl_FragCoord.xy);\n"
     "  vec2 g = vec2(q / uRes) + 0.5, p = g - uOrg;\n"
@@ -343,6 +364,8 @@ static const char ROOM_LIGHT_P5[] = ROOM_LIGHT_SHARED
     "  vec3 rl = normalize(vec3(-uSlant, RAY_Z));\n"
     "  vec3 dif, spc, extra = vec3(0.0);\n"
     "  float share = 0.0;      // of the rim in spc\n"
+    "  float bump = 1.0;       // relief that stays in the dark\n"
+    "  float byFlame = 0.0;    // a flame near that sees this px (P4)\n"
     "  vec2 uv = (g - uOff) * uInv;\n"
     "  if (hero) {\n"
     "    vec3 N = vec3((part.rg - 128.0) / 127.0, 0.0), sumD = vec3(0.0), "
@@ -385,7 +408,9 @@ static const char ROOM_LIGHT_P5[] = ROOM_LIGHT_SHARED
     "crease)) + side;\n"
     "    share = dot(side, vec3(1.0)) / max(dot(spc, vec3(1.0)), 1e-3);\n"
     "  } else {\n"
-    "    vec3 flat_ = textureLod(uF0, uv, 0.0).rgb;\n"
+    "    vec4 f0 = textureLod(uF0, uv, 0.0);\n"
+    "    vec3 flat_ = f0.rgb;\n"
+    "    byFlame = f0.a;\n"
     "    vec4 a = textureLod(uF1, uv, 0.0), b = textureLod(uF2, uv, 0.0);\n"
     "    // The cloth and the gold threads of a save room, by their colour: "
     "cloth\n"
@@ -399,40 +424,35 @@ static const char ROOM_LIGHT_P5[] = ROOM_LIGHT_SHARED
     "k8.r;\n"
     "    vec3 N = normalize(vec3((m.rg * 255.0 - 128.0) / 127.0 * uRelief * "
     "(1.0 - fig) * (cloth ? 0.55 : 1.0), 1.0));\n"
+    "    // the dark keeps a little relief: lit from the windows near, else\n"
+    "    // from the upper left\n"
+    "    vec3 from = normalize(vec3(-0.4, -0.7, 0.7));\n"
+    "    float near = 0.0;\n"
+    "    vec2 to = vec2(0.0);\n"
+    "    for (int i = 0; i < uGlows; i++) {\n"
+    "      vec2 d = uGlow[i].xy - p;\n"
+    "      float r = length(d), w = (1.0 - smoothstep(60.0, 260.0, r)) * "
+    "uGlow[i].z;\n"
+    "      near += w;\n"
+    "      to += d * (w / max(r, 1.0));\n"
+    "    }\n"
+    "    if (near > 0.0) from = normalize(mix(from, normalize(vec3(to / near, "
+    "0.8)), min(near * 2.0, 1.0)));\n"
+    "    bump = clamp(1.0 + uVol * min(uDark * 2.0, 1.0) * (1.0 + min(near, "
+    "1.0)) * (dot(N, from) / from.z - 1.0), 0.4, 1.8);\n"
     "    float solid = smoothstep(0.02, 0.2, m.b);  // the void gets no light\n"
     "    vec3 hue = flat_ * (solid * (1.0 - fig) / max(dot(flat_, LUMA), "
     "1e-4));\n"
     "    dif = hue * (max(dot(N, a.xyz), 0.0) + max(dot(N, b.xyz), 0.0)) + "
     "flat_ * (HERO_GAIN * fig);\n"
     "    spc = hue * (shiny(N, a) + shiny(N, b));\n"
-    "    float arm = 0.0;\n"
-    "    for (int i = 0; i < uArms && fig > 0.0; i++) {\n"
-    "      vec2 e = (p - uArm[i].xy) / uArm[i].zw;\n"
-    "      arm = max(arm, clamp(3.0 * (1.0 - dot(e, e)), 0.0, 1.0));\n"
-    "    }\n"
-    "    arm *= fig;\n"
-    "    if (arm > 0.0) {\n"
-    "      // armour: brighter is higher, so its picture makes its normal\n"
-    "      float mid = dot(c, LUMA);\n"
-    "      ivec2 x = ivec2(uRes, 0), y = ivec2(0, uRes);\n"
-    "      vec3 An = normalize(vec3(\n"
-    "          (height(q - x, mid) - height(q + x, mid)) * ARM_BUMP,\n"
-    "          (height(q - y, mid) - height(q + y, mid)) * ARM_BUMP, 1.0));\n"
-    "      N = normalize(mix(N, An, arm));\n"
-    "      // of the flames: turned to them or away, and the gloss\n"
-    "      float lam = max(dot(N, a.xyz), 0.0) + max(dot(N, b.xyz), 0.0);\n"
-    "      float even = max(a.z, 0.0) + max(b.z, 0.0);\n"
-    "      dif *= mix(1.0, clamp(lam / max(even, 1e-4), 0.4, 1.8), arm);\n"
-    "      spc += flat_ * (ARM_SHINE * arm * (shiny(N, a) + shiny(N, b)) "
-    "/ max(dot(flat_, LUMA), 1e-4));\n"
-    "    }\n"
     "    if (uGem >= 0) {\n"
     "      vec2 d = uL[uGem].xy - p;\n"
     "      float r = length(d);\n"
     "      vec3 tint;\n"
     "      float k = power(uGem, r, p, tint) * mix(solid, HERO_GAIN, fig);\n"
     "      // a figure and front stone stand before the crystal, cloth never\n"
-    "      float front = cloth || gold ? 0.0 : m.b;\n"
+    "      float front = cloth || gold ? 0.0 : m.b > 0.795 ? 1.0 : m.b;\n"
     "      if (k > 0.0) {\n"
     "        tint *= glass(-d, fig > 0.5 ? -26.0 : front > 0.45 ? -30.0 : "
     "40.0);\n"
@@ -441,8 +461,7 @@ static const char ROOM_LIGHT_P5[] = ROOM_LIGHT_SHARED
     "LIFT * r, FIG_Z.x + FIG_Z.y * r, fig);\n"
     "        vec3 l = normalize(vec3(d + uS[uGem].xy * lz, lz * uS[uGem].z));\n"
     "        dif += tint * (k * max(dot(N, l), 0.0));\n"
-    "        spc += tint * (k * (1.0 - fig + ARM_SHINE * arm) * "
-    "shiny(N, l));\n"
+    "        spc += tint * (k * (1.0 - fig) * shiny(N, l));\n"
     "      }\n"
     "      dif *= cloth ? 1.5 : gold ? 1.25 : 1.0;\n"
     "      spc *= cloth ? 0.0 : gold ? 3.5 : 1.0;\n"
@@ -455,8 +474,7 @@ static const char ROOM_LIGHT_P5[] = ROOM_LIGHT_SHARED
     "    if (uRays > 0) {\n"
     "      dif += ray.rgb * (mix(solid, HERO_GAIN, fig) * max(dot(N, rl), "
     "0.0));\n"
-    "      spc += ray.rgb * ((solid * (1.0 - fig) + ARM_SHINE * arm) * "
-    "shiny(N, rl));\n"
+    "      spc += ray.rgb * (solid * (1.0 - fig) * shiny(N, rl));\n"
     "      extra = steps8(ray.rgb * uStrength) * (RAY_SHOW * solid * (1.0 - "
     "fig));\n"
     "    }\n"
@@ -467,14 +485,30 @@ static const char ROOM_LIGHT_P5[] = ROOM_LIGHT_SHARED
     "  // no glow on the sky: there it is only loose dots\n"
     "  glow.rgb = steps8(glow.rgb * (GLOW_GAIN * uStrength * mix(m.a, 1.0, "
     "fig)));\n"
+    "  // Front stone is lit less the deeper it lies behind its open side\n"
+    "  // (P3), and is darker there. By a flame there is no depth. A figure\n"
+    "  // stands before the stone. No darker stone in a room that is not dark.\n"
+    "  float lit = 1.0, shade = 1.0;\n"
+    "  if (m.b > 0.795) {\n"
+    "    float t = smoothstep(0.0, max(uWall.y, 1.0), (1.0 - m.b) * 80.0) * "
+    "(1.0 - byFlame);\n"
+    "    lit = mix(uWall.x * (1.0 - t), 1.0, fig);\n"
+    "    shade = 1.0 - uWall.z * t * m.a * (1.0 - fig) * min(uDark * 2.0, "
+    "1.0);\n"
+    "  }\n"
+    "  dif *= lit;\n"
+    "  spc *= lit;\n"
+    "  extra *= lit;\n"
+    "  glow.rgb *= lit;\n"
     "  // The glass does not get dark. The hall gets dark, but for its panes.\n"
     "  float dark = m.a;\n"
     "  if (uRays == 1) {\n"
     "    dark *= 1.0 - ray.a;\n"
     "    extra += c * (ray.a * PANE_GLOW * (1.0 - fig));\n"
     "  } else if (uRays == 2) dark = max(dark, 1.0 - ray.a);\n"
-    "  vec3 base = c * mix(vec3(1.0), AMB_DARK, uDark * mix(dark, HERO_DARK, "
-    "fig));\n"
+    "  // the relief is of the dark: none on the panes and beside the sky\n"
+    "  vec3 base = c * mix(vec3(1.0), uDarkCol, uDark * mix(dark, HERO_DARK, "
+    "fig)) * mix(1.0, bump, dark);\n"
     "  // sheen: black cloth still answers to light, softly\n"
     "  vec3 add = dif * (c + sheen) + spc * (0.25 + mix(vec3(dot(c, LUMA)), c, "
     "share)) + extra;\n"
@@ -483,8 +517,8 @@ static const char ROOM_LIGHT_P5[] = ROOM_LIGHT_SHARED
     "  // a flame keeps its colour: a sprite, or bright pixels of the wall\n"
     "  float own = glow.a * max(fig, smoothstep(0.5, 0.75, max(c.r, max(c.g, "
     "c.b))));\n"
-    "  o = vec4(cut15(mix(base + add - base * min(add, 1.0) + glow.rgb, c, "
-    "own), c), s.a);\n"
+    "  o = vec4(cut15(mix((base + add - base * min(add, 1.0) + glow.rgb) * "
+    "shade, c, own), c), s.a);\n"
     "  if (uRays > 0) {\n"
     "    vec3 air = uRays == 2 && m.a < 0.5 && fig < 0.5 ? texelFetch(uSky, "
     "ivec2(g), 0).rgb : texelFetch(uAir, ivec2(g), 0).rgb;\n"
