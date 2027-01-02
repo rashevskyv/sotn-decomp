@@ -5,6 +5,7 @@
 #include "servant.h" // for InitializeMode enum
 #ifdef PLATFORM_PSYZ
 #include "../pc/bestiary.h"
+#include "../pc/elements.h"
 #include "../pc/pc.h"
 #include "../pc/equip_sort.h"
 #include "../pc/ini_keys.h"
@@ -3828,6 +3829,47 @@ static void BestiaryBox(MenuContext* ctx, s32 x, s32 y, s32 w, s32 h) {
     MenuDrawRect(ctx, x + w - 1, y, 1, h, 0x90, 0x90, 0x90);
 }
 
+// the elements of mask in one row w px wide: the icon and the name of each in
+// its colour; a row too long is a marquee, clipped to the field
+static void BestiaryElems(u16 mask, s32 x, s32 y, s32 w, MenuContext* ctx) {
+    const s32 cx = ctx->unk1.x, cw = ctx->unk1.w;
+    const bool icons = LANG_MENU_FONT_ON(); // they live in its atlas
+    s32 i, at = -8;
+
+    if (!(mask & ELEMENT_ALL)) {
+        Marquee_Str(Bestiary_ElementName(-1), x, y, w, ctx,
+                    g_Timer - s_MenuOpenT);
+        return;
+    }
+    for (i = 0; i < ELEM_COUNT; i++) {
+        if (mask & g_ElemBit[i]) {
+            at += MenuStrWidth(Bestiary_ElementName(i)) + (icons ? 17 : 8);
+        }
+    }
+    at = x - (at > w ? Wide_MarqueeOff(at - w, g_Timer - s_MenuOpenT) : 0);
+    ctx->unk1.x = x;
+    ctx->unk1.w = w;
+    for (i = 0; i < ELEM_COUNT; i++) {
+        const char* name;
+
+        if (!(mask & g_ElemBit[i])) {
+            continue;
+        }
+        name = Bestiary_ElementName(i);
+        MENU_TINT(Elem_Tint(g_ElemRgb[i]));
+        if (icons) {
+            MenuDrawImg(ctx, at, y - 1, 8, 8, i * 8, ELEM_ICONS_V, 0x196,
+                        MENU_FONT_TPAGE, 1, 0);
+            at += 9;
+        }
+        MenuDrawStr(name, at, y, ctx);
+        at += MenuStrWidth(name) + 8;
+    }
+    MENU_TINT(0);
+    ctx->unk1.x = cx;
+    ctx->unk1.w = cw;
+}
+
 static void BestiaryDraw(MenuContext* ctx) {
     const s32 x = ctx->cursorX, w = ctx->cursorW;
     const bool narrow = w < BEST_W;
@@ -3912,10 +3954,12 @@ static void BestiaryDraw(MenuContext* ctx) {
             }
             label = BestWord(word[i], en[i]);
             vx = shared ? lx + MenuStrWidth(label) + 6 : x + 108;
+            // a weakness red, a resistance blue
+            MENU_TINT(i ? TINT_BONUS_UP : TINT_BONUS_DOWN);
             MenuDrawStr(label, lx, y, ctx);
-            Marquee_Str(Bestiary_Elements(mask[i]), vx, y,
-                        shared ? lx + half - 4 - vx : w - 118, ctx,
-                        g_Timer - s_MenuOpenT);
+            MENU_TINT(0);
+            BestiaryElems(
+                mask[i], vx, y, shared ? lx + half - 4 - vx : w - 118, ctx);
             if (!shared || i == 3) {
                 y += BEST_PITCH;
             }

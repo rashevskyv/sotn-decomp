@@ -5,6 +5,7 @@
 #include <enemies.h>
 #include <items.h>
 #include "bestiary.h"
+#include "elements.h"
 #include "saturn_bestiary.h"
 #include "pc.h"
 #include "../st/enemy_lookup.h"
@@ -134,37 +135,13 @@ const char* Bestiary_DropName(const BestiaryDrop* drop) {
     return CodeName(drop->code);
 }
 
-const char* Bestiary_Elements(u16 mask) {
-    static const u16 bit[] = {
-        ELEMENT_HOLY,  ELEMENT_DARK,   ELEMENT_FIRE,  ELEMENT_THUNDER,
-        ELEMENT_ICE,   ELEMENT_WATER,  ELEMENT_STONE, ELEMENT_POISON,
-        ELEMENT_CURSE, ELEMENT_CUT,    ELEMENT_HIT};
-    static const char* const en[] = {"Holy",  "Dark",   "Fire",  "Thunder",
-                                     "Ice",   "Water",  "Stone", "Poison",
-                                     "Curse", "Cut",    "Hit"};
-    static char cells[160];
-    char one[16];
-    const char* w;
-    int i, n = 0;
+const char* Bestiary_ElementName(int i) {
+    static const char* const en[ELEM_COUNT] = {
+        "Holy",  "Dark",   "Fire",  "Thunder", "Ice", "Water",
+        "Stone", "Poison", "Curse", "Cut",     "Hit"};
+    static char cells[16];
 
-    for (i = 0; i < LEN(bit); i++) {
-        if (!(mask & bit[i])) {
-            continue;
-        }
-        if (n) {
-            cells[n++] = ',' - 0x20;
-            cells[n++] = 0; // a space
-        }
-        for (w = WordOr(88 + i, en[i], one); (u8)*w != 0xFF && n < 156; w++) {
-            cells[n++] = *w;
-        }
-    }
-    if (!n) {
-        return WordOr(87, "None", cells);
-    }
-    cells[n] = 0xFF;
-    cells[n + 1] = 0;
-    return cells;
+    return i < 0 ? WordOr(87, "None", cells) : WordOr(88 + i, en[i], cells);
 }
 
 bool Bestiary_Info(int entry, BestiaryInfo* out) {

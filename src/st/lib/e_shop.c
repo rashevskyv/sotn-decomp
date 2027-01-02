@@ -2,6 +2,7 @@
 #include "lib.h"
 #ifdef PLATFORM_PSYZ
 #include "../../pc/bestiary.h" // the Enemy list is bought once
+#include "../../pc/elements.h"
 #include "../../pc/wide.h" // Wide_MarqueeOff: the scroll of a long line
 #endif
 
@@ -6515,7 +6516,6 @@ Primitive* func_us_801B7D10(Primitive* prim, u16 arg1, s16 posY) {
 }
 
 #ifdef PLATFORM_PSYZ
-static const char BestComma[] = "\x0C\xFF"; // CH(','), the FF 00 end
 
 // the cells of a word (FF end)
 static s32 BestLen(const char* w) {
@@ -6526,12 +6526,12 @@ static s32 BestLen(const char* w) {
     return n;
 }
 
-// The element words of mask from x0 in a row w px wide, from row y: one
-// space apart (sep: ", "), a new row when a word would pass the row;
-// "None" for none. Draws when pp is set; returns the number of rows.
+// The elements of mask from x0 in a row w px wide, from row y: each its icon
+// and word in its colour, a cell apart, a new row when one would pass the
+// row; "None" for none. Draws when pp is set; returns the number of rows.
 static s32 BestElems(
-    Primitive** pp, u16 mask, s16 x0, s16 w, s16 y, s32 sep) {
-    s32 i, n, c, left = 0, rows = 1;
+    Primitive** pp, u16 mask, s16 x0, s16 w, s16 y) {
+    s32 i, n, rows = 1;
     s16 x = x0;
     const char* s;
 
@@ -6542,9 +6542,6 @@ static s32 BestElems(
         return 1;
     }
     for (i = 0; i < LEN(D_us_801818A8); i++) {
-        left += (mask & D_us_801818A8[i]) != 0;
-    }
-    for (i = 0; i < LEN(D_us_801818A8); i++) {
         if (!(mask & D_us_801818A8[i])) {
             continue;
         }
@@ -6553,19 +6550,36 @@ static s32 BestElems(
             s = D_us_8018187C[i];
         }
         n = BestLen(s);
-        c = sep && --left > 0; // a comma after it
-        if (x > x0 && x + (n + c) * 8 > x0 + w) {
+        if (x > x0 && x + (n + 1) * 8 > x0 + w) { // the icon and the name
             x = x0;
             y += BEST_ROW;
             rows++;
         }
         if (pp) {
-            *pp = func_us_801B1064(*pp, x, y, s, 0x15C);
-            if (c) {
-                *pp = func_us_801B1064(*pp, x + n * 8, y, BestComma, 0x15C);
+            Primitive* p;
+
+            if (LANG_MENU_FONT_ON()) { // the icon, in the atlas
+                p = *pp;
+                p->clut = PAL_UNK_196;
+                p->drawMode = DRAW_DEFAULT;
+                p->x0 = x;
+                ShopCellY(p, y);
+                p->y0 += 2;
+                p->y3 = p->y0;
+                p->tpage = 0x1D;
+                p->u0 = i * 8;
+                p->v0 = ELEM_ICONS_V;
+                p->v1 = 8;
+                ShopTint(p, Elem_Tint(g_ElemRgb[i]));
+                *pp = p->next;
+            }
+            p = *pp;
+            *pp = func_us_801B1064(*pp, x + 9, y, s, 0x196);
+            for (; p != *pp; p = p->next) {
+                ShopTint(p, Elem_Tint(g_ElemRgb[i]));
             }
         }
-        x += (n + c + 1) * 8;
+        x += (n + 2) * 8;
     }
     return rows;
 }
@@ -6588,12 +6602,17 @@ static Primitive* BestResist(Primitive* prim, EnemyDef* e, s16* py) {
     xs[1] = BEST_C2;
     ws[1] = BEST_R - BEST_C2;
     for (i = 0; i < 4; i += 2) {
-        rows = MAX(BestElems(NULL, masks[i], 0, ws[0], 0, 1),
-                   BestElems(NULL, masks[i + 1], 0, ws[1], 0, 1));
+        rows = MAX(BestElems(NULL, masks[i], 0, ws[0], 0),
+                   BestElems(NULL, masks[i + 1], 0, ws[1], 0));
         for (c = 0; c < 2; c++) {
+            Primitive* p = prim;
+
             prim = func_us_801B1064(
                 prim, xs[c], y, BEST_WORD(7 + i + c), 0x196);
-            BestElems(&prim, masks[i + c], xs[c], ws[c], y + BEST_ROW, 1);
+            for (; p != prim; p = p->next) { // a weakness red, else blue
+                ShopTint(p, i + c == 2 ? TINT_BONUS_DOWN : TINT_BONUS_UP);
+            }
+            BestElems(&prim, masks[i + c], xs[c], ws[c], y + BEST_ROW);
         }
         y += BEST_ROW * rows + BEST_NEXT;
     }
@@ -6897,7 +6916,7 @@ void func_us_801B8234(Entity* self) {
 #ifdef PLATFORM_PSYZ
         // the longer uk words and element names, the description's cells
         // (BestDesc, up to 57): 12 + about 250 cells
-        primIndex = g_api.AllocPrimitives(PRIM_SPRT, 0x110);
+        primIndex = g_api.AllocPrimitives(PRIM_SPRT, 0x118);
 #else
         primIndex = g_api.AllocPrimitives(PRIM_SPRT, 0x86);
 #endif

@@ -1194,6 +1194,8 @@ enum { BUTTONS_SWITCH, BUTTONS_XBOX, BUTTONS_PSX, BUTTON_SETS };
 #define BUTTON_MARKS_V (16 * 11)
 // the dotted row of the atlas, under the marks (the status page lines)
 #define MENU_DOTS_V (BUTTON_MARKS_V + (BUTTON_SETS * BUTTON_MARKS + 7) / 8 * 11)
+// the element icons (src/pc/elements.h), 8 px each, under the dotted row
+#define ELEM_ICONS_V (MENU_DOTS_V + 1)
 extern int g_ButtonSet;  // the set shown now (Buttons_Update)
 extern int g_ButtonPick; // sotn.ini buttons =: -1 auto, else a set
 extern const char* const g_ButtonSetNames[BUTTON_SETS];

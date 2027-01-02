@@ -105,11 +105,10 @@ int main(void) {
     assert(Bestiary_DropName(&info.drop[1]) == g_EquipDefs[5].name);
     assert(Is(Bestiary_DropName(&info.drop[0]), "$50"));
     assert(Bestiary_Info(0, &info) && info.level == -1);
-    // "Holy, Ice" and "None" as cells
-    const char* el = Bestiary_Elements(ELEMENT_HOLY | ELEMENT_ICE);
-    assert(el[0] == 'H' - 0x20 && el[4] == ',' - 0x20 && el[5] == 0 &&
-           el[6] == 'I' - 0x20 && (u8)el[9] == 0xFF);
-    assert(Bestiary_Elements(0)[0] == 'N' - 0x20);
+    // the element names and "None" as cells
+    assert(Is(Bestiary_ElementName(0), "Holy"));
+    assert(Is(Bestiary_ElementName(4), "Ice"));
+    assert(Is(Bestiary_ElementName(-1), "None"));
     // the Saturn-only entries: with its stages only
     Meet(KILL_ENTRIES - 1);
     g_KillLast = KILL_ENTRIES;

@@ -90,7 +90,7 @@ bool Bestiary_Info(int entry, BestiaryInfo* o) {
     o->drop[1] = (BestiaryDrop){0x82, 2, -1, true};
     return true;
 }
-const char* Bestiary_Elements(u16 mask) { return (void)mask, "\xff"; }
+const char* Bestiary_ElementName(int i) { return (void)i, "\xff"; }
 const char* Bestiary_DropName(const BestiaryDrop* d) { return (void)d, "\xff"; }
 u32 Bestiary_TotalKills(void) { return 3; }
 

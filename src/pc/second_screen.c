@@ -18,6 +18,7 @@
 #include <string.h>
 #include "../dra/dra.h"
 #include "bestiary.h"
+#include "elements.h"
 #include "saturn_bestiary.h"
 #include "corridor.h"
 #include "ini_keys.h"
@@ -117,6 +118,7 @@ enum {
 #define CYAN 0x9FC8FF
 #define RED 0xFF6A5A
 #define GREY 0x8A8AA8
+#define BLUE 0x6890FF
 #define GREEN 0x9CF58A
 #define ORANGE 0xE0A878
 #define EDGE 0xC8884A
@@ -1276,7 +1278,10 @@ static void Row(int x, int y, int w, int word, const char* en, const u8* value) 
     u8 s[TEXT_MAX];
     const int n = Len(value);
     const int step = (Len(Word(s, word, en)) + 1 + n) * 8 <= w ? 8 : 7;
-    Text(x, y, s, w - (n + 1) * step, word == W_HP ? RED : CYAN);
+    Text(x, y, s, w - (n + 1) * step, // ATT and DEF plain, as Alucard's in the pause menu
+         word == W_HP                          ? RED
+         : word == W_ATT || word == W_ATT + 1 ? WHITE
+                                              : CYAN);
     Text(x + w - n * step, y, value, n * step, WHITE);
 }
 
@@ -1474,6 +1479,39 @@ static void MonsterList(const int* known, int n) {
     Button(110, H - 20, W - 220, Word(s, W_LAST, "Last"), 0, A_MON, -1);
 }
 
+// The elements of mask from (x, y): the icon and the name of each in its
+// colour, the next rows from x 8; without names the icons alone. Returns the y
+// of the last row; draw false: only measured.
+static int ElemRow(int x, int y, u16 mask, int names, int draw) {
+    u8 s[TEXT_MAX];
+    if (!(mask & ELEMENT_ALL) && draw) {
+        Cells(s, Bestiary_ElementName(-1));
+        Text(x, y, s, W - x - 4, GREY);
+    }
+    for (int i = 0; i < ELEM_COUNT; i++) {
+        if (!(mask & g_ElemBit[i])) {
+            continue;
+        }
+        Cells(s, Bestiary_ElementName(i));
+        const int w = names ? 10 + Len(s) * 8 : 8;
+        if (x > 8 && x + w > W - 8) {
+            x = 8, y += 11;
+        }
+        if (draw) {
+            for (int j = 0; j < 64; j++) {
+                if (g_ElemIcon[i][j / 8] & 0x80 >> j % 8) {
+                    Fill(x + j % 8, y + 2 + j / 8, 1, 1, g_ElemRgb[i]);
+                }
+            }
+            if (names) {
+                Text(x + 10, y, s, w - 10, g_ElemRgb[i]);
+            }
+        }
+        x += w + 6;
+    }
+    return y;
+}
+
 static void Monsters(void) {
     static int known[KILL_ENTRIES];
     const int n = Bestiary_Known(known);
@@ -1530,16 +1568,27 @@ static void Monsters(void) {
     // as the mock: what it resists in one line with what it is strong against
     const u16 mask[] = {info.weak,
                         info.strong | info.immune | info.absorb};
-    for (i = 0; i < 2; i++) {
-        const int y = 163 + i * 11;
+    // a weakness red, a resistance blue; the drops follow the element rows
+    int names = 1, ey, drops;
+    for (;;) {
+        for (i = 0, ey = 163; i < 2; i++, ey += 11) {
+            Word(s, i ? W_STRONG : W_WEAK, i ? "Strong VS." : "Weak VS.");
+            ey = ElemRow(8 + Len(s) * 8 + 6, ey, mask[i], names, 0);
+        }
+        drops = ey + 1;
+        if (drops + 32 <= H - 20 || !names) {
+            break;
+        }
+        names = 0; // a low panel: the icons alone
+    }
+    for (i = 0, ey = 163; i < 2; i++, ey += 11) {
         Word(s, i ? W_STRONG : W_WEAK, i ? "Strong VS." : "Weak VS.");
-        const int vx = Write(8, y, s, CYAN) + 6;
-        Cells(s, Bestiary_Elements(mask[i]));
-        Lead(vx, y, s, W - vx - 4, i ? RED : GREEN);
+        const int vx = Write(8, ey, s, i ? BLUE : RED) + 6;
+        ey = ElemRow(vx, ey, mask[i], names, 1);
     }
     for (i = 0; i < 2; i++) { // the common drop and the rare one
         const BestiaryDrop* d = &info.drop[i];
-        const int y = 186 + i * 16;
+        const int y = drops + i * 16;
         if (!d->code) {
             continue;
         }

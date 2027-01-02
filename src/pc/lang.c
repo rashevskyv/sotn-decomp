@@ -9,6 +9,7 @@
 // (tools/lang/serif_latin.py: letters, digits, marks and the stat arrows
 // MENU_CELL_UP, MENU_CELL_DOWN) come from the built-in pack.
 #include <game.h>
+#include "elements.h"
 #include "ini_keys.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -907,12 +908,14 @@ void Lang_PaintFont8(void) {
 // from an atlas: the serif cells of mfont.bin, and the sheet's own 8x8 cell 3
 // rows down for the rest (the baselines meet). Cell c is at u (c & 15) * 8, v
 // (c >> 4) * 11 of texture page 0x1D; the button marks of src/pc/buttons.c
-// follow from v BUTTON_MARKS_V, a dotted row at v MENU_DOTS_V. The menu opens
+// follow from v BUTTON_MARKS_V, a dotted row at v MENU_DOTS_V, the element
+// icons at v ELEM_ICONS_V. The menu opens
 // over that VRAM, which a stage may use: it is saved on open and put back on
 // close.
 #define MENU_FONT_X 832
 #define MENU_FONT_Y 256
-#define MENU_FONT_H (MENU_DOTS_V + 1)
+#define MENU_FONT_H (ELEM_ICONS_V + 8)
+_Static_assert(MENU_FONT_H <= 256 && ELEM_COUNT * 8 <= 128, "atlas page");
 static int menu_font_on;
 static u16 atlas[32 * MENU_FONT_H];
 // the mark CLUT (16 halfwords from u BUTTON_CLUT_U) lies where no mark is
@@ -965,6 +968,14 @@ int Lang_MenuFont(int on) {
                 ink = n[c] > n[ink] ? c : ink;
             }
             Buttons_Paint(atlas + BUTTON_MARKS_V * 32, 32);
+            // the element icons in the light grey ink of the letters
+            for (c = 0; c < ELEM_COUNT * 64; c++) {
+                if (g_ElemIcon[c / 64][c / 8 % 8] & 0x80 >> c % 8) {
+                    const int u = c / 64 * 8 + c % 8;
+                    atlas[(ELEM_ICONS_V + c / 8 % 8) * 32 + u / 4] |=
+                        6 << (u & 3) * 4;
+                }
+            }
             for (c = 0; c < 32; c++) { // a dot every other texel
                 atlas[MENU_DOTS_V * 32 + c] = ink | ink << 8;
             }
