@@ -155,6 +155,8 @@ extern Primitive* FindFirstUnkPrim2(Primitive* prim, u8 index);
 
 extern s16 g_WaterXTbl[]; // pos TBL
 
-// PC, Saturn stages: the sprite bank of the Saturn shaft's candle (a free
-// ANIMSET_OVL slot, stage_np3.c)
-#define NP3_SATURN_CANDLE_BANK 20
+// PC, Saturn stages: the sprite bank of the Saturn shaft's candle
+// (stage_np3.c). NP3 fills banks 1-12; keep it below 16: the player writes the
+// higher ones while the stage runs (16-19 weapons, 20 the familiar, Maria
+// 16-22)
+#define NP3_SATURN_CANDLE_BANK 13
