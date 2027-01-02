@@ -28,7 +28,7 @@ flowchart LR
 ```
 
 `build.py` makes the program (Linux and Switch), `data/` (including Saturn stages, `SATURN/music/SD*.ogg`, and `SATURN/sfx/`), `lang/es/` (when `ULES-00841` is in `games/`), and `voice/` (when a PSP image and both voice manifests are in `games/`).
-The Windows `sotn.exe` is a manual MinGW build (see `README.md`), and `sotn-datamaker` builds `data/` (with `data/CASTLEMAP/`), `voice/` and `lang/es/` from your discs without a build environment. It also downloads the HD packs to `data/HD/`.
+The Windows `sotn.exe` is a manual MinGW build (see `README.md`), and `sotn-datamaker` builds `data/` (with `data/CASTLEMAP/`), `voice/`, `lang/es/` and `lang/en/` from your discs without a build environment. It also downloads the HD packs to `data/HD/`.
 Custom music files in `music/` are prepared separately with `tools/music/ost_map.py` (`copy` or `import`).
 
 ## Inputs you supply
@@ -73,7 +73,7 @@ Five boxes have a different sound order in Japanese (step 105, plan item 4): ope
 |---|---|---|---|---|
 | en | ps1 | none | stock PS1 text | Works |
 | en | jp | `script_jp_en.bin` | `en_jp.json` | Works |
-| en | psp | `script_psp_en.bin` | PSP image (`disc_text.json`) | Works |
+| en | psp | `script_psp_en.bin` (`lang/en/` or built in) | PSP image (`disc_text.json`) | Works |
 | uk | ps1 | `script.bin` | `ua.json` + `ua_ps1.json` | Works |
 | uk | jp | `script_jp.bin` | `ua.json` + `ua_jp.json` | Works |
 | uk | psp | `script_psp.bin` | `ua.json` + `ua_psp.json` | Works |
@@ -81,7 +81,7 @@ Five boxes have a different sound order in Japanese (step 105, plan item 4): ope
 | es | jp | `lang/es/script_jp.bin` | `es.json` + `es_jp.json` | Works |
 | es | psp | `lang/es/script_psp.bin` | `es.json` + `es_psp.json` | Works |
 
-`Lang_File` (`src/pc/lang.c`) reads the built-in pack (`g_LangPackUk`) for `uk` (and for `en` shared serif cells and `en` `jp`/`psp` script tables), and reads loose files from `lang/es/` for `es`. A missing script file falls back to `script.bin` for `uk`/`es` or stock text for `en` (`CutscenePcAlloc` in `src/pc/cutscene_pc.c`).
+`Lang_File` (`src/pc/lang.c`) reads the built-in pack (`g_LangPackUk`) for `uk` (and for `en` shared serif cells and `en` `jp`/`psp` script tables), reads loose files from `lang/es/` for `es`, and reads `lang/en/script_psp_en.bin` before the built-in copy. A missing script file falls back to `script.bin` for `uk`/`es` or stock text for `en` (`CutscenePcAlloc` in `src/pc/cutscene_pc.c`).
 Loose port menu translations (`lang/<xx>/menu.json`) are read by `src/pc/menu_lang.c` (see [MENU_JSON.md](MENU_JSON.md)).
 
 ## Voices

@@ -242,7 +242,7 @@ python3 tools/castlemap/make.py --repo . --out disks/castlemap --saturn build/au
 
 ### Релізна збірка
 
-`-DSOTN_PUBLIC_BUILD=ON` (типово `OFF`) не вкладає в програму HD-пакети `en`, `uk`, `es` і картинки кімнат.
+`-DSOTN_PUBLIC_BUILD=ON` (типово `OFF`) не вкладає в програму HD-пакети `en`, `uk`, `es`, картинки кімнат і англійські субтитри PSP.
 Тоді Data Maker записує їх у `data/HD/` і `data/CASTLEMAP/` поруч із грою. `tools/release/make_release.sh` використовує цей параметр.
 
 ### 6. Встановлення на Switch

@@ -253,7 +253,7 @@ The script needs Python with NumPy and Pillow.
 
 ### Release build
 
-`-DSOTN_PUBLIC_BUILD=ON` (default `OFF`) leaves the `en`, `uk` and `es` HD packs, the room pictures and the lit armour out of the program.
+`-DSOTN_PUBLIC_BUILD=ON` (default `OFF`) leaves the `en`, `uk` and `es` HD packs, the room pictures the lit armour and the PSP English subtitles out of the program.
 Data Maker then writes them to `data/HD/`, `data/CASTLEMAP/` and `data/ARMOUR_LIGHT.BIN` next to the game. `tools/release/make_release.sh` uses this option.
 
 ### 6. Install on the Switch
