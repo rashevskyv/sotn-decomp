@@ -1870,6 +1870,45 @@ def write_equip_name_ranks(native, translated):
             f.write(ranks)
 
 
+def write_en_script(path, src, boxes, by_id, bad_chars):
+    """An en script table from {box key or ua.json id: markup} -> (boxes, boxes left stock)."""
+    sname = os.path.basename(path)
+    if os.path.exists(path):
+        os.remove(path)
+    recs, nbad, wrapped, left = {}, 0, 0, []
+    for k, markup in sorted(src.items()):
+        key = k if k in boxes else by_id.get(k)
+        if key not in boxes:
+            nbad += 1
+            left.append(f"{k} (no box)")
+            continue
+        data, bad, ok = enc_dialogue_en(markup, boxes[key]["ops"])
+        for ch in bad:
+            bad_chars[ch] = bad_chars.get(ch, 0) + 1
+        if bad or not ok:
+            nbad += 1
+            left.append(f"{k} ({'chars ' + ''.join(bad) if bad else 'ops differ'})")
+            continue
+        wrapped += wrap_markup(markup) != markup
+        recs[key] = data
+    if recs:
+        info = write_scripts(path, recs, sorted({b["file"] for b in boxes.values()}))
+        print(f"{sname}: {len(recs)} boxes ({wrapped} with lines broken at {DLG_LINE_CELLS} cells),"
+              f" {nbad} left stock, {len(info)} scripts")
+        for s in left:
+            print("    left stock:", s)
+    else:
+        print(f"{sname}: no boxes: en keeps the stock text for this voice")
+    return len(recs), nbad
+
+
+def cmd_en_psp(_args):
+    """en_psp PATH: only script_psp_en.bin, from disc_text.json (Data Maker: any PSP image)."""
+    src = load_json_opt(DISC_TEXT).get("psp_en", {})
+    if not write_en_script(sys.argv[2], src, native_boxes(), {}, {})[0]:
+        sys.exit("en_psp: no English PSP text")
+
+
 def cmd_pack(_args):
     lines, _, _, boxes, units, ua = join()
     os.makedirs(OUT, exist_ok=True)
@@ -2067,34 +2106,7 @@ def cmd_pack(_args):
     disc_text_data = load_json_opt(DISC_TEXT)
     for sname, src in (("script_jp_en.bin", load_json_opt(os.path.join(EN, "en_jp.json"))),
                        ("script_psp_en.bin", disc_text_data.get("psp_en", {}))):
-        path = os.path.join(OUT, sname)
-        if os.path.exists(path):
-            os.remove(path)
-        recs, nbad, wrapped, left = {}, 0, 0, []
-        for k, markup in sorted(src.items()):
-            key = k if k in boxes else by_id.get(k)
-            if key not in boxes:
-                nbad += 1
-                left.append(f"{k} (no box)")
-                continue
-            data, bad, ok = enc_dialogue_en(markup, boxes[key]["ops"])
-            for ch in bad:
-                bad_chars[ch] = bad_chars.get(ch, 0) + 1
-            if bad or not ok:
-                nbad += 1
-                left.append(f"{k} ({'chars ' + ''.join(bad) if bad else 'ops differ'})")
-                continue
-            wrapped += wrap_markup(markup) != markup
-            recs[key] = data
-        counts[sname] = (len(recs), nbad)
-        if recs:
-            info = write_scripts(path, recs, rels)
-            print(f"{sname}: {len(recs)} boxes ({wrapped} with lines broken at {DLG_LINE_CELLS} cells),"
-                  f" {nbad} left stock, {len(info)} scripts")
-            for s in left:
-                print("    left stock:", s)
-        else:
-            print(f"{sname}: no boxes: en keeps the stock text for this voice")
+        counts[sname] = write_en_script(os.path.join(OUT, sname), src, boxes, by_id, bad_chars)
     # font8.bin
     from PIL import Image
     im = Image.open(os.path.join(LDIR, "font8.png"))
@@ -2338,13 +2350,13 @@ def cmd_selftest(_args):
 
 def main():
     cmds = {"extract": cmd_extract, "glyphs": cmd_glyphs, "join": cmd_join, "width": cmd_width,
-            "art": cmd_art, "pack": cmd_pack, "vendor": cmd_vendor, "guard": cmd_guard, "selftest": cmd_selftest}
+            "art": cmd_art, "pack": cmd_pack, "en_psp": cmd_en_psp, "vendor": cmd_vendor, "guard": cmd_guard, "selftest": cmd_selftest}
     if len(sys.argv) < 2 or sys.argv[1] not in cmds:
         sys.exit(__doc__)
     c_out = sys.argv[sys.argv.index("--c") + 1] if "--c" in sys.argv else None
     global TABLE, TABLE_INDEX
     TABLE, TABLE_INDEX = rust_table()
-    if LANG != "uk" and sys.argv[1] not in ("pack", "width"):
+    if LANG != "uk" and sys.argv[1] not in ("pack", "width", "en_psp"):
         sys.exit(f"{sys.argv[1]}: uk only (SOTN_LANG={LANG})")
     cmds[sys.argv[1]]({})
     if c_out and sys.argv[1] == "pack":

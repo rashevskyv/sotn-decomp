@@ -81,13 +81,16 @@ static Art gothic; // art.bin "gothic": the drawn gothic letters (no stock hash)
 static u32 Rd32(const u8* p) { return p[0] | p[1] << 8 | p[2] << 16 | (u32)p[3] << 24; }
 static u16 Rd16(const u8* p) { return p[0] | p[1] << 8; }
 
-// A file of the Spanish pack, read once and kept: the callers keep pointers
-// into it.
+// A file of a pack on disk (lang/es/, lang/en/), read once and kept: the callers
+// keep pointers into it.
 #define ES_DIR "lang/es/"
+// The English PSP cutscene text: Data Maker makes it from the player's PSP disc.
+#define EN_DIR "lang/en/"
+#define EN_PSP_TABLE "script_psp_en.bin"
 #define ES_MAX_SIZE 0x100000
-static const u8* EsFile(const char* name, u32* len) {
+static const u8* DiskFile(const char* dir, const char* name, u32* len) {
     static struct {
-        char name[24];
+        char path[40];
         u8* data;
         u32 len;
     } files[32];
@@ -97,16 +100,16 @@ static const u8* EsFile(const char* name, u32* len) {
     long size;
     u8* data = NULL;
     int i;
+    snprintf(path, sizeof(path), "%s%s", dir, name);
     for (i = 0; i < n_files; i++) {
-        if (!strcmp(files[i].name, name)) {
+        if (!strcmp(files[i].path, path)) {
             *len = files[i].len;
             return files[i].data;
         }
     }
-    if (n_files >= LEN(files) || strlen(name) >= sizeof(files[0].name)) {
+    if (n_files >= LEN(files) || strlen(path) >= sizeof(files[0].path)) {
         return NULL;
     }
-    snprintf(path, sizeof(path), ES_DIR "%s", name);
     f = fopen(path, "rb");
     size = 0;
     if (f) {
@@ -121,10 +124,10 @@ static const u8* EsFile(const char* name, u32* len) {
         fclose(f);
     }
     if (!data) {
-        fprintf(stderr, "[lang] es: no %s\n", path);
+        fprintf(stderr, "[lang] no %s\n", path);
         size = 0;
     }
-    strcpy(files[n_files].name, name);
+    strcpy(files[n_files].path, path);
     files[n_files].data = data;
     files[n_files].len = size;
     n_files++;
@@ -136,8 +139,13 @@ const u8* Lang_File(const char* name, u32* len) {
     const u8* p = g_LangPackUk;
     u32 i, n;
     if (pack_lang == PCLANG_ES) {
-        return EsFile(name, len);
+        return DiskFile(ES_DIR, name, len);
     }
+    // the player's own disc first; a build from source also has it inside
+    if (!strcmp(name, EN_PSP_TABLE) && (p = DiskFile(EN_DIR, name, len))) {
+        return p;
+    }
+    p = g_LangPackUk;
     if (g_LangPackUkSize < 12 || memcmp(p, "SOTNPACK", 8)) {
         return NULL;
     }

@@ -677,6 +677,14 @@ func (a *guiApp) startWork() {
 			})
 		}
 
+		if pspInfo != nil {
+			steps = append(steps, func() error {
+				if err := BuildEnglishPSP(work, pspInfo.Reader.path, report.OutputBase, a.appendLog); err != nil {
+					a.appendLog(fmt.Sprintf("Warning: the English PSP subtitles were not made: %v", err))
+				}
+				return nil
+			})
+		}
 		steps = append(steps, func() error {
 			if pspInfo != nil && pspInfo.EUAssetsMatch {
 				spanishLine = "Spanish: added (lang/es)."

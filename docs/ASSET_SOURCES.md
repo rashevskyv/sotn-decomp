@@ -55,7 +55,7 @@ Custom music files in `music/` are prepared separately with `tools/music/ost_map
 | Ukrainian text, PSP voice | Our translation of the PSP boxes | `tools/lang/uk/ua_psp.json` -> `script_psp.bin` | inside the program | Yes | AGPL-3.0 (ours) |
 | Ukrainian dialogue for JP voice and PS1 US voice | Our translation | `tools/lang/uk/ua_jp.json` -> `script_jp.bin`; `tools/lang/uk/ua_ps1.json` -> `script.bin` | inside the program | Yes | AGPL-3.0 (ours) |
 | English from Japanese (158 boxes) | Our translation | `tools/lang/en/en_jp.json` -> `script_jp_en.bin` | inside the program | Yes | AGPL-3.0 (ours) |
-| PSP English text | PSP image, `PSP_GAME/USRDIR/res/ps/PSPBIN/<zone>.bin` | `tools/lang/disc_text.py` -> `disks/text/disc_text.json` -> `script_psp_en.bin` | inside the program | No | Stock, local |
+| PSP English text | PSP image, `PSP_GAME/USRDIR/res/ps/PSPBIN/<zone>.bin` | `tools/lang/disc_text.py` -> `disks/text/disc_text.json` -> `script_psp_en.bin` | `lang/en/` (Data Maker, any PSP image); also inside a build from source | No | Stock, local |
 | Japanese dialogue text | PSP image, `res/ps/hdbin/<zone>.bin` | `tools/lang/disc_text.py` -> `disks/text/disc_text.json` | build input | No | Stock, local |
 | Spanish text, menus and dialogue | PSP EU image (`ULES-00841`) + our manual PS1 dialogue and fixes | `es_extract.py`, `es_build.py`, `SOTN_LANG=es sotn_lang.py pack` | `lang/es/` next to the game | Fixes/scripts: yes (`tools/lang/es/`). Extracted PSP text: no | AGPL-3.0 (ours) + Stock, local |
 | Menu, item, enemy and port words (uk) | Our translation | `ua.json`, `ua_menu.json`, `ua_port.json`, `ua_zones.json`, `ua_code.json` | inside the program | Yes | AGPL-3.0 (ours) |

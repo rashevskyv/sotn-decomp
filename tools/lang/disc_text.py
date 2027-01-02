@@ -15,11 +15,15 @@ ua.json markup: text, \\n, {sN} SET_SPEED, {wN} SET_WAIT, {} for each other op.
 A PSP box goes to a US box by its voice clip (US id = PSP id + 2, JP id = PSP id),
 then by index inside the same script when every clip pair has the same index shift.
 A pair whose ops (without the text ops) differ from the US box is left out.
+PSPBIN holds five languages on the European image: only the English scripts are used
+for psp_en, and one yaml can take its boxes from several of them (pair_all). An English
+box with the same voice clips but other timing ops keeps the US ops (fit_loose).
 sotn_lang.py pack makes script_psp_en.bin from psp_en. Without an image, nothing
 is written and the English PSP text stays stock.
 """
 import argparse
 import collections
+import difflib
 import glob
 import json
 import os
@@ -219,6 +223,64 @@ def pair(us, scripts, delta):
     return {i: sc[j] for i, j in m.items()}
 
 
+def pair_all(us, scripts, delta):
+    """pair() over every disc script a yaml uses: the PSP splits a yaml into several scripts,
+    often at END_CUTSCENE. A match by voice clip wins over a match by index."""
+    segs, start = [], 0
+    for i, u in enumerate(us):
+        if u["ops"][-1:] == [0] or i == len(us) - 1:
+            segs.append((start, us[start:i + 1]))
+            start = i + 1
+
+    def voiced(i, q):
+        return bool({v - delta for v in us[i]["voice"]} & set(q["voice"]))
+
+    got = {}
+    for start, seg in segs + [(0, us)]:
+        left = list(scripts)
+        while left:
+            m = pair(seg, left, delta)
+            if not m:
+                break
+            for i, q in m.items():
+                i += start
+                if i not in got or voiced(i, q) and not voiced(i, got[i]):
+                    got[i] = q
+            used = next(iter(m.values()))
+            left = [s for s in left if not any(used is q for q in s)]
+    return got
+
+
+def fit_loose(q, ops):
+    """fit() for a box whose timing ops differ: the US ops stay, each text run goes before the
+    US op that matches the next PSP op. None: text would fall after the last op."""
+    at = {}  # PSP op index -> US op index
+    for a, b, n in difflib.SequenceMatcher(None, q["ops"], ops, autojunk=False).get_matching_blocks():
+        at.update((a + k, b + k) for k in range(n))
+    before, nxt = [""] * (len(ops) + 1), len(ops)
+    for k in range(len(q["ops"]), -1, -1):
+        nxt = at.get(k, nxt)
+        before[nxt] = q["parts"][k] + before[nxt]
+    return None if before[-1] else "{}".join(before)
+
+
+def fit_en(u, q):
+    """The English text of PSP box q on US box u, or None (the box stays stock)."""
+    ops = [sotn_lang.OP_ALIAS.get(o, o) for o in u["ops"]]
+    if u["text"].strip() and not "".join(q["parts"]).strip():
+        return None
+    mk = fit(q, ops)
+    if mk is None and u["voice"] and {v - 2 for v in u["voice"]} == set(q["voice"]):
+        mk = fit_loose(q, ops)
+    return mk
+
+
+def english(scripts):
+    """The English ones of the scripts of a file (the language words of es_extract.py)."""
+    import es_extract  # here: es_extract imports this module
+    return [s for s in scripts if es_extract.language(s) == "en"]
+
+
 def zone_of(rel):
     return rel.split("/")[1]
 
@@ -261,12 +323,15 @@ def main():
                 if (f, jp) not in cache:
                     d = read(f)
                     cache[(f, jp)] = [boxes_of(ops, "cp932" if jp else "latin-1") for ops in find(d, jp)] if d else []
-                got = pair(bs, cache[(f, jp)], delta)
+                got = pair(bs, cache[(f, jp)], delta) if jp else pair_all(bs, english(cache[(f, jp)]), delta)
                 if got:
                     break
             for i, b in enumerate(bs):
                 q = got.get(i)
-                mk = q and fit(q, [sotn_lang.OP_ALIAS.get(o, o) for o in b["ops"]])
+                if jp:
+                    mk = q and fit(q, [sotn_lang.OP_ALIAS.get(o, o) for o in b["ops"]])
+                else:
+                    mk = q and fit_en(b, q)
                 if q is None:
                     stat[field + " no pair"] += 1
                 elif mk is None:
