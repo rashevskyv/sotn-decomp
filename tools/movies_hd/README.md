@@ -50,7 +50,7 @@ python edit.py OPN frames/final out/OPN_new.mp4
 python grade.py OPN                             # game_hd/OPN_HD.mp4
 ```
 
-The Konami intro (1280x720, second take). It needs `konami/shapes.json` and `snd/LOGO.wav`, both from your own disc:
+The Konami intro (1280x720, second take). It needs `konami/shapes.json` (not published, see above) and `snd/LOGO.wav` from your own disc:
 
 ```bash
 export BURSTSET=2

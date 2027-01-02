@@ -87,6 +87,8 @@ Without the optional discs, the game plays without that content.
 | Improvements | **Room stitch** | A test: neighbour rooms become one wide room. |
 | Improvements | **Skip prologue** | A new game starts at the castle gate. |
 | Image | **Shader, RetroArch shaders** | Scanlines, LCD, CRT and your own `.glslp` presets. |
+| Image | **Movie filter: As game** | The screen shader of the movies. **Off** shows them clean. |
+| Image | **HD movies** | The remastered movies, when their files are there. Off plays the PS1 ones. |
 | Language and sound | **Voice set** | Japanese or PSP English voices. Needs a PSP disc. |
 | Cheats | **Change character: Richter (Saturn)** | Richter in his blue Saturn coat. Needs the Saturn disc. You can also press Up or Down on his card on **Player select**. |
 | Cheats > God mode | **Infinite health, MP, hearts, No damage** | One by one or all together. |
