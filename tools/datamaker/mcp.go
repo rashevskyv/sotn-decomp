@@ -29,7 +29,7 @@ import (
 	"time"
 )
 
-const releaseBaseURL = "https://github.com/rashevskyv/sotn-decomp/releases/download/v"
+const releaseBaseURL = "https://github.com/rashevskyv/sotn-reborn/releases/download/v"
 
 type obj = map[string]any
 
@@ -708,7 +708,7 @@ func downloadGame(ctx context.Context, baseURL, platform, folder string, progres
 	default:
 		return nil, errors.New("platform must be windows, linux, switch1 or switch2")
 	}
-	asset = "sotn-" + PortVersion + "-" + asset
+	asset = "sotn-reborn-" + PortVersion + "-" + asset
 	dest, err := ResolveOutputBase(folder, mode)
 	if err != nil {
 		return nil, err

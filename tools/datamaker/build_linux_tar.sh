@@ -31,7 +31,7 @@ done
 TMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
-PKG_NAME="sotn-datamaker-${VERSION}-linux-x86_64"
+PKG_NAME="sotn-reborn-datamaker-${VERSION}-linux-x86_64"
 STAGE_DIR="$TMP_ROOT/$PKG_NAME"
 mkdir -p "$STAGE_DIR" "$(dirname "$OUT_TAR")"
 

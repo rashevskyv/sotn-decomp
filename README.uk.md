@@ -1,4 +1,4 @@
-# sotn-native
+# SOTN Reborn
 
 Нативний порт Castlevania: Symphony of the Night для **Windows**, **Linux**, **Nintendo Switch 1** і **Nintendo Switch 2**.
 Його зібрано з декомпіляції [sotn-decomp](https://github.com/Xeeynamo/sotn-decomp). Він працює на
@@ -162,7 +162,7 @@ Data Maker (`sotn-datamaker`, Windows і Linux) готує дані PS1, вмі�
 Коротко: клонуйте гілку `switch` разом із підмодулями, покладіть диски в `games/`, потім запустіть `python3 build.py` (Windows: двічі клацніть `build.bat`; потрібен WSL 2).
 
 ```sh
-git clone --recurse-submodules -b switch https://github.com/rashevskyv/sotn-decomp.git sotn-native
+git clone --recurse-submodules -b switch https://github.com/rashevskyv/sotn-reborn.git sotn-native
 ```
 
 ## Документи

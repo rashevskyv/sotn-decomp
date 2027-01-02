@@ -10,7 +10,7 @@ No game data is in this repository. Put your own discs in `games/` (with `build.
 1. Get the source. Clone it in Linux or in WSL 2 (see "Windows" below):
 
    ```sh
-   git clone --recurse-submodules -b switch https://github.com/rashevskyv/sotn-decomp.git sotn-native
+   git clone --recurse-submodules -b switch https://github.com/rashevskyv/sotn-reborn.git sotn-native
    cd sotn-native
    ```
 
@@ -133,7 +133,7 @@ These are the steps that `build.py` does for you.
 ### 1. Get the source
 
 ```sh
-git clone --recurse-submodules -b switch https://github.com/rashevskyv/sotn-decomp.git sotn-native
+git clone --recurse-submodules -b switch https://github.com/rashevskyv/sotn-reborn.git sotn-native
 cd sotn-native
 ```
 
@@ -262,7 +262,7 @@ The port uses its own folder, `/switch/sotn-native/`, on the SD card:
 
 | Path on the SD card | What | From |
 |---|---|---|
-| `/switch/sotn-native/sotn.nro` (or `sotn-<version>-switch1.nro` / `sotn-<version>-switch2.nro` from releases) | The program | `build/switch/sotn.nro` or release archive (do not mix Switch 1 and Switch 2 binaries) |
+| `/switch/sotn-native/sotn.nro` (or `sotn-reborn-<version>-switch1.nro` / `sotn-reborn-<version>-switch2.nro` from releases) | The program | `build/switch/sotn.nro` or release archive (do not mix Switch 1 and Switch 2 binaries) |
 | `/switch/sotn-native/data/` | The game files | `build/switch/data/` (all of it, including `SATURN/` when Saturn is enabled) |
 | `/switch/sotn-native/data/ST/<STAGE>/F_<STAGE>.BIN` | Saturn stitched rooms (only with Saturn stages) | `build/switch/saturn_stitches/disks/us/ST/` (copy over `data/ST/`) |
 | `/switch/sotn-native/voice/jp/`, `voice/psp/` | Voice sets (optional) | see [AUDIO_VOICES.md](AUDIO_VOICES.md) |

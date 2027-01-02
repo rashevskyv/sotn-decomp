@@ -341,7 +341,7 @@ def check_clone():
         if b"\r\n" in f.read():
             raise Failed("this clone has Windows line ends. Clone it again with: "
                          "git clone -c core.autocrlf=false --recurse-submodules -b switch "
-                         "https://github.com/rashevskyv/sotn-decomp.git")
+                         "https://github.com/rashevskyv/sotn-reborn.git")
     run(["git", "submodule", "update", "--init", "--recursive"])
 
 

@@ -33,7 +33,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-PKG_NAME="sotn-datamaker-${VERSION}-win64"
+PKG_NAME="sotn-reborn-datamaker-${VERSION}-win64"
 STAGE_DIR="$TMP_ROOT/$PKG_NAME"
 mkdir -p "$STAGE_DIR" "$(dirname "$OUT_ZIP")"
 

@@ -167,11 +167,11 @@ def verify(directory, build, version):
         "linux-x86_64": ("tar.gz", "linux", "sotn", {"sotn", "icon.jpg", "LICENSE"}),
     }
     for platform, preset in (("switch1", "switch"), ("switch2", "switch2")):
-        name = f"sotn-{version}-{platform}.nro"
+        name = f"sotn-reborn-{version}-{platform}.nro"
         games[platform] = ("zip", preset, name, {name, "LICENSE"})
 
     for platform, (ext, preset, name, required) in games.items():
-        path = directory / f"sotn-{version}-{platform}.{ext}"
+        path = directory / f"sotn-reborn-{version}-{platform}.{ext}"
         files = inspect_archive(path)
         ensure(files == required | {"THIRD_PARTY.txt"}, f"{path.name}: archive contents")
         ensure(read_member(path, "LICENSE") == Path("LICENSE").read_bytes(), f"{path.name}: project licence")
@@ -190,7 +190,7 @@ def verify(directory, build, version):
                 "DATAMAKER.md", "DATAMAKER.uk.md", "spanish.zip", "licenses_sotn-assets.txt",
                 "licenses_sotn-datamaker.txt"}
     for platform, ext in (("win64", "zip"), ("linux-x86_64", "tar.gz")):
-        name = f"sotn-datamaker-{version}-{platform}"
+        name = f"sotn-reborn-datamaker-{version}-{platform}"
         path = directory / f"{name}.{ext}"
         files = inspect_archive(path)
         if ext == "zip":

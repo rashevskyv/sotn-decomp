@@ -28,7 +28,7 @@ import (
 //go:embed hdpacks.json
 var hdPacksJSON []byte
 
-const hdRawURL = "https://raw.githubusercontent.com/rashevskyv/sotn-decomp/"
+const hdRawURL = "https://raw.githubusercontent.com/rashevskyv/sotn-reborn/"
 
 // the language packs, in the order of the --hd list and the GUI boxes
 var hdLangs = []string{"en", "uk", "es"}

@@ -110,7 +110,7 @@ Source: https://ffmpeg.org/releases/ffmpeg-${ffmpeg_version%-*}.tar.xz
 devkitPro changes and build script:
 https://github.com/devkitPro/pacman-packages/tree/master/switch/ffmpeg
 Written offer: for at least 3 years you can ask for the complete source of
-these libraries at https://github.com/rashevskyv/sotn-decomp/issues
+these libraries at https://github.com/rashevskyv/sotn-reborn/issues
 Configure line:
 $ffmpeg_config
 
@@ -187,7 +187,7 @@ PYTHON
 
 pack_game() {
     local preset=$1 platform=$2 name=$3
-    local package=sotn-$version-$platform
+    local package=sotn-reborn-$version-$platform
     local files=$state/package-files
     local binary=$state/$preset/$name
     case "$preset" in switch*) binary=$state/$preset/sotn.nro ;; esac
@@ -219,12 +219,12 @@ pack_game win win64 sotn.exe
 build_game linux
 pack_game linux linux-x86_64 sotn
 build_game switch
-pack_game switch switch1 "sotn-$version-switch1.nro"
+pack_game switch switch1 "sotn-reborn-$version-switch1.nro"
 # The console self-test, a release file of its own.
 require_file "$state/switch/sotn-check.nro"
 clean_nro "$state/switch/sotn-check.nro" "$stage/sotn-check.nro"
 build_game switch2
-pack_game switch2 switch2 "sotn-$version-switch2.nro"
+pack_game switch2 switch2 "sotn-reborn-$version-switch2.nro"
 require_file "$state/switch2/sotn-check.nro"
 clean_nro "$state/switch2/sotn-check.nro" "$stage/sotn-check-switch2.nro"
 
@@ -252,12 +252,12 @@ for platform in win64 linux-x86_64; do
 done
 
 packages=(
-    "sotn-$version-win64.zip"
-    "sotn-$version-linux-x86_64.tar.gz"
-    "sotn-$version-switch1.zip"
-    "sotn-$version-switch2.zip"
-    "sotn-datamaker-$version-win64.zip"
-    "sotn-datamaker-$version-linux-x86_64.tar.gz"
+    "sotn-reborn-$version-win64.zip"
+    "sotn-reborn-$version-linux-x86_64.tar.gz"
+    "sotn-reborn-$version-switch1.zip"
+    "sotn-reborn-$version-switch2.zip"
+    "sotn-reborn-datamaker-$version-win64.zip"
+    "sotn-reborn-datamaker-$version-linux-x86_64.tar.gz"
     "sotn-check.nro"
     "sotn-check-switch2.nro"
 )

@@ -10,7 +10,7 @@
 1. Отримайте код. Клонуйте його в Linux або у WSL 2 (див. «Windows» нижче):
 
    ```sh
-   git clone --recurse-submodules -b switch https://github.com/rashevskyv/sotn-decomp.git sotn-native
+   git clone --recurse-submodules -b switch https://github.com/rashevskyv/sotn-reborn.git sotn-native
    cd sotn-native
    ```
 
@@ -133,7 +133,7 @@ flowchart LR
 ### 1. Отримайте код
 
 ```sh
-git clone --recurse-submodules -b switch https://github.com/rashevskyv/sotn-decomp.git sotn-native
+git clone --recurse-submodules -b switch https://github.com/rashevskyv/sotn-reborn.git sotn-native
 cd sotn-native
 ```
 
@@ -251,7 +251,7 @@ python3 tools/castlemap/make.py --repo . --out disks/castlemap --saturn build/au
 
 | Шлях на SD-картці | Що це | Звідки |
 |---|---|---|
-| `/switch/sotn-native/sotn.nro` (або `sotn-<version>-switch1.nro` / `sotn-<version>-switch2.nro` із релізів) | Програма | `build/switch/sotn.nro` або архів релізу (не змішуйте бінарники Switch 1 і Switch 2) |
+| `/switch/sotn-native/sotn.nro` (або `sotn-reborn-<version>-switch1.nro` / `sotn-reborn-<version>-switch2.nro` із релізів) | Програма | `build/switch/sotn.nro` або архів релізу (не змішуйте бінарники Switch 1 і Switch 2) |
 | `/switch/sotn-native/data/` | Файли гри | `build/switch/data/` (усе, включно з `SATURN/` за наявності Saturn) |
 | `/switch/sotn-native/data/ST/<STAGE>/F_<STAGE>.BIN` | Зшиті кімнати Saturn (лише з етапами Saturn) | `build/switch/saturn_stitches/disks/us/ST/` (скопіюйте поверх `data/ST/`) |
 | `/switch/sotn-native/voice/jp/`, `voice/psp/` | Набори голосів (необов'язково) | див. [AUDIO_VOICES.uk.md](AUDIO_VOICES.uk.md) |

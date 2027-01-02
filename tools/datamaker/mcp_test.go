@@ -62,12 +62,12 @@ func TestMCPProtocol(t *testing.T) {
 func TestDownloadGame(t *testing.T) {
 	var z bytes.Buffer
 	w := zip.NewWriter(&z)
-	for _, name := range []string{"sotn-" + PortVersion + "-switch1.nro", "LICENSE"} {
+	for _, name := range []string{"sotn-reborn-" + PortVersion + "-switch1.nro", "LICENSE"} {
 		f, _ := w.Create(name)
 		io.WriteString(f, name)
 	}
 	w.Close()
-	asset := "sotn-" + PortVersion + "-switch1.zip"
+	asset := "sotn-reborn-" + PortVersion + "-switch1.zip"
 	sum := fmt.Sprintf("%x", sha256.Sum256(z.Bytes()))
 	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {

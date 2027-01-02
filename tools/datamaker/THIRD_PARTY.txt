@@ -3,7 +3,7 @@ sotn-native Data Maker - Third-Party Software & License Notices
 
 1. sotn-native / sotn-datamaker.exe / saturn-assets.exe
    License : GNU Affero General Public License v3.0 or later (see LICENSE)
-   Source  : https://github.com/rashevskyv/sotn-decomp (branch: switch)
+   Source  : https://github.com/rashevskyv/sotn-reborn (branch: switch)
    Runtime : Go standard library (BSD-3-Clause, https://go.dev/LICENSE)
 
 2. FFmpeg 7.1.1 (ffmpeg.exe)
@@ -14,7 +14,7 @@ sotn-native Data Maker - Third-Party Software & License Notices
    Written source offer:
      The complete corresponding machine-readable source code for ffmpeg.exe is
      available at the FFmpeg 7.1.1 tarball URL above, or upon written request
-     via https://github.com/rashevskyv/sotn-decomp/issues for at least 3 years.
+     via https://github.com/rashevskyv/sotn-reborn/issues for at least 3 years.
    Exact configure flags:
      --arch=x86_64
      --target-os=mingw32
@@ -44,7 +44,7 @@ sotn-native Data Maker - Third-Party Software & License Notices
    saturn-sound-player : MIT License (copyright saturn_sound_player contributors)
    Ymir (ymir-core)    : GNU General Public License v3.0 (see COPYING.GPLv3)
                          https://github.com/StrikerX3/Ymir
-   Port repository     : https://github.com/rashevskyv/sotn-decomp (branch: switch)
+   Port repository     : https://github.com/rashevskyv/sotn-reborn (branch: switch)
 
 4. MinGW-w64 Runtime & GCC C/C++ Runtime (statically linked in Windows binaries)
    mingw-w64 runtime   : Zope Public License 2.1 (ZPL-2.1) & public domain notices
@@ -98,7 +98,7 @@ sotn-native Data Maker - Third-Party Software & License Notices
   COPYING.LGPLv2.1; libimagequant is GPL-3.0-or-later and JBIG-KIT is
   GPL-2.0-or-later, used here under GPL-3.0, see COPYING.GPLv3). The license of
   each package is in es-python-lib/licenses/. Their source: https://packages.ubuntu.com/source/noble/
-  or on request via https://github.com/rashevskyv/sotn-decomp/issues for at
+  or on request via https://github.com/rashevskyv/sotn-reborn/issues for at
   least 3 years. The bundle uses neutral example paths and IPs reserved
   for documentation in Python's help text.
 

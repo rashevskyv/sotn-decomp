@@ -1,4 +1,4 @@
-# sotn-native Data Maker (Windows і Linux)
+# SOTN Reborn Data Maker (Windows і Linux)
 
 English: [DATAMAKER.md](DATAMAKER.md). Загальний опис проєкту: [README.uk.md](../README.uk.md).
 
@@ -80,13 +80,13 @@ Data Maker малює з вашого диска PS1 обладунок лица
 
 ## 2. Де взяти й як розпакувати
 
-1. Завантажте архів гри та архів Data Maker з одного релізу. [Релізи на GitHub](https://github.com/rashevskyv/sotn-decomp/releases).
+1. Завантажте архів гри та архів Data Maker з одного релізу. [Релізи на GitHub](https://github.com/rashevskyv/sotn-reborn/releases).
    - Виберіть архів гри для Windows, Linux, Switch 1 або Switch 2. Розпакуйте його, щоб отримати програму гри.
-   - Для Data Maker на Windows виберіть `sotn-datamaker-0.8.343-win64.zip`.
-2. Клацніть правою кнопкою по `sotn-datamaker-0.8.343-win64.zip` і виберіть **Видобути все... (Extract All...)**.
+   - Для Data Maker на Windows виберіть `sotn-reborn-datamaker-0.8.343-win64.zip`.
+2. Клацніть правою кнопкою по `sotn-reborn-datamaker-0.8.343-win64.zip` і виберіть **Видобути все... (Extract All...)**.
 3. Розпакуйте **всі** файли в одну папку (тримайте `sotn-datamaker.exe`, `saturn-assets.exe`, `saturn-sfx.exe`, `ffmpeg.exe`, `sotn-assets.exe`, `es-python.exe`, `spanish.zip`, `libfribidi-0.dll`, папку `licenses`, `LICENSE`, `COPYING.LGPLv2.1`, `COPYING.GPLv3` та `THIRD_PARTY.txt` разом в одній папці).
 
-На Linux завантажте натомість `sotn-datamaker-0.8.343-linux-x86_64.tar.gz` і розпакуйте командою `tar xzf sotn-datamaker-0.8.343-linux-x86_64.tar.gz`. Тримайте допоміжні програми для Linux і папку `es-python-lib/` поруч із `sotn-datamaker`. Потрібен Linux x86_64 з glibc 2.39 або новішою (наприклад, Ubuntu 24.04, Debian 13, Fedora 40 чи новіші). Далі див. розділ 5.
+На Linux завантажте натомість `sotn-reborn-datamaker-0.8.343-linux-x86_64.tar.gz` і розпакуйте командою `tar xzf sotn-reborn-datamaker-0.8.343-linux-x86_64.tar.gz`. Тримайте допоміжні програми для Linux і папку `es-python-lib/` поруч із `sotn-datamaker`. Потрібен Linux x86_64 з glibc 2.39 або новішою (наприклад, Ubuntu 24.04, Debian 13, Fedora 40 чи новіші). Далі див. розділ 5.
 
 Якщо потрібних архівів ще немає, зберіть гру та Data Maker в Ubuntu 24.04. Клонуйте репозиторій із підмодулями й установіть інструменти за README. Команда `python3 build.py --pc-only` збирає гру для Linux. Команда `bash tools/datamaker/build_linux_tar.sh` створює архів Data Maker для Linux у `out/`. [Інструкція зі збирання](../README.uk.md#швидкий-старт).
 
@@ -133,7 +133,7 @@ Data Maker малює з вашого диска PS1 обладунок лица
   lang\es\          <-- необов'язково (іспанська, з європейським диском PSP)
 ```
 
-1. Скопіюйте NRO для своєї консолі в `<SD-картка>\switch\sotn-native\`. Файли в релізі мають назви `sotn-0.8.343-switch1.nro` та `sotn-0.8.343-switch2.nro`.
+1. Скопіюйте NRO для своєї консолі в `<SD-картка>\switch\sotn-native\`. Файли в релізі мають назви `sotn-reborn-0.8.343-switch1.nro` та `sotn-reborn-0.8.343-switch2.nro`.
 2. Безпечно витягніть SD-картку та вставте її в Switch.
 3. Відкрийте **Homebrew Menu** (Альбом або запуск гри з утриманням `R` для повного обсягу пам'яті) і запустіть **sotn-native**.
 
