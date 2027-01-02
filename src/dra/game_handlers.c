@@ -634,6 +634,9 @@ void HandlePlay(void) {
         }
 #ifdef PLATFORM_PSYZ
         // a VRAM readback per explored map cell (5087C.c func_800F1B08)
+        // no menu is open here: a soft reset can leave the menu font on,
+        // and func_800F2120 would put it back over the map
+        LANG_MENU_FONT(0);
         PerfLog_SubBegin(PERF_SUB_MAP);
         func_800F2120();
         PerfLog_SubEnd(PERF_SUB_MAP);
