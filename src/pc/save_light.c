@@ -21,6 +21,7 @@
 #include "save_light_glsl.h"
 
 extern int g_Dithering; // sotn.ini, ini_keys.c
+extern int g_Sharp3d;
 
 #define SAVE_GP0 0x14 // a NOP on the PS1 GPU
 #define FACES 24
@@ -625,9 +626,13 @@ static int SaveGp0(const u_long* words, int n, void* user) {
         .y = (s16)(words[1] >> 16),
     };
 
-    short box[4];
-    Box(part.f, (int)part.x, (int)part.y, box);
-    s_Canvas = Psyz_VideoSharpPass(Draw, &part, box) != 0;
+    if (g_Sharp3d) {
+        short box[4];
+        Box(part.f, (int)part.x, (int)part.y, box);
+        s_Canvas = Psyz_VideoSharpPass(Draw, &part, box) != 0;
+    } else {
+        s_Canvas = Psyz_VideoCanvasPass(Draw, &part) != 0;
+    }
     return 2;
 }
 

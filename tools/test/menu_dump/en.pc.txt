@@ -14,6 +14,7 @@ display	aspect	Aspect	< Auto >	Shape of the picture inside the window.
 display	fullscreen	Fullscreen	< On >	Window or full screen. The key F11 too.
 display	hd_textures	HD textures	< On >	PNG texture packs. Applies at the next start.
 display	dithering	Dithering	< On >	The PS1 dot pattern on colour gradients.
+display	sharp_3d	Sharp 3D objects	< Off >	Crystal and coffin at window resolution.
 display	shader	Shader	< Off >	Old screen look. HD art is softer with it.
 display	shader_page	RetroArch shaders	-	Shaders folder presets, two at once, and their settings.
 display	shader_curve	CRT Geom curve	< 100% >	How much CRT Geom bends the picture. 0: flat.
@@ -160,6 +161,7 @@ title_image	aspect	Aspect	< Auto >	Shape of the picture inside the window.
 title_image	fullscreen	Fullscreen	< On >	Window or full screen. The key F11 too.
 title_image	hd_textures	HD textures	< On >	PNG texture packs. Applies at the next start.
 title_image	dithering	Dithering	< On >	The PS1 dot pattern on colour gradients.
+title_image	sharp_3d	Sharp 3D objects	< Off >	Crystal and coffin at window resolution.
 title_image	shader	Shader	< Off >	Old screen look. HD art is softer with it.
 title_image	shader_page	RetroArch shaders	-	Shaders folder presets, two at once, and their settings.
 title_image	shader_curve	CRT Geom curve	< 100% >	How much CRT Geom bends the picture. 0: flat.

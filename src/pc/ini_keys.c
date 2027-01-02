@@ -64,6 +64,7 @@ int g_PerfLog = INI_DEFAULT_perf_log; // perf_log.c
 int g_GlFinish = INI_DEFAULT_gl_finish; // sotn.c
 int g_Dithering = INI_DEFAULT_dithering; // sotn.c
 int g_GlassFx = INI_DEFAULT_glass_fx; // src/pc/glass_glare.h
+int g_Sharp3d = INI_DEFAULT_sharp_3d; // src/pc/save_light.c
 int g_MusicFiles = INI_DEFAULT_music_source;
 int g_DialogSkip = INI_DEFAULT_dialogue_skip;
 int g_NoPause = INI_DEFAULT_no_pause;

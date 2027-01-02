@@ -28,6 +28,7 @@ The built-in `menu_default.json` overrides some defaults when no `sotn.ini` sets
 | `easy_spells` | 0 off, 1 sold spells after you learn them (default), 2 all spells from the start. See [Easy spells](#easy-spells). |
 | `easy_spells_button` | The button held for easy spells: `right_hand`, `left_hand`, `jump`, `backdash`, `wolf`, `mist`, `bat` or `pocket` (default). Also a row of the button settings in the game. See [Easy spells](#easy-spells). |
 | `no_pause` | 0 (default): the game stops for a moment at Life Max Up, Heart Max Up, level up and a new relic, as on PS1. 1: no stop. The words still show, one after the other. Ordinary items never stop the game. |
+| `sharp_3d` | 0 (default): the save room crystal and coffin are drawn at the resolution of the game picture. 1: at the window's resolution. |
 | `bestiary` | `buy` (default): the first press on the librarian's row **List $1000** buys the Enemy list for 1000 gold; then Alucard's Start menu has **Bestiary**. The save keeps the purchase. `start`: there from the start. `original`: no Start menu row; the librarian's free list. With the Saturn content, the 17 Saturn-only monsters are in the bestiary too, after the others; they have no librarian description. |
 | `balance_set` | `port`, `ps1` or `saturn`. The preset sets all balance rules. Custom toggles keep it for the other rules. |
 | `title_menu` | 1: Start on the title screen opens the Saturn-style menu. 0: Start begins the game at once, as on PS1. |
@@ -98,6 +99,8 @@ The five built-in ones come from the libretro glsl-shaders project. With a shade
 `shader_curve` (**CRT Geom curve**) sets how much CRT Geom bends the picture: from 0% (flat) to 200%, 100% by default.
 
 `dithering` (**Dithering**, on by default) is the PS1 dot pattern on colour gradients: menu windows, some effects, the candle and window light, the side fog and the save rooms. Off removes the dots, and the gradients, the light and the fog are then smooth. It is on the **Image** page, in the pause menu and on the title screen, and acts at once.
+
+`sharp_3d` (**Sharp 3D objects**, off by default) draws the save room crystal and coffin at the window's resolution. Nothing changes under a screen shader, or when the window has no more pixels than the game picture. It is on the **Image** page, in the pause menu and on the title screen, and acts at once.
 
 `portraits` (**Portraits**): `auto` (**Auto**, default) shows the HD portraits, and the original PS1 ones while a RetroArch preset is on; `hd` (**HD**) is always HD; `ps1` (**Original**) is always PS1.
 

@@ -87,6 +87,8 @@
  "hd_movies.help": "Desactivado: vídeos originales de PS1.",
  "dithering": "Tramado",
  "dithering.help": "Puntos de PS1 en los degradados.",
+ "sharp_3d": "Objetos 3D nítidos",
+ "sharp_3d.help": "Cristal y ataúd en alta resolución.",
  "cheat_max_level": "Todos al nivel 99",
  "cheat_max_level.help": "Alucard y familiares: nivel 99. Apagarlo no lo quita.",
  "cat_developer": "Desarrollo",

@@ -134,6 +134,7 @@
     NUMBER(room_fill_damage, g_RoomFillDamage, 1, 0, 1, BOOL, SAVE, "Draw small dark marks (cracks, chips, stains) over the side strips that repeat the room's own edge tiles, so the copies look less alike. 0 shows the plain tiles.") \
     NUMBER(elevator_front_ornaments, g_ElevatorFront, 1, 0, 1, BOOL, SAVE, "Draw the Alchemy Laboratory elevator lattice in front of the lift and player.") \
     NUMBER(dithering, g_Dithering, 1, 0, 1, BOOL, SAVE, "PS1 dithering, the fine dot pattern on color gradients in the light and fog, and the dots painted into the Underground Garden ground. 0 turns it off: they are then smooth. Acts at once.") \
+    NUMBER(sharp_3d, g_Sharp3d, 0, 0, 1, BOOL, SAVE, "Draw the save room crystal and coffin at the window's resolution. No effect under a screen shader or when the window has no more pixels than the game picture. Acts at once.") \
     CHOICE(hud_style, g_HudStyle, 1, DEFAULT, "Alucard's HUD: classic is the PS1 one, without the Pocket icon; improved is the one of the port.", hud_style_names, "classic", "improved") \
     NUMBER(hud_liquid_motion, g_HudLiquidSim, 1, 0, 1, BOOL, SAVE, "Animate the hearts liquid in the HUD.") \
     NUMBER(glass_fx, g_GlassFx, 1, 0, 1, BOOL, SAVE, "Draw the Marble Gallery clock glass with reflected windows, dirt and moving glare. 0 shows the original glass sprites.") \

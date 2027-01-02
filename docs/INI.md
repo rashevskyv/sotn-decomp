@@ -162,6 +162,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `room_fill_damage` | int | `1` | 0–1 | Draw small dark marks (cracks, chips, stains) over the side strips that repeat the room's own edge tiles, so the copies look less alike. 0 shows the plain tiles. |
 | `elevator_front_ornaments` | int | `1` | 0–1 | Draw the Alchemy Laboratory elevator lattice in front of the lift and player. |
 | `dithering` | int | `1` | 0–1 | PS1 dithering, the fine dot pattern on color gradients in the light and fog, and the dots painted into the Underground Garden ground. 0 turns it off: they are then smooth. Acts at once. |
+| `sharp_3d` | int | `0` | 0–1 | Draw the save room crystal and coffin at the window's resolution. No effect under a screen shader or when the window has no more pixels than the game picture. Acts at once. |
 | `hud_style` | enum | `improved` | `classic`, `improved` | Alucard's HUD: classic is the PS1 one, without the Pocket icon; improved is the one of the port. |
 | `hud_liquid_motion` | int | `1` | 0–1 | Animate the hearts liquid in the HUD. |
 | `glass_fx` | int | `1` | 0–1 | Draw the Marble Gallery clock glass with reflected windows, dirt and moving glare. 0 shows the original glass sprites. |
