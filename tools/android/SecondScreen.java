@@ -170,8 +170,9 @@ public class SecondScreen implements DisplayManager.DisplayListener {
             return false;
         }
         Display d = pick();
-        if (d == null || shown >= 0 && shown != d.getDisplayId()) {
+        if (shown >= 0 && (d == null || shown != d.getDisplayId())) {
             close();
+            front();
         }
         if (d == null || shown >= 0 || !game.hasWindowFocus() || tries >= 3
                 || SystemClock.uptimeMillis() < retryAt) {
@@ -202,6 +203,7 @@ public class SecondScreen implements DisplayManager.DisplayListener {
                 }
             };
             p.getWindow().addFlags(FLAGS);
+            p.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
             p.requestWindowFeature(Window.FEATURE_NO_TITLE);
             p.setContentView(new Panel(p.getContext()));
             p.setCancelable(false);
@@ -259,8 +261,8 @@ public class SecondScreen implements DisplayManager.DisplayListener {
     }
 
     /**
-     * The pad follows the top display. A new activity there takes it along, and
-     * so do Home or an app opened from the bars under our window: take it back.
+     * The pad follows the top display. A new activity there takes it along, and a
+     * panel that closes leaves it to what was under it: take it back.
      */
     private void front() {
         ActivityManager am = (ActivityManager) game.getSystemService(Context.ACTIVITY_SERVICE);
@@ -308,6 +310,7 @@ public class SecondScreen implements DisplayManager.DisplayListener {
             }
             s.side = this;
             getWindow().addFlags(FLAGS);
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
             setContentView(new Panel(this));
         }
 
@@ -349,15 +352,15 @@ public class SecondScreen implements DisplayManager.DisplayListener {
         private ByteBuffer pixels;
         private int scale, serial;
 
-        // lay out under the bars and keep the picture between them, also when
-        // the window has the focus and hides them: nothing moves
+        // lay out under the bars and keep the picture between them. Do not hide
+        // them (here or by the theme's FLAG_FULLSCREEN): a window that can take
+        // the focus would, and they are the way to the apps of this display
         @SuppressWarnings("deprecation") // the insets controller needs API 30
         Panel(Context context) {
             super(context);
             paint.setFilterBitmap(false);
-            setSystemUiVisibility(SYSTEM_UI_FLAG_FULLSCREEN | SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                    | SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                    | SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+            setSystemUiVisibility(SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         }
 
         @Override
@@ -440,9 +443,8 @@ public class SecondScreen implements DisplayManager.DisplayListener {
         @Override
         public boolean onTouchEvent(MotionEvent e) {
             if (current == this && e.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                if (live != null) {
-                    live.front(); // a touch here brings a lost pad back
-                }
+                // no front() here: the focus stays on this window, which feeds the
+                // game. Each move of it makes Android release the held buttons
                 if (dst.contains((int) e.getX(), (int) e.getY())) {
                     nativeTap(((int) e.getX() - dst.left) / scale,
                             ((int) e.getY() - dst.top) / scale);
