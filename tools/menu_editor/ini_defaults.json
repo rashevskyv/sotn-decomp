@@ -1482,6 +1482,17 @@
    "denied": false
   },
   {
+   "key": "no_pause",
+   "type": "int",
+   "min": 0,
+   "max": 1,
+   "extra": [],
+   "pc": 0,
+   "switch": 0,
+   "description": "No freeze for the Life Max Up, Heart Max Up, level up and relic words. The words still show, one after the other.",
+   "denied": false
+  },
+  {
    "key": "prologue_fast_forward",
    "type": "int",
    "min": 0,

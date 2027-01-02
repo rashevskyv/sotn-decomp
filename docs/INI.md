@@ -181,6 +181,7 @@ Numeric toggles use 0 for off and nonzero for on, except
 | `equip_sort_body_reverse` | int | `0` | 0–1 | Reverse the body list sort: Name from Z, Attack and Defense from the lowest. R3 on the Equip screen flips it; Select and a new sort reset it. |
 | `dialogue_skip` | int | `0` | 0–1 | Let Start fast-forward dialogue and Cross reveal or advance each box. |
 | `maria_boss` | enum | `psp` | `off`, `psp` | The Maria scene in the Castle Center for Alucard: off plays the PS1 scene, psp the PSP fight. Read when the area loads. |
+| `no_pause` | int | `0` | 0–1 | No freeze for the Life Max Up, Heart Max Up, level up and relic words. The words still show, one after the other. |
 | `prologue_fast_forward` | int | `1` | 0–1 | Let holding Cross run the prologue text scroll four times faster. |
 | `menu_fill_screen` | int | `1` | 0–1 | Fill the wide screen with the pause, status, and equip menus. |
 | `glitch_ring` | int | `0` | 0–1 | Keep the last frames in memory for visual bug reports. L3 (F8 on PC) saves them as PNGs with frames.json in recordings/glitch_*/. |

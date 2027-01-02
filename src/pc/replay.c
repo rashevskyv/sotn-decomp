@@ -251,6 +251,9 @@ static u32 ModFingerprint(void) {
     if (g_BestiaryMode != BESTIARY_BUY) { // the Start menu's rows, the gold
         hash = (hash ^ (0x424500u + g_BestiaryMode)) * 16777619u;
     }
+    if (g_NoPause) { // no freeze: the game runs on under the pick-up words
+        hash = (hash ^ 0x4E5041u) * 16777619u;
+    }
     if (g_RoomStitch) { // the pair list and the merge algorithm
         hash = (hash ^ RoomStitch_Fingerprint()) * 16777619u;
     }

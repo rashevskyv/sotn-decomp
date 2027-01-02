@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "dra.h"
 #include "dra_bss.h"
+#ifdef PLATFORM_PSYZ
+#include "../pc/no_pause.h"
+#endif
 
 // BSS
 extern s32 D_8013808C;
@@ -1442,6 +1445,11 @@ void EntityLevelUpAnimation(Entity* self) {
     unkstruct = &D_800AE180[upperParams];
     switch (self->step) {
     case 0:
+#ifdef PLATFORM_PSYZ
+        if (NoPause_BannerWaits(self, &g_Entities[4], &g_Entities[64])) {
+            return;
+        }
+#endif
         self->primIndex = AllocPrimitives(PRIM_GT4, 14);
         if (self->primIndex == -1) {
             return;
@@ -1480,10 +1488,17 @@ void EntityLevelUpAnimation(Entity* self) {
         self->ext.factory.unk84 = 0x40;
         self->step++;
         D_80138090 = 0;
+#ifdef PLATFORM_PSYZ
+        NoPause_Start(self);
+#endif
         break;
     case 1:
         if (++D_80138090 == 2) {
+#ifdef PLATFORM_PSYZ
+            NoPause_SetFreeze(self, 3);
+#else
             g_unkGraphicsStruct.unk28 = 3;
+#endif
         }
         self->ext.factory.unk80 -= 8;
         self->ext.factory.unk82 -= 8;
@@ -1532,13 +1547,20 @@ void EntityLevelUpAnimation(Entity* self) {
             self->ext.factory.unk7E = 0;
         }
         if (self->ext.factory.unk80 > 0x200) {
+#ifdef PLATFORM_PSYZ
+            NoPause_SetFreeze(self, 0);
+#else
             g_unkGraphicsStruct.unk28 = 0;
+#endif
             DestroyEntity(self);
             return;
         }
         break;
     }
 
+#ifdef PLATFORM_PSYZ
+    NoPause_Hold(self);
+#endif
     posX_hi = self->posX.i.hi - 176;
     posY_hi = self->posY.i.hi;
     for (prim = &g_PrimBuf[self->primIndex], i = 0; i < 14; prim = prim->next,

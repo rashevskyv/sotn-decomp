@@ -762,6 +762,27 @@ def t_ini_defaults_json(_o):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+def t_no_pause(_o):
+    """src/pc/no_pause.h (no_pause, issue 57): which pick-up banner freezes the game, which one
+    ends the freeze, and which one waits for its turn."""
+    cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    if not cc:
+        raise Skip("no C compiler")
+    psyz_include = Path(REPO) / "tools" / "psyz" / "psyz" / "include"
+    if not psyz_include.is_dir():
+        raise Skip("tools/psyz is not initialized")
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = Path(tmp) / "no_pause_test"
+        result = sh([cc, "-std=gnu17", *GAME_CFLAGS, "-DPLATFORM_PSYZ", "-D__psyz",
+                     "-D_internal_version_us", "-DHARD_LINK", "-DNON_MATCHING", "-Iinclude",
+                     "-Isrc/pc", "-I", str(psyz_include), "src/pc/no_pause_test.c", "-o", str(exe)],
+                    cwd=REPO)
+        assert result.returncode == 0, "compile: " + result.stderr[-3000:]
+        result = sh([str(exe)])
+        assert result.returncode == 0, result.stdout + result.stderr
+        return result.stdout.strip()
+
+
 def t_ini_round_trip(_o):
     cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
     if not cc:
@@ -2245,7 +2266,7 @@ def t_ost_map(_o):
     assert r.returncode == 0, (r.stdout + r.stderr)[-1200:]
 
 
-OFFLINE = [t_room_music, t_spanish_gameover_assets,t_small_save_width, t_lang_selftest, t_cheat_save, t_saturn_maria_fidelity, t_saturn_sym_case, t_saturn_assets, t_wide_maths, t_room_fog, t_room_light, t_room_stitch_rank, t_full_map, t_map_hints, t_room_patch, t_room_patch_gen, t_room_patch_stage_names, t_web_serve, t_web_panel, t_music_bar, t_audio_swap, t_audio_mix, t_hwtest, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_ftp_server, t_sfx_rumble, t_equip_sort, t_music_hall_layout, t_minimap, t_second_screen, t_ini_docs, t_edge_fill_table, t_edge_fill_rows, t_castle_map, t_rumble_tables, t_ini_defaults_json, t_ini_round_trip,
+OFFLINE = [t_room_music, t_spanish_gameover_assets,t_small_save_width, t_lang_selftest, t_cheat_save, t_saturn_maria_fidelity, t_saturn_sym_case, t_saturn_assets, t_wide_maths, t_room_fog, t_room_light, t_room_stitch_rank, t_full_map, t_map_hints, t_room_patch, t_room_patch_gen, t_room_patch_stage_names, t_web_serve, t_web_panel, t_music_bar, t_audio_swap, t_audio_mix, t_hwtest, t_wide_decide, t_sfx_panel, t_sound_settings, t_haptic, t_ftp_server, t_sfx_rumble, t_equip_sort, t_music_hall_layout, t_minimap, t_second_screen, t_ini_docs, t_edge_fill_table, t_edge_fill_rows, t_castle_map, t_rumble_tables, t_ini_defaults_json, t_no_pause, t_ini_round_trip,
            t_full_map_clip, t_saturn_balance, t_move_stats, t_menu_dump, t_menu_json_unit, t_menu_json_default, t_menu_json_broken, t_menu_json_defaults,
            t_stitch_editor, t_menu_editor, t_menu_editor_artifact, t_menu_editor_preview, t_menu_json_items, t_menu_json_custom, t_menu_lang_unit, t_menu_lang, t_menu_width, t_prim_alloc, t_dialogue_pad, t_simple_spells, t_quick_item, t_kill_stats, t_bestiary, t_script_tables, t_hd_names, t_hd_parity,
            t_stock_guard_selftest, t_no_stock_in_git, t_pcdata_runs, t_ring_decode, t_ring_decode_browser, t_ringview, t_ost_map, t_room_stitch]
