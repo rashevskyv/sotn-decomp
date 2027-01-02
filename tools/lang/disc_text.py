@@ -248,7 +248,12 @@ def pair_all(us, scripts, delta):
                     got[i] = q
             used = next(iter(m.values()))
             left = [s for s in left if not any(used is q for q in s)]
-    return got
+    # pair() takes the first box that shares a clip: a box with exactly the same clips is better
+    for i, u in enumerate(us):
+        want = {v - delta for v in u["voice"]}
+        if want and (i not in got or set(got[i]["voice"]) != want):
+            got[i] = next((q for s in scripts for q in s if set(q["voice"]) == want), got.get(i))
+    return {i: q for i, q in got.items() if q}
 
 
 def fit_loose(q, ops):
@@ -275,10 +280,20 @@ def fit_en(u, q):
     return mk
 
 
+# The PSP's Castle Center has one line in two clip files with the same bytes (201d.at3 = 202d.at3,
+# 201f.at3 = 202f.at3): its script plays the first id, the US box has the second.
+SAME_CLIP = {964: 971, 966: 973}
+
+
 def english(scripts):
-    """The English ones of the scripts of a file (the language words of es_extract.py)."""
+    """The English ones of the scripts of a file (the language words of es_extract.py; the short
+    script of the second ferryman has none of them, only "thy")."""
     import es_extract  # here: es_extract imports this module
-    return [s for s in scripts if es_extract.language(s) == "en"]
+
+    def is_en(s):
+        lang = es_extract.language(s)
+        return lang == "en" or lang == "?" and "thy " in " ".join(p for q in s for p in q["parts"]).lower()
+    return [[dict(q, voice=[SAME_CLIP.get(v, v) for v in q["voice"]]) for q in s] for s in scripts if is_en(s)]
 
 
 def zone_of(rel):
