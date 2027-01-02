@@ -2,8 +2,9 @@
 // The Axe Knight's glints follow the flames (armour_glint.h says how a piece is relit). He is drawn as ever. Over
 // each part of him go only the dots that the relit piece has otherwise: the part's own quad made into a rectangle of
 // such dots, all four corners on one texel of that part with the number wanted. So no VRAM of our own, and a hit flash
-// or a fade colours those dots too. A relit piece comes from s_Light, a local file of relit pictures; without one,
-// armour_glint.h makes it from what the game has loaded. Nothing of his art is kept in the repository.
+// or a fade colours those dots too. A relit piece comes from s_Light, relit pictures of the game's art: built in from a
+// local file, or read from data/ARMOUR_LIGHT.BIN, which Data Maker makes from the player's own disc. Without them
+// armour_glint.h makes the piece from what the game has loaded. Nothing of his art is kept in the repository.
 #include <game.h>
 #include <math.h>
 #include <psyz/video.h>
@@ -11,14 +12,33 @@
 
 #include "armour_draw.h"
 #include "armour_glint.h"
+#include "pc.h"
 #include "room_light.h"
 
 // s_Light: per piece w, h, row, then 16 pictures of w * h numbers as drawn, turn 0 as painted; then a 0.
-// tools/armourlight/bake.py writes it.
+// tools/armourlight/make.py writes it.
 #ifdef SOTN_ARMOUR_LIGHT
 #include "../../disks/armour_light.inc"
 #else
-static const u8 s_Light[] = {0};
+static u8 s_Light[0x80000]; // data/ARMOUR_LIGHT.BIN (364870 bytes now); {0}, no pieces, until a good one is read
+#define LIGHT_FILE SOTN_DATA_DIR "/ARMOUR_LIGHT.BIN"
+
+// No file: nothing to say. One that is not whole records and the closing 0 is not used.
+static void LoadLight(void) {
+    if (!Io_FileExists(LIGHT_FILE)) {
+        return;
+    }
+    const int n = FileReadToBuf(LIGHT_FILE, s_Light, 0, sizeof(s_Light));
+    int at = 0;
+
+    while (at < n - 3 && s_Light[at]) {
+        at += 3 + 16 * s_Light[at] * s_Light[at + 1];
+    }
+    if (at != n - 1 || s_Light[at]) {
+        WARNF("%s is damaged: not used", LIGHT_FILE);
+        s_Light[0] = 0;
+    }
+}
 #endif
 
 #define SIDE ARMOUR_GLINT_SIDE
@@ -465,6 +485,14 @@ static bool Knight(const Entity* e) {
 }
 
 void ArmourDraw_Frame(void) {
+#ifndef SOTN_ARMOUR_LIGHT
+    static bool loaded;
+
+    if (!loaded) {
+        loaded = true;
+        LoadLight();
+    }
+#endif
     s_Used = 0;
     s_Buf = g_CurrentBuffer == &g_GpuBuffers[1];
 }
@@ -523,7 +551,7 @@ void ArmourDraw_Part(const Entity* e, const s16* part, const POLY_GT4* poly, OT_
 
     for (int r = 0; r < n; r++, run++) {
         POLY_GT4* prim = &s_Prim[s_Buf][s_Used++];
-        const int c = p->texel[run->n], i = c % (w + 2) - 1, j = c / (w + 2) - 1;
+        const int c = p->texel[run->n & 15], i = c % (w + 2) - 1, j = c / (w + 2) - 1; // & 15: may be a file's
         const int u = p->of.tu + (p->of.flip & 2 ? w - 1 - i : i);
         const int v = p->of.tv + (p->of.flip & 1 ? p->of.h - 1 - j : j);
         // he faces left: the picture is mirrored once more on screen

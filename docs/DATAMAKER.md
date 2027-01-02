@@ -15,7 +15,7 @@ A disc image is a backup copy of a game disc you own:
 
 | Input | What it gives | Required? |
 |---|---|---|
-| PlayStation 1, USA (`SLUS-00067`) | The main game (`data/` and `sotn-xa.cue`) and the pictures of the painted castle map (`data/CASTLEMAP/`). | **Yes** |
+| PlayStation 1, USA (`SLUS-00067`) | The main game (`data/` and `sotn-xa.cue`), the pictures of the painted castle map (`data/CASTLEMAP/`) and the light on the Axe Knight's armour (`data/ARMOUR_LIGHT.BIN`). | **Yes** |
 | Sega Saturn, Japan (`T-9527G`, unmodified) | Saturn stages, stitched rooms, Saturn Maria, Saturn SFX and music (`data/SATURN/music/SD23.ogg`–`SD2D.ogg` for gameplay and Music Hall). Adds the Saturn rooms to the painted map. | Optional |
 | PSP *Dracula X Chronicles* (EU/USA/KR) | Japanese (`voice/jp/`) and PSP English (`voice/psp/`) voices. The Europe disc (`ULES-00841`) also gives Spanish (`lang/es/`). | Optional |
 | Xbox 360 *Castlevania: Harmony of Despair*: the folder with your game and DLC packages | Seven music arrangements (`music/hd/`) for the **Music: Alternative** setting. | Optional |
@@ -73,6 +73,11 @@ Data Maker downloads the packs you choose from the project's repository on GitHu
 Data Maker draws the room pictures of the painted castle map from your discs and writes them to `data/CASTLEMAP/`.
 It always does this, and it takes a few minutes. The PS1 disc is enough. The Saturn disc adds the Saturn rooms; without it those rooms are black on the map.
 
+### Light on the Axe Knight's armour
+
+Data Maker draws the Axe Knight's armour lit from 16 sides, from your PS1 disc, and writes it to `data/ARMOUR_LIGHT.BIN`.
+It always does this. Without the file the game still runs: only the glints on the armour move.
+
 ## 2. Where to get it and how to unpack
 
 1. Download the game archive and Data Maker archive from the same release. [GitHub Releases](https://github.com/rashevskyv/sotn-decomp/releases).
@@ -106,6 +111,7 @@ If the matching release archives are unavailable, you can build the game and Dat
    - If you added a Saturn disc, it checks all 53 Saturn file hashes, converts the 5 Saturn stages, stitches the 6 rooms, builds `HORSE.BIN` and Saturn SFX, and encodes `data/SATURN/music/SD23.ogg`–`SD2D.ogg` for gameplay and Music Hall.
    - If you added a PSP disc, it locates each `.at3` clip by path, verifies its SHA-256, and writes `voice\jp\<ID>.pcm` and `voice\psp\<ID>.pcm`.
    - If the PSP disc is the European one (`ULES-00841`), it makes the Spanish files in `lang\es\`.
+   - It draws the light on the Axe Knight's armour into `data\ARMOUR_LIGHT.BIN`.
    - It draws the map pictures into `data\CASTLEMAP\`.
    - It downloads the ticked HD packs into `data\HD\`.
 9. When the **Data Maker Complete** popup appears, click **OK**. Check the log for any optional part you selected. For Spanish, look for **Spanish done** and the `lang/es/` folder.

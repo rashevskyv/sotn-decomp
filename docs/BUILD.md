@@ -240,10 +240,21 @@ python3 tools/castlemap/make.py --repo . --out disks/castlemap --saturn build/au
 `--saturn` names a CMake build folder with Saturn stages (for example `build/auto/pc` or `build/win`). Leave it out without the Saturn disc.
 The script needs Python with NumPy and Pillow.
 
+### Light on the Axe Knight's armour
+
+The lit armour comes from your disc. `build.py` does not make it. Make it after the first build, then build again:
+
+```sh
+python3 tools/armourlight/make.py
+```
+
+It reads the pictures that the build put in `assets/st/nz0` and writes `disks/armour_light.inc`.
+The script needs Python with NumPy and Pillow.
+
 ### Release build
 
-`-DSOTN_PUBLIC_BUILD=ON` (default `OFF`) leaves the `en`, `uk` and `es` HD packs and the room pictures out of the program.
-Data Maker then writes them to `data/HD/` and `data/CASTLEMAP/` next to the game. `tools/release/make_release.sh` uses this option.
+`-DSOTN_PUBLIC_BUILD=ON` (default `OFF`) leaves the `en`, `uk` and `es` HD packs, the room pictures and the lit armour out of the program.
+Data Maker then writes them to `data/HD/`, `data/CASTLEMAP/` and `data/ARMOUR_LIGHT.BIN` next to the game. `tools/release/make_release.sh` uses this option.
 
 ### 6. Install on the Switch
 

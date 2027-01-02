@@ -321,6 +321,12 @@ func main() {
 		return nil
 	})
 	steps = append(steps, func() error {
+		if err := BuildArmourLight(work, report.OutputBase, func(s string) { fmt.Println(" ", s) }); err != nil {
+			fmt.Fprintf(os.Stderr, "Warning: the armour light was not made: %v\n", err)
+		}
+		return nil
+	})
+	steps = append(steps, func() error {
 		var err error
 		mapPictures, err = BuildCastleMap(work, report.OutputBase, func(s string) { fmt.Println(" ", s) })
 		if err != nil {

@@ -692,6 +692,13 @@ func (a *guiApp) startWork() {
 			return nil
 		})
 		steps = append(steps, func() error {
+			setControlText(a.statusLbl, "Drawing the armour light...")
+			if err := BuildArmourLight(work, report.OutputBase, a.appendLog); err != nil {
+				a.appendLog("WARNING: the armour light was not made: " + err.Error())
+			}
+			return nil
+		})
+		steps = append(steps, func() error {
 			var err error
 			setControlText(a.statusLbl, "Drawing the map pictures (a few minutes)...")
 			mapPictures, err = BuildCastleMap(work, report.OutputBase, a.appendLog)
