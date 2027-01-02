@@ -1186,6 +1186,9 @@ static void Moves(void) {
 // Use mode: second_screen_items. Then there is no Pocket.
 static int UseMode(void) { return g_SecondItems == 1; }
 
+// the items that have had a place in this game: a used up one keeps it
+static u8 had[NUM_HAND_ITEMS];
+
 static void Pocket(void) {
     static u8 list[NUM_HAND_ORDER];
     u8 s[TEXT_MAX];
@@ -1220,13 +1223,15 @@ static void Pocket(void) {
         }
         Text(8, 90, Word(s, W_PUT, "Put in the Pocket"), W - 16, CYAN);
     }
-    // the order of the Equip menu
-    for (int i = 0; i < NUM_HAND_ORDER; i++) {
-        const int id = g_Status.equipHandOrder[i];
-        if (QuickItem_Eligible(id) &&
-            (g_Status.equipHandCount[id] ||
-             (!UseMode() && id == (int)g_QuickItem))) {
-            list[n++] = id;
+    // by id, not equipHandOrder: a place never moves, and a put swaps entries
+    // of that order (AddToInventory)
+    for (int id = 1; id < NUM_HAND_ITEMS; id++) {
+        if (QuickItem_Eligible(id)) {
+            had[id] |= g_Status.equipHandCount[id] ||
+                       (!UseMode() && id == (int)g_QuickItem);
+            if (had[id]) {
+                list[n++] = id;
+            }
         }
     }
     int rows = (H - y0 - 2) / 27;
@@ -1248,10 +1253,12 @@ static void Pocket(void) {
         const int cw = Len(s) * 8;
         Text(x + w - 3 - cw, y + 2, s, cw, CYAN);
         ItemName(s, id);
-        Text(x + 22, y + 2, s, w - 27 - cw, on ? YELLOW : WHITE);
+        Text(x + 22, y + 2, s, w - 27 - cw, on ? YELLOW : count ? WHITE : GREY);
         Effect(s, id, 0);
-        Lead(x + 22, y + 13, s, w - 25, GREEN);
-        Hit(x, y, w, 25, A_ITEM, id);
+        Lead(x + 22, y + 13, s, w - 25, count ? GREEN : GREY);
+        if (count) {
+            Hit(x, y, w, 25, A_ITEM, id);
+        }
     }
     Arrows(2 * rows, n);
 }
@@ -1623,6 +1630,7 @@ static void Draw(int which) {
     if (g_GameState != Game_Play || g_DemoMode != Demo_None) {
         Background();
         msg_until = 0;
+        memset(had, 0, sizeof(had)); // another game may be loaded next
         Centred(0, W, H / 2 - 16, Ascii(s, "Castlevania"), YELLOW);
         Centred(0, W, H / 2 + 2, Ascii(s, "Symphony of the Night"), GREY);
         return;
@@ -1692,10 +1700,6 @@ static void Ask(int kind, int id) {
     msg_until = 0;
 }
 
-// use mode: after the last piece the list moves up, and a second tap of a
-// double tap would use the next item
-static u32 items_held;
-
 // 1: the frame of the request has run
 static int Answer(void) {
     u8 s[TEXT_MAX], name[TEXT_MAX];
@@ -1715,9 +1719,6 @@ static int Answer(void) {
         Add(s, " ");
         ItemName(name, asked.id);
         Say(s, name);
-        if (!g_Status.equipHandCount[asked.id]) {
-            items_held = frames + 45;
-        }
     }
     asked.kind = 0;
     return 1;
@@ -1758,9 +1759,7 @@ static void Tapped(int x, int y) {
         break;
     case A_ITEM:
         if (UseMode()) {
-            if (frames >= items_held) {
-                Ask(ASK_USE, arg);
-            }
+            Ask(ASK_USE, arg);
         } else { // a tap on the present one empties the Pocket
             Ask(ASK_PUT, arg == (int)g_QuickItem ? 0 : arg);
         }

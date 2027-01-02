@@ -266,6 +266,14 @@ int main(void) {
     SecondScreen_Tap(20, 110);
     Step();
     assert(s_ask == 1 && s_kind == ASK_PUT && s_id == 1);
+    // a put swaps entries of equipHandOrder: the places stay
+    g_Status.equipHandOrder[1] = 2;
+    g_Status.equipHandOrder[2] = 1;
+    s_ask = 0;
+    Draw(page);
+    SecondScreen_Tap(20, 110);
+    Step();
+    assert(s_ask == 1 && s_id == 1);
     g_QuickItem = 1;
     Draw(page);
     SecondScreen_Tap(20, 60);
@@ -282,7 +290,7 @@ int main(void) {
     SecondScreen_Tap(20, 70);
     Step();
     assert(s_ask == 2 && s_kind == ASK_USE && s_id == 1);
-    // the last piece used: a double tap does not reach the next item
+    // the last piece used: its place stays, and no longer takes a tap
     g_Status.equipHandCount[1] = 0;
     g_Simple.done = g_Timer + 1;
     g_Timer++;
@@ -290,10 +298,7 @@ int main(void) {
     SecondScreen_Tap(20, 70);
     Step();
     assert(s_ask == 2);
-    for (int i = 0; i < 8; i++) {
-        Step();
-    }
-    SecondScreen_Tap(20, 70);
+    SecondScreen_Tap(200, 70);
     Step();
     assert(s_ask == 3 && s_id == 2);
     asked.kind = 0;

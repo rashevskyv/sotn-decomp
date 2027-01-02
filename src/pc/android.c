@@ -97,6 +97,8 @@ bool Psyz_PadHasNintendoCodes(SDL_JoystickID id) {
 
 void Android_Frame(void) {
     static int lost, resume;
+    extern int g_BackgroundInput; // psyz: off would drop the pad the same way
+    g_BackgroundInput = 1;
     const int now = SDL_GetAtomicInt(&focus_lost);
     if (now == lost) {
         return;
@@ -115,6 +117,8 @@ void Android_Init(int* argc, char*** argv) {
     static char* args[64];
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1"); // the port menu
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0"); // a thumb is no click
+    // a tap on the second screen takes the focus from SDL's window
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     // else SDL asks for every orientation: its window is resizable
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
     const char* dir = SDL_GetAndroidExternalStoragePath();

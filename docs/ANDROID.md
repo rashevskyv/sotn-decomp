@@ -75,7 +75,8 @@ Image, Second screen (`second_screen`).
 - **Monsters**: shown once the bestiary is owned (`bestiary`). It opens on the
   last monster killed, with its numbers, drops and kill count.
 - **Pocket** (Alucard only): tap an item to put it in the Pocket. Tap the item in
-  the Pocket to empty it.
+  the Pocket to empty it. The items are in a fixed order and keep their places:
+  a used up one stays, greyed, until you leave the game.
 
 Second screen items (`second_screen_items`) changes what a tap on an item does.
 `pocket` (default) puts the item in the Pocket. `use` uses the item at once: the

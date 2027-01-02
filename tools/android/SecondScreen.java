@@ -22,6 +22,8 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.Display;
+import android.view.InputDevice;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.Window;
@@ -43,9 +45,10 @@ public class SecondScreen implements DisplayManager.DisplayListener {
     static native void nativeTap(int x, int y);
     static native boolean nativeEnabled();
 
-    // the window must never take the focus: the pad follows it
-    private static final int FLAGS = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+    // A tap on the other display makes it the system's focused display, and the
+    // keys and sticks go there. So the window takes the focus and hands them to
+    // the game (FLAG_NOT_FOCUSABLE lost them to whatever was under it).
+    private static final int FLAGS = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
             | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
 
     private static SecondScreen live; // the started one, for Side
@@ -158,7 +161,10 @@ public class SecondScreen implements DisplayManager.DisplayListener {
             return false;
         }
         if (!nativeEnabled()) {
-            close();
+            if (shown >= 0) {
+                close();
+                front();
+            }
             noSide = false;
             tries = 0;
             return false;
@@ -184,7 +190,17 @@ public class SecondScreen implements DisplayManager.DisplayListener {
     private void present(Display d) {
         final Presentation p;
         try {
-            p = new Presentation(game, d);
+            p = new Presentation(game, d) {
+                @Override
+                public boolean dispatchKeyEvent(KeyEvent e) {
+                    return game.dispatchKeyEvent(e) || super.dispatchKeyEvent(e);
+                }
+
+                @Override
+                public boolean dispatchGenericMotionEvent(MotionEvent e) {
+                    return stick(game, e) || super.dispatchGenericMotionEvent(e);
+                }
+            };
             p.getWindow().addFlags(FLAGS);
             p.requestWindowFeature(Window.FEATURE_NO_TITLE);
             p.setContentView(new Panel(p.getContext()));
@@ -210,6 +226,12 @@ public class SecondScreen implements DisplayManager.DisplayListener {
         dialog = p;
         shown = d.getDisplayId();
         say("panel on display " + shown + ": presentation");
+    }
+
+    // sticks, triggers and the hat only: a pointer has coordinates of its own
+    private static boolean stick(Activity game, MotionEvent e) {
+        return (e.getSource() & InputDevice.SOURCE_CLASS_JOYSTICK) != 0
+                && game.dispatchGenericMotionEvent(e);
     }
 
     private void startSide(int id) {
@@ -298,6 +320,16 @@ public class SecondScreen implements DisplayManager.DisplayListener {
         }
 
         @Override
+        public boolean dispatchKeyEvent(KeyEvent e) {
+            return live != null && live.game.dispatchKeyEvent(e) || super.dispatchKeyEvent(e);
+        }
+
+        @Override
+        public boolean dispatchGenericMotionEvent(MotionEvent e) {
+            return live != null && stick(live.game, e) || super.dispatchGenericMotionEvent(e);
+        }
+
+        @Override
         protected void onDestroy() {
             if (live != null && live.side == this) {
                 live.side = null; // shown stays: no new one before the next onStart
@@ -317,8 +349,8 @@ public class SecondScreen implements DisplayManager.DisplayListener {
         private ByteBuffer pixels;
         private int scale, serial;
 
-        // a window without the focus cannot hide the bars: these flags only lay
-        // it out under them, and the picture stays between them
+        // lay out under the bars and keep the picture between them, also when
+        // the window has the focus and hides them: nothing moves
         @SuppressWarnings("deprecation") // the insets controller needs API 30
         Panel(Context context) {
             super(context);
@@ -332,7 +364,7 @@ public class SecondScreen implements DisplayManager.DisplayListener {
         @SuppressWarnings("deprecation") // getInsets needs API 30
         public WindowInsets onApplyWindowInsets(WindowInsets in) {
             if (Build.VERSION.SDK_INT >= 30) {
-                Insets i = in.getInsets(
+                Insets i = in.getInsetsIgnoringVisibility(
                         WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 bars.set(i.left, i.top, i.right, i.bottom);
             } else {
