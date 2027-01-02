@@ -1060,7 +1060,7 @@ static void ModeTests(const char* st) {
     assert(s_Count == 0 && s_NoteCount == 0);
     s_Mode = 2; // the scan finds more than the list
     Stage(cat, "cat");
-    assert(s_Count > 1);
+    assert(s_Count == 1 && s_St[0].a == 16 && s_St[0].b == 19);
 
     s_Mode = 1;
     s_PairsPath = file;
@@ -1068,11 +1068,11 @@ static void ModeTests(const char* st) {
     WriteFile(
         file, "{\"version\":1,\"pairs\":["
               "{\"stage\":\"no3\",\"a\":6,\"b\":5,\"enabled\":false},"
-              "{\"stage\":\"cat\",\"a\":14,\"b\":13,\"enabled\":true}]}");
+              "{\"stage\":\"cat\",\"a\":19,\"b\":16,\"enabled\":true}]}");
     Stage(no3, "no3");
     assert(s_Count == 0 && s_NoteCount == 0);
     Stage(cat, "cat");
-    assert(s_Count == 1 && s_St[0].a == 13 && s_St[0].b == 14);
+    assert(s_Count == 1 && s_St[0].a == 16 && s_St[0].b == 19);
     // pairs that fail: skipped with a reason, the built-in pair still merges
     WriteFile(file, "[{\"stage\":\"no3\",\"a\":2,\"b\":7},"    // other heights
                     "{\"stage\":\"no3\",\"a\":0,\"b\":200},"   // no room 200
@@ -1083,6 +1083,12 @@ static void ModeTests(const char* st) {
     assert(!s_Notes[0].why && s_Notes[1].why && s_Notes[3].why);
     assert(!strcmp(s_Notes[2].why, "no such room"));
     assert(!strcmp(s_Notes[4].why, "a save, loading or redirect room"));
+    // a secret wall writes its tiles at fixed indexes (issue 53): not joined
+    WriteFile(file, "[{\"stage\":\"cat\",\"a\":13,\"b\":14}]");
+    Stage(cat, "cat");
+    assert(s_Count == 0 && s_NoteCount == 1);
+    assert(FixedTiles("no4", 8) && FixedTiles("no4_sat", 8));
+    assert(!FixedTiles("no4", 9) && !FixedTiles("rno4", 8));
     // one room in two pairs: the first pair takes it
     WriteFile(file, "[{\"stage\":\"rlib\",\"a\":11,\"b\":10,\"want\":true},"
                     "{\"stage\":\"rlib\",\"a\":12,\"b\":11}]");
@@ -1090,11 +1096,11 @@ static void ModeTests(const char* st) {
     assert(s_Count == 1 && s_St[0].a == 11 && s_NoteCount == 2);
     assert(!strcmp(s_Notes[1].why, "in another pair"));
     // a pair of the other room table of the stage (cat_sat): a log line only
-    WriteFile(file, "[{\"stage\":\"cat_sat\",\"a\":13,\"b\":14}]");
+    WriteFile(file, "[{\"stage\":\"cat_sat\",\"a\":16,\"b\":19}]");
     Stage(cat, "cat");
     assert(s_Count == 0 && s_NoteCount == 0);
     // a broken file: the built-in pairs only
-    WriteFile(file, "[{\"stage\":\"cat\",\"a\":13,\"b\":14},");
+    WriteFile(file, "[{\"stage\":\"cat\",\"a\":16,\"b\":19},");
     Stage(cat, "cat");
     assert(s_Count == 0);
     Stage(no3, "no3");

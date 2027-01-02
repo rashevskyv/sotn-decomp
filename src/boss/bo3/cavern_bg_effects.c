@@ -72,7 +72,8 @@ void EntityFloatingIcePlatform(Entity* self) {
     }
 
     hitboxPtr = &ice_platform_hitboxes[hitboxIndex * 2];
-#if TARGET == TARGET_PSP
+// the order of *p++, *p is not defined in C (issue 54)
+#if TARGET == TARGET_PSP || defined(PLATFORM_PSYZ)
     GetPlayerCollisionWith(self, hitboxPtr[0], hitboxPtr[1], 4);
 #else
     GetPlayerCollisionWith(self, *hitboxPtr++, *hitboxPtr, 4);

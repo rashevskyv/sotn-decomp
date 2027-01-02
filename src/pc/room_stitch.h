@@ -10,7 +10,7 @@ extern int g_RoomStitchUsed;
 extern int g_RoomStitch;
 // room_stitch = 2 pairs come from a scan: raise this when the scan or a row of
 // edge_fill_table.h changes, the replay fingerprint (replay.c) hashes it
-#define ROOM_STITCH_AUTO_VERSION 2
+#define ROOM_STITCH_AUTO_VERSION 3
 
 // after a stage overlay load (name: the loaded module, "no0" or "no0_sat"):
 // merge the listed or the scanned pairs of side-by-side rooms that pass the
