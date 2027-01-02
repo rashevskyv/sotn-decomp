@@ -1488,11 +1488,14 @@ void EntityLevelUpAnimation(Entity* self) {
         self->ext.factory.unk84 = 0x40;
         self->step++;
         D_80138090 = 0;
+#ifdef PLATFORM_PSYZ
+        NoPause_Start(self);
+#endif
         break;
     case 1:
         if (++D_80138090 == 2) {
 #ifdef PLATFORM_PSYZ
-            NoPause_Freeze(self);
+            NoPause_SetFreeze(self, 3);
 #else
             g_unkGraphicsStruct.unk28 = 3;
 #endif
@@ -1545,7 +1548,7 @@ void EntityLevelUpAnimation(Entity* self) {
         }
         if (self->ext.factory.unk80 > 0x200) {
 #ifdef PLATFORM_PSYZ
-            NoPause_Thaw(self);
+            NoPause_SetFreeze(self, 0);
 #else
             g_unkGraphicsStruct.unk28 = 0;
 #endif
@@ -1555,6 +1558,9 @@ void EntityLevelUpAnimation(Entity* self) {
         break;
     }
 
+#ifdef PLATFORM_PSYZ
+    NoPause_Hold(self);
+#endif
     posX_hi = self->posX.i.hi - 176;
     posY_hi = self->posY.i.hi;
     for (prim = &g_PrimBuf[self->primIndex], i = 0; i < 14; prim = prim->next,
