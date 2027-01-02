@@ -2153,7 +2153,9 @@ def cmd_pack(_args):
     plates = plate_records(srcs) + popup_words.records() + local_records()
     if LANG == "es":
         import gameover_lowres
+        import stage_pics
         plates += gameover_lowres.records(disc, REPO, fnv)
+        plates += stage_pics.records(DATA, png_vram, vram_rect, fnv)
     with open(os.path.join(OUT, "art.bin"), "wb") as f:
         f.write(b"SOTNART1" + struct.pack("<I", len(recs) + len(plates)))
         for r in recs:
