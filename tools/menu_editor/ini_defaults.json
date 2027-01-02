@@ -1220,7 +1220,7 @@
    "extra": [],
    "pc": 1,
    "switch": 1,
-   "description": "Candle, torch and lamp light: the flames of a room light its walls, and the room between them is darker. Only the picture changes. A room without a known light stays as it is.",
+   "description": "Candle, torch and lamp light: the flames of a room light its walls, and the room between them is darker. Only the picture changes. A room without a light is dark too.",
    "denied": false
   },
   {
