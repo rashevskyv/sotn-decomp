@@ -47,6 +47,7 @@ qol	prologue_fast_forward	Prologue speed	< On >	Hold the action button to speed 
 qol	skip_cd_rooms	Skip CD rooms	< On >	A CD loading corridor is skipped.
 qol	warp_map	Warp map	< On >	A warp portal shows a map to pick the room.
 qol	dialogue_skip	Dialogue skip	< On >	Start skips scene. Action button advances text.
+qol	no_pause	No pause	< Off >	No freeze at level up, HP, hearts or relics.
 qol	castle_map_look	Map look	< Living tiles >	Picture of the castle map. Changes at once.
 qol	minimap	Minimap	< On >	Show explored rooms in the corner.
 qol	minimap_look	Minimap look	< Classic >	Painted: the rooms of the painted map.
@@ -189,6 +190,7 @@ title_controls	back	Back	-	Go back one page.
 title_improvements	skip_prologue	Skip prologue	< Off >	A new game starts at the castle gate.
 title_improvements	prologue_fast_forward	Prologue speed	< On >	Hold the action button to speed up the prologue.
 title_improvements	dialogue_skip	Dialogue skip	< On >	Start skips scene. Action button advances text.
+title_improvements	no_pause	No pause	< Off >	No freeze at level up, HP, hearts or relics.
 title_improvements	skip_cd_rooms	Skip CD rooms	< On >	A CD loading corridor is skipped.
 title_improvements	warp_map	Warp map	< On >	A warp portal shows a map to pick the room.
 title_improvements	castle_map_look	Map look	< Living tiles >	Picture of the castle map. Changes at once.

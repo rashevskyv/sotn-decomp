@@ -153,6 +153,7 @@
     NUMBER(equip_sort_body_reverse, g_EquipSortBodyRev, 0, 0, 1, BOOL, SAVE, "Reverse the body list sort: Name from Z, Attack and Defense from the lowest. R3 on the Equip screen flips it; Select and a new sort reset it.") \
     NUMBER(dialogue_skip, g_DialogSkip, 0, 0, 1, BOOL, SAVE, "Let Start fast-forward dialogue and Cross reveal or advance each box.") \
     CHOICE(maria_boss, g_MariaBoss, 1, DEFAULT, "The Maria scene in the Castle Center for Alucard: off plays the PS1 scene, psp the PSP fight. Read when the area loads.", maria_boss_names, "off", "psp") \
+    NUMBER(no_pause, g_NoPause, 0, 0, 1, BOOL, SAVE, "No freeze for the Life Max Up, Heart Max Up, level up and relic words. The words still show, one after the other.") \
     NUMBER(prologue_fast_forward, g_PrologueFF, 1, 0, 1, BOOL, SAVE, "Let holding Cross run the prologue text scroll four times faster.") \
     NUMBER(menu_fill_screen, g_MenuFill, 1, 0, 1, BOOL, SAVE, "Fill the wide screen with the pause, status, and equip menus.") \
     NUMBER(glitch_ring, g_GlitchRing, 0, 0, 1, BOOL, SAVE, "Keep the last frames in memory for visual bug reports. L3 (F8 on PC) saves them as PNGs with frames.json in recordings/glitch_*/.") \
@@ -184,6 +185,7 @@ extern int g_MinimapLook;
 extern int g_Rewind, g_LogSync;
 extern int g_InputOverlay;
 extern int g_TitleMenu;
+extern int g_NoPause;
 extern int g_IniScale; // 0 before an INI or CLI option sets the scale
 // One key a menu row can edit: its variable, its limits and, for a choice, the
 // value names (max + 1 of them). Not for text, key binding or legacy keys.

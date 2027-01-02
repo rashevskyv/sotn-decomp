@@ -53,7 +53,7 @@ title_options
   title_image          scale, aspect, fullscreen (PC), hd_textures, dithering, movie_filter, hd_movies, menu_fill_screen
   title_sound          voice_set, music_source, music_volume, sfx_volume, audio_balance, audio_swap_lr, hw_test
   title_controls       key_bindings, button_marks, menu_confirm, stick_dpad, stick_dead, look_stick_range_px, rumble, rumble_test, background_input (PC)
-  title_improvements   skip_prologue, prologue_fast_forward, dialogue_skip, skip_cd_rooms, warp_map, minimap, easy_spells, bestiary
+  title_improvements   skip_prologue, prologue_fast_forward, dialogue_skip, no_pause, skip_cd_rooms, warp_map, minimap, easy_spells, bestiary
   title_cheats         the five folders below
     title_cheat_god        cheat_refill, cheat_hp, cheat_mp, cheat_hearts, cheat_invincible
     title_cheat_stats      cheat_stats, cheat_str, cheat_con, cheat_int, cheat_luck

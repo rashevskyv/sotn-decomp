@@ -66,6 +66,7 @@ int g_Dithering = INI_DEFAULT_dithering; // sotn.c
 int g_GlassFx = INI_DEFAULT_glass_fx; // src/pc/glass_glare.h
 int g_MusicFiles = INI_DEFAULT_music_source;
 int g_DialogSkip = INI_DEFAULT_dialogue_skip;
+int g_NoPause = INI_DEFAULT_no_pause;
 int g_MariaBoss = INI_DEFAULT_maria_boss; // src/st/cen/e_maria_pc.c
 int g_PrologueFF = INI_DEFAULT_prologue_fast_forward;
 int g_MenuFill = INI_DEFAULT_menu_fill_screen;

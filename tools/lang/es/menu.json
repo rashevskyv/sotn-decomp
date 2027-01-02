@@ -215,6 +215,8 @@
  "warp_map.help": "El portal abre un mapa de salas.",
  "dialogue_skip": "Saltar diálogos",
  "dialogue_skip.help": "Start salta la escena. El botón de acción pasa texto.",
+ "no_pause": "Sin pausa",
+ "no_pause.help": "Sin parón: nivel, PS, corazones, reliquias.",
  "map_100": "Mapa 100%",
  "map_100.help": "Ambos mapas al 100%. Apagarlo no los oculta.",
  "balance_set": "Preajuste",
