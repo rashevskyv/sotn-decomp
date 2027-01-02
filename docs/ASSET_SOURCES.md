@@ -126,6 +126,7 @@ Without a file the disc music plays (or `data/SATURN/music/SD*.ogg` for Saturn t
 | Stock pictures | PS1 US image | copied by the build | `data/` | No | Stock, local |
 | uk 8x8 letters, dialogue font, menu font, 12x16 letters | Our drawings | `font8.png`, `dfont.png`, `bios12.png`, `serif_latin.py` -> pack | inside the program | Yes | AGPL-3.0 (ours); see FONTS.md |
 | uk stage banners and the ST0 card (15 labels) | Our render, Monotype Corsiva | Picoripi `ps1_vram.py` -> `tools/lang/uk/labels/zone_*.png`, `bloodlines.png` | `art.bin` inside the program | Yes | Our pictures; the font is not in git |
+| es area names (13) and the ST0 card | PSP EU image (`ULES-00841`) | `es_extract.py` -> `disks/text/es_banners.json` -> `tools/lang/es/stage_pics.py` | `art.bin` | Rules: yes. Pixels: no | Stock, local |
 | uk gothic letters of the file select | Our drawing | `tools/lang/uk/labels/gothic.png` | `art.bin` | Yes | AGPL-3.0 (ours) |
 | Ten uk labels that keep stock pixels (file select titles, name plate, HUD) | Ukrainian Xbox 360 mod | `ps1vram_uk.bin` in `games/` -> pack | `art.bin` | No | Stock-derived, local |
 | Three file-select plates | PS1 US image, cleared by the pack | `tools/lang/uk/plates.py` (rules only) | `art.bin` | Rules: yes. Pixels: no | Stock-derived, local |

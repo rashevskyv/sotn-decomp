@@ -10,7 +10,8 @@ Sources:
             and enemy tables
   dialogue  the cutscene scripts of PSPBIN/<zone>.bin, matched to the US boxes by voice clip
   prologue  src/st/st0/prologue_cutscene_script.h
-The image is only read. The output holds game text: keep it out of git (disks/ is).
+  pictures  the Spanish area names and title card -> es_banners.json next to it (es/stage_pics.py)
+The image is only read. The output holds game text and art: keep it out of git (disks/ is).
 """
 import argparse
 import collections
@@ -368,6 +369,12 @@ def main():
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
     with open(a.out, "w", encoding="utf-8", newline="\n") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)
+    sys.path.insert(0, os.path.join(HERE, "es"))
+    import stage_pics
+    pics = stage_pics.extract(read)  # pack reads them: area names and the ST0 title card
+    with open(os.path.join(os.path.dirname(a.out), stage_pics.FILE), "w", encoding="utf-8") as f:
+        json.dump(pics, f)
+    print("es_extract: pictures", " ".join(sorted(pics)))
     print("es_extract:", ", ".join(f"{k} {len(v)}" for k, v in tables.items()))
     for z, v in sorted(found.items()):
         print(f"  {z}: {' '.join(v)}")

@@ -43,7 +43,7 @@ static int writable(const char* base) {
 size_t Preflight_Check(const char* base, int spanish, int applet, int romfs_ok,
                        int logs_ok, PreflightMessage out[PREFLIGHT_MAX_MESSAGES]) {
     static const char* data[] = {"data/DRA.BIN", "data/BIN/F_TITLE0.BIN", "data/F_MAP.BIN", "data/BIN/ARC_F.BIN", "data/ST/NO0/NO0.BIN"};
-    static const char* es[] = {"lang/es/text.bin", "lang/es/font8.bin", "lang/es/dfont.bin", "lang/es/mfont.bin", "lang/es/bios.bin", "lang/es/popup.bin"};
+    static const char* es[] = {"lang/es/text.bin", "lang/es/font8.bin", "lang/es/dfont.bin", "lang/es/mfont.bin", "lang/es/bios.bin", "lang/es/popup.bin", "lang/es/art.bin", "lang/es/prologue.bin", "lang/es/script.bin", "lang/es/script_psp.bin"};
     size_t i, n = 0;
 #define ADD(id_, level_, file_) (out[n++] = (PreflightMessage){id_, level_, file_})
     if (!logs_ok || !writable(base)) ADD(PF_SD_WRITE, PF_FATAL, NULL);
@@ -236,7 +236,7 @@ int Preflight_WriteInventory(FILE* out, const char* base, const char* crash_dir,
                              int spanish, int applet, int romfs_ok, int logs_ok,
                              int deep, PreflightNroVerdict* verdict) {
     static const char* files[] = {"data/DRA.BIN", "data/BIN/F_TITLE0.BIN", "data/F_MAP.BIN", "data/BIN/ARC_F.BIN", "data/ST/NO0/NO0.BIN", "data/SD/XA_STR1"};
-    static const char* es[] = {"lang/es/text.bin", "lang/es/font8.bin", "lang/es/dfont.bin", "lang/es/mfont.bin", "lang/es/bios.bin", "lang/es/popup.bin"};
+    static const char* es[] = {"lang/es/text.bin", "lang/es/font8.bin", "lang/es/dfont.bin", "lang/es/mfont.bin", "lang/es/bios.bin", "lang/es/popup.bin", "lang/es/art.bin", "lang/es/prologue.bin", "lang/es/script.bin", "lang/es/script_psp.bin"};
     struct { char name[256]; long long size; time_t time; } newest[3] = {{"", 0, 0}, {"", 0, 0}, {"", 0, 0}};
     char path[1024]; DIR* d; struct dirent* entry; struct stat st;
     unsigned count = 0, small = 0; int sw1 = 0, sw2 = 0; size_t i;
