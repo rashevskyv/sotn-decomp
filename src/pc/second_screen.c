@@ -72,7 +72,9 @@ enum {
     W_LV = 76,       // 79 Exp: the words of the Start menu's bestiary
     W_EXP_LONG = 79,
     W_STRONG = 83,
-    W_WEAK = 85,
+    W_IMMUNE,
+    W_WEAK,
+    W_ABSORB,
     W_RICHTER = 45, // 46 Maria
     W_MOVES = 518,
     W_ATT = 470, // 471 DEF, 472..475 STR CON INT LCK
@@ -1565,26 +1567,40 @@ static void Monsters(void) {
         }
         Row(x, 64 + i * 12, w, stat[i].word, stat[i].en, s);
     }
-    // as the mock: what it resists in one line with what it is strong against
-    const u16 mask[] = {info.weak,
-                        info.strong | info.immune | info.absorb};
-    // a weakness red, a resistance blue; the drops follow the element rows
-    int names = 1, ey, drops;
-    for (;;) {
-        for (i = 0, ey = 163; i < 2; i++, ey += 11) {
-            Word(s, i ? W_STRONG : W_WEAK, i ? "Strong VS." : "Weak VS.");
-            ey = ElemRow(8 + Len(s) * 8 + 6, ey, mask[i], names, 0);
+    // weak and strong always, immune and absorb (it heals) when any. A low
+    // panel: these two in the strong row, then the icons with no names.
+    struct {
+        int word;
+        const char* en;
+        u16 mask;
+    } el[] = {{W_WEAK, "Weak VS.", info.weak},
+              {W_STRONG, "Strong VS.", info.strong},
+              {W_IMMUNE, "Immune", info.immune},
+              {W_ABSORB, "Absorb", info.absorb}};
+    int names, ey, drops;
+    for (int fit = 0;; fit++) {
+        if (fit == 1) {
+            el[1].mask |= info.immune | info.absorb;
+            el[2].mask = el[3].mask = 0;
         }
-        drops = ey + 1;
-        if (drops + 32 <= H - 20 || !names) {
+        names = fit < 2;
+        for (i = 0, ey = 163; i < 4; i++) {
+            if (i < 2 || el[i].mask) {
+                Word(s, el[i].word, el[i].en);
+                ey = 11 + ElemRow(8 + Len(s) * 8 + 6, ey, el[i].mask, names, 0);
+            }
+        }
+        drops = ey + 1; // the drops follow the element rows
+        if (drops + 32 <= H - 20 || fit == 2) {
             break;
         }
-        names = 0; // a low panel: the icons alone
     }
-    for (i = 0, ey = 163; i < 2; i++, ey += 11) {
-        Word(s, i ? W_STRONG : W_WEAK, i ? "Strong VS." : "Weak VS.");
-        const int vx = Write(8, ey, s, i ? BLUE : RED) + 6;
-        ey = ElemRow(vx, ey, mask[i], names, 1);
+    for (i = 0, ey = 163; i < 4; i++) { // a weakness red, the rest blue
+        if (i < 2 || el[i].mask) {
+            Word(s, el[i].word, el[i].en);
+            const int vx = Write(8, ey, s, i ? BLUE : RED) + 6;
+            ey = 11 + ElemRow(vx, ey, el[i].mask, names, 1);
+        }
     }
     for (i = 0; i < 2; i++) { // the common drop and the rare one
         const BestiaryDrop* d = &info.drop[i];

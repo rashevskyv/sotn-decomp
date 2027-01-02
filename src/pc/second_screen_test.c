@@ -86,6 +86,8 @@ bool Bestiary_Info(int entry, BestiaryInfo* o) {
     memset(o, 0, sizeof(*o));
     o->entry = s_shown = entry;
     o->level = o->hp = -1;
+    o->weak = ELEMENT_HOLY, o->strong = ELEMENT_FIRE;
+    o->immune = ELEMENT_DARK, o->absorb = ELEMENT_ICE;
     o->drop[0] = (BestiaryDrop){0x81, 1, -1, false};
     o->drop[1] = (BestiaryDrop){0x82, 2, -1, true};
     return true;
