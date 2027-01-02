@@ -26,9 +26,9 @@ TEXT = {
     "Falta data/SD/XA_STR1. El juego empieza sin la música del disco."
   ],
   "NO_ES": [
-    "The Spanish pack lang/es/ is missing. The game starts in English. Run Data Maker with the European PSP disc.",
-    "Немає іспанського пакета lang/es/. Гра запуститься англійською. Запустіть Data Maker з європейським диском PSP.",
-    "Falta el paquete de español lang/es/. El juego empieza en inglés. Ejecute Data Maker con el disco PSP europeo."
+    "The Spanish pack lang/es/ is not complete. Some or all text stays English. Run Data Maker with the European PSP disc.",
+    "Іспанський пакет lang/es/ неповний. Частина тексту або весь текст буде англійською. Запустіть Data Maker з європейським диском PSP.",
+    "El paquete de español lang/es/ no está completo. Parte o todo el texto queda en inglés. Ejecute Data Maker con el disco PSP europeo."
   ],
   "NO_HD": [
     "HD pictures are not available. The NRO file can be damaged. Copy the NRO again.",
